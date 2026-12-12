@@ -1,9 +1,8 @@
 """Identity pin for the factorize-gather vectorized replay of apply_cat_triple_cross.
 
-The transform-time replay was changed from a per-row ``mapping.get((a, b, c))`` Python loop to a
-vectorized factorize-gather; this pins it bit-identical to the prior loop across raw + target
-encodings, including unseen-triple fallbacks (sentinel for raw, global_mean for target).
-``_cat_triple_fe`` is a general (non-MRMR) FE filter, so the test lives here, not under tests/.../mrmr/.
+The transform-time replay was changed from a per-row ``mapping.get((a, b, c))`` Python loop to a vectorized factorize-gather; this pins it bit-identical to the
+prior loop across raw + target encodings, including unseen-triple fallbacks (sentinel for raw, global_mean for target). ``_cat_triple_fe`` is a general
+(non-MRMR) FE filter, so the test lives here, not under tests/.../mrmr/.
 """
 
 import numpy as np
@@ -55,8 +54,7 @@ def test_vectorized_replay_bit_identical_to_per_row_loop(card, encoding):
         np.asarray(_column_to_str(fit["b"])),
         np.asarray(_column_to_str(fit["c"])),
     )
-    # Test set deliberately spans unseen categories (card+3) to exercise the
-    # sentinel (raw) / global_mean (target) unseen-triple fallback.
+    # Test set deliberately spans unseen categories (card+3) to exercise the sentinel (raw) / global_mean (target) unseen-triple fallback.
     test = pd.DataFrame(
         {
             "a": rng.integers(0, card + 3, n).astype(str),

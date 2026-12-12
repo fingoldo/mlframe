@@ -1,16 +1,13 @@
 """Cross-locale shrinkage extension of holiday-name target encoding.
 
 Source: av_top3_xtreme_mlhack_datafest2017.md -- Mark Landry's Spanish holiday flags distinguished
-national/local/observance TIERS; :func:`mlframe.feature_engineering.holiday_calendar_features.holiday_calendar_features`
-(``include_nearest_name=True``) already emits a per-row holiday NAME so a leakage-safe target-encoder can
-learn per-holiday magnitude. That existing recipe (``ordered_target_encode`` on a per-country composite key,
-see ``tests/feature_engineering/test_biz_val_holiday_calendar_features_nearest_holiday_name.py``) is a genuine
-cold-start trap: a country/locale with few or zero PAST observations of a given holiday (a new market, a
-newly-onboarded region, a holiday recently added to the calendar) falls back to the flat global prior --
-even when OTHER countries already carry rich history for a holiday of the SAME name (e.g. "Christmas Day" is
-observed in dozens of ``holidays``-package locales). This module adds an opt-in blend toward a cross-country
-per-NAME prior, controlled by ``cross_locale_shrinkage``, so sparse-history countries borrow strength from
-richer ones instead of collapsing to the grand mean.
+national/local/observance TIERS; :func:`mlframe.feature_engineering.holiday_calendar_features.holiday_calendar_features` (``include_nearest_name=True``) already
+emits a per-row holiday NAME so a leakage-safe target-encoder can learn per-holiday magnitude. That existing recipe (``ordered_target_encode`` on a per-country
+composite key, see ``tests/feature_engineering/test_biz_val_holiday_calendar_features_nearest_holiday_name.py``) is a genuine cold-start trap: a country/locale
+with few or zero PAST observations of a given holiday (a new market, a newly-onboarded region, a holiday recently added to the calendar) falls back to the flat
+global prior -- even when OTHER countries already carry rich history for a holiday of the SAME name (e.g. "Christmas Day" is observed in dozens of
+``holidays``-package locales). This module adds an opt-in blend toward a cross-country per-NAME prior, controlled by ``cross_locale_shrinkage``, so
+sparse-history countries borrow strength from richer ones instead of collapsing to the grand mean.
 """
 from __future__ import annotations
 
@@ -35,41 +32,35 @@ def holiday_name_target_encode_cross_locale(
     The default ``causal_prior=True`` is leakage-free: each row's prior is the expanding mean over rows strictly before it.
     ``causal_prior=False`` uses the mean of ALL ``y`` (including later rows), a mild look-ahead that fades with n; see below.
 
-    Same causal-expanding-mean contract as ``mlframe.training.feature_handling.ordered_target_encoder.ordered_target_encode``,
-    specialized to a two-level (country, holiday-name) hierarchy. Default behavior (``cross_locale_shrinkage=None``)
-    is SAME-COUNTRY-ONLY encoding: it is bit-identical to calling ``ordered_target_encode`` on the composite
-    ``country + "\\x00" + name`` key directly -- i.e. exactly what the pre-existing single-locale recipe already
-    does, just packaged as a two-array-input helper.
+    Same causal-expanding-mean contract as ``mlframe.training.feature_handling.ordered_target_encoder.ordered_target_encode``, specialized to a two-level (country,
+    holiday-name) hierarchy. Default behavior (``cross_locale_shrinkage=None``) is SAME-COUNTRY-ONLY encoding: it is bit-identical to calling
+    ``ordered_target_encode`` on the composite ``country + "\\x00" + name`` key directly -- i.e. exactly what the pre-existing single-locale recipe already does,
+    just packaged as a two-array-input helper.
 
     Parameters
     ----------
     names
-        ``(n,)`` holiday-name categories (e.g. ``holiday_calendar_features(..., include_nearest_name=True)``'s
-        ``{prefix}_nearest_holiday_name`` column).
+        ``(n,)`` holiday-name categories (e.g. ``holiday_calendar_features(..., include_nearest_name=True)``'s ``{prefix}_nearest_holiday_name`` column).
     countries
         ``(n,)`` country/locale codes aligned to ``names``.
     y
         ``(n,)`` target aligned to ``names``/``countries``.
     order
-        Optional ``(n,)`` ordering key; rows are processed in ascending order of this array (same contract as
-        ``ordered_target_encode``). Defaults to input row order.
+        Optional ``(n,)`` ordering key; rows are processed in ascending order of this array (same contract as ``ordered_target_encode``). Defaults to input row order.
     smoothing
         CatBoost-style "a" parameter pulling BOTH the local (country, name) mean and the cross-country
         per-name mean toward ``prior`` when their own running counts are small.
     prior
         Global prior for zero-count rows; defaults to the overall target mean (all countries, all names).
     cross_locale_shrinkage
-        ``None`` (default) disables cross-locale blending entirely -- same-country-only encoding. When set to
-        a positive float ``k``, each row's encoding is a count-weighted blend of its own (country, name)
-        running mean and the cross-country running mean for that holiday NAME alone: ``(local_count *
-        local_mean + k * global_name_mean) / (local_count + k)``. A country with zero prior local history of
-        a holiday gets the cross-country name-level prior in full (weight ``k / (0 + k) == 1``); a country
-        with abundant local history is barely pulled off its own mean (``local_count >> k``). This is the
-        standard empirical-Bayes/James-Stein shrinkage-by-count recipe, applied causally.
+        ``None`` (default) disables cross-locale blending entirely -- same-country-only encoding. When set to a positive float ``k``, each row's encoding is a
+        count-weighted blend of its own (country, name) running mean and the cross-country running mean for that holiday NAME alone: ``(local_count * local_mean + k *
+        global_name_mean) / (local_count + k)``. A country with zero prior local history of a holiday gets the cross-country name-level prior in full (weight ``k / (0 +
+        k) == 1``); a country with abundant local history is barely pulled off its own mean (``local_count >> k``). This is the standard empirical-Bayes/James-Stein
+        shrinkage-by-count recipe, applied causally.
     causal_prior
-        Default ``True`` gives a strictly zero-leakage prior: each row uses the EXPANDING
-        mean of ``y`` over only the rows strictly before it in ``order`` (row 0 falls back to the explicit
-        ``prior`` if given, else ``0.0``). See ``ordered_target_encode``'s identical parameter.
+        Default ``True`` gives a strictly zero-leakage prior: each row uses the EXPANDING mean of ``y`` over only the rows strictly before it in ``order`` (row 0 falls
+        back to the explicit ``prior`` if given, else ``0.0``). See ``ordered_target_encode``'s identical parameter.
 
     Returns
     -------
@@ -98,9 +89,8 @@ def holiday_name_target_encode_cross_locale(
         global_prior_sorted[0] = float(prior) if prior is not None else 0.0
     else:
         global_prior_sorted = np.full(n, float(np.mean(y_arr)) if prior is None else float(prior), dtype=np.float64)
-    # NUL-joined composite key: holiday names/country codes are free-text strings that may themselves
-    # contain any other separator, but never a NUL byte, so this can't accidentally collide two distinct
-    # (country, name) pairs onto the same key.
+    # NUL-joined composite key: holiday names/country codes are free-text strings that may themselves contain any other separator, but never a NUL byte, so this can't
+    # accidentally collide two distinct (country, name) pairs onto the same key.
     local_key = np.char.add(np.char.add(sorted_countries.astype(str), "\x00"), sorted_names.astype(str))
 
     df = pd.DataFrame({"local": local_key, "name": sorted_names, "y": sorted_y})

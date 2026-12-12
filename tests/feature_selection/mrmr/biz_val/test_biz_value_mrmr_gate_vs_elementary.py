@@ -1,26 +1,21 @@
-"""Regression guard: conditional_gate (default-ON) must COMPETE with, not SUPPRESS, the
-clean elementary pair form (2026-06-13).
+"""Regression guard: conditional_gate (default-ON) must COMPETE with, not SUPPRESS, the clean elementary pair form (2026-06-13).
 
 Bug: enabling ``fe_conditional_gate_enable`` (now default-ON) regressed the (c,d) recovery on
-CASE1 ``y = a**2/b + f/5 + log(c)*sin(d)``. A high-MI ``gate_mask`` column built FROM raw ``c``
-is selected by the greedy screen AHEAD of raw ``c``; raw ``c`` is then dropped from
-``selected_vars`` (redundant given the gate) and re-enters the FE pool only via the synergy
-bootstrap, which tags it ``synergy_added`` and forces the elementary (c,d) pair onto the STRICTER
-``fe_synergy_min_prevalence`` bar. The clean ``mul(log(c),sin(d))`` (target MI ~0.31) misses that
-bar by a hair and is NOT emitted; the search returns a linearly-useless gate composite
-(``mul(reciproc(d),neg(gate_mask...))``) / a lower-MI escalation form (~0.26) instead.
+CASE1 ``y = a**2/b + f/5 + log(c)*sin(d)``. A high-MI ``gate_mask`` column built FROM raw ``c`` is selected by the greedy screen AHEAD of raw ``c``; raw ``c``
+is then dropped from ``selected_vars`` (redundant given the gate) and re-enters the FE pool only via the synergy bootstrap, which tags it ``synergy_added`` and
+forces the elementary (c,d) pair onto the STRICTER ``fe_synergy_min_prevalence`` bar. The clean ``mul(log(c),sin(d))`` (target MI ~0.31) misses that bar by a
+hair and is NOT emitted; the search returns a linearly-useless gate composite (``mul(reciproc(d),neg(gate_mask...))``) / a lower-MI escalation form (~0.26)
+instead.
 
 Fix: the raw source operands of a SELECTED gate_mask / row_argmax feature are reclassified from
-synergy-bootstrap to REGULARLY-selected, so their elementary pair competes on the lenient
-prevalence bar. The gate column itself stays selected + pairable, so a genuinely warped
-interaction the elementary library cannot express is still captured via the gate (CASE2).
+synergy-bootstrap to REGULARLY-selected, so their elementary pair competes on the lenient prevalence bar. The gate column itself stays selected + pairable, so a
+genuinely warped interaction the elementary library cannot express is still captured via the gate (CASE2).
 
 Pins:
   * CASE1 (gate ON, default): the recovered (c,d) engineered feature carries near-true MI
     (>= 0.90 * the true mul(log(c),sin(d)) MI) -- the clean elementary form WINS.
-  * CASE2 ``y = 0.2*a**2/b + f/5 + log(c*2)*sin(d/3)`` (gate ON): the (c,d) interaction is STILL
-    captured (some engineered feature touching c & d carries materially more MI than raw c / raw d
-    alone) -- the gate composite still wins where no clean elementary form matches the warp.
+  * CASE2 ``y = 0.2*a**2/b + f/5 + log(c*2)*sin(d/3)`` (gate ON): the (c,d) interaction is STILL captured (some engineered feature touching c & d carries
+    materially more MI than raw c / raw d alone) -- the gate composite still wins where no clean elementary form matches the warp.
 """
 
 from __future__ import annotations
@@ -83,8 +78,7 @@ def test_case1_clean_elementary_cd_form_recovered_with_gate_on():
     true_mi = _mi(_binned(np.log(c) * np.sin(d)), yb)
     names = list(fs.get_feature_names_out())
     Xt = np.asarray(fs.transform(df))
-    # any engineered feature touching c AND d (the standalone (c,d) form OR the combined
-    # a,b,c,d additive form both embed mul(log(c),sin(d))).
+    # any engineered feature touching c AND d (the standalone (c,d) form OR the combined a,b,c,d additive form both embed mul(log(c),sin(d))).
     cd = [i for i, nm in enumerate(names) if "(" in nm and {"c", "d"} <= _bare(nm)]
     assert cd, f"no (c,d) engineered feature found in {names}"
     best = max(_mi(_binned(Xt[:, i]), yb) for i in cd)

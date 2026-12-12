@@ -1,9 +1,8 @@
 """biz_value + unit tests for Random Fourier Features (mrmr_audit_2026-07-20 fe_expansion.md
 "Random Fourier Features (random kitchen sinks) multi-column kernel-approximation block").
 
-Validates ``random_fourier_features`` (``_random_fourier_features_fe``): a joint multi-column
-kernel-approximation expansion, distinct from every existing PER-COLUMN or PRODUCT-of-per-column-
-legs basis family in the catalog.
+Validates ``random_fourier_features`` (``_random_fourier_features_fe``): a joint multi-column kernel-approximation expansion, distinct from every existing
+PER-COLUMN or PRODUCT-of-per-column-legs basis family in the catalog.
 
 Contracts pinned
 -----------------
@@ -34,8 +33,7 @@ class TestShapeAndDeterminism:
         assert Z.shape == (500, 32)
 
     def test_deterministic_across_repeated_calls(self):
-        """Two calls with the same random_state must be bit-identical -- required for a
-        fit-once/transform-many-times replay contract."""
+        """Two calls with the same random_state must be bit-identical -- required for a fit-once/transform-many-times replay contract."""
         rng = np.random.default_rng(1)
         X = rng.standard_normal((300, 4))
         Z1 = random_fourier_features(X, m=16, random_state=7)

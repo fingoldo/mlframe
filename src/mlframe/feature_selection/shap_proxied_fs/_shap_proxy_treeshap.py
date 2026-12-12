@@ -1,8 +1,7 @@
 """Fast custom path-dependent TreeSHAP for the SHAP-proxied feature selector.
 
-Profiling showed OOF-SHAP is the wide-data hotspot (~96 s for 2000 features): the ``shap`` library's
-``TreeExplainer`` re-walks Python/Cython per call and its ``GPUTreeExplainer`` is broken on our boxes.
-This module is a faithful, self-contained re-implementation of Lundberg's *path-dependent* TreeSHAP
+Profiling showed OOF-SHAP is the wide-data hotspot (~96 s for 2000 features): the ``shap`` library's ``TreeExplainer`` re-walks Python/Cython per call and its
+``GPUTreeExplainer`` is broken on our boxes. This module is a faithful, self-contained re-implementation of Lundberg's *path-dependent* TreeSHAP
 (Algorithm 2 of "Consistent Individualized Feature Attribution for Tree Ensembles", 2019) that:
 
   * extracts an xgboost booster's trees once into flat numba-friendly tensors (no per-call Python),
@@ -10,10 +9,9 @@ This module is a faithful, self-contained re-implementation of Lundberg's *path-
   * reuses the precomputed tensors across every row and every fold,
   * returns ``(phi, base)`` with EXACT additivity ``base + phi.sum(1) == model margin`` (tree_path_dependent).
 
-It matches ``shap.TreeExplainer(..., feature_perturbation="tree_path_dependent")`` to ~1e-4 (see the
-parity test). The numba kernel is the always-available fallback; an optional cupy variant lives in
-``_shap_proxy_treeshap_gpu`` and is selected by the dispatcher in ``_shap_proxy_explain`` purely by
-data size + HW. ALL kernel versions are kept (never in-place replaced) so we can re-bench per HW.
+It matches ``shap.TreeExplainer(..., feature_perturbation="tree_path_dependent")`` to ~1e-4 (see the parity test). The numba kernel is the always-available
+fallback; an optional cupy variant lives in ``_shap_proxy_treeshap_gpu`` and is selected by the dispatcher in ``_shap_proxy_explain`` purely by data size + HW.
+ALL kernel versions are kept (never in-place replaced) so we can re-bench per HW.
 
 Critical correctness invariants discovered while validating against xgboost 3.x:
   * Feature values are compared as **float32** (xgboost casts internally); using double precision misroutes a
@@ -23,10 +21,9 @@ Critical correctness invariants discovered while validating against xgboost 3.x:
     count) ratio child/parent - exactly what ``tree_path_dependent`` uses.
 
 Scope: xgboost ``XGBRegressor`` / ``XGBClassifier`` (binary) AND lightgbm ``LGBMRegressor`` /
-``LGBMClassifier`` (binary), single output, margin space. Both families map onto the same flat node
-tensors so the kernels are shared unchanged (lightgbm's ``<=`` routing and sample-count cover are
-normalised in its extractor). Other model types fall back to the ``shap`` library via the dispatcher.
-SHAP *interaction* values have their own shared-tensor kernel in ``_shap_proxy_treeshap_interactions``.
+``LGBMClassifier`` (binary), single output, margin space. Both families map onto the same flat node tensors so the kernels are shared unchanged (lightgbm's
+``<=`` routing and sample-count cover are normalised in its extractor). Other model types fall back to the ``shap`` library via the dispatcher. SHAP
+*interaction* values have their own shared-tensor kernel in ``_shap_proxy_treeshap_interactions``.
 """
 
 from __future__ import annotations
@@ -88,11 +85,10 @@ def _resolve_split_feature(split, fmap) -> int:
     """Map an xgboost JSON-dump split name to a column index.
 
     T2: the prior ``int(str(sp).lstrip("f"))`` had two bugs. (1) ``lstrip("f")`` strips ALL leading ``f``
-    characters, so a real feature literally named ``"ffx"`` would mis-parse; only the single positional
-    ``f<idx>`` prefix should be stripped, matched here as ``^f\\d+$``. (2) when an ``fmap`` (feature-name
-    map) is present but a split name is missing from it, falling back to a positional parse silently
-    misattributes SHAP - we now raise instead so the mismatch surfaces. The positional ``f<idx>`` parse
-    is used only when there is NO fmap (the common numeric-default-feature-name case)."""
+    characters, so a real feature literally named ``"ffx"`` would mis-parse; only the single positional ``f<idx>`` prefix should be stripped, matched here as
+    ``^f\\d+$``. (2) when an ``fmap`` (feature-name map) is present but a split name is missing from it, falling back to a positional parse silently misattributes
+    SHAP - we now raise instead so the mismatch surfaces. The positional ``f<idx>`` parse is used only when there is NO fmap (the common
+    numeric-default-feature-name case)."""
     sp = str(split)
     if fmap is not None:
         if sp in fmap:
@@ -123,14 +119,12 @@ def _extract_xgboost_ensemble(booster, n_features: int) -> TreeEnsemble:
     # base_score is serialised like "[3E-1]"; strip the brackets.
     base_raw = str(lp.get("base_score", "0")).strip("[]")
     base_offset = float(base_raw)
-    # For logistic objectives xgboost stores base_score in PROBABILITY space but leaf values and the
-    # output margin live in LOG-ODDS space, so the margin intercept is logit(base_score). Detect the
-    # objective from the config and transform; regression objectives keep base_score as-is.
+    # For logistic objectives xgboost stores base_score in PROBABILITY space but leaf values and the output margin live in LOG-ODDS space, so the margin intercept is
+    # logit(base_score). Detect the objective from the config and transform; regression objectives keep base_score as-is.
     objective = str(cfg["learner"]["objective"].get("name", "")).lower()
     if "logistic" in objective or "logitraw" in objective or objective.startswith("binary:"):
-        # T3: a degenerate base_score in {0, 1} (single-class training, a caller error) clamps to a
-        # finite-but-arbitrary logit (+-~16.1) that will NOT satisfy exact additivity; this is accepted
-        # as the least-bad behaviour for a degenerate input, and CPU/GPU agree on it (not a parity bug).
+        # T3: a degenerate base_score in {0, 1} (single-class training, a caller error) clamps to a finite-but-arbitrary logit (+-~16.1) that will NOT satisfy exact
+        # additivity; this is accepted as the least-bad behaviour for a degenerate input, and CPU/GPU agree on it (not a parity bug).
         p = min(max(base_offset, 1e-7), 1.0 - 1e-7)
         base_offset = float(np.log(p / (1.0 - p)))
     elif objective in _XGB_LOG_LINK_OBJECTIVES:
@@ -156,8 +150,7 @@ def _extract_xgboost_ensemble(booster, n_features: int) -> TreeEnsemble:
         base = len(cl)
         tree_scale = 1.0 if tree_weights is None else tree_weights[tree_index]
         tree_roots.append(base)
-        # Flatten this tree depth-first; map local nodeid -> global id via a per-tree dict.
-        # First pass: collect nodes by nodeid so children can be resolved to global ids.
+        # Flatten this tree depth-first; map local nodeid -> global id via a per-tree dict. First pass: collect nodes by nodeid so children can be resolved to global ids.
         nodes: dict = {}
 
         def _collect(node, depth, nodes=nodes):
@@ -197,10 +190,9 @@ def _extract_xgboost_ensemble(booster, n_features: int) -> TreeEnsemble:
     node_sample_weight = np.asarray(cover, dtype=np.float64)
     tree_roots_arr = np.asarray(tree_roots, dtype=np.int32)
 
-    # SHAP's tree_path_dependent base value is NOT base_score: it is base_score plus, per tree, the
-    # cover-weighted mean leaf value (the tree's unconditional expected output). phi measures the
-    # deviation from THAT conditional expectation, so additivity requires this base. Compute each
-    # tree's root expectation E[root] = (cover_L*E[L] + cover_R*E[R]) / cover_node bottom-up.
+    # SHAP's tree_path_dependent base value is NOT base_score: it is base_score plus, per tree, the cover-weighted mean leaf value (the tree's unconditional expected
+    # output). phi measures the deviation from THAT conditional expectation, so additivity requires this base. Compute each tree's root expectation E[root] =
+    # (cover_L*E[L] + cover_R*E[R]) / cover_node bottom-up.
     expected = base_offset + _ensemble_expected_value(children_left, children_right, values, node_sample_weight, tree_roots_arr)
 
     return TreeEnsemble(
@@ -221,9 +213,8 @@ def _extract_xgboost_ensemble(booster, n_features: int) -> TreeEnsemble:
 def _ensemble_expected_value(children_left, children_right, values, cover, tree_roots) -> float:
     """Sum over trees of the cover-weighted mean leaf value (each tree's unconditional expectation).
 
-    Iterative post-order via the fact that within a tree global ids are emitted root-first in sorted
-    nodeid order, so a child always has a higher global id than its parent -> a single reverse pass
-    propagates leaf expectations upward. Returns the summed root expectation across all trees.
+    Iterative post-order via the fact that within a tree global ids are emitted root-first in sorted nodeid order, so a child always has a higher global id than its
+    parent -> a single reverse pass propagates leaf expectations upward. Returns the summed root expectation across all trees.
     """
     n_nodes = children_left.shape[0]
     exp = values.astype(np.float64).copy()  # Intentional float64: leaves already hold their value; internals overwritten
@@ -247,16 +238,13 @@ def _ensemble_expected_value(children_left, children_right, values, cover, tree_
 # --------------------------------------------------------------------------------------------------
 # numba kernel: Lundberg path-dependent TreeSHAP (Algorithm 2), sample-parallel via prange.
 #
-# This mirrors the reference shap C++ ``tree_shap_recursive``: per (sample, tree) we recurse root->leaf
-# carrying a "path" of unique features seen, each entry holding the fraction of "ones" (feature in the
-# conditioning set) and "zeros" (not) paths plus a polynomial weight ``pweight``. EXTEND grows the
-# path on descent; UNWIND removes a feature that recurs deeper; at a leaf we attribute, for each path
-# feature, the include-minus-exclude weighted leaf value. Summed over trees this gives the exact
-# tree_path_dependent attribution with base + phi.sum == margin.
+# This mirrors the reference shap C++ ``tree_shap_recursive``: per (sample, tree) we recurse root->leaf carrying a "path" of unique features seen, each entry
+# holding the fraction of "ones" (feature in the conditioning set) and "zeros" (not) paths plus a polynomial weight ``pweight``. EXTEND grows the path on descent;
+# UNWIND removes a feature that recurs deeper; at a leaf we attribute, for each path feature, the include-minus-exclude weighted leaf value. Summed over trees
+# this gives the exact tree_path_dependent attribution with base + phi.sum == margin.
 #
-# The path is stored in a single flat scratch buffer; recursion level ``L`` owns a fresh window so the
-# parent's path is preserved across the two child calls. Each level gets a fixed (max_path+2) slot so
-# offset arithmetic stays O(1): off = level * (max_path + 2).
+# The path is stored in a single flat scratch buffer; recursion level ``L`` owns a fresh window so the parent's path is preserved across the two child calls. Each
+# level gets a fixed (max_path+2) slot so offset arithmetic stays O(1): off = level * (max_path + 2).
 # --------------------------------------------------------------------------------------------------
 
 
@@ -331,10 +319,9 @@ def _treeshap_one_tree(
     pf_feat, pf_zero, pf_one, pweight,
     st_node, st_level, st_ud, st_zero, st_one, st_feat,
 ):
-    """Iterative (explicit-stack) descent for one tree - numba recursion miscompiles under
-    parallel=True+cache=True, so we manage the DFS frames ourselves. ``level`` selects each frame's
-    path window; the parent window (``level-1``) is copied in so siblings start from the same prefix.
-    Hot child (the one x routes to) is pushed last so it is processed first (matches the reference)."""
+    """Iterative (explicit-stack) descent for one tree - numba recursion miscompiles under parallel=True+cache=True, so we manage the DFS frames ourselves. ``level``
+    selects each frame's path window; the parent window (``level-1``) is copied in so siblings start from the same prefix. Hot child (the one x routes to) is pushed
+    last so it is processed first (matches the reference)."""
     sp = 0
     st_node[sp] = root
     st_level[sp] = 0
@@ -482,12 +469,10 @@ def treeshap_phi_base_numba(ensemble: TreeEnsemble, X: np.ndarray) -> tuple[np.n
 def treeshap_phi_base_path(ensemble: TreeEnsemble, X: np.ndarray) -> tuple[np.ndarray, float]:
     """The path kernel: every sample walks every leaf and unwinds its path (``O(depth^2)`` per leaf). The reference of the table form and its fallback. Returns ``(phi (n,f) double precision, base float)``.
 
-    ``_treeshap_batch`` is a numba ``parallel=True`` kernel reached via joblib-threaded fan-outs
-    (``_shap_proxy_explain.py``'s per-fold ``Parallel``) as well as ``ThreadPoolExecutor`` ones -- numba's
-    default threading layer aborts the process on macOS when two threads enter a ``parallel=True`` kernel
-    at once (CI: ``Fatal Python error: Aborted`` inside this exact call, audits/ci_review_2026-09-08/
-    _TRACKER.md X6). Guarded here, the shared entry point, per ``mlframe._numba_parallel_guard``'s own
-    guidance to hold the lock at a shared dispatcher rather than every caller.
+    ``_treeshap_batch`` is a numba ``parallel=True`` kernel reached via joblib-threaded fan-outs (``_shap_proxy_explain.py``'s per-fold ``Parallel``) as well as
+    ``ThreadPoolExecutor`` ones -- numba's default threading layer aborts the process on macOS when two threads enter a ``parallel=True`` kernel at once (CI:
+    ``Fatal Python error: Aborted`` inside this exact call, audits/ci_review_2026-09-08/ _TRACKER.md X6). Guarded here, the shared entry point, per
+    ``mlframe._numba_parallel_guard``'s own guidance to hold the lock at a shared dispatcher rather than every caller.
     """
     from mlframe._numba_parallel_guard import parallel_kernel_entry
 
@@ -520,16 +505,12 @@ def _lightgbm_threshold_to_lt_float32(threshold: float) -> float:
 def _extract_lightgbm_ensemble(booster, n_features: int) -> TreeEnsemble:
     """Parse a lightgbm booster's ``dump_model`` JSON into the SAME flat per-node tensors as xgboost.
 
-    Two structural differences from xgboost are normalised here so the UNMODIFIED numba/cupy kernels
-    apply unchanged:
-      * LightGBM routes ``x <= threshold -> left``; the kernel routes ``x < threshold -> left``. We
-        convert each threshold via ``nextafter(t, +inf)`` so ``x < nextafter(t)`` iff ``x <= t`` in the
-        float32 routing dtype the kernel uses (verified exact: see the parity test).
-      * The path-dependent cover is the node sample count (``internal_count`` / ``leaf_count``), the
-        lightgbm analogue of xgboost's hessian-weighted ``cover``.
-    LightGBM folds its ``boost_from_average`` initial score into the first tree's leaves, so the base
-    offset is just the cover-weighted ensemble expectation (no separate intercept term) - matching
-    ``shap``'s ``expected_value`` to machine precision (see the additivity test)."""
+    Two structural differences from xgboost are normalised here so the UNMODIFIED numba/cupy kernels apply unchanged:
+      * LightGBM routes ``x <= threshold -> left``; the kernel routes ``x < threshold -> left``. We convert each threshold via ``nextafter(t, +inf)`` so ``x <
+        nextafter(t)`` iff ``x <= t`` in the float32 routing dtype the kernel uses (verified exact: see the parity test).
+      * The path-dependent cover is the node sample count (``internal_count`` / ``leaf_count``), the lightgbm analogue of xgboost's hessian-weighted ``cover``.
+    LightGBM folds its ``boost_from_average`` initial score into the first tree's leaves, so the base offset is just the cover-weighted ensemble expectation (no
+    separate intercept term) - matching ``shap``'s ``expected_value`` to machine precision (see the additivity test)."""
     md = booster.dump_model()
     cl: list[int] = []
     cr: list[int] = []
@@ -577,10 +558,9 @@ def _extract_lightgbm_ensemble(booster, n_features: int) -> TreeEnsemble:
                 feat.append(int(node["split_feature"]))
                 thr_le = _lightgbm_threshold_to_lt_float32(float(node["threshold"]))
                 thr.append(thr_le)
-                # NaN routing depends on lightgbm's ``missing_type``: only "NaN" honours ``default_left``;
-                # "None"/"Zero" treat a missing value AS 0.0 (and route it by the threshold) - so we bake
-                # that by pointing children_default at whichever child 0.0 routes to (the kernel always
-                # sends NaN to children_default, so this reproduces lightgbm's "NaN as 0" semantics).
+                # NaN routing depends on lightgbm's ``missing_type``: only "NaN" honours ``default_left``; "None"/"Zero" treat a missing value AS 0.0 (and route it by the
+                # threshold) - so we bake that by pointing children_default at whichever child 0.0 routes to (the kernel always sends NaN to children_default, so this reproduces
+                # lightgbm's "NaN as 0" semantics).
                 missing_type = str(node.get("missing_type", "None"))
                 if missing_type == "NaN":
                     cd.append(lc if node.get("default_left", True) else rc)
@@ -662,8 +642,7 @@ def _lightgbm_has_unmodelled_splits(model_dump: dict) -> bool:
 def is_supported_lightgbm(estimator: Any) -> bool:
     """True for a fitted lightgbm regressor / binary classifier we can extract a booster from.
 
-    Multiclass (``num_tree_per_iteration`` > 1 / ``num_class`` > 1) is out of scope (single-output
-    coalition margin), mirroring the xgboost gate."""
+    Multiclass (``num_tree_per_iteration`` > 1 / ``num_class`` > 1) is out of scope (single-output coalition margin), mirroring the xgboost gate."""
     name = type(estimator).__name__
     if name not in ("LGBMRegressor", "LGBMClassifier", "Booster"):
         return False

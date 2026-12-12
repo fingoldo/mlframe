@@ -34,19 +34,16 @@ def compute_countaggs(
 ) -> List[Any]:
     """Aggregate a series by value-count distribution.
 
-    Returns ``List[Any]`` because ``top_n``/``btm_n`` value slots may carry the original index dtype
-    (``str``, ``datetime``, etc.), not only floats.
+    Returns ``List[Any]`` because ``top_n``/``btm_n`` value slots may carry the original index dtype (``str``, ``datetime``, etc.), not only floats.
 
     For variables with many repeated values, or true categoricals, we compute
     ``value_counts(normalize=counts_normalize)`` then optionally derive:
 
     1. Top-N highest/lowest counts and values (missing slots padded with NaN).
     2. ``compute_numaggs`` over the counts vector.
-    3. For numeric variables, ``compute_numaggs(directional_only=True)`` over the values
-       vector sorted by count.
+    3. For numeric variables, ``compute_numaggs(directional_only=True)`` over the values vector sorted by count.
 
-    Length of the returned list is guaranteed to match ``len(get_countaggs_names(...))``
-    with identical kwargs.
+    Length of the returned list is guaranteed to match ``len(get_countaggs_names(...))`` with identical kwargs.
     """
     if numerical_kwargs is None:
         numerical_kwargs = dict(return_unsorted_stats=False)

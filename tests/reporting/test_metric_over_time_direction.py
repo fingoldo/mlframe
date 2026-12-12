@@ -1,10 +1,8 @@
 """Regression: metric_over_time drift annotation must use the canonical metric
-direction, not a 2-item ("mse","brier") allowlist that mislabeled every other
-loss (rmse/mae/mape/log_loss/ice/ece/pinball) as higher-is-better and printed an
+direction, not a 2-item ("mse","brier") allowlist that mislabeled every other loss (rmse/mae/mape/log_loss/ice/ece/pinball) as higher-is-better and printed an
 inverted "(higher=better)" trend title on the default-ON temporal drift chart.
 
-Pre-fix: diagnostics_dispatch computed `higher_is_better = metric not in ("mse",
-"brier")`, so metric="rmse" -> True -> title "(higher=better)". This test pins
+Pre-fix: diagnostics_dispatch computed `higher_is_better = metric not in ("mse", "brier")`, so metric="rmse" -> True -> title "(higher=better)". This test pins
 both the canonical lookup (known answers) and the rendered title direction.
 """
 
@@ -16,8 +14,7 @@ from mlframe.reporting.charts.drift import metric_over_time
 
 
 def test_loss_metrics_are_lower_is_better_in_canonical_table():
-    # Each of these would be MISLABELED higher-is-better by the old
-    # `metric not in ("mse","brier")` allowlist.
+    # Each of these would be MISLABELED higher-is-better by the old `metric not in ("mse","brier")` allowlist.
     """Loss metrics are lower is better in canonical table."""
     for loss in ("rmse", "mae", "mape", "log_loss", "ice", "ece", "pinball"):
         assert metric_name_higher_is_better(loss) is False, f"{loss} must be lower-is-better"
@@ -29,11 +26,9 @@ def test_loss_metrics_are_lower_is_better_in_canonical_table():
 def _direction_in_title(metric: str) -> str:
     """Render the chart and return every panel title, joined.
 
-    The timestamps must give each daily bucket at least ``min_samples`` (100) rows. The previous fixture laid
-    400 rows across 400 distinct days -- one sample each -- so no bucket ever cleared the threshold,
-    ``metric_over_time`` returned its bare-metric-name annotation panel, and the two title assertions below
-    sat behind an `if "over time" in title` that was never true. Both tests ran zero assertions, and an
-    inverted direction label would have shipped green.
+    The timestamps must give each daily bucket at least ``min_samples`` (100) rows. The previous fixture laid 400 rows across 400 distinct days -- one sample each
+    -- so no bucket ever cleared the threshold, ``metric_over_time`` returned its bare-metric-name annotation panel, and the two title assertions below sat behind
+    an `if "over time" in title` that was never true. Both tests ran zero assertions, and an inverted direction label would have shipped green.
     """
     rng = np.random.default_rng(0)
     n_days, per_day = 5, 150

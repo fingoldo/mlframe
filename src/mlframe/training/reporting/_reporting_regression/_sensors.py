@@ -1,8 +1,7 @@
 """Regression-report prediction sensors: envelope clip + collapse detector.
 
-Carved out of the ``report_regression_model_perf`` body to keep the package ``__init__`` below the 1k-line monolith
-threshold. Both functions operate on the already-flattened ``preds_arr`` / ``targets_arr`` numpy arrays and the
-optional train-y envelope stats; neither mutates the caller's frames.
+Carved out of the ``report_regression_model_perf`` body to keep the package ``__init__`` below the 1k-line monolith threshold. Both functions operate on the
+already-flattened ``preds_arr`` / ``targets_arr`` numpy arrays and the optional train-y envelope stats; neither mutates the caller's frames.
 """
 
 from __future__ import annotations
@@ -30,10 +29,9 @@ def apply_prediction_envelope_clip(
 ) -> np.ndarray:
     """Clip predictions to a sigma window around the train (or eval-fallback) target range BEFORE metrics + chart.
 
-    Applies to ALL regression models. Linear / Ridge / Lasso can extrapolate as catastrophically as unbounded MLPs on
-    group-aware splits with strong-AR / heavy-tail targets. The bound is the train-target envelope (3 sigma). When the
-    train statistics are not threaded in, predictions are NOT clipped: an eval-derived envelope would be built from the
-    labels of the split being scored, so the metrics would read the labels they score (41-F28). Logs a WARNING then.
+    Applies to ALL regression models. Linear / Ridge / Lasso can extrapolate as catastrophically as unbounded MLPs on group-aware splits with strong-AR / heavy-tail
+    targets. The bound is the train-target envelope (3 sigma). When the train statistics are not threaded in, predictions are NOT clipped: an eval-derived envelope
+    would be built from the labels of the split being scored, so the metrics would read the labels they score (41-F28). Logs a WARNING then.
     """
     _env_stats = None
     _envelope_source = "none"
@@ -89,11 +87,9 @@ def run_collapse_sensor(
         try:
             _max_err = float(np.max(np.abs(preds_arr - targets_arr)))
         except Exception as e:
-            # NaN, not 0.0. Zero is the BEST possible max error, so substituting it made
-            # `_max_err > 5.0 * _y_std` unconditionally False and silently switched the extrapolation-collapse
-            # sensor off -- in exactly the situations where a collapse warning matters most, since what makes
-            # this computation raise is a shape mismatch or an object-dtype prediction array. NaN keeps the
-            # comparison False too (no false alarm from a number we do not have) but is visible as "unknown"
+            # NaN, not 0.0. Zero is the BEST possible max error, so substituting it made `_max_err > 5.0 * _y_std` unconditionally False and silently switched the
+            # extrapolation-collapse sensor off -- in exactly the situations where a collapse warning matters most, since what makes this computation raise is a shape
+            # mismatch or an object-dtype prediction array. NaN keeps the comparison False too (no false alarm from a number we do not have) but is visible as "unknown"
             # rather than "healthy", and the failure is now announced instead of logged at debug.
             logger.warning(
                 "regression sensors: max-error computation failed (%s: %s); the extrapolation-collapse check is "
@@ -171,9 +167,8 @@ def run_collapse_sensor(
             _r2,
             _hint,
         )
-        # A WARNING that nothing collects is evidence that lives only in the log stream: a production run tripped
-        # this sensor four times on one target and persisted the artefact exactly like a clean one. Record it so
-        # persistence and the suite-end verdict can see what the log saw.
+        # A WARNING that nothing collects is evidence that lives only in the log stream: a production run tripped this sensor four times on one target and persisted the
+        # artefact exactly like a clean one. Record it so persistence and the suite-end verdict can see what the log saw.
         record_sensor_trip(
             model_name, "collapse", _branch,
             pred_std=_pred_std, target_std=_y_std, pred_mean=_pred_mean, target_mean=_y_mean,

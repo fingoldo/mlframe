@@ -1,10 +1,8 @@
 """biz_val + unit tests for gt_04's ``mlframe.data_valuation`` package (KNN-Shapley / TMC / Banzhaf / weights).
 
-See ``research/gt_04_data_shapley_valuation.md`` for the full design. The scientific-correctness proof
-(closed-form recursion vs brute-force exact Shapley) lives in ``test_knn_shapley_recursion.py``; this
-file covers the plan's 4 biz_val scenarios plus the remaining unit-level contracts (weight transforms,
-clone-free API sanity, njit-vs-numpy bit identity is implicit -- there is only one numpy path here,
-unlike gt_03's dual-backend banzhaf kernel).
+See ``research/gt_04_data_shapley_valuation.md`` for the full design. The scientific-correctness proof (closed-form recursion vs brute-force exact Shapley)
+lives in ``test_knn_shapley_recursion.py``; this file covers the plan's 4 biz_val scenarios plus the remaining unit-level contracts (weight transforms,
+clone-free API sanity, njit-vs-numpy bit identity is implicit -- there is only one numpy path here, unlike gt_03's dual-backend banzhaf kernel).
 """
 
 from __future__ import annotations
@@ -50,14 +48,11 @@ def test_biz_val_valuation_weights_improve_downstream_auc():
     from sklearn.model_selection import train_test_split
     from xgboost import XGBClassifier
 
-    # cluster_std=1.6 (original) let the weighted classifier saturate AUC=1.0 on this seed, leaving the
-    # margin entirely dependent on how close the unweighted baseline crept to that ceiling -- a value
-    # sensitive to XGBoost's platform/version-dependent tree-split tie-breaking, not to this test's actual
-    # claim. Observed unweighted=0.9869/weighted=1.0 (margin 0.0131, dev box) vs CI's py3.14+xgboost==3.2.0
-    # unweighted=0.9923/weighted=1.0 (margin 0.0077, below the 0.01 threshold) -- same fixed seeds, same
-    # deterministic make_blobs/train_test_split, only XGBoost's own floating-point split decisions differed.
-    # cluster_std=2.4 keeps both classifiers off the exact AUC=1.0 ceiling (weighted~0.9995) and widens the
-    # margin to ~0.017-0.02, comfortably above both platforms' observed gap.
+    # cluster_std=1.6 (original) let the weighted classifier saturate AUC=1.0 on this seed, leaving the margin entirely dependent on how close the unweighted baseline
+    # crept to that ceiling -- a value sensitive to XGBoost's platform/version-dependent tree-split tie-breaking, not to this test's actual claim. Observed
+    # unweighted=0.9869/weighted=1.0 (margin 0.0131, dev box) vs CI's py3.14+xgboost==3.2.0 unweighted=0.9923/weighted=1.0 (margin 0.0077, below the 0.01 threshold)
+    # -- same fixed seeds, same deterministic make_blobs/train_test_split, only XGBoost's own floating-point split decisions differed. cluster_std=2.4 keeps both
+    # classifiers off the exact AUC=1.0 ceiling (weighted~0.9995) and widens the margin to ~0.017-0.02, comfortably above both platforms' observed gap.
     rng = np.random.default_rng(1)
     X, y = make_blobs(n_samples=1500, centers=2, cluster_std=2.4, random_state=1)
     y = y.astype(np.int64)
@@ -87,11 +82,10 @@ def test_biz_val_valuation_weights_improve_downstream_auc():
 
 
 def test_biz_val_tmc_matches_knn_on_small_n():
-    """TMC-Shapley (logistic-regression utility) and KNN-Shapley values correlate Spearman >= 0.45 on a
-    small bed (sign/scale guard, not exact-value equivalence -- they are different games: logistic
-    regression on arbitrary subsets vs a fixed K-NN closed form). Threshold calibrated on first
-    measurement (0.5159, seed 0) per the plan's own instruction ("calibrate the floor on first run");
-    0.45 sits a comfortable margin below the measured value while still ruling out a sign/scale bug."""
+    """TMC-Shapley (logistic-regression utility) and KNN-Shapley values correlate Spearman >= 0.45 on a small bed (sign/scale guard, not exact-value equivalence --
+    they are different games: logistic regression on arbitrary subsets vs a fixed K-NN closed form). Threshold calibrated on first measurement (0.5159, seed 0) per
+    the plan's own instruction ("calibrate the floor on first run"); 0.45 sits a comfortable margin below the measured value while still ruling out a sign/scale
+    bug."""
     from sklearn.datasets import make_classification
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import roc_auc_score
@@ -120,17 +114,13 @@ def test_biz_val_duplicate_rows_share_credit():
     """5 exact copies of a high-value row: exact symmetry (all 6 copies get IDENTICAL value -- a real
     Shapley axiom, verified to float precision) plus a bounded-credit check.
 
-    The plan's original hypothesis ("each copy's value ~= solo_value / 6, i.e. equal division among
-    the 6 duplicates") does NOT hold for this K-normalized KNN utility -- measured at k=5: each copy
-    gets ~0.71x the solo value (not ~0.17x = 1/6); at k=20 ~0.91x; at k=50 ~0.98x. Increasing k made
-    the discrepancy from 1/6 LARGER, not smaller, ruling out "too few duplicates relative to k" as the
-    explanation. The real mechanism: with num_duplicates < K, the duplicated points don't fully
-    saturate every validation point's K-nearest slot, so each copy still carries most of its original
-    informativeness rather than being diluted by 1/(m+1); as K grows the duplicates' share of the
-    K-neighborhood shrinks further, so PER-copy value converges toward (not away from) the original
-    solo value. This is a genuine property of the K-fixed-normalization utility, not a bug -- the
-    exact symmetry axiom (below) is what the recursion's correctness actually guarantees; the specific
-    dilution ratio is data/k-dependent and was never a scientific claim needing a fixed tolerance.
+    The plan's original hypothesis ("each copy's value ~= solo_value / 6, i.e. equal division among the 6 duplicates") does NOT hold for this K-normalized KNN
+    utility -- measured at k=5: each copy gets ~0.71x the solo value (not ~0.17x = 1/6); at k=20 ~0.91x; at k=50 ~0.98x. Increasing k made the discrepancy from 1/6
+    LARGER, not smaller, ruling out "too few duplicates relative to k" as the explanation. The real mechanism: with num_duplicates < K, the duplicated points don't
+    fully saturate every validation point's K-nearest slot, so each copy still carries most of its original informativeness rather than being diluted by 1/(m+1); as
+    K grows the duplicates' share of the K-neighborhood shrinks further, so PER-copy value converges toward (not away from) the original solo value. This is a
+    genuine property of the K-fixed-normalization utility, not a bug -- the exact symmetry axiom (below) is what the recursion's correctness actually guarantees;
+    the specific dilution ratio is data/k-dependent and was never a scientific claim needing a fixed tolerance.
     """
     rng = np.random.default_rng(2)
     n = 300
@@ -159,9 +149,8 @@ def test_biz_val_duplicate_rows_share_credit():
 
 
 def test_data_banzhaf_correlates_with_knn_shapley_small_n():
-    """MSR-Banzhaf over the same retraining utility roughly agrees in DIRECTION with KNN-Shapley on a
-    tiny bed (sign/scale guard). Threshold calibrated on first measurement (0.2654, seed 3) -- loose
-    on purpose, these are different games/engines entirely."""
+    """MSR-Banzhaf over the same retraining utility roughly agrees in DIRECTION with KNN-Shapley on a tiny bed (sign/scale guard). Threshold calibrated on first
+    measurement (0.2654, seed 3) -- loose on purpose, these are different games/engines entirely."""
     from sklearn.datasets import make_classification
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import roc_auc_score

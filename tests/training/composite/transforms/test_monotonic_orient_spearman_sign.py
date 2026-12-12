@@ -1,10 +1,8 @@
 """Regression: ``_monotonic_residual_fit`` orient sign matches ``scipy.stats.spearmanr``.
 
-The fit's monotone orientation is decided by the SIGN of the Spearman correlation between
-``base`` and ``y``. The perf change replaced the full ``scipy.stats.spearmanr`` with
-``_spearman_sign`` (ordinal-rank covariance sign). These tests pin sign-equivalence across
-continuous, tied, and negative-slope data so a future "just use scipy again" or a broken
-rank computation that flips the sign (and thus the fitted spline) is caught.
+The fit's monotone orientation is decided by the SIGN of the Spearman correlation between ``base`` and ``y``. The perf change replaced the full
+``scipy.stats.spearmanr`` with ``_spearman_sign`` (ordinal-rank covariance sign). These tests pin sign-equivalence across continuous, tied, and negative-slope
+data so a future "just use scipy again" or a broken rank computation that flips the sign (and thus the fitted spline) is caught.
 """
 
 from __future__ import annotations

@@ -4,10 +4,9 @@ Used by the screen floor and the empty-support fallback when the binning strateg
 ``_honest_mdlp_null``). Only continuous candidate columns are re-binned on each permutation; low-cardinality and
 other target-free columns keep their observed codes, which is exact because their binning does not read the target.
 
-The recursion is the depth-first form of the production level-order driver (``_mdlp_recurse_validated_bfs``). Each node's
-permutation seed depends only on the root seed, the depth and the split index, so traversal order does not change the
-decisions. The per-node permutation test is a serial twin of ``_mdlp_permutation_batch_njit``: a nested parallel kernel
-inside the outer ``prange`` crashed, so only the outer loop over permutations is parallel.
+The recursion is the depth-first form of the production level-order driver (``_mdlp_recurse_validated_bfs``). Each node's permutation seed depends only on the
+root seed, the depth and the split index, so traversal order does not change the decisions. The per-node permutation test is a serial twin of
+``_mdlp_permutation_batch_njit``: a nested parallel kernel inside the outer ``prange`` crashed, so only the outer loop over permutations is parallel.
 """
 
 from __future__ import annotations

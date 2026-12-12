@@ -1,13 +1,9 @@
-"""Aggregate ``.prof`` files from multiple ``profile_one_combo`` runs
-into a cross-run hotspot report.
+"""Aggregate ``.prof`` files from multiple ``profile_one_combo`` runs into a cross-run hotspot report.
 
 Why
 ---
-``profile_one_combo --save-stats`` writes one ``.prof`` per run.
-After several iterations of the optimize loop, you have N files.
-This script collapses cumulative time across them so cross-combo
-hotspots float to the top, AND shows per-file breakdowns so you
-can see which combos dominate a given function.
+``profile_one_combo --save-stats`` writes one ``.prof`` per run. After several iterations of the optimize loop, you have N files. This script collapses
+cumulative time across them so cross-combo hotspots float to the top, AND shows per-file breakdowns so you can see which combos dominate a given function.
 
 Usage:
     python profiling/aggregate_prof.py --dir D:/Temp/profruns --top 30
@@ -43,9 +39,7 @@ def _aggregate(
     Dict[Tuple[str, int, str], Tuple[float, float, int, Dict[str, float]]],
     int,
 ]:
-    """Return (aggregated, n_runs) where aggregated maps function-key
-    to (total_cumtime, total_tottime, total_ncalls, per_file_cumtime).
-    """
+    """Return (aggregated, n_runs) where aggregated maps function-key to (total_cumtime, total_tottime, total_ncalls, per_file_cumtime)."""
     agg: Dict[Tuple[str, int, str], Tuple[float, float, int, Dict[str, float]]] = {}
     for path, stats in runs:
         for func, (cc, nc, tt, ct, _callers) in stats.stats.items():

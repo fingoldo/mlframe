@@ -1,10 +1,9 @@
 """biz_value test for the multi-split majority-vote mode of ``ks_stability_filter``.
 
-The win: with only ONE train/test KS check, a genuinely stable feature (identical train/test distribution)
-still gets falsely flagged unstable at roughly the ``p_value_threshold`` rate purely by sampling noise --
-that is what a p-value threshold means. Running SEVERAL independent random subsample splits and requiring a
-STRICT MAJORITY of them to fail before flagging drives that false-flag rate down sharply, because a majority
-of ``n_splits`` independent low-probability events is far less likely than any single one.
+The win: with only ONE train/test KS check, a genuinely stable feature (identical train/test distribution) still gets falsely flagged unstable at roughly the
+``p_value_threshold`` rate purely by sampling noise -- that is what a p-value threshold means. Running SEVERAL independent random subsample splits and requiring
+a STRICT MAJORITY of them to fail before flagging drives that false-flag rate down sharply, because a majority of ``n_splits`` independent low-probability
+events is far less likely than any single one.
 """
 
 from __future__ import annotations
@@ -41,9 +40,8 @@ def test_biz_val_ks_stability_filter_multi_split_reduces_false_flag_rate():
     single_false_flag_rate = single_false_flags / n_seeds
     multi_false_flag_rate = multi_false_flags / n_seeds
 
-    # A single KS check on identical distributions falsely flags at roughly the threshold rate (~5%);
-    # majority-vote across n_splits independent subsamples needs a majority of those low-probability
-    # events to co-occur, which is far rarer -- assert a real, substantial reduction, not just "<=".
+    # A single KS check on identical distributions falsely flags at roughly the threshold rate (~5%); majority-vote across n_splits independent subsamples needs a
+    # majority of those low-probability events to co-occur, which is far rarer -- assert a real, substantial reduction, not just "<=".
     assert single_false_flag_rate >= 0.02
     assert multi_false_flag_rate <= single_false_flag_rate * 0.6
     assert multi_false_flag_rate <= 0.03

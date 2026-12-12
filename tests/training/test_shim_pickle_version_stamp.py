@@ -1,20 +1,12 @@
-"""Wave-19 P1 sensor: lgb_shim / xgb_shim stamp + verify booster library
-version on pickle round-trip.
+"""Wave-19 P1 sensor: lgb_shim / xgb_shim stamp + verify booster library version on pickle round-trip.
 
-Pre-fix the shim ``__setstate__`` correctly stripped the C++ pointer
-cache (the original P0 the shim was written to solve) but had no
-knowledge of which lightgbm / xgboost version produced the rest of
-the pickled __dict__. The booster JSON inside ``__dict__`` is
-library-version-sensitive across minor versions; loads under a
-different installed lightgbm / xgboost could silently mis-restore
-booster internals and crash deep in ``predict()``.
+Pre-fix the shim ``__setstate__`` correctly stripped the C++ pointer cache (the original P0 the shim was written to solve) but had no knowledge of which
+lightgbm / xgboost version produced the rest of the pickled __dict__. The booster JSON inside ``__dict__`` is library-version-sensitive across minor versions;
+loads under a different installed lightgbm / xgboost could silently mis-restore booster internals and crash deep in ``predict()``.
 
-Post-fix: ``__getstate__`` stamps ``_saved_lgb_version`` /
-``_saved_xgb_version``; ``__setstate__`` compares against the live
-``lightgbm.__version__`` / ``xgboost.__version__`` and WARN-logs
-drift. Soft contract -- booster libs are typically forward-compatible
-for minor versions, so we don't raise; operators just see the skew
-before chasing weird predict crashes.
+Post-fix: ``__getstate__`` stamps ``_saved_lgb_version`` / ``_saved_xgb_version``; ``__setstate__`` compares against the live ``lightgbm.__version__`` /
+``xgboost.__version__`` and WARN-logs drift. Soft contract -- booster libs are typically forward-compatible for minor versions, so we don't raise; operators
+just see the skew before chasing weird predict crashes.
 """
 
 from __future__ import annotations
@@ -49,16 +41,11 @@ def test_lgb_shim_warns_on_version_drift(caplog):
     # Manually tamper the saved-version to simulate cross-version load.
     loaded._saved_lgb_version = "0.001-FAKE-OLD"
     with caplog.at_level(logging.WARNING, logger="mlframe.training.lgb_shim"):
-        # Trigger __setstate__ again with the tampered state to force the
-        # WARN. Cleaner approach: deepcopy via pickle round-trip which
-        # invokes __setstate__.
+        # Trigger __setstate__ again with the tampered state to force the WARN. Cleaner approach: deepcopy via pickle round-trip which invokes __setstate__.
         pickle.loads(pickle.dumps(loaded))  # nosec B301 -- round-trip of a locally-created, trusted object
-        # Some pickle paths may not re-invoke __setstate__ on a
-        # non-mutating round-trip; tolerate either: assert the
-        # loaded.tampered version is preserved (sentinel that the field
-        # round-tripped), AND verify a WARN fired by manually invoking
-        # __setstate__ ourselves -- must stay inside the caplog context
-        # or the manual WARN is never captured.
+        # Some pickle paths may not re-invoke __setstate__ on a non-mutating round-trip; tolerate either: assert the loaded.tampered version is preserved (sentinel that
+        # the field round-tripped), AND verify a WARN fired by manually invoking __setstate__ ourselves -- must stay inside the caplog context or the manual WARN is never
+        # captured.
         fresh = LGBMClassifierWithDatasetReuse(n_estimators=2, verbosity=-1)
         fresh.__setstate__({"_saved_lgb_version": "0.001-FAKE-OLD"})
     drift_warns = [r for r in caplog.records if "lightgbm version drift" in r.message]
@@ -89,9 +76,8 @@ def test_xgb_shim_warns_on_version_drift(caplog):
 
 
 def test_legacy_pickle_without_stamp_loads_silently(caplog):
-    """Pre-fix pickles had no _saved_lgb_version / _saved_xgb_version
-    attribute. The new __setstate__ must NOT crash and must NOT warn when
-    the stamp is absent (back-compat)."""
+    """Pre-fix pickles had no _saved_lgb_version / _saved_xgb_version attribute. The new __setstate__ must NOT crash and must NOT warn when the stamp is absent
+    (back-compat)."""
     pytest.importorskip("lightgbm")
     from mlframe.training.lgb_shim import LGBMClassifierWithDatasetReuse
 

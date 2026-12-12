@@ -1,7 +1,6 @@
 """Parametric recency / importance weight vectors over ordered histories.
 
-Generalizes the exponential special case in :mod:`mlframe.core.ewma` to the
-three monotone-decaying weight families used by Dyakonov's weighted-scheme
+Generalizes the exponential special case in :mod:`mlframe.core.ewma` to the three monotone-decaying weight families used by Dyakonov's weighted-scheme
 estimators (dunnhumby Shopper Challenge winner): given an ordered history of
 length ``d`` where index ``i`` (1-based) counts back from the MOST RECENT observation (``i = 1``) to the
 oldest (``i = d``), assign more weight to fresher observations (22-F31).
@@ -10,15 +9,12 @@ oldest (``i = d``), assign more weight to fresher observations (22-F31).
     w_i^N = lam ** i                         # 'exp'    lam   in (0, 1]
     w_i^N = 1 / i ** gamma                    # 'power'  gamma in [0, +inf)
 
-then normalized so ``sum_i w_i == 1``. All three collapse to uniform weights at
-their identity parameter (delta=0, lam=1, gamma=0), so any downstream estimator
-that plugs these in is bit-identical to the unweighted form at the identity
-value — the safe default for opt-in recency weighting.
+then normalized so ``sum_i w_i == 1``. All three collapse to uniform weights at their identity parameter (delta=0, lam=1, gamma=0), so any downstream estimator
+that plugs these in is bit-identical to the unweighted form at the identity value — the safe default for opt-in recency weighting.
 
 Convention: ``w[0]`` is the weight of the OLDEST observation and ``w[-1]`` the
-weight of the MOST RECENT, monotonically non-decreasing. Callers holding a
-history already ordered most-recent-first should reverse either the history or
-the returned vector.
+weight of the MOST RECENT, monotonically non-decreasing. Callers holding a history already ordered most-recent-first should reverse either the history or the
+returned vector.
 """
 
 from __future__ import annotations

@@ -1,11 +1,9 @@
 """biz_value test for ``forward_select``'s opt-in ``patience`` early-stop mechanism.
 
-The win: on a candidate pool where only the first K columns carry real signal and the rest are pure noise,
-exhaustive forward selection (the default) keeps paying for a CV fit per remaining noise candidate every
-round until the pool is exhausted, even though nothing past K can ever improve the score. ``patience`` stops
-the loop once the best remaining candidate's improvement is statistically indistinguishable from noise for
-``patience`` consecutive rounds, avoiding that wasted compute -- without changing the default (patience=None)
-behavior at all.
+The win: on a candidate pool where only the first K columns carry real signal and the rest are pure noise, exhaustive forward selection (the default) keeps
+paying for a CV fit per remaining noise candidate every round until the pool is exhausted, even though nothing past K can ever improve the score. ``patience``
+stops the loop once the best remaining candidate's improvement is statistically indistinguishable from noise for ``patience`` consecutive rounds, avoiding that
+wasted compute -- without changing the default (patience=None) behavior at all.
 """
 
 from __future__ import annotations

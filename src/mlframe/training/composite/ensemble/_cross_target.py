@@ -30,28 +30,21 @@ logger = logging.getLogger(__name__)
 
 
 class CompositeCrossTargetEnsemble:
-    """Weighted-average ensemble of K composite-target predictors plus
-    optionally the raw-target predictor.
+    """Weighted-average ensemble of K composite-target predictors plus optionally the raw-target predictor.
 
     All input models MUST already produce y-scale predictions (i.e. be
     :class:`CompositeTargetEstimator` wrappers OR a raw regressor on
-    the original target). The ensemble does not invert anything --
-    it just averages.
+    the original target). The ensemble does not invert anything -- it just averages.
 
-    The ensemble class itself is strategy-neutral: weights are
-    pre-computed by :meth:`from_train_metrics` (the recommended path)
-    or :meth:`from_uniform_weights` (mean baseline) and frozen on the
-    instance. ``predict`` is one matrix-vector product.
+    The ensemble class itself is strategy-neutral: weights are pre-computed by :meth:`from_train_metrics` (the recommended path) or :meth:`from_uniform_weights`
+    (mean baseline) and frozen on the instance. ``predict`` is one matrix-vector product.
 
     Validation gate
     ---------------
     :meth:`from_train_metrics` runs a built-in gate: it compares the
-    ensemble's train-set RMSE against the best single component's
-    train-set RMSE. If the ensemble is worse, it returns the best
-    single component instead and logs a warning. The check is
-    biased optimistic (uses train data) but still catches the most
-    common failure mode -- a high-variance candidate with a stretched
-    weight that drags the ensemble below the strongest component.
+    ensemble's train-set RMSE against the best single component's train-set RMSE. If the ensemble is worse, it returns the best single component instead and logs a
+    warning. The check is biased optimistic (uses train data) but still catches the most common failure mode -- a high-variance candidate with a stretched weight
+    that drags the ensemble below the strongest component.
     """
 
     # Set post-construction by from_train_metrics()/from_uniform_weights() when strategy is
@@ -87,11 +80,9 @@ class CompositeCrossTargetEnsemble:
                 f"{len(component_models)} / {len(component_names)} / {len(weights)}."
             )
         weights = np.asarray(weights, dtype=np.float64)
-        # ``is_convex=True``: weights are a convex combination (non-negative, sum to 1) -- normalise
-        # so the predict path can rely on the invariant. ``is_convex=False``: weights are the raw
-        # output of a constrained / unconstrained solver (Ridge linear_stack, NNLS without renorm)
-        # and downstream code must NOT assume sum=1; predict for these strategies does an
-        # additive linear combination (no renormalisation on the surviving subset).
+        # ``is_convex=True``: weights are a convex combination (non-negative, sum to 1) -- normalise so the predict path can rely on the invariant. ``is_convex=False``:
+        # weights are the raw output of a constrained / unconstrained solver (Ridge linear_stack, NNLS without renorm) and downstream code must NOT assume sum=1; predict
+        # for these strategies does an additive linear combination (no renormalisation on the surviving subset).
         if is_convex:
             wsum = float(weights.sum())
             if wsum <= 0 or not math.isfinite(wsum):
@@ -106,10 +97,9 @@ class CompositeCrossTargetEnsemble:
         self.strategy = strategy
         self.is_convex = bool(is_convex)
         self.notes = dict(notes or {})
-        # Opt-in post-hoc recalibration of the blended output. ``calibrate_output`` is the intent
-        # flag; the fitted ``OutputCalibrator`` lands in ``_output_calibrator`` after a successful
-        # ``fit_output_calibrator(...)`` call. While ``_output_calibrator is None`` predict returns
-        # the raw blend bit-for-bit, so the feature is bit-identical when off (the default).
+        # Opt-in post-hoc recalibration of the blended output. ``calibrate_output`` is the intent flag; the fitted ``OutputCalibrator`` lands in ``_output_calibrator``
+        # after a successful ``fit_output_calibrator(...)`` call. While ``_output_calibrator is None`` predict returns the raw blend bit-for-bit, so the feature is
+        # bit-identical when off (the default).
         self.calibrate_output = bool(calibrate_output)
         self.calibration_method = str(calibration_method)
         self._output_calibrator: "OutputCalibrator | None" = None
@@ -126,10 +116,9 @@ class CompositeCrossTargetEnsemble:
     ) -> CompositeCrossTargetEnsemble:
         """Equal-weight average: ``w_k = 1/K`` for all components."""
         n = len(component_models)
-        # Fail fast with a self-attributed message rather than falling through to
-        # ``__init__``'s generic "empty component list" check. Callers reach this point because
-        # they had no fit candidates, not because of an internal bug -- surfacing the true cause
-        # at the call site lets ops investigate the upstream candidate-discovery step.
+        # Fail fast with a self-attributed message rather than falling through to ``__init__``'s generic "empty component list" check. Callers reach this point because
+        # they had no fit candidates, not because of an internal bug -- surfacing the true cause at the call site lets ops investigate the upstream candidate-discovery
+        # step.
         if n == 0:
             raise ValueError(
                 "from_uniform_weights: empty component list. The caller must supply at least "
@@ -156,20 +145,14 @@ class CompositeCrossTargetEnsemble:
     ) -> CompositeCrossTargetEnsemble:
         """Linear stacking via Ridge regression with internal CV alpha selection.
 
-        Fits a Ridge model ``y_train ~ X @ w + b`` where ``X`` is the
-        per-component prediction matrix on train. The resulting weights
-        are the stack coefficients; the intercept is stored separately
-        and added at predict time (``y_hat = X @ w + intercept``).
+        Fits a Ridge model ``y_train ~ X @ w + b`` where ``X`` is the per-component prediction matrix on train. The resulting weights are the stack coefficients; the
+        intercept is stored separately and added at predict time (``y_hat = X @ w + intercept``).
 
-        When ``ridge_alpha`` is None (default), the alpha is chosen via
-        ``RidgeCV`` over ``ridge_alpha_grid`` using built-in efficient
-        leave-one-out CV. Pass a concrete ``ridge_alpha`` to bypass CV.
+        When ``ridge_alpha`` is None (default), the alpha is chosen via ``RidgeCV`` over ``ridge_alpha_grid`` using built-in efficient leave-one-out CV. Pass a concrete
+        ``ridge_alpha`` to bypass CV.
 
-        Returns negative weights when a component is anti-correlated
-        with the target -- this is fine, the ensemble may still work.
-        ``linear_stack`` is a non-convex NO-REFIT strategy: predict does
-        no renormalisation, so a negative weight means the component's
-        prediction is subtracted.
+        Returns negative weights when a component is anti-correlated with the target -- this is fine, the ensemble may still work. ``linear_stack`` is a non-convex
+        NO-REFIT strategy: predict does no renormalisation, so a negative weight means the component's prediction is subtracted.
         """
         n = len(component_models)
         if n == 0:
@@ -216,17 +199,14 @@ class CompositeCrossTargetEnsemble:
         if not np.any(raw_weights) or not np.all(np.isfinite(raw_weights)):
             logger.warning("[CompositeCrossTargetEnsemble] linear_stack: degenerate weights; " "falling back to mean.")
             return cls.from_uniform_weights(component_models, component_names)
-        # Ridge can produce negative coefficients when a component is
-        # anti-correlated with the target. That's mathematically fine for a linear stack but
-        # operators routinely interpret negative-weight ensembles as a bug; surface them at WARN
-        # so the suite log makes the situation explicit. The ensemble is still built (the predict
-        # path supports negative weights via is_convex=False).
+        # Ridge can produce negative coefficients when a component is anti-correlated with the target. That's mathematically fine for a linear stack but operators
+        # routinely interpret negative-weight ensembles as a bug; surface them at WARN so the suite log makes the situation explicit. The ensemble is still built (the
+        # predict path supports negative weights via is_convex=False).
         _neg_mask = raw_weights < 0
         if _neg_mask.any():
             # Surface a quantitative impact estimate so operators see HOW MUCH of the ensemble's
             # combined |weight| comes from negative-coefficient members. A scalar like 0.62 means
-            # 62% of the absolute-weight mass is anti-correlated, which is a much clearer signal than
-            # the per-member list alone.
+            # 62% of the absolute-weight mass is anti-correlated, which is a much clearer signal than the per-member list alone.
             _neg_share = float(np.sum(np.abs(raw_weights[_neg_mask])) / max(np.sum(np.abs(raw_weights)), 1e-300))
             logger.warning(
                 "[CompositeCrossTargetEnsemble] linear_stack: %d/%d components have negative Ridge "
@@ -236,10 +216,8 @@ class CompositeCrossTargetEnsemble:
                 int(_neg_mask.sum()), len(raw_weights), 100.0 * _neg_share,
                 ", ".join(f"{component_names[i]} (w={raw_weights[i]:.4g})" for i in np.flatnonzero(_neg_mask).tolist()),
             )
-        # Ridge stack: weights may be negative and do not sum to 1; signal this with
-        # is_convex=False so the constructor skips the convex-sum normalisation that
-        # would otherwise destroy the Ridge fit. Eliminates the historical
-        # build-with-placeholder-then-mutate dance.
+        # Ridge stack: weights may be negative and do not sum to 1; signal this with is_convex=False so the constructor skips the convex-sum normalisation that would
+        # otherwise destroy the Ridge fit. Eliminates the historical build-with-placeholder-then-mutate dance.
         instance = cls(
             component_models=component_models,
             component_names=component_names,
@@ -256,9 +234,8 @@ class CompositeCrossTargetEnsemble:
             is_convex=False,
         )
         instance._linear_stack_intercept = float(ridge.intercept_)
-        # ``component_predictions[finite]`` already returns a copy (boolean indexing on ndarray
-        # always allocates), so an explicit ``.copy()`` would be a 256-MB-per-pickle duplicate.
-        # Same for ``y[finite]``. Keep a reference instead of a copy of a copy.
+        # ``component_predictions[finite]`` already returns a copy (boolean indexing on ndarray always allocates), so an explicit ``.copy()`` would be a 256-MB-per-pickle
+        # duplicate. Same for ``y[finite]``. Keep a reference instead of a copy of a copy.
         instance._linear_stack_train_preds = component_predictions[finite]
         instance._linear_stack_train_y = y[finite]
         # Per-component OOF column means: the neutral stand-in predict uses for a component that drops out, so the
@@ -278,13 +255,9 @@ class CompositeCrossTargetEnsemble:
     ) -> CompositeCrossTargetEnsemble:
         """Non-negative least squares stacking.
 
-        Fits ``y = X @ w`` subject to ``w >= 0`` via
-        ``scipy.optimize.nnls``. Weights are kept AS NNLS computed them
-        (no post-hoc renormalisation to sum=1) -- renormalising would
-        return a predictor that differs from the one the gate (and
-        any downstream RMSE-on-y-scale evaluation) measured. The
-        is_convex=False flag signals this to downstream consumers so
-        they don't assume sum=1.
+        Fits ``y = X @ w`` subject to ``w >= 0`` via ``scipy.optimize.nnls``. Weights are kept AS NNLS computed them (no post-hoc renormalisation to sum=1) --
+        renormalising would return a predictor that differs from the one the gate (and any downstream RMSE-on-y-scale evaluation) measured. The is_convex=False flag
+        signals this to downstream consumers so they don't assume sum=1.
 
         sample_weight: optional per-row weights. scipy.nnls has no native sample_weight kwarg, so we
         emulate weighted least squares by row-scaling: replace ``A x = b`` with ``diag(sqrt(w)) A x =
@@ -342,12 +315,10 @@ class CompositeCrossTargetEnsemble:
                 "raw_weights": w.tolist(),
                 "n_train_rows": int(finite.sum()),
             },
-            # Don't renormalise: the predictor returned must match the one NNLS solved
-            # for so the gate's measured RMSE corresponds to the deployed model.
+            # Don't renormalise: the predictor returned must match the one NNLS solved for so the gate's measured RMSE corresponds to the deployed model.
             is_convex=False,
         )
-        # Boolean-indexing already produces a copy; an explicit ``.copy()`` would be a redundant
-        # 256-MB-per-pickle duplicate. Keep the bool-indexed view directly.
+        # Boolean-indexing already produces a copy; an explicit ``.copy()`` would be a redundant 256-MB-per-pickle duplicate. Keep the bool-indexed view directly.
         instance._nnls_stack_train_preds = component_predictions[finite]
         instance._nnls_stack_train_y = y[finite]
         # See the linear_stack builder: column means stand in for a component that fails at predict time.
@@ -366,41 +337,25 @@ class CompositeCrossTargetEnsemble:
     ) -> Union[CompositeCrossTargetEnsemble, Any]:
         """Build an ensemble weighted by *gain over a naive baseline*.
 
-        The gain-over-naive convention defends against the trivial
-        "raw model with a lag feature" beating the naive
-        ``predict y = base`` baseline by a tiny margin: that model's
-        absolute RMSE is small (good), but its *gain* over the naive
-        baseline is also small, so it gets a sensible weight rather
-        than dominating the ensemble simply because its RMSE is
-        numerically smaller than a good but harder-target composite.
+        The gain-over-naive convention defends against the trivial "raw model with a lag feature" beating the naive ``predict y = base`` baseline by a tiny margin: that
+        model's absolute RMSE is small (good), but its *gain* over the naive baseline is also small, so it gets a sensible weight rather than dominating the ensemble
+        simply because its RMSE is numerically smaller than a good but harder-target composite.
 
-        ``baseline_train_rmse`` is the RMSE of the naive predictor
-        ``y_hat = base`` on train (or any sensible benchmark; pass
-        the noisiest reasonable predictor's RMSE). If None, the
-        median of ``component_train_rmse`` is used as a self-
-        normalising fallback.
+        ``baseline_train_rmse`` is the RMSE of the naive predictor ``y_hat = base`` on train (or any sensible benchmark; pass the noisiest reasonable predictor's RMSE).
+        If None, the median of ``component_train_rmse`` is used as a self-normalising fallback.
 
         Baseline-scale consistency
         --------------------------
-        The gain ``baseline - rmse`` is only meaningful when the
-        baseline and the ranked rmses live on the SAME scale. When
-        ranking on OOF (``component_oof_rmse`` supplied) the only
-        scale-consistent baseline is ``baseline_oof_rmse``. A
-        ``baseline_train_rmse`` passed alongside OOF rmses is on the
-        train scale -- and train RMSE is systematically *lower* than
-        OOF RMSE (rows seen at fit), so using it would shrink every
-        gain (or drive it negative), spuriously firing the
-        "no component beats baseline" single-best fallback against an
-        apples-to-oranges benchmark. In that mismatch case the
-        train-scale baseline is IGNORED and the self-normalising
-        ``max(oof_rmses)`` fallback is used instead, with a WARN. The
-        scale actually used is recorded in ``notes`` as
+        The gain ``baseline - rmse`` is only meaningful when the baseline and the ranked rmses live on the SAME scale. When ranking on OOF (``component_oof_rmse``
+        supplied) the only scale-consistent baseline is ``baseline_oof_rmse``. A ``baseline_train_rmse`` passed alongside OOF rmses is on the train scale -- and train
+        RMSE is systematically *lower* than OOF RMSE (rows seen at fit), so using it would shrink every gain (or drive it negative), spuriously firing the "no component
+        beats baseline" single-best fallback against an apples-to-oranges benchmark. In that mismatch case the train-scale baseline is IGNORED and the self-normalising
+        ``max(oof_rmses)`` fallback is used instead, with a WARN. The scale actually used is recorded in ``notes`` as
         ``rmse_source`` (``"oof"`` | ``"train"``) and
         ``baseline_source`` (``"oof"`` | ``"train"`` | ``"max_fallback"``).
 
-        If every component's RMSE is worse than the baseline, the
-        method returns the SINGLE best-RMSE component instead of the
-        ensemble (validation gate). Log line announces the fallback.
+        If every component's RMSE is worse than the baseline, the method returns the SINGLE best-RMSE component instead of the ensemble (validation gate). Log line
+        announces the fallback.
         """
         n = len(component_models)
         if n == 0:
@@ -411,8 +366,7 @@ class CompositeCrossTargetEnsemble:
 
         gains = np.maximum(0.0, baseline - rmses)
         if gains.sum() <= 0:
-            # No component beats baseline. Return the single best by
-            # RMSE; ensemble would be no improvement.
+            # No component beats baseline. Return the single best by RMSE; ensemble would be no improvement.
             best_idx = int(np.argmin(rmses))
             logger.warning(
                 "[CompositeCrossTargetEnsemble] no component beats the baseline "
@@ -423,18 +377,11 @@ class CompositeCrossTargetEnsemble:
             )
             return component_models[best_idx]
 
-        # The "no component beats baseline" gate fires above; the
-        # only remaining decision is to build the ensemble.
-        # We deliberately do NOT add an independence-bound RMSE gate
-        # here: composite-target predictions correlate (same train
-        # data, shared base feature), so the independence formula
-        # overestimates ensemble RMSE and the gate would fire on
-        # legitimate ensembles. The true validation gate -- "ensemble
-        # OOF-RMSE > best single OOF-RMSE" -- requires real CV-OOF
-        # predictions per component, which the per-target loop does
-        # not currently expose. A future PR may add OOF storage; for
-        # now the user is expected to evaluate the ensemble on a
-        # held-out test set themselves.
+        # The "no component beats baseline" gate fires above; the only remaining decision is to build the ensemble. We deliberately do NOT add an independence-bound RMSE
+        # gate here: composite-target predictions correlate (same train data, shared base feature), so the independence formula overestimates ensemble RMSE and the gate
+        # would fire on legitimate ensembles. The true validation gate -- "ensemble OOF-RMSE > best single OOF-RMSE" -- requires real CV-OOF predictions per component,
+        # which the per-target loop does not currently expose. A future PR may add OOF storage; for now the user is expected to evaluate the ensemble on a held-out test
+        # set themselves.
         weights = gains / gains.sum()
         best_single_idx = int(np.argmin(rmses))
         best_single_rmse = float(rmses[best_single_idx])
@@ -444,15 +391,13 @@ class CompositeCrossTargetEnsemble:
             weights=weights,
             strategy="oof_weighted",
             notes={
-                # Scale provenance so downstream readers/operators can tell whether the
-                # ranking + baseline were on the honest OOF scale or the biased train scale, and
-                # where the baseline came from (caller-supplied vs the self-normalising max fallback).
+                # Scale provenance so downstream readers/operators can tell whether the ranking + baseline were on the honest OOF scale or the biased train scale, and where the
+                # baseline came from (caller-supplied vs the self-normalising max fallback).
                 "rmse_source": rmse_source,
                 "baseline_source": baseline_source,
                 "baseline": baseline,
-                # Legacy key retained for back-compat (older readers / persisted metadata expect
-                # ``baseline_train_rmse`` / ``component_train_rmses``); on the OOF path these now hold
-                # OOF-scale values -- consult ``rmse_source`` to interpret the scale.
+                # Legacy key retained for back-compat (older readers / persisted metadata expect ``baseline_train_rmse`` / ``component_train_rmses``); on the OOF path these now
+                # hold OOF-scale values -- consult ``rmse_source`` to interpret the scale.
                 "baseline_train_rmse": baseline,
                 "component_train_rmses": rmses.tolist(),
                 "best_single_rmse": best_single_rmse,
@@ -468,22 +413,16 @@ class CompositeCrossTargetEnsemble:
     def predict(self, X: Any) -> np.ndarray:
         """Weighted combination of per-component predictions.
 
-        For ``mean`` / ``oof_weighted`` / ``nnls_stack`` strategies
-        weights are non-negative and sum to 1; the result is a
-        weighted average. For ``linear_stack`` strategy weights may be
-        negative, do not sum to 1, and an intercept is added -- the
-        result is the Ridge stack's prediction
-        ``y_hat = X @ w + intercept``.
+        For ``mean`` / ``oof_weighted`` / ``nnls_stack`` strategies weights are non-negative and sum to 1; the result is a weighted average. For ``linear_stack``
+        strategy weights may be negative, do not sum to 1, and an intercept is added -- the result is the Ridge stack's prediction ``y_hat = X @ w + intercept``.
         """
         if not self.component_models:
             raise RuntimeError("CompositeCrossTargetEnsemble: no components.")
         per_component = []
         for model, name in zip(self.component_models, self.component_names):
             try:
-                # Fold the dtype cast into the asarray call so we don't
-                # allocate twice on the predict hot path. ``copy=False``
-                # is the asarray default; the dtype kwarg lets us skip
-                # a separate ``.astype()`` round-trip.
+                # Fold the dtype cast into the asarray call so we don't allocate twice on the predict hot path. ``copy=False`` is the asarray default; the dtype kwarg lets us
+                # skip a separate ``.astype()`` round-trip.
                 pred = np.asarray(model.predict(X), dtype=np.float64).reshape(-1)
             except Exception as exc:
                 log_throttle(
@@ -504,8 +443,7 @@ class CompositeCrossTargetEnsemble:
                 )
             per_component.append(pred)
 
-        # Track surviving indices so linear_stack can refit Ridge on exactly the columns
-        # whose components produced predictions for this batch.
+        # Track surviving indices so linear_stack can refit Ridge on exactly the columns whose components produced predictions for this batch.
         surviving_idx = [i for i, p in enumerate(per_component) if p is not None]
         ok = [(p, self.weights[i]) for i, p in enumerate(per_component) if p is not None]
         if not ok:
@@ -513,10 +451,9 @@ class CompositeCrossTargetEnsemble:
         preds_matrix = np.column_stack([p for p, _ in ok])
         weights = np.array([w for _, w in ok], dtype=np.float64)
 
-        # Meta-stack strategies (meta_ridge / meta_gbm): a fitted meta-model maps the (n, K) per-component prediction
-        # matrix to the blended output non-linearly. This branch only fires when ``_meta_model`` is attached (the
-        # ``build_meta_stack_ensemble`` path); when it is absent the predict path below is byte-for-byte the legacy linear
-        # blend, so the default NNLS / oof_weighted / mean ensembles stay bit-identical.
+        # Meta-stack strategies (meta_ridge / meta_gbm): a fitted meta-model maps the (n, K) per-component prediction matrix to the blended output non-linearly. This
+        # branch only fires when ``_meta_model`` is attached (the ``build_meta_stack_ensemble`` path); when it is absent the predict path below is byte-for-byte the
+        # legacy linear blend, so the default NNLS / oof_weighted / mean ensembles stay bit-identical.
         _meta = getattr(self, "_meta_model", None)
         if _meta is not None:
             return self._predict_meta_stacked(per_component, surviving_idx, preds_matrix, _meta)
@@ -526,8 +463,7 @@ class CompositeCrossTargetEnsemble:
 
         # Convex strategies (mean / oof_weighted): re-normalise across surviving components.
         if weights.sum() <= 0:
-            # All surviving weights collapsed to zero -- fall back to
-            # mean across surviving components.
+            # All surviving weights collapsed to zero -- fall back to mean across surviving components.
             weights = np.full_like(weights, 1.0 / len(weights))
         else:
             weights = weights / weights.sum()
@@ -539,9 +475,8 @@ class CompositeCrossTargetEnsemble:
         if len(surviving_idx) == len(self.component_models):
             _raw = np.asarray(_meta.predict(preds_matrix), dtype=np.float64).reshape(-1)
             return self._apply_output_calibration(_raw)
-        # A component dropped out at predict time. The meta-model expects the full K-column design it was fit on; we
-        # cannot drop a column without changing its input space. Reconstruct the full matrix, filling the missing
-        # column with that component's OOF/train mean (a neutral, deterministic stand-in), so predict stays a pure
+        # A component dropped out at predict time. The meta-model expects the full K-column design it was fit on; we cannot drop a column without changing its input
+        # space. Reconstruct the full matrix, filling the missing column with that component's OOF/train mean (a neutral, deterministic stand-in), so predict stays a pure
         # function of the inputs. This is a graceful degradation, NOT a refit.
         n_rows = preds_matrix.shape[0]
         full = np.empty((n_rows, len(self.component_models)), dtype=np.float64)
@@ -563,17 +498,12 @@ class CompositeCrossTargetEnsemble:
 
     def _predict_nonconvex(self, per_component, surviving_idx, preds_matrix) -> np.ndarray:
         """Predict with the raw non-convex stack weights (linear_stack / nnls_stack); a dropped component is stood in for, never refit."""
-        # Non-convex strategies (linear_stack, nnls_stack): weights are the raw solver output,
-        # possibly negative (Ridge) or with arbitrary sum (NNLS). When every component is present
-        # predict is the exact deployed stack. When a component drops out at predict time we keep
-        # only the surviving columns' raw weights (plus the linear_stack intercept) -- a NO-REFIT
-        # policy so predict stays a pure deterministic function of the inputs: the same input yields
-        # the same output across repeated / batched calls. The earlier behaviour refit a fresh
-        # solver on a stashed (n_train, K) train matrix, which (a) made predict depend on which
-        # columns dropped, (b) was non-deterministic across batches when different batches lost
-        # different components, and (c) forced a multi-GB stash to survive every pickle. Dropping a
-        # column from a linear stack is a sensible, deterministic fallback; the alternative refit was
-        # not worth the leakage/RAM/non-determinism cost.
+        # Non-convex strategies (linear_stack, nnls_stack): weights are the raw solver output, possibly negative (Ridge) or with arbitrary sum (NNLS). When every
+        # component is present predict is the exact deployed stack. When a component drops out at predict time we keep only the surviving columns' raw weights (plus the
+        # linear_stack intercept) -- a NO-REFIT policy so predict stays a pure deterministic function of the inputs: the same input yields the same output across repeated
+        # / batched calls. The earlier behaviour refit a fresh solver on a stashed (n_train, K) train matrix, which (a) made predict depend on which columns dropped, (b)
+        # was non-deterministic across batches when different batches lost different components, and (c) forced a multi-GB stash to survive every pickle. Dropping a
+        # column from a linear stack is a sensible, deterministic fallback; the alternative refit was not worth the leakage/RAM/non-determinism cost.
         full_weights = np.asarray(self.weights, dtype=np.float64)
         full_intercept = float(getattr(self, "_linear_stack_intercept", 0.0))
         if len(surviving_idx) == len(self.component_models):
@@ -598,10 +528,9 @@ class CompositeCrossTargetEnsemble:
             # Nothing to stand in with: the sum is short by the dropped components' contribution.
             _raw = (preds_matrix * full_weights[surviving_idx][None, :]).sum(axis=1) + _intercept
             return self._apply_output_calibration(_raw)
-        # The weights are the raw solver output for the FULL design, so dropping a column shrinks the prediction by
-        # that component's whole contribution (a 0.5-weight dropout halved the served forecast). Rebuilding the design
-        # with the component's own mean keeps every surviving weight the one it was solved with, and stays a pure
-        # function of the inputs.
+        # The weights are the raw solver output for the FULL design, so dropping a column shrinks the prediction by that component's whole contribution (a 0.5-weight
+        # dropout halved the served forecast). Rebuilding the design with the component's own mean keeps every surviving weight the one it was solved with, and stays a
+        # pure function of the inputs.
         full = np.empty((preds_matrix.shape[0], len(self.component_models)), dtype=np.float64)
         for col, p in enumerate(per_component):
             full[:, col] = p if p is not None else float(_col_means[col]) if col < len(_col_means) else 0.0
@@ -700,18 +629,13 @@ class CompositeCrossTargetEnsemble:
     def cap_inference_components(
         self, max_components: int,
     ) -> CompositeCrossTargetEnsemble:
-        """Return a NEW ensemble holding only the top-N components by
-        absolute weight.
+        """Return a NEW ensemble holding only the top-N components by absolute weight.
 
-        Use case: production online prediction with a latency budget
-        that can't afford running K=8 wrappers per row. Trims to the
-        largest-weighted components and re-normalises (or preserves
-        the linear-stack semantics by keeping the matching subset of
-        weights + intercept). Returns a new ensemble; the original
-        is unchanged.
+        Use case: production online prediction with a latency budget that can't afford running K=8 wrappers per row. Trims to the largest-weighted components and
+        re-normalises (or preserves the linear-stack semantics by keeping the matching subset of weights + intercept). Returns a new ensemble; the original is
+        unchanged.
 
-        ``max_components <= 0`` or ``>= len(components)`` -> returns
-        a copy of self unchanged (no trimming).
+        ``max_components <= 0`` or ``>= len(components)`` -> returns a copy of self unchanged (no trimming).
         """
         if max_components <= 0 or max_components >= len(self.component_models):
             copy_inst = CompositeCrossTargetEnsemble(
@@ -732,13 +656,11 @@ class CompositeCrossTargetEnsemble:
             ):
                 if hasattr(self, _attr):
                     setattr(copy_inst, _attr, getattr(self, _attr))  # the meta model must survive a no-op cap too (audit 35-F10)
-            # No trim: the blend is unchanged, so the output calibrator (fit on that blend) is
-            # still valid and carries over.
+            # No trim: the blend is unchanged, so the output calibrator (fit on that blend) is still valid and carries over.
             copy_inst._output_calibrator = getattr(self, "_output_calibrator", None)
             return copy_inst
         # Pick top-N by |weight|. lexsort with component-index tiebreaker so tied
-        # weights (NNLS shrinkage saturation, convex weights pinned at 0) don't
-        # silently flip which components survive across stack-row orderings.
+        # weights (NNLS shrinkage saturation, convex weights pinned at 0) don't silently flip which components survive across stack-row orderings.
         _abs_w = np.abs(np.asarray(self.weights, dtype=np.float64))
         order = np.lexsort((np.arange(len(_abs_w)), -_abs_w))
         keep = sorted(order[:max_components].tolist())
@@ -755,9 +677,8 @@ class CompositeCrossTargetEnsemble:
             is_convex=getattr(self, "is_convex", True),
             calibration_method=getattr(self, "calibration_method", "isotonic"),
         )
-        # The trimmed ensemble blends a DIFFERENT subset of components, so an output calibrator
-        # fit on the full blend would mis-map the new surface. Drop it (predict returns the raw
-        # trimmed blend); the caller can re-fit a calibrator on a fresh OOF matrix if needed.
+        # The trimmed ensemble blends a DIFFERENT subset of components, so an output calibrator fit on the full blend would mis-map the new surface. Drop it (predict
+        # returns the raw trimmed blend); the caller can re-fit a calibrator on a fresh OOF matrix if needed.
         if getattr(self, "_output_calibrator", None) is not None:
             logger.info(
                 "[CompositeCrossTargetEnsemble] cap_inference_components: dropping output calibrator "
@@ -765,9 +686,8 @@ class CompositeCrossTargetEnsemble:
                 int(max_components),
             )
             new.notes["output_calibration_dropped_on_cap"] = True
-        # Carry over the linear/NNLS stash to the trimmed ensemble. predict (NO-REFIT) never reads
-        # these; the column-slice below only keeps the stash aligned for the votenrank diagnostic
-        # assertion, which expects the train-matrix columns to match the component ordering.
+        # Carry over the linear/NNLS stash to the trimmed ensemble. predict (NO-REFIT) never reads these; the column-slice below only keeps the stash aligned for the
+        # votenrank diagnostic assertion, which expects the train-matrix columns to match the component ordering.
         if self.strategy == "linear_stack" and hasattr(self, "_linear_stack_intercept"):
             new._linear_stack_intercept = self._linear_stack_intercept
         # The meta model was fit on the FULL component set; after a trim its input width no longer matches, so it is dropped
@@ -801,12 +721,9 @@ class CompositeCrossTargetEnsemble:
     def discard_train_matrix(self) -> CompositeCrossTargetEnsemble:
         """Drop the stashed (n_train, K) training-prediction matrix and target vector.
 
-        The stash is NO-REFIT-era dead weight: predict no longer refits a solver on component
-        dropout, so no method consumes these arrays. They are ~``8 * n_train * (K + 1)`` bytes that
-        would otherwise survive every ``save_mlframe_model`` round-trip (``__getstate__`` already
-        strips them before pickling). Call this method to strip them eagerly off a live instance;
-        the returned ensemble keeps predicting normally. Operation is in-place and returns ``self``
-        so call sites can chain.
+        The stash is NO-REFIT-era dead weight: predict no longer refits a solver on component dropout, so no method consumes these arrays. They are ~``8 * n_train *
+        (K + 1)`` bytes that would otherwise survive every ``save_mlframe_model`` round-trip (``__getstate__`` already strips them before pickling). Call this method to
+        strip them eagerly off a live instance; the returned ensemble keeps predicting normally. Operation is in-place and returns ``self`` so call sites can chain.
         """
         for _attr in (
             "_linear_stack_train_preds",
@@ -831,10 +748,9 @@ class CompositeCrossTargetEnsemble:
     def __getstate__(self) -> dict[str, Any]:
         """Strip the (n_train, K) training-prediction stash from the pickle.
 
-        The dropout-refit path is the only consumer of these arrays and the deployed default is no-refit
-        renormalisation (predict falls back when they are absent), so persisting them just bloats every save by
-        GBs on large frames. The unpickled instance keeps predicting; only the deprecated refit-on-dropout path
-        becomes unavailable, which is the intended trade.
+        The dropout-refit path is the only consumer of these arrays and the deployed default is no-refit renormalisation (predict falls back when they are absent), so
+        persisting them just bloats every save by GBs on large frames. The unpickled instance keeps predicting; only the deprecated refit-on-dropout path becomes
+        unavailable, which is the intended trade.
         """
         state = dict(self.__dict__)
         for _attr in self._TRAIN_MATRIX_ATTRS:
@@ -858,22 +774,17 @@ def _resolve_rmses_and_baseline(
     """Pick the ranked RMSE vector and a scale-consistent baseline for ``from_train_metrics``; returns ``(rmse_source, rmses, baseline, baseline_source)``."""
     baseline_candidate: float | None
     baseline_source: str | None
-    # Prefer OOF RMSE when supplied. Train-set RMSE is biased
-    # because train rows were seen at fit -- using it for weight derivation is the
-    # same selection problem as using val (already burned for ES). When ``component_oof_rmse``
-    # is given we rank on OOF; otherwise we fall back to train_rmse with a WARN so the operator
-    # knows the gate is biased optimistic.
-    # ``rmse_source`` records which scale the ranked rmses live on so the baseline can be
-    # kept scale-consistent (and so callers/operators can see it in ``notes``). ``baseline``
-    # candidate + its provenance are resolved jointly below; a train-scale baseline passed
-    # alongside OOF rmses is an apples-to-oranges mismatch and must NOT be used.
+    # Prefer OOF RMSE when supplied. Train-set RMSE is biased because train rows were seen at fit -- using it for weight derivation is the same selection problem as
+    # using val (already burned for ES). When ``component_oof_rmse`` is given we rank on OOF; otherwise we fall back to train_rmse with a WARN so the operator knows
+    # the gate is biased optimistic. ``rmse_source`` records which scale the ranked rmses live on so the baseline can be kept scale-consistent (and so
+    # callers/operators can see it in ``notes``). ``baseline`` candidate + its provenance are resolved jointly below; a train-scale baseline passed alongside OOF
+    # rmses is an apples-to-oranges mismatch and must NOT be used.
     if component_oof_rmse is not None:
         rmse_source = "oof"
         rmses = np.asarray(component_oof_rmse, dtype=np.float64)
         if len(rmses) != n:
             raise ValueError(f"from_train_metrics: component_oof_rmse list len {len(rmses)} != n_components {n}.")
-        # Only an OOF-scale baseline is scale-consistent with OOF rmses. A train-scale
-        # ``baseline_train_rmse`` is systematically optimistic (train RMSE < OOF RMSE), so
+        # Only an OOF-scale baseline is scale-consistent with OOF rmses. A train-scale ``baseline_train_rmse`` is systematically optimistic (train RMSE < OOF RMSE), so
         # honouring it here would shrink every gain and spuriously trip the single-best gate.
         if baseline_oof_rmse is not None:
             baseline_candidate = float(baseline_oof_rmse)
@@ -918,15 +829,11 @@ def _resolve_rmses_and_baseline(
         raise ValueError("from_train_metrics: rmses contain non-finite values.")
 
     if baseline_candidate is None or not math.isfinite(baseline_candidate):
-        # Use the WORST component RMSE (numerically the largest) as the baseline so every
-        # component that beats the worst contributes a non-zero weight, AND WARN the caller that
-        # no explicit baseline was passed -- the operator should plug in a real benchmark (naive
-        # predictor / median baseline / dataset variance) for production runs. A median baseline
-        # would by construction discard the worse-than-median half of the candidate pool, a
-        # hidden contract surprise (K components in, (K/2)-component ensemble out, no log line).
-        # ``baseline_source`` is set here rather than above because the supplied baseline (if
-        # any) was rejected as off-scale or non-finite -- the actual baseline used is the
-        # self-normalising max(rmses).
+        # Use the WORST component RMSE (numerically the largest) as the baseline so every component that beats the worst contributes a non-zero weight, AND WARN the
+        # caller that no explicit baseline was passed -- the operator should plug in a real benchmark (naive predictor / median baseline / dataset variance) for
+        # production runs. A median baseline would by construction discard the worse-than-median half of the candidate pool, a hidden contract surprise (K components in,
+        # (K/2)-component ensemble out, no log line). ``baseline_source`` is set here rather than above because the supplied baseline (if any) was rejected as off-scale
+        # or non-finite -- the actual baseline used is the self-normalising max(rmses).
         baseline = float(np.max(rmses))
         baseline_source = "max_fallback"
         # Only emit the "no baseline passed" nudge when the caller genuinely supplied none.

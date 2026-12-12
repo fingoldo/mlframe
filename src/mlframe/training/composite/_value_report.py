@@ -1,15 +1,12 @@
 """Composite-target VALUE report: did the residual transform earn its keep, and where?
 
-A composite deploys ``T = transform(y, base)`` / ``y_hat = inverse(T_hat, base)``. On grouped real
-data (e.g. a wellbore regression with hundreds of wells) the net RMSE delta over the raw-y model can sit
-near zero while the composite HELPS some groups and HURTS others. This module answers "did it help, and
-where?" with a per-GROUP breakdown plus an aggregate verdict:
+A composite deploys ``T = transform(y, base)`` / ``y_hat = inverse(T_hat, base)``. On grouped real data (e.g. a wellbore regression with hundreds of wells) the
+net RMSE delta over the raw-y model can sit near zero while the composite HELPS some groups and HURTS others. This module answers "did it help, and where?" with
+a per-GROUP breakdown plus an aggregate verdict:
 
-* per group: RMSE(raw), RMSE(composite), RMSE(lag failsafe, if given), the winner, and the realized lift
-  of the composite over raw and over lag;
-* aggregate: fraction of groups helped / hurt / tied (vs raw, and vs lag), the ROW-WEIGHTED net lift so
-  big groups dominate correctly, and the count of groups where the composite is WORSE than the lag
-  failsafe (the "should not have deployed here" signal);
+* per group: RMSE(raw), RMSE(composite), RMSE(lag failsafe, if given), the winner, and the realized lift of the composite over raw and over lag;
+* aggregate: fraction of groups helped / hurt / tied (vs raw, and vs lag), the ROW-WEIGHTED net lift so big groups dominate correctly, and the count of groups
+  where the composite is WORSE than the lag failsafe (the "should not have deployed here" signal);
 * an EXPECTED-vs-REALIZED block when the selector's predicted lift / reconstruction RMSE is supplied.
 
 All metrics are computed on the SAME rows per group: rows non-finite in ANY supplied series (y, raw,
@@ -19,13 +16,11 @@ The structured dict is JSON-serializable (missing/no-data values are ``None``, n
 ``sort_keys=True`` per project convention). The rendered text block is ASCII-only (Windows cp1251-safe).
 
 Performance (cProfile, 1M rows / 773 groups, ``_benchmarks/bench_composite_value_report.py``): the hot
-step is the per-group SSE reduction. The isolated reduction is 8.9x faster as a fused single-pass
-``numba.njit`` kernel than as 3-4 ``np.bincount`` passes (3.9 ms vs 34.6 ms), and folding the finite-mask
-INTO that one sweep also drops the several length-n squared-error / masked-copy temporaries the numpy path
-allocates. So the njit fused reduction (:func:`_grouped_stats_njit`) is the DEFAULT; the vectorized
-``np.bincount`` path (:func:`_grouped_stats_bincount`) is the fallback when numba is unavailable, and stays
-bit-close (sequential vs bincount summation differ ~1e-12, never a verdict flip). After the reduction the
-next cost is ``pd.factorize`` of the group ids (~22 ms, O(n)); everything else is O(n_groups).
+step is the per-group SSE reduction. The isolated reduction is 8.9x faster as a fused single-pass ``numba.njit`` kernel than as 3-4 ``np.bincount`` passes (3.9
+ms vs 34.6 ms), and folding the finite-mask INTO that one sweep also drops the several length-n squared-error / masked-copy temporaries the numpy path
+allocates. So the njit fused reduction (:func:`_grouped_stats_njit`) is the DEFAULT; the vectorized ``np.bincount`` path (:func:`_grouped_stats_bincount`) is
+the fallback when numba is unavailable, and stays bit-close (sequential vs bincount summation differ ~1e-12, never a verdict flip). After the reduction the next
+cost is ``pd.factorize`` of the group ids (~22 ms, O(n)); everything else is O(n_groups).
 """
 from __future__ import annotations
 
@@ -42,9 +37,8 @@ try:
     def _grouped_stats_njit(codes, w, y, raw, comp, lag, has_lag, n_groups):
         """Fused single-pass grouped reduction: finite-gate + counts + weighted SSE(raw/comp/lag) in ONE sweep.
 
-        A row is valid iff its group code is >= 0, its weight is finite and > 0, and y / raw / comp (and lag
-        when present) are all finite -- matching the numpy fallback exactly so both compute the same matched
-        comparison. Avoids the finite boolean array and the length-n squared-error / masked-copy temporaries.
+        A row is valid iff its group code is >= 0, its weight is finite and > 0, and y / raw / comp (and lag when present) are all finite -- matching the numpy fallback
+        exactly so both compute the same matched comparison. Avoids the finite boolean array and the length-n squared-error / masked-copy temporaries.
         """
         rows = np.zeros(n_groups, dtype=np.int64)
         W = np.zeros(n_groups)
@@ -94,10 +88,9 @@ _factorize = factorize
 
 
 def _verdict(comp: float, ref: float, rtol: float) -> str:
-    """Classify the composite's RMSE against a reference (raw or lag) RMSE for ONE group: "helped" if comp is below
-    ref by more than ``rtol``, "hurt" if above by more than ``rtol``, else "tied". A non-positive/zero-data ``ref``
-    (no valid rows) reads as "tied" unless the composite itself is positive, in which case it is "hurt" (there is
-    no baseline to beat, but a non-zero composite error still counts against it).
+    """Classify the composite's RMSE against a reference (raw or lag) RMSE for ONE group: "helped" if comp is below ref by more than ``rtol``, "hurt" if above by more
+    than ``rtol``, else "tied". A non-positive/zero-data ``ref`` (no valid rows) reads as "tied" unless the composite itself is positive, in which case it is "hurt"
+    (there is no baseline to beat, but a non-zero composite error still counts against it).
     """
     if not (ref > 0):
         return "tied" if comp <= 0 else "hurt"
@@ -158,8 +151,7 @@ def build_composite_value_report(
         Group label per row (e.g. well id). Any dtype; null labels are dropped. ``None`` treats every row as one group
         labelled ``"all"``, so a suite without a group key still gets the aggregate report.
     y_pred_lag
-        Optional AR-failsafe / lag baseline prediction. Enables the vs-lag columns and the
-        worse-than-lag signal.
+        Optional AR-failsafe / lag baseline prediction. Enables the vs-lag columns and the worse-than-lag signal.
     expected_lift, expected_rmse
         Optional selector estimates: the relative lift over raw and/or the honest-OOF reconstruction
         RMSE it predicted. When given, an expected-vs-realized calibration block is added.
@@ -173,9 +165,8 @@ def build_composite_value_report(
     Returns
     -------
     dict
-        JSON-serializable (``None`` for no-data cells, never NaN). Keys: ``n_groups``, ``n_groups_no_data``,
-        ``n_rows``, ``has_lag``, ``tie_rtol``, ``per_group`` (list), ``aggregate`` (dict), and
-        ``expected_vs_realized`` (dict or ``None``). Render with :func:`render_composite_value_report`.
+        JSON-serializable (``None`` for no-data cells, never NaN). Keys: ``n_groups``, ``n_groups_no_data``, ``n_rows``, ``has_lag``, ``tie_rtol``, ``per_group``
+        (list), ``aggregate`` (dict), and ``expected_vs_realized`` (dict or ``None``). Render with :func:`render_composite_value_report`.
     """
     y = _as1d(y_true)
     raw = _as1d(y_pred_raw)
@@ -269,10 +260,9 @@ def build_composite_value_report(
 
 
 def _empty_report(n: int, has_lag: bool, tie_rtol: float, n_groups_total: int) -> dict:
-    """Build the degenerate report returned when there are zero input rows, zero groups, or every group has zero
-    valid (finite, matched) rows. Preserves the same schema as a normal :func:`build_composite_value_report` result
-    so downstream code (JSON consumers, :func:`render_composite_value_report`) never needs a separate empty-case
-    branch; ``n_groups_no_data`` is set to the full group count and ``net_verdict`` reads "no data".
+    """Build the degenerate report returned when there are zero input rows, zero groups, or every group has zero valid (finite, matched) rows. Preserves the same
+    schema as a normal :func:`build_composite_value_report` result so downstream code (JSON consumers, :func:`render_composite_value_report`) never needs a separate
+    empty-case branch; ``n_groups_no_data`` is set to the full group count and ``net_verdict`` reads "no data".
     """
     return {
         "n_groups": 0,
@@ -320,10 +310,9 @@ def _tally(rmse_comp: np.ndarray, rmse_ref: np.ndarray, valid: np.ndarray, rtol:
 
 
 def _net_lift(rmse_ref: np.ndarray, rmse_comp: np.ndarray, W: np.ndarray, valid: np.ndarray) -> Optional[float]:
-    """Row-weighted (not group-averaged) relative lift of composite over a reference RMSE across all valid groups
-    with positive reference RMSE. Weighting by group total weight ``W`` means a group with many rows dominates the
-    net verdict correctly, rather than letting a small group with a big per-group lift skew a simple mean. Returns
-    ``None`` when no group qualifies (all-zero reference RMSE or nothing valid).
+    """Row-weighted (not group-averaged) relative lift of composite over a reference RMSE across all valid groups with positive reference RMSE. Weighting by group
+    total weight ``W`` means a group with many rows dominates the net verdict correctly, rather than letting a small group with a big per-group lift skew a simple
+    mean. Returns ``None`` when no group qualifies (all-zero reference RMSE or nothing valid).
     """
     idx = np.nonzero(valid & (rmse_ref > 0))[0]
     if idx.size == 0:
@@ -334,19 +323,17 @@ def _net_lift(rmse_ref: np.ndarray, rmse_comp: np.ndarray, W: np.ndarray, valid:
 
 
 def _pooled_rmse(sse: np.ndarray, W: np.ndarray, valid: np.ndarray) -> Optional[float]:
-    """Single overall RMSE pooled across all valid groups: sqrt(total weighted SSE / total weight), i.e. as if every
-    row from every group were one big dataset. Distinct from averaging per-group RMSEs (which would over-weight
-    small/noisy groups); ``None`` when total weight is zero (no valid rows anywhere).
+    """Single overall RMSE pooled across all valid groups: sqrt(total weighted SSE / total weight), i.e. as if every row from every group were one big dataset.
+    Distinct from averaging per-group RMSEs (which would over-weight small/noisy groups); ``None`` when total weight is zero (no valid rows anywhere).
     """
     wsum = float(W[valid].sum())
     return float(np.sqrt(float(sse[valid].sum()) / wsum)) if wsum > 0 else None
 
 
 def _aggregate(rmse_raw, rmse_comp, rmse_lag, W, sse_raw, sse_comp, sse_lag, valid, uniq, has_lag, rtol) -> dict:
-    """Roll the per-group RMSE arrays into the top-level aggregate block: helped/hurt/tied tallies (vs raw and,
-    when available, vs lag), pooled RMSE and pooled lift per baseline, the row-weighted net lift, the list of groups
-    where the composite is WORSE than the lag failsafe (sorted by label, for the "should not have deployed here"
-    signal), and the overall ``net_verdict`` string derived from whether the net lift over raw clears ``rtol``.
+    """Roll the per-group RMSE arrays into the top-level aggregate block: helped/hurt/tied tallies (vs raw and, when available, vs lag), pooled RMSE and pooled lift
+    per baseline, the row-weighted net lift, the list of groups where the composite is WORSE than the lag failsafe (sorted by label, for the "should not have
+    deployed here" signal), and the overall ``net_verdict`` string derived from whether the net lift over raw clears ``rtol``.
     """
     vs_raw = _tally(rmse_comp, rmse_raw, valid, rtol)
     vs_lag = _tally(rmse_comp, rmse_lag, valid, rtol) if has_lag else None
@@ -392,12 +379,11 @@ def _aggregate(rmse_raw, rmse_comp, rmse_lag, W, sse_raw, sse_comp, sse_lag, val
 
 
 def _expected_vs_realized(aggregate, *, expected_lift, expected_rmse, expected_tol) -> Optional[dict]:
-    """Compare the target selector's PREDICTED lift/RMSE against what the report actually realized, so a caller can
-    judge whether the selector's estimate was calibrated. Returns ``None`` when neither ``expected_lift`` nor
-    ``expected_rmse`` was supplied (selector calibration not requested). The lift gap is bucketed into "optimistic"
-    (selector over-promised, realized fell short by more than ``expected_tol``), "pessimistic" (realized beat the
-    promise by more than ``expected_tol``), or "on-target"; the RMSE gap is reported as a raw delta only (no verdict
-    bucket, since "expected RMSE" units/scale vary more than lift fractions do).
+    """Compare the target selector's PREDICTED lift/RMSE against what the report actually realized, so a caller can judge whether the selector's estimate was
+    calibrated. Returns ``None`` when neither ``expected_lift`` nor ``expected_rmse`` was supplied (selector calibration not requested). The lift gap is bucketed
+    into "optimistic" (selector over-promised, realized fell short by more than ``expected_tol``), "pessimistic" (realized beat the promise by more than
+    ``expected_tol``), or "on-target"; the RMSE gap is reported as a raw delta only (no verdict bucket, since "expected RMSE" units/scale vary more than lift
+    fractions do).
     """
     if expected_lift is None and expected_rmse is None:
         return None

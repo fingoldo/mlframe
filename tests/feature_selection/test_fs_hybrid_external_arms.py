@@ -1,9 +1,8 @@
 """An outside selector in the roster, so "mlframe wins" is a falsifiable claim rather than a tautology.
 
-A benchmark whose every arm comes from the package being benchmarked cannot produce a losing result for
-that package: whichever arm wins, the headline is the same. These tests pin that the outside arms are
-really in the roster, really distinct from each other, and really charged for their cost -- the last one
-because CatBoost's search runs in native code, where the in-process fit counter sees nothing at all.
+A benchmark whose every arm comes from the package being benchmarked cannot produce a losing result for that package: whichever arm wins, the headline is the
+same. These tests pin that the outside arms are really in the roster, really distinct from each other, and really charged for their cost -- the last one because
+CatBoost's search runs in native code, where the in-process fit counter sees nothing at all.
 """
 
 from __future__ import annotations
@@ -83,15 +82,13 @@ def test_the_arm_is_charged_for_work_the_fit_counter_cannot_see() -> None:
 def test_the_three_criteria_are_distinct_procedures() -> None:
     """A family whose members produce identical output is one arm reported three times.
 
-    Checked on the full elimination ORDER, not on the top-k selection. On a bed with three obvious signals
-    every criterion finds those three, and asserting otherwise would be demanding that the weakest of them
-    fail an easy bed. Where they must differ is in the order they gave up the columns that carry nothing,
+    Checked on the full elimination ORDER, not on the top-k selection. On a bed with three obvious signals every criterion finds those three, and asserting
+    otherwise would be demanding that the weakest of them fail an easy bed. Where they must differ is in the order they gave up the columns that carry nothing,
     since that order IS the criterion.
 
-    And it has to be a WIDE bed. Measured: at twelve columns the three criteria produce a bit-identical
-    order, because two elimination steps over nine probes is too coarse to separate them; at forty they
-    produce three different ones. A narrow bed here would have read as "the algorithm argument does
-    nothing", which is a much more alarming conclusion than the one the data supports.
+    And it has to be a WIDE bed. Measured: at twelve columns the three criteria produce a bit-identical order, because two elimination steps over nine probes is too
+    coarse to separate them; at forty they produce three different ones. A narrow bed here would have read as "the algorithm argument does nothing", which is a much
+    more alarming conclusion than the one the data supports.
     """
     frame, labels = _bed(n_probes=37)
 

@@ -1,8 +1,6 @@
-"""iter17 calibration study: pick the default ``fidelity_weights`` for ``proxy_trust_guard`` by
-correlating each component metric (Spearman, recall@k) with downstream selector RECOVERY across a
-small handful of synthetic regimes. The metric with the higher across-regime correlation to recovery
-should dominate the weighted composite; the chosen weights are then registered as the
-``proxy_trust_guard`` / ``ShapProxiedFS.trust_guard_fidelity_weights`` default.
+"""iter17 calibration study: pick the default ``fidelity_weights`` for ``proxy_trust_guard`` by correlating each component metric (Spearman, recall@k) with
+downstream selector RECOVERY across a small handful of synthetic regimes. The metric with the higher across-regime correlation to recovery should dominate the
+weighted composite; the chosen weights are then registered as the ``proxy_trust_guard`` / ``ShapProxiedFS.trust_guard_fidelity_weights`` default.
 
 Watchdog-safe: 3-4 regimes, width<=3000, prints per regime, hard <=90s per cell.
 
@@ -24,15 +22,12 @@ def _hb(msg: str) -> None:
 
 
 REGIMES = [
-    # Calibrated to PRODUCE recovery + recall@k spread across regimes (the first pass at width 400 had
-    # recall@k pinned at 5/6 and recovery near-ceiling, so neither component varied). Knobs that move
-    # the needle here: smaller n_samples shrinks the SHAP signal, larger n_noise grows the prefilter
-    # haystack, lower SNR puts the proxy under genuine stress, and distinct random_state per regime
-    # so anchor sets don't collide on the same default rng.
-    # Calibrated for MAXIMUM regime spread on recovery + recall. The first pass at width 400 had
-    # everything pinned near-ceiling; the second had ONE failure regime dominating both correlations.
-    # We add graduated difficulty: easy / medium-redundancy / medium-noise / hard-interaction / hard-
-    # interaction-with-XOR so the regression of recovery on each metric has real degrees of freedom.
+    # Calibrated to PRODUCE recovery + recall@k spread across regimes (the first pass at width 400 had recall@k pinned at 5/6 and recovery near-ceiling, so neither
+    # component varied). Knobs that move the needle here: smaller n_samples shrinks the SHAP signal, larger n_noise grows the prefilter haystack, lower SNR puts the
+    # proxy under genuine stress, and distinct random_state per regime so anchor sets don't collide on the same default rng. Calibrated for MAXIMUM regime spread on
+    # recovery + recall. The first pass at width 400 had everything pinned near-ceiling; the second had ONE failure regime dominating both correlations. We add
+    # graduated difficulty: easy / medium-redundancy / medium-noise / hard-interaction / hard-interaction-with-XOR so the regression of recovery on each metric has
+    # real degrees of freedom.
     # 1. Additive high-SNR: marginal signal dominates, the easy regime.
     dict(name="additive_highSNR",
          kwargs=dict(n_samples=2000, n_informative=8, n_redundant=0, n_noise=400,
@@ -71,9 +66,8 @@ def run_one(regime: dict, time_budget_s: float = 90.0) -> dict:
     X, y, roles = make_regime_dataset(**kwargs)
     informatives = {c for c, r in roles.items() if r == "informative"}
 
-    # ShapProxiedFS with the cheap defaults the calibration cares about: prefilter funnels to 400,
-    # holdout 0.3, 30 anchors. Keep trust_guard ON to populate the trust report, default fidelity
-    # weights (0.5/0.5) since we read the raw spearman / recall_at_k components, NOT the composite.
+    # ShapProxiedFS with the cheap defaults the calibration cares about: prefilter funnels to 400, holdout 0.3, 30 anchors. Keep trust_guard ON to populate the trust
+    # report, default fidelity weights (0.5/0.5) since we read the raw spearman / recall_at_k components, NOT the composite.
     fs = ShapProxiedFS(
         classification=False, metric="rmse",
         min_features=2, max_features=8, top_n=5,
@@ -119,9 +113,8 @@ def main():
 
     sp = np.array([r["spearman"] for r in rows], dtype=np.float64)
     rc = np.array([r["recall_at_k"] for r in rows], dtype=np.float64)
-    # Use recovery RATE (recovered / planted), not absolute count, so regimes with different
-    # n_informative are comparable on the same [0,1] scale. The first pass mixed n_informative=6 vs 8
-    # which makes absolute-count correlations regime-dependent.
+    # Use recovery RATE (recovered / planted), not absolute count, so regimes with different n_informative are comparable on the same [0,1] scale. The first pass
+    # mixed n_informative=6 vs 8 which makes absolute-count correlations regime-dependent.
     rec = np.array([r["recovery"] / max(1, r["n_informative"]) for r in rows], dtype=np.float64)
 
     # Pearson correlations across regimes. Spearman-corr would be too coarse on 4 points.
@@ -137,10 +130,9 @@ def main():
     print(f"\ncorr(spearman, recovery)   = {corr_sp:+.4f}", flush=True)
     print(f"corr(recall@k, recovery)   = {corr_rc:+.4f}", flush=True)
 
-    # Translate correlations -> weights. Use max(0, corr) since a negative correlation means the
-    # metric is anti-predictive (NOT zero weight: still informative, just inverted), but for a
-    # convex composite we floor at 0. If both are nonpositive, fall back to 0.5/0.5 (the symmetric
-    # default we are trying to replace) and report inconclusive.
+    # Translate correlations -> weights. Use max(0, corr) since a negative correlation means the metric is anti-predictive (NOT zero weight: still informative, just
+    # inverted), but for a convex composite we floor at 0. If both are nonpositive, fall back to 0.5/0.5 (the symmetric default we are trying to replace) and report
+    # inconclusive.
     sp_pos = max(0.0, corr_sp) if np.isfinite(corr_sp) else 0.0
     rc_pos = max(0.0, corr_rc) if np.isfinite(corr_rc) else 0.0
     total = sp_pos + rc_pos
@@ -152,8 +144,7 @@ def main():
     else:
         w_sp = sp_pos / total
         w_rc = rc_pos / total
-        # Round to one decimal so the default is a clean published number; clamp away from 0.0/1.0
-        # (a 0-weight component is a config bug, not a default).
+        # Round to one decimal so the default is a clean published number; clamp away from 0.0/1.0 (a 0-weight component is a config bug, not a default).
         w_sp_r = round(w_sp * 10) / 10
         w_rc_r = round(w_rc * 10) / 10
         if w_sp_r < 0.1:

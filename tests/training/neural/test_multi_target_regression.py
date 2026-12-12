@@ -1,24 +1,16 @@
 """Iter-4: multi-target regression with PytorchLightningRegressor.
 
-sklearn convention: a regressor that accepts y of shape (N, K) for K
-target columns must:
+sklearn convention: a regressor that accepts y of shape (N, K) for K target columns must:
   * train K output heads sharing the trunk
   * predict() returns (N, K) -- one prediction per target
 
-Current code at base.py:394 hardcodes ``num_classes = 1`` for any
-regressor. The network has output_dim=1; MSE between (N, 1)
-predictions and (N, K) labels broadcasts catastrophically (torch
-right-aligns shapes, treating (N, K) as (N, K) and (N, 1) as (N, 1),
-broadcasting to (N, K) -- producing K copies of the same loss per
-sample, ignoring K-1 of the target columns).
+Current code at base.py:394 hardcodes ``num_classes = 1`` for any regressor. The network has output_dim=1; MSE between (N, 1) predictions and (N, K) labels
+broadcasts catastrophically (torch right-aligns shapes, treating (N, K) as (N, K) and (N, 1) as (N, 1), broadcasting to (N, K) -- producing K copies of the same
+loss per sample, ignoring K-1 of the target columns).
 
-This test PROBES current behaviour. Expected: either crashes with
-shape mismatch OR silently degenerates to predicting a constant /
-ignoring K-1 target columns.
+This test PROBES current behaviour. Expected: either crashes with shape mismatch OR silently degenerates to predicting a constant / ignoring K-1 target columns.
 
-If the test surfaces a bug, the fix is to detect (N, K>=2) y in
-_fit_common and route num_classes -> K (with regression metric
-applied per-column).
+If the test surfaces a bug, the fix is to detect (N, K>=2) y in _fit_common and route num_classes -> K (with regression metric applied per-column).
 """
 
 from __future__ import annotations
@@ -41,8 +33,7 @@ from mlframe.training.neural import (
 
 
 def _make_multi_target_data(n=240, d=5, k=3, seed=0):
-    """y_k = linear(X) with K different coefficient vectors. A real
-    multi-target regressor should learn all K functions."""
+    """y_k = linear(X) with K different coefficient vectors. A real multi-target regressor should learn all K functions."""
     rng = np.random.default_rng(seed)
     X = rng.normal(size=(n, d)).astype(np.float32)
     coefs = rng.normal(size=(d, k)).astype(np.float32)
@@ -85,11 +76,8 @@ def _regressor_params():
 
 
 def test_multi_target_regression_k3_native_support():
-    """F-24 (2026-05-31): PytorchLightningRegressor natively supports
-    multi-target y of shape (N, K>=2). Detection lives in _fit_common's
-    regressor branch -> num_classes = K -> network outputs K heads
-    sharing the trunk; MSE between (N, K) preds and (N, K) labels
-    works without loss-shape gymnastics.
+    """F-24 (2026-05-31): PytorchLightningRegressor natively supports multi-target y of shape (N, K>=2). Detection lives in _fit_common's regressor branch ->
+    num_classes = K -> network outputs K heads sharing the trunk; MSE between (N, K) preds and (N, K) labels works without loss-shape gymnastics.
 
     Strong assertions:
       * fit() completes without raising
@@ -135,8 +123,7 @@ def test_multi_target_predict_proba_does_not_apply():
 
 
 def test_single_target_regression_with_2d_y_n_1_still_works():
-    """y of shape (N, 1) is a SINGLE-target regression delivered as a
-    2-D frame (common pandas pattern). Must work end-to-end."""
+    """y of shape (N, 1) is a SINGLE-target regression delivered as a 2-D frame (common pandas pattern). Must work end-to-end."""
     n, d = 160, 4
     rng = np.random.default_rng(0)
     X = rng.normal(size=(n, d)).astype(np.float32)

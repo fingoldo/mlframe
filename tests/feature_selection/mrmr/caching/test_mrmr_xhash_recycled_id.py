@@ -1,8 +1,7 @@
 """Regression: the single-slot X-content-hash memo must not serve a stale digest when an
-``id(X)`` is recycled across fits. The old key was ``(id(X), shape)``; a freed frame A and a
-new frame B allocated at the same address with the same shape collided, so B got A's full
-digest -> a wrong _FIT_CACHE key (could serve A's selection for B). The fix folds the cheap
-strided content signature into the memo key.
+``id(X)`` is recycled across fits. The old key was ``(id(X), shape)``; a freed frame A and a new frame B allocated at the same address with the same shape
+collided, so B got A's full digest -> a wrong _FIT_CACHE key (could serve A's selection for B). The fix folds the cheap strided content signature into the memo
+key.
 """
 
 from __future__ import annotations
@@ -20,9 +19,8 @@ def test_recycled_id_same_shape_does_not_serve_stale_hash():
     hB = fp._full_x_content_hash(B)
     assert hA and hB and hA != hB
 
-    # Simulate id(B) recycled from a prior frame whose digest was hA by poisoning the single-slot
-    # memo with B's (id, shape) but the WRONG hash. Pre-fix the (id, shape)-only key matched and
-    # returned hA; post-fix the content-signature in the key makes it a miss -> recompute -> hB.
+    # Simulate id(B) recycled from a prior frame whose digest was hA by poisoning the single-slot memo with B's (id, shape) but the WRONG hash. Pre-fix the (id,
+    # shape)-only key matched and returned hA; post-fix the content-signature in the key makes it a miss -> recompute -> hB.
     fp._MRMR_LAST_X_HASH_CACHE["id_shape"] = (id(B), B.shape)
     fp._MRMR_LAST_X_HASH_CACHE["hash"] = hA
     got = fp._full_x_content_hash(B)

@@ -1,7 +1,6 @@
-"""Device-born external-validation candidate materialise+discretise (_gpu_resident_extval) must produce codes
-selection-equivalent to the host path (_materialise_extval_njit float64 + discretize_2d_quantile_batch) it
-replaces -- so wiring it into _emit_pair_features keeps the ext-val MI sweep (and thus FE selection) unchanged
-while the (n,K) candidate matrix stays off the H2D bus.
+"""Device-born external-validation candidate materialise+discretise (_gpu_resident_extval) must produce codes selection-equivalent to the host path
+(_materialise_extval_njit float64 + discretize_2d_quantile_batch) it replaces -- so wiring it into _emit_pair_features keeps the ext-val MI sweep (and thus FE
+selection) unchanged while the (n,K) candidate matrix stays off the H2D bus.
 """
 
 from __future__ import annotations

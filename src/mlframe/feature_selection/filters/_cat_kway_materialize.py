@@ -1,9 +1,7 @@
 """K-way expansion + pair/k-way materialisation for ``cat_interactions``.
 
-Split out of ``cat_interactions.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-the public-looking entry points so the orchestrator in
-``run_cat_interaction_step`` continues to call them via the same names.
+Split out of ``cat_interactions.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports the
+public-looking entry points so the orchestrator in ``run_cat_interaction_step`` continues to call them via the same names.
 
 What lives here:
   - ``_greedy_expand_one_seed`` (synergy-seeded k-way growth)
@@ -22,10 +20,8 @@ from numba import njit
 from .cat_fe_state import CatFEConfig
 from .engineered_recipes import EngineeredRecipe
 from .info_theory import compute_mi_from_classes, compute_mi_from_classes_weighted, merge_vars
-# ``resolve_min_interaction_information`` lives in ``cat_interactions`` itself;
-# imported lazily inside the function body to dodge the
-# ``cat_interactions -> _cat_kway_materialize -> cat_interactions`` import cycle
-# that an eager import would trigger.
+# ``resolve_min_interaction_information`` lives in ``cat_interactions`` itself; imported lazily inside the function body to dodge the ``cat_interactions ->
+# _cat_kway_materialize -> cat_interactions`` import cycle that an eager import would trigger.
 
 
 def _build_merge_prefix_states(
@@ -71,10 +67,9 @@ def _merge_vars_sorted_insert(
     factors_nbins: np.ndarray,
     dtype,
 ) -> tuple:
-    """``merge_vars`` over ``sorted(sorted_members + [cand_int])``, splicing ``cand_int`` into its correct sorted position via ``prefix_states`` instead of
-    re-scanning the members before it. Bit-identical to a fresh full-tuple ``merge_vars`` call (verified end-to-end against the pre-fix algorithm across
-    randomized trials incl. min/mid/max insertion positions and varying arities/cardinalities/row-counts - see
-    ``_benchmarks/bench_greedy_expand_seed_frozen_prefix.py``)."""
+    """``merge_vars`` over ``sorted(sorted_members + [cand_int])``, splicing ``cand_int`` into its correct sorted position via ``prefix_states`` instead of re-scanning
+    the members before it. Bit-identical to a fresh full-tuple ``merge_vars`` call (verified end-to-end against the pre-fix algorithm across randomized trials incl.
+    min/mid/max insertion positions and varying arities/cardinalities/row-counts - see ``_benchmarks/bench_greedy_expand_seed_frozen_prefix.py``)."""
     ins = bisect.bisect_left(sorted_members, cand_int)
     prefix_classes, prefix_nclasses = prefix_states[ins]
     classes1, freqs1, nclasses1 = merge_vars(
@@ -104,12 +99,9 @@ def _scatter_factorize_lookup(
 ) -> np.ndarray:
     """Single-pass scatter of post-prune classes into the pre-prune code lookup.
 
-    Builds ``lookup[a_val + b_val * nbins_a] = post_prune_class`` for every row,
-    last-write-wins on duplicate codes - identical to ``lookup[codes] = classes``
-    numpy fancy-index assignment (which writes in ascending row order). Avoids the
-    three length-n int64 temporaries (``vals_a``, ``vals_b``, ``pre_prune_codes``)
-    the numpy form allocated per call. Returns the int64 lookup with -1 sentinel
-    for codes never seen in the training data.
+    Builds ``lookup[a_val + b_val * nbins_a] = post_prune_class`` for every row, last-write-wins on duplicate codes - identical to ``lookup[codes] = classes`` numpy
+    fancy-index assignment (which writes in ascending row order). Avoids the three length-n int64 temporaries (``vals_a``, ``vals_b``, ``pre_prune_codes``) the
+    numpy form allocated per call. Returns the int64 lookup with -1 sentinel for codes never seen in the training data.
     """
     lookup = np.full(nbins_a * nbins_b, -1, dtype=np.int64)
     n = factors_data.shape[0]
@@ -189,9 +181,8 @@ def _greedy_expand_one_seed(
 
     Stops early when: no candidate var clears ``min_inc_ii`` (greedy local max reached); adding any candidate would violate the cardinality budget; or order reaches ``max_kway_order``.
 
-    ``weights``, when given, route every joint MI through the weighted
-    kernel so the k-way greedy expansion grows the SAME weighted seed the search phase found, instead
-    of re-scoring extensions against an unweighted joint MI.
+    ``weights``, when given, route every joint MI through the weighted kernel so the k-way greedy expansion grows the SAME weighted seed the search phase found,
+    instead of re-scoring extensions against an unweighted joint MI.
     """
     parent_set = set(seed_indices)
     parent_vi = np.array(sorted(parent_set), dtype=np.int64)
@@ -214,10 +205,9 @@ def _greedy_expand_one_seed(
         best_nclasses = 0
         best_joint_mi = 0.0
 
-        # ``parent_set``/``parent_classes``/``parent_nclasses`` are fixed for this WHOLE candidate sweep -
-        # only the single best candidate gets accepted, and only AFTER the sweep finishes - so the prefix
-        # states can be built once here and reused for every candidate instead of re-merging the full parent
-        # tuple from raw columns each time.
+        # ``parent_set``/``parent_classes``/``parent_nclasses`` are fixed for this WHOLE candidate sweep - only the single best candidate gets accepted, and only AFTER
+        # the sweep finishes - so the prefix states can be built once here and reused for every candidate instead of re-merging the full parent tuple from raw columns
+        # each time.
         parent_sorted = sorted(parent_set)
         prefix_states = _build_merge_prefix_states(
             factors_data, parent_sorted, nbins, dtype, final_state=(parent_classes, parent_nclasses),
@@ -283,10 +273,9 @@ def _build_kway_chained_lookup(
     ``merge_vars`` over k cols can be decomposed as ``merge_vars(merge_vars(...merge_vars(c1, c2), c3...), ck)`` - a chain of pairwise merges with intermediate dense
     renumbering. We build the lookup for each step at fit time:
 
-    Step 1: lookup_1[c1_val + c2_val * nbins_1] -> intermediate_class_1 (size nbins_1 * nbins_2; intermediate cardinality = n_uniq_step_1)
-    Step 2: lookup_2[intermediate_1 + c3_val * n_uniq_step_1] -> intermediate_class_2
-    ...
-    Step k-1: lookup_{k-1}[intermediate_{k-2} + ck_val * n_uniq_step_{k-2}] -> final_class
+    Step 1: lookup_1[c1_val + c2_val * nbins_1] -> intermediate_class_1 (size nbins_1 * nbins_2; intermediate cardinality = n_uniq_step_1) Step 2:
+    lookup_2[intermediate_1 + c3_val * n_uniq_step_1] -> intermediate_class_2 ... Step k-1: lookup_{k-1}[intermediate_{k-2} + ck_val * n_uniq_step_{k-2}] ->
+    final_class
 
     Args:
         factors_data: ordinal-encoded ``(n_samples, n_cols)`` matrix the k columns are taken from.
@@ -338,9 +327,8 @@ def _build_kway_chained_lookup(
         # Pre-prune codes for this step: running + nxt_vals * running_nuniq
         pre_prune_codes = running_classes + nxt_vals * running_nuniq
         expected_size = running_nuniq * nxt_nbins
-        # ``pre_prune_codes`` already carries everything the full-prefix merge_vars(idx_tuple[:step+1]) call
-        # would derive from raw columns - dense-renumber it directly instead of re-scanning every prefix
-        # column from scratch (see ``_dense_renumber_codes``'s docstring for the bit-identity + perf story).
+        # ``pre_prune_codes`` already carries everything the full-prefix merge_vars(idx_tuple[:step+1]) call would derive from raw columns - dense-renumber it directly
+        # instead of re-scanning every prefix column from scratch (see ``_dense_renumber_codes``'s docstring for the bit-identity + perf story).
         cls_next, n_uniq_next = _dense_renumber_codes(pre_prune_codes, expected_size)
         lookup_step = np.full(expected_size, -1, dtype=np.int64)
         # Populate: each row's pre-prune code -> its post-prune class
@@ -399,8 +387,7 @@ def _materialize_kway(
         new_data_block[:, k_out] = classes_arr
         new_names.append(eng_name)
 
-        # Build the chained lookup so transform() can replay this k-way on
-        # test data. Memory: O(k * max_combined_nbins), bounded by config.
+        # Build the chained lookup so transform() can replay this k-way on test data. Memory: O(k * max_combined_nbins), bounded by config.
         chain_lookups, chain_nuniqs = _build_kway_chained_lookup(
             factors_data=factors_data,
             idx_tuple=idx_tuple,
@@ -471,10 +458,8 @@ def _select_top_k_pairs(
         order = np.argsort(-score[idx_eligible])
         return idx_eligible[order]
 
-    # Otherwise argpartition on score then sort the top.
-    # Argpartition tie-break is impl-defined; switch to
-    # full lexsort with pair-index secondary key so tied scores give the same
-    # top-K pairs across runs.
+    # Otherwise argpartition on score then sort the top. Argpartition tie-break is impl-defined; switch to full lexsort with pair-index secondary key so tied scores
+    # give the same top-K pairs across runs.
     masked_score = np.where(eligible, score, -np.inf)
     top_idx = np.lexsort((np.arange(len(masked_score)), -masked_score))[: cfg.top_k_pairs]
     return np.asarray(top_idx)
@@ -505,11 +490,9 @@ def _build_factorize_lookup(
     - ``n_uniq_effective``: ``n_uniq`` + 1 if ``sentinel`` and any unseen cells, else ``n_uniq``.
     """
     n_samples = factors_data.shape[0]
-    # Single-pass njit scatter (no length-n int64 temporaries). Reads the two
-    # columns directly and writes ``lookup[a + b*nbins_a] = post_prune_class`` in
-    # row order - last-write-wins on duplicate codes, EXACTLY as the prior numpy
-    # fancy-index assignment did. Bit-identical by construction; ~4.5-16x faster
-    # at n=10k..200k (this runs ``top_k_pairs`` times per fit). Bench:
+    # Single-pass njit scatter (no length-n int64 temporaries). Reads the two columns directly and writes ``lookup[a + b*nbins_a] = post_prune_class`` in row order -
+    # last-write-wins on duplicate codes, EXACTLY as the prior numpy fancy-index assignment did. Bit-identical by construction; ~4.5-16x faster at n=10k..200k (this
+    # runs ``top_k_pairs`` times per fit). Bench:
     # _benchmarks/bench_factorize_lookup_njit_scatter.py.
     from ._cat_kway_materialize_ktc import scatter_factorize_lookup_auto
 
@@ -590,8 +573,7 @@ def _materialize_pairs(
         name_b = cols[j]
         eng_name = f"kway({name_a}__{name_b})"
         if eng_name in cols:
-            # Unlikely but possible if user pre-engineered the same name.
-            # Disambiguate by appending the source indices.
+            # Unlikely but possible if user pre-engineered the same name. Disambiguate by appending the source indices.
             eng_name = f"kway({name_a}__{name_b})_pair{i}_{j}"
         new_data_block[:, k_out] = classes_pair
         new_names.append(eng_name)
@@ -603,9 +585,7 @@ def _materialize_pairs(
                 src_names=(name_a, name_b),
                 factorize_nbins=(nbins_a, nbins_b),
                 unknown_strategy=unknown_strategy,
-                # Lookup table is the load-bearing artefact for replay.
-                # Stored as a plain ndarray in extra so the dataclass
-                # frozen-field constraint is satisfied.
+                # Lookup table is the load-bearing artefact for replay. Stored as a plain ndarray in extra so the dataclass frozen-field constraint is satisfied.
                 extra={"lookup_table": lookup, "n_uniq_post_prune": n_uniq_effective},
             )
         )

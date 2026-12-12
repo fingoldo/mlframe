@@ -1,11 +1,8 @@
 """MAH/SCI discrete-continuous focused bench.
 
-The Marx-Yang-van Leeuwen 2021 SDM paper's headline claim is that MAH/SCI
-DOMINATES on discrete-continuous mixtures (Tables 2-4 of the paper). My
-generic 8-distribution mega-bench tested mostly continuous-continuous which
-is NOT the paper's target regime; MAH there under-estimated by ~10x because
-greedy SCI-minimisation prefers fewer bins under continuous-continuous
-joints.
+The Marx-Yang-van Leeuwen 2021 SDM paper's headline claim is that MAH/SCI DOMINATES on discrete-continuous mixtures (Tables 2-4 of the paper). My generic
+8-distribution mega-bench tested mostly continuous-continuous which is NOT the paper's target regime; MAH there under-estimated by ~10x because greedy
+SCI-minimisation prefers fewer bins under continuous-continuous joints.
 
 This focused bench reproduces the paper's actual claim setup:
   * y in {0, 1} OR {0..K-1} (discrete) -- the regime the paper targets.
@@ -13,9 +10,8 @@ This focused bench reproduces the paper's actual claim setup:
   * True MI estimated via large-N Mixed-KSG reference (N=100k).
   * Compare: MAH/SCI, plug-in (FD, MDLP, OptimalJoint), Mixed-KSG.
 
-The expected pattern (per paper): MAH should approach Mixed-KSG accuracy
-while staying calibrated under independence -- a property that plug-in
-methods lose at high bin counts (Miller-Madow noise floor).
+The expected pattern (per paper): MAH should approach Mixed-KSG accuracy while staying calibrated under independence -- a property that plug-in methods lose at
+high bin counts (Miller-Madow noise floor).
 
 Run::
 

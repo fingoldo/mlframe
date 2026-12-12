@@ -1,25 +1,18 @@
 """Sensor test for the composite transforms subpackage split.
 
-The transforms registry lives in the ``mlframe.training.composite.transforms``
-subpackage. Its ``__init__`` re-exports the public surface from cohesive
+The transforms registry lives in the ``mlframe.training.composite.transforms`` subpackage. Its ``__init__`` re-exports the public surface from cohesive
 submodules:
 
-- ``simple`` (diff, additive_residual, median_residual, y_quantile_clip,
-  ratio, rolling_quantile_ratio)
+- ``simple`` (diff, additive_residual, median_residual, y_quantile_clip, ratio, rolling_quantile_ratio)
 - ``registry`` (``_TRANSFORMS_REGISTRY`` + unary adapters)
-- ``naming`` (compose_target_name + get_transform + list_transforms +
-  is_composite_target_name + short-name aliases)
+- ``naming`` (compose_target_name + get_transform + list_transforms + is_composite_target_name + short-name aliases)
 
 This sensor pins:
 
-1. Identity preserved: every re-exported symbol on the package ``__init__`` is
-   the SAME object as on the owning submodule (catches the canonical
-   "redefinition in parent" regression where carve becomes a copy instead of
-   a re-export).
-2. Facade LOC budget: the package ``__init__`` stays well under the 800-line
-   target.
-3. Smoke: one fit/forward/inverse call per submodule routed through the
-   package re-export, exercising at least one function body per carve.
+1. Identity preserved: every re-exported symbol on the package ``__init__`` is the SAME object as on the owning submodule (catches the canonical "redefinition
+   in parent" regression where carve becomes a copy instead of a re-export).
+2. Facade LOC budget: the package ``__init__`` stays well under the 800-line target.
+3. Smoke: one fit/forward/inverse call per submodule routed through the package re-export, exercising at least one function body per carve.
 """
 
 from __future__ import annotations
@@ -107,8 +100,7 @@ def test_composite_transforms_facade_loc_budget():
     """Composite transforms facade loc budget."""
     parent_path = Path(__file__).resolve().parents[4] / "src" / "mlframe" / "training" / "composite" / "transforms" / "__init__.py"
     n_lines = len(parent_path.read_text(encoding="utf-8").splitlines())
-    # Plan target: <800; current carve lands ~300. Budget guard at 800 so
-    # future additions trigger the split rule rather than re-grow the facade.
+    # Plan target: <800; current carve lands ~300. Budget guard at 800 so future additions trigger the split rule rather than re-grow the facade.
     assert n_lines <= 800, f"transforms/__init__.py grew to {n_lines} lines"
 
 

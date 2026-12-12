@@ -63,7 +63,8 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
 
     The returned function takes the row count (``pairs=True``: the row count and the pair count, the work being their product) and answers whether the device runs: never when the GPU is
     globally disabled; ``env`` (``0`` / ``1``) forces a side; else the per-host tuning cache; else the owner's ``DEVICE_FALLBACK_ROWS`` floor. ``_SPEC`` and the floor are read from the
-    owner at call time, so a test or an operator replacing them takes effect. A failing ``choose`` is logged once per owner (throttled WARNING, with ``label``) and the floor decides."""
+    owner at call time, so a test or an operator replacing them takes effect. A failing ``choose`` is logged once per owner (throttled WARNING, with ``label``) and the floor decides.
+    """
     import os
 
     logger = logging.getLogger(owner)
@@ -94,7 +95,8 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
 
         def pair_device_chosen(n: int, n_pairs: int, *, operands: Any = None, data_in_residency: "str | None" = None, data_out_residency: "str | None" = None) -> bool:
             """Whether ``n_pairs`` pairs over ``n`` rows are scored on the device (the work is rows x pairs); the keyword placement (the live arrays as ``operands``, or the named residencies) picks the
-            scenario the data is in, host / host when none is given. Like the rows chooser: never when the GPU is globally disabled, and ``env`` (``0`` / ``1``) forces a side."""
+            scenario the data is in, host / host when none is given. Like the rows chooser: never when the GPU is globally disabled, and ``env`` (``0`` / ``1``) forces a side.
+            """
             from ._gpu_policy import gpu_globally_disabled
 
             if gpu_globally_disabled():
@@ -173,7 +175,8 @@ def host_device_sweep(owner: str, host: Any, device: Any, *, repeats: int = 3, r
     ``kernel_tuner`` takes for the entry): ``residency="auto"`` (the default, needs cupy) places the module's inputs on the device for the device-resident scenarios by itself, hands the host
     callable host copies of them (the read-back is part of what a host kernel costs on data that lives on the device), hands the device callable the device arrays (and, if it cannot take them,
     host copies: a pessimistic time, never an error) and converts the results to the side the scenario names. ``residency=True`` is the explicit contract: the module defines
-    ``_sweep_place(inputs, residency)`` and both callables take ``data_out_residency=`` and return their result in that placement as a host-comparable value. ``residency=False`` keeps the host-only sweep."""
+    ``_sweep_place(inputs, residency)`` and both callables take ``data_out_residency=`` and return their result in that placement as a host-comparable value. ``residency=False`` keeps the host-only sweep.
+    """
     explicit = residency is True
     automatic = residency == "auto" and _cupy_usable()
 
@@ -246,7 +249,8 @@ def residency_report(owner: str, *, repeats: int = 3) -> list:
 
     ``owner`` (pass ``__name__``) defines ``_SWEEP_ROWS``, ``_sweep_inputs``, ``_sweep_host``, ``_sweep_device`` and, for the scenarios beyond host-in / host-out, ``_SWEEP_RESIDENCIES``
     (a list of ``(in, out)`` pairs) and ``_sweep_place(inputs, residency)`` which puts the inputs where the scenario says (outside the timing). The transfer share is
-    ``1 - device_time(device, device) / device_time(host, host)`` when both scenarios are declared, else ``None``. Rows are dicts: ``n_samples``, ``scenario``, ``host_s``, ``device_s``, ``transfer_share``."""
+    ``1 - device_time(device, device) / device_time(host, host)`` when both scenarios are declared, else ``None``. Rows are dicts: ``n_samples``, ``scenario``, ``host_s``, ``device_s``, ``transfer_share``.
+    """
     import time
 
     module = sys.modules[owner]

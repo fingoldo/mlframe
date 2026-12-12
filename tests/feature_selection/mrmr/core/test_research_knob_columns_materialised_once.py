@@ -1,9 +1,8 @@
 """The research knobs share one materialisation of the columns they all need, and score the same either way.
 
-RelaxMRMR, the PID synergy bonus, the CMI permutation stop and the conditional permutation test each need the candidate's codes, the target's,
-and the selected set's. Each block used to build all three for itself, so two knobs on meant the same candidate was factorised twice inside one
-call, and the target and the selected set, which are fixed for a whole greedy round, were rebuilt for every candidate. Only RelaxMRMR was
-wired to the driver's per-round hoist.
+RelaxMRMR, the PID synergy bonus, the CMI permutation stop and the conditional permutation test each need the candidate's codes, the target's, and the selected
+set's. Each block used to build all three for itself, so two knobs on meant the same candidate was factorised twice inside one call, and the target and the
+selected set, which are fixed for a whole greedy round, were rebuilt for every candidate. Only RelaxMRMR was wired to the driver's per-round hoist.
 
 The columns are byte-identical however they are obtained, so the scores must not move; what changes is how many times they are built.
 """

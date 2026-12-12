@@ -1,10 +1,7 @@
 """Bench: np.random.shuffle via @njit vs inline LCG Fisher-Yates (iter126).
 
-iter126 c0055 profile: shuffle_arr at 275 ms / 99 calls = 2.77 ms / call
-on n=200k. The Besag-Clifford variant in the same file
-(parallel_mi_besag_clifford) uses inline LCG + Fisher-Yates and is much
-faster per-shuffle. The same pattern shipped for mi_direct's sequential
-fallback via the new ``shuffle_arr_lcg``.
+iter126 c0055 profile: shuffle_arr at 275 ms / 99 calls = 2.77 ms / call on n=200k. The Besag-Clifford variant in the same file (parallel_mi_besag_clifford)
+uses inline LCG + Fisher-Yates and is much faster per-shuffle. The same pattern shipped for mi_direct's sequential fallback via the new ``shuffle_arr_lcg``.
 
 Bench (CPU, n=200_000):
 

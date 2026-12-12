@@ -335,9 +335,8 @@ def test_mi_direct_besag_clifford_path():
 
 
 def test_mi_direct_outer_pool_path():
-    """The "outer" ``parallelism`` mode (default) with ``n_workers > 1`` still returns a valid result --
-    it now routes through ``parallel_mi_prange`` instead of a joblib pool (see
-    ``test_mi_direct_outer_parallelism_never_builds_joblib_pool`` for the retirement of the pool itself).
+    """The "outer" ``parallelism`` mode (default) with ``n_workers > 1`` still returns a valid result -- it now routes through ``parallel_mi_prange`` instead of a
+    joblib pool (see ``test_mi_direct_outer_parallelism_never_builds_joblib_pool`` for the retirement of the pool itself).
 
     The njit ``parallel_mi_prange`` kernel can't accept ``classes_y_safe=None`` (numba ``np.asarray(none)``
     typing error), so we pre-build it -- this mirrors how ``screen_predictors`` always supplies a real copy.
@@ -361,14 +360,12 @@ def test_mi_direct_outer_pool_path():
 
 
 def test_mi_direct_outer_parallelism_never_builds_joblib_pool(monkeypatch):
-    """The "outer" joblib.Parallel pool branch was RETIRED (2026-07-19): a head-to-head bench
-    (``_benchmarks/bench_permutation_njit_prange_vs_joblib.py``) found the existing ``parallel_mi_prange``
-    njit(parallel=True) kernel strictly dominates the joblib pool at every scale tested (e.g. n=100000/
-    npermutations=500 -> prange 4.57x over serial vs joblib 1.6-1.7x; n=20000/npermutations=500 -> prange
-    7.26x vs joblib 3.3-4.1x), with bit-identical ``(nfailed, n_checked)`` output (same per-iteration LCG
-    seeding). ``mi_direct`` must now NEVER construct ``joblib.Parallel``, regardless of ``n_workers`` or
-    ``npermutations`` -- every "outer"/"inner" call routes through ``parallel_mi_prange``. This is a
-    regression sensor: it fails if the retired pool branch is ever re-enabled without a fresh A/B.
+    """The "outer" joblib.Parallel pool branch was RETIRED (2026-07-19): a head-to-head bench (``_benchmarks/bench_permutation_njit_prange_vs_joblib.py``) found the
+    existing ``parallel_mi_prange`` njit(parallel=True) kernel strictly dominates the joblib pool at every scale tested (e.g. n=100000/ npermutations=500 -> prange
+    4.57x over serial vs joblib 1.6-1.7x; n=20000/npermutations=500 -> prange 7.26x vs joblib 3.3-4.1x), with bit-identical ``(nfailed, n_checked)`` output (same
+    per-iteration LCG seeding). ``mi_direct`` must now NEVER construct ``joblib.Parallel``, regardless of ``n_workers`` or ``npermutations`` -- every
+    "outer"/"inner" call routes through ``parallel_mi_prange``. This is a regression sensor: it fails if the retired pool branch is ever re-enabled without a fresh
+    A/B.
     """
     import mlframe.feature_selection.filters.permutation as _perm_mod
 
@@ -454,8 +451,7 @@ def test_biz_mi_direct_signal_vs_noise_confidence_gap():
         n_workers=1,
         parallelism="none",
     )
-    # Strong signal must beat pure noise: signal yields nonzero bootstrapped_gain, noise has tiny / zero gain
-    # AND signal's confidence beats noise's confidence.
+    # Strong signal must beat pure noise: signal yields nonzero bootstrapped_gain, noise has tiny / zero gain AND signal's confidence beats noise's confidence.
     assert bg_sig > bg_noise
     assert conf_sig >= conf_noise
 

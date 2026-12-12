@@ -1,7 +1,6 @@
 """Regression sensors for the 2026-06-22 ShapProxiedFS audit fixes.
 
-Each test fails on the pre-fix code (verified via git stash) and passes post-fix.
-CPU-only; no GPU required.
+Each test fails on the pre-fix code (verified via git stash) and passes post-fix. CPU-only; no GPU required.
 """
 
 from __future__ import annotations
@@ -10,9 +9,8 @@ import numpy as np
 
 
 def test_single_class_holdout_auc_loss_is_nan_not_sentinel():
-    """A single-class holdout has no defined AUC; the loss layer must return NaN (dropped by every
-    downstream finite-mask) instead of a magic 1.0 that masquerades as a measured loss and biases
-    the corrector / stable-score ranking on rare-class anchors."""
+    """A single-class holdout has no defined AUC; the loss layer must return NaN (dropped by every downstream finite-mask) instead of a magic 1.0 that masquerades as a
+    measured loss and biases the corrector / stable-score ranking on rare-class anchors."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate._shap_proxy_loss import (
         _loss_from_predictions,
     )
@@ -50,11 +48,10 @@ def test_positive_class_proba_handles_single_class_fit():
 
 
 def test_serial_su_treats_one_realized_bin_as_constant():
-    """Serial SU pairwise edges must skip a column with a single POPULATED bin (constant) even when its
-    frequency vector is padded to length>1 via nbins_per_feature -- matching the kernel path (nonzero_bins<=1).
-    Pre-fix the serial path keyed off ``freqs.size`` and treated such a column as non-constant, then ran
-    ``compute_su_from_classes`` on it; with a partner sharing that bin it can spuriously link (SU>0 from the
-    degenerate joint), diverging from the kernel clustering for the same data."""
+    """Serial SU pairwise edges must skip a column with a single POPULATED bin (constant) even when its frequency vector is padded to length>1 via nbins_per_feature --
+    matching the kernel path (nonzero_bins<=1). Pre-fix the serial path keyed off ``freqs.size`` and treated such a column as non-constant, then ran
+    ``compute_su_from_classes`` on it; with a partner sharing that bin it can spuriously link (SU>0 from the degenerate joint), diverging from the kernel clustering
+    for the same data."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_cluster_su import (
         cluster_correlated_features_su,
     )
@@ -85,10 +82,9 @@ def test_serial_su_treats_one_realized_bin_as_constant():
 
 
 def test_interaction_shap_binary_base_uses_positive_class():
-    """When shap returns a list-of-2 (binary) interaction tensor, the positive-class base must be selected.
-    Pre-fix the guard read ``len(Phi)`` AFTER reassigning Phi to an array, so it tested the ROW count (n)
-    not the class count and silently picked the negative-class base for n!=2. We force the shap fallback
-    path and stub shap.TreeExplainer so the assertion is on the list-handling branch, not on shap itself."""
+    """When shap returns a list-of-2 (binary) interaction tensor, the positive-class base must be selected. Pre-fix the guard read ``len(Phi)`` AFTER reassigning Phi
+    to an array, so it tested the ROW count (n) not the class count and silently picked the negative-class base for n!=2. We force the shap fallback path and stub
+    shap.TreeExplainer so the assertion is on the list-handling branch, not on shap itself."""
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_interactions as itx
 
     n, p = 7, 3

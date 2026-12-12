@@ -1,25 +1,18 @@
-"""Regression tests for the P13 bit-identical gather-reuse in
-``mlframe.training.composite.discovery._eval.eval_one_transform``.
+"""Regression tests for the P13 bit-identical gather-reuse in ``mlframe.training.composite.discovery._eval.eval_one_transform``.
 
-P13 (2026-06-11) hoisted the ``y_train[valid]`` / ``base_train[valid]`` gather
-so the SAME arrays feed both ``transform.fit`` and the residual-std probe's
+P13 (2026-06-11) hoisted the ``y_train[valid]`` / ``base_train[valid]`` gather so the SAME arrays feed both ``transform.fit`` and the residual-std probe's
 ``transform.forward``, instead of re-fancy-indexing the rows a second time. The
 subtlety: the T15 fitted-domain refinement can NARROW ``valid`` AFTER the fit,
-so the cached gather goes stale and must be re-taken on the narrowed mask. A
-careless implementation that reused the STALE (pre-T15) gather would feed the
-residual-std probe the wrong rows -> wrong ``T_std`` / ``y_std`` ratio -> a
-different reject/keep decision and a wrong ``n_train_rows``.
+so the cached gather goes stale and must be re-taken on the narrowed mask. A careless implementation that reused the STALE (pre-T15) gather would feed the
+residual-std probe the wrong rows -> wrong ``T_std`` / ``y_std`` ratio -> a different reject/keep decision and a wrong ``n_train_rows``.
 
 These tests pin BOTH sides:
 
-* ``_valid_stale=False`` (no fitted-domain hook): the probe ``forward`` sees
-  exactly ``valid.sum()`` rows and the spec's ``n_train_rows`` matches.
-* ``_valid_stale=True`` (a ``domain_check_fitted`` hook that drops rows): the
-  probe ``forward`` sees the NARROWED count, NOT the pre-T15 count, and
+* ``_valid_stale=False`` (no fitted-domain hook): the probe ``forward`` sees exactly ``valid.sum()`` rows and the spec's ``n_train_rows`` matches.
+* ``_valid_stale=True`` (a ``domain_check_fitted`` hook that drops rows): the probe ``forward`` sees the NARROWED count, NOT the pre-T15 count, and
   ``n_train_rows`` reflects the narrowed mask.
 
-The stale-gather bug is decisively caught because the recorded probe-forward
-length would equal the pre-T15 count instead of the post-T15 count.
+The stale-gather bug is decisively caught because the recorded probe-forward length would equal the pre-T15 count instead of the post-T15 count.
 """
 
 from __future__ import annotations
@@ -84,10 +77,8 @@ def _build_context(n, n_feat, nbins, rng):
 
 
 def _make_recording_transform(*, with_fitted_hook, drop_tail_frac=0.0):
-    """A simple additive transform ``T = y - base`` that records every array
-    length passed to ``forward``. Optionally exposes a ``domain_check_fitted``
-    that drops the trailing ``drop_tail_frac`` of rows so the T15 narrowing
-    path fires (``_valid_stale=True``)."""
+    """A simple additive transform ``T = y - base`` that records every array length passed to ``forward``. Optionally exposes a ``domain_check_fitted`` that drops the
+    trailing ``drop_tail_frac`` of rows so the T15 narrowing path fires (``_valid_stale=True``)."""
     forward_lengths: list[int] = []
 
     def _domain_check(y, base):
@@ -137,9 +128,8 @@ def _make_recording_transform(*, with_fitted_hook, drop_tail_frac=0.0):
 
 
 def test_p13_probe_forward_sees_full_valid_when_not_stale():
-    """``_valid_stale=False`` path: with no fitted-domain hook, the residual-std
-    probe forwards over exactly ``valid.sum()`` rows and the spec records that
-    count as ``n_train_rows``."""
+    """``_valid_stale=False`` path: with no fitted-domain hook, the residual-std probe forwards over exactly ``valid.sum()`` rows and the spec records that count as
+    ``n_train_rows``."""
     rng = np.random.default_rng(0)
     n, n_feat, nbins = 400, 4, 8
     ctx = _build_context(n, n_feat, nbins, rng)
@@ -161,17 +151,15 @@ def test_p13_probe_forward_sees_full_valid_when_not_stale():
     assert len(out) == 1
     spec = out[0]["spec"]
     assert spec is not None, f"unexpected reject: {out[0].get('reason')}"
-    # First forward call is the residual-std probe over y_train[valid]; all rows
-    # are finite so valid.sum() == n.
+    # First forward call is the residual-std probe over y_train[valid]; all rows are finite so valid.sum() == n.
     assert fwd_lengths, "probe forward never called"
     assert fwd_lengths[0] == n, f"probe forwarded {fwd_lengths[0]} rows, expected the full valid count {n}"
     assert spec.n_train_rows == n
 
 
 def test_p13_probe_forward_uses_narrowed_valid_when_stale():
-    """``_valid_stale=True`` path: a ``domain_check_fitted`` that drops the
-    trailing 30% of rows must NARROW the probe's forward input AND
-    ``n_train_rows``. A stale-gather reuse would forward the full n rows."""
+    """``_valid_stale=True`` path: a ``domain_check_fitted`` that drops the trailing 30% of rows must NARROW the probe's forward input AND ``n_train_rows``. A
+    stale-gather reuse would forward the full n rows."""
     rng = np.random.default_rng(1)
     n, n_feat, nbins = 400, 4, 8
     ctx = _build_context(n, n_feat, nbins, rng)
@@ -197,8 +185,7 @@ def test_p13_probe_forward_uses_narrowed_valid_when_stale():
     spec = out[0]["spec"]
     assert spec is not None, f"unexpected reject: {out[0].get('reason')}"
     expected_narrowed = n - int(n * 0.30)  # 280
-    # Decisive: the probe forward (first forward call) must see the NARROWED
-    # count, not the pre-T15 full count. A stale-gather reuse would record n.
+    # Decisive: the probe forward (first forward call) must see the NARROWED count, not the pre-T15 full count. A stale-gather reuse would record n.
     assert fwd_lengths, "probe forward never called"
     assert fwd_lengths[0] == expected_narrowed, (
         f"probe forwarded {fwd_lengths[0]} rows; expected the narrowed valid "
@@ -209,8 +196,7 @@ def test_p13_probe_forward_uses_narrowed_valid_when_stale():
 
 
 def test_p13_outcome_is_deterministic_across_repeats():
-    """The gather-reuse must not introduce any nondeterminism: identical inputs
-    -> identical spec mi values across repeated calls."""
+    """The gather-reuse must not introduce any nondeterminism: identical inputs -> identical spec mi values across repeated calls."""
     rng = np.random.default_rng(2)
     n, n_feat, nbins = 500, 5, 8
     y_train = rng.normal(size=n).astype(np.float64) * 3.0 + 50.0

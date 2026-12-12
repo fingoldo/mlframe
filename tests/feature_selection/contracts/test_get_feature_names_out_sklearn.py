@@ -1,22 +1,14 @@
-"""Wave 9.1 loop-iter-12 regression: ``MRMR.get_feature_names_out``
-must honour the sklearn protocol for ``input_features``.
+"""Wave 9.1 loop-iter-12 regression: ``MRMR.get_feature_names_out`` must honour the sklearn protocol for ``input_features``.
 
-Pre-fix: the ``input_features`` argument was accepted in the signature
-but silently ignored on every code path, so:
-1. Pipeline column-drift detection was BYPASSED -- a caller passing
-   mismatched names got fit-time names back with no error, hiding
-   schema drift.
-2. After fitting on a raw ndarray (no column names), MRMR synthesizes
-   ``feature_N`` placeholders. The caller's user-supplied names were
-   silently dropped, so downstream ``Pipeline.get_feature_names_out()``
-   produced wrong labels.
+Pre-fix: the ``input_features`` argument was accepted in the signature but silently ignored on every code path, so:
+1. Pipeline column-drift detection was BYPASSED -- a caller passing mismatched names got fit-time names back with no error, hiding schema drift.
+2. After fitting on a raw ndarray (no column names), MRMR synthesizes ``feature_N`` placeholders. The caller's user-supplied names were silently dropped, so
+   downstream ``Pipeline.get_feature_names_out()`` produced wrong labels.
 
 Fix at ``mrmr.py:1206``:
 - ``input_features is None`` -> use saved ``feature_names_in_``.
-- ``input_features`` provided AND fit-time saw real names -> validate
-  equality, raise ``ValueError`` on mismatch (sklearn contract).
-- ``input_features`` provided AND fit-time was ndarray (synthesized
-  ``feature_N``) -> caller's names take precedence.
+- ``input_features`` provided AND fit-time saw real names -> validate equality, raise ``ValueError`` on mismatch (sklearn contract).
+- ``input_features`` provided AND fit-time was ndarray (synthesized ``feature_N``) -> caller's names take precedence.
 """
 
 from __future__ import annotations
@@ -41,10 +33,9 @@ def test_get_feature_names_out_none_input():
     sel, _, _ = _fit_df()
     out = sel.get_feature_names_out()
     assert len(out) >= 1
-    # Each name must be one of the fit-time names (or an engineered name). Engineered features carry an
-    # operator signature: a composite-recipe call form ``op(...)``, an operator-suffixed ``base__op`` name,
-    # or one of the structural-FE prefixes (dcd/eng aggregate, row-argmax, binned-agg, conditional-gate,
-    # integer-lattice). Raw passthroughs match ``fit_names`` exactly.
+    # Each name must be one of the fit-time names (or an engineered name). Engineered features carry an operator signature: a composite-recipe call form ``op(...)``,
+    # an operator-suffixed ``base__op`` name, or one of the structural-FE prefixes (dcd/eng aggregate, row-argmax, binned-agg, conditional-gate, integer-lattice). Raw
+    # passthroughs match ``fit_names`` exactly.
     fit_names = set(sel.feature_names_in_)
     for n in out:
         assert (
@@ -80,9 +71,7 @@ def test_get_feature_names_out_wrong_length_raises():
 
 
 def test_get_feature_names_out_ndarray_fit_honours_user_names():
-    """After ndarray fit, ``input_features`` overrides the synthesized
-    ``feature_N`` placeholders so Pipeline can carry custom names.
-    """
+    """After ndarray fit, ``input_features`` overrides the synthesized ``feature_N`` placeholders so Pipeline can carry custom names."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(1)
@@ -98,8 +87,7 @@ def test_get_feature_names_out_ndarray_fit_honours_user_names():
     assert all(n.split("__", 1)[0] in placeholders for n in out_none), out_none
     # With caller-supplied names: honoured (since fit-time names were synthesized).
     out_user = list(sel.get_feature_names_out(["a", "b", "c", "d"]))
-    # The base selected feature must come from the user-supplied list,
-    # NOT from "feature_N".
+    # The base selected feature must come from the user-supplied list, NOT from "feature_N".
     assert any(n in {"a", "b", "c", "d"} for n in out_user), out_user
 
 

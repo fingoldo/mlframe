@@ -1,10 +1,8 @@
 """iter135 SUITE-ORCHESTRATION profiling driver.
 
-Profiles the FULL ``train_mlframe_models_suite`` orchestration (train + predict + save + load)
-at a RAM-fittable scale, isolating mlframe-OWN orchestration glue from leaf numeric kernels and
-external model .fit. Uses the ridge model so external (CatBoost/LightGBM) fit time stays out of
-the profile and the suite glue dominates. The first call is a warm-up (numba JIT etc.); the second
-is the one cProfile measures.
+Profiles the FULL ``train_mlframe_models_suite`` orchestration (train + predict + save + load) at a RAM-fittable scale, isolating mlframe-OWN orchestration glue
+from leaf numeric kernels and external model .fit. Uses the ridge model so external (CatBoost/LightGBM) fit time stays out of the profile and the suite glue
+dominates. The first call is a warm-up (numba JIT etc.); the second is the one cProfile measures.
 
 Run::
 

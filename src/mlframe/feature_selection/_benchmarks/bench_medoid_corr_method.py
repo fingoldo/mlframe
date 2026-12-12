@@ -1,10 +1,9 @@
 """Bench: cluster-medoid correlation method Pearson vs SU (A1-09).
 
-The default cluster-medoid pre-reduction (registry._instantiate_rfecv / _instantiate_boruta_shap, wrapped in
-CorrelatedFeaturesSelector) used Pearson-only correlation, which sees only linear/monotone redundancy. Symmetric
-Uncertainty (SU) additionally captures non-linear / non-monotone redundancy (e.g. x and x**2). This bench
-compares the two clustering methods across multiple seeds + scenarios on a downstream tree model's OOS AUC,
-to decide whether SU should be the default.
+The default cluster-medoid pre-reduction (registry._instantiate_rfecv / _instantiate_boruta_shap, wrapped in CorrelatedFeaturesSelector) used Pearson-only
+correlation, which sees only linear/monotone redundancy. Symmetric Uncertainty (SU) additionally captures non-linear / non-monotone redundancy (e.g. x and
+x**2). This bench compares the two clustering methods across multiple seeds + scenarios on a downstream tree model's OOS AUC, to decide whether SU should be the
+default.
 
 Run:
     python -m mlframe.feature_selection._benchmarks.bench_medoid_corr_method
@@ -12,11 +11,10 @@ Run:
 Verdict (this machine, seeds 0-7, RandomForest downstream): Pearson stays the default.
   linear_redundancy:      Pearson AUC 0.9708 vs SU 0.9712 -- tie within noise; SU wins 2/8 seeds.
   nonmonotone_redundancy: Pearson AUC 0.9674 vs SU 0.6962 -- SU HURTS, wins 0/8 seeds.
-SU collapses z and z**2 into one cluster and keeps only the medoid, dropping the complementary non-linear
-feature -- but for prediction z and z**2 are NOT redundant (they carry different signal), so SU's
-"non-linear redundancy" detection mis-fires here. Pearson's monotone-only view correctly keeps both. SU is
-exposed as cluster_corr_method='su' for the narrow case where features ARE genuinely non-monotone duplicates
-(e.g. a re-encoded copy), but the bench-set DEFAULT is Pearson on the majority of seeds + scenarios.
+SU collapses z and z**2 into one cluster and keeps only the medoid, dropping the complementary non-linear feature -- but for prediction z and z**2 are NOT
+redundant (they carry different signal), so SU's "non-linear redundancy" detection mis-fires here. Pearson's monotone-only view correctly keeps both. SU is
+exposed as cluster_corr_method='su' for the narrow case where features ARE genuinely non-monotone duplicates (e.g. a re-encoded copy), but the bench-set DEFAULT
+is Pearson on the majority of seeds + scenarios.
 """
 from __future__ import annotations
 

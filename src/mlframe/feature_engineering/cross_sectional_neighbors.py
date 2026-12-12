@@ -1,21 +1,17 @@
 """``compute_cross_sectional_neighbor_features``: nearest-neighbor snapshots + a distance-ratio isolation feature.
 
 Source: Optiver Realized Volatility Prediction 3rd place -- for each ``time_id`` (a cross-sectional snapshot
-across many stocks), find nearest-neighbor ``time_id``s by similarity of the snapshot's feature vector, then
-add features derived from those neighbors (aggregate stats over the neighbor set) plus the ratio of 1st-NN
-distance to k-th-NN distance as a confidence/isolation-style feature.
+across many stocks), find nearest-neighbor ``time_id``s by similarity of the snapshot's feature vector, then add features derived from those neighbors
+(aggregate stats over the neighbor set) plus the ratio of 1st-NN distance to k-th-NN distance as a confidence/isolation-style feature.
 
-Distinct from :func:`neighbor_aggregate_features.compute_neighbor_aggregate_features` (this session's
-earlier addition): that function runs kNN at ROW level (each row is a point in the similarity space, OOF
-fold-safe for target aggregation). This function instead first collapses each SNAPSHOT (all rows sharing one
-``snapshot_col`` value) into ONE feature vector, runs kNN across SNAPSHOTS, and broadcasts the resulting
-neighbor-set aggregates + distance-ratio feature back down to every row of that snapshot -- the right
-granularity when "how does this whole cross-section compare to other cross-sections" is the question, not
-"how does this row compare to other rows."
+Distinct from :func:`neighbor_aggregate_features.compute_neighbor_aggregate_features` (this session's earlier addition): that function runs kNN at ROW level
+(each row is a point in the similarity space, OOF fold-safe for target aggregation). This function instead first collapses each SNAPSHOT (all rows sharing one
+``snapshot_col`` value) into ONE feature vector, runs kNN across SNAPSHOTS, and broadcasts the resulting neighbor-set aggregates + distance-ratio feature back
+down to every row of that snapshot -- the right granularity when "how does this whole cross-section compare to other cross-sections" is the question, not "how
+does this row compare to other rows."
 
-No OOF fold-safety is needed here (unlike row-level target aggregation): the snapshot vectors and neighbor
-aggregates are built purely from FEATURE columns, never the target, so there is no leakage risk from a
-snapshot's own rows contributing to its own neighbor search.
+No OOF fold-safety is needed here (unlike row-level target aggregation): the snapshot vectors and neighbor aggregates are built purely from FEATURE columns,
+never the target, so there is no leakage risk from a snapshot's own rows contributing to its own neighbor search.
 """
 from __future__ import annotations
 
@@ -39,15 +35,12 @@ def _snapshot_stats_for_k(
     agg_stats: Sequence[str],
     column_prefix: str,
 ) -> dict:
-    """Neighbor-aggregate + distance-ratio columns for one ``k``, slicing the top-``k`` columns out of an
-    already max-k-sized sorted neighbor table (no re-search).
+    """Neighbor-aggregate + distance-ratio columns for one ``k``, slicing the top-``k`` columns out of an already max-k-sized sorted neighbor table (no re-search).
 
-    When ``n_snapshots <= k`` there are fewer real (non-self) neighbors than requested, and the sorted
-    neighbor table is padded with the self-match placeholder (``-1`` index / ``inf`` distance, always sorted
-    to the tail). Those placeholder slots are masked out of the aggregates (NaN, skipped by the ``nan*``
-    reducers) and out of the distance-ratio's ``kth_nn`` (falls back to the same 1.0 "maximally isolated"
-    value the ``kth_nn == 0`` case already gets) instead of silently reading an unrelated snapshot's values
-    via numpy's ``-1``-means-last-row fancy indexing and dividing by ``inf``.
+    When ``n_snapshots <= k`` there are fewer real (non-self) neighbors than requested, and the sorted neighbor table is padded with the self-match placeholder
+    (``-1`` index / ``inf`` distance, always sorted to the tail). Those placeholder slots are masked out of the aggregates (NaN, skipped by the ``nan*`` reducers)
+    and out of the distance-ratio's ``kth_nn`` (falls back to the same 1.0 "maximally isolated" value the ``kth_nn == 0`` case already gets) instead of silently
+    reading an unrelated snapshot's values via numpy's ``-1``-means-last-row fancy indexing and dividing by ``inf``.
     """
     idx_k = neighbor_idx_sorted[:, :k]
     dists_k = dists_sorted[:, :k]
@@ -97,25 +90,21 @@ def compute_cross_sectional_neighbor_features(
     df
         Row-level feature frame containing ``snapshot_col`` and every column in ``feature_cols``.
     snapshot_col
-        Column defining cross-sectional snapshots (e.g. ``"time_id"``); all rows sharing a value are
-        collapsed into one snapshot vector (mean of ``feature_cols``).
+        Column defining cross-sectional snapshots (e.g. ``"time_id"``); all rows sharing a value are collapsed into one snapshot vector (mean of ``feature_cols``).
     feature_cols
         Columns to average into each snapshot's vector and to aggregate over its neighbor set.
     k
-        Number of nearest OTHER snapshots. Ignored (as the base radius) when ``k_values`` is given --
-        use ``k_values`` instead in that case.
+        Number of nearest OTHER snapshots. Ignored (as the base radius) when ``k_values`` is given -- use ``k_values`` instead in that case.
     agg_stats
         Aggregate stats computed over the neighbor snapshots' own vectors, per feature column: one of
         ``"mean"``, ``"median"``, ``"min"``, ``"max"``, ``"sum"``, ``"std"``, ``"var"`` (anything else raises ``ValueError``).
     column_prefix
         Output column-name prefix.
     k_values
-        Opt-in multi-k mode: compute neighbor-aggregate + distance-ratio features at EACH k in this
-        sequence in one call, columns suffixed ``_k{k}`` (e.g. ``xsnn_k5_f0_mean``, ``xsnn_k20_f0_mean``).
-        The neighbor search runs ONCE, extended to ``max(k_values)``, and each k's features are sliced out
-        of that single sorted neighbor table -- far cheaper than calling this function once per k value
-        (which would repeat the O(n_snapshots log n_snapshots) search each time). When ``None`` (default),
-        behavior is unchanged from the original single-k contract (unprefixed-by-k column names).
+        Opt-in multi-k mode: compute neighbor-aggregate + distance-ratio features at EACH k in this sequence in one call, columns suffixed ``_k{k}`` (e.g.
+        ``xsnn_k5_f0_mean``, ``xsnn_k20_f0_mean``). The neighbor search runs ONCE, extended to ``max(k_values)``, and each k's features are sliced out of that single
+        sorted neighbor table -- far cheaper than calling this function once per k value (which would repeat the O(n_snapshots log n_snapshots) search each time). When
+        ``None`` (default), behavior is unchanged from the original single-k contract (unprefixed-by-k column names).
 
     Returns
     -------

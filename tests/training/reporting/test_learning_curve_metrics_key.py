@@ -2,9 +2,8 @@
 ``metadata_target_name`` key, not a hardcoded ``"learning_curve"`` literal.
 
 Bug (vulture unused-variable audit): the function accepted ``metadata_target_name`` but ignored it,
-always writing to ``metrics["learning_curve"]``. A caller passing a custom name (e.g. to log two
-learning curves for two different targets in one ``metrics`` dict) would have both silently collide
-under the same key.
+always writing to ``metrics["learning_curve"]``. A caller passing a custom name (e.g. to log two learning curves for two different targets in one ``metrics``
+dict) would have both silently collide under the same key.
 """
 
 import numpy as np

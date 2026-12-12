@@ -1,6 +1,5 @@
-"""REPORTING_A-4: render_risk_coverage_diagnostic / render_model_card_diagnostic /
-render_split_comparison_from_suite / render_decile_table_diagnostic (the dispatch/wiring layer)
-had zero direct test coverage -- only the underlying charts.* composer functions were exercised."""
+"""REPORTING_A-4: render_risk_coverage_diagnostic / render_model_card_diagnostic / render_split_comparison_from_suite / render_decile_table_diagnostic (the
+dispatch/wiring layer) had zero direct test coverage -- only the underlying charts.* composer functions were exercised."""
 
 from __future__ import annotations
 
@@ -22,8 +21,7 @@ PNG = "matplotlib[png]"
 
 def _png_exists(base: str) -> bool:
     """Helper: png (or its backend-suffixed sibling) exists at base."""
-    # Charts land in a per-format subfolder by default (``png/name.png``); these tests care that the chart was
-    # PRODUCED, not which layout the run used.
+    # Charts land in a per-format subfolder by default (``png/name.png``); these tests care that the chart was PRODUCED, not which layout the run used.
     directory, name = os.path.split(base)
     return any(os.path.exists(c) for c in (
         base + ".png", base + ".matplotlib.png",

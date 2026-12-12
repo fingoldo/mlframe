@@ -1,15 +1,13 @@
 """Reliably reproduce one recorded fuzz combo from ``tests/training/_fuzz_results.jsonl``.
 
-``enumerate_combos(target=150, master_seed=X)`` is deterministic in isolation (a plain
-``random.Random(master_seed)``), but the SAME index has been observed to resolve to a DIFFERENT combo
-across separate process launches with the identical master_seed (driver vs worker vs a manual repro
-attempt all disagreeing) -- root cause not yet found. That makes ``pytest -k <short_id>`` selection
-against a freshly-enumerated COMBOS list unreliable for reproducing a specific historical failure.
+``enumerate_combos(target=150, master_seed=X)`` is deterministic in isolation (a plain ``random.Random(master_seed)``), but the SAME index has been observed to
+resolve to a DIFFERENT combo across separate process launches with the identical master_seed (driver vs worker vs a manual repro attempt all disagreeing) --
+root cause not yet found. That makes ``pytest -k <short_id>`` selection against a freshly-enumerated COMBOS list unreliable for reproducing a specific
+historical failure.
 
-This script sidesteps enumeration entirely: it reads the EXACT recorded field values for a short_id
-from the jsonl log and constructs a ``FuzzCombo`` directly via the dataclass constructor, then calls
-the test body function as a plain Python call (stubbing ``tmp_path``/``request``). No dependency on
-enumeration order or hash-seed behaviour.
+This script sidesteps enumeration entirely: it reads the EXACT recorded field values for a short_id from the jsonl log and constructs a ``FuzzCombo`` directly
+via the dataclass constructor, then calls the test body function as a plain Python call (stubbing ``tmp_path``/``request``). No dependency on enumeration order
+or hash-seed behaviour.
 
 Usage:
     python tests/training/repro_combo_direct.py <short_id>

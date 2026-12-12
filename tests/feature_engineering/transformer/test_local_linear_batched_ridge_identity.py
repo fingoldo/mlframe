@@ -1,17 +1,13 @@
 """Identity-pin for the local_linear batched-ridge optimization.
 
-``compute_local_linear_attention`` originally fit a fresh ``sklearn.linear_model.Ridge``
-object per anchor row (``Ridge().fit/.predict`` inside a Python ``for q in range(n_anchor)``
-loop). That was replaced with a single BATCHED centred normal-equations solve over all
-rows -- one ``np.linalg.solve`` over ``(N, d, d)`` -- which is mathematically identical to
-``Ridge(alpha, fit_intercept=True)`` up to float32 reduction order, and 18-70x faster on
-production shapes (see ``feature_engineering/_benchmarks/bench_local_linear_batched_ridge.py``).
+``compute_local_linear_attention`` originally fit a fresh ``sklearn.linear_model.Ridge`` object per anchor row (``Ridge().fit/.predict`` inside a Python ``for q
+in range(n_anchor)`` loop). That was replaced with a single BATCHED centred normal-equations solve over all rows -- one ``np.linalg.solve`` over ``(N, d, d)``
+-- which is mathematically identical to ``Ridge(alpha, fit_intercept=True)`` up to float32 reduction order, and 18-70x faster on production shapes (see
+``feature_engineering/_benchmarks/bench_local_linear_batched_ridge.py``).
 
-This test pins that equivalence. The ANN neighbour search is monkeypatched to a deterministic
-exact-kNN so the OLD reference re-implementation and the NEW module path consume the SAME
-neighbour blocks; only the regression differs. We assert the emitted features match the OLD
-per-row ``sklearn.Ridge`` reference to within float32 ULP tolerance (the outputs are stored as
-float32; the divergence is pure reduction order, well under any value/selection threshold).
+This test pins that equivalence. The ANN neighbour search is monkeypatched to a deterministic exact-kNN so the OLD reference re-implementation and the NEW
+module path consume the SAME neighbour blocks; only the regression differs. We assert the emitted features match the OLD per-row ``sklearn.Ridge`` reference to
+within float32 ULP tolerance (the outputs are stored as float32; the divergence is pure reduction order, well under any value/selection threshold).
 
 A future revert to a different regression (wrong centering, missing ridge term, transposed
 einsum, mis-scattered intercept/r2) breaks the tolerance and fails here.

@@ -19,9 +19,8 @@ from mlframe.feature_selection.filters.mrmr import MRMR
 import mlframe.feature_selection.filters._mrmr_validate_transform as VT
 
 # --------------------------------------------------------------------------
-# B11: categorize_dataset must not crash on a frame that yields zero usable
-# columns OR an empty reduction axis (the final ``data.max(axis=0)`` and the
-# in-loop categorical ``new_vals.max(axis=0)`` both raise on an empty axis).
+# B11: categorize_dataset must not crash on a frame that yields zero usable columns OR an empty reduction axis (the final ``data.max(axis=0)`` and the in-loop
+# categorical ``new_vals.max(axis=0)`` both raise on an empty axis).
 # --------------------------------------------------------------------------
 
 
@@ -60,8 +59,7 @@ def test_categorize_dataset_normal_frame_unaffected():
 
 
 # --------------------------------------------------------------------------
-# B12: ``_assert_nonneg_codes`` fails loudly (naming the cause) on a negative
-# bin code, instead of letting ``np.bincount`` raise its opaque error.
+# B12: ``_assert_nonneg_codes`` fails loudly (naming the cause) on a negative bin code, instead of letting ``np.bincount`` raise its opaque error.
 # --------------------------------------------------------------------------
 
 
@@ -104,8 +102,7 @@ def test_compute_mrmr_artifacts_guard_triggers_on_negative_target_code():
 
 
 # --------------------------------------------------------------------------
-# B14: object-dtype column smuggling a Python float('inf') must be caught by
-# MRMR._validate_inputs, not slip through to the discretiser.
+# B14: object-dtype column smuggling a Python float('inf') must be caught by MRMR._validate_inputs, not slip through to the discretiser.
 # --------------------------------------------------------------------------
 
 
@@ -145,9 +142,8 @@ def test_validate_inputs_float_inf_still_caught():
 
 
 # --------------------------------------------------------------------------
-# F6: the inf / constant-y validation scans log (with traceback) any
-# unexpected non-ValueError failure rather than swallowing it silently, and
-# control flow continues unchanged.
+# F6: the inf / constant-y validation scans log (with traceback) any unexpected non-ValueError failure rather than swallowing it silently, and control flow
+# continues unchanged.
 # --------------------------------------------------------------------------
 
 

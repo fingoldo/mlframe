@@ -1,5 +1,4 @@
-"""Binary-search the null-fraction threshold at which CB 1.2.10's
-Polars fastpath dispatcher breaks on Categorical columns."""
+"""Binary-search the null-fraction threshold at which CB 1.2.10's Polars fastpath dispatcher breaks on Categorical columns."""
 from __future__ import annotations
 
 import sys
@@ -12,8 +11,7 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 
 def fit_probe(null_frac, n=500, n_unique=3):
-    """Build a Polars DF with 1 Categorical column at the given null
-    fraction, try to fit CB, return (ok, error_kind)."""
+    """Build a Polars DF with 1 Categorical column at the given null fraction, try to fit CB, return (ok, error_kind)."""
     nonnull_count = int(n * (1 - null_frac))
     pool = np.random.choice(["a", "b", "c"][:n_unique], size=nonnull_count).tolist()
     vals = pool + [None] * (n - nonnull_count)

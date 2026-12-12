@@ -1,8 +1,7 @@
 """Additional coverage for mlframe.feature_selection.filters.fleuret -- Python wrapper branches.
 
-Existing test_fleuret.py covers the public API + 2 biz_value tests. This file targets the remaining branches in
-the Python wrappers around the @njit core: distribute_permutations dispatch, parallel-vs-serial worker boundary,
-cached-dict propagation, custom relevance/redundancy algos.
+Existing test_fleuret.py covers the public API + 2 biz_value tests. This file targets the remaining branches in the Python wrappers around the @njit core:
+distribute_permutations dispatch, parallel-vs-serial worker boundary, cached-dict propagation, custom relevance/redundancy algos.
 """
 
 from __future__ import annotations

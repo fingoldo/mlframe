@@ -1,8 +1,7 @@
 """
 Comprehensive coverage tests for train_mlframe_models_suite.
 
-Targets ~99% line+branch coverage of core.py:865-1793.
-Split into sections matching the function's internal phases.
+Targets ~99% line+branch coverage of core.py:865-1793. Split into sections matching the function's internal phases.
 """
 
 import logging
@@ -30,16 +29,13 @@ from .shared import SimpleFeaturesAndTargetsExtractor, TimestampedFeaturesExtrac
 def _skip_target_drift_diagnostics(monkeypatch):
     """Skip the per-target adversarial-validation drift diagnostics for every test in this file.
 
-    ``train_mlframe_models_suite`` renders ``render_target_drift_diagnostics`` (distribution overlay +
-    adversarial validation + PSI) once per target whenever charts are saved (``output_config.data_dir`` set),
-    REGARDLESS of ``reporting_config.show_perf_chart``/``show_fi`` -- those only gate the per-model report,
-    not this per-target diagnostics pass. ``adversarial_validation`` fits a real cross-validated classifier
-    (default LightGBM, several CV folds) on the train-vs-test feature frames, which dwarfs the actual
-    training cost of the tiny ridge/lasso models this file's tests care about (this module targets
-    train_mlframe_models_suite's own phases, not the reporting/diagnostics layer -- no test here reads
-    ``metadata["charts"]`` drift/adversarial entries). Patched at the source module
-    (``mlframe.reporting.diagnostics_dispatch``, not the caller's local binding) because
-    ``_render_per_target_diagnostics`` re-imports it fresh from there on every call.
+    ``train_mlframe_models_suite`` renders ``render_target_drift_diagnostics`` (distribution overlay + adversarial validation + PSI) once per target whenever charts
+    are saved (``output_config.data_dir`` set), REGARDLESS of ``reporting_config.show_perf_chart``/``show_fi`` -- those only gate the per-model report, not this
+    per-target diagnostics pass. ``adversarial_validation`` fits a real cross-validated classifier (default LightGBM, several CV folds) on the train-vs-test feature
+    frames, which dwarfs the actual training cost of the tiny ridge/lasso models this file's tests care about (this module targets train_mlframe_models_suite's own
+    phases, not the reporting/diagnostics layer -- no test here reads ``metadata["charts"]`` drift/adversarial entries). Patched at the source module
+    (``mlframe.reporting.diagnostics_dispatch``, not the caller's local binding) because ``_render_per_target_diagnostics`` re-imports it fresh from there on every
+    call.
     """
     import mlframe.reporting.diagnostics_dispatch as _diagnostics_dispatch
 
@@ -120,21 +116,16 @@ class TestInputValidation:
     def test_none_extractor_auto_builds_default_and_trains(self, sample_regression_data, temp_data_dir, common_init_params):
         """``features_and_targets_extractor=None`` auto-builds a default extractor from ``target_name`` and trains.
 
-        Was ``test_none_extractor_raises_value_error`` (asserted ``ValueError: features_and_targets_extractor
-        is required``). ``train_mlframe_models_suite`` (``_main_train_suite.py``) grew an "ergonomic happy
-        path" that substitutes ``_build_default_extractor(df, target_name)`` whenever the caller passes
-        ``None``, BEFORE ``validate_suite_inputs`` ever runs -- so ``validate_suite_inputs``'s own
-        ``if features_and_targets_extractor is None: raise ValueError(...)`` (``_main_train_suite_phases.py``)
-        is unreachable through the public API; the None-rejection contract this test pinned no longer holds.
-        Confirmed by tracing the call site (``_main_train_suite.py``: the default-extractor substitution runs
-        strictly before ``validate_suite_inputs``) and empirically: the old assertion never raised, so the
-        `with pytest.raises` block ran the FULL default suite (every default model family, including an
-        unbounded-epoch MLP) to conclusion before the outer assertion could ever fail -- explaining why this
-        was the single slowest test in the file's CI slice (217s) despite nominally being an instant
-        input-validation check. Re-framed to the real current contract (no revert of the ergonomic-default
-        feature, per the project convention for a validated behavior change that outlives a stale test) and
-        given the same cheap ``mlframe_models``/``hyperparams_config`` override every other test in this file
-        uses, so the happy path is still genuinely exercised without paying for the full model roster.
+        Was ``test_none_extractor_raises_value_error`` (asserted ``ValueError: features_and_targets_extractor is required``). ``train_mlframe_models_suite``
+        (``_main_train_suite.py``) grew an "ergonomic happy path" that substitutes ``_build_default_extractor(df, target_name)`` whenever the caller passes ``None``,
+        BEFORE ``validate_suite_inputs`` ever runs -- so ``validate_suite_inputs``'s own ``if features_and_targets_extractor is None: raise ValueError(...)``
+        (``_main_train_suite_phases.py``) is unreachable through the public API; the None-rejection contract this test pinned no longer holds. Confirmed by tracing the
+        call site (``_main_train_suite.py``: the default-extractor substitution runs strictly before ``validate_suite_inputs``) and empirically: the old assertion never
+        raised, so the `with pytest.raises` block ran the FULL default suite (every default model family, including an unbounded-epoch MLP) to conclusion before the
+        outer assertion could ever fail -- explaining why this was the single slowest test in the file's CI slice (217s) despite nominally being an instant
+        input-validation check. Re-framed to the real current contract (no revert of the ergonomic-default feature, per the project convention for a validated behavior
+        change that outlives a stale test) and given the same cheap ``mlframe_models``/``hyperparams_config`` override every other test in this file uses, so the happy
+        path is still genuinely exercised without paying for the full model roster.
         """
         df, _feature_names, _y = sample_regression_data
         models, _metadata = train_mlframe_models_suite(
@@ -777,8 +768,7 @@ class TestModelTrainingLoop:
 class TestRecurrentModels:
     """Tests for Section 6 recurrent model training path.
 
-    Uses targeted mocking of only the recurrent code path to avoid
-    interfering with regular model training (clone, process_model, etc.).
+    Uses targeted mocking of only the recurrent code path to avoid interfering with regular model training (clone, process_model, etc.).
     """
 
     def _build_sequences(self, n_samples=1000, seq_len=10, n_seq_features=5):
@@ -946,8 +936,7 @@ class TestMetadataCompleteness:
     def test_metadata_saved_to_disk(self, ridge_pandas_run):
         """Metadata saved to disk."""
         _models, _metadata, temp_data_dir = ridge_pandas_run
-        # 2026-04-29: format switched joblib -> pickle proto=5 + zstd L3 (8c301f2).
-        # Look for .pkl.zst (preferred) or .pkl (no-zstd fallback).
+        # 2026-04-29: format switched joblib -> pickle proto=5 + zstd L3 (8c301f2). Look for .pkl.zst (preferred) or .pkl (no-zstd fallback).
         meta_files = list(Path(temp_data_dir).rglob("metadata.pkl.zst")) or list(Path(temp_data_dir).rglob("metadata.pkl"))
         assert len(meta_files) > 0, "no metadata.pkl[.zst] file found under temp_data_dir"
         import pickle  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data

@@ -232,7 +232,8 @@ def _fits_every_arch(text: str) -> bool:
 
 def test_no_kernel_hardcodes_the_min_blocks_of_launch_bounds():
     """``__launch_bounds__(T, B)`` with a literal ``B`` is a number tuned on one card: threads per SM are 2048, 1536 or 1024 by architecture, and a hint above the limit is
-    ignored with a ptxas warning. ``B`` must come from a macro derived from ``__CUDA_ARCH__`` (the host-side launch-geometry gate does not see kernel source)."""
+    ignored with a ptxas warning. ``B`` must come from a macro derived from ``__CUDA_ARCH__`` (the host-side launch-geometry gate does not see kernel source).
+    """
     root = Path(__file__).resolve().parents[2] / "src" / "mlframe"
     hits = []
     files = list(root.rglob("*.py"))

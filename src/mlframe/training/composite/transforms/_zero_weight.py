@@ -21,9 +21,8 @@ logger = logging.getLogger(__name__)
 class ZeroWeightDroppingFit:
     """Wraps a transform ``fit(y, base, ..., sample_weight=..., groups=...)``; rows with weight 0 are dropped first.
 
-    A module-level class (not a closure) so a Transform holding it still pickles when its ``fit`` does. When every weight is
-    zero nothing is dropped (the fit then sees the weights as given). Positional ``y`` / ``base`` and a length-n ``groups``
-    are row-sliced together.
+    A module-level class (not a closure) so a Transform holding it still pickles when its ``fit`` does. When every weight is zero nothing is dropped (the fit then
+    sees the weights as given). Positional ``y`` / ``base`` and a length-n ``groups`` are row-sliced together.
     """
 
     def __init__(self, fn: Callable[..., Any]) -> None:

@@ -1,9 +1,7 @@
 """Interaction-aware base-pair discovery for ``CompositeTargetDiscovery``.
 
-Detects pairs of candidate bases whose INTERACTION (product / ratio) explains
-target structure that neither base explains alone, then surfaces the qualifying
-pair as a synthetic interaction base (via the existing
-``transforms.interaction_bases.generate_interaction_bases``) for the multi-base /
+Detects pairs of candidate bases whose INTERACTION (product / ratio) explains target structure that neither base explains alone, then surfaces the qualifying
+pair as a synthetic interaction base (via the existing ``transforms.interaction_bases.generate_interaction_bases``) for the multi-base /
 ``pairwise_interaction_residual`` path.
 
 Scorer (self-contained, ``_mi_pair_bin``-based, no leakage)
@@ -16,30 +14,20 @@ For an ordered pair ``(a, b)`` and op ``mul``/``div``::
     add_mi     = max(mi_a, mi_b)    best single base alone
     gain       = mi_z - add_mi      synergy NOT captured by either base alone
 
-A pair is a SYNERGY candidate when ``gain >= min_synergy_gain`` AND the
-interaction MI exceeds both marginals by the configured margin -- i.e. the
-product/ratio carries structure that is genuinely interaction (the canonical
-``y ~ a*b`` pure-interaction DGP, where ``MI(y,a) ~ MI(y,b) ~ 0`` but
-``MI(y, a*b)`` is large).
+A pair is a SYNERGY candidate when ``gain >= min_synergy_gain`` AND the interaction MI exceeds both marginals by the configured margin -- i.e. the product/ratio
+carries structure that is genuinely interaction (the canonical ``y ~ a*b`` pure-interaction DGP, where ``MI(y,a) ~ MI(y,b) ~ 0`` but ``MI(y, a*b)`` is large).
 
-All MI is estimated on the TRAIN screening sample only (the caller passes
-``y_screen`` + the screening feature matrix); no test rows are read, so the
-synthetic base is leakage-safe by construction.
+All MI is estimated on the TRAIN screening sample only (the caller passes ``y_screen`` + the screening feature matrix); no test rows are read, so the synthetic
+base is leakage-safe by construction.
 
-Honest caveat (measured): the absolute synergy gate flags the product on an
-ADDITIVE DGP too (``y = a + b``), because ``a*b`` correlates with ``(a+b)^2`` and
-carries MI beyond either marginal. The RATIO ``mi_z / max(mi_a, mi_b)`` cleanly
-separates the regimes -- huge for pure interaction (marginals ~0), small for
-additive -- so results are ranked by ``gain`` and the additive case still
-surfaces a (harmless, lower-ranked) synthetic that simply duplicates structure
-the additive bases already cover. The OOS gate downstream rejects it when it
-adds no holdout value; the pure-interaction case wins decisively (bench).
+Honest caveat (measured): the absolute synergy gate flags the product on an ADDITIVE DGP too (``y = a + b``), because ``a*b`` correlates with ``(a+b)^2`` and
+carries MI beyond either marginal. The RATIO ``mi_z / max(mi_a, mi_b)`` cleanly separates the regimes -- huge for pure interaction (marginals ~0), small for
+additive -- so results are ranked by ``gain`` and the additive case still surfaces a (harmless, lower-ranked) synthetic that simply duplicates structure the
+additive bases already cover. The OOS gate downstream rejects it when it adds no holdout value; the pure-interaction case wins decisively (bench).
 
-``discover_interaction_bases`` is wired into the discovery base-resolution path
-whenever ``config.interaction_base_discovery_enabled`` is true, which is the
-DEFAULT (``= True``) -- not opt-in. See the committed bench
-``_benchmarks/bench_interaction_base_discovery.py`` + biz_value test for the
-measured verdict on the pure-interaction synthetic.
+``discover_interaction_bases`` is wired into the discovery base-resolution path whenever ``config.interaction_base_discovery_enabled`` is true, which is the
+DEFAULT (``= True``) -- not opt-in. See the committed bench ``_benchmarks/bench_interaction_base_discovery.py`` + biz_value test for the measured verdict on the
+pure-interaction synthetic.
 """
 from __future__ import annotations
 
@@ -53,9 +41,8 @@ from .screening import _mi_pair_bin
 
 logger = logging.getLogger(__name__)
 
-# Defaults: a pair must add at least this absolute MI beyond the best single
-# base, and the interaction MI must beat each marginal by ``min_margin_ratio``
-# (so a pair that only inherits one base's signal does not qualify).
+# Defaults: a pair must add at least this absolute MI beyond the best single base, and the interaction MI must beat each marginal by ``min_margin_ratio`` (so a
+# pair that only inherits one base's signal does not qualify).
 _INTERACTION_MIN_SYNERGY_GAIN_DEFAULT: float = 0.02
 _INTERACTION_MIN_MARGIN_RATIO_DEFAULT: float = 1.25
 _INTERACTION_TOP_K_DEFAULT: int = 4
@@ -83,14 +70,12 @@ def score_interaction_pairs(
     Parameters
     ----------
     candidates
-        Ordered ``name -> 1-D ndarray`` (assumed MI-sorted upstream). Pairs are
-        formed from the first ``top_k`` entries.
+        Ordered ``name -> 1-D ndarray`` (assumed MI-sorted upstream). Pairs are formed from the first ``top_k`` entries.
     y
         Target on the SAME rows as the candidate arrays (train screening sample).
     ops
-        Interaction ops to synthesise + score (``mul`` / ``div``). Uses
-        ``generate_interaction_bases`` so the synthetic-column numerics (div eps
-        floor, naming) match the production transform exactly.
+        Interaction ops to synthesise + score (``mul`` / ``div``). Uses ``generate_interaction_bases`` so the synthetic-column numerics (div eps floor, naming) match
+        the production transform exactly.
     top_k
         How many leading candidates participate (pairs = ordered, no self).
     nbins
@@ -98,8 +83,7 @@ def score_interaction_pairs(
     min_synergy_gain
         Absolute MI a pair must add beyond ``max(mi_a, mi_b)`` to qualify.
     min_margin_ratio
-        Interaction MI must be ``>= ratio * max(mi_a, mi_b)`` (relative guard so
-        a pair that merely re-expresses one strong base does not pass).
+        Interaction MI must be ``>= ratio * max(mi_a, mi_b)`` (relative guard so a pair that merely re-expresses one strong base does not pass).
     train_mask
         Optional boolean row mask: the MI scores are taken on these rows only, and it is forwarded to
         ``generate_interaction_bases`` so the div eps floor is train-scale-derived too. A mask of the wrong length raises.
@@ -129,8 +113,7 @@ def score_interaction_pairs(
             raise ValueError(f"score_interaction_pairs: train_mask has {mask.size} rows, y has {y.size}")
         fit = mask
     y_fit = y[fit]
-    # Marginal MI per candidate, computed once (reused across every pair it
-    # appears in). Bit-identical to recomputing per pair, just cheaper.
+    # Marginal MI per candidate, computed once (reused across every pair it appears in). Bit-identical to recomputing per pair, just cheaper.
     mi_marg: Dict[str, float] = {}
     for n in names:
         col = np.asarray(candidates[n], dtype=np.float64).reshape(-1)
@@ -191,13 +174,10 @@ def discover_interaction_bases(
 ) -> Tuple[Dict[str, np.ndarray], List[Dict[str, Any]]]:
     """Surface the top qualifying interaction pairs as synthetic base columns.
 
-    Runs :func:`score_interaction_pairs`, keeps only ``qualifies=True`` pairs,
-    dedups op-symmetric duplicates (``a__mul__b`` == ``b__mul__a``), and returns
-    up to ``max_pairs`` synthetic columns plus their scoring records (for
-    provenance / report).
+    Runs :func:`score_interaction_pairs`, keeps only ``qualifies=True`` pairs, dedups op-symmetric duplicates (``a__mul__b`` == ``b__mul__a``), and returns up to
+    ``max_pairs`` synthetic columns plus their scoring records (for provenance / report).
 
-    Returns ``({synth_name -> ndarray}, [score_record, ...])``. Empty when no
-    pair clears the synergy gate -- the caller then proceeds with raw bases only.
+    Returns ``({synth_name -> ndarray}, [score_record, ...])``. Empty when no pair clears the synergy gate -- the caller then proceeds with raw bases only.
     """
     scored, synth_all = score_interaction_pairs(
         candidates, y,

@@ -1,37 +1,28 @@
-"""Layer 57: ADAPTIVE PER-COLUMN DEGREE selection for the
-orthogonal-polynomial univariate FE path.
+"""Layer 57: ADAPTIVE PER-COLUMN DEGREE selection for the orthogonal-polynomial univariate FE path.
 
 Why this layer
 --------------
 
-The Layer 21 ``generate_univariate_basis_features`` emits EVERY degree in
-``degrees`` for EVERY source column. With ``degrees=(1..6)`` and p=200
-sources that is 1200 candidate columns dumped into the MI-uplift ranker.
+The Layer 21 ``generate_univariate_basis_features`` emits EVERY degree in ``degrees`` for EVERY source column. With ``degrees=(1..6)`` and p=200 sources that is
+1200 candidate columns dumped into the MI-uplift ranker.
 
-In practice each source column has at most ONE optimal polynomial degree
-(He_2 for a squared detector, He_4 for a quartic step, etc.); the OTHER
-five degrees are nuisance candidates that pollute the candidate pool and
-inflate the multiple-testing burden of the noise-aware abs floor in
+In practice each source column has at most ONE optimal polynomial degree (He_2 for a squared detector, He_4 for a quartic step, etc.); the OTHER five degrees
+are nuisance candidates that pollute the candidate pool and inflate the multiple-testing burden of the noise-aware abs floor in
 :func:`hybrid_orth_mi_fe`.
 
-Layer 57 picks the best degree PER source column up-front: compute MI for
-each (col, degree) cell, retain only the argmax degree per column, and
-SKIP the column entirely if even the best degree does not beat the raw
-baseline by ``min_uplift``. Output:
+Layer 57 picks the best degree PER source column up-front: compute MI for each (col, degree) cell, retain only the argmax degree per column, and SKIP the column
+entirely if even the best degree does not beat the raw baseline by ``min_uplift``. Output:
 
 * fewer candidate columns (1 per surviving source vs degree_count per col),
-* the SAME ``orth_univariate`` recipe kind - replay is unchanged, only
-  the (basis, degree) value is the per-column argmax instead of a fixed
+* the SAME ``orth_univariate`` recipe kind - replay is unchanged, only the (basis, degree) value is the per-column argmax instead of a fixed
   sweep,
 * a much smaller multiple-testing footprint at the abs-floor stage.
 
 Recipe replay
 -------------
 
-Each appended column is backed by the existing
-``build_orth_univariate_recipe(basis=<chosen>, degree=<chosen>)``. No
-new recipe kind. ``MRMR.transform`` replays the column deterministically
-from X alone, no y reference.
+Each appended column is backed by the existing ``build_orth_univariate_recipe(basis=<chosen>, degree=<chosen>)``. No new recipe kind. ``MRMR.transform`` replays
+the column deterministically from X alone, no y reference.
 """
 
 from __future__ import annotations
@@ -65,9 +56,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Below this baseline MI a source is treated as carrying no signal, so the
-# uplift ratio is suppressed (it would otherwise explode) and an absolute MI
-# floor is required instead - the same guard JMIM applies (Layer 21/65+).
+# Below this baseline MI a source is treated as carrying no signal, so the uplift ratio is suppressed (it would otherwise explode) and an absolute MI floor is
+# required instead - the same guard JMIM applies (Layer 21/65+).
 _BASELINE_EPS = 1e-6
 _ABS_MI_FLOOR = 1e-3
 
@@ -85,9 +75,8 @@ def _gate_best_degree_per_source(
 
     ``build_values=False`` leaves the value of every surviving column ``None``: a caller that rebuilds the emitted values itself (on the double axis a recipe freezes) does not pay for a host build of each winner that it then discards.
     """
-    # ---- Step 4: per-source argmax + uplift gate
-    # Group candidates by source, pick the MI argmax per source, then
-    # gate by ``engineered_mi / baseline_mi >= min_uplift``.
+    # ---- Step 4: per-source argmax + uplift gate Group candidates by source, pick the MI argmax per source, then gate by ``engineered_mi / baseline_mi >=
+    # min_uplift``.
     best_per_source: dict[str, dict] = {}
     for j, (src, deg, chosen_basis) in enumerate(cand_to_source):
         emi = float(eng_mi[j])
@@ -110,10 +99,8 @@ def _gate_best_degree_per_source(
     for src, info in best_per_source.items():
         baseline = float(raw_mi_map.get(src, 0.0))
         emi = float(info["engineered_mi"])
-        # Near-zero baseline makes the uplift ratio explode (a tiny noise
-        # baseline divides a tiny emi into a huge ratio that passes the gate
-        # despite no real signal). Mirror the JMIM guard: when the baseline is
-        # below eps, suppress the ratio and require an absolute MI floor instead.
+        # Near-zero baseline makes the uplift ratio explode (a tiny noise baseline divides a tiny emi into a huge ratio that passes the gate despite no real signal).
+        # Mirror the JMIM guard: when the baseline is below eps, suppress the ratio and require an absolute MI floor instead.
         if baseline < _BASELINE_EPS:
             uplift = 0.0
             if emi < _ABS_MI_FLOOR:
@@ -140,10 +127,8 @@ def _iter_degree_cells(
     X: pd.DataFrame, cols: list, y_arr: np.ndarray, degree_range: tuple, basis: str, _dt: type
 ) -> "Iterator[tuple[str, np.ndarray, tuple[str, int, str]]]":
     """Yield ``(name, values, (src, degree, basis))`` of every usable (column, degree) cell in the host order (unusable cells are skipped)."""
-    # ---- Step 2: build the (col, degree) candidate matrix in one shot
-    # Generate every basis_d(c) value column, route per-col basis once.
-    # Naming carries the SOURCE plus a degree marker so we can recover the
-    # argmax per source after the batch MI call.
+    # ---- Step 2: build the (col, degree) candidate matrix in one shot Generate every basis_d(c) value column, route per-col basis once. Naming carries the SOURCE
+    # plus a degree marker so we can recover the argmax per source after the batch MI call.
     code = _BASIS_CODE
     for col in cols:
         x: np.ndarray = np.asarray(X[col].to_numpy(), dtype=_dt)  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
@@ -153,8 +138,7 @@ def _iter_degree_cells(
             x = np.where(finite_mask, x, fill)
         # signal-adaptive routing (route by which basis best linearises
         # y, max best-degree |corr|) - mirrors the default Layer-21/58 routers;
-        # beats moment routing on heavy-tailed/skewed x (bench: OOS-linear 0.92 vs
-        # 0.77). Falls back to moment routing without a usable y.
+        # beats moment routing on heavy-tailed/skewed x (bench: OOS-linear 0.92 vs 0.77). Falls back to moment routing without a usable y.
         chosen_basis = basis_route_by_signal(x, y_arr, degrees=degree_range) if basis == "auto" else basis
         if chosen_basis not in _POLY_BASES:
             log_throttle(
@@ -181,8 +165,7 @@ def _iter_degree_cells(
                     exc,
                 )
                 continue
-            # Reject constant / non-finite candidates outright - they
-            # carry zero MI and pollute downstream argmax tie-breaks.
+            # Reject constant / non-finite candidates outright - they carry zero MI and pollute downstream argmax tie-breaks.
             if not np.isfinite(vals).all():
                 continue
             if float(np.std(vals)) <= 1e-12:
@@ -261,36 +244,28 @@ def generate_adaptive_degree_basis_features(
     dedup_collinear_sources: bool = True,
     dedup_corr_threshold: float = 0.999,
 ) -> tuple[pd.DataFrame, dict]:
-    """For each source column, evaluate every degree in ``degree_range``,
-    keep ONLY the single best-MI degree (if it beats raw by ``min_uplift``),
-    and emit one column per surviving source.
+    """For each source column, evaluate every degree in ``degree_range``, keep ONLY the single best-MI degree (if it beats raw by ``min_uplift``), and emit one column
+    per surviving source.
 
     Parameters
     ----------
     X : DataFrame
         Source frame. Non-numeric columns are silently skipped.
     y : array-like (n,)
-        Target. Must be discrete (binary or small-cardinality int codes);
-        the caller is responsible for binning continuous targets if
-        needed.
+        Target. Must be discrete (binary or small-cardinality int codes); the caller is responsible for binning continuous targets if needed.
     cols : sequence of column names, optional
         Columns to scan. None = all numeric columns of X.
     degree_range : sequence of int
-        Polynomial degrees to consider for each column. The ``MI(basis_d(c); y)``
-        argmax over this sequence is the per-column chosen degree.
+        Polynomial degrees to consider for each column. The ``MI(basis_d(c); y)`` argmax over this sequence is the per-column chosen degree.
     basis : {'auto', 'hermite', 'legendre', 'chebyshev', 'laguerre'}
-        ``auto`` routes per column via ``basis_route_by_moments``; an
-        explicit string pins one basis for every column.
+        ``auto`` routes per column via ``basis_route_by_moments``; an explicit string pins one basis for every column.
     min_uplift : float
-        Skip a source entirely if its best-degree ``MI(basis_d(c); y)``
-        does not reach ``min_uplift * MI(c; y)``. Defaults to 1.05 (5%
-        gain over raw baseline) - conservative; the column adds noise
-        to the candidate pool otherwise.
+        Skip a source entirely if its best-degree ``MI(basis_d(c); y)`` does not reach ``min_uplift * MI(c; y)``. Defaults to 1.05 (5% gain over raw baseline) -
+        conservative; the column adds noise to the candidate pool otherwise.
     nbins : int
         Quantile bins for MI estimation. Forwarded to ``_mi_classif_batch``.
     dedup_collinear_sources : bool, default True
-        Drop near-duplicate source columns BEFORE per-column scanning
-        (mirrors :func:`generate_univariate_basis_features`).
+        Drop near-duplicate source columns BEFORE per-column scanning (mirrors :func:`generate_univariate_basis_features`).
 
     Returns
     -------
@@ -324,9 +299,8 @@ def generate_adaptive_degree_basis_features(
     from ._fe_usability_signal import _crit_np_dtype
 
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-    # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope() (byte-for-byte the
-    # same _mi_classif_batch call); inside a scope, shares this raw MI(x; y) batch with sibling opt-in
-    # layers (total-correlation / routing / cluster-basis / diff-basis / adaptive-arity).
+    # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope() (byte-for-byte the same _mi_classif_batch call); inside a scope, shares this raw
+    # MI(x; y) batch with sibling opt-in layers (total-correlation / routing / cluster-basis / diff-basis / adaptive-arity).
     raw_mi_map = cached_raw_mi_baseline(cols, raw_X.to_numpy(dtype=_dt), y_arr, nbins=nbins)
 
     # The cells are built and scored on the device when it applies (only the winners are rebuilt on the host); otherwise the host enumeration runs.
@@ -398,9 +372,8 @@ def hybrid_orth_mi_adaptive_degree_fe(
     min_uplift: float = 1.05,
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Adaptive-degree hybrid: pick the best degree per source column,
-    drop sources whose best degree fails the ``min_uplift`` gate, return
-    the augmented frame plus a tidy scores DataFrame.
+    """Adaptive-degree hybrid: pick the best degree per source column, drop sources whose best degree fails the ``min_uplift`` gate, return the augmented frame plus a
+    tidy scores DataFrame.
 
     Returns
     -------
@@ -467,11 +440,8 @@ def hybrid_orth_mi_adaptive_degree_fe_with_recipes(
     min_uplift: float = 1.05,
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_adaptive_degree_fe` but additionally
-    returns a list of ``EngineeredRecipe`` objects (kind
-    ``orth_univariate``) - one per appended column - so ``MRMR.transform``
-    can replay each engineered column on test data without re-running the
-    per-column MI scan.
+    """Same as :func:`hybrid_orth_mi_adaptive_degree_fe` but additionally returns a list of ``EngineeredRecipe`` objects (kind ``orth_univariate``) - one per appended
+    column - so ``MRMR.transform`` can replay each engineered column on test data without re-running the per-column MI scan.
 
     Returns
     -------
@@ -491,8 +461,7 @@ def hybrid_orth_mi_adaptive_degree_fe_with_recipes(
     appended = [c for c in X_aug.columns if c not in X.columns]
     if not appended:
         return X_aug, scores, []
-    # The scores DataFrame already carries (basis, degree) per column;
-    # build one recipe per appended column from the scores rows.
+    # The scores DataFrame already carries (basis, degree) per column; build one recipe per appended column from the scores rows.
     from ._fe_frame_ops import rows_by_engineered_col
 
     name_to_row = rows_by_engineered_col(scores, appended)
@@ -508,18 +477,16 @@ def hybrid_orth_mi_adaptive_degree_fe_with_recipes(
                 name,
             )
             continue
-        # freeze the fit-time basis-preprocess params (mirrors the
-        # canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time
-        # source column is safe/exact - it reproduces, not refits, the fit-time params.
+        # freeze the fit-time basis-preprocess params (mirrors the canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time source column
+        # is safe/exact - it reproduces, not refits, the fit-time params.
         _pp = scores.attrs.get("preprocess_params", {}).get(name)  # frozen when the column was built
         try:
             if _pp is None:
                 _col_full = _fit_axis_column(X, str(row["source_col"]))
                 _, _pp = _evaluate_basis_column(_col_full, str(row["basis"]), int(row["degree"]), return_params=True)
         except Exception as exc:
-            # Was a bare except with zero logging,
-            # silently reverting this column to the pre-B-17 refit-at-replay behaviour on any
-            # exception (including a genuine programming bug), with no diagnostic trace.
+            # Was a bare except with zero logging, silently reverting this column to the pre-B-17 refit-at-replay behaviour on any exception (including a genuine programming
+            # bug), with no diagnostic trace.
             log_throttle(
                 logger,
                 "orthogonal_adaptive_degree_fe.hot_loop_warning",

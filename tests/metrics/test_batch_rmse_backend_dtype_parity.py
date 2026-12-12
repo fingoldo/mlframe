@@ -1,14 +1,12 @@
 """`compute_batch_rmse` must return the same dtype whichever backend ran.
 
-The GPU branch upcasts to float64 before reducing and returned a float64 array; the CPU reference reduced in
-the caller's dtype and returned float32 for float32 input. So the same public call changed the dtype of a
-caller's downstream container depending on whether a device happened to be available -- and the two also
+The GPU branch upcasts to float64 before reducing and returned a float64 array; the CPU reference reduced in the caller's dtype and returned float32 for float32
+input. So the same public call changed the dtype of a caller's downstream container depending on whether a device happened to be available -- and the two also
 disagreed in accumulation precision, measured at 1.33e-08 apart on 2M float32 rows.
 
-Both now accumulate in float64 and return the CALLER's dtype, so the accuracy of the wider accumulator is
-kept without either backend rewriting the caller's container. `np.mean(dtype=...)` widens the REDUCTION, not
-the operands, so this costs no copy of the (N, M) inputs -- which matters at the row counts this package
-targets.
+Both now accumulate in float64 and return the CALLER's dtype, so the accuracy of the wider accumulator is kept without either backend rewriting the caller's
+container. `np.mean(dtype=...)` widens the REDUCTION, not the operands, so this costs no copy of the (N, M) inputs -- which matters at the row counts this
+package targets.
 """
 
 from __future__ import annotations
@@ -40,10 +38,9 @@ def test_the_value_matches_a_float64_reference_on_float32_input():
     y_true, y_pred = _pair(np.float32, n=200_000, m=1)
     expected = np.sqrt(np.mean((y_true.astype(np.float64) - y_pred.astype(np.float64)) ** 2.0, axis=0))
     got = compute_batch_rmse(y_true, y_pred)
-    # This pins the VALUE, not the accumulator width: narrowing the reduction back to float32 was measured to
-    # leave the float32 result bit-identical up to n=2M, and to move it by one ULP (rel 1.2e-07) only at n=20M
-    # -- below what a float32 return can express at any test-sized n. The wide accumulator is kept because the
-    # two backends were measured 1.33e-08 apart before it, which is visible to a float64 caller.
+    # This pins the VALUE, not the accumulator width: narrowing the reduction back to float32 was measured to leave the float32 result bit-identical up to n=2M, and
+    # to move it by one ULP (rel 1.2e-07) only at n=20M -- below what a float32 return can express at any test-sized n. The wide accumulator is kept because the two
+    # backends were measured 1.33e-08 apart before it, which is visible to a float64 caller.
     assert got == pytest.approx(expected.astype(np.float32), rel=1e-6), f"{got} against the float64-accumulated reference {expected}"
 
 

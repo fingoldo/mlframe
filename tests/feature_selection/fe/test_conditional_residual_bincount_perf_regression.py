@@ -1,25 +1,16 @@
-"""Regression sensor for the perf rewrites of
-``generate_conditional_residual_features``.
+"""Regression sensor for the perf rewrites of ``generate_conditional_residual_features``.
 
-The inner ``(x_i, x_j)`` loop originally accumulated per-bin sum/count via
-``np.add.at`` (unbuffered scatter) and recomputed the per-``x_i`` finiteness
-mask + global mean once per pair. iter111 replaced the scatter with
-``np.bincount`` (a single C pass, bit-identical accumulation order) and hoisted
-the per-``x_i`` invariants out of the inner loop. A later pass (2026-08-03,
-incidental to a profiling cycle -- a 2M-row cProfile caught this function
-costing real self-time) fused iter111's TWO separate ``np.bincount`` calls
-(sum, count) into ONE njit single-pass kernel (``_bin_sum_count_masked_njit``),
-avoiding the ``codes_j[finite_i]``/``xi[finite_i]`` subset-copy allocations too
--- 1.48x at n=2M/k=15, bit-identical (verified against the add.at reference
-below).
+The inner ``(x_i, x_j)`` loop originally accumulated per-bin sum/count via ``np.add.at`` (unbuffered scatter) and recomputed the per-``x_i`` finiteness mask +
+global mean once per pair. iter111 replaced the scatter with ``np.bincount`` (a single C pass, bit-identical accumulation order) and hoisted the per-``x_i``
+invariants out of the inner loop. A later pass (2026-08-03, incidental to a profiling cycle -- a 2M-row cProfile caught this function costing real self-time)
+fused iter111's TWO separate ``np.bincount`` calls (sum, count) into ONE njit single-pass kernel (``_bin_sum_count_masked_njit``), avoiding the
+``codes_j[finite_i]``/``xi[finite_i]`` subset-copy allocations too -- 1.48x at n=2M/k=15, bit-identical (verified against the add.at reference below).
 
 Two pins:
 
-* ``test_..._uses_fused_njit_kernel`` -- the generate path must call the fused
-  ``_bin_sum_count_masked_njit`` kernel (the current scatter-free/bincount-free
+* ``test_..._uses_fused_njit_kernel`` -- the generate path must call the fused ``_bin_sum_count_masked_njit`` kernel (the current scatter-free/bincount-free
   accumulation mechanism).
-* ``test_..._bit_identical_to_add_at_reference`` -- the fused accumulation is
-  byte-for-byte identical to the add.at reference on discrete / NaN-mixed data
+* ``test_..._bit_identical_to_add_at_reference`` -- the fused accumulation is byte-for-byte identical to the add.at reference on discrete / NaN-mixed data
   (exercises ties + the global-mean fallback bin).
 """
 
@@ -47,11 +38,9 @@ def _make_df(n: int = 5000) -> tuple[pd.DataFrame, list[str]]:
 
 
 def test_conditional_residual_generate_uses_fused_njit_kernel(monkeypatch):
-    # np.add.at is a ufunc METHOD and is READ-ONLY in current numpy -- it cannot be monkeypatched
-    # (setattr raises "'numpy.ufunc' object attribute 'at' is read-only"). Pin the current rewrite by its
-    # POSITIVE signal instead: the fused njit kernel IS called (it replaced iter111's two per-pair
-    # np.bincount calls, which themselves replaced the original np.add.at scatter). Bit-identical
-    # accumulation is pinned by the reference test below; together they guarantee the
+    # np.add.at is a ufunc METHOD and is READ-ONLY in current numpy -- it cannot be monkeypatched (setattr raises "'numpy.ufunc' object attribute 'at' is read-only").
+    # Pin the current rewrite by its POSITIVE signal instead: the fused njit kernel IS called (it replaced iter111's two per-pair np.bincount calls, which themselves
+    # replaced the original np.add.at scatter). Bit-identical accumulation is pinned by the reference test below; together they guarantee the
     # scatter-free/bincount-free fused path is what actually runs.
     """Conditional residual generate uses the fused njit sum+count kernel."""
     calls = {"n": 0}

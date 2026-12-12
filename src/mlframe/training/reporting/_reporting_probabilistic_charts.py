@@ -35,9 +35,8 @@ def _report_probabilistic_plot_charts(probs, classes, st, targets, subgroups, cu
         plot_outputs,
     )
 
-    # Per-feature calibration: a pooled reliability curve can hide miscalibration that varies with a continuous
-    # feature (calibrated for low values, overconfident for high). Render reliability+ECE conditioned on the
-    # top-importance feature(s) for binary targets. Default-ON when charts are saved AND a feature frame is present.
+    # Per-feature calibration: a pooled reliability curve can hide miscalibration that varies with a continuous feature (calibrated for low values, overconfident for
+    # high). Render reliability+ECE conditioned on the top-importance feature(s) for binary targets. Default-ON when charts are saved AND a feature frame is present.
     if calibration_by_feature_charts and plot_file and probs is not None and probs.shape[1] == 2 and df is not None:
         _render_calibration_by_feature(
             df=df,
@@ -110,24 +109,18 @@ def _report_probabilistic_class_stages(st, classes, target_label_encoder, target
         robust_integral_errors,
     )
 
-    # audit batch: post-loop macro / weighted aggregation across
-    # classes. The per-class loop above stamped each class's KS / MCC / F1 /
-    # BSS / HL / AccuracyRatio / ROC_AUC / log_loss / ... but provided no
-    # single scalar to compare two multiclass models. We compute:
+    # audit batch: post-loop macro / weighted aggregation across classes. The per-class loop above stamped each class's KS / MCC / F1 / BSS / HL / AccuracyRatio /
+    # ROC_AUC / log_loss / ... but provided no single scalar to compare two multiclass models. We compute:
     #   macro_<m>    = mean of class-m across classes (equal weight)
     #   weighted_<m> = mean weighted by class true-support (prevalence)
-    # for every scalar emitted under per-class dicts. NaN-safe: a class
-    # whose metric is NaN (e.g. AUC on a single-class slice) is dropped
-    # from the macro mean and its support excluded from the weighted denom.
-    # Skipped entirely on binary (single positive class, aggregation
-    # collapses to the per-class value itself - no new information).
+    # for every scalar emitted under per-class dicts. NaN-safe: a class whose metric is NaN (e.g. AUC on a single-class slice) is dropped from the macro mean and its
+    # support excluded from the weighted denom. Skipped entirely on binary (single positive class, aggregation collapses to the per-class value itself - no new
+    # information).
     _report_probabilist_collapses_per_class_value(metrics, st.is_multilabel, classes, targets)
 
-    # Registered single-label classification scalars (quadratic_weighted_kappa / weighted_kappa /
-    # exploss from metrics_registry). Mirrors the multilabel dispatch below, but lands the values in
-    # the metrics dict so the suite reports them automatically for binary/multiclass targets. Each
-    # metric is isolated by iter_extra_metrics' own narrow try/except, so a degenerate class slice
-    # omits only that row (logged) rather than poisoning the report.
+    # Registered single-label classification scalars (quadratic_weighted_kappa / weighted_kappa / exploss from metrics_registry). Mirrors the multilabel dispatch
+    # below, but lands the values in the metrics dict so the suite reports them automatically for binary/multiclass targets. Each metric is isolated by
+    # iter_extra_metrics' own narrow try/except, so a degenerate class slice omits only that row (logged) rather than poisoning the report.
     _report_probabilist_omits_only_row_logged(st.is_multilabel, probs, print_report, metrics, targets, preds, report_ndigits)
 
     _report_probabilistic_step2_omits_only_row(
@@ -151,8 +144,6 @@ def _report_probabilistic_class_stages(st, classes, target_label_encoder, target
         probs,
     )
 
-    # Binary positive-class indicator (0/1) for the fairness + calibration-chart paths.
-    # Those consumers (fast_roc_auc, ECE binning) assume y_true is a 0/1 indicator;
-    # the raw ``targets`` may carry non-0/1 binary labels (e.g. {1,2} or strings),
-    # which silently inverts / NaNs the AUC and corrupts ECE base rates. Map once to
-    # the positive class (column 1 of probs == classes[1] by sklearn convention).
+    # Binary positive-class indicator (0/1) for the fairness + calibration-chart paths. Those consumers (fast_roc_auc, ECE binning) assume y_true is a 0/1 indicator;
+    # the raw ``targets`` may carry non-0/1 binary labels (e.g. {1,2} or strings), which silently inverts / NaNs the AUC and corrupts ECE base rates. Map once to the
+    # positive class (column 1 of probs == classes[1] by sklearn convention).

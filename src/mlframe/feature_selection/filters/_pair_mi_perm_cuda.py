@@ -232,7 +232,8 @@ def _stream_pair_blocks(
     cp: Any, factors_data: np.ndarray, a: np.ndarray, b: np.ndarray, nb: np.ndarray, y_perms: np.ndarray, freqs_y: np.ndarray, cap: int, n_pairs: int, max_joint: int, free: int, maxima_only: bool, bias: "np.ndarray | None"
 ) -> Optional[np.ndarray]:
     """The pool does not fit the card: stream it in column blocks. A chunk of pairs touches a bounded set of byte columns; only those are gathered and uploaded, so the card holds
-    ``chunk_columns * n + K * n`` bytes of data and ``chunk_pairs * K * 8`` of output at a time (one pair block per launch, each launch the full kernel). ``None`` when no block fits."""
+    ``chunk_columns * n + K * n`` bytes of data and ``chunk_pairs * K * 8`` of output at a time (one pair block per launch, each launch the full kernel). ``None`` when no block fits.
+    """
     n, K = int(factors_data.shape[0]), int(y_perms.shape[0])
     budget = free // 4 - K * n
     max_columns = budget // max(1, n + 16)

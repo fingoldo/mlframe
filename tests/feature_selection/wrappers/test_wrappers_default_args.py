@@ -1,19 +1,13 @@
 """Anti-mask-via-guard meta-tests for RFECV defaults.
 
-Lesson from F38 (importance_getter='auto' crashed silently on LinearRegression
-for years): the prior test_wrappers.py had a per-estimator workaround
-``importance_getter='coef_' if name=='LinearRegression' else 'feature_importances_'``
-that masked the dispatch bug instead of reporting it. Default-args path was
-NEVER tested. Without these tests every common-path regression hides in plain
-sight.
+Lesson from F38 (importance_getter='auto' crashed silently on LinearRegression for years): the prior test_wrappers.py had a per-estimator workaround
+``importance_getter='coef_' if name=='LinearRegression' else 'feature_importances_'`` that masked the dispatch bug instead of reporting it. Default-args path
+was NEVER tested. Without these tests every common-path regression hides in plain sight.
 
-This file enforces that EVERY supported estimator (sklearn linear, sklearn
-trees, optionally CatBoost / XGBoost / LightGBM) works with RFECV using ONLY
-default arguments, on a small synthetic problem. No per-estimator overrides
-allowed - if a test needs an override to pass, the override IS the bug.
+This file enforces that EVERY supported estimator (sklearn linear, sklearn trees, optionally CatBoost / XGBoost / LightGBM) works with RFECV using ONLY default
+arguments, on a small synthetic problem. No per-estimator overrides allowed - if a test needs an override to pass, the override IS the bug.
 
-Add a new estimator: append it to ``DEFAULT_CLF_ESTIMATORS`` /
-``DEFAULT_REG_ESTIMATORS`` and watch the meta-test gate it.
+Add a new estimator: append it to ``DEFAULT_CLF_ESTIMATORS`` / ``DEFAULT_REG_ESTIMATORS`` and watch the meta-test gate it.
 """
 
 from __future__ import annotations
@@ -37,8 +31,7 @@ from sklearn.linear_model import (
 from mlframe.feature_selection.wrappers import RFECV
 
 # ----------------------------------------------------------------------------
-# Estimator registries. Anything that's a routinely-used sklearn estimator
-# should be in these lists; anything that fails is a bug, not a "configure
+# Estimator registries. Anything that's a routinely-used sklearn estimator should be in these lists; anything that fails is a bug, not a "configure
 # importance_getter manually" workaround opportunity.
 # ----------------------------------------------------------------------------
 DEFAULT_CLF_ESTIMATORS = [
@@ -90,11 +83,8 @@ def small_reg_data():
 # ----------------------------------------------------------------------------
 @pytest.mark.parametrize("name, factory", DEFAULT_CLF_ESTIMATORS, ids=[n for n, _ in DEFAULT_CLF_ESTIMATORS])
 def test_default_args_classifier(small_clf_data, name, factory):
-    """Construct RFECV with ONLY (estimator=...) and small overrides for
-    runtime (cv, max_refits, verbose). NO importance_getter override - that's
-    the dispatch path F38 patched. NO scoring override. Default plotting.
-    Default optimum search. Default voting. If any of these fail in
-    combination, this test fails."""
+    """Construct RFECV with ONLY (estimator=...) and small overrides for runtime (cv, max_refits, verbose). NO importance_getter override - that's the dispatch path
+    F38 patched. NO scoring override. Default plotting. Default optimum search. Default voting. If any of these fail in combination, this test fails."""
     X, y = small_clf_data
     rfecv = RFECV(
         estimator=factory(),
@@ -112,9 +102,8 @@ def test_default_args_classifier(small_clf_data, name, factory):
 
 @pytest.mark.parametrize("name, factory", DEFAULT_REG_ESTIMATORS, ids=[n for n, _ in DEFAULT_REG_ESTIMATORS])
 def test_default_args_regressor(small_reg_data, name, factory):
-    """Same as above for regressors. Critically includes LinearRegression /
-    Ridge / Lasso - the F38 victims. With the prior dispatch they all hit
-    AttributeError on getattr(model, 'feature_importances_')."""
+    """Same as above for regressors. Critically includes LinearRegression / Ridge / Lasso - the F38 victims. With the prior dispatch they all hit AttributeError on
+    getattr(model, 'feature_importances_')."""
     X, y = small_reg_data
     rfecv = RFECV(
         estimator=factory(),
@@ -130,18 +119,14 @@ def test_default_args_regressor(small_reg_data, name, factory):
 
 
 # ----------------------------------------------------------------------------
-# Anti-mask test 2: existing test files should not contain per-estimator
-# importance_getter workarounds. If they do, that's a hint that the dispatch
-# is broken AND the test author chose to mask rather than report.
+# Anti-mask test 2: existing test files should not contain per-estimator importance_getter workarounds. If they do, that's a hint that the dispatch is broken AND
+# the test author chose to mask rather than report.
 # ----------------------------------------------------------------------------
 def test_no_per_estimator_importance_getter_workaround_in_main_tests():
-    """Scan tests/feature_selection/test_wrappers.py for the pattern
-    ``importance_getter = 'coef_' if name == 'LinearRegression' else ...``
-    or any conditional that picks importance_getter based on the estimator
-    name. The right fix is to call RFECV with default importance_getter=None
-    and let the dispatch resolve at fit time (F38). If you genuinely need
-    a callable getter for SHAP / permutation, pass a Callable - that's a
-    different code path that the auto dispatch correctly does not touch.
+    """Scan tests/feature_selection/test_wrappers.py for the pattern ``importance_getter = 'coef_' if name == 'LinearRegression' else ...`` or any conditional that
+    picks importance_getter based on the estimator name. The right fix is to call RFECV with default importance_getter=None and let the dispatch resolve at fit time
+    (F38). If you genuinely need a callable getter for SHAP / permutation, pass a Callable - that's a different code path that the auto dispatch correctly does not
+    touch.
     """
     test_path = Path(__file__).parent / "test_wrappers.py"
     assert test_path.exists(), (
@@ -170,20 +155,15 @@ def test_no_per_estimator_importance_getter_workaround_in_main_tests():
 
 
 # ----------------------------------------------------------------------------
-# Anti-mask test 3: RFECV's __init__ defaults must produce a fittable model.
-# Detects accidental "this default never worked" regressions.
+# Anti-mask test 3: RFECV's __init__ defaults must produce a fittable model. Detects accidental "this default never worked" regressions.
 # ----------------------------------------------------------------------------
 def test_init_defaults_are_fittable(small_clf_data):
-    """RFECV(estimator=LR()) with no other overrides must fit on standard
-    pandas+numpy input. The prior optimizer_plotting=None default ran
-    plt.show() and blocked pytest forever - the default was effectively
-    'works only in an interactive session'. Other defaults should also
-    work in a fresh-import + cold-fit setting."""
+    """RFECV(estimator=LR()) with no other overrides must fit on standard pandas+numpy input. The prior optimizer_plotting=None default ran plt.show() and blocked
+    pytest forever - the default was effectively 'works only in an interactive session'. Other defaults should also work in a fresh-import + cold-fit setting.
+    """
     X, y = small_clf_data
-    # Class-stratified subsample to 80 rows: a head-slice [:80] of
-    # shuffle=False data has near-zero class diversity in the first half
-    # and trips LR's two-class-required check. We want a small problem
-    # that still has both classes.
+    # Class-stratified subsample to 80 rows: a head-slice [:80] of shuffle=False data has near-zero class diversity in the first half and trips LR's
+    # two-class-required check. We want a small problem that still has both classes.
     rng = np.random.default_rng(0)
     pos_idx = np.flatnonzero(y == 1)
     neg_idx = np.flatnonzero(y == 0)
@@ -204,18 +184,14 @@ def test_init_defaults_are_fittable(small_clf_data):
 
 
 # ----------------------------------------------------------------------------
-# Anti-mask test 4: every OptimumSearch enum value either WORKS or raises
-# NotImplementedError. None should silently produce a wrong result.
+# Anti-mask test 4: every OptimumSearch enum value either WORKS or raises NotImplementedError. None should silently produce a wrong result.
 # ----------------------------------------------------------------------------
 def test_every_optimum_search_value_either_works_or_errors(small_clf_data):
-    """Pre-fix, calling RFECV with OptimumSearch.ScipyLocal hit
-    UnboundLocalError 30 lines deep. F1 fix made it raise
-    NotImplementedError at the first iteration. This test enumerates ALL
-    enum members and asserts each one either:
+    """Pre-fix, calling RFECV with OptimumSearch.ScipyLocal hit UnboundLocalError 30 lines deep. F1 fix made it raise NotImplementedError at the first iteration. This
+    test enumerates ALL enum members and asserts each one either:
       - completes a fit (the supported set), or
       - raises NotImplementedError (the explicitly unsupported set).
-    Anything else - silent succeed-with-garbage, generic Python errors,
-    crash mid-fold - is a regression."""
+    Anything else - silent succeed-with-garbage, generic Python errors, crash mid-fold - is a regression."""
     from mlframe.feature_selection.wrappers import OptimumSearch
 
     X, y = small_clf_data

@@ -1,12 +1,10 @@
 """LENKOR: a learned metric as a coordinate-descent-tuned deformed combination of per-block similarities (PZAD recsys).
 
-Dyakonov's LENKOR technique (Бизнес-Информатика 2012 №1(19) pp.32-39; ECML-PKDD 2011 Discovery Challenge, 1st
-place) builds a similarity between two objects as a DEFORMED weighted combination of per-attribute-block
-sub-similarities: ``sim(x, z) = f( Σ_b c_b · sim_b(x, z) )``, where each ``sim_b`` compares one block (authors,
-category, title, co-view counts, ...), the weights ``c_b`` are tuned by coordinate descent DIRECTLY on the target
-functional, and ``f`` is an optional nonlinear deformation (nesting sqrt's, slide 96). Unlike Mahalanobis metric
-learning (NCA/LMNN, which learn a linear map on raw features), this learns to COMBINE already-computed heterogeneous
-similarity matrices — the natural tool when "how to compare projects is unclear, but how to compare their authors /
+Dyakonov's LENKOR technique (Бизнес-Информатика 2012 №1(19) pp.32-39; ECML-PKDD 2011 Discovery Challenge, 1st place) builds a similarity between two objects as
+a DEFORMED weighted combination of per-attribute-block sub-similarities: ``sim(x, z) = f( Σ_b c_b · sim_b(x, z) )``, where each ``sim_b`` compares one block
+(authors, category, title, co-view counts, ...), the weights ``c_b`` are tuned by coordinate descent DIRECTLY on the target functional, and ``f`` is an optional
+nonlinear deformation (nesting sqrt's, slide 96). Unlike Mahalanobis metric learning (NCA/LMNN, which learn a linear map on raw features), this learns to
+COMBINE already-computed heterogeneous similarity matrices — the natural tool when "how to compare projects is unclear, but how to compare their authors /
 sponsors / fields is clear" (slide 84).
 
 `fit_composite_similarity(block_sims, y)` coordinate-descent-tunes the block weights to maximize a leave-one-out

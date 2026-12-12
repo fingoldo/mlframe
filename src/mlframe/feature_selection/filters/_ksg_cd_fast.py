@@ -185,7 +185,8 @@ def _prepare_columns(x: np.ndarray, draw: np.ndarray) -> np.ndarray:
     """The columns of ``x`` scaled to unit population std (a constant column by 1) with the noise ``1e-10 * max(1, mean|x|) * draw`` added, in double precision.
 
     The same arithmetic in the same order as :func:`_prepare_columns_numpy` (sequential sums over the rows, one division by the std, one product of the noise scale and the draw), so the result is bit-identical; the
-    passes run over the rows with the columns innermost, where the numpy form made about eight passes with temporaries of the block's size (33 ms against 10 ms at 20000 x 100)."""
+    passes run over the rows with the columns innermost, where the numpy form made about eight passes with temporaries of the block's size (33 ms against 10 ms at 20000 x 100).
+    """
     n, p = x.shape
     out = np.empty((n, p), dtype=np.float64)  # Intentional float64: the scaled columns and noise are double precision, as sklearn does
     s = np.zeros(p)

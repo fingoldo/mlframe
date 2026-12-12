@@ -2,13 +2,11 @@
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_te_order_stats``
 
-The order-stat path (``_target_encoding_order_stats.per_category_order_stats``) is one ``np.lexsort`` per fold (the
-dominant term) plus a single ``@numba.njit`` segment sweep. Measured on the dev box (n=100k, K=500, all 7 order stats,
-warm JIT): the full 5-fold fit is ~0.30s wall, of which the 6 ``np.lexsort`` calls (5 folds + full-data) dominate the
-``per_category_order_stats`` tottime and the njit segment kernel is a small fraction -- lexsort is numpy's C sort and is
-not beatable in Python. No actionable speedup: the sort is inherent (order stats need y sorted within each category) and
-already vectorised in one pass; the njit kernel avoids any per-category Python call. An argsort on category codes alone
-(then a per-segment sort) was NOT faster -- a single lexsort beats N small sorts.
+The order-stat path (``_target_encoding_order_stats.per_category_order_stats``) is one ``np.lexsort`` per fold (the dominant term) plus a single ``@numba.njit``
+segment sweep. Measured on the dev box (n=100k, K=500, all 7 order stats, warm JIT): the full 5-fold fit is ~0.30s wall, of which the 6 ``np.lexsort`` calls (5
+folds + full-data) dominate the ``per_category_order_stats`` tottime and the njit segment kernel is a small fraction -- lexsort is numpy's C sort and is not
+beatable in Python. No actionable speedup: the sort is inherent (order stats need y sorted within each category) and already vectorised in one pass; the njit
+kernel avoids any per-category Python call. An argsort on category codes alone (then a per-segment sort) was NOT faster -- a single lexsort beats N small sorts.
 """
 from __future__ import annotations
 

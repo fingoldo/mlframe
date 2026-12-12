@@ -1,10 +1,8 @@
 """Regression pins for the fused single-var relevance-MI fast path in mi_direct (2026-07-05).
 
-``permutation.py:_relevance_mi_1var_fused`` replaces the analytic-null branch's
-``merge_vars(x)`` (length-n classes_x build + remap, then discarded) + ``compute_mi_from_classes``
-with a single fused O(n) pass. These tests pin BIT-IDENTITY of the fused MI + occupied-bin count
-against the legacy ``merge_vars`` + ``compute_mi_from_classes`` path, and that ``mi_direct``'s
-analytic branch returns exactly that value. FAILS on pre-fix code (the fused kernel does not exist).
+``permutation.py:_relevance_mi_1var_fused`` replaces the analytic-null branch's ``merge_vars(x)`` (length-n classes_x build + remap, then discarded) +
+``compute_mi_from_classes`` with a single fused O(n) pass. These tests pin BIT-IDENTITY of the fused MI + occupied-bin count against the legacy ``merge_vars`` +
+``compute_mi_from_classes`` path, and that ``mi_direct``'s analytic branch returns exactly that value. FAILS on pre-fix code (the fused kernel does not exist).
 """
 
 import numpy as np
@@ -80,8 +78,7 @@ def test_fused_handles_empty_x_bins():
 
 
 def test_mi_direct_analytic_matches_legacy_value():
-    """mi_direct (analytic branch, default n>=25k raw MI) must return exactly the fused MI, which is
-    exactly the legacy merge_vars+compute_mi_from_classes MI."""
+    """mi_direct (analytic branch, default n>=25k raw MI) must return exactly the fused MI, which is exactly the legacy merge_vars+compute_mi_from_classes MI."""
     n, nb_x, nb_y = 30_000, 20, 10
     fd, fnb, cy, fy = _make(n, nb_x, nb_y, 99)
     mi_ref, _ = _legacy_mi_bx(fd, 0, fnb, cy, fy)

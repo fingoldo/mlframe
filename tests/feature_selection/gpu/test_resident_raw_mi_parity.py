@@ -1,7 +1,6 @@
 """GPU parity coverage for ``_resident_raw_mi.resident_raw_baseline_mi`` (mrmr_audit_2026-07-20
 test_coverage.md #10): the module's own docstring claims the resident MI is byte-identical to the
-host STRICT ``_mi_classif_batch`` estimator over the same matrix/y/binner -- previously asserted but
-never tested. Skips cleanly when cupy is unavailable."""
+host STRICT ``_mi_classif_batch`` estimator over the same matrix/y/binner -- previously asserted but never tested. Skips cleanly when cupy is unavailable."""
 
 from __future__ import annotations
 
@@ -39,9 +38,8 @@ class TestGateReturnsNoneWhenStrictResidentOff:
 
 
 class TestResidentMatchesHostStrictMi:
-    """Under STRICT-residency, the resident MI over a raw baseline matrix must match the host
-    ``_mi_classif_batch`` estimator over the SAME matrix/y/binner (edge, non-rank) to the
-    documented ~1e-9 tolerance."""
+    """Under STRICT-residency, the resident MI over a raw baseline matrix must match the host ``_mi_classif_batch`` estimator over the SAME matrix/y/binner (edge,
+    non-rank) to the documented ~1e-9 tolerance."""
 
     @pytest.mark.gpu
     @pytest.mark.skipif(not _need_cuda(), reason="no CUDA")

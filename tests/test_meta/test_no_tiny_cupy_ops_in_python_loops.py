@@ -269,10 +269,9 @@ def _locate(ref: tuple, summ: dict, root: str, hops: int = 2) -> "tuple[dict, st
 def _follow(refs: "list[tuple]", summ: dict, root: str, depth: int) -> "list[str]":
     """Cupy calls made by the mlframe functions referenced in ``refs``, followed through ``depth`` levels of calls.
 
-    Stops descending past a callee that ALREADY makes a ``_HEAVY`` call of its own: a function credited with one real
-    GPU-heavy operation (a sort, a unique, ...) is counted as that one operation, not decomposed into whatever
-    allocation/retry bookkeeping its own implementation needs around it - that bookkeeping is the callee's own
-    reviewed concern, not a sign the CALLING loop repeats tiny work per iteration (the pattern this check targets)."""
+    Stops descending past a callee that ALREADY makes a ``_HEAVY`` call of its own: a function credited with one real GPU-heavy operation (a sort, a unique, ...) is
+    counted as that one operation, not decomposed into whatever allocation/retry bookkeeping its own implementation needs around it - that bookkeeping is the
+    callee's own reviewed concern, not a sign the CALLING loop repeats tiny work per iteration (the pattern this check targets)."""
     extra: list[str] = []
     for ref in refs:
         found = _locate(ref, summ, root)
@@ -314,10 +313,9 @@ def tiny_cupy_loops(source: str, rel: "tuple[str, ...] | None" = None, root: Pat
             if isinstance(child, ast.For) and not _is_small_literal_loop(child) and not _is_budget_block_loop(child, scope):
                 calls = _cupy_calls(child.body, roots, bare) + _callee_calls(child.body, summ, root_str)
                 is_chunk = _is_chunk_loop(child)
-                # A chunk loop that launches an actual custom kernel (RawKernel/RawModule) is already doing the batched
-                # work this check wants - that launch itself is not a library call, so a few calls of ordinary
-                # bookkeeping around it (upload, allocate, read back) get more room than a loop with no such launch at
-                # all. A _HEAVY library call (sort, unique, ...) does NOT get this same allowance even in a chunk loop:
+                # A chunk loop that launches an actual custom kernel (RawKernel/RawModule) is already doing the batched work this check wants - that launch itself is not a
+                # library call, so a few calls of ordinary bookkeeping around it (upload, allocate, read back) get more room than a loop with no such launch at all. A _HEAVY
+                # library call (sort, unique, ...) does NOT get this same allowance even in a chunk loop:
                 # unlike an actual kernel launch, it can legitimately still be the per-item anti-pattern this check
                 # polices (see test_chunk_named_bound_loop_is_low_severity/test_chunk_step_loop_is_low_severity, which
                 # pin that a chunk loop with a _HEAVY call stays flagged, just at low severity).

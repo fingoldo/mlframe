@@ -2,9 +2,8 @@
 
 1. show_classifier_calibration read `performances` / `data` even when the per-interval loop never
    ran (nintervals == 0), causing NameError. They are now initialised before the loop.
-2. show_custom_calibration_plot's competing_probs branch indexed ax_probs[plot_idx] without the
-   `nclasses == 1` guard used for the primary plot, crashing for single-class + competing_probs.
-   The guard is now mirrored.
+2. show_custom_calibration_plot's competing_probs branch indexed ax_probs[plot_idx] without the `nclasses == 1` guard used for the primary plot, crashing for
+   single-class + competing_probs. The guard is now mirrored.
 """
 
 from __future__ import annotations
@@ -15,10 +14,9 @@ from mlframe.calibration import quality
 
 
 def test_show_table_path_returns_dataframe_without_unbound_name():
-    # `data` / `performances` are read in the show_table / empty-all_performances return
-    # branches; before the fix they were bound only inside the per-interval loop body, so the
-    # show_table return branch (which reads `data`) hit a NameError. Exercise that exact branch
-    # and assert a DataFrame comes back rather than a NameError.
+    # `data` / `performances` are read in the show_table / empty-all_performances return branches; before the fix they were bound only inside the per-interval loop
+    # body, so the show_table return branch (which reads `data`) hit a NameError. Exercise that exact branch and assert a DataFrame comes back rather than a
+    # NameError.
     """Show table path returns dataframe without unbound name."""
     rng = np.random.default_rng(0)
     y_pred = rng.uniform(0.01, 0.99, size=500)
@@ -39,10 +37,9 @@ def test_show_classifier_calibration_returns_dict_normal_path():
 
 
 def test_competing_probs_single_class_does_not_index_crash():
-    # The competing-probs branch indexed ax_probs[plot_idx] without the nclasses==1 guard the
-    # primary call uses. With a single class and skip_plotting=True, ax_probs is None, so the
-    # unguarded ax_probs[plot_idx] was `None[0]` -> TypeError. The guarded branch passes ax_probs
-    # straight through. Drive the actual competing path and assert it completes without crashing.
+    # The competing-probs branch indexed ax_probs[plot_idx] without the nclasses==1 guard the primary call uses. With a single class and skip_plotting=True, ax_probs
+    # is None, so the unguarded ax_probs[plot_idx] was `None[0]` -> TypeError. The guarded branch passes ax_probs straight through. Drive the actual competing path
+    # and assert it completes without crashing.
     """Competing probs single class does not index crash."""
     rng = np.random.default_rng(0)
     n = 400
@@ -66,11 +63,9 @@ def test_competing_probs_single_class_does_not_index_crash():
 
 
 def test_multiclass_skip_plotting_does_not_index_none_ax_probs():
-    # Bug: `ax=ax_probs if nclasses == 1 else ax_probs[plot_idx]` evaluated the indexing
-    # expression eagerly regardless of `skip_plotting`. With skip_plotting=True and nclasses > 1,
-    # ax_probs is None (the plotting branch is skipped entirely), so `ax_probs[plot_idx]` raised
-    # TypeError: 'NoneType' object is not subscriptable, even though ax is never used downstream
-    # when skip_plotting=True. Fixed by short-circuiting to None when skip_plotting.
+    # Bug: `ax=ax_probs if nclasses == 1 else ax_probs[plot_idx]` evaluated the indexing expression eagerly regardless of `skip_plotting`. With skip_plotting=True and
+    # nclasses > 1, ax_probs is None (the plotting branch is skipped entirely), so `ax_probs[plot_idx]` raised TypeError: 'NoneType' object is not subscriptable, even
+    # though ax is never used downstream when skip_plotting=True. Fixed by short-circuiting to None when skip_plotting.
     """Multiclass skip plotting does not index none ax probs."""
     rng = np.random.default_rng(0)
     n = 300

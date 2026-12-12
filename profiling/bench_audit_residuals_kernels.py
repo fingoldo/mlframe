@@ -15,12 +15,10 @@ GPU (cupy):
     n=1M      cupy: 6.50 ms  (still slower than projected numba par)
 
 Conclusion: CUDA loses at every realistic audit_residuals size because the
-H2D/D2H copies dominate the ~few-ms compute. Shipped two numba kernels with
-a CPU dispatcher at n>=200_000 (the empirical par crossover).
+H2D/D2H copies dominate the ~few-ms compute. Shipped two numba kernels with a CPU dispatcher at n>=200_000 (the empirical par crossover).
 
-Median / MAD / percentile / spearman stay in numpy -- they're O(n log n)
-sort-based and numpy's C implementations are already optimal; the numba
-fusion only targets the linear-time reductions.
+Median / MAD / percentile / spearman stay in numpy -- they're O(n log n) sort-based and numpy's C implementations are already optimal; the numba fusion only
+targets the linear-time reductions.
 
 Run: ``python profiling/bench_audit_residuals_kernels.py``
 """
@@ -52,9 +50,8 @@ def numpy_pipeline(y_true, y_pred):
 
 @njit(cache=True, fastmath=False)
 def numba_moments_seq(y_true, y_pred):
-    """Single-pass numba: mean, std (ddof=1), z-moments. Median/percentile
-    still done by caller in numpy because numba's np.median runs O(n log n)
-    via partition and the numpy C path is ~the same speed."""
+    """Single-pass numba: mean, std (ddof=1), z-moments. Median/percentile still done by caller in numpy because numba's np.median runs O(n log n) via partition and
+    the numpy C path is ~the same speed."""
     n = y_true.shape[0]
     # Pass 1: mean of residuals
     s = 0.0

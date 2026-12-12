@@ -1,9 +1,7 @@
 """Contract / unit tests for ``CompositeQuantileEstimator``.
 
-Shape, non-crossing, NaN-safety, subset-quantile predict, fitted-quantile guard,
-the inner-alpha wiring, and the unfitted / bad-config error paths. Uses a tiny
-deterministic stub inner so the suite is fast and does not depend on LightGBM
-being installed for the pure-contract checks (a separate LightGBM-gated test
+Shape, non-crossing, NaN-safety, subset-quantile predict, fitted-quantile guard, the inner-alpha wiring, and the unfitted / bad-config error paths. Uses a tiny
+deterministic stub inner so the suite is fast and does not depend on LightGBM being installed for the pure-contract checks (a separate LightGBM-gated test
 covers the real pinball path).
 """
 
@@ -23,10 +21,8 @@ from mlframe.training.composite.quantile import _set_inner_quantile_alpha
 class _StubQuantileInner(BaseEstimator, RegressorMixin):
     """Deterministic pinball stub: predicts ``mean(T_train) + offset(alpha)``.
 
-    ``alpha`` is exposed as a constructor param so sklearn ``clone`` /
-    ``set_params`` round-trip it. The per-alpha offset (a monotone function of
-    alpha) makes the heads emit ASCENDING quantiles, mimicking a real pinball
-    learner without any training cost.
+    ``alpha`` is exposed as a constructor param so sklearn ``clone`` / ``set_params`` round-trip it. The per-alpha offset (a monotone function of alpha) makes the
+    heads emit ASCENDING quantiles, mimicking a real pinball learner without any training cost.
     """
 
     def __init__(self, alpha: float = 0.5, scale: float = 1.0) -> None:
@@ -42,8 +38,7 @@ class _StubQuantileInner(BaseEstimator, RegressorMixin):
     def predict(self, X):
         """Predict."""
         n = X.shape[0] if hasattr(X, "shape") else len(X)
-        # Map alpha in (0,1) to a symmetric quantile offset via the logit-ish
-        # scale; monotone increasing in alpha -> ascending heads.
+        # Map alpha in (0,1) to a symmetric quantile offset via the logit-ish scale; monotone increasing in alpha -> ascending heads.
         offset = self.scale * (float(self.alpha) - 0.5) * 4.0
         return np.full(n, self._mean_ + offset, dtype=np.float64)
 
@@ -91,8 +86,7 @@ def test_non_crossing_rows_monotone():
 
 
 def test_non_crossing_restores_order_when_heads_cross():
-    """A stub whose offset DECREASES in alpha produces crossing heads; the
-    per-row sort must restore ascending order."""
+    """A stub whose offset DECREASES in alpha produces crossing heads; the per-row sort must restore ascending order."""
 
     class _Inverted(_StubQuantileInner):
         """Groups tests covering inverted."""
@@ -161,8 +155,7 @@ def test_predict_median_point():
 
 
 def test_nan_safe_out_of_domain_base_routes_to_fallback():
-    """A predict-time row with a non-finite base must NOT yield NaN under the
-    default median fallback; every output is finite."""
+    """A predict-time row with a non-finite base must NOT yield NaN under the default median fallback; every output is finite."""
     est, X, _ = _fit_stub(quantiles=(0.1, 0.5, 0.9), transform_name="ratio")
     Xp = X.copy()
     Xp.loc[0, "base"] = 0.0  # ratio: |base| == 0 is out of domain.

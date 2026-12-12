@@ -1,16 +1,13 @@
 """biz_val + leakage tests for the SA27 post-selection-inference holdout (winner's curse).
 
-The discovery driver selects the winner spec on the SAME ``mi_gain`` statistic it then
-reports, so that in-screen gain is the MAX over many candidates on one screening sample --
-optimistically biased upward (winner's curse). ``honest_holdout_frac`` carves a holdout out
-of train BEFORE screening and re-scores only the final winner(s) on it, producing a de-biased
-``honest_holdout_gain``.
+The discovery driver selects the winner spec on the SAME ``mi_gain`` statistic it then reports, so that in-screen gain is the MAX over many candidates on one
+screening sample -- optimistically biased upward (winner's curse). ``honest_holdout_frac`` carves a holdout out of train BEFORE screening and re-scores only the
+final winner(s) on it, producing a de-biased ``honest_holdout_gain``.
 
 Tests here assert:
   * biz_value: on pure noise the in-screen winner gain is materially HIGHER than the honest
     holdout gain, and the honest gain is ~0 (the honest estimate is materially less biased).
-  * biz_value (real signal): the honest gain tracks the true gain (stays well positive) -- the
-    de-bias does not destroy a genuine effect.
+  * biz_value (real signal): the honest gain tracks the true gain (stays well positive) -- the de-bias does not destroy a genuine effect.
   * leakage: the holdout indices never appear in the screening sample / are disjoint from train.
   * the pre-fix shape had no honest gain key (simulated in-place by running with the holdout off).
 """
@@ -28,8 +25,7 @@ warnings.filterwarnings("ignore")
 def _pure_noise_df(n=6000, seed=7, n_feat=10, n_base=8):
     """y independent of every feature / base -- no transform has a true gain.
 
-    Many features AND many base candidates so the candidate family is large: the
-    winner = max over many in-screen gains, which is exactly where the winner's curse
+    Many features AND many base candidates so the candidate family is large: the winner = max over many in-screen gains, which is exactly where the winner's curse
     inflates the reported point gain above the truth (0)."""
     rng = np.random.default_rng(seed)
     data = {f"f{j}": rng.normal(size=n) for j in range(n_feat)}
@@ -102,10 +98,8 @@ def _run(df, config, feature_cols, train_frac=0.85):
 
 
 def test_biz_val_honest_holdout_debiases_pure_noise_winner():
-    """On PURE NOISE (true gain = 0) the in-screen winner mi_gain is the MAX over a large
-    candidate family -> spuriously inflated UPWARD, while the honest holdout gain -- the same
-    quantity re-scored on never-touched rows -- is ~0. So the honest estimate is materially
-    less biased than the in-screen selection score.
+    """On PURE NOISE (true gain = 0) the in-screen winner mi_gain is the MAX over a large candidate family -> spuriously inflated UPWARD, while the honest holdout gain
+    -- the same quantity re-scored on never-touched rows -- is ~0. So the honest estimate is materially less biased than the in-screen selection score.
 
     The winner's curse is a per-FAMILY bias, so the assertion is aggregate across seeds:
       * mean in-screen winner gain is positive (the curse pushes the max above 0),
@@ -182,9 +176,8 @@ def test_biz_val_honest_holdout_preserves_real_signal_gain():
 
 
 def test_honest_holdout_indices_disjoint_from_screening_and_within_train():
-    """The carved holdout indices must be (a) a subset of train_idx and (b) disjoint from
-    the screening pool the rest of fit() consumes -- no row that scored a candidate also
-    scored the post-selection estimate."""
+    """The carved holdout indices must be (a) a subset of train_idx and (b) disjoint from the screening pool the rest of fit() consumes -- no row that scored a
+    candidate also scored the post-selection estimate."""
     from mlframe.training.composite.discovery._honest_holdout import split_screening_holdout
 
     train_idx = np.arange(100, 5100)  # offset so we also verify subset-of-train
@@ -221,9 +214,8 @@ def test_honest_holdout_indices_stored_and_excluded_from_screen_after_fit():
 def test_honest_holdout_disabled_leaves_no_holdout_and_no_honest_gain():
     """frac=0 / None disables the split: every train row screens, specs carry honest_gain=None.
 
-    This is the PRE-FIX shape -- the result object had only the in-screen mi_gain. The test
-    documents that disabling the feature reproduces the old behaviour exactly (and that the
-    biz_value de-bias only exists when the holdout is on)."""
+    This is the PRE-FIX shape -- the result object had only the in-screen mi_gain. The test documents that disabling the feature reproduces the old behaviour
+    exactly (and that the biz_value de-bias only exists when the holdout is on)."""
     feat = _noise_feature_cols()
     df = _pure_noise_df(n=3000, seed=9)
     disc = _run(df, _make_config(random_state=9, honest_holdout_frac=0.0), feat)

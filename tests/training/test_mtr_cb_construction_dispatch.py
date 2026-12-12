@@ -1,18 +1,13 @@
 """Regression: MULTI_TARGET_REGRESSION must build a REGRESSOR end-to-end.
 
-``select_target`` keyed the regressor-vs-classifier dispatch on
-``use_regression = (target_type == TargetTypes.REGRESSION)``, which is False
-for MULTI_TARGET_REGRESSION / QUANTILE_REGRESSION. ``configure_training_params``
-therefore built a CatBoostClassifier for an MTR target; the MTR ``MultiRMSE``
-loss is layered on later only when the model is a *Regressor*, so the classifier
-kept a classification loss and CatBoost rejected the 2-D continuous target with
+``select_target`` keyed the regressor-vs-classifier dispatch on ``use_regression = (target_type == TargetTypes.REGRESSION)``, which is False for
+MULTI_TARGET_REGRESSION / QUANTILE_REGRESSION. ``configure_training_params`` therefore built a CatBoostClassifier for an MTR target; the MTR ``MultiRMSE`` loss
+is layered on later only when the model is a *Regressor*, so the classifier kept a classification loss and CatBoost rejected the 2-D continuous target with
 "Target Labels for MultiLogloss must be 0 or 1" at fit time.
 
-The strategy-level helpers (supports_native_multi_target, MultiRMSE kwargs,
-MultiOutputRegressor wrap) were already tested, but no test exercised the
-suite-side model *construction* dispatch -- which is exactly where the bug
-lived. This runs cb + MULTI_TARGET_REGRESSION through the full suite: pre-fix
-it raised at fit, post-fix it trains and returns the MTR target bucket.
+The strategy-level helpers (supports_native_multi_target, MultiRMSE kwargs, MultiOutputRegressor wrap) were already tested, but no test exercised the suite-side
+model *construction* dispatch -- which is exactly where the bug lived. This runs cb + MULTI_TARGET_REGRESSION through the full suite: pre-fix it raised at fit,
+post-fix it trains and returns the MTR target bucket.
 """
 
 from __future__ import annotations
@@ -42,8 +37,7 @@ def test_cb_multi_target_regression_trains_without_classification_loss(temp_data
     fte = SimpleFeaturesAndTargetsExtractor(target_column="target", target_type=TargetTypes.MULTI_TARGET_REGRESSION)
     config_override = get_cpu_config("cb", fast_iterations)
 
-    # Pre-fix this raised CatBoostError("Target Labels for MultiLogloss must be
-    # 0 or 1") because cb was built as a CLASSIFIER for the MTR target.
+    # Pre-fix this raised CatBoostError("Target Labels for MultiLogloss must be 0 or 1") because cb was built as a CLASSIFIER for the MTR target.
     models, _metadata = train_mlframe_models_suite(
         df=df,
         target_name="mtr_target",
@@ -58,8 +52,7 @@ def test_cb_multi_target_regression_trains_without_classification_loss(temp_data
         verbose=0,
     )
 
-    # Reaching here at all means the classification-loss crash is gone. The MTR
-    # bucket must be present and populated (the model trained as a regressor).
+    # Reaching here at all means the classification-loss crash is gone. The MTR bucket must be present and populated (the model trained as a regressor).
     assert TargetTypes.MULTI_TARGET_REGRESSION in models, f"MTR bucket missing; got target types {list(models.keys())}"
     mtr_entries = models[TargetTypes.MULTI_TARGET_REGRESSION]
     assert mtr_entries, "MTR target bucket is empty -- the cb model did not train"

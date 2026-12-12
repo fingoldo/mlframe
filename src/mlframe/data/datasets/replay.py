@@ -1,24 +1,19 @@
 """Rebuilding the exact dataset a recorded result was measured on, months later.
 
-A benchmark cell records a scenario name and a seed. That is enough to regenerate the data ONLY while the
-scenario still builds the same spec, and a scenario library is edited: a bed gains a column, a weight
-changes, a corruption is added. Then the same name and the same seed produce different data, every number
+A benchmark cell records a scenario name and a seed. That is enough to regenerate the data ONLY while the scenario still builds the same spec, and a scenario
+library is edited: a bed gains a column, a weight changes, a corruption is added. Then the same name and the same seed produce different data, every number
 recorded against them describes something that no longer exists, and nothing says so.
 
-The fix is not to freeze the library. Editing a bed after seeing a result is often the right response to a
-surprise; what must not happen is the edit being invisible. So a replay carries the spec HASH it expects,
-compares it against what the library builds today, and reports the three states separately:
+The fix is not to freeze the library. Editing a bed after seeing a result is often the right response to a surprise; what must not happen is the edit being
+invisible. So a replay carries the spec HASH it expects, compares it against what the library builds today, and reports the three states separately:
 
-* **exact** -- the library builds the same spec, so the data is bit-identical and the recorded numbers
-  still describe it.
-* **changed** -- the library builds a different spec under the same name. The data is regenerated and
-  RETURNED, because looking at it is usually how the difference gets diagnosed, but it is not the data the
-  result was measured on and the record says which hash was wanted and which arrived.
+* **exact** -- the library builds the same spec, so the data is bit-identical and the recorded numbers still describe it.
+* **changed** -- the library builds a different spec under the same name. The data is regenerated and RETURNED, because looking at it is usually how the
+  difference gets diagnosed, but it is not the data the result was measured on and the record says which hash was wanted and which arrived.
 * **absent** -- no scenario by that name. Nothing can be rebuilt, and no partial answer is offered.
 
-Bit-identity is not assumed, it follows from the generator being a pure function of the spec: every stream
-is addressed by name through blake2b, so the same spec and the same seed produce the same bytes on any
-machine and any run order.
+Bit-identity is not assumed, it follows from the generator being a pure function of the spec: every stream is addressed by name through blake2b, so the same
+spec and the same seed produce the same bytes on any machine and any run order.
 """
 
 from __future__ import annotations
@@ -71,12 +66,10 @@ def replay(scenario: str, seed: int, expected_hash: Optional[str] = None, *, wit
         scenario: Registered scenario name.
         seed: The dataset seed the result was recorded against.
         expected_hash: The spec hash recorded with the result. Without it the replay can still produce
-            data but CANNOT certify it, and says so: a replay whose status is "unverified" is a different
-            claim from one whose status is "exact", and collapsing them is the whole failure this module
-            exists to prevent.
+            data but CANNOT certify it, and says so: a replay whose status is "unverified" is a different claim from one whose status is "exact", and collapsing them is the
+            whole failure this module exists to prevent.
         with_data: Generate the bed. False answers the status question alone: the spec hash is compared
-            first and ``dataset`` stays None, so a caller that only reports status (``replay_report``) does
-            not regenerate every scenario's data (audit 04-F24).
+            first and ``dataset`` stays None, so a caller that only reports status (``replay_report``) does not regenerate every scenario's data (audit 04-F24).
 
     Returns:
         A :class:`ReplayResult`.
@@ -113,8 +106,7 @@ def replay(scenario: str, seed: int, expected_hash: Optional[str] = None, *, wit
 def replay_from_record(record: Dict[str, Any]) -> ReplayResult:
     """Replay the bed one stored cell was run on, reading the scenario, seed and hash out of the record.
 
-    A record without ``dataset_seed`` is refused: defaulting to 0 would rebuild a different bed and report it as the one the
-    result was measured on (04-F30).
+    A record without ``dataset_seed`` is refused: defaulting to 0 would rebuild a different bed and report it as the one the result was measured on (04-F30).
     """
     if "dataset_seed" not in record:
         raise ValueError(f"replay_from_record: record for scenario {record.get('scenario')!r} has no dataset_seed; cannot rebuild the bed it was run on.")
@@ -124,9 +116,8 @@ def replay_from_record(record: Dict[str, Any]) -> ReplayResult:
 def replay_report(records: List[Dict[str, Any]]) -> List[str]:
     """Render, per scenario, whether the beds behind a results file can still be rebuilt exactly.
 
-    One line per scenario rather than per cell: every cell of a scenario at one seed rebuilds identically
-    or not at all, so a per-cell table would repeat one fact a hundred times and bury the one scenario
-    where it is false.
+    One line per scenario rather than per cell: every cell of a scenario at one seed rebuilds identically or not at all, so a per-cell table would repeat one fact a
+    hundred times and bury the one scenario where it is false.
     """
     seen: Dict[str, ReplayResult] = {}
     for record in records:

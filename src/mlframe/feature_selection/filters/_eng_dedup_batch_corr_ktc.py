@@ -1,5 +1,6 @@
 """Kernel-tuning entry of ``average_ranks_many`` (average ranks of a batch of finite columns): host parallel radix ranking against the device bitonic ranking, swept in every
-placement. The sweep input is the batch as an ``(n, k)`` matrix (so the row count is its first axis, the key); ``average_ranks_auto`` takes the list of columns."""
+placement. The sweep input is the batch as an ``(n, k)`` matrix (so the row count is its first axis, the key); ``average_ranks_auto`` takes the list of columns.
+"""
 
 from __future__ import annotations
 

@@ -83,10 +83,8 @@ def _build_cross_target_train_fold_oof_stack(filtered_train_df, _fit_y_full, fil
                 _oof_kfold_mtr = int(getattr(
                     composite_target_discovery_config, "oof_kfold", 5,
                 ))
-                # Same ctx.sample_weights[target] -> filtered_train_idx slicing the general (non-MTR)
-                # path below uses for `_sw_for_oof` -- computed independently here since this MTR
-                # branch runs BEFORE that later block. Without it, the honest-OOF NNLS weights were
-                # silently fit as if every row were equally important on a weighted suite.
+                # Same ctx.sample_weights[target] -> filtered_train_idx slicing the general (non-MTR) path below uses for `_sw_for_oof` -- computed independently here since this
+                # MTR branch runs BEFORE that later block. Without it, the honest-OOF NNLS weights were silently fit as if every row were equally important on a weighted suite.
                 _ctx_sw_dict_mtr = getattr(ctx, "sample_weights", None) if ctx is not None else None
                 _sw_for_mtr_oof = None
                 if isinstance(_ctx_sw_dict_mtr, dict) and _ctx_sw_dict_mtr:
@@ -154,10 +152,8 @@ def _build_cross_target_per_spec_base_matrix(_spec_list, train_df_pd, val_df_pd,
             except Exception as e:
                 log_throttle(logger, "_xt_ensemble_helpers:179", logging.WARNING, "indexing _b_primary by filtered_val_idx failed: %s", e)
                 _b_val = None
-        # Key by the UNIQUE spec name, not base_column. A multi-base
-        # spec and a single-base spec sharing the same PRIMARY base column
-        # otherwise collide (last writer wins), so the other spec's OOF
-        # refit raises a base-width mismatch and is silently excluded.
+        # Key by the UNIQUE spec name, not base_column. A multi-base spec and a single-base spec sharing the same PRIMARY base column otherwise collide (last writer
+        # wins), so the other spec's OOF refit raises a base-width mismatch and is silently excluded.
         _base_full_per_spec[_spec_for_oof["name"]] = _b_filtered
         if _b_val is not None:
             _base_val_per_spec[_spec_for_oof["name"]] = _b_val
@@ -176,9 +172,8 @@ def _build_cross_target_component_no_spec_entry(_component_names, _components, _
             None,
         )
         if _matching is None:
-            # The name didn't resolve to a spec (e.g. this is the "raw#N" slot) -- fall back to
-            # matching by the wrapper's own (transform_name, base_column), which is stable regardless
-            # of which models[..] bucket the entry ended up in.
+            # The name didn't resolve to a spec (e.g. this is the "raw#N" slot) -- fall back to matching by the wrapper's own (transform_name, base_column), which is stable
+            # regardless of which models[..] bucket the entry ended up in.
             _tn = getattr(_inner_for_spec, "transform_name", None)
             _bc = getattr(_inner_for_spec, "base_column", None)
             _matching = next(
@@ -315,11 +310,9 @@ def _build_cross_target_split_name_report_title(_split_plan, _ens_y_arr, _ensemb
         try:
             _y_split = _ens_y_arr[_split_idx]
             _ens_preds = memo_predict(_ensemble, _split_df)
-            # Stamp val/test scalar metrics for this ensemble into metadata so the
-            # suite-end verdict block can compare CT_ENSEMBLE against the dummy floor.
-            # Without this the verdict only sees the SINGLE best model and falsely
-            # flags BEST_MODEL_BELOW_DUMMY when the ensemble (stacked on lag_predict)
-            # is the actual winner on strong-AR targets.
+            # Stamp val/test scalar metrics for this ensemble into metadata so the suite-end verdict block can compare CT_ENSEMBLE against the dummy floor. Without this the
+            # verdict only sees the SINGLE best model and falsely flags BEST_MODEL_BELOW_DUMMY when the ensemble (stacked on lag_predict) is the actual winner on strong-AR
+            # targets.
             try:
                 from mlframe.metrics.core import fast_mean_absolute_error, fast_root_mean_squared_error
                 _y_arr = np.asarray(_y_split, dtype=np.float64).reshape(-1)

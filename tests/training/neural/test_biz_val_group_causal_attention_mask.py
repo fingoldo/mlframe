@@ -1,10 +1,9 @@
 """biz_value test for ``training.neural.group_causal_attention_mask``.
 
 Claim: the mask correctly implements "full attention within a group, strict causal order across groups" --
-proven directly at the attention-mechanism level (not just checking mask values): changing a position's input
-in a STRICTLY LATER group must NOT change any earlier-group position's attention output (no future-group
-leakage), while changing a position WITHIN the same group (or an earlier group, attendable per the causal
-order) DOES change a later position's output.
+proven directly at the attention-mechanism level (not just checking mask values): changing a position's input in a STRICTLY LATER group must NOT change any
+earlier-group position's attention output (no future-group leakage), while changing a position WITHIN the same group (or an earlier group, attendable per the
+causal order) DOES change a later position's output.
 """
 
 from __future__ import annotations
@@ -70,8 +69,7 @@ def test_biz_val_group_causal_mask_blocks_future_group_leakage_at_attention_leve
         x_samegroup_changed[:, 1, :] = torch.randn(1, d_model)
         out_samegroup_changed, _ = mha(x_samegroup_changed, x_samegroup_changed, x_samegroup_changed, attn_mask=mask)
 
-    # No future-group leakage: positions 0, 1, 2 (all earlier-or-equal groups than 3) must be UNCHANGED when
-    # only position 3's input changes.
+    # No future-group leakage: positions 0, 1, 2 (all earlier-or-equal groups than 3) must be UNCHANGED when only position 3's input changes.
     assert torch.allclose(
         out1[:, :3, :], out_future_changed[:, :3, :], atol=1e-6
     ), "changing the latest-group position leaked into an earlier-group position's attention output"
@@ -114,9 +112,8 @@ def _causal_leakage_make_batch(n: int, ood: bool, rng: torch.Generator, n_feat: 
 
     ``target`` depends ONLY on group 0. In-distribution (``ood=False``), group 2's values are a low-noise copy
     of ``target`` (a leaky shortcut a bidirectional model can exploit) -- this mirrors a real causal-ML trap:
-    "future" data that correlates with the label during training/backtest but is not honestly available (or not
-    honestly correlated) at deployment. ``ood=True`` simulates deployment: group 2 becomes independent noise,
-    decorrelated from ``target``, so any model that leaned on it degrades.
+    "future" data that correlates with the label during training/backtest but is not honestly available (or not honestly correlated) at deployment. ``ood=True``
+    simulates deployment: group 2 becomes independent noise, decorrelated from ``target``, so any model that leaned on it degrades.
     """
     a = torch.rand(n, 2, generator=rng)
     target = a.mean(dim=1, keepdim=True) + 0.05 * torch.randn(n, 1, generator=rng)
@@ -134,12 +131,10 @@ def _causal_leakage_make_batch(n: int, ood: bool, rng: torch.Generator, n_feat: 
 
 
 def _causal_leakage_forward(encoder: TransformerSequenceEncoder, head: nn.Linear, sequences: torch.Tensor, attn_mask: torch.Tensor | None) -> torch.Tensor:
-    """Run the encoder's own submodules directly, pooling from the group-1 anchor position (index 2) instead of
-    CLS -- CLS pooling is unsuitable for this claim because the encoder's documented CLS-mask padding convention
-    (an always-0 CLS row/column) makes CLS attend to every group unconditionally, regardless of ``attn_mask``
-    (verified empirically: a future-group edit still changes the CLS-pooled output under a group-causal mask).
-    Pooling from a real sequence position exercises the identical production ops (input_projection, pos_encoder,
-    transformer) while actually respecting the mask.
+    """Run the encoder's own submodules directly, pooling from the group-1 anchor position (index 2) instead of CLS -- CLS pooling is unsuitable for this claim because
+    the encoder's documented CLS-mask padding convention (an always-0 CLS row/column) makes CLS attend to every group unconditionally, regardless of ``attn_mask``
+    (verified empirically: a future-group edit still changes the CLS-pooled output under a group-causal mask). Pooling from a real sequence position exercises the
+    identical production ops (input_projection, pos_encoder, transformer) while actually respecting the mask.
     """
     x = encoder.input_projection(sequences)
     x = encoder.pos_encoder(x)
@@ -171,10 +166,9 @@ def _causal_leakage_train(
 
 
 def test_biz_val_group_causal_mask_prevents_trained_model_from_relying_on_future_group_leakage():
-    """End-to-end training claim: a bidirectional (unmasked) TransformerSequenceEncoder-based regressor exploits
-    a leaky future-group shortcut during training and degrades sharply when that shortcut is unavailable at
-    deployment (OOD group), while the SAME architecture trained with ``group_causal_attention_mask`` cannot see
-    the future group at all and is therefore provably invariant to it.
+    """End-to-end training claim: a bidirectional (unmasked) TransformerSequenceEncoder-based regressor exploits a leaky future-group shortcut during training and
+    degrades sharply when that shortcut is unavailable at deployment (OOD group), while the SAME architecture trained with ``group_causal_attention_mask`` cannot
+    see the future group at all and is therefore provably invariant to it.
     """
     n_feat = 4
     group_ids = torch.tensor([0, 0, 1, 2, 2])  # anchor query sits in group 1; group 2 is strictly later
@@ -204,9 +198,8 @@ def test_biz_val_group_causal_mask_prevents_trained_model_from_relying_on_future
     # in-distribution error (measured ratio ~1.0x; 3x is a generous stability bound for a 256-sample eval).
     assert mse_masked_ood < mse_masked_indist * 3.0
 
-    # The unmasked model learned to lean on the leaky future-group shortcut -- OOD error must degrade sharply
-    # (measured ~23x on the original run; 5x set well below that to absorb seed variance while still proving
-    # real degradation, not noise).
+    # The unmasked model learned to lean on the leaky future-group shortcut -- OOD error must degrade sharply (measured ~23x on the original run; 5x set well below
+    # that to absorb seed variance while still proving real degradation, not noise).
     assert mse_unmasked_ood > mse_unmasked_indist * 5.0
 
     # The core business claim: under the future/deployment distribution shift, the causally-masked model must

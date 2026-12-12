@@ -1,14 +1,11 @@
 """Regression: ``estimate_features_relevancy`` must not leave the caller's target columns scrambled.
 
-The permutation loop shuffles target columns of ``arr = bins.to_numpy(allow_copy=True)``. When that
-buffer aliases the caller's data (polars can return a zero-copy view for single-chunk numeric frames),
-the pre-fix in-place ``_rng.shuffle(arr[:, idx])`` -- never restored -- permanently corrupts the
-caller's target column. The fix shuffles a per-iteration copy and restores the original after each MI
-call.
+The permutation loop shuffles target columns of ``arr = bins.to_numpy(allow_copy=True)``. When that buffer aliases the caller's data (polars can return a
+zero-copy view for single-chunk numeric frames), the pre-fix in-place ``_rng.shuffle(arr[:, idx])`` -- never restored -- permanently corrupts the caller's
+target column. The fix shuffles a per-iteration copy and restores the original after each MI call.
 
-To exercise the aliasing case deterministically (independently of this polars build's copy
-semantics), we patch ``DataFrame.to_numpy`` so it returns a VIEW into a backing array we own, then
-assert that backing array is pristine after the call.
+To exercise the aliasing case deterministically (independently of this polars build's copy semantics), we patch ``DataFrame.to_numpy`` so it returns a VIEW into
+a backing array we own, then assert that backing array is pristine after the call.
 """
 
 from __future__ import annotations

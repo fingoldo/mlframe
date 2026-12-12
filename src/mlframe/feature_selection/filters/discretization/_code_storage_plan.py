@@ -70,7 +70,8 @@ def plan_code_storage(
 ) -> CodeStoragePlan:
     """Resolve the code dtype from the binning settings; ``user_dtype`` is only widened when the bound needs it, or kept as the allocation dtype with ``MLFRAME_MRMR_COMPACT_CODES=0``.
 
-    ``categorical_cardinalities`` are the distinct counts of the categorical columns when known; without them a cap alone bounds the categorical codes and no cap leaves them unbounded (the discretiser widens on the observed range)."""
+    ``categorical_cardinalities`` are the distinct counts of the categorical columns when known; without them a cap alone bounds the categorical codes and no cap leaves them unbounded (the discretiser widens on the observed range).
+    """
     bound, why = _numeric_bound(method, int(n_bins), binning, binning_kwargs, int(max_adaptive_nbins))
     reasons = [why]
     cap = int(max_categorical_cardinality) if max_categorical_cardinality is not None else 0  # 0 means no cap, as in _fold_cap

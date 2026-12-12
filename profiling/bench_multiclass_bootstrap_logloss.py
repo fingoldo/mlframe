@@ -1,10 +1,8 @@
 """Bench + correctness check: multiclass extension of _vectorized_bootstrap_logloss_samples (iter120).
 
-iter118 vectorised the 1-D binary and 2-D multilabel paths but the multiclass
-case (y shape (n,) int + p shape (n, K) softmax) fell through to the sklearn
-log_loss loop -- 1500 ms at n=1500, R=1000 on the c0074 fuzz combo.
-iter120 added a third branch keyed off y.ndim==1 and p.ndim==2 that uses
-fancy-indexing on the true-class column.
+iter118 vectorised the 1-D binary and 2-D multilabel paths but the multiclass case (y shape (n,) int + p shape (n, K) softmax) fell through to the sklearn
+log_loss loop -- 1500 ms at n=1500, R=1000 on the c0074 fuzz combo. iter120 added a third branch keyed off y.ndim==1 and p.ndim==2 that uses fancy-indexing on
+the true-class column.
 
 Bench at n=1500, K=4, R=1000:
 

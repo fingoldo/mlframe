@@ -1,9 +1,8 @@
 """The disjoint calib slice must reach the calib predict with the same features the model was fit on.
 
-The calib slice is carved from the raw frame before the suite-level FE stages, and used to be predicted on raw: a model
-fit with suite-level composite FE columns (here cross-sectional neighbours, ``xsnn_*``) then failed on the calib predict
-(LightGBM: "train and valid dataset categorical_feature do not match"), the failure was swallowed with a warning, and
-finalize lost its conformal residuals.
+The calib slice is carved from the raw frame before the suite-level FE stages, and used to be predicted on raw: a model fit with suite-level composite FE
+columns (here cross-sectional neighbours, ``xsnn_*``) then failed on the calib predict (LightGBM: "train and valid dataset categorical_feature do not match"),
+the failure was swallowed with a warning, and finalize lost its conformal residuals.
 """
 from __future__ import annotations
 

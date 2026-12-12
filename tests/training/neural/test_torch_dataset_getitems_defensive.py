@@ -1,15 +1,11 @@
 """Defensive __getitems__ regression tests for mlframe.training.neural.data.TorchDataset.
 
-The standard mlframe flow doesn't reach __getitems__ — TorchDataModule pairs
-TorchDataset(batch_size=B) with DataLoader(batch_size=None), and the DataLoader
-iterates integer batch indices (one stacked batch per __getitem__ int call).
-This method covers the rare case of an external caller pairing
-TorchDataset(batch_size=0) with a custom batch_sampler that yields lists of
-indices, akin to the LTR GroupBatchSampler path.
+The standard mlframe flow doesn't reach __getitems__ — TorchDataModule pairs TorchDataset(batch_size=B) with DataLoader(batch_size=None), and the DataLoader
+iterates integer batch indices (one stacked batch per __getitem__ int call). This method covers the rare case of an external caller pairing
+TorchDataset(batch_size=0) with a custom batch_sampler that yields lists of indices, akin to the LTR GroupBatchSampler path.
 
 Tests pin:
-  (1) sample-mode __getitems__ output equals the per-row __getitem__ + collate path
-      (with and without labels, with and without sample_weight)
+  (1) sample-mode __getitems__ output equals the per-row __getitem__ + collate path (with and without labels, with and without sample_weight)
   (2) batch-mode __getitems__ delegates to __getitem__ unchanged (one batch per int)
 """
 
@@ -85,9 +81,8 @@ def test_sample_mode_getitems_matches_per_row_with_sample_weight():
 
 
 def test_batch_mode_getitems_delegates_per_item():
-    """In batch_size>0 mode, __getitem__(int) already returns a stacked batch.
-    __getitems__ must NOT double-batch — it returns one entry per integer
-    index, each being a full stacked batch tuple."""
+    """In batch_size>0 mode, __getitem__(int) already returns a stacked batch. __getitems__ must NOT double-batch — it returns one entry per integer index, each being
+    a full stacked batch tuple."""
     rng = np.random.default_rng(20260520)
     X = rng.random((200, 10), dtype=np.float32)
     y = rng.random(200, dtype=np.float32)

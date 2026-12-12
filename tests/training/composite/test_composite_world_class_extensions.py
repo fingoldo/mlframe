@@ -1,5 +1,4 @@
-"""Beyond-audit world-class extensions: M7 multiclass + calibration, M8 CQR
-(adaptive-width conformal)."""
+"""Beyond-audit world-class extensions: M7 multiclass + calibration, M8 CQR (adaptive-width conformal)."""
 
 from __future__ import annotations
 

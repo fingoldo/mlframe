@@ -1,7 +1,6 @@
 """Tiny-model rerank phase for ``CompositeTargetDiscovery``.
 
-``_tiny_model_rerank`` is bound back onto the ``CompositeTargetDiscovery``
-class at the parent's module top, so call sites that invoke
+``_tiny_model_rerank`` is bound back onto the ``CompositeTargetDiscovery`` class at the parent's module top, so call sites that invoke
 ``self._tiny_model_rerank(...)`` continue to work unchanged.
 """
 from __future__ import annotations
@@ -53,10 +52,9 @@ from ._tiny_rerank_honest import (
 def _reject_unscored_specs(self, kept_specs: list, agg_scores: list) -> tuple[list, list]:
     """Drop, with a ledger entry, every spec whose aggregated tiny-CV score is not finite.
 
-    A non-finite score means the tiny CV failed in every family (non-finite T on domain-valid rows makes each family's
-    RMSE NaN) or the honest reconstruction collapsed. The raw-baseline gate compared only finite scores, and with a
-    non-finite raw baseline no gate ran at all, so such a spec sorted last and still shipped when fewer than top_m
-    candidates survived: a failure inside the gate disabled the gate for the spec that failed.
+    A non-finite score means the tiny CV failed in every family (non-finite T on domain-valid rows makes each family's RMSE NaN) or the honest reconstruction
+    collapsed. The raw-baseline gate compared only finite scores, and with a non-finite raw baseline no gate ran at all, so such a spec sorted last and still
+    shipped when fewer than top_m candidates survived: a failure inside the gate disabled the gate for the spec that failed.
     """
     kept, scores = [], []
     for spec, score in zip(kept_specs, agg_scores):
@@ -76,9 +74,8 @@ def _reject_unscored_specs(self, kept_specs: list, agg_scores: list) -> tuple[li
 def _record_rerank_sample_time(self, train_idx_screen: np.ndarray) -> None:
     """Keep the time key of the rerank sample as the folds will see it, on ``_rerank_sample_time_``.
 
-    A forward split over this sample is a forward split in time only when this is non-decreasing, and that is the property a
-    caller (or a test) can check after the fact; the "screen time ordered" flag says the MI screen was sorted, which is a
-    different sample.
+    A forward split over this sample is a forward split in time only when this is non-decreasing, and that is the property a caller (or a test) can check after the
+    fact; the "screen time ordered" flag says the MI screen was sorted, which is a different sample.
     """
     time_all = getattr(self, "_time_ordering_", None)
     self._rerank_sample_time_ = None if time_all is None else np.asarray(time_all)[train_idx_screen]
@@ -113,10 +110,8 @@ def _tiny_n_jobs_auto_cores(self) -> int:
 def _rerank_screen_sample(self, train_idx: np.ndarray, y_full: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Draw the rerank screening sample of train rows (time-ordered when the caller supplied a time key); returns ``(train_idx_screen, y_screen)``."""
     sample_n = min(self.config.tiny_model_sample_n, train_idx.size)
-    # Phase B benefits from stratified sampling on heavy-tail y
-    # for the same reason Phase A does -- tiny-model CV-RMSE on a
-    # tail-empty sample mis-ranks transforms that only matter in
-    # the tail.
+    # Phase B benefits from stratified sampling on heavy-tail y for the same reason Phase A does -- tiny-model CV-RMSE on a tail-empty sample mis-ranks transforms
+    # that only matter in the tail.
     y_train_for_strat = y_full[train_idx]
     sample_idx = _sample_indices(
         train_idx.size, sample_n, self.config.random_state,
@@ -153,12 +148,9 @@ def _build_rerank_base_cache(
     for spec in kept_specs:
         if spec.base_column in _base_screens:
             continue
-        # Unary (``requires_base=False``) specs carry an empty
-        # ``base_column`` sentinel -- they ignore the base entirely. Extracting
-        # a column named "" would crash, so synthesise a zeros ``base_screen``
-        # placeholder (never read by a unary transform's forward) and score
-        # against the FULL feature matrix (no base column dropped), mirroring
-        # the dedicated unary context built in ``discovery/_fit.py``.
+        # Unary (``requires_base=False``) specs carry an empty ``base_column`` sentinel -- they ignore the base entirely. Extracting a column named "" would crash, so
+        # synthesise a zeros ``base_screen`` placeholder (never read by a unary transform's forward) and score against the FULL feature matrix (no base column dropped),
+        # mirroring the dedicated unary context built in ``discovery/_fit.py``.
         if spec.base_column == "":
             _base_screens[spec.base_column] = np.zeros(train_idx_screen.size, dtype=np.float32)
             continue
@@ -266,25 +258,19 @@ def _score_specs_parallel(
     """Resolve the outer / inner / fold job split and score every kept spec, in spec order; returns the per-spec worker results."""
     from pyutilz.parallel import cpu_count_physical
 
-    # ``tiny_rerank_n_jobs=0`` is the documented sentinel for "auto-pick"
-    # (the branch right below this assignment). The previous ``or 1`` form
-    # collapsed 0->1 BEFORE the sentinel check ran, making the auto-pick
-    # branch unreachable. ``None`` (Pydantic-default-unset) still folds to
-    # 1 (the historical default).
+    # ``tiny_rerank_n_jobs=0`` is the documented sentinel for "auto-pick" (the branch right below this assignment). The previous ``or 1`` form collapsed 0->1 BEFORE
+    # the sentinel check ran, making the auto-pick branch unreachable. ``None`` (Pydantic-default-unset) still folds to 1 (the historical default).
     _rerank_n_jobs = _resolve_rerank_n_jobs(getattr(self.config, "tiny_rerank_n_jobs", 0), len(kept_specs))
-    # Cap each inner LGBM/XGB to its fair share of cores when the OUTER rerank
-    # runs N spec-workers in parallel (threading backend). Without this, N
-    # workers x all-core boosters demand N*cpu threads on the dominant rerank
-    # phase: the existing fold-level cap only fires when tiny_model_n_jobs>1
-    # (default 1), so it never applied here. -1 (all cores) when sequential.
+    # Cap each inner LGBM/XGB to its fair share of cores when the OUTER rerank runs N spec-workers in parallel (threading backend). Without this, N workers x all-core
+    # boosters demand N*cpu threads on the dominant rerank phase: the existing fold-level cap only fires when tiny_model_n_jobs>1 (default 1), so it never applied
+    # here. -1 (all cores) when sequential.
     if _rerank_n_jobs > 1:
         _cpu_total = cpu_count_physical()
         _rerank_inner_n_jobs = max(1, _cpu_total // _rerank_n_jobs)
     else:
         _rerank_inner_n_jobs = -1
-    # Per-spec worker fold-joblib: under an outer threading Parallel keep it serial (1) so the
-    # core budget is outer-spec-threads x inner_n_jobs, never x a third fold-joblib layer. Only
-    # the sequential rerank path (outer == 1) lets the worker parallelise CV folds across cores.
+    # Per-spec worker fold-joblib: under an outer threading Parallel keep it serial (1) so the core budget is outer-spec-threads x inner_n_jobs, never x a third
+    # fold-joblib layer. Only the sequential rerank path (outer == 1) lets the worker parallelise CV folds across cores.
     _worker_fold_n_jobs = 1 if _rerank_n_jobs > 1 else tiny_n_jobs_auto
 
     def _rerank_one_spec(spec: CompositeSpec):
@@ -330,11 +316,8 @@ def _raw_dominates_skip(self, raw_baseline: float, y_screen: np.ndarray, kept_sp
     if _y_std <= 0:
         return False
     _ratio = raw_baseline / _y_std
-    # Skip if EITHER the raw-dominance ratio OR the BD
-    # ablation delta% signal trips. They're complementary:
-    # ratio catches "raw R^2 already > threshold" globally,
-    # ablation catches "one single feature explains nearly
-    # everything" even when the raw ridge couldn't fully
+    # Skip if EITHER the raw-dominance ratio OR the BD ablation delta% signal trips. They're complementary:
+    # ratio catches "raw R^2 already > threshold" globally, ablation catches "one single feature explains nearly everything" even when the raw ridge couldn't fully
     # capture it.
     _ablation_trips = (
         _ablation_skip_pct > 0.0
@@ -354,14 +337,10 @@ def _raw_dominates_skip(self, raw_baseline: float, y_screen: np.ndarray, kept_sp
         getattr(self, "_target_col", "?"),
         raw_baseline, _y_std, _reason,
     )
-    # An empty kept-spec list signals to the caller that the
-    # composite block is skipped; fit's existing empty-handling path
-    # still populates ``self.report_`` from the screening-phase
-    # ``candidates`` so per-(base, transform) rejection diagnostics ARE
-    # preserved. ``candidates`` lives in fit (not _tiny_model_rerank) and
-    # the underlying attr is ``_tiny_rerank_scores`` (``tiny_rerank_scores_``
-    # is a read-only property), so rerank-level report_ entries cannot be
-    # added from this scope -- no diagnostic loss.
+    # An empty kept-spec list signals to the caller that the composite block is skipped; fit's existing empty-handling path still populates ``self.report_`` from the
+    # screening-phase ``candidates`` so per-(base, transform) rejection diagnostics ARE preserved. ``candidates`` lives in fit (not _tiny_model_rerank) and the
+    # underlying attr is ``_tiny_rerank_scores`` (``tiny_rerank_scores_`` is a read-only property), so rerank-level report_ entries cannot be added from this scope --
+    # no diagnostic loss.
     self._tiny_rerank_scores = {}
     for _s in kept_specs:
         ledger_append(
@@ -436,9 +415,8 @@ def _apply_raw_baseline_gate(
     gate_rejected_names: list[tuple[str, float, float]] = []
     per_bin_rejected_names: list[tuple[str, str, float, float]] = []
     tol = float(getattr(self.config, "raw_baseline_tolerance", 1.02))
-    # When honest-OOF selection is active and produced a finite raw-y honest-OOF baseline, gate against the SAME
-    # honest objective the ordering now uses, so the gate and the rank are consistent (a spec ranked by its honest
-    # reconstruction RMSE is rejected against the raw honest reconstruction, not the group-internal raw CV).
+    # When honest-OOF selection is active and produced a finite raw-y honest-OOF baseline, gate against the SAME honest objective the ordering now uses, so the gate
+    # and the rank are consistent (a spec ranked by its honest reconstruction RMSE is rejected against the raw honest reconstruction, not the group-internal raw CV).
     if math.isfinite(honest_oof_baseline):
         raw_baseline = honest_oof_baseline
         tol = float(getattr(self.config, "honest_oof_selection_tolerance", 1.05))
@@ -486,20 +464,17 @@ def _rank_and_trim_reranked(
     time_aware: bool,
 ) -> list[CompositeSpec]:
     """Sort by aggregated score (lowest RMSE first), apply the WAIC tie-break, trim to top-M and log the rerank effect."""
-    # Stable sort + spec-name tiebreak so tied RMSE
-    # (common on small synthetic / regression tests) doesn't make top-M
-    # pick depend on dict iteration order.
+    # Stable sort + spec-name tiebreak so tied RMSE (common on small synthetic / regression tests) doesn't make top-M pick depend on dict iteration order.
     _names = [getattr(s, "name", str(i)) for i, s in enumerate(kept_specs)]
     # One unit: the aggregated y-scale RMSE, unmeasured specs already put on the honest scale above.
     order = np.asarray(rank_specs(range(len(kept_specs)), lambda i: Score(agg_scores[i], "y_rmse", "tiny_rerank", "tiny_consensus", kept_specs[i].transform_name),
                                   name=lambda i: _names[i], transform=lambda i: kept_specs[i].transform_name), dtype=np.int64)
 
-    # WAIC tie-break (config ``transform_waic_validation_enabled``). Tiny-CV RMSE on the small screening sample can
-    # rank two transforms within measurement noise while one genuinely generalises and the other has merely memorised
-    # the fold. Within a relative-RMSE noise band, re-order by WAIC (out-of-fold predictive density penalised for
-    # across-fold instability; higher = better) so the overfit candidate sinks below the generalising one. Only a band
-    # in which EVERY tied spec has a valid WAIC is re-ordered -- specs without a score keep their RMSE+name position, so
-    # the tie-break never penalises an unscored candidate, and bands wider than the tolerance keep the raw RMSE order.
+    # WAIC tie-break (config ``transform_waic_validation_enabled``). Tiny-CV RMSE on the small screening sample can rank two transforms within measurement noise while
+    # one genuinely generalises and the other has merely memorised the fold. Within a relative-RMSE noise band, re-order by WAIC (out-of-fold predictive density
+    # penalised for across-fold instability; higher = better) so the overfit candidate sinks below the generalising one. Only a band in which EVERY tied spec has a
+    # valid WAIC is re-ordered -- specs without a score keep their RMSE+name position, so the tie-break never penalises an unscored candidate, and bands wider than
+    # the tolerance keep the raw RMSE order.
     if bool(getattr(self.config, "transform_waic_validation_enabled", True)) and len(order) > 1:
         order = _apply_waic_tiebreak(
             self, order, kept_specs, agg_scores, _names,
@@ -621,22 +596,17 @@ def _tiny_model_rerank(
     """Phase B: re-rank MI-survivors by CV-RMSE on y-scale.
 
     For each surviving spec:
-    1. Build the feature matrix (X-without-base) on a screening
-       sample of train rows.
-    2. Compute CV-RMSE per family in
-       ``self.config.tiny_screening_families``.
+    1. Build the feature matrix (X-without-base) on a screening sample of train rows.
+    2. Compute CV-RMSE per family in ``self.config.tiny_screening_families``.
     3. Aggregate per-spec score by ``tiny_consensus``:
        - "union": min CV-RMSE across families (best-case).
        - "borda": Borda-count rank aggregation.
     4. Re-sort, take top-``top_m_after_tiny``.
     """
-    # Emergency-skip path. The user observed kernel-kill INSIDE this function
-    # with ~20 GB physical RAM free on a Windows host, consistent with system
-    # commit-charge limit exhaustion when a LightGBM Dataset transient
-    # allocation pushes the system over (physical + pagefile). Setting
-    # MLFRAME_DISCOVERY_SKIP_TINY_RERANK=1 returns kept_specs unchanged so the
-    # MI-survivor list ships without the y-scale CV rerank. Operators trade
-    # spec-ranking accuracy for the ability to complete discovery at all.
+    # Emergency-skip path. The user observed kernel-kill INSIDE this function with ~20 GB physical RAM free on a Windows host, consistent with system commit-charge
+    # limit exhaustion when a LightGBM Dataset transient allocation pushes the system over (physical + pagefile). Setting MLFRAME_DISCOVERY_SKIP_TINY_RERANK=1 returns
+    # kept_specs unchanged so the MI-survivor list ships without the y-scale CV rerank. Operators trade spec-ranking accuracy for the ability to complete discovery at
+    # all.
     if env_flag("MLFRAME_DISCOVERY_SKIP_TINY_RERANK"):
         logger.warning(
             "[CompositeTargetDiscovery.tiny_rerank] SKIPPED via MLFRAME_DISCOVERY_SKIP_TINY_RERANK=1; "
@@ -649,40 +619,25 @@ def _tiny_model_rerank(
     _tiny_n_jobs_auto = _tiny_n_jobs_auto_cores(self)
     train_idx_screen, y_screen = _rerank_screen_sample(self, train_idx, y_full)
 
-    # Group-aware tiny CV: when ``self._group_ids_for_rerank`` is set
-    # (production split is group-aware), slice the per-spec sample
-    # back to the same groups so the rerank ranks specs by the same
-    # OOF distribution the production split will evaluate. Random
-    # KFold on a group-aware production split rates per-group memorisers
-    # high; production then catches that as catastrophic test failure
-    # (observed in prod: 3 composite specs promoted by random-KFold
-    # rerank, all 9 trained models failed dummy-floor on group-aware
-    # test). ``train_idx`` from the discovery entry point is
-    # ``np.arange(N_filtered_train)`` so ``sample_idx == train_idx_screen``.
+    # Group-aware tiny CV: when ``self._group_ids_for_rerank`` is set (production split is group-aware), slice the per-spec sample back to the same groups so the
+    # rerank ranks specs by the same OOF distribution the production split will evaluate. Random KFold on a group-aware production split rates per-group memorisers
+    # high; production then catches that as catastrophic test failure (observed in prod: 3 composite specs promoted by random-KFold rerank, all 9 trained models
+    # failed dummy-floor on group-aware test). ``train_idx`` from the discovery entry point is ``np.arange(N_filtered_train)`` so ``sample_idx == train_idx_screen``.
     _groups_full_for_rerank = getattr(self, "_group_ids_for_rerank", None)
     _groups_screen = _tiny_model_rerank_np_arange_filtered_train(_groups_full_for_rerank, train_idx_screen, None)
 
     families = _tiny_model_rerank_self_config_tiny_screening(self)
 
-    # Hoist per-bin-enabled check above the first pass so we
-    # request per-bin RMSE during the SAME multiseed sweep that produces
-    # the global scores. The legacy second pass refit every fold to get
-    # per-bin breakdowns; with this change the K-fold LGBM fit count is
-    # halved when the regime-aware gate is on.
+    # Hoist per-bin-enabled check above the first pass so we request per-bin RMSE during the SAME multiseed sweep that produces the global scores. The legacy second
+    # pass refit every fold to get per-bin breakdowns; with this change the K-fold LGBM fit count is halved when the regime-aware gate is on.
     per_bin_n_bins_pre = int(getattr(self.config, "per_bin_n_bins", 0) or 0)
     per_bin_enabled_pre = per_bin_n_bins_pre > 0 and getattr(self.config, "require_beats_raw_baseline", False)
 
-    # Per-spec CV-RMSE per family. When K specs share a base
-    # (the typical case: auto-base picks one lag-style
-    # dominant feature, all K transforms operate on it), the
-    # per-base ``x_remaining`` matrix and ``base_screen`` array
-    # are recomputable from the same inputs. Cache them by base
-    # to avoid K redundant builds (each ~50 ndarray copies on a
-    # 200K-row sample).
+    # Per-spec CV-RMSE per family. When K specs share a base (the typical case: auto-base picks one lag-style dominant feature, all K transforms operate on it), the
+    # per-base ``x_remaining`` matrix and ``base_screen`` array are recomputable from the same inputs. Cache them by base to avoid K redundant builds (each ~50
+    # ndarray copies on a 200K-row sample).
     per_family_scores: dict[str, list[float]] = {f: [] for f in families}
-    # Parallel buffer for per-bin RMSE captured during the
-    # first pass. Keyed by spec.name -> per-bin ndarray. Only populated
-    # when ``per_bin_enabled_pre`` is True.
+    # Parallel buffer for per-bin RMSE captured during the first pass. Keyed by spec.name -> per-bin ndarray. Only populated when ``per_bin_enabled_pre`` is True.
     _per_bin_first_pass: dict[str, np.ndarray] = {}
 
     _x_full, _per_base_cache = _build_rerank_base_cache(self, df, usable_features, kept_specs, train_idx_screen)
@@ -711,8 +666,7 @@ def _tiny_model_rerank(
     )
     _rerank_results = _score_specs_parallel(self, kept_specs, families, _task_common, _skip_cv_names, _per_base_cache, _tiny_n_jobs_auto)
 
-    # Serial reduce — preserve spec order for per_family_scores
-    # (joblib.Parallel preserves input order).
+    # Serial reduce — preserve spec order for per_family_scores (joblib.Parallel preserves input order).
     self._wilcoxon_per_seed_composite = getattr(
         self, "_wilcoxon_per_seed_composite", {},
     )
@@ -723,10 +677,8 @@ def _tiny_model_rerank(
     agg_scores: list[float] = []
     _tiny_model_rerank_aggregate_single_per(kept_specs, families, per_family_scores, agg_scores, consensus)
 
-    # Persist tiny CV-RMSE keyed by spec name -- callers read it
-    # via :attr:`CompositeTargetDiscovery.tiny_rerank_scores_`.
-    # CompositeSpec is frozen; we keep the per-spec scoring on the
-    # discovery instance instead of mutating the spec.
+    # Persist tiny CV-RMSE keyed by spec name -- callers read it via :attr:`CompositeTargetDiscovery.tiny_rerank_scores_`. CompositeSpec is frozen; we keep the
+    # per-spec scoring on the discovery instance instead of mutating the spec.
     self._tiny_rerank_scores = {kept_specs[i].name: float(agg_scores[i]) for i in range(len(kept_specs))}
 
     kept_specs, agg_scores, _honest_oof_baseline = _apply_honest_oof_ordering(

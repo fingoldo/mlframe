@@ -11,8 +11,7 @@ from mlframe.feature_selection.boruta_shap import BorutaShap
 def test_borutashap_ctor_does_not_reseed_global_numpy_rng():
     """Constructing BorutaShap with a random_state must not alter np.random global state.
 
-    Pre-fix code called np.random.seed(random_state) which leaked the seed into
-    every downstream consumer of np.random in the same process.
+    Pre-fix code called np.random.seed(random_state) which leaked the seed into every downstream consumer of np.random in the same process.
     """
     # Snapshot the global state, draw a baseline value, then reset.
     state_before = np.random.get_state()

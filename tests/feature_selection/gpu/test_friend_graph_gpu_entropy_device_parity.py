@@ -1,18 +1,15 @@
 """On-device segmented entropy parity for friend_graph_gpu.py (mrmr_audit_2026-07-20
 gpu_residency.md #8: "Port friend_graph_gpu's entropy-from-counts reduction on-device").
 
-``friend_graph_gpu.py``'s cupy backend paid a D2H at each of its 3 hot sites (node marginals,
-feature-target relevance, pairwise edges) specifically so the bit-exact CPU ``entropy()`` njit could
-reduce the histogram -- the single largest remaining structural residency gap named by the audit.
-``_friend_graph_gpu_entropy_resident.entropy_segments_gpu`` computes the SAME per-segment reduction
-entirely on-device via one weighted ``cupy.bincount``, validated here against the exact CPU path.
+``friend_graph_gpu.py``'s cupy backend paid a D2H at each of its 3 hot sites (node marginals, feature-target relevance, pairwise edges) specifically so the
+bit-exact CPU ``entropy()`` njit could reduce the histogram -- the single largest remaining structural residency gap named by the audit.
+``_friend_graph_gpu_entropy_resident.entropy_segments_gpu`` computes the SAME per-segment reduction entirely on-device via one weighted ``cupy.bincount``,
+validated here against the exact CPU path.
 
-Gated OFF by default (``MLFRAME_FRIEND_GRAPH_GPU_ENTROPY_RESIDENT=0``): unlike every other
-device_born_* mechanism in this codebase (tolerant of ~1e-9 FP-reorder divergence), this module's own
-docstring documents ITS bit-identity contract as non-negotiable (the edge significance floor is a
-float comparison a divergence could flip). This test validates the divergence is machine-epsilon
-(~1e-15/1e-16), well inside the codebase's standard bar -- but the module's own stricter contract is
-not overridden by flipping the default in this same change; see the flag's own docstring.
+Gated OFF by default (``MLFRAME_FRIEND_GRAPH_GPU_ENTROPY_RESIDENT=0``): unlike every other device_born_* mechanism in this codebase (tolerant of ~1e-9
+FP-reorder divergence), this module's own docstring documents ITS bit-identity contract as non-negotiable (the edge significance floor is a float comparison a
+divergence could flip). This test validates the divergence is machine-epsilon (~1e-15/1e-16), well inside the codebase's standard bar -- but the module's own
+stricter contract is not overridden by flipping the default in this same change; see the flag's own docstring.
 """
 
 from __future__ import annotations
@@ -46,9 +43,8 @@ class TestEntropySegmentsGpuUnit:
 
     @pytest.mark.parametrize("seed", [0, 1])
     def test_segments_match_cpu_reference_at_1e9_tolerance(self, seed):
-        """Each segment's device-computed entropy must match the exact CPU
-        ``_entropy_from_counts`` reduction to within the codebase's standard ~1e-9 parity bar,
-        across a mix of segment cardinalities and sparsity levels (some zero bins)."""
+        """Each segment's device-computed entropy must match the exact CPU ``_entropy_from_counts`` reduction to within the codebase's standard ~1e-9 parity bar, across a
+        mix of segment cardinalities and sparsity levels (some zero bins)."""
         from mlframe.feature_selection.filters._friend_graph_gpu_entropy_resident import entropy_segments_gpu
         from mlframe.feature_selection.filters.friend_graph_gpu import _entropy_from_counts
 
@@ -129,8 +125,7 @@ class TestFriendGraphCupyBackendToggleParity:
             assert abs(r_off.edge_mi[e] - r_on.edge_mi[e]) < _TOL, f"edge MI diverged for {e}: {r_off.edge_mi[e]} vs {r_on.edge_mi[e]}"
 
     def test_toggle_selection_equivalent_larger_shape_with_pair_tiling(self, monkeypatch):
-        """Repeat the toggle-parity check at a shape large enough to exercise the pairwise-edge
-        TILING loop (multiple tiles), not just a single-tile pass."""
+        """Repeat the toggle-parity check at a shape large enough to exercise the pairwise-edge TILING loop (multiple tiles), not just a single-tile pass."""
         r_off = self._run(monkeypatch, "0", seed=3, n=5000, k_cols=24, nbins=5)
         r_on = self._run(monkeypatch, "1", seed=3, n=5000, k_cols=24, nbins=5)
 

@@ -5,9 +5,8 @@ The host builds seven plug-in MIs ``I(joint; y)`` (the three-way joint, the thre
 term ``t`` and its threads stride over the rows once, counting the joint cell, the x-marginal and the y-marginal with ``atomicAdd`` into one
 device buffer per table; a second launch sums ``c * log(c * n / (cx * cy))`` over the cells of each term in shared memory and floors it at zero.
 
-Inputs are dense categorical codes (``0 .. K-1``) and dense target classes, the same codes the host builds in ``_dense_codes`` and
-``_bin_target``. The host ``_plug_in_mi`` is invariant to the label order, so the value equals the host value up to the rounding of the
-logs. Selection equivalence is the bar.
+Inputs are dense categorical codes (``0 .. K-1``) and dense target classes, the same codes the host builds in ``_dense_codes`` and ``_bin_target``. The host
+``_plug_in_mi`` is invariant to the label order, so the value equals the host value up to the rounding of the logs. Selection equivalence is the bar.
 
 Type-generic source: ``{REAL}`` is the accumulator type, one compiled module per type.
 

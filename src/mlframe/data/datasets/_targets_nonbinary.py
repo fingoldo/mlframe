@@ -1,26 +1,20 @@
 """Targets that are not a coin flip: multiclass, ordinal and counts, each with its own exact ceiling.
 
-Every bed in this suite so far has a binary target, which quietly restricts what the benchmark can say. A
-selector's job changes with the target: with three classes the relevant set is the UNION of what each
-class depends on, and a filter scoring one column against one binary label is answering a different
-question. With an ordinal target the classes are ordered, so a method that treats them as unordered
-throws away most of the signal. With a count the variance grows with the mean, and a scorer assuming
-constant variance is mis-weighted on exactly the rows that matter most.
+Every bed in this suite so far has a binary target, which quietly restricts what the benchmark can say. A selector's job changes with the target: with three
+classes the relevant set is the UNION of what each class depends on, and a filter scoring one column against one binary label is answering a different question.
+With an ordinal target the classes are ordered, so a method that treats them as unordered throws away most of the signal. With a count the variance grows with
+the mean, and a scorer assuming constant variance is mis-weighted on exactly the rows that matter most.
 
 The three kinds are genuinely different problems and are constructed to stay different:
 
-* **multiclass** -- each class gets its own weight vector, produced by ROTATING the declared one. That
-  rotation is what makes the bed multiclass rather than ordinal: the classes do not lie along one
-  latent axis, so no single ordering of the score reproduces them, and the answer key is the union.
-* **ordinal** -- one latent score and ``K-1`` ordered cut points (the proportional-odds construction).
-  The classes DO lie along one axis, which is exactly what distinguishes this from the case above, and
-  the answer key is the same set for every class.
-* **count** -- a Poisson mean of ``exp(score)``. Heteroscedastic by construction, since the variance of a
-  Poisson is its mean.
+* **multiclass** -- each class gets its own weight vector, produced by ROTATING the declared one. That rotation is what makes the bed multiclass rather than
+  ordinal: the classes do not lie along one latent axis, so no single ordering of the score reproduces them, and the answer key is the union.
+* **ordinal** -- one latent score and ``K-1`` ordered cut points (the proportional-odds construction). The classes DO lie along one axis, which is exactly what
+  distinguishes this from the case above, and the answer key is the same set for every class.
+* **count** -- a Poisson mean of ``exp(score)``. Heteroscedastic by construction, since the variance of a Poisson is its mean.
 
-Each returns the full per-row law, not just the labels, so the ceiling is exact for the same reason it is
-in the binary case: the generator knows the distribution the labels were drawn from, so the best
-achievable log-loss is the mean entropy of that distribution and the best achievable accuracy is the mean
+Each returns the full per-row law, not just the labels, so the ceiling is exact for the same reason it is in the binary case: the generator knows the
+distribution the labels were drawn from, so the best achievable log-loss is the mean entropy of that distribution and the best achievable accuracy is the mean
 of its largest probability. No simulation, no sampling noise.
 """
 
@@ -48,14 +42,12 @@ __all__ = [
 def rotate_weights(coefficients: Dict[str, float], n_classes: int) -> Tuple[Dict[str, float], ...]:
     """Return one weight vector per class, each a rotation of the declared one.
 
-    The first class is the reference and gets the zero vector, so the declared coefficients describe class
-    one against it exactly as they describe the positive class in the binary case. Every later class
-    rotates the same values onto different columns.
+    The first class is the reference and gets the zero vector, so the declared coefficients describe class one against it exactly as they describe the positive
+    class in the binary case. Every later class rotates the same values onto different columns.
 
-    Rotation rather than fresh random draws: the classes then depend on the SAME columns with the same
-    magnitudes in a different arrangement, so the bed's difficulty and its answer key are unchanged by the
-    class count. Redrawing per class would make a three-class bed and a five-class bed differ in signal
-    strength as well as in class count, and no comparison between them would mean anything.
+    Rotation rather than fresh random draws: the classes then depend on the SAME columns with the same magnitudes in a different arrangement, so the bed's
+    difficulty and its answer key are unchanged by the class count. Redrawing per class would make a three-class bed and a five-class bed differ in signal strength
+    as well as in class count, and no comparison between them would mean anything.
     """
     names = list(coefficients)
     values = [float(coefficients[name]) for name in names]
@@ -81,9 +73,8 @@ def multiclass_probabilities(class_scores: np.ndarray) -> np.ndarray:
 def ordinal_probabilities(score: np.ndarray, cut_points: np.ndarray) -> np.ndarray:
     """Return ``(n, K)`` probabilities under proportional odds: one latent, ``K-1`` ordered cut points.
 
-    ``P(Y <= k) = sigmoid(cut_k - score)``, differenced across the cuts. The cut points must be increasing,
-    which is what makes the classes ordered; an unsorted set would produce negative probabilities and a
-    bed that is neither ordinal nor multiclass.
+    ``P(Y <= k) = sigmoid(cut_k - score)``, differenced across the cuts. The cut points must be increasing, which is what makes the classes ordered; an unsorted set
+    would produce negative probabilities and a bed that is neither ordinal nor multiclass.
 
     Args:
         score: Latent score per row.
@@ -112,9 +103,8 @@ def ordinal_probabilities(score: np.ndarray, cut_points: np.ndarray) -> np.ndarr
 def count_mean(score: np.ndarray, clip: float = 12.0) -> np.ndarray:
     """Return the Poisson mean ``exp(score)``, clipped in the EXPONENT so no row dominates the draw.
 
-    Clipping the exponent rather than the mean keeps the relationship monotone everywhere and bounds the
-    largest mean to a value a count column can plausibly take. Without it a single extreme score produces
-    a row whose count is larger than every other row combined, and the bed measures outlier handling.
+    Clipping the exponent rather than the mean keeps the relationship monotone everywhere and bounds the largest mean to a value a count column can plausibly take.
+    Without it a single extreme score produces a row whose count is larger than every other row combined, and the bed measures outlier handling.
     """
     return np.asarray(np.exp(np.clip(np.asarray(score, dtype=np.float64), -clip, clip)), dtype=np.float64)
 
@@ -152,14 +142,12 @@ def categorical_ceiling(probabilities: np.ndarray) -> Dict[str, float]:
 def count_ceiling(means: np.ndarray) -> Dict[str, float]:
     """Return the achievable Poisson deviance and the mean absolute deviation for a known count law.
 
-    The deviance of a perfect model is not zero for a count target -- the label is random given the mean --
-    and its expectation has a closed form only through the distribution itself, so it is computed from the
-    law rather than from any sample. Reporting zero would make every real model look infinitely far from
-    a ceiling nothing can reach.
+    The deviance of a perfect model is not zero for a count target -- the label is random given the mean -- and its expectation has a closed form only through the
+    distribution itself, so it is computed from the law rather than from any sample. Reporting zero would make every real model look infinitely far from a ceiling
+    nothing can reach.
 
-    Every row is summed exactly, in blocks sized to keep the (rows x support) pmf matrix bounded. An earlier
-    version stopped after 2001 rows and scaled the partial sum up, which estimated the ceiling from a prefix
-    of the rows instead of the law the docstring promises.
+    Every row is summed exactly, in blocks sized to keep the (rows x support) pmf matrix bounded. An earlier version stopped after 2001 rows and scaled the partial
+    sum up, which estimated the ceiling from a prefix of the rows instead of the law the docstring promises.
     """
     from scipy import stats
 

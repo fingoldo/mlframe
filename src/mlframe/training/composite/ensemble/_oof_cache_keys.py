@@ -13,11 +13,10 @@ import numpy as np
 
 _OOF_HOLDOUT_CACHE: "OrderedDict[tuple, tuple[np.ndarray, np.ndarray, list[str]]]" = OrderedDict()
 _OOF_HOLDOUT_CACHE_CAP = 16
-# External callers are free to invoke this cache from multiple threads; the lock protects OrderedDict's
-# own move_to_end/popitem bookkeeping from concurrent corruption (an unguarded LRU touch racing an
-# eviction can leave the dict in an inconsistent order or double-evict). It does NOT make the caller's
-# get-compute-put sequence atomic -- two threads racing the same miss both compute (deterministically,
-# so idempotent) and the second put simply overwrites the first with an identical value.
+# External callers are free to invoke this cache from multiple threads; the lock protects OrderedDict's own move_to_end/popitem bookkeeping from concurrent
+# corruption (an unguarded LRU touch racing an eviction can leave the dict in an inconsistent order or double-evict). It does NOT make the caller's
+# get-compute-put sequence atomic -- two threads racing the same miss both compute (deterministically, so idempotent) and the second put simply overwrites the
+# first with an identical value.
 _OOF_HOLDOUT_CACHE_LOCK = threading.Lock()
 
 

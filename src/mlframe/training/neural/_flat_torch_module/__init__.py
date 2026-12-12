@@ -1,7 +1,6 @@
 """MLPTorchModel carved out of ``mlframe.training.neural.flat``.
 
-Re-imported at the parent module bottom so historical
-``from mlframe.training.neural.flat import MLPTorchModel`` callers keep working.
+Re-imported at the parent module bottom so historical ``from mlframe.training.neural.flat import MLPTorchModel`` callers keep working.
 """
 from __future__ import annotations
 
@@ -30,12 +29,11 @@ def _rebuild_contextvar(name: str) -> "_contextvars.ContextVar":
 
 def _reduce_contextvar(cv: "_contextvars.ContextVar"):
     """Pickle reducer for ContextVar: reduces to a fresh same-named ContextVar, never the captured value."""
-    # A ContextVar is pure runtime context (its per-thread/-task value is never part of a model's fitted state).
-    # Python 3.14 made the ``warnings`` filter state ContextVar-backed, so a captured warnings context can leak into a
-    # LightningModule's pickled state and crash dill ("cannot pickle '_contextvars.ContextVar' object"). Reduce a
-    # ContextVar to a fresh one with the same name -- the unpickled process re-initialises its own context, which is the
-    # correct semantics for a runtime-only object. Registered process-wide so it covers ContextVars nested anywhere in
-    # the serialised graph (hparams / torch submodules / captured closures), not only top-level module attributes.
+    # A ContextVar is pure runtime context (its per-thread/-task value is never part of a model's fitted state). Python 3.14 made the ``warnings`` filter state
+    # ContextVar-backed, so a captured warnings context can leak into a LightningModule's pickled state and crash dill ("cannot pickle '_contextvars.ContextVar'
+    # object"). Reduce a ContextVar to a fresh one with the same name -- the unpickled process re-initialises its own context, which is the correct semantics for a
+    # runtime-only object. Registered process-wide so it covers ContextVars nested anywhere in the serialised graph (hparams / torch submodules / captured closures),
+    # not only top-level module attributes.
     return (_rebuild_contextvar, (cv.name,))
 
 
@@ -60,14 +58,10 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
               * ``torch.optim.lr_scheduler.OneCycleLR`` -- best for short
                 fits (<50 epochs), single LR cycle. Special-cased here:
                 ``total_steps`` auto-computed from ``trainer.max_epochs * steps_per_epoch``.
-              * ``torch.optim.lr_scheduler.CosineAnnealingWarmRestarts`` --
-                best for longer fits (50+ epochs). Pass ``T_0`` (epochs
-                per first cycle) and ``T_mult`` (cycle-growth ratio) via
-                ``lr_scheduler_kwargs``. Matches RealMLP-TD's default
-                (Holzmuller 2024) and gives better final minima than a
-                single OneCycle on the 50-100 epoch range.
-              * ``torch.optim.lr_scheduler.ReduceLROnPlateau`` -- value-
-                driven; requires ``lr_scheduler_monitor`` (e.g. ``"val_loss"``).
+              * ``torch.optim.lr_scheduler.CosineAnnealingWarmRestarts`` -- best for longer fits (50+ epochs). Pass ``T_0`` (epochs per first cycle) and ``T_mult``
+                (cycle-growth ratio) via ``lr_scheduler_kwargs``. Matches RealMLP-TD's default (Holzmuller 2024) and gives better final minima than a single OneCycle on the
+                50-100 epoch range.
+              * ``torch.optim.lr_scheduler.ReduceLROnPlateau`` -- value-driven; requires ``lr_scheduler_monitor`` (e.g. ``"val_loss"``).
         lr_scheduler_kwargs: Additional kwargs for scheduler
         compile_network: torch.compile mode (e.g., 'max-autotune', 'reduce-overhead')
         compute_trainset_metrics: Whether to compute metrics on training set
@@ -152,27 +146,16 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
         self.training_step_outputs: list = []
         self.validation_step_outputs: list = []
 
-        # F-38: CUDA-graph predict cache. Shape-keyed map of
-        # (input_shape, dtype, device) -> (static_input_buffer, graphed_fn).
-        # Lazily populated on the first predict_step call when the env-gate
-        # MLFRAME_CUDA_GRAPH_PREDICT=1 is set + CUDA is the active device.
-        # On Ampere+ with shallow MLPs (10-15 small kernels per forward),
-        # CUDA graphs collapse a 50-150 µs kernel-launch tail into one
-        # ~10 µs replay -- published 1.5x-3x end-to-end predict gain
-        # (kumo.ai, vLLM, NVIDIA blog). Tail batch (size != cached key)
-        # automatically falls back to eager forward via dict-miss.
+        # F-38: CUDA-graph predict cache. Shape-keyed map of (input_shape, dtype, device) -> (static_input_buffer, graphed_fn). Lazily populated on the first predict_step
+        # call when the env-gate MLFRAME_CUDA_GRAPH_PREDICT=1 is set + CUDA is the active device. On Ampere+ with shallow MLPs (10-15 small kernels per forward), CUDA
+        # graphs collapse a 50-150 µs kernel-launch tail into one ~10 µs replay -- published 1.5x-3x end-to-end predict gain (kumo.ai, vLLM, NVIDIA blog). Tail batch
+        # (size != cached key) automatically falls back to eager forward via dict-miss.
         self._cuda_graph_predict_cache: dict = {}
 
-        # F-39: torch.compile(reduce-overhead) predict cache.
-        # Per Agent A research, ``mode="reduce-overhead"`` enables CUDA
-        # graph trees + Inductor fusion automatically, strictly more
-        # powerful than the F-38 manual CUDA-graph path (Inductor fuses
-        # BN+act+Dropout chains in addition to graph capture). Env-gated
-        # via MLFRAME_TORCH_COMPILE_PREDICT=1; when both this and F-38
-        # are enabled, F-39 wins (single _compiled_predict_fn for all
-        # shapes via dynamic=False + lazy compile per shape). Compile
-        # latency on first call is 1-5s; amortised over 100+ predict
-        # calls in a typical suite.
+        # F-39: torch.compile(reduce-overhead) predict cache. Per Agent A research, ``mode="reduce-overhead"`` enables CUDA graph trees + Inductor fusion automatically,
+        # strictly more powerful than the F-38 manual CUDA-graph path (Inductor fuses BN+act+Dropout chains in addition to graph capture). Env-gated via
+        # MLFRAME_TORCH_COMPILE_PREDICT=1; when both this and F-38 are enabled, F-39 wins (single _compiled_predict_fn for all shapes via dynamic=False + lazy compile per
+        # shape). Compile latency on first call is 1-5s; amortised over 100+ predict calls in a typical suite.
         self._compiled_predict_fn = None
         self._compile_predict_failed = False
 
@@ -183,25 +166,19 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
         else:
             logger.debug("Network lacks 'example_input_array'; ONNX export may require manual input")
 
-    # F-38/F-39 follow-up: the CUDA-graph predict cache holds torch.cuda.CUDAGraph
-    # handles + GPU-resident static buffers, and the torch.compile predict cache
-    # holds a Dynamo ConfigModuleInstance. Both are non-picklable and exist only
-    # as runtime fast-path acceleration -- drop them on serialise so save_load /
-    # stdlib pickle bundles round-trip cleanly. The next predict_step on the
-    # restored object lazily re-captures the graph or re-compiles the path.
+    # F-38/F-39 follow-up: the CUDA-graph predict cache holds torch.cuda.CUDAGraph handles + GPU-resident static buffers, and the torch.compile predict cache holds a
+    # Dynamo ConfigModuleInstance. Both are non-picklable and exist only as runtime fast-path acceleration -- drop them on serialise so save_load / stdlib pickle
+    # bundles round-trip cleanly. The next predict_step on the restored object lazily re-captures the graph or re-compiles the path.
     def __getstate__(self):
         state = self.__dict__.copy()
         state["_cuda_graph_predict_cache"] = {}
         state["_compiled_predict_fn"] = None
         state["_compile_predict_failed"] = False
-        # self.optimizer holds the optimizer CLASS (e.g. torch.optim.AdamW), used only in
-        # configure_optimizers (training). dill pickles this class BY VALUE, descending into
-        # Optimizer.zero_grad which torch wraps with @torch._dynamo.disable -- that closure
-        # captures torch._dynamo.config (a ConfigModuleInstance), so bare dill.dumps raised
-        # "cannot pickle 'ConfigModuleInstance' object" even though the predict caches were
-        # already nulled (the class is reached via the Trainer back-ref, bypassing the live
-        # network's getstate). Serialise it as an importable (module, qualname) reference and
-        # rebuild the class lazily in __setstate__; predictions are unaffected.
+        # self.optimizer holds the optimizer CLASS (e.g. torch.optim.AdamW), used only in configure_optimizers (training). dill pickles this class BY VALUE, descending
+        # into Optimizer.zero_grad which torch wraps with @torch._dynamo.disable -- that closure captures torch._dynamo.config (a ConfigModuleInstance), so bare
+        # dill.dumps raised "cannot pickle 'ConfigModuleInstance' object" even though the predict caches were already nulled (the class is reached via the Trainer
+        # back-ref, bypassing the live network's getstate). Serialise it as an importable (module, qualname) reference and rebuild the class lazily in __setstate__;
+        # predictions are unaffected.
         _opt = state.get("optimizer")
         if isinstance(_opt, type):
             state["optimizer"] = ("__optimizer_class_ref__", _opt.__module__, _opt.__qualname__)
@@ -257,12 +234,9 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
         self._current_batch_idx = batch_idx
         features, labels, sample_weight = self._unpack_batch(batch)
 
-        # F-68: Mixup augmentation. When enabled, mix features
-        # and targets BEFORE the forward pass; loss is computed against
-        # the interpolated targets (regression / multilabel) or as a
-        # convex combination of two single-target losses (classification).
-        # Off by default; ``use_mixup=True`` opts in. See _mixup.py for
-        # algorithmic detail + sample-weight semantics caveat.
+        # F-68: Mixup augmentation. When enabled, mix features and targets BEFORE the forward pass; loss is computed against the interpolated targets (regression /
+        # multilabel) or as a convex combination of two single-target losses (classification). Off by default; ``use_mixup=True`` opts in. See _mixup.py for algorithmic
+        # detail + sample-weight semantics caveat.
         _mixup_active = self.hparams.use_mixup and self.training and features.shape[0] >= 2
         if _mixup_active:
             from .._mixup import mixup_batch
@@ -273,14 +247,10 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
 
         raw_predictions = self(features)
 
-        # Align prediction and label rank for loss. Pre-fix this squeezed
-        # any (N, 1) prediction unconditionally; if the caller passed
-        # y of shape (N, 1) (a common pandas / 2-D DataFrame pattern for a
-        # single regression target) MSELoss received pred=(N,) and label=(N, 1)
-        # which broadcasts to an (N, N) tensor -- catastrophic loss shape,
-        # silently destroyed training (R^2 hit -0.0001). Squeeze ONLY when
-        # the label is 1-D; if the label keeps the trailing-1 dim, keep the
-        # prediction in matching shape.
+        # Align prediction and label rank for loss. Pre-fix this squeezed any (N, 1) prediction unconditionally; if the caller passed y of shape (N, 1) (a common pandas /
+        # 2-D DataFrame pattern for a single regression target) MSELoss received pred=(N,) and label=(N, 1) which broadcasts to an (N, N) tensor -- catastrophic loss
+        # shape, silently destroyed training (R^2 hit -0.0001). Squeeze ONLY when the label is 1-D; if the label keeps the trailing-1 dim, keep the prediction in matching
+        # shape.
         if raw_predictions.ndim == 2 and raw_predictions.shape[1] == 1 and labels.ndim == 1:
             raw_predictions_for_loss = raw_predictions.squeeze(1)
         else:
@@ -318,19 +288,13 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
             loss = self._compute_weighted_loss(raw_predictions_for_loss, labels, sample_weight)
 
         if self.hparams.l1_alpha > 0:
-            # F-07: exclude normalisation-layer parameters from
-            # the L1 sum. ``self.network.parameters()`` includes BN / LN /
-            # GN gamma + beta; penalising those drives gamma toward zero
-            # and effectively kills the normalisation layer (gamma=0 means
-            # the layer output is just the bias). Standard practice (same
-            # convention PyTorch's decoupled weight-decay in AdamW uses):
-            # L1 on Linear weights, NOT on normalisation gamma/beta.
-            # Bench: identifying excluded param ids via id() costs O(M)
-            # per training_step where M is module count; for typical 3-10
-            # layer MLPs the overhead is sub-microsecond per step. Cache
-            # the set on first call to avoid the rebuild.
-            # Rebuilt per step, not cached: id() values are process-specific, and a cache pickled with the model pointed at
-            # stale ids after a load, so the norm weights were L1-penalised again (audit 39-F67). The module count is small.
+            # F-07: exclude normalisation-layer parameters from the L1 sum. ``self.network.parameters()`` includes BN / LN / GN gamma + beta; penalising those drives gamma
+            # toward zero and effectively kills the normalisation layer (gamma=0 means the layer output is just the bias). Standard practice (same convention PyTorch's
+            # decoupled weight-decay in AdamW uses):
+            # L1 on Linear weights, NOT on normalisation gamma/beta. Bench: identifying excluded param ids via id() costs O(M) per training_step where M is module count; for
+            # typical 3-10 layer MLPs the overhead is sub-microsecond per step. Cache the set on first call to avoid the rebuild. Rebuilt per step, not cached: id() values
+            # are process-specific, and a cache pickled with the model pointed at stale ids after a load, so the norm weights were L1-penalised again (audit 39-F67). The
+            # module count is small.
             _NORM_MODS = (
                 torch.nn.BatchNorm1d,
                 torch.nn.BatchNorm2d,
@@ -342,9 +306,8 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
                 torch.nn.InstanceNorm3d,
             )
             _l1_excluded = {id(p) for module in self.network.modules() if isinstance(module, _NORM_MODS) for p in module.parameters(recurse=False)}
-            # Python sum() forces a host-side reduction per parameter tensor,
-            # so each .abs().sum() implicitly syncs the GPU. Stack the per-
-            # tensor scalars first and sum once on-device to amortise the sync.
+            # Python sum() forces a host-side reduction per parameter tensor, so each .abs().sum() implicitly syncs the GPU. Stack the per-tensor scalars first and sum once
+            # on-device to amortise the sync.
             _abs_sums = [p.abs().sum().unsqueeze(0) for p in self.network.parameters() if id(p) not in _l1_excluded]
             l1_norm = torch.cat(_abs_sums).sum() if _abs_sums else torch.tensor(0.0, device=loss.device)
             loss = loss + self.hparams.l1_alpha * l1_norm
@@ -391,9 +354,8 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
 
         raw_predictions = self(features)
 
-        # Mirror the training_step rank-align fix: squeeze only when label is 1-D.
-        # 2-D y of shape (N, 1) MUST keep the trailing dim so MSELoss doesn't
-        # broadcast pred=(N,) against label=(N, 1) to an (N, N) tensor.
+        # Mirror the training_step rank-align fix: squeeze only when label is 1-D. 2-D y of shape (N, 1) MUST keep the trailing dim so MSELoss doesn't broadcast pred=(N,)
+        # against label=(N, 1) to an (N, N) tensor.
         if raw_predictions.ndim == 2 and raw_predictions.shape[1] == 1 and labels.ndim == 1:
             raw_predictions_for_loss = raw_predictions.squeeze(1)
         else:
@@ -438,14 +400,12 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
         #     kernel vs N per-param launches. Free on CUDA (PyTorch
         #     falls back silently if the gather is impossible); irrelevant
         #     on CPU. Bench (PyTorch 2.x): 1.3-2x optimizer step time.
-        # Both defaults are conservative: only applied for AdamW / Adam,
-        # and only when the caller hasn't already specified them.
+        # Both defaults are conservative: only applied for AdamW / Adam, and only when the caller hasn't already specified them.
         _opt_name = getattr(self.optimizer, "__name__", "")
         if _opt_name in ("AdamW", "Adam"):
             optimizer_kwargs.setdefault("betas", (0.9, 0.95))
-            # fused=True requires (a) CUDA params and (b) supported float
-            # dtype. Probe param-side rather than just torch.cuda.is_available()
-            # because the user may have forced CPU via accelerator='cpu'.
+            # fused=True requires (a) CUDA params and (b) supported float dtype. Probe param-side rather than just torch.cuda.is_available() because the user may have forced
+            # CPU via accelerator='cpu'.
             try:
                 _any_cuda = any(p.is_cuda for p in self.parameters())
             except Exception as e:
@@ -465,12 +425,8 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
 
         optimizer = self.optimizer(self.parameters(), **optimizer_kwargs)
 
-        # F-62: Lookahead meta-optimizer wrap. Zhang 2019
-        # arxiv.org/abs/1907.08610 -- +0.4-0.6% on tabular MLP per
-        # RealMLP-TD 2024 ablations. Wraps the base optimizer; the
-        # scheduler attaches to the Lookahead wrapper which forwards
-        # state/param_groups so Lightning's scheduler-bind code works
-        # transparently.
+        # F-62: Lookahead meta-optimizer wrap. Zhang 2019 arxiv.org/abs/1907.08610 -- +0.4-0.6% on tabular MLP per RealMLP-TD 2024 ablations. Wraps the base optimizer;
+        # the scheduler attaches to the Lookahead wrapper which forwards state/param_groups so Lightning's scheduler-bind code works transparently.
         if self.hparams.use_lookahead:
             from .._lookahead_optimizer import wrap_with_lookahead
             optimizer = wrap_with_lookahead(
@@ -486,12 +442,9 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
                 self.hparams.lookahead_alpha,
             )
 
-        # F-63: Sharpness-Aware Minimization (Foret 2020
-        # arxiv 2010.01412). 2x training cost per step (extra forward +
-        # backward at the ascent-perturbed weights); +0.3-0.7% on tabular
-        # MLP per Yandex 2025 ablations, +0.8-1.5% on ImageNet. Composes
-        # with Lookahead (SAM wraps the Lookahead-wrapped base; both
-        # forward state/param_groups through). Adaptive SAM (Kwon 2021)
+        # F-63: Sharpness-Aware Minimization (Foret 2020 arxiv 2010.01412). 2x training cost per step (extra forward + backward at the ascent-perturbed weights);
+        # +0.3-0.7% on tabular MLP per Yandex 2025 ablations, +0.8-1.5% on ImageNet. Composes with Lookahead (SAM wraps the Lookahead-wrapped base; both forward
+        # state/param_groups through). Adaptive SAM (Kwon 2021)
         # scales perturbations by |theta|; opt-in via sam_adaptive=True.
         if self.hparams.use_sam:
             from .._sam_optimizer import SAM
@@ -554,15 +507,10 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
 
     def on_train_end(self) -> None:
         """Load best model weights after training completes."""
-        # F-B fix (audit follow-up): if the optimizer is a
-        # Lookahead wrapper (F-62), commit slow weights to fast BEFORE
-        # any checkpoint reload. Lookahead's per-cycle sync leaves
-        # fast = slow only on k-th steps; if training stopped on a
-        # non-k-th step the live params still hold fast (the exploration
-        # head). Per Zhang 2019 evaluation uses slow, so force the
-        # commitment here. Safe under EMA/SWA: those callbacks have
-        # already swapped their averaged weights into the model by
-        # on_train_end; the Lookahead anchor sat alongside them.
+        # F-B fix (audit follow-up): if the optimizer is a Lookahead wrapper (F-62), commit slow weights to fast BEFORE any checkpoint reload. Lookahead's per-cycle sync
+        # leaves fast = slow only on k-th steps; if training stopped on a non-k-th step the live params still hold fast (the exploration head). Per Zhang 2019 evaluation
+        # uses slow, so force the commitment here. Safe under EMA/SWA: those callbacks have already swapped their averaged weights into the model by on_train_end; the
+        # Lookahead anchor sat alongside them.
         try:
             from .._lookahead_optimizer import Lookahead
             opts = self.optimizers()
@@ -574,9 +522,7 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
         except Exception as _lh_err:  # best-effort: predictions use the fast weights when the Lookahead commit fails
             logger.warning("F-B: Lookahead commit_slow_to_fast failed; predictions use the fast weights (%s)", _lh_err, exc_info=True)
 
-        # F-D fix: invalidate predict caches before reloading checkpoint
-        # so the next predict() doesn't replay a graph captured under
-        # the pre-load weights.
+        # F-D fix: invalidate predict caches before reloading checkpoint so the next predict() doesn't replay a graph captured under the pre-load weights.
         self._invalidate_predict_caches()
 
         if not self.hparams.load_best_weights_on_train_end:
@@ -614,12 +560,9 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
                 return
 
             missing, unexpected = self.load_state_dict(checkpoint["state_dict"], strict=False)
-            # F-D second invalidation: load_state_dict default semantics
-            # copy weights INTO existing tensors (storage preserved), so
-            # captured graph stays valid. But under assign=True semantics
-            # (PyTorch >=2.x option some versions of Lightning use) the
-            # storage CHANGES. Clear again to be safe; cost is one
-            # capture re-warmup on the next predict.
+            # F-D second invalidation: load_state_dict default semantics copy weights INTO existing tensors (storage preserved), so captured graph stays valid. But under
+            # assign=True semantics (PyTorch >=2.x option some versions of Lightning use) the storage CHANGES. Clear again to be safe; cost is one capture re-warmup on the
+            # next predict.
             self._invalidate_predict_caches()
 
             if missing:

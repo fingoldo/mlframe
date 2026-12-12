@@ -46,8 +46,7 @@ def test_multiclass_calib_target_raises_instead_of_silently_misfitting():
 
 
 def test_degenerate_single_class_calib_target_raises_clear_error():
-    """P1-2: a single-class calib_target must raise our own clear diagnostic, not a third-party
-    stack trace deep inside sklearn/netcal fit()."""
+    """P1-2: a single-class calib_target must raise our own clear diagnostic, not a third-party stack trace deep inside sklearn/netcal fit()."""
     from mlframe.calibration.post import compare_postcalibrators, named_calibrator
     from sklearn.isotonic import IsotonicRegression
 

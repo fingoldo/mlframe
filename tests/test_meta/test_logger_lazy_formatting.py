@@ -1,27 +1,20 @@
-"""H1 — meta-test that ``logger.info(...)`` / ``logger.debug(...)`` etc.
-calls don't pre-format their messages with f-strings or ``%`` /
-``.format()``.
+"""H1 — meta-test that ``logger.info(...)`` / ``logger.debug(...)`` etc. calls don't pre-format their messages with f-strings or ``%`` / ``.format()``.
 
 The standard library's ``logging`` API supports lazy-formatting via::
 
     logger.info("processed %d rows in %.2fs", n, elapsed)
 
-The format string + args are only stitched together when the log
-record actually gets emitted — which lets disabled levels skip the
+The format string + args are only stitched together when the log record actually gets emitted — which lets disabled levels skip the
 work entirely. f-string-style formatting::
 
     logger.info(f"processed {n} rows in {elapsed:.2f}s")
 
 forces the format every call site, even when the level is disabled.
 
-For DEBUG / INFO calls in hot paths, this measurably slows things down
-(repeated millions of times per training run, each call building a
-string that's then thrown away). It's also harder to scrub from
-structured-log pipelines because the formatted-already string can't
-be re-templated.
+For DEBUG / INFO calls in hot paths, this measurably slows things down (repeated millions of times per training run, each call building a string that's then
+thrown away). It's also harder to scrub from structured-log pipelines because the formatted-already string can't be re-templated.
 
-Snapshot-style. Baseline locks current state; new f-string log calls
-fail unless added to baseline via ``--refresh-logger-baseline``.
+Snapshot-style. Baseline locks current state; new f-string log calls fail unless added to baseline via ``--refresh-logger-baseline``.
 """
 
 from __future__ import annotations
@@ -60,8 +53,7 @@ def _is_logger_call(call: ast.Call) -> bool:
         return False
     if func.attr not in _AUDITED_METHODS:
         return False
-    # Must be ``X.<method>`` where X is some Name (typically ``logger``
-    # or ``logging``) — heuristic, but typical-pyutilz calls look this way.
+    # Must be ``X.<method>`` where X is some Name (typically ``logger`` or ``logging``) — heuristic, but typical-pyutilz calls look this way.
     return isinstance(func.value, (ast.Name, ast.Attribute))
 
 

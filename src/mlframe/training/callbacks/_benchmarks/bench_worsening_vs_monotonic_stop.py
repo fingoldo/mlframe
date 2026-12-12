@@ -9,9 +9,8 @@ only thing that varies is WHERE each rule stops (training is identical -> a fair
                            strict improvement-over-prev.
   * new_monotonic(N)  -- MonotonicDeclineStopper: fixed N consecutive STRICT declines, plateau/bounce RESETS.
 
-For each rule we read the HONEST TEST metric at the stopped iteration and compare to the oracle (test
-metric at the val-argbest iteration). The winner is the rule whose stop gives test closest to the oracle
-(accuracy first), tie-broken by EARLIER stop (fewer trees = cheaper + less overfit). Also reports whether
+For each rule we read the HONEST TEST metric at the stopped iteration and compare to the oracle (test metric at the val-argbest iteration). The winner is the
+rule whose stop gives test closest to the oracle (accuracy first), tie-broken by EARLIER stop (fewer trees = cheaper + less overfit). Also reports whether
 old_worsening ever fires before patience (settles the "effectively never fires" claim empirically).
 
 Run: CUDA_VISIBLE_DEVICES="" python -m mlframe.training.callbacks._benchmarks.bench_worsening_vs_monotonic_stop

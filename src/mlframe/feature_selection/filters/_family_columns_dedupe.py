@@ -108,7 +108,8 @@ def _same_partition_dispatch(cols: np.ndarray, rep: np.ndarray, n_codes: int) ->
 def unique_columns(cols: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(keep, inverse)``: ``keep`` holds the first row of each group of rows inducing the same partition (in order of first appearance), ``inverse[j]`` is the position in ``keep`` of row ``j``'s group.
 
-    ``None`` when every row has its own partition, a hash collision makes the grouping unsafe, or ``cols`` holds a negative code (codes must be non-negative)."""
+    ``None`` when every row has its own partition, a hash collision makes the grouping unsafe, or ``cols`` holds a negative code (codes must be non-negative).
+    """
     k = int(cols.shape[0])
     if k < 2:
         return None

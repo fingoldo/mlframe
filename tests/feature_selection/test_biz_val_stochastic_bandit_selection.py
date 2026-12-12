@@ -1,11 +1,9 @@
 """biz_value test for ``feature_selection.stochastic_bandit_selection.stochastic_bandit_selection``.
 
 Source: 2nd_mercedes-benz-greener-manufacturing.md -- adaptive-weighted random-subset feature search, features
-that consistently beat a moving-average CV baseline get their sampling weight increased (and eventually
-locked in), features that consistently lose get down-weighted. This is a STOCHASTIC search, so a single-seed
-comparison against a plain (non-adaptive) random-subset search at the same epoch budget is noisy -- the
-correct, honest validation is a MULTI-SEED AVERAGE (does the adaptive weighting help on average, not does it
-win every single run).
+that consistently beat a moving-average CV baseline get their sampling weight increased (and eventually locked in), features that consistently lose get
+down-weighted. This is a STOCHASTIC search, so a single-seed comparison against a plain (non-adaptive) random-subset search at the same epoch budget is noisy --
+the correct, honest validation is a MULTI-SEED AVERAGE (does the adaptive weighting help on average, not does it win every single run).
 """
 
 from __future__ import annotations
@@ -76,9 +74,8 @@ def test_biz_val_bandit_selection_beats_plain_random_search_on_average():
 
 
 def _make_mixed_signal_regression(n: int, n_strong: int, n_weak: int, n_noise: int, seed: int):
-    """A signal pool with a few strong features (lock in almost every seed) and several weak-but-real ones
-    (lock in only on some seeds within a short epoch budget), among a large noise pool -- the exact regime
-    where a single bandit run's locked-in "top_feats" pool is itself a noisy sample of the true signal set.
+    """A signal pool with a few strong features (lock in almost every seed) and several weak-but-real ones (lock in only on some seeds within a short epoch budget),
+    among a large noise pool -- the exact regime where a single bandit run's locked-in "top_feats" pool is itself a noisy sample of the true signal set.
     """
     rng = np.random.default_rng(seed)
     n_signal = n_strong + n_weak

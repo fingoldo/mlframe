@@ -219,7 +219,8 @@ def lowrank_directions(xp: Any, Sigma: Any, D: Any, w: Any, k: int) -> "Any | No
     trace-ridged ``Sigma``, scaled as ``eigh(M, Sigma_r)`` scales them (``v' Sigma_r v = 1``); ``None`` when degenerate or when ``k`` exceeds the positive eigenvalues.
 
     ``M`` has rank at most ``H``, so with ``C = diag(sqrt(w)) D`` and ``Y = Sigma_r^-1 C'`` the positive eigenvalues are those of the ``(H, H)`` matrix ``B = C Y``
-    and ``v = Y u / sqrt(lambda)``: one Cholesky factorization and ``H`` solves instead of the generalized ``(p, p)`` eigendecomposition. ``xp`` is numpy or cupy."""
+    and ``v = Y u / sqrt(lambda)``: one Cholesky factorization and ``H`` solves instead of the generalized ``(p, p)`` eigendecomposition. ``xp`` is numpy or cupy.
+    """
     p = int(Sigma.shape[0])
     trace = float(xp.trace(Sigma))
     if trace <= 1e-12:
@@ -303,7 +304,8 @@ def sir_fit_dev_crit_v2(X: Any, slice_ids: Any, n_directions: int, chunk_rows: i
     p=1000, compute-bound), with the host upload of all of ``X`` before either. Here each chunk is centred at its own mean and only the upper triangle of its product is
     formed (``cublas syrk``: half the flops); the chunk moments are combined exactly (Chan: ``n Sigma = sum_c [Xc' Xc - n_c d_c d_c'] + sum_c n_c (m_c - m)(m_c - m)'``,
     ``d_c`` the float32 rounding of the chunk mean). A host chunk goes up on its own stream into one of two device buffers while the compute stream works on the other.
-    A column-major host ``X`` (``to_numpy`` of a frame) is read as row-major chunks of ``X'``, whose copies are contiguous runs, and ``syrk`` takes them untransposed."""
+    A column-major host ``X`` (``to_numpy`` of a frame) is read as row-major chunks of ``X'``, whose copies are contiguous runs, and ``syrk`` takes them untransposed.
+    """
     cp = _cupy()
     if cp is None:
         return None

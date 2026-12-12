@@ -1,8 +1,7 @@
 """Regression report on quantile-regression (N, K) predictions scored against a single-column target.
 
-The dummy-baseline report for a quantile target handed (N, K) per-alpha predictions with a 1-D target to
-``report_regression_model_perf``, which fed them to the 1-D MAE kernel and died with a numba TypingError
-(``abs(array(float64, 1d, C))``), so every quantile run lost its pre-training floor report.
+The dummy-baseline report for a quantile target handed (N, K) per-alpha predictions with a 1-D target to ``report_regression_model_perf``, which fed them to the
+1-D MAE kernel and died with a numba TypingError (``abs(array(float64, 1d, C))``), so every quantile run lost its pre-training floor report.
 """
 from __future__ import annotations
 

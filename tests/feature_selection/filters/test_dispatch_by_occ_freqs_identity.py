@@ -1,9 +1,7 @@
 """Regression: the analytic-gate occupied-y-class count in
-``_dispatch_batch_mi_with_noise_gate`` is derived from ``np.count_nonzero(freqs_y)``
-(O(nbins)) instead of ``np.unique(classes_y).size`` (O(n log n)). The two must be
-identical for every valid ``freqs_y`` = bincount(classes_y)/total, including
-distributions with absent (gap) labels -- otherwise the analytic-null applicability
-check would see a wrong df and change which candidates the gate keeps.
+``_dispatch_batch_mi_with_noise_gate`` is derived from ``np.count_nonzero(freqs_y)`` (O(nbins)) instead of ``np.unique(classes_y).size`` (O(n log n)). The two
+must be identical for every valid ``freqs_y`` = bincount(classes_y)/total, including distributions with absent (gap) labels -- otherwise the analytic-null
+applicability check would see a wrong df and change which candidates the gate keeps.
 """
 
 from __future__ import annotations

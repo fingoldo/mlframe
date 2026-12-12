@@ -165,9 +165,8 @@ def test_wired_on_passes_frames_and_target_to_apply(monkeypatch):
 
 
 def test_sample_weight_kwarg_accepted_today():
-    """The helper accepts ``sample_weight`` and threads it through to ``feature_handling_apply``
-    (TRAINING_FEATURE_HANDLING_TARGETS-2). With a text-only FHC (no target-encoder handlers) the weight
-    is simply unused by any handler in the chain, so this just confirms the call still succeeds.
+    """The helper accepts ``sample_weight`` and threads it through to ``feature_handling_apply`` (TRAINING_FEATURE_HANDLING_TARGETS-2). With a text-only FHC (no
+    target-encoder handlers) the weight is simply unused by any handler in the chain, so this just confirms the call still succeeds.
     """
     from mlframe.training.feature_handling import tfidf_only
 

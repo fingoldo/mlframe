@@ -6,8 +6,7 @@ Before treating that as real, confirm it is not a single-split fluke and place i
 
 Variants on madelon x 3 split-seeds:
   all, mrmr_fe (collapse ref), hybrid (production winner), tree_top20, tree_top20+cooccur_fe.
-Report mean +/- std AUC + n. KILL the finding if tree variants do NOT robustly beat mrmr_fe, or are not
-competitive with the hybrid, across seeds.
+Report mean +/- std AUC + n. KILL the finding if tree variants do NOT robustly beat mrmr_fe, or are not competitive with the hybrid, across seeds.
 """
 from __future__ import annotations
 import os, sys, time

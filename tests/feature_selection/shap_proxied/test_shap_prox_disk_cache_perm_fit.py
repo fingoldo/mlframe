@@ -1,20 +1,15 @@
 """iter82 cache wiring tests for ``_permutation_importance_ranking`` (stage 2a of refine).
 
-iter80/81 cached every honest-loss retrain inside ShapProxiedFS via the disk cache. The single
-remaining heavy fit was the booster trained inside ``_permutation_importance_ranking`` -- it does
-NOT go through ``_honest_loss`` (it owns its own predict-on-shuffled loop), so iter81's wiring
-missed it. iter82 caches the FITTED BOOSTER (Option A) under a key that depends on (X_tr summary,
-y_tr summary, sorted cols, template params, n_estimators_cap, template_id) -- everything that
-determines the fit. The permutation seed is intentionally NOT in the key (it affects only the
-post-fit shuffle predicts).
+iter80/81 cached every honest-loss retrain inside ShapProxiedFS via the disk cache. The single remaining heavy fit was the booster trained inside
+``_permutation_importance_ranking`` -- it does NOT go through ``_honest_loss`` (it owns its own predict-on-shuffled loop), so iter81's wiring missed it. iter82
+caches the FITTED BOOSTER (Option A) under a key that depends on (X_tr summary, y_tr summary, sorted cols, template params, n_estimators_cap, template_id) --
+everything that determines the fit. The permutation seed is intentionally NOT in the key (it affects only the post-fit shuffle predicts).
 
 Coverage:
   1. Default ``disk_cache=None`` -> permutation-importance behaviour bit-identical vs uncached.
-  2. Cache hit at the fit step: second call with the same cache_dir returns bit-identical
-     (base_loss, importances) and writes a ``perm_imp_fit_*`` entry to disk.
-  3. ``within_cluster_refine`` two-fit pattern produces bit-identical refined subset across
-     cold/warm and writes BOTH ``honest_loss_*`` (iter81) and ``perm_imp_fit_*`` (iter82) entries
-     into the shared cache_dir.
+  2. Cache hit at the fit step: second call with the same cache_dir returns bit-identical (base_loss, importances) and writes a ``perm_imp_fit_*`` entry to disk.
+  3. ``within_cluster_refine`` two-fit pattern produces bit-identical refined subset across cold/warm and writes BOTH ``honest_loss_*`` (iter81) and
+     ``perm_imp_fit_*`` (iter82) entries into the shared cache_dir.
 """
 
 from __future__ import annotations
@@ -86,9 +81,8 @@ def test_permutation_importance_default_no_cache_identical():
 
 
 def test_permutation_importance_cache_hit_identical_and_writes_entry(tmp_path: Path):
-    """A second ranking call with a shared ``disk_cache`` reuses the fitted booster pickle and
-    produces bit-identical (base_loss, importances). The first call writes a ``perm_imp_fit_*``
-    entry into the cache_dir; the second call hits it (its ``misses`` counter does not advance)."""
+    """A second ranking call with a shared ``disk_cache`` reuses the fitted booster pickle and produces bit-identical (base_loss, importances). The first call writes a
+    ``perm_imp_fit_*`` entry into the cache_dir; the second call hits it (its ``misses`` counter does not advance)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import _permutation_importance_ranking
     from mlframe.utils.disk_cache import DiskCache
@@ -148,9 +142,8 @@ def test_permutation_importance_cache_hit_identical_and_writes_entry(tmp_path: P
 
 
 def test_within_cluster_refine_two_fit_cache_writes_perm_fit_and_honest_loss(tmp_path: Path):
-    """End-to-end within_cluster_refine two-fit pattern: the cache_dir accumulates BOTH the iter81
-    ``honest_loss_*`` entries (per-trial losses) AND the iter82 ``perm_imp_fit_*`` entries (stage-2a
-    fitted booster). The warm second call returns a bit-identical refined subset."""
+    """End-to-end within_cluster_refine two-fit pattern: the cache_dir accumulates BOTH the iter81 ``honest_loss_*`` entries (per-trial losses) AND the iter82
+    ``perm_imp_fit_*`` entries (stage-2a fitted booster). The warm second call returns a bit-identical refined subset."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import within_cluster_refine
 

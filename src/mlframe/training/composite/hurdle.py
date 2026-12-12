@@ -2,17 +2,15 @@
 
 Why this exists
 ---------------
-Many business targets are a point mass at zero plus a heavy-tailed positive part: an amount that is 0 when nothing
-happened (no hire, no purchase, no claim) and a skewed magnitude when something did. A production run modelled one
-such target -- ``target_total_charge``, median 0, ~71% of rows exactly zero, excess kurtosis 2415 -- with a single
-regressor and with log / cbrt composite targets. The composites COLLAPSED:
+Many business targets are a point mass at zero plus a heavy-tailed positive part: an amount that is 0 when nothing happened (no hire, no purchase, no claim) and
+a skewed magnitude when something did. A production run modelled one such target -- ``target_total_charge``, median 0, ~71% of rows exactly zero, excess
+kurtosis 2415 -- with a single regressor and with log / cbrt composite targets. The composites COLLAPSED:
 
     [regression-collapse-sensor:std-collapse] ... target_total_charge-logY  pred_std=6.44 (1.8% of target_std=349)
 
-A log transform over a target that is mostly an exact zero maps the whole mass onto one point, the model predicts
-near it for most rows, and the convex inverse squeezes the spread away. The same run trained the matching event
-target (``target_total_hired_above_1``, test ROC AUC 0.81) separately -- the first half of a hurdle model was already
-there, unused.
+A log transform over a target that is mostly an exact zero maps the whole mass onto one point, the model predicts near it for most rows, and the convex inverse
+squeezes the spread away. The same run trained the matching event target (``target_total_hired_above_1``, test ROC AUC 0.81) separately -- the first half of a
+hurdle model was already there, unused.
 
 The decomposition
 -----------------
@@ -41,10 +39,9 @@ reliable win is over the transform-based composites, whose failure it removes.
 
 Magnitude target and back-transform correction
 ----------------------------------------------
-``magnitude_target="log"`` (default) fits the magnitude model on ``log(y - zero_value)`` and inverts with a smearing
-factor, because ``exp(E[log y]) < E[y]``. It beat ``"raw"`` in all 8 measured cells, by a margin growing with tail
-weight (+0.01 R2 at sigma 0.3, +0.08 at sigma 1.8), and ``"raw"`` went NEGATIVE (R2 -0.06) at sigma 1.8. ``"log"``
-needs every event magnitude above ``zero_value``; otherwise the fit falls back to ``"raw"`` and says so.
+``magnitude_target="log"`` (default) fits the magnitude model on ``log(y - zero_value)`` and inverts with a smearing factor, because ``exp(E[log y]) < E[y]``.
+It beat ``"raw"`` in all 8 measured cells, by a margin growing with tail weight (+0.01 R2 at sigma 0.3, +0.08 at sigma 1.8), and ``"raw"`` went NEGATIVE (R2
+-0.06) at sigma 1.8. ``"log"`` needs every event magnitude above ``zero_value``; otherwise the fit falls back to ``"raw"`` and says so.
 
 ``smearing`` picks the factor, and no single choice wins both objectives a caller might hold:
 
@@ -57,14 +54,12 @@ needs every event magnitude above ``zero_value``; otherwise the fit falls back t
    1.8      0.0061 / -77.8%         0.0150 / -46.6%        -0.0166 / +29.0%
 =========  ======================  =====================  ======================
 
-"total" is ``sum(pred) / sum(y) - 1``: the bias of the predicted TOTAL. ``"insample"`` (Duan's estimator on the
-training residuals) is best-or-within-noise on per-row R2 everywhere and never negative, and costs no extra fits --
-it is the default because R2 / RMSE is what the suite reports and ranks by. Its in-sample residuals are shrunk by
-the booster's own fit, so it UNDER-states the true factor and the predicted total runs low on heavy tails. When the
-aggregate matters more than the per-row error (forecasting total revenue across jobs), use ``"oof"``: K-fold
-held-out residuals estimate the factor correctly, which makes light-tailed totals essentially unbiased, at the cost
-of ``smearing_cv`` extra magnitude fits and worse per-row R2 on very heavy tails. ``"none"`` loses on both and exists
-only for comparison.
+"total" is ``sum(pred) / sum(y) - 1``: the bias of the predicted TOTAL. ``"insample"`` (Duan's estimator on the training residuals) is best-or-within-noise on
+per-row R2 everywhere and never negative, and costs no extra fits -- it is the default because R2 / RMSE is what the suite reports and ranks by. Its in-sample
+residuals are shrunk by the booster's own fit, so it UNDER-states the true factor and the predicted total runs low on heavy tails. When the aggregate matters
+more than the per-row error (forecasting total revenue across jobs), use ``"oof"``: K-fold held-out residuals estimate the factor correctly, which makes
+light-tailed totals essentially unbiased, at the cost of ``smearing_cv`` extra magnitude fits and worse per-row R2 on very heavy tails. ``"none"`` loses on both
+and exists only for comparison.
 """
 from __future__ import annotations
 
@@ -125,8 +120,7 @@ class HurdleRegressor(RegressorMixin, BaseEstimator):
         sklearn-compatible classifier prototype with ``predict_proba``, fit on EVERY row against ``y != zero_value``.
         ``None`` uses ``HistGradientBoostingClassifier`` (native NaN handling, no extra dependency).
     regressor
-        sklearn-compatible regressor prototype fit on the EVENT rows only. ``None`` uses
-        ``HistGradientBoostingRegressor``.
+        sklearn-compatible regressor prototype fit on the EVENT rows only. ``None`` uses ``HistGradientBoostingRegressor``.
     zero_value
         The point mass that means "no event". Default ``0.0``.
     magnitude_target
@@ -140,18 +134,16 @@ class HurdleRegressor(RegressorMixin, BaseEstimator):
     random_state
         Seed for the ``smearing="oof"`` fold shuffle.
     below_zero
-        What a row below ``zero_value`` is: ``"event"`` (default) keeps it an event, which forces
-        ``magnitude_target="log"`` down to ``"raw"``; ``"no_event"`` counts it as the point mass. The zero-inflation
-        dispatch uses ``"no_event"`` for a target with a sliver below the atom (refunds of a few cents under a 74% point
-        mass at 0), so a handful of rows neither blocks the hurdle nor costs the magnitude model its log scale.
+        What a row below ``zero_value`` is: ``"event"`` (default) keeps it an event, which forces ``magnitude_target="log"`` down to ``"raw"``; ``"no_event"`` counts it
+        as the point mass. The zero-inflation dispatch uses ``"no_event"`` for a target with a sliver below the atom (refunds of a few cents under a 74% point mass at
+        0), so a handful of rows neither blocks the hurdle nor costs the magnitude model its log scale.
 
     Attributes
     ----------
     classifier_, regressor_
         Fitted clones; ``None`` when the training data made that half unnecessary (no events, or no non-events).
     magnitude_target_
-        The magnitude target actually used -- ``"raw"`` when ``"log"`` was requested but some event magnitude was not
-        above ``zero_value``.
+        The magnitude target actually used -- ``"raw"`` when ``"log"`` was requested but some event magnitude was not above ``zero_value``.
     smearing_factor_
         Multiplier applied to ``exp(prediction)`` under ``magnitude_target_="log"``; ``1.0`` otherwise.
     event_rate_

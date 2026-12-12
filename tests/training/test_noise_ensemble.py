@@ -39,9 +39,8 @@ def test_picklable():
 def test_biz_val_noise_ensemble_helps_high_variance_1nn():
     """Noise-injection ensembling lowers honest-test RMSE on a HIGH-VARIANCE non-tree learner (1-NN).
 
-    1-NN overfits the noisy training labels; training k copies on per-feature-jittered inputs and averaging
-    smooths the prediction surface (input-noise ~ Tikhonov). Measured ratio ~0.66 (s=0.2, k=20); floor the
-    win at 15%. This is the legitimate scope of B3 -- variance-prone non-tree models.
+    1-NN overfits the noisy training labels; training k copies on per-feature-jittered inputs and averaging smooths the prediction surface (input-noise ~ Tikhonov).
+    Measured ratio ~0.66 (s=0.2, k=20); floor the win at 15%. This is the legitimate scope of B3 -- variance-prone non-tree models.
     """
     from sklearn.neighbors import KNeighborsRegressor
 

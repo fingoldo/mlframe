@@ -1,9 +1,8 @@
 """Pseudo-BMA (pseudo Bayesian model averaging) weights for composite-component ensembles -- overfit-resistant, uncertainty-aware blend weights.
 
-The ensemble layer (``composite/ensemble/``) combines several discovered composite components (+ raw + lag) into one
-prediction. Equal / stacked weights either ignore predictive quality or overfit a tiny OOF set. Pseudo-BMA (Yao, Vehtari,
-Simpson & Gelman 2018, "Using Stacking to Average Bayesian Predictive Distributions") weights each component by its
-expected log predictive density (elpd) with proper uncertainty:
+The ensemble layer (``composite/ensemble/``) combines several discovered composite components (+ raw + lag) into one prediction. Equal / stacked weights either
+ignore predictive quality or overfit a tiny OOF set. Pseudo-BMA (Yao, Vehtari, Simpson & Gelman 2018, "Using Stacking to Average Bayesian Predictive
+Distributions") weights each component by its expected log predictive density (elpd) with proper uncertainty:
 
     w_k proportional to exp(elpd_k),   elpd_k = sum_i lpd_{i,k}
 
@@ -15,24 +14,21 @@ RMSE of that component's OOF residuals):
 
 For quantile components the log-score is replaced by the (negated) pinball loss, a proper scoring rule for quantiles.
 
-Point pseudo-BMA (``bb_draws=0``) softmaxes the summed elpd -- on a small / noisy OOF set a single component can win by
-sampling noise. BB-pseudo-BMA (``bb_draws>0``) is the Bayesian-bootstrap-stabilised variant: draw ``Dirichlet(1,...,1)``
-weights over the ``n`` rows, recompute a reweighted elpd per draw, softmax each draw, and AVERAGE the resulting weight
-vectors. Averaging over row-reweightings shrinks weights toward each other and away from a noise-driven winner, so weight
-variance across seeds drops sharply (see ``tests/training/composite/test_biz_val_pseudo_bma.py``).
+Point pseudo-BMA (``bb_draws=0``) softmaxes the summed elpd -- on a small / noisy OOF set a single component can win by sampling noise. BB-pseudo-BMA
+(``bb_draws>0``) is the Bayesian-bootstrap-stabilised variant: draw ``Dirichlet(1,...,1)`` weights over the ``n`` rows, recompute a reweighted elpd per draw,
+softmax each draw, and AVERAGE the resulting weight vectors. Averaging over row-reweightings shrinks weights toward each other and away from a noise-driven
+winner, so weight variance across seeds drops sharply (see ``tests/training/composite/test_biz_val_pseudo_bma.py``).
 
-Wiring point for the parent (do NOT edit here -- this module is a pure function family): the ensemble builder in
-``composite/ensemble/_cross_target.py`` (``CompositeCrossTargetEnsemble.from_train_metrics`` / the OOF-weighted path around
-line 521, which today does ``weights = gains / gains.sum()`` on RMSE-gains) can call ``pseudo_bma_weights(oof_preds, y,
-sample_weight=..., bb_draws=...)`` on the SAME leakage-free OOF matrix produced by ``compute_oof_holdout_predictions`` and
-pass the returned vector as the ``weights=`` of the ``oof_weighted`` strategy. ``blend`` mirrors that strategy's convex
+Wiring point for the parent (do NOT edit here -- this module is a pure function family): the ensemble builder in ``composite/ensemble/_cross_target.py``
+(``CompositeCrossTargetEnsemble.from_train_metrics`` / the OOF-weighted path around line 521, which today does ``weights = gains / gains.sum()`` on RMSE-gains)
+can call ``pseudo_bma_weights(oof_preds, y, sample_weight=..., bb_draws=...)`` on the SAME leakage-free OOF matrix produced by
+``compute_oof_holdout_predictions`` and pass the returned vector as the ``weights=`` of the ``oof_weighted`` strategy. ``blend`` mirrors that strategy's convex
 combination for callers that hold the OOF matrix directly.
 
-Performance (cProfile, ``_benchmarks/bench_pseudo_bma.py``, n=2000 / K=5 / bb_draws=1000). The point path is a single
-vectorised residual + Gaussian-lpd pass (~0.1 ms). The BB path's cost is the ``(bb_draws, n)`` Dirichlet draw + the
-``(bb_draws, n) @ (n, K)`` matmul; both are BLAS / RNG C loops with no actionable Python-level speedup at this shape (the
-per-draw softmax is a fused ``numba.njit`` reduction). A gamma-based Dirichlet in ``numpy`` dominated by RNG is not worth an
-njit rewrite -- the draw is already in C. Documented: no actionable speedup beyond the njit softmax already applied.
+Performance (cProfile, ``_benchmarks/bench_pseudo_bma.py``, n=2000 / K=5 / bb_draws=1000). The point path is a single vectorised residual + Gaussian-lpd pass
+(~0.1 ms). The BB path's cost is the ``(bb_draws, n)`` Dirichlet draw + the ``(bb_draws, n) @ (n, K)`` matmul; both are BLAS / RNG C loops with no actionable
+Python-level speedup at this shape (the per-draw softmax is a fused ``numba.njit`` reduction). A gamma-based Dirichlet in ``numpy`` dominated by RNG is not
+worth an njit rewrite -- the draw is already in C. Documented: no actionable speedup beyond the njit softmax already applied.
 """
 from __future__ import annotations
 
@@ -171,8 +167,7 @@ def pseudo_bma_weights(
     random_state : int, optional
         Seed for the Bayesian-bootstrap draws (ignored when ``bb_draws == 0``).
     temperature : float, default 1.0
-        Softmax temperature on the elpd. ``>1`` flattens weights (more conservative), ``<1`` sharpens toward the best
-        component. ``1.0`` is the standard pseudo-BMA.
+        Softmax temperature on the elpd. ``>1`` flattens weights (more conservative), ``<1`` sharpens toward the best component. ``1.0`` is the standard pseudo-BMA.
 
     Returns
     -------

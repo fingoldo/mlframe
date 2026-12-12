@@ -1,11 +1,8 @@
 """PipelineCache byte budget = fraction of TOTAL host RAM (clamped to free).
 
-The old "available - 8 GB" budget drifted up to a 64 GB cap and, on a box
-where model training itself used 100 GB+, the cache + in-flight float64
-transforms overran RAM (OOM at 174 GB). The budget is now a fraction of
-TOTAL host RAM (host-predictable, tunable via
-train_mlframe_models_suite(pipeline_cache_ram_budget_fraction=...)), still
-clamped to currently-available RAM minus a floor.
+The old "available - 8 GB" budget drifted up to a 64 GB cap and, on a box where model training itself used 100 GB+, the cache + in-flight float64 transforms
+overran RAM (OOM at 174 GB). The budget is now a fraction of TOTAL host RAM (host-predictable, tunable via
+train_mlframe_models_suite(pipeline_cache_ram_budget_fraction=...)), still clamped to currently-available RAM minus a floor.
 """
 
 from __future__ import annotations
@@ -39,11 +36,9 @@ def test_budget_never_exceeds_available_or_total_fraction(monkeypatch):
     vm = psutil.virtual_memory()
     for frac in (0.1, 0.4, 0.6):
         b = _resolve_pipeline_cache_budget(frac)
-        # Never more than the fraction of total, UNLESS the 2 GiB hard floor exceeds it -- on a
-        # small-RAM host (a GitHub Actions macOS runner: 7 GiB total) `total * 0.1 + 1 GiB` is
-        # itself under 2 GiB, so the floor legitimately dominates every fraction tested here.
-        # Mirrors the very next assertion's own max(2 GiB, ...) pattern; confirmed live (CI run
-        # 34703435856): frac=0.1 -> b=2 GiB exactly on that runner, failing the un-floored form.
+        # Never more than the fraction of total, UNLESS the 2 GiB hard floor exceeds it -- on a small-RAM host (a GitHub Actions macOS runner: 7 GiB total) `total * 0.1 +
+        # 1 GiB` is itself under 2 GiB, so the floor legitimately dominates every fraction tested here. Mirrors the very next assertion's own max(2 GiB, ...) pattern;
+        # confirmed live (CI run 34703435856): frac=0.1 -> b=2 GiB exactly on that runner, failing the un-floored form.
         assert b <= max(2 * _GiB, int(vm.total * frac) + _GiB), (frac, b)
         # ... and never more than (available - 4 GB floor), unless the
         # 2 GiB hard floor applies.

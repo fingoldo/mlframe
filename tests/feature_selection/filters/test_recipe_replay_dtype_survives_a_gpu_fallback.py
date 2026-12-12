@@ -1,10 +1,9 @@
 """A mid-call GPU fallback must not change the precision of the columns a recipe replay emits.
 
-`apply_unary_binary_gpu` materialises engineered columns in float32 under `MLFRAME_FE_VRAM_F32` and float64
-otherwise. The numpy path is both the default and the fallback taken on ANY cupy runtime failure, and it
-produced the operand's own dtype -- so with the flag on, a transient device fault part-way through one
-`transform()` call changed the dtype, and therefore the values, of every column produced after it. Which
-columns came back in which precision depended on when the GPU happened to fail.
+`apply_unary_binary_gpu` materialises engineered columns in float32 under `MLFRAME_FE_VRAM_F32` and float64 otherwise. The numpy path is both the default and
+the fallback taken on ANY cupy runtime failure, and it produced the operand's own dtype -- so with the flag on, a transient device fault part-way through one
+`transform()` call changed the dtype, and therefore the values, of every column produced after it. Which columns came back in which precision depended on when
+the GPU happened to fail.
 """
 
 from __future__ import annotations

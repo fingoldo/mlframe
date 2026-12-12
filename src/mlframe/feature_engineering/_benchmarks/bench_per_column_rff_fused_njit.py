@@ -1,19 +1,15 @@
 """Bench: per_column_rff angles/cos/sin broadcast-temporaries vs a fused njit kernel.
 
-OLD path (transformer/per_column_rff.py): builds three full (n, d_input, m) float arrays
-``angles`` = X[:,:,None]*W + b, ``cos_part`` = cos(angles), ``sin_part`` = sin(angles), then
-a Python ``for j in range(d_input)`` loop copies the per-column cos/sin blocks into the final
-interleaved ``out`` (n, d_input*2*m). That is 3 full (n*d_input*m) elementwise passes + an
-extra copy pass — pure broadcast-temporary / discarded-work overhead.
+OLD path (transformer/per_column_rff.py): builds three full (n, d_input, m) float arrays ``angles`` = X[:,:,None]*W + b, ``cos_part`` = cos(angles),
+``sin_part`` = sin(angles), then a Python ``for j in range(d_input)`` loop copies the per-column cos/sin blocks into the final interleaved ``out`` (n,
+d_input*2*m). That is 3 full (n*d_input*m) elementwise passes + an extra copy pass — pure broadcast-temporary / discarded-work overhead.
 
-NEW path: a single ``@njit(parallel=True)`` kernel ``_pcrff_fused_njit`` that, for each row,
-computes ``a = x_j*W[j,i] + b[j,i]`` once and writes ``scale*cos(a)`` / ``scale*sin(a)`` straight
-into the interleaved output — no angles/cos_part/sin_part temporaries, no Python copy loop.
+NEW path: a single ``@njit(parallel=True)`` kernel ``_pcrff_fused_njit`` that, for each row, computes ``a = x_j*W[j,i] + b[j,i]`` once and writes
+``scale*cos(a)`` / ``scale*sin(a)`` straight into the interleaved output — no angles/cos_part/sin_part temporaries, no Python copy loop.
 
 Identity: bit-comparison NEW vs OLD on float32. cos/sin are computed on the SAME float32
-``a`` value in both paths (OLD: angles is float32 because X_std,W,b are all float32; cos/sin then
-astype float32). The fused kernel keeps ``a`` in float32 too, so results are bit-identical up to
-libm cos/sin rounding — verified exact == below.
+``a`` value in both paths (OLD: angles is float32 because X_std,W,b are all float32; cos/sin then astype float32). The fused kernel keeps ``a`` in float32 too,
+so results are bit-identical up to libm cos/sin rounding — verified exact == below.
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_per_column_rff_fused_njit.py
 """

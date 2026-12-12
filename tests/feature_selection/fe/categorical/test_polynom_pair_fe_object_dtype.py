@@ -1,9 +1,8 @@
 """Regression: polynomial-pair FE must not crash when the frame has a string column.
 
-A frame with any string/categorical column makes ``X.to_numpy()`` return an *object* ndarray, so even a numeric
-operand extracts as an object slice; the Hermite/polynomial basis (``np.isfinite`` / z-score / minmax) then raised
-``TypeError: ufunc 'isfinite' not supported`` on that object slice. The numeric-pair guard correctly keeps only
-numeric pairs, but the extracted slice was still object-typed. The fix coerces the extracted operands to float64.
+A frame with any string/categorical column makes ``X.to_numpy()`` return an *object* ndarray, so even a numeric operand extracts as an object slice; the
+Hermite/polynomial basis (``np.isfinite`` / z-score / minmax) then raised ``TypeError: ufunc 'isfinite' not supported`` on that object slice. The numeric-pair
+guard correctly keeps only numeric pairs, but the extracted slice was still object-typed. The fix coerces the extracted operands to float64.
 """
 
 from __future__ import annotations

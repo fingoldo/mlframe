@@ -1,7 +1,5 @@
-"""``mlframe._patch_colorama_reinit_storm`` makes colorama.init() idempotent per call signature,
-without changing the FIRST call's real (colorized) behavior, and rebinds numba.core.errors' own
-independent name -- not just colorama.initialise's -- since that is the actual call site
-NumbaWarning construction goes through.
+"""``mlframe._patch_colorama_reinit_storm`` makes colorama.init() idempotent per call signature, without changing the FIRST call's real (colorized) behavior, and
+rebinds numba.core.errors' own independent name -- not just colorama.initialise's -- since that is the actual call site NumbaWarning construction goes through.
 """
 
 from __future__ import annotations
@@ -28,9 +26,8 @@ def _restore_std_streams():
 
 
 def _fresh_patch_state(monkeypatch):
-    """Undo a prior patch application (idempotent across test runs in one process) by restoring
-    colorama.initialise.init / numba.core.errors.init to an unpatched stand-in, so each test exercises
-    a genuine first application of the patch."""
+    """Undo a prior patch application (idempotent across test runs in one process) by restoring colorama.initialise.init / numba.core.errors.init to an unpatched
+    stand-in, so each test exercises a genuine first application of the patch."""
     import colorama.initialise as ci
     import numba.core.errors as ne
 
@@ -64,9 +61,8 @@ def test_second_call_with_same_signature_skips_real_init(monkeypatch):
 
 
 def test_numba_errors_init_is_rebound_not_just_colorama_initialise(monkeypatch):
-    """The fix must rebind numba.core.errors.init directly -- rebinding only
-    colorama.initialise.init leaves NumbaWarning construction going through the ORIGINAL function
-    (numba imported it by name at module load time, an independent reference)."""
+    """The fix must rebind numba.core.errors.init directly -- rebinding only colorama.initialise.init leaves NumbaWarning construction going through the ORIGINAL
+    function (numba imported it by name at module load time, an independent reference)."""
     _fresh_patch_state(monkeypatch)
     monkeypatch.delenv("MLFRAME_KEEP_COLORAMA_REINIT", raising=False)
     mlframe._patch_colorama_reinit_storm()
@@ -79,8 +75,7 @@ def test_numba_errors_init_is_rebound_not_just_colorama_initialise(monkeypatch):
 
 
 def test_warning_message_still_correctly_formatted_after_patch(monkeypatch):
-    """The FIRST call's real colorama behavior is unaffected: NumbaWarning messages still get their
-    highlight escape codes, not silently dropped by the patch."""
+    """The FIRST call's real colorama behavior is unaffected: NumbaWarning messages still get their highlight escape codes, not silently dropped by the patch."""
     _fresh_patch_state(monkeypatch)
     monkeypatch.delenv("MLFRAME_KEEP_COLORAMA_REINIT", raising=False)
     mlframe._patch_colorama_reinit_storm()
@@ -126,8 +121,7 @@ def test_opt_out_env_var_leaves_colorama_untouched(monkeypatch):
 
 
 def test_second_patch_application_is_a_no_op(monkeypatch):
-    """Calling _patch_colorama_reinit_storm() twice must not double-wrap (idempotent at the
-    patch-application level, not just the wrapped call level)."""
+    """Calling _patch_colorama_reinit_storm() twice must not double-wrap (idempotent at the patch-application level, not just the wrapped call level)."""
     _fresh_patch_state(monkeypatch)
     monkeypatch.delenv("MLFRAME_KEEP_COLORAMA_REINIT", raising=False)
     mlframe._patch_colorama_reinit_storm()

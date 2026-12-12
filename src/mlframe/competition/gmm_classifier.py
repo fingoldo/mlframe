@@ -3,23 +3,16 @@
 COMPETITION / EXPLORATORY ONLY -- NEVER wire this into production defaults.
 
 Source: 5th_instant-gratification.md -- "My model is GMM. The trick is to have 2
-gaussian components for each class." That Kaggle dataset was known to be synthetically
-generated from a low-dimensional Gaussian-mixture process, so fitting one
-``sklearn.mixture.GaussianMixture`` per class and predicting by Bayes' rule (combining
-each class's GMM likelihood with the class prior) matched the true data-generating
-process exactly and beat generic boosted-tree/logistic baselines on that dataset.
+gaussian components for each class." That Kaggle dataset was known to be synthetically generated from a low-dimensional Gaussian-mixture process, so fitting one
+``sklearn.mixture.GaussianMixture`` per class and predicting by Bayes' rule (combining each class's GMM likelihood with the class prior) matched the true
+data-generating process exactly and beat generic boosted-tree/logistic baselines on that dataset.
 
-This trick is NARROW: it only wins when the data really is a Gaussian mixture (or very
-close to one). Real production tabular data essentially never satisfies this -- see the
-"honest negative" test in ``tests/competition/test_biz_val_gmm_classifier.py``, where the
-GMM classifier is shown to UNDER-perform a standard GBM/logistic baseline on ordinary
-``make_classification``-style informative features. Use this only as a diagnostic/
-baseline when a dataset is suspected (e.g. via a QDA/GMM-vs-GBM CV gap) to be sampled
-from a low-dimensional Gaussian-mixture generative process -- a known Kaggle synthetic-
-data quirk.
+This trick is NARROW: it only wins when the data really is a Gaussian mixture (or very close to one). Real production tabular data essentially never satisfies
+this -- see the "honest negative" test in ``tests/competition/test_biz_val_gmm_classifier.py``, where the GMM classifier is shown to UNDER-perform a standard
+GBM/logistic baseline on ordinary ``make_classification``-style informative features. Use this only as a diagnostic/ baseline when a dataset is suspected (e.g.
+via a QDA/GMM-vs-GBM CV gap) to be sampled from a low-dimensional Gaussian-mixture generative process -- a known Kaggle synthetic-data quirk.
 
-This module lives under ``mlframe.competition`` and must never be imported by production
-mlframe modules or exported from mlframe's top-level ``__init__.py``.
+This module lives under ``mlframe.competition`` and must never be imported by production mlframe modules or exported from mlframe's top-level ``__init__.py``.
 """
 
 from __future__ import annotations
@@ -46,11 +39,9 @@ class GaussianMixtureClassifier(ClassifierMixin, BaseEstimator):
         P(y=k | x)  ~  P(x | y=k) * P(y=k)
 
     where ``P(x | y=k)`` is the (exponentiated) log-likelihood of ``x`` under class
-    ``k``'s fitted ``GaussianMixture`` (with ``n_components_per_class`` components), and
-    ``P(y=k)`` is the empirical class prior. Only appropriate when the true
-    data-generating process is itself (approximately) a Gaussian mixture per class; on
-    generic tabular data it typically underperforms a standard GBM or logistic-regression
-    baseline (see the honest-negative biz_value test).
+    ``k``'s fitted ``GaussianMixture`` (with ``n_components_per_class`` components), and ``P(y=k)`` is the empirical class prior. Only appropriate when the true
+    data-generating process is itself (approximately) a Gaussian mixture per class; on generic tabular data it typically underperforms a standard GBM or
+    logistic-regression baseline (see the honest-negative biz_value test).
 
     Parameters
     ----------
@@ -99,11 +90,9 @@ class GaussianMixtureClassifier(ClassifierMixin, BaseEstimator):
             mask = y_arr == cls
             X_cls = X_arr[mask]
             if X_cls.shape[0] < 2:
-                # n_components = min(n_components_per_class, X_cls.shape[0]) already guards against
-                # over-parameterizing a small class, but sklearn.mixture.GaussianMixture itself
-                # unconditionally requires ensure_min_samples=2 regardless of n_components -- a class
-                # with exactly 1 sample would otherwise crash with an opaque, class-unaware sklearn
-                # ValueError deep inside gmm.fit().
+                # n_components = min(n_components_per_class, X_cls.shape[0]) already guards against over-parameterizing a small class, but sklearn.mixture.GaussianMixture itself
+                # unconditionally requires ensure_min_samples=2 regardless of n_components -- a class with exactly 1 sample would otherwise crash with an opaque, class-unaware
+                # sklearn ValueError deep inside gmm.fit().
                 raise ValueError(
                     f"GaussianMixtureClassifier.fit: class {cls!r} has only {X_cls.shape[0]} sample(s); "
                     "at least 2 are required to fit a GaussianMixture for that class."

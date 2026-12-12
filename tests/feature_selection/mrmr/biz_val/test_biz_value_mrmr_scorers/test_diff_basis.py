@@ -1,46 +1,35 @@
 """Layer 59 biz_value: DIFF-BASIS FE for highly-correlated source pairs.
 
-Validates the new ``hybrid_orth_mi_diff_basis_fe`` introduced 2026-05-31
-(sibling module ``_orthogonal_diff_basis_fe``): for every (col_a, col_b)
+Validates the new ``hybrid_orth_mi_diff_basis_fe`` introduced 2026-05-31 (sibling module ``_orthogonal_diff_basis_fe``): for every (col_a, col_b)
 pair whose |Pearson corr| clears the threshold, evaluate
 ``basis_d(preprocess(col_a - col_b))`` and keep MI-uplift winners.
 
 Why this layer matters
 ----------------------
 
-When two source columns are tightly coupled (e.g. ``price_today`` and
-``price_yesterday`` at corr 0.99), the residual ``price_today -
-price_yesterday`` -- the daily return -- often carries the actual signal
-the marginal of either column hides. Layer 21 (univariate) plus Layer 27
-(collinear-dedup) drop one of the two columns BEFORE the basis evaluation;
-Layer 25 (pair-cross) covers the multiplicative ``He_a(x_i) * He_b(x_j)``
-interaction, NOT the additive residual. Layer 59 fills that gap with a
-dedicated diff path.
+When two source columns are tightly coupled (e.g. ``price_today`` and ``price_yesterday`` at corr 0.99), the residual ``price_today - price_yesterday`` -- the
+daily return -- often carries the actual signal the marginal of either column hides. Layer 21 (univariate) plus Layer 27 (collinear-dedup) drop one of the two
+columns BEFORE the basis evaluation; Layer 25 (pair-cross) covers the multiplicative ``He_a(x_i) * He_b(x_j)`` interaction, NOT the additive residual. Layer 59
+fills that gap with a dedicated diff path.
 
 Contracts pinned
 ----------------
 
-* ``TestDiffSignal``: ``y`` depends on ``price_today - price_yesterday``;
-  raw MRMR keeps either column but cannot recover the residual; diff-basis
-  emits the ``He_1`` column for the pair and it ranks above both raw cols.
+* ``TestDiffSignal``: ``y`` depends on ``price_today - price_yesterday``; raw MRMR keeps either column but cannot recover the residual; diff-basis emits the
+  ``He_1`` column for the pair and it ranks above both raw cols.
 
-* ``TestAucLift``: end-to-end downstream metric. LogReg on raw
-  ``(price_today, price_yesterday)`` recovers ~0.55 AUC (chance-ish); LogReg
-  on ``raw + diff_He_1`` jumps to >= 0.85.
+* ``TestAucLift``: end-to-end downstream metric. LogReg on raw ``(price_today, price_yesterday)`` recovers ~0.55 AUC (chance-ish); LogReg on ``raw + diff_He_1``
+  jumps to >= 0.85.
 
 * ``TestAutoPairDetection``: ``detect_correlated_pairs`` only flags pairs
   whose |corr| clears the threshold; uncorrelated noise pairs are NOT
   enumerated.
 
-* ``TestNoSpuriousNoiseDiffs``: on a pure-noise frame at p >= 16 the
-  diff-basis path returns zero columns (MAD floor activates).
+* ``TestNoSpuriousNoiseDiffs``: on a pure-noise frame at p >= 16 the diff-basis path returns zero columns (MAD floor activates).
 
-* ``TestDefaultDisabledByteIdentical``: default
-  ``fe_hybrid_orth_diff_basis_enable=False`` leaves ``hybrid_orth_features_``
-  empty.
+* ``TestDefaultDisabledByteIdentical``: default ``fe_hybrid_orth_diff_basis_enable=False`` leaves ``hybrid_orth_features_`` empty.
 
-* ``TestPickleAndClone``: sklearn ``clone`` and ``pickle`` preserve the
-  ctor params and the chosen ``(col_a, col_b, basis, degree)`` recipe.
+* ``TestPickleAndClone``: sklearn ``clone`` and ``pickle`` preserve the ctor params and the chosen ``(col_a, col_b, basis, degree)`` recipe.
 
 Consolidated verbatim from test_biz_value_mrmr_layer59.py (per audit finding test_code_quality-16).
 """
@@ -92,20 +81,13 @@ _REPLAY_RTOL = max(1e-9, 8 * float(np.finfo(_crit_np_dtype()).eps))
 
 
 def _build_diff_signal(seed: int, n: int = 4000):
-    """``price_today`` and ``price_yesterday`` highly correlated; signal is
-    in the SQUARED DAILY RETURN (the He_2 residual). Both marginal columns
-    carry only the shared trend; raw LogReg with two linear coefficients
-    cannot reconstruct ``(price_today - price_yesterday) ** 2`` without an
-    explicit ``He_2(diff)`` column. He_2 is the ``degrees=(1,2,3)`` cell
-    that the diff-basis path emits in this regime.
+    """``price_today`` and ``price_yesterday`` highly correlated; signal is in the SQUARED DAILY RETURN (the He_2 residual). Both marginal columns carry only the
+    shared trend; raw LogReg with two linear coefficients cannot reconstruct ``(price_today - price_yesterday) ** 2`` without an explicit ``He_2(diff)`` column.
+    He_2 is the ``degrees=(1,2,3)`` cell that the diff-basis path emits in this regime.
 
-    Why nonlinear residual (not linear): a LINEAR diff target ``y =
-    sign(price_today - price_yesterday)`` is recoverable by raw LogReg with
-    opposite-sign coefficients on (price_today, price_yesterday) -- the
-    augmentation gives no AUC lift because the diff is already representable
-    in the model class. The quadratic residual breaks that: LogReg cannot
-    represent ``diff**2`` from two linear inputs, so the He_2 column is the
-    cheapest path to the signal.
+    Why nonlinear residual (not linear): a LINEAR diff target ``y = sign(price_today - price_yesterday)`` is recoverable by raw LogReg with opposite-sign
+    coefficients on (price_today, price_yesterday) -- the augmentation gives no AUC lift because the diff is already representable in the model class. The quadratic
+    residual breaks that: LogReg cannot represent ``diff**2`` from two linear inputs, so the He_2 column is the cheapest path to the signal.
     """
     rng = np.random.default_rng(seed)
     # Common trend that dominates both columns' marginals.
@@ -114,8 +96,7 @@ def _build_diff_signal(seed: int, n: int = 4000):
     daily_return = 0.5 * rng.standard_normal(n)
     price_yesterday = trend + 0.05 * rng.standard_normal(n)
     price_today = trend + daily_return + 0.05 * rng.standard_normal(n)
-    # y depends on the SQUARED residual -- LogReg with two linear inputs
-    # cannot recover this without the He_2(diff) column.
+    # y depends on the SQUARED residual -- LogReg with two linear inputs cannot recover this without the He_2(diff) column.
     residual = price_today - price_yesterday
     sig = residual**2 + 0.1 * rng.standard_normal(n)
     y = (sig > np.median(sig)).astype(int)
@@ -123,8 +104,7 @@ def _build_diff_signal(seed: int, n: int = 4000):
         {
             "price_today": price_today,
             "price_yesterday": price_yesterday,
-            # Pad with noise so MRMR's relevance / redundancy gates have a
-            # non-trivial baseline distribution.
+            # Pad with noise so MRMR's relevance / redundancy gates have a non-trivial baseline distribution.
             "noise_0": rng.standard_normal(n),
             "noise_1": rng.standard_normal(n),
             "noise_2": rng.standard_normal(n),
@@ -134,18 +114,14 @@ def _build_diff_signal(seed: int, n: int = 4000):
 
 
 def _build_quadratic_diff_signal(seed: int, n: int = 4000):
-    """``y`` depends on ``(p_today - p_yesterday)^2`` (He_2-style residual).
-    Tests that the diff path also lifts higher-degree residual signal, not
-    just He_1.
-    """
+    """``y`` depends on ``(p_today - p_yesterday)^2`` (He_2-style residual). Tests that the diff path also lifts higher-degree residual signal, not just He_1."""
     rng = np.random.default_rng(seed)
     trend = np.cumsum(rng.standard_normal(n) * 0.1)
     daily_return = 0.4 * rng.standard_normal(n)
     p_yesterday = trend + 0.05 * rng.standard_normal(n)
     p_today = trend + daily_return + 0.05 * rng.standard_normal(n)
     residual = p_today - p_yesterday
-    # Quadratic signal: y triggers on extreme residuals (large positive OR
-    # negative daily moves).
+    # Quadratic signal: y triggers on extreme residuals (large positive OR negative daily moves).
     sig = residual**2 + 0.1 * rng.standard_normal(n)
     y = (sig > np.median(sig)).astype(int)
     X = pd.DataFrame(
@@ -160,9 +136,7 @@ def _build_quadratic_diff_signal(seed: int, n: int = 4000):
 
 
 def _build_noise_only_large(seed: int, n: int = 2000, p: int = 20):
-    """p>=16 pure-noise frame so the MAD-based noise floor activates. No
-    two columns are correlated by construction.
-    """
+    """p>=16 pure-noise frame so the MAD-based noise floor activates. No two columns are correlated by construction."""
     rng = np.random.default_rng(seed)
     X = pd.DataFrame({f"x{i}": rng.standard_normal(n) for i in range(p)})
     y = (rng.standard_normal(n) > 0).astype(int)
@@ -170,9 +144,7 @@ def _build_noise_only_large(seed: int, n: int = 2000, p: int = 20):
 
 
 def _build_uncorrelated_frame(seed: int, n: int = 1500):
-    """All columns independent gaussians; auto-pair detector should
-    enumerate NO pairs.
-    """
+    """All columns independent gaussians; auto-pair detector should enumerate NO pairs."""
     rng = np.random.default_rng(seed)
     X = pd.DataFrame(
         {
@@ -229,8 +201,7 @@ class TestDiffSignal:
             f"correlated (price_today, price_yesterday) pair; got "
             f"{eng.shape[1]}: {list(eng.columns)}"
         )
-        # At least one of the emitted columns must reference the residual
-        # pair.
+        # At least one of the emitted columns must reference the residual pair.
         pairs_seen = {(info["col_a"], info["col_b"]) for info in meta.values()}
         assert ("price_today", "price_yesterday") in pairs_seen or ("price_yesterday", "price_today") in pairs_seen, (
             f"seed={seed}: diff-basis emitted columns but none reference the (price_today, price_yesterday) pair; pairs={pairs_seen}"
@@ -250,8 +221,7 @@ class TestDiffSignal:
         )
         if not meta:
             pytest.fail(f"seed={seed}: diff-basis emitted zero columns; expected the residual signal to clear the uplift gate.")
-        # The strongest winner must have uplift > 1.0 (engineered MI exceeds
-        # the BEST of the two raw column baselines).
+        # The strongest winner must have uplift > 1.0 (engineered MI exceeds the BEST of the two raw column baselines).
         best = max(meta.values(), key=lambda d: d["uplift"])
         assert best["uplift"] > 1.0, (
             f"seed={seed}: diff-basis top column uplift={best['uplift']:.3f} "
@@ -271,9 +241,8 @@ class TestDiffSignal:
             pair_corr_threshold=0.7,
             top_k=5,
         )
-        # Some winner should reference the (p_today, p_yesterday) pair --
-        # which exact degree wins varies by seed (He_2 SHOULD dominate but
-        # downstream MI ranks are noisy at finite n).
+        # Some winner should reference the (p_today, p_yesterday) pair -- which exact degree wins varies by seed (He_2 SHOULD dominate but downstream MI ranks are noisy
+        # at finite n).
         if not meta:
             pytest.fail(f"seed={seed}: quadratic-diff frame produced no diff-basis columns; expected residual basis expansion to clear gates.")
         pairs = {(i["col_a"], i["col_b"]) for i in meta.values()}
@@ -295,16 +264,14 @@ class TestAucLift:
         """Augmented LogReg AUC clears 0.85 and beats raw by >= 0.15 on the diff-signal fixture."""
         _, _, hybrid_diff, _ = _import_diff_fe()
         X, y = _build_diff_signal(seed)
-        # Baseline: LogReg on (price_today, price_yesterday) -- both columns
-        # are dominated by the shared trend so the residual signal is hidden.
+        # Baseline: LogReg on (price_today, price_yesterday) -- both columns are dominated by the shared trend so the residual signal is hidden.
         baseline_cols = ["price_today", "price_yesterday"]
         lr_raw = LogisticRegression(max_iter=2000, random_state=seed).fit(
             X[baseline_cols].values,
             y.values,
         )
         auc_raw = roc_auc_score(y.values, lr_raw.predict_proba(X[baseline_cols].values)[:, 1])
-        # With diff-basis augmentation, the He_1 residual column should
-        # vault AUC well above the raw baseline.
+        # With diff-basis augmentation, the He_1 residual column should vault AUC well above the raw baseline.
         X_aug, _scores = hybrid_diff(
             X,
             y.values,
@@ -321,9 +288,7 @@ class TestAucLift:
             y.values,
         )
         auc_aug = roc_auc_score(y.values, lr_aug.predict_proba(X_full)[:, 1])
-        # Tight upper bound: with the He_1 column LogReg essentially sees
-        # the daily return directly so AUC should be >= 0.85 (the construction
-        # noise floor) on every seed.
+        # Tight upper bound: with the He_1 column LogReg essentially sees the daily return directly so AUC should be >= 0.85 (the construction noise floor) on every seed.
         assert auc_aug >= 0.85, f"seed={seed}: aug AUC={auc_aug:.3f} below 0.85 contract floor; raw AUC={auc_raw:.3f}; aug cols={aug_cols}"
         # Sanity: aug AUC must improve over raw by a meaningful margin.
         assert auc_aug - auc_raw >= 0.15, f"seed={seed}: AUC lift {auc_aug - auc_raw:.3f} below 0.15 contract floor; raw={auc_raw:.3f} aug={auc_aug:.3f}"
@@ -494,9 +459,7 @@ class TestRecipeReplay:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_recipe_replay_matches_fit_time_values(self, seed):
-        """Applying the ``orth_diff_basis`` recipe at transform time must
-        produce exactly the fit-time engineered column (modulo float epsilon).
-        """
+        """Applying the ``orth_diff_basis`` recipe at transform time must produce exactly the fit-time engineered column (modulo float epsilon)."""
         _, _, _, hybrid_with_recipes = _import_diff_fe()
         X, y = _build_diff_signal(seed)
         X_aug, _scores, recipes = hybrid_with_recipes(

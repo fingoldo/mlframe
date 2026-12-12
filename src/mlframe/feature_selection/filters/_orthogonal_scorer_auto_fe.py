@@ -3,57 +3,40 @@
 Why this layer
 --------------
 
-Layers 21 / 65 / 66 / 67 each ship a different dependence scorer for ranking
-orth-poly engineered columns:
+Layers 21 / 65 / 66 / 67 each ship a different dependence scorer for ranking orth-poly engineered columns:
 
-* Layer 21 - plug-in quantile-binned MI (fast; weak on smooth signal
-  below bin resolution, weak on heavy tails);
-* Layer 65 - Kraskov-Stoegbauer-Grassberger k-NN MI (binning-free; wins
-  on smooth continuous signal);
-* Layer 66 - copula MI on rank-uniformised pairs (marginal-invariant;
-  wins on heavy-tailed / skewed marginals);
-* Layer 67 - Szekely-Rizzo distance correlation (NON-MI; wins on
-  non-monotone / non-functional / oscillatory dependence).
+* Layer 21 - plug-in quantile-binned MI (fast; weak on smooth signal below bin resolution, weak on heavy tails);
+* Layer 65 - Kraskov-Stoegbauer-Grassberger k-NN MI (binning-free; wins on smooth continuous signal);
+* Layer 66 - copula MI on rank-uniformised pairs (marginal-invariant; wins on heavy-tailed / skewed marginals);
+* Layer 67 - Szekely-Rizzo distance correlation (NON-MI; wins on non-monotone / non-functional / oscillatory dependence).
 
-Each is a separate opt-in flag, and the user has to KNOW which scorer is
-right for which column. In production with mixed-character columns
-(some smooth, some heavy-tailed, some non-monotone, some discrete-binned)
-the single-scorer choice is wrong for SOME columns no matter which one
-the user picks.
+Each is a separate opt-in flag, and the user has to KNOW which scorer is right for which column. In production with mixed-character columns (some smooth, some
+heavy-tailed, some non-monotone, some discrete-binned) the single-scorer choice is wrong for SOME columns no matter which one the user picks.
 
-This module runs ALL FOUR scorers on every engineered column under a
-small bootstrap budget, picks the per-column scorer with the highest
-LOWER CONFIDENCE BOUND (``mean - 1.96 * std`` across ``n_boot`` resamples),
-and uses ITS score for the cross-column ranking + selection. The
-per-column dispatch matches each engineered column to its best estimator
-WITHOUT requiring the user to specify which family of signal they expect.
+This module runs ALL FOUR scorers on every engineered column under a small bootstrap budget, picks the per-column scorer with the highest LOWER CONFIDENCE BOUND
+(``mean - 1.96 * std`` across ``n_boot`` resamples), and uses ITS score for the cross-column ranking + selection. The per-column dispatch matches each
+engineered column to its best estimator WITHOUT requiring the user to specify which family of signal they expect.
 
-Lower confidence bound (LCB) over a small bootstrap is the standard
-robust-selection criterion when scorers have heterogeneous variance: a
-high-mean / high-variance scorer can be dominated by a slightly lower-mean
-/ low-variance one because the LCB tilts toward the steadier estimate.
-This is the same principle Layer 62's bootstrap LCB applies to a SINGLE
-scorer; Layer 68 applies it ACROSS scorers per column.
+Lower confidence bound (LCB) over a small bootstrap is the standard robust-selection criterion when scorers have heterogeneous variance: a high-mean /
+high-variance scorer can be dominated by a slightly lower-mean / low-variance one because the LCB tilts toward the steadier estimate. This is the same principle
+Layer 62's bootstrap LCB applies to a SINGLE scorer; Layer 68 applies it ACROSS scorers per column.
 
 Layer 68 vs Layers 65 / 66 / 67
 -------------------------------
 
 * Layers 65 / 66 / 67: single-scorer opt-in, user must pick.
-* Layer 68 (this): per-column auto-select from {plug-in, KSG, copula,
-  dCor} via bootstrap LCB. Right scorer on each column without prior
-  knowledge of the signal family.
+* Layer 68 (this): per-column auto-select from {plug-in, KSG, copula, dCor} via bootstrap LCB. Right scorer on each column without prior knowledge of the signal
+  family.
 
 The four are complementary - this layer materialises the COMPLEMENTARITY.
 
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_univariate`` recipe - the
-SAME kind Layer 21 uses - because the engineered VALUES are bit-equal to
-Layer 21; only the SCORING (and therefore the selection) changes.
+Each emitted column is backed by an ``orth_univariate`` recipe - the SAME kind Layer 21 uses - because the engineered VALUES are bit-equal to Layer 21; only the
+SCORING (and therefore the selection) changes.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_hybrid_orth_auto_scorer_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_hybrid_orth_auto_scorer_enable=True``.
 """
 
 from __future__ import annotations
@@ -96,16 +79,12 @@ __all__ = [
 ]
 
 # Canonical aggregator identifiers for ensemble-of-scorers rank fusion.
-# - mean_rank: average of per-scorer ranks (1 = best); the standard rank-
-#   fusion baseline, robust to monotone score transforms because it only
-#   uses ordinal information from each scorer.
-# - borda_count: each scorer contributes (N - rank) "points" per column;
-#   equivalent to mean_rank up to an affine transform on a fixed-N pool,
-#   but kept as an explicit aggregator so downstream replay can pin it.
-# - reciprocal_rank: sum of 1 / (k + rank) across scorers (k = 60 per
-#   Cormack/Clarke/Buettcher 2009); strongly downweights agreement on
-#   already-low-ranked columns so a single scorer with a strong top-1
-#   does not get drowned by three scorers agreeing on a tail column.
+# - mean_rank: average of per-scorer ranks (1 = best); the standard rank-fusion baseline, robust to monotone score transforms because it only uses ordinal
+#   information from each scorer.
+# - borda_count: each scorer contributes (N - rank) "points" per column; equivalent to mean_rank up to an affine transform on a fixed-N pool, but kept as an
+#   explicit aggregator so downstream replay can pin it.
+# - reciprocal_rank: sum of 1 / (k + rank) across scorers (k = 60 per Cormack/Clarke/Buettcher 2009); strongly downweights agreement on already-low-ranked columns
+#   so a single scorer with a strong top-1 does not get drowned by three scorers agreeing on a tail column.
 ENSEMBLE_AGGREGATORS = (
     "mean_rank",
     "borda_count",
@@ -113,35 +92,25 @@ ENSEMBLE_AGGREGATORS = (
     "mutual_top_k",
 )
 
-# Layer 82: MUTUAL-RANK fusion aggregators. The "mutual_top_k"
-# strategy keeps a candidate ONLY if it lies in the top-K of EVERY
-# participating scorer (strict conjunction). Complements the existing
-# mean/Borda/RR aggregators which are all UNION-flavoured (one strong scorer
-# can carry a candidate). The strict-conjunction rule trades recall for
-# precision - useful when the cost of admitting a noise column is higher
-# than the cost of missing a borderline signal.
+# Layer 82: MUTUAL-RANK fusion aggregators. The "mutual_top_k" strategy keeps a candidate ONLY if it lies in the top-K of EVERY participating scorer (strict
+# conjunction). Complements the existing mean/Borda/RR aggregators which are all UNION-flavoured (one strong scorer can carry a candidate). The strict-conjunction
+# rule trades recall for precision - useful when the cost of admitting a noise column is higher than the cost of missing a borderline signal.
 MUTUAL_RANK_AGGREGATORS = ("mutual_top_k",)
 
 # ---------------------------------------------------------------------------
 # Layer 69: ENSEMBLE-OF-SCORERS rank fusion
 # ---------------------------------------------------------------------------
 #
-# Layer 68 picks ONE scorer per column via bootstrap LCB. Layer 69 is the
-# complementary path: instead of selecting a single winner, AGGREGATE the
-# per-scorer rankings into a consensus ranking. Rank fusion smooths over
-# bootstrap-LCB noise that can flip the per-column winner on borderline
-# data, and surfaces columns that are uniformly ranked high by MULTIPLE
-# scorers (a robustness signal that no individual scorer's LCB exposes).
+# Layer 68 picks ONE scorer per column via bootstrap LCB. Layer 69 is the complementary path: instead of selecting a single winner, AGGREGATE the per-scorer
+# rankings into a consensus ranking. Rank fusion smooths over bootstrap-LCB noise that can flip the per-column winner on borderline data, and surfaces columns
+# that are uniformly ranked high by MULTIPLE scorers (a robustness signal that no individual scorer's LCB exposes).
 #
 # When to use Layer 68 vs Layer 69
 # --------------------------------
-# * Layer 68 wins on heterogeneous frames with CLEARLY-SEPARATED signal
-#   families (some smooth columns, some heavy-tailed, some non-monotone).
-#   The per-column auto-select matches each column to its native scorer.
-# * Layer 69 wins on AMBIGUOUS frames where no single scorer is best on
-#   any single column AND the bootstrap-LCB-pick is unstable across
-#   seeds. Rank fusion averages the noise out and the consensus rank
-#   stabilises faster than the per-column-winner identity.
+# * Layer 68 wins on heterogeneous frames with CLEARLY-SEPARATED signal families (some smooth columns, some heavy-tailed, some non-monotone). The per-column
+#   auto-select matches each column to its native scorer.
+# * Layer 69 wins on AMBIGUOUS frames where no single scorer is best on any single column AND the bootstrap-LCB-pick is unstable across seeds. Rank fusion
+#   averages the noise out and the consensus rank stabilises faster than the per-column-winner identity.
 
 
 def _plugin_target(y_arr: np.ndarray) -> np.ndarray:
@@ -150,9 +119,7 @@ def _plugin_target(y_arr: np.ndarray) -> np.ndarray:
     if not np.issubdtype(y_mi.dtype, np.integer):
         uniq = np.unique(y_mi[np.isfinite(y_mi)] if y_mi.dtype.kind in "fc" else y_mi)
         if uniq.size <= 32:
-            # densify via np.unique(return_inverse=...) rather
-            # than truncating .astype(int64) - non-integer labels (e.g. 0.1/0.2/...) would
-            # otherwise all collapse to class 0.
+            # densify via np.unique(return_inverse=...) rather than truncating .astype(int64) - non-integer labels (e.g. 0.1/0.2/...) would otherwise all collapse to class 0.
             _, y_mi = np.unique(y_mi, return_inverse=True)
             y_mi = y_mi.astype(np.int64, copy=False)
         elif y_mi.dtype.kind in "fc":
@@ -361,16 +328,12 @@ def _compute_per_scorer_rank_table(
     Returns
     -------
     score_table : DataFrame
-        Rows = engineered columns; columns = ``score_<scorer>`` (raw
-        dependence value, higher = better) plus ``source_col``.
+        Rows = engineered columns; columns = ``score_<scorer>`` (raw dependence value, higher = better) plus ``source_col``.
     baseline_per_source : dict
-        ``{source_col: {scorer: raw_baseline_score}}``; the per-source
-        baseline used to compute the ensemble uplift below.
+        ``{source_col: {scorer: raw_baseline_score}}``; the per-source baseline used to compute the ensemble uplift below.
     rank_per_scorer : dict
-        ``{scorer: dict_engineered_col_to_int_rank}`` with rank 1 = best
-        WITHIN the engineered pool (NOT mixed with raw_X baselines).
-        Ties broken by stable column order so the rank table is
-        deterministic for replay.
+        ``{scorer: dict_engineered_col_to_int_rank}`` with rank 1 = best WITHIN the engineered pool (NOT mixed with raw_X baselines). Ties broken by stable column order
+        so the rank table is deterministic for replay.
     """
     if len(raw_X) != len(engineered_X):
         raise ValueError(
@@ -384,13 +347,10 @@ def _compute_per_scorer_rank_table(
         bound_scorer_dispatch(nbins=nbins, n_neighbors=n_neighbors, copula_n_bins=copula_n_bins, dcor_n_sample=dcor_n_sample), seed=random_state
     )
 
-    # Batch the column-separable scorers (plug-in MI, copula MI) across all
-    # columns in one kernel call instead of one _mi_classif_batch / copula call
-    # per column (each rebuilds the same dispatch + per-column quantile). The
-    # per-column reshape(-1,1)/out[0] path the siblings used is bit-identical to
-    # the full-frame batch (per-column quantile is independent; verified 0.0
-    # diff). Non-separable scorers (ksg/dcor/hsic carry a per-call random_state
-    # subsample) stay per-column via _call.
+    # Batch the column-separable scorers (plug-in MI, copula MI) across all columns in one kernel call instead of one _mi_classif_batch / copula call per column (each
+    # rebuilds the same dispatch + per-column quantile). The per-column reshape(-1,1)/out[0] path the siblings used is bit-identical to the full-frame batch
+    # (per-column quantile is independent; verified 0.0 diff). Non-separable scorers (ksg/dcor/hsic carry a per-call random_state subsample) stay per-column via
+    # _call.
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
     _BATCHABLE = {"plug_in", "copula", "xi", "ksg", "dcor", "hsic", "tail_dep"}
     _batch_scorers = [s for s in scorers if s in _BATCHABLE]
@@ -457,8 +417,7 @@ def _compute_per_scorer_rank_table(
         if score_table.empty:
             rank_per_scorer[s] = {}
             continue
-        # rank descending (higher score = better = rank 1); 'first' tie
-        # breaking keeps the rank table deterministic across replays.
+        # rank descending (higher score = better = rank 1); 'first' tie breaking keeps the rank table deterministic across replays.
         ranks = (
             score_table[col]
             .rank(
@@ -481,17 +440,12 @@ def _aggregate_ranks(
     """Fuse per-scorer ranks into a single aggregate score (lower = better).
 
     * ``mean_rank``: arithmetic mean of integer ranks across scorers.
-    * ``borda_count``: ``sum(N + 1 - rank)`` across scorers (higher =
-      better). Returned as ``-points`` so the lower-is-better contract
-      downstream matches the other aggregators.
-    * ``reciprocal_rank``: ``sum(1 / (k + rank))`` (k = 60, the
-      Cormack/Clarke/Buettcher 2009 default). Returned negated so lower
-      = better.
-    * ``mutual_top_k`` (Layer 82): strict conjunction - a candidate is
-      tagged "qualified" (aggregate score = max-of-ranks, lower = better)
-      only if it sits in the top-K of EVERY participating scorer. Columns
-      that miss the top-K of ANY scorer get a huge sentinel score so the
-      downstream selector drops them. Trades recall for precision.
+    * ``borda_count``: ``sum(N + 1 - rank)`` across scorers (higher = better). Returned as ``-points`` so the lower-is-better contract downstream matches the other
+      aggregators.
+    * ``reciprocal_rank``: ``sum(1 / (k + rank))`` (k = 60, the Cormack/Clarke/Buettcher 2009 default). Returned negated so lower = better.
+    * ``mutual_top_k`` (Layer 82): strict conjunction - a candidate is tagged "qualified" (aggregate score = max-of-ranks, lower = better) only if it sits in the
+      top-K of EVERY participating scorer. Columns that miss the top-K of ANY scorer get a huge sentinel score so the downstream selector drops them. Trades recall
+      for precision.
 
     Returns
     -------
@@ -513,8 +467,7 @@ def _aggregate_ranks(
             for s in scorers:
                 r = rank_per_scorer[s].get(col, n_cols + 1)
                 pts += n_cols + 1 - r
-            # Borda points are higher-is-better; negate so the downstream
-            # "lower = better" contract is uniform across all aggregators.
+            # Borda points are higher-is-better; negate so the downstream "lower = better" contract is uniform across all aggregators.
             out[col] = -float(pts)
         return out
     if aggregator == "reciprocal_rank":
@@ -527,11 +480,9 @@ def _aggregate_ranks(
             out[col] = -float(rr)
         return out
     if aggregator == "mutual_top_k":
-        # Strict conjunction: a candidate must be top-K under EVERY scorer.
-        # Columns that miss the top-K of any scorer get sentinel = n_cols
+        # Strict conjunction: a candidate must be top-K under EVERY scorer. Columns that miss the top-K of any scorer get sentinel = n_cols
         # * 1000 so they sink to the bottom of the ranking. Among the
-        # qualified set, smaller worst-case rank wins (the "weakest-link"
-        # rank across scorers).
+        # qualified set, smaller worst-case rank wins (the "weakest-link" rank across scorers).
         k_thr = max(1, int(mutual_top_k))
         sentinel = float(n_cols * 1000 + 1)
         for col in eng_cols:
@@ -587,25 +538,20 @@ def score_features_by_ensemble_uplift(
 ) -> pd.DataFrame:
     """Score engineered columns by ENSEMBLE-of-scorers rank fusion.
 
-    Each scorer in ``scorers`` ranks every engineered column independently.
-    Per-column ranks are then aggregated via ``aggregator`` into a single
-    consensus score; the cross-column ranking + selection uses this
-    consensus instead of any individual scorer's LCB.
+    Each scorer in ``scorers`` ranks every engineered column independently. Per-column ranks are then aggregated via ``aggregator`` into a single consensus score;
+    the cross-column ranking + selection uses this consensus instead of any individual scorer's LCB.
 
     Parameters
     ----------
     raw_X : DataFrame
-        Source columns aligned positionally with ``y``. Used to compute
-        the per-source / per-scorer raw baseline that anchors the uplift.
+        Source columns aligned positionally with ``y``. Used to compute the per-source / per-scorer raw baseline that anchors the uplift.
     engineered_X : DataFrame
         Output of :func:`generate_univariate_basis_features`.
     y : array-like (n,)
         Target.
     scorers : sequence of {"plug_in", "ksg", "copula", "dcor"}
-        Subset of scorers participating in the ensemble. Default = all
-        four. Empty sequence is rejected; passing a single scorer falls
-        through to that scorer's raw ranking (a degenerate but valid
-        case useful for ablation).
+        Subset of scorers participating in the ensemble. Default = all four. Empty sequence is rejected; passing a single scorer falls through to that scorer's raw
+        ranking (a degenerate but valid case useful for ablation).
     aggregator : str
         One of ``ENSEMBLE_AGGREGATORS``. See module docstring.
     random_state, nbins, n_neighbors, copula_n_bins, dcor_n_sample
@@ -617,25 +563,18 @@ def score_features_by_ensemble_uplift(
 
     Returns
     -------
-    DataFrame with columns
-    ``[engineered_col, source_col, baseline_mi, engineered_mi, uplift,
-    aggregate_rank, per_scorer_rank, per_scorer_score]``
-    sorted by ``uplift`` descending.
+    DataFrame with columns ``[engineered_col, source_col, baseline_mi, engineered_mi, uplift, aggregate_rank, per_scorer_rank, per_scorer_score]`` sorted by
+    ``uplift`` descending.
 
     Notes
     -----
-    * ``engineered_mi`` is the MEAN score across participating scorers
-      after per-scorer normalisation by that scorer's max raw-source
-      baseline - the same headroom rescaling Layer 68 uses cross-scorer.
-      This keeps the metric dimensionless so MRMR's two-gate selection
-      (``uplift >= min_uplift`` + abs MI floor) is comparable to Layers
+    * ``engineered_mi`` is the MEAN score across participating scorers after per-scorer normalisation by that scorer's max raw-source baseline - the same headroom
+      rescaling Layer 68 uses cross-scorer. This keeps the metric dimensionless so MRMR's two-gate selection (``uplift >= min_uplift`` + abs MI floor) is comparable
+      to Layers
       65 / 66 / 67 / 68.
-    * ``baseline_mi`` is the same MEAN-normalised score but for the
-      engineered column's SOURCE row - the natural uplift denominator.
-    * ``aggregate_rank`` is the per-aggregator fused rank (lower =
-      better; ``mean_rank`` is the literal mean; ``borda_count`` and
-      ``reciprocal_rank`` are stored NEGATED so a uniform "lower = better"
-      contract holds across aggregators).
+    * ``baseline_mi`` is the same MEAN-normalised score but for the engineered column's SOURCE row - the natural uplift denominator.
+    * ``aggregate_rank`` is the per-aggregator fused rank (lower = better; ``mean_rank`` is the literal mean; ``borda_count`` and ``reciprocal_rank`` are stored
+      NEGATED so a uniform "lower = better" contract holds across aggregators).
     """
     scorers_tuple = _validated_ensemble_scorers(aggregator, scorers)
     if engineered_X.empty:
@@ -702,10 +641,8 @@ def score_features_by_ensemble_uplift(
         )
     df = pd.DataFrame(rows)
     if not df.empty:
-        # Sort by aggregate_rank ascending (lower = better) so the
-        # consensus rank drives selection; uplift is the cross-layer-
-        # comparable metric but the ensemble's distinguishing signal is
-        # the fused rank, which is what downstream selection should use.
+        # Sort by aggregate_rank ascending (lower = better) so the consensus rank drives selection; uplift is the cross-layer-comparable metric but the ensemble's
+        # distinguishing signal is the fused rank, which is what downstream selection should use.
         df = df.sort_values(
             ["aggregate_rank", "uplift"],
             ascending=[True, False],
@@ -734,18 +671,13 @@ def hybrid_orth_mi_ensemble_fe(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Ensemble-of-scorers variant of :func:`hybrid_orth_mi_auto_scorer_fe`.
 
-    Generates the orth-poly basis expansion, runs the rank-fusion
-    ENSEMBLE scoring across ``scorers`` (default: all four), then keeps
-    the top-K columns by fused rank subject to the same two-gate
-    selection as Layers 65 / 66 / 67 / 68 (uplift >= ``min_uplift``,
-    engineered_mi >= ``min_abs_mi_frac * max_raw_baseline`` + MAD floor).
+    Generates the orth-poly basis expansion, runs the rank-fusion ENSEMBLE scoring across ``scorers`` (default: all four), then keeps the top-K columns by fused
+    rank subject to the same two-gate selection as Layers 65 / 66 / 67 / 68 (uplift >= ``min_uplift``, engineered_mi >= ``min_abs_mi_frac * max_raw_baseline`` + MAD
+    floor).
 
-    The ensemble's win over Layer 68's per-column auto-select: when
-    bootstrap-LCB noise makes the per-column winner unstable across
-    seeds, rank fusion smooths over the instability because a column
-    that is consistently top-ranked by ANY of the participating scorers
-    keeps its high consensus rank even if no single scorer "wins" the
-    LCB tournament on every seed.
+    The ensemble's win over Layer 68's per-column auto-select: when bootstrap-LCB noise makes the per-column winner unstable across seeds, rank fusion smooths over
+    the instability because a column that is consistently top-ranked by ANY of the participating scorers keeps its high consensus rank even if no single scorer
+    "wins" the LCB tournament on every seed.
 
     Returns
     -------
@@ -806,11 +738,8 @@ def hybrid_orth_mi_ensemble_fe(
         eng_noise_floor = 0.0
     abs_floor = max(legacy_floor, eng_noise_floor)
     qualified = scores[(scores["uplift"] >= float(min_uplift)) & (scores["engineered_mi"] >= abs_floor)]
-    # Layer 82 mutual_top_k: drop rows the strict-conjunction aggregator
-    # disqualified (they carry a sentinel aggregate_rank far above n_cols).
-    # The uplift/abs gates can still admit them on borderline data, so the
-    # explicit sentinel cut is required to honour the strict-conjunction
-    # contract.
+    # Layer 82 mutual_top_k: drop rows the strict-conjunction aggregator disqualified (they carry a sentinel aggregate_rank far above n_cols). The uplift/abs gates
+    # can still admit them on borderline data, so the explicit sentinel cut is required to honour the strict-conjunction contract.
     if aggregator == "mutual_top_k" and "aggregate_rank" in qualified.columns:
         n_total = len(scores)
         mutual_cut = float(n_total * 1000)
@@ -843,9 +772,7 @@ def hybrid_orth_mi_ensemble_fe_with_recipes(
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
     """:func:`hybrid_orth_mi_ensemble_fe` + ``orth_univariate`` recipes.
 
-    Recipes are byte-identical to Layer 21 because the engineered
-    VALUES are identical - only the SCORING (and therefore the
-    selection) differs.
+    Recipes are byte-identical to Layer 21 because the engineered VALUES are identical - only the SCORING (and therefore the selection) differs.
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column

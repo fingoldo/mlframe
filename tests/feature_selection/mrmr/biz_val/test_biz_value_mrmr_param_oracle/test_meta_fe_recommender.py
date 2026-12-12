@@ -5,11 +5,9 @@ Consolidated verbatim from test_biz_value_mrmr_layer99.py (per audit finding tes
 Built ON the Layer-98 Param-Oracle. Two complementary layers:
 
 A. ``recommend_fe_flags_by_rules(X, y)`` -- rule-based cold-start recommender
-   that fingerprints the data shape and turns on exactly the master FE flags
-   whose preconditions are met (NO history needed).
+   that fingerprints the data shape and turns on exactly the master FE flags whose preconditions are met (NO history needed).
 B. ``MetaFERecommender`` -- a ParamOracle-backed learned recommender that wraps
-   the rules as its cold-start fallback and overrides them with the learned
-   best flag-set once confident per-fingerprint history exists.
+   the rules as its cold-start fallback and overrides them with the learned best flag-set once confident per-fingerprint history exists.
 
 Contracts pinned (real AUC numbers, Bayes-feasible fixtures, never xfail):
 
@@ -17,10 +15,8 @@ Contracts pinned (real AUC numbers, Bayes-feasible fixtures, never xfail):
 * cat data -> count / freq / cat_pair enabled (>= 3 cats -> cat_triple)
 * time + entity -> temporal enabled
 * clean continuous -> minimal FE (no spurious cat / temporal / grouped enables)
-* MRMR(fe_auto=True) end-to-end auto-enables grouped_agg, produces grouped
-  features in support_, downstream AUC >= manual-best - 0.02
-* learned recommender: after observing flag-set A beats B on fingerprint F,
-  recommends A on a fresh-similar F
+* MRMR(fe_auto=True) end-to-end auto-enables grouped_agg, produces grouped features in support_, downstream AUC >= manual-best - 0.02
+* learned recommender: after observing flag-set A beats B on fingerprint F, recommends A on a fresh-similar F
 * cold-start = rules (empty Param-Oracle history)
 * fe_auto=False byte-identical to the legacy default
 * pickle / clone preserves fe_auto
@@ -62,8 +58,7 @@ SEEDS = (1, 7, 13, 42, 101)
 
 
 def _build_group_fixture(seed: int, n: int = 4000):
-    """int-as-cat group column (region, card 10) + a noisy continuous x whose
-    PER-GROUP mean drives y. Raw x alone is weak; grouped-agg recovers it."""
+    """int-as-cat group column (region, card 10) + a noisy continuous x whose PER-GROUP mean drives y. Raw x alone is weak; grouped-agg recovers it."""
     rng = np.random.default_rng(int(seed))
     n_groups = 10
     region = rng.integers(0, n_groups, n)
@@ -106,9 +101,7 @@ def _build_time_entity_fixture(seed: int, n: int = 3000):
 
 
 def _build_clean_continuous(seed: int, n: int = 3000, p: int = 6):
-    """Pure Gaussian numerics, high cardinality, no NaNs, linear signal. The
-    no-false-positive fixture: must NOT trip cat / temporal / grouped / NaN
-    detectors."""
+    """Pure Gaussian numerics, high cardinality, no NaNs, linear signal. The no-false-positive fixture: must NOT trip cat / temporal / grouped / NaN detectors."""
     rng = np.random.default_rng(int(seed))
     X = pd.DataFrame({f"c{i}": rng.normal(0.0, 1.0, n) for i in range(p)})
     logit = 1.2 * X["c0"] + 0.8 * X["c1"] - 0.5 * X["c2"]
@@ -151,8 +144,7 @@ class TestRuleRecommender:
         assert flags["fe_temporal_agg_enable"] is True, f"time + entity must enable temporal; got { {k: v for k, v in flags.items() if v} }"
 
     def test_clean_continuous_no_spurious_enables(self):
-        """Pure Gaussian numerics with linear signal -> NO cat / temporal /
-        grouped / missingness enables (no false positives)."""
+        """Pure Gaussian numerics with linear signal -> NO cat / temporal / grouped / missingness enables (no false positives)."""
         for s in SEEDS:
             X, y = _build_clean_continuous(s)
             flags = recommend_fe_flags_by_rules(X, y)
@@ -227,9 +219,8 @@ class TestFeAutoEndToEnd:
     """MRMR(fe_auto=True) must auto-enable the right FE family and match manual-best AUC within tolerance."""
 
     def test_fe_auto_enables_grouped_agg_and_lifts_auc(self):
-        """MRMR(fe_auto=True) auto-enables grouped_agg on the group fixture,
-        produces grouped features, and the downstream AUC is within 0.02 of the
-        manual-best (explicit fe_grouped_agg_enable=True) configuration."""
+        """MRMR(fe_auto=True) auto-enables grouped_agg on the group fixture, produces grouped features, and the downstream AUC is within 0.02 of the manual-best (explicit
+        fe_grouped_agg_enable=True) configuration."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         auto_lifts = []
@@ -274,8 +265,7 @@ class TestFeAutoEndToEnd:
         ), f"fe_auto AUC {mean_auto:.4f} fell more than 0.02 below the manual-best {mean_manual:.4f} (per-seed {auto_lifts})."
 
     def test_fe_auto_false_byte_identical_default(self):
-        """fe_auto=False (the default) leaves the legacy path untouched: no
-        grouped_agg features, fe_grouped_agg_enable stays False before/after."""
+        """fe_auto=False (the default) leaves the legacy path untouched: no grouped_agg features, fe_grouped_agg_enable stays False before/after."""
         from tests.feature_selection.conftest import legacy_mrmr
 
         X, y = _build_group_fixture(42, n=2000)
@@ -291,9 +281,7 @@ class TestFeAutoEndToEnd:
         assert bool(getattr(m, "fe_grouped_agg_enable", False)) is False
 
     def test_fe_auto_restores_flags_after_fit(self):
-        """fe_auto flips flags ON only for the duration of the fit; after fit
-        the constructor-arg semantics are restored (so clone / pickle / refit
-        are stable)."""
+        """fe_auto flips flags ON only for the duration of the fit; after fit the constructor-arg semantics are restored (so clone / pickle / refit are stable)."""
         from tests.feature_selection.conftest import legacy_mrmr
 
         X, y = _build_group_fixture(7, n=2000)
@@ -305,9 +293,8 @@ class TestFeAutoEndToEnd:
 
 
 def _downstream_auc(m, Xtr, Xte, ytr, yte):
-    """Train a LogReg on the fitted selector's transform output (raw support +
-    engineered columns), return holdout AUC. ``transform`` replays engineered
-    recipes as pure functions of X, so the test path is leakage-free."""
+    """Train a LogReg on the fitted selector's transform output (raw support + engineered columns), return holdout AUC. ``transform`` replays engineered recipes as
+    pure functions of X, so the test path is leakage-free."""
     feat_tr = np.asarray(m.transform(Xtr), dtype=np.float64)
     feat_te = np.asarray(m.transform(Xte), dtype=np.float64)
     feat_tr = np.nan_to_num(feat_tr, nan=0.0, posinf=0.0, neginf=0.0)
@@ -335,16 +322,13 @@ class TestLearnedRecommender:
         assert learned == rules, "cold-start recommendation must equal the rule-based prior."
 
     def test_learned_recommender_improves_over_rules(self, tmp_path):
-        """After observing that flag-set A beats flag-set B on fingerprint F,
-        the learned recommender returns A on a fresh-similar F -- even when A is
-        NOT what the cold-start rules would pick. This proves the learned layer
-        OVERRIDES (improves on) the static rules."""
+        """After observing that flag-set A beats flag-set B on fingerprint F, the learned recommender returns A on a fresh-similar F -- even when A is NOT what the
+        cold-start rules would pick. This proves the learned layer OVERRIDES (improves on) the static rules."""
         store = os.path.join(str(tmp_path), "meta_fe_learn.parquet")
         rec = MetaFERecommender(store, min_observations=2)
 
-        # F = the clean-continuous fingerprint, where the RULES recommend
-        # all-False. Teach the oracle that a hybrid_orth flag-set (A) beats the
-        # rules' all-False (B) on this shape.
+        # F = the clean-continuous fingerprint, where the RULES recommend all-False. Teach the oracle that a hybrid_orth flag-set (A) beats the rules' all-False (B) on
+        # this shape.
         X_train, y_train = _build_clean_continuous(1, n=3000)
         rules = recommend_fe_flags_by_rules(X_train, y_train)
         assert not any(rules.values()), "precondition: rules pick nothing here"
@@ -369,8 +353,7 @@ class TestLearnedRecommender:
         ), "learned recommender did not pick the empirically-best flag-set A; got {k: v for k, v in learned.items() if v}."
 
     def test_fit_observe_is_stat_only(self, tmp_path):
-        """The learned store must persist ONLY scalar fingerprint stats + the
-        flag-set + the score -- never raw arrays."""
+        """The learned store must persist ONLY scalar fingerprint stats + the flag-set + the score -- never raw arrays."""
         import orjson
 
         store = os.path.join(str(tmp_path), "meta_fe_stat.parquet")

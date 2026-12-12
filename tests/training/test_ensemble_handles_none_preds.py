@@ -1,20 +1,14 @@
 """Regression: ``score_ensemble`` must not crash when member ``val_preds`` /
 ``test_preds`` are ``None``.
 
-Pre-2026-05-13 the val-side path in ``_process_single_ensemble_method`` did
-``el.val_preds.reshape(-1, 1)`` unconditionally; the test-side did the same.
-When the suite disables ``compute_valset_metrics`` /
-``compute_testset_metrics`` (a legitimate user choice -- only TEST or only
-TRAIN metrics wanted), the corresponding ``*_preds`` field on each model
-entry stays ``None``, and the ensemble call raised
-``AttributeError: 'NoneType' object has no attribute 'reshape'``.
+Pre-2026-05-13 the val-side path in ``_process_single_ensemble_method`` did ``el.val_preds.reshape(-1, 1)`` unconditionally; the test-side did the same. When
+the suite disables ``compute_valset_metrics`` / ``compute_testset_metrics`` (a legitimate user choice -- only TEST or only TRAIN metrics wanted), the
+corresponding ``*_preds`` field on each model entry stays ``None``, and the ensemble call raised ``AttributeError: 'NoneType' object has no attribute
+'reshape'``.
 
-The fix mirrors the existing train-side ``None``-guard at the bottom of
-the same function: filter ``None``-valued members out, build the
-generator from the surviving members. When NO members have the split's
-preds, the ensemble call gets an empty tuple and
-``ensemble_probabilistic_predictions`` returns ``(None, None, None)`` as
-it already does for the empty case.
+The fix mirrors the existing train-side ``None``-guard at the bottom of the same function: filter ``None``-valued members out, build the generator from the
+surviving members. When NO members have the split's preds, the ensemble call gets an empty tuple and ``ensemble_probabilistic_predictions`` returns ``(None,
+None, None)`` as it already does for the empty case.
 """
 
 from __future__ import annotations
@@ -77,10 +71,8 @@ class TestNonePredsDoesNotCrash:
     """Ensembling must degrade gracefully, not crash, when member prediction arrays are None."""
 
     def test_all_members_val_preds_none(self) -> None:
-        """User sets compute_valset_metrics=False -- every member has
-        ``val_preds=None``. Pre-fix this crashed with AttributeError; now
-        the val side just returns no ensemble (and the function continues
-        through to test + train)."""
+        """User sets compute_valset_metrics=False -- every member has ``val_preds=None``. Pre-fix this crashed with AttributeError; now the val side just returns no
+        ensemble (and the function continues through to test + train)."""
         n = 32
         members = [
             _make_member(
@@ -103,8 +95,7 @@ class TestNonePredsDoesNotCrash:
         assert results is not None  # build succeeded for the available splits
 
     def test_mixed_val_preds_some_none(self) -> None:
-        """One member has val_preds, another doesn't. The surviving member
-        feeds the val ensemble; no crash."""
+        """One member has val_preds, another doesn't. The surviving member feeds the val ensemble; no crash."""
         n = 32
         members = [
             _make_member(
@@ -124,8 +115,7 @@ class TestNonePredsDoesNotCrash:
         assert results is not None
 
     def test_all_test_preds_none(self) -> None:
-        """User sets compute_testset_metrics=False -- the test-side
-        guard activates symmetrically."""
+        """User sets compute_testset_metrics=False -- the test-side guard activates symmetrically."""
         n = 32
         members = [
             _make_member(
@@ -168,7 +158,5 @@ class TestNonePredsDoesNotCrash:
         )
         assert method_name == "arithm"
         assert results is not None
-        # When val_preds are present, val_ensembled_predictions should be a
-        # concrete array embedded in the result. We don't peek at the exact
-        # internal shape (depends on whether build_predictive_kwargs is in
-        # scope), only that the call completed and emitted a result object.
+        # When val_preds are present, val_ensembled_predictions should be a concrete array embedded in the result. We don't peek at the exact internal shape (depends on
+        # whether build_predictive_kwargs is in scope), only that the call completed and emitted a result object.

@@ -3,11 +3,9 @@
 - reg_easy ridge: ours 4.4s vs sklearn 0.22s (20x slower)
 - clf_easy logreg: ours 5.1s vs sklearn 0.52s (10x slower)
 
-These are tiny problems (n=400, p=20) where the user's estimator fit is
-sub-millisecond. Sklearn's RFECV does step-by-step elimination (O(p) cheap
-fits per CV fold = ~60 fits total). Our RFECV uses MBH which fits an
-internal CatBoost surrogate to predict scores - that overhead alone
-dominates when the outer estimator is trivially cheap.
+These are tiny problems (n=400, p=20) where the user's estimator fit is sub-millisecond. Sklearn's RFECV does step-by-step elimination (O(p) cheap fits per CV
+fold = ~60 fits total). Our RFECV uses MBH which fits an internal CatBoost surrogate to predict scores - that overhead alone dominates when the outer estimator
+is trivially cheap.
 
 The diagnostic question: what fraction of our wall-clock is in
 (a) the user's estimator fit (irreducible)

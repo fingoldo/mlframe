@@ -116,9 +116,8 @@ def _cheap_mi_with_y(col: np.ndarray, y_codes: np.ndarray, nbins: int = 10) -> f
     # min != max on an all-finite column == unique().size >= 2 without the full-n unique SORT.
     if not np.isfinite(cv).all() or float(np.min(cv)) == float(np.max(cv)):
         return 0.0
-    # DEVICE route (STRICT-resident): the full-n np.quantile edges + searchsorted codes + bincount joint all
-    # run on the GPU; only the MI scalar returns. Same 'linear' percentile edges / joint counts -> the group
-    # pre-selection RANKING is unchanged (near-ULP). Any cupy fault -> the exact host path below.
+    # DEVICE route (STRICT-resident): the full-n np.quantile edges + searchsorted codes + bincount joint all run on the GPU; only the MI scalar returns. Same 'linear'
+    # percentile edges / joint counts -> the group pre-selection RANKING is unchanged (near-ULP). Any cupy fault -> the exact host path below.
     try:
         import os as _os
         from ._gpu_strict_fe import fe_gpu_strict_resident_enabled
@@ -131,11 +130,9 @@ def _cheap_mi_with_y(col: np.ndarray, y_codes: np.ndarray, nbins: int = 10) -> f
 
             cvd = cp.asarray(cv)
             _n = int(cvd.size)
-            # Sync-free interior percentile edges (manual sort + linear interp, no cp.quantile host read) and NO
-            # cp.unique: this only computes an MI, which is invariant to empty bins, so duplicate/relabeled bins
-            # do not change the result. searchsorted against the nbins-1 interior edges yields codes in
-            # [0, nbins-1] -> na = nbins is a known width (no int(max) sync). resident_bincount avoids the
-            # cp.bincount int(max) sync. Only the y cardinality (nb) and the final MI scalar cross the bus.
+            # Sync-free interior percentile edges (manual sort + linear interp, no cp.quantile host read) and NO cp.unique: this only computes an MI, which is invariant to
+            # empty bins, so duplicate/relabeled bins do not change the result. searchsorted against the nbins-1 interior edges yields codes in [0, nbins-1] -> na = nbins is
+            # a known width (no int(max) sync). resident_bincount avoids the cp.bincount int(max) sync. Only the y cardinality (nb) and the final MI scalar cross the bus.
             _qs = cp.asarray(np.linspace(0.0, 1.0, nbins + 1)[1:-1])
             _xs = device_sort(cvd.ravel())
             _pos = _qs * (_n - 1)
@@ -145,15 +142,12 @@ def _cheap_mi_with_y(col: np.ndarray, y_codes: np.ndarray, nbins: int = 10) -> f
             # numpy's form, exact on a tied edge; a*(1-f) + b*f rounds it one ULP off and shifts the tied mass to the next bin.
             e_d = _xs[_lo] + (_xs[_hi] - _xs[_lo]) * _frac
             xc_d = cp.searchsorted(e_d, cvd, side="right").astype(cp.int64)
-            # y_codes is the SAME target re-used by every gcands candidate in this loop (fit-constant) AND
-            # by the downstream survivor-stage device gate (_binned_numeric_agg_resident.local_mi_gate_binagg_
-            # resident, role "y_mi_classif") - route through the content-keyed resident cache under the SAME
-            # role string so a repeat/cross-call upload of identical y-code bytes shares one device buffer
-            # instead of re-uploading. Content-keyed, so this is safe even when the two sites' y-encodings
-            # differ (classification: both paths reduce to the same np.unique(..., return_inverse=True) codes
-            # and always dedupe; continuous y: this site's quantile_edges+searchsorted vs the resident gate's
-            # _quantile_bin can legitimately produce different edge/code bytes on tied/degenerate data, in
-            # which case this is simply a cache miss - never a correctness issue).
+            # y_codes is the SAME target re-used by every gcands candidate in this loop (fit-constant) AND by the downstream survivor-stage device gate
+            # (_binned_numeric_agg_resident.local_mi_gate_binagg_ resident, role "y_mi_classif") - route through the content-keyed resident cache under the SAME role string
+            # so a repeat/cross-call upload of identical y-code bytes shares one device buffer instead of re-uploading. Content-keyed, so this is safe even when the two
+            # sites' y-encodings differ (classification: both paths reduce to the same np.unique(..., return_inverse=True) codes and always dedupe; continuous y: this site's
+            # quantile_edges+searchsorted vs the resident gate's _quantile_bin can legitimately produce different edge/code bytes on tied/degenerate data, in which case this
+            # is simply a cache miss - never a correctness issue).
             yc_d = resident_operand(np.ascontiguousarray(y_codes), "y_mi_classif", dtype=np.int64)
             na = int(nbins)
             nb = int(yc_d.max()) + 1
@@ -212,11 +206,10 @@ def _cheap_mi_group_selection_device(X: pd.DataFrame, gcands: Sequence[str], y_c
 def _cheap_mi_group_selection(X: pd.DataFrame, gcands: Sequence[str], y_codes: np.ndarray, nbins: int = 10) -> dict:
     """GROUP MI(qbin(g); y) pre-selection over ``gcands`` -- batched-parallel CPU path by default.
 
-    Under ``fe_gpu_strict_resident_enabled()`` (the diagnostic FULL-GPU-coverage mode), stays on
-    ``_cheap_mi_with_y``'s existing per-column loop unchanged, so that mode's every-kernel-on-device
-    contract and its GPU/host selection-equivalence guarantees are untouched. Otherwise batches every
-    finite/non-constant candidate through ONE ``_cheap_mi_batch_njit`` prange call instead of walking them
-    one at a time in a serial Python loop -- bit-identical values, just computed concurrently across cores.
+    Under ``fe_gpu_strict_resident_enabled()`` (the diagnostic FULL-GPU-coverage mode), stays on ``_cheap_mi_with_y``'s existing per-column loop unchanged, so that
+    mode's every-kernel-on-device contract and its GPU/host selection-equivalence guarantees are untouched. Otherwise batches every finite/non-constant candidate
+    through ONE ``_cheap_mi_batch_njit`` prange call instead of walking them one at a time in a serial Python loop -- bit-identical values, just computed
+    concurrently across cores.
     """
     try:
         from ._gpu_strict_fe import fe_gpu_strict_resident_enabled
@@ -307,15 +300,12 @@ def _mi_from_joint_counts(hist_xy, hist_x, hist_y, n):
 
 @njit(cache=True, fastmath=True, nogil=True)
 def _cheap_mi_edge_dedup_njit(cv: np.ndarray, y_codes: np.ndarray, nbins: int) -> float:
-    """Bit-identical njit port of ``_cheap_mi_with_y``'s host fallback (``quantile_edges`` dedup +
-    ``searchsorted`` + ``compute_mi_from_codes``), one column, for use inside ``_cheap_mi_batch_njit``'s
-    ``prange`` over columns. Interior quantile edges via the SAME linear-interpolation order-statistic
-    convention ``np.quantile`` uses (order statistics found via ``np.partition``, matching
-    ``_fe_edge_mi._edge_bin_codes``'s technique), then adjacent-deduped (the edges are non-decreasing by
-    quantile-function monotonicity, so a single adjacent-dedup pass is equivalent to ``np.unique`` on this
-    array) -- unlike ``_fe_edge_mi.plugin_mi_classif_batch_edge_njit`` (the OTHER existing batched-edge-MI
-    kernel), which deliberately does NOT dedup so it bit-matches the GPU orth-family kernel; that would
-    change the effective bin count on tied columns and is NOT a safe drop-in for this call site."""
+    """Bit-identical njit port of ``_cheap_mi_with_y``'s host fallback (``quantile_edges`` dedup + ``searchsorted`` + ``compute_mi_from_codes``), one column, for use
+    inside ``_cheap_mi_batch_njit``'s ``prange`` over columns. Interior quantile edges via the SAME linear-interpolation order-statistic convention ``np.quantile``
+    uses (order statistics found via ``np.partition``, matching ``_fe_edge_mi._edge_bin_codes``'s technique), then adjacent-deduped (the edges are non-decreasing by
+    quantile-function monotonicity, so a single adjacent-dedup pass is equivalent to ``np.unique`` on this array) -- unlike
+    ``_fe_edge_mi.plugin_mi_classif_batch_edge_njit`` (the OTHER existing batched-edge-MI kernel), which deliberately does NOT dedup so it bit-matches the GPU
+    orth-family kernel; that would change the effective bin count on tied columns and is NOT a safe drop-in for this call site."""
     n = cv.shape[0]
     nq = nbins - 1
     if nq <= 0 or n == 0:
@@ -357,13 +347,11 @@ def _cheap_mi_edge_dedup_njit(cv: np.ndarray, y_codes: np.ndarray, nbins: int) -
 def _cheap_mi_batch_njit(X_cols: np.ndarray, y_codes: np.ndarray, nbins: int) -> np.ndarray:
     """``prange``-parallel batch of :func:`_cheap_mi_edge_dedup_njit` over every column of ``X_cols``.
 
-    ``binned_numeric_agg_with_recipes``'s GROUP pre-selection called ``_cheap_mi_with_y`` once per
-    candidate column in a serial Python dict comprehension -- each call independently sorting/binning the
-    full ``n``-row column single-threaded (cProfile at n=2M: 228 calls / 47.1s tottime, ~207ms/call, one
-    core at a time). The candidate columns are independent (no cross-column dependency), so this fuses them
-    into ONE parallel-njit call spread across all cores instead of walking them one at a time -- bit-
-    identical to the sequential loop (same per-column algorithm, see ``_cheap_mi_edge_dedup_njit``'s
-    docstring), just computed concurrently."""
+    ``binned_numeric_agg_with_recipes``'s GROUP pre-selection called ``_cheap_mi_with_y`` once per candidate column in a serial Python dict comprehension -- each
+    call independently sorting/binning the full ``n``-row column single-threaded (cProfile at n=2M: 228 calls / 47.1s tottime, ~207ms/call, one core at a time). The
+    candidate columns are independent (no cross-column dependency), so this fuses them into ONE parallel-njit call spread across all cores instead of walking them
+    one at a time -- bit-identical to the sequential loop (same per-column algorithm, see ``_cheap_mi_edge_dedup_njit``'s docstring), just computed concurrently.
+    """
     k = X_cols.shape[1]
     # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
     out = np.zeros(k, dtype=np.float64)

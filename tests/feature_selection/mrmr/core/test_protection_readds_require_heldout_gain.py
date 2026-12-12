@@ -1,10 +1,9 @@
 """The adaptive-Fourier and missingness-indicator protections must earn their re-add, like every sibling protection.
 
-Both passes put a column the MRMR screen dropped back into ``support_``. The hinge, orth-basis, raw floor-drop and cat-FE protections each
-admit their candidate only when it lifts a held-out linear fit over the design that actually survived; these two re-added unconditionally (the
-Fourier pass with no gate at all, the missingness pass on a membership test), while logging that the column was "held-out-validated". The
-validation they referred to happened in the generating detector, against raw ``x``, before the screen ran, so a leg fully subsumed by a
-surviving composite was still re-added.
+Both passes put a column the MRMR screen dropped back into ``support_``. The hinge, orth-basis, raw floor-drop and cat-FE protections each admit their candidate
+only when it lifts a held-out linear fit over the design that actually survived; these two re-added unconditionally (the Fourier pass with no gate at all, the
+missingness pass on a membership test), while logging that the column was "held-out-validated". The validation they referred to happened in the generating
+detector, against raw ``x``, before the screen ran, so a leg fully subsumed by a surviving composite was still re-added.
 """
 
 from __future__ import annotations

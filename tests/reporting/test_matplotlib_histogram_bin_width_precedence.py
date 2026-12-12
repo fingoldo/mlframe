@@ -1,11 +1,10 @@
 """REPORTING_B-3 regression test: MatplotlibRenderer._histogram's bar-width expression must respect an
 explicitly-supplied bin_width, matching PlotlyRenderer's (correctly parenthesized) behavior.
 
-The bug (fixed): `float(p.bin_width or (bin_centers[1]-bin_centers[0]) if len(bin_centers)>1 else 1.0)`
-relies on Python's ternary binding looser than `or`, parsing as `(p.bin_width or diff) if len>1 else 1.0`
--- an explicitly-supplied bin_width was silently discarded and forced to 1.0 whenever bin_centers had a
-single element (the single-bin histogram case), even though bin_width was explicitly provided. Fixed to
-`float(p.bin_width or ((bin_centers[1]-bin_centers[0]) if len(bin_centers)>1 else 1.0))`.
+The bug (fixed): `float(p.bin_width or (bin_centers[1]-bin_centers[0]) if len(bin_centers)>1 else 1.0)` relies on Python's ternary binding looser than `or`,
+parsing as `(p.bin_width or diff) if len>1 else 1.0` -- an explicitly-supplied bin_width was silently discarded and forced to 1.0 whenever bin_centers had a
+single element (the single-bin histogram case), even though bin_width was explicitly provided. Fixed to `float(p.bin_width or ((bin_centers[1]-bin_centers[0])
+if len(bin_centers)>1 else 1.0))`.
 """
 
 from __future__ import annotations

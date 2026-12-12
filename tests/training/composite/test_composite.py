@@ -3,25 +3,17 @@
 
 Coverage map
 ------------
-- Registry lookup: ``get_transform`` known/unknown, ``list_transforms``
-  with tag filter.
-- Round-trip ``y -> T -> y'`` for each of the 4 core transforms on
-  fixed grids (deterministic correctness).
+- Registry lookup: ``get_transform`` known/unknown, ``list_transforms`` with tag filter.
+- Round-trip ``y -> T -> y'`` for each of the 4 core transforms on fixed grids (deterministic correctness).
 - Round-trip on **random domains** via Hypothesis (property-based).
 - Domain-violation handling at fit (drop_invalid_rows True/False).
-- Adversarial inputs at predict: ``inf`` / ``NaN`` / out-of-domain
-  ``base``; verify the row falls back to median(y_train) and the
-  domain_violation_rate counter increments.
-- MAD-soft-cap behaviour: degenerate T_train (constant on train)
-  doesn't cause predictions to collapse to base on in-distribution
-  rows.
-- Post-inverse y-clip: extreme T_hat (synthesised by mocking the
-  inner) gets clipped to the train envelope.
+- Adversarial inputs at predict: ``inf`` / ``NaN`` / out-of-domain ``base``; verify the row falls back to median(y_train) and the domain_violation_rate counter
+  increments.
+- MAD-soft-cap behaviour: degenerate T_train (constant on train) doesn't cause predictions to collapse to base on in-distribution rows.
+- Post-inverse y-clip: extreme T_hat (synthesised by mocking the inner) gets clipped to the train envelope.
 - ``sklearn.clone()`` round-trip + pickle round-trip.
-- Wrapper end-to-end with LightGBM regressor on TVT-like synthetic
-  data (R(y, y_hat) noticeably better than naive ``base`` baseline).
-- Delegation: ``feature_importances_``, ``n_features_in_`` reach the
-  inner model.
+- Wrapper end-to-end with LightGBM regressor on TVT-like synthetic data (R(y, y_hat) noticeably better than naive ``base`` baseline).
+- Delegation: ``feature_importances_``, ``n_features_in_`` reach the inner model.
 """
 
 from __future__ import annotations
@@ -85,9 +77,8 @@ def _positive_data(n: int = 200, seed: int = 0):
 class TestRegistry:
     """Groups tests covering registry."""
     def test_list_transforms_default_alphabetical(self) -> None:
-        """Result is alphabetically sorted and covers the well-known core
-        transforms. The registry is open and grows as new brainstorm transforms
-        land - pin the sort invariant and a core subset, not the exact list."""
+        """Result is alphabetically sorted and covers the well-known core transforms. The registry is open and grows as new brainstorm transforms land - pin the sort
+        invariant and a core subset, not the exact list."""
         names = list_transforms()
         assert names == sorted(names), "list_transforms() must return alphabetical order"
         core = {
@@ -177,8 +168,7 @@ class TestRoundTripFixed:
         params = t.fit(y, base)
         T = t.forward(y, base, params)
         y_back = t.inverse(T, base, params)
-        # Soft-cap rounds to k*MAD around median(T_train); for in-distribution
-        # rows the cap should be a no-op so round-trip is essentially exact.
+        # Soft-cap rounds to k*MAD around median(T_train); for in-distribution rows the cap should be a no-op so round-trip is essentially exact.
         np.testing.assert_allclose(y, y_back, rtol=1e-8)
 
     def test_logratio_extreme_y_inside_capped_envelope(self) -> None:
@@ -189,8 +179,7 @@ class TestRoundTripFixed:
         params = t.fit(y, base)
         T = t.forward(y, base, params)
         y_back = t.inverse(T, base, params)
-        # Allow looser rtol because soft-cap may bite at extremes.
-        # The KEY guarantee is that y_back is finite, not NaN/inf.
+        # Allow looser rtol because soft-cap may bite at extremes. The KEY guarantee is that y_back is finite, not NaN/inf.
         assert np.all(np.isfinite(y_back))
 
 
@@ -200,9 +189,7 @@ class TestRoundTripFixed:
 
 
 class TestHypothesisRoundTrip:
-    """Property-based tests on random domains. Slow but catch edge cases
-    a fixed grid misses (boundary values, NaN-near-edge inputs).
-    """
+    """Property-based tests on random domains. Slow but catch edge cases a fixed grid misses (boundary values, NaN-near-edge inputs)."""
 
     def test_diff_property(self) -> None:
         """Diff property."""
@@ -364,9 +351,7 @@ class TestEstimatorE2E:
             wrapper.fit(X_tr, y_tr)
             y_hat = wrapper.predict(X_te)
             rmses[name] = float(np.sqrt(np.mean((y_te - y_hat) ** 2)))
-        # linear_residual fits alpha + beta on train, captures the
-        # 0.95 coefficient explicitly. Should be at least as good as
-        # diff (which assumes alpha=1, beta=0).
+        # linear_residual fits alpha + beta on train, captures the 0.95 coefficient explicitly. Should be at least as good as diff (which assumes alpha=1, beta=0).
         assert rmses["linear_residual"] <= rmses["diff"] * 1.10
 
     def test_predict_returns_finite_values(self, tvt_data) -> None:
@@ -448,16 +433,12 @@ class TestAdversarialPredict:
 class TestNumericalSafety:
     """Groups tests covering numerical safety."""
     def test_logratio_extreme_t_hat_does_not_blow_up(self) -> None:
-        """Manually inject an extreme T_hat and verify the two-layer guard
-        (MAD-soft-cap inside the inverse + post-inverse y-clip in the
-        wrapper) keeps y_hat finite and bounded.
+        """Manually inject an extreme T_hat and verify the two-layer guard (MAD-soft-cap inside the inverse + post-inverse y-clip in the wrapper) keeps y_hat finite and
+        bounded.
 
-        In this happy-path positive_data fixture MAD-soft-cap engages
-        first and clips T_hat to a sane value before exp() is taken,
-        so the post-inverse y-clip never has to fire. We only assert
-        the GOAL (no exp() blow-up, output stays in the train envelope),
-        not which guard caught it -- otherwise the test would be
-        coupled to MAD-floor tuning.
+        In this happy-path positive_data fixture MAD-soft-cap engages first and clips T_hat to a sane value before exp() is taken, so the post-inverse y-clip never has
+        to fire. We only assert the GOAL (no exp() blow-up, output stays in the train envelope), not which guard caught it -- otherwise the test would be coupled to
+        MAD-floor tuning.
         """
         df, y = _positive_data(n=300)
         wrapper = CompositeTargetEstimator(
@@ -467,8 +448,7 @@ class TestNumericalSafety:
         )
         wrapper.fit(df, y)
 
-        # Stub the inner predict to return enormous T values: without
-        # any guard, y_hat = base * exp(50) = 5.18e21.
+        # Stub the inner predict to return enormous T values: without any guard, y_hat = base * exp(50) = 5.18e21.
         class _StubInner:
             """Groups tests covering stub inner."""
             def predict(self, X):
@@ -483,9 +463,7 @@ class TestNumericalSafety:
         assert np.all(y_hat <= upper), f"all predictions must stay <= y_clip_high={upper}, got max={y_hat.max():.6g}"
 
     def test_logratio_y_clip_engages_when_softcap_disabled(self) -> None:
-        """Force MAD to zero so the soft-cap never engages, then verify
-        the post-inverse y-clip catches the blow-up. This isolates the
-        y-clip safety net."""
+        """Force MAD to zero so the soft-cap never engages, then verify the post-inverse y-clip catches the blow-up. This isolates the y-clip safety net."""
         df, y = _positive_data(n=300)
         wrapper = CompositeTargetEstimator(
             base_estimator=lgb.LGBMRegressor(n_estimators=30, num_leaves=10, verbose=-1),
@@ -493,15 +471,11 @@ class TestNumericalSafety:
             base_column="base",
         )
         wrapper.fit(df, y)
-        # Disable soft-cap by widening it absurdly. Now exp(50) WILL
-        # propagate to y_hat and y-clip becomes the sole defence.
+        # Disable soft-cap by widening it absurdly. Now exp(50) WILL propagate to y_hat and y-clip becomes the sole defence.
         wrapper.fitted_params_["mad_eff"] = 1e9
         wrapper.fitted_params_["soft_cap_k"] = 1.0
-        # The T-scale clip added later (CompositeTargetEstimator.predict
-        # T-clip on the inner output BEFORE inverse) would also catch
-        # the 50.0 stub and preempt the y-clip. To isolate the y-clip
-        # specifically -- the test's stated intent -- widen the T-clip
-        # bounds so it becomes a no-op for this stub.
+        # The T-scale clip added later (CompositeTargetEstimator.predict T-clip on the inner output BEFORE inverse) would also catch the 50.0 stub and preempt the y-clip.
+        # To isolate the y-clip specifically -- the test's stated intent -- widen the T-clip bounds so it becomes a no-op for this stub.
         wrapper.fitted_params_["t_clip_low"] = float("-inf")
         wrapper.fitted_params_["t_clip_high"] = float("+inf")
 
@@ -608,9 +582,8 @@ class TestDelegation:
         assert wrapper.n_features_in_ == len(df.columns)
 
     def test_unfitted_attributes_return_none_or_raise(self) -> None:
-        # Audit 2026-05-17 H-COMP-14: ``feature_importances_`` /
-        # ``coef_`` / ``intercept_`` now raise NotFittedError on unfit
-        # wrappers (sklearn convention) instead of returning None.
+        # Audit 2026-05-17 H-COMP-14: ``feature_importances_`` / ``coef_`` / ``intercept_`` now raise NotFittedError on unfit wrappers (sklearn convention) instead of
+        # returning None.
         """Unfitted attributes return none or raise."""
         from sklearn.exceptions import NotFittedError
 
@@ -703,24 +676,17 @@ class TestFitValidation:
 
 
 class TestPolarsInput:
-    """The wrapper supports polars at the *base extraction* boundary
-    (so a base feature in a polars frame is read without a 100GB
-    materialisation). It does NOT auto-convert polars before feeding
-    the inner estimator -- that would defeat the whole zero-copy
-    point on large frames. The caller is responsible for handing the
-    inner a frame type it accepts. mlframe strategies already do
-    this at the suite level (polars -> pandas only when the strategy
-    declares ``supports_polars=False``)."""
+    """The wrapper supports polars at the *base extraction* boundary (so a base feature in a polars frame is read without a 100GB materialisation). It does NOT
+    auto-convert polars before feeding the inner estimator -- that would defeat the whole zero-copy point on large frames. The caller is responsible for handing the
+    inner a frame type it accepts. mlframe strategies already do this at the suite level (polars -> pandas only when the strategy declares
+    ``supports_polars=False``)."""
 
     def test_polars_base_extraction_supported(self) -> None:
-        """Even though the inner LightGBM doesn't accept polars
-        directly here, the wrapper's polars-aware ``_extract_base``
-        and ``_subset_rows`` paths exercise correctly when the caller
-        adapts at the inner boundary -- mirrors the in-suite pattern."""
+        """Even though the inner LightGBM doesn't accept polars directly here, the wrapper's polars-aware ``_extract_base`` and ``_subset_rows`` paths exercise correctly
+        when the caller adapts at the inner boundary -- mirrors the in-suite pattern."""
         df, _y = _tvt_like(n=400)
         pl_df = pl.from_pandas(df)
-        # Verify the wrapper's polars-aware helpers don't crash on
-        # base-column extraction or row subsetting.
+        # Verify the wrapper's polars-aware helpers don't crash on base-column extraction or row subsetting.
         from mlframe.training.composite.estimator import _extract_base
 
         base = _extract_base(pl_df, "base")

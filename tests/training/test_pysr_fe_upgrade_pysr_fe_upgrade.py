@@ -1,12 +1,10 @@
 """Unit tests for the PySR FE upgrade.
 
 Covers: operator preset surface, config validator, env-var setup (both
-PYTHON_JULIACALL_THREADS + JULIA_NUM_THREADS), merge order
-(pipeline defaults < typed config knobs < raw pysr_params dict),
-and predict-time sympy mapping completeness.
+PYTHON_JULIACALL_THREADS + JULIA_NUM_THREADS), merge order (pipeline defaults < typed config knobs < raw pysr_params dict), and predict-time sympy mapping
+completeness.
 
-Behavioural assertions only -- no inspect.getsource() probes (per
-feedback_behavioral_tests memory rule).
+Behavioural assertions only -- no inspect.getsource() probes (per feedback_behavioral_tests memory rule).
 """
 
 from __future__ import annotations
@@ -49,9 +47,8 @@ def test_get_preset_kwargs_returns_expected_keys(preset):
 
 
 def test_minimal_preset_uses_safe_log_not_raw_log():
-    """The minimal preset must upgrade legacy `log` to `safe_log` -- raw `log`
-    returns NaN for negative x at predict, causing the documented column-NaN
-    leak. safe_log is the always-defined replacement.
+    """The minimal preset must upgrade legacy `log` to `safe_log` -- raw `log` returns NaN for negative x at predict, causing the documented column-NaN leak. safe_log
+    is the always-defined replacement.
     """
     pytest.importorskip("sympy")
     from mlframe.feature_engineering.pysr_operators import get_preset_kwargs
@@ -63,9 +60,8 @@ def test_minimal_preset_uses_safe_log_not_raw_log():
 
 
 def test_standard_preset_includes_tabular_fe_operators():
-    """Standard preset must cover the operators that most often produce useful
-    interactions on numeric tabular targets: ratio (-, /), bounding (max,min),
-    polynomial (square), saturating (tanh), signed-magnitude (sign).
+    """Standard preset must cover the operators that most often produce useful interactions on numeric tabular targets: ratio (-, /), bounding (max,min), polynomial
+    (square), saturating (tanh), signed-magnitude (sign).
     """
     pytest.importorskip("sympy")
     from mlframe.feature_engineering.pysr_operators import get_preset_kwargs
@@ -100,9 +96,7 @@ def test_unknown_preset_raises():
 
 @pytest.mark.parametrize("preset", ["minimal", "standard", "physics"])
 def test_complexity_dict_values_are_positive_ints(preset):
-    """complexity_of_operators values must be >= 1 ints; PySR rejects 0 and
-    floats with cryptic Julia errors. Catch typos in the preset definitions.
-    """
+    """complexity_of_operators values must be >= 1 ints; PySR rejects 0 and floats with cryptic Julia errors. Catch typos in the preset definitions."""
     from mlframe.feature_engineering.pysr_operators import _complexity_for_preset
 
     comp = _complexity_for_preset(preset)
@@ -113,9 +107,7 @@ def test_complexity_dict_values_are_positive_ints(preset):
 
 @pytest.mark.parametrize("preset", ["minimal", "standard", "physics"])
 def test_nested_constraints_block_self_nesting(preset):
-    """All presets must forbid log(log(x)) / exp(exp(x)) / sin(sin(x)) -- the
-    GA would otherwise waste budget on these trivially-prunable structures.
-    """
+    """All presets must forbid log(log(x)) / exp(exp(x)) / sin(sin(x)) -- the GA would otherwise waste budget on these trivially-prunable structures."""
     from mlframe.feature_engineering.pysr_operators import _nested_constraints_for_preset
 
     nc = _nested_constraints_for_preset(preset)
@@ -149,9 +141,8 @@ def test_config_rejects_unknown_preset():
 
 
 def test_config_preset_default_is_none():
-    """None means 'use the pipeline.py default' (currently 'standard'). The
-    default itself isn't hardcoded in the config so flipping the in-suite
-    default doesn't require config-schema migration.
+    """None means 'use the pipeline.py default' (currently 'standard'). The default itself isn't hardcoded in the config so flipping the in-suite default doesn't
+    require config-schema migration.
     """
     from mlframe.training.configs import PreprocessingExtensionsConfig
 
@@ -165,10 +156,9 @@ def test_config_preset_default_is_none():
 
 
 def test_maybe_set_pysr_thread_env_sets_both_vars(monkeypatch):
-    """PYTHON_JULIACALL_THREADS gets the literal string 'auto' (PySR's juliacall expected value;
-    a numeric value emits UserWarning 'PYTHON_JULIACALL_THREADS ... was not able to set it'
-    from pysr/julia_import.py:27 and disables PySR's own auto-thread routing). JULIA_NUM_THREADS
-    gets a numeric value for the legacy manually-launched-Julia path.
+    """PYTHON_JULIACALL_THREADS gets the literal string 'auto' (PySR's juliacall expected value; a numeric value emits UserWarning 'PYTHON_JULIACALL_THREADS ... was
+    not able to set it' from pysr/julia_import.py:27 and disables PySR's own auto-thread routing). JULIA_NUM_THREADS gets a numeric value for the legacy
+    manually-launched-Julia path.
     """
     monkeypatch.delenv("PYTHON_JULIACALL_THREADS", raising=False)
     monkeypatch.delenv("JULIA_NUM_THREADS", raising=False)
@@ -188,9 +178,8 @@ def test_maybe_set_pysr_thread_env_sets_both_vars(monkeypatch):
 
 
 def test_maybe_set_pysr_thread_env_respects_pre_set_values(monkeypatch):
-    """When the user pre-set either env var (e.g. for CI thread caps), the helper must NOT
-    overwrite -- preserves user intent. A user setting PYTHON_JULIACALL_THREADS=4 trades
-    PySR's auto-routing for a hard cap, which is a legitimate CI configuration.
+    """When the user pre-set either env var (e.g. for CI thread caps), the helper must NOT overwrite -- preserves user intent. A user setting
+    PYTHON_JULIACALL_THREADS=4 trades PySR's auto-routing for a hard cap, which is a legitimate CI configuration.
     """
     monkeypatch.setenv("PYTHON_JULIACALL_THREADS", "4")
     monkeypatch.setenv("JULIA_NUM_THREADS", "4")
@@ -207,9 +196,8 @@ def test_maybe_set_pysr_thread_env_respects_pre_set_values(monkeypatch):
 
 
 def test_extra_sympy_mappings_cover_every_custom_unary():
-    """Every custom operator in OPERATOR_JULIA_SIGNATURES must have an
-    extra_sympy_mappings entry; otherwise predict-time materialisation of a
-    discovered equation referencing the operator will TypeError.
+    """Every custom operator in OPERATOR_JULIA_SIGNATURES must have an extra_sympy_mappings entry; otherwise predict-time materialisation of a discovered equation
+    referencing the operator will TypeError.
     """
     pytest.importorskip("sympy")
     from mlframe.feature_engineering.pysr_operators import (
@@ -224,17 +212,12 @@ def test_extra_sympy_mappings_cover_every_custom_unary():
 
 
 def test_safe_log_sympy_mapping_handles_zero_without_inf():
-    """safe_log must NOT produce a non-finite Python float / sympy zoo at
-    x=0; the sympy mapping must faithfully replicate the Julia training-
-    time semantics ``safe_log(x) = x > 0 ? log(x) : NaN``.
+    """safe_log must NOT produce a non-finite Python float / sympy zoo at x=0; the sympy mapping must faithfully replicate the Julia training-time semantics
+    ``safe_log(x) = x > 0 ? log(x) : NaN``.
 
-    The earlier draft expected ``log(1e-9) ~= -20.72`` via an
-    ``sp.log(sp.Abs(x) + 1e-9)`` form. That form was chosen for sympy
-    printability but it CHANGED the function PySR fit at train time --
-    predictions on negative / zero inputs then saw a value the model
-    never saw during training. The intentional fix (see pysr_operators
-    module docstring) is the Piecewise form that returns sp.nan at
-    x <= 0; this test now pins THAT behaviour.
+    The earlier draft expected ``log(1e-9) ~= -20.72`` via an ``sp.log(sp.Abs(x) + 1e-9)`` form. That form was chosen for sympy printability but it CHANGED the
+    function PySR fit at train time -- predictions on negative / zero inputs then saw a value the model never saw during training. The intentional fix (see
+    pysr_operators module docstring) is the Piecewise form that returns sp.nan at x <= 0; this test now pins THAT behaviour.
     """
     import math
     import sympy as sp

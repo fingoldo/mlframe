@@ -1,6 +1,5 @@
-"""Edge cases for the INTEGER / codes-matrix type handling: compact-codes downcast boundary, the categorical
-cardinality cap (int8 boundary, NaN sentinel, degenerate columns), sentinel consistency (no ``-1`` reaches the
-joint kernels), and the joint dtype staying wide under a narrow storage matrix. Companion to
+"""Edge cases for the INTEGER / codes-matrix type handling: compact-codes downcast boundary, the categorical cardinality cap (int8 boundary, NaN sentinel,
+degenerate columns), sentinel consistency (no ``-1`` reaches the joint kernels), and the joint dtype staying wide under a narrow storage matrix. Companion to
 ``test_mrmr_compact_codes.py`` / ``test_categorical_cardinality_cap.py``.
 """
 
@@ -112,9 +111,8 @@ def test_categorical_nan_shifted_no_negative_codes_reach_matrix():
 
 
 def test_merge_vars_joint_bit_identical_across_storage_dtype():
-    """merge_vars casts the narrow storage column UP to its ``dtype`` and counts joints in int64, so an int8-stored
-    matrix yields BIT-IDENTICAL joint frequencies to the same matrix stored int32 -- the basis of compact-codes
-    selection-equivalence."""
+    """merge_vars casts the narrow storage column UP to its ``dtype`` and counts joints in int64, so an int8-stored matrix yields BIT-IDENTICAL joint frequencies to
+    the same matrix stored int32 -- the basis of compact-codes selection-equivalence."""
     rng = np.random.default_rng(0)
     n, p = 4000, 3
     mat = rng.integers(0, 12, size=(n, p)).astype(np.int32)

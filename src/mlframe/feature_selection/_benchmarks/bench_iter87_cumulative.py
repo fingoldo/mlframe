@@ -1,14 +1,12 @@
 """iter87 informational bench: cumulative iter66->iter86 speedup at C2/C3/C4.
 
-Measures the full arc impact of the iter66-86 perf push (21 iters, ~17 perf landings) for ShapProxiedFS
-against the pre-iter66 reference (commit 497f1076 = iter35's UCB stage-2b in within_cluster_refine,
-the last published commit before iter66's MRMR.export_artifacts + precomputed pipeline landed).
+Measures the full arc impact of the iter66-86 perf push (21 iters, ~17 perf landings) for ShapProxiedFS against the pre-iter66 reference (commit 497f1076 =
+iter35's UCB stage-2b in within_cluster_refine, the last published commit before iter66's MRMR.export_artifacts + precomputed pipeline landed).
 
-This is INFORMATIONAL: the script and its JSON output capture the cumulative speedup but no selector
-code changes. The baseline is run from a separate worktree (default ``D:/Temp/iter87_baseline_wt``);
-the after-state is whichever worktree imports ``mlframe.feature_selection.shap_proxied_fs`` first on
-``sys.path``. The two are compared with their respective DEFAULTS (baseline = Pearson clustering,
-n_splits=5, no SHAP-aware tightening, no disk cache; after = SU clustering, n_splits=3, full arc).
+This is INFORMATIONAL: the script and its JSON output capture the cumulative speedup but no selector code changes. The baseline is run from a separate worktree
+(default ``D:/Temp/iter87_baseline_wt``); the after-state is whichever worktree imports ``mlframe.feature_selection.shap_proxied_fs`` first on ``sys.path``. The
+two are compared with their respective DEFAULTS (baseline = Pearson clustering, n_splits=5, no SHAP-aware tightening, no disk cache; after = SU clustering,
+n_splits=3, full arc).
 
 Run:  python -m mlframe.feature_selection._benchmarks.bench_iter87_cumulative
 """

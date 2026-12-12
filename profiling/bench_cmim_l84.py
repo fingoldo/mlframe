@@ -1,9 +1,8 @@
 """Layer 84 profiling: CMIM hotspot identification on a realistic fixture.
 
 Fixture: n=2500, ~10 raw + 20 engineered candidates (so p_eng=20 against
-the raw_X redundancy reference). Profiles a full call to
-``score_features_by_cmim`` end-to-end and prints the cProfile tottime
-ranking truncated to functions inside the mlframe / numpy.
+the raw_X redundancy reference). Profiles a full call to ``score_features_by_cmim`` end-to-end and prints the cProfile tottime ranking truncated to functions
+inside the mlframe / numpy.
 """
 from __future__ import annotations
 
@@ -23,8 +22,7 @@ def _build_fixture(n: int = 2500, seed: int = 0):
     for k in range(10):
         raw_cols[f"x{k}"] = rng.standard_normal(n)
     X_raw = pd.DataFrame(raw_cols)
-    # build "engineered" candidates as He_2(x_k), He_3(x_k) so the eng
-    # pool is ~20 columns (10 sources * 2 degrees).
+    # build "engineered" candidates as He_2(x_k), He_3(x_k) so the eng pool is ~20 columns (10 sources * 2 degrees).
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
         generate_univariate_basis_features,
     )

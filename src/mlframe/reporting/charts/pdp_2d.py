@@ -1,18 +1,16 @@
 """2-D partial-dependence SURFACE for the top interacting feature pair (filled contour + colorbar).
 
-A 1-D PDP averages the partner feature away, so non-additive interaction structure (a saddle / twist where
-the response to feat_x depends on feat_y) is invisible in it. This module renders the model's average predicted
-response over a (feat_x, feat_y) grid as a filled contour with overlaid contour lines, making the joint
-response-surface SHAPE readable.
+A 1-D PDP averages the partner feature away, so non-additive interaction structure (a saddle / twist where the response to feat_x depends on feat_y) is
+invisible in it. This module renders the model's average predicted response over a (feat_x, feat_y) grid as a filled contour with overlaid contour lines, making
+the joint response-surface SHAPE readable.
 
 Complementary to the SHAP interaction ranking (it ranks pair STRENGTH); this SHOWS the surface shape.
 
 Cost: the surface is ``grid`` predict calls over a (sample * grid) tiled block (one per outer-grid value), reusing
 ``compute_pdp_2d`` from ``pdp_ice`` -- so the work is ``grid`` predictions, independent of n, with sample/grid caps.
 
-The interaction is quantified as the non-additive residual: subtract the additive (row-mean + col-mean - global)
-reconstruction from the surface; a large residual RMS means a non-separable interaction, a small one means the
-surface is (approximately) additive f(x)+g(y).
+The interaction is quantified as the non-additive residual: subtract the additive (row-mean + col-mean - global) reconstruction from the surface; a large
+residual RMS means a non-separable interaction, a small one means the surface is (approximately) additive f(x)+g(y).
 """
 
 from __future__ import annotations
@@ -30,9 +28,8 @@ from mlframe.reporting.charts.pdp_ice import (
 
 logger = logging.getLogger(__name__)
 
-# A grid cell holding fewer rows than this is model extrapolation rather than measured behaviour. Both an absolute
-# floor and a share of the data: on a small frame a fixed 20 would hatch everything, on a huge one it would hatch
-# nothing.
+# A grid cell holding fewer rows than this is model extrapolation rather than measured behaviour. Both an absolute floor and a share of the data: on a small frame
+# a fixed 20 would hatch everything, on a huge one it would hatch nothing.
 _SUPPORT_FLOOR_MIN_ROWS: int = 5
 _SUPPORT_FLOOR_FRACTION: float = 0.001
 
@@ -42,10 +39,9 @@ Feature = Union[int, str]
 def interaction_residual(surface: np.ndarray) -> dict:
     """Non-additive residual of a 2-D PDP grid: surface minus its additive (row + col - global) reconstruction.
 
-    The additive part is the best separable f(x)+g(y) fit (two-way ANOVA main effects); whatever remains is pure
-    interaction. Returns ``residual`` (same shape), ``residual_rms`` (its RMS), ``surface_std`` (spread of the
-    surface), and ``residual_ratio`` = residual_rms / surface_std (interaction strength relative to total variation;
-    ~0 for an additive surface, large for a strong twist/saddle). A constant surface yields ratio 0.
+    The additive part is the best separable f(x)+g(y) fit (two-way ANOVA main effects); whatever remains is pure interaction. Returns ``residual`` (same shape),
+    ``residual_rms`` (its RMS), ``surface_std`` (spread of the surface), and ``residual_ratio`` = residual_rms / surface_std (interaction strength relative to total
+    variation; ~0 for an additive surface, large for a strong twist/saddle). A constant surface yields ratio 0.
     """
     s = np.asarray(surface, dtype=np.float64)
     g = s.mean()
@@ -111,11 +107,10 @@ def compose_pdp_2d_figure(
 ) -> Any:
     """Filled-contour 2-D partial-dependence surface for one feature pair; returns a matplotlib Figure.
 
-    When ``feat_x`` / ``feat_y`` are omitted the pair defaults to the top SHAP-interaction pair (tree model + shap
-    available) else the top-2 importance features. The surface is the model's average predicted response over the
-    (feat_x, feat_y) quantile grid, rendered as a filled contour with overlaid iso-response contour lines and a
-    colorbar (predicted prob for a binary classifier, else the predicted value). The non-additive interaction
-    residual ratio is annotated in the title so a separable surface (ratio ~0) is distinguishable from a twist.
+    When ``feat_x`` / ``feat_y`` are omitted the pair defaults to the top SHAP-interaction pair (tree model + shap available) else the top-2 importance features.
+    The surface is the model's average predicted response over the (feat_x, feat_y) quantile grid, rendered as a filled contour with overlaid iso-response contour
+    lines and a colorbar (predicted prob for a binary classifier, else the predicted value). The non-additive interaction residual ratio is annotated in the title
+    so a separable surface (ratio ~0) is distinguishable from a twist.
 
     Edge-safe: a constant feature collapses its grid to a single point -> an annotated note instead of a degenerate
     contour; a categorical/discrete feature is treated as a discrete grid by the underlying sweep.

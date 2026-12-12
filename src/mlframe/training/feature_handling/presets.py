@@ -1,9 +1,8 @@
 """
 One-line preset factories for :class:`FeatureHandlingConfig`.
 
-The verbose ``FeatureHandlingConfig(per_model={... nested-4-levels
-...})`` is fine for power users, but the 80% case ("just TF-IDF for
-everyone" / "CatBoost-native everywhere") should fit on one line.
+The verbose ``FeatureHandlingConfig(per_model={... nested-4-levels ...})`` is fine for power users, but the 80% case ("just TF-IDF for everyone" /
+"CatBoost-native everywhere") should fit on one line.
 """
 
 from __future__ import annotations
@@ -54,8 +53,7 @@ def tfidf_only(
 
 
 def cb_native_only(**fhc_kwargs: Any) -> FeatureHandlingConfig:
-    """Per-model spec wired so CatBoost gets native text + native cat,
-    other models implicitly drop text (no defaults).
+    """Per-model spec wired so CatBoost gets native text + native cat, other models implicitly drop text (no defaults).
 
     Equivalent to::
 
@@ -74,9 +72,8 @@ def cb_native_only(**fhc_kwargs: Any) -> FeatureHandlingConfig:
             "default_text": [TextHandlerSpec(method="drop", params=NoParams(kind="drop"))],
             "default_cat": [CatHandlerSpec(method="ordinal", params=NoParams(kind="ordinal"))],
             "per_model": {
-                # cb needs its OWN cat override too, not just text -- without it every model (including cb)
-                # fell through to the ordinal default_cat above, silently defeating this preset's entire
-                # stated purpose (CatBoost native categorical handling).
+                # cb needs its OWN cat override too, not just text -- without it every model (including cb) fell through to the ordinal default_cat above, silently defeating this
+                # preset's entire stated purpose (CatBoost native categorical handling).
                 "cb": ModelHandlingOverride(
                     cat=[CatHandlerSpec(method="native", params=NoParams(kind="native"))],
                     text=[TextHandlerSpec(method="native", params=NoParams(kind="native"))],
@@ -94,8 +91,7 @@ def embedding_only(
 ) -> FeatureHandlingConfig:
     """All models receive frozen-text-embeddings for text + native cat.
 
-    Default provider is ``intfloat/multilingual-e5-small``; pass an
-    explicit ``EmbeddingProvider`` to override.
+    Default provider is ``intfloat/multilingual-e5-small``; pass an explicit ``EmbeddingProvider`` to override.
     """
     return _build_config(
         {

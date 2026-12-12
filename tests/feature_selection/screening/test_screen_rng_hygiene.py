@@ -1,14 +1,11 @@
 """Regression: ``screen_predictors`` must restore global ``np.random`` state on
 EVERY exit path, including exceptions mid-screen.
 
-Pre-fix code captured a snapshot on entry and restored it just before the
-single happy-path ``return`` statement (around line 905). If anything in the
-600-line body raised after ``np.random.seed(random_seed)`` (line ~293) the
-restore line never executed and the caller's RNG state was left silently
-seeded with ``random_seed`` -- defeating the entire snapshot/restore purpose.
+Pre-fix code captured a snapshot on entry and restored it just before the single happy-path ``return`` statement (around line 905). If anything in the 600-line
+body raised after ``np.random.seed(random_seed)`` (line ~293) the restore line never executed and the caller's RNG state was left silently seeded with
+``random_seed`` -- defeating the entire snapshot/restore purpose.
 
-The fix wraps the body in a ``with _preserve_global_numpy_rng_state(...)``
-block whose ``finally`` clause restores state on both return AND raise.
+The fix wraps the body in a ``with _preserve_global_numpy_rng_state(...)`` block whose ``finally`` clause restores state on both return AND raise.
 
 Companion happy-path test:
 ``tests/feature_selection/test_mrmr_fixes_p0_p1.py::test_fix3_screen_does_not_mutate_global_numpy_rng``
@@ -23,8 +20,7 @@ import pytest
 
 from mlframe.feature_selection.filters import MRMR
 
-# 2026-05-22: ``screen_predictors`` body lives in ``_screen_predictors.py``;
-# the live call to ``merge_vars`` resolves from THAT module's globals.
+# 2026-05-22: ``screen_predictors`` body lives in ``_screen_predictors.py``; the live call to ``merge_vars`` resolves from THAT module's globals.
 from mlframe.feature_selection.filters import _screen_predictors as screen_predictors_mod
 
 
@@ -38,21 +34,16 @@ def _toy_dataset(n_rows: int = 200, n_cols: int = 4, seed: int = 0):
 
 
 def test_screen_restores_np_random_state_on_exception(monkeypatch):
-    """Forced raise inside ``screen_predictors`` after the seed line must still
-    restore the caller's pre-call ``np.random`` state. Pre-fix: state leaked.
-    """
+    """Forced raise inside ``screen_predictors`` after the seed line must still restore the caller's pre-call ``np.random`` state. Pre-fix: state leaked."""
     X, y = _toy_dataset()
 
-    # Seed the GLOBAL state to a known sentinel BEFORE calling MRMR so we can
-    # detect bleed-through. Pick a seed that differs from MRMR.random_seed
-    # below so a state mismatch is unambiguous.
+    # Seed the GLOBAL state to a known sentinel BEFORE calling MRMR so we can detect bleed-through. Pick a seed that differs from MRMR.random_seed below so a state
+    # mismatch is unambiguous.
     np.random.seed(99)
     before_state = np.random.get_state()
 
-    # ``merge_vars`` is the first heavy call inside ``screen_predictors``
-    # AFTER ``np.random.seed(random_seed)`` is invoked (around line 330,
-    # post the seeding block at lines ~290-298). Patching it to raise
-    # reliably exercises the exception path through the seeded region.
+    # ``merge_vars`` is the first heavy call inside ``screen_predictors`` AFTER ``np.random.seed(random_seed)`` is invoked (around line 330, post the seeding block at
+    # lines ~290-298). Patching it to raise reliably exercises the exception path through the seeded region.
     def _boom(*args, **kwargs):
         """Stand-in for merge_vars that always raises, forcing screen_predictors down its mid-fit exception path."""
         raise RuntimeError("forced failure inside screen_predictors after seeding")

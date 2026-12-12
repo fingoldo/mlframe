@@ -1,9 +1,8 @@
 """SEC1 regression: the infonet vendored checkpoint loader must use torch.load(weights_only=True).
 
-The Google-Drive checkpoint is a plain state_dict, so restricting the unpickler to weights-only blocks arbitrary-code execution from a
-tampered checkpoint. This test pins the mechanism the fix relies on (a state_dict round-trips under weights_only=True) and asserts the
-source loads via that path. We cannot import the vendored module directly (it uses broken absolute ``from model.* import`` paths), so we
-verify the behavioural contract + the source.
+The Google-Drive checkpoint is a plain state_dict, so restricting the unpickler to weights-only blocks arbitrary-code execution from a tampered checkpoint. This
+test pins the mechanism the fix relies on (a state_dict round-trips under weights_only=True) and asserts the source loads via that path. We cannot import the
+vendored module directly (it uses broken absolute ``from model.* import`` paths), so we verify the behavioural contract + the source.
 """
 
 from pathlib import Path

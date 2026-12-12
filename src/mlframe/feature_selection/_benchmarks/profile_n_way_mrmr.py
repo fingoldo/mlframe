@@ -1,12 +1,8 @@
 """cProfile audit of MRMR with ``interactions_max_order >= 3``.
 
-Per CLAUDE.md "Profile every new feature with cProfile + optimize
-hotspots": the n-way (3-way / 4-way) MRMR path was previously
-untested and unprofiled. Combinatorial blowup (``C(p, k)``) means
-order=3 generates ~C(p, 3) candidates per outer iteration and each
-needs a KSG MI estimate. This profile measures whether order=3 has
-actionable hotspots beyond the polynomial-from-pairs work already
-optimised in earlier passes.
+Per CLAUDE.md "Profile every new feature with cProfile + optimize hotspots": the n-way (3-way / 4-way) MRMR path was previously untested and unprofiled.
+Combinatorial blowup (``C(p, k)``) means order=3 generates ~C(p, 3) candidates per outer iteration and each needs a KSG MI estimate. This profile measures
+whether order=3 has actionable hotspots beyond the polynomial-from-pairs work already optimised in earlier passes.
 
 Run::
 
@@ -82,8 +78,7 @@ def main():
     print("\n--- Top 40 by cumulative time ---")
     print(text)
 
-    # Also print top 30 by tottime (own time, not callees) -- this is
-    # where actionable optimization opportunities live.
+    # Also print top 30 by tottime (own time, not callees) -- this is where actionable optimization opportunities live.
     s = io.StringIO()
     pstats.Stats(prof, stream=s).strip_dirs().sort_stats("tottime").print_stats(30)
     print("\n--- Top 30 by own time (tottime) ---")

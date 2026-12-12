@@ -1,12 +1,10 @@
 """Per-split target / prediction distribution overlays, carved out of ``error_analysis``.
 
-``target_dist_overlay`` and its helpers answer one question: are the splits exchangeable? Overlaid per-split
-densities of the target and of the predictions show whether a holdout metric can be expected to transfer, and
-the drift verdict states it in words.
+``target_dist_overlay`` and its helpers answer one question: are the splits exchangeable? Overlaid per-split densities of the target and of the predictions show
+whether a holdout metric can be expected to transfer, and the drift verdict states it in words.
 
-Split from ``error_analysis.py`` to keep that module under the house 1000-LOC limit. This is its most
-self-contained group -- it shares only the small array helpers imported below, and no other builder calls into
-it. ``error_analysis`` re-exports every public name here, so existing import sites are unchanged.
+Split from ``error_analysis.py`` to keep that module under the house 1000-LOC limit. This is its most self-contained group -- it shares only the small array
+helpers imported below, and no other builder calls into it. ``error_analysis`` re-exports every public name here, so existing import sites are unchanged.
 """
 
 from __future__ import annotations
@@ -59,8 +57,7 @@ def _common_edges(groups: Dict[str, np.ndarray], nbins: int) -> Optional[np.ndar
 
 
 def _heavy_tail_edges(groups: Dict[str, np.ndarray], nbins: int):
-    """(asinh-spaced edges, linear width) when the pooled values are heavy-tailed enough that equal-width bins would put
-    most rows in one bin, else None.
+    """(asinh-spaced edges, linear width) when the pooled values are heavy-tailed enough that equal-width bins would put most rows in one bin, else None.
 
     A production target (mostly 0, tail past 1 000) had 60 equal bins of width ~17: every split's mass sat in the first
     bin, the curves started at 17 and train/val/test were drawn identical although their means were 2.11 / 1.26 / 0.26.
@@ -135,13 +132,11 @@ def _density_overlay_panel(
             vlines = ((p01, "gray", "train p01"), (p99, "gray", "train p99"))
             vspans = ((p01, p99, "gray", 0.08),)
 
-    # Visible-range crop for a heavy-tailed variable: the histogram is still binned over the FULL
-    # edges (density values stay honest), but a few extreme outliers can stretch those edges across
-    # thousands of units while >99% of the mass sits in a sliver at one end -- observed live on a target
-    # with excess_kurt=312.5, where the curve rendered as a single spike squashed against the left edge
-    # with a long empty tail out to 1600. Crop the DISPLAYED x-range to a robust (p0.5, p99.5) window
-    # (padded 5%) over the combined data, but only when it is meaningfully narrower than the full span --
-    # a well-behaved variable's own percentile window already covers ~all of edges, so this is a no-op there.
+    # Visible-range crop for a heavy-tailed variable: the histogram is still binned over the FULL edges (density values stay honest), but a few extreme outliers can
+    # stretch those edges across thousands of units while >99% of the mass sits in a sliver at one end -- observed live on a target with excess_kurt=312.5, where the
+    # curve rendered as a single spike squashed against the left edge with a long empty tail out to 1600. Crop the DISPLAYED x-range to a robust (p0.5, p99.5) window
+    # (padded 5%) over the combined data, but only when it is meaningfully narrower than the full span -- a well-behaved variable's own percentile window already
+    # covers ~all of edges, so this is a no-op there.
     xlim = None
     if all_finite:
         combined = np.concatenate(all_finite)
@@ -237,12 +232,10 @@ def _target_drift_verdict(
 
     The bar is per-split and scales with sample size. For CLASSIFICATION the quantity is a class-1 rate, and the old
     fixed ``0.25 * train_std`` bar hardcoded ``train_std = 1.0``, so a rate had to move 0.25 ABSOLUTE to be flagged:
-    a base rate going 0.5% -> 2.0% (four times as many positives, a serious shift) reported "No material drift from
-    train". A rate difference is now compared against its two-proportion standard error. For REGRESSION the shift must
-    clear both the two-sample standard error of the mean difference (so a 30-row split stops firing on noise) and the
-    existing quarter-of-a-standard-deviation effect-size bar (so a huge n stops flagging a shift nobody would act on).
-    Returns a reader-facing sentence appended to the figure title so a train/val/test target shift is called out, not
-    just drawn.
+    a base rate going 0.5% -> 2.0% (four times as many positives, a serious shift) reported "No material drift from train". A rate difference is now compared
+    against its two-proportion standard error. For REGRESSION the shift must clear both the two-sample standard error of the mean difference (so a 30-row split
+    stops firing on noise) and the existing quarter-of-a-standard-deviation effect-size bar (so a huge n stops flagging a shift nobody would act on). Returns a
+    reader-facing sentence appended to the figure title so a train/val/test target shift is called out, not just drawn.
     """
     if train_key not in y_true_by_split:
         return "Distribution-shift check: no 'train' split provided -> cannot compare drift."
@@ -255,10 +248,9 @@ def _target_drift_verdict(
     multiclass = is_clf and np.unique(tr).size > 2
     tr_var = float(tr.var(ddof=1)) if tr.size > 1 else 0.0
     tr_std = float(np.sqrt(tr_var))
-    # Regression "materiality" floor: a quarter of a ROBUST train spread. A quarter of the std let a heavy tail hide real
-    # shifts: a production target whose mean fell 2.11 -> 0.26 was reported "No material drift" because a few huge values
-    # inflated the std. IQR/1.349 estimates the std of the bulk; when most values are equal (IQR 0, e.g. mostly zeros) the
-    # mean absolute deviation from the median is used; the std stays the ceiling.
+    # Regression "materiality" floor: a quarter of a ROBUST train spread. A quarter of the std let a heavy tail hide real shifts: a production target whose mean fell
+    # 2.11 -> 0.26 was reported "No material drift" because a few huge values inflated the std. IQR/1.349 estimates the std of the bulk; when most values are equal
+    # (IQR 0, e.g. mostly zeros) the mean absolute deviation from the median is used; the std stays the ceiling.
     _q25, _q50, _q75 = np.percentile(tr, [25, 50, 75]) if tr.size else (0.0, 0.0, 0.0)
     _robust = float(_q75 - _q25) / 1.349
     if _robust <= 0:
@@ -320,12 +312,10 @@ def target_dist_overlay(
 ) -> FigureSpec:
     """Overlaid per-split distributions of y AND of predictions.
 
-    ``y_true_by_split`` / ``pred_by_split`` map a split name ("train"/"val"/"test"/"oof") to its value array. For
-    regression each panel overlays per-split density histograms with the train p01/p99 vlines + a shaded train
-    envelope, so a train/test target shift is visible as separated curves. For classification each panel shows
-    per-split class-rate grouped bars. The prediction panel naturally carries the OOF-vs-test prediction overlay
-    when both keys are present. All binning is ``np.histogram`` / ``bincount`` (O(n)); curves stay at ``nbins``
-    vertices regardless of row count.
+    ``y_true_by_split`` / ``pred_by_split`` map a split name ("train"/"val"/"test"/"oof") to its value array. For regression each panel overlays per-split density
+    histograms with the train p01/p99 vlines + a shaded train envelope, so a train/test target shift is visible as separated curves. For classification each panel
+    shows per-split class-rate grouped bars. The prediction panel naturally carries the OOF-vs-test prediction overlay when both keys are present. All binning is
+    ``np.histogram`` / ``bincount`` (O(n)); curves stay at ``nbins`` vertices regardless of row count.
     """
     y_true_by_split = {k: _pool_row_vectors(v) for k, v in y_true_by_split.items()}
     if pred_by_split:

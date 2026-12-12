@@ -1,9 +1,8 @@
 """Permutation inverses built by scatter must be bit-identical to ``np.argsort`` (mrmr_audit_2026-09-14 PERF-3).
 
-Three FE permutation-null loops inverted each ``rng.permutation(n)`` with ``np.argsort`` -- an O(n log n) sort run
-12 times per candidate -- where an O(n) scatter gives exactly the same array for a duplicate-free permutation.
-These pin the invariant itself and one real call site end to end, so a later "simplification" that reintroduces
-a tie-sensitive inverse, or reorders the RNG draws, is caught.
+Three FE permutation-null loops inverted each ``rng.permutation(n)`` with ``np.argsort`` -- an O(n log n) sort run 12 times per candidate -- where an O(n)
+scatter gives exactly the same array for a duplicate-free permutation. These pin the invariant itself and one real call site end to end, so a later
+"simplification" that reintroduces a tie-sensitive inverse, or reorders the RNG draws, is caught.
 """
 
 import numpy as np

@@ -1,11 +1,9 @@
 """biz_value test for ``feature_selection.drop_raw_after_embedding.drop_raw_after_embedding``.
 
 Synthetic: a moderate-cardinality entity-id column's target-mean encoding already captures all the id-level
-signal a linear model can use (each id maps to one smoothed encoding value shared by its whole group). One-hot
-expanding the raw id ALONGSIDE that encoding adds hundreds of near-collinear, near-noise columns competing for
-the same fixed L2 regularization budget -- diluting the penalty actually available to the two genuinely
-informative features (``x``, the encoding) and degrading held-out performance versus dropping the raw id once
-its encoding exists.
+signal a linear model can use (each id maps to one smoothed encoding value shared by its whole group). One-hot expanding the raw id ALONGSIDE that encoding adds
+hundreds of near-collinear, near-noise columns competing for the same fixed L2 regularization budget -- diluting the penalty actually available to the two
+genuinely informative features (``x``, the encoding) and degrading held-out performance versus dropping the raw id once its encoding exists.
 """
 
 from __future__ import annotations
@@ -80,9 +78,8 @@ def test_drop_raw_after_embedding_min_derived_present_threshold():
 
 
 def _make_signal_verification_dataset(n_rows: int, n_entities: int, seed: int):
-    """Two high-cardinality raw columns: ``good_id``'s target-mean encoding fully captures its signal;
-    ``bad_id``'s "embedding" is pure noise unrelated to the raw column (simulating an embedding trained for a
-    different task / gone stale) despite ``bad_id`` itself carrying real signal.
+    """Two high-cardinality raw columns: ``good_id``'s target-mean encoding fully captures its signal; ``bad_id``'s "embedding" is pure noise unrelated to the raw
+    column (simulating an embedding trained for a different task / gone stale) despite ``bad_id`` itself carrying real signal.
     """
     rng = np.random.default_rng(seed)
     good_id = rng.integers(0, n_entities, size=n_rows)
@@ -140,9 +137,8 @@ def test_biz_val_verify_against_matches_naive_default_when_embedding_good():
     model_naive.fit(naive_train[feature_cols_naive], y_train)
     rmse_naive = float(mean_squared_error(y_test, model_naive.predict(naive_test[feature_cols_naive])) ** 0.5)
 
-    # safety-checked: the drop decision is verified once on train, then applied consistently to test (the
-    # embedding-quality check itself always runs against a labeled/training-time target, never re-derived
-    # per split) -- bad_id is kept raw (one-hot encoded) since its embedding is noise.
+    # safety-checked: the drop decision is verified once on train, then applied consistently to test (the embedding-quality check itself always runs against a
+    # labeled/training-time target, never re-derived per split) -- bad_id is kept raw (one-hot encoded) since its embedding is noise.
     safety_report: dict = {}
     safe_train = drop_raw_after_embedding(df_train, raw_to_derived, verify_against=(y_train_binary, 0.5), safety_report=safety_report)
     assert "bad_id" in safe_train.columns

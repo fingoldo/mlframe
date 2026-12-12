@@ -1,20 +1,16 @@
 """Isolated bench: numeric-imputation default mean vs median.
 
 Lever: ``PreprocessingBackendConfig.imputer_strategy`` (default "mean").
-Production path: the default flows through ``create_polarsds_pipeline`` ->
-``Blueprint.impute(method=...)`` (training/pipeline/__init__.py:653), the
-shared preprocessing pipeline every model consumes in the suite path.
+Production path: the default flows through ``create_polarsds_pipeline`` -> ``Blueprint.impute(method=...)`` (training/pipeline/__init__.py:653), the shared
+preprocessing pipeline every model consumes in the suite path.
 
 Question: on skewed / heavy-tailed numeric features with missing values
-(the realistic tabular case), does mean- or median-imputation give the
-honest holdout winner downstream? Median is the robust location estimate;
-mean is pulled by the long tail that NaN-bearing real columns usually have.
+(the realistic tabular case), does mean- or median-imputation give the honest holdout winner downstream? Median is the robust location estimate; mean is pulled
+by the long tail that NaN-bearing real columns usually have.
 
 Methodology: 5 synthetic scenarios x 3 seeds. Each builds a train + an
-honest holdout split, drops NaN into skewed numeric columns (MCAR + a
-mild MNAR pattern), runs the REAL pipeline for each strategy, fits a
-downstream model, and scores the honest holdout. Majority-of-cells win
-decides; a flip needs a clear median majority.
+honest holdout split, drops NaN into skewed numeric columns (MCAR + a mild MNAR pattern), runs the REAL pipeline for each strategy, fits a downstream model, and
+scores the honest holdout. Majority-of-cells win decides; a flip needs a clear median majority.
 
 Run: python -m mlframe.training._benchmarks.bench_imputer_strategy_default
 """

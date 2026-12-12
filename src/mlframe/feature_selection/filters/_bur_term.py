@@ -10,15 +10,12 @@ explained by any feature already in ``S``:
     U(X_k | S) = I(X_k; Y) - max_{X_j in S} I(X_k; X_j)
 
 Intuition: a feature that is strongly relevant to ``Y`` AND uncorrelated with
-the selected set gets a bonus. Gao 2022 reports +2-3% accuracy with 25-30%
-fewer features selected on UCI benchmark suites.
+the selected set gets a bonus. Gao 2022 reports +2-3% accuracy with 25-30% fewer features selected on UCI benchmark suites.
 
-The BUR term composes orthogonally with Fleuret / JMIM / SU — it is an
-ADDITIVE bonus on the MRMR score, not a replacement.
+The BUR term composes orthogonally with Fleuret / JMIM / SU — it is an ADDITIVE bonus on the MRMR score, not a replacement.
 
 Reference: Gao, Y., Yu, S., Li, B., Wang, Z. (2022), "MRwMR-BUR: Mutual
-Information based Feature Selection via Maximizing Relevance with Minimum
-Redundancy and Boosting Unique Relevance".
+Information based Feature Selection via Maximizing Relevance with Minimum Redundancy and Boosting Unique Relevance".
 """
 from __future__ import annotations
 
@@ -64,21 +61,16 @@ def _mi_pair_njit(x: np.ndarray, y: np.ndarray, K_x: int, K_y: int) -> float:
 def bur_term(x_cand: np.ndarray, selected_cols: list[np.ndarray], y: np.ndarray, nbins_x: int, nbins_selected: list[int], nbins_y: int) -> float:
     """Unique-relevance bonus for ``X_cand`` given the selected set.
 
-    Computes ``I(X_cand; Y) - max_{j in S} I(X_cand; X_j)``. The first term
-    is the marginal relevance; the second is the strongest correlation of
-    ``X_cand`` to any already-selected feature. The difference is the
-    portion of ``X_cand``'s relevance that the selected set CANNOT explain
-    via marginal correlation - the additive bonus.
+    Computes ``I(X_cand; Y) - max_{j in S} I(X_cand; X_j)``. The first term is the marginal relevance; the second is the strongest correlation of ``X_cand`` to any
+    already-selected feature. The difference is the portion of ``X_cand``'s relevance that the selected set CANNOT explain via marginal correlation - the additive
+    bonus.
 
-    When ``S`` is empty, returns ``I(X_cand; Y)`` (no selected features to
-    explain anything yet).
+    When ``S`` is empty, returns ``I(X_cand; Y)`` (no selected features to explain anything yet).
 
-    Floored at 0 - a feature whose marginal-y MI is less than its
-    correlation with a selected feature gets zero bonus, not a penalty.
+    Floored at 0 - a feature whose marginal-y MI is less than its correlation with a selected feature gets zero bonus, not a penalty.
     """
-    # Guard against out-of-range / -1-sentinel codes: the njit kernel indexes joint[x[i], y[i]] directly, so a
-    # negative sentinel wraps to the last bin and an over-range code writes out of bounds (silent corruption). PID
-    # hardens the same class explicitly; mirror it here.
+    # Guard against out-of-range / -1-sentinel codes: the njit kernel indexes joint[x[i], y[i]] directly, so a negative sentinel wraps to the last bin and an
+    # over-range code writes out of bounds (silent corruption). PID hardens the same class explicitly; mirror it here.
     from ._fe_batched_mi import _assert_codes_in_range
 
     _assert_codes_in_range(x_cand, int(nbins_x), "bur_term x_cand")

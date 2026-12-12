@@ -1,15 +1,11 @@
 """Wave-23 sensor: all 8 GPU-dispatcher sites consult kernel_tuning_cache.
 
-Wave 23 audit (2026-05-20) found 6 P1 + 2 P2 sites where hardcoded
-CUDA / threshold / block-size constants determined dispatcher
-behaviour without consulting ``pyutilz.performance.kernel_tuning.cache``.
+Wave 23 audit (2026-05-20) found 6 P1 + 2 P2 sites where hardcoded CUDA / threshold / block-size constants determined dispatcher behaviour without consulting
+``pyutilz.performance.kernel_tuning.cache``.
 Per memory rule ``feedback_use_kernel_tuning_cache_for_gpu``:
 
-> "never hardcode CUDA thresholds / block sizes / kernel variants;
-> integrate with pyutilz.performance.kernel_tuning.cache (mirror
-> joint_hist_batched / plugin_mi_classif_dispatch). Hardcoded
-> defaults are wrong on any HW other than dev machine - 2026-05-20
-> incident left 2-4x speedups on the table."
+> "never hardcode CUDA thresholds / block sizes / kernel variants; > integrate with pyutilz.performance.kernel_tuning.cache (mirror > joint_hist_batched /
+plugin_mi_classif_dispatch). Hardcoded > defaults are wrong on any HW other than dev machine - 2026-05-20 > incident left 2-4x speedups on the table."
 
 The 8 sites now all share the same pattern:
 1. Try ``KernelTuningCache.load_or_create().lookup(kernel_name, dims)``
@@ -20,9 +16,7 @@ The 8 sites now all share the same pattern:
    - lookup returns None (no entry for live HW yet), OR
    - the lookup raises (corrupt sidecar etc.)
 
-This sensor pins the post-fix shape at each site so a future refactor
-that re-introduces the hardcoded default without the cache lookup
-gets caught.
+This sensor pins the post-fix shape at each site so a future refactor that re-introduces the hardcoded default without the cache lookup gets caught.
 """
 
 from __future__ import annotations
@@ -279,9 +273,8 @@ class _BrokenKernelTuningCache:
 
 
 def test_wave23_falls_back_to_source_default_when_cache_unavailable(monkeypatch):
-    """With the kernel tuning cache raising on every use, each GPU-dispatching site still imports
-    (its @kernel_tuner registration falls back) and the RMSE dispatcher still returns the exact
-    RMSE on its source-default block size. A missing or corrupt cache must never break dispatch."""
+    """With the kernel tuning cache raising on every use, each GPU-dispatching site still imports (its @kernel_tuner registration falls back) and the RMSE dispatcher
+    still returns the exact RMSE on its source-default block size. A missing or corrupt cache must never break dispatch."""
     import subprocess
     import sys
 

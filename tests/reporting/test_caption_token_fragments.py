@@ -1,9 +1,8 @@
 """RUX-2: a composer's caption must describe the panels it actually rendered.
 
-The caption was one figure-level string written for each composer's DEFAULT template. A caller asking for a
-narrower mix read a paragraph about panels that were not on their figure, and a caller asking for a token the
-paragraph never covered got no explanation of it at all. Each composer now joins per-token fragments for the
-tokens it rendered.
+The caption was one figure-level string written for each composer's DEFAULT template. A caller asking for a narrower mix read a paragraph about panels that were
+not on their figure, and a caller asking for a token the paragraph never covered got no explanation of it at all. Each composer now joins per-token fragments
+for the tokens it rendered.
 """
 
 from __future__ import annotations

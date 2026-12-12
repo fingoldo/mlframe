@@ -6,9 +6,8 @@ The pre-B12 ``arr2str`` (filters.py:70-78) does naive string concatenation
     sorted([1, 11])    -> "111"
     sorted([1, 1, 1])  -> "111"   <-- collision
 
-Cache keys derived this way silently return wrong cached entropies. This
-script enumerates the multiset universe for each Phase-0 scenario size
-(n_features x interactions_max_order) and counts colliding string buckets.
+Cache keys derived this way silently return wrong cached entropies. This script enumerates the multiset universe for each Phase-0 scenario size (n_features x
+interactions_max_order) and counts colliding string buckets.
 
 Run::
 
@@ -35,8 +34,7 @@ def _legacy_arr2str(arr: list[int]) -> str:
 
 
 def census_for(n_features: int, max_order: int) -> dict:
-    """Enumerate all ``sorted`` multisets of size 1..max_order over [0, n_features)
-    and report collision statistics."""
+    """Enumerate all ``sorted`` multisets of size 1..max_order over [0, n_features) and report collision statistics."""
     bucket_to_multisets: defaultdict[str, list[tuple[int, ...]]] = defaultdict(list)
     total = 0
     for order in range(1, max_order + 1):

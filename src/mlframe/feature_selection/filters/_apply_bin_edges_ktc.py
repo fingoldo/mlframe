@@ -1,5 +1,6 @@
 """Kernel-tuning entry of ``apply_bin_edges`` (the bin code of every value against pre-fit edges, NaN to the sentinel ``n_codes``): the parallel binary search
-``apply_bin_edges_host`` against the device twin ``apply_bin_edges_dev``, swept in every placement. The key is the row count; the sweep uses 10 bins and 1% NaN."""
+``apply_bin_edges_host`` against the device twin ``apply_bin_edges_dev``, swept in every placement. The key is the row count; the sweep uses 10 bins and 1% NaN.
+"""
 
 from __future__ import annotations
 

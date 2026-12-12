@@ -1,9 +1,7 @@
 """Microbench: batched-periodogram refine-peak vs the scalar per-freq scan loop.
 
-The frequency-detector's ``_refine_peak_freq`` evaluates periodogram power at ~20
-scalar frequencies via repeated ``_power_centered`` calls, each doing its own
-``np.sin``/``np.cos`` over the full train slice + two centered dot products. The
-batched variant stacks all scan frequencies into one matrix sin/cos eval + a
+The frequency-detector's ``_refine_peak_freq`` evaluates periodogram power at ~20 scalar frequencies via repeated ``_power_centered`` calls, each doing its own
+``np.sin``/``np.cos`` over the full train slice + two centered dot products. The batched variant stacks all scan frequencies into one matrix sin/cos eval + a
 single matmul against the (pre-centered) y. Both must return the SAME argmax freq.
 
 Run: PYTHONPATH=src python profiling/bench_refine_peak_batched.py
@@ -49,8 +47,7 @@ def _refine_scalar(z_tr, yc, y_ss, coarse_f):
 
 
 def _batched_powers(z_tr, yc, y_ss, freqs):
-    """Periodogram power at each freq, batched. freqs: 1D array length m.
-    Returns power array length m -- bit-identical to _power_centered per freq."""
+    """Periodogram power at each freq, batched. freqs: 1D array length m. Returns power array length m -- bit-identical to _power_centered per freq."""
     if y_ss < 1e-24:
         return np.zeros(len(freqs), dtype=np.float64)
     ang = (2.0 * np.pi) * np.outer(np.asarray(freqs, dtype=np.float64), z_tr)  # (m, n)
@@ -79,8 +76,7 @@ def _scan_batched(z_tr, yc, y_ss, center, half_width, step):
     for k in range(n_steps):
         freqs[k + 1] = lo_r + step * k
     powers = _batched_powers(z_tr, yc, y_ss, freqs)
-    # Match the scalar loop's tie-break: center is the initial best; a later
-    # freq replaces it only on STRICT >. Walk in the same order.
+    # Match the scalar loop's tie-break: center is the initial best; a later freq replaces it only on STRICT >. Walk in the same order.
     best_f = freqs[0]
     best_p = powers[0]
     for k in range(n_steps):

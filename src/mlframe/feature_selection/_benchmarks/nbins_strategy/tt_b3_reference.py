@@ -183,7 +183,8 @@ def _param_inverse(name: str, z: np.ndarray, lam: float) -> np.ndarray:
 
 def _safe_bounds(name: str, z_train: np.ndarray, margin: float, lam: Optional[float] = None) -> Tuple[float, float]:
     """Clip range for a prediction on the transformed scale before inverting: the training range of f(y) widened by ``margin``. No widening toward an asymptote: reciprocal never crosses zero,
-    and Yeo-Johnson / Box-Cox with a bounded image (lambda < 0 above, lambda > 2 / > 0 below) are not extended on that side (the inverse is unbounded at the image edge)."""
+    and Yeo-Johnson / Box-Cox with a bounded image (lambda < 0 above, lambda > 2 / > 0 below) are not extended on that side (the inverse is unbounded at the image edge).
+    """
     lo, hi = float(z_train.min()), float(z_train.max())
     r = hi - lo
     zlo, zhi = lo, hi
@@ -554,7 +555,8 @@ def analyse_target_transforms(
 def decide(an: TransformAnalysis, *, metric: str = "rmse", tie_se: float = 1.0, fallthrough: bool = True, alpha: float = 0.05, select: str = "ll") -> TargetTransformChoice:
     """Apply the tie rule and the second gate of an analysis for ``metric`` ('rmse': smeared mean prediction; 'mae': median prediction).
 
-    ``select="ll"`` (the wave-1 recipe) orders the significant candidates by LL gain; ``select="err"`` orders them by the held-out original-scale error instead (the LL test still decides significance)."""
+    ``select="ll"`` (the wave-1 recipe) orders the significant candidates by LL gain; ``select="err"`` orders them by the held-out original-scale error instead (the LL test still decides significance).
+    """
     e_id = an.err.get("identity", {}).get(metric, float("nan"))
 
     def abstain(reason: str) -> TargetTransformChoice:

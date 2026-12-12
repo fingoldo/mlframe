@@ -3,26 +3,18 @@
 COMPETITION / EXPLORATORY ONLY — NEVER wire this into production defaults.
 
 Source: 1st_lanl-earthquake-prediction.md — the winning solution found, via
-adversarial validation (training a classifier to distinguish train vs. test
-segments), that a spurious non-stationary time-trend artifact in the raw
-150k-sample acoustic segments was separable by that classifier. Rather than
-addressing why train and test differ, they defeated the adversarial detector
-by injecting fixed-seed Gaussian noise into each segment and then subtracting
-the segment's median, which erases the low-frequency trend component that the
-adversarial classifier was keying on while leaving peak/volatility structure
-(the real predictive signal for the competition's target) largely intact.
+adversarial validation (training a classifier to distinguish train vs. test segments), that a spurious non-stationary time-trend artifact in the raw 150k-sample
+acoustic segments was separable by that classifier. Rather than addressing why train and test differ, they defeated the adversarial detector by injecting
+fixed-seed Gaussian noise into each segment and then subtracting the segment's median, which erases the low-frequency trend component that the adversarial
+classifier was keying on while leaving peak/volatility structure (the real predictive signal for the competition's target) largely intact.
 
-This is DELIBERATE signal destruction, targeted narrowly at defeating one
-specific adversarial-validation classifier on one specific competition's
-segment structure. It is an actively harmful practice in a real production
+This is DELIBERATE signal destruction, targeted narrowly at defeating one specific adversarial-validation classifier on one specific competition's segment
+structure. It is an actively harmful practice in a real production
 model: production feature engineering must never inject noise to hide a
-real (or spurious) distributional shift from a diagnostic — a shift flagged
-by adversarial validation in production is a signal to investigate the data
-pipeline, not to launder away with noise. Any production use of this pattern
-would silently degrade the honesty of downstream monitoring and could mask
-genuine train/serving skew. It lives under ``mlframe.competition`` and must
-never be imported by production mlframe modules or exported from mlframe's
-top-level ``__init__.py``.
+real (or spurious) distributional shift from a diagnostic — a shift flagged by adversarial validation in production is a signal to investigate the data
+pipeline, not to launder away with noise. Any production use of this pattern would silently degrade the honesty of downstream monitoring and could mask genuine
+train/serving skew. It lives under ``mlframe.competition`` and must never be imported by production mlframe modules or exported from mlframe's top-level
+``__init__.py``.
 """
 
 from __future__ import annotations
@@ -42,10 +34,8 @@ def inject_noise_and_recenter(
 ) -> npt.NDArray[np.float64]:
     """Inject Gaussian noise (seeded when ``random_state`` is given) into `segment`, then subtract its (post-noise) median.
 
-    COMPETITION / EXPLORATORY ONLY — see module docstring. Deliberately
-    destroys low-frequency trend structure to defeat an adversarial-validation
-    classifier trained to detect train/test distributional shift; never use
-    this to hide a real shift in a production pipeline.
+    COMPETITION / EXPLORATORY ONLY — see module docstring. Deliberately destroys low-frequency trend structure to defeat an adversarial-validation classifier
+    trained to detect train/test distributional shift; never use this to hide a real shift in a production pipeline.
 
     Parameters
     ----------
@@ -54,8 +44,7 @@ def inject_noise_and_recenter(
     noise_std:
         Standard deviation of the injected zero-mean Gaussian noise.
     random_state:
-        Seed for the noise draw. ``None`` (default) draws fresh noise on every call; pass an int to make the
-        adversarial-defeat recipe reproducible.
+        Seed for the noise draw. ``None`` (default) draws fresh noise on every call; pass an int to make the adversarial-defeat recipe reproducible.
 
     Returns
     -------

@@ -1,16 +1,14 @@
 """Exact closed-form KNN-Shapley (Jia et al., VLDB 2019) -- the default data-valuation engine.
 
-For a fixed validation point ``(x_val, y_val)`` and a K-nearest-neighbor classification utility, the
-Shapley value of every training point has a recursive closed form computable in ``O(n log n)`` (the
-sort dominates) with NO retraining: sort training points by distance to the validation point ascending
-(rank 1 = nearest, rank n = farthest), then
+For a fixed validation point ``(x_val, y_val)`` and a K-nearest-neighbor classification utility, the Shapley value of every training point has a recursive
+closed form computable in ``O(n log n)`` (the sort dominates) with NO retraining: sort training points by distance to the validation point ascending (rank 1 =
+nearest, rank n = farthest), then
 
     s_(n) = 1[y_(n) = y_val] / n
     s_(i) = s_(i+1) + (1[y_(i) = y_val] - 1[y_(i+1) = y_val]) / K * min(K, i) / i,  i = n-1 .. 1
 
-computed from the farthest point (rank n) down to the nearest (rank 1). ``knn_shapley`` averages this
-per-training-point value over all validation points. Classification only in v1 -- the closed form is
-derived for a KNN classification agreement utility; regression callers should use ``tmc_shapley``
+computed from the farthest point (rank n) down to the nearest (rank 1). ``knn_shapley`` averages this per-training-point value over all validation points.
+Classification only in v1 -- the closed form is derived for a KNN classification agreement utility; regression callers should use ``tmc_shapley``
 (``_mc_sampling.py``) instead, which is model-agnostic but requires retraining per permutation step.
 """
 
@@ -51,9 +49,8 @@ def _score_one_batch(Xb: np.ndarray, yb: np.ndarray, X_train: np.ndarray, y_trai
     n_train = X_train.shape[0]
     acc = np.zeros(n_train, dtype=np.float64)
     D = cdist(Xb, X_train, metric=metric)  # (batch, n_train)
-    # One vectorized argsort over the whole (batch, n_train) matrix beats a Python loop of per-row
-    # argsort calls -- same O(n log n) sort cost per row, but amortizes numpy's per-call dispatch
-    # overhead across the batch (measured: this was the dominant cost at n_train=20000, ~0.9s of 1.1s).
+    # One vectorized argsort over the whole (batch, n_train) matrix beats a Python loop of per-row argsort calls -- same O(n log n) sort cost per row, but amortizes
+    # numpy's per-call dispatch overhead across the batch (measured: this was the dominant cost at n_train=20000, ~0.9s of 1.1s).
     orders = np.argsort(D, axis=1, kind="stable")  # (batch, n_train), ascending distance per row
     for r in range(Xb.shape[0]):
         order = orders[r]
@@ -78,9 +75,8 @@ def knn_shapley(
 
     ``standardize=True`` z-scores ``X_train``/``X_val`` on the training columns' mean/std (distance
     sanity: unscaled columns of very different magnitude would dominate the nearest-neighbor ordering).
-    Validation points are processed in chunks of ``batch_val`` (each chunk materializes one
-    ``(batch_val, n_train)`` distance matrix, bounding peak memory regardless of ``n_val``); chunks run
-    in parallel via ``joblib`` when ``n_jobs != 1``.
+    Validation points are processed in chunks of ``batch_val`` (each chunk materializes one ``(batch_val, n_train)`` distance matrix, bounding peak memory
+    regardless of ``n_val``); chunks run in parallel via ``joblib`` when ``n_jobs != 1``.
 
     Classification only: raises ``NotImplementedError`` for continuous ``y_val`` (the closed form is
     derived for a KNN classification-agreement utility; use ``tmc_shapley`` for regression).

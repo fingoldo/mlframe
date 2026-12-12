@@ -1,11 +1,9 @@
 """Byte-identity regression tests for ``joint_freqs_2var`` -- the 2-variable joint-frequency
 fast path that replaces ``merge_vars`` in the DCD pairwise-SU hot loop.
 
-``joint_freqs_2var(fd, ia, ib, nb_a, nb_b)`` MUST return the EXACT same normalized nonzero
-frequencies as ``merge_vars(fd, [ia, ib], None, factors_nbins, dtype)[1]`` (and hence drive
-a bit-identical ``entropy``), while skipping the per-sample ``final_classes`` build + remap
-that ``merge_vars`` does and the SU path discards. These tests pin the bit-identity contract
-so a future edit to either kernel cannot silently drift the DCD redundancy score.
+``joint_freqs_2var(fd, ia, ib, nb_a, nb_b)`` MUST return the EXACT same normalized nonzero frequencies as ``merge_vars(fd, [ia, ib], None, factors_nbins,
+dtype)[1]`` (and hence drive a bit-identical ``entropy``), while skipping the per-sample ``final_classes`` build + remap that ``merge_vars`` does and the SU
+path discards. These tests pin the bit-identity contract so a future edit to either kernel cannot silently drift the DCD redundancy score.
 """
 
 import numpy as np

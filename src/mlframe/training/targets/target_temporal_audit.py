@@ -1,33 +1,23 @@
 """Temporal target audit — detect P(y) shifts over time, find change points.
 
-A real-world drift incident (a job-board scraping pipeline running in
-forward mode) revealed that:
+A real-world drift incident (a job-board scraping pipeline running in forward mode) revealed that:
 
-- The target rate isn't constant over time. The historical period was
-  positive-only (selection-biased) at ~98%; a several-month window
-  had an unbiased ~40% rate; the most recent month is unbiased ~40% again.
-- Without a per-bin time-series view of the target, this regime change
-  is invisible — the operator sees the AGGREGATE rate (74%) and
-  thinks they have a balanced classification problem when in fact
-  they have multiple regimes mixed.
+- The target rate isn't constant over time. The historical period was positive-only (selection-biased) at ~98%; a several-month window had an unbiased ~40%
+  rate; the most recent month is unbiased ~40% again.
+- Without a per-bin time-series view of the target, this regime change is invisible — the operator sees the AGGREGATE rate (74%) and thinks they have a balanced
+  classification problem when in fact they have multiple regimes mixed.
 
 This module ships:
 
-- `audit_target_over_time(...)` — group-by-time + change-point
-  detection, returns a structured `TemporalAuditResult`.
-- `plot_target_over_time(...)` — matplotlib-based time-series plot
-  with change points marked, saves to disk (or returns Figure).
-- `_pick_granularity(...)` — auto-pick a time bin width that yields
-  30-50 non-empty bins (configurable via env / args).
-- `find_change_points_zscore(...)` — generic 1-D change-point
-  detector. Could move to `pyutilz` later (useful for trading too —
-  the user said "будет полезно и для трейдинга позже").
+- `audit_target_over_time(...)` — group-by-time + change-point detection, returns a structured `TemporalAuditResult`.
+- `plot_target_over_time(...)` — matplotlib-based time-series plot with change points marked, saves to disk (or returns Figure).
+- `_pick_granularity(...)` — auto-pick a time bin width that yields 30-50 non-empty bins (configurable via env / args).
+- `find_change_points_zscore(...)` — generic 1-D change-point detector. Could move to `pyutilz` later (useful for trading too — the user said "будет полезно и
+  для трейдинга позже").
 
 Wiring: opt-in via `TrainingBehaviorConfig.target_temporal_audit_*`.
-When the config field `target_temporal_audit_column` is set,
-`train_mlframe_models_suite` runs the audit per-target right before
-training, logs the report, plots to disk under the per-target charts
-folder, and stores the structured result on `metadata`.
+When the config field `target_temporal_audit_column` is set, `train_mlframe_models_suite` runs the audit per-target right before training, logs the report,
+plots to disk under the per-target charts folder, and stores the structured result on `metadata`.
 
 Public surface:
 - audit_target_over_time
@@ -141,40 +131,32 @@ def audit_target_over_time(
     target_name : str, optional
         Display name for the target (defaults to ``target_col``).
     target_type : str
-        ``"binary_classification"`` (rate = P(y=1)) or any other string
-        (rate = mean(target)). Multiclass / multilabel are NOT
-        supported in this audit yet — fall through to mean(y).
+        ``"binary_classification"`` (rate = P(y=1)) or any other string (rate = mean(target)). Multiclass / multilabel are NOT supported in this audit yet — fall
+        through to mean(y).
     granularity : str
-        ``"auto"`` (default) or one of minute/hour/day/week/month/
-        quarter/year.
+        ``"auto"`` (default) or one of minute/hour/day/week/month/ quarter/year.
     min_bin_fraction : float
-        Bin kept only if n_obs >= this × median(n_obs). 0.5 by default
-        — drops the tail bins that have noisy rates.
+        Bin kept only if n_obs >= this × median(n_obs). 0.5 by default — drops the tail bins that have noisy rates.
     z_threshold : float
         Modified-z-score threshold for change-point detection.
     z_window : int
         Rolling window for z-score baseline (centred, odd-padded).
     min_anomaly_run : int
-        Minimum consecutive bins to count as a change point. 2 = ignore
-        single-bin spikes.
+        Minimum consecutive bins to count as a change point. 2 = ignore single-bin spikes.
     drift_warn_threshold : float
-        Spread between min and max segment mean_rate above which a
-        WARN is emitted. 0.10 = a 10pp swing across segments.
+        Spread between min and max segment mean_rate above which a WARN is emitted. 0.10 = a 10pp swing across segments.
 
     Returns
     -------
     TemporalAuditResult
-        Structured report with bins, change_point_indices, segments,
-        warnings, and an ``actionable`` dict that includes
-        ``most_recent_stable_segment`` (operator can use this as a
-        candidate training window).
+        Structured report with bins, change_point_indices, segments, warnings, and an ``actionable`` dict that includes ``most_recent_stable_segment`` (operator can use
+        this as a candidate training window).
     """
     target_name = target_name or target_col
 
     # 1. Aggregation — prefer polars path when input is polars.
     if _HAS_POLARS and isinstance(df, pl.DataFrame):
-        # Granularity check needs timestamps as a python iterable
-        # Pass (min, max) like the multi path: a to_list() built one Python datetime per row (41-F10).
+        # Granularity check needs timestamps as a python iterable Pass (min, max) like the multi path: a to_list() built one Python datetime per row (41-F10).
         _ts_col = df[timestamp_col]
         ts_for_picker = (_ts_col.min(), _ts_col.max())
         chosen = _pick_granularity(ts_for_picker) if granularity == "auto" else granularity
@@ -233,40 +215,27 @@ def audit_targets_over_time(
 ) -> dict[str, TemporalAuditResult]:
     """Audit MULTIPLE targets in ONE pass over the data.
 
-    Equivalent to calling :func:`audit_target_over_time` once per
-    target, but does the costly polars group-by-time aggregation a
-    single time and slices out per-target rates. For 9M rows × 5
-    targets this is ~5× faster than the per-target loop because the
-    bin-assignment + groupby cost dominates.
+    Equivalent to calling :func:`audit_target_over_time` once per target, but does the costly polars group-by-time aggregation a single time and slices out
+    per-target rates. For 9M rows × 5 targets this is ~5× faster than the per-target loop because the bin-assignment + groupby cost dominates.
 
-    Per-target ``TemporalAuditResult`` is returned by name. The
-    timestamp column, granularity, and bin filtering rule are shared;
-    change-point detection and segment summaries are independent
-    per target.
+    Per-target ``TemporalAuditResult`` is returned by name. The timestamp column, granularity, and bin filtering rule are shared; change-point detection and segment
+    summaries are independent per target.
 
     Parameters
     ----------
     df : polars.DataFrame or pandas.DataFrame
-        Input frame. Polars is strongly preferred for >1M rows
-        (zero-copy, native multi-aggregation). Pandas falls back to
-        N separate aggregations under the hood (the N=1 case of
-        ``_aggregate_by_time_pandas``); the polars path is the one
-        that exploits the batch.
+        Input frame. Polars is strongly preferred for >1M rows (zero-copy, native multi-aggregation). Pandas falls back to N separate aggregations under the hood (the
+        N=1 case of ``_aggregate_by_time_pandas``); the polars path is the one that exploits the batch.
     timestamp_col : str
     targets : dict
-        Mapping from target NAME (used as the key in the returned
-        dict) to a spec, where the spec is one of:
+        Mapping from target NAME (used as the key in the returned dict) to a spec, where the spec is one of:
 
-        * a string — the source column name in ``df``. Target type is
-          inferred as ``"binary_classification"`` (the most common
-          case). Use the longer form below to override.
-        * a tuple ``(column_name, target_type)`` — explicit
-          ``column_name`` and ``target_type``
-          (``"binary_classification"`` / ``"regression"``).
+        * a string — the source column name in ``df``. Target type is inferred as ``"binary_classification"`` (the most common case). Use the longer form below to
+          override.
+        * a tuple ``(column_name, target_type)`` — explicit ``column_name`` and ``target_type`` (``"binary_classification"`` / ``"regression"``).
 
     granularity, min_bin_fraction, method, pelt_*, z_*, ...
-        See :func:`audit_target_over_time`. Shared across targets
-        (one granularity, one bin filter, one detector method per call).
+        See :func:`audit_target_over_time`. Shared across targets (one granularity, one bin filter, one detector method per call).
 
     Returns
     -------
@@ -305,9 +274,8 @@ def audit_targets_over_time(
     name_to_alias, target_specs = _collect_target_specs(targets)
 
     # 1. Pick granularity. Pass (min, max) directly so _pick_granularity
-    # can skip the O(N) pd.Series + pd.to_datetime materialisation that
-    # is wasted when the function only needs the span -- ~1s saved on
-    # 1M-row polars inputs by avoiding the .to_list() Python objectification.
+    # can skip the O(N) pd.Series + pd.to_datetime materialisation that is wasted when the function only needs the span -- ~1s saved on 1M-row polars inputs by
+    # avoiding the .to_list() Python objectification.
     if granularity == "auto":
         if _HAS_POLARS and isinstance(df, pl.DataFrame):
             _ts_col = df[timestamp_col]
@@ -325,8 +293,7 @@ def audit_targets_over_time(
         if not (_HAS_POLARS and isinstance(df, pl.DataFrame)) and not isinstance(df, pd.DataFrame):
             df = pd.DataFrame(df)
 
-    # 2. ONE aggregation pass — polars fastpath multi-agg, pandas
-    #    fallback runs per-target (less efficient but correct).
+    # 2. ONE aggregation pass — polars fastpath multi-agg, pandas fallback runs per-target (less efficient but correct).
     from mlframe.training.targets._target_temporal_aggregate import _aggregate_targets_by_period
     agg = _aggregate_targets_by_period(df, timestamp_col, target_specs, chosen, _aggregate_by_time_polars_multi, _aggregate_by_time_pandas)
 
@@ -387,8 +354,7 @@ def format_temporal_audit_report(result: TemporalAuditResult) -> str:
         _listed = {line.strip() for line in lines}
         for w in result.warnings:
             if w.startswith("  "):
-                # Indented continuation lines of a warning repeat the per-segment lines already printed above; a
-                # production log showed every segment twice.
+                # Indented continuation lines of a warning repeat the per-segment lines already printed above; a production log showed every segment twice.
                 if w.strip() not in _listed:
                     lines.append(w)
             else:

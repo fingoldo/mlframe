@@ -106,8 +106,7 @@ def test_a4_02_cache_get_accepts_precomputed_key() -> None:
 
 
 def test_a4_02_precomputed_key_matches_internal_key() -> None:
-    """A precomputed key passed in must equal the key the get would build internally
-    (so threading it in cannot change which slot is read)."""
+    """A precomputed key passed in must equal the key the get would build internally (so threading it in cannot change which slot is read)."""
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import StandardScaler
 

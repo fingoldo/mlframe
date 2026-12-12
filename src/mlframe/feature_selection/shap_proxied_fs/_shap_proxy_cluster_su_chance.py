@@ -1,10 +1,9 @@
 """Chance-corrected veto of plug-in SU edges between high-cardinality columns.
 
-Plug-in Symmetric Uncertainty is upward-biased by roughly ``(K_i-1)(K_j-1)/(2n)`` nats of MI, so at n=556k two independent
-10k-level columns score SU~0.56 and would be merged at the default 0.5 threshold. The analytic Miller-Madow correction is
-invalid in that sparse regime (the table has far more cells than rows), so the null is measured instead: shuffle one column
-of the pair and re-score. The link is kept only if the chance-corrected ``(SU - SU_null) / (1 - SU_null)`` still clears the
-threshold. Corrections only lower SU, so the plug-in kernels' flagged edges are a superset and only those are re-scored.
+Plug-in Symmetric Uncertainty is upward-biased by roughly ``(K_i-1)(K_j-1)/(2n)`` nats of MI, so at n=556k two independent 10k-level columns score SU~0.56 and
+would be merged at the default 0.5 threshold. The analytic Miller-Madow correction is invalid in that sparse regime (the table has far more cells than rows), so
+the null is measured instead: shuffle one column of the pair and re-score. The link is kept only if the chance-corrected ``(SU - SU_null) / (1 - SU_null)``
+still clears the threshold. Corrections only lower SU, so the plug-in kernels' flagged edges are a superset and only those are re-scored.
 
 Edges whose expected bias is negligible against the column entropy (every ordinary low-cardinality pair) are never touched,
 so results there stay bit-identical to the uncorrected scan. Pairs where both columns are near-unique (``K > n/2``) carry no

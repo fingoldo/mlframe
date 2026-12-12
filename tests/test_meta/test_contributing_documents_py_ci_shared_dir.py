@@ -1,10 +1,8 @@
-"""X_CICD_DEPENDENCIES-5 (2026-08-05 audit): pyproject.toml's [tool.ruff] `extend` depends on
-$PY_CI_SHARED_DIR, which was never set anywhere in the repo (no workflow, no .pre-commit-config.yaml, no
-CONTRIBUTING.md mention) -- confirmed live: `ruff check src/mlframe` with the var unset hard-fails with
-"environment variable not found", exactly what CONTRIBUTING.md's own documented dev-setup steps would hit
-on the very first `ruff check` a fresh contributor runs. Fixed by adding a clone-and-export step to
-CONTRIBUTING.md's dev setup. Meta-test: the setup instructions must mention PY_CI_SHARED_DIR, so this gap
-can't silently reopen.
+"""X_CICD_DEPENDENCIES-5 (2026-08-05 audit): pyproject.toml's [tool.ruff] `extend` depends on $PY_CI_SHARED_DIR, which was never set anywhere in the repo (no
+workflow, no .pre-commit-config.yaml, no CONTRIBUTING.md mention) -- confirmed live: `ruff check src/mlframe` with the var unset hard-fails with "environment
+variable not found", exactly what CONTRIBUTING.md's own documented dev-setup steps would hit on the very first `ruff check` a fresh contributor runs. Fixed by
+adding a clone-and-export step to CONTRIBUTING.md's dev setup. Meta-test: the setup instructions must mention PY_CI_SHARED_DIR, so this gap can't silently
+reopen.
 """
 
 from __future__ import annotations

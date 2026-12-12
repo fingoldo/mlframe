@@ -1,41 +1,28 @@
-"""F-62 (2026-05-31): Lookahead optimizer wrapper (Zhang et al. 2019,
-https://arxiv.org/abs/1907.08610).
+"""F-62 (2026-05-31): Lookahead optimizer wrapper (Zhang et al. 2019, https://arxiv.org/abs/1907.08610).
 
-Lookahead is a meta-optimizer that wraps any base optimizer (AdamW,
-Muon, SGD-with-momentum, ...) and maintains a *slow weights* copy
-alongside the base's *fast weights*. After every ``k`` base-optimizer
-steps the slow weights interpolate toward the fast weights with rate
+Lookahead is a meta-optimizer that wraps any base optimizer (AdamW, Muon, SGD-with-momentum, ...) and maintains a *slow weights* copy alongside the base's *fast
+weights*. After every ``k`` base-optimizer steps the slow weights interpolate toward the fast weights with rate
 ``alpha``:
 
     slow <- slow + alpha * (fast - slow)
     fast <- slow
 
-The slow weights are the ones used at evaluation time (and the ones
-the next base step starts from). The net effect is that base-optimizer
-steps explore the loss surface; lookahead "anchors" them, smoothing
-the trajectory and giving an averaged trust-region effect.
+The slow weights are the ones used at evaluation time (and the ones the next base step starts from). The net effect is that base-optimizer steps explore the
+loss surface; lookahead "anchors" them, smoothing the trajectory and giving an averaged trust-region effect.
 
 Empirically (RealMLP-TD 2024 + Zhang 2019 ablations):
   * +0.4-0.6% accuracy on tabular MLP regression / classification
   * +0.3% on ImageNet over SGD-momentum
-  * Cheap: 1 extra Adam-sized state per param + k-1 cycles do nothing
-    extra; the k-th cycle does (4 * num_params) FLOPs in the slow-fast
-    interpolation (negligible vs the backward pass)
+  * Cheap: 1 extra Adam-sized state per param + k-1 cycles do nothing extra; the k-th cycle does (4 * num_params) FLOPs in the slow-fast interpolation (negligible
+    vs the backward pass)
 
-Composes with the F-44 fused-AdamW + F-49 bf16-mixed path: Lookahead
-delegates ``step()`` to the wrapped optimizer, so all of its CUDA-side
-fused-kernel + GradScaler interactions are preserved. The slow-weights
-interpolation runs on CPU/CUDA matching parameter device automatically
-through standard ``torch.lerp_``.
+Composes with the F-44 fused-AdamW + F-49 bf16-mixed path: Lookahead delegates ``step()`` to the wrapped optimizer, so all of its CUDA-side fused-kernel +
+GradScaler interactions are preserved. The slow-weights interpolation runs on CPU/CUDA matching parameter device automatically through standard ``torch.lerp_``.
 
 Mlframe wiring:
-  * MLPTorchModel reads ``use_lookahead`` / ``lookahead_k`` /
-    ``lookahead_alpha`` hyperparameters (defaults: False / 5 / 0.5,
-    matching Zhang's tabular recipe).
-  * When use_lookahead=True, configure_optimizers wraps the AdamW (or
-    Muon, or whatever the user provided) instance in Lookahead and
-    returns it to Lightning. Schedulers attach to the WRAPPED optimizer
-    (they call ``optimizer.step()`` which is now Lookahead.step).
+  * MLPTorchModel reads ``use_lookahead`` / ``lookahead_k`` / ``lookahead_alpha`` hyperparameters (defaults: False / 5 / 0.5, matching Zhang's tabular recipe).
+  * When use_lookahead=True, configure_optimizers wraps the AdamW (or Muon, or whatever the user provided) instance in Lookahead and returns it to Lightning.
+    Schedulers attach to the WRAPPED optimizer (they call ``optimizer.step()`` which is now Lookahead.step).
 """
 from __future__ import annotations
 
@@ -57,11 +44,8 @@ class Lookahead(Optimizer):
             (Zhang 2019 default: 0.5).
 
     Note:
-        Inherits from Optimizer so Lightning's optimizer-handling code
-        treats us as a normal optimizer. We do NOT call
-        ``super().__init__`` with a param iterable -- instead we forward
-        ``param_groups`` from the wrapped optimizer so Lightning's
-        scheduler attachment + state-dict round-trip work.
+        Inherits from Optimizer so Lightning's optimizer-handling code treats us as a normal optimizer. We do NOT call ``super().__init__`` with a param iterable --
+        instead we forward ``param_groups`` from the wrapped optimizer so Lightning's scheduler attachment + state-dict round-trip work.
     """
 
     def __init__(
@@ -80,24 +64,17 @@ class Lookahead(Optimizer):
         self.k = k
         self.alpha = alpha
         self._step_count = 0
-        # Slow weights MUST be snapshotted at INITIAL param state (BEFORE
-        # any base-optimizer step), not lazily on the first k-sync.
-        # Per Zhang 2019 Algorithm 1: phi_0 := theta_0, then at every k
-        # steps phi <- phi + alpha * (theta_k - phi); theta <- phi. If
-        # we lazy-init slow to theta_k (post-k-steps fast), the first
-        # interpolation is identity (slow == fast) and we lose ONE full
-        # cycle of anchoring. Empirically that one-cycle skip causes a
-        # 0.32-0.40 R^2 regression on the smoke-bench across 4 seeds.
-        # Eager init at construction is the fix; cost is one
-        # detach+clone per param at startup.
+        # Slow weights MUST be snapshotted at INITIAL param state (BEFORE any base-optimizer step), not lazily on the first k-sync. Per Zhang 2019 Algorithm 1: phi_0 :=
+        # theta_0, then at every k steps phi <- phi + alpha * (theta_k - phi); theta <- phi. If we lazy-init slow to theta_k (post-k-steps fast), the first interpolation
+        # is identity (slow == fast) and we lose ONE full cycle of anchoring. Empirically that one-cycle skip causes a 0.32-0.40 R^2 regression on the smoke-bench across
+        # 4 seeds. Eager init at construction is the fix; cost is one detach+clone per param at startup.
         self._slow_weights: dict[int, torch.Tensor] = {}
         for group in base_optimizer.param_groups:
             for p in group["params"]:
                 if p.requires_grad:
                     self._slow_weights[id(p)] = p.data.detach().clone()
-        # Forward param_groups + state so Lightning + schedulers see them.
-        # We intentionally do NOT call super().__init__ here -- the
-        # defaults dict + param_groups are already owned by base_optimizer.
+        # Forward param_groups + state so Lightning + schedulers see them. We intentionally do NOT call super().__init__ here -- the defaults dict + param_groups are
+        # already owned by base_optimizer.
         self.defaults = base_optimizer.defaults
 
     # ---- Optimizer protocol forwarding -------------------------------
@@ -106,13 +83,9 @@ class Lookahead(Optimizer):
     state = wrapper_state  # type: ignore[override,assignment]  # Lookahead wraps base_optimizer and intentionally delegates state as a property (keeps its own slow-weight state separately in ``_slow_weights``)
 
     def add_param_group(self, param_group: dict) -> None:
-        """F-C fix (2026-05-31, audit follow-up): when a new param group
-        is added mid-fit (e.g. by a Lightning callback registering a new
-        head, or by a LoRA adapter swap), eagerly snapshot the new params'
-        initial values into ``_slow_weights`` so the first k-sync after
-        the add runs a real interpolation (rather than the pre-fix
-        snapshot-and-skip branch, which silently lost one full
-        anchor cycle on the new params).
+        """F-C fix (2026-05-31, audit follow-up): when a new param group is added mid-fit (e.g. by a Lightning callback registering a new head, or by a LoRA adapter swap),
+        eagerly snapshot the new params' initial values into ``_slow_weights`` so the first k-sync after the add runs a real interpolation (rather than the pre-fix
+        snapshot-and-skip branch, which silently lost one full anchor cycle on the new params).
         """
         self.base_optimizer.add_param_group(param_group)
         for p in param_group["params"]:
@@ -120,22 +93,15 @@ class Lookahead(Optimizer):
                 self._slow_weights[id(p)] = p.data.detach().clone()
 
     def state_dict(self) -> dict:
-        """F-A fix (2026-05-31, audit follow-up): serialise slow weights
-        keyed by their position in the base optimizer's param_groups
-        traversal so they round-trip a resume correctly.
+        """F-A fix (2026-05-31, audit follow-up): serialise slow weights keyed by their position in the base optimizer's param_groups traversal so they round-trip a resume
+        correctly.
 
-        Pre-fix the slow weights were dropped on save + lazy re-initialised
-        from fast on load. Combined with the persisted ``step_count``,
-        the first post-load step would hit ``step_count % k == 0``
-        immediately, take the snapshot branch (slow == fast), and SKIP
-        the alpha-interpolation -- effectively running one full cycle at
-        alpha=1 (pure fast). Silent quality regression on resumed runs.
+        Pre-fix the slow weights were dropped on save + lazy re-initialised from fast on load. Combined with the persisted ``step_count``, the first post-load step
+        would hit ``step_count % k == 0`` immediately, take the snapshot branch (slow == fast), and SKIP the alpha-interpolation -- effectively running one full cycle
+        at alpha=1 (pure fast). Silent quality regression on resumed runs.
 
-        Storage format: a list of {group_idx, param_idx, tensor} entries.
-        On load, we re-walk param_groups in the same order and bind each
-        tensor to the corresponding param's id. Resume is bit-identical
-        to a never-interrupted run for matching architectures; non-
-        matching architectures gracefully fall through to lazy-snap of
+        Storage format: a list of {group_idx, param_idx, tensor} entries. On load, we re-walk param_groups in the same order and bind each tensor to the corresponding
+        param's id. Resume is bit-identical to a never-interrupted run for matching architectures; non-matching architectures gracefully fall through to lazy-snap of
         the unmatched params.
         """
         slow_serial: list[dict] = []
@@ -175,8 +141,7 @@ class Lookahead(Optimizer):
                 p = self.base_optimizer.param_groups[g_idx]["params"][p_idx]
             except (IndexError, KeyError):
                 continue  # arch mismatch; fall through to lazy-snap on next step
-            # Move tensor to the param's device/dtype to avoid surprises
-            # on cross-device resume.
+            # Move tensor to the param's device/dtype to avoid surprises on cross-device resume.
             self._slow_weights[id(p)] = tensor.to(
                 device=p.device, dtype=p.dtype,
             )
@@ -192,10 +157,8 @@ class Lookahead(Optimizer):
         self._step_count += 1
         if self._step_count % self.k != 0:
             return loss
-        # k-th step: sync slow <- slow + alpha * (fast - slow), then fast <- slow.
-        # Per Zhang 2019 Algorithm 1. Slow weights were eagerly initialised
-        # at construction to the initial param values, so we always have
-        # the prior anchor here -- no lazy-init branch needed.
+        # k-th step: sync slow <- slow + alpha * (fast - slow), then fast <- slow. Per Zhang 2019 Algorithm 1. Slow weights were eagerly initialised at construction to
+        # the initial param values, so we always have the prior anchor here -- no lazy-init branch needed.
         slow_list: list = []
         fast_list: list = []
         for group in self.base_optimizer.param_groups:
@@ -205,13 +168,9 @@ class Lookahead(Optimizer):
                 pid = id(p)
                 slow = self._slow_weights.get(pid)
                 if slow is None:
-                    # Param added post-construction (e.g. via add_param_group).
-                    # Snapshot at the *current fast* now so the next cycle
-                    # has a valid anchor to interpolate against.
-                    # F-C audit follow-up: we snapshot fast (not initial)
-                    # because we don't know the initial pre-trained state
-                    # of a post-construction param; the anchor will lag
-                    # by one cycle but converge from there.
+                    # Param added post-construction (e.g. via add_param_group). Snapshot at the *current fast* now so the next cycle has a valid anchor to interpolate against. F-C
+                    # audit follow-up: we snapshot fast (not initial) because we don't know the initial pre-trained state of a post-construction param; the anchor will lag by one
+                    # cycle but converge from there.
                     self._slow_weights[pid] = p.data.detach().clone()
                     continue
                 slow_list.append(slow)
@@ -225,18 +184,13 @@ class Lookahead(Optimizer):
 
     @torch.no_grad()
     def commit_slow_to_fast(self) -> None:
-        """F-B fix (2026-05-31, audit follow-up): force fast = slow across
-        all tracked params.
+        """F-B fix (2026-05-31, audit follow-up): force fast = slow across all tracked params.
 
-        Per Zhang 2019 the EVALUATION objective uses slow weights (the
-        anchor), not fast (the per-cycle exploration head). Mid-cycle the
-        live param tensor holds fast; between syncs it equals slow. If
-        training stops on a non-k-th step (early stop, max-epochs that
-        doesn't divide k, ...) the live params hold FAST and downstream
+        Per Zhang 2019 the EVALUATION objective uses slow weights (the anchor), not fast (the per-cycle exploration head). Mid-cycle the live param tensor holds fast;
+        between syncs it equals slow. If training stops on a non-k-th step (early stop, max-epochs that doesn't divide k, ...) the live params hold FAST and downstream
         predict() returns the wrong weights.
 
-        Call this AFTER the final training step (e.g. from
-        on_train_end) to guarantee predict() sees slow.
+        Call this AFTER the final training step (e.g. from on_train_end) to guarantee predict() sees slow.
 
         Idempotent: no-op when fast already equals slow.
         """
@@ -259,11 +213,8 @@ def wrap_with_lookahead(
     """Conditionally wrap a base optimizer in Lookahead.
 
     Idempotent: returns ``base_optimizer`` unchanged when
-    ``use_lookahead=False``. When True, returns a fresh ``Lookahead``
-    instance wrapping the base. Callers should use the returned
-    optimizer for both the param_groups + step calls; Lightning's
-    scheduler-handling code does this automatically when we return the
-    wrapper from ``configure_optimizers``.
+    ``use_lookahead=False``. When True, returns a fresh ``Lookahead`` instance wrapping the base. Callers should use the returned optimizer for both the
+    param_groups + step calls; Lightning's scheduler-handling code does this automatically when we return the wrapper from ``configure_optimizers``.
     """
     if not use_lookahead:
         return base_optimizer

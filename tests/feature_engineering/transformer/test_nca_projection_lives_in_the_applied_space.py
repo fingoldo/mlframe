@@ -5,8 +5,7 @@ from mlframe.feature_engineering.transformer._projection import build_nca_projec
 
 
 def test_projection_separates_the_classes_in_the_space_it_is_applied_to():
-    """Fitted on rows X and applied to the same rows, the first head separates the classes; a projection learned in a different
-    standardised space did not."""
+    """Fitted on rows X and applied to the same rows, the first head separates the classes; a projection learned in a different standardised space did not."""
     rng = np.random.default_rng(0)
     n = 400
     y = (rng.random(n) < 0.5).astype(int)

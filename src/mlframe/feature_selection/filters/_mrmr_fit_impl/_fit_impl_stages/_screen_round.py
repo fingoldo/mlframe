@@ -21,23 +21,15 @@ def _attach_dcd_results(self, _dcd_state, X, data, cols, nbins):
     except Exception as exc:
         log_throttle(logger, "mrmr_screen_round.dcd_attach", logging.WARNING, "mrmr: DCD result attachment failed; dcd_ unavailable: %r", exc, exc_info=True)
         self.dcd_ = None
-    # Layer 41: self-describing cluster membership accessor.
-    # Mirror ``dcd_["cluster_anchors_names"]`` onto the estimator as a
-    # first-class fitted attribute so downstream code can read the
-    # discovered clusters without indexing through ``self.dcd_`` (the
-    # raw summary dict). ``cluster_members_`` is None when DCD was
-    # disabled, matching ``dcd_`` semantics. Pure additive metadata -
-    # no effect on ``support_`` or ``transform`` output.
+    # Layer 41: self-describing cluster membership accessor. Mirror ``dcd_["cluster_anchors_names"]`` onto the estimator as a first-class fitted attribute so
+    # downstream code can read the discovered clusters without indexing through ``self.dcd_`` (the raw summary dict). ``cluster_members_`` is None when DCD was
+    # disabled, matching ``dcd_`` semantics. Pure additive metadata - no effect on ``support_`` or ``transform`` output.
     if isinstance(self.dcd_, dict):
         self.cluster_members_ = dict(self.dcd_.get("cluster_anchors_names", {}))
     else:
         self.cluster_members_ = None
-    # Layer 48: hierarchical post-hoc cluster map. Pure
-    # additive analyser over ``dcd_["cluster_anchors_names"]`` -
-    # surfaces super-cluster ties DCD's greedy single-anchor rule
-    # cannot. Empty dict when DCD found <2 anchors / no super-tau
-    # crossings. None mirrors ``cluster_members_`` semantics for the
-    # DCD-disabled case.
+    # Layer 48: hierarchical post-hoc cluster map. Pure additive analyser over ``dcd_["cluster_anchors_names"]`` - surfaces super-cluster ties DCD's greedy
+    # single-anchor rule cannot. Empty dict when DCD found <2 anchors / no super-tau crossings. None mirrors ``cluster_members_`` semantics for the DCD-disabled case.
     if isinstance(self.dcd_, dict):
         try:
             from mlframe.feature_selection.filters._cluster_hierarchy import build_cluster_hierarchy
@@ -55,13 +47,9 @@ def _attach_dcd_results(self, _dcd_state, X, data, cols, nbins):
             self.cluster_hierarchy_ = {}
     else:
         self.cluster_hierarchy_ = None
-    # When DCD's ``commit_swap`` extended ``factors_data`` inside screen
-    # with PC1 aggregate columns, the swap targets land in ``selected_vars``
-    # at indices >= len(nbins) here - the outer-scope ``data/cols/nbins``
-    # still point at the pre-swap matrix, so downstream ``_run_fe_step``
-    # crashes in ``merge_vars`` with "negative dimensions" once an
-    # aggregate index is looked up. Adopt the extended matrices back
-    # from DCDState so downstream FE / final remap sees them.
+    # When DCD's ``commit_swap`` extended ``factors_data`` inside screen with PC1 aggregate columns, the swap targets land in ``selected_vars`` at indices >=
+    # len(nbins) here - the outer-scope ``data/cols/nbins`` still point at the pre-swap matrix, so downstream ``_run_fe_step`` crashes in ``merge_vars`` with
+    # "negative dimensions" once an aggregate index is looked up. Adopt the extended matrices back from DCDState so downstream FE / final remap sees them.
     if _dcd_state is not None:
         try:
             _new_p = int(_dcd_state.factors_data.shape[1])
@@ -157,9 +145,8 @@ def _adaptive_relax_retry(self, fe, step_kw, data, cols, nbins, X, selected_vars
     if not bool(getattr(self, "fe_adaptive_threshold_relax", True)):
         return None
     relax_factor = float(getattr(self, "fe_adaptive_relax_factor", 0.9))
-    # fe_min_pair_mi_prevalence may be the sentinel string "auto" (debiased-ratio mode - see _step_core.py's own isinstance
-    # check) rather than a float; resolve it to that same established numeric convention (1.05) just for this relaxation
-    # arithmetic, as _step_core.py/_step_pairs_rank.py do at their own use sites.
+    # fe_min_pair_mi_prevalence may be the sentinel string "auto" (debiased-ratio mode - see _step_core.py's own isinstance check) rather than a float; resolve it to
+    # that same established numeric convention (1.05) just for this relaxation arithmetic, as _step_core.py/_step_pairs_rank.py do at their own use sites.
     prevalence = fe.min_pair_mi_prevalence
     pair_prevalence = 1.05 if isinstance(prevalence, str) and prevalence.strip().lower() == "auto" else float(prevalence)
     relaxed_engineered = fe.min_engineered_mi_prevalence * relax_factor

@@ -1,10 +1,9 @@
 """biz_value test for ``training.composite.SegmentedModelFactory``.
 
-The win: when segments (e.g. airports) have genuinely different feature-target relationships, a single
-global model with the segment as a one-hot categorical feature must learn a compromise/interaction that a
-linear model can't represent cleanly. Per-segment models recover each segment's own relationship exactly.
-Also verifies the lifecycle claim the source technique was built for: adding/removing one segment must not
-disturb any other segment's already-fitted model (no full-set retrain needed on entity churn).
+The win: when segments (e.g. airports) have genuinely different feature-target relationships, a single global model with the segment as a one-hot categorical
+feature must learn a compromise/interaction that a linear model can't represent cleanly. Per-segment models recover each segment's own relationship exactly.
+Also verifies the lifecycle claim the source technique was built for: adding/removing one segment must not disturb any other segment's already-fitted model (no
+full-set retrain needed on entity churn).
 """
 
 from __future__ import annotations
@@ -77,14 +76,11 @@ def test_segmented_model_factory_add_segment_does_not_disturb_other_segments():
 
 
 def _make_regional_mixed_size_dataset(n_large: int, n_tiny: int, n_tiny_per_region: int, seed: int):
-    """Three regions, each with its OWN distinct linear relationship: one large, well-populated segment per
-    region plus several tiny ones (too few rows to fit a reliable per-segment model) that share the SAME
-    underlying relationship as their region's large segment (small per-region noise on top). This is the
-    shape the hierarchical-shrinkage fallback targets: raw per-segment fitting overfits the tiny segments
-    (too few rows), a blunt full-GLOBAL fallback averages across regions with genuinely different
-    relationships (loses all region-specific signal), but pooling a tiny segment with its own region's
-    large-segment model (``shrinkage_parent_keys=["region"]``) recovers the right relationship from a
-    well-estimated neighbor instead of either extreme."""
+    """Three regions, each with its OWN distinct linear relationship: one large, well-populated segment per region plus several tiny ones (too few rows to fit a
+    reliable per-segment model) that share the SAME underlying relationship as their region's large segment (small per-region noise on top). This is the shape the
+    hierarchical-shrinkage fallback targets: raw per-segment fitting overfits the tiny segments (too few rows), a blunt full-GLOBAL fallback averages across regions
+    with genuinely different relationships (loses all region-specific signal), but pooling a tiny segment with its own region's large-segment model
+    (``shrinkage_parent_keys=["region"]``) recovers the right relationship from a well-estimated neighbor instead of either extreme."""
     rng = np.random.default_rng(seed)
     region_weights = {"A": np.array([3.0, 1.0]), "B": np.array([-2.0, 0.5]), "C": np.array([1.0, -3.0])}
     rows = []

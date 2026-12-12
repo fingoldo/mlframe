@@ -1,8 +1,7 @@
 """Surrogate-model-driven candidate search: ``MBHOptimizer`` (+ its ``_ETRWithStd`` predict-with-std shim).
 
-Split out from ``optimization.py`` to keep that file below the 1k-line monolith threshold -- the optimizer
-class alone (ctor param checks, RNG discipline, init sampling, ``suggest_candidate``/``submit_evaluations``)
-ran to ~600 lines. Behaviour preserved bit-for-bit; both names are re-exported from ``optimization`` so
+Split out from ``optimization.py`` to keep that file below the 1k-line monolith threshold -- the optimizer class alone (ctor param checks, RNG discipline, init
+sampling, ``suggest_candidate``/``submit_evaluations``) ran to ~600 lines. Behaviour preserved bit-for-bit; both names are re-exported from ``optimization`` so
 existing imports (``from mlframe.models.optimization import MBHOptimizer``) continue to work.
 
 Enums, module-level constants (``NOT_READY``/``SMALL_VALUE``/``BIG_VALUE``), the sampling helpers
@@ -45,13 +44,10 @@ def _catboost_regressor_cls() -> type:
 
 
 class _ETRWithStd:
-    """ExtraTreesRegressor wrapped with a ``predict(X, return_std=True)``
-    interface mirroring sklearn.GaussianProcessRegressor's API. Std is
-    the per-tree-prediction std across the ensemble (Breiman 2001 OOB
-    variance estimate).
+    """ExtraTreesRegressor wrapped with a ``predict(X, return_std=True)`` interface mirroring sklearn.GaussianProcessRegressor's API. Std is the per-tree-prediction
+    std across the ensemble (Breiman 2001 OOB variance estimate).
 
-    Defined at module level so it stays picklable -- MBHOptimizer
-    instances are pickled by RFECV's resume-from-checkpoint path."""
+    Defined at module level so it stays picklable -- MBHOptimizer instances are pickled by RFECV's resume-from-checkpoint path."""
 
     def __init__(self, base):
         self._base = base
@@ -129,13 +125,11 @@ class MBHOptimizer:
         suggestions_cache_max_age_sec: int = 60 * 60,  # wait 1 hr before allowing repeated suggestions
         greedy_prob: float = 0.03,
         random_state: Union[int, np.random.Generator, None] = None,
-        # S1: collapse duplicate-x rows by max-y / min-y per direction before fitting the surrogate.
-        # RFECV submits the same x (= N) multiple times under different feature subsets; without dedup CB sees conflicting
-        # targets and biases toward most-recent. Default True (NEW). Set False to restore previous behaviour.
+        # S1: collapse duplicate-x rows by max-y / min-y per direction before fitting the surrogate. RFECV submits the same x (= N) multiple times under different feature
+        # subsets; without dedup CB sees conflicting targets and biases toward most-recent. Default True (NEW). Set False to restore previous behaviour.
         dedup_known_evaluations: bool = True,
-        # S7: tolerance-based convergence in addition to n_noimproving_iters.
-        # When set, break when max(last tol_window scores) - min(...) < tol * abs(best_evaluation). RFECV reads these to
-        # build a richer convergence condition on top of max_noimproving_iters. Default None = legacy (counter-only).
+        # S7: tolerance-based convergence in addition to n_noimproving_iters. When set, break when max(last tol_window scores) - min(...) < tol * abs(best_evaluation).
+        # RFECV reads these to build a richer convergence condition on top of max_noimproving_iters. Default None = legacy (counter-only).
         convergence_tol: Optional[float] = None,
         convergence_tol_window: int = 10,
     ):
@@ -161,9 +155,8 @@ class MBHOptimizer:
         # ----------------------------------------------------------------------------------------------------------------------------
 
         params = get_parent_func_args()
-        # postfix="" -- see mlframe.calibration.post's identical fix comment: this class reads
-        # attributes back by their bare param name, but store_params_in_object()'s default postfix
-        # changed to "_param_" without every caller being updated.
+        # postfix="" -- see mlframe.calibration.post's identical fix comment: this class reads attributes back by their bare param name, but store_params_in_object()'s
+        # default postfix changed to "_param_" without every caller being updated.
         store_params_in_object(obj=self, params=params, postfix="")
 
         self._init_rngs(random_state)
@@ -177,8 +170,7 @@ class MBHOptimizer:
         self._seed_best_from_known()
 
         # ----------------------------------------------------------------------------------------------------------------------------
-        # Let's establish initial dataset to fit our surrogate self.model
-        # First use pre-seeded values. they must be evaluated strictly in given order.
+        # Let's establish initial dataset to fit our surrogate self.model First use pre-seeded values. they must be evaluated strictly in given order.
         # ----------------------------------------------------------------------------------------------------------------------------
 
         pre_seeded_candidates: list = []
@@ -198,9 +190,7 @@ class MBHOptimizer:
                 if x not in known_candidates and x not in pre_seeded_candidates:
                     pre_seeded_candidates.append(x)
 
-        # assert -> ValueError. Pre-fix the empty
-        # list slipped past under -O and reached the surrogate-model fit
-        # with no inputs -> opaque downstream crash.
+        # assert -> ValueError. Pre-fix the empty list slipped past under -O and reached the surrogate-model fit with no inputs -> opaque downstream crash.
         if len(pre_seeded_candidates) == 0:
             raise ValueError("MBHOptimizer: pre_seeded_candidates is empty after sampling; " "increase init_num_samples or provide non-empty seeded_inputs.")
         self.pre_seeded_candidates = pre_seeded_candidates
@@ -234,11 +224,10 @@ class MBHOptimizer:
     def _init_rngs(self, random_state: Union[int, np.random.Generator, None]) -> None:
         """Seed-threadable randomness: ``self._rng`` (numpy) and ``self._stdlib_rng`` as two independent streams.
 
-        Two independent children of the SAME SeedSequence, not one RNG seeding the other: deriving _stdlib_rng's
-        seed from a value DRAWN from _rng makes the derived seed depend on the exact order/count of every other
-        _rng-consuming line in this constructor, so inserting/removing/reordering any of them silently changes
-        every _stdlib_rng.random() decision for all future runs at the same random_state. spawn() instead gives
-        each stream its own seed from the root SeedSequence, immune to how many draws the other stream makes.
+        Two independent children of the SAME SeedSequence, not one RNG seeding the other: deriving _stdlib_rng's seed from a value DRAWN from _rng makes the derived
+        seed depend on the exact order/count of every other _rng-consuming line in this constructor, so inserting/removing/reordering any of them silently changes every
+        _stdlib_rng.random() decision for all future runs at the same random_state. spawn() instead gives each stream its own seed from the root SeedSequence, immune to
+        how many draws the other stream makes.
         """
         if isinstance(random_state, np.random.Generator):
             # Caller already handed us a live Generator: reuse it verbatim, and spawn _stdlib_rng's seed from
@@ -260,12 +249,10 @@ class MBHOptimizer:
             known_candidates = np.array(known_candidates)
         if not isinstance(known_evaluations, np.ndarray):
             known_evaluations = np.array(known_evaluations)
-        # F1: force float64 so the dedup path's np.full(..., +/-np.inf, dtype=_ys.dtype) sentinel
-        # below never silently casts to an integer dtype -- np.full(n, np.inf, dtype=np.int64) AND
-        # np.full(n, -np.inf, dtype=np.int64) both collapse to INT64_MIN under numpy's unsafe cast
-        # (RuntimeWarning only, no exception), so a caller passing integer-typed known_evaluations
-        # (a natural thing to do per this class's own docstring) silently corrupted the Minimize-
-        # direction dedup aggregation to a constant INT64_MIN for every deduplicated point.
+        # F1: force float64 so the dedup path's np.full(..., +/-np.inf, dtype=_ys.dtype) sentinel below never silently casts to an integer dtype -- np.full(n, np.inf,
+        # dtype=np.int64) AND np.full(n, -np.inf, dtype=np.int64) both collapse to INT64_MIN under numpy's unsafe cast (RuntimeWarning only, no exception), so a caller
+        # passing integer-typed known_evaluations (a natural thing to do per this class's own docstring) silently corrupted the Minimize-direction dedup aggregation to a
+        # constant INT64_MIN for every deduplicated point.
         if known_evaluations.dtype.kind in ("i", "u", "b"):
             known_evaluations = known_evaluations.astype(np.float64)
         # A non-finite warm-start evaluation (NaN, inf) must not reach the surrogate, whose first fit raises on it. submit_evaluations
@@ -348,9 +335,8 @@ class MBHOptimizer:
         # let's remove intersection with already checked seeded elements, if any
         sampled_inputs = set(sampled_inputs) - set(seeded_inputs)
 
-        # sometimes it's required to process samples in certain order (like in FE/RFECV tasks, it's better to start with higher number of features, to have more accurate e
-        # user-seeded inputs may be heterogeneous;
-        # str-key fallback so mixed-type sets don't TypeError on sort.
+        # sometimes it's required to process samples in certain order (like in FE/RFECV tasks, it's better to start with higher number of features, to have more accurate
+        # e user-seeded inputs may be heterogeneous; str-key fallback so mixed-type sets don't TypeError on sort.
         def _sort_key(v):
             """Sort key that tolerates mixed-type values: ``None`` last, everything else by its string form."""
             return (v is None, str(v))
@@ -384,15 +370,10 @@ class MBHOptimizer:
                 verbose=0,
             )
         elif self.model_name == "ETR":
-            # ExtraTreesRegressor surrogate. CatBoost has a fixed
-            # ~500ms per-fit overhead from Python<->C++ marshalling
-            # (independent of n_estimators); on tiny 1D MBH workloads
-            # (n_known < 30) that overhead dominates wall-clock. ETR
-            # is pure-Python sklearn (no FFI), n_estimators=20 fits in
-            # ~20ms on the same workload (~27x faster than CatBoost
-            # legacy iter=150). Quantile-style uncertainty: per-tree
-            # prediction std across the ensemble (Breiman 2001 OOB
-            # variance estimate -- approximate but well-behaved here).
+            # ExtraTreesRegressor surrogate. CatBoost has a fixed ~500ms per-fit overhead from Python<->C++ marshalling (independent of n_estimators); on tiny 1D MBH
+            # workloads (n_known < 30) that overhead dominates wall-clock. ETR is pure-Python sklearn (no FFI), n_estimators=20 fits in ~20ms on the same workload (~27x
+            # faster than CatBoost legacy iter=150). Quantile-style uncertainty: per-tree prediction std across the ensemble (Breiman 2001 OOB variance estimate --
+            # approximate but well-behaved here).
             from sklearn.ensemble import ExtraTreesRegressor
             _etr_kwargs = dict(model_params)
             _etr_kwargs.setdefault("n_estimators", 20)
@@ -400,10 +381,8 @@ class MBHOptimizer:
             _etr_kwargs.setdefault("n_jobs", 1)
             self.model = _ETRWithStd(ExtraTreesRegressor(**_etr_kwargs))
         else:
-            # F2: matches the Wave-31 assert->ValueError conversion the other constructor checks
-            # already got a few dozen lines above -- an unrecognized model_name previously left
-            # self.model unset entirely, surfacing only later as an opaque
-            # AttributeError: 'MBHOptimizer' object has no attribute 'model' on the first
+            # F2: matches the Wave-31 assert->ValueError conversion the other constructor checks already got a few dozen lines above -- an unrecognized model_name previously
+            # left self.model unset entirely, surfacing only later as an opaque AttributeError: 'MBHOptimizer' object has no attribute 'model' on the first
             # suggest_candidate() call instead of a clear failure at construction time.
             raise ValueError(f"MBHOptimizer: model_name must be one of 'CBQ'/'CB'/'ETR'; got {self.model_name!r}.")
 
@@ -429,8 +408,7 @@ class MBHOptimizer:
 
         else:
 
-            # If no improvement found for a long time, become greedy and check points closest to known optimum, regardless
-            # of underlying model's opinion.
+            # If no improvement found for a long time, become greedy and check points closest to known optimum, regardless of underlying model's opinion.
 
             if len(self.known_candidates) == 0 or self.best_candidate is None:
                 logger.warning("suggest_candidate called before any evaluations were submitted; cannot suggest.")
@@ -525,15 +503,10 @@ class MBHOptimizer:
                 return False, None, None
 
             if not hasattr(self.model, "partial_fit"):
-                # S1: dedup (x, y) by max(y) within each x.
-                # RFECV legitimately submits multiple scores at the SAME x (= same N)
-                # when MBH re-explores a count with a different feature subset
-                # (the FI voting layer can produce a different ranking each iter).
-                # Without dedup, CatBoost sees conflicting targets at the same x
-                # and the surrogate biases toward the most-recent score (whose
-                # subset is NOT guaranteed to be the winning one). For Maximize
-                # direction, the right collapse is max(y_at_x); for Minimize, min.
-                # Opt-out via dedup_known_evaluations=False (legacy behaviour).
+                # S1: dedup (x, y) by max(y) within each x. RFECV legitimately submits multiple scores at the SAME x (= same N) when MBH re-explores a count with a different
+                # feature subset (the FI voting layer can produce a different ranking each iter). Without dedup, CatBoost sees conflicting targets at the same x and the surrogate
+                # biases toward the most-recent score (whose subset is NOT guaranteed to be the winning one). For Maximize direction, the right collapse is max(y_at_x); for
+                # Minimize, min. Opt-out via dedup_known_evaluations=False (legacy behaviour).
                 if getattr(self, "dedup_known_evaluations", True):
                     _xs = self.known_candidates
                     _ys = self.known_evaluations
@@ -745,14 +718,11 @@ class MBHOptimizer:
         if new_candidates_batch:
             # FUTURE: this concatenate re-copies the full history every submit -> O(n^2) over a run. A capacity-doubling
             # buffer (len counter + amortized append) measured only ~2-2.5x on the bookkeeping ITSELF (bench_optimizer_history_growth.py, no .astype copy:
-            # 23ms vs 9ms at 2000 submits) and is <0.1% of an optimization run dominated by the per-iteration GP fit, while
-            # forcing every known_candidates/known_evaluations reader (~15 sites: reshape, [-n:] slicing, .tolist(), np.all) to
-            # slice the filled prefix. Not worth the risk/complexity at current scales; revisit if histories reach 10^5+.
-            # No .astype(int): candidates are whatever values search_space holds (this class supports any
-            # search_space, not just integer-valued ones -- e.g. RFECV's integer feature-counts is the
-            # dominant use case, but not the only one). Force-casting to int silently truncated a continuous
-            # search_space's known_candidates, breaking the `next_candidate not in known_candidates_set`
-            # membership checks in suggest_candidate (set built from these same truncated ints), causing
-            # already-evaluated non-integer candidates to be silently re-suggested.
+            # 23ms vs 9ms at 2000 submits) and is <0.1% of an optimization run dominated by the per-iteration GP fit, while forcing every known_candidates/known_evaluations
+            # reader (~15 sites: reshape, [-n:] slicing, .tolist(), np.all) to slice the filled prefix. Not worth the risk/complexity at current scales; revisit if histories
+            # reach 10^5+. No .astype(int): candidates are whatever values search_space holds (this class supports any search_space, not just integer-valued ones -- e.g.
+            # RFECV's integer feature-counts is the dominant use case, but not the only one). Force-casting to int silently truncated a continuous search_space's
+            # known_candidates, breaking the `next_candidate not in known_candidates_set` membership checks in suggest_candidate (set built from these same truncated ints),
+            # causing already-evaluated non-integer candidates to be silently re-suggested.
             self.known_candidates = np.concatenate([self.known_candidates, np.asarray(new_candidates_batch)])
             self.known_evaluations = np.concatenate([self.known_evaluations, np.asarray(new_evaluations_batch)])

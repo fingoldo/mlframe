@@ -1,13 +1,10 @@
-"""End-to-end: the wave-4 diagnostic charts render DEFAULT-ON through a real
-``train_mlframe_models_suite`` run and a run can assert chart presence.
+"""End-to-end: the wave-4 diagnostic charts render DEFAULT-ON through a real ``train_mlframe_models_suite`` run and a run can assert chart presence.
 
-A tiny suite (HGB, few iterations) is trained for binary classification and for
-regression with charts saved + a timestamp column, then we assert:
+A tiny suite (HGB, few iterations) is trained for binary classification and for regression with charts saved + a timestamp column, then we assert:
   * binary: the binary curve-panel grid file (ROC/PR/...) is saved (INV-10);
   * error-analysis files (weak_segments / error_bias) land for both task types;
   * per-target diagnostics (target distribution overlay, adversarial) land;
-  * the temporal panels (residual_vs_time / metric_over_time) land when timestamps
-    cover the split (INV-9 / INV-26);
+  * the temporal panels (residual_vs_time / metric_over_time) land when timestamps cover the split (INV-9 / INV-26);
   * a ``charts`` accounting key with a non-empty ``saved`` list is recorded (INV-48).
 
 These guard against a future silent revert of the default-ON wiring.
@@ -84,8 +81,7 @@ def _heavy_opt_in_cfg() -> ReportingConfig:
 
 @pytest.fixture
 def reporting_cfg():
-    # Suppress the legacy per-class calibration matplotlib figure + FI plot; the
-    # new diagnostics still render default-ON via the DSL plot_outputs path.
+    # Suppress the legacy per-class calibration matplotlib figure + FI plot; the new diagnostics still render default-ON via the DSL plot_outputs path.
     """Reporting cfg."""
     return ReportingConfig(show_perf_chart=False, show_fi=False, plot_outputs="matplotlib[png]")
 
@@ -157,9 +153,8 @@ def test_opt_in_pdp_2d_chart_renders_when_enabled(binary_optin_run):
 
 def test_per_model_calibration_chart_is_written_without_missing_dir(binary_optin_run):
     """Regression: ``plot_file`` reaches ``_compute_split_metrics`` as a filename prefix ending in the model-type name
-    (not a directory ending in os.sep). The split-chart path is derived from that prefix and its directory must exist
-    before ``show_calibration_plot`` savefigs the reliability diagram, otherwise the suite dies with FileNotFoundError.
-    Enable the per-class reliability chart so the exact savefig path is exercised."""
+    (not a directory ending in os.sep). The split-chart path is derived from that prefix and its directory must exist before ``show_calibration_plot`` savefigs the
+    reliability diagram, otherwise the suite dies with FileNotFoundError. Enable the per-class reliability chart so the exact savefig path is exercised."""
     models, data_dir = binary_optin_run
     assert TargetTypes.BINARY_CLASSIFICATION in models
     perfplots = [p for p in glob.glob(os.path.join(data_dir, "charts", "**", "*perfplot*.png"), recursive=True) if os.path.isfile(p)]

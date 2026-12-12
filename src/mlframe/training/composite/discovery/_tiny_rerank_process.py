@@ -3,14 +3,12 @@
 A production Jupyter kernel died three times out of three with a heap corruption (0xc0000374) while the rerank ran 16
 threads, each training LightGBM in the same process; the serial rerank passed. Serialising LightGBM's dataset
 construction on both construction sites did not stop it. A worker process gives every spec's fits their own heap:
-nothing native is shared between concurrently running fits, and if a native library does fault, the worker dies and
-the kernel does not -- the remaining specs are then scored in the calling process, serially, which is the mode that
-has been seen to survive.
+nothing native is shared between concurrently running fits, and if a native library does fault, the worker dies and the kernel does not -- the remaining specs
+are then scored in the calling process, serially, which is the mode that has been seen to survive.
 
-The per-spec work is a plain function of a task dict (no ``self``), so the serial, threaded and process paths run the
-same code. The transform and its fitted parameters travel as ``cloudpickle`` blobs: 11 of the 51 registered transforms
-are closures that the standard pickle cannot serialise, and cloudpickle also carries a transform registered at runtime
-into a child that never ran the registration. Large arrays stay plain ``ndarray`` fields, which joblib hands to the
+The per-spec work is a plain function of a task dict (no ``self``), so the serial, threaded and process paths run the same code. The transform and its fitted
+parameters travel as ``cloudpickle`` blobs: 11 of the 51 registered transforms are closures that the standard pickle cannot serialise, and cloudpickle also
+carries a transform registered at runtime into a child that never ran the registration. Large arrays stay plain ``ndarray`` fields, which joblib hands to the
 workers as memory maps instead of copies.
 """
 

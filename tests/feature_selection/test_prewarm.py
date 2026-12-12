@@ -21,9 +21,8 @@ from tests.conftest import skip_under_numba_disabled_jit
 def _compiled_signature_count(fn) -> int:
     """How many signatures numba has compiled for ``fn``.
 
-    ``nopython_signatures`` is the list an njit dispatcher grows one entry per argument-type combination it
-    compiles; ``signatures`` is the same thing on older numba. A dispatcher that has never compiled anything
-    reports zero, so this distinguishes "prewarm covered it" from "the call was fast anyway", which no timer
+    ``nopython_signatures`` is the list an njit dispatcher grows one entry per argument-type combination it compiles; ``signatures`` is the same thing on older
+    numba. A dispatcher that has never compiled anything reports zero, so this distinguishes "prewarm covered it" from "the call was fast anyway", which no timer
     can do.
     """
     sigs = getattr(fn, "nopython_signatures", None)
@@ -88,10 +87,9 @@ class TestPrewarmSmoke:
         from mlframe.feature_selection.filters._prewarm import prewarm_fs_numba_cache
 
         prewarm_fs_numba_cache(verbose=False)
-        # A 30s bound was standing in for "the second call did not re-run the sweep". That is a host-speed
-        # reading of a structural question, and it passes on a machine slow enough to compile inside it too.
-        # `test_regression_module_level_guard_short_circuits_second_call` below answers the same question by
-        # counting the sweep's own RNG draws, so all this call has to establish is that it does not raise.
+        # A 30s bound was standing in for "the second call did not re-run the sweep". That is a host-speed reading of a structural question, and it passes on a machine
+        # slow enough to compile inside it too. `test_regression_module_level_guard_short_circuits_second_call` below answers the same question by counting the sweep's
+        # own RNG draws, so all this call has to establish is that it does not raise.
         assert prewarm_fs_numba_cache(verbose=False) is None
 
     def test_verbose_flag_accepts_true(self, monkeypatch, caplog):
@@ -113,11 +111,9 @@ class TestPrewarmSmoke:
 
     def test_regression_module_level_guard_short_circuits_second_call(self, monkeypatch):
         """A second prewarm call short-circuits on the module-level guard instead of re-running the sweep."""
-        # Wave 13 finding 7: prewarm_fs_numba_cache had no self-idempotency guard (unlike its sibling
-        # ``_numba_warmup.warmup_typed_dict``'s ``_warmup_done`` flag), so a second call in the same
-        # process re-ran the entire synthetic-input sweep instead of returning immediately.
-        # Fails pre-fix (second call's ``np.random.default_rng`` count > first call's) and passes
-        # post-fix (second call is a true no-op: same count).
+        # Wave 13 finding 7: prewarm_fs_numba_cache had no self-idempotency guard (unlike its sibling ``_numba_warmup.warmup_typed_dict``'s ``_warmup_done`` flag), so a
+        # second call in the same process re-ran the entire synthetic-input sweep instead of returning immediately. Fails pre-fix (second call's ``np.random.default_rng``
+        # count > first call's) and passes post-fix (second call is a true no-op: same count).
         import numpy as np
         from mlframe.feature_selection.filters import _prewarm as pw
 
@@ -130,8 +126,7 @@ class TestPrewarmSmoke:
             return orig_default_rng(*a, **kw)
 
         monkeypatch.setattr(np.random, "default_rng", counted)
-        # Other tests in this module (the ``warmed`` fixture) may have already prewarmed the process;
-        # force a clean "first call" state for this test.
+        # Other tests in this module (the ``warmed`` fixture) may have already prewarmed the process; force a clean "first call" state for this test.
         monkeypatch.setattr(pw, "_fs_numba_prewarmed", False)
         pw.prewarm_fs_numba_cache(verbose=False)
         n1 = calls["n"]
@@ -142,8 +137,7 @@ class TestPrewarmSmoke:
 
     def test_regression_cupy_prewarm_has_module_level_guard(self):
         """The CuPy prewarm twin has the same module-level idempotency guard."""
-        # Same guard pattern must exist on the CuPy twin; the guard is decided before any cupy import,
-        # so this is checkable even on a CUDA-less CI host.
+        # Same guard pattern must exist on the CuPy twin; the guard is decided before any cupy import, so this is checkable even on a CUDA-less CI host.
         from mlframe.feature_selection.filters import _prewarm as pw
 
         assert hasattr(pw, "_fs_cupy_prewarmed")
@@ -221,13 +215,11 @@ class TestPrewarmCoverage:
     @skip_under_numba_disabled_jit
     def test_renumber_joint_kernels_compiled(self, warmed):
         """The _mi_greedy_cmi_fe renumber/joint-entropy njit kernels have at least one compiled signature after prewarm."""
-        # Regression sensor: create_unary_transformations' njit-wrapped LAMBDA entries (a bare numpy ufunc
-        # like the OLD "cos"/"sin"/"abs" entries fails njit-wrapping silently in njit_functions_dict and
-        # stays a raw ufunc -- only the lambda-bodied transforms below actually become numba Dispatchers)
-        # were not covered by prewarm; the first FE round's _build_operand_table call paid their JIT
-        # compile inline (~14s cumulative, measured via a saved cProfile .prof on the canonical 100k-row
-        # wellbore fit). Includes both the original lambda-native transforms (identity/sqr/reciproc/...)
-        # and the measured-win bare-ufunc-to-lambda conversions (see bench_unary_transform_njit_wrap.py):
+        # Regression sensor: create_unary_transformations' njit-wrapped LAMBDA entries (a bare numpy ufunc like the OLD "cos"/"sin"/"abs" entries fails njit-wrapping
+        # silently in njit_functions_dict and stays a raw ufunc -- only the lambda-bodied transforms below actually become numba Dispatchers) were not covered by prewarm;
+        # the first FE round's _build_operand_table call paid their JIT compile inline (~14s cumulative, measured via a saved cProfile .prof on the canonical 100k-row
+        # wellbore fit). Includes both the original lambda-native transforms (identity/sqr/reciproc/...) and the measured-win bare-ufunc-to-lambda conversions (see
+        # bench_unary_transform_njit_wrap.py):
         # sign/tanh/neg/rint/cbrt/arccos/arctan/cosh/arcsinh.
         from mlframe.feature_selection.filters.feature_engineering import create_unary_transformations
 
@@ -257,10 +249,9 @@ class TestPrewarmCoverage:
 
     def test_unary_transform_bare_ufunc_entries_stay_unwrapped(self, warmed):
         """The deliberately-unwrapped bare-ufunc unary transforms remain unwrapped (no njit signatures)."""
-        # Companion to the above: bench_unary_transform_njit_wrap.py measured these entries FLAT-TO-
-        # REGRESSING when njit-wrapped (numpy's C loop already wins), so they were deliberately left as
-        # bare ufuncs. A future edit accidentally converting one without re-benchmarking would silently
-        # regress -- this pins the current (intentional) unwrapped state so such a change is caught.
+        # Companion to the above: bench_unary_transform_njit_wrap.py measured these entries FLAT-TO-REGRESSING when njit-wrapped (numpy's C loop already wins), so they
+        # were deliberately left as bare ufuncs. A future edit accidentally converting one without re-benchmarking would silently regress -- this pins the current
+        # (intentional) unwrapped state so such a change is caught.
         from mlframe.feature_selection.filters.feature_engineering import create_unary_transformations
 
         d = create_unary_transformations(preset="maximal")
@@ -307,9 +298,8 @@ class TestPrewarmBizValue:
         fx = np.bincount(cx, minlength=8).astype(np.float64) / n
         fy = np.bincount(cy, minlength=4).astype(np.float64) / n
 
-        # The property is whether prewarm already compiled this signature, and numba answers that directly.
-        # A wall-clock bound cannot: it reads the same on a prewarmed dispatcher and on a machine merely fast
-        # enough to compile inside the budget, and it is breached on a healthy build under NUMBA_DISABLE_JIT=1.
+        # The property is whether prewarm already compiled this signature, and numba answers that directly. A wall-clock bound cannot: it reads the same on a prewarmed
+        # dispatcher and on a machine merely fast enough to compile inside the budget, and it is breached on a healthy build under NUMBA_DISABLE_JIT=1.
         before = _compiled_signature_count(compute_mi_from_classes)
         assert before > 0, "prewarm left compute_mi_from_classes with no compiled signature at all"
 

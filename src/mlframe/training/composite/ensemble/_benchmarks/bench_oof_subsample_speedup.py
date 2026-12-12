@@ -5,11 +5,9 @@ Motivation: on a prod TVT run the cross-target ensemble's honest-OOF stacking re
 components on ~2.96M rows and took ~4.5 HOURS. The NNLS / dummy-floor weights it produces are a
 ~12-dim convex-ish solve -- statistically saturated far below millions of rows. This bench measures
 (a) the OOF wall scaling with n_train, and (b) whether weights + ensemble RMSE from a group-aware
-subsample (whole groups kept) match the full-data weights closely enough to ship the subsample as
-the default.
+subsample (whole groups kept) match the full-data weights closely enough to ship the subsample as the default.
 
-Conclusion feeds the ``oof_max_train_rows`` cap: pick the smallest cap whose weight cosine stays
->=~0.999 and ensemble-RMSE delta stays within noise.
+Conclusion feeds the ``oof_max_train_rows`` cap: pick the smallest cap whose weight cosine stays >=~0.999 and ensemble-RMSE delta stays within noise.
 
 Usage::
 

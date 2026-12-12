@@ -1,9 +1,8 @@
 """Attaching the target for discovery must not copy the train frame, nor touch the caller's frame.
 
-Under pandas 1.5-2.x a list-column selection plus ``concat``'s default ``copy=True`` materialised up to two transient
-copies of the whole train frame per regression target just to attach y. Passing ``copy=False`` did not fix it: on 2.x
-with copy-on-write off, which is the default and what this project runs, ``concat`` copies the block regardless. The
-copy is kept on purpose: sharing the buffers without CoW would let a write to the discovery frame land in the train
+Under pandas 1.5-2.x a list-column selection plus ``concat``'s default ``copy=True`` materialised up to two transient copies of the whole train frame per
+regression target just to attach y. Passing ``copy=False`` did not fix it: on 2.x with copy-on-write off, which is the default and what this project runs,
+``concat`` copies the block regardless. The copy is kept on purpose: sharing the buffers without CoW would let a write to the discovery frame land in the train
 frame. What is pinned here is that isolation.
 """
 
@@ -24,10 +23,9 @@ def _train_frame(n: int = 1000) -> pd.DataFrame:
 def test_a_write_to_the_discovery_frame_never_reaches_the_train_frame():
     """Mutation isolation is the contract, not buffer identity.
 
-    This used to assert ``np.shares_memory`` on a feature column. On pandas 2.x with copy-on-write off that cannot
-    coexist with isolation: a frame sharing the caller's buffers passes a write straight through to the caller's
-    frame, which the per-target loop would then read as a feature. So the copy stays, and what is pinned is the
-    property that matters.
+    This used to assert ``np.shares_memory`` on a feature column. On pandas 2.x with copy-on-write off that cannot coexist with isolation: a frame sharing the
+    caller's buffers passes a write straight through to the caller's frame, which the per-target loop would then read as a feature. So the copy stays, and what is
+    pinned is the property that matters.
     """
     train = _train_frame()
     before = train["f0"].to_numpy().copy()

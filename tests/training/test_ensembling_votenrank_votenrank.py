@@ -83,10 +83,9 @@ def test_leaderboard_rank_all_returns_dataframe():
 
 
 def test_dropout_predict_is_deterministic_across_repeated_calls():
-    """NNLS-DROPOUT: on component dropout the predict path is a pure deterministic function of
-    its inputs -- repeated calls with the same dropout pattern return identical output. The old
-    leaky refit-on-dropout (with its surviving-subset cache) was removed: predict must not depend
-    on which batch dropped a column, so there is nothing to cache."""
+    """NNLS-DROPOUT: on component dropout the predict path is a pure deterministic function of its inputs -- repeated calls with the same dropout pattern return
+    identical output. The old leaky refit-on-dropout (with its surviving-subset cache) was removed: predict must not depend on which batch dropped a column, so
+    there is nothing to cache."""
     pytest.importorskip("scipy.optimize")
     from mlframe.training.composite.ensemble import CompositeCrossTargetEnsemble
 
@@ -128,9 +127,8 @@ def test_dropout_predict_is_deterministic_across_repeated_calls():
 
 
 def test_dropout_combines_surviving_columns_with_original_weights_no_refit():
-    """NNLS-DROPOUT: the survivors keep their ORIGINAL solver weights (no refit) and the dropped column is filled with its
-    OOF mean, a deterministic fallback that keeps the stack on the target's level (zeroing it shifted every prediction by
-    ``w * mean`` of the missing column)."""
+    """NNLS-DROPOUT: the survivors keep their ORIGINAL solver weights (no refit) and the dropped column is filled with its OOF mean, a deterministic fallback that
+    keeps the stack on the target's level (zeroing it shifted every prediction by ``w * mean`` of the missing column)."""
     pytest.importorskip("scipy.optimize")
     from mlframe.training.composite.ensemble import CompositeCrossTargetEnsemble
 

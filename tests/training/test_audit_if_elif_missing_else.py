@@ -1,30 +1,21 @@
 """Wave 55 (2026-05-20): if/elif chains without else / silent fallthrough audit.
 
-Audit class: dispatcher chains where falling off the end silently returns None,
-leaves a variable uninitialised (UnboundLocalError on next use), or skips an
-intended action -- code rots when a new upstream enum value is added without
-updating the dispatcher.
+Audit class: dispatcher chains where falling off the end silently returns None, leaves a variable uninitialised (UnboundLocalError on next use), or skips an
+intended action -- code rots when a new upstream enum value is added without updating the dispatcher.
 
 1 P1 + 2 P2 fixes applied:
 
   P1:
-    1. feature_selection/filters/discretization.py:178 (categorize_1d_array)
-       The `else:` branch under `method != "discretizer"` handled only "numpy"
-       and "astropy"; any other value left bin_edges undefined, raising
-       UnboundLocalError on line 188. Now raises a typed ValueError.
+    1. feature_selection/filters/discretization.py:178 (categorize_1d_array) The `else:` branch under `method != "discretizer"` handled only "numpy" and "astropy";
+       any other value left bin_edges undefined, raising UnboundLocalError on line 188. Now raises a typed ValueError.
 
   P2:
-    2. training/extractors.py:329 (show_target_diagnostics)
-       isinstance dispatch over (pl.Series, pd.Series, np.ndarray) for the
-       histogram path; unknown target type (LazyFrame / torch tensor / list)
-       left desc_data undefined -> NameError. Initialise desc_data=None and
-       skip the display when no branch matched.
+    2. training/extractors.py:329 (show_target_diagnostics) isinstance dispatch over (pl.Series, pd.Series, np.ndarray) for the histogram path; unknown target type
+       (LazyFrame / torch tensor / list) left desc_data undefined -> NameError. Initialise desc_data=None and skip the display when no branch matched.
 
-    3. training/pipeline.py:1102 (_select_scalable_numeric_columns)
-       Inner if/elif chains over method in {robust, standard, min_max} had no
-       else branch; an unknown method produced zero method-specific stats and
-       skipped the zero-spread check entirely, then propagated to
-       polars_ds.scale where it crashed cryptically. Validate method at entry.
+    3. training/pipeline.py:1102 (_select_scalable_numeric_columns) Inner if/elif chains over method in {robust, standard, min_max} had no else branch; an unknown
+       method produced zero method-specific stats and skipped the zero-spread check entirely, then propagated to polars_ds.scale where it crashed cryptically. Validate
+       method at entry.
 """
 
 from __future__ import annotations

@@ -1,32 +1,22 @@
 """Surrogate-GBM split-co-occurrence interaction seeder (FE/MRMR backlog idea #6).
 
-The univariate-MI ``seed_count`` gate that the prospective-pair sweep and the
-triplet/quadruplet FE stages use to pick source columns is BLIND to pure synergy:
-a zero-marginal interaction operand (``y = sign(x_a * x_b * x_c) + noise`` - every
-marginal MI ~= 0) is never ranked top-N, so the pair is never enumerated and the
-triple is never seeded. The interaction needle is MISSED.
+The univariate-MI ``seed_count`` gate that the prospective-pair sweep and the triplet/quadruplet FE stages use to pick source columns is BLIND to pure synergy:
+a zero-marginal interaction operand (``y = sign(x_a * x_b * x_c) + noise`` - every marginal MI ~= 0) is never ranked top-N, so the pair is never enumerated and
+the triple is never seeded. The interaction needle is MISSED.
 
-This proposer fits ONE fast shallow gradient-boosted surrogate (LightGBM, ~100
-depth-3 trees) on the already-discretised screening matrix, then walks every
-root-to-leaf path and tallies a DEPTH-DISCOUNTED SPLIT-GAIN co-occurrence weight for
-every (a, b) PAIR and (a, b, c) TRIPLE that co-occur on a path. A zero-marginal
-synergy operand still appears as a split partner CONDITIONED on its co-splitter on
-the tree path, so co-occurrence ranks the true interaction members at the top even
-though their marginals are ~0 - reaching the prospective pool / ``triplets=`` where
-``seed_count`` never would. 3-way is FREE via path co-occurrence. Cost is
-``O(n * trees * depth)`` to fit + ``O(trees * depth^2)`` to tally - INDEPENDENT of
-``p^2`` / ``p^3``, the scaling lever for large-p frames.
+This proposer fits ONE fast shallow gradient-boosted surrogate (LightGBM, ~100 depth-3 trees) on the already-discretised screening matrix, then walks every
+root-to-leaf path and tallies a DEPTH-DISCOUNTED SPLIT-GAIN co-occurrence weight for every (a, b) PAIR and (a, b, c) TRIPLE that co-occur on a path. A
+zero-marginal synergy operand still appears as a split partner CONDITIONED on its co-splitter on the tree path, so co-occurrence ranks the true interaction
+members at the top even though their marginals are ~0 - reaching the prospective pool / ``triplets=`` where ``seed_count`` never would. 3-way is FREE via path
+co-occurrence. Cost is ``O(n * trees * depth)`` to fit + ``O(trees * depth^2)`` to tally - INDEPENDENT of ``p^2`` / ``p^3``, the scaling lever for large-p
+frames.
 
-SELF-GATE (the proposer only GENERATES; downstream maxT floors gate admission). The
-seeder emits NOTHING unless the surrogate carries genuine joint signal: its
-out-of-fold score must beat a PERMUTED-y surrogate baseline (same hyper-params, y
-shuffled). On pure noise the real and permuted OOF scores tie, the gate fails, and the
-pool is not polluted - the order-2 / order-3 Westfall-Young maxT floors then gate every
-emitted candidate as the outer best-of-pool guard.
+SELF-GATE (the proposer only GENERATES; downstream maxT floors gate admission). The seeder emits NOTHING unless the surrogate carries genuine joint signal: its
+out-of-fold score must beat a PERMUTED-y surrogate baseline (same hyper-params, y shuffled). On pure noise the real and permuted OOF scores tie, the gate fails,
+and the pool is not polluted - the order-2 / order-3 Westfall-Young maxT floors then gate every emitted candidate as the outer best-of-pool guard.
 
 Integration: called at the top of ``MRMR._run_fe_step`` to populate ``_seeded_pairs``
-(merged into the prospective pool, bypassing the univariate seed_count) and
-``_seeded_triplets`` (fed to the order-3-floored triplet FE). Opt-in /
+(merged into the prospective pool, bypassing the univariate seed_count) and ``_seeded_triplets`` (fed to the order-3-floored triplet FE). Opt-in /
 fastest-default-routed by ``fe_gbm_seeder_enable`` + the ``(n, p)`` cost gate below.
 """
 from __future__ import annotations
@@ -50,17 +40,13 @@ def _walk_paths_tally(
     feat_w: dict,
     depth_discount: float,
 ) -> None:
-    """Recursively walk a LightGBM ``tree_structure`` dict, accumulating
-    depth-discounted split-gain co-occurrence weights into ``pair_w`` / ``triple_w``
-    (and per-feature into ``feat_w``).
+    """Recursively walk a LightGBM ``tree_structure`` dict, accumulating depth-discounted split-gain co-occurrence weights into ``pair_w`` / ``triple_w`` (and
+    per-feature into ``feat_w``).
 
-    ``path`` is the list of ``(feature, weight)`` splits from the root to the current
-    internal node. At each internal split we add ``weight = split_gain * depth_discount ** depth``
-    so a deep, low-gain split contributes less than a shallow high-gain one, then for
-    every ANCESTOR split already on the path we credit the (ancestor, current) PAIR and
-    every (ancestor_i, ancestor_j, current) TRIPLE with the MIN of the two/three split
-    weights (a conjunction is only as strong as its weakest leg - a pair co-occurs only
-    where BOTH splits are taken). Leaves carry no split and terminate the recursion.
+    ``path`` is the list of ``(feature, weight)`` splits from the root to the current internal node. At each internal split we add ``weight = split_gain *
+    depth_discount ** depth`` so a deep, low-gain split contributes less than a shallow high-gain one, then for every ANCESTOR split already on the path we credit
+    the (ancestor, current) PAIR and every (ancestor_i, ancestor_j, current) TRIPLE with the MIN of the two/three split weights (a conjunction is only as strong as
+    its weakest leg - a pair co-occurs only where BOTH splits are taken). Leaves carry no split and terminate the recursion.
     """
     if not isinstance(node, dict) or "split_feature" not in node:
         return  # leaf
@@ -101,11 +87,9 @@ def _fit_surrogate_and_oof(
     random_seed: int,
     shuffle_y: bool,
 ):
-    """Fit one shallow LightGBM surrogate with a single 70/30 ordered OOF split and
-    return ``(booster, oof_score)``. ``oof_score`` is OOF accuracy (classification) or
-    OOF R^2 (regression) - the self-gate statistic compared against the permuted-y run.
-    When ``shuffle_y`` the labels are permuted (the permuted-y baseline). Returns
-    ``(None, nan)`` if LightGBM is unavailable or the fit degenerates."""
+    """Fit one shallow LightGBM surrogate with a single 70/30 ordered OOF split and return ``(booster, oof_score)``. ``oof_score`` is OOF accuracy (classification) or
+    OOF R^2 (regression) - the self-gate statistic compared against the permuted-y run. When ``shuffle_y`` the labels are permuted (the permuted-y baseline).
+    Returns ``(None, nan)`` if LightGBM is unavailable or the fit degenerates."""
     try:
         import lightgbm as lgb
     except ImportError as _exc:
@@ -118,8 +102,7 @@ def _fit_surrogate_and_oof(
     if shuffle_y:
         rng.shuffle(yv)
 
-    # Deterministic 70/30 split (ordered, mirrors the cheap %-stride splits used
-    # elsewhere in the FE gates); the OOF score is the honest held-out estimate.
+    # Deterministic 70/30 split (ordered, mirrors the cheap %-stride splits used elsewhere in the FE gates); the OOF score is the honest held-out estimate.
     idx = rng.permutation(n)
     cut = int(n * 0.7)
     tr, te = idx[:cut], idx[cut:]
@@ -183,13 +166,10 @@ def _fit_surrogate_and_oof(
 
 def _aggregate_cooccurrence(boosters: list, depth_discount: float, local_to_global: dict) -> tuple[dict, dict, dict]:
     """Aggregate split-gain co-occurrence over all real-fit surrogates and remap local feature indices to global candidate columns; returns ``(pair_w, triple_w, feat_w)``."""
-    # AGGREGATE split-gain co-occurrence over ALL ``reps`` real-fit surrogates (different
-    # seeds). A hard 3-way ``sign(a*b*c)`` is at the EDGE of a single shallow tree's reach -
-    # one fit recovers the operand triple only on lucky seeds (seed-sensitive rank) - but the
-    # TRUE operands co-occur CONSISTENTLY across seeds while chance-max noise triples vary, so
-    # summing the per-booster depth-discounted weights stabilises the ranking and lifts the
-    # genuine needle to the top robustly (the boosters were already fit for the self-gate, so
-    # this is free).
+    # AGGREGATE split-gain co-occurrence over ALL ``reps`` real-fit surrogates (different seeds). A hard 3-way ``sign(a*b*c)`` is at the EDGE of a single shallow
+    # tree's reach - one fit recovers the operand triple only on lucky seeds (seed-sensitive rank) - but the TRUE operands co-occur CONSISTENTLY across seeds while
+    # chance-max noise triples vary, so summing the per-booster depth-discounted weights stabilises the ranking and lifts the genuine needle to the top robustly (the
+    # boosters were already fit for the self-gate, so this is free).
     pair_w_local: dict = {}
     triple_w_local: dict = {}
     feat_w_local: dict = {}
@@ -200,9 +180,8 @@ def _aggregate_cooccurrence(boosters: list, depth_discount: float, local_to_glob
             if ts is not None:
                 _walk_paths_tally(ts, [], pair_w_local, triple_w_local, feat_w_local, depth_discount)
 
-    # Remap the surrogate's LOCAL feature indices (into ``sub_X``) back to the GLOBAL
-    # candidate column indices. Every surrogate feature is a candidate by construction, so
-    # nothing is dropped; the sorted (a < b) / sorted-triple key order is re-imposed.
+    # Remap the surrogate's LOCAL feature indices (into ``sub_X``) back to the GLOBAL candidate column indices. Every surrogate feature is a candidate by
+    # construction, so nothing is dropped; the sorted (a < b) / sorted-triple key order is re-imposed.
     def _g(i):
         """Maps a surrogate-local feature index (into ``sub_X``) back to its global candidate column index."""
         return local_to_global[int(i)]
@@ -235,12 +214,10 @@ def _self_gate_z(real_scores: list, perm_scores: list, y: np.ndarray, is_classif
         perm_std = float(perm_arr.std())
         info["oof_perm"] = perm_mean
     else:
-        # Permuted runs all failed, so there is NO null distribution to test against. The analytic
-        # majority-class / 0-R^2 baseline is still a reasonable point estimate for REPORTING, but it comes
-        # with no spread -- and the old code set ``perm_std = 0.0`` and divided by ``perm_std + 1e-9``,
-        # which turns any positive gap into z ~ 1e9 and makes the gate pass UNCONDITIONALLY. That is the
-        # exact opposite of the "nominal spread so the z-gate still applies" the comment claimed. Absent a
-        # null, the honest z is "unknown", and unknown must not emit.
+        # Permuted runs all failed, so there is NO null distribution to test against. The analytic majority-class / 0-R^2 baseline is still a reasonable point estimate
+        # for REPORTING, but it comes with no spread -- and the old code set ``perm_std = 0.0`` and divided by ``perm_std + 1e-9``, which turns any positive gap into z ~
+        # 1e9 and makes the gate pass UNCONDITIONALLY. That is the exact opposite of the "nominal spread so the z-gate still applies" the comment claimed. Absent a null,
+        # the honest z is "unknown", and unknown must not emit.
         if is_classification:
             _, cnts = np.unique(np.asarray(y), return_counts=True)
             perm_mean = float(cnts.max() / cnts.sum())
@@ -299,21 +276,15 @@ def surrogate_gbm_interaction_seeds(
     is_classification: bool,
     top_k_pairs: int = 12,
     top_k_triples: int = 8,
-    # DEPTH-4 default (NOT the backlog's "depth-3" first guess): a depth-3 axis-aligned
-    # tree can only FORM a 3-way conjunction at the leaf with NO purity margin, so the
-    # split gains on the operands of a hard 3-way needle (``sign(a*b*c)``) stay buried in
-    # noise and the true triple never ranks. Depth 4 gives the tree a 4th split to clean up
-    # the 3-way cell, lifting the operand split-gains above chance. Bench (D:/Temp/tune_3way.py,
-    # n=4000 p=200 sign-product 3-way): md=3 -> needle-triple rank MISS (op-recall 0.67);
-    # md=4 nl=16 ne=150 -> needle triple is the RANK-0 co-occurrence triple (op-recall 1.00);
-    # md=5+ OVER-fragments (op-recall drops to 0.33) - so 4 is the sweet spot, NOT "deeper is
-    # better". The 2-way needle + pure-noise self-gate are unaffected by the depth choice.
-    # ne=300 (not 150): the hard 3-way is at the detectability boundary for a shallow tree at
-    # n=4000/p=200 - recovered 2/5 seeds at ne=150 vs 3/5 at ne=300 (nbins=5; D:/Temp tuning
-    # sweep), no downside. Co-occurrence is AGGREGATED over ``self_gate_reps`` boosters: the
-    # true operands co-occur consistently across seeds while noise triples vary, so summing the
-    # per-booster weights stabilises the ranking (reps=5 default; the boosters are already fit
-    # for the self-gate so the aggregation is free). The 2-way needle is robust (5/5 seeds).
+    # DEPTH-4 default (NOT the backlog's "depth-3" first guess): a depth-3 axis-aligned tree can only FORM a 3-way conjunction at the leaf with NO purity margin, so
+    # the split gains on the operands of a hard 3-way needle (``sign(a*b*c)``) stay buried in noise and the true triple never ranks. Depth 4 gives the tree a 4th
+    # split to clean up the 3-way cell, lifting the operand split-gains above chance. Bench (D:/Temp/tune_3way.py, n=4000 p=200 sign-product 3-way): md=3 ->
+    # needle-triple rank MISS (op-recall 0.67); md=4 nl=16 ne=150 -> needle triple is the RANK-0 co-occurrence triple (op-recall 1.00); md=5+ OVER-fragments
+    # (op-recall drops to 0.33) - so 4 is the sweet spot, NOT "deeper is better". The 2-way needle + pure-noise self-gate are unaffected by the depth choice. ne=300
+    # (not 150): the hard 3-way is at the detectability boundary for a shallow tree at n=4000/p=200 - recovered 2/5 seeds at ne=150 vs 3/5 at ne=300 (nbins=5; D:/Temp
+    # tuning sweep), no downside. Co-occurrence is AGGREGATED over ``self_gate_reps`` boosters: the true operands co-occur consistently across seeds while noise
+    # triples vary, so summing the per-booster weights stabilises the ranking (reps=5 default; the boosters are already fit for the self-gate so the aggregation is
+    # free). The 2-way needle is robust (5/5 seeds).
     n_estimators: int = 300,
     max_depth: int = 4,
     num_leaves: int = 16,
@@ -332,10 +303,8 @@ def surrogate_gbm_interaction_seeds(
     ``row_cap``: the surrogates are shallow trees on a few-bin ordinal matrix, whose split gains and co-occurrence ranking are settled by a few tens of thousands of rows; a larger frame is
     subsampled once (seeded, without replacement) before the ten fits, which otherwise cost 70% of every row at every size (40 s of a 100k-row all-families fit). ``0`` keeps every row.
 
-    ``disc_X`` is the ordinal-encoded screening matrix (n, p); ``candidate_indices`` the
-    COLUMN INDICES (into ``disc_X``) eligible to seed (the same numeric operand pool the
-    pair sweep considers - so seeds map back to real operands). ``y`` is the ordinal
-    target. Returns ``(seeded_pairs, seeded_triplets, info)``:
+    ``disc_X`` is the ordinal-encoded screening matrix (n, p); ``candidate_indices`` the COLUMN INDICES (into ``disc_X``) eligible to seed (the same numeric operand
+    pool the pair sweep considers - so seeds map back to real operands). ``y`` is the ordinal target. Returns ``(seeded_pairs, seeded_triplets, info)``:
 
       * ``seeded_pairs``  - list of ``(a, b)`` index tuples, top-``top_k_pairs`` by
         depth-discounted split-gain co-occurrence (a < b).
@@ -343,48 +312,36 @@ def surrogate_gbm_interaction_seeds(
       * ``info``  - diagnostics dict (``oof_real``, ``oof_perm``, ``gated``,
         ``n_pairs``, ``n_triples``, plus the raw weight maps for provenance).
 
-    SELF-GATE (a permutation SIGNIFICANCE test): returns EMPTY pair/triple lists
-    (``gated=False``) unless the real OOF-score MEAN over ``self_gate_reps`` splits sits
-    ``self_gate_min_z`` sigma ABOVE the permuted-y OOF null distribution - on pure noise the
-    two distributions overlap (z ~ 0), so nothing is emitted and the pool is not polluted.
-    The surrogate is trained on the CANDIDATE-ONLY submatrix (the target column is excluded;
-    training on the full screening matrix, which contains the discretised target, leaks a
-    perfect OOF). Only ``candidate_indices`` columns are eligible to be seeded."""
+    SELF-GATE (a permutation SIGNIFICANCE test): returns EMPTY pair/triple lists (``gated=False``) unless the real OOF-score MEAN over ``self_gate_reps`` splits
+    sits ``self_gate_min_z`` sigma ABOVE the permuted-y OOF null distribution - on pure noise the two distributions overlap (z ~ 0), so nothing is emitted and the
+    pool is not polluted. The surrogate is trained on the CANDIDATE-ONLY submatrix (the target column is excluded; training on the full screening matrix, which
+    contains the discretised target, leaks a perfect OOF). Only ``candidate_indices`` columns are eligible to be seeded."""
     info: dict = {"oof_real": float("nan"), "oof_perm": float("nan"), "self_gate_z": float("nan"), "gated": False, "n_pairs": 0, "n_triples": 0}
     cand_list = sorted(set(int(c) for c in candidate_indices))
     cand_set = set(cand_list)
     if len(cand_set) < 2 or disc_X.shape[0] < 30:
         return [], [], info
 
-    # CRITICAL leak guard: the surrogate must NEVER see the target column. ``disc_X`` is
-    # the FULL screening matrix, which INCLUDES the discretised target column (== ``y``);
-    # training LightGBM on it would let the tree split on the target itself -> a perfect-OOF
-    # leak that auto-passes the self-gate on PURE NOISE. So train on the CANDIDATE-ONLY
-    # submatrix (target excluded by construction, since ``candidate_indices`` never contains
-    # the target index) and map the surrogate's LOCAL feature indices back to the GLOBAL
-    # candidate column indices. This also restricts split co-occurrence to exactly the
-    # operand pool, so the post-hoc cand_set filter is a no-op.
+    # CRITICAL leak guard: the surrogate must NEVER see the target column. ``disc_X`` is the FULL screening matrix, which INCLUDES the discretised target column (==
+    # ``y``); training LightGBM on it would let the tree split on the target itself -> a perfect-OOF leak that auto-passes the self-gate on PURE NOISE. So train on
+    # the CANDIDATE-ONLY submatrix (target excluded by construction, since ``candidate_indices`` never contains the target index) and map the surrogate's LOCAL
+    # feature indices back to the GLOBAL candidate column indices. This also restricts split co-occurrence to exactly the operand pool, so the post-hoc cand_set
+    # filter is a no-op.
     if row_cap and disc_X.shape[0] > int(row_cap):
         rows = np.sort(np.random.default_rng(int(random_seed) + 17).choice(disc_X.shape[0], int(row_cap), replace=False))
         disc_X, y = disc_X[rows], np.asarray(y)[rows]
     sub_X = np.ascontiguousarray(disc_X[:, cand_list])
     local_to_global = {i: cand_list[i] for i in range(len(cand_list))}
 
-    # SELF-GATE as a PERMUTATION SIGNIFICANCE TEST, not a single-split point comparison.
-    # A single 70/30 OOF split is a noisy estimate (~+/-0.02 acc at n=4000): on a wide
-    # noise pool a lone favourable split makes ``oof_real`` edge above one permuted draw by
-    # chance, so a point ``oof_real > oof_perm`` self-gate FALSE-POSITIVES on noise. Instead
-    # run ``self_gate_reps`` real OOF splits + ``self_gate_reps`` permuted-y OOF splits and
-    # require the real-mean to sit ``self_gate_min_z`` standard deviations ABOVE the
-    # permuted-null distribution (a Westfall-Young-style empirical z on the surrogate's own
-    # generalisation). On pure noise the two distributions overlap (z ~ 0) -> gate fails ->
-    # no pool pollution; a genuine separable signal sits many sigma above. NOTE: the gate is
-    # the proposer's CHEAP pre-filter; the order-2 / order-3 maxT floors are the OUTER guard
-    # that rejects any chance-max pair/triple the proposer emits (architectural through-line:
-    # proposer GENERATES, floors GATE), so a marginally-separable hard 3-way (whose OOF is
-    # near chance for a shallow tree even though its split co-occurrence still ranks the
-    # operands) is recovered via the floors even if the OOF gate is conservative.
-    # bench-attempt-rejected: running the surrogate fits concurrently (6 fits: 4.8 s serial at 4 threads, 5.5 s on 2 workers, 8.4 s on 3, 10 s on 6). One fit on every core is the fastest (3.7 s), with identical scores.
+    # SELF-GATE as a PERMUTATION SIGNIFICANCE TEST, not a single-split point comparison. A single 70/30 OOF split is a noisy estimate (~+/-0.02 acc at n=4000): on a
+    # wide noise pool a lone favourable split makes ``oof_real`` edge above one permuted draw by chance, so a point ``oof_real > oof_perm`` self-gate FALSE-POSITIVES
+    # on noise. Instead run ``self_gate_reps`` real OOF splits + ``self_gate_reps`` permuted-y OOF splits and require the real-mean to sit ``self_gate_min_z``
+    # standard deviations ABOVE the permuted-null distribution (a Westfall-Young-style empirical z on the surrogate's own generalisation). On pure noise the two
+    # distributions overlap (z ~ 0) -> gate fails -> no pool pollution; a genuine separable signal sits many sigma above. NOTE: the gate is the proposer's CHEAP
+    # pre-filter; the order-2 / order-3 maxT floors are the OUTER guard that rejects any chance-max pair/triple the proposer emits (architectural through-line:
+    # proposer GENERATES, floors GATE), so a marginally-separable hard 3-way (whose OOF is near chance for a shallow tree even though its split co-occurrence still
+    # ranks the operands) is recovered via the floors even if the OOF gate is conservative. bench-attempt-rejected: running the surrogate fits concurrently (6 fits:
+    # 4.8 s serial at 4 threads, 5.5 s on 2 workers, 8.4 s on 3, 10 s on 6). One fit on every core is the fastest (3.7 s), with identical scores.
     n_threads = int(n_threads) if (n_threads is not None and n_threads > 0) else (os.cpu_count() or 4)
     reps = max(1, int(self_gate_reps))
     fit_kwargs = dict(is_classification=is_classification, n_estimators=n_estimators, max_depth=max_depth, num_leaves=num_leaves,

@@ -1,28 +1,20 @@
-"""Unit + biz_value + cProfile triad for cross-fold recipe stability voting
-(backlog #15, 2026-06-10).
+"""Unit + biz_value + cProfile triad for cross-fold recipe stability voting (backlog #15, 2026-06-10).
 
-The expensive MRMR FE search runs ONCE on the full data; this consensus layer
-adds a cheap K-fold CONFIRMATION -- each surviving ``unary_binary`` recipe is
-REPLAYED (leak-safe: the recipe is frozen, only the rows change) on K held-out
-folds, its uplift gate recomputed per fold, and the recipe admitted only if it
-clears the gate in ``>= ceil(quorum*K)`` folds. It complements the order-2/order-3
-maxT floors (which kill chance-MAX candidates WITHIN a fold) by killing recipes
-that won only on a fold-specific QUIRK of the full-data split. No refit -- only K
-plug-in-MI replays per recipe.
+The expensive MRMR FE search runs ONCE on the full data; this consensus layer adds a cheap K-fold CONFIRMATION -- each surviving ``unary_binary`` recipe is
+REPLAYED (leak-safe: the recipe is frozen, only the rows change) on K held-out folds, its uplift gate recomputed per fold, and the recipe admitted only if it
+clears the gate in ``>= ceil(quorum*K)`` folds. It complements the order-2/order-3 maxT floors (which kill chance-MAX candidates WITHIN a fold) by killing
+recipes that won only on a fold-specific QUIRK of the full-data split. No refit -- only K plug-in-MI replays per recipe.
 
 UNIT contracts:
 * the fold partition is disjoint + covers every row;
 * the per-fold gate fires on a planted-signal column and rejects pure noise;
-* ``confirm_recipes_cross_fold`` is a structural no-op below 2 unary_binary
-  recipes / k<2 / quorum<=0 / tiny n;
+* ``confirm_recipes_cross_fold`` is a structural no-op below 2 unary_binary recipes / k<2 / quorum<=0 / tiny n;
 * the ctor knobs are exposed via get_params (pickle / clone safe).
 
 BIZ_VALUE contracts (the decisive ones):
-* NOISE-SURVIVOR REDUCTION: on a pure-noise frame with the FE gates relaxed so
-  chance-max noise pairs slip the in-fit per-pair gate, the default-on vote drops
+* NOISE-SURVIVOR REDUCTION: on a pure-noise frame with the FE gates relaxed so chance-max noise pairs slip the in-fit per-pair gate, the default-on vote drops
   the fold-specific engineered survivors toward 0 (strictly fewer than WITHOUT);
-* SIGNAL PRESERVATION: the genuine ``a**2/b`` and ``log*sin`` recipes clear the
-  quorum -> the default transform output is UNCHANGED vs the no-vote support.
+* SIGNAL PRESERVATION: the genuine ``a**2/b`` and ``log*sin`` recipes clear the quorum -> the default transform output is UNCHANGED vs the no-vote support.
 
 DEFAULT-PATH contract (default-on, 2026-06-09): the reduction must manifest with
 a plain (gate-relaxed) ``MRMR()`` and the signal must survive with default gates.
@@ -47,8 +39,7 @@ from mlframe.feature_selection.filters._fe_stability_vote import (
 )
 from mlframe.feature_selection.filters.mrmr import MRMR
 
-# Relaxed-gate config: simulate the regime where chance-max noise pairs slip the
-# in-fit per-pair gate (maxT floor off, lenient prevalence), so the cross-fold
+# Relaxed-gate config: simulate the regime where chance-max noise pairs slip the in-fit per-pair gate (maxT floor off, lenient prevalence), so the cross-fold
 # quorum has fold-specific noise winners to cut.
 RELAXED = dict(
     fe_min_pair_mi_prevalence=1.0,
@@ -95,9 +86,8 @@ def test_per_fold_gate_fires_on_signal_rejects_noise():
     rng = np.random.default_rng(1)
     n = 1500
     y = (rng.random(n) > 0.5).astype(np.int64)
-    # GENUINE UPLIFT: an engineered column that IS y, built from two source
-    # operands EACH independent of y (the XOR/synergy shape the gate must keep).
-    # engineered MI (high) >> sum of source marginal MIs (~0) -> admitted.
+    # GENUINE UPLIFT: an engineered column that IS y, built from two source operands EACH independent of y (the XOR/synergy shape the gate must keep). engineered MI
+    # (high) >> sum of source marginal MIs (~0) -> admitted.
     src_a = (rng.random(n) > 0.5).astype(np.int64)
     src_b = (rng.random(n) > 0.5).astype(np.int64)
     eng_signal = y.copy()
@@ -108,10 +98,8 @@ def test_per_fold_gate_fires_on_signal_rejects_noise():
         y_codes=y,
         prevalence=1.0,
     )
-    # NOISE: an engineered column whose y-information is no better than its
-    # source operands' -- the realistic fold-specific-quirk case. One source
-    # carries the engineered column's (tiny) marginal, so the uplift ratio
-    # does not clear -> rejected.
+    # NOISE: an engineered column whose y-information is no better than its source operands' -- the realistic fold-specific-quirk case. One source carries the
+    # engineered column's (tiny) marginal, so the uplift ratio does not clear -> rejected.
     eng_noise = src_a.copy()  # engineered == one operand -> zero uplift
     assert not _recipe_clears_fold(
         eng_codes=eng_noise,
@@ -120,39 +108,27 @@ def test_per_fold_gate_fires_on_signal_rejects_noise():
         y_codes=y,
         prevalence=1.0,
     )
-    # And a pure-noise engineered column with pure-noise source legs whose
-    # engineered MI is below the source sum is rejected.
+    # And a pure-noise engineered column with pure-noise source legs whose engineered MI is below the source sum is rejected.
     eng_pure_noise = (rng.random(n) > 0.5).astype(np.int64)
     assert _marginal_mi(eng_pure_noise, y) < 0.02
 
 
 def test_alt_acceptance_prewarp_recipe_not_voted_against_marginal_sum():
     """REGRESSION (2026-06-11): a per-operand learned PRE-WARP recipe is a 1-D
-    summary of a 2-D NON-monotone product; by design it CANNOT beat the raw operand
-    marginal sum (the elementary library is representationally blind to the
-    non-monotone inner -- that is precisely why it has its OWN in-fit acceptance
-    path). The cross-fold vote's elementary ``eng_mi > sum_marg`` bar therefore
-    STRUCTURALLY rejects a genuine prewarp recovery. The voter is a <2-recipe no-op,
-    so the bug stayed latent until the auto-escalation residual complement added a
-    SECOND unary_binary recipe -- then the vote ran and dropped the genuine
-    ``mul(prewarp(a),prewarp(b))`` capture for ``y=(a**3-2a)*(b**2-b)``, emptying the
-    prewarp recovery. ``alt_acceptance=True`` confirms such a recipe on genuine
-    held-out signal (positive MI) instead of the marginal-sum bar it cannot pass.
+    summary of a 2-D NON-monotone product; by design it CANNOT beat the raw operand marginal sum (the elementary library is representationally blind to the
+    non-monotone inner -- that is precisely why it has its OWN in-fit acceptance path). The cross-fold vote's elementary ``eng_mi > sum_marg`` bar therefore
+    STRUCTURALLY rejects a genuine prewarp recovery. The voter is a <2-recipe no-op, so the bug stayed latent until the auto-escalation residual complement added a
+    SECOND unary_binary recipe -- then the vote ran and dropped the genuine ``mul(prewarp(a),prewarp(b))`` capture for ``y=(a**3-2a)*(b**2-b)``, emptying the
+    prewarp recovery. ``alt_acceptance=True`` confirms such a recipe on genuine held-out signal (positive MI) instead of the marginal-sum bar it cannot pass.
 
-    Build the exact failure shape: an engineered column that carries genuine y
-    information BUT below the source operand marginal sum (each operand alone is more
-    predictive than the 1-D product summary). The elementary gate rejects it; the
-    alt-acceptance gate keeps it."""
+    Build the exact failure shape: an engineered column that carries genuine y information BUT below the source operand marginal sum (each operand alone is more
+    predictive than the 1-D product summary). The elementary gate rejects it; the alt-acceptance gate keeps it."""
     rng = np.random.default_rng(7)
     n = 20000
-    # y depends on BOTH operands so EACH operand alone is strongly marginal-predictive
-    # (MI(a;y) and MI(b;y) both large -> a large sum_marg), while a COARSE 1-D
-    # engineered summary of the pair captures genuine -- but only partial -- joint
-    # information (eng_mi > 0 yet < sum_marg). This is the prewarp structural-blindness
-    # shape: the 1-D product summary cannot beat the operand marginal sum, exactly the
-    # case the elementary vote gate wrongly rejects. Low operand cardinality + large n
-    # keep the finite-sample MM-debias floor near 0 so an INDEPENDENT noise column
-    # scores <= 0 (the negative control below).
+    # y depends on BOTH operands so EACH operand alone is strongly marginal-predictive (MI(a;y) and MI(b;y) both large -> a large sum_marg), while a COARSE 1-D
+    # engineered summary of the pair captures genuine -- but only partial -- joint information (eng_mi > 0 yet < sum_marg). This is the prewarp structural-blindness
+    # shape: the 1-D product summary cannot beat the operand marginal sum, exactly the case the elementary vote gate wrongly rejects. Low operand cardinality + large
+    # n keep the finite-sample MM-debias floor near 0 so an INDEPENDENT noise column scores <= 0 (the negative control below).
     a = (rng.integers(0, 4, n)).astype(np.int64)
     b = (rng.integers(0, 4, n)).astype(np.int64)
     y = (a * 4 + b).astype(np.int64)  # full joint: a and b each fully recoverable
@@ -173,13 +149,10 @@ def test_alt_acceptance_prewarp_recipe_not_voted_against_marginal_sum():
         prevalence=1.0,
         alt_acceptance=False,
     )
-    # Alternative-acceptance gate KEEPS it on genuine positive held-out MI -- the
-    # whole point of the fix. (Held-out noise-safety is enforced UPSTREAM: such a
-    # recipe only exists because it already cleared the in-fit prewarp-uplift gate +
-    # the out-of-sample min-val-corr validation, and a constant/dead column never
-    # reaches recipe build -- the non-constant materialisation guard drops it. The
-    # vote is a CONFIRMATION layer, and the alternative leg confirms on genuine
-    # held-out signal rather than the structurally-inapplicable marginal-sum bar.)
+    # Alternative-acceptance gate KEEPS it on genuine positive held-out MI -- the whole point of the fix. (Held-out noise-safety is enforced UPSTREAM: such a recipe
+    # only exists because it already cleared the in-fit prewarp-uplift gate + the out-of-sample min-val-corr validation, and a constant/dead column never reaches
+    # recipe build -- the non-constant materialisation guard drops it. The vote is a CONFIRMATION layer, and the alternative leg confirms on genuine held-out signal
+    # rather than the structurally-inapplicable marginal-sum bar.)
     assert _recipe_clears_fold(
         eng_codes=eng,
         src_a_codes=a,
@@ -273,10 +246,9 @@ def _make_noise(n, p, seed):
 def test_bizvalue_noise_survivor_reduction():
     """The vote never adds noise survivors, and cuts them where the no-vote path keeps any.
 
-    Reframed 2026-10-15: the family-wise calibration of the local MI gate (max-T floor over the candidate set) now removes the noise
-    survivors this fixture was built to expose, so the no-vote count is often 0 and a 'cut by half' bar is not measurable. The
-    contract that still holds is monotone: the vote on the same frames must not keep more noise than the vote off, and where the no-vote
-    path keeps some, the vote must keep strictly fewer.
+    Reframed 2026-10-15: the family-wise calibration of the local MI gate (max-T floor over the candidate set) now removes the noise survivors this fixture was
+    built to expose, so the no-vote count is often 0 and a 'cut by half' bar is not measurable. The contract that still holds is monotone: the vote on the same
+    frames must not keep more noise than the vote off, and where the no-vote path keeps some, the vote must keep strictly fewer.
     """
     # fe_fast_search=False keeps the fast-search profile out of a test about the vote. (Under that profile an explicit
     # fe_stability_vote_enable=True used to be silently overridden; the knob now defaults to None, so it is honoured.)
@@ -319,8 +291,7 @@ def _make_logsin(n=3000, seed=2):
 
 @pytest.mark.parametrize("maker", [_make_ratio, _make_logsin])
 def test_bizvalue_signal_preserved(maker):
-    """Genuine recipes clear the quorum -> the default-on transform output is
-    UNCHANGED vs the no-vote support (no signal loss)."""
+    """Genuine recipes clear the quorum -> the default-on transform output is UNCHANGED vs the no-vote support (no signal loss)."""
     X, y = maker()
     base = dict(verbose=0, random_seed=42, n_jobs=1, fe_smart_polynom_iters=0, fe_synergy_screen_max_features=8)
     m_off = MRMR(fe_stability_vote_enable=False, **base).fit(X.copy(), y.copy())
@@ -336,9 +307,8 @@ def test_bizvalue_signal_preserved(maker):
 # cProfile -- replay cost is negligible (no refit)
 # ---------------------------------------------------------------------------
 def test_cprofile_replay_cost_negligible():
-    """The vote adds only K plug-in-MI replays per recipe; its share of total
-    fit time must be small. We profile a signal fit and assert the vote helper
-    is not a hotspot."""
+    """The vote adds only K plug-in-MI replays per recipe; its share of total fit time must be small. We profile a signal fit and assert the vote helper is not a
+    hotspot."""
     import cProfile
     import pstats
     import io

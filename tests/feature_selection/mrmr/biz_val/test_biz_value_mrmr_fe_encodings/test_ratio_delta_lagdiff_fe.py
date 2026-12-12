@@ -8,20 +8,16 @@ Three patterns every real prod tabular ML pipeline relies on:
 * grouped statistics (per-row deviation from a per-group baseline)
 * lag-style differences (this period vs prev period)
 
-The constructors are CLOSED-FORM functions of X at replay; the fit-time
-state is small (per-group mean/std lookup for grouped_delta; nothing for
-ratio + lagged_diff).
+The constructors are CLOSED-FORM functions of X at replay; the fit-time state is small (per-group mean/std lookup for grouped_delta; nothing for ratio +
+lagged_diff).
 
 Contracts pinned
 ----------------
-* Ratio signal: y = sign(revenue/cost > 1) -> ratio__revenue__cost gives
-  LogReg AUC lift >= +0.15 over the raw-pair baseline.
+* Ratio signal: y = sign(revenue/cost > 1) -> ratio__revenue__cost gives LogReg AUC lift >= +0.15 over the raw-pair baseline.
 * Grouped delta: y depends on whether age is above or below mean(age | region)
   -> grouped_delta_age__region enters MRMR support.
-* Lagged diff: y depends on temperature - temperature.lag(1) ->
-  lagged_diff_temperature__period1 captures the signal.
-* No leakage at transform: shuffled y at fit time produces identical
-  engineered output for the SAME recipe on the SAME X.
+* Lagged diff: y depends on temperature - temperature.lag(1) -> lagged_diff_temperature__period1 captures the signal.
+* No leakage at transform: shuffled y at fit time produces identical engineered output for the SAME recipe on the SAME X.
 * Pickle / clone preserves all params + fitted state.
 * Default disabled -- byte-identical selection vs a vanilla MRMR.
 
@@ -77,16 +73,12 @@ def _logreg_auc(X_tr: pd.DataFrame, y_tr: pd.Series, X_ho: pd.DataFrame, y_ho: p
 def _build_ratio_signal(seed: int, n: int = 3000):
     """y = (0.5 < revenue / cost < 2.0) -- "healthy ratio" band.
 
-    The signal is a TWO-SIDED ratio band: customers with revenue in the
-    [0.5x, 2.0x] cost window are healthy (y=1), customers outside are
-    risky (y=0). In raw ``(revenue, cost)`` space the band is a non-linear
-    wedge that NO single hyperplane separates; only the engineered ratio
-    column collapses it to a 1-D axis-aligned interval that a linear model
-    can fit cleanly.
+    The signal is a TWO-SIDED ratio band: customers with revenue in the [0.5x, 2.0x] cost window are healthy (y=1), customers outside are risky (y=0). In raw
+    ``(revenue, cost)`` space the band is a non-linear wedge that NO single hyperplane separates; only the engineered ratio column collapses it to a 1-D
+    axis-aligned interval that a linear model can fit cleanly.
     """
     rng = np.random.default_rng(seed)
-    # Both spans cover three orders of magnitude (1 - 1000) so the wedge
-    # boundary in raw space is geometrically non-linear.
+    # Both spans cover three orders of magnitude (1 - 1000) so the wedge boundary in raw space is geometrically non-linear.
     revenue = np.exp(rng.uniform(np.log(1.0), np.log(1000.0), size=n))
     cost = np.exp(rng.uniform(np.log(1.0), np.log(1000.0), size=n))
     ratio = revenue / cost
@@ -111,10 +103,8 @@ def _build_ratio_signal(seed: int, n: int = 3000):
 def _build_grouped_delta_signal(seed: int, n: int = 3000):
     """y = (age > mean(age | region)).
 
-    Each region has its own mean age in [25, 65]; within a region, age is
-    drawn around the region mean. y depends on the within-region deviation
-    -- the raw age column is uninformative because the global distribution
-    spans every region's local mean.
+    Each region has its own mean age in [25, 65]; within a region, age is drawn around the region mean. y depends on the within-region deviation -- the raw age
+    column is uninformative because the global distribution spans every region's local mean.
     """
     rng = np.random.default_rng(seed)
     n_regions = 6
@@ -143,9 +133,8 @@ def _build_grouped_delta_signal(seed: int, n: int = 3000):
 
 
 def _build_lagged_diff_signal(seed: int, n: int = 3000):
-    """y depends on temperature - temperature.lag(1) when rows are sorted
-    by time. The raw temperature is a stationary random walk and predicts
-    y only weakly; the FIRST DIFFERENCE carries the signal.
+    """y depends on temperature - temperature.lag(1) when rows are sorted by time. The raw temperature is a stationary random walk and predicts y only weakly; the
+    FIRST DIFFERENCE carries the signal.
     """
     rng = np.random.default_rng(seed)
     t = np.arange(n)
@@ -198,9 +187,8 @@ class TestPairwiseRatioKernel:
 
         X = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [2.0, 4.0, 6.0]})
         enc, _accepted = pairwise_ratio_features(X, ["a", "b"])
-        # a/b = 0.5, 0.5, 0.5 -- constant -> rejected by the redundancy gate.
-        # b/a = 2.0, 2.0, 2.0 -- also constant -> rejected.
-        # So accepted should be empty when the ratio is perfectly linear in the inputs.
+        # a/b = 0.5, 0.5, 0.5 -- constant -> rejected by the redundancy gate. b/a = 2.0, 2.0, 2.0 -- also constant -> rejected. So accepted should be empty when the ratio
+        # is perfectly linear in the inputs.
         assert "ratio__a__b" not in enc.columns
         assert "ratio__b__a" not in enc.columns
 
@@ -325,8 +313,7 @@ class TestLaggedDiffKernel:
         X = pd.DataFrame({"t": [2, 0, 3, 1], "x": [6.0, 1.0, 10.0, 3.0]})
         enc, _ = lagged_diff_features(X, "t", ["x"], periods=(1,))
         diff = enc["lagged_diff_x__period1"].to_numpy()
-        # After sort by t: x sorted = [1, 3, 6, 10]; diffs in time order = [0, 2, 3, 4].
-        # Map back to row order [2, 0, 3, 1] -> [3, 0, 4, 2].
+        # After sort by t: x sorted = [1, 3, 6, 10]; diffs in time order = [0, 2, 3, 4]. Map back to row order [2, 0, 3, 1] -> [3, 0, 4, 2].
         np.testing.assert_allclose(diff, [3.0, 0.0, 4.0, 2.0])
 
 
@@ -360,8 +347,7 @@ class TestRatioAUCLift:
 
 
 class TestMRMRSelectsGroupedDelta:
-    """``grouped_delta_age__region`` (or its z-score sibling) must enter the
-    MRMR support when the signal depends on within-group deviation."""
+    """``grouped_delta_age__region`` (or its z-score sibling) must enter the MRMR support when the signal depends on within-group deviation."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_grouped_delta_enters_support(self, seed: int):
@@ -374,15 +360,13 @@ class TestMRMRSelectsGroupedDelta:
         ).fit(X, y)
         names = list(sel.get_feature_names_out())
         targets = ("grouped_delta_age__region", "grouped_zscore_age__region")
-        # Accept the standalone spelling OR either name fused into a composite (e.g.
-        # ``max(prewarp(noise_c),sign(grouped_delta_age__region))``) -- the FE step may
-        # deliver the signal fused rather than standalone, same as other biz_val contracts.
+        # Accept the standalone spelling OR either name fused into a composite (e.g. ``max(prewarp(noise_c),sign(grouped_delta_age__region))``) -- the FE step may deliver
+        # the signal fused rather than standalone, same as other biz_val contracts.
         assert any(t in nm for nm in names for t in targets), f"grouped delta / zscore not in support; got {names}"
 
 
 class TestMRMRSelectsLaggedDiff:
-    """``lagged_diff_temperature__period1`` must enter the MRMR support
-    when y depends on the first-order temperature change."""
+    """``lagged_diff_temperature__period1`` must enter the MRMR support when y depends on the first-order temperature change."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_lagged_diff_enters_support(self, seed: int):
@@ -407,8 +391,7 @@ class TestNoLeakage:
     """Every Layer 38 replay path is a pure closed-form function of X; none read y."""
 
     def test_ratio_replay_bit_identical_under_shuffled_y(self):
-        """The replay path is a closed-form function of X; shuffling y must
-        not change a single value of the engineered column."""
+        """The replay path is a closed-form function of X; shuffling y must not change a single value of the engineered column."""
         from mlframe.feature_selection.filters._ratio_delta_fe import apply_ratio
 
         X = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0]})
@@ -417,9 +400,8 @@ class TestNoLeakage:
         np.testing.assert_array_equal(out1, out2)
 
     def test_grouped_delta_transform_no_y_bleed(self):
-        """End-to-end: fit on (X, y), then transform on X alone. Output must
-        be identical to a re-fit + transform with the same recipe (no fit-
-        time-y bleed into the engineered column values)."""
+        """End-to-end: fit on (X, y), then transform on X alone. Output must be identical to a re-fit + transform with the same recipe (no fit-time-y bleed into the
+        engineered column values)."""
         X, y = _build_grouped_delta_signal(seed=3801)
         sel = _make_mrmr(
             fe_grouped_delta_enable=True,
@@ -522,8 +504,7 @@ class TestPickleClone:
 
 
 class TestDefaultDisabledByteIdentical:
-    """With every Layer 38 master switch off (the default), MRMR's transform
-    output must match a vanilla instance bit-for-bit."""
+    """With every Layer 38 master switch off (the default), MRMR's transform output must match a vanilla instance bit-for-bit."""
 
     def test_no_layer38_features_appear_by_default(self):
         """A vanilla MRMR and one with every Layer 38 flag explicitly False select identical columns."""

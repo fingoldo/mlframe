@@ -1,12 +1,10 @@
 """When the row-wise summary is the only extension stage, compute it in polars and skip the pandas bridge.
 
-A production run converted a 2.18M x 113 polars frame to pandas and spent 11.3s reducing it with numpy, for a
-stage that needs no sklearn estimator at all. Natively in polars the same call is 5.6x faster at 400k x 85 and
-6.0x at 2M -- with every order statistic bit-identical -- because the streaming engine reduces morsels instead
-of materialising one float64 matrix of the whole frame.
+A production run converted a 2.18M x 113 polars frame to pandas and spent 11.3s reducing it with numpy, for a stage that needs no sklearn estimator at all.
+Natively in polars the same call is 5.6x faster at 400k x 85 and 6.0x at 2M -- with every order statistic bit-identical -- because the streaming engine reduces
+morsels instead of materialising one float64 matrix of the whole frame.
 
-The fastpath must decline for every configuration that genuinely needs pandas, or it would silently skip a
-transform the caller asked for.
+The fastpath must decline for every configuration that genuinely needs pandas, or it would silently skip a transform the caller asked for.
 """
 
 from __future__ import annotations

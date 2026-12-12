@@ -47,10 +47,8 @@ try:
 except (ImportError, ModuleNotFoundError):
     from sklearn.pipeline import Pipeline
 
-# `finance` is a sibling private library (not on PyPI). The
-# show_classifier_calibration helper is only used by a single optional
-# reporting path; guard the import so consumers without finance installed
-# can still load mlframe.evaluation.reports for the rest of its surface.
+# `finance` is a sibling private library (not on PyPI). The show_classifier_calibration helper is only used by a single optional reporting path; guard the import
+# so consumers without finance installed can still load mlframe.evaluation.reports for the rest of its surface.
 try:
     from finance.backtesting import show_classifier_calibration
 except ImportError:  # pragma: no cover - depends on private sibling pkg
@@ -76,10 +74,9 @@ from mlframe.utils.warning_filters import install_filter_once
 def _install_report_warning_filters() -> None:
     """Silence this module's known-noisy sklearn warnings, once and process-wide.
 
-    Installed once instead of snapshot-and-restored around the report body: report rendering is reachable from a joblib
-    ``backend="threading"`` worker (the bootstrap path fans out that way), and ``catch_warnings`` mutates the
-    process-global filter list, so two overlapping blocks restore each other's snapshot - one loses its suppression
-    mid-run, or leaks an "ignore" into unrelated caller code. Both filters are scoped to this module.
+    Installed once instead of snapshot-and-restored around the report body: report rendering is reachable from a joblib ``backend="threading"`` worker (the
+    bootstrap path fans out that way), and ``catch_warnings`` mutates the process-global filter list, so two overlapping blocks restore each other's snapshot - one
+    loses its suppression mid-run, or leaks an "ignore" into unrelated caller code. Both filters are scoped to this module.
     """
     install_filter_once(category=UndefinedMetricWarning, module=r".*mlframe\.evaluation\.reports")
     install_filter_once(category=FutureWarning, module=r".*mlframe\.evaluation\.reports")
@@ -176,15 +173,13 @@ def evaluate_estimators(
     random_state: Optional[int] = None,
 ) -> tuple[Any, Optional[str], Optional[dict], Any]:
     """
-    Fit a series of estimators to the same dataset, (and, possibly, same preprocessing pipeline)
-    record & compare performances.
+    Fit a series of estimators to the same dataset, (and, possibly, same preprocessing pipeline) record & compare performances.
 
     target_wrapper: lambda est: TransformedTargetRegressor(regressor=est,func=np.log1p,inverse_func=np.expm1)
     random_state: seed of the CatBoost early-stopping validation split (``None`` keeps it unseeded).
     """
-    # Lazy: IPython transitively pulls in jedi's completion engine, one of the slowest imports in
-    # the ecosystem -- module-level import here made every ``import mlframe.evaluation.reports``
-    # (incl. kernel-tuning discovery's whole-package walk) pay that cost even outside a notebook.
+    # Lazy: IPython transitively pulls in jedi's completion engine, one of the slowest imports in the ecosystem -- module-level import here made every ``import
+    # mlframe.evaluation.reports`` (incl. kernel-tuning discovery's whole-package walk) pay that cost even outside a notebook.
     est_name: Any = None
     est: Any = None
     from IPython.display import display, Markdown
@@ -211,9 +206,8 @@ def evaluate_estimators(
         if caption:
             display(Markdown(f"**{caption.upper()}:**"))
 
-        # Hoisted out of the per-estimator loop below: ``classification_thresholds`` is a function parameter
-        # that never changes across estimators, so recasting it with ``np.asarray`` once per estimator (in the
-        # regressor branch further down) repeated the same conversion for nothing.
+        # Hoisted out of the per-estimator loop below: ``classification_thresholds`` is a function parameter that never changes across estimators, so recasting it with
+        # ``np.asarray`` once per estimator (in the regressor branch further down) repeated the same conversion for nothing.
         _thresholds_arr_all = None if classification_thresholds is None else np.asarray(classification_thresholds)
 
         for est in estimators:
@@ -312,10 +306,9 @@ def _evaluate_test_set(
             _bal_acc = balanced_accuracy_score(y_test_test, preds)
         mes = f"Balanced accuracy on {test_size} samples: {_bal_acc:.2%}"
         if classification_thresholds is not None:
-            # classification_thresholds is documented as a list (see the regressor branch below,
-            # which uses it as bin-edge cut points): class index i's representative value is
-            # classification_thresholds[i]. Series.map() needs a dict/callable/Series, not a bare
-            # list -- passing the list directly raised "TypeError: 'list' object is not callable".
+            # classification_thresholds is documented as a list (see the regressor branch below, which uses it as bin-edge cut points): class index i's representative value
+            # is classification_thresholds[i]. Series.map() needs a dict/callable/Series, not a bare list -- passing the list directly raised "TypeError: 'list' object is not
+            # callable".
             _thresholds_map = dict(enumerate(classification_thresholds))
             mes += "\n" + regression_stats(pd.Series(y_test_test).map(_thresholds_map), pd.Series(preds).map(_thresholds_map))
 
@@ -355,8 +348,7 @@ def _evaluate_test_set(
             labels_to_use = None
             target_names_to_use = target_names
 
-        # Ordered target-name list for the fast report/plot (their kernels index by
-        # class 0..nclasses-1). target_names_to_use is a {label: display-name} dict.
+        # Ordered target-name list for the fast report/plot (their kernels index by class 0..nclasses-1). target_names_to_use is a {label: display-name} dict.
         _tn = _evaluate_estimator_class_nclasses_target_names(target_names_to_use, nclasses)
 
         classification_report_dict, classification_report_text = _evaluate_estimator_show_classification_report(show_classification_report, y_test_test, preds, nclasses, _tn, results_log, classification_report_dict, classification_report_text)
@@ -437,10 +429,8 @@ def _evaluate_estimator_block(val_size, est, X_test, y_test, shuffle, stratify, 
         if baseline_model is not None:
             Pool = import_optional("catboost", "boosting", "CatBoost eval sets").Pool
             eval_set = Pool(X_test_val, y_test_val)
-            # CatBoost's set_baseline expects a raw-margin score per row, not necessarily an
-            # integer -- `.astype(int)` used to TRUNCATE any continuous baseline (e.g. a
-            # regressor/probability-emitting baseline_model) down to 0/1 instead of raising,
-            # silently discarding the baseline's informativeness. A hard-label classifier's
+            # CatBoost's set_baseline expects a raw-margin score per row, not necessarily an integer -- `.astype(int)` used to TRUNCATE any continuous baseline (e.g. a
+            # regressor/probability-emitting baseline_model) down to 0/1 instead of raising, silently discarding the baseline's informativeness. A hard-label classifier's
             # predict() (already 0.0/1.0-valued) is unaffected by dropping the cast.
             eval_set.set_baseline(np.asarray(baseline_model.predict(X_test_val), dtype=np.float64))
         else:
@@ -465,11 +455,9 @@ def _evaluate_estimator_nclasses(nclasses, threshold, probs, pos_label):
     if nclasses == 2:
         if threshold is None:
             threshold = 1 / nclasses
-        # Previous: `(probs > threshold).astype(int8)[:, pos_label]` returned a
-        # 0/1 vector that was "1 iff prob of pos_label > threshold" — which is a
-        # per-column thresholding semantic distinct from argmax. When pos_label=1
-        # that collapses to the intended behavior; for pos_label=0 it silently
-        # inverted the threshold's meaning. Use an explicit column threshold:
+        # Previous: `(probs > threshold).astype(int8)[:, pos_label]` returned a 0/1 vector that was "1 iff prob of pos_label > threshold" — which is a per-column
+        # thresholding semantic distinct from argmax. When pos_label=1 that collapses to the intended behavior; for pos_label=0 it silently inverted the threshold's
+        # meaning. Use an explicit column threshold:
         # Emit the CLASS LABEL: pos_label when its probability clears the threshold, the other class otherwise (audit 03-F10). A bare 0/1 mask is
         # inverted relative to y_test for pos_label=0.
         preds = np.where(probs[:, pos_label] > threshold, pos_label, 1 - pos_label).astype(np.int8)
@@ -513,9 +501,8 @@ def _evaluate_estimator_show_classification_report(show_classification_report, y
                 for i in range(nclasses)
             }
             classification_report_dict["accuracy"] = float(accuracy)
-            # balanced_accuracy/macro_avgs/weighted_avgs were computed by fast_classification_report
-            # but pre-fix silently dropped here (only accuracy + per-class rows reached the dict) --
-            # mirror sklearn.metrics.classification_report's "macro avg"/"weighted avg" summary rows.
+            # balanced_accuracy/macro_avgs/weighted_avgs were computed by fast_classification_report but pre-fix silently dropped here (only accuracy + per-class rows reached
+            # the dict) -- mirror sklearn.metrics.classification_report's "macro avg"/"weighted avg" summary rows.
             classification_report_dict["balanced_accuracy"] = float(balanced_accuracy)
             classification_report_dict["macro avg"] = {
                 "precision": float(macro_avgs[0]), "recall": float(macro_avgs[1]),
@@ -554,12 +541,9 @@ def _evaluate_estimator_library_code_must_leave(show_calibration_plot, use_sklea
 
             """Standard sklearn code"""
 
-            # `_calib_class_label` (NOT `pos_label`) -- a plain `for` loop has no block
-            # scope, so reusing the function's own `pos_label` parameter name here would
-            # silently overwrite it (Python has no loop-local scoping); every later
-            # estimator's `preds = (probs[:, pos_label] > threshold)...` above would then
-            # see the LAST class index this loop reached instead of the caller's requested
-            # `pos_label`, corrupting threshold predictions for every subsequent estimator.
+            # `_calib_class_label` (NOT `pos_label`) -- a plain `for` loop has no block scope, so reusing the function's own `pos_label` parameter name here would silently
+            # overwrite it (Python has no loop-local scoping); every later estimator's `preds = (probs[:, pos_label] > threshold)...` above would then see the LAST class
+            # index this loop reached instead of the caller's requested `pos_label`, corrupting threshold predictions for every subsequent estimator.
             for _calib_class_label in range(nclasses):
                 prob_pos = probs[:, _calib_class_label]
                 prob_true, prob_pred = calibration_curve(y_test_test == _calib_class_label, prob_pos, n_bins=calibration_nbins)
@@ -625,13 +609,11 @@ def evaluate_grouped(
     recall_col_name: str = "Полнота",
 ) -> pd.DataFrame:
     """
-    Показать точность обученной простой модели в разбивке по Должностям (job-recruiting-domain
-    diagnostic; ``by_column`` defaults to a Russian column name for that original use case, but is
-    already a plain parameter -- pass any grouping column).
+    Показать точность обученной простой модели в разбивке по Должностям (job-recruiting-domain diagnostic; ``by_column`` defaults to a Russian column name for that
+    original use case, but is already a plain parameter -- pass any grouping column).
 
-    ``count_col_name``/``precision_col_name``/``recall_col_name`` override the 3 hardcoded Russian output
-    labels ("Откликов"/"Точность"/"Полнота" -- "responses"/"precision"/"recall"); defaults preserve the
-    exact pre-existing output shape for callers who don't pass them.
+    ``count_col_name``/``precision_col_name``/``recall_col_name`` override the 3 hardcoded Russian output labels ("Откликов"/"Точность"/"Полнота" --
+    "responses"/"precision"/"recall"); defaults preserve the exact pre-existing output shape for callers who don't pass them.
     """
     if all_cats is None:
         all_cats = {}
@@ -639,10 +621,9 @@ def evaluate_grouped(
     def _report_dict(y_true, y_pred) -> dict:
         """output_dict-style report (per-label + 'balanced_accuracy'/'macro avg'/'weighted avg') via our fast kernel.
 
-        Remaps the observed labels to 0..K-1 (fast_classification_report indexes by
-        contiguous class id), computes per-class precision/recall/f1/support, and
-        assembles the sklearn-shaped dict the callers below read ('support', 'precision',
-        'recall' per label plus the 'accuracy'/'balanced_accuracy'/'macro avg'/'weighted avg' aggregates)."""
+        Remaps the observed labels to 0..K-1 (fast_classification_report indexes by contiguous class id), computes per-class precision/recall/f1/support, and assembles
+        the sklearn-shaped dict the callers below read ('support', 'precision', 'recall' per label plus the 'accuracy'/'balanced_accuracy'/'macro avg'/'weighted avg'
+        aggregates)."""
         yt = np.asarray(y_true)
         yp = np.asarray(y_pred)
         labels_arr = np.unique(np.concatenate([yt.ravel(), yp.ravel()])) if yt.size or yp.size else np.array([])
@@ -663,8 +644,7 @@ def evaluate_grouped(
                 "support": int(supports[i]),
             }
         out["accuracy"] = float(accuracy)
-        # balanced_accuracy/macro_avgs were computed but pre-fix silently dropped here (only
-        # accuracy + per-class rows + weighted avg reached the dict).
+        # balanced_accuracy/macro_avgs were computed but pre-fix silently dropped here (only accuracy + per-class rows + weighted avg reached the dict).
         out["balanced_accuracy"] = float(balanced_accuracy)
         out["macro avg"] = {
             "precision": float(macro_avgs[0]),
@@ -719,9 +699,8 @@ def predictions_beautify_linear(preds: np.ndarray, known_outcomes: np.ndarray, a
     known_outcomes: 1D array of ints {0,1}
     alpha: mixing weight toward truth (0=no change, 1=fully corrected)
 
-    Business use case: visualise the business-lift effect of a more accurate
-    forecast without actually improving the model — useful for sensitivity /
-    counterfactual analysis on thresholded decisions.
+    Business use case: visualise the business-lift effect of a more accurate forecast without actually improving the model — useful for sensitivity / counterfactual
+    analysis on thresholded decisions.
 
     Returns the adjusted probabilities as a numpy float array.
     """
@@ -738,8 +717,7 @@ def _precision_at_top_decile(y_true: np.ndarray, preds: np.ndarray) -> float:
     if n == 0:
         return 0.0
     k = max(1, n // 10)
-    # lexsort with row-position tiebreak so tied
-    # predictions don't make the top-decile pick depend on input row order.
+    # lexsort with row-position tiebreak so tied predictions don't make the top-decile pick depend on input row order.
     idx = np.lexsort((np.arange(n), -preds))[:k]
     return float(np.mean(y_true[idx]))
 
@@ -753,8 +731,7 @@ def plot_beautified_lift(
 ) -> Figure:
     """Plot metric(preds_beautified, y) as a function of alpha mixing weight.
 
-    Supported metrics: 'auroc', 'auprc', 'precision_at_top_decile', 'brier'.
-    Returns the matplotlib Figure (does not call plt.show()).
+    Supported metrics: 'auroc', 'auprc', 'precision_at_top_decile', 'brier'. Returns the matplotlib Figure (does not call plt.show()).
     """
     from mlframe.metrics.core import fast_roc_auc, fast_brier_score_loss, average_precision_score
 
@@ -808,10 +785,9 @@ def plot_pr_curve(
 ) -> Figure:
     """Dual PR + ROC on same axes with PR baseline and classification_report logged at thresh.
 
-    Standalone axes-based shim (returns a Figure; no production suite caller). The canonical
-    binary curve charts in the suite are the FigureSpec panels in reporting/charts/binary.py
-    (ROC / PR / SCORE_DIST / KS / THRESHOLD / GAIN); this helper stays for direct notebook use.
-    Curve vertices are decimated to ~2000 points for plotting; all displayed metrics use full data.
+    Standalone axes-based shim (returns a Figure; no production suite caller). The canonical binary curve charts in the suite are the FigureSpec panels in
+    reporting/charts/binary.py (ROC / PR / SCORE_DIST / KS / THRESHOLD / GAIN); this helper stays for direct notebook use. Curve vertices are decimated to ~2000
+    points for plotting; all displayed metrics use full data.
     """
     from sklearn.metrics import precision_recall_curve, auc
     from mlframe.metrics.core import fast_brier_score_loss, average_precision_score, fast_roc_curve

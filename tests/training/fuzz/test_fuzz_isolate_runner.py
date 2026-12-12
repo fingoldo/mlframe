@@ -1,11 +1,9 @@
 """Smoke / regression tests for the combo-isolated fuzz runner.
 
 These pin the isolation-runner contract WITHOUT running the (slow) fuzz suite:
-the native-crash classifier, the process-tree kill (verified against a real
-sleeping child + its child), and the driver-side timeout/native_crash row
-logging. The full end-to-end isolation behaviour (c0004 clean-in-isolation,
-the wall-kill on a heavy combo) is verified manually via
-``run_fuzz_10k.py --isolate-combos`` -- see the module docstring there.
+the native-crash classifier, the process-tree kill (verified against a real sleeping child + its child), and the driver-side timeout/native_crash row logging.
+The full end-to-end isolation behaviour (c0004 clean-in-isolation, the wall-kill on a heavy combo) is verified manually via ``run_fuzz_10k.py --isolate-combos``
+-- see the module docstring there.
 """
 
 from __future__ import annotations
@@ -38,8 +36,7 @@ def test_classify_native_crash_clean_pytest_exits():
 
 
 def test_kill_process_tree_terminates_child_and_grandchild():
-    """A child that spawns its own grandchild must be fully reaped: the old
-    per-seed timeout failed precisely because it left descendants alive."""
+    """A child that spawns its own grandchild must be fully reaped: the old per-seed timeout failed precisely because it left descendants alive."""
     psutil = pytest.importorskip("psutil")
     # Parent python sleeps after spawning a grandchild python that also sleeps.
     code = "import subprocess,sys,time;g=subprocess.Popen([sys.executable,'-c','import time;time.sleep(120)']);print(g.pid,flush=True);time.sleep(120)"
@@ -100,19 +97,15 @@ def test_reap_bounded_returns_true_for_exited_process():
 
 @pytest.mark.hang_guard
 def test_run_one_combo_does_not_wedge_on_child_holding_pipe_open_after_kill(monkeypatch):
-    """Regression for the seed-0 AV wedge: an undead child whose stdout pipe
-    stays open after the tree-kill (here simulated by a grandchild that inherits
-    the pipe and outlives the parent) must NOT hang the driver's pipe drain. The
-    background-drain + bounded-reap design must return within a bounded wall time
-    even though the inherited pipe never closes.
+    """Regression for the seed-0 AV wedge: an undead child whose stdout pipe stays open after the tree-kill (here simulated by a grandchild that inherits the pipe and
+    outlives the parent) must NOT hang the driver's pipe drain. The background-drain + bounded-reap design must return within a bounded wall time even though the
+    inherited pipe never closes.
 
-    We monkeypatch the spawned command so no real pytest/fuzz suite runs: the
-    fake child prints one line, spawns a grandchild that holds stdout open and
-    sleeps, then itself hangs -- mimicking an AV'd parent with a live orphan."""
+    We monkeypatch the spawned command so no real pytest/fuzz suite runs: the fake child prints one line, spawns a grandchild that holds stdout open and sleeps,
+    then itself hangs -- mimicking an AV'd parent with a live orphan."""
     pytest.importorskip("psutil")
 
-    # Child: spawn a grandchild that INHERITS stdout (so the pipe stays open even
-    # after the parent dies / is killed), print a marker, then hang forever.
+    # Child: spawn a grandchild that INHERITS stdout (so the pipe stays open even after the parent dies / is killed), print a marker, then hang forever.
     child_code = (
         "import subprocess,sys,time;"
         "subprocess.Popen([sys.executable,'-c','import time;time.sleep(120)']);"  # inherits stdout
@@ -136,8 +129,7 @@ def test_run_one_combo_does_not_wedge_on_child_holding_pipe_open_after_kill(monk
 
 
 def test_log_driver_row_writes_schema(tmp_path, monkeypatch):
-    """Driver-logged timeout/native_crash rows reuse the JSONL schema and carry
-    the combo fields + master_seed + error_class + isolated marker."""
+    """Driver-logged timeout/native_crash rows reuse the JSONL schema and carry the combo fields + master_seed + error_class + isolated marker."""
     from tests.training._fuzz_combo import enumerate_combos
 
     combo = enumerate_combos(target=5, master_seed=4)[0]

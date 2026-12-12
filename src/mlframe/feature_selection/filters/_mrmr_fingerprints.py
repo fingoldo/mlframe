@@ -1,10 +1,7 @@
 """``MRMR`` top-level helpers: histogram, fingerprint/hash, replay, chunker.
 
-Split out of ``mrmr.py`` to keep the parent below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; the parent re-exports every
-moved symbol so historical
-``from mlframe.feature_selection.filters.mrmr import histogram`` (and the
-other moved names) imports continue to resolve.
+Split out of ``mrmr.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports every moved symbol so
+historical ``from mlframe.feature_selection.filters.mrmr import histogram`` (and the other moved names) imports continue to resolve.
 
 What lives here:
   - ``histogram`` (astropy histogram with np.histogram fallback)
@@ -15,10 +12,8 @@ What lives here:
   - ``_full_y_content_hash`` / ``_replay_fitted_state``
   - ``_lazy_chunks``
 
-``_replay_fitted_state`` takes ``target: MRMR, source: MRMR`` only as a
-string annotation (``from __future__ import annotations`` is active in
-the parent and inherited here), so it does not need the class at import
-time - only at runtime.
+``_replay_fitted_state`` takes ``target: MRMR, source: MRMR`` only as a string annotation (``from __future__ import annotations`` is active in the parent and
+inherited here), so it does not need the class at import time - only at runtime.
 """
 from __future__ import annotations
 
@@ -38,13 +33,11 @@ from mlframe.utils.log_throttle import log_throttle
 
 from mlframe._dtype_canon import canonicalise_dtype
 
-# Not used directly in this module - load-bearing for import ORDER. This module is reached via
-# filters/mrmr/__init__.py -> _legacy.py (circular: _legacy does ``from .mrmr import MRMR`` back into
-# the package being loaded). Forcing wrappers.RFECV to resolve HERE, before that circular re-entry,
-# keeps a working import order; removing it in a ruff "unused import" sweep let a different
-# external entry point (importing RFECV directly) trigger the circular mrmr<->_legacy re-entry first
-# instead, which crashed the interpreter natively deep in the C-extension init chain. Restored with a
-# suppression comment rather than re-deleted - see CLAUDE.md's project-wide-rewrite-without-review incident.
+# Not used directly in this module - load-bearing for import ORDER. This module is reached via filters/mrmr/__init__.py -> _legacy.py (circular: _legacy does
+# ``from .mrmr import MRMR`` back into the package being loaded). Forcing wrappers.RFECV to resolve HERE, before that circular re-entry, keeps a working import
+# order; removing it in a ruff "unused import" sweep let a different external entry point (importing RFECV directly) trigger the circular mrmr<->_legacy re-entry
+# first instead, which crashed the interpreter natively deep in the C-extension init chain. Restored with a suppression comment rather than re-deleted - see
+# CLAUDE.md's project-wide-rewrite-without-review incident.
 from mlframe.feature_selection.wrappers import RFECV  # noqa: F401
 
 from mlframe.feature_engineering.numerical import histogram  # noqa: F401 -- re-exported for mrmr/__init__.py
@@ -58,27 +51,19 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# One sampling rule for both fingerprints. 10 positions collided on frames differing only away from
-# those cells (an outlier clip preserving min/median/max rows); 1024 strided positions stay O(1) in
-# n_rows while making a content collision astronomically unlikely.
+# One sampling rule for both fingerprints. 10 positions collided on frames differing only away from those cells (an outlier clip preserving min/median/max rows);
+# 1024 strided positions stay O(1) in n_rows while making a content collision astronomically unlikely.
 _CELL_SAMPLE_POSITIONS = 1024
 
 
-# Cross-target identity cache for MRMR.fit. A prod log showed
-# MRMR running 88 min on the SAME X for two composite targets
-# (raw y + a monotonic-residual variant) - both calls returned identity
-# (no features dropped, no engineered features added). The second
-# 88 min was pure loss because the result was already determined by
-# the first call. With ``mrmr_skip_when_prior_was_identity=True``,
-# subsequent fits on the same X-fingerprint short-circuit to identity
-# output without running screen / FE / Hermite.
+# Cross-target identity cache for MRMR.fit. A prod log showed MRMR running 88 min on the SAME X for two composite targets (raw y + a monotonic-residual variant) -
+# both calls returned identity (no features dropped, no engineered features added). The second 88 min was pure loss because the result was already determined by
+# the first call. With ``mrmr_skip_when_prior_was_identity=True``, subsequent fits on the same X-fingerprint short-circuit to identity output without running
+# screen / FE / Hermite.
 #
-# X-fingerprint: blake2b hash of (sorted col names, n_rows, canonical
-# dtypes + optional sample-content). Cheap to compute. Process-level
-# cache, not persisted across processes. Reads / writes are guarded by
-# ``_MRMR_IDENTITY_FP_LOCK`` so concurrent fits (multi-target parallel
-# discovery in future / external joblib threading) do not race on the
-# dict mutation.
+# X-fingerprint: blake2b hash of (sorted col names, n_rows, canonical dtypes + optional sample-content). Cheap to compute. Process-level cache, not persisted
+# across processes. Reads / writes are guarded by ``_MRMR_IDENTITY_FP_LOCK`` so concurrent fits (multi-target parallel discovery in future / external joblib
+# threading) do not race on the dict mutation.
 import threading as _threading
 
 _MRMR_IDENTITY_FP_CACHE: dict[str, bool] = {}
@@ -97,40 +82,30 @@ def identity_cache_put(cache: dict, key: str, value: Any) -> None:
 # ---------------------------------------------------------------------------------------------------------------
 # Layer 3 pre-batch: threshold for the dispatch_batch_pair_mi_chunked pre-fill path in _run_fe_step.
 #
-# * _MRMR_BATCH_PRECOMPUTE_MIN_PAIRS: smallest pair count where the dispatcher overhead amortises. Below this
-#   the per-pair joblib path is competitive (and avoids a redundant numba.cuda first-call compile when no GPU
-#   speedup would materialise).
+# * _MRMR_BATCH_PRECOMPUTE_MIN_PAIRS: smallest pair count where the dispatcher overhead amortises. Below this the per-pair joblib path is competitive (and avoids
+#   a redundant numba.cuda first-call compile when no GPU speedup would materialise).
 #
-# There is deliberately NO pool-size cap here. A flat ``_MRMR_BATCH_PRECOMPUTE_MAX_K=200``
-# ceiling forced any wider pool onto a ~35s/pair legacy joblib fallback - a realistic several-hundred-column
-# production pool (well within normal use) fell off a catastrophic-runtime cliff. The batch path now enumerates
-# pairs via ``dispatch_batch_pair_mi_chunked`` (see ``batch_pair_mi_gpu.py``), which processes the C(k,2) pair
-# space in RAM-bounded row-block chunks instead of materialising it all at once, so it is always the path taken
-# for pool sizes up to whatever ``sis_screen_threshold`` (Gate A, ``_mrmr_sis_screen.py``) lets through - at true
-# extreme width (10^5+ raw columns) an exhaustive C(k,2) sweep is fundamentally intractable regardless of
-# implementation, which is exactly what that separate front-gate exists to bound.
+# There is deliberately NO pool-size cap here. A flat ``_MRMR_BATCH_PRECOMPUTE_MAX_K=200`` ceiling forced any wider pool onto a ~35s/pair legacy joblib fallback -
+# a realistic several-hundred-column production pool (well within normal use) fell off a catastrophic-runtime cliff. The batch path now enumerates pairs via
+# ``dispatch_batch_pair_mi_chunked`` (see ``batch_pair_mi_gpu.py``), which processes the C(k,2) pair space in RAM-bounded row-block chunks instead of
+# materialising it all at once, so it is always the path taken for pool sizes up to whatever ``sis_screen_threshold`` (Gate A, ``_mrmr_sis_screen.py``) lets
+# through - at true extreme width (10^5+ raw columns) an exhaustive C(k,2) sweep is fundamentally intractable regardless of implementation, which is exactly what
+# that separate front-gate exists to bound.
 _MRMR_BATCH_PRECOMPUTE_MIN_PAIRS = 8
 
 
-# Was a hand-kept copy of the training-side table, duplicated to dodge the mrmr -> training import cycle. The
-# rule now lives in a leaf module both sides can import, which removes the cycle AND the copy; the local name
-# stays because ``mrmr/__init__`` re-exports it.
+# Was a hand-kept copy of the training-side table, duplicated to dodge the mrmr -> training import cycle. The rule now lives in a leaf module both sides can
+# import, which removes the cycle AND the copy; the local name stays because ``mrmr/__init__`` re-exports it.
 _canonicalise_dtype_str = canonicalise_dtype
 
 
 def _mrmr_compute_y_fingerprint_sample(y, max_sample: int = 1000) -> str:
     """Cheap fingerprint of y's first ``max_sample`` values. Used by the identity cache when ``mrmr_identity_cache_include_y=True`` to distinguish legitimately different targets on the same X. Sample-based to keep the cost O(max_sample) even on 4M-row y.
 
-    T2#11 2026-05-18 ``max_sample=1000`` rationale: on a 4M-row y with
-    ``blake2b`` of a 1000-element double buffer the hash cost is
-    O(8KB) ~= 5us, which is well below the >88-min cost of a single MRMR
-    fit (the cache hit avoids). Collision probability across distinct
-    targets on the same X is dominated by the y-distribution stride
-    pattern - 1000 evenly-spaced samples capture both the head and tail
-    of a 4M-row y so two truly different targets reliably hash apart.
-    Raise if you observe spurious cache hits across distinct targets in
-    your data (consult the cache HIT/STORED log line for collision
-    diagnostics).
+    T2#11 2026-05-18 ``max_sample=1000`` rationale: on a 4M-row y with ``blake2b`` of a 1000-element double buffer the hash cost is O(8KB) ~= 5us, which is well
+    below the >88-min cost of a single MRMR fit (the cache hit avoids). Collision probability across distinct targets on the same X is dominated by the
+    y-distribution stride pattern - 1000 evenly-spaced samples capture both the head and tail of a 4M-row y so two truly different targets reliably hash apart.
+    Raise if you observe spurious cache hits across distinct targets in your data (consult the cache HIT/STORED log line for collision diagnostics).
     """
     try:
         arr = np.asarray(y).reshape(-1)
@@ -151,12 +126,10 @@ def _mrmr_compute_y_fingerprint_sample(y, max_sample: int = 1000) -> str:
             payload = sample.astype(np.float64).tobytes()  # Intentional float64: fingerprint payload bytes are a cache key, so the dtype must not change
         return hashlib.blake2b(payload, digest_size=10).hexdigest()
     except Exception as e:
-        # Same reasoning as the X fingerprint below, and the same fix: CPython reuses object addresses after
-        # collection, so `id(y2) == id(y1)` for a y built after the first was dropped is ordinary rather than
-        # exotic -- and the identity cache then treats a different target as the one already fitted. This
-        # branch is reached exactly when the code knows LEAST about y, which is the worst moment to key on an
-        # address. A never-matching token disables the cache for this call instead. Warned, not debugged: the
-        # substitution silently changes which fit a caller gets, and debug is not emitted in production.
+        # Same reasoning as the X fingerprint below, and the same fix: CPython reuses object addresses after collection, so `id(y2) == id(y1)` for a y built after the
+        # first was dropped is ordinary rather than exotic -- and the identity cache then treats a different target as the one already fitted. This branch is reached
+        # exactly when the code knows LEAST about y, which is the worst moment to key on an address. A never-matching token disables the cache for this call instead.
+        # Warned, not debugged: the substitution silently changes which fit a caller gets, and debug is not emitted in production.
         logger.warning("_mrmr_compute_y_fingerprint: content fingerprint failed (%s); disabling the identity cache for this call.", e)
         return f"yfp_uncacheable_{uuid4().hex}"
 
@@ -164,20 +137,14 @@ def _mrmr_compute_y_fingerprint_sample(y, max_sample: int = 1000) -> str:
 def _mrmr_compute_x_fingerprint(X) -> str:
     """Stable per-process fingerprint of the X argument used to key the identity-cache.
 
-    Captures column names, row count, CANONICAL dtype repr, and a 10-cell evenly-spaced
-    content sample per column so two structurally-equivalent frames - one polars,
-    one pandas - produce the SAME fingerprint while differently-content frames on
-    the same schema produce DIFFERENT fingerprints. The cell sample mirrors
-    ``_content_array_signature`` (10 evenly-spaced positions, rounded float repr,
-    O(1) per column). On a 4M-row frame the sampling cost is O(n_cols) value
-    reads and adds <1ms compared to the dtype-only path.
+    Captures column names, row count, CANONICAL dtype repr, and a 10-cell evenly-spaced content sample per column so two structurally-equivalent frames - one
+    polars, one pandas - produce the SAME fingerprint while differently-content frames on the same schema produce DIFFERENT fingerprints. The cell sample mirrors
+    ``_content_array_signature`` (10 evenly-spaced positions, rounded float repr, O(1) per column). On a 4M-row frame the sampling cost is O(n_cols) value reads and
+    adds <1ms compared to the dtype-only path.
     """
     try:
-        # Polars LazyFrame fast-path: collect_schema() once so we don't
-        # trigger six "Determining the column names of a LazyFrame
-        # requires resolving its schema" PerformanceWarnings (one per
-        # X.columns / X.schema[c] access). For eager polars.DataFrame
-        # and pandas these attribute accesses are O(1) and warn-free.
+        # Polars LazyFrame fast-path: collect_schema() once so we don't trigger six "Determining the column names of a LazyFrame requires resolving its schema"
+        # PerformanceWarnings (one per X.columns / X.schema[c] access). For eager polars.DataFrame and pandas these attribute accesses are O(1) and warn-free.
         _is_lazy_polars = hasattr(X, "collect_schema") and type(X).__name__ == "LazyFrame"
         if _is_lazy_polars:
             _resolved_schema = X.collect_schema()
@@ -189,10 +156,8 @@ def _mrmr_compute_x_fingerprint(X) -> str:
         else:
             cols = ()
         n_rows = int(X.shape[0]) if hasattr(X, "shape") else 0
-        # Polars: ``X.schema[c]`` is the canonical accessor; ``X.dtypes`` is a
-        # positional LIST so name-indexing fails. Pandas: ``X.dtypes`` is a
-        # Series indexable by column name. Check ``schema`` first to route
-        # polars correctly.
+        # Polars: ``X.schema[c]`` is the canonical accessor; ``X.dtypes`` is a positional LIST so name-indexing fails. Pandas: ``X.dtypes`` is a Series indexable by
+        # column name. Check ``schema`` first to route polars correctly.
         if _is_lazy_polars:
             try:
                 dtypes_repr = tuple((str(c), _canonicalise_dtype_str(_resolved_schema[c])) for c in _resolved_schema.names())
@@ -213,15 +178,12 @@ def _mrmr_compute_x_fingerprint(X) -> str:
                 dtypes_repr = ()
         else:
             dtypes_repr = ()
-        # Cell-content sample: 1024 evenly-spaced positions per column, the SAME rule `_content_array_signature`
-        # below was raised to, and for the same reason its comment records -- 10 boundary cells collided on any
-        # two frames that happened to agree there, which is exactly what an outlier clip, a winsorisation or a
-        # NaN imputation produces. A preprocessing sweep holds y fixed by construction, so
-        # `mrmr_identity_cache_include_y` does not close it, and a hit here makes `_fit_identity_shortcut` set
-        # `support_ = arange(n_cols)`: the selector returns "select everything" for a frame it never scored.
-        # Skip cell-sampling for LazyFrame: each column read triggers a full
-        # materialisation, the cost dominates the schema-only fingerprint.
-        # The schema+dtype repr above is already collision-resistant enough.
+        # Cell-content sample: 1024 evenly-spaced positions per column, the SAME rule `_content_array_signature` below was raised to, and for the same reason its comment
+        # records -- 10 boundary cells collided on any two frames that happened to agree there, which is exactly what an outlier clip, a winsorisation or a NaN imputation
+        # produces. A preprocessing sweep holds y fixed by construction, so `mrmr_identity_cache_include_y` does not close it, and a hit here makes
+        # `_fit_identity_shortcut` set `support_ = arange(n_cols)`: the selector returns "select everything" for a frame it never scored. Skip cell-sampling for
+        # LazyFrame: each column read triggers a full materialisation, the cost dominates the schema-only fingerprint. The schema+dtype repr above is already
+        # collision-resistant enough.
         cell_sample: tuple | str = ()
         try:
             n_sample = min(_CELL_SAMPLE_POSITIONS, n_rows) if n_rows > 0 else 0
@@ -235,11 +197,10 @@ def _mrmr_compute_x_fingerprint(X) -> str:
         payload = repr((cols, n_rows, dtypes_repr, cell_sample)).encode()
         return hashlib.blake2b(payload, digest_size=12).hexdigest()
     except Exception as e:
-        # A never-matching token, NOT an id()-derived key. CPython reuses object addresses after collection, so a
-        # suite that builds a frame, fits, drops the reference and builds a different frame very commonly gets
-        # `id(X2) == id(X1)` -- and `_mrmr_class` treats a stored True as licence to skip the entire fit. The
-        # fallback is reached precisely when the code has LEAST information about X, which is the worst moment to
-        # key a cache on an address; disabling the cache for this call is the only safe answer.
+        # A never-matching token, NOT an id()-derived key. CPython reuses object addresses after collection, so a suite that builds a frame, fits, drops the reference and
+        # builds a different frame very commonly gets `id(X2) == id(X1)` -- and `_mrmr_class` treats a stored True as licence to skip the entire fit. The fallback is
+        # reached precisely when the code has LEAST information about X, which is the worst moment to key a cache on an address; disabling the cache for this call is the
+        # only safe answer.
         logger.warning("_mrmr_compute_x_fingerprint: content fingerprint failed (%s); disabling the identity cache for this call.", e)
         return f"fp_uncacheable_{uuid4().hex}"
 
@@ -247,15 +208,12 @@ def _mrmr_compute_x_fingerprint(X) -> str:
 def _hashable_params_signature(params: dict) -> tuple:
     """Build a hashable tuple-of-(key, value) signature from ``get_params`` output.
 
-    Non-hashable values (numpy arrays, callables, dicts of unhashables) fall
-    back to content-based hashing. Used by ``MRMR._FIT_CACHE`` so two clones
-    with the same constructor parameters and (X, y) share fitted state.
+    Non-hashable values (numpy arrays, callables, dicts of unhashables) fall back to content-based hashing. Used by ``MRMR._FIT_CACHE`` so two clones with the same
+    constructor parameters and (X, y) share fitted state.
 
-    CACHE-Low-2: numpy arrays are content-hashed via
-    ``(arr.tobytes(), arr.shape, str(arr.dtype))`` instead of ``repr(v)``;
-    ``repr`` is array-summary on numpy >= 2 (e.g. ``array([1, ..., 4])``)
-    so two arrays with identical content but different sizes / abbreviation
-    behaviour produced different signatures before, defeating the cache.
+    CACHE-Low-2: numpy arrays are content-hashed via ``(arr.tobytes(), arr.shape, str(arr.dtype))`` instead of ``repr(v)``; ``repr`` is array-summary on numpy >= 2
+    (e.g. ``array([1, ..., 4])``) so two arrays with identical content but different sizes / abbreviation behaviour produced different signatures before, defeating
+    the cache.
     """
     return tuple((k, _param_signature_component(k, v)) for k, v in sorted(params.items()))
 
@@ -263,10 +221,9 @@ def _hashable_params_signature(params: dict) -> tuple:
 def _param_signature_component(k: str, v: Any) -> Any:
     """``v`` when hashable, a content hash for a numpy array, else its repr; a never-matching token when none of those works.
 
-    CACHE-Low-2: numpy arrays are content-hashed (``tobytes`` + shape + dtype) so a copy hashes equal to the original.
-    A failure yields a never-matching token, not id(v) (an address is reused after the object is freed) and not repr() of
-    an array (numpy summarises large ones, so two different arrays could share it): the fit cache then misses, never hits
-    wrongly.
+    CACHE-Low-2: numpy arrays are content-hashed (``tobytes`` + shape + dtype) so a copy hashes equal to the original. A failure yields a never-matching token, not
+    id(v) (an address is reused after the object is freed) and not repr() of an array (numpy summarises large ones, so two different arrays could share it): the fit
+    cache then misses, never hits wrongly.
     """
     try:
         hash(v)
@@ -292,14 +249,12 @@ def _column_cell_sample(X: Any, c: Any, positions: list) -> Any:
     A never-matching token when the column cannot be read: an empty sample let two frames that differ only in this column
     share a fingerprint, and a shared fingerprint licenses MRMR to skip the fit.
 
-    Non-object columns (the common case: numeric FE columns) take a fused fast path -- one fancy-index gather of
-    every sampled position plus ONE ``.tobytes()`` call on the small resulting array, instead of 1024 separate
-    ``np.asarray(scalar).tobytes()`` calls (one Python-level 0-d-array allocation + buffer read each). This genexpr
-    was called 135300 times per fit on a 2M-row profile (~0.3s cumtime just for the per-position dispatch overhead,
-    before the actual hashing even runs) -- a fresh-array-per-position cost with no first-party loop structure to
-    keep once the whole sampled slice can be read in one gather. Object-dtype columns (raw strings/categoricals)
-    keep the per-element path: a fancy-indexed object-array slice still carries the per-element Python wrappers,
-    and ``.tobytes()`` is not defined on an object ndarray at all.
+    Non-object columns (the common case: numeric FE columns) take a fused fast path -- one fancy-index gather of every sampled position plus ONE ``.tobytes()`` call
+    on the small resulting array, instead of 1024 separate ``np.asarray(scalar).tobytes()`` calls (one Python-level 0-d-array allocation + buffer read each). This
+    genexpr was called 135300 times per fit on a 2M-row profile (~0.3s cumtime just for the per-position dispatch overhead, before the actual hashing even runs) --
+    a fresh-array-per-position cost with no first-party loop structure to keep once the whole sampled slice can be read in one gather. Object-dtype columns (raw
+    strings/categoricals) keep the per-element path: a fancy-indexed object-array slice still carries the per-element Python wrappers, and ``.tobytes()`` is not
+    defined on an object ndarray at all.
     """
     try:
         col = X[c] if not hasattr(X, "schema") else X.get_column(c)
@@ -322,7 +277,8 @@ def _is_named_frame(arr) -> bool:
 
 def _single_block_matrix(frame) -> "np.ndarray | None":
     """The ``(n_rows, n_cols)`` numpy VIEW of a pandas frame whose columns are unique and share one numpy numeric dtype, so column ``j`` of it holds the bytes ``frame[name_j].to_numpy()``
-    holds; ``None`` for any other frame, or when pandas would copy (the view is read in place of one pandas column lookup per column, never at the cost of a copy of the frame)."""
+    holds; ``None`` for any other frame, or when pandas would copy (the view is read in place of one pandas column lookup per column, never at the cost of a copy of the frame).
+    """
     if not isinstance(frame, pd.DataFrame) or frame.shape[1] < 2 or not frame.columns.is_unique:
         return None
     dtypes = set(frame.dtypes)
@@ -395,11 +351,10 @@ def _named_frame_signature(arr, col_names) -> tuple:
 def _content_array_signature(arr) -> tuple:
     """Cheap content-based fingerprint of an array / DataFrame, O(columns) in cost and independent of the row count.
 
-    Used as a cache key when ``id()`` is unreliable: the training suite copies X between model iterations,
-    so semantically-equal X have distinct ``id(X)`` but identical content. Samples 1024 strided rows (per column for a frame, read
-    column by column, never a whole-frame ``to_numpy()`` that would upcast every column into one dense block);
-    column names (when available) are included so ``df`` vs ``df.rename(...)`` produce different keys (otherwise
-    a fit on the renamed frame would replay the prior ``feature_names_in_`` and ``transform()`` would mis-select).
+    Used as a cache key when ``id()`` is unreliable: the training suite copies X between model iterations, so semantically-equal X have distinct ``id(X)`` but
+    identical content. Samples 1024 strided rows (per column for a frame, read column by column, never a whole-frame ``to_numpy()`` that would upcast every column
+    into one dense block); column names (when available) are included so ``df`` vs ``df.rename(...)`` produce different keys (otherwise a fit on the renamed frame
+    would replay the prior ``feature_names_in_`` and ``transform()`` would mis-select).
 
     Returns (shape, dtype_str, sampled_values_bytes, col_names); falls back to ``id(arr)`` on failure.
     """
@@ -456,12 +411,10 @@ def _target_to_numpy_values(y) -> np.ndarray:
     if isinstance(y, np.ndarray):
         return y
     if hasattr(y, "to_numpy"):
-        # Modern path: covers pandas Series/DataFrame and polars Series. Returned array is
-        # caller-safe (pandas returns a copy or read-only view; polars converts).
+        # Modern path: covers pandas Series/DataFrame and polars Series. Returned array is caller-safe (pandas returns a copy or read-only view; polars converts).
         return np.asarray(y.to_numpy())
-    # ``.values`` fallback exists only for legacy duck-typed targets without ``to_numpy``
-    # (custom wrappers around older sklearn arrays). Pandas/polars both flow through
-    # the ``to_numpy`` branch above; the fallback can be dropped once legacy callers are gone.
+    # ``.values`` fallback exists only for legacy duck-typed targets without ``to_numpy`` (custom wrappers around older sklearn arrays). Pandas/polars both flow
+    # through the ``to_numpy`` branch above; the fallback can be dropped once legacy callers are gone.
     return np.asarray(y)
 
 
@@ -513,9 +466,8 @@ def _mrmr_y_corr(a: np.ndarray, b: np.ndarray):
 def _target_name_signature(y) -> tuple:
     """Return a tuple of column names (or Series ``name``) for ``y`` if available.
 
-    Two distinct targets with statistically-similar 10-cell samples (e.g. both balanced binary) must produce
-    different cache keys; the target name (when the caller gave us a named Series / DataFrame) is the cheapest
-    discriminator. Falls back to ``()`` when y is a bare ndarray.
+    Two distinct targets with statistically-similar 10-cell samples (e.g. both balanced binary) must produce different cache keys; the target name (when the caller
+    gave us a named Series / DataFrame) is the cheapest discriminator. Falls back to ``()`` when y is a bare ndarray.
     """
     try:
         if hasattr(y, "columns"):
@@ -529,19 +481,13 @@ def _target_name_signature(y) -> tuple:
     return ()
 
 
-# Single-entry "last computed" memo cache for MRMR's
-# _full_x_content_hash. Caller sites at _mrmr_fit_impl.py:131 + :158
-# pass the SAME X frame in tight succession (line 131 builds the
-# signature for the cache lookup; line 158 re-runs the full hash for
-# the cache store key). The blake2b hash chain runs on the full X
-# frame bytes - ~50ms on a 200MB frame per the fingerprint bench, but
-# grows linear with frame size; on c0009-like wide post-FE frames
-# the second call wastes seconds re-hashing the same bytes.
+# Single-entry "last computed" memo cache for MRMR's _full_x_content_hash. Caller sites at _mrmr_fit_impl.py:131 + :158 pass the SAME X frame in tight succession
+# (line 131 builds the signature for the cache lookup; line 158 re-runs the full hash for the cache store key). The blake2b hash chain runs on the full X frame
+# bytes - ~50ms on a 200MB frame per the fingerprint bench, but grows linear with frame size; on c0009-like wide post-FE frames the second call wastes seconds
+# re-hashing the same bytes.
 #
-# Same safety model as _pipeline_cache._pre_pipeline_-
-# cache_key memo: id() + shape discriminate against GC-recycled-id
-# collisions, the two calls happen microseconds apart within MRMR.fit
-# so the input is guaranteed unchanged.
+# Same safety model as _pipeline_cache._pre_pipeline_- cache_key memo: id() + shape discriminate against GC-recycled-id collisions, the two calls happen
+# microseconds apart within MRMR.fit so the input is guaranteed unchanged.
 _MRMR_LAST_X_HASH_CACHE: dict = {"id_shape": None, "hash": None, "ref": None}
 
 
@@ -590,9 +536,8 @@ def _mrmr_identity_cache_key(estimator, X, y, sample_weight=None) -> str:
         # Full content, not the strided sample used for y: a weight vector that differs only between sampled rows must still change the key (8 bytes a row, far below one fit).
         _w = np.ascontiguousarray(np.asarray(sample_weight, dtype=np.float64).reshape(-1))  # Intentional float64: fingerprint payload bytes of a cache key
         key = key + "_wfp_" + hashlib.blake2b(_w.view(np.uint8).data, digest_size=10).hexdigest()
-    # Without the params, a permissive config that legitimately returned identity on this X licensed a stricter one (fewer features, different
-    # binning, other FE flags) to skip its fit and "select" every column it never scored. The in-object signature and ``_FIT_CACHE`` layers
-    # already fold the same params signature.
+    # Without the params, a permissive config that legitimately returned identity on this X licensed a stricter one (fewer features, different binning, other FE
+    # flags) to skip its fit and "select" every column it never scored. The in-object signature and ``_FIT_CACHE`` layers already fold the same params signature.
     params = getattr(estimator, "_pre_fit_ctor_params_snapshot_", None)
     signature = _hashable_params_signature(params if params is not None else estimator.get_params(deep=True))
     return key + "_p_" + hashlib.blake2b(repr(signature).encode("utf-8"), digest_size=8).hexdigest()
@@ -601,11 +546,9 @@ def _mrmr_identity_cache_key(estimator, X, y, sample_weight=None) -> str:
 def _full_x_content_hash(X, fresh: bool = False) -> str:
     """Full-content blake2b digest over X for collision-free cache keying.
 
-    The cheap 1024-strided ``_content_array_signature`` is still used as a fast-path discriminator but two
-    truly different X frames whose 1024 strided cells happen to coincide (e.g. after a column-wise outlier
-    clip that preserves the sampled positions) collide. Folding a full blake2b of X.tobytes() into the
-    ``_FIT_CACHE`` key rules this out at O(len(X) bytes hashed) cost - negligible next to MRMR fit time
-    (~50ms on a 200MB frame, vs minutes of actual screening).
+    The cheap 1024-strided ``_content_array_signature`` is still used as a fast-path discriminator but two truly different X frames whose 1024 strided cells happen
+    to coincide (e.g. after a column-wise outlier clip that preserves the sampled positions) collide. Folding a full blake2b of X.tobytes() into the ``_FIT_CACHE``
+    key rules this out at O(len(X) bytes hashed) cost - negligible next to MRMR fit time (~50ms on a 200MB frame, vs minutes of actual screening).
 
     Mirrors ``_full_y_content_hash`` so the y-side and X-side guarantees are symmetric. Returns ``""`` on
     any conversion failure so the caller can choose to skip the cache rather than serve a wrong replay.
@@ -615,8 +558,7 @@ def _full_x_content_hash(X, fresh: bool = False) -> str:
     object column still returns ``""``: its values have no deterministic byte form.
 
     iter627 (perf): single-entry memo on (id(X), X.shape). MRMR.fit
-    calls this twice with the same X (signature key + store key);
-    the second call returns the cached hash without re-hashing.
+    calls this twice with the same X (signature key + store key); the second call returns the cached hash without re-hashing.
 
     ``fresh=True`` ignores the memo (and refreshes it): the FIRST call of a fit passes it, because the memo key holds only the id and a 1024-row sample, so an in-place edit of an unsampled cell between two fits
     of the same frame object would otherwise return the old digest and replay the old ``support_`` (AUD23-01). Only the second call of the same fit may trust the memo.
@@ -640,18 +582,16 @@ def _full_x_content_hash(X, fresh: bool = False) -> str:
         # Object dtype (mixed-type pandas frames) cannot be hashed via tobytes deterministically; skip cache.
         if arr.dtype == object:
             return ""
-        # Fast-path memo: a recycled id(X) across fits (freed frame A, new frame B allocated at the
-        # same address + same shape) made the old (id, shape)-only key return A's digest for B. Fold the cheap
-        # 10-cell strided content signature into the key so a different B is a memo MISS (recompute), while the
-        # intra-fit second call on the SAME X (id+shape+content all identical) still hits and skips the full hash.
+        # Fast-path memo: a recycled id(X) across fits (freed frame A, new frame B allocated at the same address + same shape) made the old (id, shape)-only key return
+        # A's digest for B. Fold the cheap 10-cell strided content signature into the key so a different B is a memo MISS (recompute), while the intra-fit second call on
+        # the SAME X (id+shape+content all identical) still hits and skips the full hash.
         id_shape = (id(X), sh if sh is not None else (None,), _content_array_signature(arr))
         # Compare the key and fetch the value under one lock. As two unlocked reads, a concurrent writer could publish another frame's
         # digest between them, and this would return that digest for this frame whichever field the writer set first.
         hit = None if fresh else _x_hash_memo_hit(X, id_shape)
         if hit is not None:
             return hit
-        # blake2b reads the contiguous array via the buffer protocol directly
-        # (no .tobytes() copy); bit-identical to hashing tobytes() bytes.
+        # blake2b reads the contiguous array via the buffer protocol directly (no .tobytes() copy); bit-identical to hashing tobytes() bytes.
         from mlframe._array_buffer import array_buffer
         h = new_content_hasher()
         h.update(array_buffer(arr))
@@ -718,17 +658,15 @@ def _full_named_frame_hash(X, sh, fresh: bool = False) -> str:
 def _full_y_content_hash(y) -> str:
     """Return a hex digest covering the full content of ``y`` for cache-key disambiguation.
 
-    The 10-sample ``_content_array_signature`` collides on targets whose sampled cells coincide (common for
-    balanced binary classification). A full blake2b over y.tobytes() rules this out; the cost is O(len(y))
-    bytes hashed, which is negligible next to the actual MRMR fit. Returns ``""`` on any conversion failure
-    so the caller can choose to skip the cache.
+    The 10-sample ``_content_array_signature`` collides on targets whose sampled cells coincide (common for balanced binary classification). A full blake2b over
+    y.tobytes() rules this out; the cost is O(len(y)) bytes hashed, which is negligible next to the actual MRMR fit. Returns ``""`` on any conversion failure so the
+    caller can choose to skip the cache.
     """
     try:
         arr = _target_to_numpy_values(y)
         if not isinstance(arr, np.ndarray):
             arr = np.asarray(arr)
-        # ascontiguousarray covers non-contiguous slices; blake2b then reads its
-        # buffer directly (no .tobytes() copy), bit-identical to hashing the bytes.
+        # ascontiguousarray covers non-contiguous slices; blake2b then reads its buffer directly (no .tobytes() copy), bit-identical to hashing the bytes.
         h = hashlib.blake2b(np.ascontiguousarray(arr), digest_size=16)  # type: ignore[arg-type]  # ndarray supports the buffer protocol; hashlib's Buffer stub doesn't recognize it
         # Fold shape + dtype so reshape-only changes also bust the key.
         h.update(str(arr.shape).encode())
@@ -748,17 +686,15 @@ _MRMR_INIT_PARAM_NAMES: frozenset[str] | None = None
 def _replay_fitted_state(target: MRMR, source: MRMR) -> int:
     """Copy fitted attributes from ``source`` onto ``target``, preserving target's constructor params intact.
 
-    A cloned MRMR has its own constructor params + ``signature=None`` + no fitted state; we want to inherit
-    ``support_``, ``_engineered_recipes_``, ``_cat_fe_cache_``, ``ranking_``, etc. WITHOUT overwriting any
-    constructor params. Returns the number of attributes replayed.
+    A cloned MRMR has its own constructor params + ``signature=None`` + no fitted state; we want to inherit ``support_``, ``_engineered_recipes_``,
+    ``_cat_fe_cache_``, ``ranking_``, etc. WITHOUT overwriting any constructor params. Returns the number of attributes replayed.
     """
     global _MRMR_INIT_PARAM_NAMES
     if _MRMR_INIT_PARAM_NAMES is None:
         with _MRMR_IDENTITY_FP_LOCK:
             if _MRMR_INIT_PARAM_NAMES is None:
                 import inspect
-                # Use target.__class__ instead of the (TYPE_CHECKING-only) ``MRMR``
-                # symbol; both source and target are MRMR instances at runtime.
+                # Use target.__class__ instead of the (TYPE_CHECKING-only) ``MRMR`` symbol; both source and target are MRMR instances at runtime.
                 _MRMR_INIT_PARAM_NAMES = frozenset(p for p in inspect.signature(target.__class__.__init__).parameters if p != "self")
     # ``MRMR._FIT_CACHE[key]`` stores the LIVE first-fitted instance, so the cached source's fitted attributes are the canonical copy every future
     # replay reads. Any mutable fitted attribute that is merely shallow-assigned onto a replayed target is then SHARED with the cache entry, so an
@@ -772,10 +708,9 @@ def _replay_fitted_state(target: MRMR, source: MRMR) -> int:
     _WRITEABLE_PUBLIC_INDEX_ARRAYS = ("support_", "ranking_")
     _IMMUTABLE_SCALAR_TYPES = (bool, int, float, complex, str, bytes, type(None), frozenset)
     # Per-instance transient runtime state that must NEVER be copied from ``source`` onto ``target``:
-    # each instance's OWN lazily-created re-entrancy lock
-    # guards ITS OWN concurrent-fit() detection. Replaying the cached source's lock object here would
-    # alias the target's ``fit()`` wrapper (which already acquired the target's own, different, lock) to
-    # release a lock it never acquired - "release unlocked lock" RuntimeError on every cache-hit replay.
+    # each instance's OWN lazily-created re-entrancy lock guards ITS OWN concurrent-fit() detection. Replaying the cached source's lock object here would alias the
+    # target's ``fit()`` wrapper (which already acquired the target's own, different, lock) to release a lock it never acquired - "release unlocked lock" RuntimeError
+    # on every cache-hit replay.
     _TRANSIENT_INSTANCE_KEYS = frozenset({"_fit_reentrancy_lock_", "_pre_fit_ctor_params_snapshot_"})
     n_replayed = 0
     for k, v in source.__dict__.items():
@@ -815,9 +750,8 @@ def _replay_fitted_state(target: MRMR, source: MRMR) -> int:
 def _lazy_chunks(iterable, chunk_size: int):
     """Lazily yield successive ``chunk_size``-sized lists from ``iterable``.
 
-    Peak memory is O(chunk_size), not O(len(iterable)). Used by ``_run_fe_step``
-    to avoid materialising all O(k^2) feature pairs at once on wide datasets
-    (k=5000 features = 12.5M pairs, ~300 MB tuple-list before chunking).
+    Peak memory is O(chunk_size), not O(len(iterable)). Used by ``_run_fe_step`` to avoid materialising all O(k^2) feature pairs at once on wide datasets (k=5000
+    features = 12.5M pairs, ~300 MB tuple-list before chunking).
     """
     if chunk_size < 1:
         raise ValueError(f"_lazy_chunks: chunk_size must be >= 1, got {chunk_size}")

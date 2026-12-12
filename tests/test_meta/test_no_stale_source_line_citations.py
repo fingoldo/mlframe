@@ -7,13 +7,11 @@ The swallow-logging convention once wrote the emitting site into the message its
 Every such citation is a lie the moment anything above it moves - and something always does (a carve, an
 import re-order, a comment sweep). A repo-wide audit found 183 of 185 citations pointing at the wrong line,
 several off by hundreds of lines and a few past the end of their own file. The line number is also redundant:
-``logging`` already records the true module, function and line via the record's own metadata, and
-``exc_info=True`` carries the traceback.
+``logging`` already records the true module, function and line via the record's own metadata, and ``exc_info=True`` carries the traceback.
 
-This gate is SELF-VERIFYING rather than baselined: a citation is checked against the position of the line
-that emits it, so a correct citation passes by construction and no human judgement (or allowlist) is needed.
-Because every historical citation has been stripped, the gate is clean rather than a ratchet - the fix for a
-failure is to delete the ``<file>:<line>`` fragment, keeping the message text.
+This gate is SELF-VERIFYING rather than baselined: a citation is checked against the position of the line that emits it, so a correct citation passes by
+construction and no human judgement (or allowlist) is needed. Because every historical citation has been stripped, the gate is clean rather than a ratchet - the
+fix for a failure is to delete the ``<file>:<line>`` fragment, keeping the message text.
 """
 
 from __future__ import annotations

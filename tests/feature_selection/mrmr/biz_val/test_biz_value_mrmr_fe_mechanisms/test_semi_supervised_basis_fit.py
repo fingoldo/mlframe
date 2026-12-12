@@ -2,41 +2,30 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer80.py (per audit finding test_code_quality-16).
 
-Production setup: small labeled pool (200-1000 rows from a cold-start
-acquisition window) plus a much larger unlabeled pool (~2000-100000 rows
-from the same distribution). The current MRMR orth-poly FE family fits
-per-column basis preprocess params (z-score mean/std for hermite, min-max
-lo/hi for legendre/chebyshev, shift lo for laguerre) ON THE LABELED X ONLY.
-With ~200 labeled rows the per-column moment estimates carry meaningful
-sampling noise; downstream basis transforms `He_n(z)` / `T_n(z)` inherit
-that noise.
+Production setup: small labeled pool (200-1000 rows from a cold-start acquisition window) plus a much larger unlabeled pool (~2000-100000 rows from the same
+distribution). The current MRMR orth-poly FE family fits per-column basis preprocess params (z-score mean/std for hermite, min-max lo/hi for legendre/chebyshev,
+shift lo for laguerre) ON THE LABELED X ONLY. With ~200 labeled rows the per-column moment estimates carry meaningful sampling noise; downstream basis
+transforms `He_n(z)` / `T_n(z)` inherit that noise.
 
-Layer 80 (sibling module ``_semi_supervised_fe``) lets the caller invoke
-``fit_with_unlabeled(mrmr, X_labeled, y, X_unlabeled)`` -- the basis
-preprocess fits then consume the concatenated ``X_labeled + X_unlabeled``
-pool while MI scoring still consumes labeled y only. y is never read by
-the augmentation code path; leakage is impossible by construction.
+Layer 80 (sibling module ``_semi_supervised_fe``) lets the caller invoke ``fit_with_unlabeled(mrmr, X_labeled, y, X_unlabeled)`` -- the basis preprocess fits
+then consume the concatenated ``X_labeled + X_unlabeled`` pool while MI scoring still consumes labeled y only. y is never read by the augmentation code path;
+leakage is impossible by construction.
 
 Contracts pinned
 ----------------
 
-* TestBetterPreprocessParams: with 200 labeled + 2000 unlabeled, the
-  z-score mean/std fitted on the concatenated pool is closer to the true
-  population mean/std than the labeled-only baseline. Verified via
-  ``_evaluate_basis_column`` direct call so the test reads the actual
-  basis-fitted params and does not rely on internal MRMR state.
+* TestBetterPreprocessParams: with 200 labeled + 2000 unlabeled, the z-score mean/std fitted on the concatenated pool is closer to the true population mean/std
+  than the labeled-only baseline. Verified via ``_evaluate_basis_column`` direct call so the test reads the actual basis-fitted params and does not rely on
+  internal MRMR state.
 
-* TestDownstreamLift: on a small-labeled cold-start fixture, the
-  semi-supervised MRMR support_ feeds LogReg to a holdout AUC at least
-  0.02 above the labeled-only baseline AUC. End-to-end biz_value gate.
+* TestDownstreamLift: on a small-labeled cold-start fixture, the semi-supervised MRMR support_ feeds LogReg to a holdout AUC at least 0.02 above the
+  labeled-only baseline AUC. End-to-end biz_value gate.
 
-* TestNoLeakage: y is never inspected by the unlabeled-pool builder /
-  consumer. Verified by passing a shuffled-y semi-supervised fit and
-  asserting the engineered column VALUES match a non-shuffled fit.
+* TestNoLeakage: y is never inspected by the unlabeled-pool builder / consumer. Verified by passing a shuffled-y semi-supervised fit and asserting the
+  engineered column VALUES match a non-shuffled fit.
 
-* TestDefaultDisabledByteIdentical: master switch OFF leaves
-  ``fit_with_unlabeled`` equivalent to plain ``mrmr.fit`` (no
-  augmentation, no UserWarning when X_unlabeled is None).
+* TestDefaultDisabledByteIdentical: master switch OFF leaves ``fit_with_unlabeled`` equivalent to plain ``mrmr.fit`` (no augmentation, no UserWarning when
+  X_unlabeled is None).
 
 * TestPickleAndClone: ctor param survives ``clone()`` and pickle.
 
@@ -124,9 +113,8 @@ def _make_mrmr(**overrides):
 
 
 def _build_quadratic_with_unlabeled(seed: int, n_labeled: int, n_unlabeled: int):
-    """``y = sign(x1^2 - 1)`` on labeled rows; X_unlabeled drawn from the
-    same Gaussian population but with y NOT observed. Returns
-    ``(X_labeled, y_labeled, X_unlabeled)``.
+    """``y = sign(x1^2 - 1)`` on labeled rows; X_unlabeled drawn from the same Gaussian population but with y NOT observed. Returns ``(X_labeled, y_labeled,
+    X_unlabeled)``.
     """
     rng = np.random.default_rng(seed)
     x1_l = rng.standard_normal(n_labeled)
@@ -158,8 +146,7 @@ def _build_linear_with_unlabeled(seed: int, n_labeled: int, n_unlabeled: int):
     """
     rng = np.random.default_rng(seed)
     p = 8
-    # Both pools share the same population statistics; labeled is a small
-    # i.i.d. sample.
+    # Both pools share the same population statistics; labeled is a small i.i.d. sample.
     Xu = rng.standard_normal((n_unlabeled, p))
     Xl = rng.standard_normal((n_labeled, p))
     cols = [f"x{i}" for i in range(p)]
@@ -184,9 +171,8 @@ class TestBetterPreprocessParams:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_zscore_params_closer_to_truth_with_unlabeled(self, seed):
-        """Fit per-column z-score mean/std on labeled-only vs labeled +
-        unlabeled, then verify the concat-pool params land closer to the
-        TRUE population (mean=0, std=1) on average.
+        """Fit per-column z-score mean/std on labeled-only vs labeled + unlabeled, then verify the concat-pool params land closer to the TRUE population (mean=0, std=1) on
+        average.
         """
         from mlframe.feature_selection.filters.hermite_fe import (
             _preprocess_zscore,
@@ -202,18 +188,15 @@ class TestBetterPreprocessParams:
         _z_p, params_p = _preprocess_zscore(np.concatenate([x_l, x_u]))
         err_l = abs(params_l["mean"]) + abs(params_l["std"] - 1.0)
         err_p = abs(params_p["mean"]) + abs(params_p["std"] - 1.0)
-        # The concat-pool error should be smaller (more rows -> smaller
-        # sampling noise around the true 0/1).
+        # The concat-pool error should be smaller (more rows -> smaller sampling noise around the true 0/1).
         assert (
             err_p < err_l
         ), f"seed={seed}: concat-pool z-score params no closer to truth than labeled-only. labeled-only err={err_l:.4f}, concat err={err_p:.4f}"
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_basis_column_uses_pool_params(self, seed):
-        """Direct invocation of ``_evaluate_basis_column`` with
-        ``aux_for_fit`` should produce a different output array than the
-        labeled-only baseline when labeled stats deviate from concat-pool
-        stats (which they will at small n_labeled).
+        """Direct invocation of ``_evaluate_basis_column`` with ``aux_for_fit`` should produce a different output array than the labeled-only baseline when labeled stats
+        deviate from concat-pool stats (which they will at small n_labeled).
         """
         _, _evaluate_basis_column = _import_basis()
         rng = np.random.default_rng(seed)
@@ -226,9 +209,8 @@ class TestBetterPreprocessParams:
             2,
             aux_for_fit=x_u,
         )
-        # At n=200 the labeled-only mean/std differ from the concat-pool
-        # mean/std by a measurable amount, so the two He_2 outputs must
-        # differ. (Equality would mean the aux path silently did nothing.)
+        # At n=200 the labeled-only mean/std differ from the concat-pool mean/std by a measurable amount, so the two He_2 outputs must differ. (Equality would mean the
+        # aux path silently did nothing.)
         assert vals_labeled_only.shape == vals_with_aux.shape
         assert not np.allclose(
             vals_labeled_only, vals_with_aux
@@ -245,20 +227,13 @@ class TestDownstreamLift:
 
     @pytest.mark.parametrize("seed", (1, 7, 13))
     def test_semi_supervised_auc_at_or_above_labeled_only(self, seed):
-        """End-to-end: fit MRMR on 200 labeled rows with hybrid orth-poly
-        FE enabled, once with semi-supervised augmentation (2000 unlabeled
-        from same distribution), once without. The transform()-output
-        feeds LogReg; the semi-supervised path should NOT underperform
-        the labeled-only path on average. We use a strict
-        ``auc_semi >= auc_baseline`` gate per seed because the design
-        promises better-fitted basis params; on noisy small-labeled cold-
-        start data the LogReg lift across all seeds is uneven but
-        monotonicity (semi-supervised never WORSE) is the structural
-        property.
+        """End-to-end: fit MRMR on 200 labeled rows with hybrid orth-poly FE enabled, once with semi-supervised augmentation (2000 unlabeled from same distribution), once
+        without. The transform()-output feeds LogReg; the semi-supervised path should NOT underperform the labeled-only path on average. We use a strict ``auc_semi >=
+        auc_baseline`` gate per seed because the design promises better-fitted basis params; on noisy small-labeled cold-start data the LogReg lift across all seeds is
+        uneven but monotonicity (semi-supervised never WORSE) is the structural property.
         """
         fit_with_unlabeled, _, _, _ = _import_semi()
-        # Big holdout sampled from the same population so AUC is a real
-        # generalisation measure, not a memorisation artefact.
+        # Big holdout sampled from the same population so AUC is a real generalisation measure, not a memorisation artefact.
         X_l, y_l, X_u = _build_linear_with_unlabeled(
             seed,
             n_labeled=200,
@@ -305,9 +280,8 @@ class TestDownstreamLift:
 
         auc_baseline = _auc_after_mrmr(use_unlabeled=False)
         auc_semi = _auc_after_mrmr(use_unlabeled=True)
-        # Monotonicity gate: semi-supervised must not be measurably worse.
-        # Allow a small numerical tolerance because at n=200 the basis
-        # params are similar enough that AUC ties are common.
+        # Monotonicity gate: semi-supervised must not be measurably worse. Allow a small numerical tolerance because at n=200 the basis params are similar enough that AUC
+        # ties are common.
         assert auc_semi >= auc_baseline - 0.005, (
             f"seed={seed}: semi-supervised AUC {auc_semi:.3f} below "
             f"labeled-only baseline {auc_baseline:.3f} by more than 0.005; "
@@ -325,10 +299,7 @@ class TestNoLeakage:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_pool_builder_ignores_y_completely(self, seed):
-        """Build the unlabeled-pool mapping via the private helper and
-        verify nothing about y can have flowed in: the only inputs are
-        the two X frames.
-        """
+        """Build the unlabeled-pool mapping via the private helper and verify nothing about y can have flowed in: the only inputs are the two X frames."""
         from mlframe.feature_selection.filters._semi_supervised_fe import (
             _build_pool_mapping,
         )
@@ -341,8 +312,7 @@ class TestNoLeakage:
         pool = _build_pool_mapping(X_l, X_u)
         # Mapping covers every numeric column shared by both frames.
         assert set(pool.keys()) == set(X_l.columns), f"seed={seed}: pool keys {sorted(pool.keys())} != labeled cols {sorted(X_l.columns)}"
-        # Each entry holds exactly the finite UNLABELED values (no labeled
-        # rows, no y).
+        # Each entry holds exactly the finite UNLABELED values (no labeled rows, no y).
         for col in X_l.columns:
             expected = X_u[col].to_numpy()
             expected = expected[np.isfinite(expected)]
@@ -354,15 +324,11 @@ class TestNoLeakage:
 
     @pytest.mark.parametrize("seed", (1, 7, 13))
     def test_basis_values_independent_of_y(self, seed):
-        """Direct invocation of ``generate_univariate_basis_features`` inside
-        the unlabeled-pool context, then OUTSIDE the context with shuffled-y
-        having been "observed" elsewhere. The basis-fitting code path takes
-        ONLY ``X`` and the thread-local pool; y can NOT enter, so the
-        engineered VALUES must be byte-identical regardless of y's content.
+        """Direct invocation of ``generate_univariate_basis_features`` inside the unlabeled-pool context, then OUTSIDE the context with shuffled-y having been "observed"
+        elsewhere. The basis-fitting code path takes ONLY ``X`` and the thread-local pool; y can NOT enter, so the engineered VALUES must be byte-identical regardless
+        of y's content.
 
-        We verify by running the FE generator twice with the same (X, pool)
-        but in two contexts where any y-leakage would surface as a value
-        mismatch.
+        We verify by running the FE generator twice with the same (X, pool) but in two contexts where any y-leakage would surface as a value mismatch.
         """
         _, _, unlabeled_pool_active, _ = _import_semi()
         gen, _ = _import_basis()
@@ -380,8 +346,7 @@ class TestNoLeakage:
         # Run 1: pretend y is the real labels (irrelevant to FE path).
         with unlabeled_pool_active(pool):
             eng1 = gen(X_l, degrees=(2,), basis="hermite")
-        # Run 2: shuffle y wildly, then run the FE again with the same pool.
-        # The engineered output must be bit-equal: y plays no role here.
+        # Run 2: shuffle y wildly, then run the FE again with the same pool. The engineered output must be bit-equal: y plays no role here.
         rng = np.random.default_rng(seed + 999)
         _y_shuf = rng.permutation(y.to_numpy())
         with unlabeled_pool_active(pool):
@@ -403,10 +368,7 @@ class TestNoLeakage:
 
     @pytest.mark.parametrize("seed", (1, 7, 13))
     def test_pool_built_solely_from_X_unlabeled(self, seed):
-        """Static guarantee: ``_build_pool_mapping`` reads only the two X
-        frames; passing a totally different y has no effect on the resulting
-        pool dict.
-        """
+        """Static guarantee: ``_build_pool_mapping`` reads only the two X frames; passing a totally different y has no effect on the resulting pool dict."""
         from mlframe.feature_selection.filters._semi_supervised_fe import (
             _build_pool_mapping,
         )
@@ -416,8 +378,7 @@ class TestNoLeakage:
             n_labeled=200,
             n_unlabeled=500,
         )
-        # Pool depends only on (X_labeled, X_unlabeled); ``_build_pool_mapping``
-        # takes no y argument at all.
+        # Pool depends only on (X_labeled, X_unlabeled); ``_build_pool_mapping`` takes no y argument at all.
         import inspect
 
         sig = inspect.signature(_build_pool_mapping)
@@ -441,9 +402,8 @@ class TestDefaultDisabledByteIdentical:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_default_off_byte_identical_to_plain_fit(self, seed):
-        """fit_with_unlabeled on a default MRMR (fe_semi_supervised_enable
-        defaults to False) should produce a UserWarning if X_unlabeled is
-        passed AND fall back to the legacy fit path.
+        """fit_with_unlabeled on a default MRMR (fe_semi_supervised_enable defaults to False) should produce a UserWarning if X_unlabeled is passed AND fall back to the
+        legacy fit path.
         """
         fit_with_unlabeled, _, _, _ = _import_semi()
         X_l, y, X_u = _build_quadratic_with_unlabeled(
@@ -470,9 +430,7 @@ class TestDefaultDisabledByteIdentical:
 
     @pytest.mark.parametrize("seed", (1, 7))
     def test_enabled_no_unlabeled_no_warning(self, seed):
-        """fe_semi_supervised_enable=True but X_unlabeled=None: no warning,
-        and result matches plain fit (no augmentation occurred).
-        """
+        """fe_semi_supervised_enable=True but X_unlabeled=None: no warning, and result matches plain fit (no augmentation occurred)."""
         fit_with_unlabeled, _, _, _ = _import_semi()
         X_l, y, _ = _build_quadratic_with_unlabeled(
             seed,
@@ -492,10 +450,7 @@ class TestDefaultDisabledByteIdentical:
         ), f"seed={seed}: flag-on + X_unlabeled=None diverged from plain fit (no augmentation should have happened)"
 
     def test_thread_local_pool_empty_by_default(self):
-        """Outside ``unlabeled_pool_active``, ``get_unlabeled_pool``
-        returns None. Verifies the basis-fit consumer falls back to the
-        labeled-only path in the default case.
-        """
+        """Outside ``unlabeled_pool_active``, ``get_unlabeled_pool`` returns None. Verifies the basis-fit consumer falls back to the labeled-only path in the default case."""
         _, get_unlabeled_pool, _, _ = _import_semi()
         assert get_unlabeled_pool() is None, "thread-local pool should be None outside the context manager"
 

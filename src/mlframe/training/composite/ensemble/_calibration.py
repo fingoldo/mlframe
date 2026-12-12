@@ -51,8 +51,7 @@ class OutputCalibrator:
         if sigmoid_fit not in _VALID_SIGMOID_FITS:
             raise ValueError(f"OutputCalibrator: sigmoid_fit must be one of {_VALID_SIGMOID_FITS}; got {sigmoid_fit!r}.")
         self.method = method
-        # The method the caller asked for. A degenerate fit switches ``method`` to "linear" for that fit only; the next fit starts from
-        # this again (audit 35-F23).
+        # The method the caller asked for. A degenerate fit switches ``method`` to "linear" for that fit only; the next fit starts from this again (audit 35-F23).
         self._requested_method = method
         # "platt" = maximum-likelihood logistic fit (the correct Platt map, default since qual-16); "ols_logit" =
         # the legacy OLS-on-centred-logit map, kept opt-in for byte-identical replay of pre-qual-16 fits.
@@ -134,9 +133,8 @@ class OutputCalibrator:
     def _fit_linear(self, p: np.ndarray, t: np.ndarray, w: np.ndarray | None) -> None:
         """Fit an affine map t ~ a*p + b via weighted OLS, collapsing to the weighted target mean (a=0) if the fitted slope would be negative (a recalibration map must never invert the ensemble's ranking)."""
         a, b = _weighted_ols_1d(p, t, w)
-        # Keep the map monotone non-decreasing: a negative slope would invert the
-        # ensemble's ranking, which a recalibration map must never do. Collapse to
-        # the (constant) weighted mean of the target instead.
+        # Keep the map monotone non-decreasing: a negative slope would invert the ensemble's ranking, which a recalibration map must never do. Collapse to the (constant)
+        # weighted mean of the target instead.
         if a < 0.0:
             a = 0.0
             b = float(np.average(t, weights=w))
@@ -146,13 +144,10 @@ class OutputCalibrator:
         """Proper Platt scaling: fit ``(A, B)`` of ``sigmoid(A*z + B)`` by MINIMISING the weighted binomial
         cross-entropy of the [0,1]-normalised truth, the maximum-likelihood objective Platt scaling is defined by.
 
-        The legacy implementation (kept as ``_fit_sigmoid_ols_logit`` and reachable via
-        ``sigmoid_fit="ols_logit"`` for replay) regressed ``logit(t_norm)`` on ``z`` by ORDINARY least squares.
-        That is statistically wrong for a logistic link: the squared error on the clipped logit is dominated by
-        the near-asymptote clipping, so the fit barely improved on the raw blend (qual-15: 8/8-seed losses to raw
-        at small OOF). The MLE objective here weights each row by the logistic likelihood and recovers the true
-        slope/offset; it beats the OLS-logit map on honest holdout in every measured cell (bench
-        ``bench_sigmoid_platt_vs_ols_logit.py``)."""
+        The legacy implementation (kept as ``_fit_sigmoid_ols_logit`` and reachable via ``sigmoid_fit="ols_logit"`` for replay) regressed ``logit(t_norm)`` on ``z`` by
+        ORDINARY least squares. That is statistically wrong for a logistic link: the squared error on the clipped logit is dominated by the near-asymptote clipping, so
+        the fit barely improved on the raw blend (qual-15: 8/8-seed losses to raw at small OOF). The MLE objective here weights each row by the logistic likelihood and
+        recovers the true slope/offset; it beats the OLS-logit map on honest holdout in every measured cell (bench ``bench_sigmoid_platt_vs_ols_logit.py``)."""
         pmin = float(p.min())
         pspan = float(p.max() - p.min())
         if pspan <= 0.0:
@@ -183,9 +178,8 @@ class OutputCalibrator:
         pmin: float, pspan: float, w: np.ndarray | None,
     ) -> None:
         """Legacy Platt-style fit: OLS-regress the clipped logit of normalised t on normalised p; kept opt-in (``sigmoid_fit="ols_logit"``) only for byte-identical replay of pre-qual-16 pickles, not statistically correct (see MLE-based ``_fit_sigmoid``)."""
-        # bench-attempt-rejected (qual-16): OLS-on-centred-logit is NOT a Platt fit; it lost 8/8 seeds to the MLE
-        # Platt map (and to the raw blend at small OOF) on bench_sigmoid_platt_vs_ols_logit.py. Kept opt-in via
-        # ``sigmoid_fit="ols_logit"`` for byte-identical replay of pre-qual-16 pickles (REJECTED != DELETED).
+        # bench-attempt-rejected (qual-16): OLS-on-centred-logit is NOT a Platt fit; it lost 8/8 seeds to the MLE Platt map (and to the raw blend at small OOF) on
+        # bench_sigmoid_platt_vs_ols_logit.py. Kept opt-in via ``sigmoid_fit="ols_logit"`` for byte-identical replay of pre-qual-16 pickles (REJECTED != DELETED).
         tn = np.clip((t - lo) / tspan, 1e-4, 1.0 - 1e-4)
         link = np.log(tn / (1.0 - tn))
         A, B = _weighted_ols_1d(z, link, w)
@@ -203,9 +197,8 @@ class OutputCalibrator:
             raise RuntimeError("OutputCalibrator.predict: not fitted.")
         p = np.asarray(raw_pred, dtype=np.float64).reshape(-1)
         if self.method == "isotonic":
-            # sklearn's IsotonicRegression.predict rejects NaN/inf, so map only the
-            # finite rows and pass non-finite raw preds straight through unchanged
-            # (a single bad row must not raise nor corrupt to an edge constant).
+            # sklearn's IsotonicRegression.predict rejects NaN/inf, so map only the finite rows and pass non-finite raw preds straight through unchanged (a single bad row
+            # must not raise nor corrupt to an edge constant).
             bad = ~np.isfinite(p)
             out = p.astype(np.float64, copy=True)
             good = ~bad
@@ -251,9 +244,8 @@ def _platt_mle_1d(
 ) -> tuple[float, float]:
     """Maximum-likelihood Platt fit of ``sigmoid(A*z + B)`` to a [0,1] binomial response ``t01``.
 
-    Minimises the weighted binomial cross-entropy ``-sum_i w_i [t_i log s_i + (1-t_i) log(1-s_i)]`` with
-    ``s_i = sigmoid(A z_i + B)`` -- the objective Platt scaling is defined by, as opposed to the OLS-on-logit
-    surrogate the legacy map used. Newton iterations on the 2-parameter problem (well-conditioned, converges in a
+    Minimises the weighted binomial cross-entropy ``-sum_i w_i [t_i log s_i + (1-t_i) log(1-s_i)]`` with ``s_i = sigmoid(A z_i + B)`` -- the objective Platt scaling
+    is defined by, as opposed to the OLS-on-logit surrogate the legacy map used. Newton iterations on the 2-parameter problem (well-conditioned, converges in a
     handful of steps); returns ``(A, B)`` and falls back to the moment-matching OLS-logit slope if Newton stalls.
     """
     n = z.shape[0]

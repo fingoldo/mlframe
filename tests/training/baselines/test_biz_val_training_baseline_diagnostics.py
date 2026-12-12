@@ -1,9 +1,8 @@
 """biz_val tests for ``BaselineDiagnostics`` (training/baseline_diagnostics.py).
 
 Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test":
-each test asserts a SYNTHETIC measurable WIN that locks in the
-diagnostic's ability to surface dominant features, detect dummy
-overruns, and produce ablation rankings that match ground truth.
+each test asserts a SYNTHETIC measurable WIN that locks in the diagnostic's ability to surface dominant features, detect dummy overruns, and produce ablation
+rankings that match ground truth.
 
 Naming: ``test_biz_val_baseline_diagnostics_<parameter>_<scenario>``.
 """
@@ -23,8 +22,7 @@ warnings.filterwarnings("ignore")
 
 
 def _dominant_one_target(n=2000, seed=42):
-    """One feature dominates: ``y = 5*x_dominant + 0.5*x_other + noise``.
-    Ablation should identify ``x_dominant`` as the top contributor."""
+    """One feature dominates: ``y = 5*x_dominant + 0.5*x_other + noise``. Ablation should identify ``x_dominant`` as the top contributor."""
     rng = np.random.default_rng(seed)
     x_dominant = rng.normal(size=n)
     x_other = rng.normal(size=n)
@@ -64,9 +62,7 @@ def _make_config(**overrides):
 
 
 def test_biz_val_baseline_diagnostics_ablation_finds_dominant_feature():
-    """On a target with one feature explaining most variance, the
-    ablation rank-1 entry must be that feature. Catches regressions
-    in the per-feature ablation loop."""
+    """On a target with one feature explaining most variance, the ablation rank-1 entry must be that feature. Catches regressions in the per-feature ablation loop."""
     pytest.importorskip("lightgbm")
     from mlframe.training.baselines.diagnostics import BaselineDiagnostics
 
@@ -91,8 +87,7 @@ def test_biz_val_baseline_diagnostics_ablation_finds_dominant_feature():
 
 
 def test_biz_val_baseline_diagnostics_dominant_features_finds_signal():
-    """``report.dominant_features`` must list features in the same
-    rank order as ablation. The dominant feature must be #1."""
+    """``report.dominant_features`` must list features in the same rank order as ablation. The dominant feature must be #1."""
     pytest.importorskip("lightgbm")
     from mlframe.training.baselines.diagnostics import BaselineDiagnostics
 
@@ -130,11 +125,9 @@ def _run_dom_and_wall(n_estimators, df, feature_cols, cat_features, target_type,
         random_state=seed,
     )
     diag = BaselineDiagnostics(cfg)
-    # process_time (this process's own CPU time, immune to other processes stealing cycles on a
-    # shared/contended CI runner), not perf_counter (wall-clock) -- a before/after speed-RATIO test
-    # comparing two in-process runs needs a measure that doesn't invert when an unrelated concurrent
-    # job on the same shared 2-vCPU runner happens to preempt one of the two runs but not the other
-    # (observed live: CI measured 0.49x -- SLOWER, the opposite direction -- against a documented
+    # process_time (this process's own CPU time, immune to other processes stealing cycles on a shared/contended CI runner), not perf_counter (wall-clock) -- a
+    # before/after speed-RATIO test comparing two in-process runs needs a measure that doesn't invert when an unrelated concurrent job on the same shared 2-vCPU
+    # runner happens to preempt one of the two runs but not the other (observed live: CI measured 0.49x -- SLOWER, the opposite direction -- against a documented
     # 1.78-1.825x local measurement).
     t0 = time.process_time()
     report = diag.fit_and_report(
@@ -151,12 +144,10 @@ def _run_dom_and_wall(n_estimators, df, feature_cols, cat_features, target_type,
 
 
 def test_biz_val_baseline_diagnostics_n_estimators_100_preserves_dominant_verdict():
-    """The ablation n_estimators flip 200->100 MUST keep the dominant-feature
-    verdict identical and the default config must already be 100.
+    """The ablation n_estimators flip 200->100 MUST keep the dominant-feature verdict identical and the default config must already be 100.
 
-    bench _benchmarks/bench_ablation_n_estimators_provisioning.py: 6 scenarios x 3 seeds,
-    dominant feature IDENTICAL on 18/18 cells at n_estimators 100 vs 200. This pins the
-    verdict half of the flip on the linear-dominant canonical scenario across seeds.
+    bench _benchmarks/bench_ablation_n_estimators_provisioning.py: 6 scenarios x 3 seeds, dominant feature IDENTICAL on 18/18 cells at n_estimators 100 vs 200. This
+    pins the verdict half of the flip on the linear-dominant canonical scenario across seeds.
     """
     pytest.importorskip("lightgbm")
     from mlframe.training.configs import BaselineDiagnosticsConfig
@@ -180,15 +171,12 @@ def test_biz_val_baseline_diagnostics_n_estimators_100_preserves_dominant_verdic
 
 
 @pytest.mark.timeout(1800)  # repeated timed LightGBM fits (3x-repeat wall-clock stability loop) legitimately
-# take several minutes under CI shard contention -- confirmed clean at 1800s, timed out at the tighter 300s
-# default under load.
+# take several minutes under CI shard contention -- confirmed clean at 1800s, timed out at the tighter 300s default under load.
 def test_biz_val_baseline_diagnostics_n_estimators_100_is_faster():
-    """The 200->100 flip must deliver a real ablation wall win. bench measured
-    ~1.825x (4k synthetic) / 1.78x (200k+sample_n=50k). Floor 1.15x (relaxed under xdist
-    contention, never below 1.0x) absorbs timer noise + CI contention while still catching
-    a regression that silently restores the 200-estimator cost. A fully-relaxed floor still
-    can't survive a genuinely REVERSED ratio (100 measuring slower than 200) -- skip outright
-    when host contention is detected rather than flake red on an unmeasurable ratio.
+    """The 200->100 flip must deliver a real ablation wall win. bench measured ~1.825x (4k synthetic) / 1.78x (200k+sample_n=50k). Floor 1.15x (relaxed under xdist
+    contention, never below 1.0x) absorbs timer noise + CI contention while still catching a regression that silently restores the 200-estimator cost. A
+    fully-relaxed floor still can't survive a genuinely REVERSED ratio (100 measuring slower than 200) -- skip outright when host contention is detected rather than
+    flake red on an unmeasurable ratio.
     """
     pytest.importorskip("lightgbm")
     skip_if_host_contended("n_estimators speedup ratio is unmeasurable under detected host contention")
@@ -203,10 +191,8 @@ def test_biz_val_baseline_diagnostics_n_estimators_100_is_faster():
     # Warm LightGBM / numba so the first fit's cold cost doesn't skew the ratio.
     _run_dom_and_wall(100, df, feature_cols, [], "regression", 0)
 
-    # best-of-3 (min) per side, not single-shot: a one-off timing under CI's full-matrix contention
-    # (~20 parallel pytest shards) produced a false failure (measured 1.13x vs the 1.15x floor); taking
-    # the min across repeats filters transient scheduler noise while a genuine regression still loses
-    # on every repeat.
+    # best-of-3 (min) per side, not single-shot: a one-off timing under CI's full-matrix contention (~20 parallel pytest shards) produced a false failure (measured
+    # 1.13x vs the 1.15x floor); taking the min across repeats filters transient scheduler noise while a genuine regression still loses on every repeat.
     wall_200 = min(_run_dom_and_wall(200, df, feature_cols, [], "regression", 0)[1] for _ in range(3))
     wall_100 = min(_run_dom_and_wall(100, df, feature_cols, [], "regression", 0)[1] for _ in range(3))
     speedup = wall_200 / wall_100 if wall_100 > 0 else 0.0
@@ -221,9 +207,8 @@ def test_biz_val_baseline_diagnostics_n_estimators_100_is_faster():
 
 @pytest.mark.hang_guard
 def test_biz_val_baseline_diagnostics_sample_n_caps_runtime():
-    """``sample_n=500`` must cap the rows the diagnostic models are fitted on at 500 of a 50_000-row
-    dataset. The sample_n parameter is the headline speedup: without it, fitting LightGBM on 50k rows
-    would dominate the diagnostic cost. The deterministic work counter is the sampled-row count."""
+    """``sample_n=500`` must cap the rows the diagnostic models are fitted on at 500 of a 50_000-row dataset. The sample_n parameter is the headline speedup: without
+    it, fitting LightGBM on 50k rows would dominate the diagnostic cost. The deterministic work counter is the sampled-row count."""
     pytest.importorskip("lightgbm")
     from mlframe.training.baselines.diagnostics import BaselineDiagnostics
 
@@ -261,10 +246,8 @@ def test_biz_val_baseline_diagnostics_sample_n_caps_runtime():
 
 
 def test_biz_val_baseline_diagnostics_disabled_returns_quickly():
-    """``enabled=False`` must short-circuit ``fit_and_report`` so it
-    doesn't fit any model. Runtime must be < 1s even on a large
-    dataframe. Catches regressions where someone forgets to honor
-    the gate."""
+    """``enabled=False`` must short-circuit ``fit_and_report`` so it doesn't fit any model. Runtime must be < 1s even on a large dataframe. Catches regressions where
+    someone forgets to honor the gate."""
     pytest.importorskip("lightgbm")
     from mlframe.training.baselines.diagnostics import BaselineDiagnostics
 
@@ -298,9 +281,7 @@ def test_biz_val_baseline_diagnostics_disabled_returns_quickly():
 
 
 def test_biz_val_baseline_diagnostics_report_has_init_score_field():
-    """Report object must expose an attribute related to the init-
-    score / dummy baseline check (the headline diagnostic). Catches
-    regressions in the report schema."""
+    """Report object must expose an attribute related to the init-score / dummy baseline check (the headline diagnostic). Catches regressions in the report schema."""
     pytest.importorskip("lightgbm")
     from mlframe.training.baselines.diagnostics import BaselineDiagnostics
 

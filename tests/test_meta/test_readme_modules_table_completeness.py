@@ -1,9 +1,7 @@
-"""X_OSS_HYGIENE_PACKAGING-3 regression test: README.md's Modules table must list every real,
-substantial top-level mlframe subpackage.
+"""X_OSS_HYGIENE_PACKAGING-3 regression test: README.md's Modules table must list every real, substantial top-level mlframe subpackage.
 
-Pre-fix, ``mlframe.competition`` (~3956 LOC) and ``mlframe.data_valuation`` (~1372 LOC) had no row in
-the table despite being real, documented subpackages. Generalized beyond just those two names so future
-subpackage additions get the same drift check, not just a one-off regex pin.
+Pre-fix, ``mlframe.competition`` (~3956 LOC) and ``mlframe.data_valuation`` (~1372 LOC) had no row in the table despite being real, documented subpackages.
+Generalized beyond just those two names so future subpackage additions get the same drift check, not just a one-off regex pin.
 """
 
 from __future__ import annotations

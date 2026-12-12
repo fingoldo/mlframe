@@ -1,8 +1,7 @@
 """
 Tests for mlframe automl training functions.
 
-Tests cover AutoGluon and LightAutoML (LAMA) model training,
-including error handling, parameter validation, and suite functions.
+Tests cover AutoGluon and LightAutoML (LAMA) model training, including error handling, parameter validation, and suite functions.
 """
 
 import pytest
@@ -22,15 +21,11 @@ from mlframe.training.configs import AutoMLConfig
 
 @pytest.fixture
 def _automl_module_snapshot(request):
-    """Snapshot+restore ``mlframe.training.automl.__dict__`` for tests that
-    ``importlib.reload`` it under a stubbed-autogluon ``sys.modules`` patch.
+    """Snapshot+restore ``mlframe.training.automl.__dict__`` for tests that ``importlib.reload`` it under a stubbed-autogluon ``sys.modules`` patch.
 
-    The reload mutates the module IN PLACE so every other test holding a
-    file-level ``from mlframe.training.automl import ...`` reference keeps
-    pointing at the SAME module object, but its function/class attributes
-    get rebound. The snapshot+restore returns the module to its original
-    bindings at teardown so cross-test pollution is contained. Per the
-    test-pollution rule in CLAUDE.md.
+    The reload mutates the module IN PLACE so every other test holding a file-level ``from mlframe.training.automl import ...`` reference keeps pointing at the SAME
+    module object, but its function/class attributes get rebound. The snapshot+restore returns the module to its original bindings at teardown so cross-test
+    pollution is contained. Per the test-pollution rule in CLAUDE.md.
     """
     import sys
 

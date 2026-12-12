@@ -1,15 +1,11 @@
 """``MRMR._fit_impl`` main fit body for ``mlframe.feature_selection.filters.mrmr``.
 
-Split out of ``mrmr.py`` to keep the parent below the 1k-line monolith
-threshold. ``_fit_impl`` is bound back onto the ``MRMR`` class at the
-parent's module bottom, so call sites that invoke ``self._fit_impl(...)``
-continue to work unchanged.
+Split out of ``mrmr.py`` to keep the parent below the 1k-line monolith threshold. ``_fit_impl`` is bound back onto the ``MRMR`` class at the parent's module
+bottom, so call sites that invoke ``self._fit_impl(...)`` continue to work unchanged.
 
-Heavy lifting: signature/cache key build, content-hash short-circuit,
-sub-sample loop, FE-step orchestration, MI ranking and the per-fold
-selection. Many helpers (logger, signature hashing, target coercion)
-live in the parent and are imported lazily inside this body to avoid the
-``mrmr -> _mrmr_fit_impl -> mrmr`` import cycle.
+Heavy lifting: signature/cache key build, content-hash short-circuit, sub-sample loop, FE-step orchestration, MI ranking and the per-fold selection. Many
+helpers (logger, signature hashing, target coercion) live in the parent and are imported lazily inside this body to avoid the ``mrmr -> _mrmr_fit_impl -> mrmr``
+import cycle.
 """
 
 from __future__ import annotations
@@ -25,9 +21,8 @@ from mlframe.utils.log_throttle import log_throttle  # noqa: F401 - kept as a fa
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
-# _pgn_raw_budget re-exported from the ``_assign_support`` sub-split (Tier F) for backward-compat
-# direct imports (e.g. tests/feature_selection/filters/test_mrmr_pgn_engineered_budget.py) that
-# import it from this module's own namespace.
+# _pgn_raw_budget re-exported from the ``_assign_support`` sub-split (Tier F) for backward-compat direct imports (e.g.
+# tests/feature_selection/filters/test_mrmr_pgn_engineered_budget.py) that import it from this module's own namespace.
 from ._assign_support import _pgn_raw_budget  # noqa: F401 - re-exported facade name, imported directly by tests/test_mrmr_pgn_engineered_budget.py
 
 # Above this many bytes of nullable-column data, densify masked columns one-per-``assign`` instead of all at once

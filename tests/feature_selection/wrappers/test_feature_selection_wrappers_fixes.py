@@ -1,8 +1,7 @@
 """Regression tests for audits/full_audit_2026-07-21/feature_selection_wrappers.md findings W1-W9.
 
-P3's promised meta-validator (SearchConfig/FIConfig/RobustnessConfig field defaults must match
-RFECV.__init__'s flat defaults) is included here too, closing the "no validator exists anywhere"
-gap W4 flagged in _configs.py's own docstring claim.
+P3's promised meta-validator (SearchConfig/FIConfig/RobustnessConfig field defaults must match RFECV.__init__'s flat defaults) is included here too, closing the
+"no validator exists anywhere" gap W4 flagged in _configs.py's own docstring claim.
 """
 
 from __future__ import annotations
@@ -17,13 +16,10 @@ import pandas as pd
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -76,8 +72,7 @@ def test_w2_aggregate_tree_run_weights_change_the_ranking():
     """W2 aggregate tree run weights change the ranking."""
     from mlframe.feature_selection.wrappers._helpers_importance_agg import aggregate_tree
 
-    # Feature "a": high importance in an EARLY run, near-zero in later runs.
-    # Feature "b": steady mid-level importance across all runs.
+    # Feature "a": high importance in an EARLY run, near-zero in later runs. Feature "b": steady mid-level importance across all runs.
     feature_importances = {
         "run1": {"a": 10.0, "b": 2.0},
         "run2": {"a": 0.1, "b": 2.1},
@@ -221,10 +216,9 @@ def test_w4_fi_config_votes_aggregation_default_matches_rfecv_init():
 
 
 def test_p3_config_defaults_match_rfecv_init_for_every_shared_field():
-    """The validator rfecv/_configs.py's own module docstring promises but never implemented.
-    Enumerates SearchConfig/FIConfig/RobustnessConfig fields and asserts each default equals
-    inspect.signature(RFECV.__init__)'s matching parameter default -- prevents recurrence of
-    W4-style drift for any future knob, not just votes_aggregation_method."""
+    """The validator rfecv/_configs.py's own module docstring promises but never implemented. Enumerates SearchConfig/FIConfig/RobustnessConfig fields and asserts each
+    default equals inspect.signature(RFECV.__init__)'s matching parameter default -- prevents recurrence of W4-style drift for any future knob, not just
+    votes_aggregation_method."""
     import inspect
 
     from mlframe.feature_selection.wrappers.rfecv import RFECV

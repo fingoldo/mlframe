@@ -1,22 +1,17 @@
 """Benchmark: stratified vs random MI sampling on heavy-tail targets.
 
-Demonstrates the variance reduction stratified-quantile sampling
-delivers on heavy-tail y. Generates a synthetic mixture: 99% of
-rows are ``N(0, 1)`` bulk, 1% are ``N(0, 20)`` tail. A feature
-``x_tail`` is highly informative ONLY in the tail rows; a feature
-``x_bulk`` is informative ONLY in the bulk. Random sampling of
-``mi_sample_n`` rows can miss most of the tail, producing wildly
-varying MI(y, x_tail) estimates run-to-run. Stratified-quantile
-sampling guarantees per-bin coverage so MI estimates stabilise.
+Demonstrates the variance reduction stratified-quantile sampling delivers on heavy-tail y. Generates a synthetic mixture: 99% of rows are ``N(0, 1)`` bulk, 1%
+are ``N(0, 20)`` tail. A feature ``x_tail`` is highly informative ONLY in the tail rows; a feature ``x_bulk`` is informative ONLY in the bulk. Random sampling
+of ``mi_sample_n`` rows can miss most of the tail, producing wildly varying MI(y, x_tail) estimates run-to-run. Stratified-quantile sampling guarantees per-bin
+coverage so MI estimates stabilise.
 
 Usage::
 
     python -m mlframe.benchmarks.stratified_mi_benchmark
     python -m mlframe.benchmarks.stratified_mi_benchmark --reps 30
 
-Outputs a per-strategy mean / std / coefficient-of-variation table
-and a verdict: stratified is reliable when CV < 5%, random
-typically lands at CV > 20% on this workload.
+Outputs a per-strategy mean / std / coefficient-of-variation table and a verdict: stratified is reliable when CV < 5%, random typically lands at CV > 20% on
+this workload.
 """
 from __future__ import annotations
 

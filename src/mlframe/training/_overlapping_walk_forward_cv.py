@@ -1,13 +1,11 @@
 """Overlapping-window walk-forward CV + a CV-stability-across-seeds diagnostic.
 
-``GroupTimeSeriesSplit`` (feature_selection/wrappers/rfecv) already covers gapped forward-chaining CV with an
-EXPANDING train window. G-Research-crypto-forecasting's writeup uses a different, complementary shape: FIXED-
-length train windows that overlap and step forward by less than the window length (more folds, lower fold-to-
-fold variance than non-overlapping windows, at the cost of correlated folds) plus a train/test gap ("embargo")
-to avoid near-boundary leakage. This module adds that fixed-window-overlap splitter, and a companion
-diagnostic (``cv_stability_check``) that reruns CV across several seeds/hyperparameter values and flags a
-metric curve as untrustworthy when it is not reasonably smooth/monotonic -- catching hyperparameter decisions
-made on noise before they're acted on.
+``GroupTimeSeriesSplit`` (feature_selection/wrappers/rfecv) already covers gapped forward-chaining CV with an EXPANDING train window.
+G-Research-crypto-forecasting's writeup uses a different, complementary shape: FIXED-length train windows that overlap and step forward by less than the window
+length (more folds, lower fold-to-fold variance than non-overlapping windows, at the cost of correlated folds) plus a train/test gap ("embargo") to avoid
+near-boundary leakage. This module adds that fixed-window-overlap splitter, and a companion diagnostic (``cv_stability_check``) that reruns CV across several
+seeds/hyperparameter values and flags a metric curve as untrustworthy when it is not reasonably smooth/monotonic -- catching hyperparameter decisions made on
+noise before they're acted on.
 """
 from __future__ import annotations
 
@@ -57,9 +55,8 @@ class OverlappingWalkForwardCV:
         How far the train window start advances between consecutive folds; ``step < window_length`` makes
         folds overlap (lower fold-to-fold variance, more folds, correlated folds -- the writeup's tradeoff).
     gap
-        Number of samples excluded between the end of the train window and the start of the test window
-        ("embargo"), guarding against near-boundary leakage (e.g. autocorrelated/overlapping-label data). Also
-        acts as the FLOOR gap when ``adaptive_gap`` is enabled -- the adaptive scheduler only ever widens it.
+        Number of samples excluded between the end of the train window and the start of the test window ("embargo"), guarding against near-boundary leakage (e.g.
+        autocorrelated/overlapping-label data). Also acts as the FLOOR gap when ``adaptive_gap`` is enabled -- the adaptive scheduler only ever widens it.
     test_length
         Number of samples in each test fold, immediately after the gap.
     adaptive_gap
@@ -73,9 +70,8 @@ class OverlappingWalkForwardCV:
     autocorr_threshold
         A lag's |autocorr| at or above this value is treated as meaningful residual leakage risk.
     max_extra_gap
-        Optional hard cap on how far the adaptive scheduler may widen the gap above ``gap`` (``None`` = uncapped,
-        bounded only by ``max(autocorr_lags)``); guards against a pathological near-unit-root window eating the
-        whole window budget.
+        Optional hard cap on how far the adaptive scheduler may widen the gap above ``gap`` (``None`` = uncapped, bounded only by ``max(autocorr_lags)``); guards
+        against a pathological near-unit-root window eating the whole window budget.
     """
 
     def __init__(
@@ -168,27 +164,23 @@ def cv_stability_check(
         One sequence of metric values per seed/repeat, all evaluated at the SAME ordered hyperparameter grid
         (e.g. ``metric_curves[seed_idx][hp_idx]``). At least ``min_seeds`` curves are required.
     max_sign_change_ratio
-        Sign changes of the curve's FIRST difference, divided by the number of NON-ZERO first differences,
-        above this threshold marks that seed's curve as jagged/non-smooth (chasing noise rather than a real
-        trend). The denominator matters: on a curve with flat segments it is smaller than the curve's length,
-        so a threshold set against "divided by its length" -- which is what this entry used to say, describing
-        a second-difference statistic the code never computed -- is systematically too permissive.
+        Sign changes of the curve's FIRST difference, divided by the number of NON-ZERO first differences, above this threshold marks that seed's curve as
+        jagged/non-smooth (chasing noise rather than a real trend). The denominator matters: on a curve with flat segments it is smaller than the curve's length, so a
+        threshold set against "divided by its length" -- which is what this entry used to say, describing a second-difference statistic the code never computed -- is
+        systematically too permissive.
     min_seeds
         Minimum number of seed curves required to assess cross-seed agreement.
     maximize
-        ``True`` for a metric where higher is better (AUC, correlation, accuracy, the default); ``False`` for
-        a loss (RMSE, log-loss) where lower is better -- mirrors ``select_best_iteration_by_aggregate_cv``'s
-        own ``maximize`` convention in the same package. Without this, "agreement" was always measured
-        against ``argmax``, so a loss-type curve's cross-seed check silently agreed on the WORST
-        hyperparameter with high confidence.
+        ``True`` for a metric where higher is better (AUC, correlation, accuracy, the default); ``False`` for a loss (RMSE, log-loss) where lower is better -- mirrors
+        ``select_best_iteration_by_aggregate_cv``'s own ``maximize`` convention in the same package. Without this, "agreement" was always measured against ``argmax``,
+        so a loss-type curve's cross-seed check silently agreed on the WORST hyperparameter with high confidence.
 
     Returns
     -------
     dict
-        ``mean_curve`` (elementwise mean across seeds), ``jagged_seed_fraction`` (fraction of seed curves
-        flagged jagged), ``cross_seed_argmax_agreement`` (fraction of seed curves whose own argmax lands
-        within +-1 grid position of the seed-averaged curve's argmax), ``stable`` (bool: low jaggedness AND
-        high cross-seed argmax agreement -- safe to act on the mean curve's optimum).
+        ``mean_curve`` (elementwise mean across seeds), ``jagged_seed_fraction`` (fraction of seed curves flagged jagged), ``cross_seed_argmax_agreement`` (fraction of
+        seed curves whose own argmax lands within +-1 grid position of the seed-averaged curve's argmax), ``stable`` (bool: low jaggedness AND high cross-seed argmax
+        agreement -- safe to act on the mean curve's optimum).
     """
     curves = np.asarray(metric_curves, dtype=np.float64)
     if curves.ndim != 2 or curves.shape[0] < min_seeds:

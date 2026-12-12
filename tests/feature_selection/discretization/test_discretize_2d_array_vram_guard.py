@@ -1,16 +1,13 @@
 """Regression test for the VRAM safety gate in ``discretize_2d_array``'s CUDA dispatch.
 
-Same bug class as the ``batch_pair_mi_gpu`` fix (2026-07-10 wellbore production run): the CUDA path
-(``discretize_2d_array_cuda``) uploads the WHOLE input array unconditionally (``d_arr = cp.asarray(arr)``),
-then ``cp.percentile`` needs a comparably-sized internal sort/partition scratch buffer on top -- at
-production scale (millions of rows) this can consume a small card's entire VRAM. This dispatch site is
-reached from ``categorize_dataset`` (MRMR.fit's discretization step), which per a real 2.4M-row production
-trace runs BEFORE the pair-MI stage and left a trivial 4-byte allocation OOMing moments later -- strong
-evidence VRAM was already near-exhausted by this exact upload.
+Same bug class as the ``batch_pair_mi_gpu`` fix (2026-07-10 wellbore production run): the CUDA path (``discretize_2d_array_cuda``) uploads the WHOLE input array
+unconditionally (``d_arr = cp.asarray(arr)``), then ``cp.percentile`` needs a comparably-sized internal sort/partition scratch buffer on top -- at production
+scale (millions of rows) this can consume a small card's entire VRAM. This dispatch site is reached from ``categorize_dataset`` (MRMR.fit's discretization
+step), which per a real 2.4M-row production trace runs BEFORE the pair-MI stage and left a trivial 4-byte allocation OOMing moments later -- strong evidence
+VRAM was already near-exhausted by this exact upload.
 
-Pins the fix: ``discretize_2d_array`` must consult ``_fe_gpu_vram.fe_gpu_has_vram_cushion`` before ever
-calling ``discretize_2d_array_cuda``, and fall back to the CPU prange path when the upload would not
-safely fit -- mirroring every other GPU-FE dispatch site's guard.
+Pins the fix: ``discretize_2d_array`` must consult ``_fe_gpu_vram.fe_gpu_has_vram_cushion`` before ever calling ``discretize_2d_array_cuda``, and fall back to
+the CPU prange path when the upload would not safely fit -- mirroring every other GPU-FE dispatch site's guard.
 """
 
 from __future__ import annotations
@@ -38,18 +35,16 @@ def _big_enough_array():
 
 @pytest.fixture(autouse=True)
 def _no_ambient_gpu_disable(monkeypatch):
-    """Immunize this file's fully-mocked dispatch tests against the host/CI runner's ambient
-    ``CUDA_VISIBLE_DEVICES``/``MLFRAME_DISABLE_GPU`` -- see the identical fixture in
-    ``test_batch_pair_mi_gpu_vram_guard.py`` for the full root-cause writeup (``gpu_globally_disabled()``
-    silently overrides every mock in this file whenever the ambient env carries the off-switch)."""
+    """Immunize this file's fully-mocked dispatch tests against the host/CI runner's ambient ``CUDA_VISIBLE_DEVICES``/``MLFRAME_DISABLE_GPU`` -- see the identical
+    fixture in ``test_batch_pair_mi_gpu_vram_guard.py`` for the full root-cause writeup (``gpu_globally_disabled()`` silently overrides every mock in this file
+    whenever the ambient env carries the off-switch)."""
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     monkeypatch.delenv("MLFRAME_DISABLE_GPU", raising=False)
 
 
 def test_cuda_path_skipped_when_vram_insufficient(monkeypatch, caplog):
-    """When the full-upload VRAM guard rejects, the row-chunked GPU path is tried next (see
-    ``test_discretize_2d_array_row_chunked.py``); this test isolates just the full-upload REJECT ->
-    detailed-log behavior by also stubbing the row-chunked path to a fast no-op."""
+    """When the full-upload VRAM guard rejects, the row-chunked GPU path is tried next (see ``test_discretize_2d_array_row_chunked.py``); this test isolates just the
+    full-upload REJECT -> detailed-log behavior by also stubbing the row-chunked path to a fast no-op."""
     arr = _big_enough_array()
 
     monkeypatch.setattr(disc_mod._DISCRETIZE_SPEC, "choose", lambda **kw: "cuda")

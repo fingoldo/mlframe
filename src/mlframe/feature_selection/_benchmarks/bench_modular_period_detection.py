@@ -1,13 +1,11 @@
 """Bench: cheap-first / escalate detection of PAIRWISE & n-way MODULAR relationships.
 
-Measures whether ``_pairwise_modular_fe.detect_pairwise_modular`` (cheap modular scan + permutation
-gate + fine-grid escalate) recovers a large MI lift on modular targets ``(a+b) mod m`` / ``(a*b) mod m``
-/ n-way parity / single hidden integer period, while staying cheap and LOW false-positive on controls
-(smooth, monotone, noise, ordinary multiplicative interaction).
+Measures whether ``_pairwise_modular_fe.detect_pairwise_modular`` (cheap modular scan + permutation gate + fine-grid escalate) recovers a large MI lift on
+modular targets ``(a+b) mod m`` / ``(a*b) mod m`` / n-way parity / single hidden integer period, while staying cheap and LOW false-positive on controls (smooth,
+monotone, noise, ordinary multiplicative interaction).
 
-Reports per scenario: detection (did a responded hit fire), the escalated modulus vs the true one, MI
-lift of the residue over the raw-combiner baseline (the best a smooth basis could recover), and wall
-time. Aggregates TP detection rate, FP rate on controls, and cost. Writes JSON to ``_results/``.
+Reports per scenario: detection (did a responded hit fire), the escalated modulus vs the true one, MI lift of the residue over the raw-combiner baseline (the
+best a smooth basis could recover), and wall time. Aggregates TP detection rate, FP rate on controls, and cost. Writes JSON to ``_results/``.
 
 Run: ``CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 PYTHONPATH=src python -m
 mlframe.feature_selection._benchmarks.bench_modular_period_detection``

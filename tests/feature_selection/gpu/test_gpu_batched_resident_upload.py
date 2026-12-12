@@ -1,9 +1,7 @@
-"""RESIDENT UPLOAD (2026-07-13): ``mi_direct_gpu_batched`` / ``mi_direct_gpu_batched_streamed`` must upload
-the MRMR target (``classes_y``/``freqs_y``) ONCE across repeated calls scoring DIFFERENT candidate columns
-(mirrors the greedy screening loop, which evaluates many candidates against the same fixed target within
-one round), instead of a fresh ``cp.asarray`` every call. ``classes_x``/``freqs_x`` genuinely vary per
-candidate and must stay a fresh per-call upload (never cached). Proves the ``resident_operand`` adoption
-fix in ``_gpu_batched.py`` engages and stays bit-identical to the pre-fix raw-upload path.
+"""RESIDENT UPLOAD (2026-07-13): ``mi_direct_gpu_batched`` / ``mi_direct_gpu_batched_streamed`` must upload the MRMR target (``classes_y``/``freqs_y``) ONCE across
+repeated calls scoring DIFFERENT candidate columns (mirrors the greedy screening loop, which evaluates many candidates against the same fixed target within one
+round), instead of a fresh ``cp.asarray`` every call. ``classes_x``/``freqs_x`` genuinely vary per candidate and must stay a fresh per-call upload (never
+cached). Proves the ``resident_operand`` adoption fix in ``_gpu_batched.py`` engages and stays bit-identical to the pre-fix raw-upload path.
 """
 
 from __future__ import annotations
@@ -123,9 +121,8 @@ def test_target_uploaded_once_across_candidate_calls(monkeypatch, fn):
     )
 
     assert y_calls["n"] == 1, f"classes_y-content cp.asarray called {y_calls['n']}x across 2 candidate calls (expected 1, resident)"
-    # The significance gate can legitimately zero a weak-signal candidate's MI depending on the (per-call,
-    # unseeded) permutation draws -- not this test's concern (that's the confidence/gate logic, unrelated to
-    # the resident-upload fix). Only pin that both calls completed and returned sane, finite, non-negative MI.
+    # The significance gate can legitimately zero a weak-signal candidate's MI depending on the (per-call, unseeded) permutation draws -- not this test's concern
+    # (that's the confidence/gate logic, unrelated to the resident-upload fix). Only pin that both calls completed and returned sane, finite, non-negative MI.
     assert np.isfinite(mi0) and mi0 >= 0.0
     assert np.isfinite(mi1) and mi1 >= 0.0
 
@@ -162,21 +159,16 @@ def test_candidate_x_still_uploaded_fresh_every_call(monkeypatch, fn):
 @pytest.mark.gpu
 @pytest.mark.parametrize("fn", [mi_direct_gpu_batched, mi_direct_gpu_batched_streamed])
 def test_resident_upload_bit_identical_to_disabled_cache(monkeypatch, fn):
-    """Cache ON vs the diagnostic OFF switch (the pre-fix raw-upload behaviour) must return the SAME ``mi``
-    -- the selection-relevant deliverable -- since the cached device buffer holds the exact same values as
-    a fresh upload would.
+    """Cache ON vs the diagnostic OFF switch (the pre-fix raw-upload behaviour) must return the SAME ``mi`` -- the selection-relevant deliverable -- since the cached
+    device buffer holds the exact same values as a fresh upload would.
 
-    ``confidence`` is NOT compared: empirically confirmed (direct 5-run repro with the resident cache fully
-    DISABLED on every run, i.e. with NO involvement of this fix at all) that ``mi_direct_gpu_batched_streamed``
-    returns a bit-identical ``mi`` every time but a run-to-run VARYING ``confidence`` (0.75 vs 1.0 seen across
-    otherwise-identical calls) -- a pre-existing property of its two-concurrent-CUDA-stream design (GPU
-    atomic-add histogram accumulation is not bit-order-reproducible across concurrently-scheduled streams;
-    a documented CUDA characteristic, not a resident-caching regression). ``mi`` itself is unaffected because
-    ``original_mi`` only gets gated to 0.0 past a LARGE ``nfailed`` threshold (``min_nonzero_confidence=0.5``
-    here keeps ``max_failed`` comfortably above the observed nfailed variance); asserting equality on ``mi``
-    is therefore the correct, non-flaky proof that resident caching changed nothing about the computed
-    result. See the project convention: GPU MI comparisons are selection-equivalent, not bit-identical on
-    every stochastic byproduct."""
+    ``confidence`` is NOT compared: empirically confirmed (direct 5-run repro with the resident cache fully DISABLED on every run, i.e. with NO involvement of this
+    fix at all) that ``mi_direct_gpu_batched_streamed`` returns a bit-identical ``mi`` every time but a run-to-run VARYING ``confidence`` (0.75 vs 1.0 seen across
+    otherwise-identical calls) -- a pre-existing property of its two-concurrent-CUDA-stream design (GPU atomic-add histogram accumulation is not
+    bit-order-reproducible across concurrently-scheduled streams; a documented CUDA characteristic, not a resident-caching regression). ``mi`` itself is unaffected
+    because ``original_mi`` only gets gated to 0.0 past a LARGE ``nfailed`` threshold (``min_nonzero_confidence=0.5`` here keeps ``max_failed`` comfortably above
+    the observed nfailed variance); asserting equality on ``mi`` is therefore the correct, non-flaky proof that resident caching changed nothing about the computed
+    result. See the project convention: GPU MI comparisons are selection-equivalent, not bit-identical on every stochastic byproduct."""
     rng = np.random.default_rng(9)
     n = 2000
     x0 = rng.integers(0, 5, size=n).astype(np.int32)

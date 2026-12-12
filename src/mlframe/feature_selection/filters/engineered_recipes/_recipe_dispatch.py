@@ -1,11 +1,8 @@
 """The ``apply_recipe`` dispatcher: route an ``EngineeredRecipe`` to its replay helper.
 
-The per-kind ``_apply_*`` helpers live in cohesive sibling submodules (numeric
-pair, factorize, hermite/cluster/target-encoding) and in the heavier FE siblings
-one package level up. Each kind has a small handler in ``_KIND_HANDLERS`` that
-lazy-imports its helper at call time, so this dispatcher stays a thin,
-dependency-light routing table with no top-level import cycle against the
-appliers (which themselves recurse back here for nested-engineered operands).
+The per-kind ``_apply_*`` helpers live in cohesive sibling submodules (numeric pair, factorize, hermite/cluster/target-encoding) and in the heavier FE siblings
+one package level up. Each kind has a small handler in ``_KIND_HANDLERS`` that lazy-imports its helper at call time, so this dispatcher stays a thin,
+dependency-light routing table with no top-level import cycle against the appliers (which themselves recurse back here for nested-engineered operands).
 """
 
 from __future__ import annotations
@@ -306,7 +303,8 @@ def _fit_dtype_output(values: np.ndarray, kind: str = "") -> np.ndarray:
     """A replayed double column handed back at the fit's float dtype, which is the contract of :func:`apply_recipe` (float32 unless discretized): a handler may evaluate in
     double, the column it returns is rounded once. Fit-time replay (``fe_decide_on_subsample``) and ``transform`` go through here, so both see the same rounded numbers.
     Integer and discretized outputs, and a double fit (``MLFRAME_CRIT_DTYPE_RELAXED=0``), are returned as they are; ``MLFRAME_RECIPE_OUT_F64=1`` keeps double. ``unary_binary`` keeps its own
-    policy (``MLFRAME_FE_VRAM_F32``: the numpy replay and the device path agree on the precision of the flag), pinned by ``test_recipe_replay_dtype_survives_a_gpu_fallback``."""
+    policy (``MLFRAME_FE_VRAM_F32``: the numpy replay and the device path agree on the precision of the flag), pinned by ``test_recipe_replay_dtype_survives_a_gpu_fallback``.
+    """
     import os
 
     arr = values if isinstance(values, np.ndarray) else None
@@ -352,7 +350,8 @@ def scoped_row_frame(X: Any, rows: np.ndarray) -> Any:
 def record_replayed_host_values(recipe: Any, X: Any, values: np.ndarray) -> None:
     """Record ``values``, a host copy of a ``unary_binary`` replay read back from the device, as the scope's replay of ``recipe`` on ``X``, so a later
     :func:`apply_recipe` or :func:`replayed_host_values` reuses it instead of replaying and copying again. The device replay is the one ``apply_recipe`` itself makes
-    on the strict-resident path (``_materialise_recipe_gpu``: same operators, same non-finite scrub, same dtype), so the recorded column is what it would return."""
+    on the strict-resident path (``_materialise_recipe_gpu``: same operators, same non-finite scrub, same dtype), so the recorded column is what it would return.
+    """
     entries = getattr(_REPLAY_VALUES, "entries", None)
     if entries is None or getattr(recipe, "kind", None) != "unary_binary":
         return

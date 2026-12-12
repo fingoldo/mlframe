@@ -98,7 +98,8 @@ class BinningSpec:
 def make_binning_spec(binning_scheme: str = "quantile", nbins_rule: "str | None" = None, nbins_cap: int = DEFAULT_NBINS_CAP, quantization_nbins: int = 10, *, warn: bool = True) -> BinningSpec:
     """Validate the three constructor values and the fixed count and return the resolved :class:`BinningSpec`.
 
-    Raises ``ValueError`` for an unknown scheme or rule, a rule given to a scheme that picks its own count, and a cap below 3. A research-only scheme or rule warns once."""
+    Raises ``ValueError`` for an unknown scheme or rule, a rule given to a scheme that picks its own count, and a cap below 3. A research-only scheme or rule warns once.
+    """
     if binning_scheme not in BINNING_SCHEMES:
         raise ValueError(f"unknown binning_scheme={binning_scheme!r}; expected one of {list(BINNING_SCHEMES)}")
     if nbins_rule is not None and nbins_rule not in NBINS_RULES:
@@ -140,7 +141,8 @@ def pair_stage_nbins(est: Any, n_rows: int, operand_nbins: Any = None) -> int:
     The raw operands arrive binned by the scheme's own count rule (``rice_capped`` is 43 bins at 10000 rows, ``sturges`` 15), while the engineered column of a pair used to be binned at the nominal ``quantization_nbins``
     (10): the 2-D joint of the operands at 43 x 43 cells, and the marginal MI of an operand at 43 bins, then hold far more information about the target than any 10-bin code of one engineered column, and the exact
     form ``a**2/b`` failed the joint-prevalence and the larger-operand-uplift gates (the F2 guards failed under the default binning and passed under every other; merging the joint, or re-coding only the winner,
-    inside one gate did not repair it: several gates compare at the operands' resolution). A fixed rule or a scheme that picks its own count keeps ``quantization_nbins``. Rollback: ``MLFRAME_FE_PAIR_NBINS_LEGACY=1``."""
+    inside one gate did not repair it: several gates compare at the operands' resolution). A fixed rule or a scheme that picks its own count keeps ``quantization_nbins``. Rollback: ``MLFRAME_FE_PAIR_NBINS_LEGACY=1``.
+    """
     nominal = int(getattr(est, "quantization_nbins", 10))
     import os
 

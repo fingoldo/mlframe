@@ -16,10 +16,9 @@ logger = logging.getLogger("mlframe.calibration.policy")
 
 def warn_same_oof_selection() -> None:
     """Warn that ``selection='same_oof'`` fits and scores candidates on the same OOF rows."""
-    # same_oof fits AND ECE-scores every candidate on the SAME OOF rows: a flexible calibrator
-    # (Isotonic) interpolates its in-sample ECE toward ~0 and is selected ~100% of the time, with a
-    # reported ECE optimistic by ~0.006 vs fresh data. Prefer selection="inner_cv" for an honest
-    # held-out estimate; same_oof is kept only for replay / A-B against the legacy path.
+    # same_oof fits AND ECE-scores every candidate on the SAME OOF rows: a flexible calibrator (Isotonic) interpolates its in-sample ECE toward ~0 and is selected
+    # ~100% of the time, with a reported ECE optimistic by ~0.006 vs fresh data. Prefer selection="inner_cv" for an honest held-out estimate; same_oof is kept only
+    # for replay / A-B against the legacy path.
     logger.warning(
         "pick_best_calibrator: selection='same_oof' fits and scores candidates on the same OOF rows "
         "-- the reported ECE is optimistically biased (Isotonic-favouring). Use selection='inner_cv' "
@@ -74,16 +73,14 @@ def build_selection_resamples(
     if selection == "inner_cv":
         inner_folds = _stratified_inner_folds(oof_y_arr, max(2, int(inner_cv_splits)), random_state)
 
-    # Only the same-OOF path reads the bootstrap. Under the default ``selection="inner_cv"`` the held-out block
-    # in ``score_candidates`` replaces BOTH the point estimate and the interval, so building the matrix and running 1000 resamples
-    # plus a jackknife per candidate produced a number nothing read -- and the build itself raises MemoryError
-    # once ``4 * n_bootstrap * n_oof`` passes the 1 GiB ceiling, killing a call whose result was going to be
-    # discarded (1.2 GiB at n_oof=300k with the defaults).
+    # Only the same-OOF path reads the bootstrap. Under the default ``selection="inner_cv"`` the held-out block in ``score_candidates`` replaces BOTH the point
+    # estimate and the interval, so building the matrix and running 1000 resamples plus a jackknife per candidate produced a number nothing read -- and the build
+    # itself raises MemoryError once ``4 * n_bootstrap * n_oof`` passes the 1 GiB ceiling, killing a call whose result was going to be discarded (1.2 GiB at
+    # n_oof=300k with the defaults).
     #
-    # Build the matrix ONCE for the path that does read it: every candidate shares the same n / stratify / seed
-    # and differs only in calibrated y_pred, so a per-candidate ``bootstrap_metric`` would regenerate identical
-    # resamples. One matrix reused across candidates -> same indices -> bit-identical CIs. Indices mirror
-    # bootstrap_metric's RNG order.
+    # Build the matrix ONCE for the path that does read it: every candidate shares the same n / stratify / seed and differs only in calibrated y_pred, so a
+    # per-candidate ``bootstrap_metric`` would regenerate identical resamples. One matrix reused across candidates -> same indices -> bit-identical CIs. Indices
+    # mirror bootstrap_metric's RNG order.
     idx_matrix: Optional[np.ndarray] = None if inner_folds is not None else _build_resample_indices(n_oof, n_bootstrap, stratify, random_state)
     return inner_folds, idx_matrix
 

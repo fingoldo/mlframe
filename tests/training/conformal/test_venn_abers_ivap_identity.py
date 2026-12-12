@@ -1,11 +1,9 @@
 """Regression: the O(grid)-saddle IVAP envelopes equal the reference per-grid-point
 sklearn IsotonicRegression refit (CPX-P0-3).
 
-The fast ``_isotonic_envelopes`` replaced an O(grid) sklearn-refit loop with a
-cumulative-sum-diagram ``max_l min_r`` greatest-convex-minorant saddle. This pins that
-the calibrated p0/p1 envelopes stay bit-exact (to division-order ULP, < 1e-9) vs the
-sklearn construction over random, tied, and single-class calibration sets -- so a future
-"simplification" of the saddle that breaks the math fails here.
+The fast ``_isotonic_envelopes`` replaced an O(grid) sklearn-refit loop with a cumulative-sum-diagram ``max_l min_r`` greatest-convex-minorant saddle. This pins
+that the calibrated p0/p1 envelopes stay bit-exact (to division-order ULP, < 1e-9) vs the sklearn construction over random, tied, and single-class calibration
+sets -- so a future "simplification" of the saddle that breaks the math fails here.
 """
 
 from __future__ import annotations

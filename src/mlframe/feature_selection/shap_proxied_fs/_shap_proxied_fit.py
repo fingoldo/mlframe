@@ -1,10 +1,8 @@
 """``ShapProxiedFitMixin`` - the search + fit machinery for :class:`ShapProxiedFS`.
 
-Carved out of ``shap_proxied_fs.py`` to keep both files under the 1k LOC ceiling. The mixin holds
-the optimizer dispatch (``_run_search``) and the full ``fit`` pipeline; ``ShapProxiedFS`` inherits
-it so ``self`` (all constructor state + the resolver methods on the concrete class) stays intact.
-Heavy dependencies are lazy-imported in-body as in the original, so this module imports only the
-few module-scope names the two method bodies reference directly.
+Carved out of ``shap_proxied_fs.py`` to keep both files under the 1k LOC ceiling. The mixin holds the optimizer dispatch (``_run_search``) and the full ``fit``
+pipeline; ``ShapProxiedFS`` inherits it so ``self`` (all constructor state + the resolver methods on the concrete class) stays intact. Heavy dependencies are
+lazy-imported in-body as in the original, so this module imports only the few module-scope names the two method bodies reference directly.
 """
 
 from __future__ import annotations
@@ -81,15 +79,12 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         if self.model is not None:
             model_template = self.model
         else:
-            # Resolve + validate booster_kind FIRST so a typo (e.g. "bogus") raises ValueError before
-            # the expensive prefilter / OOF-SHAP stages start. Auto-detect when None.
+            # Resolve + validate booster_kind FIRST so a typo (e.g. "bogus") raises ValueError before the expensive prefilter / OOF-SHAP stages start. Auto-detect when None.
             _booster_kind = self._resolve_booster_kind()
-            # The catboost ``cat_features`` template (iter78) is forwarded to the booster, but the
-            # surrounding pipeline is NOT categorical-aware: the prefilter densifies ``X.values``
-            # to float64 (crashes on string/categorical columns inside ``f_classif_chunked``), the
-            # clustering treats columns as numeric, and column-slicing between stages does not
-            # remap name-based ``cat_features``. Fail fast with an actionable message here instead
-            # of the obscure downstream ValueError. Numeric-only fits (cat_features unset) are fine.
+            # The catboost ``cat_features`` template (iter78) is forwarded to the booster, but the surrounding pipeline is NOT categorical-aware: the prefilter densifies
+            # ``X.values`` to float64 (crashes on string/categorical columns inside ``f_classif_chunked``), the clustering treats columns as numeric, and column-slicing
+            # between stages does not remap name-based ``cat_features``. Fail fast with an actionable message here instead of the obscure downstream ValueError. Numeric-only
+            # fits (cat_features unset) are fine.
             if _booster_kind == "catboost" and self.cat_features:
                 raise ValueError(
                     "ShapProxiedFS(booster_kind='catboost', cat_features=...) is not yet supported: "
@@ -117,19 +112,14 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         _policy = get_cv_policy(self)
         _row_groups = _policy.groups if _policy is not None and _policy.kind == "grouped" else None
         idx_hold, _report_slice = split_report_slice(idx_hold, X, y, getattr(self, "report_holdout_fraction", 0.0), self.classification, int(self.random_state), _row_groups)
-        # Wide-frame split with deferred holdout materialisation. At C4 (width=20000, n_rows=10000) the original frame is 1.49 GiB, the search slice (75% rows) is 1.12 GiB, and the holdout
-        # slice (25% rows) is 381 MiB; the legacy back-to-back
-        # `X.iloc[idx_search].reset_index(drop=True)` + `X.iloc[idx_hold].reset_index(drop=True)`
-        # held all three simultaneously plus reset_index transient buffers and OOM'd on a
-        # 17 GB / 6.4 GB-free host (iter46). The prefilter only needs `X_search`; once it returns
-        # `working_cols` (typically <=704 entries - effective_prefilter_top is bounded by the
-        # SHAP-prefilter cap), the holdout can be built directly at that narrow column count
-        # (~5 MiB instead of 381 MiB). Keep `X_vals_full` alive (a view into the original block,
-        # zero extra alloc on a single-dtype input) so the deferred holdout materialisation has a
-        # source to slice from. `reset_index(drop=True)` is dropped throughout: downstream consumers
-        # all read via `.values` / `.iloc[:, cols]` / positional row access, none depend on the row
-        # index being 0..n-1 RangeIndex (and `compute_shap_matrix` does its own
-        # `reset_index(drop=True)` on the narrow post-prefilter frame anyway).
+        # Wide-frame split with deferred holdout materialisation. At C4 (width=20000, n_rows=10000) the original frame is 1.49 GiB, the search slice (75% rows) is 1.12
+        # GiB, and the holdout slice (25% rows) is 381 MiB; the legacy back-to-back `X.iloc[idx_search].reset_index(drop=True)` +
+        # `X.iloc[idx_hold].reset_index(drop=True)` held all three simultaneously plus reset_index transient buffers and OOM'd on a 17 GB / 6.4 GB-free host (iter46). The
+        # prefilter only needs `X_search`; once it returns `working_cols` (typically <=704 entries - effective_prefilter_top is bounded by the SHAP-prefilter cap), the
+        # holdout can be built directly at that narrow column count (~5 MiB instead of 381 MiB). Keep `X_vals_full` alive (a view into the original block, zero extra
+        # alloc on a single-dtype input) so the deferred holdout materialisation has a source to slice from. `reset_index(drop=True)` is dropped throughout: downstream
+        # consumers all read via `.values` / `.iloc[:, cols]` / positional row access, none depend on the row index being 0..n-1 RangeIndex (and `compute_shap_matrix`
+        # does its own `reset_index(drop=True)` on the narrow post-prefilter frame anyway).
         X_cols = X.columns
         n_cols = X.shape[1]
         X_vals_full = X.values  # single-block view (dtype kept) on bench / homogeneous input
@@ -143,8 +133,7 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         X_search = pd.DataFrame(X_search_arr, columns=X_cols, copy=False)
         del X, X_search_arr
         y_search = y[idx_search]
-        # Defer X_hold materialisation: store the inputs and let the post-prefilter step build it
-        # at the narrow working-column count.
+        # Defer X_hold materialisation: store the inputs and let the post-prefilter step build it at the narrow working-column count.
         self._deferred_holdout = (X_vals_full, idx_hold, X_cols)
         y_hold = y[idx_hold]
         return X_search, y_search, y_hold, X_cols, _report_slice
@@ -161,12 +150,9 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         """Align precomputed artifacts, run the (SHAP-aware) prefilter, materialise the holdout and cluster; returns ``report, X_search, working_cols, X_hold, X_proxy, unit_to_members``."""
         report: dict = {}
 
-        # iter66: validate + align the precomputed cross-selector artifacts
-        # (canonically from ``MRMR(retain_artifacts=True).export_artifacts()``)
-        # against X.columns. On any mismatch ``align_precomputed_to_X`` logs a
-        # warning and returns None so the prefilter falls back to legacy
-        # behaviour. The diagnostic block is always surfaced under
-        # ``report['precomputed_used']`` so callers can confirm which path ran.
+        # iter66: validate + align the precomputed cross-selector artifacts (canonically from ``MRMR(retain_artifacts=True).export_artifacts()``) against X.columns. On
+        # any mismatch ``align_precomputed_to_X`` logs a warning and returns None so the prefilter falls back to legacy behaviour. The diagnostic block is always surfaced
+        # under ``report['precomputed_used']`` so callers can confirm which path ran.
         from mlframe.feature_selection.shap_proxied_fs._shap_proxy_precomputed import (
             align_precomputed_to_X,
         )
@@ -176,25 +162,19 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         report["precomputed_used"] = _precomputed_report
         report["precomputed_bins_available"] = bool(isinstance(_precomputed_aligned, dict) and _precomputed_aligned.get("bins"))
 
-        # Cheap native-importance pre-filter BEFORE the expensive OOF-SHAP. SHAP cost scales with the
-        # column count, and clustering only compresses CORRELATED features (independent noise stays as
-        # singletons), so on wide data SHAP would otherwise run on ~all columns. Rank all features and
-        # keep the top-K; ``working_cols`` maps the surviving working columns back to original indices
-        # for the final selector output. ``prefilter_method`` trades speed against interaction-awareness
-        # (model / univariate / fast_model / gpu_model / two_stage); "auto" stays quality-safe for
-        # moderate widths and routes very wide data (n_features >= 8000) to the cheap-funnel +
-        # capped-booster two_stage path - see ``_shap_proxy_prefilter``.
+        # Cheap native-importance pre-filter BEFORE the expensive OOF-SHAP. SHAP cost scales with the column count, and clustering only compresses CORRELATED features
+        # (independent noise stays as singletons), so on wide data SHAP would otherwise run on ~all columns. Rank all features and keep the top-K; ``working_cols`` maps
+        # the surviving working columns back to original indices for the final selector output. ``prefilter_method`` trades speed against interaction-awareness (model /
+        # univariate / fast_model / gpu_model / two_stage); "auto" stays quality-safe for moderate widths and routes very wide data (n_features >= 8000) to the
+        # cheap-funnel + capped-booster two_stage path - see ``_shap_proxy_prefilter``.
         #
-        # SHAP-pre-prefilter (iter31): when enabled (default), tighten the effective ``prefilter_top``
-        # to ``shap_prefilter_top = max(brute_force_max_features * safety_factor,
-        # shap_prefilter_min_features)`` (default 88) so the post-prefilter cohort that feeds OOF-SHAP
-        # is sized to the downstream search budget plus a 4x cushion, instead of the default 2000.
+        # SHAP-pre-prefilter (iter31): when enabled (default), tighten the effective ``prefilter_top`` to ``shap_prefilter_top = max(brute_force_max_features *
+        # safety_factor, shap_prefilter_min_features)`` (default 88) so the post-prefilter cohort that feeds OOF-SHAP is sized to the downstream search budget plus a 4x
+        # cushion, instead of the default 2000.
         # The downstream search only consumes top-``brute_force_max_features`` by mean |phi| anyway,
-        # so noise-tail columns between the search cap and the loose default were paying full TreeSHAP
-        # cost for no contribution. Realized by REUSING the existing prefilter's booster ranking (a
-        # separate post-clustering booster fit was bench-attempt-rejected 2026-05-28: the extra fit
-        # cost ~1.2s while saving ~1.3s on OOF-SHAP for a +0.1s wash at width=1000/rows=5000/seed=1,
-        # despite a +17% gain at the cold-start seed=0). Tightening at the prefilter step avoids the
+        # so noise-tail columns between the search cap and the loose default were paying full TreeSHAP cost for no contribution. Realized by REUSING the existing
+        # prefilter's booster ranking (a separate post-clustering booster fit was bench-attempt-rejected 2026-05-28: the extra fit cost ~1.2s while saving ~1.3s on
+        # OOF-SHAP for a +0.1s wash at width=1000/rows=5000/seed=1, despite a +17% gain at the cold-start seed=0). Tightening at the prefilter step avoids the
         # double-booster work AND keeps the lever's win on warm runs.
         effective_prefilter_top = self.prefilter_top
         if self.shap_prefilter_enabled and self.prefilter_top is not None:
@@ -212,10 +192,9 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
             )
         working_cols = np.arange(n_features)
         X_search, working_cols = self._fit_step1_effective_prefilter_top(effective_prefilter_top, n_features, X_search, report, _stage, _precomputed_aligned, model_template, y_search, X_cols, working_cols)
-        # Materialise the deferred holdout at the narrow post-prefilter column count, then run the
-        # optional correlated-feature clustering. Carved verbatim into a sibling helper (Tier E LOC
-        # carve); returns (X_hold, X_proxy, unit_to_members) and mutates report["clustering"] in
-        # place + clears self._deferred_holdout exactly as the inline block did.
+        # Materialise the deferred holdout at the narrow post-prefilter column count, then run the optional correlated-feature clustering. Carved verbatim into a sibling
+        # helper (Tier E LOC carve); returns (X_hold, X_proxy, unit_to_members) and mutates report["clustering"] in place + clears self._deferred_holdout exactly as the
+        # inline block did.
         from mlframe.feature_selection.shap_proxied_fs._shap_proxied_fit_prefilter import materialise_holdout_and_cluster
 
         X_hold, X_proxy, unit_to_members = materialise_holdout_and_cluster(
@@ -283,12 +262,10 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
     ) -> None:
         """Persist the per-feature mean |SHAP| map and its coverage block into ``report``."""
         # Persist the per-feature mean |SHAP| the subset search ranks by. Computed HERE, on the
-        # PRE-prescreen phi, so it covers every column the SHAP pass actually attributed - after the
-        # prescreen narrows phi the tail columns are gone and the map would be a top-K slice. Values are
-        # unit-level (a clustering unit is accepted/rejected whole, so its members share the number the
-        # search saw); features the prefilter dropped BEFORE the SHAP pass are absent rather than
-        # zero-filled - no attribution was ever computed for them. ``mean_abs_shap_coverage`` states
-        # exactly how much of the input frame the map spans so a consumer never has to guess.
+        # PRE-prescreen phi, so it covers every column the SHAP pass actually attributed - after the prescreen narrows phi the tail columns are gone and the map would be
+        # a top-K slice. Values are unit-level (a clustering unit is accepted/rejected whole, so its members share the number the search saw); features the prefilter
+        # dropped BEFORE the SHAP pass are absent rather than zero-filled - no attribution was ever computed for them. ``mean_abs_shap_coverage`` states exactly how much
+        # of the input frame the map spans so a consumer never has to guess.
         _mean_abs_shap = unit_importance_to_feature_map(np.abs(phi).mean(axis=0), unit_to_members, working_cols, self.feature_names_in_)
         report["mean_abs_shap"] = _mean_abs_shap
         report["mean_abs_shap_coverage"] = dict(
@@ -310,8 +287,7 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         # Adaptive prescreen narrowing (iter59): when SHAP per-fold ranks are unstable, NARROW the
         # cap so noisy mid-rank features don't get injected into beam's candidate pool. The lever is
         # measurement-driven (median pairwise Spearman of per-fold mean |phi| feature ranks) and only
-        # ever narrows; high-stability regimes keep the current cap. Computed BEFORE the prescreen
-        # block below so the resolved cap drives that block's keep count.
+        # ever narrows; high-stability regimes keep the current cap. Computed BEFORE the prescreen block below so the resolved cap drives that block's keep count.
         effective_brute_force_cap = effective_brute_force_max_features(self)
         adaptive_info: Optional[dict] = None
         ladder_mode = str(getattr(self, "prescreen_ladder_mode", "knee") or "knee").lower()
@@ -349,31 +325,27 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
     ) -> tuple[str, list, int]:
         """Run the proxy search, merge interaction candidates, apply the min-selected-ratio guard; returns ``optimizer, candidates, effective_min_card``."""
         optimizer = self._resolve_optimizer(phi.shape[1], n_rows=phi.shape[0])
-        # One clamp, reused by the search AND by every downstream stage that samples subsets of the
-        # SAME phi (trust-guard anchors): min_features is an original-feature-space floor, phi is in
-        # proxy space, and an unsatisfiable floor empties their candidate/anchor pools alike.
+        # One clamp, reused by the search AND by every downstream stage that samples subsets of the SAME phi (trust-guard anchors): min_features is an
+        # original-feature-space floor, phi is in proxy space, and an unsatisfiable floor empties their candidate/anchor pools alike.
         _effective_min_card = resolve_effective_min_features(self.min_features, int(phi.shape[1]))
         with _stage("search"):
             candidates = self._run_search(optimizer, phi, base, y_phi)
 
-        # Merge interaction_aware / proxy_mode="interaction" / su_seeded-sparse candidates into the
-        # search's proxy-best subsets (carved to ``_shap_proxied_fit_interactions``; each augmentation
-        # is independently opt-in and no-ops cleanly when its gate doesn't clear).
+        # Merge interaction_aware / proxy_mode="interaction" / su_seeded-sparse candidates into the search's proxy-best subsets (carved to
+        # ``_shap_proxied_fit_interactions``; each augmentation is independently opt-in and no-ops cleanly when its gate doesn't clear).
         from mlframe.feature_selection.shap_proxied_fs._shap_proxied_fit_interactions import augment_candidates_with_interactions
 
         candidates = augment_candidates_with_interactions(
             self, candidates, phi, base, y_phi, X_proxy, proxy_cols_kept, y_search, model_template,
             unit_to_members, report, _stage, _su_kept_pairs, _su_screen_info)
 
-        # min_selected_ratio guard: the proxy degrades for small subsets (the <50% wall). Ratio is in
-        # proxy-column space (units/pre-screened columns).
+        # min_selected_ratio guard: the proxy degrades for small subsets (the <50% wall). Ratio is in proxy-column space (units/pre-screened columns).
         n_proxy_cols = phi.shape[1]
         candidates = _apply_min_selected_ratio(candidates, n_proxy_cols, self.min_selected_ratio)
         if _effective_min_card != int(self.min_features):
             report["min_features_clamped"] = dict(requested=int(self.min_features), effective=int(_effective_min_card), n_proxy_cols=int(n_proxy_cols))
         if not candidates:
-            # Distinct type (still a RuntimeError subclass) so a caller can tell "this selector found
-            # nothing it was allowed to return" apart from "this selector crashed".
+            # Distinct type (still a RuntimeError subclass) so a caller can tell "this selector found nothing it was allowed to return" apart from "this selector crashed".
             raise ShapProxiedNoCandidatesError(
                 f"ShapProxiedFS: search produced no candidate subsets "
                 f"(optimizer={optimizer}, proxy_cols={n_proxy_cols}, min_card={_effective_min_card}, "
@@ -406,12 +378,10 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
             finally:
                 _timings[name] = _timings.get(name, 0.0) + (time.perf_counter() - t0)
 
-        # Control/safety budget (parity with MRMR / RFECV). The OOF-SHAP + proxy-search core always
-        # runs (it produces the candidate subsets), but the OPTIONAL expensive refinement phases
-        # below - honest revalidation, importance ablation, within-cluster refine - are each gated
-        # on this budget. When the wall-clock budget is exceeded OR ``stop_file`` exists, they are
-        # skipped and fit() finalises with the proxy-best subset (a valid selection). ``getattr``
-        # keeps old pickled instances (without the new attrs) working.
+        # Control/safety budget (parity with MRMR / RFECV). The OOF-SHAP + proxy-search core always runs (it produces the candidate subsets), but the OPTIONAL expensive
+        # refinement phases below - honest revalidation, importance ablation, within-cluster refine - are each gated on this budget. When the wall-clock budget is
+        # exceeded OR ``stop_file`` exists, they are skipped and fit() finalises with the proxy-best subset (a valid selection). ``getattr`` keeps old pickled instances
+        # (without the new attrs) working.
         from os.path import exists as _stop_file_exists
         _budget_t0 = time.perf_counter()
         _budget_max_mins = getattr(self, "max_runtime_mins", None)
@@ -434,9 +404,8 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         if _kept_rows is not None:  # forward chaining dropped the first block: keep every search-side array on the same rows
             X_search = X_search.iloc[_kept_rows] if hasattr(X_search, "iloc") else np.asarray(X_search)[_kept_rows]
 
-        # Two-phase residual attribution (gt_09, OPT-IN via residual_passes=0 default): a second SHAP
-        # pass on pass-1's residual re-credits weak features the additive coalition proxy under-weighs
-        # when strong features absorb most of the shared credit. Runs on the PRE-prescreen phi/X_proxy
+        # Two-phase residual attribution (gt_09, OPT-IN via residual_passes=0 default): a second SHAP pass on pass-1's residual re-credits weak features the additive
+        # coalition proxy under-weighs when strong features absorb most of the shared credit. Runs on the PRE-prescreen phi/X_proxy
         # - rescue only helps if it can save a column the prescreen would otherwise cut, so it must
         # happen BEFORE the knee/prescreen block below, never after.
         from mlframe.feature_selection.shap_proxied_fs._shap_proxied_fit_residual import run_residual_pass
@@ -451,13 +420,10 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         # su_seeded_interactions screen (#5b, OPT-IN) - resolve the synergistic operand pairs in
         # PROXY-column space BEFORE the importance pre-screen, so their operand proxy-columns can be
         # RESCUED past the prescreen (pure-interaction operands have ~0 mean|phi|, the regime the
-        # additive proxy is blind to, so they sit in the tail the prescreen drops). The prefilter
-        # stage already ran the cheap screen + rescued the operands past the PREFILTER when the
-        # prefilter narrowed the frame (storing ``self._su_seeded_pairs_orig``); if it did NOT run
-        # (narrow data, no prefilter) we run the screen on X_proxy here. Either way the cost is the
-        # O(P)+O(K) screen, never the O(P^2) tensor, and it NO-OPs cleanly when the SNR gate clears
-        # nothing. Operand columns are keyed by ORIGINAL feature name and mapped to proxy columns via
-        # unit_to_members so clustering's unit-rename does not break the pairing.
+        # additive proxy is blind to, so they sit in the tail the prescreen drops). The prefilter stage already ran the cheap screen + rescued the operands past the
+        # PREFILTER when the prefilter narrowed the frame (storing ``self._su_seeded_pairs_orig``); if it did NOT run (narrow data, no prefilter) we run the screen on
+        # X_proxy here. Either way the cost is the O(P)+O(K) screen, never the O(P^2) tensor, and it NO-OPs cleanly when the SNR gate clears nothing. Operand columns are
+        # keyed by ORIGINAL feature name and mapped to proxy columns via unit_to_members so clustering's unit-rename does not break the pairing.
         from mlframe.feature_selection.shap_proxied_fs._shap_proxied_fit_interactions import resolve_su_seeded_pairs
 
         _su_kept_pairs, _su_screen_info, _su_rescue_proxy_idx = resolve_su_seeded_pairs(
@@ -475,23 +441,17 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         optimizer, candidates, _effective_min_card = self._fit_search_candidates(
             phi, base, y_phi, X_proxy, proxy_cols_kept, y_search, model_template, unit_to_members, report, _stage, _su_kept_pairs, _su_screen_info)
 
-        # One honest-retrain memo shared across trust guard, re-validation, ablation, and within-cluster
-        # refine: within this fit the train/holdout split + model + metric are fixed, so a retrain's
-        # loss is determined by the (column subset, seed). seed=None fits (trust anchors, ablation,
-        # refine) frequently repeat the SAME large subset (e.g. the chosen winner is retrained in BOTH
-        # the ablation and as refine's starting base) - the cache returns those identical floats
-        # without a duplicate fit. Random-seeded re-validation fits get distinct seeds, never wrongly
-        # merged. Numerically identical to the uncached path (deterministic model on fixed data).
+        # One honest-retrain memo shared across trust guard, re-validation, ablation, and within-cluster refine: within this fit the train/holdout split + model + metric
+        # are fixed, so a retrain's loss is determined by the (column subset, seed). seed=None fits (trust anchors, ablation, refine) frequently repeat the SAME large
+        # subset (e.g. the chosen winner is retrained in BOTH the ablation and as refine's starting base) - the cache returns those identical floats without a duplicate
+        # fit. Random-seeded re-validation fits get distinct seeds, never wrongly merged. Numerically identical to the uncached path (deterministic model on fixed data).
         from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import HonestLossCache
 
         honest_cache = HonestLossCache()
-        # iter80: extend iter79's disk-cache wiring through the honest-retrain stages
-        # (proxy_trust_guard + revalidate_top_n + active_learning_revalidate). The disk cache adds a
-        # cross-process layer underneath the in-memory ``honest_cache``: within-fit reuse stays in
-        # RAM (HonestLossCache), repeat-fit reuse hits disk (DiskCache keyed on (X_search, y_search,
-        # X_holdout, y_holdout, cols, template, seed, cap)). ``cache_dir=None`` (default) keeps the
-        # legacy in-memory-only contract bit-identical. See ``_shap_proxy_revalidate.disk_cache_dir``
-        # docstrings for the cache-key composition + best-effort failure policy.
+        # iter80: extend iter79's disk-cache wiring through the honest-retrain stages (proxy_trust_guard + revalidate_top_n + active_learning_revalidate). The disk cache
+        # adds a cross-process layer underneath the in-memory ``honest_cache``: within-fit reuse stays in RAM (HonestLossCache), repeat-fit reuse hits disk (DiskCache
+        # keyed on (X_search, y_search, X_holdout, y_holdout, cols, template, seed, cap)). ``cache_dir=None`` (default) keeps the legacy in-memory-only contract
+        # bit-identical. See ``_shap_proxy_revalidate.disk_cache_dir`` docstrings for the cache-key composition + best-effort failure policy.
         rv = dict(classification=self.classification, metric=self.metric, n_jobs=self.n_jobs,
                   unit_to_members=unit_to_members, cache=honest_cache,
                   inner_n_jobs_cap=self.inner_n_jobs_cap,
@@ -500,9 +460,8 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
         # Proxy-trust diagnostic (proxy ranks units; honest retrains on member columns).
         self._fit_step4_proxy_trust_diagnostic(report, working_cols, phi, unit_to_members, _stage, base, y_phi, model_template, X_search, X_hold, y_hold, _effective_min_card, rv)
 
-        # Unified candidate re-ranking before the expensive top-N honest retrains: order by the
-        # corrector's predicted honest loss (#3/#6, falls back to raw proxy) PLUS an uncertainty
-        # penalty (#7). Focuses the retrain budget on subsets that are honestly-best AND stable.
+        # Unified candidate re-ranking before the expensive top-N honest retrains: order by the corrector's predicted honest loss (#3/#6, falls back to raw proxy) PLUS an
+        # uncertainty penalty (#7). Focuses the retrain budget on subsets that are honestly-best AND stable.
         candidates, score = self._fit_step5_penalty_focuses_retrain(candidates, report, phi, phi_var, n_features)
 
         # Expose the ranked candidate subsets (expanded to feature names) so downstream patterns

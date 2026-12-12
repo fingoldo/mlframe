@@ -1,11 +1,10 @@
 """biz_value test for ``training.neural.trunk_residual_mlp.TrunkResidualMLPRegressor``.
 
 Source: 3rd_jane-street-market-prediction.md -- a 49-layer MLP built from a trunk block whose output is
-skip-connected into every subsequent residual block, rather than only the standard adjacent-layer ResNet skip
-mlframe's existing `_ResidualLinearBlock` provides. At real depth (20 blocks here, close to the source's own
-23), a deep tower with NO skip connections at all collapses (vanishing/degenerate gradient flow) -- direct
-trunk re-injection at every block keeps the original low-level representation available at full strength no
-matter how deep the tower gets, recovering a target a no-skip deep MLP of the same depth cannot learn.
+skip-connected into every subsequent residual block, rather than only the standard adjacent-layer ResNet skip mlframe's existing `_ResidualLinearBlock`
+provides. At real depth (20 blocks here, close to the source's own 23), a deep tower with NO skip connections at all collapses (vanishing/degenerate gradient
+flow) -- direct trunk re-injection at every block keeps the original low-level representation available at full strength no matter how deep the tower gets,
+recovering a target a no-skip deep MLP of the same depth cannot learn.
 """
 
 from __future__ import annotations
@@ -81,10 +80,9 @@ def test_trunk_residual_mlp_predict_shape():
 
 
 def test_biz_val_trunk_residual_mlp_seed_ensemble_beats_single_seed():
-    """The opt-in seed-ensemble (fit_seed_ensemble/predict_ensemble_mean) should out-predict a single seed --
-    a shallow, few-epoch full-batch fit on 250 rows is genuinely seed-sensitive (different inits land in
-    different local optima), so averaging K independently-seeded members should recover held-out R2 that a
-    single seed's noisy point estimate leaves on the table.
+    """The opt-in seed-ensemble (fit_seed_ensemble/predict_ensemble_mean) should out-predict a single seed -- a shallow, few-epoch full-batch fit on 250 rows is
+    genuinely seed-sensitive (different inits land in different local optima), so averaging K independently-seeded members should recover held-out R2 that a single
+    seed's noisy point estimate leaves on the table.
     """
     X, y = _make_data(n=250, n_features=8, seed=0)
     Xtr, Xte, ytr, yte = X[:180], X[180:], y[:180], y[180:]
@@ -108,9 +106,8 @@ def test_biz_val_trunk_residual_mlp_seed_ensemble_beats_single_seed():
 
 
 def test_biz_val_trunk_residual_mlp_seed_ensemble_variance_curve_diminishing_returns():
-    """``seed_ensemble_variance_curve`` should show the predicted std of the K-ensemble MEAN shrinking as K
-    grows, with diminishing returns: the K=1->K=8 drop should dwarf the K=8->K=16 drop, so a caller reading the
-    curve can stop adding seeds once it flattens instead of guessing K.
+    """``seed_ensemble_variance_curve`` should show the predicted std of the K-ensemble MEAN shrinking as K grows, with diminishing returns: the K=1->K=8 drop should
+    dwarf the K=8->K=16 drop, so a caller reading the curve can stop adding seeds once it flattens instead of guessing K.
     """
     X, y = _make_data(n=250, n_features=8, seed=0)
     Xtr, Xte = X[:180], X[180:]
@@ -123,8 +120,7 @@ def test_biz_val_trunk_residual_mlp_seed_ensemble_variance_curve_diminishing_ret
     assert k_values == [1.0, 2.0, 4.0, 8.0, 16.0]
 
     std_k1, std_k8, std_k16 = mean_std[0], mean_std[3], mean_std[4]
-    # sigma/sqrt(K) scaling makes the K=1 vs K=16 ratio exactly sqrt(16)=4 in expectation; allow a hair of
-    # floating-point slack rather than pin an exact equality.
+    # sigma/sqrt(K) scaling makes the K=1 vs K=16 ratio exactly sqrt(16)=4 in expectation; allow a hair of floating-point slack rather than pin an exact equality.
     assert std_k1 > 3.9 * std_k16, f"expected K=1 std to dwarf K=16 std, got std_k1={std_k1:.4f} std_k16={std_k16:.4f}"
     assert (
         std_k8 - std_k16 < (std_k1 - std_k8) / 2

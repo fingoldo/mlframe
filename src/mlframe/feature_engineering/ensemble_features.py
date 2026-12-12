@@ -1,32 +1,22 @@
 """Per-row disagreement features across N predictors of the same target.
 
-Given a set of columns ``pred_1, pred_2, ..., pred_N`` that all
-predict the SAME target (typically from a level-0 stack of base
-estimators), generate features capturing how much they disagree per
-row. These features feed into meta-learners (level-1 stacking) and
-into uncertainty quantification.
+Given a set of columns ``pred_1, pred_2, ..., pred_N`` that all predict the SAME target (typically from a level-0 stack of base estimators), generate features
+capturing how much they disagree per row. These features feed into meta-learners (level-1 stacking) and into uncertainty quantification.
 
 Catalogue:
 
-* ``predictor_disagreement_iqr`` -- inter-quartile range across the N
-  predictions per row. Robust to a single outlier predictor.
+* ``predictor_disagreement_iqr`` -- inter-quartile range across the N predictions per row. Robust to a single outlier predictor.
 * ``predictor_disagreement_var`` -- unbiased sample variance per row.
 * ``predictor_pairwise_abs_diffs`` -- one column per (i, j) pair,
   ``|pred_i - pred_j|``. Useful for tree models that can exploit
   specific-pair disagreement.
-* ``predictor_consensus_entropy`` -- multi-modal entropy of the
-  predictions (histogrammed per row into a few bins).
-* ``predictor_top2_mode_gap`` -- fraction of predictors in the top
-  bin minus second bin (a "decisiveness" indicator).
-* ``predictor_consensus_mean`` -- simple mean across predictors
-  (useful as a baseline feature alongside disagreement signals).
+* ``predictor_consensus_entropy`` -- multi-modal entropy of the predictions (histogrammed per row into a few bins).
+* ``predictor_top2_mode_gap`` -- fraction of predictors in the top bin minus second bin (a "decisiveness" indicator).
+* ``predictor_consensus_mean`` -- simple mean across predictors (useful as a baseline feature alongside disagreement signals).
 
-All functions take a 2-D ``preds`` array of shape ``(n_rows, n_preds)``
-and return either a 1-D ``(n_rows,)`` or a 2-D ``(n_rows, n_pairs)``
-array of per-row features. NaN-safe: non-finite predictions are
-coerced to the row's median before computation so a single failing
-predictor doesn't NaN-propagate to all features; the histogram features (entropy, top2 gap) instead
-exclude non-finite predictors and are NaN for a row with none valid.
+All functions take a 2-D ``preds`` array of shape ``(n_rows, n_preds)`` and return either a 1-D ``(n_rows,)`` or a 2-D ``(n_rows, n_pairs)`` array of per-row
+features. NaN-safe: non-finite predictions are coerced to the row's median before computation so a single failing predictor doesn't NaN-propagate to all
+features; the histogram features (entropy, top2 gap) instead exclude non-finite predictors and are NaN for a row with none valid.
 """
 
 from __future__ import annotations
@@ -72,9 +62,8 @@ def _row_bin_histogram_njit(binned: np.ndarray, n_bins: int) -> np.ndarray:
 def _coerce_preds(preds: np.ndarray) -> np.ndarray:
     """Validate + NaN-impute the predictor matrix.
 
-    Coerces non-finite cells to the row's median across the remaining
-    finite predictors; if a row has ALL non-finite predictions, fills
-    with 0.0 (caller has no information for that row anyway).
+    Coerces non-finite cells to the row's median across the remaining finite predictors; if a row has ALL non-finite predictions, fills with 0.0 (caller has no
+    information for that row anyway).
     """
     arr = np.ascontiguousarray(preds, dtype=np.float64)
     if arr.ndim != 2:
@@ -102,9 +91,8 @@ def predictor_consensus_mean(preds: np.ndarray) -> np.ndarray:
 def predictor_disagreement_iqr(preds: np.ndarray) -> np.ndarray:
     """Per-row inter-quartile range across the N predictors.
 
-    Uses ``np.sort`` + linear-interp at fractional positions instead
-    of ``np.percentile`` for speed (the latter goes through
-    ``apply_along_axis`` which is ~10x slower at this shape).
+    Uses ``np.sort`` + linear-interp at fractional positions instead of ``np.percentile`` for speed (the latter goes through ``apply_along_axis`` which is ~10x
+    slower at this shape).
     """
     arr = _coerce_preds(preds)
     sorted_arr = np.sort(arr, axis=1)
@@ -127,10 +115,8 @@ def predictor_disagreement_var(preds: np.ndarray) -> np.ndarray:
 def predictor_pairwise_abs_diffs(preds: np.ndarray) -> np.ndarray:
     """Absolute differences for every (i, j) predictor pair.
 
-    Output shape: ``(n_rows, n_pairs)`` where ``n_pairs = N*(N-1)//2``,
-    column order = pair index in lexicographic ``(i, j)`` with ``i < j``.
-    Tree-based meta-learners exploit specific-pair disagreements;
-    aggregating into IQR or variance throws this away.
+    Output shape: ``(n_rows, n_pairs)`` where ``n_pairs = N*(N-1)//2``, column order = pair index in lexicographic ``(i, j)`` with ``i < j``. Tree-based
+    meta-learners exploit specific-pair disagreements; aggregating into IQR or variance throws this away.
     """
     arr = _coerce_preds(preds)
     _n, k = arr.shape
@@ -188,10 +174,8 @@ def predictor_consensus_entropy(
 ) -> np.ndarray:
     """Shannon entropy of the per-row predictor histogram.
 
-    For each row, bin the N predictor values into ``n_bins`` equal-
-    width bins on ``[row_min - eps, row_max + eps]`` and emit
-    ``H = -sum(p_i * log(p_i + eps))``. High = disagreement; low =
-    consensus on a narrow range.
+    For each row, bin the N predictor values into ``n_bins`` equal-width bins on ``[row_min - eps, row_max + eps]`` and emit ``H = -sum(p_i * log(p_i + eps))``.
+    High = disagreement; low = consensus on a narrow range.
     """
     _coerce_preds(preds)
     return _entropy_from_counts(_bin_counts(_mask_nonfinite(preds), n_bins))
@@ -202,9 +186,8 @@ def predictor_top2_mode_gap(
 ) -> np.ndarray:
     """Gap between top-1 and top-2 bin counts, normalised by N.
 
-    Same binning as ``predictor_consensus_entropy``. Returns
-    ``(c_top1 - c_top2) / N`` per row. Large = one bin dominates
-    (high consensus); small = two bins tied (multimodal disagreement).
+    Same binning as ``predictor_consensus_entropy``. Returns ``(c_top1 - c_top2) / N`` per row. Large = one bin dominates (high consensus); small = two bins tied
+    (multimodal disagreement).
     """
     _coerce_preds(preds)
     return _top2_gap_from_counts(_bin_counts(_mask_nonfinite(preds), n_bins))
@@ -215,11 +198,8 @@ def predictor_weighted_consensus(
 ) -> tuple:
     """Weighted mean + weighted variance across predictors.
 
-    ``weights`` shape ``(n_preds,)``; auto-normalised to sum to 1.
-    Use case: when base estimators have unequal OOF-RMSE, weighting
-    by inverse-OOF-RMSE produces a strictly better baseline than the
-    plain ``predictor_consensus_mean``. Pair with the weighted variance
-    for uncertainty estimates that respect predictor quality.
+    ``weights`` shape ``(n_preds,)``; auto-normalised to sum to 1. Use case: when base estimators have unequal OOF-RMSE, weighting by inverse-OOF-RMSE produces a
+    strictly better baseline than the plain ``predictor_consensus_mean``. Pair with the weighted variance for uncertainty estimates that respect predictor quality.
 
     Returns ``(weighted_mean, weighted_var)`` per row.
     """
@@ -243,14 +223,11 @@ def predictor_consensus_trimmed_stats(
 ) -> tuple:
     """Trimmed mean + robust scale (MAD * 1.4826) per row.
 
-    Drops ``floor(trim_frac * N)`` from each tail before averaging.
-    The MAD-based scale uses the median absolute deviation around the
-    full-data median (not the trimmed mean), so it's the textbook
-    robust scale estimator complementing the trimmed mean.
+    Drops ``floor(trim_frac * N)`` from each tail before averaging. The MAD-based scale uses the median absolute deviation around the full-data median (not the
+    trimmed mean), so it's the textbook robust scale estimator complementing the trimmed mean.
 
-    Use case: stacking + uncertainty for ensembles where ONE bad
-    predictor can swing the plain mean. Meta-learner picks up when
-    robust vs plain mean diverge (= "one base went rogue here").
+    Use case: stacking + uncertainty for ensembles where ONE bad predictor can swing the plain mean. Meta-learner picks up when robust vs plain mean diverge (= "one
+    base went rogue here").
 
     Returns ``(trimmed_mean, mad_scale)`` per row.
     """
@@ -277,16 +254,12 @@ def predictor_outlier_signature(
 ) -> tuple:
     """Per-row outlier-count + index of the most-deviating predictor.
 
-    Outlier = predictor whose value deviates from the row's median by
-    more than ``k_mad * MAD``. Returns
-    ``(n_outliers, argmax_dev_idx)``: int count of outlier predictors +
-    the int index ``[0 .. n_preds-1]`` of the SINGLE most-deviating
-    predictor (the latter is a categorical feature the meta-learner
-    can exploit as an interaction signal).
+    Outlier = predictor whose value deviates from the row's median by more than ``k_mad * MAD``. Returns ``(n_outliers, argmax_dev_idx)``: int count of outlier
+    predictors + the int index ``[0 .. n_preds-1]`` of the SINGLE most-deviating predictor (the latter is a categorical feature the meta-learner can exploit as an
+    interaction signal).
 
-    Use case: tree meta-learners benefit from knowing WHICH base
-    estimator is the dissenter (e.g. "when base_3 disagrees most,
-    trust the LGBM ensemble" is a learnable pattern).
+    Use case: tree meta-learners benefit from knowing WHICH base estimator is the dissenter (e.g. "when base_3 disagrees most, trust the LGBM ensemble" is a
+    learnable pattern).
     """
     arr = _coerce_preds(preds)
     median = np.median(arr, axis=1, keepdims=True)
@@ -301,12 +274,10 @@ def predictor_outlier_signature(
 def predictor_max_pairwise_distance(preds: np.ndarray) -> np.ndarray:
     """Max ``|pred_i - pred_j|`` across all pairs, per row.
 
-    Worst-case disagreement signal. Cheaper than emitting all pairs
-    (and survives for large N where pair-count explodes). Risk-sensitive
-    applications (medical / credit) need this more than the average
+    Worst-case disagreement signal. Cheaper than emitting all pairs (and survives for large N where pair-count explodes). Risk-sensitive applications (medical /
+    credit) need this more than the average
     disagreement: a unanimous-but-one ensemble with one extreme outlier
-    is structurally different from a uniformly disagreeing ensemble
-    with the same IQR.
+    is structurally different from a uniformly disagreeing ensemble with the same IQR.
     """
     arr = _coerce_preds(preds)
     return np.asarray(arr.max(axis=1) - arr.min(axis=1))
@@ -317,13 +288,11 @@ def predictor_quantile_spread(
 ) -> tuple:
     """Per-row ``(p_low, p_high, spread)`` across predictors.
 
-    Generalises IQR with configurable quantiles. p_low / p_high
-    themselves are useful features (conformal-prediction-like band
-    bounds for the meta-learner), not just the spread.
+    Generalises IQR with configurable quantiles. p_low / p_high themselves are useful features (conformal-prediction-like band bounds for the meta-learner), not
+    just the spread.
 
-    Use case: stacking + uncertainty where the level of the prediction
-    band matters (e.g. asymmetric risk: a wide upper-tail band is more
-    concerning than a wide lower-tail band).
+    Use case: stacking + uncertainty where the level of the prediction band matters (e.g. asymmetric risk: a wide upper-tail band is more concerning than a wide
+    lower-tail band).
     """
     if not (0.0 <= q_low < q_high <= 1.0):
         raise ValueError(f"need 0 <= q_low < q_high <= 1; got {q_low}, {q_high}")
@@ -355,9 +324,7 @@ def predictor_disagreement_features(
     * ``var``
     * ``entropy``
     * ``top2_gap``
-    * ``pairs`` (shape ``(n_rows, N*(N-1)/2)``) -- only when
-      ``emit_pairs=True``; suppress for large N where pair count
-      explodes (N=20 -> 190 pair columns).
+    * ``pairs`` (shape ``(n_rows, N*(N-1)/2)``) -- only when ``emit_pairs=True``; suppress for large N where pair count explodes (N=20 -> 190 pair columns).
 
     Caller usage::
 

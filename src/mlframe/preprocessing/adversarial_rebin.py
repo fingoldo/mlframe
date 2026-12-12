@@ -1,12 +1,10 @@
 """Adversarial-validation-driven categorical rebinning.
 
-A categorical column can pass ``train_test_support_screen``'s category-SET overlap check yet still be a
-strong adversarial-validation signal because individual category VALUES occur at very different frequencies
-in train vs test (e.g. a version string that shifted in prevalence over time) -- a distinct failure mode from
-missing/unseen categories. The remedy (from a 6th-place Microsoft-malware writeup that dropped adversarial AUC
-from 0.98 to under 0.7) is to merge the most frequency-skewed values into a shared bucket, shrinking the
-train/test distributional gap those specific values create without discarding the column or losing signal
-from the well-behaved majority of its categories.
+A categorical column can pass ``train_test_support_screen``'s category-SET overlap check yet still be a strong adversarial-validation signal because individual
+category VALUES occur at very different frequencies in train vs test (e.g. a version string that shifted in prevalence over time) -- a distinct failure mode
+from missing/unseen categories. The remedy (from a 6th-place Microsoft-malware writeup that dropped adversarial AUC from 0.98 to under 0.7) is to merge the most
+frequency-skewed values into a shared bucket, shrinking the train/test distributional gap those specific values create without discarding the column or losing
+signal from the well-behaved majority of its categories.
 """
 from __future__ import annotations
 
@@ -55,9 +53,8 @@ def _merge_skewed_categories(
         if should_merge:
             merged.append(cat)
 
-    # vectorized isin+where instead of a per-row Python callback (.apply) -- the same "per-row Python
-    # callback on a large Series" cost class flagged elsewhere; a plain membership mask is O(n) in C, not
-    # O(n) Python-dispatch calls.
+    # vectorized isin+where instead of a per-row Python callback (.apply) -- the same "per-row Python callback on a large Series" cost class flagged elsewhere; a
+    # plain membership mask is O(n) in C, not O(n) Python-dispatch calls.
     merged_index = pd.Index(merged)
     train_rebinned = _replace_with_label(train_series, train_series.isin(merged_index), other_label)
     test_rebinned = _replace_with_label(test_series, test_series.isin(merged_index), other_label)
@@ -90,31 +87,25 @@ def adversarial_rebin_categorical(
         ``|log((test_freq + eps) / (train_freq + eps))|`` exceeds this threshold -- i.e. its relative
         prevalence differs by more than ``exp(skew_log_ratio_threshold)``x between train and test.
     min_count
-        Categories/bins with fewer than this many TOTAL (train + test) occurrences are also merged (too rare
-        to estimate a reliable frequency ratio from either side).
+        Categories/bins with fewer than this many TOTAL (train + test) occurrences are also merged (too rare to estimate a reliable frequency ratio from either side).
     other_label
         The bucket label all flagged categories/bins are mapped to.
     mode
-        ``"categorical"`` (default): treat the column's raw values as the categories to skew-check, exactly
-        as the original single-pass implementation did -- unchanged, bit-identical behavior when left at the
-        default. ``"continuous"``: opt-in path for a numeric/ordinal column that has no natural category set --
-        it is first cut into ``n_quantile_bins`` quantile bins (edges computed from the pooled train+test
-        values, so both sides share the same bin boundaries), and the same frequency-skew merge then runs on
-        those bin labels. This targets a distinct failure mode the categorical path cannot see: a numeric
-        feature whose overall quantile SHAPE is stable but whose density shifted between a handful of specific
-        quantile ranges (e.g. a metric that drifted upward in the tails only) -- treating raw floats as
-        discrete "categories" would fragment into near-singleton values and merge almost everything.
+        ``"categorical"`` (default): treat the column's raw values as the categories to skew-check, exactly as the original single-pass implementation did -- unchanged,
+        bit-identical behavior when left at the default. ``"continuous"``: opt-in path for a numeric/ordinal column that has no natural category set -- it is first cut
+        into ``n_quantile_bins`` quantile bins (edges computed from the pooled train+test values, so both sides share the same bin boundaries), and the same
+        frequency-skew merge then runs on those bin labels. This targets a distinct failure mode the categorical path cannot see: a numeric feature whose overall
+        quantile SHAPE is stable but whose density shifted between a handful of specific quantile ranges (e.g. a metric that drifted upward in the tails only) --
+        treating raw floats as discrete "categories" would fragment into near-singleton values and merge almost everything.
     n_quantile_bins
         Number of quantile bins used to discretize the column in ``mode="continuous"``. Ignored otherwise.
 
     Returns
     -------
     dict
-        ``train_rebinned``/``test_rebinned`` (the transformed Series -- in ``"continuous"`` mode these hold
-        quantile-bin labels, not the original numeric values), ``merged_categories`` (list of the original
-        values/bin-labels folded into ``other_label``), ``category_skew`` (DataFrame with per-category/bin
-        train/test frequency and skew, for inspection), and, in ``"continuous"`` mode, ``bin_edges`` (the
-        pooled quantile boundaries used to discretize the column).
+        ``train_rebinned``/``test_rebinned`` (the transformed Series -- in ``"continuous"`` mode these hold quantile-bin labels, not the original numeric values),
+        ``merged_categories`` (list of the original values/bin-labels folded into ``other_label``), ``category_skew`` (DataFrame with per-category/bin train/test
+        frequency and skew, for inspection), and, in ``"continuous"`` mode, ``bin_edges`` (the pooled quantile boundaries used to discretize the column).
     """
     if mode == "categorical":
         return _merge_skewed_categories(train_series, test_series, skew_log_ratio_threshold, min_count, other_label)

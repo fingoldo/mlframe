@@ -1,8 +1,6 @@
-"""F-57 (2026-05-31): portable bench for torchao Int8WeightOnly on a
-representative mlframe tabular MLP predict path.
+"""F-57 (2026-05-31): portable bench for torchao Int8WeightOnly on a representative mlframe tabular MLP predict path.
 
-Per Agent C (2026-05-31 audit), torchao's ``Int8WeightOnlyConfig`` was the
-top-1 quantization technique worth prototyping:
+Per Agent C (2026-05-31 audit), torchao's ``Int8WeightOnlyConfig`` was the top-1 quantization technique worth prototyping:
 
   * Memory-BW win composes cleanly with F-40 CUDA-graph predict cache
   * No calibration data required (post-hoc weight quantization)
@@ -15,32 +13,24 @@ Honest measurement on Pascal (GTX 1050 Ti, CC 6.1, 2026-05-31):
     bs=1024 in=128: eager=  0.603ms  int8=  1.638ms  0.37x slower
     bs=4096 in=256: eager=  1.864ms  int8=  2.446ms  0.76x slower
 
-Why Pascal loses: torchao's CUDA cpp extensions require torch >= 2.11
-(we have 2.7.1). Without cpp extensions torchao falls back to a pure-
-Python int8 path; the integer conversion overhead per-call exceeds the
-memory-BW savings the actual int8 mm would provide. The TensorCores +
-int8 GEMM kernels that win on Ampere+ don't exist on Pascal.
+Why Pascal loses: torchao's CUDA cpp extensions require torch >= 2.11 (we have 2.7.1). Without cpp extensions torchao falls back to a pure-Python int8 path; the
+integer conversion overhead per-call exceeds the memory-BW savings the actual int8 mm would provide. The TensorCores + int8 GEMM kernels that win on Ampere+
+don't exist on Pascal.
 
-Correctness was fine throughout: max_diff vs fp32 eager < 5e-4 (BF16-
-equivalent quantization noise; under MSE-loss training noise).
+Correctness was fine throughout: max_diff vs fp32 eager < 5e-4 (BF16- equivalent quantization noise; under MSE-loss training noise).
 
 Recommendation:
   * Pascal hosts: stay on eager fp32 (+ F-40 CUDA-graph) for predict
   * Ampere+ hosts: re-run this bench, expect 1.1-1.5x lift per Agent C
   * Re-evaluate after PyTorch >= 2.11 + torchao cpp extensions land
 
-═══════════════════════════════════════════════════════════════════════
-USAGE
-═══════════════════════════════════════════════════════════════════════
+═══════════════════════════════════════════════════════════════════════ USAGE ═══════════════════════════════════════════════════════════════════════
 
     pip install torchao
     python bench_torchao_int8_predict.py
 
-For Ampere+ with PyTorch 2.11+ you should see speedups in the 1.1-1.5x
-range on small batches (memory-bound regime). bs=4096 may not lift if
-the GEMM becomes compute-bound -- Int8WeightOnly only quantizes weights,
-activations stay bf16/fp32, so compute path stays at the activation
-dtype.
+For Ampere+ with PyTorch 2.11+ you should see speedups in the 1.1-1.5x range on small batches (memory-bound regime). bs=4096 may not lift if the GEMM becomes
+compute-bound -- Int8WeightOnly only quantizes weights, activations stay bf16/fp32, so compute path stays at the activation dtype.
 """
 from __future__ import annotations
 

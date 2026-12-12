@@ -1,7 +1,5 @@
-"""``_configure_recurrent_params``, carved out of ``trainer.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix,
-a monolith split) to clear the repo's enforced hard 1000-LOC CI gate (that file was 1001 lines).
-Behaviour preserved bit-for-bit; ``trainer.py`` re-exports this function so every existing import
-keeps working unchanged.
+"""``_configure_recurrent_params``, carved out of ``trainer.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix, a monolith split) to clear the repo's enforced hard 1000-LOC CI
+gate (that file was 1001 lines). Behaviour preserved bit-for-bit; ``trainer.py`` re-exports this function so every existing import keeps working unchanged.
 """
 from __future__ import annotations
 

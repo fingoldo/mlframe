@@ -21,9 +21,8 @@ def test_f1_fit_rare_category_collapse_replays_train_mapping_on_test():
     from mlframe.preprocessing.rare_count_pruning import apply_rare_category_collapse, fit_rare_category_collapse
 
     train = pd.DataFrame({"c": ["a"] * 50 + ["b"] * 3 + ["rare_train"] * 2})
-    # "b" is common in this TEST split (8/19 rows) but was learned as rare from TRAIN (3/55 rows) -- a
-    # split-derived (not persisted) mapping would keep "b" as itself here; the persisted mapping must still
-    # collapse it, since that's what a real train-fit model would have learned as its encoding.
+    # "b" is common in this TEST split (8/19 rows) but was learned as rare from TRAIN (3/55 rows) -- a split-derived (not persisted) mapping would keep "b" as itself
+    # here; the persisted mapping must still collapse it, since that's what a real train-fit model would have learned as its encoding.
     test = pd.DataFrame({"c": ["a"] * 10 + ["b"] * 8 + ["untouched"] * 1})
 
     mapping = fit_rare_category_collapse(train, ["c"], min_count=5)
@@ -278,9 +277,8 @@ def test_f10_apply_gaussian_power_transform_replays_fitted_lambda_not_refit():
 
 
 def test_apply_gaussian_power_transform_boxcox_partial_replay_on_nonpositive_rows(caplog):
-    """PREPROCESSING-6 (2026-08-05 audit): a few non-positive values at replay time (absent from the
-    fitted/searched data) must not silently disable the Box-Cox transform for the WHOLE column --
-    only those specific rows should be left at raw scale, with a warning naming the count."""
+    """PREPROCESSING-6 (2026-08-05 audit): a few non-positive values at replay time (absent from the fitted/searched data) must not silently disable the Box-Cox
+    transform for the WHOLE column -- only those specific rows should be left at raw scale, with a warning naming the count."""
     import logging
 
     from scipy.special import boxcox as boxcox_apply
@@ -384,8 +382,7 @@ def test_f13_select_column_transforms_docstring_matches_default_path_keys():
 
 
 def test_f13_select_column_transforms_default_path_omits_probe_mode_key():
-    """The default (multivariate_probe=False) call must genuinely omit both keys, matching the fixed
-    docstring's contract -- not just claim to."""
+    """The default (multivariate_probe=False) call must genuinely omit both keys, matching the fixed docstring's contract -- not just claim to."""
     from mlframe.preprocessing.auto_transform_select import select_column_transforms
 
     rng = np.random.default_rng(0)

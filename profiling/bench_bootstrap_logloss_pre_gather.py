@@ -1,17 +1,14 @@
 """Bench _vectorized_bootstrap_logloss_samples: log+clip BEFORE vs AFTER gather (iter118).
 
-The shipped refactor moves the per-element log-loss computation (np.clip +
-2x np.log + np.where) BEFORE the (n_resamples, n) bootstrap-index gather,
-so each elementwise op runs on the (n,) / (n, K) input ONCE instead of on
-the gathered (n_resamples, n) tensor.
+The shipped refactor moves the per-element log-loss computation (np.clip + 2x np.log + np.where) BEFORE the (n_resamples, n) bootstrap-index gather, so each
+elementwise op runs on the (n,) / (n, K) input ONCE instead of on the gathered (n_resamples, n) tensor.
 
 Bench at n=1500, n_resamples=1000 (the c0022 / multilabel fuzz shape):
 
   1-D binary  : 60 ms -> 12 ms (5x)
   2-D K=4 mlb : 250 ms -> 45 ms (5.5x)
 
-Output is bit-identical (max abs diff == 0). Run via
-``python profiling/bench_bootstrap_logloss_pre_gather.py``.
+Output is bit-identical (max abs diff == 0). Run via ``python profiling/bench_bootstrap_logloss_pre_gather.py``.
 """
 
 import time

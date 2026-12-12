@@ -1,28 +1,19 @@
 """Regression tests for the 2026-05-23 TVT-rerun audit followups.
 
-After landing the 2026-05-22 audit-followup pack, a fresh TVT regression
-run surfaced four more issues:
+After landing the 2026-05-22 audit-followup pack, a fresh TVT regression run surfaced four more issues:
 
-* P0-1: MLP auto-batch_size resolver re-probed CPU memory on every call
-  -> 64x variance (65536 -> 1024) between consecutive MLP trainings on
-  identical data shape, 38% wall-clock waste from 5 MLP timeouts.
-* P0-2: Ridge tiny-screener crashed on NaN inputs (LGBM handles NaN
-  natively, Ridge doesn't) -- tens of thousands of WARNING logs and 5
-  extra minutes of discovery time.
-* P0-3: ``TVT-logr-TVT_prev`` composite produced T with std=0.001 vs
-  y std=644 (ratio 644000:1). Below noise floor; downstream models
-  trained on essentially white noise AND inverse_transform amplified
-  any tiny T-error into significant y-scale error.
-* P0-4: ``regression-collapse-sensor:linear-extrapolation`` fired on
-  Ridge / LinearRegression on group-aware split with feature
-  distribution shift -- but the hint blamed Identity-MLP stacks
-  instead of the actual cause (group-OOD).
+* P0-1: MLP auto-batch_size resolver re-probed CPU memory on every call -> 64x variance (65536 -> 1024) between consecutive MLP trainings on identical data
+  shape, 38% wall-clock waste from 5 MLP timeouts.
+* P0-2: Ridge tiny-screener crashed on NaN inputs (LGBM handles NaN natively, Ridge doesn't) -- tens of thousands of WARNING logs and 5 extra minutes of
+  discovery time.
+* P0-3: ``TVT-logr-TVT_prev`` composite produced T with std=0.001 vs y std=644 (ratio 644000:1). Below noise floor; downstream models trained on essentially
+  white noise AND inverse_transform amplified any tiny T-error into significant y-scale error.
+* P0-4: ``regression-collapse-sensor:linear-extrapolation`` fired on Ridge / LinearRegression on group-aware split with feature distribution shift -- but the
+  hint blamed Identity-MLP stacks instead of the actual cause (group-OOD).
 
-Plus the C3 / C4 composite-transform additions from the disposition
-table:
+Plus the C3 / C4 composite-transform additions from the disposition table:
 
-* C3: ``median_residual`` -- bin-conditional median residual with
-  PURE additive inverse (MLP-friendly).
+* C3: ``median_residual`` -- bin-conditional median residual with PURE additive inverse (MLP-friendly).
 * C4: ``y_quantile_clip`` -- limit-damage unary transform.
 """
 
@@ -35,9 +26,7 @@ import pytest
 
 
 class TestMLPBatchSizeProbeCache:
-    """``_probe_available_memory_bytes`` caches its first successful read
-    so consecutive auto-batch resolutions in one process share a stable
-    memory budget."""
+    """``_probe_available_memory_bytes`` caches its first successful read so consecutive auto-batch resolutions in one process share a stable memory budget."""
 
     def test_probe_cached_after_first_call(self) -> None:
         """Probe cached after first call."""
@@ -46,8 +35,7 @@ class TestMLPBatchSizeProbeCache:
         # Reset the cache so the test runs from a known state.
         mrd._PROBE_MEM_CACHE.clear()
         first = mrd._probe_available_memory_bytes(cuda_available=False)
-        # The cache is now populated; a second probe must return the SAME
-        # value even if real free memory has fluctuated.
+        # The cache is now populated; a second probe must return the SAME value even if real free memory has fluctuated.
         cached = mrd._probe_available_memory_bytes(cuda_available=False)
         assert (
             first is None or first == cached
@@ -61,8 +49,7 @@ class TestMLPBatchSizeProbeCache:
         mrd._PROBE_MEM_CACHE["cpu"] = 12345
         # Without the env var, cached value is returned.
         assert mrd._probe_available_memory_bytes(cuda_available=False) == 12345
-        # With MLFRAME_FORCE_REPROBE set, the cache is bypassed and a
-        # fresh probe is performed.
+        # With MLFRAME_FORCE_REPROBE set, the cache is bypassed and a fresh probe is performed.
         monkeypatch.setenv("MLFRAME_FORCE_REPROBE", "1")
         fresh = mrd._probe_available_memory_bytes(cuda_available=False)
         assert fresh != 12345, f"MLFRAME_FORCE_REPROBE should bypass the cache; got the cached value {fresh}"
@@ -70,9 +57,8 @@ class TestMLPBatchSizeProbeCache:
     def test_probe_cache_does_not_mix_cpu_and_gpu_modes(self) -> None:
         """TRAINING_LOOSE_C-10: a CPU-mode probe and a GPU-mode probe must not share a cache slot.
 
-        Pre-fix, a single un-keyed cache meant a call in one mode (CPU RAM) followed by a call in the
-        other mode (GPU VRAM) silently returned the FIRST mode's (very different magnitude) cached value,
-        risking a CUDA OOM the batch-size resolver exists to prevent.
+        Pre-fix, a single un-keyed cache meant a call in one mode (CPU RAM) followed by a call in the other mode (GPU VRAM) silently returned the FIRST mode's (very
+        different magnitude) cached value, risking a CUDA OOM the batch-size resolver exists to prevent.
         """
         from mlframe.training import mlp_runtime_defaults as mrd
 
@@ -83,17 +69,15 @@ class TestMLPBatchSizeProbeCache:
         assert mrd._probe_available_memory_bytes(cuda_available=True, device_id=0) == 999
 
     def test_train_batch_min_raised(self) -> None:
-        """The min train batch was 32 (catastrophically small for
-        tabular workloads). Raise to 4096 so even a worst-case memory
-        probe never produces sub-1024 batches that bottleneck training."""
+        """The min train batch was 32 (catastrophically small for tabular workloads). Raise to 4096 so even a worst-case memory probe never produces sub-1024 batches that
+        bottleneck training."""
         from mlframe.training.mlp_runtime_defaults import _TRAIN_BATCH_MIN
 
         assert _TRAIN_BATCH_MIN >= 4096
 
 
 class TestRidgeTinyScreenerNaNHandling:
-    """``_build_tiny_model("linear", ...)`` wraps Ridge in a
-    SimpleImputer pipeline so NaN inputs don't crash every fold."""
+    """``_build_tiny_model("linear", ...)`` wraps Ridge in a SimpleImputer pipeline so NaN inputs don't crash every fold."""
 
     def test_linear_family_handles_nan_inputs(self) -> None:
         """Linear family handles nan inputs."""
@@ -121,10 +105,8 @@ class TestRidgeTinyScreenerNaNHandling:
 
 
 class TestCompositeResidualStdDegeneracyFilter:
-    """A composite where T_std / y_std < 0.001 produces a residual
-    below noise floor (downstream models train on white noise, inverse_
-    transform amplifies tiny T-errors into y-scale errors). Discovery
-    must reject such composites BEFORE per-target training."""
+    """A composite where T_std / y_std < 0.001 produces a residual below noise floor (downstream models train on white noise, inverse_ transform amplifies tiny
+    T-errors into y-scale errors). Discovery must reject such composites BEFORE per-target training."""
 
     def test_residual_std_check_in_fit_source(self) -> None:
         """Discovery rejects a composite whose T_std / y_std is below 0.001 at fit time, with the noise-floor reason,
@@ -165,10 +147,8 @@ class TestCompositeResidualStdDegeneracyFilter:
         assert "below noise floor" not in " ".join(reasons.get("base_far", []))
 
     def test_compute_residual_ratio_logic(self) -> None:
-        """The check is: T_std / y_std < 0.001 -> reject. Verify the
-        threshold lines up with what we documented in the run analysis
-        (production TVT-logr-TVT_prev had T_std=0.001, y_std=644,
-        ratio=1.5e-6 << 0.001)."""
+        """The check is: T_std / y_std < 0.001 -> reject. Verify the threshold lines up with what we documented in the run analysis (production TVT-logr-TVT_prev had
+        T_std=0.001, y_std=644, ratio=1.5e-6 << 0.001)."""
         from mlframe.training.composite.transforms import get_transform
 
         rng = np.random.default_rng(0)
@@ -184,18 +164,15 @@ class TestCompositeResidualStdDegeneracyFilter:
 
 
 class TestCollapseSensorGroupOODBranch:
-    """When the failing model is NOT a neural stack (Ridge,
-    LinearRegression, sklearn LGBM, etc.), the collapse sensor
-    should tag the branch as ``group-ood-shift`` instead of
-    ``linear-extrapolation``."""
+    """When the failing model is NOT a neural stack (Ridge, LinearRegression, sklearn LGBM, etc.), the collapse sensor should tag the branch as ``group-ood-shift``
+    instead of ``linear-extrapolation``."""
 
     def test_ridge_with_extrapolation_signature_tagged_group_ood(self, caplog, monkeypatch) -> None:
         """Ridge with extrapolation signature tagged group ood."""
         from mlframe.training.reporting import _reporting
 
-        # Bypass the envelope-clip so the wildly-out-of-range preds reach the
-        # sensor unclipped; otherwise pred_std collapses to ~0 and the
-        # std-collapse branch trips before group-ood-shift can.
+        # Bypass the envelope-clip so the wildly-out-of-range preds reach the sensor unclipped; otherwise pred_std collapses to ~0 and the std-collapse branch trips
+        # before group-ood-shift can.
         monkeypatch.setenv("MLFRAME_DISABLE_PREDICTION_ENVELOPE_CLIP", "1")
         caplog.set_level(logging.WARNING, logger="mlframe.training.reporting._reporting")
         targets = 11500 + np.random.default_rng(0).normal(0, 100, 1000)
@@ -238,10 +215,8 @@ class TestCollapseSensorGroupOODBranch:
 
 
 class TestMedianResidualTransform:
-    """``median_residual`` is a bin-conditional non-parametric residual
-    with PURE additive inverse: y = T + median_bin[base]. MLP-friendly
-    because inverse is a constant-per-bin lookup, not a nonlinear
-    function."""
+    """``median_residual`` is a bin-conditional non-parametric residual with PURE additive inverse: y = T + median_bin[base]. MLP-friendly because inverse is a
+    constant-per-bin lookup, not a nonlinear function."""
 
     def test_registered_with_short_alias(self) -> None:
         """Registered with short alias."""
@@ -278,9 +253,8 @@ class TestMedianResidualTransform:
         np.testing.assert_allclose(y_back, y, atol=1e-9)
 
     def test_inverse_is_additive(self) -> None:
-        """The MLP-saving invariant: inverse(T_hat) = T_hat + g(base);
-        if MLP outputs T_hat=0 (degenerate), y_hat = g(base) (bin-median
-        lookup), bounded by train-y range."""
+        """The MLP-saving invariant: inverse(T_hat) = T_hat + g(base); if MLP outputs T_hat=0 (degenerate), y_hat = g(base) (bin-median lookup), bounded by train-y
+        range."""
         from mlframe.training.composite.transforms import get_transform
 
         rng = np.random.default_rng(0)
@@ -292,8 +266,7 @@ class TestMedianResidualTransform:
         # With T_hat=0 for all rows, y_hat must equal g(base) per-row.
         t_zero = np.zeros(n)
         y_hat = transform.inverse(t_zero, base, params)
-        # y_hat should be bounded by train-y range (bin medians, not
-        # extrapolation).
+        # y_hat should be bounded by train-y range (bin medians, not extrapolation).
         assert y_hat.min() >= y.min() - 1e-6
         assert y_hat.max() <= y.max() + 1e-6
 
@@ -340,8 +313,7 @@ class TestYQuantileClipTransform:
 
     def test_inverse_also_clips(self) -> None:
         """Symmetric: a wild T_hat gets clipped to the same quantile
-        range on inverse, so downstream MLP can't extrapolate past
-        train-y bounds."""
+        range on inverse, so downstream MLP can't extrapolate past train-y bounds."""
         from mlframe.training.composite.transforms import get_transform
 
         rng = np.random.default_rng(0)

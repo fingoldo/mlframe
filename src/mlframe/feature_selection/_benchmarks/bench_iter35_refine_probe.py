@@ -1,8 +1,7 @@
 """Iter35 Phase-0 probe: cProfile the within_cluster_refine sub-stages at C3.
 
-Mirrors iter34 bench harness but flips refine on / reval UCB on by default (iter34's gains carry
-through). Captures cProfile narrowed to the refine stage by patching ``within_cluster_refine`` to
-emit sub-stage timings.
+Mirrors iter34 bench harness but flips refine on / reval UCB on by default (iter34's gains carry through). Captures cProfile narrowed to the refine stage by
+patching ``within_cluster_refine`` to emit sub-stage timings.
 
 Run::
 

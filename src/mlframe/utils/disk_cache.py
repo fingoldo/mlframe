@@ -12,37 +12,25 @@ re-fits with zero correctness loss FOR PERMUTATION-INVARIANT consumers. ``hash_a
 
 Design:
 
-* Content-addressable, NOT path-keyed. Two processes writing the same key
-  end up with bit-identical bytes (last-writer-wins via atomic rename), so
-  no locking is needed. The cache is safe under parallel workers.
+* Content-addressable, NOT path-keyed. Two processes writing the same key end up with bit-identical bytes (last-writer-wins via atomic rename), so no locking is
+  needed. The cache is safe under parallel workers.
 
-* Hashing avoids reading the full payload bytes. ``hash_array_summary``
-  computes a stable summary from (shape, dtype, first/last N rows, per-column
-  sum/min/max). The summary avoids hashing the raw bytes, but it is not
-  sub-linear: the per-column sum/min/max read every element, so the key cost
-  is O(rows * cols) reads, just without the SHA pass over the full payload
-  (10000x20000 -> 1.6 GB of bytes that would otherwise flow through SHA on
-  every cache lookup).
+* Hashing avoids reading the full payload bytes. ``hash_array_summary`` computes a stable summary from (shape, dtype, first/last N rows, per-column
+  sum/min/max). The summary avoids hashing the raw bytes, but it is not sub-linear: the per-column sum/min/max read every element, so the key cost is O(rows *
+  cols) reads, just without the SHA pass over the full payload (10000x20000 -> 1.6 GB of bytes that would otherwise flow through SHA on every cache lookup).
 
-* Atomic writes: write to ``tmp_<uuid>.pkl``, ``os.replace`` to the final
-  path. ``os.replace`` is atomic on both POSIX and Windows (when on the same
-  filesystem); a crash mid-write leaves the orphan ``tmp_`` file but never a
-  truncated final file.
+* Atomic writes: write to ``tmp_<uuid>.pkl``, ``os.replace`` to the final path. ``os.replace`` is atomic on both POSIX and Windows (when on the same
+  filesystem); a crash mid-write leaves the orphan ``tmp_`` file but never a truncated final file.
 
-* LRU eviction by file mtime when total size exceeds ``max_size_bytes``.
-  Eviction is best-effort (no global lock) and only triggered on ``put``;
-  worst case a parallel ``put`` race leaves the cache transiently over cap.
+* LRU eviction by file mtime when total size exceeds ``max_size_bytes``. Eviction is best-effort (no global lock) and only triggered on ``put``; worst case a
+  parallel ``put`` race leaves the cache transiently over cap.
 
-* Pickle protocol 5 + numpy buffer protocol for fast (de)serialisation of
-  numpy arrays (zero-copy where possible).
+* Pickle protocol 5 + numpy buffer protocol for fast (de)serialisation of numpy arrays (zero-copy where possible).
 
-* Cache miss is silent (just return None and the caller computes). Cache hit
-  logs at DEBUG so production logs stay quiet but ``-v`` shows the speedup.
+* Cache miss is silent (just return None and the caller computes). Cache hit logs at DEBUG so production logs stay quiet but ``-v`` shows the speedup.
 
-Not a replacement for ``functools.lru_cache`` (in-process, hash-keyed by
-identity-of-args) or for ``joblib.Memory`` (persists pickled function
-arguments, slow for large arrays). This is the niche: numpy/pandas inputs,
-content-addressable, summary-hashed, multi-process safe.
+Not a replacement for ``functools.lru_cache`` (in-process, hash-keyed by identity-of-args) or for ``joblib.Memory`` (persists pickled function arguments, slow
+for large arrays). This is the niche: numpy/pandas inputs, content-addressable, summary-hashed, multi-process safe.
 """
 
 from __future__ import annotations
@@ -72,26 +60,20 @@ __all__ = [
 ]
 
 
-# Number of leading + trailing rows fed into the array summary hash. 64 is
-# enough to discriminate practical near-collisions (random row shuffles change
-# the head/tail bytes) without making the hash O(rows). The column-axis
-# coverage comes from per-column min/max/sum below, so even a single-row
-# change to a middle row is caught when the column-sum changes.
+# Number of leading + trailing rows fed into the array summary hash. 64 is enough to discriminate practical near-collisions (random row shuffles change the
+# head/tail bytes) without making the hash O(rows). The column-axis coverage comes from per-column min/max/sum below, so even a single-row change to a middle row
+# is caught when the column-sum changes.
 _DEFAULT_SUMMARY_ROWS = 64
 
-# Default cache cap: ~1 GB. ShapProxiedFS OOF-SHAP at C4 is ~80 MB per phi
-# matrix (10000 rows * 1000 features * 8 bytes); MRMR per-column bins are
-# ~80 KB per (column, params). 1 GB holds ~12 phi matrices or thousands of
-# bin entries -- enough for a typical hyperparam sweep without dominating
-# disk.
+# Default cache cap: ~1 GB. ShapProxiedFS OOF-SHAP at C4 is ~80 MB per phi matrix (10000 rows * 1000 features * 8 bytes); MRMR per-column bins are ~80 KB per
+# (column, params). 1 GB holds ~12 phi matrices or thousands of bin entries -- enough for a typical hyperparam sweep without dominating disk.
 _DEFAULT_MAX_SIZE_BYTES = 1_000_000_000
 
 # Pickle protocol. 5 (PEP 574) supports out-of-band buffers for numpy arrays.
 _PICKLE_PROTOCOL = 5
 
-# Hash backend. blake2b is faster than sha256 and collision-resistant for the
-# summary-bytes regime; outputs are truncated to 32 hex chars (128 bits) which
-# is plenty for content addressing.
+# Hash backend. blake2b is faster than sha256 and collision-resistant for the summary-bytes regime; outputs are truncated to 32 hex chars (128 bits) which is
+# plenty for content addressing.
 _HASH_DIGEST_BYTES = 16
 
 
@@ -137,8 +119,7 @@ def hash_array_summary(arr: np.ndarray, n_summary_rows: int = _DEFAULT_SUMMARY_R
       4. Last ``n_summary_rows`` rows' raw bytes
       5. Per-column ``sum``, ``min``, ``max`` (float64 cast for stability)
 
-    For 1-D arrays the row slicing degrades to head/tail slices. For 0-D
-    (scalar) arrays the slice is the whole array.
+    For 1-D arrays the row slicing degrades to head/tail slices. For 0-D (scalar) arrays the slice is the whole array.
 
     Returns a 32-character hex string.
     """
@@ -154,11 +135,9 @@ def hash_array_summary(arr: np.ndarray, n_summary_rows: int = _DEFAULT_SUMMARY_R
     # Empty array: shape+dtype is the whole identity.
     if arr.size == 0:
         return str(h.hexdigest())
-    # Object arrays hold POINTERS, not values. Their buffer is PyObject* addresses, which differ in
-    # every process, so a key built from it can never hit -- the entry is written under one address
-    # layout and looked up under another. Hash the element values instead, and feed the whole array
-    # rather than head/tail: there is no numeric reduction below for this dtype, so head/tail would
-    # be the only content-bearing input and every middle-row difference would collide.
+    # Object arrays hold POINTERS, not values. Their buffer is PyObject* addresses, which differ in every process, so a key built from it can never hit -- the entry
+    # is written under one address layout and looked up under another. Hash the element values instead, and feed the whole array rather than head/tail: there is no
+    # numeric reduction below for this dtype, so head/tail would be the only content-bearing input and every middle-row difference would collide.
     if arr.dtype.kind == "O":
         h.update(repr(arr.tolist()).encode("utf-8", "backslashreplace"))
         return str(h.hexdigest())
@@ -182,11 +161,9 @@ def hash_array_summary(arr: np.ndarray, n_summary_rows: int = _DEFAULT_SUMMARY_R
         return str(h.hexdigest())
     if arr.dtype.kind == "b":
         arr = arr.astype(np.uint8)  # bool: sums over the 0/1 values, like any numeric column
-    # Per-column statistics. For numeric dtypes use sum/min/max; for non-numeric
-    # (object/string) fall back to a representative-bytes hash of each column.
+    # Per-column statistics. For numeric dtypes use sum/min/max; for non-numeric (object/string) fall back to a representative-bytes hash of each column.
     if arr.ndim >= 2 and np.issubdtype(arr.dtype, np.number):
-        # Promote to float64 once for numerical stability (sums of small floats can
-        # accumulate differently in float32 between machines).
+        # Promote to float64 once for numerical stability (sums of small floats can accumulate differently in float32 between machines).
         col_axis = tuple(range(arr.ndim - 1))
         col_sum = np.asarray(arr.sum(axis=col_axis, dtype=np.float64)).ravel()
         col_min = np.asarray(arr.min(axis=col_axis)).astype(np.float64, copy=False).ravel()
@@ -226,9 +203,8 @@ def _feed(h: "hashlib._Hash", obj: Any) -> None:
         h.update(b"B" + (b"\x01" if obj else b"\x00"))
     elif isinstance(obj, int):
         h.update(b"I")
-        # Variable-length signed encoding so arbitrary-size python ints (e.g. PCG64 bit-generator
-        # state values, which are 128-bit and overflow a fixed 16-byte signed slot) hash without
-        # raising ``OverflowError``. Length-prefixed so concatenation cannot collide.
+        # Variable-length signed encoding so arbitrary-size python ints (e.g. PCG64 bit-generator state values, which are 128-bit and overflow a fixed 16-byte signed
+        # slot) hash without raising ``OverflowError``. Length-prefixed so concatenation cannot collide.
         n = int(obj)
         nbytes = max(1, (n.bit_length() + 8) // 8)
         h.update(struct.pack("<I", nbytes))
@@ -258,16 +234,14 @@ def _feed(h: "hashlib._Hash", obj: Any) -> None:
         for item in sorted(obj, key=lambda x: repr(x)):
             _feed(h, item)
     elif isinstance(obj, np.ndarray):
-        # Defer to the summary hasher so arrays nested inside dicts/tuples
-        # don't drag the full bytes into the hash.
+        # Defer to the summary hasher so arrays nested inside dicts/tuples don't drag the full bytes into the hash.
         h.update(b"A")
         h.update(hash_array_summary(obj).encode("ascii"))
     elif hasattr(obj, "tolist"):
         # numpy scalars (np.int64, np.float32, ...) and 0-D arrays.
         _feed(h, obj.tolist())
     else:
-        # Last resort: repr() the object. Not stable across Python runs for
-        # arbitrary types -- caller should only pass hashable primitives.
+        # Last resort: repr() the object. Not stable across Python runs for arbitrary types -- caller should only pass hashable primitives.
         h.update(b"R")
         h.update(repr(obj).encode("utf-8", errors="replace"))
 
@@ -275,10 +249,8 @@ def _feed(h: "hashlib._Hash", obj: Any) -> None:
 def compose_key(*parts: str) -> str:
     """Compose multiple hash parts into one stable cache key.
 
-    Joins with a separator that never appears in a hex digest, then re-hashes
-    so the final filename is fixed-width. Re-hashing also means the cache
-    filename doesn't grow with the number of parts; long composite keys stay
-    short on disk.
+    Joins with a separator that never appears in a hex digest, then re-hashes so the final filename is fixed-width. Re-hashing also means the cache filename doesn't
+    grow with the number of parts; long composite keys stay short on disk.
     """
     if not parts:
         raise ValueError("compose_key requires at least one part")
@@ -293,23 +265,16 @@ def compose_key(*parts: str) -> str:
 class DiskCache:
     """Content-addressable disk cache with LRU eviction.
 
-    All entries live under ``cache_dir`` as files named ``<key>.pkl``. Hits
-    use ``pickle.load`` with protocol 5 buffer support; misses return ``None``
-    (the caller is responsible for the actual compute + ``put``).
+    All entries live under ``cache_dir`` as files named ``<key>.pkl``. Hits use ``pickle.load`` with protocol 5 buffer support; misses return ``None`` (the caller
+    is responsible for the actual compute + ``put``).
 
-    Eviction is best-effort: on ``put``, if the total directory size exceeds
-    ``max_size_bytes`` after the write, the oldest files (by mtime) are
-    removed until the cap is met. Two parallel writers may transiently push
-    the cache over cap; the next ``put`` from either reclaims.
+    Eviction is best-effort: on ``put``, if the total directory size exceeds ``max_size_bytes`` after the write, the oldest files (by mtime) are removed until the
+    cap is met. Two parallel writers may transiently push the cache over cap; the next ``put`` from either reclaims.
 
-    ``put`` for the SAME key is safe across threads in this process: the
-    payload's ``os.replace`` and its ``write_sidecar`` call are serialized
-    per-key (see ``_key_locks``), so a thread's stale digest can never land
-    after a later thread's payload replace (which would otherwise make
-    ``get`` intermittently raise ``PickleVerificationError`` for an entry
-    that was, in fact, written correctly by the last writer). This mirrors
-    ``pyutilz.core.safe_pickle.safe_dump``'s per-path lock. Across processes
-    the contract is unchanged: atomic rename means a partial write never wins.
+    ``put`` for the SAME key is safe across threads in this process: the payload's ``os.replace`` and its ``write_sidecar`` call are serialized per-key (see
+    ``_key_locks``), so a thread's stale digest can never land after a later thread's payload replace (which would otherwise make ``get`` intermittently raise
+    ``PickleVerificationError`` for an entry that was, in fact, written correctly by the last writer). This mirrors ``pyutilz.core.safe_pickle.safe_dump``'s
+    per-path lock. Across processes the contract is unchanged: atomic rename means a partial write never wins.
 
     Create (or reuse) a disk cache rooted at ``cache_dir`` with an LRU cap of ``max_size_bytes``.
     """
@@ -322,19 +287,16 @@ class DiskCache:
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.max_size_bytes = int(max_size_bytes)
-        # Track hit / miss / evict counts so callers can report the cache impact
-        # without instrumenting every site.
+        # Track hit / miss / evict counts so callers can report the cache impact without instrumenting every site.
         self.hits = 0
         self.misses = 0
         self.evictions = 0
-        # Per-key locks so a (payload replace, sidecar write) pair is atomic as a unit across
-        # threads sharing this instance -- see the class docstring.
+        # Per-key locks so a (payload replace, sidecar write) pair is atomic as a unit across threads sharing this instance -- see the class docstring.
         self._key_locks: dict = {}
         self._key_locks_guard = threading.Lock()
 
     def __getstate__(self):
-        """Excludes the unpicklable ``threading.Lock`` objects (``_key_locks`` holds per-key
-        locks too); ``__setstate__`` rebuilds both fresh."""
+        """Excludes the unpicklable ``threading.Lock`` objects (``_key_locks`` holds per-key locks too); ``__setstate__`` rebuilds both fresh."""
         state = self.__dict__.copy()
         del state["_key_locks"]
         del state["_key_locks_guard"]
@@ -357,13 +319,10 @@ class DiskCache:
     def _key_path(self, key: str) -> Path:
         """File path under ``cache_dir`` for ``key``.
 
-        ``key`` is meant to be a content-addressable hash (per the module docstring: "Content-addressable,
-        NOT path-keyed"), but nothing previously enforced that -- a key containing ``..``/path separators
-        (e.g. ``"../evil"``) resolved OUTSIDE ``cache_dir``, writing/reading the pickle (and its .sha256
-        sidecar) wherever the traversal pointed. Every internal caller already produces safe hex digests
-        via ``hash_object``/``compose_key``/``hash_array_summary``, so this never fired in-repo, but the
-        class is a shared, widely-reused (99+ call sites) public utility whose ``get``/``put`` accept an
-        arbitrary ``str``.
+        ``key`` is meant to be a content-addressable hash (per the module docstring: "Content-addressable, NOT path-keyed"), but nothing previously enforced that -- a
+        key containing ``..``/path separators (e.g. ``"../evil"``) resolved OUTSIDE ``cache_dir``, writing/reading the pickle (and its .sha256 sidecar) wherever the
+        traversal pointed. Every internal caller already produces safe hex digests via ``hash_object``/``compose_key``/``hash_array_summary``, so this never fired
+        in-repo, but the class is a shared, widely-reused (99+ call sites) public utility whose ``get``/``put`` accept an arbitrary ``str``.
         """
         candidate = (self.cache_dir / f"{key}.pkl").resolve()
         cache_root = self.cache_dir.resolve()
@@ -374,8 +333,7 @@ class DiskCache:
     def get(self, key: str) -> Optional[Any]:
         """Return the cached value for ``key``, or ``None`` on miss.
 
-        On hit, the file's mtime is touched (best-effort) so LRU eviction
-        considers it recently-used. Touch failure is non-fatal.
+        On hit, the file's mtime is touched (best-effort) so LRU eviction considers it recently-used. Touch failure is non-fatal.
         """
         path = self._key_path(key)
         if not path.exists():
@@ -386,13 +344,9 @@ class DiskCache:
             # unpickled silently. The MLFRAME_ALLOW_UNVERIFIED_PICKLE env var remains the only opt-in to the legacy permissive path.
             value = safe_load(str(path))
         except PickleVerificationError as exc:
-            # Sidecar digest mismatch -- payload bytes diverged from the
-            # hash recorded at put-time. Treat as a corrupt cache entry
-            # (third-party tampering, mid-rename crash on a non-atomic
-            # FS, or just a truncated copy) and drop both files so the
-            # next put rebuilds cleanly. Mirrors the legacy bare-pickle
-            # corrupt-entry handling that the safe_pickle migration
-            # otherwise side-steps.
+            # Sidecar digest mismatch -- payload bytes diverged from the hash recorded at put-time. Treat as a corrupt cache entry (third-party tampering, mid-rename crash on
+            # a non-atomic FS, or just a truncated copy) and drop both files so the next put rebuilds cleanly. Mirrors the legacy bare-pickle corrupt-entry handling that the
+            # safe_pickle migration otherwise side-steps.
             logger.debug("DiskCache: sidecar verification failed for %s: %s; removing", path, exc)
             try:
                 path.unlink()
@@ -405,9 +359,8 @@ class DiskCache:
             self.misses += 1
             return None
         except (pickle.UnpicklingError, EOFError, OSError, AttributeError, ImportError, TypeError, ValueError, IndexError, KeyError) as exc:
-            # Corrupt entry (e.g. mid-rename crash on a non-atomic FS), or one whose class was renamed or removed since it was written
-            # (AttributeError / ImportError while unpickling). Drop the file so the next put rebuilds cleanly, instead of raising out of get()
-            # in the middle of a run (audit 29-F11).
+            # Corrupt entry (e.g. mid-rename crash on a non-atomic FS), or one whose class was renamed or removed since it was written (AttributeError / ImportError while
+            # unpickling). Drop the file so the next put rebuilds cleanly, instead of raising out of get() in the middle of a run (audit 29-F11).
             logger.debug("DiskCache: corrupt entry %s (%s); removing", path, exc)
             try:
                 path.unlink()
@@ -432,13 +385,10 @@ class DiskCache:
 
         Write strategy:
           1. Pickle to a ``tmp_<uuid>.pkl`` file in the same directory.
-          2. ``os.replace`` to the final ``<key>.pkl``. Atomic on POSIX and
-             on Windows when source + destination share the filesystem.
+          2. ``os.replace`` to the final ``<key>.pkl``. Atomic on POSIX and on Windows when source + destination share the filesystem.
 
-        If the post-write directory size exceeds the cap, oldest files (by
-        mtime) are removed until back under cap. The just-written file is
-        protected from eviction in the same call (it would be wasteful to
-        evict the entry the caller just paid to compute).
+        If the post-write directory size exceeds the cap, oldest files (by mtime) are removed until back under cap. The just-written file is protected from eviction in
+        the same call (it would be wasteful to evict the entry the caller just paid to compute).
         """
         path = self._key_path(key)
         tmp_name = f"tmp_{uuid.uuid4().hex}.pkl"
@@ -503,10 +453,9 @@ class DiskCache:
         for _mtime, size, fpath in files:
             if total <= self.max_size_bytes:
                 break
-            # Protect the entry's SIDECAR too, not just its payload. `<key>.sha256` is a separate file, so an
-            # eviction pass triggered by the very `put` that wrote it could delete the sidecar while sparing the
-            # payload -- and the next `get` then fails closed with PickleVerificationError, deletes BOTH files,
-            # and the expensive compute the caller just paid for is repeated.
+            # Protect the entry's SIDECAR too, not just its payload. `<key>.sha256` is a separate file, so an eviction pass triggered by the very `put` that wrote it could
+            # delete the sidecar while sparing the payload -- and the next `get` then fails closed with PickleVerificationError, deletes BOTH files, and the expensive compute
+            # the caller just paid for is repeated.
             if protect is not None and fpath.resolve() in _protected:
                 continue
             try:
@@ -519,9 +468,8 @@ class DiskCache:
     def clear(self) -> None:
         """Remove every entry in the cache directory.
 
-        Used by tests and by callers that want to invalidate everything on
-        a schema migration. Does not touch the directory itself, so the
-        instance stays valid for subsequent puts.
+        Used by tests and by callers that want to invalidate everything on a schema migration. Does not touch the directory itself, so the instance stays valid for
+        subsequent puts.
         """
         try:
             with os.scandir(self.cache_dir) as it:

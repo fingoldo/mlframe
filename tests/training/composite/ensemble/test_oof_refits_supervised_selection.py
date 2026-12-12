@@ -1,10 +1,9 @@
 """An OOF fold never scores a component through a feature selector that saw the fold's holdout targets (EST-17).
 
-The entry's pre_pipeline is fitted on the full train, and when it holds a supervised selector (MRMR, RFECV, BorutaShap)
-that fit chose features with y on every train row - each OOF fold's holdout rows included. Reusing it made the OOF score
-of a feature-selected component optimistic next to a plain one, and the NNLS stack weighted it up on that basis. On a CV
-fold the pipeline is now refit on the fold's own train rows; unsupervised steps keep the cheap reuse, and the external
-holdout path, whose rows the full-train fit never saw, is unchanged.
+The entry's pre_pipeline is fitted on the full train, and when it holds a supervised selector (MRMR, RFECV, BorutaShap) that fit chose features with y on every
+train row - each OOF fold's holdout rows included. Reusing it made the OOF score of a feature-selected component optimistic next to a plain one, and the NNLS
+stack weighted it up on that basis. On a CV fold the pipeline is now refit on the fold's own train rows; unsupervised steps keep the cheap reuse, and the
+external holdout path, whose rows the full-train fit never saw, is unchanged.
 """
 
 from __future__ import annotations

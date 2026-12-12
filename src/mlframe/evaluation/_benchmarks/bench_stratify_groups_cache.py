@@ -1,8 +1,7 @@
 """Bench for PERF #4: caching the per-class stratify groups dict across repeated bootstrap_metric calls.
 
-The per-class index book that ``_stratified_class_book`` builds is deterministic in
-``stratify`` and rebuilt on every call. Honest-diagnostics bootstraps many metrics over the SAME stratify vector
-(one per-target seed, ~12 metrics), so the rebuild repeats. This measures the isolated rebuild cost vs a full
+The per-class index book that ``_stratified_class_book`` builds is deterministic in ``stratify`` and rebuilt on every call. Honest-diagnostics bootstraps many
+metrics over the SAME stratify vector (one per-target seed, ~12 metrics), so the rebuild repeats. This measures the isolated rebuild cost vs a full
 bootstrap_metric call. No stratify-keyed cache exists, so only the uncached wall is timed; the rebuild share bounds what a cache could save.
 
 Run: python -m mlframe.evaluation._benchmarks.bench_stratify_groups_cache

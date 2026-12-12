@@ -1,11 +1,8 @@
-"""Sensor for Wave 1 cleanup: configure_training_params must accept every
-TrainingBehaviorConfig field without TypeError.
+"""Sensor for Wave 1 cleanup: configure_training_params must accept every TrainingBehaviorConfig field without TypeError.
 
-Pre-fix bug: each new behavior knob added to TrainingBehaviorConfig (e.g.
-mlp_extreme_ar_group_aware_skip, mlp_extreme_ar_threshold) broke the
-**effective_behavior_params splat in train_eval.py because configure_training_params
-only declared a hand-maintained subset. The fix added **_unused_behavior_kwargs;
-this sensor ensures the catch-all keeps the contract for the full behavior surface.
+Pre-fix bug: each new behavior knob added to TrainingBehaviorConfig (e.g. mlp_extreme_ar_group_aware_skip, mlp_extreme_ar_threshold) broke the
+**effective_behavior_params splat in train_eval.py because configure_training_params only declared a hand-maintained subset. The fix added
+**_unused_behavior_kwargs; this sensor ensures the catch-all keeps the contract for the full behavior surface.
 """
 
 from __future__ import annotations
@@ -39,8 +36,7 @@ def test_configure_training_params_accepts_all_behavior_fields_via_splat():
 def test_configure_training_params_known_no_op_knobs_dont_raise():
     """Known TrainingBehaviorConfig knobs (added 5.x rounds) must not raise."""
 
-    # Picking three knobs that were flagged by Wave 1 cleanup as missing-on-signature;
-    # all three are consumed downstream via behavior_config not via this signature.
+    # Picking three knobs that were flagged by Wave 1 cleanup as missing-on-signature; all three are consumed downstream via behavior_config not via this signature.
     sig = inspect.signature(configure_training_params)
     var_keyword = [name for name, p in sig.parameters.items() if p.kind is inspect.Parameter.VAR_KEYWORD]
     assert var_keyword, "configure_training_params lost its **kwargs catch-all for behavior knobs it does not declare"

@@ -1,11 +1,10 @@
 """Device form of the per-pair state and the observed candidate gains of ``_binned_agg_linear_usability.linear_usability_keeps``.
 
-The host form standardises the sampled rows of every source column and candidate, sorts them by fold and runs a pass over the rows per fold for the
-Gram tables, the per-(fold, cell) sums and the cross sums of each candidate; with the candidates on the device each of them was first copied back.
-Here the rows stay on the device: the design ``Z = [1, standardised sources, class indicators]`` in fold order, one ``Z_f' Z_f`` product per fold, one
-weighted ``bincount`` per column of ``Z`` for the cell sums, and for ALL candidates of the pair together one ``C_f Z_f`` product per fold, the squares
-and the per-cell means. Only the small per-fold and per-cell tables come back; the solves of ``_prepare_from_grams`` and ``_gains_from_sums`` stay on
-the host and are shared with the host form.
+The host form standardises the sampled rows of every source column and candidate, sorts them by fold and runs a pass over the rows per fold for the Gram tables,
+the per-(fold, cell) sums and the cross sums of each candidate; with the candidates on the device each of them was first copied back. Here the rows stay on the
+device: the design ``Z = [1, standardised sources, class indicators]`` in fold order, one ``Z_f' Z_f`` product per fold, one weighted ``bincount`` per column of
+``Z`` for the cell sums, and for ALL candidates of the pair together one ``C_f Z_f`` product per fold, the squares and the per-cell means. Only the small
+per-fold and per-cell tables come back; the solves of ``_prepare_from_grams`` and ``_gains_from_sums`` stay on the host and are shared with the host form.
 
 The row subsample and the fold assignment are drawn on the host with the pair's own generator in the order of the host form, so the folds are the
 same; the sums are reduced in a different order, so the gains agree with the host form to rounding (about 1e-12 relative), not bit for bit.

@@ -1,9 +1,8 @@
 """biz_val for ``dichotomic_step='auto'`` (adaptive coarse-to-fine elimination pace).
 
-The adaptive-step lever was BENCH-REJECTED as the RFECV default: across 5 scenarios x 3 seeds (p in 30..600) it showed NO
-replicated wall win (median 1.00x, 3/15) because the outer-loop early-stop terminates the ExhaustiveDichotomic search before
-the unevaluated N-pool is ever large+flat enough for a coarse stride to save a refit. See
-``_benchmarks/bench_dichotomic_adaptive_step.py``.
+The adaptive-step lever was BENCH-REJECTED as the RFECV default: across 5 scenarios x 3 seeds (p in 30..600) it showed NO replicated wall win (median 1.00x,
+3/15) because the outer-loop early-stop terminates the ExhaustiveDichotomic search before the unevaluated N-pool is ever large+flat enough for a coarse stride
+to save a refit. See ``_benchmarks/bench_dichotomic_adaptive_step.py``.
 
 What DID hold, and what this biz_val pins quantitatively, is the SPEED-LEVER SAFETY contract: enabling ``auto`` is
 SELECTION-EQUIVALENT to the legacy ``midpoint`` search on smooth curves -- a regression that lets the adaptive stride change

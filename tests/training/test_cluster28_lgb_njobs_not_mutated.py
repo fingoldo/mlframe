@@ -1,7 +1,6 @@
 """Cluster 28 regression: fitting the LightGBM shim leaves the caller's n_jobs unchanged, so get_params() and clone() match the config (audit 2026-11-20, finding 28-F58).
 
-The resolved CPU count is used while building the fit params only; n_jobs is restored afterwards. Checked on a small regressor fit: a None
-n_jobs stays None.
+The resolved CPU count is used while building the fit params only; n_jobs is restored afterwards. Checked on a small regressor fit: a None n_jobs stays None.
 """
 
 import numpy as np

@@ -1,16 +1,12 @@
 """Demonstrates the removed pool-size cliff (2026-07-09) + cProfile pass on the chunked path.
 
-Before this fix, ``_step_pairmi.compute_pair_mis_and_floor`` gated the fast batched pairwise-MI
-path on ``_k <= _MRMR_BATCH_PRECOMPUTE_MAX_K`` (a flat 200-column cap). Any pool wider than that
-fell to the legacy per-pair joblib loop, documented in-repo at ``~35s/pair`` on a wide frame --
-e.g. a 300-column pool (44_850 pairs) would have cost tens of thousands of seconds serialized, or
-still tens of minutes to hours even parallelized across 16 cores.
+Before this fix, ``_step_pairmi.compute_pair_mis_and_floor`` gated the fast batched pairwise-MI path on ``_k <= _MRMR_BATCH_PRECOMPUTE_MAX_K`` (a flat
+200-column cap). Any pool wider than that fell to the legacy per-pair joblib loop, documented in-repo at ``~35s/pair`` on a wide frame -- e.g. a 300-column pool
+(44_850 pairs) would have cost tens of thousands of seconds serialized, or still tens of minutes to hours even parallelized across 16 cores.
 
-This benchmark measures wall time for ``dispatch_batch_pair_mi_chunked`` across pool widths that
-straddle the old cap (100, 200, 300, 500, 1000) and confirms wall time scales with the actual
-pair count (roughly quadratic in k, as expected for an exhaustive O(k^2) sweep) rather than
-falling off a cliff at k=200. Also runs one cProfile pass at a representative width to confirm the
-chunking wrapper itself is not a hotspot (all time should be in the njit/CUDA kernel + numpy
+This benchmark measures wall time for ``dispatch_batch_pair_mi_chunked`` across pool widths that straddle the old cap (100, 200, 300, 500, 1000) and confirms
+wall time scales with the actual pair count (roughly quadratic in k, as expected for an exhaustive O(k^2) sweep) rather than falling off a cliff at k=200. Also
+runs one cProfile pass at a representative width to confirm the chunking wrapper itself is not a hotspot (all time should be in the njit/CUDA kernel + numpy
 concatenate, not the Python-level chunk-iteration glue).
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_batch_pair_mi_chunked_cliff``
@@ -62,9 +58,8 @@ def main():
         dt, n_pairs, backend_counts = _run_one(n_cols=n_cols)
         rate = dt / (n_pairs / 1000.0)
         print(f"{n_cols:5d} | {n_pairs:7d} | {dt:6.3f} | {rate:14.5f} | {backend_counts}")
-        # No cliff assertion: confirm wall time stays in the same order of magnitude per-1k-pairs
-        # across the old cap boundary (100 -> 300), rather than jumping ~1000x as the legacy
-        # ~35s/pair path would have.
+        # No cliff assertion: confirm wall time stays in the same order of magnitude per-1k-pairs across the old cap boundary (100 -> 300), rather than jumping ~1000x as
+        # the legacy ~35s/pair path would have.
         if n_cols == 300:
             pass
     print()

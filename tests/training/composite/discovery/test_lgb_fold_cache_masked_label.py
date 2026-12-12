@@ -1,9 +1,8 @@
 """A masked candidate in the shared-fold LightGBM cache must train on its own label, not on the placeholder.
 
-``LgbFoldCache`` builds one binned dataset per fold with an all-zeros placeholder label and trains each candidate on a
-row ``subset`` of it with that candidate's target. A lazy subset constructs itself from the parent at train time and
-takes the parent's label with it, so setting the label before construction was silently ignored: every candidate whose
-domain mask removed a row trained on zeros and predicted a constant, while ``get_label()`` still reported the label
+``LgbFoldCache`` builds one binned dataset per fold with an all-zeros placeholder label and trains each candidate on a row ``subset`` of it with that
+candidate's target. A lazy subset constructs itself from the parent at train time and takes the parent's label with it, so setting the label before construction
+was silently ignored: every candidate whose domain mask removed a row trained on zeros and predicted a constant, while ``get_label()`` still reported the label
 that had been set. Auto-chain discovery scores its log/ratio candidates through exactly this path.
 """
 

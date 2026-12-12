@@ -1,10 +1,9 @@
 """Benchmark: shared-honest-holdout stability sweep vs per-replicate carve emulation (G6).
 
-``fit_with_stability_check`` now carves the honest holdout ONCE and each replicate subsamples the
-SCREEN pool only (see ``_honest_holdout.carve_screening_holdout``). Besides the statistical fix
-(sweep-wide never-touched holdout), each replicate screens ``frac * 0.8n`` rows instead of
-``frac * n`` (its own internal carve previously removed 20% AFTER the heavy setup was sized on the
-full subsample), so the per-replicate MI screen shrinks ~20%.
+``fit_with_stability_check`` now carves the honest holdout ONCE and each replicate subsamples the SCREEN pool only (see
+``_honest_holdout.carve_screening_holdout``). Besides the statistical fix (sweep-wide never-touched holdout), each replicate screens ``frac * 0.8n`` rows
+instead of ``frac * n`` (its own internal carve previously removed 20% AFTER the heavy setup was sized on the full subsample), so the per-replicate MI screen
+shrinks ~20%.
 
 The "before" arm is emulated in-process (no destructive git): per-replicate subsamples drawn from
 the FULL train index with the shared-holdout marker cleared, i.e. the pre-fix flow bit-for-bit.
@@ -15,10 +14,9 @@ Measured on this machine (n=30_000, 5 replicates, screening="mi", 4 transforms):
     shared holdout (after)       :  7.80 s / sweep  -> 1.61x speedup
     stable spec set identical across both arms (same names selected).
 
-The prebin-cache reuse across replicates was investigated and is UNSOUND to force: the cache is
-content-hash keyed on the exact screen-sample float matrix, and every replicate draws a different
-row subsample (different seed), so the matrices differ and a forced key-share would change the MI
-codes each replicate sees. The existing content-keyed ``PrebinCache`` correctly misses there.
+The prebin-cache reuse across replicates was investigated and is UNSOUND to force: the cache is content-hash keyed on the exact screen-sample float matrix, and
+every replicate draws a different row subsample (different seed), so the matrices differ and a forced key-share would change the MI codes each replicate sees.
+The existing content-keyed ``PrebinCache`` correctly misses there.
 
 Run: python -m mlframe.training.composite.discovery._benchmarks.bench_stability_shared_holdout
 """

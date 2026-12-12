@@ -1,18 +1,14 @@
-"""biz_value + unit tests for the Local Outlier Factor feature (mrmr_audit_2026-07-20
-fe_expansion.md "Local Outlier Factor / k-NN local density-ratio feature").
+"""biz_value + unit tests for the Local Outlier Factor feature (mrmr_audit_2026-07-20 fe_expansion.md "Local Outlier Factor / k-NN local density-ratio feature").
 
-Validates ``lof_scores`` (``_lof_fe``): a LOCAL, non-parametric anomaly score, distinct from a
-global elliptical/Mahalanobis anomaly score, that catches a between-cluster gap in a multi-modal
-joint distribution.
+Validates ``lof_scores`` (``_lof_fe``): a LOCAL, non-parametric anomaly score, distinct from a global elliptical/Mahalanobis anomaly score, that catches a
+between-cluster gap in a multi-modal joint distribution.
 
 Contracts pinned
 -----------------
-* ``TestUniformDensityScoresNearOne``: a single-cluster uniform-density blob gives every row a LOF
-  close to 1 (ordinary local density everywhere).
-* ``TestBizValueBetweenClusterGap`` (biz_value): on 3 well-separated Gaussian clusters, a point
-  planted in the sparse gap BETWEEN clusters gets a materially higher LOF than the cluster
-  interior points, even though its Mahalanobis distance to the GLOBAL mean/covariance is
-  unremarkable (the global ellipsoid straddles all 3 clusters).
+* ``TestUniformDensityScoresNearOne``: a single-cluster uniform-density blob gives every row a LOF close to 1 (ordinary local density everywhere).
+* ``TestBizValueBetweenClusterGap`` (biz_value): on 3 well-separated Gaussian clusters, a point planted in the sparse gap BETWEEN clusters gets a materially
+  higher LOF than the cluster interior points, even though its Mahalanobis distance to the GLOBAL mean/covariance is unremarkable (the global ellipsoid straddles
+  all 3 clusters).
 * Degenerate inputs (n<3, non-finite X, k>=n) return NaN / degrade gracefully, never raise.
 """
 
@@ -39,8 +35,7 @@ class TestUniformDensityScoresNearOne:
 
 class TestBizValueBetweenClusterGap:
     """biz_value: a point in the sparse gap between 3 clusters gets a high LOF despite an
-    unremarkable GLOBAL Mahalanobis distance -- exactly the multi-modal shape LOF catches that a
-    global elliptical anomaly score misses."""
+    unremarkable GLOBAL Mahalanobis distance -- exactly the multi-modal shape LOF catches that a global elliptical anomaly score misses."""
 
     def test_between_cluster_point_scores_higher_than_cluster_interior(self):
         """A point planted in the sparse gap between 3 clusters must score materially higher LOF
@@ -62,9 +57,8 @@ class TestBizValueBetweenClusterGap:
 
         assert gap_lof > 2.0 * interior_lof_median, f"gap point LOF ({gap_lof:.4f}) should be materially higher than cluster-interior median LOF ({interior_lof_median:.4f})"
 
-        # Global Mahalanobis distance check: the gap point's distance to the GLOBAL mean/covariance
-        # must NOT already flag it as an outlier by the usual "> 3 sigma"-style threshold -- this is
-        # what makes it a genuinely LOCAL (not global) anomaly.
+        # Global Mahalanobis distance check: the gap point's distance to the GLOBAL mean/covariance must NOT already flag it as an outlier by the usual "> 3 sigma"-style
+        # threshold -- this is what makes it a genuinely LOCAL (not global) anomaly.
         global_mean = X_normal.mean(axis=0)
         global_cov = np.cov(X_normal, rowvar=False)
         inv_cov = np.linalg.inv(global_cov + 1e-6 * np.eye(2))

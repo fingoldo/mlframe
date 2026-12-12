@@ -1,8 +1,7 @@
 """Identity regression for the _copula_mi_batch y-rank hoist (CPX11).
 
-Hoisting v_full = _rank_to_uniform(y) above the per-column loop must not change
-any score vs re-ranking y inside the loop. Covers all-finite y and y/column
-NaN masks (which still re-rank the masked subset).
+Hoisting v_full = _rank_to_uniform(y) above the per-column loop must not change any score vs re-ranking y inside the loop. Covers all-finite y and y/column NaN
+masks (which still re-rank the masked subset).
 """
 
 from __future__ import annotations

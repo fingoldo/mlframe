@@ -347,7 +347,8 @@ def target_criterion(prov, K=9, B=40, cap=None, lam=1e-6, seed=0, alpha=0.05, ti
 
 def target_criterion_subnull(prov, K=9, B=40, cap=None, null_rows=2500, lam=1e-6, seed=0, alpha=0.05, timing=None, rescale=False):
     """Observed criterion on all rows; the null on the first ``null_rows`` rows of every chunk.  ``rescale=True`` multiplies the threshold by n_B(sub) / n_B(full) (the 1/n law of a
-    sampling-noise null); measured in tt_b5_subnull_check.py, the target null is an EFFECT SIZE (the sign-flipped lognormal target is still skewed), so the default is no rescaling."""
+    sampling-noise null); measured in tt_b5_subnull_check.py, the target null is an EFFECT SIZE (the sign-flipped lognormal target is still skewed), so the default is no rescaling.
+    """
     tm = {} if timing is None else timing
     obs = target_criterion(prov, K=K, B=0, cap=cap, lam=lam, seed=seed, alpha=alpha, timing=tm)
     sub = SubProvider(prov, null_rows)

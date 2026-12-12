@@ -2,51 +2,37 @@
 
 NVIDIA cuDF Kaggle-Grandmaster blog technique #3: combine two categorical
 columns into a new high-cardinality categorical ``hash(cat_i || cat_j)`` then
-target-encode it. The raw cross captures conditional structure that neither
-parent column carries alone - the textbook example is the categorical XOR
-``y = cat_a XOR cat_b`` where each parent is marginally uninformative but the
-pair is fully predictive.
+target-encode it. The raw cross captures conditional structure that neither parent column carries alone - the textbook example is the categorical XOR ``y =
+cat_a XOR cat_b`` where each parent is marginally uninformative but the pair is fully predictive.
 
 The IT enhancement (THE KEY)
 ----------------------------
 
-Materialising every (cat_i, cat_j) cross explodes the column count and most
-crosses carry no synergy. We pre-filter pairs by INTERACTION INFORMATION:
+Materialising every (cat_i, cat_j) cross explodes the column count and most crosses carry no synergy. We pre-filter pairs by INTERACTION INFORMATION:
 
     II(cat_i, cat_j; y) = I(cat_i, cat_j; y) - I(cat_i; y) - I(cat_j; y)
 
-* ``II > 0`` - synergy: the joint tells more than the sum of the marginals
-  (XOR-like). These are the crosses worth materialising.
-* ``II < 0`` - redundancy: the parents overlap (e.g. one is a copy of the
-  other), so the cross adds nothing over either parent.
-* ``II ~ 0`` - the parents are conditionally independent given y; the cross
-  is no better than concatenating two independent encodings.
+* ``II > 0`` - synergy: the joint tells more than the sum of the marginals (XOR-like). These are the crosses worth materialising.
+* ``II < 0`` - redundancy: the parents overlap (e.g. one is a copy of the other), so the cross adds nothing over either parent.
+* ``II ~ 0`` - the parents are conditionally independent given y; the cross is no better than concatenating two independent encodings.
 
-Only pairs with ``II > threshold`` are materialised. The discrete MI / joint
-MI primitives reuse the Layer 60 / Layer 19 plug-in estimator family via the
-self-contained count-based ``_plug_in_mi`` (``_adaptive_nbins``), matching the
-Layer 88 scoring discipline.
+Only pairs with ``II > threshold`` are materialised. The discrete MI / joint MI primitives reuse the Layer 60 / Layer 19 plug-in estimator family via the
+self-contained count-based ``_plug_in_mi`` (``_adaptive_nbins``), matching the Layer 88 scoring discipline.
 
 Cardinality control (Layer 29 pre-screen)
 -----------------------------------------
 
-A cat x cat cross can have up to ``card_i * card_j`` cells. Following the
-Layer 29 cardinality pre-screen, a cross whose distinct-cell count exceeds
-``0.5 * n_samples`` is refused as a raw one-hot/factorize feature (each cell
-would be near-unique -> memorisation, not signal). When that happens the cross
-is routed through K-fold OOF target encoding (Layer 33) instead, which is
-leak-safe and collapses the high-cardinality cross to a single dense numeric
-column. Low-cardinality crosses are emitted as the integer cell code directly.
+A cat x cat cross can have up to ``card_i * card_j`` cells. Following the Layer 29 cardinality pre-screen, a cross whose distinct-cell count exceeds ``0.5 *
+n_samples`` is refused as a raw one-hot/factorize feature (each cell would be near-unique -> memorisation, not signal). When that happens the cross is routed
+through K-fold OOF target encoding (Layer 33) instead, which is leak-safe and collapses the high-cardinality cross to a single dense numeric column.
+Low-cardinality crosses are emitted as the integer cell code directly.
 
 Recipe-based replay
 -------------------
 
-Recipe kind ``cat_pair_cross`` stores the (cat_i, cat_j) pair plus the
-fit-time ``value-pair -> integer code`` mapping (and, when target-encoded, the
-per-code mean-of-y lookup + global mean). Replay reads ONLY X: each test row's
-(cat_i_val, cat_j_val) tuple is looked up in the stored mapping; unseen tuples
-map to a sentinel code (raw mode) or the global mean (TE mode). No ``y``
-reference is captured, so ``transform()`` is leakage-free by construction.
+Recipe kind ``cat_pair_cross`` stores the (cat_i, cat_j) pair plus the fit-time ``value-pair -> integer code`` mapping (and, when target-encoded, the per-code
+mean-of-y lookup + global mean). Replay reads ONLY X: each test row's (cat_i_val, cat_j_val) tuple is looked up in the stored mapping; unseen tuples map to a
+sentinel code (raw mode) or the global mean (TE mode). No ``y`` reference is captured, so ``transform()`` is leakage-free by construction.
 
 
 Backends and memory (2026-11-16): the pair joint MI is one parallel pass (``_cat_pair_joint_njit``, or the device kernel of ``_cat_pair_joint_gpu`` when the per-host ``cat_pair_search_backend`` choice says so) over the
@@ -96,9 +82,8 @@ def engineered_name_cat_pair_cross(cat_i: str, cat_j: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _cross_too_high_card(n_distinct_cells: int, n_samples: int) -> bool:
-    """Layer 29 pre-screen: a cross with more distinct cells than ``0.5 * n``
-    is refused as a raw factorize feature (cells near-unique -> memorisation).
-    Such crosses are routed through target encoding instead."""
+    """Layer 29 pre-screen: a cross with more distinct cells than ``0.5 * n`` is refused as a raw factorize feature (cells near-unique -> memorisation). Such crosses
+    are routed through target encoding instead."""
     return n_distinct_cells > 0.5 * float(max(n_samples, 1))
 
 # ---------------------------------------------------------------------------
@@ -112,13 +97,11 @@ def _encode_pair(
     precomputed_i: Optional[tuple[np.ndarray, np.ndarray]] = None,
     precomputed_j: Optional[tuple[np.ndarray, np.ndarray]] = None,
 ) -> tuple[np.ndarray, dict[tuple, int]]:
-    """Factorise the (cat_i_val, cat_j_val) tuple stream into a dense integer
-    code per row. Returns ``(codes, mapping)`` where ``mapping`` is the
-    fit-time ``(str_i, str_j) -> int_code`` table (replay-only payload).
+    """Factorise the (cat_i_val, cat_j_val) tuple stream into a dense integer code per row. Returns ``(codes, mapping)`` where ``mapping`` is the fit-time ``(str_i,
+    str_j) -> int_code`` table (replay-only payload).
 
-    Codes are assigned in first-seen order for determinism. NaN values were
-    already mapped to the ``"__nan__"`` sentinel by ``_column_to_str`` upstream,
-    so they form their own implicit category at fit AND replay.
+    Codes are assigned in first-seen order for determinism. NaN values were already mapped to the ``"__nan__"`` sentinel by ``_column_to_str`` upstream, so they
+    form their own implicit category at fit AND replay.
 
     ``precomputed_i``/``precomputed_j`` let a caller that already holds a column's ``(uniq_strings, dense_codes)`` - e.g.
     ``score_cat_pairs_by_interaction_information``'s per-column cache - skip re-deriving them via ``_column_to_str`` + ``np.unique`` here
@@ -140,19 +123,14 @@ def _encode_pair(
     n = len(inv_i)
     if n == 0:
         return np.empty(0, dtype=np.int64), {}
-    # Vectorised factorisation: encode each parent's string stream to ints,
-    # fold the pair into a single combined key, then np.unique(return_inverse)
-    # assigns dense codes in one C pass (the per-row Python loop was the
-    # materialisation hotspot at scale - cProfile). Codes are
-    # assigned in SORTED-pair order (np.unique sorts) rather than first-seen;
-    # the absolute code values are arbitrary anyway (consumed as a categorical
-    # / target-encoded), and replay maps via the stored value-pair lookup, so
-    # the ordering convention does not affect correctness.
+    # Vectorised factorisation: encode each parent's string stream to ints, fold the pair into a single combined key, then np.unique(return_inverse) assigns dense
+    # codes in one C pass (the per-row Python loop was the materialisation hotspot at scale - cProfile). Codes are assigned in SORTED-pair order (np.unique sorts)
+    # rather than first-seen; the absolute code values are arbitrary anyway (consumed as a categorical / target-encoded), and replay maps via the stored value-pair
+    # lookup, so the ordering convention does not affect correctness.
     combined = inv_i.astype(np.int64) * (len(uniq_j)) + inv_j.astype(np.int64)
     uniq_pairs, codes = unique_inverse_dense(combined)
     codes = codes.astype(np.int64, copy=False)
-    # Reconstruct the (str_i, str_j) -> code mapping from the surviving unique
-    # combined keys only (one entry per cell, not per row).
+    # Reconstruct the (str_i, str_j) -> code mapping from the surviving unique combined keys only (one entry per cell, not per row).
     mapping: dict[tuple, int] = {}
     for code, key in enumerate(uniq_pairs):
         ii = int(key) // len(uniq_j)
@@ -166,25 +144,21 @@ def generate_cat_pair_crosses(
     cat_cols: Sequence[str],
     pairs: Optional[Sequence[tuple[str, str]]] = None,
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """Materialise an integer-coded ``cross_{cat_i}_{cat_j}`` column for each
-    (cat_i, cat_j) pair.
+    """Materialise an integer-coded ``cross_{cat_i}_{cat_j}`` column for each (cat_i, cat_j) pair.
 
     Parameters
     ----------
     X : pd.DataFrame
-        Input frame containing every column referenced by ``cat_cols`` /
-        ``pairs``.
+        Input frame containing every column referenced by ``cat_cols`` / ``pairs``.
     cat_cols : sequence of str
-        Categorical columns. When ``pairs`` is None, ALL unordered pairs of
-        ``cat_cols`` are generated.
+        Categorical columns. When ``pairs`` is None, ALL unordered pairs of ``cat_cols`` are generated.
     pairs : sequence of (str, str), optional
         Explicit pairs to cross. Overrides the all-pairs default.
 
     Returns
     -------
     enc_df : pd.DataFrame
-        Shape (n, n_pairs), columns named ``cross_{cat_i}_{cat_j}``, integer
-        cell codes.
+        Shape (n, n_pairs), columns named ``cross_{cat_i}_{cat_j}``, integer cell codes.
     raw_recipes : dict
         ``{name: {"cat_i": str, "cat_j": str, "mapping": dict[(str,str), int],
                   "n_cells": int}}``. Replay-only payload (no y reference).
@@ -271,19 +245,15 @@ def score_cat_pairs_by_interaction_information(
 
     ``II(cat_i, cat_j; y) = I(cat_i, cat_j; y) - I(cat_i; y) - I(cat_j; y)``.
 
-    Positive II = synergy (materialise); negative II = redundancy (skip).
-    Marginal ``I(cat; y)`` is cached per column. The joint
-    ``I(cat_i, cat_j; y)`` treats the (cat_i, cat_j) cell code as a single
-    high-cardinality discrete variable. The plug-in MI estimator
-    (``_adaptive_nbins._plug_in_mi``) is reused so the estimator family matches
-    the rest of the FE stack (Layer 19 / Layer 88).
+    Positive II = synergy (materialise); negative II = redundancy (skip). Marginal ``I(cat; y)`` is cached per column. The joint ``I(cat_i, cat_j; y)`` treats the
+    (cat_i, cat_j) cell code as a single high-cardinality discrete variable. The plug-in MI estimator (``_adaptive_nbins._plug_in_mi``) is reused so the estimator
+    family matches the rest of the FE stack (Layer 19 / Layer 88).
 
     ``code_cache_out``, when given, is populated with ``{col: (uniq_strings, dense_codes)}`` for every column this call factorises - the SAME
     ``np.unique(_column_to_str(X[col]), return_inverse=True)`` result a downstream materialisation step (e.g. ``hybrid_cat_pair_fe``) would otherwise
     re-derive from scratch via ``_encode_pair``'s ``precomputed_i``/``precomputed_j`` params.
 
-    Returns a frame sorted by ``ii`` descending with columns
-    ``[cat_i, cat_j, engineered_col, mi_joint, mi_i, mi_j, ii]``.
+    Returns a frame sorted by ``ii`` descending with columns ``[cat_i, cat_j, engineered_col, mi_joint, mi_i, mi_j, ii]``.
     """
     from ._adaptive_nbins import _plug_in_mi
 
@@ -297,17 +267,11 @@ def score_cat_pairs_by_interaction_information(
 
     y_bin = _bin_target(y, n_bins=n_bins)
 
-    # O(p^2) -> O(p) + O(p^2)-cheap-lookups (Layer 96): hoist the per-column
-    # work (string coercion + factorisation + per-column cardinality + the
-    # marginal MI) OUT of the C(p, 2) pair loop and CACHE it. Each cat's dense
-    # codes, its ``card + 1`` Horner radix, and its marginal ``I(cat; y)`` are
-    # computed exactly ONCE and reused across every pair containing that cat.
-    # Only ``I(cat_i, cat_j; y)`` (the joint) is inherently per-pair. Since
-    # ``II = I(a,b;y) - I(a;y) - I(b;y)`` this caching removes 2/3 of the MI
-    # estimator calls plus all redundant factorisation. CRITICAL: this is a
-    # pure caching win - NO pair is pruned by marginal MI (pure XOR has both
-    # marginals ~0 yet large II; a marginal-floor filter would silently drop
-    # the one synergy we exist to find). bench (p=30, n=5000):
+    # O(p^2) -> O(p) + O(p^2)-cheap-lookups (Layer 96): hoist the per-column work (string coercion + factorisation + per-column cardinality + the marginal MI) OUT of
+    # the C(p, 2) pair loop and CACHE it. Each cat's dense codes, its ``card + 1`` Horner radix, and its marginal ``I(cat; y)`` are computed exactly ONCE and reused
+    # across every pair containing that cat. Only ``I(cat_i, cat_j; y)`` (the joint) is inherently per-pair. Since ``II = I(a,b;y) - I(a;y) - I(b;y)`` this caching
+    # removes 2/3 of the MI estimator calls plus all redundant factorisation. CRITICAL: this is a pure caching win - NO pair is pruned by marginal MI (pure XOR has
+    # both marginals ~0 yet large II; a marginal-floor filter would silently drop the one synergy we exist to find). bench (p=30, n=5000):
     # naive per-pair recompute ~3036 ms -> cached ~240 ms = 12.6x.
     code_cache: dict[str, np.ndarray] = {}
     radix_cache: dict[str, int] = {}
@@ -379,11 +343,9 @@ def auto_detect_cat_pair_cols(
 ) -> list[str]:
     """Pick categorical-ish columns suitable for crossing.
 
-    Object / category / string dtype columns are always candidates when their
-    cardinality is in ``[min_card, max_card]``. Low-cardinality INTEGER columns
-    are also promoted (a cat x cat cross is exactly the case where an int-coded
-    categorical like ``region`` should participate), matching the Layer 87/88
-    int-as-cat detection shape. Float columns are excluded (continuous)."""
+    Object / category / string dtype columns are always candidates when their cardinality is in ``[min_card, max_card]``. Low-cardinality INTEGER columns are also
+    promoted (a cat x cat cross is exactly the case where an int-coded categorical like ``region`` should participate), matching the Layer 87/88 int-as-cat
+    detection shape. Float columns are excluded (continuous)."""
     if not isinstance(X, pd.DataFrame):
         return []
     out: list[str] = []
@@ -416,15 +378,12 @@ def _kfold_target_encode_codes(
     smoothing: float = 10.0,
     random_state: int = 0,
 ) -> tuple[np.ndarray, dict[int, float], float]:
-    """K-fold OOF target encoding of an integer code array (Layer 33 discipline
-    applied to the cross cell codes). Returns ``(oof_values, lookup, global_mean)``
-    where ``lookup`` maps each cell code to its full-data smoothed mean-of-y.
+    """K-fold OOF target encoding of an integer code array (Layer 33 discipline applied to the cross cell codes). Returns ``(oof_values, lookup, global_mean)`` where
+    ``lookup`` maps each cell code to its full-data smoothed mean-of-y.
     """
-    # Mirrors the near-sibling kfold_target_encode_fit's
-    # (_target_encoding_fe.py) explicit n_folds>=2 guard. Pre-fix: n_folds=0 raised a raw, unhelpful
-    # ZeroDivisionError from `np.arange(n) % int(n_folds)`; n_folds=1 didn't crash but silently emitted an
-    # entirely-uninformative TE column (every row = global_mean, since train_mask=(fold_ids != 0) is
-    # all(False) and the loop never writes a non-default oof value) with no warning.
+    # Mirrors the near-sibling kfold_target_encode_fit's (_target_encoding_fe.py) explicit n_folds>=2 guard. Pre-fix: n_folds=0 raised a raw, unhelpful
+    # ZeroDivisionError from `np.arange(n) % int(n_folds)`; n_folds=1 didn't crash but silently emitted an entirely-uninformative TE column (every row = global_mean,
+    # since train_mask=(fold_ids != 0) is all(False) and the loop never writes a non-default oof value) with no warning.
     if n_folds < 2:
         raise ValueError(f"n_folds must be >= 2; got {n_folds}")
     # Intentional float64: target labels kept f64 (exact binning / comparison contract)
@@ -487,15 +446,12 @@ def hybrid_cat_pair_fe(
        ``max(min_interaction_info, null_floor_mult * bias)`` where ``bias`` is the pair's Miller-Madow plug-in bias. MM removes only the
        mean of the null; at few rows per cell its spread is a multiple of the bias (measured max noise ``ii_mm`` / bias 0.5-1.9 over
        cardinalities 4-10, n 1e3-1e4), so the fixed 0.001 floor passed 10-level noise pairs. ``null_floor_mult=0`` restores the fixed floor.
-    4. For each survivor emit the integer cell cross. Apply the Layer 29
-       cardinality pre-screen: if the cross has > ``0.5 * n`` distinct cells,
-       route it through K-fold OOF target encoding (Layer 33); otherwise keep
-       the raw integer cell code.
+    4. For each survivor emit the integer cell cross. Apply the Layer 29 cardinality pre-screen: if the cross has > ``0.5 * n`` distinct cells, route it through
+       K-fold OOF target encoding (Layer 33); otherwise keep the raw integer cell code.
     5. Append survivors to X; return ``(X_aug, appended, recipes, scores)``.
 
-    ``y`` is consumed only by the II gate and (for high-card crosses) the OOF
-    target encoding. The persisted recipes carry no ``y`` reference, so
-    ``transform()`` replay is leakage-free.
+    ``y`` is consumed only by the II gate and (for high-card crosses) the OOF target encoding. The persisted recipes carry no ``y`` reference, so ``transform()``
+    replay is leakage-free.
     """
     from .engineered_recipes import build_cat_pair_cross_recipe
 
@@ -508,10 +464,9 @@ def hybrid_cat_pair_fe(
     if len(cat_cols) < 2 and pairs is None:
         return X, [], [], pd.DataFrame()
 
-    # ``code_cache`` collects the scorer's per-column ``(uniq_strings, dense_codes)`` - every survivor's
-    # cat_i/cat_j was necessarily scored (hence already factorised), so the materialisation loop below reuses
-    # them via ``_encode_pair``'s ``precomputed_i``/``precomputed_j`` instead of re-running
-    # ``_column_to_str`` + ``np.unique`` from scratch per survivor.
+    # ``code_cache`` collects the scorer's per-column ``(uniq_strings, dense_codes)`` - every survivor's cat_i/cat_j was necessarily scored (hence already
+    # factorised), so the materialisation loop below reuses them via ``_encode_pair``'s ``precomputed_i``/``precomputed_j`` instead of re-running ``_column_to_str`` +
+    # ``np.unique`` from scratch per survivor.
     code_cache: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     scores = score_cat_pairs_by_interaction_information(
         X, y, cat_cols, n_bins=n_bins, pairs=pairs, code_cache_out=code_cache,
@@ -586,13 +541,10 @@ def apply_cat_pair_cross(
     te_lookup: Optional[dict] = None,
     global_mean: float = 0.0,
 ) -> np.ndarray:
-    """Replay a cat-pair cross: look up each test row's (cat_i_val, cat_j_val)
-    tuple in the stored ``mapping``.
+    """Replay a cat-pair cross: look up each test row's (cat_i_val, cat_j_val) tuple in the stored ``mapping``.
 
-    * ``encoding='raw'``: emit the integer cell code; unseen tuples -> sentinel
-      code ``len(mapping)`` (a fresh bin distinct from any seen cell), as a float.
-    * ``encoding='target'``: emit the per-cell mean-of-y from ``te_lookup``;
-      unseen tuples (and seen-tuple codes absent from the lookup) -> ``global_mean``.
+    * ``encoding='raw'``: emit the integer cell code; unseen tuples -> sentinel code ``len(mapping)`` (a fresh bin distinct from any seen cell), as a float.
+    * ``encoding='target'``: emit the per-cell mean-of-y from ``te_lookup``; unseen tuples (and seen-tuple codes absent from the lookup) -> ``global_mean``.
 
     No y reference at replay - pure function of X.
     """
@@ -606,8 +558,7 @@ def apply_cat_pair_cross(
 
     def _value_for_pair(si, sj):
         """Per-row cross-cell value for a category pair: target-encoded lookup (falling back to the global mean for unseen pairs/codes) when ``encoding=="target"``, else the raw joint-cell integer code (sentinel for unseen pairs)."""
-        # The exact per-row semantics, factored out so the vectorized and
-        # fallback paths are provably identical.
+        # The exact per-row semantics, factored out so the vectorized and fallback paths are provably identical.
         if encoding == "target":
             code = mapping.get((si, sj))
             return global_mean if code is None else float(lookup.get(code, global_mean))
@@ -615,20 +566,14 @@ def apply_cat_pair_cross(
 
     if n == 0:
         return np.empty(0, dtype=_crit_np_dtype())
-    # bench-attempt-rejected (2026-06-02, n=200k, ki=kj=15): a pd.factorize-fold
-    # vectorization (factorize cat_i + cat_j, fold the two dense codes into one
-    # int key, factorize that, resolve mapping.get per distinct pair, gather)
-    # measured 0.9x - slightly SLOWER. The two 200k string-column factorizes cost
-    # as much as the per-row tuple dict.get they replace, and the fold + combined
-    # factorize add a third hashing pass that cancels the dedup benefit. Unlike
-    # the single-column count/frequency encoders (one factorize replaces the
-    # per-row get for a clean ~6x), the two-column tuple key has no cheap dense
-    # factorize. Keep the per-row dict.get - but iterate via ``.tolist()`` + zip:
-    # ``.tolist()`` boxes each object array to Python objects in ONE C pass, so the
-    # loop yields pre-boxed objects instead of paying a per-row numpy __getitem__
-    # boxing on ``cats_i[r]`` / ``cats_j[r]``. Bit-identical (same values, order,
-    # dict.get). bench (bench_cat_pair_cross_replay_dedup): ~1.17-1.22x
-    # across n=5k..1M, ki/kj=15/50.
+    # bench-attempt-rejected (2026-06-02, n=200k, ki=kj=15): a pd.factorize-fold vectorization (factorize cat_i + cat_j, fold the two dense codes into one int key,
+    # factorize that, resolve mapping.get per distinct pair, gather) measured 0.9x - slightly SLOWER. The two 200k string-column factorizes cost as much as the
+    # per-row tuple dict.get they replace, and the fold + combined factorize add a third hashing pass that cancels the dedup benefit. Unlike the single-column
+    # count/frequency encoders (one factorize replaces the per-row get for a clean ~6x), the two-column tuple key has no cheap dense factorize. Keep the per-row
+    # dict.get - but iterate via ``.tolist()`` + zip:
+    # ``.tolist()`` boxes each object array to Python objects in ONE C pass, so the loop yields pre-boxed objects instead of paying a per-row numpy __getitem__ boxing
+    # on ``cats_i[r]`` / ``cats_j[r]``. Bit-identical (same values, order, dict.get). bench (bench_cat_pair_cross_replay_dedup): ~1.17-1.22x across n=5k..1M,
+    # ki/kj=15/50.
     return np.array(
         [_value_for_pair(si, sj) for si, sj in zip(cats_i.tolist(), cats_j.tolist())],
         dtype=_crit_np_dtype(),

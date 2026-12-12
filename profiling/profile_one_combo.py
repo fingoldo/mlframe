@@ -1,8 +1,7 @@
 """Profile a SPECIFIC fuzz combo (by short_id) under cProfile.
 
-Faster-iteration counterpart to ``profile_fuzz_chains.py`` -- once a
-hotspot is identified in the fuzz-chain run, this script lets you
-re-run the same combo before/after a fix to verify the speedup.
+Faster-iteration counterpart to ``profile_fuzz_chains.py`` -- once a hotspot is identified in the fuzz-chain run, this script lets you re-run the same combo
+before/after a fix to verify the speedup.
 
 Usage:
     python profiling/profile_one_combo.py --combo c0042 --rows 300000 --top 30
@@ -28,10 +27,8 @@ logging.basicConfig(level=logging.WARNING)
 for noisy in ("sklearn", "lightgbm", "xgboost", "catboost", "matplotlib"):
     logging.getLogger(noisy).setLevel(logging.WARNING)
 
-# 2026-05-08: force matplotlib to Agg in the profiler. Without this,
-# pyplot's first ``subplots()`` call probes the Qt backend on Windows
-# and fires ~820 ``activateWindow`` calls (~1.45s wasted on c0088).
-# Profile is for measuring training cost, not GUI overhead.
+# 2026-05-08: force matplotlib to Agg in the profiler. Without this, pyplot's first ``subplots()`` call probes the Qt backend on Windows and fires ~820
+# ``activateWindow`` calls (~1.45s wasted on c0088). Profile is for measuring training cost, not GUI overhead.
 import matplotlib  # noqa: E402
 matplotlib.use("Agg", force=False)
 
@@ -236,13 +233,9 @@ def main():
                 **combo_configs,
             )
         except Exception as e:
-            # Full stack (no limit). Previously capped at limit=3 which hid
-            # the actual raise site below the suite -> process_model
-            # dispatcher: a c0030_beb1dc9b @200k regression run surfaced
-            # "TypeError: iteration over a 0-d array" with the deepest
-            # visible frame being _phase_train_one_target_body.py:740, i.e.
-            # the call site, not the raiser. Always emit the full chain so
-            # the next profile run is debuggable on its own.
+            # Full stack (no limit). Previously capped at limit=3 which hid the actual raise site below the suite -> process_model dispatcher: a c0030_beb1dc9b @200k
+            # regression run surfaced "TypeError: iteration over a 0-d array" with the deepest visible frame being _phase_train_one_target_body.py:740, i.e. the call site,
+            # not the raiser. Always emit the full chain so the next profile run is debuggable on its own.
             print(f"!! suite error ({type(e).__name__}): {e}", flush=True)
             traceback.print_exc()
         finally:

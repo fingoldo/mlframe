@@ -1,13 +1,11 @@
 """Regression tests for audits/full_audit_2026-07-21/x_architecture_api_consistency.md findings F1-F5, F7-F9.
 
-F6 (3 files exceeding 1000 LOC: training/core/_phase_composite_post_xt_ensemble/__init__.py,
-training/composite/transforms/nonlinear.py, training/_trainer_train_and_evaluate.py) is DELIBERATELY
-DEFERRED, not fixed: a correct split needs the full AST-audit-every-sibling-for-unresolved-names
-procedure CLAUDE.md's own "Monolith split" section mandates, applied to 3 large files in the core
-training pipeline (one of them a subpackage facade __init__.py) -- disproportionate regression risk
-for a P2 architecture finding relative to the other 8 (all P2, lower blast radius) findings in this
-report. Concrete next action: split each in its own dedicated session with the full AST-audit gate,
-starting with whichever of the 3 next crosses 900 LOC again after any unrelated edit touches it.
+F6 (3 files exceeding 1000 LOC: training/core/_phase_composite_post_xt_ensemble/__init__.py, training/composite/transforms/nonlinear.py,
+training/_trainer_train_and_evaluate.py) is DELIBERATELY DEFERRED, not fixed: a correct split needs the full AST-audit-every-sibling-for-unresolved-names
+procedure CLAUDE.md's own "Monolith split" section mandates, applied to 3 large files in the core training pipeline (one of them a subpackage facade
+__init__.py) -- disproportionate regression risk for a P2 architecture finding relative to the other 8 (all P2, lower blast radius) findings in this report.
+Concrete next action: split each in its own dedicated session with the full AST-audit gate, starting with whichever of the 3 next crosses 900 LOC again after
+any unrelated edit touches it.
 
 PR1-PR4 are proposals (a longer 900-999 LOC watchlist, a test-coverage mirror-check, an import-linter
 tooling suggestion, and a docs note) with no reported bug -- assessed, no fix required.
@@ -66,9 +64,8 @@ def test_f1_calibration_post_defers_training_evaluation_import():
 def test_f1_calibration_post_defers_ensembling_import():
     """F1 calibration post defers ensembling import.
 
-    ``train_postcalibrators`` (the only caller of ``ensemble_probabilistic_predictions``) was carved out
-    of ``post.py`` into ``_post_train_calibrators.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix, to clear the
-    1000-LOC gate); the deferred import moved with it, so the invariant is now checked on that module.
+    ``train_postcalibrators`` (the only caller of ``ensemble_probabilistic_predictions``) was carved out of ``post.py`` into ``_post_train_calibrators.py``
+    (X_EFFICIENCY_ARCHITECTURE-1 fix, to clear the 1000-LOC gate); the deferred import moved with it, so the invariant is now checked on that module.
     """
     import mlframe.calibration._post_train_calibrators as post_train_calibrators
 
@@ -190,9 +187,8 @@ def test_f7_composite_ensemble_derive_seeds_matches_canonical():
 
 
 def test_f7_per_target_seed_documented_as_intentionally_different():
-    """The 3rd helper (_dummy_baseline_compute._per_target_seed) is deliberately NOT consolidated --
-    it has a load-bearing backward-compat contract with already-persisted BaselineReports. Confirm the
-    documenting comment landed instead of a silent, undocumented 3rd construction."""
+    """The 3rd helper (_dummy_baseline_compute._per_target_seed) is deliberately NOT consolidated -- it has a load-bearing backward-compat contract with
+    already-persisted BaselineReports. Confirm the documenting comment landed instead of a silent, undocumented 3rd construction."""
     from mlframe.training.baselines import _dummy_baseline_compute as mod
 
     assert "Deliberately NOT the shared" in inspect.getdoc(mod._per_target_seed)

@@ -1,15 +1,10 @@
 """Composite-target full S1-S16 benchmark suite.
 
-Runs each scenario through CompositeTargetDiscovery + final tiny LGBM
-fit, measures per-scenario test RMSE on a held-out split, and emits a
-leaderboard. Drives the choice of defaults that
-``CompositeTargetDiscoveryConfig`` ships with.
+Runs each scenario through CompositeTargetDiscovery + final tiny LGBM fit, measures per-scenario test RMSE on a held-out split, and emits a leaderboard. Drives
+the choice of defaults that ``CompositeTargetDiscoveryConfig`` ships with.
 
-Replaces the legacy 5-scenario benchmark that called
-``train_mlframe_models_suite`` (heavy, currently broken by an API
-drift on ``_build_configs_from_params``). The new version uses
-``CompositeTargetDiscovery`` directly + LightGBM for the final fit;
-no full suite invocation, no API-drift fragility.
+Replaces the legacy 5-scenario benchmark that called ``train_mlframe_models_suite`` (heavy, currently broken by an API drift on ``_build_configs_from_params``).
+The new version uses ``CompositeTargetDiscovery`` directly + LightGBM for the final fit; no full suite invocation, no API-drift fragility.
 
 Scenarios (16 total)
 --------------------
@@ -114,9 +109,8 @@ def s4_proportional(n: int = 4000, seed: int = 0):
 
 
 def s5_power_skew(n: int = 4000, seed: int = 0):
-    """y = base^2 + g(X). Univariate sqrt_y / log_y is OUT of the
-    default registry. Sanity: composite shouldn't outperform raw by
-    much; raw-y gate should keep things sensible."""
+    """y = base^2 + g(X). Univariate sqrt_y / log_y is OUT of the default registry. Sanity: composite shouldn't outperform raw by much; raw-y gate should keep things
+    sensible."""
     rng = np.random.default_rng(seed)
     base = rng.uniform(low=1.0, high=5.0, size=n)
     x1 = rng.normal(size=n)
@@ -153,8 +147,7 @@ def s7_multi_base(n: int = 4000, seed: int = 0):
 
 
 def s8_no_dominant_base(n: int = 4000, seed: int = 0):
-    """y = g(X) + noise. No dominant base. Composite shouldn't help
-    raw-y; raw-y gate should reject every composite."""
+    """y = g(X) + noise. No dominant base. Composite shouldn't help raw-y; raw-y gate should reject every composite."""
     rng = np.random.default_rng(seed)
     x1 = rng.normal(size=n)
     x2 = rng.normal(size=n)
@@ -166,8 +159,7 @@ def s8_no_dominant_base(n: int = 4000, seed: int = 0):
 
 
 def s9_mixed_regimes(n: int = 4000, seed: int = 0):
-    """50% rows from S2 (additive lag), 50% from S3 (multiplicative).
-    Single-spec winner: ambiguous; cross-target ensemble territory."""
+    """50% rows from S2 (additive lag), 50% from S3 (multiplicative). Single-spec winner: ambiguous; cross-target ensemble territory."""
     rng = np.random.default_rng(seed)
     base = rng.lognormal(mean=2.0, sigma=0.4, size=n)
     x1 = rng.normal(size=n)
@@ -192,8 +184,7 @@ def s9_mixed_regimes(n: int = 4000, seed: int = 0):
 
 
 def s10_noisy_base(n: int = 4000, seed: int = 0):
-    """y = 0.95*base_clean + epsilon, observed base = base_clean +
-    measurement noise. linear_residual fits alpha properly."""
+    """y = 0.95*base_clean + epsilon, observed base = base_clean + measurement noise. linear_residual fits alpha properly."""
     rng = np.random.default_rng(seed)
     base_clean = rng.normal(loc=10, scale=3, size=n)
     measurement_noise = rng.normal(scale=1.0, size=n)
@@ -205,8 +196,7 @@ def s10_noisy_base(n: int = 4000, seed: int = 0):
 
 
 def s11_user_data_proxy(n: int = 4000, seed: int = 0):
-    """AR(1) lag + spatial coordinates (TVT production failure mode
-    proxy until privacy review allows real data)."""
+    """AR(1) lag + spatial coordinates (TVT production failure mode proxy until privacy review allows real data)."""
     rng = np.random.default_rng(seed)
     X = rng.uniform(-2, 2, size=n)
     Y = rng.uniform(-2, 2, size=n)
@@ -240,8 +230,7 @@ def s12_distribution_shift(n: int = 4000, seed: int = 0):
 
 
 def s13_outliers_in_base(n: int = 4000, seed: int = 0):
-    """5% near-zero in base: ratio/logratio should skip via
-    domain_check; diff/linear_residual remain fine."""
+    """5% near-zero in base: ratio/logratio should skip via domain_check; diff/linear_residual remain fine."""
     rng = np.random.default_rng(seed)
     base = rng.uniform(low=2.0, high=10.0, size=n)
     near_zero_mask = rng.random(n) < 0.05
@@ -265,9 +254,8 @@ def s14_heteroscedasticity(n: int = 4000, seed: int = 0):
 
 
 def s15_categorical_base(n: int = 4000, seed: int = 0):
-    """Categorical base column. diff/ratio/logratio should skip via
-    numeric type check; linear_residual via OHE not in default
-    registry. Expected: NO composite kept; raw-y wins."""
+    """Categorical base column. diff/ratio/logratio should skip via numeric type check; linear_residual via OHE not in default registry. Expected: NO composite kept;
+    raw-y wins."""
     rng = np.random.default_rng(seed)
     cat_base = rng.choice(["a", "b", "c"], size=n)
     cat_offset = (
@@ -280,8 +268,7 @@ def s15_categorical_base(n: int = 4000, seed: int = 0):
 
 
 def s16_false_positive_autobase(n: int = 4000, seed: int = 0):
-    """y and base correlated only via shared time trend. Composite
-    shouldn't help; raw-y gate should reject."""
+    """y and base correlated only via shared time trend. Composite shouldn't help; raw-y gate should reject."""
     rng = np.random.default_rng(seed)
     t = np.arange(n) / n
     base = 5.0 * t + rng.normal(scale=0.5, size=n)

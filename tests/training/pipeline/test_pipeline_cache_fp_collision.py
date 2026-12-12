@@ -1,17 +1,11 @@
-"""Regression sensor for S01: ``_pre_pipeline_cache_key`` fingerprints
-``train_target`` via a 4-cell point-sample. Two distinct targets whose
-values at the four sampled positions (first, near-head, midpoint, last)
-happen to coincide collide on the cache key, so the second target
-silently consumes the first target's fit-transform output.
+"""Regression sensor for S01: ``_pre_pipeline_cache_key`` fingerprints ``train_target`` via a 4-cell point-sample. Two distinct targets whose values at the four
+sampled positions (first, near-head, midpoint, last) happen to coincide collide on the cache key, so the second target silently consumes the first target's
+fit-transform output.
 
-The fix is to fold a full blake2b content hash of ``train_target`` into
-the cache key (mirroring ``_full_y_content_hash`` in
-``_mrmr_fingerprints.py``). With the fix, two Series that share their
-four boundary cells but differ in the middle produce DIFFERENT cache
-keys.
+The fix is to fold a full blake2b content hash of ``train_target`` into the cache key (mirroring ``_full_y_content_hash`` in ``_mrmr_fingerprints.py``). With
+the fix, two Series that share their four boundary cells but differ in the middle produce DIFFERENT cache keys.
 
-This sensor MUST FAIL on the pre-fix code (collision) and PASS on the
-post-fix code (distinct cache keys).
+This sensor MUST FAIL on the pre-fix code (collision) and PASS on the post-fix code (distinct cache keys).
 """
 
 from __future__ import annotations
@@ -23,13 +17,10 @@ from mlframe.training.pipeline._pipeline_cache import _pre_pipeline_cache_key
 
 
 def _make_collision_pair_series(n: int = 1000) -> tuple[pd.Series, pd.Series]:
-    """Return two Series whose four sampled positions coincide but
-    whose middle differs in many rows.
+    """Return two Series whose four sampled positions coincide but whose middle differs in many rows.
 
-    The point-sample positions used by ``_content_fingerprint_for_cache``
-    on a pandas Series are ``(0, min(8, n-1), n // 2, n - 1)``. We pin
-    those four cells to identical values on both series and diverge
-    everywhere else.
+    The point-sample positions used by ``_content_fingerprint_for_cache`` on a pandas Series are ``(0, min(8, n-1), n // 2, n - 1)``. We pin those four cells to
+    identical values on both series and diverge everywhere else.
     """
     base = np.zeros(n, dtype=np.float64)
     base[: n // 2] = 1.0
@@ -46,17 +37,12 @@ def _make_collision_pair_series(n: int = 1000) -> tuple[pd.Series, pd.Series]:
 
 
 def test_pre_pipeline_cache_key_distinguishes_targets_with_shared_boundary_cells():
-    """Two pandas Series targets that share boundary samples but differ
-    in the middle MUST produce DIFFERENT pre-pipeline cache keys. Pre-fix
-    the cell-sample fingerprint collides on this case (the suite would
-    silently serve target-1's fit output for target-2); post-fix the
-    full blake2b content hash separates them.
+    """Two pandas Series targets that share boundary samples but differ in the middle MUST produce DIFFERENT pre-pipeline cache keys. Pre-fix the cell-sample
+    fingerprint collides on this case (the suite would silently serve target-1's fit output for target-2); post-fix the full blake2b content hash separates them.
     """
     y1, y2 = _make_collision_pair_series(n=1000)
-    # Same train_df / val_df / pipeline / target_name across both calls so the
-    # ONLY thing that varies is the target content. Pipeline=None is acceptable
-    # for the key builder; the suite passes a real pipeline but it's identical
-    # across per-target loop iterations on the same model.
+    # Same train_df / val_df / pipeline / target_name across both calls so the ONLY thing that varies is the target content. Pipeline=None is acceptable for the key
+    # builder; the suite passes a real pipeline but it's identical across per-target loop iterations on the same model.
     train_df = pd.DataFrame({"x": np.arange(1000, dtype=np.float64)})
     val_df = pd.DataFrame({"x": np.arange(200, dtype=np.float64)})
     key1 = _pre_pipeline_cache_key(
@@ -81,9 +67,8 @@ def test_pre_pipeline_cache_key_distinguishes_targets_with_shared_boundary_cells
 
 
 def test_pre_pipeline_cache_key_distinguishes_numpy_targets_with_shared_boundary_cells():
-    """Same collision shape on the raw numpy target path. The numpy
-    fingerprint samples 10 evenly-spaced positions; the constructed pair
-    coincides on every sampled cell but diverges in the middle.
+    """Same collision shape on the raw numpy target path. The numpy fingerprint samples 10 evenly-spaced positions; the constructed pair coincides on every sampled
+    cell but diverges in the middle.
     """
     n = 1000
     base = np.zeros(n, dtype=np.float64)
@@ -118,9 +103,8 @@ def test_pre_pipeline_cache_key_distinguishes_numpy_targets_with_shared_boundary
 
 
 def test_full_target_content_hash_bit_identical_to_tobytes_reference():
-    """``_full_target_content_hash`` hashes the contiguous array via the buffer
-    protocol directly (no ``.tobytes()`` copy). Pin that the digest is
-    bit-identical to the explicit ``blake2b(ascontiguousarray(arr).tobytes())``
+    """``_full_target_content_hash`` hashes the contiguous array via the buffer protocol directly (no ``.tobytes()`` copy). Pin that the digest is bit-identical to the
+    explicit ``blake2b(ascontiguousarray(arr).tobytes())``
     + shape + dtype reference, across dtypes / shapes / a non-contiguous view, so
     the copy-elision can never silently drift the cache key.
     """

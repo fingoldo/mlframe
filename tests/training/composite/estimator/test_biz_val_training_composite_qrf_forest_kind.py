@@ -1,14 +1,12 @@
 """biz_value test for ``CompositeQRFEstimator.forest_kind`` (the leaf-residual backend).
 
-The win: on a SMOOTH-signal + heavy-noise target the ExtraTrees backend (``forest_kind="et"``)
-lowers honest-holdout point RMSE versus the RandomForest backend (``forest_kind="rf"``). ExtraTrees'
-extra split-threshold randomization decorrelates members harder, cutting the variance term where the
-true response is smooth and the per-tree bias is already low.
+The win: on a SMOOTH-signal + heavy-noise target the ExtraTrees backend (``forest_kind="et"``) lowers honest-holdout point RMSE versus the RandomForest backend
+(``forest_kind="rf"``). ExtraTrees' extra split-threshold randomization decorrelates members harder, cutting the variance term where the true response is smooth
+and the per-tree bias is already low.
 
-``forest_kind`` is consumed only by the pure-sklearn ``_LeafResidualForest``, so the test pins
-``prefer_quantile_forest=False`` to force that backend deterministically (independent of the optional
-``quantile-forest`` package being installed). A regression that ignores ``forest_kind`` (always
-building a RandomForest) collapses the ET-vs-RF gap and trips this test.
+``forest_kind`` is consumed only by the pure-sklearn ``_LeafResidualForest``, so the test pins ``prefer_quantile_forest=False`` to force that backend
+deterministically (independent of the optional ``quantile-forest`` package being installed). A regression that ignores ``forest_kind`` (always building a
+RandomForest) collapses the ET-vs-RF gap and trips this test.
 """
 
 from __future__ import annotations

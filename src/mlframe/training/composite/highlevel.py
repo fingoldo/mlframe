@@ -1,49 +1,34 @@
 """One-call convenience over the composite-target public API.
 
-``discover_and_wrap(df, target_col, feature_cols, train_idx=None, ...)`` is a
-thin orchestration helper for the common "I just want a fitted composite-target
+``discover_and_wrap(df, target_col, feature_cols, train_idx=None, ...)`` is a thin orchestration helper for the common "I just want a fitted composite-target
 predictor" path. It chains the existing public surface end-to-end:
 
 1. **Config.** When no ``config`` is supplied it calls
    :func:`suggest_discovery_config` to derive a data-driven
-   ``CompositeTargetDiscoveryConfig`` (cheap, sample-bounded -- never copies the
-   frame). A caller-supplied ``config`` (object or ``dict``) is used verbatim.
+   ``CompositeTargetDiscoveryConfig`` (cheap, sample-bounded -- never copies the frame). A caller-supplied ``config`` (object or ``dict``) is used verbatim.
 2. **Discover.** Runs :meth:`CompositeTargetDiscovery.fit` on the train rows.
-3. **Pick.** Selects the best discovered spec (``specs_[0]`` -- discovery returns
-   them already ranked best-first by mi_gain / tiny-CV RMSE).
-4. **Wrap + fit.** Builds a :class:`CompositeTargetEstimator` for that spec and
-   fits it on the train rows (inner regressor trained on the T-scale composite
+3. **Pick.** Selects the best discovered spec (``specs_[0]`` -- discovery returns them already ranked best-first by mi_gain / tiny-CV RMSE).
+4. **Wrap + fit.** Builds a :class:`CompositeTargetEstimator` for that spec and fits it on the train rows (inner regressor trained on the T-scale composite
    target, inverse-side state stashed for y-scale predict).
-5. **Calibrate (optional).** When ``calibrate_conformal=True`` and a held-out
-   slice is available it calibrates a split-conformal radius on rows the inner
-   never trained on (conformal validity rests on exchangeability -- in-sample
-   rows would silently mis-cover).
+5. **Calibrate (optional).** When ``calibrate_conformal=True`` and a held-out slice is available it calibrates a split-conformal radius on rows the inner never
+   trained on (conformal validity rests on exchangeability -- in-sample rows would silently mis-cover).
 6. **Report.** Renders a stakeholder-ready Markdown report via
    :func:`report_to_markdown`.
 
-Returns a small :class:`DiscoverAndWrapResult` carrying
-``{estimator, spec, config, report_markdown}`` (plus the live discovery object
-and the calibration slice for callers that want to introspect).
+Returns a small :class:`DiscoverAndWrapResult` carrying ``{estimator, spec, config, report_markdown}`` (plus the live discovery object and the calibration slice
+for callers that want to introspect).
 
 Design notes / contract
 -----------------------
-- **Pure orchestration.** No new numeric path, no transform, no frame copy. The
-  only frame reads are the targeted narrow column pulls the underlying
-  estimator / discovery already do; ``df`` is never materialised whole or
-  down-converted (polars stays polars). On a 100+ GB frame this helper adds
-  zero copies of its own.
-- **Train-only fit.** Every fitted parameter (transform alpha/beta, inner model,
-  conformal radius) comes from the train rows or a disjoint held-out slice --
-  never the test rows. ``train_idx`` defaults to "all rows" only for the small
-  in-memory case; callers with a real holdout MUST pass ``train_idx`` so the
+- **Pure orchestration.** No new numeric path, no transform, no frame copy. The only frame reads are the targeted narrow column pulls the underlying estimator /
+  discovery already do; ``df`` is never materialised whole or down-converted (polars stays polars). On a 100+ GB frame this helper adds zero copies of its own.
+- **Train-only fit.** Every fitted parameter (transform alpha/beta, inner model, conformal radius) comes from the train rows or a disjoint held-out slice --
+  never the test rows. ``train_idx`` defaults to "all rows" only for the small in-memory case; callers with a real holdout MUST pass ``train_idx`` so the
   honest-estimate rows stay untouched.
-- **No-spec graceful path.** When discovery finds nothing (degenerate data,
-  every candidate below ``eps_mi_gain``), ``estimator`` / ``spec`` are ``None``
-  and ``report_markdown`` still renders the (empty) discovery report so the
-  caller gets an explanation instead of a crash.
+- **No-spec graceful path.** When discovery finds nothing (degenerate data, every candidate below ``eps_mi_gain``), ``estimator`` / ``spec`` are ``None`` and
+  ``report_markdown`` still renders the (empty) discovery report so the caller gets an explanation instead of a crash.
 
-This module is intentionally side-effect-free at import (no model construction,
-no env reads) so importing it is free.
+This module is intentionally side-effect-free at import (no model construction, no env reads) so importing it is free.
 """
 from __future__ import annotations
 
@@ -70,28 +55,21 @@ class DiscoverAndWrapResult:
     Attributes
     ----------
     estimator
-        The fitted :class:`CompositeTargetEstimator` for the best discovered
-        spec, ready for ``predict`` (and ``predict_interval`` when
-        ``calibrate_conformal`` was requested). ``None`` when discovery found no
-        spec.
+        The fitted :class:`CompositeTargetEstimator` for the best discovered spec, ready for ``predict`` (and ``predict_interval`` when ``calibrate_conformal`` was
+        requested). ``None`` when discovery found no spec.
     spec
         The chosen :class:`CompositeSpec`. ``None`` when discovery found no spec.
     config
-        The ``CompositeTargetDiscoveryConfig`` actually used (suggested or
-        caller-supplied), so the run is fully reproducible from the result.
+        The ``CompositeTargetDiscoveryConfig`` actually used (suggested or caller-supplied), so the run is fully reproducible from the result.
     report_markdown
-        Stakeholder-ready Markdown discovery report (always non-empty -- it
-        renders the summary + tables even when no spec survived).
+        Stakeholder-ready Markdown discovery report (always non-empty -- it renders the summary + tables even when no spec survived).
     discovery
-        The live :class:`CompositeTargetDiscovery` instance (all specs, the
-        rejection report, tiny-rerank scores) for callers that want to
-        introspect beyond the single best spec.
+        The live :class:`CompositeTargetDiscovery` instance (all specs, the rejection report, tiny-rerank scores) for callers that want to introspect beyond the single
+        best spec.
     config_rationale
-        ``{field: reason}`` map from the auto-config step; empty when the caller
-        supplied an explicit ``config``.
+        ``{field: reason}`` map from the auto-config step; empty when the caller supplied an explicit ``config``.
     conformal_alpha
-        The conformal level calibrated, or ``None`` when calibration was not
-        requested / not possible (no held-out slice).
+        The conformal level calibrated, or ``None`` when calibration was not requested / not possible (no held-out slice).
     """
 
     estimator: Optional[CompositeTargetEstimator]
@@ -106,10 +84,8 @@ class DiscoverAndWrapResult:
 def _default_inner_estimator() -> Any:
     """Construct a small, fast default inner regressor.
 
-    Prefers LightGBM (already a project dep and the suite's default inner); falls
-    back to sklearn's ``HistGradientBoostingRegressor`` so the helper still works
-    on a stripped install. The prototype is unfitted -- the wrapper clones it at
-    ``fit`` time, so the same prototype is reusable across calls.
+    Prefers LightGBM (already a project dep and the suite's default inner); falls back to sklearn's ``HistGradientBoostingRegressor`` so the helper still works on a
+    stripped install. The prototype is unfitted -- the wrapper clones it at ``fit`` time, so the same prototype is reusable across calls.
     """
     try:
         from lightgbm import LGBMRegressor
@@ -128,11 +104,8 @@ def _default_inner_estimator() -> Any:
 def _resolve_train_idx(df: Any, train_idx: Any) -> np.ndarray:
     """Normalise ``train_idx`` to an integer position array.
 
-    ``None`` means "all rows" -- only sensible for the small in-memory case; a
-    real holdout caller passes explicit positions. A boolean mask is converted
-    to positions; a non-integer dtype is rejected loudly (the same contract
-    discovery's ``fit`` enforces, surfaced one level earlier for a clearer
-    error).
+    ``None`` means "all rows" -- only sensible for the small in-memory case; a real holdout caller passes explicit positions. A boolean mask is converted to
+    positions; a non-integer dtype is rejected loudly (the same contract discovery's ``fit`` enforces, surfaced one level earlier for a clearer error).
     """
     n = len(df)
     if train_idx is None:
@@ -148,9 +121,8 @@ def _resolve_train_idx(df: Any, train_idx: Any) -> np.ndarray:
 def _select_rows(df: Any, idx: np.ndarray) -> Any:
     """Row-subset view over ``df`` (polars gather / pandas iloc).
 
-    Never copies untouched columns and never materialises the full frame. The
-    selected view feeds the wrapper's ``fit`` / ``predict`` (which themselves
-    only pull the narrow base + feature columns they need).
+    Never copies untouched columns and never materialises the full frame. The selected view feeds the wrapper's ``fit`` / ``predict`` (which themselves only pull
+    the narrow base + feature columns they need).
     """
     try:
         import polars as pl
@@ -177,14 +149,11 @@ def _extract_target(df: Any, target_col: str, idx: np.ndarray) -> np.ndarray:
 def _feature_cols_for_spec(
     feature_cols: Sequence[str], spec: CompositeSpec,
 ) -> list[str]:
-    """Feature columns the wrapper's X must carry: the model features PLUS the
-    spec's base column(s).
+    """Feature columns the wrapper's X must carry: the model features PLUS the spec's base column(s).
 
-    The wrapper extracts the base from X by name then drops it before the inner
-    estimator sees it, so the base column must be present in X even when it is
-    not in the user's ``feature_cols`` list. Group columns (grouped transforms)
-    are handled the same way but discovery does not currently emit grouped specs
-    from the default path, so only base columns are added here.
+    The wrapper extracts the base from X by name then drops it before the inner estimator sees it, so the base column must be present in X even when it is not in
+    the user's ``feature_cols`` list. Group columns (grouped transforms) are handled the same way but discovery does not currently emit grouped specs from the
+    default path, so only base columns are added here.
     """
     cols = list(feature_cols)
     bases = [spec.base_column, *(getattr(spec, "extra_base_columns", ()) or ())]
@@ -210,49 +179,38 @@ def discover_and_wrap(
     config_overrides: Optional[dict[str, Any]] = None,
     **fit_kwargs: Any,
 ) -> DiscoverAndWrapResult:
-    """Discover the best composite target for ``target_col`` and return a fitted
-    estimator + provenance report in one call.
+    """Discover the best composite target for ``target_col`` and return a fitted estimator + provenance report in one call.
 
     Parameters
     ----------
     df
-        Pandas or polars frame containing ``target_col`` + ``feature_cols``.
-        Read-only; never copied or down-converted.
+        Pandas or polars frame containing ``target_col`` + ``feature_cols``. Read-only; never copied or down-converted.
     target_col
         Regression target column.
     feature_cols
-        Candidate feature columns. The base-column pool is drawn from this set
-        (when ``config.base_candidates="auto"``); the chosen base is added back
-        to the wrapper's X automatically.
+        Candidate feature columns. The base-column pool is drawn from this set (when ``config.base_candidates="auto"``); the chosen base is added back to the wrapper's
+        X automatically.
     train_idx
-        Row positions (or boolean mask) to fit on. ``None`` = all rows -- only
-        for the small in-memory case; pass explicit positions when a holdout
-        exists so the honest-estimate rows stay untouched.
+        Row positions (or boolean mask) to fit on. ``None`` = all rows -- only for the small in-memory case; pass explicit positions when a holdout exists so the
+        honest-estimate rows stay untouched.
     config
-        A ``CompositeTargetDiscoveryConfig`` (or a ``dict`` of its fields). When
-        ``None`` it is auto-suggested from ``df`` via
+        A ``CompositeTargetDiscoveryConfig`` (or a ``dict`` of its fields). When ``None`` it is auto-suggested from ``df`` via
         :func:`suggest_discovery_config`.
     base_estimator
-        Unfitted inner regressor prototype. ``None`` -> a small LightGBM
-        (fallback ``HistGradientBoostingRegressor``).
+        Unfitted inner regressor prototype. ``None`` -> a small LightGBM (fallback ``HistGradientBoostingRegressor``).
     calibrate_conformal
-        When True, calibrate a split-conformal radius at ``conformal_alpha`` on a
-        held-out slice (``holdout_idx`` if given, else the discovery val/test
-        rows when disjoint from train). Skipped with a log line when no disjoint
-        held-out rows are available.
+        When True, calibrate a split-conformal radius at ``conformal_alpha`` on a held-out slice (``holdout_idx`` if given, else the discovery val/test rows when
+        disjoint from train). Skipped with a log line when no disjoint held-out rows are available.
     conformal_alpha
         Conformal mis-coverage level (band has marginal coverage >= 1 - alpha).
     holdout_idx
-        Explicit calibration rows (positions / mask). Must be disjoint from
-        ``train_idx``. Falls back to the discovery val/test rows when omitted.
+        Explicit calibration rows (positions / mask). Must be disjoint from ``train_idx``. Falls back to the discovery val/test rows when omitted.
     time_ordering
-        Optional per-row sortable key forwarded to discovery so the MI screen
-        uses a forward-walk CV on temporal data.
+        Optional per-row sortable key forwarded to discovery so the MI screen uses a forward-walk CV on temporal data.
     sample_weight
         Optional per-train-row weights forwarded to the wrapper's ``fit``.
     config_overrides
-        Extra fields forwarded to :func:`suggest_discovery_config` (caller wins
-        over the suggested values). Ignored when ``config`` is supplied.
+        Extra fields forwarded to :func:`suggest_discovery_config` (caller wins over the suggested values). Ignored when ``config`` is supplied.
     **fit_kwargs
         Forwarded to the inner estimator's ``fit``.
 
@@ -280,8 +238,7 @@ def discover_and_wrap(
     # ---- 2. discover -------------------------------------------------------
     discovery = CompositeTargetDiscovery(config)
     holdout_pos = None if holdout_idx is None else _resolve_train_idx(df, holdout_idx)
-    # Pass the held-out rows as test_idx so discovery's leakage guard asserts
-    # train/holdout disjointness for us (raises early on overlap).
+    # Pass the held-out rows as test_idx so discovery's leakage guard asserts train/holdout disjointness for us (raises early on overlap).
     discovery.fit(
         df, target_col=target_col, feature_cols=feature_cols,
         train_idx=train_pos, test_idx=holdout_pos, time_ordering=time_ordering,
@@ -369,8 +326,7 @@ def _calibrate_conformal_on_holdout(
 def _select_cols(frame: Any, cols: Sequence[str]) -> Any:
     """Column-subset view (polars ``.select`` / pandas ``[cols]``).
 
-    Operates on an already row-subset frame; never copies the untouched columns
-    of the original full frame.
+    Operates on an already row-subset frame; never copies the untouched columns of the original full frame.
     """
     cols = list(cols)
     try:
@@ -388,12 +344,10 @@ def _resolve_calibration_rows(
     discovery: CompositeTargetDiscovery,
     train_pos: np.ndarray,
 ) -> Optional[np.ndarray]:
-    """Pick the calibration rows for conformal: explicit ``holdout_pos`` if
-    given, else the discovery val/test rows, filtered to be disjoint from train.
+    """Pick the calibration rows for conformal: explicit ``holdout_pos`` if given, else the discovery val/test rows, filtered to be disjoint from train.
 
-    Conformal validity requires the calibration rows to be exchangeable with
-    test rows and NOT seen by the inner at fit -- so any train overlap is dropped
-    (with the disjoint remainder kept rather than failing outright).
+    Conformal validity requires the calibration rows to be exchangeable with test rows and NOT seen by the inner at fit -- so any train overlap is dropped (with the
+    disjoint remainder kept rather than failing outright).
     """
     if holdout_pos is not None:
         cand = holdout_pos
@@ -414,9 +368,8 @@ def _spec_metrics_from_discovery(
 ) -> dict[str, dict[str, Any]]:
     """Per-spec tiny-CV-RMSE side channel for the Markdown report.
 
-    Pulls the y-scale tiny-CV RMSE (when the rerank ran) so the report's metrics
-    matrix shows the actual prediction-objective number alongside mi_gain. Empty
-    when ``screening="mi"`` (no rerank) -- the report degrades to dashes.
+    Pulls the y-scale tiny-CV RMSE (when the rerank ran) so the report's metrics matrix shows the actual prediction-objective number alongside mi_gain. Empty when
+    ``screening="mi"`` (no rerank) -- the report degrades to dashes.
     """
     scores = getattr(discovery, "tiny_rerank_scores_", {}) or {}
     return {name: {"tiny_cv_rmse": float(v)} for name, v in scores.items()}

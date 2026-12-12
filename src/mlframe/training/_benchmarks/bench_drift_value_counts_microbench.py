@@ -1,16 +1,12 @@
 """Isolated WALL-TIME microbench for the top training-core profile lead:
 ``feature_drift_report._col_value_counts`` / ``compute_categorical_drift_psi``.
 
-The discovery cProfile (``profile_training_core_hotpath.py``) flagged
-``pandas.core.algorithms.value_counts_arraylike`` at ~6.49s tottime (61% of a
-10.6s n=2000 hgb suite run), attributed to ``feature_drift_report.py:457
-_col_value_counts`` called from ``compute_categorical_drift_psi`` (the
-honest-diagnostics drift block, always-on by default).
+The discovery cProfile (``profile_training_core_hotpath.py``) flagged ``pandas.core.algorithms.value_counts_arraylike`` at ~6.49s tottime (61% of a 10.6s n=2000
+hgb suite run), attributed to ``feature_drift_report.py:457 _col_value_counts`` called from ``compute_categorical_drift_psi`` (the honest-diagnostics drift
+block, always-on by default).
 
-cProfile inflates deep pandas stacks ~10-13x, so this MUST be confirmed by wall
-time before being treated as a real lead. This bench times the EXACT call on the
-EXACT synthetic frame at both shapes, warm + multi-iteration, to separate real
-cost from attribution noise.
+cProfile inflates deep pandas stacks ~10-13x, so this MUST be confirmed by wall time before being treated as a real lead. This bench times the EXACT call on the
+EXACT synthetic frame at both shapes, warm + multi-iteration, to separate real cost from attribution noise.
 """
 from __future__ import annotations
 from typing import Any
@@ -50,8 +46,7 @@ def _time_call(fn, *a, iters=20, warmup=3):
 
 
 def _time_call_slow(fn, *a):
-    """Single-shot timing for object-array columns whose value_counts is seconds-scale
-    (warm + multi-iter would blow the 3-min budget; one call is representative)."""
+    """Single-shot timing for object-array columns whose value_counts is seconds-scale (warm + multi-iter would blow the 3-min budget; one call is representative)."""
     t0 = time.perf_counter()
     fn(*a)
     dt = time.perf_counter() - t0
@@ -69,10 +64,8 @@ def _is_object_array_col(df, c) -> bool:
 def main():
     _RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out: dict[str, Any] = {"label": "drift-value-counts-microbench", "shapes": []}
-    # MEASURED: emb (object-dtype ndarray cells) value_counts is 4.24s wall @ n=2000
-    # and DID NOT COMPLETE in 12+ min @ 40k (pandas PyObjectHashTable hashing each
-    # ndarray cell -- super-linear). That non-completion IS the result. The bench
-    # runs only n=2000 by default; pass larger n on the CLI to re-witness the hang.
+    # MEASURED: emb (object-dtype ndarray cells) value_counts is 4.24s wall @ n=2000 and DID NOT COMPLETE in 12+ min @ 40k (pandas PyObjectHashTable hashing each
+    # ndarray cell -- super-linear). That non-completion IS the result. The bench runs only n=2000 by default; pass larger n on the CLI to re-witness the hang.
     import sys
     _ns = [int(x) for x in sys.argv[1:]] if sys.argv[1:] else [2_000]
     for n in _ns:
@@ -95,12 +88,10 @@ def main():
             sample0 = df[c].iloc[0]
             r["cell0_type"] = type(sample0).__name__
             rec["per_col"][c] = r
-        # Whole-path wall time: compute_categorical_drift_psi(train,val,test).
-        # Suite splits train/val/test; mimic with 60/20/20 row slices.
+        # Whole-path wall time: compute_categorical_drift_psi(train,val,test). Suite splits train/val/test; mimic with 60/20/20 row slices.
         n0, n1 = int(n * 0.6), int(n * 0.8)
         tr, va, te = df.iloc[:n0], df.iloc[n0:n1], df.iloc[n1:]
-        # Single-shot: the whole path runs emb value_counts x3 (train/val/test),
-        # which is seconds-to-minutes at 40k -- the bug under measurement.
+        # Single-shot: the whole path runs emb value_counts x3 (train/val/test), which is seconds-to-minutes at 40k -- the bug under measurement.
         whole = _time_call_slow(compute_categorical_drift_psi, tr, va, te)
         rec["compute_categorical_drift_psi"] = whole
         out["shapes"].append(rec)

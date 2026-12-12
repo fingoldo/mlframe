@@ -1,11 +1,7 @@
-"""Suite-level end-to-end tests for the DEFAULT-ON cluster-medoid reduction
-(audit integration-defaults-3). Unlike TestCompositeXRFECV (which constructs a
-BARE RFECV), these drive the selectors through the REGISTRY -- the actual
-default-ON path that wraps RFECV / BorutaShap in CorrelatedFeaturesSelector -- and run the
-full selector -> composite-discovery integration. Covers the gap: BorutaShap had
-no suite-level test, and neither selector had its REGISTRY-wrapped form exercised
-end-to-end. The fixtures carry a correlated cluster so the medoid reduction
-genuinely engages (not just the no-reduction guard bypass).
+"""Suite-level end-to-end tests for the DEFAULT-ON cluster-medoid reduction (audit integration-defaults-3). Unlike TestCompositeXRFECV (which constructs a BARE
+RFECV), these drive the selectors through the REGISTRY -- the actual default-ON path that wraps RFECV / BorutaShap in CorrelatedFeaturesSelector -- and run the
+full selector -> composite-discovery integration. Covers the gap: BorutaShap had no suite-level test, and neither selector had its REGISTRY-wrapped form
+exercised end-to-end. The fixtures carry a correlated cluster so the medoid reduction genuinely engages (not just the no-reduction guard bypass).
 """
 
 from __future__ import annotations
@@ -21,9 +17,8 @@ from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
 
 def _corr_cluster_frame(n=1500, seed=0, binary=False):
-    """A standalone strong ``base`` + a 5-member correlated cluster (reflections
-    of a latent that also drives y) + noise. The cluster collapses to one medoid
-    under the default reduction; ``base`` stays its own unit."""
+    """A standalone strong ``base`` + a 5-member correlated cluster (reflections of a latent that also drives y) + noise. The cluster collapses to one medoid under the
+    default reduction; ``base`` stays its own unit."""
     rng = np.random.default_rng(seed)
     base = rng.normal(10, 3, n)
     latent = rng.normal(size=n)
@@ -39,9 +34,8 @@ def _corr_cluster_frame(n=1500, seed=0, binary=False):
 
 
 class TestRegistryClusterReducedSelectorsEndToEnd:
-    """The registry returns cluster-reduced (CorrelatedFeaturesSelector-wrapped) selectors by
-    default; verify each fits, exposes a consistent selection surface, actually
-    reduces on the correlated cluster, and feeds composite discovery cleanly."""
+    """The registry returns cluster-reduced (CorrelatedFeaturesSelector-wrapped) selectors by default; verify each fits, exposes a consistent selection surface,
+    actually reduces on the correlated cluster, and feeds composite discovery cleanly."""
 
     def _assert_wrapped_and_consistent(self, sel, X):
         """Assert wrapped and consistent."""
@@ -117,8 +111,7 @@ class TestRegistryClusterReducedSelectorsEndToEnd:
         # accepted (suite BorutaShap report contract) must equal the expanded set.
         assert set(sel.accepted_) == set(names)
 
-        # Composite discovery is regression-only but must not crash on the
-        # BorutaShap-selected subset of a binary target (treats {0,1} as continuous).
+        # Composite discovery is regression-only but must not crash on the BorutaShap-selected subset of a binary target (treats {0,1} as continuous).
         cfg = CompositeTargetDiscoveryConfig(
             enabled=True,
             screening="mi",

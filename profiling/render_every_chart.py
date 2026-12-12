@@ -1,14 +1,12 @@
 """Render every composable chart type to PNG so the figures can be LOOKED at, not just unit-tested.
 
-The reporting suite asserts on FigureSpec contents, which is the right thing to assert on and is blind to
-the whole class of defect a reader sees first: a legend covering the curves it labels, a rotated tick
-label landing on the panel below, a three-line title pushing into its neighbour, a diverging colour scale
+The reporting suite asserts on FigureSpec contents, which is the right thing to assert on and is blind to the whole class of defect a reader sees first: a
+legend covering the curves it labels, a rotated tick label landing on the panel below, a three-line title pushing into its neighbour, a diverging colour scale
 whose midpoint sits nowhere near zero. Those need pixels.
 
-Inputs are deliberately ordinary rather than adversarial -- a few thousand rows, six to nine
-classes/labels/models, and identifier-shaped names of the length this codebase really produces (a
-``categorical_feature_8_with_long_name`` is not a stress test, it is Tuesday). A defect that shows up here
-shows up for a user on defaults.
+Inputs are deliberately ordinary rather than adversarial -- a few thousand rows, six to nine classes/labels/models, and identifier-shaped names of the length
+this codebase really produces (a ``categorical_feature_8_with_long_name`` is not a stress test, it is Tuesday). A defect that shows up here shows up for a user
+on defaults.
 
 Run: ``python profiling/render_every_chart.py --out <dir>`` then open the directory.
 """

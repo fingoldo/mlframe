@@ -1,12 +1,10 @@
 """Edge-case coverage for ``mlframe.calibration.probabilities`` generators.
 
-Covers empty / single-sample inputs, all-0 / all-1 outcomes, flip_percent 0 vs 1,
-chunk-size-vs-residual splitting, NaN propagation, single-class (undefined ROC AUC)
-and non-convergence (best-so-far) for the similar-prob generators.
+Covers empty / single-sample inputs, all-0 / all-1 outcomes, flip_percent 0 vs 1, chunk-size-vs-residual splitting, NaN propagation, single-class (undefined ROC
+AUC) and non-convergence (best-so-far) for the similar-prob generators.
 
 Behaviour verified against the real API before assertions were pinned:
-  - ``fast_roc_auc`` returns NaN (not a raise) on single-class outcomes, so
-    ``generate_similar_probs`` cannot score any candidate and returns ``None``.
+  - ``fast_roc_auc`` returns NaN (not a raise) on single-class outcomes, so ``generate_similar_probs`` cannot score any candidate and returns ``None``.
 """
 
 from __future__ import annotations
@@ -41,8 +39,7 @@ def test_generate_probs_single_sample(outcome):
 
 
 def test_generate_probs_flip_percent_0_vs_1_on_all_zero():
-    # flip=0: no outcome flips -> every chunk freq==0 -> probs cluster near 0.
-    # flip=1: every outcome flips 0->1 -> every chunk freq==1 -> probs cluster near 1.
+    # flip=0: no outcome flips -> every chunk freq==0 -> probs cluster near 0. flip=1: every outcome flips 0->1 -> every chunk freq==1 -> probs cluster near 1.
     """Generate probs flip percent 0 vs 1 on all zero."""
     outcomes = np.zeros(80, dtype=np.int64)
     lo = generate_probs_from_outcomes(outcomes, chunk_size=8, flip_percent=0.0, random_state=1)
@@ -64,8 +61,7 @@ def test_generate_probs_chunk_vs_residual_matrix():
 
 
 def test_generate_probs_nan_outcome_propagates_not_masked():
-    # The kernel uses plain .mean() (NOT nanmean) on the outcome chunk, so a NaN outcome
-    # deliberately poisons its chunk's probs rather than being silently dropped.
+    # The kernel uses plain .mean() (NOT nanmean) on the outcome chunk, so a NaN outcome deliberately poisons its chunk's probs rather than being silently dropped.
     """Generate probs nan outcome propagates not masked."""
     outcomes = np.array([0.0, np.nan, 1.0, 1.0])
     out = generate_probs_from_outcomes(outcomes, chunk_size=2, random_state=0)
@@ -75,9 +71,8 @@ def test_generate_probs_nan_outcome_propagates_not_masked():
 
 
 def test_generate_similar_probs_single_class_returns_none():
-    # Single-class outcomes make ROC AUC undefined (NaN), so no candidate can be scored
-    # and the best-so-far tracker is never updated -> None. Documents the degenerate path;
-    # the np.ndarray return annotation does not hold for single-class input.
+    # Single-class outcomes make ROC AUC undefined (NaN), so no candidate can be scored and the best-so-far tracker is never updated -> None. Documents the degenerate
+    # path; the np.ndarray return annotation does not hold for single-class input.
     """Generate similar probs single class returns none."""
     rng = np.random.default_rng(0)
     p = rng.uniform(0.05, 0.95, size=40)
@@ -86,9 +81,8 @@ def test_generate_similar_probs_single_class_returns_none():
 
 
 def test_generate_similar_probs_nonconvergence_returns_best_so_far():
-    # Large noise_scale + few iterations -> the rtol=0.01 convergence check never trips,
-    # so the function returns the best-so-far candidate (finite ndarray), never None, for
-    # a valid two-class target.
+    # Large noise_scale + few iterations -> the rtol=0.01 convergence check never trips, so the function returns the best-so-far candidate (finite ndarray), never
+    # None, for a valid two-class target.
     """Generate similar probs nonconvergence returns best so far."""
     rng = np.random.default_rng(1)
     p = rng.uniform(0.05, 0.95, size=60)
@@ -102,8 +96,7 @@ def test_generate_similar_probs_nonconvergence_returns_best_so_far():
 
 @pytest.mark.parametrize("n_bins", [1, 5])
 def test_generate_similar_probs_by_ranking_noise0_preserves_multiset(n_bins):
-    # noise_scale=0 only shuffles within rank-bins, so the output is a permutation of the
-    # input (identical multiset), never new values.
+    # noise_scale=0 only shuffles within rank-bins, so the output is a permutation of the input (identical multiset), never new values.
     """Generate similar probs by ranking noise0 preserves multiset."""
     rng = np.random.default_rng(2)
     p = rng.uniform(0.05, 0.95, size=40)

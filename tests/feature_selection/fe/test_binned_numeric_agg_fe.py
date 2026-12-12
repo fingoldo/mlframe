@@ -181,13 +181,11 @@ def test_binagg_never_aggregates_an_engineered_source_on_linear_target():
 
 
 def test_global_stats_all_matches_global_stat():
-    # _global_stats_all replaced _global_stat's four separate scipy-based full-array passes (mean, std, and
-    # TWO scipy skew/kurtosis calls) with ONE O(n) njit raw-moment pass -- profiled at 8.5s cumtime / 188
-    # calls, the dominant cost of fit_binned_numeric_agg on a 2M-row cProfile run. scipy's defaults
-    # (skew(bias=True), kurtosis(fisher=True, bias=True)) are the same population moment-ratio estimators
-    # _derive_cell_stats already computes, so this pins that the fused path matches the old per-stat path
-    # (selection-equivalence tolerance, not bit-identical -- different summation order) across random data,
-    # NaN-bearing columns, near-constant columns, and tiny-n edge cases (the skew n<=2 / kurt n<=3 guards).
+    # _global_stats_all replaced _global_stat's four separate scipy-based full-array passes (mean, std, and TWO scipy skew/kurtosis calls) with ONE O(n) njit
+    # raw-moment pass -- profiled at 8.5s cumtime / 188 calls, the dominant cost of fit_binned_numeric_agg on a 2M-row cProfile run. scipy's defaults
+    # (skew(bias=True), kurtosis(fisher=True, bias=True)) are the same population moment-ratio estimators _derive_cell_stats already computes, so this pins that the
+    # fused path matches the old per-stat path (selection-equivalence tolerance, not bit-identical -- different summation order) across random data, NaN-bearing
+    # columns, near-constant columns, and tiny-n edge cases (the skew n<=2 / kurt n<=3 guards).
     """Global stats all matches global stat."""
     from mlframe.feature_selection.filters._binned_numeric_agg_fe import _global_stat, _global_stats_all
 
@@ -209,9 +207,8 @@ def test_global_stats_all_matches_global_stat():
 
 
 def test_fit_binned_numeric_agg_matches_pre_fusion_reference():
-    # Pin for the 2026-07-31 fold-gate + global-stats fusion: fit_binned_numeric_agg must produce the SAME
-    # OOF features and recipes as the pre-fix implementation (a wasted full-array (fold_ids != f) & finite
-    # gate, and four separate _global_stat calls per acol instead of one _global_stats_all call).
+    # Pin for the 2026-07-31 fold-gate + global-stats fusion: fit_binned_numeric_agg must produce the SAME OOF features and recipes as the pre-fix implementation (a
+    # wasted full-array (fold_ids != f) & finite gate, and four separate _global_stat calls per acol instead of one _global_stats_all call).
     """Fit binned numeric agg matches pre fusion reference."""
     from mlframe.feature_selection.filters._binned_numeric_agg_fe import (
         _derive_cell_stats,
@@ -232,10 +229,9 @@ def test_fit_binned_numeric_agg_matches_pre_fusion_reference():
         _fold_test = [np.where(fold_ids == f)[0] for f in range(int(n_folds))]
         for gcol in group_num_cols:
             gvals = np.asarray(X[gcol].to_numpy(), dtype=np.float64)
-            # Production's two skip guards, mirrored. Without them a NaN-bearing group column made the
-            # reference emit four columns (np.quantile on NaN data yields NaN edges) where production emits
-            # none, so `set(ref.columns) == set(feat_df.columns)` failed for a reason unrelated to the
-            # fold-gate / global-stats fusion this test pins. The fixture was all-finite, so it stayed latent.
+            # Production's two skip guards, mirrored. Without them a NaN-bearing group column made the reference emit four columns (np.quantile on NaN data yields NaN edges)
+            # where production emits none, so `set(ref.columns) == set(feat_df.columns)` failed for a reason unrelated to the fold-gate / global-stats fusion this test pins.
+            # The fixture was all-finite, so it stayed latent.
             if not np.isfinite(gvals).all():
                 continue  # v1 skips NaN-bearing group columns (quantile-edge replay has no NaN bin)
             nbins, kept_stats = resolve_nbins_and_stats(n, stats, nbins_base, k=1)
@@ -311,10 +307,9 @@ def test_fit_binned_numeric_agg_matches_pre_fusion_reference():
 
 
 def test_per_cell_skew_kurt_stable_on_large_offset_small_scale_column():
-    # Same bug class already fixed for _global_stats_all (whole-column) and _target_encoding_fe.py
-    # (per-category): the raw-power binomial-expansion form (s3/n - 3*mean*s2/n + 2*mean**3, ...)
-    # catastrophically cancels on large-offset/small-scale data. Pin per-cell skew/kurt against scipy's
-    # direct per-cell computation on exactly that regime.
+    # Same bug class already fixed for _global_stats_all (whole-column) and _target_encoding_fe.py (per-category): the raw-power binomial-expansion form (s3/n -
+    # 3*mean*s2/n + 2*mean**3, ...) catastrophically cancels on large-offset/small-scale data. Pin per-cell skew/kurt against scipy's direct per-cell computation on
+    # exactly that regime.
     """Per cell skew kurt stable on large offset small scale column."""
     from scipy.stats import kurtosis, skew
 
@@ -341,9 +336,8 @@ def test_per_cell_skew_kurt_stable_on_large_offset_small_scale_column():
 
 
 def test_fit_binned_numeric_agg_oof_skew_kurt_stable_on_large_offset_agg_column():
-    # Same regime as the per-cell unit test above, but through the real OOF fold loop
-    # (fit_binned_numeric_agg) to pin the TRAIN-direct-computation fix (centered moments are not
-    # additive across row subsets, unlike the old raw-power full-minus-test subtraction).
+    # Same regime as the per-cell unit test above, but through the real OOF fold loop (fit_binned_numeric_agg) to pin the TRAIN-direct-computation fix (centered
+    # moments are not additive across row subsets, unlike the old raw-power full-minus-test subtraction).
     """Fit binned numeric agg oof skew kurt stable on large offset agg column."""
     rng = np.random.default_rng(11)
     n = 3000
@@ -374,9 +368,8 @@ def test_redundancy_gate_controls_family_wise_noise_on_wide_frame():
 
 
 def test_redundancy_gate_falls_back_to_host_when_device_oof_path_raises():
-    """A faulting device-OOF candidate source (``DeviceOofCandidates.codes()`` -- no exception handling anywhere
-    along its own chain, see audits/2026-11-09/_TRACKER.md GPU11-14) must not crash the fit: the redundancy gate
-    rebuilds the same candidates on the host and completes, instead of propagating the device failure."""
+    """A faulting device-OOF candidate source (``DeviceOofCandidates.codes()`` -- no exception handling anywhere along its own chain, see audits/2026-11-09/_TRACKER.md
+    GPU11-14) must not crash the fit: the redundancy gate rebuilds the same candidates on the host and completes, instead of propagating the device failure."""
     from mlframe.feature_selection.filters._binned_numeric_agg_fe import _redundancy_gate_binagg, fit_binned_numeric_agg
 
     rng = np.random.default_rng(13)
@@ -405,10 +398,9 @@ def test_redundancy_gate_falls_back_to_host_when_device_oof_path_raises():
     )
     expected = _redundancy_gate_binagg(X, y, raw, feat_df=feat_df, _dev_cands=None, **kwargs)
     actual = _redundancy_gate_binagg(X, y, raw, feat_df=None, _dev_cands=_FaultingDevCands(), **kwargs)
-    # The device-OOF path failed and fell back to rebuilding the exact same candidates on the host (no crash, no
-    # propagated exception); the verdict (kept columns and values, or None when none survive) must match the pure
-    # host path bit-for-bit, same seed, same candidates -- the primary contract here is "does not crash", and the
-    # fallback must not silently produce a DIFFERENT verdict than the host path it stands in for.
+    # The device-OOF path failed and fell back to rebuilding the exact same candidates on the host (no crash, no propagated exception); the verdict (kept columns and
+    # values, or None when none survive) must match the pure host path bit-for-bit, same seed, same candidates -- the primary contract here is "does not crash", and
+    # the fallback must not silently produce a DIFFERENT verdict than the host path it stands in for.
     if expected is None:
         assert actual is None
     else:

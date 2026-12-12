@@ -18,18 +18,13 @@ def valuation_sample_weight(values: np.ndarray, *, mode: str = "clip_negative", 
     values
         ``(n,)`` raw valuations (e.g. from :func:`knn_shapley`) -- can be negative (harmful rows).
     mode
-        ``"clip_negative"`` (RECOMMENDED default): ``w = max(values, floor)``, renormalized to mean 1.
-        Least aggressive -- harmful rows drop toward ``floor`` (default 0, i.e. effectively excluded),
-        everyone else keeps roughly sample-size-preserving weight near 1, so overall training dynamics
-        (learning rate schedules, regularization tuned against ``n``) are not disrupted.
-        ``"rank"``: weight by each row's PERCENTILE rank among all values (0..1, then renormalized to
-        mean 1) -- ignores the raw value's magnitude/scale, useful when valuations are noisy and only
-        the relative ordering is trustworthy.
-        ``"softmax"``: ``w = softmax(values / temperature)`` renormalized to mean 1 -- most aggressive,
-        can concentrate almost all weight on a few top rows at low ``temperature``; experimental.
+        ``"clip_negative"`` (RECOMMENDED default): ``w = max(values, floor)``, renormalized to mean 1. Least aggressive -- harmful rows drop toward ``floor`` (default
+        0, i.e. effectively excluded), everyone else keeps roughly sample-size-preserving weight near 1, so overall training dynamics (learning rate schedules,
+        regularization tuned against ``n``) are not disrupted. ``"rank"``: weight by each row's PERCENTILE rank among all values (0..1, then renormalized to mean 1) --
+        ignores the raw value's magnitude/scale, useful when valuations are noisy and only the relative ordering is trustworthy. ``"softmax"``: ``w = softmax(values /
+        temperature)`` renormalized to mean 1 -- most aggressive, can concentrate almost all weight on a few top rows at low ``temperature``; experimental.
     floor
-        Minimum weight for ``mode="clip_negative"`` before renormalization (default 0.0 -- harmful rows
-        get exactly excluded, not just down-weighted).
+        Minimum weight for ``mode="clip_negative"`` before renormalization (default 0.0 -- harmful rows get exactly excluded, not just down-weighted).
     temperature
         Softmax temperature for ``mode="softmax"`` (ignored otherwise); lower = more concentrated.
 
@@ -61,8 +56,7 @@ def valuation_sample_weight(values: np.ndarray, *, mode: str = "clip_negative", 
 
     total = w.sum()
     if total <= 0.0:
-        # Degenerate: every value was <= floor (or all-zero softmax input) -- fall back to uniform
-        # weight rather than dividing by zero / returning an all-NaN vector.
+        # Degenerate: every value was <= floor (or all-zero softmax input) -- fall back to uniform weight rather than dividing by zero / returning an all-NaN vector.
         return np.ones(n, dtype=np.float64)
     w = w / total * n  # renormalize to mean 1
 

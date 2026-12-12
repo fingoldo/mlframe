@@ -1,33 +1,21 @@
-"""F-58 (2026-05-31) regression test: the CUDA-graph predict cache
-(F-40) returned an UNINITIALISED output buffer on the first call to a
-given shape, because the capture-only path skipped the explicit
-``g.replay()`` after capture. ``torch.cuda.CUDAGraph()`` records kernels
-during the ``with torch.cuda.graph(g):`` block but does NOT execute them
-in a way that leaves the output tensor in a usable state -- the buffer
-content is undefined (in practice on the tested host: literal zeros).
+"""F-58 (2026-05-31) regression test: the CUDA-graph predict cache (F-40) returned an UNINITIALISED output buffer on the first call to a given shape, because the
+capture-only path skipped the explicit ``g.replay()`` after capture. ``torch.cuda.CUDAGraph()`` records kernels during the ``with torch.cuda.graph(g):`` block
+but does NOT execute them in a way that leaves the output tensor in a usable state -- the buffer content is undefined (in practice on the tested host: literal
+zeros).
 
 The bug:
-  * The FIRST batch of the FIRST predict() call on a new shape returned
-    zeros (or other uninitialised data) instead of the network's
-    actual output.
-  * Subsequent batches with the same shape used the cached graph and
-    were correct -- this masked the bug as a "first-batch random
-    failure" only visible in aggregate metrics.
-  * Concretely on a tiny 1200-row tabular regression: vanilla PyTorch
-    with identical (arch, optim, lr, data, epochs) converged to
-    R^2=0.998; mlframe's PytorchLightningRegressor with this bug
-    converged to R^2=0.659 -- the entire 0.34 R^2 gap was the
-    first-batch zeros.
+  * The FIRST batch of the FIRST predict() call on a new shape returned zeros (or other uninitialised data) instead of the network's actual output.
+  * Subsequent batches with the same shape used the cached graph and were correct -- this masked the bug as a "first-batch random failure" only visible in
+    aggregate metrics.
+  * Concretely on a tiny 1200-row tabular regression: vanilla PyTorch with identical (arch, optim, lr, data, epochs) converged to R^2=0.998; mlframe's
+    PytorchLightningRegressor with this bug converged to R^2=0.659 -- the entire 0.34 R^2 gap was the first-batch zeros.
 
 Fix: insert ``_g.replay()`` after the capture but before returning
-``_static_out.clone()``. Adds ~3 us to the first-batch wall-time only;
-subsequent batches use the normal cache-hit path which already replays.
+``_static_out.clone()``. Adds ~3 us to the first-batch wall-time only; subsequent batches use the normal cache-hit path which already replays.
 
-Without this guard a SILENT correctness regression rides on every
-new-shape predict call -- exactly the failure pattern that wedged the
+Without this guard a SILENT correctness regression rides on every new-shape predict call -- exactly the failure pattern that wedged the
 upstream test ``test_input_normalization_strategies::
-test_layernorm_is_ok_on_homogeneous_scale_features`` since F-40
-landed (2e52d298's ancestor 2f6fb858).
+test_layernorm_is_ok_on_homogeneous_scale_features`` since F-40 landed (2e52d298's ancestor 2f6fb858).
 """
 
 from __future__ import annotations
@@ -45,9 +33,8 @@ from mlframe.training.neural import (
 
 
 def _make_linear_regression_data(seed: int = 2, n: int = 1200, d: int = 4):
-    """Trivial linear regression: y = X @ coefs + small noise.
-    OLS reaches R^2 ~= 0.998; a 2-layer ReLU MLP must reach the same
-    or the predict path is corrupting output.
+    """Trivial linear regression: y = X @ coefs + small noise. OLS reaches R^2 ~= 0.998; a 2-layer ReLU MLP must reach the same or the predict path is corrupting
+    output.
     """
     rng = np.random.default_rng(seed)
     X = rng.standard_normal((n, d)).astype(np.float32)
@@ -92,9 +79,8 @@ def _build_estimator(max_epochs: int = 50) -> PytorchLightningRegressor:
 
 
 def test_f58_first_batch_predict_matches_manual_forward():
-    """The strictest regression check: predict() output must equal a
-    manual ``network(X)`` forward to within float32 epsilon. Pre-fix
-    they diverged by ~3.9 on the first 64 samples (zeros vs real values).
+    """The strictest regression check: predict() output must equal a manual ``network(X)`` forward to within float32 epsilon. Pre-fix they diverged by ~3.9 on the
+    first 64 samples (zeros vs real values).
     """
     X, y = _make_linear_regression_data()
     X_tr, X_te, y_tr, _y_te = train_test_split(X, y, test_size=0.3, random_state=2)
@@ -108,8 +94,7 @@ def test_f58_first_batch_predict_matches_manual_forward():
     reg.model.eval()
     reg.network.eval()
     with torch.no_grad():
-        # Move the network back to CPU for a clean reference forward;
-        # otherwise device mismatch surfaces.
+        # Move the network back to CPU for a clean reference forward; otherwise device mismatch surfaces.
         net_cpu = reg.network.cpu()
         pred_manual = net_cpu(torch.from_numpy(X_te)).squeeze(-1).numpy()
 
@@ -124,15 +109,11 @@ def test_f58_first_batch_predict_matches_manual_forward():
 
 
 def test_f58_regression_converges_to_ols():
-    """Honest R^2 contract: a 2-layer ReLU MLP on a trivial linear
-    regression with 50 epochs MUST reach R^2 > 0.95 -- vanilla PyTorch
-    with the same hyperparameters reaches 0.998. Pre-fix this dropped
-    to ~0.66 because the FIRST predict batch returned zeros and the
-    other batches were diluted in aggregate metrics.
+    """Honest R^2 contract: a 2-layer ReLU MLP on a trivial linear regression with 50 epochs MUST reach R^2 > 0.95 -- vanilla PyTorch with the same hyperparameters
+    reaches 0.998. Pre-fix this dropped to ~0.66 because the FIRST predict batch returned zeros and the other batches were diluted in aggregate metrics.
 
-    Threshold at 0.95 instead of 0.99 to leave a safety margin for
-    seed-to-seed variance on different hosts without re-introducing
-    the F-58 silent-correctness window.
+    Threshold at 0.95 instead of 0.99 to leave a safety margin for seed-to-seed variance on different hosts without re-introducing the F-58 silent-correctness
+    window.
     """
     X, y = _make_linear_regression_data()
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=2)
@@ -154,10 +135,8 @@ def test_f58_regression_converges_to_ols():
 
 
 def test_f58_disabled_via_env_still_correct(monkeypatch):
-    """Sanity gate: disabling F-40 entirely via the env var
-    MLFRAME_CUDA_GRAPH_PREDICT=0 must also reach R^2 > 0.95. This pins
-    the eager fallback path so any future regression that hits ONLY
-    one of the two paths is caught.
+    """Sanity gate: disabling F-40 entirely via the env var MLFRAME_CUDA_GRAPH_PREDICT=0 must also reach R^2 > 0.95. This pins the eager fallback path so any future
+    regression that hits ONLY one of the two paths is caught.
     """
     monkeypatch.setenv("MLFRAME_CUDA_GRAPH_PREDICT", "0")
     X, y = _make_linear_regression_data()

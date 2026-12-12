@@ -1,9 +1,8 @@
 """Bench: should the suite default-on a cheap supervised FS filter? (A1-02).
 
-The training suite's default FS is unsupervised-only (variance==0 / nulls>99% pre-screen); no supervised filter
-runs unless the operator opts into MRMR / RFECV / BorutaShap. A1-02 asks whether a CHEAP supervised filter
-(univariate mutual-information top-k) default-on improves honest-holdout OOS on representative synthetics. Flip
-the default only if it wins on the MAJORITY of seeds.
+The training suite's default FS is unsupervised-only (variance==0 / nulls>99% pre-screen); no supervised filter runs unless the operator opts into MRMR / RFECV
+/ BorutaShap. A1-02 asks whether a CHEAP supervised filter (univariate mutual-information top-k) default-on improves honest-holdout OOS on representative
+synthetics. Flip the default only if it wins on the MAJORITY of seeds.
 
 Compares, per seed/scenario, downstream OOS AUC with:
   - none      : all features (current default; only the trivial unsupervised pre-screen)

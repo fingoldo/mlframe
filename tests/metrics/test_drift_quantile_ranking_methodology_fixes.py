@@ -2,17 +2,11 @@
 
 Each test fails on the pre-fix code and passes on the corrected contract:
 
-* SA22 drift: a near-constant reference collapsed the bin grid to one bin, so
-  PSI/KL/JS reported 0 (silent false "no drift") regardless of how far the
-  target had shifted. The pooled-support fallback now puts the shifted target in
-  its own bin so the divergence is nonzero.
-* SA23 CRPS: integrating only ``[a[0], a[-1]]`` dropped the tails, under-
-  estimating CRPS and breaking cross-grid comparability. Tail clamping makes two
-  grids covering the same distribution agree more closely, and a heavy-tail case
-  is no longer under-estimated.
-* SA25 ranking: ERR ``max_grade`` defaulting to the per-call ``y_true.max()``
-  made ERR incomparable across splits; P@k dividing by ``k`` deflated short
-  queries.
+* SA22 drift: a near-constant reference collapsed the bin grid to one bin, so PSI/KL/JS reported 0 (silent false "no drift") regardless of how far the target
+  had shifted. The pooled-support fallback now puts the shifted target in its own bin so the divergence is nonzero.
+* SA23 CRPS: integrating only ``[a[0], a[-1]]`` dropped the tails, under-estimating CRPS and breaking cross-grid comparability. Tail clamping makes two grids
+  covering the same distribution agree more closely, and a heavy-tail case is no longer under-estimated.
+* SA25 ranking: ERR ``max_grade`` defaulting to the per-call ``y_true.max()`` made ERR incomparable across splits; P@k dividing by ``k`` deflated short queries.
 """
 
 from __future__ import annotations
@@ -34,8 +28,7 @@ from mlframe.metrics._ranking_extras import expected_reciprocal_rank, precision_
 def test_psi_constant_reference_detects_shifted_target():
     """A constant reference vs a clearly shifted target must give nonzero PSI.
 
-    Pre-fix the reference quantiles collapsed to a single bin, so both ref and
-    target normalised to the SAME [1.0] histogram and PSI was exactly 0."""
+    Pre-fix the reference quantiles collapsed to a single bin, so both ref and target normalised to the SAME [1.0] histogram and PSI was exactly 0."""
     ref = np.full(2000, 5.0)
     tgt = np.concatenate([np.full(1000, 5.0), np.full(1000, 9.0)])
     psi = population_stability_index(ref, tgt, nbins=10)
@@ -82,9 +75,8 @@ def _crps_grid(y, mu, sigma, alphas):
 def test_crps_grids_more_comparable_after_tail_handling():
     """Two grids over the SAME Gaussian predictive should give CLOSE CRPS.
 
-    A narrow grid [0.1..0.9] drops more tail mass than a wide grid
-    [0.01..0.99]; pre-fix the dropped tails made the two disagree substantially.
-    Tail clamping shrinks the gap."""
+    A narrow grid [0.1..0.9] drops more tail mass than a wide grid [0.01..0.99]; pre-fix the dropped tails made the two disagree substantially. Tail clamping
+    shrinks the gap."""
     rng = np.random.default_rng(0)
     n = 4000
     mu = np.zeros(n)
@@ -100,8 +92,7 @@ def test_crps_grids_more_comparable_after_tail_handling():
 
 
 def test_crps_heavy_tail_not_underestimated():
-    """A coarse grid that ignores the tails under-estimates CRPS; tail handling
-    keeps the coarse-grid estimate at or above the no-tail (pre-fix) integral."""
+    """A coarse grid that ignores the tails under-estimates CRPS; tail handling keeps the coarse-grid estimate at or above the no-tail (pre-fix) integral."""
     rng = np.random.default_rng(1)
     n = 3000
     mu = np.zeros(n)
@@ -111,8 +102,7 @@ def test_crps_heavy_tail_not_underestimated():
     from scipy.stats import norm
 
     P = np.stack([norm.ppf(a, loc=mu, scale=sigma) for a in alphas], axis=1)
-    # Pre-fix integral (no tails) is strictly the [a0,a-1] trapezoid; the fixed
-    # function adds positive tail contributions, so it must exceed it.
+    # Pre-fix integral (no tails) is strictly the [a0,a-1] trapezoid; the fixed function adds positive tail contributions, so it must exceed it.
     per_alpha = np.array([float(np.mean(np.maximum(a * (y - P[:, k]), (a - 1.0) * (y - P[:, k])))) for k, a in enumerate(alphas)])
     no_tail = 2.0 * float(np.sum((alphas[1:] - alphas[:-1]) * (per_alpha[1:] + per_alpha[:-1]) * 0.5))
     full = crps_from_quantiles(y, P, alphas)
@@ -123,21 +113,17 @@ def test_crps_heavy_tail_not_underestimated():
 
 
 def test_err_max_grade_is_fixed_scale_not_per_call_max():
-    """Same ranking, two splits whose label sets have DIFFERENT max grade, must
-    give the SAME ERR under the fixed default scale.
+    """Same ranking, two splits whose label sets have DIFFERENT max grade, must give the SAME ERR under the fixed default scale.
 
-    Pre-fix the default max_grade was y_true.max(), so the gain normalisation
-    differed between the two splits and the ERR values diverged."""
+    Pre-fix the default max_grade was y_true.max(), so the gain normalisation differed between the two splits and the ERR values diverged."""
     g = None
-    # Two perfectly-ranked queries; relevance pattern identical, but split B's
-    # labels also contain a grade-4 doc elsewhere that does not change THIS query.
+    # Two perfectly-ranked queries; relevance pattern identical, but split B's labels also contain a grade-4 doc elsewhere that does not change THIS query.
     rel_a = np.array([2.0, 1.0, 0.0, 0.0])
     score = np.array([4.0, 3.0, 2.0, 1.0])
     rel_b = np.array([2.0, 1.0, 0.0, 0.0])  # same query content
     err_a = expected_reciprocal_rank(rel_a, score, g, k=4)
     err_b = expected_reciprocal_rank(rel_b, score, g, k=4)
-    # Both use the fixed default ceiling -> identical, and independent of any
-    # per-split max grade.
+    # Both use the fixed default ceiling -> identical, and independent of any per-split max grade.
     assert err_a == pytest.approx(err_b)
     # The fixed default is 4.0: top doc gain = (2^2-1)/2^4 = 3/16.
     assert err_a == pytest.approx((3.0 / 16.0) / 1.0 + (1.0 - 3.0 / 16.0) * (1.0 / 16.0) / 2.0, rel=1e-9)
@@ -146,8 +132,7 @@ def test_err_max_grade_is_fixed_scale_not_per_call_max():
 def test_precision_at_k_not_deflated_on_short_query():
     """A perfectly-ranked 3-doc query at k=10 must score 1.0, not 0.3.
 
-    Pre-fix the denominator was always k, so a query shorter than k was deflated
-    for rank slots that do not exist."""
+    Pre-fix the denominator was always k, so a query shorter than k was deflated for rank slots that do not exist."""
     g = None
     y = np.array([1.0, 1.0, 1.0])  # all relevant, only 3 docs
     s = np.array([3.0, 2.0, 1.0])

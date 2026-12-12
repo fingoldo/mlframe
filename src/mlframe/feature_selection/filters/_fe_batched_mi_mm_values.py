@@ -66,19 +66,16 @@ void mi_mm_from_values(const {REAL}* __restrict__ X, const {EDGE}* __restrict__ 
 """
 _MI_MM_FROM_VALUES_KERNEL = None
 
-# NJIT-PARITY EDGE DEDUP for low-cardinality columns. The fused mi_mm_from_values binary-searches
-# over the FULL (nbins-1) interior radix edges; on a LOW-CARDINALITY / discrete column those edges contain
-# DUPLICATES and BOUNDARY values (== the column min/max), which the njit reference _qbin_into does NOT: it
-# dedups the FULL (nbins+1)-level quantile set (np.unique, INCLUDING the level-0 min and level-nbins max
-# quantiles) then bins on only the strictly-interior distinct thresholds. The level-0/level-nbins quantiles
-# are exactly the column min/max, so njit's deduped threshold set is reconstructed on device per column as:
+# NJIT-PARITY EDGE DEDUP for low-cardinality columns. The fused mi_mm_from_values binary-searches over the FULL (nbins-1) interior radix edges; on a
+# LOW-CARDINALITY / discrete column those edges contain DUPLICATES and BOUNDARY values (== the column min/max), which the njit reference _qbin_into does NOT: it
+# dedups the FULL (nbins+1)-level quantile set (np.unique, INCLUDING the level-0 min and level-nbins max quantiles) then bins on only the strictly-interior
+# distinct thresholds. The level-0/level-nbins quantiles are exactly the column min/max, so njit's deduped threshold set is reconstructed on device per column as:
 #   de = adjacent-unique([cmin] + interior_edges + [cmax])   (the edges are ascending)
 #   thresholds = de[1:]; drop the LAST element iff that leaves >= 2 entries
 #   (== njit de[1:-1] for m>=3 distinct values, == [de[1]] for m==2, == [] for m<=1)
-# Binary-searching only this compacted per-column prefix (length ne_k) yields the SAME data partition as njit
-# -> identical occupied-bin entropies -> identical MM-MI (verified bit-faithful CODES on discrete/continuous/
-# constant columns). Continuous columns have no duplicate/boundary interior edges so ne_k == nbins-1 and the
-# binning -> MI is byte-for-byte unchanged from the no-dedup path.
+# Binary-searching only this compacted per-column prefix (length ne_k) yields the SAME data partition as njit -> identical occupied-bin entropies -> identical
+# MM-MI (verified bit-faithful CODES on discrete/continuous/ constant columns). Continuous columns have no duplicate/boundary interior edges so ne_k == nbins-1
+# and the binning -> MI is byte-for-byte unchanged from the no-dedup path.
 _DEDUP_EDGES_SRC = r"""
 extern "C" __global__
 void dedup_njit_edges(const {REAL}* __restrict__ edges, const {REAL}* __restrict__ cmin,
@@ -154,9 +151,8 @@ def _launch_dedup_edges(E, cmin, cmax, ne: int, K: int, Ec, ne_k) -> None:
     dedup(((K + threads - 1) // threads,), (threads,), (E, cmin, cmax, np.int32(ne), np.int32(K), Ec, ne_k))
 
 
-# Length-aware twin of mi_mm_from_values: each column binary-searches only its VALID prefix ne_k[c] of the
-# (dedup'd) interior edges - everything else is byte-for-byte the mi_mm_from_values kernel. When ne_k[c] ==
-# nbins-1 (continuous columns, no dup/boundary edges) it is bit-identical to mi_mm_from_values.
+# Length-aware twin of mi_mm_from_values: each column binary-searches only its VALID prefix ne_k[c] of the (dedup'd) interior edges - everything else is
+# byte-for-byte the mi_mm_from_values kernel. When ne_k[c] == nbins-1 (continuous columns, no dup/boundary edges) it is bit-identical to mi_mm_from_values.
 _MI_MM_FROM_VALUES_SRC = render(_MI_MM_FROM_VALUES_TEMPLATE, real=np.float64, edge=np.float64)  # Intentional float64: the MI accumulators of these kernels are double
 _MI_MM_FROM_VALUES_NEK_TEMPLATE = (
     _MI_MM_FROM_VALUES_TEMPLATE.replace("void mi_mm_from_values(", "void mi_mm_from_values_nek(")
@@ -170,10 +166,9 @@ if not ("ne_k" in _MI_MM_FROM_VALUES_NEK_TEMPLATE and "int ne = ne_k[c]" in _MI_
 _MI_MM_FROM_VALUES_NEK_SRC = render(_MI_MM_FROM_VALUES_NEK_TEMPLATE, real=np.float64, edge=np.float64)  # Intentional float64: the MI accumulators of these kernels are double
 _MI_MM_FROM_VALUES_NEK_KERNEL = None
 
-# f32-X twin of the length-aware MM kernel (dtype-churn kill). Same rationale as the f32
-# mi_from_values twin: the only use of X is ``double v = X[i*K+c]`` (widening float->double promotion), so
-# reading X as f32 and promoting per-element yields the exact f64 the f64 path stored via X.astype(f64) ->
-# BIT-IDENTICAL codes/MM-MI. Edges stay f64. Kills the (n,K) f32->f64 upcast on the pair-combo MM path.
+# f32-X twin of the length-aware MM kernel (dtype-churn kill). Same rationale as the f32 mi_from_values twin: the only use of X is ``double v = X[i*K+c]``
+# (widening float->double promotion), so reading X as f32 and promoting per-element yields the exact f64 the f64 path stored via X.astype(f64) -> BIT-IDENTICAL
+# codes/MM-MI. Edges stay f64. Kills the (n,K) f32->f64 upcast on the pair-combo MM path.
 _MI_MM_FROM_VALUES_NEK_F32_SRC = render(_MI_MM_FROM_VALUES_NEK_TEMPLATE, real=np.float32, edge=np.float64).replace("void mi_mm_from_values_nek(", "void mi_mm_from_values_nek_f32(")  # Intentional float64: the MI accumulators of these kernels are double
 _MI_MM_FROM_VALUES_NEK_F32_KERNEL = None
 
@@ -205,12 +200,11 @@ def _get_mi_mm_from_values_kernel():
     return _MI_MM_FROM_VALUES_KERNEL
 
 
-# TILED length-aware Miller-Madow MARGINAL MI (coalesced, row-major X, no transpose). The nek kernel gives one block per
-# column and reads X[i*K + c] with threads striding rows, so a warp's loads are K elements apart. This block owns G
-# columns: the flat loop over rows x G reads X[i*K + c0 + j] with consecutive threads on consecutive j (one contiguous
-# run of the row), and each column keeps its own (nbins, Ky) histogram and its cached interior edges in shared memory.
-# Same math as mi_mm_from_values_nek: each column searches only its valid prefix ne_k[c]. Measured on the GTX 1050 Ti
-# (interleaved, public call): G=4 with 256 threads was fastest of G in {4, 8, 16} x threads in {256, 512}.
+# TILED length-aware Miller-Madow MARGINAL MI (coalesced, row-major X, no transpose). The nek kernel gives one block per column and reads X[i*K + c] with threads
+# striding rows, so a warp's loads are K elements apart. This block owns G columns: the flat loop over rows x G reads X[i*K + c0 + j] with consecutive threads on
+# consecutive j (one contiguous run of the row), and each column keeps its own (nbins, Ky) histogram and its cached interior edges in shared memory. Same math as
+# mi_mm_from_values_nek: each column searches only its valid prefix ne_k[c]. Measured on the GTX 1050 Ti (interleaved, public call): G=4 with 256 threads was
+# fastest of G in {4, 8, 16} x threads in {256, 512}.
 _MM_NEK_TILE_TEMPLATE = r"""
 extern "C" __global__
 void mm_nek_tile(const {REAL}* __restrict__ X, const {ACC}* __restrict__ edges,
@@ -300,10 +294,9 @@ def _launch_mm_nek_tile(Xc: Any, Ec: Any, yv: Any, n: int, K: int, nbins: int, K
     return True
 
 
-# Per-column min and max of a row-major (n, K) matrix in ONE coalesced pass. cupy's axis-0 reductions cost 4.4 ms at
-# 100000 x 100 (more than the MM kernel they feed); here a block owns 8 columns, thread t reads column t % 8 of rows
-# t / 8 + k * (blockDim / 8), so each warp reads a contiguous run of a row. A NaN in a column makes its bound NaN, as
-# cupy's min and max do (fmin/fmax would skip it).
+# Per-column min and max of a row-major (n, K) matrix in ONE coalesced pass. cupy's axis-0 reductions cost 4.4 ms at 100000 x 100 (more than the MM kernel they
+# feed); here a block owns 8 columns, thread t reads column t % 8 of rows t / 8 + k * (blockDim / 8), so each warp reads a contiguous run of a row. A NaN in a
+# column makes its bound NaN, as cupy's min and max do (fmin/fmax would skip it).
 _COL_MINMAX_TEMPLATE = r"""
 extern "C" __global__
 void col_minmax(const {REAL}* __restrict__ X, const long long n, const int K,
@@ -363,17 +356,15 @@ def _column_min_max(Xc: Any, n: int, K: int, is_f32: bool) -> tuple:
 
 def binned_mm_mi_from_values_gpu(x_vals: Any, interior_edges: Any, y_codes: Any, nbins: int, ky: int, h_y: float, k_y: int, codes_trusted: bool = False,
                                  return_device: bool = False) -> Any:
-    """Miller-Madow MARGINAL MI(col_k; y) for an (n,K) float matrix binned by per-column ``interior_edges``
-    ((nbins-1, K) cupy), in ONE fused RawKernel (bin + joint hist + MM-MI). ``ky`` is the y-cardinality
-    (histogram width; y codes in [0, ky)); ``h_y`` / ``k_y`` are the shared target plug-in entropy +
-    OCCUPIED class count used in the bias. Returns a host (K,) double array (clamped >=0), matching
-    _gpu_marginal_mi / _marginal_mi_njit. Returns None if the (nbins*ky) shared tile won't fit."""
+    """Miller-Madow MARGINAL MI(col_k; y) for an (n,K) float matrix binned by per-column ``interior_edges`` ((nbins-1, K) cupy), in ONE fused RawKernel (bin + joint
+    hist + MM-MI). ``ky`` is the y-cardinality (histogram width; y codes in [0, ky)); ``h_y`` / ``k_y`` are the shared target plug-in entropy + OCCUPIED class count
+    used in the bias. Returns a host (K,) double array (clamped >=0), matching _gpu_marginal_mi / _marginal_mi_njit. Returns None if the (nbins*ky) shared tile
+    won't fit."""
     import cupy as cp
 
-    # DTYPE-CHURN KILL: keep an f32 candidate matrix at f32 (feed the f32-X MM kernel twin,
-    # edges f64) instead of upcasting the whole (n,K) matrix to f64. BIT-IDENTICAL: the kernel reads X only
-    # via ``double v = X[i*K+c]`` (widening float->double promotion == the exact f64 the f64 path stored),
-    # and cmin/cmax are order statistics of the same f32 values (max/min then exact f64 upcast, unchanged).
+    # DTYPE-CHURN KILL: keep an f32 candidate matrix at f32 (feed the f32-X MM kernel twin, edges f64) instead of upcasting the whole (n,K) matrix to f64.
+    # BIT-IDENTICAL: the kernel reads X only via ``double v = X[i*K+c]`` (widening float->double promotion == the exact f64 the f64 path stored), and cmin/cmax are
+    # order statistics of the same f32 values (max/min then exact f64 upcast, unchanged).
     _is_f32 = getattr(x_vals, "dtype", None) == cp.float32
     Xd = x_vals if _is_f32 else x_vals.astype(cp.float64, copy=False)  # Intentional float64: GPU MI kernel operand; kernel contract is float64 (crit switch pending GPU helper review)
     if Xd.ndim == 1:
@@ -401,14 +392,12 @@ def binned_mm_mi_from_values_gpu(x_vals: Any, interior_edges: Any, y_codes: Any,
     # boundary edges that over-bin low-cardinality columns), then bin on only each column's valid prefix.
     ne = int(E.shape[0])
     cmin, cmax = _column_min_max(Xc, n, K, _is_f32)
-    # cp.empty (not cp.zeros): the dedup kernel writes out[0:ne_k[c], c] for every column and the nek MI
-    # kernel binary-searches ONLY each column's valid prefix (ne = ne_k[c]), so the uninitialised tail rows
-    # of Ec are never read -> dropping the per-call (ne,K) zero-fill is bit-identical (was 17k zero-fills/fit).
-    # (ne+1, K) not (ne, K): dedup_njit_edges appends the cmax row at index w==ne (out[ne*K+c]) BEFORE the
-    # w-=1 decrement (lines 239-241) for all-distinct interior edges, so the buffer must hold nbins rows.
-    # That trailing row is written transiently but never read (after w-=1 always ne_k[c] <= ne, and the nek
-    # MI kernel reads only rows 0..ne_k[c]-1), so ne_k and all downstream MI are bit-identical; the extra row
-    # only stops the stray write from corrupting the adjacent pool block (was cudaErrorIllegalAddress).
+    # cp.empty (not cp.zeros): the dedup kernel writes out[0:ne_k[c], c] for every column and the nek MI kernel binary-searches ONLY each column's valid prefix (ne =
+    # ne_k[c]), so the uninitialised tail rows of Ec are never read -> dropping the per-call (ne,K) zero-fill is bit-identical (was 17k zero-fills/fit). (ne+1, K) not
+    # (ne, K): dedup_njit_edges appends the cmax row at index w==ne (out[ne*K+c]) BEFORE the w-=1 decrement (lines 239-241) for all-distinct interior edges, so the
+    # buffer must hold nbins rows. That trailing row is written transiently but never read (after w-=1 always ne_k[c] <= ne, and the nek MI kernel reads only rows
+    # 0..ne_k[c]-1), so ne_k and all downstream MI are bit-identical; the extra row only stops the stray write from corrupting the adjacent pool block (was
+    # cudaErrorIllegalAddress).
     Ec = cp.empty((ne + 1, K), dtype=cp.float64)  # Intentional float64: GPU MI edge buffer; compared at full precision
     ne_k = cp.empty(K, dtype=cp.int32)
     _launch_dedup_edges(E, cmin, cmax, ne, K, Ec, ne_k)

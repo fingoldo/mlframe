@@ -1,22 +1,19 @@
 """Unit + biz_val for the su_seeded_interactions path (lever A4-4).
 
 ShapProxiedFS's additive coalition proxy ``base + sum_{j in S} phi_j`` is BLIND to PURE interactions:
-for ``y = sign(a * b)`` each operand has ~0 marginal SHAP/SU, so the informative pair looks like noise
-and is dropped by the marginal-importance prefilter/prescreen. The dense ``interaction_aware`` tensor
-fixes this but is O(P^2) (gated to phi<=16, a no-op on wide data).
+for ``y = sign(a * b)`` each operand has ~0 marginal SHAP/SU, so the informative pair looks like noise and is dropped by the marginal-importance
+prefilter/prescreen. The dense ``interaction_aware`` tensor fixes this but is O(P^2) (gated to phi<=16, a no-op on wide data).
 
 ``su_seeded_interactions`` (opt-in, default OFF) is the CHEAP fix: a pairwise-SU SYNERGY screen
     synergy(a, b ; y) = SU(joint_bin(a, b) ; y) - max(SU(a ; y), SU(b ; y))
-ranks candidate interaction pairs at O(P)+O(K) (no tensor), a permutation-null SNR gate skips
-noise-buried pairs, and the surviving operands are rescued past the prefilter/prescreen + paired by a
-sparse interaction objective on ONLY the K survivors.
+ranks candidate interaction pairs at O(P)+O(K) (no tensor), a permutation-null SNR gate skips noise-buried pairs, and the surviving operands are rescued past
+the prefilter/prescreen + paired by a sparse interaction objective on ONLY the K survivors.
 
 Three falsifiable checks:
  1. SCREEN: on a designed ``y=sign(a*b)`` bed the screen ranks the TRUE operand pair #0 (premise).
  2. SNR no-op: on pure noise the gate clears nothing -> empty kept-pairs (the documented hard_synth
     behaviour), and ``su_seeded_interactions=True`` then leaves the additive default byte-identical.
- 3. FACADE lift (opt-in): the in-class path recovers BOTH operands of a pure interaction the additive
-    default misses.
+ 3. FACADE lift (opt-in): the in-class path recovers BOTH operands of a pure interaction the additive default misses.
 """
 
 from __future__ import annotations
@@ -57,8 +54,7 @@ def test_su_synergy_screen_ranks_true_pair_first():
     )
 
     assert kept, f"screen kept nothing despite a strong pure interaction (info={info})"
-    # The TOP-synergy surviving pair must be exactly {op_a, op_b}. su_synergy_screen returns
-    # (synergy, joint_su, col_a, col_b) tuples, best-synergy first.
+    # The TOP-synergy surviving pair must be exactly {op_a, op_b}. su_synergy_screen returns (synergy, joint_su, col_a, col_b) tuples, best-synergy first.
     top_syn, _top_jsu, top_a, top_b = kept[0]
     assert {top_a, top_b} == {"op_a", "op_b"}, f"true operand pair not ranked #0; got {top_a} x {top_b} (info={info})"
     # The true pair's synergy must clear the SNR gate by a wide margin (it is the only real pair).
@@ -67,8 +63,7 @@ def test_su_synergy_screen_ranks_true_pair_first():
 
 
 def test_su_synergy_screen_snr_gate_no_ops_on_noise():
-    """On a target with NO real dependence the SNR gate must clear nothing (the hard_synth /
-    noise-buried regime) -> empty kept-pairs, so the caller no-ops."""
+    """On a target with NO real dependence the SNR gate must clear nothing (the hard_synth / noise-buried regime) -> empty kept-pairs, so the caller no-ops."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_interactions import su_synergy_screen
 
     rng = np.random.default_rng(1)
@@ -111,17 +106,13 @@ def _shap_sel(su_seeded, n_features):
         within_cluster_refine=True,
         parsimony_tol=0.005,
         su_seeded_interactions=su_seeded,
-        # ``su_seeded_interactions=False`` alone does NOT disable interaction detection: per
-        # ``ShapProxiedFitMixin._effective_su_seeded`` (`_shap_proxied_methods.py`), the su_seeded
-        # synergy screen ALSO runs whenever ``proxy_mode`` (default "auto") auto-gates into interaction
-        # mode, independent of this flag -- by design, "auto" always probes for a synergistic pair and
-        # only stays additive if the SNR gate clears nothing. With p_noise=60 here, post-clustering the
-        # proxy count shrinks enough that the auto-gate reliably fires even for the "off" baseline,
-        # which used to (silently) also recover the true operand pair and starve the intended additive-
-        # vs-su_seeded ablation this test measures. Pin the "off" run to genuinely additive-only scoring
-        # so su_seeded's lift is measured against a real baseline, not one that already benefits from
-        # the same interaction mechanism via a different gate. ``su_seeded_interactions=True`` already
-        # forces ``_effective_su_seeded()`` True regardless of proxy_mode, so the "on" run is unaffected.
+        # ``su_seeded_interactions=False`` alone does NOT disable interaction detection: per ``ShapProxiedFitMixin._effective_su_seeded`` (`_shap_proxied_methods.py`),
+        # the su_seeded synergy screen ALSO runs whenever ``proxy_mode`` (default "auto") auto-gates into interaction mode, independent of this flag -- by design, "auto"
+        # always probes for a synergistic pair and only stays additive if the SNR gate clears nothing. With p_noise=60 here, post-clustering the proxy count shrinks
+        # enough that the auto-gate reliably fires even for the "off" baseline, which used to (silently) also recover the true operand pair and starve the intended
+        # additive-vs-su_seeded ablation this test measures. Pin the "off" run to genuinely additive-only scoring so su_seeded's lift is measured against a real baseline,
+        # not one that already benefits from the same interaction mechanism via a different gate. ``su_seeded_interactions=True`` already forces
+        # ``_effective_su_seeded()`` True regardless of proxy_mode, so the "on" run is unaffected.
         proxy_mode="auto" if su_seeded else "additive",
         random_state=0,
         verbose=False,
@@ -130,10 +121,9 @@ def _shap_sel(su_seeded, n_features):
 
 @pytest.mark.slow
 def test_su_seeded_facade_recovers_pure_interaction_operands():
-    """OPT-IN lift: on a pure-interaction bed where the operands have ~0 marginal signal, the additive
-    default starves and misses the pair while ``su_seeded_interactions=True`` rescues + pairs them and
-    recovers BOTH operands. Fitting on a 60% train split (mirroring the recipe bench) keeps the
-    additive default starved enough to demonstrate the recall lift."""
+    """OPT-IN lift: on a pure-interaction bed where the operands have ~0 marginal signal, the additive default starves and misses the pair while
+    ``su_seeded_interactions=True`` rescues + pairs them and recovers BOTH operands. Fitting on a 60% train split (mirroring the recipe bench) keeps the additive
+    default starved enough to demonstrate the recall lift."""
     from sklearn.model_selection import train_test_split
 
     X, y = _pure_interaction(n=5000, p_noise=60, seed=0)
@@ -149,9 +139,8 @@ def test_su_seeded_facade_recovers_pure_interaction_operands():
 
     rep = sel_on.shap_proxy_report_.get("su_seeded_interactions", {})
     assert rep.get("applied") is True
-    # The screen must have kept at least one synergistic pair above the SNR gate (the report's
-    # kept_pairs are in PROXY-column space -- clustering renames operands to ``unitK`` -- so the
-    # true-operand assertion is made on the final selection, which is in ORIGINAL-name space).
+    # The screen must have kept at least one synergistic pair above the SNR gate (the report's kept_pairs are in PROXY-column space -- clustering renames operands to
+    # ``unitK`` -- so the true-operand assertion is made on the final selection, which is in ORIGINAL-name space).
     assert rep.get("n_kept_pairs", 0) >= 1, f"screen kept nothing: {rep}"
     # The opt-in path must recover BOTH operands...
     on_set = set(sel_on.selected_features_)
@@ -167,12 +156,10 @@ def test_su_seeded_facade_recovers_pure_interaction_operands():
 
 @pytest.mark.slow
 def test_su_seeded_no_op_leaves_additive_default_byte_identical():
-    """When the SNR gate clears NO pair (noise-buried interaction), the opt-in path must be a true
-    no-op: the same selection as ``su_seeded_interactions=False``. The screen uses an ISOLATED rng so
-    a no-op never perturbs the downstream stochastic revalidation."""
-    # A bed with a real but DEEPLY-buried interaction below the noise floor + plain noise: the gate
-    # should clear nothing here (mirrors hard_synth). We build a target driven by a LINEAR signal only,
-    # plus an a*b pair whose contribution is dominated by noise so its synergy stays below the floor.
+    """When the SNR gate clears NO pair (noise-buried interaction), the opt-in path must be a true no-op: the same selection as ``su_seeded_interactions=False``. The
+    screen uses an ISOLATED rng so a no-op never perturbs the downstream stochastic revalidation."""
+    # A bed with a real but DEEPLY-buried interaction below the noise floor + plain noise: the gate should clear nothing here (mirrors hard_synth). We build a target
+    # driven by a LINEAR signal only, plus an a*b pair whose contribution is dominated by noise so its synergy stays below the floor.
     rng = np.random.default_rng(3)
     n = 5000
     base = rng.standard_normal((n, 6))

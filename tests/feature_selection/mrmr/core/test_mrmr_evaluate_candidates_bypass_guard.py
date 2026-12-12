@@ -1,12 +1,10 @@
 """Guard-rail regression for 05_concurrency_and_statistics.md finding #4.
 
-``_evaluate_candidates_inner`` (in ``_evaluation_driver.py``) assumes the caller has already
-republished the main thread's MI thread-local toggles (SU/JMIM/bur-lambda/relax-mrmr/PID/CMI-perm/
-CPT/Miller-Madow/group-MI) into the current thread -- ``evaluate_candidates`` is the ONLY function
-that does this republish/restore dance before calling ``_evaluate_candidates_inner``. Nothing in the
-language enforces that discipline; a future joblib dispatch site added elsewhere in the codebase that
-calls ``_evaluate_candidates_inner`` directly (bypassing ``evaluate_candidates``) would silently run
-with default (False/0.0) toggles regardless of the caller's actual settings. This test is a static
+``_evaluate_candidates_inner`` (in ``_evaluation_driver.py``) assumes the caller has already republished the main thread's MI thread-local toggles
+(SU/JMIM/bur-lambda/relax-mrmr/PID/CMI-perm/ CPT/Miller-Madow/group-MI) into the current thread -- ``evaluate_candidates`` is the ONLY function that does this
+republish/restore dance before calling ``_evaluate_candidates_inner``. Nothing in the language enforces that discipline; a future joblib dispatch site added
+elsewhere in the codebase that calls ``_evaluate_candidates_inner`` directly (bypassing ``evaluate_candidates``) would silently run with default (False/0.0)
+toggles regardless of the caller's actual settings. This test is a static
 tripwire: it fails the day a second call site appears anywhere in ``src/mlframe`` outside
 ``_evaluation_driver.py`` itself.
 """
@@ -47,9 +45,8 @@ def _calls_evaluate_candidates_inner(path: Path) -> bool:
 
 @pytest.mark.fast
 def test_evaluate_candidates_inner_has_no_bypass_callers():
-    """Only ``_evaluation_driver.py`` (which defines it AND republishes the thread-locals before
-    calling it) may reference ``_evaluate_candidates_inner``. Any other caller has bypassed the
-    thread-local republish/restore contract."""
+    """Only ``_evaluation_driver.py`` (which defines it AND republishes the thread-locals before calling it) may reference ``_evaluate_candidates_inner``. Any other
+    caller has bypassed the thread-local republish/restore contract."""
     assert _SRC_ROOT.is_dir(), f"expected src root at {_SRC_ROOT}"
     offenders = [
         str(path.relative_to(_SRC_ROOT))

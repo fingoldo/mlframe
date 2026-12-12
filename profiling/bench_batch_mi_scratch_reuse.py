@@ -1,9 +1,8 @@
 """Q5 PROTOTYPE: reuse joint_counts scratch in the CPU batch_mi noise gate.
 
-_relevance_from_dense allocates np.zeros((K_x, K_y)) on EVERY (perm, col) call
--> K*(nperm+1) allocations. Prototype a thread-local scratch (num_threads, max_Kx*K_y)
-indexed by numba.get_thread_id(), zeroed per use, vs the current per-call alloc.
-Bit-identity: same counts, same accumulation order; only the buffer's lifetime changes.
+_relevance_from_dense allocates np.zeros((K_x, K_y)) on EVERY (perm, col) call -> K*(nperm+1) allocations. Prototype a thread-local scratch (num_threads,
+max_Kx*K_y) indexed by numba.get_thread_id(), zeroed per use, vs the current per-call alloc. Bit-identity: same counts, same accumulation order; only the
+buffer's lifetime changes.
 """
 import math, time
 import numpy as np

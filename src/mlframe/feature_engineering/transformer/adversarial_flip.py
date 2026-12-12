@@ -32,8 +32,7 @@ logger = logging.getLogger(__name__)
 
 _SCALES = (0.5, 1.0, 2.0)
 
-# Cap on the vertically-stacked perturbation matrix (float32 elems). 64M ~ 256MB; above this
-# fall back to the per-combo loop to bound peak RAM.
+# Cap on the vertically-stacked perturbation matrix (float32 elems). 64M ~ 256MB; above this fall back to the per-combo loop to bound peak RAM.
 _MAX_STACK_ELEMS = 64_000_000
 
 
@@ -167,8 +166,7 @@ def compute_adversarial_flip_features(
             orig_class = None  # for regression we compare pred-shift magnitude
 
         n_q = Xq_s.shape[0]
-        # For each row, compute per-feature minimum scale that flips.
-        # We try scales in _SCALES (0.5σ, 1σ, 2σ) in ±directions. Record smallest scale that flips.
+        # For each row, compute per-feature minimum scale that flips. We try scales in _SCALES (0.5σ, 1σ, 2σ) in ±directions. Record smallest scale that flips.
         flip_dists = np.full((n_q, d), 2.5, dtype=np.float32)  # default = "no flip within 2σ"
         # (j, scale, sign) perturbation combos — each is one full predict in the per-feature loop.
         combos = [(j, scale, sign) for j in range(d) for scale in _SCALES for sign in (-1.0, 1.0)]

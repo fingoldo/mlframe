@@ -1,16 +1,10 @@
-"""A/B bench: constrained vs None vs None+adjust on the canonical
-2-panel calibration plot (scatter + histogram + colorbar spanning
-both axes).
+"""A/B bench: constrained vs None vs None+adjust on the canonical 2-panel calibration plot (scatter + histogram + colorbar spanning both axes).
 
-Wave 4 1M-row fuzz aggregate attributed 146 s of wall across 108
-calls to ``show_calibration_plot`` (1.35 s / call). All 108 calls
-build their own ``Figure(layout="constrained")`` outside the
-FigureSpec pipeline, so Wave 3's flip doesn't reach them.
+Wave 4 1M-row fuzz aggregate attributed 146 s of wall across 108 calls to ``show_calibration_plot`` (1.35 s / call). All 108 calls build their own
+``Figure(layout="constrained")`` outside the FigureSpec pipeline, so Wave 3's flip doesn't reach them.
 
-This bench mimics the calibration plot's structure precisely
-(scatter + multi-axis colorbar + histogram with sharex) and checks
-whether layout=None produces visually-equivalent output AND a real
-speedup.
+This bench mimics the calibration plot's structure precisely (scatter + multi-axis colorbar + histogram with sharex) and checks whether layout=None produces
+visually-equivalent output AND a real speedup.
 
 Usage:
     python -m mlframe.profiling.bench_calibration_layout
@@ -73,13 +67,10 @@ def make_calibration_fig(layout):
 
 
 def make_calibration_fig_with_adjust():
-    """layout=None + tuned subplots_adjust margins for the calibration
-    figsize=(12, 6) layout with 2-line title + multi-axis colorbar.
+    """layout=None + tuned subplots_adjust margins for the calibration figsize=(12, 6) layout with 2-line title + multi-axis colorbar.
 
-    Margins were tuned by trial-and-error to leave room for the
-    2-line title at top, colorbar at right, x-labels at bottom, and
-    y-labels at left. If matplotlib's default geometry already fits
-    on this figsize the visual diff vs constrained is negligible.
+    Margins were tuned by trial-and-error to leave room for the 2-line title at top, colorbar at right, x-labels at bottom, and y-labels at left. If matplotlib's
+    default geometry already fits on this figsize the visual diff vs constrained is negligible.
     """
     fig = make_calibration_fig(None)
     fig.subplots_adjust(left=0.08, right=0.92, top=0.86, bottom=0.10, hspace=0.05)

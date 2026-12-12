@@ -51,11 +51,9 @@ def test_beam_recovers_truth(easy_problem):
 
 
 def test_beam_recovers_truth_with_max_card_capacity_for_mixed_strength_signal():
-    """Wide, mixed-strength regression check: with enough max_card HEADROOM for both a strong and a
-    weak informative group, beam recovers all of them regardless of individual single-feature rank
-    (beam_width=8 only bounds the PER-LAYER survivors, not final reachability -- greedy growth from
-    strong-only seeds naturally discovers weak additions once there is subset-size room for them).
-    Guards against re-introducing a seed-blindness regression (investigated and ruled out this
+    """Wide, mixed-strength regression check: with enough max_card HEADROOM for both a strong and a weak informative group, beam recovers all of them regardless of
+    individual single-feature rank (beam_width=8 only bounds the PER-LAYER survivors, not final reachability -- greedy growth from strong-only seeds naturally
+    discovers weak additions once there is subset-size room for them). Guards against re-introducing a seed-blindness regression (investigated and ruled out this
     session: see ``_benchmarks/PLAN_wide_dataframe_improvements.md``)."""
     rng = np.random.default_rng(0)
     n, f, n_strong, n_weak = 2000, 500, 10, 10
@@ -116,12 +114,9 @@ def test_evaluator_loss_fast_parity(metric):
 
     Bit-identical in strict float64 (MLFRAME_CRIT_DTYPE_RELAXED=0); within the crit-dtype rounding otherwise.
 
-    Locks the invariant introduced by the iter102 hot-loop optimisation: the cached
-    closure that pre-resolves METRIC_CODES + y dtype must not drift from the canonical
-    proxy_loss path on any of the 6 supported metrics. Catches the subtle case where a
-    metric branch silently uses the wrong code or skips an output transform (e.g. the
-    rmse path must wrap score_margin's mse output in math.sqrt to preserve the absolute
-    loss value, not just the rank).
+    Locks the invariant introduced by the iter102 hot-loop optimisation: the cached closure that pre-resolves METRIC_CODES + y dtype must not drift from the
+    canonical proxy_loss path on any of the 6 supported metrics. Catches the subtle case where a metric branch silently uses the wrong code or skips an output
+    transform (e.g. the rmse path must wrap score_margin's mse output in math.sqrt to preserve the absolute loss value, not just the rank).
     """
     rng = np.random.default_rng(2026)
     n, f = 1000, 30

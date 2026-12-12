@@ -1,20 +1,15 @@
 """Numba @njit kernels for ``mlframe.training.dummy_baselines``.
 
-Split out of ``dummy_baselines.py`` so the bootstrap-CI sibling
-(``_dummy_bootstrap.py``) can depend on these kernels without re-entering
-the parent. The parent file re-exports each kernel under its historical
-name so the in-module call sites continue to resolve.
+Split out of ``dummy_baselines.py`` so the bootstrap-CI sibling (``_dummy_bootstrap.py``) can depend on these kernels without re-entering the parent. The parent
+file re-exports each kernel under its historical name so the in-module call sites continue to resolve.
 
-Numba is an optional dep here: import failure flips the
-``_NUMBA_AVAILABLE`` flag to ``False`` and the kernels stay unbound, which
-matches the parent's prior behaviour. Callers must check the flag before
-dispatching to a kernel.
+Numba is an optional dep here: import failure flips the ``_NUMBA_AVAILABLE`` flag to ``False`` and the kernels stay unbound, which matches the parent's prior
+behaviour. Callers must check the flag before dispatching to a kernel.
 
 What lives here:
   - Macro / micro multilabel log-loss kernels.
   - Within-group descending rank for LTR.
-  - Bootstrap-RMSE / -MAE / -log-loss kernels (paired + single-sample
-    variants).
+  - Bootstrap-RMSE / -MAE / -log-loss kernels (paired + single-sample variants).
 """
 from __future__ import annotations
 
@@ -34,9 +29,8 @@ if _NUMBA_AVAILABLE:
     def _numba_macro_log_loss(y_int, p, n, K):
         """Per-label-averaged binary log-loss; skips all-constant labels.
 
-        ``y_int`` is (N, K) int64 with values in {0, 1}; ``p`` is (N, K)
-        float64 probability of class 1. Returns NaN when no label has
-        both classes present in ``y_int``.
+        ``y_int`` is (N, K) int64 with values in {0, 1}; ``p`` is (N, K) float64 probability of class 1. Returns NaN when no label has both classes present in
+        ``y_int``.
         """
         eps = 1e-15
         label_lls = np.empty(K, dtype=np.float64)
@@ -94,19 +88,15 @@ if _NUMBA_AVAILABLE:
     def _numba_within_group_descending_rank(group_ids: np.ndarray) -> np.ndarray:
         """Descending within-group rank: row 0 of each group -> highest score.
 
-        Single-pass over a stable-sorted index. Output[i] = -within_group_idx
-        so the first row of each group has the highest score. Robust
-        against non-contiguous group_ids; works on any integer dtype.
-        Replaces the prior dict-based 2-pass (which produced a numba
-        ``unsafe cast from int64 to undefined`` warning at module load
-        from the typed-dict default-value type inference).
+        Single-pass over a stable-sorted index. Output[i] = -within_group_idx so the first row of each group has the highest score. Robust against non-contiguous
+        group_ids; works on any integer dtype. Replaces the prior dict-based 2-pass (which produced a numba ``unsafe cast from int64 to undefined`` warning at module
+        load from the typed-dict default-value type inference).
         """
         n = len(group_ids)
         out = np.empty(n, dtype=np.float64)
         if n == 0:
             return out
-        # argsort is stable; sequential scan over sorted indices counts
-        # within-group position via prev-group equality check.
+        # argsort is stable; sequential scan over sorted indices counts within-group position via prev-group equality check.
         order = np.argsort(group_ids, kind="mergesort")
         prev_g = group_ids[order[0]]
         c = 0
@@ -124,18 +114,14 @@ if _NUMBA_AVAILABLE:
     def _numba_paired_bootstrap_rmse(y, p1, p2, n_resamples, seed):
         """Paired bootstrap on RMSE between two predictors.
 
-        Returns ndarray of length ``n_resamples`` with
-        ``RMSE(p1) - RMSE(p2)`` per resample (negative when p1 wins under
-        minimize-metric convention). ~20-50x faster than sklearn's
-        ``mean_squared_error`` per-call loop on n=1500 x 1000 resamples
-        (current Python loop ~1100ms -> numba ~30ms measured).
+        Returns ndarray of length ``n_resamples`` with ``RMSE(p1) - RMSE(p2)`` per resample (negative when p1 wins under minimize-metric convention). ~20-50x faster
+        than sklearn's ``mean_squared_error`` per-call loop on n=1500 x 1000 resamples (current Python loop ~1100ms -> numba ~30ms measured).
         """
         n = len(y)
         out = np.empty(n_resamples, dtype=np.float64)
         # Per-resample independent -- prange parallel.
         for i in prange(n_resamples):
-            # Per-iteration LCG for index draws (avoids np.random global
-            # state under prange; reproducible from (seed, i) pair).
+            # Per-iteration LCG for index draws (avoids np.random global state under prange; reproducible from (seed, i) pair).
             state = np.uint64(seed) ^ np.uint64(i) * np.uint64(2862933555777941757) + np.uint64(3037000493)
             sse1 = 0.0
             sse2 = 0.0
@@ -171,8 +157,7 @@ if _NUMBA_AVAILABLE:
     def _numba_bootstrap_rmse_samples(y, p, n_resamples, seed):
         """Bootstrap CI on a single predictor's RMSE.
 
-        Returns ndarray of length ``n_resamples`` with bootstrap samples
-        of RMSE. Caller computes 2.5/97.5 percentiles for the CI.
+        Returns ndarray of length ``n_resamples`` with bootstrap samples of RMSE. Caller computes 2.5/97.5 percentiles for the CI.
         """
         n = len(y)
         out = np.empty(n_resamples, dtype=np.float64)
@@ -206,12 +191,9 @@ if _NUMBA_AVAILABLE:
     def _numba_paired_bootstrap_logloss_binary(y_int, p1, p2, n_resamples, seed):
         """Binary cross-entropy paired bootstrap.
 
-        ``y_int`` is (N,) int64 in {0, 1}; ``p1`` / ``p2`` are (N,)
-        probability of class 1 (float64). Eps-clipping mirrors
-        sklearn's ``log_loss`` (eps=1e-15). Returns ``log_loss(p1) -
-        log_loss(p2)`` per resample. Numba kernel is ~30x faster than
-        the sklearn loop (sklearn's log_loss does input validation +
-        label_binarize per call; the inner-loop is the same arithmetic).
+        ``y_int`` is (N,) int64 in {0, 1}; ``p1`` / ``p2`` are (N,) probability of class 1 (float64). Eps-clipping mirrors sklearn's ``log_loss`` (eps=1e-15). Returns
+        ``log_loss(p1) - log_loss(p2)`` per resample. Numba kernel is ~30x faster than the sklearn loop (sklearn's log_loss does input validation + label_binarize per
+        call; the inner-loop is the same arithmetic).
         """
         n = len(y_int)
         eps = 1e-15

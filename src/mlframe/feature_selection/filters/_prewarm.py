@@ -318,9 +318,8 @@ def _prewarm_fs_numba_c_jit_compile_budget_prewarm(parallel_mi_prange, classes_p
     except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
         logger.debug("suppressed: %s", e)
         pass
-    # Prewarm ``shuffle_arr_lcg`` - inline-LCG Fisher-Yates added in iter126;
-    # mi_direct's seq path now uses this instead of shuffle_arr for the 6x
-    # speedup. Still prewarm the legacy shuffle_arr for any external caller.
+    # Prewarm ``shuffle_arr_lcg`` - inline-LCG Fisher-Yates added in iter126; mi_direct's seq path now uses this instead of shuffle_arr for the 6x speedup. Still
+    # prewarm the legacy shuffle_arr for any external caller.
     try:
         from mlframe.feature_selection.filters.permutation import shuffle_arr_lcg
         _test_lcg = classes_y.copy()
@@ -345,9 +344,8 @@ def _prewarm_fs_numba_c_jit_compile_budget_prewarm(parallel_mi_prange, classes_p
     # preserve in the disk cache cleanly.
     _prewarm_fs_numba_c_preserve_disk_cache_cleanly(cont, logger)
 
-    # Layer-60 CMI-greedy plug-in entropy kernel. Called 1000+ times per MRMR
-    # fit from _cmi_from_binned; warm it here so the first-fit JIT compile
-    # (~0.3s) lands outside the timed screening path.
+    # Layer-60 CMI-greedy plug-in entropy kernel. Called 1000+ times per MRMR fit from _cmi_from_binned; warm it here so the first-fit JIT compile (~0.3s) lands
+    # outside the timed screening path.
     try:
         from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _entropy_from_classes_njit, _factorize_dense_njit
         _warm_cls = np.array([0, 1, 1, 2, 0], dtype=np.int64)
@@ -356,12 +354,10 @@ def _prewarm_fs_numba_c_jit_compile_budget_prewarm(parallel_mi_prange, classes_p
     except Exception as e:  # nosec B110 - optional dependency import guard
         logger.debug("_mi_greedy_cmi_fe entropy-kernel warmup failed, skipping: %s", e)
 
-    # _renumber_joint's 2-column dense fast path + the generic fold kernel + the fused joint-entropy
-    # kernel - these back _conditional_perm_null's host-fallback k_xz/k_yz/k_xyz card computation, one
-    # of the hottest CPU-orchestration callees in a real fit (6207+ calls/fit). Uncached compile of these
-    # three (~14s cumulative, measured via a saved cProfile .prof) previously landed INSIDE the timed fit
-    # the first time the host-renumber fallback engaged (analytic-null GPU path unavailable/OOM), since
-    # nothing warmed them before. Same pattern as the entropy kernel above.
+    # _renumber_joint's 2-column dense fast path + the generic fold kernel + the fused joint-entropy kernel - these back _conditional_perm_null's host-fallback
+    # k_xz/k_yz/k_xyz card computation, one of the hottest CPU-orchestration callees in a real fit (6207+ calls/fit). Uncached compile of these three (~14s
+    # cumulative, measured via a saved cProfile .prof) previously landed INSIDE the timed fit the first time the host-renumber fallback engaged (analytic-null GPU
+    # path unavailable/OOM), since nothing warmed them before. Same pattern as the entropy kernel above.
     try:
         from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _combine_factorize_njit, _joint_entropy_two_dense_njit, _renumber_two_dense_njit
         _warm_a = np.array([0, 1, 1, 2, 0], dtype=np.int64)
@@ -373,14 +369,11 @@ def _prewarm_fs_numba_c_jit_compile_budget_prewarm(parallel_mi_prange, classes_p
     except Exception as e:  # nosec B110 - optional dependency import guard
         logger.debug("_mi_greedy_cmi_fe renumber-joint kernel warmup failed, skipping: %s", e)
 
-    # Unary-transform registry (`create_unary_transformations`): the FE pair-search unary operand table
-    # (`_build_operand_table`) njit-wraps ~20-30 lambdas (identity/neg/abs/sqr/reciproc/sqrt/sin plus the
-    # medium/maximal tiers) via `njit_functions_dict`'s process-wide `_NJIT_DISPATCHER_CACHE`. Without a
-    # prewarm the FIRST FE round to touch this registry pays every lambda's cold JIT compile inline
-    # (~14s cumulative, measured via a saved cProfile .prof on the canonical 100k-row fit). Calling with
-    # preset="maximal" executes every preset tier's dict-literal block once, so every lambda's underlying
-    # code object (module-compile-time-fixed per source location, shared across presets) gets warmed
-    # regardless of which preset the caller actually selects at runtime.
+    # Unary-transform registry (`create_unary_transformations`): the FE pair-search unary operand table (`_build_operand_table`) njit-wraps ~20-30 lambdas
+    # (identity/neg/abs/sqr/reciproc/sqrt/sin plus the medium/maximal tiers) via `njit_functions_dict`'s process-wide `_NJIT_DISPATCHER_CACHE`. Without a prewarm the
+    # FIRST FE round to touch this registry pays every lambda's cold JIT compile inline (~14s cumulative, measured via a saved cProfile .prof on the canonical
+    # 100k-row fit). Calling with preset="maximal" executes every preset tier's dict-literal block once, so every lambda's underlying code object
+    # (module-compile-time-fixed per source location, shared across presets) gets warmed regardless of which preset the caller actually selects at runtime.
     _prewarm_fs_numba_c_regardless_which_preset_caller(logger)
 
     # Layer-90 numeric-decompose digit-extract kernel.
@@ -474,11 +467,9 @@ def _prewarm_fs_numba_c_regardless_which_preset_caller(logger):
         # Intentional float64: numba warmup / self-test input; must match the kernel's typed f64 signature
         _warm_x = np.array([1.0, -2.0, 0.5, 0.0, 3.0], dtype=np.float64)
         _unary_warm = create_unary_transformations(preset="maximal")
-        # The warm-up DISCARDS every result -- it exists to trigger the JIT compile, not to compute anything.
-        # No single input vector sits inside every transform's domain at once (arcsin wants [-1,1], arccosh
-        # wants [1,inf), reciprocal rejects 0), so feeding one produces a stream of RuntimeWarnings about
-        # values nobody reads. Silence them here rather than at the caller, where a real domain error would be
-        # worth seeing.
+        # The warm-up DISCARDS every result -- it exists to trigger the JIT compile, not to compute anything. No single input vector sits inside every transform's domain
+        # at once (arcsin wants [-1,1], arccosh wants [1,inf), reciprocal rejects 0), so feeding one produces a stream of RuntimeWarnings about values nobody reads.
+        # Silence them here rather than at the caller, where a real domain error would be worth seeing.
         with np.errstate(all="ignore"), warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             for _fn in _unary_warm.values():
@@ -507,16 +498,12 @@ def _prewarm_fs_numba_c_layer_periodic_modular_kernel(logger):
 def prewarm_fs_cupy_kernels(verbose: bool = False) -> None:
     """Trigger CuPy RawKernel + sub-kernel compile-and-load for the GPU paths.
 
-    Without this prewarm, the first ``mi_direct_gpu`` / ``mi_direct_gpu_batched``
-    call on a fresh process pays ~1.65s of ``cupy.cuda.Module.load`` (29 NVRTC
-    compile-loads measured in profile_mrmr_layer3_1m v6) - the CuPy lazy-loaded
-    sub-kernels for ``argsort``, ``sum``, ``random.uniform``, ``log``,
-    elementwise compare, plus the project's ``compute_joint_hist_batched_cuda``
-    and ``compute_mi_from_classes_cuda`` RawKernels.
+    Without this prewarm, the first ``mi_direct_gpu`` / ``mi_direct_gpu_batched`` call on a fresh process pays ~1.65s of ``cupy.cuda.Module.load`` (29 NVRTC
+    compile-loads measured in profile_mrmr_layer3_1m v6) - the CuPy lazy-loaded sub-kernels for ``argsort``, ``sum``, ``random.uniform``, ``log``, elementwise
+    compare, plus the project's ``compute_joint_hist_batched_cuda`` and ``compute_mi_from_classes_cuda`` RawKernels.
 
-    Calling this once at process start (alongside ``prewarm_fs_numba_cache``)
-    moves the 1.65s out of the timed first-fit path. Subsequent fits hit the
-    in-process CuPy module cache and pay zero.
+    Calling this once at process start (alongside ``prewarm_fs_numba_cache``) moves the 1.65s out of the timed first-fit path. Subsequent fits hit the in-process
+    CuPy module cache and pay zero.
 
     No-op on CuPy-unavailable / no-CUDA hosts. Idempotent: a second call in the same process
     returns immediately (see ``_fs_cupy_prewarmed``) rather than repeating the CUDA-side probes.
@@ -555,10 +542,8 @@ def prewarm_fs_cupy_kernels(verbose: bool = False) -> None:
         logger.debug("prewarm_fs_cupy_kernels fell back to its default after %s", type(_exc).__name__)
         return
 
-    # Per Critic 2 D2: emit progress logs at INFO level regardless of
-    # ``verbose`` so the 60-90s cold-start prewarm doesn't look like
-    # a hang. Users who don't want the noise can filter the logger
-    # ``mlframe.feature_selection.filters._prewarm`` at runtime.
+    # Per Critic 2 D2: emit progress logs at INFO level regardless of ``verbose`` so the 60-90s cold-start prewarm doesn't look like a hang. Users who don't want the
+    # noise can filter the logger ``mlframe.feature_selection.filters._prewarm`` at runtime.
     logger.info("prewarm_fs_cupy_kernels: building CuPy RawKernels ...")
 
     # Step 1: ensure the three project-owned RawKernels are built.
@@ -568,11 +553,9 @@ def prewarm_fs_cupy_kernels(verbose: bool = False) -> None:
         logger.warning("prewarm_fs_cupy_kernels: init_kernels() failed, skipping the remaining prewarm steps: %s", e)
         return
 
-    # Step 2: tiny end-to-end mi_direct_gpu_batched call - triggers the cupy
-    # sub-kernel loads (argsort / sum / uniform / log / compare). npermutations
-    # MUST be >= 32 to actually exercise the batched path (smaller goes to the
-    # single-perm mi_direct_gpu loop). n=200 is enough to keep memory tiny
-    # while still forcing each sub-kernel to load.
+    # Step 2: tiny end-to-end mi_direct_gpu_batched call - triggers the cupy sub-kernel loads (argsort / sum / uniform / log / compare). npermutations MUST be >= 32
+    # to actually exercise the batched path (smaller goes to the single-perm mi_direct_gpu loop). n=200 is enough to keep memory tiny while still forcing each
+    # sub-kernel to load.
     try:
         rng = np.random.default_rng(0)
         n_warm = 200
@@ -586,9 +569,8 @@ def prewarm_fs_cupy_kernels(verbose: bool = False) -> None:
     except Exception as _exc:
         logger.debug("prewarm_fs_cupy_kernels: batched warm failed (%s); continuing", _exc)
 
-    # Step 3: tiny mi_direct_gpu call with npermutations<32 to warm the single-
-    # perm path's distinct CuPy ops (cp.random.shuffle on a 1-D classes_y, the
-    # per-iter compute_joint_hist_cuda + compute_mi_from_classes_cuda launches).
+    # Step 3: tiny mi_direct_gpu call with npermutations<32 to warm the single-perm path's distinct CuPy ops (cp.random.shuffle on a 1-D classes_y, the per-iter
+    # compute_joint_hist_cuda + compute_mi_from_classes_cuda launches).
     try:
         _ = mi_direct_gpu(
             factors_data=factors_data, x=(0,), y=(1,),
@@ -597,8 +579,7 @@ def prewarm_fs_cupy_kernels(verbose: bool = False) -> None:
     except Exception as _exc:
         logger.debug("prewarm_fs_cupy_kernels: single-perm warm failed (%s); continuing", _exc)
 
-    # Step 4: tiny mi_direct_gpu_batched_pairs (cat_interactions GPU path) to
-    # warm compute_joint_hist_multi_pair_cuda + per-pair joint-allocation kernels.
+    # Step 4: tiny mi_direct_gpu_batched_pairs (cat_interactions GPU path) to warm compute_joint_hist_multi_pair_cuda + per-pair joint-allocation kernels.
     try:
         rng2 = np.random.default_rng(1)
         n_pair_warm = 200
@@ -617,9 +598,8 @@ def prewarm_fs_cupy_kernels(verbose: bool = False) -> None:
     except Exception as _exc:
         logger.debug("prewarm_fs_cupy_kernels: batched_pairs warm failed (%s); continuing", _exc)
 
-    # Step 4b: build the per-host kernel-tuning cache if missing. First-run
-    # cost ~30s; subsequent processes load the cached JSON in ~1ms. The
-    # cache persists at ``~/.pyutilz/kernel_tuning/{hw_fingerprint}.json``.
+    # Step 4b: build the per-host kernel-tuning cache if missing. First-run cost ~30s; subsequent processes load the cached JSON in ~1ms. The cache persists at
+    # ``~/.pyutilz/kernel_tuning/{hw_fingerprint}.json``.
     logger.info("prewarm_fs_cupy_kernels: kernel_tuning sweep (~30s on first run, cached after) ...")
     try:
         from mlframe.feature_selection._benchmarks.kernel_tuning_cache.auto_tune import (
@@ -632,18 +612,13 @@ def prewarm_fs_cupy_kernels(verbose: bool = False) -> None:
             _exc,
         )
 
-    # Step 5: discretize_2d_array_cuda. The CuPy path uses cp.percentile +
-    # cp.searchsorted + cp.linspace, each of which lazy-compiles a separate
-    # CUDA module on first call. The percentile path alone accounts for ~700ms
-    # of Module.load (measured in profile v7) when not pre-warmed. Use a frame
-    # SIZE >= _DISCRETIZE_2D_CUDA_MIN_CELLS (default 500_000) so the dispatcher
-    # actually routes to CUDA - a smaller frame would hit the CPU njit path
-    # and skip the warm.
+    # Step 5: discretize_2d_array_cuda. The CuPy path uses cp.percentile + cp.searchsorted + cp.linspace, each of which lazy-compiles a separate CUDA module on first
+    # call. The percentile path alone accounts for ~700ms of Module.load (measured in profile v7) when not pre-warmed. Use a frame SIZE >=
+    # _DISCRETIZE_2D_CUDA_MIN_CELLS (default 500_000) so the dispatcher actually routes to CUDA - a smaller frame would hit the CPU njit path and skip the warm.
     try:
         from .discretization import discretize_2d_array
-        # 600 rows x 1000 cols = 600_000 cells, above the 500_000 dispatch
-        # threshold; tiny in absolute terms (~5 MB double precision).
-        # Intentional float64: numba warmup / self-test input; must match the kernel's typed f64 signature
+        # 600 rows x 1000 cols = 600_000 cells, above the 500_000 dispatch threshold; tiny in absolute terms (~5 MB double precision). Intentional float64: numba warmup /
+        # self-test input; must match the kernel's typed f64 signature
         cont_warm = rng.normal(size=(600, 1000)).astype(np.float64)
         _ = discretize_2d_array(arr=cont_warm, n_bins=10, method="quantile")
     except Exception as _exc:

@@ -1,9 +1,7 @@
-"""TRAINING_COMPOSITE_CORE_B-1 (2026-08-05 audit): ``_LeafResidualForest``'s ``_leaf_weights_kernel`` /
-``_leaf_weights`` computed QRF membership weights via a FULL O(n_train) linear scan per (query, tree)
-pair -- ``for j in range(n_train): if train_leaves[j, t] == leaf`` -- giving O(n_query * n_trees *
-n_train) predict cost instead of O(n_query * n_trees * avg_leaf_size). Fixed by building a fit-time
-CSR-style leaf-bucketed layout (``_sorted_train_idx_`` / ``_leaf_offsets_``) so predict only visits the
-training rows actually in each query's leaf, for both the njit kernel and its numpy fallback.
+"""TRAINING_COMPOSITE_CORE_B-1 (2026-08-05 audit): ``_LeafResidualForest``'s ``_leaf_weights_kernel`` / ``_leaf_weights`` computed QRF membership weights via a
+FULL O(n_train) linear scan per (query, tree) pair -- ``for j in range(n_train): if train_leaves[j, t] == leaf`` -- giving O(n_query * n_trees * n_train)
+predict cost instead of O(n_query * n_trees * avg_leaf_size). Fixed by building a fit-time CSR-style leaf-bucketed layout (``_sorted_train_idx_`` /
+``_leaf_offsets_``) so predict only visits the training rows actually in each query's leaf, for both the njit kernel and its numpy fallback.
 """
 
 from __future__ import annotations

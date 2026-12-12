@@ -1,9 +1,8 @@
 """Bench: adaptive coarse-to-fine elimination pace (``dichotomic_step='auto'``) vs legacy fixed midpoint (``'midpoint'``).
 
-The RFECV ``ExhaustiveDichotomic`` search probes feature-count N's via a bisection schedule. ``step='auto'`` strides by
-``max(1, floor(frac * n_remaining))`` while the unevaluated N-pool is large and the CV curve is flat, then refines to step=1
-near the knee. This is a SPEED lever: the FINAL selected set + held-out score must stay near-equivalent to the legacy
-midpoint search.
+The RFECV ``ExhaustiveDichotomic`` search probes feature-count N's via a bisection schedule. ``step='auto'`` strides by ``max(1, floor(frac * n_remaining))``
+while the unevaluated N-pool is large and the CV curve is flat, then refines to step=1 near the knee. This is a SPEED lever: the FINAL selected set + held-out
+score must stay near-equivalent to the legacy midpoint search.
 
 Metrics per (scenario, seed): wall time both modes, refit-iteration count (len(cv_results_['mean_test_score'])), Jaccard of
 the selected support, and the held-out (test-split) score delta. Run isolated on synthetic frames with the host env vars:

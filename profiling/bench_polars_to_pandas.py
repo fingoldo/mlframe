@@ -1,18 +1,12 @@
 """Two benchmarks on a production-shaped Polars DataFrame (heavy Categoricals):
 
-1. End-to-end CatBoost ``fit`` + ``predict_proba`` with identical
-   hyperparameters on (a) the native Polars DataFrame and (b) the same
-   data converted to pandas via mlframe's ``get_pandas_view_of_polars_df``.
-   This is what actually matters -- it shows whether skipping CatBoost's
-   internal per-column Polars materialization (``rechunk`` +
-   ``to_physical().to_numpy()`` for each Categorical,
-   ``_catboost.pyx:3199`` / ``:3288``) buys wall-clock time on a real
-   train/predict path. **This is the default mode.**
+1. End-to-end CatBoost ``fit`` + ``predict_proba`` with identical hyperparameters on (a) the native Polars DataFrame and (b) the same data converted to pandas
+   via mlframe's ``get_pandas_view_of_polars_df``. This is what actually matters -- it shows whether skipping CatBoost's internal per-column Polars materialization
+   (``rechunk`` + ``to_physical().to_numpy()`` for each Categorical, ``_catboost.pyx:3199`` / ``:3288``) buys wall-clock time on a real train/predict path. **This
+   is the default mode.**
 
-2. Conversion-only microbench: just the Polars->pandas step (mlframe's
-   ``to_arrow`` + batched ``pa.compute.cast`` vs a Python re-implementation
-   of CatBoost's per-column loop), without any model call. Useful to
-   isolate the conversion cost from model execution.
+2. Conversion-only microbench: just the Polars->pandas step (mlframe's ``to_arrow`` + batched ``pa.compute.cast`` vs a Python re-implementation of CatBoost's
+   per-column loop), without any model call. Useful to isolate the conversion cost from model execution.
 
 Run
 ---
@@ -26,9 +20,8 @@ Run
     BENCH_MODE=both D:/ProgramData/anaconda3/python.exe bench_polars_to_pandas.py
 
 Tunables (env vars): ``BENCH_N_ROWS`` (default 200_000), ``BENCH_N_CAT``
-(default 70), ``BENCH_N_REPEATS`` (default 3), ``BENCH_ITERATIONS``
-(CatBoost iterations, default 50), ``BENCH_THREAD_COUNT`` (CatBoost
-thread_count, default -1 = all cores).
+(default 70), ``BENCH_N_REPEATS`` (default 3), ``BENCH_ITERATIONS`` (CatBoost iterations, default 50), ``BENCH_THREAD_COUNT`` (CatBoost thread_count, default -1
+= all cores).
 """
 from __future__ import annotations
 
@@ -101,9 +94,8 @@ def mlframe_approach(df: pl.DataFrame):
 
 
 def catboost_like_approach(df: pl.DataFrame) -> Dict[str, np.ndarray | Tuple[np.ndarray, list]]:
-    """Mimics _catboost.pyx: per-column Python loop, rechunk per column, and
-    to_physical + to_numpy for each Categorical. Returns per-column buffers,
-    not a pandas frame, matching the Cython internals.
+    """Mimics _catboost.pyx: per-column Python loop, rechunk per column, and to_physical + to_numpy for each Categorical. Returns per-column buffers, not a pandas
+    frame, matching the Cython internals.
     """
     out: Dict[str, np.ndarray | Tuple[np.ndarray, list]] = {}
     for col_name in df.columns:
@@ -250,8 +242,7 @@ def _make_target(df: pl.DataFrame, seed: int = 0) -> np.ndarray:
 
 
 def run_catboost_end_to_end() -> None:
-    """Train CatBoost with identical hyperparameters on (1) native Polars input
-    and (2) mlframe's pandas view of the same data. Compare fit and predict_proba
+    """Train CatBoost with identical hyperparameters on (1) native Polars input and (2) mlframe's pandas view of the same data. Compare fit and predict_proba
     wall-clock.
     """
     try:
@@ -269,9 +260,8 @@ def run_catboost_end_to_end() -> None:
     df_pl = make_synthetic_df(N_ROWS)
     y = _make_target(df_pl)
 
-    # CatBoost doesn't consume Datetime columns directly -- drop them, matching
-    # the production pipeline (where ``job_posted_at`` is listed in
-    # columns_to_drop). This keeps the bench focused on Categorical overhead.
+    # CatBoost doesn't consume Datetime columns directly -- drop them, matching the production pipeline (where ``job_posted_at`` is listed in columns_to_drop). This
+    # keeps the bench focused on Categorical overhead.
     dt_cols = [c for c, dt in zip(df_pl.columns, df_pl.dtypes) if dt.is_temporal()]
     if dt_cols:
         df_pl = df_pl.drop(dt_cols)
@@ -286,10 +276,8 @@ def run_catboost_end_to_end() -> None:
     print(f"  train={train_pl.shape}, test={test_pl.shape}, "
           f"cat_features={len(cat_cols)}, dropped_datetime={len(dt_cols)}")
 
-    # Build pandas-view *once per repeat* to fairly include conversion cost.
-    # Note: pre-2026-04-17 the "mlframe-pandas" path cast dict->string, which
-    # was ~37% slower and OOMed at 450k+ rows. That variant was removed after
-    # the optimization landed in get_pandas_view_of_polars_df.
+    # Build pandas-view *once per repeat* to fairly include conversion cost. Note: pre-2026-04-17 the "mlframe-pandas" path cast dict->string, which was ~37% slower
+    # and OOMed at 450k+ rows. That variant was removed after the optimization landed in get_pandas_view_of_polars_df.
     timings: Dict[str, Dict[str, List[float]]] = {
         "polars-native":   {"convert": [], "fit": [], "predict": [], "total": []},
         "mlframe-pandas":  {"convert": [], "fit": [], "predict": [], "total": []},

@@ -1,10 +1,7 @@
 """Calibration plot rendering for ``mlframe.metrics.core``.
 
-Split out from ``core.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every moved symbol is
-re-exported from ``core`` so existing
-``from mlframe.metrics.core import show_calibration_plot`` (and the
-other 4 moved names) imports continue to work.
+Split out from ``core.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol is re-exported from
+``core`` so existing ``from mlframe.metrics.core import show_calibration_plot`` (and the other 4 moved names) imports continue to work.
 
 What lives here:
   - ``DEFAULT_TITLE_METRICS_TOKENS`` (constant)
@@ -29,10 +26,8 @@ import numba
 
 
 class _LazyModule:
-    """Transparent lazy proxy: imports the wrapped module on first attribute
-    access. Lets this plotting module stay on the eager import path (it is
-    pulled by ``metrics.calibration.__init__``) without paying matplotlib's
-    ~0.15s import cost for fits that never draw a calibration plot.
+    """Transparent lazy proxy: imports the wrapped module on first attribute access. Lets this plotting module stay on the eager import path (it is pulled by
+    ``metrics.calibration.__init__``) without paying matplotlib's ~0.15s import cost for fits that never draw a calibration plot.
     """
 
     def __init__(self, name: str):
@@ -58,15 +53,10 @@ from ._calibration_plot_dispatch import finish_interactive_calibration_fig, no_p
 logger = logging.getLogger(__name__)
 
 
-# audit: added KS / MCC / BSS to the default title set
-# per user feedback - the most informative single-number summaries
-# beyond the existing calibration / AUC family. KS shows score
-# discrimination on imbalanced classes; MCC summarises all 4 cells
-# of the confusion matrix; BSS shows whether the probabilities beat
-# the marginal baseline.
-# ``BR``, not ``BR_DECOMP``: the decomposition renders as ``BR=20.5%(RL0.0%+U23.8%-RS3.2%)``, which is the
-# single longest token in the headline and the one a reader cannot parse without knowing the Murphy identity.
-# The decomposition is still available by asking for ``BR_DECOMP`` explicitly.
+# audit: added KS / MCC / BSS to the default title set per user feedback - the most informative single-number summaries beyond the existing calibration / AUC
+# family. KS shows score discrimination on imbalanced classes; MCC summarises all 4 cells of the confusion matrix; BSS shows whether the probabilities beat the
+# marginal baseline. ``BR``, not ``BR_DECOMP``: the decomposition renders as ``BR=20.5%(RL0.0%+U23.8%-RS3.2%)``, which is the single longest token in the headline
+# and the one a reader cannot parse without knowing the Murphy identity. The decomposition is still available by asking for ``BR_DECOMP`` explicitly.
 DEFAULT_TITLE_METRICS_TOKENS: tuple = (
     "ICE", "BR", "ECE", "CMAEW", "LL",
     "ROC_AUC", "PR_AUC", "KS", "MCC", "BSS", "PRF", "PRF_TUNED",
@@ -118,9 +108,8 @@ def render_title_metric_token(
     precision: float,
     recall: float,
     f1: float,
-    # audit batch additions. Default to NaN so older
-    # callers (no extras computed) still render the historical
-    # token set without crashing; the new tokens just emit "N/A".
+    # audit batch additions. Default to NaN so older callers (no extras computed) still render the historical token set without crashing; the new tokens just emit
+    # "N/A".
     ks: float = np.nan,
     mcc: float = np.nan,
     bss: float = np.nan,
@@ -132,19 +121,13 @@ def render_title_metric_token(
 ) -> str:
     """Render one calibration-report title fragment for a token.
 
-    Returns the empty string when the token has no usable data (e.g. LL with
-    single-class y_true). Tokens are validated by ReportingConfig at config
-    construction time, so unknown tokens cannot reach this function in practice -
-    the final ``return ""`` is a defence-in-depth against bypassed validation.
+    Returns the empty string when the token has no usable data (e.g. LL with single-class y_true). Tokens are validated by ReportingConfig at config construction
+    time, so unknown tokens cannot reach this function in practice - the final ``return ""`` is a defence-in-depth against bypassed validation.
 
-    Percent-suffixed metrics (BR / BR_DECOMP / ECE / CMAEW / PR / RE / F1)
-    render with one fewer decimal than ``ndigits`` -- ``%`` already adds
-    two extra characters per metric and the headline still reads cleanly
-    at ``9.1%`` instead of ``9.10%``. Bare-scalar metrics (ICE, LL,
-    ROC_AUC, PR_AUC) keep ``ndigits`` since precision matters more there
-    (single-decimal AUC squashes 0.974 vs 0.976 to "1.0"). User feedback
-    2026-05-04. ``COV`` derives its own precision from log10(nbins) and
-    is unchanged.
+    Percent-suffixed metrics (BR / BR_DECOMP / ECE / CMAEW / PR / RE / F1) render with one fewer decimal than ``ndigits`` -- ``%`` already adds two extra characters
+    per metric and the headline still reads cleanly at ``9.1%`` instead of ``9.10%``. Bare-scalar metrics (ICE, LL, ROC_AUC, PR_AUC) keep ``ndigits`` since
+    precision matters more there (single-decimal AUC squashes 0.974 vs 0.976 to "1.0"). User feedback 2026-05-04. ``COV`` derives its own precision from
+    log10(nbins) and is unchanged.
     """
     pct_digits = max(0, ndigits - 1)
 
@@ -185,20 +168,18 @@ def render_title_metric_token(
     return render() if render is not None else ""
 
 
-# Threshold (in samples) above which the parallel prange binning kernel is dispatched.
-# Below it, numba thread-spawn overhead makes the serial scan faster (measured crossover
-# ~1M on this host: serial 0.0004/0.0047/0.0476 s vs prange 0.0083/0.0104/0.0181 s at
-# 100k/1M/10M, 22 threads; prange wins 2.63x at 10M). Tunable via env for other hardware.
+# Threshold (in samples) above which the parallel prange binning kernel is dispatched. Below it, numba thread-spawn overhead makes the serial scan faster
+# (measured crossover ~1M on this host: serial 0.0004/0.0047/0.0476 s vs prange 0.0083/0.0104/0.0181 s at 100k/1M/10M, 22 threads; prange wins 2.63x at 10M).
+# Tunable via env for other hardware.
 _CALIB_BINNING_PRANGE_THRESHOLD = env_int("MLFRAME_CALIB_BINNING_PRANGE_THRESHOLD", 2000000, minimum=0)
 
 
 def _drop_nonfinite_pairs(y_true: np.ndarray, y_pred: np.ndarray):
     """Drop rows whose ``y_pred`` is not finite (NaN/inf) so the njit binning kernels never see them.
 
-    The kernels index the histogram with ``floor((p - min) * mult)``; a NaN ``p`` makes ``floor(NaN)`` a garbage
-    int64 (numba bounds-checking is off) -> out-of-bounds write. Excluding non-finite predictions up front is the
-    cheap, correct realisation of the "NaN-safe" contract these functions advertise (~2us per 100k via a vectorised
-    ``np.isfinite``). Returns the pair unchanged when everything is finite (the common path, no copy)."""
+    The kernels index the histogram with ``floor((p - min) * mult)``; a NaN ``p`` makes ``floor(NaN)`` a garbage int64 (numba bounds-checking is off) ->
+    out-of-bounds write. Excluding non-finite predictions up front is the cheap, correct realisation of the "NaN-safe" contract these functions advertise (~2us per
+    100k via a vectorised ``np.isfinite``). Returns the pair unchanged when everything is finite (the common path, no copy)."""
     yp = np.asarray(y_pred, dtype=np.float64)
     finite = np.isfinite(yp)
     if finite.all():
@@ -209,20 +190,16 @@ def _drop_nonfinite_pairs(y_true: np.ndarray, y_pred: np.ndarray):
 def fast_calibration_binning(y_true: np.ndarray, y_pred: np.ndarray, nbins: int = 100) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Computes bins of predicted vs actual events frequencies. Corresponds to sklearn's UNIFORM strategy.
 
-    ``freqs_predicted`` is the MEAN predicted probability within each bin (sum(y_pred)/hits),
-    not the bin centre. The bin centre is wrong-width and biases the reliability x-positions
-    (and the downstream calibration_mae) toward the grid rather than where the predictions
-    actually sit. The centre is used only as an empty-bin fallback (no present bin can hit it).
+    ``freqs_predicted`` is the MEAN predicted probability within each bin (sum(y_pred)/hits), not the bin centre. The bin centre is wrong-width and biases the
+    reliability x-positions (and the downstream calibration_mae) toward the grid rather than where the predictions actually sit. The centre is used only as an
+    empty-bin fallback (no present bin can hit it).
 
-    NaN/inf predictions are dropped first (``_drop_nonfinite_pairs``) so the njit kernels never index the
-    histogram with ``floor(NaN)``. The min/max span is seeded from the data (not a fixed [0,1]) so predictions
-    outside [0,1] still bin correctly rather than collapsing against a stale seed.
+    NaN/inf predictions are dropped first (``_drop_nonfinite_pairs``) so the njit kernels never index the histogram with ``floor(NaN)``. The min/max span is seeded
+    from the data (not a fixed [0,1]) so predictions outside [0,1] still bin correctly rather than collapsing against a stale seed.
 
-    Size-aware dispatcher: the serial njit kernel for n below
-    ``_CALIB_BINNING_PRANGE_THRESHOLD``, the parallel prange kernel above it (full-n metrics
-    reports at 1M+ rows). Outputs are identical except ``freqs_predicted`` may differ by a
-    FP reduction-order ULP (~1e-14) from the per-thread partial-histogram summation -- far
-    below any reliability-diagram / calibration-MAE decision boundary.
+    Size-aware dispatcher: the serial njit kernel for n below ``_CALIB_BINNING_PRANGE_THRESHOLD``, the parallel prange kernel above it (full-n metrics reports at
+    1M+ rows). Outputs are identical except ``freqs_predicted`` may differ by a FP reduction-order ULP (~1e-14) from the per-thread partial-histogram summation --
+    far below any reliability-diagram / calibration-MAE decision boundary.
     """
     y_true, y_pred = _drop_nonfinite_pairs(y_true, y_pred)
     if len(y_pred) == 0:
@@ -252,10 +229,9 @@ def _fast_calibration_binning_serial(y_true: np.ndarray, y_pred: np.ndarray, nbi
     span = max_val - min_val
 
     if span > 0:
-        # ``nbins / span``, not ``(nbins - 1) / span``: the latter made every bin ``span/(nbins-1)`` wide, so the grid covered
-        # ``nbins - 1`` bins of data plus a last bin holding only the exact maximum (one row, freqs_true 0 or 1, a
-        # near-1.0 gap in CMAEW); at nbins=2 every row landed in ONE bin. The ``ind >= nbins`` clamp below puts the
-        # maximum itself in the last bin.
+        # ``nbins / span``, not ``(nbins - 1) / span``: the latter made every bin ``span/(nbins-1)`` wide, so the grid covered ``nbins - 1`` bins of data plus a last bin
+        # holding only the exact maximum (one row, freqs_true 0 or 1, a near-1.0 gap in CMAEW); at nbins=2 every row landed in ONE bin. The ``ind >= nbins`` clamp below
+        # puts the maximum itself in the last bin.
         multiplier = nbins / span
         for true_class, predicted_prob in zip(y_true, y_pred):
             ind = floor((predicted_prob - min_val) * multiplier)
@@ -292,17 +268,15 @@ def _fast_calibration_binning_prange(y_true: np.ndarray, y_pred: np.ndarray, nbi
     return _fast_calibration_binning_prange_kernel(y_true, y_pred, nbins, numba.get_num_threads())
 
 
-# The thread count is an ARGUMENT, read by the Python wrapper above. Read inside the kernel, ``numba.get_num_threads()``
-# made numba refuse to cache it ("uses dynamic globals") -- the old comment here blamed the parallel reduction -- so
-# every process compiled it from scratch: 11-12 s per signature locally, and most of a production run's 58 s
-# ``metric_kernels`` prewarm. Cached, a fresh process loads it in 0.7 s.
+# The thread count is an ARGUMENT, read by the Python wrapper above. Read inside the kernel, ``numba.get_num_threads()`` made numba refuse to cache it ("uses
+# dynamic globals") -- the old comment here blamed the parallel reduction -- so every process compiled it from scratch: 11-12 s per signature locally, and most of
+# a production run's 58 s ``metric_kernels`` prewarm. Cached, a fresh process loads it in 0.7 s.
 @numba.njit(parallel=True, cache=True, nogil=True)
 def _fast_calibration_binning_prange_kernel(y_true: np.ndarray, y_pred: np.ndarray, nbins: int, nth: int):
     """Each thread reduces a contiguous slice into a private (min, max) and a private histogram, then the partials merge.
 
-    Bit-identical to the serial kernel on the integer outputs (hits, pockets_true); ``freqs_predicted`` differs only by FP
-    summation order (~1e-14). ``nth`` sets the number of slices, not the threads that run them, so any positive value is
-    correct; the wrapper passes numba's current thread count.
+    Bit-identical to the serial kernel on the integer outputs (hits, pockets_true); ``freqs_predicted`` differs only by FP summation order (~1e-14). ``nth`` sets
+    the number of slices, not the threads that run them, so any positive value is correct; the wrapper passes numba's current thread count.
     """
     n = len(y_pred)
     chunk = (n + nth - 1) // nth
@@ -334,10 +308,9 @@ def _fast_calibration_binning_prange_kernel(y_true: np.ndarray, y_pred: np.ndarr
     part_true = np.zeros((nth, nbins), dtype=np.int64)
     part_sum = np.zeros((nth, nbins), dtype=np.float64)
     if span > 0:
-        # ``nbins / span``, not ``(nbins - 1) / span``: the latter made every bin ``span/(nbins-1)`` wide, so the grid covered
-        # ``nbins - 1`` bins of data plus a last bin holding only the exact maximum (one row, freqs_true 0 or 1, a
-        # near-1.0 gap in CMAEW); at nbins=2 every row landed in ONE bin. The ``ind >= nbins`` clamp below puts the
-        # maximum itself in the last bin.
+        # ``nbins / span``, not ``(nbins - 1) / span``: the latter made every bin ``span/(nbins-1)`` wide, so the grid covered ``nbins - 1`` bins of data plus a last bin
+        # holding only the exact maximum (one row, freqs_true 0 or 1, a near-1.0 gap in CMAEW); at nbins=2 every row landed in ONE bin. The ``ind >= nbins`` clamp below
+        # puts the maximum itself in the last bin.
         multiplier = nbins / span
         for t in numba.prange(nth):
             lo = t * chunk
@@ -403,10 +376,8 @@ def _finalize_pockets(pockets_predicted, pockets_true, pockets_pred_sum):
 def _quantile_binning_kernel(y_true: np.ndarray, y_pred: np.ndarray, edges: np.ndarray):
     """Bin (y_true, y_pred) into the pockets defined by ascending ``edges`` (len = nbins+1).
 
-    Equal-population (quantile) edges are computed by the Python wrapper; this kernel just
-    assigns each sample to its pocket via a binary search over the edge array and
-    returns mean-pred / observed-freq / population per non-empty pocket. Mirrors
-    fast_calibration_binning's outputs so downstream metrics are strategy-agnostic.
+    Equal-population (quantile) edges are computed by the Python wrapper; this kernel just assigns each sample to its pocket via a binary search over the edge array
+    and returns mean-pred / observed-freq / population per non-empty pocket. Mirrors fast_calibration_binning's outputs so downstream metrics are strategy-agnostic.
     """
     nbins = len(edges) - 1
     pockets_predicted = np.zeros(nbins, dtype=np.int64)
@@ -476,9 +447,8 @@ def calibration_binning(
     """Bin predictions for a reliability diagram. Strategy dispatcher (default ``"auto"``).
 
     - ``"uniform"``: equal-width bins over [min, max] (sklearn UNIFORM). Hot njit path.
-    - ``"quantile"``: equal-population bins via ``np.quantile`` edges. Rare-event models
-      (1-5% positives) concentrate near 0 and collapse into 1-2 uniform bins; quantile
-      binning spreads the mass across all ``nbins`` so the reliability diagram is readable.
+    - ``"quantile"``: equal-population bins via ``np.quantile`` edges. Rare-event models (1-5% positives) concentrate near 0 and collapse into 1-2 uniform bins;
+      quantile binning spreads the mass across all ``nbins`` so the reliability diagram is readable.
     - ``"auto"``: quantile when the positive base rate < 10%, else uniform.
 
     Returns ``(freqs_predicted, freqs_true, hits)`` -- same contract as fast_calibration_binning;
@@ -519,34 +489,24 @@ def calibration_binning(
 
 
 def _close_unless_interactive(figs, was_shown: bool) -> None:
-    """Close one or more matplotlib figures unless we're running inside a
-    real IPython / Jupyter kernel.
+    """Close one or more matplotlib figures unless we're running inside a real IPython / Jupyter kernel.
 
     Parameters
     ----------
     figs : Figure or iterable of Figures
-        The figure(s) to potentially close. ``None`` and empty iterables
-        are silently ignored.
+        The figure(s) to potentially close. ``None`` and empty iterables are silently ignored.
     was_shown : bool
-        Whether the caller already ran ``plt.ion(); plt.show()``. When
-        ``False`` we always close (caller decided not to display); when
-        ``True`` we close only outside an interactive Python kernel
-        (the Jupyter / IPython inline backends register the figure with
-        their display hooks during ``plt.show()``, so closing right
-        after preserves the inline render).
+        Whether the caller already ran ``plt.ion(); plt.show()``. When ``False`` we always close (caller decided not to display); when ``True`` we close only outside an
+        interactive Python kernel (the Jupyter / IPython inline backends register the figure with their display hooks during ``plt.show()``, so closing right after
+        preserves the inline render).
 
     Detection: a true IPython kernel sets the ``__IPYTHON__`` builtin;
-    the bare REPL sets ``sys.ps1``. The naive ``"IPython" in
-    sys.modules`` heuristic is unreliable -- matplotlib + many ML
-    libraries drag IPython into ``sys.modules`` as a transitive
-    dependency even from plain Python scripts, giving false positives
-    that cause figures to leak across the training-suite calls (~12
-    cal-plots / fit, tripping the matplotlib ``More than 20 figures
-    have been opened`` warning + a real per-fit slowdown).
+    the bare REPL sets ``sys.ps1``. The naive ``"IPython" in sys.modules`` heuristic is unreliable -- matplotlib + many ML libraries drag IPython into
+    ``sys.modules`` as a transitive dependency even from plain Python scripts, giving false positives that cause figures to leak across the training-suite calls
+    (~12 cal-plots / fit, tripping the matplotlib ``More than 20 figures have been opened`` warning + a real per-fit slowdown).
 
     Background: 2026-05-09 leak fix on top of show_calibration_plot;
-    extracted as a helper after the same pattern was needed in
-    feature_importance.py and training/evaluation.py.
+    extracted as a helper after the same pattern was needed in feature_importance.py and training/evaluation.py.
     """
     try:
         is_interactive = bool(__IPYTHON__)  # type: ignore[name-defined]
@@ -554,8 +514,7 @@ def _close_unless_interactive(figs, was_shown: bool) -> None:
         is_interactive = hasattr(sys, "ps1")
     if is_interactive and was_shown:
         return  # let the kernel's inline display keep the rendered figure
-    # Either we never showed (no display happened), OR we're in a
-    # script / GUI session where leaving figures alive just leaks them.
+    # Either we never showed (no display happened), OR we're in a script / GUI session where leaving figures alive just leaks them.
     if figs is None:
         return
     if hasattr(figs, "savefig"):  # single Figure
@@ -566,16 +525,12 @@ def _close_unless_interactive(figs, was_shown: bool) -> None:
 
 
 def _show_plots_unless_agg() -> bool:
-    """Show the current figures only when matplotlib is on an interactive backend.
-    Returns True iff show was actually invoked.
+    """Show the current figures only when matplotlib is on an interactive backend. Returns True iff show was actually invoked.
 
     Background: when the global backend is ``Agg`` (matplotlib's headless
-    default for pytest / CI / scripted runs and the one pinned by
-    ``tests/training/conftest.py``), ``plt.show()`` emits the
-    "FigureCanvasAgg is non-interactive, and thus cannot be shown"
-    UserWarning and renders nothing. The interactive-kernel branch
-    (IPython / Jupyter) is already routed through ``display(fig)``
-    upstream; this helper guards the bare-Python fallback.
+    default for pytest / CI / scripted runs and the one pinned by ``tests/training/conftest.py``), ``plt.show()`` emits the "FigureCanvasAgg is non-interactive, and
+    thus cannot be shown" UserWarning and renders nothing. The interactive-kernel branch (IPython / Jupyter) is already routed through ``display(fig)`` upstream;
+    this helper guards the bare-Python fallback.
 
     Uses ``plt.show(block=False)`` rather than ``plt.ion()`` so the process-global
     interactive flag is never silently flipped on (it would leak into the user's session).
@@ -614,27 +569,17 @@ def show_calibration_plot(
 ) -> Figure | None:
     """Plots reliability digaram from the binned predictions.
 
-    With ``show_prob_histogram=True`` (default) a probability-distribution
-    histogram is drawn under the reliability scatter, sharing the X axis.
-    Histogram bar heights are bin populations (``hits``) and bars are
-    coloured by population using the same ``RdYlBu`` colormap as the
-    calibration scatter, so the bottom plot reads consistently with the
-    top one (a single bar that matches the colorbar tells you "this bin
-    holds N samples"). Y-scale defaults to ``linear`` -- the legacy
-    ``"auto"`` mode (log iff max/min skew > 100) flipped to log on
-    skewed distributions and made empty bins look populated; pass
-    ``prob_histogram_yscale="log"`` if you genuinely need log.
-    Inline per-bin population annotations (the small text labels next to each
-    scatter point) are independently controlled by
-    ``show_inline_population_labels`` so users can keep both, drop both, or
-    keep only one. ``show_wilson_ci`` (default on) controls the per-bin Wilson CI
-    band on the reliability scatter; it is forwarded to ``build_calibration_spec``
-    (the legacy inline matplotlib path draws no CI band, so it has no effect there).
+    With ``show_prob_histogram=True`` (default) a probability-distribution histogram is drawn under the reliability scatter, sharing the X axis. Histogram bar
+    heights are bin populations (``hits``) and bars are coloured by population using the same ``RdYlBu`` colormap as the calibration scatter, so the bottom plot
+    reads consistently with the top one (a single bar that matches the colorbar tells you "this bin holds N samples"). Y-scale defaults to ``linear`` -- the legacy
+    ``"auto"`` mode (log iff max/min skew > 100) flipped to log on skewed distributions and made empty bins look populated; pass ``prob_histogram_yscale="log"`` if
+    you genuinely need log. Inline per-bin population annotations (the small text labels next to each scatter point) are independently controlled by
+    ``show_inline_population_labels`` so users can keep both, drop both, or keep only one. ``show_wilson_ci`` (default on) controls the per-bin Wilson CI band on
+    the reliability scatter; it is forwarded to ``build_calibration_spec`` (the legacy inline matplotlib path draws no CI band, so it has no effect there).
 
-    ``reliability_smoothed`` (default OFF) overlays a binning-free smoothed isotonic reliability curve fit on the raw
-    per-row ``(raw_probs, raw_labels)`` pairs; these are passed as views, the smoother subsamples internally so no extra
-    full-n copy is made. The overlay reaches the chart only via the DSL render path (build_calibration_spec); the legacy
-    inline matplotlib path has no overlay. Absent raw arrays -> overlay simply not drawn (binned-only diagram, no crash).
+    ``reliability_smoothed`` (default OFF) overlays a binning-free smoothed isotonic reliability curve fit on the raw per-row ``(raw_probs, raw_labels)`` pairs;
+    these are passed as views, the smoother subsamples internally so no extra full-n copy is made. The overlay reaches the chart only via the DSL render path
+    (build_calibration_spec); the legacy inline matplotlib path has no overlay. Absent raw arrays -> overlay simply not drawn (binned-only diagram, no crash).
     """
 
     # assert -> ValueError so -O preserves input validation.
@@ -651,30 +596,23 @@ def show_calibration_plot(
         return None
 
     if backend == "plotly":
-        # Reaching here means the DSL branch above did NOT fire, i.e. neither
-        # (plot_outputs and base_path) nor (plot_file or show_plots) held -- no
-        # save target and no display request. Everything below this point builds
-        # a matplotlib ``fig`` and is unreachable for backend="plotly" (there is
-        # no plotly equivalent of "return an unsaved live Figure"), which used to
-        # fall through to the unconditional ``return fig`` at the end of this
-        # function and raise UnboundLocalError. Nothing was requested; no-op.
+        # Reaching here means the DSL branch above did NOT fire, i.e. neither (plot_outputs and base_path) nor (plot_file or show_plots) held -- no save target and no
+        # display request. Everything below this point builds a matplotlib ``fig`` and is unreachable for backend="plotly" (there is no plotly equivalent of "return an
+        # unsaved live Figure"), which used to fall through to the unconditional ``return fig`` at the end of this function and raise UnboundLocalError. Nothing was
+        # requested; no-op.
         return None
 
     if no_plot_consumer(show_plots, plot_file):
         return None
 
     if freqs_predicted.size == 0:
-        # calibration_binning returns an empty array when all bins are filtered out
-        # (single-class preds, all-NaN preds, or the sparse-hits filter at metrics.py:600).
-        # np.min/np.max on empty raises an opaque ValueError; bail out with a warning so
-        # the surrounding training loop does not crash on degenerate calibration data.
+        # calibration_binning returns an empty array when all bins are filtered out (single-class preds, all-NaN preds, or the sparse-hits filter at metrics.py:600).
+        # np.min/np.max on empty raises an opaque ValueError; bail out with a warning so the surrounding training loop does not crash on degenerate calibration data.
         logger.warning("show_calibration_plot: no bin data available; skipping plot.")
         return None
 
-    # nbins-derived bar width: use the bin centre spacing as the bar width.
-    # When all bins have data this matches fast_calibration_binning's geometry;
-    # if some bins are empty (sparse hits filter at metrics.py:600) we fall back
-    # to the average centre spacing across present bins so bars don't overlap.
+    # nbins-derived bar width: use the bin centre spacing as the bar width. When all bins have data this matches fast_calibration_binning's geometry; if some bins are
+    # empty (sparse hits filter at metrics.py:600) we fall back to the average centre spacing across present bins so bars don't overlap.
     if len(freqs_predicted) > 1:
         _bar_width = float(np.mean(np.diff(np.sort(freqs_predicted))))
     else:
@@ -694,10 +632,8 @@ def show_calibration_plot(
             _saved: Figure | None = save_only_calibration_fig(figsize, dpi, plot_file, show_prob_histogram, _draw_calibration_axes, _draw_histogram_axes, plot_title)
             return _saved
 
-        # Interactive path (show_plots=True) -- keep pyplot so the GUI window is managed.
-        # layout="constrained" -> layout=None (same rationale as the
-        # save-only path above: 1.67x faster, visually equivalent on this
-        # 12x6 figsize + multi-axis colorbar + 2-line title geometry).
+        # Interactive path (show_plots=True) -- keep pyplot so the GUI window is managed. layout="constrained" -> layout=None (same rationale as the save-only path above:
+        # 1.67x faster, visually equivalent on this 12x6 figsize + multi-axis colorbar + 2-line title geometry).
         fig: Figure | None = _show_calibration_p_x6_figsize_multi_axis(show_prob_histogram, figsize, dpi, _draw_calibration_axes, _draw_histogram_axes, plot_title)
 
         finish_interactive_calibration_fig(fig, plot_file, show_plots)
@@ -725,13 +661,9 @@ def _show_calibration_plo_step2_def_draw_calibration(freqs_predicted, freqs_true
     def _draw_calibration_axes(ax, fig, draw_xlabel: bool, *, cbar_ax=None):
         """Render the reliability scatter + perfect-calibration line + colorbar on ``ax``.
 
-        ``cbar_ax`` (optional) is the axes list / single ax the
-        colorbar attaches to. When the calibration plot stacks
-        with a histogram below, pass ``[ax_main, ax_hist]`` so the
-        colorbar spans both -- otherwise the colorbar steals
-        horizontal space from only the calibration axes, making
-        the histogram's plot-area visibly wider and breaking the
-        shared-X alignment (2026-04-27 user feedback).
+        ``cbar_ax`` (optional) is the axes list / single ax the colorbar attaches to. When the calibration plot stacks with a histogram below, pass ``[ax_main,
+        ax_hist]`` so the colorbar spans both -- otherwise the colorbar steals horizontal space from only the calibration axes, making the histogram's plot-area visibly
+        wider and breaking the shared-X alignment (2026-04-27 user feedback).
         """
         cm = matplotlib.colormaps["RdYlBu"]
         sc = ax.scatter(
@@ -763,15 +695,11 @@ def _show_calibration_plo_step3_def_draw_histogram(hits, freqs_predicted, _bar_w
     def _draw_histogram_axes(ax):
         """Render the predicted-probability histogram under the calibration axes.
 
-        Bars are coloured by the same ``RdYlBu`` colormap + same
-        normalisation as the top calibration scatter, so the colorbar
-        reads consistently across both subplots: a tall blue bar in
-        the histogram matches the blue scatter bubble at the same X
-        (both encode "this bin is populated").
+        Bars are coloured by the same ``RdYlBu`` colormap + same normalisation as the top calibration scatter, so the colorbar reads consistently across both subplots:
+        a tall blue bar in the histogram matches the blue scatter bubble at the same X (both encode "this bin is populated").
         """
         cm = matplotlib.colormaps["RdYlBu"]
-        # Same normalisation as the scatter (which uses ``c=hits`` and
-        # auto-normalises across the value range). Reproduce that here:
+        # Same normalisation as the scatter (which uses ``c=hits`` and auto-normalises across the value range). Reproduce that here:
         _h_min = float(np.min(hits)) if len(hits) else 0.0
         _h_max = float(np.max(hits)) if len(hits) else 1.0
         if _h_max <= _h_min:
@@ -810,9 +738,8 @@ def _show_calibration_p_plot_outputs_base_path(plot_outputs, base_path, plot_fil
         _outputs = parse_plot_output_dsl(plot_outputs)
         _base = base_path
     else:
-        # backend="plotly" with a legacy plot_file: derive the plotly DSL
-        # clause from the file extension (os.path.splitext handles
-        # extension-less paths correctly) and strip it to form the base path.
+        # backend="plotly" with a legacy plot_file: derive the plotly DSL clause from the file extension (os.path.splitext handles extension-less paths correctly) and
+        # strip it to form the base path.
         _root, _ext = os.path.splitext(plot_file) if plot_file else ("", "")
         _fmt = _ext.lstrip(".").lower()
         if _fmt not in ("html", "png", "svg", "pdf", "json"):
@@ -828,10 +755,8 @@ def _show_calibration_p_show_prob_histogram(show_prob_histogram, fig, _draw_cali
         gs = fig.add_gridspec(2, 1, height_ratios=[3, 1], hspace=0.05)
         ax_main = fig.add_subplot(gs[0, 0])
         ax_hist = fig.add_subplot(gs[1, 0], sharex=ax_main)
-        # Colorbar spans BOTH axes so each subplot loses the
-        # same horizontal slice -> X-axes stay aligned via
-        # sharex (was: colorbar attached only to ax_main,
-        # making ax_hist visually wider -- user feedback).
+        # Colorbar spans BOTH axes so each subplot loses the same horizontal slice -> X-axes stay aligned via sharex (was: colorbar attached only to ax_main, making
+        # ax_hist visually wider -- user feedback).
         _draw_calibration_axes(ax_main, fig, draw_xlabel=False, cbar_ax=[ax_main, ax_hist])
         _draw_histogram_axes(ax_hist)
         # hide top axes' x tick labels since hist below carries them via sharex
@@ -858,8 +783,7 @@ def _show_calibration_p_x6_figsize_multi_axis(show_prob_histogram, figsize, dpi,
         if dpi is not None:
             _subplots_kwargs["dpi"] = dpi
         fig, (ax_main, ax_hist) = plt.subplots(**_subplots_kwargs)
-        # Colorbar spans both subplots -- see _draw_calibration_axes
-        # docstring for why (X-axis alignment under sharex).
+        # Colorbar spans both subplots -- see _draw_calibration_axes docstring for why (X-axis alignment under sharex).
         _draw_calibration_axes(ax_main, fig, draw_xlabel=False, cbar_ax=[ax_main, ax_hist])
         _draw_histogram_axes(ax_hist)
         plt.setp(ax_main.get_xticklabels(), visible=False)

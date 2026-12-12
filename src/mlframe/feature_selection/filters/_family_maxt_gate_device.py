@@ -58,7 +58,8 @@ def _upload_limit_bytes(cp: Any) -> int:
 
 def _uploaded_host_family(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
     """``([device matrix], widths)`` of a family of plain host integer code matrices, uploaded as one stacked device array; ``None`` when a batch is not a 2-D integer host
-    array of the code types the bit-set pack reads, the rows differ, the family is above ``_upload_limit_bytes`` (a share of the free room), no device is usable, or ``MLFRAME_FAMILY_GATE_UPLOAD=0``."""
+    array of the code types the bit-set pack reads, the rows differ, the family is above ``_upload_limit_bytes`` (a share of the free room), no device is usable, or ``MLFRAME_FAMILY_GATE_UPLOAD=0``.
+    """
     try:
         from ._batch_mi_noise_gate_bits import _C_TYPES
         from ._gpu_policy import cuda_available_for_run
@@ -121,7 +122,8 @@ def _merge_adjacent_views(cp: Any, devs: "list") -> "list":
     """``devs`` with every run of column views that sit side by side in one device buffer (equal row stride and column stride, each starting where the previous one ends) replaced by one view of the run.
 
     A pair family arrives as one ``(n, 1)`` view per candidate, thousands of them, cut from a few chunk matrices; the family kernels build one table entry per part and the gather launches one
-    pointer per part, so a run of ``w`` views is read as one part of width ``w``. The columns keep their order, so positions in the concatenation are unchanged."""
+    pointer per part, so a run of ``w`` views is read as one part of width ``w``. The columns keep their order, so positions in the concatenation are unchanged.
+    """
     out: list = []
     for d in devs:
         if out:
@@ -416,7 +418,8 @@ def _halve_block(block: "list") -> "tuple[list, list]":
 
 def _each_fitting(cp: Any, block: "list", y: np.ndarray, n_y: int, fn: Callable[[Any], Any]) -> list:
     """``fn(family)`` for the family of ``block``, in column order; a block whose bit sets no longer fit (the card gave some of its room away since the width was chosen) is scored as two halves,
-    each from a fresh family and the same permutation stream, so the answer is the elementwise combination the whole block would give. Each family is dropped before the next is built."""
+    each from a fresh family and the same permutation stream, so the answer is the elementwise combination the whole block would give. Each family is dropped before the next is built.
+    """
     try:
         fam = _FamilyOnDevice(cp, block, y, n_y)
         try:

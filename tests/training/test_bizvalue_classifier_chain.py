@@ -1,11 +1,8 @@
-"""Biz-value: ClassifierChain ensemble must beat MultiOutputClassifier on
-correlated multilabel data.
+"""Biz-value: ClassifierChain ensemble must beat MultiOutputClassifier on correlated multilabel data.
 
-Per the addendum design, ClassifierChain exploits label correlation by
-feeding earlier-label predictions as features to subsequent labels. Empirical
+Per the addendum design, ClassifierChain exploits label correlation by feeding earlier-label predictions as features to subsequent labels. Empirical
 gain (sklearn docs `plot_classifier_chain_yeast`): +2-5% Jaccard on correlated
-labels, at 3-5× training cost. This test enforces the lift on synthetic
-deliberately-correlated data so the ChainEnsemble dispatch path is justified.
+labels, at 3-5× training cost. This test enforces the lift on synthetic deliberately-correlated data so the ChainEnsemble dispatch path is justified.
 """
 
 from __future__ import annotations
@@ -43,10 +40,8 @@ def _make_correlated_multilabel(n=2000, n_features=8, seed=0):
 def test_classifier_chain_ensemble_beats_multioutput_on_correlated_labels():
     """ChainEnsemble must beat MultiOutputClassifier on average across 5 seeds.
 
-    Single-seed Jaccard delta is small (typical 0.3-1.5pp on this synthetic
-    fixture) and noisy — averaging across 5 seeds gives a stable positive
-    delta. Asserting `mean(delta) > 0 across 5 seeds` is the SIGN test that
-    justifies the chain dispatch path; magnitude is informational.
+    Single-seed Jaccard delta is small (typical 0.3-1.5pp on this synthetic fixture) and noisy — averaging across 5 seeds gives a stable positive delta. Asserting
+    `mean(delta) > 0 across 5 seeds` is the SIGN test that justifies the chain dispatch path; magnitude is informational.
     """
     deltas = []
     for seed in range(5):
@@ -84,9 +79,8 @@ def test_classifier_chain_ensemble_beats_multioutput_on_correlated_labels():
     pos_count = sum(1 for d in deltas if d > 0)
     print(f"[biz-value] mean delta over 5 seeds: {mean_delta:+.4f}; positive in {pos_count}/5 seeds")
 
-    # Sign assertion — chain ensemble must EITHER beat MOC on average across
-    # seeds OR win in the majority of seeds (≥3/5). The dispatch path is
-    # justified by either signal.
+    # Sign assertion — chain ensemble must EITHER beat MOC on average across seeds OR win in the majority of seeds (≥3/5). The dispatch path is justified by either
+    # signal.
     assert mean_delta > 0 or pos_count >= 3, (
         f"ClassifierChain ensemble did not beat MultiOutputClassifier on "
         f"correlated multilabel data: mean delta {mean_delta:+.4f}, "
@@ -96,9 +90,8 @@ def test_classifier_chain_ensemble_beats_multioutput_on_correlated_labels():
 
 
 def test_chain_ensemble_returns_NK_probability_matrix():
-    """Sanity check that _ChainEnsemble.predict_proba returns (N, K) directly,
-    NOT a list of arrays (sklearn's VotingClassifier(soft) over chains is
-    BROKEN for multilabel — see Review Tier 1 #1)."""
+    """Sanity check that _ChainEnsemble.predict_proba returns (N, K) directly, NOT a list of arrays (sklearn's VotingClassifier(soft) over chains is BROKEN for
+    multilabel — see Review Tier 1 #1)."""
     X, Y = _make_correlated_multilabel(n=200, n_features=8, seed=42)
     base = LogisticRegression(max_iter=200, random_state=42)
     chain = _ChainEnsemble(clone(base), n_labels=Y.shape[1], n_chains=2, seeds=[0, 1], cv=3)

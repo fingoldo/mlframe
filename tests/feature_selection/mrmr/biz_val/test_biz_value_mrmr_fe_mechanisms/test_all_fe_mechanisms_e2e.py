@@ -2,8 +2,7 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer35.py (per audit finding test_code_quality-16).
 
-The FE chain accumulated across Layers 21 / 22 / 23 / 26 / 32 / 33 / 34 now
-supplies eight distinct constructors that MRMR can dispatch from a single
+The FE chain accumulated across Layers 21 / 22 / 23 / 26 / 32 / 33 / 34 now supplies eight distinct constructors that MRMR can dispatch from a single
 ``fit``:
 
   1. orth-poly univariate (Hermite / Legendre / Chebyshev / Laguerre)
@@ -15,64 +14,47 @@ supplies eight distinct constructors that MRMR can dispatch from a single
   7. K-fold target encoding (categorical -> mean(y) via OOF)
   8. count / frequency encoding + cat x num residual
 
-Layer 35 fires every mechanism on a single "kitchen-sink" benchmark whose
-y mixes six distinct signal shapes - linear, quadratic, periodic, box,
-multi-level region target, count-based, cat x num residual. The
-constructors hit complementary signal shapes (Fourier owns periodic,
-spline owns box, kfold_te owns region, ...), so the augmented LogReg
-clears a hard absolute-AUC bar and a substantial lift over no-FE.
+Layer 35 fires every mechanism on a single "kitchen-sink" benchmark whose y mixes six distinct signal shapes - linear, quadratic, periodic, box, multi-level
+region target, count-based, cat x num residual. The constructors hit complementary signal shapes (Fourier owns periodic, spline owns box, kfold_te owns region,
+...), so the augmented LogReg clears a hard absolute-AUC bar and a substantial lift over no-FE.
 
 Contracts pinned
 ----------------
 * TestAllEnabledFitsAndTransforms
-    All 8 mechanisms enabled simultaneously: ``MRMR.fit`` completes; the
-    fit-time recipes survive ``transform`` (multi-level recipe chaining
-    like ``spline-on-He2`` resolves cleanly - this exact path was
-    silently broken pre-Layer-35 because ``_append_engineered`` looked
-    up engineered intermediates only in the raw input frame).
+    All 8 mechanisms enabled simultaneously: ``MRMR.fit`` completes; the fit-time recipes survive ``transform`` (multi-level recipe chaining like ``spline-on-He2``
+    resolves cleanly - this exact path was silently broken pre-Layer-35 because ``_append_engineered`` looked up engineered intermediates only in the raw input
+    frame).
 
 * TestAllEnabledLogRegAUC
-    Downstream LogReg on the augmented frame clears AUC >= 0.85 on the
-    kitchen-sink target.
+    Downstream LogReg on the augmented frame clears AUC >= 0.85 on the kitchen-sink target.
 
 * TestAllEnabledLiftOverNoFEBaseline
     Augmented AUC beats raw-only-numeric LogReg AUC by at least +0.10.
 
 * TestPerMechanismIndividualLift
-    Each mechanism whose signal IS present in the fixture contributes at
-    least +0.02 AUC over the no-FE baseline when run in isolation
-    (Fourier on periodic, orth-univ on quadratic, kfold_te on hot_region,
-    cat_num_residual on price within cat_region). Mechanisms whose
-    signal class is dominated by a sibling (e.g. count vs kfold_te both
-    targeting cat_user) are noted but not pinned individually.
+    Each mechanism whose signal IS present in the fixture contributes at least +0.02 AUC over the no-FE baseline when run in isolation (Fourier on periodic,
+    orth-univ on quadratic, kfold_te on hot_region, cat_num_residual on price within cat_region). Mechanisms whose signal class is dominated by a sibling (e.g.
+    count vs kfold_te both targeting cat_user) are noted but not pinned individually.
 
 * TestOrderIndependence
-    Constructor recipes are independent: enabling A then B in two
-    separate fits produces the same ``_engineered_features_`` set as
-    enabling B then A. The constructors do not interact through
-    fit-order-dependent state.
+    Constructor recipes are independent: enabling A then B in two separate fits produces the same ``_engineered_features_`` set as enabling B then A. The
+    constructors do not interact through fit-order-dependent state.
 
 * TestPickleAndCloneAllEnabled
-    The kitchen-sink configured estimator survives
-    ``pickle.loads(pickle.dumps(m))`` and ``sklearn.base.clone(m)``
-    bit-identically on transform output.
+    The kitchen-sink configured estimator survives ``pickle.loads(pickle.dumps(m))`` and ``sklearn.base.clone(m)`` bit-identically on transform output.
 
 * TestNoDoubleCountingAbsFamily
     When both orth-poly AND MI-greedy emit a |x|-family transform on
-    ``x_quad`` (a quadratic source), the cross-stage Spearman dedup
-    (Layer 27 fix at _mrmr_fit_impl.py) keeps exactly ONE in the final
-    support - never both side-by-side.
+    ``x_quad`` (a quadratic source), the cross-stage Spearman dedup (Layer 27 fix at _mrmr_fit_impl.py) keeps exactly ONE in the final support - never both
+    side-by-side.
 
 * TestFitTimeBudget
-    End-to-end fit on (n=3000, p=12) with all 8 mechanisms enabled
-    completes in <= 30 seconds on dev hardware.
+    End-to-end fit on (n=3000, p=12) with all 8 mechanisms enabled completes in <= 30 seconds on dev hardware.
 
 * TestSupportSizeBounded
-    With ``fe_ntop_features=25``, the final support size never exceeds
-    25 columns even when every constructor surfaces multiple candidates.
+    With ``fe_ntop_features=25``, the final support size never exceeds 25 columns even when every constructor surfaces multiple candidates.
 
-NEVER xfail. Real LogReg AUC numbers. If a contract breaks, fix prod /
-calibrate the fixture / surface the issue - per the layer-35 ground rules.
+NEVER xfail. Real LogReg AUC numbers. If a contract breaks, fix prod / calibrate the fixture / surface the issue - per the layer-35 ground rules.
 """
 
 from __future__ import annotations
@@ -95,10 +77,8 @@ from sklearn.metrics import roc_auc_score
 warnings.filterwarnings("ignore")
 
 
-# Fixture seed is fixed for the headline AUC contracts (all-enabled,
-# per-mechanism) so the AUC numbers are reproducible without per-seed
-# fudge factors. Order-independence + pickle + dedup contracts use
-# additional seeds.
+# Fixture seed is fixed for the headline AUC contracts (all-enabled, per-mechanism) so the AUC numbers are reproducible without per-seed fudge factors.
+# Order-independence + pickle + dedup contracts use additional seeds.
 HEADLINE_SEED = 42
 AUX_SEEDS = (1, 101)
 
@@ -125,19 +105,16 @@ def _make_mrmr(**overrides):
         fe_ntop_features=25,
     )
     kwargs.update(overrides)
-    # fe_max_steps=0 is the unconditional "no feature engineering at all" contract, so it switches off the
-    # very mechanism an override just asked for - every per-mechanism test then measures the same raw-only
-    # fit and reports an identical lift. Give an explicit opt-in the minimum budget its stage needs; a
-    # caller that overrides fe_max_steps itself still wins.
+    # fe_max_steps=0 is the unconditional "no feature engineering at all" contract, so it switches off the very mechanism an override just asked for - every
+    # per-mechanism test then measures the same raw-only fit and reports an identical lift. Give an explicit opt-in the minimum budget its stage needs; a caller that
+    # overrides fe_max_steps itself still wins.
     if "fe_max_steps" not in overrides and any(k.startswith("fe_") and k.endswith("_enable") and v for k, v in overrides.items()):
         kwargs["fe_max_steps"] = 1
     return MRMR(**kwargs)
 
 
 def _all_fe_kwargs():
-    """The single source of truth for "all 8 mechanisms enabled" - the
-    kwargs the headline AUC / pickle / lift contracts all share.
-    """
+    """The single source of truth for "all 8 mechanisms enabled" - the kwargs the headline AUC / pickle / lift contracts all share."""
     return dict(
         # 1+2: orth-poly univariate + cross-basis pair
         fe_hybrid_orth_enable=True,
@@ -219,9 +196,8 @@ def _kitchen_sink(seed: int = HEADLINE_SEED, n: int = 3000):
     noise = rng.standard_normal((n, 4))
     box = ((x_threshold > 0.3) & (x_threshold < 1.2)).astype(float)
 
-    # Logit with strong non-linear terms so each FE mechanism has visible work
-    # to do; raw-only-numeric LogReg lands around 0.60-0.65 AUC because it sees
-    # only x_num1 cleanly.
+    # Logit with strong non-linear terms so each FE mechanism has visible work to do; raw-only-numeric LogReg lands around 0.60-0.65 AUC because it sees only x_num1
+    # cleanly.
     logit = (
         0.5 * x_num1
         + 2.0 * (x_quad**2 - 1.0)
@@ -286,28 +262,18 @@ def _logreg_auc(X_tr: pd.DataFrame, y_tr: pd.Series, X_ho: pd.DataFrame, y_ho: p
 
 @cache
 def _kitchen_sink_all_fe_fit():
-    """Cached ``(X_tr, y_tr, X_ho, y_ho, m, elapsed)`` for the default-seeded
-    kitchen-sink train split fit with all 8 FE mechanisms enabled
-    (``_all_fe_kwargs()``, no extra overrides). 6 differently-named tests
-    fit this IDENTICAL (data, config) pair to check different assertions
-    (fit/transform sanity, engineered-column count, lift over baseline,
-    pickle round-trip, fit-time budget, support-size bound) -- this is the
-    heaviest fit in the file (all 8 mechanisms), so collapsing 6 calls to 1
-    is the file's single biggest win. ``elapsed`` is the real measured fit
-    time from the one actual fit, so the budget assertion stays meaningful
-    under caching. Nothing downstream mutates X_tr/y_tr/X_ho/y_ho/m in
-    place (only transform()/get_params()/pickle are used afterward).
+    """Cached ``(X_tr, y_tr, X_ho, y_ho, m, elapsed)`` for the default-seeded kitchen-sink train split fit with all 8 FE mechanisms enabled (``_all_fe_kwargs()``, no
+    extra overrides). 6 differently-named tests fit this IDENTICAL (data, config) pair to check different assertions (fit/transform sanity, engineered-column count,
+    lift over baseline, pickle round-trip, fit-time budget, support-size bound) -- this is the heaviest fit in the file (all 8 mechanisms), so collapsing 6 calls to
+    1 is the file's single biggest win. ``elapsed`` is the real measured fit time from the one actual fit, so the budget assertion stays meaningful under caching.
+    Nothing downstream mutates X_tr/y_tr/X_ho/y_ho/m in place (only transform()/get_params()/pickle are used afterward).
 
-    A throwaway warmup fit runs FIRST, on differently-seeded/smaller data (so MRMR's own
-    content-hash fit-memoization can't just replay the warmup's cached result for the real
-    fit). Without it the timed fit pays a one-time pyutilz kernel-tuning-cache calibration
-    sweep (``get_or_tune`` -> live "grid sweep" of ``batch_pair_mi_prange`` throughput,
-    ~15-50s observed) whenever this exact (code_version, hardware fingerprint) combo hasn't
-    been calibrated yet in the current cache scope -- ``tests/conftest.py`` intentionally
-    points every worker at a fresh empty per-worker kernel-tuning-cache dir for reproducibility,
-    so a standalone/isolated run of this test always starts cold. The warmup absorbs that
-    one-time cost so the budgeted measurement reflects steady-state per-fit cost, matching the
-    test's own stated intent.
+    A throwaway warmup fit runs FIRST, on differently-seeded/smaller data (so MRMR's own content-hash fit-memoization can't just replay the warmup's cached result
+    for the real fit). Without it the timed fit pays a one-time pyutilz kernel-tuning-cache calibration sweep (``get_or_tune`` -> live "grid sweep" of
+    ``batch_pair_mi_prange`` throughput, ~15-50s observed) whenever this exact (code_version, hardware fingerprint) combo hasn't been calibrated yet in the current
+    cache scope -- ``tests/conftest.py`` intentionally points every worker at a fresh empty per-worker kernel-tuning-cache dir for reproducibility, so a
+    standalone/isolated run of this test always starts cold. The warmup absorbs that one-time cost so the budgeted measurement reflects steady-state per-fit cost,
+    matching the test's own stated intent.
     """
     _warm_X, _warm_y = _kitchen_sink(seed=HEADLINE_SEED + 1, n=300)
     _make_mrmr(**_all_fe_kwargs()).fit(_warm_X, _warm_y)
@@ -347,20 +313,17 @@ class TestAllEnabledFitsAndTransforms:
             # A family that silently stops producing candidates would still leave an empty list; record which ones do.
             if not _val:
                 _empty_rosters.append(attr)
-        # An empty roster is only acceptable when the fit can say why. The adaptive-Fourier legs used to be padded back into
-        # support unconditionally; they are now re-added only if they lift a held-out fit, and on this fixture they do not
-        # (measured: AUC lift -0.001, bootstrap 95% [-0.004, +0.001]) because a surviving composite already carries the
-        # periodic signal. So the family must either keep a column or have its rejection recorded with the measured gain.
+        # An empty roster is only acceptable when the fit can say why. The adaptive-Fourier legs used to be padded back into support unconditionally; they are now
+        # re-added only if they lift a held-out fit, and on this fixture they do not (measured: AUC lift -0.001, bootstrap 95% [-0.004, +0.001]) because a surviving
+        # composite already carries the periodic signal. So the family must either keep a column or have its rejection recorded with the measured gain.
         _rejections = getattr(m, "protection_readd_rejections_", None)
         assert isinstance(_rejections, list), "the held-out re-add gate must record what it left out"
         if len(_empty_rosters) == 6:
             assert _rejections, f"every FE roster is empty and no rejection was recorded - a family went silent: {_empty_rosters}"
             for _r in _rejections:
                 assert _r["heldout_r2_gain"] < _r["min_gain"], f"a recorded rejection must be one the gate actually made: {_r}"
-        # Transform runs without raising (the bug Layer 35 surfaced: spline-on-
-        # He2 recipe chaining was broken pre-fix; transform raised KeyError
-        # because ``_append_engineered`` looked up engineered intermediates
-        # only in the raw input frame).
+        # Transform runs without raising (the bug Layer 35 surfaced: spline-on-He2 recipe chaining was broken pre-fix; transform raised KeyError because
+        # ``_append_engineered`` looked up engineered intermediates only in the raw input frame).
         out_tr = m.transform(X_tr)
         out_ho = m.transform(X_ho)
         assert out_tr.shape[0] == len(X_tr)
@@ -368,9 +331,8 @@ class TestAllEnabledFitsAndTransforms:
         assert list(out_tr.columns) == list(out_ho.columns)
 
     def test_at_least_three_engineered_columns_surface(self):
-        """All 8 mechanisms enabled - we expect at minimum 3 engineered
-        columns to clear the MI screen and reach the augmented output
-        (orth He2, Fourier sin, kfold_te or cat_num residual)."""
+        """All 8 mechanisms enabled - we expect at minimum 3 engineered columns to clear the MI screen and reach the augmented output (orth He2, Fourier sin, kfold_te or
+        cat_num residual)."""
         _X_tr, _y_tr, _X_ho, _y_ho, m, _elapsed = _kitchen_sink_all_fe_fit()
         eng = [str(c) for c in (getattr(m, "_engineered_features_", []) or [])]
         # A column the held-out re-add gate measured and left out still shows its mechanism produced a candidate; what this
@@ -432,12 +394,9 @@ class TestAllEnabledLiftOverNoFEBaseline:
 
 
 class TestPerMechanismIndividualLift:
-    """Each mechanism whose target signal IS in the kitchen-sink fixture
-    must lift LogReg AUC by at least +0.02 vs the no-FE baseline when run
-    in isolation. Mechanisms whose signal class is dominated by a
-    sibling on this fixture (e.g. frequency_encoding vs count_encoding,
-    both attacking cat_user counts) are excluded - "where applicable"
-    per the layer 35 contract.
+    """Each mechanism whose target signal IS in the kitchen-sink fixture must lift LogReg AUC by at least +0.02 vs the no-FE baseline when run in isolation. Mechanisms
+    whose signal class is dominated by a sibling on this fixture (e.g. frequency_encoding vs count_encoding, both attacking cat_user counts) are excluded - "where
+    applicable" per the layer 35 contract.
     """
 
     @pytest.fixture(scope="class")
@@ -512,11 +471,8 @@ class TestPerMechanismIndividualLift:
 
 
 class TestOrderIndependence:
-    """The FE constructors operate on independent fitting recipes: enabling
-    spline-only then kfold_te-only in two separate ``MRMR.fit`` runs must
-    produce the same engineered-feature SET (modulo ordering) as enabling
-    kfold_te-only then spline-only. The constructors do not interact
-    through hidden fit-order-dependent state.
+    """The FE constructors operate on independent fitting recipes: enabling spline-only then kfold_te-only in two separate ``MRMR.fit`` runs must produce the same
+    engineered-feature SET (modulo ordering) as enabling kfold_te-only then spline-only. The constructors do not interact through hidden fit-order-dependent state.
     """
 
     @pytest.mark.parametrize("seed", (HEADLINE_SEED, *AUX_SEEDS))
@@ -547,17 +503,14 @@ class TestOrderIndependence:
             fe_kfold_te_folds=5,
             fe_kfold_te_smoothing=10.0,
         ).fit(X_tr, y_tr)
-        # The combined engineered set must be a SUPERSET of the union (every
-        # mechanism that surfaced something alone also surfaced something
-        # together; order-independence proper). Allows post-dedup pruning.
+        # The combined engineered set must be a SUPERSET of the union (every mechanism that surfaced something alone also surfaced something together; order-independence
+        # proper). Allows post-dedup pruning.
         eng_a = set(getattr(m_a, "_engineered_features_", []) or [])
         eng_b = set(getattr(m_b, "_engineered_features_", []) or [])
         eng_ab = set(getattr(m_ab, "_engineered_features_", []) or [])
-        # The combined set comes from running both constructors over the same
-        # source X, so every column that survived alone should appear in the
-        # combined fit too (no constructor's column was pruned by the other).
-        # Spearman cross-stage dedup may drop ONE side of monotone-equivalent
-        # cols, so we tolerate up to 2 dedup losses across the union.
+        # The combined set comes from running both constructors over the same source X, so every column that survived alone should appear in the combined fit too (no
+        # constructor's column was pruned by the other). Spearman cross-stage dedup may drop ONE side of monotone-equivalent cols, so we tolerate up to 2 dedup losses
+        # across the union.
         missing = (eng_a | eng_b) - eng_ab
         assert len(missing) <= 2, (
             f"seed={seed}: combined-fit engineered set lost more than 2 "
@@ -615,8 +568,7 @@ class TestNoDoubleCountingAbsFamily:
     they emit a |x|-family encoding each: ``x_quad__He2`` (orth-poly) and
     one of ``square(x_quad)`` / ``abs(x_quad)`` / ``sqrt_abs(x_quad)``
     (MI-greedy). Both are monotone in ``|x_quad|`` so Spearman rho is
-    near 1.0 between them. The cross-stage Spearman dedup at
-    ``_mrmr_fit_impl.py`` must keep AT MOST ONE in the final support.
+    near 1.0 between them. The cross-stage Spearman dedup at ``_mrmr_fit_impl.py`` must keep AT MOST ONE in the final support.
     """
 
     @pytest.mark.parametrize("seed", (HEADLINE_SEED, *AUX_SEEDS))

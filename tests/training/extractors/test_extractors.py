@@ -124,8 +124,7 @@ class TestGetSampleWeightsByRecency:
         assert isinstance(weights, (np.ndarray, pd.Series)), "Should return array-like"
         assert len(weights) == len(date_series), "Should have same length as input"
 
-        # More recent dates (later indices) should have higher weights
-        # (comparing first and last portions)
+        # More recent dates (later indices) should have higher weights (comparing first and last portions)
         early_weights = weights[:10].mean() if isinstance(weights, np.ndarray) else weights.iloc[:10].mean()
         late_weights = weights[-10:].mean() if isinstance(weights, np.ndarray) else weights.iloc[-10:].mean()
         assert late_weights >= early_weights, "Recent samples should have higher or equal weights"
@@ -165,12 +164,9 @@ class TestGetSampleWeightsByRecency:
     # -----------------------------------------------------------------
     # Sensors for the 2026-04-19 recency-weight +inf / NaN incident
     # -----------------------------------------------------------------
-    # Pre-fix symptom: the most-recent sample had (max - date).days == 0
-    # and np.log(0) = -inf, so its weight came out as +inf. Downstream
-    # weighted loss was dominated by that single row and training
-    # silently biased to fit one example. Also: if all dates were
-    # identical (span_days == 0), np.log(0) on the span itself produced
-    # an all-NaN weight array.
+    # Pre-fix symptom: the most-recent sample had (max - date).days == 0 and np.log(0) = -inf, so its weight came out as +inf. Downstream weighted loss was dominated
+    # by that single row and training silently biased to fit one example. Also: if all dates were identical (span_days == 0), np.log(0) on the span itself produced an
+    # all-NaN weight array.
 
     def test_no_inf_on_most_recent_sample(self):
         """The max-date sample must get a FINITE weight, not +inf."""
@@ -189,12 +185,10 @@ class TestGetSampleWeightsByRecency:
         np.testing.assert_allclose(weights, 1.5)
 
     def test_weights_are_monotone_non_decreasing(self):
-        """Weights must be non-decreasing along sorted-ascending dates.
-        Catches sign-flip regressions in the log formula."""
+        """Weights must be non-decreasing along sorted-ascending dates. Catches sign-flip regressions in the log formula."""
         dates = pd.date_range("2020-01-01", periods=500, freq="D")
         weights = get_sample_weights_by_recency(pd.Series(dates))
-        # Within numerical tolerance of log quantisation, weights should
-        # never decrease as we move toward the most recent sample.
+        # Within numerical tolerance of log quantisation, weights should never decrease as we move toward the most recent sample.
         diffs = np.diff(weights)
         assert np.all(diffs >= -1e-9), f"weights must be monotone non-decreasing by date; found {(diffs < 0).sum()} decreasing transitions"
 
@@ -534,9 +528,8 @@ class TestSimpleFeaturesAndTargetsExtractorSampleWeights:
         assert len(weights) == 5
 
     def test_no_recency_weights_without_ts_field(self):
-        """Without ts_field, recency is not emitted; the uniform baseline is
-        (since 2026-04-23 ``use_uniform_weighting`` defaults to True so every
-        run has a baseline to attribute metric differences against)."""
+        """Without ts_field, recency is not emitted; the uniform baseline is (since 2026-04-23 ``use_uniform_weighting`` defaults to True so every run has a baseline to
+        attribute metric differences against)."""
         extractor = SimpleFeaturesAndTargetsExtractor(regression_targets=["target"])
         df = pd.DataFrame({"feature1": [1.0, 2.0, 3.0], "target": [10.0, 20.0, 30.0]})
 
@@ -589,9 +582,8 @@ class TestSimpleFeaturesAndTargetsExtractorPolars:
     def test_polars_with_ts_field(self):
         """Test Polars DataFrame with timestamp field conversion.
 
-        Uses pl.datetime_range (not pl.date_range) - in polars 1.x the latter
-        returns pl.Date (no time component), which breaks downstream .dt
-        accessor calls in get_sample_weights_by_recency.
+        Uses pl.datetime_range (not pl.date_range) - in polars 1.x the latter returns pl.Date (no time component), which breaks downstream .dt accessor calls in
+        get_sample_weights_by_recency.
         """
         extractor = SimpleFeaturesAndTargetsExtractor(ts_field="timestamp", regression_targets=["target"])
         df = pl.DataFrame(
@@ -671,8 +663,7 @@ class TestSimpleFeaturesAndTargetsExtractorEdgeCases:
 # =============================================================================
 # Polars-vs-pandas parametrized smoke (E-P0.5)
 # =============================================================================
-# Forces the polars-native fastpath in get_dataframe_info / intize_targets to be
-# exercised alongside the pandas branch, instead of only landing via round-trip
+# Forces the polars-native fastpath in get_dataframe_info / intize_targets to be exercised alongside the pandas branch, instead of only landing via round-trip
 # from pandas in integration tests.
 
 
@@ -711,8 +702,7 @@ class TestSimpleFeaturesAndTargetsExtractorLearningToRank:
     """Tests for SimpleFeaturesAndTargetsExtractor LEARNING_TO_RANK targets (graded relevance + query groups)."""
 
     def test_ltr_target_with_group_field(self):
-        """learning_to_rank_targets builds a LEARNING_TO_RANK target, drops the label column, and emits
-        per-query group_ids from group_field."""
+        """learning_to_rank_targets builds a LEARNING_TO_RANK target, drops the label column, and emits per-query group_ids from group_field."""
         extractor = SimpleFeaturesAndTargetsExtractor(
             learning_to_rank_targets=["relevance"],
             group_field="qid",

@@ -1,24 +1,18 @@
 """Benchmark: MRMR with joblib threading backend vs. the legacy loky backend.
 
-Pre-fix (iter-371): on a 1M-row cb multiclass + MRMR + binary=medium combo the
-joblib loky backend memmap'd the data set per worker, hit the Windows paging
-file ceiling at ~3GB RAM, and the loky resource tracker failed to clean up the
-dangling joblib_memmapping_folder temp files (WinError 1455).
+Pre-fix (iter-371): on a 1M-row cb multiclass + MRMR + binary=medium combo the joblib loky backend memmap'd the data set per worker, hit the Windows paging file
+ceiling at ~3GB RAM, and the loky resource tracker failed to clean up the dangling joblib_memmapping_folder temp files (WinError 1455).
 
-Post-fix: MRMR's default ``parallel_kwargs`` flips to
-``dict(max_nbytes=MAX_JOBLIB_NBYTES, backend="threading")`` so workers run in
-the parent process via threads, share the dataset arrays zero-copy, and rely
-on numba's GIL-releasing kernels for genuine CPU-parallel work.
+Post-fix: MRMR's default ``parallel_kwargs`` flips to ``dict(max_nbytes=MAX_JOBLIB_NBYTES, backend="threading")`` so workers run in the parent process via
+threads, share the dataset arrays zero-copy, and rely on numba's GIL-releasing kernels for genuine CPU-parallel work.
 
 Run:
     PYTHONPATH=src D:/ProgramData/anaconda3/python.exe \
         -m mlframe.feature_selection._benchmarks.bench_mrmr_threading_vs_loky \
         --n-rows 500000
 
-Knob defaults match the iter-371 axes (n_rows=500_000, n_features=12,
-fe_max_steps=1, fe_ntop_features=5, fe_npermutations=10, binary preset
-"medium"). Smaller n_rows runs in less than a minute; the full 1M-row run
-takes 5-15 minutes depending on backend and CPU.
+Knob defaults match the iter-371 axes (n_rows=500_000, n_features=12, fe_max_steps=1, fe_ntop_features=5, fe_npermutations=10, binary preset "medium"). Smaller
+n_rows runs in less than a minute; the full 1M-row run takes 5-15 minutes depending on backend and CPU.
 """
 from __future__ import annotations
 
@@ -41,9 +35,8 @@ def _build_frame(n_rows: int, seed: int) -> tuple[pd.DataFrame, pd.Series]:
     cols = {f"num{i}": rng.standard_normal(n_rows).astype(np.float64) for i in range(n_features)}
     # Target: nonlinear combination of two features + noise; multiclass-ish.
     y_raw = 2.0 * cols["num0"] - 1.5 * cols["num1"] * cols["num2"] + 0.5 * np.sin(cols["num3"]) + 0.3 * rng.standard_normal(n_rows)
-    # Discretise to 3 classes via quantiles so MI computation has a sensible
-    # joint histogram (avoids the all-continuous numba paths that don't
-    # exercise the joblib outer loop the bench is measuring).
+    # Discretise to 3 classes via quantiles so MI computation has a sensible joint histogram (avoids the all-continuous numba paths that don't exercise the joblib
+    # outer loop the bench is measuring).
     edges = np.quantile(y_raw, [0.33, 0.66])
     y = pd.Series(np.digitize(y_raw, edges).astype(np.int32))
     df = pd.DataFrame(cols)

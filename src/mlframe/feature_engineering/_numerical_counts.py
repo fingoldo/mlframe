@@ -94,15 +94,12 @@ def _sorted_mode_stats(s: np.ndarray, max_count: int, max_modes: int):  # pragma
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
 def _fused_nunique_modes_quantiles_kernel(s: np.ndarray, q: np.ndarray, max_modes: int):  # pragma: no cover
-    """Single-pass njit core: from the SORTED array ``s`` derive nunique, mode stats and the
-    median_unbiased quantiles in one compiled traversal, replacing the per-row stack of numpy
-    temporaries (``boundary``/``nonzero``/``diff``/``append``/``clip``/``floor``/``astype``).
+    """Single-pass njit core: from the SORTED array ``s`` derive nunique, mode stats and the median_unbiased quantiles in one compiled traversal, replacing the per-row
+    stack of numpy temporaries (``boundary``/``nonzero``/``diff``/``append``/``clip``/``floor``/``astype``).
 
-    Returns ``(nuniques, modes_min, modes_max, modes_mean, modes_qty, quantiles)``. Mode selection
-    is bit-identical to the prior ``np.lexsort((vals, -counts))`` path: the global-max count defines
-    the modes, ties broken by ascending value, capped at ``max_modes`` (``s`` ascending => the lowest
-    values are kept first, matching the lexsort value-tiebreak). Quantile interp uses the same
-    Hyndman-Fan type-8 virtual index as the numpy code, so the result matches to <=1 ULP.
+    Returns ``(nuniques, modes_min, modes_max, modes_mean, modes_qty, quantiles)``. Mode selection is bit-identical to the prior ``np.lexsort((vals, -counts))``
+    path: the global-max count defines the modes, ties broken by ascending value, capped at ``max_modes`` (``s`` ascending => the lowest values are kept first,
+    matching the lexsort value-tiebreak). Quantile interp uses the same Hyndman-Fan type-8 virtual index as the numpy code, so the result matches to <=1 ULP.
     """
     nuniques, max_count = _sorted_nunique_max_run(s)
     if max_count == 1:
@@ -138,18 +135,13 @@ def compute_nunique_modes_quantiles_numpy(
     arr: np.ndarray, q: Sequence[float] = default_quantiles, quantile_method: str = "median_unbiased", max_modes: int = 10, return_unsorted_stats: bool = True
 ) -> tuple:
     """For a 1d array, computes aggregates:
-    nunique
-    modes:min,max,mean
-    list of quantiles (0 and 1 included by default, therefore, min/max)
-    number of quantiles crossings
-    Can NOT be numba jitted (yet).
+    nunique modes:min,max,mean list of quantiles (0 and 1 included by default, therefore, min/max) number of quantiles crossings Can NOT be numba jitted (yet).
     """
-    # Fused single-sort fast path: np.unique (its own sort) + np.nanquantile (its own partition) both walk the array
-    # independently. When arr is all-finite (the common numeric-column case) a single np.sort yields the sorted-unique
-    # values + counts AND the quantiles, eliminating one full sort and one full partition. Gated on no-NaN because
-    # np.unique collapses all NaN into a single entry while a sort keeps each NaN distinct -> the fast path would change
-    # nunique/modes. Quantiles carry a ~1e-16 ULP delta vs np.nanquantile (FP order in the linear-interp), far below any
-    # selection-altering threshold; nunique/modes/ncrossings are exactly identical.
+    # Fused single-sort fast path: np.unique (its own sort) + np.nanquantile (its own partition) both walk the array independently. When arr is all-finite (the common
+    # numeric-column case) a single np.sort yields the sorted-unique values + counts AND the quantiles, eliminating one full sort and one full partition. Gated on
+    # no-NaN because np.unique collapses all NaN into a single entry while a sort keeps each NaN distinct -> the fast path would change nunique/modes. Quantiles carry
+    # a ~1e-16 ULP delta vs np.nanquantile (FP order in the linear-interp), far below any selection-altering threshold; nunique/modes/ncrossings are exactly
+    # identical.
     _fused_ok = return_unsorted_stats and arr.ndim == 1 and quantile_method == "median_unbiased" and arr.size >= 2 and not np.isnan(arr).any()
     if _fused_ok:
         return _fused_nunique_modes_quantiles(arr, np.asarray(q, dtype=np.float64), quantile_method, max_modes)
@@ -232,10 +224,9 @@ def _compute_ncrossings_serial(arr: np.ndarray, marks: np.ndarray, dtype=np.int3
 
 @numba.njit(parallel=True, fastmath=False, cache=True, nogil=True)
 def _compute_ncrossings_marks_prange(arr: np.ndarray, marks: np.ndarray) -> np.ndarray:  # pragma: no cover
-    """Mark-major parallel variant: each ``prange`` lane owns one mark and walks ``arr`` in a single sequential pass,
-    keeping its previous difference in a register. Bit-identical to the serial path -- the per-element difference is
-    truncated to float32 (matching the original ``prev_ds`` float32 storage) and the crossing test stays ``< 0`` in
-    float32 -- but with perfect cache locality and no shared length-M state. ~31x at n=1e6, marks=7.
+    """Mark-major parallel variant: each ``prange`` lane owns one mark and walks ``arr`` in a single sequential pass, keeping its previous difference in a register.
+    Bit-identical to the serial path -- the per-element difference is truncated to float32 (matching the original ``prev_ds`` float32 storage) and the crossing test
+    stays ``< 0`` in float32 -- but with perfect cache locality and no shared length-M state. ~31x at n=1e6, marks=7.
     """
     m = len(marks)
     n = arr.shape[0]
@@ -271,9 +262,8 @@ def compute_ncrossings(arr: np.ndarray, marks: np.ndarray, dtype: type = np.int3
 @numba.njit(**NUMBA_NJIT_PARAMS)
 def compute_nunique_mode_quantiles_numba(arr: np.ndarray, q: Sequence[float] = default_quantiles) -> tuple:  # pragma: no cover
     """
-    NOT RECOMMENDED. use compute_nunique_modes_quantiles_numpy instead, it's faster and more functional.
-    numUnique and mode calculation from sorted array
-    CAN be numba jitted.
+    NOT RECOMMENDED. use compute_nunique_modes_quantiles_numpy instead, it's faster and more functional. numUnique and mode calculation from sorted array CAN be
+    numba jitted.
     """
     xsorted = np.sort(arr)
 

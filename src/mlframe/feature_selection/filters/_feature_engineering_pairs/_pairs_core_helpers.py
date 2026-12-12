@@ -23,8 +23,7 @@ from mlframe.feature_selection.filters._lazy_host_codes import shape_of
 
 
 def _short_fe_name(name, maxlen: int = 30) -> str:
-    """Truncate a (possibly long engineered) feature expression for live progress-bar
-    display, keeping head + tail so both operator and operand stay legible
+    """Truncate a (possibly long engineered) feature expression for live progress-bar display, keeping head + tail so both operator and operand stay legible
     (``mul(log(c),sin(d))`` -> ``mul(log(c..sin(d))``). Robust to non-str input."""
     try:
         s = str(name)
@@ -54,21 +53,16 @@ def _check_prospective__use_subsample(_use_subsample, _shared_idx, subsample_see
         else:
             # Polars path - row indexing returns a fresh frame; preserves zero-copy where possible.
             X = _X_full[_sample_idx]
-        # Realign per-row target encodings; recompute freqs from the subsampled
-        # class labels so MI estimates use the actual subsample distribution
-        # rather than the full-n freq table (which would bias the MI estimator
-        # toward classes that shrank under the random subset).
+        # Realign per-row target encodings; recompute freqs from the subsampled class labels so MI estimates use the actual subsample distribution rather than the full-n
+        # freq table (which would bias the MI estimator toward classes that shrank under the random subset).
         _cy = np.asarray(classes_y)
         _cy_safe = np.asarray(classes_y_safe)
         classes_y = _cy[_sample_idx]
         classes_y_safe = _cy_safe[_sample_idx]
-        # Recompute freqs from subsampled class labels. merge_vars returns
-        # freqs_y as a FLOAT proportions array (sum=1.0), not raw counts; the
-        # subsample needs the same shape. bincount gives counts -> divide by
-        # total to get proportions matching the caller's expectation.
+        # Recompute freqs from subsampled class labels. merge_vars returns freqs_y as a FLOAT proportions array (sum=1.0), not raw counts; the subsample needs the same
+        # shape. bincount gives counts -> divide by total to get proportions matching the caller's expectation.
         freqs_y = _check_prospective__total_get_proportions_matching(classes_y, freqs_y)
-        # else: leave the caller-supplied freqs_y; mi_direct handles its own
-        # validation and would crash anyway on a non-integer class table.
+        # else: leave the caller-supplied freqs_y; mi_direct handles its own validation and would crash anyway on a non-integer class table.
         if verbose:
             logger.info(
                 "check_prospective_fe_pairs: subsample_n=%d active (full_n=%d, %.1f%% sample); " "MI sweep runs on the subsample, survivor columns rebuilt at full n.",
@@ -122,9 +116,8 @@ def _check_prospective__shared_idx_none(_shared_idx, subsample_seed, fe_subsampl
     else:
         _rng_sub = np.random.default_rng(int(subsample_seed))
         if fe_subsample_stratify:
-            # Stratify on the discretised class codes (classification: balances classes; this path's
-            # ``classes_y`` is the discrete target the MI sweep scores against). is_clf=True is correct
-            # because ``classes_y`` is always discrete codes here (a continuous y is binned upstream).
+            # Stratify on the discretised class codes (classification: balances classes; this path's ``classes_y`` is the discrete target the MI sweep scores against).
+            # is_clf=True is correct because ``classes_y`` is always discrete codes here (a continuous y is binned upstream).
             from mlframe.feature_selection.filters._fe_subsample import stratified_subsample_idx
 
             _sample_idx = stratified_subsample_idx(_rng_sub, np.asarray(classes_y), int(subsample_n), is_clf=True)
@@ -136,10 +129,8 @@ def _check_prospective__shared_idx_none(_shared_idx, subsample_seed, fe_subsampl
 def _check_prospective__total_get_proportions_matching(classes_y, freqs_y):
     """Block of check_prospective_fe_pairs starting at ``if classes_y.size > 0 and classes_y.dtype.kind in ("i", "u"):``."""
     if classes_y.size > 0 and classes_y.dtype.kind in ("i", "u"):
-        # Without minlength=, a subsample that happens to
-        # drop every row of the numerically-highest class label silently under-counts freqs_y.shape[0]
-        # (k_y) by the number of missing trailing labels, skewing the MM-debias/tie-band width
-        # (fe_mm_debias_prevalence, default OFF) - use the PRE-subsample freqs_y width so k_y never
+        # Without minlength=, a subsample that happens to drop every row of the numerically-highest class label silently under-counts freqs_y.shape[0] (k_y) by the number
+        # of missing trailing labels, skewing the MM-debias/tie-band width (fe_mm_debias_prevalence, default OFF) - use the PRE-subsample freqs_y width so k_y never
         # shrinks just because a class got unlucky in the draw.
         _minlength = int(shape_of(freqs_y)[0])
         _counts = np.bincount(classes_y.astype(np.int64), minlength=_minlength)
@@ -184,11 +175,9 @@ def _check_prospective__ignored_thread_multiplication_byte(max_n_combs, X, _n_bi
                     shape=(len(X), max_n_combs * _n_binary),
                     dtype=np.float32,
                 )
-                # Cross-pair chunk width cap: the largest column count whose
-                # ``n_rows * cols * 4`` float32 buffer stays inside the overhead+worker-aware
-                # envelope (the SUM of the coexisting per-worker buffers fits the SAME 0.4
-                # global budget). One pair (``max_n_combs * _n_binary`` cols) already passed,
-                # so this is always >= one pair; we pack whole pairs up to it.
+                # Cross-pair chunk width cap: the largest column count whose ``n_rows * cols * 4`` float32 buffer stays inside the overhead+worker-aware envelope (the SUM of the
+                # coexisting per-worker buffers fits the SAME 0.4 global budget). One pair (``max_n_combs * _n_binary`` cols) already passed, so this is always >= one pair; we
+                # pack whole pairs up to it.
                 _per_row_bytes = max(1, len(X) * 4)
                 _eff_budget_bytes = _fe_effective_buffer_budget_bytes(_avail, n_workers=_n_workers)
                 if _eff_budget_bytes >= 0:
@@ -360,11 +349,9 @@ def _check_prospective__pair_res_entry_none(_pair_res_entry, res, raw_vars_pair,
         except Exception as e:  # nosec B110 - instrumentation must never break the FE search
             logger.debug("admission ledger record failed: %s", e)
     elif best_config is None:
-        # A pair that produced NO candidate at all leaves no trace otherwise: the rejection ledger only
-        # records candidates that were built and then failed a gate, so a pair whose operator search
-        # emits nothing is invisible in the fitted object and can only be found by instrumenting the
-        # search by hand. That is the exact shape behind the open FE-recovery findings in this audit -
-        # the (c,d) and (x0,x1) pairs each carry the signal, are eligible, and never appear anywhere.
+        # A pair that produced NO candidate at all leaves no trace otherwise: the rejection ledger only records candidates that were built and then failed a gate, so a
+        # pair whose operator search emits nothing is invisible in the fitted object and can only be found by instrumenting the search by hand. That is the exact shape
+        # behind the open FE-recovery findings in this audit - the (c,d) and (x0,x1) pairs each carry the signal, are eligible, and never appear anywhere.
         try:
             _barren = {
                 "gate": "pair_candidate_generation",

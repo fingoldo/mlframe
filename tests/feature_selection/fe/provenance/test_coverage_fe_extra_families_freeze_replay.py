@@ -4,14 +4,11 @@ Families: ``rare_category`` (is_rare / freq_band), ``conditional_residual``
 (NUM x NUM ``x_i - E[x_i|bin(x_j)]``), ``conditional_dispersion`` (NUM x NUM
 conditional z-score / |z| / z^2), and ``rankgauss``.
 
-The core contract pinned here is FIT==REPLAY: the value ``generate_*`` materialised at fit
-time, when rebuilt into a frozen recipe and replayed through ``apply_recipe`` against the
-SAME frame, is bit-identical. This is the canonical leakage check -- the engineered column
-is computed only from frozen fit constants (frequency lookup / quantile edges / per-bin
-(mu, sigma) / sorted fit values), and y is never read at transform (these families'
-``generate_*`` either takes no y at all or uses it only for selection, never for the
-emitted value). Held-out replay reuses the FROZEN constants (transform-before-refit), and
-unseen categories take the documented fallback.
+The core contract pinned here is FIT==REPLAY: the value ``generate_*`` materialised at fit time, when rebuilt into a frozen recipe and replayed through
+``apply_recipe`` against the SAME frame, is bit-identical. This is the canonical leakage check -- the engineered column is computed only from frozen fit
+constants (frequency lookup / quantile edges / per-bin (mu, sigma) / sorted fit values), and y is never read at transform (these families' ``generate_*`` either
+takes no y at all or uses it only for selection, never for the emitted value). Held-out replay reuses the FROZEN constants (transform-before-refit), and unseen
+categories take the documented fallback.
 """
 
 from __future__ import annotations
@@ -130,8 +127,7 @@ def test_conditional_residual_fit_equals_replay(num_frame):
 
 
 def test_conditional_residual_heldout_reuses_frozen_edges(num_frame):
-    """A held-out frame with a shifted x_j range must be digitised with the FROZEN
-    fit edges, not refit -- so a held-out row whose (x_i, bin(x_j)) match a fit row
+    """A held-out frame with a shifted x_j range must be digitised with the FROZEN fit edges, not refit -- so a held-out row whose (x_i, bin(x_j)) match a fit row
     yields the fit residual."""
     enc_df, raw = generate_conditional_residual_features(num_frame, ["x0", "x1"], n_bins=8)
     name = next(iter(raw))
@@ -144,8 +140,7 @@ def test_conditional_residual_heldout_reuses_frozen_edges(num_frame):
         bin_mean=payload["bin_mean"],
         global_mean=payload["global_mean"],
     )
-    # Take the first 10 fit rows as "held-out" -- replay must equal the fit value
-    # since the recipe is frozen and stateless in X.
+    # Take the first 10 fit rows as "held-out" -- replay must equal the fit value since the recipe is frozen and stateless in X.
     head = num_frame.iloc[:10].copy()
     replay_head = apply_recipe(rec, head)
     np.testing.assert_allclose(replay_head, enc_df[name].to_numpy()[:10], rtol=0, atol=1e-9)
@@ -182,8 +177,7 @@ def test_conditional_dispersion_fit_equals_replay(num_frame):
 
 
 def test_conditional_dispersion_kind_is_frozen(num_frame):
-    """The emission kind (absz vs z2) is frozen; replay of an absz recipe must be
-    non-negative, and a z2 recipe must equal absz**2 on the same fit constants."""
+    """The emission kind (absz vs z2) is frozen; replay of an absz recipe must be non-negative, and a z2 recipe must equal absz**2 on the same fit constants."""
     _, raw = generate_conditional_dispersion_features(
         num_frame,
         ["x0", "x2"],
@@ -243,14 +237,12 @@ def test_rankgauss_fit_equals_replay(num_frame):
             n_fit=payload["n_fit"],
         )
         replay = apply_recipe(rec, num_frame)
-        # Fit and replay use slightly different (but documented-equivalent) rank
-        # paths; on the fit frame they must agree to tight tolerance.
+        # Fit and replay use slightly different (but documented-equivalent) rank paths; on the fit frame they must agree to tight tolerance.
         np.testing.assert_allclose(replay, enc_df[name].to_numpy(), rtol=0, atol=1e-9)
 
 
 def test_rankgauss_monotone_preserves_order(num_frame):
-    """RankGauss is monotone: the replayed column must be a non-decreasing function
-    of the source values (the property that makes it MI-invariant by the DPI)."""
+    """RankGauss is monotone: the replayed column must be a non-decreasing function of the source values (the property that makes it MI-invariant by the DPI)."""
     _, raw = generate_rankgauss_features(num_frame, ["x0"])
     name, payload = next(iter(raw.items()))
     rec = build_rankgauss_recipe(

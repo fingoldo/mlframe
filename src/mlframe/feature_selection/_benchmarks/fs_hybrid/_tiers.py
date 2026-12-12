@@ -1,26 +1,22 @@
 """The four sizes a run comes in, and the estimate that says what one will cost before it is paid.
 
-A benchmark with one size is a benchmark that gets run once. The grid this suite can express is large
-enough that the full version takes days, so without smaller versions the only options are "the whole
-thing" or "nothing" -- and the repository already contains two hundred `bench_*` scripts that nobody
-runs, plus a `_results/` directory in `.gitignore`, which is what that choice looks like after a year.
+A benchmark with one size is a benchmark that gets run once. The grid this suite can express is large enough that the full version takes days, so without
+smaller versions the only options are "the whole thing" or "nothing" -- and the repository already contains two hundred `bench_*` scripts that nobody runs, plus
+a `_results/` directory in `.gitignore`, which is what that choice looks like after a year.
 
 Four tiers, each with a job the others cannot do:
 
 * **smoke** -- seconds. Two arms, two beds, one seed. It answers "does the harness still run", which is
   the question a pull request needs answered and the only one it can afford.
-* **nightly** -- hours. Every arm, every bed, three seeds. Enough to notice a regression in an
-  arm, not enough to publish.
+* **nightly** -- hours. Every arm, every bed, three seeds. Enough to notice a regression in an arm, not enough to publish.
 * **weekly** -- a day or two. Every arm, every bed, twenty seeds, which is the pre-registered floor for
   the paired test to resolve the effects this suite cares about.
 * **manual** -- whatever the caller asks for. Explicit rather than implicit, so a one-off wide run is
   visible as a one-off in the manifest instead of being mistaken for the weekly.
 
-`estimate` is what makes the choice informed. It multiplies the grid by the median per-cell cost measured
-in an earlier run and reports the predicted wall-clock BEFORE the run starts, because the alternative is
-discovering that a configuration was a two-day job forty hours into it. With no history it says so rather
-than guessing: a prediction from no data is worse than no prediction, since only one of the two gets
-believed.
+`estimate` is what makes the choice informed. It multiplies the grid by the median per-cell cost measured in an earlier run and reports the predicted wall-clock
+BEFORE the run starts, because the alternative is discovering that a configuration was a two-day job forty hours into it. With no history it says so rather than
+guessing: a prediction from no data is worse than no prediction, since only one of the two gets believed.
 """
 
 from __future__ import annotations
@@ -131,9 +127,8 @@ def _beds_naming(arms: Sequence[str]) -> Tuple[str, ...]:
 def _predictions_tier() -> Tier:
     """Build the tier that tests the section 2e forecasts for every method except the slow ones.
 
-    Derived from the registry rather than listed, because a hand-written bed list is the thing that drifts: a
-    prediction added to a bed would then never be run. Built on request, not at import, since resolving the
-    registry costs more than every other tier together and most runs never ask for this one.
+    Derived from the registry rather than listed, because a hand-written bed list is the thing that drifts: a prediction added to a bed would then never be run.
+    Built on request, not at import, since resolving the registry costs more than every other tier together and most runs never ask for this one.
     """
     from ._roster import PREREGISTERED_2E_ARMS
 
@@ -217,8 +212,7 @@ def get_tier(name: str) -> Tier:
 
     Raises:
         KeyError: On an unknown name, listing what exists. A typo'd tier that silently fell back to a
-            default would run a different experiment from the one asked for and label it with the name
-            that was asked for.
+            default would run a different experiment from the one asked for and label it with the name that was asked for.
     """
     if name in _LAZY_TIERS:
         return _LAZY_TIERS[name]()
@@ -230,10 +224,9 @@ def get_tier(name: str) -> Tier:
 def median_cell_seconds(records: Sequence[Dict[str, Any]]) -> Dict[str, float]:
     """Return ``{arm: median wall seconds}`` from an earlier run's records.
 
-    The median rather than the mean, and per ARM rather than pooled: the roster spans four orders of
-    magnitude in cost, so a pooled figure predicts nothing about a grid whose arm mix differs. Cells whose
-    timing was invalidated -- a failed memo drain -- are excluded, because a dictionary lookup is not a
-    cost and including it would make the estimate optimistic exactly where the run is slowest.
+    The median rather than the mean, and per ARM rather than pooled: the roster spans four orders of magnitude in cost, so a pooled figure predicts nothing about a
+    grid whose arm mix differs. Cells whose timing was invalidated -- a failed memo drain -- are excluded, because a dictionary lookup is not a cost and including
+    it would make the estimate optimistic exactly where the run is slowest.
     """
     by_arm: Dict[str, List[float]] = {}
     for record in records:

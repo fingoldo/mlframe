@@ -1,12 +1,10 @@
 """biz_value test for ``feature_engineering.sentinel_missing_count.add_sentinel_missing_count_feature``.
 
-The win (2nd_porto-seguro-safe-driver-prediction.md): many real datasets encode missingness as an explicit
-SENTINEL value (-1, -999, ...) rather than true NaN. mlframe's existing NaN-based row-missing-count generator
-(``feature_selection.filters._missingness_fe``) is blind to this -- it would report ZERO missing values on a
-sentinel-encoded frame, even when the sentinel count is itself a genuinely predictive signal (e.g. rows with
-more missing fields correlate with the target, a classic insurance/credit-risk pattern). This test confirms
-the sentinel-count feature recovers signal a naive NaN-based (or no) missing-count feature would miss
-entirely.
+The win (2nd_porto-seguro-safe-driver-prediction.md): many real datasets encode missingness as an explicit SENTINEL value (-1, -999, ...) rather than true NaN.
+mlframe's existing NaN-based row-missing-count generator (``feature_selection.filters._missingness_fe``) is blind to this -- it would report ZERO missing values
+on a sentinel-encoded frame, even when the sentinel count is itself a genuinely predictive signal (e.g. rows with more missing fields correlate with the target,
+a classic insurance/credit-risk pattern). This test confirms the sentinel-count feature recovers signal a naive NaN-based (or no) missing-count feature would
+miss entirely.
 """
 
 from __future__ import annotations
@@ -70,10 +68,9 @@ def test_add_sentinel_missing_count_feature_respects_column_subset():
 def _make_per_column_sentinel_dataset(n: int, seed: int):
     """Two blocks of columns with DIFFERENT sentinel codes (-1 vs -999), both target-informative.
 
-    A single global-sentinel call can only match one code at a time -- it either misses the other block
-    entirely (undercounting missingness, weaker signal) or, if the global sentinel happens to also be a
-    legitimate value in the other block, silently corrupts that block's counts. Per-column sentinels resolve
-    both blocks correctly in one call.
+    A single global-sentinel call can only match one code at a time -- it either misses the other block entirely (undercounting missingness, weaker signal) or, if
+    the global sentinel happens to also be a legitimate value in the other block, silently corrupts that block's counts. Per-column sentinels resolve both blocks
+    correctly in one call.
     """
     rng = np.random.default_rng(seed)
     y = rng.integers(0, 2, n)

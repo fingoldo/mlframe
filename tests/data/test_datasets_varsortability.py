@@ -1,20 +1,15 @@
 """The tripwire: an unsupervised control must not be able to recover any bed's answer key.
 
-Sorting columns by their raw variance never looks at the target. In an additively generated structural
-causal model it nonetheless recovers the causal order, because variance accumulates with depth in
-topological order (Reisach, Seiler and Drton, NeurIPS 2021, "Beware of the Simulated DAG"). A generator
-that leaves this channel open produces beds where every method appears to succeed and the success is an
-artefact of how the data was drawn.
+Sorting columns by their raw variance never looks at the target. In an additively generated structural causal model it nonetheless recovers the causal order,
+because variance accumulates with depth in topological order (Reisach, Seiler and Drton, NeurIPS 2021, "Beware of the Simulated DAG"). A generator that leaves
+this channel open produces beds where every method appears to succeed and the success is an artefact of how the data was drawn.
 
-The generator standardises every column to unit variance to close the channel. This is the check that it
-stayed closed -- across every registered bed, not just the ones anyone remembered to look at. A bed where
-the control wins is a broken bed, and the failure names it.
+The generator standardises every column to unit variance to close the channel. This is the check that it stayed closed -- across every registered bed, not just
+the ones anyone remembered to look at. A bed where the control wins is a broken bed, and the failure names it.
 
-A bed may declare an exemption in the registry, with a reason, when its unequal scales are part of a
-published design rather than an accident. No bed currently needs one, and the exemptions that were
-registered on that assumption did not survive measurement. Declared exemptions are checked too: one that
-turns out to be unnecessary is a claim nobody verified, and it would quietly widen the hole for the next
-bed that copies it.
+A bed may declare an exemption in the registry, with a reason, when its unequal scales are part of a published design rather than an accident. No bed currently
+needs one, and the exemptions that were registered on that assumption did not survive measurement. Declared exemptions are checked too: one that turns out to be
+unnecessary is a claim nobody verified, and it would quietly widen the hole for the next bed that copies it.
 """
 
 from __future__ import annotations
@@ -68,10 +63,9 @@ def _recovery_at(name: str, seed: int) -> Tuple[float, float]:
 def _variance_recovery(name: str) -> Tuple[float, float]:
     """Return ``(mean_recovered_share, base_rate)`` for ranking a bed's columns by raw variance.
 
-    The control takes the top ``k`` columns by variance, where ``k`` is the size of the bed's declared
-    answer key, and reports what share of that key it captured. The base rate is what the same-sized random
-    selection would capture, so the two are directly comparable. Averaged over seeds, because a single draw
-    of a bed whose columns all carry unit variance is a coin toss rather than a measurement.
+    The control takes the top ``k`` columns by variance, where ``k`` is the size of the bed's declared answer key, and reports what share of that key it captured.
+    The base rate is what the same-sized random selection would capture, so the two are directly comparable. Averaged over seeds, because a single draw of a bed
+    whose columns all carry unit variance is a coin toss rather than a measurement.
     """
     measured = [_recovery_at(name, seed) for seed in SEEDS]
     return float(np.mean([pair[0] for pair in measured])), float(np.mean([pair[1] for pair in measured]))
@@ -88,11 +82,10 @@ def test_variance_sorting_does_not_recover_the_answer_key(name: str) -> None:
 def test_declared_varsortable_beds_really_are_varsortable() -> None:
     """An exemption nobody verified is a hole the next bed copies without needing a reason of its own.
 
-    No bed currently needs one, which was itself a measured correction: Friedman's second and third
-    functions were registered as exempt on the assumption that their published four-orders-of-magnitude
-    range imbalance would leak the answer key through column scale. It does not, because their probes are
-    drawn over the same wide range as their informative columns -- variance sorting there recovers 0.25 of
-    the key against a 0.40 base rate, which is WORSE than chance. The exemptions were withdrawn.
+    No bed currently needs one, which was itself a measured correction: Friedman's second and third functions were registered as exempt on the assumption that their
+    published four-orders-of-magnitude range imbalance would leak the answer key through column scale. It does not, because their probes are drawn over the same
+    wide range as their informative columns -- variance sorting there recovers 0.25 of the key against a 0.40 base rate, which is WORSE than chance. The exemptions
+    were withdrawn.
     """
     declared = [scenario.name for scenario in scenario_registry.SCENARIOS if scenario.varsortable]
 

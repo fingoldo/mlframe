@@ -18,10 +18,8 @@ from ..targets import (
 logger = logging.getLogger(__name__)
 
 
-# Re-export the lib-level helper under the legacy name so the test suite (and any
-# external callers of the now-private symbol introduced in commit 9a1855e) keeps
-# working unchanged. The canonical home is now ``target_temporal_audit`` (one
-# level up) so the public ``RegimeAuditResult.segment_mask`` / ``_pick_granularity``
+# Re-export the lib-level helper under the legacy name so the test suite (and any external callers of the now-private symbol introduced in commit 9a1855e) keeps
+# working unchanged. The canonical home is now ``target_temporal_audit`` (one level up) so the public ``RegimeAuditResult.segment_mask`` / ``_pick_granularity``
 # can use the same helper without an upward import.
 _coerce_timestamps_for_audit = _coerce_timestamps_for_audit_lib
 
@@ -106,23 +104,16 @@ def run_temporal_audit_batch(
 
         if _audit_targets_spec:
             _ts_arr = np.asarray(_audit_ts_values)
-            # Route to the polars multi-target single-pass aggregation path
-            # (~5x faster on N>1 targets at >1M rows per target_temporal_audit
-            # module docstring). audit_targets_over_time only takes that path
-            # when ``isinstance(df, pl.DataFrame)``. Numeric timestamps are
-            # pre-coerced via pd.to_datetime so the polars Datetime semantics
-            # match the pandas fallback (pandas interprets bare int64 as ns
-            # since the unix epoch).
+            # Route to the polars multi-target single-pass aggregation path (~5x faster on N>1 targets at >1M rows per target_temporal_audit module docstring).
+            # audit_targets_over_time only takes that path when ``isinstance(df, pl.DataFrame)``. Numeric timestamps are pre-coerced via pd.to_datetime so the polars Datetime
+            # semantics match the pandas fallback (pandas interprets bare int64 as ns since the unix epoch).
             try:
                 import polars as _pl
-                # Coerce numeric timestamps to a usable datetime array, with auto-detected unit.
-                # pandas pd.to_datetime() interprets bare int64 as NANOSECONDS since the unix epoch
-                # by default; for the very common case of epoch-seconds input this collapses every
-                # row into the first nanosecond after epoch, producing a one-bin audit with no
+                # Coerce numeric timestamps to a usable datetime array, with auto-detected unit. pandas pd.to_datetime() interprets bare int64 as NANOSECONDS since the unix epoch
+                # by default; for the very common case of epoch-seconds input this collapses every row into the first nanosecond after epoch, producing a one-bin audit with no
                 # change-point coverage. Caller can override via
                 # behavior_config.target_temporal_audit_unit ('s' / 'ms' / 'us' / 'ns');
-                # otherwise we try each unit and pick the COARSEST one that yields a fully-in-range
-                # [1970, 2200] result (coarsest = widest span = highest audit resolution).
+                # otherwise we try each unit and pick the COARSEST one that yields a fully-in-range [1970, 2200] result (coarsest = widest span = highest audit resolution).
                 _override_unit = getattr(behavior_config, "target_temporal_audit_unit", None) if behavior_config is not None else None
                 _ts_for_pl = _coerce_timestamps_for_audit(_ts_arr, explicit_unit=_override_unit)
                 _batch_input = _pl.DataFrame(
@@ -132,8 +123,7 @@ def run_temporal_audit_batch(
                     }
                 )
             except ImportError:
-                # Same coercion as the polars path: building the audit frame from raw int64
-                # timestamps lets pandas interpret them as nanoseconds-since-epoch, collapsing
+                # Same coercion as the polars path: building the audit frame from raw int64 timestamps lets pandas interpret them as nanoseconds-since-epoch, collapsing
                 # epoch-seconds input into a single bin (no change-point coverage).
                 _override_unit = getattr(behavior_config, "target_temporal_audit_unit", None) if behavior_config is not None else None
                 _ts_for_pd = _coerce_timestamps_for_audit(_ts_arr, explicit_unit=_override_unit)

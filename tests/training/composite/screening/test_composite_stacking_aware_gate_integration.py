@@ -3,11 +3,8 @@ build phase when ``stacking_aware_gate_enabled=True``.
 
 Locks:
 - Gate is invoked only when the strategy is linear_stack / nnls_stack.
-- Gate filters components whose NNLS weight on the honest OOF holdout
-  matrix falls below ``stacking_aware_gate_min_weight``.
-- A direct unit test on the gate itself fires when stacker improvement
-  is below threshold (the gate's contract: drop components with weight <
-  min_weight).
+- Gate filters components whose NNLS weight on the honest OOF holdout matrix falls below ``stacking_aware_gate_min_weight``.
+- A direct unit test on the gate itself fires when stacker improvement is below threshold (the gate's contract: drop components with weight < min_weight).
 - Gate respects the >= 2 survivor floor so the stacker still has work.
 """
 
@@ -45,8 +42,7 @@ class TestStackingAwareGateContract:
         assert "p_aux" in survivors
 
     def test_low_min_weight_keeps_more(self) -> None:
-        """When ``min_weight`` is low enough, all predictors survive --
-        evidence that the threshold actually gates."""
+        """When ``min_weight`` is low enough, all predictors survive -- evidence that the threshold actually gates."""
         preds, y = _build_payload(noise_on_garbage=1.0)
         few, _ = stacking_aware_gate(preds, y, min_weight=0.30)
         many, _ = stacking_aware_gate(preds, y, min_weight=0.001)
@@ -56,9 +52,7 @@ class TestStackingAwareGateContract:
 class TestEnsembleBuildWiring:
     """Groups tests covering ensemble build wiring."""
     def test_config_flag_exists_and_defaults_off(self) -> None:
-        """``stacking_aware_gate_enabled`` must be wired into the
-        CompositeTargetDiscoveryConfig with a False default so existing
-        runs are unaffected."""
+        """``stacking_aware_gate_enabled`` must be wired into the CompositeTargetDiscoveryConfig with a False default so existing runs are unaffected."""
         from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
         cfg = CompositeTargetDiscoveryConfig()
@@ -76,11 +70,8 @@ class TestEnsembleBuildWiring:
         assert cfg.composite_feature_stacking_enabled is False
 
     def test_phase_composite_post_imports_stacking_aware_gate(self) -> None:
-        """The phase module must be reachable AND import stacking_aware_gate
-        without error -- prevents the dead-import regression that motivated
-        the wiring."""
-        # Behavioural import: actually call the gate via the public surface
-        # the phase module reaches for.
+        """The phase module must be reachable AND import stacking_aware_gate without error -- prevents the dead-import regression that motivated the wiring."""
+        # Behavioural import: actually call the gate via the public surface the phase module reaches for.
         from mlframe.training.composite.ensemble.stacking import stacking_aware_gate as g
 
         preds, y = _build_payload(noise_on_garbage=0.5)
@@ -90,10 +81,8 @@ class TestEnsembleBuildWiring:
 
 
 class TestGateFiresOnLowImprovement:
-    """Gate fires (drops the predictor) when the stacker improvement from
-    that predictor is below the min_weight threshold. The NNLS weight is
-    the natural ``improvement signal`` here: a near-zero weight means the
-    component adds nothing the others can't recover."""
+    """Gate fires (drops the predictor) when the stacker improvement from that predictor is below the min_weight threshold. The NNLS weight is the natural
+    ``improvement signal`` here: a near-zero weight means the component adds nothing the others can't recover."""
 
     def test_near_redundant_component_dropped_at_high_threshold(self) -> None:
         """Near redundant component dropped at high threshold."""
@@ -113,15 +102,12 @@ class TestGateFiresOnLowImprovement:
         )
         # p2's NNLS weight should be < 0.4 -> dropped at this threshold.
         assert "p1" in survivors_strict
-        # p2 might not always be filtered depending on regression coefficients,
-        # but the gate's contract: ``any w < 0.4 must be excluded`` is honored.
+        # p2 might not always be filtered depending on regression coefficients, but the gate's contract: ``any w < 0.4 must be excluded`` is honored.
         assert weights_strict, "the strict gate returned no weights to check"
         for n_w, w_val in weights_strict.items():
             if n_w in survivors_strict:
-                # Survivors normalise to sum 1 over survivors; either way the
-                # raw fraction must clear the threshold pre-normalisation in
-                # spirit (post-normalisation we just check >= min_weight on
-                # the survivors' RAW weights via the per-name weights dict).
+                # Survivors normalise to sum 1 over survivors; either way the raw fraction must clear the threshold pre-normalisation in spirit (post-normalisation we just check
+                # >= min_weight on the survivors' RAW weights via the per-name weights dict).
                 continue
             # Non-survivors must have raw weight strictly below min_weight.
             assert w_val < 0.40, f"non-survivor {n_w} has weight {w_val} >= min_weight 0.4"

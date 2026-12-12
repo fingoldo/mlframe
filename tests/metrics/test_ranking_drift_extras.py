@@ -131,8 +131,7 @@ def test_js_pre_binned_matches_scipy():
 
     p = np.array([0.1, 0.4, 0.5])
     q = np.array([0.4, 0.1, 0.5])
-    # scipy returns the JS DISTANCE (sqrt of divergence in bit-units);
-    # we return the divergence in nat-units (natural log). Convert:
+    # scipy returns the JS DISTANCE (sqrt of divergence in bit-units); we return the divergence in nat-units (natural log). Convert:
     js_scipy = jensenshannon(p, q, base=np.e) ** 2
     js_ours = js_divergence(q, p, pre_binned=True)
     assert js_ours == pytest.approx(js_scipy, abs=1e-10)

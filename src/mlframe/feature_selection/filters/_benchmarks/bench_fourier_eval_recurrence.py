@@ -1,22 +1,14 @@
-"""Bench + identity for _fourier_eval_njit: replace the per-harmonic
-math.sin/math.cos calls (2*K transcendentals per sample) with the
-angle-addition (Chebyshev) recurrence (2 transcendentals + O(K) mults
-per sample).
+"""Bench + identity for _fourier_eval_njit: replace the per-harmonic math.sin/math.cos calls (2*K transcendentals per sample) with the angle-addition (Chebyshev)
+recurrence (2 transcendentals + O(K) mults per sample).
 
-_fourier_eval_njit is the Fourier-basis eval kernel used by the pair-FE
-optimiser (CMA-ES candidate scoring) and the engineered-recipe replay
-path. It evaluates ``sum_k a_k*sin(2*pi*k*z) + b_k*cos(2*pi*k*z)``,
-k=1..K. The OLD form called math.sin + math.cos K times per sample;
-the NEW form computes sin/cos of the base angle 2*pi*z once and steps
-the harmonics via
-  sin(k*a) = sin((k-1)*a)*cos(a) + cos((k-1)*a)*sin(a)
-  cos(k*a) = cos((k-1)*a)*cos(a) - sin((k-1)*a)*sin(a)
+_fourier_eval_njit is the Fourier-basis eval kernel used by the pair-FE optimiser (CMA-ES candidate scoring) and the engineered-recipe replay path. It evaluates
+``sum_k a_k*sin(2*pi*k*z) + b_k*cos(2*pi*k*z)``, k=1..K. The OLD form called math.sin + math.cos K times per sample; the NEW form computes sin/cos of the base
+angle 2*pi*z once and steps the harmonics via
+  sin(k*a) = sin((k-1)*a)*cos(a) + cos((k-1)*a)*sin(a) cos(k*a) = cos((k-1)*a)*cos(a) - sin((k-1)*a)*sin(a)
 
-Numerical equivalence: ~1 ULP (max-abs-diff ~1e-15 across K=3,5,8),
-far below any selection-altering threshold; fastmath is already on for
-this kernel so strict IEEE bit-identity was never the contract. Per the
-FE selection-equivalence bar (CLAUDE.md), a ~1e-15 reduction-order
-delta cannot move which feature is selected.
+Numerical equivalence: ~1 ULP (max-abs-diff ~1e-15 across K=3,5,8), far below any selection-altering threshold; fastmath is already on for this kernel so strict
+IEEE bit-identity was never the contract. Per the FE selection-equivalence bar (CLAUDE.md), a ~1e-15 reduction-order delta cannot move which feature is
+selected.
 
 Measured (this box, py 3.14.3, CUDA off, best-of-20):
   n=2000  K=3 +164%  K=5 +310%  K=8 +534%

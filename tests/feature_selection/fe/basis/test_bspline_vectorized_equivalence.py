@@ -1,8 +1,7 @@
-"""Wave 11 (Category 3) H1: ``_bspline_basis_values`` was rewritten from a raw per-point Python loop
-(Cox-de Boor recursion re-derived per point, with an inner degree/knot-span scan) to a fully vectorised
-recursion mirroring the GPU-resident twin ``_extra_basis_resident.py::_bspline_col_gpu``. Pins the new
-vectorised implementation against a frozen copy of the pre-fix per-point loop across random knot/degree/
-column configurations, including edge cases (constant column, all-boundary values).
+"""Wave 11 (Category 3) H1: ``_bspline_basis_values`` was rewritten from a raw per-point Python loop (Cox-de Boor recursion re-derived per point, with an inner
+degree/knot-span scan) to a fully vectorised recursion mirroring the GPU-resident twin ``_extra_basis_resident.py::_bspline_col_gpu``. Pins the new vectorised
+implementation against a frozen copy of the pre-fix per-point loop across random knot/degree/ column configurations, including edge cases (constant column,
+all-boundary values).
 """
 
 from __future__ import annotations

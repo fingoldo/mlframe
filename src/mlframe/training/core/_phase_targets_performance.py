@@ -1,8 +1,7 @@
 """Render the per-run targets quality frame at suite end and stash it on the metadata.
 
-The suite already prints a per-target verdict against the dummy baselines. What it never produced is the
-one table you need to compare two RUNS of it -- every target of every kind side by side, in a stable order,
-with the metrics each one reports. That is what lands in ``metadata["targets_performance"]`` here, so a
+The suite already prints a per-target verdict against the dummy baselines. What it never produced is the one table you need to compare two RUNS of it -- every
+target of every kind side by side, in a stable order, with the metrics each one reports. That is what lands in ``metadata["targets_performance"]`` here, so a
 caller can diff two runs that differ only in their features or hyperparameters with
 :func:`mlframe.training.targets_performance.compare_targets_performance`.
 
@@ -74,10 +73,8 @@ def render_targets_performance(
             # Only the aggregate row, or not even that: nothing was trained that carries metrics, and an
             # empty table in the log reads as a failure rather than as "there was nothing to show".
             #
-            # The key is NOT written in that case. A caller that ran no targets gets its metadata back
-            # exactly as it passed it in -- which several callers rely on, and one contract test asserts
-            # outright -- and "the key is absent" reads the same as "there was nothing to report" without
-            # putting an empty frame in front of anyone.
+            # The key is NOT written in that case. A caller that ran no targets gets its metadata back exactly as it passed it in -- which several callers rely on, and one
+            # contract test asserts outright -- and "the key is absent" reads the same as "there was nothing to report" without putting an empty frame in front of anyone.
             logger.debug("targets performance frame is empty for split %r; nothing to render", chosen)
             return
 

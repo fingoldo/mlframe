@@ -3,22 +3,18 @@
 Downstream score answers whether a selection was useful. It does not answer either of the questions a
 practitioner asks next, and the two are independent of it and of each other:
 
-* **Stability.** Re-run the arm on a fresh draw from the same generating process: does it choose the same
-  columns? An arm whose selection turns over completely between seeds may still score well on average while
-  being useless as an explanation, and the instability is invisible in a mean.
-* **Support recovery.** On a bed with declared truth, did it choose the columns that actually drive the
-  target? An arm can score well by picking correlated proxies and badly by picking the causes, so this is
-  reported beside the score and never in place of it.
+* **Stability.** Re-run the arm on a fresh draw from the same generating process: does it choose the same columns? An arm whose selection turns over completely
+  between seeds may still score well on average while being useless as an explanation, and the instability is invisible in a mean.
+* **Support recovery.** On a bed with declared truth, did it choose the columns that actually drive the target? An arm can score well by picking correlated
+  proxies and badly by picking the causes, so this is reported beside the score and never in place of it.
 
-Stability uses the Nogueira-Brown index, not mean pairwise Jaccard. The reason is not taste: the index is
-corrected for the selection size, so a method that selects 200 of 500 columns at random scores ~0 instead of
-the ~0.4 that pairwise Jaccard would report and a reader would mistake for structure. It also has a known
-null distribution, which turns "A is more stable than B" from an impression into a testable statement.
+Stability uses the Nogueira-Brown index, not mean pairwise Jaccard. The reason is not taste: the index is corrected for the selection size, so a method that
+selects 200 of 500 columns at random scores ~0 instead of the ~0.4 that pairwise Jaccard would report and a reader would mistake for structure. It also has a
+known null distribution, which turns "A is more stable than B" from an impression into a testable statement.
 
-Both are computed from the selections the runner persists per cell. A cell that recorded no selection is
-reported as such rather than being treated as an empty one: the difference between "this arm selected
-nothing" and "nobody wrote down what it selected" is exactly the sort of collapse this benchmark's
-meta-tests exist to prevent.
+Both are computed from the selections the runner persists per cell. A cell that recorded no selection is reported as such rather than being treated as an empty
+one: the difference between "this arm selected nothing" and "nobody wrote down what it selected" is exactly the sort of collapse this benchmark's meta-tests
+exist to prevent.
 """
 
 from __future__ import annotations
@@ -77,9 +73,8 @@ class RecoveryResult:
 def selection_sets(records: Iterable[Dict[str, Any]], arm: str, scenario: str, k_label: str) -> List[SelectionSet]:
     """Return the stored selections for one (arm, scenario, K), one per dataset seed.
 
-    Cells whose selection was not stored -- an arm with no ranking, the all-features null, or a selection
-    too wide for the runner's storage cap -- are skipped here and counted by the caller through `n_sets`,
-    never silently folded in as empty selections.
+    Cells whose selection was not stored -- an arm with no ranking, the all-features null, or a selection too wide for the runner's storage cap -- are skipped here
+    and counted by the caller through `n_sets`, never silently folded in as empty selections.
     """
     # Repeated cv_seed selections on the same data are not independent draws: keep one per dataset seed, the lowest cv_seed, so n_sets and phi count datasets (12-F15).
     chosen: Dict[int, Tuple[int, SelectionSet]] = {}
@@ -100,10 +95,9 @@ def selection_sets(records: Iterable[Dict[str, Any]], arm: str, scenario: str, k
 def nogueira_stability(sets: Sequence[SelectionSet], n_features: Optional[int] = None) -> StabilityResult:
     """Return the Nogueira-Brown stability index over selections drawn from the same process.
 
-    The index is ``1 - mean_f(s_f^2) / (kbar/d * (1 - kbar/d))``, where ``s_f^2`` is the unbiased variance of
-    feature ``f``'s selection indicator across the sets and ``kbar`` the mean selection size. It is 1 for
-    identical selections and 0 in expectation for independent selections of the same size -- the
-    size-correction pairwise Jaccard lacks.
+    The index is ``1 - mean_f(s_f^2) / (kbar/d * (1 - kbar/d))``, where ``s_f^2`` is the unbiased variance of feature ``f``'s selection indicator across the sets
+    and ``kbar`` the mean selection size. It is 1 for identical selections and 0 in expectation for independent selections of the same size -- the size-correction
+    pairwise Jaccard lacks.
 
     ``n_features`` defaults to the number of distinct columns seen. That is a floor, not the true
     dimensionality: columns no run ever selected are invisible here, which biases the denominator and, with

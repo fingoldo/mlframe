@@ -1,7 +1,6 @@
 """Wave 13 (4): _pairwise_modular_fe.py escalate_modulus/cheap_modular_scan dedup.
 
-  * escalate_modulus reuses the c_arr ModularHit already carries from cheap_modular_scan instead of
-    rebuilding it via _combine.
+  * escalate_modulus reuses the c_arr ModularHit already carries from cheap_modular_scan instead of rebuilding it via _combine.
   * cheap_modular_scan(..., _cols_prefiltered=True) skips the redundant _is_integer_col re-scan when
     the caller (hybrid_pairwise_modular_fe_with_recipes) already ran the identical filter.
 
@@ -28,8 +27,7 @@ def _build_modular_fixture(n=2000, seed=0):
 
 
 def test_escalate_modulus_reuses_hit_c_arr():
-    """escalate_modulus must return the SAME (best_m, best_mi) whether or not hit.c_arr is populated,
-    and must NOT call _combine when c_arr is available."""
+    """escalate_modulus must return the SAME (best_m, best_mi) whether or not hit.c_arr is populated, and must NOT call _combine when c_arr is available."""
     from mlframe.feature_selection.filters._pairwise_modular_fe import (
         cheap_modular_scan,
         escalate_modulus,

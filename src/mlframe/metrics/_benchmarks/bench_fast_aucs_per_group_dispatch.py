@@ -1,17 +1,12 @@
-"""Bench + identity check for routing the public ``fast_aucs_per_group`` to the
-presort + boundary-walk twin ``fast_aucs_per_group_optimized``.
+"""Bench + identity check for routing the public ``fast_aucs_per_group`` to the presort + boundary-walk twin ``fast_aucs_per_group_optimized``.
 
-The naive public path does ``group_ids == group_id`` masking + an argsort per group
-inside a Python loop over ``np.unique(group_ids)`` -- O(n * G). The optimized twin
-filters doomed (single-sample / single-class) groups up front, then runs ONE numba
-boundary-walk over presorted data -- effectively O(n log n).
+The naive public path does ``group_ids == group_id`` masking + an argsort per group inside a Python loop over ``np.unique(group_ids)`` -- O(n * G). The
+optimized twin filters doomed (single-sample / single-class) groups up front, then runs ONE numba boundary-walk over presorted data -- effectively O(n log n).
 
 Identity: for every VALID group (>=2 samples AND both classes present) the two paths
-compute the SAME (roc_auc, pr_auc) -- the inner kernel is the same scan. They differ
-ONLY on degenerate groups: the naive path emits (0.0, 0.0) for single-sample groups
-(a documented silent bug -- AUC is undefined there), while the optimized twin emits
-(nan, nan). Routing to the twin therefore also flips that degenerate output to the
-corrected NaN. This bench asserts valid-group AUC equality and reports the timing.
+compute the SAME (roc_auc, pr_auc) -- the inner kernel is the same scan. They differ ONLY on degenerate groups: the naive path emits (0.0, 0.0) for
+single-sample groups (a documented silent bug -- AUC is undefined there), while the optimized twin emits (nan, nan). Routing to the twin therefore also flips
+that degenerate output to the corrected NaN. This bench asserts valid-group AUC equality and reports the timing.
 
 Run: python src/mlframe/metrics/_benchmarks/bench_fast_aucs_per_group_dispatch.py
 """

@@ -1,7 +1,6 @@
-"""Regression test for fuzz c0103: MultiOutputClassifier.predict_proba (a Python list of per-label
-(N, 2) arrays) getting silently np.asarray()-stacked into (n_labels, N, 2) by _predict_with_fallback,
-which downstream code (_canonical_predict_proba_shape) couldn't recognise as the list form and crashed
-with "unsupported probs shape (n_labels, N, 2)".
+"""Regression test for fuzz c0103: MultiOutputClassifier.predict_proba (a Python list of per-label (N, 2) arrays) getting silently np.asarray()-stacked into
+(n_labels, N, 2) by _predict_with_fallback, which downstream code (_canonical_predict_proba_shape) couldn't recognise as the list form and crashed with
+"unsupported probs shape (n_labels, N, 2)".
 """
 
 import numpy as np

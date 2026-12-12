@@ -1,10 +1,8 @@
 """Microbench (CPX25-A): mixed-radix cell-id decode in slice_finder.find_weak_slices.
 
-The OLD code (slice_finder.py ~289-295) decodes each valid+degraded cell id back to its
-per-feature bins with a Python loop over the combo arity, inside a Python loop over the cell
-ids -- for every combo. The NEW path decodes the whole batch of cell ids for a combo at once
-with vectorized floor-div / mod against the stride vector (the np.unravel_index arithmetic),
-which is trivially bit-identical (pure integer index arithmetic, same formula).
+The OLD code (slice_finder.py ~289-295) decodes each valid+degraded cell id back to its per-feature bins with a Python loop over the combo arity, inside a
+Python loop over the cell ids -- for every combo. The NEW path decodes the whole batch of cell ids for a combo at once with vectorized floor-div / mod against
+the stride vector (the np.unravel_index arithmetic), which is trivially bit-identical (pure integer index arithmetic, same formula).
 
 Run:  python src/mlframe/reporting/charts/_benchmarks/bench_slice_decode_broadcast.py
 """
@@ -53,8 +51,7 @@ def _make_case(rng, arity, nbins, n_cells_decoded):
 
 def bench():
     rng = np.random.default_rng(0)
-    # Realistic: thousands of combos, each emitting a handful..dozens of degraded cells to decode.
-    # We aggregate the decode work across all combos in one search.
+    # Realistic: thousands of combos, each emitting a handful..dozens of degraded cells to decode. We aggregate the decode work across all combos in one search.
     configs = [
         ("arity2 nbins10  3000 combos x 8 cells", 2, 10, 3000 * 8),
         ("arity3 nbins8   2000 combos x 12 cells", 3, 8, 2000 * 12),
@@ -69,8 +66,7 @@ def bench():
         ok = np.array_equal(np.asarray(old, dtype=np.int64), new)
         assert ok, f"identity FAIL {label}"  # nosec B101 - internal invariant check in src/mlframe/reporting/charts/_benchmarks, not reachable with untrusted input
 
-        # We bench per-combo batches (decode is called once per combo with that combo's cell_ids).
-        # Simulate by splitting total into batches matching the config.
+        # We bench per-combo batches (decode is called once per combo with that combo's cell_ids). Simulate by splitting total into batches matching the config.
         n_combos = {2: 3000, 3: 2000}[arity] if "3000" in label or "2000" in label else 5000
         if "5000" in label:
             n_combos = 5000

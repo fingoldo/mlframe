@@ -3,9 +3,7 @@
 Background. Production log (2026-05-17 TVT run) showed:
 
     [TVT-linres-TVT_prev] _TTRWithEvalSetScaling y-scale metrics:
-        TRAIN=RMSE_y:3.25 MAE_y:3.24 R2_y:1.0000
-        VAL=RMSE_y:3.24 MAE_y:3.23 R2_y:1.0000
-        TEST=RMSE_y:3.23 MAE_y:3.22 R2_y:1.0000
+        TRAIN=RMSE_y:3.25 MAE_y:3.24 R2_y:1.0000 VAL=RMSE_y:3.24 MAE_y:3.23 R2_y:1.0000 TEST=RMSE_y:3.23 MAE_y:3.22 R2_y:1.0000
 
 but the same MLP on T-scale (before wrapping) reported MAE=9.17 RMSE=12.44 R2=-0.15. These two MAE numbers MUST agree for an invertible additive transform like ``linear_residual`` (y = T + alpha*base + beta -> error_y = error_T). The 3x discrepancy + suspicious R^2=1.0000 + identical TRAIN ≈ VAL ≈ TEST is the symptom we want to pin.
 

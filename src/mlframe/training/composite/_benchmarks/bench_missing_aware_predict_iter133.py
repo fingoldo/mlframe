@@ -1,21 +1,18 @@
 """iter133 bench — MissingAwareComposite fit/predict @10M (measured REJECT).
 
 Surveys ``MissingAwareComposite`` (training/composite/missing.py) as a fresh full-n component:
-its fit + predict both impute a NaN base column over n rows, so the question is whether any
-plain-python / redundant-numpy work moves the e2e wall at 10M.
+its fit + predict both impute a NaN base column over n rows, so the question is whether any plain-python / redundant-numpy work moves the e2e wall at 10M.
 
 Findings (this hardware, store py3.14, single thread):
-- The predict frame's own tottime is dominated by *fundamental* numpy ops: ``~np.isfinite(base)``
-  (one full-n pass), the mandatory ``base.copy()`` inside ``_impute_inplace_safe`` (we must not
-  mutate the caller's column), and the ``pred[...].copy()`` before the masked offset writes.
+- The predict frame's own tottime is dominated by *fundamental* numpy ops: ``~np.isfinite(base)`` (one full-n pass), the mandatory ``base.copy()`` inside
+  ``_impute_inplace_safe`` (we must not mutate the caller's column), and the ``pred[...].copy()`` before the masked offset writes.
 - The one structural redundancy — ``predict`` calls ``_extract_base`` (line 263) and then
   ``_impute_inplace_safe`` re-extracts the SAME column (line 134) — costs ~0us, because a polars
   float64 column -> numpy is ZERO-COPY (``to_numpy()`` + ``astype(copy=False)`` no-op). Measured:
     extract_base median ~0.002 ms   (zero-copy)
     base.copy()      median ~15.7 ms (unavoidable; we own the mutation)
-  So eliminating the redundant extract saves nothing measurable; the cost is the copy, which is
-  required for correctness. (For a pandas non-float64 base the re-extract WOULD cost an astype, but
-  that is dwarfed by the same mandatory copy, and the prod carrier is polars float64.)
+  So eliminating the redundant extract saves nothing measurable; the cost is the copy, which is required for correctness. (For a pandas non-float64 base the
+  re-extract WOULD cost an astype, but that is dwarfed by the same mandatory copy, and the prod carrier is polars float64.)
 
 Verdict: REJECT — no clean, measurable e2e win. All costs are mandatory vectorized numpy.
 

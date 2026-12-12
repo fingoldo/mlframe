@@ -6,16 +6,13 @@
           changed which groups shrink). Each test below FAILS on the pre-fix
           (no ``base_vars``) logic.
 - **T10** Monotonic-residual auto-knot cap must be driven by base *distinctness*
-          (``n_unique``), NOT a ``n_unique // 200`` row-count proxy that starved
-          continuous mid-/small-n bases (600 distinct continuous values used to
-          collapse to 3 knots).
+          (``n_unique``), NOT a ``n_unique // 200`` row-count proxy that starved continuous mid-/small-n bases (600 distinct continuous values used to collapse to 3
+          knots).
 - **T11** ``_rolling_median`` bottleneck fast path must be BIT-IDENTICAL to the
-          pandas ``rolling(center=True, min_periods=1).median()`` reference for
-          all ``k`` (even & odd) and at the boundaries (the historic ``k//2``
-          shift was off-by-one for even ``k`` and the tail was constant-filled).
+          pandas ``rolling(center=True, min_periods=1).median()`` reference for all ``k`` (even & odd) and at the boundaries (the historic ``k//2`` shift was off-by-one
+          for even ``k`` and the tail was constant-filled).
 
-Per CLAUDE.md these are real bugs: the tests are written to fail on the
-pre-fix code and pass on the corrected code, never to mask via guards.
+Per CLAUDE.md these are real bugs: the tests are written to fail on the pre-fix code and pass on the corrected code, never to mask via guards.
 """
 
 from __future__ import annotations
@@ -35,11 +32,9 @@ warnings.filterwarnings("ignore")
 
 def test_t7_js_factor_is_scale_invariant_in_base_unit():
     """REGRESSION (T7): the JS shrinkage factor for OLS *slopes* must not
-    depend on the unit of ``base``. Rescaling ``base`` by ``s`` scales each
-    ``alpha_g`` by ``1/s`` and ``Var(base_g)`` by ``s**2``; with the correct
-    proxy ``Var(alpha_g) = sigma2 / (n_g * Var(base_g))`` these cancel so ``c``
-    is unchanged. The pre-fix ``sigma2 / n_g`` proxy (dropping ``Var(base_g)``)
-    swings ``c`` from ~0 to 1.0 across scales -- which this asserts against."""
+    depend on the unit of ``base``. Rescaling ``base`` by ``s`` scales each ``alpha_g`` by ``1/s`` and ``Var(base_g)`` by ``s**2``; with the correct proxy
+    ``Var(alpha_g) = sigma2 / (n_g * Var(base_g))`` these cancel so ``c`` is unchanged. The pre-fix ``sigma2 / n_g`` proxy (dropping ``Var(base_g)``) swings ``c``
+    from ~0 to 1.0 across scales -- which this asserts against."""
     from mlframe.training.composite.transforms.nonlinear import (
         _james_stein_shrinkage_factor as js,
     )
@@ -61,17 +56,15 @@ def test_t7_js_factor_is_scale_invariant_in_base_unit():
     # All scales must yield the SAME shrinkage factor (scale-invariance).
     assert max(cs) - min(cs) < 1e-9, f"JS factor must be scale-invariant when base_vars supplied; got {cs}"
 
-    # And it must DIFFER from the unit-dependent legacy proxy on a rescaled
-    # unit -- proving the fix is the base_vars term, not a no-op.
+    # And it must DIFFER from the unit-dependent legacy proxy on a rescaled unit -- proving the fix is the base_vars term, not a no-op.
     c_legacy_s10 = js(alphas / 10.0, global_alpha / 10.0, sizes, sigma2)
     assert abs(c_legacy_s10 - cs[0]) > 0.1, f"legacy (no base_vars) proxy must visibly diverge under rescale; legacy@s=10={c_legacy_s10}, invariant={cs[0]}"
 
 
 def test_t7_grouped_fit_shrinkage_scale_invariant_end_to_end():
     """REGRESSION (T7), end-to-end through ``_linear_residual_grouped_fit``:
-    the stored ``shrinkage_factor`` must be invariant to a global rescale of
-    ``base``. Pre-fix the caller passed no ``base_vars`` and the factor moved
-    with the unit."""
+    the stored ``shrinkage_factor`` must be invariant to a global rescale of ``base``. Pre-fix the caller passed no ``base_vars`` and the factor moved with the
+    unit."""
     from mlframe.training.composite.transforms.linear import (
         _linear_residual_grouped_fit,
     )
@@ -123,9 +116,8 @@ def test_t7_js_factor_degenerate_base_var_floor():
 
 def test_t10_continuous_midn_base_keeps_full_knots():
     """REGRESSION (T10): a CONTINUOUS base with 600 distinct values (n=600)
-    must keep the full default knot count, not collapse to 3. Pre-fix
-    ``n_unique // 200 == 3`` starved it; post-fix the cap is ``min(n_knots,
-    n_unique) == 12``."""
+    must keep the full default knot count, not collapse to 3. Pre-fix ``n_unique // 200 == 3`` starved it; post-fix the cap is ``min(n_knots, n_unique) == 12``.
+    """
     from mlframe.training.composite.transforms import (
         _MONOTONIC_RESIDUAL_DEFAULT_N_KNOTS as DEFAULT_KNOTS,
     )
@@ -145,8 +137,7 @@ def test_t10_continuous_midn_base_keeps_full_knots():
 
 def test_t10_biz_val_more_knots_better_var_explained_on_curvy_target():
     """biz_value (T10): on a curvy monotone target the extra knots the fix
-    restores must measurably raise ``var_explained`` over the pre-fix 3-knot
-    fit. Measured ~0.71 (12 knots) vs ~0.55 (3 knots) -> assert a clear gap."""
+    restores must measurably raise ``var_explained`` over the pre-fix 3-knot fit. Measured ~0.71 (12 knots) vs ~0.55 (3 knots) -> assert a clear gap."""
     from mlframe.training.composite.transforms.nonlinear import (
         _monotonic_residual_fit,
     )
@@ -166,8 +157,7 @@ def test_t10_biz_val_more_knots_better_var_explained_on_curvy_target():
 
 
 def test_t10_discrete_base_caps_at_cardinality():
-    """A genuinely discrete base with K distinct values must cap the knots at
-    ~K (can't place more distinct quantile knots than distinct values)."""
+    """A genuinely discrete base with K distinct values must cap the knots at ~K (can't place more distinct quantile knots than distinct values)."""
     from mlframe.training.composite.transforms.nonlinear import (
         _monotonic_residual_fit,
     )
@@ -201,10 +191,8 @@ def _pandas_ref(arr: np.ndarray, k: int) -> np.ndarray:
 @pytest.mark.parametrize("n", [1, 2, 3, 7, 13, 200, 501])
 def test_t11_rolling_median_matches_pandas_reference(n, k):
     """REGRESSION (T11): the (bottleneck) fast path of ``_rolling_median`` must
-    be BIT-IDENTICAL to the pandas centred reference for every (n, k). Pre-fix
-    the even-``k`` shift (``k//2`` vs the correct ``(k-1)//2``) and the
-    constant tail-fill diverged. Skips if bottleneck is unavailable (the
-    fast path is the thing under test here)."""
+    be BIT-IDENTICAL to the pandas centred reference for every (n, k). Pre-fix the even-``k`` shift (``k//2`` vs the correct ``(k-1)//2``) and the constant
+    tail-fill diverged. Skips if bottleneck is unavailable (the fast path is the thing under test here)."""
     pytest.importorskip("bottleneck")
     from mlframe.training.composite.transforms.nonlinear import _rolling_median
 
@@ -216,9 +204,8 @@ def test_t11_rolling_median_matches_pandas_reference(n, k):
 
 
 def test_t11_even_k_tail_not_constant_filled():
-    """REGRESSION (T11), pinpoint: for even ``k`` the historic code shifted by
-    ``k//2`` and constant-filled the tail, producing a flat tail that the
-    pandas reference never has. Assert the tail varies and matches pandas."""
+    """REGRESSION (T11), pinpoint: for even ``k`` the historic code shifted by ``k//2`` and constant-filled the tail, producing a flat tail that the pandas reference
+    never has. Assert the tail varies and matches pandas."""
     pytest.importorskip("bottleneck")
     from mlframe.training.composite.transforms.nonlinear import _rolling_median
 
@@ -234,8 +221,7 @@ def test_t11_even_k_tail_not_constant_filled():
 
 def test_t11_window_wider_than_array_no_raise():
     """REGRESSION (T11): ``k > n`` must behave like ``k == n`` (centred window
-    truncated to the array), matching pandas. Pre-fix bottleneck raised on
-    ``window > n`` and the result silently dropped to the non-finite fallback."""
+    truncated to the array), matching pandas. Pre-fix bottleneck raised on ``window > n`` and the result silently dropped to the non-finite fallback."""
     pytest.importorskip("bottleneck")
     from mlframe.training.composite.transforms.nonlinear import _rolling_median
 
@@ -248,8 +234,7 @@ def test_t11_window_wider_than_array_no_raise():
 
 def test_t11_nan_input_matches_pandas_skip_semantics():
     """REGRESSION (T11): NaN cells inside a window must be SKIPPED (pandas
-    min_periods=1 semantics), not poison the window. The fast path can't
-    NaN-skip, so it routes to the pandas reference -- result is identical."""
+    min_periods=1 semantics), not poison the window. The fast path can't NaN-skip, so it routes to the pandas reference -- result is identical."""
     from mlframe.training.composite.transforms.nonlinear import _rolling_median
 
     rng = np.random.default_rng(11)

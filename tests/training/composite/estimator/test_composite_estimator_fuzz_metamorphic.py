@@ -3,40 +3,27 @@
 Two complementary QA layers over the composite-target wrapper:
 
 Fuzz (``TestFuzzFitPredictNeverCrashes``)
-    Across many random seeds, sample a random (transform from the registry,
-    base column, n in [20, 2000], feature count, NaN fraction, outlier
-    injection, dtype) config and assert ``fit -> predict`` never crashes and
-    yields finite ``y`` inside the train envelope (or routed to the fallback
-    constant, which is itself inside the envelope). Feature-NaN cells use a
-    NaN-tolerant inner (HistGradientBoostingRegressor): the wrapper deliberately
-    does NOT impute feature NaNs -- that is the inner's / strategy-layer's job
-    (see CLAUDE.md "Frame-type conversions are caller responsibility"), so a
-    NaN-feature + NaN-intolerant-inner crash is an inner limitation, not a
-    wrapper bug, and would be a false positive.
+    Across many random seeds, sample a random (transform from the registry, base column, n in [20, 2000], feature count, NaN fraction, outlier injection, dtype)
+    config and assert ``fit -> predict`` never crashes and yields finite ``y`` inside the train envelope (or routed to the fallback constant, which is itself inside
+    the envelope). Feature-NaN cells use a NaN-tolerant inner (HistGradientBoostingRegressor): the wrapper deliberately does NOT impute feature NaNs -- that is the
+    inner's / strategy-layer's job (see CLAUDE.md "Frame-type conversions are caller responsibility"), so a NaN-feature + NaN-intolerant-inner crash is an inner
+    limitation, not a wrapper bug, and would be a false positive.
 
 Metamorphic (``TestMetamorphicInvariants``)
-    Relations that must hold between two related fits / predicts regardless of
-    the concrete data:
-      (1) shifting ``y`` by a constant ``c`` shifts additive-residual
-          predictions by ``~c``;
+    Relations that must hold between two related fits / predicts regardless of the concrete data:
+      (1) shifting ``y`` by a constant ``c`` shifts additive-residual predictions by ``~c``;
       (2) duplicating rows leaves per-row predictions unchanged;
-      (3) a monotone-increasing base perturbation does not flip the sign of a
-          ``linear_residual`` prediction delta where ``alpha > 0``;
-      (4) clone + refit on the same data is bit-identical for a deterministic
-          inner;
-      (5) permuting the NON-base feature columns leaves predictions unchanged
-          for a base-only inner (the wrapper passes the frame through; the
-          invariant is exercised with an order-agnostic inner so a column-order-
-          sensitive inner like sklearn ``LinearRegression`` does not mask it).
+      (3) a monotone-increasing base perturbation does not flip the sign of a ``linear_residual`` prediction delta where ``alpha > 0``;
+      (4) clone + refit on the same data is bit-identical for a deterministic inner;
+      (5) permuting the NON-base feature columns leaves predictions unchanged for a base-only inner (the wrapper passes the frame through; the invariant is exercised
+          with an order-agnostic inner so a column-order-sensitive inner like sklearn ``LinearRegression`` does not mask it).
 
 Accuracy oracle (``test_a_perfect_inner_reproduces_the_training_y``)
-    The envelope assertion holds by construction (predict clips to the train envelope), so on its own it only catches a
-    crash or a NaN. The oracle fits the wrapper with an inner that returns the exact T per training row, so the wrapper
-    must give each training row back its own y, over bases scaled log-uniformly across nine decades with an offset. It
-    found box_cox_y collapsing T to a constant on a target far from 1.
+    The envelope assertion holds by construction (predict clips to the train envelope), so on its own it only catches a crash or a NaN. The oracle fits the wrapper
+    with an inner that returns the exact T per training row, so the wrapper must give each training row back its own y, over bases scaled log-uniformly across nine
+    decades with an offset. It found box_cox_y collapsing T to a constant on a target far from 1.
 
-Runtime is bounded: n capped at 2000, iteration counts kept small, inners are
-cheap (``max_iter=15`` HGBR / closed-form linear / constant).
+Runtime is bounded: n capped at 2000, iteration counts kept small, inners are cheap (``max_iter=15`` HGBR / closed-form linear / constant).
 """
 
 from __future__ import annotations
@@ -55,8 +42,7 @@ from mlframe.training.composite.transforms import get_transform, list_transforms
 
 @pytest.fixture(autouse=True)
 def _quiet_composite_logger():
-    """Quiet the wrapper's INFO/WARNING domain-drop / T-clip chatter so the fuzz
-    does not flood the captured log -- snapshot + RESTORE the level so caplog
+    """Quiet the wrapper's INFO/WARNING domain-drop / T-clip chatter so the fuzz does not flood the captured log -- snapshot + RESTORE the level so caplog
     warning-assertion tests in other modules are not polluted by a global mute.
     """
     lg = logging.getLogger("mlframe.training.composite")
@@ -71,12 +57,10 @@ HistGradientBoostingRegressor = sklearn_ensemble.HistGradientBoostingRegressor
 
 # Transforms whose base is a K-column matrix (need ``base_columns``).
 _MULTI_BASE = {name for name in list_transforms() if get_transform(name).n_bases > 1}
-# Transforms that consume a group / category column (need ``group_column``). Derived from the
-# registry's own ``requires_groups`` flag rather than a hand-maintained name set: a hardcoded set
-# silently drifted stale when 5 new ``_grouped``/``_residual_grouped`` transforms were added to the
-# registry without a matching update here, so every fuzz batch that happened to sample one of them
-# crashed with "requires groups; configure group_column" -- a false-positive fuzz "bug" from a test
-# gap, not a wrapper defect.
+# Transforms that consume a group / category column (need ``group_column``). Derived from the registry's own ``requires_groups`` flag rather than a
+# hand-maintained name set: a hardcoded set silently drifted stale when 5 new ``_grouped``/``_residual_grouped`` transforms were added to the registry without a
+# matching update here, so every fuzz batch that happened to sample one of them crashed with "requires groups; configure group_column" -- a false-positive fuzz
+# "bug" from a test gap, not a wrapper defect.
 _GROUPED = {name for name in list_transforms() if get_transform(name).requires_groups}
 # Transforms that require strictly-positive y and/or base on every row.
 _POSITIVE = {
@@ -85,8 +69,7 @@ _POSITIVE = {
     "geometric_mean_residual",
     "reciprocal_residual",
 }
-# Additive-residual cores: inverse is ``y = T + (base-only term)``, so a
-# constant y-shift carries through to the prediction one-for-one.
+# Additive-residual cores: inverse is ``y = T + (base-only term)``, so a constant y-shift carries through to the prediction one-for-one.
 _ADDITIVE_SHIFT = ["diff", "linear_residual", "additive_residual", "median_residual"]
 
 
@@ -94,13 +77,10 @@ _ADDITIVE_SHIFT = ["diff", "linear_residual", "additive_residual", "median_resid
 # Inners
 # ----------------------------------------------------------------------
 class _BaseOnlyInner(BaseEstimator, RegressorMixin):
-    """Deterministic, column-order-agnostic inner: predicts the constant
-    mean of the T-scale target, ignoring every feature.
+    """Deterministic, column-order-agnostic inner: predicts the constant mean of the T-scale target, ignoring every feature.
 
-    Used by the metamorphic tests that must isolate the WRAPPER's
-    base-only arithmetic from any feature-order sensitivity of a real
-    inner (sklearn ``LinearRegression`` enforces fit-time column order and
-    would mask the feature-permutation invariant)."""
+    Used by the metamorphic tests that must isolate the WRAPPER's base-only arithmetic from any feature-order sensitivity of a real inner (sklearn
+    ``LinearRegression`` enforces fit-time column order and would mask the feature-permutation invariant)."""
 
     def fit(self, X, y):
         """Fit."""
@@ -133,12 +113,9 @@ def _make_config_frame(
     ``scale`` multiplies the bases and the y noise and ``offset`` shifts the bases: the fuzz draws the scale log-uniformly
     over nine decades, because at unit scale the unit-dependent floors (an absolute eps, a raw-unit margin) are silent.
 
-    Bases are drawn strictly-positive for ``_POSITIVE`` transforms (else most
-    rows would be domain-dropped and the fit would be trivial / empty). y is a
-    linear function of base + features plus noise, forced positive for the
-    positive-domain transforms. Feature NaNs are injected only into the plain
-    feature columns (never the base / group plumbing columns) so the base
-    extraction + domain check stay well-defined.
+    Bases are drawn strictly-positive for ``_POSITIVE`` transforms (else most rows would be domain-dropped and the fit would be trivial / empty). y is a linear
+    function of base + features plus noise, forced positive for the positive-domain transforms. Feature NaNs are injected only into the plain feature columns (never
+    the base / group plumbing columns) so the base extraction + domain check stay well-defined.
     """
     rng = np.random.default_rng(seed)
     t = get_transform(transform)
@@ -263,9 +240,8 @@ class TestFuzzFitPredictNeverCrashes:
             assert y_hat.shape == (len(X),), f"shape [{ctx}]"
             assert np.all(np.isfinite(y_hat)), f"non-finite prediction [{ctx}]"
 
-            # Every prediction is either the inverse clipped to the train
-            # y-envelope or the fallback median (itself in-envelope), so the
-            # whole batch must sit inside [y_clip_low, y_clip_high].
+            # Every prediction is either the inverse clipped to the train y-envelope or the fallback median (itself in-envelope), so the whole batch must sit inside
+            # [y_clip_low, y_clip_high].
             lo = est.fitted_params_["y_clip_low"]
             hi = est.fitted_params_["y_clip_high"]
             if np.isfinite(lo) and np.isfinite(hi):
@@ -280,9 +256,8 @@ class TestFuzzFitPredictNeverCrashes:
     def test_a_perfect_inner_reproduces_the_training_y(self, batch: int) -> None:
         """With an oracle inner, every training row the inner saw comes back as its own y, at every scale and offset.
 
-        The envelope assertion above holds by construction (predict clips to the train envelope), so it cannot see a
-        constant collapse, a sign flip or a poor fit; this oracle can. Lossy (``y_quantile_clip``) and out-of-fold-forward
-        (target encoding) transforms are excluded: neither promises the identity on its own fit rows.
+        The envelope assertion above holds by construction (predict clips to the train envelope), so it cannot see a constant collapse, a sign flip or a poor fit; this
+        oracle can. Lossy (``y_quantile_clip``) and out-of-fold-forward (target encoding) transforms are excluded: neither promises the identity on its own fit rows.
         """
         rng = np.random.default_rng(20_000 + batch)
         names = [n for n in list_transforms() if n != "y_quantile_clip" and not get_transform(n).oof_train_forward]
@@ -303,8 +278,7 @@ class TestFuzzFitPredictNeverCrashes:
             assert float(np.max(err)) <= tol, f"max train-row error {float(np.max(err)):.3e} > {tol:.3e} [{ctx}]"
 
     def test_fuzz_out_of_train_base_stays_in_envelope(self) -> None:
-        """A grossly out-of-train base shift must still produce finite,
-        in-envelope predictions (T-clip + y-clip both engage)."""
+        """A grossly out-of-train base shift must still produce finite, in-envelope predictions (T-clip + y-clip both engage)."""
         rng = np.random.default_rng(7)
         n = 400
         base = rng.normal(2.0, 1.0, n)
@@ -344,11 +318,9 @@ class TestMetamorphicInvariants:
     def test_invariant_1_constant_y_shift_shifts_predictions(self, transform: str) -> None:
         """y -> y + c shifts additive-residual predictions by ~c.
 
-        Additive-residual inverses are ``y = T + (base-only term)``; the
-        base-only term is identical between the two fits (same X), and a
-        constant y-shift maps to a constant T-shift the constant inner learns
-        exactly, so the prediction delta is c on every row (away from any
-        envelope-clip saturation, which a moderate c avoids)."""
+        Additive-residual inverses are ``y = T + (base-only term)``; the base-only term is identical between the two fits (same X), and a constant y-shift maps to a
+        constant T-shift the constant inner learns exactly, so the prediction delta is c on every row (away from any envelope-clip saturation, which a moderate c
+        avoids)."""
         X, y = self._frame()
         c = 3.7
         e0 = CompositeTargetEstimator(
@@ -365,8 +337,7 @@ class TestMetamorphicInvariants:
         assert np.allclose(delta, c, atol=1e-6), f"{transform}: expected uniform +{c} shift, got [{delta.min()}, {delta.max()}]"
 
     def test_invariant_2_row_duplication_preserves_per_row_predictions(self) -> None:
-        """Duplicating rows leaves per-row predictions unchanged (predict is
-        stateless / row-independent for a non-recurrent transform)."""
+        """Duplicating rows leaves per-row predictions unchanged (predict is stateless / row-independent for a non-recurrent transform)."""
         X, y = self._frame()
         est = CompositeTargetEstimator(
             base_estimator=_BaseOnlyInner(),
@@ -380,13 +351,11 @@ class TestMetamorphicInvariants:
         assert np.array_equal(p_dup[len(X) :], p_single)
 
     def test_invariant_3_monotone_base_does_not_flip_linear_residual_sign(self) -> None:
-        """A monotone-increasing base shift moves a linear_residual prediction
-        in the direction of ``sign(alpha)`` on every row (alpha > 0 here)."""
+        """A monotone-increasing base shift moves a linear_residual prediction in the direction of ``sign(alpha)`` on every row (alpha > 0 here)."""
         X, y = self._frame()
-        # This invariant probes the linear_residual INVERSE arithmetic (sign of alpha drives the delta).
-        # The +5 base shift lands several IQRs beyond the fit range, so the default-ON soft-base-shrink
-        # smart-fallback would route those deep-OOD rows to the constant median -- a deliberate,
-        # non-monotone OOD guard (covered by the _soft_shrink tests). Disable it here to isolate the inverse.
+        # This invariant probes the linear_residual INVERSE arithmetic (sign of alpha drives the delta). The +5 base shift lands several IQRs beyond the fit range, so the
+        # default-ON soft-base-shrink smart-fallback would route those deep-OOD rows to the constant median -- a deliberate, non-monotone OOD guard (covered by the
+        # _soft_shrink tests). Disable it here to isolate the inverse.
         est = CompositeTargetEstimator(
             base_estimator=_BaseOnlyInner(),
             transform_name="linear_residual",
@@ -407,8 +376,7 @@ class TestMetamorphicInvariants:
         ["diff", "linear_residual", "ratio", "logratio"],
     )
     def test_invariant_4_clone_refit_is_bit_identical(self, transform: str) -> None:
-        """clone + refit on identical data yields bit-identical predictions for
-        a deterministic inner (no hidden RNG / fit-order nondeterminism)."""
+        """clone + refit on identical data yields bit-identical predictions for a deterministic inner (no hidden RNG / fit-order nondeterminism)."""
         X, y = self._frame()
         if transform in ("ratio", "logratio"):
             # positive-domain: shift base / y strictly positive.
@@ -424,9 +392,8 @@ class TestMetamorphicInvariants:
         assert np.array_equal(est.predict(X), est_clone.predict(X)), f"{transform}: clone+refit predictions diverged"
 
     def test_invariant_5_feature_permutation_preserves_predictions(self) -> None:
-        """Permuting the NON-base feature columns leaves predictions unchanged
-        for a base-only inner (the wrapper passes the frame through; only the
-        base column and the constant inner determine the output)."""
+        """Permuting the NON-base feature columns leaves predictions unchanged for a base-only inner (the wrapper passes the frame through; only the base column and the
+        constant inner determine the output)."""
         X, y = self._frame()
         est = CompositeTargetEstimator(
             base_estimator=_BaseOnlyInner(),

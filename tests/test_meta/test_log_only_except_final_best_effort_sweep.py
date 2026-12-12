@@ -1,18 +1,13 @@
-"""log_only_except wave 7 (final non-MRMR wave): closes the remaining 23 findings across
-reporting/renderers/_kaleido.py (2, best-effort chart save), training/_training_loop.py (2,
-best-effort multilabel-stack / post-hoc calibration fallback), training/baselines/
-_dummy_metrics_pick_plot.py (1), training/composite/cache_store.py (2, cache-miss/lock-release
-fallback), training/composite/discovery/_screening_tiny.py (2), training/composite/highlevel.py
-(1), training/core/_main_train_suite_target_distribution.py (1), training/core/
-_predict_main_from_models.py (2), training/evaluation.py (1), training/feature_handling/
-locking.py (1), training/io.py (1, escalated via the returned None sentinel), training/
-reporting/_reporting.py (1), training/targets/regression_residual_audit.py (1), training/
+"""log_only_except wave 7 (final non-MRMR wave): closes the remaining 23 findings across reporting/renderers/_kaleido.py (2, best-effort chart save),
+training/_training_loop.py (2, best-effort multilabel-stack / post-hoc calibration fallback), training/baselines/ _dummy_metrics_pick_plot.py (1),
+training/composite/cache_store.py (2, cache-miss/lock-release fallback), training/composite/discovery/_screening_tiny.py (2), training/composite/highlevel.py
+(1), training/core/_main_train_suite_target_distribution.py (1), training/core/ _predict_main_from_models.py (2), training/evaluation.py (1),
+training/feature_handling/ locking.py (1), training/io.py (1, escalated via the returned None sentinel), training/ reporting/_reporting.py (1),
+training/targets/regression_residual_audit.py (1), training/
 neural/base/_cuda_fallback.py (1), training/neural/_flat_torch_module/__init__.py (2),
-training/neural/_flat_torch_module/_flat_torch_loss.py (1), training/neural/_flat_torch_module/
-_flat_torch_predict_accel.py (1) -- all genuinely non-fatal graceful-degradation sites marked
-with the scanner's recognized "best-effort" rationale comment. This closes the non-MRMR
-log_only_except backlog to 0 (confirmed via a live py_ci_shared.code_audit.silent_escalation
-re-scan, not just baseline-count arithmetic).
+training/neural/_flat_torch_module/_flat_torch_loss.py (1), training/neural/_flat_torch_module/ _flat_torch_predict_accel.py (1) -- all genuinely non-fatal
+graceful-degradation sites marked with the scanner's recognized "best-effort" rationale comment. This closes the non-MRMR log_only_except backlog to 0
+(confirmed via a live py_ci_shared.code_audit.silent_escalation re-scan, not just baseline-count arithmetic).
 """
 
 from __future__ import annotations

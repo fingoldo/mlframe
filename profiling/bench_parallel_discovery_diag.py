@@ -1,15 +1,11 @@
 """HIGH#6 diagnostic: WHY does discovery_n_jobs > 1 yield only 1.05x?
 
-Instruments the per-transform closure to log thread name + start/end
-times. If the closure ENTRIES interleave across threads, joblib is
-dispatching in parallel and the issue is GIL contention inside the
-closure body. If they DO NOT interleave, joblib isn't actually
-running in parallel (threading-backend coordination issue).
+Instruments the per-transform closure to log thread name + start/end times. If the closure ENTRIES interleave across threads, joblib is dispatching in parallel
+and the issue is GIL contention inside the closure body. If they DO NOT interleave, joblib isn't actually running in parallel (threading-backend coordination
+issue).
 
-Also runs cProfile on the parallel path so we can see WHERE the wall
-time goes - if per-base setup (``_extract_column_array``,
-``_build_feature_matrix``, ``_prebin_feature_columns``) dominates,
-the closure body is irrelevant to the speedup ceiling.
+Also runs cProfile on the parallel path so we can see WHERE the wall time goes - if per-base setup (``_extract_column_array``, ``_build_feature_matrix``,
+``_prebin_feature_columns``) dominates, the closure body is irrelevant to the speedup ceiling.
 
 Run: python profiling/bench_parallel_discovery_diag.py
 """
@@ -42,8 +38,7 @@ def diag_thread_overlap(n_jobs: int = 4) -> None:
     """Instrument the per-transform closure to log thread + timing.
 
     Strategy: patch ``get_transform`` so each call records the thread name
-    and timestamps. After fit, inspect the log: if start-end ranges of
-    different transforms overlap, joblib is dispatching in parallel.
+    and timestamps. After fit, inspect the log: if start-end ranges of different transforms overlap, joblib is dispatching in parallel.
     """
     from mlframe.training import composite_discovery
     from mlframe.training import composite_transforms
@@ -54,9 +49,8 @@ def diag_thread_overlap(n_jobs: int = 4) -> None:
     events: list[tuple[str, str, float, float | None]] = []
     events_lock = threading.Lock()
 
-    # Patch ``_mi_to_target_prebinned`` instead of ``get_transform``: the
-    # former runs inside the parallel-dispatched closure body; the latter
-    # only runs in the serial pre-filter.
+    # Patch ``_mi_to_target_prebinned`` instead of ``get_transform``: the former runs inside the parallel-dispatched closure body; the latter only runs in the serial
+    # pre-filter.
     real_mi_fn = composite_discovery._mi_to_target_prebinned
 
     def _wrapped_mi(*a, **kw):
@@ -104,8 +98,7 @@ def diag_thread_overlap(n_jobs: int = 4) -> None:
         print(f"  >>> joblib did NOT dispatch in parallel! single thread "
               f"executed all transforms <<<")
     else:
-        # Are there overlapping intervals across threads?
-        # Simplification: count how many transforms each thread handled.
+        # Are there overlapping intervals across threads? Simplification: count how many transforms each thread handled.
         from collections import Counter
         per_thread = Counter(e[1] for e in events)
         print(f"  transforms per thread: {dict(per_thread)}")

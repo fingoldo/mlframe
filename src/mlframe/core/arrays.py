@@ -10,11 +10,10 @@ from numba import njit, prange
 ################################################################################################
 
 
-# fastmath WITHOUT nnan/ninf: the full ``fastmath=True`` flag set tells LLVM to assume no NaN
-# (the ``nnan`` flag), which would let it fold the ``v == v`` NaN test below to a constant True --
-# silently defeating the NaN skip. We keep the SIMD-friendly arithmetic flags but drop the NaN/inf
-# assumptions so the NaN-aware comparison survives. min/max is a comparison scan (no FP accumulator
-# reduction), so dropping nnan/ninf does NOT block vectorisation the way it would for a sum-reduction.
+# fastmath WITHOUT nnan/ninf: the full ``fastmath=True`` flag set tells LLVM to assume no NaN (the ``nnan`` flag), which would let it fold the ``v == v`` NaN test
+# below to a constant True -- silently defeating the NaN skip. We keep the SIMD-friendly arithmetic flags but drop the NaN/inf assumptions so the NaN-aware
+# comparison survives. min/max is a comparison scan (no FP accumulator reduction), so dropping nnan/ninf does NOT block vectorisation the way it would for a
+# sum-reduction.
 _MINMAX_FASTMATH = {"nsz", "arcp", "contract", "afn", "reassoc"}
 
 # Module-level empty-int32 mask singleton used as the default ``mask`` for the counting-argsort njit kernels.
@@ -32,11 +31,10 @@ def arrayMinMax(x: np.ndarray, lo: int = 0, r: int = 0) -> tuple[float, float]:
     # Empty-range guard: return NaN sentinels (numba-friendly: no Python exceptions)
     if n == 0 or r <= lo:
         return (np.nan, np.nan)
-    # NaN-aware seeding/comparison: a NaN seed (e.g. a leading-NaN column) would otherwise stick as
-    # both min and max, and a non-leading NaN would be silently dropped -- both poison the uniform
-    # discretiser's affine map. Seed from the first FINITE element and skip NaN entries; on all-finite
-    # input this is bit-identical to the plain first-element seed + scan (no NaN ever takes the finite
-    # branch, so the seed and every comparison match). +/-inf are finite-comparison-wise and stay normal.
+    # NaN-aware seeding/comparison: a NaN seed (e.g. a leading-NaN column) would otherwise stick as both min and max, and a non-leading NaN would be silently dropped
+    # -- both poison the uniform discretiser's affine map. Seed from the first FINITE element and skip NaN entries; on all-finite input this is bit-identical to the
+    # plain first-element seed + scan (no NaN ever takes the finite branch, so the seed and every comparison match). +/-inf are finite-comparison-wise and stay
+    # normal.
     minimum = np.nan
     maximum = np.nan
     seeded = False
@@ -54,11 +52,10 @@ def arrayMinMax(x: np.ndarray, lo: int = 0, r: int = 0) -> tuple[float, float]:
     return (minimum, maximum)
 
 
-# WARNING (audit3): these two helpers use full ``fastmath=True`` (nnan/ninf), so they assume finite input and
-# will NOT propagate NaN the way the serial ``arrayMinMax`` above deliberately does. They are currently UNUSED
-# in src/mlframe; do NOT wire them into a NaN-sensitive hot path (e.g. the discretiser min/max scan) without a
-# finite-gate at the wrapper level, or all-NaN / NaN-bearing columns will get a garbage range instead of the
-# NaN sentinel the callers' ``_rng<=0 / NaN`` guards rely on.
+# WARNING (audit3): these two helpers use full ``fastmath=True`` (nnan/ninf), so they assume finite input and will NOT propagate NaN the way the serial
+# ``arrayMinMax`` above deliberately does. They are currently UNUSED in src/mlframe; do NOT wire them into a NaN-sensitive hot path (e.g. the discretiser min/max
+# scan) without a finite-gate at the wrapper level, or all-NaN / NaN-bearing columns will get a garbage range instead of the NaN sentinel the callers' ``_rng<=0 /
+# NaN`` guards rely on.
 @njit(fastmath=True, parallel=True, cache=True)
 def arrayMinMaxParallel(array: np.ndarray, lo: int = 0, r: int = 0, maxThreads: int = 8) -> tuple[float, float]:
     """Chunk ``array[lo:r]`` across up to ``maxThreads`` prange workers, each running ``arrayMinMax``, then reduce the per-chunk extremes. Unused in mlframe (fastmath=True here assumes finite input, unlike the NaN-safe serial ``arrayMinMax``) -- see the module warning before wiring it into a NaN-sensitive path."""
@@ -315,17 +312,14 @@ def topk_by_partition(arr: np.ndarray, k: int, axis: int | None = None, ascendin
             arr = arr.astype(np.int64)  # negating an unsigned array wraps around (1 -> 255) and a bool array raises
         arr = -arr
     else:
-        # No copy: after this point `arr` is only ever READ (ravel, argpartition, take, take_along_axis), so the
-        # docstring's promise not to mutate the caller's array holds without one -- and copying doubled peak
-        # memory on a large score matrix for nothing. The descending branch above already produces a fresh array
-        # as a side effect of the negation, so the two branches now allocate consistently.
+        # No copy: after this point `arr` is only ever READ (ravel, argpartition, take, take_along_axis), so the docstring's promise not to mutate the caller's array
+        # holds without one -- and copying doubled peak memory on a large score matrix for nothing. The descending branch above already produces a fresh array as a side
+        # effect of the negation, so the two branches now allocate consistently.
         arr = np.asarray(arr)
 
-    # np.argpartition(..., axis=None) returns FLAT indices into the flattened array, but the axis=None
-    # branches below (`arr[ind]`, `ind[ind_part]`, `vals_part[ind_part]`) index `arr` directly -- on a
-    # multi-dimensional array those flat indices used to fancy-index along axis 0 instead, giving wrong
-    # values or an IndexError. Flatten up front for axis=None, mirroring what np.argpartition/np.argsort
-    # already do internally for that mode.
+    # np.argpartition(..., axis=None) returns FLAT indices into the flattened array, but the axis=None branches below (`arr[ind]`, `ind[ind_part]`,
+    # `vals_part[ind_part]`) index `arr` directly -- on a multi-dimensional array those flat indices used to fancy-index along axis 0 instead, giving wrong values or
+    # an IndexError. Flatten up front for axis=None, mirroring what np.argpartition/np.argsort already do internally for that mode.
     if axis is None:
         arr = arr.ravel()
 
@@ -338,14 +332,11 @@ def topk_by_partition(arr: np.ndarray, k: int, axis: int | None = None, ascendin
         empty_val = np.take(arr if ascending else -arr, empty_ind, axis=axis)
         return empty_ind, empty_val
 
-    # np.argpartition requires kth in [0, n-1]; clamp.
-    # k < n_along_axis (the common case): kth=k is safe as-is -- argpartition puts the k SMALLEST elements
-    # in positions [0, k), so partitioning at kth=k (not k-1) still guarantees all of our top-k candidates
-    # land in the first k slots, just with one extra (the (k+1)-th smallest) also partitioned into place.
-    # k == n_along_axis (selecting everything): kth=k would be out of bounds (valid range is [0, n-1]), so
-    # this branch clamps to kth=k-1 instead -- selecting "everything up to but not including the last slot"
-    # is equivalent to a full partition when k spans the whole axis. The outer min(part_kth, n_along_axis-1)
-    # is a second belt-and-suspenders clamp for the same [0, n-1] bound.
+    # np.argpartition requires kth in [0, n-1]; clamp. k < n_along_axis (the common case): kth=k is safe as-is -- argpartition puts the k SMALLEST elements in
+    # positions [0, k), so partitioning at kth=k (not k-1) still guarantees all of our top-k candidates land in the first k slots, just with one extra (the (k+1)-th
+    # smallest) also partitioned into place. k == n_along_axis (selecting everything): kth=k would be out of bounds (valid range is [0, n-1]), so this branch clamps
+    # to kth=k-1 instead -- selecting "everything up to but not including the last slot" is equivalent to a full partition when k spans the whole axis. The outer
+    # min(part_kth, n_along_axis-1) is a second belt-and-suspenders clamp for the same [0, n-1] bound.
     part_kth = min(k - 1, n_along_axis - 1) if k == n_along_axis else k
     ind = np.argpartition(arr, min(part_kth, n_along_axis - 1), axis=axis)
     # Slice first k along axis.

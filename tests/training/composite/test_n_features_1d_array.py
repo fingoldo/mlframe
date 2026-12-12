@@ -1,6 +1,5 @@
-"""TRAINING_COMPOSITE_CORE_A-7 (2026-08-05 audit): ``n_features`` must treat a 1-D array as a single feature
-column (returning 1), not 0 -- matching the sklearn convention of ``X.reshape(-1, 1)`` for a bare 1-D
-feature vector.
+"""TRAINING_COMPOSITE_CORE_A-7 (2026-08-05 audit): ``n_features`` must treat a 1-D array as a single feature column (returning 1), not 0 -- matching the sklearn
+convention of ``X.reshape(-1, 1)`` for a bare 1-D feature vector.
 """
 
 from __future__ import annotations

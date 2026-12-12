@@ -59,12 +59,9 @@ def _cyclical_sincos_parallel(base: np.ndarray, scale: float):
 
 
 def _cyclical_sincos_njit(base: np.ndarray, scale: float):
-    """Fused single-pass sin/cos of ``base*scale``, both emitted directly as
-    float32. Replaces the numpy 2-pass (np.sin(f64) + np.cos(f64)) + double
-    .astype(float32) which walked the angle array 4x and allocated two f64
-    temporaries. ~1.8x; results match the numpy form to <1e-6 (well within the
-    float32 output precision the function already casts to + the sin^2+cos^2==1
-    invariant the regression test checks).
+    """Fused single-pass sin/cos of ``base*scale``, both emitted directly as float32. Replaces the numpy 2-pass (np.sin(f64) + np.cos(f64)) + double .astype(float32)
+    which walked the angle array 4x and allocated two f64 temporaries. ~1.8x; results match the numpy form to <1e-6 (well within the float32 output precision the
+    function already casts to + the sin^2+cos^2==1 invariant the regression test checks).
 
     Size-dispatched: each output element is independent (no reduction), so the parallel prange twin is BIT-IDENTICAL to the serial loop and wins by ~12x at
     large n; below ``_CYCLICAL_PAR_THRESHOLD`` the serial kernel avoids the prange thread-launch floor."""
@@ -91,10 +88,8 @@ _NP_TO_PL_DTYPE: Dict[type, type[pl.DataType]] = {
     bool: pl.Boolean,
 }
 
-# Method-name -> (pandas accessor, polars accessor) alias map. Lets callers use the same
-# stable name ("week_of_year", "day_of_year") across backends; we route to whichever native
-# accessor each library exposes. ``None`` on the polars side means "needs a custom expression"
-# and is handled in the polars branch below.
+# Method-name -> (pandas accessor, polars accessor) alias map. Lets callers use the same stable name ("week_of_year", "day_of_year") across backends; we route to
+# whichever native accessor each library exposes. ``None`` on the polars side means "needs a custom expression" and is handled in the polars branch below.
 _DATE_METHOD_ALIASES: Dict[str, Tuple[Optional[str], Optional[str]]] = {
     "year": ("year", "year"),
     "month": ("month", "month"),
@@ -112,9 +107,8 @@ _DATE_METHOD_ALIASES: Dict[str, Tuple[Optional[str], Optional[str]]] = {
     "is_weekend": (None, None),
 }
 
-# Kaggle-style extended default: year (int32 to avoid 2128 overflow), the legacy day/weekday/month
-# trio (int8), plus quarter / week_of_year / is_weekend / day_of_year for multi-scale seasonality.
-# See ``docs/date_features_kaggle_research.md`` for the rationale.
+# Kaggle-style extended default: year (int32 to avoid 2128 overflow), the legacy day/weekday/month trio (int8), plus quarter / week_of_year / is_weekend /
+# day_of_year for multi-scale seasonality. See ``docs/date_features_kaggle_research.md`` for the rationale.
 _DEFAULT_DATE_METHODS: Dict[str, type] = {
     "year": np.int32,
     "quarter": np.int8,
@@ -132,11 +126,10 @@ MONTH_LENGTH_PERIOD = "month_length"
 # Default periods for ``add_cyclical_date_features``, by encoding version. ``day`` is day-of-month; ``day_of_year`` is the
 # finer-grained annual cycle (period 365.25).
 #
-# Version 1 encoded day-of-month against a fixed 31, an artefact for short months: 28 February and 1 March are
-# calendar-adjacent but landed about two thirds of the circle apart. Version 2 (current) uses each row's own month length.
-# The encoding is recomputed at predict under the same column names, so a model records the version it was trained with
-# (suite metadata ``datetime_cyclical_version``, the extractor's ``cyclical_version``) and predict replays that version;
-# a bundle or pickle from before versioning has no record and replays version 1.
+# Version 1 encoded day-of-month against a fixed 31, an artefact for short months: 28 February and 1 March are calendar-adjacent but landed about two thirds of
+# the circle apart. Version 2 (current) uses each row's own month length. The encoding is recomputed at predict under the same column names, so a model records
+# the version it was trained with (suite metadata ``datetime_cyclical_version``, the extractor's ``cyclical_version``) and predict replays that version; a bundle
+# or pickle from before versioning has no record and replays version 1.
 _CYCLICAL_PERIODS_BY_VERSION: Dict[int, Tuple[Tuple[str, Union[float, str]], ...]] = {
     1: (("hour", 24.0), ("day", 31.0), ("weekday", 7.0), ("month", 12.0), ("day_of_year", 365.25)),
     2: (("hour", 24.0), ("day", MONTH_LENGTH_PERIOD), ("weekday", 7.0), ("month", 12.0), ("day_of_year", 365.25)),
@@ -159,9 +152,8 @@ def cyclical_periods_for_version(version: Optional[int]) -> Tuple[Tuple[str, Uni
 def _collect_pandas_tz(series: pd.Series) -> str:
     """Return a tz tag for a pandas datetime series: ``str(tz)`` or ``"naive"``.
 
-    Used to detect mixed-tz columns at the FE boundary. Non-datetime columns return ``"naive"``
-    so the caller's downstream type-check (the existing ``.dt`` access) still surfaces the
-    real type error.
+    Used to detect mixed-tz columns at the FE boundary. Non-datetime columns return ``"naive"`` so the caller's downstream type-check (the existing ``.dt`` access)
+    still surfaces the real type error.
     """
     tz = getattr(series.dtype, "tz", None)
     if tz is None:
@@ -181,9 +173,8 @@ def _collect_polars_tz(df: pl.DataFrame, col: str) -> str:
 def _warn_on_mixed_tz(df: Union[pd.DataFrame, pl.DataFrame], cols: List[str]) -> None:
     """Warn (do NOT raise / convert) when ``cols`` span multiple timezones.
 
-    Multi-tz columns silently produce nonsense ``hour`` / ``weekday`` features because the same
-    instant maps to different local-times across rows. We surface the concrete tz list so the
-    caller can normalise upstream; we never auto-convert (caller may legitimately want both).
+    Multi-tz columns silently produce nonsense ``hour`` / ``weekday`` features because the same instant maps to different local-times across rows. We surface the
+    concrete tz list so the caller can normalise upstream; we never auto-convert (caller may legitimately want both).
     """
     if len(cols) < 2:
         return
@@ -220,17 +211,13 @@ def _cast_dt_field(field: Any, dtype: Any) -> pd.Series:
 def _resolve_pandas_method(series_dt, method: str, dtype) -> pd.Series:
     """Resolve a logical method name against the pandas .dt accessor and cast.
 
-    Handles the alias map (``week_of_year`` -> ``isocalendar().week``, ``day_of_year`` ->
-    ``dayofyear``, ``is_weekend`` -> ``weekday >= 5``) and falls back to ``getattr`` for any
-    accessor name we haven't aliased.
+    Handles the alias map (``week_of_year`` -> ``isocalendar().week``, ``day_of_year`` -> ``dayofyear``, ``is_weekend`` -> ``weekday >= 5``) and falls back to
+    ``getattr`` for any accessor name we haven't aliased.
 
-    Resolution uses ``getattr(..., sentinel)`` rather than ``hasattr`` then
-    ``getattr``: a pandas ``.dt`` field accessor (``.hour`` / ``.month`` /
-    ``.dayofyear`` ...) is a COMPUTED property, so ``hasattr`` decodes the whole
-    field from the int64-ns array just to test existence, then ``getattr``
-    decodes it a SECOND time. The sentinel form extracts each field once -- 1.91x
-    on a 5-field / 200k-row extract -- and is bit-identical (same field, same
-    cast). Also speeds ``create_date_features``, which shares this helper.
+    Resolution uses ``getattr(..., sentinel)`` rather than ``hasattr`` then ``getattr``: a pandas ``.dt`` field accessor (``.hour`` / ``.month`` / ``.dayofyear``
+    ...) is a COMPUTED property, so ``hasattr`` decodes the whole field from the int64-ns array just to test existence, then ``getattr`` decodes it a SECOND time.
+    The sentinel form extracts each field once -- 1.91x on a 5-field / 200k-row extract -- and is bit-identical (same field, same cast). Also speeds
+    ``create_date_features``, which shares this helper.
     """
     if method == "is_weekend":
         wd = series_dt.weekday
@@ -251,8 +238,7 @@ def _resolve_pandas_method(series_dt, method: str, dtype) -> pd.Series:
 def _resolve_polars_expr(col: str, method: str, pl_dtype: pl.DataType) -> pl.Expr:
     """Resolve a logical method name into a polars expression and cast.
 
-    Mirrors ``_resolve_pandas_method`` for the polars branch; subtracts 1 from ``weekday`` so
-    both backends agree on Mon=0..Sun=6.
+    Mirrors ``_resolve_pandas_method`` for the polars branch; subtracts 1 from ``weekday`` so both backends agree on Mon=0..Sun=6.
     """
     col_dt = pl.col(col).dt
     if method == "is_weekend":
@@ -334,25 +320,19 @@ def create_date_features(
     delete_original_cols
         Drop the source datetime columns after decomposition.
     methods
-        Mapping of logical accessor name to target numpy dtype. Defaults to a Kaggle-style
-        extended set: ``year`` (int32), ``quarter`` (int8), ``month`` (int8), ``week_of_year``
-        (int8), ``day`` (int8), ``day_of_year`` (int16), ``weekday`` (int8), ``is_weekend``
-        (bool). Weekday is normalised to pandas convention (Mon=0 .. Sun=6) in both backends.
-        Custom callers may pass any subset of the recognised aliases (see
-        ``_DATE_METHOD_ALIASES``) or any native pandas / polars ``.dt`` accessor name.
+        Mapping of logical accessor name to target numpy dtype. Defaults to a Kaggle-style extended set: ``year`` (int32), ``quarter`` (int8), ``month`` (int8),
+        ``week_of_year`` (int8), ``day`` (int8), ``day_of_year`` (int16), ``weekday`` (int8), ``is_weekend`` (bool). Weekday is normalised to pandas convention
+        (Mon=0 .. Sun=6) in both backends. Custom callers may pass any subset of the recognised aliases (see ``_DATE_METHOD_ALIASES``) or any native pandas / polars
+        ``.dt`` accessor name.
     add_cyclical
-        If True (default), also emit sin/cos pairs for each ``(period_name, period)`` in
-        ``cyclical_periods`` (defaults to hour/day/weekday/month/day_of_year). Each pair is
-        float32, normalised to [-1, 1]. Trees ignore the redundancy; linear / kNN / NN
-        learners need the cyclical encoding to model the Dec->Jan adjacency. See
+        If True (default), also emit sin/cos pairs for each ``(period_name, period)`` in ``cyclical_periods`` (defaults to hour/day/weekday/month/day_of_year). Each
+        pair is float32, normalised to [-1, 1]. Trees ignore the redundancy; linear / kNN / NN learners need the cyclical encoding to model the Dec->Jan adjacency. See
         ``add_cyclical_date_features`` for the same functionality as a standalone helper.
     cyclical_periods
-        Iterable of ``(period_name, period_value)`` tuples consumed only when
-        ``add_cyclical=True``. ``period_name`` must be a recognised method alias.
+        Iterable of ``(period_name, period_value)`` tuples consumed only when ``add_cyclical=True``. ``period_name`` must be a recognised method alias.
     cyclical_version
-        Encoding version whose default periods apply when ``cyclical_periods`` is not given: None or
-        ``CYCLICAL_ENCODING_VERSION`` (2) encodes day-of-month against the row's month length, 1 against a fixed 31.
-        Predict passes the version the model was trained with.
+        Encoding version whose default periods apply when ``cyclical_periods`` is not given: None or ``CYCLICAL_ENCODING_VERSION`` (2) encodes day-of-month against the
+        row's month length, 1 against a fixed 31. Predict passes the version the model was trained with.
 
     Returns
     -------
@@ -360,13 +340,11 @@ def create_date_features(
 
     Notes
     -----
-    Multi-timezone columns trigger a single WARNING listing every observed tz (including the
-    tz-naive bucket). The function never auto-converts -- the caller must normalise upstream
-    (e.g. tz-convert all to UTC at ingest) if the intended semantics is "same instant".
+    Multi-timezone columns trigger a single WARNING listing every observed tz (including the tz-naive bucket). The function never auto-converts -- the caller must
+    normalise upstream (e.g. tz-convert all to UTC at ingest) if the intended semantics is "same instant".
     """
-    # Captured BEFORE the default fills it in: the cyclical branch below must distinguish "the caller
-    # named the date parts they want" from "the caller took the default set", and after this line the
-    # two are indistinguishable.
+    # Captured BEFORE the default fills it in: the cyclical branch below must distinguish "the caller named the date parts they want" from "the caller took the
+    # default set", and after this line the two are indistinguishable.
     _methods_explicit = methods is not None
     if methods is None:
         methods = dict(_DEFAULT_DATE_METHODS)
@@ -401,18 +379,14 @@ def create_date_features(
 
     # ``add_cyclical`` MUST run before ``delete_original_cols`` drops the source datetimes -- the cyclical helper reads ``df[col].dt`` directly off the source column rather than recomputing from the just-emitted integer fields.
     if add_cyclical:
-        # Never emit a cyclical pair for a date part the caller did not ask for. When ``methods`` is
-        # explicit, the requested set IS the caller's statement of which parts they want; defaulting
-        # cyclical to the full hour/day/weekday/month/day_of_year list regardless meant a caller asking
-        # for {hour, day, weekday} silently received month_sin/cos and day_of_year_sin/cos too -- which
+        # Never emit a cyclical pair for a date part the caller did not ask for. When ``methods`` is explicit, the requested set IS the caller's statement of which parts
+        # they want; defaulting cyclical to the full hour/day/weekday/month/day_of_year list regardless meant a caller asking for {hour, day, weekday} silently received
+        # month_sin/cos and day_of_year_sin/cos too -- which
         # the suite's own redundancy analyzer then flagged as near-duplicate (|r|=0.97) features the
-        # caller never requested. An explicit ``cyclical_periods`` still wins, so the full set remains
-        # one argument away; ``methods=None`` (the full default part set) keeps the full cyclical set.
-        # ``_DEFAULT_CYCLICAL_PERIODS`` and ``methods`` are keyed by the same logical part names, so a
-        # direct membership test is the right check (the alias map's values are (pandas, polars) accessor
-        # pairs, not comparable names).
-        # ``cyclical_version`` picks the default period table (see ``cyclical_periods_for_version``); predict passes the
-        # version the model was trained with so the replayed encoding matches.
+        # caller never requested. An explicit ``cyclical_periods`` still wins, so the full set remains one argument away; ``methods=None`` (the full default part set)
+        # keeps the full cyclical set. ``_DEFAULT_CYCLICAL_PERIODS`` and ``methods`` are keyed by the same logical part names, so a direct membership test is the right
+        # check (the alias map's values are (pandas, polars) accessor pairs, not comparable names). ``cyclical_version`` picks the default period table (see
+        # ``cyclical_periods_for_version``); predict passes the version the model was trained with so the replayed encoding matches.
         _periods = _cyclical_periods_for_call(cyclical_periods, cyclical_version, _methods_explicit, methods)
         df = add_cyclical_date_features(
             df, cols=cols, periods=_periods,
@@ -451,9 +425,8 @@ def _cyclical_pandas_columns(
                 continue
             precomputed = None if _precomputed_bases is None else _precomputed_bases.get((col, period_name))
             if precomputed is not None:
-                # The integer date field already extracted by create_date_features equals the float field
-                # bit-for-bit (verified: integer-cast-to-float == direct float extraction for day/weekday/month/day_of_year),
-                # so reuse it instead of decoding the int64-ns array a second time.
+                # The integer date field already extracted by create_date_features equals the float field bit-for-bit (verified: integer-cast-to-float == direct float extraction
+                # for day/weekday/month/day_of_year), so reuse it instead of decoding the int64-ns array a second time.
                 base = np.ascontiguousarray(precomputed, dtype=np.float64)
             else:
                 base = _resolve_pandas_method(obj, period_name, np.float64).to_numpy()
@@ -506,32 +479,27 @@ def add_cyclical_date_features(
 ) -> Union[pd.DataFrame, pl.DataFrame]:
     """Append Kaggle-style sin/cos cyclical encodings of date components.
 
-    For each ``(period_name, period)`` pair and each source column ``c``, emits
-    ``<c>_<period_name>_sin`` and ``<c>_<period_name>_cos`` as float32. The pair captures
-    the wrap-around adjacency that integer encoding loses (e.g. ``month=12`` is adjacent to
-    ``month=1``); essential for linear models and NN blenders, harmless for trees.
+    For each ``(period_name, period)`` pair and each source column ``c``, emits ``<c>_<period_name>_sin`` and ``<c>_<period_name>_cos`` as float32. The pair
+    captures the wrap-around adjacency that integer encoding loses (e.g. ``month=12`` is adjacent to ``month=1``); essential for linear models and NN blenders,
+    harmless for trees.
 
     Parameters
     ----------
     df
         pandas or polars frame containing the datetime columns.
     cols
-        Datetime column names to derive cyclical features from. The source columns are read
-        directly (the function does NOT depend on ``create_date_features`` having been called
-        first).
+        Datetime column names to derive cyclical features from. The source columns are read directly (the function does NOT depend on ``create_date_features`` having
+        been called first).
     periods
-        Iterable of ``(period_name, period_value)`` tuples. Defaults to
-        ``(("hour", 24), ("day", 31), ("weekday", 7), ("month", 12), ("day_of_year", 365.25))``.
+        Iterable of ``(period_name, period_value)`` tuples. Defaults to ``(("hour", 24), ("day", 31), ("weekday", 7), ("month", 12), ("day_of_year", 365.25))``.
         ``period_name`` must be a recognised method alias (see ``_DATE_METHOD_ALIASES``).
     delete_original_cols
-        Drop the source datetime columns after extraction. Defaults to ``False`` because
-        callers typically chain this after ``create_date_features`` and want to preserve the
-        integer fields too.
+        Drop the source datetime columns after extraction. Defaults to ``False`` because callers typically chain this after ``create_date_features`` and want to
+        preserve the integer fields too.
     _precomputed_bases
-        Internal pandas-only fast path: a ``{(col, period_name): int_field_array}`` map of date fields already extracted by
-        ``create_date_features``. When a ``(col, period_name)`` is present its integer field is reused as the sin/cos base
-        instead of re-decoding the int64-ns array via ``.dt`` (the integer field cast to float64 equals the direct float
-        extraction bit-for-bit for day/weekday/month/day_of_year). Saves ~1.27x e2e at 1M rows on the default method+period set.
+        Internal pandas-only fast path: a ``{(col, period_name): int_field_array}`` map of date fields already extracted by ``create_date_features``. When a ``(col,
+        period_name)`` is present its integer field is reused as the sin/cos base instead of re-decoding the int64-ns array via ``.dt`` (the integer field cast to
+        float64 equals the direct float extraction bit-for-bit for day/weekday/month/day_of_year). Saves ~1.27x e2e at 1M rows on the default method+period set.
 
     Returns
     -------
@@ -539,8 +507,7 @@ def add_cyclical_date_features(
 
     Notes
     -----
-    * Output dtype is float32 (sufficient precision for [-1, 1] values, halves memory vs
-      float64).
+    * Output dtype is float32 (sufficient precision for [-1, 1] values, halves memory vs float64).
     * ``sin^2 + cos^2 == 1`` to within float32 precision; useful invariant for tests.
     * Multi-tz columns trigger the same WARN as ``create_date_features``.
     """
@@ -588,18 +555,15 @@ def run_pysr_fe(
 
     DEPRECATED: use :func:`mlframe.feature_engineering.bruteforce.run_pysr_feature_engineering` instead -- that path adds leakage-free OOF support, preset wiring, reserved-name handling, and the global Julia lock. This legacy single-target entry point is retained for back-compat only.
 
-    The frame is split into features (numeric columns NOT prefixed by ``target_columns_prefix``)
-    and targets (columns starting with that prefix). Duplicate sanitised names are disambiguated
-    with a numeric suffix so PySR sees a unique feature set.
+    The frame is split into features (numeric columns NOT prefixed by ``target_columns_prefix``) and targets (columns starting with that prefix). Duplicate
+    sanitised names are disambiguated with a numeric suffix so PySR sees a unique feature set.
 
     ``fill_nans`` is honoured on both paths: the multi-target in-place path fills with 0, the single-target delegation median-imputes
     (and samples randomly rather than with ``head()``); ``fill_nans=False`` leaves NaN untouched on both.
 
-    When exactly one ``target_<...>`` column is detected the body delegates to
-    ``bruteforce.run_pysr_feature_engineering`` so callers get the leakage-free OOF + Julia-lock
-    plumbing automatically. Multi-target frames (``targets_df.shape[1] > 1``) still take the
-    legacy in-place path because the new entry point is single-output by design; the warning
-    surfaces this so users migrate explicitly when they need the multi-output behaviour.
+    When exactly one ``target_<...>`` column is detected the body delegates to ``bruteforce.run_pysr_feature_engineering`` so callers get the leakage-free OOF +
+    Julia-lock plumbing automatically. Multi-target frames (``targets_df.shape[1] > 1``) still take the legacy in-place path because the new entry point is
+    single-output by design; the warning surfaces this so users migrate explicitly when they need the multi-output behaviour.
     """
     import warnings
 

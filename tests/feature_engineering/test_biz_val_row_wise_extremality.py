@@ -1,9 +1,8 @@
 """biz_value test for ``feature_engineering.row_wise_extremality.row_wise_extremality_index``.
 
 Generalizes the row-wise-missing-value-count idea (a compact per-row unusualness signal) to observed values:
-when features are on wildly different raw scales, a naive row-wise mean/abs-mean is dominated by whichever
-feature happens to have the largest scale, even if that feature carries no signal. Putting every column on
-its own within-column rank scale first (this module) should recover the anomaly signal that the naive
+when features are on wildly different raw scales, a naive row-wise mean/abs-mean is dominated by whichever feature happens to have the largest scale, even if
+that feature carries no signal. Putting every column on its own within-column rank scale first (this module) should recover the anomaly signal that the naive
 scale-sensitive row summary misses entirely.
 """
 
@@ -120,9 +119,8 @@ def test_row_wise_top_k_extreme_columns_handles_nan_padding():
 
 def test_biz_val_column_summary_recovers_the_true_culprit_columns_for_a_flagged_batch():
     """Column-level analogue of ``test_biz_val_top_k_extreme_columns_recovers_the_true_culprit_columns``:
-    given an externally-flagged batch of anomalous rows (e.g. confirmed incidents from a downstream label,
-    not derived from any single column's own rank), the column summary restricted to that batch should
-    surface the true culprit columns as the most frequent top-k members -- the report-building use case
+    given an externally-flagged batch of anomalous rows (e.g. confirmed incidents from a downstream label, not derived from any single column's own rank), the
+    column summary restricted to that batch should surface the true culprit columns as the most frequent top-k members -- the report-building use case
     (return_column_summary + summary_rows) this extension targets.
     """
     n_culprit_cols = 3
@@ -135,10 +133,9 @@ def test_biz_val_column_summary_recovers_the_true_culprit_columns_for_a_flagged_
     culprit_frequencies = per_column.loc[list(culprit_cols), "frequency"]
     noise_frequencies = per_column.drop(index=list(culprit_cols))["frequency"]
 
-    # the 3 most-frequent columns in the flagged batch's top-k should be exactly the 3 true culprits, at a
-    # frequency far above the pure-chance floor -- measured culprit freq ~0.58 vs noise-column freq well
-    # below the 0.15 floor (competing 3-way among themselves dilutes their individual share below "always");
-    # thresholds set below/above the measured values to leave headroom for seed variance.
+    # the 3 most-frequent columns in the flagged batch's top-k should be exactly the 3 true culprits, at a frequency far above the pure-chance floor -- measured
+    # culprit freq ~0.58 vs noise-column freq well below the 0.15 floor (competing 3-way among themselves dilutes their individual share below "always"); thresholds
+    # set below/above the measured values to leave headroom for seed variance.
     assert top_recovered == culprit_cols, f"expected the column summary to recover exactly the true culprit columns, got {top_recovered} vs {culprit_cols}"
     assert culprit_frequencies.min() >= 0.45, f"expected every culprit column to dominate the flagged batch's top-k, got min={culprit_frequencies.min():.4f}"
     assert culprit_frequencies.min() - 3 * noise_frequencies.max() > 0, (
@@ -152,12 +149,10 @@ def test_biz_val_column_summary_recovers_the_true_culprit_columns_for_a_flagged_
 
 
 def test_column_summary_over_all_rows_stays_near_chance_floor_by_construction():
-    """Regression-pins the mathematical property documented on ``_build_column_extremality_summary``: without
-    an externally-selected ``summary_rows`` subset, EVERY column's top-k membership frequency converges to
-    the same chance floor (k / n_cols), even for a column that is heavily corrupted -- because within-column
-    rank is always a fixed permutation of the same score set, regardless of the column's actual values. This
-    guards against silently reintroducing the (empirically falsified) "aggregate over all rows spots a noisy
-    column" claim this feature's first draft made before being corrected.
+    """Regression-pins the mathematical property documented on ``_build_column_extremality_summary``: without an externally-selected ``summary_rows`` subset, EVERY
+    column's top-k membership frequency converges to the same chance floor (k / n_cols), even for a column that is heavily corrupted -- because within-column rank
+    is always a fixed permutation of the same score set, regardless of the column's actual values. This guards against silently reintroducing the (empirically
+    falsified) "aggregate over all rows spots a noisy column" claim this feature's first draft made before being corrected.
     """
     rng = np.random.default_rng(4)
     n, n_features = 3000, 10

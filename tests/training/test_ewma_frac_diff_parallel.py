@@ -1,17 +1,12 @@
-"""Regression sensor S46 (Wave 4b): verify the EWMA / frac-diff-inverse
-backend ladder for ``_ewma_kernel`` / ``_frac_diff_inverse_kernel``.
+"""Regression sensor S46 (Wave 4b): verify the EWMA / frac-diff-inverse backend ladder for ``_ewma_kernel`` / ``_frac_diff_inverse_kernel``.
 
 Three contracts:
 
-1. Numerical identity vs the production v1 njit kernel at every routed
-   size class. The parallel-batched njit kernel MUST produce bit-identical
-   results to running v1 K times.
-2. The size-based default dispatcher returns ``"njit"`` for K=1 and
-   ``"njit_par"`` for K>=2 AND N>=50k (EWMA) / N>=10k (frac-diff-inv);
-   ``MLFRAME_EWMA_BACKEND`` / ``MLFRAME_FRAC_DIFF_INV_BACKEND`` env-var
-   force-overrides take precedence.
-3. The dispatcher gracefully degrades to single-spec path when
-   kernel_tuning_cache is unavailable (pyutilz / cupy missing).
+1. Numerical identity vs the production v1 njit kernel at every routed size class. The parallel-batched njit kernel MUST produce bit-identical results to
+   running v1 K times.
+2. The size-based default dispatcher returns ``"njit"`` for K=1 and ``"njit_par"`` for K>=2 AND N>=50k (EWMA) / N>=10k (frac-diff-inv); ``MLFRAME_EWMA_BACKEND``
+   / ``MLFRAME_FRAC_DIFF_INV_BACKEND`` env-var force-overrides take precedence.
+3. The dispatcher gracefully degrades to single-spec path when kernel_tuning_cache is unavailable (pyutilz / cupy missing).
 """
 
 from __future__ import annotations

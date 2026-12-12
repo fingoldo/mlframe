@@ -3,9 +3,8 @@
 The composite anchors a family-objective GBDT on a cheap base predictor's log-mean
 (init_score / base_margin / baseline) so it learns only the multiplicative RESIDUAL.
 Biz_value: on a Poisson-generated count target with a dominant LOG-LINEAR base, the
-residual-over-base composite beats both the base alone and a plain Poisson GBDT on
-Poisson deviance and RMSE. Contract: non-negative predictions, finite deviance,
-clear error on an inner with no offset path.
+residual-over-base composite beats both the base alone and a plain Poisson GBDT on Poisson deviance and RMSE. Contract: non-negative predictions, finite
+deviance, clear error on an inner with no offset path.
 """
 
 from __future__ import annotations
@@ -25,8 +24,7 @@ lgb = pytest.importorskip("lightgbm")
 def _poisson_log_linear_data(seed: int = 0, n: int = 12000):
     """Counts with a dominant log-linear base + a mild nonlinear residual.
 
-    ``log(mu) = 0.6 + 0.9*z`` is the dominant log-linear driver a linear-log base
-    captures; ``+0.5*sign(a*b)`` is a nonlinear (XOR-ish) residual the base is blind
+    ``log(mu) = 0.6 + 0.9*z`` is the dominant log-linear driver a linear-log base captures; ``+0.5*sign(a*b)`` is a nonlinear (XOR-ish) residual the base is blind
     to but the GBDT can learn. y ~ Poisson(mu).
     """
     rng = np.random.default_rng(seed)
@@ -41,8 +39,7 @@ def _poisson_log_linear_data(seed: int = 0, n: int = 12000):
 
 
 class _LogLinearPoissonBase(PoissonRegressor):
-    """A log-linear Poisson base (sees only ``z`` would be ideal, but full X is fine
-    -- the linear-log fit cannot represent the sign(a*b) residual either way)."""
+    """A log-linear Poisson base (sees only ``z`` would be ideal, but full X is fine -- the linear-log fit cannot represent the sign(a*b) residual either way)."""
 
 
 class TestGLMBizValue:
@@ -75,12 +72,10 @@ class TestGLMBizValue:
         mean_squared_error(yte, pred_plain) ** 0.5
         rmse_comp = mean_squared_error(yte, pred_comp) ** 0.5
 
-        # Composite must clearly beat the base alone (it learns the residual the
-        # log-linear base cannot see) on BOTH deviance and RMSE.
+        # Composite must clearly beat the base alone (it learns the residual the log-linear base cannot see) on BOTH deviance and RMSE.
         assert dev_comp <= dev_base * 0.92, f"composite dev {dev_comp:.4f} should beat base {dev_base:.4f}"
         assert rmse_comp <= rmse_base * 0.97, f"composite rmse {rmse_comp:.4f} should beat base {rmse_base:.4f}"
-        # And it must at least match a plain Poisson GBDT on deviance (the offset
-        # anchors the dominant effect, so it is never worse than re-deriving it).
+        # And it must at least match a plain Poisson GBDT on deviance (the offset anchors the dominant effect, so it is never worse than re-deriving it).
         assert dev_comp <= dev_plain * 1.01, f"composite dev {dev_comp:.4f} should match/beat plain GBDT {dev_plain:.4f}"
 
 

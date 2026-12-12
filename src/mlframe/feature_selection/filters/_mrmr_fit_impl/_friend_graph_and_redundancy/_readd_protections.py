@@ -113,11 +113,10 @@ def _readd_missingness_indicators(self, *, X, cols, data, selected_vars, _eng_co
     """Missingness-indicator pass of :func:`readd_protected_columns`; returns ``selected_vars`` with the re-added indicators."""
     # MISSINGNESS-INDICATOR PROTECTION: re-add the clean ``is_missing__{col}`` indicator the MRMR screen dropped IN FAVOUR OF its raw source. Under
     # ``nan_strategy='separate_bin'`` the raw column's NaN bin already encodes the MNAR pattern, so the binned MI of the indicator and the raw source are
-    # near-identical (a true tie); the greedy screen keeps the raw column and discards the indicator as redundant. But the raw column is mostly NaN - the
-    # downstream model cannot consume the missingness signal from it, only from the standalone numeric indicator (the whole point of Layer 37). When the raw
-    # source IS selected, the indicator carries the SAME signal in a clean, model-ready form, so we re-add it. Gating on "the raw source survived the screen"
-    # keeps a pure-noise indicator (MAR column the screen never selects) out of support. The count / pattern encoders have no single raw source and are screened
-    # normally.
+    # near-identical (a true tie); the greedy screen keeps the raw column and discards the indicator as redundant. But the raw column is mostly NaN - the downstream
+    # model cannot consume the missingness signal from it, only from the standalone numeric indicator (the whole point of Layer 37). When the raw source IS selected,
+    # the indicator carries the SAME signal in a clean, model-ready form, so we re-add it. Gating on "the raw source survived the screen" keeps a pure-noise indicator
+    # (MAR column the screen never selects) out of support. The count / pattern encoders have no single raw source and are screened normally.
     _miss_indicators = list(getattr(self, "missingness_indicator_features_", None) or [])
     if _miss_indicators and len(selected_vars):
         _cols_index = {c: i for i, c in enumerate(cols)}

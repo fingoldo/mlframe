@@ -1,7 +1,6 @@
 """Wave-3 MEDIUM backfill for helpers/utils/shims (mlframe.training).
 
-Each test pins a behaviour change applied in commits cba1630..HEAD on
-helpers.py / utils.py / io.py / _cb_pool.py / _ram_helpers.py / lgb_shim.py /
+Each test pins a behaviour change applied in commits cba1630..HEAD on helpers.py / utils.py / io.py / _cb_pool.py / _ram_helpers.py / lgb_shim.py /
 _classif_helpers.py / mlp_runtime_defaults.py / splitting.py.
 """
 
@@ -30,12 +29,9 @@ from mlframe.training import (
 # 1. _MAYBE_CLEAN_LOCK exists and serialises adaptive RAM cleanup
 # ---------------------------------------------------------------------------
 def test_maybe_clean_ram_adaptive_lock_serialises_baseline() -> None:
-    """_MAYBE_CLEAN_LOCK must be a Lock so concurrent joblib workers cannot
-    race the read-modify-write of `_MAYBE_CLEAN_BASELINE_MB`."""
+    """_MAYBE_CLEAN_LOCK must be a Lock so concurrent joblib workers cannot race the read-modify-write of `_MAYBE_CLEAN_BASELINE_MB`."""
     lock = _ram_helpers._MAYBE_CLEAN_LOCK
-    # threading.Lock() returns a `_thread.lock` instance; assert it has
-    # the acquire/release contract rather than relying on isinstance with
-    # a private CPython type.
+    # threading.Lock() returns a `_thread.lock` instance; assert it has the acquire/release contract rather than relying on isinstance with a private CPython type.
     assert hasattr(lock, "acquire") and hasattr(lock, "release")
     # Smoke: lock can be acquired + released without raising.
     assert lock.acquire(timeout=1.0)
@@ -51,10 +47,8 @@ def test_maybe_clean_ram_adaptive_lock_serialises_baseline() -> None:
 # 2. _ChainEnsemble has sklearn-introspectable defaults
 # ---------------------------------------------------------------------------
 def test_chain_ensemble_introspectable_defaults() -> None:
-    """_ChainEnsemble must instantiate with no positional args so sklearn
-    dispatchers (RFECV / clone-via-introspection) don't raise on a bare
-    introspection call. Before Wave 3 this raised TypeError for missing
-    positional 'base_estimator' / 'n_labels'."""
+    """_ChainEnsemble must instantiate with no positional args so sklearn dispatchers (RFECV / clone-via-introspection) don't raise on a bare introspection call.
+    Before Wave 3 this raised TypeError for missing positional 'base_estimator' / 'n_labels'."""
     # Should not raise.
     est = _classif_helpers._ChainEnsemble()
     assert est.base_estimator is None
@@ -76,9 +70,8 @@ def test_chain_ensemble_introspectable_defaults() -> None:
 # 3. _ChainEnsemble.fit raises ValueError when base_estimator is None
 # ---------------------------------------------------------------------------
 def test_chain_ensemble_fit_raises_when_base_estimator_none() -> None:
-    """fit() must fail loud (ValueError) when base_estimator stayed at the
-    introspection-default None, instead of bubbling up an opaque sklearn
-    AttributeError from deeper in `clone(None)`."""
+    """fit() must fail loud (ValueError) when base_estimator stayed at the introspection-default None, instead of bubbling up an opaque sklearn AttributeError from
+    deeper in `clone(None)`."""
     est = _classif_helpers._ChainEnsemble(base_estimator=None, n_labels=3)
     X = np.zeros((4, 2))
     Y = np.zeros((4, 3), dtype=int)
@@ -101,8 +94,7 @@ def test_chain_ensemble_fit_raises_when_n_labels_none() -> None:
 # 4. utils.coerce_to_numpy fast-paths for pandas / polars Series
 # ---------------------------------------------------------------------------
 def test_coerce_to_numpy_pandas_series_zero_copy_path() -> None:
-    """The pd.Series fast-path returns .values, which on a numeric Series is
-    a view of the underlying ndarray (no copy)."""
+    """The pd.Series fast-path returns .values, which on a numeric Series is a view of the underlying ndarray (no copy)."""
     s = pd.Series(np.arange(10, dtype=np.float64))
     out = utils_mod.coerce_to_numpy(s)
     assert isinstance(out, np.ndarray)
@@ -112,9 +104,7 @@ def test_coerce_to_numpy_pandas_series_zero_copy_path() -> None:
 
 
 def test_coerce_to_numpy_polars_series_uses_zero_copy_only_false() -> None:
-    """The pl.Series fast-path calls .to_numpy(zero_copy_only=False) so
-    object-dtype / nullable types convert correctly rather than raising on
-    polars defaults."""
+    """The pl.Series fast-path calls .to_numpy(zero_copy_only=False) so object-dtype / nullable types convert correctly rather than raising on polars defaults."""
     pl = pytest.importorskip("polars")
     s = pl.Series("a", [1, 2, 3])
     out = utils_mod.coerce_to_numpy(s)
@@ -126,8 +116,7 @@ def test_coerce_to_numpy_polars_series_uses_zero_copy_only_false() -> None:
 # 5. utils.drop_columns_from_dataframe doesn't crash on pandas + None polars
 # ---------------------------------------------------------------------------
 def test_drop_columns_from_dataframe_pandas_path() -> None:
-    """The pl-is-None guard means pandas frames flow into the pandas branch
-    even on installs without polars."""
+    """The pl-is-None guard means pandas frames flow into the pandas branch even on installs without polars."""
     df = pd.DataFrame({"a": [1, 2], "b": [3, 4], "c": [5, 6]})
     out = utils_mod.drop_columns_from_dataframe(df, additional_columns_to_drop=["b"], verbose=0)
     assert list(out.columns) == ["a", "c"]
@@ -137,8 +126,7 @@ def test_drop_columns_from_dataframe_pandas_path() -> None:
 # 6. helpers.get_trainset_features_stats vectorised aggregation
 # ---------------------------------------------------------------------------
 def test_get_trainset_features_stats_vectorised_min_max() -> None:
-    """The new agg-once path must produce per-column min/max identical to the
-    pre-Wave-3 per-column loop. Regression check on a small mixed-type frame."""
+    """The new agg-once path must produce per-column min/max identical to the pre-Wave-3 per-column loop. Regression check on a small mixed-type frame."""
     df = pd.DataFrame(
         {
             "x": [1.0, 2.0, 3.0],
@@ -161,12 +149,10 @@ def test_get_trainset_features_stats_vectorised_min_max() -> None:
 # 7. mlp_runtime_defaults.resolve_mlp_precision_default accepts device_id
 # ---------------------------------------------------------------------------
 def test_resolve_mlp_precision_default_accepts_device_id() -> None:
-    """The Wave-3 fix added a device_id parameter so heterogeneous multi-GPU
-    boxes can target the actual training device's compute capability."""
+    """The Wave-3 fix added a device_id parameter so heterogeneous multi-GPU boxes can target the actual training device's compute capability."""
     sig = inspect.signature(mlp_runtime_defaults.resolve_mlp_precision_default)
     assert "device_id" in sig.parameters
-    # With explicit cc_major and no torch import path, the function must use
-    # the supplied capability regardless of device_id.
+    # With explicit cc_major and no torch import path, the function must use the supplied capability regardless of device_id.
     out = mlp_runtime_defaults.resolve_mlp_precision_default(
         cuda_available=True,
         cuda_compute_capability_major=8,
@@ -185,9 +171,8 @@ def test_resolve_mlp_precision_default_accepts_device_id() -> None:
 # 8. splitting.make_train_test_split factorize+gather path correctness
 # ---------------------------------------------------------------------------
 def test_make_train_test_split_factorize_path_partitions_dates() -> None:
-    """The factorize+gather replacement for dates.map(dict) must produce
-    disjoint, non-empty train/val/test partitions whose row indices match
-    the original input order."""
+    """The factorize+gather replacement for dates.map(dict) must produce disjoint, non-empty train/val/test partitions whose row indices match the original input
+    order."""
     n = 200
     df = pd.DataFrame({"x": np.arange(n)})
     # 200 unique daily timestamps so the date-aware path runs.
@@ -219,15 +204,13 @@ def test_make_train_test_split_factorize_path_partitions_dates() -> None:
 # ---------------------------------------------------------------------------
 def test_lgb_shim_eval_set_normalises_bare_xy_list() -> None:
     """Behavioural: the disambiguation between ``[X, y]`` (bare pair) and
-    ``[X1, X2, X3]`` (legit list of feature matrices) is what the Wave-3
-    fix added. We exercise the logic via the actual fit path on a tiny
-    dataset by checking that:
+    ``[X1, X2, X3]`` (legit list of feature matrices) is what the Wave-3 fix added. We exercise the logic via the actual fit path on a tiny dataset by checking
+    that:
       * a bare ``[X, y_1d]`` eval_set is wrapped into ``[(X, y_1d)]``
       * a list of equal-rank matrices is treated as a list, not wrapped
     """
-    # Behaviour exercise: directly call the normalisation logic by mocking
-    # the relevant branch with simple ndarrays. Build a list-of-matrices and
-    # a bare [X, y] case; verify the heuristic on _is_legit_list_of_matrices.
+    # Behaviour exercise: directly call the normalisation logic by mocking the relevant branch with simple ndarrays. Build a list-of-matrices and a bare [X, y] case;
+    # verify the heuristic on _is_legit_list_of_matrices.
     X = np.zeros((4, 3))
     y_1d = np.array([0, 1, 0, 1])
     X2 = np.zeros((4, 3))  # same ncols as X -> "legit list of matrices"
@@ -249,8 +232,7 @@ def test_lgb_shim_eval_set_normalises_bare_xy_list() -> None:
 # 10. io.load_mlframe_model on bad file: returns None, no raise
 # ---------------------------------------------------------------------------
 def test_load_mlframe_model_corrupt_file_returns_none(tmp_path) -> None:
-    """The .exception() switch keeps return value contract (None) while
-    surfacing the traceback to the operator's log."""
+    """The .exception() switch keeps return value contract (None) while surfacing the traceback to the operator's log."""
     bad = tmp_path / "garbage.zst"
     bad.write_bytes(b"definitely not a valid zstd stream")
     io_mod._write_save_meta_sidecar(str(bad))
@@ -259,8 +241,7 @@ def test_load_mlframe_model_corrupt_file_returns_none(tmp_path) -> None:
 
 
 def test_save_then_load_round_trip_preserves_payload(tmp_path) -> None:
-    """End-to-end smoke: atomic_write_bytes + dill + zstd round-trip restores
-    a SimpleNamespace with ndarray and primitive fields bit-exact."""
+    """End-to-end smoke: atomic_write_bytes + dill + zstd round-trip restores a SimpleNamespace with ndarray and primitive fields bit-exact."""
     ns = SimpleNamespace(arr=np.arange(7, dtype=np.int32), flag=True, name="m")
     path = str(tmp_path / "model.zst")
     ok = io_mod.save_mlframe_model(ns, path, verbose=0)

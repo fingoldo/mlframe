@@ -44,9 +44,8 @@ def _second_pass_cmi_gate(self, X, _y_np, recipes, verbose):
                 if _eng_drop_u:
                     X = X.drop(columns=list(_eng_drop_u))
                     drop_from_fe_rosters(self, _eng_drop_u)
-                    # Private hinge / adaptive-fourier protection rosters are not
-                    # in the public-roster loop above; prune them explicitly so a
-                    # second-pass-dropped leg is not re-added by its protection.
+                    # Private hinge / adaptive-fourier protection rosters are not in the public-roster loop above; prune them explicitly so a second-pass-dropped leg is not re-added
+                    # by its protection.
                     self._hinge_features_ = [c for c in (getattr(self, "_hinge_features_", None) or []) if c not in _eng_drop_u]
                     self._adaptive_fourier_features_ = [c for c in (getattr(self, "_adaptive_fourier_features_", None) or []) if c not in _eng_drop_u]
                     for _pre in (
@@ -324,9 +323,8 @@ def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, class
             seed=seed,
             groups=_g_probe,
         )
-        # Fail-open: None == probe could not measure (degenerate / exception);
-        # keep the candidate rather than silently dropping it. Only a genuine
-        # MEASURED sub-threshold uplift evicts.
+        # Fail-open: None == probe could not measure (degenerate / exception); keep the candidate rather than silently dropping it. Only a genuine MEASURED sub-threshold
+        # uplift evicts.
         return _gc if (_cond_uplift is not None and _cond_uplift < _FE_UPLIFT_MIN) else None
 
     from mlframe.feature_selection.filters._edge_pool import map_on_edge_pool
@@ -347,9 +345,8 @@ def _apply_gate_drops(self, X, recipes, gate_drop, verbose):
     record_hybrid_orth_candidates(self)  # a hybrid-orth column this gate drops stays visible as a candidate
     self.hybrid_orth_features_ = [c for c in (self.hybrid_orth_features_ or []) if c not in gate_drop_set]
     self._adaptive_fourier_features_ = [c for c in (getattr(self, "_adaptive_fourier_features_", None) or []) if c not in gate_drop_set]
-    # Mirror the cleanup for hinge legs: a hinge the accuracy gate
-    # drops (no held-out uplift over its raw source) must NOT be
-    # re-added by the HINGE-PROTECTION block, so prune it here too.
+    # Mirror the cleanup for hinge legs: a hinge the accuracy gate drops (no held-out uplift over its raw source) must NOT be re-added by the HINGE-PROTECTION block,
+    # so prune it here too.
     self._hinge_features_ = [c for c in (getattr(self, "_hinge_features_", None) or []) if c not in gate_drop_set]
     for _c in list(recipes.hybrid_orth.keys()):
         if _c in gate_drop_set:

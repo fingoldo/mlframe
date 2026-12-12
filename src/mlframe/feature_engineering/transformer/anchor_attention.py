@@ -153,11 +153,8 @@ def _score_query_rows(
     anchors = _fit_anchors(Xt_std, n_anchors=n_anchors, seed=seed)
     # Hard assignment of train rows to nearest anchor for aggregate computation.
     train_dists = _squared_dists(Xt_std, anchors)
-    # np.argmin returns 0 on all-NaN rows (numpy>=1.18),
-    # silently bucketing NaN-bearing rows under anchor 0 and
-    # contaminating anchor 0's per-row aggregate. Use np.nanargmin,
-    # which raises only when an entire row is all-NaN; that case is
-    # data corruption deserving a loud error rather than a silent
+    # np.argmin returns 0 on all-NaN rows (numpy>=1.18), silently bucketing NaN-bearing rows under anchor 0 and contaminating anchor 0's per-row aggregate. Use
+    # np.nanargmin, which raises only when an entire row is all-NaN; that case is data corruption deserving a loud error rather than a silent
     # bucket-to-0.
     train_assign = np.nanargmin(train_dists, axis=1)
     anchor_aggs = _compute_anchor_aggregates(y_train_f, train_assign, n_anchors=n_anchors, aggregates=aggregate)
@@ -218,9 +215,8 @@ def compute_anchor_attention(
     Mode A (X_query is None): OOF on X_train via ``splitter``. Anchors refit per-fold on X_train[train_idx]; aggregates from y_train[train_idx]; val rows scored.
     Mode B (X_query given): Anchors fit on full X_train; aggregates from full y_train; X_query rows scored. Splitter ignored.
 
-    Output columns (per row): {n_anchors} per-anchor similarity columns + {len(aggregate)} softmax-weighted
-    aggregate columns (one column per aggregate, pooled across all anchors -- not per-anchor).
-    Total = n_anchors + len(aggregate) features.
+    Output columns (per row): {n_anchors} per-anchor similarity columns + {len(aggregate)} softmax-weighted aggregate columns (one column per aggregate, pooled
+    across all anchors -- not per-anchor). Total = n_anchors + len(aggregate) features.
 
     For n_anchors=32, aggregate=('y_mean','y_std'): 32 + 2 = 34 columns.
     """

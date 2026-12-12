@@ -1,9 +1,8 @@
 """Pin for the 2026-07-03 hinge-detector row-cap (``MLFRAME_HINGE_MAX_ROWS``).
 
-detect_hinge_breakpoints_gpu proposes tau breakpoint candidates via a held-out R^2 uplift; the FE gate
-re-scores the built hinge feature, so estimating the uplift on a large strided subsample is selection-
-equivalent while the full-n FWL/projection SSEs stop dominating. Assert the cap subsamples and still finds
-a genuine breakpoint (a clear piecewise-linear signal), and that the env opt-out restores full-n.
+detect_hinge_breakpoints_gpu proposes tau breakpoint candidates via a held-out R^2 uplift; the FE gate re-scores the built hinge feature, so estimating the
+uplift on a large strided subsample is selection-equivalent while the full-n FWL/projection SSEs stop dominating. Assert the cap subsamples and still finds a
+genuine breakpoint (a clear piecewise-linear signal), and that the env opt-out restores full-n.
 """
 
 from __future__ import annotations
@@ -62,13 +61,10 @@ def test_hinge_subsample_still_finds_breakpoint(max_rows, monkeypatch):
 @pytest.mark.gpu
 @pytest.mark.skipif(not _need_cuda(), reason="no CUDA")
 def test_hinge_gpu_subsampled_matches_cpu_full_n_above_cap():
-    """mrmr_audit_2026-07-20 B-16: the module docstring/comments claim the GPU-resident detector's
-    subsampling above MLFRAME_HINGE_MAX_ROWS is "selection-equivalent" to the CPU detector's full-n
-    scan, but no test actually compared the two backends' proposed tau above the cap -- this pins that
-    empirical claim: on a clear single-breakpoint signal well above the default 250k cap, GPU
-    (subsampled) and CPU (full-n) must both find a breakpoint near the true tau and agree with each
-    other within a modest margin (they are NOT required to be bit-identical -- different sample, same
-    underlying signal)."""
+    """mrmr_audit_2026-07-20 B-16: the module docstring/comments claim the GPU-resident detector's subsampling above MLFRAME_HINGE_MAX_ROWS is "selection-equivalent"
+    to the CPU detector's full-n scan, but no test actually compared the two backends' proposed tau above the cap -- this pins that empirical claim: on a clear
+    single-breakpoint signal well above the default 250k cap, GPU (subsampled) and CPU (full-n) must both find a breakpoint near the true tau and agree with each
+    other within a modest margin (they are NOT required to be bit-identical -- different sample, same underlying signal)."""
     pytest.importorskip("cupy")
     from mlframe.feature_selection.filters._hinge_basis_fe import _detect_hinge_breakpoints
     from mlframe.feature_selection.filters._hinge_detect_gpu_resident import detect_hinge_breakpoints_gpu

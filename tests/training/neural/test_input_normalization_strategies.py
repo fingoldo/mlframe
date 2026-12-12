@@ -1,25 +1,17 @@
-"""F-03 biz_value: verify that the default ``use_layernorm=True`` on input
-ACTUALLY hurts on tabular data with heterogeneous feature scales.
+"""F-03 biz_value: verify that the default ``use_layernorm=True`` on input ACTUALLY hurts on tabular data with heterogeneous feature scales.
 
-``nn.LayerNorm(num_features)`` normalises ACROSS features PER row. For
-tabular data each column has its own units / scale / meaning -- mixing
-them in a per-row mean+std destroys absolute level information and
-couples otherwise-independent columns. The standard tabular MLP recipe
-is per-feature ``BatchNorm1d`` (or upstream ``StandardScaler``); input
-LayerNorm is borrowed from vision/NLP where channel axes ARE meaningful
-to normalise across.
+``nn.LayerNorm(num_features)`` normalises ACROSS features PER row. For tabular data each column has its own units / scale / meaning -- mixing them in a per-row
+mean+std destroys absolute level information and couples otherwise-independent columns. The standard tabular MLP recipe is per-feature ``BatchNorm1d`` (or
+upstream ``StandardScaler``); input LayerNorm is borrowed from vision/NLP where channel axes ARE meaningful to normalise across.
 
 Test: build a synthetic regression problem where x_0 lives on scale
-1.0 and x_1 lives on scale 1e3. y is a clean linear function of both.
-Fit a small MLP under three input-normalisation configs and compare
-the test R^2:
+1.0 and x_1 lives on scale 1e3. y is a clean linear function of both. Fit a small MLP under three input-normalisation configs and compare the test R^2:
 
   A) ``use_layernorm=True``  (current default)
   B) ``use_batchnorm=True, use_layernorm=False``  (recommended)
   C) ``StandardScaler`` upstream, no in-network norm
 
-A losing materially to either B or C confirms the bug. The test is
-small (1k samples, 6 epochs) so it runs in ~15 s.
+A losing materially to either B or C confirms the bug. The test is small (1k samples, 6 epochs) so it runs in ~15 s.
 """
 
 from __future__ import annotations
@@ -43,12 +35,9 @@ from mlframe.training.neural import (
 
 
 def _make_heterogeneous_scale_data(seed: int = 0, n: int = 1000):
-    """y = 2.0 * x0 + 0.003 * x1 + 1.5 * x2 + eps; with x0~U(-1,1),
-    x1~U(-1000,1000), x2~U(-10,10). The TRUE coefficients give each
-    feature a comparable contribution to y in magnitude; per-feature
-    standardisation is the right preprocessing. LayerNorm-per-row blurs
-    each row's three features into one z-score sequence and discards
-    the per-column scale."""
+    """y = 2.0 * x0 + 0.003 * x1 + 1.5 * x2 + eps; with x0~U(-1,1), x1~U(-1000,1000), x2~U(-10,10). The TRUE coefficients give each feature a comparable contribution
+    to y in magnitude; per-feature standardisation is the right preprocessing. LayerNorm-per-row blurs each row's three features into one z-score sequence and
+    discards the per-column scale."""
     rng = np.random.default_rng(seed)
     x0 = rng.uniform(-1.0, 1.0, size=n).astype(np.float32)
     x1 = rng.uniform(-1000.0, 1000.0, size=n).astype(np.float32)
@@ -59,8 +48,7 @@ def _make_heterogeneous_scale_data(seed: int = 0, n: int = 1000):
 
 
 def _base_params(network_params_override: dict, scale_y: bool = False) -> dict:
-    """Build a tiny regressor config; ``network_params_override`` swaps
-    the input-norm block we're comparing."""
+    """Build a tiny regressor config; ``network_params_override`` swaps the input-norm block we're comparing."""
     network_params = {
         "nlayers": 2,
         "first_layer_num_neurons": 32,
@@ -106,16 +94,12 @@ def _fit_and_score(params: dict, X_tr, y_tr, X_te, y_te, seed: int = 0) -> float
 def test_layernorm_on_input_loses_to_batchnorm_or_standardscaler():
     """Quantifies the F-03 gap and asserts the post-fix default is good.
 
-    On heterogeneous-scale tabular data (feature scales 1.0 / 1000 / 10)
-    the LayerNorm-on-input config drops to R^2 ~0.08; BatchNorm and
-    upstream StandardScaler both reach ~1.00. Default flipped to
-    ``use_layernorm=False`` so direct ``generate_mlp`` callers get the
-    better path without needing to know the gotcha.
+    On heterogeneous-scale tabular data (feature scales 1.0 / 1000 / 10) the LayerNorm-on-input config drops to R^2 ~0.08; BatchNorm and upstream StandardScaler
+    both reach ~1.00. Default flipped to ``use_layernorm=False`` so direct ``generate_mlp`` callers get the better path without needing to know the gotcha.
 
     Asserts:
       * Default (``use_layernorm=False``) reaches R^2 > 0.9.
-      * Forced ``use_layernorm=True`` underperforms default by at least
-        0.5 R^2 (proves the bug is real AND the default flip is the fix).
+      * Forced ``use_layernorm=True`` underperforms default by at least 0.5 R^2 (proves the bug is real AND the default flip is the fix).
     """
     X, y = _make_heterogeneous_scale_data(seed=0, n=1200)
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=0)
@@ -148,9 +132,7 @@ def test_layernorm_on_input_loses_to_batchnorm_or_standardscaler():
 
     best_alt = max(r2_B, r2_C)
 
-    # F-03 core claim: forced LN-on-input loses MATERIALLY (>= 0.5 R^2)
-    # to either per-feature BN or upstream StandardScaler. This is the
-    # quantitative bug evidence.
+    # F-03 core claim: forced LN-on-input loses MATERIALLY (>= 0.5 R^2) to either per-feature BN or upstream StandardScaler. This is the quantitative bug evidence.
     assert best_alt - r2_A > 0.5, (
         f"F-03 expected forced LN-on-input (R^2={r2_A:+.4f}) to lose by "
         f">=0.5 R^2 to best alternative (BN={r2_B:+.4f}, "
@@ -158,34 +140,26 @@ def test_layernorm_on_input_loses_to_batchnorm_or_standardscaler():
         "is smaller the bug premise needs investigation."
     )
 
-    # Default-flip regression check: the post-fix default (no LN, no
-    # BN, no upstream scaler) must NOT be worse than the forced-LN
-    # pre-fix default. The default flip is "remove a bad normalisation
-    # path"; users who need per-feature scaling must opt into
-    # ``use_batchnorm=True`` or StandardScaler upstream (documented in
-    # the generate_mlp docstring after this fix).
+    # Default-flip regression check: the post-fix default (no LN, no BN, no upstream scaler) must NOT be worse than the forced-LN pre-fix default. The default flip is
+    # "remove a bad normalisation path"; users who need per-feature scaling must opt into ``use_batchnorm=True`` or StandardScaler upstream (documented in the
+    # generate_mlp docstring after this fix).
     assert (
         r2_D >= r2_A - 0.05
     ), f"post-fix default R^2={r2_D:+.4f} regresses against pre-fix forced-LN R^2={r2_A:+.4f}; the default flip should be at least neutral on this data shape."
 
-    # Both BN and StandardScaler must independently reach respectable
-    # R^2; sanity-check the "easy" paths actually work.
+    # Both BN and StandardScaler must independently reach respectable R^2; sanity-check the "easy" paths actually work.
     assert r2_B > 0.9, f"use_batchnorm=True should reach R^2>0.9; got {r2_B:+.4f}"
     assert r2_C > 0.9, f"StandardScaler upstream should reach R^2>0.9; got {r2_C:+.4f}"
 
 
 def test_layernorm_off_single_feature_does_not_degenerate():
-    """F-12 (edge case): a 1-feature MLP with ``use_layernorm=True``
-    feeds LayerNorm a single dimension -> sample mean equals the value,
-    sample variance is 0, the normalised output is 0 (within eps).
-    The MLP loses ALL signal from the only input. Without LayerNorm it
-    should learn the linear function trivially. This test pins the
+    """F-12 (edge case): a 1-feature MLP with ``use_layernorm=True`` feeds LayerNorm a single dimension -> sample mean equals the value, sample variance is 0, the
+    normalised output is 0 (within eps). The MLP loses ALL signal from the only input. Without LayerNorm it should learn the linear function trivially. This test
+    pins the
     degeneracy: with LN-on-input the R^2 should be ~0 (predicts mean);
     without LN-on-input R^2 should be near 1.
 
-    Pre-fix default ``use_layernorm=True`` silently breaks single-feature
-    MLPs. F-12 (subsumed by F-03 in the audit shortlist) -- this test
-    nails it concretely.
+    Pre-fix default ``use_layernorm=True`` silently breaks single-feature MLPs. F-12 (subsumed by F-03 in the audit shortlist) -- this test nails it concretely.
     """
     rng = np.random.default_rng(0)
     n = 800
@@ -203,9 +177,8 @@ def test_layernorm_off_single_feature_does_not_degenerate():
     print(f"  use_layernorm=True : R^2 = {r2_ln:+.4f}")
     print(f"  use_layernorm=False: R^2 = {r2_off:+.4f}")
 
-    # F-12 confirmation criterion: LN-on-input must be at least 0.2 R^2
-    # WORSE than no-LN on the 1-feature case. If it isn't, the
-    # degeneracy doesn't manifest at this scale.
+    # F-12 confirmation criterion: LN-on-input must be at least 0.2 R^2 WORSE than no-LN on the 1-feature case. If it isn't, the degeneracy doesn't manifest at this
+    # scale.
     assert r2_off - r2_ln > 0.2 or r2_off > 0.9, (
         f"F-12 expected LN-on-input to lose >=0.2 R^2 OR no-LN to be >0.9; "
         f"got LN={r2_ln:.4f}, no-LN={r2_off:.4f}. The degeneracy claim is "
@@ -216,27 +189,19 @@ def test_layernorm_off_single_feature_does_not_degenerate():
 def test_layernorm_is_ok_on_homogeneous_scale_features():
     """Counter-evidence for F-03: LayerNorm is NOT universally bad.
 
-    On homogeneous-scale features (all columns drawn from the SAME
-    distribution -- e.g. an embedding output, a post-StandardScaler
-    feature block, an RNN hidden state slice) LayerNorm-per-row
-    introduces only mild noise: the per-row z-score IS roughly the
-    per-feature z-score because the columns share scale already.
-    The R^2 gap between LN-on vs LN-off should be small (well within
-    0.1) on this data.
+    On homogeneous-scale features (all columns drawn from the SAME distribution -- e.g. an embedding output, a post-StandardScaler feature block, an RNN hidden
+    state slice) LayerNorm-per-row introduces only mild noise: the per-row z-score IS roughly the per-feature z-score because the columns share scale already. The
+    R^2 gap between LN-on vs LN-off should be small (well within 0.1) on this data.
 
-    This test exists so the F-03 audit entry does NOT read as "LN is
-    always bad"; the precise claim is "LN-on-input is bad when feature
-    scales differ; with already-normalised inputs it is at most a
-    small overhead". Users who pipe a StandardScaler or an embedding
-    block in front of generate_mlp can leave use_layernorm at the
-    default (False) without worrying.
+    This test exists so the F-03 audit entry does NOT read as "LN is always bad"; the precise claim is "LN-on-input is bad when feature scales differ; with
+    already-normalised inputs it is at most a small overhead". Users who pipe a StandardScaler or an embedding block in front of generate_mlp can leave
+    use_layernorm at the default (False) without worrying.
     """
     rng = np.random.default_rng(2)
     n, d = 1200, 4
     # All columns drawn from N(0, 1) -- the "homogeneous scale" regime.
     X = rng.standard_normal((n, d)).astype(np.float32)
-    # Linear target with comparable-magnitude coefficients so no single
-    # column dominates the gradient.
+    # Linear target with comparable-magnitude coefficients so no single column dominates the gradient.
     coefs = np.array([1.0, -0.7, 0.5, -0.3], dtype=np.float32)
     y = (X @ coefs + 0.05 * rng.standard_normal(n)).astype(np.float32)
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=2)
@@ -252,8 +217,7 @@ def test_layernorm_is_ok_on_homogeneous_scale_features():
     print(f"  use_layernorm=False: R^2 = {r2_off:+.4f}")
     print(f"  gap                : {r2_off - r2_on:+.4f}")
 
-    # The gap on homogeneous inputs is MUCH smaller than the
-    # heterogeneous-scale case (where it was ~0.9 R^2). Specifically:
+    # The gap on homogeneous inputs is MUCH smaller than the heterogeneous-scale case (where it was ~0.9 R^2). Specifically:
     #   * Both configs should reach respectable R^2 (>0.8).
     #   * The gap should be at most 0.25 R^2 (vs ~0.9 in the
     #     heterogeneous case). 0.25 is the conservative threshold:

@@ -1,7 +1,6 @@
-"""Regression tests for the lgb_shim.py findings fixed from the 2026-07-21 full-repo audit
-(see audits/full_audit_2026-07-21/training_loose_c.md F1/F2, and its own PR2 proposal: "Add a
-parity test asserting LGB and XGB shims both survive sklearn.clone() with a cache hit -- nothing
-pins the LGB side, which is why F1 went unnoticed").
+"""Regression tests for the lgb_shim.py findings fixed from the 2026-07-21 full-repo audit (see audits/full_audit_2026-07-21/training_loose_c.md F1/F2, and its own
+PR2 proposal: "Add a parity test asserting LGB and XGB shims both survive sklearn.clone() with a cache hit -- nothing pins the LGB side, which is why F1 went
+unnoticed").
 """
 
 from __future__ import annotations
@@ -52,10 +51,8 @@ def _make_data(n=300, seed=0):
 )
 def test_f1_shim_survives_sklearn_clone_via_module_cache(shim_cls, module_cache):
     """F1 (parity, PR2): sklearn.clone() must produce a fresh instance whose INSTANCE cache is
-    empty, but whose subsequent .fit() call still finds the module-level cache hit (not a full
-    rebuild) for identical data -- both the LGB and XGB shim must behave identically here.
-    Pre-fix, lgb_shim had no module-level fallback at all, so clone() silently lost all
-    Dataset-reuse benefit for LGB specifically."""
+    empty, but whose subsequent .fit() call still finds the module-level cache hit (not a full rebuild) for identical data -- both the LGB and XGB shim must behave
+    identically here. Pre-fix, lgb_shim had no module-level fallback at all, so clone() silently lost all Dataset-reuse benefit for LGB specifically."""
     from sklearn.base import clone
 
     X, y = _make_data()
@@ -66,10 +63,9 @@ def test_f1_shim_survives_sklearn_clone_via_module_cache(shim_cls, module_cache)
     cloned = clone(m)
     train_pointer_attr = "_cached_train_dataset" if hasattr(cloned, "_cached_train_dataset") else "_cached_train_dmatrix"
     assert getattr(cloned, train_pointer_attr) is None, "clone() must produce a fresh instance with an empty INSTANCE cache"
-    # The clone's fit() must succeed and, critically, must not need to rebuild from scratch --
-    # verified indirectly by confirming the module cache size does not grow (a rebuild would
-    # evict/replace under the same key, but a genuinely-fresh distinct build on different-content
-    # data WOULD grow it; same X here should reuse the existing entry).
+    # The clone's fit() must succeed and, critically, must not need to rebuild from scratch -- verified indirectly by confirming the module cache size does not grow
+    # (a rebuild would evict/replace under the same key, but a genuinely-fresh distinct build on different-content data WOULD grow it; same X here should reuse the
+    # existing entry).
     size_before = len(module_cache)
     cloned.fit(X, y)
     assert len(module_cache) == size_before, "clone's fit() should have reused the module-cached dataset, not built a new one"
@@ -139,9 +135,8 @@ def test_f2_val_cache_key_includes_train_key_not_just_val_content():
     m.fit(X2, y2, eval_set=[(X_val, y_val)])
     keys_after_second = set(m._cached_val_datasets.keys())
 
-    # Same X_val content but a DIFFERENT train_key -> the composite val_key must differ, so the
-    # second fit's key is NEW (not equal to the first fit's key) and a distinct Dataset object
-    # gets built for it, rather than silently reusing val_dataset_1 (built against X1's bins).
+    # Same X_val content but a DIFFERENT train_key -> the composite val_key must differ, so the second fit's key is NEW (not equal to the first fit's key) and a
+    # distinct Dataset object gets built for it, rather than silently reusing val_dataset_1 (built against X1's bins).
     assert keys_after_second != keys_after_first, "val cache key must be scoped to the originating train Dataset, not just X_val content"
     assert len(m._cached_val_datasets) == 2, "both the X1-scoped and X2-scoped val Dataset entries should coexist"
     val_dataset_2 = m._cached_val_datasets[next(iter(keys_after_second - keys_after_first))]

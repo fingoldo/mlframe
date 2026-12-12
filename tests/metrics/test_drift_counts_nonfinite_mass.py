@@ -1,8 +1,7 @@
 """A change in the NaN rate is drift, and PSI / KL / JS must see it.
 
-The binner used `np.histogram`, which silently drops non-finite rows, and every divergence renormalised the
-remaining mass to 1: a target window where half the predictions had become NaN reported PSI 0.0 ("no significant
-change") - the most serious drift there is looked like none.
+The binner used `np.histogram`, which silently drops non-finite rows, and every divergence renormalised the remaining mass to 1: a target window where half the
+predictions had become NaN reported PSI 0.0 ("no significant change") - the most serious drift there is looked like none.
 """
 
 from __future__ import annotations

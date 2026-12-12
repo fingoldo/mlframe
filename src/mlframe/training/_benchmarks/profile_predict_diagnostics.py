@@ -1,14 +1,11 @@
 """Discovery cProfile of the PREDICT + honest_diagnostics + REPORT path.
 
-The train-core harness (``profile_training_core_hotpath.py``) isolates the
-FTE -> split -> preprocess -> fit -> metrics path. This sibling isolates the
+The train-core harness (``profile_training_core_hotpath.py``) isolates the FTE -> split -> preprocess -> fit -> metrics path. This sibling isolates the
 ALWAYS-ON finalize path that runs AFTER training on a fitted suite:
 
-  predict (prod-shape ~200k rows) -> run_honest_diagnostics(ctx, models, meta)
-  -> report/provenance rendering.
+  predict (prod-shape ~200k rows) -> run_honest_diagnostics(ctx, models, meta) -> report/provenance rendering.
 
-``run_honest_diagnostics`` (training/honest_diagnostics.py) is the aggregator
-that the suite invokes at finalize. It has four blocks:
+``run_honest_diagnostics`` (training/honest_diagnostics.py) is the aggregator that the suite invokes at finalize. It has four blocks:
   1. bootstrap_ci  -- 1000-resample bootstrap of roc_auc/brier/log_loss/ece per
                       model entry (numba metric kernels).
   2. drift_psi  -- categorical PSI across train/val/test
@@ -18,14 +15,11 @@ that the suite invokes at finalize. It has four blocks:
   3. calibration  -- pick_best_calibrator on oof (500-resample bootstrap + plot).
   4. provenance  -- format_provenance_table.
 
-We profile against a realistically fitted single HGB classifier whose
-test_probs / oof_probs are PROD-shape so the bootstrap loops dominate the way
-they do on a real 100k-500k holdout. CPU-only.
+We profile against a realistically fitted single HGB classifier whose test_probs / oof_probs are PROD-shape so the bootstrap loops dominate the way they do on a
+real 100k-500k holdout. CPU-only.
 
-cProfile attribution caveat: cProfile inflates deep pandas/sklearn/numba-
-dispatch stacks ~10-13x vs a wall microbench. Every hotspot flagged here is
-re-checked with an isolated wall microbench in ``--microbench`` mode before
-being declared a real lead.
+cProfile attribution caveat: cProfile inflates deep pandas/sklearn/numba-dispatch stacks ~10-13x vs a wall microbench. Every hotspot flagged here is re-checked
+with an isolated wall microbench in ``--microbench`` mode before being declared a real lead.
 
 Run (CPU-only):
     CUDA_VISIBLE_DEVICES="" python -m mlframe.training._benchmarks.profile_predict_diagnostics
@@ -88,8 +82,7 @@ class _FakeCtx:
 def _build_state(n_rows: int, n_cat_cols: int, seed: int):
     """Build a prod-shape (ctx, models, metadata) finalize state.
 
-    test_probs / oof_probs are prod-length so the 1000-resample bootstrap loops
-    dominate as on a real holdout. train/val/test frames carry mid-card string
+    test_probs / oof_probs are prod-length so the 1000-resample bootstrap loops dominate as on a real holdout. train/val/test frames carry mid-card string
     categorical columns so the PSI drift block has real work.
     """
     import pandas as pd
@@ -110,8 +103,7 @@ def _build_state(n_rows: int, n_cat_cols: int, seed: int):
     entry = _FakeEntry("hgb", y_test, test_probs, oof_probs, y_oof)
     models = {"binary_classification": {"y": [entry]}}
 
-    # Frames for PSI drift: mid-card string categoricals with a slight
-    # train->test level shift so PSI has signal.
+    # Frames for PSI drift: mid-card string categoricals with a slight train->test level shift so PSI has signal.
     def _mk_df(n, shift):
         cats = {}
         for c in range(n_cat_cols):
@@ -168,8 +160,7 @@ def _profile_one(n_rows: int, n_cat_cols: int, seed: int, top_n: int) -> dict[st
 def _microbench() -> dict[str, Any]:
     """Isolated wall-time microbenches for the leads cProfile surfaces.
 
-    Each returns per-call / total wall so we can separate a REAL hotspot from
-    cProfile deep-stack attribution noise.
+    Each returns per-call / total wall so we can separate a REAL hotspot from cProfile deep-stack attribution noise.
     """
     import pandas as pd
 

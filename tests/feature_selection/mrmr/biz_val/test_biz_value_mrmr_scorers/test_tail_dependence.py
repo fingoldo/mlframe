@@ -1,15 +1,13 @@
-"""Layer 73 biz_value: upper/lower tail-dependence coefficient scorer (mrmr_audit_2026-07-20
-fe_expansion.md "tail-dependence coefficient").
+"""Layer 73 biz_value: upper/lower tail-dependence coefficient scorer (mrmr_audit_2026-07-20 fe_expansion.md "tail-dependence coefficient").
 
 Validates ``tail_dependence_score`` (``_orthogonal_tail_dependence_fe``): a dedicated co-exceedance
 statistic distinct from the Layer 66 copula-MI scorer's full-distribution average.
 
 Contracts pinned
 -----------------
-* ``TestGumbelLikeTailDependence`` (biz_value): on a synthetic where two columns are independent in
-  the BULK (95% of rows) but strongly co-dependent in their joint upper tail (5% of rows), the tail
-  score reads strongly positive while the full-distribution copula-MI reads comparatively weak --
-  the exact dilution gap the audit names.
+* ``TestGumbelLikeTailDependence`` (biz_value): on a synthetic where two columns are independent in the BULK (95% of rows) but strongly co-dependent in their
+  joint upper tail (5% of rows), the tail score reads strongly positive while the full-distribution copula-MI reads comparatively weak -- the exact dilution gap
+  the audit names.
 * ``TestIndependentPairNearZero``: fully independent uniforms give a near-zero floored score.
 * ``TestLowerTail``: the lower-tail variant detects a symmetric joint-minimum co-dependence.
 * Degenerate inputs (n<2, non-finite, q<=0 denom) return 0.0, never raise.
@@ -35,8 +33,7 @@ class TestGumbelLikeTailDependence:
     while the full-distribution copula-MI average is comparatively diluted."""
 
     def test_tail_score_high_copula_mi_diluted(self):
-        """The tail statistic must clearly exceed a near-zero floor and materially exceed the
-        full-distribution copula-MI, which averages over the 95% independent bulk."""
+        """The tail statistic must clearly exceed a near-zero floor and materially exceed the full-distribution copula-MI, which averages over the 95% independent bulk."""
         from mlframe.feature_selection.filters._orthogonal_copula_mi_fe import copula_mi
 
         tail_dependence_score = _import_tail_dep()
@@ -47,11 +44,9 @@ class TestGumbelLikeTailDependence:
         # Force co-exceedance in the joint upper 5% tail (Gumbel-copula-like structure): wherever u
         # is in its own top 5%, v is ALSO forced into its top 5% -- bulk stays fully independent.
         mask = u > 0.95
-        # Force these rows' v into a narrow band right at the top of the value range: since only a
-        # negligible fraction of the untouched 95% bulk naturally lands this high (~0.1% of ~7600
-        # rows), the forced rows dominate the TRUE top-5%-by-rank band -- a looser band (e.g.
-        # [0.951, 0.999]) lets enough natural bulk exceedances above 0.95 crowd the forced rows out
-        # of the top-rank band once re-ranked over the WHOLE array, silently diluting the signal.
+        # Force these rows' v into a narrow band right at the top of the value range: since only a negligible fraction of the untouched 95% bulk naturally lands this high
+        # (~0.1% of ~7600 rows), the forced rows dominate the TRUE top-5%-by-rank band -- a looser band (e.g. [0.951, 0.999]) lets enough natural bulk exceedances above
+        # 0.95 crowd the forced rows out of the top-rank band once re-ranked over the WHOLE array, silently diluting the signal.
         v[mask] = np.clip(u[mask] + rng.normal(0.0, 0.0005, int(mask.sum())), 0.999, 0.9999)
 
         tail_score = tail_dependence_score(u, v, q=0.95, tail="upper", n_perm=200, random_state=0)
@@ -93,8 +88,7 @@ class TestLowerTail:
 
 
 class TestScorerPoolWiring:
-    """tail_dep must be a first-class member of the Layer 68/69 scorer pool, dispatchable
-    without raising (mrmr_audit_2026-07-20: wired in the same pass as Xi)."""
+    """tail_dep must be a first-class member of the Layer 68/69 scorer pool, dispatchable without raising (mrmr_audit_2026-07-20: wired in the same pass as Xi)."""
 
     def test_tail_dep_in_scorer_names(self):
         """Layer 68's SCORER_NAMES tuple must include 'tail_dep'."""

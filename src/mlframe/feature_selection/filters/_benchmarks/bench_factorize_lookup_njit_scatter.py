@@ -1,15 +1,10 @@
 """Bench: njit single-pass scatter for ``_build_factorize_lookup`` vs the
-current numpy form (two ``.astype(int64)`` column copies + a length-n
-``vals_a + vals_b * nbins_a`` temporary + fancy-index scatter).
+current numpy form (two ``.astype(int64)`` column copies + a length-n ``vals_a + vals_b * nbins_a`` temporary + fancy-index scatter).
 
-The current numpy population in ``_cat_kway_materialize._build_factorize_lookup``
-allocates THREE length-n int64 temporaries per call (vals_a, vals_b,
-pre_prune_codes) before the fancy-index scatter into ``lookup``. This runs once
-per selected pair (``CatFEConfig.top_k_pairs`` default 32) per fit. An njit
-kernel reads the two columns directly and scatters the post-prune class into
-``lookup`` in a single pass with NO temporaries -- bit-identical by construction
-(same ``code = a + b * nbins_a`` integer arithmetic, last-write-wins on dup
-codes exactly as numpy fancy-index assignment, which assigns in row order).
+The current numpy population in ``_cat_kway_materialize._build_factorize_lookup`` allocates THREE length-n int64 temporaries per call (vals_a, vals_b,
+pre_prune_codes) before the fancy-index scatter into ``lookup``. This runs once per selected pair (``CatFEConfig.top_k_pairs`` default 32) per fit. An njit
+kernel reads the two columns directly and scatters the post-prune class into ``lookup`` in a single pass with NO temporaries -- bit-identical by construction
+(same ``code = a + b * nbins_a`` integer arithmetic, last-write-wins on dup codes exactly as numpy fancy-index assignment, which assigns in row order).
 
 Run:
     CUDA_VISIBLE_DEVICES="" python bench_factorize_lookup_njit_scatter.py
@@ -85,8 +80,7 @@ if __name__ == "__main__":
             ident = np.array_equal(old, new)
             if not ident:
                 raise AssertionError(f"njit scatter differs from the numpy path at n={n} nb=({nba},{nbb})")
-            # warm njit already done above
-            # simulate top_k_pairs calls per fit
+            # warm njit already done above simulate top_k_pairs calls per fit
             t_old = best_of(lambda: [_populate_numpy(fd, 0, 1, nba, nbb, cls) for _ in range(top_k)], 15)
             t_new = best_of(lambda: [_populate_njit(fd, 0, 1, nba, nbb, cls) for _ in range(top_k)], 15)
             print(f"{n:>9} {nba:>5} {nbb:>5} {t_old*1e6:>9.1f} {t_new*1e6:>9.1f} " f"{t_old/t_new:>7.2f}x {ident}")

@@ -1,30 +1,20 @@
 """Layer 66 biz_value: copula-based MI ranking for hybrid orth-poly FE.
 
-Validates ``copula_mi`` / ``score_features_by_copula_mi_uplift`` /
-``hybrid_orth_mi_copula_fe`` (sibling module ``_orthogonal_copula_mi_fe``)
-introduced 2026-06-01. Layer 21 ranks engineered columns via the plug-in
-quantile-binned MI estimator on RAW values: on heavy-tailed / skewed
-signals the qcut piles tail observations into a single bin and hides
-genuine dependence in the bulk. Layer 66 rank-transforms each variable to
-a uniform on (0, 1) (Sklar's theorem) before estimating MI -- the result
-is INVARIANT under any strictly-monotone transform of either input.
+Validates ``copula_mi`` / ``score_features_by_copula_mi_uplift`` / ``hybrid_orth_mi_copula_fe`` (sibling module ``_orthogonal_copula_mi_fe``) introduced
+2026-06-01. Layer 21 ranks engineered columns via the plug-in quantile-binned MI estimator on RAW values: on heavy-tailed / skewed signals the qcut piles tail
+observations into a single bin and hides genuine dependence in the bulk. Layer 66 rank-transforms each variable to a uniform on (0, 1) (Sklar's theorem) before
+estimating MI -- the result is INVARIANT under any strictly-monotone transform of either input.
 
 Contracts pinned
 ----------------
 
 * ``TestHeavyTailInvariance``: copula MI on a heavy-tailed x with target
   ``y = sign(log|x| > t)`` is materially higher than the plug-in MI on
-  the same raw x -- binning the heavy-tailed marginal hides the log-scale
-  threshold the copula MI sees.
-* ``TestMonotoneTransformInvariance``: ``copula_mi(x, y) ==
-  copula_mi(exp(x), y)`` up to estimator noise (the headline property).
-* ``TestAucLiftOnHeavyTail``: end-to-end -- on a heavy-tailed
-  classification fixture, the copula-MI-augmented LogReg AUC beats the
-  raw LogReg AUC.
-* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves
-  ``hybrid_orth_features_`` empty.
-* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle``
-  preserves appended features and recipe round-trip.
+  the same raw x -- binning the heavy-tailed marginal hides the log-scale threshold the copula MI sees.
+* ``TestMonotoneTransformInvariance``: ``copula_mi(x, y) == copula_mi(exp(x), y)`` up to estimator noise (the headline property).
+* ``TestAucLiftOnHeavyTail``: end-to-end -- on a heavy-tailed classification fixture, the copula-MI-augmented LogReg AUC beats the raw LogReg AUC.
+* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves ``hybrid_orth_features_`` empty.
+* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle`` preserves appended features and recipe round-trip.
 
 NEVER xfail.
 
@@ -86,12 +76,9 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 def _build_heavy_tail_log_threshold(seed: int, n: int = 1500, n_noise: int = 4):
     """Heavy-tailed x (lognormal); y = sign(log|x| > log(median(|x|))).
 
-    The threshold lives on the LOG scale: the plug-in's qcut on the raw
-    heavy-tailed x bins the tail observations together and misses the
-    log-threshold inside the bulk. Copula MI rank-transforms x first --
-    rank(x) is uniform regardless of the heavy tail -- and the threshold
-    rule becomes a clean quantile split that the equal-width binning on
-    the unit square scores correctly.
+    The threshold lives on the LOG scale: the plug-in's qcut on the raw heavy-tailed x bins the tail observations together and misses the log-threshold inside the
+    bulk. Copula MI rank-transforms x first -- rank(x) is uniform regardless of the heavy tail -- and the threshold rule becomes a clean quantile split that the
+    equal-width binning on the unit square scores correctly.
     """
     rng = np.random.default_rng(int(seed))
     # Lognormal heavy tail.
@@ -114,9 +101,8 @@ from tests.feature_selection._biz_val_synth import _build_linear, _build_quadrat
 
 
 class TestMonotoneTransformInvariance:
-    """copula_mi(x, y) is invariant under any strictly-monotone transform
-    of either variable. This is the defining property -- it is what makes
-    copula MI immune to scaling / log / sigmoid distortion of the marginals.
+    """copula_mi(x, y) is invariant under any strictly-monotone transform of either variable. This is the defining property -- it is what makes copula MI immune to
+    scaling / log / sigmoid distortion of the marginals.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -130,8 +116,7 @@ class TestMonotoneTransformInvariance:
         y = 1.7 * x + 0.5 * rng.standard_normal(n)
         mi_raw = copula_mi(x, y, n_bins=20)
         mi_exp = copula_mi(np.exp(x), y, n_bins=20)
-        # rank(exp(x)) == rank(x) exactly (no ties added by the strictly-
-        # monotone transform), so the two copula MIs must be BIT-equal.
+        # rank(exp(x)) == rank(x) exactly (no ties added by the strictly-monotone transform), so the two copula MIs must be BIT-equal.
         assert mi_raw == pytest.approx(mi_exp, abs=1e-12), f"seed={seed}: copula_mi not invariant under exp; mi(x,y)={mi_raw}, mi(exp(x),y)={mi_exp}"
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -166,27 +151,18 @@ class TestMonotoneTransformInvariance:
 
 
 class TestHeavyTailInvariance:
-    """Copula MI captures pure dependence structure independent of the
-    marginal distribution. On a heavy-tailed fixture the plug-in MI on
-    RAW values fluctuates with the marginal scale (heavy-tail outliers
-    distort the bin edges seed-to-seed); copula MI is INVARIANT.
+    """Copula MI captures pure dependence structure independent of the marginal distribution. On a heavy-tailed fixture the plug-in MI on RAW values fluctuates with
+    the marginal scale (heavy-tail outliers distort the bin edges seed-to-seed); copula MI is INVARIANT.
     """
 
     def test_copula_mi_stability_across_heavy_tail_scalings(self):
-        """The strict invariance: ``copula_mi(x, y) == copula_mi(f(x), y)``
-        for any strictly-monotone ``f``. The plug-in's quantile-bin MI is
-        ALSO theoretically invariant for monotone ``f`` on a single
-        variable (qcut is rank-based), but its ESTIMATE varies in
-        practice because the engineered-column path constructs
-        ``He_n(z_scored(x))`` etc., where ``z_score(x)`` is NOT rank-
-        invariant against heavy-tail mean/std drift; copula on raw or on
-        the engineered column gives the same MI.
+        """The strict invariance: ``copula_mi(x, y) == copula_mi(f(x), y)`` for any strictly-monotone ``f``. The plug-in's quantile-bin MI is ALSO theoretically invariant
+        for monotone ``f`` on a single variable (qcut is rank-based), but its ESTIMATE varies in practice because the engineered-column path constructs
+        ``He_n(z_scored(x))`` etc., where ``z_score(x)`` is NOT rank-invariant against heavy-tail mean/std drift; copula on raw or on the engineered column gives the
+        same MI.
 
-        Concrete contract: compute copula_mi on raw heavy-tail x AND on
-        the standardised z(x) -- BIT-equal (the standardisation is
-        strictly monotone). The plug-in MI on the same pair is also
-        invariant by rank-bin-equivalence, so we instead pin the
-        copula-MI INVARIANCE itself.
+        Concrete contract: compute copula_mi on raw heavy-tail x AND on the standardised z(x) -- BIT-equal (the standardisation is strictly monotone). The plug-in MI on
+        the same pair is also invariant by rank-bin-equivalence, so we instead pin the copula-MI INVARIANCE itself.
         """
         copula_mi, _, _, _ = _import_copula_fe()
         seeds = (1, 7, 13, 42, 101, 202, 303, 404)
@@ -209,8 +185,7 @@ class TestHeavyTailInvariance:
 
     def test_copula_mi_above_zero_on_heavy_tail_threshold(self):
         """Sanity: on the heavy-tail log-threshold fixture copula MI
-        must score the genuine dependence well above the noise floor
-        (>= 0.3 nats on every seed at n=1500).
+        must score the genuine dependence well above the noise floor (>= 0.3 nats on every seed at n=1500).
         """
         copula_mi, _, _, _ = _import_copula_fe()
         for s in (1, 7, 13, 42, 101, 202, 303, 404):
@@ -231,11 +206,8 @@ class TestHeavyTailInvariance:
 
 
 class TestAucLiftOnHeavyTail:
-    """End-to-end biz_value: appending copula-MI-selected orth-poly
-    columns lifts downstream LogReg AUC over the raw baseline on a
-    heavy-tailed fixture. The plug-in path can miss the log-threshold
-    structure entirely; the copula path scores the dependence correctly
-    and emits a basis column that LogReg can use.
+    """End-to-end biz_value: appending copula-MI-selected orth-poly columns lifts downstream LogReg AUC over the raw baseline on a heavy-tailed fixture. The plug-in
+    path can miss the log-threshold structure entirely; the copula path scores the dependence correctly and emits a basis column that LogReg can use.
     """
 
     def test_copula_augmented_logreg_auc_beats_raw(self):
@@ -358,8 +330,7 @@ class TestPickleAndClone:
         added_after = list(getattr(m2, "hybrid_orth_features_", []) or [])
         assert added_before == added_after, f"pickle changed hybrid_orth_features_: before={added_before}, after={added_after}"
 
-        # Copula-stage recipes are ``orth_univariate`` (engineered VALUES
-        # bit-equal to Layer 21; only SCORING differs).
+        # Copula-stage recipes are ``orth_univariate`` (engineered VALUES bit-equal to Layer 21; only SCORING differs).
         def _extract_orth_recipes(model):
             """Return {name: recipe} for the orth_univariate recipes, regardless of container list/dict shape."""
             container = getattr(model, "_engineered_recipes_", None)

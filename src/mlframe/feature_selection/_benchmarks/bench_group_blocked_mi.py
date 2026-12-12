@@ -9,10 +9,9 @@ the equivalent single global ``compute_mi_from_classes`` so the overhead multipl
 Conclusion (dev box, cache-warm njit): group-blocking a single candidate at 773 groups / ~3.86M rows measured 15.8 ms
 vs 7.0 ms for a single global ``compute_mi_from_classes`` = 2.24x. The extra work is one O(n) segmented gather + G tiny
 (8x8) joint tabulations with per-group Miller-Madow debias, all inside one njit body (cProfile shows 100% of time in the
-single kernel frame, no Python-level hotspot). No actionable speedup: the kernel already reuses per-group scratch across
-groups (no per-group allocation) and does one segment-sorted pass. GPU is deliberately off under group_aware_mi (the
-batched GPU MI does not group-block); a GPU group-blocked kernel (block per (column,group)) is a documented later
-optimization behind the same dispatcher. 2.24x on the relevance MI is acceptable given group_aware_mi is opt-in.
+single kernel frame, no Python-level hotspot). No actionable speedup: the kernel already reuses per-group scratch across groups (no per-group allocation) and
+does one segment-sorted pass. GPU is deliberately off under group_aware_mi (the batched GPU MI does not group-block); a GPU group-blocked kernel (block per
+(column,group)) is a documented later optimization behind the same dispatcher. 2.24x on the relevance MI is acceptable given group_aware_mi is opt-in.
 """
 from __future__ import annotations
 

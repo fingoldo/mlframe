@@ -1,10 +1,9 @@
 """Unit + biz_value tests for the Winkler interval score (``_winkler``).
 
-The Winkler score is the proper scoring rule that rewards sharpness and penalizes misses (``2/alpha`` per unit
-of miss) for a central ``(1 - alpha)`` interval; lower is better. The unit tests pin the score's monotone
-decrease as the interval tightens around the truth, the ``1/alpha`` penalty scaling, the coverage helper, and
-the degenerate cases; the biz_value test proves a well-calibrated tight interval scores strictly (and
-quantitatively) better than both an over-wide interval and an under-covering one on the same data.
+The Winkler score is the proper scoring rule that rewards sharpness and penalizes misses (``2/alpha`` per unit of miss) for a central ``(1 - alpha)`` interval;
+lower is better. The unit tests pin the score's monotone decrease as the interval tightens around the truth, the ``1/alpha`` penalty scaling, the coverage
+helper, and the degenerate cases; the biz_value test proves a well-calibrated tight interval scores strictly (and quantitatively) better than both an over-wide
+interval and an under-covering one on the same data.
 """
 
 from __future__ import annotations
@@ -33,8 +32,7 @@ def test_winkler_decreases_as_interval_tightens_around_truth():
 
 
 def test_miss_penalty_scales_with_inverse_alpha():
-    # Every row misses by the same amount; the score minus the (constant) width is (2/alpha)*mean_excess,
-    # so halving alpha must double the penalty part.
+    # Every row misses by the same amount; the score minus the (constant) width is (2/alpha)*mean_excess, so halving alpha must double the penalty part.
     """Miss penalty scales with inverse alpha."""
     y = np.full(500, 10.0)
     lo, hi = np.full(500, -1.0), np.full(500, 1.0)  # width 2, y misses above by 9 each
@@ -108,11 +106,9 @@ def test_per_group_correctness():
 
 
 def test_per_group_drops_nan_group_ids():
-    """TRAINING_COMPOSITE_CORE_A-6: a NaN group label must be dropped, matching the docstring's documented
-    contract ('Null / NaN group labels are dropped') and the sibling composite-report modules' shared
-    _composite_report_shared.factorize behavior. The pre-fix numpy-fallback path (used when pandas is
-    unavailable) independently reimplemented factorization via bare np.unique, which gives NaN its own real
-    group code instead of excluding it."""
+    """TRAINING_COMPOSITE_CORE_A-6: a NaN group label must be dropped, matching the docstring's documented contract ('Null / NaN group labels are dropped') and the
+    sibling composite-report modules' shared _composite_report_shared.factorize behavior. The pre-fix numpy-fallback path (used when pandas is unavailable)
+    independently reimplemented factorization via bare np.unique, which gives NaN its own real group code instead of excluding it."""
     y = np.zeros(3)
     lo = np.array([-1.0, -1.0, -1.0])
     hi = np.array([1.0, 1.0, 1.0])
@@ -171,6 +167,5 @@ def test_biz_val_winkler_prefers_calibrated_over_wide_and_undercovering():
     assert mean_coverage(y, wide_lo, wide_hi) >= 0.999
     assert mean_coverage(y, under_lo, under_hi) <= 0.45
 
-    # The Winkler score correctly rewards the calibrated width while the naive "widest = safest" (max
-    # coverage) loses -- proving the score is not just coverage.
+    # The Winkler score correctly rewards the calibrated width while the naive "widest = safest" (max coverage) loses -- proving the score is not just coverage.
     assert s_wide > s_calib and mean_coverage(y, wide_lo, wide_hi) > mean_coverage(y, calib_lo, calib_hi)

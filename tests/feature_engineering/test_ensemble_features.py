@@ -1,6 +1,5 @@
-"""Coverage for feature_engineering.ensemble_features -- the per-row predictor-disagreement
-feature catalogue. Only predictor_disagreement_var had a prior test (test_fe_top_a_fixes.py's
-F21 dead-branch-removal pin); the other ~11 public functions had none."""
+"""Coverage for feature_engineering.ensemble_features -- the per-row predictor-disagreement feature catalogue. Only predictor_disagreement_var had a prior test
+(test_fe_top_a_fixes.py's F21 dead-branch-removal pin); the other ~11 public functions had none."""
 
 from __future__ import annotations
 
@@ -50,8 +49,7 @@ class TestCoercePredsGuards:
             predictor_consensus_mean(np.zeros((5, 1)))
 
     def test_nan_row_imputed_from_median_not_propagated(self):
-        """A row with one NaN predictor gets that cell imputed from the row's finite median,
-        not NaN-propagated to the whole row's output."""
+        """A row with one NaN predictor gets that cell imputed from the row's finite median, not NaN-propagated to the whole row's output."""
         preds = np.array([[1.0, 2.0, np.nan], [1.0, 1.0, 1.0]])
         out = predictor_consensus_mean(preds)
         assert np.all(np.isfinite(out))
@@ -142,9 +140,8 @@ class TestConsensusEntropy:
         assert np.all(out < 1e-6)
 
     def test_maximally_spread_has_higher_entropy_than_concentrated(self):
-        """A row whose predictors occupy every bin evenly has higher entropy than one where most predictors
-        cluster in a single bin with one outlier -- binning is relative to each row's own [min, max], so the
-        SHAPE of the distribution across bins matters, not the absolute scale."""
+        """A row whose predictors occupy every bin evenly has higher entropy than one where most predictors cluster in a single bin with one outlier -- binning is relative
+        to each row's own [min, max], so the SHAPE of the distribution across bins matters, not the absolute scale."""
         clustered = np.array([[1.0, 1.0, 1.0, 1.0, 10.0]])  # 4 predictors share one bin, 1 in another
         spread = np.array([[0.0, 2.5, 5.0, 7.5, 10.0]])  # one predictor per bin
         e_clustered = predictor_consensus_entropy(clustered, n_bins=5)

@@ -1,7 +1,6 @@
 """biz_value: FS effectiveness on MIXED feature types (numeric + categorical + text).
 
-Most FS biz_val fixtures are all-numeric. This file pins the contract on a frame that
-simultaneously carries:
+Most FS biz_val fixtures are all-numeric. This file pins the contract on a frame that simultaneously carries:
 
 * a NUMERIC signal column (``num_sig``),
 * a low-card CATEGORICAL signal column (3 levels, target-predictive: ``cat_sig``),
@@ -11,18 +10,14 @@ simultaneously carries:
 
 Two FS entry points are exercised:
 
-(a) MRMR DIRECT on a raw mixed frame -- MRMR auto-categorizes object/category columns
-    through its cat-FE binning path. A LOW-card categorical is handled and selected.
-    A HIGH-card categorical (>sqrt(n)*2 levels) trips a HARD ValueError instead of
-    being dropped -- a real selector GAP (xfail below).
+(a) MRMR DIRECT on a raw mixed frame -- MRMR auto-categorizes object/category columns through its cat-FE binning path. A LOW-card categorical is handled and
+    selected. A HIGH-card categorical (>sqrt(n)*2 levels) trips a HARD ValueError instead of being dropped -- a real selector GAP (xfail below).
 
-(b) The SUITE FS path (``train_mlframe_models_suite`` with ``use_mrmr_fs=True``) on a
-    RAW mixed frame -- the suite's encoders run BEFORE MRMR, so the high-card column is
-    ordinal-encoded and survives FS as a droppable numeric. Here we assert the
-    categorical signal is selected and the high-card categorical noise is dropped.
+(b) The SUITE FS path (``train_mlframe_models_suite`` with ``use_mrmr_fs=True``) on a RAW mixed frame -- the suite's encoders run BEFORE MRMR, so the high-card
+    column is ordinal-encoded and survives FS as a droppable numeric. Here we assert the categorical signal is selected and the high-card categorical noise is
+    dropped.
 
-selector x feature-type effectiveness matrix is summarised in the module docstring of
-the final agent report; per-cell behaviour is pinned by the tests here.
+selector x feature-type effectiveness matrix is summarised in the module docstring of the final agent report; per-cell behaviour is pinned by the tests here.
 
 Thresholds: floors are pinned 5-15% below a MEASURED value (dev run, seed sweep).
 """
@@ -47,10 +42,8 @@ pytestmark = pytest.mark.timeout(1800)  # untimed biz_val real-fit tier: surface
 def _make_mixed_frame(n: int, seed: int, *, high_card: bool = True, as_category: bool = True):
     """Mixed frame with known signal/noise roles.
 
-    Returns ``(df, y, roles)`` where ``roles`` maps each column name to one of
-    ``{"num_sig", "cat_sig", "cat_noise", "num_noise"}``. ``y`` is binary and driven
-    by ``num_sig`` + the low-card categorical level; the high-card column and numeric
-    noise carry no signal.
+    Returns ``(df, y, roles)`` where ``roles`` maps each column name to one of ``{"num_sig", "cat_sig", "cat_noise", "num_noise"}``. ``y`` is binary and driven by
+    ``num_sig`` + the low-card categorical level; the high-card column and numeric noise carry no signal.
     """
     rng = np.random.default_rng(seed)
     num_sig = rng.normal(size=n)
@@ -76,8 +69,7 @@ def _make_mixed_frame(n: int, seed: int, *, high_card: bool = True, as_category:
 def _make_text_signal(n: int, seed: int):
     """Text signal: presence of the keyword ``win`` in the text correlates with y.
 
-    Returns ``(texts_signal, texts_noise, y)``. ``texts_signal`` tokens carry a
-    predictive keyword; ``texts_noise`` is random tokens. The bag-of-words encoding
+    Returns ``(texts_signal, texts_noise, y)``. ``texts_signal`` tokens carry a predictive keyword; ``texts_noise`` is random tokens. The bag-of-words encoding
     ``("win" in text)`` is the recoverable signal.
     """
     rng = np.random.default_rng(seed)
@@ -105,9 +97,8 @@ def _fast_mrmr(**overrides):
 # (a) MRMR direct -- low-card categorical handled
 # ---------------------------------------------------------------------------
 def test_biz_val_mrmr_selects_lowcard_cat_signal_drops_num_noise():
-    """MRMR DIRECT on a raw frame (numeric signal + low-card cat signal + numeric noise,
-    NO high-card col): both signals selected, numeric noise dropped, on a majority of
-    seeds. Measured 5/5 seeds select cat_sig+num_sig; floor = 3/5."""
+    """MRMR DIRECT on a raw frame (numeric signal + low-card cat signal + numeric noise, NO high-card col): both signals selected, numeric noise dropped, on a majority
+    of seeds. Measured 5/5 seeds select cat_sig+num_sig; floor = 3/5."""
     seeds = fast_subset([0, 1, 2, 3, 4], n=2)
     hits_cat = hits_num = drops_noise = 0
     for s in seeds:
@@ -132,10 +123,8 @@ def test_biz_val_mrmr_selects_lowcard_cat_signal_drops_num_noise():
 
 
 def test_biz_val_mrmr_lowcard_cat_beats_random_relevance():
-    """The low-card cat signal must out-rank a pure-noise categorical of the SAME
-    cardinality when both are present -- MRMR's cat handling is not just passing
-    everything through. Measured: cat_sig selected, cat_rand_noise dropped, 5/5 seeds.
-    Floor = majority."""
+    """The low-card cat signal must out-rank a pure-noise categorical of the SAME cardinality when both are present -- MRMR's cat handling is not just passing
+    everything through. Measured: cat_sig selected, cat_rand_noise dropped, 5/5 seeds. Floor = majority."""
     seeds = fast_subset([0, 1, 2], n=2)
     good = 0
     for s in seeds:
@@ -155,11 +144,9 @@ def test_biz_val_mrmr_lowcard_cat_beats_random_relevance():
 
 
 def test_biz_val_mrmr_drops_highcard_cat_noise_gracefully():
-    """MRMR DIRECT on a frame WITH a high-card categorical noise column completes (no
-    crash): the high-card column is skipped for cat-FE and dropped as noise by the
-    relevance screen, while the low-card cat signal is kept. (Was a GAP: the cat-FE
-    cardinality ceiling raised a hard ValueError; now ``on_high_cardinality='skip'`` is
-    the default.)"""
+    """MRMR DIRECT on a frame WITH a high-card categorical noise column completes (no crash): the high-card column is skipped for cat-FE and dropped as noise by the
+    relevance screen, while the low-card cat signal is kept. (Was a GAP: the cat-FE cardinality ceiling raised a hard ValueError; now ``on_high_cardinality='skip'``
+    is the default.)"""
     df, y, _roles = _make_mixed_frame(500, 0, high_card=True)
     m = _fast_mrmr(random_seed=0)
     with warnings.catch_warnings():
@@ -171,9 +158,8 @@ def test_biz_val_mrmr_drops_highcard_cat_noise_gracefully():
 
 
 def test_biz_val_mrmr_highcard_cat_raises_when_opted_in():
-    """The legacy hard ValueError is still available opt-in via
-    ``CatFEConfig(on_high_cardinality='raise')`` for callers who want a strict
-    "this column shouldn't be categorical" signal."""
+    """The legacy hard ValueError is still available opt-in via ``CatFEConfig(on_high_cardinality='raise')`` for callers who want a strict "this column shouldn't be
+    categorical" signal."""
     from mlframe.feature_selection.filters.cat_fe_state import CatFEConfig
 
     df, y, _ = _make_mixed_frame(500, 0, high_card=True)
@@ -188,8 +174,7 @@ def test_biz_val_mrmr_highcard_cat_raises_when_opted_in():
 # (a') MRMR on PRE-ENCODED text -- token signal recovered
 # ---------------------------------------------------------------------------
 def test_biz_val_mrmr_recovers_preencoded_text_token_signal():
-    """When the text col is pre-encoded to a bag-of-words keyword indicator (the
-    documented manual step for text), MRMR selects the keyword feature and drops the
+    """When the text col is pre-encoded to a bag-of-words keyword indicator (the documented manual step for text), MRMR selects the keyword feature and drops the
     text-noise indicator + numeric noise. Measured 3/3 seeds. Floor = majority."""
     seeds = fast_subset([0, 1, 2], n=2)
     good = 0
@@ -216,10 +201,8 @@ def test_biz_val_mrmr_recovers_preencoded_text_token_signal():
 # ---------------------------------------------------------------------------
 @pytest.mark.slow
 def test_biz_val_suite_fs_keeps_cat_signal_drops_highcard_noise():
-    """``train_mlframe_models_suite`` (encoders + MRMR FS) on a RAW mixed frame WITH a
-    high-card categorical: the suite ordinal-encodes ahead of MRMR (so no crash), keeps
-    ``cat_sig`` in the selected set, and drops ``cat_noise``. Measured: cat_sig in
-    selected_features, cat_noise absent, AUC 1.0 on seed 0."""
+    """``train_mlframe_models_suite`` (encoders + MRMR FS) on a RAW mixed frame WITH a high-card categorical: the suite ordinal-encodes ahead of MRMR (so no crash),
+    keeps ``cat_sig`` in the selected set, and drops ``cat_noise``. Measured: cat_sig in selected_features, cat_noise absent, AUC 1.0 on seed 0."""
     from tests.feature_selection._suite_fe_helpers import run_suite, best_test_metric
 
     df, y, _roles = _make_mixed_frame(600, 0, high_card=True)
@@ -244,10 +227,8 @@ def test_biz_val_suite_fs_keeps_cat_signal_drops_highcard_noise():
 
 @pytest.mark.slow
 def test_biz_val_suite_fs_mixed_beats_numeric_only_lift():
-    """The low-card categorical carries signal the numeric columns alone do not: a
-    suite run WITH the categorical present reaches higher test-AUC than one with the
-    categorical column DROPPED. Measured delta >= 0.10 (full+cat 1.0 vs num-only ~0.74
-    when num_sig weight is halved). Floor = +0.05."""
+    """The low-card categorical carries signal the numeric columns alone do not: a suite run WITH the categorical present reaches higher test-AUC than one with the
+    categorical column DROPPED. Measured delta >= 0.10 (full+cat 1.0 vs num-only ~0.74 when num_sig weight is halved). Floor = +0.05."""
     from tests.feature_selection._suite_fe_helpers import run_suite, best_test_metric
 
     # weaken the numeric path so the categorical contributes distinguishable lift.

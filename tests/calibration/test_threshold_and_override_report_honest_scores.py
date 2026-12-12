@@ -1,22 +1,18 @@
 """Four numbers in the calibration cluster were selected maxima presented as production estimates.
 
-`optimize_decision_threshold` returns `best_score` -- the largest of 200 metric values computed on the very
-rows the threshold was picked from. On 500 rows at a 5% positive rate that is 200 tries against ~25
-informative events, and the return-value documentation carried no warning at all. Its `cv_report` reported how
+`optimize_decision_threshold` returns `best_score` -- the largest of 200 metric values computed on the very rows the threshold was picked from. On 500 rows at a
+5% positive rate that is 200 tries against ~25 informative events, and the return-value documentation carried no warning at all. Its `cv_report` reported how
 much the THRESHOLD moves but never how much the SCORE shrinks out of sample.
 
-`_threshold_stability_report` refit each fold's threshold on the fold's TEST index -- one fifth of the data at
-the default k=5 -- rather than on the complement, so the reported coefficient of variation was the instability
-of a threshold fitted on a fifth of the rows, roughly `sqrt((n - n/k) / (n/k)) = 2.0` times too large, and
-`is_stable` called thresholds unstable that are stable at the full sample size.
+`_threshold_stability_report` refit each fold's threshold on the fold's TEST index -- one fifth of the data at the default k=5 -- rather than on the complement,
+so the reported coefficient of variation was the instability of a threshold fitted on a fifth of the rows, roughly `sqrt((n - n/k) / (n/k)) = 2.0` times too
+large, and `is_stable` called thresholds unstable that are stable at the full sample size.
 
-`backtest_override` picks `safe_threshold` by scanning bucket improvements on the supplied rows and then
-reports `mae_blend_safe` on those same rows, documented as what a caller thresholding on `safe_threshold`
-would get in production.
+`backtest_override` picks `safe_threshold` by scanning bucket improvements on the supplied rows and then reports `mae_blend_safe` on those same rows, documented
+as what a caller thresholding on `safe_threshold` would get in production.
 
-`compare_cv_schemes` tests a post-hoc-selected winner against every runner-up at the nominal alpha, with no
-multiplicity correction -- while the Bonferroni knob for exactly that sat on `cv_score_equivalence_band`,
-unreachable because `triage_cv_delta` neither accepted nor forwarded it.
+`compare_cv_schemes` tests a post-hoc-selected winner against every runner-up at the nominal alpha, with no multiplicity correction -- while the Bonferroni knob
+for exactly that sat on `cv_score_equivalence_band`, unreachable because `triage_cv_delta` neither accepted nor forwarded it.
 """
 
 from __future__ import annotations
@@ -46,9 +42,8 @@ class TestTheStabilityReportRefitsOnTheTrainSide:
     def test_each_fold_threshold_is_fitted_on_the_larger_side(self, noisy_binary):
         """Recorded by counting the rows each fold's SWEEP saw.
 
-        The sweep calls the metric once per candidate threshold, so its row count is by far the most common
-        one; the held-out scoring adds a single call per fold at the complementary size. The modal size is
-        therefore the fit size, which used to be n/k (a fifth of the data at the default k=5).
+        The sweep calls the metric once per candidate threshold, so its row count is by far the most common one; the held-out scoring adds a single call per fold at the
+        complementary size. The modal size is therefore the fit size, which used to be n/k (a fifth of the data at the default k=5).
         """
         import collections
 

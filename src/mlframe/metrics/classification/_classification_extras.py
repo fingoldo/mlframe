@@ -1,8 +1,6 @@
 """Additional classification metrics (binary + multiclass).
 
-Numba-accelerated, dispatcher-gated kernels that complement
-``_core_auc_brier.py`` / ``_log_loss_and_separation.py`` /
-``_core_precision_mape.py``.
+Numba-accelerated, dispatcher-gated kernels that complement ``_core_auc_brier.py`` / ``_log_loss_and_separation.py`` / ``_core_precision_mape.py``.
 
 Public API (re-exported from ``mlframe.metrics.core``):
   Binary:
@@ -60,9 +58,8 @@ def _confusion_counts_binary_dispatch(y_true: np.ndarray, y_pred: np.ndarray) ->
 def precision_recall_f1_from_counts(tp: int, fp: int, fn: int) -> Tuple[float, float, float]:
     """Precision / Recall / F1 derived from confusion counts (no data pass).
 
-    Bit-identical to ``compute_pr_recall_f1_metrics`` by construction (same
-    closed form on the same TP/FP/FN). Lets a caller that already holds the
-    binary confusion counts skip a second full-n scan over the same arrays.
+    Bit-identical to ``compute_pr_recall_f1_metrics`` by construction (same closed form on the same TP/FP/FN). Lets a caller that already holds the binary confusion
+    counts skip a second full-n scan over the same arrays.
     """
     precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
     recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
@@ -71,8 +68,7 @@ def precision_recall_f1_from_counts(tp: int, fp: int, fn: int) -> Tuple[float, f
 
 
 def matthews_corrcoef_from_counts(tp: int, fp: int, tn: int, fn: int) -> float:
-    """MCC derived from confusion counts (no data pass). Bit-identical to
-    ``matthews_corrcoef_binary`` -- same closed form on the same counts."""
+    """MCC derived from confusion counts (no data pass). Bit-identical to ``matthews_corrcoef_binary`` -- same closed form on the same counts."""
     num = float(tp) * tn - float(fp) * fn
     d1 = tp + fp
     d2 = tp + fn
@@ -105,11 +101,9 @@ def _ks_statistic_kernel(y_true: np.ndarray, y_score: np.ndarray) -> float:
     reordered to match. Returns max |F1(s) - F0(s)| over the score axis,
     where F1 / F0 are class-conditional empirical CDFs.
 
-    Tie handling: rows with identical y_score must be folded into a SINGLE
-    CDF jump (both class CDFs step at the same x). Without this fold the
+    Tie handling: rows with identical y_score must be folded into a SINGLE CDF jump (both class CDFs step at the same x). Without this fold the
     kernel reports spurious intermediate |F1 - F0| differences purely
-    from the y_true ordering within the tied group (e.g. all-identical
-    scores would report KS ~ 0.33 instead of the correct 0).
+    from the y_true ordering within the tied group (e.g. all-identical scores would report KS ~ 0.33 instead of the correct 0).
     """
     n = y_true.shape[0]
     n_pos = 0
@@ -146,10 +140,8 @@ def _ks_statistic_kernel(y_true: np.ndarray, y_score: np.ndarray) -> float:
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
 def _ks_statistic_kernel_ordered(order: np.ndarray, y_true: np.ndarray, y_score: np.ndarray) -> float:
-    """Single-pass KS that indexes through ``order`` (an ascending argsort of
-    ``y_score``) instead of consuming pre-gathered arrays. Bit-identical to
-    ``_ks_statistic_kernel(y_true[order], y_score[order])`` but avoids the two
-    N-length gather temporaries -- the gather happens inline in the scan.
+    """Single-pass KS that indexes through ``order`` (an ascending argsort of ``y_score``) instead of consuming pre-gathered arrays. Bit-identical to
+    ``_ks_statistic_kernel(y_true[order], y_score[order])`` but avoids the two N-length gather temporaries -- the gather happens inline in the scan.
 
     Tie handling matches the reference: rows sharing a y_score value fold into
     a SINGLE CDF jump before |F1 - F0| is checked (see ``_ks_statistic_kernel``).
@@ -187,8 +179,7 @@ def _ks_statistic_kernel_ordered(order: np.ndarray, y_true: np.ndarray, y_score:
 
 
 def _ks_statistic_numpy(y_true: np.ndarray, y_score: np.ndarray) -> float:
-    """Reference KS: argsort + pre-gathered single-pass kernel. Kept callable
-    for bit-identity regression tests against the fused default path."""
+    """Reference KS: argsort + pre-gathered single-pass kernel. Kept callable for bit-identity regression tests against the fused default path."""
     yt = np.asarray(y_true).astype(np.int64, copy=False)
     ys = np.asarray(y_score, dtype=np.float64)
     if yt.shape[0] == 0 or np.isnan(ys).any():
@@ -201,18 +192,13 @@ def ks_statistic(y_true: np.ndarray, y_score: np.ndarray, desc_order: Optional[n
     """Kolmogorov-Smirnov statistic between class-conditional score CDFs.
 
     Returns max_s |F_neg(s) - F_pos(s)| in [0, 1]. Higher is better;
-    0 = no discrimination, 1 = perfect separation. Standard in credit
-    scoring / fraud / churn.
+    0 = no discrimination, 1 = perfect separation. Standard in credit scoring / fraud / churn.
 
     NaN when either class is empty (no class-conditional CDF defined) or any score is NaN.
 
-    ``desc_order`` is an optional precomputed DESCENDING argsort of
-    ``y_score`` (e.g. the one ``fast_aucs_per_group_optimized`` already
-    builds for AUC over the same scores). When supplied, KS reuses it
-    (reversed to ascending) instead of running a second independent
-    argsort over the same array -- bit-identical because the KS kernel
-    folds tied scores into a single CDF jump, so within-tie ordering of
-    the order array never affects the statistic.
+    ``desc_order`` is an optional precomputed DESCENDING argsort of ``y_score`` (e.g. the one ``fast_aucs_per_group_optimized`` already builds for AUC over the same
+    scores). When supplied, KS reuses it (reversed to ascending) instead of running a second independent argsort over the same array -- bit-identical because the KS
+    kernel folds tied scores into a single CDF jump, so within-tie ordering of the order array never affects the statistic.
     """
     yt = np.asarray(y_true).astype(np.int64, copy=False)
     ys = np.asarray(y_score, dtype=np.float64)
@@ -225,18 +211,12 @@ def ks_statistic(y_true: np.ndarray, y_score: np.ndarray, desc_order: Optional[n
         if n < _KS_FUSED_MAX_N or n >= _KS_INLINE_ORDERED_MIN_N:
             return float(_ks_statistic_kernel_ordered(np.ascontiguousarray(order), yt, ys))
         return float(_ks_statistic_kernel(yt[order], ys[order]))
-    # bench-attempt-rejected (_benchmarks/bench_ks_shared_sort.py): sharing this
-    # sort with the AUC score-desc argsort is bit-identical but unimplementable
-    # -- the report's AUC sort is inside the batched/GPU compute_batch_aucs
-    # (returns scalars, not orders); threading an (N,K) order matrix back adds
-    # 8*N*K. Keep own sort.
-    # standalone-replace rejected (_benchmarks/bench_ks_statistic_njit.py): np.argsort
-    # dominates so no all-sizes win; the in-kernel-argsort variant is 0.3-0.5x.
-    # BUT _ks_statistic_kernel_ordered (indexes through order inline, zero gather
-    # temporaries) is gated in for n < _KS_FUSED_MAX_N (~1.2x at n<=384; tiny per-class arrays)
-    # AND for n >= _KS_INLINE_ORDERED_MIN_N (~1.05x@200k / ~1.2x@500k; the two N-length
-    # gathers turn memory-bandwidth-bound) -- bit-identical, bench_ks_desc_order_inline_gather_iter72.
-    # The middle band keeps the pre-gathered contiguous-scan reference.
+    # bench-attempt-rejected (_benchmarks/bench_ks_shared_sort.py): sharing this sort with the AUC score-desc argsort is bit-identical but unimplementable -- the
+    # report's AUC sort is inside the batched/GPU compute_batch_aucs (returns scalars, not orders); threading an (N,K) order matrix back adds 8*N*K. Keep own sort.
+    # standalone-replace rejected (_benchmarks/bench_ks_statistic_njit.py): np.argsort dominates so no all-sizes win; the in-kernel-argsort variant is 0.3-0.5x. BUT
+    # _ks_statistic_kernel_ordered (indexes through order inline, zero gather temporaries) is gated in for n < _KS_FUSED_MAX_N (~1.2x at n<=384; tiny per-class
+    # arrays) AND for n >= _KS_INLINE_ORDERED_MIN_N (~1.05x@200k / ~1.2x@500k; the two N-length gathers turn memory-bandwidth-bound) -- bit-identical,
+    # bench_ks_desc_order_inline_gather_iter72. The middle band keeps the pre-gathered contiguous-scan reference.
     order = np.argsort(ys, kind="quicksort")
     if n < _KS_FUSED_MAX_N or n >= _KS_INLINE_ORDERED_MIN_N:
         return float(_ks_statistic_kernel_ordered(order, yt, ys))
@@ -253,8 +233,7 @@ def matthews_corrcoef_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
     Range [-1, 1]; 0 = random; +1 = perfect; -1 = inverted.
 
-    Returns 0.0 when the denominator is 0 (matches sklearn's convention
-    when one row or column of the confusion matrix is all zeros).
+    Returns 0.0 when the denominator is 0 (matches sklearn's convention when one row or column of the confusion matrix is all zeros).
     """
     tp, fp, tn, fn = _confusion_counts_binary_dispatch(y_true, y_pred)
     return matthews_corrcoef_from_counts(tp, fp, tn, fn)
@@ -267,8 +246,7 @@ def cohen_kappa_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Cohen's kappa for binary 0/1 labels.
 
     kappa = (p_o - p_e) / (1 - p_e)
-    p_o = observed agreement, p_e = chance agreement under independence.
-    Range (-1, 1]; 0 = chance; 1 = perfect.
+    p_o = observed agreement, p_e = chance agreement under independence. Range (-1, 1]; 0 = chance; 1 = perfect.
     """
     tp, fp, tn, fn = _confusion_counts_binary_dispatch(y_true, y_pred)
     n = tp + fp + tn + fn
@@ -305,8 +283,7 @@ def balanced_accuracy_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def g_mean_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Geometric mean of sensitivity (TPR) and specificity (TNR).
 
-    Heavily penalises models that sacrifice one class entirely; preferred
-    over accuracy for highly imbalanced datasets.
+    Heavily penalises models that sacrifice one class entirely; preferred over accuracy for highly imbalanced datasets.
     """
     tp, fp, tn, fn = _confusion_counts_binary_dispatch(y_true, y_pred)
     recalls = _present_class_recalls(tp, fp, tn, fn)
@@ -320,8 +297,7 @@ def g_mean_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def _brier_skill_score_kernel(y_true: np.ndarray, y_score: np.ndarray) -> float:
     """BSS = 1 - Brier(model) / Brier(marginal_baseline).
 
-    The marginal baseline predicts every row at the empirical positive
-    rate; Brier(baseline) = p_bar * (1 - p_bar).
+    The marginal baseline predicts every row at the empirical positive rate; Brier(baseline) = p_bar * (1 - p_bar).
     """
     n = y_true.shape[0]
     pos = 0
@@ -344,18 +320,14 @@ def _brier_skill_score_kernel(y_true: np.ndarray, y_score: np.ndarray) -> float:
 def brier_skill_score(y_true: np.ndarray, y_score: np.ndarray) -> float:
     """Brier Skill Score against the marginal-prevalence baseline.
 
-    1 = perfect probability; 0 = no skill over predicting the base rate;
-    negative = worse than predicting the base rate every row.
+    1 = perfect probability; 0 = no skill over predicting the base rate; negative = worse than predicting the base rate every row.
 
     NaN when y_true is constant (the marginal baseline is also perfect).
 
     iter611: dropped the unconditional ``dtype=np.float64`` cast on
-    y_score (same pattern as iter595-608). Kernel has 3 ops/element
-    (cmp != 0, sub-or-copy, mul-add) -- inside the iter597 safe band.
-    Bench n=25k: y_score float64 1.12x, float32 1.16x. Bit-equiv.
-    bench-attempt-rejected for ``ks_statistic`` -- argsort dominates
-    (~2ms / call), the cast is sub-5% of total cost, so the speedup
-    is within timing noise; ks_statistic keeps its cast."""
+    y_score (same pattern as iter595-608). Kernel has 3 ops/element (cmp != 0, sub-or-copy, mul-add) -- inside the iter597 safe band. Bench n=25k: y_score float64
+    1.12x, float32 1.16x. Bit-equiv. bench-attempt-rejected for ``ks_statistic`` -- argsort dominates (~2ms / call), the cast is sub-5% of total cost, so the
+    speedup is within timing noise; ks_statistic keeps its cast."""
     yt = np.ascontiguousarray(y_true).astype(np.int64, copy=False)
     ys = np.ascontiguousarray(y_score)
     if yt.shape[0] == 0:
@@ -366,11 +338,9 @@ def brier_skill_score(y_true: np.ndarray, y_score: np.ndarray) -> float:
 def brier_skill_score_from_brier(brier_loss: float, y_true: np.ndarray) -> float:
     """BSS derived from an already-computed model Brier loss + the empirical positive rate.
 
-    Brier(model) is identical to ``mean((y_true - y_score)**2)`` -- the exact quantity the
-    calibration report already computes once via ``fast_brier_score_loss``. The marginal baseline
-    Brier is the closed form ``p_bar * (1 - p_bar)``, so the whole BSS needs only the prevalence
-    (one ``sum`` over the int labels), not a second full-n model-Brier scan. Numerically equivalent
-    to ``brier_skill_score`` to FP reduction-order (~1e-15)."""
+    Brier(model) is identical to ``mean((y_true - y_score)**2)`` -- the exact quantity the calibration report already computes once via ``fast_brier_score_loss``.
+    The marginal baseline Brier is the closed form ``p_bar * (1 - p_bar)``, so the whole BSS needs only the prevalence (one ``sum`` over the int labels), not a
+    second full-n model-Brier scan. Numerically equivalent to ``brier_skill_score`` to FP reduction-order (~1e-15)."""
     yt = np.ascontiguousarray(y_true).astype(np.int64, copy=False)
     n = yt.shape[0]
     if n == 0:
@@ -388,9 +358,7 @@ def brier_skill_score_from_brier(brier_loss: float, y_true: np.ndarray) -> float
 def gini_from_auc(auc: float) -> float:
     """Gini = 2 * AUC - 1.
 
-    Trivial closed-form but exposed explicitly because the banking /
-    credit-scoring convention reports Gini, not AUC, in dashboards.
-    NaN propagates.
+    Trivial closed-form but exposed explicitly because the banking / credit-scoring convention reports Gini, not AUC, in dashboards. NaN propagates.
     """
     return 2.0 * auc - 1.0
 
@@ -404,8 +372,7 @@ def specificity_npv_fpr_fnr(
 ) -> Tuple[float, float, float, float]:
     """Companion to (precision, recall) on the negative class.
 
-    Returns (Specificity=TN/(TN+FP), NPV=TN/(TN+FN), FPR=FP/(FP+TN),
-    FNR=FN/(FN+TP)). Each component is 0.0 when its denominator is 0.
+    Returns (Specificity=TN/(TN+FP), NPV=TN/(TN+FN), FPR=FP/(FP+TN), FNR=FN/(FN+TP)). Each component is 0.0 when its denominator is 0.
     """
     tp, fp, tn, fn = _confusion_counts_binary_dispatch(y_true, y_pred)
     spec = tn / (tn + fp) if (tn + fp) > 0 else 0.0
@@ -448,8 +415,7 @@ def _spiegelhalter_z_kernel(y_true: np.ndarray, y_score: np.ndarray) -> Tuple[fl
     var = 0.0
     for i in range(n):
         p = y_score[i]
-        # Clip into [1e-15, 1-1e-15] to avoid the (1-2p)*0 degenerate when
-        # p hits exactly 0 or 1; this matches sklearn's log_loss convention.
+        # Clip into [1e-15, 1-1e-15] to avoid the (1-2p)*0 degenerate when p hits exactly 0 or 1; this matches sklearn's log_loss convention.
         if p < 1e-15:
             p = 1e-15
         elif p > 1.0 - 1e-15:
@@ -490,9 +456,8 @@ def lift_at_k(
     y_score: np.ndarray,
     k_pct: float = 10.0,
 ) -> float:
-    """Lift at top-k%: fraction of positives captured in top-k% by score,
-    divided by k%. A model that predicts the prevalence everywhere has
-    lift=1.0; lift>1 = model concentrates positives at the top.
+    """Lift at top-k%: fraction of positives captured in top-k% by score, divided by k%. A model that predicts the prevalence everywhere has lift=1.0; lift>1 = model
+    concentrates positives at the top.
 
     Standard in marketing / credit ranking. ``k_pct`` in (0, 100].
     """
@@ -507,10 +472,9 @@ def lift_at_k(
     if n_pos == 0:
         return np.nan
     cutoff = max(1, int(np.ceil(n * k_pct / 100.0)))
-    # The score at the cutoff (argpartition, no full sort). Rows strictly above it are in the top-k; rows EQUAL to it
-    # share the remaining slots. Picking which tied rows get in was argpartition's arbitrary choice, so a calibrator
-    # that snaps scores to a coarse grid gave different lift on identical data between runs. The tied run is folded in
-    # at its average positive rate instead - the expectation over every tie-break, and deterministic.
+    # The score at the cutoff (argpartition, no full sort). Rows strictly above it are in the top-k; rows EQUAL to it share the remaining slots. Picking which tied
+    # rows get in was argpartition's arbitrary choice, so a calibrator that snaps scores to a coarse grid gave different lift on identical data between runs. The tied
+    # run is folded in at its average positive rate instead - the expectation over every tie-break, and deterministic.
     threshold = -np.partition(-ys, cutoff - 1)[cutoff - 1]
     above = ys > threshold
     tied = ys == threshold
@@ -534,9 +498,8 @@ def lift_at_k(
 def _top_k_hits_kernel(topk_idx: np.ndarray, y_true: np.ndarray, K: int) -> int:
     """Count rows whose true class appears in the row's top-k index set.
 
-    Bit-identical to the pure-Python hit-count loop it replaces (same
-    ``0 <= ti < K`` guard, same break-on-first-match membership scan);
-    only the interpreted Python loop is lowered into njit machine code.
+    Bit-identical to the pure-Python hit-count loop it replaces (same ``0 <= ti < K`` guard, same break-on-first-match membership scan); only the interpreted Python
+    loop is lowered into njit machine code.
     """
     n, k = topk_idx.shape
     hits = 0
@@ -555,12 +518,10 @@ def top_k_accuracy(
     probs_NK: np.ndarray,
     k: int = 1,
 ) -> float:
-    """Fraction of rows where the true class is in the top-k predicted
-    probabilities.
+    """Fraction of rows where the true class is in the top-k predicted probabilities.
 
-    NaN when k >= K (number of classes) since top-k>=K is trivially 1.0
-    and uninformative; we surface that to the caller as NaN with a
-    warning rather than reporting a meaningless 100%.
+    NaN when k >= K (number of classes) since top-k>=K is trivially 1.0 and uninformative; we surface that to the caller as NaN with a warning rather than reporting
+    a meaningless 100%.
     """
     yt = np.asarray(y_true).astype(np.int64, copy=False)
     p = np.asarray(probs_NK, dtype=np.float64)
@@ -573,11 +534,8 @@ def top_k_accuracy(
         # The docstring promises a warning here; it was silent before (17-F24).
         warnings.warn(f"top_k_accuracy: k={k} >= K={K} classes is trivially 1.0; returning NaN", stacklevel=2)
         return np.nan  # trivial, not informative
-    # argpartition on -p[i] picks top-k indices per row; partial-sort is
-    # O(K) per row vs full sort's O(K log K). The per-row membership count
-    # is then done in an njit kernel (was a pure-Python double loop, the
-    # hot path at report scale) -- bit-identical, 1.9-5.5x over n in
-    # 10k..1M (bench_top_k_accuracy_kernel).
+    # argpartition on -p[i] picks top-k indices per row; partial-sort is O(K) per row vs full sort's O(K log K). The per-row membership count is then done in an njit
+    # kernel (was a pure-Python double loop, the hot path at report scale) -- bit-identical, 1.9-5.5x over n in 10k..1M (bench_top_k_accuracy_kernel).
     topk_idx = np.ascontiguousarray(np.argpartition(-p, k - 1, axis=1)[:, :k])
     hits = _top_k_hits_kernel(topk_idx, yt, K)
     return hits / n if n > 0 else np.nan
@@ -592,9 +550,7 @@ def matthews_corrcoef_multiclass(
 
     R_K = (n * sum_k C_kk - sum_k t_k p_k) / (sqrt(n^2 - sum_k p_k^2) * sqrt(n^2 - sum_k t_k^2))
 
-    where C is the K x K confusion matrix, t_k = row sum, p_k = column sum.
-    Reduces to the binary MCC when K=2. Returns 0.0 when either
-    denominator factor is 0.
+    where C is the K x K confusion matrix, t_k = row sum, p_k = column sum. Reduces to the binary MCC when K=2. Returns 0.0 when either denominator factor is 0.
     """
     yt = np.asarray(y_true).astype(np.int64, copy=False)
     yp = np.asarray(y_pred).astype(np.int64, copy=False)
@@ -628,11 +584,8 @@ def _rps_kernel(y_true: np.ndarray, probs_NK: np.ndarray) -> float:
 
     RPS = (1 / (K - 1)) * mean_i sum_{k=0..K-2} (cumP_i,k - cumY_i,k)^2
 
-    where cumP and cumY are cumulative distributions across the K
-    ordered classes. Equivalent to the CRPS evaluated on the discrete
-    ordinal scale. Smaller is better. Strict proper scoring rule for
-    ordinal targets where class order is meaningful (e.g. star ratings,
-    severity grades).
+    where cumP and cumY are cumulative distributions across the K ordered classes. Equivalent to the CRPS evaluated on the discrete ordinal scale. Smaller is
+    better. Strict proper scoring rule for ordinal targets where class order is meaningful (e.g. star ratings, severity grades).
     """
     n, K = probs_NK.shape
     if K < 2:
@@ -677,9 +630,8 @@ def ranked_probability_score(
 ) -> float:
     """Ranked Probability Score (RPS).
 
-    Proper scoring rule for ordinal multiclass / multinomial targets.
-    Generalises the Brier score to ordered K classes by penalising
-    distance between cumulative predicted and observed distributions.
+    Proper scoring rule for ordinal multiclass / multinomial targets. Generalises the Brier score to ordered K classes by penalising distance between cumulative
+    predicted and observed distributions.
 
     Lower is better; range [0, 1]. Reduces to Brier when K=2.
     """
@@ -689,11 +641,9 @@ def ranked_probability_score(
         raise ValueError(
             f"shape mismatch: y_true={yt.shape}, probs_NK={p.shape}",
         )
-    # Unlike _multiclass_confusion_kernel's sibling, _rps_kernel's cumulative-distribution comparison
-    # (cum_y = 1.0 if ti <= k else 0.0) has no well-defined "drop this row" semantics for an out-of-range
-    # label -- a negative ti is always <= k (wrongly treated as class 0) and a ti >= K is always > every
-    # k (wrongly treated as the last class), silently producing a biased-but-plausible-looking RPS instead
-    # of an error. Validate explicitly rather than let it through.
+    # Unlike _multiclass_confusion_kernel's sibling, _rps_kernel's cumulative-distribution comparison (cum_y = 1.0 if ti <= k else 0.0) has no well-defined "drop this
+    # row" semantics for an out-of-range label -- a negative ti is always <= k (wrongly treated as class 0) and a ti >= K is always > every k (wrongly treated as the
+    # last class), silently producing a biased-but-plausible-looking RPS instead of an error. Validate explicitly rather than let it through.
     if yt.shape[0] > 0:
         K = p.shape[1]
         ymin, ymax = int(yt.min()), int(yt.max())
@@ -711,8 +661,7 @@ def ranked_probability_score(
 # Fused single-pass blocks
 # ============================================================================
 #
-# Bench (mlframe.metrics._benchmarks.bench_extended_metric_blocks) -
-# measured on Win11 / numba 0.58 / 16-thread Ryzen:
+# Bench (mlframe.metrics._benchmarks.bench_extended_metric_blocks) - measured on Win11 / numba 0.58 / 16-thread Ryzen:
 #
 #   Binary confusion block (11 metrics: accuracy, balanced_accuracy, MCC,
 #   Cohen-kappa, F1, F0.5, F2, precision, recall, specificity, NPV, FPR/FNR,
@@ -727,10 +676,8 @@ def ranked_probability_score(
 #     N=500k:  separate 4 calls=6.2 ms     fused=2.5 ms   (2.53x)
 #     N=5M:    separate 4 calls=58.8 ms    fused=20.1 ms  (2.93x)
 #
-# Binary probability speedup is lower because each separate kernel is
-# already a single-pass numba reduction; the win comes only from RAM-walk
-# reuse + amortising 4 numba dispatch overheads into 1. All fused-block
-# returns are bit-identical to the separate calls except for fp ordering
+# Binary probability speedup is lower because each separate kernel is already a single-pass numba reduction; the win comes only from RAM-walk reuse + amortising 4
+# numba dispatch overheads into 1. All fused-block returns are bit-identical to the separate calls except for fp ordering
 # jitter in the parallel-accumulator paths (max |diff| < 1e-13 at N=5M).
 
 

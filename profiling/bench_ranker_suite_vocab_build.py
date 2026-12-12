@@ -1,11 +1,9 @@
 """Bench the LTR cat-vocab build at ranker_suite.py:518-545.
 
 Profiled in iter112 follow-up to c0070 (200k rows, 15 cat cols):
-the per-row ``_vals.add(_v)`` loop showed up as 13828 lambda calls + ~700ms
-across the three splits. ``set.update(.dropna().tolist())`` pushes the
-unique-value collection to the C level (~1.45x faster) without losing the
-defensive ``try/except TypeError`` for unhashable cells. ``key=str`` replaces
-the equivalent ``lambda x: str(x)`` to skip a Python frame per comparison.
+the per-row ``_vals.add(_v)`` loop showed up as 13828 lambda calls + ~700ms across the three splits. ``set.update(.dropna().tolist())`` pushes the unique-value
+collection to the C level (~1.45x faster) without losing the defensive ``try/except TypeError`` for unhashable cells. ``key=str`` replaces the equivalent
+``lambda x: str(x)`` to skip a Python frame per comparison.
 
 Run: ``python profiling/bench_ranker_suite_vocab_build.py``
 

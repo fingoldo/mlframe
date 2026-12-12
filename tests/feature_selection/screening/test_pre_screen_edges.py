@@ -1,16 +1,14 @@
 """Edge-case sensors for the unsupervised pre-screen (polars non-numeric / boundary / 1-row).
 
-Complements ``test_pre_screen_unsupervised.py`` (which pins the pandas happy-path + the pandas
-strict-``>`` null boundary) by covering the POLARS-side edges of
+Complements ``test_pre_screen_unsupervised.py`` (which pins the pandas happy-path + the pandas strict-``>`` null boundary) by covering the POLARS-side edges of
 ``mlframe.feature_selection.pre_screen.compute_unsupervised_drops``:
 
   (a) polars string (Utf8) and categorical columns are never dropped by the variance rule
       (variance is undefined on non-numeric -- only a constant NUMERIC column is dropped);
   (b) the polars null-fraction boundary is strict ``>`` -- a column whose null fraction equals
       the threshold is KEPT, one strictly above is dropped (the pandas half is already pinned);
-  (c) the CURRENT 1-row-frame contract (pandas + polars): every numeric column is dropped as
-      "constant" (single-value variance is None / NaN), strings are kept -- pinned as the
-      documented contract so a future change to single-row handling is a conscious decision.
+  (c) the CURRENT 1-row-frame contract (pandas + polars): every numeric column is dropped as "constant" (single-value variance is None / NaN), strings are kept --
+      pinned as the documented contract so a future change to single-row handling is a conscious decision.
 
 All frames are tiny (n<=100) so every test is sub-second; fixed seeds throughout. Polars is a
 hard dep of the suite, but importorskip keeps the file collectable on a polars-less checkout.
@@ -33,9 +31,8 @@ pl = pytest.importorskip("polars")
 
 
 def test_polars_string_and_categorical_not_dropped():
-    """Utf8 + Categorical columns must not be dropped by the variance rule (variance is undefined
-    on non-numeric dtypes). Only the zero-variance NUMERIC column is dropped; a well-varied numeric
-    column and both non-numeric columns survive."""
+    """Utf8 + Categorical columns must not be dropped by the variance rule (variance is undefined on non-numeric dtypes). Only the zero-variance NUMERIC column is
+    dropped; a well-varied numeric column and both non-numeric columns survive."""
     df = pl.DataFrame(
         {
             "str_col": ["a", "b", "c", "d"],
@@ -111,14 +108,12 @@ def test_polars_null_fraction_boundary_strict_greater_numeric():
 
 
 def test_polars_numeric_99_null_dropped_via_variance_not_null_rule():
-    """PINNED CONTRACT (subtle): a NUMERIC column with 99 nulls + 1 value at the default 0.99
-    threshold IS dropped -- but via the VARIANCE rule, not the null rule. The null fraction is
-    exactly 0.99 (not strictly greater, so the null rule does not fire), yet the single surviving
-    non-null value yields ``var()==None`` (ddof=1 on n=1), which the pre-screen treats as constant.
+    """PINNED CONTRACT (subtle): a NUMERIC column with 99 nulls + 1 value at the default 0.99 threshold IS dropped -- but via the VARIANCE rule, not the null rule. The
+    null fraction is exactly 0.99 (not strictly greater, so the null rule does not fire), yet the single surviving non-null value yields ``var()==None`` (ddof=1 on
+    n=1), which the pre-screen treats as constant.
 
-    This is the documented contract: with 99/100 nulls a numeric column cannot have a defined
-    variance, so it is correctly removed as no-information. A reader must NOT mistake this drop for
-    a null-rule drop -- the null rule's strict-``>`` boundary is exercised on the string column in
+    This is the documented contract: with 99/100 nulls a numeric column cannot have a defined variance, so it is correctly removed as no-information. A reader must
+    NOT mistake this drop for a null-rule drop -- the null rule's strict-``>`` boundary is exercised on the string column in
     ``test_polars_null_fraction_boundary_strict_greater_string`` instead.
     """
     n = 100
@@ -139,10 +134,9 @@ def test_polars_numeric_99_null_dropped_via_variance_not_null_rule():
 def test_single_row_frame_drops_all_numeric_documented():
     """PINNED CONTRACT for the 1-row frame on both backends.
 
-    A single-row frame has ``var()`` undefined for every numeric column (polars returns None,
-    pandas returns NaN under ddof=1), and the pre-screen treats undefined variance as "constant"
-    -> drops every numeric column. Non-numeric (string / categorical) columns are kept because the
-    variance rule never applies to them and a single value is below the null threshold.
+    A single-row frame has ``var()`` undefined for every numeric column (polars returns None, pandas returns NaN under ddof=1), and the pre-screen treats undefined
+    variance as "constant" -> drops every numeric column. Non-numeric (string / categorical) columns are kept because the variance rule never applies to them and a
+    single value is below the null threshold.
 
     This is the CURRENT, intentional behavior -- pinned so any future change to single-row handling
     (e.g. keeping numeric columns when n==1) is a conscious decision that updates this test.
@@ -171,8 +165,7 @@ def test_single_row_frame_drops_all_numeric_documented():
 
 
 def test_single_row_protected_numeric_survives():
-    """Even on a 1-row frame, a protected numeric column is never dropped (protection outranks the
-    constant-variance rule)."""
+    """Even on a 1-row frame, a protected numeric column is never dropped (protection outranks the constant-variance rule)."""
     pdf = pd.DataFrame({"num_a": [3.0], "target": [1]})
     drops = compute_unsupervised_drops(pdf, protected_columns={"target"})
     assert "num_a" in drops

@@ -1,19 +1,14 @@
-"""Meta-test — fields whose docstring promises a normalisation
-("Case-insensitive, normalized to lowercase") must actually normalise
-mixed-case input at runtime.
+"""Meta-test — fields whose docstring promises a normalisation ("Case-insensitive, normalized to lowercase") must actually normalise mixed-case input at runtime.
 
-Catches the failure mode where a docstring describes a behaviour that
-never made it into code: users follow the docstring (pass mixed-case
-input), the field accepts the value as-is, downstream code that branches
-on ``cfg.task_type == "GPU"`` silently mismatches against ``"Gpu"``.
+Catches the failure mode where a docstring describes a behaviour that never made it into code: users follow the docstring (pass mixed-case input), the field
+accepts the value as-is, downstream code that branches on ``cfg.task_type == "GPU"`` silently mismatches against ``"Gpu"``.
 
 Heuristic — look for these phrases in per-field docstrings:
   * ``"Case-insensitive"`` or ``"case insensitive"``
   * ``"normalized to <something>"`` / ``"normalized to <something>case"``
 
-For each match we construct the class with the field set to a mixed-case
-sentinel and assert the normalised value on the instance matches the
-declared case (lower / upper). Behavioural test — no source-grep.
+For each match we construct the class with the field set to a mixed-case sentinel and assert the normalised value on the instance matches the declared case
+(lower / upper). Behavioural test — no source-grep.
 """
 
 from __future__ import annotations
@@ -64,10 +59,7 @@ def _config_classes() -> list[type[BaseModel]]:
 
 
 def _per_field_doc(cls: type[BaseModel]) -> dict[str, str]:
-    """Best-effort: find the contiguous lines under a numpydoc
-    ``field_name : type`` header and return them as the field's
-    docstring snippet.
-    """
+    """Best-effort: find the contiguous lines under a numpydoc ``field_name : type`` header and return them as the field's docstring snippet."""
     doc = cls.__doc__ or ""
     out: dict[str, str] = {}
     lines = doc.splitlines()
@@ -92,8 +84,7 @@ def _per_field_doc(cls: type[BaseModel]) -> dict[str, str]:
 
 
 def _field_accepts_str(info) -> bool:
-    """True if the field's annotation accepts ``str`` (covers ``str``, ``Optional[str]``,
-    ``Literal["a","b"]`` etc.)."""
+    """True if the field's annotation accepts ``str`` (covers ``str``, ``Optional[str]``, ``Literal["a","b"]`` etc.)."""
     ann = info.annotation
     if ann is str:
         return True

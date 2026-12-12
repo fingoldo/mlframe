@@ -1,11 +1,9 @@
 """A hand-kept table of transform names in ``src/`` must be a derived view of a ``Transform`` attribute, or carry a reason.
 
-Name tables that encode a property drift out of sync with the registry: the soft-shrink set missed
-``linear_residual_multi_robust`` and ``causal_anchor_residual``, the wrap-pass watchdog's additive set held
-``quantile_residual`` (whose inverse is not additive in T) and missed most additive transforms, and the TST-03 tolerance
-table lacked four names. Those are now read off ``Transform.linear_in_base`` / ``additive_in_t``. Every remaining literal
-of at least five names, at least 80% of them registry names, is listed below with why it is a selection or an
-implementation table rather than a property.
+Name tables that encode a property drift out of sync with the registry: the soft-shrink set missed ``linear_residual_multi_robust`` and
+``causal_anchor_residual``, the wrap-pass watchdog's additive set held ``quantile_residual`` (whose inverse is not additive in T) and missed most additive
+transforms, and the TST-03 tolerance table lacked four names. Those are now read off ``Transform.linear_in_base`` / ``additive_in_t``. Every remaining literal
+of at least five names, at least 80% of them registry names, is listed below with why it is a selection or an implementation table rather than a property.
 """
 
 from __future__ import annotations

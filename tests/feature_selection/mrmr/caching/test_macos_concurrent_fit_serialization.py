@@ -1,18 +1,12 @@
-"""Regression test for the macOS concurrent-fit numba-abort fix (see ``_mrmr_class.py``'s
-``_MACOS_NUMBA_PARALLEL_FIT_LOCK``).
+"""Regression test for the macOS concurrent-fit numba-abort fix (see ``_mrmr_class.py``'s ``_MACOS_NUMBA_PARALLEL_FIT_LOCK``).
 
-CI reproduced (run 34612906516, shards 4/6/9, 2026-09-11): two threads calling ``MRMR.fit()``
-concurrently triggered "Numba workqueue threading layer is terminating: Concurrent access has been
-detected" followed by "Fatal Python error: Aborted" on macos-latest -- numba's default 'workqueue'
-threading layer is not thread-safe for concurrent parallel=True kernel launch from multiple Python
-threads. ``fit()``'s own docstring anticipates concurrent multi-threaded calls (multi-target
-discovery, joblib-threading callers, web-service workers), so this is a genuine macOS stability gap,
-not a test-only artifact.
+CI reproduced (run 34612906516, shards 4/6/9, 2026-09-11): two threads calling ``MRMR.fit()`` concurrently triggered "Numba workqueue threading layer is
+terminating: Concurrent access has been detected" followed by "Fatal Python error: Aborted" on macos-latest -- numba's default 'workqueue' threading layer is
+not thread-safe for concurrent parallel=True kernel launch from multiple Python threads. ``fit()``'s own docstring anticipates concurrent multi-threaded calls
+(multi-target discovery, joblib-threading callers, web-service workers), so this is a genuine macOS stability gap, not a test-only artifact.
 
-Real darwin isn't available on this dev box, so this test simulates it by monkeypatching the
-module's platform-derived lock to a real ``threading.Lock()`` (mirroring what ``sys.platform ==
-"darwin"`` would compute at import time) and proves two concurrent ``fit()`` calls never run
-``_fit_body`` simultaneously.
+Real darwin isn't available on this dev box, so this test simulates it by monkeypatching the module's platform-derived lock to a real ``threading.Lock()``
+(mirroring what ``sys.platform == "darwin"`` would compute at import time) and proves two concurrent ``fit()`` calls never run ``_fit_body`` simultaneously.
 """
 
 from __future__ import annotations
@@ -42,9 +36,8 @@ def _fast_selector(seed: int) -> MRMR:
 
 
 def test_macos_lock_exists_and_is_a_lock():
-    """The platform-gated lock matches ``sys.platform`` exactly: a real ``threading.Lock`` on darwin,
-    ``None`` everywhere else -- not merely "one of the two", which would pass even if the platform
-    gate itself were inverted or broken."""
+    """The platform-gated lock matches ``sys.platform`` exactly: a real ``threading.Lock`` on darwin, ``None`` everywhere else -- not merely "one of the two", which
+    would pass even if the platform gate itself were inverted or broken."""
     assert hasattr(_mrmr_class, "_MACOS_NUMBA_PARALLEL_FIT_LOCK"), "the platform-gated lock attribute is missing entirely"
     lock = _mrmr_class._MACOS_NUMBA_PARALLEL_FIT_LOCK
     is_darwin = sys.platform == "darwin"

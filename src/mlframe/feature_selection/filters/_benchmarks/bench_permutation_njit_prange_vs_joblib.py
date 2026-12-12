@@ -1,21 +1,16 @@
-"""A/B bench: existing njit(parallel=True) ``parallel_mi_prange`` kernel vs joblib(backend="threading")
-outer-pool dispatch of the njit(nogil=True) ``parallel_mi`` worker, at the realistic ``mi_direct``
-call site (``permutation.py``'s ``Parallel(backend="threading")`` around the "outer" branch).
+"""A/B bench: existing njit(parallel=True) ``parallel_mi_prange`` kernel vs joblib(backend="threading") outer-pool dispatch of the njit(nogil=True) ``parallel_mi``
+worker, at the realistic ``mi_direct`` call site (``permutation.py``'s ``Parallel(backend="threading")`` around the "outer" branch).
 
 Context: a 7-site joblib.Parallel audit (2026-07-19, gpu-utilization worktree) found this call site
-(permutation.py's outer-parallelism ``mi_direct`` path) never wins joblib over serial at the realistic
-``fe_npermutations=2-3`` regime (0.36-0.40x) and only starts winning above ~50-100 permutations
-(1.9-3.4x at n_jobs=4). The question this bench answers: at that SAME >=64-permutation regime where
-joblib already wins over serial, does the ALREADY-EXISTING ``parallel_mi_prange`` njit(parallel=True)
-kernel (used today only for the ``n_workers<=1`` / ``parallelism="inner"`` fallback path, see
-``permutation.py``) beat the joblib outer-pool dispatch outright -- i.e. is the joblib branch at
-``permutation.py-940`` obsolete and replaceable by always routing through ``parallel_mi_prange``
-regardless of ``n_workers``?
+(permutation.py's outer-parallelism ``mi_direct`` path) never wins joblib over serial at the realistic ``fe_npermutations=2-3`` regime (0.36-0.40x) and only
+starts winning above ~50-100 permutations (1.9-3.4x at n_jobs=4). The question this bench answers: at that SAME >=64-permutation regime where joblib already
+wins over serial, does the ALREADY-EXISTING ``parallel_mi_prange`` njit(parallel=True) kernel (used today only for the ``n_workers<=1`` /
+``parallelism="inner"`` fallback path, see ``permutation.py``) beat the joblib outer-pool dispatch outright -- i.e. is the joblib branch at
+``permutation.py-940`` obsolete and replaceable by always routing through ``parallel_mi_prange`` regardless of ``n_workers``?
 
-Bit-identity: ``parallel_mi_prange`` and ``parallel_mi`` implement the SAME per-iteration LCG seeding
-scheme (Knuth multiplicative hash keyed by absolute permutation index, not worker-partition-relative --
-see ``permutation.py`` fix docstring), so ``(nfailed, n_checked)`` must match bit-for-bit
-between the two dispatch paths for the same ``base_seed``/``npermutations``. Verified below.
+Bit-identity: ``parallel_mi_prange`` and ``parallel_mi`` implement the SAME per-iteration LCG seeding scheme (Knuth multiplicative hash keyed by absolute
+permutation index, not worker-partition-relative -- see ``permutation.py`` fix docstring), so ``(nfailed, n_checked)`` must match bit-for-bit between the two
+dispatch paths for the same ``base_seed``/``npermutations``. Verified below.
 
 Run: python -m mlframe.feature_selection.filters._benchmarks.bench_permutation_njit_prange_vs_joblib
 """

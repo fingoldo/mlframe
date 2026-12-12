@@ -1,8 +1,7 @@
 """P-10: the fused FE MI kernel's single-vs-split-N launch choice consults the kernel_tuning_cache.
 
-The prior code hardcoded ``K < 48 and n >= 262144`` (a 6-SM GTX 1050 Ti crossover). That is now a lookup
-via ``lookup_fe_mi_split_backend`` with the constants preserved as the measurement-backed fallback + an
-``MLFRAME_FE_MI_SPLIT`` env override. Both launch legs are selection-equivalent (bit-identical MI), so the
+The prior code hardcoded ``K < 48 and n >= 262144`` (a 6-SM GTX 1050 Ti crossover). That is now a lookup via ``lookup_fe_mi_split_backend`` with the constants
+preserved as the measurement-backed fallback + an ``MLFRAME_FE_MI_SPLIT`` env override. Both launch legs are selection-equivalent (bit-identical MI), so the
 choice can never move a selection decision; this pins that invariant + the fallback / override contract.
 """
 

@@ -1,5 +1,4 @@
-"""Layer 72: Chatterjee's Xi rank-correlation dependence
-scorer for the auto-scorer pool (``_orth_auto_scorer_fe.py`` / ``_orthogonal_scorer_auto_fe.py``).
+"""Layer 72: Chatterjee's Xi rank-correlation dependence scorer for the auto-scorer pool (``_orth_auto_scorer_fe.py`` / ``_orthogonal_scorer_auto_fe.py``).
 
 Chatterjee (2021, "A New Coefficient of Correlation", JASA) defines the TIE-CORRECTED estimator::
 
@@ -7,21 +6,17 @@ Chatterjee (2021, "A New Coefficient of Correlation", JASA) defines the TIE-CORR
 
 with ``r_i = #{j: y_j <= y_(i)}`` and ``l_i = #{j: y_j >= y_(i)}`` (both counting ties), which reduces to
 the familiar no-ties form ``1 - 3 * sum_i |r_{i+1} - r_i| / (n^2 - 1)`` when ``y`` has no ties but stays
-unbiased on tied/discrete ``y`` (e.g. any classification target),
-where ``r_i`` is the rank of ``y`` reordered by ascending ``x`` (ties in ``x`` broken by a random
-permutation, per Chatterjee's own construction, so the estimator stays well-defined on discrete/
-low-cardinality ``x``). Xi is asymptotically 0 iff X and Y are independent and 1 iff Y is a
-MEASURABLE FUNCTION of X (not merely monotone, unlike Spearman) - a genuinely different
-construction from every scorer already in the pool (plug-in MI is quantile-binning-based, KSG is
+unbiased on tied/discrete ``y`` (e.g. any classification target), where ``r_i`` is the rank of ``y`` reordered by ascending ``x`` (ties in ``x`` broken by a
+random permutation, per Chatterjee's own construction, so the estimator stays well-defined on discrete/ low-cardinality ``x``). Xi is asymptotically 0 iff X and
+Y are independent and 1 iff Y is a MEASURABLE FUNCTION of X (not merely monotone, unlike Spearman) - a genuinely different construction from every scorer
+already in the pool (plug-in MI is quantile-binning-based, KSG is
 kNN-distance-based, copula-MI is rank-uniformized-MI, dCor is U-centred-distance-matrix-based,
 HSIC is RKHS-kernel-based).
 
-Why this catches a shape the catalog misses: on a smooth but highly-OSCILLATORY target such as
-``y = sin(20*x) + noise``, plug-in MI's fixed quantile bins average many oscillation cycles into
-each bin (near-zero MI), KSG's kNN balls at moderate k similarly smear across cycles, and dCor/HSIC
-(calibrated to a GLOBAL scale) underweight the fine local structure. Xi's sort-then-walk
-construction is scale-free and directly sees every local up/down rank flip in y, so it stays high
-at oscillation frequencies where every distance/kernel/binning scorer decays toward the null floor.
+Why this catches a shape the catalog misses: on a smooth but highly-OSCILLATORY target such as ``y = sin(20*x) + noise``, plug-in MI's fixed quantile bins
+average many oscillation cycles into each bin (near-zero MI), KSG's kNN balls at moderate k similarly smear across cycles, and dCor/HSIC (calibrated to a GLOBAL
+scale) underweight the fine local structure. Xi's sort-then-walk construction is scale-free and directly sees every local up/down rank flip in y, so it stays
+high at oscillation frequencies where every distance/kernel/binning scorer decays toward the null floor.
 
 Cost: O(n log n) (one argsort), not O(n^2) like dCor/HSIC - no subsampling needed even at large n.
 """
@@ -68,10 +63,9 @@ def _xi_from_order(y_ordered: np.ndarray) -> float:
 def xi_correlation(x: np.ndarray, y: np.ndarray, *, random_state: int = 0) -> float:
     """Chatterjee's Xi correlation coefficient between two 1-D arrays.
 
-    Ties in ``x`` are broken by a random permutation (Chatterjee's own construction) so the
-    estimator stays well-defined on discrete/low-cardinality ``x`` rather than depending on
-    argsort's tie-breaking order. Returns 0.0 on degenerate input (n < 2, or ``y`` constant, since
-    a constant y has zero variation to detect regardless of x).
+    Ties in ``x`` are broken by a random permutation (Chatterjee's own construction) so the estimator stays well-defined on discrete/low-cardinality ``x`` rather
+    than depending on argsort's tie-breaking order. Returns 0.0 on degenerate input (n < 2, or ``y`` constant, since a constant y has zero variation to detect
+    regardless of x).
     """
     x = np.asarray(x, dtype=_crit_np_dtype()).ravel()
     # Intentional float64: target labels kept f64 (exact binning / comparison contract)

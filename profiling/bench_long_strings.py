@@ -1,9 +1,7 @@
-"""Isolate whether long string contents (not just high cardinality) are
-the real cause of the slow polars->pandas conversion in production.
+"""Isolate whether long string contents (not just high cardinality) are the real cause of the slow polars->pandas conversion in production.
 
-User's `skills_text` / `ontology_skills_text` are likely 100-1000 char
-text blobs, not the short synthetic tags used in the earlier bench. Test
-whether string length changes the picture.
+User's `skills_text` / `ontology_skills_text` are likely 100-1000 char text blobs, not the short synthetic tags used in the earlier bench. Test whether string
+length changes the picture.
 """
 from __future__ import annotations
 

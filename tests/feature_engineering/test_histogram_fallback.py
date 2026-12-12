@@ -1,23 +1,14 @@
 """Regression: ``mlframe.feature_engineering.numerical`` must import
-without raising AttributeError when astropy is wedged by a transitive
-numpy-API deprecation.
+without raising AttributeError when astropy is wedged by a transitive numpy-API deprecation.
 
 Pre-fix path (iter-55 300k seed=31 retry):
-- numpy 2.x removed ``np.in1d``; astropy 7.x still references it at
-  module load time.
-- ``mlframe/feature_engineering/numerical.py`` did
-  ``from astropy.stats import histogram`` unconditionally at module top.
-- Any caller importing mlframe -> feature_engineering -> numerical
-  hit ``AttributeError: module 'numpy' has no attribute 'in1d'``,
-  taking down the whole training surface (the suite entry point goes
-  through feature_engineering.basic which imports numerical
-  transitively).
+- numpy 2.x removed ``np.in1d``; astropy 7.x still references it at module load time.
+- ``mlframe/feature_engineering/numerical.py`` did ``from astropy.stats import histogram`` unconditionally at module top.
+- Any caller importing mlframe -> feature_engineering -> numerical hit ``AttributeError: module 'numpy' has no attribute 'in1d'``, taking down the whole
+  training surface (the suite entry point goes through feature_engineering.basic which imports numerical transitively).
 
-Post-fix: the astropy import is wrapped in try/except and a
-``histogram`` shim falls back to ``np.histogram`` (signature-
-compatible for the ``bins="scott"`` / string-rule cases the module
-uses). Module stays importable; ``cont_entropy`` produces a finite
-number either way.
+Post-fix: the astropy import is wrapped in try/except and a ``histogram`` shim falls back to ``np.histogram`` (signature-compatible for the ``bins="scott"`` /
+string-rule cases the module uses). Module stays importable; ``cont_entropy`` produces a finite number either way.
 """
 
 from __future__ import annotations
@@ -26,16 +17,11 @@ import numpy as np
 
 
 def test_numerical_module_imports_even_when_astropy_broken() -> None:
-    """Module-level import must not raise. This is the iter-55 regression
-    sensor — fails if a future change makes the astropy import
-    unconditional again.
+    """Module-level import must not raise. This is the iter-55 regression sensor — fails if a future change makes the astropy import unconditional again.
 
-    Run the fresh-import probe in a SUBPROCESS: an in-process
-    ``importlib.reload`` rebinds this module's globals in the parent
-    interpreter (the sys.modules restore does not undo the reload), which
-    would pollute every later consumer of
-    ``mlframe.feature_engineering.numerical``. A subprocess keeps the parent
-    interpreter pristine while still exercising the from-scratch import path.
+    Run the fresh-import probe in a SUBPROCESS: an in-process ``importlib.reload`` rebinds this module's globals in the parent interpreter (the sys.modules restore
+    does not undo the reload), which would pollute every later consumer of ``mlframe.feature_engineering.numerical``. A subprocess keeps the parent interpreter
+    pristine while still exercising the from-scratch import path.
     """
     import os
     import subprocess  # nosec B404 -- test-only local trusted subprocess invocation (fixed argv, no shell, no untrusted input)
@@ -68,8 +54,7 @@ def test_numerical_module_imports_even_when_astropy_broken() -> None:
 
 
 def test_histogram_shim_matches_np_histogram_signature() -> None:
-    """The shim must accept the same call shapes (a, bins, **kwargs)
-    that astropy.stats.histogram accepts in this module's usage."""
+    """The shim must accept the same call shapes (a, bins, **kwargs) that astropy.stats.histogram accepts in this module's usage."""
     from mlframe.feature_engineering.numerical import histogram
 
     rng = np.random.default_rng(0)
@@ -85,24 +70,20 @@ def test_histogram_shim_matches_np_histogram_signature() -> None:
 
 
 def test_cont_entropy_finite_on_normal_distribution() -> None:
-    """End-to-end: cont_entropy still works (the original astropy
-    consumer call site)."""
+    """End-to-end: cont_entropy still works (the original astropy consumer call site)."""
     from mlframe.feature_engineering.numerical import cont_entropy
 
     rng = np.random.default_rng(0)
     arr = rng.standard_normal(1000)
     h = cont_entropy(arr)
-    # cont_entropy(unnormalised counts) gives a finite (possibly
-    # negative on dense bins) float; just lock the finite + scalar
-    # contract.
+    # cont_entropy(unnormalised counts) gives a finite (possibly negative on dense bins) float; just lock the finite + scalar contract.
     assert isinstance(h, float)
     assert np.isfinite(h)
 
 
 def test_simulated_astropy_broken_uses_numpy_fallback(monkeypatch) -> None:
-    """Force the numpy-fallback path by monkeypatching the module's
-    private astropy reference to None, then verify histogram() still
-    returns sensible output. Locks the "astropy unavailable" branch."""
+    """Force the numpy-fallback path by monkeypatching the module's private astropy reference to None, then verify histogram() still returns sensible output. Locks the
+    "astropy unavailable" branch."""
     import mlframe.feature_engineering.numerical as mod
 
     monkeypatch.setattr(mod, "_astropy_histogram", None)

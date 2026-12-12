@@ -1,12 +1,10 @@
 """biz_value test for ``training.composite.CountWeightedBlendEnsemble``.
 
-The win: entities have highly skewed observation counts (most entities have 1-3 training rows, a few have
-60-100). Each entity has a real, stable effect, but a single noisy observation is a poor (high-variance)
-estimate of it -- a purely entity-specific model (one-hot per-entity intercept) overfits to that noise for
-sparse entities, while a metadata-only global model ignores the entity effect entirely. Blending the two by
-per-entity observation count should recover a materially lower error than either extreme alone -- mirroring
-the KKBox Music Recommendation 1st place's "rely more on user-embedding if data sufficient, more on metadata
-if not" technique.
+The win: entities have highly skewed observation counts (most entities have 1-3 training rows, a few have 60-100). Each entity has a real, stable effect, but a
+single noisy observation is a poor (high-variance) estimate of it -- a purely entity-specific model (one-hot per-entity intercept) overfits to that noise for
+sparse entities, while a metadata-only global model ignores the entity effect entirely. Blending the two by per-entity observation count should recover a
+materially lower error than either extreme alone -- mirroring the KKBox Music Recommendation 1st place's "rely more on user-embedding if data sufficient, more
+on metadata if not" technique.
 """
 
 from __future__ import annotations
@@ -86,10 +84,8 @@ def test_count_weighted_blend_weight_increases_with_observation_count():
 
 
 def test_biz_val_count_weighted_blend_auto_k_beats_bad_fixed_k_mse():
-    """A caller who picks a badly-oversized fixed ``k`` (here 300, which nearly always defers to the
-    global model even for well-observed entities) loses most of the blend's benefit. ``auto_k=True``
-    should recover a near-optimal ``k`` via CV and materially beat that bad fixed choice, without the
-    caller having to guess.
+    """A caller who picks a badly-oversized fixed ``k`` (here 300, which nearly always defers to the global model even for well-observed entities) loses most of the
+    blend's benefit. ``auto_k=True`` should recover a near-optimal ``k`` via CV and materially beat that bad fixed choice, without the caller having to guess.
     """
     X_train, y_train, X_test, y_test = _make_skewed_entity_dataset(n_entities=400, seed=3)
 

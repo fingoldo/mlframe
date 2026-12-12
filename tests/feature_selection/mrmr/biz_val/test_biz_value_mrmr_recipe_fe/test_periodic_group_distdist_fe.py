@@ -1,24 +1,18 @@
-"""Layer 95 biz_value: PERIODIC/MODULAR (PART A) + PER-GROUP DISTRIBUTION-
-DISTANCE (PART B) FE.
+"""Layer 95 biz_value: PERIODIC/MODULAR (PART A) + PER-GROUP DISTRIBUTION-DISTANCE (PART B) FE.
 
-PART A extends Layer 90 (``_periodic_fe``): ``x mod period`` plus sin/cos phase
-encoding, gated by Layer 62 bootstrap-stable MI (the gate doubles as
-auto-period detection). PART B extends Layer 88 (``_group_distance_fe``):
-per-group z / KL / Wasserstein-1 distance from the global distribution,
-broadcast to rows, MI-uplift gated.
+PART A extends Layer 90 (``_periodic_fe``): ``x mod period`` plus sin/cos phase encoding, gated by Layer 62 bootstrap-stable MI (the gate doubles as auto-period
+detection). PART B extends Layer 88 (``_group_distance_fe``):
+per-group z / KL / Wasserstein-1 distance from the global distribution, broadcast to rows, MI-uplift gated.
 
 Contracts pinned (real numbers, never xfail):
 
 PART A
-* periodic signal: y = f(x mod 24); the modular feature recovers it, raw x
-  doesn't; LogReg AUC lift >= +0.10.
-* cyclic continuity: sin/cos encoding beats raw mod for a smoothly-cyclic
-  target (no discontinuity at the period boundary).
+* periodic signal: y = f(x mod 24); the modular feature recovers it, raw x doesn't; LogReg AUC lift >= +0.10.
+* cyclic continuity: sin/cos encoding beats raw mod for a smoothly-cyclic target (no discontinuity at the period boundary).
 * auto-period: the correct period (24) is selected over wrong periods (7, 12).
 
 PART B
-* group-anomaly signal: y depends on whether the row's group is atypical
-  (group_mean far from global); the group-distance feature captures it.
+* group-anomaly signal: y depends on whether the row's group is atypical (group_mean far from global); the group-distance feature captures it.
 * AUC lift >= +0.05.
 
 BOTH
@@ -60,9 +54,8 @@ from tests.feature_selection.conftest import legacy_mrmr
 
 
 def _build_hour_of_day(seed: int, n: int = 6000):
-    """y is a step function of ``x mod 24`` (hour-of-day cycle). The raw column
-    ``t`` is a large running magnitude (cumulative time) so its raw value
-    carries almost no MI about y -- the signal lives entirely in the residue."""
+    """y is a step function of ``x mod 24`` (hour-of-day cycle). The raw column ``t`` is a large running magnitude (cumulative time) so its raw value carries almost no
+    MI about y -- the signal lives entirely in the residue."""
     rng = np.random.default_rng(int(seed))
     t = rng.uniform(0.0, 2400.0, n)  # arbitrary running magnitude
     hour = np.mod(t, 24.0)
@@ -73,11 +66,9 @@ def _build_hour_of_day(seed: int, n: int = 6000):
 
 
 def _build_smooth_cyclic(seed: int, n: int = 6000):
-    """y has a SMOOTHLY-cyclic mean: P(y=1) varies sinusoidally with the phase
-    ``2*pi*(t mod 24)/24``. The raw residue ``mod`` has a discontinuity at the
-    period boundary (23.9 and 0.0 are far in value, adjacent in phase) that a
-    linear model mis-reads; the sin/cos encoding maps the residue onto the unit
-    circle so the target is a linear function of (sin, cos)."""
+    """y has a SMOOTHLY-cyclic mean: P(y=1) varies sinusoidally with the phase ``2*pi*(t mod 24)/24``. The raw residue ``mod`` has a discontinuity at the period
+    boundary (23.9 and 0.0 are far in value, adjacent in phase) that a linear model mis-reads; the sin/cos encoding maps the residue onto the unit circle so the
+    target is a linear function of (sin, cos)."""
     rng = np.random.default_rng(int(seed))
     t = rng.uniform(0.0, 2400.0, n)
     phase = 2.0 * np.pi * np.mod(t, 24.0) / 24.0
@@ -93,21 +84,16 @@ def _build_smooth_cyclic(seed: int, n: int = 6000):
 
 
 def _build_group_anomaly(seed: int, n: int = 6000, n_groups: int = 24):
-    """y depends on whether the row's GROUP is DISTRIBUTIONALLY atypical. Every
-    group shares the SAME mean (0), so the row's own value reveals nothing about
-    group membership -- but a handful of anomalous groups have a heavy-tailed /
-    high-variance value distribution (the global is tight-Gaussian). y=1 iff the
-    row's group is one of the anomalous (wide-distribution) groups.
+    """y depends on whether the row's GROUP is DISTRIBUTIONALLY atypical. Every group shares the SAME mean (0), so the row's own value reveals nothing about group
+    membership -- but a handful of anomalous groups have a heavy-tailed / high-variance value distribution (the global is tight-Gaussian). y=1 iff the row's group
+    is one of the anomalous (wide-distribution) groups.
 
-    Raw ``v`` cannot separate (same centre, individual values are ambiguous
-    between a tight-group draw and a wide-group draw); only a per-group
-    DISTRIBUTIONAL distance from the global pool (KL / Wasserstein-1) flags the
-    anomaly. This is exactly the shape-anomaly that Layer 88's within-group
-    rank and a mean-shift z both miss."""
+    Raw ``v`` cannot separate (same centre, individual values are ambiguous between a tight-group draw and a wide-group draw); only a per-group DISTRIBUTIONAL
+    distance from the global pool (KL / Wasserstein-1) flags the anomaly. This is exactly the shape-anomaly that Layer 88's within-group rank and a mean-shift z
+    both miss."""
     rng = np.random.default_rng(int(seed))
     grp = rng.integers(0, n_groups, n)
-    # A quarter of the groups are distributionally anomalous (wide spread);
-    # the rest are tight. All share mean 0.
+    # A quarter of the groups are distributionally anomalous (wide spread); the rest are tight. All share mean 0.
     anomalous = np.zeros(n_groups, dtype=bool)
     anomalous[: max(3, n_groups // 4)] = True
     rng.shuffle(anomalous)
@@ -269,8 +255,7 @@ class TestAutoPeriod:
             _op, _src, period = parsed
             if int(period) == 24:
                 correct += 1
-            # The wrong periods 7 / 12 must NOT beat 24: no period-7 or
-            # period-12 column ranks above the first period-24 column.
+            # The wrong periods 7 / 12 must NOT beat 24: no period-7 or period-12 column ranks above the first period-24 column.
             periods_in_order = [int(_parse_modular_name(c)[2]) for c in appended if _parse_modular_name(c) is not None]
             first_24 = periods_in_order.index(24) if 24 in periods_in_order else 999
             for wrong in (7, 12):

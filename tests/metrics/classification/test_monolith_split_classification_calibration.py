@@ -1,7 +1,6 @@
 """Sensor: ``_classification_extras.py`` calibration carve into ``_classification_calibration.py``.
 
-Verifies parent + ``metrics.core`` re-export identity AND calls into the moved
-bodies (Hosmer-Lemeshow + Accuracy Ratio), forcing the njit compile.
+Verifies parent + ``metrics.core`` re-export identity AND calls into the moved bodies (Hosmer-Lemeshow + Accuracy Ratio), forcing the njit compile.
 """
 
 from __future__ import annotations

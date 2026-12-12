@@ -1,10 +1,9 @@
 """Tests for the oracle: the achievable ceiling, and reference mutual information.
 
-The ceiling is checked against hand-computable laws, because it is the denominator every regret figure in
-the benchmark is measured against -- an error there propagates into every comparison silently. The MI side
-is checked for the properties that make it usable at all: an exact value where one exists, disagreement
-between estimator families reported rather than averaged away, and a loud failure when the oracle would
-otherwise be scoring an arm against the arm's own estimator.
+The ceiling is checked against hand-computable laws, because it is the denominator every regret figure in the benchmark is measured against -- an error there
+propagates into every comparison silently. The MI side is checked for the properties that make it usable at all: an exact value where one exists, disagreement
+between estimator families reported rather than averaged away, and a loud failure when the oracle would otherwise be scoring an arm against the arm's own
+estimator.
 """
 
 from __future__ import annotations

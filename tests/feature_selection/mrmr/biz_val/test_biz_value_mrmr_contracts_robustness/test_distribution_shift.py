@@ -4,29 +4,19 @@ Layer 19 biz_value MRMR contracts: TRAIN/TEST DISTRIBUTION-SHIFT.
 
 WHY THIS LAYER
 --------------
-MRMR is a two-phase API: ``fit`` chooses the support_ at train time, and
-``transform`` applies that *fixed* selection to every future row. Every
-production deployment hits the same hazard: the X passed to transform()
-in prod is NOT the X seen at fit time. Distribution drift, schema drift,
-new categorical levels, NaN corruption, column re-ordering by an
-upstream join -- all routinely cause ``support_`` to silently desync
-from the data and produce mis-projected feature matrices for downstream
-inference.
+MRMR is a two-phase API: ``fit`` chooses the support_ at train time, and ``transform`` applies that *fixed* selection to every future row. Every production
+deployment hits the same hazard: the X passed to transform() in prod is NOT the X seen at fit time. Distribution drift, schema drift, new categorical levels,
+NaN corruption, column re-ordering by an upstream join -- all routinely cause ``support_`` to silently desync from the data and produce mis-projected feature
+matrices for downstream inference.
 
-Layers 1-18 stressed signal vs noise, dtype handling, leakage and
-degeneracy at FIT time. None of them probed the TRANSFORM-side contracts
-that determine whether a fitted MRMR survives life in production. This
-layer pins those contracts.
+Layers 1-18 stressed signal vs noise, dtype handling, leakage and degeneracy at FIT time. None of them probed the TRANSFORM-side contracts that determine
+whether a fitted MRMR survives life in production. This layer pins those contracts.
 
 THE CORE INVARIANT
 ------------------
-``support_`` is a FIT-TIME decision. ``transform`` must honour it by
-NAME for named-column frames (pandas / polars) and by POSITION for
-unnamed arrays. A shifted distribution in X at transform time must NOT
-change which columns are returned -- only their values. The wrong
-behaviour (positional fallback on a renamed DataFrame, silent intersect
-of missing columns, garbage from a mis-aligned ndarray) is exactly the
-prod-only bug class this layer surfaces.
+``support_`` is a FIT-TIME decision. ``transform`` must honour it by NAME for named-column frames (pandas / polars) and by POSITION for unnamed arrays. A
+shifted distribution in X at transform time must NOT change which columns are returned -- only their values. The wrong behaviour (positional fallback on a
+renamed DataFrame, silent intersect of missing columns, garbage from a mis-aligned ndarray) is exactly the prod-only bug class this layer surfaces.
 
 SIX SHIFT SCENARIOS
 -------------------
@@ -39,29 +29,19 @@ F. REORDERED COLS  -- DataFrame (realign by name) and ndarray (raise on shape)
 
 CONTRACTS PINNED
 ----------------
-1. ``support_`` and ``feature_names_in_`` are STABLE across shifts; the
-   fit-time choice does not depend on transform-time data.
-2. Mean/variance/partial shift: transform succeeds, returns a frame with
-   the FIT-TIME selected column names (DataFrame) or correct width
-   (ndarray) -- no silent re-selection, no shape mutation.
-3. Unseen categorical level: transform either returns a frame containing
-   the new level un-encoded (MRMR is a selector, not an encoder) OR
-   raises an actionable error. A silent crash with a numba/numpy
-   traceback is the failure mode.
-4. All-NaN test frame: transform completes (MRMR passes through NaN; the
-   selected columns just happen to be all-NaN) -- it is downstream's
-   job to impute, not the selector's.
-5. DataFrame with shuffled column order: transform realigns by column
-   NAME and produces the same values it would on the unshuffled frame.
-   A positional bug here silently picks wrong columns.
-6. ndarray with shape mismatch: raises ``ValueError`` referencing the
-   expected feature count (sklearn-canonical ``_check_n_features``
-   contract).
-7. ndarray with SAME shape but reordered content: MRMR cannot detect
-   the reorder (no column names) and applies positional selection --
-   this is the contract for naked arrays. We pin the POSITIONAL
-   behaviour explicitly so a future refactor that "helpfully" tries to
-   re-detect column order doesn't silently break ndarray callers.
+1. ``support_`` and ``feature_names_in_`` are STABLE across shifts; the fit-time choice does not depend on transform-time data.
+2. Mean/variance/partial shift: transform succeeds, returns a frame with the FIT-TIME selected column names (DataFrame) or correct width (ndarray) -- no silent
+   re-selection, no shape mutation.
+3. Unseen categorical level: transform either returns a frame containing the new level un-encoded (MRMR is a selector, not an encoder) OR raises an actionable
+   error. A silent crash with a numba/numpy traceback is the failure mode.
+4. All-NaN test frame: transform completes (MRMR passes through NaN; the selected columns just happen to be all-NaN) -- it is downstream's job to impute, not
+   the selector's.
+5. DataFrame with shuffled column order: transform realigns by column NAME and produces the same values it would on the unshuffled frame. A positional bug here
+   silently picks wrong columns.
+6. ndarray with shape mismatch: raises ``ValueError`` referencing the expected feature count (sklearn-canonical ``_check_n_features`` contract).
+7. ndarray with SAME shape but reordered content: MRMR cannot detect the reorder (no column names) and applies positional selection -- this is the contract for
+   naked arrays. We pin the POSITIONAL behaviour explicitly so a future refactor that "helpfully" tries to re-detect column order doesn't silently break ndarray
+   callers.
 """
 
 from __future__ import annotations
@@ -90,8 +70,7 @@ SEEDS = (1, 7, 13, 42, 101)
 def _build_numeric_train(seed: int):
     """Numeric-only train frame with 2 real signals + 4 noise cols.
 
-    y = 2.0 * x_signal_1 + 1.0 * x_signal_2 + 0.3 * noise. The signals
-    carry ~88% of var(y), so any sane MRMR run selects at least one.
+    y = 2.0 * x_signal_1 + 1.0 * x_signal_2 + 0.3 * noise. The signals carry ~88% of var(y), so any sane MRMR run selects at least one.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(N_TRAIN)
@@ -119,10 +98,8 @@ def _build_numeric_test(seed: int, n: int = N_TEST):
 def _build_cat_train(seed: int):
     """Train frame with a categorical column carrying the bulk of signal.
 
-    region is the dominant predictor -- a 3-level cat with effect
-    coefficients (-3, 0, +3). Ensures MRMR will SELECT the cat column,
-    so the unseen-level transform path actually exercises a categorical
-    branch (not the trivial "cat not selected" no-op).
+    region is the dominant predictor -- a 3-level cat with effect coefficients (-3, 0, +3). Ensures MRMR will SELECT the cat column, so the unseen-level transform
+    path actually exercises a categorical branch (not the trivial "cat not selected" no-op).
     """
     rng = np.random.default_rng(seed)
     region = rng.choice(["A", "B", "C"], size=N_TRAIN)
@@ -172,12 +149,9 @@ def _transform_quiet(sel, X):
 
 @cache
 def _numeric_train_fit(seed: int):
-    """Cached ``(X_train, y_train, sel)`` for the default-config fit on the
-    clean numeric train frame, shared across 8 tests (support-stability,
-    mean/variance/partial shift, all-NaN, reordered DataFrame, combined
-    shift). Nothing downstream mutates X_train/y_train/sel in place --
-    every consumer only calls transform() on a freshly-built X_test or
-    inspects sel's fit-time attributes.
+    """Cached ``(X_train, y_train, sel)`` for the default-config fit on the clean numeric train frame, shared across 8 tests (support-stability, mean/variance/partial
+    shift, all-NaN, reordered DataFrame, combined shift). Nothing downstream mutates X_train/y_train/sel in place -- every consumer only calls transform() on a
+    freshly-built X_test or inspects sel's fit-time attributes.
     """
     X_train, y_train = _build_numeric_train(seed)
     sel = _make_mrmr(random_seed=seed)
@@ -187,9 +161,8 @@ def _numeric_train_fit(seed: int):
 
 @cache
 def _cat_train_fit(seed: int):
-    """Cached ``(X_train, y_train, sel)`` for the default-config fit on the
-    categorical train frame, shared across TestUnseenCategoricalLevel's 2
-    tests. Nothing downstream mutates X_train/y_train/sel in place.
+    """Cached ``(X_train, y_train, sel)`` for the default-config fit on the categorical train frame, shared across TestUnseenCategoricalLevel's 2 tests. Nothing
+    downstream mutates X_train/y_train/sel in place.
     """
     X_train, y_train = _build_cat_train(seed)
     sel = _make_mrmr(random_seed=seed)
@@ -199,11 +172,8 @@ def _cat_train_fit(seed: int):
 
 @cache
 def _numeric_train_ndarray_fit(seed: int):
-    """Cached ``(X_arr, y_train, sel)`` for the default-config fit on the
-    naked-ndarray view of the numeric train frame, shared across
-    TestNdarrayShapeMismatch's 2 tests and
-    test_reordered_ndarray_is_positional. Nothing downstream mutates
-    X_arr/y_train/sel in place.
+    """Cached ``(X_arr, y_train, sel)`` for the default-config fit on the naked-ndarray view of the numeric train frame, shared across TestNdarrayShapeMismatch's 2
+    tests and test_reordered_ndarray_is_positional. Nothing downstream mutates X_arr/y_train/sel in place.
     """
     X_train, y_train = _build_numeric_train(seed)
     X_arr = X_train.to_numpy()
@@ -218,10 +188,8 @@ def _numeric_train_ndarray_fit(seed: int):
 
 
 class TestSupportIsFitTimeDecision:
-    """``support_`` and ``feature_names_in_`` snapshot the fit-time
-    column set; calling transform on shifted data must NOT mutate them.
-    A side-effect here would break any audit script that introspects
-    the selector AFTER inference (the canonical prod usage).
+    """``support_`` and ``feature_names_in_`` snapshot the fit-time column set; calling transform on shifted data must NOT mutate them. A side-effect here would break
+    any audit script that introspects the selector AFTER inference (the canonical prod usage).
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -248,9 +216,8 @@ class TestSupportIsFitTimeDecision:
 
 
 class TestMeanShiftTransform:
-    """Train ~N(0,1), test ~N(+2,1). Transform must succeed and return
-    a frame whose column NAMES match the fit-time selection -- the
-    values in those columns are whatever the shifted X carried.
+    """Train ~N(0,1), test ~N(+2,1). Transform must succeed and return a frame whose column NAMES match the fit-time selection -- the values in those columns are
+    whatever the shifted X carried.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -270,8 +237,7 @@ class TestMeanShiftTransform:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_mean_shift_values_match_input_columns(self, seed):
-        """The values in transform's output ARE the values in X_test at
-        the selected columns -- no silent transformation."""
+        """The values in transform's output ARE the values in X_test at the selected columns -- no silent transformation."""
         _X_train, _y_train, sel = _numeric_train_fit(seed)
         selected = list(sel.get_feature_names_out())
         X_test = _build_numeric_test(seed) + 2.0
@@ -292,9 +258,7 @@ class TestMeanShiftTransform:
 
 
 class TestVarianceShiftTransform:
-    """Test variance >> train variance. MRMR's selection is fit-time,
-    so the variance shift must NOT change which columns come out.
-    """
+    """Test variance >> train variance. MRMR's selection is fit-time, so the variance shift must NOT change which columns come out."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_variance_shift_returns_correct_columns(self, seed):
@@ -312,10 +276,8 @@ class TestVarianceShiftTransform:
 
 
 class TestPartialShiftTransform:
-    """Only x_signal_1 shifts in test; the rest are clean. This is the
-    realistic prod scenario (one column's source drifts, others stay
-    pinned). Selection must NOT depend on the shifted column's
-    transform-time distribution.
+    """Only x_signal_1 shifts in test; the rest are clean. This is the realistic prod scenario (one column's source drifts, others stay pinned). Selection must NOT
+    depend on the shifted column's transform-time distribution.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -337,12 +299,9 @@ class TestPartialShiftTransform:
 
 
 class TestUnseenCategoricalLevel:
-    """Train has region in {A,B,C}; test has region in {B,C,D}. MRMR is
-    a SELECTOR (not an encoder) so the canonical behaviour is to
-    pass the column through to transform output unchanged -- D
-    appears in the returned column as a level the downstream encoder /
-    model must handle. A silent traceback from a numba kernel or a
-    KeyError on the unseen level would be a real bug.
+    """Train has region in {A,B,C}; test has region in {B,C,D}. MRMR is a SELECTOR (not an encoder) so the canonical behaviour is to pass the column through to
+    transform output unchanged -- D appears in the returned column as a level the downstream encoder / model must handle. A silent traceback from a numba kernel or
+    a KeyError on the unseen level would be a real bug.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -367,10 +326,7 @@ class TestUnseenCategoricalLevel:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_unseen_level_passes_through_when_cat_selected(self, seed):
-        """When ``region`` is in support_, the new level ``D`` must
-        appear in the returned column -- the selector does NOT
-        silently drop / re-encode rows.
-        """
+        """When ``region`` is in support_, the new level ``D`` must appear in the returned column -- the selector does NOT silently drop / re-encode rows."""
         _X_train, _y_train, sel = _cat_train_fit(seed)
         selected = list(sel.get_feature_names_out())
         if "region" not in selected:
@@ -400,10 +356,8 @@ class TestUnseenCategoricalLevel:
 
 
 class TestAllNaNTestTransform:
-    """Worst-case corruption: every cell of X_test is NaN. MRMR is a
-    selector, NaN passes through, downstream NaN-aware models
-    (catboost / lightgbm / xgboost-hist) handle the missingness. The
-    selector must NOT crash on the corrupted frame.
+    """Worst-case corruption: every cell of X_test is NaN. MRMR is a selector, NaN passes through, downstream NaN-aware models (catboost / lightgbm / xgboost-hist)
+    handle the missingness. The selector must NOT crash on the corrupted frame.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -412,16 +366,14 @@ class TestAllNaNTestTransform:
         _X_train, _y_train, sel = _numeric_train_fit(seed)
         selected = list(sel.get_feature_names_out())
 
-        # Build NaN test frame with the SAME columns as train -- column
-        # set drift is covered by RuntimeError in transform()'s named-frame
-        # path and is NOT what we're probing here.
+        # Build NaN test frame with the SAME columns as train -- column set drift is covered by RuntimeError in transform()'s named-frame path and is NOT what we're
+        # probing here.
         X_test = _build_numeric_test(seed).astype(float)
         X_test[:] = np.nan
         out = _transform_quiet(sel, X_test)
         assert list(out.columns) == selected, f"all-NaN transform returned different columns; seed={seed}"
         assert out.shape[0] == X_test.shape[0]
-        # Selector passes through; output must still be all-NaN at the
-        # selected columns.
+        # Selector passes through; output must still be all-NaN at the selected columns.
         for col in selected:
             if col not in X_test.columns:
                 continue  # engineered recipe -- may not be NaN
@@ -434,11 +386,8 @@ class TestAllNaNTestTransform:
 
 
 class TestDataFrameColumnReorderRealignByName:
-    """Upstream join / Parquet reader sometimes emits columns in a
-    different order than fit-time. For a named-column DataFrame, MRMR
-    must realign by NAME and produce the same values as if the
-    DataFrame had been un-shuffled. A positional bug here would
-    silently project the wrong columns.
+    """Upstream join / Parquet reader sometimes emits columns in a different order than fit-time. For a named-column DataFrame, MRMR must realign by NAME and produce
+    the same values as if the DataFrame had been un-shuffled. A positional bug here would silently project the wrong columns.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -471,11 +420,8 @@ class TestDataFrameColumnReorderRealignByName:
 
 
 class TestNdarrayShapeMismatch:
-    """sklearn-canonical: transform on a naked ndarray with the wrong
-    number of columns must raise ``ValueError``. Pre-Wave-9.1 the
-    positional path silently sliced support_ from whatever columns
-    happened to land at those positions, returning garbage. This is
-    the regression-pin for that fix.
+    """sklearn-canonical: transform on a naked ndarray with the wrong number of columns must raise ``ValueError``. Pre-Wave-9.1 the positional path silently sliced
+    support_ from whatever columns happened to land at those positions, returning garbage. This is the regression-pin for that fix.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -508,15 +454,11 @@ class TestNdarrayShapeMismatch:
 
 
 class TestNdarraySameShapeReorderedIsPositional:
-    """A naked ndarray has no column-name information, so MRMR CANNOT
-    detect content reorder (sklearn _check_n_features only validates
-    shape). transform() returns columns at the FIT-TIME POSITIONS of
-    support_, regardless of what got shuffled in.
+    """A naked ndarray has no column-name information, so MRMR CANNOT detect content reorder (sklearn _check_n_features only validates shape). transform() returns
+    columns at the FIT-TIME POSITIONS of support_, regardless of what got shuffled in.
 
-    We pin this positional behaviour explicitly so a future "helpful"
-    refactor that tries to re-detect column order doesn't silently
-    break naked-ndarray callers who already pass columns in the right
-    order.
+    We pin this positional behaviour explicitly so a future "helpful" refactor that tries to re-detect column order doesn't silently break naked-ndarray callers who
+    already pass columns in the right order.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -554,9 +496,8 @@ class TestNdarraySameShapeReorderedIsPositional:
 
 
 class TestEndToEndShiftedTransform:
-    """Smoke-level e2e: fit on clean train, apply A+B+C simultaneously
-    (mean + variance + per-column drift), transform must still produce
-    a frame with the fit-time selected columns and right shape.
+    """Smoke-level e2e: fit on clean train, apply A+B+C simultaneously (mean + variance + per-column drift), transform must still produce a frame with the fit-time
+    selected columns and right shape.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)

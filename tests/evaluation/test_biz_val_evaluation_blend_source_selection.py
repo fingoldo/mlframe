@@ -1,10 +1,9 @@
 """biz_value test for ``evaluation.check_pairwise_score_correlation``.
 
-The win: reproduces the source's exact diagnostic use case (a 5th-place AmEx team trusting public-LB over
-CV for blend-weight selection). A noisy, small-sample validation source (analogous to CV) shows LOW rank
-correlation with the true (private) per-member quality, correctly flagged untrustworthy, while a low-noise
-trusted validation source (analogous to public LB) shows HIGH correlation, correctly flagged trustworthy --
-exactly the "correlation check... before finalizing submission choice" gate the source describes.
+The win: reproduces the source's exact diagnostic use case (a 5th-place AmEx team trusting public-LB over CV for blend-weight selection). A noisy, small-sample
+validation source (analogous to CV) shows LOW rank correlation with the true (private) per-member quality, correctly flagged untrustworthy, while a low-noise
+trusted validation source (analogous to public LB) shows HIGH correlation, correctly flagged trustworthy -- exactly the "correlation check... before finalizing
+submission choice" gate the source describes.
 """
 
 from __future__ import annotations

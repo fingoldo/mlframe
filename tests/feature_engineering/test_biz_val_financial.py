@@ -1,9 +1,6 @@
-"""biz_val tests for ``mlframe.feature_engineering.financial`` --
-``add_fast_rolling_stats`` + ``add_ohlcv_ratios_rlags`` +
-``add_ohlcv_ta_indicators``.
+"""biz_val tests for ``mlframe.feature_engineering.financial`` -- ``add_fast_rolling_stats`` + ``add_ohlcv_ratios_rlags`` + ``add_ohlcv_ta_indicators``.
 
-Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN that
-locks in the financial-FE contract. Naming:
+Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN that locks in the financial-FE contract. Naming:
 ``test_biz_val_financial_<fn>_<scenario>``.
 """
 
@@ -19,8 +16,7 @@ warnings.filterwarnings("ignore")
 
 
 def _make_ohlcv(n=300, n_tickers=2, seed=42):
-    """Synthetic OHLCV with multiple tickers. Returns polars DataFrame
-    with columns ticker / open / high / low / close / volume / qty
+    """Synthetic OHLCV with multiple tickers. Returns polars DataFrame with columns ticker / open / high / low / close / volume / qty
     + timestamp. ``qty`` is the trade-count proxy required by
     ``add_ohlcv_ratios_rlags`` (avg_trade_size = volume / qty)."""
     pl = pytest.importorskip("polars")
@@ -59,9 +55,7 @@ def _make_ohlcv(n=300, n_tickers=2, seed=42):
 
 
 def test_biz_val_financial_add_fast_rolling_stats_adds_columns():
-    """``add_fast_rolling_stats`` must ADD new columns to the input
-    DataFrame (rolling aggregates of each numeric column over the
-    configured windows)."""
+    """``add_fast_rolling_stats`` must ADD new columns to the input DataFrame (rolling aggregates of each numeric column over the configured windows)."""
     pytest.importorskip("polars")
     from mlframe.feature_engineering.financial import add_fast_rolling_stats
 
@@ -107,8 +101,7 @@ def test_biz_val_financial_rolling_stats_parametrize_window(window_size):
 
 
 def test_biz_val_financial_rolling_stats_multiple_windows_more_columns():
-    """Adding MORE windows must add MORE columns. Doubling windows
-    list should roughly double the added-column count."""
+    """Adding MORE windows must add MORE columns. Doubling windows list should roughly double the added-column count."""
     pytest.importorskip("polars")
     from mlframe.feature_engineering.financial import add_fast_rolling_stats
 
@@ -129,8 +122,7 @@ def test_biz_val_financial_rolling_stats_multiple_windows_more_columns():
 
 
 def test_biz_val_financial_ohlcv_ratios_rlags_adds_columns():
-    """``add_ohlcv_ratios_rlags`` must enrich OHLCV with ratio +
-    relative-lag features."""
+    """``add_ohlcv_ratios_rlags`` must enrich OHLCV with ratio + relative-lag features."""
     pytest.importorskip("polars")
     from mlframe.feature_engineering.financial import add_ohlcv_ratios_rlags
 
@@ -147,8 +139,7 @@ def test_biz_val_financial_ohlcv_ratios_rlags_adds_columns():
 
 
 def test_biz_val_financial_ohlcv_ratios_only_disables_rlags():
-    """``add_ratios=True, add_rlags=False`` must add FEWER columns
-    than both-True (rlags contributes its own column count)."""
+    """``add_ratios=True, add_rlags=False`` must add FEWER columns than both-True (rlags contributes its own column count)."""
     pytest.importorskip("polars")
     from mlframe.feature_engineering.financial import add_ohlcv_ratios_rlags
 
@@ -180,8 +171,7 @@ def test_biz_val_financial_ohlcv_ratios_only_disables_rlags():
 
 
 def test_biz_val_financial_hurst_random_walk_with_diffs_near_half():
-    """Random walk processed with ``take_diffs=True`` (i.e. operating
-    on the i.i.d. increments) must yield Hurst ~0.5 (no persistence).
+    """Random walk processed with ``take_diffs=True`` (i.e. operating on the i.i.d. increments) must yield Hurst ~0.5 (no persistence).
     Floor: 0.3 <= H <= 0.7."""
     from mlframe.feature_engineering.hurst import compute_hurst_exponent
 
@@ -194,11 +184,9 @@ def test_biz_val_financial_hurst_random_walk_with_diffs_near_half():
 
 
 def test_biz_val_financial_hurst_raw_random_walk_high_persistence():
-    """Hurst of RAW random walk levels (without ``take_diffs``)
-    should be near 1.0 -- the levels are a smooth Brownian-motion
-    path with strong persistence. Documents the contract:
-    ``take_diffs=False`` (default) measures the LEVELS, not the
-    increments."""
+    """Hurst of RAW random walk levels (without ``take_diffs``) should be near 1.0 -- the levels are a smooth Brownian-motion path with strong persistence. Documents
+    the contract:
+    ``take_diffs=False`` (default) measures the LEVELS, not the increments."""
     from mlframe.feature_engineering.hurst import compute_hurst_exponent
 
     rng = np.random.default_rng(42)
@@ -210,8 +198,7 @@ def test_biz_val_financial_hurst_raw_random_walk_high_persistence():
 
 
 def test_biz_val_financial_hurst_trending_series_above_half():
-    """A strongly trending series (deterministic linear trend +
-    small noise) should have Hurst > 0.5 (persistence)."""
+    """A strongly trending series (deterministic linear trend + small noise) should have Hurst > 0.5 (persistence)."""
     from mlframe.feature_engineering.hurst import compute_hurst_exponent
 
     rng = np.random.default_rng(42)

@@ -1,9 +1,8 @@
 """The polars-native per-row summary must agree with the numpy reference, value for value.
 
-A production run spent 11.3s here after a polars->pandas conversion it did not otherwise need. A naive polars
-rewrite is much SLOWER than the numpy path (measured: 0.09x with ``concat_list`` + ``list.eval``), so the point
-of this module is the specific construct -- horizontal reductions where possible, one sorted fixed-width array
-where an order statistic is unavoidable -- and its exactness is what makes it substitutable at all.
+A production run spent 11.3s here after a polars->pandas conversion it did not otherwise need. A naive polars rewrite is much SLOWER than the numpy path
+(measured: 0.09x with ``concat_list`` + ``list.eval``), so the point of this module is the specific construct -- horizontal reductions where possible, one
+sorted fixed-width array where an order statistic is unavoidable -- and its exactness is what makes it substitutable at all.
 """
 
 from __future__ import annotations

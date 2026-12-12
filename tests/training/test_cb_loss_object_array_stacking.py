@@ -1,9 +1,7 @@
 """Regression: the CatBoost loss auto-config helpers must stack a 1-D OBJECT-array
-target (each element a row-vector, as the fuzz object-carrier produces) into 2-D and
-configure the right multi-dim loss.
+target (each element a row-vector, as the fuzz object-carrier produces) into 2-D and configure the right multi-dim loss.
 
-Guards the ``np.array(<object-array>.tolist())`` stacking optimization in
-``_ensure_cb_mtr_loss`` / ``_ensure_cb_multilabel_loss`` -- the object-array branch
+Guards the ``np.array(<object-array>.tolist())`` stacking optimization in ``_ensure_cb_mtr_loss`` / ``_ensure_cb_multilabel_loss`` -- the object-array branch
 that the usual 2-D-array tests skip (they never enter the ``dtype == object`` path).
 """
 
@@ -45,8 +43,7 @@ def test_mtr_loss_set_from_object_array_target():
 
 
 def test_object_array_stack_matches_np_stack_reference():
-    """The optimization's core invariant: np.array(obj.tolist()) equals the prior
-    np.stack listcomp for uniform-width rows (int and float)."""
+    """The optimization's core invariant: np.array(obj.tolist()) equals the prior np.stack listcomp for uniform-width rows (int and float)."""
     rng = np.random.default_rng(7)
     for rows in (
         (rng.random((100, 4)) < 0.4).astype(np.int64),

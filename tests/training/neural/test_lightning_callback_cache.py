@@ -1,34 +1,27 @@
 """Regression test for the Lightning _load_external_callbacks per-process cache.
 
-Lightning's ``_load_external_callbacks`` scans every installed Python distribution
-via ``importlib.metadata.entry_points`` on EACH ``Trainer.fit()`` /
-``Trainer.predict()`` invocation -- ~180ms / call on a Windows box with a typical
-anaconda site-packages (5346 dist-info METADATA reads). c0065 iter189 profile
+Lightning's ``_load_external_callbacks`` scans every installed Python distribution via ``importlib.metadata.entry_points`` on EACH ``Trainer.fit()`` /
+``Trainer.predict()`` invocation -- ~180ms / call on a Windows box with a typical anaconda site-packages (5346 dist-info METADATA reads). c0065 iter189 profile
 attributed 1.484s to this across 6 fit calls (~6% of the 23.4s wall).
 
-The mlframe cache wrapper in ``training/neural/base.py`` memoises by group name
-since callback discovery is process-stable (sys.path + installed dists don't
-change between fits). Mirrors the ``_PROBE_PRECISION_CACHE`` pattern
-(mlp_runtime_defaults.py iter181) and ``_CB_GPU_USABLE_CACHE`` (_cb_pool.py).
+The mlframe cache wrapper in ``training/neural/base.py`` memoises by group name since callback discovery is process-stable (sys.path + installed dists don't
+change between fits). Mirrors the ``_PROBE_PRECISION_CACHE`` pattern (mlp_runtime_defaults.py iter181) and ``_CB_GPU_USABLE_CACHE`` (_cb_pool.py).
 """
 
 
 def test_lightning_external_callbacks_cached_per_group(monkeypatch):
-    """First call hits Lightning's slow path; second call must be near-instant
-    (>=50x faster) and return an equivalent (but freshly-copied) list."""
+    """First call hits Lightning's slow path; second call must be near-instant (>=50x faster) and return an equivalent (but freshly-copied) list."""
     # Trigger the mlframe monkey-patch by importing the neural base.
     import mlframe.training.neural.base  # noqa: F401
     from lightning.fabric.utilities.registry import _load_external_callbacks
 
     group = "lightning.pytorch.callbacks_factory"
-    # First call (might already be warm from earlier tests in the session;
-    # call once to ensure cache populated, then measure subsequent calls).
+    # First call (might already be warm from earlier tests in the session; call once to ensure cache populated, then measure subsequent calls).
     _load_external_callbacks(group)
 
-    # The cache exists to stop Lightning re-scanning every installed distribution, and that scan goes
-    # through ``importlib.metadata.entry_points``. Counting those is exact; a 50ms budget for 10 calls is
-    # 5ms each, which the nightly coverage job's line tracing or a contended worker inflates on healthy
-    # code, and which an uninstalled cache could still slip under on a machine with few distributions.
+    # The cache exists to stop Lightning re-scanning every installed distribution, and that scan goes through ``importlib.metadata.entry_points``. Counting those is
+    # exact; a 50ms budget for 10 calls is 5ms each, which the nightly coverage job's line tracing or a contended worker inflates on healthy code, and which an
+    # uninstalled cache could still slip under on a machine with few distributions.
     import importlib.metadata
 
     scans = []
@@ -46,8 +39,7 @@ def test_lightning_external_callbacks_cached_per_group(monkeypatch):
 
 
 def test_lightning_external_callbacks_cache_returns_defensive_copy():
-    """Cache must hand out a fresh list per call so caller mutations
-    don't poison the next call's result."""
+    """Cache must hand out a fresh list per call so caller mutations don't poison the next call's result."""
     import mlframe.training.neural.base  # noqa: F401
     from lightning.fabric.utilities.registry import _load_external_callbacks
 
@@ -60,8 +52,7 @@ def test_lightning_external_callbacks_cache_returns_defensive_copy():
 
 
 def test_lightning_cache_install_marker_set():
-    """After importing neural.base, the cache install marker must be set
-    so future imports skip re-wrapping (avoids double-cache + reference leak).
+    """After importing neural.base, the cache install marker must be set so future imports skip re-wrapping (avoids double-cache + reference leak).
 
     NOTE: not exercising ``importlib.reload(neural.base)`` here -- module reload
     breaks class identity for already-imported sibling modules (per repo
@@ -75,18 +66,12 @@ def test_lightning_cache_install_marker_set():
 
 
 def test_lightning_cache_rebound_in_caller_modules():
-    """The cache MUST be rebound in every Lightning module that imported
-    ``_load_external_callbacks`` by name. Lightning's
-    ``callback_connector.py`` and ``fabric.py`` both do
-    ``from lightning.fabric.utilities.registry import _load_external_callbacks``
-    at module import time, which binds the ORIGINAL function into the caller's
-    namespace -- mutating ``_lf_registry._load_external_callbacks`` after that
-    does NOT affect those local bindings. c0119 iter259 profile attributed
-    3.73s / 12 calls to the uncached function because the iter189 patch only
-    touched the registry, not the importers.
+    """The cache MUST be rebound in every Lightning module that imported ``_load_external_callbacks`` by name. Lightning's ``callback_connector.py`` and ``fabric.py``
+    both do ``from lightning.fabric.utilities.registry import _load_external_callbacks`` at module import time, which binds the ORIGINAL function into the caller's
+    namespace -- mutating ``_lf_registry._load_external_callbacks`` after that does NOT affect those local bindings. c0119 iter259 profile attributed 3.73s / 12
+    calls to the uncached function because the iter189 patch only touched the registry, not the importers.
 
-    This test pins the rebind: every Lightning module that holds a reference
-    must point at the cached wrapper, not the original.
+    This test pins the rebind: every Lightning module that holds a reference must point at the cached wrapper, not the original.
     """
     import sys
     import mlframe.training.neural.base  # noqa: F401  # installs the patch

@@ -1,12 +1,10 @@
 """A/B bench for the batched ``prange``-parallel bootstrap AUC resampler (2026-07-31).
 
-Compares the current per-resample serial loop (``make_bootstrap_auc_resampler`` called once per
-resample from Python, as ``bootstrap_metrics``'s serial path does) against
-``bootstrap_auc_distribution_parallel`` -- a single ``numba.njit(parallel=True)`` call that runs every
-resample's kernel body truly concurrently across OS threads, removing the per-resample Python/GIL
-round-trip the module's own prior audit flagged as the real bottleneck (see
-``evaluation/bootstrap.py``'s ``bootstrap_metrics`` docstring: "the per-resample cost is dominated by
-the GIL-held index generation + fancy-index gather ... not the nogil kernels").
+Compares the current per-resample serial loop (``make_bootstrap_auc_resampler`` called once per resample from Python, as ``bootstrap_metrics``'s serial path
+does) against ``bootstrap_auc_distribution_parallel`` -- a single ``numba.njit(parallel=True)`` call that runs every resample's kernel body truly concurrently
+across OS threads, removing the per-resample Python/GIL round-trip the module's own prior audit flagged as the real bottleneck (see
+``evaluation/bootstrap.py``'s ``bootstrap_metrics`` docstring: "the per-resample cost is dominated by the GIL-held index generation + fancy-index gather ... not
+the nogil kernels").
 
 Confirms bit-identity (same RNG draw scheme) and measures wall-time at two shapes: n=500k (memory-safe
 default) and n=2,000,000 (the profiled reporting/charts shape, smaller chunk to bound memory).

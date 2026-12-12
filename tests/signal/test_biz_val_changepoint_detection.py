@@ -1,9 +1,8 @@
 """biz_value test for ``signal.detect_regime_changepoints``.
 
-The win: on a series with genuine structural breaks (three distinct steady-state levels), the detector should
-recover the true breakpoints exactly, and using per-detected-regime baselines instead of one global baseline
-should recover close to the true noise floor RMSE instead of being badly blurred by averaging across regimes.
-Also verifies the effect-size filter suppresses a spurious tiny-magnitude break.
+The win: on a series with genuine structural breaks (three distinct steady-state levels), the detector should recover the true breakpoints exactly, and using
+per-detected-regime baselines instead of one global baseline should recover close to the true noise floor RMSE instead of being badly blurred by averaging
+across regimes. Also verifies the effect-size filter suppresses a spurious tiny-magnitude break.
 """
 
 from __future__ import annotations
@@ -121,9 +120,8 @@ def test_detect_regime_changepoints_segment_stats_short_series():
 
 
 def test_biz_val_detect_regime_changepoints_segment_stats_match_manual_slice_and_feed_regime_features():
-    """The win: return_segment_stats gives exact per-regime mean/std/count without the caller re-slicing y,
-    and using those regime-level stats as a per-row feature set predicts y far better than a single global
-    mean/std feature -- proving the stats are both exactly correct and materially useful."""
+    """The win: return_segment_stats gives exact per-regime mean/std/count without the caller re-slicing y, and using those regime-level stats as a per-row feature set
+    predicts y far better than a single global mean/std feature -- proving the stats are both exactly correct and materially useful."""
     rng = np.random.default_rng(0)
     y = np.concatenate([rng.normal(0, 1, 100), rng.normal(10, 1, 100), rng.normal(3, 1, 100)])
 

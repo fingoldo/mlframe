@@ -1,34 +1,21 @@
-"""Wave 9.1 loop-iter-18 regression: ``mi_direct(parallelism='outer')``
-must be bit-exact across n_workers for the same ``base_seed``.
+"""Wave 9.1 loop-iter-18 regression: ``mi_direct(parallelism='outer')`` must be bit-exact across n_workers for the same ``base_seed``.
 
-Pre-fix: ``parallel_mi`` used a single LCG state advanced sequentially
-across iterations, seeded from ``base_seed * 2654435761 + worker_idx + 1``.
-The random stream CONTENT (which shuffles each worker saw) was therefore
-a function of n_workers because each worker got a different
-base_seed-derived seed. Result: confidence varied across n_workers in
-{1,2,4,8} for the same data and ``base_seed`` (4 distinct values),
-breaking the "same seed -> identical output" reproducibility contract.
+Pre-fix: ``parallel_mi`` used a single LCG state advanced sequentially across iterations, seeded from ``base_seed * 2654435761 + worker_idx + 1``. The random
+stream CONTENT (which shuffles each worker saw) was therefore a function of n_workers because each worker got a different base_seed-derived seed. Result:
+confidence varied across n_workers in {1,2,4,8} for the same data and ``base_seed`` (4 distinct values), breaking the "same seed -> identical output"
+reproducibility contract.
 
 Concrete repro pre-fix:
-  n_workers=1: conf=0.029126
-  n_workers=2: conf=0.017500
-  n_workers=4: conf=0.025000
-  n_workers=8: conf=0.030000
+  n_workers=1: conf=0.029126 n_workers=2: conf=0.017500 n_workers=4: conf=0.025000 n_workers=8: conf=0.030000
 
-The downstream consumer is the MRMR confidence gate that drops
-candidates with ``confidence < min_nonzero_confidence``; 70% relative
-spread across n_workers absolutely flipped ``support_`` membership
-for the same frozen seed.
+The downstream consumer is the MRMR confidence gate that drops candidates with ``confidence < min_nonzero_confidence``; 70% relative spread across n_workers
+absolutely flipped ``support_`` membership for the same frozen seed.
 
 Fix: switch ``parallel_mi`` to per-iteration LCG seeding
-(``state = base_seed * 2654435761 + (perm_offset + i + 1)``) matching
-``parallel_mi_prange``'s scheme. Each worker receives its cumulative
-``perm_offset`` from the dispatcher so worker w running perms
-[offset, offset+count) consumes the SAME seeds that a single-worker
-run would use at those same perm indices. The sequential else-branch
-in ``mi_direct`` (which runs when ``n_workers == 1`` AND ``parallelism``
-isn't explicitly set to 'outer'/'bc'/'inner') also switched to the
-same per-iteration seeding for cross-path consistency.
+(``state = base_seed * 2654435761 + (perm_offset + i + 1)``) matching ``parallel_mi_prange``'s scheme. Each worker receives its cumulative ``perm_offset`` from
+the dispatcher so worker w running perms [offset, offset+count) consumes the SAME seeds that a single-worker run would use at those same perm indices. The
+sequential else-branch in ``mi_direct`` (which runs when ``n_workers == 1`` AND ``parallelism`` isn't explicitly set to 'outer'/'bc'/'inner') also switched to
+the same per-iteration seeding for cross-path consistency.
 """
 
 from __future__ import annotations
@@ -49,9 +36,7 @@ def _build_factors(seed: int = 12345, n: int = 600):
 
 @pytest.mark.parametrize("n_workers_pair", [(2, 4), (2, 8), (4, 8)])
 def test_outer_bit_exact_across_n_workers_ge2(n_workers_pair):
-    """Outer-pool branch (n_workers >= 2) must be bit-exact across
-    n_workers for the same base_seed.
-    """
+    """Outer-pool branch (n_workers >= 2) must be bit-exact across n_workers for the same base_seed."""
     from mlframe.feature_selection.filters.permutation import mi_direct
 
     factors, nbins = _build_factors()
@@ -85,9 +70,7 @@ def test_outer_bit_exact_across_n_workers_ge2(n_workers_pair):
 
 
 def test_inner_still_bit_exact_across_n_workers():
-    """Negative control: inner mode (parallel_mi_prange) was already
-    bit-exact pre-fix; the iter-18 changes must not regress it.
-    """
+    """Negative control: inner mode (parallel_mi_prange) was already bit-exact pre-fix; the iter-18 changes must not regress it."""
     from mlframe.feature_selection.filters.permutation import mi_direct
 
     factors, nbins = _build_factors()
@@ -110,9 +93,7 @@ def test_inner_still_bit_exact_across_n_workers():
 
 
 def test_outer_reduces_to_full_inner_across_workers():
-    """outer with n_workers=2 must match outer with n_workers=4 must
-    match outer with n_workers=8 (the primary iter-18 contract).
-    """
+    """outer with n_workers=2 must match outer with n_workers=4 must match outer with n_workers=8 (the primary iter-18 contract)."""
     from mlframe.feature_selection.filters.permutation import mi_direct
 
     factors, nbins = _build_factors(seed=42, n=800)

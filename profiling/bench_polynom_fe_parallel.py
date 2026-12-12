@@ -1,15 +1,12 @@
 """Measure polynom-FE parallel speedup (pair-loop joblib).
 
-The polynom-FE block in MRMR.fit iterates over prospective_pairs and runs
-``optimise_hermite_pair`` per pair. Pre-2026-05-18 the outer loop was
-SERIAL and ignored ``n_jobs``. Post-fix it dispatches via
-joblib.Parallel(backend="threading").
+The polynom-FE block in MRMR.fit iterates over prospective_pairs and runs ``optimise_hermite_pair`` per pair. Pre-2026-05-18 the outer loop was SERIAL and
+ignored ``n_jobs``. Post-fix it dispatches via joblib.Parallel(backend="threading").
 
 Bench scales the problem to expose the parallelism benefit:
 - n=10_000 rows
 - 8 numeric features -> 28 prospective pairs (with all-pairs gate open)
-- Per pair: fe_smart_polynom_iters=2, fe_smart_polynom_optimization_steps=50
-  (~50 Optuna trials per restart, 100 trials per pair)
+- Per pair: fe_smart_polynom_iters=2, fe_smart_polynom_optimization_steps=50 (~50 Optuna trials per restart, 100 trials per pair)
 - Total: 2_800 Optuna trials across 28 pairs
 
 Run: python profiling/bench_polynom_fe_parallel.py

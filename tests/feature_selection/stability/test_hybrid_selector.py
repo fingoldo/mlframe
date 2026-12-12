@@ -47,8 +47,7 @@ def test_vote1_keeps_all_clusters_and_dedups_redundant():
 
 
 def test_vote2_drops_single_member_clusters_noise_and_weak_signal():
-    """vote=2 (majority) drops EVERY single-member cluster -- noise_0 AND the real-but-weak inf_2: the recall
-    cost that makes vote=1 the default."""
+    """vote=2 (majority) drops EVERY single-member cluster -- noise_0 AND the real-but-weak inf_2: the recall cost that makes vote=1 the default."""
     h = _selector(vote=2, fi_guard=False)
     sel = set(h._combine(MEMBER_SEL, COLS))
     assert {"inf_0", "inf_1"} <= sel
@@ -57,9 +56,8 @@ def test_vote2_drops_single_member_clusters_noise_and_weak_signal():
 
 
 def test_fi_guard_cuts_noise_but_also_the_weak_base_feature():
-    """fi_guard=True admits a single-member cluster only above the consensus-FI median (0.08 here): it drops the
-    noise (FI 0.001) AND the weak base inf_2 (FI 0.02) -- the measured recall-for-precision trade that keeps it
-    OFF by default."""
+    """fi_guard=True admits a single-member cluster only above the consensus-FI median (0.08 here): it drops the noise (FI 0.001) AND the weak base inf_2 (FI 0.02) --
+    the measured recall-for-precision trade that keeps it OFF by default."""
     h = _selector(vote=1, fi_guard=True)
     sel = set(h._combine(MEMBER_SEL, COLS))
     assert {"inf_0", "inf_1"} <= sel
@@ -136,10 +134,9 @@ def test_end_to_end_no_fe_shared_artifacts_and_recovery():
 @skip_scale_test_under_numba_disabled_jit
 @pytest.mark.timeout(1800)
 def test_fe_default_augments_and_transform_replays():
-    """use_fe=True (the default): the MRMR member may engineer columns shared via X_aug; the shared FI then covers
-    raw+engineered, n_engineered_ counts engineered survivors, and transform REPLAYS engineering on fresh data so
-    its columns match the selected set (the leakage-free recipe replay). FE is data-dependent, so we assert the
-    plumbing invariants rather than a fixed engineered count."""
+    """use_fe=True (the default): the MRMR member may engineer columns shared via X_aug; the shared FI then covers raw+engineered, n_engineered_ counts engineered
+    survivors, and transform REPLAYS engineering on fresh data so its columns match the selected set (the leakage-free recipe replay). FE is data-dependent, so we
+    assert the plumbing invariants rather than a fixed engineered count."""
     from mlframe.feature_selection._benchmarks.fs_hybrid.hybrid_selector import HybridSelector
 
     # interaction-bearing target so MRMR-FE has a product worth engineering

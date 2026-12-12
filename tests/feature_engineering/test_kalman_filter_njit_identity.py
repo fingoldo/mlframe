@@ -1,11 +1,8 @@
 """Pin the njit Kalman-filter recurrence to bit-identity vs the Python reference.
 
-`_kf_single_segment` was a pure-Python scalar `for t in range(T)` recurrence; it
-is now an @njit kernel (`_kf_inner`, fastmath=False) — the documented DEFAULT
-state-space FE path. This test guards that the njit output stays bit-identical
-(exact ==, NaN-aware) to the reference Python loop across tricky shapes
-(empty / single / all-NaN / no-NaN / with-prior-drift). A future fastmath flip
-or op-reorder that perturbs a single ULP fails here.
+`_kf_single_segment` was a pure-Python scalar `for t in range(T)` recurrence; it is now an @njit kernel (`_kf_inner`, fastmath=False) — the documented DEFAULT
+state-space FE path. This test guards that the njit output stays bit-identical (exact ==, NaN-aware) to the reference Python loop across tricky shapes (empty /
+single / all-NaN / no-NaN / with-prior-drift). A future fastmath flip or op-reorder that perturbs a single ULP fails here.
 
 Bench: feature_engineering/_benchmarks/bench_kalman_filter_njit.py (165-290x).
 """

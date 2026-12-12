@@ -1,8 +1,7 @@
 """Reproduce the exact production CB Polars fastpath TypeError.
 
-The bench_polars_largestring_cb_xgb.py experiment DISPROVED the
-large_string hypothesis — CB handles Dictionary<uint32, large_string>
-fine in the simple case. The prod shape is different:
+The bench_polars_largestring_cb_xgb.py experiment DISPROVED the large_string hypothesis — CB handles Dictionary<uint32, large_string> fine in the simple case.
+The prod shape is different:
   - 9 Categorical cat_features (with varying null counts)
   - 15 Boolean
   - 40 Float32

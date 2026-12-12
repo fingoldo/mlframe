@@ -1,11 +1,9 @@
 """2026-07-06: F-order (column-contiguous) view cache for the CPU CMI melt.
 
-_cpu_cmi_loop is the dominant redundancy cost (1950s in the 1M .prof). factors_data is
-(n, nfeat) C-contiguous, so each candidate column is read with an nfeat-element stride.
-_cmi_forder_view caches a column-contiguous copy of the fit-constant matrix once per fit;
-every round then reads columns contiguously (2-6x, bit-identical). These tests pin: the
-result is bit-identical to the C-order path, the cache reuses one copy per fit, the weakref
-identity guard prevents a recycled id from returning a stale copy, and the size/toggle gates.
+_cpu_cmi_loop is the dominant redundancy cost (1950s in the 1M .prof). factors_data is (n, nfeat) C-contiguous, so each candidate column is read with an
+nfeat-element stride. _cmi_forder_view caches a column-contiguous copy of the fit-constant matrix once per fit; every round then reads columns contiguously
+(2-6x, bit-identical). These tests pin: the result is bit-identical to the C-order path, the cache reuses one copy per fit, the weakref identity guard prevents
+a recycled id from returning a stale copy, and the size/toggle gates.
 """
 
 from __future__ import annotations

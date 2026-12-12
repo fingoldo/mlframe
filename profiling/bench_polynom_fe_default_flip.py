@@ -2,41 +2,32 @@
 
 Background
 ----------
-``MRMR.fe_smart_polynom_iters`` is 0 by default. When enabled (>0), the
-Hermite/Chebyshev/Laguerre polynomial-pair optimiser runs Optuna (or
-CMA-ES) for ``fe_smart_polynom_iters`` independent seed-offset rounds,
-each running ``fe_smart_polynom_optimization_steps`` trials (default 1000).
-This finds non-trivial polynomial pair interactions (XOR-like, saddle,
-periodic) that the linear / unary / fixed-binary FE block misses.
+``MRMR.fe_smart_polynom_iters`` is 0 by default. When enabled (>0), the Hermite/Chebyshev/Laguerre polynomial-pair optimiser runs Optuna (or CMA-ES) for
+``fe_smart_polynom_iters`` independent seed-offset rounds, each running ``fe_smart_polynom_optimization_steps`` trials (default 1000). This finds non-trivial
+polynomial pair interactions (XOR-like, saddle, periodic) that the linear / unary / fixed-binary FE block misses.
 
 Cost: on n=4M production data Optuna at default (5 rounds x 1000 trials)
 takes ~88 minutes per MRMR fit. On smaller datasets (n=10k) it's seconds.
 
 Question
 --------
-Should the default flip to a non-zero value per the "Accuracy / perf over
-legacy" rule? If yes, what value?
+Should the default flip to a non-zero value per the "Accuracy / perf over legacy" rule? If yes, what value?
 
 This benchmark answers it on three controlled problems where polynom-FE
 SHOULD help:
 
-1. ``xor_pair``: y = sign(x_a * x_b > 0). Pure degree-1 product.
-   Linear FE blind, polynom-FE essential.
+1. ``xor_pair``: y = sign(x_a * x_b > 0). Pure degree-1 product. Linear FE blind, polynom-FE essential.
 
-2. ``saddle``: y = sign(x_a^2 - x_b^2 > 0). Degree-2 hermite basis.
-   Linear FE blind; polynom-FE finds He_2(z_a) - He_2(z_b).
+2. ``saddle``: y = sign(x_a^2 - x_b^2 > 0). Degree-2 hermite basis. Linear FE blind; polynom-FE finds He_2(z_a) - He_2(z_b).
 
-3. ``mixed_linear_interaction``: y = 1.5*x_a + 2.0*x_a*x_b + noise.
-   Linear FE captures x_a; polynom-FE adds the interaction lift.
+3. ``mixed_linear_interaction``: y = 1.5*x_a + 2.0*x_a*x_b + noise. Linear FE captures x_a; polynom-FE adds the interaction lift.
 
 Decision rule
 -------------
 Flip the default if at least 2 of 3 scenarios show:
 
-* downstream model RMSE / 1-AUC improvement >= 20% vs polynom-FE-OFF
-  baseline on the same MRMR support; AND
-* MRMR wall time delta is <= 10x slower (so the cost is justified by
-  the lift).
+* downstream model RMSE / 1-AUC improvement >= 20% vs polynom-FE-OFF baseline on the same MRMR support; AND
+* MRMR wall time delta is <= 10x slower (so the cost is justified by the lift).
 
 Findings 2026-05-18 (printed to stdout, not asserted):
 - xor: see stdout
@@ -85,16 +76,11 @@ def _saddle_problem(n: int = 2000, seed: int = 42):
 
 
 def _mixed_problem(n: int = 2000, seed: int = 42):
-    """SYMMETRIC linear-plus-interaction. Both x_a AND x_b have non-zero
-    individual MI with y via the linear terms (so screening keeps both)
-    AND a multiplicative interaction adds further lift (so polynom-FE
-    has something to find).
+    """SYMMETRIC linear-plus-interaction. Both x_a AND x_b have non-zero individual MI with y via the linear terms (so screening keeps both) AND a multiplicative
+    interaction adds further lift (so polynom-FE has something to find).
 
-    NOTE 2026-05-18: an earlier version of this function omitted the
-    ``+ x_b`` linear term, making x_b individually invisible to
-    screening. That bench scenario produced a null polynom-FE result
-    not because polynom-FE was useless but because x_b was filtered
-    out before pair evaluation. The current formula matches the
+    NOTE 2026-05-18: an earlier version of this function omitted the ``+ x_b`` linear term, making x_b individually invisible to screening. That bench scenario
+    produced a null polynom-FE result not because polynom-FE was useless but because x_b was filtered out before pair evaluation. The current formula matches the
     biz_val regression test ``test_pair_interaction_features_survive_screening``.
     """
     rng = np.random.default_rng(seed)
@@ -111,8 +97,7 @@ def _mixed_problem(n: int = 2000, seed: int = 42):
 
 
 def _eval_mrmr(*, df, y, target_kind, fe_smart_polynom_iters: int) -> dict:
-    """Run MRMR with / without polynom-FE; return wall time + downstream
-    metric measured by LightGBM trained on MRMR support."""
+    """Run MRMR with / without polynom-FE; return wall time + downstream metric measured by LightGBM trained on MRMR support."""
     from mlframe.feature_selection.filters.mrmr import MRMR
     from sklearn.metrics import roc_auc_score
     from sklearn.model_selection import KFold

@@ -1,9 +1,8 @@
 """Ask the INSTALLED booster whether it takes a polars frame, instead of assuming either way.
 
-Two costs come from guessing. Assuming polars works means a dispatch miss deep inside a Cython call, recovered
-by a per-call pandas conversion that nothing in the log explains. Assuming it does not means converting a
-multi-GB frame on every predict for a library that would have accepted it -- a production run showed exactly
-that, a ``[predict fallback] polars->pandas(predict_proba)`` on every single call with no preceding failure.
+Two costs come from guessing. Assuming polars works means a dispatch miss deep inside a Cython call, recovered by a per-call pandas conversion that nothing in
+the log explains. Assuming it does not means converting a multi-GB frame on every predict for a library that would have accepted it -- a production run showed
+exactly that, a ``[predict fallback] polars->pandas(predict_proba)`` on every single call with no preceding failure.
 
 So the question is answered empirically, once per (library, version), by fitting a two-row model on a polars
 frame and predicting from one. The probe is a few milliseconds and its result is cached for the process.
@@ -23,9 +22,8 @@ logger = logging.getLogger(__name__)
 # (library, version) -> whether a polars frame survived fit + predict. Keyed by version so an upgrade inside a
 # long-lived process is not answered from a stale probe.
 #
-# The lock covers the whole miss-probe-store sequence: the probe FITS A MODEL, so two threads racing the same
-# key would each pay that cost, and one could store a result derived from a half-imported library the other
-# was still loading. Reads go through it too, so a reader never sees a partially-populated entry.
+# The lock covers the whole miss-probe-store sequence: the probe FITS A MODEL, so two threads racing the same key would each pay that cost, and one could store a
+# result derived from a half-imported library the other was still loading. Reads go through it too, so a reader never sees a partially-populated entry.
 _CACHE: Dict[Tuple[str, str], bool] = {}
 _CACHE_LOCK = threading.Lock()
 
@@ -34,11 +32,10 @@ _CACHE_LOCK = threading.Lock()
 # this one: LightGBM answers a polars frame carrying a Categorical/Enum column with
 #     [LightGBM] [Fatal] Unsupported Arrow type: dictionary
 #     terminate called without an active exception
-# which is a C++ abort, not a Python exception. A try/except around an in-process call cannot catch it -- it
-# took the whole pytest worker down on CI (three shards, deterministically) while the same LightGBM build on a
-# developer box raised an ordinary exception and looked safe. A child process turns that abort into an exit
-# code. Dropping the Enum column instead is not an option: whether the library handles categoricals IS the
-# question, and a probe that avoided them would answer True and move the abort onto real data.
+# which is a C++ abort, not a Python exception. A try/except around an in-process call cannot catch it -- it took the whole pytest worker down on CI (three
+# shards, deterministically) while the same LightGBM build on a developer box raised an ordinary exception and looked safe. A child process turns that abort into
+# an exit code. Dropping the Enum column instead is not an option: whether the library handles categoricals IS the question, and a probe that avoided them would
+# answer True and move the abort onto real data.
 _PROBE_SOURCE = """
 import sys
 import polars as pl
@@ -116,8 +113,7 @@ def _version(library: str) -> Optional[str]:
 def accepts_polars(library: str) -> bool:
     """Whether the installed ``library`` ("catboost" / "lightgbm") consumes a polars frame end to end.
 
-    Cached per (library, version). An absent library answers False, which routes the caller through the pandas
-    path it would have needed anyway.
+    Cached per (library, version). An absent library answers False, which routes the caller through the pandas path it would have needed anyway.
     """
     version = _version(library)
     if version is None:
@@ -133,12 +129,10 @@ def accepts_polars(library: str) -> bool:
 def catboost_polars_fastpath_broken() -> bool:
     """Whether CatBoost predict should be pre-routed through pandas on THIS installation.
 
-    ``_predict_with_fallback`` recovers from a polars dispatch miss by converting and retrying, but only after
-    paying a failed Cython call; pre-setting ``_mlframe_polars_fastpath_broken`` skips that. The suite used to set
-    it unconditionally for every CatBoost instance, which on a working build means a pandas conversion on every
-    single predict -- a production run logged 52 of them while this very probe answered that the installed CatBoost
-    DOES take a polars frame. The probe covers exactly the schema the pessimisation was justified by (nullable
-    float + ``pl.Enum`` categorical), so it, not a constant, is the right answer.
+    ``_predict_with_fallback`` recovers from a polars dispatch miss by converting and retrying, but only after paying a failed Cython call; pre-setting
+    ``_mlframe_polars_fastpath_broken`` skips that. The suite used to set it unconditionally for every CatBoost instance, which on a working build means a pandas
+    conversion on every single predict -- a production run logged 52 of them while this very probe answered that the installed CatBoost DOES take a polars frame.
+    The probe covers exactly the schema the pessimisation was justified by (nullable float + ``pl.Enum`` categorical), so it, not a constant, is the right answer.
     """
     return not accepts_polars("catboost")
 

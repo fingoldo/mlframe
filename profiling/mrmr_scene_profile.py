@@ -3,11 +3,9 @@
 Reused/extended from _benchmarks/fs_hybrid/round4_scene_cprofile.py:
  - pre-imports networkx (irrelevant warm import, keep it out of the profile),
  - bypasses the kernel-tuning DISK + SWEEP via an in-memory KernelTuningCache + forced-fallback get_or_tune,
- - runs BOTH cProfile (deterministic tottime attribution) AND a main-thread
-   sampling profiler (sys._current_frames) so GIL-bound C/CUDA time that
-   cProfile under-attributes still shows up,
- - captures the SELECTED feature set + engineered recipe so we have a
-   bit-identity baseline to compare against after each optimization.
+ - runs BOTH cProfile (deterministic tottime attribution) AND a main-thread sampling profiler (sys._current_frames) so GIL-bound C/CUDA time that cProfile
+   under-attributes still shows up,
+ - captures the SELECTED feature set + engineered recipe so we have a bit-identity baseline to compare against after each optimization.
 
 Usage:
   PYTHONPATH=<worktree>/src python mrmr_scene_profile.py [--rows N] [--njobs J]
@@ -43,8 +41,7 @@ except Exception:
 
 
 def _disable_kernel_tuning_sweep():
-    """Force the measurement-backed fallback (no cross-process sweep, no disk filelock)
-    and an in-memory cache so we profile COMPUTE, not the cache/disk path."""
+    """Force the measurement-backed fallback (no cross-process sweep, no disk filelock) and an in-memory cache so we profile COMPUTE, not the cache/disk path."""
     try:
         import pyutilz.performance.kernel_tuning.cache as _M
 
@@ -84,15 +81,13 @@ def load_dataset(name: str, n_rows: int):
 
 
 class MainThreadSampler(threading.Thread):
-    """Cheap statistical sampler of the MAIN thread's Python stack. Captures
-    GIL-bound time that cProfile under-counts (C calls show as their Python caller)."""
+    """Cheap statistical sampler of the MAIN thread's Python stack. Captures GIL-bound time that cProfile under-counts (C calls show as their Python caller)."""
 
     def __init__(self, main_ident: int, interval: float = 0.005):
         super().__init__(daemon=True)
         self.main_ident = main_ident
         self.interval = interval
-        # NB: must NOT be named ``_stop`` -- that shadows threading.Thread._stop()
-        # which Thread.join() calls internally (-> 'Event' object is not callable).
+        # NB: must NOT be named ``_stop`` -- that shadows threading.Thread._stop() which Thread.join() calls internally (-> 'Event' object is not callable).
         self._stop_evt = threading.Event()
         self.leaf_counts = collections.Counter()   # innermost frame file:line:func
         self.stack_counts = collections.Counter()   # full collapsed stack (folded)
@@ -126,8 +121,7 @@ class MainThreadSampler(threading.Thread):
 
 
 def selection_fingerprint(model, X):
-    """Bit-identity reference: selected columns (raw + engineered) and the
-    engineered-feature recipe, as a JSON-serializable dict."""
+    """Bit-identity reference: selected columns (raw + engineered) and the engineered-feature recipe, as a JSON-serializable dict."""
     try:
         cols = list(model.transform(X.iloc[:5]).columns)
     except Exception as e:
@@ -194,8 +188,7 @@ def main():
         m.fit(X, y)
         pr.disable()
         dt = time.time() - t0
-        # Dump the raw stats IMMEDIATELY (before any cleanup that could raise) so a
-        # downstream error never loses the (expensive) profile.
+        # Dump the raw stats IMMEDIATELY (before any cleanup that could raise) so a downstream error never loses the (expensive) profile.
         if args.cprofile_out:
             try:
                 pr.dump_stats(args.cprofile_out)

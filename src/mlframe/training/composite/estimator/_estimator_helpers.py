@@ -11,8 +11,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 try:
-    # sklearn's canonical "does this estimator's fit accept <param>" check.
-    # Available since sklearn 0.x; guarded so a stripped install still imports.
+    # sklearn's canonical "does this estimator's fit accept <param>" check. Available since sklearn 0.x; guarded so a stripped install still imports.
     from sklearn.utils.validation import has_fit_parameter as _sk_has_fit_parameter
 except ImportError:  # pragma: no cover - sklearn always ships this
     _sk_has_fit_parameter = None
@@ -21,19 +20,16 @@ except ImportError:  # pragma: no cover - sklearn always ships this
 def _callable_accepts_param(fn: Callable[..., Any], name: str) -> bool:
     """True when ``fn`` declares a parameter ``name`` or accepts ``**kwargs``.
 
-    Used to signature-GATE optional ``sample_weight`` pass-through instead of the catch-all ``except TypeError`` retry
-    pattern. The retry pattern is wrong because a ``TypeError`` raised DEEP inside a fit that *does* accept
-    ``sample_weight`` (a bad dtype, a shape mismatch, a downstream library bug) is mis-attributed to "no sample_weight
-    support" -> the estimator is then silently re-fit UNWEIGHTED, dropping the weighting the caller asked for with zero
-    diagnostics. Gating on the declared signature only swallows the genuine "this fit has no sample_weight parameter"
-    case and lets every real error propagate.
+    Used to signature-GATE optional ``sample_weight`` pass-through instead of the catch-all ``except TypeError`` retry pattern. The retry pattern is wrong because a
+    ``TypeError`` raised DEEP inside a fit that *does* accept ``sample_weight`` (a bad dtype, a shape mismatch, a downstream library bug) is mis-attributed to "no
+    sample_weight support" -> the estimator is then silently re-fit UNWEIGHTED, dropping the weighting the caller asked for with zero diagnostics. Gating on the
+    declared signature only swallows the genuine "this fit has no sample_weight parameter" case and lets every real error propagate.
     """
     try:
         sig = inspect.signature(fn)
     except (ValueError, TypeError) as _exc:
-        # Builtins / C-extensions without an introspectable signature: be permissive (assume the param is accepted) so
-        # we never silently drop weighting on an estimator we could not introspect; a real "no such param" TypeError
-        # then surfaces loudly to the caller.
+        # Builtins / C-extensions without an introspectable signature: be permissive (assume the param is accepted) so we never silently drop weighting on an estimator we
+        # could not introspect; a real "no such param" TypeError then surfaces loudly to the caller.
         logger.debug("_callable_accepts_param fell back to its default after %s", type(_exc).__name__)
         return True
     params = sig.parameters
@@ -45,8 +41,7 @@ def _callable_accepts_param(fn: Callable[..., Any], name: str) -> bool:
 def _estimator_fit_accepts_sample_weight(estimator: Any) -> bool:
     """Signature-gate for an sklearn-style estimator's ``fit(..., sample_weight=)``.
 
-    Prefers sklearn's ``has_fit_parameter`` (handles metadata-routing / delegated estimators); falls back to
-    introspecting ``estimator.fit``.
+    Prefers sklearn's ``has_fit_parameter`` (handles metadata-routing / delegated estimators); falls back to introspecting ``estimator.fit``.
     """
     if _sk_has_fit_parameter is not None:
         try:
@@ -63,10 +58,9 @@ def _carry_forward_fill(arr: "np.ndarray", keep: "np.ndarray") -> "np.ndarray":
     """Return a copy of ``arr`` (1-D) with the rows where ``keep`` is False replaced by the last preceding kept value
     (carry-forward); any leading not-kept rows back-fill from the first kept value.
 
-    Called with ``keep = np.isfinite(arr)`` to keep a time-recurrent forward well-defined and row-position-preserving
-    across a domain-filtered gap: a non-finite recurrent input would otherwise poison the convolution / EWMA / window on
-    the neighbouring valid rows. Carry-forward is the standard time-series gap-fill and matches the missing-value anchor
-    the recurrent forwards already use. When every row is kept the result equals the input.
+    Called with ``keep = np.isfinite(arr)`` to keep a time-recurrent forward well-defined and row-position-preserving across a domain-filtered gap: a non-finite
+    recurrent input would otherwise poison the convolution / EWMA / window on the neighbouring valid rows. Carry-forward is the standard time-series gap-fill and
+    matches the missing-value anchor the recurrent forwards already use. When every row is kept the result equals the input.
     """
     a = np.asarray(arr, dtype=np.float64).reshape(-1).copy()
     n = a.size

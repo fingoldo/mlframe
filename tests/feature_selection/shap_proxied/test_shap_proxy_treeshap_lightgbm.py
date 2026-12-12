@@ -1,8 +1,7 @@
 """Unit tests for lightgbm support in the custom path-dependent TreeSHAP backend.
 
-``extract_ensemble`` parses a lightgbm booster into the SAME flat node tensors as xgboost, so the
-shared numba kernels (main-effect AND interaction) apply unchanged. The two lightgbm-specific
-normalisations -- ``x <= threshold`` routing converted to the kernel's ``x < threshold`` via
+``extract_ensemble`` parses a lightgbm booster into the SAME flat node tensors as xgboost, so the shared numba kernels (main-effect AND interaction) apply
+unchanged. The two lightgbm-specific normalisations -- ``x <= threshold`` routing converted to the kernel's ``x < threshold`` via
 ``nextafter``, and sample-count cover -- are validated here by:
   * EXACT additivity ``base + phi.sum(1) == raw-score margin``,
   * PARITY with ``shap.TreeExplainer`` main-effect values to ~1e-4,
@@ -33,12 +32,10 @@ def _fit_lgb(X, y, *, classification, n_estimators=40, max_depth=4, num_leaves=1
 def _shap_main_reference(model, X):
     """Shap main reference.
 
-    Raw ``shap.TreeExplainer`` construction MUST go through
-    ``_shap_proxy_explain._maybe_patch_shap_xgb_base_score`` even for a LightGBM model here -- this
-    file's own docstring history documents ``AttributeError: 'TreeEnsemble' object has no attribute
-    'values'`` on this exact call when an earlier, unpatched XGBoost TreeExplainer ran in the same
-    pytest-xdist worker on shap<0.52 and left ``shap.explainers._tree.float`` monkeypatched. See
-    test_shap_xgb_patch_version_gate.py for the full incident writeup.
+    Raw ``shap.TreeExplainer`` construction MUST go through ``_shap_proxy_explain._maybe_patch_shap_xgb_base_score`` even for a LightGBM model here -- this file's
+    own docstring history documents ``AttributeError: 'TreeEnsemble' object has no attribute 'values'`` on this exact call when an earlier, unpatched XGBoost
+    TreeExplainer ran in the same pytest-xdist worker on shap<0.52 and left ``shap.explainers._tree.float`` monkeypatched. See test_shap_xgb_patch_version_gate.py
+    for the full incident writeup.
     """
     import shap
 

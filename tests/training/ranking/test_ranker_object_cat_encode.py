@@ -2,23 +2,18 @@
 dtype categorical columns before invoking LGBMRanker / LGBMRanker.predict.
 
 Pre-fix path (fuzz c0102_55b75e82):
-1. ``train_mlframe_models_suite`` dispatches a learning_to_rank target to
-   ``train_mlframe_ranker_suite``.
-2. The FTE-emitted dataframe has object-dtype string categorical columns
-   (cat_0..cat_N) on a pl_utf8 input that the classifier/regressor
-   pre-pipeline's CatBoostEncoder normally converts upstream.
-3. The ranker dispatch skips that pre-pipeline (the FTE frame is consumed
-   directly), so the object-dtype columns reach LGB.
+1. ``train_mlframe_models_suite`` dispatches a learning_to_rank target to ``train_mlframe_ranker_suite``.
+2. The FTE-emitted dataframe has object-dtype string categorical columns (cat_0..cat_N) on a pl_utf8 input that the classifier/regressor pre-pipeline's
+   CatBoostEncoder normally converts upstream.
+3. The ranker dispatch skips that pre-pipeline (the FTE frame is consumed directly), so the object-dtype columns reach LGB.
 4. ``LGBMRanker.fit`` (or ``Booster.predict`` post-fit) rejects them at
    ``lightgbm/basic.py:805``::
 
        ValueError: pandas dtypes must be int, float or bool.
        Fields with bad pandas dtypes: cat_0: object, cat_1: object, ...
 
-Post-fix: ``train_mlframe_ranker_suite`` label-encodes object-dtype cat
-columns to int32 codes using a shared train+val+test vocabulary
-*before* the inner ranker fit fires. Unseen values map to -1 (LGB
-missing).
+Post-fix: ``train_mlframe_ranker_suite`` label-encodes object-dtype cat columns to int32 codes using a shared train+val+test vocabulary *before* the inner
+ranker fit fires. Unseen values map to -1 (LGB missing).
 """
 
 from __future__ import annotations
@@ -39,20 +34,16 @@ def _make_object_cat_frame(n: int = 30, seed: int = 0):
 
 
 def test_object_cats_encoded_to_int_codes_via_shared_vocab() -> None:
-    """Replay the ranker_suite encoding block on synthetic frames and
-    assert the output has int32 dtype across all splits with consistent
-    codes (same string -> same int across train/val/test)."""
+    """Replay the ranker_suite encoding block on synthetic frames and assert the output has int32 dtype across all splits with consistent codes (same string -> same
+    int across train/val/test)."""
     train_df = _make_object_cat_frame(30, seed=0)
     val_df = _make_object_cat_frame(15, seed=1)
     test_df = _make_object_cat_frame(10, seed=2)
     cat_features = ["cat_0", "cat_1"]
 
-    # Replay the exact encoding logic from train_mlframe_ranker_suite.
-    # Uses ``is_string_dtype`` (not ``dtype == object``) so pandas 2.1+
-    # ``infer_string`` / pyarrow-backed string columns also get caught;
-    # the prior ``dtype == object`` check failed on modern pandas because
-    # the dataframe constructor auto-converted np.array(..., dtype=object)
-    # of strings into pd.StringDtype.
+    # Replay the exact encoding logic from train_mlframe_ranker_suite. Uses ``is_string_dtype`` (not ``dtype == object``) so pandas 2.1+ ``infer_string`` /
+    # pyarrow-backed string columns also get caught; the prior ``dtype == object`` check failed on modern pandas because the dataframe constructor auto-converted
+    # np.array(..., dtype=object) of strings into pd.StringDtype.
     _to_encode = [c for c in cat_features if c in train_df.columns and pd.api.types.is_string_dtype(train_df[c])]
     assert _to_encode == cat_features
 
@@ -84,8 +75,7 @@ def test_object_cats_encoded_to_int_codes_via_shared_vocab() -> None:
 
 
 def test_unseen_values_in_val_map_to_minus_one() -> None:
-    """Values seen only at predict time (never in any of the vocab-
-    contributing splits) must map to -1, the LGB-missing sentinel."""
+    """Values seen only at predict time (never in any of the vocab-contributing splits) must map to -1, the LGB-missing sentinel."""
     pd.DataFrame({"cat_0": np.array(["a", "b", "c"], dtype=object)})
     pd.DataFrame({"cat_0": np.array(["a", "b"], dtype=object)})
     pd.DataFrame({"cat_0": np.array(["a", "b"], dtype=object)})
@@ -100,8 +90,7 @@ def test_unseen_values_in_val_map_to_minus_one() -> None:
 
 
 def test_lgb_ranker_smoke_with_object_cats() -> None:
-    """End-to-end: train an LGBMRanker on a frame whose cat columns
-    are encoded via the ranker_suite path. Predict must not raise."""
+    """End-to-end: train an LGBMRanker on a frame whose cat columns are encoded via the ranker_suite path. Predict must not raise."""
     pytest.importorskip("lightgbm")
     from mlframe.training.ranking.ranker_suite import train_mlframe_ranker_suite
     from mlframe.training.configs import LearningToRankConfig
@@ -117,16 +106,10 @@ def test_lgb_ranker_smoke_with_object_cats() -> None:
         }
     )
 
-    # Standard FTE contract per train_mlframe_ranker_suite: ``transform``
-    # returns a 5+-tuple ``(df_features, target_by_type, group_ids_raw,
-    # group_ids, timestamps, ...)``. The previous 3-tuple shape
-    # ``(features, target, groups)`` always tripped the suite's
-    # ``transformed[3]`` lookup with None and raised "FTE produced no
-    # group_ids despite group_field being set", which the test then
-    # swallowed via ``pytest.skip("unrelated error")`` -- masking the
-    # actual object-cats-encoded-to-int contract this test is supposed
-    # to verify. Now we return the correct shape so the test runs end
-    # to end.
+    # Standard FTE contract per train_mlframe_ranker_suite: ``transform`` returns a 5+-tuple ``(df_features, target_by_type, group_ids_raw, group_ids, timestamps,
+    # ...)``. The previous 3-tuple shape ``(features, target, groups)`` always tripped the suite's ``transformed[3]`` lookup with None and raised "FTE produced no
+    # group_ids despite group_field being set", which the test then swallowed via ``pytest.skip("unrelated error")`` -- masking the actual object-cats-encoded-to-int
+    # contract this test is supposed to verify. Now we return the correct shape so the test runs end to end.
     from mlframe.training.configs import TargetTypes
 
     class _FTE:

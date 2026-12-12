@@ -102,7 +102,8 @@ _LOCK = threading.Lock()
 @njit(cache=True, parallel=True)
 def _build_pair_tables(leaf_ud, leaf_feat_off, leaf_zero, leaf_pair_off, leaf_value, pair_table):
     """Pair table: for leaf ``L``, conditioned element ``a`` and mask ``m`` over the other ``ud - 1`` elements (bit order kept, ``a`` removed), entry ``(a, m, i')`` is
-    ``0.5 * unwound_sum * (one - zero) * leaf`` of the ``i'``-th other element on the path of the others (the path kernel's own EXTEND / unwound-sum routines)."""
+    ``0.5 * unwound_sum * (one - zero) * leaf`` of the ``i'``-th other element on the path of the others (the path kernel's own EXTEND / unwound-sum routines).
+    """
     for leaf in prange(leaf_ud.shape[0]):
         ud = leaf_ud[leaf]
         if ud < 2:

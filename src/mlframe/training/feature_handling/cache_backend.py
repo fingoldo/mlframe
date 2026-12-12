@@ -1,30 +1,21 @@
 """
 ``CacheBackend`` Protocol + ``LocalDiskBackend`` implementation.
 
-Why an abstraction layer for one local backend: ``cache_dir: str`` and
-direct ``np.load``/``.npz`` would hard-code "local disk forever".
-Cloud-native (S3, GCS, Azure Blob), shared-FS, distributed (Ray, Dask),
-federated -- all need a different backend. Retrofitting after rollout
-is a many-hundred-line change. The Protocol here is the seam;
-``LocalDiskBackend`` is the only impl in v1.
+Why an abstraction layer for one local backend: ``cache_dir: str`` and direct ``np.load``/``.npz`` would hard-code "local disk forever". Cloud-native (S3, GCS,
+Azure Blob), shared-FS, distributed (Ray, Dask), federated -- all need a different backend. Retrofitting after rollout is a many-hundred-line change. The
+Protocol here is the seam; ``LocalDiskBackend`` is the only impl in v1.
 
-Atomic writes route through :func:`mlframe.training.io.atomic_write_bytes`,
-which does the tempfile then ``os.replace`` dance and cleans up on
-exception.
+Atomic writes route through :func:`mlframe.training.io.atomic_write_bytes`, which does the tempfile then ``os.replace`` dance and cleans up on exception.
 
 Per-key locking goes through :class:`mlframe.training.feature_handling.locking.PIDAwareFileLock`.
 
-Not yet wired into :class:`mlframe.training.feature_handling.cache.FeatureCache`: this Protocol is
-bytes-oriented (``read``/``write`` move opaque ``bytes``), while ``FeatureCache``'s own disk tier reads
-large cached arrays via ``np.load(path, mmap_mode="r")`` -- a real file path, not an in-memory bytes
-blob -- to avoid materialising the whole array in RAM (see CLAUDE.md's memory-discipline convention).
-Routing through a bytes-only backend would force a full in-RAM copy on every disk-tier hit, which is a
-regression for the large-feature workload this cache targets. Closing this gap needs either a
-path-returning variant of the Protocol (a local backend hands back its own path for mmap; a remote
-backend stages to a local tempfile first) or accepting the RAM cost for non-local backends -- a real
-design decision, not a mechanical rewire, so ``FeatureCache`` keeps its hand-rolled disk tier until one
-of those is chosen. ``LocalDiskBackend``'s eviction/locking machinery stays here, tested standalone,
-ready for whichever variant lands.
+Not yet wired into :class:`mlframe.training.feature_handling.cache.FeatureCache`: this Protocol is bytes-oriented (``read``/``write`` move opaque ``bytes``),
+while ``FeatureCache``'s own disk tier reads large cached arrays via ``np.load(path, mmap_mode="r")`` -- a real file path, not an in-memory bytes blob -- to
+avoid materialising the whole array in RAM (see CLAUDE.md's memory-discipline convention). Routing through a bytes-only backend would force a full in-RAM copy
+on every disk-tier hit, which is a regression for the large-feature workload this cache targets. Closing this gap needs either a path-returning variant of the
+Protocol (a local backend hands back its own path for mmap; a remote backend stages to a local tempfile first) or accepting the RAM cost for non-local backends
+-- a real design decision, not a mechanical rewire, so ``FeatureCache`` keeps its hand-rolled disk tier until one of those is chosen. ``LocalDiskBackend``'s
+eviction/locking machinery stays here, tested standalone, ready for whichever variant lands.
 """
 
 from __future__ import annotations
@@ -47,8 +38,7 @@ logger = logging.getLogger(__name__)
 class CacheBackend(Protocol):
     """Pluggable backend for the feature-handling cache.
 
-    Methods are intentionally bytes-oriented so the layer above (which
-    handles serialisation, fp16 storage, memmap, etc.) is backend-agnostic.
+    Methods are intentionally bytes-oriented so the layer above (which handles serialisation, fp16 storage, memmap, etc.) is backend-agnostic.
     """
 
     def read(self, key: str) -> bytes:
@@ -74,23 +64,16 @@ class LocalDiskBackend:
     """Local-filesystem backend. The only impl in phase M.
 
     Layout:
-        ``{root}/{key}.bin`` -- the value
-        ``{root}/.locks/{key}.lock`` -- per-key cross-process lock
+        ``{root}/{key}.bin`` -- the value ``{root}/.locks/{key}.lock`` -- per-key cross-process lock
 
-    ``key`` is treated as an opaque string (the cache layer hashes
-    column names + provider signatures into safe filenames before
-    handing them in). ``_validate_key`` additionally rejects any key
-    containing a path separator, ``..`` segment, or absolute path, so
-    a caller bypassing the cache layer's own hashing cannot escape
+    ``key`` is treated as an opaque string (the cache layer hashes column names + provider signatures into safe filenames before handing them in). ``_validate_key``
+    additionally rejects any key containing a path separator, ``..`` segment, or absolute path, so a caller bypassing the cache layer's own hashing cannot escape
     ``root``.
 
     Construct the local-disk backend.
 
-    ``max_entries`` / ``max_size_mb`` are optional LRU caps. When set,
-    a successful ``write()`` evicts the least-recently-accessed
-    ``.bin`` entries (tracked via the sidecar ``<root>/.lru``) to fit
-    the cap. ``None`` (default) preserves the pre-cap behaviour - no
-    eviction, suitable for the v1 solo-greenfield workload.
+    ``max_entries`` / ``max_size_mb`` are optional LRU caps. When set, a successful ``write()`` evicts the least-recently-accessed ``.bin`` entries (tracked via the
+    sidecar ``<root>/.lru``) to fit the cap. ``None`` (default) preserves the pre-cap behaviour - no eviction, suitable for the v1 solo-greenfield workload.
     """
 
     def __init__(
@@ -107,14 +90,9 @@ class LocalDiskBackend:
         self.max_entries = max_entries
         self.max_size_mb = max_size_mb
         self._lru_path = os.path.join(self.root, ".lru")
-        # In-process serialisation for the ``.lru`` sidecar: every
-        # mutation reads the JSON, modifies it, and atomic-writes back.
-        # Without a lock, two threads racing on ``_touch_lru`` /
-        # ``_evict_to_caps`` can load the same snapshot, mutate
-        # independently, then sequentially clobber each other's update.
-        # Cross-process safety is layered via ``PIDAwareFileLock`` on
-        # the sidecar path so concurrent writers from sibling processes
-        # observe the same critical section.
+        # In-process serialisation for the ``.lru`` sidecar: every mutation reads the JSON, modifies it, and atomic-writes back. Without a lock, two threads racing on
+        # ``_touch_lru`` / ``_evict_to_caps`` can load the same snapshot, mutate independently, then sequentially clobber each other's update. Cross-process safety is
+        # layered via ``PIDAwareFileLock`` on the sidecar path so concurrent writers from sibling processes observe the same critical section.
         self._lru_mem_lock = threading.Lock()
         self._lru_cross_proc_lock_path = os.path.join(self._locks_dir, ".lru.lock")
 
@@ -168,9 +146,7 @@ class LocalDiskBackend:
             fileobj.write(data)
 
         atomic_write_bytes(path, _writer)
-        # LRU tracking + cap enforcement only kick in when caps are set;
-        # the unbounded path bypasses sidecar I/O entirely so the
-        # zero-config workload pays nothing.
+        # LRU tracking + cap enforcement only kick in when caps are set; the unbounded path bypasses sidecar I/O entirely so the zero-config workload pays nothing.
         if self.max_entries is not None or self.max_size_mb is not None:
             try:
                 with self._lru_locked():
@@ -180,10 +156,8 @@ class LocalDiskBackend:
                 logger.warning("LRU cap enforcement failed after writing key %r; cache may exceed configured caps", key, exc_info=True)
 
     def exists(self, key: str) -> bool:
-        """Advisory existence check; subject to TOCTOU races with concurrent
-        writers/evictors. Callers MUST NOT rely on a True result implying that
-        a subsequent ``get(key)`` will succeed -- use ``get(key, default=None)``
-        and check for None instead."""
+        """Advisory existence check; subject to TOCTOU races with concurrent writers/evictors. Callers MUST NOT rely on a True result implying that a subsequent
+        ``get(key)`` will succeed -- use ``get(key, default=None)`` and check for None instead."""
         return os.path.exists(self._value_path(key))
 
     def delete(self, key: str) -> None:
@@ -202,49 +176,35 @@ class LocalDiskBackend:
             except Exception:
                 logger.warning("failed removing key %r from LRU sidecar after delete; ledger may retain a stale entry", key, exc_info=True)
 
-    # ---- LRU sidecar -------------------------------------------------
-    # Mirrors DiscoveryCache's sidecar: NTFS / noatime mounts make atime
-    # unreliable, so a separate ledger gives portable access tracking.
+    # ---- LRU sidecar ------------------------------------------------- Mirrors DiscoveryCache's sidecar: NTFS / noatime mounts make atime unreliable, so a separate
+    # ledger gives portable access tracking.
 
     @contextlib.contextmanager
     def _lru_locked(self):
-        """Serialise sidecar read-modify-write across threads and
-        processes. Order: cross-process file lock FIRST (waits for sibling
-        processes up to 30s), then in-process threading.Lock (held only for
-        the actual critical section, microseconds). Pre-fix this order was
-        inverted -- the threading.Lock was held DURING the up-to-30s file-lock
-        acquisition window, so every other thread in this process queued
-        behind one cross-process contender even though they don't conflict
-        with each other once the file lock is held. Under multi-thread joblib
-        backends or async prewarm this created a serial bottleneck on every
-        cache write.
+        """Serialise sidecar read-modify-write across threads and processes. Order: cross-process file lock FIRST (waits for sibling processes up to 30s), then in-process
+        threading.Lock (held only for the actual critical section, microseconds). Pre-fix this order was inverted -- the threading.Lock was held DURING the up-to-30s
+        file-lock acquisition window, so every other thread in this process queued behind one cross-process contender even though they don't conflict with each other
+        once the file lock is held. Under multi-thread joblib backends or async prewarm this created a serial bottleneck on every cache write.
 
-        Falls back to in-process lock alone if the cross-process layer
-        cannot be acquired (filelock missing on minimal installs).
+        Falls back to in-process lock alone if the cross-process layer cannot be acquired (filelock missing on minimal installs).
         """
         file_lock = PIDAwareFileLock(self._lru_cross_proc_lock_path, timeout=30.0)
         try:
             file_lock.__enter__()
         except Exception as e:
             logger.debug("cross-process file lock acquire failed, falling back to in-process lock only: %s", e)
-            # Cross-process layer unavailable; in-process lock still protects
-            # this interpreter's threads. Hold only for the critical section.
+            # Cross-process layer unavailable; in-process lock still protects this interpreter's threads. Hold only for the critical section.
             with self._lru_mem_lock:
                 yield
             return
         try:
-            # File lock now held; ALL sibling processes are excluded.
-            # In-process threading.Lock prevents racing local threads but is
-            # released as soon as the caller's read-modify-write completes
-            # -- no other thread in this process waits behind us for the
-            # 30s file-lock acquisition we already paid above.
+            # File lock now held; ALL sibling processes are excluded. In-process threading.Lock prevents racing local threads but is released as soon as the caller's
+            # read-modify-write completes -- no other thread in this process waits behind us for the 30s file-lock acquisition we already paid above.
             with self._lru_mem_lock:
                 yield
         finally:
-            # Forward in-flight exception info to __exit__ (CM contract) AND wrap in try/except so
-            # PIDAwareFileLock cleanup errors (unlink races, release timeouts) don't mask the yield-body
-            # exception. Without forwarding, the inner lock manager couldn't run exception-aware
-            # suppression / logging.
+            # Forward in-flight exception info to __exit__ (CM contract) AND wrap in try/except so PIDAwareFileLock cleanup errors (unlink races, release timeouts) don't mask
+            # the yield-body exception. Without forwarding, the inner lock manager couldn't run exception-aware suppression / logging.
             import sys as _sys, logging as _lg
             _exc = _sys.exc_info()
             try:
@@ -286,21 +246,17 @@ class LocalDiskBackend:
         self._save_lru(lru)
 
     def _evict_to_caps(self) -> int:
-        """Evict least-recently-accessed entries until both caps fit.
-        Returns the number of entries removed.
+        """Evict least-recently-accessed entries until both caps fit. Returns the number of entries removed.
 
-        Fast-path: when ``max_size_mb`` is unset and the sidecar entry count is already at-or-below
-        ``max_entries``, skip the listdir + per-entry stat entirely. The pre-fix unconditional
-        listdir paid O(N) on every write even when no eviction was due, which dominated bulk insert
-        latency once N grew into the thousands.
+        Fast-path: when ``max_size_mb`` is unset and the sidecar entry count is already at-or-below ``max_entries``, skip the listdir + per-entry stat entirely. The
+        pre-fix unconditional listdir paid O(N) on every write even when no eviction was due, which dominated bulk insert latency once N grew into the thousands.
         """
         if self.max_entries is None and self.max_size_mb is None:
             return 0
         lru = self._load_lru()
         if self.max_size_mb is None and self.max_entries is not None and len(lru) <= self.max_entries:
             return 0
-        # Collect every on-disk entry; pre-cap legacy keys default to
-        # timestamp 0 so they evict first.
+        # Collect every on-disk entry; pre-cap legacy keys default to timestamp 0 so they evict first.
         entries: List[tuple] = []
         try:
             names = os.listdir(self.root)
@@ -364,8 +320,5 @@ class LocalDiskBackend:
         return out
 
 
-# Sanity: the impl actually satisfies the Protocol structurally.
-# We don't `assert isinstance(LocalDiskBackend(...), CacheBackend)` at
-# import time because that would require constructing the backend with
-# a real path. The runtime_checkable Protocol is sufficient for tests
-# to pin the contract.
+# Sanity: the impl actually satisfies the Protocol structurally. We don't `assert isinstance(LocalDiskBackend(...), CacheBackend)` at import time because that
+# would require constructing the backend with a real path. The runtime_checkable Protocol is sufficient for tests to pin the contract.

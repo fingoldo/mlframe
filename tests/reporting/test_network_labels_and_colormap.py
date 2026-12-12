@@ -2,9 +2,8 @@
 
 Two defects, both found by rendering a friend-graph-shaped panel rather than by reading the spec.
 
-``NetworkPanelSpec.colormap`` defaults to the HEATMAP_GENERIC sentinel -- a token, not a colormap name --
-and the matplotlib branch subscripted it directly, so any network panel that did not name a colormap raised
-``KeyError('__mlframe_default_heatmap__')``. The plotly branch took the unknown-name path and fell back to
+``NetworkPanelSpec.colormap`` defaults to the HEATMAP_GENERIC sentinel -- a token, not a colormap name -- and the matplotlib branch subscripted it directly, so
+any network panel that did not name a colormap raised ``KeyError('__mlframe_default_heatmap__')``. The plotly branch took the unknown-name path and fell back to
 Viridis with a warning, which was right by accident.
 
 Labels were drawn for every node, at full length, centred on the marker. Edges are capped; the labels never

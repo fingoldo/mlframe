@@ -2,42 +2,34 @@
 
 Background
 ----------
-The default for ``CompositeTargetDiscoveryConfig.use_stacked_discovery``
-is False (single-pass discovery). Pack #3 added the 2-pass variant
-(``fit_stacked``) which appends pass-1 OOF predictions as new feature
-columns for pass 2.
+The default for ``CompositeTargetDiscoveryConfig.use_stacked_discovery`` is False (single-pass discovery). Pack #3 added the 2-pass variant (``fit_stacked``)
+which appends pass-1 OOF predictions as new feature columns for pass 2.
 
 Question
 --------
-Should the default flip to True per the "Accuracy/perf over legacy"
-rule? This benchmark answers it on a controlled problem with residual-
-of-residual structure (where stacking SHOULD help):
+Should the default flip to True per the "Accuracy/perf over legacy" rule? This benchmark answers it on a controlled problem with residual-of-residual structure
+(where stacking SHOULD help):
 
     y = 1.5 * x_a + 2.0 * x_b + noise
 
 Decision rule
 -------------
-Flip the default if all three are true on the residual-of-residual
-benchmark:
+Flip the default if all three are true on the residual-of-residual benchmark:
 
 * stacked discovers >= 1 more spec than single-pass, AND
 * stacked OOF holdout RMSE <= single-pass RMSE (no harm), AND
 * stacked OOF holdout RMSE < single-pass RMSE by >= 5%
 
 LOWER#14 2026-05-18 round-number justification for the 5% threshold:
-The 5% floor is well above the run-to-run variance band on this
-n=4000 synthetic (measured std across 5 reruns: ~0.5% RMSE), so an
-improvement clearing 5% reliably reflects a real win rather than noise.
-A tighter floor (e.g. 1%) would risk flipping the default on a
-fold-noise blip; a looser floor (e.g. 10%) would miss a genuine but
-modest win. 5% sits in the "clearly worth the doubled compute" zone.
+The 5% floor is well above the run-to-run variance band on this n=4000 synthetic (measured std across 5 reruns: ~0.5% RMSE), so an improvement clearing 5%
+reliably reflects a real win rather than noise. A tighter floor (e.g. 1%) would risk flipping the default on a fold-noise blip; a looser floor (e.g. 10%) would
+miss a genuine but modest win. 5% sits in the "clearly worth the doubled compute" zone.
 
 Otherwise leave the default False.
 
 Findings (2026-05-18 measure)
 -----------------------------
-Run this script with ``python profiling/bench_stacked_discovery_default_flip.py``
-and inspect stdout. The CHANGELOG.md captures the verdict after a measured
+Run this script with ``python profiling/bench_stacked_discovery_default_flip.py`` and inspect stdout. The CHANGELOG.md captures the verdict after a measured
 benchmark; do not flip the default without re-running this script first.
 """
 from __future__ import annotations
@@ -52,24 +44,19 @@ import pandas as pd
 def _build_residual_of_residual_problem(n: int = 4000, seed: int = 17):
     """HIGH#5 2026-05-18: TRUE residual-of-residual structure.
 
-    Pre-fix this used ``y = 1.5*x_a + 2*x_b + noise`` (purely additive
-    linear) which pass-1 linear-residual discovery already captures fully -
-    a zero-lift result was uninformative because the benchmark itself was
-    badly designed.
+    Pre-fix this used ``y = 1.5*x_a + 2*x_b + noise`` (purely additive linear) which pass-1 linear-residual discovery already captures fully - a zero-lift result
+    was uninformative because the benchmark itself was badly designed.
 
-    True residual-of-residual: pass 1 captures the LINEAR part on x_a;
-    the remaining residual has a NON-LINEAR structure on x_b (here:
-    ``sin(2*pi*x_b/scale)``) that pass-1 linear-residual cannot model
-    directly. Pass 2 should then discover the non-linear composite on
-    the augmented feature set (OOF preds of pass 1 + raw cols).
+    True residual-of-residual: pass 1 captures the LINEAR part on x_a; the remaining residual has a NON-LINEAR structure on x_b (here:
+    ``sin(2*pi*x_b/scale)``) that pass-1 linear-residual cannot model directly. Pass 2 should then discover the non-linear composite on the augmented feature set
+    (OOF preds of pass 1 + raw cols).
     """
     rng = np.random.default_rng(seed)
     x_a = rng.normal(50.0, 10.0, n)
     x_b = rng.normal(0.0, 3.0, n)
     noise = rng.normal(0.0, 0.3, n)
-    # Linear-on-x_a + sinusoidal-on-x_b. The sin part is invisible to
-    # pass-1 linear_residual on either base; pass 2 should pick it up
-    # after the linear-on-x_a component is OOF-projected out.
+    # Linear-on-x_a + sinusoidal-on-x_b. The sin part is invisible to pass-1 linear_residual on either base; pass 2 should pick it up after the linear-on-x_a
+    # component is OOF-projected out.
     y = 1.5 * x_a + 3.0 * np.sin(x_b) + noise
 
     df = pd.DataFrame({
@@ -82,8 +69,7 @@ def _build_residual_of_residual_problem(n: int = 4000, seed: int = 17):
 
 
 def _holdout_rmse(disc, df, train_idx, holdout_idx):
-    """Approximate OOF holdout RMSE: take the best spec, fit a linear residual
-    model on train, predict the holdout, return RMSE."""
+    """Approximate OOF holdout RMSE: take the best spec, fit a linear residual model on train, predict the holdout, return RMSE."""
     from sklearn.linear_model import LinearRegression
 
     if not disc.specs_:

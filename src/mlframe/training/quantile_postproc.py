@@ -1,18 +1,13 @@
 """Post-processing helpers for quantile-regression predictions.
 
 Currently:
-- ``fix_quantile_crossing(preds_NK, alphas, mode)`` -- enforce
-  monotonic non-crossing across alpha levels per row.
+- ``fix_quantile_crossing(preds_NK, alphas, mode)`` -- enforce monotonic non-crossing across alpha levels per row.
 
-No library natively prevents quantile crossings (CB MultiQuantile,
-XGB ``quantile_alpha=[...]``, LGB / HGB / Linear all can produce
-``q_0.1 > q_0.5`` on rare configurations -- particularly with small
-training sets, narrow alpha gaps, or near-flat conditional
-distributions). The fix is post-hoc:
+No library natively prevents quantile crossings (CB MultiQuantile, XGB ``quantile_alpha=[...]``, LGB / HGB / Linear all can produce ``q_0.1 > q_0.5`` on rare
+configurations -- particularly with small training sets, narrow alpha gaps, or near-flat conditional distributions). The fix is post-hoc:
 
 - ``sort``: ``np.sort(preds, axis=1)`` -- cheap, idempotent, default
-- ``isotonic``: per-row isotonic regression, more accurate when
-  crossings cluster around a particular alpha
+- ``isotonic``: per-row isotonic regression, more accurate when crossings cluster around a particular alpha
 - ``none``: leave preds unchanged (caller takes responsibility)
 """
 
@@ -31,10 +26,8 @@ logger = logging.getLogger(__name__)
 def _isotonic_rows_pava(preds: np.ndarray, is_mono: np.ndarray, out: np.ndarray) -> np.ndarray:
     """Row-wise L2 isotonic projection via pool-adjacent-violators (equal weights).
 
-    Bit-equivalent (to FP pooling round-off, ~1e-15) to calling
-    ``sklearn.isotonic.isotonic_regression(row, increasing=True)`` per row, but
-    with no per-row Python->C dispatch: 500-660x faster on (N>=1e5, K quantiles).
-    Rows already monotone (``is_mono``) are copied verbatim.
+    Bit-equivalent (to FP pooling round-off, ~1e-15) to calling ``sklearn.isotonic.isotonic_regression(row, increasing=True)`` per row, but with no per-row
+    Python->C dispatch: 500-660x faster on (N>=1e5, K quantiles). Rows already monotone (``is_mono``) are copied verbatim.
     """
     N, K = preds.shape
     val = np.empty(K)
@@ -70,20 +63,17 @@ def fix_quantile_crossing(
     alphas: Sequence[float],
     mode: str = "sort",
 ) -> np.ndarray:
-    """Return a copy of ``preds_NK`` with monotonically non-decreasing
-    columns enforced row-wise.
+    """Return a copy of ``preds_NK`` with monotonically non-decreasing columns enforced row-wise.
 
     Parameters
     ----------
     preds_NK : (N, K) ndarray
         Per-row, per-alpha quantile predictions.
     alphas : sequence of K floats, sorted ascending
-        The alpha levels each column corresponds to. Used only by the
-        ``isotonic`` mode (sorting needs no alpha values).
+        The alpha levels each column corresponds to. Used only by the ``isotonic`` mode (sorting needs no alpha values).
     mode : ``"sort"`` | ``"isotonic"`` | ``"none"``
-        Crossing-fix strategy. ``sort`` is idempotent; ``isotonic`` is
-        more accurate when crossings cluster around one alpha; ``none``
-        is a no-op (returns input unchanged).
+        Crossing-fix strategy. ``sort`` is idempotent; ``isotonic`` is more accurate when crossings cluster around one alpha; ``none`` is a no-op (returns input
+        unchanged).
     """
     if mode == "none":
         return preds_NK
@@ -93,10 +83,8 @@ def fix_quantile_crossing(
         raise ValueError(f"preds_NK.shape[1]={preds_NK.shape[1]} != " f"len(alphas)={len(alphas)}")
 
     if mode == "sort":
-        # np.sort along the alpha-axis is the dominant production fix
-        # (Park & Ho 2020, sklearn QuantileRegressor docs). Idempotent
-        # and O(N K log K).
-        # NaN sorts to the end, shifting a row's real quantiles; leave NaN rows verbatim, as the isotonic branch does (audit 28-F4).
+        # np.sort along the alpha-axis is the dominant production fix (Park & Ho 2020, sklearn QuantileRegressor docs). Idempotent and O(N K log K). NaN sorts to the end,
+        # shifting a row's real quantiles; leave NaN rows verbatim, as the isotonic branch does (audit 28-F4).
         out = np.sort(preds_NK, axis=1)
         nan_rows = np.isnan(preds_NK).any(axis=1)
         if nan_rows.any():
@@ -107,32 +95,21 @@ def fix_quantile_crossing(
         return out
 
     if mode == "isotonic":
-        # Functional ``isotonic_regression`` skips the IsotonicRegression
-        # constructor / fit-state machinery (no estimator object created,
-        # no interp1d fallback path, no out_of_bounds branching), which
-        # saves dozens of microseconds per row and adds up to minutes on
-        # 1M-row predictions. Because all K alpha-levels are the same set
-        # for every row and we only need the isotonic projection ON those
-        # exact x-values (no interpolation to new x), this is functionally
-        # identical to ``ir.fit(alphas, row).transform(alphas)``.
-        # ``_isotonic_rows_pava`` is the njit pool-adjacent-violators projection,
-        # FP-equivalent (~1e-15) to ``isotonic_regression(row, increasing=True)``
-        # per row but with no per-row Python->C dispatch: 500-660x faster on
-        # (N>=1e5, K quantiles). Because all K alpha-levels are the same set for
-        # every row and we only need the isotonic projection ON those exact
-        # x-values (no interpolation to new x), the equal-weight PAVA is the same
-        # unique L2 projection sklearn returns.
+        # Functional ``isotonic_regression`` skips the IsotonicRegression constructor / fit-state machinery (no estimator object created, no interp1d fallback path, no
+        # out_of_bounds branching), which saves dozens of microseconds per row and adds up to minutes on 1M-row predictions. Because all K alpha-levels are the same set
+        # for every row and we only need the isotonic projection ON those exact x-values (no interpolation to new x), this is functionally identical to ``ir.fit(alphas,
+        # row).transform(alphas)``. ``_isotonic_rows_pava`` is the njit pool-adjacent-violators projection, FP-equivalent (~1e-15) to ``isotonic_regression(row,
+        # increasing=True)`` per row but with no per-row Python->C dispatch: 500-660x faster on (N>=1e5, K quantiles). Because all K alpha-levels are the same set for
+        # every row and we only need the isotonic projection ON those exact x-values (no interpolation to new x), the equal-weight PAVA is the same unique L2 projection
+        # sklearn returns.
         preds64 = np.ascontiguousarray(preds_NK, dtype=np.float64)
         out = np.empty_like(preds64)
-        # Vectorised monotone-shortcut mask: rows already sorted ascending
-        # skip the PAVA entirely. ``np.diff`` along axis=1.
+        # Vectorised monotone-shortcut mask: rows already sorted ascending skip the PAVA entirely. ``np.diff`` along axis=1.
         _is_mono = np.all(np.diff(preds64, axis=1) >= 0, axis=1)
-        # A NaN cell makes every np.diff comparison in that row False (NaN comparisons are
-        # always False), so _is_mono is already False for NaN rows -- but the PAVA kernel's
-        # own val[m-1] > val[m] comparisons are ALSO always False on NaN, so it never pools
-        # and the row comes back unchanged anyway. Route NaN rows through the same verbatim-
-        # copy branch _is_mono already provides (isotonic projection isn't defined for a
-        # missing value) and warn explicitly instead of silently passing them through.
+        # A NaN cell makes every np.diff comparison in that row False (NaN comparisons are always False), so _is_mono is already False for NaN rows -- but the PAVA
+        # kernel's own val[m-1] > val[m] comparisons are ALSO always False on NaN, so it never pools and the row comes back unchanged anyway. Route NaN rows through the
+        # same verbatim-copy branch _is_mono already provides (isotonic projection isn't defined for a missing value) and warn explicitly instead of silently passing them
+        # through.
         _has_nan_row = np.any(np.isnan(preds64), axis=1)
         if _has_nan_row.any():
             logger.warning(

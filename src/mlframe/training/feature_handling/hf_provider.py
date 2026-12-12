@@ -1,36 +1,24 @@
 """
 HuggingFaceProvider: concrete frozen-text-embedding implementation.
 
-Frozen mode only. ``transform(texts) -> ndarray``. Uses
-``transformers.AutoModel`` + ``transformers.AutoTokenizer`` directly
-so no extra deps (no ``sentence-transformers``).
+Frozen mode only. ``transform(texts) -> ndarray``. Uses ``transformers.AutoModel`` + ``transformers.AutoTokenizer`` directly so no extra deps (no
+``sentence-transformers``).
 
 Default model behaviour:
-  * ``intfloat/multilingual-e5-small`` is the FHC-level default
-    (multilingual is the safer default; English-only users opt in
-    to ``BAAI/bge-small-en-v1.5`` via explicit provider).
-  * E5 family auto-prefix: input texts get ``"passage: "`` prepended
-    automatically (e5 was trained with this convention; missing it
-    halves retrieval quality). Detected by checking if model name
-    contains ``"-e5-"`` or starts with ``e5-``.
+  * ``intfloat/multilingual-e5-small`` is the FHC-level default (multilingual is the safer default; English-only users opt in to ``BAAI/bge-small-en-v1.5`` via
+    explicit provider).
+  * E5 family auto-prefix: input texts get ``"passage: "`` prepended automatically (e5 was trained with this convention; missing it halves retrieval quality).
+    Detected by checking if model name contains ``"-e5-"`` or starts with ``e5-``.
 
 Lifecycle:
-  * ``acquire()`` loads the model + tokenizer onto the resolved
-    device (auto / cuda / cpu / mps), in the configured dtype.
-  * ``release()`` drops both, calls ``torch.cuda.empty_cache()`` on
-    GPU.
-  * Loaded model + tokenizer ARE NOT pickled with the provider
-    (signature is enough to re-acquire).
+  * ``acquire()`` loads the model + tokenizer onto the resolved device (auto / cuda / cpu / mps), in the configured dtype.
+  * ``release()`` drops both, calls ``torch.cuda.empty_cache()`` on GPU.
+  * Loaded model + tokenizer ARE NOT pickled with the provider (signature is enough to re-acquire).
 
 Robustness:
-  * ``trust_remote_code=False`` hardcoded (require explicit opt-in;
-    HF repos with malicious modeling.py would otherwise execute on
-    import).
-  * GPU OOM mid-batch -> halve batch and retry. Driver-crash
-    (``CudaErrorClass.CONTEXT_LOST``) -> abort with restart-Python
-    message.
-  * Empty / NaN / non-string input -> coerce to empty string with
-    a warning.
+  * ``trust_remote_code=False`` hardcoded (require explicit opt-in; HF repos with malicious modeling.py would otherwise execute on import).
+  * GPU OOM mid-batch -> halve batch and retry. Driver-crash (``CudaErrorClass.CONTEXT_LOST``) -> abort with restart-Python message.
+  * Empty / NaN / non-string input -> coerce to empty string with a warning.
 """
 
 from __future__ import annotations
@@ -56,9 +44,8 @@ if TYPE_CHECKING:
     import torch  # noqa: F401
 
 
-# Models that require an instruction prefix for the embedding to make
-# sense. E5 family was trained with "passage: " / "query: " prefixes.
-# Missing it doesn't crash but quality drops noticeably.
+# Models that require an instruction prefix for the embedding to make sense. E5 family was trained with "passage: " / "query: " prefixes. Missing it doesn't crash
+# but quality drops noticeably.
 _E5_FAMILY_MARKERS = ("-e5-", "/e5-", "_e5_")
 
 
@@ -95,17 +82,12 @@ def _needs_e5_prefix(model_name: str) -> bool:
 
 
 def _hf_cache_lock_path(model_name: str, revision: Optional[str]) -> str:
-    """Build a stable cross-process lock path keyed on the HF model
-    signature. Two processes that both call ``AutoTokenizer.from_pretrained``
-    on a fresh HF cache directory can race on partial-download writes
-    (``transformers`` does NOT serialise cache writes across processes);
-    serialising them here turns the race into a download-then-reuse.
-    The lock lives under the HF cache root so it follows the user's
-    ``HF_HOME`` / ``TRANSFORMERS_CACHE`` settings.
+    """Build a stable cross-process lock path keyed on the HF model signature. Two processes that both call ``AutoTokenizer.from_pretrained`` on a fresh HF cache
+    directory can race on partial-download writes (``transformers`` does NOT serialise cache writes across processes); serialising them here turns the race into a
+    download-then-reuse. The lock lives under the HF cache root so it follows the user's ``HF_HOME`` / ``TRANSFORMERS_CACHE`` settings.
     """
-    # Resolve the HF cache root. ``HF_HOME`` is the modern var;
-    # ``TRANSFORMERS_CACHE`` is legacy; finally fall back to OS tmp so
-    # the lock still lives somewhere even if the HF env is unset.
+    # Resolve the HF cache root. ``HF_HOME`` is the modern var; ``TRANSFORMERS_CACHE`` is legacy; finally fall back to OS tmp so the lock still lives somewhere even
+    # if the HF env is unset.
     root = os.environ.get("HF_HOME")
     if root is None or root == "":
         root = os.environ.get("TRANSFORMERS_CACHE")
@@ -168,8 +150,7 @@ def _resolve_device(device_param: str) -> str:
 class HuggingFaceProvider:
     """Frozen-text-embedding provider via ``transformers.AutoModel``.
 
-    Construct via :class:`EmbeddingProvider` (kind="huggingface");
-    the FHC consumer (phase E) is what actually instantiates this.
+    Construct via :class:`EmbeddingProvider` (kind="huggingface"); the FHC consumer (phase E) is what actually instantiates this.
 
     Implements :class:`FrozenFeaturizerProvider`.
     """
@@ -225,9 +206,7 @@ class HuggingFaceProvider:
         model_name = cfg.model
         params = cfg.resolve_secrets().params  # may raise on missing env
 
-        # Round-3 S4: trust_remote_code=False hardcoded; users opt in
-        # via params={"trust_remote_code": True} which we explicitly
-        # surface as a warning.
+        # Round-3 S4: trust_remote_code=False hardcoded; users opt in via params={"trust_remote_code": True} which we explicitly surface as a warning.
         trust_remote = parse_trust_remote_code(params.get("trust_remote_code", False))
         if trust_remote:
             warnings.warn(
@@ -248,12 +227,9 @@ class HuggingFaceProvider:
             model_name, revision, device, dtype_str,
         )
 
-        # Serialise the ``from_pretrained`` downloads behind a
-        # per-(model, revision) cross-process lock. Without it two
-        # processes targeting an empty HF cache both race to fill the
-        # shard files; the second sees half-written blobs and either
-        # crashes or - worse - silently loads truncated weights.
-        # PIDAwareFileLock serialises the writers; it does not reclaim a lock held by a dead process (audit 39-F41).
+        # Serialise the ``from_pretrained`` downloads behind a per-(model, revision) cross-process lock. Without it two processes targeting an empty HF cache both race to
+        # fill the shard files; the second sees half-written blobs and either crashes or - worse - silently loads truncated weights. PIDAwareFileLock serialises the
+        # writers; it does not reclaim a lock held by a dead process (audit 39-F41).
         lock_path = _hf_cache_lock_path(model_name, revision)
         with PIDAwareFileLock(lock_path, timeout=600.0):
             try:
@@ -261,15 +237,13 @@ class HuggingFaceProvider:
                     model_name, revision=revision, trust_remote_code=trust_remote,
                 )
             except (ValueError, ImportError):
-                # transformers defaults to the FAST (Rust) tokenizer; for a model that ships only a slow
-                # tokenizer (vocab.txt, no tokenizer.json -- e.g. prajjwal1/bert-tiny) it tries to CONVERT
-                # slow->fast, which needs sentencepiece/tiktoken installed and raises otherwise. The slow
-                # tokenizer yields identical token ids for embedding, so fall back to it rather than hard-fail.
+                # transformers defaults to the FAST (Rust) tokenizer; for a model that ships only a slow tokenizer (vocab.txt, no tokenizer.json -- e.g. prajjwal1/bert-tiny) it
+                # tries to CONVERT slow->fast, which needs sentencepiece/tiktoken installed and raises otherwise. The slow tokenizer yields identical token ids for embedding, so
+                # fall back to it rather than hard-fail.
                 self._tokenizer = AutoTokenizer.from_pretrained(
                     model_name, revision=revision, trust_remote_code=trust_remote, use_fast=False,
                 )
-            # Some tokenizers don't have a pad token (e.g. GPT-2 family);
-            # falling back to eos_token is the standard fix for embedding.
+            # Some tokenizers don't have a pad token (e.g. GPT-2 family); falling back to eos_token is the standard fix for embedding.
             if self._tokenizer.pad_token is None and self._tokenizer.eos_token is not None:
                 self._tokenizer.pad_token = self._tokenizer.eos_token
 
@@ -291,8 +265,7 @@ class HuggingFaceProvider:
         # Embedding dim is hidden_size on the config
         self._embedding_dim = int(self._model.config.hidden_size)
 
-        # E5 family auto-prefix detection. User can override via
-        # params={"prefix": ...} including ``None`` to disable.
+        # E5 family auto-prefix detection. User can override via params={"prefix": ...} including ``None`` to disable.
         if "prefix" in params:
             self._auto_prefix = params["prefix"]  # may be None
         elif _needs_e5_prefix(model_name):
@@ -324,15 +297,12 @@ class HuggingFaceProvider:
     def transform(self, texts: Sequence[str]) -> np.ndarray:
         """Compute embeddings; returns ``[N, hidden_size]`` ndarray.
 
-        Uses pooled output: ``mean`` (default) over non-padding token
-        states, ``cls`` token, or ``max`` per-dim. Configurable via
-        ``EmbeddingProvider.params["pool"]``.
+        Uses pooled output: ``mean`` (default) over non-padding token states, ``cls`` token, or ``max`` per-dim. Configurable via ``EmbeddingProvider.params["pool"]``.
         """
         if not self._is_loaded:
             raise RuntimeError("HuggingFaceProvider not acquired -- call acquire() first")
 
-        # Coerce non-string entries to empty so empty/null input doesn't
-        # crash; Unicode round-trip safety relies on the underlying tokenizer.
+        # Coerce non-string entries to empty so empty/null input doesn't crash; Unicode round-trip safety relies on the underlying tokenizer.
         clean_texts: List[str] = []
         for t in texts:
             if t is None or (isinstance(t, float) and t != t):
@@ -352,9 +322,8 @@ class HuggingFaceProvider:
         return self._batched_inference(clean_texts, batch_size, max_length, pool)
 
     def _resolve_batch_size(self, bs_param) -> int:
-        """Resolve ``"auto"`` to a sensible per-device default. Round-3
-        F11 mandates VRAM-aware tuning; phase B uses a conservative
-        constant (256 GPU / 32 CPU) and phase D adds OOM-driven halving.
+        """Resolve ``"auto"`` to a sensible per-device default. Round-3 F11 mandates VRAM-aware tuning; phase B uses a conservative constant (256 GPU / 32 CPU) and phase D
+        adds OOM-driven halving.
         """
         if isinstance(bs_param, int):
             return bs_param
@@ -375,9 +344,7 @@ class HuggingFaceProvider:
         max_length: int,
         pool: str,
     ) -> np.ndarray:
-        """Run inference batches with OOM-halve retry. Driver-crash
-        (CONTEXT_LOST) aborts with a clear message.
-        """
+        """Run inference batches with OOM-halve retry. Driver-crash (CONTEXT_LOST) aborts with a clear message."""
         import torch
 
         outputs: List[np.ndarray] = []
@@ -385,15 +352,9 @@ class HuggingFaceProvider:
         n = len(texts)
         original_batch = max(1, batch_size)
         current_batch = original_batch
-        # Number of consecutive successful batches required before
-        # attempting to grow back toward the caller-requested batch
-        # size. A transient OOM (other process briefly spiked VRAM)
-        # shouldn't permanently halve us, so once we've seen
-        # ``_recover_after_n_ok`` batches succeed at the reduced size
-        # we double the batch (capped at the original). This stops the
-        # pathological "halved-once, halved-forever" mode the legacy
-        # loop locked into for the remainder of a multi-million-row
-        # transform call.
+        # Number of consecutive successful batches required before attempting to grow back toward the caller-requested batch size. A transient OOM (other process briefly
+        # spiked VRAM) shouldn't permanently halve us, so once we've seen ``_recover_after_n_ok`` batches succeed at the reduced size we double the batch (capped at the
+        # original). This stops the pathological "halved-once, halved-forever" mode the legacy loop locked into for the remainder of a multi-million-row transform call.
         _recover_after_n_ok = 8
         consecutive_ok = 0
         assert self._tokenizer is not None and self._model is not None, "HFProvider: encode() called before load()"
@@ -441,10 +402,9 @@ class HuggingFaceProvider:
                     consecutive_ok = 0
                     continue
                 if cls == CudaErrorClass.CONTEXT_LOST:
-                    # A lost CUDA context can't be reused, but the frozen model gives identical embeddings
-                    # on CPU. This commonly fires when other CUDA libraries (cupy / numba.cuda for GPU MI)
-                    # share the device in-process and a cublas handle collides. Rebuild the model fresh on
-                    # CPU (the GPU tensors are unusable post-loss) and retry the batch there.
+                    # A lost CUDA context can't be reused, but the frozen model gives identical embeddings on CPU. This commonly fires when other CUDA libraries (cupy / numba.cuda
+                    # for GPU MI) share the device in-process and a cublas handle collides. Rebuild the model fresh on CPU (the GPU tensors are unusable post-loss) and retry the
+                    # batch there.
                     if str(self._device) != "cpu" and getattr(self, "_load_model_name", None):
                         warnings.warn(
                             "HuggingFaceProvider: CUDA context lost during inference (likely a multi-library "
@@ -456,9 +416,8 @@ class HuggingFaceProvider:
                         from transformers import AutoModel
                         self._model = AutoModel.from_pretrained(
                             self._load_model_name, revision=self._load_revision,
-                            # float32 on CPU is deliberate (fp16 on CPU is slow or unsupported): the precision change is
-                            # logged in the warning above, and it is NOT identical to the pre-failure fp16 output (audit 39-F26).
-                            # A real torch.dtype object, not the bare string "float32", for transformers-version independence.
+                            # float32 on CPU is deliberate (fp16 on CPU is slow or unsupported): the precision change is logged in the warning above, and it is NOT identical to the
+                            # pre-failure fp16 output (audit 39-F26). A real torch.dtype object, not the bare string "float32", for transformers-version independence.
                             torch_dtype=torch.float32, trust_remote_code=self._load_trust_remote,
                         ).to("cpu").eval()
                         self._device = "cpu"

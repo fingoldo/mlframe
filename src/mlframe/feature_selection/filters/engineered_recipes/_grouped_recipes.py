@@ -1,9 +1,7 @@
 """Builders for the grouped / temporal engineered-recipe kinds.
 
-Thin ``EngineeredRecipe`` constructors for grouped delta / agg / composite-group
-agg / grouped quantile / target-aware group bin / lagged diff; the matching
-``_apply_*`` replay helpers live in their generator siblings (``_grouped_agg_fe``,
-``_ratio_delta_fe``, ...) and are dispatched lazily by the parent. The
+Thin ``EngineeredRecipe`` constructors for grouped delta / agg / composite-group agg / grouped quantile / target-aware group bin / lagged diff; the matching
+``_apply_*`` replay helpers live in their generator siblings (``_grouped_agg_fe``, ``_ratio_delta_fe``, ...) and are dispatched lazily by the parent. The
 ``EngineeredRecipe`` dataclass is lazy-imported in-body to avoid a cycle.
 """
 from __future__ import annotations
@@ -51,12 +49,10 @@ def build_grouped_agg_recipe(
     lookup_mean: dict, lookup_std: dict,
     global_mean: float, global_std: float,
 ) -> EngineeredRecipe:
-    """Layer 87: frozen recipe for one grouped multi-stat
-    aggregate. ``op='broadcast'`` emits the per-group ``stat`` broadcast back
+    """Layer 87: frozen recipe for one grouped multi-stat aggregate. ``op='broadcast'`` emits the per-group ``stat`` broadcast back
     to rows; ``op='z_within'`` emits ``(x - mean(x|group)) / std(x|group)``;
     ``op='ratio'`` emits ``x / mean(x|group)``. Unseen groups at replay fall
-    back to the fit-time global statistic. Replay reads only X (no y), so
-    transform() is leakage-free."""
+    back to the fit-time global statistic. Replay reads only X (no y), so transform() is leakage-free."""
     from . import EngineeredRecipe
     if op not in ("broadcast", "z_within", "ratio"):
         raise ValueError(f"grouped_agg op must be 'broadcast', 'z_within', or 'ratio'; " f"got {op!r}")
@@ -87,14 +83,10 @@ def build_composite_group_agg_recipe(
     lookup_mean: dict, lookup_std: dict,
     global_mean: float, global_std: float,
 ) -> EngineeredRecipe:
-    """Layer 93: frozen recipe for one COMPOSITE-key grouped
-    multi-stat aggregate. ``group_cols`` is the ORDERED tuple of group columns
-    (e.g. ``("region", "month")``); the composite key is rebuilt at replay from
-    those columns the same way it was at fit. ``op='broadcast'`` emits the
-    per-composite-cell ``stat``; ``op='z_within'`` emits ``(x - mean) / std``
-    within the composite cell; ``op='ratio'`` emits ``x / mean``. Unseen
-    composite cells fall back to the fit-time global statistic. Replay reads
-    only X (no y), so transform() is leakage-free."""
+    """Layer 93: frozen recipe for one COMPOSITE-key grouped multi-stat aggregate. ``group_cols`` is the ORDERED tuple of group columns (e.g. ``("region", "month")``);
+    the composite key is rebuilt at replay from those columns the same way it was at fit. ``op='broadcast'`` emits the per-composite-cell ``stat``;
+    ``op='z_within'`` emits ``(x - mean) / std`` within the composite cell; ``op='ratio'`` emits ``x / mean``. Unseen composite cells fall back to the fit-time
+    global statistic. Replay reads only X (no y), so transform() is leakage-free."""
     from . import EngineeredRecipe
     if op not in ("broadcast", "z_within", "ratio"):
         raise ValueError(f"composite_group_agg op must be 'broadcast', 'z_within', or " f"'ratio'; got {op!r}")
@@ -129,12 +121,9 @@ def build_grouped_quantile_recipe(
     global_iqr: float, global_p90p10: float,
     quantiles: Sequence[float]=(),
 ) -> EngineeredRecipe:
-    """Layer 88: frozen recipe for one per-group distributional
-    feature. ``op='pct_rank'`` emits the empirical-CDF position of x within its
-    group (stored per-group sorted value arrays); ``op='iqr'`` / ``op='p90p10'``
-    emit the per-group spread broadcast. Unseen groups at replay fall back to
-    the pooled global edges. Replay reads only X (no y), so transform() is
-    leakage-free."""
+    """Layer 88: frozen recipe for one per-group distributional feature. ``op='pct_rank'`` emits the empirical-CDF position of x within its group (stored per-group
+    sorted value arrays); ``op='iqr'`` / ``op='p90p10'`` emit the per-group spread broadcast. Unseen groups at replay fall back to the pooled global edges. Replay
+    reads only X (no y), so transform() is leakage-free."""
     from . import EngineeredRecipe
     if op not in ("pct_rank", "iqr", "p90p10"):
         raise ValueError(f"grouped_quantile op must be 'pct_rank', 'iqr', or 'p90p10'; " f"got {op!r}")
@@ -162,13 +151,10 @@ def build_target_aware_group_bin_recipe(
     group_edges: dict, global_edges: list, n_bins: int,
     op: str = "target_aware_bin",
 ) -> EngineeredRecipe:
-    """Layer 88: frozen recipe for one target-aware per-group
-    supervised bin index. ``group_edges`` holds, per group key, the inner MDLP
-    edges (refit on ALL train rows, maximising ``I(bin; y)`` within the group);
-    ``global_edges`` is the pooled fallback for unseen groups. Replay maps a
-    row's value through ``searchsorted`` on its group's edges - a pure function
-    of X. The leak-safe OOF assignment used at fit for MI scoring is NOT
-    persisted, so transform() carries no y reference."""
+    """Layer 88: frozen recipe for one target-aware per-group supervised bin index. ``group_edges`` holds, per group key, the inner MDLP edges (refit on ALL train
+    rows, maximising ``I(bin; y)`` within the group); ``global_edges`` is the pooled fallback for unseen groups. Replay maps a row's value through ``searchsorted``
+    on its group's edges - a pure function of X. The leak-safe OOF assignment used at fit for MI scoring is NOT persisted, so transform() carries no y reference.
+    """
     from . import EngineeredRecipe
 
     group_edges_clean = {canonical_group_token(k): [float(v) for v in edges] for k, edges in group_edges.items()}
@@ -188,11 +174,10 @@ def build_target_aware_group_bin_recipe(
 def build_lagged_diff_recipe(
     *, name: str, time_col: str, value_col: str, period: int, entity_cols: "tuple[str, ...] | None" = None, history: "dict | None" = None,
 ) -> EngineeredRecipe:
-    """Frozen recipe for ``x_t - x_{t-period}`` after sorting by ``time_col`` (or ``(entity_cols, time_col)``
-    when ``entity_cols`` is given).
-    Replay re-sorts the test frame the same way and emits the per-row
-    difference; the first ``period`` rows of each (entity-scoped) sorted run get 0 unless ``history`` (the last ``period`` training observations of each entity, see
-    ``_ratio_delta_fe.lag_history``) holds an earlier observation: those precede a replay frame that starts after them."""
+    """Frozen recipe for ``x_t - x_{t-period}`` after sorting by ``time_col`` (or ``(entity_cols, time_col)`` when ``entity_cols`` is given). Replay re-sorts the test
+    frame the same way and emits the per-row difference; the first ``period`` rows of each (entity-scoped) sorted run get 0 unless ``history`` (the last ``period``
+    training observations of each entity, see ``_ratio_delta_fe.lag_history``) holds an earlier observation: those precede a replay frame that starts after them.
+    """
     from . import EngineeredRecipe
     if int(period) < 1:
         raise ValueError(f"lagged_diff period must be >= 1; got {period}")

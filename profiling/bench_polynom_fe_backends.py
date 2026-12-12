@@ -1,17 +1,14 @@
 """Backend / subsample bench for polynom-FE Hermite kernels at n=1M.
 
-Investigates the user's question: "can we speed up further with
-numba.parallel / numba.cuda / cupy?".
+Investigates the user's question: "can we speed up further with numba.parallel / numba.cuda / cupy?".
 
 Existing infrastructure (`polyeval_dispatch` in hermite_fe.py):
 - n < 50k: ``_hermeval_njit`` single-thread Horner
 - 50k <= n < 500k: ``_hermeval_njit_parallel`` (prange) - 1.5-2x
-- n >= 500k: ``_polyeval_cuda`` (cupy RawKernel) - ~5x over njit_par
-  (if cupy available; silent fallback otherwise)
+- n >= 500k: ``_polyeval_cuda`` (cupy RawKernel) - ~5x over njit_par (if cupy available; silent fallback otherwise)
 
-The MI estimator ``_plugin_mi_classif_njit`` is single-thread numba;
-``_plugin_mi_classif_batch_njit`` parallels over the (typically 3) binary
-function columns. No CUDA path for MI.
+The MI estimator ``_plugin_mi_classif_njit`` is single-thread numba; ``_plugin_mi_classif_batch_njit`` parallels over the (typically 3) binary function columns.
+No CUDA path for MI.
 
 Two axes:
 - ``fe_smart_polynom_subsample_n`` ON/OFF (default 200k since 2026-05-18)
@@ -44,12 +41,9 @@ def _build_problem(n: int, seed: int = 42):
 def _run_mrmr(*, X, y, n_jobs, subsample_n) -> tuple[float, int]:
     from mlframe.feature_selection.filters.mrmr import MRMR
 
-    # CRITICAL: clear class-level fit-cache so prior runs don't HIT.
-    # CRITICAL: ``random_seed=42`` so CMA-ES trajectory is deterministic
-    # across cases - without it, MRMR derives seed from pid ^ id(self)
-    # which varies per call and produces variance-of-30x between runs
-    # (verified 2026-05-18 - the original 135s "njit_par anomaly" was
-    # entirely explained by random_seed variation, NOT polyeval bug).
+    # CRITICAL: clear class-level fit-cache so prior runs don't HIT. CRITICAL: ``random_seed=42`` so CMA-ES trajectory is deterministic across cases - without it,
+    # MRMR derives seed from pid ^ id(self) which varies per call and produces variance-of-30x between runs (verified 2026-05-18 - the original 135s "njit_par
+    # anomaly" was entirely explained by random_seed variation, NOT polyeval bug).
     MRMR.clear_fit_cache()
     t0 = time.perf_counter()
     m = MRMR(
@@ -65,11 +59,8 @@ def _run_mrmr(*, X, y, n_jobs, subsample_n) -> tuple[float, int]:
         n_jobs=n_jobs, verbose=0,
         mrmr_skip_when_prior_was_identity=False,
     )
-    # CRITICAL: fresh X clone per call - the polynom-FE block mutates X
-    # by adding ``_polynom_*`` columns (polynom_pair_fe.py:206
-    # ``X[_new_col_name] = _t_vals``). Shared X across cases produces
-    # accumulating col-count and DIFFERENT prospective pairs - the
-    # original bench's "cuda OOM at 7.63 MiB" was this leak compounded
+    # CRITICAL: fresh X clone per call - the polynom-FE block mutates X by adding ``_polynom_*`` columns (polynom_pair_fe.py:206 ``X[_new_col_name] = _t_vals``).
+    # Shared X across cases produces accumulating col-count and DIFFERENT prospective pairs - the original bench's "cuda OOM at 7.63 MiB" was this leak compounded
     # with cupy memory pool fragmentation across cases.
     m.fit(X.copy(), y)
     return time.perf_counter() - t0, len(getattr(m, "_hermite_features_", None) or [])
@@ -100,11 +91,8 @@ def main() -> int:
     print("[JIT warmup done]")
     print()
 
-    # subsample=200_000 is the post-2026-05-18 MRMR default
-    # (``fe_smart_polynom_subsample_n``). 100k caused trial-budget-driven
-    # loss of the hermite=1 feature on n=1M data with 200 CMA-ES restarts;
-    # 200k recovers it at ~85% of the 100k wall-time so it stays the
-    # production default.
+    # subsample=200_000 is the post-2026-05-18 MRMR default (``fe_smart_polynom_subsample_n``). 100k caused trial-budget-driven loss of the hermite=1 feature on n=1M
+    # data with 200 CMA-ES restarts; 200k recovers it at ~85% of the 100k wall-time so it stays the production default.
     matrix = [
         ("no_subsample, n_jobs=1",                    0,       1, None),
         ("subsample=100k, n_jobs=4",                  100_000, 4, None),

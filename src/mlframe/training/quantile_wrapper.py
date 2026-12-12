@@ -1,31 +1,21 @@
-"""``_QuantileMultiOutputWrapper`` -- fan-out one base regressor to K
-independent fits, one per alpha, and stack predictions into ``(N, K)``.
+"""``_QuantileMultiOutputWrapper`` -- fan-out one base regressor to K independent fits, one per alpha, and stack predictions into ``(N, K)``.
 
 Why
 ---
-Most regression backends (LightGBM, sklearn HistGradientBoostingRegressor,
-sklearn QuantileRegressor) accept only a single scalar ``alpha`` /
-``quantile`` per fit. Producing K conditional quantiles requires K
-independent fits.
+Most regression backends (LightGBM, sklearn HistGradientBoostingRegressor, sklearn QuantileRegressor) accept only a single scalar ``alpha`` / ``quantile`` per
+fit. Producing K conditional quantiles requires K independent fits.
 
-CatBoost (``loss_function="MultiQuantile:alpha=0.1,0.5,0.9"``) and
-XGBoost >=2.0 (``objective="reg:quantileerror",
-quantile_alpha=[0.1, 0.5, 0.9]``) DO single-fit multi-quantile
-natively -- those strategies override ``supports_native_quantile=True``
-and skip this wrapper.
+CatBoost (``loss_function="MultiQuantile:alpha=0.1,0.5,0.9"``) and XGBoost >=2.0 (``objective="reg:quantileerror", quantile_alpha=[0.1, 0.5, 0.9]``) DO
+single-fit multi-quantile natively -- those strategies override ``supports_native_quantile=True`` and skip this wrapper.
 
 Contract
 --------
-- ``fit(X, y, sample_weight=...)`` clones the base estimator K times,
-  injects ``alpha`` (or ``quantile`` for HGB/QuantileRegressor) into
-  each clone's params, fits all in parallel via joblib.
-- ``predict(X)`` returns ``(N, K)`` ndarray, post-processed via
-  ``fix_quantile_crossing(..., mode=crossing_fix)``.
-- ``get_params`` / ``set_params`` -- sklearn-clone compatibility
-  inherited from BaseEstimator.
+- ``fit(X, y, sample_weight=...)`` clones the base estimator K times, injects ``alpha`` (or ``quantile`` for HGB/QuantileRegressor) into each clone's params,
+  fits all in parallel via joblib.
+- ``predict(X)`` returns ``(N, K)`` ndarray, post-processed via ``fix_quantile_crossing(..., mode=crossing_fix)``.
+- ``get_params`` / ``set_params`` -- sklearn-clone compatibility inherited from BaseEstimator.
 
-The base estimator's parameter NAME for the quantile level varies by
-library; we probe at fit-time in this order:
+The base estimator's parameter NAME for the quantile level varies by library; we probe at fit-time in this order:
   1. ``"alpha"``           (LightGBM, NGBoost, sklearn QuantileRegressor)
   2. ``"quantile"``        (sklearn HistGradientBoostingRegressor)
 ``"quantile_alpha"`` (XGB's list-of-quantiles param) is intentionally NOT probed here -- XGB has its own
@@ -71,19 +61,15 @@ def _accepts_sample_weight(est: BaseEstimator) -> bool:
 def _probe_alpha_param_name(base_estimator: BaseEstimator) -> str:
     """Identify which kwarg name the base estimator uses for the quantile.
 
-    Probes ``get_params`` first (works for sklearn-pure estimators);
-    falls back to ``set_params`` (succeeds when the estimator accepts
-    the kwarg via __init__/**kwargs even when ``get_params`` omits it
-    -- LightGBM's LGBMRegressor matches this pattern: ``alpha`` is a
-    valid loss-function kwarg but not in get_params(deep=False)).
-    Raises if neither candidate is accepted.
+    Probes ``get_params`` first (works for sklearn-pure estimators); falls back to ``set_params`` (succeeds when the estimator accepts the kwarg via
+    __init__/**kwargs even when ``get_params`` omits it -- LightGBM's LGBMRegressor matches this pattern: ``alpha`` is a valid loss-function kwarg but not in
+    get_params(deep=False)). Raises if neither candidate is accepted.
     """
     params = base_estimator.get_params(deep=False)
     for name in _ALPHA_PARAM_CANDIDATES:
         if name in params:
             return name
-    # Fallback: try set_params with each candidate and see which sticks.
-    # We use a clone so probing doesn't mutate the user's estimator.
+    # Fallback: try set_params with each candidate and see which sticks. We use a clone so probing doesn't mutate the user's estimator.
     test_clone = clone(base_estimator)
     for name in _ALPHA_PARAM_CANDIDATES:
         try:
@@ -103,8 +89,7 @@ def _probe_alpha_param_name(base_estimator: BaseEstimator) -> str:
 def _resolve_n_jobs(requested: int | str, k: int) -> int:
     """Resolve ``n_jobs="auto"`` to ``min(K, cpu_count // 2)``.
 
-    Avoids nested-parallelism thrashing when the inner estimator already
-    uses all cores via its own ``n_jobs=-1``.
+    Avoids nested-parallelism thrashing when the inner estimator already uses all cores via its own ``n_jobs=-1``.
     """
     if isinstance(requested, int):
         return requested
@@ -115,14 +100,12 @@ def _resolve_n_jobs(requested: int | str, k: int) -> int:
 
 
 class _QuantileMultiOutputWrapper(RegressorMixin, BaseEstimator):
-    """Fits ``len(alphas)`` independent regressors and stacks their
-    predictions into ``(N, K)``.
+    """Fits ``len(alphas)`` independent regressors and stacks their predictions into ``(N, K)``.
 
     Parameters
     ----------
     base_estimator : sklearn-compatible regressor
-        The per-alpha base. MUST accept ``alpha`` or ``quantile`` as
-        a constructor kwarg (probed at fit time).
+        The per-alpha base. MUST accept ``alpha`` or ``quantile`` as a constructor kwarg (probed at fit time).
     alphas : sequence of K floats
         Quantile levels to predict. Sorted ascending, each in (0, 1).
     crossing_fix : ``"sort"`` / ``"isotonic"`` / ``"none"``
@@ -132,9 +115,8 @@ class _QuantileMultiOutputWrapper(RegressorMixin, BaseEstimator):
 
     Notes
     -----
-    The wrapper is sklearn-clone-friendly (BaseEstimator handles
-    ``get_params`` / ``set_params``) but stores the per-alpha fitted
-    estimators internally as ``self.estimators_`` (list of length K).
+    The wrapper is sklearn-clone-friendly (BaseEstimator handles ``get_params`` / ``set_params``) but stores the per-alpha fitted estimators internally as
+    ``self.estimators_`` (list of length K).
     """
 
     def __init__(
@@ -190,19 +172,14 @@ class _QuantileMultiOutputWrapper(RegressorMixin, BaseEstimator):
         if n_jobs == 1 or len(alphas) <= 1:
             self.estimators_ = [_fit_one(a) for a in alphas]
         else:
-            # Use Parallel as a context manager so the worker pool is torn
-            # down deterministically when fit returns. backend="threading"
-            # mirrors the MRMR / screen flip (commits 0da27e0, 47923ab):
-            # quantile-wrapper workers fit independent boosting estimators on
-            # the SAME (X, y) tuple, so threading shares those arrays zero-copy
-            # instead of paying loky's per-worker pickle copy (the iter-371
-            # OOM pathway under Windows paging pressure). Tree backends release
-            # the GIL inside their native fit; the sklearn pre/post hooks
-            # (validation, attribute stamping) are short.
+            # Use Parallel as a context manager so the worker pool is torn down deterministically when fit returns. backend="threading" mirrors the MRMR / screen flip
+            # (commits 0da27e0, 47923ab):
+            # quantile-wrapper workers fit independent boosting estimators on the SAME (X, y) tuple, so threading shares those arrays zero-copy instead of paying loky's
+            # per-worker pickle copy (the iter-371 OOM pathway under Windows paging pressure). Tree backends release the GIL inside their native fit; the sklearn pre/post
+            # hooks (validation, attribute stamping) are short.
             with Parallel(n_jobs=n_jobs, backend="threading") as par:
                 self.estimators_ = par(delayed(_fit_one)(a) for a in alphas)
-        # sklearn convention: expose feature info from the first fitted
-        # estimator (all are fit on identical X).
+        # sklearn convention: expose feature info from the first fitted estimator (all are fit on identical X).
         if self.estimators_ and hasattr(self.estimators_[0], "n_features_in_"):
             self.n_features_in_ = self.estimators_[0].n_features_in_
         return self
@@ -223,9 +200,8 @@ class _QuantileMultiOutputWrapper(RegressorMixin, BaseEstimator):
     # ------------------------------------------------------------------
 
     def __sklearn_tags__(self):
-        # Inherit base estimator's tags but flag the multioutput shape.
-        # Falls through to BaseEstimator's default __sklearn_tags__ when
-        # the base estimator predates the tags-protocol (sklearn < 1.6).
+        # Inherit base estimator's tags but flag the multioutput shape. Falls through to BaseEstimator's default __sklearn_tags__ when the base estimator predates the
+        # tags-protocol (sklearn < 1.6).
         if hasattr(self.base_estimator, "__sklearn_tags__"):
             tags = self.base_estimator.__sklearn_tags__()
         else:

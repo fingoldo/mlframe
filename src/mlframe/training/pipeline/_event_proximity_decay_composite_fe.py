@@ -1,17 +1,13 @@
 """Event-proximity decay FE (``feature_engineering.event_proximity_decay.event_proximity_decay_features``),
 applied at the same pre-encoding point as the other composite-FE steps.
 
-The "reference" this trick needs isn't derivable from the training frame OR an auxiliary table at
-all -- it's caller-supplied domain knowledge (e.g. a known holiday calendar), so the event dates are
-a literal config value, not a column/table. Dates themselves come from ``timestamps`` (the same
-full-length, pre-split array threaded from the FeaturesAndTargetsExtractor's own ts_field
-resolution used by the entity/time composite-FE steps) rather than a column lookup on
-train/val/test: the suite decomposes datetime COLUMNS into numeric day/month/weekday parts BEFORE
-this pre-encoding insertion point runs (a separate, earlier phase), so a raw datetime column is
-already gone from the frame by the time any composite-FE step here would see it -- ``timestamps``
-is captured earlier, before that decomposition, and survives.
-No fit-time state; predict-time replay re-runs the same computation using the SAME persisted
-event-date list against the predict frame's own ``timestamps``.
+The "reference" this trick needs isn't derivable from the training frame OR an auxiliary table at all -- it's caller-supplied domain knowledge (e.g. a known
+holiday calendar), so the event dates are a literal config value, not a column/table. Dates themselves come from ``timestamps`` (the same full-length, pre-split
+array threaded from the FeaturesAndTargetsExtractor's own ts_field resolution used by the entity/time composite-FE steps) rather than a column lookup on
+train/val/test: the suite decomposes datetime COLUMNS into numeric day/month/weekday parts BEFORE this pre-encoding insertion point runs (a separate, earlier
+phase), so a raw datetime column is already gone from the frame by the time any composite-FE step here would see it -- ``timestamps`` is captured earlier,
+before that decomposition, and survives. No fit-time state; predict-time replay re-runs the same computation using the SAME persisted event-date list against
+the predict frame's own ``timestamps``.
 """
 from __future__ import annotations
 
@@ -109,8 +105,7 @@ class _ReplayConfig:
 
 
 def replay_event_proximity_decay_composite_fe(df: Any, metadata: dict, timestamps: Any, verbose: int = 0) -> Any:
-    """Predict-time replay: identical computation using the SAME persisted event-date list against
-    the predict frame's own ``timestamps``."""
+    """Predict-time replay: identical computation using the SAME persisted event-date list against the predict frame's own ``timestamps``."""
     if df is None or timestamps is None:
         return df
     config = _ReplayConfig(metadata)

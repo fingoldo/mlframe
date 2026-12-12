@@ -23,9 +23,8 @@ warnings.filterwarnings("ignore", category=FutureWarning); warnings.filterwarnin
 
 CONFIGS = {
     "C3": dict(width=10000, n_rows=10000, n_informative=20, n_redundant=20, redundancy_rho=0.8, snr=8.0, seed=0),
-    # iter92 lever: comparison criterion changes only inside the adaptive loop; at higher
-    # redundancy_rho cluster aggregation collapses more units to identical member sets, so the
-    # member-equiv early-stop is more likely to fire one round before the unit-equiv would.
+    # iter92 lever: comparison criterion changes only inside the adaptive loop; at higher redundancy_rho cluster aggregation collapses more units to identical member
+    # sets, so the member-equiv early-stop is more likely to fire one round before the unit-equiv would.
     "C3_high_redundancy": dict(width=10000, n_rows=10000, n_informative=20, n_redundant=20, redundancy_rho=0.9, snr=8.0, seed=0),
 }
 
@@ -61,9 +60,8 @@ def run_one(name, cfg, *, adaptive):
         n_models_run=ucb.get("n_models_run"),
         n_candidates_total=ucb.get("n_candidates_total"),
         n_candidates_evaluated=ucb.get("n_candidates_evaluated"),
-        # iter92 diagnostic: True iff member-equiv early-stop fired where the unit-tuple
-        # comparison alone would NOT have fired (cluster aggregation collapsed two unit tuples
-        # to the same deployed feature set).
+        # iter92 diagnostic: True iff member-equiv early-stop fired where the unit-tuple comparison alone would NOT have fired (cluster aggregation collapsed two unit
+        # tuples to the same deployed feature set).
         member_equiv_fired=ucb.get("n_reval_models_run_via_member_equiv"),
     )
 

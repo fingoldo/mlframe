@@ -1,9 +1,7 @@
 """Cat-FE GPU dispatch - batched joint MI computation across many pairs.
 
-Split out from ``gpu.py`` to keep that file
-below the 1k-line monolith threshold. Behaviour preserved bit-for-bit;
-``mi_direct_gpu_batched_pairs`` is re-exported from ``gpu`` so
-existing imports continue to work.
+Split out from ``gpu.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; ``mi_direct_gpu_batched_pairs`` is
+re-exported from ``gpu`` so existing imports continue to work.
 """
 from __future__ import annotations
 
@@ -22,11 +20,10 @@ from mlframe.feature_selection.filters._lazy_host_codes import shape_of
 
 logger = logging.getLogger(__name__)
 
-# The property-set + launch pair below mutates a process-wide,
-# module-level compiled-kernel object's CUDA driver attribute (max_dynamic_shared_size_bytes) with no lock.
-# Two threads calling mi_direct_gpu_batched_pairs concurrently with different shared-mem requirements could
-# race: one thread's smaller value could overwrite the other's larger budget before its own launch enqueues,
-# under-provisioning that launch's kernel (OOB shared-memory read/write). This lock makes the set+launch atomic.
+# The property-set + launch pair below mutates a process-wide, module-level compiled-kernel object's CUDA driver attribute (max_dynamic_shared_size_bytes) with no
+# lock. Two threads calling mi_direct_gpu_batched_pairs concurrently with different shared-mem requirements could race: one thread's smaller value could overwrite
+# the other's larger budget before its own launch enqueues, under-provisioning that launch's kernel (OOB shared-memory read/write). This lock makes the set+launch
+# atomic.
 _SHARED_MEM_SET_LOCK = threading.Lock()
 
 # CUDA gridDim.y is capped at 65535, and the pair index rides on gridDim.y.
@@ -167,22 +164,15 @@ def mi_direct_gpu_batched_pairs(
         return _early_mi_direct_gpu_batched_pairs_part1
     cp, _gpu_module, n_pairs, n_rows, nbins_y, pair_merged_sizes, pair_joint_sizes, joint_offsets, factors_data_T_gpu, classes_y_gpu, pairs_a_gpu, pairs_b_gpu, nbins_a_gpu, joint_offsets_gpu, joint_counts_flat, block_size, grid_x = _ret_mi_direct_gpu_batched_pairs_part1[1:]
 
-    # Kernel-variant dispatch: shared-mem multi-pair kernel wins for small
-    # per-pair joint_size_y. Pre-fix the 4096-cell cap was a hardcoded
-    # cc 6.x 16 KB assumption; cc 7+ opt-in shared memory reaches 96-227 KB.
-    # probe live device's shared-mem budget
-    # via pyutilz.system.gpu_dispatch.get_shared_mem_budget_per_block
-    # (the helper that batch_pair_mi_gpu._derive_max_joint_bins already
-    # uses); fall back to 4096 only when the probe is unavailable.
+    # Kernel-variant dispatch: shared-mem multi-pair kernel wins for small per-pair joint_size_y. Pre-fix the 4096-cell cap was a hardcoded cc 6.x 16 KB assumption;
+    # cc 7+ opt-in shared memory reaches 96-227 KB. probe live device's shared-mem budget via pyutilz.system.gpu_dispatch.get_shared_mem_budget_per_block (the helper
+    # that batch_pair_mi_gpu._derive_max_joint_bins already uses); fall back to 4096 only when the probe is unavailable.
     #
-    # BUG (found, fixed here): the probe call below was ``_shared_budget`` with NO
-    # arguments, but ``get_shared_mem_budget_per_block`` requires ``(cc_major, cc_minor,
-    # allow_opt_in=False)`` - every call raised TypeError, silently caught by the bare except, so this
-    # "fix" never actually engaged on ANY host; every dispatch fell back to the previous 4096-cell
-    # default regardless of hardware. Also switched to ``allow_opt_in=True`` (the comment above already
-    # says cc7+ opt-in reaches 96-227 KB, matching this kernel's own opt-in ``max_dynamic_shared_size_bytes``
-    # wiring below - see ``_batch_pair_mi_cuda_shared_fused.py`` for the sibling fix and the verified-live
-    # opt-in numbers on this host, 48KB static vs 99KB opt-in on an RTX 500 Ada).
+    # BUG (found, fixed here): the probe call below was ``_shared_budget`` with NO arguments, but ``get_shared_mem_budget_per_block`` requires ``(cc_major, cc_minor,
+    # allow_opt_in=False)`` - every call raised TypeError, silently caught by the bare except, so this "fix" never actually engaged on ANY host; every dispatch fell
+    # back to the previous 4096-cell default regardless of hardware. Also switched to ``allow_opt_in=True`` (the comment above already says cc7+ opt-in reaches 96-227
+    # KB, matching this kernel's own opt-in ``max_dynamic_shared_size_bytes`` wiring below - see ``_batch_pair_mi_cuda_shared_fused.py`` for the sibling fix and the
+    # verified-live opt-in numbers on this host, 48KB static vs 99KB opt-in on an RTX 500 Ada).
     max_joint_size_y = int(pair_joint_sizes.max()) if len(pair_joint_sizes) else 0
     try:
         from pyutilz.performance.gpu_hw_launch import launch_device_id
@@ -191,9 +181,8 @@ def mi_direct_gpu_batched_pairs(
         _summary = gpu_capability_summary(launch_device_id())
         if _summary is None:
             raise RuntimeError("gpu_capability_summary returned None")
-        # Reserve 1/8th of the shared budget per pair (matches the
-        # _derive_max_joint_bins partitioning in batch_pair_mi_gpu).
-        # Each cell is int32 (4 bytes), so capacity in CELLS = budget // 4 // 8.
+        # Reserve 1/8th of the shared budget per pair (matches the _derive_max_joint_bins partitioning in batch_pair_mi_gpu). Each cell is int32 (4 bytes), so capacity in
+        # CELLS = budget // 4 // 8.
         _budget_bytes = get_shared_mem_budget_per_block(_summary["cc_major"], _summary["cc_minor"], allow_opt_in=True)
         _SHARED_MULTI_PAIR_MAX = max(4096, _budget_bytes // 4 // 8)
     except Exception as e:
@@ -206,13 +195,10 @@ def mi_direct_gpu_batched_pairs(
     # SINGLE kernel launch processes all pairs via 3D grid (rows along X, pairs along Y); per-pair launch overhead amortised to zero.
     if use_shared_multi_pair:
         _needed_shared_bytes = max_joint_size_y * 4
-        # Opt into extended dynamic shared memory (cp.RawKernel-native; verified working, see
-        # _batch_pair_mi_cuda_shared_fused.py) only when the STATIC 48KB-per-block default would not
-        # cover this call's actual shared-memory need - avoids touching the property (which some
-        # driver versions reject below the static default) on the common small-shape path.
-        # The property set + launch must be atomic together -
-        # otherwise a concurrent call with a different _needed_shared_bytes could overwrite the budget
-        # between this thread's set and its own launch enqueuing (see _SHARED_MEM_SET_LOCK's module note).
+        # Opt into extended dynamic shared memory (cp.RawKernel-native; verified working, see _batch_pair_mi_cuda_shared_fused.py) only when the STATIC 48KB-per-block
+        # default would not cover this call's actual shared-memory need - avoids touching the property (which some driver versions reject below the static default) on the
+        # common small-shape path. The property set + launch must be atomic together - otherwise a concurrent call with a different _needed_shared_bytes could overwrite
+        # the budget between this thread's set and its own launch enqueuing (see _SHARED_MEM_SET_LOCK's module note).
         with _SHARED_MEM_SET_LOCK:
             if _needed_shared_bytes > 49152 - 2048 and _budget_bytes > 0:
                 try:
@@ -248,11 +234,9 @@ def mi_direct_gpu_batched_pairs(
     # MI = sum over non-zero cells of (jc/n) * log(jc * n / (marg_m * marg_y)), in nats.
     n_total = float(n_rows)
     joint_mi_out = np.zeros(n_pairs, dtype=np.float64)  # Intentional float64: MI / SU statistic vector ranked at full precision
-    # The per-pair reduction below used to be a pure-Python
-    # triple-nested loop (for k / for m / for y), i.e. O(total joint cells) at native Python speed - up to
-    # ~1.07e9 cells (the 4GB guard elsewhere in this module), which would dominate wall-clock and defeat the
-    # point of collapsing per-pair kernel launches into one batched launch. Vectorized per-pair with numpy;
-    # SAME formula (sum over non-zero cells of jf * log(jc*n/(mm*my))), zero semantic change.
+    # The per-pair reduction below used to be a pure-Python triple-nested loop (for k / for m / for y), i.e. O(total joint cells) at native Python speed - up to
+    # ~1.07e9 cells (the 4GB guard elsewhere in this module), which would dominate wall-clock and defeat the point of collapsing per-pair kernel launches into one
+    # batched launch. Vectorized per-pair with numpy; SAME formula (sum over non-zero cells of jf * log(jc*n/(mm*my))), zero semantic change.
     joint_mi_from_flat_counts(joint_counts_host, joint_offsets, pair_merged_sizes, nbins_y, n_pairs, n_total, joint_mi_out)
     return joint_mi_out
 
@@ -270,10 +254,8 @@ def _mi_direct_gpu_batched_pairs_part1(
             "or set CatFEConfig(backend='cpu')."
         ) from e
 
-    # lazy-import the parent module so kernel symbols can be
-    # resolved AFTER _ensure_kernels_inited() populates them. The kernel
-    # globals start as None at module-load and get reassigned by
-    # init_kernels(); importing the names directly would cache the None.
+    # lazy-import the parent module so kernel symbols can be resolved AFTER _ensure_kernels_inited() populates them. The kernel globals start as None at module-load
+    # and get reassigned by init_kernels(); importing the names directly would cache the None.
     from . import gpu as _gpu_module
 
     _gpu_module._ensure_kernels_inited()
@@ -290,12 +272,9 @@ def _mi_direct_gpu_batched_pairs_part1(
             for s, e in pair_chunk_bounds(n_pairs, _MAX_PAIRS_PER_LAUNCH)
         ]))
 
-    # A5 fix (Critic 1): validate factors_data values are within their
-    # declared bin range. Out-of-range values produce a ``merged`` index
-    # that overflows the per-pair slice and silently corrupts the next
-    # pair's histogram (still inside joint_counts_flat - no segfault,
-    # just wrong MI numbers). The CPU path validates via ``merge_vars``;
-    # the GPU path didn't. Cheap host-side max-per-column scan.
+    # A5 fix (Critic 1): validate factors_data values are within their declared bin range. Out-of-range values produce a ``merged`` index that overflows the per-pair
+    # slice and silently corrupts the next pair's histogram (still inside joint_counts_flat - no segfault, just wrong MI numbers). The CPU path validates via
+    # ``merge_vars``; the GPU path didn't. Cheap host-side max-per-column scan.
     _ref_cols = np.unique(np.concatenate([np.asarray(pairs_a), np.asarray(pairs_b)]))
     # The matrix goes up as it is and is transposed on the card (a strided host transpose of 100000 x 60 codes cost 58 ms, the device copy about 1 ms); the range check reduces
     # whole rows of that transposed copy and brings back two small vectors.
@@ -329,16 +308,14 @@ def _mi_direct_gpu_batched_pairs_part1(
     nbins_y = int(shape_of(freqs_y)[0])
     pair_merged_sizes = nbins_a.astype(np.int64) * nbins_b.astype(np.int64)
     pair_joint_sizes = pair_merged_sizes * nbins_y
-    # A3 fix: int32 cumsum truncates at total_cells >= 2**31 (the 4 GB guard
-    # below was only catching this by 1 bit of headroom). Promote
-    # joint_offsets to int64 so the cumsum can never wrap.
+    # A3 fix: int32 cumsum truncates at total_cells >= 2**31 (the 4 GB guard below was only catching this by 1 bit of headroom). Promote joint_offsets to int64 so the
+    # cumsum can never wrap.
     joint_offsets = np.zeros(n_pairs + 1, dtype=np.int64)
     joint_offsets[1:] = np.cumsum(pair_joint_sizes)
     total_cells = int(joint_offsets[-1])
 
-    # GPU memory bound: total_cells int32. At total_cells = 1e7 that's 40 MB; at 1e8 that's 400 MB. Caller should constrain via ``max_combined_nbins`` to stay in bounds.
-    # Use >= so a request that lands EXACTLY at the 4 GiB ceiling still raises;
-    # the kernel needs a few MB of extra scratch for grid/block metadata, so
+    # GPU memory bound: total_cells int32. At total_cells = 1e7 that's 40 MB; at 1e8 that's 400 MB. Caller should constrain via ``max_combined_nbins`` to stay in
+    # bounds. Use >= so a request that lands EXACTLY at the 4 GiB ceiling still raises; the kernel needs a few MB of extra scratch for grid/block metadata, so
     # allowing precisely 4 GiB would still OOM in practice.
     if total_cells * 4 >= 4 * 1024 * 1024 * 1024:  # >= 4 GB
         raise MemoryError(
@@ -347,33 +324,26 @@ def _mi_direct_gpu_batched_pairs_part1(
             f"max_combined_nbins or run on CPU."
         )
 
-    # RESIDENT UPLOAD: this function is invoked ONCE per fit (the cat-FE step runs it once
-    # before the screening loop - see ``_fit_impl_core.py``'s "Runs once before the screening loop"
-    # comment at its call site), so ``resident_operand``'s cross-call dedup has no repeat-call win to claim
-    # for the CURRENT callers; applied anyway (cheap + correct via content-hash, never a perf regression)
-    # in case a future/other caller invokes this more than once per fit. ``classes_y``/``nbins_a``/
-    # ``joint_offsets`` are genuinely fit-constant-shaped operands; ``factors_data_T`` is rebuilt fresh
-    # from ``factors_data.T`` every call (a transient transpose, not a stored fit-constant), so its content
-    # generally differs call-to-call and the resident cache will practically never hit for it in this
-    # single-call-per-fit codepath - kept for correctness/consistency, not for a measured win.
+    # RESIDENT UPLOAD: this function is invoked ONCE per fit (the cat-FE step runs it once before the screening loop - see ``_fit_impl_core.py``'s "Runs once before
+    # the screening loop" comment at its call site), so ``resident_operand``'s cross-call dedup has no repeat-call win to claim for the CURRENT callers; applied
+    # anyway (cheap + correct via content-hash, never a perf regression) in case a future/other caller invokes this more than once per fit. ``classes_y``/``nbins_a``/
+    # ``joint_offsets`` are genuinely fit-constant-shaped operands; ``factors_data_T`` is rebuilt fresh from ``factors_data.T`` every call (a transient transpose, not
+    # a stored fit-constant), so its content generally differs call-to-call and the resident cache will practically never hit for it in this single-call-per-fit
+    # codepath - kept for correctness/consistency, not for a measured win.
     from ._fe_resident_operands import resident_operand
     classes_y_gpu = resident_operand(np.asarray(classes_y), "pairs_classes_y", dtype=np.int32)
     pairs_a_gpu = cp.asarray(pairs_a.astype(np.int32))
     pairs_b_gpu = cp.asarray(pairs_b.astype(np.int32))
     nbins_a_gpu = resident_operand(nbins_a, "pairs_nbins_a", dtype=np.int32)
-    # Host-side joint_offsets is int64 (overflow-safe cumsum); the kernel
-    # signature ``const int *joint_offsets`` (int32) is preserved by
-    # narrowing here - safe because the earlier 4 GB total_cells guard
-    # enforces ``total_cells < 2**30 < 2**31``, which fits int32 exactly.
+    # Host-side joint_offsets is int64 (overflow-safe cumsum); the kernel signature ``const int *joint_offsets`` (int32) is preserved by narrowing here - safe because
+    # the earlier 4 GB total_cells guard enforces ``total_cells < 2**30 < 2**31``, which fits int32 exactly.
     joint_offsets_gpu = resident_operand(joint_offsets, "pairs_joint_offsets", dtype=np.int32)
     joint_counts_flat = cp.zeros(total_cells, dtype=cp.int32)
 
-    # block_size via per-host kernel_tuning_cache (cache miss -> hand-tuned
-    # 256, the original default for atomic-heavy multi-pair). cc 8+ devices
-    # often prefer 512 here; the auto-tune sweep finds the win.
+    # block_size via per-host kernel_tuning_cache (cache miss -> hand-tuned 256, the original default for atomic-heavy multi-pair). cc 8+ devices often prefer 512
+    # here; the auto-tune sweep finds the win.
     block_size = min(GPU_MAX_BLOCK_SIZE, 256)
-    # Module-singleton cache (see ._kernel_tuning); a fresh KernelTuningCache()
-    # here would re-spawn nvidia-smi per call.
+    # Module-singleton cache (see ._kernel_tuning); a fresh KernelTuningCache() here would re-spawn nvidia-smi per call.
     from ._kernel_tuning import get_kernel_tuning_cache
     _ktc = get_kernel_tuning_cache()
     if _ktc is not None:

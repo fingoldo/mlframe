@@ -1,19 +1,15 @@
-"""Meta-test: no FE-family module reintroduces the ``return X.copy(), ...`` no-op-copy idiom on the
-short-circuit "nothing to do" path.
+"""Meta-test: no FE-family module reintroduces the ``return X.copy(), ...`` no-op-copy idiom on the short-circuit "nothing to do" path.
 
-mrmr_audit_2026-07-22 meta-test proposal #3 (X_EFFICIENCY_ARCHITECTURE-2): 39 FE-family constructor
-functions under ``feature_selection/filters/`` shared the exact same pattern -- an early-return branch
-(no candidate columns / disabled family / degenerate input) that did ``return X.copy(), ...`` instead of
-``return X, ...``, defeating the "memory / RAM discipline" rule (CLAUDE.md) by copying a frame that is
-never mutated on that path, for every single FE call regardless of whether the family fired.
+mrmr_audit_2026-07-22 meta-test proposal #3 (X_EFFICIENCY_ARCHITECTURE-2): 39 FE-family constructor functions under ``feature_selection/filters/`` shared the
+exact same pattern -- an early-return branch (no candidate columns / disabled family / degenerate input) that did ``return X.copy(), ...`` instead of ``return
+X, ...``, defeating the "memory / RAM discipline" rule (CLAUDE.md) by copying a frame that is never mutated on that path, for every single FE call regardless of
+whether the family fired.
 
 Detection: AST-walk every ``Return`` statement under ``feature_selection/filters/**`` whose value is a
-tuple/expression containing a call ``<name>.copy()`` where ``<name>`` is a bare ``Name`` node matching
-one of the function's own OWN parameter names (i.e. the exact caller-supplied frame, not some local
-derived/filtered copy the function legitimately built and needs to hand back). This is narrower than a
-general "any .copy() is suspicious" scan -- returning a *local* mutated copy is correct and common;
-returning the *untouched input parameter*'s ``.copy()`` is the specific no-op waste this bug class is.
-Snapshot-style (baseline-diff), matching the established ``test_no_bare_except.py`` idiom.
+tuple/expression containing a call ``<name>.copy()`` where ``<name>`` is a bare ``Name`` node matching one of the function's own OWN parameter names (i.e. the
+exact caller-supplied frame, not some local derived/filtered copy the function legitimately built and needs to hand back). This is narrower than a general "any
+.copy() is suspicious" scan -- returning a *local* mutated copy is correct and common; returning the *untouched input parameter*'s ``.copy()`` is the specific
+no-op waste this bug class is. Snapshot-style (baseline-diff), matching the established ``test_no_bare_except.py`` idiom.
 """
 from __future__ import annotations
 
@@ -109,8 +105,7 @@ def test_noop_copy_detector_catches_a_param_copy_return_and_passes_a_real_copy_u
 
 
 def test_no_new_fe_noop_copy_returns():
-    """No new FE-family function returns its own untouched input parameter via ``.copy()``, beyond the
-    frozen baseline."""
+    """No new FE-family function returns its own untouched input parameter via ``.copy()``, beyond the frozen baseline."""
     if _refresh_requested() or not _BASELINE_PATH.exists():
         _BASELINE_PATH.write_text(orjson.dumps(sorted(_build_offending_set()), option=orjson.OPT_INDENT_2).decode("utf-8"), encoding="utf-8")
         pytest.skip(f"fe-noop-copy baseline refreshed at {_BASELINE_PATH.name}")

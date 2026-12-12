@@ -1,9 +1,8 @@
 """cProfile: ``optimize_composite(collect_oof_pool=True)`` + ``select_oof_pool_ensemble`` over the pool.
 
 Question: where does the wall time go once a caller both harvests the trial OOF pool AND runs the new
-``select_ensemble_from_pool`` / ``select_oof_pool_ensemble`` convenience wiring over it -- is the added
-stepwise-selection pass negligible next to the HPO search itself (which it should be: selection runs
-directly on already-computed OOF arrays, no refit)? Run:
+``select_ensemble_from_pool`` / ``select_oof_pool_ensemble`` convenience wiring over it -- is the added stepwise-selection pass negligible next to the HPO
+search itself (which it should be: selection runs directly on already-computed OOF arrays, no refit)? Run:
 ``python -m mlframe.training.composite._benchmarks.bench_hpo_oof_pool_selection``
 """
 from __future__ import annotations

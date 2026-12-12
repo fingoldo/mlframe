@@ -1,16 +1,12 @@
 """Aggregating random-combo profiler + bug-hunt over the fuzz combo space.
 
-Why this exists: ad-hoc profiling that varies only the MODEL (and uses default
-configs) never exercises the encoding / imputer / scaler / outlier / MRMR-FE
-branches that the fuzz axes route through. This reuses the fuzz harness's exact
-per-combo config application (preprocessing / outlier / feature-selection /
-mrmr) over many RANDOM non-torch combos, accumulating mlframe-side non-njit
-self-time per function across the diverse branches, and reporting any combo
-that throws or hangs (a real bug / pathological-cost signal with all axes on).
+Why this exists: ad-hoc profiling that varies only the MODEL (and uses default configs) never exercises the encoding / imputer / scaler / outlier / MRMR-FE
+branches that the fuzz axes route through. This reuses the fuzz harness's exact per-combo config application (preprocessing / outlier / feature-selection /
+mrmr) over many RANDOM non-torch combos, accumulating mlframe-side non-njit self-time per function across the diverse branches, and reporting any combo that
+throws or hangs (a real bug / pathological-cost signal with all axes on).
 
 Robustness: each combo runs in its OWN subprocess with a wall-clock timeout, so
-a hanging branch (e.g. O(n^2) outlier detection, or a torch path that slips the
-filter) is killed and the sweep continues instead of stalling the whole run.
+a hanging branch (e.g. O(n^2) outlier detection, or a torch path that slips the filter) is killed and the sweep continues instead of stalling the whole run.
 
 Usage (from repo root):
     python profiling/fuzz_aggprofile.py [N] [--n-rows R] [--timeout T]
@@ -25,9 +21,8 @@ for _p in (_REPO, os.path.join(_REPO, "src")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-# Force CPU by default (reproducible orchestration profiling). Opt into the
-# GPU -- and thus the neural/torch combos -- with MLFRAME_FUZZ_GPU=1 in the
-# environment; it propagates to per-combo worker subprocesses automatically.
+# Force CPU by default (reproducible orchestration profiling). Opt into the GPU -- and thus the neural/torch combos -- with MLFRAME_FUZZ_GPU=1 in the environment;
+# it propagates to per-combo worker subprocesses automatically.
 if os.environ.get("MLFRAME_FUZZ_GPU", "") != "1":
     os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
@@ -44,10 +39,8 @@ def _is_torch(combo) -> bool:
 def _build_pool(include_torch: bool = False, master_seed: int = 20260601, target: int = 150):
     """Deterministic shuffled combo pool (identical in runner + worker).
 
-    ``include_torch`` keeps neural combos (need a GPU; run with
-    MLFRAME_FUZZ_GPU=1). ``master_seed`` / ``target`` widen exploration into
-    fresh or larger samples of the pairwise-covered axis space. Defaults
-    reproduce the historical non-torch pool exactly (shuffle seed = seed+1).
+    ``include_torch`` keeps neural combos (need a GPU; run with MLFRAME_FUZZ_GPU=1). ``master_seed`` / ``target`` widen exploration into fresh or larger samples of
+    the pairwise-covered axis space. Defaults reproduce the historical non-torch pool exactly (shuffle seed = seed+1).
     """
     from tests.training._fuzz_combo import enumerate_combos
     combos = enumerate_combos(target=target, master_seed=master_seed)
@@ -80,12 +73,9 @@ def _run_one(idx: int, n_rows: int, include_torch: bool = False,
     try:
         df, tcol, _ = build_frame_for_combo(combo)
         # Faithful FTE construction mirroring tests/training/test_fuzz_suite.py:
-        # the extractor MUST be told the target_type (+ ts/group/carrier/weight/
-        # extra-target axes), else regression=False collapses multi_target /
-        # multilabel / LTR targets to BINARY_CLASSIFICATION and a continuous
-        # multi-output target is fed to a classifier (false "Unknown label type"
-        # / MultiLogloss failures). multi_target_regression downgrades to
-        # REGRESSION when build_frame_for_combo emitted a 1-D target column.
+        # the extractor MUST be told the target_type (+ ts/group/carrier/weight/ extra-target axes), else regression=False collapses multi_target / multilabel / LTR
+        # targets to BINARY_CLASSIFICATION and a continuous multi-output target is fed to a classifier (false "Unknown label type" / MultiLogloss failures).
+        # multi_target_regression downgrades to REGRESSION when build_frame_for_combo emitted a 1-D target column.
         _eff_tt = combo.target_type
         if combo.target_type == "multi_target_regression" and tcol != "target":
             _eff_tt = "regression"
@@ -192,10 +182,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("n", nargs="?", type=int, default=25)
     ap.add_argument("--one", type=int, default=None)
-    # Small n keeps every branch exercised while letting MRMR finish well under
-    # its 1-min runtime cap; combos are orchestration-bound (MRMR + ensembles +
-    # multi-model), not data-bound, so a generous per-combo timeout matters more
-    # than n for letting the heavy combos complete and surface their hotspots.
+    # Small n keeps every branch exercised while letting MRMR finish well under its 1-min runtime cap; combos are orchestration-bound (MRMR + ensembles +
+    # multi-model), not data-bound, so a generous per-combo timeout matters more than n for letting the heavy combos complete and surface their hotspots.
     ap.add_argument("--n-rows", type=int, default=2000)
     ap.add_argument("--timeout", type=float, default=180.0)
     ap.add_argument("--include-torch", action="store_true",

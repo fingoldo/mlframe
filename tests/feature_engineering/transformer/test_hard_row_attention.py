@@ -1,6 +1,5 @@
-"""Unit coverage for ``compute_hard_row_attention_features`` (top-K hardest-residual training
-rows as softmax attention anchors). No dedicated unit test existed -- only the
-(skipped-by-default, ``--run-biz-transformer``-gated) real-datasets biz_val suite touched it.
+"""Unit coverage for ``compute_hard_row_attention_features`` (top-K hardest-residual training rows as softmax attention anchors). No dedicated unit test existed --
+only the (skipped-by-default, ``--run-biz-transformer``-gated) real-datasets biz_val suite touched it.
 """
 
 from __future__ import annotations
@@ -51,8 +50,7 @@ def test_mode_a_query_shape_columns_and_weight_simplex():
 
 
 def test_entropy_bounded_by_log_n_hard():
-    """Softmax entropy over n_hard anchors is bounded in [0, log(n_hard)] -- a real invariant of a
-    valid probability simplex, not an implementation detail."""
+    """Softmax entropy over n_hard anchors is bounded in [0, log(n_hard)] -- a real invariant of a valid probability simplex, not an implementation detail."""
     n_hard = 8
     X_train, y_train = _make_regression_data(n=100, seed=0)
     X_query, _ = _make_regression_data(n=20, seed=2)
@@ -78,9 +76,8 @@ def test_best_hard_index_matches_argmax_weight():
 
 
 def test_n_hard_exceeds_fold_row_count_pads_without_crashing():
-    """When a fold has fewer training rows than ``n_hard``, the module pads the anchor set with a
-    repeated row rather than crashing or shrinking the output width -- verify padding produces a
-    valid (still-normalized) output at the documented width."""
+    """When a fold has fewer training rows than ``n_hard``, the module pads the anchor set with a repeated row rather than crashing or shrinking the output width --
+    verify padding produces a valid (still-normalized) output at the documented width."""
     n_hard = 16
     X_train, y_train = _make_regression_data(n=10, seed=0)  # fewer rows than n_hard
     X_query, _ = _make_regression_data(n=5, seed=1)

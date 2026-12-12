@@ -1,16 +1,12 @@
 """Meta-test: ``-p no:xdist`` alone must not crash the whole pytest run.
 
-pytest-progress defines a ``pytest_xdist_node_collection_finished`` hookimpl whenever the xdist
-PACKAGE is importable, regardless of whether the xdist PYTEST PLUGIN is currently registered.
-Passing ``-p no:xdist`` unregisters the plugin but leaves the package installed (still importable),
-orphaning that hookimpl -- pluggy's next ``check_pending()`` then raises ``PluginValidationError``
-and pytest aborts with an INTERNALERROR before a single test runs. ``tests/conftest.py``'s
-``pytest_configure`` works around this by unregistering pytest-progress's hookimpls whenever the
-xdist plugin isn't registered.
+pytest-progress defines a ``pytest_xdist_node_collection_finished`` hookimpl whenever the xdist PACKAGE is importable, regardless of whether the xdist PYTEST
+PLUGIN is currently registered. Passing ``-p no:xdist`` unregisters the plugin but leaves the package installed (still importable), orphaning that hookimpl --
+pluggy's next ``check_pending()`` then raises ``PluginValidationError`` and pytest aborts with an INTERNALERROR before a single test runs.
+``tests/conftest.py``'s ``pytest_configure`` works around this by unregistering pytest-progress's hookimpls whenever the xdist plugin isn't registered.
 
-The crash happens while plugins are configured, before collection finishes, so collecting this file
-is enough to reach it. The probe used to be a throwaway test file written into this directory and
-deleted afterwards; under ``-n 4`` a directory scan running beside it met the file half-way.
+The crash happens while plugins are configured, before collection finishes, so collecting this file is enough to reach it. The probe used to be a throwaway test
+file written into this directory and deleted afterwards; under ``-n 4`` a directory scan running beside it met the file half-way.
 """
 
 from __future__ import annotations

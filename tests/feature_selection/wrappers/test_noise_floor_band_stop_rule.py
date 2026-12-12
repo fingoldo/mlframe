@@ -1,8 +1,7 @@
 """The noise-floor cut compares levels, so a falling re-ranked null cannot make the cut keep every feature.
 
-The plateau rule compares increments. A null curve that falls as features are added has large positive increments
-relative to the envelope, so the real curve's flat tail looks like signal and the cut keeps all features. The band rule
-reads the same curves as levels and stops where the real curve stops improving.
+The plateau rule compares increments. A null curve that falls as features are added has large positive increments relative to the envelope, so the real curve's
+flat tail looks like signal and the cut keeps all features. The band rule reads the same curves as levels and stops where the real curve stops improving.
 """
 
 from __future__ import annotations

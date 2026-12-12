@@ -1,22 +1,18 @@
 """iter80 cache wiring tests for the honest-retrain stages of ShapProxiedFS.
 
-iter79 added a shared content-addressable disk cache + an OOF-SHAP consumer. iter80 extends the
-same infrastructure to the two remaining heavy honest-retrain stages: ``proxy_trust_guard`` (24+
-anchor fits per fit) and ``revalidate_top_n`` (top-N candidate fits per fit). Both retrain a fresh
-booster on (X_search, y_search, subset_cols, template_params, seed); on hyperparam sweeps where the
-tuple recurs the cache eliminates the fit + predict cost.
+iter79 added a shared content-addressable disk cache + an OOF-SHAP consumer. iter80 extends the same infrastructure to the two remaining heavy honest-retrain
+stages: ``proxy_trust_guard`` (24+ anchor fits per fit) and ``revalidate_top_n`` (top-N candidate fits per fit). Both retrain a fresh booster on (X_search,
+y_search, subset_cols, template_params, seed); on hyperparam sweeps where the tuple recurs the cache eliminates the fit + predict cost.
 
 Coverage:
   1. Default ``cache_dir=None`` -> no behaviour change, support stays bit-identical vs current master.
-  2. revalidation: second fit with ``cache_dir=tmp`` is measurably faster at the revalidation stage
-     AND chosen subset bit-identical.
+  2. revalidation: second fit with ``cache_dir=tmp`` is measurably faster at the revalidation stage AND chosen subset bit-identical.
   3. trust_guard: same pattern for the trust_guard stage.
   4. Cross-stage namespacing: honest_loss disk entries (``honest_loss_*``) coexist with OOF-SHAP
      disk entries (``shap_phi_*``) in the SAME cache_dir without cross-contamination.
 
-These tests deliberately stay small (n_rows ~500, n_features ~10) so CI walls stay short; absolute
-speedup multipliers are reserved for the C3 bench. The contract here is the cache-key composition +
-correctness + monotonic non-regression of the per-stage wall.
+These tests deliberately stay small (n_rows ~500, n_features ~10) so CI walls stay short; absolute speedup multipliers are reserved for the C3 bench. The
+contract here is the cache-key composition + correctness + monotonic non-regression of the per-stage wall.
 """
 
 from __future__ import annotations
@@ -47,9 +43,8 @@ def _make_clf_data(n=500, f=10, seed=0):
 def test_shap_prox_trust_reval_default_no_cache_subset_identical():
     """``cache_dir=None`` (default) -> chosen subset bit-identical across two fits.
 
-    Conservation invariant: the cache_dir kwarg defaults to None and MUST NOT perturb the chosen
-    feature subset relative to the legacy code path. Tests directly that two back-to-back fits with
-    no cache yield the same support_ -- the upstream rng + algorithm is deterministic.
+    Conservation invariant: the cache_dir kwarg defaults to None and MUST NOT perturb the chosen feature subset relative to the legacy code path. Tests directly
+    that two back-to-back fits with no cache yield the same support_ -- the upstream rng + algorithm is deterministic.
     """
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
@@ -86,9 +81,8 @@ def test_shap_prox_trust_reval_default_no_cache_subset_identical():
 
 
 def test_revalidate_top_n_cache_hit_identical_winner_and_populates_dir(tmp_path: Path):
-    """Two ``revalidate_top_n`` calls with the same ``disk_cache_dir`` -> bit-identical winner and
-    cache directory populated by the first call. Validates the cache key actually keys on (cols,
-    seed, template) so the second call's losses come from disk."""
+    """Two ``revalidate_top_n`` calls with the same ``disk_cache_dir`` -> bit-identical winner and cache directory populated by the first call. Validates the cache key
+    actually keys on (cols, seed, template) so the second call's losses come from disk."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import revalidate_top_n
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
 
@@ -147,10 +141,8 @@ def test_revalidate_top_n_cache_hit_identical_winner_and_populates_dir(tmp_path:
 
 
 def test_proxy_trust_guard_cache_hit_identical_report(tmp_path: Path):
-    """Two ``proxy_trust_guard`` calls with the same ``disk_cache_dir`` produce bit-identical
-    honest-loss arrays. With the rng pinned, anchor sampling is identical; the only variable is
-    whether the per-anchor honest losses came from a fit (miss) or the cache (hit) -- they must
-    match either way."""
+    """Two ``proxy_trust_guard`` calls with the same ``disk_cache_dir`` produce bit-identical honest-loss arrays. With the rng pinned, anchor sampling is identical;
+    the only variable is whether the per-anchor honest losses came from a fit (miss) or the cache (hit) -- they must match either way."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import compute_shap_matrix, make_default_estimator
 
@@ -217,13 +209,10 @@ def test_proxy_trust_guard_cache_hit_identical_report(tmp_path: Path):
 
 
 def test_disk_cache_cross_stage_namespacing(tmp_path: Path):
-    """OOF-SHAP entries (``shap_phi_*``) and honest_loss entries (``honest_loss_*``) coexist in the
-    same cache_dir without key collisions.
+    """OOF-SHAP entries (``shap_phi_*``) and honest_loss entries (``honest_loss_*``) coexist in the same cache_dir without key collisions.
 
-    The two consumers compose their own ``DiskCache`` keys (iter79 OOF-SHAP uses prefix
-    ``shap_phi_``; iter80 honest_loss uses ``honest_loss_``). Sharing one cache_dir between them
-    must not poison either: a SHAP cache miss must not be served from a honest_loss entry of the
-    same column subset, and vice versa.
+    The two consumers compose their own ``DiskCache`` keys (iter79 OOF-SHAP uses prefix ``shap_phi_``; iter80 honest_loss uses ``honest_loss_``). Sharing one
+    cache_dir between them must not poison either: a SHAP cache miss must not be served from a honest_loss entry of the same column subset, and vice versa.
     """
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import compute_shap_matrix, make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import revalidate_top_n

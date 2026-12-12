@@ -1,15 +1,12 @@
 """Honest-holdout multi-scenario bench for the TrainingSplitConfig.val_size default.
 
-val_size is the early-stop / eval-set carve fraction taken from the train portion. The
-current default is 0.1. Too small a val makes the early-stop signal noisy; too large
-wastes training rows. This bench sweeps val_size in {0.1, 0.15, 0.2} over 6 scenarios
-(clf + reg, varied n and feature count) x 3 seeds and scores on an EXTERNAL honest
-holdout never seen by the suite. A variant flips the default only if it wins the
-majority of (scenario, seed) cells vs the 0.1 baseline.
+val_size is the early-stop / eval-set carve fraction taken from the train portion. The current default is 0.1. Too small a val makes the early-stop signal
+noisy; too large wastes training rows. This bench sweeps val_size in {0.1, 0.15, 0.2} over 6 scenarios (clf + reg, varied n and feature count) x 3 seeds and
+scores on an EXTERNAL honest holdout never seen by the suite. A variant flips the default only if it wins the majority of (scenario, seed) cells vs the 0.1
+baseline.
 
-Each suite run gets a UNIQUE model_name per (scenario, mode, seed, variant) because the
-workdir is shared -- colliding dirs across different feature-count scenarios made predict
-load a wrong-feature-space model (16 != 20 LightGBM error). Do not regress that.
+Each suite run gets a UNIQUE model_name per (scenario, mode, seed, variant) because the workdir is shared -- colliding dirs across different feature-count
+scenarios made predict load a wrong-feature-space model (16 != 20 LightGBM error). Do not regress that.
 
 Run (host env vars required to avoid the cupy-probe segfault on this box):
   set CUDA_VISIBLE_DEVICES= & set MLFRAME_NO_CUDA_AUTOCONFIG=1 & set MLFRAME_KEEP_BROKEN_CUPY=1
@@ -38,15 +35,13 @@ try:
     from tests.training.shared import SimpleFeaturesAndTargetsExtractor
 except ImportError as exc:  # pragma: no cover - benchmark needs the repo checkout, not the wheel
     # The fallback here used to be `from mlframe.tests.training.shared import ...`, which cannot work:
-    # `mlframe.tests` is not a package and tests are not shipped in the distribution, so from an installed
-    # tree BOTH imports fail and the second one raises out of an except handler with nothing to catch it.
-    # Say what is actually required instead of offering a fallback that never resolves.
+    # `mlframe.tests` is not a package and tests are not shipped in the distribution, so from an installed tree BOTH imports fail and the second one raises out of an
+    # except handler with nothing to catch it. Say what is actually required instead of offering a fallback that never resolves.
     raise ImportError("bench_val_size_default needs the repository checkout on sys.path (it imports tests.training.shared); running it from an installed wheel is not supported") from exc
 
 VAL_SIZES = [0.10, 0.15, 0.20]
 
-# (name, mode, n_train, n_test, n_features). Moderate n where the val-carve fraction
-# actually changes the early-stop budget; clf + reg both represented.
+# (name, mode, n_train, n_test, n_features). Moderate n where the val-carve fraction actually changes the early-stop budget; clf + reg both represented.
 SCENARIOS = [
     ("reg_small", "reg", 1500, 500, 16),
     ("reg_mid", "reg", 3000, 800, 24),

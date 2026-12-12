@@ -1,10 +1,8 @@
 """Unit test for the GPU-batched permutation OOM guard's per-row byte cost (2026-07-09 fix).
 
-``mi_direct_gpu_batched`` / ``_streamed`` cap their batch_size to a fraction of free VRAM using
-``bytes_per_perm``. Before this fix that constant was ``n * 4`` (only the ``perms_y`` int32 array),
-undercounting the true simultaneously-live working set (``rand`` float64 + ``perm_idx`` int64 +
-``perms_y`` int32 = 20 bytes/row) by ~5x -- a batch sized "safe" by the old formula could actually need
-5x more VRAM than budgeted. Pure arithmetic, no cupy/GPU required.
+``mi_direct_gpu_batched`` / ``_streamed`` cap their batch_size to a fraction of free VRAM using ``bytes_per_perm``. Before this fix that constant was ``n * 4``
+(only the ``perms_y`` int32 array), undercounting the true simultaneously-live working set (``rand`` float64 + ``perm_idx`` int64 + ``perms_y`` int32 = 20
+bytes/row) by ~5x -- a batch sized "safe" by the old formula could actually need 5x more VRAM than budgeted. Pure arithmetic, no cupy/GPU required.
 """
 
 from __future__ import annotations

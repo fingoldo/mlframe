@@ -1,14 +1,11 @@
 """Regression test for iter#43:
 
-fit_and_transform_pipeline used to add object-of-ndarray embedding columns
-to cat_features (object dtype passes the PANDAS_CATEGORICAL_DTYPES filter
-in default sklearn-pipeline path). The downstream
-``category_encoders.OrdinalEncoder.fit`` called ``X[col].unique()`` on the
-embedding column, which pandas hashes - and ndarrays raise
+fit_and_transform_pipeline used to add object-of-ndarray embedding columns to cat_features (object dtype passes the PANDAS_CATEGORICAL_DTYPES filter in default
+sklearn-pipeline path). The downstream ``category_encoders.OrdinalEncoder.fit`` called ``X[col].unique()`` on the embedding column, which pandas hashes - and
+ndarrays raise
 ``TypeError: unhashable type: 'numpy.ndarray'``.
 
-The fix routes embedding-shape columns OUT of cat_features even when
-their dtype is plain object. See `_looks_embedding` predicate.
+The fix routes embedding-shape columns OUT of cat_features even when their dtype is plain object. See `_looks_embedding` predicate.
 """
 
 from __future__ import annotations
@@ -21,9 +18,8 @@ from mlframe.training.pipeline import fit_and_transform_pipeline
 
 
 def test_embedding_object_column_excluded_from_cat_features():
-    """Pandas object-dtype column with ndarray cells must NOT be passed to
-    the categorical encoder - the encoder calls .unique() which hashes
-    cells and raises TypeError on ndarray.
+    """Pandas object-dtype column with ndarray cells must NOT be passed to the categorical encoder - the encoder calls .unique() which hashes cells and raises
+    TypeError on ndarray.
 
     Successful return (no exception) is the contract.
     """
@@ -57,8 +53,7 @@ def test_embedding_object_column_excluded_from_cat_features():
         embedding_features=[],
     )
 
-    # After ordinal encoding, cat_low is numeric; emb is preserved untouched
-    # (object-dtype-of-ndarray). The key guarantee: no exception raised.
+    # After ordinal encoding, cat_low is numeric; emb is preserved untouched (object-dtype-of-ndarray). The key guarantee: no exception raised.
     assert "emb" in train_out.columns, "embedding column survived the pipeline"
     assert train_out["emb"].dtype == object, "embedding column preserved as object"
     # cat_low got ordinal-encoded -> integer dtype now

@@ -1,11 +1,9 @@
 """njit PELT (Killick et al.) specialized for the l2 (mean-shift) cost, using cumulative sums.
 
-``ruptures``' own l2 cost function recomputes ``np.var()`` over each candidate window from scratch, so its
-PELT driver costs O(1) numpy calls but each call is O(window) -- no cumsum reuse. Segment sum-of-squared-
-deviations is additive under prefix sums (``cost(a, b) = SS[b]-SS[a] - (S[b]-S[a])**2/(b-a)``), so a candidate
-cost is O(1) here, and the whole PELT pruning loop runs inside one njit function with no per-step Python/numpy
-dispatch overhead. Measured ~13x faster than ``ruptures.Pelt(model="l2")`` at n=50,000 with bit-identical
-breakpoints (`_benchmarks/bench_changepoint_detection.py`).
+``ruptures``' own l2 cost function recomputes ``np.var()`` over each candidate window from scratch, so its PELT driver costs O(1) numpy calls but each call is
+O(window) -- no cumsum reuse. Segment sum-of-squared-deviations is additive under prefix sums (``cost(a, b) = SS[b]-SS[a] - (S[b]-S[a])**2/(b-a)``), so a
+candidate cost is O(1) here, and the whole PELT pruning loop runs inside one njit function with no per-step Python/numpy dispatch overhead. Measured ~13x faster
+than ``ruptures.Pelt(model="l2")`` at n=50,000 with bit-identical breakpoints (`_benchmarks/bench_changepoint_detection.py`).
 """
 from __future__ import annotations
 

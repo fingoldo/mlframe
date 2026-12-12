@@ -1,14 +1,11 @@
 """Backward-compatible re-export of the sha256-sidecar pickle helpers.
 
-The canonical implementation moved to ``pyutilz.core.safe_pickle`` (2026-07-06) so any
-project depending on pyutilz gets the same verified-load primitive instead of
-re-implementing it. This module now only wraps :func:`verify_sidecar` / :func:`safe_load`
-to keep checking mlframe's historical ``MLFRAME_ALLOW_UNVERIFIED_PICKLE`` env var name
-(pyutilz's own default is ``PYUTILZ_ALLOW_UNVERIFIED_PICKLE``) -- every internal caller,
-the public API, and the env var contract are unchanged.
+The canonical implementation moved to ``pyutilz.core.safe_pickle`` (2026-07-06) so any project depending on pyutilz gets the same verified-load primitive
+instead of re-implementing it. This module now only wraps :func:`verify_sidecar` / :func:`safe_load` to keep checking mlframe's historical
+``MLFRAME_ALLOW_UNVERIFIED_PICKLE`` env var name (pyutilz's own default is ``PYUTILZ_ALLOW_UNVERIFIED_PICKLE``) -- every internal caller, the public API, and
+the env var contract are unchanged.
 
-See ``pyutilz.core.safe_pickle`` for the full docstring (threat model caveat, function
-contracts, etc.).
+See ``pyutilz.core.safe_pickle`` for the full docstring (threat model caveat, function contracts, etc.).
 """
 from __future__ import annotations
 

@@ -1,7 +1,6 @@
 """Audit 2026-11-20 finding 28-F20: the elkan_noto prior is NaN when the proxy was balanced, and a number when it was not.
 
-A balanced proxy's mean is not P(s=1), so the old value looked like an estimate and was not. The test fits both ways on the same data and checks the
-attribute.
+A balanced proxy's mean is not P(s=1), so the old value looked like an estimate and was not. The test fits both ways on the same data and checks the attribute.
 """
 
 import numpy as np

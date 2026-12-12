@@ -8,10 +8,9 @@ data that ALSO carries an entity key: GroupKFold would train on a future group a
 level (groups ordered by first appearance; every test group strictly later than every train group; a group never straddles the boundary), and with each row
 its own group reproduces ``TimeSeriesSplit`` exactly.
 
-``TimeSeriesSplit`` and ``GroupTimeSeriesSplit`` read row position as time, which is only right when the frame is sorted by time. The training suite keeps
-the caller's row order (its chronological main split only decides which rows land in train / val / test), so on a frame that is not sorted by its timestamp
-column a positional splitter trains on future rows and scores on past ones. ``TimestampOrderedSplit`` sorts by the supplied timestamps and forward-chains
-in that order.
+``TimeSeriesSplit`` and ``GroupTimeSeriesSplit`` read row position as time, which is only right when the frame is sorted by time. The training suite keeps the
+caller's row order (its chronological main split only decides which rows land in train / val / test), so on a frame that is not sorted by its timestamp column a
+positional splitter trains on future rows and scores on past ones. ``TimestampOrderedSplit`` sorts by the supplied timestamps and forward-chains in that order.
 
 Fold indices come back in chronological order rather than ascending position, so ``X.iloc[train_idx]`` is itself time-ordered and RFECV's nested
 early-stopping split over it (``early_stopping_val_cv``) holds out the newest rows.
@@ -57,8 +56,7 @@ class GroupTimeSeriesSplit:
         Cap on the number of most-recent groups in each training block (rolling window). ``None`` = expanding
         window (all earlier groups), matching ``TimeSeriesSplit``'s default.
     gap : int, default 0
-        Number of groups to skip between the train block and the test block (embargo), to blunt leakage from
-        autocorrelation across the boundary.
+        Number of groups to skip between the train block and the test block (embargo), to blunt leakage from autocorrelation across the boundary.
 
     Notes
     -----

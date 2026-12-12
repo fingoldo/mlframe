@@ -1,9 +1,7 @@
 """Regression sensor for S64: ml-best-practices.md Finding #1.
 
-When the Wave-72 Enum domain is built from train+val union, the
-val-only category values are silently absorbed into the Enum domain.
-We log an INFO line listing the val-only count + first 5 sample
-values so operators can see the implicit widening at a glance.
+When the Wave-72 Enum domain is built from train+val union, the val-only category values are silently absorbed into the Enum domain. We log an INFO line listing
+the val-only count + first 5 sample values so operators can see the implicit widening at a glance.
 
 Behaviour is unchanged; only observability improves.
 """
@@ -61,10 +59,8 @@ def test_enum_domain_logs_val_only_categories(caplog) -> None:
         text_avg_min_length: float = 100.0
         text_min_unique_count: int = 50
         embedding_min_dim: int = 8
-        # 2026-06-01: align stub with _misc_helpers._auto_detect_feature_types
-        # interface so the helper short-circuits cleanly (returns empty
-        # auto-detection lists) instead of raising AttributeError on a
-        # missing field.
+        # 2026-06-01: align stub with _misc_helpers._auto_detect_feature_types interface so the helper short-circuits cleanly (returns empty auto-detection lists) instead
+        # of raising AttributeError on a missing field.
         text_features: list = ()
         embedding_features: list = ()
         auto_detect_feature_types: bool = False

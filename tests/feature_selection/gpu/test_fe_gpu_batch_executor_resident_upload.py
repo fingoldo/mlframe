@@ -1,8 +1,7 @@
-"""RESIDENT UPLOAD (2026-07-13): ``gpu_fe_batch_mi`` (``_fe_gpu_batch/_executor.py``) must upload the
-fit-constant ``y_codes`` ONCE across repeated calls with the SAME target (mirrors many candidate-matrix
-batches scored against one fixed y within a single fit, via ``_fe_batch_dispatch.fe_batch_mi`` /
-``_orth_mi_backends._mi_classif_batch_numba``), instead of a fresh ``cp.asarray`` every call. Also pins that
-``y_min``/``n_classes`` (derived host-side post-fix, no device sync) stay correct.
+"""RESIDENT UPLOAD (2026-07-13): ``gpu_fe_batch_mi`` (``_fe_gpu_batch/_executor.py``) must upload the fit-constant ``y_codes`` ONCE across repeated calls with the
+SAME target (mirrors many candidate-matrix batches scored against one fixed y within a single fit, via ``_fe_batch_dispatch.fe_batch_mi`` /
+``_orth_mi_backends._mi_classif_batch_numba``), instead of a fresh ``cp.asarray`` every call. Also pins that ``y_min``/``n_classes`` (derived host-side
+post-fix, no device sync) stay correct.
 """
 
 from __future__ import annotations

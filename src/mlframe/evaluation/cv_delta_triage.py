@@ -1,10 +1,9 @@
 """CV-delta triage: is a candidate's CV improvement actually LB/OOS-actionable?
 
-Home-Credit-style writeup finding: CV deltas below ~0.001-0.005 correlated poorly with leaderboard/OOS
-outcome, deltas above ~0.01 correlated well, and improvements sourced from feature engineering were far more
-trustworthy than improvements from hyperparameter tuning at the SAME CV delta magnitude. ``cv_score_equivalence_band``
-(:mod:`mlframe.evaluation.noise_band`) already answers "is this delta bigger than resampling noise?" — this
-module adds the second axis the writeup flags as separately predictive: WHERE the delta came from.
+Home-Credit-style writeup finding: CV deltas below ~0.001-0.005 correlated poorly with leaderboard/OOS outcome, deltas above ~0.01 correlated well, and
+improvements sourced from feature engineering were far more trustworthy than improvements from hyperparameter tuning at the SAME CV delta magnitude.
+``cv_score_equivalence_band`` (:mod:`mlframe.evaluation.noise_band`) already answers "is this delta bigger than resampling noise?" — this module adds the second
+axis the writeup flags as separately predictive: WHERE the delta came from.
 """
 from __future__ import annotations
 
@@ -20,22 +19,19 @@ ChangeSource = Literal["feature_engineering", "hyperparameter"]
 class CVDeltaHistory:
     """Opt-in rolling accumulator of CV-noise evidence across many ``triage_cv_delta`` calls.
 
-    A single-call ``cv_score_equivalence_band`` estimates fold-score variance from whatever ``n_folds`` (often
-    3-10) that one call happens to see -- a small-sample variance estimate that itself has high sampling noise.
-    Across many experiment comparisons on the same project/metric/CV scheme, the true noise scale is shared, so
-    pooling per-call sample variances (classic pooled-variance / ANOVA-style estimator, weighted by degrees of
-    freedom) converges to a far more accurate noise-scale estimate than any single call's. Callers persist one
-    instance per project and pass it into successive ``triage_cv_delta`` calls; the accumulator has no effect
-    unless a caller explicitly creates and passes one in.
+    A single-call ``cv_score_equivalence_band`` estimates fold-score variance from whatever ``n_folds`` (often 3-10) that one call happens to see -- a small-sample
+    variance estimate that itself has high sampling noise. Across many experiment comparisons on the same project/metric/CV scheme, the true noise scale is shared,
+    so pooling per-call sample variances (classic pooled-variance / ANOVA-style estimator, weighted by degrees of freedom) converges to a far more accurate
+    noise-scale estimate than any single call's. Callers persist one instance per project and pass it into successive ``triage_cv_delta`` calls; the accumulator has
+    no effect unless a caller explicitly creates and passes one in.
     """
 
     def __init__(self) -> None:
         self._pooled_ss: float = 0.0
         self._pooled_dof: int = 0
         self.n_updates: int = 0
-        # Content of every score vector already pooled. In a selection loop the baseline is the same current-best for
-        # many consecutive candidates, and re-adding it each time counted one variance estimate over and over: 40
-        # candidates against one unchanged 5-fold baseline claimed 160 degrees of freedom from 4 real ones, and the
+        # Content of every score vector already pooled. In a selection loop the baseline is the same current-best for many consecutive candidates, and re-adding it each
+        # time counted one variance estimate over and over: 40 candidates against one unchanged 5-fold baseline claimed 160 degrees of freedom from 4 real ones, and the
         # band's t collapsed from 2.776 to about 1.97 with no new information.
         self._seen: set = set()
 
@@ -74,14 +70,12 @@ class CVDeltaHistory:
         std = self.pooled_std
         if std is None:
             return None
-        # sqrt(2/n_folds), not 1/sqrt(n_folds): the band brackets a DIFFERENCE of two fold-score means, whose
-        # standard error is sqrt(2) times one mean's when both share this pooled per-fold variance. This matches
-        # what ``two_sample_score_band`` computes on the single-call path, so the two paths estimate the same
-        # quantity and the pooled one differs only by being better evidenced.
+        # sqrt(2/n_folds), not 1/sqrt(n_folds): the band brackets a DIFFERENCE of two fold-score means, whose standard error is sqrt(2) times one mean's when both share
+        # this pooled per-fold variance. This matches what ``two_sample_score_band`` computes on the single-call path, so the two paths estimate the same quantity and the
+        # pooled one differs only by being better evidenced.
         se = std * float(np.sqrt(2.0 / n_folds))
-        # The pooled dof, not ``n_folds - 1``: that is the whole point of pooling. A single 5-fold comparison
-        # carries 4 dof and needs t=2.776, but once history has accumulated a few hundred dof the estimate is
-        # nearly as good as a known SE and t converges to z on its own.
+        # The pooled dof, not ``n_folds - 1``: that is the whole point of pooling. A single 5-fold comparison carries 4 dof and needs t=2.776, but once history has
+        # accumulated a few hundred dof the estimate is nearly as good as a known SE and t converges to z on its own.
         return _two_sided_t(alpha, self._pooled_dof) * se
 
 
@@ -103,22 +97,19 @@ def triage_cv_delta(
         Per-fold scores (higher assumed better) for the current-best and the candidate respectively; equal
         length, paired by fold.
     change_source
-        ``"feature_engineering"`` deltas are trusted at the plain noise band; ``"hyperparameter"`` deltas are
-        held to a stricter (``hyperparameter_band_multiplier``x wider) band, since the source writeup found
-        hyperparameter-driven CV gains far less likely to generalize to LB/OOS than FE-driven gains of the
-        same nominal size.
+        ``"feature_engineering"`` deltas are trusted at the plain noise band; ``"hyperparameter"`` deltas are held to a stricter (``hyperparameter_band_multiplier``x
+        wider) band, since the source writeup found hyperparameter-driven CV gains far less likely to generalize to LB/OOS than FE-driven gains of the same nominal
+        size.
     alpha
         Passed through to :func:`cv_score_equivalence_band` (and to :meth:`CVDeltaHistory.pooled_band`).
     hyperparameter_band_multiplier
         How much wider the noise band must be cleared for a hyperparameter-sourced delta to be trusted.
     history
-        Optional :class:`CVDeltaHistory` accumulator. When omitted (default), behavior is unchanged: the band
-        is derived solely from this call's ``baseline_fold_scores``, as before. When supplied, ``baseline_fold_scores``
-        is folded into the accumulator's pooled-variance estimate, and once the accumulator has seen at least
-        ``min_history_dof`` pooled degrees of freedom the (tighter, cross-experiment) pooled band replaces the
-        single-call band -- the project's own noise-band threshold auto-calibrates as more comparisons accrue.
-        What is pooled is the per-fold score variance; the band derived from it brackets a difference of two
-        means, the same quantity the single-call band brackets, so the two paths are directly comparable.
+        Optional :class:`CVDeltaHistory` accumulator. When omitted (default), behavior is unchanged: the band is derived solely from this call's
+        ``baseline_fold_scores``, as before. When supplied, ``baseline_fold_scores`` is folded into the accumulator's pooled-variance estimate, and once the accumulator
+        has seen at least ``min_history_dof`` pooled degrees of freedom the (tighter, cross-experiment) pooled band replaces the single-call band -- the project's own
+        noise-band threshold auto-calibrates as more comparisons accrue. What is pooled is the per-fold score variance; the band derived from it brackets a difference
+        of two means, the same quantity the single-call band brackets, so the two paths are directly comparable.
     min_history_dof
         Minimum pooled degrees of freedom (summed ``n_folds - 1`` across accumulated calls) before the pooled
         band from ``history`` is trusted over the single-call band. Ignored when ``history`` is ``None``.
@@ -126,9 +117,8 @@ def triage_cv_delta(
         Bonferroni correction for a FAMILY of comparisons, forwarded to the band. Default ``1`` is the single
         comparison. A caller running one triage per candidate -- a selection loop, or
         :func:`mlframe.evaluation.compare_cv_schemes.compare_cv_schemes` testing a post-hoc-selected winner
-        against every runner-up -- must pass the family size, or the family-wise false-accept rate climbs far
-        above the nominal alpha. The knob existed on ``cv_score_equivalence_band`` but was unreachable from
-        here, so no production caller could use it.
+        against every runner-up -- must pass the family size, or the family-wise false-accept rate climbs far above the nominal alpha. The knob existed on
+        ``cv_score_equivalence_band`` but was unreachable from here, so no production caller could use it.
 
     Returns
     -------
@@ -145,10 +135,9 @@ def triage_cv_delta(
 
     delta = float(np.mean(candidate_fold_scores) - np.mean(baseline_fold_scores))
 
-    # The quantity under test is a DIFFERENCE of two fold-score means, so the band is the standard error of that
-    # difference. It used to be derived from the baseline's fold scores alone, which is the SE of ONE mean --
-    # narrower by up to sqrt(2). This band is the gate deciding whether a selection loop accepts a candidate, so
-    # an under-wide one accepts noise, the single failure the module exists to prevent.
+    # The quantity under test is a DIFFERENCE of two fold-score means, so the band is the standard error of that difference. It used to be derived from the baseline's
+    # fold scores alone, which is the SE of ONE mean -- narrower by up to sqrt(2). This band is the gate deciding whether a selection loop accepts a candidate, so an
+    # under-wide one accepts noise, the single failure the module exists to prevent.
     band_source = "single_call"
     pooled_band: Optional[float] = None
     if n_comparisons < 1:

@@ -1,15 +1,11 @@
-"""iter#190 regression: a bare LocalOutlierFactor (no imputer wrapper) fed a NaN-bearing train
-frame must NOT take down the entire training suite — the framework should log + skip outlier
-detection and continue training on the unfiltered frames.
+"""iter#190 regression: a bare LocalOutlierFactor (no imputer wrapper) fed a NaN-bearing train frame must NOT take down the entire training suite — the framework
+should log + skip outlier detection and continue training on the unfiltered frames.
 
-Pre-fix: ``_setup_helpers.apply_outlier_detection_once`` called ``outlier_detector.fit(...)``
-directly without wrapping in try/except. ``LocalOutlierFactor.fit`` raises
-``ValueError: Input X contains NaN. LocalOutlierFactor does not accept missing values...``
-propagating up through ``train_mlframe_models_suite``, leaving the entire run in an unusable
-state regardless of which downstream models would have tolerated the NaN.
+Pre-fix: ``_setup_helpers.apply_outlier_detection_once`` called ``outlier_detector.fit(...)`` directly without wrapping in try/except.
+``LocalOutlierFactor.fit`` raises ``ValueError: Input X contains NaN. LocalOutlierFactor does not accept missing values...`` propagating up through
+``train_mlframe_models_suite``, leaving the entire run in an unusable state regardless of which downstream models would have tolerated the NaN.
 
-Post-fix: the fit/predict pair is wrapped so an OD raise turns into a logged error +
-graceful skip; the rest of the suite proceeds on the unfiltered frame.
+Post-fix: the fit/predict pair is wrapped so an OD raise turns into a logged error + graceful skip; the rest of the suite proceeds on the unfiltered frame.
 
 Surfaced by fuzz iter#190 (regression x lgb x outlier=lof x NaN-bearing 1M frame).
 """
@@ -40,9 +36,8 @@ def _make_nan_frame(n_rows: int = 600, seed: int = 191) -> pl.DataFrame:
 
 
 def test_bare_lof_with_nan_input_does_not_crash_suite():
-    """When the caller passes a NaN-tolerant-but-not-imputer-wrapped detector (bare LOF) and the
-    input frame has NaN, the suite should log the OD failure and continue training. Pre-fix this
-    raised ``ValueError: Input X contains NaN`` out of ``train_mlframe_models_suite``."""
+    """When the caller passes a NaN-tolerant-but-not-imputer-wrapped detector (bare LOF) and the input frame has NaN, the suite should log the OD failure and continue
+    training. Pre-fix this raised ``ValueError: Input X contains NaN`` out of ``train_mlframe_models_suite``."""
     from sklearn.neighbors import LocalOutlierFactor
 
     from mlframe.training.core import train_mlframe_models_suite
@@ -64,8 +59,7 @@ def test_bare_lof_with_nan_input_does_not_crash_suite():
 
     fte = SimpleFeaturesAndTargetsExtractor(regression_targets=["y"])
 
-    # Training must complete (returning models + metadata) rather than re-raising the
-    # ``ValueError: Input X contains NaN`` out of the OD step.
+    # Training must complete (returning models + metadata) rather than re-raising the ``ValueError: Input X contains NaN`` out of the OD step.
     models, metadata = train_mlframe_models_suite(
         df=df,
         target_name="y",

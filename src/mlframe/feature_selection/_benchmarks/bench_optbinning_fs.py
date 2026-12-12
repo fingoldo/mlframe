@@ -4,34 +4,27 @@ SCOPE: ``mlframe.feature_selection.optbinning.get_binningprocess_featureselector
 -- the thin factory that wires sklearn ``Pipeline`` objects around the optbinning
 ``BinningProcess`` (IV/WoE binner) and a ``category_encoders.CatBoostEncoder``.
 
-Representative frame: n=2000, ~20 mixed columns (14 numeric + 6 low-card categorical),
-binary target. We profile both the factory call and the full ``fit`` of the two FS
-pipelines (``bp_nocats_fs`` numeric-only, ``bp_withcats_fs`` CatBoostEncoder->BP).
+Representative frame: n=2000, ~20 mixed columns (14 numeric + 6 low-card categorical), binary target. We profile both the factory call and the full ``fit`` of
+the two FS pipelines (``bp_nocats_fs`` numeric-only, ``bp_withcats_fs`` CatBoostEncoder->BP).
 
 VERDICT (2026-06-12): NO ACTIONABLE mlframe-SIDE SPEEDUP.
 
 The mlframe-side orchestration in ``get_binningprocess_featureselectors`` is a pure
 O(n_cols) factory: two ``.columns.tolist()`` calls, one ``features.head().select_dtypes``
 + ``list.remove`` loop over the categorical columns, and four ``Pipeline`` /
-``BinningProcess`` constructions. On the n=2000 x 20 frame the entire factory call is
-sub-millisecond and attributes to ~0.0% of fit wall.
+``BinningProcess`` constructions. On the n=2000 x 20 frame the entire factory call is sub-millisecond and attributes to ~0.0% of fit wall.
 
 100% of the fit wall is inside libraries that are explicitly OFF-LIMITS:
-  - ``optbinning.BinningProcess.fit`` -> ``OptimalBinning`` per column (the CP/LP
-    binning optimizer + IV/WoE table computation). This dominates.
+  - ``optbinning.BinningProcess.fit`` -> ``OptimalBinning`` per column (the CP/LP binning optimizer + IV/WoE table computation). This dominates.
   - ``category_encoders.CatBoostEncoder.fit_transform`` (withcats path only).
 Plus numpy/pandas attribution noise inside those libraries.
 
-There is no mlframe-side per-column Python IV loop to vectorize (the per-column IV is
-computed by optbinning's own ``binning_table.iv``), no redundant binner re-fit (each
-``BinningProcess`` is fitted once; the selection gate reads ``iv`` off the already-fitted
-tables), and no per-column frame rebuild. The factory's ``select_dtypes("category")``
-already runs on ``features.head()`` (5 rows) rather than the full frame, so even the dtype
-scan is already cheap.
+There is no mlframe-side per-column Python IV loop to vectorize (the per-column IV is computed by optbinning's own ``binning_table.iv``), no redundant binner
+re-fit (each ``BinningProcess`` is fitted once; the selection gate reads ``iv`` off the already-fitted tables), and no per-column frame rebuild. The factory's
+``select_dtypes("category")`` already runs on ``features.head()`` (5 rows) rather than the full frame, so even the dtype scan is already cheap.
 
 Conclusion: this path is optbinning-library-bound (analogous to the BorutaShap case being
-shap-bound). No clean, bit-identical mlframe-side win exists. Run this harness to re-confirm
-on different hardware / shapes:
+shap-bound). No clean, bit-identical mlframe-side win exists. Run this harness to re-confirm on different hardware / shapes:
 
     PYTHONPATH=src CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 \
         python src/mlframe/feature_selection/_benchmarks/bench_optbinning_fs.py

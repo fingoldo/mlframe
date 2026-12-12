@@ -107,8 +107,7 @@ def _blend(ens, P_cols: np.ndarray) -> np.ndarray:
 def test_the_gate_value_itself_falls_back_on_a_noise_padded_pool(strategy: str, seed: int):
     """``gate_stack_rmse`` - the number the fallback compares - loses to the best single on 1 good + 20 noise components.
 
-    The in-sample stack beats the good component by construction; the gate has to read the cross-fitted value, or the
-    fallback it exists for can never fire.
+    The in-sample stack beats the good component by construction; the gate has to read the cross-fitted value, or the fallback it exists for can never fire.
     """
     from mlframe.training.core._phase_composite_post_xt_ensemble._crossfit import gate_stack_rmse
 
@@ -180,8 +179,7 @@ def _build(strategy: str, comps, names, P, y):
     raise KeyError(strategy)
 
 
-# Every way a cross-target ensemble is built. The suite's strategies are the config's; the meta-stackers are the
-# build_meta_stack_ensemble learners.
+# Every way a cross-target ensemble is built. The suite's strategies are the config's; the meta-stackers are the build_meta_stack_ensemble learners.
 STRATEGIES = ("mean", "oof_weighted", "nnls_stack", "linear_stack", "meta_nnls", "meta_ridge", "meta_lasso", "meta_elasticnet", "meta_gbm")
 # The meta-stackers' input is the full K-column design the meta-model was fit on, so dropping columns to cap latency would
 # change its input space: capping is defined for the weight-based strategies only.
@@ -218,8 +216,7 @@ def _fixture(n: int = 300, seed: int = 0):
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
 def test_a_failing_component_keeps_the_blend_on_its_level(strategy: str):
-    """One component raising at predict leaves the served mean within 5% of the full blend's (EST-03: a 0.5-weight
-    dropout halved the forecast, 449 against 899)."""
+    """One component raising at predict leaves the served mean within 5% of the full blend's (EST-03: a 0.5-weight dropout halved the forecast, 449 against 899)."""
     y, P, names = _fixture()
     ens = _build(strategy, [_Column(P[:, j]) for j in range(P.shape[1])], names, P, y)
     X = np.zeros((len(y), 1))
@@ -260,8 +257,7 @@ def test_the_gate_can_fire_for_every_strategy(strategy: str, seed: int):
 
 @pytest.mark.parametrize("strategy", _ROW_FITTED)
 def test_the_gate_scores_rows_its_weights_were_not_fitted_on(strategy: str):
-    """Through the row-role ledger: every cross-fitted fold reports on OOF rows disjoint from the rows its weights saw, and
-    every row is reported once."""
+    """Through the row-role ledger: every cross-fitted fold reports on OOF rows disjoint from the rows its weights saw, and every row is reported once."""
     from mlframe.training.composite import _row_roles
     from mlframe.training.core._phase_composite_post_xt_ensemble._crossfit import gate_stack_rmse
 

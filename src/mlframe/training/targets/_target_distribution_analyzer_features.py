@@ -1,13 +1,8 @@
-"""Feature-side distribution analyzer carved out of
-``mlframe.training._target_distribution_analyzer``: ``FeatureDistributionReport``
-dataclass, ``_pairwise_redundant_features`` helper, ``_normalise_X``
-input-shape dispatcher, and the public ``analyze_feature_distribution``
-function.
+"""Feature-side distribution analyzer carved out of ``mlframe.training._target_distribution_analyzer``: ``FeatureDistributionReport`` dataclass,
+``_pairwise_redundant_features`` helper, ``_normalise_X`` input-shape dispatcher, and the public ``analyze_feature_distribution`` function.
 
-Bound back into the parent's namespace via re-export at the parent's
-module bottom so historical
-``from mlframe.training._target_distribution_analyzer import analyze_feature_distribution``
-resolves transparently.
+Bound back into the parent's namespace via re-export at the parent's module bottom so historical ``from mlframe.training._target_distribution_analyzer import
+analyze_feature_distribution`` resolves transparently.
 """
 
 from __future__ import annotations
@@ -33,12 +28,10 @@ from ._target_distribution_analyzer_modes import _classify_target_type
 logger = logging.getLogger(__name__)
 
 
-# Row-sample cap for the redundant-pair corrcoef pass. Pearson
-# correlation is stable to ~3 decimal places at 100k rows -- well
+# Row-sample cap for the redundant-pair corrcoef pass. Pearson correlation is stable to ~3 decimal places at 100k rows -- well
 # below the |corr| >= 0.95 redundancy threshold's sensitivity. The
-# pre-fix 4.1M-row path materialised a 6.4 GB float64 matrix + ran a
-# 195-iter Python NaN-fill loop (132s wall on prod).
-# 100k rows + float32 + vectorised fill drops this to ~3s.
+# pre-fix 4.1M-row path materialised a 6.4 GB float64 matrix + ran a 195-iter Python NaN-fill loop (132s wall on prod). 100k rows + float32 + vectorised fill
+# drops this to ~3s.
 _REDUNDANT_SAMPLE_MAX_ROWS: int = 100_000
 
 
@@ -51,8 +44,7 @@ class FeatureDistributionReport:
     pathologies: list[str] = field(default_factory=list)
     # Per-feature warning detail: ``{feature_name: [pathology_strings]}``.
     feature_warnings: dict[str, list[str]] = field(default_factory=dict)
-    # Suggested drop candidates (near-constant / NaN-heavy / one side of a
-    # redundant pair). Operator should review before applying.
+    # Suggested drop candidates (near-constant / NaN-heavy / one side of a redundant pair). Operator should review before applying.
     drop_candidates: list[str] = field(default_factory=list)
     # Suspected target-leakage feature names (not auto-actioned).
     leakage_candidates: list[str] = field(default_factory=list)
@@ -67,8 +59,7 @@ def _pairwise_redundant_features(
 ) -> list[tuple[str, str, float]]:
     """Return list of (feature_a, feature_b, |corr|) for pairs above the threshold.
 
-    Uses np.corrcoef on the FULL matrix (O(n_features^2) memory). The caller
-    is responsible for capping feature count via _REDUNDANCY_MAX_NUMERIC_FEATURES.
+    Uses np.corrcoef on the FULL matrix (O(n_features^2) memory). The caller is responsible for capping feature count via _REDUNDANCY_MAX_NUMERIC_FEATURES.
     """
     if X_numeric.shape[1] < 2:
         return []
@@ -90,26 +81,17 @@ def _normalise_X(
 ) -> tuple[pd.DataFrame, list[str], list[str]]:
     """Return (df, numeric_cols, categorical_cols).
 
-    Numpy input gets generic ``f0...fN`` names; pandas keeps its columns.
-    Polars input is zero-copy-converted to pandas via ``.to_pandas()`` so
-    column dtypes (Float32 / Int64 / Boolean / String) are preserved -- a
-    naive ``np.asarray(polars_df)`` collapses everything to object dtype
-    and downstream ``is_numeric_dtype`` checks misclassify every column as
-    categorical. Reproduced in prod: the suite called the analyzer
-    after _phase_train_val_test_split but BEFORE _phase_fit_pipeline (train_df
-    still polars), and the analyzer logged
-    ``high_cardinality_categorical(n=25)`` for 25 Float32 numeric features.
-    Categorical detection: object / category / pandas string dtype goes to
-    ``categorical_cols``; numeric int/float/bool goes to ``numeric_cols``.
+    Numpy input gets generic ``f0...fN`` names; pandas keeps its columns. Polars input is zero-copy-converted to pandas via ``.to_pandas()`` so column dtypes
+    (Float32 / Int64 / Boolean / String) are preserved -- a naive ``np.asarray(polars_df)`` collapses everything to object dtype and downstream ``is_numeric_dtype``
+    checks misclassify every column as categorical. Reproduced in prod: the suite called the analyzer after _phase_train_val_test_split but BEFORE
+    _phase_fit_pipeline (train_df still polars), and the analyzer logged ``high_cardinality_categorical(n=25)`` for 25 Float32 numeric features. Categorical
+    detection: object / category / pandas string dtype goes to ``categorical_cols``; numeric int/float/bool goes to ``numeric_cols``.
     """
     if isinstance(X, pd.DataFrame):
         df = X
     else:
-        # Polars-family input handling (P0 #3 + follow-up). Three
-        # shapes need explicit dispatch; the first version of this branch
-        # only handled DataFrame and the other two fell through to the
-        # numpy path with the same misclassification bug the original fix
-        # targeted:
+        # Polars-family input handling (P0 #3 + follow-up). Three shapes need explicit dispatch; the first version of this branch only handled DataFrame and the other two
+        # fell through to the numpy path with the same misclassification bug the original fix targeted:
         #   - polars.DataFrame: to_pandas() returns a pd.DataFrame; canonical.
         #   - polars.LazyFrame: NO to_pandas method; must collect() first then
         #     to_pandas(). Without explicit handling np.asarray hits a 0-d
@@ -130,8 +112,7 @@ def _normalise_X(
     categorical_cols: list[str] = []
     for c in df.columns:
         s = df[c]
-        # pandas <2 has ``object`` for strings; >=2 has ArrowExtension or StringDtype.
-        # Treat anything non-numeric as categorical for analysis purposes.
+        # pandas <2 has ``object`` for strings; >=2 has ArrowExtension or StringDtype. Treat anything non-numeric as categorical for analysis purposes.
         if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
             numeric_cols.append(str(c))
         elif pd.api.types.is_bool_dtype(s):
@@ -139,33 +120,23 @@ def _normalise_X(
             numeric_cols.append(str(c))
         else:
             categorical_cols.append(str(c))
-    # Post-conversion sanity check. If the dataframe has any
-    # numeric columns but ALL of them were classified as categorical (or vice
-    # versa), the input shape almost certainly broke the duck-typing dispatch
-    # above (e.g. a future input form we forgot to handle landed in
-    # np.asarray with object dtype). Loud-fail rather than silent
-    # misclassification (the prod symptom was exactly
-    # this -- 25 Float32 columns reported as ``high_cardinality_categorical``;
-    # a defensive assertion would have caught it at the analyzer call site
-    # before the rest of the suite ran).
+    # Post-conversion sanity check. If the dataframe has any numeric columns but ALL of them were classified as categorical (or vice versa), the input shape almost
+    # certainly broke the duck-typing dispatch above (e.g. a future input form we forgot to handle landed in np.asarray with object dtype). Loud-fail rather than
+    # silent misclassification (the prod symptom was exactly this -- 25 Float32 columns reported as ``high_cardinality_categorical``; a defensive assertion would have
+    # caught it at the analyzer call site before the rest of the suite ran).
     _n_cols_total = len(df.columns)
     if _n_cols_total > 0 and not numeric_cols and not categorical_cols:
         # Pure-empty classification under non-empty frame: definitely a bug.
         raise ValueError(
             f"_normalise_X: produced 0 numeric AND 0 categorical from {_n_cols_total} columns. " f"Input type was {type(X).__name__}; check the dispatch above."
         )
-    # If EVERY column ended up categorical AND the input was numpy-shaped, that's the
-    # original misclassification path. Fire the WARN only when the SOURCE input actually
-    # carried numeric polars / numpy dtypes that we lost during dispatch -- if the polars
-    # frame was genuinely all-String/all-Categorical (e.g. hypothesis-generated text
-    # columns), all-cat classification is the CORRECT outcome and a WARN is pure noise.
+    # If EVERY column ended up categorical AND the input was numpy-shaped, that's the original misclassification path. Fire the WARN only when the SOURCE input
+    # actually carried numeric polars / numpy dtypes that we lost during dispatch -- if the polars frame was genuinely all-String/all-Categorical (e.g.
+    # hypothesis-generated text columns), all-cat classification is the CORRECT outcome and a WARN is pure noise.
     if _n_cols_total >= 2 and not numeric_cols and len(categorical_cols) == _n_cols_total and not isinstance(X, pd.DataFrame):
-        # Probe the source for at least one numeric polars dtype; if none, the
-        # all-cat classification is correct and we should stay silent. For
-        # numpy ndarray inputs we can't probe per-column dtype reliably (the
-        # array has a single dtype which may legitimately be object for a
-        # broken-dispatch shape the test layer wants to surface), so default
-        # to warning -- preferring false positive over silent miss.
+        # Probe the source for at least one numeric polars dtype; if none, the all-cat classification is correct and we should stay silent. For numpy ndarray inputs we
+        # can't probe per-column dtype reliably (the array has a single dtype which may legitimately be object for a broken-dispatch shape the test layer wants to
+        # surface), so default to warning -- preferring false positive over silent miss.
         _source_had_numeric = False
         try:
             if "polars" in type(X).__module__:
@@ -190,14 +161,12 @@ def _normalise_X(
                         _source_had_numeric = True
                         break
             else:
-                # Non-polars, non-pandas -- e.g. raw numpy ndarray. We can't
-                # tell whether the user expected numeric or not; warn so
-                # broken-dispatch shapes (test layer's intent) still surface.
+                # Non-polars, non-pandas -- e.g. raw numpy ndarray. We can't tell whether the user expected numeric or not; warn so broken-dispatch shapes (test layer's intent)
+                # still surface.
                 _source_had_numeric = True
         except Exception as e:
-            # fallback: an unknown dtype is assumed numeric, so the WARN surfaces rather than being silently missed.
-            # If the probe itself fails, assume there could be numeric data
-            # and surface the WARN -- prefer false positive over silent miss.
+            # fallback: an unknown dtype is assumed numeric, so the WARN surfaces rather than being silently missed. If the probe itself fails, assume there could be numeric
+            # data and surface the WARN -- prefer false positive over silent miss.
             logger.debug("numeric-dtype probe failed, assuming numeric data may be present: %s", e)
             _source_had_numeric = True
         if _source_had_numeric:
@@ -241,13 +210,11 @@ def analyze_feature_distribution(
 ) -> FeatureDistributionReport:
     """Inspect the FEATURE matrix and (optionally) target; surface pathologies.
 
-    Each detector is documented in the module docstring. The function never
-    mutates X / y. Recommendations are observational; the suite caller decides
-    whether to action them.
+    Each detector is documented in the module docstring. The function never mutates X / y. Recommendations are observational; the suite caller decides whether to
+    action them.
     """
-    # A polars frame converts only its numeric/bool columns to pandas: the categorical/string columns need nothing but
-    # a distinct count, which polars computes natively. Converting them too cost 3.4s on a 498k x 109 production frame
-    # (a 232k-distinct text column among them) for a count that takes milliseconds.
+    # A polars frame converts only its numeric/bool columns to pandas: the categorical/string columns need nothing but a distinct count, which polars computes
+    # natively. Converting them too cost 3.4s on a 498k x 109 production frame (a 232k-distinct text column among them) for a count that takes milliseconds.
     X_numeric, polars_cat_cols, polars_cat_nunique = _split_polars_categoricals(X)
     df, numeric_cols, categorical_cols = _normalise_X(X_numeric, feature_names=feature_names)
     categorical_cols = categorical_cols + polars_cat_cols
@@ -278,15 +245,10 @@ def analyze_feature_distribution(
         """Append ``msg`` to the per-column warning list, creating the list on first use for ``col``."""
         feature_warnings.setdefault(col, []).append(msg)
 
-    # --- numeric: low-variance + nan fraction ---
-    # bench-attempt-rejected (2026-05-21, 200k rows / 15 cols): tried
-    # materialising df[numeric_cols] -> (N, F) block once and reducing via
-    # np.nanmean / np.nanstd / np.isfinite axis=0 instead of the per-column
-    # loop below. Full-pass time unchanged (~270 ms), y-skipping path got
-    # ~15 ms SLOWER. Root cause: np.nanmean and np.nanstd each do their own
-    # internal NaN scan, so vectorising on top of an isfinite mask scans the
-    # block 3x instead of the loop's 2x; pandas BlockManager extraction also
-    # has overhead vs per-column .to_numpy. Keep the per-column path.
+    # --- numeric: low-variance + nan fraction --- bench-attempt-rejected (2026-05-21, 200k rows / 15 cols): tried materialising df[numeric_cols] -> (N, F) block once
+    # and reducing via np.nanmean / np.nanstd / np.isfinite axis=0 instead of the per-column loop below. Full-pass time unchanged (~270 ms), y-skipping path got ~15
+    # ms SLOWER. Root cause: np.nanmean and np.nanstd each do their own internal NaN scan, so vectorising on top of an isfinite mask scans the block 3x instead of the
+    # loop's 2x; pandas BlockManager extraction also has overhead vs per-column .to_numpy. Keep the per-column path.
     low_var_features: list[str] = []
     nan_heavy_features: list[str] = []
     for c in numeric_cols:
@@ -386,8 +348,7 @@ def _target_leakage_scan(y, candidate_numeric, n_samples, target_type, df, leaka
 def _multiclass_leakage_scan(y_arr, y_notna, candidate_numeric, df, leakage_corr_threshold, leakage_candidates, _add_warning):
     """Flag candidates whose best one-vs-rest AUC over the classes reaches ``leakage_corr_threshold``.
 
-    Documented multiclass leakage statistic (module docstring: "per-class AUC > 0.99
-    for classification"). Pearson correlation against unordered integer class codes
+    Documented multiclass leakage statistic (module docstring: "per-class AUC > 0.99 for classification"). Pearson correlation against unordered integer class codes
     (the pre-fix behavior) is not a meaningful signal for 3+ classes.
     """
     from mlframe.metrics.core import fast_roc_auc
@@ -420,22 +381,16 @@ def _multiclass_leakage_scan(y_arr, y_notna, candidate_numeric, df, leakage_corr
 def _pearson_leakage_scan(y_arr, candidate_numeric, df, leakage_corr_threshold, leakage_candidates, _add_warning):
     """Flag candidates whose pairwise-complete Pearson correlation with ``y_arr`` reaches ``leakage_corr_threshold``.
 
-    Regression, or binary classification -- point-biserial Pearson is a
-    legitimate leakage proxy for a 2-class target.
-    pandas.DataFrame.corrwith vectorises pairwise-complete-obs
-    correlation across all columns in one C-level call: ~65 ms vs
-    the prior per-column np.corrcoef loop's ~145 ms at 200k rows /
-    15 cols, and bit-exact -- it builds the per-column finite mask
-    internally instead of imputing NaN cells to the column mean
-    (which would dilute the correlation enough to drop legitimate
-    leakage below the 0.99 threshold on combos with sparse NaN).
+    Regression, or binary classification -- point-biserial Pearson is a legitimate leakage proxy for a 2-class target. pandas.DataFrame.corrwith vectorises
+    pairwise-complete-obs correlation across all columns in one C-level call: ~65 ms vs the prior per-column np.corrcoef loop's ~145 ms at 200k rows / 15 cols, and
+    bit-exact -- it builds the per-column finite mask internally instead of imputing NaN cells to the column mean (which would dilute the correlation enough to drop
+    legitimate leakage below the 0.99 threshold on combos with sparse NaN).
     """
     y_series = pd.Series(y_arr, index=df.index)
     try:
         corrs = df[candidate_numeric].corrwith(y_series, drop=False)
     except Exception as e:
-        # Object-dtype mix or other corrwith refusal — fall through
-        # to nothing rather than crash the analyzer.
+        # Object-dtype mix or other corrwith refusal — fall through to nothing rather than crash the analyzer.
         logger.debug("corrwith() failed, treating correlations as empty: %s", e)
         corrs = pd.Series(dtype=np.float64)
     for c, corr_val_raw in corrs.items():
@@ -453,12 +408,10 @@ def _high_cardinality_categoricals(categorical_cols, polars_cat_nunique, df, hig
         try:
             n_unique = polars_cat_nunique[c] if c in polars_cat_nunique else int(df[c].nunique(dropna=False))
         except TypeError:
-            # An object column whose values are themselves unhashable (e.g. an embedding column
-            # storing one ndarray per row) was classified "categorical" by the numeric/bool dtype
-            # dispatch above (it's neither), but nunique() needs hashable values. Not meaningfully
-            # "high cardinality" in the categorical sense -- skip it from this check rather than
-            # crash the whole analyzer (fuzz c0030: caught upstream by a blanket except, but this
-            # is the actual unhashable site -- fix it here instead of leaving it to the catch-all).
+            # An object column whose values are themselves unhashable (e.g. an embedding column storing one ndarray per row) was classified "categorical" by the numeric/bool
+            # dtype dispatch above (it's neither), but nunique() needs hashable values. Not meaningfully "high cardinality" in the categorical sense -- skip it from this
+            # check rather than crash the whole analyzer (fuzz c0030: caught upstream by a blanket except, but this is the actual unhashable site -- fix it here instead of
+            # leaving it to the catch-all).
             continue
         if n_unique > high_cardinality_max:
             high_card_features.append(c)
@@ -474,18 +427,12 @@ def _redundant_numeric_pairs(candidate_numeric, redundancy_max_numeric_features,
             "redundancy_max_numeric_features or pre-filter."
         )
     elif len(candidate_numeric) >= 2:
-        # Sample rows for the corrcoef pass. Pearson correlation
-        # estimation is stable at ~100k rows -- the difference between
-        # 100k and 4M is < 0.001 absolute correlation. Caps the
-        # to_numpy() materialise + corrcoef BLAS at small constant cost.
-        # prod 4.1M x 195 was 132s under the prior full-frame
-        # path; sampling to 100k drops to ~3s.
+        # Sample rows for the corrcoef pass. Pearson correlation estimation is stable at ~100k rows -- the difference between 100k and 4M is < 0.001 absolute correlation.
+        # Caps the to_numpy() materialise + corrcoef BLAS at small constant cost. prod 4.1M x 195 was 132s under the prior full-frame path; sampling to 100k drops to ~3s.
         n_full = len(df)
         if n_full > _REDUNDANT_SAMPLE_MAX_ROWS:
-            # Random (not systematic-stride) sampling: a fixed stride can alias with
-            # periodic structure in the data (e.g. weekly/seasonal patterns), biasing
-            # the correlation estimate. Fixed random_state keeps the sample -- and the
-            # resulting pathology report -- reproducible across runs on the same data.
+            # Random (not systematic-stride) sampling: a fixed stride can alias with periodic structure in the data (e.g. weekly/seasonal patterns), biasing the correlation
+            # estimate. Fixed random_state keeps the sample -- and the resulting pathology report -- reproducible across runs on the same data.
             df_sample = df[candidate_numeric].sample(n=_REDUNDANT_SAMPLE_MAX_ROWS, random_state=0)
         else:
             df_sample = df[candidate_numeric]
@@ -497,8 +444,7 @@ def _redundant_numeric_pairs(candidate_numeric, redundancy_max_numeric_features,
             sub = np.array(sub, copy=True)
         col_means = np.nanmean(sub, axis=0)
         col_means = np.where(np.isfinite(col_means), col_means, np.float32(0.0))
-        # Vectorised NaN fill: avoids the 195-iter Python loop that paid
-        # ~100s on 4.1M rows under the prior implementation.
+        # Vectorised NaN fill: avoids the 195-iter Python loop that paid ~100s on 4.1M rows under the prior implementation.
         nan_mask = ~np.isfinite(sub)
         if nan_mask.any():
             sub = np.where(nan_mask, col_means[None, :], sub)
@@ -506,14 +452,10 @@ def _redundant_numeric_pairs(candidate_numeric, redundancy_max_numeric_features,
         if pairs:
             pathologies.append(f"redundant_feature_pairs(n={len(pairs)})")
             diagnostics["redundant_feature_pairs"] = [{"a": a, "b": b, "corr": c} for a, b, c in pairs[:50]]  # cap log to top 50
-            # Explicit top-10 listing so the operator can spot
-            # surprising correlations directly in the run log without
-            # digging into metadata. Pairs are already sorted by
+            # Explicit top-10 listing so the operator can spot surprising correlations directly in the run log without digging into metadata. Pairs are already sorted by
             # descending |corr| in _pairwise_redundant_features.
-            # user request: high pair count (203) is a
-            # diagnostic, not a perf problem; surfacing the strongest
-            # pairs makes it actionable (e.g. flag a same-signal-
-            # twice mistake in feature engineering).
+            # user request: high pair count (203) is a diagnostic, not a perf problem; surfacing the strongest pairs makes it actionable (e.g. flag a same-signal-twice
+            # mistake in feature engineering).
             _top10 = pairs[:10]
             _top10_str = ", ".join(f"{a}~={b}(|r|={c:.3f})" for a, b, c in _top10)
             logger.info(

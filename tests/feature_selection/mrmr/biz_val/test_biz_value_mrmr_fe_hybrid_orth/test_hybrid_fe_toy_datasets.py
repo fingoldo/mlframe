@@ -2,12 +2,9 @@
 
 Layer 29 biz_value: VALIDATE HYBRID FE ON sklearn TOY DATASETS (real data).
 
-Layers 21-28 pinned hybrid orthogonal-polynomial FE on SYNTHETIC quadratic /
-XOR / saddle / cross-basis signals where the engineered ``He_n`` columns are
-known a priori to solve the task. Layer 29 closes the loop on REAL sklearn
-toy datasets (no hand-crafted signal): the hybrid FE knob must, at minimum,
-not regress downstream score by more than a small tolerance vs the
-hybrid-off baseline.
+Layers 21-28 pinned hybrid orthogonal-polynomial FE on SYNTHETIC quadratic / XOR / saddle / cross-basis signals where the engineered ``He_n`` columns are known
+a priori to solve the task. Layer 29 closes the loop on REAL sklearn toy datasets (no hand-crafted signal): the hybrid FE knob must, at minimum, not regress
+downstream score by more than a small tolerance vs the hybrid-off baseline.
 
 Datasets pinned
 ---------------
@@ -20,22 +17,17 @@ C. ``load_iris`` (3-way multiclass, n=150, p=4): baseline LogReg accuracy
 D. ``load_wine`` (3-way multiclass, n=178, p=13): baseline LogReg accuracy
    ~0.97. Hybrid must match within tolerance.
 E. ``make_classification(n=1500, p=20, n_informative=3, class_sep=0.8)``
-   binary with most columns noise: baseline ~0.80. Hybrid must match
-   within tolerance.
+   binary with most columns noise: baseline ~0.80. Hybrid must match within tolerance.
 
 Contracts
 ---------
-1. ``hybrid_score >= baseline_score - tolerance`` (tolerance: 0.02 for
-   accuracy, 0.05 for R^2). Per-test assert message reports the lift
-   number so any negative lift is visible.
-2. ``hybrid_support_size <= baseline_support_size * 1.5 + 5`` (the +5
-   absorbs the per-stage top_k=5 budget when baseline support is tiny).
+1. ``hybrid_score >= baseline_score - tolerance`` (tolerance: 0.02 for accuracy, 0.05 for R^2). Per-test assert message reports the lift number so any negative
+   lift is visible.
+2. ``hybrid_support_size <= baseline_support_size * 1.5 + 5`` (the +5 absorbs the per-stage top_k=5 budget when baseline support is tiny).
 3. Any positive lift is documented in the assert message for visibility.
 
-This is REAL data: no guarantee hybrid will help. The contract is that it
-must not HURT measurably. If a dataset genuinely regresses, fix prod or
-surface the limitation in the layer report (do NOT relax tolerance to
-paper over a regression — per house rule).
+This is REAL data: no guarantee hybrid will help. The contract is that it must not HURT measurably. If a dataset genuinely regresses, fix prod or surface the
+limitation in the layer report (do NOT relax tolerance to paper over a regression — per house rule).
 
 2026-05-31 Layer 29.
 """
@@ -68,12 +60,10 @@ R2_TOLERANCE = 0.05
 # Support-size blowup bound: hybrid may add at most 50% more cols, plus an absolute slack.
 SUPPORT_SIZE_FACTOR = 1.5
 SUPPORT_SIZE_SLACK = 8
-# The slack that applies once the hybrid arm has DEMONSTRATED a material accuracy lift. Anchoring the whole
-# allowance on ``size_b`` is backwards on its own: a baseline that collapses to a handful of columns is a WEAK
-# baseline, so it is exactly the case where the hybrid arm legitimately needs the most room -- yet the
-# proportional term hands it the least. On make_classification the baseline selects 4 columns and scores
-# 0.6560, the hybrid selects 16 and scores 0.7200: a +0.064 lift, more than three times ACC_TOLERANCE, failed
-# by a bound of 4 * 1.5 + 8 = 14. The larger slack is still a real ceiling -- a runaway selection fails it --
+# The slack that applies once the hybrid arm has DEMONSTRATED a material accuracy lift. Anchoring the whole allowance on ``size_b`` is backwards on its own: a
+# baseline that collapses to a handful of columns is a WEAK baseline, so it is exactly the case where the hybrid arm legitimately needs the most room -- yet the
+# proportional term hands it the least. On make_classification the baseline selects 4 columns and scores 0.6560, the hybrid selects 16 and scores 0.7200: a +0.064
+# lift, more than three times ACC_TOLERANCE, failed by a bound of 4 * 1.5 + 8 = 14. The larger slack is still a real ceiling -- a runaway selection fails it --
 # and it only applies when the lift is there to pay for it.
 SUPPORT_SIZE_SLACK_WHEN_EARNED = 16
 
@@ -84,8 +74,7 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 def _fit_transform_pair(X_tr, y_tr, X_te, *, hybrid: bool):
     """Fit MRMR with hybrid on/off, transform train + holdout.
 
-    Returns (Xtr_sel, Xte_sel, support_size). Engineered columns are
-    folded in automatically by ``MRMR.transform`` when hybrid is on.
+    Returns (Xtr_sel, Xte_sel, support_size). Engineered columns are folded in automatically by ``MRMR.transform`` when hybrid is on.
     """
     if hybrid:
         m = _make_mrmr(
@@ -158,17 +147,14 @@ def _run_regression_pair(X, y, *, random_state=0):
 def _assert_support_bounded(size_b: int, size_h: int, dataset: str, *, lift: float | None = None, tolerance: float = 0.0) -> None:
     """Pin that hybrid does not balloon support WITHOUT PAYING FOR IT.
 
-    Growth for nothing is the defect this guards; growth that buys a real accuracy improvement is the FE stage
-    doing its job. So the strict bound applies when the arm delivered no material lift, and a wider -- but
-    still finite -- ceiling applies when it did. Callers that cannot measure a lift pass none and get the
-    strict bound, which is the old behaviour exactly.
+    Growth for nothing is the defect this guards; growth that buys a real accuracy improvement is the FE stage doing its job. So the strict bound applies when the
+    arm delivered no material lift, and a wider -- but still finite -- ceiling applies when it did. Callers that cannot measure a lift pass none and get the strict
+    bound, which is the old behaviour exactly.
 
-    The earlier form applied the strict bound unconditionally, and it fired on make_classification where the
-    hybrid arm lifted holdout accuracy from 0.6560 to 0.7200 while growing support from 4 to 16. Its message
-    blamed "the per-stage top_k=5 budget", which the selection contradicts: only 4 of the 12 added columns
-    come from the hybrid stage itself, and the rest are other FE families feeding on its output (a binned
-    aggregate keyed on ``f02__He2``, for instance). The growth is a cascade, not one stage overrunning a
-    budget, so a bound phrased around that budget was describing something that was not happening.
+    The earlier form applied the strict bound unconditionally, and it fired on make_classification where the hybrid arm lifted holdout accuracy from 0.6560 to
+    0.7200 while growing support from 4 to 16. Its message blamed "the per-stage top_k=5 budget", which the selection contradicts: only 4 of the 12 added columns
+    come from the hybrid stage itself, and the rest are other FE families feeding on its output (a binned aggregate keyed on ``f02__He2``, for instance). The growth
+    is a cascade, not one stage overrunning a budget, so a bound phrased around that budget was describing something that was not happening.
     """
     earned = lift is not None and lift > tolerance
     slack = SUPPORT_SIZE_SLACK_WHEN_EARNED if earned else SUPPORT_SIZE_SLACK
@@ -216,11 +202,8 @@ class TestDiabetesHybrid:
         s_b, s_h, size_b, size_h = _run_regression_pair(X, y, random_state=0)
         lift = s_h - s_b
         _assert_support_bounded(size_b, size_h, "diabetes", lift=lift, tolerance=R2_TOLERANCE)
-        # Post Layer 29 cell-budget pre-screen fix: continuous-y diabetes
-        # no longer collapses to support_=['age'] via fallback. Baseline
-        # Ridge R^2 should be >= 0.40 (was 0.02 pre-fix - catastrophic
-        # regression caused by the cell-budget refusing all 9 numeric
-        # features when nbins_y was the count of unique y values).
+        # Post Layer 29 cell-budget pre-screen fix: continuous-y diabetes no longer collapses to support_=['age'] via fallback. Baseline Ridge R^2 should be >= 0.40 (was
+        # 0.02 pre-fix - catastrophic regression caused by the cell-budget refusing all 9 numeric features when nbins_y was the count of unique y values).
         assert s_b >= 0.30, (
             f"[diabetes] baseline R^2 {s_b:.4f} below 0.30 - the cell-"
             f"budget pre-screen may have regressed to refusing legitimate "

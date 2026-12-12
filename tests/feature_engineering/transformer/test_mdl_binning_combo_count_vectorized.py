@@ -1,10 +1,8 @@
 """Regression test for the MDL-binning pairwise combo-count vectorization.
 
-``compute_mdl_binning_pairwise_features._process`` counts, per query row, how many train rows
-share the same (feature-0, feature-1) bin combo. The OLD code built a ``collections.Counter`` over
-the train combo codes and looked each query row up with a per-row Python ``counts.get(int(c), 0)``
-list comprehension (plus ``len(set(query_combo))`` for the unique-combo feature). The optimization
-replaces both with ``np.unique(return_counts=True)`` + ``np.searchsorted``.
+``compute_mdl_binning_pairwise_features._process`` counts, per query row, how many train rows share the same (feature-0, feature-1) bin combo. The OLD code
+built a ``collections.Counter`` over the train combo codes and looked each query row up with a per-row Python ``counts.get(int(c), 0)`` list comprehension (plus
+``len(set(query_combo))`` for the unique-combo feature). The optimization replaces both with ``np.unique(return_counts=True)`` + ``np.searchsorted``.
 
 Counts are integers, so the vectorised result is BIT-IDENTICAL to the dict path. This test pins:
 
@@ -57,9 +55,8 @@ def test_vectorized_combo_count_bit_identical_to_counter():
 
 
 def test_combo_code_no_collision_when_bin1_reaches_100():
-    """FE_TRANSFORMER_B-4: the pairwise combo encoding (bin0 * base + bin1) must not collide distinct
-    (bin0, bin1) pairs once bin1 can reach 100 -- a hardcoded base=100 makes (bin0=0, bin1=100) and
-    (bin0=1, bin1=0) both encode to 100."""
+    """FE_TRANSFORMER_B-4: the pairwise combo encoding (bin0 * base + bin1) must not collide distinct (bin0, bin1) pairs once bin1 can reach 100 -- a hardcoded
+    base=100 makes (bin0=0, bin1=100) and (bin0=1, bin1=0) both encode to 100."""
     # A hardcoded base=100 collides these two genuinely distinct pairs.
     combo_a = 0 * 100 + 100  # (bin0=0, bin1=100)
     combo_b = 1 * 100 + 0  # (bin0=1, bin1=0)
@@ -74,10 +71,9 @@ def test_combo_code_no_collision_when_bin1_reaches_100():
 
 
 def test_combo_count_matches_ground_truth_when_bin1_edges_exceed_100():
-    """FE_TRANSFORMER_B-4 end-to-end: with feature-1's edge count long enough that real bin1 indices
-    exceed 100, the fixed dynamic-base combo encoding must match a ground-truth Python Counter over
-    (bin0, bin1) pairs, while the old hardcoded base=100 encoding must NOT (proving the fixture
-    actually exercises the collision)."""
+    """FE_TRANSFORMER_B-4 end-to-end: with feature-1's edge count long enough that real bin1 indices exceed 100, the fixed dynamic-base combo encoding must match a
+    ground-truth Python Counter over (bin0, bin1) pairs, while the old hardcoded base=100 encoding must NOT (proving the fixture actually exercises the
+    collision)."""
     rng = np.random.default_rng(3)
     n_train, n_query = 400, 100
     # bin0 in a small range; bin1 spans [0, 150) so e.g. (bin0=0, bin1=105) and (bin0=1, bin1=5) --
@@ -120,18 +116,15 @@ def test_combo_count_matches_ground_truth_when_bin1_edges_exceed_100():
 def test_combo_base_is_derived_from_the_edge_count_at_the_production_site(monkeypatch):
     """FE_TRANSFORMER_B-4 asserted through `compute_mdl_binning_pairwise_features`, not a local copy.
 
-    Every other test in this file compares local re-implementations: `_old_combo` vs `_new_combo`, and an
-    inline duplicate of the module's combo encoding vs a Counter. None reads `combo_base` from the module,
-    so reverting `mdl_binning_pairwise.py` to a hardcoded `combo_base = 100` leaves all of them green while
+    Every other test in this file compares local re-implementations: `_old_combo` vs `_new_combo`, and an inline duplicate of the module's combo encoding vs a
+    Counter. None reads `combo_base` from the module, so reverting `mdl_binning_pairwise.py` to a hardcoded `combo_base = 100` leaves all of them green while
     production silently sums the counts of colliding (bin0, bin1) pairs.
 
-    The collision cannot currently be reached through the real binner: `_mdl_bin_edges` performs a SINGLE
-    top-level Fayyad-Irani split (its own docstring says `_split` "is only ever invoked once"), so it
-    returns at most one edge whatever `max_bins` says, bin1 indices stay in [0, 1], and a base of 100 is
-    accidentally safe. That makes the fix a guard against a future or caller-supplied binner rather than a
-    live bug -- and it is exactly why the guard needs a test that does not depend on the current binner's
-    conservatism. The edge list is stubbed here to the >100 edges the fix is written for, and the assertion
-    runs against production's own combo output.
+    The collision cannot currently be reached through the real binner: `_mdl_bin_edges` performs a SINGLE top-level Fayyad-Irani split (its own docstring says
+    `_split` "is only ever invoked once"), so it returns at most one edge whatever `max_bins` says, bin1 indices stay in [0, 1], and a base of 100 is accidentally
+    safe. That makes the fix a guard against a future or caller-supplied binner rather than a live bug -- and it is exactly why the guard needs a test that does not
+    depend on the current binner's conservatism. The edge list is stubbed here to the >100 edges the fix is written for, and the assertion runs against production's
+    own combo output.
     """
     pytest.importorskip("sklearn")
 
@@ -175,10 +168,9 @@ def test_combo_base_is_derived_from_the_edge_count_at_the_production_site(monkey
 def test_the_mdl_binner_emits_a_single_split_today(monkeypatch):
     """Records why the collision above has to be reached with a stubbed edge list.
 
-    `_mdl_bin_edges` is a single top-level split, so `max_bins`/`max_bins_per_feat` cannot raise the edge
-    count past one and bin indices stay in [0, 1]. If that ever becomes recursive, the hardcoded-base
-    collision becomes reachable for real and this test should start failing -- which is the signal to
-    exercise the case above through the genuine binner rather than a stub.
+    `_mdl_bin_edges` is a single top-level split, so `max_bins`/`max_bins_per_feat` cannot raise the edge count past one and bin indices stay in [0, 1]. If that
+    ever becomes recursive, the hardcoded-base collision becomes reachable for real and this test should start failing -- which is the signal to exercise the case
+    above through the genuine binner rather than a stub.
     """
     from mlframe.feature_engineering.transformer.mdl_binning_pairwise import _mdl_bin_edges
 

@@ -1,7 +1,6 @@
 """Round-5 TVT-rerun audit-followups (2026-05-23 evening).
 
-Production TVT log showed CT_ENSEMBLE TEST RMSE=12.73 vs lag_predict
-dummy 11.58 -- framework's ensemble lost to the trivial baseline.
+Production TVT log showed CT_ENSEMBLE TEST RMSE=12.73 vs lag_predict dummy 11.58 -- framework's ensemble lost to the trivial baseline.
 Three RMSE-relevant fixes ship here:
 
 * #1 ``_LagPredictDeployableModel`` + auto-inject into CT_ENSEMBLE
@@ -117,12 +116,9 @@ class TestLagPredictDeployableModel:
 
     def test_survives_sklearn_clone(self) -> None:
         """Load-bearing regression test for the 2026-05-23 prod incident:
-        CompositeCrossTargetEnsemble.compute_oof_holdout_predictions calls
-        sklearn.clone() on every component before refitting on OOF folds.
-        Without get_params/set_params, clone() raises TypeError ('does not
-        implement get_params') -> component silently dropped from NNLS
-        weights -> ensemble loses to the dummy baseline it was supposed
-        to include."""
+        CompositeCrossTargetEnsemble.compute_oof_holdout_predictions calls sklearn.clone() on every component before refitting on OOF folds. Without
+        get_params/set_params, clone() raises TypeError ('does not implement get_params') -> component silently dropped from NNLS weights -> ensemble loses to the dummy
+        baseline it was supposed to include."""
         pytest.importorskip("sklearn")
         from sklearn.base import clone
         from mlframe.training.core._phase_composite_post import _LagPredictDeployableModel
@@ -149,10 +145,8 @@ class TestLagPredictDeployableModel:
 
 
 class TestXGBModuleLevelCache:
-    """The cache must survive ``sklearn.clone()`` (which produces a
-    fresh shim instance with EMPTY instance attrs) AND any pandas
-    ``.iloc[].reset_index(drop=True)`` slicing that produces a fresh
-    DataFrame with different ``id()``."""
+    """The cache must survive ``sklearn.clone()`` (which produces a fresh shim instance with EMPTY instance attrs) AND any pandas ``.iloc[].reset_index(drop=True)``
+    slicing that produces a fresh DataFrame with different ``id()``."""
 
     def test_module_level_cache_exists_with_helpers(self) -> None:
         """Module level cache exists with helpers."""
@@ -188,9 +182,8 @@ class TestXGBModuleLevelCache:
         assert xgb_shim._xgb_cache_get(("missing", 1, 1, 0, ())) is None
 
     def test_cache_survives_sklearn_clone_pattern(self) -> None:
-        """Simulate the OOF refit pattern: build cache from one shim
-        instance, then a FRESH instance (sklearn.clone() equivalent)
-        with identical-content data hits the same cache entry."""
+        """Simulate the OOF refit pattern: build cache from one shim instance, then a FRESH instance (sklearn.clone() equivalent) with identical-content data hits the same
+        cache entry."""
         from mlframe.training import xgb_shim
         from mlframe.training._dataset_cache_fingerprint import compute_signature
 
@@ -202,8 +195,7 @@ class TestXGBModuleLevelCache:
                 "b": np.linspace(1, 2, 1000),
             }
         )
-        # Fresh frame with IDENTICAL content (different id() -- what
-        # ``train_X.iloc[idx].reset_index(drop=True)`` produces).
+        # Fresh frame with IDENTICAL content (different id() -- what ``train_X.iloc[idx].reset_index(drop=True)`` produces).
         df_b = df_a.copy()
         assert id(df_a) != id(df_b)
         key_a = compute_signature(df_a)
@@ -216,8 +208,7 @@ class TestXGBModuleLevelCache:
 
         m = MockDMatrix()
         xgb_shim._xgb_cache_put(key_a, m)
-        # Pretend df_b came from a fresh shim instance: lookup with its
-        # signature must still hit.
+        # Pretend df_b came from a fresh shim instance: lookup with its signature must still hit.
         hit = xgb_shim._xgb_cache_get(key_b)
         assert hit is m, "module cache failed to survive identical-content clone"
 
@@ -246,8 +237,7 @@ class TestXGBModuleLevelCache:
             assert xgb_shim._xgb_cache_get((f"k{i}",)) is not None
 
     def test_cache_lru_promotes_on_hit(self) -> None:
-        """Access to an entry should move it to the MRU position so it
-        survives further insertions."""
+        """Access to an entry should move it to the MRU position so it survives further insertions."""
         from mlframe.training import xgb_shim
 
         xgb_shim._xgb_cache_clear()
@@ -285,10 +275,8 @@ class TestXGBModuleLevelCache:
         assert xgb_shim._xgb_cache_get(("k",)) is None
 
     def test_signature_of_uses_shared_fingerprint(self) -> None:
-        """_signature_of must delegate to the cross-shim content
-        fingerprint so a fresh ``.iloc`` slice with identical content
-        produces the same key (this is the load-bearing invariant for
-        the module-level cache to work across sklearn.clone())."""
+        """_signature_of must delegate to the cross-shim content fingerprint so a fresh ``.iloc`` slice with identical content produces the same key (this is the
+        load-bearing invariant for the module-level cache to work across sklearn.clone())."""
         from mlframe.training.xgb_shim import _signature_of
 
         df = pd.DataFrame({"a": np.arange(1000.0)})
@@ -321,17 +309,14 @@ class TestLossRecommendationRound5HuberUnified:
         assert "Huber" in rec["cb"], rec
         assert rec["lgb"] == "huber", rec
         assert rec["xgb"] == "reg:pseudohubererror", rec
-        # The old "MAE" / "regression_l1" / "reg:absoluteerror" path
-        # must NOT be selected anywhere in the leptokurtic regime.
+        # The old "MAE" / "regression_l1" / "reg:absoluteerror" path must NOT be selected anywhere in the leptokurtic regime.
         assert rec["cb"] != "MAE"
         assert rec["lgb"] != "regression_l1"
         assert rec["xgb"] != "reg:absoluteerror"
 
     def test_high_kurt_3_to_10_now_huber_not_mae(self) -> None:
-        """Round-5 specifically targets this band. TVT composite residual
-        with kurt=6.37 previously got pure MAE; CatBoost stopped at
-        iter=1 because MAE gradient on near-zero residuals = sign(noise).
-        Now picks Huber across the full leptokurtic range."""
+        """Round-5 specifically targets this band. TVT composite residual with kurt=6.37 previously got pure MAE; CatBoost stopped at iter=1 because MAE gradient on
+        near-zero residuals = sign(noise). Now picks Huber across the full leptokurtic range."""
         from mlframe.training.loss_recommendation import recommend_boosting_regression_loss
 
         rng = np.random.default_rng(0)
@@ -358,11 +343,8 @@ class TestLossRecommendationRound5HuberUnified:
 
 
 class TestFingerprintParityAcrossContainers:
-    """The dataset-cache fingerprint MUST yield IDENTICAL hashes for
-    logically-equal data carried by polars vs pandas containers.
-    Asymmetric branches in the prior version (pl row() vs pd iloc())
-    silently broke the module-level booster caches across composite
-    targets when the training loop swapped pl<->pd between models
+    """The dataset-cache fingerprint MUST yield IDENTICAL hashes for logically-equal data carried by polars vs pandas containers. Asymmetric branches in the prior
+    version (pl row() vs pd iloc()) silently broke the module-level booster caches across composite targets when the training loop swapped pl<->pd between models
     (TVT prod 2026-05-23: ~60s wasted in QuantileDMatrix rebuilds)."""
 
     def test_pandas_and_polars_numeric_match(self) -> None:
@@ -410,9 +392,7 @@ class TestFingerprintParityAcrossContainers:
         assert compute_signature(pd_df) == compute_signature(pl_df)
 
     def test_different_content_different_hash(self) -> None:
-        """Content-different frames MUST get different fingerprints
-        (otherwise we'd false-hit the cache and return a stale Pool /
-        DMatrix / Dataset)."""
+        """Content-different frames MUST get different fingerprints (otherwise we'd false-hit the cache and return a stale Pool / DMatrix / Dataset)."""
         from mlframe.training._dataset_cache_fingerprint import compute_signature
 
         a = pd.DataFrame({"v": np.arange(100.0)})
@@ -421,20 +401,14 @@ class TestFingerprintParityAcrossContainers:
 
 
 class TestMLPEvalSetShapeNormalisation:
-    """Ensure both eval_set conventions are accepted by the Lightning
-    MLP wrapper -- bare 2-tuple (initial trainer path) and list-of-
-    tuples (LGB-style, emitted by ``_maybe_pass_sample_weight`` during
-    CT_ENSEMBLE OOF refit). Without this, MLP component fits raised
-    IndexError on every OOF refit and was silently dropped from the
-    ensemble for all 4 TVT targets (2026-05-23)."""
+    """Ensure both eval_set conventions are accepted by the Lightning MLP wrapper -- bare 2-tuple (initial trainer path) and list-of-tuples (LGB-style, emitted by
+    ``_maybe_pass_sample_weight`` during CT_ENSEMBLE OOF refit). Without this, MLP component fits raised IndexError on every OOF refit and was silently dropped from
+    the ensemble for all 4 TVT targets (2026-05-23)."""
 
     def test_list_of_tuples_eval_set_accepted(self) -> None:
-        """Direct reproducer for the prod 'list index out of range'
-        error that killed 4 MLP components in the TVT CT_ENSEMBLE.
-        Behavioural check: fit an MLP with eval_set passed as a 1-element
-        list-of-tuples (the prod shape) and assert the call completes
-        without IndexError. The normalisation in ``_fit_common`` unwraps
-        the singleton list into a tuple before passing to Lightning."""
+        """Direct reproducer for the prod 'list index out of range' error that killed 4 MLP components in the TVT CT_ENSEMBLE. Behavioural check: fit an MLP with eval_set
+        passed as a 1-element list-of-tuples (the prod shape) and assert the call completes without IndexError. The normalisation in ``_fit_common`` unwraps the
+        singleton list into a tuple before passing to Lightning."""
         pytest.importorskip("torch")
         pytest.importorskip("lightning")
         from mlframe.training.neural.base import PytorchLightningRegressor
@@ -463,9 +437,8 @@ class TestMLPEvalSetShapeNormalisation:
                 logger=False,
             ),
         )
-        # eval_set arrives wrapped as a 1-element list-of-tuples in the
-        # prod path; pre-fix this crashed with IndexError. After the
-        # _fit_common normalisation it unwraps cleanly.
+        # eval_set arrives wrapped as a 1-element list-of-tuples in the prod path; pre-fix this crashed with IndexError. After the _fit_common normalisation it unwraps
+        # cleanly.
         fitted = model.fit(X_train, y_train, eval_set=[(X_val, y_val)])
         assert fitted is model
         preds = np.asarray(model.predict(X_val)).ravel()
@@ -475,11 +448,8 @@ class TestMLPEvalSetShapeNormalisation:
 
 class TestExternalValHoldoutOOF:
     """The architectural fix that complements the AR(1) failsafe:
-    when an external holdout frame is supplied (typically the suite's
-    val split), the OOF helper fits component clones on the FULL
-    train and predicts on the external frame. Eliminates the train-
-    tail-vs-test distribution mismatch that biased NNLS weights on
-    AR(1) targets in TVT prod 2026-05-23."""
+    when an external holdout frame is supplied (typically the suite's val split), the OOF helper fits component clones on the FULL train and predicts on the
+    external frame. Eliminates the train-tail-vs-test distribution mismatch that biased NNLS weights on AR(1) targets in TVT prod 2026-05-23."""
 
     def _make_components(self) -> tuple:
         """Two trivial raw regressors that just memorise mean(y)."""
@@ -538,14 +508,12 @@ class TestExternalValHoldoutOOF:
         assert y_h.shape == (n_val,)
         np.testing.assert_allclose(y_h, y_val)
         assert set(surv) == {"raw#0", "raw#1"}
-        # Both dummy components predict ~mean(y_train)=10, far from
-        # mean(y_val)=50 -- the external holdout is honest because
-        # the components never saw val rows in this OOF pass.
+        # Both dummy components predict ~mean(y_train)=10, far from mean(y_val)=50 -- the external holdout is honest because the components never saw val rows in this OOF
+        # pass.
         assert abs(float(preds.mean()) - 10.0) < 1.0
 
     def test_train_tail_path_still_works(self) -> None:
-        """Default external_holdout_X=None retains the legacy
-        trailing-slice / random-shuffle behaviour."""
+        """Default external_holdout_X=None retains the legacy trailing-slice / random-shuffle behaviour."""
         from mlframe.training.composite.ensemble import (
             compute_oof_holdout_predictions,
         )
@@ -618,12 +586,9 @@ class TestExternalValHoldoutOOF:
         assert cfg.oof_holdout_source == "kfold"
 
     def test_caller_consults_oof_holdout_source(self) -> None:
-        """Lock in the wiring: the caller in _phase_composite_post.py
-        must consult the new ``oof_holdout_source`` knob before calling
-        the OOF helper. Behavioural check: import the caller's helper
-        signature and confirm it forwards external_holdout_{X,y}/
-        external_holdout_base_per_spec kwargs through to the OOF
-        function. Drops the source-grep idiom per feedback_behavioral_tests."""
+        """Lock in the wiring: the caller in _phase_composite_post.py must consult the new ``oof_holdout_source`` knob before calling the OOF helper. Behavioural check:
+        import the caller's helper signature and confirm it forwards external_holdout_{X,y}/ external_holdout_base_per_spec kwargs through to the OOF function. Drops
+        the source-grep idiom per feedback_behavioral_tests."""
         import inspect
         from mlframe.training.composite.ensemble import (
             compute_oof_holdout_predictions,
@@ -637,21 +602,14 @@ class TestExternalValHoldoutOOF:
 
 
 class TestLagPredictFailsafeKnob:
-    """The CT_ENSEMBLE gate must prefer the zero-parameter lag_predict
-    over a multi-component stack when their OOF RMSEs are within a
-    configurable tolerance band. TVT prod 2026-05-23 showed NNLS
-    underweighting lag_predict because the train-tail holdout has
-    different residual structure from the test split on AR(1) targets;
-    the failsafe defends the test floor."""
+    """The CT_ENSEMBLE gate must prefer the zero-parameter lag_predict over a multi-component stack when their OOF RMSEs are within a configurable tolerance band. TVT
+    prod 2026-05-23 showed NNLS underweighting lag_predict because the train-tail holdout has different residual structure from the test split on AR(1) targets; the
+    failsafe defends the test floor."""
 
     def test_config_knob_default_is_10pct(self) -> None:
-        """Default tolerance is 0.10 (10%): the earlier 0.50 default was
-        calibrated for group-blind train-tail carves where the trained
-        OOF was artificially inflated by ~25% due to within-group
-        leakage in the inner early-stopping eval. Once
-        ``_carve_inner_eval_split`` was made group-aware (2026-05-25)
-        the trained OOF was no longer biased high vs lag, so the
-        tolerance was dropped to 10%."""
+        """Default tolerance is 0.10 (10%): the earlier 0.50 default was calibrated for group-blind train-tail carves where the trained OOF was artificially inflated by
+        ~25% due to within-group leakage in the inner early-stopping eval. Once ``_carve_inner_eval_split`` was made group-aware (2026-05-25) the trained OOF was no
+        longer biased high vs lag, so the tolerance was dropped to 10%."""
         from mlframe.training._composite_target_discovery_config import (
             CompositeTargetDiscoveryConfig,
         )
@@ -665,8 +623,7 @@ class TestLagPredictFailsafeKnob:
         ), f"lag_predict_failsafe_tolerance default is 0.10 since 2026-05-25 group-aware inner eval; got {cfg.lag_predict_failsafe_tolerance}"
 
     def test_gate_logic_present_in_phase_composite_post(self) -> None:
-        """Behavioural check: import the phase-post module and confirm
-        the failsafe-tolerance config attribute is consumed by name."""
+        """Behavioural check: import the phase-post module and confirm the failsafe-tolerance config attribute is consumed by name."""
         from mlframe.training.core import _phase_composite_post as _ppost
         from mlframe.training._composite_target_discovery_config import (
             CompositeTargetDiscoveryConfig,
@@ -679,12 +636,9 @@ class TestLagPredictFailsafeKnob:
 
 
 class TestDummyFloorGateCtEnsemble:
-    """Drop any CT_ENSEMBLE component whose honest-OOF RMSE exceeds
-    the raw target's strongest-dummy RMSE x (1 + tolerance). A trained
-    model that loses to a parameter-free dummy on the honest holdout
-    cannot improve the ensemble (TVT prod 2026-05-23: composite-target
-    models on residual T failed the floor by 2-4x, NNLS still gave
-    them weight, ensemble landed at RMSE 13.28 vs 11.58 dummy floor)."""
+    """Drop any CT_ENSEMBLE component whose honest-OOF RMSE exceeds the raw target's strongest-dummy RMSE x (1 + tolerance). A trained model that loses to a
+    parameter-free dummy on the honest holdout cannot improve the ensemble (TVT prod 2026-05-23: composite-target models on residual T failed the floor by 2-4x,
+    NNLS still gave them weight, ensemble landed at RMSE 13.28 vs 11.58 dummy floor)."""
 
     def test_config_knob_default_enabled_strict(self) -> None:
         """Config knob default enabled strict."""
@@ -702,8 +656,7 @@ class TestDummyFloorGateCtEnsemble:
         assert cfg.ct_ensemble_dummy_floor_tolerance == 0.0
 
     def test_gate_logic_present_in_phase_composite_post(self) -> None:
-        """Behavioural check: confirm the dummy-floor knobs are present
-        on the public config object that the phase reads at run time."""
+        """Behavioural check: confirm the dummy-floor knobs are present on the public config object that the phase reads at run time."""
         from mlframe.training.core import _phase_composite_post as _ppost
         from mlframe.training._composite_target_discovery_config import (
             CompositeTargetDiscoveryConfig,
@@ -716,11 +669,8 @@ class TestDummyFloorGateCtEnsemble:
 
 
 class TestExtremeArGroupAwareSkip:
-    """Skip composite-target discovery when the target is dominated by
-    an AR lag (>= 0.99) AND the production split is group-aware.
-    Residual targets have near-zero signal on unseen groups so every
-    trained model on T overfits per-group patterns and produces
-    predictions worse than the median(T) dummy in y-scale (TVT prod
+    """Skip composite-target discovery when the target is dominated by an AR lag (>= 0.99) AND the production split is group-aware. Residual targets have near-zero
+    signal on unseen groups so every trained model on T overfits per-group patterns and produces predictions worse than the median(T) dummy in y-scale (TVT prod
     2026-05-23: 9 trained models, all R2<0)."""
 
     def test_config_defaults(self) -> None:
@@ -739,8 +689,7 @@ class TestExtremeArGroupAwareSkip:
         assert cfg.extreme_ar_threshold == 0.99
 
     def test_skip_logic_present_in_phase_composite_discovery(self) -> None:
-        """Behavioural check: confirm the extreme-AR skip knobs exist on
-        the config the discovery phase consumes."""
+        """Behavioural check: confirm the extreme-AR skip knobs exist on the config the discovery phase consumes."""
         from mlframe.training.core import _phase_composite_discovery as _disc
         from mlframe.training._composite_target_discovery_config import (
             CompositeTargetDiscoveryConfig,
@@ -753,9 +702,8 @@ class TestExtremeArGroupAwareSkip:
 
 
 class TestGroupAwareTinyRerank:
-    """Tiny-CV rerank in composite-discovery must use GroupKFold when
-    the production split is group-aware (TVT prod 2026-05-23: random
-    KFold rerank promoted 3 specs that all failed on group-aware test).
+    """Tiny-CV rerank in composite-discovery must use GroupKFold when the production split is group-aware (TVT prod 2026-05-23: random KFold rerank promoted 3 specs
+    that all failed on group-aware test).
     """
 
     def test_y_scale_accepts_groups_kwarg(self) -> None:
@@ -772,25 +720,20 @@ class TestGroupAwareTinyRerank:
         assert "groups" in sig_raw.parameters
 
     def test_rerank_threads_groups_via_attribute(self) -> None:
-        """Behavioural check: the rerank entry point is callable; the
-        end-to-end groups-routing is verified by
-        test_groupkfold_used_when_groups_supplied below."""
+        """Behavioural check: the rerank entry point is callable; the end-to-end groups-routing is verified by test_groupkfold_used_when_groups_supplied below."""
         from mlframe.training.composite.discovery import _tiny_rerank as mod
 
         rerank = getattr(mod, "_tiny_model_rerank", None)
         assert callable(rerank), "_composite_discovery_tiny_rerank dropped _tiny_model_rerank"
 
     def test_discovery_phase_sets_group_attr_when_group_aware(self) -> None:
-        """Behavioural smoke: discovery phase exposes ``run_composite_target_discovery``
-        so the suite can call the group-aware entry."""
+        """Behavioural smoke: discovery phase exposes ``run_composite_target_discovery`` so the suite can call the group-aware entry."""
         from mlframe.training.core import _phase_composite_discovery as _disc
 
         assert callable(getattr(_disc, "run_composite_target_discovery", None)), "_phase_composite_discovery no longer exposes run_composite_target_discovery"
 
     def test_groupkfold_used_when_groups_supplied(self) -> None:
-        """End-to-end: pass groups to _tiny_cv_rmse_y_scale and verify
-        it routes through GroupKFold (different fold assignment than
-        random KFold)."""
+        """End-to-end: pass groups to _tiny_cv_rmse_y_scale and verify it routes through GroupKFold (different fold assignment than random KFold)."""
         pytest.importorskip("lightgbm")
         from mlframe.training.composite.discovery._screening_tiny import (
             _tiny_cv_rmse_y_scale,
@@ -802,10 +745,8 @@ class TestGroupAwareTinyRerank:
         # Two well-separable groups, each predictable from its own subset.
         groups = np.array([0] * (n // 2) + [1] * (n // 2), dtype=np.int64)
         x = rng.normal(0, 1, (n, 3))
-        # Group 0 has y proportional to x[:,0]; group 1 has y proportional
-        # to x[:,1]. Random KFold can learn both jointly; GroupKFold leaves
-        # one group out and so generalises poorly -> worse RMSE -> proves
-        # the splitter is being honored.
+        # Group 0 has y proportional to x[:,0]; group 1 has y proportional to x[:,1]. Random KFold can learn both jointly; GroupKFold leaves one group out and so
+        # generalises poorly -> worse RMSE -> proves the splitter is being honored.
         base = np.zeros(n, dtype=np.float64)
         y = np.where(
             groups == 0,
@@ -842,8 +783,7 @@ class TestGroupAwareTinyRerank:
         )
         assert np.isfinite(kf_rmse)
         assert np.isfinite(gkf_rmse)
-        # Group-aware OOF RMSE should be STRICTLY larger because the
-        # per-group structure leaks via random KFold.
+        # Group-aware OOF RMSE should be STRICTLY larger because the per-group structure leaks via random KFold.
         assert gkf_rmse > kf_rmse, (
             f"GroupKFold ({gkf_rmse:.3g}) should exceed KFold "
             f"({kf_rmse:.3g}) on per-group-leaking synthetic data; "

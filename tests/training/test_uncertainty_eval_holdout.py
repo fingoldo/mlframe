@@ -1,8 +1,7 @@
 """Unit + e2e tests for TTA uncertainty evaluation (Workstream B).
 
-``evaluate_tta_quality`` assesses TTA predictive uncertainty on a held-out (X, y); it is also wired into
-the suite (``behavior_config.uncertainty_eval=True``) to stamp test-split TTA quality into
-``metadata["uncertainty_eval"]`` after each regression model trains (e2e test below).
+``evaluate_tta_quality`` assesses TTA predictive uncertainty on a held-out (X, y); it is also wired into the suite (``behavior_config.uncertainty_eval=True``)
+to stamp test-split TTA quality into ``metadata["uncertainty_eval"]`` after each regression model trains (e2e test below).
 """
 
 from __future__ import annotations

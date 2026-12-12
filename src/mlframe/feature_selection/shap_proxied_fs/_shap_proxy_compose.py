@@ -5,9 +5,8 @@ A) ``proposal_generator``: run the cheap proxy (no honest re-validation) to emit
    wrapper, ...). "SHAP proposes, honest retraining disposes" - turns blind search into guided search.
 
 B) ``per_fold_stability_select``: run ShapProxiedFS once per outer CV fold and aggregate how often
-   each feature survives. The frequency table is a Boruta-like confidence signal; a majority vote
-   yields a final subset robust to any single fold's winner's-curse. Each fold's measured proxy
-   fidelity (trust Spearman) weights its vote.
+   each feature survives. The frequency table is a Boruta-like confidence signal; a majority vote yields a final subset robust to any single fold's winner's-curse.
+   Each fold's measured proxy fidelity (trust Spearman) weights its vote.
 
 Both are thin orchestration over the existing selector - self-contained (no training-suite coupling).
 """
@@ -25,9 +24,8 @@ import pandas as pd
 def proposal_generator(
     X: pd.DataFrame | np.ndarray, y: np.ndarray | pd.Series, *, classification: bool = True, optimizer: str = "genetic", top_n: int = 30, **shap_kwargs
 ) -> list[tuple[float, tuple[Any, ...]]]:
-    """Return up to ``top_n`` ``(proxy_loss, feature_names)`` candidate subsets from the cheap proxy
-    (honest re-validation / trust guard / ablation all disabled for speed). Use as seeds for an
-    honest wrapper search."""
+    """Return up to ``top_n`` ``(proxy_loss, feature_names)`` candidate subsets from the cheap proxy (honest re-validation / trust guard / ablation all disabled for
+    speed). Use as seeds for an honest wrapper search."""
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     sel = ShapProxiedFS(

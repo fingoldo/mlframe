@@ -1,14 +1,11 @@
 """The correspondence-analysis residual must not be shrunk by a pad on a quadratically small denominator.
 
-`S = (P - expected) / sqrt(expected + 1e-12)` where `expected = r @ c` is a product of two marginal
-PROBABILITIES, so it is quadratically small for a rare-by-rare pair: two categories each at 1e-6 of the
-rows give an expected of 1e-12, the same order as the pad. Measured on a cell occurring three times as
-often as independence predicts, the pad shrinks the standardised residual by 29.3% at marginals of 1e-6 and
-by 90.0% at 1e-7 -- and a large residual in a rare cell is precisely what correspondence analysis exists to
-surface, so this is damping the signal rather than the noise.
+`S = (P - expected) / sqrt(expected + 1e-12)` where `expected = r @ c` is a product of two marginal PROBABILITIES, so it is quadratically small for a
+rare-by-rare pair: two categories each at 1e-6 of the rows give an expected of 1e-12, the same order as the pad. Measured on a cell occurring three times as
+often as independence predicts, the pad shrinks the standardised residual by 29.3% at marginals of 1e-6 and by 90.0% at 1e-7 -- and a large residual in a rare
+cell is precisely what correspondence analysis exists to surface, so this is damping the signal rather than the noise.
 
-A zero here means an empty row or column, where `P` is zero too and the residual is genuinely zero. The
-mask says that; the pad approximated it.
+A zero here means an empty row or column, where `P` is zero too and the residual is genuinely zero. The mask says that; the pad approximated it.
 """
 
 from __future__ import annotations

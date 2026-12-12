@@ -9,11 +9,9 @@ import pandas as pd
 import pytest
 
 # ---------------------------------------------------------------------------
-# CORE_CLASS-1 (P0): store_params_in_object's postfix default changed upstream
-# (pyutilz) from "" to "_param_"; the MRMR __init__ call site never pinned it
-# explicitly, so every ctor param landed on self.<name>_param_ instead of
-# self.<name>, breaking every getattr(self, "<name>", default) read in the
-# class plus get_params()/set_params()/clone() and .fit() itself.
+# CORE_CLASS-1 (P0): store_params_in_object's postfix default changed upstream (pyutilz) from "" to "_param_"; the MRMR __init__ call site never pinned it
+# explicitly, so every ctor param landed on self.<name>_param_ instead of self.<name>, breaking every getattr(self, "<name>", default) read in the class plus
+# get_params()/set_params()/clone() and .fit() itself.
 # ---------------------------------------------------------------------------
 
 
@@ -30,9 +28,8 @@ def test_regression_mrmr_ctor_params_land_on_bare_attribute_names():
 
 
 def test_regression_mrmr_fit_does_not_crash_on_construction():
-    """Pre-fix: MRMR().fit(X, y) raised AttributeError inside get_params()/internal getattr reads
-    before any real feature-selection logic ran, because every self.<name> read a missing attribute.
-    Post-fix: a plain small fit completes.
+    """Pre-fix: MRMR().fit(X, y) raised AttributeError inside get_params()/internal getattr reads before any real feature-selection logic ran, because every
+    self.<name> read a missing attribute. Post-fix: a plain small fit completes.
     """
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -49,22 +46,18 @@ def test_regression_mrmr_fit_does_not_crash_on_construction():
 
 
 # ---------------------------------------------------------------------------
-# FE_STEP_B-1 (P0): the FE-escalation and C2 additive-fusion materialize blocks
-# in _step_score.py preallocated their output-codes buffer at the raw (narrow)
-# quantization_dtype and assigned discretize_array's auto-widened return value
-# into it, silently downcasting back and wrapping bin codes negative for
-# quantization_nbins > 127 under quantization_dtype=int8. Same bug class
-# already fixed for the unary/binary materialize block two screens up via
-# _safe_code_dtype, now applied to the two remaining call sites.
+# FE_STEP_B-1 (P0): the FE-escalation and C2 additive-fusion materialize blocks in _step_score.py preallocated their output-codes buffer at the raw (narrow)
+# quantization_dtype and assigned discretize_array's auto-widened return value into it, silently downcasting back and wrapping bin codes negative for
+# quantization_nbins > 127 under quantization_dtype=int8. Same bug class already fixed for the unary/binary materialize block two screens up via _safe_code_dtype,
+# now applied to the two remaining call sites.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_mrmr_set_params_invalidates_stale_nested_config():
-    """Pre-fix: MRMR(fast_search_config=FastSearchConfig(fe_fast_search=True)).set_params(fe_fast_search=False)
-    left get_params()['fast_search_config'] unchanged (still True), so clone() re-applied it and silently
-    reverted fe_fast_search back to True -- sklearn's clone() sanity check then raised RuntimeError.
-    Post-fix: set_params() drops (nulls) any nested config whose recorded fields disagree with the flat
-    attr just set, so get_params() stays self-consistent and clone() reproduces the post-set_params state.
+    """Pre-fix: MRMR(fast_search_config=FastSearchConfig(fe_fast_search=True)).set_params(fe_fast_search=False) left get_params()['fast_search_config'] unchanged
+    (still True), so clone() re-applied it and silently reverted fe_fast_search back to True -- sklearn's clone() sanity check then raised RuntimeError. Post-fix:
+    set_params() drops (nulls) any nested config whose recorded fields disagree with the flat attr just set, so get_params() stays self-consistent and clone()
+    reproduces the post-set_params state.
     """
     from sklearn.base import clone
 
@@ -83,14 +76,12 @@ def test_regression_mrmr_set_params_invalidates_stale_nested_config():
 
 
 def test_regression_core_class_4_dormant_toggle_restore_mechanism():
-    """CORE_CLASS-4 (P2): ``_restore_toggles_snapshot_and_raise`` in ``_mrmr_class.py`` unpacked all 9
-    snapshotted MI-correction thread-locals but only restored 5 (SU/JMIM/BUR/Miller-Madow/Chao-Shen), leaving
-    relaxmrmr_alpha/pid_synergy_bonus/cmi_perm_stop/cpt_test dead-stored. Currently dormant in production
-    (those 4 are only ever activated AFTER both existing call sites of this helper, so nothing clobbers them
-    before a raise today) -- this test instead pins the RESTORE MECHANISM itself directly against the real
-    getter/setter pairs, since the closure is not independently callable. It would have caught a real
-    tuple-unpacking mistake made while writing the fix (set_cmi_perm_stop/set_cpt_test take 3/2 positional
-    args each, not the raw 3-/2-tuple `get_cmi_perm_stop()`/`get_cpt_test()` return).
+    """CORE_CLASS-4 (P2): ``_restore_toggles_snapshot_and_raise`` in ``_mrmr_class.py`` unpacked all 9 snapshotted MI-correction thread-locals but only restored 5
+    (SU/JMIM/BUR/Miller-Madow/Chao-Shen), leaving relaxmrmr_alpha/pid_synergy_bonus/cmi_perm_stop/cpt_test dead-stored. Currently dormant in production (those 4 are
+    only ever activated AFTER both existing call sites of this helper, so nothing clobbers them before a raise today) -- this test instead pins the RESTORE
+    MECHANISM itself directly against the real getter/setter pairs, since the closure is not independently callable. It would have caught a real tuple-unpacking
+    mistake made while writing the fix (set_cmi_perm_stop/set_cpt_test take 3/2 positional args each, not the raw 3-/2-tuple `get_cmi_perm_stop()`/`get_cpt_test()`
+    return).
     """
     from mlframe.feature_selection.filters.info_theory import (
         get_cmi_perm_stop,
@@ -131,19 +122,15 @@ def test_regression_core_class_4_dormant_toggle_restore_mechanism():
 
 
 # ---------------------------------------------------------------------------
-# FIT_IMPL_A-1 (P1): the large-n regression adaptive-quantization gate
-# (adaptive_nbins_large_n_reg) permanently overwrote self.binning_scheme /
-# self.quantization_nbins in place with no restore, breaking clone()/
-# get_params() and permanently freezing a config on any subsequent .fit()
-# on the same instance. Uses adaptive_nbins_large_n_reg_threshold to trigger
-# the gate cheaply (no need for a real 50k+/60s fit).
+# FIT_IMPL_A-1 (P1): the large-n regression adaptive-quantization gate (adaptive_nbins_large_n_reg) permanently overwrote self.binning_scheme /
+# self.quantization_nbins in place with no restore, breaking clone()/ get_params() and permanently freezing a config on any subsequent .fit() on the same
+# instance. Uses adaptive_nbins_large_n_reg_threshold to trigger the gate cheaply (no need for a real 50k+/60s fit).
 # ---------------------------------------------------------------------------
 
 
 def test_regression_pgn_cap_reapplied_after_late_retention_passes(monkeypatch):
-    """Pre-fix: monkeypatching retain_usable_raw_columns to return 50 extra raw names on a p=60/n=50 fit
-    (ceiling=max(20,60//3)=20) yielded n_features_=51, blowing through the ceiling by 31 features.
-    Post-fix: the cap is re-applied after the late retention passes, capping the same scenario at exactly 20.
+    """Pre-fix: monkeypatching retain_usable_raw_columns to return 50 extra raw names on a p=60/n=50 fit (ceiling=max(20,60//3)=20) yielded n_features_=51, blowing
+    through the ceiling by 31 features. Post-fix: the cap is re-applied after the late retention passes, capping the same scenario at exactly 20.
     """
     import mlframe.feature_selection.filters._fe_pure_form_retention as rfmod
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -172,18 +159,15 @@ def test_regression_pgn_cap_reapplied_after_late_retention_passes(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# FIT_IMPL_B-3 (P1): three post-selection rescue gates (hinge, raw floor-drop,
-# cat-FE floor-drop protection) built their held-out validation split via the
-# identical deterministic, UNSHUFFLED (idx % 3) == 0 stride -- not an honest
-# i.i.d. holdout on time/group/label-sorted input. Fixed via a seeded
+# FIT_IMPL_B-3 (P1): three post-selection rescue gates (hinge, raw floor-drop, cat-FE floor-drop protection) built their held-out validation split via the
+# identical deterministic, UNSHUFFLED (idx % 3) == 0 stride -- not an honest i.i.d. holdout on time/group/label-sorted input. Fixed via a seeded
 # shuffle-then-stride, mirroring the exact formula now used at all 3 sites.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_rescue_gate_split_is_shuffled_not_positional_stride():
-    """Pre-fix formula: `idx = np.arange(n); va = (idx % 3) == 0` -- a purely positional stride, identical
-    regardless of random_seed and systematically correlated with any pre-existing row order (time/group/
-    label sort). Post-fix formula (now used at all 3 rescue-gate sites in _fit_impl_core.py): a seeded
+    """Pre-fix formula: `idx = np.arange(n); va = (idx % 3) == 0` -- a purely positional stride, identical regardless of random_seed and systematically correlated with
+    any pre-existing row order (time/group/ label sort). Post-fix formula (now used at all 3 rescue-gate sites in _fit_impl_core.py): a seeded
     `np.random.default_rng(seed).permutation(n)`-based split. This test pins the NEW formula's two required
     properties: (1) reproducible under a fixed seed, (2) NOT equal to the old naive positional-stride mask
     (i.e. genuinely shuffled), which the old formula could never satisfy.
@@ -210,10 +194,8 @@ def test_regression_rescue_gate_split_is_shuffled_not_positional_stride():
 
 
 # ---------------------------------------------------------------------------
-# FE_STEP_B-3 (P1): cached_MIs pair-tuple keys were never canonicalized on write
-# in either compute_pairs_mis (feature_engineering.py) or the batch-precompute
-# write loop (_step_pairmi.py), so the same logical pair could land as two
-# divergent dict entries -- (a,b) and (b,a) -- doubling MI computation.
+# FE_STEP_B-3 (P1): cached_MIs pair-tuple keys were never canonicalized on write in either compute_pairs_mis (feature_engineering.py) or the batch-precompute
+# write loop (_step_pairmi.py), so the same logical pair could land as two divergent dict entries -- (a,b) and (b,a) -- doubling MI computation.
 # ---------------------------------------------------------------------------
 
 
@@ -230,9 +212,8 @@ def test_regression_mrmr_set_params_keeps_agreeing_config():
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_A-1 (P1): dispatch_friend_graph_stats / dispatch_batch_mi_with_noise_gate_gpu's cuda
-# branches caught only (ValueError, RuntimeError); numba's CudaAPIError/CudaDriverError derive
-# directly from Exception, so a genuine CUDA driver fault escaped these two dispatchers uncaught.
+# GPU_INFRA_A-1 (P1): dispatch_friend_graph_stats / dispatch_batch_mi_with_noise_gate_gpu's cuda branches caught only (ValueError, RuntimeError); numba's
+# CudaAPIError/CudaDriverError derive directly from Exception, so a genuine CUDA driver fault escaped these two dispatchers uncaught.
 # ---------------------------------------------------------------------------
 
 
@@ -249,9 +230,8 @@ def test_regression_hinge_and_fusion_stride_actually_caps_between_1x_and_2x_max_
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_D-12 (P2): _fe_cmi_perm_null_gpu.py's `isinstance(y_h, cp.ndarray)` branches could never be
-# True -- y_h is unconditionally a host numpy array at every call site -- leftover dead/misleading code
-# implying a resident-y fast path that does not exist.
+# GPU_INFRA_D-12 (P2): _fe_cmi_perm_null_gpu.py's `isinstance(y_h, cp.ndarray)` branches could never be True -- y_h is unconditionally a host numpy array at every
+# call site -- leftover dead/misleading code implying a resident-y fast path that does not exist.
 # ---------------------------------------------------------------------------
 
 
@@ -383,10 +363,9 @@ def test_regression_cma_search_ask_tell_exceptions_are_logged(monkeypatch, caplo
 
 
 # ---------------------------------------------------------------------------
-# ORTH_BASIS_A-7 (P2): polynom_pair_fe.py's per-pair injection loop appended to survivor-tracking lists
-# BEFORE the X column assignment; if the X assignment itself raised, the outer except only logs and
-# continues -- it does not undo the earlier appends, so the final np.concatenate would still bake in a
-# column with no matching X column and no recipe.
+# ORTH_BASIS_A-7 (P2): polynom_pair_fe.py's per-pair injection loop appended to survivor-tracking lists BEFORE the X column assignment; if the X assignment itself
+# raised, the outer except only logs and continues -- it does not undo the earlier appends, so the final np.concatenate would still bake in a column with no
+# matching X column and no recipe.
 # ---------------------------------------------------------------------------
 
 
@@ -447,9 +426,8 @@ def test_regression_quality_objective_exception_is_logged(caplog):
 
 
 # ---------------------------------------------------------------------------
-# ORTH_SCORING_B-9 (P2): _orthogonal_meta_scorer_fe.py's fingerprint_signal inner per-column Pearson/
-# Spearman/symmetric-Pearson probes used bare except Exception (3 sites), broader than the module's own
-# declared _NUMERIC_ERRORS convention, with zero logging.
+# ORTH_SCORING_B-9 (P2): _orthogonal_meta_scorer_fe.py's fingerprint_signal inner per-column Pearson/ Spearman/symmetric-Pearson probes used bare except Exception
+# (3 sites), broader than the module's own declared _NUMERIC_ERRORS convention, with zero logging.
 # ---------------------------------------------------------------------------
 
 
@@ -507,9 +485,8 @@ def test_regression_meta_scorer_inner_corr_excepts_use_numeric_errors(monkeypatc
 
 
 # ---------------------------------------------------------------------------
-# CAT_INTERACTION_A-1 (P1): the marginal-MI term subtracted in every cat-FE Interaction Information
-# computation was ALWAYS built via the unweighted _marginal_screen_njit, even when sample weights made
-# the joint-MI search kernel weighted -- mixing a weighted joint term with an unweighted marginal term.
+# CAT_INTERACTION_A-1 (P1): the marginal-MI term subtracted in every cat-FE Interaction Information computation was ALWAYS built via the unweighted
+# _marginal_screen_njit, even when sample weights made the joint-MI search kernel weighted -- mixing a weighted joint term with an unweighted marginal term.
 # ---------------------------------------------------------------------------
 
 
@@ -522,9 +499,8 @@ def test_regression_estimators_docstring_does_not_claim_estimator_kwarg():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_A-13 (P1): boruta_select's Benjamini-Hochberg path re-tested every round at a fixed
-# per-round alpha with no correction for repeated-testing-across-rounds inflation, unlike the
-# bonferroni branch.
+# USABILITY_A-13 (P1): boruta_select's Benjamini-Hochberg path re-tested every round at a fixed per-round alpha with no correction for
+# repeated-testing-across-rounds inflation, unlike the bonferroni branch.
 # ---------------------------------------------------------------------------
 
 
@@ -610,10 +586,9 @@ def test_regression_validate_inputs_skips_integer_columns_before_copy():
     X_int = pd.DataFrame({"a": np.arange(20, dtype=np.int64), "b": np.arange(20, 40, dtype=np.int64)})
     y = np.arange(20) % 2
 
-    # "Does not raise" held BEFORE the fix too -- the pre-fix code did not raise on an integer frame either, it
-    # merely built a float64 copy of the whole thing. So the implicit assertion could never distinguish the two,
-    # and a regression reinstating the whole-frame upcast was invisible. On this project's frame sizes that is
-    # the memory rule's central prohibition, so the ALLOCATION is what has to be asserted.
+    # "Does not raise" held BEFORE the fix too -- the pre-fix code did not raise on an integer frame either, it merely built a float64 copy of the whole thing. So the
+    # implicit assertion could never distinguish the two, and a regression reinstating the whole-frame upcast was invisible. On this project's frame sizes that is the
+    # memory rule's central prohibition, so the ALLOCATION is what has to be asserted.
     _converted: list = []
     _orig_asarray = np.asarray
 
@@ -658,9 +633,8 @@ def test_regression_validate_inputs_still_catches_inf_in_object_column():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_B-3 (P1): partial_fit's sample_weight reconciliation only raised when caller-supplied
-# sample_weight was too SHORT; a too-LONG sample_weight (the common case, no window truncation) was
-# silently sliced and misattributed to the wrong rows.
+# USABILITY_B-3 (P1): partial_fit's sample_weight reconciliation only raised when caller-supplied sample_weight was too SHORT; a too-LONG sample_weight (the
+# common case, no window truncation) was silently sliced and misattributed to the wrong rows.
 # ---------------------------------------------------------------------------
 
 
@@ -716,8 +690,7 @@ def test_regression_mrmr_docstring_documents_cache_replay_freeze():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_B-6 (P2): _origin_from_rosters rebuilt all 13 roster-attr memberships from scratch, per name,
-# instead of building them once before the per-name loop.
+# USABILITY_B-6 (P2): _origin_from_rosters rebuilt all 13 roster-attr memberships from scratch, per name, instead of building them once before the per-name loop.
 # ---------------------------------------------------------------------------
 
 
@@ -734,16 +707,14 @@ def test_regression_vendored_infonet_has_notice_file():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_B-10 (P2, sys.path hygiene): infer.py's absolute imports forced a PERMANENT sys.path[0]
-# injection at the call site in _neural_mi.py, making generic top-level names like `model`/`util`
-# importable process-wide for the rest of the interpreter's lifetime.
+# USABILITY_B-10 (P2, sys.path hygiene): infer.py's absolute imports forced a PERMANENT sys.path[0] injection at the call site in _neural_mi.py, making generic
+# top-level names like `model`/`util` importable process-wide for the rest of the interpreter's lifetime.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_neural_mi_scopes_sys_path_injection(monkeypatch, tmp_path):
-    """Post-fix: the vendored infonet path is removed from sys.path again once the one-time import of `infer`
-    completes, whether or not the model loads. Observed by driving the real model loader with a placeholder
-    checkpoint, so the real scoped import runs and fails at load_model."""
+    """Post-fix: the vendored infonet path is removed from sys.path again once the one-time import of `infer` completes, whether or not the model loads. Observed by
+    driving the real model loader with a placeholder checkpoint, so the real scoped import runs and fails at load_model."""
     import sys
     from pathlib import Path
 
@@ -774,8 +745,7 @@ def test_regression_pyproject_pins_pyutilz_commit():
     the default branch pointed at. The uv lockfile now records the git source with an exact commit SHA, and the
     pyproject declares pyutilz as a direct dependency that the lock resolves from that source.
 
-    py-ci-shared stays deliberately unpinned (first-party CI tooling, never shipped to PyPI consumers), so only
-    pyutilz is asserted here.
+    py-ci-shared stays deliberately unpinned (first-party CI tooling, never shipped to PyPI consumers), so only pyutilz is asserted here.
     """
     tomllib = pytest.importorskip("tomllib", reason="tomllib is stdlib from Python 3.11; this check needs it")
     from pathlib import Path
@@ -794,9 +764,8 @@ def test_regression_pyproject_pins_pyutilz_commit():
 
 
 # ---------------------------------------------------------------------------
-# X_EFFICIENCY_ARCHITECTURE-2 (P1): 39 independently-gated FE-family constructors returned a full deep
-# copy of X as their no-candidate/no-op early-exit path, even though the orchestrator's own
-# _appended-then-conditional-merge calling convention never reads the returned frame on that path.
+# X_EFFICIENCY_ARCHITECTURE-2 (P1): 39 independently-gated FE-family constructors returned a full deep copy of X as their no-candidate/no-op early-exit path, even
+# though the orchestrator's own _appended-then-conditional-merge calling convention never reads the returned frame on that path.
 # ---------------------------------------------------------------------------
 
 

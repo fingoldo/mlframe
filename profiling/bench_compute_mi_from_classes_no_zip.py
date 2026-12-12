@@ -1,14 +1,10 @@
 """Bench compute_mi_from_classes: indexed-loop vs zip-iter.
 
-The current kernel uses ``for i, j in zip(classes_x, classes_y)`` which
-in numba @njit creates an iterator pair per iteration -- tuple boxing
-may add overhead vs the equivalent ``for k in range(n)`` with manual
-``classes_x[k]``, ``classes_y[k]`` reads.
+The current kernel uses ``for i, j in zip(classes_x, classes_y)`` which in numba @njit creates an iterator pair per iteration -- tuple boxing may add overhead
+vs the equivalent ``for k in range(n)`` with manual ``classes_x[k]``, ``classes_y[k]`` reads.
 
-c0013 iter143 profile attributed 0.275 s self-time across 239 calls
-(~1.15 ms / call). Even 10% saves 30 ms per fit on this combo; for
-combos that run the bandit Phase 2 (which calls this many times),
-the savings amortise across many calls.
+c0013 iter143 profile attributed 0.275 s self-time across 239 calls (~1.15 ms / call). Even 10% saves 30 ms per fit on this combo; for combos that run the
+bandit Phase 2 (which calls this many times), the savings amortise across many calls.
 
 Run: ``python profiling/bench_compute_mi_from_classes_no_zip.py``
 """

@@ -1,38 +1,28 @@
 """biz_value: MRMR ``sample_weight`` x FE-mechanism axis (finding param_axes-06).
 
-The selector-level ``sample_weight`` and the feature-engineering mechanisms are tested in
-isolation across the suite (test_mrmr_sample_weight_unit.py covers none/uniform/shape/nonuniform
-on the RAW screen; the 97 layer files exercise FE flags with NO weights), but the CROSS of the
-two -- ``MRMR(fe_<mech>_enable=True).fit(X, y, sample_weight=w)`` -- is witnessed nowhere with a
-behavioral assertion. This file pins that cross.
+The selector-level ``sample_weight`` and the feature-engineering mechanisms are tested in isolation across the suite (test_mrmr_sample_weight_unit.py covers
+none/uniform/shape/nonuniform on the RAW screen; the 97 layer files exercise FE flags with NO weights), but the CROSS of the two --
+``MRMR(fe_<mech>_enable=True).fit(X, y, sample_weight=w)`` -- is witnessed nowhere with a behavioral assertion. This file pins that cross.
 
-The canonical "integer weight == row duplication" equivalence is the right lens: weighting a row
-by integer ``w`` SHOULD be indistinguishable from physically duplicating it ``w`` times. We assert
-it on two axes and report where each holds:
+The canonical "integer weight == row duplication" equivalence is the right lens: weighting a row by integer ``w`` SHOULD be indistinguishable from physically
+duplicating it ``w`` times. We assert it on two axes and report where each holds:
 
-* RAW name-set equivalence (the SELECTION the user gets): holds. On a strong-signal target the
-  selected raw feature set is identical between duplication and ``sample_weight`` across seeds, so
-  the weighted MI screen recovers the same signal a duplicated frame would. Hard-asserted.
+* RAW name-set equivalence (the SELECTION the user gets): holds. On a strong-signal target the selected raw feature set is identical between duplication and
+  ``sample_weight`` across seeds, so the weighted MI screen recovers the same signal a duplicated frame would. Hard-asserted.
 
 * Engineered-recipe equivalence (the VALUES the engineered columns replay to on a probe frame):
   does NOT hold, and this is a real production gap, not a tolerance to widen.
-  - ``MRMR``'s ``sample_weight`` is consumed by ``_maybe_resample_for_sample_weight`` as a
-    FIXED-SIZE (n=len(X)) Monte-Carlo resample WITH REPLACEMENT at probability proportional to
-    weight -- NOT a length-expanding row duplication. So the data the FE stage sees under
-    ``sample_weight=w`` is a different empirical sample than the duplicated frame, and any
-    data-dependent recipe parameter (relu split thresholds, per-category target-encoding means)
-    differs.
-  - ``filters/_target_encoding_fe.py`` has ZERO ``sample_weight`` references, so K-fold target
-    encoding cannot weight its per-cell ``mean(y)`` at all; the encoded ``{col}__te`` column
-    diverges from the duplication baseline even before the resample noise is considered.
-  The engineered-recipe sub-cases are therefore ``xfail(strict=False)`` with a PROD-GAP reason --
-  written to the CORRECT expected behavior (recipe values allclose), so the day weights flow into
-  the FE recipes the xfail flips to an XPASS and the gap closes loudly.
+  - ``MRMR``'s ``sample_weight`` is consumed by ``_maybe_resample_for_sample_weight`` as a FIXED-SIZE (n=len(X)) Monte-Carlo resample WITH REPLACEMENT at
+    probability proportional to weight -- NOT a length-expanding row duplication. So the data the FE stage sees under ``sample_weight=w`` is a different empirical
+    sample than the duplicated frame, and any data-dependent recipe parameter (relu split thresholds, per-category target-encoding means) differs.
+  - ``filters/_target_encoding_fe.py`` has ZERO ``sample_weight`` references, so K-fold target encoding cannot weight its per-cell ``mean(y)`` at all; the encoded
+    ``{col}__te`` column diverges from the duplication baseline even before the resample noise is considered.
+  The engineered-recipe sub-cases are therefore ``xfail(strict=False)`` with a PROD-GAP reason -- written to the CORRECT expected behavior (recipe values
+  allclose), so the day weights flow into the FE recipes the xfail flips to an XPASS and the gap closes loudly.
 
-groups smoke (part b): MRMR accepts ``groups=`` for sklearn-Pipeline API symmetry but does NOT
-consume them. The documented contract is: default path WARNS (UserWarning) and stamps
-``groups_ignored_=True``; ``strict_groups=True`` RAISES ``NotImplementedError``. Asserted per
-mechanism on the stamped attribute -- never "groups forwarded".
+groups smoke (part b): MRMR accepts ``groups=`` for sklearn-Pipeline API symmetry but does NOT consume them. The documented contract is: default path WARNS
+(UserWarning) and stamps ``groups_ignored_=True``; ``strict_groups=True`` RAISES ``NotImplementedError``. Asserted per mechanism on the stamped attribute --
+never "groups forwarded".
 
 Quantitative floors are calibrated from a measured development run (see each test's docstring) and
 set below the measured value to absorb seed noise without losing regression detection.
@@ -53,9 +43,8 @@ from tests.feature_selection.conftest import is_fast_mode, fast_subset
 warnings.filterwarnings("ignore")
 
 
-# Isolated base config: the redundancy mechanisms (dcd / cluster_aggregate) and the heavier Fourier
-# univariate stage are pinned OFF so the only varying axis is the FE mechanism under test. cv=3 +
-# full_npermutations=3 keep each fit at ~4 s. random_seed=0 makes the resample draw deterministic.
+# Isolated base config: the redundancy mechanisms (dcd / cluster_aggregate) and the heavier Fourier univariate stage are pinned OFF so the only varying axis is
+# the FE mechanism under test. cv=3 + full_npermutations=3 keep each fit at ~4 s. random_seed=0 makes the resample draw deterministic.
 _BASE_KW = dict(
     verbose=0,
     random_seed=0,
@@ -125,9 +114,8 @@ def _mech_subset():
 
 
 def _make_numeric(seed: int, n: int = 1500):
-    """Strong linear-signal binary target ``y = sign(x0 + 0.6*x1 + noise)`` with 6 noise columns.
-    The dominant x0/x1 signal makes the SELECTED raw set robust to the resample noise so the
-    weight-vs-duplication RAW-set equivalence holds; the engineered recipes still diverge."""
+    """Strong linear-signal binary target ``y = sign(x0 + 0.6*x1 + noise)`` with 6 noise columns. The dominant x0/x1 signal makes the SELECTED raw set robust to the
+    resample noise so the weight-vs-duplication RAW-set equivalence holds; the engineered recipes still diverge."""
     rng = np.random.default_rng(seed)
     p = 8
     X = rng.normal(size=(n, p))
@@ -199,9 +187,8 @@ def _jaccard(a: list[str], b: list[str]) -> float:
 
 
 def _fit_pair(ctor_kw: dict, needs_categorical: bool, seed: int, n: int = 1500):
-    """Fit A on the row-duplicated frame (integer weight w in {1,2} -> physical duplication) and
-    B on the original frame with ``sample_weight=w``. Returns ``(selA, selB, df, w)`` where ``df``
-    is the ORIGINAL (un-duplicated) frame so a probe / transform comparison is on common columns."""
+    """Fit A on the row-duplicated frame (integer weight w in {1,2} -> physical duplication) and B on the original frame with ``sample_weight=w``. Returns ``(selA,
+    selB, df, w)`` where ``df`` is the ORIGINAL (un-duplicated) frame so a probe / transform comparison is on common columns."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     df, ys = _make_data(needs_categorical, seed, n)
@@ -230,18 +217,15 @@ def test_biz_val_mrmr_int_weight_matches_row_duplication_raw_set(ctor_kw, needs_
     """Weight-vs-duplication SELECTION agreement across each FE mechanism, asserted on the contract that
     actually holds for a STOCHASTIC weight path (not byte-exact set identity).
 
-    MRMR ``sample_weight`` is consumed by ``_maybe_resample_for_sample_weight`` as a FIXED-SIZE Monte-Carlo
-    RESAMPLE with replacement (NOT a length-expanding row duplication), and the mi_greedy binning is
-    UNWEIGHTED, so path B is a RANDOM sample of a different empirical frame than the duplicated path A.
-    Byte-exact raw-set identity is therefore not a guaranteeable contract: measured across seeds 0/1/2 for
-    mi_greedy the PRIMARY signal (x0 AND x1) is recovered by BOTH paths every seed and the shared primary
-    x1 is always selected raw by both, but the SECONDARY borderline raw x0 diverges between a standalone raw
-    column and being absorbed into an engineered compound (dup={x1} vs sw={x0,x1} on seed 1; the mirror on
-    seed 2) -- a near-threshold representation choice, no signal lost and no noise column admitted.
+    MRMR ``sample_weight`` is consumed by ``_maybe_resample_for_sample_weight`` as a FIXED-SIZE Monte-Carlo RESAMPLE with replacement (NOT a length-expanding row
+    duplication), and the mi_greedy binning is UNWEIGHTED, so path B is a RANDOM sample of a different empirical frame than the duplicated path A. Byte-exact
+    raw-set identity is therefore not a guaranteeable contract: measured across seeds 0/1/2 for mi_greedy the PRIMARY signal (x0 AND x1) is recovered by BOTH paths
+    every seed and the shared primary x1 is always selected raw by both, but the SECONDARY borderline raw x0 diverges between a standalone raw column and being
+    absorbed into an engineered compound (dup={x1} vs sw={x0,x1} on seed 1; the mirror on seed 2) -- a near-threshold representation choice, no signal lost and no
+    noise column admitted.
 
-    So we pin the contract that genuinely holds and still catches a real regression (weighted screen picking
-    a DIFFERENT signal, dropping a signal, or admitting noise): on EVERY seed both paths recover the full
-    primary signal (raw or engineered). The raw-name Jaccard is not asserted: which of the two forms of a signal
+    So we pin the contract that genuinely holds and still catches a real regression (weighted screen picking a DIFFERENT signal, dropping a signal, or admitting
+    noise): on EVERY seed both paths recover the full primary signal (raw or engineered). The raw-name Jaccard is not asserted: which of the two forms of a signal
     is kept as a raw column is a representation choice that differs between the paths on some seeds."""
     seeds = (0, 1, 2)
     signal = _signal_cols(needs_categorical)
@@ -261,11 +245,9 @@ def test_biz_val_mrmr_int_weight_matches_row_duplication_engineered_values(ctor_
     """The engineered columns common to BOTH fits must replay to allclose values on a shared probe
     frame -- the property that holds iff weights are honored as duplication inside the FE recipes.
 
-    Currently they do NOT (measured kfold_te ``cat__te`` maxdiff ~0.033; mi_greedy relu split
-    thresholds differ outright), because the resample is fixed-size MC and TE is weight-blind. The
-    verdict is the correct target (allclose, rtol=1e-6 on every shared engineered column, and at least one
-    shared column); while it fails the gap is recorded as open, and once weights are plumbed into the FE
-    recipes the test fails so the gap entry gets removed."""
+    Currently they do NOT (measured kfold_te ``cat__te`` maxdiff ~0.033; mi_greedy relu split thresholds differ outright), because the resample is fixed-size MC and
+    TE is weight-blind. The verdict is the correct target (allclose, rtol=1e-6 on every shared engineered column, and at least one shared column); while it fails
+    the gap is recorded as open, and once weights are plumbed into the FE recipes the test fails so the gap entry gets removed."""
     sel_a, sel_b, df, _w = _fit_pair(ctor_kw, needs_categorical, seed)
 
     common_eng = sorted(set(_engineered_names(sel_a)) & set(_engineered_names(sel_b)))
@@ -300,11 +282,9 @@ def test_biz_val_mrmr_int_weight_matches_row_duplication_engineered_values(ctor_
 @pytest.mark.slow
 @pytest.mark.parametrize("ctor_kw, needs_categorical", _mech_subset())
 def test_biz_val_mrmr_groups_warns_and_stamps_ignored_per_mechanism(ctor_kw, needs_categorical):
-    """Explicit ``strict_groups=False`` opt-out path: a non-None ``groups`` argument is accepted (fit
-    completes) but NOT consumed -- MRMR WARNS (UserWarning mentioning groups) and stamps
-    ``groups_ignored_=True``. Asserted on the stamped attribute + the warning, per the documented
-    contract; never 'groups forwarded'. ``strict_groups`` defaults to True (finding #20) -- this test
-    exercises the legacy warn-only fallback via the explicit opt-out.
+    """Explicit ``strict_groups=False`` opt-out path: a non-None ``groups`` argument is accepted (fit completes) but NOT consumed -- MRMR WARNS (UserWarning mentioning
+    groups) and stamps ``groups_ignored_=True``. Asserted on the stamped attribute + the warning, per the documented contract; never 'groups forwarded'.
+    ``strict_groups`` defaults to True (finding #20) -- this test exercises the legacy warn-only fallback via the explicit opt-out.
 
     Run once per FE mechanism so the FE pipeline does not swallow / drop the wrapper-level groups
     handling. groups_ are a coarse block structure (150 groups of 10 rows)."""
@@ -324,11 +304,9 @@ def test_biz_val_mrmr_groups_warns_and_stamps_ignored_per_mechanism(ctor_kw, nee
     assert (
         getattr(sel, "groups_ignored_", None) is True
     ), f"default-path groups must stamp groups_ignored_=True; got {getattr(sel, 'groups_ignored_', 'MISSING')!r}"
-    # Liveness: the fit must produce a non-empty selection that recovers the signal. We assert on the SIGNAL
-    # (raw or engineered), NOT ">=1 raw column": with FE enabled the path can legitimately return an
-    # all-engineered single compound that absorbs the raw operands (measured identically pre- and
-    # post-campaign here: add(x0,sin(x1)) fuses both signals, zero standalone raws), so a raw-only proxy is
-    # over-specified and would falsely fail on a correct all-engineered selection.
+    # Liveness: the fit must produce a non-empty selection that recovers the signal. We assert on the SIGNAL (raw or engineered), NOT ">=1 raw column": with FE
+    # enabled the path can legitimately return an all-engineered single compound that absorbs the raw operands (measured identically pre- and post-campaign here:
+    # add(x0,sin(x1)) fuses both signals, zero standalone raws), so a raw-only proxy is over-specified and would falsely fail on a correct all-engineered selection.
     assert len(sel.get_feature_names_out()) >= 1, "fit with groups produced no selected features"
     assert _covered_signal(sel, needs_categorical) == _signal_cols(needs_categorical), (
         "fit with groups failed to recover the signal (raw or engineered): "

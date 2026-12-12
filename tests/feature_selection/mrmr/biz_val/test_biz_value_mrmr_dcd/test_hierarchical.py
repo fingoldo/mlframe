@@ -23,11 +23,9 @@ warnings.filterwarnings("ignore")
 def _hierarchical_two_super_three_sub(n: int = 2000, seed: int = 0):
     """Two super-clusters, each containing three sub-clusters.
 
-    Super-cluster S1 driven by ``meta_1``: three sub-latents each spawn
-    a tight pair of features. Each sub-pair tracks its own latent
-    closely (within-pair SU very high -> DCD merges into one cluster).
-    The three sub-latents share ``meta_1`` plus distinct private noise,
-    so cross-sub-pair SU is moderate (-> super-cluster at L48).
+    Super-cluster S1 driven by ``meta_1``: three sub-latents each spawn a tight pair of features. Each sub-pair tracks its own latent closely (within-pair SU very
+    high -> DCD merges into one cluster). The three sub-latents share ``meta_1`` plus distinct private noise, so cross-sub-pair SU is moderate (-> super-cluster at
+    L48).
 
     Same shape for S2 driven by ``meta_2`` which is independent of meta_1.
 
@@ -36,10 +34,8 @@ def _hierarchical_two_super_three_sub(n: int = 2000, seed: int = 0):
     rng = np.random.default_rng(int(seed))
     meta_1 = rng.standard_normal(n)
     meta_2 = rng.standard_normal(n)
-    # S1 sub-latents: each shares 70% meta_1 + 30% private noise. So
-    # cross-sub pair SU is moderate (driven by the shared meta), high
-    # enough to clear super_tau=0.4 but well below the within-sub-pair
-    # tightness.
+    # S1 sub-latents: each shares 70% meta_1 + 30% private noise. So cross-sub pair SU is moderate (driven by the shared meta), high enough to clear super_tau=0.4 but
+    # well below the within-sub-pair tightness.
     s1_a_latent = meta_1 + 0.7 * rng.standard_normal(n)
     s1_b_latent = meta_1 + 0.7 * rng.standard_normal(n)
     s1_c_latent = meta_1 + 0.7 * rng.standard_normal(n)
@@ -73,9 +69,7 @@ def _hierarchical_two_super_three_sub(n: int = 2000, seed: int = 0):
 
 
 def _flat_independent_data(n: int = 1500, seed: int = 1):
-    """All features are mutually independent. The L48 hierarchy
-    analyser should return {} -- no super-cluster ties to surface.
-    """
+    """All features are mutually independent. The L48 hierarchy analyser should return {} -- no super-cluster ties to surface."""
     rng = np.random.default_rng(int(seed))
     X = pd.DataFrame({f"f_{i}": rng.standard_normal(n) for i in range(12)})
     y = pd.Series((X["f_0"] + 0.3 * rng.standard_normal(n) > 0).astype(int))
@@ -127,10 +121,8 @@ class TestLayer48_BuilderUnit:
         assert h == {}
 
     def test_missing_anchors_in_X_filtered(self):
-        """Anchors not resolvable against ``X.columns`` are dropped
-        from the hierarchy (engineered ``_dcd_pc1_*`` aggregates can't
-        be scored against the raw matrix). Two resolvable anchors that
-        don't clear super_tau -> still ``{}``."""
+        """Anchors not resolvable against ``X.columns`` are dropped from the hierarchy (engineered ``_dcd_pc1_*`` aggregates can't be scored against the raw matrix). Two
+        resolvable anchors that don't clear super_tau -> still ``{}``."""
         from mlframe.feature_selection.filters._cluster_hierarchy import (
             build_cluster_hierarchy,
         )
@@ -144,8 +136,7 @@ class TestLayer48_BuilderUnit:
             }
         }
         h = build_cluster_hierarchy(summary, X, super_tau=0.5)
-        # f_0 and f_2 are mutually independent -> no super-cluster forms.
-        # The phantom anchor is silently dropped (not resolvable).
+        # f_0 and f_2 are mutually independent -> no super-cluster forms. The phantom anchor is silently dropped (not resolvable).
         assert h == {}
 
     def test_pickle_returns_value_pickleable(self):
@@ -175,17 +166,14 @@ class TestLayer48_TwoLevelHierarchy:
 
     def test_C1_super_clusters_detected_on_synthetic(self):
         """C1: with a low ``super_tau``, the analyser merges anchors
-        that share a meta-latent into one super-cluster, even though
-        DCD's greedy single-anchor rule kept them in separate clusters."""
+        that share a meta-latent into one super-cluster, even though DCD's greedy single-anchor rule kept them in separate clusters."""
         from mlframe.feature_selection.filters._cluster_hierarchy import (
             build_cluster_hierarchy,
         )
 
         X, _ = _hierarchical_two_super_three_sub(n=2000, seed=10)
-        # Synthetic anchors: pick the first column of each S1/S2 sub-pair.
-        # On real fits the DCD anchors would emerge from greedy selection;
-        # the unit-test surrogate skips that step and asserts the analyser
-        # behaviour directly.
+        # Synthetic anchors: pick the first column of each S1/S2 sub-pair. On real fits the DCD anchors would emerge from greedy selection; the unit-test surrogate skips
+        # that step and asserts the analyser behaviour directly.
         anchors_names = {
             "s1_a1": ["s1_a2"],
             "s1_b1": ["s1_b2"],
@@ -195,18 +183,15 @@ class TestLayer48_TwoLevelHierarchy:
             "s2_c1": ["s2_c2"],
         }
         summary = {"cluster_anchors_names": anchors_names}
-        # super_tau low enough to capture the moderate meta-latent ties
-        # but high enough to keep S1 and S2 anchors separate. Calibrated
-        # against the fixture: cross-sub-pair SU within an S is around
-        # 0.10-0.25 (driven by meta_1 / meta_2 sharing); cross-S SU is
+        # super_tau low enough to capture the moderate meta-latent ties but high enough to keep S1 and S2 anchors separate. Calibrated against the fixture: cross-sub-pair
+        # SU within an S is around 0.10-0.25 (driven by meta_1 / meta_2 sharing); cross-S SU is
         # near zero (meta_1 _|_ meta_2). Pick super_tau=0.05 so the
         # within-S super-clusters form but the cross-S ones don't.
         h = build_cluster_hierarchy(summary, X, super_tau=0.05, max_levels=3)
         assert isinstance(h, dict)
         assert 1 in h, f"Expected at least one level-1 super-cluster on hierarchical data; got hierarchy={h}"
         level1 = h[1]
-        # At least one super-cluster must contain >= 2 S1 anchors (or
-        # >= 2 S2 anchors); the meta-latent tie is what L48 surfaces.
+        # At least one super-cluster must contain >= 2 S1 anchors (or >= 2 S2 anchors); the meta-latent tie is what L48 surfaces.
         s1_anchors = {"s1_a1", "s1_b1", "s1_c1"}
         s2_anchors = {"s2_a1", "s2_b1", "s2_c1"}
         found_s1_super = False
@@ -226,8 +211,7 @@ class TestLayer48_TwoLevelHierarchy:
         )
 
         X, _ = _flat_independent_data(n=1500, seed=11)
-        # Even with several phantom anchors, no super tie exists in
-        # independent data.
+        # Even with several phantom anchors, no super tie exists in independent data.
         summary = {
             "cluster_anchors_names": {
                 "f_0": [],
@@ -269,8 +253,7 @@ class TestLayer48_FitIntegration:
     """Groups tests covering TestLayer48_FitIntegration."""
 
     def test_cluster_hierarchy_attr_present_when_dcd_disabled(self):
-        """DCD disabled -> ``cluster_hierarchy_`` is ``None`` (mirrors
-        the ``cluster_members_`` semantics)."""
+        """DCD disabled -> ``cluster_hierarchy_`` is ``None`` (mirrors the ``cluster_members_`` semantics)."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _hierarchical_two_super_three_sub(n=500, seed=20)
@@ -279,8 +262,7 @@ class TestLayer48_FitIntegration:
         assert m.cluster_hierarchy_ is None
 
     def test_cluster_hierarchy_attr_present_when_dcd_enabled(self):
-        """DCD enabled -> ``cluster_hierarchy_`` is a dict (possibly empty
-        if DCD discovered fewer than 2 anchors / no super-ties found)."""
+        """DCD enabled -> ``cluster_hierarchy_`` is a dict (possibly empty if DCD discovered fewer than 2 anchors / no super-ties found)."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _hierarchical_two_super_three_sub(n=1500, seed=21)
@@ -345,9 +327,7 @@ class TestLayer48_RegressionL41L47:
     """Groups tests covering TestLayer48_RegressionL41L47."""
 
     def test_l41_cluster_members_still_populated(self):
-        """L41 contract preserved: ``cluster_members_`` reports the
-        per-anchor membership map; the new L48 hierarchy_ does not
-        displace it."""
+        """L41 contract preserved: ``cluster_members_`` reports the per-anchor membership map; the new L48 hierarchy_ does not displace it."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _hierarchical_two_super_three_sub(n=1500, seed=30)

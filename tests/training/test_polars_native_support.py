@@ -1,9 +1,8 @@
 """Ask the installed booster whether it takes polars, rather than assuming it either way.
 
-A production run converted a polars frame to pandas on every single ``predict_proba`` call, with nothing in the
-log explaining why -- which reads as "CatBoost cannot consume polars". Probed against the installed build,
-CatBoost 1.2.10 accepts a polars frame end to end and LightGBM 4.6.0 does not, so neither blanket assumption
-was right.
+A production run converted a polars frame to pandas on every single ``predict_proba`` call, with nothing in the log explaining why -- which reads as "CatBoost
+cannot consume polars". Probed against the installed build, CatBoost 1.2.10 accepts a polars frame end to end and LightGBM 4.6.0 does not, so neither blanket
+assumption was right.
 """
 
 from __future__ import annotations
@@ -73,9 +72,8 @@ class TestTheProbe:
     def test_probe_frame_carries_the_dtypes_that_historically_broke_dispatch(self):
         """A probe over plain floats would pass while the real frames still fail.
 
-        The frame now lives inside the child-process source (LightGBM aborts the PROCESS on a categorical polars
-        frame, so the probe cannot run in-process). Build it the way the child does -- the frame is constructed
-        before the library branch, so running the source with an unknown library yields it without any model fit.
+        The frame now lives inside the child-process source (LightGBM aborts the PROCESS on a categorical polars frame, so the probe cannot run in-process). Build it
+        the way the child does -- the frame is constructed before the library branch, so running the source with an unknown library yields it without any model fit.
         """
         import polars as pl
 

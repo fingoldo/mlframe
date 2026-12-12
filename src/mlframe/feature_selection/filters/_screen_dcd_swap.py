@@ -1,14 +1,9 @@
-"""Dynamic Cluster Discovery (DCD) discover/swap block carved out of
-``screen_predictors`` (``_screen_predictors.py``).
+"""Dynamic Cluster Discovery (DCD) discover/swap block carved out of ``screen_predictors`` (``_screen_predictors.py``).
 
-This is the inline ``if dcd_state is not None:`` block that previously lived
-inside the select-loop's ``for var in best_candidate:`` body. It shares many
-mutable locals with the orchestration function, so the carve threads every
-local it reads/writes EXPLICITLY (no closure capture) and RETURNS the four
-loop-locals it reassigns on a committed swap (``factors_data`` /
-``factors_nbins`` / ``factors_names`` / ``data_copy``). ``dcd_state`` /
-``selected_vars`` / ``predictors`` / ``entropy_cache`` / ``cached_MIs`` / ``ctx``
-are mutated in place by the DCD primitives, so they need no return.
+This is the inline ``if dcd_state is not None:`` block that previously lived inside the select-loop's ``for var in best_candidate:`` body. It shares many
+mutable locals with the orchestration function, so the carve threads every local it reads/writes EXPLICITLY (no closure capture) and RETURNS the four
+loop-locals it reassigns on a committed swap (``factors_data`` / ``factors_nbins`` / ``factors_names`` / ``data_copy``). ``dcd_state`` / ``selected_vars`` /
+``predictors`` / ``entropy_cache`` / ``cached_MIs`` / ``ctx`` are mutated in place by the DCD primitives, so they need no return.
 
 Behaviour is byte-for-byte identical to the pre-carve inline block.
 """
@@ -84,13 +79,11 @@ def screen_dcd_discover_and_swap(
             evaluate_swap_candidate as _dcd_eval_swap,
             commit_swap as _dcd_commit_swap,
         )
-        # candidate_pool = surviving non-pruned non-selected indices. ``selected_vars`` stays a list at the
-        # caller (order matters there), but membership here only needs set semantics - a single ``set(...)``
-        # build turns the O(pool_size) comprehension's per-column ``in selected_vars`` from an O(k) linear
-        # scan into O(1), for O(p+k) total instead of O(p*k). Can't be cached ACROSS calls: the true mutation
-        # sites (``_screen_predictors.py``'s select-loop append, ``_dcd_swap.commit_swap``'s in-place
-        # anchor->member REPLACE) live outside this module, and a replace-in-place leaves ``len()`` unchanged
-        # so a length-keyed incremental cache would silently miss it.
+        # candidate_pool = surviving non-pruned non-selected indices. ``selected_vars`` stays a list at the caller (order matters there), but membership here only needs
+        # set semantics - a single ``set(...)`` build turns the O(pool_size) comprehension's per-column ``in selected_vars`` from an O(k) linear scan into O(1), for
+        # O(p+k) total instead of O(p*k). Can't be cached ACROSS calls: the true mutation sites (``_screen_predictors.py``'s select-loop append,
+        # ``_dcd_swap.commit_swap``'s in-place anchor->member REPLACE) live outside this module, and a replace-in-place leaves ``len()`` unchanged so a length-keyed
+        # incremental cache would silently miss it.
         _selected_vars_set = set(selected_vars)
         assert dcd_state.pool_pruned_mask is not None
         _pool = [i for i in range(factors_data.shape[1]) if i != var and not dcd_state.pool_pruned_mask[i] and i not in _selected_vars_set]
@@ -117,14 +110,8 @@ def screen_dcd_discover_and_swap(
             )
             if _decision.accept:
                 # Layer 43 (PART A) fix:
-                # pass the host MRMR's engineered_recipes
-                # dict so commit_swap registers the PC1
-                # aggregate as an EngineeredRecipe. Pre-
-                # fix this was hardcoded to None and the
-                # aggregate name was dropped by the
-                # _mrmr_fit_impl.py remap that copies
-                # engineered_recipes.get(name) into
-                # self._engineered_recipes_. Net result:
+                # pass the host MRMR's engineered_recipes dict so commit_swap registers the PC1 aggregate as an EngineeredRecipe. Pre-fix this was hardcoded to None and the
+                # aggregate name was dropped by the _mrmr_fit_impl.py remap that copies engineered_recipes.get(name) into self._engineered_recipes_. Net result:
                 # support_ silently shrank when swap fired.
                 _new_idx = _dcd_commit_swap(
                     dcd_state, int(var), _decision,
@@ -141,23 +128,14 @@ def screen_dcd_discover_and_swap(
                     )
     except (IndexError, AttributeError, KeyError, TypeError) as _dcd_exc:
         #
-        # programming errors MUST surface. Silently
-        # swallowing IndexError under verbose=0 is
-        # how the matrix-propagation gap slipped
-        # past testing in the first place. Numerical
-        # / binning edge cases (NaN/Inf in SU, SVD
-        # convergence) are caught one level down in
-        # the DCD module itself.
+        # programming errors MUST surface. Silently swallowing IndexError under verbose=0 is how the matrix-propagation gap slipped past testing in the first place.
+        # Numerical / binning edge cases (NaN/Inf in SU, SVD convergence) are caught one level down in the DCD module itself.
         raise RuntimeError(
             f"DCD discover/swap raised a programming " f"error -- this indicates an mlframe bug, " f"not a data issue: {_dcd_exc!r}"
         ) from _dcd_exc
     except Exception as _dcd_exc:
-        # Genuinely best-effort - numeric / fitting
-        # failures inside DCD (e.g. all-constant
-        # cluster, degenerate PC1) should not break
-        # the screen. These ARE expected on pathologic
-        # inputs; surface with a warning regardless of
-        # verbose level.
+        # Genuinely best-effort - numeric / fitting failures inside DCD (e.g. all-constant cluster, degenerate PC1) should not break the screen. These ARE expected on
+        # pathologic inputs; surface with a warning regardless of verbose level.
         log_throttle(logger, "screen_dcd_swap.step_failed", logging.WARNING, "DCD discover/swap step failed: %r", _dcd_exc)
         # commit_swap mutates the DCD state and selected_vars before it can fail: a swap that already extended the matrix must be adopted, or selected_vars
         # would hold an index past the end of the matrix the loop keeps using.

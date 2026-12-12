@@ -1,8 +1,7 @@
 """Audit 2026-11-20 finding 28-F46: category alignment never writes into the train frame the caller shares.
 
-The helper used to trust a flag another model had set on the frame and assign in place. It now copies every frame before reassigning.
-The test marks the train frame with the old flag, aligns categories with a new one in val, and checks the caller's frame keeps its
-original categories.
+The helper used to trust a flag another model had set on the frame and assign in place. It now copies every frame before reassigning. The test marks the train
+frame with the old flag, aligns categories with a new one in val, and checks the caller's frame keeps its original categories.
 """
 
 import pandas as pd

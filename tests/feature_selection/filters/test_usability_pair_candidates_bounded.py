@@ -1,8 +1,7 @@
 """The usability candidate pool never builds more pair candidates than its cap on a wide feature set.
 
-Every pair of ``base_names`` was materialised before the pair ranking cut it to ``max_pairs``. On a wide set that is a quadratic
-list of tuples (about 2e8 at 20,000 columns) built only to be discarded. Above the cap the pool now keeps the base columns with the
-largest marginal MI and pairs only those.
+Every pair of ``base_names`` was materialised before the pair ranking cut it to ``max_pairs``. On a wide set that is a quadratic list of tuples (about 2e8 at
+20,000 columns) built only to be discarded. Above the cap the pool now keeps the base columns with the largest marginal MI and pairs only those.
 """
 
 from __future__ import annotations

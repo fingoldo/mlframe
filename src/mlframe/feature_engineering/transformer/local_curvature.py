@@ -32,9 +32,8 @@ logger = logging.getLogger(__name__)
 def hessian_from_quad_coefs(quad_coefs: np.ndarray, iu: np.ndarray, ju: np.ndarray, diag_mask: np.ndarray, d: int) -> np.ndarray:
     """Scatter the upper-triangular quadratic coefficients into a symmetric Hessian.
 
-    Off-diagonal entries carry the raw coefficient on both sides; a diagonal entry is 2*a_ii, since the
-    second derivative of a_ii * x_i**2 is 2*a_ii. At module scope so the identity test can call it rather
-    than keep its own copy of the scatter.
+    Off-diagonal entries carry the raw coefficient on both sides; a diagonal entry is 2*a_ii, since the second derivative of a_ii * x_i**2 is 2*a_ii. At module
+    scope so the identity test can call it rather than keep its own copy of the scatter.
     """
     H = np.zeros((d, d), dtype=np.float32)
     H[iu, ju] = quad_coefs
@@ -89,11 +88,9 @@ def compute_local_curvature_features(
         _, idx = nn.kneighbors(Xq_s)
         n_q = Xq_s.shape[0]
         out = np.zeros((n_q, n_features), dtype=np.float32)
-        # Upper-triangular (i <= j) index pairs for the quadratic cross-terms.
-        # The index structure is loop-invariant across query rows, so it is
-        # hoisted out of the per-row loop and the cross-terms / Hessian scatter
-        # are built with a single broadcast instead of nested Python loops +
-        # per-row column_stack (bit-identical column order and values).
+        # Upper-triangular (i <= j) index pairs for the quadratic cross-terms. The index structure is loop-invariant across query rows, so it is hoisted out of the
+        # per-row loop and the cross-terms / Hessian scatter are built with a single broadcast instead of nested Python loops + per-row column_stack (bit-identical column
+        # order and values).
         iu, ju = np.triu_indices(d)
         diag_mask = iu == ju
         ones_col = np.ones((k_eff, 1), dtype=np.float32)
@@ -138,11 +135,9 @@ def compute_local_curvature_features(
                 coef_quad, _, _, _ = np.linalg.lstsq(A_quad, nbr_y, rcond=None)
                 pred_quad = A_quad @ coef_quad
                 resid_quad = float(np.sum((nbr_y - pred_quad) ** 2))
-                # Build H from quad coefficients
-                # Quad coefs index: linear has 1 + d coefs; then quad coefs in order (i, j) for i <= j
+                # Build H from quad coefficients Quad coefs index: linear has 1 + d coefs; then quad coefs in order (i, j) for i <= j
                 quad_coefs = coef_quad[1 + d :]
-                # Off-diagonal entries get the raw coef on both sides; diagonal
-                # entries get 2*coef (second derivative = 2*a_ii for the x_i^2 coef).
+                # Off-diagonal entries get the raw coef on both sides; diagonal entries get 2*coef (second derivative = 2*a_ii for the x_i^2 coef).
                 H = np.diag(2.0 * quad_coefs) if diag_identifiable else hessian_from_quad_coefs(quad_coefs, iu, ju, diag_mask, d)
                 trace_H = float(np.trace(H))
                 frob_H = float(np.sqrt(np.sum(H**2)))
@@ -156,9 +151,8 @@ def compute_local_curvature_features(
                 out[q, 3] = lin_val
                 out[q, 4] = quad_val
             except Exception as exc:
-                # Singular matrix or other numerical issue; use zeros. Logged (matching the sibling
-                # local_linear.py's identical per-row fallback) so a real failure rate is visible
-                # instead of only ever surfacing as unexplained all-zero rows downstream.
+                # Singular matrix or other numerical issue; use zeros. Logged (matching the sibling local_linear.py's identical per-row fallback) so a real failure rate is
+                # visible instead of only ever surfacing as unexplained all-zero rows downstream.
                 log_throttle(logger, "local_curvature._process", logging.WARNING, "local_curvature: fit failed on row %d (%s); leaving %s", int(q), exc, "zeros" if quad_identifiable else "NaN")
                 # An underdetermined configuration marks its columns NaN ("not identifiable"); a failed row must not turn that into a real-looking 0.0 (09-F15).
                 out[q] = 0.0 if quad_identifiable else np.nan

@@ -38,7 +38,8 @@ def test_single_class_and_too_small_nodes_return_no_split():
 @pytest.mark.parametrize("signal", [0.0, 0.25, 1.5])
 def test_tree_cuts_equal_with_and_without_the_two_class_shortcut(seed, signal):
     """``_cuts_tie_free`` on two-class labels takes the fused two-class node (no label compaction, candidates counted in the scan); the same labels declared as three classes (one unused)
-    take the general node. Both must return the same cut points on null labels and on labels with a real step, on the analytic path (large n) and the permutation path (small n)."""
+    take the general node. Both must return the same cut points on null labels and on labels with a real step, on the analytic path (large n) and the permutation path (small n).
+    """
     from mlframe.feature_selection.filters._numba_utils_cross_module import _cuts_tie_free
 
     rng = np.random.default_rng(seed)

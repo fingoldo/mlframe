@@ -4,10 +4,8 @@ Pins the residency-path INFRASTRUCTURE before the pipeline is wired:
   * the resident flag gates correctly (default OFF; needs both STRICT + RESIDENT);
   * the entry is an inert stub (raises NotImplementedError -> the FE step falls back to the existing path with
     ZERO behavior change) -- verified end-to-end on the F2 golden compound;
-  * ResidentFEState uploads operands/y per device with a hw-spec-derived launch config + VRAM chunk, and drops
-    its device handles on pickle;
-  * the byte-size residency audit harness classifies bulk vs scalar transfers (the contract is audited by size,
-    not by .get() count).
+  * ResidentFEState uploads operands/y per device with a hw-spec-derived launch config + VRAM chunk, and drops its device handles on pickle;
+  * the byte-size residency audit harness classifies bulk vs scalar transfers (the contract is audited by size, not by .get() count).
 """
 
 from __future__ import annotations

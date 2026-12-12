@@ -1,6 +1,5 @@
-"""Second funnel stage for the wide-frame synergy sweep: a FORCE/OPT-IN GPU-exhaustive
-joint-MI pass over ALL raw numeric columns (bypassing the ``fe_synergy_screen_max_features``
-pre-rank cap) for the IRREDUCIBLE balanced-interaction case.
+"""Second funnel stage for the wide-frame synergy sweep: a FORCE/OPT-IN GPU-exhaustive joint-MI pass over ALL raw numeric columns (bypassing the
+``fe_synergy_screen_max_features`` pre-rank cap) for the IRREDUCIBLE balanced-interaction case.
 
 Background (the funnel)
 -----------------------
@@ -9,10 +8,9 @@ The first stage (``_fe_interaction_prerank.top_k_by_interaction_propensity``, sh
 top ``cap`` when the frame is wider than the cap, so the existing O(p^2) joint-MI synergy
 sweep stays bounded. That pre-rank PROVABLY cannot recover a *perfectly balanced* (L=0)
 interaction: a pair ``(a,b)`` whose every univariate higher moment vs y is zero (e.g. a
-balanced XOR / sign product) carries ZERO signal in any O(p) per-column score, so neither
-operand enters the kept cap. Only the EXHAUSTIVE C(p,2) joint-MI sweep - which the measured
-CUDA kernel ``batch_pair_mi_cuda`` runs at ~5e4 pairs/s, fitting 4 GB at p<=10k - recovers
-such a pair (it ranks a planted balanced XOR pair #0 of 50M with joint MI = ln2).
+balanced XOR / sign product) carries ZERO signal in any O(p) per-column score, so neither operand enters the kept cap. Only the EXHAUSTIVE C(p,2) joint-MI
+sweep - which the measured CUDA kernel ``batch_pair_mi_cuda`` runs at ~5e4 pairs/s, fitting 4 GB at p<=10k - recovers such a pair (it ranks a planted balanced
+XOR pair #0 of 50M with joint MI = ln2).
 
 This module is the SECOND funnel stage: when correctness outranks wall-time, run the full
 exhaustive sweep over every raw numeric column instead of the capped pre-rank path.
@@ -21,26 +19,23 @@ Decision policy (``decide_exhaustive_sweep``)
 ---------------------------------------------
 * ``fe_synergy_exhaustive == "never"``: always take the pre-rank + capped sweep path; the
   exhaustive path does NOT fire (this is what isolates ``fe_synergy_prerank``).
-* ``fe_synergy_exhaustive == "auto"`` (default): ESCALATE to the full exhaustive C(p,2) sweep
-  whenever it is affordable - i.e. unless a time budget is set (``max_runtime_mins`` /
-  ``fe_synergy_exhaustive_max_seconds``) AND the PREDICTED wall-time exceeds it; with no budget set,
-  auto always sweeps. The prediction uses the available backend (CUDA where present, else the CPU
-  njit-prange fallback) so the affordable-or-not verdict is hardware-independent. Falls back to the
+* ``fe_synergy_exhaustive == "auto"`` (default): ESCALATE to the full exhaustive C(p,2) sweep whenever it is affordable - i.e. unless a time budget is set
+  (``max_runtime_mins`` / ``fe_synergy_exhaustive_max_seconds``) AND the PREDICTED wall-time exceeds it; with no budget set, auto always sweeps. The prediction
+  uses the available backend (CUDA where present, else the CPU njit-prange fallback) so the affordable-or-not verdict is hardware-independent. Falls back to the
   pre-rank path only when the predicted sweep would blow the budget.
 * ``fe_synergy_exhaustive in {"force", True}``: run the FULL exhaustive C(p,2) sweep over ALL raw
   numeric columns whenever a backend exists, regardless of the budget.
 
-The throughput (pairs/s) is NEVER hardcoded into the decision: it is measured-and-cached
-per host + (n, p) region via ``pyutilz.performance.kernel_tuning`` (mirroring the
-``batch_pair_mi`` dispatch + ``joint_hist_batched``). The ~5e4 pairs/s figure is only the
-source-code FALLBACK applied on a cold cache / when pyutilz is unavailable.
+The throughput (pairs/s) is NEVER hardcoded into the decision: it is measured-and-cached per host + (n, p) region via ``pyutilz.performance.kernel_tuning``
+(mirroring the ``batch_pair_mi`` dispatch + ``joint_hist_batched``). The ~5e4 pairs/s figure is only the source-code FALLBACK applied on a cold cache / when
+pyutilz is unavailable.
 
-This module owns NO kernel: the exhaustive sweep reuses the existing
-``batch_pair_mi_cuda`` via ``dispatch_batch_pair_mi(force_backend="cuda")`` in the caller.
+This module owns NO kernel: the exhaustive sweep reuses the existing ``batch_pair_mi_cuda`` via ``dispatch_batch_pair_mi(force_backend="cuda")`` in the caller.
 
 
 Backends and memory (2026-11-16): the sweep is ``batch_pair_mi_cuda`` / ``batch_pair_mi_njit_prange`` of ``batch_pair_mi_gpu`` over pair blocks (a column block of pairs per launch, never the whole C(p,2) list on
-the device); this module owns the decision only, from the per-host throughput it measures and caches. ``audits/2026-10-22/profiles/_fe_synergy_exhaustive.md`` has the measured figures."""
+the device); this module owns the decision only, from the per-host throughput it measures and caches. ``audits/2026-10-22/profiles/_fe_synergy_exhaustive.md`` has the measured figures.
+"""
 from __future__ import annotations
 
 from mlframe.utils.log_throttle import log_throttle
@@ -52,19 +47,15 @@ import numpy as np
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# Source-code FALLBACK throughput (pairs/s) for the measured CUDA kernel on the bench GTX
-# 1050 Ti (cc 6.1): RESULTS.md reported ~5e4 pairs/s (p=2000 -> 38 s, p=5000 -> 241 s,
-# p=10000 -> 1004 s). Used ONLY when the kernel_tuning_cache has no entry for the live HW.
-# Per `feedback_use_kernel_tuning_cache_for_gpu` this is NOT the dispatch number - the live
-# path measures-and-caches per (n, p) below.
+# Source-code FALLBACK throughput (pairs/s) for the measured CUDA kernel on the bench GTX 1050 Ti (cc 6.1): RESULTS.md reported ~5e4 pairs/s (p=2000 -> 38 s,
+# p=5000 -> 241 s, p=10000 -> 1004 s). Used ONLY when the kernel_tuning_cache has no entry for the live HW. Per `feedback_use_kernel_tuning_cache_for_gpu` this is
+# NOT the dispatch number - the live path measures-and-caches per (n, p) below.
 _EXHAUSTIVE_FALLBACK_PAIRS_PER_SEC = 5.0e4
 
-# CPU (njit-prange) fallback throughput (pairs/s). The exhaustive sweep has a CPU backend
-# (batch_pair_mi_njit_prange); on a GPU-less host the exhaustive decision must be made on the CPU cost so
-# that feature EXISTENCE (recovering a balanced L=0 interaction) does NOT depend on whether a CUDA device
-# is present - only on whether the sweep is affordable on the available hardware. Conservative: the prange
-# kernel is ~1-2 orders slower than the CUDA one, so default to ~2e3 pairs/s (a GPU-less host then runs
-# exhaustive only at small p / generous budget, and force-mode runs it regardless).
+# CPU (njit-prange) fallback throughput (pairs/s). The exhaustive sweep has a CPU backend (batch_pair_mi_njit_prange); on a GPU-less host the exhaustive decision
+# must be made on the CPU cost so that feature EXISTENCE (recovering a balanced L=0 interaction) does NOT depend on whether a CUDA device is present - only on
+# whether the sweep is affordable on the available hardware. Conservative: the prange kernel is ~1-2 orders slower than the CUDA one, so default to ~2e3 pairs/s
+# (a GPU-less host then runs exhaustive only at small p / generous budget, and force-mode runs it regardless).
 _EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC = 2.0e3
 
 # Tuner sweep grid for the throughput model. Sparse on purpose - one cheap CUDA timing per
@@ -75,9 +66,8 @@ _EXH_TPUT_SALT = 1
 
 
 def _measure_exhaustive_throughput(dims: dict) -> float:
-    """Time ``batch_pair_mi_cuda`` on a synthetic (n_samples, n_pairs) cell and return the
-    achieved pairs/second. Used as the kernel_tuning tuner body; on any failure raises so the
-    orchestrator records the fallback region instead."""
+    """Time ``batch_pair_mi_cuda`` on a synthetic (n_samples, n_pairs) cell and return the achieved pairs/second. Used as the kernel_tuning tuner body; on any failure
+    raises so the orchestrator records the fallback region instead."""
     from .batch_pair_mi_gpu import batch_pair_mi_cuda
 
     n_samples = int(dims["n_samples"])
@@ -105,8 +95,7 @@ def _measure_exhaustive_throughput(dims: dict) -> float:
 
 
 def measured_pairs_per_second(n_samples: int, n_pairs: int) -> tuple[float, str]:
-    """Per-host measured CUDA pair-MI throughput (pairs/s) for this (n_samples, n_pairs),
-    looked up from the kernel_tuning_cache (measured on first miss). Returns
+    """Per-host measured CUDA pair-MI throughput (pairs/s) for this (n_samples, n_pairs), looked up from the kernel_tuning_cache (measured on first miss). Returns
     ``(pairs_per_second, source)`` where source is "cache" | "fallback".
 
     NEVER hardcodes the throughput in the dispatch decision: the ~5e4 figure is only the
@@ -133,10 +122,9 @@ def measured_pairs_per_second(n_samples: int, n_pairs: int) -> tuple[float, str]
 
 
 def _measure_exhaustive_cpu_throughput(dims: dict) -> float:
-    """Time ``batch_pair_mi_njit_prange`` (the CPU backend the exhaustive sweep actually runs when no CUDA
-    device is present) on a synthetic (n_samples, n_pairs) cell and return the achieved pairs/second. Used
-    as the CPU tuner body for :func:`measured_cpu_pairs_per_second` (
-    ); mirrors:func:`_measure_exhaustive_throughput`'s CUDA twin exactly."""
+    """Time ``batch_pair_mi_njit_prange`` (the CPU backend the exhaustive sweep actually runs when no CUDA device is present) on a synthetic (n_samples, n_pairs) cell
+    and return the achieved pairs/second. Used as the CPU tuner body for :func:`measured_cpu_pairs_per_second` ( ); mirrors:func:`_measure_exhaustive_throughput`'s
+    CUDA twin exactly."""
     from .batch_pair_mi_gpu import batch_pair_mi_njit_prange
 
     n_samples = int(dims["n_samples"])
@@ -166,12 +154,10 @@ def measured_cpu_pairs_per_second(n_samples: int, n_pairs: int) -> tuple[float, 
     """Per-host measured CPU (njit-prange) pair-MI throughput (pairs/s), looked up from the
     kernel_tuning_cache (measured on first miss) - the CPU twin of :func:`measured_pairs_per_second`.
 
-    The CPU-only branch of ``decide_exhaustive_sweep``
-    used to hardcode ``_EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC=2000`` with no KTC lookup at all, unlike the
-    CUDA branch a few lines above it and contrary to this module's own docstring claim ("NEVER hardcoded
+    The CPU-only branch of ``decide_exhaustive_sweep`` used to hardcode ``_EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC=2000`` with no KTC lookup at all, unlike the CUDA
+    branch a few lines above it and contrary to this module's own docstring claim ("NEVER hardcoded
     ... measured-and-cached per host"). A fast many-core CPU host runs far faster than 2000 pairs/s, so
-    'auto' mode silently declined the exhaustive sweep (and the balanced L=0 interactions it recovers) on
-    hosts where it would in fact be affordable."""
+    'auto' mode silently declined the exhaustive sweep (and the balanced L=0 interactions it recovers) on hosts where it would in fact be affordable."""
     try:
         from ._kernel_tuning import get_kernel_tuning_cache
 
@@ -292,13 +278,11 @@ def predict_exhaustive_seconds(n_samples: int, n_raw: int) -> tuple[float, float
 def _normalise_mode(raw) -> str:
     """Map the ``fe_synergy_exhaustive`` knob to {"never", "auto", "force"}.
 
-    * False / "never"/"off"/"prerank" -> "never": always the O(p) pre-rank + capped sweep (guaranteed fast,
-      never pays for the GPU sweep - the legacy behaviour).
-    * "auto" (default; also None) -> "auto": run the exhaustive C(p,2) sweep WHEN it is affordable (the fixed-rate
-      predicted wall-time <= fe_synergy_exhaustive_max_seconds, on CUDA or the CPU backend), else fall back to the
-      pre-rank. So at small / moderate p the default gets the COMPLETE result - including the balanced (L=0)
-      interactions the O(p) pre-rank provably cannot reach - essentially for free, and only wide frames where
-      exhaustive would blow the budget fall back to the pre-rank.
+    * False / "never"/"off"/"prerank" -> "never": always the O(p) pre-rank + capped sweep (guaranteed fast, never pays for the GPU sweep - the legacy behaviour).
+    * "auto" (default; also None) -> "auto": run the exhaustive C(p,2) sweep WHEN it is affordable (the fixed-rate predicted wall-time <=
+      fe_synergy_exhaustive_max_seconds, on CUDA or the CPU backend), else fall back to the pre-rank. So at small / moderate p the default gets the COMPLETE result -
+      including the balanced (L=0) interactions the O(p) pre-rank provably cannot reach - essentially for free, and only wide frames where exhaustive would blow the
+      budget fall back to the pre-rank.
     * True / "force"/"1"/"yes"/"on" -> "force": run the exhaustive sweep whenever a GPU is available, IGNORING
       the time budget (the user explicitly wants completeness and accepts the wall-time)."""
     if raw is True:
@@ -315,15 +299,12 @@ def _normalise_mode(raw) -> str:
     return "auto"
 
 
-# Fallback budget (seconds) applied ONLY when the user set NEITHER ``fe_synergy_exhaustive_max_seconds``
-# NOR ``max_runtime_mins``. Before this fix, "nothing set" resolved to ``None`` =
-# UNLIMITED, which made auto mode ALWAYS escalate to the full C(p,2) GPU sweep regardless of predicted
-# cost - on a wide production pool this could run for hours with no safety net, and a single oversized
-# monolithic CUDA kernel call is a plausible contributor to a launch-failure/TDR-style GPU crash. 300s (5
-# minutes) is a generous default for a "nice to have completeness" sweep (it only recovers rare perfectly-
-# balanced L=0 interactions the cheap O(p) pre-rank provably cannot); users who want the old unconditional
-# behaviour can still get it via ``fe_synergy_exhaustive='force'`` (bypasses the budget entirely) or by
-# explicitly setting a larger ``fe_synergy_exhaustive_max_seconds`` / ``max_runtime_mins``.
+# Fallback budget (seconds) applied ONLY when the user set NEITHER ``fe_synergy_exhaustive_max_seconds`` NOR ``max_runtime_mins``. Before this fix, "nothing set"
+# resolved to ``None`` = UNLIMITED, which made auto mode ALWAYS escalate to the full C(p,2) GPU sweep regardless of predicted cost - on a wide production pool
+# this could run for hours with no safety net, and a single oversized monolithic CUDA kernel call is a plausible contributor to a launch-failure/TDR-style GPU
+# crash. 300s (5 minutes) is a generous default for a "nice to have completeness" sweep (it only recovers rare perfectly-balanced L=0 interactions the cheap O(p)
+# pre-rank provably cannot); users who want the old unconditional behaviour can still get it via ``fe_synergy_exhaustive='force'`` (bypasses the budget entirely)
+# or by explicitly setting a larger ``fe_synergy_exhaustive_max_seconds`` / ``max_runtime_mins``.
 _DEFAULT_EXHAUSTIVE_BUDGET_SECONDS = 300.0
 
 
@@ -385,23 +366,18 @@ def decide_exhaustive_sweep(
     budget = _resolve_exhaustive_budget_seconds(self)  # always a finite float now; see _DEFAULT_EXHAUSTIVE_BUDGET_SECONDS
     n_pairs = (n_raw * (n_raw - 1)) // 2
     if _CUDA_AVAIL:
-        # Opportunistically warm the per-host throughput cache so the prediction is measured, not the cold
-        # fallback (no-op if already warm).
-        # Warm (a 3x3 synthetic sweep on a cold cache) only for the force-mode report: the auto verdict below uses the fixed rate, so measuring cannot change it.
+        # Opportunistically warm the per-host throughput cache so the prediction is measured, not the cold fallback (no-op if already warm). Warm (a 3x3 synthetic sweep
+        # on a cold cache) only for the force-mode report: the auto verdict below uses the fixed rate, so measuring cannot change it.
         if mode == "force":
             warm_exhaustive_throughput_cache()
         predicted, pps, source = predict_exhaustive_seconds(n_samples, n_raw)
         backend = "CUDA"
     else:
-        # No GPU: predict on the CPU njit-prange backend (which DOES exist) rather than hard-declining.
-        # The exhaustive sweep recovers a balanced (L=0) interaction the O(p) pre-rank provably cannot, so
-        # gating its EXISTENCE on GPU presence makes a feature appear on a CUDA host and vanish on a CPU one.
-        # Decide on the CPU cost instead -> the decision is hardware-independent (affordable-or-not), not
-        # device-gated; the sweep then runs on the CPU backend (see _step_core force_backend selection).
-        # This used to hardcode
-        # _EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC with NO kernel_tuning_cache lookup at all, unlike the CUDA
-        # branch above and contrary to this module's own docstring claim. Warm + consult the per-host
-        # measured CPU throughput cache instead; _EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC remains only the
+        # No GPU: predict on the CPU njit-prange backend (which DOES exist) rather than hard-declining. The exhaustive sweep recovers a balanced (L=0) interaction the
+        # O(p) pre-rank provably cannot, so gating its EXISTENCE on GPU presence makes a feature appear on a CUDA host and vanish on a CPU one. Decide on the CPU cost
+        # instead -> the decision is hardware-independent (affordable-or-not), not device-gated; the sweep then runs on the CPU backend (see _step_core force_backend
+        # selection). This used to hardcode _EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC with NO kernel_tuning_cache lookup at all, unlike the CUDA branch above and contrary to
+        # this module's own docstring claim. Warm + consult the per-host measured CPU throughput cache instead; _EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC remains only the
         # cold-cache fallback (mirrors the CUDA branch's own fallback discipline).
         if mode == "force":
             warm_exhaustive_cpu_throughput_cache()
@@ -413,12 +389,11 @@ def decide_exhaustive_sweep(
             f"on the {backend} backend (force; predicted {predicted:.1f}s @ {pps:.0f} pairs/s [{source}], "
             f"budget ignored) -- recovers balanced (L=0) interactions the O(p) pre-rank cannot."
         )
-    # AUTO: escalate to exhaustive unless a budget is set AND the predicted sweep would exceed it. With NO
-    # budget set (max_runtime_mins is None and no explicit override) p is NOT limited - auto always sweeps.
-    # The affordability verdict uses the fixed CPU rate (see below), identically on CUDA and CPU hosts; the sweep itself
-    # runs on whichever backend exists (CUDA where present, CPU prange otherwise) and the measured prediction is only reported.
-    # The verdict is a function of the problem size only: a measured throughput (cold cache, machine load, GPU vs CPU) moved the verdict and so the selection itself, which is a
-    # result, not a performance choice. The decision therefore uses the single fixed CPU rate; the measured prediction is still reported.
+    # AUTO: escalate to exhaustive unless a budget is set AND the predicted sweep would exceed it. With NO budget set (max_runtime_mins is None and no explicit
+    # override) p is NOT limited - auto always sweeps. The affordability verdict uses the fixed CPU rate (see below), identically on CUDA and CPU hosts; the sweep
+    # itself runs on whichever backend exists (CUDA where present, CPU prange otherwise) and the measured prediction is only reported. The verdict is a function of
+    # the problem size only: a measured throughput (cold cache, machine load, GPU vs CPU) moved the verdict and so the selection itself, which is a result, not a
+    # performance choice. The decision therefore uses the single fixed CPU rate; the measured prediction is still reported.
     predicted_det = float(n_pairs) / float(_EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC)
     if budget is not None and predicted_det > budget:
         return False, (

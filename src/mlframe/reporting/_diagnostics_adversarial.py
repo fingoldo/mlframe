@@ -22,13 +22,10 @@ def _render_adversarial_panel(*, train_frame: Any, test_frame: Any, val_frame: A
     from mlframe.reporting.charts.drift import adversarial_validation as _adversarial_validation_fn
 
     try:
-        # Its own LightGBM classifier fit cost scales with COLUMN count, not just row count -- unlike
-        # every other builder in this dispatcher (all row/histogram capped), this one had no bound on a
-        # very wide frame at all. Capped the same way this module's OWN dense-matrix builders already
-        # are (DIAG_MAX_FEATURES), by restricting feature_names before the fit rather than after: the
-        # underlying frame-reader already narrows to exactly the given names, so no extra frame slicing
-        # is needed. Traced to a production profile alongside the (separately fixed) PDP categorical-
-        # sweep cost -- the same "cost scales with an unbounded dimension" bug class.
+        # Its own LightGBM classifier fit cost scales with COLUMN count, not just row count -- unlike every other builder in this dispatcher (all row/histogram capped),
+        # this one had no bound on a very wide frame at all. Capped the same way this module's OWN dense-matrix builders already are (DIAG_MAX_FEATURES), by restricting
+        # feature_names before the fit rather than after: the underlying frame-reader already narrows to exactly the given names, so no extra frame slicing is needed.
+        # Traced to a production profile alongside the (separately fixed) PDP categorical-sweep cost -- the same "cost scales with an unbounded dimension" bug class.
         _adv_names = list(non_calendar) if non_calendar is not None else _column_names(train_frame)
         if _adv_names is not None and len(_adv_names) > DIAG_MAX_FEATURES:
             _adv_names = _adv_names[:DIAG_MAX_FEATURES]

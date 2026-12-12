@@ -1,9 +1,8 @@
 """STRICT (GPU-resident FE) is selection-equivalent to the exact CPU path at production n.
 
-The size-gated AUTO default engages STRICT above ~50k precisely because the FE selection converges to the CPU
-result there (the small-n divergence is finite-sample MI-estimation variance that fades as n grows). This slow
-integration test pins that contract: at n=50k the STRICT and CPU MRMR selections are identical. Skipped without a
-GPU (STRICT is a no-op) and under MLFRAME_FAST (heavy fit).
+The size-gated AUTO default engages STRICT above ~50k precisely because the FE selection converges to the CPU result there (the small-n divergence is
+finite-sample MI-estimation variance that fades as n grows). This slow integration test pins that contract: at n=50k the STRICT and CPU MRMR selections are
+identical. Skipped without a GPU (STRICT is a no-op) and under MLFRAME_FAST (heavy fit).
 """
 
 import numpy as np

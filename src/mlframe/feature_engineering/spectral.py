@@ -1,16 +1,12 @@
 """FFT-based rolling spectral features.
 
-Per-row spectral band energies, spectral entropy, dominant frequency,
-and HF/LF ratio computed over a fixed-K trailing window inside each
-group. Vectorised via ``np.fft.rfft`` on the sliding-window stack.
+Per-row spectral band energies, spectral entropy, dominant frequency, and HF/LF ratio computed over a fixed-K trailing window inside each group. Vectorised via
+``np.fft.rfft`` on the sliding-window stack.
 
-Distinct from ``wavelet_dwt.py``: this is straight FFT (linear basis),
-not wavelets. Use this when the signal-of-interest is frequency-banded
-(seismic, audio, telemetry, sensor noise) and use wavelets when the
-signal has localised transients (spikes, edges).
+Distinct from ``wavelet_dwt.py``: this is straight FFT (linear basis), not wavelets. Use this when the signal-of-interest is frequency-banded (seismic, audio,
+telemetry, sensor noise) and use wavelets when the signal has localised transients (spikes, edges).
 
-Underpinned by ``grouped.per_group_sliding_window`` so per-group
-boundary handling is consistent with other rolling-feature modules.
+Underpinned by ``grouped.per_group_sliding_window`` so per-group boundary handling is consistent with other rolling-feature modules.
 """
 
 from __future__ import annotations
@@ -39,15 +35,12 @@ from .grouped import per_group_sliding_window
 def _bands_for(K: int, n_bands: int = 3) -> Tuple[Tuple[int, int], ...]:
     """Default lo/mid/hi (or n_bands-way) band edges for an rfft of length K.
 
-    Skips DC bin (bin 0): the ``n_freq - 1`` remaining (non-DC) bins are split into ``n_bands`` contiguous,
-    non-overlapping, gap-free ranges via cumulative integer division (the standard "distribute m items into n
-    nearly-equal chunks" formula) -- guaranteed to partition ``[1, n_freq)`` exactly regardless of
-    divisibility. The prior formula used ad-hoc integer-division edges (a hard-coded asymmetric split for
-    ``n_bands == 3``, floor-width for the generic case) that overlapped, omitted bins, or even included bin 0
-    (DC) for small ``window_K``. At very small
-    ``window_K`` (fewer than ``n_bands`` non-DC bins available), the earliest band(s) come out empty
-    (``start == end``, contributing 0 energy) rather than overlapping or stealing DC -- an honest "not enough
-    spectral resolution" signal, not a silently wrong one.
+    Skips DC bin (bin 0): the ``n_freq - 1`` remaining (non-DC) bins are split into ``n_bands`` contiguous, non-overlapping, gap-free ranges via cumulative integer
+    division (the standard "distribute m items into n nearly-equal chunks" formula) -- guaranteed to partition ``[1, n_freq)`` exactly regardless of divisibility.
+    The prior formula used ad-hoc integer-division edges (a hard-coded asymmetric split for ``n_bands == 3``, floor-width for the generic case) that overlapped,
+    omitted bins, or even included bin 0 (DC) for small ``window_K``. At very small ``window_K`` (fewer than ``n_bands`` non-DC bins available), the earliest
+    band(s) come out empty (``start == end``, contributing 0 energy) rather than overlapping or stealing DC -- an honest "not enough spectral resolution" signal,
+    not a silently wrong one.
     """
     n_freq = K // 2 + 1
     if n_bands < 1:
@@ -73,17 +66,14 @@ def rolling_spectral_band_energies(
 ) -> np.ndarray:
     """Energy in each frequency band of an rfft of the K-window.
 
-    Output shape: ``(len(values), n_bands)`` where ``n_bands = len(bands)``
-    (default 3 = lo/mid/hi after dropping DC).
+    Output shape: ``(len(values), n_bands)`` where ``n_bands = len(bands)`` (default 3 = lo/mid/hi after dropping DC).
 
     Energy = ``|rfft(window)|^2`` summed inside the band's bin range.
-    Bands default to ``_bands_for(window_K)``: the non-DC bins split into
-    equal thirds (lo/mid/hi).
-    Pass explicit ``bands=((1, 8), (8, 32), ...)`` for custom splits.
+    Bands default to ``_bands_for(window_K)``: the non-DC bins split into equal thirds (lo/mid/hi). Pass explicit ``bands=((1, 8), (8, 32), ...)`` for custom
+    splits.
 
-    NaN-safe: non-finite input values are replaced with the per-window
-    mean before FFT so a single missing observation in the window
-    does not propagate to all bands.
+    NaN-safe: non-finite input values are replaced with the per-window mean before FFT so a single missing observation in the window does not propagate to all
+    bands.
     """
     if bands is None:
         bands = _bands_for(window_K)
@@ -119,9 +109,8 @@ def rolling_spectral_entropy(
 ) -> np.ndarray:
     """Shannon entropy of the normalised power spectrum per K-window.
 
-    Entropy is in nats (natural log). Higher = energy spread evenly
-    across frequencies (noise-like); lower = energy concentrated at
-    a few peaks (oscillatory / structured).
+    Entropy is in nats (natural log). Higher = energy spread evenly across frequencies (noise-like); lower = energy concentrated at a few peaks (oscillatory /
+    structured).
 
     ``H = -sum(p_k * log(p_k))`` where ``p_k = |F_k|^2 /
     sum(|F_k|^2)``. DC bin included by default to match
@@ -198,12 +187,9 @@ def rolling_hf_lf_ratio(
 ) -> np.ndarray:
     """Ratio of high-frequency band energy to low-frequency band energy.
 
-    Convenience wrapper around ``rolling_spectral_band_energies`` with
-    the default 3-band split: returns ``e_hi / e_lo`` clipped to
-    ``clip_range``, or ``fill_value`` where the low band is empty.
-    Values >>1 = signal energy concentrated in HF; <<1 = LF-dominated;
-    ~1 = balanced. The ratio is scale-invariant, so the same series
-    expressed in different units gives the same answer.
+    Convenience wrapper around ``rolling_spectral_band_energies`` with the default 3-band split: returns ``e_hi / e_lo`` clipped to ``clip_range``, or
+    ``fill_value`` where the low band is empty. Values >>1 = signal energy concentrated in HF; <<1 = LF-dominated; ~1 = balanced. The ratio is scale-invariant, so
+    the same series expressed in different units gives the same answer.
 
     Useful as a single-scalar "smoothness" feature.
     """
@@ -214,13 +200,11 @@ def rolling_hf_lf_ratio(
     # bands[:, 0] = lo, bands[:, -1] = hi
     e_lo = bands[:, 0]
     e_hi = bands[:, -1]
-    # Guarded by a ZERO test, not by adding a fixed 1e-6. These are unnormalised squared FFT magnitudes, so their
-    # units are the square of the input's: on log-returns at amplitude ~1e-3 the band energies land near 1e-8 and
-    # the epsilon dominated the denominator entirely, collapsing the ratio to ``e_hi * 1e6`` -- near zero for every
-    # row, and different again if the same series is expressed in basis points. The feature became a function of
-    # the input's SCALE rather than its spectral balance, with no NaN and no warning, and `clip_range` hid what
-    # was left. The `fill_value` default of 1.0 ("balanced") is already the right answer for a genuinely empty
-    # low band, which is what the isfinite pass below now handles alone.
+    # Guarded by a ZERO test, not by adding a fixed 1e-6. These are unnormalised squared FFT magnitudes, so their units are the square of the input's: on log-returns
+    # at amplitude ~1e-3 the band energies land near 1e-8 and the epsilon dominated the denominator entirely, collapsing the ratio to ``e_hi * 1e6`` -- near zero for
+    # every row, and different again if the same series is expressed in basis points. The feature became a function of the input's SCALE rather than its spectral
+    # balance, with no NaN and no warning, and `clip_range` hid what was left. The `fill_value` default of 1.0 ("balanced") is already the right answer for a
+    # genuinely empty low band, which is what the isfinite pass below now handles alone.
     with np.errstate(divide="ignore", invalid="ignore"):
         ratio = np.where(e_lo > 0.0, e_hi / np.where(e_lo > 0.0, e_lo, 1.0), np.nan)
     ratio = np.where(np.isfinite(ratio), ratio, fill_value)
@@ -247,9 +231,8 @@ def _spec_chunks(seg: np.ndarray, K: int, detrend: bool, overlap: int = 0):
 def _spec_pow(seg: np.ndarray, K: int, detrend: bool, start: int = 0, stop: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
     """Window into K-stride (windows ``start:stop``), impute NaN per window, optional zero-mean detrend, return |rfft|^2.
 
-    NaN is filled with the mean of the finite values inside each window, not of the whole segment: a segment-wide mean
-    would carry future values into every window that precedes them (audit 24-F32). An all-NaN window is filled with 0.
-    Helper shared by centroid/bandwidth/rolloff/flatness/flux/periodicity.
+    NaN is filled with the mean of the finite values inside each window, not of the whole segment: a segment-wide mean would carry future values into every window
+    that precedes them (audit 24-F32). An all-NaN window is filled with 0. Helper shared by centroid/bandwidth/rolloff/flatness/flux/periodicity.
     """
     from numpy.lib.stride_tricks import sliding_window_view
     wins = sliding_window_view(seg, K)[start:stop]
@@ -272,11 +255,8 @@ def rolling_spectral_centroid(
 ) -> np.ndarray:
     """Power-weighted mean bin index per window: ``Sum(k * P_k) / Sum(P_k)``.
 
-    "Where the mass of the spectrum sits": low = LF-dominated, high =
-    HF-dominated. Used in audio brightness / timbre, bearing-wear
-    monitoring (centroid drifts up as raceway pits develop), road-
-    roughness telemetry, EEG alpha-vs-beta shift detection.
-    Almost always shipped together with ``rolling_spectral_bandwidth``.
+    "Where the mass of the spectrum sits": low = LF-dominated, high = HF-dominated. Used in audio brightness / timbre, bearing-wear monitoring (centroid drifts up
+    as raceway pits develop), road-roughness telemetry, EEG alpha-vs-beta shift detection. Almost always shipped together with ``rolling_spectral_bandwidth``.
     """
     out = np.full(values.size, fill_value, dtype=np.float64)
     for sort_idx_seg, _wins, write_idx in per_group_sliding_window(
@@ -302,9 +282,7 @@ def rolling_spectral_bandwidth(
 ) -> np.ndarray:
     """Power-weighted std of bin index around the centroid.
 
-    "How spread the spectral mass is". Pair with ``rolling_spectral_
-    centroid`` for a (location, scale) descriptor of the spectrum as
-    a 1D distribution.
+    "How spread the spectral mass is". Pair with ``rolling_spectral_ centroid`` for a (location, scale) descriptor of the spectrum as a 1D distribution.
     """
     out = np.full(values.size, fill_value, dtype=np.float64)
     for sort_idx_seg, _wins, write_idx in per_group_sliding_window(
@@ -334,13 +312,11 @@ def rolling_spectral_rolloff(
 ) -> np.ndarray:
     """Smallest bin k* such that the cumulative power up to k* >= q * total.
 
-    Robust tail descriptor: unlike ``dominant_freq_idx`` it doesn't
-    collapse to a single peak; unlike ``centroid`` it isn't pulled by
-    distant outliers. Cheap CDF lookup per window.
+    Robust tail descriptor: unlike ``dominant_freq_idx`` it doesn't collapse to a single peak; unlike ``centroid`` it isn't pulled by distant outliers. Cheap CDF
+    lookup per window.
 
-    Use cases: voiced/unvoiced speech, audio fingerprinting, network
-    burstiness, predictive maintenance (rolloff jump = new HF noise
-    source even when total energy unchanged).
+    Use cases: voiced/unvoiced speech, audio fingerprinting, network burstiness, predictive maintenance (rolloff jump = new HF noise source even when total energy
+    unchanged).
     """
     if not (0.0 < percentile <= 1.0):
         raise ValueError(f"percentile must be in (0, 1], got {percentile}")
@@ -351,10 +327,9 @@ def rolling_spectral_rolloff(
         seg = values[sort_idx_seg].astype(np.float64)
         for lo, hi, spec in _spec_chunks(seg, window_K, detrend):
             cum = np.cumsum(spec, axis=1)
-            # No epsilon here (unlike centroid's denom, `total` is never a divisor in this function): at
-            # percentile=1.0 (explicitly allowed by this function's own validation), `target = total + eps`
-            # was strictly greater than the true cumulative total at every bin, so `cum >= target` was False
-            # everywhere and argmax silently returned bin 0 instead of the correct last bin.
+            # No epsilon here (unlike centroid's denom, `total` is never a divisor in this function): at percentile=1.0 (explicitly allowed by this function's own
+            # validation), `target = total + eps` was strictly greater than the true cumulative total at every bin, so `cum >= target` was False everywhere and argmax
+            # silently returned bin 0 instead of the correct last bin.
             total = cum[:, -1:]
             targets = percentile * total
             # First column index where cum >= target per row.
@@ -374,16 +349,12 @@ def rolling_spectral_flatness(
 ) -> np.ndarray:
     """Wiener entropy: ``geomean(P) / mean(P)``, bounded [0, 1].
 
-    ~0 = pure tone / strong periodicity, ~1 = white-noise-like.
-    Distinct from ``rolling_spectral_entropy`` (unbounded in nats);
-    flatness is a normalised ratio downstream models prefer.
+    ~0 = pure tone / strong periodicity, ~1 = white-noise-like. Distinct from ``rolling_spectral_entropy`` (unbounded in nats); flatness is a normalised ratio
+    downstream models prefer.
 
-    ``eps`` is a floor relative to each window's mean power, so the ratio does not depend on the amplitude of the series.
-    A zero-power window reports 0.0.
+    ``eps`` is a floor relative to each window's mean power, so the ratio does not depend on the amplitude of the series. A zero-power window reports 0.0.
 
-    Use cases: tonal vs noisy regime classifier (engine knock, ECG vs
-    noise, voice-activity), volatility regime compression in finance,
-    audio codec quality.
+    Use cases: tonal vs noisy regime classifier (engine knock, ECG vs noise, voice-activity), volatility regime compression in finance, audio codec quality.
     """
     out = np.full(values.size, fill_value, dtype=np.float64)
     for sort_idx_seg, _wins, write_idx in per_group_sliding_window(
@@ -415,17 +386,13 @@ def rolling_spectral_flux(
 ) -> np.ndarray:
     """L2 distance between consecutive magnitude spectra: ``Sum_k (|F_k|_t - |F_k|_{t-1})^2``.
 
-    Captures *temporal change of the spectrum* — the derivative side
-    that all 4 base spectral features (snapshot statistics) miss.
-    Canonical "is something happening NOW?" feature in audio/sensor
-    pipelines.
+    Captures *temporal change of the spectrum* — the derivative side that all 4 base spectral features (snapshot statistics) miss. Canonical "is something happening
+    NOW?" feature in audio/sensor pipelines.
 
-    Use cases: audio onset detection (MIR), change-point in vibration
-    monitoring (tool-breakage moment), EEG event detection, regime
-    change in market microstructure.
+    Use cases: audio onset detection (MIR), change-point in vibration monitoring (tool-breakage moment), EEG event detection, regime change in market
+    microstructure.
 
-    ``normalize=True`` divides by the sum of both spectra (cosine-like
-    bound) so flux is comparable across signal amplitude levels.
+    ``normalize=True`` divides by the sum of both spectra (cosine-like bound) so flux is comparable across signal amplitude levels.
     """
     out = np.full(values.size, fill_value, dtype=np.float64)
     for sort_idx_seg, _wins, write_idx in per_group_sliding_window(
@@ -461,10 +428,8 @@ def rolling_periodicity_score(
     ``max(ACF[lag>0]) / mean(|ACF[lag>0]|)``. High = strong repeating
     pattern at SOME lag (no need to know which); low = aperiodic.
 
-    Use cases: rhythmic pattern detection without committing to a
-    fundamental (HRV breathing-rate coupling, motor cycle counting
-    from accelerometer, recurring fault signatures, periodic-vs-
-    aperiodic user behaviour).
+    Use cases: rhythmic pattern detection without committing to a fundamental (HRV breathing-rate coupling, motor cycle counting from accelerometer, recurring fault
+    signatures, periodic-vs-aperiodic user behaviour).
     """
     out = np.full(values.size, fill_value, dtype=np.float64)
     for sort_idx_seg, _wins, write_idx in per_group_sliding_window(

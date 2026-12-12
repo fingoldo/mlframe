@@ -60,9 +60,8 @@ if _HAVE_NUMBA:
 
     @numba.njit(cache=True, parallel=True, nogil=True)
     def _su_pairs_njit(codes, ncats, h):
-        """Fused joint-histogram + entropy SU matrix. prange over row ``a`` writes ONLY the strict upper
-        triangle (row a, cols > a) so no two threads touch the same cell; the caller symmetrises. Removes
-        the per-pair ``np.bincount`` allocation of the Python path and scales across cores."""
+        """Fused joint-histogram + entropy SU matrix. prange over row ``a`` writes ONLY the strict upper triangle (row a, cols > a) so no two threads touch the same cell;
+        the caller symmetrises. Removes the per-pair ``np.bincount`` allocation of the Python path and scales across cores."""
         n, p = codes.shape
         su = np.zeros((p, p), dtype=np.float64)  # Intentional float64: symmetric-uncertainty accumulator matrix
         for a in numba.prange(p):
@@ -88,14 +87,11 @@ if _HAVE_NUMBA:
         return su
 
 def _numeric_codes_frame(X: "pd.DataFrame") -> "pd.DataFrame":
-    """Return a float DataFrame where non-numeric columns are replaced by their
-    integer factor codes, so correlation / SU clustering never float-coerces a
-    raw categorical / object / string column (e.g. a ``"NA"`` level) and crashes.
+    """Return a float DataFrame where non-numeric columns are replaced by their integer factor codes, so correlation / SU clustering never float-coerces a raw
+    categorical / object / string column (e.g. a ``"NA"`` level) and crashes.
 
-    Redundancy clustering is an unsupervised same-row operation; per-column
-    ``factorize`` (NaN -> code -1) is a valid integer encoding that preserves the
-    original column count and order, so cluster indices still map back to the
-    caller's feature positions. Numeric columns pass through unchanged.
+    Redundancy clustering is an unsupervised same-row operation; per-column ``factorize`` (NaN -> code -1) is a valid integer encoding that preserves the original
+    column count and order, so cluster indices still map back to the caller's feature positions. Numeric columns pass through unchanged.
     """
     # Iterate POSITIONALLY (``.iloc[:, j]``), not by label: duplicate column names (common after FE expansion - repeated
     # lags, one-hot level collisions) make ``X[label]`` return a DataFrame, whose ``.dtype`` access raises. Positional
@@ -109,10 +105,8 @@ def _numeric_codes_frame(X: "pd.DataFrame") -> "pd.DataFrame":
             try:
                 codes, _ = pd.factorize(s, use_na_sentinel=True)
             except TypeError:
-                # An object column whose values are themselves unhashable (e.g. an embedding column
-                # storing one ndarray per row) cannot be factor-coded. Emit an all-zero (single-code)
-                # column instead of raising - it carries no redundancy signal, but preserves the
-                # column-count/order invariant this function promises callers.
+                # An object column whose values are themselves unhashable (e.g. an embedding column storing one ndarray per row) cannot be factor-coded. Emit an all-zero
+                # (single-code) column instead of raising - it carries no redundancy signal, but preserves the column-count/order invariant this function promises callers.
                 codes = np.zeros(len(s), dtype=np.intp)
             series_list.append(np.asarray(codes))
     out = pd.DataFrame(stack_columns(series_list) if series_list else np.empty((len(X), 0)), index=X.index, copy=False)
@@ -122,11 +116,10 @@ def _numeric_codes_frame(X: "pd.DataFrame") -> "pd.DataFrame":
 def _su_redundancy_matrix(X, nbins: int = 10) -> np.ndarray:
     """Pairwise Symmetric-Uncertainty redundancy matrix in [0, 1] (diagonal 0).
 
-    Unlike Pearson/Spearman (which only see monotone dependence), SU captures arbitrary - including
-    non-linear / non-monotone - redundancy between two columns: two features that are deterministic but
-    non-monotone functions of each other score ~1 here but ~0 under Pearson. Each column is quantile-binned
-    to ``nbins`` codes (continuous) or used as-is when already low-cardinality, then SU = 2*I/(H_a+H_b) is
-    computed per pair from the joint bincount. O(p^2) over the (already cluster-bounded) feature set.
+    Unlike Pearson/Spearman (which only see monotone dependence), SU captures arbitrary - including non-linear / non-monotone - redundancy between two columns: two
+    features that are deterministic but non-monotone functions of each other score ~1 here but ~0 under Pearson. Each column is quantile-binned to ``nbins`` codes
+    (continuous) or used as-is when already low-cardinality, then SU = 2*I/(H_a+H_b) is computed per pair from the joint bincount. O(p^2) over the (already
+    cluster-bounded) feature set.
     """
     if not isinstance(X, pd.DataFrame):
         X = pd.DataFrame(X)  # copy-ok: the caller's array
@@ -140,10 +133,9 @@ def _su_redundancy_matrix(X, nbins: int = 10) -> np.ndarray:
         finite = np.isfinite(col)
         uniq = np.unique(col[finite]) if finite.any() else np.array([0.0])
         if uniq.shape[0] <= nbins:
-            # Low-cardinality / already-discrete: map values to dense codes. ``uniq`` is sorted and every
-            # FINITE value is in it, so ``np.searchsorted`` returns each value's exact dense code; non-finite
-            # values sort last -> ``len(uniq)`` sentinel, identical to the prior dict ``.get(v, len(lookup))``.
-            # Vectorised: replaces an O(n) per-column Python dict-lookup list comprehension (7x at 300k).
+            # Low-cardinality / already-discrete: map values to dense codes. ``uniq`` is sorted and every FINITE value is in it, so ``np.searchsorted`` returns each value's
+            # exact dense code; non-finite values sort last -> ``len(uniq)`` sentinel, identical to the prior dict ``.get(v, len(lookup))``. Vectorised: replaces an O(n)
+            # per-column Python dict-lookup list comprehension (7x at 300k).
             c = np.searchsorted(uniq, col).astype(np.int64)
             c[~finite] = uniq.shape[0]
             ncats[j] = uniq.shape[0] + (0 if finite.all() else 1)
@@ -177,8 +169,7 @@ def _redundancy_matrix(X, method: str) -> np.ndarray:
         return _su_redundancy_matrix(X)
     if not isinstance(X, pd.DataFrame):
         X = pd.DataFrame(X)  # copy-ok: the caller's array
-    # Factor-code non-numeric columns first: ``DataFrame.corr`` float-coerces every
-    # column and would crash on a raw categorical / string level (e.g. ``"NA"``).
+    # Factor-code non-numeric columns first: ``DataFrame.corr`` float-coerces every column and would crash on a raw categorical / string level (e.g. ``"NA"``).
     corr = np.array(_numeric_codes_frame(X).corr(method=method).abs().to_numpy(), copy=True)
     corr[np.isnan(corr)] = 0.0
     np.fill_diagonal(corr, 0.0)
@@ -271,10 +262,9 @@ class CorrelatedFeaturesSelector(TransformerMixin, BaseEstimator):
 
     .fit fits the inner estimator on cluster medoids; .transform / .support_ keep the medoid of each selected cluster.
 
-    ``expand`` (default False): True returns every member of a selected cluster instead. Returning the whole cluster hands the
-    caller back the near-copies the wrapper exists to remove (max VIF 510 on the multicollinear-pollution fixture); medoids
-    only matched it on OOS AUC over 21 dataset-seed runs (mean -0.0001, worst -0.0028, including the signal-in-a-non-medoid
-    risk case) with a 20% smaller support (``_benchmarks/bench_correlated_features_expand_vs_medoids.py``).
+    ``expand`` (default False): True returns every member of a selected cluster instead. Returning the whole cluster hands the caller back the near-copies the
+    wrapper exists to remove (max VIF 510 on the multicollinear-pollution fixture); medoids only matched it on OOS AUC over 21 dataset-seed runs (mean -0.0001,
+    worst -0.0028, including the signal-in-a-non-medoid risk case) with a 20% smaller support (``_benchmarks/bench_correlated_features_expand_vs_medoids.py``).
 
     Attributes after fit:
     * ``cluster_assignments_`` - per-original-feature cluster id.
@@ -294,27 +284,19 @@ class CorrelatedFeaturesSelector(TransformerMixin, BaseEstimator):
         self.corr_threshold = corr_threshold
         self.corr_method = corr_method
         self.expand = expand
-        # SAFETY/USEFULNESS guard for
-        # default-ON use. The cluster-medoid reduction is a measured win
-        # (~1.4-1.9x, no OOS loss) ONLY when genuine correlated redundancy
-        # exists; on near-uncorrelated data it would reduce nothing yet still run
-        # the wrapper on a same-size medoid set. When the clustering eliminates
-        # fewer than ``min_reduction`` of the features, we BYPASS the medoid path
-        # and fit the inner selector on the full X -> identical selection to a
-        # bare wrapper, no wasted wrapper work. Broad validation
-        # (bench_cross_selector_diverse) showed AUC delta in [-0.0004, +0.0081]
-        # across synthetic + real datasets -> safe to default ON.
+        # SAFETY/USEFULNESS guard for default-ON use. The cluster-medoid reduction is a measured win (~1.4-1.9x, no OOS loss) ONLY when genuine correlated redundancy
+        # exists; on near-uncorrelated data it would reduce nothing yet still run the wrapper on a same-size medoid set. When the clustering eliminates fewer than
+        # ``min_reduction`` of the features, we BYPASS the medoid path and fit the inner selector on the full X -> identical selection to a bare wrapper, no wasted
+        # wrapper work. Broad validation (bench_cross_selector_diverse) showed AUC delta in [-0.0004, +0.0081] across synthetic + real datasets -> safe to default ON.
         self.min_reduction = min_reduction
 
     @staticmethod
     def _inner_support_indices(inner, columns):
-        """Integer column indices the inner selector kept, normalising across
-        selector conventions so CorrelatedFeaturesSelector wraps any of them:
+        """Integer column indices the inner selector kept, normalising across selector conventions so CorrelatedFeaturesSelector wraps any of them:
           * ``support_`` - boolean mask OR index array (sklearn RFECV, mRMR);
           * ``get_support()`` - sklearn SelectorMixin;
           * ``accepted`` - list of kept column NAMES (BorutaShap).
-        ``columns`` is the ordered column names the inner was fit on (X or the
-        medoid subset), used to map ``accepted`` names back to positions.
+        ``columns`` is the ordered column names the inner was fit on (X or the medoid subset), used to map ``accepted`` names back to positions.
         """
         sup = getattr(inner, "support_", None)
         if sup is not None:
@@ -347,10 +329,9 @@ class CorrelatedFeaturesSelector(TransformerMixin, BaseEstimator):
         idx = np.asarray(sorted(int(i) for i in support_idx), dtype=np.int64)
         if idx.size < 2:
             return idx
-        # A categorical/string/object column (e.g. raw cat features still un-encoded at this wrapper stage,
-        # or a weird-content sentinel like the literal string "null") can't be "a linear combination" of
-        # other columns, so the rank test doesn't apply to it - restrict to the numeric-dtype subset and
-        # always keep the rest untouched, mirroring the existing non-finite early-exit below.
+        # A categorical/string/object column (e.g. raw cat features still un-encoded at this wrapper stage, or a weird-content sentinel like the literal string "null")
+        # can't be "a linear combination" of other columns, so the rank test doesn't apply to it - restrict to the numeric-dtype subset and always keep the rest
+        # untouched, mirroring the existing non-finite early-exit below.
         numeric_mask = np.asarray([pd.api.types.is_numeric_dtype(t) for t in X.dtypes.iloc[idx]])
         if not numeric_mask.all():
             non_numeric_idx = idx[~numeric_mask]
@@ -388,32 +369,25 @@ class CorrelatedFeaturesSelector(TransformerMixin, BaseEstimator):
         Skips the medoid bypass entirely when clustering reduces the feature count by less than ``min_reduction``,
         so the wrapper degrades to a plain pass-through of the inner selector rather than wasting a clustering pass.
         """
-        # corr_threshold/min_reduction were never
-        # validated, unlike StabilityMRMR's analogous continuous knobs in the same module - a
-        # corr_threshold outside (0, 1] or a min_reduction outside [0, 1) silently produced a
-        # degenerate-but-non-crashing clustering (everything one cluster, or every feature its own
-        # cluster) with no warning.
+        # corr_threshold/min_reduction were never validated, unlike StabilityMRMR's analogous continuous knobs in the same module - a corr_threshold outside (0, 1] or a
+        # min_reduction outside [0, 1) silently produced a degenerate-but-non-crashing clustering (everything one cluster, or every feature its own cluster) with no
+        # warning.
         if not (0.0 < float(self.corr_threshold) <= 1.0):
             raise ValueError(f"CorrelatedFeaturesSelector: corr_threshold must be in (0, 1]; got {self.corr_threshold!r}.")
         if not (0.0 <= float(self.min_reduction) < 1.0):
             raise ValueError(f"CorrelatedFeaturesSelector: min_reduction must be in [0, 1); got {self.min_reduction!r}.")
-        # **fit_params (e.g. ``groups`` for a GroupKFold cv, ``sample_weight``)
-        # are row-aligned, so they pass straight through to the inner selector
-        # whether it fits on the medoid subset or the full X (same rows).
-        # A polars frame carries its REAL column names in ``X.columns`` (a list); bridge it to a pandas frame preserving those names so the medoid /
-        # corr pass (positional ``.iloc``) runs unchanged AND ``feature_names_in_`` records the true names - not the ``f_{i}`` placeholders the
-        # bare-ndarray branch below synthesizes. Without this a polars fit silently divergeed its selected NAMES from the pandas fit (same positions,
-        # wrong names).
+        # **fit_params (e.g. ``groups`` for a GroupKFold cv, ``sample_weight``) are row-aligned, so they pass straight through to the inner selector whether it fits on
+        # the medoid subset or the full X (same rows). A polars frame carries its REAL column names in ``X.columns`` (a list); bridge it to a pandas frame preserving
+        # those names so the medoid / corr pass (positional ``.iloc``) runs unchanged AND ``feature_names_in_`` records the true names - not the ``f_{i}`` placeholders
+        # the bare-ndarray branch below synthesizes. Without this a polars fit silently divergeed its selected NAMES from the pandas fit (same positions, wrong names).
         try:
             import polars as pl
             if isinstance(X, pl.DataFrame):
-                # ``.to_pandas()`` preserves each column's real dtype. The prior ``pd.DataFrame(X.to_numpy(), ...)``
-                # collapsed to a single object 2-D array whenever ANY column was non-numeric, which made pandas keep
-                # EVERY column object-dtype - including genuinely numeric ones - so ``_numeric_codes_frame`` then
-                # factorized those numeric columns by appearance order, destroying their ordering and silently
-                # diverging the correlation/SU clustering, medoids, and ``support_`` from the identical pandas fit.
-                # The Arrow-backed view keeps the numeric columns zero-copy (``to_pandas()`` consolidates blocks into a second copy of the frame); dtypes and the
-                # correlation / SU clustering are the same as ``to_pandas()``'s.
+                # ``.to_pandas()`` preserves each column's real dtype. The prior ``pd.DataFrame(X.to_numpy(), ...)`` collapsed to a single object 2-D array whenever ANY column
+                # was non-numeric, which made pandas keep EVERY column object-dtype - including genuinely numeric ones - so ``_numeric_codes_frame`` then factorized those numeric
+                # columns by appearance order, destroying their ordering and silently diverging the correlation/SU clustering, medoids, and ``support_`` from the identical pandas
+                # fit. The Arrow-backed view keeps the numeric columns zero-copy (``to_pandas()`` consolidates blocks into a second copy of the frame); dtypes and the correlation
+                # / SU clustering are the same as ``to_pandas()``'s.
                 from mlframe.training.utils import get_pandas_view_of_polars_df
 
                 X = get_pandas_view_of_polars_df(X)
@@ -454,9 +428,8 @@ class CorrelatedFeaturesSelector(TransformerMixin, BaseEstimator):
             type(self.estimator).__name__, "one medoid per cluster" if self.reduced_ else "all original features",
         )
 
-        # Guard: when the reduction is below the threshold, run the inner
-        # selector on the FULL feature set (no medoid bypass) so the result is
-        # identical to a bare wrapper and no wrapper work is wasted clustering.
+        # Guard: when the reduction is below the threshold, run the inner selector on the FULL feature set (no medoid bypass) so the result is identical to a bare wrapper
+        # and no wrapper work is wasted clustering.
         if not self.reduced_:
             inner = clone(self.estimator)
             inner.fit(X, y, **fit_params)
@@ -477,13 +450,9 @@ class CorrelatedFeaturesSelector(TransformerMixin, BaseEstimator):
         inner.fit(X_medoids, y, **fit_params)
         self.estimator_ = inner
 
-        # Map the inner selector's kept medoids back to clusters via the
-        # convention-agnostic helper (support_ index/mask, get_support(), or
-        # BorutaShap's ``accepted`` names). (audit integration-
-        # defaults-3): lets CorrelatedFeaturesSelector wrap ANY wrapper selector
-        # (RFECV / BorutaShap) - a MEASURED ~1.4-3x wall-clock win with no OOS
-        # loss - by running the wrapper on the cluster medoids instead of every
-        # redundant column.
+        # Map the inner selector's kept medoids back to clusters via the convention-agnostic helper (support_ index/mask, get_support(), or BorutaShap's ``accepted``
+        # names). (audit integration-defaults-3): lets CorrelatedFeaturesSelector wrap ANY wrapper selector (RFECV / BorutaShap) - a MEASURED ~1.4-3x wall-clock win with
+        # no OOS loss - by running the wrapper on the cluster medoids instead of every redundant column.
         sel_idx = self._inner_support_indices(inner, list(X_medoids.columns))
         medoid_cluster_ids = self.cluster_assignments_[self.cluster_medoid_indices_]
         self.selected_clusters_ = sorted(set(int(medoid_cluster_ids[int(i)]) for i in sel_idx))
@@ -547,13 +516,10 @@ class CorrelatedFeaturesSelector(TransformerMixin, BaseEstimator):
 
     @property
     def accepted_(self):
-        """BorutaShap report contract: the training suite reads ``accepted_``
-        (kept column NAMES) for BorutaShap diagnostics. Return the EXPANDED
-        selection (cluster members of accepted medoids) - i.e. the same set
-        ``support_`` / ``transform`` / ``get_feature_names_out`` expose - so the
-        report agrees with what actually feeds training, NOT the inner's
-        medoid-only accepted list. Falls through (AttributeError -> __getattr__ ->
-        inner) when the wrapper isn't fitted or the inner has no ``accepted_``.
+        """BorutaShap report contract: the training suite reads ``accepted_`` (kept column NAMES) for BorutaShap diagnostics. Return the EXPANDED selection (cluster
+        members of accepted medoids) - i.e. the same set ``support_`` / ``transform`` / ``get_feature_names_out`` expose - so the report agrees with what actually feeds
+        training, NOT the inner's medoid-only accepted list. Falls through (AttributeError -> __getattr__ -> inner) when the wrapper isn't fitted or the inner has no
+        ``accepted_``.
         """
         inner = self.__dict__.get("estimator_")
         if inner is not None and hasattr(inner, "accepted_") and "support_" in self.__dict__:
@@ -561,12 +527,9 @@ class CorrelatedFeaturesSelector(TransformerMixin, BaseEstimator):
         raise AttributeError("accepted_")
 
     def __getattr__(self, name):
-        """Transparently expose the fitted inner selector's attributes (e.g. the
-        training-suite's ``_selector_kind`` / ``_mlframe_use_sample_weights_in_fs_``
-        markers, RFECV's ``cv_results_`` etc.) so this wrapper is a faithful
-        drop-in. Only consulted for attributes CorrelatedFeaturesSelector does NOT define
-        itself (support_, transform, get_feature_names_out, etc. stay the
-        wrapper's expanded versions). Guarded against pre-fit recursion.
+        """Transparently expose the fitted inner selector's attributes (e.g. the training-suite's ``_selector_kind`` / ``_mlframe_use_sample_weights_in_fs_`` markers,
+        RFECV's ``cv_results_`` etc.) so this wrapper is a faithful drop-in. Only consulted for attributes CorrelatedFeaturesSelector does NOT define itself (support_,
+        transform, get_feature_names_out, etc. stay the wrapper's expanded versions). Guarded against pre-fit recursion.
         """
         if name in ("estimator_", "estimator", "__setstate__", "__getstate__"):
             raise AttributeError(name)

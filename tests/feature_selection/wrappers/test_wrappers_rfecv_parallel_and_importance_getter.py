@@ -1,12 +1,9 @@
 """Tests for Phase 4 N3 (parallel CV folds) and N6 (permutation/SHAP importance_getter).
 
-N3 design: when ``n_jobs > 1`` AND the estimator is multi-threaded (CB/LGB/XGB/RF/...),
-auto-fall-back to sequential UNLESS ``force_parallel=True`` (in which case pin
-inner threads to 1). For single-thread estimators (LR, Ridge, etc.) parallel
-folds give a real wall-clock win on multi-core machines.
+N3 design: when ``n_jobs > 1`` AND the estimator is multi-threaded (CB/LGB/XGB/RF/...), auto-fall-back to sequential UNLESS ``force_parallel=True`` (in which
+case pin inner threads to 1). For single-thread estimators (LR, Ridge, etc.) parallel folds give a real wall-clock win on multi-core machines.
 
-N6 design: ``importance_getter='permutation'`` uses sklearn.inspection;
-``importance_getter='shap'`` uses the optional ``shap`` package.
+N6 design: ``importance_getter='permutation'`` uses sklearn.inspection; ``importance_getter='shap'`` uses the optional ``shap`` package.
 """
 
 from __future__ import annotations
@@ -137,9 +134,8 @@ class TestN3_AutoFallback:
         reason="joblib.Parallel + coverage's sys.settrace deadlocks Windows thread spawn (RuntimeError + DummyProcess.terminate AttributeError). Test is correct - skip only when measuring coverage; runs under standard pytest.",
     )
     def test_rf_auto_fallback_no_force_parallel(self, small_clf_data, caplog):
-        """RF + n_jobs=2 + force_parallel=False (default) -> auto-fallback to
-        sequential and a clear log line. The outer RF still uses its native
-        threading, but RFECV doesn't compound it."""
+        """RF + n_jobs=2 + force_parallel=False (default) -> auto-fallback to sequential and a clear log line. The outer RF still uses its native threading, but RFECV
+        doesn't compound it."""
         X, y = small_clf_data
         import logging
 
@@ -182,8 +178,7 @@ class TestN6_PermutationImportance:
             target=y,
         )
         assert set(result.keys()) == set(cols)
-        # Informative features (f0, f1, f2) should have larger importance than noise (f3..f5).
-        # Use sum-of-top-3 vs sum-of-bottom-3 as a robust check.
+        # Informative features (f0, f1, f2) should have larger importance than noise (f3..f5). Use sum-of-top-3 vs sum-of-bottom-3 as a robust check.
         sorted_pairs = sorted(result.items(), key=lambda kv: kv[1], reverse=True)
         top3 = {k for k, _ in sorted_pairs[:3]}
         # At least 2 of the top-3 must be informative (f0, f1, f2)
@@ -268,8 +263,7 @@ class TestLeaderboard_LazyMajorityGraph:
         assert lb.majority_graph is not None, "copeland_ranking() must trigger lazy majority_graph build."
 
     def test_idempotent_majority_graph_build(self):
-        """Calling _ensure_majority_graph twice should keep the same graph;
-        no recomputation."""
+        """Calling _ensure_majority_graph twice should keep the same graph; no recomputation."""
         from mlframe.votenrank import Leaderboard
 
         df = pd.DataFrame({"r1": [1, 2], "r2": [3, 4]}, index=["a", "b"])
@@ -282,9 +276,8 @@ class TestLeaderboard_LazyMajorityGraph:
 
 
 # ----------------------------------------------------------------------------
-# Phase 7: Conditional Permutation Importance (Strobl, Boulesteix, Zeileis,
-# Hothorn 2008). Vanilla permutation breaks on correlated feature pairs by
-# creating out-of-distribution joint values; CPI permutes WITHIN leaves of
+# Phase 7: Conditional Permutation Importance (Strobl, Boulesteix, Zeileis, Hothorn 2008). Vanilla permutation breaks on correlated feature pairs by creating
+# out-of-distribution joint values; CPI permutes WITHIN leaves of
 # a shallow tree X_{-j} -> X_j, preserving P(X_j | X_{-j}).
 # ----------------------------------------------------------------------------
 class TestPhase7_ConditionalPermutationImportance:
@@ -327,16 +320,12 @@ class TestPhase7_ConditionalPermutationImportance:
             )
 
     def test_cpi_correlated_pair_structural(self):
-        """Structural claim: with x2 highly correlated with the driver x1,
-        CPI on x1 still ranks above noise features (driver signal survives),
-        and CPI on x2 does NOT exceed CPI on x1 (the conditional tree
-        x_{-2} -> x2 predicts x2 well from x1, so within-leaf shuffles
-        of x2 barely move the score).
+        """Structural claim: with x2 highly correlated with the driver x1, CPI on x1 still ranks above noise features (driver signal survives), and CPI on x2 does NOT
+        exceed CPI on x1 (the conditional tree x_{-2} -> x2 predicts x2 well from x1, so within-leaf shuffles of x2 barely move the score).
 
         Note: with PERFECT correlation x2==x1 the pair becomes fully
-        redundant and BOTH vanilla and CPI return ~0 for both — that
-        is correct conservative behavior, not a bug. We use 0.95
-        correlation here so the driver/redundant asymmetry is visible.
+        redundant and BOTH vanilla and CPI return ~0 for both — that is correct conservative behavior, not a bug. We use 0.95 correlation here so the driver/redundant
+        asymmetry is visible.
         """
         from sklearn.linear_model import LogisticRegression
 
@@ -389,8 +378,7 @@ class TestPhase7_ConditionalPermutationImportance:
         assert top == 0, f"CPI top should be column 0 (driver), got {top}"
 
     def test_cpi_with_regression(self):
-        """Regression target path: model.score returns R^2; CPI must still rank
-        the driver feature on top."""
+        """Regression target path: model.score returns R^2; CPI must still rank the driver feature on top."""
         from sklearn.linear_model import Ridge
         from sklearn.datasets import make_regression
 
@@ -418,8 +406,7 @@ class TestPhase7_ConditionalPermutationImportance:
         assert len(top2 & {"f0", "f1"}) >= 1, f"CPI failed to surface regression-informative features; top2={top2}, all={result}"
 
     def test_cpi_single_feature_edge_case(self):
-        """p=1: no conditioning set X_{-j}, CPI must fall back to vanilla shuffle
-        without crashing."""
+        """p=1: no conditioning set X_{-j}, CPI must fall back to vanilla shuffle without crashing."""
         rng = np.random.default_rng(2)
         Xdf = pd.DataFrame({"only": rng.standard_normal(80)})
         y = (Xdf["only"] > 0).astype(int).values
@@ -436,8 +423,7 @@ class TestPhase7_ConditionalPermutationImportance:
         assert result["only"] > 0, f"single-feature CPI should be > 0, got {result}"
 
     def test_cpi_constant_feature_edge_case(self):
-        """When X_j is constant, conditional tree fit may degenerate; CPI must
-        return 0 for that feature without raising."""
+        """When X_j is constant, conditional tree fit may degenerate; CPI must return 0 for that feature without raising."""
         rng = np.random.default_rng(3)
         Xdf = pd.DataFrame(
             {
@@ -459,8 +445,7 @@ class TestPhase7_ConditionalPermutationImportance:
         assert result["driver"] > result["const"], result
 
     def test_cpi_via_rfecv_end_to_end(self):
-        """Smoke-test: RFECV(importance_getter='conditional_permutation') must
-        complete without error and select at least one feature."""
+        """Smoke-test: RFECV(importance_getter='conditional_permutation') must complete without error and select at least one feature."""
         Xdf, y, _ = make_sklearn_classification_df(
             n_samples=200,
             n_features=8,

@@ -218,8 +218,7 @@ class TestEdgeCases:
         y = rng.integers(0, 2, size=200)
         edges = mdlp_bin_edges(x, y)
         # No class boundary can fall between identical x values once sorted has gaps - check:
-        # algorithm may still pick a candidate but MDL likely rejects.
-        # At minimum the function must return sentinels only or one trivial split.
+        # algorithm may still pick a candidate but MDL likely rejects. At minimum the function must return sentinels only or one trivial split.
         assert edges[0] == -np.inf and edges[-1] == np.inf
 
     def test_single_value_x(self):
@@ -300,11 +299,9 @@ def test_biz_mdlp_recovers_decision_boundary():
 
 @pytest.mark.parametrize("K", [2, 3, 4, 5])
 def test_mdlp_njit_backend_matches_python_backend_multiclass(K):
-    """The njit recursion derives per-side class counts (which feed the MDL threshold) from
-    ``np.count_nonzero`` of the bincount it already builds, instead of a separate ``np.unique``
-    sort of the subset. The resulting edges must stay byte-identical to the untouched pure-Python
-    ``backend='python'`` reference (which still uses np.unique) on a multiclass signal where the
-    left/right subsets carry differing class counts -- the exact path that class count governs.
+    """The njit recursion derives per-side class counts (which feed the MDL threshold) from ``np.count_nonzero`` of the bincount it already builds, instead of a
+    separate ``np.unique`` sort of the subset. The resulting edges must stay byte-identical to the untouched pure-Python ``backend='python'`` reference (which still
+    uses np.unique) on a multiclass signal where the left/right subsets carry differing class counts -- the exact path that class count governs.
     """
     rng = np.random.default_rng(20260705 + K)
     n = 8000

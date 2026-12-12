@@ -1,21 +1,13 @@
-"""Save dispatch: render once per backend in the PlotOutputSpec, save in
-all requested formats. In an interactive IPython / Jupyter session, the
-figures of INTERACTIVE backends are also shown inline (session detected via
-``__IPYTHON__`` builtin or ``sys.ps1``); see ``_SAVE_ONLY_BACKENDS`` for why
-matplotlib is written to disk but never rendered into the cell.
+"""Save dispatch: render once per backend in the PlotOutputSpec, save in all requested formats. In an interactive IPython / Jupyter session, the figures of
+INTERACTIVE backends are also shown inline (session detected via ``__IPYTHON__`` builtin or ``sys.ps1``); see ``_SAVE_ONLY_BACKENDS`` for why matplotlib is
+written to disk but never rendered into the cell.
 
 File-naming policy:
-- Single backend × single format: ``<base_path>.<fmt>`` (e.g. ``plot.png``).
-  Mirrors the historical single-output convention, kept working for existing callers.
-- Otherwise: ``<base_path>.<backend>.<fmt>`` so the operator sees which
-  backend produced which file (e.g. ``plot.plotly.html`` +
-  ``plot.matplotlib.pdf``).
-- With ``format_subfolders`` on, each file then lands in a per-format
-  SUBFOLDER of that directory (``png/plot.matplotlib.png``,
-  ``html/plot.plotly.html``), so a suite emitting an interactive and a static
-  copy of every figure does not leave the two kinds interleaved in one
-  listing. The SUITE turns this on (``ReportingConfig.plot_format_subfolders``,
-  default True); a direct library call stays flat unless it asks.
+- Single backend × single format: ``<base_path>.<fmt>`` (e.g. ``plot.png``). Mirrors the historical single-output convention, kept working for existing callers.
+- Otherwise: ``<base_path>.<backend>.<fmt>`` so the operator sees which backend produced which file (e.g. ``plot.plotly.html`` + ``plot.matplotlib.pdf``).
+- With ``format_subfolders`` on, each file then lands in a per-format SUBFOLDER of that directory (``png/plot.matplotlib.png``, ``html/plot.plotly.html``), so a
+  suite emitting an interactive and a static copy of every figure does not leave the two kinds interleaved in one listing. The SUITE turns this on
+  (``ReportingConfig.plot_format_subfolders``, default True); a direct library call stays flat unless it asks.
 """
 
 from __future__ import annotations
@@ -35,11 +27,10 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-# Per-thread inline-display override. Backing the programmatic override with thread-local storage (rather than
-# a process-global os.environ write) isolates concurrent suites: one thread forcing inline display no longer
-# flips the mode of an unrelated suite running in another thread. The decision is taken on the main thread
-# (see render_and_save "Main-thread post-processing"), so the set and the read are always same-thread. The
-# MLFRAME_PLOT_INLINE_DISPLAY env var remains an external fallback when no thread-local override is set.
+# Per-thread inline-display override. Backing the programmatic override with thread-local storage (rather than a process-global os.environ write) isolates
+# concurrent suites: one thread forcing inline display no longer flips the mode of an unrelated suite running in another thread. The decision is taken on the main
+# thread (see render_and_save "Main-thread post-processing"), so the set and the read are always same-thread. The MLFRAME_PLOT_INLINE_DISPLAY env var remains an
+# external fallback when no thread-local override is set.
 _INLINE_OVERRIDE = threading.local()
 _UNSET = object()
 
@@ -49,17 +40,14 @@ def _thread_inline_override():
     val = getattr(_INLINE_OVERRIDE, "value", _UNSET)
     return None if val is _UNSET else val
 
-# Per-format output subfolders. A suite emitting both backends writes an interactive HTML and a static PNG of every
-# figure into ONE directory, so a 4-model x VAL/TEST x N-ensemble run leaves hundreds of files of two kinds
-# interleaved, and the operator who wants "the PNGs" has to filter by extension by eye. Writing each format into its
-# own subfolder (``<dir>/html/name.html``, ``<dir>/png/name.png``) keeps the two kinds apart at no cost to either.
-# Thread-local for the same reason the inline-display override is (concurrent suites must not flip each other's mode),
-# with an env fallback for runs that cannot reach the config.
+# Per-format output subfolders. A suite emitting both backends writes an interactive HTML and a static PNG of every figure into ONE directory, so a 4-model x
+# VAL/TEST x N-ensemble run leaves hundreds of files of two kinds interleaved, and the operator who wants "the PNGs" has to filter by extension by eye. Writing
+# each format into its own subfolder (``<dir>/html/name.html``, ``<dir>/png/name.png``) keeps the two kinds apart at no cost to either. Thread-local for the same
+# reason the inline-display override is (concurrent suites must not flip each other's mode), with an env fallback for runs that cannot reach the config.
 _SUBFOLDER_OVERRIDE = threading.local()
-# LIBRARY default is flat, and the SUITE turns it on via ``ReportingConfig.plot_format_subfolders`` (default
-# True). The mixed-directory problem this solves is a property of a suite run writing hundreds of figures in
-# two formats; a direct ``render_and_save`` caller has its own on-disk contract and should not have its layout
-# changed underneath it by a library upgrade.
+# LIBRARY default is flat, and the SUITE turns it on via ``ReportingConfig.plot_format_subfolders`` (default True). The mixed-directory problem this solves is a
+# property of a suite run writing hundreds of figures in two formats; a direct ``render_and_save`` caller has its own on-disk contract and should not have its
+# layout changed underneath it by a library upgrade.
 _FORMAT_SUBFOLDERS_DEFAULT = False
 
 
@@ -102,12 +90,11 @@ def resolve_output_path(base_path: str, backend: str, fmt: str, *, subfolders: O
     The filename is unchanged by the layout, so a caller that knows the flat name can find the file by prepending
     the format directory rather than by re-deriving the name.
 
-    ``backend`` is NOT part of the filename by default: different backends almost always write different
-    formats (``plotly[html] + matplotlib[png]``), which already disambiguate by extension and, when
-    ``subfolders`` is on, by directory too -- stamping the render backend into every name just repeated
-    information the extension already carried. Set ``disambiguate_backend`` for the one real collision case,
-    two backends both writing the SAME format in the same call (e.g. ``"plotly[png] + matplotlib[png]"``),
-    where the extension/subfolder alone cannot tell the files apart. (The former ``multi_output`` argument was never read and is removed, 21-F24.)
+    ``backend`` is NOT part of the filename by default: different backends almost always write different formats (``plotly[html] + matplotlib[png]``), which already
+    disambiguate by extension and, when ``subfolders`` is on, by directory too -- stamping the render backend into every name just repeated information the
+    extension already carried. Set ``disambiguate_backend`` for the one real collision case, two backends both writing the SAME format in the same call (e.g.
+    ``"plotly[png] + matplotlib[png]"``), where the extension/subfolder alone cannot tell the files apart. (The former ``multi_output`` argument was never read and
+    is removed, 21-F24.)
     """
     stem = f"{base_path}.{backend}.{fmt}" if disambiguate_backend else f"{base_path}.{fmt}"
     if not (subfolders if subfolders is not None else use_format_subfolders()):
@@ -121,21 +108,18 @@ _STATIC_FORMATS = frozenset({"png", "svg", "pdf", "jpg", "jpeg"})
 
 # Backends that are NEVER shown inline in a notebook cell -- they are save-only artifact producers.
 #
-# The default ``plot_outputs`` requests both backends ("plotly[html] + matplotlib[png]"), and inline display
-# used to fire for each, so every chart appeared TWICE in the cell: the interactive plotly figure and a
-# static matplotlib duplicate of the same data. The static copy adds nothing a reader can act on in a
-# notebook (plotly already renders there, with hover), so matplotlib stays a file-producing backend: its PNG
-# is still written to disk exactly as before.
+# The default ``plot_outputs`` requests both backends ("plotly[html] + matplotlib[png]"), and inline display used to fire for each, so every chart appeared TWICE
+# in the cell: the interactive plotly figure and a static matplotlib duplicate of the same data. The static copy adds nothing a reader can act on in a notebook
+# (plotly already renders there, with hover), so matplotlib stays a file-producing backend: its PNG is still written to disk exactly as before.
 _SAVE_ONLY_BACKENDS = frozenset({"matplotlib"})
 
 
 def _backend_is_needed(backend: str, *, will_save: bool, interactive: bool, keep_handles: bool) -> bool:
     """Whether ``backend`` has any consumer for its figure, i.e. whether rendering it is worth the time.
 
-    A backend earns its render when the figure will be written to disk, returned to the caller via
-    ``keep_handles``, or shown inline. A save-only backend (see ``_SAVE_ONLY_BACKENDS``) is never shown, so
-    with saving switched off it has NO consumer at all -- rendering it then is pure cost, which on a
-    multi-model suite is seconds of matplotlib work whose output is discarded unseen.
+    A backend earns its render when the figure will be written to disk, returned to the caller via ``keep_handles``, or shown inline. A save-only backend (see
+    ``_SAVE_ONLY_BACKENDS``) is never shown, so with saving switched off it has NO consumer at all -- rendering it then is pure cost, which on a multi-model suite
+    is seconds of matplotlib work whose output is discarded unseen.
     """
     if keep_handles or will_save:
         return True
@@ -194,18 +178,14 @@ def detect_interactive_session() -> bool:
     """True iff we're inside an IPython kernel or interactive Python REPL.
 
     Resolution order:
-    1. ``MLFRAME_PLOT_INLINE_DISPLAY`` env var, if set — explicit override.
-       Truthy (``1`` / ``true`` / ``yes`` / ``y`` / ``on``) → True; falsy
-       (``0`` / ``false`` / ``no`` / ``n`` / ``off``) → False. Case-insensitive.
-       Useful for batch jupyter runs (papermill, nbconvert, scheduled
-       notebooks) that want save-only despite ``__IPYTHON__`` being set,
-       or for non-standard runtimes where auto-detection misfires.
+    1. ``MLFRAME_PLOT_INLINE_DISPLAY`` env var, if set — explicit override. Truthy (``1`` / ``true`` / ``yes`` / ``y`` / ``on``) → True; falsy (``0`` / ``false`` /
+       ``no`` / ``n`` / ``off``) → False. Case-insensitive. Useful for batch jupyter runs (papermill, nbconvert, scheduled notebooks) that want save-only despite
+       ``__IPYTHON__`` being set, or for non-standard runtimes where auto-detection misfires.
     2. ``__IPYTHON__`` builtin (set by IPython / Jupyter kernels).
     3. ``sys.ps1`` (set by the bare REPL).
 
-    The naive ``"IPython" in sys.modules`` heuristic is unreliable —
-    matplotlib + many ML libraries drag IPython in as a transitive dep
-    even from plain Python scripts (giving false positives).
+    The naive ``"IPython" in sys.modules`` heuristic is unreliable — matplotlib + many ML libraries drag IPython in as a transitive dep even from plain Python
+    scripts (giving false positives).
 
     A per-thread override set via ``set_inline_display_mode`` takes precedence over all of the below.
     """
@@ -217,9 +197,7 @@ def detect_interactive_session() -> bool:
         parsed = _parse_inline_env(env)
         if parsed is not None:
             return parsed
-        # Unrecognized value falls through to auto-detect rather than
-        # silently treating as True — operator typo shouldn't accidentally
-        # force inline display.
+        # Unrecognized value falls through to auto-detect rather than silently treating as True — operator typo shouldn't accidentally force inline display.
     try:
         return bool(__IPYTHON__)  # type: ignore[name-defined]
     except NameError:
@@ -230,16 +208,14 @@ def detect_interactive_session() -> bool:
 def set_inline_display_mode(mode: bool | None) -> None:
     """Set the inline-display override for the CURRENT thread.
 
-    Stored in thread-local state (not the process-wide env), so concurrent suites in different threads do
-    not clobber each other's mode. Takes precedence over the ``MLFRAME_PLOT_INLINE_DISPLAY`` env var, which
-    still applies (per-thread) when no override is set. ``mode``:
+    Stored in thread-local state (not the process-wide env), so concurrent suites in different threads do not clobber each other's mode. Takes precedence over the
+    ``MLFRAME_PLOT_INLINE_DISPLAY`` env var, which still applies (per-thread) when no override is set. ``mode``:
       - ``True``  → force inline display (overrides auto-detect).
       - ``False`` → force save-only (overrides auto-detect).
       - ``None``  → clear the override; ``detect_interactive_session``
         falls back to the env var then ``__IPYTHON__`` / ``sys.ps1`` auto-detect.
 
-    Used by ``train_mlframe_models_suite`` to honor
-    ``ReportingConfig.plot_inline_display``.
+    Used by ``train_mlframe_models_suite`` to honor ``ReportingConfig.plot_inline_display``.
     """
     if mode not in (None, True, False):
         raise ValueError(f"set_inline_display_mode(mode={mode!r}): expected True, " "False, or None")
@@ -257,8 +233,7 @@ def get_inline_display_mode() -> bool | None:
       - else ``True`` / ``False`` parsed from MLFRAME_PLOT_INLINE_DISPLAY if set;
       - else ``None`` (auto-detect path).
 
-    Used by the suite's snapshot+restore wrap so a per-suite override is reverted
-    at suite finish rather than leaking into the next suite call.
+    Used by the suite's snapshot+restore wrap so a per-suite override is reverted at suite finish rather than leaking into the next suite call.
     """
     _override = _thread_inline_override()
     if _override is not None:
@@ -317,11 +292,9 @@ def _run_backends(_backends: list, _do_backend: Any, failed_backends: Optional[l
     """
     if len(_backends) > 1:
         from concurrent.futures import TimeoutError as _FutureTimeout
-        # One DAEMON thread per backend, each = one render+save pipeline. This used to be a
-        # ``with ThreadPoolExecutor(...)`` block: its ``__exit__`` calls ``shutdown(wait=True)``, which JOINS
-        # the worker the 60s timeout below had just "abandoned", so a slow or wedged render still blocked the
-        # caller indefinitely. Deep-nightly shards 15/16 hung exactly there (main thread in
-        # ``_wait_for_tstate_lock`` under this block, 3.7h with no output until the job cap), and the
+        # One DAEMON thread per backend, each = one render+save pipeline. This used to be a ``with ThreadPoolExecutor(...)`` block: its ``__exit__`` calls
+        # ``shutdown(wait=True)``, which JOINS the worker the 60s timeout below had just "abandoned", so a slow or wedged render still blocked the caller indefinitely.
+        # Deep-nightly shards 15/16 hung exactly there (main thread in ``_wait_for_tstate_lock`` under this block, 3.7h with no output until the job cap), and the
         # non-daemon executor threads would also have held up interpreter exit.
         _futures = [_start_daemon_task(_do_backend, backend, fmts) for backend, fmts in _backends]
         _results = []
@@ -347,13 +320,10 @@ def _run_backends(_backends: list, _do_backend: Any, failed_backends: Optional[l
                     exc_info=True,
                 )
     else:
-        # Single-backend path: skip the thread pool overhead, but still go through the SAME try/except +
-        # _record_render_failure bookkeeping the multi-backend path uses a few lines above -- this is the
-        # COMMON case (most call sites request one backend), and a bare list comprehension here previously
-        # neither counted a rendering exception in get_render_failure_stats() (undercounting the suite-end
-        # "N charts silently dropped" summary) nor caught it, so it propagated to whatever called
-        # render_and_save -- some call sites outside this cluster invoke it with no wrapping try/except of
-        # their own.
+        # Single-backend path: skip the thread pool overhead, but still go through the SAME try/except + _record_render_failure bookkeeping the multi-backend path uses a
+        # few lines above -- this is the COMMON case (most call sites request one backend), and a bare list comprehension here previously neither counted a rendering
+        # exception in get_render_failure_stats() (undercounting the suite-end "N charts silently dropped" summary) nor caught it, so it propagated to whatever called
+        # render_and_save -- some call sites outside this cluster invoke it with no wrapping try/except of their own.
         _results = []
         for backend, fmts in _backends:
             try:
@@ -373,9 +343,8 @@ def _run_backends(_backends: list, _do_backend: Any, failed_backends: Optional[l
 def _finish_backend_outputs(_results: list, interactive: bool, keep_handles: bool, handles: Dict[str, Any]) -> None:
     """Main-thread tail of a render: inline ``show`` for interactive sessions, then hand over or release each figure."""
     for backend, fig in _results:
-        # Save-only backends are never shown inline: with the default two-backend ``plot_outputs`` the cell
-        # otherwise received the interactive plotly figure AND a static matplotlib duplicate of the same
-        # data. Their files are written exactly as before -- only the redundant cell output is dropped.
+        # Save-only backends are never shown inline: with the default two-backend ``plot_outputs`` the cell otherwise received the interactive plotly figure AND a static
+        # matplotlib duplicate of the same data. Their files are written exactly as before -- only the redundant cell output is dropped.
         if interactive and backend not in _SAVE_ONLY_BACKENDS:
             try:
                 renderer = get_renderer(backend)
@@ -388,9 +357,8 @@ def _finish_backend_outputs(_results: list, interactive: bool, keep_handles: boo
         if keep_handles:
             handles[backend] = fig
         elif backend == "matplotlib":
-            # Unconditional now: the figure was never handed to a display hook, so nothing else holds a
-            # reference. Previously the interactive branch left it open, leaking ~1MB per chart in a
-            # notebook session precisely where suites emit the most figures.
+            # Unconditional now: the figure was never handed to a display hook, so nothing else holds a reference. Previously the interactive branch left it open, leaking
+            # ~1MB per chart in a notebook session precisely where suites emit the most figures.
             try:
                 import matplotlib.pyplot as plt
                 plt.close(fig)
@@ -417,28 +385,18 @@ def render_and_save_now(
     output
         Parsed DSL describing backends + formats.
     base_path
-        Filesystem path stem (no extension). Each saved file appends
-        ``.<fmt>`` (single backend / single format) or
-        ``.<backend>.<fmt>`` (multiple).
+        Filesystem path stem (no extension). Each saved file appends ``.<fmt>`` (single backend / single format) or ``.<backend>.<fmt>`` (multiple).
     keep_handles
-        When True, return a dict mapping ``backend -> native fig handle``
-        so callers can show / further-tweak the figures. Default False
-        releases handles for matplotlib (frees memory; matplotlib leaks
-        ~1MB per figure in long-running suites).
+        When True, return a dict mapping ``backend -> native fig handle`` so callers can show / further-tweak the figures. Default False releases handles for matplotlib
+        (frees memory; matplotlib leaks ~1MB per figure in long-running suites).
     interactive
-        When True, also call ``renderer.show(fig)`` per backend so the
-        figure renders inline in the notebook cell (in addition to the
-        on-disk save). When ``None`` (default), auto-detected via
-        ``__IPYTHON__`` builtin / ``sys.ps1``. When ``False``, save-only.
+        When True, also call ``renderer.show(fig)`` per backend so the figure renders inline in the notebook cell (in addition to the on-disk save). When ``None``
+        (default), auto-detected via ``__IPYTHON__`` builtin / ``sys.ps1``. When ``False``, save-only.
 
     format_subfolders
-        When True, each file is written to a per-format subdirectory of
-        ``base_path``'s directory (``png/plot.png``, ``html/plot.html``)
-        instead of alongside every other format. ``None`` (default) reads
-        the thread override the suite sets from
-        ``ReportingConfig.plot_format_subfolders``, then
-        ``MLFRAME_PLOT_FORMAT_SUBFOLDERS``, then the module default (False --
-        see that constant for why the library stays flat).
+        When True, each file is written to a per-format subdirectory of ``base_path``'s directory (``png/plot.png``, ``html/plot.html``) instead of alongside every
+        other format. ``None`` (default) reads the thread override the suite sets from ``ReportingConfig.plot_format_subfolders``, then
+        ``MLFRAME_PLOT_FORMAT_SUBFOLDERS``, then the module default (False -- see that constant for why the library stays flat).
     failed_backends
         Out-parameter: the name of every backend whose render or save failed is appended (the failure is still logged and
         counted; this just lets an async worker report the dropped chart by name).
@@ -462,10 +420,9 @@ def render_and_save_now(
 
     # Filtering cannot change the on-disk names: a backend is only dropped when nothing is being saved.
 
-    # The backend name is dropped from the filename (see resolve_output_path's docstring) UNLESS two backends
-    # in THIS call would both write the same format -- the one case the extension/subfolder can't disambiguate
-    # on its own (e.g. an explicit "plotly[png] + matplotlib[png]"). Detected up front across all requested
-    # (backend, fmt) pairs so a colliding fmt gets the backend suffix on BOTH sides, not just the second writer.
+    # The backend name is dropped from the filename (see resolve_output_path's docstring) UNLESS two backends in THIS call would both write the same format -- the one
+    # case the extension/subfolder can't disambiguate on its own (e.g. an explicit "plotly[png] + matplotlib[png]"). Detected up front across all requested (backend,
+    # fmt) pairs so a colliding fmt gets the backend suffix on BOTH sides, not just the second writer.
     _fmt_counts: Dict[str, int] = {}
     for _b, _fmts in _backends:
         for _f in _fmts:
@@ -474,8 +431,7 @@ def render_and_save_now(
 
     # Parallelize render+save across backends: each builds its OWN renderer
     # + fig from the frozen FigureSpec (no shared mutable state). Both Agg
-    # (matplotlib) and write_html (plotly) release the GIL during the heavy
-    # C work, so ThreadPoolExecutor yields real wall-clock speedup. show()
+    # (matplotlib) and write_html (plotly) release the GIL during the heavy C work, so ThreadPoolExecutor yields real wall-clock speedup. show()
     # + plt.close() stay on the main thread (pyplot global state + Jupyter
     # display hooks are not thread-friendly).
 
@@ -491,10 +447,9 @@ def render_and_save_now(
             fig = renderer.render(spec, static_legend=True)
         else:
             fig = renderer.render(spec)
-        # ``will_save`` gates the WRITE too, not just the backend selection above. A backend kept alive by
-        # ``keep_handles`` or an interactive session still reached this loop with an empty ``base_path``, and
-        # ``resolve_output_path`` then composed a name out of the extension alone -- writing ``.matplotlib.png``
-        # and ``.html`` into the process's working directory. Dot-prefixed, so ``ls`` never showed them.
+        # ``will_save`` gates the WRITE too, not just the backend selection above. A backend kept alive by ``keep_handles`` or an interactive session still reached this
+        # loop with an empty ``base_path``, and ``resolve_output_path`` then composed a name out of the extension alone -- writing ``.matplotlib.png`` and ``.html`` into
+        # the process's working directory. Dot-prefixed, so ``ls`` never showed them.
         for fmt in fmts if will_save else ():
             path = resolve_output_path(base_path, backend, fmt, subfolders=_subfolders, disambiguate_backend=fmt in _colliding_fmts)
             _dir = os.path.dirname(path)

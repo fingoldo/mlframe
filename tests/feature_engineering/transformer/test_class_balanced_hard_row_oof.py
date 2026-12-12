@@ -25,9 +25,8 @@ def _fit_in_sample_reference(Xt, y_t, task, seed, n_estimators=50, max_depth=3):
 
 
 def test_class_balanced_hard_row_oof_differs_from_in_sample():
-    """The fix must change real numeric output, not just add a docstring caveat: OOF predictions (each
-    row scored by a model that never saw that row's own label) must diverge from the pre-fix in-sample
-    predictions."""
+    """The fix must change real numeric output, not just add a docstring caveat: OOF predictions (each row scored by a model that never saw that row's own label) must
+    diverge from the pre-fix in-sample predictions."""
     rng = np.random.default_rng(0)
     n, d = 200, 5
     X = rng.standard_normal((n, d)).astype(np.float32)
@@ -41,8 +40,7 @@ def test_class_balanced_hard_row_oof_differs_from_in_sample():
 
 
 def test_class_balanced_hard_row_small_n_falls_back_to_in_sample():
-    """n < 3 cannot support a 3-fold inner split; must fall back to a single in-sample fit+predict
-    rather than raising."""
+    """n < 3 cannot support a 3-fold inner split; must fall back to a single in-sample fit+predict rather than raising."""
     rng = np.random.default_rng(1)
     X = rng.standard_normal((2, 3)).astype(np.float32)
     y = rng.standard_normal(2).astype(np.float32)

@@ -1,9 +1,8 @@
 """Find the FIRST training batch at which MLPRanker's cold fit parts from its warm fits.
 
 Everything reachable from outside the training loop has been eliminated (see known_complications.md):
-CPU is bit-identical, the CUDA generator state is byte-identical before every fit, no global precision
-switch is mutated, and neither the cuBLAS determinism pair, a pre-warmed device generator, nor
-empty_cache() between fits changes the 0.00631118 divergence.
+CPU is bit-identical, the CUDA generator state is byte-identical before every fit, no global precision switch is mutated, and neither the cuBLAS determinism
+pair, a pre-warmed device generator, nor empty_cache() between fits changes the 0.00631118 divergence.
 
 So bisect INSIDE training. A Lightning callback records the loss of every training batch. Fit twice in one
 process and report the first batch index whose loss differs, which separates:

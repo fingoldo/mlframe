@@ -7,10 +7,9 @@ Submodules:
     misc         - small generic helpers (get_pipeline_last_element, ...).
     log_throttle - per-call-site log throttling for hot loops.
 
-Every name is re-exported LAZILY (PEP 562). The package used to star-import all of the above at import time, so the
-171 modules that import the 27 ms leaf ``mlframe.utils.log_throttle`` also paid ``experiments`` -> ``pyutilz.db`` ->
-SQLAlchemy and redis: measured 3.64 s in a cold process, against 0.027 s for the leaf module on its own. Attribute
-access resolves the owning submodule on first use, so a process that only throttles logs never imports SQLAlchemy.
+Every name is re-exported LAZILY (PEP 562). The package used to star-import all of the above at import time, so the 171 modules that import the 27 ms leaf
+``mlframe.utils.log_throttle`` also paid ``experiments`` -> ``pyutilz.db`` -> SQLAlchemy and redis: measured 3.64 s in a cold process, against 0.027 s for the
+leaf module on its own. Attribute access resolves the owning submodule on first use, so a process that only throttles logs never imports SQLAlchemy.
 """
 
 from __future__ import annotations
@@ -18,9 +17,8 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING
 
-# Eager, and the only one: it is the 27 ms leaf this whole indirection exists to keep cheap, and binding the FUNCTION
-# here is what keeps ``from mlframe.utils import log_throttle`` giving the function rather than its module (Python
-# binds the submodule under that same name as soon as anything imports it).
+# Eager, and the only one: it is the 27 ms leaf this whole indirection exists to keep cheap, and binding the FUNCTION here is what keeps ``from mlframe.utils
+# import log_throttle`` giving the function rather than its module (Python binds the submodule under that same name as soon as anything imports it).
 from mlframe.utils.log_throttle import log_throttle
 
 # name -> submodule that defines it. Kept explicit: building it by importing the submodules would reinstate the very
@@ -44,9 +42,8 @@ _EXPORTS: dict[str, str] = {
     "is_cuda_available": "mlframe.utils.misc",
     "check_cpu_flag": "mlframe.utils.misc",
     "numpy_rng_scope": "mlframe.utils.rng_scope",
-    # The param-oracle public surface lives here so cross-package consumers
-    # (``feature_selection.filters._meta_fe_recommender``, the recommender CLI) import it from ``mlframe.utils``
-    # instead of reaching into ``mlframe.utils._param_oracle``, which the underscore-import meta-linter flags.
+    # The param-oracle public surface lives here so cross-package consumers (``feature_selection.filters._meta_fe_recommender``, the recommender CLI) import it from
+    # ``mlframe.utils`` instead of reaching into ``mlframe.utils._param_oracle``, which the underscore-import meta-linter flags.
     "ParamOracle": "mlframe.utils._param_oracle",
     "bucketize_fingerprint": "mlframe.utils._param_oracle",
     "default_fingerprint": "mlframe.utils._param_oracle",

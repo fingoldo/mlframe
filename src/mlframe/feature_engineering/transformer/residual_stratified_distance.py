@@ -1,16 +1,13 @@
 """iter103 mechanism. Residual-stratified nearest-neighbour distance features.
 
-Structural shift from iter69/iter102: instead of "more baselines, more disagreement stats",
-this mechanism exposes the LOCAL STRUCTURE of where a baseline-shallow regressor's residuals
-are large vs small in feature space. For each query, it reports distances to nearest training
-rows in the "easy" half (where the baseline already predicts well) and in the "hard" half
-(where the baseline residual is large).
+Structural shift from iter69/iter102: instead of "more baselines, more disagreement stats", this mechanism exposes the LOCAL STRUCTURE of where a
+baseline-shallow regressor's residuals are large vs small in feature space. For each query, it reports distances to nearest training rows in the "easy" half
+(where the baseline already predicts well) and in the "hard" half (where the baseline residual is large).
 
 Why this is different from iter69/iter102:
 - iter69/102 expose the baseline's PREDICTION at the query x.
-- iter103 exposes the LOCAL DENSITY of baseline-easy vs baseline-hard training rows around
-  the query x. Two queries with identical baseline-prediction can be in very different
-  "neighbourhood-difficulty" regimes; iter103 surfaces that.
+- iter103 exposes the LOCAL DENSITY of baseline-easy vs baseline-hard training rows around the query x. Two queries with identical baseline-prediction can be in
+  very different "neighbourhood-difficulty" regimes; iter103 surfaces that.
 
 Mechanism (per fold for Mode A, single-pass for Mode B):
 1. Fit 1 LGB baseline (depth=5, 100 estimators) on training rows.
@@ -25,16 +22,13 @@ Mechanism (per fold for Mode A, single-pass for Mode B):
    - mean |residual| of nearest k=5 hard training rows (locally how hard is "hard")
 
 Hypothesis: tree boostings can compute pairwise feature comparisons but not "distance to
-nearest baseline-confused training row" without explicit per-instance kNN lookups. Surfacing
-this geometric difficulty signal lets the downstream boosting allocate split budget to
-"hard regions" without rebuilding the kNN structure inside its own training loop.
+nearest baseline-confused training row" without explicit per-instance kNN lookups. Surfacing this geometric difficulty signal lets the downstream boosting
+allocate split budget to "hard regions" without rebuilding the kNN structure inside its own training loop.
 
 Leakage discipline:
-- Mode A (X_query=None): per fold, baseline fit on train_idx; easy/hard split derived from
-  baseline's PREDICTION ERROR on train_idx via inner KFold(3) (so each train row's residual
-  is honest OOF wrt its inclusion in easy/hard). Val rows queried against full easy/hard sets.
-- Mode B (X_query given): baseline fit on full X_train via outer KFold(3) to get OOF residuals,
-  easy/hard split computed once, queries scored against full sets.
+- Mode A (X_query=None): per fold, baseline fit on train_idx; easy/hard split derived from baseline's PREDICTION ERROR on train_idx via inner KFold(3) (so each
+  train row's residual is honest OOF wrt its inclusion in easy/hard). Val rows queried against full easy/hard sets.
+- Mode B (X_query given): baseline fit on full X_train via outer KFold(3) to get OOF residuals, easy/hard split computed once, queries scored against full sets.
 
 Cost: 1 LGB fit (+ inner KFold(3) of 3 LGB fits for OOF residual) + 2 sklearn NearestNeighbors
 fits per fold. ~5x cheaper than iter69 (which fits 3 baselines + does kNN).
@@ -62,10 +56,8 @@ _K_SCALES = (1, 3, 5)
 def _resolve_lgb_device() -> str:
     """Return 'cuda' if mlframe's LGB-GPU probe is opted-in via MLFRAME_TRUST_LGB_CUDA=1, else 'cpu'.
 
-    Uses the same gating as mlframe.training.helpers (which sets device_type='cuda' when the
-    LightGBM wheel was built with USE_CUDA=ON and the user opted in). Default pip wheels of
-    LightGBM are CPU-only, so the env var is required to avoid silent fallback warnings
-    per LGBMRegressor call.
+    Uses the same gating as mlframe.training.helpers (which sets device_type='cuda' when the LightGBM wheel was built with USE_CUDA=ON and the user opted in).
+    Default pip wheels of LightGBM are CPU-only, so the env var is required to avoid silent fallback warnings per LGBMRegressor call.
     """
     try:
         from mlframe.training import LGB_GPU_AVAILABLE
@@ -78,9 +70,8 @@ def _resolve_lgb_device() -> str:
 def _compute_oof_residuals(Xt: np.ndarray, y_t: np.ndarray, task: str, seed: int, groups=None) -> np.ndarray:
     """Return |OOF residual| per training row via inner KFold(3) LGB fits.
 
-    Uses LGB GPU (device_type='cuda') when ``MLFRAME_TRUST_LGB_CUDA=1`` env var is set and the
-    installed LightGBM wheel has CUDA support; otherwise CPU. Matches the same opt-in gating
-    used in mlframe.training.helpers — see mlframe.training._gpu_probe for the probe pattern.
+    Uses LGB GPU (device_type='cuda') when ``MLFRAME_TRUST_LGB_CUDA=1`` env var is set and the installed LightGBM wheel has CUDA support; otherwise CPU. Matches the
+    same opt-in gating used in mlframe.training.helpers — see mlframe.training._gpu_probe for the probe pattern.
     """
     try:
         import lightgbm as lgb
@@ -114,10 +105,8 @@ def _kth_nearest_dists_and_residuals(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Single kNN search returning both (dists at _K_SCALES, mean |residual| at k=residual_k).
 
-    Replaces the prior pair of calls (`_kth_nearest_dists` + `_kth_nearest_residuals`) which
-    fitted NearestNeighbors twice on the same X_subset just to get ids separately. ~2x faster
-    on the geometry stage and a strict prerequisite for any later hnswlib path (which has
-    higher per-index build cost than sklearn).
+    Replaces the prior pair of calls (`_kth_nearest_dists` + `_kth_nearest_residuals`) which fitted NearestNeighbors twice on the same X_subset just to get ids
+    separately. ~2x faster on the geometry stage and a strict prerequisite for any later hnswlib path (which has higher per-index build cost than sklearn).
 
     Args:
         X_subset: Reference rows the neighbours are searched in.

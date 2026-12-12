@@ -1,9 +1,7 @@
 """Bench for auto-scorer batched separable scorers (CPX12).
 
-_compute_per_scorer_rank_table scored each column with each scorer via a
-reshape(-1,1)/out[0] single-column call. The column-separable scorers (plug-in
-MI, copula MI) are now batched across all columns in one kernel call.
-Bit-identical to the per-column path (per-column quantile independent).
+_compute_per_scorer_rank_table scored each column with each scorer via a reshape(-1,1)/out[0] single-column call. The column-separable scorers (plug-in MI,
+copula MI) are now batched across all columns in one kernel call. Bit-identical to the per-column path (per-column quantile independent).
 Run: python this.py
 """
 from __future__ import annotations

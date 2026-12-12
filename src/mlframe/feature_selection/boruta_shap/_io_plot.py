@@ -1,9 +1,7 @@
 """BorutaShap reporting / IO / plotting helpers.
 
-CSV export, the box-plot of historical feature importances, and the
-feature->decision colour-mapping utilities. Bound onto ``BorutaShap`` from the
-parent module bottom. These read only fitted ``self.*`` history state and call
-sibling methods through ``self``.
+CSV export, the box-plot of historical feature importances, and the feature->decision colour-mapping utilities. Bound onto ``BorutaShap`` from the parent module
+bottom. These read only fitted ``self.*`` history state and call sibling methods through ``self``.
 """
 
 from __future__ import annotations
@@ -69,8 +67,7 @@ def plot(
         Controls the font size of the tick labels
 
     y_scale: string
-        Log transform of the y axis scale as hard to see the plot as it is normally dominated by two or three
-        features.
+        Log transform of the y axis scale as hard to see the plot as it is normally dominated by two or three features.
 
     which_features: string
         Despite efforts if the number of columns is large the plot becomes cluttered so this parameter allows you to
@@ -80,10 +77,8 @@ def plot(
     controls if the output is displayed or not, set to false when running test scripts
 
     """
-    # data from wide to long
-    # .copy() makes the intent explicit: `iloc[1:]` may return either a view or an independent frame
-    # depending on pandas version/internals, so mutating it in place afterward (data["index"] = ...) is a
-    # classic chained-assignment anti-pattern - fragile across pandas versions (can raise
+    # data from wide to long .copy() makes the intent explicit: `iloc[1:]` may return either a view or an independent frame depending on pandas version/internals, so
+    # mutating it in place afterward (data["index"] = ...) is a classic chained-assignment anti-pattern - fragile across pandas versions (can raise
     # SettingWithCopyWarning) even though it currently works.
     data = self.history_x_.iloc[1:].copy()
     data["index"] = data.index

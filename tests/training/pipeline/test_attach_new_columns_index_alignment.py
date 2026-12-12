@@ -1,10 +1,8 @@
 """Regression test: attach_new_columns must align by ROW POSITION, not pandas index label.
 
-Pre-fix, the pandas path called ``df.join(new_cols)`` / ``pd.concat([df, new_cols], axis=1)``
-directly. Both align by index label. When ``df`` carries a non-contiguous index (e.g. the result
-of an upstream ``df.iloc[train_idx]`` split) and ``new_cols`` carries a fresh ``RangeIndex``, the
-join silently produced NaN or cross-row-misattributed values for most rows, even though
-``new_cols`` was built in the exact same row order as ``df``.
+Pre-fix, the pandas path called ``df.join(new_cols)`` / ``pd.concat([df, new_cols], axis=1)`` directly. Both align by index label. When ``df`` carries a
+non-contiguous index (e.g. the result of an upstream ``df.iloc[train_idx]`` split) and ``new_cols`` carries a fresh ``RangeIndex``, the join silently produced
+NaN or cross-row-misattributed values for most rows, even though ``new_cols`` was built in the exact same row order as ``df``.
 """
 
 from __future__ import annotations
@@ -25,8 +23,7 @@ def test_attach_new_columns_aligns_by_position_not_index_label():
     out = attach_new_columns(df, new_cols)
 
     assert not out["y"].isna().any(), "pre-fix: index-label join left every row as NaN (no label 0..4 match in df's index)"
-    # Each row's "y" must be 10x its own "x" (the row-order-matched value), not a label-matched
-    # (and here entirely absent) value.
+    # Each row's "y" must be 10x its own "x" (the row-order-matched value), not a label-matched (and here entirely absent) value.
     assert (out["y"] == out["x"] * 10).all()
 
 

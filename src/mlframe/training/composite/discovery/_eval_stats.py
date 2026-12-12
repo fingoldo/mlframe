@@ -1,7 +1,6 @@
 """Statistical + de-duplication helpers for the per-transform gain evaluator.
 
-Carved out of ``_eval`` / ``_fit`` so those files stay under the monolith
-threshold. The concerns living here:
+Carved out of ``_eval`` / ``_fit`` so those files stay under the monolith threshold. The concerns living here:
 
 * :func:`near_collinear_keep_mask` -- which feature columns to KEEP when a base's
   ``x_remaining`` is de-duplicated before the MI baseline.
@@ -16,8 +15,7 @@ threshold. The concerns living here:
 * :func:`apply_alpha_drift_gate` -- the rolling-origin alpha-drift Chow test for
   ``linear_residual`` specs, lifted from ``_fit`` to keep that file small.
 
-The pure numpy helpers (mask / p-value / BH) are safe to call from the threading
-pool that drives candidate evaluation; the two ``apply_*`` orchestrators run
+The pure numpy helpers (mask / p-value / BH) are safe to call from the threading pool that drives candidate evaluation; the two ``apply_*`` orchestrators run
 serially in ``fit`` after the candidates are collected.
 """
 from __future__ import annotations
@@ -39,20 +37,14 @@ def apply_fdr_control_to_candidates(
 ) -> int:
     """Mark candidate entries that family-wise FDR control rejects.
 
-    ``candidates`` is the list of per-spec entry dicts ``eval_one_transform``
-    returns; each carries a ``bootstrap_p_value`` (NaN when no bootstrap ran).
-    A per-spec bootstrap CI controls only that spec's OWN error rate, so testing
-    a whole family of (base, transform) specs in one sweep inflates the chance
-    that a noise spec spuriously "beats baseline". This runs Benjamini-Yekutieli
-    (BH under arbitrary dependence) over the per-spec one-sided p-values (H0 ``mi_gain <= 0``)
-    and stamps
-    ``fdr_dropped=True`` + a ``reason`` on every spec BH does NOT reject at the
-    target family FDR ``alpha``; the caller then skips those before the eps gate.
+    ``candidates`` is the list of per-spec entry dicts ``eval_one_transform`` returns; each carries a ``bootstrap_p_value`` (NaN when no bootstrap ran). A per-spec
+    bootstrap CI controls only that spec's OWN error rate, so testing a whole family of (base, transform) specs in one sweep inflates the chance that a noise spec
+    spuriously "beats baseline". This runs Benjamini-Yekutieli (BH under arbitrary dependence) over the per-spec one-sided p-values (H0 ``mi_gain <= 0``) and stamps
+    ``fdr_dropped=True`` + a ``reason`` on every spec BH does NOT reject at the target family FDR ``alpha``; the caller then skips those before the eps gate.
 
-    Inactive under the shipped defaults: with the bootstrap disabled every p-value is NaN, so the finite-p set is empty and
-    nothing is dropped; that is logged at INFO so "FDR control on" is never read as multiplicity control that did not run
-    (a 50-replicate bootstrap costs ~70% more discovery wall at n=5000 and changes which specs are kept, so it stays opt-in).
-    Returns the number of specs dropped so the caller can log the family-wise effect.
+    Inactive under the shipped defaults: with the bootstrap disabled every p-value is NaN, so the finite-p set is empty and nothing is dropped; that is logged at
+    INFO so "FDR control on" is never read as multiplicity control that did not run (a 50-replicate bootstrap costs ~70% more discovery wall at n=5000 and changes
+    which specs are kept, so it stays opt-in). Returns the number of specs dropped so the caller can log the family-wise effect.
     """
     tested = [e for e in candidates if e.get("spec") is not None]
     scored = [e for e in tested if np.isfinite(e.get("bootstrap_p_value", float("nan")))]
@@ -92,27 +84,19 @@ def near_collinear_keep_mask(
 ) -> np.ndarray:
     """Boolean keep-mask dropping near-duplicate columns of ``feature_matrix``.
 
-    Walks columns left to right; a column is DROPPED when its absolute Pearson
-    correlation with any already-kept column exceeds ``corr_threshold``. The
-    FIRST column of every collinear group is always kept, so the result is
-    deterministic and order-stable (matching the column order the caller built).
-    A near-duplicate sibling of a removed base left in ``x_remaining`` carries
-    almost the base's information and inflates ``MI(y, x_remaining)`` without
-    helping ``MI(T, x_remaining)`` -- dropping it de-biases ``mi_gain``.
+    Walks columns left to right; a column is DROPPED when its absolute Pearson correlation with any already-kept column exceeds ``corr_threshold``. The FIRST column
+    of every collinear group is always kept, so the result is deterministic and order-stable (matching the column order the caller built). A near-duplicate sibling
+    of a removed base left in ``x_remaining`` carries almost the base's information and inflates ``MI(y, x_remaining)`` without helping ``MI(T, x_remaining)`` --
+    dropping it de-biases ``mi_gain``.
 
-    Correlation uses per-pair finite masking (rows where BOTH columns are
-    finite); a pair with fewer than 3 jointly-finite rows is treated as
-    uncorrelated (kept) since the estimate is meaningless. A constant column has
-    zero variance and never correlates with anything, so it is always kept.
+    Correlation uses per-pair finite masking (rows where BOTH columns are finite); a pair with fewer than 3 jointly-finite rows is treated as uncorrelated (kept)
+    since the estimate is meaningless. A constant column has zero variance and never correlates with anything, so it is always kept.
 
-    Returns a length-``n_cols`` boolean array; an empty / 1-column / degenerate
-    matrix returns an all-True mask (nothing to dedup).
+    Returns a length-``n_cols`` boolean array; an empty / 1-column / degenerate matrix returns an all-True mask (nothing to dedup).
 
-    The ``O(B^2)`` pair walk dispatches to a numba kernel for large inputs (see
-    ``_collinear_numba.near_collinear_keep_mask_fast``); tiny inputs stay on the
-    numpy reference below. The dispatcher is bit-identical to this reference
-    (borderline pairs are re-decided with the exact numpy primitives), so the
-    public contract is unchanged.
+    The ``O(B^2)`` pair walk dispatches to a numba kernel for large inputs (see ``_collinear_numba.near_collinear_keep_mask_fast``); tiny inputs stay on the numpy
+    reference below. The dispatcher is bit-identical to this reference (borderline pairs are re-decided with the exact numpy primitives), so the public contract is
+    unchanged.
     """
     from ._collinear_numba import near_collinear_keep_mask_fast
 
@@ -128,8 +112,7 @@ def _near_collinear_keep_mask_numpy(
 ) -> np.ndarray:
     """Pure-numpy reference walk for :func:`near_collinear_keep_mask`.
 
-    Kept as the correctness baseline AND the small-input / no-numba fast path;
-    the numba dispatcher must stay bit-identical to this implementation.
+    Kept as the correctness baseline AND the small-input / no-numba fast path; the numba dispatcher must stay bit-identical to this implementation.
     """
     if feature_matrix.ndim != 2:
         raise ValueError("near_collinear_keep_mask expects a 2-D matrix")
@@ -140,9 +123,8 @@ def _near_collinear_keep_mask_numpy(
     thr = float(corr_threshold)
     if not (thr < 1.0):  # threshold >= 1.0 disables dedup (no pair can exceed it).
         return keep
-    # Precompute per-column finite masks + centred values lazily; the kept set is
-    # small in practice (a handful of bases), so the O(kept * n_cols) pairwise
-    # walk is cheap relative to the MI compute it protects.
+    # Precompute per-column finite masks + centred values lazily; the kept set is small in practice (a handful of bases), so the O(kept * n_cols) pairwise walk is
+    # cheap relative to the MI compute it protects.
     finite = np.isfinite(feature_matrix)
     kept_idx: list[int] = []
     for j in range(n_cols):
@@ -177,13 +159,10 @@ def _near_collinear_keep_mask_numpy(
 def bootstrap_gain_p_value(boot_gains: np.ndarray) -> float:
     """One-sided bootstrap p-value for H0: ``mi_gain <= 0`` from gain replicates.
 
-    ``boot_gains`` is the per-replicate ``mi_t_b - mi_y_b`` array (possibly with
-    NaN for failed replicates). The p-value is the bootstrap mass at or below
+    ``boot_gains`` is the per-replicate ``mi_t_b - mi_y_b`` array (possibly with NaN for failed replicates). The p-value is the bootstrap mass at or below
     zero: ``(#{g <= 0} + 1) / (n_finite + 1)`` -- the add-one (Davison-Hinkley)
-    smoothing keeps the p-value strictly positive so a spec with zero replicates
-    below zero is not assigned an impossible p=0 that the BH step would over-trust.
-    Returns 1.0 (most conservative) when no finite replicate exists, so a spec
-    whose bootstrap entirely failed never spuriously survives FDR control.
+    smoothing keeps the p-value strictly positive so a spec with zero replicates below zero is not assigned an impossible p=0 that the BH step would over-trust.
+    Returns 1.0 (most conservative) when no finite replicate exists, so a spec whose bootstrap entirely failed never spuriously survives FDR control.
     """
     g = np.asarray(boot_gains, dtype=np.float64)
     g = g[np.isfinite(g)]
@@ -197,12 +176,9 @@ def bootstrap_gain_p_value(boot_gains: np.ndarray) -> float:
 def benjamini_hochberg_reject(p_values: ArrayLike, alpha: float) -> np.ndarray:
     """Benjamini-Hochberg step-up: which of ``p_values`` are rejected at ``alpha``.
 
-    Standard BH (1995): sort the m p-values ascending, find the largest rank k
-    with ``p_(k) <= (k/m) * alpha``, and reject every hypothesis with
-    ``p_(i) <= p_(k)``. Returns a boolean array aligned to the INPUT order
-    (True = reject H0 = the spec's gain is judged real at FDR ``alpha``).
-    NaN p-values are treated as non-rejectable (kept as False). An empty input
-    returns an empty array.
+    Standard BH (1995): sort the m p-values ascending, find the largest rank k with ``p_(k) <= (k/m) * alpha``, and reject every hypothesis with ``p_(i) <= p_(k)``.
+    Returns a boolean array aligned to the INPUT order (True = reject H0 = the spec's gain is judged real at FDR ``alpha``). NaN p-values are treated as
+    non-rejectable (kept as False). An empty input returns an empty array.
     """
     p = np.asarray(p_values, dtype=np.float64)
     m = p.size
@@ -232,13 +208,11 @@ def benjamini_hochberg_reject(p_values: ArrayLike, alpha: float) -> np.ndarray:
 def benjamini_yekutieli_reject(p_values: np.ndarray, alpha: float) -> np.ndarray:
     """Benjamini-Yekutieli step-up: BH valid under ARBITRARY dependence among the p-values.
 
-    Identical to :func:`benjamini_hochberg_reject` except the per-rank threshold is divided by the
-    harmonic number ``c(m) = sum_{i=1..m} 1/i``: reject the largest rank k with
-    ``p_(k) <= (k / (m * c(m))) * alpha``. BH controls FDR only under independence or positive
-    regression dependence (PRDS); the candidate bootstrap p-values here are correlated through shared
-    base columns and resample structure, where BH can over-reject. BY pays a ``c(m)`` (log m) stricter
-    threshold to guarantee FDR control with no dependence assumption. Returns a boolean array aligned
-    to the INPUT order; NaN p-values are non-rejectable; an empty input returns an empty array.
+    Identical to :func:`benjamini_hochberg_reject` except the per-rank threshold is divided by the harmonic number ``c(m) = sum_{i=1..m} 1/i``: reject the largest
+    rank k with ``p_(k) <= (k / (m * c(m))) * alpha``. BH controls FDR only under independence or positive regression dependence (PRDS); the candidate bootstrap
+    p-values here are correlated through shared base columns and resample structure, where BH can over-reject. BY pays a ``c(m)`` (log m) stricter threshold to
+    guarantee FDR control with no dependence assumption. Returns a boolean array aligned to the INPUT order; NaN p-values are non-rejectable; an empty input returns
+    an empty array.
     """
     p = np.asarray(p_values, dtype=np.float64)
     m = p.size
@@ -285,18 +259,14 @@ def _alpha_drift_stats_for_spec(self, df, spec, train_idx, half, y_train_for_dri
         base_h1 = base_full[train_idx[:half]]
         base_h2 = base_full[train_idx[half:]]
     try:
-        # Batched closed-form: the two half-fits are independent single-base
-        # OLS systems; solving them in one pass via
-        # _linear_residual_fit_batched pays the per-call dispatch ONCE
-        # instead of two lstsq/SVD launches. Bit-identical to applying the
-        # scalar closed-form per half (see the batched solver's contract).
+        # Batched closed-form: the two half-fits are independent single-base OLS systems; solving them in one pass via _linear_residual_fit_batched pays the per-call
+        # dispatch ONCE instead of two lstsq/SVD launches. Bit-identical to applying the scalar closed-form per half (see the batched solver's contract).
         from mlframe.training.composite.transforms.shared import linear_residual_fit_batched as _linear_residual_fit_batched
         _alphas, _betas = _linear_residual_fit_batched(
             [np.asarray(base_h1), np.asarray(base_h2)],
             [np.asarray(y_train_for_drift[:half]), np.asarray(y_train_for_drift[half:])],
         )
-        # A non-finite base/y half makes the closed-form sums NaN; mirror the
-        # legacy lstsq-raises-on-NaN behaviour by skipping the spec.
+        # A non-finite base/y half makes the closed-form sums NaN; mirror the legacy lstsq-raises-on-NaN behaviour by skipping the spec.
         if not (np.isfinite(_alphas).all() and np.isfinite(_betas).all()):
             return None
         params1 = {"alpha": float(_alphas[0]), "beta": float(_betas[0])}
@@ -349,23 +319,18 @@ def apply_alpha_drift_gate(
 
     Fits the OLS slope on the first and second halves of train, computes a
     Chow-style z-score on ``|alpha_1 - alpha_2|`` using a residual-based pooled
-    SE, and records it in ``self._alpha_drift_flags``. ("Chow-style" only: this is a two-half
-    slope-stability z-test, NOT the classic Chow F-test for a structural break -- it tests the single
-    intercept/slope coefficient across one fixed midpoint split, with no F-statistic or pooled-vs-split
-    SSR comparison.) When
-    ``reject_on_alpha_drift`` is set, specs whose z exceeds
-    ``alpha_drift_z_threshold`` are dropped. Returns the (possibly filtered)
-    ``kept_specs`` list; a no-op (returns the input unchanged) when the feature
-    is disabled, no ``linear_residual`` spec survived, or train is too small.
+    SE, and records it in ``self._alpha_drift_flags``. ("Chow-style" only: this is a two-half slope-stability z-test, NOT the classic Chow F-test for a structural
+    break -- it tests the single intercept/slope coefficient across one fixed midpoint split, with no F-statistic or pooled-vs-split SSR comparison.) When
+    ``reject_on_alpha_drift`` is set, specs whose z exceeds ``alpha_drift_z_threshold`` are dropped. Returns the (possibly filtered) ``kept_specs`` list; a no-op
+    (returns the input unchanged) when the feature is disabled, no ``linear_residual`` spec survived, or train is too small.
     """
     if not (getattr(self.config, "detect_linear_residual_alpha_drift", True) and any(s.transform_name == "linear_residual" for s in kept_specs)):
         return kept_specs
     self._alpha_drift_flags = {}
     drift_threshold = float(getattr(self.config, "alpha_drift_z_threshold", 3.0))
     reject_on_drift = bool(getattr(self.config, "reject_on_alpha_drift", True))  # the config default, for duck-typed configs too
-    # "First half vs second half" must mean EARLIER vs LATER rows. The caller's frame need not be in time order, and the
-    # MI screen's sort never reached this gate, so without re-applying the time key the two halves are arbitrary
-    # partitions and the drift z-score tests nothing temporal.
+    # "First half vs second half" must mean EARLIER vs LATER rows. The caller's frame need not be in time order, and the MI screen's sort never reached this gate, so
+    # without re-applying the time key the two halves are arbitrary partitions and the drift z-score tests nothing temporal.
     from ._fit_temporal import order_rows_by_time
 
     _drift_order = order_rows_by_time(train_idx, getattr(self, "_time_ordering_", None))
@@ -420,9 +385,8 @@ def apply_alpha_drift_gate(
                 z, drift_threshold, s.name, effect_size, _min_effect,
             )
         drift_kept.append(s)
-    # When the simplest (bounded-inverse) linear_residual on a base drifts, the base itself is
-    # non-stationary -- drop EVERY other spec on it too, rather than letting a more violent nonlinear
-    # inverse (poly2/yj/cbrt) survive on the same fragile base.
+    # When the simplest (bounded-inverse) linear_residual on a base drifts, the base itself is non-stationary -- drop EVERY other spec on it too, rather than letting
+    # a more violent nonlinear inverse (poly2/yj/cbrt) survive on the same fragile base.
     _base_dropped: list[str] = []
     if reject_on_drift and _drift_dropped_bases and bool(getattr(self.config, "reject_base_on_alpha_drift", True)):
         _before = drift_kept
@@ -462,13 +426,11 @@ def apply_linear_residual_diff_collapse(
 ) -> list:
     """Drop ``linear_residual`` specs that collapse to ``diff`` (alpha~1, beta~0).
 
-    A ``linear_residual`` whose fitted ``alpha`` is ~1.0 (on the data scale) and ``beta`` ~0
-    carries zero information advantage over the corresponding ``diff`` spec while spending two
-    fitted params; when a ``diff`` spec for the SAME base also survived, the linear_residual is
-    redundant and dropped. Scale-invariant: the alpha deviation is measured as
+    A ``linear_residual`` whose fitted ``alpha`` is ~1.0 (on the data scale) and ``beta`` ~0 carries zero information advantage over the corresponding ``diff`` spec
+    while spending two fitted params; when a ``diff`` spec for the SAME base also survived, the linear_residual is redundant and dropped. Scale-invariant: the alpha
+    deviation is measured as
     ``|alpha - 1| * std(base) / std(y)`` so it does not depend on the units of base / y.
-    Skipped when ``collapse_linear_residual_alpha_eps`` is 0 (feature disabled) or fewer than
-    two specs survived. Returns the (possibly shorter) kept-specs list.
+    Skipped when ``collapse_linear_residual_alpha_eps`` is 0 (feature disabled) or fewer than two specs survived. Returns the (possibly shorter) kept-specs list.
     """
     alpha_eps = float(getattr(self.config, "collapse_linear_residual_alpha_eps", 0.05))
     if not (alpha_eps > 0 and len(kept_specs) > 1):
@@ -521,11 +483,10 @@ def base_carrying_keep_mask(
 ) -> np.ndarray:
     """Boolean keep-mask dropping the columns of ``x_matrix`` that carry the base.
 
-    A column carries the base when its binned MI with the base is above the largest of ``n_permutations`` binned MIs of the
-    same column against shuffled base values: a calibrated null, so no fixed bar is needed. Such a column makes
-    ``MI(y, X)`` and ``MI(T, X)`` both large for reasons that are not the transform, which biases ``mi_gain`` (the
-    composite experiment: the sign is right in 6 of 6 processes once these columns are excluded, wrong in 2 of 6 without).
-    Columns that are not finite on the base's rows are kept (no evidence either way).
+    A column carries the base when its binned MI with the base is above the largest of ``n_permutations`` binned MIs of the same column against shuffled base
+    values: a calibrated null, so no fixed bar is needed. Such a column makes ``MI(y, X)`` and ``MI(T, X)`` both large for reasons that are not the transform, which
+    biases ``mi_gain`` (the composite experiment: the sign is right in 6 of 6 processes once these columns are excluded, wrong in 2 of 6 without). Columns that are
+    not finite on the base's rows are kept (no evidence either way).
     """
     from .screening import _mi_pair_bin
 
@@ -550,9 +511,8 @@ def base_carrying_keep_mask(
         ok = np.isfinite(col) & np.isfinite(base)
         if int(ok.sum()) < 50:
             continue
-        # Shuffle only the base values on the rows the column is scored on. Permuting the whole base and then indexing with ``ok``
-        # let NaN base entries land inside the mask, where the binned MI silently dropped them, so the null was computed on fewer
-        # rows than mi_j (audit 34-F19).
+        # Shuffle only the base values on the rows the column is scored on. Permuting the whole base and then indexing with ``ok`` let NaN base entries land inside the
+        # mask, where the binned MI silently dropped them, so the null was computed on fewer rows than mi_j (audit 34-F19).
         base_ok = base[ok]
         col_ok = col[ok]
         mi_j = _mi_pair_bin(col_ok, base_ok, nbins=nbins)

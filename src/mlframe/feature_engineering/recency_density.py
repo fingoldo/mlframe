@@ -2,21 +2,16 @@
 
 Two lecture ideas in one pass over each entity's ordered value history:
 
-1. **Weighted Parzen density / mode prediction** (slides 21-27): the best point
-   prediction of an entity's next value, assuming it behaves as before, is a
+1. **Weighted Parzen density / mode prediction** (slides 21-27): the best point prediction of an entity's next value, assuming it behaves as before, is a
    readout of its own recency-weighted 1-D kernel density. We support two
    readouts: ``mean`` (recency-weighted mean, the smooth estimate) and ``mode``
-   (argmax of the recency-weighted Gaussian-KDE, robust to a skewed multi-modal
-   spend distribution where the mean sits in an empty valley).
+   (argmax of the recency-weighted Gaussian-KDE, robust to a skewed multi-modal spend distribution where the mean sits in an empty valley).
 
-2. **Behavioral stability** (slides 30-31): the HEIGHT of the density peak is a
-   per-entity confidence score. A spiky, concentrated history (peak height high)
-   means the entity is predictable; a flat, spread-out history (low peak) means
-   it is not. This score is a useful feature on its own and a natural gate/weight
-   for downstream ensembling.
+2. **Behavioral stability** (slides 30-31): the HEIGHT of the density peak is a per-entity confidence score. A spiky, concentrated history (peak height high)
+   means the entity is predictable; a flat, spread-out history (low peak) means it is not. This score is a useful feature on its own and a natural gate/weight for
+   downstream ensembling.
 
-Weights come from :func:`mlframe.core.recency_weights.recency_weights`; at the
-identity parameter the density is the ordinary (uniform) Parzen estimate.
+Weights come from :func:`mlframe.core.recency_weights.recency_weights`; at the identity parameter the density is the ordinary (uniform) Parzen estimate.
 """
 
 from __future__ import annotations
@@ -77,9 +72,8 @@ def _kde_bandwidth(v_sorted, s, e, mean, span, bandwidth, h_span_frac):
 def _kde_one_group_finite(v_sorted, s, e, scheme_code, param, bandwidth, n_grid, h_span_frac):
     """Recency-weighted Gaussian-KDE mode + peak height for a single contiguous, oldest-first group ``v_sorted[s:e]``.
 
-    Bandwidth selection (in priority order): ``h_span_frac > 0`` -> ``h = h_span_frac * (max-min)`` (scale-relative,
-    used for the stability peak so concentration is comparable across entities); else ``bandwidth > 0`` -> that
-    absolute value; else a per-group Silverman-like rule from the value spread (used for mode readout).
+    Bandwidth selection (in priority order): ``h_span_frac > 0`` -> ``h = h_span_frac * (max-min)`` (scale-relative, used for the stability peak so concentration is
+    comparable across entities); else ``bandwidth > 0`` -> that absolute value; else a per-group Silverman-like rule from the value spread (used for mode readout).
     peak_height is the max weighted density normalized by sum of weights (in [0, 1]); a spiky history -> near 1.
     """
     m = e - s
@@ -247,9 +241,8 @@ def _select_lookback(v_sorted, starts, ends, scheme_code, param, bandwidth, n_gr
     """Smallest candidate lookback whose causal modes match the exact ones on probe rows, or None if none does.
 
     The criterion is the MEAN over probe rows of ``|mode_L - mode_exact| / span``, where ``span`` is the value range of the whole input,
-    so the tolerance is relative to the data scale and robust to the rare row where the argmax flips to another peak. Probes are spread
-    evenly over the rows; only prefixes longer than a candidate are tested against it, because a shorter prefix is identical under every
-    lookback.
+    so the tolerance is relative to the data scale and robust to the rare row where the argmax flips to another peak. Probes are spread evenly over the rows; only
+    prefixes longer than a candidate are tested against it, because a shorter prefix is identical under every lookback.
     """
     n = v_sorted.shape[0]
     finite = v_sorted[~np.isnan(v_sorted)]

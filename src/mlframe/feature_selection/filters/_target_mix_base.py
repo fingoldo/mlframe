@@ -38,9 +38,8 @@ def with_mix_base_column(X: Any, provenance: list, *, name: str = MIX_BASE_COLUM
 class FixedBetaOffsetRegressor:
     """Regressor fitted on ``y - beta * X[base_column]`` over the other columns, predicting ``f(X) + beta * X[base_column]``.
 
-    The base column is read from the frame at fit and at predict, so it must be present on both; it is removed from the
-    inner regressor's input. ``_routes_inner_input`` marks the object for the composite routing, which then hands it the raw
-    suite-stage frame. ``beta`` is never refitted.
+    The base column is read from the frame at fit and at predict, so it must be present on both; it is removed from the inner regressor's input.
+    ``_routes_inner_input`` marks the object for the composite routing, which then hands it the raw suite-stage frame. ``beta`` is never refitted.
 
     Args:
         regressor: The inner regressor, fitted on the frame without the base column.

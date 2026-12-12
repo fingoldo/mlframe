@@ -1,9 +1,8 @@
 """
 Tests for the phase-N :class:`LeakageSafeEncoder`.
 
-Round-3 architecture A17 + tests T14: target encoding inside a fit/
-transform pipeline LEAKS the target unless OOF-fitted. The
-hard-to-detect symptom is "train AUC near 1.0, val AUC drops out".
+Round-3 architecture A17 + tests T14: target encoding inside a fit/ transform pipeline LEAKS the target unless OOF-fitted. The hard-to-detect symptom is "train
+AUC near 1.0, val AUC drops out".
 This pack pins the contract:
 
   * ``fit_transform`` returns OOF-computed encodings on train rows;
@@ -12,13 +11,11 @@ This pack pins the contract:
     naive encoder -> train ~ memorised; OOF encoder -> random.
 
 Coverage:
-  * Each method (target_mean / target_m_estimate / target_james_stein
-    / target_loo / woe) produces correct shape + finite values.
+  * Each method (target_mean / target_m_estimate / target_james_stein / target_loo / woe) produces correct shape + finite values.
   * Smoothing pulls rare-category encodings toward the prior.
   * Unseen categories at transform time -> global prior, no crash.
   * None / NaN values map to a single sentinel category.
-  * Reproducibility: same random_state -> identical encodings
-    across runs (round-3 R3-09).
+  * Reproducibility: same random_state -> identical encodings across runs (round-3 R3-09).
   * WoE rejects non-binary targets.
   * Leakage probe (the headline test).
 """
@@ -36,14 +33,10 @@ from mlframe.training.feature_handling import LeakageSafeEncoder
 
 
 class TestLeakageProbe:
-    """The probe: high-cardinality cat (each value unique) + random
-    target. Naive encoding memorises the row-level noise; OOF
-    encoding doesn't.
+    """The probe: high-cardinality cat (each value unique) + random target. Naive encoding memorises the row-level noise; OOF encoding doesn't.
 
-    With cardinality == n_rows, the naive encoded value for each row
-    IS that row's target (each "category" has one observation).
-    OOF leaves that row out, so its encoding is the prior + smoothing
-    -- gets nothing useful out of the encoding.
+    With cardinality == n_rows, the naive encoded value for each row IS that row's target (each "category" has one observation). OOF leaves that row out, so its
+    encoding is the prior + smoothing -- gets nothing useful out of the encoding.
     """
 
     def test_oof_breaks_naive_memorisation(self):
@@ -72,16 +65,13 @@ class TestLeakageProbe:
         )
         oof = enc.fit_transform(cats, y)
         oof_auc = roc_auc_score(y, oof)
-        # OOF on random target should be near random (around 0.5).
-        # Don't pin a tight bound -- random fluctuation can make this
-        # 0.4-0.6; the lock is "much less than naive".
+        # OOF on random target should be near random (around 0.5). Don't pin a tight bound -- random fluctuation can make this 0.4-0.6; the lock is "much less than
+        # naive".
         assert oof_auc < 0.7, f"OOF AUC {oof_auc:.3f} too high; leak may be present"
 
     def test_oof_train_then_transform_held_out(self):
-        """After fit_transform on train, the fitted encoder should
-        transform held-out rows using the full-train statistic.
-        Held-out rows weren't in any fold's train set, so no leak
-        risk from the held-out side."""
+        """After fit_transform on train, the fitted encoder should transform held-out rows using the full-train statistic. Held-out rows weren't in any fold's train set,
+        so no leak risk from the held-out side."""
         rng = np.random.RandomState(0)
         train_cats = np.array(["A", "B", "C"]).repeat(100)
         rng.shuffle(train_cats)
@@ -203,8 +193,7 @@ class TestUnseenCategories:
         y_with_nulls = np.concatenate([y, np.array([1.0, 0.0, 1.0])])
         enc = LeakageSafeEncoder(method="target_mean", smoothing=5.0, cv=3)
         enc.fit_transform(cats_with_nulls, y_with_nulls)
-        # None and NaN both map to "__NULL__" sentinel; encoder should
-        # treat them as one category.
+        # None and NaN both map to "__NULL__" sentinel; encoder should treat them as one category.
         out = enc.transform([None, float("nan")])
         np.testing.assert_allclose(out[0], out[1], atol=1e-9)
 
@@ -315,9 +304,8 @@ class TestJamesSteinIsVarianceAware:
         pre-fix bug made these two methods produce bit-identical output regardless of the data."""
         rng = np.random.default_rng(0)
         n = 400
-        # 4 categories with genuinely different true means (large between-category signal) but noisy
-        # per-row observations (large within-category variance) -- exactly the regime where JS
-        # shrinkage should diverge sharply from the naive smoothed mean.
+        # 4 categories with genuinely different true means (large between-category signal) but noisy per-row observations (large within-category variance) -- exactly the
+        # regime where JS shrinkage should diverge sharply from the naive smoothed mean.
         cats = rng.choice(["A", "B", "C", "D"], size=n)
         true_mean = {"A": 0.0, "B": 5.0, "C": -5.0, "D": 10.0}
         y = np.array([true_mean[c] + rng.normal(scale=8.0) for c in cats])
@@ -358,9 +346,8 @@ class TestJamesSteinIsVarianceAware:
         )
 
     def test_james_stein_oof_path_also_uses_variance_aware_shrinkage(self):
-        """fit_transform's OOF loop must ALSO use variance-aware JS shrinkage, not just fit()/transform()
-        -- the pre-fix _kfold_encode branch ran the plain m-estimate formula for every method
-        including target_james_stein, silently ignoring the method entirely during OOF encoding."""
+        """fit_transform's OOF loop must ALSO use variance-aware JS shrinkage, not just fit()/transform() -- the pre-fix _kfold_encode branch ran the plain m-estimate
+        formula for every method including target_james_stein, silently ignoring the method entirely during OOF encoding."""
         rng = np.random.default_rng(2)
         n = 400
         cats = rng.choice(["A", "B", "C", "D"], size=n)

@@ -34,7 +34,8 @@ _TILE_BUFFER_BYTES = 64 * 1024 * 1024  # the transposed columns of one tile (wid
 
 def _tile_for(k: int, n_rows: int = 0) -> int:
     """Columns per thread for a ``k``-column call over ``n_rows`` rows: at most ``_TILE``, fewer when ``k`` is small so that every thread of the pool gets a tile (16 columns took ONE tile, so one thread
-    and 12 percent of the CPU, for 1.9 s a column at 2000000 rows), and fewer when the transposed columns of a tile would pass ``_TILE_BUFFER_BYTES`` (16 columns of 10000000 rows are 640 MB per thread)."""
+    and 12 percent of the CPU, for 1.9 s a column at 2000000 rows), and fewer when the transposed columns of a tile would pass ``_TILE_BUFFER_BYTES`` (16 columns of 10000000 rows are 640 MB per thread).
+    """
     import numba
 
     by_threads = -(-int(k) // max(1, int(numba.get_num_threads())))
@@ -45,7 +46,8 @@ def _tile_for(k: int, n_rows: int = 0) -> int:
 @njit(cache=True, fastmath=True, nogil=True)
 def _replicate_mis(rk: np.ndarray, n_blocks: int, y_codes: np.ndarray, n_classes: int, idx: np.ndarray, lens: np.ndarray, binpos: np.ndarray, n_bins: int, out: np.ndarray, col: int) -> None:
     """``out[b, col]`` = MI of replicate ``b`` for a column whose rows have the dense ranks ``rk``: the draws are counted by rank, and every draw of one value takes the bin of
-    that value's first position in the sorted resample (the tie rule of the rank binners: a run of equal values, repeats of one row included, is never split across bins)."""
+    that value's first position in the sorted resample (the tie rule of the rank binners: a run of equal values, repeats of one row included, is never split across bins).
+    """
     n_rep = idx.shape[0]
     start = np.zeros(n_blocks + 1, dtype=np.int64)
     hist = np.zeros((n_bins, n_classes), dtype=np.int64)
@@ -221,7 +223,8 @@ def _bootstrap_rank_mi_f32(
 @njit(cache=True, fastmath=True, parallel=True, nogil=True)
 def dense_ranks_f32(bits: np.ndarray, tile_width: int = 16) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(rk (k, n) int32, n_levels (k,), ok (k,))``: the dense rank of every row of each column of the float32 matrix given as raw ``uint32`` bits ``(n, k)`` (the ranks
-    ``_bootstrap_rank_mi_f32`` feeds its counting sort), the number of distinct values and whether the column is finite (a non-finite column keeps ``ok`` False)."""
+    ``_bootstrap_rank_mi_f32`` feeds its counting sort), the number of distinct values and whether the column is finite (a non-finite column keeps ``ok`` False).
+    """
     n, k = bits.shape
     rk_all = np.zeros((k, n), dtype=np.int32)
     n_levels = np.zeros(k, dtype=np.int64)

@@ -29,37 +29,27 @@ def _permutation(model: object, data: Any, target: Any, train_data: Any, *, n_re
     if target is None:
         raise ValueError("importance_getter='permutation' requires target (y_test) " "to score against. Pass target= explicitly.")
     from sklearn.inspection import permutation_importance
-    # sklearn's permutation_importance shuffles a column in place (``X_permuted[:, col] = ...``); a read-only
-    # ndarray backing (polars/Arrow zero-copy view, pandas copy-on-write, or a loky memmap) makes that raise
-    # "assignment destination is read-only". Hand it a writeable copy of the (test-fold-sized, not full-frame)
-    # data so the shuffle always has somewhere to write.
-    # sklearn's permutation_importance reuses one ``X_permuted`` buffer and shuffles a column in place across
-    # ``n_repeats``. CatBoost.predict() flips its input ndarray's writeable flag to False, so once the scorer
-    # runs on ``X_permuted`` the NEXT iteration's in-place shuffle raises "assignment destination is read-only".
-    # Score through a wrapper that hands the estimator a private copy, leaving sklearn's ``X_permuted``
+    # sklearn's permutation_importance shuffles a column in place (``X_permuted[:, col] = ...``); a read-only ndarray backing (polars/Arrow zero-copy view, pandas
+    # copy-on-write, or a loky memmap) makes that raise "assignment destination is read-only". Hand it a writeable copy of the (test-fold-sized, not full-frame) data
+    # so the shuffle always has somewhere to write. sklearn's permutation_importance reuses one ``X_permuted`` buffer and shuffles a column in place across
+    # ``n_repeats``. CatBoost.predict() flips its input ndarray's writeable flag to False, so once the scorer runs on ``X_permuted`` the NEXT iteration's in-place
+    # shuffle raises "assignment destination is read-only". Score through a wrapper that hands the estimator a private copy, leaving sklearn's ``X_permuted``
     # writeable. The wrapper preserves the exact default metric (R2 / accuracy) used pre-fix.
     #
-    # Perf P1: the per-call ``estimator.score()`` re-runs sklearn's full target-type
-    # validation (``_check_targets`` -> ``type_of_target``) on the IDENTICAL ``_y`` every call. On the
-    # scene 2407x299 bench that validation is the dominant hotspot: cProfile cumtime ``_check_targets``
-    # ~43s + ``type_of_target`` ~23s vs the irreducible ``predict`` matmul ~27s (the permutation FI loop
-    # issues p*n_repeats scorer calls/fold). ``estimator.score()`` for a classifier is
-    # ``accuracy_score(y, predict(X))`` and for a regressor ``r2_score(y, predict(X))``; both have a
-    # bit-identical closed form (``np.mean(pred==y)`` / ``1 - ss_res/ss_tot``) that skips the redundant
-    # re-validation. We latch the fast path per fold ONLY after a baseline self-check proves it returns
-    # the EXACT same float as ``estimator.score()`` (gate-the-win-on-its-safe-condition); any mismatch,
-    # exception, multioutput target, or non-clf/reg estimator falls back to ``estimator.score()`` for
-    # that fold, so the selected set stays bit-identical. The defensive ``copy`` is unchanged (keeps the
-    # CatBoost / read-only-buffer safety exactly).
+    # Perf P1: the per-call ``estimator.score()`` re-runs sklearn's full target-type validation (``_check_targets`` -> ``type_of_target``) on the IDENTICAL ``_y``
+    # every call. On the scene 2407x299 bench that validation is the dominant hotspot: cProfile cumtime ``_check_targets`` ~43s + ``type_of_target`` ~23s vs the
+    # irreducible ``predict`` matmul ~27s (the permutation FI loop issues p*n_repeats scorer calls/fold). ``estimator.score()`` for a classifier is
+    # ``accuracy_score(y, predict(X))`` and for a regressor ``r2_score(y, predict(X))``; both have a bit-identical closed form (``np.mean(pred==y)`` / ``1 -
+    # ss_res/ss_tot``) that skips the redundant re-validation. We latch the fast path per fold ONLY after a baseline self-check proves it returns the EXACT same float
+    # as ``estimator.score()`` (gate-the-win-on-its-safe-condition); any mismatch, exception, multioutput target, or non-clf/reg estimator falls back to
+    # ``estimator.score()`` for that fold, so the selected set stays bit-identical. The defensive ``copy`` is unchanged (keeps the CatBoost / read-only-buffer safety
+    # exactly).
     scorer = _make_fast_default_scorer(model)
-    # Perf P3: the estimator's ``predict`` re-validates the permuted X on every one of
-    # the p*n_repeats scorer calls - ``check_array`` -> ``_assert_all_finite`` rescans the whole
-    # (test-fold-sized) array for NaN/inf each time even though permutation only RESHUFFLES already-
-    # validated finite values within a column. sklearn's own ``assume_finite=True`` config skips that
-    # rescan WITHOUT touching any numeric result. We enable it ONLY after verifying the fold's
-    # (data, target) are actually all-finite ONCE up front: if they are, skipping the per-call
-    # re-checks is bit-identical (the check would have passed every time); if they are NOT (NaN in X,
-    # which LightGBM/tree models accept), we keep the default context so sklearn validates / raises
+    # Perf P3: the estimator's ``predict`` re-validates the permuted X on every one of the p*n_repeats scorer calls - ``check_array`` -> ``_assert_all_finite``
+    # rescans the whole (test-fold-sized) array for NaN/inf each time even though permutation only RESHUFFLES already-validated finite values within a column.
+    # sklearn's own ``assume_finite=True`` config skips that rescan WITHOUT touching any numeric result. We enable it ONLY after verifying the fold's (data, target)
+    # are actually all-finite ONCE up front: if they are, skipping the per-call re-checks is bit-identical (the check would have passed every time); if they are NOT
+    # (NaN in X, which LightGBM/tree models accept), we keep the default context so sklearn validates / raises
     # exactly as before. Bit-identity verified (np.array_equal, max|diff| 0.0).
     _assume_finite = _fold_is_all_finite(data) and _fold_is_all_finite(target)
     if _assume_finite:
@@ -80,10 +70,9 @@ def _permutation(model: object, data: Any, target: Any, train_data: Any, *, n_re
             random_state=random_state,
             n_jobs=1,
         )
-    # Cross-repeat aggregator stays the arithmetic mean: median / 20%-trimmed-mean were benched
-    # (bench_perm_fi_repeat_aggregator.py) and REJECTED - neither beats the mean on spearman-vs-true-
-    # relevance at the realistic small n_repeats (3, 5); with so few repeats a robust aggregator just
-    # discards the averaging that suppresses per-permutation noise. Revisit only at n_repeats >= 15.
+    # Cross-repeat aggregator stays the arithmetic mean: median / 20%-trimmed-mean were benched (bench_perm_fi_repeat_aggregator.py) and REJECTED - neither beats the
+    # mean on spearman-vs-true-relevance at the realistic small n_repeats (3, 5); with so few repeats a robust aggregator just discards the averaging that suppresses
+    # per-permutation noise. Revisit only at n_repeats >= 15.
     return pi.importances_mean
 
 
@@ -95,11 +84,9 @@ def _conditional_permutation(
 
     if target is None:
         raise ValueError("importance_getter='conditional_permutation' requires target (y_test) " "to score against. Pass target= explicitly.")
-    # F10: cpi_max_depth=None lets the auxiliary tree grow
-    # until min_samples_leaf constraint kicks in (Strobl 2008 recommendation).
-    # random_state forwarded (default 0 preserves legacy behaviour); lets
-    # the caller thread a fold-derived seed so CPI shuffles vary per fold
-    # and the run stays reproducible, matching the 'permutation' path.
+    # F10: cpi_max_depth=None lets the auxiliary tree grow until min_samples_leaf constraint kicks in (Strobl 2008 recommendation). random_state forwarded (default 0
+    # preserves legacy behaviour); lets the caller thread a fold-derived seed so CPI shuffles vary per fold and the run stays reproducible, matching the 'permutation'
+    # path.
     return _conditional_permutation_importance(
         model, data, target,
         n_repeats=n_repeats,
@@ -157,13 +144,9 @@ def _drop_column(model: object, data: Any, target: Any, train_data: Any, *, trai
 
 def _boruta(model: object, data: Any, target: Any, train_data: Any, *, random_state: int = 0, **_: Any) -> Any:
     """Classical Boruta shadow-feature importance (Pure-Gini variant), refitting ``model`` on ``[X, X_shadow]``."""
-    # Classical Boruta (Kursa & Rudnicki 2010, JSS-36): pair each real
-    # feature with a SHADOW (shuffled copy) and judge importance vs
-    # the max-shadow importance. No external dep; uses the supplied
-    # ``model``'s feature_importances_ / coef_ after refitting on
-    # [X, X_shadow]. Pure-Gini variant - biased on high-cardinality
-    # categoricals. Use 'boruta_shap' for the SHAP-based unbiased
-    # version when shap is available.
+    # Classical Boruta (Kursa & Rudnicki 2010, JSS-36): pair each real feature with a SHADOW (shuffled copy) and judge importance vs the max-shadow importance. No
+    # external dep; uses the supplied ``model``'s feature_importances_ / coef_ after refitting on [X, X_shadow]. Pure-Gini variant - biased on high-cardinality
+    # categoricals. Use 'boruta_shap' for the SHAP-based unbiased version when shap is available.
     if data is None or target is None:
         raise ValueError("importance_getter='boruta' requires data (X) and target (y) at the call site.")
     from sklearn.base import clone as _clone
@@ -193,33 +176,26 @@ def _boruta(model: object, data: Any, target: Any, train_data: Any, *, random_st
         )
     _real = _imps[:_p]
     _shadow_max = float(_imps[_p:].max()) if len(_imps) > _p else 0.0
-    # Per-feature score = real importance MINUS shadow-max threshold.
-    # Positive = beats shadow; negative = noise. Caller's downstream
-    # consumer treats it like any FI vector.
+    # Per-feature score = real importance MINUS shadow-max threshold. Positive = beats shadow; negative = noise. Caller's downstream consumer treats it like any FI
+    # vector.
     return _real - _shadow_max
 
 
 def _boruta_shap(model: object, data: Any, target: Any, train_data: Any, *, current_features: list, random_state: int = 0, **_: Any) -> Any:
     """L1: Boruta-SHAP via the optional ``BorutaShap`` package: 1.0 accepted, 0.5 tentative, 0.0 rejected per current feature."""
-    # L1: Boruta-SHAP via the optional
-    # ``BorutaShap`` package. Returns per-feature shadow-relative
-    # importance: positive => beats max-shadow at the configured
-    # p-value level; zero => indistinguishable from shadow.
+    # L1: Boruta-SHAP via the optional ``BorutaShap`` package. Returns per-feature shadow-relative importance: positive => beats max-shadow at the configured p-value
+    # level; zero => indistinguishable from shadow.
     if target is None:
         raise ValueError("importance_getter='boruta_shap' requires target (y_test).")
-    # data (X) is required: BorutaShap.fit needs the feature matrix.
-    # Pre-fix this path fell back to ``X=target`` when data was None,
-    # feeding y in as the feature matrix and silently producing a
-    # nonsensical fit instead of a clear error.
+    # data (X) is required: BorutaShap.fit needs the feature matrix. Pre-fix this path fell back to ``X=target`` when data was None, feeding y in as the feature
+    # matrix and silently producing a nonsensical fit instead of a clear error.
     if data is None:
         raise ValueError("importance_getter='boruta_shap' requires data (X) at the call site.")
     try:
         from BorutaShap import BorutaShap as _BorutaShap
     except ImportError as _exc2:
-        # No arfs/GrootCV fallback: GrootCV's constructor + fit signature
-        # (GrootCV(objective=, cutoff=).fit(X, y) -> .selected_features_)
-        # is incompatible with the BorutaShap call shape below, so
-        # aliasing it would crash rather than degrade gracefully.
+        # No arfs/GrootCV fallback: GrootCV's constructor + fit signature (GrootCV(objective=, cutoff=).fit(X, y) -> .selected_features_) is incompatible with the
+        # BorutaShap call shape below, so aliasing it would crash rather than degrade gracefully.
         raise ImportError("importance_getter='boruta_shap' requires the optional ``BorutaShap`` package. " "Install via ``pip install BorutaShap``.") from _exc2
     try:
         _bs = _BorutaShap(model=model, importance_measure="shap", classification=hasattr(model, "classes_"))
@@ -252,13 +228,10 @@ def _powershap(model: object, data: Any, target: Any, train_data: Any, *, curren
 
 def _shap(model: object, data: Any, target: Any, train_data: Any, *, importance_getter: str, **_: Any) -> Any:
     """Mean ``|SHAP|`` per feature; ``'shap_oof'`` is an explicit alias for ``'shap'``."""
-    # L4: 'shap_oof' is an explicit alias for
-    # 'shap'. The standard RFECV fold path fits the model on
-    # X_train then calls this with data=X_test (held-out fold),
+    # L4: 'shap_oof' is an explicit alias for 'shap'. The standard RFECV fold path fits the model on X_train then calls this with data=X_test (held-out fold),
     # so the resulting mean(|SHAP|) is already an OOF importance.
-    # The alias name makes that semantic explicit for callers who
-    # want SHAP-OOF elimination without having to read the source.
-    # tree models: mlframe's own TreeSHAP (the public package is not even needed); every other model family keeps ``shap.Explainer`` (linear, permutation), which we do not reimplement.
+    # The alias name makes that semantic explicit for callers who want SHAP-OOF elimination without having to read the source. tree models: mlframe's own TreeSHAP
+    # (the public package is not even needed); every other model family keeps ``shap.Explainer`` (linear, permutation), which we do not reimplement.
     from mlframe.inference.tree_shap import TreeExplainer as _TreeExplainer, is_supported as _tree_supported
 
     if _tree_supported(model):
@@ -285,9 +258,8 @@ def _shap(model: object, data: Any, target: Any, train_data: Any, *, importance_
 
 
 def _unwrap_estimator(m: Any) -> Any:
-    """Walk up to 8 wrapper hops to the innermost fitted estimator (Pipeline / TransformedTargetRegressor /
-    a search-CV's ``best_estimator_``), so ``'auto'`` can find ``feature_importances_``/``coef_`` through
-    common wrapper chains rather than only on the outermost object."""
+    """Walk up to 8 wrapper hops to the innermost fitted estimator (Pipeline / TransformedTargetRegressor / a search-CV's ``best_estimator_``), so ``'auto'`` can find
+    ``feature_importances_``/``coef_`` through common wrapper chains rather than only on the outermost object."""
     from ._helpers_importance_agg import unwrap_estimator
 
     return unwrap_estimator(m)
@@ -302,13 +274,9 @@ def _resolve_getter(obj: Any, dotted: str) -> Any:
 
 def _read_attribute(model: object, importance_getter: str) -> tuple[Any, str]:
     """The raw attribute value and the attribute NAME it came from (the last dotted segment), for ``'auto'``, a plain name or a dotted path."""
-    # sklearn-parity: ``importance_getter`` may be a dotted
-    # path such as ``regressor_.coef_`` (for TransformedTargetRegressor)
-    # or ``named_steps.lr.coef_`` (for Pipeline). Resolve via
-    # operator.attrgetter so the legacy single-attr behaviour AND the
-    # dotted path both work. ``auto`` also unwraps Pipelines and other
-    # wrappers to the underlying ``_final_estimator`` / ``regressor_``
-    # before searching for feature_importances_ / coef_.
+    # sklearn-parity: ``importance_getter`` may be a dotted path such as ``regressor_.coef_`` (for TransformedTargetRegressor) or ``named_steps.lr.coef_`` (for
+    # Pipeline). Resolve via operator.attrgetter so the legacy single-attr behaviour AND the dotted path both work. ``auto`` also unwraps Pipelines and other wrappers
+    # to the underlying ``_final_estimator`` / ``regressor_`` before searching for feature_importances_ / coef_.
     if importance_getter == "auto":
         inner = _unwrap_estimator(model)
         if hasattr(inner, "feature_importances_"):
@@ -339,19 +307,15 @@ def _scaled_coef(res: Any, data: Any, train_data: Any, multiclass_coef_aggregati
     # F5: multi-class collapse. 'max' (default)
     # uses max(|coef_class|, axis=0) -> a feature important for ANY
     # class is important. Pre-fix sum(|coef|) over OvR rows mixed
-    # class-specific signals: a single-class discriminator looked
-    # like a mid-relevance feature for every class. 'sum' is opt-in.
+    # class-specific signals: a single-class discriminator looked like a mid-relevance feature for every class. 'sum' is opt-in.
     res = np.abs(res)
     if res.ndim > 1:
         if multiclass_coef_aggregation == "max":
             res = res.max(axis=0)
         else:
             res = res.sum(axis=0)
-    # F4: scale correction with TRAIN stds.
-    # Pre-fix used X_test stds -> leaks test variance into FI on small
-    # folds. Use train_data when provided; fall back to data only if
-    # train_data is absent (callable importance_getter path) and
-    # coef_scale_source != 'none'.
+    # F4: scale correction with TRAIN stds. Pre-fix used X_test stds -> leaks test variance into FI on small folds. Use train_data when provided; fall back to data
+    # only if train_data is absent (callable importance_getter path) and coef_scale_source != 'none'.
     _scale_src = coef_scale_source
     if _scale_src == "none":
         return res
@@ -379,9 +343,8 @@ def _attribute(model: object, data: Any, target: Any, train_data: Any, *, import
     if getter_attr == "coef_":
         return _scaled_coef(res, data, train_data, multiclass_coef_aggregation, coef_scale_source)
     if res.ndim > 1:
-        # Tree-based feature_importances_ stays 1-D normally; this branch
-        # handles unusual estimators (e.g. multi-output) and uses sum
-        # because we can't distinguish "OvR class" from "output" here.
+        # Tree-based feature_importances_ stays 1-D normally; this branch handles unusual estimators (e.g. multi-output) and uses sum because we can't distinguish "OvR
+        # class" from "output" here.
         res = res.sum(axis=0)
     return res
 

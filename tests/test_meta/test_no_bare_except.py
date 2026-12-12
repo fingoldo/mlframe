@@ -1,9 +1,7 @@
-"""H3 (partial) — meta-test that no ``except Exception:`` handler swallows the exception silently
-or logs only behind a ``verbose`` gate.
+"""H3 (partial) — meta-test that no ``except Exception:`` handler swallows the exception silently or logs only behind a ``verbose`` gate.
 
-The bare-``except:``/``except BaseException:`` half of this check (formerly
-``test_no_new_bare_except_clauses``) now runs via the shared ``pyutilz.dev.code_audit``
-``bare_except`` scanner in ``test_code_audit_baseline.py`` instead of a local copy.
+The bare-``except:``/``except BaseException:`` half of this check (formerly ``test_no_new_bare_except_clauses``) now runs via the shared
+``pyutilz.dev.code_audit`` ``bare_except`` scanner in ``test_code_audit_baseline.py`` instead of a local copy.
 """
 
 from __future__ import annotations
@@ -44,11 +42,9 @@ def _references_verbose(node: ast.AST) -> bool:
 
 
 def _is_log_call(node: ast.AST) -> bool:
-    """True if ``node`` is (or contains) a call to a ``logger.*``/``logging.*``/``warnings.warn``
-    function, to ``mlframe.utils.log_throttle.log_throttle`` (a plain function, not a
-    logger-attribute call, that unconditionally logs its message subject to a per-key rate limit),
-    or to a chained ``logging.getLogger(...).<level>(...)`` call (a fresh logger acquired inline
-    rather than through a module-level ``logger`` name)."""
+    """True if ``node`` is (or contains) a call to a ``logger.*``/``logging.*``/``warnings.warn`` function, to ``mlframe.utils.log_throttle.log_throttle`` (a plain
+    function, not a logger-attribute call, that unconditionally logs its message subject to a per-key rate limit), or to a chained
+    ``logging.getLogger(...).<level>(...)`` call (a fresh logger acquired inline rather than through a module-level ``logger`` name)."""
     if not isinstance(node, ast.Call):
         return False
     func = node.func
@@ -57,11 +53,9 @@ def _is_log_call(node: ast.AST) -> bool:
     if isinstance(func, ast.Attribute):
         base = func.value
         if isinstance(base, ast.Name) and (base.id in ("logging", "warnings", "log") or base.id.rstrip("_").endswith("logger") or base.id.rstrip("_").startswith("logger")):
-            # Covers the project's actual logger-variable conventions: module-level ``logger``, a
-            # trailing-underscore ``logger_`` (avoids shadowing a builtin/import), a shared
-            # cross-file logger imported under a more specific name (e.g. ``_module_logger`` in
-            # ``_feature_engineering_pairs/_pairs_common.py``), and a passed-in logger parameter
-            # named with a ``logger_`` prefix (e.g. ``logger_obj``).
+            # Covers the project's actual logger-variable conventions: module-level ``logger``, a trailing-underscore ``logger_`` (avoids shadowing a builtin/import), a
+            # shared cross-file logger imported under a more specific name (e.g. ``_module_logger`` in ``_feature_engineering_pairs/_pairs_common.py``), and a passed-in
+            # logger parameter named with a ``logger_`` prefix (e.g. ``logger_obj``).
             return True
         if isinstance(base, ast.Attribute) and base.attr in ("logger",):
             return True
@@ -84,19 +78,16 @@ def _handler_has_unconditional_log(handler: ast.ExceptHandler) -> bool:
                 return True
             if isinstance(s, ast.If):
                 if _references_verbose(s.test):
-                    # The `if verbose:` arm is gated, but an `else:` arm that ALSO logs means every
-                    # path -- verbose or not -- logs something (e.g. `if verbose: logger.warning(...)
+                    # The `if verbose:` arm is gated, but an `else:` arm that ALSO logs means every path -- verbose or not -- logs something (e.g. `if verbose: logger.warning(...)
                     # else: logger.debug(...)`), so the handler is not silent at verbose=0.
                     if _stmt_has_unconditional_log(s.orelse):
                         return True
                     continue
                 if _stmt_has_unconditional_log(s.body) or _stmt_has_unconditional_log(s.orelse):
                     return True
-            # Other compound statements (Try/For/While) -- recurse into their bodies unconditionally
-            # (a log call inside a nested Try/For within the handler still counts as unconditional
-            # unless it's itself behind a verbose check). A nested Try's own except handlers are
-            # also part of the outer handler's effective body (its log calls still run
-            # unconditionally when the nested try fails) -- not just the try body.
+            # Other compound statements (Try/For/While) -- recurse into their bodies unconditionally (a log call inside a nested Try/For within the handler still counts as
+            # unconditional unless it's itself behind a verbose check). A nested Try's own except handlers are also part of the outer handler's effective body (its log calls
+            # still run unconditionally when the nested try fails) -- not just the try body.
             elif isinstance(s, (ast.Try,)):
                 if _stmt_has_unconditional_log(s.body):
                     return True
@@ -126,10 +117,9 @@ def _handler_is_effectively_silent(handler: ast.ExceptHandler) -> bool:
 
 
 def _build_verbose_gated_offending_set() -> set[str]:
-    """``{relpath:lineno}`` for every broad ``except Exception:`` handler that swallows silently or logs
-    only behind a ``verbose`` gate -- X_EDGE_CASES_BEST_PRACTICES / usability_a / cat_interaction /
-    fe_step / orth_basis / screen_confirm findings (mrmr_audit_2026-07-22) all independently found this
-    pattern masking real bugs at the library's own ``verbose=0`` default."""
+    """``{relpath:lineno}`` for every broad ``except Exception:`` handler that swallows silently or logs only behind a ``verbose`` gate -- X_EDGE_CASES_BEST_PRACTICES
+    / usability_a / cat_interaction / fe_step / orth_basis / screen_confirm findings (mrmr_audit_2026-07-22) all independently found this pattern masking real bugs
+    at the library's own ``verbose=0`` default."""
     out: set[str] = set()
     for py in MLFRAME_DIR.rglob("*.py"):
         if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
@@ -164,8 +154,7 @@ def test_silent_except_detector_catches_silent_and_gated_handlers_and_passes_log
 
 
 def test_no_new_verbose_gated_or_silent_except_exception():
-    """No new broad ``except Exception:`` handler that swallows silently or logs only behind a
-    ``verbose`` gate, beyond the frozen baseline.
+    """No new broad ``except Exception:`` handler that swallows silently or logs only behind a ``verbose`` gate, beyond the frozen baseline.
 
     mrmr_audit_2026-07-22 meta-test proposal #5 (recurred 7+ times across CAT_INTERACTION_A-3/B-3,
     FE_STEP_A-2, ORTH_BASIS_A-2, SCREEN_CONFIRM_B-5, USABILITY_A-10, X_EDGE_CASES_BEST_PRACTICES-1):

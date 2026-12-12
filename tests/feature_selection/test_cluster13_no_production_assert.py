@@ -1,7 +1,6 @@
 """Cluster 13 regression: a missing base honest loss raises RuntimeError in the core refine, not an assert (audit 2026-11-20, finding 13-F24).
 
-``python -O`` strips asserts, so a None base loss used to reach the arithmetic that follows. The core refine now raises an explicit RuntimeError
-before it runs.
+``python -O`` strips asserts, so a None base loss used to reach the arithmetic that follows. The core refine now raises an explicit RuntimeError before it runs.
 """
 
 import contextlib

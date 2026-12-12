@@ -100,10 +100,9 @@ def compute_diffusion_noise_features(
             Xq_s = Xq
         Xt_pos, Xt_neg = class_or_quantile_slice(Xt_s, y_t, task, q_high)
         if Xt_pos.shape[0] < 2 or Xt_neg.shape[0] < 2:
-            # Degenerate fold: same sentinel-consistency fix as cluster_smote.py's sibling case --
-            # 1e6 ("very far") for every pos-distance column instead of a misleading 0.0 ("identical
-            # to positive manifold"), 0.0 for every log_gap column (log(1e6)-log(1e6)=0, "no signal"),
-            # matching what _kth_nearest_dists' own empty-subset sentinel would produce for both sides.
+            # Degenerate fold: same sentinel-consistency fix as cluster_smote.py's sibling case -- 1e6 ("very far") for every pos-distance column instead of a misleading 0.0
+            # ("identical to positive manifold"), 0.0 for every log_gap column (log(1e6)-log(1e6)=0, "no signal"), matching what _kth_nearest_dists' own empty-subset sentinel
+            # would produce for both sides.
             n_k = len(_K_SCALES)
             block = far_pos_loggap_columns(Xq_s.shape[0], n_k)
             return np.tile(block, (1, len(noise_scales))).astype(np.float32)

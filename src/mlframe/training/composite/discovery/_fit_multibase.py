@@ -1,14 +1,9 @@
-"""Multi-base forward-stepwise auto-promotion, carved out of ``_fit.fit`` to keep
-that module under the 1k-line monolith threshold.
+"""Multi-base forward-stepwise auto-promotion, carved out of ``_fit.fit`` to keep that module under the 1k-line monolith threshold.
 
-After single-base discovery + raw-y baseline gate + tiny-model rerank, look at
-each kept ``linear_residual`` spec and try greedily adding more bases from the
-auto-base candidate pool. When the marginal RMSE reduction clears
-``multi_base_min_marginal_rmse_gain`` (default 0.02 = 2%), upgrade the spec to
-``linear_residual_multi`` with the expanded base list. Measure-first benchmark
-in ``benchmarks/composite_multi_base_benchmark.py`` validates: geo-mean gain
-83% on positive scenarios, no-harm on negative scenarios -> auto-promote=True.
-Gated by ``self.config.multi_base_enabled``; opt-out via config.
+After single-base discovery + raw-y baseline gate + tiny-model rerank, look at each kept ``linear_residual`` spec and try greedily adding more bases from the
+auto-base candidate pool. When the marginal RMSE reduction clears ``multi_base_min_marginal_rmse_gain`` (default 0.02 = 2%), upgrade the spec to
+``linear_residual_multi`` with the expanded base list. Measure-first benchmark in ``benchmarks/composite_multi_base_benchmark.py`` validates: geo-mean gain 83%
+on positive scenarios, no-harm on negative scenarios -> auto-promote=True. Gated by ``self.config.multi_base_enabled``; opt-out via config.
 """
 
 from __future__ import annotations
@@ -33,10 +28,9 @@ logger = logging.getLogger(__name__)
 
 def _pool_corr_skip(self: "CompositeTargetDiscovery", kept_specs: list[CompositeSpec]) -> bool:
     """True when the base pool is uniformly highly-correlated so multi-base promotion must be skipped."""
-    # Auto-skip multi-base promotion when the base pool is uniformly highly-correlated: stacking two
-    # near-identical bases into a multi-base residual adds NO orthogonal signal but DOUBLES the
-    # base-shift amplification of the inverse on unseen groups. (On the prod TVT pool every base was
-    # >=0.999 correlated -- a multi-base upgrade there would have made the collapse strictly worse.)
+    # Auto-skip multi-base promotion when the base pool is uniformly highly-correlated: stacking two near-identical bases into a multi-base residual adds NO
+    # orthogonal signal but DOUBLES the base-shift amplification of the inverse on unseen groups. (On the prod TVT pool every base was >=0.999 correlated -- a
+    # multi-base upgrade there would have made the collapse strictly worse.)
     _multibase_pool_corr_skip = False
     if kept_specs and getattr(self.config, "multi_base_enabled", True) and getattr(self, "_auto_base_pool", None):
         _pool_corr_thresh = float(getattr(self.config, "multi_base_skip_when_pool_corr_above", 0.98))
@@ -46,8 +40,7 @@ def _pool_corr_skip(self: "CompositeTargetDiscovery", kept_specs: list[Composite
                 _pa = [a for a in _pa if a.size > 2 and float(a.std()) > 0]
                 if len(_pa) >= 2:
                     _M = np.vstack(_pa)
-                    # np.corrcoef's return type is unioned with float64 (the 1-row degenerate case);
-                    # len(_pa) >= 2 above guarantees a real (>=2, >=2) matrix at runtime, but mypy
+                    # np.corrcoef's return type is unioned with float64 (the 1-row degenerate case); len(_pa) >= 2 above guarantees a real (>=2, >=2) matrix at runtime, but mypy
                     # can't see that -- np.asarray narrows the static type back to ndarray.
                     _C = np.asarray(np.corrcoef(_M))
                     _off = _C[~np.eye(_C.shape[0], dtype=bool)]
@@ -68,12 +61,10 @@ def _pool_corr_skip(self: "CompositeTargetDiscovery", kept_specs: list[Composite
 
 def _multibase_groups(self: "CompositeTargetDiscovery", train_idx: np.ndarray) -> np.ndarray | None:
     """Train-row group ids for the group-aware CV of the forward-stepwise search (``None`` when unavailable)."""
-    # Mirrors _tiny_rerank.py / _yscale_holdout_gate.py's own group-aware CV wiring: without this,
-    # forward_stepwise_multi_base's CV always used its own hardcoded seed=42 (not the caller's
-    # configured random_state) and was group-blind (its own time_aware=True default always won over
-    # the group-aware branch since groups was never even passed), so a grouped dataset's greedy
-    # "does this base help?" decision could be driven by within-group memorization rather than
-    # genuine orthogonal signal.
+    # Mirrors _tiny_rerank.py / _yscale_holdout_gate.py's own group-aware CV wiring: without this, forward_stepwise_multi_base's CV always used its own hardcoded
+    # seed=42 (not the caller's configured random_state) and was group-blind (its own time_aware=True default always won over the group-aware branch since groups was
+    # never even passed), so a grouped dataset's greedy "does this base help?" decision could be driven by within-group memorization rather than genuine orthogonal
+    # signal.
     _groups_full_for_multibase = getattr(self, "_group_ids_for_rerank", None)
     _groups_train_for_multibase = None
     if _groups_full_for_multibase is not None:
@@ -108,13 +99,10 @@ def _upgrade_spec(
         extra_base_columns=tuple(_kept_bases[1:]),
         stats_measured_for=_spec.name,
     )
-    # The upgraded spec carries a NEW name (``...-linear_residual_multi-<bases>``); carry the
-    # seed's tiny-rerank CV-RMSE over to it so the raw-y baseline gate and the public
-    # ``tiny_rerank_scores_`` diagnostic can look it up by the new name. The multi-base composite
-    # is built by ADDING bases to a seed that already cleared the raw-y baseline gate, and every
-    # added base only reduced the joint-OLS residual, so the seed's score is a valid conservative
-    # stand-in. Without this the new name has no score entry and any ``tiny_rerank_scores_[name]``
-    # lookup KeyErrors (regressed the sklearn-matrix composite sweep).
+    # The upgraded spec carries a NEW name (``...-linear_residual_multi-<bases>``); carry the seed's tiny-rerank CV-RMSE over to it so the raw-y baseline gate and the
+    # public ``tiny_rerank_scores_`` diagnostic can look it up by the new name. The multi-base composite is built by ADDING bases to a seed that already cleared the
+    # raw-y baseline gate, and every added base only reduced the joint-OLS residual, so the seed's score is a valid conservative stand-in. Without this the new name
+    # has no score entry and any ``tiny_rerank_scores_[name]`` lookup KeyErrors (regressed the sklearn-matrix composite sweep).
     _accepted_steps = [d for d in _fwd_diag if d.get("accepted")]
     # The stand-in is the seed's score only when no base was added. Once a base is accepted, the forward stepwise CV-RMSE of the
     # final kept set (``rmse_after`` of the last accepted step) is the score of THIS composite, so use it (audit 34-F10).
@@ -171,12 +159,9 @@ def apply_multi_base_forward_stepwise(
     _cv_sel_qlevel = float(getattr(self.config, "cv_selector_quantile_level", 0.9))
     _cv_persist = bool(getattr(self.config, "cv_persist_fold_scores", False))
     _upgraded_specs: list[CompositeSpec] = []
-    # Hoist the (base_column, pool_signature) -> pool_arrays
-    # build outside the per-spec loop so K linear_residual specs that
-    # share the same auto_base_pool + base_column do ONE pool build
-    # (and one _extract_column_array call), not K. Cache key includes
-    # the pool signature (frozenset of pool keys) so config-driven
-    # pool changes invalidate cleanly.
+    # Hoist the (base_column, pool_signature) -> pool_arrays build outside the per-spec loop so K linear_residual specs that share the same auto_base_pool +
+    # base_column do ONE pool build (and one _extract_column_array call), not K. Cache key includes the pool signature (frozenset of pool keys) so config-driven pool
+    # changes invalidate cleanly.
     _pool_arrays_cache: dict[tuple[str, frozenset], dict[str, np.ndarray]] = {}
     _base_pool_keys_frozen = frozenset(self._auto_base_pool.keys())
     _y_train_local = y_train

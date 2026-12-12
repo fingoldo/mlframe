@@ -1,8 +1,7 @@
 """Leaderboard ranking stability under injected missing values.
 
-Repeatedly punches random NaN holes into a leaderboard's score table, re-ranks it with several
-aggregation methods, and measures the Spearman correlation between each noisy ranking and the
-clean-table ranking - quantifies how robust a ranking method is to incomplete benchmark data.
+Repeatedly punches random NaN holes into a leaderboard's score table, re-ranks it with several aggregation methods, and measures the Spearman correlation
+between each noisy ranking and the clean-table ranking - quantifies how robust a ranking method is to incomplete benchmark data.
 """
 from __future__ import annotations
 
@@ -43,8 +42,7 @@ def spearman_exp(lb: Leaderboard, num_repeats: int, exp_range: Sequence[float], 
         for repeat_idxs in range(num_repeats):
             ranks = []
             tables = []
-            # Local Generator seeded per repeat so the experiment is reproducible instead of
-            # depending on the mutable process-global np.random state.
+            # Local Generator seeded per repeat so the experiment is reproducible instead of depending on the mutable process-global np.random state.
             rng = np.random.default_rng(repeat_idxs)
 
             for nan_number in exp_range:
@@ -56,10 +54,8 @@ def spearman_exp(lb: Leaderboard, num_repeats: int, exp_range: Sequence[float], 
                     size=nan_number,
                     replace=False,
                 )
-                # Vectorized single-shot NaN write instead of a per-cell Python-loop .iloc assignment;
-                # idx % n_rows / idx // n_rows is a column-major (Fortran-order) flat index, matching
-                # np.unravel_index(..., order="F"). .mask() (not a .values write) sidesteps any
-                # view-vs-copy ambiguity from the underlying block manager.
+                # Vectorized single-shot NaN write instead of a per-cell Python-loop .iloc assignment; idx % n_rows / idx // n_rows is a column-major (Fortran-order) flat index,
+                # matching np.unravel_index(..., order="F"). .mask() (not a .values write) sidesteps any view-vs-copy ambiguity from the underlying block manager.
                 rows, cols = np.unravel_index(nan_idxs_prod, table_nan.shape, order="F")
                 nan_mask = np.zeros(table_nan.shape, dtype=bool)
                 nan_mask[rows, cols] = True

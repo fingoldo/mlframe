@@ -1,11 +1,9 @@
 """biz_value test for ``feature_engineering.compute_auxiliary_feature_prediction_features``.
 
-The win: an important observed feature (``ext_source``) is a NOISY proxy for the true latent factor driving
-the target, while several other correlated columns (each also noisy) collectively let a model reconstruct a
-cleaner estimate of that latent factor than any single raw column carries. At small training size with many
-irrelevant noise columns mixed in, a tree model struggles to implicitly re-derive that reconstruction from
-the raw columns alone; adding the explicit OOF-predicted-value feature (already a denoised reconstruction)
-should measurably help -- mirroring the Home Credit 3rd place's ext_source submodel technique.
+The win: an important observed feature (``ext_source``) is a NOISY proxy for the true latent factor driving the target, while several other correlated columns
+(each also noisy) collectively let a model reconstruct a cleaner estimate of that latent factor than any single raw column carries. At small training size with
+many irrelevant noise columns mixed in, a tree model struggles to implicitly re-derive that reconstruction from the raw columns alone; adding the explicit
+OOF-predicted-value feature (already a denoised reconstruction) should measurably help -- mirroring the Home Credit 3rd place's ext_source submodel technique.
 """
 
 from __future__ import annotations
@@ -69,14 +67,11 @@ def test_auxiliary_feature_prediction_output_columns():
 
 
 def test_biz_val_auxiliary_feature_prediction_uncertainty_distinguishes_reliable_rows():
-    """The win: ``n_uncertainty_repeats > 1`` emits an ``_uncertainty`` column (across-bootstrap-repeat
-    prediction std) that should be HIGHER on rows where the auxiliary-feature reconstruction is actually less
-    reliable. Half the rows here are built from a stable, low-noise proxy relationship (predictors tightly
-    constrain the target -> reconstruction should be easy and consistent across resamples) and half from an
-    unstable, high-noise one (predictors barely constrain the target -> different bootstrap resamples should
-    disagree). A per-row comparison against the *observed* residual is confounded by ``ext_source``'s own
-    irreducible label noise (constant across both halves), so this test instead checks the group-level split
-    the uncertainty column is meant to expose directly.
+    """The win: ``n_uncertainty_repeats > 1`` emits an ``_uncertainty`` column (across-bootstrap-repeat prediction std) that should be HIGHER on rows where the
+    auxiliary-feature reconstruction is actually less reliable. Half the rows here are built from a stable, low-noise proxy relationship (predictors tightly
+    constrain the target -> reconstruction should be easy and consistent across resamples) and half from an unstable, high-noise one (predictors barely constrain
+    the target -> different bootstrap resamples should disagree). A per-row comparison against the *observed* residual is confounded by ``ext_source``'s own
+    irreducible label noise (constant across both halves), so this test instead checks the group-level split the uncertainty column is meant to expose directly.
     """
     rng = np.random.default_rng(7)
     n_half = 150
@@ -102,8 +97,7 @@ def test_biz_val_auxiliary_feature_prediction_uncertainty_distinguishes_reliable
 
 
 def test_auxiliary_feature_prediction_default_unchanged_when_uncertainty_unused():
-    """n_uncertainty_repeats defaults to 1 -- output must be bit-identical to the pre-extension code path,
-    with no ``_uncertainty`` column emitted."""
+    """n_uncertainty_repeats defaults to 1 -- output must be bit-identical to the pre-extension code path, with no ``_uncertainty`` column emitted."""
     X, _y = _make_noisy_proxy_dataset(n=80, seed=4)
     kf = KFold(n_splits=4, shuffle=True, random_state=0)
     default_result = compute_auxiliary_feature_prediction_features(X, ["ext_source"], splitter=kf, seed=0)

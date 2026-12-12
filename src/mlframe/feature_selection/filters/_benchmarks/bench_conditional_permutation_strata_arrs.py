@@ -1,14 +1,10 @@
-"""Bench for _conditional_permutation.py: hoist per-stratum index-array
-materialisation out of the permutation loop.
+"""Bench for _conditional_permutation.py: hoist per-stratum index-array materialisation out of the permutation loop.
 
-Hot path (cProfile, n=20k B=200): ``np.asarray(idx_list, dtype=int64)`` was
-called once PER stratum PER permutation (B * n_strata calls, ~48% of wall),
-rebuilding the SAME constant index arrays every iteration. Fix: build the
-per-stratum int64 arrays once (and drop singletons once) before the loop.
+Hot path (cProfile, n=20k B=200): ``np.asarray(idx_list, dtype=int64)`` was called once PER stratum PER permutation (B * n_strata calls, ~48% of wall),
+rebuilding the SAME constant index arrays every iteration. Fix: build the per-stratum int64 arrays once (and drop singletons once) before the loop.
 
-Bit-identity: ``rng.permutation`` receives the IDENTICAL int64 arrays in the
-IDENTICAL dict-iteration order -> same RNG draws -> same null distribution ->
-same (observed, p_value). Verified exact == on (observed, p) here.
+Bit-identity: ``rng.permutation`` receives the IDENTICAL int64 arrays in the IDENTICAL dict-iteration order -> same RNG draws -> same null distribution -> same
+(observed, p_value). Verified exact == on (observed, p) here.
 
 OLD side loaded from ``git show HEAD:<path>``; NEW from the live module.
 Run:

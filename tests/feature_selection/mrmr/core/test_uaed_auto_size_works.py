@@ -1,27 +1,17 @@
-"""Wave 9.1 loop-iter-30 regression: ``MRMR(uaed_auto_size=True)`` must
-actually trim ``support_`` at the MI-gain elbow.
+"""Wave 9.1 loop-iter-30 regression: ``MRMR(uaed_auto_size=True)`` must actually trim ``support_`` at the MI-gain elbow.
 
-Pre-fix at ``_mrmr_fit_impl.py:1025-1037``: the UAED block read
-``getattr(self, "mrmr_gains_", [])`` to find the elbow, but no code
-ever assigned ``self.mrmr_gains_``. The comment at line 1023 claimed
-"Wave-7 audit landed this trace in the standard fit output" - it never
-did. ``gains.size >= 3`` was False on every run, the elbow code never
-executed, and ``MRMR(uaed_auto_size=True)`` returned the full screen
-output identically to the default. A documented, parameterised,
-CHANGELOG-advertised public knob was silent dead code.
+Pre-fix at ``_mrmr_fit_impl.py:1025-1037``: the UAED block read ``getattr(self, "mrmr_gains_", [])`` to find the elbow, but no code ever assigned
+``self.mrmr_gains_``. The comment at line 1023 claimed "Wave-7 audit landed this trace in the standard fit output" - it never did. ``gains.size >= 3`` was False
+on every run, the elbow code never executed, and ``MRMR(uaed_auto_size=True)`` returned the full screen output identically to the default. A documented,
+parameterised, CHANGELOG-advertised public knob was silent dead code.
 
-The vacuous existing test at ``test_biz_val_mrmr_research_extensions.py:310-317``
-only asserted no-crash, so the dead code escaped CI.
+The vacuous existing test at ``test_biz_val_mrmr_research_extensions.py:310-317`` only asserted no-crash, so the dead code escaped CI.
 
-Fix at ``_mrmr_fit_impl.py:927``: populate ``self.mrmr_gains_`` from
-the ``predictors`` log returned by ``screen_predictors``, in the same
-order as the selection events. The UAED block at line 1020+ then
-finds a real trace and fires the elbow detector.
+Fix at ``_mrmr_fit_impl.py:927``: populate ``self.mrmr_gains_`` from the ``predictors`` log returned by ``screen_predictors``, in the same order as the
+selection events. The UAED block at line 1020+ then finds a real trace and fires the elbow detector.
 
-Verified post-fix on a clear-elbow synthetic (2 strong + many weak
-features):
-  no UAED: support_=[0, 1, 2], mrmr_gains_=[0.69, 0.53, 0.39]
-  UAED on: support_=[0, 1] (trimmed at elbow), uaed_elbow_=1
+Verified post-fix on a clear-elbow synthetic (2 strong + many weak features):
+  no UAED: support_=[0, 1, 2], mrmr_gains_=[0.69, 0.53, 0.39] UAED on: support_=[0, 1] (trimmed at elbow), uaed_elbow_=1
 """
 
 from __future__ import annotations
@@ -52,9 +42,7 @@ def _clear_elbow_frame(n=500, seed=0):
 
 
 def test_mrmr_gains_attribute_populated_after_fit():
-    """``self.mrmr_gains_`` MUST be a non-empty float array after fit
-    when at least one feature was selected.
-    """
+    """``self.mrmr_gains_`` MUST be a non-empty float array after fit when at least one feature was selected."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     X, y = _clear_elbow_frame()
@@ -71,9 +59,8 @@ def test_mrmr_gains_attribute_populated_after_fit():
 def test_mrmr_gains_monotone_non_increasing_in_screen_order():
     """The relevance trace is roughly non-increasing across rounds (greedy mRMR picks the highest-gain candidate each step).
 
-    Read from ``_predictors_log_``, which is the screen order. ``mrmr_gains_`` is in OUTPUT order (it pairs with
-    ``get_feature_names_out()``), so a reversal there is ordinary: a late greedy pick can sit early in the output, and a
-    feature a protection pass re-added without a greedy score carries 0.0.
+    Read from ``_predictors_log_``, which is the screen order. ``mrmr_gains_`` is in OUTPUT order (it pairs with ``get_feature_names_out()``), so a reversal there
+    is ordinary: a late greedy pick can sit early in the output, and a feature a protection pass re-added without a greedy score carries 0.0.
     """
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -116,8 +103,7 @@ def test_mrmr_gains_non_increasing_within_raw_screen_prefix():
     conditional gain, so the gains trace is non-increasing up to float rounding (no 0.05 allowance)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
-    # Three independent additive signals of decreasing strength plus noise columns: the screen selects several features, so the trace
-    # has real rounds to compare.
+    # Three independent additive signals of decreasing strength plus noise columns: the screen selects several features, so the trace has real rounds to compare.
     rng = np.random.default_rng(7)
     n = 4000
     sig = rng.normal(size=(n, 3))
@@ -132,10 +118,7 @@ def test_mrmr_gains_non_increasing_within_raw_screen_prefix():
 
 
 def test_uaed_auto_size_trims_at_elbow():
-    """``MRMR(uaed_auto_size=True)`` must produce a support smaller than
-    or equal to the default screen output AND set ``uaed_elbow_``.
-    Pre-fix it silently no-op'd.
-    """
+    """``MRMR(uaed_auto_size=True)`` must produce a support smaller than or equal to the default screen output AND set ``uaed_elbow_``. Pre-fix it silently no-op'd."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     X, y = _clear_elbow_frame()
@@ -143,8 +126,7 @@ def test_uaed_auto_size_trims_at_elbow():
         warnings.simplefilter("ignore")
         sel_off = MRMR(verbose=0).fit(X, y)
         sel_on = MRMR(verbose=0, uaed_auto_size=True).fit(X, y)
-    # uaed_elbow_ MUST be set when at least 3 gains were available and
-    # the elbow lies strictly inside the trace.
+    # uaed_elbow_ MUST be set when at least 3 gains were available and the elbow lies strictly inside the trace.
     assert sel_off.mrmr_gains_.size >= 3
     assert hasattr(sel_on, "uaed_elbow_"), "uaed_elbow_ was not set despite >=3 gains in trace"
     assert 0 < sel_on.uaed_elbow_ < sel_off.mrmr_gains_.size
@@ -153,9 +135,7 @@ def test_uaed_auto_size_trims_at_elbow():
 
 
 def test_uaed_auto_size_disabled_unchanged():
-    """Negative control: default fit (uaed_auto_size=False) does not
-    create uaed_elbow_ and produces the full screen output.
-    """
+    """Negative control: default fit (uaed_auto_size=False) does not create uaed_elbow_ and produces the full screen output."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     X, y = _clear_elbow_frame()

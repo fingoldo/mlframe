@@ -1,40 +1,27 @@
 """Bench: OOF pre_pipeline projection -- raw-X fallback (old) vs leak-free clone-fit (new).
 
-Context. The deployed component (``PrePipelinePredictShim.predict``) routes
-every predict through ``pre_pipeline.transform`` and refuses to feed raw X to
-the inner. The honest-OOF refit loop must mirror that. The old ``_transform_via``
-called ``pp.transform`` per OOF slice inside the hot loop; on an UNFITTED
-pre_pipeline this raised ``NotFittedError``, logged a warning, and fell back to
-RAW X -- a per-slice raise+log+fallback AND an OOF scored in a DIFFERENT feature
-space than deployed (biasing the NNLS weights). The new ``_transform_pair_via``
-fits a leak-free clone once per (component, slice-pair) and reuses it.
+Context. The deployed component (``PrePipelinePredictShim.predict``) routes every predict through ``pre_pipeline.transform`` and refuses to feed raw X to the
+inner. The honest-OOF refit loop must mirror that. The old ``_transform_via`` called ``pp.transform`` per OOF slice inside the hot loop; on an UNFITTED
+pre_pipeline this raised ``NotFittedError``, logged a warning, and fell back to RAW X -- a per-slice raise+log+fallback AND an OOF scored in a DIFFERENT feature
+space than deployed (biasing the NNLS weights). The new ``_transform_pair_via`` fits a leak-free clone once per (component, slice-pair) and reuses it.
 
-What this bench shows (measured 2026-06-12, 600x2, 5 components, kfold=5,
-best-of-N wall per call, full prod-style WARNING logging handler attached):
+What this bench shows (measured 2026-06-12, 600x2, 5 components, kfold=5, best-of-N wall per call, full prod-style WARNING logging handler attached):
 
   case            path                         wall ms/call   NotFitted warns/call
   FITTED pp       new == old (pp.transform)        ~61              0
   UNFITTED pp     OLD raise+log+rawX               ~53             50
   UNFITTED pp     NEW clone-fit+reuse              ~113             0
 
-Read this correctly: on the UNFITTED case the new path is ~2.1x SLOWER because
-it now does the CORRECT (previously-skipped) work -- fitting a clone of the
-pre_pipeline on the train slice so the OOF lives in the deployed space. The old
-path was "fast" only because it raised cheaply and scored the WRONG (raw)
-space. This is a CORRECTNESS fix (val/OOF must mirror deployment), not a perf
-win; the extra wall is the price of an honest OOF. On the FITTED pp case (the
-suite-normal path: the entry's pre_pipeline was fit-transformed on full train
-during the main pass) new == old -- both call ``pp.transform`` once per slice,
-0 NotFitted warnings, bit-identical projection. So the realistic production
-path pays nothing.
+Read this correctly: on the UNFITTED case the new path is ~2.1x SLOWER because it now does the CORRECT (previously-skipped) work -- fitting a clone of the
+pre_pipeline on the train slice so the OOF lives in the deployed space. The old path was "fast" only because it raised cheaply and scored the WRONG (raw) space.
+This is a CORRECTNESS fix (val/OOF must mirror deployment), not a perf win; the extra wall is the price of an honest OOF. On the FITTED pp case (the
+suite-normal path: the entry's pre_pipeline was fit-transformed on full train during the main pass) new == old -- both call ``pp.transform`` once per slice, 0
+NotFitted warnings, bit-identical projection. So the realistic production path pays nothing.
 
-REJECTED != DELETED note: a "cache the fitted clone across components that share
-the same pp on the same fold-train slice" memo was considered to claw back the
-unfitted-case cost. Not implemented: (a) the suite-normal path is FITTED pp
-(zero clone fits), so the win applies only to the already-degenerate unfitted
-case, and (b) kfold requires a per-fold fit (different train slice each fold),
-so cross-fold reuse is leak-unsafe. Re-open only if a real workload is shown to
-land many UNFITTED-pp components sharing one pp on one slice.
+REJECTED != DELETED note: a "cache the fitted clone across components that share the same pp on the same fold-train slice" memo was considered to claw back the
+unfitted-case cost. Not implemented: (a) the suite-normal path is FITTED pp (zero clone fits), so the win applies only to the already-degenerate unfitted case,
+and (b) kfold requires a per-fold fit (different train slice each fold), so cross-fold reuse is leak-unsafe. Re-open only if a real workload is shown to land
+many UNFITTED-pp components sharing one pp on one slice.
 
 Run: ``python -m mlframe.training.composite.ensemble._benchmarks.bench_oof_prepipeline_space``
 """
@@ -89,8 +76,7 @@ def _bench(comps, names, X, y, *, iters=20, warmup=3):
 
 
 def main() -> None:
-    # Prod-style logging handler so the per-slice warning formatting cost (the
-    # thing that dominated the old unfitted path) is included in the wall.
+    # Prod-style logging handler so the per-slice warning formatting cost (the thing that dominated the old unfitted path) is included in the wall.
     n_warns = {"n": 0}
 
     class _H(logging.Handler):

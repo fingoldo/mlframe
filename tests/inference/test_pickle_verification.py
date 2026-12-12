@@ -1,24 +1,17 @@
 """Regression sensor for S72: pickle/joblib RCE surface only partially mitigated.
 
 Pre-fix issues:
-- ``inference.predict._verify_sidecar`` returned True with a WARN when no
-  ``.sha256`` sidecar existed. An attacker who plants a pickle file in
-  the inference folder without a sidecar bypassed verification entirely
-  (the only check was extension allow-listing).
-- ``training.io._write_save_meta_sidecar`` left ``bundle_sha256``
-  unfilled (literal ``"...", # not yet`` placeholder docstring) so
-  operators had no payload-content fingerprint to compare against
-  even when the meta sidecar was present.
+- ``inference.predict._verify_sidecar`` returned True with a WARN when no ``.sha256`` sidecar existed. An attacker who plants a pickle file in the inference
+  folder without a sidecar bypassed verification entirely (the only check was extension allow-listing).
+- ``training.io._write_save_meta_sidecar`` left ``bundle_sha256`` unfilled (literal ``"...", # not yet`` placeholder docstring) so operators had no
+  payload-content fingerprint to compare against even when the meta sidecar was present.
 
 Post-fix contract:
 - ``_verify_sidecar`` is fail-CLOSED by default when no sidecar exists.
-- ``MLFRAME_ALLOW_UNVERIFIED_PICKLE=1`` env var opens an opt-in escape
-  for legacy deploys that haven't generated sidecars yet (with WARN).
+- ``MLFRAME_ALLOW_UNVERIFIED_PICKLE=1`` env var opens an opt-in escape for legacy deploys that haven't generated sidecars yet (with WARN).
 - A sidecar with a CORRECT digest still loads successfully.
-- A sidecar with a CORRUPT digest still returns False (pre-fix
-  behaviour preserved -- the existing check is the load-time signal).
-- ``_write_save_meta_sidecar`` populates ``bundle_sha256`` with the
-  actual blake2b/sha256 of the bundle file (no more placeholder).
+- A sidecar with a CORRUPT digest still returns False (pre-fix behaviour preserved -- the existing check is the load-time signal).
+- ``_write_save_meta_sidecar`` populates ``bundle_sha256`` with the actual blake2b/sha256 of the bundle file (no more placeholder).
 """
 
 from __future__ import annotations
@@ -32,9 +25,8 @@ import pytest
 
 @pytest.fixture
 def tmp_pickle(tmp_path: Path):
-    """Plant a dummy bundle file (not really pickle bytes, since
-    _verify_sidecar only hashes the file -- digest match is what we
-    test, not deserialisation). Returns the path."""
+    """Plant a dummy bundle file (not really pickle bytes, since _verify_sidecar only hashes the file -- digest match is what we test, not deserialisation). Returns
+    the path."""
     p = tmp_path / "model.dump"
     p.write_bytes(b"FAKE-BUNDLE-BYTES-FOR-DIGEST-TEST" * 16)
     return p
@@ -64,10 +56,7 @@ def test_verify_sidecar_fails_closed_when_no_sidecar(tmp_pickle: Path, monkeypat
 
 
 def test_verify_sidecar_opt_in_escape_for_legacy_deploys(tmp_pickle: Path, monkeypatch):
-    """``MLFRAME_ALLOW_UNVERIFIED_PICKLE=1`` opens the legacy escape
-    hatch with WARN so existing un-sidecar'd bundles keep loading
-    during the migration window.
-    """
+    """``MLFRAME_ALLOW_UNVERIFIED_PICKLE=1`` opens the legacy escape hatch with WARN so existing un-sidecar'd bundles keep loading during the migration window."""
     from mlframe.inference.predict import _verify_sidecar
 
     monkeypatch.setenv("MLFRAME_ALLOW_UNVERIFIED_PICKLE", "1")

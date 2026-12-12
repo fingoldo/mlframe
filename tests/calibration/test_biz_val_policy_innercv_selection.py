@@ -1,9 +1,8 @@
 """biz_value: inner-CV calibrator selection generalises better than same-OOF selection.
 
-``selection="same_oof"`` (legacy) fits AND scores each candidate on the same OOF rows, so Isotonic
-interpolates its in-sample ECE to ~0 and is selected on an optimistic score that does not hold on fresh
-data. ``selection="inner_cv"`` (default) ranks by held-out ECE, so on a small over-fit-prone OOF it picks
-a calibrator whose FRESH-HOLDOUT ECE is materially lower, and the reported ECE is honest (no longer ~0).
+``selection="same_oof"`` (legacy) fits AND scores each candidate on the same OOF rows, so Isotonic interpolates its in-sample ECE to ~0 and is selected on an
+optimistic score that does not hold on fresh data. ``selection="inner_cv"`` (default) ranks by held-out ECE, so on a small over-fit-prone OOF it picks a
+calibrator whose FRESH-HOLDOUT ECE is materially lower, and the reported ECE is honest (no longer ~0).
 
 Measured at n=300 over 8 seeds: same_oof holdout 0.00343 -> inner_cv holdout 0.00227 (~34% lower);
 same_oof reported 0.0 -> inner_cv reported ~0.01. Floors set well below the measured margins.

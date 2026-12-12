@@ -5,10 +5,9 @@
 new one added without a roster entry is simply absent from an old pickle. The roster's own comment records an instance where exactly that
 happened and silently collapsed multi-batch history, so the hazard is demonstrated rather than hypothetical.
 
-Every consumer of the currently-uncovered attributes reads them through ``getattr(..., default)``, which is why nothing is broken today. That
-is a property of the reading code, not of the attribute, and it is not something the next person adding an attribute will know to preserve.
-This gate pins the current set: a NEW fitted attribute has to be given a roster entry, or be added to the baseline deliberately, which is the
-moment to check that every read of it carries a default.
+Every consumer of the currently-uncovered attributes reads them through ``getattr(..., default)``, which is why nothing is broken today. That is a property of
+the reading code, not of the attribute, and it is not something the next person adding an attribute will know to preserve. This gate pins the current set: a NEW
+fitted attribute has to be given a roster entry, or be added to the baseline deliberately, which is the moment to check that every read of it carries a default.
 """
 
 from __future__ import annotations

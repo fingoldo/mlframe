@@ -1,8 +1,7 @@
 """RFECV importance-metric shootout: impurity (auto) vs permutation vs shap, across all scenarios x seeds.
 
-Answers 'which importance metric should be the RFECV default' per the accurate-then-fastest rule: the metric
-that wins downstream honest-holdout AUC on the MAJORITY of (scenario, seed) cells, with speed as the tie-break.
-Writes _results/importance_shootout.jsonl incrementally + a progress heartbeat.
+Answers 'which importance metric should be the RFECV default' per the accurate-then-fastest rule: the metric that wins downstream honest-holdout AUC on the
+MAJORITY of (scenario, seed) cells, with speed as the tie-break. Writes _results/importance_shootout.jsonl incrementally + a progress heartbeat.
 """
 
 from __future__ import annotations

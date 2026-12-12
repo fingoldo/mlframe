@@ -1,8 +1,7 @@
 """Bench short-circuit any-isinf vs np.isinf(arr).any().
 
-bench-attempt-rejected (2026-05-21, c0095 / iter141): numba @njit
-short-circuit-and-skip-bool-alloc is 24-51% SLOWER on CLEAN (no inf)
-arrays -- the production-dominant case in ensure_no_infinity_pd:
+bench-attempt-rejected (2026-05-21, c0095 / iter141): numba @njit short-circuit-and-skip-bool-alloc is 24-51% SLOWER on CLEAN (no inf) arrays -- the
+production-dominant case in ensure_no_infinity_pd:
 
     CLEAN n= 100000: numpy=  28.0us  numba=  57.4us  (0.49x)
     CLEAN n=1000000: numpy= 491.2us  numba= 646.0us  (0.76x)
@@ -11,24 +10,15 @@ arrays -- the production-dominant case in ensure_no_infinity_pd:
     DIRTY (inf@mid)   n=1M: numpy= 488us  numba=  280us   (1.75x)
     DIRTY (inf@end)   n=1M: numpy= 488us  numba=  629us   (0.78x)
 
-Numpy's np.isinf().any() is SIMD-vectorised inside the C kernel;
-numba's @njit scalar-loop can't beat that on contiguous float64 at
-typical sizes (only wins at 5M+ where the bool-alloc cost dominates).
-Production callers in ensure_no_infinity_pd hit n=1M-scale columns
-that are CLEAN (the function flags inf-present columns as a warning;
-clean is the dominant path), so the numba version would REGRESS the
-hot path 24%.
+Numpy's np.isinf().any() is SIMD-vectorised inside the C kernel; numba's @njit scalar-loop can't beat that on contiguous float64 at typical sizes (only wins at
+5M+ where the bool-alloc cost dominates). Production callers in ensure_no_infinity_pd hit n=1M-scale columns that are CLEAN (the function flags inf-present
+columns as a warning; clean is the dominant path), so the numba version would REGRESS the hot path 24%.
 
-The DIRTY-at-start short-circuit (831x) is impressive but never
-exercises the production hot path -- inf is rare and never
-concentrated at the start.
+The DIRTY-at-start short-circuit (831x) is impressive but never exercises the production hot path -- inf is rare and never concentrated at the start.
 
-c0095 attributed 0.185 s across 8 calls (~23 ms / call at 1M rows
-across multiple float columns); the numba version would have ADDED
-~0.05 s to the run.
+c0095 attributed 0.185 s across 8 calls (~23 ms / call at 1M rows across multiple float columns); the numba version would have ADDED ~0.05 s to the run.
 
-Documented per ``feedback_document_failed_optimization_attempts`` so
-the next agent doesn't re-try this same path.
+Documented per ``feedback_document_failed_optimization_attempts`` so the next agent doesn't re-try this same path.
 
 Run: ``python profiling/bench_any_isinf_short_circuit.py``
 """

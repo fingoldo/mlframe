@@ -48,18 +48,14 @@ def _compute_drift_rows(
     ctx: Any | None,
 ) -> list[tuple[str, int, int, int]]:
     """Count val/test categories absent from train per column: rows of (col, train_card, val_only, test_only)."""
-    # Per-col anti-join was 3 selects + 2 joins = ~5 eager passes; on 100 cols that's ~500 passes ~10-30 s.
-    # Batched implode pattern: one lazy collect per frame yielding a 1-row frame whose cells are the
-    # imploded unique-value lists. Anti-set is then a pure-Python set-difference on the materialised lists.
+    # Per-col anti-join was 3 selects + 2 joins = ~5 eager passes; on 100 cols that's ~500 passes ~10-30 s. Batched implode pattern: one lazy collect per frame
+    # yielding a 1-row frame whose cells are the imploded unique-value lists. Anti-set is then a pure-Python set-difference on the materialised lists.
     drift_cols = [c for c, card in pairs if card <= _DRIFT_SKIP_CARD and c in val_df.columns and c in test_df.columns]
     drift_rows: list[tuple[str, int, int, int]] = []
     if drift_cols:
-        # CAT-DRIFT-FULL-IMPLODE: cache the train-side ``unique().implode()`` result on
-        # ctx keyed by (id(train_df), drift_cols_tuple). The drift snapshot is invoked up
-        # to three times per suite (pre-split / post-split / pre-fit) on the same train
-        # frame, each time paying a full lazy collect over hundreds of columns. Recompute
-        # only when ctx is absent OR the train frame identity changes; val/test sides are
-        # not cached because they're cheap relative to train and may rotate per pass.
+        # CAT-DRIFT-FULL-IMPLODE: cache the train-side ``unique().implode()`` result on ctx keyed by (id(train_df), drift_cols_tuple). The drift snapshot is invoked up to
+        # three times per suite (pre-split / post-split / pre-fit) on the same train frame, each time paying a full lazy collect over hundreds of columns. Recompute only
+        # when ctx is absent OR the train frame identity changes; val/test sides are not cached because they're cheap relative to train and may rotate per pass.
         _cache_key = (id(train_df), tuple(drift_cols))
         _drift_cache = getattr(ctx, "_cat_drift_implode_cache", None) if ctx is not None else None
         _entry = _drift_cache.get(_cache_key) if isinstance(_drift_cache, dict) else None
@@ -68,8 +64,7 @@ def _compute_drift_rows(
         _tr_sets_cached = _entry[1] if _entry is not None and _entry[0]() is train_df else None
         if _tr_sets_cached is None:
             _tr_uniq = train_df.lazy().select([pl.col(c).drop_nulls().unique().implode().alias(c) for c in drift_cols]).collect()
-            # Materialise to per-col sets ONCE; the previous code recomputed the
-            # ``set(_tr_uniq[c][0].to_list())`` per column inside the row loop.
+            # Materialise to per-col sets ONCE; the previous code recomputed the ``set(_tr_uniq[c][0].to_list())`` per column inside the row loop.
             _tr_sets_cached = {c: set(_tr_uniq[c][0].to_list()) for c in drift_cols}
             if isinstance(_drift_cache, dict):
                 try:
@@ -130,11 +125,9 @@ def _log_one_drift_row(
 ) -> None:
     """Log the throttled drift line (text-vocabulary INFO, handled INFO, or crash-suspect WARNING) for one drifting column."""
     if c in text_cols:
-        # This scan covers text_features too (unseen tokens are worth knowing about), but the
-        # categorical advice does not apply to them: the column is not in cat_features to be
-        # dropped from, promoting it already happened, and a text feature never reaches the
-        # categorical DMatrix path the crash warning describes. A production log printed all
-        # three at once, one line after promoting the very columns it was advising about.
+        # This scan covers text_features too (unseen tokens are worth knowing about), but the categorical advice does not apply to them: the column is not in cat_features
+        # to be dropped from, promoting it already happened, and a text feature never reaches the categorical DMatrix path the crash warning describes. A production log
+        # printed all three at once, one line after promoting the very columns it was advising about.
         log_throttle(
             logger,
             "phase_drift_snapshot_text_drift",
@@ -189,8 +182,7 @@ def _log_drift_rows(
     drift_summary = ", ".join(_drift_parts) if len(_drift_parts) > 0 else "(none)"
     logger.info("  Category drift (val/test values missing from train): %s", drift_summary)
 
-    # Test-side drift is reported above but NOT used in healing decisions
-    # (would leak test info into training).
+    # Test-side drift is reported above but NOT used in healing decisions (would leak test info into training).
     _text_cols = set(text_features or [])
     for c, card_tr, v_only, t_only in drift_rows:
         if v_only == 0 and t_only == 0:
@@ -216,11 +208,9 @@ def _log_cardinality_and_drift_snapshot(
 ) -> None:
     """Pre-train cardinality + val/test drift logging (pure side-effect).
 
-    Cardinality surfaces the input shape before any native XGB/CB crash on high-cardinality
-    categoricals. Drift detection: XGB 3.x on Windows can crash silently during val
-    IterativeDMatrix construction when val/test contain categories absent from train; we emit
-    a WARNING with a healing suggestion keyed on train-side cardinality. Columns with
-    cardinality > 100k (free-text) are skipped.
+    Cardinality surfaces the input shape before any native XGB/CB crash on high-cardinality categoricals. Drift detection: XGB 3.x on Windows can crash silently
+    during val IterativeDMatrix construction when val/test contain categories absent from train; we emit a WARNING with a healing suggestion keyed on train-side
+    cardinality. Columns with cardinality > 100k (free-text) are skipped.
 
     With ``align_categorical_dicts`` (the ``align_polars_categorical_dicts`` default) the fit casts every cat column up
     to ``_DICT_ALIGN_SKIP_CARD`` values to a shared train+val ``pl.Enum``, and the pandas path uses the joint train+val
@@ -230,19 +220,16 @@ def _log_cardinality_and_drift_snapshot(
     all_cat_cols = list(cat_features or []) + list(text_features or []) + list(embedding_features or [])
     if not (all_cat_cols and train_df is not None):
         return
-    # The live ``train_df`` may be the post-extensions frame, which is numeric-only: the sklearn-bridge's
-    # numeric gate drops every categorical/text column before it gets here. The categoricals survive on
-    # the ``*_polars_pre`` frames (the ones the CB/XGB polars fastpath actually consumes), so fall back to
-    # those when the live frame carries none of the declared columns. Without this the whole diagnostic
-    # silently no-ops: it logged an EMPTY cardinality line and, worse, skipped the val/test unseen-category
-    # drift warning it exists to emit -- the one that preempts the native XGB/CB IterativeDMatrix crash.
+    # The live ``train_df`` may be the post-extensions frame, which is numeric-only: the sklearn-bridge's numeric gate drops every categorical/text column before it
+    # gets here. The categoricals survive on the ``*_polars_pre`` frames (the ones the CB/XGB polars fastpath actually consumes), so fall back to those when the live
+    # frame carries none of the declared columns. Without this the whole diagnostic silently no-ops: it logged an EMPTY cardinality line and, worse, skipped the
+    # val/test unseen-category drift warning it exists to emit -- the one that preempts the native XGB/CB IterativeDMatrix crash.
     if train_df_polars_pre is not None and not any(c in train_df.columns for c in all_cat_cols):
         train_df, val_df, test_df = train_df_polars_pre, val_df_polars_pre, test_df_polars_pre
     try:
         is_polars = isinstance(train_df, pl.DataFrame)
-        # Single lazy collect for ALL train cardinalities (was: N eager n_unique() calls -> N kernel launches).
-        # Reference: helpers.py:1040-1047 -- the same implode-batch pattern that collapsed 14 collects to 1
-        # in trainset_features_stats. Here on 100 cat cols this drops ~100 eager kernels to 1 collect.
+        # Single lazy collect for ALL train cardinalities (was: N eager n_unique() calls -> N kernel launches). Reference: helpers.py:1040-1047 -- the same implode-batch
+        # pattern that collapsed 14 collects to 1 in trainset_features_stats. Here on 100 cat cols this drops ~100 eager kernels to 1 collect.
         cols_present = [c for c in all_cat_cols if c in train_df.columns]
         if is_polars:
             if cols_present:
@@ -254,9 +241,8 @@ def _log_cardinality_and_drift_snapshot(
             pairs = [(c, int(train_df[c].nunique(dropna=False))) for c in cols_present]  # type: ignore[union-attr]  # is_polars bool flag already excludes the pl.DataFrame arm here
         pairs.sort(key=lambda x: -x[1])
         if not pairs:
-            # Declared categorical/text columns exist but none are on any frame reachable here -- the
-            # diagnostic cannot run. Say so: the pre-fix shape emitted a bare header with an empty list,
-            # which reads like "no categoricals" rather than "this check silently did not happen".
+            # Declared categorical/text columns exist but none are on any frame reachable here -- the diagnostic cannot run. Say so: the pre-fix shape emitted a bare header
+            # with an empty list, which reads like "no categoricals" rather than "this check silently did not happen".
             logger.warning(
                 "  Categorical cardinality/drift snapshot SKIPPED: none of the %d declared categorical/text "
                 "column(s) are present on the frames passed here (checked the live frame and the polars-pre "

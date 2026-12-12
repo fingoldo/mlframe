@@ -1,26 +1,21 @@
 """Regression test for F-02 (mlp audit 2026-05-30).
 
-The regression metric function in ``PytorchLightningEstimator._fit_common``
-is ``sklearn.metrics.root_mean_squared_error`` (RMSE), but the
-``MetricSpec.name`` used at registration was ``"MSE"``. That mislabel
-propagated to:
+The regression metric function in ``PytorchLightningEstimator._fit_common`` is ``sklearn.metrics.root_mean_squared_error`` (RMSE), but the ``MetricSpec.name``
+used at registration was ``"MSE"``. That mislabel propagated to:
 
 * Lightning CSV-logger column names (``val_MSE`` / ``train_MSE``)
 * Best-model checkpoint filename (``model-val_MSE=0.7555.ckpt``)
 * EarlyStopping / ReduceLROnPlateau monitor keys
 * Run-time logs ("New best model at epoch X with val_MSE=...")
 
-Numerically the label was sqrt(MSE), so any cross-tool / cross-checkpoint
-comparison keyed on "MSE" silently confused RMSE values with MSE values
-(off by a square root for non-trivial residuals).
+Numerically the label was sqrt(MSE), so any cross-tool / cross-checkpoint comparison keyed on "MSE" silently confused RMSE values with MSE values (off by a
+square root for non-trivial residuals).
 
 Post-fix the label is ``"RMSE"`` and the monitor key is ``val_RMSE``.
 
 The test asserts:
-1. The logged metric name in the run-time Lightning logger is ``val_RMSE``,
-   not ``val_MSE``.
-2. The logged value matches ``sklearn.metrics.root_mean_squared_error``
-   recomputed independently from the validation predictions and labels.
+1. The logged metric name in the run-time Lightning logger is ``val_RMSE``, not ``val_MSE``.
+2. The logged value matches ``sklearn.metrics.root_mean_squared_error`` recomputed independently from the validation predictions and labels.
 """
 
 from __future__ import annotations
@@ -87,8 +82,7 @@ def tiny_regressor_params():
         "log_every_n_steps": 1,
         "devices": 1,
         "accelerator": "cpu",
-        # Real CSVLogger lands in tmp_path via the default_root_dir override
-        # set inside the test (the suite reads the CSV after fit completes).
+        # Real CSVLogger lands in tmp_path via the default_root_dir override set inside the test (the suite reads the CSV after fit completes).
     }
     return {
         "model_class": MLPTorchModel,
@@ -101,11 +95,8 @@ def tiny_regressor_params():
 
 
 def _read_metrics_csv(root_dir: Path) -> dict[str, list[float]]:
-    """Locate the single CSVLogger metrics.csv under ``root_dir`` (Lightning
-    nests it under ``_run_<id>_<ts>/lightning_logs/version_<N>/metrics.csv``
-    by default; mlframe's checkpoint_dir_override path tree nests it under
-    ``_run_<id>_<ts>/metrics.csv``). Returns dict of column-name -> values
-    list."""
+    """Locate the single CSVLogger metrics.csv under ``root_dir`` (Lightning nests it under ``_run_<id>_<ts>/lightning_logs/version_<N>/metrics.csv`` by default;
+    mlframe's checkpoint_dir_override path tree nests it under ``_run_<id>_<ts>/metrics.csv``). Returns dict of column-name -> values list."""
     candidates = list(root_dir.rglob("metrics.csv"))
     assert candidates, f"no metrics.csv found under {root_dir}"
     # Pick the most recently modified (handles concurrent test runs).
@@ -131,9 +122,7 @@ def test_regression_metric_logged_as_rmse_not_mse(
     tiny_regressor_params,
     tmp_path,
 ):
-    """The Lightning CSV logger must log ``val_RMSE``, not ``val_MSE``,
-    because the underlying metric function is sklearn's
-    ``root_mean_squared_error``."""
+    """The Lightning CSV logger must log ``val_RMSE``, not ``val_MSE``, because the underlying metric function is sklearn's ``root_mean_squared_error``."""
     params = dict(tiny_regressor_params)
     trainer_params = dict(params["trainer_params"])
     trainer_params["default_root_dir"] = str(tmp_path)
@@ -164,13 +153,9 @@ def test_logged_rmse_matches_sklearn_root_mean_squared_error(
     tiny_regressor_params,
     tmp_path,
 ):
-    """The logged ``val_RMSE`` value at the FINAL epoch must equal
-    sklearn's ``root_mean_squared_error(y_val, predict(X_val))`` to within
-    float-precision noise (the network is in train mode during validation
-    but BN/Dropout default off in our network_params, so this round-trip
-    is deterministic). Pre-fix the label said 'MSE' but value was sqrt(MSE)
-    -- any downstream tool that squared the column to recover MSE would
-    have been off by a factor; the rename fixes the contract."""
+    """The logged ``val_RMSE`` value at the FINAL epoch must equal sklearn's ``root_mean_squared_error(y_val, predict(X_val))`` to within float-precision noise (the
+    network is in train mode during validation but BN/Dropout default off in our network_params, so this round-trip is deterministic). Pre-fix the label said 'MSE'
+    but value was sqrt(MSE) -- any downstream tool that squared the column to recover MSE would have been off by a factor; the rename fixes the contract."""
     params = dict(tiny_regressor_params)
     trainer_params = dict(params["trainer_params"])
     trainer_params["default_root_dir"] = str(tmp_path)
@@ -189,11 +174,9 @@ def test_logged_rmse_matches_sklearn_root_mean_squared_error(
     preds = reg.predict(regression_split["X_val"])
     independent_rmse = root_mean_squared_error(regression_split["y_val"], preds)
 
-    # Loose tolerance: the logged value is computed at the end of the val
-    # epoch on the SAME data, but the model's state at val-end may differ
-    # microscopically from the post-fit-checkpoint state (best-epoch load,
-    # dropout=0 doesn't differ but BN buffers may). 1e-3 relative is
-    # comfortably below the "off-by-sqrt" scale the F-02 bug created.
+    # Loose tolerance: the logged value is computed at the end of the val epoch on the SAME data, but the model's state at val-end may differ microscopically from the
+    # post-fit-checkpoint state (best-epoch load, dropout=0 doesn't differ but BN buffers may). 1e-3 relative is comfortably below the "off-by-sqrt" scale the F-02
+    # bug created.
     np.testing.assert_allclose(
         final_logged_rmse,
         independent_rmse,
@@ -212,10 +195,8 @@ def test_no_validation_path_uses_train_loss_monitor(
     tiny_regressor_params,
     tmp_path,
 ):
-    """When ``eval_set`` is not provided, the monitor falls back to
-    ``train_loss`` (not affected by the rename) and the run still
-    completes without raising. Regression-check that the rename doesn't
-    impact the no-val path."""
+    """When ``eval_set`` is not provided, the monitor falls back to ``train_loss`` (not affected by the rename) and the run still completes without raising.
+    Regression-check that the rename doesn't impact the no-val path."""
     params = dict(tiny_regressor_params)
     trainer_params = dict(params["trainer_params"])
     trainer_params["default_root_dir"] = str(tmp_path)

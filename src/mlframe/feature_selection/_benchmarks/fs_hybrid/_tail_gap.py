@@ -1,20 +1,16 @@
 """Scoring the tail-isolation bed, where set recovery is the wrong measurement.
 
-Every column on the tail-isolation bed is a genuine cause of the target, so an arm that selects all of them
-has "recovered the answer key" and told us nothing. The bed's question is narrower and set recovery cannot
-express it: the tail-dependent pairs carry three times the signal of the correlation-matched ones despite
+Every column on the tail-isolation bed is a genuine cause of the target, so an arm that selects all of them has "recovered the answer key" and told us nothing.
+The bed's question is narrower and set recovery cannot express it: the tail-dependent pairs carry three times the signal of the correlation-matched ones despite
 being declared identically, so does an arm RANK them higher?
 
-The measurement is a rank gap. Take each arm's selection, count how many of its slots went to columns from
-tail-dependent pairs against how many went to the matched control pairs, and normalise. Zero means the arm
-split its budget evenly between two groups that are equal on every rank statistic and unequal only in the
-tail -- which is what a method reading rank correlation, linear correlation or a ten-bin mutual information
-must do, because those statistics are identical for the two groups BY CONSTRUCTION. A positive gap means
-the arm resolved the tail.
+The measurement is a rank gap. Take each arm's selection, count how many of its slots went to columns from tail-dependent pairs against how many went to the
+matched control pairs, and normalise. Zero means the arm split its budget evenly between two groups that are equal on every rank statistic and unequal only in
+the tail -- which is what a method reading rank correlation, linear correlation or a ten-bin mutual information must do, because those statistics are identical
+for the two groups BY CONSTRUCTION. A positive gap means the arm resolved the tail.
 
-This is the only measurement in the suite that isolates tail dependence rather than non-monotonicity. The
-existing t-copula bed and its Gaussian control cannot do it: they separate the roster identically, because
-a symmetric gate at the eightieth percentile fires only about 1.1 times as often under a t copula as under
+This is the only measurement in the suite that isolates tail dependence rather than non-monotonicity. The existing t-copula bed and its Gaussian control cannot
+do it: they separate the roster identically, because a symmetric gate at the eightieth percentile fires only about 1.1 times as often under a t copula as under
 a correlation-matched Gaussian one.
 """
 
@@ -56,10 +52,9 @@ class TailGapRow:
 def column_groups(columns: Sequence[str]) -> Tuple[Set[str], Set[str]]:
     """Split the bed's columns into ``(tail_dependent, matched_control)`` by their declared naming.
 
-    The bed names its Clayton columns ``c<i>a``/``c<i>b`` and its Gaussian ones ``g<i>a``/``g<i>b``. Reading
-    the group from the name rather than re-deriving it from the data is deliberate: re-deriving would mean
-    estimating tail dependence inside the scorer, using an estimator whose own blind spots are exactly what
-    is under test.
+    The bed names its Clayton columns ``c<i>a``/``c<i>b`` and its Gaussian ones ``g<i>a``/``g<i>b``. Reading the group from the name rather than re-deriving it from
+    the data is deliberate: re-deriving would mean estimating tail dependence inside the scorer, using an estimator whose own blind spots are exactly what is under
+    test.
     """
     tail = {name for name in columns if name.startswith("c") and name[1:2].isdigit()}
     control = {name for name in columns if name.startswith("g") and name[1:2].isdigit()}
@@ -69,9 +64,8 @@ def column_groups(columns: Sequence[str]) -> Tuple[Set[str], Set[str]]:
 def _selected_columns(record: Dict[str, Any], k_label: str) -> Optional[List[str]]:
     """Return the columns one cell selected at ``k_label``, or ``None`` when it stored none.
 
-    A selection recorded as ``all_features`` or ``omitted_too_large`` is not an absence of data but a
-    deliberate non-storage, and both are unusable here for the same reason: the gap is about WHICH columns
-    were chosen, and neither form says.
+    A selection recorded as ``all_features`` or ``omitted_too_large`` is not an absence of data but a deliberate non-storage, and both are unusable here for the
+    same reason: the gap is about WHICH columns were chosen, and neither form says.
     """
     payload = record.get("selected")
     if not isinstance(payload, dict):
@@ -86,10 +80,9 @@ def _selected_columns(record: Dict[str, Any], k_label: str) -> Optional[List[str
 def tail_gap_rows(records: Sequence[Dict[str, Any]], k_label: str = "1k", bed: str = TAIL_ISOLATION_BED) -> List[TailGapRow]:
     """Return each arm's rank gap on the tail-isolation bed, averaged over seeds.
 
-    The gap is ``(tail_share - control_share)``, where each share is the fraction of the arm's selection
-    drawn from that group. It is bounded in ``[-1, 1]``, is zero for an arm that cannot tell the groups
-    apart, and does not depend on how many columns the arm chose -- which matters, because the arms here
-    select very different numbers.
+    The gap is ``(tail_share - control_share)``, where each share is the fraction of the arm's selection drawn from that group. It is bounded in ``[-1, 1]``, is
+    zero for an arm that cannot tell the groups apart, and does not depend on how many columns the arm chose -- which matters, because the arms here select very
+    different numbers.
     """
     here = [record for record in records if str(record.get("scenario")) == bed and record.get("status") == "ok" and str(record.get("arm")) != NULL_ARM]
     if not here:

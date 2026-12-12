@@ -1,13 +1,11 @@
 """iter96 A/B: per-base knn ``mi_y`` baseline -- OLD per-base ``_mi_to_target`` recompute vs NEW compute-once.
 
-On the knn path (``mi_estimator='knn'``) the per-base ``mi_y_for_base`` baseline = ``MI(y, X_remaining)`` was
-re-run for EVERY base candidate (``_fit.py`` per-base loop), each call invoking sklearn's Kraskov
-``mutual_info_regression`` once per remaining feature column (~50 columns at ~0.45s each on the 100k MI screen).
-Since per-column ``MI(y, x_j)`` is base-INVARIANT, this is ``n_bases`` redundant sweeps of the same columns.
+On the knn path (``mi_estimator='knn'``) the per-base ``mi_y_for_base`` baseline = ``MI(y, X_remaining)`` was re-run for EVERY base candidate (``_fit.py``
+per-base loop), each call invoking sklearn's Kraskov ``mutual_info_regression`` once per remaining feature column (~50 columns at ~0.45s each on the 100k MI
+screen). Since per-column ``MI(y, x_j)`` is base-INVARIANT, this is ``n_bases`` redundant sweeps of the same columns.
 
 NEW: ``_mi_per_feature_knn`` computes the per-column vector ONCE; each base's baseline is aggregated over its
-surviving (base-dropped, dedup-kept) original-column indices via ``_aggregate_mi_per_feature`` -- bit-identical to
-the per-base ``_mi_to_target`` call.
+surviving (base-dropped, dedup-kept) original-column indices via ``_aggregate_mi_per_feature`` -- bit-identical to the per-base ``_mi_to_target`` call.
 
 This isolates the ``mi_y_for_base`` baseline cost (the sub-phase that shrinks ~n_bases-fold); the rest of the knn
 discovery wall (per-spec ``mi_t`` / ``mi_y_compare``) is genuinely per-transform and unchanged.

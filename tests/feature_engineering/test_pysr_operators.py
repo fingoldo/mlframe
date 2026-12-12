@@ -1,9 +1,7 @@
 """Unit tests for `feature_engineering.pysr_operators.get_preset_kwargs`.
 
-The preset bundles plug straight into `PySRRegressor(**preset_kwargs)`, so a
-silent regression in any field (missing key, empty list, wrong type) breaks
-the production GA without surfacing a clean error. These tests pin every
-documented contract.
+The preset bundles plug straight into `PySRRegressor(**preset_kwargs)`, so a silent regression in any field (missing key, empty list, wrong type) breaks the
+production GA without surfacing a clean error. These tests pin every documented contract.
 """
 
 from __future__ import annotations
@@ -34,9 +32,8 @@ _REQUIRED_KEYS = {
     "extra_sympy_mappings",
 }
 
-# In --fast mode the contract suite collapses to a single representative preset
-# (``standard`` if present, else the first registered). Each individual contract
-# is still exercised end-to-end -- only the preset axis is collapsed.
+# In --fast mode the contract suite collapses to a single representative preset (``standard`` if present, else the first registered). Each individual contract is
+# still exercised end-to-end -- only the preset axis is collapsed.
 _PRESETS_FAST = fast_subset(VALID_PRESETS, representative="standard")
 
 
@@ -60,9 +57,8 @@ def test_preset_binary_and_unary_lists_non_empty(preset):
 
 @pytest.mark.parametrize("preset", _PRESETS_FAST)
 def test_preset_unary_operators_are_strings(preset):
-    # PySR contract: each unary entry is either the operator name (for
-    # built-ins like "tanh", "square", "sin") or the full Julia signature
-    # for custom operators. Both must be `str`.
+    # PySR contract: each unary entry is either the operator name (for built-ins like "tanh", "square", "sin") or the full Julia signature for custom operators. Both
+    # must be `str`.
     """Preset unary operators are strings."""
     out = get_preset_kwargs(preset)
     assert len(out["unary_operators"]) > 0, "the loop below must iterate at least once"
@@ -116,8 +112,7 @@ def test_preset_extra_sympy_mappings_callables(preset):
     out = get_preset_kwargs(preset)
     mappings = out["extra_sympy_mappings"]
     assert isinstance(mappings, dict)
-    # All seven custom operator names must be mapped (predict-time symbolic
-    # eval needs them all regardless of preset).
+    # All seven custom operator names must be mapped (predict-time symbolic eval needs them all regardless of preset).
     assert len(OPERATOR_JULIA_SIGNATURES) > 0, "the loop below must iterate at least once"
     for name in OPERATOR_JULIA_SIGNATURES:
         assert name in mappings, f"sympy mapping missing for {name!r}"
@@ -137,10 +132,8 @@ def test_unknown_preset_empty_string_raises():
 
 
 def test_minimal_preset_is_subset_of_standard_binary():
-    # minimal -> standard relationship: minimal binary ops {+, *} must be a
-    # strict subset of standard's binary ops. The presets are deliberately
-    # layered; a future edit that drops "+" from standard would silently
-    # break the layering.
+    # minimal -> standard relationship: minimal binary ops {+, *} must be a strict subset of standard's binary ops. The presets are deliberately layered; a future
+    # edit that drops "+" from standard would silently break the layering.
     """Minimal preset is subset of standard binary."""
     minimal = get_preset_kwargs("minimal")
     standard = get_preset_kwargs("standard")
@@ -157,9 +150,8 @@ def test_physics_preset_includes_trig_operators():
 
 
 def test_standard_preset_includes_safe_log_signature():
-    # safe_log MUST be passed as the full Julia signature (not just "safe_log")
-    # so PySR registers it correctly. Verify the signature string actually
-    # ends up in the unary list.
+    # safe_log MUST be passed as the full Julia signature (not just "safe_log") so PySR registers it correctly. Verify the signature string actually ends up in the
+    # unary list.
     """Standard preset includes safe log signature."""
     out = get_preset_kwargs("standard")
     assert OPERATOR_JULIA_SIGNATURES["safe_log"] in out["unary_operators"]
@@ -180,10 +172,8 @@ def test_safe_log_sympy_mapping_returns_nan_on_nonpositive_input():
 
 
 def test_standard_preset_wires_previously_unused_custom_operators():
-    """Regression for audits/full_audit_2026-07-21/fe_top_b.md F13: gauss, softplus,
-    harmonic_mean, and xlogy were defined + always built into extra_sympy_mappings but
-    never referenced by any preset. The standard (default) preset must now include all
-    four, and their complexity weights must be present alongside them."""
+    """Regression for audits/full_audit_2026-07-21/fe_top_b.md F13: gauss, softplus, harmonic_mean, and xlogy were defined + always built into extra_sympy_mappings but
+    never referenced by any preset. The standard (default) preset must now include all four, and their complexity weights must be present alongside them."""
     out = get_preset_kwargs("standard")
     unary_names = out["unary_operators"]
     binary_names = out["binary_operators"]

@@ -1,16 +1,13 @@
 """``drop_noninformative_vs_reference``: KS-test drop of features that DON'T distinguish two populations.
 
 Source: 3rd_mechanisms-of-action-moa-prediction.md - dropped features where a KS-test between control and
-treated distributions gives p > 0.1 (the feature doesn't distinguish control from treated at all, so it's
-likely pure noise/batch artifact). This is the OPPOSITE direction from mlframe's existing
-``ks_stability_filter`` (which drops features whose distribution SHIFTS between train/test, p <= alpha -
-a drift-remediation concern) - here, a feature that shows NO significant difference between a reference
-group and the rest is the one to drop, since it carries no discriminative signal about the very distinction
-the reference cohort encodes (e.g. dosed vs control samples in an assay).
+treated distributions gives p > 0.1 (the feature doesn't distinguish control from treated at all, so it's likely pure noise/batch artifact). This is the
+OPPOSITE direction from mlframe's existing ``ks_stability_filter`` (which drops features whose distribution SHIFTS between train/test, p <= alpha - a
+drift-remediation concern) - here, a feature that shows NO significant difference between a reference group and the rest is the one to drop, since it carries no
+discriminative signal about the very distinction the reference cohort encodes (e.g. dosed vs control samples in an assay).
 
-Reuses ``ks_stability_filter``'s per-column KS computation (same ``scipy.stats.ks_2samp`` machinery) rather
-than reimplementing it - this module is purely the inverted selection criterion plus the "reference cohort"
-framing.
+Reuses ``ks_stability_filter``'s per-column KS computation (same ``scipy.stats.ks_2samp`` machinery) rather than reimplementing it - this module is purely the
+inverted selection criterion plus the "reference cohort" framing.
 """
 from __future__ import annotations
 
@@ -35,10 +32,9 @@ def _noninformative_columns_vs_one_reference(
     rest_df = df.loc[~mask]
 
     report = ks_stability_filter(reference_df, rest_df, feature_cols=feature_cols, p_value_threshold=alpha)
-    # ks_stability_filter's "stable" flag is p_value > threshold - exactly the "does NOT differ" condition
-    # this entry wants to drop, just under the opposite name (there, "stable" means "safe to keep because it
-    # didn't drift"; here the same condition means "no signal, drop it").
-    # Raw labels, not str(): the cohort intersection below tests membership against df.columns labels (audit 24-F22).
+    # ks_stability_filter's "stable" flag is p_value > threshold - exactly the "does NOT differ" condition this entry wants to drop, just under the opposite name
+    # (there, "stable" means "safe to keep because it didn't drift"; here the same condition means "no signal, drop it"). Raw labels, not str(): the cohort
+    # intersection below tests membership against df.columns labels (audit 24-F22).
     _kept: list[str] = report.loc[report["stable"], "column"].tolist()
     return _kept
 
@@ -66,22 +62,19 @@ def drop_noninformative_vs_reference(
     df
         Frame containing both the reference subgroup(s) and the rest.
     reference_mask
-        Boolean mask selecting the reference/control subpopulation; ``~reference_mask`` is the "rest"
-        (e.g. treated samples) it's compared against. When ``require_all_cohorts`` is True, this may
-        instead be a sequence of several such masks (multiple independent reference/control cohorts,
-        e.g. separate assay batches) - each compared against its own complement.
+        Boolean mask selecting the reference/control subpopulation; ``~reference_mask`` is the "rest" (e.g. treated samples) it's compared against. When
+        ``require_all_cohorts`` is True, this may instead be a sequence of several such masks (multiple independent reference/control cohorts, e.g. separate assay
+        batches) - each compared against its own complement.
     feature_cols
         Numeric columns to screen; defaults to every numeric column of ``df``.
     alpha
         A feature is flagged non-informative (drop candidate) when its KS p-value EXCEEDS this threshold
         (the source convention: p > 0.1 means no significant distributional difference).
     require_all_cohorts
-        Opt-in multi-reference-cohort mode. When False (default), ``reference_mask`` must be a single mask
-        and behavior is identical to the original single-cohort function. When True, ``reference_mask`` is
-        a sequence of masks and a feature is only flagged as a drop candidate if it is non-informative
-        (p > alpha) against EVERY cohort - guards against a single reference batch spuriously looking
-        similar to the rest by chance for a feature that is genuinely informative, which a single-cohort
-        KS-test cannot distinguish from true noise.
+        Opt-in multi-reference-cohort mode. When False (default), ``reference_mask`` must be a single mask and behavior is identical to the original single-cohort
+        function. When True, ``reference_mask`` is a sequence of masks and a feature is only flagged as a drop candidate if it is non-informative (p > alpha) against
+        EVERY cohort - guards against a single reference batch spuriously looking similar to the rest by chance for a feature that is genuinely informative, which a
+        single-cohort KS-test cannot distinguish from true noise.
 
     Returns
     -------

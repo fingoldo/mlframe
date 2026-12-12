@@ -1,8 +1,7 @@
 """biz_value test for ``feature_engineering.multi_window_aggregate``.
 
-The win: a genuine behavioral shift concentrated in the RECENT window (e.g. a worsening trend) is diluted
-away by a single all-history aggregate but clearly visible in a short-lookback window -- so a classifier
-using the short-window aggregate as a feature should beat one using only the all-history aggregate.
+The win: a genuine behavioral shift concentrated in the RECENT window (e.g. a worsening trend) is diluted away by a single all-history aggregate but clearly
+visible in a short-lookback window -- so a classifier using the short-window aggregate as a feature should beat one using only the all-history aggregate.
 """
 
 from __future__ import annotations
@@ -86,16 +85,14 @@ def test_multi_window_aggregate_matches_manual_windowed_sum():
 
 
 def test_multi_window_aggregate_guards_against_catastrophic_cancellation():
-    """FE_ROOT_B-6 (2026-08-05 audit): windowed sum/mean is derived as the difference of two independently-
-    computed CUMULATIVE aggregates (upper - lower); when an entity's history span greatly exceeds the
-    horizon, both cumulative snapshots can be large and nearly equal, so plain float64 subtraction can lose
-    most (or all) of the result's significant digits.
+    """FE_ROOT_B-6 (2026-08-05 audit): windowed sum/mean is derived as the difference of two independently-computed CUMULATIVE aggregates (upper - lower); when an
+    entity's history span greatly exceeds the horizon, both cumulative snapshots can be large and nearly equal, so plain float64 subtraction can lose most (or all)
+    of the result's significant digits.
 
     Concretely: one huge early-history row (1e18) dominates BOTH the upper (cumulative-to-cutoff) and lower
-    (cumulative-to-window-start) snapshots, so a naive ``upper - lower`` silently returns 0.0 instead of the
-    true windowed sum 8.3 (0.9 + 4.1 + 3.3, the three rows actually inside the 10-unit window) -- verified
-    directly below via plain float64 arithmetic on the exact same numbers. The fix must recover the exact
-    windowed sum regardless of the dominating early-history magnitude.
+    (cumulative-to-window-start) snapshots, so a naive ``upper - lower`` silently returns 0.0 instead of the true windowed sum 8.3 (0.9 + 4.1 + 3.3, the three rows
+    actually inside the 10-unit window) -- verified directly below via plain float64 arithmetic on the exact same numbers. The fix must recover the exact windowed
+    sum regardless of the dominating early-history magnitude.
     """
     # Sanity: confirm the naive difference really does lose the signal at this magnitude (not testing our
     # own fix's math twice -- this is the ground-truth failure mode being guarded against).
@@ -152,12 +149,10 @@ def test_biz_val_multi_window_aggregate_auto_select_keeps_useful_drops_redundant
     """auto_select mode should keep the horizons that carry real incremental signal and drop the rest.
 
     Dataset: the label-driving shift is concentrated in the last 90 days (see ``_make_data``). A 90-day
-    horizon is genuinely predictive; a 10_000-day (all-history) horizon is diluted to ~no signal, and a
-    5-day horizon is a near-strict subset of the 90-day window so it carries no *incremental* signal once
-    the 90-day horizon is already in the feature set (greedy forward-selection, so 90 must be evaluated
-    before its subset horizon 5 -- confirmed stable across 5 seeds). This proves the selection correctly
-    separates "useful" from "redundant/noise" horizons using CV lift, rather than the caller having to
-    hand-pick which of a candidate grid of lookback windows to keep.
+    horizon is genuinely predictive; a 10_000-day (all-history) horizon is diluted to ~no signal, and a 5-day horizon is a near-strict subset of the 90-day window
+    so it carries no *incremental* signal once the 90-day horizon is already in the feature set (greedy forward-selection, so 90 must be evaluated before its subset
+    horizon 5 -- confirmed stable across 5 seeds). This proves the selection correctly separates "useful" from "redundant/noise" horizons using CV lift, rather than
+    the caller having to hand-pick which of a candidate grid of lookback windows to keep.
     """
     history_df, query_df, y = _make_data(seed=0)
     true_useful = {90}

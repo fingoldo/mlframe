@@ -1,16 +1,13 @@
 """Peak-memory diagnostic for MRMR.fit at large n -- pinpoints the OOM driver.
 
 Background: a 1M-row fit OOMs on a 16GB box (bench_scaling: peak 9.87GB at 400k -> ~25GB projected
-at 1M). The FE path is suspected to hold the discretised screening matrix of (n, raw + many
-candidates) at once. This harness measures, for a single MRMR.fit:
+at 1M). The FE path is suspected to hold the discretised screening matrix of (n, raw + many candidates) at once. This harness measures, for a single MRMR.fit:
   * peak process RSS (a daemon thread polls psutil every 50ms across the fit), and
   * the top Python allocations by traceback at peak (tracemalloc snapshot) -- which names the
     file:line where the largest blocks live, so a streaming fix can be aimed precisely.
 
-tracemalloc only sees Python/numpy allocations made through the CPython allocator (it MISSES some
-C-level / cupy buffers), so cross-check the tracemalloc total against the RSS peak: a large gap means
-the big buffer is native (numba/cupy/arrow) and the traceback list points at the Python site that
-triggered it.
+tracemalloc only sees Python/numpy allocations made through the CPython allocator (it MISSES some C-level / cupy buffers), so cross-check the tracemalloc total
+against the RSS peak: a large gap means the big buffer is native (numba/cupy/arrow) and the traceback list points at the Python site that triggered it.
 
 Run on a machine with enough RAM for the target n (the dev box OOMs at 1M -- this is meant for the
 big machine). CPU-only + sweep disabled for a clean, deterministic profile:

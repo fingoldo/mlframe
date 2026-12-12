@@ -1,9 +1,8 @@
 """The linear screening family must factorise each fold once and solve per spec, matching a float64 Ridge.
 
-``SimpleImputer(mean) + Ridge(alpha=1)`` was refit for every spec although only the target differs, re-imputing the
-fold and re-factorising the same regularised Gram matrix each time: 1836 ms for 32 targets on 13.3k x 60, against 83 ms
-with one factorisation. The solve runs in float64, so it agrees with a float64 sklearn fit rather than with the float32
-arithmetic the screening block's dtype used to force.
+``SimpleImputer(mean) + Ridge(alpha=1)`` was refit for every spec although only the target differs, re-imputing the fold and re-factorising the same regularised
+Gram matrix each time: 1836 ms for 32 targets on 13.3k x 60, against 83 ms with one factorisation. The solve runs in float64, so it agrees with a float64
+sklearn fit rather than with the float32 arithmetic the screening block's dtype used to force.
 """
 
 from __future__ import annotations

@@ -464,7 +464,8 @@ def launch_pairs_binary(
 
     ``a`` and ``b`` index into ``columns`` (the columns of ``factors_data`` that go up; ``None`` is every column), ``nb`` is the bin count of each of them. The pairs are grouped by their ``kb`` and launched one group at a time.
 
-    ``maxima_only`` returns the ``(K,)`` maximum over the pairs of ``MI - pair_bias`` (``pair_bias`` is one value per pair, ``None`` is zero) taken on the device: K numbers cross the bus instead of the matrix."""
+    ``maxima_only`` returns the ``(K,)`` maximum over the pairs of ``MI - pair_bias`` (``pair_bias`` is one value per pair, ``None`` is zero) taken on the device: K numbers cross the bus instead of the matrix.
+    """
     n = int(factors_data.shape[0])
     k_total, n_pairs = int(y_perms.shape[0]), int(a.shape[0])
     stride = -(-n // ROW_ALIGN) * ROW_ALIGN

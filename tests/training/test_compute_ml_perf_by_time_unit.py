@@ -1,12 +1,9 @@
-"""Sensor for compute_ml_perf_by_time: int64 epoch-seconds timestamps
-must NOT collapse the entire dataset into a single bucket.
+"""Sensor for compute_ml_perf_by_time: int64 epoch-seconds timestamps must NOT collapse the entire dataset into a single bucket.
 
-Fixed at the same commit wave as the audit timestamp-unit fix (9a1855e + 3f11d93).
-Without the coerce_timestamps_for_audit threading, ``pd.to_datetime(int64_arr)``
-defaulted to nanosecond interpretation, every row landed in the first ~2 seconds
-after 1970-01-01, ``pd.Grouper(freq='D')`` saw all rows in a single day bucket,
-and the per-time-bin metric collapsed into a single value -- silently. The output
-looked legitimate ("here's the metric over time"), but the time axis was a lie.
+Fixed at the same commit wave as the audit timestamp-unit fix (9a1855e + 3f11d93). Without the coerce_timestamps_for_audit threading,
+``pd.to_datetime(int64_arr)`` defaulted to nanosecond interpretation, every row landed in the first ~2 seconds after 1970-01-01, ``pd.Grouper(freq='D')`` saw
+all rows in a single day bucket, and the per-time-bin metric collapsed into a single value -- silently. The output looked legitimate ("here's the metric over
+time"), but the time axis was a lie.
 """
 
 from __future__ import annotations
@@ -18,9 +15,7 @@ from mlframe.training.evaluation import compute_ml_perf_by_time
 
 
 def test_int64_epoch_seconds_produces_multiple_time_bins():
-    """A 7-day span of int64 epoch-seconds at 1k rows/day must produce ~7 bins,
-    not 1. Without the fix, all rows would collapse into a single bucket at 1970-01-01.
-    """
+    """A 7-day span of int64 epoch-seconds at 1k rows/day must produce ~7 bins, not 1. Without the fix, all rows would collapse into a single bucket at 1970-01-01."""
     n_per_day = 1000
     n_days = 7
     rng = np.random.default_rng(42)
@@ -32,8 +27,7 @@ def test_int64_epoch_seconds_produces_multiple_time_bins():
 
     out = compute_ml_perf_by_time(y_true, y_pred, ts, freq="D", metric="roc_auc", min_samples=100)
 
-    # Pre-fix: all 7000 rows collapsed to 1970-01-01 -> 1 bin.
-    # Post-fix: ~7 bins for the 7-day span.
+    # Pre-fix: all 7000 rows collapsed to 1970-01-01 -> 1 bin. Post-fix: ~7 bins for the 7-day span.
     assert len(out) >= 5, f"expected ~7 daily bins for 7-day span; got {len(out)} bin(s). Suggests int64 epoch-seconds collapsed to ns interpretation again."
     # All bins must fall in late-2023, not 1970.
     bin_years = sorted({pd.Timestamp(b).year for b in out.index})
@@ -41,8 +35,7 @@ def test_int64_epoch_seconds_produces_multiple_time_bins():
 
 
 def test_datetime64_input_still_works():
-    """Datetime64 input continues to round-trip correctly (no regression on the path
-    that was already correct pre-fix)."""
+    """Datetime64 input continues to round-trip correctly (no regression on the path that was already correct pre-fix)."""
     n = 5000
     ts = pd.date_range("2023-11-14", periods=n, freq="h").to_numpy()
     rng = np.random.default_rng(42)
@@ -97,9 +90,8 @@ def _grouper_reference(y_true, y_pred, timestamps, freq, metric, min_samples):
 
 
 def test_numpy_fast_path_byte_identical_to_grouper_on_day_divisor_offset():
-    """6h bins (a day-divisor offset) take the numpy argsort fast path; its bins, metric values,
-    and n_samples must EXACTLY match the pd.Grouper reference. The timestamps deliberately start
-    off-midnight so the epoch-grid floor alignment is non-trivially exercised."""
+    """6h bins (a day-divisor offset) take the numpy argsort fast path; its bins, metric values, and n_samples must EXACTLY match the pd.Grouper reference. The
+    timestamps deliberately start off-midnight so the epoch-grid floor alignment is non-trivially exercised."""
     rng = np.random.default_rng(7)
     # Start at 2023-11-14 05:17:33 (off any 6h boundary) so floor() alignment is a real test.
     base = pd.Timestamp("2023-11-14 05:17:33").value // 1_000_000_000  # epoch seconds
@@ -121,11 +113,10 @@ def test_numpy_fast_path_byte_identical_to_grouper_on_day_divisor_offset():
 def test_numpy_fast_path_matches_grouper_for_hourly_mse():
     """Hourly bins (a day-divisor offset), mse metric. Bins + n_samples are byte-identical.
 
-    The per-bin mse itself matches the Grouper reference only to floating-point ULP (~1e-15),
-    NOT bit-exactly: the fast path's argsort is non-stable, so within a bin the row ORDER differs
-    from Grouper's stable sort, and a sum-of-squares reduction is order-dependent at the last ULP.
-    That divergence is far below any selection / reporting threshold, and it does not occur for the
-    rank-based metrics (roc_auc / average_precision) the docstring's byte-identity claim targets."""
+    The per-bin mse itself matches the Grouper reference only to floating-point ULP (~1e-15), NOT bit-exactly: the fast path's argsort is non-stable, so within a
+    bin the row ORDER differs from Grouper's stable sort, and a sum-of-squares reduction is order-dependent at the last ULP. That divergence is far below any
+    selection / reporting threshold, and it does not occur for the rank-based metrics (roc_auc / average_precision) the docstring's byte-identity claim targets.
+    """
     rng = np.random.default_rng(11)
     base = pd.Timestamp("2024-01-02 23:41:07").value // 1_000_000_000
     n = 6000

@@ -16,8 +16,7 @@ try:  # the suite's default Hypothesis profile is chosen here, not as a side eff
 except ImportError:  # hypothesis is optional
     pass
 
-# Best-effort silence for native-stderr chatter from Intel OpenMP. BLAS xerbla
-# output ("** On entry to DLASCLS parameter number 4 had an illegal value") is
+# Best-effort silence for native-stderr chatter from Intel OpenMP. BLAS xerbla output ("** On entry to DLASCLS parameter number 4 had an illegal value") is
 # printed from C via stderr and bypasses OPENBLAS_VERBOSE / MKL_VERBOSE flags;
 # filter THOSE at the log boundary instead (PowerShell ``| Where-Object {
 # $_ -notmatch '^ \*\* On entry to D[A-Z]+ parameter' } | Tee-Object``).
@@ -25,21 +24,16 @@ except ImportError:  # hypothesis is optional
 os.environ.setdefault("KMP_WARNINGS", "off")
 # Stream test output line-by-line: by default Python buffers stdout under non-tty pipes (CI tail commands, IDE log panels, tee). Unbuffered output makes `pytest -s` actually-streaming so long-running tests show progress instead of opaque mid-test silence. Operators forcing buffered mode can pre-set the env var to 0.
 os.environ.setdefault("PYTHONUNBUFFERED", "1")
-# Make CuBLAS pickable under ``torch.use_deterministic_algorithms(True)``. Lightning's
-# ``Trainer(deterministic="warn")`` -- used by the recurrent training path -- requests
-# deterministic algorithms but PyTorch ≥ CUDA 10.2 needs ``CUBLAS_WORKSPACE_CONFIG`` set
-# BEFORE CuBLAS loads, otherwise every matmul fires a "Deterministic behavior was enabled
-# but this operation is not deterministic" UserWarning per backward pass. Set the
-# documented ``:4096:8`` workspace size (PyTorch CONTRIBUTING.md + NVIDIA cuBLAS docs).
-# Pre-set by operator wins (the alternative ``:16:8`` slot trades workspace for memory).
+# Make CuBLAS pickable under ``torch.use_deterministic_algorithms(True)``. Lightning's ``Trainer(deterministic="warn")`` -- used by the recurrent training path --
+# requests deterministic algorithms but PyTorch ≥ CUDA 10.2 needs ``CUBLAS_WORKSPACE_CONFIG`` set BEFORE CuBLAS loads, otherwise every matmul fires a
+# "Deterministic behavior was enabled but this operation is not deterministic" UserWarning per backward pass. Set the documented ``:4096:8`` workspace size
+# (PyTorch CONTRIBUTING.md + NVIDIA cuBLAS docs). Pre-set by operator wins (the alternative ``:16:8`` slot trades workspace for memory).
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
-# Claim torch's CUDA (cuBLAS) context BEFORE any test imports mlframe (which pulls cupy + numba.cuda).
-# On some GPUs (observed: RTX 500 Ada laptop, CUDA 12.8) letting cupy AND numba.cuda establish the
-# device context first leaves torch's cublasSgemm raising CUBLAS_STATUS_INVALID_VALUE on EVERY matmul
-# for the rest of the process -- a one-way corruption, so a later warm-up cannot recover it. Done at
-# conftest import time (before collection imports mlframe) a tiny matmul claims torch's cublas handle
-# first and keeps it healthy regardless of later cupy/numba init order. Guarded so CPU-only runs
-# (CUDA_VISIBLE_DEVICES="") and no-torch / no-GPU hosts are unaffected; failures are non-fatal.
+# Claim torch's CUDA (cuBLAS) context BEFORE any test imports mlframe (which pulls cupy + numba.cuda). On some GPUs (observed: RTX 500 Ada laptop, CUDA 12.8)
+# letting cupy AND numba.cuda establish the device context first leaves torch's cublasSgemm raising CUBLAS_STATUS_INVALID_VALUE on EVERY matmul for the rest of
+# the process -- a one-way corruption, so a later warm-up cannot recover it. Done at conftest import time (before collection imports mlframe) a tiny matmul claims
+# torch's cublas handle first and keeps it healthy regardless of later cupy/numba init order. Guarded so CPU-only runs (CUDA_VISIBLE_DEVICES="") and no-torch /
+# no-GPU hosts are unaffected; failures are non-fatal.
 if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
     try:
         import torch as _torch_warm
@@ -51,43 +45,36 @@ if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
             del _wm
     except Exception:  # nosec B110 -- best-effort cleanup/optional step; failure here never masks this test's own assertions
         pass
-# Headless tests MUST use the non-GUI Agg backend. The DSL render path renders each chart in a ThreadPoolExecutor
-# worker (render_and_save); under an interactive backend (TkAgg on a desktop) Tk calls from a non-main thread hang
-# ("main thread is not in main loop"), tripping the 60s render-thread timeout so EVERY chart is silently dropped --
-# which made suite-render tests (e.g. test_ensembling_chart_artifacts) flip pass/fail with the ambient backend.
+# Headless tests MUST use the non-GUI Agg backend. The DSL render path renders each chart in a ThreadPoolExecutor worker (render_and_save); under an interactive
+# backend (TkAgg on a desktop) Tk calls from a non-main thread hang ("main thread is not in main loop"), tripping the 60s render-thread timeout so EVERY chart is
+# silently dropped -- which made suite-render tests (e.g. test_ensembling_chart_artifacts) flip pass/fail with the ambient backend.
 os.environ.setdefault("MPLBACKEND", "Agg")
 
-# Isolate the per-host kernel_tuning_cache from the developer's real ``~/.pyutilz`` cache for the whole test session.
-# Cache-dependent dispatch tests (per_member / dtw / cat-perm / batch_pair_mi backend choice) assert the un-tuned
-# FALLBACK behaviour; on a dev box whose real cache was populated by a prior production sweep they would instead read
-# the swept ``backend_choice`` (e.g. numpy-wins) and fail. Routing to a per-process tmp dir also stops the suite from
-# polluting the real cache. ``load_or_create()`` binds the dir at first construction, so the companion
-# ``_reset_kernel_tuning_singleton`` autouse fixture resets the singleton per test so a test's own override takes effect.
+# Isolate the per-host kernel_tuning_cache from the developer's real ``~/.pyutilz`` cache for the whole test session. Cache-dependent dispatch tests (per_member /
+# dtw / cat-perm / batch_pair_mi backend choice) assert the un-tuned FALLBACK behaviour; on a dev box whose real cache was populated by a prior production sweep
+# they would instead read the swept ``backend_choice`` (e.g. numpy-wins) and fail. Routing to a per-process tmp dir also stops the suite from polluting the real
+# cache. ``load_or_create()`` binds the dir at first construction, so the companion ``_reset_kernel_tuning_singleton`` autouse fixture resets the singleton per
+# test so a test's own override takes effect.
 import tempfile as _tempfile
 
 _kt_worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
 os.environ["PYUTILZ_KERNEL_CACHE_DIR"] = os.path.join(_tempfile.gettempdir(), f"mlframe_test_kt_cache_{os.getpid()}_{_kt_worker}")
-# Skip the on-miss auto-sweep during tests: with the cache isolated to an empty tmp dir, every cache-dependent dispatch
-# would otherwise trigger a real (multi-second) kernel sweep on first call -- which both slows the suite and times out
-# fallback-path tests. The caller's measurement-backed fallback is what those tests assert anyway. Dedicated sweep tests
-# call ``run_*_sweep`` / ``ensure_*_tuning`` directly (unaffected by this gate).
+# Skip the on-miss auto-sweep during tests: with the cache isolated to an empty tmp dir, every cache-dependent dispatch would otherwise trigger a real
+# (multi-second) kernel sweep on first call -- which both slows the suite and times out fallback-path tests. The caller's measurement-backed fallback is what
+# those tests assert anyway. Dedicated sweep tests call ``run_*_sweep`` / ``ensure_*_tuning`` directly (unaffected by this gate).
 os.environ.setdefault("PYUTILZ_KERNEL_DISABLE_SWEEP", "1")
 
-# Auto-detect CUDA_PATH so cupy's ``_environment`` doesn't warn "CUDA path
-# could not be detected" at import time. CuPy needs CUDA_PATH or CUDA_HOME
-# to locate the toolkit DLLs / shared libs (libcudart, libcublas, libcudnn,
-# nvrtc); without it the import succeeds but ``cuda.runtime.getDeviceCount()``
-# fails -- every gpu-marker test then skips with "no CUDA" even though the
-# device + drivers are present. Pre-set by operator always wins. Probe the
-# documented install roots in order; first hit becomes ``CUDA_PATH``.
+# Auto-detect CUDA_PATH so cupy's ``_environment`` doesn't warn "CUDA path could not be detected" at import time. CuPy needs CUDA_PATH or CUDA_HOME to locate the
+# toolkit DLLs / shared libs (libcudart, libcublas, libcudnn, nvrtc); without it the import succeeds but ``cuda.runtime.getDeviceCount()`` fails -- every
+# gpu-marker test then skips with "no CUDA" even though the device + drivers are present. Pre-set by operator always wins. Probe the documented install roots in
+# order; first hit becomes ``CUDA_PATH``.
 if not (os.environ.get("CUDA_PATH") or os.environ.get("CUDA_HOME")):
     import glob as _cuda_glob_probe
 
     _cuda_candidates = [
         # Windows installer default
         r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA",
-        # Common operator-relocated install drives (matches the testbed's
-        # ``D:\CUDA\v12.9`` layout)
+        # Common operator-relocated install drives (matches the testbed's ``D:\CUDA\v12.9`` layout)
         r"D:\CUDA",
         r"E:\CUDA",
         # POSIX standard locations
@@ -98,13 +85,11 @@ if not (os.environ.get("CUDA_PATH") or os.environ.get("CUDA_HOME")):
     for _root in _cuda_candidates:
         if not os.path.isdir(_root):
             continue
-        # Direct hit: the candidate IS a versioned CUDA install
-        # (``D:\CUDA\v12.9`` already contains ``bin/`` + ``include/``).
+        # Direct hit: the candidate IS a versioned CUDA install (``D:\CUDA\v12.9`` already contains ``bin/`` + ``include/``).
         if os.path.isdir(os.path.join(_root, "bin")):
             _cuda_found = _root
             break
-        # Two-level hit: ``C:\Program Files\...\CUDA\v12.9``. Pick the
-        # highest-versioned subdir so multiple installs prefer the newest.
+        # Two-level hit: ``C:\Program Files\...\CUDA\v12.9``. Pick the highest-versioned subdir so multiple installs prefer the newest.
         _versions = sorted(_cuda_glob_probe.glob(os.path.join(_root, "v*")), reverse=True)
         for _ver in _versions:
             if os.path.isdir(os.path.join(_ver, "bin")):
@@ -127,27 +112,18 @@ from tests._module_state_reset import _reset_module_state
 
 
 # ---------------------------------------------------------------------------
-# CatBoost: per-pytest-xdist-worker ``train_dir`` so the widget's background
-# thread can't trip ``PermissionError`` on a shared ``catboost_info`` write.
+# CatBoost: per-pytest-xdist-worker ``train_dir`` so the widget's background thread can't trip ``PermissionError`` on a shared ``catboost_info`` write.
 #
-# Mechanism: CatBoost's ``_get_train_dir`` reads ``params.get('train_dir',
-# 'catboost_info')`` -- defaulting to a CWD-relative ``catboost_info``. Under
-# ``pytest-xdist`` all workers share the project directory as CWD, so they
-# fight over the same ``catboost_info/catboost_training.json`` file. The
-# widget's background thread (started when ``plot=True`` reaches a
-# ``plot_wrapper``) reads that file every 1 second; if a sibling worker
-# holds the write lock the read raises ``PermissionError`` and the
-# unhandled-thread-exception warning surfaces in the test summary.
+# Mechanism: CatBoost's ``_get_train_dir`` reads ``params.get('train_dir', 'catboost_info')`` -- defaulting to a CWD-relative ``catboost_info``. Under
+# ``pytest-xdist`` all workers share the project directory as CWD, so they fight over the same ``catboost_info/catboost_training.json`` file. The widget's
+# background thread (started when ``plot=True`` reaches a ``plot_wrapper``) reads that file every 1 second; if a sibling worker holds the write lock the read
+# raises ``PermissionError`` and the unhandled-thread-exception warning surfaces in the test summary.
 #
-# Surgical autouse fixture that monkeypatches ``catboost.core._get_train_dir``
-# to default to a per-worker tmp directory when the caller didn't pass
-# ``train_dir`` explicitly. Worker isolation = no shared file = no race. No
-# made-up env vars (``CATBOOST_NO_WIDGET`` does not exist in CatBoost), no
-# touching prod source.
+# Surgical autouse fixture that monkeypatches ``catboost.core._get_train_dir`` to default to a per-worker tmp directory when the caller didn't pass ``train_dir``
+# explicitly. Worker isolation = no shared file = no race. No made-up env vars (``CATBOOST_NO_WIDGET`` does not exist in CatBoost), no touching prod source.
 #
-# Scoped to ``function`` (not ``session``) so each test's tmp_path stays
-# unique -- shared session-wide train_dir would still concentrate writes
-# in one directory per worker, just shifted off the project root.
+# Scoped to ``function`` (not ``session``) so each test's tmp_path stays unique -- shared session-wide train_dir would still concentrate writes in one directory
+# per worker, just shifted off the project root.
 # ---------------------------------------------------------------------------
 @pytest.fixture(autouse=True)
 def _catboost_per_worker_train_dir(tmp_path, monkeypatch):
@@ -169,10 +145,8 @@ def _catboost_per_worker_train_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(_cb_core, "_get_train_dir", _patched_get_train_dir)
 
 
-# Auto-register synthetic-data fixtures from tests.training.synthetic so they're
-# discoverable from tests outside tests/training (cross-package fixture sharing
-# without per-test from-imports). Plugins listed here are loaded at conftest
-# import time.
+# Auto-register synthetic-data fixtures from tests.training.synthetic so they're discoverable from tests outside tests/training (cross-package fixture sharing
+# without per-test from-imports). Plugins listed here are loaded at conftest import time.
 pytest_plugins = ["tests.training.synthetic"]
 
 try:
@@ -186,15 +160,12 @@ except ImportError:
 #
 # Enable via `pytest --fast` or `MLFRAME_FAST=1 pytest`.
 #
-# Parametrized tests that cover many equivalent variants (10 scalers, every
-# dim-reducer, every optimizer) can call `fast_subset(values)` when building
-# their `@pytest.mark.parametrize` lists. In fast mode this returns a single
-# representative value, so the whole code path is still exercised but runtime
-# stays short. Outside fast mode it's an identity function.
+# Parametrized tests that cover many equivalent variants (10 scalers, every dim-reducer, every optimizer) can call `fast_subset(values)` when building their
+# `@pytest.mark.parametrize` lists. In fast mode this returns a single representative value, so the whole code path is still exercised but runtime stays short.
+# Outside fast mode it's an identity function.
 #
-# parametrize decorators run at import time (before fixtures), so fast mode is
-# keyed off the env var, not a pytest fixture. The CLI flag just sets the env
-# var in pytest_configure.
+# parametrize decorators run at import time (before fixtures), so fast mode is keyed off the env var, not a pytest fixture. The CLI flag just sets the env var in
+# pytest_configure.
 # ---------------------------------------------------------------------------
 
 _FAST_ENV = "MLFRAME_FAST"
@@ -205,18 +176,15 @@ def is_fast_mode() -> bool:
     return os.environ.get(_FAST_ENV, "").strip() not in ("", "0", "false", "False")
 
 
-# Canonical module-level fast-mode flag. Subdir conftests historically defined
-# their own ``IS_FAST_MODE`` snapshots; they should re-use this one.
+# Canonical module-level fast-mode flag. Subdir conftests historically defined their own ``IS_FAST_MODE`` snapshots; they should re-use this one.
 IS_FAST_MODE = is_fast_mode()
 
 
 def fast_subset(values, *, representative=None, keep: int = 1):
     """In fast mode return a single representative; otherwise return values unchanged.
 
-    `values` may be any iterable of parametrize arguments (including
-    `pytest.param(...)` entries). `representative` picks a specific entry when
-    the first element isn't the desired one; if None, the first `keep` entries
-    are kept.
+    `values` may be any iterable of parametrize arguments (including `pytest.param(...)` entries). `representative` picks a specific entry when the first element
+    isn't the desired one; if None, the first `keep` entries are kept.
     """
     if not is_fast_mode():
         return list(values)
@@ -235,15 +203,11 @@ def fast_subset(values, *, representative=None, keep: int = 1):
 def fast_n_estimators(full: int, *, fast: int = 40, floor: int = 1) -> int:
     """Shrink a boosting/ensemble iteration budget in fast mode, else return ``full``.
 
-    The `--fast` / `fast_subset` machinery only trims parametrize *variants*; it
-    does nothing for the model dimension, so business-value tests that fit real
-    LGBM/XGB/CatBoost models with ``n_estimators``/``iterations`` in the 200-300
-    range still pay full training cost under `--fast`. Wrap that budget in
-    ``fast_n_estimators(300)`` to drop it (default 40) in fast mode while keeping
-    the exact same code path exercised. Outside fast mode it is an identity.
+    The `--fast` / `fast_subset` machinery only trims parametrize *variants*; it does nothing for the model dimension, so business-value tests that fit real
+    LGBM/XGB/CatBoost models with ``n_estimators``/``iterations`` in the 200-300 range still pay full training cost under `--fast`. Wrap that budget in
+    ``fast_n_estimators(300)`` to drop it (default 40) in fast mode while keeping the exact same code path exercised. Outside fast mode it is an identity.
 
-    ``fast`` is clamped to ``[floor, full]`` so callers passing a budget already
-    smaller than the fast target keep their (smaller) value.
+    ``fast`` is clamped to ``[floor, full]`` so callers passing a budget already smaller than the fast target keep their (smaller) value.
     """
     if not is_fast_mode():
         return full
@@ -278,16 +242,13 @@ def _need_cuda() -> bool:
 
 
 def _host_cpu_contended(min_other_python_procs: int = 5) -> bool:
-    """True when enough OTHER python processes are running that a standalone (non-xdist) wall-clock perf test would
-    flake from host contention.
+    """True when enough OTHER python processes are running that a standalone (non-xdist) wall-clock perf test would flake from host contention.
 
-    This repo runs many independent worktree sessions concurrently on the same physical machine (each running its
-    own pytest process outside this one's control) -- contention that ``running_under_xdist()`` cannot see because
-    it only detects ``-n`` workers spawned by THIS pytest invocation. Aggregate ``cpu_percent`` is NOT a reliable
-    signal here: on a high-core-count box, a dozen bursty sibling fits (numba JIT compiles, short numpy/BLAS calls
-    separated by Python-level bookkeeping) can average well under 50% system-wide CPU while still starving any one
-    process's wall-clock scheduling by 2-3x. Process COUNT is the robust signal -- each sibling session is a
-    long-lived python.exe regardless of its instantaneous CPU burst state.
+    This repo runs many independent worktree sessions concurrently on the same physical machine (each running its own pytest process outside this one's control) --
+    contention that ``running_under_xdist()`` cannot see because it only detects ``-n`` workers spawned by THIS pytest invocation. Aggregate ``cpu_percent`` is NOT
+    a reliable signal here: on a high-core-count box, a dozen bursty sibling fits (numba JIT compiles, short numpy/BLAS calls separated by Python-level bookkeeping)
+    can average well under 50% system-wide CPU while still starving any one process's wall-clock scheduling by 2-3x. Process COUNT is the robust signal -- each
+    sibling session is a long-lived python.exe regardless of its instantaneous CPU burst state.
     """
     if psutil is None:
         return False
@@ -300,18 +261,15 @@ def _host_cpu_contended(min_other_python_procs: int = 5) -> bool:
 
 
 def perf_time_budget(base_seconds: float, *, xdist_factor: float = 4.0, contention_factor: float = 4.0, numba_disabled_factor: float = 10.0) -> float:
-    """Wall-clock time budgets are unreliable under parallel contention: a 2h full-suite run can starve any one
-    worker for seconds, so a quiet-box budget that is correct standalone flakes under load. Multiply the budget when
-    running under xdist, OR when system-wide CPU load indicates other concurrent processes (e.g. sibling worktree
-    sessions on this shared machine) are contending for the same cores, so it still trips on a gross
-    (order-of-magnitude) regression without flaking on transient scheduler stalls; a genuinely quiet box keeps the
-    tight budget. Use for absolute ``elapsed <= budget`` assertions.
+    """Wall-clock time budgets are unreliable under parallel contention: a 2h full-suite run can starve any one worker for seconds, so a quiet-box budget that is
+    correct standalone flakes under load. Multiply the budget when running under xdist, OR when system-wide CPU load indicates other concurrent processes (e.g.
+    sibling worktree sessions on this shared machine) are contending for the same cores, so it still trips on a gross (order-of-magnitude) regression without
+    flaking on transient scheduler stalls; a genuinely quiet box keeps the tight budget. Use for absolute ``elapsed <= budget`` assertions.
 
-    Also widens under ``NUMBA_DISABLE_JIT=1`` (the nightly numba-coverage.yml job, which disables JIT so coverage.py
-    can see inside @njit bodies): kernel-heavy code runs 10-1000x slower interpreted, per that workflow's own
-    comments and ``numba_disabled_timeout``'s docstring above -- a tight budget tuned for the compiled path
-    otherwise fails every kernel-heavy perf test on every nightly run regardless of a real regression. Multiplies
-    on top of (not instead of) the xdist/contention widening -- both slowdowns are real and independent."""
+    Also widens under ``NUMBA_DISABLE_JIT=1`` (the nightly numba-coverage.yml job, which disables JIT so coverage.py can see inside @njit bodies): kernel-heavy code
+    runs 10-1000x slower interpreted, per that workflow's own comments and ``numba_disabled_timeout``'s docstring above -- a tight budget tuned for the compiled
+    path otherwise fails every kernel-heavy perf test on every nightly run regardless of a real regression. Multiplies on top of (not instead of) the
+    xdist/contention widening -- both slowdowns are real and independent."""
     budget = base_seconds
     if running_under_xdist():
         budget *= xdist_factor
@@ -325,11 +283,9 @@ def perf_time_budget(base_seconds: float, *, xdist_factor: float = 4.0, contenti
 def numba_disabled_timeout(base_seconds: int, *, factor: int = 4) -> int:
     """Widen a ``@pytest.mark.timeout(...)`` value when running under ``NUMBA_DISABLE_JIT=1``.
 
-    The nightly ``numba-coverage.yml`` job runs these same test files with numba JIT compilation
-    disabled (so coverage.py can see inside ``@njit`` bodies) -- kernel-heavy tests run 10-1000x
-    slower there than under normal JIT (see that workflow's own comments), so a tight explicit
-    timeout override tuned for the fast (JIT-enabled) path can time out a test that is otherwise
-    completely healthy. Evaluated once at collection time (module import), matching how
+    The nightly ``numba-coverage.yml`` job runs these same test files with numba JIT compilation disabled (so coverage.py can see inside ``@njit`` bodies) --
+    kernel-heavy tests run 10-1000x slower there than under normal JIT (see that workflow's own comments), so a tight explicit timeout override tuned for the fast
+    (JIT-enabled) path can time out a test that is otherwise completely healthy. Evaluated once at collection time (module import), matching how
     ``@pytest.mark.timeout`` itself consumes a module-level constant.
     """
     if os.environ.get("NUMBA_DISABLE_JIT") == "1":
@@ -360,10 +316,9 @@ skip_scale_test_under_numba_disabled_jit = pytest.mark.skipif(
 
 
 def perf_speedup_floor(base_ratio: float, *, xdist_factor: float = 0.6) -> float:
-    """Speedup-ratio floors compress under ``-n`` contention. A ratio is measured from two arms run back-to-back in the
-    same process, so contention hits both and the ratio is more load-robust than an absolute time -- but small absolute
-    times still add noise. Relax the floor under xdist so a real win still passes; standalone keeps the full ratio.
-    Never drops below 1.0x: a speedup test must still prove the fast path is at least not slower under load.
+    """Speedup-ratio floors compress under ``-n`` contention. A ratio is measured from two arms run back-to-back in the same process, so contention hits both and the
+    ratio is more load-robust than an absolute time -- but small absolute times still add noise. Relax the floor under xdist so a real win still passes; standalone
+    keeps the full ratio. Never drops below 1.0x: a speedup test must still prove the fast path is at least not slower under load.
 
     Skips the calling test under ``NUMBA_DISABLE_JIT=1`` (the nightly kernel-body coverage run), where the "fast" arm is interpreted.
     """
@@ -375,17 +330,14 @@ def perf_speedup_floor(base_ratio: float, *, xdist_factor: float = 0.6) -> float
 
 
 def skip_if_host_contended(reason: str = "relative-speed assertion is unreliable under detected host contention") -> None:
-    """Skip the calling test outright when running under xdist OR when sibling python processes indicate host
-    contention (see ``_host_cpu_contended``).
+    """Skip the calling test outright when running under xdist OR when sibling python processes indicate host contention (see ``_host_cpu_contended``).
 
-    ``perf_speedup_floor`` already relaxes a speedup-ratio floor down to 1.0x under contention -- but 1.0x is
-    the mathematical floor for a "must be faster" claim: a genuinely reversed ratio (the fast arm measuring
-    SLOWER than the baseline under heavy scheduler noise) has no lower floor left to relax to, and a two-arm
-    back-to-back measurement of a small (sub-second) operation is exactly the shape most sensitive to a single
-    scheduling stall landing on one arm and not the other. For that class of test, skipping under detected
-    contention (rather than flaking red) is the honest response: the assertion is un-measurable right now, not
-    failing. Prefer ``perf_speedup_floor``/``perf_time_budget`` (which still assert, just relaxed) wherever the
-    floor has room left; reach for this only once the floor is already pinned at its minimum.
+    ``perf_speedup_floor`` already relaxes a speedup-ratio floor down to 1.0x under contention -- but 1.0x is the mathematical floor for a "must be faster" claim: a
+    genuinely reversed ratio (the fast arm measuring SLOWER than the baseline under heavy scheduler noise) has no lower floor left to relax to, and a two-arm
+    back-to-back measurement of a small (sub-second) operation is exactly the shape most sensitive to a single scheduling stall landing on one arm and not the
+    other. For that class of test, skipping under detected contention (rather than flaking red) is the honest response: the assertion is un-measurable right now,
+    not failing. Prefer ``perf_speedup_floor``/``perf_time_budget`` (which still assert, just relaxed) wherever the floor has room left; reach for this only once
+    the floor is already pinned at its minimum.
     """
     if running_under_xdist() or _host_cpu_contended():
         pytest.skip(reason)
@@ -393,10 +345,9 @@ def skip_if_host_contended(reason: str = "relative-speed assertion is unreliable
 
 @pytest.fixture(autouse=True)
 def _reset_kernel_tuning_singleton():
-    """``KernelTuningCache.load_or_create()`` returns a process singleton that binds its cache dir at first
-    construction, so a per-test ``PYUTILZ_KERNEL_CACHE_DIR`` override (or the session-default isolation set at the top
-    of this file) is otherwise ignored once any earlier test has constructed it. Reset the module singleton around each
-    test so the isolated dir actually takes effect and cache-dependent dispatch tests see a clean per-host cache."""
+    """``KernelTuningCache.load_or_create()`` returns a process singleton that binds its cache dir at first construction, so a per-test ``PYUTILZ_KERNEL_CACHE_DIR``
+    override (or the session-default isolation set at the top of this file) is otherwise ignored once any earlier test has constructed it. Reset the module
+    singleton around each test so the isolated dir actually takes effect and cache-dependent dispatch tests see a clean per-host cache."""
     try:
         from pyutilz.performance.kernel_tuning import cache as _ktc
     except Exception:
@@ -430,17 +381,12 @@ def _clear_pre_pipeline_cache():
 def _snapshot_restore_default_tuning_cache():
     """Snapshot/restore ``pyutilz``'s process-global ``_DEFAULT_CACHE`` singleton around every test.
 
-    ``register_default_cache()`` unconditionally reassigns this module attribute (used by every
-    ``KernelTuningCache.get_or_tune`` call's on-miss ``_fb()`` layer), and -- unlike
-    ``_DEFAULT_INSTANCE`` above -- nothing was resetting it between tests. mlframe's own
-    ``_register_default_tuning_cache()`` (module-import-time, see ``_kernel_tuning.py``) sets it
-    ONCE per worker process to the real production default; any test that calls
-    ``register_default_cache()`` with test-local data (e.g. ``test_gen_default_tuning.py``) was
-    permanently overwriting that production default for every OTHER test sharing the same xdist
-    worker for the rest of the process's life -- a genuine "never rebind a module singleton without
-    snapshot/restore" test-pollution bug (this session's own standing rule), not a timing flake.
-    Save/restore (not reset-to-None) so tests that don't touch it see no change, and the ambient
-    production default is preserved for everyone else."""
+    ``register_default_cache()`` unconditionally reassigns this module attribute (used by every ``KernelTuningCache.get_or_tune`` call's on-miss ``_fb()`` layer),
+    and -- unlike ``_DEFAULT_INSTANCE`` above -- nothing was resetting it between tests. mlframe's own ``_register_default_tuning_cache()`` (module-import-time, see
+    ``_kernel_tuning.py``) sets it ONCE per worker process to the real production default; any test that calls ``register_default_cache()`` with test-local data
+    (e.g. ``test_gen_default_tuning.py``) was permanently overwriting that production default for every OTHER test sharing the same xdist worker for the rest of the
+    process's life -- a genuine "never rebind a module singleton without snapshot/restore" test-pollution bug (this session's own standing rule), not a timing
+    flake. Save/restore (not reset-to-None) so tests that don't touch it see no change, and the ambient production default is preserved for everyone else."""
     try:
         from pyutilz.performance.kernel_tuning import cache as _ktc_cache
     except Exception:
@@ -458,11 +404,10 @@ def _snapshot_restore_default_tuning_cache():
 def _isolate_reporting_render_overrides(monkeypatch):
     """Start every test with the reporting layer's process-wide render switches unset, and put them back afterwards.
 
-    The per-format-subfolder and inline-display overrides are thread-local, so on an xdist worker they outlive the test
-    that set them. A suite run sets both for its duration and restores them at the end; one that raises before the
-    restore leaves them on, and every later chart test on that worker writes to ``png/<name>.png`` instead of
-    ``<name>.png``. Which test leaks depends on the shard's order, so it showed up only on the macOS shards - three
-    INV-6 chart tests failed there while passing everywhere else.
+    The per-format-subfolder and inline-display overrides are thread-local, so on an xdist worker they outlive the test that set them. A suite run sets both for its
+    duration and restores them at the end; one that raises before the restore leaves them on, and every later chart test on that worker writes to ``png/<name>.png``
+    instead of ``<name>.png``. Which test leaks depends on the shard's order, so it showed up only on the macOS shards - three INV-6 chart tests failed there while
+    passing everywhere else.
     """
     from mlframe.reporting.renderers.save import set_format_subfolders, set_inline_display_mode
     from mlframe.reporting.renderers import save as _save
@@ -487,19 +432,16 @@ def _reset_log_throttle_counts():
 
 @pytest.fixture(autouse=True)
 def _clear_pin_memory_env_override(monkeypatch):
-    """Clear MLFRAME_MLP_PIN_MEMORY before every test so an operator's ambient shell-level
-    override (set to work around a driver/CUDA-toolkit pinned-memory teardown crash during a
-    real -n xdist run) doesn't silently break tests that assert the auto-detected default. A
-    test that wants to exercise the override still sets it explicitly via
-    monkeypatch.setenv(...), which runs after this fixture and wins for that test."""
+    """Clear MLFRAME_MLP_PIN_MEMORY before every test so an operator's ambient shell-level override (set to work around a driver/CUDA-toolkit pinned-memory teardown
+    crash during a real -n xdist run) doesn't silently break tests that assert the auto-detected default. A test that wants to exercise the override still sets it
+    explicitly via monkeypatch.setenv(...), which runs after this fixture and wins for that test."""
     monkeypatch.delenv("MLFRAME_MLP_PIN_MEMORY", raising=False)
 
 
 def require_polars_ds():
-    """Skip the calling test when ``polars-ds`` is not importable. Single source of truth so the 8x duplicated
-    `pytest.importorskip("polars_ds")` calls in `tests/inference/`, `tests/training/test_pipeline.py`, and
-    `tests/training/test_polarsds_pipeline_json_proxy.py` can collapse to one helper invocation. Keeps the
-    importorskip reason consistent and centralises the gate when polars-ds gating changes."""
+    """Skip the calling test when ``polars-ds`` is not importable. Single source of truth so the 8x duplicated `pytest.importorskip("polars_ds")` calls in
+    `tests/inference/`, `tests/training/test_pipeline.py`, and `tests/training/test_polarsds_pipeline_json_proxy.py` can collapse to one helper invocation. Keeps
+    the importorskip reason consistent and centralises the gate when polars-ds gating changes."""
     return pytest.importorskip(
         "polars_ds",
         reason="polars-ds optional extra not installed; tests exercising the polars-native PreprocessingBackendConfig fastpath are skipped",
@@ -507,10 +449,9 @@ def require_polars_ds():
 
 
 def pytest_sessionfinish(session, exitstatus):
-    """Release persistent GPU buffers (the friend-graph / MI ``_GPU_POOL`` + cupy memory pools) while the
-    CUDA context is still alive, in a controlled order. Freeing them during interpreter atexit -- alongside
-    torch's and numba.cuda's own CUDA teardown -- has heap-corrupted the worker (0xc0000374) on this
-    multi-CUDA-library host (cupy-cu12 + numba-cuda-12.9 + torch-cu128). Best-effort; never raises."""
+    """Release persistent GPU buffers (the friend-graph / MI ``_GPU_POOL`` + cupy memory pools) while the CUDA context is still alive, in a controlled order. Freeing
+    them during interpreter atexit -- alongside torch's and numba.cuda's own CUDA teardown -- has heap-corrupted the worker (0xc0000374) on this multi-CUDA-library
+    host (cupy-cu12 + numba-cuda-12.9 + torch-cu128). Best-effort; never raises."""
     try:
         # A module nobody imported holds no buffers; importing it here at the end of every session (and in every xdist worker) loaded the whole filters stack.
         _gpu = sys.modules.get("mlframe.feature_selection.filters.gpu")
@@ -583,11 +524,9 @@ def pytest_configure(config):
     """Wire ``--fast`` into the fast-mode env var and register conftest-private markers."""
     if config.getoption("--fast"):
         os.environ[_FAST_ENV] = "1"
-    # Markers ``slow_only`` / ``no_xdist`` are registered in pyproject.toml
-    # ``[tool.pytest.ini_options].markers``; double-registering here invites silent description
-    # drift (audit D2 P2 #18). The conftest only registers markers that are conftest-private
-    # (defined and skipped here) or unique to the option-flag pattern that the marker docs in
-    # pyproject would not naturally cover.
+    # Markers ``slow_only`` / ``no_xdist`` are registered in pyproject.toml ``[tool.pytest.ini_options].markers``; double-registering here invites silent description
+    # drift (audit D2 P2 #18). The conftest only registers markers that are conftest-private (defined and skipped here) or unique to the option-flag pattern that the
+    # marker docs in pyproject would not naturally cover.
     config.addinivalue_line(
         "markers",
         "fuzz: long-running fuzz-combo test; deselected unless --run-fuzz is passed.",
@@ -605,13 +544,10 @@ def pytest_configure(config):
         "tolerates_convergence_warning: ignore sklearn ConvergenceWarning and the lbfgs / 'Objective did not converge' messages for this test; "
         "by default they are reported in the warnings summary so a convergence regression is visible.",
     )
-    # pytest-progress defines its pytest_xdist_node_collection_finished hookimpl whenever the
-    # xdist PACKAGE is importable, not whether the xdist pytest PLUGIN is registered. Running with
-    # an explicit ``-p no:xdist`` leaves xdist installed but unregisters the plugin, so that
-    # hookimpl is left with no matching hookspec -- pluggy's next check_pending() raises
-    # PluginValidationError before collection even starts (crashes the whole run, not just xdist
-    # features). Strip pytest-progress's hookimpls in that case so ``-p no:xdist`` alone works;
-    # ``--show-progress`` output is simply unavailable without xdist, which is an acceptable
+    # pytest-progress defines its pytest_xdist_node_collection_finished hookimpl whenever the xdist PACKAGE is importable, not whether the xdist pytest PLUGIN is
+    # registered. Running with an explicit ``-p no:xdist`` leaves xdist installed but unregisters the plugin, so that hookimpl is left with no matching hookspec --
+    # pluggy's next check_pending() raises PluginValidationError before collection even starts (crashes the whole run, not just xdist features). Strip
+    # pytest-progress's hookimpls in that case so ``-p no:xdist`` alone works; ``--show-progress`` output is simply unavailable without xdist, which is an acceptable
     # degradation versus an unrunnable suite.
     if config.pluginmanager.get_plugin("xdist") is None:
         _progress_plugin = config.pluginmanager.get_plugin("progress")
@@ -623,30 +559,23 @@ def pytest_configure(config):
 def _install_macos_lgb_crash_skip() -> None:
     """On macOS, turn any real LightGBM Dataset construction into a clean pytest skip instead of a crash.
 
-    Upstream libomp bug (audits/ci_review_2026-09-08/_TRACKER.md, X5): LightGBM's Dataset construction
-    crashes the interpreter on macOS CI with EXC_BAD_ACCESS inside libomp.dylib's own thread-pool init
-    -- confirmed a genuine libomp defect, not an mlframe or LightGBM bug, reproducing regardless of
-    thread-count config (n_jobs, OMP_NUM_THREADS) and across libomp versions. Per-test ``skipif``
-    markers on the handful of tests found crashing turned out to badly undercount the real exposure:
-    a repo-wide grep found ``mlframe_models=["lgb"]`` (or a training path that reaches it implicitly)
-    in 39+ test files, any of which can crash the same way, with new ones surfacing one CI round at a
-    time as each got exercised. Enumerating them by hand does not converge.
+    Upstream libomp bug (audits/ci_review_2026-09-08/_TRACKER.md, X5): LightGBM's Dataset construction crashes the interpreter on macOS CI with EXC_BAD_ACCESS
+    inside libomp.dylib's own thread-pool init -- confirmed a genuine libomp defect, not an mlframe or LightGBM bug, reproducing regardless of thread-count config
+    (n_jobs, OMP_NUM_THREADS) and across libomp versions. Per-test ``skipif`` markers on the handful of tests found crashing turned out to badly undercount the real
+    exposure:
+    a repo-wide grep found ``mlframe_models=["lgb"]`` (or a training path that reaches it implicitly) in 39+ test files, any of which can crash the same way, with
+    new ones surfacing one CI round at a time as each got exercised. Enumerating them by hand does not converge.
 
-    Instead of gating at the test level, this monkeypatches ``lightgbm.basic.Dataset.construct`` --
-    the single choke point EVERY LightGBM fit path passes through (``Booster.__init__`` calls
-    ``train_set.construct()``, and every sklearn ``.fit()`` / ``lgb.train()`` / mlframe's
-    ``lgb_shim.py`` construct a ``Booster`` to actually train) -- so any test that reaches real
-    LightGBM training on macOS gets a clean skip instead of a segfault, with zero risk of missing a
-    future call site the way manual per-test marking already did twice.
+    Instead of gating at the test level, this monkeypatches ``lightgbm.basic.Dataset.construct`` -- the single choke point EVERY LightGBM fit path passes through
+    (``Booster.__init__`` calls ``train_set.construct()``, and every sklearn ``.fit()`` / ``lgb.train()`` / mlframe's ``lgb_shim.py`` construct a ``Booster`` to
+    actually train) -- so any test that reaches real LightGBM training on macOS gets a clean skip instead of a segfault, with zero risk of missing a future call
+    site the way manual per-test marking already did twice.
 
-    ``pytest.skip()`` raises ``_pytest.outcomes.Skipped``, a ``BaseException`` (deliberately NOT an
-    ``Exception`` subclass, precisely so a broad ``except Exception:`` deep in application code -- as
-    this repo's own CLAUDE.md flags as a real hazard -- cannot swallow it before it reaches pytest's
-    runner), so it propagates cleanly through however many mlframe call frames sit between the test
-    body and this patched method.
+    ``pytest.skip()`` raises ``_pytest.outcomes.Skipped``, a ``BaseException`` (deliberately NOT an ``Exception`` subclass, precisely so a broad ``except
+    Exception:`` deep in application code -- as this repo's own CLAUDE.md flags as a real hazard -- cannot swallow it before it reaches pytest's runner), so it
+    propagates cleanly through however many mlframe call frames sit between the test body and this patched method.
 
-    Opt-out: ``MLFRAME_TESTS_ALLOW_MACOS_LGB_FIT=1``, e.g. to verify whether a future libomp/LightGBM
-    release has actually fixed the crash upstream.
+    Opt-out: ``MLFRAME_TESTS_ALLOW_MACOS_LGB_FIT=1``, e.g. to verify whether a future libomp/LightGBM release has actually fixed the crash upstream.
     """
     import sys
 
@@ -662,16 +591,12 @@ def _install_macos_lgb_crash_skip() -> None:
     def _construct_or_skip(self, *args, **kwargs):
         """Skip instead of crashing the interpreter -- see _install_macos_lgb_crash_skip's docstring.
 
-        Clears mlframe.training.lgb_shim's process-wide Dataset cache FIRST: lgb_shim caches the raw
-        Dataset object (keyed on the X/categorical-feature signature) before ever calling
-        ``.construct()`` on it (construction happens lazily inside ``lightgbm.train()``), so skipping
-        construct still leaves an unconstructed (``_handle=None``) Dataset sitting in that cache --
-        poisoning every LATER test that happens to build an X of the same shape/dtype, which then hits
-        the cache-HIT path and calls ``.num_data()`` on the never-constructed object, raising
-        ``lightgbm.basic.LightGBMError: Cannot get num_data before construct dataset`` instead of the
-        clean skip its OWN Dataset construction would have gotten (confirmed live: CI run 34703435856,
-        tests/training/test_lgb_shim_init_score_cache_hit.py and 3 siblings failed this exact way after
-        an unrelated earlier test in the same shard populated the cache and got skipped here).
+        Clears mlframe.training.lgb_shim's process-wide Dataset cache FIRST: lgb_shim caches the raw Dataset object (keyed on the X/categorical-feature signature)
+        before ever calling ``.construct()`` on it (construction happens lazily inside ``lightgbm.train()``), so skipping construct still leaves an unconstructed
+        (``_handle=None``) Dataset sitting in that cache -- poisoning every LATER test that happens to build an X of the same shape/dtype, which then hits the cache-HIT
+        path and calls ``.num_data()`` on the never-constructed object, raising ``lightgbm.basic.LightGBMError: Cannot get num_data before construct dataset`` instead
+        of the clean skip its OWN Dataset construction would have gotten (confirmed live: CI run 34703435856, tests/training/test_lgb_shim_init_score_cache_hit.py and 3
+        siblings failed this exact way after an unrelated earlier test in the same shard populated the cache and got skipped here).
         """
         try:
             from mlframe.training.lgb_shim import _lgb_cache_clear
@@ -693,8 +618,7 @@ def _install_macos_lgb_crash_skip() -> None:
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config, items):
     """Deselect fuzz/biz_transformer-marked items unless their opt-in flags are passed."""
-    # Always: deselect ``fuzz``-marked items unless --run-fuzz is given. Applies
-    # in BOTH fast and full modes - fuzz combos run hundreds of train_mlframe_models_suite
+    # Always: deselect ``fuzz``-marked items unless --run-fuzz is given. Applies in BOTH fast and full modes - fuzz combos run hundreds of train_mlframe_models_suite
     # iterations and should never be in the standard CI loop. Opt in explicitly.
     if not config.getoption("--run-fuzz"):
         skip_fuzz = pytest.mark.skip(reason="skipped by default; pass --run-fuzz to include long fuzz-combo tests")
@@ -702,33 +626,26 @@ def pytest_collection_modifyitems(config, items):
             if "fuzz" in item.keywords:
                 item.add_marker(skip_fuzz)
 
-    # Same opt-in pattern for the feature_engineering/transformer biz_val
-    # tests: real-dataset fits across multiple boostings, several minutes
-    # per test, not standard CI loop material.
+    # Same opt-in pattern for the feature_engineering/transformer biz_val tests: real-dataset fits across multiple boostings, several minutes per test, not standard
+    # CI loop material.
     if not config.getoption("--run-biz-transformer"):
         skip_bt = pytest.mark.skip(reason="skipped by default; pass --run-biz-transformer to include feature_engineering/transformer biz_val tests")
         for item in items:
             if "biz_transformer" in item.keywords:
                 item.add_marker(skip_bt)
 
-    # Same opt-in pattern for the AutoGluon/LAMA real-training tests: heavy optional deps, minutes
-    # per case. Previously a permanent, un-opt-in-able @pytest.mark.skip (x_test_suite_architecture.md
-    # F8); now collected and explicitly deselected, so a maintainer can actually run them.
+    # Same opt-in pattern for the AutoGluon/LAMA real-training tests: heavy optional deps, minutes per case. Previously a permanent, un-opt-in-able @pytest.mark.skip
+    # (x_test_suite_architecture.md F8); now collected and explicitly deselected, so a maintainer can actually run them.
     if not config.getoption("--run-heavy-automl"):
         skip_automl = pytest.mark.skip(reason="skipped by default; pass --run-heavy-automl to include real AutoGluon/LAMA training tests")
         for item in items:
             if "heavy_automl" in item.keywords:
                 item.add_marker(skip_automl)
 
-    # Skip ``no_xdist``-marked items when xdist parallelism is active. Tests
-    # that touch shared FS state (numba cache wipe), do heavy in-process
-    # composite fits, or rely on a stable cwd will native-crash under load
-    # even though they pass in isolation (observed 2026-05-20 on S: with
-    # test_stacked_improves_holdout_mae_on_2level_synthetic and
-    # test_iter118_year100k_cb_r2_iter102).
-    # ``config.option.dist`` reads "no" on each xdist WORKER (only the controller sees the -n
-    # value), so check the per-worker PYTEST_XDIST_WORKER env too -- otherwise no_xdist items
-    # silently run (and native-crash) on workers.
+    # Skip ``no_xdist``-marked items when xdist parallelism is active. Tests that touch shared FS state (numba cache wipe), do heavy in-process composite fits, or
+    # rely on a stable cwd will native-crash under load even though they pass in isolation (observed 2026-05-20 on S: with
+    # test_stacked_improves_holdout_mae_on_2level_synthetic and test_iter118_year100k_cb_r2_iter102). ``config.option.dist`` reads "no" on each xdist WORKER (only the
+    # controller sees the -n value), so check the per-worker PYTEST_XDIST_WORKER env too -- otherwise no_xdist items silently run (and native-crash) on workers.
     _dist_opt = getattr(config.option, "dist", "no")
     _n_workers = getattr(config.option, "numprocesses", None)
     _controller_parallel = _dist_opt != "no" and _n_workers not in (None, 0, 1)
@@ -738,17 +655,12 @@ def pytest_collection_modifyitems(config, items):
             if "no_xdist" in item.keywords:
                 item.add_marker(skip_xdist)
 
-    # Pin every GPU test to the SAME xdist worker via xdist_group. Two workers each
-    # opening their own CUDA context against one physical device race for driver-level
-    # resources (context creation, VRAM allocation) -- observed as flaky "CUDA not
-    # available on this host" / dispatch silently falling through to the CPU njit
-    # backend even with a real, working GPU, reproducible only under -n>1 and NOT in a
-    # standalone or small-slice re-run (the failure needs cross-worker contention, which
-    # a 1-2 test re-run can't recreate). Grouping serializes GPU work across workers
-    # without disabling xdist parallelism for the rest of the suite.
-    # MRMR / ShapProxiedFS and the biz_val suites built on them pick the GPU backend by themselves on a host that has one, without
-    # carrying the ``gpu`` marker; a launch failure under cross-worker contention then kills the worker. They join the group
-    # only when a GPU is present, so a CPU-only CI host keeps full parallelism.
+    # Pin every GPU test to the SAME xdist worker via xdist_group. Two workers each opening their own CUDA context against one physical device race for driver-level
+    # resources (context creation, VRAM allocation) -- observed as flaky "CUDA not available on this host" / dispatch silently falling through to the CPU njit backend
+    # even with a real, working GPU, reproducible only under -n>1 and NOT in a standalone or small-slice re-run (the failure needs cross-worker contention, which a
+    # 1-2 test re-run can't recreate). Grouping serializes GPU work across workers without disabling xdist parallelism for the rest of the suite. MRMR / ShapProxiedFS
+    # and the biz_val suites built on them pick the GPU backend by themselves on a host that has one, without carrying the ``gpu`` marker; a launch failure under
+    # cross-worker contention then kills the worker. They join the group only when a GPU is present, so a CPU-only CI host keeps full parallelism.
     _implicit_gpu_dirs = (
         "feature_selection/mrmr/",
         "feature_selection/fe/",
@@ -780,36 +692,21 @@ def fast_mode() -> bool:
 # ===========================================================================
 # thinc / pytest-randomly seed-overflow compat shim (2026-04-19)
 # ===========================================================================
-# Root cause: thinc (spacy/explosion.ai dep) ships a
-# ``pytest_randomly.random_seeder`` entry point pointing at
-# ``thinc.util.fix_random_seed``. That function calls
-# ``numpy.random.seed(seed)`` WITHOUT the ``% 2**32`` clamp that
-# pytest-randomly itself applies in its own ``_reseed``. pytest-randomly
-# invokes every registered random_seeder entry point with
-# ``seed = randomly_seed_option + crc32(nodeid_offset)`` — their sum
-# easily exceeds 2**32. Result: random-order test runs cascade
-# ``ValueError: Seed must be between 0 and 2**32 - 1`` from thinc,
-# which fails the fixture setup and trips pytest's downstream
-# ``previous item was not torn down properly`` assertion for every
-# subsequent test in the session.
+# Root cause: thinc (spacy/explosion.ai dep) ships a ``pytest_randomly.random_seeder`` entry point pointing at ``thinc.util.fix_random_seed``. That function calls
+# ``numpy.random.seed(seed)`` WITHOUT the ``% 2**32`` clamp that pytest-randomly itself applies in its own ``_reseed``. pytest-randomly invokes every registered
+# random_seeder entry point with ``seed = randomly_seed_option + crc32(nodeid_offset)`` — their sum easily exceeds 2**32. Result: random-order test runs cascade
+# ``ValueError: Seed must be between 0 and 2**32 - 1`` from thinc, which fails the fixture setup and trips pytest's downstream ``previous item was not torn down
+# properly`` assertion for every subsequent test in the session.
 #
 # Why module-level not session fixture (2026-04-19 round 11):
-# pytest-randomly's ``pytest_runtest_setup`` hook fires BEFORE
-# session-scope autouse fixtures activate on the first test of the
-# session. By the time our fixture ran, thinc's bare seeder had
-# already been invoked with the overflowing seed. Module-level
-# patching in conftest.py runs at conftest import time — which is
-# BEFORE any pytest hook fires — so by the time pytest-randomly
-# resolves its entry points via ``e.load()``, ``thinc.util.fix_random_seed``
-# is already our wrapper.
+# pytest-randomly's ``pytest_runtest_setup`` hook fires BEFORE session-scope autouse fixtures activate on the first test of the session. By the time our fixture
+# ran, thinc's bare seeder had already been invoked with the overflowing seed. Module-level patching in conftest.py runs at conftest import time — which is BEFORE
+# any pytest hook fires — so by the time pytest-randomly resolves its entry points via ``e.load()``, ``thinc.util.fix_random_seed`` is already our wrapper.
 #
-# Upstream status (audit checkpoint 2026-05-26): no issue filed against thinc
-# (explosion/thinc) for the missing ``% 2**32`` clamp in ``fix_random_seed``;
-# this shim remains the in-repo workaround. Drop the shim once upstream's
-# ``fix_random_seed`` accepts arbitrary 64-bit seeds without raising (verify
-# by removing this block and running the suite with ``--randomly-seed=large``
-# values; if no ``ValueError: Seed must be between 0 and 2**32 - 1`` cascades,
-# the upstream fix has landed).
+# Upstream status (audit checkpoint 2026-05-26): no issue filed against thinc (explosion/thinc) for the missing ``% 2**32`` clamp in ``fix_random_seed``; this
+# shim remains the in-repo workaround. Drop the shim once upstream's ``fix_random_seed`` accepts arbitrary 64-bit seeds without raising (verify by removing this
+# block and running the suite with ``--randomly-seed=large`` values; if no ``ValueError: Seed must be between 0 and 2**32 - 1`` cascades, the upstream fix has
+# landed).
 try:
     import thinc.util as _thinc_util
 
@@ -820,13 +717,9 @@ try:
         try:
             return _thinc_original_fix(int(seed) % (2**32))
         except Exception as _seed_err:
-            # thinc.util.fix_random_seed transitively calls cupy.random.seed,
-            # which crashes hard on boxes where cupy is installed but curand
-            # initialisation fails (e.g. driver/runtime mismatch, GPU busy,
-            # or missing CUDA at runtime). Pre-fix this killed the entire
-            # pytest session before a single test ran. Now we seed Python's
-            # random + numpy directly so determinism still holds and skip
-            # whatever thinc was trying to do with cupy.
+            # thinc.util.fix_random_seed transitively calls cupy.random.seed, which crashes hard on boxes where cupy is installed but curand initialisation fails (e.g.
+            # driver/runtime mismatch, GPU busy, or missing CUDA at runtime). Pre-fix this killed the entire pytest session before a single test ran. Now we seed Python's
+            # random + numpy directly so determinism still holds and skip whatever thinc was trying to do with cupy.
             import random
             import numpy as np
 
@@ -840,8 +733,7 @@ try:
 
     _thinc_util.fix_random_seed = _thinc_clamped_fix_random_seed
 
-    # If pytest-randomly already populated its cache (e.g. another
-    # conftest loaded before us), swap in the wrapper.
+    # If pytest-randomly already populated its cache (e.g. another conftest loaded before us), swap in the wrapper.
     try:
         import pytest_randomly as _pr
 
@@ -861,33 +753,24 @@ except (OSError, RuntimeError) as exc:  # pragma: no cover
     )
 
 
-# pyutilz.system.tqdmu wraps tqdm.tqdm but does NOT honour any global "disable"
-# env var, so MRMR's per-pair / "getting pairs MIs" / "Interactions order" bars
-# spam the test log unconditionally regardless of any verbose flag we pass.
-# Force disable=True by default in the test session; tests that explicitly want
-# a visible bar still get one when they pass disable=False themselves.
+# pyutilz.system.tqdmu wraps tqdm.tqdm but does NOT honour any global "disable" env var, so MRMR's per-pair / "getting pairs MIs" / "Interactions order" bars spam
+# the test log unconditionally regardless of any verbose flag we pass. Force disable=True by default in the test session; tests that explicitly want a visible bar
+# still get one when they pass disable=False themselves.
 #
-# Same idempotency sentinel guards as the RFECV block above - see that comment
-# for the rationale.
+# Same idempotency sentinel guards as the RFECV block above - see that comment for the rationale.
 #
-# KNOWN ENVIRONMENT BUG (2026-07-14): this import chain (pyutilz.system ->
-# pyutilz.text.strings -> pandas.compat.pyarrow -> pyarrow) is the exact trigger for a
-# reproducible Windows access violation (SIGSEGV) with pyarrow==24.0.0's cp314 wheel,
-# but ONLY when the import runs through pytest's assertion-rewrite loader
-# (_pytest.assertion.rewrite.exec_module) -- a plain `python -c "import pyarrow"` or
-# `python -c "import pyutilz.system"` does NOT crash. Root-caused via an isolated venv
-# A/B (pyarrow 24.0.0 crashed 3/3 runs; 25.0.0 was stable 3/3 runs) -- fixed by pinning
-# pyarrow>=25.0.0 in pyproject.toml. If pytest ever segfaults again on this exact import
-# chain with zero output (the crash preempts any test output, easy to mistake for a
-# hang), suspect a pyarrow/cp3xx wheel regression first, not GPU/CUDA contention (an
-# earlier hypothesis this session, ruled out: the crash reproduces at LOW machine load
-# and is deterministic per pyarrow version, not load-dependent).
+# KNOWN ENVIRONMENT BUG (2026-07-14): this import chain (pyutilz.system -> pyutilz.text.strings -> pandas.compat.pyarrow -> pyarrow) is the exact trigger for a
+# reproducible Windows access violation (SIGSEGV) with pyarrow==24.0.0's cp314 wheel, but ONLY when the import runs through pytest's assertion-rewrite loader
+# (_pytest.assertion.rewrite.exec_module) -- a plain `python -c "import pyarrow"` or `python -c "import pyutilz.system"` does NOT crash. Root-caused via an
+# isolated venv A/B (pyarrow 24.0.0 crashed 3/3 runs; 25.0.0 was stable 3/3 runs) -- fixed by pinning pyarrow>=25.0.0 in pyproject.toml. If pytest ever segfaults
+# again on this exact import chain with zero output (the crash preempts any test output, easy to mistake for a hang), suspect a pyarrow/cp3xx wheel regression
+# first, not GPU/CUDA contention (an earlier hypothesis this session, ruled out: the crash reproduces at LOW machine load and is deterministic per pyarrow
+# version, not load-dependent).
 try:
     import pyutilz.system as _pus
 
-    # Inner module holds the LIVE definition; pyutilz.system re-exports via
-    # ``from .system import *`` so the two names are separate bindings to the
-    # same function object until we rebind one of them.
+    # Inner module holds the LIVE definition; pyutilz.system re-exports via ``from .system import *`` so the two names are separate bindings to the same function
+    # object until we rebind one of them.
     import pyutilz.system.system as _pus_inner
 
     if not getattr(_pus.tqdmu, "_mlframe_test_quieted", False):
@@ -900,19 +783,12 @@ try:
 
         _quiet_tqdmu._mlframe_test_quieted = True
         _pus.tqdmu = _quiet_tqdmu
-        # Patch the INNER binding too. ``tqdmu_lazy_start`` (also in
-        # pyutilz.system.system) does ``bar = tqdmu(iter([]), **kwargs)`` --
-        # the bare ``tqdmu`` name resolves against the inner module's own
-        # globals, NOT against pyutilz.system. Without this rebind the
-        # ``pre_pipeline`` / ``mlframe model`` bars built via lazy_start
-        # keep spamming the test log even after the outer rebind. Observed
-        # 2026-05-20 on S: in fuzz_3way output. Once the inner tqdmu is
-        # the quiet variant, lazy_start automatically inherits the
-        # ``disable=True`` default - no separate wrapper needed.
+        # Patch the INNER binding too. ``tqdmu_lazy_start`` (also in pyutilz.system.system) does ``bar = tqdmu(iter([]), **kwargs)`` -- the bare ``tqdmu`` name resolves
+        # against the inner module's own globals, NOT against pyutilz.system. Without this rebind the ``pre_pipeline`` / ``mlframe model`` bars built via lazy_start keep
+        # spamming the test log even after the outer rebind. Observed 2026-05-20 on S: in fuzz_3way output. Once the inner tqdmu is the quiet variant, lazy_start
+        # automatically inherits the ``disable=True`` default - no separate wrapper needed.
         _pus_inner.tqdmu = _quiet_tqdmu
-        # Re-export to any mlframe module that already imported the symbol
-        # at top level. Each refresh is idempotent (we just point at the
-        # already-patched _quiet_tqdmu).
+        # Re-export to any mlframe module that already imported the symbol at top level. Each refresh is idempotent (we just point at the already-patched _quiet_tqdmu).
         for _mod_path in (
             "mlframe.feature_selection.filters.mrmr",
             "mlframe.feature_selection.filters.feature_engineering",
@@ -932,21 +808,16 @@ except (ImportError, OSError, RuntimeError):  # pragma: no cover
 def _pytest_randomly_active() -> bool:
     """True iff pytest-randomly is loaded AND not disabled via ``-p no:randomly``.
 
-    pytest-randomly seeds python/numpy/torch RNGs in its own ``pytest_runtest_setup``
-    hook BEFORE autouse fixtures run; our reset would then trample that seed and
-    collapse cross-test entropy to a single fixed value (defeating the whole point
-    of randomly shuffling test ordering). When randomly is active, defer to it.
+    pytest-randomly seeds python/numpy/torch RNGs in its own ``pytest_runtest_setup`` hook BEFORE autouse fixtures run; our reset would then trample that seed and
+    collapse cross-test entropy to a single fixed value (defeating the whole point of randomly shuffling test ordering). When randomly is active, defer to it.
     """
     try:
         import pytest_randomly
     except ImportError:
         return False
-    # ``-p no:randomly`` makes the plugin importable but not loaded into the
-    # session; pytest_randomly sets ``random_seeder`` entry points only when
-    # actively loaded. ``sys.modules`` import is not proof; check the pytest
-    # plugin manager via the conftest pytestmark route is the strict signal,
-    # but cheap heuristic: presence of the env var pytest-randomly sets when
-    # it claims a session.
+    # ``-p no:randomly`` makes the plugin importable but not loaded into the session; pytest_randomly sets ``random_seeder`` entry points only when actively loaded.
+    # ``sys.modules`` import is not proof; check the pytest plugin manager via the conftest pytestmark route is the strict signal, but cheap heuristic: presence of
+    # the env var pytest-randomly sets when it claims a session.
     import os
 
     return os.environ.get("PYTEST_RANDOMLY_SEED") is not None
@@ -954,13 +825,10 @@ def _pytest_randomly_active() -> bool:
 
 @pytest.fixture(autouse=True)
 def _reset_global_rng_state(request):
-    """Reset python/numpy/torch global RNGs to seed=0 before each test for legacy tests that
-    rely on the global RNG state being deterministic.
+    """Reset python/numpy/torch global RNGs to seed=0 before each test for legacy tests that rely on the global RNG state being deterministic.
 
-    Defers to pytest-randomly when active so the random-ordering plugin's per-test seeds
-    aren't trampled (autouse fixtures fire AFTER pytest-randomly's setup hook). A test that
-    truly needs the deterministic seed=0 reset under random-ordering should request the
-    fixture explicitly or seed locally.
+    Defers to pytest-randomly when active so the random-ordering plugin's per-test seeds aren't trampled (autouse fixtures fire AFTER pytest-randomly's setup hook).
+    A test that truly needs the deterministic seed=0 reset under random-ordering should request the fixture explicitly or seed locally.
     """
     if _pytest_randomly_active():
         yield
@@ -973,20 +841,14 @@ def _reset_global_rng_state(request):
     try:
         import torch as _torch
 
-        # ``torch.manual_seed`` calls ``torch.cuda.manual_seed_all`` internally
-        # when CUDA is built-in. A prior test that exhausted GPU memory or
-        # crashed mid-kernel can leave the CUDA context corrupted -- the next
-        # autouse-fixture reseed then raises ``CUDA error: an illegal memory
-        # access was encountered`` and POISONS every downstream test's setup
-        # phase. The fixture's job is deterministic CPU-side reseed; broaden
-        # the catch so a corrupted CUDA context doesn't cascade into ERROR
-        # for unrelated tests. The CPU seed (``_random.seed`` + ``_np.random.seed``
-        # above) already fired.
+        # ``torch.manual_seed`` calls ``torch.cuda.manual_seed_all`` internally when CUDA is built-in. A prior test that exhausted GPU memory or crashed mid-kernel can
+        # leave the CUDA context corrupted -- the next autouse-fixture reseed then raises ``CUDA error: an illegal memory access was encountered`` and POISONS every
+        # downstream test's setup phase. The fixture's job is deterministic CPU-side reseed; broaden the catch so a corrupted CUDA context doesn't cascade into ERROR for
+        # unrelated tests. The CPU seed (``_random.seed`` + ``_np.random.seed`` above) already fired.
         _torch.manual_seed(0)
     except (ImportError, RuntimeError) as _torch_seed_err:
-        # ImportError: torch not installed (CI shards without neural extras).
-        # RuntimeError: CUDA context corrupted by a prior test -- the CPU
-        # seed branch already ran above; downstream CPU-only tests proceed.
+        # ImportError: torch not installed (CI shards without neural extras). RuntimeError: CUDA context corrupted by a prior test -- the CPU seed branch already ran
+        # above; downstream CPU-only tests proceed.
         pass
     yield
 
@@ -994,10 +856,9 @@ def _reset_global_rng_state(request):
 def pytest_collection_finish(session):
     """Move everything imports and collection created into the permanent GC generation, once.
 
-    ``cleanup_memory`` runs a full ``gc.collect()`` after every test, and a full pass walks every live object: ~460k after
-    mlframe's imports (0.14 s a pass), millions once a module's fixtures load, so the suite's 28k tests spent over an hour
-    walking objects that were never garbage. Frozen objects are skipped by every later pass; a test's own garbage,
-    including a cycle holding a large array, is still collected, so the OOM protection is unchanged.
+    ``cleanup_memory`` runs a full ``gc.collect()`` after every test, and a full pass walks every live object: ~460k after mlframe's imports (0.14 s a pass),
+    millions once a module's fixtures load, so the suite's 28k tests spent over an hour walking objects that were never garbage. Frozen objects are skipped by every
+    later pass; a test's own garbage, including a cycle holding a large array, is still collected, so the OOM protection is unchanged.
     """
     _restore_gpu_visibility_env()
     gc.collect()
@@ -1008,10 +869,8 @@ def pytest_collection_finish(session):
 def cleanup_memory(request):
     """Clean up memory after each test to prevent OOM issues.
 
-    Fast path: when the test does NOT carry ``uses_matplotlib`` / ``uses_torch``
-    markers, skip psutil sampling + pyarrow/matplotlib/torch cleanup and just
-    gc.collect() once. The heavy cleanup paths only matter for tests that
-    exercise those libraries; running them after every micro-test was costly.
+    Fast path: when the test does NOT carry ``uses_matplotlib`` / ``uses_torch`` markers, skip psutil sampling + pyarrow/matplotlib/torch cleanup and just
+    gc.collect() once. The heavy cleanup paths only matter for tests that exercise those libraries; running them after every micro-test was costly.
     """
     import os
 
@@ -1036,20 +895,13 @@ def cleanup_memory(request):
 
     yield
 
-    # pl.disable_string_cache() removed: per polars 1.x semantics it is a no-op
-    # (the global cat StringCache is reset implicitly when no StringCache context
-    # is active). Use pl.Enum built from train+val union for deterministic
-    # category mapping across fixtures; see memory reference_polars_global_string_cache.
+    # pl.disable_string_cache() removed: per polars 1.x semantics it is a no-op (the global cat StringCache is reset implicitly when no StringCache context is
+    # active). Use pl.Enum built from train+val union for deterministic category mapping across fixtures; see memory reference_polars_global_string_cache.
 
-    # PyArrow memory pool: polars to pandas conversions allocate Categorical
-    # arrays into pyarrow's default memory pool, which keeps used pages
-    # cached across calls. Across fuzz combos with different cat-pool
-    # values (e.g. seed=2024 c0009 unicode → c0060 empty), released
-    # arrays' bytes can be re-served to a later combo's cat-dictionary
-    # allocation, producing pd.Categorical whose ``categories`` array
-    # silently contains leaked strings from the previous combo. Force
-    # pyarrow to release pool pages so no allocation re-uses bytes from
-    # a stale Categorical (seed=2024 c0060 flake).
+    # PyArrow memory pool: polars to pandas conversions allocate Categorical arrays into pyarrow's default memory pool, which keeps used pages cached across calls.
+    # Across fuzz combos with different cat-pool values (e.g. seed=2024 c0009 unicode → c0060 empty), released arrays' bytes can be re-served to a later combo's
+    # cat-dictionary allocation, producing pd.Categorical whose ``categories`` array silently contains leaked strings from the previous combo. Force pyarrow to
+    # release pool pages so no allocation re-uses bytes from a stale Categorical (seed=2024 c0060 flake).
     try:
         import pyarrow as _pa_cleanup
 
@@ -1060,12 +912,9 @@ def cleanup_memory(request):
     except ImportError:
         pass
 
-    # 2026-04-29: matplotlib figure cleanup. Plots accumulate across the
-    # fuzz suite (each report_model_perf builds 5+ figures), and the
-    # Agg backend's allocator eventually trips ``MemoryError: bad
-    # allocation`` deep in C++. ``plt.close('all')`` releases the
-    # backend buffers so subsequent combos start clean. Surfaced
-    # 3-way fuzz c0024 (29 mins into a 60-combo sweep).
+    # 2026-04-29: matplotlib figure cleanup. Plots accumulate across the fuzz suite (each report_model_perf builds 5+ figures), and the Agg backend's allocator
+    # eventually trips ``MemoryError: bad allocation`` deep in C++. ``plt.close('all')`` releases the backend buffers so subsequent combos start clean. Surfaced 3-way
+    # fuzz c0024 (29 mins into a 60-combo sweep).
     try:
         import matplotlib.pyplot as _plt
 
@@ -1075,9 +924,8 @@ def cleanup_memory(request):
 
     gc.collect()
 
-    # Clear GPU memory. Distributed process-group teardown is the responsibility
-    # of the multigpu tests themselves — tearing it down per test here would
-    # race with tests that legitimately share a process group across fixtures.
+    # Clear GPU memory. Distributed process-group teardown is the responsibility of the multigpu tests themselves — tearing it down per test here would race with
+    # tests that legitimately share a process group across fixtures.
     try:
         import torch
 
@@ -1136,11 +984,10 @@ _PREVIOUS_TEST: list = [None]
 def _restore_closed_standard_streams(request):
     """Start every test with usable ``sys.stdout``/``sys.stderr``, and name the test that left one closed.
 
-    A library helper that swaps a standard stream for a devnull or capture object and restores it later can put back an
-    object that is closed by then, typically a ``capsys`` CaptureIO from an earlier test on the same xdist worker. After
-    that, every print to the stream raises "I/O operation on closed file"; the hang watchdog prints at setup, so every
-    later test on the worker errored before running (13 of 23 in one rerun). The stream is reset to the real one and the
-    test that ran before is named, so the leak is visible instead of silently cascading.
+    A library helper that swaps a standard stream for a devnull or capture object and restores it later can put back an object that is closed by then, typically a
+    ``capsys`` CaptureIO from an earlier test on the same xdist worker. After that, every print to the stream raises "I/O operation on closed file"; the hang
+    watchdog prints at setup, so every later test on the worker errored before running (13 of 23 in one rerun). The stream is reset to the real one and the test
+    that ran before is named, so the leak is visible instead of silently cascading.
     """
     import sys
     import warnings as _warnings
@@ -1197,15 +1044,13 @@ def suppress_convergence_warnings(request):
 def _purge_stale_test_caches():
     """Wipe stale pytest / numba on-disk caches older than 7 days so they don't bleed across sessions.
 
-    Empirically observed: stale ``.pytest_cache/v/cache/nodeids`` from a different pytest binary version makes the
-    next session crash at collection ("KeyError: 'lastfailed'") or silently lose stepwise / lf state; stale
-    ``.nbc/`` numba dirs from a pre-fastmath kernel rebuild make the next session run the wrong cached AOT module
-    until manually wiped. Auto-purge anything older than 7 days at session start so the typical week-old artefact
-    doesn't trip the next dev / CI session. Recent caches (under 7 days) stay - that's the active working set.
+    Empirically observed: stale ``.pytest_cache/v/cache/nodeids`` from a different pytest binary version makes the next session crash at collection ("KeyError:
+    'lastfailed'") or silently lose stepwise / lf state; stale ``.nbc/`` numba dirs from a pre-fastmath kernel rebuild make the next session run the wrong cached
+    AOT module until manually wiped. Auto-purge anything older than 7 days at session start so the typical week-old artefact doesn't trip the next dev / CI session.
+    Recent caches (under 7 days) stay - that's the active working set.
 
-    Honour ``MLFRAME_KEEP_TEST_CACHES=1`` for the rare debug scenario where the user wants to keep stale caches in
-    place (e.g. bisecting a cache-invalidation bug). Failures during purge are non-fatal: a missing dir / a
-    permission-denied on a single file should not block the session."""
+    Honour ``MLFRAME_KEEP_TEST_CACHES=1`` for the rare debug scenario where the user wants to keep stale caches in place (e.g. bisecting a cache-invalidation bug).
+    Failures during purge are non-fatal: a missing dir / a permission-denied on a single file should not block the session."""
     if os.environ.get("MLFRAME_KEEP_TEST_CACHES", "").strip() in ("1", "true", "True"):
         yield
         return

@@ -7,15 +7,12 @@ Decomposes ``I({X_1, X_2}; Y)`` into FOUR additive components:
                      + Redundant(X_1, X_2; Y)
                      + Synergistic(X_1, X_2; Y)
 
-These can identify features whose value comes from SYNERGY (jointly carry
-info that neither alone does - classic XOR) so the MRMR redundancy step
-doesn't discard them. Equally, redundant pairs get correctly flagged.
+These can identify features whose value comes from SYNERGY (jointly carry info that neither alone does - classic XOR) so the MRMR redundancy step doesn't
+discard them. Equally, redundant pairs get correctly flagged.
 
-This module implements the I_ccs (common change in surprisal) approximation
-from Ince 2017 ("Measuring Multivariate Redundant Information with
-Pointwise Common Change in Surprisal", *Entropy* 19(7):318) - simpler than
-BROJA-PID's LP solve, with closely-matching results on the standard PID
-gates (AND, OR, XOR, COPY) per Ince 2017 Table 1.
+This module implements the I_ccs (common change in surprisal) approximation from Ince 2017 ("Measuring Multivariate Redundant Information with Pointwise Common
+Change in Surprisal", *Entropy* 19(7):318) - simpler than BROJA-PID's LP solve, with closely-matching results on the standard PID gates (AND, OR, XOR, COPY) per
+Ince 2017 Table 1.
 
 Algorithm (Williams-Beer 2010 lattice; Ince 2017 I_ccs):
   1. R = I_ccs (redundant info) — pointwise common change in surprisal.
@@ -24,10 +21,8 @@ Algorithm (Williams-Beer 2010 lattice; Ince 2017 I_ccs):
   4. S = I({X_1, X_2}; Y) - U_1 - U_2 - R
 
 Reference:
-  - Williams, P., Beer, R. (2010), "Nonnegative Decomposition of Multivariate
-    Information", arXiv:1004.2515.
-  - Ince, R. (2017), "Measuring Multivariate Redundant Information with
-    Pointwise Common Change in Surprisal", *Entropy* 19(7):318. arXiv:1602.05063
+  - Williams, P., Beer, R. (2010), "Nonnegative Decomposition of Multivariate Information", arXiv:1004.2515.
+  - Ince, R. (2017), "Measuring Multivariate Redundant Information with Pointwise Common Change in Surprisal", *Entropy* 19(7):318. arXiv:1602.05063
 """
 from __future__ import annotations
 
@@ -39,9 +34,7 @@ from numba import njit
 
 @njit(nogil=True, cache=True)
 def _pointwise_log_ratio(p_joint: float, p_marg_a: float, p_marg_b: float) -> float:
-    """Pointwise log ratio: log(p_joint / (p_a * p_b)) for the I_ccs
-    redundancy decomposition.
-    """
+    """Pointwise log ratio: log(p_joint / (p_a * p_b)) for the I_ccs redundancy decomposition."""
     if p_joint <= 0.0 or p_marg_a <= 0.0 or p_marg_b <= 0.0:
         return 0.0
     return math.log(p_joint / (p_marg_a * p_marg_b))
@@ -99,8 +92,7 @@ def _i_ccs_redundancy_njit(joint_xyz: np.ndarray) -> float:
                     continue
                 common = min(abs(dh_x1), abs(dh_x2))
                 signed = common if dh_x1 > 0.0 else -common
-                # Joint observation probability for the contribution weight.
-                # Sum over the implicit third coordinate -> use p(x1, x2, y).
+                # Joint observation probability for the contribution weight. Sum over the implicit third coordinate -> use p(x1, x2, y).
                 p_xyz = joint_xyz[i, j, k] / N
                 r_ccs += p_xyz * signed
     return max(0.0, r_ccs)
@@ -209,8 +201,7 @@ def pid_decomposition(x1: np.ndarray, x2: np.ndarray, y: np.ndarray, K_x1: int, 
         K_y: cardinality of ``y``.
 
     Returns:
-        dict with keys ``redundant``, ``unique_x1``, ``unique_x2``,
-        ``synergistic``, ``total`` - all in nats.
+        dict with keys ``redundant``, ``unique_x1``, ``unique_x2``, ``synergistic``, ``total`` - all in nats.
     """
     x1 = np.asarray(x1, dtype=np.int64).ravel()
     x2 = np.asarray(x2, dtype=np.int64).ravel()
@@ -221,15 +212,10 @@ def pid_decomposition(x1: np.ndarray, x2: np.ndarray, y: np.ndarray, K_x1: int, 
     from mlframe.feature_selection.filters.info_theory.shared import check_joint_cardinality
 
     check_joint_cardinality(K_x1, K_x2, K_y, what="pid_decomposition")
-    # Validate index ranges
-    # explicitly. Pre-fix the joint-tabulation loop accepted negative
-    # values silently because numpy negative-indexing wraps to the last
-    # bin: x1[i]=-1 -> joint[K_x1-1, ...] += 1. Upper-bound overflow
-    # correctly raised IndexError (asymmetric handling - the smoking
-    # gun). Downstream NaN-sentinel callers (e.g. discretizers that
-    # use -1 for NaN per iter-11 convention) would silently corrupt
-    # PID output. Mirror the explicit-raise pattern from iter 13
-    # (factorize raise) and iter 22 (target_encoding raise).
+    # Validate index ranges explicitly. Pre-fix the joint-tabulation loop accepted negative values silently because numpy negative-indexing wraps to the last bin:
+    # x1[i]=-1 -> joint[K_x1-1, ...] += 1. Upper-bound overflow correctly raised IndexError (asymmetric handling - the smoking gun). Downstream NaN-sentinel callers
+    # (e.g. discretizers that use -1 for NaN per iter-11 convention) would silently corrupt PID output. Mirror the explicit-raise pattern from iter 13 (factorize
+    # raise) and iter 22 (target_encoding raise).
     if (x1 < 0).any() or (x2 < 0).any() or (y < 0).any():
         raise ValueError(
             "pid_decomposition: negative integer indices not allowed; "
@@ -261,12 +247,10 @@ def pid_decomposition(x1: np.ndarray, x2: np.ndarray, y: np.ndarray, K_x1: int, 
 
     total = mi_x_pair_y_auto(joint)
 
-    # Miller-Madow bias-correct each plug-in MI on its OCCUPIED bin counts before the synergy subtraction.
-    # Synergy = total - U1 - U2 - R is a difference of plug-in MIs, and the ``total`` term is I over the COMPOSITE
-    # (X1,X2) source - a joint whose occupied cardinality is ~K_x1*K_x2, far over-binned vs the 2-D marginal MIs.
-    # The 3-D over-binning inflates ``total``'s positive plug-in bias more than U1/U2/R's, so on an INDEPENDENT
-    # high-cardinality pair at small n the raw difference reports spurious positive synergy. Correcting each MI on
-    # its own occupied k removes the asymmetry (-> 0 as n -> inf, so large-n PID is untouched).
+    # Miller-Madow bias-correct each plug-in MI on its OCCUPIED bin counts before the synergy subtraction. Synergy = total - U1 - U2 - R is a difference of plug-in
+    # MIs, and the ``total`` term is I over the COMPOSITE (X1,X2) source - a joint whose occupied cardinality is ~K_x1*K_x2, far over-binned vs the 2-D marginal MIs.
+    # The 3-D over-binning inflates ``total``'s positive plug-in bias more than U1/U2/R's, so on an INDEPENDENT high-cardinality pair at small n the raw difference
+    # reports spurious positive synergy. Correcting each MI on its own occupied k removes the asymmetry (-> 0 as n -> inf, so large-n PID is untouched).
     p_xx = joint.sum(axis=2) / float(n)
     k_x1, k_y1 = _occupied_counts_2d(p_x1y)
     k_x2, k_y2 = _occupied_counts_2d(p_x2y)

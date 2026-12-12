@@ -1,22 +1,17 @@
 """Identity-pin for the class_mahalanobis quadratic-form BLAS optimization.
 
-``_mahalanobis`` was switched from the naive 3-operand
-``np.einsum("ij,jk,ik->i", diff, inv_cov, diff)`` to the BLAS-GEMM form
-``((diff @ inv_cov) * diff).sum(axis=1)`` (3.7-11.6x faster; see
-``feature_engineering/_benchmarks/bench_mahalanobis_quadform.py``).
+``_mahalanobis`` was switched from the naive 3-operand ``np.einsum("ij,jk,ik->i", diff, inv_cov, diff)`` to the BLAS-GEMM form ``((diff @ inv_cov) *
+diff).sum(axis=1)`` (3.7-11.6x faster; see ``feature_engineering/_benchmarks/bench_mahalanobis_quadform.py``).
 
 The change is FP-reduction-order equivalent (selection-safe), and is in fact
 MORE accurate (matmul accumulates in higher precision). This test pins:
 
-1. The current (NEW) implementation matches the einsum reference to a tight
-   relative tolerance (1e-4 in float32) -- so a future revert that breaks the
-   numerics is caught.
-2. The output equals the fp64 ground truth to within float32 precision -- the
-   stronger guarantee that the optimization did not introduce a real error.
+1. The current (NEW) implementation matches the einsum reference to a tight relative tolerance (1e-4 in float32) -- so a future revert that breaks the numerics
+   is caught.
+2. The output equals the fp64 ground truth to within float32 precision -- the stronger guarantee that the optimization did not introduce a real error.
 
-Both checks FAIL on a hypothetical implementation that mis-orders the operands
-(verified during development against the pre-fix einsum which sits at ~2.4e-6
-rel err vs fp64 while the NEW path is ~3.2e-7).
+Both checks FAIL on a hypothetical implementation that mis-orders the operands (verified during development against the pre-fix einsum which sits at ~2.4e-6 rel
+err vs fp64 while the NEW path is ~3.2e-7).
 """
 
 from __future__ import annotations

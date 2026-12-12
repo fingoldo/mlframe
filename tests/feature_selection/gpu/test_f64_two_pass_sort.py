@@ -1,6 +1,7 @@
 """Double rows are sorted by two stable radix passes (value key, then column) instead of cupy's comparison merge sort; the order is cupy's, ties, ``-0.0`` and NaN included.
 
-Also covers the two double-precision consumers fixed with it: the warp scorer's held-out quantiles from the radix select (no row sort) and the KSG block scaling's square."""
+Also covers the two double-precision consumers fixed with it: the warp scorer's held-out quantiles from the radix select (no row sort) and the KSG block scaling's square.
+"""
 
 import numpy as np
 import pytest

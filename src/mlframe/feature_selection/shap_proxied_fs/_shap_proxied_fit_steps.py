@@ -46,14 +46,11 @@ def _collapse_intra_cluster_members(
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_objective import resolve_metric
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate._shap_proxy_loss import _parallel_honest_losses
 
-    # core_refine's LP allocates credit across UNITS (proxy columns), never sub-members
-    # within a unit's own cluster - intra-cluster member redundancy (e.g. exact-duplicate
-    # columns the clustering step didn't merge into one unit) needs the SAME per-cluster
-    # collapse legacy stage 1 performs, so it stays "exactly as today" per gt_02 sec 3.
-    # Best-effort / independently-accepted (no cumulative re-verify): core_refine's own
-    # honest gate below re-checks the WHOLE final proposal and falls back to full legacy
-    # on any failure, so an over-eager collapse here can never surface as a silent
-    # regression - it is caught by the same safety net protecting the unit-level drop.
+    # core_refine's LP allocates credit across UNITS (proxy columns), never sub-members within a unit's own cluster - intra-cluster member redundancy (e.g.
+    # exact-duplicate columns the clustering step didn't merge into one unit) needs the SAME per-cluster collapse legacy stage 1 performs, so it stays "exactly as
+    # today" per gt_02 sec 3. Best-effort / independently-accepted (no cumulative re-verify): core_refine's own honest gate below re-checks the WHOLE final proposal
+    # and falls back to full legacy on any failure, so an over-eager collapse here can never surface as a silent regression - it is caught by the same safety net
+    # protecting the unit-level drop.
     core_member_cols = list(member_cols)
     core_unit_to_members = unit_to_members
     multi_groups = [[int(c) for c in g if int(c) in set(member_cols)] for g in member_groups]
@@ -74,8 +71,7 @@ def _collapse_intra_cluster_members(
                 accepted_drops.update(drop_set)
         if accepted_drops:
             core_member_cols = sorted(c for c in core_member_cols if c not in accepted_drops)
-            # unit_to_members is a sequence indexed by unit id (not a dict); rebuild the
-            # same indexable shape with dropped duplicate columns filtered out per unit.
+            # unit_to_members is a sequence indexed by unit id (not a dict); rebuild the same indexable shape with dropped duplicate columns filtered out per unit.
             core_unit_to_members = [[int(c) for c in cols_ if int(c) not in accepted_drops] for cols_ in unit_to_members]
     return core_member_cols, core_unit_to_members
 
@@ -241,11 +237,9 @@ class ShapProxiedFitStepsMixin:
         if effective_prefilter_top is not None and n_features > effective_prefilter_top:
             from mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter import _default_stage1_keep, prefilter_columns, resolve_prefilter_method
 
-            # iter33 SHAP-aware stage-A tightening: when ``shap_prefilter`` shrinks
-            # ``effective_prefilter_top`` far below the legacy 2000 default, the two_stage prefilter's
-            # stage-B booster fit on 2000 columns is the dominant wall-clock cost. Pre-resolve the
-            # stage-A survivor count to ``max(floor, effective_prefilter_top * cushion)`` so the
-            # booster fits on ~3x fewer columns at the same tree budget. Two protections:
+            # iter33 SHAP-aware stage-A tightening: when ``shap_prefilter`` shrinks ``effective_prefilter_top`` far below the legacy 2000 default, the two_stage prefilter's
+            # stage-B booster fit on 2000 columns is the dominant wall-clock cost. Pre-resolve the stage-A survivor count to ``max(floor, effective_prefilter_top * cushion)``
+            # so the booster fits on ~3x fewer columns at the same tree budget. Two protections:
             #   1) User-pinned ``prefilter_stage1_keep`` always wins (lever is a default-only tighten).
             #   2) Lever is gated on (a) ``shap_aware_stage1_keep=True``, (b)
             #      ``shap_prefilter_enabled=True``, (c) the resolved prefilter method == two_stage
@@ -267,12 +261,8 @@ class ShapProxiedFitStepsMixin:
 
             with _stage("prefilter"):
                 if _precomputed_su_matches_search_rows(_precomputed_aligned, int(X_search.shape[0])):
-                    # iter66: replace the booster / F-statistic prefilter with
-                    # the SU(X_j, y) ranking the MRMR screen already computed.
-                    # Skips the cloned-booster fit / chunked f_classif pass
-                    # entirely; the ordering is more cardinality-honest than
-                    # the F-statistic for mixed-cardinality features
-                    # (Witten-Frank-Hall 2011).
+                    # iter66: replace the booster / F-statistic prefilter with the SU(X_j, y) ranking the MRMR screen already computed. Skips the cloned-booster fit / chunked
+                    # f_classif pass entirely; the ordering is more cardinality-honest than the F-statistic for mixed-cardinality features (Witten-Frank-Hall 2011).
                     working_cols = su_to_prefilter_keep(
                         _precomputed_aligned, keep_top=int(effective_prefilter_top),
                     )
@@ -288,25 +278,19 @@ class ShapProxiedFitStepsMixin:
                         n_features=n_features, n_estimators_cap=self.prefilter_n_estimators,
                         stage1_keep=effective_stage1_keep,
                         univariate_batch_size=self.prefilter_univariate_batch_size)
-                # su_seeded_interactions RESCUE (#5b, OPT-IN): the native-importance / F-statistic
-                # prefilter ranks by MARGINAL signal, so a PURE-interaction operand pair (op_a, op_b
-                # with ~0 marginal - the exact regime the additive proxy is blind to) sits in the
-                # tail the prefilter drops, and the downstream search can never pair them. Run the
-                # CHEAP pairwise-SU synergy screen on the FULL pre-prefilter X_search HERE (operands
-                # still present), SNR-gate it, and RESCUE the surviving operand columns into
-                # working_cols so they flow through clustering / SHAP / search as normal columns. The
-                # screen is O(P)+O(K) (no O(P^2) tensor) and NO-OPs cleanly (rescues nothing) when the
-                # gate clears no pair. The kept pairs (by original column name) drive the post-search
-                # sparse interaction objective. Skipped when the prefilter kept everything already.
+                # su_seeded_interactions RESCUE (#5b, OPT-IN): the native-importance / F-statistic prefilter ranks by MARGINAL signal, so a PURE-interaction operand pair (op_a,
+                # op_b with ~0 marginal - the exact regime the additive proxy is blind to) sits in the tail the prefilter drops, and the downstream search can never pair them.
+                # Run the CHEAP pairwise-SU synergy screen on the FULL pre-prefilter X_search HERE (operands still present), SNR-gate it, and RESCUE the surviving operand columns
+                # into working_cols so they flow through clustering / SHAP / search as normal columns. The screen is O(P)+O(K) (no O(P^2) tensor) and NO-OPs cleanly (rescues
+                # nothing) when the gate clears no pair. The kept pairs (by original column name) drive the post-search sparse interaction objective. Skipped when the prefilter
+                # kept everything already.
                 if self._su_screen_enabled() and len(working_cols) < n_features:
                     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_interactions import su_synergy_screen
 
                     with _stage("su_seeded_interactions"):
-                        # ISOLATED rng (NOT self._rng): the screen's permutation-null shuffles must not
-                        # advance the selector's shared RNG stream, or a no-op (gate clears nothing)
-                        # would still perturb the downstream stochastic revalidation and silently
-                        # change the additive default's selection. A fixed offset keeps it
-                        # deterministic + reproducible while leaving self._rng byte-untouched.
+                        # ISOLATED rng (NOT self._rng): the screen's permutation-null shuffles must not advance the selector's shared RNG stream, or a no-op (gate clears nothing) would
+                        # still perturb the downstream stochastic revalidation and silently change the additive default's selection. A fixed offset keeps it deterministic + reproducible
+                        # while leaving self._rng byte-untouched.
                         _su_rng = np.random.default_rng(int(self.random_state) + 7919)
                         _kept_pairs_orig, _su_prefilter_info = su_synergy_screen(
                             X_search, y_search,
@@ -318,8 +302,7 @@ class ShapProxiedFitStepsMixin:
                             snr_abs_floor=float(self.su_seeded_snr_abs_floor),
                             n_permutations=int(self.su_seeded_n_permutations),
                             importance=None, rng=_su_rng)
-                        # X_search columns at this point are the FULL original names (prefilter slice
-                        # below has not run yet); map operand names -> original feature indices.
+                        # X_search columns at this point are the FULL original names (prefilter slice below has not run yet); map operand names -> original feature indices.
                         _name_to_orig = {str(c): i for i, c in enumerate(X_cols)}
                         _rescue_orig: set[int] = set()
                         self._su_seeded_pairs_orig = []
@@ -363,9 +346,8 @@ class ShapProxiedFitStepsMixin:
             with _stage("prescreen"):
                 from mlframe.feature_selection.shap_proxied_fs._shap_proxied_resolvers import noise_floor_rescue_keep_set
 
-                # residual_merge="blend" ranks by phi1+lambda*phi2 (aligned; excluded columns get 0
-                # contribution) so residual-boosted weak features sort higher into top_keep - the
-                # proxy loss consumed by the search below always stays raw phi1, never this vector.
+                # residual_merge="blend" ranks by phi1+lambda*phi2 (aligned; excluded columns get 0 contribution) so residual-boosted weak features sort higher into top_keep -
+                # the proxy loss consumed by the search below always stays raw phi1, never this vector.
                 prescreen_ranking = str(getattr(self, "prescreen_ranking", "mean_abs_phi") or "mean_abs_phi").lower()
                 banzhaf_stderr_max: Optional[float] = None
                 if prescreen_ranking == "banzhaf" and residual_blend_importance is None:
@@ -375,10 +357,8 @@ class ShapProxiedFitStepsMixin:
                         phi, base, y_phi, classification=self.classification, metric=self.metric,
                         n_coalitions=int(self.banzhaf_n_coalitions), rng=self._rng,
                     )
-                    # Shift nonnegative: the downstream noise-floor rescue's tail-quantile math assumes
-                    # a nonnegative importance vector (see ``noise_floor_rescue_keep_set``); beta itself
-                    # can be negative for harmful/noise features, so shifting by its min preserves the
-                    # RANKING (a monotone translation) while keeping the rescue math intact.
+                    # Shift nonnegative: the downstream noise-floor rescue's tail-quantile math assumes a nonnegative importance vector (see ``noise_floor_rescue_keep_set``); beta
+                    # itself can be negative for harmful/noise features, so shifting by its min preserves the RANKING (a monotone translation) while keeping the rescue math intact.
                     importance = beta - beta.min()
                     banzhaf_stderr_max = float(np.max(banzhaf_info["beta_stderr"])) if len(beta) else None
                 else:
@@ -389,12 +369,9 @@ class ShapProxiedFitStepsMixin:
                     importance = np.abs(phi).mean(axis=0) if residual_blend_importance is None else residual_blend_importance
                 top_keep = np.argsort(-importance)[:prescreen_top]
                 # Noise-floor rescue (bug fix, iter-): a flat top-K cut by mean|phi| alone
-                # silently drops any real weak-signal column ranked below K whenever the frame has
-                # more than K non-noise proxy columns - confirmed on a real wide/clustered fit
-                # (112 post-clustering units, cap=28): weak/interaction-operand recall collapsed to
-                # 0.0 while strong-signal recall stayed 1.0. The rescue widens the keep set to also
-                # cover any column clearing a noise floor derived from the FULL importance vector's
-                # tail, mirroring the same fix already shipped for the knee-ladder cap (see
+                # silently drops any real weak-signal column ranked below K whenever the frame has more than K non-noise proxy columns - confirmed on a real wide/clustered fit
+                # (112 post-clustering units, cap=28): weak/interaction-operand recall collapsed to 0.0 while strong-signal recall stayed 1.0. The rescue widens the keep set to
+                # also cover any column clearing a noise floor derived from the FULL importance vector's tail, mirroring the same fix already shipped for the knee-ladder cap (see
                 # ``noise_floor_rescue_keep_set`` - shared primitive, not duplicated logic).
                 top_keep_set = set(int(i) for i in top_keep)
                 rescued_set = noise_floor_rescue_keep_set(importance, top_keep) - top_keep_set
@@ -427,19 +404,13 @@ class ShapProxiedFitStepsMixin:
         if self.trust_guard:
             from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
 
-            # Stratified-anchor prior (opt-in via ``trust_guard_stratified_anchors``): when the
-            # prefilter cached an F-score vector (two_stage / univariate paths), aggregate it into
-            # UNIT space so the trust-guard sampler over-samples quality columns instead of drowning
-            # in the noise tail. F-scores live in ORIGINAL column space (length n_features);
-            # unit_to_members[u] -> WORKING-frame positions (post-prefilter); working_cols maps
-            # working -> original. Per unit, take the MEAN F across its members (proxy for "is this
-            # unit anchored by informative columns?"); singletons reduce to the member's own F.
-            # Falls through to None (uniform sampler) when the prefilter didn't cache F-scores
-            # (model / fast_model / gpu_model paths) OR the opt-in is OFF (the default; see
-            # iter14-bench-attempt-rejected note in ``__init__``: the lever didn't pay at width=6000
-            # because the post-two_stage cohort is already noise-filtered, so concentrating anchors
-            # further compresses the spread the Spearman signal needs). Always-safe: misalignment is
-            # detected inside ``proxy_trust_guard`` and degrades to uniform with a warning.
+            # Stratified-anchor prior (opt-in via ``trust_guard_stratified_anchors``): when the prefilter cached an F-score vector (two_stage / univariate paths), aggregate
+            # it into UNIT space so the trust-guard sampler over-samples quality columns instead of drowning in the noise tail. F-scores live in ORIGINAL column space (length
+            # n_features); unit_to_members[u] -> WORKING-frame positions (post-prefilter); working_cols maps working -> original. Per unit, take the MEAN F across its members
+            # (proxy for "is this unit anchored by informative columns?"); singletons reduce to the member's own F. Falls through to None (uniform sampler) when the prefilter
+            # didn't cache F-scores (model / fast_model / gpu_model paths) OR the opt-in is OFF (the default; see iter14-bench-attempt-rejected note in ``__init__``: the
+            # lever didn't pay at width=6000 because the post-two_stage cohort is already noise-filtered, so concentrating anchors further compresses the spread the Spearman
+            # signal needs). Always-safe: misalignment is detected inside ``proxy_trust_guard`` and degrades to uniform with a warning.
             unit_f_scores = None
             if self.trust_guard_stratified_anchors:
                 from mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter import get_cached_f_scores
@@ -458,12 +429,9 @@ class ShapProxiedFitStepsMixin:
                         else:
                             if all(int(m) < f_working.shape[0] for u in unit_to_members for m in u):
                                 unit_f_scores = np.array([float(np.mean(f_working[np.asarray(u, dtype=np.int64)])) for u in unit_to_members], dtype=np.float64)  # Intentional float64: shap-proxy unit score statistic (not the FE path)
-            # iter18: resolve fidelity_floor / spearman_floor (deprecated alias). Supplying both
-            # at the facade level is an error; supplying only the legacy name emits a
-            # DeprecationWarning and copies the value through. ``None`` is the "unset" sentinel for
-            # BOTH floors, so the both-set conflict is detected by ``fidelity_floor is not None``
-            # (an explicit ``fidelity_floor=0.5`` is no longer mistaken for the default). The unset
-            # ``fidelity_floor`` resolves to the effective 0.5 default.
+            # iter18: resolve fidelity_floor / spearman_floor (deprecated alias). Supplying both at the facade level is an error; supplying only the legacy name emits a
+            # DeprecationWarning and copies the value through. ``None`` is the "unset" sentinel for BOTH floors, so the both-set conflict is detected by ``fidelity_floor is
+            # not None`` (an explicit ``fidelity_floor=0.5`` is no longer mistaken for the default). The unset ``fidelity_floor`` resolves to the effective 0.5 default.
             effective_floor = self.fidelity_floor if self.fidelity_floor is not None else 0.5
             if self.spearman_floor is not None:
                 import warnings
@@ -477,10 +445,8 @@ class ShapProxiedFitStepsMixin:
                     DeprecationWarning, stacklevel=2,
                 )
                 effective_floor = self.spearman_floor
-            # Resolve the adaptive anchor budget. ``"auto"`` self-tunes from the RAW input width
-            # ``n_features_in_`` (NOT the post-prefilter phi width): the sparsity problem the lever
-            # targets is "p>> raw features -> 30 anchors thinly cover the space the proxy was asked to
-            # rank". A literal int pins the legacy fixed count.
+            # Resolve the adaptive anchor budget. ``"auto"`` self-tunes from the RAW input width ``n_features_in_`` (NOT the post-prefilter phi width): the sparsity problem
+            # the lever targets is "p>> raw features -> 30 anchors thinly cover the space the proxy was asked to rank". A literal int pins the legacy fixed count.
             if isinstance(self.n_anchors, str) and self.n_anchors.lower() == "auto":
                 resolved_n_anchors = _resolve_adaptive_n_anchors(int(self.n_features_in_))
             else:
@@ -526,13 +492,10 @@ class ShapProxiedFitStepsMixin:
         candidates = [candidates[i] for i in order]
         score = score[order]  # keep aligned with candidates for downstream UCB consumption
 
-        # MMR de-duplication of the corrector-sorted candidate list BEFORE revalidate (iter50).
-        # At wide regimes (n_features>=20000) top_n=20 candidates are near-duplicate unions of the
-        # same SHAP-aware stage-B picks; UCB short-circuits the proxy-loss tail but still pays
-        # per-batch dispatch on the redundant subsets. Greedy keep-if-Jaccard-distance>tau in
-        # corrector-sorted order; dropped candidates are corrector-equivalent to a retained one
-        # and would not pass the parsimony band as a meaningful improvement. Disabled by default
-        # below width 20000.
+        # MMR de-duplication of the corrector-sorted candidate list BEFORE revalidate (iter50). At wide regimes (n_features>=20000) top_n=20 candidates are near-duplicate
+        # unions of the same SHAP-aware stage-B picks; UCB short-circuits the proxy-loss tail but still pays per-batch dispatch on the redundant subsets. Greedy
+        # keep-if-Jaccard-distance>tau in corrector-sorted order; dropped candidates are corrector-equivalent to a retained one and would not pass the parsimony band as a
+        # meaningful improvement. Disabled by default below width 20000.
         mmr_tau = self._resolve_revalidation_mmr_jaccard_threshold(n_features)
         if mmr_tau is not None and self.revalidate and len(candidates) > 1:
             kept_idx = self._mmr_filter_by_jaccard(candidates, float(mmr_tau))
@@ -557,8 +520,7 @@ class ShapProxiedFitStepsMixin:
 
         report["candidates"] = [dict(proxy_loss=float(lo), features=_cand_names(c)) for lo, c in candidates[: self.top_n]]
 
-        # Honest re-validation of the top-N on the disjoint holdout (active-learning variant when the
-        # corrector anchors are available, else the static top-N retrain).
+        # Honest re-validation of the top-N on the disjoint holdout (active-learning variant when the corrector anchors are available, else the static top-N retrain).
         _reval_budget_skip = self.revalidate and _budget_exhausted()
         if _reval_budget_skip:
             report["budget_skipped"] = dict(phase="revalidation", max_runtime_mins=_budget_max_mins, stop_file=_budget_stop_file)
@@ -570,8 +532,7 @@ class ShapProxiedFitStepsMixin:
                 if self.active_learning and cdata:
                     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import active_learning_revalidate
 
-                    # `or self.top_n` here would additionally clobber a legitimately-set 0 (a valid
-                    # way to request zero active-learning evaluations) with a nonzero default; only
+                    # `or self.top_n` here would additionally clobber a legitimately-set 0 (a valid way to request zero active-learning evaluations) with a nonzero default; only
                     # widen on a genuine None/unset value.
                     budget = self.active_learning_budget if self.active_learning_budget is not None else self.top_n
                     best_idx, ranked, n_eval = active_learning_revalidate(
@@ -628,13 +589,10 @@ class ShapProxiedFitStepsMixin:
             )
 
             with _stage("within_cluster_refine"):
-                # Pass the per-unit member lists so refine can collapse each cluster to a single
-                # representative in ONE parallel batch (O(sum k_c) trials) instead of legacy
-                # O(k^2) greedy drops. unit_to_members is in proxy-unit space; each chosen unit
-                # contributes one group of member columns.
+                # Pass the per-unit member lists so refine can collapse each cluster to a single representative in ONE parallel batch (O(sum k_c) trials) instead of legacy O(k^2)
+                # greedy drops. unit_to_members is in proxy-unit space; each chosen unit contributes one group of member columns.
                 member_groups = [[int(c) for c in unit_to_members[int(u)]] for u in best_idx]
-                # Residual-rescued columns (residual_merge="rescue") survived the prescreen cut; the
-                # empirical trace showed prescreen survival is NOT sufficient - this greedy
+                # Residual-rescued columns (residual_merge="rescue") survived the prescreen cut; the empirical trace showed prescreen survival is NOT sufficient - this greedy
                 # parsimony_tol pruner re-drops them unless explicitly protected (gt_09 sec 3.4).
                 _residual_protected = residual_protected_working_cols & set(member_cols) or None
 
@@ -713,13 +671,10 @@ class ShapProxiedFitStepsMixin:
                 else:
                     refined = _run_legacy_refine()
                     core_info = None
-                # Final full-template re-evaluation of the ONE chosen subset (uncapped n_estimators).
-                # Refine's ranking trials use a cheaper capped booster (~100 trees) to decide WHICH
-                # members to drop; the user-visible quality bar (and any downstream report consumer)
-                # should see this subset's loss at the SAME booster size the other guards used, so the
-                # values are apples-to-apples. The cache lookup is the full-template namespace (no
-                # template_id), so this hits any prior pipeline retrain of the same subset (e.g. when
-                # refine made no drops, this is a cache hit of the union retrain done elsewhere).
+                # Final full-template re-evaluation of the ONE chosen subset (uncapped n_estimators). Refine's ranking trials use a cheaper capped booster (~100 trees) to decide
+                # WHICH members to drop; the user-visible quality bar (and any downstream report consumer) should see this subset's loss at the SAME booster size the other guards
+                # used, so the values are apples-to-apples. The cache lookup is the full-template namespace (no template_id), so this hits any prior pipeline retrain of the same
+                # subset (e.g. when refine made no drops, this is a cache hit of the union retrain done elsewhere).
                 refine_info: dict[str, Any] = dict(before=len(member_cols), after=len(refined), mode=_refine_mode_effective, requested_mode=self.refine_mode)
                 if core_info is not None:
                     refine_info["allocation"] = {f"unit_{u}": v for u, v in core_info["allocation"].items()}
@@ -727,9 +682,8 @@ class ShapProxiedFitStepsMixin:
                     refine_info["dropped_by_core"] = core_info["dropped_by_core"]
                     refine_info["fallback"] = core_info["fallback"]
                 if refined:
-                    # iter81: the full-template re-eval of the refined subset frequently hits the
-                    # disk cache too - the same (cols, template, cap=None) tuple was retrained as
-                    # the revalidation winner upstream, so a warm-cache lookup avoids an extra fit.
+                    # iter81: the full-template re-eval of the refined subset frequently hits the disk cache too - the same (cols, template, cap=None) tuple was retrained as the
+                    # revalidation winner upstream, so a warm-cache lookup avoids an extra fit.
                     refine_info["honest_loss_full"] = float(_honest_loss(
                         model_template, X_search, y_search, X_hold, y_hold, list(refined),
                         self.classification, resolve_metric(self.classification, self.metric),

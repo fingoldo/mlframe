@@ -1,8 +1,7 @@
 """
 Model evaluation and reporting functions for mlframe training.
 
-This module contains functions for evaluating trained models and generating
-performance reports for both regression and classification tasks.
+This module contains functions for evaluating trained models and generating performance reports for both regression and classification tasks.
 
 Functions:
     evaluate_model: High-level model evaluation interface
@@ -37,18 +36,14 @@ DEFAULT_REPORT_NDIGITS = 2
 DEFAULT_CALIB_REPORT_NDIGITS = 2
 DEFAULT_NBINS = 10
 DEFAULT_FIGSIZE = (15, 5)
-# DEFAULT_FI_FIGSIZE moved to sibling _feature_importances.py alongside
-# the FI block that's the sole consumer; re-exported below.
+# DEFAULT_FI_FIGSIZE moved to sibling _feature_importances.py alongside the FI block that's the sole consumer; re-exported below.
 
-# Module-level cache for the plot-sample index. Hot report paths re-draw the same
-# scatter repeatedly with identical (len(preds), seed) -- caching the choice avoids
-# rebuilding the RNG and resampling each call.
+# Module-level cache for the plot-sample index. Hot report paths re-draw the same scatter repeatedly with identical (len(preds), seed) -- caching the choice
+# avoids rebuilding the RNG and resampling each call.
 #
-# Bounded + thread-safe: pre-fix this was an unbounded dict with no lock. A long-
-# running notebook reporting on many target sizes (per-target, per-fold) could grow
-# the cache to 10k+ entries; at the typical sample_size=10_000 (80 KB per int64
-# index), a 10k-entry cache leaks 800 MB RSS. Now: OrderedDict + LRU cap so
-# bounded growth, threading.Lock so concurrent fold reporters don't race the write.
+# Bounded + thread-safe: pre-fix this was an unbounded dict with no lock. A long-running notebook reporting on many target sizes (per-target, per-fold) could grow
+# the cache to 10k+ entries; at the typical sample_size=10_000 (80 KB per int64 index), a 10k-entry cache leaks 800 MB RSS. Now: OrderedDict + LRU cap so bounded
+# growth, threading.Lock so concurrent fold reporters don't race the write.
 import threading as _threading
 from collections import OrderedDict as _OrderedDict
 _PLOT_IDX_CACHE: "OrderedDict[tuple, np.ndarray]" = _OrderedDict()
@@ -78,9 +73,8 @@ def _get_cached_plot_idx(n: int, sample_size: int, seed: int) -> "np.ndarray":
         if cached is not None:
             _PLOT_IDX_CACHE.move_to_end(key)  # LRU touch
             return cached
-    # Build the index OUTSIDE the lock so two threads with different keys don't
-    # serialise on the np.random.choice call. The lock is only re-acquired briefly
-    # to store + evict.
+    # Build the index OUTSIDE the lock so two threads with different keys don't serialise on the np.random.choice call. The lock is only re-acquired briefly to
+    # store + evict.
     import numpy as _np
     _rng = _np.random.default_rng(seed)
     idx = _rng.choice(_np.arange(n), size=min(sample_size, n), replace=False)
@@ -95,10 +89,8 @@ import matplotlib.pyplot as plt
 from sklearn.base import ClassifierMixin, RegressorMixin
 from sklearn.preprocessing import LabelEncoder
 
-# ``root_mean_squared_error`` is re-exported here because external test modules
-# import it from ``mlframe.training.evaluation``; under sklearn < 1.4 fall back
-# to a thin wrapper around ``mean_squared_error``. The other sklearn / fast-*
-# metric imports the module used to carry were dead and were removed.
+# ``root_mean_squared_error`` is re-exported here because external test modules import it from ``mlframe.training.evaluation``; under sklearn < 1.4 fall back to a
+# thin wrapper around ``mean_squared_error``. The other sklearn / fast-* metric imports the module used to carry were dead and were removed.
 try:
     from sklearn.metrics import root_mean_squared_error
 except ImportError:
@@ -107,10 +99,8 @@ except ImportError:
     def root_mean_squared_error(y_true, y_pred, *, sample_weight=None, multioutput="uniform_average"):
         """RMSE = sqrt of the per-output MSE, sklearn-compatible signature.
 
-        Backs RMSE with the project's own ``fast_mean_squared_error`` kernel (no sklearn
-        dependency): computes ``sqrt(MSE)`` per output, then reduces per ``multioutput`` —
-        ``"raw_values"`` returns the per-output vector, ``"uniform_average"`` the unweighted
-        mean, or an array of per-output weights.
+        Backs RMSE with the project's own ``fast_mean_squared_error`` kernel (no sklearn dependency): computes ``sqrt(MSE)`` per output, then reduces per
+        ``multioutput`` — ``"raw_values"`` returns the per-output vector, ``"uniform_average"`` the unweighted mean, or an array of per-output weights.
         """
         output_errors = np.sqrt(fast_mean_squared_error(y_true, y_pred, sample_weight=sample_weight, multioutput="raw_values"))
         if isinstance(multioutput, str):
@@ -124,11 +114,9 @@ except ImportError:
 from .reporting import report_model_perf, report_regression_model_perf, report_probabilistic_model_perf
 from mlframe.training.reporting.shared import canonical_multilabel_y as _canonical_multilabel_y  # noqa: F401
 from mlframe._numba_parallel_guard import parallel_kernel_entry
-# Feature-importance helpers (~550 lines: 5 internal extractors + 2 public
-# entry points) carved into sibling ``_feature_importances.py`` to drop
-# this file below the 1k-LOC monolith threshold. Re-exported here so
-# existing ``from mlframe.training.evaluation import
-# plot_model_feature_importances`` callers keep working unchanged.
+# Feature-importance helpers (~550 lines: 5 internal extractors + 2 public entry points) carved into sibling ``_feature_importances.py`` to drop this file below
+# the 1k-LOC monolith threshold. Re-exported here so existing ``from mlframe.training.evaluation import plot_model_feature_importances`` callers keep working
+# unchanged.
 from ._feature_importances import (  # noqa: F401
     DEFAULT_FI_FIGSIZE,
     _captum_integrated_gradients_importance,
@@ -166,8 +154,7 @@ def _post_calibrate_multi_output(
         _PerClassIsotonicCalibrator, _PostHocMultiCalibratedModel,
     )
     from mlframe.training.configs import TargetTypes
-    # Infer target_type from labels: if y_true is (N, K) indicator
-    # matrix -> multilabel; otherwise multiclass.
+    # Infer target_type from labels: if y_true is (N, K) indicator matrix -> multilabel; otherwise multiclass.
     y_test_full = target_series.iloc[test_idx].values
     # Decide from the shape only: object dtype also holds string class labels of a multiclass target (audit 28-F2).
     if y_test_full.ndim == 2:
@@ -184,26 +171,22 @@ def _post_calibrate_multi_output(
     # Produce calibrated val/test probs.
     meta_val_probs = calibrator.predict_proba(val_probs)
     meta_test_probs = calibrator.predict_proba(test_probs)
-    # Wrap model for transparent predict_proba delegation at
-    # downstream serving time.
+    # Wrap model for transparent predict_proba delegation at downstream serving time.
     wrapped_model = _PostHocMultiCalibratedModel(
         model, calibrator, _target_type,
         classes_=getattr(model, "classes_", None),
     )
-    # Stamp calibrated probs onto the underlying model so downstream consumers (ensembling blend via
-    # use_ap12_calibrated_probs, honest diagnostics, dashboards) can consume the AP12-calibrated surface
-    # without re-running the calibrator. RRF is rank-based and intentionally bypasses this on the read side.
+    # Stamp calibrated probs onto the underlying model so downstream consumers (ensembling blend via use_ap12_calibrated_probs, honest diagnostics, dashboards) can
+    # consume the AP12-calibrated surface without re-running the calibrator. RRF is rank-based and intentionally bypasses this on the read side.
     try:
         model.calibrated_val_probs = meta_val_probs
         model.calibrated_test_probs = meta_test_probs
         wrapped_model.calibrated_val_probs = meta_val_probs
         wrapped_model.calibrated_test_probs = meta_test_probs
     except (AttributeError, TypeError):
-        # Slot-only / read-only model objects (rare) just skip the stamp; the ensembling
-        # read-side falls back to raw .<split>_probs without crashing.
+        # Slot-only / read-only model objects (rare) just skip the stamp; the ensembling read-side falls back to raw .<split>_probs without crashing.
         pass
-    # Copy val_preds/test_preds forward -- they're caller-provided and
-    # decoupled from the probability calibration.
+    # Copy val_preds/test_preds forward -- they're caller-provided and decoupled from the probability calibration.
     return (
         wrapped_model, test_preds, meta_test_probs,
         val_preds, meta_val_probs, columns, pre_pipeline, metrics,
@@ -232,11 +215,9 @@ def _binary_calibration_source(model: Any, calib_probs: Optional[np.ndarray], ca
             _binary_fit_X = _oof_arr[:, 1].reshape(-1, 1)
         else:
             _binary_fit_X = _oof_arr.reshape(-1, 1)
-        # OOF y must be the train-aligned target stamped alongside oof_probs
-        # (cross_val_predict order), NOT a positional ``target_series[:len(oof)]``
-        # slice -- the latter is correct only when train is the leading
-        # contiguous block, so under a shuffled / group-aware split it paired
-        # OOF probs with unrelated rows' labels and learned a scrambled mapping.
+        # OOF y must be the train-aligned target stamped alongside oof_probs (cross_val_predict order), NOT a positional ``target_series[:len(oof)]`` slice -- the latter
+        # is correct only when train is the leading contiguous block, so under a shuffled / group-aware split it paired OOF probs with unrelated rows' labels and learned
+        # a scrambled mapping.
         _oof_y_bin = getattr(model, "oof_target", None)
         if _oof_y_bin is None:
             raise ValueError(
@@ -361,10 +342,9 @@ def _check_calibration_leak_guard(
     calib_target: Optional[np.ndarray],
 ) -> None:
     """Raise ``ValueError`` when the calibration index overlaps ``test_idx`` or ``calib_probs`` is given without ``calib_target``."""
-    # Test-row leak guard: any path into ``meta_model.fit(...)`` that includes a row from ``test_idx`` re-prices the
-    # test slice as a calibration tuning surface, inflates the reported test metric, and silently invalidates the
-    # holdout estimate. Compute the intersection between the calibration index (if user provided one) and the test
-    # index once up front; raise before any fit call ever runs.
+    # Test-row leak guard: any path into ``meta_model.fit(...)`` that includes a row from ``test_idx`` re-prices the test slice as a calibration tuning surface,
+    # inflates the reported test metric, and silently invalidates the holdout estimate. Compute the intersection between the calibration index (if user provided one)
+    # and the test index once up front; raise before any fit call ever runs.
     if calib_idx is not None and test_idx is not None:
         _calib_arr = np.asarray(calib_idx).ravel()
         _test_arr = np.asarray(test_idx).ravel()
@@ -372,11 +352,10 @@ def _check_calibration_leak_guard(
         if _overlap.size > 0:
             raise ValueError(f"calibration must not touch test_idx rows; got {int(_overlap.size)} test rows in calibrator input")
 
-    # When the user supplied a direct (calib_probs, calib_target) pair, validate it doesn't degenerate to test rows
-    # via a length collision -- a common foot-gun is passing ``test_probs[:k]`` as ``calib_probs`` and assuming the
-    # function will route it correctly. We can't compare row IDs without indices, so the contract is: callers either
-    # pass an explicit ``calib_idx`` (and we verify disjointness above) OR pass ``calib_probs`` that they have
-    # constructed independently of the test slice (OOF-train probs are the canonical source).
+    # When the user supplied a direct (calib_probs, calib_target) pair, validate it doesn't degenerate to test rows via a length collision -- a common foot-gun is
+    # passing ``test_probs[:k]`` as ``calib_probs`` and assuming the function will route it correctly. We can't compare row IDs without indices, so the contract is:
+    # callers either pass an explicit ``calib_idx`` (and we verify disjointness above) OR pass ``calib_probs`` that they have constructed independently of the test
+    # slice (OOF-train probs are the canonical source).
     if calib_probs is not None and calib_target is None:
         raise ValueError("post_calibrate_model: calib_probs supplied without calib_target; both required.")
 
@@ -428,16 +407,14 @@ def post_calibrate_model(
     """
     Post-calibrate a trained model using a meta-model.
 
-    Trains a meta-model (CatBoost by default) on the original model's probability outputs to improve calibration.
-    The calibrator must NEVER see test rows (doing so re-prices the test slice as a tuning surface and inflates the
-    reported test metric). Calibration sources, in precedence:
+    Trains a meta-model (CatBoost by default) on the original model's probability outputs to improve calibration. The calibrator must NEVER see test rows (doing so
+    re-prices the test slice as a tuning surface and inflates the reported test metric). Calibration sources, in precedence:
 
     1. ``(calib_probs, calib_target)`` supplied directly -- typical for OOF-train probs produced by the trainer's
        ``cross_val_predict`` step. No row leakage by construction.
-    2. ``calib_idx`` -- a calibration slice (must be disjoint from ``test_idx``; we assert the intersection is
-       empty before any ``meta_model.fit(...)`` call). ``TrainingSplitConfig.calib_size>0`` now auto-carves this
-       slice from train (group-aware, time-ordered) and the suite auto-calibrates per-target models at finalize;
-       this manual entry point remains for ad-hoc / single-model calibration.
+    2. ``calib_idx`` -- a calibration slice (must be disjoint from ``test_idx``; we assert the intersection is empty before any ``meta_model.fit(...)`` call).
+       ``TrainingSplitConfig.calib_size>0`` now auto-carves this slice from train (group-aware, time-ordered) and the suite auto-calibrates per-target models at
+       finalize; this manual entry point remains for ad-hoc / single-model calibration.
 
     Parameters
     ----------
@@ -455,11 +432,10 @@ def post_calibrate_model(
     configs : object
         Configuration object with `integral_calibration_error` attribute.
     calib_set_size : int, default=2000
-        Dead parameter, kept only so callers that still pass it don't get a TypeError. It is NOT referenced
-        anywhere in this function's body (binary and multi-output paths both derive their calibration source from
-        ``calib_probs`` / ``calib_idx`` / ``model.oof_probs``, never a fixed-size slice) -- the historical
-        ``test_probs[:calib_set_size]`` behaviour was removed because it leaked test rows into the calibrator. A
-        non-default value is logged once at warning level since it silently has no effect.
+        Dead parameter, kept only so callers that still pass it don't get a TypeError. It is NOT referenced anywhere in this function's body (binary and multi-output
+        paths both derive their calibration source from ``calib_probs`` / ``calib_idx`` / ``model.oof_probs``, never a fixed-size slice) -- the historical
+        ``test_probs[:calib_set_size]`` behaviour was removed because it leaked test rows into the calibrator. A non-default value is logged once at warning level since
+        it silently has no effect.
     nbins : int, default=10
         Number of bins for calibration analysis.
     show_val : bool, default=False
@@ -498,11 +474,8 @@ def post_calibrate_model(
 
     _check_calibration_leak_guard(calib_idx, test_idx, calib_probs, calib_target)
 
-    # Multi-output path (MULTICLASS / MULTILABEL).
-    # When probs are (N, K) with K != 2, route through per-class isotonic
-    # calibration (K independent IsotonicRegression fits) instead of the
-    # univariate meta-model path. The multi-output branch returns the same
-    # 8-element tuple shape as the binary branch but with calibrated
+    # Multi-output path (MULTICLASS / MULTILABEL). When probs are (N, K) with K != 2, route through per-class isotonic calibration (K independent IsotonicRegression
+    # fits) instead of the univariate meta-model path. The multi-output branch returns the same 8-element tuple shape as the binary branch but with calibrated
     # probability matrices.
     is_multi_output = hasattr(test_probs, "shape") and len(test_probs.shape) == 2 and test_probs.shape[1] != 2
     if is_multi_output:
@@ -513,9 +486,8 @@ def post_calibrate_model(
 
     _fit_binary_meta_model(model, meta_model, calib_probs, calib_target, metrics, configs, fit_params)
 
-    # Always materialise calibrated val probs so the return tuple is consistent regardless of show_val. Without this
-    # the pre-existing ``return ..., meta_val_probs, ...`` raises NameError whenever the caller leaves show_val=False
-    # (the historical default) -- a latent bug surfaced once we tightened the test-leak guard above.
+    # Always materialise calibrated val probs so the return tuple is consistent regardless of show_val. Without this the pre-existing ``return ..., meta_val_probs,
+    # ...`` raises NameError whenever the caller leaves show_val=False (the historical default) -- a latent bug surfaced once we tightened the test-leak guard above.
     meta_val_probs = meta_model.predict_proba(val_probs[:, 1].reshape(-1, 1)) if val_probs is not None else None
 
     if show_val:
@@ -532,20 +504,18 @@ def post_calibrate_model(
         target_series.iloc[test_idx], columns, "TEST original", target_label_encoder, test_preds, test_probs, nbins, configs, False,
     )
 
-    # Stamp calibrated probs onto the underlying model so downstream consumers (ensembling blend via
-    # use_ap12_calibrated_probs, honest diagnostics, dashboards) can read the AP12-calibrated surface. The
-    # ensembling read-side falls back to raw probs when the attribute is absent; RRF is rank-based and is
-    # intentionally bypassed on the consume side (scale-invariant).
+    # Stamp calibrated probs onto the underlying model so downstream consumers (ensembling blend via use_ap12_calibrated_probs, honest diagnostics, dashboards) can
+    # read the AP12-calibrated surface. The ensembling read-side falls back to raw probs when the attribute is absent; RRF is rank-based and is intentionally bypassed
+    # on the consume side (scale-invariant).
     try:
         model.calibrated_val_probs = meta_val_probs
         model.calibrated_test_probs = meta_test_probs
     except (AttributeError, TypeError) as exc:
         logger.warning("could not attach calibrated probabilities to %s (%r); ensembling will read the raw probabilities", type(model).__name__, exc)
 
-    # The full test slice gets a single "TEST fixed" report -- the historical "fixed [calib_set_size:]" / "fixed lucky
-    # [:calib_set_size]" two-bucket reporting reflected the old behaviour where the calibrator was fit on the first
-    # ``calib_set_size`` test rows and evaluated on the remainder; now the calibrator never touches test, so every
-    # test row is an honest holdout and the buckets collapse.
+    # The full test slice gets a single "TEST fixed" report -- the historical "fixed [calib_set_size:]" / "fixed lucky [:calib_set_size]" two-bucket reporting
+    # reflected the old behaviour where the calibrator was fit on the first ``calib_set_size`` test rows and evaluated on the remainder; now the calibrator never
+    # touches test, so every test row is an honest holdout and the buckets collapse.
     _report_calibration_slice(
         target_series.iloc[test_idx], columns, "TEST fixed", target_label_encoder,
         (meta_test_probs[:, 1] > DEFAULT_BINARY_THRESHOLD).astype(int), meta_test_probs, nbins, configs, True,
@@ -625,11 +595,9 @@ def _compute_metric(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> floa
 def _compute_metric_body(metric: str, y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Thin dispatcher used by compute_ml_perf_by_time.
 
-    Accepts ``y_pred`` as either a 1-D vector of positive-class probabilities
-    OR a 2-D ``(N, 2)`` probability matrix from a binary classifier; in the
-    latter case the positive-class column is sliced out before metric call.
-    Without this guard, callers passing 2-D probs hit sklearn's
-    ``ValueError: bad input shape`` deep inside the metric.
+    Accepts ``y_pred`` as either a 1-D vector of positive-class probabilities OR a 2-D ``(N, 2)`` probability matrix from a binary classifier; in the latter case
+    the positive-class column is sliced out before metric call. Without this guard, callers passing 2-D probs hit sklearn's ``ValueError: bad input shape`` deep
+    inside the metric.
     """
     from mlframe.metrics.core import fast_roc_auc, average_precision_score, fast_brier_score_loss, fast_mean_squared_error
 
@@ -647,10 +615,9 @@ def _compute_metric_body(metric: str, y_true: np.ndarray, y_pred: np.ndarray) ->
         return float(fast_brier_score_loss(np.asarray(y_true), y_pred))
     if metric == "mse":
         return float(fast_mean_squared_error(y_true, y_pred))
-    # "rmse" and "mae" reach here from `diagnostics_dispatch`, which passes the caller's own metric name
-    # straight through. Without them every bucket raised, was swallowed by the per-bin except, and the chart
-    # rendered "no buckets with >= min_samples samples" -- a message about sample counts for what was really
-    # an unsupported name. `metric_name_higher_is_better` already knows both.
+    # "rmse" and "mae" reach here from `diagnostics_dispatch`, which passes the caller's own metric name straight through. Without them every bucket raised, was
+    # swallowed by the per-bin except, and the chart rendered "no buckets with >= min_samples samples" -- a message about sample counts for what was really an
+    # unsupported name. `metric_name_higher_is_better` already knows both.
     if metric == "rmse":
         return float(np.sqrt(fast_mean_squared_error(y_true, y_pred)))
     if metric == "mae":
@@ -659,14 +626,11 @@ def _compute_metric_body(metric: str, y_true: np.ndarray, y_pred: np.ndarray) ->
 
 
 def _normalize_pandas_offset_alias(freq: str) -> str:
-    """Map legacy single-letter pandas offset aliases ("M", "Q", "Y", "A") to
-    their pandas-2.2+ end-of-period equivalents ("ME", "QE", "YE", "YE") so
-    callers using the historical aliases don't emit FutureWarning.
+    """Map legacy single-letter pandas offset aliases ("M", "Q", "Y", "A") to their pandas-2.2+ end-of-period equivalents ("ME", "QE", "YE", "YE") so callers using the
+    historical aliases don't emit FutureWarning.
 
-    Pandas 2.2 deprecated bare "M"/"Q"/"Y"/"A" in favour of explicit
-    "ME"/"QE"/"YE" (month-end / quarter-end / year-end). This shim is a
-    forwards-compatible no-op for already-correct strings and for non-affected
-    aliases ("D", "H", "h", "W", weekday-anchored frequencies).
+    Pandas 2.2 deprecated bare "M"/"Q"/"Y"/"A" in favour of explicit "ME"/"QE"/"YE" (month-end / quarter-end / year-end). This shim is a forwards-compatible no-op
+    for already-correct strings and for non-affected aliases ("D", "H", "h", "W", weekday-anchored frequencies).
     """
     _ALIAS_MAP = {"M": "ME", "Q": "QE", "Y": "YE", "A": "YE"}
     if not isinstance(freq, str):
@@ -677,12 +641,11 @@ def _normalize_pandas_offset_alias(freq: str) -> str:
 def _fixed_freq_bin_slices(ts_ns: np.ndarray, span_ns: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Group rows into ``span_ns``-wide, epoch-day-aligned bins, no pandas frame materialisation.
 
-    Returns ``(order, bin_labels, starts, ends)`` where ``order`` orders rows by bin, ``bin_labels`` are the
-    per-non-empty-bin floored-start labels (datetime64[ns]), and ``starts``/``ends`` slice ``order`` into one
-    contiguous block per non-empty bin. Bin index is arithmetic (``(floored - min) // span``) -> ``np.argsort``
-    on the small-range integer keys is ~8x faster than a comparison sort of the raw int64 timestamps; the sort
-    is NOT stable but the downstream per-bin metrics (roc_auc / AP / mse / brier) are order-invariant, so the
-    output stays byte-identical to ``pd.Grouper``. Caller must ensure ``span_ns`` evenly divides one day.
+    Returns ``(order, bin_labels, starts, ends)`` where ``order`` orders rows by bin, ``bin_labels`` are the per-non-empty-bin floored-start labels
+    (datetime64[ns]), and ``starts``/``ends`` slice ``order`` into one contiguous block per non-empty bin. Bin index is arithmetic (``(floored - min) // span``) ->
+    ``np.argsort`` on the small-range integer keys is ~8x faster than a comparison sort of the raw int64 timestamps; the sort is NOT stable but the downstream
+    per-bin metrics (roc_auc / AP / mse / brier) are order-invariant, so the output stays byte-identical to ``pd.Grouper``. Caller must ensure ``span_ns`` evenly
+    divides one day.
     """
     raw = ts_ns.astype("datetime64[ns]").view("int64")
     # NaT is the int64 minimum: flooring it and subtracting the minimum overflowed and wrapped every bin. NaT rows are
@@ -713,21 +676,17 @@ def compute_ml_perf_by_time(
 ) -> pd.DataFrame:
     """Bin predictions by time frequency and compute a metric per bin.
 
-    Salvaged shape of training_old.compute_ml_perf, adapted to a clean
-    y_true/y_pred/timestamps interface. Returns a DataFrame indexed by time
-    bucket with columns [metric, n_samples].
+    Salvaged shape of training_old.compute_ml_perf, adapted to a clean y_true/y_pred/timestamps interface. Returns a DataFrame indexed by time bucket with columns
+    [metric, n_samples].
 
-    Day-divisor bins (``D``/``h``/``min``/``s`` and sub-daily multiples that evenly divide a
-    calendar day) take a numpy argsort + run-length-slice path that is byte-identical to the
-    pandas Grouper result but avoids the full frame copy + ``set_index().sort_index()``
-    materialisation. ``DatetimeIndex.floor`` anchors to the epoch grid, which coincides with
-    Grouper's day-aligned bins ONLY when the offset divides a day evenly -- so multi-day Ticks
-    (``7D``, ``2D``) and anchored offsets (``W``/``ME``/``QE``/``YE``) keep the exact Grouper path.
+    Day-divisor bins (``D``/``h``/``min``/``s`` and sub-daily multiples that evenly divide a calendar day) take a numpy argsort + run-length-slice path that is
+    byte-identical to the pandas Grouper result but avoids the full frame copy + ``set_index().sort_index()`` materialisation. ``DatetimeIndex.floor`` anchors to
+    the epoch grid, which coincides with Grouper's day-aligned bins ONLY when the offset divides a day evenly -- so multi-day Ticks (``7D``, ``2D``) and anchored
+    offsets (``W``/``ME``/``QE``/``YE``) keep the exact Grouper path.
     """
-    # Use the audit timestamp coercer so int64 epoch-seconds (~1.7e9) read as 2023-11
-    # not 1970-01-01T00:00:01.7 (the default pd.to_datetime(int64) = ns interpretation).
-    # Without this the bins collapse every row into a single bucket spanning the entire
-    # data, silently turning a *time-resolved* metric report into a *single-bucket* one.
+    # Use the audit timestamp coercer so int64 epoch-seconds (~1.7e9) read as 2023-11 not 1970-01-01T00:00:01.7 (the default pd.to_datetime(int64) = ns
+    # interpretation). Without this the bins collapse every row into a single bucket spanning the entire data, silently turning a *time-resolved* metric report into a
+    # *single-bucket* one.
     from .targets import coerce_timestamps_for_audit as _coerce_ts
     from pandas.tseries.frequencies import to_offset
 
@@ -743,22 +702,18 @@ def compute_ml_perf_by_time(
         try:
             return _compute_metric(metric, yt, yp)
         except (ValueError, TypeError, ZeroDivisionError, FloatingPointError) as exc:
-            # Per-bin metric can fail on degenerate inputs (single-class y_true, all-NaN
-            # y_pred); record NaN and continue. Programming bugs / Memory still propagate.
+            # Per-bin metric can fail on degenerate inputs (single-class y_true, all-NaN y_pred); record NaN and continue. Programming bugs / Memory still propagate.
             logger.warning("metric %s failed on bin %s: %s", metric, bin_start, exc)
             return float("nan")
 
     rows = []
     _off = to_offset(_freq)
     _DAY_NS = 86_400_000_000_000
-    # floor() anchors to the epoch grid; that matches Grouper's day-aligned bins only when the offset
-    # evenly divides one calendar day. Multi-day / anchored offsets do not align -> exact Grouper path.
-    # `.nanos` (not `isinstance(_off, Tick)`) is the actual fixed-duration test: pandas>=3 dropped `Day`
-    # from `Tick`'s subclass hierarchy (PDEP-14-adjacent offset refactor) while `Day.nanos` still works
-    # identically to pandas<3 -- isinstance(Tick) silently stopped matching the extremely common "D"
-    # freq there, falling through to the slower exact-Grouper path on every daily-binned call. `.nanos`
-    # itself raises (ValueError in both pandas 2.x and 3.x) for genuinely non-fixed offsets (Week,
-    # MonthEnd, ...), so catching that is the correct floorable/non-floorable split either way.
+    # floor() anchors to the epoch grid; that matches Grouper's day-aligned bins only when the offset evenly divides one calendar day. Multi-day / anchored offsets do
+    # not align -> exact Grouper path. `.nanos` (not `isinstance(_off, Tick)`) is the actual fixed-duration test: pandas>=3 dropped `Day` from `Tick`'s subclass
+    # hierarchy (PDEP-14-adjacent offset refactor) while `Day.nanos` still works identically to pandas<3 -- isinstance(Tick) silently stopped matching the extremely
+    # common "D" freq there, falling through to the slower exact-Grouper path on every daily-binned call. `.nanos` itself raises (ValueError in both pandas 2.x and
+    # 3.x) for genuinely non-fixed offsets (Week, MonthEnd, ...), so catching that is the correct floorable/non-floorable split either way.
     try:
         _nanos = _off.nanos
         _floorable = _nanos <= _DAY_NS and _DAY_NS % _nanos == 0
@@ -797,8 +752,7 @@ def visualize_ml_metric_by_time(
 ) -> Any:
     """Line-plot a perf DataFrame produced by compute_ml_perf_by_time.
 
-    Threshold-aware color banding: bars below/above good_metric_threshold get
-    coloured by goodness. Returns a matplotlib Figure.
+    Threshold-aware color banding: bars below/above good_metric_threshold get coloured by goodness. Returns a matplotlib Figure.
     """
     if ax is None:
         fig, ax = plt.subplots(figsize=(12, 6))
@@ -825,9 +779,8 @@ def visualize_ml_metric_by_time(
         ax.set_xticks(xs)
         ax.set_xticklabels([str(i) for i in perf_df.index], rotation=45)
     except (ValueError, TypeError, AttributeError):
-        # matplotlib raises ValueError on bad tick counts and AttributeError
-        # when a non-Axes was passed; either way, skip xticks and let the
-        # caller see the default labels.
+        # matplotlib raises ValueError on bad tick counts and AttributeError when a non-Axes was passed; either way, skip xticks and let the caller see the default
+        # labels.
         pass
     ax.set_ylabel(metric)
     ax.set_title(f"{metric} by time bin")

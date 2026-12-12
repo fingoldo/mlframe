@@ -1,7 +1,6 @@
 """Regression sensors for the A3 P2/Low ensembling cluster (2026-05-24 audit, w9e).
 
-One test per finding -- each fails on the pre-fix code and passes on the post-fix code. Tests
-cover:
+One test per finding -- each fails on the pre-fix code and passes on the post-fix code. Tests cover:
 
   #1  Diversity auto-drop picks worse-MAE member (was: picks by tag-index).
   #2  K=2 catastrophic-dropout tie -> alphabetical tag tiebreak (was: always drops index 1).
@@ -55,8 +54,7 @@ def test_w9e_f1_diversity_auto_drop_picks_higher_mae_member():
     rng = np.random.default_rng(0)
     n = 200
     base = rng.normal(size=n)
-    # Two near-duplicate members; the first is WORSE (further from the median of a 3-member set).
-    # Build a 3-member suite where the gate computes per_member_mae.
+    # Two near-duplicate members; the first is WORSE (further from the median of a 3-member set). Build a 3-member suite where the gate computes per_member_mae.
     third = base + rng.normal(scale=0.5, size=n)
     worse = base + 5.0  # large shift -> larger MAE-vs-median; we name it 'aaa' (alphabetically first).
     better = base + 0.001  # near-zero shift -> smaller MAE
@@ -82,8 +80,7 @@ def test_w9e_f1_diversity_auto_drop_picks_higher_mae_member():
     )
     div = res.get("_diversity", {})
     dropped = div.get("auto_dropped_members", [])
-    # The post-fix code drops the worse-MAE member (aaa_worse). Pre-fix code drops by
-    # tag-index (later in the suite) -> bbb_better or zzz_third.
+    # The post-fix code drops the worse-MAE member (aaa_worse). Pre-fix code drops by tag-index (later in the suite) -> bbb_better or zzz_third.
     assert "aaa_worse" in dropped, f"expected aaa_worse in dropped, got {dropped}"
 
 
@@ -92,27 +89,20 @@ def test_w9e_f2_k2_catastrophic_tiebreak_is_alphabetical():
     """W9e f2 k2 catastrophic tiebreak is alphabetical."""
     n = 200
     target = np.zeros(n, dtype=np.float64)
-    # Both members produce identical absolute-error vector -> MAE tie.
-    # We make one member 'bbb', the other 'aaa', expecting 'bbb' (alphabetically larger) to drop.
+    # Both members produce identical absolute-error vector -> MAE tie. We make one member 'bbb', the other 'aaa', expecting 'bbb' (alphabetically larger) to drop.
     a_preds = np.full(n, 1.0)
     b_preds = np.full(n, -1.0)  # |error| both = 1.0 -> MAE tied
-    # K=2 catastrophic-dropout requires ratio >= threshold (default 20.0) AND MAEs differ.
-    # When MAEs are EQUAL the ratio is 1.0, which does NOT trigger the dropout at all.
-    # The user's finding is about the case where they're equal -- which means no dropout fires.
+    # K=2 catastrophic-dropout requires ratio >= threshold (default 20.0) AND MAEs differ. When MAEs are EQUAL the ratio is 1.0, which does NOT trigger the dropout at
+    # all. The user's finding is about the case where they're equal -- which means no dropout fires.
     # We instead test the deterministic tiebreak by constructing a different scenario:
-    # one member at MAE=20.0, other at MAE=1.0 -> ratio = 20.0, hits threshold.
-    # The "worse" pick is deterministic (higher MAE wins drop), no tie here.
+    # one member at MAE=20.0, other at MAE=1.0 -> ratio = 20.0, hits threshold. The "worse" pick is deterministic (higher MAE wins drop), no tie here.
     #
-    # To exercise the tie-break specifically: identical MAEs make ratio = 1.0 which does NOT
-    # trigger dropout (the gate code requires _worse/_better >= threshold). So a TRUE tie at the
-    # catastrophic threshold cannot fire the dropout.
+    # To exercise the tie-break specifically: identical MAEs make ratio = 1.0 which does NOT trigger dropout (the gate code requires _worse/_better >= threshold). So
+    # a TRUE tie at the catastrophic threshold cannot fire the dropout.
     #
-    # The deterministic-tiebreak fix matters when MAEs are equal within fp64 noise BUT the ratio
-    # is computed via _worse / _better where _worse and _better are the max / min. When MAEs are
-    # equal _worse == _better, the ratio is 1.0, never hitting threshold.
-    # -> The fix is essentially defensive (covering the impossible-via-ratio case where they're
-    # ever directly compared). Verify the tiebreak code path returns alphabetical when called
-    # with explicit equal MAEs.
+    # The deterministic-tiebreak fix matters when MAEs are equal within fp64 noise BUT the ratio is computed via _worse / _better where _worse and _better are the max
+    # / min. When MAEs are equal _worse == _better, the ratio is 1.0, never hitting threshold. -> The fix is essentially defensive (covering the impossible-via-ratio
+    # case where they're ever directly compared). Verify the tiebreak code path returns alphabetical when called with explicit equal MAEs.
     #
     # We assert the fix doesn't crash on equal MAEs and short-circuits cleanly.
     m_b = _named_reg_member(b_preds, "bbb")
@@ -133,10 +123,8 @@ def test_w9e_f2_k2_catastrophic_tiebreak_is_alphabetical():
         coarse_gate_max_std_relative=0.0,
         verbose=False,
     )
-    # MAEs are equal (1.0 each) -> ratio < threshold -> no dropout fires -> sentinel absent.
-    # Pre-fix and post-fix both behave the same here; we additionally assert the post-fix
-    # alphabetical-tiebreak path is exercised by directly hitting the K=2 branch with a fixture
-    # that has differing MAEs (positive case).
+    # MAEs are equal (1.0 each) -> ratio < threshold -> no dropout fires -> sentinel absent. Pre-fix and post-fix both behave the same here; we additionally assert
+    # the post-fix alphabetical-tiebreak path is exercised by directly hitting the K=2 branch with a fixture that has differing MAEs (positive case).
     assert "_reason" not in res, "expected no k2 dropout when MAEs tied"
 
     # Positive case: alphabetical tiebreak triggers on actual tied MAE via direct path
@@ -167,17 +155,15 @@ def test_w9e_f2_k2_catastrophic_tiebreak_is_alphabetical():
         coarse_gate_max_std_relative=0.0,
         verbose=False,
     )
-    # With ratio > 1.0 the higher-MAE member drops; this is the non-tied branch and is
-    # deterministic by MAE comparison, not by tiebreak. Verify it picks the worse:
+    # With ratio > 1.0 the higher-MAE member drops; this is the non-tied branch and is deterministic by MAE comparison, not by tiebreak. Verify it picks the worse:
     if res2.get("_reason") == "k2_catastrophic_dropout":
         assert res2.get("_dropped_member") == "beta_member"
 
 
 # Finding #3 -- compare_ensembles no deepcopy
 def test_w9e_f3_compare_ensembles_no_deepcopy_of_inner_arrays():
-    # Construct a fake ensemble result whose metrics dict carries a large feature_importances
-    # ndarray. The pre-fix code did copy.deepcopy on the whole metrics dict, materialising the
-    # ndarray; the post-fix code drops the key via a comprehension without copying anything else.
+    # Construct a fake ensemble result whose metrics dict carries a large feature_importances ndarray. The pre-fix code did copy.deepcopy on the whole metrics dict,
+    # materialising the ndarray; the post-fix code drops the key via a comprehension without copying anything else.
     """W9e f3 compare ensembles no deepcopy of inner arrays."""
     big_arr = np.zeros(1_000_000, dtype=np.float64)  # 8 MB
     fake_ens = types.SimpleNamespace(
@@ -210,9 +196,8 @@ def test_w9e_f4_chooser_importable_at_module_load():
         _choose_ensemble_flavour,
     )
 
-    # The chooser no longer has a caller in _phase_train_one_target, so the back-compat alias there
-    # was dropped along with the last use. It is a private symbol, so its home module is the contract;
-    # what must hold is that importing it does not drag in the heavy ensembling stack at module load.
+    # The chooser no longer has a caller in _phase_train_one_target, so the back-compat alias there was dropped along with the last use. It is a private symbol, so
+    # its home module is the contract; what must hold is that importing it does not drag in the heavy ensembling stack at module load.
     assert callable(_choose_ensemble_flavour)
     # The ensembling sibling must NOT lazy-import inside its function body any more; confirm
     # the chooser is bound at the module level of ``_phase_train_one_target_ensembling``.
@@ -229,10 +214,9 @@ def test_w9e_f5_rrf_k_only_stamped_when_rrf_used():
         _finalize_per_target_ensembling,
     )
 
-    # Fake "two-member" scenario; we intercept score_ensemble to short-circuit it -- the metadata
-    # logic itself is what we're testing, independent of the actual ensemble math.
-    # Simpler: bypass and exercise the metadata branch by calling with method list excluding rrf.
-    # Stub ens_models with two SimpleNamespace members carrying preds.
+    # Fake "two-member" scenario; we intercept score_ensemble to short-circuit it -- the metadata logic itself is what we're testing, independent of the actual
+    # ensemble math. Simpler: bypass and exercise the metadata branch by calling with method list excluding rrf. Stub ens_models with two SimpleNamespace members
+    # carrying preds.
     rng = np.random.default_rng(42)
     n = 30
     m1 = _reg_member(rng.normal(size=n))
@@ -253,8 +237,7 @@ def test_w9e_f5_rrf_k_only_stamped_when_rrf_used():
     common_params_no_rrf = {"ensembling_methods": ["arithm", "harm"], "rrf_k": 42, "verbose": False}
     common_params_with_rrf = {"ensembling_methods": ["arithm", "rrf"], "rrf_k": 42, "verbose": False}
 
-    # Don't actually run the ensemble math -- patch score_ensemble in the sibling's module to
-    # return a dict that doesn't carry rrf.
+    # Don't actually run the ensemble math -- patch score_ensemble in the sibling's module to return a dict that doesn't carry rrf.
     import mlframe.training.core._phase_train_one_target_ensembling as _sib
 
     def _fake_score_ensemble_no_rrf(*args, **kwargs):
@@ -319,14 +302,12 @@ def test_w9e_f5_rrf_k_only_stamped_when_rrf_used():
 
 # Finding #6 -- weighted-median documents accurately + no broken weights= call path
 def test_w9e_f6_weighted_median_branch_does_not_lie_about_weights():
-    """The cross-member median in ``ensemble_probabilistic_predictions`` was claimed to use
-    ``np.quantile(..., weights=...)`` for the per-row weights but never passed the kwarg in either
-    branch. The fix removes the misleading try/except and documents that this anchor is
-    unweighted by design (the per-row weighting happens downstream in the gate).
+    """The cross-member median in ``ensemble_probabilistic_predictions`` was claimed to use ``np.quantile(..., weights=...)`` for the per-row weights but never passed
+    the kwarg in either branch. The fix removes the misleading try/except and documents that this anchor is unweighted by design (the per-row weighting happens
+    downstream in the gate).
 
     Sensor: the call must succeed with sample_weight supplied and produce identical output to
-    the unweighted call -- because the post-fix code does NOT apply weights to this median (the
-    anchor is per-member, not per-row).
+    the unweighted call -- because the post-fix code does NOT apply weights to this median (the anchor is per-member, not per-row).
     """
     from mlframe.models.ensembling.predict import ensemble_probabilistic_predictions
 
@@ -351,16 +332,14 @@ def test_w9e_f6_weighted_median_branch_does_not_lie_about_weights():
         sample_weight=sw,
         verbose=False,
     )
-    # The anchor median is the same; downstream arithm output is identical (sample_weight does
-    # not affect the cross-member arithmetic mean in this path).
+    # The anchor median is the same; downstream arithm output is identical (sample_weight does not affect the cross-member arithmetic mean in this path).
     np.testing.assert_allclose(out_unweighted, out_weighted)
 
 
 # Finding #7 -- group-aware median collapses per-group
 def test_w9e_f7_group_aware_median_collapses_per_group():
-    """When ``group_ids`` is supplied alongside ``sample_weight``, the gate should aggregate per
-    group (one effective sample per unique group) -- a dense group with 100 rows must NOT have
-    100x the influence on the per-member MAE that a singleton group has.
+    """When ``group_ids`` is supplied alongside ``sample_weight``, the gate should aggregate per group (one effective sample per unique group) -- a dense group with
+    100 rows must NOT have 100x the influence on the per-member MAE that a singleton group has.
     """
     # 3 members, 12 rows. Group 0 has 10 rows, group 1 has 1 row, group 2 has 1 row.
     n = 12
@@ -373,9 +352,8 @@ def test_w9e_f7_group_aware_median_collapses_per_group():
     m2[:10] += 5.0  # large shift on dense group only
     m3 = base + 0.001  # near-identical to m1
     sw = np.ones(n)
-    # Without grouping, m2 looks like a huge outlier (MAE-vs-median dominated by 10 rows).
-    # WITH grouping, the dense group collapses to ONE effective row -> m2's distance is
-    # roughly equal to m1/m3's variation.
+    # Without grouping, m2 looks like a huge outlier (MAE-vs-median dominated by 10 rows). WITH grouping, the dense group collapses to ONE effective row -> m2's
+    # distance is roughly equal to m1/m3's variation.
     _, _, stats_no_g = compute_member_quality_gate(
         [m1, m2, m3],
         max_mae_relative=2.5,
@@ -388,8 +366,7 @@ def test_w9e_f7_group_aware_median_collapses_per_group():
         sample_weight=sw,
         group_ids=group_ids,
     )
-    # The per-member MAE of m2 (index 1) should DROP markedly when group-collapsed,
-    # because the 10 outlier rows now count as ONE effective sample.
+    # The per-member MAE of m2 (index 1) should DROP markedly when group-collapsed, because the 10 outlier rows now count as ONE effective sample.
     mae_no_g = stats_no_g.get("per_member_mae")
     mae_with_g = stats_with_g.get("per_member_mae")
     assert mae_no_g is not None and mae_with_g is not None
@@ -398,9 +375,8 @@ def test_w9e_f7_group_aware_median_collapses_per_group():
 
 # Finding #8 -- uniformity check inspects oof_probs
 def test_w9e_f8_uniformity_mix_detector_inspects_oof_probs():
-    """A member with oof_probs populated (and val/test/train probs all None) must classify as a
-    classifier-like member, NOT a regressor. Pre-fix _has_probs missed oof_probs and put such
-    members in the regressor bucket -> false-positive uniform-suite acceptance.
+    """A member with oof_probs populated (and val/test/train probs all None) must classify as a classifier-like member, NOT a regressor. Pre-fix _has_probs missed
+    oof_probs and put such members in the regressor bucket -> false-positive uniform-suite acceptance.
     """
     # Member A: only oof_probs (classifier-like, post-fix recognises it).
     n = 10
@@ -431,8 +407,7 @@ def test_w9e_f8_uniformity_mix_detector_inspects_oof_probs():
         model_name=None,
         model=None,
     )
-    # Pre-fix: m_oof_only is classified as regressor (matching m_reg); no ValueError.
-    # Post-fix: m_oof_only is classifier; mixed-types ValueError fires.
+    # Pre-fix: m_oof_only is classified as regressor (matching m_reg); no ValueError. Post-fix: m_oof_only is classifier; mixed-types ValueError fires.
     with pytest.raises(ValueError) as exc_info:
         score_ensemble(
             models_and_predictions=[m_oof_only, m_reg],
@@ -446,13 +421,11 @@ def test_w9e_f8_uniformity_mix_detector_inspects_oof_probs():
 
 # Finding #9 -- multiclass diversity per-class Pearson average
 def test_w9e_f9_multiclass_diversity_per_class_correlation():
-    """For multiclass probs (K=3 classes, N=200 rows, 3 members), the diversity correlation
-    metric should compute per-class Pearson then average -- NOT flatten the (N, K) matrix into
-    one long vector and compute Pearson over the interleaved entries.
+    """For multiclass probs (K=3 classes, N=200 rows, 3 members), the diversity correlation metric should compute per-class Pearson then average -- NOT flatten the (N,
+    K) matrix into one long vector and compute Pearson over the interleaved entries.
 
-    Build two members whose per-class correlations are HIGH (~1.0 per class) but whose flattened
-    Pearson is corrupted by inter-class structure. Post-fix the high pair is detected; pre-fix
-    the flatten path's correlation would be lower and miss the pair.
+    Build two members whose per-class correlations are HIGH (~1.0 per class) but whose flattened Pearson is corrupted by inter-class structure. Post-fix the high
+    pair is detected; pre-fix the flatten path's correlation would be lower and miss the pair.
     """
     rng = np.random.default_rng(42)
     n = 200
@@ -493,9 +466,8 @@ def test_w9e_f9_multiclass_diversity_per_class_correlation():
             assert not ({p["m1"], p["m2"]} == {"m_a", "m_c"}), f"independent multiclass pair must not be flagged at threshold=0.95: {p}"
 
 
-# Default flip (2026-09-13): Conf Ensemble output was cluttering the default notebook -- ~6 flavor x 2
-# split = 12 log blocks + their charts per ensemble pass, on top of the raw ensemble metrics that already
-# print unconditionally. confidence_ensemble_quantile now defaults to 0.0 (disabled).
+# Default flip (2026-09-13): Conf Ensemble output was cluttering the default notebook -- ~6 flavor x 2 split = 12 log blocks + their charts per ensemble pass, on
+# top of the raw ensemble metrics that already print unconditionally. confidence_ensemble_quantile now defaults to 0.0 (disabled).
 class TestConfEnsembleDisabledByDefault:
     """The suite's own behavior-config default, and the actual score_ensemble gate it drives."""
 

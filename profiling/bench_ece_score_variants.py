@@ -1,7 +1,6 @@
 """Bench ECE score variants: numpy bincount vs numba serial vs numba parallel.
 
-iter309 (2026-05-26) follow-up to iter308: comparing alternative
-backends for ``_ece_score`` to pick the actually-fastest default.
+iter309 (2026-05-26) follow-up to iter308: comparing alternative backends for ``_ece_score`` to pick the actually-fastest default.
 Run: ``python profiling/bench_ece_score_variants.py``.
 """
 from __future__ import annotations
@@ -66,11 +65,9 @@ def _ece_numba(y: np.ndarray, p: np.ndarray, n_bins: int = 15) -> float:
 def _ece_numba_par(y: np.ndarray, p: np.ndarray, n_bins: int = 15) -> float:
     """Parallel reduction via per-thread bins, then sum."""
     n = p.size
-    # numba.prange-friendly: allocate per-bin counts; use manual reduction.
-    # Numba's reduction operator on numpy arrays inside prange is buggy across
-    # versions, so we materialise per-iter bin assignment then sequentially
-    # reduce. The forward scan (bin_id computation) is the dominant cost on
-    # large n and is the only part that is genuinely parallel.
+    # numba.prange-friendly: allocate per-bin counts; use manual reduction. Numba's reduction operator on numpy arrays inside prange is buggy across versions, so we
+    # materialise per-iter bin assignment then sequentially reduce. The forward scan (bin_id computation) is the dominant cost on large n and is the only part that is
+    # genuinely parallel.
     bin_ids = np.empty(n, dtype=np.int64)
     finite = np.empty(n, dtype=np.bool_)
     for i in prange(n):

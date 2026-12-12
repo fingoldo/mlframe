@@ -1,8 +1,6 @@
-"""Clean polynom-FE bench (no tqdm clutter) - diagnoses the "0 features"
-mystery from the previous backend bench.
+"""Clean polynom-FE bench (no tqdm clutter) - diagnoses the "0 features" mystery from the previous backend bench.
 
-Writes to stdout with NO progress bars; redirect to a file for clean
-single-shot results.
+Writes to stdout with NO progress bars; redirect to a file for clean single-shot results.
 """
 from __future__ import annotations
 
@@ -31,8 +29,7 @@ def _build_problem(n: int, seed: int = 42):
 def _run_mrmr(*, X, y, n_jobs, subsample_n, label) -> dict:
     from mlframe.feature_selection.filters.mrmr import MRMR
 
-    # Hygiene for valid cross-case comparison (see bench_polynom_fe_backends.py
-    # commit msg 2026-05-18 for the original "njit_par 135s" anomaly diagnosis):
+    # Hygiene for valid cross-case comparison (see bench_polynom_fe_backends.py commit msg 2026-05-18 for the original "njit_par 135s" anomaly diagnosis):
     # 1. clear fit cache so prior runs don't HIT
     # 2. random_seed=42 pins CMA-ES trajectory
     # 3. X.copy() prevents polynom-FE column-injection from leaking to next case
@@ -87,11 +84,8 @@ def main(n_rows: int = 1_000_000) -> int:
     print("[JIT warmup done]")
     print()
 
-    # subsample=200_000 matches the post-2026-05-18 MRMR default
-    # (``fe_smart_polynom_subsample_n``). At 100k a non-trivial fraction
-    # of CMA-ES trials lose the genuine hermite=1 feature -- raising the
-    # subsample to 200k recovered it. The 100k row stays for historical
-    # comparison; new runs should focus on the 200k case.
+    # subsample=200_000 matches the post-2026-05-18 MRMR default (``fe_smart_polynom_subsample_n``). At 100k a non-trivial fraction of CMA-ES trials lose the genuine
+    # hermite=1 feature -- raising the subsample to 200k recovered it. The 100k row stays for historical comparison; new runs should focus on the 200k case.
     cases = [
         ("subsample=0     n_jobs=1",                  0,        1, None),
         ("subsample=100k  n_jobs=4",                  100_000,  4, None),

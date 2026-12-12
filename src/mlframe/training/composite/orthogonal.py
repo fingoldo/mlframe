@@ -1,25 +1,20 @@
 """Double-ML / orthogonalized composite -- debias the base contribution under confounding.
 
-The plain residual composite (``CompositeTargetEstimator``) anchors a GBDT on a cheap
-base column and lets the inner learn the residual ``y - base``. That is unbiased ONLY
-when the base column is independent of the features ``X``. When the base is itself
-CORRELATED with some feature in ``X`` (a shared confounder), the inner re-absorbs the
-base-correlated signal: the decomposition then mis-attributes part of the base's true
-effect to ``X``, biasing the estimated base coefficient.
+The plain residual composite (``CompositeTargetEstimator``) anchors a GBDT on a cheap base column and lets the inner learn the residual ``y - base``. That is
+unbiased ONLY when the base column is independent of the features ``X``. When the base is itself CORRELATED with some feature in ``X`` (a shared confounder),
+the inner re-absorbs the base-correlated signal: the decomposition then mis-attributes part of the base's true effect to ``X``, biasing the estimated base
+coefficient.
 
-``OrthogonalizedCompositeEstimator`` removes this bias with the Neyman-orthogonal /
-partialling-out recipe (Frisch-Waugh-Lovell, a.k.a. double / debiased ML):
+``OrthogonalizedCompositeEstimator`` removes this bias with the Neyman-orthogonal / partialling-out recipe (Frisch-Waugh-Lovell, a.k.a. double / debiased ML):
 
     1. cross-fitted nuisance ``m_hat(X) = E[base | X\\base]``  (KFold, out-of-fold preds)
     2. cross-fitted nuisance ``g_hat(X) = E[y    | X\\base]``  (KFold, out-of-fold preds)
     3. residualize:  base_tilde = base - m_hat(X),  y_tilde = y - g_hat(X)
     4. theta_hat = <base_tilde, y_tilde> / <base_tilde, base_tilde>   (FWL/OLS on residuals)
-    5. the inner composite models what theta * base leaves over: the structure in X
-       that is ORTHOGONAL to the base direction, fit on (y - theta_hat * base).
+    5. the inner composite models what theta * base leaves over: the structure in X that is ORTHOGONAL to the base direction, fit on (y - theta_hat * base).
 
-Because the nuisance predictions are OUT-OF-FOLD, the residualized quantities carry no
-in-fold overfitting leakage; ``theta_hat`` is then a Neyman-orthogonal estimate of the
-base's partial (confounding-free) effect. At ``predict`` time:
+Because the nuisance predictions are OUT-OF-FOLD, the residualized quantities carry no in-fold overfitting leakage; ``theta_hat`` is then a Neyman-orthogonal
+estimate of the base's partial (confounding-free) effect. At ``predict`` time:
 
     y_hat(x) = theta_hat * base(x) + inner.predict(x)
 
@@ -28,12 +23,10 @@ Design choices mirror the other composite wrappers (``glm.py`` / ``classificatio
   estimators are passed by config, never captured as closures, so clone / pickle stay clean.
 - the base column is pulled with a NARROW one-column ndarray read (``_extract_base``),
   never a whole-frame ``to_pandas`` -- safe on 100+ GB frames (see CLAUDE.md).
-- KFold cross-fitting (default 5 folds); fold predictions are written back to their
-  out-of-fold rows so every row gets a leakage-free nuisance prediction.
+- KFold cross-fitting (default 5 folds); fold predictions are written back to their out-of-fold rows so every row gets a leakage-free nuisance prediction.
 
-Out of scope: non-Gaussian links (see ``CompositeGLMEstimator``) and classification
-residuals (see ``CompositeClassificationEstimator``). This estimator targets a
-continuous additive ``y`` where the base effect is (locally) linear.
+Out of scope: non-Gaussian links (see ``CompositeGLMEstimator``) and classification residuals (see ``CompositeClassificationEstimator``). This estimator targets
+a continuous additive ``y`` where the base effect is (locally) linear.
 """
 from __future__ import annotations
 
@@ -48,9 +41,8 @@ from sklearn.model_selection import KFold
 
 logger = logging.getLogger(__name__)
 
-# Floor on the residualized-base inner product denominator. When ``base`` is (nearly)
-# perfectly predictable from X, ``base_tilde`` collapses to ~0 and the FWL ratio becomes
-# ill-conditioned; we floor the denominator so theta stays finite rather than exploding.
+# Floor on the residualized-base inner product denominator. When ``base`` is (nearly) perfectly predictable from X, ``base_tilde`` collapses to ~0 and the FWL
+# ratio becomes ill-conditioned; we floor the denominator so theta stays finite rather than exploding.
 _DENOM_FLOOR = 1e-12
 
 
@@ -83,9 +75,8 @@ def _extract_base(X: Any, base_column: str) -> np.ndarray:
 def _drop_base_column(X: Any, base_column: str) -> Any:
     """Return X without the base column (view / lazy drop, no full-frame copy).
 
-    The inner composite must NOT see the raw base column as a feature -- otherwise it
-    re-learns the base effect we just orthogonalized out. polars ``drop`` and pandas
-    ``drop`` both return a new lightweight frame sharing the underlying column buffers.
+    The inner composite must NOT see the raw base column as a feature -- otherwise it re-learns the base effect we just orthogonalized out. polars ``drop`` and
+    pandas ``drop`` both return a new lightweight frame sharing the underlying column buffers.
     """
     if _is_polars_df(X):
         return X.drop(base_column) if base_column in X.columns else X
@@ -97,9 +88,8 @@ def _drop_base_column(X: Any, base_column: str) -> Any:
 def _cross_fitted_oof(estimator: Any, X: Any, target: np.ndarray, kf: KFold, sample_weight: Optional[np.ndarray] = None) -> np.ndarray:
     """Out-of-fold predictions of ``E[target | X]`` via KFold cross-fitting.
 
-    For each fold the nuisance model is fit on the OTHER folds and predicts the held-out
-    fold, so no row's prediction was informed by that same row -- the residual built from
-    these predictions is leakage-free (the Neyman-orthogonality requirement).
+    For each fold the nuisance model is fit on the OTHER folds and predicts the held-out fold, so no row's prediction was informed by that same row -- the residual
+    built from these predictions is leakage-free (the Neyman-orthogonality requirement).
     """
     n = target.shape[0]
     oof = np.full(n, np.nan, dtype=np.float64)
@@ -122,9 +112,8 @@ class OrthogonalizedCompositeEstimator(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     base_column : str
-        Name of the base column inside ``X``. Pulled with a narrow one-column read; it is
-        also dropped from the feature matrix the inner sees, so the inner cannot re-absorb
-        the base effect.
+        Name of the base column inside ``X``. Pulled with a narrow one-column read; it is also dropped from the feature matrix the inner sees, so the inner cannot
+        re-absorb the base effect.
     inner_estimator : sklearn regressor
         Models the residual structure ``y - theta_hat * base`` on the (base-dropped) X.
     base_nuisance_estimator : sklearn regressor, optional
@@ -142,8 +131,7 @@ class OrthogonalizedCompositeEstimator(RegressorMixin, BaseEstimator):
     base_coef_ : float
         Neyman-orthogonal estimate of the base's partial effect (theta_hat).
     naive_base_coef_ : float
-        Plain OLS base coefficient on the RAW (un-residualized) base/y -- kept so callers
-        can see the confounding bias the orthogonalization removed.
+        Plain OLS base coefficient on the RAW (un-residualized) base/y -- kept so callers can see the confounding bias the orthogonalization removed.
     inner_ : fitted inner estimator.
     """
 
@@ -236,8 +224,7 @@ class OrthogonalizedCompositeEstimator(RegressorMixin, BaseEstimator):
         # Naive comparison: plain OLS slope on the RAW base (the biased baseline).
         self.naive_base_coef_ = self._ols_coef(base, y_arr, sample_weight=w)
 
-        # Inner models the remainder on the base-dropped features. The base coefficient is
-        # frozen at theta_hat, so the inner only learns the orthogonal structure in X.
+        # Inner models the remainder on the base-dropped features. The base coefficient is frozen at theta_hat, so the inner only learns the orthogonal structure in X.
         X_inner = _drop_base_column(X, self.base_column)
         residual = y_arr - self.base_coef_ * base
         self.inner_ = clone(self.inner_estimator)

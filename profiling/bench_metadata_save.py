@@ -134,9 +134,8 @@ def time_reader(name: str, load_fn: Callable[[io.BufferedReader], object], blob:
 
 
 def build_numpy_heavy_metadata(n_rows: int = 50000, n_cols: int = 200) -> dict:
-    """Numpy-heavy variant: large quantile arrays per feature + a few
-    fitted IsolationForests carrying internal numpy state. Models the
-    pathological case where joblib's numpy fast-path could pay off.
+    """Numpy-heavy variant: large quantile arrays per feature + a few fitted IsolationForests carrying internal numpy state. Models the pathological case where
+    joblib's numpy fast-path could pay off.
     """
     base = build_synthetic_metadata(n_rows, n_cols)
     rng = np.random.default_rng(1)
@@ -179,8 +178,7 @@ def run_one(metadata: dict) -> int:
 
     try:
         import zstandard as zstd
-        # zstd's ``stream_writer`` closes the wrapped stream on __exit__,
-        # which breaks our ``buf.getvalue()`` accounting. Use one-shot
+        # zstd's ``stream_writer`` closes the wrapped stream on __exit__, which breaks our ``buf.getvalue()`` accounting. Use one-shot
         # ``ZstdCompressor.compress(pickled)`` to keep the BytesIO open.
         def pickle_proto5_zstd(o, f, level=3):
             cctx = zstd.ZstdCompressor(level=level)
@@ -210,7 +208,7 @@ def run_one(metadata: dict) -> int:
 
             def load_zstd(f):
                 dctx = zstd.ZstdDecompressor()
-                return pickle.loads(dctx.decompress(f.read()))
+                return pickle.loads(dctx.decompress(f.read()))  # nosec B301  # deserialize-ok: reads back the blob this benchmark pickled above, no external input
             time_reader(f"pickle.load proto=5 + zstd L{level}", load_zstd, blob_zstd)
 
     print("\n=== SUMMARY ===")

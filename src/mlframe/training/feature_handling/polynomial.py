@@ -5,14 +5,11 @@ Exposed via ``PreprocessingBackendConfig.polynomial_degree``; default ``None`` (
 
 sklearn-only fallback: the constructor accepts ``prefer_polarsds`` and builds a
 :class:`~mlframe.training.feature_handling.polars_capability.PolarsNativeDispatcher`, but
-``fit``/``transform`` below always use :class:`sklearn.preprocessing.PolynomialFeatures` -- the
-polars-ds ``Blueprint.polynomial_features`` dispatch path is not yet wired in (unlike
-``prefer_polarsds``'s constructor-level acceptance suggests). ``prefer_polarsds`` is currently a no-op.
+``fit``/``transform`` below always use :class:`sklearn.preprocessing.PolynomialFeatures` -- the polars-ds ``Blueprint.polynomial_features`` dispatch path is not
+yet wired in (unlike ``prefer_polarsds``'s constructor-level acceptance suggests). ``prefer_polarsds`` is currently a no-op.
 
-Memory safety: a degree-2 polynomial of 100 numeric features yields
-~5050 cols (n*(n+1)/2 + n + 1). The wrapper logs an INFO line at fit
-with the projected output size so the user can spot a mistake before
-it OOMs the cache layer.
+Memory safety: a degree-2 polynomial of 100 numeric features yields ~5050 cols (n*(n+1)/2 + n + 1). The wrapper logs an INFO line at fit with the projected
+output size so the user can spot a mistake before it OOMs the cache layer.
 """
 
 from __future__ import annotations
@@ -28,9 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 def _projected_output_cols(n_in: int, degree: int, interaction_only: bool) -> int:
-    """Combinatorial size estimate. ``interaction_only`` excludes
-    pure-power terms (x^2, x^3) and keeps only cross-terms.
-    """
+    """Combinatorial size estimate. ``interaction_only`` excludes pure-power terms (x^2, x^3) and keeps only cross-terms."""
     from math import comb
     if degree < 1:
         return n_in
@@ -42,11 +37,9 @@ def _projected_output_cols(n_in: int, degree: int, interaction_only: bool) -> in
 
 
 class PolynomialFeatureExpander:
-    """Per-numeric-block polynomial expansion. Stateful: ``fit()`` on
-    the train slice, ``transform()`` on any frame with matching schema.
+    """Per-numeric-block polynomial expansion. Stateful: ``fit()`` on the train slice, ``transform()`` on any frame with matching schema.
 
-    Interface mirrors sklearn so a downstream consumer can swap in
-    ``sklearn.preprocessing.PolynomialFeatures`` directly.
+    Interface mirrors sklearn so a downstream consumer can swap in ``sklearn.preprocessing.PolynomialFeatures`` directly.
     """
 
     def __init__(
@@ -63,17 +56,15 @@ class PolynomialFeatureExpander:
         self.degree = degree
         self.interaction_only = interaction_only
         self.include_bias = include_bias
-        # prefer_polarsds is accepted (kept for API compat / future use) but currently a no-op -- see the
-        # module docstring. Not constructing a PolarsNativeDispatcher here since it would never be
-        # consulted (a real capability-detection call for nothing).
+        # prefer_polarsds is accepted (kept for API compat / future use) but currently a no-op -- see the module docstring. Not constructing a PolarsNativeDispatcher here
+        # since it would never be consulted (a real capability-detection call for nothing).
         self.prefer_polarsds = prefer_polarsds
         self._impl: Optional[Any] = None
         self._n_features_in: Optional[int] = None
         self._fitted: bool = False
         self._feature_names: Optional[List[str]] = None
-        # Cap on the projected column count. ``None`` / ``0`` disables the auto-tune (legacy behaviour);
-        # otherwise ``fit`` adjusts ``interaction_only``, then ``degree``, then skips the expansion entirely
-        # to stay under the cap. Wired from ``PreprocessingBackendConfig.polynomial_max_features``.
+        # Cap on the projected column count. ``None`` / ``0`` disables the auto-tune (legacy behaviour); otherwise ``fit`` adjusts ``interaction_only``, then ``degree``,
+        # then skips the expansion entirely to stay under the cap. Wired from ``PreprocessingBackendConfig.polynomial_max_features``.
         self.max_features_out = max_features_out
         # Set to True by ``fit`` when the cap forces a complete skip (no impl built). ``transform`` then
         # returns the input unchanged so the downstream pipeline can no-op safely.
@@ -86,10 +77,9 @@ class PolynomialFeatureExpander:
     # ------------------------------------------------------------------
 
     def fit(self, X: Any, feature_names: Optional[List[str]] = None) -> PolynomialFeatureExpander:
-        """Fit on a numeric ndarray-like (n_samples, n_features). When ``max_features_out`` is set, the
-        expansion config (interaction_only, degree) is auto-tuned downward until ``projected <= cap``;
-        if the unary case (degree=1) still exceeds the cap, the whole step is skipped and ``transform``
-        returns input untouched. Each tuning step is WARN-logged. Never raises on cap exceedance."""
+        """Fit on a numeric ndarray-like (n_samples, n_features). When ``max_features_out`` is set, the expansion config (interaction_only, degree) is auto-tuned downward
+        until ``projected <= cap``; if the unary case (degree=1) still exceeds the cap, the whole step is skipped and ``transform`` returns input untouched. Each tuning
+        step is WARN-logged. Never raises on cap exceedance."""
         X_np = np.asarray(X, dtype=np.float32)
         if not np.isfinite(X_np).all():
             # sklearn's PolynomialFeatures rejects NaN/inf with an opaque message; refuse here with the fix (39-F37).
@@ -188,10 +178,8 @@ class PolynomialFeatureExpander:
         """Apply the fitted expansion to ``X``, or return it unchanged (cast to float32) when ``fit`` skipped
         the expansion entirely because even degree=1 exceeded ``max_features_out``."""
         if not self._fitted:
-            # sklearn convention is
-            # NotFittedError. Pipeline / cross-val machinery catches
-            # NotFittedError, not RuntimeError; pre-fix unfitted-state
-            # failures leaked past expected handlers.
+            # sklearn convention is NotFittedError. Pipeline / cross-val machinery catches NotFittedError, not RuntimeError; pre-fix unfitted-state failures leaked past
+            # expected handlers.
             from sklearn.exceptions import NotFittedError
             raise NotFittedError("PolynomialFeatureExpander not fitted -- call .fit() first")
         X_np = np.asarray(X, dtype=np.float32)

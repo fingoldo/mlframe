@@ -1,8 +1,7 @@
 """Constants and array helpers shared by ``error_analysis`` and its carved-out sibling modules.
 
-These live here rather than in either module so both import ONE definition. A second copy of the overlay bin
-count or the drift z-quantile would drift silently, and the two modules would then disagree about the same
-chart's binning -- the exact failure the renderer clusters' duplicated constants produced.
+These live here rather than in either module so both import ONE definition. A second copy of the overlay bin count or the drift z-quantile would drift silently,
+and the two modules would then disagree about the same chart's binning -- the exact failure the renderer clusters' duplicated constants produced.
 """
 
 from __future__ import annotations
@@ -13,8 +12,7 @@ import numpy as np
 
 from mlframe.reporting.charts._categorical_codes import ordinal_codes
 
-# Histogram resolution for per-feature / target overlays; above ~60 the density curves turn into noisy combs
-# at the row counts this subsystem sees.
+# Histogram resolution for per-feature / target overlays; above ~60 the density curves turn into noisy combs at the row counts this subsystem sees.
 DEFAULT_OVERLAY_BINS: int = 40
 # Two-sided 95% normal quantile, used to size the target-drift bar from each split's own sampling error.
 _DRIFT_Z: float = 1.96
@@ -64,10 +62,9 @@ def _resolve_feature_names(X: Any, feature_names: Optional[Sequence[str]]) -> Li
 def _pull_columns_at_rows(X: Any, col_indices: Sequence[int], row_idx: np.ndarray) -> Dict[int, np.ndarray]:
     """Densify ONLY ``col_indices`` at ``row_idx`` -- bit-identical to ``_resolve_feature_matrix(X)[row_idx][:, j]``.
 
-    Returns ``{col_index -> float64 values at row_idx}``. Non-numeric frame columns are label-encoded over the FULL
-    column (``np.unique`` codes) exactly as :func:`_resolve_feature_matrix` does, then indexed -- so the codes match
-    the full-matrix path. Avoids building+discarding the whole dense matrix when only a few columns at a few rows
-    are needed.
+    Returns ``{col_index -> float64 values at row_idx}``. Non-numeric frame columns are label-encoded over the FULL column (``np.unique`` codes) exactly as
+    :func:`_resolve_feature_matrix` does, then indexed -- so the codes match the full-matrix path. Avoids building+discarding the whole dense matrix when only a few
+    columns at a few rows are needed.
     """
     out: Dict[int, np.ndarray] = {}
     if _is_frame(X):
@@ -76,11 +73,9 @@ def _pull_columns_at_rows(X: Any, col_indices: Sequence[int], row_idx: np.ndarra
             col = X[cols[j]]
             arr = col.to_numpy() if hasattr(col, "to_numpy") else np.asarray(col)
             if arr.dtype.kind in "OUS" or arr.dtype.kind == "b":
-                # An object column holding non-scalar elements (e.g. a list-valued embedding column) can't be
-                # stringified by ``astype(str)`` -- numpy raises "setting an array element with a sequence"
-                # trying to broadcast the list into a fixed-width string array. Mirror _resolve_feature_matrix's
-                # embedding-column handling: substitute NaN rather than crash (a single embedding vector isn't
-                # a meaningful scalar table cell anyway).
+                # An object column holding non-scalar elements (e.g. a list-valued embedding column) can't be stringified by ``astype(str)`` -- numpy raises "setting an array
+                # element with a sequence" trying to broadcast the list into a fixed-width string array. Mirror _resolve_feature_matrix's embedding-column handling: substitute
+                # NaN rather than crash (a single embedding vector isn't a meaningful scalar table cell anyway).
                 codes = ordinal_codes(arr)
                 if codes is None:
                     out[j] = np.full(len(row_idx), np.nan, dtype=np.float64)

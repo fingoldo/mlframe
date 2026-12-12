@@ -1,9 +1,8 @@
 """One Ridge factorisation per (feature matrix, fold, thread), reused by every spec the tiny CV scores on it.
 
-The ``"linear"`` screening family is ``SimpleImputer(mean) + Ridge(alpha=1)``, refit for every spec although only the
-target differs: each fit re-imputes the fold and re-factorises the same ``X^T X + alpha I``. Ridge with an intercept is
-a closed form on centred data, so the fold's column means and the Cholesky factor of its regularised Gram matrix are
-computed once and each spec is one right-hand side: 32 targets on 13.3k x 60 took 83 ms against 1836 ms per-spec.
+The ``"linear"`` screening family is ``SimpleImputer(mean) + Ridge(alpha=1)``, refit for every spec although only the target differs: each fit re-imputes the
+fold and re-factorises the same ``X^T X + alpha I``. Ridge with an intercept is a closed form on centred data, so the fold's column means and the Cholesky
+factor of its regularised Gram matrix are computed once and each spec is one right-hand side: 32 targets on 13.3k x 60 took 83 ms against 1836 ms per-spec.
 
 The solve runs in float64. The sklearn path inherits the matrix dtype, which is float32 for the screening block, so its
 predictions carry float32 rounding (max abs 1.9e-5 against this path on the same data); against a float64 sklearn fit

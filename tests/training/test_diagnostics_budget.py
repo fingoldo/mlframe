@@ -1,9 +1,8 @@
 """The post-fit diagnostics block needs ONE budget, not a cap on a single arbitrary member.
 
-A production run skipped the interaction-strength surface because its own 20-second projection exceeded its own
-20-second cap, then spent six and a half minutes on the diagnostics that had no cap at all -- longer than the
-4m53s model fit the report was describing. A limit that binds on one member of a group and nothing else does
-not limit the group; it picks a victim.
+A production run skipped the interaction-strength surface because its own 20-second projection exceeded its own 20-second cap, then spent six and a half minutes
+on the diagnostics that had no cap at all -- longer than the 4m53s model fit the report was describing. A limit that binds on one member of a group and nothing
+else does not limit the group; it picks a victim.
 """
 
 from __future__ import annotations
@@ -146,10 +145,9 @@ class TestTheConfigKnob:
 class TestHeavyDiagnosticsScope:
     """Redrawing SHAP and PDP for five aggregations of the same two members describes one model five times.
 
-    The production run did exactly that: five ensemble flavours of two members correlated at 0.996, every one
-    returning the same test AUC and Brier to two decimals. Scoping the model-explanation diagnostics to the
-    primary model is a change of SCOPE; the metric and calibration panels, which exist to compare members,
-    still render for all of them.
+    The production run did exactly that: five ensemble flavours of two members correlated at 0.996, every one returning the same test AUC and Brier to two decimals.
+    Scoping the model-explanation diagnostics to the primary model is a change of SCOPE; the metric and calibration panels, which exist to compare members, still
+    render for all of them.
     """
 
     def _budget(self, mode: str, is_primary: bool):

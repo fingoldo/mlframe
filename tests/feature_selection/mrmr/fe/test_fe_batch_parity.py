@@ -133,8 +133,7 @@ def test_cpu_batcher_matches_gpu_batcher(fixture):
 def test_gpu_f32_batch_is_selection_equivalent_to_f64(fixture):
     """The opt-in f32 GPU batch path (MLFRAME_FE_VRAM_F32) is ~2.2x faster but only SELECTION-EQUIVALENT to
     f64 (not 1e-9): the MI values drift ~5e-6 from f32 order statistics, but the RANKING is preserved, so
-    the same features are selected. Pin rank-equivalence (Spearman 1.0, identical argmax + top-K), NOT a
-    tight value tolerance."""
+    the same features are selected. Pin rank-equivalence (Spearman 1.0, identical argmax + top-K), NOT a tight value tolerance."""
     import cupy as cp
     from scipy.stats import spearmanr
     from mlframe.feature_selection.filters._fe_gpu_batch import gpu_fe_batch_mi

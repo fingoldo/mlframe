@@ -2,20 +2,14 @@
 
 Verifies that ``MRMR.fit`` + ``MRMR.transform`` correctly:
 
-1. Build ``EngineeredRecipe`` objects when ``fe_max_steps > 1`` and an
-   engineered feature ends up in the final selection.
-2. Replay each surviving recipe on test data, returning the engineered
-   columns alongside the base-feature columns in ``transform()``
-   output.
-3. Surface engineered names via ``get_feature_names_out()`` after the
-   base names.
-4. Round-trip cleanly through pickle (legacy pickles without
-   ``_engineered_recipes_`` resurface with an empty list, mirroring
-   the legacy "no replay" behaviour bit-exact).
+1. Build ``EngineeredRecipe`` objects when ``fe_max_steps > 1`` and an engineered feature ends up in the final selection.
+2. Replay each surviving recipe on test data, returning the engineered columns alongside the base-feature columns in ``transform()`` output.
+3. Surface engineered names via ``get_feature_names_out()`` after the base names.
+4. Round-trip cleanly through pickle (legacy pickles without ``_engineered_recipes_`` resurface with an empty list, mirroring the legacy "no replay" behaviour
+   bit-exact).
 
-Tests are kept fast (n<=300, low permutation budget) so they fit the
-``pytest -k "fast"`` profile envisaged in the cat-FE plan; multi-second
-heavy fixtures live in ``test_mrmr_feature_engineering.py``.
+Tests are kept fast (n<=300, low permutation budget) so they fit the ``pytest -k "fast"`` profile envisaged in the cat-FE plan; multi-second heavy fixtures live
+in ``test_mrmr_feature_engineering.py``.
 """
 
 from __future__ import annotations
@@ -33,8 +27,7 @@ from mlframe.feature_selection.filters.engineered_recipes import EngineeredRecip
 
 @pytest.fixture
 def multiplicative_synergy_train_test():
-    """y = a * b + small_noise; same generative process for train and
-    test, but different rng seeds so the rows are disjoint."""
+    """y = a * b + small_noise; same generative process for train and test, but different rng seeds so the rows are disjoint."""
     rng = np.random.default_rng(42)
     n_train, n_test = 200, 80
     a_tr = rng.uniform(-3, 3, n_train).astype(np.float32)
@@ -62,15 +55,11 @@ def multiplicative_synergy_train_test():
 
 
 class TestPickleBC:
-    """A pickle from the pre-PR-1 era has no ``_engineered_recipes_``
-    attribute. ``__setstate__`` injects an empty list as the default,
-    so legacy unpickle + transform behaves identically to the old
-    "engineered cols dropped" path."""
+    """A pickle from the pre-PR-1 era has no ``_engineered_recipes_`` attribute. ``__setstate__`` injects an empty list as the default, so legacy unpickle + transform
+    behaves identically to the old "engineered cols dropped" path."""
 
     def test_legacy_pickle_without_recipes_field_loads(self):
-        # Fit a fresh MRMR, then mutate its dict to simulate an older
-        # pickle that lacked the recipe field. Round-trip and verify
-        # the default kicks in.
+        # Fit a fresh MRMR, then mutate its dict to simulate an older pickle that lacked the recipe field. Round-trip and verify the default kicks in.
         """Legacy pickle without recipes field loads."""
         mrmr = MRMR(
             full_npermutations=2,
@@ -107,9 +96,7 @@ class TestPickleBC:
 
 
 class TestRecipeBuilding:
-    """When ``fe_max_steps > 1`` and an engineered name ends up in the
-    selected set, a corresponding ``EngineeredRecipe`` lands in
-    ``self._engineered_recipes_``."""
+    """When ``fe_max_steps > 1`` and an engineered name ends up in the selected set, a corresponding ``EngineeredRecipe`` lands in ``self._engineered_recipes_``."""
 
     @pytest.mark.slow
     def test_fe_max_steps_2_records_recipe_for_selected_engineered(self, multiplicative_synergy_train_test):
@@ -130,16 +117,12 @@ class TestRecipeBuilding:
             warnings.simplefilter("ignore")
             mrmr.fit(df_tr, y_tr)
 
-        # The recipe list is type-correct (every entry is a recipe with
-        # name/kind/src_names) regardless of whether the synergy was
-        # actually found in this small fixture -- some FE runs converge
-        # without picking the engineered col.
+        # The recipe list is type-correct (every entry is a recipe with name/kind/src_names) regardless of whether the synergy was actually found in this small fixture --
+        # some FE runs converge without picking the engineered col.
         recipes = mrmr._engineered_recipes_
         assert isinstance(recipes, list)
-        # The FE engine emits a growing vocabulary of recipe kinds (unary_binary,
-        # orth_pair_cross, hermite_pair, ...); whichever wins the synergy search is
-        # legitimate. Pin the structural contract -- a recognised kind, >=1 source,
-        # every source a real input column -- not one specific kind.
+        # The FE engine emits a growing vocabulary of recipe kinds (unary_binary, orth_pair_cross, hermite_pair, ...); whichever wins the synergy search is legitimate.
+        # Pin the structural contract -- a recognised kind, >=1 source, every source a real input column -- not one specific kind.
         from typing import get_args, get_type_hints
 
         _valid_kinds = set(get_args(get_type_hints(EngineeredRecipe)["kind"]))
@@ -154,22 +137,13 @@ class TestRecipeBuilding:
     def test_fe_step_appends_nbins_via_concat_not_elementwise_add(self, multiplicative_synergy_train_test):
         """Regression sensor for 2026-05-11 nbins concatenation bug.
 
-        At ``mrmr.py:1286`` the FE step previously did
-        ``nbins = nbins + new_nbins``. ``nbins`` is a numpy ndarray
-        returned by ``categorize_dataset``; ``+`` does element-wise
-        addition (or shape-mismatch broadcast error), NOT
-        concatenation. After the FE step ``data.shape[1]`` and
-        ``len(nbins)`` desynchronised and the next
-        ``screen_predictors`` call tripped its
-        ``targets_data.shape[1] == len(targets_nbins)`` assertion.
+        At ``mrmr.py:1286`` the FE step previously did ``nbins = nbins + new_nbins``. ``nbins`` is a numpy ndarray returned by ``categorize_dataset``; ``+`` does
+        element-wise addition (or shape-mismatch broadcast error), NOT concatenation. After the FE step ``data.shape[1]`` and ``len(nbins)`` desynchronised and the next
+        ``screen_predictors`` call tripped its ``targets_data.shape[1] == len(targets_nbins)`` assertion.
 
-        Reuses ``multiplicative_synergy_train_test`` (same a*b
-        synergy fixture) because that data reliably triggers the FE
-        step to append engineered columns -- which is the only path
-        that exercises the buggy ``nbins + new_nbins`` line.
-        Verified that the test FAILS on pre-fix code (mid-fit
-        AssertionError at screen.py:314) and PASSES on post-fix
-        code (clean fit).
+        Reuses ``multiplicative_synergy_train_test`` (same a*b synergy fixture) because that data reliably triggers the FE step to append engineered columns -- which is
+        the only path that exercises the buggy ``nbins + new_nbins`` line. Verified that the test FAILS on pre-fix code (mid-fit AssertionError at screen.py:314) and
+        PASSES on post-fix code (clean fit).
         """
         df_tr, y_tr, _df_te, _y_te = multiplicative_synergy_train_test
         mrmr = MRMR(
@@ -186,21 +160,17 @@ class TestRecipeBuilding:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             mrmr.fit(df_tr, y_tr)
-        # Pre-fix: the inner ``screen_predictors`` call after the FE
-        # step raised AssertionError mid-fit. Post-fix: ``fit``
-        # completes; reaching these asserts at all is the regression
-        # signal.
+        # Pre-fix: the inner ``screen_predictors`` call after the FE step raised AssertionError mid-fit. Post-fix: ``fit`` completes; reaching these asserts at all is the
+        # regression signal.
         assert mrmr.support_ is not None
-        # And the recipes list is well-formed (downstream consumers
-        # iterate over it via .kind / .src_names).
+        # And the recipes list is well-formed (downstream consumers iterate over it via .kind / .src_names).
         assert len(mrmr._engineered_recipes_) > 0
         for r in mrmr._engineered_recipes_:
             assert isinstance(r, EngineeredRecipe)
 
     def test_fe_max_steps_1_records_no_recipes(self):
-        """At the ``fe_max_steps=1`` default no engineered cols are
-        added back to ``data`` (they're computed but never re-screened),
-        so no recipes survive into ``self._engineered_recipes_``."""
+        """At the ``fe_max_steps=1`` default no engineered cols are added back to ``data`` (they're computed but never re-screened), so no recipes survive into
+        ``self._engineered_recipes_``."""
         rng = np.random.default_rng(0)
         df = pd.DataFrame(
             {
@@ -228,14 +198,10 @@ class TestRecipeBuilding:
 
 
 class TestTransformOnTestData:
-    """When the FE step produces engineered features that survive
-    selection, ``transform(X_test)`` must recompute them on test data
-    and append them to the output."""
+    """When the FE step produces engineered features that survive selection, ``transform(X_test)`` must recompute them on test data and append them to the output."""
 
     def test_transform_with_no_recipes_matches_legacy_shape(self):
-        """Default MRMR (``fe_max_steps=1``) records no recipes, so
-        transform output is base-features-only -- identical to the
-        pre-PR-1 path."""
+        """Default MRMR (``fe_max_steps=1``) records no recipes, so transform output is base-features-only -- identical to the pre-PR-1 path."""
         rng = np.random.default_rng(1)
         df = pd.DataFrame(
             {
@@ -264,9 +230,8 @@ class TestTransformOnTestData:
 
     def test_get_feature_names_out_appends_engineered_names(self):
         """When recipes exist, ``get_feature_names_out`` is base + engineered."""
-        # We can't easily force an MRMR fit to emit recipes on a tiny
-        # synthetic, so we directly seed the attribute -- the contract
-        # under test is the name-emission, not the fit path.
+        # We can't easily force an MRMR fit to emit recipes on a tiny synthetic, so we directly seed the attribute -- the contract under test is the name-emission, not
+        # the fit path.
         rng = np.random.default_rng(0)
         df = pd.DataFrame({"a": rng.uniform(0, 1, 50), "b": rng.uniform(0, 1, 50)})
         y = pd.Series((rng.normal(size=50) > 0).astype(int))
@@ -306,9 +271,7 @@ class TestTransformOnTestData:
         assert names[-1] == "mul(identity(a),identity(b))", "Engineered names must appear AFTER base names (transform-output order)"
 
     def test_transform_replays_engineered_recipe_on_disjoint_test_set(self, multiplicative_synergy_train_test):
-        """fit(train), then transform(test). Engineered col values on
-        test data must equal the formula evaluated on test data --
-        there's no leakage of fit-time values."""
+        """fit(train), then transform(test). Engineered col values on test data must equal the formula evaluated on test data -- there's no leakage of fit-time values."""
         df_tr, y_tr, df_te, _y_te = multiplicative_synergy_train_test
 
         mrmr = MRMR(
@@ -322,9 +285,7 @@ class TestTransformOnTestData:
             warnings.simplefilter("ignore")
             mrmr.fit(df_tr, y_tr)
 
-        # Inject a recipe representing ``mul(a, b)`` to bypass the FE
-        # convergence sensitivity on tiny fixtures. The transform
-        # contract is what we want to test here.
+        # Inject a recipe representing ``mul(a, b)`` to bypass the FE convergence sensitivity on tiny fixtures. The transform contract is what we want to test here.
         from mlframe.feature_selection.filters.engineered_recipes import (
             build_unary_binary_recipe,
         )
@@ -345,8 +306,7 @@ class TestTransformOnTestData:
         mrmr._engineered_recipes_ = [recipe]
 
         out = mrmr.transform(df_te)
-        # Engineered col is the LAST col in transform output.
-        # Pandas DataFrame -> verify by name.
+        # Engineered col is the LAST col in transform output. Pandas DataFrame -> verify by name.
         assert isinstance(out, pd.DataFrame)
         assert "mul(identity(a),identity(b))" in out.columns
         np.testing.assert_allclose(
@@ -356,8 +316,7 @@ class TestTransformOnTestData:
         )
 
     def test_transform_with_only_engineered_no_base_features(self):
-        """Edge case: ``support_`` is empty but recipes exist.
-        Transform should return only the engineered cols."""
+        """Edge case: ``support_`` is empty but recipes exist. Transform should return only the engineered cols."""
         rng = np.random.default_rng(0)
         df = pd.DataFrame({"a": rng.uniform(0, 1, 50), "b": rng.uniform(0, 1, 50)})
         y = pd.Series((rng.normal(size=50) > 0).astype(int))

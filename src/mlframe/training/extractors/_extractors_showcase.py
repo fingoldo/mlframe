@@ -1,8 +1,6 @@
 """``showcase_features_and_targets`` carved out of ``mlframe.training.extractors``.
 
-Re-imported at the parent module's bottom so historical
-``from mlframe.training.extractors import showcase_features_and_targets`` import
-sites keep working.
+Re-imported at the parent module's bottom so historical ``from mlframe.training.extractors import showcase_features_and_targets`` import sites keep working.
 """
 from __future__ import annotations
 
@@ -81,9 +79,8 @@ def _histogram_plot_data(target, max_hist_samples, random_seed):
     if len(target) > max_hist_samples:
         if isinstance(target, (pl.Series, pd.Series)):
             sample_idx = _hist_rng.choice(len(target), max_hist_samples, replace=False)
-            # polars Series ``target[sample_idx]`` with a numpy integer array works
-            # (polars treats it as ``.gather(sample_idx)``); pandas Series uses ``.iloc`` for
-            # positional indexing to avoid the FutureWarning on label-vs-position dispatch.
+            # polars Series ``target[sample_idx]`` with a numpy integer array works (polars treats it as ``.gather(sample_idx)``); pandas Series uses ``.iloc`` for positional
+            # indexing to avoid the FutureWarning on label-vs-position dispatch.
             sample = target.iloc[sample_idx].values if isinstance(target, pd.Series) else target[sample_idx].to_numpy()
         else:
             sample_idx = _hist_rng.choice(len(target), max_hist_samples, replace=False)
@@ -136,15 +133,13 @@ def _showcase_target_distributions(target_by_type, in_jupyter, random_seed, max_
                 plt.xlabel("Value")
                 plt.ylabel("Frequency")
 
-                # Show only on an interactive backend, then always close so the per-target
-                # histograms do not accumulate toward the "More than 20 figures" warning.
+                # Show only on an interactive backend, then always close so the per-target histograms do not accumulate toward the "More than 20 figures" warning.
                 from mlframe.metrics.calibration.shared import close_unless_interactive as _close_unless_interactive, show_plots_unless_agg as _show_plots_unless_agg
                 _hist_shown = _show_plots_unless_agg()
                 _close_unless_interactive(_hist_fig, was_shown=_hist_shown)
 
-                # unknown target type (LazyFrame / torch tensor / list)
-                # left desc_data undefined, causing NameError on the display below. Skip
-                # gracefully instead -- this is a display-only diagnostic path.
+                # unknown target type (LazyFrame / torch tensor / list) left desc_data undefined, causing NameError on the display below. Skip gracefully instead -- this is a
+                # display-only diagnostic path.
                 desc_data = None
                 if isinstance(target, (pl.Series, pd.Series)):
                     desc_data = target.describe()

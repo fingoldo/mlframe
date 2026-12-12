@@ -1,9 +1,8 @@
 """Meta-test: code that swaps ``sys.stdout``/``sys.stderr`` restores them only while its own stream is still installed.
 
-The check is the shared py-ci-shared gate ``standard_stream_restore`` (see its module docstring for the failure it
-prevents). The runtime half lives in ``tests/conftest.py``: ``_restore_closed_standard_streams`` fails the test that
-leaves a stream replaced, and resets a stream an earlier test left closed so one leak cannot error every later test on
-the worker.
+The check is the shared py-ci-shared gate ``standard_stream_restore`` (see its module docstring for the failure it prevents). The runtime half lives in
+``tests/conftest.py``: ``_restore_closed_standard_streams`` fails the test that leaves a stream replaced, and resets a stream an earlier test left closed so one
+leak cannot error every later test on the worker.
 """
 
 from __future__ import annotations

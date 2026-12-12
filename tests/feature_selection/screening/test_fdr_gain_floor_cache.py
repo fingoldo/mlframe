@@ -1,10 +1,9 @@
 """Regression tests for cross-round maxT permutation-null gain-floor caching (2026-07-09 fix).
 
-Before this fix, ``compute_fdr_gain_floor`` -> ``pooled_permutation_null_gain_floor`` recomputed a
-full (n_permutations x n_candidates x n_rows) histogram+MI pass on every ``screen_predictors()`` call,
-even when the SAME raw-column candidate pool + seed recurred across a fit's 2-3 rounds (mathematically
-identical output, since the underlying data for those columns never changes). ``maxt_floor_cache`` is
-an optional dict the caller threads across rounds; a cache hit skips the recomputation entirely.
+Before this fix, ``compute_fdr_gain_floor`` -> ``pooled_permutation_null_gain_floor`` recomputed a full (n_permutations x n_candidates x n_rows) histogram+MI
+pass on every ``screen_predictors()`` call, even when the SAME raw-column candidate pool + seed recurred across a fit's 2-3 rounds (mathematically identical
+output, since the underlying data for those columns never changes). ``maxt_floor_cache`` is an optional dict the caller threads across rounds; a cache hit skips
+the recomputation entirely.
 """
 
 from __future__ import annotations

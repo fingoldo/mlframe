@@ -1,16 +1,13 @@
-"""Parity guard for the edge-binning plain plug-in MI (``_fe_edge_mi``), the CPU twin of the GPU resident
-edge plug-in MI used by the FE batcher (2026-06-26).
+"""Parity guard for the edge-binning plain plug-in MI (``_fe_edge_mi``), the CPU twin of the GPU resident edge plug-in MI used by the FE batcher (2026-06-26).
 
-The two FE-batcher backends (CPU njit, GPU cupy) must score every candidate column IDENTICALLY so they
-select the same features. The orthogonal/basis families score by PLAIN plug-in MI; the legacy CPU kernel
-bins x by RANK while the GPU bins by PERCENTILE EDGE. On continuous data these agree bit-for-bit; on TIED
+The two FE-batcher backends (CPU njit, GPU cupy) must score every candidate column IDENTICALLY so they select the same features. The orthogonal/basis families
+score by PLAIN plug-in MI; the legacy CPU kernel bins x by RANK while the GPU bins by PERCENTILE EDGE. On continuous data these agree bit-for-bit; on TIED
 columns they diverge. This suite pins:
 
   1. CPU edge MI == a numpy edge reference (~1e-9) on continuous AND tied fixtures.
   2. CPU edge MI == legacy CPU RANK MI on continuous data (selection-neutral unification), and DIFFERS on
      tied data (documents the exact divergence the edge unification removes -- so the test is meaningful).
-  3. (CUDA only) CPU edge MI == GPU resident edge MI (~1e-9) on continuous AND tied -- the real
-     cross-backend identity guarantee.
+  3. (CUDA only) CPU edge MI == GPU resident edge MI (~1e-9) on continuous AND tied -- the real cross-backend identity guarantee.
 """
 
 from __future__ import annotations
@@ -75,8 +72,7 @@ def _continuous_fixture(seed=7, n=6000, k=24, n_bins=10):
 
 
 def _tied_fixture(seed=11, n=6000, k=20, n_bins=10):
-    """Low-cardinality / tied columns: integers, indicators, sign columns, coarse quantiles -- exactly the
-    columns at which rank and edge binning disagree."""
+    """Low-cardinality / tied columns: integers, indicators, sign columns, coarse quantiles -- exactly the columns at which rank and edge binning disagree."""
     rng = np.random.default_rng(seed)
     base = rng.uniform(0, 1, n)
     cols = [
@@ -113,9 +109,8 @@ def test_edge_equals_rank_on_continuous():
 
 
 def test_edge_differs_from_rank_on_tied():
-    """On tied/low-cardinality columns edge and rank DISAGREE -- this is the exact cross-backend
-    divergence the edge unification removes; if they ever stop differing here the test is no longer
-    exercising the tied case."""
+    """On tied/low-cardinality columns edge and rank DISAGREE -- this is the exact cross-backend divergence the edge unification removes; if they ever stop differing
+    here the test is no longer exercising the tied case."""
     X, y, nb = _tied_fixture()
     cpu_edge = plugin_mi_classif_batch_edge_njit(X, y, nb)
     cpu_rank = _plugin_mi_classif_batch_njit(X, y, nb)
@@ -126,10 +121,9 @@ def test_edge_differs_from_rank_on_tied():
 # CUDA: CPU edge MI == GPU resident edge MI (the real cross-backend identity).
 # ---------------------------------------------------------------------------
 def _need_cuda() -> bool:
-    """True only when BOTH the driver/hardware reports CUDA available AND ``cupy`` (what this test
-    imports directly) is installed -- checking only driver presence lets this run-and-fail with a plain
-    ``ModuleNotFoundError: No module named 'cupy'`` on a box with a CUDA-capable GPU but no cupy in this
-    particular venv, a real skip-guard/dependency mismatch rather than a test or product bug."""
+    """True only when BOTH the driver/hardware reports CUDA available AND ``cupy`` (what this test imports directly) is installed -- checking only driver presence lets
+    this run-and-fail with a plain ``ModuleNotFoundError: No module named 'cupy'`` on a box with a CUDA-capable GPU but no cupy in this particular venv, a real
+    skip-guard/dependency mismatch rather than a test or product bug."""
     try:
         from pyutilz.core.pythonlib import is_cuda_available
 

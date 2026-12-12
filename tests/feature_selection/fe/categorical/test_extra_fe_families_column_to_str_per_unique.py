@@ -1,22 +1,16 @@
-"""Regression sensor for the per-unique factorize-gather rewrite of
-``_extra_fe_families._column_to_str``.
+"""Regression sensor for the per-unique factorize-gather rewrite of ``_extra_fe_families._column_to_str``.
 
-The Family A/B/C copy of ``_column_to_str`` (rare-category / conditional-residual
-/ rankgauss replay) used a per-ROW ``pandas.Series.map(canonical_group_token)``,
-running the Python-level token callback once per row -- 8s (int) / 20s (float+NaN)
-at 10M rows. It now delegates to the canonical per-UNIQUE implementation in
-``_target_encoding_fe`` (one token call per distinct value), which carries the
-bool/0/1 collision gate that falls back to the exact per-row loop.
+The Family A/B/C copy of ``_column_to_str`` (rare-category / conditional-residual / rankgauss replay) used a per-ROW
+``pandas.Series.map(canonical_group_token)``, running the Python-level token callback once per row -- 8s (int) / 20s (float+NaN) at 10M rows. It now delegates
+to the canonical per-UNIQUE implementation in ``_target_encoding_fe`` (one token call per distinct value), which carries the bool/0/1 collision gate that falls
+back to the exact per-row loop.
 
 Two pins:
 
-* ``test_..._calls_token_per_unique_not_per_row`` -- ``canonical_group_token`` is
-  invoked at most once per DISTINCT value, never per row (FAILS on the pre-fix
+* ``test_..._calls_token_per_unique_not_per_row`` -- ``canonical_group_token`` is invoked at most once per DISTINCT value, never per row (FAILS on the pre-fix
   per-row map, which called it ~n times).
-* ``test_..._bit_identical_to_per_row_reference`` -- the per-unique output is
-  byte-for-byte identical to the per-row map across int / float+NaN / str /
-  bool / mixed-bool-int / mixed-int-float columns (the bool-collision cases
-  exercise the exact-loop fallback).
+* ``test_..._bit_identical_to_per_row_reference`` -- the per-unique output is byte-for-byte identical to the per-row map across int / float+NaN / str / bool /
+  mixed-bool-int / mixed-int-float columns (the bool-collision cases exercise the exact-loop fallback).
 """
 
 import numpy as np
@@ -67,8 +61,7 @@ def test_extra_fe_column_to_str_calls_token_per_unique_not_per_row(monkeypatch):
     arr = rng.integers(0, 100, n)  # 100 distinct values, no bool/0/1 fast-path block-out beyond value 0/1
     _column_to_str(pd.Series(arr))
 
-    # Per-unique path calls the token at most once per distinct value (<=100),
-    # never per row (the pre-fix map called it ~n=20000 times).
+    # Per-unique path calls the token at most once per distinct value (<=100), never per row (the pre-fix map called it ~n=20000 times).
     n_unique = int(np.unique(arr).size)
     assert calls["n"] <= n_unique, f"expected <= {n_unique} token calls (per-unique); got {calls['n']} (per-row regression)"
     assert calls["n"] < n // 10, "token must not be called once per row"

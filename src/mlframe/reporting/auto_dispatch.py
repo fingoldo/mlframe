@@ -1,9 +1,7 @@
-"""Auto-dispatch helper that picks a multi-target panel composer
-based on input shapes and renders it via the active backend(s).
+"""Auto-dispatch helper that picks a multi-target panel composer based on input shapes and renders it via the active backend(s).
 
-This is the glue between the per-(model, split) reporting hot path
-in ``mlframe.training.evaluation.report_model_perf`` and the panel
-composers in ``mlframe.reporting.charts.{multiclass,multilabel,ltr}``.
+This is the glue between the per-(model, split) reporting hot path in ``mlframe.training.evaluation.report_model_perf`` and the panel composers in
+``mlframe.reporting.charts.{multiclass,multilabel,ltr}``.
 
 Dispatch rules (probabilistic targets only):
 - ``targets.ndim == 2``                  -> multilabel (panels=multilabel_panels)
@@ -12,8 +10,7 @@ Dispatch rules (probabilistic targets only):
 - 1-D targets + 1-class/2-column probs   -> binary curve panels (panels=binary_panels)
 - regression                             -> skip (dedicated scatter/residual charts)
 
-The dispatcher is opt-in per panel-template kwarg: if the relevant
-``*_panels`` kwarg is None or empty, that branch is skipped.
+The dispatcher is opt-in per panel-template kwarg: if the relevant ``*_panels`` kwarg is None or empty, that branch is skipped.
 """
 
 from __future__ import annotations
@@ -26,15 +23,12 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
-# Data-aware emphasis panel orders. Tokens are intersected with the available
-# binary set, so a token absent from the composer (e.g. a DECISION_CURVE that
-# lives on the separate wired path) is silently skipped, never invented.
-# Imbalanced leads with PR / THRESHOLD and drops ROC, which is optimistic
-# under skew; balanced leads with ROC.
+# Data-aware emphasis panel orders. Tokens are intersected with the available binary set, so a token absent from the composer (e.g. a DECISION_CURVE that lives on
+# the separate wired path) is silently skipped, never invented. Imbalanced leads with PR / THRESHOLD and drops ROC, which is optimistic under skew; balanced leads
+# with ROC.
 _EMPHASIS_IMBALANCED = ("PR", "THRESHOLD", "SCORE_DIST", "KS", "GAIN")
 _EMPHASIS_BALANCED = ("ROC", "PR", "SCORE_DIST", "KS", "THRESHOLD")
-# Below this many usable rows the base rate is too noisy to trust; emphasis
-# falls back to the requested panel set unchanged.
+# Below this many usable rows the base rate is too noisy to trust; emphasis falls back to the requested panel set unchanged.
 _EMPHASIS_MIN_ROWS = 50
 
 
@@ -48,13 +42,10 @@ def select_binary_emphasis_panels(
 ) -> str:
     """Choose the emphasized binary panel order for the data at hand.
 
-    Returns ``requested_panels`` unchanged for ``emphasis="all"`` (default,
-    fully back-compatible). For ``emphasis="data_aware"`` it derives the
-    positive base rate from ``y_true`` (one O(n) ``mean``) and reorders /
-    selects within the tokens already present in ``requested_panels``:
-    imbalanced (base rate < ``imbalance_lo`` or > ``imbalance_hi``) leads with
-    PR / THRESHOLD and drops ROC; balanced leads with ROC. Single-class or
-    tiny-n inputs fall back to ``requested_panels`` (no emphasis, no crash).
+    Returns ``requested_panels`` unchanged for ``emphasis="all"`` (default, fully back-compatible). For ``emphasis="data_aware"`` it derives the positive base rate
+    from ``y_true`` (one O(n) ``mean``) and reorders / selects within the tokens already present in ``requested_panels``:
+    imbalanced (base rate < ``imbalance_lo`` or > ``imbalance_hi``) leads with PR / THRESHOLD and drops ROC; balanced leads with ROC. Single-class or tiny-n inputs
+    fall back to ``requested_panels`` (no emphasis, no crash).
     """
     if emphasis != "data_aware" or not requested_panels:
         return requested_panels
@@ -66,14 +57,12 @@ def select_binary_emphasis_panels(
     n = finite.shape[0]
     if n < _EMPHASIS_MIN_ROWS:
         return requested_panels
-    # Positives are labels EQUAL TO THE POSITIVE CLASS, not merely nonzero. `count_nonzero` made a {-1,+1}
-    # or {1,2} encoding report n_pos == n, so `n_pos == n` short-circuited and the data-aware panel emphasis
-    # silently never applied -- on exactly the encodings where imbalance emphasis matters most.
+    # Positives are labels EQUAL TO THE POSITIVE CLASS, not merely nonzero. `count_nonzero` made a {-1,+1} or {1,2} encoding report n_pos == n, so `n_pos == n`
+    # short-circuited and the data-aware panel emphasis silently never applied -- on exactly the encodings where imbalance emphasis matters most.
     #
-    # Identified by min/max plus two counts rather than by ``np.unique``, which sorts or hash-scans the whole
-    # column: this docstring has always promised "one O(n) mean", and the unique made it 19 ms on a 1M-row fit
-    # (4.6x the four flat reductions below). The decision is identical -- a single class is ``lo == hi``, and
-    # more than two distinct values cannot have the two extreme labels accounting for every row.
+    # Identified by min/max plus two counts rather than by ``np.unique``, which sorts or hash-scans the whole column: this docstring has always promised "one O(n)
+    # mean", and the unique made it 19 ms on a 1M-row fit (4.6x the four flat reductions below). The decision is identical -- a single class is ``lo == hi``, and more
+    # than two distinct values cannot have the two extreme labels accounting for every row.
     lo_label = finite.min()
     hi_label = finite.max()
     if lo_label == hi_label:
@@ -91,9 +80,8 @@ def select_binary_emphasis_panels(
     emphasized = [t for t in order if t in keep]
     if not emphasized:
         return requested_panels
-    # Append the other requested tokens the emphasis order does not lead with so a
-    # data_aware run never silently loses a panel the operator wanted -- except ROC
-    # under imbalance, which is dropped outright since it is optimistic there.
+    # Append the other requested tokens the emphasis order does not lead with so a data_aware run never silently loses a panel the operator wanted -- except ROC under
+    # imbalance, which is dropped outright since it is optimistic there.
     tail = [t for t in requested if t not in emphasized and not (imbalanced and t == "ROC")]
     return " ".join(emphasized + tail)
 
@@ -111,12 +99,10 @@ def _compose_and_render(
 ) -> bool:
     """Build one branch's FigureSpec and save it; ``True`` when it rendered, ``False`` when it failed.
 
-    Every branch below did the same five things around its own composer call -- lazy-import the composer plus the
-    output helpers, call it, apply ``plot_dpi`` via ``dataclasses.replace``, render_and_save under a per-branch
-    suffix, and on failure log and append the branch name to ``panel_failures``. Five copies meant five places for
-    the failure bookkeeping to drift apart. What the branches genuinely disagree on is what to do AFTER a failure
-    (the LTR and quantile branches fall through to try a later branch; the rest give up), so that decision stays at
-    the call site and this returns a flag rather than deciding for them.
+    Every branch below did the same five things around its own composer call -- lazy-import the composer plus the output helpers, call it, apply ``plot_dpi`` via
+    ``dataclasses.replace``, render_and_save under a per-branch suffix, and on failure log and append the branch name to ``panel_failures``. Five copies meant five
+    places for the failure bookkeeping to drift apart. What the branches genuinely disagree on is what to do AFTER a failure (the LTR and quantile branches fall
+    through to try a later branch; the rest give up), so that decision stays at the call site and this returns a flag rather than deciding for them.
 
     ``branch`` is the key recorded in ``panel_failures`` (callers match on it); ``label`` is how the branch is
     spelled in the log line, which is not the same string -- "LTR" is an initialism and the rest are Title case.
@@ -174,9 +160,8 @@ _CONTINUE: Any = object()
 def _target_type_opts_out(tt: str, binary_panels: Optional[str], ltr_panels: Optional[str], quantile_panels: Optional[str], multilabel_panels: Optional[str], multiclass_panels: Optional[str]) -> bool:
     """True when the authoritative ``target_type`` rules out every panel set: regression, or a type whose own panel template is empty.
 
-    Regression has its own dedicated report charts (scatter / residual panels); this dispatcher's panels would be redundant there. Each remaining
-    target_type maps to exactly one branch. When the matching panel template is empty, nothing is rendered silently (operator opted out of that
-    target_type's panels).
+    Regression has its own dedicated report charts (scatter / residual panels); this dispatcher's panels would be redundant there. Each remaining target_type maps
+    to exactly one branch. When the matching panel template is empty, nothing is rendered silently (operator opted out of that target_type's panels).
     """
     if not tt:
         return False
@@ -263,9 +248,8 @@ def _try_multiclass(render: _PanelRender, tt: str, targets_arr: np.ndarray, prob
     """Multiclass: 1-D targets, K>=3 classes in the proba matrix. Returns ``"multiclass"`` / ``None`` (final) or ``_CONTINUE`` when the branch does not apply."""
     shape_ok = targets_arr.ndim == 1 and probs_arr.ndim == 2 and probs_arr.shape[1] >= 3
     if tt == "multiclass_classification" and multiclass_panels and not shape_ok:
-        # target_type authoritatively selects this branch, but the actual shapes don't satisfy its
-        # contract -- log and bail rather than silently falling through to "Regression" at the bottom,
-        # matching the multilabel branch's shape-mismatch warning above.
+        # target_type authoritatively selects this branch, but the actual shapes don't satisfy its contract -- log and bail rather than silently falling through to
+        # "Regression" at the bottom, matching the multilabel branch's shape-mismatch warning above.
         logger.warning(
             "render_multi_target_panels: multiclass_classification target_type but targets %s / probs %s "
             "don't satisfy the multiclass shape contract (1-D targets, probs (n, K>=3)); skipping multiclass panels.",
@@ -317,8 +301,7 @@ def _try_binary(
                 probs_arr.shape,
             )
         return None
-    # Data-aware emphasis only when the operator left binary_panels at its
-    # default; an explicit custom template is never reordered/dropped.
+    # Data-aware emphasis only when the operator left binary_panels at its default; an explicit custom template is never reordered/dropped.
     effective_binary_panels = binary_panels
     if panel_emphasis == "data_aware" and binary_panels_is_default:
         effective_binary_panels = select_binary_emphasis_panels(
@@ -379,42 +362,32 @@ def render_multi_target_panels(
 ) -> Optional[str]:
     """Pick the right composer for the input shapes and render.
 
-    Returns the chosen target_type tag (``"binary"`` / ``"multiclass"`` /
-    ``"multilabel"`` / ``"ltr"`` / ``"quantile"``) or ``None`` if nothing
-    was rendered (regression, missing inputs, or all panel templates empty).
+    Returns the chosen target_type tag (``"binary"`` / ``"multiclass"`` / ``"multilabel"`` / ``"ltr"`` / ``"quantile"``) or ``None`` if nothing was rendered
+    (regression, missing inputs, or all panel templates empty).
 
     No-op short-circuits (silent):
     - ``base_path`` empty -> nothing to write to.
     - ``plot_outputs`` empty -> no backend selected.
     - The matched branch's panel template is empty.
 
-    ``panel_failures``, when given a list, gets one entry per branch (``"ltr"`` / ``"quantile"`` / ``"multilabel"``
-    / ``"multiclass"`` / ``"binary"``) whose render raised an exception -- so a caller aggregating across many
-    (model, split) reports in a batch run can count and log "N reports had a dropped panel set" instead of relying
-    on a per-call ``logger.exception`` line that is easy to miss at scale. A ``None`` return alone cannot distinguish
-    "nothing matched" from "a branch matched and then crashed"; ``panel_failures`` makes that distinction visible.
+    ``panel_failures``, when given a list, gets one entry per branch (``"ltr"`` / ``"quantile"`` / ``"multilabel"`` / ``"multiclass"`` / ``"binary"``) whose render
+    raised an exception -- so a caller aggregating across many (model, split) reports in a batch run can count and log "N reports had a dropped panel set" instead
+    of relying on a per-call ``logger.exception`` line that is easy to miss at scale. A ``None`` return alone cannot distinguish "nothing matched" from "a branch
+    matched and then crashed"; ``panel_failures`` makes that distinction visible.
 
-    Authoritative gate: when ``target_type`` is set (caller knows the
-    target_type explicitly), only the matching branch fires. When
-    ``target_type`` is None, falls back to shape-based heuristics for
-    back-compat -- but those heuristics misfire for regression-with-
-    ``group_ids`` (a common pattern when ``FTE.group_field`` is set
-    for grouped CV splits, NOT for ranking). Always pass ``target_type``
-    when available.
+    Authoritative gate: when ``target_type`` is set (caller knows the target_type explicitly), only the matching branch fires. When ``target_type`` is None, falls
+    back to shape-based heuristics for back-compat -- but those heuristics misfire for regression-with- ``group_ids`` (a common pattern when ``FTE.group_field`` is
+    set for grouped CV splits, NOT for ranking). Always pass ``target_type`` when available.
     """
     if not base_path or not plot_outputs:
         return None
 
     targets_arr = np.asarray(targets) if targets is not None else None
 
-    # Per-target_type gate (when caller provided target_type explicitly).
-    # The shape-based heuristics below were ambiguous for regression
-    # targets that happen to carry ``group_ids`` (FTE grouped-split
-    # pattern) -- the LTR branch's ``group_ids is not None AND scores.ndim
-    # == 1`` condition fired incorrectly + paid 10-30s of NDCG/MRR
-    # computation per split. Authoritative target_type fixes this:
-    # regression / binary / quantile_regression / multilabel /
-    # multiclass / learning_to_rank each gate exactly one branch.
+    # Per-target_type gate (when caller provided target_type explicitly). The shape-based heuristics below were ambiguous for regression targets that happen to carry
+    # ``group_ids`` (FTE grouped-split pattern) -- the LTR branch's ``group_ids is not None AND scores.ndim == 1`` condition fired incorrectly + paid 10-30s of
+    # NDCG/MRR computation per split. Authoritative target_type fixes this:
+    # regression / binary / quantile_regression / multilabel / multiclass / learning_to_rank each gate exactly one branch.
     tt = (target_type or "").lower()
     if _target_type_opts_out(tt, binary_panels, ltr_panels, quantile_panels, multilabel_panels, multiclass_panels):
         return None

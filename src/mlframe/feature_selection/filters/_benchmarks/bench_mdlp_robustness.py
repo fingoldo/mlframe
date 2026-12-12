@@ -1,13 +1,10 @@
-"""Duplicate-row and outlier/heavy-tail robustness sweep, carved out of
-``bench_mdlp_validated_split_suite.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix) to
-clear the repo's enforced hard 1000-LOC CI gate (that file was 1006 lines). Behaviour preserved
-bit-for-bit; the parent re-exports every name so its own ``__main__`` block keeps working unchanged.
+"""Duplicate-row and outlier/heavy-tail robustness sweep, carved out of ``bench_mdlp_validated_split_suite.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix) to clear the
+repo's enforced hard 1000-LOC CI gate (that file was 1006 lines). Behaviour preserved bit-for-bit; the parent re-exports every name so its own ``__main__``
+block keeps working unchanged.
 
-Exact duplicate rows inflate the raw row count the significance test sees without adding
-independent evidence; check whether this causes over-splitting relative to the same rows
-without duplication (matched information content). Outlier contamination is checked separately
-for a degenerate/wrong-result failure mode. Compares validated vs classic fast_mode vs the
-quantile baseline, multi-seed, distributions reported (not just means).
+Exact duplicate rows inflate the raw row count the significance test sees without adding independent evidence; check whether this causes over-splitting relative
+to the same rows without duplication (matched information content). Outlier contamination is checked separately for a degenerate/wrong-result failure mode.
+Compares validated vs classic fast_mode vs the quantile baseline, multi-seed, distributions reported (not just means).
 """
 from __future__ import annotations
 
@@ -106,8 +103,7 @@ OUTLIER_KINDS = ("scale", "cauchy")
 
 
 def run_robustness_fast() -> list:
-    """1 noise scenario + 1 signal scenario x dup-rate grid x 3 methods x 3 seeds, plus outlier
-    contamination on the signal scenario -- a few seconds total."""
+    """1 noise scenario + 1 signal scenario x dup-rate grid x 3 methods x 3 seeds, plus outlier contamination on the signal scenario -- a few seconds total."""
     results = []
     for scenario in ("pure_noise", "step_2bp"):
         for dup_rate in DUP_RATES:
@@ -122,8 +118,7 @@ def run_robustness_fast() -> list:
 
 
 def run_robustness_full() -> list:
-    """Duplicate-rate grid + outlier contamination across a broader scenario set, 10 seeds, at
-    n=5000 -- several minutes, NOT run by pytest."""
+    """Duplicate-rate grid + outlier contamination across a broader scenario set, 10 seeds, at n=5000 -- several minutes, NOT run by pytest."""
     results = []
     for scenario in ("pure_noise", "step_2bp", "step_5bp", "cauchy_x"):
         for dup_rate in DUP_RATES:

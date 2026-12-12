@@ -1,10 +1,9 @@
 """Baseline-debt wave 8: representative logging regression tests for the 18 genuine
 broad_except_swallow sites fixed across reporting/diagnostics_dispatch.py, system/_gpu_guard.py,
 training/_data_helpers.py, training/_gpu_probe.py, training/_model_factories.py,
-training/_predict_guards.py, training/_ram_helpers.py, training/_training_loop_refit.py, and
-training/composite/quantile.py -- one spot-check per file rather than one test per site, since
-these are uniform additive debug-log-on-failure changes with no behavior change on the success
-path (already covered by each module's existing test suite).
+training/_predict_guards.py, training/_ram_helpers.py, training/_training_loop_refit.py, and training/composite/quantile.py -- one spot-check per file rather
+than one test per site, since these are uniform additive debug-log-on-failure changes with no behavior change on the success path (already covered by each
+module's existing test suite).
 """
 
 from __future__ import annotations
@@ -19,8 +18,7 @@ def test_diagnostics_dispatch_subset_rows_logs_on_fallback(caplog):
     import numpy as np
 
     class _RaisingIndex:
-        """A sequence whose `__getitem__` raises but that coerces cleanly via `__array__`,
-        so the `np.asarray(frame)[idx]` fallback succeeds."""
+        """A sequence whose `__getitem__` raises but that coerces cleanly via `__array__`, so the `np.asarray(frame)[idx]` fallback succeeds."""
 
         def __getitem__(self, idx):
             """Always raises ``RuntimeError('boom')`` on fancy-index access."""
@@ -37,8 +35,7 @@ def test_diagnostics_dispatch_subset_rows_logs_on_fallback(caplog):
 
 
 def test_gpu_guard_callable_looks_gpu_bound_logs_on_introspection_failure(caplog, monkeypatch):
-    """`callable_looks_gpu_bound` must log and degrade to False when closure-var introspection raises
-    an error other than the already-handled `TypeError`."""
+    """`callable_looks_gpu_bound` must log and degrade to False when closure-var introspection raises an error other than the already-handled `TypeError`."""
     import mlframe.system._gpu_guard as gg
 
     def _fn():
@@ -130,8 +127,7 @@ def test_model_factories_infer_callsite_returns_marker_on_failure(caplog, monkey
     real_getframe = sys._getframe
 
     def _raising_getframe(depth):
-        """Raise only when called from `_infer_callsite` itself -- a blanket sys._getframe
-        monkeypatch would also break pytest's own frame introspection."""
+        """Raise only when called from `_infer_callsite` itself -- a blanket sys._getframe monkeypatch would also break pytest's own frame introspection."""
         if real_getframe(1).f_code.co_name == "infer_build_callsite":
             raise ValueError("call stack is not deep enough")
         return real_getframe(depth)
@@ -146,11 +142,9 @@ def test_model_factories_infer_callsite_returns_marker_on_failure(caplog, monkey
 def test_predict_guards_recover_feature_names_logs_on_failure(caplog):
     """`_recover_cb_feature_names` must log when model introspection fails, rather than swallow it.
 
-    ``_predict_guards`` held a second, already-drifted copy of this body and now delegates to the CatBoost
-    module's one. The contract is unchanged -- a failed introspection must be announced, not silently
-    degraded to "no cat/text features" -- but it is the delegate's logger that emits, so that is where the
-    record has to be looked for. Asserted on ``recovery failed`` rather than the old copy's exact sentence,
-    which is the part the dedup legitimately changed.
+    ``_predict_guards`` held a second, already-drifted copy of this body and now delegates to the CatBoost module's one. The contract is unchanged -- a failed
+    introspection must be announced, not silently degraded to "no cat/text features" -- but it is the delegate's logger that emits, so that is where the record has
+    to be looked for. Asserted on ``recovery failed`` rather than the old copy's exact sentence, which is the part the dedup legitimately changed.
     """
     from mlframe.training._predict_guards import _recover_cb_feature_names
 

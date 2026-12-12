@@ -1,8 +1,7 @@
 """A wedged backend render must not block ``render_and_save`` past its per-backend timeout.
 
-The multi-backend path used ``with ThreadPoolExecutor(...)``; the 60s ``result(timeout=...)`` logged the worker
-as abandoned, but the block's ``__exit__`` then joined that same worker, so a render that never returned hung the
-caller forever. Deep-nightly shards 15/16 sat in exactly that join until the job cap.
+The multi-backend path used ``with ThreadPoolExecutor(...)``; the 60s ``result(timeout=...)`` logged the worker as abandoned, but the block's ``__exit__`` then
+joined that same worker, so a render that never returned hung the caller forever. Deep-nightly shards 15/16 sat in exactly that join until the job cap.
 """
 
 from __future__ import annotations

@@ -1,21 +1,16 @@
 #!/usr/bin/env python
 """Generate the markdown field reference for ``CompositeTargetDiscoveryConfig``.
 
-Introspects the pydantic ``CompositeTargetDiscoveryConfig`` and emits a stable
-markdown table of every field -- name, type, default, and the field's own source
+Introspects the pydantic ``CompositeTargetDiscoveryConfig`` and emits a stable markdown table of every field -- name, type, default, and the field's own source
 comment -- to ``docs/composite_config_reference.md``.
 
-The field docstrings live as ``#`` comment blocks immediately above each field
-assignment (not in pydantic ``Field(description=...)``), so the comment text is
-harvested from the class source via ``ast`` + a line-prefix scan rather than from
-``FieldInfo.description``. Types and defaults come from the resolved pydantic
+The field docstrings live as ``#`` comment blocks immediately above each field assignment (not in pydantic ``Field(description=...)``), so the comment text is
+harvested from the class source via ``ast`` + a line-prefix scan rather than from ``FieldInfo.description``. Types and defaults come from the resolved pydantic
 ``model_fields`` so they always reflect the actual runtime model.
 
-Importable + idempotent: ``render_markdown()`` returns the exact bytes-content
-that would be written; ``main()`` writes it and the doc-drift test
-(``tests/test_composite_config_reference_drift.py``) re-runs ``render_markdown()``
-in memory and asserts the committed file matches. A new config field without a
-doc entry therefore fails CI.
+Importable + idempotent: ``render_markdown()`` returns the exact bytes-content that would be written; ``main()`` writes it and the doc-drift test
+(``tests/test_composite_config_reference_drift.py``) re-runs ``render_markdown()`` in memory and asserts the committed file matches. A new config field without
+a doc entry therefore fails CI.
 
 Run to regenerate after editing the config:
   python scripts/gen_composite_config_reference.py
@@ -31,8 +26,7 @@ import sys
 import typing
 from pathlib import Path
 
-# Newline used for the committed doc + the generated source it is compared to.
-# The repo is CRLF; pin it so the drift test is byte-stable on every platform.
+# Newline used for the committed doc + the generated source it is compared to. The repo is CRLF; pin it so the drift test is byte-stable on every platform.
 _DOC_NEWLINE = "\r\n"
 
 _DOC_RELPATH = Path("docs") / "composite_config_reference.md"
@@ -49,16 +43,14 @@ def _load_config_class() -> type:
 def _type_repr(annotation: object) -> str:
     """Human-readable type string for a field annotation.
 
-    ``typing`` constructs render via ``str`` (``Optional[int]`` not the raw
-    ``typing.Optional[int]`` repr noise); plain classes render by ``__name__``.
+    ``typing`` constructs render via ``str`` (``Optional[int]`` not the raw ``typing.Optional[int]`` repr noise); plain classes render by ``__name__``.
     """
     if annotation is None:
         return "None"
     if isinstance(annotation, type):
         return annotation.__name__
     text = str(annotation)
-    # Strip the leading ``typing.`` qualifier that ``str(...)`` keeps so the
-    # table reads ``Optional[str]`` rather than ``typing.Optional[str]``.
+    # Strip the leading ``typing.`` qualifier that ``str(...)`` keeps so the table reads ``Optional[str]`` rather than ``typing.Optional[str]``.
     text = text.replace("typing.", "")
     return _canonicalise_union_syntax(text)
 
@@ -118,8 +110,7 @@ def _default_repr(field) -> str:
             return "<factory>"
         return repr(value)
     default = getattr(field, "default", None)
-    # pydantic uses a sentinel (``PydanticUndefined``) for required fields; the
-    # config has none, but render it as ``(required)`` if one ever appears.
+    # pydantic uses a sentinel (``PydanticUndefined``) for required fields; the config has none, but render it as ``(required)`` if one ever appears.
     if default is None and getattr(field, "is_required", lambda: False)():
         return "(required)"
     return repr(default)
@@ -128,10 +119,8 @@ def _default_repr(field) -> str:
 def _harvest_field_comments(config_class: type) -> dict[str, str]:
     """Map field name -> its leading ``#`` comment block from the class source.
 
-    Walks every class in the MRO that declares fields (the config plus any carved
-    base classes, whose source lives in a separate module), so a base-class field's
-    source comment is still harvested after a monolith split. A subclass comment
-    wins over a base comment for the same field name. See ``_harvest_one`` for the
+    Walks every class in the MRO that declares fields (the config plus any carved base classes, whose source lives in a separate module), so a base-class field's
+    source comment is still harvested after a monolith split. A subclass comment wins over a base comment for the same field name. See ``_harvest_one`` for the
     per-class AST walk.
     """
     merged: dict[str, str] = {}
@@ -142,8 +131,7 @@ def _harvest_field_comments(config_class: type) -> dict[str, str]:
         try:
             merged.update(_harvest_one(klass))
         except (OSError, TypeError, SyntaxError, IndexError, AssertionError):
-            # No retrievable / parseable source for this base (builtins, C-exts,
-            # pydantic internals): skip; its fields simply carry no comment.
+            # No retrievable / parseable source for this base (builtins, C-exts, pydantic internals): skip; its fields simply carry no comment.
             continue
     return merged
 
@@ -151,11 +139,9 @@ def _harvest_field_comments(config_class: type) -> dict[str, str]:
 def _harvest_one(config_class: type) -> dict[str, str]:
     """Harvest field source-comments from a single class body.
 
-    Finds each ``AnnAssign`` (``name: T = ...``) field via ``ast``, then scans the
-    physical source lines immediately above that statement, collecting the
-    contiguous run of ``#`` comment lines as the field's doc. A blank line breaks
-    the run. Comments belonging to the field above (separated by its own
-    assignment) are naturally excluded by the ``AnnAssign`` line bounds.
+    Finds each ``AnnAssign`` (``name: T = ...``) field via ``ast``, then scans the physical source lines immediately above that statement, collecting the contiguous
+    run of ``#`` comment lines as the field's doc. A blank line breaks the run. Comments belonging to the field above (separated by its own assignment) are
+    naturally excluded by the ``AnnAssign`` line bounds.
     """
     source = inspect.getsource(config_class)
     lines = source.splitlines()
@@ -165,8 +151,7 @@ def _harvest_one(config_class: type) -> dict[str, str]:
 
     # Line number (1-based, into ``lines``) where each field assignment starts.
     field_start_line: dict[str, int] = {}
-    # Track every line that is part of a field statement so the comment scan does
-    # not walk up into a preceding multi-line ``Field(default_factory=...)`` body.
+    # Track every line that is part of a field statement so the comment scan does not walk up into a preceding multi-line ``Field(default_factory=...)`` body.
     statement_lines: set[int] = set()
     for node in class_def.body:
         for ln in range(node.lineno, getattr(node, "end_lineno", node.lineno) + 1):
@@ -185,8 +170,7 @@ def _harvest_one(config_class: type) -> dict[str, str]:
                 block.append(stripped.lstrip("#").strip())
                 idx -= 1
                 continue
-            # Stop at a blank line or any non-comment code (incl. the prior
-            # field's own statement lines).
+            # Stop at a blank line or any non-comment code (incl. the prior field's own statement lines).
             break
         block.reverse()
         comments[name] = " ".join(p for p in block if p)
@@ -201,8 +185,7 @@ def _md_escape(text: str) -> str:
 def render_markdown() -> str:
     """Return the full markdown reference content (idempotent, deterministic).
 
-    Field order follows ``model_fields`` insertion order, which mirrors the
-    declaration order in the source, so re-running on an unchanged config yields
+    Field order follows ``model_fields`` insertion order, which mirrors the declaration order in the source, so re-running on an unchanged config yields
     byte-identical output.
     """
     config_class = _load_config_class()

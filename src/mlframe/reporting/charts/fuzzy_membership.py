@@ -1,10 +1,9 @@
 """Soft-membership curves of a fitted fuzzy partition (PZAD fuzzy-set encoder, interpretability view).
 
-The fuzzy encoder in ``mlframe.feature_engineering.fuzzy_features`` turns one numeric column into ``n_sets`` soft-membership
-columns. A triangular (Ruspini) partition is a partition-of-unity: at every point the active memberships sum to 1, so a
-reader can see that no probability mass is lost between sets. This chart fits such a partition on a feature and draws each
-set's membership function over the feature range, making the overlap of neighbouring sets (the smooth alternative to hard
-one-hot binning) directly visible.
+The fuzzy encoder in ``mlframe.feature_engineering.fuzzy_features`` turns one numeric column into ``n_sets`` soft-membership columns. A triangular (Ruspini)
+partition is a partition-of-unity: at every point the active memberships sum to 1, so a reader can see that no probability mass is lost between sets. This chart
+fits such a partition on a feature and draws each set's membership function over the feature range, making the overlap of neighbouring sets (the smooth
+alternative to hard one-hot binning) directly visible.
 
 The curve evaluation is ``grid * n_partitions`` (tiny); the length-``n`` work is the quantile fit, which is capped by
 drawing <=200k finite values with replacement (RAM-safe: quantile centres are stable under such a draw, and no
@@ -64,8 +63,7 @@ def fuzzy_membership_panel(x: np.ndarray, *, n_partitions: int = 5, kind: str = 
     try:
         grid_x, memberships = fuzzy_membership_curves(x, n_partitions=n_partitions, kind=kind, grid=grid, seed=seed)
     except ValueError as exc:
-        # Every sibling builder degrades to an annotation on empty input; this one alone propagated the exception
-        # and took the caller's whole figure down with it.
+        # Every sibling builder degrades to an annotation on empty input; this one alone propagated the exception and took the caller's whole figure down with it.
         logger.warning("fuzzy_membership_panel fell back to its default after %s", type(exc).__name__)
         return AnnotationPanelSpec(text=f"Fuzzy partition unavailable: {exc}", title="Fuzzy partition")
     from mlframe.feature_engineering.fuzzy_features import fuzzy_partition_names

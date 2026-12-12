@@ -1,13 +1,9 @@
 """Regression tests for MLPRanker auto-imputation + auto-scaling.
 
-The LTR suite calls MLPRanker.fit directly (bypassing the strategy.build_pipeline
-machinery that adds SimpleImputer + StandardScaler for sklearn-pipeline-based
-neural strategies). Before the fix, a single NaN cell in X (legitimate for fuzz
-combos that disable fillna_value_cfg) propagated through MLP.forward to give
-NaN scores, NaN val_loss, and a Lightning silent-halt after epoch 0. Unscaled
-features caused gradient bouncing that pinned val_loss at ln(2) even for clean
-inputs. These tests pin both safety nets so a future refactor can't silently
-re-introduce the bypass.
+The LTR suite calls MLPRanker.fit directly (bypassing the strategy.build_pipeline machinery that adds SimpleImputer + StandardScaler for sklearn-pipeline-based
+neural strategies). Before the fix, a single NaN cell in X (legitimate for fuzz combos that disable fillna_value_cfg) propagated through MLP.forward to give NaN
+scores, NaN val_loss, and a Lightning silent-halt after epoch 0. Unscaled features caused gradient bouncing that pinned val_loss at ln(2) even for clean inputs.
+These tests pin both safety nets so a future refactor can't silently re-introduce the bypass.
 """
 
 from __future__ import annotations
@@ -29,8 +25,7 @@ def _make_data(rng, n_rows=300, n_features=8, n_queries=30, nan_frac=0.0, scale_
     """Make data."""
     X = rng.standard_normal((n_rows, n_features)).astype(np.float32)
     if scale_range is not None:
-        # Per-column magnitude spread; mimics raw tabular features
-        # (binary 0/1 next to USD revenue in [1e3, 1e6]).
+        # Per-column magnitude spread; mimics raw tabular features (binary 0/1 next to USD revenue in [1e3, 1e6]).
         scales = rng.uniform(scale_range[0], scale_range[1], size=n_features).astype(np.float32)
         X *= scales
     if nan_frac > 0:
@@ -110,8 +105,7 @@ def test_scaler_normalises_disparate_magnitude_features(rng):
     """Scaler normalises disparate magnitude features."""
     from mlframe.training.neural.ranker import MLPRanker
 
-    # Feature 0 in [0, 1], feature 1 in [1e4, 1e6] — without scaling AdamW
-    # bounces gradients and val_loss never moves off random-init.
+    # Feature 0 in [0, 1], feature 1 in [1e4, 1e6] — without scaling AdamW bounces gradients and val_loss never moves off random-init.
     X, y, g = _make_data(rng, scale_range=(0.5, 1e5))
     model = MLPRanker(n_estimators=1, early_stopping_patience=None, verbose=0, seed=6)
     model.fit(X, y, g)
@@ -134,9 +128,8 @@ def test_constant_column_does_not_break_scaler(rng):
 
 
 def test_val_loss_not_nan_with_dirty_input(rng):
-    """The core regression: fuzz combo c0063 with NaN input produced NaN val_loss
-    and a Lightning silent-halt after epoch 0. With auto-imputation, val_loss
-    must be a finite float."""
+    """The core regression: fuzz combo c0063 with NaN input produced NaN val_loss and a Lightning silent-halt after epoch 0. With auto-imputation, val_loss must be a
+    finite float."""
     from mlframe.training.neural.ranker import MLPRanker, MLPRankerLightningModule
 
     X_tr, y_tr, g_tr = _make_data(rng, n_rows=200, n_queries=20, nan_frac=0.08)

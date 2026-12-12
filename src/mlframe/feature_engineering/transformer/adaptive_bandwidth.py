@@ -88,8 +88,7 @@ def compute_adaptive_bandwidth_attention(
         for h in range(n_heads):
             index = build_hnsw_index(k_proj_pool[h], space="cosine", M=16, ef_construction=100, num_threads=None)
             topk_ids, dists = query_topk(index, q_proj_anchor[h], k=min(k, int(k_proj_pool.shape[1])), ef_search=max(k * 2, 64), num_threads=None)
-            # Adaptive bandwidth: median of top-k distances per query, divided by temp_scale.
-            # cosine distance is in [0, 2]; we use median to get a stable per-row scale.
+            # Adaptive bandwidth: median of top-k distances per query, divided by temp_scale. cosine distance is in [0, 2]; we use median to get a stable per-row scale.
             median_d = np.median(dists, axis=1).astype(np.float32)
             # Guard tiny temps (clip at small positive value).
             temps = np.maximum(median_d / float(temp_scale), 1e-6).astype(np.float32)

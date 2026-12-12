@@ -18,9 +18,8 @@ logger = logging.getLogger(__name__)
 def _feature_importance_from_ablation(bd_report_dict: dict | None) -> dict[str, float] | None:
     """Build feature_importance from baseline_diagnostics ablation deltas.
 
-    Each ablation entry is {"feature": str, "delta_pct": float, "rank": int};
-    delta_pct > 0 means "metric got worse when this feature was dropped"
-    i.e. the feature was important. abs(delta_pct) is the FI proxy.
+    Each ablation entry is {"feature": str, "delta_pct": float, "rank": int}; delta_pct > 0 means "metric got worse when this feature was dropped" i.e. the feature
+    was important. abs(delta_pct) is the FI proxy.
     """
     fi: dict[str, float] | None = None
     if bd_report_dict and isinstance(bd_report_dict.get("ablation"), list):
@@ -36,13 +35,10 @@ def _feature_importance_from_ablation(bd_report_dict: dict | None) -> dict[str, 
 def _linear_shape_delta_from_baseline(bd_report_dict: dict | None) -> float | None:
     """Shape-detector signal for the classification override gate.
 
-    ``init_score_baseline.delta_vs_raw_pct`` measures how well the
-    linear baseline (LogReg on top-FI features) captures the
+    ``init_score_baseline.delta_vs_raw_pct`` measures how well the linear baseline (LogReg on top-FI features) captures the
     LightGBM raw metric. When |delta| is small the target is
-    linear-shape and the classification override is safe to
-    auto-apply. Available only when baseline_diagnostics computed
-    an init_score_baseline; for regression this signal is
-    unused (regression auto-apply doesn't need it).
+    linear-shape and the classification override is safe to auto-apply. Available only when baseline_diagnostics computed an init_score_baseline; for regression
+    this signal is unused (regression auto-apply doesn't need it).
     """
     linear_shape_delta: float | None = None
     if bd_report_dict and isinstance(bd_report_dict.get("init_score_baseline"), dict):
@@ -84,22 +80,14 @@ def run_per_target_diagnostics(
     except Exception as _drift_err:
         logger.warning("label distribution drift report failed for target '%s' (%s: %s); skipped", cur_target_name, type(_drift_err).__name__, _drift_err)
 
-    # BASELINE DIAGNOSTICS FIRST -- its ablation deltas are the feature
-    # importance source we feed to the feature-drift sensor below. Per the
-    # feature drift WITHOUT importance weighting
-    # isn't a grounded harm signal (drift on irrelevant features is harmless;
-    # drift on dominant features can be catastrophic). So we always compute
-    # FI first, then weight the drift report accordingly.
+    # BASELINE DIAGNOSTICS FIRST -- its ablation deltas are the feature importance source we feed to the feature-drift sensor below. Per the feature drift WITHOUT
+    # importance weighting isn't a grounded harm signal (drift on irrelevant features is harmless; drift on dominant features can be catastrophic). So we always
+    # compute FI first, then weight the drift report accordingly.
     _bd_report_dict: dict | None = None
-    # Composite targets (TVT-diff-* / TVT-linres* / residuals) are a TRANSFORM
-    # of the original target: their RMSE/MAE are in the residual/composite
-    # scale, NOT the original-target scale, so emitting them would surface a
-    # number that is not comparable to the raw-target leaderboard (the user
-    # requires every reported metric to be in the ORIGINAL scale). The y-scale
-    # metrics for composites come from the wrap-pass (composite_target_y_scale
-    # _metrics); baseline diagnostics here would only add a misleading
-    # composite-scale figure, and the discovery already evaluated these
-    # candidates on the y-scale. So skip BD entirely for composite targets.
+    # Composite targets (TVT-diff-* / TVT-linres* / residuals) are a TRANSFORM of the original target: their RMSE/MAE are in the residual/composite scale, NOT the
+    # original-target scale, so emitting them would surface a number that is not comparable to the raw-target leaderboard (the user requires every reported metric to
+    # be in the ORIGINAL scale). The y-scale metrics for composites come from the wrap-pass (composite_target_y_scale _metrics); baseline diagnostics here would only
+    # add a misleading composite-scale figure, and the discovery already evaluated these candidates on the y-scale. So skip BD entirely for composite targets.
     from ..composite.transforms import composite_target_names, is_composite_target
     _target_is_composite = is_composite_target(cur_target_name, composite_target_names(metadata))
     try:
@@ -121,12 +109,9 @@ def run_per_target_diagnostics(
             )
             _bd_report_dict = _existing_bd
         elif baseline_diagnostics_config.enabled and (str(target_type) in baseline_diagnostics_config.apply_to_target_types):
-            # Announce the pass BEFORE it runs. It fits a throwaway LightGBM once per ablated feature,
-            # so a log read top-to-bottom otherwise shows a burst of LightGBM fits (plus sklearn's
-            # feature-name warnings) with no indication of what they are -- routinely misread as "the
-            # suite is training LightGBM" even when mlframe_models never asked for it. The proxy family
-            # is fixed and deliberately unrelated to the models being trained: this measures the DATA,
-            # not any candidate model.
+            # Announce the pass BEFORE it runs. It fits a throwaway LightGBM once per ablated feature, so a log read top-to-bottom otherwise shows a burst of LightGBM fits
+            # (plus sklearn's feature-name warnings) with no indication of what they are -- routinely misread as "the suite is training LightGBM" even when mlframe_models
+            # never asked for it. The proxy family is fixed and deliberately unrelated to the models being trained: this measures the DATA, not any candidate model.
             logger.info(
                 "[BaselineDiagnostics] target='%s' (%s): starting feature-ablation diagnostic -- fits a "
                 "throwaway %s model (n_estimators=%s) on a %s-row sample, once per ablated feature, to rank "
@@ -157,12 +142,9 @@ def run_per_target_diagnostics(
             cur_target_name, target_type, _bd_err,
         )
 
-    # feature-side drift sensor. The actionable layer downstream
-    # is the K=2 ensemble catastrophic-dropout; this sensor is COMPLEMENTARY
-    # observability that (a) stamps per-feature drift stats into metadata for
-    # post-mortem correlation and (b) escalates to WARN when the FI-weighted
-    # aggregate (drift * dominance) crosses 1.0 -- the grounded harm signal
-    # the design review demanded.
+    # feature-side drift sensor. The actionable layer downstream is the K=2 ensemble catastrophic-dropout; this sensor is COMPLEMENTARY observability that (a) stamps
+    # per-feature drift stats into metadata for post-mortem correlation and (b) escalates to WARN when the FI-weighted aggregate (drift * dominance) crosses 1.0 --
+    # the grounded harm signal the design review demanded.
     if filtered_val_df is not None or filtered_test_df is not None:
         try:
             _fi = _feature_importance_from_ablation(_bd_report_dict)

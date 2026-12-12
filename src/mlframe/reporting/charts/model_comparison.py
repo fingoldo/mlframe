@@ -30,11 +30,10 @@ from mlframe.reporting.spec import (
 # keeps the rank computation (a double-argsort over the (n_sub, K) matrix) cheap at any input size.
 CORR_SUBSAMPLE: int = 20_000
 _CURVE_VERTEX_CAP: int = 2_000
-# Distinct colours cycled across model curves / bars (extended past the count of models by repetition). Every panel
-# that assigns colors "by model" MUST key off the SAME names ordering (currently ``list(per_model)``, the ROC and
-# sorted-prediction overlays both do). A future panel that colors by model while iterating a differently-ordered
-# name list (e.g. sorted by metric value, as the leaderboard bars already are) would silently reuse another model's
-# legend color for the wrong model, with nothing to catch it -- keep any new per-model-colored panel on this ordering.
+# Distinct colours cycled across model curves / bars (extended past the count of models by repetition). Every panel that assigns colors "by model" MUST key off
+# the SAME names ordering (currently ``list(per_model)``, the ROC and sorted-prediction overlays both do). A future panel that colors by model while iterating a
+# differently-ordered name list (e.g. sorted by metric value, as the leaderboard bars already are) would silently reuse another model's legend color for the wrong
+# model, with nothing to catch it -- keep any new per-model-colored panel on this ordering.
 _MODEL_COLORS: Tuple[str, ...] = (
     "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
     "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
@@ -52,12 +51,11 @@ def _model_score(entry: Mapping[str, Any]) -> Optional[np.ndarray]:
 def _headline_metric(per_model: Mapping[str, Mapping[str, Any]], metric: Optional[str], task_type: str) -> Tuple[str, bool]:
     """Resolve the leaderboard's headline metric name.
 
-    Explicit ``metric`` wins; otherwise the first metric common to every model's ``metrics`` dict is used, with a
-    task-type default (roc_auc for binary, r2 for regression) when present. Returns ``(name, was_inferred)`` --
-    ``was_inferred`` is True whenever no explicit ``metric`` and no task-type default were available, so the picked
-    key came from an alphabetical fallback over whatever metrics happened to be common across models. A caller should
-    surface this: heterogeneous per-model metric keys (e.g. a naming drift between training runs, "AUC" vs "ROC_AUC")
-    can make that fallback pick an unintended metric with no other indication anything was inferred.
+    Explicit ``metric`` wins; otherwise the first metric common to every model's ``metrics`` dict is used, with a task-type default (roc_auc for binary, r2 for
+    regression) when present. Returns ``(name, was_inferred)`` -- ``was_inferred`` is True whenever no explicit ``metric`` and no task-type default were available,
+    so the picked key came from an alphabetical fallback over whatever metrics happened to be common across models. A caller should surface this: heterogeneous
+    per-model metric keys (e.g. a naming drift between training runs, "AUC" vs "ROC_AUC") can make that fallback pick an unintended metric with no other indication
+    anything was inferred.
     """
     if metric is not None:
         return metric, False
@@ -175,9 +173,8 @@ def _leaderboard_panel(
 ) -> PanelSpec:
     """Horizontal metric-bar leaderboard sorted best-first, with an hline at the best score (or supplied baseline).
 
-    Horizontal bars read best-to-worst top-down regardless of model-name length. The hline marks the reference the
-    rest are judged against (the best model's score by default, or an external ``baseline`` when given).
-    ``metric_was_inferred`` flags that ``metric`` came from an alphabetical fallback (no explicit metric or
+    Horizontal bars read best-to-worst top-down regardless of model-name length. The hline marks the reference the rest are judged against (the best model's score
+    by default, or an external ``baseline`` when given). ``metric_was_inferred`` flags that ``metric`` came from an alphabetical fallback (no explicit metric or
     task-type default matched every model), so the title calls that out instead of presenting it as a deliberate pick.
     """
     names = list(per_model)
@@ -248,12 +245,11 @@ def _leaderboard_tie_eps(vals: np.ndarray) -> float:
 def _spearman_corr_matrix(scores: np.ndarray) -> np.ndarray:
     """Spearman correlation between the columns of ``scores`` (n_sub x K) via one vectorized double-argsort.
 
-    Spearman = Pearson on ranks. Ranks are obtained by ``argsort(argsort(col))`` applied across all columns at once,
-    then averaged within each tied block. Tie averaging is not optional here: without it a CONSTANT column receives
-    ranks ``0..n-1`` in row order rather than a single repeated rank, so it has full rank-variance and the
-    zero-variance guard below never fires -- two models sharing no information at all then correlated at exactly
-    1.000 on a heatmap whose stated purpose is flagging redundant models. Columns that are genuinely constant now
-    yield NaN off-diagonal, which renders blank rather than as a confident number.
+    Spearman = Pearson on ranks. Ranks are obtained by ``argsort(argsort(col))`` applied across all columns at once, then averaged within each tied block. Tie
+    averaging is not optional here: without it a CONSTANT column receives ranks ``0..n-1`` in row order rather than a single repeated rank, so it has full
+    rank-variance and the zero-variance guard below never fires -- two models sharing no information at all then correlated at exactly 1.000 on a heatmap whose
+    stated purpose is flagging redundant models. Columns that are genuinely constant now yield NaN off-diagonal, which renders blank rather than as a confident
+    number.
     """
     n, k = scores.shape
     if n < 2 or k == 0:
@@ -324,10 +320,9 @@ def _corr_heatmap_panel(per_model: Mapping[str, Mapping[str, Any]], subsample: i
     # model order otherwise hides them); apply the SAME permutation to rows, cols and labels.
     from mlframe.core.matrix_seriation import seriate
 
-    # A constant-prediction model has no defined rank correlation, so its row/col is NaN. Seriation is an ORDERING
-    # step and rejects non-finite input, so it gets a zeroed stand-in -- an undefined correlation carries no
-    # clustering information and 0 is exactly "tells us nothing". The DISPLAYED matrix keeps its NaNs, which render
-    # blank rather than as a confident number.
+    # A constant-prediction model has no defined rank correlation, so its row/col is NaN. Seriation is an ORDERING step and rejects non-finite input, so it gets a
+    # zeroed stand-in -- an undefined correlation carries no clustering information and 0 is exactly "tells us nothing". The DISPLAYED matrix keeps its NaNs, which
+    # render blank rather than as a confident number.
     orderable = np.nan_to_num(corr, nan=0.0, posinf=0.0, neginf=0.0)
     np.fill_diagonal(orderable, 1.0)
     _, perm = seriate(orderable)
@@ -339,10 +334,9 @@ def _corr_heatmap_panel(per_model: Mapping[str, Mapping[str, Any]], subsample: i
         col_labels=tuple(names),
         title="Between-model prediction correlation (Spearman)",
         colormap="RdBu_r",
-        # Spearman rho lives in [-1, 1] and RdBu_r's white midpoint means "no rank agreement", so the scale is
-        # pinned to that range rather than to the observed one. Left to autoscale, a matrix of genuinely weak
-        # positive correlations (0.20-0.25 off-diagonal, 1.00 on it) put white at ~0.6 and painted every
-        # off-diagonal cell deep blue -- read as strong ANTI-correlation, the opposite of what the data says.
+        # Spearman rho lives in [-1, 1] and RdBu_r's white midpoint means "no rank agreement", so the scale is pinned to that range rather than to the observed one. Left
+        # to autoscale, a matrix of genuinely weak positive correlations (0.20-0.25 off-diagonal, 1.00 on it) put white at ~0.6 and painted every off-diagonal cell deep
+        # blue -- read as strong ANTI-correlation, the opposite of what the data says.
         color_vmin=-1.0,
         color_vmax=1.0,
         cell_text=corr,
@@ -369,8 +363,7 @@ def compose_model_comparison_figure(
     Parameters
     ----------
     per_model : mapping ``name -> {"y_true": ..., "y_score"/"y_pred": ..., "metrics": {name: value}}``.
-        ``y_true`` is required for the ROC overlay (binary); ``y_score`` is preferred over ``y_pred`` for the score
-        read. ``metrics`` feeds the leaderboard bar.
+        ``y_true`` is required for the ROC overlay (binary); ``y_score`` is preferred over ``y_pred`` for the score read. ``metrics`` feeds the leaderboard bar.
     task_type : "binary" selects a ROC overlay; anything else selects the sorted-prediction overlay.
     metric : headline leaderboard metric; defaults to a task-type metric (roc_auc / r2) or the first metric common
         to every model.

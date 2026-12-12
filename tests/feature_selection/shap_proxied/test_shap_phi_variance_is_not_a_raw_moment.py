@@ -1,14 +1,12 @@
 """Model-to-model SHAP variance must survive a spread that is small next to the phi values.
 
-`var = sum(phi^2)/n - mean^2` is the textbook second-moment form, and it loses the answer to cancellation
-exactly where this variance is computed: a dominant feature's phi sits at 3-30 in margin/log-odds space
-while the spread across `n_models` fits of the SAME data is orders of magnitude smaller. Subtracting two
+`var = sum(phi^2)/n - mean^2` is the textbook second-moment form, and it loses the answer to cancellation exactly where this variance is computed: a dominant
+feature's phi sits at 3-30 in margin/log-odds space while the spread across `n_models` fits of the SAME data is orders of magnitude smaller. Subtracting two
 nearly-equal large numbers then leaves noise, and often a negative one.
 
-Measured on eight values, the raw form returns -1.42e-14 at phi=10 with a spread of 1e-7 against a true
-4.72e-15, and is out by eight orders of magnitude at phi=1000. The `np.clip(..., 0.0, None)` that stood
-around it turned that into a confident zero -- a caller reading "the models agree exactly" where they
-merely agree closely, which is the opposite of what a variance is asked for.
+Measured on eight values, the raw form returns -1.42e-14 at phi=10 with a spread of 1e-7 against a true 4.72e-15, and is out by eight orders of magnitude at
+phi=1000. The `np.clip(..., 0.0, None)` that stood around it turned that into a confident zero -- a caller reading "the models agree exactly" where they merely
+agree closely, which is the opposite of what a variance is asked for.
 """
 
 from __future__ import annotations
@@ -61,8 +59,7 @@ def test_a_small_spread_around_a_large_phi_is_measured_not_lost(level: float, sp
 def test_the_raw_moment_form_reports_zero_where_there_is_real_spread(level: float, spread: float):
     """Pins what the fix is for: the old form collapses to the clip, reporting perfect agreement.
 
-    Without this the tests above could pass for the wrong reason -- a fixture whose spread is large enough
-    that any formula survives it.
+    Without this the tests above could pass for the wrong reason -- a fixture whose spread is large enough that any formula survives it.
     """
     values = _phis(level, spread)
     assert np.any(values.var(axis=0) > 0.0), "the fixture has no spread to lose"

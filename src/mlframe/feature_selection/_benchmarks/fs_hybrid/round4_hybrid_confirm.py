@@ -1,8 +1,7 @@
 """Round-4 FINAL confirm: tree member (synergy gate, default config) vs notree, 3 seeds, all 3 beds.
 
-Settles whether the madelon win is robust across seeds AND whether the tiny synth/hard_synth deltas are within
-seed noise (so the member can default ON without a real regression). PASS to ship default-ON: madelon mean lift
->= +0.03 across seeds AND synth/hard_synth mean delta >= -0.005 (within noise).
+Settles whether the madelon win is robust across seeds AND whether the tiny synth/hard_synth deltas are within seed noise (so the member can default ON without
+a real regression). PASS to ship default-ON: madelon mean lift >= +0.03 across seeds AND synth/hard_synth mean delta >= -0.005 (within noise).
 """
 from __future__ import annotations
 import os, sys, time

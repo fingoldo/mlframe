@@ -1,18 +1,15 @@
 """biz_value tests for ``CompositeQRFEstimator``.
 
-The win: on a HETEROSCEDASTIC target the quantile-regression-forest composite, from a
-SINGLE fitted forest, (a) achieves near-nominal per-quantile coverage on held-out
-data, (b) beats a homoscedastic-Gaussian baseline (constant width) on the strictly
-proper CRPS, and (c) is CRPS-competitive with the dense-quantile
+The win: on a HETEROSCEDASTIC target the quantile-regression-forest composite, from a SINGLE fitted forest, (a) achieves near-nominal per-quantile coverage on
+held-out data, (b) beats a homoscedastic-Gaussian baseline (constant width) on the strictly proper CRPS, and (c) is CRPS-competitive with the dense-quantile
 :class:`CompositeDistributionEstimator` -- which needs K separate pinball refits --
 while serving any number of quantiles from one model.
 
 A regression that flattens the input-dependent spread (forest collapsing toward the
 mean, broken leaf-residual reconstruction) loses the CRPS gap and trips these tests.
 
-The QRF backend is pure sklearn, so these run with no optional inner lib. The
-dense-quantile comparison uses LightGBM when present (``importorskip``); otherwise the
-comparison sub-test is skipped but the standalone QRF wins still assert.
+The QRF backend is pure sklearn, so these run with no optional inner lib. The dense-quantile comparison uses LightGBM when present (``importorskip``); otherwise
+the comparison sub-test is skipped but the standalone QRF wins still assert.
 """
 
 from __future__ import annotations
@@ -29,8 +26,7 @@ def _hetero_xy(n: int = 5000, seed: int = 0, strong: bool = False):
     """y = 2*base + eps(base); noise std grows with |base| (input-dependent spread).
 
     ``strong=True`` steepens the spread (std ~ |base|^2) so the gap between an
-    input-adaptive predictor and any CONSTANT-width baseline is large and unambiguous
-    on the strictly-proper CRPS.
+    input-adaptive predictor and any CONSTANT-width baseline is large and unambiguous on the strictly-proper CRPS.
     """
     rng = np.random.default_rng(seed)
     base = rng.uniform(-3.0, 3.0, n)
@@ -57,8 +53,7 @@ def _split(n: int = 5000, seed: int = 0, strong: bool = False):
 def test_biz_val_qrf_single_fit_coverage_near_nominal():
     """ONE QRF fit yields near-nominal held-out coverage at every queried level.
 
-    Max per-quantile coverage error across q in {0.1,0.25,0.5,0.75,0.9} must be
-    <= 0.05 -- a calibrated conditional distribution, not a mean regressor. All five
+    Max per-quantile coverage error across q in {0.1,0.25,0.5,0.75,0.9} must be <= 0.05 -- a calibrated conditional distribution, not a mean regressor. All five
     levels come from the SAME fitted forest (no refit), which is the headline win.
     """
     Xtr, ytr, Xte, yte = _split()
@@ -78,10 +73,8 @@ def test_biz_val_qrf_single_fit_coverage_near_nominal():
 def test_biz_val_qrf_beats_homoscedastic_gaussian_crps():
     """QRF mean CRPS strictly below a constant-width Gaussian baseline.
 
-    The baseline uses the held-out mean fit (forest mean) plus the single best
-    constant std; on the strongly-heteroscedastic target QRF's input-dependent width
-    must score clearly lower on the strictly-proper CRPS. Floor: QRF CRPS <= 0.93 *
-    baseline CRPS (a 7%% edge; measured ~9.6%%, margin absorbs seed noise).
+    The baseline uses the held-out mean fit (forest mean) plus the single best constant std; on the strongly-heteroscedastic target QRF's input-dependent width must
+    score clearly lower on the strictly-proper CRPS. Floor: QRF CRPS <= 0.93 * baseline CRPS (a 7%% edge; measured ~9.6%%, margin absorbs seed noise).
     """
     Xtr, ytr, Xte, yte = _split(strong=True)
     est = CompositeQRFEstimator(
@@ -101,9 +94,8 @@ def test_biz_val_qrf_beats_homoscedastic_gaussian_crps():
 def test_biz_val_qrf_crps_competitive_with_dense_quantile():
     """QRF CRPS is competitive with the dense-quantile estimator from a single fit.
 
-    The dense-quantile :class:`CompositeDistributionEstimator` refits K pinball heads;
-    QRF fits ONE forest. On this heteroscedastic target QRF must be within 15%% of the
-    dense-quantile CRPS (measured: QRF actually <= dense). Skips if LightGBM absent.
+    The dense-quantile :class:`CompositeDistributionEstimator` refits K pinball heads; QRF fits ONE forest. On this heteroscedastic target QRF must be within 15%%
+    of the dense-quantile CRPS (measured: QRF actually <= dense). Skips if LightGBM absent.
     """
     lgbm = pytest.importorskip("lightgbm")
     from mlframe.training.composite.distributional import CompositeDistributionEstimator
@@ -127,11 +119,9 @@ def test_biz_val_qrf_crps_competitive_with_dense_quantile():
 def test_biz_val_qrf_sharper_than_global_marginal_quantiles():
     """QRF intervals adapt to |base|: narrow where noise is small, wide where large.
 
-    A trivial baseline predicts the GLOBAL marginal quantiles (same band for every
-    row). QRF's conditional band must be much narrower in the low-noise region
+    A trivial baseline predicts the GLOBAL marginal quantiles (same band for every row). QRF's conditional band must be much narrower in the low-noise region
     (|base| small) than that global band -- proof it learned the input-dependent
-    spread rather than a constant width. Ratio floor: low-noise QRF band <= 0.6 *
-    global band.
+    spread rather than a constant width. Ratio floor: low-noise QRF band <= 0.6 * global band.
     """
     Xtr, ytr, Xte, _yte = _split()
     est = CompositeQRFEstimator(

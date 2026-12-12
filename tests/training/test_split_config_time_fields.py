@@ -1,8 +1,7 @@
 """Unit tests for TrainingSplitConfig.time_column / cv_strategy (E2 config surface).
 
-These declare temporal-split intent; they connect to the conformal structure-inference today
-(so split-conformal validity is reported honestly on temporal splits) and to the make_train_test_split
-routing in the E2 follow-up. Default preserves legacy behaviour.
+These declare temporal-split intent; they connect to the conformal structure-inference today (so split-conformal validity is reported honestly on temporal
+splits) and to the make_train_test_split routing in the E2 follow-up. Default preserves legacy behaviour.
 """
 
 from __future__ import annotations

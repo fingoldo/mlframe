@@ -1,12 +1,10 @@
 """Doc-drift guard for the generated ``CompositeTargetDiscoveryConfig`` reference.
 
-Re-runs ``render_markdown()`` of ``scripts/gen_composite_config_reference.py`` in memory and
-asserts the committed ``docs/composite_config_reference.md`` matches byte-for-byte.
-A new config field (or a changed comment / default / type) without regenerating
-the doc therefore fails CI -- forcing the doc to stay in sync with the config.
+Re-runs ``render_markdown()`` of ``scripts/gen_composite_config_reference.py`` in memory and asserts the committed ``docs/composite_config_reference.md``
+matches byte-for-byte. A new config field (or a changed comment / default / type) without regenerating the doc therefore fails CI -- forcing the doc to stay in
+sync with the config.
 
-To fix a failure: ``python scripts/gen_composite_config_reference.py`` then commit
-the updated doc.
+To fix a failure: ``python scripts/gen_composite_config_reference.py`` then commit the updated doc.
 """
 
 import importlib.util
@@ -53,11 +51,9 @@ def test_committed_doc_matches_generated():
     """The committed doc must equal the freshly generated content (no drift)."""
     module = _load_generator()
     assert _DOC_PATH.exists(), f"{_DOC_PATH} is missing; run `python scripts/gen_composite_config_reference.py`"
-    # Compare CONTENT, not line endings: git may check the committed .md out as LF while the generator emits
-    # the platform EOL (CRLF on Windows). EOL is git's concern (.gitattributes), so normalise both sides -- this
-    # keeps the sensor cross-platform while still catching any real field/text drift.
-    # Path.read_text's own newline= param needs py3.13+ (this repo's floor is py39); open() has always
-    # accepted it, so read through that instead.
+    # Compare CONTENT, not line endings: git may check the committed .md out as LF while the generator emits the platform EOL (CRLF on Windows). EOL is git's concern
+    # (.gitattributes), so normalise both sides -- this keeps the sensor cross-platform while still catching any real field/text drift. Path.read_text's own newline=
+    # param needs py3.13+ (this repo's floor is py39); open() has always accepted it, so read through that instead.
     with open(_DOC_PATH, encoding="utf-8", newline="") as _f:
         committed = _f.read().replace("\r\n", "\n")
     generated = module.render_markdown().replace("\r\n", "\n")

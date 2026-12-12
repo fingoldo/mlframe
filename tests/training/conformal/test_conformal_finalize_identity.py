@@ -1,6 +1,5 @@
-"""CPX30 identity gate: hoisting the alpha-invariant APS argsort+cumsum out of the
-alpha loop in conformal_classification_report must be BIT-IDENTICAL to the pre-hoist
-code across all alphas (aps + lac scores).
+"""CPX30 identity gate: hoisting the alpha-invariant APS argsort+cumsum out of the alpha loop in conformal_classification_report must be BIT-IDENTICAL to the
+pre-hoist code across all alphas (aps + lac scores).
 
 OLD baseline is loaded from `git show HEAD:.../_conformal_finalize.py` so we compare two
 real artifacts, not a from-memory rewrite (per CLAUDE.md A/B methodology rule 4).

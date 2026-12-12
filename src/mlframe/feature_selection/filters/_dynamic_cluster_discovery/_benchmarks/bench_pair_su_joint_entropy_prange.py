@@ -1,10 +1,9 @@
 """REJECTED A/B: a parallel (prange) joint-entropy variant for the DCD ``pair_su`` hot loop (2026-07).
 
 Context: ``_dcd_metrics.pair_su`` (56.8s / 110260 calls in the 1M-row wellbore profile) spends ~all of its
-tottime inside ``info_theory._class_encoding.joint_entropy_2var`` -- a single-pass joint-histogram + entropy
-reduction (already at its floor after the prior 23x ``joint_freqs_2var`` and 1.24x ``joint_entropy_2var``
-fusion wins). That kernel lives in ``info_theory/`` (out of scope to edit here), but the always-try-njit-prange
-rule says to at least MEASURE a parallel variant callable from the owned ``_dcd_metrics.py``.
+tottime inside ``info_theory._class_encoding.joint_entropy_2var`` -- a single-pass joint-histogram + entropy reduction (already at its floor after the prior 23x
+``joint_freqs_2var`` and 1.24x ``joint_entropy_2var`` fusion wins). That kernel lives in ``info_theory/`` (out of scope to edit here), but the
+always-try-njit-prange rule says to at least MEASURE a parallel variant callable from the owned ``_dcd_metrics.py``.
 
 VERDICT: REJECTED. A per-thread-partial-histogram prange build (bit-identical: integer counts are
 order-independent, entropy reduced in the same ascending class-id order -> diff EXACTLY 0.0) is SLOWER at the

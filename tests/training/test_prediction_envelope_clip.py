@@ -1,18 +1,13 @@
 """Tests for the generic prediction-envelope clip phase.
 
-Bounds all regression-model predictions to a 3-sigma window around the
-train target range BEFORE downstream metric / chart / ensemble work.
+Bounds all regression-model predictions to a 3-sigma window around the train target range BEFORE downstream metric / chart / ensemble work.
 
 Documented failure modes the clip protects against:
-  * Identity-MLP / LeakyReLU-MLP without batch-norm extrapolating on
-    group-aware splits (R^2 < -200 observed in 3 separate runs).
-  * Ridge / Lasso on composite (Yeo-Johnson residual) targets producing
-    y-scale predictions hundreds of sigma below the train range
-    (R^2=-6934, MaxError=1.4M observed).
+  * Identity-MLP / LeakyReLU-MLP without batch-norm extrapolating on group-aware splits (R^2 < -200 observed in 3 separate runs).
+  * Ridge / Lasso on composite (Yeo-Johnson residual) targets producing y-scale predictions hundreds of sigma below the train range (R^2=-6934, MaxError=1.4M
+    observed).
 
-The clip is a safety net. The MODEL still extrapolates badly; the clip
-just stops the damage from poisoning charts, RMSE / MaxError, and the
-ensemble stacker.
+The clip is a safety net. The MODEL still extrapolates badly; the clip just stops the damage from poisoning charts, RMSE / MaxError, and the ensemble stacker.
 """
 
 from __future__ import annotations
@@ -183,8 +178,7 @@ class TestClipPredictionsToTrainEnvelope:
 
 
 class TestReportingIntegration:
-    """Confirm report_regression_model_perf wires the clip when
-    y_train_{min,max,std} kwargs are supplied."""
+    """Confirm report_regression_model_perf wires the clip when y_train_{min,max,std} kwargs are supplied."""
 
     def test_source_has_envelope_clip_wiring(self) -> None:
         """The regression report clips the returned predictions to the train envelope when the train target stats are supplied."""
@@ -204,9 +198,8 @@ class TestReportingIntegration:
         assert returned[1] == pytest.approx(4.0)
 
     def test_clip_invoked_only_when_stats_supplied(self) -> None:
-        """Without train stats there is no envelope and predictions pass through, whatever the eval targets are; with train
-        stats the 3-sigma window applies. The eval-derived fallback was removed (64346550c): clipping by the scored split's own
-        labels would let the metrics read the labels they score."""
+        """Without train stats there is no envelope and predictions pass through, whatever the eval targets are; with train stats the 3-sigma window applies. The
+        eval-derived fallback was removed (64346550c): clipping by the scored split's own labels would let the metrics read the labels they score."""
         from mlframe.training.reporting._reporting_regression._sensors import apply_prediction_envelope_clip
 
         preds = np.array([-100.0, 15.0, 100.0] * 5)
@@ -224,12 +217,9 @@ class TestReportingIntegration:
         np.testing.assert_array_equal(no_train_stats, preds)
 
     def test_train_envelope_stats_threaded_through_unified_entry(self) -> None:
-        """2026-05-26: ``report_model_perf`` accepts a single
-        ``y_train_envelope_stats`` object (computed once by the
-        trainer) and decomposes it into the three legacy kwargs when
-        forwarding to ``report_regression_model_perf``. End-to-end
-        replaces the prior 16+ -callsite y_train_min/max/std threading
-        that nobody ever wired."""
+        """2026-05-26: ``report_model_perf`` accepts a single ``y_train_envelope_stats`` object (computed once by the trainer) and decomposes it into the three legacy
+        kwargs when forwarding to ``report_regression_model_perf``. End-to-end replaces the prior 16+ -callsite y_train_min/max/std threading that nobody ever wired.
+        """
         import inspect
         from mlframe.training.reporting._reporting import report_model_perf
 
@@ -237,10 +227,8 @@ class TestReportingIntegration:
         assert "y_train_envelope_stats" in sig.parameters
 
     def test_split_metrics_helper_forwards_envelope_stats(self) -> None:
-        """Trainer-side ``_compute_split_metrics`` is the per-split
-        bridge between the training loop and the reporter; it must
-        forward the envelope stats so val + test get the same TRAIN
-        bound."""
+        """Trainer-side ``_compute_split_metrics`` is the per-split bridge between the training loop and the reporter; it must forward the envelope stats so val + test get
+        the same TRAIN bound."""
         import inspect
         from mlframe.training._eval_helpers import _compute_split_metrics
 
@@ -249,9 +237,8 @@ class TestReportingIntegration:
 
     def test_train_bound_uses_k3_eval_fallback_uses_k10(self) -> None:
         """Behaviour: when the train envelope is supplied, the clip
-        uses k=3 sigma (tighter, conceptually correct). When ONLY
-        eval targets are available, k=10 (defensive). Bounds must
-        differ accordingly so train-stats actually do work."""
+        uses k=3 sigma (tighter, conceptually correct). When ONLY eval targets are available, k=10 (defensive). Bounds must differ accordingly so train-stats actually
+        do work."""
         from mlframe.training._prediction_envelope_clip import (
             TrainEnvelopeStats,
             clip_predictions_to_train_envelope,

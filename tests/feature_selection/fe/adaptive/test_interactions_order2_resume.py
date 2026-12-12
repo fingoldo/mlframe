@@ -1,11 +1,9 @@
-"""screening-core: at max_veteranes_interactions_order >= 2 the partial-gain resume must NOT skip the
-newest selected var's redundancy (audit P2, 2026-06-13).
+"""screening-core: at max_veteranes_interactions_order >= 2 the partial-gain resume must NOT skip the newest selected var's redundancy (audit P2, 2026-06-13).
 
-The (current_gain, last_checked_k) cross-step resume is valid only when new selected vars APPEND to the
-combination sequence (order==1). At order>=2 a new singleton inserts mid-sequence, so resuming from a
-stale last_checked_k skipped measuring the new var's redundancy -> a feature fully redundant with the
-most-recently-selected var could SURVIVE. The fix evaluates order>=2 from scratch. This pins that an
-exact-duplicate column is dropped (not selected alongside its original) on the order>=2 path.
+The (current_gain, last_checked_k) cross-step resume is valid only when new selected vars APPEND to the combination sequence (order==1). At order>=2 a new
+singleton inserts mid-sequence, so resuming from a stale last_checked_k skipped measuring the new var's redundancy -> a feature fully redundant with the
+most-recently-selected var could SURVIVE. The fix evaluates order>=2 from scratch. This pins that an exact-duplicate column is dropped (not selected alongside
+its original) on the order>=2 path.
 """
 
 from __future__ import annotations

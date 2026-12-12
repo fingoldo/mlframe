@@ -1,7 +1,6 @@
 """cProfile benchmark for the COMPETITION-ONLY monotonic_entity_override / known_label_override.
 
-Not for production use — profiles Kaggle-only prediction-override utilities (mlframe.competition).
-Run directly: `python bench_known_label_override.py`.
+Not for production use — profiles Kaggle-only prediction-override utilities (mlframe.competition). Run directly: `python bench_known_label_override.py`.
 """
 
 from __future__ import annotations

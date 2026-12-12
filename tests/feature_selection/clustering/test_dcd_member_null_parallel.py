@@ -1,17 +1,14 @@
 """Regression: the DCD member permutation-null must give the SAME swap decision when parallelized.
 
-``_dcd_swap._run_member_null`` delegates to ``_dcd_swap_null.run_member_null``, which pre-generates all B
-shuffles of ONLY the member column with the SAME rng sequence the serial path used, then ``prange``s the
-per-draw conditional MI over a thread-local shuffled column (no frame copy, no mutate-restore on the parallel
-path). These tests pin:
+``_dcd_swap._run_member_null`` delegates to ``_dcd_swap_null.run_member_null``, which pre-generates all B shuffles of ONLY the member column with the SAME rng
+sequence the serial path used, then ``prange``s the per-draw conditional MI over a thread-local shuffled column (no frame copy, no mutate-restore on the
+parallel path). These tests pin:
 
 1. ``conditional_mi_col`` (standalone x-column variant) matches the shared ``conditional_mi`` on a shuffled
    column: H(X,Y,Z) is bit-identical, H(X,Z) differs only by FP reduction order (<=1e-9).
-2. The parallel member-null p-value equals the serial p-value (bit-identical in practice; at most one
-   1/(B+1) tie-flip from the ~1e-14 H(X,Z) FP delta on a pure-noise member) AND the accept/reject decision at
-   ``swap_alpha`` is unchanged -- the selection contract.
-3. ``run_member_null`` leaves ``state.factors_data`` byte-unchanged (the mutate-restore contract holds; the
-   parallel path never mutates it at all).
+2. The parallel member-null p-value equals the serial p-value (bit-identical in practice; at most one 1/(B+1) tie-flip from the ~1e-14 H(X,Z) FP delta on a
+   pure-noise member) AND the accept/reject decision at ``swap_alpha`` is unchanged -- the selection contract.
+3. ``run_member_null`` leaves ``state.factors_data`` byte-unchanged (the mutate-restore contract holds; the parallel path never mutates it at all).
 
 Pre-fix (no ``_dcd_swap_null`` module) the imports fail -> these tests fail, as required.
 """

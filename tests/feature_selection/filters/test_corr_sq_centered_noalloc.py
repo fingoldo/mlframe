@@ -1,10 +1,8 @@
 """Regression sensor for the iter48 no-alloc rewrite of ``_corr_sq_centered``.
 
-The hot periodogram helper computes the centered sum-of-squares + numerator from
-RAW ``v`` dot products (``v_ss = v@v - sum(v)^2/n``, ``num = v @ yc``) instead of
-allocating a ``vc = v - v.mean()`` temporary. This is mathematically equal to the
-centered form to ~1e-13 (single ULP); the test pins that equivalence so a future
-"just center it again" or an algebra slip is caught.
+The hot periodogram helper computes the centered sum-of-squares + numerator from RAW ``v`` dot products (``v_ss = v@v - sum(v)^2/n``, ``num = v @ yc``) instead
+of allocating a ``vc = v - v.mean()`` temporary. This is mathematically equal to the centered form to ~1e-13 (single ULP); the test pins that equivalence so a
+future "just center it again" or an algebra slip is caught.
 """
 
 from __future__ import annotations
@@ -43,11 +41,10 @@ def test_corr_sq_centered_matches_centered_reference(n):
         got = _corr_sq_centered(v, yc, y_ss)
         ref = _ref_corr_sq(v, yc, y_ss)
         max_diff = max(max_diff, abs(got - ref))
-    # Tolerance: under the default MLFRAME_CRIT_DTYPE_RELAXED=1 the operands are cast to float32 before the fused
-    # reduction, so the no-alloc form differs from the float64 reference by rounding. Measured max abs error over the
-    # 50 draws: n=16 6.3e-9, n=533 6.5e-9, n=1100 1.0e-9, n=1667 8.9e-10, n=3333 6.9e-10, n=20000 2.9e-10. With the
-    # strict float64 mode (MLFRAME_CRIT_DTYPE_RELAXED=0) the error is <=1.5e-15, so the algebra is exact. 1e-6 is the
-    # project float32-vs-float64 tolerance and sits ~150x above the worst measured error.
+    # Tolerance: under the default MLFRAME_CRIT_DTYPE_RELAXED=1 the operands are cast to float32 before the fused reduction, so the no-alloc form differs from the
+    # float64 reference by rounding. Measured max abs error over the 50 draws: n=16 6.3e-9, n=533 6.5e-9, n=1100 1.0e-9, n=1667 8.9e-10, n=3333 6.9e-10, n=20000
+    # 2.9e-10. With the strict float64 mode (MLFRAME_CRIT_DTYPE_RELAXED=0) the error is <=1.5e-15, so the algebra is exact. 1e-6 is the project float32-vs-float64
+    # tolerance and sits ~150x above the worst measured error.
     assert max_diff < 1e-6, f"no-alloc corr_sq diverged {max_diff:.2e} from centered reference at n={n}"
 
 
@@ -84,16 +81,13 @@ def test_power_centered_parallel_path_matches_serial_reference(n):
 
 @pytest.mark.parametrize("n", [4000, 4096, 20000])  # at + above the parallel gate
 def test_power_centered_parallel_path_bitidentical_across_thread_counts(n):
-    """The parallel periodogram kernel ``_power_centered_fused_par_njit`` must return a BIT-IDENTICAL float
-    regardless of the live numba thread count.
+    """The parallel periodogram kernel ``_power_centered_fused_par_njit`` must return a BIT-IDENTICAL float regardless of the live numba thread count.
 
-    It is the only ``@njit(parallel=True)`` kernel on the CPU FE path with a genuine cross-thread float
-    reduction. A naive numba auto-reduction over ``prange(n)`` lets the per-thread partial-COMBINE order drift
-    with the thread schedule (float ``+`` is non-associative), so the result wobbles ~1e-15 across process
-    starts -- enough to FLIP a razor-tie frequency argmax in ``_refine_peak_freq`` and silently diverge the CPU
-    MRMR selection run-to-run. The kernel uses a FIXED contiguous-block reduction (constant block count, fixed
-    combine order) so the output is identical across thread counts. This pins that determinism: pre-block-fix
-    (auto-reduction) the bytes differed across 1/4/8 threads; post-fix they are identical."""
+    It is the only ``@njit(parallel=True)`` kernel on the CPU FE path with a genuine cross-thread float reduction. A naive numba auto-reduction over ``prange(n)``
+    lets the per-thread partial-COMBINE order drift with the thread schedule (float ``+`` is non-associative), so the result wobbles ~1e-15 across process starts --
+    enough to FLIP a razor-tie frequency argmax in ``_refine_peak_freq`` and silently diverge the CPU MRMR selection run-to-run. The kernel uses a FIXED
+    contiguous-block reduction (constant block count, fixed combine order) so the output is identical across thread counts. This pins that determinism:
+    pre-block-fix (auto-reduction) the bytes differed across 1/4/8 threads; post-fix they are identical."""
     import numba
 
     from mlframe.feature_selection.filters._orthogonal_univariate_fe._orth_extra_basis_fe import (

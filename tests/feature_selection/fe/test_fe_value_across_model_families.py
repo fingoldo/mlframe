@@ -1,34 +1,24 @@
-"""BIZ-VALUE: the two-sided cross-model-family contract of the MAIN FE-inside-MRMR
-path (the univariate hermite / orth basis), proven end-to-end.
+"""BIZ-VALUE: the two-sided cross-model-family contract of the MAIN FE-inside-MRMR path (the univariate hermite / orth basis), proven end-to-end.
 
-The team's documented position is "complementarity, not universal lift": engineered
-features make a NON-ADDITIVE signal LINEARLY usable (a big LIFT for a linear model)
-while a gradient-boosted tree -- which already models the non-linearity natively --
-sees NO HARM (the engineered columns are not junk that dilutes the tree's split
-search). ``test_biz_value_mrmr_fe_downstream_delta.py`` pins the LINEAR side of this
-on the single-step PAIR-COMPOSITE path (``fe_max_steps=1``) and only spot-checks the
-tree direction in prose. This file pins the OTHER half of the contract -- a
-``cluster_aggregate``-style explicit NO-HARM-for-trees + LIFT-for-linear two-sided
-assertion -- on the DEFAULT FE path: the univariate hermite/orth basis (the
-``a__He2`` / ``a__L2`` columns that ``fe_univariate_basis_enable`` generates at the
-default depth ``fe_max_steps=2``), which is structurally distinct from the pair
-composites the sibling test covers.
+The team's documented position is "complementarity, not universal lift": engineered features make a NON-ADDITIVE signal LINEARLY usable (a big LIFT for a linear
+model) while a gradient-boosted tree -- which already models the non-linearity natively -- sees NO HARM (the engineered columns are not junk that dilutes the
+tree's split search). ``test_biz_value_mrmr_fe_downstream_delta.py`` pins the LINEAR side of this on the single-step PAIR-COMPOSITE path (``fe_max_steps=1``)
+and only spot-checks the tree direction in prose. This file pins the OTHER half of the contract -- a ``cluster_aggregate``-style explicit NO-HARM-for-trees +
+LIFT-for-linear two-sided assertion -- on the DEFAULT FE path: the univariate hermite/orth basis (the ``a__He2`` / ``a__L2`` columns that
+``fe_univariate_basis_enable`` generates at the default depth ``fe_max_steps=2``), which is structurally distinct from the pair composites the sibling test
+covers.
 
-The fixtures are EVEN-SYMMETRIC quadratic targets where the raw column is provably
-uninformative on the symmetric domain (``y`` depends on ``x**2``, and raw ``x`` has
-~zero linear correlation with ``x**2`` when ``x`` is centred): only the recovered
-hermite term ``x__He2`` carries the signal linearly. A linear model on the raw-only
-selection therefore floors near AUC 0.5, while the FE-augmented selection lifts it
-toward 1.0; a tree reaches ~1.0 from the raws ALONE, so the engineered columns must
-not drag it down.
+The fixtures are EVEN-SYMMETRIC quadratic targets where the raw column is provably uninformative on the symmetric domain (``y`` depends on ``x**2``, and raw
+``x`` has ~zero linear correlation with ``x**2`` when ``x`` is centred): only the recovered hermite term ``x__He2`` carries the signal linearly. A linear model
+on the raw-only selection therefore floors near AUC 0.5, while the FE-augmented selection lifts it toward 1.0; a tree reaches ~1.0 from the raws ALONE, so the
+engineered columns must not drag it down.
 
 Measured (seed 42, n=1500):
   QUAD  ``y=(x1^2>thr)``         LINEAR delta ~ +0.50, TREE delta ~ -0.006
   R2PAIR``y=(x1^2+x2^2>median)`` LINEAR delta ~ +0.49, TREE delta ~ -0.003
-Linear-lift floors are set ~50% below the measured deltas; tree no-harm floor is the
-contract's -0.02. NEVER xfail / weaken: a linear-lift regression means the FE path
-lost downstream value, a tree-harm regression means it started polluting tree inputs
-with junk columns -- both are prod bugs to fix, not assertions to relax.
+Linear-lift floors are set ~50% below the measured deltas; tree no-harm floor is the contract's -0.02. NEVER xfail / weaken: a linear-lift regression means the
+FE path lost downstream value, a tree-harm regression means it started polluting tree inputs with junk columns -- both are prod bugs to fix, not assertions to
+relax.
 """
 
 from __future__ import annotations
@@ -61,10 +51,8 @@ lgb = pytest.importorskip("lightgbm")
 # relevance/redundancy machinery, so the delta is attributable purely to the FE step.
 _RAW_ONLY = dict(
     fe_max_steps=0,
-    # fe_hybrid_orth_enable flipped to default-ON 2026-06-21 (commit d76929d9); the
-    # univariate/pair orth-basis stage opens on `_hybrid_on OR _univ_basis_on`, so the
-    # raw-only baseline MUST opt out of the hybrid master switch too -- otherwise the
-    # baseline silently receives `x__He2`, which (being the only linear carrier of the
+    # fe_hybrid_orth_enable flipped to default-ON 2026-06-21 (commit d76929d9); the univariate/pair orth-basis stage opens on `_hybrid_on OR _univ_basis_on`, so the
+    # raw-only baseline MUST opt out of the hybrid master switch too -- otherwise the baseline silently receives `x__He2`, which (being the only linear carrier of the
     # even-symmetric signal) lifts lr_raw to ~1.0 and erases the FE-vs-raw lift contract.
     fe_hybrid_orth_enable=False,
     fe_univariate_basis_enable=False,
@@ -80,9 +68,8 @@ _RAW_ONLY = dict(
     cluster_aggregate_enable=False,
     dcd_enable=False,
 )
-# The MAIN univariate hermite/orth basis path at the DEFAULT depth (fe_max_steps=2);
-# the pair-cross orth basis is left on so a pair-quadratic can recover its terms.
-# Heavy auxiliary generators OFF to keep each cell < 55s.
+# The MAIN univariate hermite/orth basis path at the DEFAULT depth (fe_max_steps=2); the pair-cross orth basis is left on so a pair-quadratic can recover its
+# terms. Heavy auxiliary generators OFF to keep each cell < 55s.
 _FE_ON = dict(
     fe_univariate_basis_enable=True,
     fe_hybrid_orth_pair_enable=True,
@@ -99,8 +86,7 @@ _FE_ON = dict(
 
 
 def _quad_target(seed: int = 42, n: int = 1500):
-    """``y=(x1^2 > thr)`` -- a SINGLE even-symmetric quadratic. Raw ``x1`` has ~0
-    linear correlation with ``x1^2`` on the centred domain, so only the recovered
+    """``y=(x1^2 > thr)`` -- a SINGLE even-symmetric quadratic. Raw ``x1`` has ~0 linear correlation with ``x1^2`` on the centred domain, so only the recovered
     univariate hermite term ``x1__He2`` makes the signal linearly usable."""
     rng = np.random.default_rng(seed)
     cols = {f"x{i}": rng.normal(0.0, 1.0, n) for i in range(1, 6)}
@@ -109,10 +95,8 @@ def _quad_target(seed: int = 42, n: int = 1500):
 
 
 def _pair_quad_target(seed: int = 42, n: int = 1500):
-    """``y=(x1^2 + x2^2 > median)`` -- an even-symmetric PAIR quadratic (radial
-    threshold). BOTH univariate hermite terms ``x1__He2`` / ``x2__He2`` (or the
-    pair-cross ``add(sqr(x1),sqr(x2))``) are the load-bearing linear carriers; raw
-    x1/x2 are individually uninformative about the radius on the symmetric domain."""
+    """``y=(x1^2 + x2^2 > median)`` -- an even-symmetric PAIR quadratic (radial threshold). BOTH univariate hermite terms ``x1__He2`` / ``x2__He2`` (or the pair-cross
+    ``add(sqr(x1),sqr(x2))``) are the load-bearing linear carriers; raw x1/x2 are individually uninformative about the radius on the symmetric domain."""
     rng = np.random.default_rng(seed)
     cols = {f"x{i}": rng.normal(0.0, 1.0, n) for i in range(1, 6)}
     r2 = cols["x1"] ** 2 + cols["x2"] ** 2
@@ -160,8 +144,7 @@ def _lgbm_auc(Xtr, Xte, y_tr, y_te):
 
 
 def _cross_family_deltas(mkdata, n):
-    """Return per-family held-out AUC for FE-on vs raw-only selections, plus the
-    recovered FE feature names. AUCs: (lr_fe, lr_raw, gb_fe, gb_raw, names_fe)."""
+    """Return per-family held-out AUC for FE-on vs raw-only selections, plus the recovered FE feature names. AUCs: (lr_fe, lr_raw, gb_fe, gb_raw, names_fe)."""
     df, y = mkdata(n=n)
     df_tr, y_tr, df_te, y_te = _split(df, y)
     Xtr_fe, Xte_fe, n_fe = _select_transform(_FE_ON, df_tr, y_tr, df_te)
@@ -206,12 +189,10 @@ def _assert_two_sided_contract(label, lr_fe, lr_raw, gb_fe, gb_raw, names_fe, li
 @pytest.mark.parametrize("label,mkdata,lin_floor", _FIXTURES)
 def test_fe_two_sided_contract_lift_linear_no_harm_tree(label, mkdata, lin_floor):
     """Two-sided cross-model-family contract on the MAIN hermite/orth FE path:
-    (i) LINEAR LIFT -- LogisticRegression AUC on the FE-augmented selection beats the
-        raw-only selection by a calibrated margin (the hermite term is the only linear
+    (i) LINEAR LIFT -- LogisticRegression AUC on the FE-augmented selection beats the raw-only selection by a calibrated margin (the hermite term is the only linear
         carrier of the even-symmetric signal), and
     (ii) TREE NO-HARM -- LGBMClassifier AUC on the FE-augmented selection stays within
-        0.02 of the raw-only selection (the engineered columns do not dilute the tree's
-        native split search). This converts "complementarity, not universal lift" into
+        0.02 of the raw-only selection (the engineered columns do not dilute the tree's native split search). This converts "complementarity, not universal lift" into
         an executable regression sensor."""
     lr_fe, lr_raw, gb_fe, gb_raw, names_fe = _cross_family_deltas(mkdata, n=1500)
     _assert_two_sided_contract(label, lr_fe, lr_raw, gb_fe, gb_raw, names_fe, lin_floor)
@@ -219,10 +200,8 @@ def test_fe_two_sided_contract_lift_linear_no_harm_tree(label, mkdata, lin_floor
 
 @pytest.mark.timeout(numba_disabled_timeout(900))
 def test_fe_two_sided_contract_fast_representative():
-    """Fast representative for ``MLFRAME_FAST=1``: runs ONE fixture (``fast_subset``)
-    at a reduced ``n`` so the whole cross-family contract path is exercised under the
-    fast gate without the full @slow parametrize. Same two-sided assertions, relaxed
-    linear floor to absorb the smaller-sample noise."""
+    """Fast representative for ``MLFRAME_FAST=1``: runs ONE fixture (``fast_subset``) at a reduced ``n`` so the whole cross-family contract path is exercised under the
+    fast gate without the full @slow parametrize. Same two-sided assertions, relaxed linear floor to absorb the smaller-sample noise."""
     n = 900 if is_fast_mode() else 1500
     for label, mkdata, _lin_floor in fast_subset(_FIXTURES, n=1):
         lr_fe, lr_raw, gb_fe, gb_raw, names_fe = _cross_family_deltas(mkdata, n=n)

@@ -1,7 +1,8 @@
 """A/B bench: Welford single-pass fold vs the prior two-pass fused regression block (_regression_metrics.py).
 
 Run: python src/mlframe/metrics/_benchmarks/bench_fused_regression_welford.py (PYTHONPATH=src, CUDA off).
-Result @N=10M (16-thread Ryzen, py3.14): NEW single-pass 1.59-1.79x faster, SS_tot rel-diff ~1e-13..1e-15 (FP reduction-order, non-decision-altering). RESOLVED: shipped as default for fast_regression_metrics_block."""
+Result @N=10M (16-thread Ryzen, py3.14): NEW single-pass 1.59-1.79x faster, SS_tot rel-diff ~1e-13..1e-15 (FP reduction-order, non-decision-altering). RESOLVED: shipped as default for fast_regression_metrics_block.
+"""
 import sys
 from typing import Any, cast
 cast(Any, sys.modules)['cupy']=None

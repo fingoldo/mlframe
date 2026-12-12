@@ -1,11 +1,9 @@
 """Microbench: _corr_sq_centered without the vc temporary.
 
-Since y_centered sums to ~0, num = vc @ yc == v @ yc exactly (the v.mean()*sum(yc)
-cross term vanishes). And v_ss = vc@vc = v@v - sum(v)**2/n. So we can drop the
-length-n ``vc = v - v.mean()`` allocation and compute everything from raw v dots.
+Since y_centered sums to ~0, num = vc @ yc == v @ yc exactly (the v.mean()*sum(yc) cross term vanishes). And v_ss = vc@vc = v@v - sum(v)**2/n. So we can drop
+the length-n ``vc = v - v.mean()`` allocation and compute everything from raw v dots.
 
-This changes FP reduction order slightly, so it is NOT bit-identical -- gate the
-decision on the measured divergence + the periodogram-power impact.
+This changes FP reduction order slightly, so it is NOT bit-identical -- gate the decision on the measured divergence + the periodogram-power impact.
 
 Run: PYTHONPATH=src python profiling/bench_corr_sq_noalloc.py
 """

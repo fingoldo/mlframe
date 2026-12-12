@@ -38,7 +38,8 @@ def _sorted_linear_quantiles(sv: np.ndarray, qs: Sequence[float]) -> np.ndarray:
 
 def _member_pct_ranks(order: np.ndarray, sv: np.ndarray, vals: np.ndarray, finite: np.ndarray) -> np.ndarray:
     """:func:`_pct_rank_in_sorted` of the group's own values ``vals`` against ``sv = vals[finite][order]``, from the sort permutation: a member's left and right insertion ranks are the start and end of its run of
-    equal values (ties get the average rank), so no search is needed. A non-finite value is ranked by the search, as before (NaN and +inf at the end, -inf at the start)."""
+    equal values (ties get the average rank), so no search is needed. A non-finite value is ranked by the search, as before (NaN and +inf at the end, -inf at the start).
+    """
     m = sv.size
     ranks = np.empty(m, dtype=np.float64)  # Intentional float64: rank positions, as the searchsorted midpoint is formed
     if m:
@@ -97,10 +98,8 @@ def _pct_rank_njit(sv, x):
 
 
 def _pct_rank_in_sorted(sorted_vals: np.ndarray, x: np.ndarray) -> np.ndarray:
-    """Empirical CDF position of each ``x`` in ``sorted_vals`` - the fraction
-    of group values ``<= x`` via the midpoint of the left / right insertion
-    ranks (ties get their average rank, matching ``rank(pct=True)`` semantics).
-    Returns values in ``[0, 1]``; an empty reference and a NaN query yield 0.5 (neutral).
+    """Empirical CDF position of each ``x`` in ``sorted_vals`` - the fraction of group values ``<= x`` via the midpoint of the left / right insertion ranks (ties get
+    their average rank, matching ``rank(pct=True)`` semantics). Returns values in ``[0, 1]``; an empty reference and a NaN query yield 0.5 (neutral).
     """
     m = sorted_vals.size
     if m == 0:

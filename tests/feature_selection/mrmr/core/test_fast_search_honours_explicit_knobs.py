@@ -1,9 +1,8 @@
 """An explicit value for a fast-search knob wins, even when it equals the package value.
 
-The fast-search profile used to override a knob whenever it still equalled its constructor default. For the boolean
-knobs the default WAS the value a caller would ask for, so ``fe_stability_vote_enable=True`` was indistinguishable
-from not passing it and was silently switched off for the whole fit. The knobs now default to ``None`` (auto), so
-"not passed" and "passed the package value" are different values, and that survives ``sklearn.clone``.
+The fast-search profile used to override a knob whenever it still equalled its constructor default. For the boolean knobs the default WAS the value a caller
+would ask for, so ``fe_stability_vote_enable=True`` was indistinguishable from not passing it and was silently switched off for the whole fit. The knobs now
+default to ``None`` (auto), so "not passed" and "passed the package value" are different values, and that survives ``sklearn.clone``.
 """
 
 from __future__ import annotations

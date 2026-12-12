@@ -1,7 +1,6 @@
 """Tests for ``mlframe.feature_selection.filters.correlated_features``.
 
-Covers ``cluster_features_by_correlation``, ``_cluster_medoids`` and the
-``CorrelatedFeaturesSelector`` wrapper. Includes a fast biz-value check that the medoid
+Covers ``cluster_features_by_correlation``, ``_cluster_medoids`` and the ``CorrelatedFeaturesSelector`` wrapper. Includes a fast biz-value check that the medoid
 of N noisy copies of a latent variable is one of the least-noisy members.
 """
 
@@ -48,8 +47,7 @@ class TestClusterMedoids:
         rng = np.random.default_rng(2)
         n = 400
         z = rng.standard_normal(n)
-        # ``central`` is strongly correlated with both ``near`` and ``far``;
-        # the other two are weakly correlated with each other.
+        # ``central`` is strongly correlated with both ``near`` and ``far``; the other two are weakly correlated with each other.
         central = z + 0.05 * rng.standard_normal(n)
         near = z + 0.1 * rng.standard_normal(n)
         far = z + 0.1 * rng.standard_normal(n) + 0.6 * rng.standard_normal(n)
@@ -83,13 +81,11 @@ class TestClusterMedoids:
         assert cluster_id[0] != cluster_id[2]
 
     def test_spearman_vs_pearson_dispatch_on_nonlinear(self):
-        """On nonlinear-monotone features, Pearson and Spearman matrices differ -
-        dispatch through to the requested method must yield different per-column scores."""
+        """On nonlinear-monotone features, Pearson and Spearman matrices differ - dispatch through to the requested method must yield different per-column scores."""
         rng = np.random.default_rng(5)
         n = 400
         z = rng.standard_normal(n)
-        # Monotone but very nonlinear transforms: Spearman rank-corr stays near 1,
-        # Pearson linear corr collapses.
+        # Monotone but very nonlinear transforms: Spearman rank-corr stays near 1, Pearson linear corr collapses.
         X = pd.DataFrame(
             {
                 "z": z,
@@ -100,12 +96,9 @@ class TestClusterMedoids:
         )
         cluster_id = np.zeros(X.shape[1], dtype=int)
 
-        # Use the absolute-corr score vectors as a proxy for "ordering".
-        # pandas 2.x ``.corr().abs().to_numpy()`` can return a read-only
-        # zero-copy view of the underlying block (Arrow-backed frames or the
-        # pandas-3.0 nullable-dtype path); ``np.fill_diagonal`` writes in
-        # place and crashes "underlying array is read-only". Force a writable
-        # copy via ``np.array(..., copy=True)``.
+        # Use the absolute-corr score vectors as a proxy for "ordering". pandas 2.x ``.corr().abs().to_numpy()`` can return a read-only zero-copy view of the underlying
+        # block (Arrow-backed frames or the pandas-3.0 nullable-dtype path); ``np.fill_diagonal`` writes in place and crashes "underlying array is read-only". Force a
+        # writable copy via ``np.array(..., copy=True)``.
         corr_p = np.array(X.corr(method="pearson").abs().to_numpy(), copy=True)
         corr_s = np.array(X.corr(method="spearman").abs().to_numpy(), copy=True)
         np.fill_diagonal(corr_p, 0.0)
@@ -144,8 +137,7 @@ class TestClusterMedoids:
         # Labels are compact: [0, n_clusters - 1] with no gaps.
         unique = np.unique(cluster_id)
         assert (unique == np.arange(unique.size)).all()
-        # Two ``a*`` columns share a cluster; ``b*`` share; the three indep
-        # singletons are distinct from each other and from the a/b clusters.
+        # Two ``a*`` columns share a cluster; ``b*`` share; the three indep singletons are distinct from each other and from the a/b clusters.
         assert cluster_id[0] == cluster_id[1] == cluster_id[2]
         assert cluster_id[3] == cluster_id[4]
         assert cluster_id[0] != cluster_id[3]
@@ -213,12 +205,10 @@ class TestEdgeCases:
 
 @pytest.mark.fast
 def test_biz_medoid_picks_central_column():
-    """Quantitative win: among 5 increasingly-noisy copies of a latent ``z``, the
-    Spearman medoid lands on one of the two least-noisy copies (indices 0 or 1).
+    """Quantitative win: among 5 increasingly-noisy copies of a latent ``z``, the Spearman medoid lands on one of the two least-noisy copies (indices 0 or 1).
 
-    Business value: when an operator dumps a basket of redundant sensor reads
-    into a feature pool, group-aware mRMR should pick the cleanest representative
-    of the basket rather than a noise-corrupted one.
+    Business value: when an operator dumps a basket of redundant sensor reads into a feature pool, group-aware mRMR should pick the cleanest representative of the
+    basket rather than a noise-corrupted one.
     """
     rng = np.random.default_rng(123)
     n = 600
@@ -416,13 +406,11 @@ def test_su_redundancy_lowcard_codes_searchsorted_equals_dict_map():
 
 
 def test_prune_rank_deficient_skips_non_numeric_columns():
-    """_prune_rank_deficient did ``X.iloc[:, idx].to_numpy(dtype=float)`` unconditionally, so any
-    non-numeric column reaching CorrelatedFeaturesSelector (e.g. a raw categorical/object column, or a fuzz
-    "weird_cat_content" sentinel like the literal string "null") raised
-    ``ValueError: could not convert string to float`` instead of being left untouched -- surfaced by
-    the bug-hunt fuzz suite (2026-07-05, RFECV group-aware wrapper on an un-encoded categorical column).
-    The rank-deficiency check is only meaningful for numeric columns; a non-numeric column can never be
-    "a linear combination" of others, so it must survive unpruned exactly like the existing NaN/inf guard.
+    """_prune_rank_deficient did ``X.iloc[:, idx].to_numpy(dtype=float)`` unconditionally, so any non-numeric column reaching CorrelatedFeaturesSelector (e.g. a raw
+    categorical/object column, or a fuzz "weird_cat_content" sentinel like the literal string "null") raised ``ValueError: could not convert string to float``
+    instead of being left untouched -- surfaced by the bug-hunt fuzz suite (2026-07-05, RFECV group-aware wrapper on an un-encoded categorical column). The
+    rank-deficiency check is only meaningful for numeric columns; a non-numeric column can never be "a linear combination" of others, so it must survive unpruned
+    exactly like the existing NaN/inf guard.
     """
     rng = np.random.default_rng(3)
     n = 200
@@ -447,13 +435,11 @@ def test_prune_rank_deficient_skips_non_numeric_columns():
 
 
 def test_numeric_codes_frame_skips_unhashable_embedding_column():
-    """``_numeric_codes_frame`` factor-codes every non-numeric column via ``pd.factorize`` to feed
-    redundancy clustering. An embedding column (object dtype, one ndarray per row) is non-numeric but
-    its values are themselves unhashable, so ``pd.factorize`` raised ``TypeError: unhashable type:
-    'numpy.ndarray'`` and aborted the whole redundancy matrix -- surfaced by the bug-hunt fuzz suite
-    (c0062, CorrelatedFeaturesSelector redundancy matrix on a frame carrying an embedding column). The column-count/
-    order invariant this function promises callers must still hold -- the embedding column survives as
-    a neutral (all-zero) code column rather than being dropped or crashing.
+    """``_numeric_codes_frame`` factor-codes every non-numeric column via ``pd.factorize`` to feed redundancy clustering. An embedding column (object dtype, one
+    ndarray per row) is non-numeric but its values are themselves unhashable, so ``pd.factorize`` raised ``TypeError: unhashable type:
+    'numpy.ndarray'`` and aborted the whole redundancy matrix -- surfaced by the bug-hunt fuzz suite (c0062, CorrelatedFeaturesSelector redundancy matrix on a frame
+    carrying an embedding column). The column-count/ order invariant this function promises callers must still hold -- the embedding column survives as a neutral
+    (all-zero) code column rather than being dropped or crashing.
     """
     rng = np.random.default_rng(4)
     n = 60

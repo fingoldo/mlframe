@@ -1,12 +1,10 @@
 """Temporal-drift training augmentation: "duplicate + drop last period(s)" trick.
 
-For panel/longitudinal data (one or more rows per entity over time), a model trained only on each entity's
-TRUE last-observed period never sees what an earlier, less-complete history looks like -- yet in production
-the same model is queried at arbitrary points in an entity's lifecycle. This augmentation manufactures extra
-training rows by dropping each entity's most recent period(s), re-standardizing period-relative features
-against the truncated history only (so the synthetic row's normalization matches what that entity's stats
-actually looked like at that earlier vintage), and keeping the entity's real label -- doubling (or more)
-effective training rows while explicitly teaching the model to be robust to being queried mid-history.
+For panel/longitudinal data (one or more rows per entity over time), a model trained only on each entity's TRUE last-observed period never sees what an earlier,
+less-complete history looks like -- yet in production the same model is queried at arbitrary points in an entity's lifecycle. This augmentation manufactures
+extra training rows by dropping each entity's most recent period(s), re-standardizing period-relative features against the truncated history only (so the
+synthetic row's normalization matches what that entity's stats actually looked like at that earlier vintage), and keeping the entity's real label -- doubling
+(or more) effective training rows while explicitly teaching the model to be robust to being queried mid-history.
 """
 from __future__ import annotations
 
@@ -29,10 +27,9 @@ def _carry_true_last_non_feature(
     _last_rank_mask = rank_within_entity == (count_within_entity - 1)
     _true_last = ordered.loc[_last_rank_mask]
     if entity_col is not None and not _true_last.empty:
-        # `time_col` is excluded alongside `entity_col`: it identifies WHICH vintage this synthetic row
-        # is, so carrying the true last period's timestamp back onto a deliberately truncated row makes
-        # the row claim to be from a period whose data it does not contain -- and any caller that slices
-        # history by time then reconstructs the untruncated window, defeating the augmentation entirely.
+        # `time_col` is excluded alongside `entity_col`: it identifies WHICH vintage this synthetic row is, so carrying the true last period's timestamp back onto a
+        # deliberately truncated row makes the row claim to be from a period whose data it does not contain -- and any caller that slices history by time then
+        # reconstructs the untruncated window, defeating the augmentation entirely.
         _non_feature = [c for c in ordered.columns if c not in feature_cols and c not in (entity_col, time_col)]
         if _non_feature:
             _by_entity = _true_last.set_index(entity_col)[_non_feature]
@@ -60,27 +57,22 @@ def augment_temporal_drift(
     Parameters
     ----------
     df
-        One row per (entity, time period); a label/other columns may be present and are carried through
-        unchanged on augmented rows (the real label at that entity's TRUE last statement, per the source
-        technique -- only the features are re-standardized to the truncated vintage).
+        One row per (entity, time period); a label/other columns may be present and are carried through unchanged on augmented rows (the real label at that entity's
+        TRUE last statement, per the source technique -- only the features are re-standardized to the truncated vintage).
     entity_col, time_col
         Grouping and ordering columns.
     feature_cols
-        Columns to re-standardize (z-score) against each truncated history; defaults to all numeric columns
-        other than ``entity_col``/``time_col``.
+        Columns to re-standardize (z-score) against each truncated history; defaults to all numeric columns other than ``entity_col``/``time_col``.
     n_drop_options
-        How many trailing periods to drop per synthetic row, e.g. ``(1, 2)`` produces two augmented copies
-        per eligible entity (drop-last-1 and drop-last-2).
+        How many trailing periods to drop per synthetic row, e.g. ``(1, 2)`` produces two augmented copies per eligible entity (drop-last-1 and drop-last-2).
     min_history
         An entity needs strictly more than ``n_drop`` rows AND at least this many rows remaining after the
         drop to be eligible (a single-row truncated history has no variance to standardize against).
     weight_by_recency
-        Opt-in. When ``True``, adds a ``_sample_weight`` column: ``1.0`` on true (non-augmented) rows, and
-        ``max(min_augmented_weight, retained_periods / full_periods)`` on augmented rows. Naive 50/50
-        duplication treats a synthetic row truncated to 2-of-8 periods the same as one truncated to 5-of-6 --
-        when entity history lengths vary a lot, the heavier-truncation copies are a much less faithful proxy
-        for the true inference-time distribution and can dilute the signal from genuinely full-history rows
-        if left equal-weighted. Default ``False`` leaves output (including columns) bit-identical to before.
+        Opt-in. When ``True``, adds a ``_sample_weight`` column: ``1.0`` on true (non-augmented) rows, and ``max(min_augmented_weight, retained_periods /
+        full_periods)`` on augmented rows. Naive 50/50 duplication treats a synthetic row truncated to 2-of-8 periods the same as one truncated to 5-of-6 -- when entity
+        history lengths vary a lot, the heavier-truncation copies are a much less faithful proxy for the true inference-time distribution and can dilute the signal from
+        genuinely full-history rows if left equal-weighted. Default ``False`` leaves output (including columns) bit-identical to before.
     label_cols
         Target / label columns to keep OUT of the default ``feature_cols`` (which is every numeric column other than the entity and time columns, so a NUMERIC label is
         otherwise standardised like a feature and overwritten on every synthetic row). They are carried through from the entity's true last period. Ignored when
@@ -98,14 +90,11 @@ def augment_temporal_drift(
 
     Usage
     -----
-    Real (``_temporal_drift_augmented=False``) rows are the UNMODIFIED input panel, every period at its raw
-    scale -- they are deliberately left untouched (``result.loc[~result["_temporal_drift_augmented"]]``
-    always equals ``df`` exactly) so a caller can pick whatever real-row representation they need. Synthetic
-    rows, however, have ``feature_cols`` OVERWRITTEN with a truncated-history z-score in those SAME columns.
-    Concatenating the full returned frame directly therefore mixes raw-scale and z-score-scale values in one
-    column. To build a single, internally
-    scale-consistent training frame, select and standardize the real rows yourself before combining, e.g.
-    via :func:`select_true_last_standardized` (the true-last-period-per-entity, full-history-z-scored
+    Real (``_temporal_drift_augmented=False``) rows are the UNMODIFIED input panel, every period at its raw scale -- they are deliberately left untouched
+    (``result.loc[~result["_temporal_drift_augmented"]]`` always equals ``df`` exactly) so a caller can pick whatever real-row representation they need. Synthetic
+    rows, however, have ``feature_cols`` OVERWRITTEN with a truncated-history z-score in those SAME columns. Concatenating the full returned frame directly
+    therefore mixes raw-scale and z-score-scale values in one column. To build a single, internally scale-consistent training frame, select and standardize the real
+    rows yourself before combining, e.g. via :func:`select_true_last_standardized` (the true-last-period-per-entity, full-history-z-scored
     counterpart to this function's truncated-history synthetic rows)::
 
         real = select_true_last_standardized(df, entity_col, time_col, feature_cols)
@@ -121,21 +110,18 @@ def augment_temporal_drift(
     ordered = df.sort_values([entity_col, time_col], kind="mergesort").reset_index(drop=True)
     entity_groups = ordered.groupby(entity_col, sort=False)
 
-    # groupby().expanding().mean()/.std() profiled at ~13s for 100k entities x 6 rows (dominated by pandas'
-    # per-window-bounds machinery, not the arithmetic) -- same "generic window/agg machinery on tiny per-
-    # entity groups" cost class as the per_group_apply anti-pattern found elsewhere. groupby().cumsum() uses
-    # a flat Cython segment-restart scan instead and computes the identical expanding mean/std algebraically.
+    # groupby().expanding().mean()/.std() profiled at ~13s for 100k entities x 6 rows (dominated by pandas' per-window-bounds machinery, not the arithmetic) -- same
+    # "generic window/agg machinery on tiny per-entity groups" cost class as the per_group_apply anti-pattern found elsewhere. groupby().cumsum() uses a flat Cython
+    # segment-restart scan instead and computes the identical expanding mean/std algebraically.
     rank_within_entity = entity_groups.cumcount()
     # Observed (non-NaN) count per feature and entity: the sums below skip NaN, so the divisor must too (audit 26-F4).
     n_obs = ordered[feature_cols].notna().groupby(ordered[entity_col], sort=False).cumsum().astype(np.float64)
     n_safe = n_obs.where(n_obs > 0)
-    # Shift each entity's series by its OWN first observed value before accumulating sums: variance is
-    # shift-invariant, so this is exact, but on realistic large-offset/small-spread columns (e.g. a
-    # revenue-scale feature with offset~1e9, spread~0.5) it is the difference between a well-conditioned
-    # sum(shifted^2) and the raw sum(x^2)-(sum(x))^2/n formula going catastrophically unstable (verified:
-    # the raw formula produces NEGATIVE variance on such data, clipped to 0, silently zeroing every
-    # augmented row's z-score). Shifted sums stay near-zero-magnitude for the common case where within-
-    # entity drift is small relative to the entity's absolute scale.
+    # Shift each entity's series by its OWN first observed value before accumulating sums: variance is shift-invariant, so this is exact, but on realistic
+    # large-offset/small-spread columns (e.g. a revenue-scale feature with offset~1e9, spread~0.5) it is the difference between a well-conditioned sum(shifted^2) and
+    # the raw sum(x^2)-(sum(x))^2/n formula going catastrophically unstable (verified:
+    # the raw formula produces NEGATIVE variance on such data, clipped to 0, silently zeroing every augmented row's z-score). Shifted sums stay near-zero-magnitude
+    # for the common case where within-entity drift is small relative to the entity's absolute scale.
     shift = entity_groups[feature_cols].transform("first")
     shifted = ordered[feature_cols] - shift
     cumsum_xs = shifted.groupby(ordered[entity_col], sort=False).cumsum()
@@ -158,12 +144,10 @@ def augment_temporal_drift(
         eligible = (new_last_rank >= min_history - 1) & (rank_within_entity == new_last_rank)
         if not eligible.any():
             continue
-        # Non-feature columns -- the LABEL above all -- come from the entity's TRUE last period, not from the
-        # truncated vintage whose features are being synthesised. `ordered.loc[eligible]` selects the row at
-        # rank `count - n_drop - 1`, and only `feature_cols` are overwritten below, so every other column was
-        # that earlier row's value: for an entity-level (period-invariant) label the two coincide and nothing
-        # breaks, but for a per-period label -- a rolling default flag, a next-period target -- every synthetic
-        # row was trained against the earlier period's answer.
+        # Non-feature columns -- the LABEL above all -- come from the entity's TRUE last period, not from the truncated vintage whose features are being synthesised.
+        # `ordered.loc[eligible]` selects the row at rank `count - n_drop - 1`, and only `feature_cols` are overwritten below, so every other column was that earlier
+        # row's value: for an entity-level (period-invariant) label the two coincide and nothing breaks, but for a per-period label -- a rolling default flag, a
+        # next-period target -- every synthetic row was trained against the earlier period's answer.
         synth = ordered.loc[eligible].copy()
         synth["_temporal_drift_augmented"] = True
         _carry_true_last_non_feature(synth, ordered, rank_within_entity, count_within_entity, feature_cols, entity_col, time_col)
@@ -192,12 +176,10 @@ def select_true_last_standardized(
     """Collapse a (entity, time) panel to one row per entity -- the TRUE last-observed period,
     ``feature_cols`` standardized (z-score, ``ddof=1``) against that entity's OWN FULL history.
 
-    This is the "real-row" half of the usage pattern :func:`augment_temporal_drift` intentionally leaves to
-    the caller (see its docstring's Usage section): concatenate this function's output with
-    ``augment_temporal_drift(...).loc[lambda d: d["_temporal_drift_augmented"]]`` to get a single frame
-    where every row -- true-last (full-history z-score) and synthetic (truncated-history z-score) alike --
-    is standardized the same way, avoiding the raw-vs-z-score scale mismatch. Vectorized equivalent of the per-entity Python loop
-    ``tests/preprocessing/test_biz_val_temporal_drift_augment.py`` hand-rolls for this exact purpose.
+    This is the "real-row" half of the usage pattern :func:`augment_temporal_drift` intentionally leaves to the caller (see its docstring's Usage section):
+    concatenate this function's output with ``augment_temporal_drift(...).loc[lambda d: d["_temporal_drift_augmented"]]`` to get a single frame where every row --
+    true-last (full-history z-score) and synthetic (truncated-history z-score) alike -- is standardized the same way, avoiding the raw-vs-z-score scale mismatch.
+    Vectorized equivalent of the per-entity Python loop ``tests/preprocessing/test_biz_val_temporal_drift_augment.py`` hand-rolls for this exact purpose.
 
     Parameters
     ----------

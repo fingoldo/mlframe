@@ -1,8 +1,7 @@
 """Regression: per-fold / per-permutation dataset builds inside feature-selection loops must not log at INFO.
 
-An RFECV fit on a CatBoost classifier logged one INFO ``[dataset-build] catboost.Pool`` line per fold train/val Pool,
-per fold scoring predict, and per permutation-importance scorer call -- thousands of lines per fit. Those builds are
-now DEBUG unless slow; the per-owner rollup still counts every one of them.
+An RFECV fit on a CatBoost classifier logged one INFO ``[dataset-build] catboost.Pool`` line per fold train/val Pool, per fold scoring predict, and per
+permutation-importance scorer call -- thousands of lines per fit. Those builds are now DEBUG unless slow; the per-owner rollup still counts every one of them.
 """
 
 from __future__ import annotations

@@ -107,11 +107,10 @@ class TestPrototypeDirect:
                 assert detect_conditional_gate(X, y, seed=s) == [], f"hardened gate fired on {gen.__name__} control (seed={s}) -- the hardening regressed."
 
     def test_gate_silent_on_multidriver_additive_target(self):
-        """Regression sensor: a purely ADDITIVE target ``y = x0+x1+x2`` (no regime structure) must NOT fire the gate on ANY target
-        type. A piecewise ``c>tau ? a : b`` partially reconstructs the additive sum, so the prototype floor (pairwise product /
-        ratio / diff / min / max only) was cleared on the binned-regression / 4-driver cases (1 spurious feature emitted). The
-        broadened best-existing-op baseline -- now also scoring ``a+b`` / ``a+c`` / ``b+c`` / ``a+b+c`` -- captures the additive
-        signal so the gate cannot manufacture lift over it. Pins 0 emission on binary + 10-bin-regression + 4-driver additive."""
+        """Regression sensor: a purely ADDITIVE target ``y = x0+x1+x2`` (no regime structure) must NOT fire the gate on ANY target type. A piecewise ``c>tau ? a : b``
+        partially reconstructs the additive sum, so the prototype floor (pairwise product / ratio / diff / min / max only) was cleared on the binned-regression /
+        4-driver cases (1 spurious feature emitted). The broadened best-existing-op baseline -- now also scoring ``a+b`` / ``a+c`` / ``b+c`` / ``a+b+c`` -- captures the
+        additive signal so the gate cannot manufacture lift over it. Pins 0 emission on binary + 10-bin-regression + 4-driver additive."""
 
         def _additive(seed, ndrivers, ttype, n=2000):
             """Helper that additive."""
@@ -283,8 +282,7 @@ class TestMRMRIntegration:
     def test_argmax_budget_guard_sweeps_the_strongest_columns_and_keeps_the_structure(self, caplog):
         """Over the column budget the sweep runs on the strongest columns by marginal MI: a wide frame keeps its argmax structure.
 
-        A skipped sweep lost every argmax feature of a frame wider than ``max_cols``; the budget now bounds the cost of the sweep,
-        not whether it runs."""
+        A skipped sweep lost every argmax feature of a frame wider than ``max_cols``; the budget now bounds the cost of the sweep, not whether it runs."""
         rng = np.random.default_rng(7)
         n = 2000
         cols = {f"c{i}": rng.normal(0, 1, n) for i in range(35)}
@@ -413,10 +411,9 @@ class TestBizValue:
         """MRMR(fe_row_argmax_enable=True) recovers + SELECTS the argmax-of-(a,b,c) column, and that single engineered column
         carries the target's structure with a large MI lift over the best raw / pairwise op (the catalog gap the operator fills).
 
-        End-to-end AUC over a MULTINOMIAL-logit downstream is the wrong sensor here: a softmax over (a,b,c) already reconstructs
-        the row-argmax, so both ON / OFF hit AUC~1.0 -- the win is at the single-feature MI/usability level, where the shipped
-        catalog has no column equal to the 3-way argmax code (measured +0.55 MI lift, pinned in
-        ``test_biz_val_conditional_gate_fe`` / the prototype-direct tests). Floor +0.30 MI lift below the measured +0.55."""
+        End-to-end AUC over a MULTINOMIAL-logit downstream is the wrong sensor here: a softmax over (a,b,c) already reconstructs the row-argmax, so both ON / OFF hit
+        AUC~1.0 -- the win is at the single-feature MI/usability level, where the shipped catalog has no column equal to the 3-way argmax code (measured +0.55 MI lift,
+        pinned in ``test_biz_val_conditional_gate_fe`` / the prototype-direct tests). Floor +0.30 MI lift below the measured +0.55."""
         from mlframe.feature_selection.filters._pairwise_modular_fe import _mi
 
         lifts = []
@@ -453,14 +450,11 @@ class TestBizValue:
             X, y = _gate_target(seed, n=3000)
             Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.3, random_state=seed, stratify=y)
             for flag, store in ((True, on), (False, off)):
-                # The lift here is the gate's MARGINAL benefit over a RAW+SMOOTH baseline -- the documented
-                # contract ("raw + smooth ops cannot" recover c>0?a:b). The modern FE arsenal grew many
-                # families that EACH partially reconstruct the regime (pair-FE add(sign(a),sign(b))~0.95, the
-                # degree-6 escalation poly esc_poly_legendre_mul(b,c)~0.95, the 2026-06-14 fast path 0.80->0.96),
-                # so leaving them ON compresses the marginal lift below the floor even though the gate ON result
-                # is unchanged at 0.998. Isolate the gate against a bare baseline (fe_max_steps=0 + every
-                # non-gate FE family OFF): OFF then measures raw a,b,c + linear (~0.83, cannot do the
-                # discontinuity), ON adds only the gate (gate_select__a__b__c__t<thr>, ~0.998) -> lift ~0.17.
+                # The lift here is the gate's MARGINAL benefit over a RAW+SMOOTH baseline -- the documented contract ("raw + smooth ops cannot" recover c>0?a:b). The modern FE
+                # arsenal grew many families that EACH partially reconstruct the regime (pair-FE add(sign(a),sign(b))~0.95, the degree-6 escalation poly
+                # esc_poly_legendre_mul(b,c)~0.95, the 2026-06-14 fast path 0.80->0.96), so leaving them ON compresses the marginal lift below the floor even though the gate ON
+                # result is unchanged at 0.998. Isolate the gate against a bare baseline (fe_max_steps=0 + every non-gate FE family OFF): OFF then measures raw a,b,c + linear
+                # (~0.83, cannot do the discontinuity), ON adds only the gate (gate_select__a__b__c__t<thr>, ~0.998) -> lift ~0.17.
                 _bare = dict(
                     # fe_max_steps=0 is the unconditional 'no FE at all' contract: no family fires under it,
                     # whatever its own flag says. This suite measures the operator LIFTING, so it needs a budget.
@@ -485,11 +479,9 @@ class TestBizValue:
                 if flag:
                     gate_selected.append(any(str(c).startswith("gate_") for c in m.transform(Xtr).columns))
         lift = float(np.mean(on) - np.mean(off))
-        # The gate needs fe_max_steps>0 to run at all (no family fires at 0), which necessarily also lets the
-        # core FE step run for the OFF arm -- its pair/escalation ops partially reconstruct the regime and lift
-        # the baseline to ~0.95. The marginal lift is therefore no longer the sharp signal it was against a
-        # truly bare baseline; the gate's own capability is. Pin BOTH: the gate essentially solves the
-        # discontinuity, and it still beats the FE-augmented baseline.
+        # The gate needs fe_max_steps>0 to run at all (no family fires at 0), which necessarily also lets the core FE step run for the OFF arm -- its pair/escalation ops
+        # partially reconstruct the regime and lift the baseline to ~0.95. The marginal lift is therefore no longer the sharp signal it was against a truly bare baseline;
+        # the gate's own capability is. Pin BOTH: the gate essentially solves the discontinuity, and it still beats the FE-augmented baseline.
         assert float(np.mean(on)) >= 0.99, f"conditional-gate ON AUC {np.mean(on):.3f} should essentially solve c>0?a:b (>=0.99)."
         # The pair step and the greedy MI family now rebuild the regime from about ten composite columns (OFF 0.997, measured 2026-11-17), so the AUC margin over the
         # FE-augmented baseline is within noise and no longer says anything about the gate. What the gate adds is the single ``gate_select`` column the selector takes

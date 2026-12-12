@@ -1,12 +1,9 @@
 """biz_value test for ``mlframe.competition.frequency_power_interaction``.
 
-Builds a Santander-style synthetic dataset where a feature's per-value occurrence
-count carries target signal beyond what the raw feature value alone (or the raw
-count alone) exposes to a linear model: the true generating process depends on
-``scaled_X ** clip(count, 1, 3)``, a genuinely multiplicative interaction that a
-linear-in-[X, count] model cannot represent but a linear-in-[X, count, interaction]
-model can. Proves the power-interaction feature adds real downstream predictive
-signal (OOF AUC) over raw feature + plain count feature alone.
+Builds a Santander-style synthetic dataset where a feature's per-value occurrence count carries target signal beyond what the raw feature value alone (or the
+raw count alone) exposes to a linear model: the true generating process depends on ``scaled_X ** clip(count, 1, 3)``, a genuinely multiplicative interaction
+that a linear-in-[X, count] model cannot represent but a linear-in-[X, count, interaction] model can. Proves the power-interaction feature adds real downstream
+predictive signal (OOF AUC) over raw feature + plain count feature alone.
 """
 
 from __future__ import annotations
@@ -22,12 +19,9 @@ from mlframe.competition.frequency_power_interaction import frequency_power_inte
 
 
 def _make_dataset(n_unique: int, n_pairs: int, seed: int):
-    """Santander-style pattern: some feature values are unique (count=1), others are
-    exact duplicates occurring exactly twice (count=2). The generating process routes
-    through ``scaled_X ** clip(count, 1, 3)``: count=1 rows get a (roughly) linear-in-X
-    effect, count=2 rows get a sign-symmetric quadratic-in-X effect. A model linear in
-    [X, count] alone cannot represent this count-dependent nonlinearity (it has no X^2
-    term); only the interaction feature exposes it directly.
+    """Santander-style pattern: some feature values are unique (count=1), others are exact duplicates occurring exactly twice (count=2). The generating process routes
+    through ``scaled_X ** clip(count, 1, 3)``: count=1 rows get a (roughly) linear-in-X effect, count=2 rows get a sign-symmetric quadratic-in-X effect. A model
+    linear in [X, count] alone cannot represent this count-dependent nonlinearity (it has no X^2 term); only the interaction feature exposes it directly.
     """
     rng = np.random.default_rng(seed)
     x_unique = rng.uniform(-3.0, 3.0, size=n_unique)

@@ -1,16 +1,14 @@
 """Heatmap-family panel renderers for the plotly backend.
 
-Carved out of ``plotly.py`` to keep that module under the house 1000-LOC limit. These three are the largest
-self-contained group in the renderer and share no state with the rest of it: ``_heatmap`` draws the grid,
-``_confusion_margins`` folds row/column margins into the tick labels and then delegates to it, and
+Carved out of ``plotly.py`` to keep that module under the house 1000-LOC limit. These three are the largest self-contained group in the renderer and share no
+state with the rest of it: ``_heatmap`` draws the grid, ``_confusion_margins`` folds row/column margins into the tick labels and then delegates to it, and
 ``_colorbar_placement`` pins each colorbar beside its own subplot.
 
 They are defined here as plain functions taking ``self`` and are BOUND onto ``PlotlyRenderer`` at the bottom
 of ``plotly.py``, so ``renderer._heatmap(...)`` resolves exactly as before and no call site changes.
 
-Every module-level name these functions reach for is imported explicitly below. A moved function imports
-clean but ``NameError``s at first CALL if it references a parent-module global with no matching import here
-(name lookup is lazy) -- the ``_go`` lazy plotly import is exactly that shape, so it is imported rather than
+Every module-level name these functions reach for is imported explicitly below. A moved function imports clean but ``NameError``s at first CALL if it references
+a parent-module global with no matching import here (name lookup is lazy) -- the ``_go`` lazy plotly import is exactly that shape, so it is imported rather than
 assumed.
 """
 
@@ -38,8 +36,7 @@ _MARGIN_STRIP_FRAC = 0.18
 _MARGIN_STRIP_GAP = 0.02
 
 
-# The colorbar and its tick labels eat this much of the plot region's width, so the tick budget must not
-# count it as room for axis labels.
+# The colorbar and its tick labels eat this much of the plot region's width, so the tick budget must not count it as room for axis labels.
 _COLORBAR_ALLOWANCE_PX = 110
 # What must fit between a colorbar's anchor and the next column: the 12 px bar plus its tick labels. The
 # neighbour's own y-axis title and ticks need room on top of this, which is why the column gap adds to it.
@@ -74,13 +71,11 @@ def _next_axis_names(fig):
 def _confusion_margins(self, fig, p: ConfusionMarginsPanelSpec, row: int, col: int) -> None:
     """Confusion matrix with TRUE marginal bar axes (row support on the right, column volume on top).
 
-    matplotlib draws these as real bar axes via a subgridspec; plotly used to fold the same numbers into the tick
-    label strings, so one spec produced two visibly different figures and only one of them let a reader compare two
-    class supports by length. Plotly has no nested-subplot primitive, but a subplot cell is only a pair of axis
-    DOMAINS -- so the cell is split by hand: the heatmap's own axes shrink to the lower-left block and two extra
-    axis pairs are created over the remaining strips, each matching the heatmap's categorical axis so the bars stay
-    aligned with the rows and columns they measure. When the cell's domains cannot be read (a figure built outside
-    ``make_subplots``), the tick-label fallback still applies, so the margins are never silently lost.
+    matplotlib draws these as real bar axes via a subgridspec; plotly used to fold the same numbers into the tick label strings, so one spec produced two visibly
+    different figures and only one of them let a reader compare two class supports by length. Plotly has no nested-subplot primitive, but a subplot cell is only a
+    pair of axis DOMAINS -- so the cell is split by hand: the heatmap's own axes shrink to the lower-left block and two extra axis pairs are created over the
+    remaining strips, each matching the heatmap's categorical axis so the bars stay aligned with the rows and columns they measure. When the cell's domains cannot
+    be read (a figure built outside ``make_subplots``), the tick-label fallback still applies, so the margins are never silently lost.
     """
     dom = _cell_domains(fig, row, col)
     # Newline, matching matplotlib: the note is a SECOND line of the title, not a clause appended to the
@@ -123,8 +118,7 @@ def _confusion_margins(self, fig, p: ConfusionMarginsPanelSpec, row: int, col: i
     bar_row_labels = [str(lab) for lab in p.row_labels]
     bar_col_labels = [str(lab) for lab in p.col_labels]
 
-    # Right strip: one horizontal bar per TRUE class, matching the heatmap's categorical y so the bars line up
-    # with the rows they measure.
+    # Right strip: one horizontal bar per TRUE class, matching the heatmap's categorical y so the bars line up with the rows they measure.
     rx, ry = _next_axis_names(fig)
     fig.layout[rx] = dict(
         domain=(min(1.0, grid_x1 + w * _MARGIN_STRIP_GAP), float(x1)), anchor=ry.replace("axis", ""),
@@ -177,16 +171,13 @@ def _wrap_colorbar_title(label) -> str:
 def _colorbar_placement(fig, row: int, col: int, label) -> dict:
     """Pin a heatmap's colorbar beside ITS OWN subplot instead of plotly's default paper position.
 
-    ``colorbar.x`` / ``colorbar.len`` default to a single paper-space position, so on a multi-heatmap
-    figure every colorbar stacks in the same place -- they overlap into an unreadable pile and none of
-    them sits next to the panel it describes. Reading the subplot's own domain and anchoring the bar to
-    its right edge keeps each bar with its heatmap regardless of the grid shape.
+    ``colorbar.x`` / ``colorbar.len`` default to a single paper-space position, so on a multi-heatmap figure every colorbar stacks in the same place -- they overlap
+    into an unreadable pile and none of them sits next to the panel it describes. Reading the subplot's own domain and anchoring the bar to its right edge keeps
+    each bar with its heatmap regardless of the grid shape.
     """
-    # A colorbar title renders HORIZONTALLY above the bar in plotly, and the bar sits at the right edge of the
-    # plot area under a fixed 40 px right margin -- so a label the codebase actually passes
-    # ("mean error (darker = worse); cell number = rows in cell", 55 chars) simply ran off the figure. Wrapping
-    # it keeps it inside; the matplotlib twin needs no equivalent because its title is drawn vertically along
-    # the bar, where the available room is the panel HEIGHT.
+    # A colorbar title renders HORIZONTALLY above the bar in plotly, and the bar sits at the right edge of the plot area under a fixed 40 px right margin -- so a
+    # label the codebase actually passes ("mean error (darker = worse); cell number = rows in cell", 55 chars) simply ran off the figure. Wrapping it keeps it inside;
+    # the matplotlib twin needs no equivalent because its title is drawn vertically along the bar, where the available room is the panel HEIGHT.
     placement: dict = {"title": _wrap_colorbar_title(label)} if label else {}
     grid = getattr(fig, "_grid_ref", None)
     if not grid:
@@ -229,9 +220,8 @@ def uniquify_labels(labels: Any) -> tuple:
 
 def _heatmap(self, fig, p: HeatmapPanelSpec, row: int, col: int) -> None:
     """Render a ``go.Heatmap`` panel: draws per-cell text via individual ``add_annotation`` calls (luminance-flipped color, skipped above ``_HEATMAP_CELL_TEXT_MAX`` cells to avoid an unreadable/slow grid), optional iso-value threshold contour overlays, an optional robust trend line, and thins x/y tick labels to a readable subset on dense grids."""
-    # Function-local, not top-level: ``plotly.py`` imports THIS module at its bottom to bind these methods,
-    # so a module-level ``from .plotly import _go`` would be a hard import cycle. Deferring it to call time
-    # breaks the cycle and still reuses the parent's single cached plotly import.
+    # Function-local, not top-level: ``plotly.py`` imports THIS module at its bottom to bind these methods, so a module-level ``from .plotly import _go`` would be a
+    # hard import cycle. Deferring it to call time breaks the cycle and still reuses the parent's single cached plotly import.
     from .plotly import _go
 
     if len(set(p.col_labels)) < len(p.col_labels) or len(set(p.row_labels)) < len(p.row_labels):
@@ -239,20 +229,17 @@ def _heatmap(self, fig, p: HeatmapPanelSpec, row: int, col: int) -> None:
     go = _go()
     cmap_name = resolve_heatmap_cmap(p.colormap)
 
-    # Name the axes and the value in the tooltip instead of accepting plotly's default
-    # "x: 1 / y: 13 / z: 0.684 / trace 804" -- grid indices, an unlabelled number and an internal trace
-    # id, none of which a reader can act on. ``xlabel`` / ``ylabel`` / ``colorbar_label`` already carry
-    # the human names, so reuse them; ``cell_hovertext`` (when a builder supplies it) adds per-cell
-    # support, which is what decides whether a cell is worth believing.
+    # Name the axes and the value in the tooltip instead of accepting plotly's default "x: 1 / y: 13 / z: 0.684 / trace 804" -- grid indices, an unlabelled number and
+    # an internal trace id, none of which a reader can act on. ``xlabel`` / ``ylabel`` / ``colorbar_label`` already carry the human names, so reuse them;
+    # ``cell_hovertext`` (when a builder supplies it) adds per-cell support, which is what decides whether a cell is worth believing.
     _zname = p.colorbar_label if p.colorbar_label else "value"
     _xname = p.xlabel if p.xlabel else "x"
     _yname = p.ylabel if p.ylabel else "y"
     _hover_extra = "<br>%{text}" if p.cell_hovertext is not None else ""
-    # The arrays go to plotly as ndarrays, NOT via ``.tolist()``. A nested Python list makes plotly validate the
-    # grid element by element, which is the whole cost of building the trace: 344 ms vs 2.9 ms at 300x300 and
-    # 1.40 s vs 6.1 ms at 600x600 on this host (117x / 230x, warm, best-of-3), for a byte-identical ``to_json``.
-    # ``_plotly_scatter.py`` already states this rule for its own traces; the heatmap was the site that did not
-    # follow it. ``cell_hovertext`` is object-dtype and pays the same validation, so it stays an ndarray too.
+    # The arrays go to plotly as ndarrays, NOT via ``.tolist()``. A nested Python list makes plotly validate the grid element by element, which is the whole cost of
+    # building the trace: 344 ms vs 2.9 ms at 300x300 and 1.40 s vs 6.1 ms at 600x600 on this host (117x / 230x, warm, best-of-3), for a byte-identical ``to_json``.
+    # ``_plotly_scatter.py`` already states this rule for its own traces; the heatmap was the site that did not follow it. ``cell_hovertext`` is object-dtype and pays
+    # the same validation, so it stays an ndarray too.
     fig.add_trace(
         go.Heatmap(z=p.matrix,
                    x=list(p.col_labels), y=list(p.row_labels),
@@ -268,28 +255,23 @@ def _heatmap(self, fig, p: HeatmapPanelSpec, row: int, col: int) -> None:
                    showscale=True),
         row=row, col=col,
     )
-    # Per-cell text via add_annotation instead of
-    # plotly's built-in ``text`` + ``texttemplate`` (which uses
-    # one global font color and produces white-on-yellow
-    # invisibility on viridis high-end / RdYlBu high-end). Per-cell
-    # ``auto_text_color`` flips by perceived luminance.
-    # Skip per-cell text on an empty / all-non-finite matrix (nanmin raises / poisons the color scale) or a
-    # huge grid where the per-annotation O(cells) plotly layout copy stalls and the text is unreadable soup anyway.
+    # Per-cell text via add_annotation instead of plotly's built-in ``text`` + ``texttemplate`` (which uses one global font color and produces white-on-yellow
+    # invisibility on viridis high-end / RdYlBu high-end). Per-cell ``auto_text_color`` flips by perceived luminance. Skip per-cell text on an empty / all-non-finite
+    # matrix (nanmin raises / poisons the color scale) or a huge grid where the per-annotation O(cells) plotly layout copy stalls and the text is unreadable soup
+    # anyway.
     rng = _finite_range(p.matrix)
     drew_cell_text = p.cell_text is not None and rng is not None and p.matrix.size <= _HEATMAP_CELL_TEXT_MAX
     _heatmap_cell_text(fig, p, go, row, col, drew_cell_text, rng, cmap_name)
-    # Iso-value contour overlays at named matrix levels (PSI 0.10 / 0.25 triage lines). Drawn as a line-only
-    # go.Contour over the categorical axes: plotly maps category positions to 0..n-1, so the numeric contour
-    # x/y (the label lists) line up cell-for-cell with the heatmap.
+    # Iso-value contour overlays at named matrix levels (PSI 0.10 / 0.25 triage lines). Drawn as a line-only go.Contour over the categorical axes: plotly maps
+    # category positions to 0..n-1, so the numeric contour x/y (the label lists) line up cell-for-cell with the heatmap.
     _heatmap_threshold_contours(fig, p, go, row, col, drew_cell_text)
     _heatmap_trend_line(fig, p, go, row, col)
 
     # The tick budget runs once, after the final layout, in the renderer's panel loop (21-F19).
     fig.update_xaxes(title_text=p.xlabel, row=row, col=col)
-    # Row order must match matplotlib, which switches to origin="lower" for a density panel carrying
-    # `trend_xy` (it reads bottom-up, row 0 = lowest value) and keeps the top-down matrix order otherwise.
-    # Reversing unconditionally rendered the pred-vs-actual density heatmap VERTICALLY MIRRORED between the
-    # two backends -- the same figure, with the trend running the opposite way.
+    # Row order must match matplotlib, which switches to origin="lower" for a density panel carrying `trend_xy` (it reads bottom-up, row 0 = lowest value) and keeps
+    # the top-down matrix order otherwise. Reversing unconditionally rendered the pred-vs-actual density heatmap VERTICALLY MIRRORED between the two backends -- the
+    # same figure, with the trend running the opposite way.
     _reversed = p.trend_xy is None
     _y_kw = {"autorange": "reversed"} if _reversed else {}
     fig.update_yaxes(title_text=p.ylabel, row=row, col=col, **_y_kw)
@@ -310,9 +292,8 @@ def _heatmap_cell_text(
         from mlframe.reporting.colors import auto_text_colors_batch
         mat = p.matrix
         vmin, vmax = rng
-        # Same scale the cells were drawn with, when the builder pinned it (see the matplotlib twin): the text
-        # colour samples the colormap at the cell's position, so reading a different range than the image puts
-        # white labels on a pale fill.
+        # Same scale the cells were drawn with, when the builder pinned it (see the matplotlib twin): the text colour samples the colormap at the cell's position, so
+        # reading a different range than the image puts white labels on a pale fill.
         if p.color_vmin is not None:
             vmin = float(p.color_vmin)
         if p.color_vmax is not None:
@@ -320,12 +301,10 @@ def _heatmap_cell_text(
         # One vectorized colormap sample for the whole grid instead of one matplotlib call per cell
         # (bit-identical to the per-cell auto_text_color -- verified in bench_auto_text_colors_batch.py).
         text_colors = auto_text_colors_batch(np.where(np.isfinite(mat), mat, vmin), cmap_name, vmin=vmin, vmax=vmax)
-        # ``fig.add_annotation`` re-validates the WHOLE growing ``layout.annotations`` tuple on every
-        # call (plotly's own O(n) per-mutation cost), so a per-cell loop is O(cells^2) -- measured
-        # 534x at 400 cells (bench_annotation.py). The first call is kept as-is to let plotly resolve
-        # this subplot's xref/yref (row/col -> axis-reference mapping is plotly-internal, not worth
-        # reimplementing); every remaining cell reuses that SAME xref/yref (constant for a fixed
-        # row/col) and is appended in ONE batched tuple assignment instead of N individual calls.
+        # ``fig.add_annotation`` re-validates the WHOLE growing ``layout.annotations`` tuple on every call (plotly's own O(n) per-mutation cost), so a per-cell loop is
+        # O(cells^2) -- measured 534x at 400 cells (bench_annotation.py). The first call is kept as-is to let plotly resolve this subplot's xref/yref (row/col ->
+        # axis-reference mapping is plotly-internal, not worth reimplementing); every remaining cell reuses that SAME xref/yref (constant for a fixed row/col) and is
+        # appended in ONE batched tuple assignment instead of N individual calls.
         cells = [(i, j) for i in range(mat.shape[0]) for j in range(mat.shape[1]) if np.isfinite(mat[i, j])]  # non-finite cells stay blank
         if cells:
             i0, j0 = cells[0]
@@ -368,21 +347,17 @@ def _heatmap_threshold_contours(
             for _entry in p.threshold_contours:
                 level, color = _entry[0], _entry[1]
                 _dash = _entry[2] if len(_entry) > 2 else "solid"
-                # The 4th element is the triage name ("moderate 0.1"); matplotlib draws it with clabel and
-                # this branch used to discard it, leaving the drift heatmap's two thresholds as anonymous
-                # squiggles in the HTML while the PNG named them.
+                # The 4th element is the triage name ("moderate 0.1"); matplotlib draws it with clabel and this branch used to discard it, leaving the drift heatmap's two
+                # thresholds as anonymous squiggles in the HTML while the PNG named them.
                 _label = _entry[3] if len(_entry) > 3 else ""
                 if not (lo < level < hi):  # contour only exists when the level is crossed
                     continue
                 fig.add_trace(
                     go.Contour(z=mat, x=list(p.col_labels), y=list(p.row_labels),
-                               # plotly can only write the LEVEL on a contour, never arbitrary text, so the
-                               # triage wording rides in the trace name (legend + hover) while the inline
-                               # label carries the number. Both beat the anonymous squiggle this drew before.
-                               # The inline label follows the contour, so on a grid that also carries per-cell
-                               # numbers it runs across them. The cell values are the more precise reading, so
-                               # the wording falls back to the legend and hover, which this trace already
-                               # carries. The matplotlib twin suppresses its own clabel in the same case.
+                               # plotly can only write the LEVEL on a contour, never arbitrary text, so the triage wording rides in the trace name (legend + hover) while the inline label
+                               # carries the number. Both beat the anonymous squiggle this drew before. The inline label follows the contour, so on a grid that also carries per-cell numbers it
+                               # runs across them. The cell values are the more precise reading, so the wording falls back to the legend and hover, which this trace already carries. The
+                               # matplotlib twin suppresses its own clabel in the same case.
                                contours=dict(start=level, end=level, size=1, coloring="none",
                                              showlabels=not drew_cell_text, labelfont=dict(size=7, color=color)),
                                line=dict(color=color, width=1.6, dash=_dash),
@@ -402,11 +377,9 @@ def _heatmap_trend_line(
     """Add the y=x diagonal and the robust trend line, mapped from value space onto the category-axis positions."""
     if p.trend_line is not None and p.trend_xy is not None:
         from mlframe.reporting.renderers._trend import robust_fit_endpoints
-        # The heatmap axes are CATEGORY axes (one position per bin label), but robust_fit_endpoints and the
-        # y=x diagonal come back in VALUE space. Plotting those directly put the fit thousands of positions
-        # off a 10-category axis (observed endpoints ~3113..6533 on a 10-bin grid), so the line was simply
-        # not on the chart. matplotlib already maps value -> bin index for exactly this reason; this is the
-        # same mapping, against the same (lo, hi) the panel binned on.
+        # The heatmap axes are CATEGORY axes (one position per bin label), but robust_fit_endpoints and the y=x diagonal come back in VALUE space. Plotting those directly
+        # put the fit thousands of positions off a 10-category axis (observed endpoints ~3113..6533 on a 10-bin grid), so the line was simply not on the chart. matplotlib
+        # already maps value -> bin index for exactly this reason; this is the same mapping, against the same (lo, hi) the panel binned on.
         _xv = np.asarray(p.trend_xy[0], dtype=np.float64).ravel()
         _yv = np.asarray(p.trend_xy[1], dtype=np.float64).ravel()
         _fin = np.isfinite(_xv) & np.isfinite(_yv)
@@ -415,14 +388,11 @@ def _heatmap_trend_line(
             _lo = float(min(_xv[_fin].min(), _yv[_fin].min()))
             _hi = float(max(_xv[_fin].max(), _yv[_fin].max()))
             if _hi > _lo:
-                # Fractional bin-index positions, NOT snapped category labels. A plotly category axis accepts a
-                # numeric position, and rounding-plus-clamping to the nearest label moved an extrapolated trend
-                # endpoint to the axis edge -- which changes the segment's SLOPE, the one thing this panel exists
-                # to show. Axis ranges below clip the drawn line the way matplotlib's limits do, without moving
-                # the endpoints. The snap also resolved BOTH coordinates against ``col_labels``; the y map now
-                # uses the row axis, which is latent for the hexbin builder (it sets both from the same centres)
-                # but puts the trend at a nonexistent y category for any spec with asymmetric labels, and plotly
-                # appends such a category rather than raising.
+                # Fractional bin-index positions, NOT snapped category labels. A plotly category axis accepts a numeric position, and rounding-plus-clamping to the nearest label
+                # moved an extrapolated trend endpoint to the axis edge -- which changes the segment's SLOPE, the one thing this panel exists to show. Axis ranges below clip the
+                # drawn line the way matplotlib's limits do, without moving the endpoints. The snap also resolved BOTH coordinates against ``col_labels``; the y map now uses the
+                # row axis, which is latent for the hexbin builder (it sets both from the same centres) but puts the trend at a nonexistent y category for any spec with
+                # asymmetric labels, and plotly appends such a category rather than raising.
                 _to_x = heatmap_value_to_index(_lo, _hi, _nb)
                 _to_y = heatmap_value_to_index(_lo, _hi, len(p.row_labels))
 
@@ -447,10 +417,9 @@ def _heatmap_trend_line(
 def apply_heatmap_tick_budget(fig: Any, p: HeatmapPanelSpec, row: int, col: int) -> None:
     """Thin one heatmap's tick labels to what its axes can actually hold.
 
-    A density heatmap has ~80 cell labels per axis; one tick each overlaps into soup. The budget comes from
-    the subplot's real extent rather than a fixed cap, matching the matplotlib twin: a drift heatmap that
-    grows its figure with the feature count otherwise names 8 of 40 rows and wastes the height it just
-    bought. Labels are truncated here too, which this branch never did and both bar branches always have.
+    A density heatmap has ~80 cell labels per axis; one tick each overlaps into soup. The budget comes from the subplot's real extent rather than a fixed cap,
+    matching the matplotlib twin: a drift heatmap that grows its figure with the feature count otherwise names 8 of 40 rows and wastes the height it just bought.
+    Labels are truncated here too, which this branch never did and both bar branches always have.
 
     Called AFTER the figure's final ``update_layout``: the margins are still plotly's defaults while panels
     are being drawn, so budgeting during the draw measures an axis that does not exist yet.
@@ -460,9 +429,8 @@ def apply_heatmap_tick_budget(fig: Any, p: HeatmapPanelSpec, row: int, col: int)
     _w_in = _h_in = None
     if _dom is not None and _w_px and _h_px:
         (_x0, _x1), (_y0, _y1), _, _ = _dom
-        # A domain is a fraction of the PLOT REGION, not of the figure, and the colorbar plus its tick labels
-        # sit inside that region as well. Multiplying the domain by the raw figure width claimed a fifth more
-        # room than the axis has, which is how this backend kept 26 labels where matplotlib kept 16.
+        # A domain is a fraction of the PLOT REGION, not of the figure, and the colorbar plus its tick labels sit inside that region as well. Multiplying the domain by
+        # the raw figure width claimed a fifth more room than the axis has, which is how this backend kept 26 labels where matplotlib kept 16.
         _m = fig.layout.margin
         _plot_w_px = max(float(_w_px) - float(_m.l or 0) - float(_m.r or 0) - _COLORBAR_ALLOWANCE_PX, 1.0)
         _plot_h_px = max(float(_h_px) - float(_m.t or 0) - float(_m.b or 0), 1.0)

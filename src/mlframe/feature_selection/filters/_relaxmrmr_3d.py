@@ -1,10 +1,8 @@
 """RelaxMRMR / FJMI — 3-D MI feature selection (Vinh 2016).
 
 Adds a 3-D conditional MI redundancy term ``I(X_k; X_j; X_i | Y)`` that
-RELAXES Fleuret's conditional-independence assumption. Vinh, Zhou, Chan,
-Bailey 2016 (*Pattern Recognition* 53:51-62) show this catches higher-order
-redundancy that pairwise CMIM / JMIM both miss when three or more selected
-features jointly explain a candidate.
+RELAXES Fleuret's conditional-independence assumption. Vinh, Zhou, Chan, Bailey 2016 (*Pattern Recognition* 53:51-62) show this catches higher-order redundancy
+that pairwise CMIM / JMIM both miss when three or more selected features jointly explain a candidate.
 
 Interaction information (McGill 1954) is the gap between the conditional and unconditional 3-way co-information:
 
@@ -29,8 +27,7 @@ Adding the (signed) interaction term LOWERS the score of jointly-redundant candi
 synergistic ones (II > 0). Default alpha = 1 matches Vinh 2016; higher alpha emphasises higher-order structure.
 
 Reference: Vinh, N.X., Zhou, J., Chan, J., Bailey, J. (2016), "Can
-high-order dependencies improve mutual information based feature
-selection?", *Pattern Recognition* 53:51-62.
+high-order dependencies improve mutual information based feature selection?", *Pattern Recognition* 53:51-62.
 """
 from __future__ import annotations
 
@@ -40,8 +37,7 @@ import numpy as np
 
 from ._fe_usability_signal import _crit_np_dtype
 
-# The estimators moved to a sibling so the parallel pair loop shares them; re-exported here because callers and tests import them
-# from this module.
+# The estimators moved to a sibling so the parallel pair loop shares them; re-exported here because callers and tests import them from this module.
 from mlframe.feature_selection.filters._relaxmrmr_kernels import (  # noqa: F401
     _cmi_mm_njit,
     _composite_codes_njit,
@@ -87,8 +83,7 @@ def relax_mrmr_score(
         Scalar score with full 3-way correction; higher = better.
 
     Cost: ``O(|S|^2)`` 3-D plug-in MIs per candidate; on large selected
-    sets enable the dispatcher only after the per-screen filter has pruned
-    the pool.
+    sets enable the dispatcher only after the per-screen filter has pruned the pool.
     """
     if alpha < 0.0:
         # The interaction term is already signed (synergy rewarded, redundancy penalised); a negative alpha used to be silently
@@ -96,9 +91,8 @@ def relax_mrmr_score(
         raise ValueError(f"relax_mrmr_score: alpha must be >= 0; got {alpha!r}.")
     from ._bur_term_ktc import mi_pair_auto  # the 2-var plug-in MI, on the side the kernel-tuning cache picks
 
-    # Guard against out-of-range / -1-sentinel codes: the njit kernels index joint[x[i], y[i], z[i]] directly, so a
-    # negative sentinel wraps to the last bin and an over-range code writes out of bounds (silent corruption). PID
-    # hardens the same class explicitly; mirror it here.
+    # Guard against out-of-range / -1-sentinel codes: the njit kernels index joint[x[i], y[i], z[i]] directly, so a negative sentinel wraps to the last bin and an
+    # over-range code writes out of bounds (silent corruption). PID hardens the same class explicitly; mirror it here.
     from ._fe_batched_mi import _assert_codes_in_range
 
     _assert_codes_in_range(x_cand, int(nbins_x), "relax_mrmr_score x_cand")
@@ -143,11 +137,10 @@ def relax_mrmr_score(
     # where II = I(X; Z_i; Z_j | Y) - I(X; Z_i; Z_j) and each co-information is decomposed as
     # CO_cond  = I(X; Z_i | Y) + I(X; Z_j | Y) - I(X; Z_i, Z_j | Y),
     # CO_uncond= I(X; Z_i)     + I(X; Z_j)     - I(X; Z_i, Z_j).
-    # II > 0 means the pair (Z_i, Z_j) carries MORE about X once Y is fixed than unconditionally (synergy) -> reward;
-    # II < 0 means the joint already explains X without Y (redundancy) -> penalty. Adding alpha*II therefore lowers the
-    # score of jointly-redundant candidates and raises synergistic ones, the direction RelaxMRMR (Vinh 2016) intends.
-    # The four MIs of each pair are estimated on tables of very different sizes, so they go through the Miller-Madow-corrected estimators
-    # (see ``_mi_mm_njit``); the plug-in values above stay as they are for the relevance and redundancy terms.
+    # II > 0 means the pair (Z_i, Z_j) carries MORE about X once Y is fixed than unconditionally (synergy) -> reward; II < 0 means the joint already explains X
+    # without Y (redundancy) -> penalty. Adding alpha*II therefore lowers the score of jointly-redundant candidates and raises synergistic ones, the direction
+    # RelaxMRMR (Vinh 2016) intends. The four MIs of each pair are estimated on tables of very different sizes, so they go through the Miller-Madow-corrected
+    # estimators (see ``_mi_mm_njit``); the plug-in values above stay as they are for the relevance and redundancy terms.
     inter = 0.0
     if n_S >= 2 and alpha > 0.0:
         norm = float(n_S * (n_S - 1)) / 2.0

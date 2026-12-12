@@ -25,9 +25,8 @@ def _has_rows(target: Any) -> bool:
 def _resolve_spec_raw_target(matching_spec: dict, target_type, target_by_type: dict, cur_target_name: str):
     """Resolve ``(raw_target_col, raw_y_full)`` for the y-scale dummy baseline.
 
-    Schema-drifted cached specs may lack ``target_col``; a hard index there raised KeyError that the
-    caller's broad except swallowed, silently dropping the y-scale dummy baseline. Returns
-    ``(None, None)`` with a log line when the column is absent so the skip is visible.
+    Schema-drifted cached specs may lack ``target_col``; a hard index there raised KeyError that the caller's broad except swallowed, silently dropping the y-scale
+    dummy baseline. Returns ``(None, None)`` with a log line when the column is absent so the skip is visible.
     """
     raw_target_col = matching_spec.get("target_col")
     if raw_target_col is None:
@@ -132,15 +131,10 @@ def _report_strongest_dummy(
             _dummy_mt_suffix = ""
         _dummy_name = f"DummyBaseline:{db_report.strongest} " f"{target_name} {model_name} {cur_target_name}" f"{_dummy_mt_suffix}"
 
-        # ``X or []`` triggers pd.Index.__bool__ which raises ValueError; use an
-        # explicit None/empty check instead. Was: ``getattr(..., "columns", []) or []``.
+        # ``X or []`` triggers pd.Index.__bool__ which raises ValueError; use an explicit None/empty check instead. Was: ``getattr(..., "columns", []) or []``.
         _columns_attr = getattr(filtered_train_df, "columns", None)
-        # Train envelope stats so the dummy report's val/test
-        # charts share the same prediction-clip bound as the
-        # real-model reports (constant-predictor dummies never
-        # exceed the train bound by construction; the wiring
-        # is mostly for consistency + non-dummy callsites that
-        # forward through the same helper).
+        # Train envelope stats so the dummy report's val/test charts share the same prediction-clip bound as the real-model reports (constant-predictor dummies never
+        # exceed the train bound by construction; the wiring is mostly for consistency + non-dummy callsites that forward through the same helper).
         _dummy_envelope_stats = None
         if current_train_target is not None:
             try:
@@ -158,9 +152,7 @@ def _report_strongest_dummy(
             show_fi=False,
             target_type=str(target_type),
             y_train_envelope_stats=_dummy_envelope_stats,
-            # Threaded so report_regression_model_perf can read
-            # regression_title_metrics_tokens; before this the dummy
-            # report path raised NameError on every regression run.
+            # Threaded so report_regression_model_perf can read regression_title_metrics_tokens; before this the dummy report path raised NameError on every regression run.
             reporting_config=reporting_config,
             quantile_alphas=q_alphas,
         )
@@ -169,10 +161,8 @@ def _report_strongest_dummy(
         _emit_split_dummy_baselines("val", _emit_val, _strongest_val_raw, current_val_target, split_preds_probs, target_type, _common, plot_file, db_report)
         _emit_split_dummy_baselines("test", _emit_test, _strongest_test_raw, current_test_target, split_preds_probs, target_type, _common, plot_file, db_report)
     except Exception as _plot_err:  # best-effort: the dummy report path is non-critical; training continues regardless
-        # Include input types in the warning so the "truth value of a Index is
-        # ambiguous"-style pandas booleanness errors can be triaged without
-        # repro. The dummy report path is non-critical; training continues
-        # regardless.
+        # Include input types in the warning so the "truth value of a Index is ambiguous"-style pandas booleanness errors can be triaged without repro. The dummy report
+        # path is non-critical; training continues regardless.
         _val_t = type(current_val_target).__name__ if current_val_target is not None else "None"
         _test_t = type(current_test_target).__name__ if current_test_target is not None else "None"
         _strong_val_t = type(_strongest_val_raw).__name__ if _strongest_val_raw is not None else "None"
@@ -188,17 +178,14 @@ def _report_strongest_dummy(
 
 def _record_dummy_baselines_failure(metadata: dict, target_type: Any, cur_target_name: str, err: Exception) -> None:
     """Stamp a dummy-baselines failure into metadata so CI gates can detect it without scanning logs."""
-    # Surface failure on TWO keys so CI gates can detect "baselines silently failed"
-    # without having to scan logs:
+    # Surface failure on TWO keys so CI gates can detect "baselines silently failed" without having to scan logs:
     #   - dummy_baselines_failures[tt][target_name] = error message (rich detail)
     #   - dummy_baselines_status                    = "failed" (top-level boolean-like sentinel)
-    # Pre-fix only the deep-nested failures key was set; a CI assertion checking
-    # ``"dummy_baselines" in metadata`` for release-gating saw the slot remain absent on
-    # failure (which read as "step never ran" rather than "step failed") AND the failure
-    # key was easy to miss because it's not part of the standard happy-path key set.
+    # Pre-fix only the deep-nested failures key was set; a CI assertion checking ``"dummy_baselines" in metadata`` for release-gating saw the slot remain absent on
+    # failure (which read as "step never ran" rather than "step failed") AND the failure key was easy to miss because it's not part of the standard happy-path key
+    # set.
     metadata.setdefault("dummy_baselines_failures", {}).setdefault(str(target_type), {})[cur_target_name] = str(err)
-    # Top-level status sentinel: any failure flips this from missing/"ok" to "failed".
-    # Callers can gate on ``metadata.get("dummy_baselines_status") != "failed"``.
+    # Top-level status sentinel: any failure flips this from missing/"ok" to "failed". Callers can gate on ``metadata.get("dummy_baselines_status") != "failed"``.
     metadata["dummy_baselines_status"] = "failed"
     metadata.setdefault("dummy_baselines_status_detail", []).append({
         "target_type": str(target_type),
@@ -236,9 +223,8 @@ def run_dummy_baselines(
     target_by_type: dict,
     _split_preds_probs: Any,
     group_ids: Any = None,  # ctx.group_ids; required for LTR-Popularity / per-group baselines.
-    # Pre-fix the signature didn't accept it -> LTR suites silently
-    # degraded to regression-style dummy + the LTR baseline table came
-    # back blank with extras["ltr_skip_reason"] = "group_ids missing".
+    # Pre-fix the signature didn't accept it -> LTR suites silently degraded to regression-style dummy + the LTR baseline table came back blank with
+    # extras["ltr_skip_reason"] = "group_ids missing".
 ) -> dict:
     """Compute the trivial-baseline floor(s) for one target and report the strongest one via `report_model_perf`, updating `metadata` in place.
 
@@ -250,14 +236,10 @@ def run_dummy_baselines(
         if not (dummy_baselines_config.enabled and (str(target_type) in dummy_baselines_config.apply_to_target_types)):
             return metadata
 
-        # Composite targets: pre-fix this branch early-returned without computing
-        # dummies, but the downstream block (line ~340) inverts the strongest dummy
-        # to y-scale via the composite spec's ``transform.inverse``, producing the
-        # ``y_scale_strongest_metrics`` that the suite-end verdict block compares
-        # against the wrapped composite model's y-scale RMSE. Without that
-        # inversion the leaderboard falsely fired MODELS_BARELY_BEAT_TRIVIAL on
-        # apples-to-oranges comparisons. We now COMPUTE the T-scale dummies and
-        # rely on the y-scale inversion path to add the y-scale-comparable view.
+        # Composite targets: pre-fix this branch early-returned without computing dummies, but the downstream block (line ~340) inverts the strongest dummy to y-scale via
+        # the composite spec's ``transform.inverse``, producing the ``y_scale_strongest_metrics`` that the suite-end verdict block compares against the wrapped composite
+        # model's y-scale RMSE. Without that inversion the leaderboard falsely fired MODELS_BARELY_BEAT_TRIVIAL on apples-to-oranges comparisons. We now COMPUTE the
+        # T-scale dummies and rely on the y-scale inversion path to add the y-scale-comparable view.
         if is_composite_target(cur_target_name, composite_target_names(metadata)):
             logger.info(
                 "[dummy-baselines] target='%s' is a composite target -- "
@@ -283,10 +265,8 @@ def run_dummy_baselines(
             if not _q_alphas:
                 _q_alphas = None
 
-        # Slice group_ids to the split-indices so per-split arrays line up with the y / X
-        # arrays passed below. Pre-fix group_ids was never received by this function so the
-        # LTR-Popularity / per-group baselines hit extras["ltr_skip_reason"] = "group_ids
-        # missing" and the LTR baseline table came back blank.
+        # Slice group_ids to the split-indices so per-split arrays line up with the y / X arrays passed below. Pre-fix group_ids was never received by this function so
+        # the LTR-Popularity / per-group baselines hit extras["ltr_skip_reason"] = "group_ids missing" and the LTR baseline table came back blank.
         _gid_train, _gid_val, _gid_test = _slice_group_ids_to_splits(group_ids, filtered_train_idx, filtered_val_idx, test_idx)
         with phase(f"dummy_baselines:{target_type!s}", target=cur_target_name):
             _db_report = compute_dummy_baselines(
@@ -362,14 +342,9 @@ def _emit_y_scale_dummy_strongest(_matching_spec, _db_report, target_type, targe
             _tf = get_transform(_matching_spec["transform_name"])
             _fp = _matching_spec["fitted_params"]
             _base_col = _matching_spec["base_column"]
-            # Multi-base specs (linear_residual_multi from forward-stepwise
-            # auto-promotion) store the extra base columns alongside the
-            # primary; transform.inverse needs the FULL (n, 1+K) matrix
-            # whose alpha count matches fitted_params['alphas']. Without
-            # this the inverse raises "base has 1 columns but fitted
-            # alphas has K entries" -- caught by the outer try/except as
-            # a WARNING, but the y-scale dummy metric is then missing
-            # from metadata. Reproduced with a legacy-mode, multi-base
+            # Multi-base specs (linear_residual_multi from forward-stepwise auto-promotion) store the extra base columns alongside the primary; transform.inverse needs the
+            # FULL (n, 1+K) matrix whose alpha count matches fitted_params['alphas']. Without this the inverse raises "base has 1 columns but fitted alphas has K entries" --
+            # caught by the outer try/except as a WARNING, but the y-scale dummy metric is then missing from metadata. Reproduced with a legacy-mode, multi-base
             # auto-promoted-to-linresM combo.
             _extra_bases = tuple(_matching_spec.get("extra_base_columns") or ())
             _raw_target_col, _raw_y_full = _resolve_spec_raw_target(
@@ -383,8 +358,7 @@ def _emit_y_scale_dummy_strongest(_matching_spec, _db_report, target_type, targe
                 _T_preds = _db_report.extras.get(_T_preds_key)
                 if _T_preds is None or _split_df is None or _split_idx is None or _raw_y_full is None or _base_col not in _split_df.columns:
                     continue
-                # Skip cleanly when any extra base is missing from this
-                # split (avoid a deep traceback inside the inverse).
+                # Skip cleanly when any extra base is missing from this split (avoid a deep traceback inside the inverse).
                 if any(_eb not in _split_df.columns for _eb in _extra_bases):
                     continue
                 if _extra_bases:

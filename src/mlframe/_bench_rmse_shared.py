@@ -1,6 +1,5 @@
-"""Shared micro-benchmark RMSE helper used by several unrelated ``_benchmarks/`` packages
-(training, training/composite/ensemble, models/ensembling): independently duplicated across
-those scripts, consolidated here so a fix can't silently drift out of sync across copies.
+"""Shared micro-benchmark RMSE helper used by several unrelated ``_benchmarks/`` packages (training, training/composite/ensemble, models/ensembling): independently
+duplicated across those scripts, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

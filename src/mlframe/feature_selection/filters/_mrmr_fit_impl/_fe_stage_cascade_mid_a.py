@@ -1,14 +1,11 @@
-"""FE cascade stage ``_fe_stage_cascade_mid_a``, called from ``_fit_impl_core``: Layer 87 (grouped multi-stat aggregator), Layer 93
-(composite multi-column group-key aggregates), Layer 88 (per-group histogram + quantile FE),
-Layer 89 (cat x cat synergy cross), Layer 94 (cat x cat x cat triple synergy cross), Layer 90
-(numeric decomposition), Layer 95 PART A (periodic/modular decomposition). Every FE family
-stage here reads the (possibly already-augmented) ``X`` and appends its own winning
-engineered columns via ``fe_append_columns``/``fe_extract_columns`` -- mirrors the sibling
-cascade modules' own ``X``-in-``X``-out contract.
+"""FE cascade stage ``_fe_stage_cascade_mid_a``, called from ``_fit_impl_core``: Layer 87 (grouped multi-stat aggregator), Layer 93 (composite multi-column
+group-key aggregates), Layer 88 (per-group histogram + quantile FE), Layer 89 (cat x cat synergy cross), Layer 94 (cat x cat x cat triple synergy cross), Layer
+90 (numeric decomposition), Layer 95 PART A (periodic/modular decomposition). Every FE family stage here reads the (possibly already-augmented) ``X`` and
+appends its own winning engineered columns via ``fe_append_columns``/``fe_extract_columns`` -- mirrors the sibling cascade modules' own ``X``-in-``X``-out
+contract.
 
-All ``_*_pre_recipes`` dicts are caller-owned and mutated in place (never reassigned here --
-confirmed via a systematic reassignment-vs-mutation check), so no return is needed for them.
-``_raw_input_cols_pre_fe`` is read-only here (computed by an earlier cascade sibling).
+All ``_*_pre_recipes`` dicts are caller-owned and mutated in place (never reassigned here -- confirmed via a systematic reassignment-vs-mutation check), so no
+return is needed for them. ``_raw_input_cols_pre_fe`` is read-only here (computed by an earlier cascade sibling).
 """
 
 from __future__ import annotations
@@ -35,8 +32,7 @@ def _stage_layer87_grouped_agg(self, X_acc, X, _y_np, _grouped_agg_pre_recipes, 
     try:
         from .._grouped_agg_fe import hybrid_grouped_agg_fe
 
-        # CMI gate needs a class-typed target; bin continuous y the
-        # same way the Layer 60 CMI-greedy stage does.
+        # CMI gate needs a class-typed target; bin continuous y the same way the Layer 60 CMI-greedy stage does.
         _y_for_ga = _y_np
         _y_for_ga = encode_y_for_classif_mi(_y_for_ga)
         _ga_groups = tuple(getattr(self, "fe_grouped_agg_group_cols", ()) or ())
@@ -108,12 +104,9 @@ def _fe_stage_cascade_mid_a(
     """Run the Layer 87/93/88/89/94/90/95A FE family stage(s) and return the (possibly
     column-augmented) ``X``. See the module docstring for the full section this carves out.
     """
-    # Layer 87: grouped multi-stat aggregator with CMI gate.
-    # NVIDIA cuDF Kaggle-Grandmaster technique #1. Per-group statistics of a
-    # continuous column broadcast to rows + z-within / ratio residuals, each
-    # CMI-gated against the raw support and uplift-gated against the source
-    # num_col marginal MI. Routing piggybacks on hybrid_orth_features_ (same
-    # Layer 23 remap as Layers 33/34/37/38).
+    # Layer 87: grouped multi-stat aggregator with CMI gate. NVIDIA cuDF Kaggle-Grandmaster technique #1. Per-group statistics of a continuous column broadcast to
+    # rows + z-within / ratio residuals, each CMI-gated against the raw support and uplift-gated against the source num_col marginal MI. Routing piggybacks on
+    # hybrid_orth_features_ (same Layer 23 remap as Layers 33/34/37/38).
     X_acc = X  # step-input contract: X is never rebound here; stages read it and their new columns are merged into X_acc
     if _fe_family_on("fe_grouped_agg_enable", False):
         if not isinstance(X, pd.DataFrame):
@@ -126,22 +119,16 @@ def _fe_stage_cascade_mid_a(
         else:
             X_acc = _stage_layer87_grouped_agg(self, X_acc, X, _y_np, _grouped_agg_pre_recipes, verbose)
 
-    # Layer 93: COMPOSITE (multi-column) group-key aggregates.
-    # Multi-col extension of Layer 87: each composite key is factorized into
-    # one integer-coded group and run through the same per-group stat / z /
-    # ratio machinery; survivors are CMI-gated against the raw support and
-    # uplift-gated against the source num_col marginal MI. Composite keys whose
-    # distinct-cell count exceeds 0.5*n are refused (Layer 29 guard). Routing
-    # piggybacks on hybrid_orth_features_ (same Layer 23 remap as 33/.../87).
+    # Layer 93: COMPOSITE (multi-column) group-key aggregates. Multi-col extension of Layer 87: each composite key is factorized into one integer-coded group and run
+    # through the same per-group stat / z / ratio machinery; survivors are CMI-gated against the raw support and uplift-gated against the source num_col marginal MI.
+    # Composite keys whose distinct-cell count exceeds 0.5*n are refused (Layer 29 guard). Routing piggybacks on hybrid_orth_features_ (same Layer 23 remap as
+    # 33/.../87).
     X_acc = _fe_merge_new_columns(X_acc, _stage_composite_group_agg(self, _fe_family_on, X, _y_np, _composite_group_agg_pre_recipes, verbose), X)
 
-    # Layer 88: per-group histogram + quantile FE with
-    # target-aware edges. NVIDIA cuDF Kaggle-Grandmaster technique #2.
-    # Percentile-rank-within-group + per-group IQR / p90-p10 spread, optionally
-    # the OOF-fit target-aware supervised bin index; each survivor MI-gated
-    # against the source num_col marginal MI. Routing piggybacks on
-    # hybrid_orth_features_ (same Layer 23 remap as Layers 33/34/37/38/87).
-    # (the grouped-quantile family runs in the early_b cascade's slot now: it reads only the step input, and early_b's slot is idle for 13 s while mid_a is the longest of the three concurrent cascades)
+    # Layer 88: per-group histogram + quantile FE with target-aware edges. NVIDIA cuDF Kaggle-Grandmaster technique #2. Percentile-rank-within-group + per-group IQR /
+    # p90-p10 spread, optionally the OOF-fit target-aware supervised bin index; each survivor MI-gated against the source num_col marginal MI. Routing piggybacks on
+    # hybrid_orth_features_ (same Layer 23 remap as Layers 33/34/37/38/87). (the grouped-quantile family runs in the early_b cascade's slot now: it reads only the
+    # step input, and early_b's slot is idle for 13 s while mid_a is the longest of the three concurrent cascades)
 
     # Layer 89: cat x cat synergy cross with II pre-filter.
     X_acc = _fe_merge_new_columns(X_acc, _stage_cat_pair(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _cat_pair_pre_recipes, verbose), X)
@@ -169,47 +156,35 @@ def _fe_stage_cascade_mid_a_part1(
     _integer_lattice_pre_recipes: Any,
 ) -> tuple[Any, ...]:
     """Extracted block of ``_fe_stage_cascade_mid_a`` (part 1); returns the names the caller still uses."""
-    # Layer 94: cat x cat x cat TRIPLE synergy cross via beam
-    # search over three-way interaction information (co-information).
+    # Layer 94: cat x cat x cat TRIPLE synergy cross via beam search over three-way interaction information (co-information).
     X_acc = _fe_merge_new_columns(X_acc, _stage_cat_triple(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _cat_triple_pre_recipes, verbose), X)
 
-    # Layer 90: numeric decomposition (multi-precision rounding +
-    # decimal-digit extraction) with a bootstrap-stable MI gate.
+    # Layer 90: numeric decomposition (multi-precision rounding + decimal-digit extraction) with a bootstrap-stable MI gate.
     X_acc = _fe_merge_new_columns(X_acc, _stage_numeric_decompose(self, _fe_family_on, X, _y_np, _numeric_decompose_pre_recipes, verbose), X)
 
-    # Layer 95 PART A: periodic / modular decomposition. For each
-    # (col, period) emit x mod period plus its sin/cos phase encoding; each
-    # candidate gated by Layer 62 bootstrap-stable MI (the gate doubles as
-    # auto-period detection). Routing piggybacks on hybrid_orth_features_.
+    # Layer 95 PART A: periodic / modular decomposition. For each (col, period) emit x mod period plus its sin/cos phase encoding; each candidate gated by Layer 62
+    # bootstrap-stable MI (the gate doubles as auto-period detection). Routing piggybacks on hybrid_orth_features_.
     X_acc = _fe_merge_new_columns(X_acc, _stage_modular(self, _fe_family_on, X, _y_np, _modular_pre_recipes, verbose), X)
 
-    # Pairwise / n-way modular FE: detect a target that is an integer modulus of a
-    # combination of integer columns - (a+b) mod m, (a*b) mod m, n-way parity, or a
-    # single column's hidden non-calendar period - which smooth bases cannot fit.
-    # Cheap-first / escalate + permutation-null gate; budget-guarded on wide frames.
-    # The four discrete-structural families (pairwise-modular / row-argmax / conditional-gate / binned-agg)
-    # used to fire INDEPENDENTLY of fe_max_steps, carrying a small-n reliability floor to keep their
-    # high-cardinality composites from admitting noise at fe_max_steps=0. They now honour the same
-    # unconditional budget rule as every other family (see _fe_family_on), which subsumes that floor: with
-    # FE enabled the normal pipeline competes the composites down, and with FE off they simply never build.
+    # Pairwise / n-way modular FE: detect a target that is an integer modulus of a combination of integer columns - (a+b) mod m, (a*b) mod m, n-way parity, or a
+    # single column's hidden non-calendar period - which smooth bases cannot fit. Cheap-first / escalate + permutation-null gate; budget-guarded on wide frames. The
+    # four discrete-structural families (pairwise-modular / row-argmax / conditional-gate / binned-agg) used to fire INDEPENDENTLY of fe_max_steps, carrying a small-n
+    # reliability floor to keep their high-cardinality composites from admitting noise at fe_max_steps=0. They now honour the same unconditional budget rule as every
+    # other family (see _fe_family_on), which subsumes that floor: with FE enabled the normal pipeline competes the composites down, and with FE off they simply never
+    # build.
     _discrete_fe_master = _fe_family_on("fe_discrete_structural_operators_enable", True) and _fe_budget_ok()
-    # OPERATOR SKIP-GATE (perf). The four discrete-structural operators (pairwise-modular /
-    # row-argmax / conditional-gate / binned-agg) hunt for NONLINEAR/regime structure via MI-kernel scans
-    # over many candidate combos - ~58% of an additive-regression fit (cProfile: cheap_conditional_gate_scan
-    # 7.2s + binned_numeric_agg 4s of a 19s fit). On an additive-LINEAR regression target there is no such
-    # structure to find, so a single cheap linear fit on the raws is a necessary-condition gate: if the raws
-    # already explain y (R^2>=0.92), skip the scans. Classification keeps them (R^2 N/A there -> the gate
-    # returns False), and any genuine regime/modular/interaction target leaves a large linear residual
-    # (low R^2) -> the operators still fire. One ~0.1s linear fit vs ~11s of scans.
+    # OPERATOR SKIP-GATE (perf). The four discrete-structural operators (pairwise-modular / row-argmax / conditional-gate / binned-agg) hunt for NONLINEAR/regime
+    # structure via MI-kernel scans over many candidate combos - ~58% of an additive-regression fit (cProfile: cheap_conditional_gate_scan 7.2s + binned_numeric_agg
+    # 4s of a 19s fit). On an additive-LINEAR regression target there is no such structure to find, so a single cheap linear fit on the raws is a necessary-condition
+    # gate: if the raws already explain y (R^2>=0.92), skip the scans. Classification keeps them (R^2 N/A there -> the gate returns False), and any genuine
+    # regime/modular/interaction target leaves a large linear residual (low R^2) -> the operators still fire. One ~0.1s linear fit vs ~11s of scans.
     #
-    # SCOPE: AUTOMATIC PATH ONLY (fe_max_steps>0) -- moot at fe_max_steps==0 anyway, since
-    # ``_discrete_fe_master`` is already False by then via ``_fe_family_on``'s unconditional budget gate (see
-    # above; the discrete-structural fe_max_steps=0 carve-out this skip-gate originally scoped itself against
-    # was retired). This skip-gate is a perf optimisation for the automatic FE pipeline only: when
-    # the operators run alongside the basis/escalation passes, skip their scans if a cheap linear fit already
-    # explains y (R^2>=0.92) -- but that in-sample score is not proof of NO operator structure (e.g.
-    # y=1[argmax(a,b,c)==0]: raw-only in-sample logistic AUC ~0.98 yet argmax__a__b__c is a clean, selectable
-    # composite), so the gate only fires within the automatic budget, never as a blanket "skip if explainable".
+    # SCOPE: AUTOMATIC PATH ONLY (fe_max_steps>0) -- moot at fe_max_steps==0 anyway, since ``_discrete_fe_master`` is already False by then via ``_fe_family_on``'s
+    # unconditional budget gate (see above; the discrete-structural fe_max_steps=0 carve-out this skip-gate originally scoped itself against was retired). This
+    # skip-gate is a perf optimisation for the automatic FE pipeline only: when the operators run alongside the basis/escalation passes, skip their scans if a cheap
+    # linear fit already explains y (R^2>=0.92) -- but that in-sample score is not proof of NO operator structure (e.g. y=1[argmax(a,b,c)==0]: raw-only in-sample
+    # logistic AUC ~0.98 yet argmax__a__b__c is a clean, selectable composite), so the gate only fires within the automatic budget, never as a blanket "skip if
+    # explainable".
     if _discrete_fe_master and fe_max_steps > 0:
         try:
             from .._fe_linear_explainability import raws_linearly_explain_y
@@ -326,8 +301,7 @@ def _stage_composite_group_agg(self, _fe_family_on, X, _y_np, _composite_group_a
 
                 _y_for_cga = _y_np
                 _y_for_cga = encode_y_for_classif_mi(_y_for_cga)
-                # key_sets: each entry is a tuple of >= 2 group cols. Empty =>
-                # auto-detect r-combinations of detected group columns.
+                # key_sets: each entry is a tuple of >= 2 group cols. Empty => auto-detect r-combinations of detected group columns.
                 _cga_key_sets_raw = tuple(getattr(self, "fe_composite_group_agg_key_sets", ()) or ())
                 _cga_key_sets = [tuple(c for c in gset if c in X.columns) for gset in _cga_key_sets_raw]
                 _cga_key_sets = [g for g in _cga_key_sets if len(g) >= 2] or None  # type: ignore[assignment]
@@ -400,11 +374,9 @@ def _stage_grouped_quantile(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_f
                 from mlframe.feature_selection.filters._grouped_quantile_fe import hybrid_grouped_quantile_fe
 
                 _y_for_gq = _y_np
-                # Scope auto-detection to the RAW pre-FE columns: by this point X
-                # can carry engineered intermediates of earlier FE steps, and a grouped_quantile recipe built on an engineered group
-                # / num source cannot be replayed at transform() (the engineered
-                # parent is regenerated independently, not present in the apply X)
-                # -> KeyError. Mirrors the cat_pair / cat_triple guard.
+                # Scope auto-detection to the RAW pre-FE columns: by this point X can carry engineered intermediates of earlier FE steps, and a grouped_quantile recipe built on
+                # an engineered group / num source cannot be replayed at transform() (the engineered parent is regenerated independently, not present in the apply X) -> KeyError.
+                # Mirrors the cat_pair / cat_triple guard.
                 _gq_groups = tuple(getattr(self, "fe_grouped_quantile_group_cols", ()) or ())
                 _gq_groups = [c for c in _gq_groups if c in X.columns] or None  # type: ignore[assignment]
                 _gq_nums = tuple(getattr(self, "fe_grouped_quantile_num_cols", ()) or ())
@@ -479,16 +451,10 @@ def _stage_cat_pair(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _cat_
                 _y_for_cp = _y_np
                 _cp_cols = tuple(getattr(self, "fe_cat_pair_cat_cols", ()) or ())
                 _cp_cols = [c for c in _cp_cols if c in X.columns] or None  # type: ignore[assignment]
-                # When auto-detecting cat-pair members, restrict candidates to
-                # the RAW input columns. By this point X carries engineered
-                # intermediates (count/frequency-encoded integer columns from
-                # the L34 stage) whose low cardinality would otherwise let
-                # auto_detect_cat_pair_cols promote them as pair members. A
-                # cross built on an engineered column cannot be replayed at
-                # transform time (the recipe looks the column up directly in
-                # X_test, where only raw inputs are guaranteed present) and
-                # raises KeyError. Crossing raw categoricals only keeps the
-                # recipe a pure function of X.
+                # When auto-detecting cat-pair members, restrict candidates to the RAW input columns. By this point X carries engineered intermediates (count/frequency-encoded
+                # integer columns from the L34 stage) whose low cardinality would otherwise let auto_detect_cat_pair_cols promote them as pair members. A cross built on an
+                # engineered column cannot be replayed at transform time (the recipe looks the column up directly in X_test, where only raw inputs are guaranteed present) and
+                # raises KeyError. Crossing raw categoricals only keeps the recipe a pure function of X.
                 if _cp_cols is None:
                     # The members are the categorical-looking RAW columns (the detector of the family, run on the raw columns only): handing every raw column over as ``cat_cols``
                     # skipped the detector and crossed every continuous column with every other (5778 pairs of 100k-valued keys on a 100-column frame).
@@ -551,10 +517,8 @@ def _stage_cat_triple(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _ca
                 _y_for_ct = _y_np
                 _ct_cols = tuple(getattr(self, "fe_cat_triple_cat_cols", ()) or ())
                 _ct_cols = [c for c in _ct_cols if c in X.columns] or None  # type: ignore[assignment]
-                # Same raw-column restriction as the cat_pair stage: auto-
-                # detected triple members must be raw inputs so the cross
-                # recipe replays as a pure function of X (an engineered
-                # intermediate would raise KeyError at transform time).
+                # Same raw-column restriction as the cat_pair stage: auto-detected triple members must be raw inputs so the cross recipe replays as a pure function of X (an
+                # engineered intermediate would raise KeyError at transform time).
                 if _ct_cols is None:
                     from mlframe.feature_selection.filters._cat_pair_fe import auto_detect_cat_pair_cols
 
@@ -853,8 +817,7 @@ def _stage_row_argmax(self, X, _y_class_mi_applicable, _y_class_mi_binned, _row_
                 for _r in _am_recipes:
                     if _r.name in _am_appended:
                         _row_argmax_pre_recipes[_r.name] = _r
-                        # Record the raw source operands so the FE step keeps them as
-                        # regularly-selected pair operands (see _gate_raw_operands_ init).
+                        # Record the raw source operands so the FE step keeps them as regularly-selected pair operands (see _gate_raw_operands_ init).
                         if not isinstance(getattr(self, "_gate_raw_operands_", None), set):
                             self._gate_raw_operands_ = set()
                         if not isinstance(getattr(self, "_gate_col_src_vars_", None), dict):
@@ -895,10 +858,9 @@ def _stage_conditional_gate(self, _discrete_fe_master, _fe_family_on, X, _y_clas
                     hybrid_conditional_gate_fe_with_recipes,
                 )
 
-                # The gate detector's MI floor is class-MI (_mi_classif_batch). A CONTINUOUS regression target is quantile-binned once
-                # (bin_y_for_class_mi) before the tau-grid + conditional-divergence sweep - the prior int64 cast turned continuous y into ~n
-                # distinct classes (the tau-sweep MI exploded / never completed). A 2D y stays skipped (the kernel reads a dead signal).
-                # Reuses the shared _y_class_mi_* binned above.
+                # The gate detector's MI floor is class-MI (_mi_classif_batch). A CONTINUOUS regression target is quantile-binned once (bin_y_for_class_mi) before the tau-grid +
+                # conditional-divergence sweep - the prior int64 cast turned continuous y into ~n distinct classes (the tau-sweep MI exploded / never completed). A 2D y stays
+                # skipped (the kernel reads a dead signal). Reuses the shared _y_class_mi_* binned above.
                 _cg_appended: list[str] = []
                 _cg_recipes: list[EngineeredRecipe] = []
                 if _y_class_mi_applicable:
@@ -914,12 +876,9 @@ def _stage_conditional_gate(self, _discrete_fe_master, _fe_family_on, X, _y_clas
                         max_cols=int(getattr(self, "fe_conditional_gate_max_cols", 200)),
                         k_gate=int(getattr(self, "fe_conditional_gate_k_gate", 8)),
                         k_operand=int(getattr(self, "fe_conditional_gate_k_operand", 10)),
-                        # SCREEN SUBSAMPLE: subsample the gate-DETECTION scan (tau + MI
-                        # ranking are rank-stable; the recipe replays the gate at FULL n). Reuse the
-                        # resolved screen-n (fe_check_pairs_subsample_n) UNCONDITIONALLY - the default-
-                        # screen profile shrinks it for large n on every fit, so the gate-detection
-                        # (n, K) float64 buffer is built on the small sample and no longer OOMs + gets
-                        # silently skipped. >=n / 0 keeps the legacy full-n scan (small-n unchanged).
+                        # SCREEN SUBSAMPLE: subsample the gate-DETECTION scan (tau + MI ranking are rank-stable; the recipe replays the gate at FULL n). Reuse the resolved screen-n
+                        # (fe_check_pairs_subsample_n) UNCONDITIONALLY - the default-screen profile shrinks it for large n on every fit, so the gate-detection (n, K) float64 buffer is
+                        # built on the small sample and no longer OOMs + gets silently skipped. >=n / 0 keeps the legacy full-n scan (small-n unchanged).
                         subsample_n=int(getattr(self, "fe_check_pairs_subsample_n", 0) or 0),
                     )
                 _cg_appended = [c for c in _cg_appended if c not in X.columns]
@@ -938,8 +897,7 @@ def _stage_conditional_gate(self, _discrete_fe_master, _fe_family_on, X, _y_clas
                     for _r in _cg_recipes:
                         if _r.name in _cg_appended:
                             _conditional_gate_pre_recipes[_r.name] = _r
-                            # Record the raw source operands so the FE step keeps them as
-                            # regularly-selected pair operands (see _gate_raw_operands_ init).
+                            # Record the raw source operands so the FE step keeps them as regularly-selected pair operands (see _gate_raw_operands_ init).
                             if not isinstance(getattr(self, "_gate_raw_operands_", None), set):
                                 self._gate_raw_operands_ = set()
                             if not isinstance(getattr(self, "_gate_col_src_vars_", None), dict):

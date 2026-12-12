@@ -1,10 +1,8 @@
 """Regression: the marginal-seed permutation null in ``_conditional_perm_null`` must stay
-BIT-IDENTICAL after hoisting the fixed-y block (precompute_marginal_y_terms +
-marginal_mi_binned_fixed_y) out of the per-perm loop.
+BIT-IDENTICAL after hoisting the fixed-y block (precompute_marginal_y_terms + marginal_mi_binned_fixed_y) out of the per-perm loop.
 
-Guards the perf hoist (2026-07-05): if a future edit drifts ``marginal_mi_binned_fixed_y`` from
-the reference ``_cmi_from_binned(x_perm, y, None)`` path, the floor/null-mean the significance gate
-compares against would silently change. Pins exact equality against a brute-force reference loop.
+Guards the perf hoist (2026-07-05): if a future edit drifts ``marginal_mi_binned_fixed_y`` from the reference ``_cmi_from_binned(x_perm, y, None)`` path, the
+floor/null-mean the significance gate compares against would silently change. Pins exact equality against a brute-force reference loop.
 """
 
 from __future__ import annotations

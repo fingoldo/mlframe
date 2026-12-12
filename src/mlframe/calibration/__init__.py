@@ -1,7 +1,6 @@
 """Probability calibration quality and post-hoc calibrators.
 
-The ``post`` submodule pulls heavy optional deps (netcal, pycalib,
-ml_insights, betacal, venn-abers); it is NOT eager-imported. Use:
+The ``post`` submodule pulls heavy optional deps (netcal, pycalib, ml_insights, betacal, venn-abers); it is NOT eager-imported. Use:
 
     from mlframe.calibration.post import ...
 
@@ -10,13 +9,10 @@ Submodules:
     post           - post-hoc calibration methods (isotonic, Platt, beta, Venn-Abers, ...).
     probabilities  - probability transformations and diagnostics.
 
-``quality`` is also NOT eager-imported. quality.py cascades through
-matplotlib + properscoring + sklearn (~2s per process); the suite reaches
-calibration symbols via ``mlframe.calibration.policy`` (the honest-diagnostics
-ECE wrapper) which loads its own narrow deps. PEP 562 ``__getattr__`` lazy-
-resolves both ``quality`` and ``probabilities`` symbols on first attribute
-access so external ``from mlframe.calibration import X`` callers keep
-working at the cost of a one-time deferred import.
+``quality`` is also NOT eager-imported. quality.py cascades through matplotlib + properscoring + sklearn (~2s per process); the suite reaches calibration
+symbols via ``mlframe.calibration.policy`` (the honest-diagnostics ECE wrapper) which loads its own narrow deps. PEP 562 ``__getattr__`` lazy-resolves both
+``quality`` and ``probabilities`` symbols on first attribute access so external ``from mlframe.calibration import X`` callers keep working at the cost of a
+one-time deferred import.
 """
 
 from __future__ import annotations
@@ -35,9 +31,8 @@ from mlframe.calibration.group_zero_sum_constraint import apply_group_zero_sum_c
 from mlframe.calibration.sticky_state_persistence_floor import apply_sticky_state_persistence_floor, optimize_persistence_floor
 from mlframe.calibration.prediction_band_correction import find_prediction_band_shift, apply_prediction_band_correction
 
-# Only the eagerly-bound names above; ``quality``/``probabilities`` symbols are resolved lazily via
-# __getattr__ (see the module docstring) and are intentionally NOT enumerated here -- listing them would
-# require importing those heavy modules eagerly, defeating the whole point of the lazy resolution.
+# Only the eagerly-bound names above; ``quality``/``probabilities`` symbols are resolved lazily via __getattr__ (see the module docstring) and are intentionally
+# NOT enumerated here -- listing them would require importing those heavy modules eagerly, defeating the whole point of the lazy resolution.
 __all__ = [
     "ConfidenceBucket",
     "OverrideBacktestResult",
@@ -107,8 +102,7 @@ def __getattr__(name: str) -> Any:
     owner = _lazy_owners().get(name)
     if owner is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    # ``importlib.import_module`` bypasses ``_handle_fromlist``'s package-
-    # attribute check which would otherwise re-enter __getattr__ and recurse.
+    # ``importlib.import_module`` bypasses ``_handle_fromlist``'s package-attribute check which would otherwise re-enter __getattr__ and recurse.
     import importlib
 
     val = getattr(importlib.import_module(owner), name)

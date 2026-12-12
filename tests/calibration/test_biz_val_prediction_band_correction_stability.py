@@ -1,10 +1,9 @@
 """biz_value test for ``calibration.prediction_band_correction.assess_prediction_band_stability``.
 
-Source gap: ``find_prediction_band_shift`` fits its multiplicative correction on whichever OOF rows fall
-inside a hard-edged ``(lo, hi]`` band, with no signal about how much evidence backs that fit. A band with
-thousands of OOF rows and a genuine subpopulation shift should be trusted; a band with a handful of rows
-where the "shift" is mostly resampling noise should not be. This test proves ``assess_prediction_band_stability``
-tells the two apart with real numeric thresholds, not just qualitatively.
+Source gap: ``find_prediction_band_shift`` fits its multiplicative correction on whichever OOF rows fall inside a hard-edged ``(lo, hi]`` band, with no signal
+about how much evidence backs that fit. A band with thousands of OOF rows and a genuine subpopulation shift should be trusted; a band with a handful of rows
+where the "shift" is mostly resampling noise should not be. This test proves ``assess_prediction_band_stability`` tells the two apart with real numeric
+thresholds, not just qualitatively.
 """
 
 from __future__ import annotations
@@ -34,10 +33,9 @@ def test_biz_val_assess_prediction_band_stability_dense_band_is_reliable():
 
 
 def test_biz_val_assess_prediction_band_stability_sparse_band_is_unreliable():
-    # a band with only a handful of OOF rows -- the measured "shift" is dominated by which few rows
-    # happened to land there rather than a real subpopulation effect; bootstrap resampling should reveal
-    # a wide, untrustworthy spread even though find_prediction_band_shift alone reports a confident-looking
-    # single float with no warning.
+    # a band with only a handful of OOF rows -- the measured "shift" is dominated by which few rows happened to land there rather than a real subpopulation effect;
+    # bootstrap resampling should reveal a wide, untrustworthy spread even though find_prediction_band_shift alone reports a confident-looking single float with no
+    # warning.
     """Assess prediction band stability sparse band is unreliable."""
     rng = np.random.default_rng(3)
     n = 4000

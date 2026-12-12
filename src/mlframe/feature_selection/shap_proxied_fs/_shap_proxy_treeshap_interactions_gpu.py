@@ -1,24 +1,19 @@
 """Optional cupy/CUDA variant of the path-dependent TreeSHAP *interaction* scan (sample-parallel).
 
-Companion GPU kernel to the numba interaction kernel in ``_shap_proxy_treeshap_interactions`` (which
-stays the always-available fallback - ALL kernel versions are kept so we can re-bench per HW). One
-CUDA thread per SAMPLE runs the same conditioned-scan recurrence the numba kernel does (one
-unconditioned pass for the main effect ``phi`` plus, for each distinct split feature ``j``, an on-pass
-and an off-pass), writes the off-diagonal ``Phi[:, p, j] = (phi_on[p] - phi_off[p]) / 2`` on-device,
-symmetrises in place, then fills the diagonal from the row-sum identity ``sum_k Phi_ik == phi_i``.
+Companion GPU kernel to the numba interaction kernel in ``_shap_proxy_treeshap_interactions`` (which stays the always-available fallback - ALL kernel versions
+are kept so we can re-bench per HW). One CUDA thread per SAMPLE runs the same conditioned-scan recurrence the numba kernel does (one unconditioned pass for the
+main effect ``phi`` plus, for each distinct split feature ``j``, an on-pass and an off-pass), writes the off-diagonal ``Phi[:, p, j] = (phi_on[p] - phi_off[p])
+/ 2`` on-device, symmetrises in place, then fills the diagonal from the row-sum identity ``sum_k Phi_ik == phi_i``.
 
-It mirrors the EXTEND/UNWIND polynomial, float32 feature routing, NaN->default-child routing and
-cover-ratio weights of both the numba interaction kernel and the main-effect GPU kernel in
-``_shap_proxy_treeshap_gpu`` byte for byte, so the GPU tensor matches the numba tensor to ~1e-6 and
-preserves exact symmetry + the row-sum identity + additivity.
+It mirrors the EXTEND/UNWIND polynomial, float32 feature routing, NaN->default-child routing and cover-ratio weights of both the numba interaction kernel and
+the main-effect GPU kernel in ``_shap_proxy_treeshap_gpu`` byte for byte, so the GPU tensor matches the numba tensor to ~1e-6 and preserves exact symmetry + the
+row-sum identity + additivity.
 
-Per-thread path scratch lives in local memory sized for ``_MAX_SUPPORTED_DEPTH``; conditioned passes
-can reach one extra recursion level (the conditioned feature occupies no path slot at its child), so
-the scratch and the explicit DFS stack are sized with that headroom, mirroring the numba kernel's
-``n_levels = max_path + 3`` / ``stack_size = 2 * (max_path + 3)``. The local ``phi_*`` accumulators are
-sized for ``_MAX_SUPPORTED_FEATURES`` (asserted at the host); ensembles wider than that fall back to
-numba. Lazy compile is guarded by a ``multiprocessing.Lock`` + double-checked locking and cached as a
-module global (Windows-spawn safe), mirroring ``_shap_proxy_treeshap_gpu`` and ``filters/gpu.py``.
+Per-thread path scratch lives in local memory sized for ``_MAX_SUPPORTED_DEPTH``; conditioned passes can reach one extra recursion level (the conditioned
+feature occupies no path slot at its child), so the scratch and the explicit DFS stack are sized with that headroom, mirroring the numba kernel's ``n_levels =
+max_path + 3`` / ``stack_size = 2 * (max_path + 3)``. The local ``phi_*`` accumulators are sized for ``_MAX_SUPPORTED_FEATURES`` (asserted at the host);
+ensembles wider than that fall back to numba. Lazy compile is guarded by a ``multiprocessing.Lock`` + double-checked locking and cached as a module global
+(Windows-spawn safe), mirroring ``_shap_proxy_treeshap_gpu`` and ``filters/gpu.py``.
 """
 
 from __future__ import annotations
@@ -124,9 +119,8 @@ void treeshap_interactions(const {REAL}* X, const int n, const int P,
 }
 """
 
-# The conditioned per-tree scan, emitted as a __device__ function ABOVE the kernel so the kernel can
-# call it. Mirrors numba ``_treeshap_one_tree_conditioned`` frame for frame (EXTEND-skip on the
-# conditioned feature, condition_fraction split, leaf scaled by the surviving fraction).
+# The conditioned per-tree scan, emitted as a __device__ function ABOVE the kernel so the kernel can call it. Mirrors numba ``_treeshap_one_tree_conditioned``
+# frame for frame (EXTEND-skip on the conditioned feature, condition_fraction split, leaf scaled by the surviving fraction).
 _DEVICE_SRC = r"""
 __device__ void treeshap_scan(
         const {REAL}* xi, {ACC}* phi_row,
@@ -323,8 +317,8 @@ def interaction_tensor_gpu_path(ensemble: TreeEnsemble, X: np.ndarray) -> tuple[
     """cupy path-dependent TreeSHAP interaction tensor (conditioned-scan kernel, all double precision; the reference and the fallback). Identical contract to
     ``interaction_tensor_numba``: returns ``(Phi (n,P,P), phi (n,P), base float)`` in double precision.
 
-    Raises ``ValueError`` if the ensemble depth or width exceeds the local-memory scratch caps (caller
-    falls back to the numba kernel, which has no such caps)."""
+    Raises ``ValueError`` if the ensemble depth or width exceeds the local-memory scratch caps (caller falls back to the numba kernel, which has no such caps).
+    """
     import cupy as cp
 
     if ensemble.max_depth > _MAX_SUPPORTED_DEPTH:

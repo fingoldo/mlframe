@@ -1,31 +1,23 @@
-"""F-43 (2026-05-31): Optional Triton-accelerated Newton-Schulz for the
-Muon optimizer.
+"""F-43 (2026-05-31): Optional Triton-accelerated Newton-Schulz for the Muon optimizer.
 
-Per the 2026-05-31 PyTorch optimization audit (Agent C top-1
-recommendation), vendoring flash-muon's Triton kernel for Newton-Schulz
-yields 1.5-2x on the NS path by exploiting:
+Per the 2026-05-31 PyTorch optimization audit (Agent C top-1 recommendation), vendoring flash-muon's Triton kernel for Newton-Schulz yields 1.5-2x on the NS
+path by exploiting:
 
-  1. ``X @ X.T`` symmetry (SYRK pattern) -- compute only the upper
-     triangle of A, mirror to the lower; PyTorch's matmul doesn't
-     have a Python-exposed SYRK so this is the main Triton-only win.
-  2. Larger BLOCK sizes than cuBLAS's default heuristic chooses for
-     the small-K matmuls Newton-Schulz hits (typical Muon parameter
+  1. ``X @ X.T`` symmetry (SYRK pattern) -- compute only the upper triangle of A, mirror to the lower; PyTorch's matmul doesn't have a Python-exposed SYRK so this
+     is the main Triton-only win.
+  2. Larger BLOCK sizes than cuBLAS's default heuristic chooses for the small-K matmuls Newton-Schulz hits (typical Muon parameter
      shape: 256 x 256 to 2048 x 2048).
 
 This module is GATED:
-  1. ``mlframe.training.neural._triton_bootstrap.ensure_triton_loaded()``
-     must succeed (Triton importable on this host)
-  2. CUDA device, 2D, and matrix size large enough that Triton's launch
-     overhead amortises (small matrices stay on torch.matmul)
+  1. ``mlframe.training.neural._triton_bootstrap.ensure_triton_loaded()`` must succeed (Triton importable on this host)
+  2. CUDA device, 2D, and matrix size large enough that Triton's launch overhead amortises (small matrices stay on torch.matmul)
   3. A one-shot per-device calibration must show Triton actually beating
      eager cuBLAS on THIS GPU. Compute capability alone is not trusted:
-     low-end Ampere+/Ada laptop parts have TensorCores but still lose to
-     cuBLAS, so the decision is measured per device and cached, not
-     hardcoded from the compute capability.
+     low-end Ampere+/Ada laptop parts have TensorCores but still lose to cuBLAS, so the decision is measured per device and cached, not hardcoded from the compute
+     capability.
 
 Fallback: when either gate fails, returns the original PyTorch impl
-from ``_muon_optimizer._zeropower_via_newtonschulz5``. Muon callers
-don't need to know which backend ran.
+from ``_muon_optimizer._zeropower_via_newtonschulz5``. Muon callers don't need to know which backend ran.
 """
 from __future__ import annotations
 
@@ -43,36 +35,28 @@ NS5_COEFFS = (3.4445, -4.7750, 2.0315)
 
 logger = logging.getLogger(__name__)
 
-# Compiled-once kernel handle cache. Set on first successful
-# ``_get_triton_ns_fn`` call; None means "couldn't compile, use eager".
+# Compiled-once kernel handle cache. Set on first successful ``_get_triton_ns_fn`` call; None means "couldn't compile, use eager".
 _TRITON_NS_FN: Optional[Callable] = None
 _TRITON_LOAD_ATTEMPTED: bool = False
 
-# Below this matrix dim, eager torch.matmul wins on every GPU: the Triton
-# kernel-launch overhead exceeds the SYRK gain on small matrices.
+# Below this matrix dim, eager torch.matmul wins on every GPU: the Triton kernel-launch overhead exceeds the SYRK gain on small matrices.
 _MIN_DIM_FOR_TRITON_NS: int = 256
 
-# Cheap pre-filter before the (expensive) Triton compile + calibration.
-# Pre-Ampere cards have no TensorCores, so cuBLAS's BF16 GEMM always beats
-# the Triton SYRK kernel there; skip them without paying the compile cost.
-# Ampere+ (cc >= 8.0) is NOT assumed to win: low-end Ada/Ampere laptop parts
-# (few SMs, narrow memory bus) still lose. That call is made empirically per
-# device by the calibration below, never from the compute capability alone.
+# Cheap pre-filter before the (expensive) Triton compile + calibration. Pre-Ampere cards have no TensorCores, so cuBLAS's BF16 GEMM always beats the Triton SYRK
+# kernel there; skip them without paying the compile cost. Ampere+ (cc >= 8.0) is NOT assumed to win: low-end Ada/Ampere laptop parts (few SMs, narrow memory bus)
+# still lose. That call is made empirically per device by the calibration below, never from the compute capability alone.
 _MIN_COMPUTE_CAPABILITY: tuple = (8, 0)
 
-# Triton must beat eager by at least this factor on the one-shot calibration
-# before we route the Muon NS path through it. A bare > 1.0 would flip on
-# near-ties and take on the SYRK NaN-init / launch risk for no real gain.
+# Triton must beat eager by at least this factor on the one-shot calibration before we route the Muon NS path through it. A bare > 1.0 would flip on near-ties and
+# take on the SYRK NaN-init / launch risk for no real gain.
 _TRITON_WIN_MARGIN: float = 1.10
 
-# Per-(device_index, size_bucket) empirical verdict, measured once per
-# process: True -> Triton was faster on this GPU+shape, use it; False -> eager
-# won, stay on torch.matmul. Cleared between processes; cheap to repopulate.
+# Per-(device_index, size_bucket) empirical verdict, measured once per process: True -> Triton was faster on this GPU+shape, use it; False -> eager won, stay on
+# torch.matmul. Cleared between processes; cheap to repopulate.
 _TRITON_VERDICT: dict = {}
 _TRITON_VERDICT_LOCK = threading.RLock()
 
-# Override the empirical gate: "0"/"off"/"false" force eager, "1"/"on"/"true"
-# force Triton (skips calibration), anything else / unset -> auto-calibrate.
+# Override the empirical gate: "0"/"off"/"false" force eager, "1"/"on"/"true" force Triton (skips calibration), anything else / unset -> auto-calibrate.
 _TRITON_ENV_VAR: str = "MLFRAME_MUON_TRITON"
 
 
@@ -97,8 +81,7 @@ def _get_kernel_tuning_cache() -> "Any":
 def _build_triton_ns_fn() -> Optional[Callable]:
     """Compile the Triton Newton-Schulz quintic on first call.
 
-    Returns a callable ``(G, steps) -> X`` that runs entirely on GPU,
-    OR returns None if compilation fails."""
+    Returns a callable ``(G, steps) -> X`` that runs entirely on GPU, OR returns None if compilation fails."""
     if not ensure_triton_loaded():
         return None
 
@@ -109,8 +92,7 @@ def _build_triton_ns_fn() -> Optional[Callable]:
         logger.debug("F-43: Triton import failed (%s)", _imp_err)
         return None
 
-    # SYRK kernel: A = X @ X.T (X is M x N, A is M x M, symmetric).
-    # We compute only the upper triangle then mirror.
+    # SYRK kernel: A = X @ X.T (X is M x N, A is M x M, symmetric). We compute only the upper triangle then mirror.
     @triton.jit
     def _syrk_upper_kernel(
         x_ptr, a_ptr,
@@ -123,11 +105,8 @@ def _build_triton_ns_fn() -> Optional[Callable]:
         # 2-D grid over (M, N) tiles of the output A.
         pid_m = tl.program_id(0)
         pid_n = tl.program_id(1)
-        # Upper-triangle skip: if the tile is strictly below the diagonal,
-        # don't compute (we'll mirror from the upper tile later).
-        # Tile-level skip uses the tile's UPPER-LEFT corner; can be
-        # imprecise on the diagonal tile but correctness is preserved
-        # because we mirror after.
+        # Upper-triangle skip: if the tile is strictly below the diagonal, don't compute (we'll mirror from the upper tile later). Tile-level skip uses the tile's
+        # UPPER-LEFT corner; can be imprecise on the diagonal tile but correctness is preserved because we mirror after.
         if pid_n * BLOCK_N + BLOCK_N <= pid_m * BLOCK_M:
             return
         offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)
@@ -160,22 +139,13 @@ def _build_triton_ns_fn() -> Optional[Callable]:
         Returns A: (M, M) same dtype, symmetric.
         """
         M, N = X.shape
-        # F-60: zero-init A, NOT torch.empty. The upper-tri
-        # kernel SKIPS strict-lower-triangle tiles (line 96-97 early return)
-        # AND masks out off-tile positions inside the kernel, so the LOWER
-        # half + masked positions of A are NEVER written. ``torch.triu(A) +
-        # torch.triu(A, diagonal=1).T`` then reads those uninitialised
-        # positions: usually finite garbage that gets zeroed by triu, but
-        # CUDA's caching allocator can reuse a freed buffer whose previous
-        # owner left NaN/Inf bit patterns. ``0 * NaN = NaN`` propagates
-        # through triu's multiply -> the SYRK output gets NaN -> Newton-
-        # Schulz orthogonalisation gets NaN -> Muon's update tensor gets
-        # NaN -> silent training corruption with the Muon optimiser.
-        # Same root cause as F-58 (kernel writes subset, caller reads whole).
-        # Currently dormant: the path is hard-gated to Ampere+ (cc >= 8.0)
-        # so Pascal dev hosts never hit it; will bite the next Ampere+
-        # rebench. One cudaMemsetAsync per NS step is negligible vs the
-        # matmul, so the zero-init is the cheap robust default.
+        # F-60: zero-init A, NOT torch.empty. The upper-tri kernel SKIPS strict-lower-triangle tiles (line 96-97 early return) AND masks out off-tile positions inside the
+        # kernel, so the LOWER half + masked positions of A are NEVER written. ``torch.triu(A) + torch.triu(A, diagonal=1).T`` then reads those uninitialised positions:
+        # usually finite garbage that gets zeroed by triu, but CUDA's caching allocator can reuse a freed buffer whose previous owner left NaN/Inf bit patterns. ``0 * NaN
+        # = NaN`` propagates through triu's multiply -> the SYRK output gets NaN -> Newton-Schulz orthogonalisation gets NaN -> Muon's update tensor gets NaN -> silent
+        # training corruption with the Muon optimiser. Same root cause as F-58 (kernel writes subset, caller reads whole). Currently dormant: the path is hard-gated to
+        # Ampere+ (cc >= 8.0) so Pascal dev hosts never hit it; will bite the next Ampere+ rebench. One cudaMemsetAsync per NS step is negligible vs the matmul, so the
+        # zero-init is the cheap robust default.
         A = torch.zeros((M, M), dtype=X.dtype, device=X.device)
         # Tile sizes -- tuned for Ampere+. Pre-Ampere uses smaller blocks.
         BLOCK_M = 128 if M >= 256 else 64
@@ -189,16 +159,14 @@ def _build_triton_ns_fn() -> Optional[Callable]:
             A.stride(0), A.stride(1),
             BLOCK_M=BLOCK_M, BLOCK_N=BLOCK_N, BLOCK_K=BLOCK_K,
         )
-        # Mirror the upper triangle to fill the lower (so callers see
-        # the full symmetric A).
+        # Mirror the upper triangle to fill the lower (so callers see the full symmetric A).
         A = torch.triu(A) + torch.triu(A, diagonal=1).T
         return A
 
     def _newton_schulz_triton(G: torch.Tensor, steps: int = 4) -> torch.Tensor:
         """Triton-backed Newton-Schulz quintic.
 
-        Same numerical contract as ``_muon_optimizer._zeropower_via_newtonschulz5``
-        but the X @ X.T step uses the Triton SYRK kernel above.
+        Same numerical contract as ``_muon_optimizer._zeropower_via_newtonschulz5`` but the X @ X.T step uses the Triton SYRK kernel above.
         """
         if not (G.ndim == 2 and G.is_cuda):
             raise AssertionError("Triton NS path requires 2D CUDA tensor")
@@ -236,9 +204,7 @@ def get_triton_ns_fn() -> Optional[Callable]:
 
 
 def _size_bucket(min_dim: int) -> int:
-    """Round up to a power-of-two bucket so one calibration is reused across
-    nearby Muon parameter shapes instead of re-measured for every distinct
-    matrix dim."""
+    """Round up to a power-of-two bucket so one calibration is reused across nearby Muon parameter shapes instead of re-measured for every distinct matrix dim."""
     b = 1
     while b < min_dim:
         b <<= 1
@@ -246,8 +212,7 @@ def _size_bucket(min_dim: int) -> int:
 
 
 def _env_force() -> Optional[bool]:
-    """Read the ``MLFRAME_MUON_TRITON`` override. True/False force a backend;
-    None means auto-calibrate."""
+    """Read the ``MLFRAME_MUON_TRITON`` override. True/False force a backend; None means auto-calibrate."""
     val = os.environ.get(_TRITON_ENV_VAR, "").strip().lower()
     if val in ("0", "off", "false", "no"):
         return False
@@ -257,9 +222,8 @@ def _env_force() -> Optional[bool]:
 
 
 def _calibrate_triton_vs_eager(fn, shape, dtype, device, steps) -> Optional[float]:
-    """Measure eager vs Triton Newton-Schulz once on a synthetic tensor of the
-    target shape. Returns eager_time / triton_time (> 1 means Triton is faster);
-    None if the measurement itself failed, which the caller reads as "use eager"."""
+    """Measure eager vs Triton Newton-Schulz once on a synthetic tensor of the target shape. Returns eager_time / triton_time (> 1 means Triton is faster); None if the
+    measurement itself failed, which the caller reads as "use eager"."""
     import time
 
     from ._muon_optimizer import _zeropower_via_newtonschulz5
@@ -290,8 +254,8 @@ def _calibrate_triton_vs_eager(fn, shape, dtype, device, steps) -> Optional[floa
 def _triton_wins_for_shape(G: torch.Tensor, fn, dev_index: int, steps: int) -> bool:
     """Return whether Triton beats eager at ``G``'s size bucket on this device.
 
-    The verdict is calibrated once per (device, bucket), persisted through the shared kernel-tuning cache when one is
-    available, and kept in-process afterwards."""
+    The verdict is calibrated once per (device, bucket), persisted through the shared kernel-tuning cache when one is available, and kept in-process afterwards.
+    """
     size_bucket = _size_bucket(min(G.shape))
     key = (dev_index, size_bucket)
     with _TRITON_VERDICT_LOCK:
@@ -301,9 +265,8 @@ def _triton_wins_for_shape(G: torch.Tensor, fn, dev_index: int, steps: int) -> b
             device_name = torch.cuda.get_device_name(dev_index)
             # Route through the repo's shared per-hardware measurement cache
             # (pyutilz.performance.kernel_tuning / mlframe.feature_selection.filters.get_kernel_tuning_cache)
-            # so this one-shot calibration persists across process restarts on the same host instead of
-            # re-measuring every process -- the device name is baked into the kernel name so a host with
-            # more than one distinct GPU model still gets a correct per-model verdict.
+            # so this one-shot calibration persists across process restarts on the same host instead of re-measuring every process -- the device name is baked into the kernel
+            # name so a host with more than one distinct GPU model still gets a correct per-model verdict.
             _kernel_name = f"muon_triton_ns__{device_name.replace(' ', '_')}"
             _shape, _dtype, _device = tuple(G.shape), G.dtype, G.device
 
@@ -340,15 +303,13 @@ def _triton_wins_for_shape(G: torch.Tensor, fn, dev_index: int, steps: int) -> b
 def maybe_newton_schulz_triton(
     G: torch.Tensor, steps: int = 4,
 ) -> Optional[torch.Tensor]:
-    """Try the Triton Newton-Schulz; return None to tell the caller to use the
-    eager torch.matmul path. Gates, in order:
+    """Try the Triton Newton-Schulz; return None to tell the caller to use the eager torch.matmul path. Gates, in order:
 
       * G must be a 2D CUDA tensor with min(shape) >= _MIN_DIM_FOR_TRITON_NS
       * ``MLFRAME_MUON_TRITON`` override (force eager / force Triton)
       * compute capability >= 8.0 (cheap pre-filter; pre-Ampere always loses)
-      * a one-shot per-device calibration: Triton runs only if it actually
-        beats eager by _TRITON_WIN_MARGIN on this GPU. Low-end Ampere+/Ada
-        laptop cards measure a loss here and stay on eager.
+      * a one-shot per-device calibration: Triton runs only if it actually beats eager by _TRITON_WIN_MARGIN on this GPU. Low-end Ampere+/Ada laptop cards measure a
+        loss here and stay on eager.
     """
     if not (G.is_cuda and G.ndim == 2):
         return None

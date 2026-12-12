@@ -177,7 +177,8 @@ def quantile_codes_columns_device(cols: Sequence[np.ndarray], bins: Any) -> Opti
 
 def _main_effect_z(cp: Any, codes: Any, t_dev: Any, even_idx: Any, odd_idx: Any, bins: int, base: float) -> Any:
     """``(kb,)`` t statistics of the held-out gain of a per-bin mean model: the target mean of each bin of the even rows predicts the odd rows against the constant ``base``, the statistic is
-    mean(d) / (std(d) / sqrt(m)) of ``d = (t - base)^2 - (t - mean[bin])^2`` over the m odd rows (0 where d has no spread; a one-level column has rounding noise in d on the host as well, and the callers skip such columns). Every column of the ``(kb, n)`` device ``codes`` at once, no Python loop."""
+    mean(d) / (std(d) / sqrt(m)) of ``d = (t - base)^2 - (t - mean[bin])^2`` over the m odd rows (0 where d has no spread; a one-level column has rounding noise in d on the host as well, and the callers skip such columns). Every column of the ``(kb, n)`` device ``codes`` at once, no Python loop.
+    """
     kb = int(codes.shape[0])
     t_even, t_odd = t_dev[even_idx], t_dev[odd_idx]
     key = codes[:, even_idx].astype(cp.int64) + (cp.arange(kb, dtype=cp.int64) * bins)[:, None]

@@ -2,24 +2,20 @@
 
 Renders the full temporal-audit diagnostic via the spec vocabulary:
 - the kept-bins target-rate line,
-- dropped/sparse bins as a faded marker series (so the operator sees
-  what was filtered, not a silent gap),
+- dropped/sparse bins as a faded marker series (so the operator sees what was filtered, not a silent gap),
 - per-segment mean as a horizontal step overlay,
 - Pelt change-points as vertical reference lines,
 - ``x_is_time`` so renderers format the time axis (rotate/auto-fmt).
 
-All series share the full (kept + dropped) timeline; the kept line and
-the dropped markers carry NaN at the other's positions so each draws only
-where it has data (matplotlib + plotly both skip NaN).
+All series share the full (kept + dropped) timeline; the kept line and the dropped markers carry NaN at the other's positions so each draws only where it has
+data (matplotlib + plotly both skip NaN).
 
 Target serial-structure panels (token-based composer):
 - ``TARGET_ACF``  -- target autocorrelation by lag with Bartlett +-bounds.
                      A decaying ACF reveals trend / momentum the model can
                      exploit via a lagged feature.
 - ``TARGET_PACF`` -- target partial autocorrelation by lag with the same
-                     bounds. The PACF cuts off at the AR order, so a single
-                     lag-1 spike that then drops to ~0 says "an AR(1) lag is
-                     all the serial information there is".
+                     bounds. The PACF cuts off at the AR order, so a single lag-1 spike that then drops to ~0 says "an AR(1) lag is all the serial information there is".
 """
 
 from __future__ import annotations
@@ -74,8 +70,7 @@ def build_temporal_audit_spec(
 
     Reads from ``audit_result``:
     - ``bins``: List[TimeBin] with ``bin_start`` + ``target_rate`` + ``kept``
-    - ``segments``: per-segment dicts with ``start_idx`` / ``end_idx``
-      (into the kept-bin list) + ``mean_rate``
+    - ``segments``: per-segment dicts with ``start_idx`` / ``end_idx`` (into the kept-bin list) + ``mean_rate``
     - ``change_point_indices``: indices into the kept-bin list
     - ``target_name``, ``granularity``, ``target_type``, ``timestamp_col``
     """
@@ -135,10 +130,9 @@ def build_temporal_audit_spec(
         for ki in range(start_idx, min(end_idx, len(kept))):
             seg_step[kept_pos[ki]] = mean_rate
 
-    # Change-points (indices into kept[]) -> thin shaded vertical spans at the corresponding timeline positions.
-    # vspans (add_vrect / axvspan) rather than vlines: plotly's add_vline does annotation-position arithmetic on the
-    # x value, which raises on a datetime axis (Timestamp has no integer add); add_vrect handles datetime on both
-    # backends. The span half-width is a small fraction of the median inter-bin gap so it reads as a crisp boundary.
+    # Change-points (indices into kept[]) -> thin shaded vertical spans at the corresponding timeline positions. vspans (add_vrect / axvspan) rather than vlines:
+    # plotly's add_vline does annotation-position arithmetic on the x value, which raises on a datetime axis (Timestamp has no integer add); add_vrect handles
+    # datetime on both backends. The span half-width is a small fraction of the median inter-bin gap so it reads as a crisp boundary.
     half_w = _median_gap(x_axis) * 0.15
     vspans: List[Tuple[Any, Any, str, float]] = []
     for ci in change_points:
@@ -154,9 +148,8 @@ def build_temporal_audit_spec(
         f"{len(change_points)} change-point(s), {len(dropped)} sparse bin(s))"
     )
 
-    # Wilson band per kept bin: a binary rate from 12 rows swings across most of [0,1] on sampling alone, so the
-    # band is what separates a real regime change from a thin bin. Only defined for a binary target (a mean of a
-    # continuous target has no binomial interval), and drawn from each bin's OWN n rather than a pooled count.
+    # Wilson band per kept bin: a binary rate from 12 rows swings across most of [0,1] on sampling alone, so the band is what separates a real regime change from a
+    # thin bin. Only defined for a binary target (a mean of a continuous target has no binomial interval), and drawn from each bin's OWN n rather than a pooled count.
     counts = np.array([float(getattr(b, "n_obs", 0) or 0) for b in all_bins], dtype=np.float64)
     band = None
     if "binary" in target_type_str.lower():
@@ -203,9 +196,8 @@ def build_temporal_audit_spec(
 def _target_acf_panel(y: np.ndarray, *, nlags: int = MAX_ACF_LAGS) -> PanelSpec:
     """Target autocorrelation by lag with Bartlett white-noise +-bounds (hline).
 
-    A decaying ACF means the target carries momentum / trend a lagged feature could exploit; a flat ACF
-    inside the band is serially-independent (a lagged feature would add nothing). FFT autocovariance with
-    the series tail-capped and the lag count capped so it stays bounded at n>=1e6.
+    A decaying ACF means the target carries momentum / trend a lagged feature could exploit; a flat ACF inside the band is serially-independent (a lagged feature
+    would add nothing). FFT autocovariance with the series tail-capped and the lag count capped so it stays bounded at n>=1e6.
     """
     acf_lags, n_used = acf_fft(y, nlags=nlags)
     if acf_lags.size == 0:
@@ -232,9 +224,8 @@ def _target_acf_panel(y: np.ndarray, *, nlags: int = MAX_ACF_LAGS) -> PanelSpec:
 def _target_pacf_panel(y: np.ndarray, *, nlags: int = MAX_ACF_LAGS) -> PanelSpec:
     """Target partial autocorrelation by lag with Bartlett +-bounds (hline).
 
-    The PACF isolates the direct lag-k effect with the intervening lags partialled out; it cuts off at
-    the AR order, so a single lag-1 spike that drops to ~0 says the target is AR(1) (one lagged feature
-    captures the serial information). Durbin-Levinson over the capped ACF -- O(nlags^2), never over n.
+    The PACF isolates the direct lag-k effect with the intervening lags partialled out; it cuts off at the AR order, so a single lag-1 spike that drops to ~0 says
+    the target is AR(1) (one lagged feature captures the serial information). Durbin-Levinson over the capped ACF -- O(nlags^2), never over n.
     """
     pacf_lags, n_used = pacf_levinson(y, nlags=nlags)
     if pacf_lags.size == 0:
@@ -265,9 +256,8 @@ _TOKEN_BUILDERS: Dict[str, Callable] = {
 
 ALLOWED_TEMPORAL_PANEL_TOKENS = frozenset(_TOKEN_BUILDERS)
 
-# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The
-# figure-level caption used to describe the DEFAULT template, so a caller asking for a narrower mix read about
-# panels that were not on their figure.
+# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The figure-level caption used to describe the DEFAULT
+# template, so a caller asking for a narrower mix read about panels that were not on their figure.
 _TOKEN_CAPTIONS: Dict[str, str] = {
     "TARGET_ACF": (
         "The target ACF asks whether the target predicts its own future. Row order is read as time, and non-finite rows stay as gaps rather than being closed up, so lag k means k steps of that grid."
@@ -293,9 +283,8 @@ def compose_target_acf_figure(
 ) -> FigureSpec:
     """Build a target ACF/PACF FigureSpec from a panel template.
 
-    ``y`` is the 1-D target series in temporal order (the audit's per-bin rate, or the raw target). The
-    ACF/PACF are computed on the (tail-capped, mean-centred) series; the white-noise band uses the
-    post-cap length so it matches the bars.
+    ``y`` is the 1-D target series in temporal order (the audit's per-bin rate, or the raw target). The ACF/PACF are computed on the (tail-capped, mean-centred)
+    series; the white-noise band uses the post-cap length so it matches the bars.
     """
     y_arr = np.asarray(y).ravel()
     tokens = parse_panel_template(panels_template)

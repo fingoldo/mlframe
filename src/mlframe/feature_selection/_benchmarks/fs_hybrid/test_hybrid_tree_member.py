@@ -20,10 +20,9 @@ from hybrid_selector import HybridSelector
 def _interaction_frame(n=2000, seed=0, p_noise=25):
     """y driven by a PURE interaction a*b (zero-marginal operands) + a linear term, amid p_noise noise columns.
 
-    p_noise controls the regime: with the total raw count > MRMR's fe_synergy_screen_max_features (60), MRMR's
-    synergy bootstrap is SKIPPED and its marginal greedy never engineers a*b (the operands have ~0 marginal MI) --
-    the madelon-like regime where the tree member is the ONLY source of the product. Below the cap MRMR engineers
-    a*b itself, so the tree member is redundant there (use small p_noise for the cheap structural tests)."""
+    p_noise controls the regime: with the total raw count > MRMR's fe_synergy_screen_max_features (60), MRMR's synergy bootstrap is SKIPPED and its marginal greedy
+    never engineers a*b (the operands have ~0 marginal MI) -- the madelon-like regime where the tree member is the ONLY source of the product. Below the cap MRMR
+    engineers a*b itself, so the tree member is redundant there (use small p_noise for the cheap structural tests)."""
     rng = np.random.default_rng(seed)
     a, b, c = rng.normal(size=n), rng.normal(size=n), rng.normal(size=n)
     noise = rng.normal(size=(n, p_noise))
@@ -165,10 +164,9 @@ def test_bizvalue_tree_member_lifts_interaction_auc():
     from sklearn.preprocessing import StandardScaler
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import roc_auc_score
-    # VERY-WIDE frame (303 raw cols > the hybrid's mrmr_synergy_cap=250): MRMR's synergy bootstrap is SKIPPED, so the
-    # MRMR member cannot engineer a*b (zero-marginal operands) and the tree member is the ONLY source of the product --
-    # the madelon-like regime. (At <=250 cols MRMR's own bootstrap now engineers it too, so the tree member's marginal
-    # lift shrinks -- which is why this frame must exceed the cap to isolate the tree member's contribution.)
+    # VERY-WIDE frame (303 raw cols > the hybrid's mrmr_synergy_cap=250): MRMR's synergy bootstrap is SKIPPED, so the MRMR member cannot engineer a*b (zero-marginal
+    # operands) and the tree member is the ONLY source of the product -- the madelon-like regime. (At <=250 cols MRMR's own bootstrap now engineers it too, so the
+    # tree member's marginal lift shrinks -- which is why this frame must exceed the cap to isolate the tree member's contribution.)
     X, y = _interaction_frame(n=3000, seed=1, p_noise=300)
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.4, random_state=1, stratify=y)
 
@@ -183,9 +181,8 @@ def test_bizvalue_tree_member_lifts_interaction_auc():
     # (measured: off-AUC 0.961 with the default cap), and the claim's premise (off-AUC near chance) no longer holds.
     a_off = auc(HybridSelector(vote=1, use_fe=True, use_tree_member=False, mrmr_synergy_cap=0, random_state=1))
     a_on = auc(HybridSelector(vote=1, use_fe=True, use_tree_member=True, mrmr_synergy_cap=0, random_state=1))
-    # The pure-interaction a*b is invisible to a LINEAR model unless the product is engineered; in the wide regime
-    # only the tree member supplies it, so off-AUC is near chance for logit and on-AUC recovers it -- a clear lift.
-    # Spec: the tree member must lift linear-downstream AUC by at least 0.03 on wide interaction data.
+    # The pure-interaction a*b is invisible to a LINEAR model unless the product is engineered; in the wide regime only the tree member supplies it, so off-AUC is
+    # near chance for logit and on-AUC recovers it -- a clear lift. Spec: the tree member must lift linear-downstream AUC by at least 0.03 on wide interaction data.
     if not (a_on >= a_off + 0.03):
         raise AssertionError(f"tree member should lift linear-downstream AUC on wide interaction data: {a_off:.3f} -> {a_on:.3f}")
 
@@ -199,9 +196,8 @@ def test_mrmr_synergy_cap_default_is_250():
 
 
 def test_mrmr_synergy_cap_does_not_regress_on_wide_interaction_frame():
-    """The default-raise (60 -> 250) enables MRMR's synergy bootstrap on moderate-width frames. On a wide (>60 col)
-    interaction frame it must NOT regress vs MRMR's own default cap of 60 (the 3-seed bench shows +0.030 on
-    hard_synth; here the safety property: raising the cap never meaningfully hurts)."""
+    """The default-raise (60 -> 250) enables MRMR's synergy bootstrap on moderate-width frames. On a wide (>60 col) interaction frame it must NOT regress vs MRMR's own
+    default cap of 60 (the 3-seed bench shows +0.030 on hard_synth; here the safety property: raising the cap never meaningfully hurts)."""
     from sklearn.model_selection import train_test_split
     from sklearn.metrics import roc_auc_score
     lgb = pytest.importorskip("lightgbm")  # skip, not error, when the optional dependency is absent (12-F102)

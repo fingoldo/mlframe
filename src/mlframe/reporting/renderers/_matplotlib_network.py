@@ -47,16 +47,14 @@ def _network(self, ax, p: NetworkPanelSpec, fig) -> None:
     if nx_pos.shape[0] == 0:
         return  # nothing to draw; the label and extent maths below reduce over the nodes
 
-    # Edges as a single LineCollection: O(E) artists collapse to one draw
-    # call, so thousands of edges stay cheap. Width + color both encode MI.
+    # Edges as a single LineCollection: O(E) artists collapse to one draw call, so thousands of edges stay cheap. Width + color both encode MI.
     if e_src.size:
         segments = [[tuple(nx_pos[a]), tuple(nx_pos[b])] for a, b in zip(e_src, e_dst)]
         wmin, wmax = float(weights.min()), float(weights.max())
         norm = Normalize(vmin=wmin, vmax=wmax if wmax > wmin else wmin + 1e-9)
-        # Through the resolver, like every other colormap lookup here: ``NetworkPanelSpec.colormap``
-        # defaults to the HEATMAP_GENERIC sentinel, which is a token rather than a colormap name, so the
-        # raw subscript raised KeyError('__mlframe_default_heatmap__') on any network panel that did not
-        # name a colormap -- while the plotly twin silently fell back to Viridis with a warning.
+        # Through the resolver, like every other colormap lookup here: ``NetworkPanelSpec.colormap`` defaults to the HEATMAP_GENERIC sentinel, which is a token rather
+        # than a colormap name, so the raw subscript raised KeyError('__mlframe_default_heatmap__') on any network panel that did not name a colormap -- while the plotly
+        # twin silently fell back to Viridis with a warning.
         cmap = matplotlib.colormaps[resolve_heatmap_cmap(p.colormap)]
         lo, hi = p.edge_width_range
         if wmax > wmin:
@@ -66,12 +64,10 @@ def _network(self, ax, p: NetworkPanelSpec, fig) -> None:
         lc = LineCollection(segments, linewidths=lws.tolist(), colors=cmap(norm(weights)), alpha=0.8, zorder=1)
         ax.add_collection(lc)
 
-        # Arrows for directed edges, under the SAME ceiling the plotly twin applies. The old comment
-        # leaned on "the friend-graph max_nodes guard keeps edge counts modest", which is a property of
-        # one caller rather than of the renderer -- and the two backends then disagreed about what the
-        # figure shows: past 500 directed edges plotly drew no arrowheads and matplotlib drew all of
-        # them, from one spec. (``Axes.annotate`` appends in O(1), unlike plotly's, so this bounds an
-        # unbounded constant rather than a complexity class.)
+        # Arrows for directed edges, under the SAME ceiling the plotly twin applies. The old comment leaned on "the friend-graph max_nodes guard keeps edge counts
+        # modest", which is a property of one caller rather than of the renderer -- and the two backends then disagreed about what the figure shows: past 500 directed
+        # edges plotly drew no arrowheads and matplotlib drew all of them, from one spec. (``Axes.annotate`` appends in O(1), unlike plotly's, so this bounds an unbounded
+        # constant rather than a complexity class.)
         directed = p.edge_directed
         if np.isscalar(directed):
             directed = np.full(e_src.shape, bool(directed))
@@ -87,9 +83,8 @@ def _network(self, ax, p: NetworkPanelSpec, fig) -> None:
                     "", xy=tuple(nx_pos[b]), xytext=tuple(nx_pos[a]), arrowprops=dict(arrowstyle="-|>", color="0.35", alpha=0.6, shrinkA=8, shrinkB=8), zorder=2
                 )
 
-        # A colorbar over edge weights that are all the same encodes nothing, and matplotlib renders the
-        # degenerate range with an offset exponent ("1e-9+1") that reads as a real scale. The spectral
-        # embedding passes a constant weight vector, so it drew exactly that beside every figure.
+        # A colorbar over edge weights that are all the same encodes nothing, and matplotlib renders the degenerate range with an offset exponent ("1e-9+1") that reads as
+        # a real scale. The spectral embedding passes a constant weight vector, so it drew exactly that beside every figure.
         if wmax > wmin:
             sm = ScalarMappable(norm=norm, cmap=cmap)
             sm.set_array([])
@@ -98,21 +93,18 @@ def _network(self, ax, p: NetworkPanelSpec, fig) -> None:
                 cbar.set_label(p.colorbar_label)
 
     ax.scatter(nx_pos[:, 0], nx_pos[:, 1], s=np.asarray(p.node_size, dtype=float), c=list(p.node_color), edgecolors="black", linewidths=0.5, zorder=3)
-    # Only the biggest nodes are named, and the names are truncated. Every node used to be labelled at
-    # full length, centred on its own marker, so a friend graph rendered its names as a single illegible
-    # mat over the middle of the panel. The unlabelled nodes keep their marker, their size and their
-    # colour -- the graph still shows them, it just does not try to name all 200.
-    # Capping the COUNT is not the same as keeping them readable: a spectral embedding whose nodes
-    # collapse into one region printed its surviving names on top of each other as a black smudge. Of
-    # the biggest nodes, keep the ones whose label boxes actually clear each other.
+    # Only the biggest nodes are named, and the names are truncated. Every node used to be labelled at full length, centred on its own marker, so a friend graph
+    # rendered its names as a single illegible mat over the middle of the panel. The unlabelled nodes keep their marker, their size and their colour -- the graph
+    # still shows them, it just does not try to name all 200. Capping the COUNT is not the same as keeping them readable: a spectral embedding whose nodes collapse
+    # into one region printed its surviving names on top of each other as a black smudge. Of the biggest nodes, keep the ones whose label boxes actually clear each
+    # other.
     _cand = network_label_indices(p.node_size)
     _texts = [truncate_bar_label(p.node_label[_i], _NETWORK_LABEL_MAXLEN) for _i in _cand]
     _x_lo, _x_hi = float(np.min(nx_pos[:, 0])), float(np.max(nx_pos[:, 0]))
     _y_lo, _y_hi = float(np.min(nx_pos[:, 1])), float(np.max(nx_pos[:, 1]))
     _sizes = np.asarray(p.node_size, dtype=float).ravel()
-    # Explicit None checks rather than ``measured or REF``: a measured extent of exactly 0 is a
-    # degenerate axes, not a failed measurement, and the two deserve different treatment for different
-    # reasons -- the same trap the panel-title width budget documents a few hundred lines up.
+    # Explicit None checks rather than ``measured or REF``: a measured extent of exactly 0 is a degenerate axes, not a failed measurement, and the two deserve
+    # different treatment for different reasons -- the same trap the panel-title width budget documents a few hundred lines up.
     _panel_w = _measured_axis_in(ax, horizontal=False)
     _panel_h = _measured_axis_in(ax, horizontal=True)
     _keep_lbl = non_colliding_label_indices(

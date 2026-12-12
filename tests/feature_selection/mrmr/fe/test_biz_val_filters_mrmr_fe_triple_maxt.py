@@ -1,15 +1,13 @@
 """biz_value: ORDER-3 Westfall-Young maxT permutation-null floor on the seeded-TRIPLE joint MI.
 
-The triple proposers (surrogate-GBM split co-occurrence seeder, CMI-lattice) rank candidate 3-way interactions by
-JOINT MI(x_a, x_b, x_c; y). At any non-trivial pool width the MAX joint MI over PURE-NOISE triples is a positive order
-statistic that grows with the pool size -- the same best-of-pool selection bias the order-1 / order-2 floors reject,
-now at order 3. ``pooled_triple_permutation_null_joint_mi_floor`` (wired into ``_gate_seeded_triples_order3``) shuffles
-the discretised target K times, takes the per-shuffle MAX 3-way joint MI over the candidate pool via the SAME
-``batch_triple_mi_prange`` estimator the seeder scores with, and floors triple selection at the q-th quantile.
+The triple proposers (surrogate-GBM split co-occurrence seeder, CMI-lattice) rank candidate 3-way interactions by JOINT MI(x_a, x_b, x_c; y). At any non-trivial
+pool width the MAX joint MI over PURE-NOISE triples is a positive order statistic that grows with the pool size -- the same best-of-pool selection bias the
+order-1 / order-2 floors reject, now at order 3. ``pooled_triple_permutation_null_joint_mi_floor`` (wired into ``_gate_seeded_triples_order3``) shuffles the
+discretised target K times, takes the per-shuffle MAX 3-way joint MI over the candidate pool via the SAME ``batch_triple_mi_prange`` estimator the seeder scores
+with, and floors triple selection at the q-th quantile.
 
-These gates pin the floor's measurable win directly on the null helper + the gate consumer (the full-fit triple path
-needs the heavy GBM/CMI seeder, so the floor's contribution is measured here in isolation -- the same shape the proven
-order-2 helper test uses):
+These gates pin the floor's measurable win directly on the null helper + the gate consumer (the full-fit triple path needs the heavy GBM/CMI seeder, so the
+floor's contribution is measured here in isolation -- the same shape the proven order-2 helper test uses):
   A. genuine 3-way synergy joint MI clears the null-max floor with margin; the overwhelming majority of pure-noise
      triples sit at/below it (the floor separates signal from best-of-pool chance-max noise).
   B. SELF-GATING / disable: ``n_permutations=0`` and sub-``min_triples`` pools return floor 0.0 (no-op).

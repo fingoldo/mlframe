@@ -45,10 +45,9 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_TEST_SIZE = 0.15
 
-# The post-pipeline forced 2x gc.collect (in _phase_pandas_conversion_and_cat_prep) relieves Windows commit-charge
-# pressure before composite-discovery, which only matters once the released Polars frame is large; the collect itself
-# costs ~0.85s (object-count driven, not frame-size), so on small frames it is pure overhead. Skip it below this
-# released-frame size. Override via MLFRAME_FORCED_GC_MIN_DF_MB; set to 0 to always force (legacy behaviour).
+# The post-pipeline forced 2x gc.collect (in _phase_pandas_conversion_and_cat_prep) relieves Windows commit-charge pressure before composite-discovery, which only
+# matters once the released Polars frame is large; the collect itself costs ~0.85s (object-count driven, not frame-size), so on small frames it is pure overhead.
+# Skip it below this released-frame size. Override via MLFRAME_FORCED_GC_MIN_DF_MB; set to 0 to always force (legacy behaviour).
 _FORCED_GC_MIN_DF_MB = env_float("MLFRAME_FORCED_GC_MIN_DF_MB", 256.0, minimum=0.0)
 
 
@@ -61,13 +60,9 @@ _DEFAULT_LTR_ITER = 200
 _DEFAULT_LTR_LR = 0.1
 _DEFAULT_LTR_ES = 30
 
-# Models that consume pandas Categorical via the joint train+val
-# encoding. Linear / MLP / Neural strategies operate on numeric tensors
-# and don't read the Categorical dtype at all; running the joint cat
-# prep for them is pure waste (865ms wasted on a linear-only
-# multilabel combo at 200k rows, measured). LearningToRank LGB / XGB
-# / CB rankers also consume cat_features through the joint encoding,
-# so they're included here.
+# Models that consume pandas Categorical via the joint train+val encoding. Linear / MLP / Neural strategies operate on numeric tensors and don't read the
+# Categorical dtype at all; running the joint cat prep for them is pure waste (865ms wasted on a linear-only multilabel combo at 200k rows, measured).
+# LearningToRank LGB / XGB / CB rankers also consume cat_features through the joint encoding, so they're included here.
 _MODELS_NEEDING_PANDAS_CAT_PREP: frozenset[str] = frozenset({
     "cb", "lgb", "xgb", "hgb",
 })
@@ -78,19 +73,14 @@ def _models_need_pandas_cat_prep(
     recurrent_models: list[str] | None,
     rfecv_models: list[str] | None,
 ) -> bool:
-    """Return True iff at least one configured model branch consumes the
-    pandas-Categorical cat_features prepared by ``prepare_dfs_for_catboost_joint``.
+    """Return True iff at least one configured model branch consumes the pandas-Categorical cat_features prepared by ``prepare_dfs_for_catboost_joint``.
 
-    All booster strategies (CB / LGB / XGB / HGB) read the Categorical
-    dtype directly. Linear / MLP / Neural / Recurrent operate on numeric
-    arrays after the suite's downstream encoders, so they never look at
-    the Categorical dtype.
+    All booster strategies (CB / LGB / XGB / HGB) read the Categorical dtype directly. Linear / MLP / Neural / Recurrent operate on numeric arrays after the suite's
+    downstream encoders, so they never look at the Categorical dtype.
 
     RFECV: its inner estimator IS a booster (lgb_rfecv / cb_rfecv / xgb_rfecv
-    / hgb_rfecv) -- when present we conservatively assume the joint cat
-    prep is needed even if no top-level booster is configured. ``rfecv_models``
-    is the active rfecv-estimator subset (after the suite's auto-filter); an
-    empty list means RFECV is disabled for this run.
+    / hgb_rfecv) -- when present we conservatively assume the joint cat prep is needed even if no top-level booster is configured. ``rfecv_models`` is the active
+    rfecv-estimator subset (after the suite's auto-filter); an empty list means RFECV is disabled for this run.
     """
     for src in (mlframe_models, recurrent_models, rfecv_models):
         if not src:
@@ -217,16 +207,12 @@ def _defensive_copy_and_expand_multilabel_regression(
 ):
     """Defensive copy of ``target_by_type`` with optional 2-D regression target expansion into 1-D sub-targets.
 
-    MUTATION SIDE EFFECT: when multilabel expansion fires (config's
-    ``multilabel_strategy == "per_target"`` and any regression target is 2-D),
-    this function ALSO writes the expansion map to
-    ``metadata["multilabel_target_expansion"][str(TargetTypes.REGRESSION)]``
-    so the downstream report / save can name the sub-targets. The "defensive_copy"
-    in the function name signals the deep-copy of ``target_by_type``; the
-    metadata write is an additional side effect the name does NOT advertise.
+    MUTATION SIDE EFFECT: when multilabel expansion fires (config's ``multilabel_strategy == "per_target"`` and any regression target is 2-D), this function ALSO
+    writes the expansion map to ``metadata["multilabel_target_expansion"][str(TargetTypes.REGRESSION)]`` so the downstream report / save can name the sub-targets.
+    The "defensive_copy" in the function name signals the deep-copy of ``target_by_type``; the metadata write is an additional side effect the name does NOT
+    advertise.
 
-    Renaming would touch 5 import sites including CHANGELOG; documenting the
-    side effect here is the bounded fix. Future refactor candidate:
+    Renaming would touch 5 import sites including CHANGELOG; documenting the side effect here is the bounded fix. Future refactor candidate:
     ``_expand_multilabel_regression_and_record(...)``.
     """
     new_target_by_type = {tt: dict(named) if isinstance(named, dict) else named for tt, named in target_by_type.items()}
@@ -258,18 +244,11 @@ def _defensive_copy_and_expand_multilabel_regression(
         if ml_expanded_map:
             metadata.setdefault("multilabel_target_expansion", {})[str(TargetTypes.REGRESSION)] = ml_expanded_map
     elif ml_strategy == "multi_target_regression":
-        # Keep (N, K) regression targets as-is, route
-        # them to TargetTypes.MULTI_TARGET_REGRESSION. Strategies that
-        # support native multi-target (CatBoost MultiRMSE, XGBoost
-        # multi_output_tree, MLP K-head, sklearn Linear/Ridge/RF) fit
-        # one model per target_name producing (N, K) predictions; others
-        # are wrapped by sklearn.multioutput.MultiOutputRegressor at
-        # build time. This is the OPPOSITE of "per_target": instead of
-        # exploding K columns into K independent 1-D fits, we keep them
-        # joint so the trunk / boosting ensemble exploits target
-        # correlations. Picked per dataset basis: per_target is safer
-        # for uncorrelated targets, multi_target_regression captures
-        # correlated targets in a single shared model.
+        # Keep (N, K) regression targets as-is, route them to TargetTypes.MULTI_TARGET_REGRESSION. Strategies that support native multi-target (CatBoost MultiRMSE,
+        # XGBoost multi_output_tree, MLP K-head, sklearn Linear/Ridge/RF) fit one model per target_name producing (N, K) predictions; others are wrapped by
+        # sklearn.multioutput.MultiOutputRegressor at build time. This is the OPPOSITE of "per_target": instead of exploding K columns into K independent 1-D fits, we
+        # keep them joint so the trunk / boosting ensemble exploits target correlations. Picked per dataset basis: per_target is safer for uncorrelated targets,
+        # multi_target_regression captures correlated targets in a single shared model.
         _kept = dict(new_target_by_type[TargetTypes.REGRESSION])
         _routed = dict(new_target_by_type.get(TargetTypes.MULTI_TARGET_REGRESSION, {}))
         _routed_names: list[str] = []
@@ -342,9 +321,8 @@ def _init_composite_discovery_metadata(
 def _phase_global_outlier_detection(ctx: TrainingContext) -> None:
     """Global outlier detection before the model loops.
 
-    Flattens ``target_by_type`` for the OD class-balance pre-check (so a detector that would
-    eliminate the entire minority class gets rejected upfront), applies the OD masks to both
-    pandas and Polars frames so the fastpath stays aligned.
+    Flattens ``target_by_type`` for the OD class-balance pre-check (so a detector that would eliminate the entire minority class gets rejected upfront), applies the
+    OD masks to both pandas and Polars frames so the fastpath stays aligned.
 
     Mutates ``ctx`` in place: writes filtered_train_df, filtered_val_df, filtered_train_idx,
     filtered_val_idx, train_od_idx, val_od_idx, outlier_detection_result, train_df_polars, val_df_polars.
@@ -438,11 +416,9 @@ def _phase_pandas_conversion_and_cat_prep(
 ) -> tuple:
     """Pandas conversion + CatBoost cat prep + Polars release.
 
-    Skips polars->pandas conversion entirely when all models are Polars-native (or when only
-    non-native sklearn models block the fastpath - those do lazy conversion later). Captures
-    Polars-side sizes BEFORE conversion to avoid pandas ``memory_usage(deep=True)`` scans.
-    Releases post-pipeline Polars frames when a clone was made; Arrow-backed pandas views
-    retain their own buffers.
+    Skips polars->pandas conversion entirely when all models are Polars-native (or when only non-native sklearn models block the fastpath - those do lazy conversion
+    later). Captures Polars-side sizes BEFORE conversion to avoid pandas ``memory_usage(deep=True)`` scans. Releases post-pipeline Polars frames when a clone was
+    made; Arrow-backed pandas views retain their own buffers.
     """
     if verbose:
         logger.info("Zero-copy conversion to pandas...")
@@ -451,11 +427,9 @@ def _phase_pandas_conversion_and_cat_prep(
     val_df_polars = val_df_polars_pre
     test_df_polars = test_df_polars_pre
 
-    # defer_pandas_conv heuristic landed earlier
-    # of the F6 audit (predict-skew closure); it consults ctx.strategy_by_model
-    # directly rather than rebuilding the per-model strategy list here. The
-    # on-demand build inside the verbose-only log branches below is intentional
-    # -- it avoids a get_strategy() pass on every call when verbose=False.
+    # defer_pandas_conv heuristic landed earlier of the F6 audit (predict-skew closure); it consults ctx.strategy_by_model directly rather than rebuilding the
+    # per-model strategy list here. The on-demand build inside the verbose-only log branches below is intentional -- it avoids a get_strategy() pass on every call
+    # when verbose=False.
     _has_rfecv = bool(rfecv_models)
 
     def _strategies_for(models: list[str]) -> list:
@@ -500,29 +474,20 @@ def _phase_pandas_conversion_and_cat_prep(
             train_df_pd, val_df_pd, train_df_size_bytes_cached, val_df_size_bytes_cached, verbose,
         )
 
-    # bench-attempt-rejected: gated joint cat prep on
-    # mlframe_models containing CB/HGB/LGB/XGB/*_rfecv. Verified on a
-    # linear-only multilabel 200k combo: gate fires correctly (prep call
-    # eliminated, saving ~865ms cumtime) BUT overall wall went 25.05s ->
-    # 32.48s. sklearn.multioutput.fit went 18.7s -> 23.4s (+4.7s); the
-    # joint Categorical encoding apparently provides a downstream win for
-    # sklearn linear pipelines that exceeds the prep cost. NET REGRESSION.
-    # Keeping the always-on path; `_models_need_pandas_cat_prep` helper
-    # stays as a tool for future targeted opts.
+    # bench-attempt-rejected: gated joint cat prep on mlframe_models containing CB/HGB/LGB/XGB/*_rfecv. Verified on a linear-only multilabel 200k combo: gate fires
+    # correctly (prep call eliminated, saving ~865ms cumtime) BUT overall wall went 25.05s -> 32.48s. sklearn.multioutput.fit went 18.7s -> 23.4s (+4.7s); the joint
+    # Categorical encoding apparently provides a downstream win for sklearn linear pipelines that exceeds the prep cost. NET REGRESSION. Keeping the always-on path;
+    # `_models_need_pandas_cat_prep` helper stays as a tool for future targeted opts.
     _prepare_catboost_categoricals(cat_features, defer_pandas_conv, verbose, train_df_pd, val_df_pd, test_df_pd)
 
     # Post-pipeline Polars release: Arrow-backed pandas views retain their own buffers.
     if was_polars_input and needs_polars_pre_clone:
         train_df = val_df = test_df = None
         baseline_rss_mb = maybe_clean_ram_and_gpu(baseline_rss_mb, df_size_mb, verbose=verbose, reason="post-pipeline Polars release")
-        # Force a HARD gc.collect even when maybe_clean_ram_and_gpu short-circuited
-        # (its gate uses RSS growth, which on Windows hides commit-charge pressure --
-        # working-set pages can sit committed but never trip the RSS-based gate). The
-        # downstream composite-discovery step in particular has been measured to enter
-        # with a process commit charge > 80 GB on a 10 GB-input run, with USS<60 GB;
-        # the unbreakable gap is uncollected cycles + pyarrow / numba intermediate
-        # buffers. Two passes are required because the first collect can promote
-        # gen-2 candidates that the second pass actually reclaims.
+        # Force a HARD gc.collect even when maybe_clean_ram_and_gpu short-circuited (its gate uses RSS growth, which on Windows hides commit-charge pressure --
+        # working-set pages can sit committed but never trip the RSS-based gate). The downstream composite-discovery step in particular has been measured to enter with a
+        # process commit charge > 80 GB on a 10 GB-input run, with USS<60 GB; the unbreakable gap is uncollected cycles + pyarrow / numba intermediate buffers. Two passes
+        # are required because the first collect can promote gen-2 candidates that the second pass actually reclaims.
         _force_post_pipeline_gc(df_size_mb, verbose)
 
     if verbose:
@@ -559,12 +524,8 @@ def _prepare_catboost_categoricals(cat_features, defer_pandas_conv, verbose, tra
     if cat_features and not defer_pandas_conv:
         if verbose:
             logger.info("Preparing %d categorical features for CatBoost: %s", len(cat_features), cat_features)
-        # Joint train+val union for stable codes across splits. Test never
-        # contributes to the union (held-out must look unseen); OOV values
-        # land as null codes.
-        # Observability: bracket with t0/t1 logs so the
-        # cat-feature-prep step's wall-time is visible (silent gap on
-        # 4M-row frames previously).
+        # Joint train+val union for stable codes across splits. Test never contributes to the union (held-out must look unseen); OOV values land as null codes.
+        # Observability: bracket with t0/t1 logs so the cat-feature-prep step's wall-time is visible (silent gap on 4M-row frames previously).
         _t0_cb_prep = timer()
         prepare_dfs_for_catboost_joint(
             train_df=train_df_pd, val_df=val_df_pd, test_df=test_df_pd,
@@ -598,9 +559,8 @@ def _force_post_pipeline_gc(df_size_mb, verbose):
 
 
 # _phase_auto_detect_feature_types, _phase_fit_pipeline,
-# and _phase_train_val_test_split moved to sibling _phase_helpers_fit_split.py.
-# Re-exported below so existing callers
-# (`from ._phase_helpers import _phase_fit_pipeline`, etc.) keep working.
+# and _phase_train_val_test_split moved to sibling _phase_helpers_fit_split.py. Re-exported below so existing callers (`from ._phase_helpers import
+# _phase_fit_pipeline`, etc.) keep working.
 from ._phase_helpers_fit_split import (  # noqa: F401
     _phase_auto_detect_feature_types,
     _phase_fit_pipeline,
@@ -611,10 +571,9 @@ from ._phase_helpers_fit_split import (  # noqa: F401
 def _positional_group_ids(group_ids: Any) -> Any:
     """``group_ids`` as a plain array, so ``group_ids[val_idx]`` selects by POSITION like every other per-row vector.
 
-    An extractor returning ``df["match_id"]`` hands over a pandas Series, and indexing that with the positional split
-    indices is a LABEL lookup: under a non-RangeIndex it returns the groups of other rows - silently, whenever every label
-    exists - and group-aware val metrics and ranking ``eval_group`` are computed against the wrong grouping.
-    ``group_ids_raw`` is left as returned: it is read by name, not indexed.
+    An extractor returning ``df["match_id"]`` hands over a pandas Series, and indexing that with the positional split indices is a LABEL lookup: under a
+    non-RangeIndex it returns the groups of other rows - silently, whenever every label exists - and group-aware val metrics and ranking ``eval_group`` are computed
+    against the wrong grouping. ``group_ids_raw`` is left as returned: it is read by name, not indexed.
     """
     return None if group_ids is None else np.asarray(group_ids)
 
@@ -626,10 +585,9 @@ def _phase_load_and_preprocess(
 ) -> None:
     """Data loading + features-and-targets extraction + preprocessing.
 
-    Captures the RAM baseline + DF-size estimate AFTER the FTE so the downstream
-    ``maybe_clean_ram_and_gpu`` calls have a meaningful pre-transient-allocation reference.
-    Mutates ``ctx`` in place: writes df, target_by_type, group_ids_raw, group_ids, timestamps,
-    artifacts, additional_columns_to_drop, sample_weights, baseline_rss_mb, df_size_mb, sequences.
+    Captures the RAM baseline + DF-size estimate AFTER the FTE so the downstream ``maybe_clean_ram_and_gpu`` calls have a meaningful pre-transient-allocation
+    reference. Mutates ``ctx`` in place: writes df, target_by_type, group_ids_raw, group_ids, timestamps, artifacts, additional_columns_to_drop, sample_weights,
+    baseline_rss_mb, df_size_mb, sequences.
     """
     verbose = ctx.verbose
     if verbose:
@@ -657,8 +615,7 @@ def _phase_load_and_preprocess(
     if isinstance(_fte_emitted, dict) and _fte_emitted:
         ctx.metadata["ftextractor_emitted_columns"] = {k: list(v) for k, v in _fte_emitted.items()}
 
-    # Capture baseline RSS + DF size BEFORE downstream transient allocations
-    # (get_sequences, drop_columns, preprocess) so maybe_clean_ram_and_gpu has a stable ref.
+    # Capture baseline RSS + DF size BEFORE downstream transient allocations (get_sequences, drop_columns, preprocess) so maybe_clean_ram_and_gpu has a stable ref.
     baseline_rss_mb = get_process_rss_mb()
     df_size_mb = estimate_df_size_mb(df)
 
@@ -732,8 +689,7 @@ def _build_suite_common_params_dict(
         reporting_config.model_dump(exclude={
             "title_metrics_tokens",
             "plot_inline_display",
-            # matplotlib/plotly style overrides are consumed at suite-level only via
-            # _apply_plot_style_overrides; _build_configs_from_params doesn't accept them.
+            # matplotlib/plotly style overrides are consumed at suite-level only via _apply_plot_style_overrides; _build_configs_from_params doesn't accept them.
             "matplotlib_style",
             "matplotlib_rcparams",
             "plotly_template",
@@ -753,12 +709,10 @@ def _build_suite_common_params_dict(
     common["confidence_analysis_ylabel"] = confidence_analysis_config.ylabel
     common["confidence_analysis_title"] = confidence_analysis_config.title
     common["confidence_model_kwargs"] = dict(confidence_analysis_config.model_kwargs)
-    # OOF-WIRE: was previously UNREACHABLE from the public suite entry point -- ``train_eval.py``
-    # pops ``oof_n_splits``/``oof_has_time``/``oof_random_seed`` straight off ``all_params``
-    # (``common_params`` merged with per-model params), but no config surface ever set them, so
-    # ``model.oof_preds``/``model.oof_probs`` never got stamped through the suite regardless of
-    # caller intent. Default 0 (legacy no-OOF behaviour, byte-identical) preserved; set
-    # ``TrainingBehaviorConfig.oof_n_splits >= 2`` to opt in.
+    # OOF-WIRE: was previously UNREACHABLE from the public suite entry point -- ``train_eval.py`` pops ``oof_n_splits``/``oof_has_time``/``oof_random_seed`` straight
+    # off ``all_params`` (``common_params`` merged with per-model params), but no config surface ever set them, so ``model.oof_preds``/``model.oof_probs`` never got
+    # stamped through the suite regardless of caller intent. Default 0 (legacy no-OOF behaviour, byte-identical) preserved; set ``TrainingBehaviorConfig.oof_n_splits
+    # >= 2`` to opt in.
     if behavior_config is not None:
         common["oof_n_splits"] = int(getattr(behavior_config, "oof_n_splits", 0) or 0)
         common["oof_has_time"] = getattr(behavior_config, "oof_has_time", None)
@@ -775,8 +729,7 @@ def _maybe_dispatch_to_ltr_ranker_suite(
 ) -> tuple | None:
     """If ``target_type == LEARNING_TO_RANK``, route to ``train_mlframe_ranker_suite``.
 
-    Returns ``None`` for non-LTR call sites (caller continues with the standard pipeline);
-    the ranker-suite return tuple otherwise.
+    Returns ``None`` for non-LTR call sites (caller continues with the standard pipeline); the ranker-suite return tuple otherwise.
     """
     if target_type is None or target_type != TargetTypes.LEARNING_TO_RANK:
         return None
@@ -788,10 +741,8 @@ def _maybe_dispatch_to_ltr_ranker_suite(
     if _models_dir is None or _models_dir == "":
         _models_dir = "models"
     if _data_dir:
-        # raw ctx.model_name plumbed into os.path.join is a path-
-        # traversal vector ("../../evil" escapes models dir; an absolute "/foo" or "C:/x"
-        # eats the prefix entirely). Slugify mirrors the non-LTR sibling paths at
-        # _setup_helpers.py and _phase_finalize.py.
+        # raw ctx.model_name plumbed into os.path.join is a path-traversal vector ("../../evil" escapes models dir; an absolute "/foo" or "C:/x" eats the prefix
+        # entirely). Slugify mirrors the non-LTR sibling paths at _setup_helpers.py and _phase_finalize.py.
         from pyutilz.strings import slugify as _slugify
         _save_dir = os.path.join(_data_dir, _models_dir, _slugify(ctx.model_name))
 

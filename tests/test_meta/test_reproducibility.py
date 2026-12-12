@@ -1,24 +1,18 @@
-"""C1 — meta-test that training the same model on the same data with
-the same random seed twice yields BIT-IDENTICAL predictions.
+"""C1 — meta-test that training the same model on the same data with the same random seed twice yields BIT-IDENTICAL predictions.
 
-This is the property most non-trivial ML pipelines silently violate
-once one introduces a global mutable cache (polars 1.x string cache,
-torch's cuBLAS workspace, sklearn's RandomState pollution from a
-sibling fit, ...). The user-facing symptom is "I trained twice and got
-different scores" — almost always traced back to a hidden global, but
-trivially gated by this test.
+This is the property most non-trivial ML pipelines silently violate once one introduces a global mutable cache (polars 1.x string cache, torch's cuBLAS
+workspace, sklearn's RandomState pollution from a sibling fit, ...). The user-facing symptom is "I trained twice and got different scores" — almost always
+traced back to a hidden global, but trivially gated by this test.
 
-The test is parametrized across the model families that mlframe
-publicly supports. Each combo:
+The test is parametrized across the model families that mlframe publicly supports. Each combo:
 
   1. Builds a small fresh synthetic dataset (deterministic seed).
   2. Constructs the model from a config with explicit ``random_state``.
   3. Fits + predicts twice in the SAME process.
   4. Asserts ``np.array_equal`` on the predictions.
 
-Models with no stochastic component (Ridge, Lasso, etc.) are still
-covered — the test catches a future refactor that introduces
-non-determinism behind one of them.
+Models with no stochastic component (Ridge, Lasso, etc.) are still covered — the test catches a future refactor that introduces non-determinism behind one of
+them.
 """
 
 from __future__ import annotations
@@ -29,8 +23,7 @@ import pytest
 
 @pytest.fixture
 def regression_data():
-    """Tiny deterministic regression dataset. Independent of conftest
-    so the meta-test directory stays self-contained."""
+    """Tiny deterministic regression dataset. Independent of conftest so the meta-test directory stays self-contained."""
     rng = np.random.default_rng(42)
     n_rows, n_features = 200, 8
     X = rng.standard_normal((n_rows, n_features))
@@ -59,8 +52,7 @@ def binary_data():
 
 @pytest.mark.parametrize("model_type", ["ridge", "lasso", "elasticnet"])
 def test_linear_regression_is_bit_reproducible(model_type, regression_data):
-    """Ridge / Lasso / ElasticNet are closed-form / coordinate-descent
-    with deterministic state. Two fits → bit-identical predictions."""
+    """Ridge / Lasso / ElasticNet are closed-form / coordinate-descent with deterministic state. Two fits → bit-identical predictions."""
     from mlframe.training.configs import LinearModelConfig
     from mlframe.training.models import create_linear_model
 
@@ -84,9 +76,7 @@ def test_linear_regression_is_bit_reproducible(model_type, regression_data):
 
 
 def test_sgd_classification_is_bit_reproducible(binary_data):
-    """``SGDClassifier`` IS stochastic; the contract is that a fixed
-    ``random_state`` makes it deterministic. Catches a regression that
-    breaks the seed plumbing."""
+    """``SGDClassifier`` IS stochastic; the contract is that a fixed ``random_state`` makes it deterministic. Catches a regression that breaks the seed plumbing."""
     from mlframe.training.configs import LinearModelConfig
     from mlframe.training.models import create_linear_model
 
@@ -111,10 +101,8 @@ def test_sgd_classification_is_bit_reproducible(binary_data):
 
 
 def test_predict_from_probs_is_pure(regression_data):
-    """``_predict_from_probs`` MUST be a pure function — calling twice
-    on the same input gives ``np.array_equal`` output. Closes the
-    invariant for the threshold-decision rule used by
-    ``MultilabelDispatchConfig.per_label_thresholds``."""
+    """``_predict_from_probs`` MUST be a pure function — calling twice on the same input gives ``np.array_equal`` output. Closes the invariant for the
+    threshold-decision rule used by ``MultilabelDispatchConfig.per_label_thresholds``."""
     from mlframe.training.configs import TargetTypes
     from mlframe.training.helpers import _predict_from_probs
 
@@ -134,16 +122,13 @@ def test_predict_from_probs_is_pure(regression_data):
 
 
 # ---------------------------------------------------------------------------
-# Pipeline-level: the polars-ds preprocessing pipeline used by all
-# strategies must be reproducible.
+# Pipeline-level: the polars-ds preprocessing pipeline used by all strategies must be reproducible.
 # ---------------------------------------------------------------------------
 
 
 def test_apply_preprocessing_extensions_is_reproducible():
-    """``apply_preprocessing_extensions`` runs sklearn pipelines with
-    user-supplied steps. Two invocations on the same input → identical
-    output frames. Catches sklearn version drift introducing
-    nondeterminism in scaler / PCA initialisation."""
+    """``apply_preprocessing_extensions`` runs sklearn pipelines with user-supplied steps. Two invocations on the same input → identical output frames. Catches sklearn
+    version drift introducing nondeterminism in scaler / PCA initialisation."""
     import pandas as pd
     from mlframe.training.configs import PreprocessingExtensionsConfig
     from mlframe.training.pipeline import apply_preprocessing_extensions

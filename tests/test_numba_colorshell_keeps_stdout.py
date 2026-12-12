@@ -1,9 +1,8 @@
 """numba's coloured-error shell must not move ``sys.stdout`` under the test session.
 
-``numba.core.errors.ColorShell.__exit__`` calls colorama's ``deinit()``, which assigns ``sys.stdout = orig_stdout`` once any
-``colorama.init()`` has recorded a stream. Inside a doctest (which swaps in its own capture) that sent every later example's
-output to the console, so ``test_package_doctests_pass`` failed with "Expected: True / Got nothing" depending on test order.
-``tests/conftest.py`` neutralises numba's init/reinit/deinit for the session.
+``numba.core.errors.ColorShell.__exit__`` calls colorama's ``deinit()``, which assigns ``sys.stdout = orig_stdout`` once any ``colorama.init()`` has recorded a
+stream. Inside a doctest (which swaps in its own capture) that sent every later example's output to the console, so ``test_package_doctests_pass`` failed with
+"Expected: True / Got nothing" depending on test order. ``tests/conftest.py`` neutralises numba's init/reinit/deinit for the session.
 """
 
 from __future__ import annotations

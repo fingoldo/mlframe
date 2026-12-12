@@ -1,8 +1,7 @@
 """Benchmark torch.from_numpy(np_array) writable vs .copy() on mlframe MLP shapes.
 
-The warning "The given NumPy array is not writeable" fires when the underlying numpy
-buffer is read-only (pandas 2.x with PyArrow-backed Series + zero-copy views, or any
-ndarray with flags.writeable=False). Two strategies to silence it:
+The warning "The given NumPy array is not writeable" fires when the underlying numpy buffer is read-only (pandas 2.x with PyArrow-backed Series + zero-copy
+views, or any ndarray with flags.writeable=False). Two strategies to silence it:
 
 - Direct from_numpy on the read-only buffer (warning still fires, but harmless).
 - ``.copy()`` first (warning silenced, but pays N*itemsize memcpy).
@@ -23,9 +22,8 @@ Bench result on this machine (2026-05-21; the earlier "smart conditional" row wa
     non-writable .copy() :   66.528 ms/iter  (21741.29x baseline)
 
 Conclusion: ``.copy()`` to silence the warning is 1500x-21000x slower than the direct
-path on production shapes. The correct fix is to suppress the specific UserWarning at
-the call site (see training/neural/_base_tensor_helpers.py:to_tensor_any). This benchmark is kept so the
-trade-off can be re-measured on different hardware / numpy / torch versions.
+path on production shapes. The correct fix is to suppress the specific UserWarning at the call site (see training/neural/_base_tensor_helpers.py:to_tensor_any).
+This benchmark is kept so the trade-off can be re-measured on different hardware / numpy / torch versions.
 """
 from __future__ import annotations
 

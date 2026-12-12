@@ -88,7 +88,8 @@ def _rank_pass(cp: Any, q: Any, tol: float) -> Any:
 
 def _orthonormal_blocks(cp: Any, blocks: Any, tols: "tuple[float, float]" = _RANK_TOLS) -> "list[np.ndarray]":
     """``orthonormal_block`` of every ``(n, w)`` slice of the ``(forms, n, w)`` device array at once: the Grams of all forms in one batched product, decomposed on the host, the transforms padded to ``w``
-    columns (the kept directions first, zeros after) so that the second pass is a batched product too; the rank of each form is the number of kept directions of the last pass."""
+    columns (the kept directions first, zeros after) so that the second pass is a batched product too; the rank of each form is the number of kept directions of the last pass.
+    """
     forms, _n, width = blocks.shape
     lengths = cp.sqrt((blocks * blocks).sum(axis=1))  # (forms, width)
     safe = cp.where(lengths > 0.0, lengths, 1.0)
@@ -169,7 +170,8 @@ def _design_arrays_device_impl(x: np.ndarray, y: np.ndarray, mains: "list[np.nda
     """The device version of :func:`design_arrays_host`: ``(q0, residual, blocks)`` as double precision host arrays; the form values are taken on the host (``apply_form`` is per form code) and uploaded once.
 
     The products and projections run in the project's critical dtype (``_crit_np_dtype``: float32 by default, double precision with ``MLFRAME_CRIT_DTYPE_RELAXED=0``); a float32 Gram resolves singular values only down to about
-    1e-3 of the largest, so the rank tolerances of that case are ``_RANK_TOLS_F32``. The Gram matrices are decomposed on the host in double precision either way."""
+    1e-3 of the largest, so the rank tolerances of that case are ``_RANK_TOLS_F32``. The Gram matrices are decomposed on the host in double precision either way.
+    """
     import cupy as cp
 
     from ._unary_credit_stats import apply_form

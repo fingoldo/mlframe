@@ -1,7 +1,6 @@
 """Post-discovery pruning of redundant composite specs, run before any per-spec training.
 
-Lives beside ``_phase_composite_discovery`` (which is near the module-size limit); called once per original target after
-the full T columns are materialised.
+Lives beside ``_phase_composite_discovery`` (which is near the module-size limit); called once per original target after the full T columns are materialised.
 """
 from __future__ import annotations
 

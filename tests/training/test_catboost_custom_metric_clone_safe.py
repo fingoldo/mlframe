@@ -1,16 +1,14 @@
 """Regression tests for the CatBoost ``custom_metric`` / ``sklearn.clone()`` dead-wiring fix.
 
 Bug: ``get_training_configs``'s ``CB_CLASSIF``/``CB_REGR`` dicts had their ``custom_metric`` assignment
-commented out, because passing ``custom_metric`` into ``catboost.CatBoostClassifier``/
-``CatBoostRegressor`` makes plain ``sklearn.clone()`` raise: CatBoost's own ``get_params()`` returns a
-FRESH list object for this param on every call, and ``sklearn.base._clone_parametrized`` validates every
+commented out, because passing ``custom_metric`` into ``catboost.CatBoostClassifier``/ ``CatBoostRegressor`` makes plain ``sklearn.clone()`` raise: CatBoost's
+own ``get_params()`` returns a FRESH list object for this param on every call, and ``sklearn.base._clone_parametrized`` validates every
 constructor-round-tripped param via an IDENTITY check, not equality.
 
-Fixed by re-enabling the dict assignment AND extending the EXISTING ``__sklearn_clone__`` monkeypatch in
-``mlframe.metrics._ice_metric`` (previously only covering ``eval_metric``, for the same identity-check
-failure mode) to also cover ``custom_metric``. That patch installs directly on the stock
-``CatBoostClassifier``/``CatBoostRegressor`` classes the moment ``mlframe.metrics.core`` is imported --
-which ``get_training_configs`` (and every production construction site, transitively) already does.
+Fixed by re-enabling the dict assignment AND extending the EXISTING ``__sklearn_clone__`` monkeypatch in ``mlframe.metrics._ice_metric`` (previously only
+covering ``eval_metric``, for the same identity-check failure mode) to also cover ``custom_metric``. That patch installs directly on the stock
+``CatBoostClassifier``/``CatBoostRegressor`` classes the moment ``mlframe.metrics.core`` is imported -- which ``get_training_configs`` (and every production
+construction site, transitively) already does.
 """
 from __future__ import annotations
 
@@ -56,9 +54,8 @@ def test_cb_classif_config_omits_custom_metric_when_empty():
 
 
 def test_catboost_classifier_with_custom_metric_survives_sklearn_clone():
-    """The exact failure this bug caused, on the STOCK catboost class: once mlframe.metrics.core is
-    imported (as get_training_configs always does), the shared __sklearn_clone__ patch makes
-    CatBoostClassifier(custom_metric=[...]) clone-safe without any special subclass at the call site."""
+    """The exact failure this bug caused, on the STOCK catboost class: once mlframe.metrics.core is imported (as get_training_configs always does), the shared
+    __sklearn_clone__ patch makes CatBoostClassifier(custom_metric=[...]) clone-safe without any special subclass at the call site."""
     from catboost import CatBoostClassifier
 
     model = CatBoostClassifier(iterations=5, custom_metric=["AUC", "Precision"], verbose=False)
@@ -78,9 +75,8 @@ def test_catboost_regressor_with_custom_metric_survives_sklearn_clone():
 
 
 def test_cb_classif_config_estimator_custom_metric_reaches_eval_results_after_clone():
-    """custom_metric must actually be used by CatBoost during training, not just survive the param
-    round-trip, and it must still be usable AFTER a clone() (the production path -- e.g.
-    train_eval.py's per-weight-schema loop -- clones the configured estimator before fit)."""
+    """custom_metric must actually be used by CatBoost during training, not just survive the param round-trip, and it must still be usable AFTER a clone() (the
+    production path -- e.g. train_eval.py's per-weight-schema loop -- clones the configured estimator before fit)."""
     from catboost import CatBoostClassifier
 
     X, y = _toy_classif_data()

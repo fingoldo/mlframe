@@ -1,9 +1,8 @@
 """Unit tests for the KNN-Shapley closed-form recursion: brute-force-vs-closed-form is the scientific core.
 
-Proves ``_knn_shapley_recursion`` implements the correct closed form by comparing it against an exact
-Shapley-value computation over the SAME KNN classification-agreement utility, enumerating all
-``2^(n-1)`` coalitions per training point (feasible at ``n_train=8``). Also pins the efficiency
-property (values sum to ``v(N) - v(empty)``) and the njit-vs-numpy bit-identity of the batching path.
+Proves ``_knn_shapley_recursion`` implements the correct closed form by comparing it against an exact Shapley-value computation over the SAME KNN
+classification-agreement utility, enumerating all ``2^(n-1)`` coalitions per training point (feasible at ``n_train=8``). Also pins the efficiency property
+(values sum to ``v(N) - v(empty)``) and the njit-vs-numpy bit-identity of the batching path.
 """
 
 from __future__ import annotations

@@ -5,8 +5,7 @@ Profiles the two hot paths:
     (K shuffles x n_pairs x per-pair 3-MI re-score). This is the only added per-FE-step cost.
   * ``route_prospective_pairs`` -- the per-pair signed-II re-read + demotion (near-free: reads cached MIs).
 
-Reports wall time + the cProfile top hotspots so the added cost is bounded and attributed. Run on a
-RAM-contended box at n<=30000 (the user's constraint).
+Reports wall time + the cProfile top hotspots so the added cost is bounded and attributed. Run on a RAM-contended box at n<=30000 (the user's constraint).
 """
 from __future__ import annotations
 

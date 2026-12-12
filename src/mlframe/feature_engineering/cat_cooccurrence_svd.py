@@ -1,35 +1,24 @@
 """SVD co-occurrence embedding of a categorical column (Dyakonov's ``code_factor``).
 
-Encode a categorical column by the leading singular vectors of its cat x cat
-CONTINGENCY (co-occurrence) matrix with a second categorical column. For each
-category ``a`` of the source column the encoded value is the ``a``-th entry of
-the leading LEFT singular vector(s) of ``M`` where ``M[a, b] = #{rows with
-src == a AND other == b}`` -- i.e. categories that co-occur with the same
-partner categories get similar codes.
+Encode a categorical column by the leading singular vectors of its cat x cat CONTINGENCY (co-occurrence) matrix with a second categorical column. For each
+category ``a`` of the source column the encoded value is the ``a``-th entry of the leading LEFT singular vector(s) of ``M`` where ``M[a, b] = #{rows with src ==
+a AND other == b}`` -- i.e. categories that co-occur with the same partner categories get similar codes.
 
 Reference: Dyakonov A.G., "Methods for solving classification problems with
-categorical features" // Applied Mathematics and Informatics, Faculty of
-Computational Mathematics and Cybernetics, MSU, 2014, No. 46, pp. 103-127.
-(Slides 44-46 of the "Feature Engineering / Construction" lecture.)
+categorical features" // Applied Mathematics and Informatics, Faculty of Computational Mathematics and Cybernetics, MSU, 2014, No. 46, pp. 103-127. (Slides
+44-46 of the "Feature Engineering / Construction" lecture.)
 
 Why this is distinct from what already exists in mlframe:
 
-* NOT target encoding (``_target_encoding_fe``): consumes NO ``y``; the code
-  is derived purely from the co-occurrence structure of two categoricals, so
-  it is leakage-free by construction and usable on unlabelled / test rows.
-* NOT count / frequency encoding (``_count_freq_interaction_fe``): those map a
-  category to a scalar marginal count; this maps it to a dense low-dim vector
-  that captures WHICH partner categories it co-occurs with, not just how often
-  it appears.
-* NOT the cat x cat cross (``_cat_pair_fe``): that materialises the JOINT cell
-  ``(a, b)`` as a new high-cardinality categorical then target-encodes it; this
-  collapses the co-occurrence matrix to a dense per-category embedding via SVD
-  and never touches ``y``.
+* NOT target encoding (``_target_encoding_fe``): consumes NO ``y``; the code is derived purely from the co-occurrence structure of two categoricals, so it is
+  leakage-free by construction and usable on unlabelled / test rows.
+* NOT count / frequency encoding (``_count_freq_interaction_fe``): those map a category to a scalar marginal count; this maps it to a dense low-dim vector that
+  captures WHICH partner categories it co-occurs with, not just how often it appears.
+* NOT the cat x cat cross (``_cat_pair_fe``): that materialises the JOINT cell ``(a, b)`` as a new high-cardinality categorical then target-encodes it; this
+  collapses the co-occurrence matrix to a dense per-category embedding via SVD and never touches ``y``.
 
-The result is a smooth, ordered numeric encoding useful for linear models and
-kNN (per the lecture: "many encodings are random, target/factor encoding is
-logical") and as a leakage-free alternative to target encoding when ``y`` is
-scarce or the encoded column must be reused across an unlabelled test set.
+The result is a smooth, ordered numeric encoding useful for linear models and kNN (per the lecture: "many encodings are random, target/factor encoding is
+logical") and as a leakage-free alternative to target encoding when ``y`` is scarce or the encoded column must be reused across an unlabelled test set.
 """
 
 from __future__ import annotations
@@ -55,8 +44,7 @@ _NAN_TOKEN = "__nan__"  # nosec B105 - identifier/config-key name matched by heu
 def engineered_name_cooccur_svd(src_col: str, other_col: str, component: int) -> str:
     """Stable engineered column name for one SVD co-occurrence component.
 
-    ``{src}__cooccur_svd{k}__by__{other}`` reads as "component k of the
-    co-occurrence embedding of src through its joint with other".
+    ``{src}__cooccur_svd{k}__by__{other}`` reads as "component k of the co-occurrence embedding of src through its joint with other".
     """
     return f"{src_col}__cooccur_svd{component}__by__{other_col}"
 
@@ -64,10 +52,8 @@ def engineered_name_cooccur_svd(src_col: str, other_col: str, component: int) ->
 def _column_to_tokens(col) -> np.ndarray:
     """Coerce a column to a numpy object array of canonical string tokens.
 
-    NaN / None map to a single ``"__nan__"`` sentinel so they form one implicit
-    category at fit AND apply time (no NaN propagation). Reuses the project-wide
-    ``canonical_group_token`` so an int / float dtype drift between fit and apply
-    still resolves to the same category (``1`` and ``1.0`` collapse).
+    NaN / None map to a single ``"__nan__"`` sentinel so they form one implicit category at fit AND apply time (no NaN propagation). Reuses the project-wide
+    ``canonical_group_token`` so an int / float dtype drift between fit and apply still resolves to the same category (``1`` and ``1.0`` collapse).
     """
     from mlframe.feature_selection.filters import canonical_group_token
 
@@ -90,18 +76,13 @@ def _column_to_tokens(col) -> np.ndarray:
 def _contingency_svd_row_coords(M: np.ndarray, n_eff: int, normalize: str) -> np.ndarray:
     """Row (source-category) coordinates from an SVD of the contingency matrix.
 
-    ``normalize='ca'`` (correspondence analysis, the default): the RAW contingency
-    SVD's leading axis is dominated by the category MARGINAL frequencies (the trivial
-    "size" effect), so the group-discriminating association structure hides in the 2nd+
-    vectors. CA removes that by decomposing the standardised residual
-    ``(P - r c^T) / sqrt(r c^T)`` (``P = M / total``, ``r`` / ``c`` the row / column
-    marginal profiles) and scaling row coordinates by ``s / sqrt(r)``. The leading
-    CA axis then directly carries the association -- the "logical ordering" the lecture
-    wants. Measured: CA n_components=1 matches raw n_components=2 on the latent-group
+    ``normalize='ca'`` (correspondence analysis, the default): the RAW contingency SVD's leading axis is dominated by the category MARGINAL frequencies (the trivial
+    "size" effect), so the group-discriminating association structure hides in the 2nd+ vectors. CA removes that by decomposing the standardised residual ``(P - r
+    c^T) / sqrt(r c^T)`` (``P = M / total``, ``r`` / ``c`` the row / column marginal profiles) and scaling row coordinates by ``s / sqrt(r)``. The leading CA axis
+    then directly carries the association -- the "logical ordering" the lecture wants. Measured: CA n_components=1 matches raw n_components=2 on the latent-group
     bed (min holdout AUC 0.77 vs raw-1's unstable 0.60).
 
-    ``normalize='raw'``: plain SVD of the count matrix (Dyakonov's slide-44 form),
-    kept for exact reproduction and for the rare case where the marginal axis IS the
+    ``normalize='raw'``: plain SVD of the count matrix (Dyakonov's slide-44 form), kept for exact reproduction and for the rare case where the marginal axis IS the
     signal of interest.
     """
     if normalize == "ca":
@@ -112,11 +93,10 @@ def _contingency_svd_row_coords(M: np.ndarray, n_eff: int, normalize: str) -> np
         r = P.sum(axis=1, keepdims=True)
         c = P.sum(axis=0, keepdims=True)
         expected = r @ c
-        # Masked, not padded. `expected` is a product of two marginal PROBABILITIES, so it is quadratically
-        # small for a rare-by-rare pair: two categories each at 1e-6 of the rows give 1e-12, the same order as
-        # the pad, which then shrinks the standardised residual -- precisely the large-residual rare cell
-        # correspondence analysis exists to surface. A zero here means an empty row or column, where `P` is
-        # zero too and the residual is genuinely zero, so the mask says that instead of approximating it.
+        # Masked, not padded. `expected` is a product of two marginal PROBABILITIES, so it is quadratically small for a rare-by-rare pair: two categories each at 1e-6 of
+        # the rows give 1e-12, the same order as the pad, which then shrinks the standardised residual -- precisely the large-residual rare cell correspondence analysis
+        # exists to surface. A zero here means an empty row or column, where `P` is zero too and the residual is genuinely zero, so the mask says that instead of
+        # approximating it.
         S = np.divide(P - expected, np.sqrt(expected), out=np.zeros_like(P), where=expected > 0.0)
         U, s, _Vt = np.linalg.svd(S, full_matrices=False)
         # Same reasoning on the row masses: a zero row mass is an unused category, whose coordinates are zero.
@@ -181,12 +161,9 @@ def cat_cooccurrence_svd_fit(
 ) -> tuple[np.ndarray, dict]:
     """Fit the SVD co-occurrence embedding of ``src_col`` through ``other_col``.
 
-    Builds the ``(card_src, card_other)`` integer contingency matrix
-    ``M[a, b] = #{rows: src == a, other == b}``, decomposes it, and encodes each
-    source category ``a`` by the first ``n_components`` row coordinates. Because
-    the sign of a singular vector is arbitrary, each component is sign-
-    canonicalised so its largest-magnitude entry is positive (deterministic
-    across runs / platforms).
+    Builds the ``(card_src, card_other)`` integer contingency matrix ``M[a, b] = #{rows: src == a, other == b}``, decomposes it, and encodes each source category
+    ``a`` by the first ``n_components`` row coordinates. Because the sign of a singular vector is arbitrary, each component is sign-canonicalised so its
+    largest-magnitude entry is positive (deterministic across runs / platforms).
 
     Parameters
     ----------
@@ -195,20 +172,14 @@ def cat_cooccurrence_svd_fit(
     src_col : str
         Categorical column to encode.
     other_col : str
-        Second categorical column whose co-occurrence with ``src_col`` defines
-        the embedding. May equal ``src_col`` (then M is diagonal and the
-        embedding degenerates to a scaled indicator -- guarded against by the
-        caller's auto-detection, but not an error here).
+        Second categorical column whose co-occurrence with ``src_col`` defines the embedding. May equal ``src_col`` (then M is diagonal and the embedding degenerates to
+        a scaled indicator -- guarded against by the caller's auto-detection, but not an error here).
     n_components : int, default 1
-        Number of leading singular vectors to emit. Capped at
-        ``min(card_src, card_other)``; a warning is logged if the request
-        exceeds the available rank.
+        Number of leading singular vectors to emit. Capped at ``min(card_src, card_other)``; a warning is logged if the request exceeds the available rank.
     normalize : {"ca", "raw"}, default "ca"
-        ``"ca"`` (correspondence analysis) decomposes the marginal-standardised
-        residual so the leading axis carries the ASSOCIATION structure, not the
-        trivial marginal-frequency size effect -- the accurate default (see
-        ``_contingency_svd_row_coords``). ``"raw"`` is the plain count-matrix SVD
-        of Dyakonov's slide-44 form.
+        ``"ca"`` (correspondence analysis) decomposes the marginal-standardised residual so the leading axis carries the ASSOCIATION structure, not the trivial
+        marginal-frequency size effect -- the accurate default (see ``_contingency_svd_row_coords``). ``"raw"`` is the plain count-matrix SVD of Dyakonov's slide-44
+        form.
 
     max_cells : int, default 50_000_000
         Largest ``card_src * card_other`` decomposed DENSE (float64). Above it the contingency matrix stays sparse and a truncated ``svds`` is used
@@ -217,14 +188,11 @@ def cat_cooccurrence_svd_fit(
     Returns
     -------
     embedded : ndarray, shape (n, n_eff)
-        Per-row embedding, ``n_eff = min(n_components, rank)`` columns. Each row
-        carries the code of its source category.
+        Per-row embedding, ``n_eff = min(n_components, rank)`` columns. Each row carries the code of its source category.
     recipe : dict
         ``{"lookup": {token: [comp_0, ...]}, "default": [0.0, ...],
            "n_components": n_eff, "normalize": normalize}``. Replay is a pure
-        dict lookup; unseen categories at apply time map to ``default`` (the zero
-        vector -- the origin of the embedding, the natural "no information"
-        fallback).
+        dict lookup; unseen categories at apply time map to ``default`` (the zero vector -- the origin of the embedding, the natural "no information" fallback).
 
     Raises
     ------
@@ -268,8 +236,7 @@ def cat_cooccurrence_svd_fit(
         M = np.bincount(flat, minlength=n_src * n_oth).reshape(n_src, n_oth).astype(np.float64)
         emb = _contingency_svd_row_coords(M, n_eff, normalize)
 
-    # Sign-canonicalise each component: the SVD sign is arbitrary, so pin the
-    # largest-magnitude entry positive for run-to-run / platform determinism.
+    # Sign-canonicalise each component: the SVD sign is arbitrary, so pin the largest-magnitude entry positive for run-to-run / platform determinism.
     for k in range(n_eff):
         col = emb[:, k]
         j = int(np.argmax(np.abs(col)))
@@ -295,10 +262,8 @@ def apply_cat_cooccurrence_svd(
 ) -> np.ndarray:
     """Replay the co-occurrence SVD embedding from the stored lookup.
 
-    Pure function of ``X_test[src_col]`` -- no ``y``, no ``other_col`` reference
-    (the co-occurrence structure is baked into the lookup at fit time). Unseen
-    categories map to ``recipe["default"]`` (the zero vector). NaN maps to the
-    ``"__nan__"`` token, which is a real key iff NaN was seen at fit.
+    Pure function of ``X_test[src_col]`` -- no ``y``, no ``other_col`` reference (the co-occurrence structure is baked into the lookup at fit time). Unseen
+    categories map to ``recipe["default"]`` (the zero vector). NaN maps to the ``"__nan__"`` token, which is a real key iff NaN was seen at fit.
 
     Returns
     -------
@@ -336,11 +301,9 @@ def cat_cooccurrence_svd_with_recipes(
 ) -> tuple[pd.DataFrame, list, list]:
     """Append SVD co-occurrence embedding columns for each (src, other) pair.
 
-    For every ordered pair ``(src, other)`` with ``src != other`` and both in
-    ``X``, fit the embedding and append ``n_eff`` columns named via
-    ``engineered_name_cooccur_svd``. Returns ``(X_aug, appended_names,
-    recipes)`` where each recipe is the plain dict from ``cat_cooccurrence_svd_fit``
-    augmented with its ``src_col`` / ``other_col`` for round-trip replay.
+    For every ordered pair ``(src, other)`` with ``src != other`` and both in ``X``, fit the embedding and append ``n_eff`` columns named via
+    ``engineered_name_cooccur_svd``. Returns ``(X_aug, appended_names, recipes)`` where each recipe is the plain dict from ``cat_cooccurrence_svd_fit`` augmented
+    with its ``src_col`` / ``other_col`` for round-trip replay.
     """
     src_cols = [c for c in src_cols if c in X.columns]
     other_cols = [c for c in other_cols if c in X.columns]

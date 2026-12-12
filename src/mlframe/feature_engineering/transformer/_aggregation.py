@@ -316,8 +316,7 @@ def dedupe_by_correlation(
     Z[:, ~nonzero_var] = 0.0
     keep = np.ones(n_cols, dtype=bool)
     keep[~nonzero_var] = False
-    # Anchor: first non-zero-variance column. nonzero_var.any() is guaranteed here -- the all-zero-variance
-    # case already returned early above.
+    # Anchor: first non-zero-variance column. nonzero_var.any() is guaranteed here -- the all-zero-variance case already returned early above.
     first_nz = int(np.argmax(nonzero_var))
     keep[:first_nz] = False  # only zero-variance cols before first_nz; already removed
     keep[first_nz] = True

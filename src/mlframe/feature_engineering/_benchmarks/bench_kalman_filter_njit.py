@@ -1,16 +1,12 @@
 """Bench: njit the 1-D Kalman-filter scalar recurrence (`_kf_single_segment`).
 
 Target: feature_engineering/bayesian.py::_kf_single_segment — the documented
-DEFAULT state-space FE path (KF preferred over the bootstrap PF). It is a pure
-Python `for t in range(T)` scalar recurrence (mean/var update + innovation +
-Gaussian log_lik via math.log) writing into a (T,5) out array. Pure-Python
-scalar loops over the whole series are interpreter-bound; an @njit kernel runs
-the identical scalar arithmetic in machine code.
+DEFAULT state-space FE path (KF preferred over the bootstrap PF). It is a pure Python `for t in range(T)` scalar recurrence (mean/var update + innovation +
+Gaussian log_lik via math.log) writing into a (T,5) out array. Pure-Python scalar loops over the whole series are interpreter-bound; an @njit kernel runs the
+identical scalar arithmetic in machine code.
 
-Identity gate: fastmath=False so the FMA/reassoc set is NOT enabled — the njit
-body executes the exact same float64 ops in the same order, so output is
-bit-identical (exact ==) to the Python baseline (math.log == np.log for the
-same double). NaN predict-only branch preserved.
+Identity gate: fastmath=False so the FMA/reassoc set is NOT enabled — the njit body executes the exact same float64 ops in the same order, so output is
+bit-identical (exact ==) to the Python baseline (math.log == np.log for the same double). NaN predict-only branch preserved.
 
 Run:
     python -m mlframe.feature_engineering._benchmarks.bench_kalman_filter_njit

@@ -1,18 +1,13 @@
 """MEDIUM#12 2026-05-18: cProfile new audit-fix features.
 
-Per the project memory rule "every new feature ships with unit tests +
-biz_value quantitative-win test + cProfile hotspot optimization", profile
-the three audit-fix features I shipped that touch hot paths:
+Per the project memory rule "every new feature ships with unit tests + biz_value quantitative-win test + cProfile hotspot optimization", profile the three
+audit-fix features I shipped that touch hot paths:
 
-1. ``_apply_hermite_pair`` - replay called from MRMR.transform on every
-   test row; could be hot on n=4M.
+1. ``_apply_hermite_pair`` - replay called from MRMR.transform on every test row; could be hot on n=4M.
 2. ``recover_composite_y_scale_metrics`` - one-off helper; not hot.
-3. ``_run_composite_target_wrapping`` watchdog block - per (entry, split)
-   inside the wrap pass; already measured in
-   ``bench_pack_g_watchdog_overhead.py``.
+3. ``_run_composite_target_wrapping`` watchdog block - per (entry, split) inside the wrap pass; already measured in ``bench_pack_g_watchdog_overhead.py``.
 
-This script profiles #1 (the only candidate for material hot-path cost
-where I haven't already measured) at n=400_000.
+This script profiles #1 (the only candidate for material hot-path cost where I haven't already measured) at n=400_000.
 
 Findings (printed to stdout):
 - Total wall time + top-20 by cumulative time

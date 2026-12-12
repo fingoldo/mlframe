@@ -1,9 +1,7 @@
 """Bench torch.jit.script vs eager for MLP loss kernels (iter132 follow-up).
 
-Per user "может, то же самое можно применить к mlp/recurrent для всех видов
-таргета (включая регрессию/классификацию?) побенчи на разных размерах":
-extended the iter132 ranknet scripted experiment to the general MLP loss
-paths (CE / BCE / MSE) used by classification + regression.
+Per user "может, то же самое можно применить к mlp/recurrent для всех видов таргета (включая регрессию/классификацию?) побенчи на разных размерах":
+extended the iter132 ranknet scripted experiment to the general MLP loss paths (CE / BCE / MSE) used by classification + regression.
 
 Bench results (cuda, all sizes 1k / 10k / 50k / 200k):
 
@@ -14,13 +12,10 @@ Bench results (cuda, all sizes 1k / 10k / 50k / 200k):
     ListNet (n=1000)             : 153 -> 166 us/call  (0.92x, REGRESSION)
 
 Decision: NOT shipped for general MLP losses. The per-call savings (20-35 us)
-multiply out to ~3 ms / fit on typical batch counts (~100 calls), which
-is below the noise floor of the surrounding GPU/CPU dispatch. The
-ranknet path ships scripted because it pays ~50 us / call x 540k calls =
-27 s on a single c0105 fit -- 4 orders of magnitude more amortisation.
+multiply out to ~3 ms / fit on typical batch counts (~100 calls), which is below the noise floor of the surrounding GPU/CPU dispatch. The ranknet path ships
+scripted because it pays ~50 us / call x 540k calls = 27 s on a single c0105 fit -- 4 orders of magnitude more amortisation.
 
-ListNet specifically REGRESSES at n=1000 (TorchScript's broadcast-handling
-on the (N,) ranks softmax adds overhead vs eager); kept on eager.
+ListNet specifically REGRESSES at n=1000 (TorchScript's broadcast-handling on the (N,) ranks softmax adds overhead vs eager); kept on eager.
 
 Run: ``python profiling/bench_mlp_losses_scripted.py``
 """

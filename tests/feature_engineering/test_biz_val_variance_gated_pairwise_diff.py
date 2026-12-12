@@ -1,10 +1,9 @@
 """biz_value test for ``feature_engineering.variance_gated_pairwise_diff.variance_gated_pairwise_diff``.
 
-The win (4th_mechanisms-of-action-moa-prediction.md): a combinatorial pairwise-diff generator over a wide
-feature block must (a) prune near-constant/near-duplicate-column diffs (which carry no signal and would
-otherwise explode the candidate count uselessly), while (b) preserving genuinely informative diff pairs -- a
-target that depends on the DIFFERENCE between two individually-uninformative, highly-correlated columns is
-invisible in either raw column alone but recoverable from their diff.
+The win (4th_mechanisms-of-action-moa-prediction.md): a combinatorial pairwise-diff generator over a wide feature block must (a) prune
+near-constant/near-duplicate-column diffs (which carry no signal and would otherwise explode the candidate count uselessly), while (b) preserving genuinely
+informative diff pairs -- a target that depends on the DIFFERENCE between two individually-uninformative, highly-correlated columns is invisible in either raw
+column alone but recoverable from their diff.
 """
 
 from __future__ import annotations
@@ -109,12 +108,10 @@ def test_biz_val_variance_gated_diff_target_aware_prune_cuts_noise_keeps_signal(
 
 
 def test_variance_gated_diff_raises_memory_error_instead_of_silent_oom(monkeypatch):
-    """FE_ROOT_B-3 (2026-08-05 audit): the module docstring promised chunk-bounded peak memory, but pruning
-    now happens up-front for ALL pairs via a covariance matrix and every surviving pair's diff column is
-    accumulated into one dict before returning -- chunk_size no longer bounds peak memory at all, so a low
-    variance threshold with many columns could still blow up to O(C(n_cols,2)*n_rows) silently. An explicit
-    projected-size ceiling (mirroring calibration.policy._build_resample_indices) must now raise a clear
-    MemoryError before allocating, instead of risking a silent OOM."""
+    """FE_ROOT_B-3 (2026-08-05 audit): the module docstring promised chunk-bounded peak memory, but pruning now happens up-front for ALL pairs via a covariance matrix
+    and every surviving pair's diff column is accumulated into one dict before returning -- chunk_size no longer bounds peak memory at all, so a low variance
+    threshold with many columns could still blow up to O(C(n_cols,2)*n_rows) silently. An explicit projected-size ceiling (mirroring
+    calibration.policy._build_resample_indices) must now raise a clear MemoryError before allocating, instead of risking a silent OOM."""
     rng = np.random.default_rng(4)
     n, n_cols = 200, 30  # C(30, 2) = 435 surviving pairs at a near-zero threshold
     df = pd.DataFrame({f"c{i}": rng.normal(size=n) for i in range(n_cols)})

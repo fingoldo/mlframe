@@ -1,9 +1,7 @@
 """Layer 95 PART B: PER-GROUP DISTRIBUTION-DISTANCE FE.
 
-Extends Layer 88 (``_grouped_quantile_fe``: percentile-rank-within-group +
-per-group spread). Where Layer 88 captures where a row sits WITHIN its own
-group's distribution, this layer captures how far the row's GROUP is from the
-GLOBAL (pooled) distribution - a group-anomaly detector broadcast to rows.
+Extends Layer 88 (``_grouped_quantile_fe``: percentile-rank-within-group + per-group spread). Where Layer 88 captures where a row sits WITHIN its own group's
+distribution, this layer captures how far the row's GROUP is from the GLOBAL (pooled) distribution - a group-anomaly detector broadcast to rows.
 
 For each ``(group_col, num_col)`` three distance features:
 
@@ -21,26 +19,20 @@ For each ``(group_col, num_col)`` three distance features:
   metric-aware distance (sensitive to HOW FAR the mass moved, not just bin
   overlap), complementary to KL.
 
-Captures GROUP-ANOMALY signals: rows that sit in atypical groups get flagged,
-independent of the row's own within-group position (orthogonal to Layer 88).
+Captures GROUP-ANOMALY signals: rows that sit in atypical groups get flagged, independent of the row's own within-group position (orthogonal to Layer 88).
 
 The IT enhancement (MI gate)
 ----------------------------
-``hybrid_group_distance_fe`` reuses Layer 88's plug-in MI-uplift gate
-(``score_grouped_quantile_by_mi_uplift``): each engineered column is ranked by
-``MI(col; y)`` and kept only when it clears a minimum MI and beats the source
-num_col's own marginal MI. A group-distance feature on a column whose group
-structure carries no y-signal lands at near-zero MI and is dropped.
+``hybrid_group_distance_fe`` reuses Layer 88's plug-in MI-uplift gate (``score_grouped_quantile_by_mi_uplift``): each engineered column is ranked by ``MI(col;
+y)`` and kept only when it clears a minimum MI and beats the source num_col's own marginal MI. A group-distance feature on a column whose group structure
+carries no y-signal lands at near-zero MI and is dropped.
 
 Leakage safety (CRITICAL)
 -------------------------
-Recipes store ONLY per-group distance scalars + the pooled-global fallback,
-all computed on TRAIN. Replay reads only X (maps each row's group key through
-the stored lookup; unseen groups fall back to the global value). No ``y``
-reference is captured - transform() is leakage-free by construction.
+Recipes store ONLY per-group distance scalars + the pooled-global fallback, all computed on TRAIN. Replay reads only X (maps each row's group key through the
+stored lookup; unseen groups fall back to the global value). No ``y`` reference is captured - transform() is leakage-free by construction.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_group_distance_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_group_distance_enable=True``.
 """
 from __future__ import annotations
 
@@ -83,13 +75,11 @@ __all__ = [
     "hybrid_group_distance_fe",
 ]
 
-# Minimum per-group sample size to trust a per-group distribution distance;
-# smaller groups fall back to 0 (no measurable distance from global).
+# Minimum per-group sample size to trust a per-group distribution distance; smaller groups fall back to 0 (no measurable distance from global).
 _MIN_GROUP_SIZE = 8
 # Fixed number of global histogram bins for the KL / Wasserstein distances.
 _DIST_NBINS = 20
-# Laplace smoothing for the KL histogram so an empty group bin doesn't make
-# KL blow up to +inf.
+# Laplace smoothing for the KL histogram so an empty group bin doesn't make KL blow up to +inf.
 _KL_EPS = 1e-9
 
 _VALID_DISTANCE_TYPES = ("zdist", "kl", "wasserstein")
@@ -108,8 +98,7 @@ def engineered_name_group_wasserstein(num_col: str, group_col: str) -> str:
 
 def _kl_divergence(group_vals: np.ndarray, global_edges: np.ndarray, global_hist: np.ndarray) -> float:
     """``KL(P_group || P_global)`` over the fixed global bin edges. Both
-    histograms Laplace-smoothed + renormalised so an empty bin never produces
-    a division-by-zero / +inf term."""
+    histograms Laplace-smoothed + renormalised so an empty bin never produces a division-by-zero / +inf term."""
     if group_vals.size == 0 or global_edges.size < 2:
         return 0.0
     g_counts, _ = np.histogram(group_vals, bins=global_edges)
@@ -148,13 +137,10 @@ if _HAVE_NUMBA:
 
     @njit(cache=True, nogil=True)
     def _wasserstein1_sorted_kernel(u_sorted, v_sorted) -> float:
-        """Exact Wasserstein-1 between two PRE-SORTED empirical distributions in
-        O(nu + nv). Reproduces ``scipy.stats._cdf_distance(p=1)``: the integral of
+        """Exact Wasserstein-1 between two PRE-SORTED empirical distributions in O(nu + nv). Reproduces ``scipy.stats._cdf_distance(p=1)``: the integral of
         ``|CDF_u - CDF_v|`` over the merged support. A two-pointer merge tracks the
-        running counts ``i`` / ``j`` consumed from each side, which equal
-        ``searchsorted(prev, 'right')`` of u / v at every step - so no per-step
-        searchsorted and, crucially, no re-sort of the (already-sorted) global array
-        that scipy would redo on every group call.
+        running counts ``i`` / ``j`` consumed from each side, which equal ``searchsorted(prev, 'right')`` of u / v at every step - so no per-step searchsorted and,
+        crucially, no re-sort of the (already-sorted) global array that scipy would redo on every group call.
         """
         nu = u_sorted.size
         nv = v_sorted.size
@@ -218,11 +204,9 @@ def _wasserstein1(group_vals: np.ndarray, global_sorted: np.ndarray) -> float:
     """Wasserstein-1 (earth-mover) distance between the group's empirical
     distribution and the global one, via the integral of |CDF_group - CDF_global|.
 
-    ``global_sorted`` is already sorted by the caller (a per-num_col invariant);
-    the njit merge kernel exploits that to compute the exact scipy integral in
-    linear time instead of re-sorting the global array per group. Falls back to
-    ``scipy.stats.wasserstein_distance`` when numba is unavailable, and to a
-    pure-numpy quantile grid when scipy is also missing."""
+    ``global_sorted`` is already sorted by the caller (a per-num_col invariant); the njit merge kernel exploits that to compute the exact scipy integral in linear
+    time instead of re-sorting the global array per group. Falls back to ``scipy.stats.wasserstein_distance`` when numba is unavailable, and to a pure-numpy
+    quantile grid when scipy is also missing."""
     if group_vals.size == 0 or global_sorted.size == 0:
         return 0.0
     if _HAVE_NUMBA:
@@ -235,17 +219,15 @@ def _wasserstein1(group_vals: np.ndarray, global_sorted: np.ndarray) -> float:
     try:
         from scipy.stats import wasserstein_distance
     except ImportError as e:
-        # scipy genuinely absent is a permanent host property and an expected deployment; the approximation
-        # below is the intended answer there, so it stays at debug.
+        # scipy genuinely absent is a permanent host property and an expected deployment; the approximation below is the intended answer there, so it stays at debug.
         logger.debug("scipy not installed (%s); using the pure-numpy quantile approximation of Wasserstein-1.", e)
         return _wasserstein_quantile_approx(group_vals, global_sorted)
     try:
         return float(wasserstein_distance(group_vals, global_sorted))
     except Exception as e:
-        # A RUNTIME failure of an installed scipy is different in kind: the fallback is a 101-point quantile
-        # approximation, so it produces DIFFERENT feature values -- not a slower route to the same ones -- and
-        # those values feed selection. Silently mixing two estimators across rows of the same feature is what
-        # makes this worth a warning rather than a debug line.
+        # A RUNTIME failure of an installed scipy is different in kind: the fallback is a 101-point quantile approximation, so it produces DIFFERENT feature values -- not
+        # a slower route to the same ones -- and those values feed selection. Silently mixing two estimators across rows of the same feature is what makes this worth a
+        # warning rather than a debug line.
         log_throttle(
             logger,
             "group_distance_wasserstein_runtime_failure",
@@ -379,13 +361,10 @@ def generate_group_distance_features(
     group_cols: Sequence[str],
     num_cols: Sequence[str],
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """Compute per-(group_col, num_col) group-level z / KL / Wasserstein-1
-    distance from the global distribution, broadcast to rows.
+    """Compute per-(group_col, num_col) group-level z / KL / Wasserstein-1 distance from the global distribution, broadcast to rows.
 
-    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the kwargs
-    payload for :func:`apply_group_distance` (and the recipe builder). Each
-    payload stores the per-group distance scalar lookup + the global fallback;
-    replay reads only X (no ``y`` reference), so transform() is leakage-free.
+    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the kwargs payload for :func:`apply_group_distance` (and the recipe builder). Each payload
+    stores the per-group distance scalar lookup + the global fallback; replay reads only X (no ``y`` reference), so transform() is leakage-free.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"generate_group_distance_features: X must be a pandas DataFrame; " f"got {type(X).__name__}")
@@ -395,9 +374,8 @@ def generate_group_distance_features(
     if not group_cols:
         return pd.DataFrame(index=X.index), raw_recipes
 
-    # x / global_mean / global_std / global_edges / global_hist / global_sorted depend only on num_col (not
-    # group_col), including an O(n log n) sort for global_sorted; memoize per num_col so they're computed once
-    # and reused across every group_col instead of recomputed on each pass through the outer loop.
+    # x / global_mean / global_std / global_edges / global_hist / global_sorted depend only on num_col (not group_col), including an O(n log n) sort for
+    # global_sorted; memoize per num_col so they're computed once and reused across every group_col instead of recomputed on each pass through the outer loop.
     n = len(X)
     # Phase 1: the keys and row indices of every group column, and the (group, numeric) pairs in the order the serial loops visited them.
     per_group: dict = {}
@@ -485,10 +463,8 @@ def generate_group_distance_features(
     return enc_df, raw_recipes
 
 def apply_group_distance(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
-    """Replay one group-distance column from the stored recipe, reading only
-    ``X_test``. ``distance_type`` selects the per-group scalar lookup
-    (``zdist`` / ``kl`` / ``wasserstein``); each row maps its group key through
-    the lookup. Unseen groups fall back to 0 (no measurable distance)."""
+    """Replay one group-distance column from the stored recipe, reading only ``X_test``. ``distance_type`` selects the per-group scalar lookup (``zdist`` / ``kl`` /
+    ``wasserstein``); each row maps its group key through the lookup. Unseen groups fall back to 0 (no measurable distance)."""
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_group_distance: X_test must be a DataFrame; got " f"{type(X_test).__name__}")
     group_col = recipe["group_col"]
@@ -545,11 +521,9 @@ def build_group_distance_recipe(
     z_lookup: dict, kl_lookup: dict, w_lookup: dict,
     global_mean: float = 0.0, global_std: float = 1.0,
 ) -> EngineeredRecipe:
-    """Layer 95 PART B: frozen recipe for one per-group distribution-distance
-    feature. Stores the per-group distance scalar lookups + the pooled-global
-    stats; replay maps a row's group key through the lookup for
-    ``distance_type``. Unseen groups fall back to 0. Replay reads only X (no y),
-    so transform() is leakage-free."""
+    """Layer 95 PART B: frozen recipe for one per-group distribution-distance feature. Stores the per-group distance scalar lookups + the pooled-global stats; replay
+    maps a row's group key through the lookup for ``distance_type``. Unseen groups fall back to 0. Replay reads only X (no y), so transform() is leakage-free.
+    """
     from .engineered_recipes import EngineeredRecipe
 
     if distance_type not in _VALID_DISTANCE_TYPES:
@@ -589,15 +563,12 @@ def hybrid_group_distance_fe(
     """End-to-end per-group distribution-distance FE pipeline.
 
     1. Auto-detect ``group_cols`` / ``num_cols`` when not supplied.
-    2. Materialise per-group z / KL / Wasserstein-1 distance from the global
-       distribution, broadcast to rows.
-    3. Score by ``MI(col; y)`` and gate by uplift over the source num_col
-       marginal MI (Layer 88's ``score_grouped_quantile_by_mi_uplift``); keep
-       the top ``top_k`` survivors.
+    2. Materialise per-group z / KL / Wasserstein-1 distance from the global distribution, broadcast to rows.
+    3. Score by ``MI(col; y)`` and gate by uplift over the source num_col marginal MI (Layer 88's ``score_grouped_quantile_by_mi_uplift``); keep the top ``top_k``
+       survivors.
     4. Append survivors to X; return ``(X_aug, appended, recipes, scores)``.
 
-    ``y`` is consumed only by the MI gate; the persisted recipes carry no ``y``
-    reference, so transform() replay is leakage-free.
+    ``y`` is consumed only by the MI gate; the persisted recipes carry no ``y`` reference, so transform() replay is leakage-free.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_group_distance_fe: X must be a pandas DataFrame; got " f"{type(X).__name__}")

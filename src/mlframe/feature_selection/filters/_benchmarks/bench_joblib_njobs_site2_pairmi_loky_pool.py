@@ -1,15 +1,11 @@
-"""Measurement-only bench for joblib site 2: ``_step_pairmi.py``'s loky CPU pool
-(``_run_loky_pair_mi_pool``, ``_step_pairmi.py:326-353``) scoring prospective-pair MI
-chunks via ``compute_pairs_mis`` (``feature_engineering.py:160``).
+"""Measurement-only bench for joblib site 2: ``_step_pairmi.py``'s loky CPU pool (``_run_loky_pair_mi_pool``, ``_step_pairmi.py:326-353``) scoring prospective-pair
+MI chunks via ``compute_pairs_mis`` (``feature_engineering.py:160``).
 
-Serial-bypass guard (``_step_pairmi.py:234``): ``n_jobs<=1 or n_pairs<max(2,n_jobs) or
-_all_pairs_precomputed``. In production (2026-07-18 plan finding), GPU batch
-pair-MI precompute (``dispatch_batch_pair_mi_chunked``) covers ~100% of pairs on a
-wellbore-100k fit, so ``_all_pairs_precomputed=True`` and this loky pool is SKIPPED
-entirely on that path. It only fires when GPU precompute is unavailable/incomplete
-(CPU-only run, or a VRAM-starved partial precompute). This bench measures the
-CPU-only-fallback case directly: real ``compute_pairs_mis`` over chunks of pairs,
-``fe_npermutations=3`` (MRMR production default, ``mrmr/_mrmr_class.py:770``).
+Serial-bypass guard (``_step_pairmi.py:234``): ``n_jobs<=1 or n_pairs<max(2,n_jobs) or _all_pairs_precomputed``. In production (2026-07-18 plan finding), GPU
+batch pair-MI precompute (``dispatch_batch_pair_mi_chunked``) covers ~100% of pairs on a wellbore-100k fit, so ``_all_pairs_precomputed=True`` and this loky
+pool is SKIPPED entirely on that path. It only fires when GPU precompute is unavailable/incomplete (CPU-only run, or a VRAM-starved partial precompute). This
+bench measures the CPU-only-fallback case directly: real ``compute_pairs_mis`` over chunks of pairs, ``fe_npermutations=3`` (MRMR production default,
+``mrmr/_mrmr_class.py:770``).
 
 Run: PYTHONPATH=src CUDA_VISIBLE_DEVICES="" python src/mlframe/feature_selection/filters/_benchmarks/bench_joblib_njobs_site2_pairmi_loky_pool.py
 """

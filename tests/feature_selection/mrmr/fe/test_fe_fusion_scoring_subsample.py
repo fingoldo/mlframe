@@ -1,10 +1,9 @@
 """Pins for the 2026-07-03 additive-fusion scoring row-cap (``MLFRAME_FE_FUSION_MAX_ROWS``).
 
-The GPU-resident additive-fusion twin only DECIDES which disjoint half-pairs to fuse (per-half relevance MI +
-floor, then the O(H^2) per-pair add/sub MI + OLS-R separability razor) -- wide-margin MI/floor comparisons
-that are selection-equivalent under a large strided subsample. It scores halves AND fused pairs on the SAME
-strided subsample above the cap, BUT an admitted compound's materialised ``values`` MUST stay full-n. These
-pins assert (1) the stride formula (incl the =0 full-n opt-out) and (2) the critical correctness property:
+The GPU-resident additive-fusion twin only DECIDES which disjoint half-pairs to fuse (per-half relevance MI + floor, then the O(H^2) per-pair add/sub MI + OLS-R
+separability razor) -- wide-margin MI/floor comparisons that are selection-equivalent under a large strided subsample. It scores halves AND fused pairs on the
+SAME strided subsample above the cap, BUT an admitted compound's materialised ``values`` MUST stay full-n. These pins assert (1) the stride formula (incl the =0
+full-n opt-out) and (2) the critical correctness property:
 under a cap well below n the fusion still fires and every admitted compound's ``values`` are full-n (the
 scoring subsample never leaks into the output the caller materialises).
 """
@@ -62,9 +61,8 @@ def test_fusion_stride_formula(n, max_rows, expect_stride):
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_fusion_scoring_subsample_keeps_output_full_n():
-    """Under MLFRAME_FE_FUSION_MAX_ROWS well below n, the resident fusion twin still fuses the two canonical
-    halves into one compound AND every admitted compound's materialised ``values`` are full-n (scoring is
-    subsampled; output is not)."""
+    """Under MLFRAME_FE_FUSION_MAX_ROWS well below n, the resident fusion twin still fuses the two canonical halves into one compound AND every admitted compound's
+    materialised ``values`` are full-n (scoring is subsampled; output is not)."""
     cp = pytest.importorskip("cupy")
     if cp.cuda.runtime.memGetInfo()[0] < 200 * 1024**2:
         pytest.skip("less than 200 MB of free VRAM; the resident fusion twin would fall back to CPU")

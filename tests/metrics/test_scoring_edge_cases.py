@@ -1,8 +1,7 @@
 """Edge coverage for ``mlframe.metrics.scoring``: fast_rmse numerical extremes / n=1 and the remaining
 ``ProbaScoreProxy`` bounds (negative index, index == n_classes boundary, valid low index).
 
-Complements ``test_scoring`` (basic values / dtype pairs) and ``test_scoring_proba_proxy_guard``
-(1-D input + far-out-of-range index).
+Complements ``test_scoring`` (basic values / dtype pairs) and ``test_scoring_proba_proxy_guard`` (1-D input + far-out-of-range index).
 """
 
 from __future__ import annotations
@@ -20,8 +19,7 @@ def test_fast_rmse_single_element():
 
 
 def test_fast_rmse_large_magnitude_matches_reference():
-    # Large magnitude squares (up to ~1e300) stay within float64 range; fastmath must not diverge
-    # from the numpy reference beyond float64 reduction-order noise.
+    # Large magnitude squares (up to ~1e300) stay within float64 range; fastmath must not diverge from the numpy reference beyond float64 reduction-order noise.
     """Fast rmse large magnitude matches reference."""
     y = np.array([0.0, 0.0, 0.0])
     p = np.array([1e150, 0.0, 0.0])

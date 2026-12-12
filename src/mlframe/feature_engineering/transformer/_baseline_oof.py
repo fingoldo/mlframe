@@ -1,17 +1,15 @@
 """One out-of-fold baseline fit, shared by the residual-band transformer cluster.
 
-Ten modules in this package each carried their own ``_fit_baseline_predict`` with the same name and, for
-most of them, the same signature. Four were fixed to return inner-KFold(3) out-of-fold predictions and the
-rest were not, because the fix was propagated by hand: an in-sample prediction is close to ``y_t`` almost by
-construction (the model was just fit on these exact rows), which understates the true baseline residual and
-distorts which rows look easy or hard. Every column those modules emit is derived from that judgement.
+Ten modules in this package each carried their own ``_fit_baseline_predict`` with the same name and, for most of them, the same signature. Four were fixed to
+return inner-KFold(3) out-of-fold predictions and the rest were not, because the fix was propagated by hand: an in-sample prediction is close to ``y_t`` almost
+by construction (the model was just fit on these exact rows), which understates the true baseline residual and distorts which rows look easy or hard. Every
+column those modules emit is derived from that judgement.
 
-The copies that shared a signature now all call this one function, so the next correction lands everywhere
-at once. All eight copies sharing this signature turned out to be the same function: three of them factored the body
-through a nested ``_fit_predict`` helper and were described as doing something else -- ``class_balanced_hard_row``
-was believed to refit class-balanced -- but each was verified bit-identical to this implementation on both
-task branches before being replaced. ``baseline_surprise`` keeps its own body because it also predicts on a
-held-out Xq and returns a pair; ``y_quintile_baseline_knn`` calls this one with its own deeper baseline.
+The copies that shared a signature now all call this one function, so the next correction lands everywhere at once. All eight copies sharing this signature
+turned out to be the same function: three of them factored the body through a nested ``_fit_predict`` helper and were described as doing something else --
+``class_balanced_hard_row`` was believed to refit class-balanced -- but each was verified bit-identical to this implementation on both task branches before
+being replaced. ``baseline_surprise`` keeps its own body because it also predicts on a held-out Xq and returns a pair; ``y_quintile_baseline_knn`` calls this
+one with its own deeper baseline.
 """
 
 from __future__ import annotations
@@ -39,10 +37,9 @@ def fold_train_groups(splitter: Any, train_idx: Any) -> "np.ndarray | None":
 def kfold_splits(X: Any, n_splits: int, random_state: int, groups: Any = None) -> "list[tuple[np.ndarray, np.ndarray]]":
     """Fold index pairs of an out-of-fold pass over ``X``: a shuffled KFold, or a GroupKFold when ``groups`` is given.
 
-    ``groups`` holds one label per row of ``X``. With it, the rows of one group are never split between a fold's training and
-    held-out rows, so a duplicate of a row cannot leak that row's own target into its out-of-fold prediction. Without it the
-    result is exactly the shuffled KFold the callers used before. With fewer than two distinct groups no group can be held
-    out, so the shuffled KFold is used and a warning says so.
+    ``groups`` holds one label per row of ``X``. With it, the rows of one group are never split between a fold's training and held-out rows, so a duplicate of a row
+    cannot leak that row's own target into its out-of-fold prediction. Without it the result is exactly the shuffled KFold the callers used before. With fewer than
+    two distinct groups no group can be held out, so the shuffled KFold is used and a warning says so.
     """
     from sklearn.model_selection import GroupKFold, KFold
 
@@ -67,19 +64,16 @@ def fit_baseline_predict_oof(
 ) -> np.ndarray:
     """Fit a shallow LightGBM baseline via an inner KFold(3) and return its OUT-OF-FOLD predictions on Xt.
 
-    Returns the predicted probability of the positive class for ``task="binary"`` and the raw value
-    otherwise. Falls back to a single in-sample fit when there are too few rows for a 3-fold inner split --
-    with fewer than three rows there is no honest split to be had, and the caller's own row-count guards
-    keep that path off the sizes these transformers actually run at.
+    Returns the predicted probability of the positive class for ``task="binary"`` and the raw value otherwise. Falls back to a single in-sample fit when there are
+    too few rows for a 3-fold inner split -- with fewer than three rows there is no honest split to be had, and the caller's own row-count guards keep that path off
+    the sizes these transformers actually run at.
 
-    ``caller`` names the caller in the ImportError. Modules that need no other difference import this
-    function under their own name rather than wrapping it, since a wrapper differing only in this string is
-    still a near-duplicate body -- the exact drift this consolidation exists to end.
+    ``caller`` names the caller in the ImportError. Modules that need no other difference import this function under their own name rather than wrapping it, since a
+    wrapper differing only in this string is still a near-duplicate body -- the exact drift this consolidation exists to end.
 
-    ``groups`` (the training rows' group labels) makes the inner split group-aware: the rows of one group are never split
-    between the baseline's training and held-out folds, so duplicates of a row cannot leak their own target into its
-    out-of-fold prediction. Without it the inner split is a shuffled KFold, which is the leaky default for grouped data.
-    With fewer than two distinct groups no group can be held out, so the split falls back to the shuffled KFold with a warning
+    ``groups`` (the training rows' group labels) makes the inner split group-aware: the rows of one group are never split between the baseline's training and
+    held-out folds, so duplicates of a row cannot leak their own target into its out-of-fold prediction. Without it the inner split is a shuffled KFold, which is
+    the leaky default for grouped data. With fewer than two distinct groups no group can be held out, so the split falls back to the shuffled KFold with a warning
     (see :func:`kfold_splits`).
     """
     try:

@@ -1,14 +1,12 @@
 """Improved orthogonal-polynomial pair Feature Engineering.
 
-Supports four orthogonal polynomial families via the basis kwarg: Hermite, Legendre, Chebyshev, Laguerre.
-Default basis is Chebyshev, picked empirically across 12 synthetic + UCI regimes - it never finishes last,
-has the highest minimum MI, and dominates real-world tabular data + threshold targets.
-See _benchmarks/bench_polynomial_bases.py for the supporting table.
+Supports four orthogonal polynomial families via the basis kwarg: Hermite, Legendre, Chebyshev, Laguerre. Default basis is Chebyshev, picked empirically across
+12 synthetic + UCI regimes - it never finishes last, has the highest minimum MI, and dominates real-world tabular data + threshold targets. See
+_benchmarks/bench_polynomial_bases.py for the supporting table.
 
 Idea: orthogonal polynomials form a complete basis on their natural domain, so any sufficiently smooth bivariate
-function f(x_a, x_b) can be represented as Sum c_{a,i} c_{b,j} P_i(x_a) P_j(x_b) - find coefficients via Optuna,
-MI-against-target as the objective. Replaces hand-coded unary x binary transformations with a single learned
-parametric family.
+function f(x_a, x_b) can be represented as Sum c_{a,i} c_{b,j} P_i(x_a) P_j(x_b) - find coefficients via Optuna, MI-against-target as the objective. Replaces
+hand-coded unary x binary transformations with a single learned parametric family.
 
 Key implementation choices vs naive Hermite-only:
 
@@ -16,8 +14,7 @@ Key implementation choices vs naive Hermite-only:
    Z-score inputs before evaluation so [-3, 3] covers ~99.7% of the support.
 2. Right Hermite family. Numpy's polynomial.hermite is the physicist's H_n(x) (weight e^{-x^2}); for z-scored
    inputs (standard Normal) we want the probabilist's He_n(x) (weight e^{-x^2/2}) - polynomial.hermite_e.hermeval.
-3. Tight coefficient range [-2, 2] instead of [-10, 10]: higher-degree terms dominate quickly, large ranges
-   make TPE wander.
+3. Tight coefficient range [-2, 2] instead of [-10, 10]: higher-degree terms dominate quickly, large ranges make TPE wander.
 4. Fixed degree per study: random length per trial breaks TPE's posterior. Degrees swept as an outer loop.
 5. L2 regularisation: penalty -lambda * ||c||^2 on the MI objective keeps coefficients bounded.
 6. Identity baseline: returns best_mi only when it strictly beats baseline MI((x_a, x_b), y).
@@ -64,26 +61,23 @@ except ImportError:
         return range(n)
 
 
-# Fast plug-in MI estimator (numba-accelerated). The polynomial-pair FE objective evaluates MI thousands of
-# times during Optuna search; sklearn's KSG was 45% of cProfile wall-time. The njit plug-in below is ~50-100x
-# faster on n<=10000 because it skips joblib, sklearn validation, and the Cython kNN search.
+# Fast plug-in MI estimator (numba-accelerated). The polynomial-pair FE objective evaluates MI thousands of times during Optuna search; sklearn's KSG was 45% of
+# cProfile wall-time. The njit plug-in below is ~50-100x faster on n<=10000 because it skips joblib, sklearn validation, and the Cython kNN search.
 #
 # Why plug-in is OK as Optuna objective (not as final reported MI):
 # * Optuna only needs a monotone proxy of "is this coefficient set better?" - absolute MI value is irrelevant.
 # * Plug-in over-estimates MI vs KSG (entropy bias), but the bias is nearly constant across coefficient sets
 #   (same n, same n_bins), so the optimum coefficient set is the same.
 # * Quantile binning is rank-stable - same as KSG's underlying permutation invariance.
-# A separate "mi_estimator='ksg'" path keeps sklearn KSG as the reference; both paths reach equivalent best
-# coefficients on the 12-regime sweep.
+# A separate "mi_estimator='ksg'" path keeps sklearn KSG as the reference; both paths reach equivalent best coefficients on the 12-regime sweep.
 
 
 @njit(cache=True, fastmath=True, parallel=True, nogil=True)
 def _plugin_mi_classif_batch_njit(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
     """Plug-in MI of each column of X_cols (continuous) with discrete y. Parallel over columns; for k~3 (one per binary func)
     parallelism is shallow but still saves ~2x over sequential."""
-    # The per-column ``.copy()`` materialises a CONTIGUOUS column before numba's argsort (inside
-    # ``_plugin_mi_classif_njit`` -> ``_quantile_bin_njit``). It looks like a hoistable per-thread alloc, but it is the
-    # fast layout: numba's ``np.argsort`` on a contiguous buffer beats argsort on a strided ``X_cols[:, j]`` view.
+    # The per-column ``.copy()`` materialises a CONTIGUOUS column before numba's argsort (inside ``_plugin_mi_classif_njit`` -> ``_quantile_bin_njit``). It looks like
+    # a hoistable per-thread alloc, but it is the fast layout: numba's ``np.argsort`` on a contiguous buffer beats argsort on a strided ``X_cols[:, j]`` view.
     # bench-attempt-rejected (2026-06-20): two bit-identical reshapes both LOSE at the canonical 30k screen scale -
     #   (a) one-shot ``np.ascontiguousarray(X_cols.T)`` + contiguous-row argsort: 0.84-0.89x (the serial full-matrix
     #       transpose costs more than the k strided copies it removes);
@@ -113,12 +107,10 @@ def _plugin_mi_classif_batch_njit(X_cols: np.ndarray, y: np.ndarray, n_bins: int
 
 @njit(cache=True, fastmath=True, parallel=True, nogil=True)
 def _plugin_mi_classif_batch_rows_njit(X_rows: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
-    """ROW-major twin of ``_plugin_mi_classif_batch_njit``: takes (k, n) with each candidate column stored as a
-    CONTIGUOUS row, so the per-column ``.copy()`` the (n, k) form needs before numba argsort disappears
-    entirely. Bit-identical MI (same values, same contiguous argsort). Built for _eval_coef_pair_batch, which
-    now fills its bf-combination batch row-major from the start (contiguous writes, no strided column stores).
-    NOT a replacement for the (n, k) form: callers holding naturally column-major data keep the original
-    (the measured-rejected transpose of an EXISTING (n, k) matrix is a different, losing lever - see above)."""
+    """ROW-major twin of ``_plugin_mi_classif_batch_njit``: takes (k, n) with each candidate column stored as a CONTIGUOUS row, so the per-column ``.copy()`` the (n,
+    k) form needs before numba argsort disappears entirely. Bit-identical MI (same values, same contiguous argsort). Built for _eval_coef_pair_batch, which now
+    fills its bf-combination batch row-major from the start (contiguous writes, no strided column stores). NOT a replacement for the (n, k) form: callers holding
+    naturally column-major data keep the original (the measured-rejected transpose of an EXISTING (n, k) matrix is a different, losing lever - see above)."""
     k = X_rows.shape[0]
     # Intentional float64: coefficient / output contract kept f64
     out = np.zeros(k, dtype=np.float64)
@@ -132,9 +124,8 @@ def _quantile_bin_numpy(x: np.ndarray, n_bins: int) -> np.ndarray:
     at n=1500 on continuous data because numpy's ``np.argsort`` dispatches to a SIMD-optimised
     C sort that numba's argsort wrapper does not match. The sort is stable and ties bin exactly like ``_quantile_bin_njit`` (a tie group takes the bin of its first sorted position).
 
-    Used by the hot CMA-ES inner loop in :func:`optimise_hermite_pair`
-    via :func:`plugin_mi_classif_fast` / :func:`plugin_mi_classif_batch_fast`
-    which split the argsort (numpy) from the histogram math (njit).
+    Used by the hot CMA-ES inner loop in :func:`optimise_hermite_pair` via :func:`plugin_mi_classif_fast` / :func:`plugin_mi_classif_batch_fast` which split the
+    argsort (numpy) from the histogram math (njit).
     """
     n = x.shape[0]
     sort_idx = np.argsort(x, kind="stable")
@@ -153,11 +144,8 @@ def _quantile_bin_numpy(x: np.ndarray, n_bins: int) -> np.ndarray:
 
 
 def plugin_mi_classif_batch_fast(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
-    """Batch variant of :func:`plugin_mi_classif_fast`. Does argsort + bin
-    assignment per column in pure numpy then dispatches the histogram
-    math to the njit kernel. Wins over ``_plugin_mi_classif_batch_njit``
-    when k is small (<= ~10) because the prange-overhead and per-thread
-    argsort cost dominate at low column counts.
+    """Batch variant of :func:`plugin_mi_classif_fast`. Does argsort + bin assignment per column in pure numpy then dispatches the histogram math to the njit kernel.
+    Wins over ``_plugin_mi_classif_batch_njit`` when k is small (<= ~10) because the prange-overhead and per-thread argsort cost dominate at low column counts.
     """
     _n, k = X_cols.shape
     y_i64 = np.asarray(y, dtype=np.int64)
@@ -172,26 +160,20 @@ def plugin_mi_classif_batch_fast(X_cols: np.ndarray, y: np.ndarray, n_bins: int 
     return out
 
 
-# CUDA (cupy) port of plug-in MI for the batch path. At n >= ~300k * k >= 20
-# the H2D + argsort on GPU + scatter histogram beats prange on CPU even with
-# transfer overhead amortised over k columns. Single-column CUDA is slower
-# than the njit version below ~500k due to setup cost; the dispatcher below
-# routes accordingly.
+# CUDA (cupy) port of plug-in MI for the batch path. At n >= ~300k * k >= 20 the H2D + argsort on GPU + scatter histogram beats prange on CPU even with transfer
+# overhead amortised over k columns. Single-column CUDA is slower than the njit version below ~500k due to setup cost; the dispatcher below routes accordingly.
 
 
 def _plugin_mi_classif_cuda(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> float:
-    """Single-column cupy wrapper around :func:`_plugin_mi_classif_batch_cuda`.
-    Provided for API symmetry; the dispatcher routes here only when n is
-    big enough to amortise H2D + GPU launch (default >= 1M)."""
+    """Single-column cupy wrapper around :func:`_plugin_mi_classif_batch_cuda`. Provided for API symmetry; the dispatcher routes here only when n is big enough to
+    amortise H2D + GPU launch (default >= 1M)."""
     X_cols = np.ascontiguousarray(x).reshape(-1, 1)
     res = _plugin_mi_classif_batch_cuda(X_cols, y, n_bins)
     return float(res[0])
 
 
-# MI dispatcher backend choice. Routes through the
-# ``pyutilz.performance.kernel_tuning.cache`` infrastructure (already used for
-# joint_hist_batched) instead of hardcoded global thresholds. The KTC
-# pipeline:
+# MI dispatcher backend choice. Routes through the ``pyutilz.performance.kernel_tuning.cache`` infrastructure (already used for joint_hist_batched) instead of
+# hardcoded global thresholds. The KTC pipeline:
 #   1. ``lookup_mi_classif_backend(n, k)`` -> consults the per-host JSON
 #      cache (~/.pyutilz/kernel_tuning/<hw_fingerprint>.json) and returns
 #      "njit" or "cuda".
@@ -200,8 +182,7 @@ def _plugin_mi_classif_cuda(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> f
 #   3. Fallback (no pyutilz / no cuda): hand-coded measurements per HW
 #      fingerprint - on GTX 1050 Ti cc 6.1 (measured sweep):
 #      single-col cuda from n>=75k, batch (k>=5) cuda from n>=10k.
-# Env-var ``MLFRAME_MI_BACKEND`` (``njit`` / ``cuda``) still force-
-# overrides regardless of cache.
+# Env-var ``MLFRAME_MI_BACKEND`` (``njit`` / ``cuda``) still force-overrides regardless of cache.
 
 
 @njit(cache=True, fastmath=True, parallel=True, nogil=True)
@@ -233,8 +214,7 @@ from ._hermite_basis_eval import (
     build_basis_matrix,
 )
 
-# Optional CUDA RawKernel backend. One thread per output element with the recurrence kept in registers.
-# Wins at n >= 500k once host->device transfer is amortised.
+# Optional CUDA RawKernel backend. One thread per output element with the recurrence kept in registers. Wins at n >= 500k once host->device transfer is amortised.
 
 # find_spec, not an import: importing cupy at package import builds a CUDA context on any host.
 from mlframe._optional_imports import module_available
@@ -250,17 +230,15 @@ def _polyeval_cuda(basis: str, x: np.ndarray, c: np.ndarray, device: int | None 
 
     import cupy as cp
 
-    # _ensure_cuda_kernels writes into the _hermite_fe_mi module's dict;
-    # read from the same source to avoid a stale local-module dict that
-    # would surface as KeyError(basis) after the lazy compile succeeded.
+    # _ensure_cuda_kernels writes into the _hermite_fe_mi module's dict; read from the same source to avoid a stale local-module dict that would surface as
+    # KeyError(basis) after the lazy compile succeeded.
     from .. import _hermite_fe_mi as _hfmi
 
     _ctx = cp.cuda.Device(device) if device is not None else contextlib.nullcontext()
     with _ctx:
         _ensure_cuda_kernels()
-        # x (the column being evaluated) is invariant across CMA-ES/Optuna trials for the SAME column;
-        # resident-cache it so repeated trials on one column upload ONCE. c (the coefficients) genuinely
-        # vary per trial - that is the thing being optimized - so it stays a raw per-call upload.
+        # x (the column being evaluated) is invariant across CMA-ES/Optuna trials for the SAME column; resident-cache it so repeated trials on one column upload ONCE. c
+        # (the coefficients) genuinely vary per trial - that is the thing being optimized - so it stays a raw per-call upload.
         from pyutilz.performance.gpu_hw_launch import block_size_for
 
         from .._fe_resident_operands import resident_operand
@@ -287,10 +265,9 @@ def _polyeval_cuda(basis: str, x: np.ndarray, c: np.ndarray, device: int | None 
 
 
 def _polyeval_cuda_pick_devices(n: int) -> list:
-    """Return CUDA device indices (most-free VRAM first) that can hold a polyeval of length ``n`` (~4x the column +
-    cushion). Enables a per-column device CASCADE: try the roomiest GPU, then the next, then (empty list) the CPU. One
-    memGetInfo per device; query failure -> empty (CPU). Mirrors the multi-device spirit of the _fe_gpu_batch executor
-    at the cheap per-column granularity, where no residency-matrix concatenation is needed."""
+    """Return CUDA device indices (most-free VRAM first) that can hold a polyeval of length ``n`` (~4x the column + cushion). Enables a per-column device CASCADE: try
+    the roomiest GPU, then the next, then (empty list) the CPU. One memGetInfo per device; query failure -> empty (CPU). Mirrors the multi-device spirit of the
+    _fe_gpu_batch executor at the cheap per-column granularity, where no residency-matrix concatenation is needed."""
     try:
         import cupy as cp
 
@@ -300,10 +277,9 @@ def _polyeval_cuda_pick_devices(n: int) -> list:
         logger.debug("_polyeval_cuda_pick_devices: cupy import/device-count query failed, caller takes the CPU path: %s", e)
         return []
     needed = int(n) * 8 * 4 + (64 << 20)
-    # ABSOLUTE cushion guard: the ``free >= needed`` test below is RELATIVE to this column's size
-    # and passes even when the card is nearly full (the pool already ate it) - letting the next launch fault on
-    # a shared card. ADD an absolute free-VRAM floor (default >=1 GB free) per device so a near-full device is
-    # dropped from the cascade -> empty list -> CPU. Pure ADD - tightens, never loosens; permissive without it.
+    # ABSOLUTE cushion guard: the ``free >= needed`` test below is RELATIVE to this column's size and passes even when the card is nearly full (the pool already ate
+    # it) - letting the next launch fault on a shared card. ADD an absolute free-VRAM floor (default >=1 GB free) per device so a near-full device is dropped from the
+    # cascade -> empty list -> CPU. Pure ADD - tightens, never loosens; permissive without it.
     _cushion: Any = None
     try:
         from .._fe_gpu_vram import fe_gpu_has_vram_cushion as _cushion
@@ -332,8 +308,7 @@ def _polyeval_cuda_pick_devices(n: int) -> list:
 #   n < 50k:      njit (single-thread Horner)
 #   50k <= n:     njit_par (prange) - 1.5-2x over single-thread
 #   500k <= n:    cuda_kernel if cupy available - ~5x over njit_par
-# Thresholds are conservative; on faster GPUs the CUDA crossover may be lower. Override via
-# MLFRAME_POLYEVAL_BACKEND env var.
+# Thresholds are conservative; on faster GPUs the CUDA crossover may be lower. Override via MLFRAME_POLYEVAL_BACKEND env var.
 
 _NJIT_FUNCS = {
     "hermite": _hermeval_njit,
@@ -352,9 +327,8 @@ _NJIT_PAR_FUNCS = {
 def _polyeval_njit_par(basis: str, x: np.ndarray, c: np.ndarray) -> np.ndarray:
     """Run the prange basis evaluator with only one thread inside it.
 
-    Reached from the FE pair sweep's threaded chunk pipeline via ``fit_pair_prewarp_als`` ->
-    ``build_basis_matrix``. Two threads inside one prange region aborts the process on macOS -- this path
-    accounted for the aborts that survived the first round of guarding. See mlframe._numba_parallel_guard.
+    Reached from the FE pair sweep's threaded chunk pipeline via ``fit_pair_prewarp_als`` -> ``build_basis_matrix``. Two threads inside one prange region aborts the
+    process on macOS -- this path accounted for the aborts that survived the first round of guarding. See mlframe._numba_parallel_guard.
     """
     with parallel_kernel_entry():
         return np.asarray(_NJIT_PAR_FUNCS[basis](x, c))
@@ -391,9 +365,8 @@ def _warn_polyeval_cuda_fallback_once(exc: Exception) -> None:
 
 def _polyeval_try_cuda(basis: str, x: np.ndarray, c: np.ndarray) -> "np.ndarray | None":
     """Evaluate on the GPU, trying the roomiest device first; ``None`` when every device failed so the caller takes the CPU path."""
-    # Per-column device CASCADE: try the roomiest GPU, then the next, then CPU - so on a multi-GPU box a busy/full
-    # device 0 does not block the eval, and an OOM (incl. host pinned-mem exhaustion) degrades instead of dropping
-    # the column. Empty candidate list (no device has room) -> straight to CPU.
+    # Per-column device CASCADE: try the roomiest GPU, then the next, then CPU - so on a multi-GPU box a busy/full device 0 does not block the eval, and an OOM (incl.
+    # host pinned-mem exhaustion) degrades instead of dropping the column. Empty candidate list (no device has room) -> straight to CPU.
     _cuda_devs = _polyeval_cuda_pick_devices(x.shape[0])
     for _dev in (_cuda_devs if _cuda_devs else [None]):
         try:
@@ -410,43 +383,36 @@ def polyeval_dispatch(basis: str, x: np.ndarray, c: np.ndarray) -> np.ndarray:
     """Size + hardware-aware polynomial evaluator. Routes to njit / njit_par / cuda backend based on len(x)
     and CUDA availability. Override the chosen backend via MLFRAME_POLYEVAL_BACKEND env var (njit | njit_par | cuda).
 
-    Crossover thresholds consult ``kernel_tuning_cache`` first
-    (HW-tuned) and fall back to the source-code defaults
-    (env-var-overridable for tests) when no cache entry exists.
+    Crossover thresholds consult ``kernel_tuning_cache`` first (HW-tuned) and fall back to the source-code defaults (env-var-overridable for tests) when no cache
+    entry exists.
 
-    CPU-backend migration (opt-in): when ``MLFRAME_POLYEVAL_ORACLE`` is truthy,
-    the njit-vs-njit_par CPU choice is delegated to a ParamOracle that learns the
-    crossover from recorded wall-times. The cuda path is unaffected and stays on
-    kernel_tuning_cache (cupy unbenchable on the dev box - migration DEFERRED).
-    Default (flag unset) is byte-identical to the legacy threshold path."""
+    CPU-backend migration (opt-in): when ``MLFRAME_POLYEVAL_ORACLE`` is truthy, the njit-vs-njit_par CPU choice is delegated to a ParamOracle that learns the
+    crossover from recorded wall-times. The cuda path is unaffected and stays on kernel_tuning_cache (cupy unbenchable on the dev box - migration DEFERRED). Default
+    (flag unset) is byte-identical to the legacy threshold path."""
     forced = _os.environ.get("MLFRAME_POLYEVAL_BACKEND", "")
     n = x.shape[0]
     _par_threshold, _cuda_threshold = _lookup_polyeval_thresholds(basis, n)
     if forced == "njit":
         return np.asarray(_NJIT_FUNCS[basis](x, c))
-    # CUDA path: kernel_tuning_cache-driven, with an OOM/driver-error auto-fallback to the CPU path. On a host that is
-    # itself out of RAM (paging) cupy cannot allocate the pinned H2D staging buffer and raises cudaErrorMemoryAllocation;
-    # without this guard the caller drops the ENTIRE engineered column ("...skipping") rather than computing it slower on
-    # the CPU. Degrade, don't lose the feature. Warned once (the failure recurs per column and would flood the log).
-    # HOST-IN / HOST-OUT: this dispatcher takes a host (numpy) column and returns a host column - the winner-replay
-    # (apply_recipe) and the host basis builder both APPEND the result to a pandas frame. Computing that on the GPU means
-    # H2D + D2H over PCIe around a memory-bound Horner pass: two transfers of the column for a trivial arithmetic sweep,
-    # so the CPU (njit, in place, no transfer) is competitive-or-faster - and, per the resident-vs-host lesson that made
-    # the plug-in MI dispatcher default to CPU, a solo GPU microbench (the source of the old n>=500k threshold) overstates
-    # the win once the FE pipeline fires these from many joblib workers contending on one GPU. So the DEFAULT never uploads
-    # the feature column to the GPU; the GPU polyeval is used ONLY when explicitly forced (MLFRAME_POLYEVAL_BACKEND=cuda),
-    # e.g. for A/B or a genuinely device-resident caller. The STRICT resident builder keeps its device operands and does
-    # NOT route through here (it uses _gpu_evaluate_basis_matrix), so that legitimately-resident path is unaffected.
-    # GPU route: forced by MLFRAME_POLYEVAL_BACKEND=cuda, or chosen by the kernel_tuning_cache crossover (``_cuda_threshold``) on the default path.
-    # The cache sweep persists a sentinel above the swept range on hosts where the host round trip never pays, so this is a no-op there.
+    # CUDA path: kernel_tuning_cache-driven, with an OOM/driver-error auto-fallback to the CPU path. On a host that is itself out of RAM (paging) cupy cannot allocate
+    # the pinned H2D staging buffer and raises cudaErrorMemoryAllocation; without this guard the caller drops the ENTIRE engineered column ("...skipping") rather than
+    # computing it slower on the CPU. Degrade, don't lose the feature. Warned once (the failure recurs per column and would flood the log). HOST-IN / HOST-OUT: this
+    # dispatcher takes a host (numpy) column and returns a host column - the winner-replay (apply_recipe) and the host basis builder both APPEND the result to a
+    # pandas frame. Computing that on the GPU means H2D + D2H over PCIe around a memory-bound Horner pass: two transfers of the column for a trivial arithmetic sweep,
+    # so the CPU (njit, in place, no transfer) is competitive-or-faster - and, per the resident-vs-host lesson that made the plug-in MI dispatcher default to CPU, a
+    # solo GPU microbench (the source of the old n>=500k threshold) overstates the win once the FE pipeline fires these from many joblib workers contending on one
+    # GPU. So the DEFAULT never uploads the feature column to the GPU; the GPU polyeval is used ONLY when explicitly forced (MLFRAME_POLYEVAL_BACKEND=cuda), e.g. for
+    # A/B or a genuinely device-resident caller. The STRICT resident builder keeps its device operands and does NOT route through here (it uses
+    # _gpu_evaluate_basis_matrix), so that legitimately-resident path is unaffected. GPU route: forced by MLFRAME_POLYEVAL_BACKEND=cuda, or chosen by the
+    # kernel_tuning_cache crossover (``_cuda_threshold``) on the default path. The cache sweep persists a sentinel above the swept range on hosts where the host round
+    # trip never pays, so this is a no-op there.
     if _CUDA_AVAILABLE and (forced == "cuda" or (forced == "" and n >= _cuda_threshold)):
         out = _polyeval_try_cuda(basis, x, c)
         if out is not None:
             return out
     if forced == "njit_par":
         return _polyeval_njit_par(basis, x, c)
-    # CPU njit/njit_par crossover: oracle-driven when enabled, else the legacy
-    # hardcoded/kernel_tuning_cache threshold.
+    # CPU njit/njit_par crossover: oracle-driven when enabled, else the legacy hardcoded/kernel_tuning_cache threshold.
     if forced == "" and _polyeval_oracle_enabled():
         if _polyeval_oracle_pick_cpu_backend(n) == "njit_par":
             return _polyeval_njit_par(basis, x, c)
@@ -467,16 +433,14 @@ def polyeval_dispatch(basis: str, x: np.ndarray, c: np.ndarray) -> np.ndarray:
 # Outlier-robust axis normalisation (gated; legacy-bit-identical on clean cols)
 # ---------------------------------------------------------------------------
 #
-# The basis preprocessors below fit their normalisation scale (std for z-score, min/max span for min-max, min for shift)
-# from RAW per-column statistics. On a heavy-tailed / outlier-contaminated column (e.g. 1-5% of values at +/-1000) the
-# raw std / span blows up ~1000x, collapsing 99% of the data into a sliver near the axis centre. The engineered He_n / P_n
-# transform then (a) carries an OUTLIER-INFLATED plug-in MI that can hijack selection, and (b) is SHIFT-FRAGILE - a new
+# The basis preprocessors below fit their normalisation scale (std for z-score, min/max span for min-max, min for shift) from RAW per-column statistics. On a
+# heavy-tailed / outlier-contaminated column (e.g. 1-5% of values at +/-1000) the raw std / span blows up ~1000x, collapsing 99% of the data into a sliver near
+# the axis centre. The engineered He_n / P_n transform then (a) carries an OUTLIER-INFLATED plug-in MI that can hijack selection, and (b) is SHIFT-FRAGILE - a new
 # extreme value in production moves the axis and changes every row's engineered value.
 #
-# Fix: estimate the scale from an INNER-QUANTILE / MAD range that excludes the contaminating tail, then CLAMP the mapped
-# axis so the few clipped extreme rows land at the basis-domain edge instead of stretching the scale for everyone. The
-# robust path is GATED on a cheap per-column heavy-tail detector and is byte-identical to the legacy path on clean columns
-# (the gate stays OFF), so the wide byte-stability FE suite is untouched; it engages only where the raw scale is provably
+# Fix: estimate the scale from an INNER-QUANTILE / MAD range that excludes the contaminating tail, then CLAMP the mapped axis so the few clipped extreme rows land
+# at the basis-domain edge instead of stretching the scale for everyone. The robust path is GATED on a cheap per-column heavy-tail detector and is byte-identical
+# to the legacy path on clean columns (the gate stays OFF), so the wide byte-stability FE suite is untouched; it engages only where the raw scale is provably
 # corrupted. Default ON (the fastest-correct default); set MLFRAME_ROBUST_AXIS=0 (or pass legacy params) to replay legacy.
 from ._hermite_robust import (
     _ROBUST_AXIS_GAP,
@@ -526,10 +490,9 @@ def _make_dispatch(name):
     return _d
 
 
-# Registry of polynomial + non-polynomial basis families. Each entry: eval (numpy), eval_njit (numba),
-# eval_dispatch (size-aware router), fit/apply (preprocessing), coef_size_func, canonical_seeds_func, and
-# optionally eval_njit_factory for data-dependent bases (RBF, Sigmoid). Merged from bases.EXTRA_BASES at
-# import time. Module-private: external callers use optimise_hermite_pair / polyeval_dispatch.
+# Registry of polynomial + non-polynomial basis families. Each entry: eval (numpy), eval_njit (numba), eval_dispatch (size-aware router), fit/apply
+# (preprocessing), coef_size_func, canonical_seeds_func, and optionally eval_njit_factory for data-dependent bases (RBF, Sigmoid). Merged from bases.EXTRA_BASES
+# at import time. Module-private: external callers use optimise_hermite_pair / polyeval_dispatch.
 _POLY_BASES = {
     "hermite": dict(
         eval=hermeval,
@@ -562,9 +525,8 @@ for _bn in _POLY_BASES:
     _POLY_BASES[_bn]["kind"] = "polynomial"
 
 
-# Merge non-polynomial basis families (Fourier, RBF, Sigmoid, Pade) from bases.py. Each entry must supply
-# at minimum fit/apply/coef_size_func/canonical_seeds_func and either eval_njit (data-independent) or
-# eval_njit_factory(params) (data-dependent like RBF centres).
+# Merge non-polynomial basis families (Fourier, RBF, Sigmoid, Pade) from bases.py. Each entry must supply at minimum fit/apply/coef_size_func/canonical_seeds_func
+# and either eval_njit (data-independent) or eval_njit_factory(params) (data-dependent like RBF centres).
 try:
     from ..bases import EXTRA_BASES as _EXTRA_BASES
 
@@ -626,17 +588,15 @@ def _safe_div(a, b):
     """Element-wise division that is EXACT for every nonzero denominator and finite (never x_a/0 blowup) at exact zero,
     so polynomials can capture ratio targets without distorting them.
 
-    SAFE-DIV CANONICAL RECIPE (y==0 -> eps, else exact divide). Mirrored bit-for-bit in two GPU spellings that must stay
-    in lock-step with this one: ``_gpu_resident_fe._binary_apply`` (cupy ``xp.where(y==0.0, 1e-9, y)``) and the fused CUDA
-    RawKernel ``_FUSED_GEN_SRC`` (``case 3: x / ((y==0.0) ? 1e-9 : y)``). Not DRY-unified because the three live in
-    different runtimes (numpy host fn / xp-generic / CUDA-C source string); any change to the eps/branch here MUST be
+    SAFE-DIV CANONICAL RECIPE (y==0 -> eps, else exact divide). Mirrored bit-for-bit in two GPU spellings that must stay in lock-step with this one:
+    ``_gpu_resident_fe._binary_apply`` (cupy ``xp.where(y==0.0, 1e-9, y)``) and the fused CUDA RawKernel ``_FUSED_GEN_SRC`` (``case 3: x / ((y==0.0) ? 1e-9 : y)``).
+    Not DRY-unified because the three live in different runtimes (numpy host fn / xp-generic / CUDA-C source string); any change to the eps/branch here MUST be
     applied to both GPU sites or the CPU<->GPU op-parity test (equiv_rtol=1e-9) breaks."""
     eps = 1e-9
     # HEAVY-TAIL FIX: substitute ``eps`` ONLY for an exactly-zero denominator; every nonzero ``b`` divides
     # exactly. The prior ``np.where(b >= 0, b + eps, b - eps)`` guaranteed ``|denom| >= eps`` but perturbed EVERY
-    # denominator by ``eps`` - negligible for ordinary ``b`` yet ~``eps/b`` relative error as ``b -> 0`` (a 0.1% error
-    # at ``b=1e-6``), which on a heavy-tailed ratio target inflates a linear downstream's MAE on the small-``b`` tail.
-    # Intentional float64: coefficient / output contract kept f64
+    # denominator by ``eps`` - negligible for ordinary ``b`` yet ~``eps/b`` relative error as ``b -> 0`` (a 0.1% error at ``b=1e-6``), which on a heavy-tailed ratio
+    # target inflates a linear downstream's MAE on the small-``b`` tail. Intentional float64: coefficient / output contract kept f64
     b = np.asarray(b, dtype=np.float64)
     denom = np.where(b == 0.0, eps, b)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -678,15 +638,13 @@ _DEFAULT_BIN_FUNCS = {
 def _moment_fingerprint_njit(x: np.ndarray):
     """Fused two-pass moment fingerprint (mean, std, skew, excess-kurtosis, min, max) for ``basis_route_by_moments``.
 
-    Replaces ~10 separate numpy reductions + four 1M-element temporaries (z, z2, z2*z, z2*z2) with two cache-friendly
-    loops and NO intermediate arrays - the routing is called once per operand column per fit and was the dominant pure-
-    host (numpy) hotspot of the STRICT F2 fit (~0.65s tottime). Numerics mirror the numpy body: ``mean = sum/n`` (same as
-    ``np.mean``), ``std = sqrt(var) + 1e-12`` (same as ``np.std(x) + 1e-12``), ``skew = mean((x-mean)^3)/std^3`` and
-    ``kurt_excess = mean((x-mean)^4)/std^4 - 3`` (identical to the ``z=(x-mean)/std``; ``mean(z^3)`` / ``mean(z^4)-3``
-    formulation). Only the summation ORDER differs from numpy's pairwise reduction, so the moments match to ~1e-12
-    relative and the routing verdict (a coarse thresholded pick over margins of order 1) is selection-identical.
-    NaN handling is verdict-equivalent: any NaN poisons ``mean``/``std``/``skew`` -> every branch predicate is False ->
-    the chebyshev default, exactly as the numpy path (NaN-poisoned comparisons) returns."""
+    Replaces ~10 separate numpy reductions + four 1M-element temporaries (z, z2, z2*z, z2*z2) with two cache-friendly loops and NO intermediate arrays - the routing
+    is called once per operand column per fit and was the dominant pure-host (numpy) hotspot of the STRICT F2 fit (~0.65s tottime). Numerics mirror the numpy body:
+    ``mean = sum/n`` (same as ``np.mean``), ``std = sqrt(var) + 1e-12`` (same as ``np.std(x) + 1e-12``), ``skew = mean((x-mean)^3)/std^3`` and ``kurt_excess =
+    mean((x-mean)^4)/std^4 - 3`` (identical to the ``z=(x-mean)/std``; ``mean(z^3)`` / ``mean(z^4)-3`` formulation). Only the summation ORDER differs from numpy's
+    pairwise reduction, so the moments match to ~1e-12 relative and the routing verdict (a coarse thresholded pick over margins of order 1) is selection-identical.
+    NaN handling is verdict-equivalent: any NaN poisons ``mean``/``std``/``skew`` -> every branch predicate is False -> the chebyshev default, exactly as the numpy
+    path (NaN-poisoned comparisons) returns."""
     n = x.size
     s = 0.0
     xmin = np.inf
@@ -708,12 +666,10 @@ def _moment_fingerprint_njit(x: np.ndarray):
         s2 += d2
         s3 += d2 * d
         s4 += d2 * d2
-    # No additive pad. The moment kernel above is correct (two-pass, centred); the pad was downstream of it and
-    # got INVERTED and then cubed / fourth-powered. For a column whose true std lands in roughly [1e-12, 1e-10] --
-    # a pre-scaled feature, or a tick-level price delta whose spread is ~1e-11 -- the pad is the same order as the
-    # real denominator, so an unpadded skew of 2.0 reads as 0.25 and `basis_route_by_moments`, which branches on
-    # `abs(skew) > 1.5`, routes a genuinely heavy-tailed one-sided column to Hermite instead of Laguerre.
-    # `spread_ratio = rng/std` is deflated by the same factor, biasing toward Chebyshev.
+    # No additive pad. The moment kernel above is correct (two-pass, centred); the pad was downstream of it and got INVERTED and then cubed / fourth-powered. For a
+    # column whose true std lands in roughly [1e-12, 1e-10] -- a pre-scaled feature, or a tick-level price delta whose spread is ~1e-11 -- the pad is the same order
+    # as the real denominator, so an unpadded skew of 2.0 reads as 0.25 and `basis_route_by_moments`, which branches on `abs(skew) > 1.5`, routes a genuinely
+    # heavy-tailed one-sided column to Hermite instead of Laguerre. `spread_ratio = rng/std` is deflated by the same factor, biasing toward Chebyshev.
     std = (s2 / n) ** 0.5
     if std <= 1e-12:
         # A constant column has no shape to report; 0.0 routes it the same way a symmetric light-tailed one goes,
@@ -765,13 +721,10 @@ def basis_route_by_moments(x: np.ndarray) -> str:
 
 
 # ----------------------------------------------------------------------
-# Sibling-module re-exports. Big optimisation + MI clusters live in
-# ``_hermite_fe_optimise.py`` and ``_hermite_fe_mi.py`` so this file
-# stays below the 1k-LOC monolith threshold. No ``__all__`` here by design
-# (barrel/facade convention) -- every name below is meant to be reachable
-# as ``hermite_fe.<name>`` even though this file's own body never uses it
-# by bare name; e.g. ``optimise_pair_multimode`` is consumed exactly this
-# way by tests/feature_selection/biz_val/test_biz_val_filters_hermite_fe.py.
+# Sibling-module re-exports. Big optimisation + MI clusters live in ``_hermite_fe_optimise.py`` and ``_hermite_fe_mi.py`` so this file stays below the 1k-LOC
+# monolith threshold. No ``__all__`` here by design (barrel/facade convention) -- every name below is meant to be reachable as ``hermite_fe.<name>`` even though
+# this file's own body never uses it by bare name; e.g. ``optimise_pair_multimode`` is consumed exactly this way by
+# tests/feature_selection/biz_val/test_biz_val_filters_hermite_fe.py.
 # ----------------------------------------------------------------------
 from ._hermite_prewarp import (
     _L2_PENALTY_SATURATION_DEFAULT,
@@ -792,10 +745,9 @@ from .._hermite_fe_optimise import (
     detect_pair_symmetry,
     optimise_hermite_pair,
     precompute_hermite_pair_basis,
-    # optimise_pair_multimode: re-exported public API, consumed via `from mlframe...hermite_fe import
-    # optimise_pair_multimode` by tests/feature_selection/biz_val/test_biz_val_filters_hermite_fe.py and
-    # tests/feature_selection/fe/basis/test_hermite_fe_coverage.py -- code_audit's dead-import scan only
-    # covers src/, so it can't see these consumers and flags this as unused.
+    # optimise_pair_multimode: re-exported public API, consumed via `from mlframe...hermite_fe import optimise_pair_multimode` by
+    # tests/feature_selection/biz_val/test_biz_val_filters_hermite_fe.py and tests/feature_selection/fe/basis/test_hermite_fe_coverage.py -- code_audit's dead-import
+    # scan only covers src/, so it can't see these consumers and flags this as unused.
     optimise_pair_multimode,
 )
 from .._hermite_fe_mi import (
@@ -806,10 +758,9 @@ from .._hermite_fe_mi import (
     _plugin_mi_from_binned_njit,
     _plugin_mi_regression_njit,
     plugin_mi_classif_batch_dispatch,
-    # plugin_mi_classif_dispatch: re-exported public API, consumed via `from mlframe...hermite_fe import
-    # plugin_mi_classif_dispatch` by tests/feature_selection/gpu/test_plugin_mi_classif_dispatch.py and
-    # tests/feature_selection/gpu/test_ktc_dispatch_no_sweep_on_default.py -- code_audit's dead-import scan
-    # only covers src/, so it can't see these consumers and flags this as unused.
+    # plugin_mi_classif_dispatch: re-exported public API, consumed via `from mlframe...hermite_fe import plugin_mi_classif_dispatch` by
+    # tests/feature_selection/gpu/test_plugin_mi_classif_dispatch.py and tests/feature_selection/gpu/test_ktc_dispatch_no_sweep_on_default.py -- code_audit's
+    # dead-import scan only covers src/, so it can't see these consumers and flags this as unused.
     plugin_mi_classif_dispatch,
     # plugin_mi_classif_fast: re-exported public API, consumed via `from mlframe...hermite_fe import
     # plugin_mi_classif_fast` by tests/feature_selection/gpu/test_plugin_mi_classif_dispatch.py --

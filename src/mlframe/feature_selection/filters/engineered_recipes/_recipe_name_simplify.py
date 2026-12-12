@@ -1,20 +1,17 @@
 """Value-preserving simplification of engineered-feature op-NAMES.
 
-The pair-FE / nested-composite namer (``feature_engineering.get_new_feature_name``)
-emits literal op-trees like ``add(abs(div(sqr(a),neg(b))),mul(log(c),sin(d)))``. Such
-names often carry algebraically DEAD operators - e.g. the ``neg(b)`` inside
+The pair-FE / nested-composite namer (``feature_engineering.get_new_feature_name``) emits literal op-trees like
+``add(abs(div(sqr(a),neg(b))),mul(log(c),sin(d)))``. Such names often carry algebraically DEAD operators - e.g. the ``neg(b)`` inside
 ``abs(div(sqr(a),neg(b)))`` is annihilated by the enclosing ``abs`` (|p/(-q)| == |p/q|),
 so the cleaner, IDENTICAL-VALUE name is ``abs(div(sqr(a),b))``.
 
-This module rewrites the NAME STRING to its canonical form using ONLY value-preserving
-identities, so ``transform()`` replay (which reads the recipe's stored op structure, not
-the display name) is unaffected and the user-facing column label is simpler. It also makes
-two recipes that differ only by a dead operator canonicalise to the SAME name (a dedup aid).
+This module rewrites the NAME STRING to its canonical form using ONLY value-preserving identities, so ``transform()`` replay (which reads the recipe's stored op
+structure, not the display name) is unaffected and the user-facing column label is simpler. It also makes two recipes that differ only by a dead operator
+canonicalise to the SAME name (a dedup aid).
 
-Correctness rule - SIGN IRRELEVANCE. A ``neg`` is droppable iff every operator on the path
-up to a SIGN-KILLER (``abs`` / even power ``sqr``) is SIGN-HOMOGENEOUS (``mul`` / ``div`` /
-``neg`` itself); ``add`` / ``sub`` (and any non-sign-homogeneous unary) RESET sign-relevance,
-because there ``neg`` changes the value. We thread a ``sign_irrelevant`` flag downward.
+Correctness rule - SIGN IRRELEVANCE. A ``neg`` is droppable iff every operator on the path up to a SIGN-KILLER (``abs`` / even power ``sqr``) is
+SIGN-HOMOGENEOUS (``mul`` / ``div`` / ``neg`` itself); ``add`` / ``sub`` (and any non-sign-homogeneous unary) RESET sign-relevance, because there ``neg``
+changes the value. We thread a ``sign_irrelevant`` flag downward.
 
 Identities applied (all numerically verified against the REAL guarded FE ops in
 test_recipe_name_simplify - abs, neg, sqr, sqrt, _safe_div, signed, abs_diff, hypot, ...):
@@ -36,10 +33,8 @@ REJECTED candidates (numerically *would* hold in ideal math but were NOT adopted
                                column with a negative minimum, e.g. standard-normal input).
   * sqr(sqrt(x)) -> abs(x), sqrt(sqr(x)) -> abs(x), reciproc(reciproc(x)) -> x
                             - these DO hold to ~1e-16 on tested data, but each is a
-                               cross-op float round-trip whose error is magnitude-dependent
-                               and not bit-exact; rejected to keep every adopted rule a
-                               purely structural / bit-identical rewrite (a wrong
-                               simplification is far worse than a missed one).
+                               cross-op float round-trip whose error is magnitude-dependent and not bit-exact; rejected to keep every adopted rule a purely structural / bit-identical rewrite
+                               (a wrong simplification is far worse than a missed one).
 """
 from __future__ import annotations
 
@@ -52,17 +47,15 @@ logger = logging.getLogger(__name__)
 # applying them makes the argument's sign irrelevant (a neg below can be dropped).
 # ``sqrt`` qualifies because the FE impl is ``sqrt(|x|)`` (see feature_engineering.create_unary).
 _SIGN_KILLERS = frozenset({"abs", "sqr", "sqrt"})
-# Operators that PROPAGATE sign-irrelevance to their children (sign-homogeneous in each
-# argument: flipping a child's sign only flips the result's sign, which a sign-killer above
-# discards). ``neg`` is included (it is purely a sign flip). ``signed`` is sign-homogeneous
+# Operators that PROPAGATE sign-irrelevance to their children (sign-homogeneous in each argument: flipping a child's sign only flips the result's sign, which a
+# sign-killer above discards). ``neg`` is included (it is purely a sign flip). ``signed`` is sign-homogeneous
 # in its 1st arg and its 2nd arg is already taken as |b|, so an enclosing sign-killer makes
 # BOTH children's signs irrelevant.
 _SIGN_HOMOGENEOUS = frozenset({"mul", "div", "neg", "signed"})
 # Binary ops that ALREADY return a non-negative magnitude: an enclosing ``abs`` is dead.
 _NONNEG_BINARY = frozenset({"abs_diff", "hypot"})
-# Unary collapses (outer, inner) -> result-op, where the outer op is idempotent over the
-# inner's already-constrained range. ``sqrt(sqrt)`` and ``sqr(sqr)`` are NOT here (genuine
-# repeated application changes the value).
+# Unary collapses (outer, inner) -> result-op, where the outer op is idempotent over the inner's already-constrained range. ``sqrt(sqrt)`` and ``sqr(sqr)`` are
+# NOT here (genuine repeated application changes the value).
 _ABS_LIKE = frozenset({"abs", "sqr", "sqrt"})
 
 
@@ -148,12 +141,10 @@ def _simplify(node, sign_irrelevant: bool):
 def simplified_recipe_names(recipes: Sequence[object]) -> list[str]:
     """Order-preserving simplified DISPLAY names for a recipe list.
 
-    Applies :func:`simplify_fe_name` to each ``recipe.name``, but ONLY adopts the simplified
-    set if it stays exactly as UNIQUE as the originals - otherwise returns the original names
-    unchanged. This all-or-nothing guard prevents a (rare) canonicalisation COLLISION (two
-    recipes differing only by a dead ``neg``/``abs``) from shrinking the column set, which would
-    desync ``transform``'s output width from ``get_feature_names_out``. Both callers run the same
-    deterministic function over the same recipe order, so their names stay identical.
+    Applies :func:`simplify_fe_name` to each ``recipe.name``, but ONLY adopts the simplified set if it stays exactly as UNIQUE as the originals - otherwise returns
+    the original names unchanged. This all-or-nothing guard prevents a (rare) canonicalisation COLLISION (two recipes differing only by a dead ``neg``/``abs``) from
+    shrinking the column set, which would desync ``transform``'s output width from ``get_feature_names_out``. Both callers run the same deterministic function over
+    the same recipe order, so their names stay identical.
     """
     orig = [getattr(r, "name", "") for r in recipes]
     simp = [simplify_fe_name(n) for n in orig]
@@ -165,8 +156,7 @@ def simplified_recipe_names(recipes: Sequence[object]) -> list[str]:
 def simplify_fe_name(name: str) -> str:
     """Return the value-preserving canonical form of an engineered op-NAME.
 
-    Idempotent and safe on plain column names / unparseable strings (returns them unchanged).
-    Never raises - any parse hiccup falls back to the original name.
+    Idempotent and safe on plain column names / unparseable strings (returns them unchanged). Never raises - any parse hiccup falls back to the original name.
     """
     if not name or ("(" not in name):
         return name

@@ -1,8 +1,7 @@
 """
 Tests for mlframe training utilities.
 
-Tests cover save/load model functions, DataFrame conversions,
-and special value processing functions.
+Tests cover save/load model functions, DataFrame conversions, and special value processing functions.
 """
 
 import pytest
@@ -184,11 +183,8 @@ class TestGetPandasViewOfPolarsDF:
         + categories dict), not strings. Benchmarked 2026-04-17: string cast
         adds ~37% to CatBoost fit+predict and OOMs at 450k+ rows.
 
-        Category-set equality (not order) is the contract -- the Arrow
-        split-blocks bridge may surface categories in encounter-order
-        on some polars / pyarrow combos and sorted-order on others; the
-        downstream CatBoost / LightGBM consumers don't care about the
-        dictionary order, only that the dtype is preserved.
+        Category-set equality (not order) is the contract -- the Arrow split-blocks bridge may surface categories in encounter-order on some polars / pyarrow combos and
+        sorted-order on others; the downstream CatBoost / LightGBM consumers don't care about the dictionary order, only that the dtype is preserved.
         """
         pl_df = pl.DataFrame(
             {
@@ -240,11 +236,9 @@ class TestGetPandasViewOfPolarsDF:
     def test_polars_series_input(self):
         """Test conversion of Polars Series - currently not supported.
 
-        get_pandas_view_of_polars_df's isinstance guard used to accept anything and fail later with an
-        unrelated AttributeError deep inside the conversion; the 2026-07-21 audit wave (commit 3f8b58ada)
-        narrowed the guard to raise a clean TypeError up front instead (no caller in the codebase ever
-        passed a bare Series -- see the function's own docstring note), so a Series now fails fast at the
-        guard rather than deep inside.
+        get_pandas_view_of_polars_df's isinstance guard used to accept anything and fail later with an unrelated AttributeError deep inside the conversion; the
+        2026-07-21 audit wave (commit 3f8b58ada) narrowed the guard to raise a clean TypeError up front instead (no caller in the codebase ever passed a bare Series --
+        see the function's own docstring note), so a Series now fails fast at the guard rather than deep inside.
         """
         pl_series = pl.Series("values", [1, 2, 3])
 
@@ -274,17 +268,13 @@ class TestGetPandasViewOfPolarsDF:
 
         assert list(pd_df.columns) == ["z", "a", "m"]
 
-    # --- Categorical edge-case coverage (2026-04-17 dict→pd.Categorical change) ---
-    # These guard the optimization: polars emits dict with uint32 indices, we
-    # rebuild with int32. Properties to verify differ from native pandas
-    # categoricals in subtle ways.
+    # --- Categorical edge-case coverage (2026-04-17 dict→pd.Categorical change) --- These guard the optimization: polars emits dict with uint32 indices, we rebuild
+    # with int32. Properties to verify differ from native pandas categoricals in subtle ways.
 
     def test_categorical_codes_are_integer(self):
-        """Polars uses uint32 dictionary indices; pyarrow refuses them in
-        to_pandas. We rebuild as int32 so conversion succeeds — but pandas
-        then downcasts the codes to int8/int16 based on cardinality. The
-        contract is only that conversion SUCCEEDS and yields a valid
-        pd.Categorical with integer codes, not a specific codes dtype."""
+        """Polars uses uint32 dictionary indices; pyarrow refuses them in to_pandas. We rebuild as int32 so conversion succeeds — but pandas then downcasts the codes to
+        int8/int16 based on cardinality. The contract is only that conversion SUCCEEDS and yields a valid pd.Categorical with integer codes, not a specific codes
+        dtype."""
         pl_df = pl.DataFrame(
             {
                 "c": pl.Series(["a", "b", "c"]).cast(pl.Categorical),
@@ -296,8 +286,7 @@ class TestGetPandasViewOfPolarsDF:
         assert pd_df["c"].tolist() == ["a", "b", "c"]
 
     def test_categorical_with_nulls_becomes_nan(self):
-        """A polars Categorical containing nulls round-trips into a pandas
-        Categorical where nulls are represented by code == -1 (NaN)."""
+        """A polars Categorical containing nulls round-trips into a pandas Categorical where nulls are represented by code == -1 (NaN)."""
         pl_df = pl.DataFrame(
             {
                 "c": pl.Series(["a", None, "b", None, "a"], dtype=pl.Categorical),
@@ -312,9 +301,8 @@ class TestGetPandasViewOfPolarsDF:
         assert sorted(pd_df["c"].cat.categories.tolist()) == ["a", "b"]
 
     def test_categorical_high_cardinality(self):
-        """300 distinct values (above the 255 int8 ceiling, below the int16
-        ceiling). The rebuilt Categorical must still be valid and contain
-        all 300 categories; pandas picks whatever codes dtype fits."""
+        """300 distinct values (above the 255 int8 ceiling, below the int16 ceiling). The rebuilt Categorical must still be valid and contain all 300 categories; pandas
+        picks whatever codes dtype fits."""
         cats = [f"cat_{i % 300}" for i in range(1000)]
         pl_df = pl.DataFrame({"c": pl.Series(cats, dtype=pl.Categorical)})
         pd_df = get_pandas_view_of_polars_df(pl_df)
@@ -347,8 +335,7 @@ class TestGetPandasViewOfPolarsDF:
         assert pd_df["c"].isna().all()
 
     def test_categorical_enum_treated_as_categorical(self):
-        """Polars Enum is also emitted as a pyarrow dictionary and must
-        round-trip into pd.Categorical (same path as pl.Categorical)."""
+        """Polars Enum is also emitted as a pyarrow dictionary and must round-trip into pd.Categorical (same path as pl.Categorical)."""
         enum_dtype = pl.Enum(["low", "mid", "high"])
         pl_df = pl.DataFrame(
             {
@@ -362,9 +349,8 @@ class TestGetPandasViewOfPolarsDF:
         assert list(pd_df["level"].cat.categories) == ["low", "mid", "high"]
 
     def test_categorical_equality_comparison(self):
-        """Downstream filters frequently do df['c'] == 'A' — verify this still
-        works on the rebuilt Categorical, since that is the API we expose to
-        sklearn/CatBoost/LGB consumers."""
+        """Downstream filters frequently do df['c'] == 'A' — verify this still works on the rebuilt Categorical, since that is the API we expose to sklearn/CatBoost/LGB
+        consumers."""
         pl_df = pl.DataFrame(
             {
                 "c": pl.Series(["A", "B", "A", "C"], dtype=pl.Categorical),
@@ -375,8 +361,7 @@ class TestGetPandasViewOfPolarsDF:
         assert mask.tolist() == [True, False, True, False]
 
     def test_categorical_mixed_with_numeric(self):
-        """Mixed frame: the numeric columns are untouched and the categorical
-        is rebuilt. Column count, dtypes, and values all match expectations."""
+        """Mixed frame: the numeric columns are untouched and the categorical is rebuilt. Column count, dtypes, and values all match expectations."""
         pl_df = pl.DataFrame(
             {
                 "num": [1.0, 2.0, 3.0],
@@ -391,9 +376,8 @@ class TestGetPandasViewOfPolarsDF:
         assert pd.api.types.is_integer_dtype(pd_df["int"])
 
     def test_categorical_tolist_matches_native_pandas(self):
-        """Value equivalence: ``.tolist()`` on the polars-derived Categorical
-        produces the same Python list that a native pd.Categorical built from
-        the same data would produce. Guards against subtle encoding differences."""
+        """Value equivalence: ``.tolist()`` on the polars-derived Categorical produces the same Python list that a native pd.Categorical built from the same data would
+        produce. Guards against subtle encoding differences."""
         values = ["a", "b", "a", "c", "b", "a"]
         pl_df = pl.DataFrame({"c": pl.Series(values, dtype=pl.Categorical)})
         pd_df = get_pandas_view_of_polars_df(pl_df)
@@ -402,8 +386,7 @@ class TestGetPandasViewOfPolarsDF:
         assert set(pd_df["c"].cat.categories) == set(native.categories)
 
     def test_categorical_astype_str_roundtrip(self):
-        """Some consumers expect to coerce the column to plain strings.
-        Categorical.astype(str) must give back the original values."""
+        """Some consumers expect to coerce the column to plain strings. Categorical.astype(str) must give back the original values."""
         pl_df = pl.DataFrame(
             {
                 "c": pl.Series(["foo", "bar", "baz"], dtype=pl.Categorical),
@@ -413,8 +396,7 @@ class TestGetPandasViewOfPolarsDF:
         assert pd_df["c"].astype(str).tolist() == ["foo", "bar", "baz"]
 
     def test_categorical_empty_frame(self):
-        """Empty Polars frame with a Categorical column → empty pd.Categorical,
-        zero categories, zero rows. No IndexError, no crash on from_arrays."""
+        """Empty Polars frame with a Categorical column → empty pd.Categorical, zero categories, zero rows. No IndexError, no crash on from_arrays."""
         pl_df = pl.DataFrame(
             {
                 "c": pl.Series([], dtype=pl.Categorical),
@@ -427,11 +409,9 @@ class TestGetPandasViewOfPolarsDF:
     def test_categorical_batched_remap_three_plus_columns(self):
         """>= 3 Categorical columns take the batched single-collect remap path.
 
-        Each column has a DISTINCT value universe, so a bug that mis-assigned
-        one column's uniques to another (or dropped/duplicated a column in the
-        batched ``select(...).implode()``) would surface as wrong categories or
-        wrong values here. Guards the iter470 batching against the per-column
-        loop's semantics."""
+        Each column has a DISTINCT value universe, so a bug that mis-assigned one column's uniques to another (or dropped/duplicated a column in the batched
+        ``select(...).implode()``) would surface as wrong categories or wrong values here. Guards the iter470 batching against the per-column loop's semantics.
+        """
         pl_df = pl.DataFrame(
             {
                 "ca": pl.Series(["a1", "a2", "a1", "a3"], dtype=pl.Categorical),
@@ -452,10 +432,8 @@ class TestGetPandasViewOfPolarsDF:
         assert pd.api.types.is_float_dtype(pd_df["num"])
 
     def test_categorical_batched_remap_matches_per_column_path(self):
-        """The batched (>=3 cols) and per-column (<3 cols) remap paths must
-        produce identical pandas output for the same column. Build a 3-col frame
-        (batched) and a 1-col frame (per-column) sharing column ``c`` and assert
-        the rebuilt Categorical is bit-identical (codes + categories)."""
+        """The batched (>=3 cols) and per-column (<3 cols) remap paths must produce identical pandas output for the same column. Build a 3-col frame (batched) and a 1-col
+        frame (per-column) sharing column ``c`` and assert the rebuilt Categorical is bit-identical (codes + categories)."""
         vals = ["p", "q", "p", "r", "q", "p", "s"]
         batched = get_pandas_view_of_polars_df(
             pl.DataFrame(
@@ -477,9 +455,8 @@ class TestGetPandasViewOfPolarsDF:
         assert list(batched["c"].cat.categories) == list(per_col["c"].cat.categories)
 
     def test_nested_dtype_detected_via_isinstance(self, caplog):
-        """The nested-dtype WARN fires for pl.List / pl.Struct columns (detected
-        by isinstance, not str(dt)), while wide Categorical/Enum columns do NOT
-        trip it -- the isinstance refactor must keep the same detection set."""
+        """The nested-dtype WARN fires for pl.List / pl.Struct columns (detected by isinstance, not str(dt)), while wide Categorical/Enum columns do NOT trip it -- the
+        isinstance refactor must keep the same detection set."""
         import logging
 
         _NESTED_DTYPE_WARN_SEEN.clear()
@@ -516,29 +493,20 @@ class TestGetPandasViewOfPolarsDF:
 
 
 class TestPolarsSliceDictionaryDiffers:
-    """Documents Polars slice-over-Categorical semantics across versions and
-    pins the only contract ``get_pandas_view_of_polars_df`` actually depends
+    """Documents Polars slice-over-Categorical semantics across versions and pins the only contract ``get_pandas_view_of_polars_df`` actually depends
     on: each call rebuilds the pandas Categorical from THAT frame's own Arrow
-    chunk, so a sliced frame's pandas view is correct regardless of whether
-    polars trims the dictionary on slice.
+    chunk, so a sliced frame's pandas view is correct regardless of whether polars trims the dictionary on slice.
 
     History: the shared-dict optimisation attempted on 2026-04-19 assumed a
-    sliced ``pl.Categorical`` keeps the parent's full dictionary; it was
-    abandoned because polars (≤ 1.32, and again ≥ 1.4x — verified on polars
-    1.41.2) trims each slice's dictionary to exactly the values present in
-    that slice, so a shared Arrow-level cache is unsound. polars 1.33.x briefly
-    preserved the parent dictionary on slice; that is version-specific and NOT
-    something the converter relies on. The shared-dict codepath stays gated off
-    (the ``shared_dict_cache`` parameter was never restored — see the
-    2026-04-19 notes in ``get_pandas_view_of_polars_df``).
+    sliced ``pl.Categorical`` keeps the parent's full dictionary; it was abandoned because polars (≤ 1.32, and again ≥ 1.4x — verified on polars 1.41.2) trims each
+    slice's dictionary to exactly the values present in that slice, so a shared Arrow-level cache is unsound. polars 1.33.x briefly preserved the parent dictionary
+    on slice; that is version-specific and NOT something the converter relies on. The shared-dict codepath stays gated off (the ``shared_dict_cache`` parameter was
+    never restored — see the 2026-04-19 notes in ``get_pandas_view_of_polars_df``).
     """
 
     def test_high_cardinality_conversion_perf_budget(self):
-        """Perf-budget regression sensor on a pl.Categorical column with
-        500k unique values over 500k rows — exactly one value per row,
-        stressing the dict-rebuild path. On a 2026-era dev box this
-        completes in ~0.3 s; a 5 s budget is generous enough that a
-        naive ``astype(str)`` regression would blow through it by 10×.
+        """Perf-budget regression sensor on a pl.Categorical column with 500k unique values over 500k rows — exactly one value per row, stressing the dict-rebuild path. On
+        a 2026-era dev box this completes in ~0.3 s; a 5 s budget is generous enough that a naive ``astype(str)`` regression would blow through it by 10×.
         """
         pool = np.array([f"s_{i:06d}" for i in range(500_000)])
         df = pl.DataFrame({"x": pl.Series("x", pool, dtype=pl.Categorical)})
@@ -563,28 +531,19 @@ class TestPolarsSliceDictionaryDiffers:
         assert out.shape == (0, 0)
 
     def test_slice_categorical_dictionary_is_not_shared_across_slices(self):
-        """Regression sensor for the shared-dict gate in
-        ``get_pandas_view_of_polars_df``.
+        """Regression sensor for the shared-dict gate in ``get_pandas_view_of_polars_df``.
 
-        The converter MUST NOT share a single Categorical ``categories`` array
-        across sliced train/val/test calls, because the installed polars
-        (1.41.2, verified) trims each slice's Arrow dictionary to exactly the
-        values present in that slice — so the parent and its slices carry
+        The converter MUST NOT share a single Categorical ``categories`` array across sliced train/val/test calls, because the installed polars (1.41.2, verified) trims
+        each slice's Arrow dictionary to exactly the values present in that slice — so the parent and its slices carry
         *different* dictionaries. The sensor:
 
-          1. Confirms the trim behaviour is still in force (slice dict is a
-             strict subset of the parent dict). If a future polars upgrade
-             preserves the full parent dict on slice again (as 1.33.x did),
-             this branch flips to the equal-length contract instead of red-
-             failing — either way the converter's per-slice rebuild is correct.
-          2. Proves the converter rebuilds each frame's pandas Categorical from
-             that frame's OWN dictionary: the pandas view of a slice round-trips
-             that slice's values exactly, independent of the parent.
+          1. Confirms the trim behaviour is still in force (slice dict is a strict subset of the parent dict). If a future polars upgrade preserves the full parent dict
+             on slice again (as 1.33.x did), this branch flips to the equal-length contract instead of red-failing — either way the converter's per-slice rebuild is correct.
+          2. Proves the converter rebuilds each frame's pandas Categorical from that frame's OWN dictionary: the pandas view of a slice round-trips that slice's values
+             exactly, independent of the parent.
 
-        Renamed from ``test_slice_preserves_parent_categorical_dictionary``
-        (the 2026-04-23 polars-1.33 contract): the shared-dict caching it
-        guarded was never re-enabled, so the binding contract is the per-slice
-        rebuild, not the polars dict-sharing detail.
+        Renamed from ``test_slice_preserves_parent_categorical_dictionary`` (the 2026-04-23 polars-1.33 contract): the shared-dict caching it guarded was never
+        re-enabled, so the binding contract is the per-slice rebuild, not the polars dict-sharing detail.
         """
         rng = np.random.default_rng(0)
         pool = np.array([f"c_{i}" for i in range(200)])
@@ -598,26 +557,22 @@ class TestPolarsSliceDictionaryDiffers:
         head_dict = head.to_arrow().column(0).chunks[0].dictionary
         tail_dict = tail.to_arrow().column(0).chunks[0].dictionary
 
-        # Document whichever slice-dict behaviour the installed polars has.
-        # The shared-dict cache is gated off regardless, so both are fine; the
-        # converter never relies on dict sharing.
+        # Document whichever slice-dict behaviour the installed polars has. The shared-dict cache is gated off regardless, so both are fine; the converter never relies on
+        # dict sharing.
         full_vals = set(full_dict.to_pylist())
         head_vals = set(head_dict.to_pylist())
         tail_vals = set(tail_dict.to_pylist())
         if len(head_dict) != len(full_dict):
-            # Trim behaviour (polars ≤ 1.32 and ≥ 1.4x): each slice carries a
-            # strict subset of the parent palette — shared-dict caching unsound.
+            # Trim behaviour (polars ≤ 1.32 and ≥ 1.4x): each slice carries a strict subset of the parent palette — shared-dict caching unsound.
             assert head_vals <= full_vals and len(head_vals) < len(full_vals)
             assert tail_vals <= full_vals
         else:
-            # Preserve behaviour (polars 1.33.x): slices keep the full parent
-            # palette. The converter still rebuilds per-slice, so this is fine.
+            # Preserve behaviour (polars 1.33.x): slices keep the full parent palette. The converter still rebuilds per-slice, so this is fine.
             assert head_dict.equals(full_dict)
             assert tail_dict.equals(full_dict)
 
-        # The binding contract: each frame's pandas view reflects that frame's
-        # own values exactly — the converter rebuilds from the local dict and
-        # does NOT splice in a shared parent palette.
+        # The binding contract: each frame's pandas view reflects that frame's own values exactly — the converter rebuilds from the local dict and does NOT splice in a
+        # shared parent palette.
         pd_full = get_pandas_view_of_polars_df(src)
         pd_head = get_pandas_view_of_polars_df(head)
         pd_tail = get_pandas_view_of_polars_df(tail)
@@ -1031,11 +986,9 @@ class TestHypothesisSaveLoad:
             max_size=5,
         )
     )
-    # deadline=None: each example writes and reads a real zstd file in a TemporaryDirectory, so the
-    # per-example time is dominated by filesystem I/O and is not a property of the code under test.
-    # Hypothesis's 200ms default tripped at 232ms purely from concurrent load on the box, and the
-    # retry it then performs reported the result as FlakyFailure rather than as the timing artefact it
-    # is. The property being asserted here is round-trip equality, which has no time component.
+    # deadline=None: each example writes and reads a real zstd file in a TemporaryDirectory, so the per-example time is dominated by filesystem I/O and is not a
+    # property of the code under test. Hypothesis's 200ms default tripped at 232ms purely from concurrent load on the box, and the retry it then performs reported the
+    # result as FlakyFailure rather than as the timing artefact it is. The property being asserted here is round-trip equality, which has no time component.
     @settings(max_examples=20, suppress_health_check=[HealthCheck.too_slow], deadline=None)
     def test_roundtrip_preserves_dict(self, model_data):
         """Property: save then load should return identical dict."""

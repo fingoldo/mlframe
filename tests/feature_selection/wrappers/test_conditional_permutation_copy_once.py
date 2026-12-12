@@ -50,10 +50,9 @@ def test_single_working_buffer_reused_across_repeats():
     imp = _conditional_permutation_importance(model, X, y, n_repeats=3, random_state=0)
 
     assert imp.shape == (p,)
-    # score() is called once on the original X (baseline) plus once per (j x repeat) on the
-    # working buffer. Post-fix that working buffer is a SINGLE reused object => exactly 2
-    # distinct ids (baseline X + the one reused X_perm). Pre-fix each repeat allocated a fresh
-    # ``X_arr.copy()`` that lived simultaneously => 1 + n_repeats*p distinct ids.
+    # score() is called once on the original X (baseline) plus once per (j x repeat) on the working buffer. Post-fix that working buffer is a SINGLE reused object =>
+    # exactly 2 distinct ids (baseline X + the one reused X_perm). Pre-fix each repeat allocated a fresh ``X_arr.copy()`` that lived simultaneously => 1 + n_repeats*p
+    # distinct ids.
     distinct = len(set(model.seen_ids))
     assert distinct == 2, f"expected baseline + one reused working buffer (2 ids), saw {distinct}"
     # Guard the regression direction explicitly: more buffers than baseline+1 means per-iteration copy.

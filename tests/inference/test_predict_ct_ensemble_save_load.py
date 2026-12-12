@@ -1,10 +1,9 @@
 """Wave-2 predict-path parity Fix 4: persist + reload cross-target ensemble entries.
 
-``_phase_composite_post.py`` builds ``_CT_ENSEMBLE__<orig>`` entries and stores them at
-``models[target_type][_CT_ENSEMBLE__<orig>] = [SimpleNamespace(model=ensemble, ...)]``. Pre-fix these lived
-ONLY in memory; ``predict_mlframe_models_suite`` deserialises ``.dump`` files from disk and never saw them. The
-fix dumps each entry at finalize time under the same per-(target_type, target_name) directory layout as ordinary
-models, and ``load_mlframe_suite`` picks them up via its recursive glob.
+``_phase_composite_post.py`` builds ``_CT_ENSEMBLE__<orig>`` entries and stores them at ``models[target_type][_CT_ENSEMBLE__<orig>] =
+[SimpleNamespace(model=ensemble, ...)]``. Pre-fix these lived ONLY in memory; ``predict_mlframe_models_suite`` deserialises ``.dump`` files from disk and never
+saw them. The fix dumps each entry at finalize time under the same per-(target_type, target_name) directory layout as ordinary models, and
+``load_mlframe_suite`` picks them up via its recursive glob.
 """
 
 from __future__ import annotations
@@ -16,11 +15,10 @@ from unittest.mock import patch
 import numpy as np
 
 
-# Workaround for a pre-existing Windows-only ``flush of closed file`` crash in mlframe.training.io. The library's
-# ``save_mlframe_model`` writes the zstd stream through ``atomic_write_bytes`` which calls ``f.flush()`` AFTER
-# the inner ``stream_writer`` context-manager closed the underlying file -- raises ``ValueError: flush of closed
-# file`` on the local Windows zstandard build. This bypass writes the file directly (no atomic rename, no extra
-# fsync) which is acceptable in a test context. The underlying io.py is in the LOCKED scope of the directive.
+# Workaround for a pre-existing Windows-only ``flush of closed file`` crash in mlframe.training.io. The library's ``save_mlframe_model`` writes the zstd stream
+# through ``atomic_write_bytes`` which calls ``f.flush()`` AFTER the inner ``stream_writer`` context-manager closed the underlying file -- raises ``ValueError:
+# flush of closed file`` on the local Windows zstandard build. This bypass writes the file directly (no atomic rename, no extra fsync) which is acceptable in a
+# test context. The underlying io.py is in the LOCKED scope of the directive.
 def _save_threads_zero(model, file, zstd_kwargs=None, verbose=0, lean=False, durable=False):
     """Test helper: import dill; import zstandard as zstd; try: with open(file, 'wb') as f: compressor = zstd.ZstdCo...."""
     import dill  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data
@@ -42,9 +40,8 @@ def _save_threads_zero(model, file, zstd_kwargs=None, verbose=0, lean=False, dur
 
 
 def _make_ct_entry():
-    """Tiny picklable cross-target ensemble surrogate using sklearn DummyRegressor (allowlisted by _SafeUnpickler so
-    the load round-trip works). Fitting on a tiny synthetic frame produces a constant predictor; correctness of the
-    persistence helpers is what we test here, not the ensemble math."""
+    """Tiny picklable cross-target ensemble surrogate using sklearn DummyRegressor (allowlisted by _SafeUnpickler so the load round-trip works). Fitting on a tiny
+    synthetic frame produces a constant predictor; correctness of the persistence helpers is what we test here, not the ensemble math."""
     from sklearn.dummy import DummyRegressor
 
     model = DummyRegressor(strategy="constant", constant=7.5)
@@ -99,15 +96,13 @@ def test_persist_ct_ensemble_entries_roundtrips(tmp_path):
     # The slug map should have been stamped so load-time round-trip preserves the literal _CT_ENSEMBLE__ key.
     assert ctx.slug_to_original_target_name.get("_CT_ENSEMBLE__y") == "_CT_ENSEMBLE__y" or "_CT_ENSEMBLE__y" in ctx.slug_to_original_target_name.values()
 
-    # Now reload via the predict loader.
-    # Patch the metadata slug map to include what _persist stamped.
+    # Now reload via the predict loader. Patch the metadata slug map to include what _persist stamped.
     meta_payload["slug_to_original_target_name"] = dict(ctx.slug_to_original_target_name)
     with open(os.path.join(models_path, "metadata.pkl.zst"), "wb") as f:
         f.write(zstandard.ZstdCompressor(level=3, threads=0).compress(pickle.dumps(meta_payload, protocol=5)))
     write_sidecar(os.path.join(models_path, "metadata.pkl.zst"))
 
-    # Through the loader predict actually uses: its generic ``**/*.dump`` scan picks the CT entries up, which is why
-    # the CT-only scanner beside it was dead code.
+    # Through the loader predict actually uses: its generic ``**/*.dump`` scan picks the CT entries up, which is why the CT-only scanner beside it was dead code.
     ct_entries, _loaded_meta = load_mlframe_suite(models_path)
     assert ct_entries, f"load_mlframe_suite returned empty; layout under {models_path}: {os.listdir(models_path)}"
     assert "regression" in ct_entries, f"missing target_type key; got {list(ct_entries.keys())}"
@@ -128,8 +123,7 @@ def test_persist_ct_ensemble_entries_roundtrips(tmp_path):
 
 
 def test_persist_ct_ensemble_entries_no_models_dir_is_noop(tmp_path, monkeypatch):
-    """When ``ctx.data_dir`` / ``ctx.models_dir`` is empty (in-memory only run), the persister must be a no-op
-    rather than create files in CWD or crash."""
+    """When ``ctx.data_dir`` / ``ctx.models_dir`` is empty (in-memory only run), the persister must be a no-op rather than create files in CWD or crash."""
     from mlframe.training.core._phase_finalize import _persist_ct_ensemble_entries
 
     class _CtxStub:

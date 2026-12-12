@@ -87,8 +87,7 @@ def distribute_permutations(npermutations: int, n_workers: int) -> list:
 def _joint_mi_3d_njit(x: np.ndarray, z: np.ndarray, y: np.ndarray, K_x: int, K_z: int, K_y: int) -> float:
     """I((X, Z); Y) via plug-in on the 3-D joint count cube.
 
-    Treats (x_i, z_i) as a flat composite category, then collapses to a
-    2-D (composite, y) joint and computes plug-in MI.
+    Treats (x_i, z_i) as a flat composite category, then collapses to a 2-D (composite, y) joint and computes plug-in MI.
     """
     n = x.shape[0]
     if n <= 0:
@@ -126,18 +125,15 @@ def _edge_bin_codes(val: np.ndarray, n_bins: int, codes_out: np.ndarray) -> int:
     EXACTLY: the FIXED ``n_bins-1`` interior edges ``cp.percentile(X, qs)[1:-1]`` (np.quantile linear
     interpolation at virtual index ``q*(n-1)``) with NO dedup, then ``searchsorted(interior, side='right')``.
 
-    NOTE the deliberate difference from ``_usability_njit_pool._qbin_into`` (the usability-pool binner),
-    which np.unique-DEDUPS the edges and so collapses tied bins to a variable cardinality. The orth/basis
-    family's GPU kernel does NOT dedup - it keeps all n_bins-1 interior edges - so on tied / duplicate
-    values the two conventions assign different codes. This twin follows the GPU (no dedup) so the CPU and
-    GPU batcher backends score the orth family identically on tied columns (verified ~1e-9, the
-    test_fe_edge_mi_parity 'tied' case). Returns ``n_bins`` (the fixed bin count)."""
+    NOTE the deliberate difference from ``_usability_njit_pool._qbin_into`` (the usability-pool binner), which np.unique-DEDUPS the edges and so collapses tied bins
+    to a variable cardinality. The orth/basis family's GPU kernel does NOT dedup - it keeps all n_bins-1 interior edges - so on tied / duplicate values the two
+    conventions assign different codes. This twin follows the GPU (no dedup) so the CPU and GPU batcher backends score the orth family identically on tied columns
+    (verified ~1e-9, the test_fe_edge_mi_parity 'tied' case). Returns ``n_bins`` (the fixed bin count)."""
     n = val.shape[0]
     nq = n_bins + 1
-    # Edges need only the order statistics at the lerp anchors (lo, lo+1) of each of the nq quantile
-    # points - ~2*nq positions, not the whole sorted array. np.partition places EXACTLY those positions
-    # at their sorted values in O(n) (introselect) vs the O(n log n) full sort; part[lo]/part[hi] are then
-    # the identical order statistics np.sort would give, so the edges (and MI) are BIT-IDENTICAL.
+    # Edges need only the order statistics at the lerp anchors (lo, lo+1) of each of the nq quantile points - ~2*nq positions, not the whole sorted array.
+    # np.partition places EXACTLY those positions at their sorted values in O(n) (introselect) vs the O(n log n) full sort; part[lo]/part[hi] are then the identical
+    # order statistics np.sort would give, so the edges (and MI) are BIT-IDENTICAL.
     los = np.empty(nq, dtype=np.int64)
     fracs = np.empty(nq, dtype=np.float64)  # Intentional float64: numba kernel body buffer or scalar (crit helper cannot run inside njit)
     kths = np.empty(2 * nq, dtype=np.int64)
@@ -176,8 +172,7 @@ def _edge_bin_codes(val: np.ndarray, n_bins: int, codes_out: np.ndarray) -> int:
 
 @njit(cache=True, fastmath=True, nogil=True)
 def _plugin_mi_classif_edge_njit(x: np.ndarray, y: np.ndarray, n_bins: int) -> float:
-    """Plain plug-in MI of continuous x (1-D double) with discrete y (1-D int64), EDGE-binning x.
-    Same plug-in estimator (nats) and occupied-cell reduction order as
+    """Plain plug-in MI of continuous x (1-D double) with discrete y (1-D int64), EDGE-binning x. Same plug-in estimator (nats) and occupied-cell reduction order as
     ``_hermite_fe_mi._plugin_mi_classif_njit`` - only the x binning is percentile-edge, not rank."""
     n = x.shape[0]
     if n == 0:
@@ -234,11 +229,9 @@ def plugin_mi_classif_batch_edge_njit(X_cols: np.ndarray, y: np.ndarray, n_bins:
 
 @njit(cache=True, fastmath=True, nogil=True)
 def _plugin_mi_classif_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> float:
-    """Plug-in MI estimator for continuous x (1-D double) and discrete y (1-D int64). Returns MI in nats.
-    ~50x faster than sklearn for n<=10k, single-thread."""
-    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports
-    # this sibling at its bottom, so a top-level ``from .hermite_fe
-    # import ...`` would create a hard cycle the meta-test flags.
+    """Plug-in MI estimator for continuous x (1-D double) and discrete y (1-D int64). Returns MI in nats. ~50x faster than sklearn for n<=10k, single-thread."""
+    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
+    # hard cycle the meta-test flags.
     n = x.shape[0]
     if n == 0:
         return 0.0  # empty column (fully-filtered subsample / empty finite mask): y[0] below would OOB-crash
@@ -283,9 +276,8 @@ def _plugin_mi_classif_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> f
 @njit(cache=True, fastmath=True, nogil=True)
 def _plugin_mi_regression_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> float:
     """Plug-in MI for continuous x (1-D) and continuous y (1-D). Bin both into n_bins equi-frequency bins, then plug-in estimator."""
-    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports
-    # this sibling at its bottom, so a top-level ``from .hermite_fe
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
+    # hard cycle the meta-test flags.
     n = x.shape[0]
     if n == 0:
         return 0.0  # empty column: log(n) and the binning below are undefined on n=0
@@ -322,26 +314,20 @@ def _plugin_mi_regression_njit(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -
 def _quantile_bin_sorted_njit(x: np.ndarray, n_bins: int) -> np.ndarray:
     """Quantile-bin a 1-D continuous array into n_bins equi-frequency bins. Returns int32 bin indices in [0, n_bins).
 
-    bench-attempt-rejected: kth-order-statistic edges via numba np.partition + searchsorted (the CPU analogue
-    of the GPU radix-edge binner) measured 2.6x SLOWER than this argsort form (99401: 17.8ms vs 46.5ms) -
-    numba's np.partition re-copies the array per edge, and no multi-kth variant exists. argsort stays optimal
+    bench-attempt-rejected: kth-order-statistic edges via numba np.partition + searchsorted (the CPU analogue of the GPU radix-edge binner) measured 2.6x SLOWER
+    than this argsort form (99401: 17.8ms vs 46.5ms) - numba's np.partition re-copies the array per edge, and no multi-kth variant exists. argsort stays optimal
     (third measured rejection at this site; see also the two in _plugin_mi_classif_batch_njit).
 
-    ``kind="mergesort"`` (2026-07-16, cProfile/cross-backend-parity investigation): numba's default argsort
-    (quicksort family) is NOT stable, so on tie-heavy columns (e.g. an integer combiner with many exact
-    duplicate values) its tie order is an unspecified implementation detail - and it does NOT match cupy's
-    ``cp.argsort`` (verified stable, matches ``np.argsort(..., kind="stable")`` bit-for-bit). Every GPU rank-
-    binning path in this codebase (``_gpu_resident_rank_bin.rank_bin_codes_batch_gpu_resident`` et al.) is
-    documented as "byte-identical to this CPU njit rank binner" - a contract that silently broke on tied
-    data (found via test_sf2_combiner_baseline_and_residue_mi_byte_identical: ~6%% MI divergence on a
-    -999..999 integer combiner, n=50000, traced to exactly this tie-order mismatch). Mergesort is numba's
-    stable-sort kind (verified bit-identical to ``np.argsort(kind="stable")``, which cupy's argsort already
-    matches), so this is the ROOT fix, not a narrower patch on one caller - every GPU-vs-CPU rank-binning
-    byte-identity claim in the codebase now actually holds instead of only holding on tie-free data.
-    Measured cost: 0.93x-1.22x vs the old (arbitrary-tie-order) quicksort default across n in
-    {5k,20k,99k,500k} on continuous AND tie-heavy synthetic columns - within noise to a modest ~20%% on this
-    one sort step, accepted for a correctness fix (this function was never a documented-arbitrary-tie-order
-    contract; nothing should have depended on quicksort's specific, unspecified tie behaviour)."""
+    ``kind="mergesort"`` (2026-07-16, cProfile/cross-backend-parity investigation): numba's default argsort (quicksort family) is NOT stable, so on tie-heavy
+    columns (e.g. an integer combiner with many exact duplicate values) its tie order is an unspecified implementation detail - and it does NOT match cupy's
+    ``cp.argsort`` (verified stable, matches ``np.argsort(..., kind="stable")`` bit-for-bit). Every GPU rank-binning path in this codebase
+    (``_gpu_resident_rank_bin.rank_bin_codes_batch_gpu_resident`` et al.) is documented as "byte-identical to this CPU njit rank binner" - a contract that silently
+    broke on tied data (found via test_sf2_combiner_baseline_and_residue_mi_byte_identical: ~6%% MI divergence on a -999..999 integer combiner, n=50000, traced to
+    exactly this tie-order mismatch). Mergesort is numba's stable-sort kind (verified bit-identical to ``np.argsort(kind="stable")``, which cupy's argsort already
+    matches), so this is the ROOT fix, not a narrower patch on one caller - every GPU-vs-CPU rank-binning byte-identity claim in the codebase now actually holds
+    instead of only holding on tie-free data. Measured cost: 0.93x-1.22x vs the old (arbitrary-tie-order) quicksort default across n in {5k,20k,99k,500k} on
+    continuous AND tie-heavy synthetic columns - within noise to a modest ~20%% on this one sort step, accepted for a correctness fix (this function was never a
+    documented-arbitrary-tie-order contract; nothing should have depended on quicksort's specific, unspecified tie behaviour)."""
     n = x.shape[0]
     # NaN is keyed as +inf so it sorts last, as in numpy and cupy; the stable sort keeps NaN rows in row order.
     sort_idx = np.argsort(np.where(np.isnan(x), np.inf, x), kind="mergesort")
@@ -374,7 +360,8 @@ def _quantile_bin_njit(x: np.ndarray, n_bins: int) -> np.ndarray:
 
     Same result as :func:`_quantile_bin_sorted_njit` (the stable-argsort reference, kept below) without sorting: the values that open each bin are found with one multi-select, and a row's bin is the number of
     those opening values at or below it. A run of equal values that reaches across a boundary (checked on the selected values: the last value of a bin is not below the first of the next) is placed the way the stable sort places it, after the smaller values and in row order; a column with NaN or too few rows for the bins takes the sorted reference, so the output is identical in every case.
-    bench-attempt-rejected (earlier, a different design): one ``np.partition`` per edge re-copied the array per edge and was 2.6x slower than the argsort form; a single multi-select on one copy is what is used here."""
+    bench-attempt-rejected (earlier, a different design): one ``np.partition`` per edge re-copied the array per edge and was 2.6x slower than the argsort form; a single multi-select on one copy is what is used here.
+    """
     n = x.shape[0]
     if n < 8 * n_bins or n_bins < 2:
         return _quantile_bin_sorted_njit(x, n_bins)  # type: ignore[no-any-return]  # a numba dispatcher call is untyped for mypy
@@ -427,28 +414,19 @@ def _jmim_additional_knowledge(X, Z, y, factors_data, factors_nbins, dtype, nexi
     The aggregator branch of ``evaluate_gain``, split out as its own njit function; the cache arguments may be None (a direct caller without the
     cache wired), which numba narrows below exactly as it did inside ``evaluate_gain``.
     """
-    # Build the joint variable index multiset {X, Z} for JMIM's
-    # I({X, Z}; Y). np.concatenate is supported in @njit but the
-    # numba type-inferencer can fail to unify dtypes when X and Z
-    # come from different upstream call paths; coerce both sides
-    # to int64 explicitly so the unification is bit-identical to
-    # mi()'s internal x = np.asarray(x, dtype=np.int64) cast.
+    # Build the joint variable index multiset {X, Z} for JMIM's I({X, Z}; Y). np.concatenate is supported in @njit but the numba type-inferencer can fail to unify
+    # dtypes when X and Z come from different upstream call paths; coerce both sides to int64 explicitly so the unification is bit-identical to mi()'s internal x =
+    # np.asarray(x, dtype=np.int64) cast.
     _x_int = np.asarray(X, dtype=np.int64)
     _z_int = np.asarray(Z, dtype=np.int64)
     xz_combined = np.unique(np.concatenate((_x_int, _z_int)))
-    # JMIM joint-MI cache. The multiset {X} u Z recurs
-    # across greedy rounds (and across (X, Z) swaps within a round),
-    # so memoise the raw mi({X,Z}; y) keyed on arr2str(xz_combined).
-    # Stored RAW; nexisting exponent applied below at read time, as
-    # the plain-CMI branch does. ``y`` is fixed per fit -> not in key.
-    # Independent of the cond-MI cache so JMIM and CMI values never
+    # JMIM joint-MI cache. The multiset {X} u Z recurs across greedy rounds (and across (X, Z) swaps within a round), so memoise the raw mi({X,Z}; y) keyed on
+    # arr2str(xz_combined). Stored RAW; nexisting exponent applied below at read time, as the plain-CMI branch does. ``y`` is fixed per fit -> not in key. Independent
+    # of the cond-MI cache so JMIM and CMI values never
     # collide under the same arr2str(X)+"|"+arr2str(Z) key.
-    # ``cached_jmim_MIs`` / ``jmim_hit_counter`` may be None when a
-    # direct caller invokes evaluate_gain without the cache wired
-    # (e.g. focused unit tests). Guard with ``is not None`` - numba
-    # narrows the Optional so the typed-dict ``in``/index ops only
-    # type-check on the non-None branch; the uncached fallback just
-    # recomputes mi() every time (pre-cache behaviour).
+    # ``cached_jmim_MIs`` / ``jmim_hit_counter`` may be None when a direct caller invokes evaluate_gain without the cache wired (e.g. focused unit tests). Guard with
+    # ``is not None`` - numba narrows the Optional so the typed-dict ``in``/index ops only type-check on the non-None branch; the uncached fallback just recomputes
+    # mi() every time (pre-cache behaviour).
     _jmim_key = arr2str(xz_combined)
     if (not confidence_mode) and (cached_jmim_MIs is not None) and (_jmim_key in cached_jmim_MIs):
         additional_knowledge = cached_jmim_MIs[_jmim_key]
@@ -484,30 +462,16 @@ def _fleuret_additional_knowledge(
     key_found = False
     if not confidence_mode:
         #
-        # ``arr2str`` already uses ``_`` as its element
-        # separator, so the prior boundary ``"_"`` between
-        # ``arr2str(X)`` and ``arr2str(Z)`` aliased every
-        # partition of the multiset ``X u Z``. Confirmed:
-        # X=[1,2] Z=[3,4], X=[1] Z=[2,3,4], X=[1,2,3] Z=[4]
-        # all produced ``"1_2_3_4"`` -> wrong-answer cache
-        # hits, silent. Affects every config with
-        # ``max_veteranes_interactions_order >= 2`` or
-        # engineered multi-element X/Z, biasing
+        # ``arr2str`` already uses ``_`` as its element separator, so the prior boundary ``"_"`` between ``arr2str(X)`` and ``arr2str(Z)`` aliased every partition of the
+        # multiset ``X u Z``. Confirmed:
+        # X=[1,2] Z=[3,4], X=[1] Z=[2,3,4], X=[1,2,3] Z=[4] all produced ``"1_2_3_4"`` -> wrong-answer cache hits, silent. Affects every config with
+        # ``max_veteranes_interactions_order >= 2`` or engineered multi-element X/Z, biasing
         # conditional-MI scoring. Switching to ``"|"``
-        # (a character ``arr2str`` cannot emit) makes the
-        # boundary unambiguous.
+        # (a character ``arr2str`` cannot emit) makes the boundary unambiguous.
         #
-        # cache the RAW (pre-exponent) conditional MI
-        # and apply ``** (nexisting + 1)`` at every
-        # read site. Pre-fix the cache stored the
-        # already-exponentiated value but the key
-        # omitted ``nexisting``, so a subsequent
-        # ``(X, Z)`` lookup with a different
-        # ``nexisting`` returned the WRONG exponent
-        # (and silently biased the Fleuret/CMIM
-        # redundancy score). Caching the raw value
-        # lets all nexisting tiers share the
-        # underlying CMI compute.
+        # cache the RAW (pre-exponent) conditional MI and apply ``** (nexisting + 1)`` at every read site. Pre-fix the cache stored the already-exponentiated value but
+        # the key omitted ``nexisting``, so a subsequent ``(X, Z)`` lookup with a different ``nexisting`` returned the WRONG exponent (and silently biased the
+        # Fleuret/CMIM redundancy score). Caching the raw value lets all nexisting tiers share the underlying CMI compute.
         key = arr2str(X) + "|" + arr2str(Z)
         if key in cached_cond_MIs:  # caller always supplies a dict on the non-JMIM path (see docstring)
             additional_knowledge = cached_cond_MIs[key]
@@ -518,24 +482,14 @@ def _fleuret_additional_knowledge(
 
     if not key_found:
 
-        # JMIM aggregator (Bennasar 2015).
-        # When the thread-local JMIM toggle is on, replace
+        # JMIM aggregator (Bennasar 2015). When the thread-local JMIM toggle is on, replace
         # Fleuret's conditional MI ``I(X; Y | Z)`` with the
-        # joint MI ``I({X, Z}; Y)``. Both feed the same
-        # outer ``min_k`` aggregator. JMIM preserves the
-        # synergistic information that CMIM rejects on
-        # multi-collinear groups (Brown 2012 / Bennasar 2015
-        # framework). Caching skipped on the JMIM branch
-        # because the joint-MI computation has its own
-        # per-pair entropy cost; future sprint may add a
-        # joint-MI cache keyed on the multiset {X, Z, Y}.
-        # SU branch bypasses entropy caches because the SU denominator
-        # is path-dependent and re-using cached unconditional CMI numbers would
-        # silently desync the normalization. Cheap (no caching) is correct here;
-        # legacy raw-CMI path keeps cache wired in. ``use_su`` AND ``use_jmim``
-        # are threaded from the Python-level caller (evaluate_candidate ->
-        # evaluate_gain) - the njit kernel cannot read the Python thread-locals
-        # at runtime (IMPORT_NAME / dynamic Python call are unsupported in @njit).
+        # joint MI ``I({X, Z}; Y)``. Both feed the same outer ``min_k`` aggregator. JMIM preserves the synergistic information that CMIM rejects on multi-collinear groups
+        # (Brown 2012 / Bennasar 2015 framework). Caching skipped on the JMIM branch because the joint-MI computation has its own per-pair entropy cost; future sprint may
+        # add a joint-MI cache keyed on the multiset {X, Z, Y}. SU branch bypasses entropy caches because the SU denominator is path-dependent and re-using cached
+        # unconditional CMI numbers would silently desync the normalization. Cheap (no caching) is correct here; legacy raw-CMI path keeps cache wired in. ``use_su`` AND
+        # ``use_jmim`` are threaded from the Python-level caller (evaluate_candidate -> evaluate_gain) - the njit kernel cannot read the Python thread-locals at runtime
+        # (IMPORT_NAME / dynamic Python call are unsupported in @njit).
         if use_jmim:
             additional_knowledge = _jmim_additional_knowledge(
                 X, Z, y, factors_data, factors_nbins, dtype, nexisting, confidence_mode, cached_jmim_MIs, jmim_hit_counter, jmim_discount_only,
@@ -561,20 +515,11 @@ def _fleuret_additional_knowledge(
             )
 
         #
-        # write the RAW additional_knowledge to the
-        # cache BEFORE applying the nexisting
-        # exponent. Apply the exponent only to the
-        # local ``additional_knowledge`` after the
-        # write. This makes the cache nexisting-
-        # independent and lets all callers share
-        # the underlying CMI compute.
-        # JMIM manages its OWN cache + exponent above
-        # (cached_jmim_MIs, keyed on the {X} u Z multiset). Skip the
-        # shared cond-MI write/exponent here so JMIM values are neither
-        # stored under the CMI key nor double-exponentiated. The SU
-        # branch is uncached by design; the plain-CMI branch keeps the
-        # legacy write/exponent. ``key`` is undefined when use_jmim, so
-        # this guard also avoids a NameError under JMIM.
+        # write the RAW additional_knowledge to the cache BEFORE applying the nexisting exponent. Apply the exponent only to the local ``additional_knowledge`` after the
+        # write. This makes the cache nexisting-independent and lets all callers share the underlying CMI compute. JMIM manages its OWN cache + exponent above
+        # (cached_jmim_MIs, keyed on the {X} u Z multiset). Skip the shared cond-MI write/exponent here so JMIM values are neither stored under the CMI key nor
+        # double-exponentiated. The SU branch is uncached by design; the plain-CMI branch keeps the legacy write/exponent. ``key`` is undefined when use_jmim, so this
+        # guard also avoids a NameError under JMIM.
         if not use_jmim:
             if not confidence_mode:
                 cached_cond_MIs[key] = additional_knowledge  # caller always supplies a dict on the non-JMIM path
@@ -614,16 +559,12 @@ def evaluate_gain(
 
     k = 0
     for interactions_order in range(max_veteranes_interactions_order):
-        # calls the njit-compiled core directly rather than pyutilz's plain-Python validating wrapper
-        # (generate_combinations_recursive_njit): a bare Python function with a `raise` cannot be called
-        # from this @njit context in nopython mode - numba reports "Untyped global name" on any cold
-        # compile (a warm on-disk cache from before pyutilz's wrapper regressed to plain Python can mask
-        # this). r = interactions_order + 1 is always >= 1 here, so the wrapper's r<0 validation is moot.
-        # .astype(np.int32), not np.array(selected_vars, dtype=np.int32): now that every caller passes
-        # a real ndarray (see the call site's own comment on why the reflected-list-typed np.array()
-        # call this replaced existed at all), nopython mode's np.array() no longer accepts an ndarray
-        # input ("not allowed in a homogeneous sequence") -- .astype() is the correct nopython-mode
-        # array-to-array dtype cast and works for both an int64 and an already-int32 input.
+        # calls the njit-compiled core directly rather than pyutilz's plain-Python validating wrapper (generate_combinations_recursive_njit): a bare Python function with
+        # a `raise` cannot be called from this @njit context in nopython mode - numba reports "Untyped global name" on any cold compile (a warm on-disk cache from before
+        # pyutilz's wrapper regressed to plain Python can mask this). r = interactions_order + 1 is always >= 1 here, so the wrapper's r<0 validation is moot.
+        # .astype(np.int32), not np.array(selected_vars, dtype=np.int32): now that every caller passes a real ndarray (see the call site's own comment on why the
+        # reflected-list-typed np.array() call this replaced existed at all), nopython mode's np.array() no longer accepts an ndarray input ("not allowed in a homogeneous
+        # sequence") -- .astype() is the correct nopython-mode array-to-array dtype cast and works for both an int64 and an already-int32 input.
         combs = _generate_combinations_recursive_njit_core(selected_vars.astype(np.int32), interactions_order + 1)[::-1]
 
         for Z in combs:
@@ -637,17 +578,12 @@ def evaluate_gain(
                 else:
                     # Gated on mrmr_redundancy_algo, not mrmr_relevance_algo: the conditional-MI machinery
                     # below is the REDUNDANCY mechanism (I(X;Y|Z) checked against every already-selected Z),
-                    # independent of how relevance itself was scored (direct_gain, computed by the caller
-                    # before entering evaluate_gain at all). Gating on mrmr_relevance_algo instead left
-                    # `additional_knowledge` completely unset -- UnboundLocalError -- for the entirely valid
-                    # mrmr_relevance_algo="pld" + mrmr_redundancy_algo="fleuret" (the redundancy default)
-                    # combination, since neither branch of the original condition ever ran for it. The `or
-                    # mrmr_relevance_algo == "fleuret"` disjunct preserves every previously-reachable
-                    # combination byte-for-byte (relevance="fleuret" always entered this branch before,
-                    # regardless of redundancy_algo, so it still does). mrmr_redundancy_algo in
-                    # {"pld_max", "pld_mean"} is a separate, still-unimplemented gap (see
-                    # _screen_predictors.py's docstring) -- not addressed here, and not newly broken by this
-                    # fix (that combination never worked either way).
+                    # independent of how relevance itself was scored (direct_gain, computed by the caller before entering evaluate_gain at all). Gating on mrmr_relevance_algo instead
+                    # left `additional_knowledge` completely unset -- UnboundLocalError -- for the entirely valid mrmr_relevance_algo="pld" + mrmr_redundancy_algo="fleuret" (the
+                    # redundancy default) combination, since neither branch of the original condition ever ran for it. The `or mrmr_relevance_algo == "fleuret"` disjunct preserves
+                    # every previously-reachable combination byte-for-byte (relevance="fleuret" always entered this branch before, regardless of redundancy_algo, so it still does).
+                    # mrmr_redundancy_algo in {"pld_max", "pld_mean"} is a separate, still-unimplemented gap (see _screen_predictors.py's docstring) -- not addressed here, and not
+                    # newly broken by this fix (that combination never worked either way).
                     if mrmr_redundancy_algo == "fleuret" or mrmr_relevance_algo == "fleuret":
                         # additional_knowledge = I(X; Y | Z) = H(X, Z) + H(Y, Z) - H(Z) - H(X, Y, Z); I(X, Z) = entropy_x + entropy_z - entropy_xz.
                         additional_knowledge = _fleuret_additional_knowledge(
@@ -687,9 +623,8 @@ def evaluate_gain(
     return stopped_early, current_gain, k - 1, sink_reasons
 
 
-# Typed uint64 zero used as the default ``base_seed`` for the njit permutation kernels. Built once as a
-# module-level singleton so the argument default keeps its exact ``np.uint64`` dtype (the kernels do
-# ``state >> np.uint64(..)`` arithmetic) without a function call in the signature default.
+# Typed uint64 zero used as the default ``base_seed`` for the njit permutation kernels. Built once as a module-level singleton so the argument default keeps its
+# exact ``np.uint64`` dtype (the kernels do ``state >> np.uint64(..)`` arithmetic) without a function call in the signature default.
 _DEFAULT_BASE_SEED = np.uint64(0)
 
 
@@ -772,13 +707,10 @@ def get_fleuret_criteria_confidence(
     nfailed = 0
     _i = 0
     _lcg_state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
-    # np.array(...), not the raw list: evaluate_gain is @njit and a plain Python list slipping
-    # through gets numba's "reflected list" typing, which breaks on any ndarray-only method the
-    # kernel calls (e.g. `.astype()`) -- see the identical conversion + rationale at evaluate_gain's
-    # other call site in evaluation.py. Hoisted out of the permutation loop below (``selected_vars``
-    # never changes across permutations) as well as out of the call's kwargs (rather than an inline
-    # ternary there) because this function is itself @njit -- numba's bytecode interpreter rejects
-    # a conditional expression inlined into a many-kwarg CALL_FUNCTION_EX call.
+    # np.array(...), not the raw list: evaluate_gain is @njit and a plain Python list slipping through gets numba's "reflected list" typing, which breaks on any
+    # ndarray-only method the kernel calls (e.g. `.astype()`) -- see the identical conversion + rationale at evaluate_gain's other call site in evaluation.py. Hoisted
+    # out of the permutation loop below (``selected_vars`` never changes across permutations) as well as out of the call's kwargs (rather than an inline ternary
+    # there) because this function is itself @njit -- numba's bytecode interpreter rejects a conditional expression inlined into a many-kwarg CALL_FUNCTION_EX call.
     if len(selected_vars) > 0:
         selected_vars_arr = np.array(selected_vars, dtype=np.int64)
     else:

@@ -1,9 +1,8 @@
 """A term ICE cannot compute must score the WORST value, never the best.
 
-ICE is lower-is-better. A NaN loss term (one iteration emitting a probability slightly above 1.0 makes Brier NaN) used
-to be substituted with 0.0, which is the best possible contribution, so the broken iteration beat its healthy
-neighbours and won early stopping. The skip sentinel of ``ICE.evaluate`` had the same shape: a skipped EVAL set scored
-0 on every iteration and froze selection at iteration 1. CatBoost rejects a non-finite custom metric value ("JSON
+ICE is lower-is-better. A NaN loss term (one iteration emitting a probability slightly above 1.0 makes Brier NaN) used to be substituted with 0.0, which is the
+best possible contribution, so the broken iteration beat its healthy neighbours and won early stopping. The skip sentinel of ``ICE.evaluate`` had the same
+shape: a skipped EVAL set scored 0 on every iteration and froze selection at iteration 1. CatBoost rejects a non-finite custom metric value ("JSON
 writer: invalid float value"), so the worst value has to be finite.
 """
 

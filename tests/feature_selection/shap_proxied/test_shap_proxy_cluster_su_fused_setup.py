@@ -1,16 +1,11 @@
 """Fused SU clustering setup regression locks (iter71).
 
-iter71 folded ``_column_marginal`` (per-column Python ``bincount``+normalize) and
-``_pack_bins_for_kernel``'s per-column entropy Python loop into a single
-``@njit(parallel=True)`` sweep (``_compute_marginals_packed``) driven by a Python
-wrapper ``_setup_su_kernel_inputs``. Locks:
+iter71 folded ``_column_marginal`` (per-column Python ``bincount``+normalize) and ``_pack_bins_for_kernel``'s per-column entropy Python loop into a single
+``@njit(parallel=True)`` sweep (``_compute_marginals_packed``) driven by a Python wrapper ``_setup_su_kernel_inputs``. Locks:
 
-1. Fused builder produces marginals + entropies + constant_mask byte-equivalent
-   to the prior two-pass path on a randomized fixture.
-2. Cluster labels from the parallel kernel are unchanged vs the serial Python
-   loop (parity contract preserved).
-3. At ``n_features >= 1500`` the fused-setup path is at least 15% faster than a
-   ref implementation that runs the prior two-pass setup.
+1. Fused builder produces marginals + entropies + constant_mask byte-equivalent to the prior two-pass path on a randomized fixture.
+2. Cluster labels from the parallel kernel are unchanged vs the serial Python loop (parity contract preserved).
+3. At ``n_features >= 1500`` the fused-setup path is at least 15% faster than a ref implementation that runs the prior two-pass setup.
 """
 
 from __future__ import annotations
@@ -102,8 +97,7 @@ def test_fused_setup_with_nbins_hints():
     # f2: only bin 0 realized, hint=2 -> nb=2; constant_mask should be True
     assert nbins[2] == 2, f"f2 nb should be 2 (hint), got {nbins[2]}"
 
-    # Padded bin slots have probability 0 (no samples) - constancy check sees
-    # only the realized bin counts.
+    # Padded bin slots have probability 0 (no samples) - constancy check sees only the realized bin counts.
     assert not const[0], "f0 has two distinct bins -> not constant"
     assert not const[1], "f1 has three distinct bins -> not constant"
     assert const[2], "f2 is constant (all zeros)"
@@ -139,8 +133,7 @@ def test_fused_setup_parity_with_kernel():
 def test_fused_setup_matches_two_pass_reference_at_width_1500():
     """At width=1500 the fused setup path yields the same packed buffers as the two-pass reference.
 
-    Compares ONLY the setup phase (calls _setup_su_kernel_inputs vs the chain
-    _column_marginal + _pack_bins_for_kernel), element for element.
+    Compares ONLY the setup phase (calls _setup_su_kernel_inputs vs the chain _column_marginal + _pack_bins_for_kernel), element for element.
     """
     width = 1500
     n_samples = 1500

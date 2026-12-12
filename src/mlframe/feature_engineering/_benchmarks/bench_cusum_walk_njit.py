@@ -1,10 +1,8 @@
 """Bench: cusum_features Page-Hinkley walk -- pure-Python scalar loop vs numba njit.
 
 Target: stationarity.cusum_features._walk inner loop (branch-dependent CUSUM
-state with resets). A genuinely serial recurrence over the full series; the
-pure-Python loop pays Python-frame overhead per element. The njit kernel
-performs the IDENTICAL float64 arithmetic in the IDENTICAL order (same
-nanmean-as-sum/count, same max/min/threshold branches) so it is bit-identical.
+state with resets). A genuinely serial recurrence over the full series; the pure-Python loop pays Python-frame overhead per element. The njit kernel performs
+the IDENTICAL float64 arithmetic in the IDENTICAL order (same nanmean-as-sum/count, same max/min/threshold branches) so it is bit-identical.
 
 Run:
     python -m mlframe.feature_engineering._benchmarks.bench_cusum_walk_njit

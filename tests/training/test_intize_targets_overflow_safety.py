@@ -1,11 +1,9 @@
 """Sensor tests for intize_targets overflow promotion.
 
-Pre-fix bug (2026-05-20 silent-coercion audit): targets[name].astype(np.int8) silently
-wrapped multiclass labels >127 on pandas (e.g. label 200 -> -56). Polars Series.cast(pl.Int8)
-raised InvalidOperationError -- asymmetric trap.
+Pre-fix bug (2026-05-20 silent-coercion audit): targets[name].astype(np.int8) silently wrapped multiclass labels >127 on pandas (e.g. label 200 -> -56). Polars
+Series.cast(pl.Int8) raised InvalidOperationError -- asymmetric trap.
 
-Post-fix: intize_targets promotes int8 -> int16 -> int32 -> int64 based on the actual value
-range. All paths share one promotion table via _safe_int_cast_numpy.
+Post-fix: intize_targets promotes int8 -> int16 -> int32 -> int64 based on the actual value range. All paths share one promotion table via _safe_int_cast_numpy.
 """
 
 from __future__ import annotations

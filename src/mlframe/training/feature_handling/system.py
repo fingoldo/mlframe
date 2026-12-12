@@ -42,11 +42,9 @@ _CGROUP_V1_UNLIMITED_SENTINEL = 9223372036854771712  # 2^63 page-aligned
 
 
 def _read_cgroup_memory_limit_bytes() -> Optional[int]:
-    """Return the cgroup memory limit in bytes, or ``None`` if not in
-    a cgroup or limit is unset.
+    """Return the cgroup memory limit in bytes, or ``None`` if not in a cgroup or limit is unset.
 
-    Handles both cgroup v2 (``memory.max`` contains literal ``"max"``
-    when unlimited) and cgroup v1 (a 9.2e18 sentinel when unlimited).
+    Handles both cgroup v2 (``memory.max`` contains literal ``"max"`` when unlimited) and cgroup v1 (a 9.2e18 sentinel when unlimited).
     """
     if sys.platform != "linux":
         return None
@@ -76,18 +74,14 @@ def _read_cgroup_memory_limit_bytes() -> Optional[int]:
 
 
 def detect_memory_limit_bytes() -> int:
-    """Return the effective memory limit in bytes, honouring cgroup
-    constraints inside containers.
+    """Return the effective memory limit in bytes, honouring cgroup constraints inside containers.
 
     Resolution order:
-      1. ``MLFRAME_MEMORY_BUDGET_GB`` env override (explicit operator
-         intent always wins);
-      2. ``min(psutil.virtual_memory().total, cgroup_limit)`` when in
-         a container with a memory limit set;
+      1. ``MLFRAME_MEMORY_BUDGET_GB`` env override (explicit operator intent always wins);
+      2. ``min(psutil.virtual_memory().total, cgroup_limit)`` when in a container with a memory limit set;
       3. ``psutil.virtual_memory().total`` otherwise.
 
-    Falls back gracefully to ``psutil`` on any read error so a weird
-    cgroup layout never crashes FHC construction.
+    Falls back gracefully to ``psutil`` on any read error so a weird cgroup layout never crashes FHC construction.
     """
     env = os.environ.get("MLFRAME_MEMORY_BUDGET_GB")
     if env:
@@ -122,11 +116,8 @@ def detect_memory_limit_bytes() -> int:
 class CudaErrorClass(str, Enum):
     """How to react to a CUDA exception.
 
-    ``OUT_OF_MEMORY`` -- retryable; halve batch size and try again.
-    ``CONTEXT_LOST`` -- driver crash or unknown CUDA error; the CUDA
-    context in this process is unrecoverable, abort and ask the user
-    to restart Python (no clean recovery exists).
-    ``OTHER`` -- anything we don't have a recipe for; treat conservatively
+    ``OUT_OF_MEMORY`` -- retryable; halve batch size and try again. ``CONTEXT_LOST`` -- driver crash or unknown CUDA error; the CUDA context in this process is
+    unrecoverable, abort and ask the user to restart Python (no clean recovery exists). ``OTHER`` -- anything we don't have a recipe for; treat conservatively
     (don't retry, surface as is).
     """
 
@@ -139,15 +130,11 @@ def classify_cuda_error(exc: BaseException) -> CudaErrorClass:
     """Classify a CUDA-flavoured exception into one of the three buckets.
 
     The discriminator runs in two stages:
-      1. ``isinstance`` check against ``torch.cuda.OutOfMemoryError``
-         when torch is present (most reliable signal).
-      2. Substring sniff on ``str(exc)`` for ``"out of memory"``
-         (covers the case where torch isn't imported or upstream
-         renamed the exception class).
+      1. ``isinstance`` check against ``torch.cuda.OutOfMemoryError`` when torch is present (most reliable signal).
+      2. Substring sniff on ``str(exc)`` for ``"out of memory"`` (covers the case where torch isn't imported or upstream renamed the exception class).
 
-    Generic CUDA errors with ``"unknown error"`` / ``"context"`` /
-    ``"misaligned"`` substrings → ``CONTEXT_LOST`` (caller should
-    abort, not retry). Anything else → ``OTHER``.
+    Generic CUDA errors with ``"unknown error"`` / ``"context"`` / ``"misaligned"`` substrings → ``CONTEXT_LOST`` (caller should abort, not retry). Anything else →
+    ``OTHER``.
     """
     msg = str(exc).lower()
 
@@ -174,9 +161,7 @@ def classify_cuda_error(exc: BaseException) -> CudaErrorClass:
         return CudaErrorClass.CONTEXT_LOST
 
     if "cuda error" in msg:
-        # Unknown flavor of CUDA error -- treat as context-lost rather
-        # than retrying. Better to surface a clear "restart Python"
-        # message than to spin forever.
+        # Unknown flavor of CUDA error -- treat as context-lost rather than retrying. Better to surface a clear "restart Python" message than to spin forever.
         return CudaErrorClass.CONTEXT_LOST
 
     return CudaErrorClass.OTHER
@@ -190,9 +175,8 @@ _LONG_PATH_PREFIX = "\\\\?\\"
 
 
 def long_path_safe(path: str) -> str:
-    """On Windows, prepend the ``\\?\\`` UNC marker to bypass the
-    260-char ``MAX_PATH`` ceiling so deep cache directories don't
-    blow up at ``os.replace`` time. No-op on POSIX.
+    """On Windows, prepend the ``\\?\\`` UNC marker to bypass the 260-char ``MAX_PATH`` ceiling so deep cache directories don't blow up at ``os.replace`` time. No-op
+    on POSIX.
 
     Idempotent: re-applying to an already-prefixed path returns it
     unchanged.

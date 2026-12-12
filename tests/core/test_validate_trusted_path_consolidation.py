@@ -1,11 +1,9 @@
-"""X_SECURITY_ROBUSTNESS-3 regression test: the trusted-root path-containment check gating every
-joblib.load/dill.load call site must be a SINGLE shared implementation, not four independent copies with
-subtly different fail-open/fail-closed defaults.
+"""X_SECURITY_ROBUSTNESS-3 regression test: the trusted-root path-containment check gating every joblib.load/dill.load call site must be a SINGLE shared
+implementation, not four independent copies with subtly different fail-open/fail-closed defaults.
 
-Behavioral edge cases (fail-closed on None, escape rejection, symlink caveat, cross-drive ValueError) are
-already covered by ``tests/training/test_security_io_validation.py`` against the
-``mlframe.training.core._validate_trusted_path`` wrapper, which now delegates to the shared function --
-this file only pins the CONSOLIDATION itself (all four call sites route through one implementation).
+Behavioral edge cases (fail-closed on None, escape rejection, symlink caveat, cross-drive ValueError) are already covered by
+``tests/training/test_security_io_validation.py`` against the ``mlframe.training.core._validate_trusted_path`` wrapper, which now delegates to the shared
+function -- this file only pins the CONSOLIDATION itself (all four call sites route through one implementation).
 """
 
 from __future__ import annotations
@@ -36,10 +34,9 @@ class _SentinelDelegationError(Exception):
 def test_wrapper_delegates_to_shared_implementation(module_path, func_name, monkeypatch):
     """Each per-module wrapper must actually CALL the shared helper, not reimplement commonpath logic.
 
-    Behavioural proof: patch ``mlframe.core.helpers.validate_trusted_path`` to raise a distinctive
-    sentinel and call the wrapper -- the sentinel must propagate, which is only possible if the
-    wrapper's own local ``from mlframe.core.helpers import validate_trusted_path`` binds to (and
-    calls) the patched function rather than an independent commonpath reimplementation.
+    Behavioural proof: patch ``mlframe.core.helpers.validate_trusted_path`` to raise a distinctive sentinel and call the wrapper -- the sentinel must propagate,
+    which is only possible if the wrapper's own local ``from mlframe.core.helpers import validate_trusted_path`` binds to (and calls) the patched function rather
+    than an independent commonpath reimplementation.
     """
     import importlib
     import mlframe.core.helpers as helpers_mod

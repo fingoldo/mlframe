@@ -1,11 +1,9 @@
-"""Tests for native sklearn Pipeline / TransformedTargetRegressor integration
-of composite targets (mlframe.training.composite.sklearn_compat).
+"""Tests for native sklearn Pipeline / TransformedTargetRegressor integration of composite targets (mlframe.training.composite.sklearn_compat).
 
 Covers the two integration shapes:
 1. make_composite_regressor as a Pipeline final step (fit + predict + clone).
-2. CompositeTargetTransformer plugged into TransformedTargetRegressor via the
-   func / inverse_func pair (base transform) and via transformer= (unary),
-   plus the get_feature_names_out passthrough and clone / pickle round-trips.
+2. CompositeTargetTransformer plugged into TransformedTargetRegressor via the func / inverse_func pair (base transform) and via transformer= (unary), plus the
+   get_feature_names_out passthrough and clone / pickle round-trips.
 """
 
 from __future__ import annotations
@@ -91,9 +89,8 @@ def test_make_composite_regressor_passes_through_kwargs():
 
 
 def test_pipeline_with_composite_regressor_fits_and_predicts():
-    # Scaler over feature columns, composite regressor as final step. The base
-    # column survives the scaler (StandardScaler keeps column names off; we use
-    # a frame-preserving setup so the wrapper can pull 'base' at predict).
+    # Scaler over feature columns, composite regressor as final step. The base column survives the scaler (StandardScaler keeps column names off; we use a
+    # frame-preserving setup so the wrapper can pull 'base' at predict).
     """Pipeline with composite regressor fits and predicts."""
     X, y = _synth()
     pipe = Pipeline(
@@ -160,9 +157,8 @@ def test_ttr_base_transform_via_func_inverse_func():
     Xf = X.drop(columns=["base"])
     tr = CompositeTargetTransformer("diff", "base")
     tr.fit(y, X)
-    # check_inverse=False: TTR's invertibility probe runs on a SUBSAMPLE, which
-    # would break the positional base replay; we disable it (the transform is
-    # exactly invertible by construction).
+    # check_inverse=False: TTR's invertibility probe runs on a SUBSAMPLE, which would break the positional base replay; we disable it (the transform is exactly
+    # invertible by construction).
     ttr = TransformedTargetRegressor(
         regressor=LinearRegression(),
         func=tr.func,
@@ -180,8 +176,7 @@ def test_ttr_unary_transform_via_transformer_instance():
     X, y = _synth()
     Xf = X.drop(columns=["base"])
     y_pos = np.abs(y) + 1.0
-    # Unary transform needs no base, so the TTR-managed transformer.fit(y) path
-    # (which never passes X) works end-to-end.
+    # Unary transform needs no base, so the TTR-managed transformer.fit(y) path (which never passes X) works end-to-end.
     ttr = TransformedTargetRegressor(
         regressor=LinearRegression(),
         transformer=CompositeTargetTransformer("cbrt_y"),
@@ -266,8 +261,7 @@ def test_transformer_replay_row_count_mismatch_raises():
     X, y = _synth(n=200)
     tr = CompositeTargetTransformer("diff", "base")
     tr.fit(y, X)
-    # Asking the forward for a different row count than fit breaks positional
-    # base replay -- must raise, never silently mis-align.
+    # Asking the forward for a different row count than fit breaks positional base replay -- must raise, never silently mis-align.
     with pytest.raises(ValueError, match="replayed positionally"):
         tr.transform(y[:100])
 
@@ -276,11 +270,9 @@ def test_transformer_replay_row_count_mismatch_raises():
 
 
 def test_biz_val_composite_transformer_beats_identity_on_base_dominated_target():
-    """On a target that is ~base + small residual, modelling the diff residual
-    (composite target) yields a much lower holdout RMSE than learning y directly
-    from the NON-base features. Floor is a 2x RMSE improvement; the structural
-    win is large because the base carries ~90% of the target variance and the
-    diff transform hands that part to the inverse for free."""
+    """On a target that is ~base + small residual, modelling the diff residual (composite target) yields a much lower holdout RMSE than learning y directly from the
+    NON-base features. Floor is a 2x RMSE improvement; the structural win is large because the base carries ~90% of the target variance and the diff transform hands
+    that part to the inverse for free."""
     rng = np.random.default_rng(7)
     n = 2000
     base = rng.normal(10.0, 3.0, n)

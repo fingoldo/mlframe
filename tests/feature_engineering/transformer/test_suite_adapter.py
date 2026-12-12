@@ -1,9 +1,8 @@
 """Tests for ``mlframe.feature_engineering.transformer._suite_adapter.ShortlistTransformerAdapter``.
 
-Only a single meta-test (naming-convention check for the deprecated ``seed`` alias) previously touched
-this class -- its actual sklearn-adapter behavior (Mode A/B dispatch, calling-convention auto-detection,
-passthrough assembly, get_feature_names_out) had zero coverage. Uses small FAKE ``compute_fn`` stand-ins
-(not the real production shortlist transformers) to isolate the adapter's OWN logic.
+Only a single meta-test (naming-convention check for the deprecated ``seed`` alias) previously touched this class -- its actual sklearn-adapter behavior (Mode
+A/B dispatch, calling-convention auto-detection, passthrough assembly, get_feature_names_out) had zero coverage. Uses small FAKE ``compute_fn`` stand-ins (not
+the real production shortlist transformers) to isolate the adapter's OWN logic.
 """
 
 from __future__ import annotations
@@ -138,8 +137,7 @@ class TestFitTransformModeA:
     """Groups tests covering fit_transform's OOF (Mode A) dispatch."""
 
     def test_unsupervised_compute_fn_falls_back_to_mode_b(self):
-        """A compute_fn with no 'splitter' param has no OOF concern -- fit_transform must fall back to
-        plain transform() rather than attempting an OOF split."""
+        """A compute_fn with no 'splitter' param has no OOF concern -- fit_transform must fall back to plain transform() rather than attempting an OOF split."""
         X, _y = _make_xy()
 
         def _no_splitter_fn(X, *, seed, X_query=None):

@@ -39,7 +39,8 @@ def _base_block(base_mat: "np.ndarray | Sequence[np.ndarray]", idx: np.ndarray) 
 def _base_qr(base_tr: np.ndarray, y_tr: np.ndarray, *, consume: bool = False) -> "tuple[Any, Any, Any, Any]":
     """``(Q, R, coef_base, qty)`` of the economic QR of the base design when it is well conditioned, else ``(None, None, None, None)`` (the lstsq path then decides).
 
-    ``consume``: the factorisation may overwrite ``base_tr`` (a column-major block in double precision), which saves a second copy of it; the caller must not read it afterwards."""
+    ``consume``: the factorisation may overwrite ``base_tr`` (a column-major block in double precision), which saves a second copy of it; the caller must not read it afterwards.
+    """
     import scipy.linalg as sla
 
     Q: Any = None

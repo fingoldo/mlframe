@@ -4,14 +4,11 @@ Each test pins one fix and fails on the pre-fix code:
   API4  - MBHOptimizer wrapper default == class default (use_stds_for_exploitation, init_evaluate_descending)
   API5  - create_ctr_params GPU_ENABLED default == CatboostParamsOptimizer GPU_ENABLED default
   API6  - materialised and streaming ensemble default blend method agree
-  API17 - dead input_dtype param removed from MBHOptimizer + optimize_finite_onedimensional_search_space wrapper
-  API18 - ParamsOptimizer.create_study / report_trial_results are documented no-ops AND warn
-  API23 - suggest_candidate disambiguates not-ready (NOT_READY) from exhaustion (None)
-  API24 - get_model does not mutate the caller's DataFrame (keeps "target" column)
-  API25 - get_model cache key does not collide for two different feature sets under one experiment name
-  API26 - justify_estimator's CV gate is reproducible across calls with the same seed
-  API27 - empty member set raises ValueError (both ensemble paths)
-  API-P2 - ddof consistency (materialised == streaming), score min_samples_for_parallel default, selection ndarray yield
+  API17 - dead input_dtype param removed from MBHOptimizer + optimize_finite_onedimensional_search_space wrapper API18 - ParamsOptimizer.create_study /
+  report_trial_results are documented no-ops AND warn API23 - suggest_candidate disambiguates not-ready (NOT_READY) from exhaustion (None) API24 - get_model does
+  not mutate the caller's DataFrame (keeps "target" column) API25 - get_model cache key does not collide for two different feature sets under one experiment name
+  API26 - justify_estimator's CV gate is reproducible across calls with the same seed API27 - empty member set raises ValueError (both ensemble paths) API-P2 -
+  ddof consistency (materialised == streaming), score min_samples_for_parallel default, selection ndarray yield
   API3  - auc_ci n_bootstrap default aligned to 1000
   API7  - auc_ci result carries a "point" alias key
 """
@@ -73,14 +70,11 @@ def test_api5_gpu_enabled_default_consistent():
 
 
 def test_models_3_grow_policy_and_model_shrink_mode_are_samplable_companion_fields():
-    """CatboostParamsOptimizer's rule DSL references grow_policy/model_shrink_mode as required companion
-    fields (allow_if_values_or requires grow_policy=='SymmetricTree' when boosting_type=='Ordered';
-    allow_if_values_and requires model_shrink_mode=='Constant' when posterior_sampling=True) but never
-    added them to self.params -- ParameterSampler then never actually sampled them, so check_condition
-    always saw params.get(field) is None, permanently vetoing posterior_sampling=True and
-    boosting_type=='Ordered' from the approved search space. Pins that both companion fields are now
-    samplable and that both previously-vetoed settings are reachable, with the companion field correctly
-    satisfied whenever they are."""
+    """CatboostParamsOptimizer's rule DSL references grow_policy/model_shrink_mode as required companion fields (allow_if_values_or requires
+    grow_policy=='SymmetricTree' when boosting_type=='Ordered'; allow_if_values_and requires model_shrink_mode=='Constant' when posterior_sampling=True) but never
+    added them to self.params -- ParameterSampler then never actually sampled them, so check_condition always saw params.get(field) is None, permanently vetoing
+    posterior_sampling=True and boosting_type=='Ordered' from the approved search space. Pins that both companion fields are now samplable and that both
+    previously-vetoed settings are reachable, with the companion field correctly satisfied whenever they are."""
     from mlframe.models.tuning import CatboostParamsOptimizer, generate_valid_candidates
 
     opt = CatboostParamsOptimizer(random_state=0)
@@ -200,9 +194,8 @@ def test_api23_not_ready_does_not_terminate_search():
 
 
 def test_predict_runtimes_preempts_before_exceeding_budget():
-    # predict_runtimes=True must stop the loop BEFORE running a candidate whose predicted duration
-    # (mean of past per-eval durations) would push elapsed time past max_runtime_mins, instead of
-    # only checking max_runtime_mins reactively after the eval already ran.
+    # predict_runtimes=True must stop the loop BEFORE running a candidate whose predicted duration (mean of past per-eval durations) would push elapsed time past
+    # max_runtime_mins, instead of only checking max_runtime_mins reactively after the eval already ran.
     """predict_runtimes=True stops the loop before a predicted-duration eval would exceed max_runtime_mins."""
     from mlframe.models import optimization as opt_mod
 

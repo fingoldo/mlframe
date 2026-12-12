@@ -1,7 +1,6 @@
 """F-69 + F-70 (2026-05-31) tests for recurrent Mixup augmentation.
 
-F-69: HYBRID / FEATURES_ONLY mixup via mixup_batch on aux features.
-F-70: SEQUENCE_ONLY mixup via mixup_sequence_batch on padded sequences
+F-69: HYBRID / FEATURES_ONLY mixup via mixup_batch on aux features. F-70: SEQUENCE_ONLY mixup via mixup_sequence_batch on padded sequences
       with lengths = max(l_a, l_b).
 """
 
@@ -86,9 +85,8 @@ def test_recurrent_training_step_with_mixup_off_returns_finite_loss():
 
 
 def test_recurrent_training_step_sequence_only_mixup_works_after_f70():
-    """F-70 enables mixup on SEQUENCE_ONLY mode: sequences are mixed
-    via mixup_sequence_batch (padded interpolation + lengths=max).
-    Loss must remain finite + grad-bearing."""
+    """F-70 enables mixup on SEQUENCE_ONLY mode: sequences are mixed via mixup_sequence_batch (padded interpolation + lengths=max). Loss must remain finite +
+    grad-bearing."""
     torch.manual_seed(0)
     module = _build_module(InputMode.SEQUENCE_ONLY, use_mixup=True)
     module.train()
@@ -103,9 +101,8 @@ def test_recurrent_training_step_sequence_only_mixup_works_after_f70():
 
 
 def test_recurrent_training_step_variable_length_sequence_mixup():
-    """F-70 sequence-aware mixup with variable-length sequences. The
-    lengths_mixed tensor must equal max(lengths, lengths[perm]) and
-    the RNN must process the union of the two lengths without crashing."""
+    """F-70 sequence-aware mixup with variable-length sequences. The lengths_mixed tensor must equal max(lengths, lengths[perm]) and the RNN must process the union of
+    the two lengths without crashing."""
     torch.manual_seed(0)
     module = _build_module(InputMode.SEQUENCE_ONLY, use_mixup=True)
     module.train()
@@ -121,8 +118,7 @@ def test_recurrent_training_step_variable_length_sequence_mixup():
 
 
 def test_recurrent_training_step_classification_mixup_two_target_form():
-    """Classification (integer labels) on HYBRID mode uses the two-target
-    convex-loss form."""
+    """Classification (integer labels) on HYBRID mode uses the two-target convex-loss form."""
     config = RecurrentConfig(
         input_mode=InputMode.HYBRID,
         rnn_type=RNNType.LSTM,

@@ -1,11 +1,9 @@
 """Bit-identity regression for the fused conditional_mi melt kernels.
 
-``conditional_mi`` melts X onto (Y,Z) twice per candidate -- H(X,Z) and H(X,Y,Z) -- and both callers
-discard ``merge_vars``' ``final_classes`` relabel output, needing only the pruned freqs for ``entropy``.
-The fused kernels ``_entropy_xz_fused`` / ``_entropy_x_onto_classes`` skip that discarded work. They MUST
-stay byte-for-byte identical to ``entropy(merge_vars(...)[1])`` (the hoist in ``_cmi_cuda.py`` relies on the
-merge ORDER, so the produced freqs order/values may not drift). These tests FAIL pre-fix: the fused kernels
-did not exist before this change.
+``conditional_mi`` melts X onto (Y,Z) twice per candidate -- H(X,Z) and H(X,Y,Z) -- and both callers discard ``merge_vars``' ``final_classes`` relabel output,
+needing only the pruned freqs for ``entropy``. The fused kernels ``_entropy_xz_fused`` / ``_entropy_x_onto_classes`` skip that discarded work. They MUST stay
+byte-for-byte identical to ``entropy(merge_vars(...)[1])`` (the hoist in ``_cmi_cuda.py`` relies on the merge ORDER, so the produced freqs order/values may not
+drift). These tests FAIL pre-fix: the fused kernels did not exist before this change.
 """
 
 from __future__ import annotations

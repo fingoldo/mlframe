@@ -1,9 +1,6 @@
-"""Real-implementation tests for Tier 4.1 (Bandit UCB1), Tier 4.4
-(Streaming cache), Tier 4.8 (Full IPF conditional permutation).
+"""Real-implementation tests for Tier 4.1 (Bandit UCB1), Tier 4.4 (Streaming cache), Tier 4.8 (Full IPF conditional permutation).
 
-Per ``mlframe/CLAUDE.md`` "Every new feature: unit + biz_value +
-cProfile": each item gets unit tests AND a biz_value-style behavior
-check where applicable.
+Per ``mlframe/CLAUDE.md`` "Every new feature: unit + biz_value + cProfile": each item gets unit tests AND a biz_value-style behavior check where applicable.
 """
 
 from __future__ import annotations
@@ -54,8 +51,7 @@ class TestBanditUCB1Real:
     @pytest.mark.fast
     def test_bandit_recovers_xor_synergy(self):
         """biz_value: with bandit UCB1 budget, the XOR signal still
-        clears 0.95 confidence (it's a high-signal pair, bandit
-        allocates enough shuffles to confirm)."""
+        clears 0.95 confidence (it's a high-signal pair, bandit allocates enough shuffles to confirm)."""
         data, nbins, cls_y, fq_y, tgt = self._make_xor()
         cfg = CatFEConfig(
             enable=True,
@@ -147,8 +143,7 @@ class TestStreamingCacheReal:
         np.testing.assert_allclose(sig, [2 / 6, 3 / 6, 1 / 6], rtol=1e-6)
 
     def test_restore_cached_mis_returns_correct_mask(self):
-        """When current signature matches cache (KL=0), the cached MI
-        is restored. When signature differs significantly, cache miss."""
+        """When current signature matches cache (KL=0), the cached MI is restored. When signature differs significantly, cache miss."""
         rng = np.random.default_rng(0)
         n = 500
         data = np.column_stack(
@@ -159,10 +154,9 @@ class TestStreamingCacheReal:
         ).astype(np.int32)
         nbins = np.array([2, 2], dtype=np.int64)
         sig0 = _column_signature(data[:, 0], 2)
-        # Column 1 in the cache uses a deliberately drifted signature (0.99/0.01 vs the actual
-        # near-uniform data) to force a KL-divergence cache miss for that column.
-        # Reuse is gated on the cached target signature matching (MI(X;Y) must invalidate on a changed Y);
-        # pass a matching target_sig so this test exercises the column-signature KL path.
+        # Column 1 in the cache uses a deliberately drifted signature (0.99/0.01 vs the actual near-uniform data) to force a KL-divergence cache miss for that column.
+        # Reuse is gated on the cached target signature matching (MI(X;Y) must invalidate on a changed Y); pass a matching target_sig so this test exercises the
+        # column-signature KL path.
         cache = {
             "col_signatures": {0: sig0.copy(), 1: np.array([0.99, 0.01])},
             "marginal_mis": {0: 0.05, 1: 0.03},
@@ -183,9 +177,7 @@ class TestStreamingCacheReal:
         assert not mask[1]
 
     def test_mrmr_streaming_cache_persists_across_refits(self):
-        """After a fit() with enable_streaming_cache=True, the next
-        fit() with the same data finds a non-empty
-        ``_cat_fe_cache_`` on the instance."""
+        """After a fit() with enable_streaming_cache=True, the next fit() with the same data finds a non-empty ``_cat_fe_cache_`` on the instance."""
         rng = np.random.default_rng(7)
         n = 600
         x1 = rng.integers(0, 2, n).astype(np.int8)
@@ -212,8 +204,7 @@ class TestStreamingCacheReal:
                 enable_streaming_cache=True,
             ),
         )
-        # NOTE: skip_retraining_on_same_content may short-circuit re-fit
-        # if signature matches; disable that for this test.
+        # NOTE: skip_retraining_on_same_content may short-circuit re-fit if signature matches; disable that for this test.
         mrmr.skip_retraining_on_same_content = False
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -245,8 +236,7 @@ class TestFullConditionalIPF:
         x2_safe = x2.astype(np.int64, copy=True)
         # Run IPF shuffle (base_seed arg matches the production callers in _prewarm / _cat_confirm_permutation)
         _full_conditional_shuffle_ipf(x2_safe, x1, y, 3, 2, 0)
-        # After shuffle: for each (x1=a, y=b) stratum, the set of X2
-        # values is the SAME (just reordered).
+        # After shuffle: for each (x1=a, y=b) stratum, the set of X2 values is the SAME (just reordered).
         for a in range(3):
             for b in range(2):
                 mask = (x1 == a) & (y == b)
@@ -259,8 +249,7 @@ class TestFullConditionalIPF:
 
     @pytest.mark.fast
     def test_full_conditional_perm_path_in_orchestrator(self):
-        """End-to-end: cfg.enable_full_conditional_perm=True activates
-        the IPF path. Smoke check: doesn't crash, runs to completion."""
+        """End-to-end: cfg.enable_full_conditional_perm=True activates the IPF path. Smoke check: doesn't crash, runs to completion."""
         rng = np.random.default_rng(7)
         n = 1200
         x1 = rng.integers(0, 2, n).astype(np.int32)

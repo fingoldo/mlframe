@@ -1,8 +1,6 @@
 """SimpleFeaturesAndTargetsExtractor carved out of ``mlframe.training.extractors``.
 
-Re-imported at the parent module's bottom so historical
-``from mlframe.training.extractors import SimpleFeaturesAndTargetsExtractor`` import
-sites keep working.
+Re-imported at the parent module's bottom so historical ``from mlframe.training.extractors import SimpleFeaturesAndTargetsExtractor`` import sites keep working.
 """
 
 from __future__ import annotations
@@ -106,15 +104,11 @@ class SimpleFeaturesAndTargetsExtractor(FeaturesAndTargetsExtractor):
         Dict mapping column names to inclusive upper bounds (col <= value).
         Example: {"score": 0.8} creates target "score_lte_0.8".
     use_uniform_weighting : bool, default=True
-        If True, include uniform weighting (None) in sample weights dict. Default is
-        True so every run produces a uniform baseline -- without one, a single
-        non-uniform schema (e.g. recency) cannot be attributed: is a metric win
-        due to the weighting or would the same training plan win uniformly?
+        If True, include uniform weighting (None) in sample weights dict. Default is True so every run produces a uniform baseline -- without one, a single non-uniform
+        schema (e.g. recency) cannot be attributed: is a metric win due to the weighting or would the same training plan win uniformly?
     use_recency_weighting : bool, default=True
-        If True and timestamps are available, include recency-based sample weights.
-        Combined with ``use_uniform_weighting=True``, time-indexed data gets
-        ``{uniform, recency}`` and non-temporal data gets ``{uniform}`` only
-        (recency silently skips when ``timestamps is None``).
+        If True and timestamps are available, include recency-based sample weights. Combined with ``use_uniform_weighting=True``, time-indexed data gets ``{uniform,
+        recency}`` and non-temporal data gets ``{uniform}`` only (recency silently skips when ``timestamps is None``).
 
     Example
     -------
@@ -166,11 +160,9 @@ class SimpleFeaturesAndTargetsExtractor(FeaturesAndTargetsExtractor):
             datetime_features=datetime_features,
             group_field=group_field,
             columns_to_drop=columns_to_drop,
-            # ``allowed_targets`` was documented as a filter at lines 648-649 but pre-fix the
-            # subclass __init__ silently swallowed the kwarg without forwarding to the base
-            # class (which DOES accept + store it via store_params_in_object). A caller
-            # passing allowed_targets=["a"] alongside classification_targets=["a","b","c"]
-            # expecting filtering got all three trained instead.
+            # ``allowed_targets`` was documented as a filter at lines 648-649 but pre-fix the subclass __init__ silently swallowed the kwarg without forwarding to the base
+            # class (which DOES accept + store it via store_params_in_object). A caller passing allowed_targets=["a"] alongside classification_targets=["a","b","c"] expecting
+            # filtering got all three trained instead.
             allowed_targets=allowed_targets,
             verbose=verbose,
             sequence_columns=sequence_columns,
@@ -211,9 +203,8 @@ class SimpleFeaturesAndTargetsExtractor(FeaturesAndTargetsExtractor):
         for col in self.classification_targets or []:
             if col not in df_columns:
                 raise KeyError(f"Classification target column '{col}' not found in DataFrame. Available: {list(df.columns)[:10]}...")
-            # A missing source label stays missing in every target derived from it: a fillna(0) used to label those
-            # rows as the positive class when thresh_val<=0 and as a real 0 otherwise. The suite decides what to do
-            # with rows without a label.
+            # A missing source label stays missing in every target derived from it: a fillna(0) used to label those rows as the positive class when thresh_val<=0 and as a
+            # real 0 otherwise. The suite decides what to do with rows without a label.
             col_data = df[col]
             missing = _missing_label_mask(col_data)
             self.columns_to_drop.add(col)
@@ -231,10 +222,8 @@ class SimpleFeaturesAndTargetsExtractor(FeaturesAndTargetsExtractor):
             # Process exact values
             if self.classification_exact_values and col in self.classification_exact_values:
                 exact_val = self.classification_exact_values[col]
-                # pre-fix accepted only
-                # ``list``; ``classification_exact_values={"col": (1,2,3)}``
-                # got wrapped as ``[(1,2,3)]`` then ``col_data == (1,2,3)`` raised on
-                # both pandas and polars. Accept any iterable container.
+                # pre-fix accepted only ``list``; ``classification_exact_values={"col": (1,2,3)}`` got wrapped as ``[(1,2,3)]`` then ``col_data == (1,2,3)`` raised on both pandas
+                # and polars. Accept any iterable container.
                 if isinstance(exact_val, (list, tuple, set, frozenset)):
                     exact_vals = list(exact_val)
                 else:
@@ -244,9 +233,8 @@ class SimpleFeaturesAndTargetsExtractor(FeaturesAndTargetsExtractor):
                     target_name = f"{col}_eq_{val}"
                     targets[target_name] = _binary_target(col_data == val, missing)
 
-            # Default: use column as-is. Don't pre-cast to int8 here -- intize_targets()
-            # below promotes int8/16/32/64 based on actual value range, so multiclass labels
-            # with cardinality >127 don't wrap silently (pandas) or raise (polars).
+            # Default: use column as-is. Don't pre-cast to int8 here -- intize_targets() below promotes int8/16/32/64 based on actual value range, so multiclass labels with
+            # cardinality >127 don't wrap silently (pandas) or raise (polars).
             if not _has_threshold and col not in (self.classification_exact_values or {}):
                 target_name = col
                 targets[target_name] = col_data
@@ -299,10 +287,9 @@ class SimpleFeaturesAndTargetsExtractor(FeaturesAndTargetsExtractor):
                 self.columns_to_drop.add(col)
             target_by_type[TargetTypes.LEARNING_TO_RANK] = targets
 
-        # Apply allowed_targets filter (docstring promised feature, never implemented pre-fix).
-        # When set, only keep target NAMES present in the set across every TargetTypes bucket.
-        # Names that don't match any built target are reported at WARNING so the caller catches
-        # typos in their allowlist rather than silently training an empty target_by_type.
+        # Apply allowed_targets filter (docstring promised feature, never implemented pre-fix). When set, only keep target NAMES present in the set across every
+        # TargetTypes bucket. Names that don't match any built target are reported at WARNING so the caller catches typos in their allowlist rather than silently training
+        # an empty target_by_type.
         _allowed = getattr(self, "allowed_targets", None)
         if _allowed is not None:
             _allowed_set = set(_allowed) if not isinstance(_allowed, set) else _allowed

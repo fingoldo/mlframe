@@ -1,5 +1,4 @@
-"""Tests for the FEATURE-side detectors in
-``mlframe.training.targets._target_distribution_analyzer.analyze_feature_distribution``.
+"""Tests for the FEATURE-side detectors in ``mlframe.training.targets._target_distribution_analyzer.analyze_feature_distribution``.
 
 Five pathology classes (positive + negative cases each):
 - Low-variance features
@@ -38,13 +37,10 @@ class TestCleanFeatures:
         assert rep.drop_candidates == []
 
     def test_misclassification_warning_when_all_numeric_become_categorical(self, caplog):
-        """E3.2 (2026-05-21): the post-conversion dtype assertion warns when every
-        column ends up classified as categorical from a non-pandas input. Catches
-        the original P0 #3 polars-misclassification symptom even if a future
-        input form sneaks past the dispatch."""
-        # Simulate a future broken-dispatch shape by passing an object-dtype numpy
-        # array with column names; every column will be categorical because object
-        # is not numeric.
+        """E3.2 (2026-05-21): the post-conversion dtype assertion warns when every column ends up classified as categorical from a non-pandas input. Catches the original
+        P0 #3 polars-misclassification symptom even if a future input form sneaks past the dispatch."""
+        # Simulate a future broken-dispatch shape by passing an object-dtype numpy array with column names; every column will be categorical because object is not
+        # numeric.
         import logging
 
         n, k = 200, 3
@@ -52,13 +48,11 @@ class TestCleanFeatures:
         with caplog.at_level(logging.WARNING):
             analyze_feature_distribution(arr, feature_names=[f"f{i}" for i in range(k)])
         msgs = " | ".join(r.getMessage() for r in caplog.records)
-        # The post-conversion guard should WARN-log so test runs catch the
-        # misclassification even if the analyzer returns silently.
+        # The post-conversion guard should WARN-log so test runs catch the misclassification even if the analyzer returns silently.
         assert "classified ALL" in msgs and "categorical" in msgs, f"E3.2 misclassification WARN missing on object-dtype numpy input; got msgs: {msgs[:300]}"
 
     def test_polars_series_input_handled(self):
-        """P0 #3 follow-up: polars.Series should produce a 1-column frame, not
-        AttributeError on df.columns inside the analyzer."""
+        """P0 #3 follow-up: polars.Series should produce a 1-column frame, not AttributeError on df.columns inside the analyzer."""
         pl = pytest.importorskip("polars")
         rng = np.random.default_rng(50)
         s = pl.Series("my_feature", rng.normal(0, 1, 500).astype(np.float32))
@@ -68,9 +62,8 @@ class TestCleanFeatures:
         assert rep.diagnostics["n_categorical"] == 0
 
     def test_polars_lazyframe_input_handled(self):
-        """P0 #3 follow-up: polars.LazyFrame has no to_pandas; the analyzer must
-        collect() it before conversion, NOT fall through to np.asarray (which
-        gave object-array misclassification on the first fix)."""
+        """P0 #3 follow-up: polars.LazyFrame has no to_pandas; the analyzer must collect() it before conversion, NOT fall through to np.asarray (which gave object-array
+        misclassification on the first fix)."""
         pl = pytest.importorskip("polars")
         rng = np.random.default_rng(51)
         n = 500
@@ -88,10 +81,8 @@ class TestCleanFeatures:
         assert not any("high_cardinality_categorical(n=2" in p for p in rep.pathologies), rep.pathologies
 
     def test_polars_dataframe_numerics_not_misclassified(self):
-        """2026-05-21 P0 #3: TVT prod log flagged 25 Float32 numeric columns as
-        ``high_cardinality_categorical(n=25)`` because the analyzer fell through
-        the numpy-conversion path for polars input (object dtype after
-        np.asarray). Fix: detect polars via duck-typing and call to_pandas()."""
+        """2026-05-21 P0 #3: TVT prod log flagged 25 Float32 numeric columns as ``high_cardinality_categorical(n=25)`` because the analyzer fell through the
+        numpy-conversion path for polars input (object dtype after np.asarray). Fix: detect polars via duck-typing and call to_pandas()."""
         pl = pytest.importorskip("polars")
         rng = np.random.default_rng(99)
         n = 1000
@@ -99,8 +90,7 @@ class TestCleanFeatures:
         data["well_id"] = pl.Series([f"w{i % 100}" for i in range(n)], dtype=pl.Utf8)
         df = pl.DataFrame(data)
         rep = analyze_feature_distribution(df)
-        # 25 Float32 numerics + 1 String categorical; high-card detector should NOT
-        # flag the numerics, only the well_id column (100 unique values, below the 100 default
+        # 25 Float32 numerics + 1 String categorical; high-card detector should NOT flag the numerics, only the well_id column (100 unique values, below the 100 default
         # threshold so even well_id stays clean here).
         assert rep.diagnostics["n_numeric"] == 25, rep.diagnostics
         assert rep.diagnostics["n_categorical"] == 1, rep.diagnostics
@@ -162,11 +152,9 @@ class TestNanHeavy:
     def test_partially_missing_feature_is_not_flagged(self):
         """A 60%-NaN column must NOT be flagged at the default threshold.
 
-        Missingness at that level is typically STRUCTURAL -- the feature only applies to a subset of rows
-        (an hourly-rate field on fixed-price jobs, AI-prompt stats on non-AI posts) -- so its
-        presence/absence is itself predictive and tree models consume the NaNs natively. The former 0.5
-        default made this rule a de-facto feature selector: on a production run it discarded 35 of 118
-        columns, every one of them for this rule and nothing else.
+        Missingness at that level is typically STRUCTURAL -- the feature only applies to a subset of rows (an hourly-rate field on fixed-price jobs, AI-prompt stats on
+        non-AI posts) -- so its presence/absence is itself predictive and tree models consume the NaNs natively. The former 0.5 default made this rule a de-facto
+        feature selector: on a production run it discarded 35 of 118 columns, every one of them for this rule and nothing else.
         """
         rng = np.random.default_rng(20)
         X = rng.standard_normal((500, 4))

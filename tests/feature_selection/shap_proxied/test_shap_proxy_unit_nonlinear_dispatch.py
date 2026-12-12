@@ -1,12 +1,8 @@
-"""Regression guard for the ShapProxiedFS non-linear aggregator dispatch
-(audit 2026-06-03: gap-04).
+"""Regression guard for the ShapProxiedFS non-linear aggregator dispatch (audit 2026-06-03: gap-04).
 
-``build_unit_matrix`` collapses each cluster to one representative. For
-non-linear combiners (median / median_z / signed_max_abs / signed_l2_sum) the
-weight vector is None, and the old code hardcoded ``np.median`` for ALL of them
--- silently turning signed_max_abs and signed_l2_sum into a plain median,
-diverging from the canonical _cluster_aggregate dispatch. The fix routes them
-through the shared non-linear row-reducer.
+``build_unit_matrix`` collapses each cluster to one representative. For non-linear combiners (median / median_z / signed_max_abs / signed_l2_sum) the weight
+vector is None, and the old code hardcoded ``np.median`` for ALL of them -- silently turning signed_max_abs and signed_l2_sum into a plain median, diverging
+from the canonical _cluster_aggregate dispatch. The fix routes them through the shared non-linear row-reducer.
 """
 
 from __future__ import annotations

@@ -49,7 +49,8 @@ _KEYS_BYTES_PER_COLUMN_ROW = 56  # float copy, ordered bits, the 64-bit key, its
 def _presort_by_keys(cp, raw_cont: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
     """The order and tie flags of :func:`presort_and_ties_gpu` from ONE 1-D sort of composite keys per block of columns (the sort of a long vector runs one ``argsort`` per column otherwise): the key is
     ``column | ordered bits of the float32 value | row``, so the sorted keys list each column's rows in value order and, among equal values, in row order (the stable argsort's order; -0.0 is mapped to +0.0 so the two
-    tie), the row is read from the low bits and a tie is two adjacent keys with the same ``column | value`` prefix. ``None`` for double-precision columns and shapes whose key needs more than 64 bits."""
+    tie), the row is read from the low bits and a tie is two adjacent keys with the same ``column | value`` prefix. ``None`` for double-precision columns and shapes whose key needs more than 64 bits.
+    """
     n, k = int(raw_cont.shape[0]), int(raw_cont.shape[1])
     if raw_cont.dtype != np.float32:  # Intentional float64: only float32 columns fit a 64-bit composite key
         return None
@@ -90,7 +91,8 @@ def _presort_by_two_sorts(cp, raw_cont: np.ndarray) -> "tuple[np.ndarray, np.nda
 
     The first sort orders every element of the ``(columns, n)`` block by its ordered value (stable, so equal values keep element order = column, then row); the second, stable, orders those
     elements by their column, which gathers each column's elements in value order with ties in row order, the permutation of the stable per-column sort. A tie is two neighbours of the same column with
-    the same ordered value (-0.0 is mapped to +0.0 first). ``None`` for dtypes other than float32 / double-precision and for more than 65535 columns in a block."""
+    the same ordered value (-0.0 is mapped to +0.0 first). ``None`` for dtypes other than float32 / double-precision and for more than 65535 columns in a block.
+    """
     n, k = int(raw_cont.shape[0]), int(raw_cont.shape[1])
     if raw_cont.dtype not in (np.float32, np.float64):  # Intentional float64: the widths the ordered-bits trick below covers
         return None

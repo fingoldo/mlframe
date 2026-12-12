@@ -1,14 +1,11 @@
 """Regression test for MRMR audit follow-on fix (2026-07-10): the FE order-2 pair-MI loky PROCESS pool is
 now skipped entirely when the batch precompute already covers every candidate pair.
 
-Reproduced live: on a p=249-operand pool (n_pairs=31125), the batch precompute (finding #21's fix) routinely
-reports "batch-prefilled 31125/31125 pair MIs" -- 100% coverage -- yet the code unconditionally still spun
-up a fresh loky PROCESS pool for the (now fully-redundant) legacy sweep. On this Windows host that pool
-spawn was observed to hang for the FULL 300s watchdog bound before falling back to a serial pass that also
-found nothing to do -- wasting up to 300s per FE round for zero benefit. The fix computes
-``_all_pairs_precomputed`` (a membership scan against ``cached_MIs``/``cached_confident_MIs``) and routes a
-fully-covered pool to the cheap serial branch (a fast no-op scan, not a compute pass) instead of ever
-reaching the loky pool.
+Reproduced live: on a p=249-operand pool (n_pairs=31125), the batch precompute (finding #21's fix) routinely reports "batch-prefilled 31125/31125 pair MIs" --
+100% coverage -- yet the code unconditionally still spun up a fresh loky PROCESS pool for the (now fully-redundant) legacy sweep. On this Windows host that pool
+spawn was observed to hang for the FULL 300s watchdog bound before falling back to a serial pass that also found nothing to do -- wasting up to 300s per FE
+round for zero benefit. The fix computes ``_all_pairs_precomputed`` (a membership scan against ``cached_MIs``/``cached_confident_MIs``) and routes a
+fully-covered pool to the cheap serial branch (a fast no-op scan, not a compute pass) instead of ever reaching the loky pool.
 """
 
 from __future__ import annotations

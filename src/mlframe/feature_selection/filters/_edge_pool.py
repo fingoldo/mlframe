@@ -23,7 +23,8 @@ _OWED = [0]
 
 def stage_finished() -> None:
     """One of the concurrently running FE stage cascades has ended: the cascades still running divide the cores among themselves (``_resolve_edge_jobs`` reads the live count), instead of keeping the share they
-    had when the wave started while the cores of the finished cascade sit idle. The count never goes below 1; the exit of ``concurrent_stages`` returns the share that is still owed."""
+    had when the wave started while the cores of the finished cascade sit idle. The count never goes below 1; the exit of ``concurrent_stages`` returns the share that is still owed.
+    """
     with _ACTIVE_LOCK:
         if _ACTIVE_STAGES[0] > 1 and _OWED[0] > 0:
             _ACTIVE_STAGES[0] -= 1
@@ -48,7 +49,8 @@ def concurrent_stages(n: int) -> "Iterator[None]":
 
 def _capture_device_scope() -> "Callable[[], Any]":
     """A context-manager factory that re-enters the CUDA device and the memory allocator the CALLING thread uses (both are thread-local: a worker thread starts on device 0 with the default allocator, so a
-    stage placed on another device slot, or under a slot's pool, would hand its device arrays to kernels of the wrong device or bypass the slot's budget). A no-op scope without a usable CUDA device."""
+    stage placed on another device slot, or under a slot's pool, would hand its device arrays to kernels of the wrong device or bypass the slot's budget). A no-op scope without a usable CUDA device.
+    """
     from contextlib import nullcontext
 
     try:

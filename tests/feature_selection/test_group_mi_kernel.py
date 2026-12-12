@@ -103,9 +103,8 @@ def test_sentinel_and_empty():
     sort_idx, offsets = prepare_group_segments(g)
     v = group_blocked_mi(cx, cy, sort_idx, offsets, 3, 3, min_rows=2, size_weighted=True, use_mm=False)
     assert np.isfinite(v) and v >= 0.0
-    # all-sentinel -> no group has any valid x data, so no group clears min_rows -- group_blocked_mi's
-    # own contract (see its docstring) returns nan for this "cannot decide" case, not 0.0, so a caller
-    # can't confuse it with a genuine 0.0 within-group signal.
+    # all-sentinel -> no group has any valid x data, so no group clears min_rows -- group_blocked_mi's own contract (see its docstring) returns nan for this "cannot
+    # decide" case, not 0.0, so a caller can't confuse it with a genuine 0.0 within-group signal.
     cx2 = np.full(120, -1, dtype=np.int64)
     v2 = group_blocked_mi(cx2, cy, sort_idx, offsets, 3, 3, min_rows=2, size_weighted=True, use_mm=False)
     assert np.isnan(v2)
@@ -113,15 +112,12 @@ def test_sentinel_and_empty():
 
 def test_fine_global_bin_count_does_not_zero_out_within_group_signal():
     """Regression: MRMR's own adaptive/supervised discretization can pick a MUCH finer global bin count for a
-    column whose relation to y only exists WITHIN each group (looks like noise pooled globally, so an MDLP-style
-    binner chases it) than for a genuinely irrelevant column - reproduced here directly with a 69-bin signal
-    column vs a 5-bin noise column, matching what was observed live in an end-to-end MRMR fit. Fed straight into
-    the per-group joint histogram, that many distinct codes in one `n_g`-row group makes `kx` approach `n_g`
-    itself, so the Miller-Madow debias term swamps the raw plug-in MI and every group's contribution floors to
-    0 - the genuine signal reads as EXACTLY zero, ranking below the coarsely-binned pure-noise column. Pre-fix
-    (no bin-count cap in `group_blocked_mi`) this asserted 0.0 == 0.0 for the signal column; the fix coarsens
-    both axes to a cap derived from the smallest qualifying group size before the per-group histogram, so the
-    signal now clears the noise column by a wide margin."""
+    column whose relation to y only exists WITHIN each group (looks like noise pooled globally, so an MDLP-style binner chases it) than for a genuinely irrelevant
+    column - reproduced here directly with a 69-bin signal column vs a 5-bin noise column, matching what was observed live in an end-to-end MRMR fit. Fed straight
+    into the per-group joint histogram, that many distinct codes in one `n_g`-row group makes `kx` approach `n_g` itself, so the Miller-Madow debias term swamps the
+    raw plug-in MI and every group's contribution floors to 0 - the genuine signal reads as EXACTLY zero, ranking below the coarsely-binned pure-noise column.
+    Pre-fix (no bin-count cap in `group_blocked_mi`) this asserted 0.0 == 0.0 for the signal column; the fix coarsens both axes to a cap derived from the smallest
+    qualifying group size before the per-group histogram, so the signal now clears the noise column by a wide margin."""
     rng = np.random.default_rng(11)
     n_groups, per = 160, 40
     g = np.repeat(np.arange(n_groups), per)

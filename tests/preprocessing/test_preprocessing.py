@@ -1,16 +1,13 @@
 """Tests for mlframe.preprocessing.transforms.prepare_df_for_catboost.
 
 Focus: dtype preservation when converting nullable/extension columns to
-CatBoost-friendly numpy floats. Historical bug: everything was widened to
-float64 via bare `astype(float)` (pandas) or `cast(pl.Float64)` (polars),
-which silently cost memory/GPU bandwidth on users who had deliberately
-chosen narrow precision.
+CatBoost-friendly numpy floats. Historical bug: everything was widened to float64 via bare `astype(float)` (pandas) or `cast(pl.Float64)` (polars), which
+silently cost memory/GPU bandwidth on users who had deliberately chosen narrow precision.
 
 Rules we enforce:
 - Non-nullable numpy floats pass through unchanged.
 - `pd.Float32Dtype`/`pd.Float64Dtype` → preserve precision (32→32, 64→64).
-- `pd.Int8..Int32` / `pd.UInt8..UInt32` / `pd.BooleanDtype` → float32
-  (values fit exactly, saves memory).
+- `pd.Int8..Int32` / `pd.UInt8..UInt32` / `pd.BooleanDtype` → float32 (values fit exactly, saves memory).
 - `pd.Int64Dtype` / `pd.UInt64Dtype` → float64 (>~2**24 loses precision).
 - Polars Float32/Float64 — untouched.
 - Polars small ints with nulls → Float32; only Int64/UInt64 with nulls → Float64.
@@ -73,9 +70,7 @@ def test_pandas_float32_non_nullable_is_noop():
 
 
 def test_pandas_nullable_float32_fills_na_but_keeps_precision():
-    """End-to-end: pd.Float32Dtype column with a null must survive as
-    numpy float32 with np.nan in place of the null.
-    """
+    """End-to-end: pd.Float32Dtype column with a null must survive as numpy float32 with np.nan in place of the null."""
     df = pd.DataFrame({"f": pd.array([1.0, 2.0, None], dtype=pd.Float32Dtype())})
     out = prepare_df_for_catboost(df.copy(), cat_features=[])
     assert out.dtypes["f"] == np.float32
@@ -116,9 +111,8 @@ def test_polars_dtype_preserved_or_narrowed(src_dtype, values, expected_out):
 
 
 def test_polars_no_nulls_skips_cast_entirely():
-    """Micro-optimisation guard: when a non-float column has no nulls, the
-    function shouldn't waste a cast. This test also catches an accidental
-    regression that would cast every int column to Float*.
+    """Micro-optimisation guard: when a non-float column has no nulls, the function shouldn't waste a cast. This test also catches an accidental regression that would
+    cast every int column to Float*.
     """
     df = pl.DataFrame(
         {
@@ -134,9 +128,8 @@ def test_polars_no_nulls_skips_cast_entirely():
 def test_polars_numeric_loop_skips_null_scan_for_noncastable_dtype(monkeypatch):
     """The polars numeric loop must gate the dtype-membership lookup BEFORE the full-column is_null().any() scan.
 
-    Float32/Float64 columns are never cast in this loop, so scanning their nulls is wasted work. This pins that a
-    non-castable Float64 column is NOT null-scanned while a castable nullable-int column IS. Fails on pre-fix code
-    (which scanned every column before checking the dtype).
+    Float32/Float64 columns are never cast in this loop, so scanning their nulls is wasted work. This pins that a non-castable Float64 column is NOT null-scanned
+    while a castable nullable-int column IS. Fails on pre-fix code (which scanned every column before checking the dtype).
     """
     scanned: list = []
     orig_is_null = pl.Series.is_null
@@ -162,20 +155,14 @@ def test_polars_numeric_loop_skips_null_scan_for_noncastable_dtype(monkeypatch):
 # ---------------------------------------------------------------------------
 # Text-feature invariant (2026-04-19: prevents the production-hang scenario)
 # ---------------------------------------------------------------------------
-# Bug history: text columns auto-promoted from cat_features to text_features
-# keep pd.Categorical dtype after polars->pandas conversion. The pandas path
-# of prepare_df_for_catboost used to iterate ALL columns and, for any
-# pd.Categorical one, run ``astype(str).fillna(...).astype("category")``
-# and append it to cat_features. For skills_text (81k unique × 810k rows) a
-# single such column took ~minutes, and the function also silently
-# reclassified it as cat-feature. Invariant now enforced: columns that appear
-# in the text_features argument are NEVER touched by the cat-prep loop
-# — not added, not rebuilt, not timed.
+# Bug history: text columns auto-promoted from cat_features to text_features keep pd.Categorical dtype after polars->pandas conversion. The pandas path of
+# prepare_df_for_catboost used to iterate ALL columns and, for any pd.Categorical one, run ``astype(str).fillna(...).astype("category")`` and append it to
+# cat_features. For skills_text (81k unique × 810k rows) a single such column took ~minutes, and the function also silently reclassified it as cat-feature.
+# Invariant now enforced: columns that appear in the text_features argument are NEVER touched by the cat-prep loop — not added, not rebuilt, not timed.
 
 
 def test_pandas_text_feature_categorical_not_added_to_cat_features():
-    """A column declared as text_feature, even if its dtype is pd.Categorical,
-    must NOT be added to cat_features by prepare_df_for_catboost."""
+    """A column declared as text_feature, even if its dtype is pd.Categorical, must NOT be added to cat_features by prepare_df_for_catboost."""
     df = pd.DataFrame(
         {
             "skills_text": pd.Categorical(["a", "b", "a", "c"]),
@@ -185,23 +172,18 @@ def test_pandas_text_feature_categorical_not_added_to_cat_features():
     cat_features: list = []
     prepare_df_for_catboost(df, cat_features=cat_features, text_features=["skills_text"])
     assert "skills_text" not in cat_features, "text-declared column must not be auto-added to cat_features"
-    # The companion 'true_cat' column IS pd.Categorical and NOT declared as
-    # text, so it legitimately should be promoted.
+    # The companion 'true_cat' column IS pd.Categorical and NOT declared as text, so it legitimately should be promoted.
     assert "true_cat" in cat_features
 
 
 def test_pandas_text_feature_skips_expensive_astype_rebuild():
     """Perf-budget regression sensor.
 
-    Before the fix a column declared as text_feature would still pass
-    through the ``df[col].astype(str).fillna(...).astype("category")``
-    rebuild inside the cat-prep loop. On a 50_000 × 5_000-unique-value
-    column that dance dominates the function; the budget below is chosen
-    so that the "not-skipped" path would blow through it by >5x but the
-    correct (skipped) path finishes in a few hundred ms on a dev box.
+    Before the fix a column declared as text_feature would still pass through the ``df[col].astype(str).fillna(...).astype("category")`` rebuild inside the cat-prep
+    loop. On a 50_000 × 5_000-unique-value column that dance dominates the function; the budget below is chosen so that the "not-skipped" path would blow through it
+    by >5x but the correct (skipped) path finishes in a few hundred ms on a dev box.
 
-    If this sensor ever fires, the most likely cause is a regression of
-    the text-feature skip logic in ``prepare_df_for_catboost``.
+    If this sensor ever fires, the most likely cause is a regression of the text-feature skip logic in ``prepare_df_for_catboost``.
     """
 
     rng = np.random.default_rng(42)
@@ -213,30 +195,24 @@ def test_pandas_text_feature_skips_expensive_astype_rebuild():
             "num": rng.standard_normal(n).astype(np.float32),
         }
     )
-    # NOTE: no NaN injected. The function's text-feature branch calls
-    # ``df[col].fillna("")`` which on pd.Categorical panics when "" is not a
-    # category (pandas limitation: fillna on Categorical requires the fill
-    # value to already be in categories). In production the caller is
-    # expected to ``_decategorize_text_cols`` first; this unit test focuses
-    # on the cat-loop skip invariant, not the NaN handling contract.
+    # NOTE: no NaN injected. The function's text-feature branch calls ``df[col].fillna("")`` which on pd.Categorical panics when "" is not a category (pandas
+    # limitation: fillna on Categorical requires the fill value to already be in categories). In production the caller is expected to ``_decategorize_text_cols``
+    # first; this unit test focuses on the cat-loop skip invariant, not the NaN handling contract.
 
     cat_features: list = []
     before = df["skills_text"].copy()
     prepare_df_for_catboost(df, cat_features=cat_features, text_features=["skills_text"])
 
     assert "skills_text" not in cat_features
-    # The skip must leave the text column exactly as it was: an astype(str).astype("category") rebuild over
-    # 5k categories would replace the category mapping.
+    # The skip must leave the text column exactly as it was: an astype(str).astype("category") rebuild over 5k categories would replace the category mapping.
     assert df["skills_text"].dtype == before.dtype
     assert list(df["skills_text"].cat.categories) == list(before.cat.categories)
     assert df["skills_text"].equals(before)
 
 
 def test_pandas_text_feature_dtype_is_not_mutated():
-    """The skip must be a true no-op on dtype: a pd.Categorical text column
-    exits with the same dtype it entered with (prepare_df_for_catboost is
-    not responsible for text-column dtype conversion — that's handled by
-    ``_decategorize_text_cols`` in trainer.py earlier in the fallback)."""
+    """The skip must be a true no-op on dtype: a pd.Categorical text column exits with the same dtype it entered with (prepare_df_for_catboost is not responsible for
+    text-column dtype conversion — that's handled by ``_decategorize_text_cols`` in trainer.py earlier in the fallback)."""
     df = pd.DataFrame({"skills_text": pd.Categorical(["a", "b", "a"])})
     src_dtype = df["skills_text"].dtype
     prepare_df_for_catboost(df, cat_features=[], text_features=["skills_text"])
@@ -246,34 +222,23 @@ def test_pandas_text_feature_dtype_is_not_mutated():
 # ---------------------------------------------------------------------------
 # Huge-dictionary Categorical NaN fill — production MemoryError 2026-04-19
 # ---------------------------------------------------------------------------
-# Production incident: CatBoost Polars fastpath rejected the data
-# ("TypeError: No matching signature found" in
-# _set_features_order_data_polars_categorical_column.process). Fallback
-# converted polars→pandas. A Categorical column arrived with an untrimmed
-# Polars global-string-pool dictionary: 3.3M unique categories, longest
-# string 6133 chars. The NaN-fill path then ran
+# Production incident: CatBoost Polars fastpath rejected the data ("TypeError: No matching signature found" in
+# _set_features_order_data_polars_categorical_column.process). Fallback converted polars→pandas. A Categorical column arrived with an untrimmed Polars
+# global-string-pool dictionary: 3.3M unique categories, longest string 6133 chars. The NaN-fill path then ran
 #   df[var] = df[var].astype(str).fillna(na_filler).astype("category")
-# pandas' Categorical.astype(str) materialises ``categories._values`` as a
-# fixed-width Unicode array: 3.3M × 6133 × 4B ≈ 75 GiB → MemoryError, the
-# whole 2.5-minute pipeline died one step before fit. Fix operates on
-# integer codes via ``.cat.add_categories + .fillna`` — no dict expansion.
+# pandas' Categorical.astype(str) materialises ``categories._values`` as a fixed-width Unicode array: 3.3M × 6133 × 4B ≈ 75 GiB → MemoryError, the whole
+# 2.5-minute pipeline died one step before fit. Fix operates on integer codes via ``.cat.add_categories + .fillna`` — no dict expansion.
 
 
 def test_cat_nan_fill_does_not_materialize_dictionary_as_strings():
-    """Functional sensor: NaN fill on a Categorical with a huge category
-    dict (many categories NOT present in the row slice — simulates Polars'
-    untrimmed global-string-pool behavior) must succeed without allocating
-    a (n_categories × max_str_len) Unicode array.
+    """Functional sensor: NaN fill on a Categorical with a huge category dict (many categories NOT present in the row slice — simulates Polars' untrimmed
+    global-string-pool behavior) must succeed without allocating a (n_categories × max_str_len) Unicode array.
 
-    The test uses a Categorical whose dictionary carries 50_000 entries but
-    the actual rows only reference 3 of them. Before the fix, the code
-    expanded all 50_000 via ``.astype(str)`` regardless of row content. We
-    assert both that the call succeeds (pre-fix would crash with MemoryError
-    in prod; here we'd see a slow but finite allocation on a dev box) and
-    that the NaN is filled.
+    The test uses a Categorical whose dictionary carries 50_000 entries but the actual rows only reference 3 of them. Before the fix, the code expanded all 50_000
+    via ``.astype(str)`` regardless of row content. We assert both that the call succeeds (pre-fix would crash with MemoryError in prod; here we'd see a slow but
+    finite allocation on a dev box) and that the NaN is filled.
     """
-    # Build a Categorical with a huge dict but only a handful of unique
-    # values actually present in the rows (simulates untrimmed Polars dict).
+    # Build a Categorical with a huge dict but only a handful of unique values actually present in the rows (simulates untrimmed Polars dict).
     huge_dict = [f"cat_{i:06d}" for i in range(50_000)]
     cat_type = pd.CategoricalDtype(categories=huge_dict, ordered=False)
     df = pd.DataFrame(
@@ -295,15 +260,13 @@ def test_cat_nan_fill_does_not_materialize_dictionary_as_strings():
     assert not out["x"].isna().any()
     # Column was added to cat_features (it's a non-text Categorical).
     assert "x" in cat_features
-    # na_filler joined the category set; pre-existing huge dict was NOT
-    # thrown away (we don't trim automatically — that's caller responsibility).
-    # Default na_filler is "" in prepare_df_for_catboost.
+    # na_filler joined the category set; pre-existing huge dict was NOT thrown away (we don't trim automatically — that's caller responsibility). Default na_filler is
+    # "" in prepare_df_for_catboost.
     assert "" in out["x"].cat.categories
 
 
 def test_cat_nan_fill_preserves_existing_categories():
-    """The fix must preserve the caller's existing category order — downstream
-    CatBoost Pool indexing depends on stable codes across train/val/test."""
+    """The fix must preserve the caller's existing category order — downstream CatBoost Pool indexing depends on stable codes across train/val/test."""
     cats = ["alpha", "beta", "gamma", "delta"]
     df = pd.DataFrame(
         {
@@ -326,8 +289,7 @@ def test_cat_nan_fill_preserves_existing_categories():
 
 
 def test_cat_nan_fill_idempotent_when_na_filler_already_a_category():
-    """If na_filler (default "") is already in the category list, we must
-    NOT try to re-add it (pandas raises ValueError on duplicate add)."""
+    """If na_filler (default "") is already in the category list, we must NOT try to re-add it (pandas raises ValueError on duplicate add)."""
     df = pd.DataFrame(
         {
             "x": pd.Categorical(
@@ -345,12 +307,9 @@ def test_cat_nan_fill_idempotent_when_na_filler_already_a_category():
 def test_cat_nan_fill_perf_budget_huge_untrimmed_dict():
     """Perf-budget sensor for the 2026-04-19 MemoryError incident.
 
-    Simulates the production shape: 100_000-entry untrimmed dictionary,
-    only 5 unique values actually in the rows, 10_000 rows, some NaN.
-    The fixed code operates on int codes (O(n_rows) + O(1) dict growth);
-    the buggy code allocated a (100k × max_str_len × 4B) string array
-    plus copied it. Budget set so the fix passes easily and the bug
-    would blow through by >10x even with small strings.
+    Simulates the production shape: 100_000-entry untrimmed dictionary, only 5 unique values actually in the rows, 10_000 rows, some NaN. The fixed code operates on
+    int codes (O(n_rows) + O(1) dict growth); the buggy code allocated a (100k × max_str_len × 4B) string array plus copied it. Budget set so the fix passes easily
+    and the bug would blow through by >10x even with small strings.
     """
 
     huge_dict = [f"cat_value_{i:010d}_with_moderately_long_suffix" for i in range(100_000)]
@@ -371,8 +330,7 @@ def test_cat_nan_fill_perf_budget_huge_untrimmed_dict():
     prepare_df_for_catboost(df, cat_features=[], text_features=[])
 
     assert not df["x"].isna().any()
-    # The untrimmed 100k-entry category mapping must survive: the regressed astype(str) path would turn the
-    # categorical into object strings and drop the mapping.
+    # The untrimmed 100k-entry category mapping must survive: the regressed astype(str) path would turn the categorical into object strings and drop the mapping.
     assert isinstance(df["x"].dtype, pd.CategoricalDtype)
     # The NaN fill appends one empty-string category after the original 100k entries.
     assert list(df["x"].cat.categories[: len(huge_dict)]) == huge_dict
@@ -384,11 +342,8 @@ def test_cat_nan_fill_perf_budget_huge_untrimmed_dict():
 
 
 def test_text_features_none_does_not_crash():
-    """``text_features=None`` must be accepted and treated as empty. Before
-    the 2026-04-19 guard it crashed with
-    ``TypeError: 'NoneType' object is not iterable`` on the
-    ``for var in text_features`` loop. Callers (e.g. model paths that
-    skipped text-feature auto-detection) passed None.
+    """``text_features=None`` must be accepted and treated as empty. Before the 2026-04-19 guard it crashed with ``TypeError: 'NoneType' object is not iterable`` on
+    the ``for var in text_features`` loop. Callers (e.g. model paths that skipped text-feature auto-detection) passed None.
     """
     df = pd.DataFrame({"a": [1.0, 2.0, 3.0]})
     out = prepare_df_for_catboost(df.copy(), cat_features=[], text_features=None)
@@ -415,11 +370,9 @@ def test_cat_features_both_none_does_not_crash():
 
 
 def test_cat_features_list_is_mutated_in_place_across_calls():
-    """``prepare_df_for_catboost`` APPENDS detected categorical columns to
-    the ``cat_features`` argument in place. If a caller reuses the same
-    list across multiple calls the list accumulates state — a silent
-    footgun. This test documents the behaviour so a future refactor that
-    changes it (e.g. returns a fresh list) is visible as a test change.
+    """``prepare_df_for_catboost`` APPENDS detected categorical columns to the ``cat_features`` argument in place. If a caller reuses the same list across multiple
+    calls the list accumulates state — a silent footgun. This test documents the behaviour so a future refactor that changes it (e.g. returns a fresh list) is
+    visible as a test change.
     """
     shared: list = []
     df1 = pd.DataFrame({"a": pd.Categorical(["x", "y", "x"])})
@@ -427,9 +380,8 @@ def test_cat_features_list_is_mutated_in_place_across_calls():
     prepare_df_for_catboost(df1.copy(), cat_features=shared, text_features=[])
     assert shared == ["a"]
     prepare_df_for_catboost(df2.copy(), cat_features=shared, text_features=[])
-    # After the second call the list holds BOTH columns — the second caller
-    # silently inherited 'a' from the first. Code that wants fresh state
-    # must pass a new list each call.
+    # After the second call the list holds BOTH columns — the second caller silently inherited 'a' from the first. Code that wants fresh state must pass a new list
+    # each call.
     assert shared == ["a", "b"], (
         "cat_features list is mutated in place — if this assertion fails "
         "it means the API changed to return a fresh list; update callers "

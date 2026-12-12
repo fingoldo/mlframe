@@ -1,19 +1,15 @@
 """Turn an HPO trial OOF pool into a ready-to-use combined prediction.
 
-``optimize_composite(..., collect_oof_pool=True)`` harvests every trial's leakage-free OOF
-prediction array on :attr:`CompositeHPOResult.trial_oof_pool` (see ``hpo.py``). Naively
-averaging the WHOLE pool is a known loser (poorly-tuned/early-diverging trials inject noise
-that outweighs the diversity win -- honest measurement: RMSE 0.4335 vs single-best 0.3104 on
-the composite-HPO synthetic). The biz_value test in ``test_biz_val_hpo_oof_pool.py`` shows a
-manual top-K-by-CV-score-then-average fix beats single-best, but every caller who wants that
-has to re-derive it by hand: filter ``trials`` by score, refit each kept config, average.
+``optimize_composite(..., collect_oof_pool=True)`` harvests every trial's leakage-free OOF prediction array on :attr:`CompositeHPOResult.trial_oof_pool` (see
+``hpo.py``). Naively averaging the WHOLE pool is a known loser (poorly-tuned/early-diverging trials inject noise that outweighs the diversity win -- honest
+measurement: RMSE 0.4335 vs single-best 0.3104 on the composite-HPO synthetic). The biz_value test in ``test_biz_val_hpo_oof_pool.py`` shows a manual
+top-K-by-CV-score-then-average fix beats single-best, but every caller who wants that has to re-derive it by hand: filter ``trials`` by score, refit each kept
+config, average.
 
-This module closes that gap by wiring the pool directly into an EXISTING, already-validated
-selection primitive -- :func:`mlframe.models.ensembling.selection.stepwise_ensemble_selection`
-(bidirectional forward-add/backward-remove ensemble member selection, proven this session to
-beat naive forward-only selection) -- instead of hand-rolling a new top-K heuristic. Selection
-runs directly on the OOF pool (no refit needed: the pool predictions are already leakage-free
-CV-OOS), so it is essentially free relative to the HPO search that produced them.
+This module closes that gap by wiring the pool directly into an EXISTING, already-validated selection primitive --
+:func:`mlframe.models.ensembling.selection.stepwise_ensemble_selection` (bidirectional forward-add/backward-remove ensemble member selection, proven this
+session to beat naive forward-only selection) -- instead of hand-rolling a new top-K heuristic. Selection runs directly on the OOF pool (no refit needed: the
+pool predictions are already leakage-free CV-OOS), so it is essentially free relative to the HPO search that produced them.
 """
 
 from __future__ import annotations
@@ -37,16 +33,12 @@ __all__ = ["OOFPoolSelectionResult", "select_oof_pool_ensemble"]
 class OOFPoolSelectionResult:
     """Outcome of :func:`select_oof_pool_ensemble`.
 
-    ``combined_oof`` is the uniform-mean blend of the ``kept_trial_indices`` members' OOF
-    predictions -- ready to use directly as a stacking input, no further refit needed.
-    ``kept_trial_indices`` / ``dropped_trial_indices`` index into the ORIGINAL
-    ``trial_oof_pool`` / ``trials`` order (not the NaN-filtered internal working set), so a
-    caller can cross-reference ``result.trials[i]`` for the ``(transform, inner_params)`` of
-    any kept or dropped trial. ``score`` is the stepwise walk's metric of the kept blend on the SAME rows
-    the members were chosen on (RMSE by default, lower is better unless ``greater_is_better=True`` was
-    passed): optimistic with many trials, since the selection maximises it. ``honest_score`` is the mean
-    metric over ``honest_folds`` outer folds, each selecting on the other folds' rows and scoring the blend on
-    the held-out rows; ``None`` unless ``honest_folds >= 2`` was requested.
+    ``combined_oof`` is the uniform-mean blend of the ``kept_trial_indices`` members' OOF predictions -- ready to use directly as a stacking input, no further refit
+    needed. ``kept_trial_indices`` / ``dropped_trial_indices`` index into the ORIGINAL ``trial_oof_pool`` / ``trials`` order (not the NaN-filtered internal working
+    set), so a caller can cross-reference ``result.trials[i]`` for the ``(transform, inner_params)`` of any kept or dropped trial. ``score`` is the stepwise walk's
+    metric of the kept blend on the SAME rows the members were chosen on (RMSE by default, lower is better unless ``greater_is_better=True`` was passed): optimistic
+    with many trials, since the selection maximises it. ``honest_score`` is the mean metric over ``honest_folds`` outer folds, each selecting on the other folds'
+    rows and scoring the blend on the held-out rows; ``None`` unless ``honest_folds >= 2`` was requested.
     """
 
     kept_trial_indices: List[int]
@@ -73,10 +65,9 @@ def select_oof_pool_ensemble(
 ) -> OOFPoolSelectionResult:
     """Run :func:`stepwise_ensemble_selection` directly over an HPO ``trial_oof_pool``.
 
-    Convenience wiring for the ``optimize_composite(..., collect_oof_pool=True)`` ->
-    ensemble-selection pipeline a caller would otherwise have to hand-assemble (filter
-    ``result.trials`` by score, refit each kept config, average). Since every pool member is
-    already a leakage-free OOF prediction, selection runs directly on the pool -- no refit.
+    Convenience wiring for the ``optimize_composite(..., collect_oof_pool=True)`` -> ensemble-selection pipeline a caller would otherwise have to hand-assemble
+    (filter ``result.trials`` by score, refit each kept config, average). Since every pool member is already a leakage-free OOF prediction, selection runs directly
+    on the pool -- no refit.
 
     Parameters
     ----------
@@ -96,15 +87,13 @@ def select_oof_pool_ensemble(
     Returns
     -------
     OOFPoolSelectionResult
-        Kept/dropped trial indices (into the ORIGINAL pool order) + the combined OOF array +
-        the selection's held-out score.
+        Kept/dropped trial indices (into the ORIGINAL pool order) + the combined OOF array + the selection's held-out score.
 
     Raises
     ------
     ValueError
-        ``result.trial_oof_pool`` is ``None`` (HPO was run with ``collect_oof_pool=False``), or
-        every trial's OOF array contains at least one NaN (no fold ever fully succeeded for any
-        trial, so no candidate is usable by the NaN-free selection routine).
+        ``result.trial_oof_pool`` is ``None`` (HPO was run with ``collect_oof_pool=False``), or every trial's OOF array contains at least one NaN (no fold ever fully
+        succeeded for any trial, so no candidate is usable by the NaN-free selection routine).
     """
     if result.trial_oof_pool is None:
         raise ValueError("select_oof_pool_ensemble: result.trial_oof_pool is None -- rerun optimize_composite(..., collect_oof_pool=True).")

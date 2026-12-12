@@ -18,8 +18,7 @@ from ._recurrent_config import InputMode  # noqa: F401  # re-exported for caller
 class RecurrentDataset(Dataset):
     """Dataset for variable-length sequences with optional auxiliary features.
 
-    Handles variable-length sequences and optional tabular features.
-    Supports both classification (integer labels) and regression (float labels).
+    Handles variable-length sequences and optional tabular features. Supports both classification (integer labels) and regression (float labels).
 
     Initialize dataset.
 
@@ -64,16 +63,10 @@ class RecurrentDataset(Dataset):
         weights_np = _ensure_numpy(sample_weights)
         self.sample_weights = torch.as_tensor(weights_np, dtype=torch.float32) if weights_np is not None else None
 
-        # F-51: promote the fixed-size tensor attrs to shared
-        # memory so DataLoader child workers (num_workers > 0) attach to a
-        # single backing buffer instead of pickling a fresh copy each.
-        # Mirrors MLP TorchDataset's design (data.py:45 docstring, Yuxin Wu
-        # "Demystify RAM Usage" pattern). Per-worker RAM saving is roughly
-        # (num_workers - 1) * sum(tensor.nbytes for tensor in promoted).
-        # Caveat: self.sequences stays a list of variable-length np arrays
-        # because share_memory_() doesn't apply to Python lists; for huge
-        # sequence corpora a follow-up should consider concat-tensor +
-        # offsets or worker_init_fn shared-memory plumbing. Tensors only
+        # F-51: promote the fixed-size tensor attrs to shared memory so DataLoader child workers (num_workers > 0) attach to a single backing buffer instead of pickling a
+        # fresh copy each. Mirrors MLP TorchDataset's design (data.py:45 docstring, Yuxin Wu "Demystify RAM Usage" pattern). Per-worker RAM saving is roughly
+        # (num_workers - 1) * sum(tensor.nbytes for tensor in promoted). Caveat: self.sequences stays a list of variable-length np arrays because share_memory_() doesn't
+        # apply to Python lists; for huge sequence corpora a follow-up should consider concat-tensor + offsets or worker_init_fn shared-memory plumbing. Tensors only
         # promote when on CPU (CUDA tensors are already shared via UVM).
         for _attr in ("labels", "aux_features", "sample_weights"):
             _t = getattr(self, _attr)
@@ -91,17 +84,10 @@ class RecurrentDataset(Dataset):
         item: dict[str, torch.Tensor] = {"labels": self.labels[idx]}
 
         if self._has_sequences and self.sequences is not None:
-            # F-H fix (audit follow-up): torch.as_tensor on a
-            # contiguous float32 numpy array does a ZERO-COPY view that
-            # shares storage with self.sequences[idx]. If ANY downstream
-            # subclass introduces an in-place op on the per-sample tensor
-            # (e.g. ``x.relu_()`` in a custom predict_step, or a learned
-            # batchnorm scale that touches inputs via .data.add_), the
-            # mutation silently corrupts the dataset for the NEXT epoch.
-            # Bug LATENT until someone adds an in-place op. Use
-            # torch.tensor (always copies) instead so per-sample tensors
-            # are independent of the source numpy arrays. Per-sample cost
-            # is a single contiguous memcpy; negligible vs the RNN forward.
+            # F-H fix (audit follow-up): torch.as_tensor on a contiguous float32 numpy array does a ZERO-COPY view that shares storage with self.sequences[idx]. If ANY
+            # downstream subclass introduces an in-place op on the per-sample tensor (e.g. ``x.relu_()`` in a custom predict_step, or a learned batchnorm scale that touches
+            # inputs via .data.add_), the mutation silently corrupts the dataset for the NEXT epoch. Bug LATENT until someone adds an in-place op. Use torch.tensor (always
+            # copies) instead so per-sample tensors are independent of the source numpy arrays. Per-sample cost is a single contiguous memcpy; negligible vs the RNN forward.
             item["sequence"] = torch.tensor(self.sequences[idx], dtype=torch.float32)
 
         if self.aux_features is not None:
@@ -181,12 +167,10 @@ class RecurrentDataModule(LightningDataModule):
 
     Handles train/val/test/predict stages with proper sequence handling.
 
-    NOT wired into the production fit path: ``RecurrentClassifierWrapper``/``RecurrentRegressorWrapper``
-    (``_recurrent_wrappers.py``) build their dataloaders directly via ``_RecurrentWrapperBase``'s own
-    ``_create_dataset``/``_create_dataloader``, which independently re-implements the same
-    stratified-sampler logic. Only test files construct this class today. A fix to the sampler logic
-    (label-set construction, weighting, etc.) in one copy is NOT automatically reflected in the other --
-    check both when changing either.
+    NOT wired into the production fit path: ``RecurrentClassifierWrapper``/``RecurrentRegressorWrapper`` (``_recurrent_wrappers.py``) build their dataloaders
+    directly via ``_RecurrentWrapperBase``'s own ``_create_dataset``/``_create_dataloader``, which independently re-implements the same stratified-sampler logic.
+    Only test files construct this class today. A fix to the sampler logic (label-set construction, weighting, etc.) in one copy is NOT automatically reflected in
+    the other -- check both when changing either.
 
     Initialize DataModule.
 
@@ -210,8 +194,7 @@ class RecurrentDataModule(LightningDataModule):
             auto-detection below when ``pin_memory`` is left unset.
         prefetch_factor: DataLoader prefetch factor; only takes effect when ``num_workers > 0``.
         pin_memory: Whether DataLoaders page-lock host memory for faster H2D transfer. ``None``
-            (default) auto-tracks ``accelerator`` (on for GPU, off for CPU); an explicit
-            ``True``/``False`` always wins over the auto-detection.
+            (default) auto-tracks ``accelerator`` (on for GPU, off for CPU); an explicit ``True``/``False`` always wins over the auto-detection.
     """
 
     def __init__(
@@ -251,18 +234,13 @@ class RecurrentDataModule(LightningDataModule):
         self.num_workers = num_workers
         self.is_regression = is_regression
         self.use_stratified_sampler = use_stratified_sampler
-        # F-52: prefetch_factor only takes effect when num_workers > 0 (PyTorch
-        # DataLoader requirement). Stored as-is; per-loader emission guards
-        # below pass it only when num_workers > 0.
+        # F-52: prefetch_factor only takes effect when num_workers > 0 (PyTorch DataLoader requirement). Stored as-is; per-loader emission guards below pass it only when
+        # num_workers > 0.
         self.prefetch_factor = prefetch_factor
-        # F-47: pin_memory should track the trainer accelerator,
-        # not the host's CUDA availability. Pinning when the trainer runs on
-        # CPU (e.g. user explicitly set accelerator="cpu" on a CUDA box for
-        # debugging or smoke tests) wastes RAM and triggers a useless host-
-        # side page-lock attempt for every batch. An explicit pin_memory= always wins;
-        # MLFRAME_MLP_PIN_MEMORY (if set) wins over auto-detect but not over that explicit value --
-        # some driver/CUDA-toolkit combos crash during pinned-memory teardown, which GPU
-        # auto-detection can't see, and this env var is the one-shot escape hatch for a whole run.
+        # F-47: pin_memory should track the trainer accelerator, not the host's CUDA availability. Pinning when the trainer runs on CPU (e.g. user explicitly set
+        # accelerator="cpu" on a CUDA box for debugging or smoke tests) wastes RAM and triggers a useless host-side page-lock attempt for every batch. An explicit
+        # pin_memory= always wins; MLFRAME_MLP_PIN_MEMORY (if set) wins over auto-detect but not over that explicit value -- some driver/CUDA-toolkit combos crash during
+        # pinned-memory teardown, which GPU auto-detection can't see, and this env var is the one-shot escape hatch for a whole run.
         if pin_memory is not None:
             self._pin_memory = pin_memory
         else:
@@ -278,10 +256,8 @@ class RecurrentDataModule(LightningDataModule):
     def _worker_kwargs(self) -> dict:
         """F-52: extra DataLoader kwargs that only apply when num_workers > 0.
 
-        prefetch_factor isn't accepted by PyTorch DataLoader when num_workers
-        is 0 (raises ValueError); same for persistent_workers (warning only,
-        but emit nothing for cleanliness). Gathering them once keeps the four
-        loader methods symmetric without per-site if/else.
+        prefetch_factor isn't accepted by PyTorch DataLoader when num_workers is 0 (raises ValueError); same for persistent_workers (warning only, but emit nothing for
+        cleanliness). Gathering them once keeps the four loader methods symmetric without per-site if/else.
         """
         if self.num_workers <= 0:
             return {}
@@ -293,11 +269,8 @@ class RecurrentDataModule(LightningDataModule):
     def setup(self, stage: str | None = None):
         """Lightning DataModule hook.
 
-        Intentionally a no-op: this DataModule receives already-prepared
-        arrays via ``__init__`` rather than loading from disk per stage,
-        so no per-stage setup work is needed. The method exists only to
-        satisfy the LightningDataModule interface (Lightning calls
-        ``setup(stage)`` before each fit/validate/test/predict).
+        Intentionally a no-op: this DataModule receives already-prepared arrays via ``__init__`` rather than loading from disk per stage, so no per-stage setup work is
+        needed. The method exists only to satisfy the LightningDataModule interface (Lightning calls ``setup(stage)`` before each fit/validate/test/predict).
         """
         return None
 
@@ -347,9 +320,8 @@ class RecurrentDataModule(LightningDataModule):
             is_regression=self.is_regression,
         )
 
-        # F-46: mirror train_dataloader persistent_workers.
-        # EarlyStopping triggers val every epoch; without persistence we
-        # re-spawn workers each call (~150-300ms on Windows).
+        # F-46: mirror train_dataloader persistent_workers. EarlyStopping triggers val every epoch; without persistence we re-spawn workers each call (~150-300ms on
+        # Windows).
         return DataLoader(
             dataset,
             batch_size=self.batch_size,
@@ -388,9 +360,8 @@ class RecurrentDataModule(LightningDataModule):
         if self.predict_sequences is None and self.predict_features is None:
             raise RuntimeError("Call setup_predict() first")
 
-        # Explicit `is not None` check: an empty list is falsy but legitimate
-        # (e.g. zero-row predict batch), and falling through to predict_features
-        # in that case returns the wrong length or AttributeError when features is None.
+        # Explicit `is not None` check: an empty list is falsy but legitimate (e.g. zero-row predict batch), and falling through to predict_features in that case returns
+        # the wrong length or AttributeError when features is None.
         if self.predict_sequences is not None:
             n_samples = len(self.predict_sequences)
         elif self.predict_features is not None:
@@ -406,9 +377,8 @@ class RecurrentDataModule(LightningDataModule):
             is_regression=self.is_regression,
         )
 
-        # F-46: persist predict workers; predict_dataloader is called once
-        # per predict() invocation -- and many estimators predict 5-20x per
-        # fit suite (val + test + OOF + ensemble probes).
+        # F-46: persist predict workers; predict_dataloader is called once per predict() invocation -- and many estimators predict 5-20x per fit suite (val + test + OOF +
+        # ensemble probes).
         return DataLoader(
             dataset,
             batch_size=self.batch_size,

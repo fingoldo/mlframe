@@ -41,15 +41,11 @@ from ._flat_generate_helpers import (
 class Snake(nn.Module):
     """Snake activation: ``x + (1/alpha) * sin^2(alpha * x)``.
 
-    Liu et al. 2020 "Neural Networks Fail to Learn Periodic Functions
-    and How to Fix It" (NeurIPS). Useful when the target depends on
-    cyclic / quasi-periodic inputs (azimuth, dogleg severity, formation
-    crossing index) -- ReLU / Tanh / GELU all attenuate periodic
-    signals because they're locally monotonic, Snake preserves them.
+    Liu et al. 2020 "Neural Networks Fail to Learn Periodic Functions and How to Fix It" (NeurIPS). Useful when the target depends on cyclic / quasi-periodic inputs
+    (azimuth, dogleg severity, formation crossing index) -- ReLU / Tanh / GELU all attenuate periodic signals because they're locally monotonic, Snake preserves
+    them.
 
-    ``alpha`` controls frequency. The default 1.0 reproduces the
-    paper's "snake" curve; opt-in learnable per-channel alpha via
-    ``alpha_learnable=True``.
+    ``alpha`` controls frequency. The default 1.0 reproduces the paper's "snake" curve; opt-in learnable per-channel alpha via ``alpha_learnable=True``.
 
     Forward shape: identity-preserving (input shape == output shape).
     """
@@ -65,8 +61,7 @@ class Snake(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Applies the Snake activation elementwise (shape-preserving)."""
-        # x + (1/alpha) * sin^2(alpha * x) = x + (1 - cos(2*alpha*x)) / (2*alpha)
-        # Latter form is numerically stabler for small alpha.
+        # x + (1/alpha) * sin^2(alpha * x) = x + (1 - cos(2*alpha*x)) / (2*alpha) Latter form is numerically stabler for small alpha.
         a = self.alpha
         denom = 2.0 * a
         denom = torch.where(denom.abs() < 1e-12, torch.full_like(denom, 1e-12), denom)  # alpha may be learnable and negative: guard by magnitude
@@ -79,17 +74,11 @@ class Snake(nn.Module):
 
 def _warn_identity_activation_footgun(activation_function, nlayers: int, num_classes) -> None:
     """Warn when an identity/None activation is stacked over two or more layers, since that collapses to one affine map."""
-    # Identity-MLP footgun guard. ``nn.Identity`` (or ``None``) on a
-    # multi-layer net composes to a single affine map but with 3x
-    # redundantly-parameterised matrices: bad optimisation landscape,
-    # weight_decay applied per-matrix instead of per-effective-coef,
-    # and CATASTROPHIC OOD extrapolation under covariate shift
-    # (observed in prod: 25->32->16->1 Identity-MLP went to
-    # ~-17 sigma on the test split, R^2=-326 while Ridge nailed R^2=1.00
-    # on the same data). For a truly linear regressor, ``nlayers=1``
-    # gives an honest single Linear -> Identity which is well-conditioned
-    # AND has the same expressivity. Multi-layer Identity is always a
-    # mistake; warn loudly so the operator picks one or the other.
+    # Identity-MLP footgun guard. ``nn.Identity`` (or ``None``) on a multi-layer net composes to a single affine map but with 3x redundantly-parameterised matrices:
+    # bad optimisation landscape, weight_decay applied per-matrix instead of per-effective-coef, and CATASTROPHIC OOD extrapolation under covariate shift (observed in
+    # prod: 25->32->16->1 Identity-MLP went to ~-17 sigma on the test split, R^2=-326 while Ridge nailed R^2=1.00 on the same data). For a truly linear regressor,
+    # ``nlayers=1`` gives an honest single Linear -> Identity which is well-conditioned AND has the same expressivity. Multi-layer Identity is always a mistake; warn
+    # loudly so the operator picks one or the other.
     _is_identity_activation = activation_function is None or activation_function is nn.Identity
     if _is_identity_activation and nlayers >= 2 and num_classes != 0:
         logger.warning(
@@ -119,8 +108,7 @@ def _validate_generate_mlp_args(
     first_layer_num_neurons: int,
 ) -> None:
     """Validate the API-boundary arguments of ``generate_mlp``, raising ``ValueError`` / ``TypeError`` on bad input."""
-    # Validate API-boundary args explicitly so failures survive `python -O`
-    # (asserts are stripped) and produce informative ValueError messages.
+    # Validate API-boundary args explicitly so failures survive `python -O` (asserts are stripped) and produce informative ValueError messages.
     if dropout_prob < 0.0:
         raise ValueError(f"dropout_prob must be >= 0.0, got {dropout_prob!r}")
     if inputs_dropout_prob < 0.0:
@@ -159,48 +147,29 @@ def _generate_mlp_input_stage(
     Guidance for ``use_layernorm`` (applies ``nn.LayerNorm(num_features)`` to the inputs):
 
         When to LEAVE False (the default, recommended for tabular):
-        inputs are heterogeneous-scale columns (raw numerics in
-        different units). LayerNorm-per-row z-scores ACROSS the
-        row's features, mixing them into one sequence and
-        discarding per-feature scale. Measured (n=1200, d=3,
-        scales 1.0 / 1000 / 10): test R^2 +0.083 (LN on) vs +0.989
-        (use_batchnorm=True) vs +0.998 (StandardScaler upstream).
-        Single-feature regression with LN on collapses to
-        predict-the-mean (R^2 ~0) because the per-row variance is
-        always 0 -> the normalised input is the zero tensor.
+        inputs are heterogeneous-scale columns (raw numerics in different units). LayerNorm-per-row z-scores ACROSS the row's features, mixing them into one sequence
+        and discarding per-feature scale. Measured (n=1200, d=3, scales 1.0 / 1000 / 10): test R^2 +0.083 (LN on) vs +0.989 (use_batchnorm=True) vs +0.998
+        (StandardScaler upstream). Single-feature regression with LN on collapses to predict-the-mean (R^2 ~0) because the per-row variance is always 0 -> the
+        normalised input is the zero tensor.
 
-        When to FLIP True: inputs are homogeneous-scale columns
-        that legitimately share a unit -- post-StandardScaler
-        features, an embedding output (e.g. Transformer / CNN
-        penultimate activations), an RNN hidden-state slice. In
-        those regimes the per-row z-score IS roughly the per-
-        feature z-score and LN-on costs LESS (measured: gap of
-        ~0.18 R^2 on homogeneous N(0,1) inputs vs ~0.9 R^2 on
-        heterogeneous-scale inputs -- order of magnitude smaller).
-        This is the regime where LayerNorm was originally proposed
-        (Ba et al. 2016) and shines on deeper / nonlinear /
-        high-variance-activation networks; it does NOT generalise
-        to shallow tabular MLPs with linear-ish targets, where it
-        adds a small drag even when inputs are already normalised.
+        When to FLIP True: inputs are homogeneous-scale columns that legitimately share a unit -- post-StandardScaler features, an embedding output (e.g. Transformer /
+        CNN penultimate activations), an RNN hidden-state slice. In those regimes the per-row z-score IS roughly the per-feature z-score and LN-on costs LESS (measured:
+        gap of ~0.18 R^2 on homogeneous N(0,1) inputs vs ~0.9 R^2 on heterogeneous-scale inputs -- order of magnitude smaller). This is the regime where LayerNorm was
+        originally proposed (Ba et al. 2016) and shines on deeper / nonlinear / high-variance-activation networks; it does NOT generalise to shallow tabular MLPs with
+        linear-ish targets, where it adds a small drag even when inputs are already normalised.
 
-        The mlframe suite has been overriding this to False at
-        trainer.py:697 since 2026-05-21; the default flip here
-        propagates the fix to direct ``generate_mlp`` callers
-        that don't go through the suite. For per-feature input
-        normalisation use ``use_batchnorm=True`` (BN on hidden
-        activations, which transitively normalises the raw-input
-        feature mix the first Linear sees) or
-        ``sklearn.preprocessing.StandardScaler`` upstream of fit().
+        The mlframe suite has been overriding this to False at trainer.py:697 since 2026-05-21; the default flip here propagates the fix to direct ``generate_mlp``
+        callers that don't go through the suite. For per-feature input normalisation use ``use_batchnorm=True`` (BN on hidden activations, which transitively normalises
+        the raw-input feature mix the first Linear sees) or ``sklearn.preprocessing.StandardScaler`` upstream of fit().
     """
     layers: list[nn.Module] = []
     layer_sizes = [num_features]  # tracked for verbose logging
 
-    # Learnable categorical entity embeddings. When ``categorical_cardinalities`` is set, the FIRST ``k`` input columns are integer category
-    # codes (the estimator factorizes raw cats into codes at the fit boundary and reorders them leading); the rest are numeric. A
-    # ``CategoricalEmbedding`` maps each cat code through its own ``nn.Embedding`` (trained end-to-end) and passes the numeric block through.
-    # Per Guo & Berkhahn 2016 this recovers non-monotone category->target structure a single target-encoded scalar column cannot. Runs BEFORE
-    # the numerical embedding so the post-cat-embedding width is what the PLR / trunk sees; cats being the leading columns is the layout
-    # contract with the estimator boundary.
+    # Learnable categorical entity embeddings. When ``categorical_cardinalities`` is set, the FIRST ``k`` input columns are integer category codes (the estimator
+    # factorizes raw cats into codes at the fit boundary and reorders them leading); the rest are numeric. A ``CategoricalEmbedding`` maps each cat code through its
+    # own ``nn.Embedding`` (trained end-to-end) and passes the numeric block through. Per Guo & Berkhahn 2016 this recovers non-monotone category->target structure a
+    # single target-encoded scalar column cannot. Runs BEFORE the numerical embedding so the post-cat-embedding width is what the PLR / trunk sees; cats being the
+    # leading columns is the layout contract with the estimator boundary.
     if categorical_cardinalities:
         from ._categorical_embeddings import CategoricalEmbedding
         _k_cat = len(categorical_cardinalities)
@@ -254,18 +223,12 @@ def _generate_mlp_trunk_and_head(
     output_activation_center: Optional[float],
 ) -> Any:
     """Append the hidden layers, the final layer and the optional bounded output head to ``layers`` in place; return the model type."""
-    # ``spectral_norm`` wrap helper. Bounds the spectral norm
-    # (largest singular value) of each Linear's weight matrix to <= 1
-    # via power iteration. Composes with weight init: SN is applied
-    # AFTER initialisation, so we still get the user's init at t=0
-    # but never see a weight matrix whose Lipschitz constant exceeds 1
-    # at any subsequent step. The downstream effect: every Linear
+    # ``spectral_norm`` wrap helper. Bounds the spectral norm (largest singular value) of each Linear's weight matrix to <= 1 via power iteration. Composes with
+    # weight init: SN is applied AFTER initialisation, so we still get the user's init at t=0 but never see a weight matrix whose Lipschitz constant exceeds 1 at any
+    # subsequent step. The downstream effect: every Linear
     # contracts the input by at most ||x||, the activations (Tanh /
-    # GELU / Mish / Snake) are themselves Lipschitz, and the whole
-    # network is therefore globally Lipschitz with a known bound.
-    # OOD inputs cannot produce output magnitudes more than ~depth
-    # times their input norm -- the catastrophic-extrapolation modes
-    # (R^2=-326, R^2=-30) that motivated the bounded-output and
+    # GELU / Mish / Snake) are themselves Lipschitz, and the whole network is therefore globally Lipschitz with a known bound. OOD inputs cannot produce output
+    # magnitudes more than ~depth times their input norm -- the catastrophic-extrapolation modes (R^2=-326, R^2=-30) that motivated the bounded-output and
     # envelope-clip defences become geometrically impossible.
     def _maybe_sn(module: nn.Module) -> nn.Module:
         """Wraps ``module`` with ``nn.utils.spectral_norm`` when ``spectral_norm`` is enabled, else returns it unchanged."""
@@ -305,13 +268,9 @@ def _generate_mlp_trunk_and_head(
     # Final layer: num_classes None/0 = feature extractor, 1 = regression, >1 = classification.
     model_type = _generate_mlp_final_layer_num_classes(num_classes, layers, _maybe_sn, prev_layer_neurons, layer_sizes)
 
-    # Bounded output head (Fix 1). Appended ONLY for regression
-    # (``num_classes == 1``) and only when caller passes a non-default
-    # ``output_activation``. ``"linear"`` is the historical no-op default.
-    # ``"tanh_train_range"`` requires ``output_activation_scale`` +
-    # ``output_activation_center`` (computed by the estimator from y_train).
-    # Caps MLP output to ``[center - scale, center + scale]`` -> kills the
-    # affine-composition extrapolation that motivated the TTR predict-clip.
+    # Bounded output head (Fix 1). Appended ONLY for regression (``num_classes == 1``) and only when caller passes a non-default ``output_activation``. ``"linear"``
+    # is the historical no-op default. ``"tanh_train_range"`` requires ``output_activation_scale`` + ``output_activation_center`` (computed by the estimator from
+    # y_train). Caps MLP output to ``[center - scale, center + scale]`` -> kills the affine-composition extrapolation that motivated the TTR predict-clip.
     _generate_mlp_affine_composition_extrapolation_motivated(output_activation, num_classes, output_activation_scale, output_activation_center, layers)
 
     return model_type
@@ -348,9 +307,8 @@ def generate_mlp(
     spectral_norm_n_power_iterations: int = 1,
     verbose: int = 1,
 ) -> nn.Module:
-    """Generates multilayer perceptron with specific architecture.
-    If first_layer_num_neurons is not specified, uses num_features.
-    Suitable in NAS and HPT/HPO procedures for generating ANN candidates.
+    """Generates multilayer perceptron with specific architecture. If first_layer_num_neurons is not specified, uses num_features. Suitable in NAS and HPT/HPO
+    procedures for generating ANN candidates.
 
     Args:
         num_features: Number of input features
@@ -361,19 +319,14 @@ def generate_mlp(
         neurons_by_layer_arch: Architecture pattern for neuron counts
         consec_layers_neurons_ratio: Ratio between consecutive layers
         activation_function: Activation function class (will be instantiated).
-            ``torch.nn.Identity`` or ``None`` with ``nlayers>=2`` is the
-            "linear MLP" footgun -- collapses to a single affine map with
-            3x redundant parameterisation, bad optimisation, and known
-            catastrophic OOD extrapolation under covariate shift (observed
-            in prod: R^2=-326). Pick ``nlayers=1`` with Identity
-            for honest linear, or pick a real nonlinearity for a
-            nonlinear MLP. A WARN fires if the footgun config is detected.
+            ``torch.nn.Identity`` or ``None`` with ``nlayers>=2`` is the "linear MLP" footgun -- collapses to a single affine map with 3x redundant parameterisation, bad
+            optimisation, and known catastrophic OOD extrapolation under covariate shift (observed in prod: R^2=-326). Pick ``nlayers=1`` with Identity for honest linear,
+            or pick a real nonlinearity for a nonlinear MLP. A WARN fires if the footgun config is detected.
         weights_init_fcn: Weight initialization function
         dropout_prob: Dropout probability after each layer
         inputs_dropout_prob: Dropout probability for input features
         use_layernorm: Apply ``nn.LayerNorm(num_features)`` to inputs.
-            Default ``False`` (F-03, 2026-05-30).
-            See ``_generate_mlp_input_stage`` for when to leave this False and when to flip it.
+            Default ``False`` (F-03, 2026-05-30). See ``_generate_mlp_input_stage`` for when to leave this False and when to flip it.
         use_batchnorm: Apply BatchNorm after each layer
         use_layernorm_per_layer: Apply LayerNorm after each layer (in addition to input LayerNorm)
         use_residual: Use the ResNet-tabular block (Linear -> norm -> activation -> dropout, plus
@@ -382,9 +335,8 @@ def generate_mlp(
             ``None`` (default) = no embedding. ``"plr"`` = Periodic-Linear-ReLU embedding.
         numerical_embedding_kwargs: Kwargs forwarded to the ``numerical_embedding`` constructor.
         categorical_cardinalities: Per-categorical category counts (excluding the reserved unknown row). When set, a learnable
-            ``CategoricalEmbedding`` is prepended; the first ``len(categorical_cardinalities)`` input columns are treated as integer cat
-            codes (leading columns, set by the estimator's fit-boundary factorizer) and the rest as numeric passthrough. ``None`` (default)
-            = no categorical embedding (hook is a no-op).
+            ``CategoricalEmbedding`` is prepended; the first ``len(categorical_cardinalities)`` input columns are treated as integer cat codes (leading columns, set by the
+            estimator's fit-boundary factorizer) and the rest as numeric passthrough. ``None`` (default) = no categorical embedding (hook is a no-op).
         categorical_embed_dim: Fixed per-cat embedding width; ``None`` (default) uses the fastai heuristic ``min(50, round(1.6*card**0.56))``.
         groupnorm_num_groups: Number of groups for GroupNorm (0 = disabled)
         layer_norm_kwargs: Kwargs for LayerNorm
@@ -398,8 +350,7 @@ def generate_mlp(
         output_activation_center: Center term for ``output_activation="tanh_train_range"``
             (typically derived by the estimator from ``y_train``); required when that mode is selected.
         spectral_norm: Wrap each layer's Linear with ``nn.utils.spectral_norm`` (Lipschitz-bounds
-            the weight matrix); combined with ``use_residual=True`` this also spectral-norms the
-            residual block's inner Linear.
+            the weight matrix); combined with ``use_residual=True`` this also spectral-norms the residual block's inner Linear.
         spectral_norm_n_power_iterations: Power-iteration count for ``spectral_norm``'s singular
             value estimate; only used when ``spectral_norm=True``.
         verbose: If 1, logs the network architecture (e.g., 100->50->25->1 [R, n=176, w=7.6k])
@@ -442,11 +393,8 @@ def generate_mlp(
 
     _generate_mlp_every_fit_init_probe(model)
 
-    # example_input_array MUST reflect the USER-facing input shape
-    # (raw features), NOT the embedded shape — the model accepts raw
-    # X via the embedding layer at position 0. layer_sizes[0] preserves
-    # the original raw num_features even when numerical_embedding overrode
-    # num_features for downstream construction.
+    # example_input_array MUST reflect the USER-facing input shape (raw features), NOT the embedded shape — the model accepts raw X via the embedding layer at
+    # position 0. layer_sizes[0] preserves the original raw num_features even when numerical_embedding overrode num_features for downstream construction.
     model.example_input_array = torch.zeros(1, layer_sizes[0])
 
     return model

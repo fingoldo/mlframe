@@ -1,16 +1,12 @@
 """Bootstrap CIs + paired-bootstrap robustness for ``dummy_baselines``.
 
-Split out of ``dummy_baselines.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-the public-looking entries so the orchestrator in
-``compute_dummy_baselines`` continues to call them via the same names.
+Split out of ``dummy_baselines.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports the
+public-looking entries so the orchestrator in ``compute_dummy_baselines`` continues to call them via the same names.
 
 What lives here:
   - ``_paired_bootstrap_vs_runner_up`` (D2 paired-bootstrap robustness check)
-  - ``_vectorized_bootstrap_logloss_samples`` (numba-backed log-loss
-    bootstrap sample generator)
-  - ``_bootstrap_ci_for_strongest`` (per-metric bootstrap CI for the
-    strongest baseline)
+  - ``_vectorized_bootstrap_logloss_samples`` (numba-backed log-loss bootstrap sample generator)
+  - ``_bootstrap_ci_for_strongest`` (per-metric bootstrap CI for the strongest baseline)
 """
 from __future__ import annotations
 
@@ -21,8 +17,7 @@ import numpy as np
 import pandas as pd
 from mlframe.metrics.core import fast_mean_absolute_error, fast_root_mean_squared_error
 
-# Numba kernels live in the ``_dummy_numba_kernels.py`` leaf so this sibling
-# can depend on them without re-entering the parent module.
+# Numba kernels live in the ``_dummy_numba_kernels.py`` leaf so this sibling can depend on them without re-entering the parent module.
 from ._dummy_numba_kernels import _NUMBA_AVAILABLE
 if _NUMBA_AVAILABLE:
     from ._dummy_numba_kernels import (
@@ -33,10 +28,8 @@ if _NUMBA_AVAILABLE:
         _numba_paired_bootstrap_mae,
         _numba_paired_bootstrap_rmse,
     )
-# ``_pick_strongest`` lives in ``dummy_baselines.py`` itself; imported
-# lazily inside the function bodies that need it to keep the
-# ``dummy_baselines -> _dummy_bootstrap -> dummy_baselines`` import cycle
-# broken.
+# ``_pick_strongest`` lives in ``dummy_baselines.py`` itself; imported lazily inside the function bodies that need it to keep the ``dummy_baselines ->
+# _dummy_bootstrap -> dummy_baselines`` import cycle broken.
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +42,7 @@ def _sklearn_loop_bootstrap_deltas(
 ) -> np.ndarray | None:
     """Final fallback: paired-bootstrap deltas via a per-resample sklearn metric loop (``None`` when unsupported or too many draws fail)."""
     n = len(y_ref)
-    # Final fallback: sklearn metric loop. Used for log_loss_macro (skipped
-    # via the None return below) and as a safety net if the numba / vectorised
-    # paths raised.
+    # Final fallback: sklearn metric loop. Used for log_loss_macro (skipped via the None return below) and as a safety net if the numba / vectorised paths raised.
     if "RMSE" in primary_metric:
         def fn(y, p):
             """Per-resample RMSE of the fallback sklearn metric loop."""
@@ -115,14 +106,12 @@ def _paired_bootstrap_vs_runner_up(
 ) -> dict[str, Any] | None:
     """D2 paired-bootstrap robustness check.
 
-    Picks the runner-up baseline by primary metric on val (test
-    fallback), runs a paired bootstrap (1000 resamples by default) on
-    the same resample-indices for both predictors, and returns:
+    Picks the runner-up baseline by primary metric on val (test fallback), runs a paired bootstrap (1000 resamples by default) on the same resample-indices for both
+    predictors, and returns:
 
       ``{"runner_up": name,
-         "delta": strongest_val - runner_up_val (or model_val - dummy_val),
-         "delta_ci": (lo, hi),
-         "p_strongest_beats": Laplace-smoothed fraction of resamples where strongest wins,
+         "delta": strongest_val - runner_up_val (or model_val - dummy_val), "delta_ci": (lo, hi), "p_strongest_beats": Laplace-smoothed fraction of resamples where
+         strongest wins,
                               ``(#wins + 1) / (n_surviving + 2)`` (strictly inside (0, 1))}``
 
     Returns ``None`` when no runner-up exists or metric not computable.
@@ -167,19 +156,15 @@ def _paired_bootstrap_vs_runner_up(
         return None
     assert y_ref is not None and p1 is not None and p2 is not None  # guaranteed by the use_val/use_test not-None checks above
 
-    # Metric callable. Limited to RMSE / MAE / log_loss for robustness;
-    # NDCG / AUC paired-bootstrap requires per-query / per-class plumbing
-    # that is out of scope here (returns None to skip TIE check).
+    # Metric callable. Limited to RMSE / MAE / log_loss for robustness; NDCG / AUC paired-bootstrap requires per-query / per-class plumbing that is out of scope here
+    # (returns None to skip TIE check).
     n = len(y_ref)
     if n < 10:
         return None
 
-    # Numba-accelerated paths for RMSE / MAE / binary log-loss -- ~30-340x
-    # faster than the Python loop with sklearn metric inside (measured:
-    # 1100ms -> 3.4ms on n=1500, 1000 resamples for RMSE). Falls back to
-    # sklearn loop for log_loss with non-binary preds, multilabel macro
-    # log-loss (no numba kernel -- cost > value at the n<2000 gate), and
-    # when numba unavailable.
+    # Numba-accelerated paths for RMSE / MAE / binary log-loss -- ~30-340x faster than the Python loop with sklearn metric inside (measured:
+    # 1100ms -> 3.4ms on n=1500, 1000 resamples for RMSE). Falls back to sklearn loop for log_loss with non-binary preds, multilabel macro log-loss (no numba kernel
+    # -- cost > value at the n<2000 gate), and when numba unavailable.
     deltas = None
     deltas = _numba_paired_bootstrap_deltas(primary_metric, y_ref, p1, p2, n_resamples, seed, minimize, deltas)
 
@@ -190,15 +175,11 @@ def _paired_bootstrap_vs_runner_up(
         if deltas is None:
             return None
 
-    # For minimize metrics: strongest wins iff strongest_val < runner_up_val
-    # -> delta = (strongest - runner_up) < 0. P(strongest beats) = mean(delta < 0).
-    # For maximize metrics: strongest wins iff strongest > runner_up
-    # -> delta = (runner_up - strongest) < 0. Same condition.
-    # Laplace add-one smoothing: a naive ``mean(delta < 0)`` reports the impossible 0.0 / 1.0 certainty
-    # when the strongest wins (or loses) every resample, yet the observed split is itself only one draw
-    # under the resampling distribution. ``(#wins + 1) / (n + 2)`` keeps the fraction strictly inside
-    # (0, 1) on a clean sweep at BOTH ends (a one-sided ``+1/(n+1)`` would still hit 1.0 on an all-win
-    # sweep), so a downstream "strongest beats with probability 1.0" tie-verdict is never manufactured.
+    # For minimize metrics: strongest wins iff strongest_val < runner_up_val -> delta = (strongest - runner_up) < 0. P(strongest beats) = mean(delta < 0). For
+    # maximize metrics: strongest wins iff strongest > runner_up -> delta = (runner_up - strongest) < 0. Same condition. Laplace add-one smoothing: a naive
+    # ``mean(delta < 0)`` reports the impossible 0.0 / 1.0 certainty when the strongest wins (or loses) every resample, yet the observed split is itself only one draw
+    # under the resampling distribution. ``(#wins + 1) / (n + 2)`` keeps the fraction strictly inside (0, 1) on a clean sweep at BOTH ends (a one-sided ``+1/(n+1)``
+    # would still hit 1.0 on an all-win sweep), so a downstream "strongest beats with probability 1.0" tie-verdict is never manufactured.
     n_deltas = deltas.shape[0]
     n_wins = int(np.count_nonzero(deltas < 0))
     p_strongest_beats = (n_wins + 1.0) / (n_deltas + 2.0)
@@ -206,11 +187,9 @@ def _paired_bootstrap_vs_runner_up(
     lo = float(np.percentile(deltas, 2.5))
     hi = float(np.percentile(deltas, 97.5))
 
-    # NOTE: delta_ci is a raw PERCENTILE interval, not BCa. On a heavily skewed paired-log-loss
-    # delta distribution the percentile interval can under-cover (the same skew limitation BCa in
-    # evaluation/bootstrap.py corrects); it is kept here because this gate is a coarse robustness
-    # flag, not a publication-grade CI. Use evaluation.bootstrap.bootstrap_metric(method="bca") when
-    # an accurate skewed-metric CI is required.
+    # NOTE: delta_ci is a raw PERCENTILE interval, not BCa. On a heavily skewed paired-log-loss delta distribution the percentile interval can under-cover (the same
+    # skew limitation BCa in evaluation/bootstrap.py corrects); it is kept here because this gate is a coarse robustness flag, not a publication-grade CI. Use
+    # evaluation.bootstrap.bootstrap_metric(method="bca") when an accurate skewed-metric CI is required.
 
     return {
         "runner_up": str(runner_up),
@@ -244,10 +223,8 @@ def _numba_paired_bootstrap_deltas(primary_metric, y_ref, p1, p2, n_resamples, s
                 if not minimize:
                     deltas = -deltas
             elif "log_loss" in primary_metric and "macro" not in primary_metric:
-                # Binary-only log-loss kernel: requires 1D y in {0,1} and
-                # 1D probs in [0,1]. For 2D-prob multiclass the predictions
-                # are (N, K) softmax, not directly compatible with the
-                # binary kernel -- fall through to sklearn for those cases.
+                # Binary-only log-loss kernel: requires 1D y in {0,1} and 1D probs in [0,1]. For 2D-prob multiclass the predictions are (N, K) softmax, not directly compatible
+                # with the binary kernel -- fall through to sklearn for those cases.
                 y_arr_1d = np.ascontiguousarray(y_ref).ravel()
                 p1_arr = np.asarray(p1)
                 p2_arr = np.asarray(p2)
@@ -262,10 +239,8 @@ def _numba_paired_bootstrap_deltas(primary_metric, y_ref, p1, p2, n_resamples, s
                     if not minimize:
                         deltas = -deltas
         except Exception as _numba_err:
-            # Numba fast-path can fail on dtype edges / contiguity / shape mismatches.
-            # The sklearn loop fallback below is ~60x slower; an operator who doesn't
-            # see this WARN re-benches "bootstrap CI got slow" without realising the
-            # numba path silently fell back. Emit the type+message so they can grep.
+            # Numba fast-path can fail on dtype edges / contiguity / shape mismatches. The sklearn loop fallback below is ~60x slower; an operator who doesn't see this WARN
+            # re-benches "bootstrap CI got slow" without realising the numba path silently fell back. Emit the type+message so they can grep.
             logger.warning(
                 "dummy_baselines: numba paired-bootstrap-logloss fast-path failed "
                 "(%s: %s); falling back to sklearn loop (~60x slower). n_resamples=%d, "
@@ -281,16 +256,10 @@ def _numba_paired_bootstrap_deltas(primary_metric, y_ref, p1, p2, n_resamples, s
 def _numpy_logloss_bootstrap_deltas(deltas, primary_metric, y_ref, p1, n_resamples, seed, p2, minimize):
     """Compute the paired log-loss bootstrap deltas through the vectorised numpy path."""
     if deltas is None:
-        # Vectorised numpy path for paired log_loss bootstrap. Calls
-        # _vectorized_bootstrap_logloss_samples twice with the SAME seed so
-        # the index matrices match and deltas line up element-wise. Same
-        # rng-seeded path matches the legacy sklearn-per-call loop's
-        # statistical contract (same idx every iter for both p1 and p2) but
-        # ~60x faster on log_loss metrics at n=600 / 1000 resamples. Skips
-        # to the legacy sklearn loop for RMSE / MAE (already covered by the
-        # numba kernel above) and for "log_loss_macro" (returns None per
-        # the legacy gate -- multi-output paired CI considered too cheap-
-        # value to compute).
+        # Vectorised numpy path for paired log_loss bootstrap. Calls _vectorized_bootstrap_logloss_samples twice with the SAME seed so the index matrices match and deltas
+        # line up element-wise. Same rng-seeded path matches the legacy sklearn-per-call loop's statistical contract (same idx every iter for both p1 and p2) but ~60x
+        # faster on log_loss metrics at n=600 / 1000 resamples. Skips to the legacy sklearn loop for RMSE / MAE (already covered by the numba kernel above) and for
+        # "log_loss_macro" (returns None per the legacy gate -- multi-output paired CI considered too cheap-value to compute).
         if "log_loss" in primary_metric and "macro" not in primary_metric:
             s1 = _vectorized_bootstrap_logloss_samples(y_ref, p1, int(n_resamples), int(seed))
             s2 = _vectorized_bootstrap_logloss_samples(y_ref, p2, int(n_resamples), int(seed))
@@ -305,8 +274,7 @@ def _numpy_logloss_bootstrap_deltas(deltas, primary_metric, y_ref, p1, n_resampl
 def _multiclass_logloss_ci(y, p, n_resamples, seed):
     """Bootstrap CI for a multiclass log loss: the per-row loss uses the probability of the true class (audit 32-F2).
 
-    ``y`` holds class indices into the columns of ``p``. The former ``np.where(is_pos, ...)`` broadcast over (n, K) failed and
-    the CI was silently dropped.
+    ``y`` holds class indices into the columns of ``p``. The former ``np.where(is_pos, ...)`` broadcast over (n, K) failed and the CI was silently dropped.
     """
     eps = _LOGLOSS_EPS
     idx = np.asarray(y).astype(int)
@@ -330,22 +298,17 @@ def _vectorized_bootstrap_logloss_samples(
 ) -> np.ndarray | None:
     """Vectorised bootstrap log-loss; handles 1D binary and 2D multilabel-macro.
 
-    Returns a length-``n_resamples`` ndarray of per-resample log-loss values, or
-    None when the input shapes aren't supported. Avoids the per-resample sklearn
-    metric call (~10 ms each, dominated by input validation) by generating all
-    bootstrap indices in one shot and computing log-loss via numpy broadcasting
-    -- ~40x speedup at n=600, n_resamples=1000 vs the sklearn-per-call loop.
+    Returns a length-``n_resamples`` ndarray of per-resample log-loss values, or None when the input shapes aren't supported. Avoids the per-resample sklearn metric
+    call (~10 ms each, dominated by input validation) by generating all bootstrap indices in one shot and computing log-loss via numpy broadcasting -- ~40x speedup
+    at n=600, n_resamples=1000 vs the sklearn-per-call loop.
 
-    Binary path: y shape (n,), p shape (n,). p is the predicted probability of
-    class 1. Per-resample value is ``mean(-y*log(p_clip) - (1-y)*log(1-p_clip))``.
+    Binary path: y shape (n,), p shape (n,). p is the predicted probability of class 1. Per-resample value is ``mean(-y*log(p_clip) - (1-y)*log(1-p_clip))``.
 
-    Multilabel-macro path: y shape (n, K), p shape (n, K) with K binary labels;
-    per-resample value is the unweighted mean of per-label binary log-loss.
+    Multilabel-macro path: y shape (n, K), p shape (n, K) with K binary labels; per-resample value is the unweighted mean of per-label binary log-loss.
 
     Memory: one (n_resamples, n) index matrix + the gathered y / p arrays.
-    For typical n=600, n_resamples=1000, K=4 the gather is ~20 MB -- fine for
-    the dummy-baseline phase budget. None is returned when shapes don't match
-    the binary or multilabel layouts; caller falls back to the sklearn loop.
+    For typical n=600, n_resamples=1000, K=4 the gather is ~20 MB -- fine for the dummy-baseline phase budget. None is returned when shapes don't match the binary
+    or multilabel layouts; caller falls back to the sklearn loop.
     """
     if n_resamples <= 0:
         return None
@@ -358,16 +321,13 @@ def _vectorized_bootstrap_logloss_samples(
     #   (B) Multilabel 2-D : y (n, K) {0/1}, p (n, K)         -- macro BCE.
     #   (C) Multiclass 2-D : y (n,) int labels, p (n, K) softmax probs -- CE.
     #
-    # In every case we pre-compute the per-row loss ONCE on the input-shape
-    # arrays, THEN bootstrap via a single ``elem_n[idx]`` gather. Avoids
-    # running np.log / np.where over the (n_resamples, n) gathered tensor
-    # (the original sklearn-per-resample loop's 1000-call cost).
+    # In every case we pre-compute the per-row loss ONCE on the input-shape arrays, THEN bootstrap via a single ``elem_n[idx]`` gather. Avoids running np.log /
+    # np.where over the (n_resamples, n) gathered tensor (the original sklearn-per-resample loop's 1000-call cost).
     if y.shape == p.shape:
         # (A) / (B): same-shape elementwise BCE.
         p_clip = np.clip(p, eps, 1.0 - eps)
         log_p = np.log(p_clip)
-        # log1p(-p) preserves precision near p->1 where 1.0 - p_clip cancels
-        # catastrophically; with eps=1e-15 in float64, 1-(1-eps) loses most digits.
+        # log1p(-p) preserves precision near p->1 where 1.0 - p_clip cancels catastrophically; with eps=1e-15 in float64, 1-(1-eps) loses most digits.
         log_1mp = np.log1p(-p_clip)
         is_pos = y > 0.5
         elem_n = -np.where(is_pos, log_p, log_1mp)
@@ -379,13 +339,11 @@ def _vectorized_bootstrap_logloss_samples(
             # Macro mean: avg across rows + labels equally.
             return np.asarray(elem_r.mean(axis=(1, 2)))
         return None
-    # (C) Multiclass: y (n,) integer class labels, p (n, K) class probs.
-    # Per-row CE = -log(p[i, y[i]]). Vectorise the true-class lookup via
-    # fancy indexing, then bootstrap-mean as before.
+    # (C) Multiclass: y (n,) integer class labels, p (n, K) class probs. Per-row CE = -log(p[i, y[i]]). Vectorise the true-class lookup via fancy indexing, then
+    # bootstrap-mean as before.
     if y.ndim == 1 and p.ndim == 2 and y.shape[0] == p.shape[0] and y.dtype.kind in ("i", "u"):
         y_int = y.astype(np.intp, copy=False)
-        # Out-of-range labels would index past K-1 silently; bail to the
-        # sklearn fallback so it produces the correct error path.
+        # Out-of-range labels would index past K-1 silently; bail to the sklearn fallback so it produces the correct error path.
         if y_int.min() < 0 or y_int.max() >= p.shape[1]:
             return None
         p_clip = np.clip(p, eps, 1.0 - eps)
@@ -410,9 +368,8 @@ def _bootstrap_ci_for_strongest(
 ) -> dict[str, Any] | None:
     """Bootstrap CI on val + test for the strongest baseline only.
 
-    Returns ``{"val": (lo, point, hi), "test": (lo, point, hi)}`` or
-    ``None`` when not computable. 1000 resamples by default; cost ~1s on
-    n=10^4. Seed is per-target for reproducibility.
+    Returns ``{"val": (lo, point, hi), "test": (lo, point, hi)}`` or ``None`` when not computable. 1000 resamples by default; cost ~1s on n=10^4. Seed is per-target
+    for reproducibility.
     """
     rng = np.random.default_rng(seed)
     out: dict[str, tuple[float, float, float]] = {}
@@ -456,14 +413,12 @@ def _numba_ci(primary_metric: str, y: np.ndarray, p: np.ndarray, n_resamples: in
             )
             point = float(np.mean(np.abs(y_arr - p_arr)))
         elif "log_loss" in primary_metric and "macro" not in primary_metric and y.dtype.kind in "iu" and len(np.unique(y)) <= 2:
-            # Binary 1D-prob case: matches the binary log-loss
-            # numba kernel signature.
+            # Binary 1D-prob case: matches the binary log-loss numba kernel signature.
             y_int = np.ascontiguousarray(y, dtype=np.int64)
             samples = _numba_bootstrap_logloss_binary_samples(
                 y_int, p_arr, int(n_resamples), int(seed),
             )
-            # Point estimate via the same eps-clipped formula
-            # the kernel uses (matches sklearn's eps=1e-15).
+            # Point estimate via the same eps-clipped formula the kernel uses (matches sklearn's eps=1e-15).
             eps = _LOGLOSS_EPS
             p_clip = np.clip(p_arr, eps, 1.0 - eps)
             point = float(np.mean(-np.where(y_int == 1, np.log(p_clip), np.log1p(-p_clip))))
@@ -473,9 +428,8 @@ def _numba_ci(primary_metric: str, y: np.ndarray, p: np.ndarray, n_resamples: in
             return None
         return _percentile_ci(samples, point)
     except Exception as _numba_err:
-        # Numba single-bootstrap fast-path failed; same operator-blindness as
-        # the paired-bootstrap twin above. Log so the perf regression is
-        # traceable to the fallback rather than mystery slowness.
+        # Numba single-bootstrap fast-path failed; same operator-blindness as the paired-bootstrap twin above. Log so the perf regression is traceable to the fallback
+        # rather than mystery slowness.
         logger.warning(
             "dummy_baselines: numba single-bootstrap fast-path failed (%s: %s); "
             "falling back to vectorised numpy / sklearn loop. primary_metric=%s n_resamples=%d.",
@@ -528,9 +482,7 @@ def _multilabel_macro_log_loss_fn(n_labels: int) -> Callable[[np.ndarray, np.nda
                 losses.append(float(_ll(yi[:, k], pi[:, k], labels=[0, 1])))
             except Exception as _e:  # noqa: PERF203 -- per-iteration fault isolation is intentional, not a hoisting candidate
                 logger.debug("multilabel log-loss: class %d component failed: %s", k, _e)
-                # Pre-fix `continue` silently dropped failing classes
-                # from the mean -- the multilabel log-loss reported
-                # back was a biased average over surviving classes only.
+                # Pre-fix `continue` silently dropped failing classes from the mean -- the multilabel log-loss reported back was a biased average over surviving classes only.
                 failed.append((k, str(_e)))
                 losses.append(float("nan"))
         if failed:
@@ -563,8 +515,7 @@ def _fallback_metric_fn(primary_metric: str, y: np.ndarray) -> Callable[[np.ndar
                 return float(fast_mean_absolute_error(yi, pi))
             return fn
         if "log_loss_macro" in primary_metric:
-            # Multilabel macro: average over labels; here we use per-row
-            # log_loss approx (cheap CI is best-effort for multilabel).
+            # Multilabel macro: average over labels; here we use per-row log_loss approx (cheap CI is best-effort for multilabel).
             return _multilabel_macro_log_loss_fn(y.shape[1] if y.ndim == 2 else 1)
         if "log_loss" in primary_metric:
             from sklearn.metrics import log_loss as _ll
@@ -573,9 +524,7 @@ def _fallback_metric_fn(primary_metric: str, y: np.ndarray) -> Callable[[np.ndar
                 """Per-resample log-loss fallback for non-macro log_loss variants."""
                 return float(_ll(yi, pi))
             return fn
-        # Maximize metrics (NDCG / AUC) -- bootstrap point estimate
-        # works the same; the CI is naturally returned in metric
-        # units regardless of direction.
+        # Maximize metrics (NDCG / AUC) -- bootstrap point estimate works the same; the CI is naturally returned in metric units regardless of direction.
         return None
     except Exception as exc:
         import logging as _logging
@@ -598,12 +547,9 @@ def _resample_metric_values(n: int, fn: Callable[[np.ndarray, np.ndarray], float
         except Exception as _e_boot:
             if first_err is None:
                 logger.debug("bootstrap resample metric failed, first occurrence: %s", _e_boot)
-            # Pre-fix `continue` was silent. Track failure count so we
-            # can WARN-log if more than a small fraction failed -- the
-            # `< n_resamples // 4` guard below only catches extreme
-            # under-sampling, not the partial-bias case where (say) 40%
-            # of resamples raised and the CI is computed over the
-            # surviving 60% (likely the most well-behaved tail).
+            # Pre-fix `continue` was silent. Track failure count so we can WARN-log if more than a small fraction failed -- the `< n_resamples // 4` guard below only catches
+            # extreme under-sampling, not the partial-bias case where (say) 40% of resamples raised and the CI is computed over the surviving 60% (likely the most
+            # well-behaved tail).
             failures += 1
             if first_err is None:
                 first_err = str(_e_boot)

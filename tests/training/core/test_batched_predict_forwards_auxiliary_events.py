@@ -1,8 +1,7 @@
 """`predict_batch_rows` must not change what the predict call sees.
 
-Both batched recursions dropped `auxiliary_events_df`, so a caller passing it together with `predict_batch_rows`
-silently lost the latent_interaction_svd / nearest_past_join replay for every batch, while the un-batched call on the
-same data got the real embeddings.
+Both batched recursions dropped `auxiliary_events_df`, so a caller passing it together with `predict_batch_rows` silently lost the latent_interaction_svd /
+nearest_past_join replay for every batch, while the un-batched call on the same data got the real embeddings.
 """
 
 from __future__ import annotations

@@ -1,9 +1,8 @@
 """One stat-name -> pandas-agg / global-fallback mapping, shared by the two grouped-aggregate FE modules.
 
-``_composite_group_agg_fe`` and ``_grouped_agg_fe`` each carried their own ``_agg_func_for_stat`` and
-``_global_value_for_stat``. The copies had already diverged in substance rather than only in wording: the
-composite module supports a ``count`` stat and the grouped one does not, in BOTH functions. Nothing recorded
-that difference as intentional, and nothing would have caught a fix landing in one copy only.
+``_composite_group_agg_fe`` and ``_grouped_agg_fe`` each carried their own ``_agg_func_for_stat`` and ``_global_value_for_stat``. The copies had already
+diverged in substance rather than only in wording: the composite module supports a ``count`` stat and the grouped one does not, in BOTH functions. Nothing
+recorded that difference as intentional, and nothing would have caught a fix landing in one copy only.
 
 The supported set is therefore a PARAMETER, so each module keeps exactly the stats it supports today and the
 difference is visible at the call site instead of buried in two nearly-identical bodies.
@@ -25,9 +24,8 @@ def agg_func_for_stat(stat: str, valid: "tuple[str, ...]", label: str) -> str:
 def global_value_for_stat(stat: str, values: np.ndarray, label: str) -> float:
     """The whole-column fallback for ``stat``, used where a group has no usable rows.
 
-    Mirrors the per-group aggregate on the finite subset. ``count`` is supported here whether or not a given
-    caller offers it, because refusing a stat the caller never asks for costs nothing while a missing branch
-    silently returns the wrong fallback.
+    Mirrors the per-group aggregate on the finite subset. ``count`` is supported here whether or not a given caller offers it, because refusing a stat the caller
+    never asks for costs nothing while a missing branch silently returns the wrong fallback.
     """
     finite = values[np.isfinite(values)] if values.size else values
     if finite.size == 0:

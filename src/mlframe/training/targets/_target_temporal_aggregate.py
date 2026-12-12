@@ -18,8 +18,7 @@ def _aggregate_targets_by_period(df, timestamp_col, target_specs, chosen, aggreg
             chosen,
         )
     else:
-        # Pandas fallback: still N passes, but at least one place to
-        # change later if we add a multi-agg pandas path.
+        # Pandas fallback: still N passes, but at least one place to change later if we add a multi-agg pandas path.
         agg = aggregate_pandas(
             df,
             timestamp_col,

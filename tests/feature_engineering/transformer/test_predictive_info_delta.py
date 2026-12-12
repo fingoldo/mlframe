@@ -1,6 +1,5 @@
 """Unit coverage for ``compute_predictive_info_delta_features`` (H(y) - H(y|baseline_pred_bin) per
-row). No dedicated unit test existed -- only the (skipped-by-default, ``--run-biz-transformer``-gated)
-real-datasets biz_val suite touched it.
+row). No dedicated unit test existed -- only the (skipped-by-default, ``--run-biz-transformer``-gated) real-datasets biz_val suite touched it.
 """
 
 from __future__ import annotations
@@ -60,8 +59,7 @@ def test_bin_index_within_range():
 
 
 def test_delta_equals_marginal_minus_conditional():
-    """pred_info_delta = H_marginal - H_given_bin by construction -- must hold exactly (up to
-    float32 rounding) for every row, not just on average."""
+    """pred_info_delta = H_marginal - H_given_bin by construction -- must hold exactly (up to float32 rounding) for every row, not just on average."""
     X_train, y_train = _make_regression_data(n=120, seed=0)
     X_query, _ = _make_regression_data(n=25, seed=3)
 

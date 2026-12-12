@@ -1,18 +1,11 @@
-"""Per-target model-setup phase, carved out of ``_train_one_target``
-(in ``_phase_train_one_target_body``).
+"""Per-target model-setup phase, carved out of ``_train_one_target`` (in ``_phase_train_one_target_body``).
 
-Runs the ``if mlframe_models:`` branch end-to-end: registers the slug
-mapping, sets up plot/model paths, slices per-split targets, runs
-feature-handling apply, per-target diagnostics + dummy baselines +
-audit render, builds common_params / models_params via select_target,
-applies the loss-recommendation and feature-drift auto-action,
-and finally builds the pre_pipelines list. When ``mlframe_models``
-is empty, the helper falls back to ``([], [])`` for the pre_pipelines
-pair (no models = no inner loop iterations).
+Runs the ``if mlframe_models:`` branch end-to-end: registers the slug mapping, sets up plot/model paths, slices per-split targets, runs feature-handling apply,
+per-target diagnostics + dummy baselines + audit render, builds common_params / models_params via select_target, applies the loss-recommendation and
+feature-drift auto-action, and finally builds the pre_pipelines list. When ``mlframe_models`` is empty, the helper falls back to ``([], [])`` for the
+pre_pipelines pair (no models = no inner loop iterations).
 
-Re-imported at the parent's module bottom so historical
-``from ._phase_train_one_target import _setup_per_target_mlframe_models``
-keeps resolving transparently.
+Re-imported at the parent's module bottom so historical ``from ._phase_train_one_target import _setup_per_target_mlframe_models`` keeps resolving transparently.
 """
 from __future__ import annotations
 
@@ -196,9 +189,8 @@ def _compute_split_targets(ctx: Any, cur_target_values: Any) -> tuple[Any, Any, 
     if ctx.test_idx is not None:
         current_test_target = _slice_target(cur_target_values, ctx.test_idx)
 
-    # Calib slice (calib_size>0): raw calib rows + aligned target for the trainer's post-hoc-calibration predict.
-    # calib_idx indexes the original full-df rows (disjoint from train/val/test by the splitter's asserts), so the
-    # target slice mirrors current_test_target. None when no calib slice was carved.
+    # Calib slice (calib_size>0): raw calib rows + aligned target for the trainer's post-hoc-calibration predict. calib_idx indexes the original full-df rows
+    # (disjoint from train/val/test by the splitter's asserts), so the target slice mirrors current_test_target. None when no calib slice was carved.
     _calib_idx = getattr(ctx, "calib_idx", None)
     _calib_df = getattr(ctx, "calib_df", None)
     current_calib_target = None
@@ -222,14 +214,11 @@ def _run_diagnostic_phases(
     timestamps = ctx.timestamps
     cat_features = ctx.cat_features
 
-    # Feature-handling wire-in: opt-in via ctx.feature_handling_config. Sits after the per-target
-    # OD-filtered frames + targets are bound (this is the "post-FS / pre-final-pipeline" seam for
-    # the inner pre_pipelines x models loops below) and before per-target diagnostics so any
-    # FHC-detected text columns surface in the same log block. No-op when fhc is None, so the
-    # default code path is unchanged. polars-fastpath frames are preferred when present; the
-    # underlying handlers detect polars vs pandas via _extract_column_values. A blanket
-    # polars->pandas conversion here would defeat the suite's polars fastpath -- left to apply.py
-    # to keep frame container as-given.
+    # Feature-handling wire-in: opt-in via ctx.feature_handling_config. Sits after the per-target OD-filtered frames + targets are bound (this is the "post-FS /
+    # pre-final-pipeline" seam for the inner pre_pipelines x models loops below) and before per-target diagnostics so any FHC-detected text columns surface in the
+    # same log block. No-op when fhc is None, so the default code path is unchanged. polars-fastpath frames are preferred when present; the underlying handlers detect
+    # polars vs pandas via _extract_column_values. A blanket polars->pandas conversion here would defeat the suite's polars fastpath -- left to apply.py to keep frame
+    # container as-given.
     _fhc_train_df = ctx.train_df_polars if ctx.train_df_polars is not None else filtered_train_df
     _fhc_val_df = ctx.val_df_polars if ctx.val_df_polars is not None else ctx.filtered_val_df
     _fhc_test_df = ctx.test_df_polars if ctx.test_df_polars is not None else test_df_pd
@@ -283,8 +272,7 @@ def _run_diagnostic_phases(
         metadata=metadata,
         target_by_type=ctx.target_by_type,
         _split_preds_probs=_split_preds_probs,
-        # Propagate ctx.group_ids so LTR-Popularity / per-group dummy baselines fire on
-        # LTR suites instead of silently degrading to regression-style dummy + blank
+        # Propagate ctx.group_ids so LTR-Popularity / per-group dummy baselines fire on LTR suites instead of silently degrading to regression-style dummy + blank
         # baseline table (wave 12 #2).
         group_ids=getattr(ctx, "group_ids", None),
     )
@@ -333,11 +321,9 @@ def _apply_feature_drift_auto_action(
     #   3. ``"mlp" in mlframe_models``. If the model set doesn't include
     #      MLP there's nothing to override.
     #
-    # When all three are satisfied: translate the sklearn-shape override
-    # into the nested ``mlp_kwargs`` shape, deep-merge into a per-target
-    # ``hyperparams_config.model_copy`` (other targets in the same suite
-    # keep their original mlp_kwargs), and stamp
-    # ``metadata["feature_drift_auto_action"]`` for observability.
+    # When all three are satisfied: translate the sklearn-shape override into the nested ``mlp_kwargs`` shape, deep-merge into a per-target
+    # ``hyperparams_config.model_copy`` (other targets in the same suite keep their original mlp_kwargs), and stamp ``metadata["feature_drift_auto_action"]`` for
+    # observability.
     _target_hyperparams_config = hyperparams_config
     try:
         _fd_for_target = metadata.get("feature_distribution_drift", {}).get(str(target_type), {}).get(cur_target_name)
@@ -350,9 +336,7 @@ def _apply_feature_drift_auto_action(
             )
         )
         if _sklearn_override and "mlp" in mlframe_models and not _auto_apply_enabled:
-            # WARN-only path. Surface the recommendation loudly so the
-            # operator can copy-paste into their config if desired, but
-            # the MLP keeps the user-configured topology.
+            # WARN-only path. Surface the recommendation loudly so the operator can copy-paste into their config if desired, but the MLP keeps the user-configured topology.
             logger.warning(
                 "[feature-drift-auto-action] target='%s' weighted_drift=%.2f "
                 "above empirical threshold -- recommended MLP HPT override "
@@ -367,9 +351,7 @@ def _apply_feature_drift_auto_action(
                 float(_fd_for_target.get("weighted_drift_score") or 0.0),
                 _sklearn_override,
             )
-            # Stamp the recommendation in metadata for downstream tooling
-            # (post-mortem / dashboards) so the same payload that would
-            # have been applied is still visible.
+            # Stamp the recommendation in metadata for downstream tooling (post-mortem / dashboards) so the same payload that would have been applied is still visible.
             metadata.setdefault("feature_drift_auto_action_skipped", {}).setdefault(str(target_type), {})[cur_target_name] = {
                 "reason": "auto_apply_disabled",
                 "sklearn_override_recommended": dict(_sklearn_override),
@@ -480,13 +462,10 @@ def _build_target_pre_pipelines(ctx: Any, *, cv_policy: Any, rfecv_models_params
         mrmr_identity_cache=(
             ctx._mrmr_identity_cache if feature_selection_config.mrmr is None or feature_selection_config.mrmr.identity_cache_scope == "ctx" else None
         ),
-        # Thread target_type so BorutaShap can auto-derive
-        # ``classification=False`` for regression targets (otherwise the
-        # default RandomForestClassifier crashes on continuous y inside
-        # sklearn.multiclass).
+        # Thread target_type so BorutaShap can auto-derive ``classification=False`` for regression targets (otherwise the default RandomForestClassifier crashes on
+        # continuous y inside sklearn.multiclass).
         target_type=target_type,
-        # Default FS selector seeds from the split seed for whole-pipeline reproducibility when the
-        # operator did not pin a selector seed explicitly.
+        # Default FS selector seeds from the split seed for whole-pipeline reproducibility when the operator did not pin a selector seed explicitly.
         fs_random_seed=getattr(getattr(ctx, "split_config", None), "random_seed", None),
         # Whether the split is group-aware. MRMR's MI is group-naive; it WARNS (not crashes) when groups are threaded.
         fs_use_groups=bool(getattr(getattr(ctx, "split_config", None), "use_groups", False)),
@@ -502,9 +481,8 @@ def _attach_calib_and_composite_params(
     timestamps = ctx.timestamps
     verbose = ctx.verbose
 
-    # Thread the raw calib frame + aligned target into common_params so they reach DataConfig via
-    # _build_configs_from_params. The trainer transforms calib_df through the same fitted pre_pipeline as test and
-    # stamps (calib_probs, calib_target) for finalize's auto-calibration. No-op when no calib slice was carved.
+    # Thread the raw calib frame + aligned target into common_params so they reach DataConfig via _build_configs_from_params. The trainer transforms calib_df through
+    # the same fitted pre_pipeline as test and stamps (calib_probs, calib_target) for finalize's auto-calibration. No-op when no calib slice was carved.
     if _calib_df is not None and current_calib_target is not None:
         # calib_df is carved from the raw frame before the suite-level fit stages, so it is replayed through them here
         # exactly like a predict-time frame; the trainer then aligns it to each model's own test-frame schema.
@@ -585,8 +563,7 @@ def _setup_per_target_mlframe_models(
 ) -> Dict[str, Any]:
     """Run the ``if mlframe_models:`` setup phase for one target.
 
-    Returns a dict with the downstream-needed bindings. Caller unpacks
-    via dict-access so missing keys raise KeyError on contract drift.
+    Returns a dict with the downstream-needed bindings. Caller unpacks via dict-access so missing keys raise KeyError on contract drift.
 
     Output keys:
         plot_file, model_file (paths or None)
@@ -596,20 +573,17 @@ def _setup_per_target_mlframe_models(
             cpu_configs, gpu_configs (None when mlframe_models is empty)
         pre_pipelines, pre_pipeline_names (always lists)
     """
-    # Lazy import: parent re-exports these at its module bottom; a top-level
-    # import would form a hard cycle.
+    # Lazy import: parent re-exports these at its module bottom; a top-level import would form a hard cycle.
     from ._phase_train_one_target import slugify
 
     mlframe_models = ctx.mlframe_models
-    # ``rfecv_models_params`` is initialised here so a downstream reference
-    # doesn't NameError when mlframe_models is empty (matches the pre-split
-    # parent's initialiser at the same point in the function body).
+    # ``rfecv_models_params`` is initialised here so a downstream reference doesn't NameError when mlframe_models is empty (matches the pre-split parent's initialiser
+    # at the same point in the function body).
     rfecv_models_params: Dict[str, Any] = {}
 
     if not mlframe_models:
-        # _train_idx still derived even when no models train: downstream code
-        # (e.g. metadata schema_version record) reads ``cur_target_values[_train_idx]``
-        # to compute train_y for n_classes / multilabel_strategy introspection.
+        # _train_idx still derived even when no models train: downstream code (e.g. metadata schema_version record) reads ``cur_target_values[_train_idx]`` to compute
+        # train_y for n_classes / multilabel_strategy introspection.
         _train_idx_fallback = ctx.filtered_train_idx if ctx.filtered_train_idx is not None else ctx.train_idx
         return {
             "plot_file": None,
@@ -633,10 +607,9 @@ def _setup_per_target_mlframe_models(
     hyperparams_config = ctx.hyperparams_config
     target_name = ctx.target_name
 
-    # Identity assignment is intentional: keep the slug key registered even when it equals the original name,
-    # so downstream lookups via slug never KeyError on round-trip identity targets.
-    # Registered ONLY when at least one model is trained -- otherwise the predict-time loader would resolve
-    # this slug to a target name that has no corresponding model on disk.
+    # Identity assignment is intentional: keep the slug key registered even when it equals the original name, so downstream lookups via slug never KeyError on
+    # round-trip identity targets. Registered ONLY when at least one model is trained -- otherwise the predict-time loader would resolve this slug to a target name
+    # that has no corresponding model on disk.
     slug_to_original_target_name[slugify(cur_target_name)] = cur_target_name
     plot_file, model_file = _setup_model_directories(
         target_name=target_name,

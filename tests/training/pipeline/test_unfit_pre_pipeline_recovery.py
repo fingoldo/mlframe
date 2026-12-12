@@ -1,29 +1,18 @@
 """Regression: when ``model_obj.pre_pipeline.transform(input)`` raises
-(commonly NotFittedError on a cloned-not-refitted MRMR / RFECV /
-BorutaShap), ``predict_from_models`` must recover by subsetting the
-input to the INNER model's expected feature set before calling
-``model.predict``.
+(commonly NotFittedError on a cloned-not-refitted MRMR / RFECV / BorutaShap), ``predict_from_models`` must recover by subsetting the input to the INNER model's
+expected feature set before calling ``model.predict``.
 
 Pre-fix path (fuzz iter-59 / iter-301 / iter-326 / iter-318 family):
-- The per-model pre_pipeline contains a feature selector (MRMR /
-  BorutaShap) that survived save/load with state that triggers
-  ``NotFittedError`` on transform.
-- predict.py catches the exception and logs a warning, then passes the
-  full UN-subset frame straight to ``model.predict``.
-- LightGBM raises ``The number of features in data (8) is not the same
-  as it was in training data (5)``; CatBoost / XGB raise their
-  equivalents. The whole MRMR-wrapped model is then lost from the
-  prediction dict even though the inner model itself is fully usable.
+- The per-model pre_pipeline contains a feature selector (MRMR / BorutaShap) that survived save/load with state that triggers ``NotFittedError`` on transform.
+- predict.py catches the exception and logs a warning, then passes the full UN-subset frame straight to ``model.predict``.
+- LightGBM raises ``The number of features in data (8) is not the same as it was in training data (5)``; CatBoost / XGB raise their equivalents. The whole
+  MRMR-wrapped model is then lost from the prediction dict even though the inner model itself is fully usable.
 
-Post-fix: predict.py's pre_pipeline.transform ``except`` branch reads
-the inner model's ``feature_names_in_`` (LGB / XGB / sklearn) or
-``feature_names_`` (CatBoost) and subsets ``input_for_model`` to that
-list before falling through to ``model.predict``.
+Post-fix: predict.py's pre_pipeline.transform ``except`` branch reads the inner model's ``feature_names_in_`` (LGB / XGB / sklearn) or ``feature_names_``
+(CatBoost) and subsets ``input_for_model`` to that list before falling through to ``model.predict``.
 
 This test verifies the recovery via a small in-process scenario:
-locally re-implementing the exact subset logic from predict.py so
-behavioural divergence is caught without needing the full suite
-plumbing.
+locally re-implementing the exact subset logic from predict.py so behavioural divergence is caught without needing the full suite plumbing.
 """
 
 from __future__ import annotations
@@ -33,9 +22,8 @@ import pandas as pd
 
 
 def _subset_recovery(input_for_model, model):
-    """Mirror of the recovery block at predict.py:1323-1370 (post-fix).
-    Keep this in sync with that block; a mismatch means the fix code
-    diverged and the test no longer represents production behaviour."""
+    """Mirror of the recovery block at predict.py:1323-1370 (post-fix). Keep this in sync with that block; a mismatch means the fix code diverged and the test no
+    longer represents production behaviour."""
     _inner_feat_names = getattr(model, "feature_names_in_", None)
     if _inner_feat_names is None:
         _inner_feat_names = getattr(model, "feature_names_", None)
@@ -89,10 +77,8 @@ def test_subset_recovery_uses_catboost_feature_names_():
 
 
 def test_subset_recovery_noop_when_some_expected_missing():
-    """If the inner model expects cols absent from the input, the
-    recovery falls back to leaving the input unchanged so the downstream
-    call surfaces the underlying ``shape mismatch`` error rather than
-    masking with a partial subset."""
+    """If the inner model expects cols absent from the input, the recovery falls back to leaving the input unchanged so the downstream call surfaces the underlying
+    ``shape mismatch`` error rather than masking with a partial subset."""
 
     class _Inner:
         """Groups tests covering inner."""
@@ -115,21 +101,17 @@ def test_subset_recovery_noop_when_inner_has_no_feature_names():
 
 
 def test_recovery_branch_lives_in_predict_py():
-    """Behavioural pin: AST-parse predict.py and assert the inner-feature-names
-    recovery names are still referenced inside ``predict_from_models``.
+    """Behavioural pin: AST-parse predict.py and assert the inner-feature-names recovery names are still referenced inside ``predict_from_models``.
 
-    We parse the source via ``ast`` (not ``inspect.getsource``) to avoid the
-    behavioural-tests memory rule, then walk the function body looking for the
-    attribute references ``feature_names_in_`` and ``feature_names_`` and the
-    log-warn string fragment ``Skipping pre_pipeline``. Removal of the recovery
-    block (the regression we're guarding) drops all three from the function.
+    We parse the source via ``ast`` (not ``inspect.getsource``) to avoid the behavioural-tests memory rule, then walk the function body looking for the attribute
+    references ``feature_names_in_`` and ``feature_names_`` and the log-warn string fragment ``Skipping pre_pipeline``. Removal of the recovery block (the
+    regression we're guarding) drops all three from the function.
     """
     import ast
     from pathlib import Path
     from mlframe.training.core import predict as _predict_mod
 
-    # After the 2026-05-21 monolith split, the recovery branch + its helper
-    # live in ``_predict_main.py`` / ``_predict_pre_pipeline.py``. Parse parent
+    # After the 2026-05-21 monolith split, the recovery branch + its helper live in ``_predict_main.py`` / ``_predict_pre_pipeline.py``. Parse parent
     # + siblings so the AST walker can find any of the three target functions.
     _core = Path(_predict_mod.__file__).resolve().parent
     src_combined = "\n".join(
@@ -137,10 +119,8 @@ def test_recovery_branch_lives_in_predict_py():
     )
     tree = ast.parse(src_combined)
 
-    # The recovery branch lives in either ``predict_from_models`` or its helper
-    # ``_apply_pre_pipeline_with_passthrough`` (which moved out of the inline
-    # block during a refactor). Walk both function bodies and union their
-    # ast Attribute / Constant pools.
+    # The recovery branch lives in either ``predict_from_models`` or its helper ``_apply_pre_pipeline_with_passthrough`` (which moved out of the inline block during a
+    # refactor). Walk both function bodies and union their ast Attribute / Constant pools.
     target_names = {
         "predict_from_models",
         "_apply_pre_pipeline_with_passthrough",
@@ -156,10 +136,8 @@ def test_recovery_branch_lives_in_predict_py():
         attrs.update(n.attr for n in ast.walk(tgt) if isinstance(n, ast.Attribute))
         str_consts.update(n.value for n in ast.walk(tgt) if isinstance(n, ast.Constant) and isinstance(n.value, str))
 
-    # The recovery refs may surface as direct ``model.feature_names_in_`` dot
-    # access (ast.Attribute) OR as ``getattr(model, "feature_names_in_", ...)``
-    # string-arg form (ast.Constant). Accept either - both produce identical
-    # runtime behaviour and both indicate the recovery block is present.
+    # The recovery refs may surface as direct ``model.feature_names_in_`` dot access (ast.Attribute) OR as ``getattr(model, "feature_names_in_", ...)`` string-arg
+    # form (ast.Constant). Accept either - both produce identical runtime behaviour and both indicate the recovery block is present.
     def _has_ref(name: str) -> bool:
         """Has ref."""
         return name in attrs or name in str_consts

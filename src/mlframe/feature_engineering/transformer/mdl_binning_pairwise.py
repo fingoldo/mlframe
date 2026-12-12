@@ -115,9 +115,8 @@ def _mdl_bin_edges(x: np.ndarray, y_class: np.ndarray, n_classes: int, max_bins=
     """Fayyad-Irani MDL best-split binning. Returns sorted unique split points.
 
     ``max_depth=1`` (the default) is a single top-level split, pinned bit-identical to the pre-iter81 O(n^2) reference by
-    ``tests/feature_engineering/transformer/test_mdl_binning_split_kernel.py``. ``max_depth > 1`` recurses into the two sides of every accepted
-    split (full Fayyad-Irani), stopping at the MDL criterion, at ``min_size`` or when ``max_bins - 1`` edges exist; in that case ``max_bins`` bounds
-    the result.
+    ``tests/feature_engineering/transformer/test_mdl_binning_split_kernel.py``. ``max_depth > 1`` recurses into the two sides of every accepted split (full
+    Fayyad-Irani), stopping at the MDL criterion, at ``min_size`` or when ``max_bins - 1`` edges exist; in that case ``max_bins`` bounds the result.
     """
     order0 = np.argsort(x, kind="stable")  # one global stable sort: each recursion range is then a contiguous slice of sorted rows
     x = np.ascontiguousarray(x[order0])
@@ -143,8 +142,7 @@ def _mdl_bin_edges(x: np.ndarray, y_class: np.ndarray, n_classes: int, max_bins=
         best_idx, best_thresh, best_gain, E_left_best, E_right_best, _H_S_sorted = _best_mdl_split_kernel(y_sorted, x_sorted, n_classes, min_size)
         if best_idx < 0:
             return
-        # MDL stop criterion
-        # Fayyad-Irani (1993): delta = log2(3^k - 2) - [k*Ent(S) - k1*Ent(S1) - k2*Ent(S2)] with k, k1, k2 the classes PRESENT in S and its two parts.
+        # MDL stop criterion Fayyad-Irani (1993): delta = log2(3^k - 2) - [k*Ent(S) - k1*Ent(S1) - k2*Ent(S2)] with k, k1, k2 the classes PRESENT in S and its two parts.
         k = int(np.count_nonzero(np.bincount(y_sorted, minlength=n_classes)))
         k1 = int(np.count_nonzero(np.bincount(y_sorted[:best_idx], minlength=n_classes)))
         k2 = int(np.count_nonzero(np.bincount(y_sorted[best_idx:], minlength=n_classes)))
@@ -167,10 +165,9 @@ def compute_mdl_binning_pairwise_features(
 ) -> pl.DataFrame:
     """Fit MDL bin edges per feature on train, then emit per-query aggregate bin/co-occurrence features.
 
-    Mode A (no ``X_query``): out-of-fold via ``splitter`` - each fold's edges are fit on the train part and applied to
-    its held-out val part, avoiding leakage. Mode B (``X_query`` given): edges fit once on the full ``X_train`` and
-    applied to ``X_query`` directly (e.g. train->test scoring). Emits 5 columns: max/sum of per-row bin indices, the
-    train-frequency of the (feature0, feature1) bin combo each query row falls into, and totals (n_edges, n_unique_combos).
+    Mode A (no ``X_query``): out-of-fold via ``splitter`` - each fold's edges are fit on the train part and applied to its held-out val part, avoiding leakage. Mode
+    B (``X_query`` given): edges fit once on the full ``X_train`` and applied to ``X_query`` directly (e.g. train->test scoring). Emits 5 columns: max/sum of
+    per-row bin indices, the train-frequency of the (feature0, feature1) bin combo each query row falls into, and totals (n_edges, n_unique_combos).
 
     The co-occurrence feature uses ONLY the first two columns of the frame (not a ranked set of top pairs); ``top_k_pairs`` is a reserved
     parameter for a future ranked-pair selection and anything but the default 10 raises ``NotImplementedError``.
@@ -192,16 +189,13 @@ def compute_mdl_binning_pairwise_features(
     def _process(Xt, Xq, y_t):
         """Fit MDL bin edges on ``(Xt, y_t)`` and compute the 5 aggregate features for each row of ``Xq``."""
         d = Xt.shape[1]
-        # Discretize y for MDL: regression -> quintile bin; binary -> as-is. Honours the caller's
-        # explicit `task` (closed over from the outer function) instead of re-inferring it from
-        # y_t's values -- a caller passing task="binary" for a {-1,1}- or {1,2}-coded target
-        # previously silently got 5-class quantile binning instead of the requested 2-class binning.
+        # Discretize y for MDL: regression -> quintile bin; binary -> as-is. Honours the caller's explicit `task` (closed over from the outer function) instead of
+        # re-inferring it from y_t's values -- a caller passing task="binary" for a {-1,1}- or {1,2}-coded target previously silently got 5-class quantile binning instead
+        # of the requested 2-class binning.
         if task == "binary":
-            # y_t's raw values are the caller's label CODES (e.g. {-1,1} or {1,2}), not necessarily
-            # {0,1} class INDICES -- the downstream njit kernels index fixed-size (n_classes,) count
-            # arrays with y_class directly, so a nonstandard code (e.g. 2) silently overruns the
-            # array under real JIT (no bounds check) or raises IndexError with JIT disabled. Map to
-            # {0,1} via the sorted unique values rather than casting the raw codes.
+            # y_t's raw values are the caller's label CODES (e.g. {-1,1} or {1,2}), not necessarily {0,1} class INDICES -- the downstream njit kernels index fixed-size
+            # (n_classes,) count arrays with y_class directly, so a nonstandard code (e.g. 2) silently overruns the array under real JIT (no bounds check) or raises
+            # IndexError with JIT disabled. Map to {0,1} via the sorted unique values rather than casting the raw codes.
             uniq = np.unique(y_t)
             if uniq.size > 2:
                 # The binary MDL kernels count exactly two classes; a third label would index past their count arrays. Refuse rather than mis-count.
@@ -226,14 +220,11 @@ def compute_mdl_binning_pairwise_features(
         # Per-query aggregate features
         max_bin_idx = query_bins.max(axis=1).astype(np.float32)
         sum_bins = query_bins.sum(axis=1).astype(np.float32)
-        # Pairwise co-occurrence: count rows in train sharing same bin combo for first 2 features.
-        # Vectorised np.unique + searchsorted lookup replaces the per-query-row Counter.get() Python loop
-        # (5-10x faster at n>=10k); counts are integers so the result is bit-identical to the dict path.
+        # Pairwise co-occurrence: count rows in train sharing same bin combo for first 2 features. Vectorised np.unique + searchsorted lookup replaces the per-query-row
+        # Counter.get() Python loop (5-10x faster at n>=10k); counts are integers so the result is bit-identical to the dict path.
         if d >= 2:
-            # np.digitize against len(edges) edges returns bin indices in [0, len(edges)], so the base
-            # must exceed the largest possible bin1 index -- a hardcoded 100 silently collides distinct
-            # (bin0, bin1) pairs into the same combo code once max_bins_per_feat (caller-settable) allows
-            # >=100 bins for feature 1.
+            # np.digitize against len(edges) edges returns bin indices in [0, len(edges)], so the base must exceed the largest possible bin1 index -- a hardcoded 100 silently
+            # collides distinct (bin0, bin1) pairs into the same combo code once max_bins_per_feat (caller-settable) allows >=100 bins for feature 1.
             combo_base = len(all_edges[1]) + 1
             train_combo = train_bins[:, 0] * combo_base + train_bins[:, 1]
             query_combo = query_bins[:, 0] * combo_base + query_bins[:, 1]

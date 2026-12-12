@@ -1,19 +1,15 @@
 """GPU-resident FE: pair-candidate MI + grand-fusion dispatch (Tier E carve, carved from ``_gpu_resident_basis.py``).
 
-Carved VERBATIM out of ``_gpu_resident_basis.py`` (itself a Tier E carve of ``_gpu_resident_fe.py``) to
-bring that file under the 1k-LOC ceiling. Contains the analytic ``gpu_pairs_fe_mi`` + its per-host KTC
-sweep, the grand-fusion pair-MI path (``grand_fused_pair_mi`` / ``grand_fused_pair_mi_fused``), the
-structured-recipe emitter (``gpu_resident_pair_recipes``), and the backend dispatcher
-(``pair_candidate_mi_dispatch``). Has ZERO references into ``_gpu_resident_basis.py``'s own
-basis-evaluation block (the Clenshaw kernels / ``_gpu_evaluate_basis_*`` / ``_gpu_route_bases_batched``) -
-only the same parent (``_gpu_resident_fe.py``)-defined names ``_gpu_resident_basis.py`` itself already
-imports.
+Carved VERBATIM out of ``_gpu_resident_basis.py`` (itself a Tier E carve of ``_gpu_resident_fe.py``) to bring that file under the 1k-LOC ceiling. Contains the
+analytic ``gpu_pairs_fe_mi`` + its per-host KTC sweep, the grand-fusion pair-MI path (``grand_fused_pair_mi`` / ``grand_fused_pair_mi_fused``), the
+structured-recipe emitter (``gpu_resident_pair_recipes``), and the backend dispatcher (``pair_candidate_mi_dispatch``). Has ZERO references into
+``_gpu_resident_basis.py``'s own basis-evaluation block (the Clenshaw kernels / ``_gpu_evaluate_basis_*`` / ``_gpu_route_bases_batched``) - only the same parent
+(``_gpu_resident_fe.py``)-defined names ``_gpu_resident_basis.py`` itself already imports.
 
-The grandparent (``_gpu_resident_fe.py``) re-exports every public name from here via its bulk ``globals()``
-re-export loop, so all ``from .._gpu_resident_fe import X`` paths still resolve byte-for-byte. The few
-cross-sibling references (``_gpu_resident_discretize_codes`` / ``gpu_discretize_codes_host`` in
-``_gpu_resident_select``) are LAZY-imported inside the function bodies to avoid an import cycle. No
-kernel-source, dispatch-threshold, residency, or selection behavior changed.
+The grandparent (``_gpu_resident_fe.py``) re-exports every public name from here via its bulk ``globals()`` re-export loop, so all ``from .._gpu_resident_fe
+import X`` paths still resolve byte-for-byte. The few cross-sibling references (``_gpu_resident_discretize_codes`` / ``gpu_discretize_codes_host`` in
+``_gpu_resident_select``) are LAZY-imported inside the function bodies to avoid an import cycle. No kernel-source, dispatch-threshold, residency, or selection
+behavior changed.
 """
 
 from __future__ import annotations
@@ -31,9 +27,8 @@ from mlframe.feature_selection.filters._lazy_host_codes import length_of
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
-# Parent-defined names these blocks consume. Imported at module top: the PARENT does
-# ``from ._gpu_resident_pair_mi import *`` at its BOTTOM (after all these names are defined), so re-entering
-# the partially-initialised parent here always finds them - no circular-import hazard.
+# Parent-defined names these blocks consume. Imported at module top: the PARENT does ``from ._gpu_resident_pair_mi import *`` at its BOTTOM (after all these names
+# are defined), so re-entering the partially-initialised parent here always finds them - no circular-import hazard.
 from ._gpu_resident_shared import (
     _BINOP_CODE,
     _COMBOS,
@@ -64,14 +59,11 @@ def gpu_pairs_fe_mi(
 ) -> Optional[np.ndarray]:
     """Full GPU path for the FE pair-search candidate MI, for the ANALYTIC large-n branch only.
 
-    Returns ``fe_mi[K]`` SELECTION-EQUIVALENT to the production ``_dispatch_batch_mi_with_noise_gate``
-    analytic path, or ``None`` when that branch does not apply (SU-normalised, npermutations<=0, analytic
-    disabled / inapplicable) so the caller falls back to the CPU dispatcher. Selection is preserved by
-    construction:
+    Returns ``fe_mi[K]`` SELECTION-EQUIVALENT to the production ``_dispatch_batch_mi_with_noise_gate`` analytic path, or ``None`` when that branch does not apply
+    (SU-normalised, npermutations<=0, analytic disabled / inapplicable) so the caller falls back to the CPU dispatcher. Selection is preserved by construction:
       * GPU quantile binning == CPU ``discretize_2d_quantile_batch`` (verified maxdiff 0), and
-      * the GPU observed-MI (npermutations=0) matches the CPU kernel's observed MI to full double precision
-        (the entropy reduction runs ON the device for residency, so it differs only by ULP-level parallel
-        reduction order - ~4e-16, far below anything that could flip the chi2 keep/reject or the argmax),
+      * the GPU observed-MI (npermutations=0) matches the CPU kernel's observed MI to full double precision (the entropy reduction runs ON the device for residency,
+        so it differs only by ULP-level parallel reduction order - ~4e-16, far below anything that could flip the chi2 keep/reject or the argmax),
     so feeding them through the SAME ``analytic_batch_noise_gate`` (chi2 keep/reject on the observed MI
     + per-column occupied-bin df) yields the same kept + ranked columns. Moves BOTH the binning and the
     observed-MI entropy - the dominant large-n per-pair cost - onto the GPU, and the (n,K) codes stay
@@ -94,14 +86,11 @@ def gpu_pairs_fe_mi(
         from ._fe_batched_mi import binned_mi_from_codes_gpu
         from ._gpu_resident_discretize import _gpu_resident_discretize_codes
 
-        # DEVICE-RESIDENT observed MI + analytic gate (kernel-residency): bin the candidate ON the
-        # device (the codes stay RESIDENT - the prior gpu_discretize_codes_host D2H'd the whole (n,K) code matrix
-        # and the observed-MI dispatch RE-UPLOADED it), score the observed plug-in MI from the resident codes, and
-        # count each column's occupied bins ON the device - so only the (K,) observed MI + occupied counts cross
-        # the bus, never the (n,K) codes, and the analytic gate's O(n*K) host njit is replaced by a device
-        # bincount. The binning is the SAME radix-select path gpu_discretize_codes_host used (bit-identical codes,
-        # sort-free); the observed MI + G-test keep/reject are the same estimator + decision. Any cupy fault ->
-        # None -> the CPU dispatcher.
+        # DEVICE-RESIDENT observed MI + analytic gate (kernel-residency): bin the candidate ON the device (the codes stay RESIDENT - the prior gpu_discretize_codes_host
+        # D2H'd the whole (n,K) code matrix and the observed-MI dispatch RE-UPLOADED it), score the observed plug-in MI from the resident codes, and count each column's
+        # occupied bins ON the device - so only the (K,) observed MI + occupied counts cross the bus, never the (n,K) codes, and the analytic gate's O(n*K) host njit is
+        # replaced by a device bincount. The binning is the SAME radix-select path gpu_discretize_codes_host used (bit-identical codes, sort-free); the observed MI +
+        # G-test keep/reject are the same estimator + decision. Any cupy fault -> None -> the CPU dispatcher.
         _nb = int(quantization_nbins)
         # Narrow to float32 only when no two distinct values can merge: an offset that dwarfs the spread (the same test as the hermite binning) keeps float64.
         from ._hermite_fe_mi import _binning_dtype
@@ -143,10 +132,9 @@ def gpu_pairs_fe_mi(
 
 
 def _fe_gpu_pairs_mi_fallback_choice(n_rows: int, n_cols: int) -> str:
-    """Pre-sweep crossover for the FE pair-MI GPU path: GPU only when the work size ``n_rows * n_cols``
-    is large enough to amortise the per-pair H2D of the candidate matrix; CPU otherwise. Conservative so
-    a small/mid fit stays on the CPU (never a regression) until the per-host sweep refines it. Env
-    override ``MLFRAME_FE_GPU_DISCRETIZE_MIN_NK`` (default 2e6 ~= n=100k x K=20)."""
+    """Pre-sweep crossover for the FE pair-MI GPU path: GPU only when the work size ``n_rows * n_cols`` is large enough to amortise the per-pair H2D of the candidate
+    matrix; CPU otherwise. Conservative so a small/mid fit stays on the CPU (never a regression) until the per-host sweep refines it. Env override
+    ``MLFRAME_FE_GPU_DISCRETIZE_MIN_NK`` (default 2e6 ~= n=100k x K=20)."""
     try:
         min_nk = int(os.environ.get("MLFRAME_FE_GPU_DISCRETIZE_MIN_NK", "2000000"))
     except ValueError:
@@ -155,8 +143,7 @@ def _fe_gpu_pairs_mi_fallback_choice(n_rows: int, n_cols: int) -> str:
 
 
 def _make_fe_gpu_pairs_inputs(dims: dict) -> tuple:
-    """Synthetic (cand_matrix, nbins, classes_y, freqs_y) for the crossover sweep - an a**2/b pair so
-    the analytic branch engages (n >= analytic_null_min_n)."""
+    """Synthetic (cand_matrix, nbins, classes_y, freqs_y) for the crossover sweep - an a**2/b pair so the analytic branch engages (n >= analytic_null_min_n)."""
     n = int(dims["n_rows"])
     rng = np.random.default_rng(0)
     a = rng.uniform(1.0, 5.0, n)
@@ -171,10 +158,9 @@ def _make_fe_gpu_pairs_inputs(dims: dict) -> tuple:
 
 
 def _run_fe_gpu_pairs_mi_sweep() -> list:
-    """Per-host CPU-vs-GPU crossover sweep for the FE pair-MI path -> backend_choice regions keyed on
-    n_rows. Both variants take the SAME (cand, nbins, yc, fy) and pay their own discretize (+ the GPU
-    H2D), so the timing is realistic; the GPU variant is bit-identical (verified) so equivalence holds at
-    a tight tol. Skips silently (-> []) when CUDA is unavailable."""
+    """Per-host CPU-vs-GPU crossover sweep for the FE pair-MI path -> backend_choice regions keyed on n_rows. Both variants take the SAME (cand, nbins, yc, fy) and pay
+    their own discretize (+ the GPU H2D), so the timing is realistic; the GPU variant is bit-identical (verified) so equivalence holds at a tight tol. Skips
+    silently (-> []) when CUDA is unavailable."""
     try:
         from ._gpu_policy import cuda_available_for_run
 
@@ -238,14 +224,12 @@ def _fe_gpu_pairs_mi_code_version():
 
 
 def fe_gpu_pairs_mi_backend_choice(n_rows: int, n_cols: int) -> str:
-    """Per-host 'gpu' or 'cpu' for the FE pair-MI path via the shared get_or_tune orchestrator
-    (per-host cache, code-version checked, background sweep, measurement-backed fallback). Never blocks
-    the fit: async_sweep tunes off the hot path; the conservative fallback routes meanwhile."""
+    """Per-host 'gpu' or 'cpu' for the FE pair-MI path via the shared get_or_tune orchestrator (per-host cache, code-version checked, background sweep,
+    measurement-backed fallback). Never blocks the fit: async_sweep tunes off the hot path; the conservative fallback routes meanwhile."""
     try:
-        # Under an explicit max_runtime_mins budget, skip the (blocking-on-first-use, CUDA-detected-regardless-of-
-        # CUDA_VISIBLE_DEVICES) CPU-vs-GPU crossover sweep - it runs the CPU+GPU variants at n up to 300k (tens of
-        # seconds) and would blow a tiny budget. Route via the measurement-backed fallback instead; the sweep still runs
-        # on a normal no-budget fit, so per-host tuning is unaffected.
+        # Under an explicit max_runtime_mins budget, skip the (blocking-on-first-use, CUDA-detected-regardless-of-CUDA_VISIBLE_DEVICES) CPU-vs-GPU crossover sweep - it
+        # runs the CPU+GPU variants at n up to 300k (tens of seconds) and would blow a tiny budget. Route via the measurement-backed fallback instead; the sweep still
+        # runs on a normal no-budget fit, so per-host tuning is unaffected.
         from ._fe_deadline import fe_budget_active
 
         if fe_budget_active():
@@ -302,25 +286,19 @@ def ensure_fe_gpu_pairs_mi_tuning(force: bool = False) -> list | None:
 #
 # The chunk / per-pair FE candidate BINNING (``discretize_2d_quantile_batch`` - _quantile_edges_2d_njit
 # + _searchsorted_2d_right_njit_parallel) is the #1 WALL hotspot of a GPU-mode F2 100k fit: a full-fit
-# cProfile (n=100k, GPU 0% idle) showed ``discretize_2d_quantile_batch`` cumtime 116.5s of a 228s wall
-# (_quantile_edges_2d_njit 72.9s tottime + _searchsorted_2d_right_njit_parallel 43.6s). The GPU binning
-# (``gpu_discretize_codes_host``) is BIT-IDENTICAL (verified maxdiff 0) and 17-24x faster at n=100k
+# cProfile (n=100k, GPU 0% idle) showed ``discretize_2d_quantile_batch`` cumtime 116.5s of a 228s wall (_quantile_edges_2d_njit 72.9s tottime +
+# _searchsorted_2d_right_njit_parallel 43.6s). The GPU binning (``gpu_discretize_codes_host``) is BIT-IDENTICAL (verified maxdiff 0) and 17-24x faster at n=100k
 # (1508ms->63ms at K=256; 27305ms->1531ms at K=3888), so it should run on the GPU at these sizes.
 #
-# WHY IT WAS ON THE CPU: the binning was gated by ``_fe_gpu_discretize_enabled`` -> the
-# ``fe_gpu_pairs_mi`` KTC sweep, which times the FULL analytic pair-MI path (binning + GPU observed-MI +
-# chi2 gate). That full path's per-host crossover cached "cpu" for the n_rows<=100000 region (the extra
-# GPU MI/chi2 overhead lost a noisy A/B at exactly that band), which WRONGLY disabled the cheap,
-# bit-identical GPU BINNING too. The binning is a strictly simpler op than the full MI path; it has its
-# own crossover and must not inherit the full path's verdict. So the chunk + score-phase binning now
-# routes through THIS dedicated binning-only backend choice (its own KTC kernel + per-host sweep that
-# times ONLY discretize), leaving the full ``gpu_pairs_fe_mi`` MI path on its own gate.
+# WHY IT WAS ON THE CPU: the binning was gated by ``_fe_gpu_discretize_enabled`` -> the ``fe_gpu_pairs_mi`` KTC sweep, which times the FULL analytic pair-MI path
+# (binning + GPU observed-MI + chi2 gate). That full path's per-host crossover cached "cpu" for the n_rows<=100000 region (the extra GPU MI/chi2 overhead lost a
+# noisy A/B at exactly that band), which WRONGLY disabled the cheap, bit-identical GPU BINNING too. The binning is a strictly simpler op than the full MI path; it
+# has its own crossover and must not inherit the full path's verdict. So the chunk + score-phase binning now routes through THIS dedicated binning-only backend
+# choice (its own KTC kernel + per-host sweep that times ONLY discretize), leaving the full ``gpu_pairs_fe_mi`` MI path on its own gate.
 def _fe_gpu_binning_fallback_choice(n_rows: int, n_cols: int) -> str:
-    """Pre-sweep crossover for the GPU FE BINNING path. The GPU binning amortises its H2D once the work
-    size ``n_rows * n_cols`` is large; CPU below. Conservative default so a tiny fit is never regressed
-    until the per-host sweep refines it. Env override ``MLFRAME_FE_GPU_BINNING_MIN_NK`` (default 1e6 -
-    lower than the full MI path's 2e6: the binning is a cheaper op with no GPU-MI/chi2 overhead, so it
-    crosses to a GPU win earlier; at n=100k that is K>=10)."""
+    """Pre-sweep crossover for the GPU FE BINNING path. The GPU binning amortises its H2D once the work size ``n_rows * n_cols`` is large; CPU below. Conservative
+    default so a tiny fit is never regressed until the per-host sweep refines it. Env override ``MLFRAME_FE_GPU_BINNING_MIN_NK`` (default 1e6 - lower than the full
+    MI path's 2e6: the binning is a cheaper op with no GPU-MI/chi2 overhead, so it crosses to a GPU win earlier; at n=100k that is K>=10)."""
     try:
         min_nk = int(os.environ.get("MLFRAME_FE_GPU_BINNING_MIN_NK", "1000000"))
     except ValueError:
@@ -339,9 +317,8 @@ def _make_fe_gpu_binning_inputs(dims: dict) -> tuple:
 
 
 def _run_fe_gpu_binning_sweep() -> list:
-    """Per-host CPU-vs-GPU crossover sweep for the FE candidate BINNING -> backend_choice regions keyed on
-    n_rows. Times ONLY the discretize (the chunk-path op), NOT the downstream MI: ``gpu_discretize_codes_host``
-    (GPU) vs ``discretize_2d_quantile_batch`` (CPU njit). The GPU variant is bit-identical (verified maxdiff
+    """Per-host CPU-vs-GPU crossover sweep for the FE candidate BINNING -> backend_choice regions keyed on n_rows. Times ONLY the discretize (the chunk-path op), NOT
+    the downstream MI: ``gpu_discretize_codes_host`` (GPU) vs ``discretize_2d_quantile_batch`` (CPU njit). The GPU variant is bit-identical (verified maxdiff
     0) so equivalence holds at a tight tol. Skips silently (-> []) when CUDA is unavailable."""
     try:
         from ._gpu_policy import cuda_available_for_run
@@ -394,9 +371,8 @@ def _fe_gpu_binning_code_version():
 
 
 def fe_gpu_binning_backend_choice(n_rows: int, n_cols: int) -> str:
-    """Per-host 'gpu' or 'cpu' for the FE candidate BINNING via the shared get_or_tune orchestrator
-    (per-host cache, code-version checked, background sweep, measurement-backed fallback). Never blocks
-    the fit: async_sweep tunes off the hot path; the conservative fallback routes meanwhile."""
+    """Per-host 'gpu' or 'cpu' for the FE candidate BINNING via the shared get_or_tune orchestrator (per-host cache, code-version checked, background sweep,
+    measurement-backed fallback). Never blocks the fit: async_sweep tunes off the hot path; the conservative fallback routes meanwhile."""
     try:
         from ._fe_deadline import fe_budget_active
 
@@ -462,32 +438,25 @@ def grand_fused_pair_mi(
     use_su: bool = False,
     random_seed: int = 0,
 ) -> tuple[list, np.ndarray]:
-    """GRAND FUSION: GPU fused-generate candidates -> RESIDENT GPU discretize -> the EXISTING bit-identical
-    GPU noise-gate (``batch_mi_noise_gate_gpu``). Returns the SAME noise-gated fe_mi[K] the production
-    pair-search computes, but with generation+discretization+noise-gate all on the GPU. Only the small
-    int8 disc crosses to host for the existing noise-gate (which does its own resident permutation
-    counting). Bit-identical: GPU discretize == CPU discretize (verified maxdiff 0) and the GPU noise-gate
-    is the production twin. VRAM-chunked. Returns ``(names, fe_mi)``.
+    """GRAND FUSION: GPU fused-generate candidates -> RESIDENT GPU discretize -> the EXISTING bit-identical GPU noise-gate (``batch_mi_noise_gate_gpu``). Returns the
+    SAME noise-gated fe_mi[K] the production pair-search computes, but with generation+discretization+noise-gate all on the GPU. Only the small int8 disc crosses to
+    host for the existing noise-gate (which does its own resident permutation counting). Bit-identical: GPU discretize == CPU discretize (verified maxdiff 0) and
+    the GPU noise-gate is the production twin. VRAM-chunked. Returns ``(names, fe_mi)``.
 
-    MEASURED (GTX 1050 Ti, K=384, nperm=25, BIT-IDENTICAL to the production ``_dispatch_batch_mi_with_
-    noise_gate`` - bit=True, argmax match):
-      * vs the PRODUCTION dispatch (its analytic large-n gate): n=50k 3169->717ms 4.42x; n=200k
-        13589->2948ms 4.61x. This is the honest, fair speedup.
+    MEASURED (GTX 1050 Ti, K=384, nperm=25, BIT-IDENTICAL to the production ``_dispatch_batch_mi_with_ noise_gate`` - bit=True, argmax match):
+      * vs the PRODUCTION dispatch (its analytic large-n gate): n=50k 3169->717ms 4.42x; n=200k 13589->2948ms 4.61x. This is the honest, fair speedup.
       * vs a forced CPU PERMUTATION gate (which production AVOIDS at large n via the analytic shortcut):
         n=200k 53902->2753ms ~19.6x - do NOT quote this as the production win; it is the permutation-path
         ceiling, shown only to locate where the time goes (the noise-gate dominates at K=384).
     The default chooser routes the gate to CPU on this host (a tuner mis-calibration: the GPU gate is
     ~15x faster on the permutation path); grand_fused forces cupy/cuda so the gate runs on the GPU.
 
-    GRAND FUSION (2026-06-20, default ON via ``MLFRAME_FE_GPU_GRAND_FUSION``): when enabled this delegates
-    to :func:`grand_fused_pair_mi_fused`, which NEVER materialises the (n,K) float candidate matrix, the
-    (n,K) int codes, the (n,K) D2H disc, nor the noise-gate's (n,K) ``d_base`` / (rows*n*K) flat index -
-    it fuses gen+bin+joint-histogram into ONE shared-mem-atomic RawKernel per chunk (recompute-not-store,
-    Option F1 + roadmap #3). MEASURED (GTX 1050 Ti, K=384, nperm=25, BIT-IDENTICAL - maxdiff 0, argmax
-    match, vs this non-fused path): n=100k 2.16x + 3.0x less peak GPU mem; n=300k 2.15x + 2.75x; n=1M
-    3.39x + 2.26x. Selection is EXACT (same percentile edges; only the data movement changes). Falls back
-    to this exact non-fused body if the shared histogram (P1*nbins*K_y int32) exceeds the device's per-block
-    shared-mem limit or any GPU error occurs."""
+    GRAND FUSION (2026-06-20, default ON via ``MLFRAME_FE_GPU_GRAND_FUSION``): when enabled this delegates to :func:`grand_fused_pair_mi_fused`, which NEVER
+    materialises the (n,K) float candidate matrix, the (n,K) int codes, the (n,K) D2H disc, nor the noise-gate's (n,K) ``d_base`` / (rows*n*K) flat index - it fuses
+    gen+bin+joint-histogram into ONE shared-mem-atomic RawKernel per chunk (recompute-not-store, Option F1 + roadmap #3). MEASURED (GTX 1050 Ti, K=384, nperm=25,
+    BIT-IDENTICAL - maxdiff 0, argmax match, vs this non-fused path): n=100k 2.16x + 3.0x less peak GPU mem; n=300k 2.15x + 2.75x; n=1M 3.39x + 2.26x. Selection is
+    EXACT (same percentile edges; only the data movement changes). Falls back to this exact non-fused body if the shared histogram (P1*nbins*K_y int32) exceeds the
+    device's per-block shared-mem limit or any GPU error occurs."""
     if fe_gpu_grand_fusion_enabled():
         try:
             return grand_fused_pair_mi_fused(
@@ -533,10 +502,9 @@ def _device_mi_kernel():
 
 
 def _grand_fusion_block_counts(ua_cm, ub_cm, block, edges_int, y_all_dev, nbins, K_y, total_size, *, device_out: bool = False):
-    """Run the fused gen+bin+histogram kernel for one candidate ``block``, returning the (P1, total_size)
-    int64 joint-count matrix on HOST. ``edges_int`` is the (blk, nbins-1) interior-edge matrix (the exact
-    ``cp.percentile`` edges for this block), ``y_all_dev`` is the (P1, n) int32 device y-vectors. The
-    candidate float matrix is NEVER stored: each cell is regenerated + binned + atomic-histogrammed inline.
+    """Run the fused gen+bin+histogram kernel for one candidate ``block``, returning the (P1, total_size) int64 joint-count matrix on HOST. ``edges_int`` is the (blk,
+    nbins-1) interior-edge matrix (the exact ``cp.percentile`` edges for this block), ``y_all_dev`` is the (P1, n) int32 device y-vectors. The candidate float
+    matrix is NEVER stored: each cell is regenerated + binned + atomic-histogrammed inline.
 
     ``col_off[c] = c * nbins * K_y`` (uniform nbins per FE candidate); ``total_size = blk * nbins * K_y``."""
     import cupy as cp
@@ -557,11 +525,9 @@ def _grand_fusion_block_counts(ua_cm, ub_cm, block, edges_int, y_all_dev, nbins,
             ua_idx, ub_idx, bop = _cc
     col_off = cp.arange(K, dtype=cp.int64) * (int(nbins) * int(K_y))
     P1 = int(y_all_dev.shape[0])
-    # OOB SCREEN (FIX2): the grand-fusion kernel (_gpu_resident_fe.py) uses the y code
-    # DIRECTLY as a shared-mem offset (``sh[p*nbky + slot + yp]``); the X side is generated + binned
-    # in-kernel (slot bounded by nbins by construction) so only ``y_all`` can drive an illegal address.
-    # A y code < 0 or >= K_y indexes outside the (P1,nbins,K_y) shared histogram -> cudaErrorIllegalAddress.
-    # One stacked min/max .get() (single blocking sync) so an upstream OOB surfaces as a clear ValueError.
+    # OOB SCREEN (FIX2): the grand-fusion kernel (_gpu_resident_fe.py) uses the y code DIRECTLY as a shared-mem offset (``sh[p*nbky + slot + yp]``); the X side is
+    # generated + binned in-kernel (slot bounded by nbins by construction) so only ``y_all`` can drive an illegal address. A y code < 0 or >= K_y indexes outside the
+    # (P1,nbins,K_y) shared histogram -> cudaErrorIllegalAddress. One stacked min/max .get() (single blocking sync) so an upstream OOB surfaces as a clear ValueError.
     if y_all_dev.size:
         _ymm = cp.stack((y_all_dev.min(), y_all_dev.max())).get()
         if int(_ymm[0]) < 0 or int(_ymm[1]) >= int(K_y):
@@ -620,17 +586,13 @@ def grand_fused_pair_mi_fused(
 ) -> tuple[list, np.ndarray]:
     """GRAND-FUSION (never materialise (n,K)): the fully-fused twin of :func:`grand_fused_pair_mi`.
 
-    Collapses gen -> discretize -> noise-gate-counting into ONE histogram kernel per chunk. Pass 1 (per
-    chunk, VRAM-governed) generates the (n, blk) candidate floats ONLY long enough to take the EXACT
-    ``cp.percentile`` interior edges, then DISCARDS them (the edges - (blk, nbins-1) - are the only
-    survivor). Pass 2 launches :func:`_grand_fusion_block_counts`: each (row, candidate) thread RE-generates
-    its value, bins it against those exact edges (identical math -> identical codes -> SAME selection), and
-    atomic-adds into the (P1, total_size) joint histogram for the original-y + every shuffled-y at once.
-    The MI/SU + the noise-gate rejection are reduced from those integer counts on the bit-exact CPU path
-    (``_mi_from_counts_cpu`` + ``_gate_from_mi``) - so the returned fe_mi is BIT-IDENTICAL to
-    ``grand_fused_pair_mi`` / the production gate, while the (n,K) float matrix, the (n,K) int codes, the
-    (n,K) D2H disc, and the noise-gate's (n,K) ``d_base`` + (rows*n*K) flat index are ALL eliminated.
-    Returns ``(names, fe_mi)``. Raises if cupy is unavailable (caller gates)."""
+    Collapses gen -> discretize -> noise-gate-counting into ONE histogram kernel per chunk. Pass 1 (per chunk, VRAM-governed) generates the (n, blk) candidate
+    floats ONLY long enough to take the EXACT ``cp.percentile`` interior edges, then DISCARDS them (the edges - (blk, nbins-1) - are the only survivor). Pass 2
+    launches :func:`_grand_fusion_block_counts`: each (row, candidate) thread RE-generates its value, bins it against those exact edges (identical math -> identical
+    codes -> SAME selection), and atomic-adds into the (P1, total_size) joint histogram for the original-y + every shuffled-y at once. The MI/SU + the noise-gate
+    rejection are reduced from those integer counts on the bit-exact CPU path (``_mi_from_counts_cpu`` + ``_gate_from_mi``) - so the returned fe_mi is BIT-IDENTICAL
+    to ``grand_fused_pair_mi`` / the production gate, while the (n,K) float matrix, the (n,K) int codes, the (n,K) D2H disc, and the noise-gate's (n,K) ``d_base`` +
+    (rows*n*K) flat index are ALL eliminated. Returns ``(names, fe_mi)``. Raises if cupy is unavailable (caller gates)."""
     import cupy as cp
 
     from ._batch_mi_noise_gate_ktc import gate_from_mi_auto
@@ -679,23 +641,18 @@ def gpu_resident_pair_recipes(
     top_k: int = 1,
     nbins: int = 20,
 ) -> list[tuple[str, "EngineeredRecipe", float]]:
-    """Score a pair's candidate grid on the GPU and return the top-``top_k`` as STRUCTURED, replayable
-    ``EngineeredRecipe`` objects - the bridge from this path's flat (name, MI) to what production FE
-    consumes. For each winner it emits, via the SAME builders the CPU path uses
-    (``get_new_feature_name`` + ``build_unary_binary_recipe``): the canonical name, the structured
-    (src column names, unary names, binary name), the active presets (frozen for replay-stable semantics),
-    the quantization params with fit-time edges PINNED (``fit_values_for_edges`` -> leak-free transform),
-    and the frozen ``log_shift`` anchor for any ``log`` side. So the GPU result is a first-class recipe
-    that ``transform()`` replays bit-identically on raw inputs - not a string to be re-parsed.
+    """Score a pair's candidate grid on the GPU and return the top-``top_k`` as STRUCTURED, replayable ``EngineeredRecipe`` objects - the bridge from this path's flat
+    (name, MI) to what production FE consumes. For each winner it emits, via the SAME builders the CPU path uses (``get_new_feature_name`` +
+    ``build_unary_binary_recipe``): the canonical name, the structured (src column names, unary names, binary name), the active presets (frozen for replay-stable
+    semantics), the quantization params with fit-time edges PINNED (``fit_values_for_edges`` -> leak-free transform), and the frozen ``log_shift`` anchor for any
+    ``log`` side. So the GPU result is a first-class recipe that ``transform()`` replays bit-identically on raw inputs - not a string to be re-parsed.
 
-    Returns a list of ``(name, EngineeredRecipe, mi)`` sorted by descending MI. The MI uses the exact
-    GPU-resident path (``gpu_resident_pair_candidate_mi``); the recipe fields are built on CPU (cheap for
-    top_k winners). Combo order is ``_COMBOS`` (kept in sync with the minimal preset)."""
+    Returns a list of ``(name, EngineeredRecipe, mi)`` sorted by descending MI. The MI uses the exact GPU-resident path (``gpu_resident_pair_candidate_mi``); the
+    recipe fields are built on CPU (cheap for top_k winners). Combo order is ``_COMBOS`` (kept in sync with the minimal preset)."""
     from .engineered_recipes import build_unary_binary_recipe
     from .feature_engineering import get_new_feature_name
 
-    # Route through the dispatcher so this works on ANY backend (GPU-resident in the sweet spot, CPU
-    # otherwise) - recipe emission is backend-agnostic.
+    # Route through the dispatcher so this works on ANY backend (GPU-resident in the sweet spot, CPU otherwise) - recipe emission is backend-agnostic.
     _names, mi = pair_candidate_mi_dispatch(a_vals, b_vals, y_codes, nbins=nbins)
     # Intentional float64: operands at numpy's float64 op width, so device candidates and codes match the host bin_func path
     a64 = np.ascontiguousarray(a_vals, dtype=np.float64)
@@ -734,15 +691,13 @@ def gpu_resident_pair_recipes(
 
 
 def pair_candidate_mi_dispatch(a: np.ndarray, b: np.ndarray, y_codes: np.ndarray, *, nbins: int = 20) -> tuple[list, np.ndarray]:
-    """Route a pair's candidate-MI to the measured-fastest backend: GPU-resident in the sweet spot
-    (cupy present, n >= the crossover, VRAM-chunked so it can't thrash), CPU njit otherwise. Returns
-    ``(names, mi)`` identical in shape/order to both paths. The default FE pipeline does NOT call this
-    yet (gated prototype); it is the dispatcher the production wiring will use."""
+    """Route a pair's candidate-MI to the measured-fastest backend: GPU-resident in the sweet spot (cupy present, n >= the crossover, VRAM-chunked so it can't thrash),
+    CPU njit otherwise. Returns ``(names, mi)`` identical in shape/order to both paths. The default FE pipeline does NOT call this yet (gated prototype); it is the
+    dispatcher the production wiring will use."""
     n = length_of(a)
-    # Per-host crossover via the shared kernel_tuning_cache (mirrors the FE pair-MI path) rather than the
-    # hardcoded 50k: the per-host CPU-vs-GPU sweep decides, and _GPU_RESIDENT_MIN_N is only the source-code
-    # FALLBACK (inside _fe_gpu_pairs_mi_fallback_choice) when the cache is cold / lookup fails. Honours the
-    # project rule against hardcoded GPU thresholds; the 50k stays as the conservative cold-start default.
+    # Per-host crossover via the shared kernel_tuning_cache (mirrors the FE pair-MI path) rather than the hardcoded 50k: the per-host CPU-vs-GPU sweep decides, and
+    # _GPU_RESIDENT_MIN_N is only the source-code FALLBACK (inside _fe_gpu_pairs_mi_fallback_choice) when the cache is cold / lookup fails. Honours the project rule
+    # against hardcoded GPU thresholds; the 50k stays as the conservative cold-start default.
     try:
         _use_gpu = fe_gpu_pairs_mi_backend_choice(n, len(_COMBOS)) == "gpu"
     except Exception as e:
@@ -760,16 +715,14 @@ def pair_candidate_mi_dispatch(a: np.ndarray, b: np.ndarray, y_codes: np.ndarray
         try:
             import cupy  # noqa: F401
 
-            # Resolve via the parent module (where this function is re-exported) so a monkeypatch of
-            # ``gpu_resident_pair_candidate_mi`` on the parent - the canonical patch target - is honoured
-            # after the Tier E carve (the name is defined in the parent; this call lives in the sibling).
+            # Resolve via the parent module (where this function is re-exported) so a monkeypatch of ``gpu_resident_pair_candidate_mi`` on the parent - the canonical patch
+            # target - is honoured after the Tier E carve (the name is defined in the parent; this call lives in the sibling).
             from . import _gpu_resident_fe as _parent
 
             return cast("tuple[list, np.ndarray]", _parent.gpu_resident_pair_candidate_mi(a, b, y_codes, nbins=nbins))
         except Exception as e:
-            # Log (don't silently swallow) - a GPU OOM/driver error degrading to a slow CPU fallback
-            # would otherwise look like "GPU never helped". A chunk-shrink-retry before CPU fallback is
-            # a future refinement (the VRAM governor already bounds chunks, so OOM should be rare).
+            # Log (don't silently swallow) - a GPU OOM/driver error degrading to a slow CPU fallback would otherwise look like "GPU never helped". A chunk-shrink-retry before
+            # CPU fallback is a future refinement (the VRAM governor already bounds chunks, so OOM should be rare).
             import logging
 
             logging.getLogger(__name__).warning("GPU-resident pair MI failed (%s); CPU fallback.", e)

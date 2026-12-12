@@ -98,7 +98,8 @@ def test_a_class_target_is_skipped():
 
 def test_the_link_and_the_unary_forms_of_the_inputs_are_both_named():
     """``y = exp(0.5 (sin(x1) + log(x2) + 0.5 x3))``: the link ``log`` is found with the additive-spline head, and the unary credit run on the linked target names ``sin`` for x1 and ``log`` for x2 (on the raw
-    target it names ``sin`` and ``sqrt``, an approximation of the multiplicative structure). A ridge head on the named forms and the link beats a ridge on the raw columns by MAE on fresh rows."""
+    target it names ``sin`` and ``sqrt``, an approximation of the multiplicative structure). A ridge head on the named forms and the link beats a ridge on the raw columns by MAE on fresh rows.
+    """
     n = 6000
 
     def frame(seed):

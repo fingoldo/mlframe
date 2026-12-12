@@ -2,19 +2,13 @@
 
 Context
 -------
-``generate_mlp`` in ``src/mlframe/training/neural/flat.py`` runs a per-layer
-sanity probe after weights initialisation to catch dead inits
-(``zeros_`` / ``constant_`` / scalar) that would silently train a useless
-model. The original probe used ``torch.linalg.matrix_rank``, which under the
-hood runs full SVD on each Linear's weight matrix -- O(n*m^2). On c0039
-(iter256, 10-Linear MLP suite, 2 MLPs trained) cProfile attributed
-**7.85 s cumulative** to ``linalg_matrix_rank`` = 5.2pct of the 149.94 s
-total wall.
+``generate_mlp`` in ``src/mlframe/training/neural/flat.py`` runs a per-layer sanity probe after weights initialisation to catch dead inits (``zeros_`` /
+``constant_`` / scalar) that would silently train a useless model. The original probe used ``torch.linalg.matrix_rank``, which under the hood runs full SVD on
+each Linear's weight matrix -- O(n*m^2). On c0039 (iter256, 10-Linear MLP suite, 2 MLPs trained) cProfile attributed **7.85 s cumulative** to
+``linalg_matrix_rank`` = 5.2pct of the 149.94 s total wall.
 
-The pathologies the probe was added to catch (zero-init, constant-init,
-scalar-broadcast init) all collapse to a zero-std weight matrix. So a
-``torch.std(W) < eps`` check covers every common-case pathology this probe
-was added to detect in O(n*m) time -- microseconds per layer.
+The pathologies the probe was added to catch (zero-init, constant-init, scalar-broadcast init) all collapse to a zero-std weight matrix. So a ``torch.std(W) <
+eps`` check covers every common-case pathology this probe was added to detect in O(n*m) time -- microseconds per layer.
 
 Bench
 -----
@@ -34,21 +28,16 @@ Coverage trade-off
 ------------------
 What the std-based check still catches:
   * ``torch.nn.init.zeros_`` -> std == 0
-  * ``torch.nn.init.constant_(W, c)`` -> std == 0 (for any constant c,
-    including c != 0)
+  * ``torch.nn.init.constant_(W, c)`` -> std == 0 (for any constant c, including c != 0)
   * scalar-broadcast inits (``W[:] = scalar``) -> std == 0
 
 What the std-based check no longer catches:
-  * rank-deficient init with non-zero std (e.g. a custom callable that
-    sets every row of W to the same random vector). This produces
-    ``rank == 1`` with ``std > 0``. The original ``matrix_rank`` probe
-    would catch it; the std-based one will not.
+  * rank-deficient init with non-zero std (e.g. a custom callable that sets every row of W to the same random vector). This produces ``rank == 1`` with ``std >
+    0``. The original ``matrix_rank`` probe would catch it; the std-based one will not.
 
 Rationale: this "non-zero-std but rank-deficient by construction" case
-requires a user-supplied custom init callable that deliberately produces
-rank-deficient weights. That is a model-design bug to catch at design
-time, not at every fit. Default kaiming / xavier / normal / uniform
-inits all produce full-rank matrices with overwhelming probability.
+requires a user-supplied custom init callable that deliberately produces rank-deficient weights. That is a model-design bug to catch at design time, not at
+every fit. Default kaiming / xavier / normal / uniform inits all produce full-rank matrices with overwhelming probability.
 
 Run: ``python profiling/bench_mlp_rank_probe_std_vs_svd.py``
 """

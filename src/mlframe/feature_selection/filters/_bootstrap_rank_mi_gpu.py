@@ -149,7 +149,8 @@ def _sorted_block_packed(cp, mono, width: int, n: int):
 
     The key is ``column | value key | row``: sorting it orders every column's rows by value with the row index in the low bits, so the permutation is read off the sorted keys, and the tie flags
     (a row equal to the next sorted row) come from the bits above the row index. ``argsort`` of the (column | value) keys needed a sort by key with values plus two gathers of the keys by the permutation;
-    this is one sort and shifts. A run of equal values is ordered by row index here and arbitrarily by the argsort; the walk is independent of the order inside a run (see the kernel), so the MI is the same."""
+    this is one sort and shifts. A run of equal values is ordered by row index here and arbitrarily by the argsort; the walk is independent of the order inside a run (see the kernel), so the MI is the same.
+    """
     row_bits = max(1, (int(n) - 1).bit_length())
     col_bits = max(1, (int(width) - 1).bit_length())
     if 32 + row_bits + col_bits > 64:
@@ -322,7 +323,8 @@ DEVICE_WALK_FALLBACK_ROWS = 30_000
 
 def _bootstrap_walk_fallback_choice(n_samples: int) -> str:
     """Pre-sweep fallback: the device walk from ``DEVICE_WALK_FALLBACK_ROWS`` rows. Re-measured 2026-11-01 on the development GPU (105 columns, 10 resamples, min of 5): 30000 rows host 0.05 s / device 0.04 s,
-    100000 rows host 0.29 s / device 0.15 s. (The earlier note that the host walk won, 0.24 against 0.56 s, was taken under contention and does not reproduce.)"""
+    100000 rows host 0.29 s / device 0.15 s. (The earlier note that the host walk won, 0.24 against 0.56 s, was taken under contention and does not reproduce.)
+    """
     return device_from_rows(n_samples, DEVICE_WALK_FALLBACK_ROWS)
 
 

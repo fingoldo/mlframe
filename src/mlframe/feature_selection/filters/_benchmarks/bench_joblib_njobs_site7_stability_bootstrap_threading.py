@@ -3,11 +3,9 @@
 
 The comment above that call in ``StabilityMRMR.fit`` already documents the expected
 result: "the inner fit holds the GIL anyway so threading doesn't speed up the fits
-themselves, but it eliminates the OOM risk [vs loky] and removes loky process-spawn
-cost" -- i.e. this pool is NOT expected to win on wall time, only to avoid loky's
-memory/spawn overhead. This bench empirically checks that claim using a REAL
-``MRMR`` estimator as the wrapped ``self.estimator`` (small config so wall time stays
-bench-friendly), at ``n_bootstraps=20`` (class default) and a larger sweep.
+themselves, but it eliminates the OOM risk [vs loky] and removes loky process-spawn cost" -- i.e. this pool is NOT expected to win on wall time, only to avoid
+loky's memory/spawn overhead. This bench empirically checks that claim using a REAL ``MRMR`` estimator as the wrapped ``self.estimator`` (small config so wall
+time stays bench-friendly), at ``n_bootstraps=20`` (class default) and a larger sweep.
 
 Run: PYTHONPATH=src CUDA_VISIBLE_DEVICES="" python src/mlframe/feature_selection/filters/_benchmarks/bench_joblib_njobs_site7_stability_bootstrap_threading.py
 """

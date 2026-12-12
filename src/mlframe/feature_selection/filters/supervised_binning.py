@@ -99,9 +99,8 @@ def _encode_mdlp_target_uncached(y, max_y_classes, fast_mode, y_pseudo_classes, 
             _uniq, _y_arr = np.unique(_y_arr, return_inverse=True)
     else:
         # Continuous / high-cardinality numeric y (typically a regression target):
-        # quantile-discretize into a bounded number of pseudo-classes BEFORE the
-        # int64 truncation below, which would otherwise fabricate one spurious
-        # "class" per distinct truncated value (see ``max_y_classes`` docstring).
+        # quantile-discretize into a bounded number of pseudo-classes BEFORE the int64 truncation below, which would otherwise fabricate one spurious "class" per distinct
+        # truncated value (see ``max_y_classes`` docstring).
         _y_finite = _y_arr[np.isfinite(_y_arr)] if _y_arr.dtype.kind == "f" else _y_arr
         if _y_finite.size and int(np.unique(_y_finite).size) > int(max_y_classes):
             _n_pseudo = int(max_y_classes) if fast_mode else max(2, min(int(max_y_classes), int(y_pseudo_classes)))
@@ -111,15 +110,10 @@ def _encode_mdlp_target_uncached(y, max_y_classes, fast_mode, y_pseudo_classes, 
             _y_arr = np.searchsorted(_y_edges, _y_arr, side="right")
             if _y_nonfinite is not None and _y_nonfinite.any():
                 _y_arr = np.where(_y_nonfinite, np.nan, _y_arr).astype(np.float64)  # Intentional float64: the target carries NaN for masked classes, kept at double like the target path
-            # This blunt depth cap now applies ONLY when ``fast_mode=True``.
-            # The DEFAULT path (``fast_mode=False``) replaces the depth heuristic with a
-            # per-split significance gate (``_mdlp_recurse_validated``) that decides, per
-            # COLUMN and per NODE, whether the extra x-resolution reflects real signal
-            # instead of applying one fixed ratio to every column regardless of its
-            # actual signal depth - measured to both reject pure-noise splits (matches
-            # the capped baseline, 1 bin) AND recover real signal the uniform cap
-            # truncates (real wellbore GR: 450.4 vs 491.1 RMSE; GR_diff_5: 576.0 vs
-            # 585.8 RMSE - see ``_mdlp_validated_split.py`` module docstring).
+            # This blunt depth cap now applies ONLY when ``fast_mode=True``. The DEFAULT path (``fast_mode=False``) replaces the depth heuristic with a per-split significance
+            # gate (``_mdlp_recurse_validated``) that decides, per COLUMN and per NODE, whether the extra x-resolution reflects real signal instead of applying one fixed
+            # ratio to every column regardless of its actual signal depth - measured to both reject pure-noise splits (matches the capped baseline, 1 bin) AND recover real
+            # signal the uniform cap truncates (real wellbore GR: 450.4 vs 491.1 RMSE; GR_diff_5: 576.0 vs 585.8 RMSE - see ``_mdlp_validated_split.py`` module docstring).
             if fast_mode:
                 max_depth = min(int(max_depth), max(1, math.ceil(math.log2(int(max_y_classes)))))
     return _y_arr, max_depth
@@ -127,26 +121,17 @@ def _encode_mdlp_target_uncached(y, max_y_classes, fast_mode, y_pseudo_classes, 
 
 def _drop_nonfinite_xy(x: np.ndarray, y_arr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Drop rows where ``x`` (or a still-float ``y_arr``) is non-finite; returns ``x`` and ``y`` cast to int64 class labels."""
-    # Drop NaN rows BEFORE
-    # sorting. Pre-fix ``np.argsort(x)`` placed NaN at the tail; the
-    # njit recursion then sliced ``x[best_idx+1:]`` and could include
-    # the NaN tail, poisoning subsequent ``x[best_idx] + x[best_idx+1]``
-    # midpoints and emitting literal NaN values into the ``splits``
-    # list. Final ``edges = [-inf, ...sorted_splits..., +inf]`` then
-    # contained NaN in the middle, violating the
-    # ``np.searchsorted``-relies-on-sorted invariant downstream.
-    # python backend and njit backend disagreed silently on NaN-bearing
-    # inputs - docstring promises identical semantics. Filter NaN out
-    # of both inputs once at the entry point (single-source-of-truth).
+    # Drop NaN rows BEFORE sorting. Pre-fix ``np.argsort(x)`` placed NaN at the tail; the njit recursion then sliced ``x[best_idx+1:]`` and could include the NaN
+    # tail, poisoning subsequent ``x[best_idx] + x[best_idx+1]`` midpoints and emitting literal NaN values into the ``splits`` list. Final ``edges = [-inf,
+    # ...sorted_splits..., +inf]`` then contained NaN in the middle, violating the ``np.searchsorted``-relies-on-sorted invariant downstream. python backend and njit
+    # backend disagreed silently on NaN-bearing inputs - docstring promises identical semantics. Filter NaN out of both inputs once at the entry point
+    # (single-source-of-truth).
     #
-    # this mask used to check ONLY ``x``. When ``y`` is a continuous
-    # target with too FEW distinct finite values to trigger the quantile-rebucketing branch above
-    # (so ``y_arr`` still holds raw floats here), a NaN in ``y`` survived this filter and then
-    # ``.astype(np.int64)`` below turned it into a platform-defined garbage class label (typically
-    # INT64_MIN) instead of being dropped or raising - a phantom "class" silently polluting every
-    # entropy computation downstream. Fold ``y``'s finiteness into the SAME mask (only meaningful
-    # when ``y_arr`` is still float; the factorize/quantise branches above never leave a NaN in an
-    # already-integer ``y_arr``).
+    # this mask used to check ONLY ``x``. When ``y`` is a continuous target with too FEW distinct finite values to trigger the quantile-rebucketing branch above (so
+    # ``y_arr`` still holds raw floats here), a NaN in ``y`` survived this filter and then ``.astype(np.int64)`` below turned it into a platform-defined garbage class
+    # label (typically INT64_MIN) instead of being dropped or raising - a phantom "class" silently polluting every entropy computation downstream. Fold ``y``'s
+    # finiteness into the SAME mask (only meaningful when ``y_arr`` is still float; the factorize/quantise branches above never leave a NaN in an already-integer
+    # ``y_arr``).
     _finite_mask = np.isfinite(x)
     if y_arr.dtype.kind == "f":
         _finite_mask &= np.isfinite(y_arr)
@@ -172,17 +157,15 @@ def _mdlp_sorted_splits(
     """Run the MDLP recursion (classic Fayyad-Irani in ``fast_mode``, else significance-gated) on sorted ``x`` / aligned ``y``; returns the unsorted split points."""
     splits: list[float] = []
     if fast_mode:
-        # Explicit speed opt-out: the previous classic Fayyad-Irani accept test
-        # (in-sample MDL threshold + the depth-cap guardrail above), unchanged.
+        # Explicit speed opt-out: the previous classic Fayyad-Irani accept test (in-sample MDL threshold + the depth-cap guardrail above), unchanged.
         if backend == "njit":
             _mdlp_recurse_njit(x_sorted, y_sorted, splits, depth=0, min_split_size=int(min_split_size), max_depth=int(max_depth))
         else:
             _mdlp_recurse(x_sorted, y_sorted, splits, depth=0, min_split_size=int(min_split_size), max_depth=int(max_depth))
     else:
-        # DEFAULT (user decision - accuracy over speed per project convention): significance-gated splitting. Exact duplicate (x, y) pairs are NOT
-        # collapsed: each distinct x is one cell carrying its per-class weighted counts (``_mdlp_weighted_groups``), so tied values keep their true class
-        # proportions and the permutation null shuffles the expanded labels within the same cells (observed and null see the same data). Lazy import
-        # avoids a module-load-order circular import.
+        # DEFAULT (user decision - accuracy over speed per project convention): significance-gated splitting. Exact duplicate (x, y) pairs are NOT collapsed: each
+        # distinct x is one cell carrying its per-class weighted counts (``_mdlp_weighted_groups``), so tied values keep their true class proportions and the permutation
+        # null shuffles the expanded labels within the same cells (observed and null see the same data). Lazy import avoids a module-load-order circular import.
         from ._mdlp_weighted_groups import mdlp_weighted_splits
 
         splits = mdlp_weighted_splits(
@@ -253,83 +236,52 @@ def mdlp_bin_edges(
         x: 1-D continuous feature.
         y: 1-D class labels (int, string, or continuous - see ``max_y_classes``).
         min_split_size: Absolute floor on samples per child node. Default 5
-            mirrors pre-fix behaviour. Pass via ``scaled_min_split=True`` to
-            additionally scale to ``max(min_split_size, int(0.02 * N))``.
+            mirrors pre-fix behaviour. Pass via ``scaled_min_split=True`` to additionally scale to ``max(min_split_size, int(0.02 * N))``.
         max_depth: Recursion cap; splitting stops earlier in practice.
         backend: ``'python'`` (legacy pure-numpy recursion; ~96 ms / col at n=2000),
-            ``'njit'`` (audit recommendation; ports the candidate-scan +
-            entropy hot loop into ``_mdlp_best_split`` njit kernel - targets
-            10-30x total speedup, recursion bookkeeping stays Python). Only
-            consulted when ``fast_mode=True``; the default validated-splitting
-            path always uses its own njit kernel regardless of ``backend``.
+            ``'njit'`` (audit recommendation; ports the candidate-scan + entropy hot loop into ``_mdlp_best_split`` njit kernel - targets 10-30x total speedup, recursion
+            bookkeeping stays Python). Only consulted when ``fast_mode=True``; the default validated-splitting path always uses its own njit kernel regardless of
+            ``backend``.
         scaled_min_split: Audit recommendation - lift ``min_split_size`` floor
-            to ``max(5, int(0.02 * N))`` so the constraint scales with N.
-            Default ``False`` preserves the bench baseline.
+            to ``max(5, int(0.02 * N))`` so the constraint scales with N. Default ``False`` preserves the bench baseline.
         max_y_classes: cap on distinct ``y`` values before MDLP treats them as class
-            labels. 2026-07-19 wellbore-50k profiling fix: a regression target (e.g.
-            depth-like ``TVT``, tens of thousands of near-unique float values) passed
-            straight through used to be silently ``.astype(np.int64)``-truncated into
-            thousands of spurious "classes" - one per truncated value. Two compounding
-            bugs resulted: (a) ``3.0**n_classes_full`` in the MDL threshold test
-            overflows to ``inf`` for n_classes_full above ~650, so ``best_gain/log2 >
-            threshold`` is NEVER true - every split is silently rejected at the root,
-            producing empty edges (caller falls back to plain quantile binning anyway);
+            labels. 2026-07-19 wellbore-50k profiling fix: a regression target (e.g. depth-like ``TVT``, tens of thousands of near-unique float values) passed straight
+            through used to be silently ``.astype(np.int64)``-truncated into thousands of spurious "classes" - one per truncated value. Two compounding bugs resulted: (a)
+            ``3.0**n_classes_full`` in the MDL threshold test overflows to ``inf`` for n_classes_full above ~650, so ``best_gain/log2 > threshold`` is NEVER true - every
+            split is silently rejected at the root, producing empty edges (caller falls back to plain quantile binning anyway);
             (b) the O(n_classes) entropy/count arrays in ``_mdlp_best_split_njit`` are
-            rebuilt at every class-boundary candidate along the O(n) scan, so a column
-            with ~2500 spurious classes measured ~190x slower than the same column with
-            a real few-class target (1.05s vs ~5.6ms) - the dominant new hotspot in the
-            wellbore-50k profile (``categorize_dataset`` ~50s of a 432.9s fit, of which
-            isolated few-class MDLP itself is only ~2.9s). Above ``max_y_classes``
-            distinct values, ``y`` is quantile-discretized into ``max_y_classes``
-            pseudo-classes before MDLP runs - restores both a bounded-cost recursion
-            and an actually-meaningful (non-empty) supervised split, since MDL entropy
-            over ~64 pseudo-classes is a sane classification-style signal instead of
-            per-row noise. Below the cap (real classification targets: binary, few-way,
-            small ordinal) behaviour is unchanged bit-for-bit - this is the y-analog of
-            the existing high-cardinality-x safety caps elsewhere in this module. When
-            the quantization branch engages, ``max_depth`` is additionally capped to
-            ``ceil(log2(max_y_classes))`` in ``fast_mode`` ONLY (see ``fast_mode`` below)
+            rebuilt at every class-boundary candidate along the O(n) scan, so a column with ~2500 spurious classes measured ~190x slower than the same column with a real
+            few-class target (1.05s vs ~5.6ms) - the dominant new hotspot in the wellbore-50k profile (``categorize_dataset`` ~50s of a 432.9s fit, of which isolated
+            few-class MDLP itself is only ~2.9s). Above ``max_y_classes`` distinct values, ``y`` is quantile-discretized into ``max_y_classes`` pseudo-classes before MDLP
+            runs - restores both a bounded-cost recursion and an actually-meaningful (non-empty) supervised split, since MDL entropy over ~64 pseudo-classes is a sane
+            classification-style signal instead of per-row noise. Below the cap (real classification targets: binary, few-way, small ordinal) behaviour is unchanged
+            bit-for-bit - this is the y-analog of the existing high-cardinality-x safety caps elsewhere in this module. When the quantization branch engages, ``max_depth``
+            is additionally capped to ``ceil(log2(max_y_classes))`` in ``fast_mode`` ONLY (see ``fast_mode`` below)
             - an uncapped depth measured WORSE held-out RMSE on the real wellbore target
-            (0.5553 vs 0.4333 baseline) while costing 3.6x more wall time in that classic
-            path, i.e. the extra x-resolution overfits pseudo-class boundaries rather
-            than adding real signal.
+            (0.5553 vs 0.4333 baseline) while costing 3.6x more wall time in that classic path, i.e. the extra x-resolution overfits pseudo-class boundaries rather than
+            adding real signal.
         fast_mode: ``False`` (DEFAULT, 2026-07-19 user decision - accuracy over speed
-            per project convention): route splitting through
-            ``_mdlp_validated_split._mdlp_recurse_validated``, which gates every
-            candidate split by a statistical-significance test (an analytic chi-square/
-            G-test null reusing ``_analytic_mi_null.analytic_mi_null`` when the node is
-            large/dense enough, else an actual permutation-null loop) INSTEAD OF the
-            in-sample Fayyad-Irani MDL threshold + fixed depth cap. This is NOT a free
+            per project convention): route splitting through ``_mdlp_validated_split._mdlp_recurse_validated``, which gates every candidate split by a
+            statistical-significance test (an analytic chi-square/ G-test null reusing ``_analytic_mi_null.analytic_mi_null`` when the node is large/dense enough, else an
+            actual permutation-null loop) INSTEAD OF the in-sample Fayyad-Irani MDL threshold + fixed depth cap. This is NOT a free
             upgrade: it measured 20-80x slower per column than ``fast_mode=True`` in
-            isolated A/B (see ``_mdlp_validated_split.py`` and
-            ``_benchmarks/bench_mdlp_validated_split_ab.py`` /
-            ``bench_mdlp_validated_split_suite.py``), because the permutation-null
-            fallback re-runs the full candidate scan ``n_permutations`` times per
-            small/sparse node. Measured accuracy win on the real wellbore target: GR
-            450.4 vs 491.1 RMSE, GR_diff_5 576.0 vs 585.8 RMSE (both vs the
-            ``fast_mode=True`` depth-capped path); pure-noise synthetic data confirmed
-            it does NOT over-split (matches the capped baseline's 1-bin collapse). Pass
-            ``fast_mode=True`` (reachable from
-            ``MRMR(binning_kwargs={"mdlp_fast_mode": True})`` or
+            isolated A/B (see ``_mdlp_validated_split.py`` and ``_benchmarks/bench_mdlp_validated_split_ab.py`` / ``bench_mdlp_validated_split_suite.py``), because the
+            permutation-null fallback re-runs the full candidate scan ``n_permutations`` times per small/sparse node. Measured accuracy win on the real wellbore target: GR
+            450.4 vs 491.1 RMSE, GR_diff_5 576.0 vs 585.8 RMSE (both vs the ``fast_mode=True`` depth-capped path); pure-noise synthetic data confirmed it does NOT
+            over-split (matches the capped baseline's 1-bin collapse). Pass ``fast_mode=True`` (reachable from ``MRMR(binning_kwargs={"mdlp_fast_mode": True})`` or
             ``train_mlframe_models_suite(mrmr_kwargs={"binning_kwargs":
-            {"mdlp_fast_mode": True}})``) to opt back into the cheap depth-capped
-            classic path for a specific run where wall-time matters more than the
-            measured accuracy win. A GPU-resident batched permutation-null (mirroring
-            ``_fe_cmi_perm_null_gpu.py``'s design for the MRMR redundancy gate) is a
-            filed, NOT-YET-DONE follow-up that would likely close most of the 20-80x
-            gap; it does not gate this default flip.
+            {"mdlp_fast_mode": True}})``) to opt back into the cheap depth-capped classic path for a specific run where wall-time matters more than the measured accuracy
+            win. A GPU-resident batched permutation-null (mirroring ``_fe_cmi_perm_null_gpu.py``'s design for the MRMR redundancy gate) is a filed, NOT-YET-DONE follow-up
+            that would likely close most of the 20-80x gap; it does not gate this default flip.
         alpha: Significance level for the validated-split accept test (default path
             only). Default ``0.05``.
         n_permutations: Permutation-null draws for the small/sparse-node fallback
-            (default path only). Default ``15`` (was 30): a split is accepted when its gain exceeds the
-            ``ceil((1 - alpha) * B)``-th smallest null gain, which leaves 2 of 30 draws above the threshold
-            (nominal false-accept rate 2/31 = 6.5%) but 1 of 15 (1/16 = 6.25%), so 15 draws are as strict as 30
-            while costing half; 10 draws leave 1 of 10 (9.1%) and are looser.
+            (default path only). Default ``15`` (was 30): a split is accepted when its gain exceeds the ``ceil((1 - alpha) * B)``-th smallest null gain, which leaves 2 of
+            30 draws above the threshold (nominal false-accept rate 2/31 = 6.5%) but 1 of 15 (1/16 = 6.25%), so 15 draws are as strict as 30 while costing half; 10 draws
+            leave 1 of 10 (9.1%) and are looser.
         bonferroni: Extra depth-wise ``alpha / 2**depth`` correction on top of the
-            (always-applied) per-node candidate-count correction (default path only).
-            Default ``False`` - classic ChiMerge/Chi2 use one fixed significance level
-            per decision, not a whole-tree multiplicity correction; benched both ways,
-            no consistent accuracy difference observed, left off to match that convention.
+            (always-applied) per-node candidate-count correction (default path only). Default ``False`` - classic ChiMerge/Chi2 use one fixed significance level per
+            decision, not a whole-tree multiplicity correction; benched both ways, no consistent accuracy difference observed, left off to match that convention.
         validated_seed: RNG seed for the permutation-null fallback (default path only).
         y_pseudo_classes: how many quantile pseudo-classes a target above the ``max_y_classes`` cap is discretised into in the DEFAULT (validated) path; ``fast_mode`` keeps
             using ``max_y_classes``. The per-split permutation null costs a full scan per draw per node and its time grows steeply with the class count; 16 classes cut the
@@ -344,16 +296,10 @@ def mdlp_bin_edges(
         Sorted 1-D array of bin edges, including the ``-inf`` / ``+inf`` sentinels.
     """
     x = np.asarray(x).ravel()
-    # Handle non-numeric y
-    # dtypes (string / object / pandas Categorical / pandas StringDtype).
-    # Pre-fix the raw ``.astype(np.int64)`` cast crashed with
-    # ``ValueError: invalid literal for int() with base 10: 'yes'`` on
-    # any classifier user passing string labels (the standard sklearn
-    # convention) or pandas Categorical (LabelEncoder / .astype('category')
-    # output). Error pointed into MDLP internals, not into y dtype, so
-    # caller debugging was hard. MDLP only needs class-IDENTITY (label
-    # equality at split-purity computation), so factorize is sufficient
-    # and order-preserving for already-integer-encoded inputs.
+    # Handle non-numeric y dtypes (string / object / pandas Categorical / pandas StringDtype). Pre-fix the raw ``.astype(np.int64)`` cast crashed with ``ValueError:
+    # invalid literal for int() with base 10: 'yes'`` on any classifier user passing string labels (the standard sklearn convention) or pandas Categorical
+    # (LabelEncoder / .astype('category') output). Error pointed into MDLP internals, not into y dtype, so caller debugging was hard. MDLP only needs class-IDENTITY
+    # (label equality at split-purity computation), so factorize is sufficient and order-preserving for already-integer-encoded inputs.
     _y_arr, max_depth = _encode_mdlp_target(y, max_y_classes, fast_mode, y_pseudo_classes, max_depth)
     if len(x) != len(_y_arr):
         raise ValueError(f"len(x)={len(x)} != len(y)={len(_y_arr)}")
@@ -477,8 +423,7 @@ def _mdlp_best_split_njit(x_sorted: np.ndarray, y_sorted: np.ndarray, n_classes:
     ~1e-14, so only exact ties can differ in the last digit).
 
     Returns: (best_idx, best_gain, h_full, n_left, n_right). ``best_idx`` is
-    the array index such that the split point is ``(x[idx] + x[idx+1]) / 2``;
-    ``-1`` if no acceptable split found.
+    the array index such that the split point is ``(x[idx] + x[idx+1]) / 2``; ``-1`` if no acceptable split found.
     """
     if n_classes == 2:
         return _mdlp_best_split_binary_njit(x_sorted, y_sorted, min_split_size)
@@ -624,13 +569,11 @@ def _mdlp_recurse_njit(
     max_depth: int,
     counts_parent: "np.ndarray | None" = None,
 ) -> None:
-    """njit-backed MDLP recursion. Same semantics as ``_mdlp_recurse``; just
-    routes the hot loop through ``_mdlp_best_split_njit`` + entropy njit kernels.
+    """njit-backed MDLP recursion. Same semantics as ``_mdlp_recurse``; just routes the hot loop through ``_mdlp_best_split_njit`` + entropy njit kernels.
 
-    ``counts_parent``: the dense bincount of THIS subset the parent already built for its MDL test
-    (``None`` at the root). The present class labels are its non-zero bins, so at every deeper node the
-    class set + count come from ``np.flatnonzero`` (O(K)) instead of an ``np.unique`` re-sort of the
-    O(m) subset - bit-identical (``flatnonzero(bincount) == np.unique`` for the parent-compacted labels).
+    ``counts_parent``: the dense bincount of THIS subset the parent already built for its MDL test (``None`` at the root). The present class labels are its non-zero
+    bins, so at every deeper node the class set + count come from ``np.flatnonzero`` (O(K)) instead of an ``np.unique`` re-sort of the O(m) subset - bit-identical
+    (``flatnonzero(bincount) == np.unique`` for the parent-compacted labels).
     """
     n = len(x)
     if n < 2 * min_split_size or depth >= max_depth:
@@ -652,20 +595,17 @@ def _mdlp_recurse_njit(
     if best_idx < 0 or best_gain <= 0.0:
         return
     best_split = _edge_between(x[best_idx], x[best_idx + 1])
-    # Compute left/right entropies for the MDL test (njit recompute is cheap).
-    # bench-attempt-rejected (2026-07-05): fusing counts_left/right + h_l/h_r OUT of _mdlp_best_split_njit
-    # (snapshot at the winning boundary, return them) to skip these np.bincount x2 + entropy x2 measured
-    # 0.81x SLOWER - the per-best-update counts.copy() (O(K), fires on every gain improvement in the scan)
+    # Compute left/right entropies for the MDL test (njit recompute is cheap). bench-attempt-rejected (2026-07-05): fusing counts_left/right + h_l/h_r OUT of
+    # _mdlp_best_split_njit (snapshot at the winning boundary, return them) to skip these np.bincount x2 + entropy x2 measured 0.81x SLOWER - the per-best-update
+    # counts.copy() (O(K), fires on every gain improvement in the scan)
     # + returning two njit arrays cost more than the two vectorised-C bincounts they remove. Kept.
     left_mask_idx = best_idx + 1  # x[:left_mask_idx] is left, x[left_mask_idx:] is right
     y_left = y_compact[:left_mask_idx]
     y_right = y_compact[left_mask_idx:]
     counts_left_dense = np.bincount(y_left, minlength=int(n_classes_full)).astype(np.int64)
     counts_right_dense = np.bincount(y_right, minlength=int(n_classes_full)).astype(np.int64)
-    # Distinct-class count == number of non-zero bins in the bincount just built, so derive it from
-    # ``counts`` (an O(n_classes) scan, K ~ 2-20) instead of a separate ``np.unique`` sort of the
-    # O(m) subset per recursion node. Bit-identical: y is compacted to dense [0, K) so every present
-    # class occupies exactly one bin.
+    # Distinct-class count == number of non-zero bins in the bincount just built, so derive it from ``counts`` (an O(n_classes) scan, K ~ 2-20) instead of a separate
+    # ``np.unique`` sort of the O(m) subset per recursion node. Bit-identical: y is compacted to dense [0, K) so every present class occupies exactly one bin.
     n_classes_left = int(np.count_nonzero(counts_left_dense))
     n_classes_right = int(np.count_nonzero(counts_right_dense))
     h_left = float(_entropy_from_counts_njit(counts_left_dense, int(n_l)))
@@ -762,8 +702,7 @@ def optimal_bin_edges(
 
     Notes
     -----
-    Optbinning is an existing project dep. Pricier than MDLP (~0.5s per column on n=10000) but produces monotonic bins which downstream
-    GBM models prefer.
+    Optbinning is an existing project dep. Pricier than MDLP (~0.5s per column on n=10000) but produces monotonic bins which downstream GBM models prefer.
 
     **Compatibility note**: optbinning < 0.21 calls the sklearn API ``check_array(force_all_finite=...)`` which was removed in
     sklearn 1.6 (renamed to ``ensure_all_finite``). The project now requires ``optbinning>=0.21`` (uses ``ensure_all_finite``),
@@ -829,24 +768,16 @@ def apply_bin_edges_host(
     Leak-safe: edges are computed once on train and used on both train + val without re-fitting.
 
 
-    1. Auto-pick dtype based on the actual bin count so int8's 128-bin
-       ceiling never silently wraps. Pre-fix default ``dtype=np.int8``
-       silently overflowed once ``len(edges) >= 128`` (multi-quantile /
-       cross-feature joint binning routinely produces > 128 edges),
-       returning monotonic-looking but wrong-class codes. Pass an
-       explicit narrower dtype to opt back into the legacy behaviour
-       (now warns on overflow).
-    2. Route NaN inputs to a dedicated ``-1`` sentinel (or out-of-range
-       slot depending on caller) instead of silently aliasing them with
-       the highest finite bin. ``np.searchsorted(edges, NaN,
-       side='right')`` returns ``len(edges)`` (= top bin index after
-       slicing) - NaN rows silently merged with the largest valid bin.
+    1. Auto-pick dtype based on the actual bin count so int8's 128-bin ceiling never silently wraps. Pre-fix default ``dtype=np.int8`` silently overflowed once
+       ``len(edges) >= 128`` (multi-quantile / cross-feature joint binning routinely produces > 128 edges), returning monotonic-looking but wrong-class codes. Pass an
+       explicit narrower dtype to opt back into the legacy behaviour (now warns on overflow).
+    2. Route NaN inputs to a dedicated ``-1`` sentinel (or out-of-range slot depending on caller) instead of silently aliasing them with the highest finite bin.
+       ``np.searchsorted(edges, NaN, side='right')`` returns ``len(edges)`` (= top bin index after slicing) - NaN rows silently merged with the largest valid bin.
     """
     n_codes = int(size_of(edges)) - 1  # bins, not edges
     n_codes = max(1, n_codes)
     if dtype is None:
-        # Auto-pick the smallest int dtype that holds [0, n_codes].
-        # Include +1 headroom for an optional NaN sentinel at n_codes.
+        # Auto-pick the smallest int dtype that holds [0, n_codes]. Include +1 headroom for an optional NaN sentinel at n_codes.
         _max_code = n_codes
         if _max_code < 127:
             dtype = np.int8

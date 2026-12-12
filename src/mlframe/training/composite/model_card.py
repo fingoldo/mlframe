@@ -1,32 +1,22 @@
 """Structured model card for a fitted ``CompositeTargetEstimator``.
 
-Governance / UX surface: :func:`composite_model_card` produces a single dict
-(plus a markdown rendering) that documents everything a reviewer, a deploying
-engineer, or a downstream stakeholder needs to understand and safely operate a
-fitted composite:
+Governance / UX surface: :func:`composite_model_card` produces a single dict (plus a markdown rendering) that documents everything a reviewer, a deploying
+engineer, or a downstream stakeholder needs to understand and safely operate a fitted composite:
 
 * identity -- transform, base column(s), inner estimator type;
-* provenance -- the forward/inverse formula + the stakeholder description, reused
-  verbatim from :mod:`provenance` (no algebra re-derived here);
+* provenance -- the forward/inverse formula + the stakeholder description, reused verbatim from :mod:`provenance` (no algebra re-derived here);
 * fitted params -- the reproducible inversion coefficients;
 * training summary -- n_train + valid-domain fraction (recorded at fit time);
-* evaluation -- RMSE / MAE on a supplied ``(X, y)`` plus conformal interval
-  coverage when the estimator was calibrated;
-* base-vs-residual attribution -- how much of the prediction the base column
-  carries vs the inner model (via :mod:`attribution`);
-* leakage check -- :func:`detect_base_target_leakage` on the base vs ``y`` when
-  ``X`` carries the base column, surfacing a base that is a trivial re-encoding
-  of the current target;
-* deployment-readiness checklist -- conformal calibrated? online-refit enabled?
-  a drift-monitor sketch (the recorded fit-time alpha/beta + the live runtime
+* evaluation -- RMSE / MAE on a supplied ``(X, y)`` plus conformal interval coverage when the estimator was calibrated;
+* base-vs-residual attribution -- how much of the prediction the base column carries vs the inner model (via :mod:`attribution`);
+* leakage check -- :func:`detect_base_target_leakage` on the base vs ``y`` when ``X`` carries the base column, surfacing a base that is a trivial re-encoding of
+  the current target;
+* deployment-readiness checklist -- conformal calibrated? online-refit enabled? a drift-monitor sketch (the recorded fit-time alpha/beta + the live runtime
   counters) present?
 
-This module is pure orchestration over existing helpers. It does ONE
-``predict`` (via the attribution / evaluation paths reusing the same point
-prediction where possible), never copies the frame, and pulls only the narrow
-base column for the leakage check. A no-data call (``X=None``) still renders
-identity / provenance / params / readiness, so the card is useful even before a
-holdout set is available.
+This module is pure orchestration over existing helpers. It does ONE ``predict`` (via the attribution / evaluation paths reusing the same point prediction where
+possible), never copies the frame, and pulls only the narrow base column for the leakage check. A no-data call (``X=None``) still renders identity / provenance
+/ params / readiness, so the card is useful even before a holdout set is available.
 """
 from __future__ import annotations
 
@@ -70,11 +60,8 @@ def _resolve_base_columns(estimator: Any) -> tuple[str, ...]:
 
 
 def _synth_spec(estimator: Any, *, target_col: str) -> CompositeSpec:
-    """Build a minimal :class:`CompositeSpec` from the fitted estimator's own
-    attributes so provenance formulas can be rendered without the original
-    discovery spec (the estimator does not retain it). MI numbers are unknown
-    post-fit and recorded as NaN -- the card never claims a discovery MI it
-    cannot prove."""
+    """Build a minimal :class:`CompositeSpec` from the fitted estimator's own attributes so provenance formulas can be rendered without the original discovery spec
+    (the estimator does not retain it). MI numbers are unknown post-fit and recorded as NaN -- the card never claims a discovery MI it cannot prove."""
     base_cols = _resolve_base_columns(estimator)
     base_column = base_cols[0] if base_cols else (getattr(estimator, "base_column", "") or "")
     extra = base_cols[1:] if len(base_cols) > 1 else ()
@@ -125,9 +112,8 @@ def _training_summary(params: dict[str, Any]) -> dict[str, Any]:
 def _evaluation(estimator: Any, X: Any, y: Any) -> dict[str, Any]:
     """RMSE / MAE on (X, y) plus conformal interval coverage when calibrated.
 
-    Uses a single ``predict`` for the point metrics; the interval coverage path
-    reuses the calibrated radius via ``predict_interval`` only when the
-    estimator was calibrated (no calibration -> coverage omitted, never faked).
+    Uses a single ``predict`` for the point metrics; the interval coverage path reuses the calibrated radius via ``predict_interval`` only when the estimator was
+    calibrated (no calibration -> coverage omitted, never faked).
     """
     y_true = np.asarray(y, dtype=np.float64).reshape(-1)
     y_hat = np.asarray(estimator.predict(X), dtype=np.float64).reshape(-1)
@@ -170,8 +156,7 @@ def _evaluation(estimator: Any, X: Any, y: Any) -> dict[str, Any]:
 def _attribution(estimator: Any, X: Any) -> Optional[dict[str, Any]]:
     """Base-vs-residual share via :func:`attribution_summary`.
 
-    Defined only for base-consuming transforms; a base-free unary y-transform
-    has no base term to attribute against, so the section is recorded as a
+    Defined only for base-consuming transforms; a base-free unary y-transform has no base term to attribute against, so the section is recorded as a
     skip-with-reason rather than raising out of the card."""
     transform = get_transform(estimator.transform_name)
     if not transform.requires_base:
@@ -188,10 +173,8 @@ def _attribution(estimator: Any, X: Any) -> Optional[dict[str, Any]]:
 def _leakage_check(estimator: Any, X: Any, y: Any, base_cols: tuple[str, ...]) -> Optional[dict[str, Any]]:
     """Run :func:`detect_base_target_leakage` on the primary base vs ``y``.
 
-    Only runs when ``X`` is present, carries the (single) base column, and a
-    base-consuming transform is in play. The narrow base column is pulled via
-    the estimator's own ``_extract_base_for_transform`` (one ndarray, no frame
-    copy). Multi-base composites probe the primary base only."""
+    Only runs when ``X`` is present, carries the (single) base column, and a base-consuming transform is in play. The narrow base column is pulled via the
+    estimator's own ``_extract_base_for_transform`` (one ndarray, no frame copy). Multi-base composites probe the primary base only."""
     if X is None or y is None or not base_cols:
         return None
     transform = get_transform(estimator.transform_name)
@@ -219,8 +202,7 @@ def _readiness(estimator: Any, params: dict[str, Any]) -> dict[str, Any]:
 
     * ``conformal_calibrated`` -- at least one alpha level has a stored radius;
     * ``online_refit_enabled`` -- the streaming alpha-refit flag is on;
-    * ``drift_monitor_sketch`` -- the fitted alpha/beta baseline plus the live
-      runtime counters that a drift monitor would track (present once fit ran).
+    * ``drift_monitor_sketch`` -- the fitted alpha/beta baseline plus the live runtime counters that a drift monitor would track (present once fit ran).
     """
     q = getattr(estimator, "_conformal_q_", None) or {}
     runtime = getattr(estimator, "runtime_stats_", None)
@@ -367,9 +349,8 @@ def composite_model_card(
     Parameters
     ----------
     estimator
-        A FITTED :class:`CompositeTargetEstimator`. An unfitted estimator still
-        yields identity / provenance / params / readiness (the data-dependent
-        sections are simply omitted).
+        A FITTED :class:`CompositeTargetEstimator`. An unfitted estimator still yields identity / provenance / params / readiness (the data-dependent sections are
+        simply omitted).
     X, y
         Optional held-out feature frame + target. When both are given the card
         adds evaluation metrics (RMSE / MAE, plus conformal interval coverage
@@ -377,15 +358,12 @@ def composite_model_card(
         base-vs-target leakage check. Never copied; only the narrow base column
         is pulled for the leakage probe.
     target_col
-        Name used in the rendered formulas / spec name (the fitted estimator
-        does not retain the discovery target name). Defaults to ``"y"``.
+        Name used in the rendered formulas / spec name (the fitted estimator does not retain the discovery target name). Defaults to ``"y"``.
 
     Returns
     -------
-    dict with keys ``identity``, ``provenance``, ``fitted_params``,
-    ``training``, ``readiness`` always present; ``evaluation``, ``attribution``,
-    ``leakage`` present when ``X`` (and ``y`` for evaluation/leakage) is given;
-    and ``markdown`` -- the full rendered document.
+    dict with keys ``identity``, ``provenance``, ``fitted_params``, ``training``, ``readiness`` always present; ``evaluation``, ``attribution``, ``leakage`` present
+    when ``X`` (and ``y`` for evaluation/leakage) is given; and ``markdown`` -- the full rendered document.
     """
     base_cols = _resolve_base_columns(estimator)
     params = dict(getattr(estimator, "fitted_params_", {}) or {})

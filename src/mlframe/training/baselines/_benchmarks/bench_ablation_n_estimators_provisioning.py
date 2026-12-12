@@ -1,22 +1,18 @@
 """Multi-scenario bench: is BaselineDiagnostics ablation n_estimators over-provisioned?
 
-The ablation diagnostic fits 1 baseline + N drop LightGBM models per target and ranks
-features by ablation delta. At 200k it is ~74% of the full-config suite wall, and the
-per-fit ``quick_model_n_estimators`` default (200) looks over-provisioned (a single-fixture
-probe showed ~1.25x with the verdict unchanged). Per CLAUDE.md "Variant defaults: most
-ACCURATE first" + "Don't ship validated-only-on-this-fixture defaults", a single-fixture win
-does NOT justify flipping the default -- the verdict must hold across a WIDER test bed.
+The ablation diagnostic fits 1 baseline + N drop LightGBM models per target and ranks features by ablation delta. At 200k it is ~74% of the full-config suite
+wall, and the per-fit ``quick_model_n_estimators`` default (200) looks over-provisioned (a single-fixture probe showed ~1.25x with the verdict unchanged). Per
+CLAUDE.md "Variant defaults: most ACCURATE first" + "Don't ship validated-only-on-this-fixture defaults", a single-fixture win does NOT justify flipping the
+default -- the verdict must hold across a WIDER test bed.
 
-This bench runs the ablation diagnostic on >=6 diverse synthetic scenarios x >=3 seeds, at the
-CURRENT default n_estimators (200) plus a reduced grid (0.25/0.5/0.75x) and a couple of sample_n
-reductions, and records per cell:
+This bench runs the ablation diagnostic on >=6 diverse synthetic scenarios x >=3 seeds, at the CURRENT default n_estimators (200) plus a reduced grid
+(0.25/0.5/0.75x) and a couple of sample_n reductions, and records per cell:
   (a) the VERDICT -- the dominant feature and the top-k feature ranking by ablation delta;
   (b) wall time.
 
-KEY question: at what reduced n_estimators (or sample_n) does the verdict stay IDENTICAL
-(same dominant feature, same top-k ranking, no rank inversions) across ALL scenarios+seeds vs
-the default? Verdict-equal -> speed breaks the tie (accuracy-then-speed rule). If lowering
-flips the verdict on any scenario, the default is at its floor and must NOT be reduced.
+KEY question: at what reduced n_estimators (or sample_n) does the verdict stay IDENTICAL (same dominant feature, same top-k ranking, no rank inversions) across
+ALL scenarios+seeds vs the default? Verdict-equal -> speed breaks the tie (accuracy-then-speed rule). If lowering flips the verdict on any scenario, the default
+is at its floor and must NOT be reduced.
 
 Run CPU-only (< 4 min):
     cd "<mlframe>" && CUDA_VISIBLE_DEVICES="" python src/mlframe/training/baselines/_benchmarks/bench_ablation_n_estimators_provisioning.py
@@ -36,10 +32,8 @@ import pandas as pd
 
 warnings.filterwarnings("ignore")
 
-# Each scenario builds a frame with a KNOWN dominant signal feature ("x0" by
-# convention) so the ground-truth verdict is unambiguous. We then ask: does the
-# ablation diagnostic recover x0 (and a stable ranking of the strong features)
-# at reduced provisioning, on every scenario+seed?
+# Each scenario builds a frame with a KNOWN dominant signal feature ("x0" by convention) so the ground-truth verdict is unambiguous. We then ask: does the
+# ablation diagnostic recover x0 (and a stable ranking of the strong features) at reduced provisioning, on every scenario+seed?
 N_ROWS = 4000  # per scenario; large enough for a stable LightGBM signal, small enough for budget
 N_FEATURES = 8
 SEEDS = (0, 1, 2)
@@ -120,8 +114,7 @@ SCENARIOS = {
     "mixed_binary": _scenario_mixed_binary,
 }
 
-# Grid of provisioning cells. "default" is the reference; the rest are reductions.
-# Each cell varies either n_estimators (0.25/0.5/0.75x of 200) or sample_n.
+# Grid of provisioning cells. "default" is the reference; the rest are reductions. Each cell varies either n_estimators (0.25/0.5/0.75x of 200) or sample_n.
 CELLS = [
     {"name": "default", "n_estimators": DEFAULT_N_ESTIMATORS, "sample_n": DEFAULT_SAMPLE_N},
     {"name": "ne_150_0.75x", "n_estimators": 150, "sample_n": DEFAULT_SAMPLE_N},

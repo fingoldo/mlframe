@@ -87,9 +87,8 @@ def compute_fisher_weighted_residual_features(
             p_query = np.asarray(model.predict_proba(Xq_s))[:, 1].astype(np.float32)
             is_binary = True
             # Residual proxy: -log p(y|x) per train row, from OOF predictions (matches the current
-            # production code's leakage fix -- see fisher_weighted_residual._oof_train_predictions;
-            # this baseline snapshot pins the pre-batching PREDICT mechanism only, not the pre-leakage-fix
-            # formula, so both must share this identically or the batching-identity test conflates the two).
+            # production code's leakage fix -- see fisher_weighted_residual._oof_train_predictions; this baseline snapshot pins the pre-batching PREDICT mechanism only, not
+            # the pre-leakage-fix formula, so both must share this identically or the batching-identity test conflates the two).
             p_train_oof = _oof_train_predictions(Xt_s, y_t, is_binary, fold_seed)
             p_train_c = np.clip(p_train_oof, 1e-6, 1 - 1e-6)
             resid_train = (-y_t * np.log(p_train_c) - (1 - y_t) * np.log(1 - p_train_c)).astype(np.float32)
@@ -115,13 +114,10 @@ def compute_fisher_weighted_residual_features(
         weighted_query = resid_query * np.sqrt(fisher_query)
 
         quantiles = np.quantile(weighted_train, np.linspace(0.0, 1.0, n_bands + 1))
-        # Carries production's empty-band fallback, which this frozen copy did not. The baseline exists to
-        # pin ONE change -- batched versus per-perturbation predict -- and the identity test asserts
-        # np.array_equal over ALL output columns. With `np.zeros` here, any fold whose weighted residuals
-        # tie enough to collapse a quantile boundary leaves a band empty, and `fishres_band_y_mean` then
-        # differs for every query row in that band: the test would fail, blaming the batching, for a
-        # statistic it never guarded. Replayed on w=[0]*8+[5], y=[1]*8+[9], n_bands=5, the two initialisers
-        # give [1, 0, 0, 0, 9] against [1, 1.8889, 1.8889, 1.8889, 9].
+        # Carries production's empty-band fallback, which this frozen copy did not. The baseline exists to pin ONE change -- batched versus per-perturbation predict --
+        # and the identity test asserts np.array_equal over ALL output columns. With `np.zeros` here, any fold whose weighted residuals tie enough to collapse a quantile
+        # boundary leaves a band empty, and `fishres_band_y_mean` then differs for every query row in that band: the test would fail, blaming the batching, for a
+        # statistic it never guarded. Replayed on w=[0]*8+[5], y=[1]*8+[9], n_bands=5, the two initialisers give [1, 0, 0, 0, 9] against [1, 1.8889, 1.8889, 1.8889, 9].
         band_y_mean = np.full(n_bands, float(y_t.mean()), dtype=np.float32)
         for b in range(n_bands):
             if b == 0:

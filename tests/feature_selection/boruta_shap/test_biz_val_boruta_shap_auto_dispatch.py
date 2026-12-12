@@ -7,8 +7,7 @@ The measurable wins auto must deliver:
 2. On a CLEAN large-n bed, auto routes to gini and pays NO permutation cost: its selector wall is
    close to gini's (NOT the ~11x of permutation) AND its honest-holdout AUC matches gini's.
 
-Thresholds set below measured values (margin for seed noise). A regression that breaks the router
-(always-gini, or always-permutation) trips one of these.
+Thresholds set below measured values (margin for seed noise). A regression that breaks the router (always-gini, or always-permutation) trips one of these.
 """
 
 from __future__ import annotations

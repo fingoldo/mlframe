@@ -343,12 +343,9 @@ def _resolve_use_gpu(
     - ``use_gpu='auto'`` AND ``threshold is None`` -> dispatch via cached micro-bench bucket; first-call cost is a single mini-bench (~50 ms).
     - ``use_gpu='auto'`` AND ``threshold is set`` -> GPU iff available AND work >= threshold.
     """
-    # pre-fix used ``is True``/``is False``,
-    # which silently rejected ``np.bool_(True)`` and ``np.bool_(False)``
-    # from config dicts -- numpy bools fail the identity check and
-    # fell through to the ``!= "auto"`` ValueError. Normalise: handle
-    # the string "auto" first explicitly, then ``bool(use_gpu)``
-    # accepts both Python bool and numpy bool uniformly.
+    # pre-fix used ``is True``/``is False``, which silently rejected ``np.bool_(True)`` and ``np.bool_(False)`` from config dicts -- numpy bools fail the identity
+    # check and fell through to the ``!= "auto"`` ValueError. Normalise: handle the string "auto" first explicitly, then ``bool(use_gpu)`` accepts both Python bool
+    # and numpy bool uniformly.
     if isinstance(use_gpu, str):
         if use_gpu != "auto":
             raise ValueError(f"use_gpu must be True, False, or 'auto'; got {use_gpu!r}.")
@@ -365,10 +362,8 @@ def _resolve_use_gpu(
         return False
     if threshold is not None:
         return work >= threshold
-    # Auto without explicit threshold: per-host backend (numpy/cupy) for this
-    # matmul ``work`` via the shared get_or_tune orchestrator; measurement-backed
-    # threshold fallback. We still gate on live ``is_gpu_available()`` above, so a
-    # ``cupy`` choice here only routes to GPU when the device is actually usable.
+    # Auto without explicit threshold: per-host backend (numpy/cupy) for this matmul ``work`` via the shared get_or_tune orchestrator; measurement-backed threshold
+    # fallback. We still gate on live ``is_gpu_available()`` above, so a ``cupy`` choice here only routes to GPU when the device is actually usable.
     return bool(_RFF_SPEC.choose(work=int(work)) == "cupy")
 
 
@@ -377,10 +372,8 @@ def _resolve_use_gpu(
 # ---------------------------------------------------------------------
 
 
-# Source-code default crossover for the RFF projection matmul: below this total
-# ``work = N * d * n_features`` the numpy/numba CPU path beats streaming cupy once
-# the H2D + D2H round trip is amortised. The 5_000_000 * 256 was a documented
-# placeholder ("replaces it after calibration"); it remains the fallback when no
+# Source-code default crossover for the RFF projection matmul: below this total ``work = N * d * n_features`` the numpy/numba CPU path beats streaming cupy once
+# the H2D + D2H round trip is amortised. The 5_000_000 * 256 was a documented placeholder ("replaces it after calibration"); it remains the fallback when no
 # per-host kernel_tuning_cache entry exists yet.
 _RFF_DEFAULT_WORK_THRESHOLD = 5_000_000 * 256
 
@@ -390,8 +383,7 @@ _RFF_SWEEP_WORK = [1_000_000, 8_000_000, 64_000_000, 512_000_000, 4_096_000_000]
 def _rff_matmul_numpy(X, W, b, scale):
     """Reference CPU RFF projection matmul: ``scale * [cos(XW+b), sin(XW+b)]``.
 
-    A plain numpy implementation (not the numba kernel) used purely as the sweep
-    reference + correctness baseline; the production CPU path is ``rff_matmul_njit``,
+    A plain numpy implementation (not the numba kernel) used purely as the sweep reference + correctness baseline; the production CPU path is ``rff_matmul_njit``,
     which computes the identical result."""
     proj = X @ W + b
     return np.concatenate([np.cos(proj), np.sin(proj)], axis=1) * scale
@@ -412,9 +404,8 @@ def _rff_matmul_cupy(X, W, b, scale):
 def _make_rff_inputs(work: int):
     """Representative matmul operands whose total work ``N * d * n_features`` ~= ``work``.
 
-    Fixes ``d`` and ``n_features`` to representative RFF sizes (d=32, n_features=256
-    so m=128) and derives ``N`` from the requested work; returns ``(X, W, b, scale)``
-    matching the variant call signature."""
+    Fixes ``d`` and ``n_features`` to representative RFF sizes (d=32, n_features=256 so m=128) and derives ``N`` from the requested work; returns ``(X, W, b,
+    scale)`` matching the variant call signature."""
     d = 32
     n_features = 256
     m = n_features // 2
@@ -428,10 +419,8 @@ def _make_rff_inputs(work: int):
 
 
 def _run_rff_sweep() -> list:
-    """Benchmark numpy-vs-cupy RFF matmul across a ``work`` grid -> backend_choice
-    regions (fastest equivalent backend per band). The cupy variant is included
-    only when a usable GPU is present. float32 GPU vs CPU matmul + sin/cos agree to
-    a small relative tolerance, so the equivalence tolerance is loosened."""
+    """Benchmark numpy-vs-cupy RFF matmul across a ``work`` grid -> backend_choice regions (fastest equivalent backend per band). The cupy variant is included only
+    when a usable GPU is present. float32 GPU vs CPU matmul + sin/cos agree to a small relative tolerance, so the equivalence tolerance is loosened."""
     from pyutilz.dev.benchmarking import sweep_backend_crossover
 
     variants = {"numpy": _rff_matmul_numpy}
@@ -451,20 +440,16 @@ def _run_rff_sweep() -> list:
 
 
 def _rff_fallback_choice(work: int = 0, **_dims) -> str:
-    """Pre-sweep heuristic (the spec's dynamic fallback callable): cupy above the
-    work threshold when a GPU is available, else numpy.
+    """Pre-sweep heuristic (the spec's dynamic fallback callable): cupy above the work threshold when a GPU is available, else numpy.
 
-    ``work`` defaults to 0 and extra dims are absorbed so the callable never raises
-    when get_or_tune invokes the fallback with no/partial dims (e.g. an offline
-    sweep with an empty dims probe) -- a missing ``work`` simply means "no GPU win
-    assumed" -> numpy, never a TypeError that aborts the whole sweep/dispatch."""
+    ``work`` defaults to 0 and extra dims are absorbed so the callable never raises when get_or_tune invokes the fallback with no/partial dims (e.g. an offline
+    sweep with an empty dims probe) -- a missing ``work`` simply means "no GPU win assumed" -> numpy, never a TypeError that aborts the whole sweep/dispatch."""
     if is_gpu_available() and work >= _RFF_DEFAULT_WORK_THRESHOLD:
         return "cupy"
     return "numpy"
 
 
-# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels
-# discover + batch-tune rff_matmul. GPU-capable (numpy CPU vs cupy matmul).
+# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels discover + batch-tune rff_matmul. GPU-capable (numpy CPU vs cupy matmul).
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 
 _RFF_SPEC = kernel_tuner(

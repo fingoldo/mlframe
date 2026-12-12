@@ -1,8 +1,7 @@
 """Regression: drift PSI must skip object columns whose cells are ndarrays/lists/dicts (embeddings).
 
-Pre-fix, ``_categorical_columns`` classified such a column as categorical and ``_col_value_counts`` called
-pandas ``value_counts(dropna=False)``, hashing every ndarray cell via PyObjectHashTable -> O(n) near-hang
-(4-5s @ n=2000, did-not-finish @ n=40000). This test pins: (a) the array column is skipped fast, and
+Pre-fix, ``_categorical_columns`` classified such a column as categorical and ``_col_value_counts`` called pandas ``value_counts(dropna=False)``, hashing every
+ndarray cell via PyObjectHashTable -> O(n) near-hang (4-5s @ n=2000, did-not-finish @ n=40000). This test pins: (a) the array column is skipped fast, and
 (b) PSI for genuine categorical/numeric columns is bit-identical with vs without the array column present.
 """
 

@@ -1,9 +1,8 @@
 """Sibling of ``_friend_graph_and_redundancy/__init__.py`` (the sub-split of ``_fit_impl_core.py``'s
 friend-graph-and-redundancy post-screen block, itself further split for the 1k-LOC module-size gate).
 
-Holds passes: usability-aware-raw-readd, post-DCD-cluster-pruning. See the package ``__init__.py`` docstring for the full
-section this fans out from and the ``(selected_vars, cols, data, nbins)`` threading contract
-(all four are BOTH incoming parameters AND part of the return value -- mirrors the parent's own).
+Holds passes: usability-aware-raw-readd, post-DCD-cluster-pruning. See the package ``__init__.py`` docstring for the full section this fans out from and the
+``(selected_vars, cols, data, nbins)`` threading contract (all four are BOTH incoming parameters AND part of the return value -- mirrors the parent's own).
 """
 
 from __future__ import annotations
@@ -55,35 +54,24 @@ def _friend_graph_and_redundancy_passes_group3(
         self, X, selected_vars, _y_np, data, cols, _eng_continuous_snapshot, verbose, _persisted_dcd_state, nbins, target_indices, engineered_recipes,
     )
 
-    # PSEUDO-CHILD MASKED-RAW RESCUE. The default-ON conditional-gate / binned-
-    # numeric-agg / row-argmax FE families append THRESHOLD/BINNING re-mixes of a raw operand
+    # PSEUDO-CHILD MASKED-RAW RESCUE. The default-ON conditional-gate / binned-numeric-agg / row-argmax FE families append THRESHOLD/BINNING re-mixes of a raw operand
     # (``gate_mask__a__b`` / ``binagg_skew(c|qbin(a))`` / ``argmax__a__b``) into the screening pool
-    # BEFORE the greedy screen. A re-mix of ``a`` can marginally OUT-SCORE raw ``a`` and is selected
-    # first; raw ``a``'s conditional relevance given that re-mix then collapses (the re-mix is a lossy
-    # function of ``a`` - the data-processing-inequality trap), so the greedy screen drops ``a``
-    # EVEN WHEN ``a`` carries a dominant private LINEAR term (``y += 10*a``) the re-mix only partially
-    # tracks. Re-add such a masked raw - one consumed by a selected pseudo-remix child but itself
-    # dropped - IFF it retains >= RAW_SELF_RETAIN_FRAC of its marginal debiased excess under the
-    # keep-rule conditioned ONLY on its GENUINE (non-pseudo) selected children (an ``a**2/b`` ratio /
-    # composite - the real potential subsumers, with the masking pseudo re-mixes EXCLUDED from the
-    # conditioning). A private LINEAR term keeps ~50% -> RESCUE; a fully-subsumed operand keeps ~0.6%
-    # -> NOT rescued (so a raw genuinely subsumed by an elementary child is never resurrected). The
-    # downstream raw-redundancy DROP sweep still runs after with the SAME pseudo-exclusion, so the two
-    # passes agree. Byte-identical when no pseudo-remix child is selected (the candidate set is empty).
-    # Off when the drop sweep is disabled (shares the ``fe_drop_redundant_raw_operands`` toggle).
+    # BEFORE the greedy screen. A re-mix of ``a`` can marginally OUT-SCORE raw ``a`` and is selected first; raw ``a``'s conditional relevance given that re-mix then
+    # collapses (the re-mix is a lossy function of ``a`` - the data-processing-inequality trap), so the greedy screen drops ``a`` EVEN WHEN ``a`` carries a dominant
+    # private LINEAR term (``y += 10*a``) the re-mix only partially tracks. Re-add such a masked raw - one consumed by a selected pseudo-remix child but itself
+    # dropped - IFF it retains >= RAW_SELF_RETAIN_FRAC of its marginal debiased excess under the keep-rule conditioned ONLY on its GENUINE (non-pseudo) selected
+    # children (an ``a**2/b`` ratio / composite - the real potential subsumers, with the masking pseudo re-mixes EXCLUDED from the conditioning). A private LINEAR
+    # term keeps ~50% -> RESCUE; a fully-subsumed operand keeps ~0.6% -> NOT rescued (so a raw genuinely subsumed by an elementary child is never resurrected). The
+    # downstream raw-redundancy DROP sweep still runs after with the SAME pseudo-exclusion, so the two passes agree. Byte-identical when no pseudo-remix child is
+    # selected (the candidate set is empty). Off when the drop sweep is disabled (shares the ``fe_drop_redundant_raw_operands`` toggle).
     selected_vars = _drop_redundant_raw_operands_sweep(self, selected_vars, cols, classes_y, _y_np, data, _eng_continuous_snapshot, target_indices, nbins, verbose)
 
-    # RAW-VS-ENGINEERED CONDITIONAL-REDUNDANCY DROP: the greedy MRMR order
-    # selects a raw operand on its high MARGINAL relevance BEFORE the engineered child built
-    # from it is in support, so the redundancy penalty never fires against it, and the
-    # retention / augmentation passes above then re-add it. The result is a subsumed operand
-    # admitted alongside the engineered feature that fully determines y from it (e.g. raw
-    # ``a, b`` beside ``div(neg(a),sqrt(b))`` for ``y=(a**2)/b``, since
-    # ``(a/sqrt(b))**2 = a**2/b``). This final sweep removes such operands using the SAME
-    # debiased excess-CMI idea the engineered-vs-engineered S5 gate validated, so the verdict
-    # is n-INVARIANT (identical at n=1000 and n=50000) and never drops a raw carrying genuine
-    # independent signal (a private additive term keeps a large excess and is KEPT). On by
-    # default; ``fe_drop_redundant_raw_operands=False`` restores the pre-fix behaviour.
+    # RAW-VS-ENGINEERED CONDITIONAL-REDUNDANCY DROP: the greedy MRMR order selects a raw operand on its high MARGINAL relevance BEFORE the engineered child built from
+    # it is in support, so the redundancy penalty never fires against it, and the retention / augmentation passes above then re-add it. The result is a subsumed
+    # operand admitted alongside the engineered feature that fully determines y from it (e.g. raw ``a, b`` beside ``div(neg(a),sqrt(b))`` for ``y=(a**2)/b``, since
+    # ``(a/sqrt(b))**2 = a**2/b``). This final sweep removes such operands using the SAME debiased excess-CMI idea the engineered-vs-engineered S5 gate validated, so
+    # the verdict is n-INVARIANT (identical at n=1000 and n=50000) and never drops a raw carrying genuine independent signal (a private additive term keeps a large
+    # excess and is KEPT). On by default; ``fe_drop_redundant_raw_operands=False`` restores the pre-fix behaviour.
 
     return selected_vars, cols, data, nbins
 
@@ -124,12 +112,9 @@ def _friend_graph_and_redundancy_passes_group3_part1(
             _raw_name_set_dcd = set(self.feature_names_in_)
             from ._raw_dtype import raw_column_is_numeric
 
-            # Selected RAW columns: stable low indices within the DCD mask width, NUMERIC only (a
-            # string/categorical raw can never enter the PC1/Pearson aggregate - it would raise
-            # "could not convert string to float" in the swap's combiner - and is not a numeric
-            # duplicate cluster anyway), in selection order.
-            # NUMERIC-only is judged on the RAW column's dtype: ``data`` holds integer bin codes for every column, so a dtype test on it
-            # passed string/categorical raws straight into the combiner.
+            # Selected RAW columns: stable low indices within the DCD mask width, NUMERIC only (a string/categorical raw can never enter the PC1/Pearson aggregate - it would
+            # raise "could not convert string to float" in the swap's combiner - and is not a numeric duplicate cluster anyway), in selection order. NUMERIC-only is judged on
+            # the RAW column's dtype: ``data`` holds integer bin codes for every column, so a dtype test on it passed string/categorical raws straight into the combiner.
             _sel_raw_dcd = [
                 int(v)
                 for v in selected_vars
@@ -151,15 +136,12 @@ def _friend_graph_and_redundancy_passes_group3_part1(
                     selected_vars=selected_vars,
                 )
                 _newly_pruned_dcd |= set(int(a) for a in _added)
-                # Mirror the in-screen anchor->aggregate swap: when the grown cluster reaches the size
-                # threshold, evaluate + commit the PC1/mean_z aggregate swap so n_swaps / swap_log /
-                # the cluster_aggregate recipe are produced exactly as the screen would have.
+                # Mirror the in-screen anchor->aggregate swap: when the grown cluster reaches the size threshold, evaluate + commit the PC1/mean_z aggregate swap so n_swaps /
+                # swap_log / the cluster_aggregate recipe are produced exactly as the screen would have.
                 _members = _dcd_st.cluster_anchors.get(int(_anchor), set())
                 if len(_members) >= int(_dcd_st.cluster_size_threshold):
-                    # Sync the state's matrix to the LIVE (post-FE) matrix so the swap's S\{anchor}
-                    # conditioning set - which may reference engineered columns appended AFTER the
-                    # screen built the state's matrix - indexes valid columns (else conditional_mi
-                    # raises "negative dimensions" on an out-of-range column).
+                    # Sync the state's matrix to the LIVE (post-FE) matrix so the swap's S\{anchor} conditioning set - which may reference engineered columns appended AFTER the
+                    # screen built the state's matrix - indexes valid columns (else conditional_mi raises "negative dimensions" on an out-of-range column).
                     if int(data.shape[1]) >= int(_dcd_st.factors_data.shape[1]):
                         _dcd_st.factors_data = data
                         _dcd_st.factors_nbins = np.asarray(nbins, dtype=np.int64)
@@ -169,14 +151,11 @@ def _friend_graph_and_redundancy_passes_group3_part1(
                                 _dcd_st.pool_pruned_mask,
                                 np.zeros(int(data.shape[1]) - int(_dcd_st.pool_pruned_mask.shape[0]), dtype=bool),
                             ])
-                    # Swap conditioning set: the anchor + the OTHER selected RAW non-cluster columns
-                    # only. The in-screen swap evaluates early when ``selected_vars`` is still small;
-                    # post-selection the full ``selected_vars`` also holds engineered children of the
-                    # SAME cluster latent (e.g. ``add(log(strong),prewarp(dup_c))``), and conditioning
-                    # the aggregate-vs-anchor relevance comparison on those children removes the shared
-                    # latent entirely -> both sides read ~0 residual -> the swap never fires. Restricting
-                    # the conditioning set to selected raws outside the cluster restores the screen-time
-                    # comparison (aggregate's denoised latent vs the single noisy anchor dup).
+                    # Swap conditioning set: the anchor + the OTHER selected RAW non-cluster columns only. The in-screen swap evaluates early when ``selected_vars`` is still small;
+                    # post-selection the full ``selected_vars`` also holds engineered children of the SAME cluster latent (e.g. ``add(log(strong),prewarp(dup_c))``), and conditioning
+                    # the aggregate-vs-anchor relevance comparison on those children removes the shared latent entirely -> both sides read ~0 residual -> the swap never fires.
+                    # Restricting the conditioning set to selected raws outside the cluster restores the screen-time comparison (aggregate's denoised latent vs the single noisy
+                    # anchor dup).
                     _cluster_idx_set = set(_members) | {int(_anchor)}
                     _swap_sel_vars = [
                         int(v)
@@ -291,11 +270,10 @@ def _score_encoded_features_heldout(_cf_tr, _cf_va, _cf_base, _cf_y, _cf_names, 
             _cidx = _cf_cols_index.get(_cn)
             if _cidx is None or _cidx in _cf_sv_set or _cn in _cf_sel_names:
                 continue
-            # Prefer the full-precision continuous value (same source the baseline design above uses for already-selected columns) over the
-            # nbins-quantized screening code: quantile bin-edge digitization is not exactly tie-invariant across a monotone rescale of a
-            # duplicate-heavy column (e.g. a count encoding vs its count/n frequency twin can land in a different number of effective bins from
-            # floating-point edge-coincidence ties), which made this R^2 probe - and hence the rescue - diverge between two info- equivalent
-            # encodings. The raw column is still available in X at this point.
+            # Prefer the full-precision continuous value (same source the baseline design above uses for already-selected columns) over the nbins-quantized screening code:
+            # quantile bin-edge digitization is not exactly tie-invariant across a monotone rescale of a duplicate-heavy column (e.g. a count encoding vs its count/n
+            # frequency twin can land in a different number of effective bins from floating-point edge-coincidence ties), which made this R^2 probe - and hence the rescue -
+            # diverge between two info- equivalent encodings. The raw column is still available in X at this point.
             _cvv_raw = _eng_continuous_snapshot.get(_cn)
             if _cvv_raw is None and _cn in X.columns:
                 try:
@@ -367,17 +345,13 @@ def _genuine_child_bins(_rn, _pcr_genuine_eng, cols, _pcr_eng_cont, data):
 
 def _masked_raw_significance_probe(self, data, nbins, target_indices):
     """Permutation-significance probe for the masked-raw rescue: a closure that is True when a raw column clears its own null against y."""
-    # PERMUTATION-SIGNIFICANCE GATE on the masked-raw rescue (I4 noise
-    # admission). The keep-rule conditions on the GENUINE children only; when a raw's
-    # ONLY consumer is a pseudo binagg/gate/argmax re-mix the conditioning set is empty
-    # and the keep-rule returns True by construction (it cannot prove subsumption). A
+    # PERMUTATION-SIGNIFICANCE GATE on the masked-raw rescue (I4 noise admission). The keep-rule conditions on the GENUINE children only; when a raw's ONLY consumer
+    # is a pseudo binagg/gate/argmax re-mix the conditioning set is empty and the keep-rule returns True by construction (it cannot prove subsumption). A
     # PURE-NOISE raw (``e``, not in y, consumed only by ``binagg_std(e|qbin(a))``) thus
-    # sails through and is re-added - the I4 noise true-negative violation. Gate the
-    # rescue on the SAME within-data marginal permutation-significance test the
-    # raw-retention re-add uses: a raw must sit ABOVE its own permutation null against y
-    # to be a genuine masked signal. ``e`` sits WITHIN its null (p>=alpha) -> NOT rescued;
-    # a genuinely masked raw (``a`` carrying ``3*a``) clears it. Best-effort: a kernel
-    # failure falls through to the permissive rescue (never drop on an estimator error).
+    # sails through and is re-added - the I4 noise true-negative violation. Gate the rescue on the SAME within-data marginal permutation-significance test the
+    # raw-retention re-add uses: a raw must sit ABOVE its own permutation null against y to be a genuine masked signal. ``e`` sits WITHIN its null (p>=alpha) -> NOT
+    # rescued; a genuinely masked raw (``a`` carrying ``3*a``) clears it. Best-effort: a kernel failure falls through to the permissive rescue (never drop on an
+    # estimator error).
     try:
         from mlframe.feature_selection.filters.permutation import mi_direct as _pcr_mi_direct
     except Exception as exc:
@@ -434,8 +408,7 @@ def _drop_redundant_raw_operands_sweep(self, selected_vars, cols, classes_y, _y_
                 _pcr_eng_cont = _eng_continuous_snapshot
                 _pcr_raw_is_significant = _masked_raw_significance_probe(self, data, nbins, target_indices)
                 _pcr_readd = []
-                # name -> index map built once (O(F)) instead of a ``.index()`` rescan of ``cols`` per
-                # ``_rn`` (O(F) each) - turns the O(K*F) loop below into O(K+F).
+                # name -> index map built once (O(F)) instead of a ``.index()`` rescan of ``cols`` per ``_rn`` (O(F) each) - turns the O(K*F) loop below into O(K+F).
                 _pcr_cols_idx = {nm: i for i, nm in enumerate(cols)}
                 for _rn in _pcr_consumed.keys():
                     if _rn in _pcr_sel_names:
@@ -445,14 +418,10 @@ def _drop_redundant_raw_operands_sweep(self, selected_vars, cols, classes_y, _y_
                         continue
                     if _ridx in _pcr_sel_set:
                         continue
-                    # KEEP-RULE conditioned ONLY on the raw's GENUINE (non-pseudo) selected children -
-                    # the real potential subsumers (an ``a**2/b`` ratio/composite). The masking pseudo
-                    # re-mixes are EXCLUDED from the conditioning so they cannot DPI-collapse the residual.
-                    # A raw carrying a private term the genuine children do not span keeps a large residual
-                    # (~50%) -> RESCUE; a raw fully subsumed by a genuine ratio child keeps ~0.6% -> NOT
-                    # rescued (and would be dropped by the sweep anyway). When NO genuine child consumes the
-                    # raw the conditioning set is empty and the keep-rule returns True (the drop was a pure
-                    # pseudo-mask) -> RESCUE.
+                    # KEEP-RULE conditioned ONLY on the raw's GENUINE (non-pseudo) selected children - the real potential subsumers (an ``a**2/b`` ratio/composite). The masking
+                    # pseudo re-mixes are EXCLUDED from the conditioning so they cannot DPI-collapse the residual. A raw carrying a private term the genuine children do not span
+                    # keeps a large residual (~50%) -> RESCUE; a raw fully subsumed by a genuine ratio child keeps ~0.6% -> NOT rescued (and would be dropped by the sweep anyway).
+                    # When NO genuine child consumes the raw the conditioning set is empty and the keep-rule returns True (the drop was a pure pseudo-mask) -> RESCUE.
                     _child_bins = _genuine_child_bins(_rn, _pcr_genuine_eng, cols, _pcr_eng_cont, data)
                     _rb = np.asarray(data[:, _ridx]).astype(np.int64).ravel()
                     if _pcr_keep(

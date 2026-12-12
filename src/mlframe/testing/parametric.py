@@ -2,47 +2,34 @@
 
 Why this module exists
 ----------------------
-Hand-crafted test frames (``pl.DataFrame({"col": [1,2,3]})``) systematically
-miss the shapes that explode in production:
+Hand-crafted test frames (``pl.DataFrame({"col": [1,2,3]})``) systematically miss the shapes that explode in production:
 
   * nulls inside ``pl.Categorical`` (round 11 — CB fastpath TypeError)
-  * high-n_unique + near-all-null text columns (round 12 — CB
-    "Dictionary size is 0")
+  * high-n_unique + near-all-null text columns (round 12 — CB "Dictionary size is 0")
   * constant / all-null / inf / NaN numeric columns
-  * dtype permutations (Float32 vs Float64, Int16 vs Int32) triggering
-    different C++ code paths in XGB / CatBoost / LightGBM
+  * dtype permutations (Float32 vs Float64, Int16 vs Int32) triggering different C++ code paths in XGB / CatBoost / LightGBM
 
-``polars.testing.parametric.dataframes`` integrates natively with
-Hypothesis and already covers ``pl.Categorical``, ``pl.Enum``,
-``null_probability`` per column, ``allow_chunks`` for chunked-Arrow
-pathologies, etc. Rather than teach every test file to call that module
-directly (and migrate again the next time Polars renames parameters —
-``null_probability``→``allow_null`` just happened), tests call the
-thin helpers here and the migration point stays in one file.
+``polars.testing.parametric.dataframes`` integrates natively with Hypothesis and already covers ``pl.Categorical``, ``pl.Enum``, ``null_probability`` per
+column, ``allow_chunks`` for chunked-Arrow pathologies, etc. Rather than teach every test file to call that module directly (and migrate again the next time
+Polars renames parameters — ``null_probability``→``allow_null`` just happened), tests call the thin helpers here and the migration point stays in one file.
 
 What this module gives you
 --------------------------
 1. **Named column helpers** for the shapes we keep hitting:
-   ``categorical_column``, ``inf_heavy_float_column``, ``constant_column``,
-   ``id_column``, ``high_card_text_column``, ``sparse_null_column``.
+   ``categorical_column``, ``inf_heavy_float_column``, ``constant_column``, ``id_column``, ``high_card_text_column``, ``sparse_null_column``.
 2. **Named frame profiles**:
-   ``adversarial_frame`` — layered pathologies, for fuzz-tests of
-   pipeline code that must survive anything;
-   ``prod_like_frame`` — schema-matched miniature of prod_jobsdetails,
-   for end-to-end smoke tests at small scale.
-3. **Hypothesis profiles** tuned for slow frame-generation work —
-   ``mlframe-fast`` (default), ``mlframe-ci``, ``mlframe-nightly``.
-   Registered at import (the active profile is NOT changed); call
-   ``load_selected_profile()`` to activate the one named by the env var
-   ``MLFRAME_HYP_PROFILE``, or use ``settings.load_profile(...)``.
+   ``adversarial_frame`` — layered pathologies, for fuzz-tests of pipeline code that must survive anything; ``prod_like_frame`` — schema-matched miniature of
+   prod_jobsdetails, for end-to-end smoke tests at small scale.
+3. **Hypothesis profiles** tuned for slow frame-generation work — ``mlframe-fast`` (default), ``mlframe-ci``, ``mlframe-nightly``. Registered at import (the
+   active profile is NOT changed); call ``load_selected_profile()`` to activate the one named by the env var ``MLFRAME_HYP_PROFILE``, or use
+   ``settings.load_profile(...)``.
 
 Usage:
 
     from hypothesis import given
     from mlframe.testing.parametric import adversarial_frame
 
-    @given(df=adversarial_frame(n_rows=(100, 500)))
-    def test_auto_detect_survives_arbitrary_frame(df):
+    @given(df=adversarial_frame(n_rows=(100, 500))) def test_auto_detect_survives_arbitrary_frame(df):
         text, emb, _ = _auto_detect_feature_types(df, cfg, cat_features=[])
         assert isinstance(text, list) and isinstance(emb, list)
 """
@@ -128,29 +115,20 @@ register_profiles()
 #
 # IMPORTANT — why we don't use ``null_probability=``
 # --------------------------------------------------
-# In polars 1.35 the ``null_probability`` kwarg on ``column`` is
-# silently coerced to ``bool(rate)`` inside
-# ``_handle_null_probability_deprecation`` (core.py:610). The float rate
-# is DISCARDED — any non-zero value just toggles ``allow_null=True`` and
-# nulls appear at hypothesis's default frequency (typically very low).
-# To control the actual null *rate* we splice nulls into the per-cell
-# strategy ourselves via a weighted ``flatmap``.
+# In polars 1.35 the ``null_probability`` kwarg on ``column`` is silently coerced to ``bool(rate)`` inside ``_handle_null_probability_deprecation`` (core.py:610).
+# The float rate is DISCARDED — any non-zero value just toggles ``allow_null=True`` and nulls appear at hypothesis's default frequency (typically very low). To
+# control the actual null *rate* we splice nulls into the per-cell strategy ourselves via a weighted ``flatmap``.
 #
-# Trade-off: this bypasses both the deprecated API and the forthcoming
-# ``allow_null`` API. When the future Polars adds a real ``null_rate=``
-# knob we flip one line here and the rest of the codebase is unchanged.
+# Trade-off: this bypasses both the deprecated API and the forthcoming ``allow_null`` API. When the future Polars adds a real ``null_rate=`` knob we flip one line
+# here and the rest of the codebase is unchanged.
 
 
 def _weighted_null(value_strategy: st.SearchStrategy, null_rate: float) -> st.SearchStrategy:
-    """Yield ``None`` with probability ``null_rate``, otherwise draw from
-    ``value_strategy``.
+    """Yield ``None`` with probability ``null_rate``, otherwise draw from ``value_strategy``.
 
-    Implementation note: Hypothesis's integer strategy is shrink-biased
-    toward 0 — under exploration the distribution is weighted toward
-    small ints, and shrinking minimizes. So we route small ``i`` to the
-    value (what we usually want to see) and large ``i`` to ``None``.
-    This gives the correct mix during exploration AND a shrink target
-    of "no nulls", which is what the shrinker should converge to.
+    Implementation note: Hypothesis's integer strategy is shrink-biased toward 0 — under exploration the distribution is weighted toward small ints, and shrinking
+    minimizes. So we route small ``i`` to the value (what we usually want to see) and large ``i`` to ``None``. This gives the correct mix during exploration AND a
+    shrink target of "no nulls", which is what the shrinker should converge to.
     """
     if null_rate <= 0.0:
         return value_strategy
@@ -170,15 +148,12 @@ def categorical_column(
 ) -> column:
     """Column with a fixed set of string categories.
 
-    ``use_enum=True`` pins cardinality exactly via ``pl.Enum(categories)`` —
-    that's what we want for tests asserting on cardinality thresholds.
-    ``use_enum=False`` uses ``pl.Categorical`` with sampled values; the
-    category dict is what Polars auto-derives from the sample, so
-    cardinality may be smaller than ``len(categories)`` on short frames.
+    ``use_enum=True`` pins cardinality exactly via ``pl.Enum(categories)`` — that's what we want for tests asserting on cardinality thresholds. ``use_enum=False``
+    uses ``pl.Categorical`` with sampled values; the category dict is what Polars auto-derives from the sample, so cardinality may be smaller than
+    ``len(categories)`` on short frames.
 
-    Nulls are injected at exactly ``null_rate`` (per-cell Bernoulli) —
-    this is what round-11's CatBoost fastpath crash required: real
-    masked nulls inside a Categorical, not just an empty column.
+    Nulls are injected at exactly ``null_rate`` (per-cell Bernoulli) — this is what round-11's CatBoost fastpath crash required: real masked nulls inside a
+    Categorical, not just an empty column.
     """
     cats = list(categories)
     dtype = pl.Enum(cats) if use_enum else pl.Categorical
@@ -197,18 +172,14 @@ def inf_heavy_float_column(
     null_rate: float = 0.0,
     specials_rate: float = 0.02,
 ) -> column:
-    """Float column with meaningful ``+inf``, ``-inf``, ``NaN`` at
-    approximately ``specials_rate`` per cell.
+    """Float column with meaningful ``+inf``, ``-inf``, ``NaN`` at approximately ``specials_rate`` per cell.
 
-    Default ``st.floats()`` can emit specials but shrinking removes
-    them. Weighting them in directly keeps them present in the
-    shrinking-minimal example.
+    Default ``st.floats()`` can emit specials but shrinking removes them. Weighting them in directly keeps them present in the shrinking-minimal example.
     """
     dtype = pl.Float32 if width == 32 else pl.Float64
     normal = st.floats(width=width, allow_nan=False, allow_infinity=False)
     specials = st.sampled_from([float("inf"), float("-inf"), float("nan")])
-    # Route small shrink-preferred ``i`` to normal, large ``i`` to specials.
-    # Shrinker converges on "no specials", which is correct minimization.
+    # Route small shrink-preferred ``i`` to normal, large ``i`` to specials. Shrinker converges on "no specials", which is correct minimization.
     bucket = 10_000
     normal_threshold = int(bucket * (1.0 - specials_rate))
     mixed = st.integers(0, bucket - 1).flatmap(lambda i: normal if i < normal_threshold else specials)
@@ -220,8 +191,7 @@ def inf_heavy_float_column(
 
 
 def constant_column(name: str, dtype: Union[pl.DataType, pl.datatypes.DataTypeClass], value: Any) -> column:
-    """Every row has the same ``value``. Shakes out code paths that
-    expect variance in a feature (e.g. scalers dividing by std)."""
+    """Every row has the same ``value``. Shakes out code paths that expect variance in a feature (e.g. scalers dividing by std)."""
     return column(name=name, dtype=dtype, strategy=st.just(value), allow_null=False)
 
 
@@ -237,9 +207,7 @@ def high_card_text_column(
     n_unique_target: int = 1000,
     null_rate: float = 0.0,
 ) -> column:
-    """Polars ``Utf8`` column with many unique short strings. Default
-    1000 uniques — enough to trigger text-promotion without being
-    prohibitively slow."""
+    """Polars ``Utf8`` column with many unique short strings. Default 1000 uniques — enough to trigger text-promotion without being prohibitively slow."""
     pool = [f"t_{i:06d}" for i in range(n_unique_target)]
     value_strategy = st.sampled_from(pool)
     return column(
@@ -256,9 +224,7 @@ def sparse_null_column(
     non_null_rate: float = 0.001,
     fill_strategy: Optional[st.SearchStrategy] = None,
 ) -> column:
-    """Column that's ~99.9% null — models round-12's trigger where a
-    text-ish column was promoted because n_unique > threshold but
-    non_null count was tiny."""
+    """Column that's ~99.9% null — models round-12's trigger where a text-ish column was promoted because n_unique > threshold but non_null count was tiny."""
     if fill_strategy is None:
         if dtype in (pl.Utf8, pl.String):
             fill_strategy = st.text(min_size=1, max_size=20)
@@ -298,13 +264,11 @@ def adversarial_frame(
 ) -> st.SearchStrategy[pl.DataFrame]:
     """Frame strategy layering multiple pathological shapes at once.
 
-    Use for fuzz-tests of pipeline code that promises to survive "any
-    reasonable frame" — ``_auto_detect_feature_types``, Polars→pandas
-    casts in preprocessing, schema-preserving transformers, etc.
+    Use for fuzz-tests of pipeline code that promises to survive "any reasonable frame" — ``_auto_detect_feature_types``, Polars→pandas casts in preprocessing,
+    schema-preserving transformers, etc.
 
-    Do NOT use when the test asserts on specific numeric outputs — the
-    shape varies across examples and such assertions won't hold. For
-    those, keep hand-built frames.
+    Do NOT use when the test asserts on specific numeric outputs — the shape varies across examples and such assertions won't hold. For those, keep hand-built
+    frames.
     """
     cols = [
         column("num_f32", dtype=pl.Float32, strategy=_weighted_null(st.floats(width=32), 0.05), allow_null=True),
@@ -342,11 +306,9 @@ def prod_like_frame(
     with_target: bool = True,
     with_timestamps: bool = True,
 ) -> st.SearchStrategy[pl.DataFrame]:
-    """Schema-matched miniature of ``prod_jobsdetails`` — cats with
-    prod-like cardinalities + a few numerics + optional target/timestamps.
+    """Schema-matched miniature of ``prod_jobsdetails`` — cats with prod-like cardinalities + a few numerics + optional target/timestamps.
 
-    Useful for smoke-fuzzing the training suite at small scale without
-    touching real data."""
+    Useful for smoke-fuzzing the training suite at small scale without touching real data."""
     cols = [
         categorical_column(
             "category",
@@ -369,8 +331,7 @@ def prod_like_frame(
         column("bool_0", dtype=pl.Boolean, allow_null=False),
     ]
     if with_timestamps:
-        # Spread timestamps over ~30 days so wholeday_splitting has enough
-        # distinct dates.
+        # Spread timestamps over ~30 days so wholeday_splitting has enough distinct dates.
         import datetime as dt
         cols.append(column(
             "timestamp", dtype=pl.Datetime,
@@ -397,10 +358,8 @@ def prod_like_frame_small(
 ) -> st.SearchStrategy[pl.DataFrame]:
     """Minimal prod-like frame for suite-level end-to-end fuzzing.
 
-    Used by ``TestTrainSuiteRobustness`` where each example fits CB/XGB
-    end-to-end — 200 rows is the sweet spot where a model can actually
-    train but frame generation is fast. ``prod_like_frame`` (10 columns
-    x 300-500 rows) is too heavy for the hypothesis healthcheck.
+    Used by ``TestTrainSuiteRobustness`` where each example fits CB/XGB end-to-end — 200 rows is the sweet spot where a model can actually train but frame
+    generation is fast. ``prod_like_frame`` (10 columns x 300-500 rows) is too heavy for the hypothesis healthcheck.
     """
     import datetime as dt
     cols = [
@@ -427,13 +386,10 @@ def prod_like_frame_small(
 # Eager (non-Hypothesis) helpers
 # =============================================================================
 #
-# the column/frame helpers above are all Hypothesis
-# strategies (must be driven via @given), which is the wrong shape for the many
-# call sites that just want ONE concrete pl.Series/pl.DataFrame for a plain
-# (non-property-based) test -- that API-shape mismatch, not undiscoverability,
-# is why dozens of tests hand-roll equivalent fixtures inline instead of
-# reusing this module. These eager wrappers materialize one deterministic
-# example from the same building blocks so simple tests can reuse them too.
+# the column/frame helpers above are all Hypothesis strategies (must be driven via @given), which is the wrong shape for the many call sites that just want ONE
+# concrete pl.Series/pl.DataFrame for a plain (non-property-based) test -- that API-shape mismatch, not undiscoverability, is why dozens of tests hand-roll
+# equivalent fixtures inline instead of reusing this module. These eager wrappers materialize one deterministic example from the same building blocks so simple
+# tests can reuse them too.
 
 
 def constant_series(name: str, dtype: "pl.DataType | pl.datatypes.DataTypeClass", value: Any, *, length: int = 10) -> pl.Series:

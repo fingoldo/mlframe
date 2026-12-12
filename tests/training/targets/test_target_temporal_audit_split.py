@@ -1,6 +1,4 @@
-"""Wave 106 (2026-05-21): split target_temporal_audit.py (1507 -> 933)
-into 3 siblings: change-point detection, plot, and _audit_from_agg.
-"""
+"""Wave 106 (2026-05-21): split target_temporal_audit.py (1507 -> 933) into 3 siblings: change-point detection, plot, and _audit_from_agg."""
 
 from __future__ import annotations
 

@@ -1,7 +1,6 @@
 """Additional learning-to-rank metrics.
 
-Complements ``ranking.py`` (NDCG@k, MAP@k, MRR) with the next-most-cited
-LTR scores.
+Complements ``ranking.py`` (NDCG@k, MAP@k, MRR) with the next-most-cited LTR scores.
 
 Public API (re-exported from ``mlframe.metrics.core``):
     * ``dcg_at_k``                 - DCG@k (un-normalised gain)
@@ -9,10 +8,8 @@ Public API (re-exported from ``mlframe.metrics.core``):
     * ``hit_at_k``                 - Hit@k (= Recall@k for single-relevant)
     * ``precision_at_k``           - Precision@k
 
-All four take ``(y_true, y_score, group_ids)`` so they integrate with
-the LTR suite's grouped-by-query evaluation. Each function aggregates
-per-query (mean across queries) - this matches LightGBM / CatBoost LTR
-training-loop semantics.
+All four take ``(y_true, y_score, group_ids)`` so they integrate with the LTR suite's grouped-by-query evaluation. Each function aggregates per-query (mean
+across queries) - this matches LightGBM / CatBoost LTR training-loop semantics.
 """
 from __future__ import annotations
 
@@ -25,13 +22,10 @@ import numba
 
 from ._numba_params import NUMBA_NJIT_PARAMS, _check_equal_length
 
-# Fixed graded-relevance ceiling for ERR's gain map (2**rel - 1) / 2**max_grade.
-# ERR is only comparable across queries / splits when every call uses the SAME
-# max_grade: a per-call ``y_true.max()`` makes the gain normalisation depend on
-# whichever max relevance happens to appear in that split's labels, so the same
-# ranking scores differently on train vs test. We default to the canonical TREC
-# 5-level relevance ceiling (labels 0..4 -> max_grade=4); callers with a
-# different grade scale pass ``max_grade`` explicitly.
+# Fixed graded-relevance ceiling for ERR's gain map (2**rel - 1) / 2**max_grade. ERR is only comparable across queries / splits when every call uses the SAME
+# max_grade: a per-call ``y_true.max()`` makes the gain normalisation depend on whichever max relevance happens to appear in that split's labels, so the same
+# ranking scores differently on train vs test. We default to the canonical TREC 5-level relevance ceiling (labels 0..4 -> max_grade=4); callers with a different
+# grade scale pass ``max_grade`` explicitly.
 _DEFAULT_ERR_MAX_GRADE = 4.0
 
 
@@ -43,29 +37,25 @@ def _split_by_group(
 ):
     """Return list of (start, end) slices grouped by ``group_ids``.
 
-    Assumes rows are SORTED by group_ids (the LTR-suite convention);
-    if not we sort here and return the order so the caller can re-index.
-    Implemented in pure-numpy because group counts are typically small
-    (~thousands of queries x tens of docs).
+    Assumes rows are SORTED by group_ids (the LTR-suite convention); if not we sort here and return the order so the caller can re-index. Implemented in pure-numpy
+    because group counts are typically small (~thousands of queries x tens of docs).
     """
     # A group-id vector of another length yields boundaries that do not tile the rows (numba slice clamping hides it, the unsorted path IndexErrors).
     _check_equal_length(y_true, group_ids)
     n = y_true.shape[0]
     if n == 0:
-        # Return a consistent 3-tuple so callers' ``boundaries, yt, ys = _split_by_group(...)``
-        # unpack never raises on empty input; an empty boundaries array yields n_groups == -1
-        # which the callers' ``n_groups <= 0 -> np.nan`` guard already handles.
+        # Return a consistent 3-tuple so callers' ``boundaries, yt, ys = _split_by_group(...)`` unpack never raises on empty input; an empty boundaries array yields
+        # n_groups == -1 which the callers' ``n_groups <= 0 -> np.nan`` guard already handles.
         return np.empty(0, dtype=np.int64), y_true, y_score
     gids = np.ascontiguousarray(group_ids)
     if gids.dtype.kind not in "biuf":
         # string / object ids have no np.diff; their sorted-unique codes order the groups the same way
         gids = np.unique(gids, return_inverse=True)[1].reshape(-1)
     diffs = np.diff(gids)
-    # LTR-suite convention: rows arrive pre-sorted by group_ids. A stable argsort of an already-sorted
-    # array is exactly ``arange(n)``, so ``y_true[order]`` / ``y_score[order]`` are no-op copies and the
-    # boundaries come straight from ``diff(gids)``. Detect that case with one O(n) monotonicity scan and
-    # skip the O(n log n) argsort + two full gathers entirely -- bit-identical to the sorted slow path.
-    # Compare, do not difference: np.diff wraps on unsigned ids, so ``diffs >= 0`` was always true (audit 25-F2).
+    # LTR-suite convention: rows arrive pre-sorted by group_ids. A stable argsort of an already-sorted array is exactly ``arange(n)``, so ``y_true[order]`` /
+    # ``y_score[order]`` are no-op copies and the boundaries come straight from ``diff(gids)``. Detect that case with one O(n) monotonicity scan and skip the O(n log
+    # n) argsort + two full gathers entirely -- bit-identical to the sorted slow path. Compare, do not difference: np.diff wraps on unsigned ids, so ``diffs >= 0``
+    # was always true (audit 25-F2).
     if n == 1 or (gids[1:] >= gids[:-1]).all():
         boundaries = np.concatenate((
             np.array([0]),
@@ -89,13 +79,10 @@ def _split_by_group(
 
 # ----- Whole-batch group kernels -----
 #
-# The per-metric Python ``for g in range(n_groups)`` loops below each dispatch
-# one single-group njit kernel per group. At n=200k with ~20k query groups that
-# is ~20k Python->njit transitions per metric (each ~few-us dispatch + slice).
-# These whole-batch kernels walk the ``boundaries`` array INTERNALLY in machine
-# code, collapsing the per-group dispatch overhead into one call. Arithmetic per
-# group is identical to the single-group kernels, so the averaged scalar is
-# bit-identical to the per-group dispatch path.
+# The per-metric Python ``for g in range(n_groups)`` loops below each dispatch one single-group njit kernel per group. At n=200k with ~20k query groups that is
+# ~20k Python->njit transitions per metric (each ~few-us dispatch + slice). These whole-batch kernels walk the ``boundaries`` array INTERNALLY in machine code,
+# collapsing the per-group dispatch overhead into one call. Arithmetic per group is identical to the single-group kernels, so the averaged scalar is bit-identical
+# to the per-group dispatch path.
 
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
@@ -208,11 +195,8 @@ def dcg_at_k(
 ) -> float:
     """Discounted Cumulative Gain at k, averaged across query groups.
 
-    Unlike NDCG, NOT normalised by the ideal DCG - useful when comparing
-    absolute relevance volumes across query sets. With ``exp_gain=True``
-    (default) uses the (2^rel - 1) gain formula compatible with
-    LightGBM / CatBoost LTR; with ``exp_gain=False`` uses linear gain
-    (Burges 2005 variant 1).
+    Unlike NDCG, NOT normalised by the ideal DCG - useful when comparing absolute relevance volumes across query sets. With ``exp_gain=True`` (default) uses the
+    (2^rel - 1) gain formula compatible with LightGBM / CatBoost LTR; with ``exp_gain=False`` uses linear gain (Burges 2005 variant 1).
     """
     if k <= 0:
         raise ValueError(f"k must be >= 1, got {k}")
@@ -267,13 +251,9 @@ def expected_reciprocal_rank(
 ) -> float:
     """Expected Reciprocal Rank (Chapelle et al. 2009).
 
-    Cascade user-model metric: higher rank => more weight, AND lower
-    grades early stop probability mass earlier. ``max_grade`` defaults
-    to a FIXED graded-relevance ceiling (``_DEFAULT_ERR_MAX_GRADE``, the
-    canonical TREC 5-level scale) so ERR is comparable across queries and
-    splits; pass it explicitly (it must be > 0) for a different grade scale. A per-call
-    ``y_true.max()`` default would re-scale the gain map per split and make
-    train/test ERR incomparable.
+    Cascade user-model metric: higher rank => more weight, AND lower grades early stop probability mass earlier. ``max_grade`` defaults to a FIXED graded-relevance
+    ceiling (``_DEFAULT_ERR_MAX_GRADE``, the canonical TREC 5-level scale) so ERR is comparable across queries and splits; pass it explicitly (it must be > 0) for a
+    different grade scale. A per-call ``y_true.max()`` default would re-scale the gain map per split and make train/test ERR incomparable.
     """
     if k <= 0:
         raise ValueError(f"k must be >= 1, got {k}")
@@ -332,11 +312,9 @@ def _precision_at_k_per_group_kernel(
     for i in range(kk):
         if y_true[order[i]] > 0:
             hits += 1
-    # Denominator is min(k, n): a query with fewer than k docs has no rank slots
-    # beyond position n, so dividing by k would deflate its precision for missing
-    # positions that cannot exist (a perfectly-ranked 3-doc query at k=10 would
-    # otherwise score 0.3 instead of 1.0, dragging the per-query mean down and
-    # making P@k incomparable across splits with different query-length mixes).
+    # Denominator is min(k, n): a query with fewer than k docs has no rank slots beyond position n, so dividing by k would deflate its precision for missing positions
+    # that cannot exist (a perfectly-ranked 3-doc query at k=10 would otherwise score 0.3 instead of 1.0, dragging the per-query mean down and making P@k incomparable
+    # across splits with different query-length mixes).
     return hits / kk
 
 
@@ -346,9 +324,7 @@ def hit_at_k(
     group_ids: np.ndarray,
     k: int = 10,
 ) -> float:
-    """Hit@k averaged across queries: fraction of queries with at least
-    one relevant doc in the top-k.
-    """
+    """Hit@k averaged across queries: fraction of queries with at least one relevant doc in the top-k."""
     if k <= 0:
         raise ValueError(f"k must be >= 1, got {k}")
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
@@ -371,8 +347,7 @@ def precision_at_k(
 ) -> float:
     """Precision@k averaged across queries: (# relevant in top-k) / k.
 
-    Differs from Hit@k: Hit@k saturates at 1.0 as soon as ONE relevant
-    doc appears, Precision@k keeps counting.
+    Differs from Hit@k: Hit@k saturates at 1.0 as soon as ONE relevant doc appears, Precision@k keeps counting.
 
     Tied scores are ranked by input row order (stable sort), so with ties the value depends on how rows are ordered inside a query;
     shuffle rows within queries first when the input order can correlate with relevance.

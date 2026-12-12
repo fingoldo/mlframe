@@ -1,13 +1,9 @@
-"""A/B bench: MRMR + cat-FE permutation test with full-N vs subsampled
-permutation null on 1M-row inputs.
+"""A/B bench: MRMR + cat-FE permutation test with full-N vs subsampled permutation null on 1M-row inputs.
 
-Wave 13b. ``CatFEConfig.permutation_subsample`` lets the caller cap the
-sample count fed to ``_count_nfailed_joint_indep_prange`` -- ii_obs
-stays on the full N rows; only the per-shuffle MI is computed on a
-subset. Stat-vs-runtime trade-off; documented on the config field.
+Wave 13b. ``CatFEConfig.permutation_subsample`` lets the caller cap the sample count fed to ``_count_nfailed_joint_indep_prange`` -- ii_obs stays on the full N
+rows; only the per-shuffle MI is computed on a subset. Stat-vs-runtime trade-off; documented on the config field.
 
-Bench measures end-to-end MRMR.fit wall on the multiplicative-synergy
-fixture (1M rows, 3 numeric + 5 categorical) under three configs:
+Bench measures end-to-end MRMR.fit wall on the multiplicative-synergy fixture (1M rows, 3 numeric + 5 categorical) under three configs:
   - full-N permutation (default, baseline)
   - permutation_subsample=100_000
   - permutation_subsample=50_000
@@ -49,8 +45,7 @@ def _build_synthetic_data(n: int = 1_000_000, seed: int = 0):
 
 
 def bench_one(label: str, cat_fe_cfg: CatFEConfig, df, y, n_repeat: int = 1) -> None:
-    # Clear cache between runs (otherwise the 2nd repeat hits the
-    # process-wide _FIT_CACHE and reports 0 ms).
+    # Clear cache between runs (otherwise the 2nd repeat hits the process-wide _FIT_CACHE and reports 0 ms).
     MRMR._FIT_CACHE.clear()
     times = []
     for _ in range(n_repeat):

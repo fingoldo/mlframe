@@ -1,17 +1,10 @@
-"""Wave 99 (2026-05-21): split feature_selection/filters/gpu.py
-(1106 lines) into gpu.py (now 909 lines) + new _gpu_pairs.py
-(231 lines).
+"""Wave 99 (2026-05-21): split feature_selection/filters/gpu.py (1106 lines) into gpu.py (now 909 lines) + new _gpu_pairs.py (231 lines).
 
-Moved to the sibling file: ``mi_direct_gpu_batched_pairs`` plus its
-section separator. The original gpu.py re-exports it so existing
-``from mlframe.feature_selection.filters.gpu import mi_direct_gpu_batched_pairs``
-imports continue to work.
+Moved to the sibling file: ``mi_direct_gpu_batched_pairs`` plus its section separator. The original gpu.py re-exports it so existing ``from
+mlframe.feature_selection.filters.gpu import mi_direct_gpu_batched_pairs`` imports continue to work.
 
-The sibling lazy-imports the parent module (``gpu``) inside the
-function body to resolve kernel symbols (``compute_joint_hist_multi_pair_cuda``
-et al.) AFTER they've been populated by ``_ensure_kernels_inited()`` --
-the kernel globals start as None at module-load and a static
-import would cache the None.
+The sibling lazy-imports the parent module (``gpu``) inside the function body to resolve kernel symbols (``compute_joint_hist_multi_pair_cuda`` et al.) AFTER
+they've been populated by ``_ensure_kernels_inited()`` -- the kernel globals start as None at module-load and a static import would cache the None.
 """
 
 from __future__ import annotations
@@ -71,9 +64,8 @@ def test_sibling_module_owns_the_moved_symbol() -> None:
 
 
 def test_sibling_raises_clear_cupy_error_when_unavailable() -> None:
-    """When CuPy isn't installed, the moved function must surface a
-    RuntimeError pointing the user at the install path. CuPy is not
-    required on this CI, so we exercise the import-error branch.
+    """When CuPy isn't installed, the moved function must surface a RuntimeError pointing the user at the install path. CuPy is not required on this CI, so we exercise
+    the import-error branch.
     """
     import sys
     import pytest

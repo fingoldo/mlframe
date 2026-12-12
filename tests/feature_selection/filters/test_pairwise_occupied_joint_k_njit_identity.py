@@ -1,10 +1,9 @@
 """Regression: njit ``_pairwise_occupied_joint_k`` is bit-identical to the prior
 pure-Python set-per-pair reference across mixed cardinalities, ties, and dtypes.
 
-Pins the optimization in ``_permutation_null.py`` (Python set-per-pair loop -> njit
-boolean-seen kernel, ~90-240x). Identity is by construction (same distinct joint codes
-counted); this asserts it on shapes that would expose an off-by-one in the flat code
-index (asymmetric nbins, fully-tied columns, sparse occupancy)."""
+Pins the optimization in ``_permutation_null.py`` (Python set-per-pair loop -> njit boolean-seen kernel, ~90-240x). Identity is by construction (same distinct
+joint codes counted); this asserts it on shapes that would expose an off-by-one in the flat code index (asymmetric nbins, fully-tied columns, sparse
+occupancy)."""
 
 from __future__ import annotations
 

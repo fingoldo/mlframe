@@ -1,11 +1,8 @@
-"""Regression sensor for S05: at level-1, ``_oof_or_train`` silently substitutes
-in-sample ``train_probs`` / ``train_preds`` for missing OOF arrays. The level>1
-guard in ``_ensembling_score.py:228`` catches the multi-level case, but level-1
-is the default-suite path and the "train" branch of every ensemble flavour ends
+"""Regression sensor for S05: at level-1, ``_oof_or_train`` silently substitutes in-sample ``train_probs`` / ``train_preds`` for missing OOF arrays. The level>1
+guard in ``_ensembling_score.py:228`` catches the multi-level case, but level-1 is the default-suite path and the "train" branch of every ensemble flavour ends
 up evaluated on leaked rows.
 
-The minimum fix is to emit a single per-call ``logger.warning`` when the fallback
-is exercised on level-1 so operators can audit suites that quietly produced
+The minimum fix is to emit a single per-call ``logger.warning`` when the fallback is exercised on level-1 so operators can audit suites that quietly produced
 in-sample-train ensemble metrics. This sensor pins that warning shape.
 """
 
@@ -18,9 +15,8 @@ import numpy as np
 
 
 def _make_regression_member(n: int, seed: int, *, with_oof: bool):
-    """Build a SimpleNamespace mimicking ``models_and_predictions`` entries
-    for ``score_ensemble``. ``with_oof=False`` is the leak scenario - train_*
-    are present but oof_* are explicitly None.
+    """Build a SimpleNamespace mimicking ``models_and_predictions`` entries for ``score_ensemble``. ``with_oof=False`` is the leak scenario - train_* are present but
+    oof_* are explicitly None.
     """
     rng = np.random.default_rng(seed)
     member = SimpleNamespace(
@@ -38,11 +34,8 @@ def _make_regression_member(n: int, seed: int, *, with_oof: bool):
 
 
 def test_score_ensemble_level1_warns_when_oof_missing_and_train_fallback_used(caplog):
-    """At ``max_ensembling_level=1`` (the production default), every member
-    missing ``oof_preds`` / ``oof_probs`` triggers the silent ``train_*``
-    fallback inside ``_oof_or_train``. The post-fix path MUST emit a
-    ``logger.warning`` that names the leak so operators see it in suite
-    logs; pre-fix path is silent.
+    """At ``max_ensembling_level=1`` (the production default), every member missing ``oof_preds`` / ``oof_probs`` triggers the silent ``train_*`` fallback inside
+    ``_oof_or_train``. The post-fix path MUST emit a ``logger.warning`` that names the leak so operators see it in suite logs; pre-fix path is silent.
     """
     from mlframe.models.ensembling import score_ensemble
 
@@ -78,10 +71,8 @@ def test_score_ensemble_level1_warns_when_oof_missing_and_train_fallback_used(ca
 
 
 def test_score_ensemble_level1_no_warning_when_all_members_have_oof(caplog):
-    """When every member exposes a real ``oof_preds`` ndarray, no
-    train-fallback fires and no leak-visibility warning is emitted.
-    Catches a future regression where the warning gates fire on the
-    happy path.
+    """When every member exposes a real ``oof_preds`` ndarray, no train-fallback fires and no leak-visibility warning is emitted. Catches a future regression where the
+    warning gates fire on the happy path.
     """
     from mlframe.models.ensembling import score_ensemble
 

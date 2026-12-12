@@ -1,10 +1,9 @@
 """Explaining a LightGBM model built a CatBoost Pool over the whole frame and threw it away.
 
-`_X = Pool(X, cat_features=...)` sat above the CV loop, but `_X` is read only inside the
-`catboost_native_feature_importance=True` branch -- which is not the default. Every call on the default path
-paid a whole-frame copy plus quantisation for a value nothing read, on frames this project sizes in the tens of
-GB. The unconditional `from catboost import EFstrType, Pool` alongside it made catboost a hard import
-requirement for explaining a model that has nothing to do with CatBoost.
+`_X = Pool(X, cat_features=...)` sat above the CV loop, but `_X` is read only inside the `catboost_native_feature_importance=True` branch -- which is not the
+default. Every call on the default path paid a whole-frame copy plus quantisation for a value nothing read, on frames this project sizes in the tens of GB. The
+unconditional `from catboost import EFstrType, Pool` alongside it made catboost a hard import requirement for explaining a model that has nothing to do with
+CatBoost.
 """
 
 from __future__ import annotations

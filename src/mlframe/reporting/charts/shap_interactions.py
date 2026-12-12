@@ -5,10 +5,9 @@ interactions by mean |SHAP interaction value| and renders a top-pairs bar + a fe
 interaction-strength heatmap (off-diagonal).
 
 COST: ``shap.TreeExplainer.shap_interaction_values`` is O(F^2) per row (a full feature x feature matrix
-per sample), far more expensive than plain SHAP values -- so the row sample is capped HARD at
-``max_rows`` (default 2000). ``max_rows`` is THE cost lever: wall scales ~linearly with it. Only
-TreeExplainer computes interaction values cheaply; non-tree models are skipped (we do NOT run a
-KernelExplainer interaction approximation -- it is prohibitively slow and not what this diagnostic is for).
+per sample), far more expensive than plain SHAP values -- so the row sample is capped HARD at ``max_rows`` (default 2000). ``max_rows`` is THE cost lever: wall
+scales ~linearly with it. Only TreeExplainer computes interaction values cheaply; non-tree models are skipped (we do NOT run a KernelExplainer interaction
+approximation -- it is prohibitively slow and not what this diagnostic is for).
 """
 
 from __future__ import annotations
@@ -128,8 +127,7 @@ def _sampled_interaction_matrix(model: Any, carrier: Any, n: int, max_rows: int,
 def interaction_matrix(model: Any, X: Any, *, max_rows: int = DEFAULT_MAX_ROWS, seed: int = 0) -> Optional[np.ndarray]:
     """Compute-only twin of :func:`shap_interaction_summary`: the (F, F) mean |interaction| matrix, no figures rendered.
 
-    Returns ``None`` where the summary would be skipped (fewer than 2 features or no rows, non-tree model,
-    multi-output CatBoost, CatBoost embedding features).
+    Returns ``None`` where the summary would be skipped (fewer than 2 features or no rows, non-tree model, multi-output CatBoost, CatBoost embedding features).
     """
     import shap  # noqa: F401  required dep; let ImportError surface to the caller
 

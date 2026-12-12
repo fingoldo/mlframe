@@ -84,9 +84,8 @@ def test_polars_native_handles_unseen_groups_with_global_mean_fallback():
 
     _, val_pred, test_pred, diag = _per_group_predict(train_pl, val_pl, test_pl, y, "g", "regression")
     global_mean = float(np.mean(y))
-    # Seen groups are size-shrunk toward the global mean (audit 2026-09-20 SEN-08: a raw group mean lets a one-row
-    # group emit an extreme prediction). The contract this test is named for -- UNSEEN groups fall back to exactly
-    # the global mean -- is unaffected, and is what the odd positions below pin.
+    # Seen groups are size-shrunk toward the global mean (audit 2026-09-20 SEN-08: a raw group mean lets a one-row group emit an extreme prediction). The contract
+    # this test is named for -- UNSEEN groups fall back to exactly the global mean -- is unaffected, and is what the odd positions below pin.
     from mlframe.training.baselines._dummy_baseline_compute import (
         _empirical_bayes_pseudocounts,
         _shrink_group_means,

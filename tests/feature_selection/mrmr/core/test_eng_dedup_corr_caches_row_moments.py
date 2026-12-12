@@ -1,9 +1,8 @@
 """The dedup correlation kernel reads each buffer row once per comparison, not three times.
 
-The buffer is append-only and its rows never move, so a row's mean and centred sum-of-squares are constants of that row. The kernel
-recomputed both on every candidate the row was ever compared against, which over an O(K^2) dedup scan is O(K^2 * n) redundant reduction
-passes, the same order as the ``np.corrcoef`` calls the kernel was written to replace. The candidate's own centring was also redone inside
-the per-row loop, once per row.
+The buffer is append-only and its rows never move, so a row's mean and centred sum-of-squares are constants of that row. The kernel recomputed both on every
+candidate the row was ever compared against, which over an O(K^2) dedup scan is O(K^2 * n) redundant reduction passes, the same order as the ``np.corrcoef``
+calls the kernel was written to replace. The candidate's own centring was also redone inside the per-row loop, once per row.
 
 The correlations themselves must not move, so they are pinned against ``np.corrcoef``.
 """

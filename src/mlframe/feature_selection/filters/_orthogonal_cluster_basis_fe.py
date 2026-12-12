@@ -3,25 +3,18 @@
 Why this layer
 --------------
 
-Layer 21 emits ``basis_n(x)`` per individual source column. When several
-source columns are noisy reflections of one shared latent (the standard
-cluster scenario: ``s_i = z + epsilon_i`` for i in cluster), the per-
-member ``He_n(x_i)`` carries the SAME signal n times - each diluted by
-epsilon_i. Layer 27 (collinear-dedup) avoids the literal duplicate
-inflation, and Layer 7's ``cluster_aggregate`` swaps the cluster down to
-its PC1 / mean_z aggregate as a NEW raw feature; but neither path runs an
-orthogonal-polynomial basis expansion ON the aggregate.
+Layer 21 emits ``basis_n(x)`` per individual source column. When several source columns are noisy reflections of one shared latent (the standard cluster
+scenario: ``s_i = z + epsilon_i`` for i in cluster), the per-member ``He_n(x_i)`` carries the SAME signal n times - each diluted by epsilon_i. Layer 27
+(collinear-dedup) avoids the literal duplicate inflation, and Layer 7's ``cluster_aggregate`` swaps the cluster down to its PC1 / mean_z aggregate as a NEW raw
+feature; but neither path runs an orthogonal-polynomial basis expansion ON the aggregate.
 
-The aggregate ``a = mean_z(cluster_members)`` denoises by averaging out
-the epsilon_i terms; ``He_n(a)`` then catches non-linear signal in the
-LATENT that survives the denoising. That signal dominates the per-member
-``He_n(s_i)`` columns because the noise has been averaged out before the
-basis expansion is applied.
+The aggregate ``a = mean_z(cluster_members)`` denoises by averaging out the epsilon_i terms; ``He_n(a)`` then catches non-linear signal in the LATENT that
+survives the denoising. That signal dominates the per-member ``He_n(s_i)`` columns because the noise has been averaged out before the basis expansion is
+applied.
 
 Concretely: when y depends on ``He_2(z)`` and the cluster has size 3 with
-noise_sd 0.5, the per-member ``He_2(s_i)`` has signal-to-noise ratio
-1/3 of ``He_2(mean_z(s_0, s_1, s_2))`` (the variance of the noise in the
-aggregate is 1/3 of the per-member noise variance under iid noise).
+noise_sd 0.5, the per-member ``He_2(s_i)`` has signal-to-noise ratio 1/3 of ``He_2(mean_z(s_0, s_1, s_2))`` (the variance of the noise in the aggregate is 1/3
+of the per-member noise variance under iid noise).
 
 What this layer adds
 --------------------
@@ -52,18 +45,15 @@ What this layer adds
   re-computes the aggregate from the SAME members and evaluates the same
   basis_degree.
 
-NOT wired into ``MRMR.fit`` by default - explicit opt-in via
-``fe_hybrid_orth_cluster_basis_enable=True``. The wiring lives in
-``_mrmr_fit_impl.py`` (alongside the Layer 59 diff-basis block).
+NOT wired into ``MRMR.fit`` by default - explicit opt-in via ``fe_hybrid_orth_cluster_basis_enable=True``. The wiring lives in ``_mrmr_fit_impl.py`` (alongside
+the Layer 59 diff-basis block).
 
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_cluster_basis`` recipe whose
-``extra`` carries ``{basis, degree, aggregator}``. ``src_names`` is the
-ordered tuple of cluster members (sorted by name for deterministic
-identity). The aggregate is ALWAYS computed via the recipe-stored
-aggregator so the test-time orientation matches fit time exactly.
+Each emitted column is backed by an ``orth_cluster_basis`` recipe whose ``extra`` carries ``{basis, degree, aggregator}``. ``src_names`` is the ordered tuple of
+cluster members (sorted by name for deterministic identity). The aggregate is ALWAYS computed via the recipe-stored aggregator so the test-time orientation
+matches fit time exactly.
 """
 from __future__ import annotations
 
@@ -113,8 +103,7 @@ def _cluster_col_name(anchor: str, aggregator: str, basis: str, degree: int) -> 
     """Stable engineered column name for a cluster-basis column.
 
     Format: ``cluster_{anchor}__agg_{aggregator}__{code}{degree}``. The
-    ``cluster_`` prefix makes the kind visible at a glance and prevents
-    collisions with Layer 21's ``{col}__He{d}`` naming.
+    ``cluster_`` prefix makes the kind visible at a glance and prevents collisions with Layer 21's ``{col}__He{d}`` naming.
     """
     code = _BASIS_CODE.get(basis, basis)
     return f"cluster_{anchor}__agg_{aggregator}__{code}{int(degree)}"
@@ -130,9 +119,8 @@ def detect_clusters_by_correlation(
     """Lightweight cluster discovery: connected components of the |corr|
     >= threshold graph over the dense numeric columns of X.
 
-    Bulk ``np.corrcoef`` once, then a Python-level union-find pass -
-    O(p^2) edges in the worst case but only one C call for the correlation
-    matrix. At p=200 this is ~50 ms.
+    Bulk ``np.corrcoef`` once, then a Python-level union-find pass - O(p^2) edges in the worst case but only one C call for the correlation matrix. At p=200 this is
+    ~50 ms.
 
     Parameters
     ----------
@@ -141,26 +129,21 @@ def detect_clusters_by_correlation(
     cols : sequence of column names, optional
         Restrict the scan. ``None`` = all numeric columns.
     corr_threshold : float, default 0.7
-        Minimum absolute Pearson correlation for an edge. The cluster
-        scenario this layer targets (noisy reflections of one latent)
+        Minimum absolute Pearson correlation for an edge. The cluster scenario this layer targets (noisy reflections of one latent)
         produces |corr| in [0.85, 0.99]; lower thresholds let in
         spuriously-correlated pairs that add basis noise.
     min_cluster_size : int, default 2
-        Drop components smaller than this. ``2`` keeps every detected
-        pair as a candidate cluster; raise to ``3`` to require at least
-        triple confirmation before running an aggregate basis.
+        Drop components smaller than this. ``2`` keeps every detected pair as a candidate cluster; raise to ``3`` to require at least triple confirmation before running
+        an aggregate basis.
     max_cluster_size : int, default 20
         Cap on members per cluster; if a component exceeds this, keep
         the ``max_cluster_size`` members with the highest mean |corr| to
-        the rest of the cluster. Bounds the per-aggregate row-reduction
-        cost on adversarially-collinear frames.
+        the rest of the cluster. Bounds the per-aggregate row-reduction cost on adversarially-collinear frames.
 
     Returns
     -------
-    dict mapping ``anchor_name -> sorted list of member column names``.
-    The anchor is the lexicographically-smallest member of the cluster
-    (deterministic, no y reference). Empty dict if no cluster meets
-    ``min_cluster_size``.
+    dict mapping ``anchor_name -> sorted list of member column names``. The anchor is the lexicographically-smallest member of the cluster (deterministic, no y
+    reference). Empty dict if no cluster meets ``min_cluster_size``.
     """
     if cols is None:
         cols = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
@@ -169,10 +152,9 @@ def detect_clusters_by_correlation(
         return {}
     from ._fe_usability_signal import _crit_np_dtype
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-    # Fit-scoped memo (cached_dense_finite_corr_matrix): a no-op passthrough outside an active
-    # orth_scoring_memo_scope() (byte-for-byte the same dense-build + np.corrcoef this loop used to do
-    # inline); inside a scope, shares the O(p^2*n) matrix with _orthogonal_diff_basis_fe.detect_correlated_pairs
-    # (same NaN-fill + corrcoef recipe over the same column universe).
+    # Fit-scoped memo (cached_dense_finite_corr_matrix): a no-op passthrough outside an active orth_scoring_memo_scope() (byte-for-byte the same dense-build +
+    # np.corrcoef this loop used to do inline); inside a scope, shares the O(p^2*n) matrix with _orthogonal_diff_basis_fe.detect_correlated_pairs (same NaN-fill +
+    # corrcoef recipe over the same column universe).
     dense_names, abs_corr = cached_dense_finite_corr_matrix(X, cols, dtype=_dt, exact_above=corr_threshold)
     if len(dense_names) < min_cluster_size or abs_corr.size == 0:
         return {}
@@ -201,9 +183,8 @@ def detect_clusters_by_correlation(
                     dense_names[idx],
                 ))
             mean_corr.sort()
-            # `dense_names[dense_names.index(name)]` was a
-            # no-op O(p) linear-scan re-lookup that just produces `name` back - `mean_corr` already holds
-            # the actual name strings, so use them directly.
+            # `dense_names[dense_names.index(name)]` was a no-op O(p) linear-scan re-lookup that just produces `name` back - `mean_corr` already holds the actual name
+            # strings, so use them directly.
             members = sorted(name for (_, name) in mean_corr[: int(max_cluster_size)])
         anchor = members[0]
         out[anchor] = members
@@ -274,13 +255,11 @@ def compute_cluster_aggregate(
         The cluster members to aggregate.
     aggregator : {'mean_z', 'median_z', 'pc1'}, default 'mean_z'
         * mean_z   : average over standardised (z-scored) members. Denoises
-                     the shared latent ``z`` from iid additive noise; the
-                     standard reflection-cluster reduction.
+                     the shared latent ``z`` from iid additive noise; the standard reflection-cluster reduction.
         * median_z : median over standardised members; robust against
                      outlier members carrying a non-shared signal.
         * pc1      : leading SVD direction in z-space (per-member std-aligned
-                     to the FIRST member's sign so the orientation is
-                     deterministic across pickle / clone).
+                     to the FIRST member's sign so the orientation is deterministic across pickle / clone).
 
     Returns
     -------
@@ -303,22 +282,18 @@ def compute_cluster_aggregate(
         out = _replay_linear_aggregate(X, members, stats)
         return (out, stats) if return_stats else out
     if stats is not None:
-        # REPLAY. Standardize the test
-        # members with the STORED fit-time per-member mean/std/signs (fill NaNs
-        # with the stored mean - which equals the fit-time fill), then apply the
-        # STORED combiner weights (or the stateless non-linear row-reducer). No
-        # refit on the (possibly drifted) test distribution -> a given input row
-        # maps to the same aggregate value as at fit.
-        # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
+        # REPLAY. Standardize the test members with the STORED fit-time per-member mean/std/signs (fill NaNs with the stored mean - which equals the fit-time fill), then
+        # apply the STORED combiner weights (or the stateless non-linear row-reducer). No refit on the (possibly drifted) test distribution -> a given input row maps to
+        # the same aggregate value as at fit. Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay
+        # match
         member_mean = np.asarray(stats["member_mean"], dtype=np.float64)
         # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
         member_std = np.asarray(stats["member_std"], dtype=np.float64)
         # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
         signs = np.asarray(stats["signs"], dtype=np.float64)
-        # Value-construction (feeds the aggregate that becomes the engineered column, not just an
-        # MI score): always float64. The FIT path below must match this exactly, or a stored
-        # fit-time mean/std computed at one precision combines with replay members cast at another,
-        # reproducing the fit/replay drift bug fixed in _orthogonal_univariate_fe/__init__.py.
+        # Value-construction (feeds the aggregate that becomes the engineered column, not just an MI score): always float64. The FIT path below must match this exactly,
+        # or a stored fit-time mean/std computed at one precision combines with replay members cast at another, reproducing the fit/replay drift bug fixed in
+        # _orthogonal_univariate_fe/__init__.py.
         cols = []
         for i, m in enumerate(members):
             # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
@@ -331,15 +306,10 @@ def compute_cluster_aggregate(
         out = _apply_nl(Z, method)  # stored weights are None here: the linear replay is served above
         out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
         return (out, stats) if return_stats else out
-    # FIT path. (audit gap-03): use the canonical SIGN-ALIGNED
-    # standardization + weight derivation shared with filters._cluster_aggregate
-    # (anticorrelated reflections add constructively; PC1 sign via svd_flip).
-    # capture the fit-time member
-    # mean/std/signs + combiner weights so the recipe can persist them and replay
-    # APPLIES them on test data instead of refitting (byte parity under drift).
-    # NaN-safe per-column fill before sign-aligned standardisation; note the
-    # resulting per-member mean equals the fill value, so replay can fill test
-    # NaNs with the stored mean and stay consistent.
+    # FIT path. (audit gap-03): use the canonical SIGN-ALIGNED standardization + weight derivation shared with filters._cluster_aggregate (anticorrelated reflections
+    # add constructively; PC1 sign via svd_flip). capture the fit-time member mean/std/signs + combiner weights so the recipe can persist them and replay APPLIES them
+    # on test data instead of refitting (byte parity under drift). NaN-safe per-column fill before sign-aligned standardisation; note the resulting per-member mean
+    # equals the fill value, so replay can fill test NaNs with the stored mean and stay consistent.
     cols = []
     for m in members:
         # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
@@ -382,8 +352,7 @@ def _cluster_winners_output(index: pd.Index, winners: list, cand_values: list) -
             "engineered_mi": float(info["engineered_mi"]),
             "baseline_mi": float(info["baseline_mi"]),
             "uplift": float(info["uplift"]),
-            # fit-time stats for
-            # refit-free replay (persisted into the recipe extra).
+            # fit-time stats for refit-free replay (persisted into the recipe extra).
             "agg_stats": info.get("agg_stats"),
             "basis_params": info.get("basis_params"),
         }
@@ -395,9 +364,8 @@ def _cluster_survivors(
     reject_sink: Optional[Callable[..., None]],
 ) -> list:
     """Uplift gate (vs the MAX cluster-member baseline) plus the noise-aware MAD floor; returns the surviving candidates."""
-    # ---- Step 4: uplift gate (vs MAX cluster-member baseline) + noise-aware
-    # MAD floor + global top-K.
-    # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
+    # ---- Step 4: uplift gate (vs MAX cluster-member baseline) + noise-aware MAD floor + global top-K. Intentional float64: statistic vector (MI / null max / p-value
+    # inputs), exact permutation ties
     raw_baselines = np.asarray(list(raw_mi_map.values()), dtype=np.float64)
     max_raw_baseline = float(raw_baselines.max()) if raw_baselines.size else 0.0
     legacy_floor = float(min_abs_mi_frac) * max_raw_baseline
@@ -427,10 +395,8 @@ def _cluster_survivors(
         if uplift < float(min_uplift):
             continue
         if emi < abs_floor:
-            # W6 abs-MAD floor instrumentation (pure-record; no decision
-            # change): this candidate cleared the uplift gate but missed the
-            # absolute med+k*MAD noise floor - the ``marginal_uplift_floor``
-            # gate kill. Selection is byte-identical with or without the sink.
+            # W6 abs-MAD floor instrumentation (pure-record; no decision change): this candidate cleared the uplift gate but missed the absolute med+k*MAD noise floor - the
+            # ``marginal_uplift_floor`` gate kill. Selection is byte-identical with or without the sink.
             if reject_sink is not None:
                 try:
                     reject_sink(
@@ -465,9 +431,7 @@ def _enumerate_cluster_cells(X: pd.DataFrame, cleaned: dict, degrees: tuple, bas
     cand_meta: list[dict] = []
     for anchor, members in cleaned.items():
         try:
-            # capture fit-time member
-            # mean/std/signs + combiner weights so the recipe can replay without
-            # refitting on test data.
+            # capture fit-time member mean/std/signs + combiner weights so the recipe can replay without refitting on test data.
             agg, agg_stats = compute_cluster_aggregate(
                 X, members, aggregator=aggregator, return_stats=True,
             )
@@ -527,18 +491,16 @@ def _member_baselines(X: pd.DataFrame, cleaned: dict, y_arr: np.ndarray, nbins: 
             0.0,
         )
         raw_mat = np.where(finite, raw_mat, col_means[None, :])
-    # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope() (byte-for-byte the
-    # same _mi_classif_batch call on this already NaN-mean-filled matrix); inside a scope, shares
-    # per-column MI with sibling opt-in layers requesting the same (content, dtype) column.
+    # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope() (byte-for-byte the same _mi_classif_batch call on this already NaN-mean-filled
+    # matrix); inside a scope, shares per-column MI with sibling opt-in layers requesting the same (content, dtype) column.
     raw_mi_map = cached_raw_mi_baseline(touched, raw_mat, y_arr, nbins=nbins)
     return raw_mi_map
 
 
 def _clean_cluster_members(X: pd.DataFrame, cluster_members: dict) -> dict:
     """Keep, per anchor, only the numeric members present in ``X`` (sorted); clusters with fewer than two survivors are dropped."""
-    # Filter clusters down to members that are actually present and numeric
-    # in X. Sort members deterministically (lexicographic) so the recipe
-    # src_names tuple is stable across pickle / clone.
+    # Filter clusters down to members that are actually present and numeric in X. Sort members deterministically (lexicographic) so the recipe src_names tuple is
+    # stable across pickle / clone.
     cleaned: dict[str, tuple[str, ...]] = {}
     for anchor, members in cluster_members.items():
         if not members:
@@ -565,40 +527,32 @@ def generate_cluster_basis_features(
     nbins: int = 10,
     reject_sink: Optional[Callable[..., None]] = None,
 ) -> tuple[pd.DataFrame, dict]:
-    """For each cluster, compute the aggregate column then evaluate
-    ``basis_degree(preprocess(aggregate))`` for each requested degree.
+    """For each cluster, compute the aggregate column then evaluate ``basis_degree(preprocess(aggregate))`` for each requested degree.
 
-    Rank by MI uplift against the BEST individual cluster member's
-    marginal MI; apply the same two-gate (relative uplift + noise-aware
-    MAD floor) selection used by Layer 21 / 25 / 59. Returns the global
-    top-K winners across all (cluster, degree) cells.
+    Rank by MI uplift against the BEST individual cluster member's marginal MI; apply the same two-gate (relative uplift + noise-aware MAD floor) selection used by
+    Layer 21 / 25 / 59. Returns the global top-K winners across all (cluster, degree) cells.
 
     Parameters
     ----------
     X : DataFrame
         Source frame.
     y : array-like (n,)
-        Discrete (binary or low-cardinality int) target. Continuous y
-        must be binned by the caller (the MRMR wiring uses ``pd.qcut``).
+        Discrete (binary or low-cardinality int) target. Continuous y must be binned by the caller (the MRMR wiring uses ``pd.qcut``).
     cluster_members : dict[str, sequence[str]]
         ``anchor_name -> list of member column names``. Comes from either
         :func:`detect_clusters_by_correlation` (the fully-internal path)
-        or from ``MRMR.cluster_members_`` after a DCD fit (the wired
-        path).
+        or from ``MRMR.cluster_members_`` after a DCD fit (the wired path).
     basis : {'hermite', 'legendre', 'chebyshev', 'laguerre'}, default 'hermite'
-        Polynomial family. ``hermite`` is the right choice for a
-        z-scored aggregate (the standardised input matches the Hermite
-        weight). The other bases are kept for explicit caller selection.
+        Polynomial family. ``hermite`` is the right choice for a z-scored aggregate (the standardised input matches the Hermite weight). The other bases are kept for
+        explicit caller selection.
     degrees : sequence of int, default ``(2, 3)``
-        Polynomial degrees to emit per cluster. Degree 1 is the
-        aggregate itself (modulo z-scoring) and adds no signal beyond
-        what the aggregate column would already provide.
+        Polynomial degrees to emit per cluster. Degree 1 is the aggregate itself (modulo z-scoring) and adds no signal beyond what the aggregate column would already
+        provide.
     aggregator : {'mean_z', 'median_z', 'pc1'}, default 'mean_z'
         Cluster aggregation rule. See :func:`compute_cluster_aggregate`.
     top_k : int, default 3
-        Global cap on the number of winners. Per-cluster ties are
-        broken by uplift; on identical uplift, lexicographic ordering
-        on the engineered name produces a deterministic order.
+        Global cap on the number of winners. Per-cluster ties are broken by uplift; on identical uplift, lexicographic ordering on the engineered name produces a
+        deterministic order.
     min_uplift, min_abs_mi_frac, nbins
         Standard two-gate selection thresholds, mirroring Layer 21 / 59
         semantics.
@@ -668,8 +622,7 @@ def hybrid_orth_mi_cluster_basis_fe(
 
     When ``cluster_members`` is None, run the internal
     :func:`detect_clusters_by_correlation` on ``X`` (restricted to ``cols``
-    if provided); otherwise use the caller-supplied groupings (e.g. from
-    ``MRMR.cluster_members_`` after a DCD fit).
+    if provided); otherwise use the caller-supplied groupings (e.g. from ``MRMR.cluster_members_`` after a DCD fit).
 
     Returns
     -------
@@ -719,8 +672,7 @@ def hybrid_orth_mi_cluster_basis_fe(
             "baseline_mi": info["baseline_mi"],
             "engineered_mi": info["engineered_mi"],
             "uplift": info["uplift"],
-            # carry fit-time stats
-            # through to the recipe builder for refit-free replay.
+            # carry fit-time stats through to the recipe builder for refit-free replay.
             "agg_stats": info.get("agg_stats"),
             "basis_params": info.get("basis_params"),
         })
@@ -749,10 +701,8 @@ def hybrid_orth_mi_cluster_basis_fe_with_recipes(
     nbins: int = 10,
     reject_sink: Optional[Callable[..., None]] = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_cluster_basis_fe` but additionally
-    returns a list of ``EngineeredRecipe`` objects (kind
-    ``"orth_cluster_basis"``) so ``MRMR.transform`` can replay each
-    appended column without re-running cluster detection or MI scoring.
+    """Same as :func:`hybrid_orth_mi_cluster_basis_fe` but additionally returns a list of ``EngineeredRecipe`` objects (kind ``"orth_cluster_basis"``) so
+    ``MRMR.transform`` can replay each appended column without re-running cluster detection or MI scoring.
 
     Returns
     -------
@@ -803,13 +753,10 @@ def hybrid_orth_mi_cluster_basis_fe_with_recipes(
     return X_aug, scores, recipes
 
 def _apply_orth_cluster_basis(recipe, X) -> np.ndarray:
-    """Replay a cluster-basis column. Lazy-imported by the recipes
-    dispatcher to keep the recipes module under the LOC budget.
+    """Replay a cluster-basis column. Lazy-imported by the recipes dispatcher to keep the recipes module under the LOC budget.
 
-    Stateless given ``(members, basis, degree, aggregator)``; no y
-    reference. The aggregate is recomputed from the SAME members and
-    the same aggregator so train/test orientation parity holds row-by-
-    row.
+    Stateless given ``(members, basis, degree, aggregator)``; no y reference. The aggregate is recomputed from the SAME members and the same aggregator so
+    train/test orientation parity holds row-by-row.
     """
     from mlframe.feature_selection.filters.engineered_recipes.shared import extract_column as _extract_column
     if len(recipe.src_names) < 2:
@@ -822,25 +769,19 @@ def _apply_orth_cluster_basis(recipe, X) -> np.ndarray:
     aggregator = str(recipe.extra["aggregator"])
     if aggregator not in _VALID_AGGREGATORS:
         raise ValueError(f"orth_cluster_basis recipe '{recipe.name}' references unknown " f"aggregator {aggregator!r}; expected one of {_VALID_AGGREGATORS}.")
-    # Reconstruct a minimal frame with only the cluster members so the
-    # aggregate helper can z-score each column independently. We pull each
-    # member via the recipe-aware ``_extract_column`` helper to support
-    # pandas / polars / structured arrays uniformly.
+    # Reconstruct a minimal frame with only the cluster members so the aggregate helper can z-score each column independently. We pull each member via the
+    # recipe-aware ``_extract_column`` helper to support pandas / polars / structured arrays uniformly.
     member_cols = {}
     for m in recipe.src_names:
         member_cols[str(m)] = np.asarray(
             # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
             _extract_column(X, str(m)), dtype=np.float64,
         )
-    # Build a DataFrame-like dict with stable column order matching
-    # recipe.src_names for byte-exact reproducibility.
+    # Build a DataFrame-like dict with stable column order matching recipe.src_names for byte-exact reproducibility.
     frame = pd.DataFrame(member_cols, copy=False)
-    # replay with the STORED fit-time
-    # aggregate stats + basis preprocess params so the aggregate z-score / PC1
-    # loading and the basis preprocess are APPLIED, not refit on the (possibly
-    # drifted) test distribution -> a given input row maps to the same value as
-    # at fit. Legacy recipes without these keys fall back to the refit path with
-    # a one-time warning (mirroring the Path-A quantile-edges fallback).
+    # replay with the STORED fit-time aggregate stats + basis preprocess params so the aggregate z-score / PC1 loading and the basis preprocess are APPLIED, not refit
+    # on the (possibly drifted) test distribution -> a given input row maps to the same value as at fit. Legacy recipes without these keys fall back to the refit path
+    # with a one-time warning (mirroring the Path-A quantile-edges fallback).
     agg_stats = recipe.extra.get("agg_stats")
     basis_params = recipe.extra.get("basis_params")
     if agg_stats is None or basis_params is None:

@@ -1,11 +1,10 @@
 """Cross-sectional-neighbor FE (``feature_engineering.cross_sectional_neighbors``), applied at the
 same pre-encoding point as ``_categorical_composite_fe.py``/``_entity_time_composite_fe.py``.
 
-Unlike those two, this trick's key ("snapshot") is a COLUMN already present in the frame (e.g.
-``time_id``), not a side-array threaded from the FeaturesAndTargetsExtractor -- so it's purely
-column-declaration-driven (mirrors ``tfidf_columns``) and needs no group_ids/timestamps plumbing.
-No fit-time state either: it's a pure function of (snapshot_col, feature_cols) present in the
-frame, so predict-time replay just re-runs the same computation, config persisted onto metadata.
+Unlike those two, this trick's key ("snapshot") is a COLUMN already present in the frame (e.g. ``time_id``), not a side-array threaded from the
+FeaturesAndTargetsExtractor -- so it's purely column-declaration-driven (mirrors ``tfidf_columns``) and needs no group_ids/timestamps plumbing. No fit-time
+state either: it's a pure function of (snapshot_col, feature_cols) present in the frame, so predict-time replay just re-runs the same computation, config
+persisted onto metadata.
 """
 from __future__ import annotations
 
@@ -41,9 +40,8 @@ def apply_cross_sectional_composite_fe(
 ) -> tuple:
     """Generate cross-sectional-neighbor columns on train/val/test, opt-in per ``config``.
 
-    No-op when ``config.cross_sectional_neighbors_snapshot_col`` is unset or when it or any declared
-    ``cross_sectional_neighbors_feature_cols`` is missing from a split's schema. A split with fewer than ``k+1``
-    distinct snapshots uses a reduced k; one with a single snapshot gets NaN neighbor aggregates.
+    No-op when ``config.cross_sectional_neighbors_snapshot_col`` is unset or when it or any declared ``cross_sectional_neighbors_feature_cols`` is missing from a
+    split's schema. A split with fewer than ``k+1`` distinct snapshots uses a reduced k; one with a single snapshot gets NaN neighbor aggregates.
     """
     snapshot_col = getattr(config, "cross_sectional_neighbors_snapshot_col", None)
     feature_cols = list(getattr(config, "cross_sectional_neighbors_feature_cols", None) or [])
@@ -55,9 +53,8 @@ def apply_cross_sectional_composite_fe(
     agg_stats = getattr(config, "cross_sectional_neighbors_agg_stats", None)
     agg_stats = ("mean", "std") if agg_stats is None or len(agg_stats) == 0 else tuple(agg_stats)
 
-    # effective_k is derived from TRAIN alone and shared across all splits (a per-split k would silently
-    # give val/test a different neighbor radius than what the model was fit on) -- a split with too few
-    # of its own snapshots to support it degrades further, with an explicit WARN, rather than silently.
+    # effective_k is derived from TRAIN alone and shared across all splits (a per-split k would silently give val/test a different neighbor radius than what the model
+    # was fit on) -- a split with too few of its own snapshots to support it degrades further, with an explicit WARN, rather than silently.
     pd_train = _to_pandas(train_df)
     if pd_train is None or not (snapshot_col in pd_train.columns and all(c in pd_train.columns for c in feature_cols)):
         # Upstream steps can prune the snapshot key or feature columns from every split before this one; then there is

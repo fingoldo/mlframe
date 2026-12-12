@@ -1,9 +1,8 @@
 """`data_signature` must key on the DATA, never on how the installed pandas / polars / numpy represent it.
 
-Moving to pandas 3 changed seven pinned discovery-cache keys with no mlframe change: default strings became `str`
-(was `object`), `date_range` / `to_timedelta` inferred `us` / `s` resolutions (was `ns`), and the key folded in
-`str(dtype)`, `hash_pandas_object` and raw buffer bytes, all of which followed. Every entry written under pandas 2
-became unreachable. These tests pin the representation-independence directly.
+Moving to pandas 3 changed seven pinned discovery-cache keys with no mlframe change: default strings became `str` (was `object`), `date_range` / `to_timedelta`
+inferred `us` / `s` resolutions (was `ns`), and the key folded in `str(dtype)`, `hash_pandas_object` and raw buffer bytes, all of which followed. Every entry
+written under pandas 2 became unreachable. These tests pin the representation-independence directly.
 """
 
 from __future__ import annotations
@@ -98,9 +97,8 @@ class TestDatetimeResolutionDoesNotMoveTheKey:
 
 
 class TestNumericRepresentationRule:
-    """Documented rule: ints key by value whatever their width / signedness / nullability (the platform default int
-    width differs between numpy builds); nullable dtypes key like their numpy twins; float widths stay distinct because
-    float32 holds different values; a null is a null whether stored as NaN or NA."""
+    """Documented rule: ints key by value whatever their width / signedness / nullability (the platform default int width differs between numpy builds); nullable
+    dtypes key like their numpy twins; float widths stay distinct because float32 holds different values; a null is a null whether stored as NaN or NA."""
 
     def test_int_width_does_not_move_the_key(self):
         """int32 and int64 storage of the same integers give the same key."""

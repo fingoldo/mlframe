@@ -1,19 +1,15 @@
 """biz_value + unit tests for Sliced Inverse Regression (SIR) (mrmr_audit_2026-07-20
 fe_expansion.md "Sliced Inverse Regression (SIR) oblique-direction projection feature").
 
-Validates ``sir_direction_features`` (``_sliced_inverse_regression_fe``): recovers the LINEAR
-COMBINATION direction along which y varies most, catching an oblique (rotated) threshold spread
-thinly across correlated columns that no per-column marginal MI or product-of-bases family reaches.
+Validates ``sir_direction_features`` (``_sliced_inverse_regression_fe``): recovers the LINEAR COMBINATION direction along which y varies most, catching an
+oblique (rotated) threshold spread thinly across correlated columns that no per-column marginal MI or product-of-bases family reaches.
 
 Contracts pinned
 -----------------
-* ``TestShapeAndDeterminism``: output shape is (n, n_directions); byte-identical across repeated
-  calls on the same data (no hidden randomness).
-* ``TestBizValueObliqueThreshold`` (biz_value): on y = 1{0.6*x1+0.5*x2+0.4*x3+0.3*x4+0.4*x5 > c},
-  the top SIR direction correlates strongly with the true oblique combination w.x, while every
-  individual column's marginal correlation with y is weak.
-* Degenerate inputs (n<2, single slice / constant y, singular Sigma, non-finite input) return an
-  (n, 0) array, never raise.
+* ``TestShapeAndDeterminism``: output shape is (n, n_directions); byte-identical across repeated calls on the same data (no hidden randomness).
+* ``TestBizValueObliqueThreshold`` (biz_value): on y = 1{0.6*x1+0.5*x2+0.4*x3+0.3*x4+0.4*x5 > c}, the top SIR direction correlates strongly with the true
+  oblique combination w.x, while every individual column's marginal correlation with y is weak.
+* Degenerate inputs (n<2, single slice / constant y, singular Sigma, non-finite input) return an (n, 0) array, never raise.
 """
 
 from __future__ import annotations
@@ -53,9 +49,8 @@ class TestBizValueObliqueThreshold:
         while every individual column's marginal |corr| with y is comparatively weak."""
         rng = np.random.default_rng(0)
         n = 8000
-        # Independent columns, per the audit's own scenario: y depends on an OBLIQUE combination
-        # spread thinly across 5 columns, none individually dominant -- exactly where no single
-        # column's marginal correlation clears a useful floor but the combined direction does.
+        # Independent columns, per the audit's own scenario: y depends on an OBLIQUE combination spread thinly across 5 columns, none individually dominant -- exactly
+        # where no single column's marginal correlation clears a useful floor but the combined direction does.
         w = np.array([0.6, 0.5, 0.4, 0.3, 0.4])
         X = rng.standard_normal((n, 5))
         combo = X @ w

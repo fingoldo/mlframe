@@ -1,10 +1,8 @@
 """Regression tests for fast_concordance_index under ties in y_pred.
 
-Pre-fix, fast_concordance_index returned (Kendall tau-b + 1) / 2, an identity that only holds
-when y_pred has NO ties. With ties (routine for tree-ensemble risk scores with repeated leaf
-outputs), that formula is measurably wrong because tau-b's denominator is the geometric mean of
-pairs-not-tied-in-y_true and pairs-not-tied-in-y_pred, while the true (Harrell) C-index
-denominator is pairs-not-tied-in-y_true alone.
+Pre-fix, fast_concordance_index returned (Kendall tau-b + 1) / 2, an identity that only holds when y_pred has NO ties. With ties (routine for tree-ensemble risk
+scores with repeated leaf outputs), that formula is measurably wrong because tau-b's denominator is the geometric mean of pairs-not-tied-in-y_true and
+pairs-not-tied-in-y_pred, while the true (Harrell) C-index denominator is pairs-not-tied-in-y_true alone.
 """
 
 from __future__ import annotations

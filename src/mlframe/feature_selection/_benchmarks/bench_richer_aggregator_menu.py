@@ -1,16 +1,11 @@
 """Benchmark: does the post-hoc cluster_aggregate richer menu beat mean_z-only?
-(audit cluster-aggregate-8 / integration-defaults-12). The default menu is
-('mean_z',). On a HETEROSCEDASTIC cluster (members with very different noise
-levels) an inverse-variance / PCA combiner should denoise better than a flat
-mean. NOTE the post-hoc path only runs when dcd_enable=False (with DCD on,
-dcd_swap_method='auto' already runs the 7-method bake-off), so we test that
-regime. Measures OOS downstream AUC: mean_z-only vs the curated menu.
+(audit cluster-aggregate-8 / integration-defaults-12). The default menu is ('mean_z',). On a HETEROSCEDASTIC cluster (members with very different noise levels)
+an inverse-variance / PCA combiner should denoise better than a flat mean. NOTE the post-hoc path only runs when dcd_enable=False (with DCD on,
+dcd_swap_method='auto' already runs the 7-method bake-off), so we test that regime. Measures OOS downstream AUC: mean_z-only vs the curated menu.
 
 RESULT (2026-06-03): NO ACTIONABLE WIN -> keep the ('mean_z',) default. On
-heteroscedastic clusters the bake-off picks a different combiner (factor_score /
-mean_inv_var) in 2/6 seeds, but mean OOS AUC is identical to mean_z-only
-(+0.0000). The post-hoc path is also off by default (DCD on -> dcd_swap_method=
-'auto' already runs the 7-method per-cluster bake-off during screening).
+heteroscedastic clusters the bake-off picks a different combiner (factor_score / mean_inv_var) in 2/6 seeds, but mean OOS AUC is identical to mean_z-only
+(+0.0000). The post-hoc path is also off by default (DCD on -> dcd_swap_method= 'auto' already runs the 7-method per-cluster bake-off during screening).
 """
 from __future__ import annotations
 
@@ -24,8 +19,7 @@ def _hetero_frame(n, seed):
     rng = np.random.default_rng(seed)
     latent = rng.standard_normal(n)
     strong = rng.standard_normal(n)
-    # Heteroscedastic reflections: a couple clean, several very noisy. mean_z
-    # over-weights the noisy ones; inv-var / PC1 should downweight them.
+    # Heteroscedastic reflections: a couple clean, several very noisy. mean_z over-weights the noisy ones; inv-var / PC1 should downweight them.
     sigmas = [0.2, 0.3, 1.3, 1.6, 1.9]
     refl = {f"refl{i}": latent + s * rng.standard_normal(n) for i, s in enumerate(sigmas)}
     X = pd.DataFrame({"strong": strong, **refl, "noise_a": rng.standard_normal(n), "noise_b": rng.standard_normal(n)})

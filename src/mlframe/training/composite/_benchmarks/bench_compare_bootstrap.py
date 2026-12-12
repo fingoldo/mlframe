@@ -23,10 +23,9 @@ def _old_monolithic(diff, n_boot, alpha, rng):
     lo = float(np.quantile(boot_means, alpha / 2.0))
     hi = float(np.quantile(boot_means, 1.0 - alpha / 2.0))
     obs = float(diff.mean())
-    # Davison-Hinkley add-one smoothing, matching production's `_paired_bootstrap_ci`. The raw fraction
-    # `count / n_boot` was left here after production adopted `(count + 1) / (n_boot + 1)`, so the identity
-    # print below reported False for EVERY input -- the two can only agree when count == n_boot -- and a
-    # reader had no way to tell a real divergence from the known convention change.
+    # Davison-Hinkley add-one smoothing, matching production's `_paired_bootstrap_ci`. The raw fraction `count / n_boot` was left here after production adopted
+    # `(count + 1) / (n_boot + 1)`, so the identity print below reported False for EVERY input -- the two can only agree when count == n_boot -- and a reader had no
+    # way to tell a real divergence from the known convention change.
     n_tail = int(np.sum(boot_means <= 0.0)) if obs >= 0 else int(np.sum(boot_means >= 0.0))
     tail = (n_tail + 1) / (n_boot + 1)
     return lo, hi, min(1.0, 2.0 * tail)
@@ -54,9 +53,8 @@ def main():
     alpha = 0.05
     print("=== CPX26 paired-bootstrap chunk bench ===")
 
-    # RAM demonstration: peak-temp bytes (theoretical full shape too large to
-    # actually allocate the OLD path on most boxes, so measure at a shape that
-    # still fits, then report the analytic n_boot*n*8*2 for the prod shape).
+    # RAM demonstration: peak-temp bytes (theoretical full shape too large to actually allocate the OLD path on most boxes, so measure at a shape that still fits,
+    # then report the analytic n_boot*n*8*2 for the prod shape).
     for n, n_boot in [(100_000, 1000), (1_000_000, 200)]:
         rng_d = np.random.default_rng(7)
         diff = rng_d.standard_normal(n) * 0.1 + 0.01

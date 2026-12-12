@@ -1,16 +1,13 @@
 """CPU FE-batcher path: score a resident (n, K) candidate matrix by edge-binned plug-in MI.
 
-The CPU half of the two separate, independently-optimised FE-scoring backends (the GPU half is
-``_fe_gpu_batch``). It is deliberately simple: the host has ONE compute unit and large RAM, so there is
-no device loop and no VRAM packer - cores are exploited by the njit ``parallel=True`` prange INSIDE the
-MI kernel (``_fe_edge_mi.plugin_mi_classif_batch_edge_njit``), and the only budgeting needed is an
-optional column-chunk so a very wide candidate matrix does not spike the transient MI working set beyond
-the host RAM envelope (``feature_engineering._fe_effective_buffer_budget_bytes``).
+The CPU half of the two separate, independently-optimised FE-scoring backends (the GPU half is ``_fe_gpu_batch``). It is deliberately simple: the host has ONE
+compute unit and large RAM, so there is no device loop and no VRAM packer - cores are exploited by the njit ``parallel=True`` prange INSIDE the MI kernel
+(``_fe_edge_mi.plugin_mi_classif_batch_edge_njit``), and the only budgeting needed is an optional column-chunk so a very wide candidate matrix does not spike
+the transient MI working set beyond the host RAM envelope (``feature_engineering._fe_effective_buffer_budget_bytes``).
 
-It uses the SAME percentile-edge binning + plain plug-in MI as the GPU resident path, so the two backends
-score every column identically (``test_fe_batch_parity``). Partial-NaN columns are masked to their finite
-subset per column, matching ``_orth_mi_backends._mi_classif_batch`` semantics; an all-NaN or single-bin
-column returns 0.0.
+It uses the SAME percentile-edge binning + plain plug-in MI as the GPU resident path, so the two backends score every column identically
+(``test_fe_batch_parity``). Partial-NaN columns are masked to their finite subset per column, matching ``_orth_mi_backends._mi_classif_batch`` semantics; an
+all-NaN or single-bin column returns 0.0.
 
 
 Backends and memory (2026-11-16): the device half is ``_fe_gpu_batch`` and the host-or-device choice is the ``fe_batch_backend_choice`` entry of ``_fe_batch_dispatch_ktc``. The host scorer works on a column block of at most ``_cpu_col_chunk`` columns (the RAM-budget chunk), so the transient binning scratch is bounded by the chunk and not by the width of the candidate matrix.
@@ -33,8 +30,7 @@ logger = logging.getLogger(__name__)
 def _available_ram_bytes() -> int:
     """Host available RAM in bytes, or -1 when psutil is absent (callers here treat -1 as 'no cap').
 
-    The probe is shared (``mlframe.system``); only the sentinel is local, because this module's
-    callers branch on -1 while the shap-proxy twin branches on None.
+    The probe is shared (``mlframe.system``); only the sentinel is local, because this module's callers branch on -1 while the shap-proxy twin branches on None.
     """
     from mlframe.system import available_ram_bytes
 
@@ -43,10 +39,9 @@ def _available_ram_bytes() -> int:
 
 
 def _cpu_col_chunk(n: int, n_cols: int, *, n_workers: int = 1) -> int:
-    """How many candidate columns to score in ONE prange call so the transient MI working set stays inside
-    the host RAM budget. The resident matrix is already in RAM; this only bounds the per-call scratch
-    (per-thread code buffer + histograms ~ a small multiple of n*8). Returns ``n_cols`` (no chunk) when no
-    budget is resolvable - the common case, since the working set is tiny relative to RAM."""
+    """How many candidate columns to score in ONE prange call so the transient MI working set stays inside the host RAM budget. The resident matrix is already in RAM;
+    this only bounds the per-call scratch (per-thread code buffer + histograms ~ a small multiple of n*8). Returns ``n_cols`` (no chunk) when no budget is
+    resolvable - the common case, since the working set is tiny relative to RAM."""
     from .feature_engineering import _fe_effective_buffer_budget_bytes
 
     budget = _fe_effective_buffer_budget_bytes(_available_ram_bytes(), n_workers=n_workers)
@@ -71,13 +66,11 @@ def cpu_fe_batch_mi(
 ) -> np.ndarray:
     """Edge-binned plain plug-in MI of every column of ``X_cands`` (n, K) against discrete ``y_codes`` (n,).
 
-    Identical math to the GPU resident edge MI -> the two FE-batcher backends select the same forms. Cores
-    are used by the prange inside the kernel; ``max_cols_per_chunk`` (default: RAM-budget-resolved) caps the
-    transient scratch for very wide matrices. Returns a host (K,) double precision MI array.
+    Identical math to the GPU resident edge MI -> the two FE-batcher backends select the same forms. Cores are used by the prange inside the kernel;
+    ``max_cols_per_chunk`` (default: RAM-budget-resolved) caps the transient scratch for very wide matrices. Returns a host (K,) double precision MI array.
     """
-    # bench-attempt-rejected (2026-07-04): a "branch the f64 copy on dtype/flags" idea is redundant -
-    # np.ascontiguousarray(X, float64) already returns the input UNCHANGED (same object, no copy) when it is
-    # already f64 + C-contiguous; it only copies for a cast or a non-contiguous layout. See
+    # bench-attempt-rejected (2026-07-04): a "branch the f64 copy on dtype/flags" idea is redundant - np.ascontiguousarray(X, float64) already returns the input
+    # UNCHANGED (same object, no copy) when it is already f64 + C-contiguous; it only copies for a cast or a non-contiguous layout. See
     # _benchmarks/bench_fe_cpu_batch_copy_avoid.py.
     X = np.ascontiguousarray(X_cands, dtype=_crit_np_dtype())
     if X.ndim == 1:

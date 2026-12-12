@@ -1,13 +1,9 @@
 """Layer 95 PART A: PERIODIC / MODULAR decomposition FE.
 
-Extends Layer 90 (``_numeric_decompose_fe``: rounding + digit extraction) with
-the missing ``x mod period`` transform for CYCLIC signals - hour-of-day,
-day-of-week, day-of-month, calendar / sensor cycles. Layer 32 (Fourier)
-captures the *spectrum* of a column; this layer captures periodicity that lives
-in the RESIDUE: a target that is a function of ``x mod 24`` (e.g. "load peaks
-every day at the same hour") is invisible to any monotone transform of raw
-``x`` (the magnitude keeps growing while the signal repeats) and is only
-partially captured by a finite Fourier truncation.
+Extends Layer 90 (``_numeric_decompose_fe``: rounding + digit extraction) with the missing ``x mod period`` transform for CYCLIC signals - hour-of-day,
+day-of-week, day-of-month, calendar / sensor cycles. Layer 32 (Fourier) captures the *spectrum* of a column; this layer captures periodicity that lives in the
+RESIDUE: a target that is a function of ``x mod 24`` (e.g. "load peaks every day at the same hour") is invisible to any monotone transform of raw ``x`` (the
+magnitude keeps growing while the signal repeats) and is only partially captured by a finite Fourier truncation.
 
 Three transforms per ``(col, period)``:
 
@@ -16,29 +12,21 @@ Three transforms per ``(col, period)``:
 * ``modsin``  - ``sin(2*pi*(x mod period)/period)`` - phase, sine component.
 * ``modcos``  - ``cos(2*pi*(x mod period)/period)`` - phase, cosine component.
 
-The sin/cos pair gives CYCLIC CONTINUITY: the raw residue has a discontinuity
-at the period boundary (``period - eps`` and ``0`` are maximally far apart in
-value but adjacent in phase), which a linear / smooth model mis-reads as a huge
-jump. The sin/cos encoding maps the residue onto the unit circle so phase 0 and
-phase ``period - eps`` are neighbours - a smoothly-cyclic target (one whose
-mean varies sinusoidally with phase) is then a LINEAR function of the (sin, cos)
+The sin/cos pair gives CYCLIC CONTINUITY: the raw residue has a discontinuity at the period boundary (``period - eps`` and ``0`` are maximally far apart in
+value but adjacent in phase), which a linear / smooth model mis-reads as a huge jump. The sin/cos encoding maps the residue onto the unit circle so phase 0 and
+phase ``period - eps`` are neighbours - a smoothly-cyclic target (one whose mean varies sinusoidally with phase) is then a LINEAR function of the (sin, cos)
 pair, which raw ``mod`` cannot represent.
 
 The IT enhancement (auto-period detection + gate)
 --------------------------------------------------
-``hybrid_modular_fe`` reuses Layer 90's Layer-62 bootstrap-stable MI gate
-verbatim (``score_decompose_by_bootstrap_mi``). Candidate columns whose MI lower
-confidence bound does not clear the raw column's noise band are dropped, so a
-non-periodic column (or a wrong period) emits nothing. ``generate_modular_features``
-tries a ladder of common periods; the gate keeps only those with a genuine MI
-uplift - this IS the auto-period detection (the correct period's residue
-carries the signal; wrong periods scramble it into noise and fall below the
-gate).
+``hybrid_modular_fe`` reuses Layer 90's Layer-62 bootstrap-stable MI gate verbatim (``score_decompose_by_bootstrap_mi``). Candidate columns whose MI lower
+confidence bound does not clear the raw column's noise band are dropped, so a non-periodic column (or a wrong period) emits nothing.
+``generate_modular_features`` tries a ladder of common periods; the gate keeps only those with a genuine MI uplift - this IS the auto-period detection (the
+correct period's residue carries the signal; wrong periods scramble it into noise and fall below the gate).
 
 Recipe replay
 -------------
-One recipe kind ``modular`` with ``extra = {period: float, op: str}`` where
-``op in {"mod", "sin", "cos"}``. Replay is pure arithmetic on the single source
+One recipe kind ``modular`` with ``extra = {period: float, op: str}`` where ``op in {"mod", "sin", "cos"}``. Replay is pure arithmetic on the single source
 column - no y reference, leakage-free by construction, train/test exact.
 
 Wired into ``MRMR.fit`` by default; disable with ``fe_modular_enable=False``.
@@ -78,12 +66,9 @@ except ImportError:  # pragma: no cover - numba is a hard dep in practice
 # op codes for the fused kernel: 0=mod, 1=sin, 2=cos
 @njit(cache=True, nogil=True, parallel=True)
 def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
-    """Fused single-pass modular transform: residue ``x mod p`` (op 0), or
-    ``sin``/``cos`` of its phase (ops 1/2), with NaN/inf -> 0. Replaces the
-    numpy mod -> phase -> sin/cos -> nan_to_num multi-pass (~2.65x). ``r =
-    v - p*floor(v/p)`` reproduces ``np.mod(v, p)`` for ``p > 0`` (residue in
-    ``[0, p)``); matches the numpy form to <1e-9 (mod) / <1e-6 (trig), well
-    within the MI-binning + model-fit tolerance the values feed into."""
+    """Fused single-pass modular transform: residue ``x mod p`` (op 0), or ``sin``/``cos`` of its phase (ops 1/2), with NaN/inf -> 0. Replaces the numpy mod -> phase
+    -> sin/cos -> nan_to_num multi-pass (~2.65x). ``r = v - p*floor(v/p)`` reproduces ``np.mod(v, p)`` for ``p > 0`` (residue in ``[0, p)``); matches the numpy form
+    to <1e-9 (mod) / <1e-6 (trig), well within the MI-binning + model-fit tolerance the values feed into."""
     n = arr.size
     out = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     k = 2.0 * math.pi / p
@@ -107,10 +92,9 @@ def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
 def _modular_all_ops_njit(arr: np.ndarray, p: float):
     """Fused single-pass kernel emitting all three modular ops (mod / sin / cos) for one ``(col, period)``.
 
-    The residue ``r = v - p*floor(v/p)`` and the phase ``k*r`` are computed ONCE per element and reused for all three
-    outputs, instead of three separate passes (one per :func:`apply_modular` call) that each recompute the residue and
-    re-walk the array. Bit-identical to three back-to-back ``_modular_njit`` calls (same residue formula, same NaN/inf
-    -> 0 scrub, same ``sin``/``cos`` of the same phase). Returns ``(mod, sin, cos)`` double arrays."""
+    The residue ``r = v - p*floor(v/p)`` and the phase ``k*r`` are computed ONCE per element and reused for all three outputs, instead of three separate passes (one
+    per :func:`apply_modular` call) that each recompute the residue and re-walk the array. Bit-identical to three back-to-back ``_modular_njit`` calls (same residue
+    formula, same NaN/inf -> 0 scrub, same ``sin``/``cos`` of the same phase). Returns ``(mod, sin, cos)`` double arrays."""
     n = arr.size
     out_mod = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     out_sin = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
@@ -150,15 +134,13 @@ __all__ = [
 MODULAR_PREFIX = "mod"
 DEFAULT_PERIODS = (7, 12, 24, 30, 365)
 
-# op token -> name fragment. ``mod`` -> ``mod``, ``sin`` -> ``modsin``,
-# ``cos`` -> ``modcos`` (per the design spec).
+# op token -> name fragment. ``mod`` -> ``mod``, ``sin`` -> ``modsin``, ``cos`` -> ``modcos`` (per the design spec).
 _OP_FRAGMENT = {"mod": "mod", "sin": "modsin", "cos": "modcos", "parity": "par"}
 _VALID_OPS = ("mod", "sin", "cos", "parity")
 
 
 def _fmt_period(period: float) -> str:
-    """Stable, name-safe token for a period (``24`` -> ``"24"``, ``0.5`` ->
-    ``"0p5"``)."""
+    """Stable, name-safe token for a period (``24`` -> ``"24"``, ``0.5`` -> ``"0p5"``)."""
     p = float(period)
     if p == int(p):
         return str(int(p))
@@ -168,10 +150,8 @@ def _fmt_period(period: float) -> str:
 def engineered_name_modular(col: str, period: float, op: str) -> str:
     """Canonical engineered column name for a modular feature.
 
-    Uses the Layer-90 ``{src}__{suffix}`` convention so the L62 bootstrap-MI
-    scorer (which maps a column back to its source via the ``__`` prefix) wires
-    in unchanged. ``op='mod'`` -> ``"{col}__mod_{period}"``; ``op='sin'`` ->
-    ``"{col}__modsin_{period}"``; ``op='cos'`` -> ``"{col}__modcos_{period}"``.
+    Uses the Layer-90 ``{src}__{suffix}`` convention so the L62 bootstrap-MI scorer (which maps a column back to its source via the ``__`` prefix) wires in
+    unchanged. ``op='mod'`` -> ``"{col}__mod_{period}"``; ``op='sin'`` -> ``"{col}__modsin_{period}"``; ``op='cos'`` -> ``"{col}__modcos_{period}"``.
     """
     if op not in _OP_FRAGMENT:
         raise ValueError(f"modular op must be one of {_VALID_OPS}; got {op!r}")
@@ -181,14 +161,12 @@ def engineered_name_modular(col: str, period: float, op: str) -> str:
 def apply_modular(x: np.ndarray, period: float, op: str) -> np.ndarray:
     """Replay one modular transform on a numeric column.
 
-    * ``op='mod'`` -> ``x mod period`` (numpy ``np.mod`` follows the divisor's
-      sign so the residue is always in ``[0, period)`` for ``period > 0``).
+    * ``op='mod'`` -> ``x mod period`` (numpy ``np.mod`` follows the divisor's sign so the residue is always in ``[0, period)`` for ``period > 0``).
     * ``op='sin'`` -> ``sin(2*pi*(x mod period)/period)``.
     * ``op='cos'`` -> ``cos(2*pi*(x mod period)/period)``.
 
     Output at the fit's float dtype (``_crit_np_dtype``), the width the fit generated the column at. NaN / inf rows scrub to 0 (matching the rest of the FE
-    pipeline's ``nan_to_num`` policy) so downstream MI binning / model fit never
-    sees NaN.
+    pipeline's ``nan_to_num`` policy) so downstream MI binning / model fit never sees NaN.
     """
     p = float(period)
     if p <= 0.0:
@@ -235,15 +213,13 @@ def generate_modular_features(
     periods: Sequence[float] = DEFAULT_PERIODS,
     dtype: "DTypeLike | None" = None,
 ) -> pd.DataFrame:
-    """For each ``(num_col, period)`` emit the residue ``mod`` plus its ``sin``
-    / ``cos`` phase encoding.
+    """For each ``(num_col, period)`` emit the residue ``mod`` plus its ``sin`` / ``cos`` phase encoding.
 
     ``dtype`` is the storage width of the engineered columns; ``None`` takes the fit's float dtype (``_crit_np_dtype``), which recipe
     replay (:func:`apply_modular`) also returns, so fit and transform columns agree. The residue itself is computed at full precision.
 
-    Returns a DataFrame (same row index as ``X``) of the engineered columns
-    only; column names follow :func:`engineered_name_modular`. Pure function of
-    ``X`` - no y reference, so the generator is leakage-free.
+    Returns a DataFrame (same row index as ``X``) of the engineered columns only; column names follow :func:`engineered_name_modular`. Pure function of ``X`` - no y
+    reference, so the generator is leakage-free.
     """
     cols = _numeric_cols(X, num_cols)
     periods = tuple(float(p) for p in periods if float(p) > 0.0)
@@ -315,9 +291,8 @@ def modular_candidate_block(X: pd.DataFrame, num_cols: Sequence[str], periods: S
 
 
 def _parse_modular_name(name: str):
-    """``"{src}__modsin_24"`` -> ('sin', src, 24.0). Returns None on a name that
-    does not match the modular convention. The op fragment must be matched
-    longest-first so ``modsin`` / ``modcos`` win over the bare ``mod`` prefix."""
+    """``"{src}__modsin_24"`` -> ('sin', src, 24.0). Returns None on a name that does not match the modular convention. The op fragment must be matched longest-first
+    so ``modsin`` / ``modcos`` win over the bare ``mod`` prefix."""
     if "__" not in name:
         return None
     src, suffix = name.rsplit("__", 1)
@@ -365,21 +340,16 @@ def hybrid_modular_fe(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Modular-decomposition FE pipeline with a bootstrap-stable MI gate.
 
-    1. Generate the ``mod`` / ``sin`` / ``cos`` candidate columns for every
-       ``(col, period)``.
+    1. Generate the ``mod`` / ``sin`` / ``cos`` candidate columns for every ``(col, period)``.
     2. Score every candidate by Layer 62 bootstrap-stable MI uplift (lower CB).
-    3. Keep candidates whose ``uplift_mean >= min_uplift_lcb`` AND whose
-       ``engineered_mi_lcb`` clears a MAD noise floor anchored on the RAW
-       baseline MI distribution. Take the top-K survivors by ``engineered_mi_lcb``.
+    3. Keep candidates whose ``uplift_mean >= min_uplift_lcb`` AND whose ``engineered_mi_lcb`` clears a MAD noise floor anchored on the RAW baseline MI
+       distribution. Take the top-K survivors by ``engineered_mi_lcb``.
 
-    This IS the auto-period detection: the correct period's residue carries the
-    signal and survives the gate; wrong periods scramble it into noise and fall
-    below the floor. A non-periodic column emits nothing.
+    This IS the auto-period detection: the correct period's residue carries the signal and survives the gate; wrong periods scramble it into noise and fall below
+    the floor. A non-periodic column emits nothing.
 
-    Returns ``(X_augmented, scores)`` - the gate logic mirrors Layer 90's
-    ``hybrid_numeric_decompose_fe`` (uplift_mean relevance + absolute
-    engineered_mi_lcb stability, which sidesteps the degenerate uplift-ratio
-    variance when the raw source MI sits near zero).
+    Returns ``(X_augmented, scores)`` - the gate logic mirrors Layer 90's ``hybrid_numeric_decompose_fe`` (uplift_mean relevance + absolute engineered_mi_lcb
+    stability, which sidesteps the degenerate uplift-ratio variance when the raw source MI sits near zero).
     """
     src_cols = _numeric_cols(X, cols)
     n_periods = len([p for p in periods if float(p) > 0.0])
@@ -432,10 +402,8 @@ def hybrid_modular_fe(
     if scores.empty:
         return X, scores
 
-    # MAD noise floor anchored on the RAW BASELINE MI distribution (the genuine
-    # null reference), mirroring Layer 90. Anchoring on the engineered-candidate
-    # distribution would be bimodal when several periods/ops of the same column
-    # recover the signal, inflating the floor and rejecting genuine survivors.
+    # MAD noise floor anchored on the RAW BASELINE MI distribution (the genuine null reference), mirroring Layer 90. Anchoring on the engineered-candidate
+    # distribution would be bimodal when several periods/ops of the same column recover the signal, inflating the floor and rejecting genuine survivors.
     base_lcb = np.unique(scores["baseline_mi_lcb"].to_numpy())
     if base_lcb.size >= 4:
         med = float(np.median(base_lcb))
@@ -569,7 +537,8 @@ class _LazyCandidate:
 def _collect_family_codes(X, src_cols, chunk, periods, nbins, keep_codes=True):
     """The family-gate codes of every modular candidate, chunk by chunk of source columns: ``(codes buffer, filled rows, nx parts, names, sources, source_of)``.
 
-    ``keep_codes=False`` returns no buffer (``None``) and the number of candidates of each chunk in ``filled``'s place as a list: the codes are regenerated by :class:`_ModularChunks` when needed."""
+    ``keep_codes=False`` returns no buffer (``None``) and the number of candidates of each chunk in ``filled``'s place as a list: the codes are regenerated by :class:`_ModularChunks` when needed.
+    """
 
     nxs: list = []
     names: list = []
@@ -774,10 +743,8 @@ def hybrid_modular_fe_with_recipes(
     nbins: int = 10,
     min_uplift_lcb: float = 1.0,
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]:
-    """Same as :func:`hybrid_modular_fe` but additionally returns a list of
-    recipes - one per appended column - so ``MRMR.transform`` can recompute
-    each modular feature on test data without re-running the bootstrap MI gate.
-    Each recipe is pure arithmetic on X (no y), so replay is leakage-free.
+    """Same as :func:`hybrid_modular_fe` but additionally returns a list of recipes - one per appended column - so ``MRMR.transform`` can recompute each modular
+    feature on test data without re-running the bootstrap MI gate. Each recipe is pure arithmetic on X (no y), so replay is leakage-free.
 
     Returns ``(X_augmented, appended, recipes, scores)``.
     """
@@ -819,9 +786,8 @@ def hybrid_modular_fe_with_recipes(
 
 
 def build_modular_recipe(*, name: str, src_name: str, period: float, op: str) -> EngineeredRecipe:
-    """Frozen recipe for one modular transform of ``X[src_name]``. Replay is
-    pure arithmetic on the source column - no y reference, no fitted state, so
-    transform() is leakage-free and train/test exact."""
+    """Frozen recipe for one modular transform of ``X[src_name]``. Replay is pure arithmetic on the source column - no y reference, no fitted state, so transform() is
+    leakage-free and train/test exact."""
     from .engineered_recipes import EngineeredRecipe
 
     p = float(period)

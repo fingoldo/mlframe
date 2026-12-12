@@ -8,9 +8,8 @@ is a graph (a molecule, an ego-network, a session graph, a dependency graph):
 
 - connectivity: ``n_components`` (multiplicity of the zero Laplacian eigenvalue, slide 41) and ``algebraic_connectivity``
   = the Fiedler value λ2 (slide 25), which grows as the graph becomes better-connected.
-- the smallest ``k`` non-trivial NORMALIZED-Laplacian eigenvalues (∈ [0, 2], size-comparable across graphs) as a
-  low-frequency shape fingerprint, plus ``largest_norm_lap_eig`` (== 2 iff the graph has a bipartite component, slides
-  42/49 - a spectral bipartiteness signal).
+- the smallest ``k`` non-trivial NORMALIZED-Laplacian eigenvalues (∈ [0, 2], size-comparable across graphs) as a low-frequency shape fingerprint, plus
+  ``largest_norm_lap_eig`` (== 2 iff the graph has a bipartite component, slides 42/49 - a spectral bipartiteness signal).
 - adjacency spectrum summaries: ``spectral_radius`` = λ1(A) (bounded by max degree, slide 43), ``graph_energy`` = Σ|λi(A)|,
   and the spectral-moment identities ``n_edges`` = tr(A²)/2 and ``n_triangles`` = tr(A³)/6 (slide 19).
 - ``laplacian_energy`` = Σ|μi − 2m/n|, a standard whole-graph spectral invariant.
@@ -122,13 +121,11 @@ def graph_spectral_features(
     avg_deg = 2.0 * m / n
     laplacian_energy = float(np.abs(evL - avg_deg).sum())
 
-    # normalized Laplacian: symmetric, eigenvalues in [0, 2]. An isolated (degree-0) node's row/column becomes
-    # the exact standard basis vector e_i (dinv_sqrt zeroes its whole coupling row/col), which is an EXACT
-    # eigenvector of Ln with eigenvalue 1 -- not 0 -- a well-known artifact of this convention (matching
-    # scipy.sparse.csgraph.laplacian(normed=True)). Un-filtered, that spurious eigenvalue=1 displaced genuine
-    # small structural eigenvalues out of the "non-trivial" shape fingerprint. Fixed by excluding isolated nodes from the matrix entirely
-    # (exact, no eigenvalue-by-value guessing) before the eigendecomposition; each remaining connected
-    # component with >=1 edge still contributes its own genuine eigenvalue-0, still filtered by zero_tol below.
+    # normalized Laplacian: symmetric, eigenvalues in [0, 2]. An isolated (degree-0) node's row/column becomes the exact standard basis vector e_i (dinv_sqrt zeroes
+    # its whole coupling row/col), which is an EXACT eigenvector of Ln with eigenvalue 1 -- not 0 -- a well-known artifact of this convention (matching
+    # scipy.sparse.csgraph.laplacian(normed=True)). Un-filtered, that spurious eigenvalue=1 displaced genuine small structural eigenvalues out of the "non-trivial"
+    # shape fingerprint. Fixed by excluding isolated nodes from the matrix entirely (exact, no eigenvalue-by-value guessing) before the eigendecomposition; each
+    # remaining connected component with >=1 edge still contributes its own genuine eigenvalue-0, still filtered by zero_tol below.
     non_isolated = deg > 0
     n_reduced = int(non_isolated.sum())
     if n_reduced == 0:

@@ -1,11 +1,9 @@
 """Regression: group-aware relevance must normalise by the sum of CONTRIBUTING group
 sizes (size>=4), not by all rows.
 
-Only groups with >=4 rows enter the size-weighted MI accumulation; tiny queries are
-skipped. Dividing the accumulated weight by ``sizes.sum()`` (all rows) shrinks the
-size-weighted average toward 0 in proportion to the fraction of rows living in the skipped
-tiny queries -- a systematic downward relevance bias. The fix divides by the sum of the
-contributing groups' sizes only.
+Only groups with >=4 rows enter the size-weighted MI accumulation; tiny queries are skipped. Dividing the accumulated weight by ``sizes.sum()`` (all rows)
+shrinks the size-weighted average toward 0 in proportion to the fraction of rows living in the skipped tiny queries -- a systematic downward relevance bias. The
+fix divides by the sum of the contributing groups' sizes only.
 """
 
 import numpy as np
@@ -32,8 +30,7 @@ def test_padding_tiny_queries_does_not_shrink_relevance():
     arr_big = np.vstack(blocks)
     groups_big = np.asarray(groups)
     rel_big = group_aware_relevance(["f0", "f1"], arr_big, arr_big[:, 0].copy(), groups_big)
-    # Use the relevance label = a copy of f0's within-query structure target.
-    # Recompute with an explicit relevance label to keep it deterministic.
+    # Use the relevance label = a copy of f0's within-query structure target. Recompute with an explicit relevance label to keep it deterministic.
     y_big = np.concatenate([np.round(arr_big[groups_big == g, 0]) for g in (0, 1)])
 
     # Now PAD with many tiny (size<4) queries that contribute NOTHING to the accumulation.
@@ -47,8 +44,7 @@ def test_padding_tiny_queries_does_not_shrink_relevance():
     y_pad = np.concatenate([y_big, rng.normal(size=extra_rows)])
     rel_pad = group_aware_relevance(["f0", "f1"], arr_pad, y_pad, groups_pad)
 
-    # The contributing groups (the two size-50 queries) are IDENTICAL between the two
-    # calls, so f0's relevance must be unchanged by the tiny-query padding.
+    # The contributing groups (the two size-50 queries) are IDENTICAL between the two calls, so f0's relevance must be unchanged by the tiny-query padding.
     assert rel_pad["f0"] == rel_big["f0"], (rel_pad["f0"], rel_big["f0"])
     # Sanity: f0 is a meaningfully relevant feature.
     assert rel_big["f0"] > 0.1

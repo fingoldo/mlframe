@@ -6,11 +6,9 @@ dropout: the mask is FIXED at construction (not resampled per-batch), so it's a 
 constraint on which weight connections can ever be nonzero, rather than a stochastic per-batch regularizer --
 the author found a single sparse layer could match deeper architectures.
 
-Standalone `nn.Module`, not wired into mlframe's Lightning-based NN estimator infra (`training/neural/base`,
-`flat.py`) -- usable as a drop-in `nn.Linear` replacement inside any custom `nn.Sequential`/`nn.Module`
-architecture, matching the precedent set earlier this session (swap-noise DAE, `MultiTaskAuxiliaryLossRegressor`)
-of building small self-contained raw-PyTorch pieces when the full Lightning infra's fit/predict loop isn't
-what's needed.
+Standalone `nn.Module`, not wired into mlframe's Lightning-based NN estimator infra (`training/neural/base`, `flat.py`) -- usable as a drop-in `nn.Linear`
+replacement inside any custom `nn.Sequential`/`nn.Module` architecture, matching the precedent set earlier this session (swap-noise DAE,
+`MultiTaskAuxiliaryLossRegressor`) of building small self-contained raw-PyTorch pieces when the full Lightning infra's fit/predict loop isn't what's needed.
 """
 from __future__ import annotations
 
@@ -29,9 +27,8 @@ def _build_importance_mask(
 ) -> torch.Tensor:
     """Build a fixed mask that keeps the top ``(1 - sparsity) * in_features`` inputs ranked by ``importance``.
 
-    Every output row keeps the same set of input connections (the highest-ranked ones) -- there's no
-    per-input importance signal that would justify varying the kept set per output neuron, so this
-    concentrates all rows' capacity on the inputs a caller's importance signal says matter.
+    Every output row keeps the same set of input connections (the highest-ranked ones) -- there's no per-input importance signal that would justify varying the kept
+    set per output neuron, so this concentrates all rows' capacity on the inputs a caller's importance signal says matter.
     """
     importance = importance.reshape(-1).to(torch.float32)
     if importance.numel() != in_features:
@@ -39,10 +36,9 @@ def _build_importance_mask(
 
     n_keep = max(1, round((1.0 - sparsity) * in_features))
 
-    # Break ties among equal-importance entries deterministically-but-reproducibly via a tiny random jitter,
-    # so a caller passing e.g. a coarse/binned importance signal doesn't get an arbitrary (argsort-order) bias.
-    # A 1e-9 additive jitter is below float32 resolution for importances near 1 and left ties to argsort order, so ties are broken by a seeded random
-    # permutation and a STABLE sort instead.
+    # Break ties among equal-importance entries deterministically-but-reproducibly via a tiny random jitter, so a caller passing e.g. a coarse/binned importance
+    # signal doesn't get an arbitrary (argsort-order) bias. A 1e-9 additive jitter is below float32 resolution for importances near 1 and left ties to argsort order,
+    # so ties are broken by a seeded random permutation and a STABLE sort instead.
     perm = torch.randperm(in_features, generator=generator)
     order = perm[torch.argsort(importance[perm], descending=True, stable=True)]
     keep_idx = order[:n_keep]
@@ -67,14 +63,11 @@ class FixedSparseLinear(nn.Module):
         Seed for the fixed mask's random layout. Ignored when ``importance`` is given and ties don't need
         breaking (kept for reproducible tie-breaking among equal-importance inputs).
     importance
-        Optional length-``in_features`` per-input-feature importance score (e.g. mutual information,
-        correlation with target, or any mlframe redundancy/MRMR ranking). When given, the mask is NOT drawn
-        uniformly at random: every output neuron keeps the SAME top ``(1 - sparsity) * in_features`` input
-        connections, ranked by ``importance`` (ties broken via ``random_state``). This turns the fixed mask
-        from something the caller must hand-craft into a one-line call -- the actual adoption barrier for
-        this layer -- and concentrates capacity on the inputs known to matter instead of spending it on
-        connections to noise features a uniform-random mask would keep by chance. Leaving this ``None``
-        reproduces the exact prior (uniform-random) mask construction, bit-for-bit, for a given
+        Optional length-``in_features`` per-input-feature importance score (e.g. mutual information, correlation with target, or any mlframe redundancy/MRMR ranking).
+        When given, the mask is NOT drawn uniformly at random: every output neuron keeps the SAME top ``(1 - sparsity) * in_features`` input connections, ranked by
+        ``importance`` (ties broken via ``random_state``). This turns the fixed mask from something the caller must hand-craft into a one-line call -- the actual
+        adoption barrier for this layer -- and concentrates capacity on the inputs known to matter instead of spending it on connections to noise features a
+        uniform-random mask would keep by chance. Leaving this ``None`` reproduces the exact prior (uniform-random) mask construction, bit-for-bit, for a given
         ``random_state``.
     """
 
@@ -109,9 +102,8 @@ class FixedSparseLinear(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Apply the linear layer with its fixed sparsity mask re-applied to the weight."""
-        # Re-apply the mask every forward pass, not just at init: gradient updates would otherwise
-        # reintroduce nonzero values at masked positions over training (the mask constrains the FORWARD
-        # weight, not the gradient), so masking-at-init alone doesn't keep the sparsity pattern fixed.
+        # Re-apply the mask every forward pass, not just at init: gradient updates would otherwise reintroduce nonzero values at masked positions over training (the mask
+        # constrains the FORWARD weight, not the gradient), so masking-at-init alone doesn't keep the sparsity pattern fixed.
         return nn.functional.linear(x, self.linear.weight * self.mask, self.linear.bias)
 
     @property

@@ -1,12 +1,9 @@
-"""Measurement-only bench for joblib site 5: ``discretization/__init__.py:150``'s
-``Parallel(n_jobs=min(8, len(needs_factorize)), prefer="threads")`` pool running
+"""Measurement-only bench for joblib site 5: ``discretization/__init__.py:150``'s ``Parallel(n_jobs=min(8, len(needs_factorize)), prefer="threads")`` pool running
 ``pd.factorize`` per non-pre-Categorical column, inside ``_multi_col_factorize_native``.
 
-Most categorical columns hit the pre-Categorical ``.cat.codes`` fast path (no joblib
-involved at all); this pool only fires for columns that arrive as plain object/string
-dtype. Sweeps column count (a handful, matching a realistic "few uncoerced categoricals
-out of ~519 initial columns" scenario, up to a worst-case all-object-dtype DataFrame)
-and row count (100k matching wellbore scale).
+Most categorical columns hit the pre-Categorical ``.cat.codes`` fast path (no joblib involved at all); this pool only fires for columns that arrive as plain
+object/string dtype. Sweeps column count (a handful, matching a realistic "few uncoerced categoricals out of ~519 initial columns" scenario, up to a worst-case
+all-object-dtype DataFrame) and row count (100k matching wellbore scale).
 
 Run: PYTHONPATH=src python src/mlframe/feature_selection/filters/_benchmarks/bench_joblib_njobs_site5_factorize_threading.py
 """

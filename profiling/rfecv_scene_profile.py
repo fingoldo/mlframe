@@ -1,8 +1,7 @@
 """RFECV.fit profiling/bit-identity harness on the `scene` wide bed (2407x299).
 
-Mirrors profiling/mrmr_scene_profile.py but drives mlframe.feature_selection.wrappers.RFECV.
-RFECV is model-fit-bound (each MBH iter = n_splits inner fits + per-fold feature importances),
-so the inner estimator dominates wall. Two estimator presets:
+Mirrors profiling/mrmr_scene_profile.py but drives mlframe.feature_selection.wrappers.RFECV. RFECV is model-fit-bound (each MBH iter = n_splits inner fits +
+per-fold feature importances), so the inner estimator dominates wall. Two estimator presets:
   --est logreg : LogisticRegression(max_iter=400) -- cheap, stable timings, fast iteration
   --est lgbm   : LightGBMClassifier -- the estimator the 2026-06-05 numpy-mirror opt targeted;
                  closer to a realistic GBDT RFECV run (slower).

@@ -1,10 +1,9 @@
 """biz_value test for ``calibration.prediction_band_correction``.
 
 Source: 4th_home-credit-default-risk.md -- "if you correct your prediction for revolving loan that is over
-0.4 by 0.8, it will boost your auc" -- a targeted multiplicative correction for predictions above a threshold,
-driven by a discovered subpopulation miscalibration. This tests the CALIBRATION improvement (Brier score,
-the metric that actually captures whether corrected probabilities match observed rates) on a held-out test
-split, fitting the correction factor only from a separate OOF split (no leakage).
+0.4 by 0.8, it will boost your auc" -- a targeted multiplicative correction for predictions above a threshold, driven by a discovered subpopulation
+miscalibration. This tests the CALIBRATION improvement (Brier score, the metric that actually captures whether corrected probabilities match observed rates) on
+a held-out test split, fitting the correction factor only from a separate OOF split (no leakage).
 """
 
 from __future__ import annotations
@@ -44,10 +43,9 @@ def test_biz_val_band_correction_improves_calibration_on_held_out_split():
 
 
 def test_band_correction_does_not_hurt_already_calibrated_predictions():
-    # a band selected purely by thresholding y_pred has a genuine selection effect even when the underlying
-    # model is well-calibrated (conditioning on y_pred > lo already selects more positives) -- what matters
-    # is that fitting the correction on one split and applying it to a DISJOINT split doesn't materially hurt
-    # Brier score, i.e. the fitted factor generalizes rather than overfitting split-specific noise.
+    # a band selected purely by thresholding y_pred has a genuine selection effect even when the underlying model is well-calibrated (conditioning on y_pred > lo
+    # already selects more positives) -- what matters is that fitting the correction on one split and applying it to a DISJOINT split doesn't materially hurt Brier
+    # score, i.e. the fitted factor generalizes rather than overfitting split-specific noise.
     """Band correction does not hurt already calibrated predictions."""
     rng = np.random.default_rng(1)
     n = 4000

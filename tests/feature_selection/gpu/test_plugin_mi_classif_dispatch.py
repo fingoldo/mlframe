@@ -1,10 +1,8 @@
 """Equivalence + dispatcher tests for the plug-in MI estimator.
 
-The njit (CPU) and cupy (GPU) implementations must produce numerically
-identical results up to fp64 round-off because they both compute the
-same plug-in MI formula on the same quantile-binned columns. Bit-for-bit
-matching is the bar -- any larger drift indicates a binning or scatter
-bug, not a tolerable numerical difference.
+The njit (CPU) and cupy (GPU) implementations must produce numerically identical results up to fp64 round-off because they both compute the same plug-in MI
+formula on the same quantile-binned columns. Bit-for-bit matching is the bar -- any larger drift indicates a binning or scatter bug, not a tolerable numerical
+difference.
 """
 
 from __future__ import annotations
@@ -93,10 +91,8 @@ class TestPluginMIClassifDispatcher:
     def test_dispatcher_routes_to_njit_below_threshold(self) -> None:
         """Dispatcher routes to njit below threshold."""
         rng = np.random.default_rng(11)
-        # n=5_000, k=10: under the kernel_tuning_cache fallback this is
-        # below the batch (k>1) crossover (~10k on cc 6.1) so the
-        # dispatcher must route to njit. Per-host KTC may refine this
-        # boundary but the worst-case fallback still keeps n=5k on njit.
+        # n=5_000, k=10: under the kernel_tuning_cache fallback this is below the batch (k>1) crossover (~10k on cc 6.1) so the dispatcher must route to njit. Per-host
+        # KTC may refine this boundary but the worst-case fallback still keeps n=5k on njit.
         n = 5_000
         X = rng.normal(size=(n, 10))
         y = rng.integers(0, 3, size=n).astype(np.int64)
@@ -114,8 +110,7 @@ class TestPluginMIClassifDispatcher:
         n = 5_000
         X = rng.normal(size=(n, 8))
         y = rng.integers(0, 3, size=n).astype(np.int64)
-        # The dispatcher should now route to CUDA even though n < threshold.
-        # We can't observe the routing directly, but the result must match
+        # The dispatcher should now route to CUDA even though n < threshold. We can't observe the routing directly, but the result must match
         # _plugin_mi_classif_batch_cuda exactly (bit-for-bit since same input).
         out = plugin_mi_classif_batch_dispatch(X, y, 20)
         expected = _plugin_mi_classif_batch_cuda(X, y, 20)
@@ -137,22 +132,16 @@ class TestPluginMIClassifDispatcher:
 
 
 class TestPluginMIDispatchGroundTruthNjitOverride:
-    """The host-input MI dispatch (``plugin_mi_classif_(batch_)dispatch``)
-    deliberately defaults to njit via a GROUND-TRUTH OVERRIDE and does NOT
-    consult ``lookup_mi_classif_backend``.
+    """The host-input MI dispatch (``plugin_mi_classif_(batch_)dispatch``) deliberately defaults to njit via a GROUND-TRUTH OVERRIDE and does NOT consult
+    ``lookup_mi_classif_backend``.
 
-    The earlier (2026-05-20) KTC-consulting path favored cuda from a SOLO
-    microbenchmark; the contention-aware end-to-end A/B then showed njit is
-    3x faster on the real fit (GPU 318-368s/5.0GB vs njit 115s/1.6GB,
-    identical selection), because the host-input cuda path pays a ~700ms
-    per-call H2D/D2H + serialised launch/sync penalty the microbench never
-    saw. So the dispatch now short-circuits to njit BEFORE any KTC lookup;
-    the GPU win moved to the *resident* path (``_plugin_mi_classif_batch_
-    cuda_resident``), which eliminates the per-call H2D the dispatch can't.
+    The earlier (2026-05-20) KTC-consulting path favored cuda from a SOLO microbenchmark; the contention-aware end-to-end A/B then showed njit is 3x faster on the
+    real fit (GPU 318-368s/5.0GB vs njit 115s/1.6GB, identical selection), because the host-input cuda path pays a ~700ms per-call H2D/D2H + serialised launch/sync
+    penalty the microbench never saw. So the dispatch now short-circuits to njit BEFORE any KTC lookup; the GPU win moved to the *resident* path
+    (``_plugin_mi_classif_batch_ cuda_resident``), which eliminates the per-call H2D the dispatch can't.
 
-    These tests pin that the host-input dispatch does NOT pay the KTC lookup
-    and returns the njit result; ``MLFRAME_MI_BACKEND=cuda`` still forces GPU
-    for a caller whose own end-to-end profile justifies it (covered above).
+    These tests pin that the host-input dispatch does NOT pay the KTC lookup and returns the njit result; ``MLFRAME_MI_BACKEND=cuda`` still forces GPU for a caller
+    whose own end-to-end profile justifies it (covered above).
     """
 
     def test_batch_dispatcher_does_not_consult_ktc(
@@ -229,9 +218,8 @@ class TestPluginMIDispatchGroundTruthNjitOverride:
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """``MLFRAME_MI_BACKEND=njit`` / =cuda is the documented escape
-        hatch; it MUST short-circuit the KTC lookup so operators
-        debugging dispatcher behaviour aren't fighting the cache."""
+        """``MLFRAME_MI_BACKEND=njit`` / =cuda is the documented escape hatch; it MUST short-circuit the KTC lookup so operators debugging dispatcher behaviour aren't
+        fighting the cache."""
         from mlframe.feature_selection._benchmarks.kernel_tuning_cache import (
             dispatch as _ktc_dispatch,
         )
@@ -266,15 +254,10 @@ class TestPluginMIDispatchGroundTruthNjitOverride:
 class TestPluginMIPerHostRegionOverridesFallback:
     """A persisted per-host KTC region MUST override the conservative fallback.
 
-    ``_fallback_mi_backend`` is now ``njit`` unconditionally (the earlier
-    GPU-favoring constants came from a solo microbench; the contention-aware
-    end-to-end fit is njit-faster -- see ``dispatch._fallback_mi_backend``).
-    The per-host concurrency-aware sweep (``_run_sweep_mi_classif_dispatch``)
-    is the ONLY thing allowed to route a region to cuda, where it genuinely
-    wins under contention. This test pins that a persisted region saying
-    "cuda at n=20k k=5" overrides the njit fallback, so a regression that
-    ignores the persisted crossover (hardcoding njit even when the host was
-    measured cuda-faster) is caught.
+    ``_fallback_mi_backend`` is now ``njit`` unconditionally (the earlier GPU-favoring constants came from a solo microbench; the contention-aware end-to-end fit is
+    njit-faster -- see ``dispatch._fallback_mi_backend``). The per-host concurrency-aware sweep (``_run_sweep_mi_classif_dispatch``) is the ONLY thing allowed to
+    route a region to cuda, where it genuinely wins under contention. This test pins that a persisted region saying "cuda at n=20k k=5" overrides the njit fallback,
+    so a regression that ignores the persisted crossover (hardcoding njit even when the host was measured cuda-faster) is caught.
     """
 
     def test_persisted_region_cuda_at_20k_batch_overrides_njit_fallback(
@@ -287,21 +270,18 @@ class TestPluginMIPerHostRegionOverridesFallback:
         )
 
         n, k = 20_000, 5
-        # Sanity: the conservative fallback now routes batch n=20k to njit --
-        # that is the safe default a measured per-host region may override.
+        # Sanity: the conservative fallback now routes batch n=20k to njit -- that is the safe default a measured per-host region may override.
         assert _ktc_dispatch._fallback_mi_backend(n, k) == "njit"
 
         class _FakeCache:
-            # The default (run_auto_tune=False) dispatch path is a PURE cache.lookup() (plus a
-            # code_version_stale() pre-check), not get_or_tune -- mirror both here.
+            # The default (run_auto_tune=False) dispatch path is a PURE cache.lookup() (plus a code_version_stale() pre-check), not get_or_tune -- mirror both here.
             """Groups tests covering FakeCache."""
             def code_version_stale(self, name, code_version):
                 """Code version stale."""
                 return False
 
             def lookup(self, name, **dims):
-                # Emulate a persisted per-host region whose contention-aware
-                # measurement found cuda faster at batch n<=20k on this host.
+                # Emulate a persisted per-host region whose contention-aware measurement found cuda faster at batch n<=20k on this host.
                 """Helper that lookup."""
                 if dims["n_samples"] <= 20_000:
                     return {"backend_choice": "cuda"}
@@ -317,12 +297,9 @@ class TestPluginMIPerHostRegionOverridesFallback:
 
 
 class TestPluginMIClassifFastSplitArgsort:
-    """``plugin_mi_classif_fast`` / ``..._batch_fast`` hoist the
-    ``np.argsort`` step OUT of numba into pure numpy (where it dispatches
-    to a SIMD-optimised C sort that numba's argsort wrapper does not
-    match at n=1500). Must produce bit-for-bit identical results to
-    ``_plugin_mi_classif_njit`` because both compute the same plug-in
-    MI on the same quantile-binned columns.
+    """``plugin_mi_classif_fast`` / ``..._batch_fast`` hoist the ``np.argsort`` step OUT of numba into pure numpy (where it dispatches to a SIMD-optimised C sort that
+    numba's argsort wrapper does not match at n=1500). Must produce bit-for-bit identical results to ``_plugin_mi_classif_njit`` because both compute the same
+    plug-in MI on the same quantile-binned columns.
     """
 
     @pytest.mark.parametrize("n", [500, 1_500, 50_000])
@@ -361,8 +338,7 @@ class TestPluginMIClassifFastSplitArgsort:
 class TestPluginMIClassifBizValue:
     """biz_value: cupy must be measurably faster than njit at n >= 1M.
 
-    Anything slower indicates a regression in the cupy port (extra
-    H2D copies, missing batch fusion, etc.).
+    Anything slower indicates a regression in the cupy port (extra H2D copies, missing batch fusion, etc.).
     """
 
     def test_cuda_faster_than_njit_at_production_scale(self) -> None:
@@ -398,10 +374,8 @@ class TestPluginMIClassifBizValue:
 @pytest.mark.skipif(not _CUDA_AVAILABLE, reason="CUDA required")
 @pytest.mark.parametrize("seed", [0, 1, 7])
 def test_resident_batch_cuda_matches_host_input(seed):
-    """MATRIX-NATIVE: _plugin_mi_classif_batch_cuda_resident (cupy in, NO H2D) must equal
-    the host-input _plugin_mi_classif_batch_cuda bit-for-bit -- the resident entry only
-    skips the per-call cp.asarray, the MI math is identical. Guards the H2D-free core the
-    resident-candidate path uses."""
+    """MATRIX-NATIVE: _plugin_mi_classif_batch_cuda_resident (cupy in, NO H2D) must equal the host-input _plugin_mi_classif_batch_cuda bit-for-bit -- the resident
+    entry only skips the per-call cp.asarray, the MI math is identical. Guards the H2D-free core the resident-candidate path uses."""
     import cupy as cp
     from mlframe.feature_selection.filters.hermite_fe import (
         _plugin_mi_classif_batch_cuda,

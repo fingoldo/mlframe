@@ -1,6 +1,5 @@
-r"""iter16 composite-fidelity bench: measure spearman + recall@k + proxy_fidelity_score across
-the iter14/iter15 levers (uniform / F-stratified / Zipf alpha sweep) on the width=6000 regime so
-we can decide whether to FLIP iter14's F-stratified default and/or iter15's Zipf alpha=0.25 default.
+r"""iter16 composite-fidelity bench: measure spearman + recall@k + proxy_fidelity_score across the iter14/iter15 levers (uniform / F-stratified / Zipf alpha sweep)
+on the width=6000 regime so we can decide whether to FLIP iter14's F-stratified default and/or iter15's Zipf alpha=0.25 default.
 
 Run with the worktree on PYTHONPATH:
   $env:PYTHONPATH='<worktree>\src'
@@ -27,9 +26,8 @@ def _heartbeat(msg: str) -> None:
 def _build_phi_and_unit_f(X: pd.DataFrame, y: np.ndarray, *, top_cols: int = 400):
     """Cheap stand-in for the production phi/unit_to_members/unit_f_scores. Picks the top ``top_cols``
     by |corr| with y (a fast univariate-F surrogate on the 6k cohort), then constructs a per-column
-    SHAP-like attribution phi[:, j] = coef_j * (x_j - mean). Each surviving column is its own unit so
-    unit_to_members is None. This keeps the bench reproducible and the trust-guard's anchor space
-    matches what production sees post-prefilter (a few hundred surviving columns)."""
+    SHAP-like attribution phi[:, j] = coef_j * (x_j - mean). Each surviving column is its own unit so unit_to_members is None. This keeps the bench reproducible and
+    the trust-guard's anchor space matches what production sees post-prefilter (a few hundred surviving columns)."""
     Xn = X.to_numpy(dtype=np.float64)
     yn = y - y.mean()
     # Pearson |corr| as a cheap proxy for the production F-score ranking on this regime synthetic.

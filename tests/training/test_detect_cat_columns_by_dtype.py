@@ -1,11 +1,9 @@
 """Sensor: detect_cat_columns_by_dtype matches mlframe's existing
 categorical-like dtype convention (_phase_helpers.py:920-931).
 
-Reconciles the docstring-drift agent's wave-10 #4 finding: pre-fix
-``feature_handling_apply(candidate_cat_columns=None)`` fell to ``cat_cols = []``,
-silently dropping every target_mean / WoE handler the FHC was configured for.
-Post-fix the by-dtype detector populates cat_cols using the same convention
-the rest of mlframe uses to declare cats.
+Reconciles the docstring-drift agent's wave-10 #4 finding: pre-fix ``feature_handling_apply(candidate_cat_columns=None)`` fell to ``cat_cols = []``, silently
+dropping every target_mean / WoE handler the FHC was configured for. Post-fix the by-dtype detector populates cat_cols using the same convention the rest of
+mlframe uses to declare cats.
 
 Convention (from _phase_helpers.py:920-931):
 - Polars: pl.Categorical OR pl.Enum OR pl.Utf8 OR pl.String -> cat

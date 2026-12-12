@@ -1,13 +1,10 @@
-"""Regression sensor for INV-44: composite-target discovery must render the winning-spec
-diagnostic plots (``plot_target_distribution`` + ``plot_mi_gain_with_jitter``) into the chart
-dir when charts are saved.
+"""Regression sensor for INV-44: composite-target discovery must render the winning-spec diagnostic plots (``plot_target_distribution`` +
+``plot_mi_gain_with_jitter``) into the chart dir when charts are saved.
 
-Pre-fix the two helpers in ``composite/diagnostics.py`` had ZERO production callers --
-``run_composite_target_discovery`` never accepted a chart dir and never rendered them, so a
-real run produced no target-distribution / MI-gain image on disk. This sensor calls the
-production discovery entry-point with ``save_charts=True`` + a ``data_dir`` on a synthetic
-where a ``linear_residual`` composite clears the MI-gain gate, and asserts the PNGs appear.
-It FAILS on the pre-fix function (no ``data_dir`` / ``save_charts`` params, no render).
+Pre-fix the two helpers in ``composite/diagnostics.py`` had ZERO production callers -- ``run_composite_target_discovery`` never accepted a chart dir and never
+rendered them, so a real run produced no target-distribution / MI-gain image on disk. This sensor calls the production discovery entry-point with
+``save_charts=True`` + a ``data_dir`` on a synthetic where a ``linear_residual`` composite clears the MI-gain gate, and asserts the PNGs appear. It FAILS on the
+pre-fix function (no ``data_dir`` / ``save_charts`` params, no render).
 """
 
 from __future__ import annotations
@@ -76,10 +73,9 @@ def test_inv44_discovery_renders_winning_spec_diagnostics_on_disk(tmp_path):
     saved = metadata.get("composite_target_diagnostic_charts", {}).get(str(TargetTypes.REGRESSION), {}).get("TVT", [])
     assert saved, "INV-44: no diagnostic chart paths stamped into metadata when save_charts=True"
 
-    # Composite diagnostics live in the run's chart tree under the target they describe, the same
-    # ``<data_dir>/charts/<target>/...`` shape every other chart type uses. They previously landed flat in
-    # ``data_dir`` as ``composite_<target>_<suffix>.png``, which dumped every target's charts into the run
-    # root beside the data artifacts.
+    # Composite diagnostics live in the run's chart tree under the target they describe, the same ``<data_dir>/charts/<target>/...`` shape every other chart type
+    # uses. They previously landed flat in ``data_dir`` as ``composite_<target>_<suffix>.png``, which dumped every target's charts into the run root beside the data
+    # artifacts.
     mi_gain_pngs = glob.glob(os.path.join(data_dir, "charts", "*", "composite_discovery", "mi_gain.png"))
     tdist_pngs = glob.glob(os.path.join(data_dir, "charts", "*", "composite_discovery", "tdist_*.png"))
     assert mi_gain_pngs, f"INV-44: MI-gain diagnostic PNG not written under {data_dir}/charts/<target>/composite_discovery"
@@ -94,8 +90,7 @@ def test_inv44_discovery_renders_winning_spec_diagnostics_on_disk(tmp_path):
 
 
 def test_inv44_no_charts_when_save_charts_false(tmp_path):
-    """The render is gated on ``save_charts``; with it off, no diagnostic PNG is produced even
-    though discovery still accepts the spec."""
+    """The render is gated on ``save_charts``; with it off, no diagnostic PNG is produced even though discovery still accepts the spec."""
     feats_df, y = _tvt_strong()
     full_idx = np.arange(len(feats_df))
     cfg = CompositeTargetDiscoveryConfig(enabled=True)

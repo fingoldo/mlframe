@@ -26,10 +26,9 @@ def _run(n: int, n_cols: int, n_calls: int) -> None:
 
 
 def _run_derived(n: int, n_cols: int, n_calls: int, max_derived_features: int | None) -> None:
-    # n_cols here is kept small relative to the raw-scan benchmark: pairwise combos are O(n_cols^2), so a
-    # naive apples-to-apples n_cols=200 would generate ~20k derived features per call and dominate the
-    # profile with feature-construction noise rather than the scan itself. max_derived_features additionally
-    # caps the combinatorial blowup independent of n_cols, mirroring how a real caller would bound the scan.
+    # n_cols here is kept small relative to the raw-scan benchmark: pairwise combos are O(n_cols^2), so a naive apples-to-apples n_cols=200 would generate ~20k
+    # derived features per call and dominate the profile with feature-construction noise rather than the scan itself. max_derived_features additionally caps the
+    # combinatorial blowup independent of n_cols, mirroring how a real caller would bound the scan.
     rng = np.random.default_rng(0)
     split_labels = rng.integers(0, 10, size=n)
     data = {f"col_{i}": rng.standard_normal(n) for i in range(n_cols)}

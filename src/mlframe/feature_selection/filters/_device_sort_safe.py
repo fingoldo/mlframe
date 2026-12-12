@@ -94,7 +94,8 @@ def releases_cached_blocks(fn: Any) -> Any:
 
 def device_room(cp: Any) -> int:
     """Bytes the calling thread's allocations can still get: the room under the limit of the pool behind its allocator (a stage slot's pool or the default one) and the device's free memory plus
-    that pool's cached free blocks. Block sizes for streamed device work should be taken from this, not from the device-wide free memory: a concurrent stage runs under a fraction of the card."""
+    that pool's cached free blocks. Block sizes for streamed device work should be taken from this, not from the device-wide free memory: a concurrent stage runs under a fraction of the card.
+    """
     return _room(cp, _current_pool(cp))
 
 
@@ -390,7 +391,8 @@ def packed_f32_argsort(cp: Any, xd: Any) -> Any:
 def packed_f32_argsort_v1(cp: Any, xd: Any) -> Any:
     """``(width, rows)`` int64 stable ascending row order of every row of the finite float32 matrix ``xd``, from ONE radix sort of 64-bit keys ``column | order-preserving value bits | row id``: the columns stay in
     contiguous segments and the low bits of the sorted keys are the row ids (ties in row order, as a stable sort; ``-0.0`` is read as ``0.0``). Three times the speed of a ``cp.argsort`` per column at 100000
-    rows (15 ms against 53 ms for 80 columns). ``None`` when the three fields do not fit 64 bits (rows beyond 2^22 with 1000 columns): the caller sorts per column. The caller guarantees finite values."""
+    rows (15 ms against 53 ms for 80 columns). ``None`` when the three fields do not fit 64 bits (rows beyond 2^22 with 1000 columns): the caller sorts per column. The caller guarantees finite values.
+    """
     width, rows = int(xd.shape[0]), int(xd.shape[1])
     row_bits = max(1, (rows - 1).bit_length())
     col_bits = max(1, (width - 1).bit_length())

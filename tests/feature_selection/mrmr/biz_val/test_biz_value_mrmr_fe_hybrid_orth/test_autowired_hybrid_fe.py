@@ -2,65 +2,44 @@
 
 Layer 23 biz_value: AUTO-WIRED HYBRID ORTHOGONAL-POLYNOMIAL FE INSIDE MRMR.fit().
 
-Validates the 6 new ``fe_hybrid_orth_*`` MRMR constructor parameters and
-their integration with the screening + transform pipeline introduced
-2026-05-31. The standalone hybrid pipeline (Layers 21 / 22) shipped as
-``_orthogonal_univariate_fe.hybrid_orth_mi_fe`` / ``hybrid_orth_mi_pair_fe``
-and required the caller to call it manually and pass the augmented frame
-into MRMR; Layer 23 makes the same lift available with a single
-``fe_hybrid_orth_enable=True`` knob.
+Validates the 6 new ``fe_hybrid_orth_*`` MRMR constructor parameters and their integration with the screening + transform pipeline introduced 2026-05-31. The
+standalone hybrid pipeline (Layers 21 / 22) shipped as ``_orthogonal_univariate_fe.hybrid_orth_mi_fe`` / ``hybrid_orth_mi_pair_fe`` and required the caller to
+call it manually and pass the augmented frame into MRMR; Layer 23 makes the same lift available with a single ``fe_hybrid_orth_enable=True`` knob.
 
 Contracts pinned
 ----------------
 * TestDefaultIsLegacyByteIdentical
-    With ``fe_hybrid_orth_enable=False`` (the default), ``support_`` and
-    ``feature_names_in_`` match a pre-Layer-23 fit on the same data.
-    Hybrid columns must not leak into the fit / transform output and
-    ``hybrid_orth_features_`` is empty.
+    With ``fe_hybrid_orth_enable=False`` (the default), ``support_`` and ``feature_names_in_`` match a pre-Layer-23 fit on the same data. Hybrid columns must not
+    leak into the fit / transform output and ``hybrid_orth_features_`` is empty.
 
 * TestEnableAddsQuadraticDetector
-    On ``y = sign(x1^2 - 1)``, ``MRMR(fe_hybrid_orth_enable=True).fit(X, y)``
-    must lift the quadratic detector ``x1__He2`` into either the
-    ``hybrid_orth_features_`` list or directly into
-    ``_engineered_features_``. The Layer 21 biz_value test already showed
-    standalone hybrid finds it; Layer 23 pins that auto-wired MRMR does
+    On ``y = sign(x1^2 - 1)``, ``MRMR(fe_hybrid_orth_enable=True).fit(X, y)`` must lift the quadratic detector ``x1__He2`` into either the ``hybrid_orth_features_``
+    list or directly into ``_engineered_features_``. The Layer 21 biz_value test already showed standalone hybrid finds it; Layer 23 pins that auto-wired MRMR does
     the same with the single flag.
 
 * TestEnablePairDiscoversXor
-    On ``y = sign(x1 * x2)`` (pure XOR), ``MRMR(fe_hybrid_orth_enable=True,
-    fe_hybrid_orth_pair_enable=True).fit(X, y)`` lifts a pair-cross-basis
-    term into ``hybrid_orth_features_``. Layer 22 standalone proved the
-    pair stage discovers He_1*He_1; Layer 23 pins the auto-wire chain.
+    On ``y = sign(x1 * x2)`` (pure XOR), ``MRMR(fe_hybrid_orth_enable=True, fe_hybrid_orth_pair_enable=True).fit(X, y)`` lifts a pair-cross-basis term into
+    ``hybrid_orth_features_``. Layer 22 standalone proved the pair stage discovers He_1*He_1; Layer 23 pins the auto-wire chain.
 
 * TestDownstreamLogRegLift
-    End-to-end XOR target: ``MRMR(fe_hybrid_orth_enable=True).fit(X_train,
-    y_train).transform(X_test)`` produces a frame on which LogReg's
-    holdout AUC clears the >= 0.80 threshold a pure-raw-feature LogReg
-    cannot reach (XOR is unsolvable by raw linear LogReg).
+    End-to-end XOR target: ``MRMR(fe_hybrid_orth_enable=True).fit(X_train, y_train).transform(X_test)`` produces a frame on which LogReg's holdout AUC clears the >=
+    0.80 threshold a pure-raw-feature LogReg cannot reach (XOR is unsolvable by raw linear LogReg).
 
 * TestTransformConsistency
-    ``MRMR(fe_hybrid_orth_enable=True).fit(X_train, y_train).transform(X_test)``
-    must:
+    ``MRMR(fe_hybrid_orth_enable=True).fit(X_train, y_train).transform(X_test)`` must:
       1. Run WITHOUT y (no y-leakage at replay time).
-      2. Produce engineered columns in the SAME values as the fit-time
-         augmented columns when ``X_test == X_train``.
+      2. Produce engineered columns in the SAME values as the fit-time augmented columns when ``X_test == X_train``.
 
 * TestNoYLeakage
-    Shuffling y at transform-time must NOT change the engineered columns'
-    values (recipe replay reads only X, never y). We assert by calling
-    transform with the original X_train and verifying engineered columns
-    match an independent direct computation via the standalone hybrid
-    pipeline on the same X.
+    Shuffling y at transform-time must NOT change the engineered columns' values (recipe replay reads only X, never y). We assert by calling transform with the
+    original X_train and verifying engineered columns match an independent direct computation via the standalone hybrid pipeline on the same X.
 
 * TestPickleAndClone
-    Layer-14-style sklearn integration: ``clone`` preserves the new
-    ``fe_hybrid_orth_*`` constructor params; ``pickle.loads/dumps``
-    round-trips a fitted MRMR with hybrid recipes intact (transform
-    output matches pre-pickle).
+    Layer-14-style sklearn integration: ``clone`` preserves the new ``fe_hybrid_orth_*`` constructor params; ``pickle.loads/dumps`` round-trips a fitted MRMR with
+    hybrid recipes intact (transform output matches pre-pickle).
 
 * TestPair_AppendOrderStable
-    Repeated fits on the same (X, y) with hybrid enabled return the
-    same ``hybrid_orth_features_`` list (deterministic ranking).
+    Repeated fits on the same (X, y) with hybrid enabled return the same ``hybrid_orth_features_`` list (deterministic ranking).
 """
 
 from __future__ import annotations
@@ -87,9 +66,7 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _build_quadratic(seed: int, n: int = 1200):
-    """``y = sign(x1^2 - 1)`` -- He_2(z1) on z-scored Gaussian carries the
-    signal. Raw x1 has near-zero MI to y by symmetry.
-    """
+    """``y = sign(x1^2 - 1)`` -- He_2(z1) on z-scored Gaussian carries the signal. Raw x1 has near-zero MI to y by symmetry."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     X = pd.DataFrame(
@@ -105,9 +82,7 @@ def _build_quadratic(seed: int, n: int = 1200):
 
 
 def _build_xor(seed: int, n: int = 1500):
-    """``y = sign(x1 * x2)`` -- pure XOR on Gaussians. Linear LogReg on raw
-    x1, x2 cannot solve this; He_1(z1) * He_1(z2) = z1*z2 IS the signal.
-    """
+    """``y = sign(x1 * x2)`` -- pure XOR on Gaussians. Linear LogReg on raw x1, x2 cannot solve this; He_1(z1) * He_1(z2) = z1*z2 IS the signal."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     x2 = rng.standard_normal(n)
@@ -143,14 +118,10 @@ def _build_linear(seed: int, n: int = 1200):
 
 @cache
 def _linear_off_fit(seed: int):
-    """Cached ``(X, y, m)`` for the explicit ``fe_hybrid_orth_enable=False``
-    fit on the default-config linear fixture. Shared between
-    test_explicit_off_no_hybrid_columns and
-    test_explicit_off_transform_no_engineered_cols (both fit the identical
-    config on identical per-seed data); test_explicit_off_support_deterministic
-    reuses this as its FIRST of the two independent fits it needs to prove
-    determinism, and still performs a genuinely separate second fit.
-    Nothing downstream mutates X/y/m in place.
+    """Cached ``(X, y, m)`` for the explicit ``fe_hybrid_orth_enable=False`` fit on the default-config linear fixture. Shared between
+    test_explicit_off_no_hybrid_columns and test_explicit_off_transform_no_engineered_cols (both fit the identical config on identical per-seed data);
+    test_explicit_off_support_deterministic reuses this as its FIRST of the two independent fits it needs to prove determinism, and still performs a genuinely
+    separate second fit. Nothing downstream mutates X/y/m in place.
     """
     X, y = _build_linear(seed)
     m = _make_mrmr(fe_hybrid_orth_enable=False)
@@ -160,12 +131,9 @@ def _linear_off_fit(seed: int):
 
 @cache
 def _quadratic_pair_off_bare_fit(seed: int):
-    """Cached ``(X, y, m)`` for the bare ``fe_hybrid_orth_enable=True,
-    fe_hybrid_orth_pair_enable=False`` (all other params default) fit on the
-    default-config quadratic fixture. Shared between
-    test_transform_no_y_required, test_transform_is_y_independent (both
-    SEEDS), and test_pickle_roundtrip_transform_equal (seeds 1, 13 -- a
-    subset of SEEDS). Nothing downstream mutates X/y/m in place.
+    """Cached ``(X, y, m)`` for the bare ``fe_hybrid_orth_enable=True, fe_hybrid_orth_pair_enable=False`` (all other params default) fit on the default-config
+    quadratic fixture. Shared between test_transform_no_y_required, test_transform_is_y_independent (both SEEDS), and test_pickle_roundtrip_transform_equal (seeds
+    1, 13 -- a subset of SEEDS). Nothing downstream mutates X/y/m in place.
     """
     X, y = _build_quadratic(seed)
     m = _make_mrmr(
@@ -182,11 +150,9 @@ def _quadratic_pair_off_bare_fit(seed: int):
 
 
 class TestDefaultIsLegacyByteIdentical:
-    """Since 2026-06-21 ``fe_hybrid_orth_enable`` DEFAULTS TO TRUE (the orth-FE hybrid
-    DECISIONS now run on the FE row-subsample, so the family is affordable by default).
-    The legacy "no hybrid columns" behaviour is therefore reached via the explicit
-    OPT-OUT ``fe_hybrid_orth_enable=False`` -- these tests pin that opt-out contract and
-    document the new default."""
+    """Since 2026-06-21 ``fe_hybrid_orth_enable`` DEFAULTS TO TRUE (the orth-FE hybrid DECISIONS now run on the FE row-subsample, so the family is affordable by
+    default). The legacy "no hybrid columns" behaviour is therefore reached via the explicit OPT-OUT ``fe_hybrid_orth_enable=False`` -- these tests pin that opt-out
+    contract and document the new default."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_default_is_now_on(self, seed):
@@ -262,10 +228,9 @@ class TestEnableAddsQuadraticDetector:
     def test_he2_in_engineered_features_or_recipes(self, seed):
         """The auto-wiring SEES the detector: the hybrid stage appends at least one engineered column.
 
-        Asserted against ``hybrid_orth_candidates_`` (everything the stage produced) rather than
-        ``hybrid_orth_features_`` (survivors only). Screening decisions are pinned by Layers 21/22; this
-        contract is about the stage firing at all, so a column that is produced and then loses the greedy
-        to an equivalent column from a sibling FE family must still satisfy it.
+        Asserted against ``hybrid_orth_candidates_`` (everything the stage produced) rather than ``hybrid_orth_features_`` (survivors only). Screening decisions are
+        pinned by Layers 21/22; this contract is about the stage firing at all, so a column that is produced and then loses the greedy to an equivalent column from a
+        sibling FE family must still satisfy it.
         """
         X, y = _build_quadratic(seed)
         m = _make_mrmr(
@@ -290,10 +255,9 @@ class TestEnablePairDiscoversXor:
     def test_xor_pair_in_hybrid_features(self, seed):
         """Enabling fe_hybrid_orth_pair DISCOVERS the He_1*He_1 XOR cross-basis term.
 
-        Asserted against ``hybrid_orth_candidates_``: on this fixture the sibling numeric-pair family also
-        solves XOR (e.g. ``mul(cbrt(x1),cbrt(x2))``, sign-equivalent to x1*x2), and when it wins the greedy
-        the redundant He_1*He_1 is correctly dropped from the survivor roster. The contract this class pins
-        is that the pair stage FINDS the term, not that it beats every equivalent column to the support set.
+        Asserted against ``hybrid_orth_candidates_``: on this fixture the sibling numeric-pair family also solves XOR (e.g. ``mul(cbrt(x1),cbrt(x2))``, sign-equivalent
+        to x1*x2), and when it wins the greedy the redundant He_1*He_1 is correctly dropped from the survivor roster. The contract this class pins is that the pair
+        stage FINDS the term, not that it beats every equivalent column to the support set.
         """
         X, y = _build_xor(seed)
         m = _make_mrmr(
@@ -305,8 +269,7 @@ class TestEnablePairDiscoversXor:
         )
         m.fit(X, y)
         produced = list(m.hybrid_orth_candidates_)
-        # The XOR cross-basis term has '*' between the two source columns
-        # AND 'He1_He1' suffix. Allow either ordering of legs.
+        # The XOR cross-basis term has '*' between the two source columns AND 'He1_He1' suffix. Allow either ordering of legs.
         ok = any(("*" in c) and ("He1_He1" in c) and (("x1" in c) and ("x2" in c)) for c in produced)
         assert ok, f"seed={seed}: He_1*He_1 XOR pair term should be in hybrid_orth_candidates_={produced}"
 
@@ -374,9 +337,8 @@ class TestTransformConsistency:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_replay_matches_fit_time_values(self, seed):
-        """When X_test == X_train, the engineered cols emitted by transform()
-        must equal the cols that would be produced by the standalone
-        hybrid pipeline at fit time, value-by-value (closed-form replay).
+        """When X_test == X_train, the engineered cols emitted by transform() must equal the cols that would be produced by the standalone hybrid pipeline at fit time,
+        value-by-value (closed-form replay).
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             generate_univariate_basis_features,
@@ -393,8 +355,7 @@ class TestTransformConsistency:
         out = m.transform(X)
         if not isinstance(out, pd.DataFrame):
             out = pd.DataFrame(out)
-        # Independently compute the basis cols for x1 (Hermite, the
-        # quadratic detector's source).
+        # Independently compute the basis cols for x1 (Hermite, the quadratic detector's source).
         ref = generate_univariate_basis_features(
             X[["x1"]],
             cols=["x1"],
@@ -422,10 +383,7 @@ class TestNoYLeakage:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_transform_is_y_independent(self, seed):
-        """Calling transform with a shuffled y (via the optional y kwarg)
-        must NOT change the engineered column values. Recipes are pure
-        functions of X.
-        """
+        """Calling transform with a shuffled y (via the optional y kwarg) must NOT change the engineered column values. Recipes are pure functions of X."""
         X, y, m = _quadratic_pair_off_bare_fit(seed)
         out_no_y = m.transform(X)
         # Shuffle y; transform should produce the same output.

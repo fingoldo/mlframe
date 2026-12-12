@@ -1,11 +1,8 @@
 """Unit + biz_value tests for composite-target base-vs-residual attribution.
 
-``explain_prediction`` decomposes each composite prediction into a BASE
-contribution (what the transform recovers from the base column alone) and a
-RESIDUAL contribution (the inner model on the y-scale). For the additive /
-linear-residual family the two SUM to ``y_hat``; for the multiplicative family
-(ratio / logratio) they MULTIPLY. ``attribution_summary`` reports the mean
-absolute base share over a dataset.
+``explain_prediction`` decomposes each composite prediction into a BASE contribution (what the transform recovers from the base column alone) and a RESIDUAL
+contribution (the inner model on the y-scale). For the additive / linear-residual family the two SUM to ``y_hat``; for the multiplicative family (ratio /
+logratio) they MULTIPLY. ``attribution_summary`` reports the mean absolute base share over a dataset.
 
 biz_value: a base-DOMINATED target has base_share > 0.7; a residual-DOMINATED
 target has base_share < 0.3.
@@ -155,8 +152,7 @@ def test_base_free_unary_raises():
 
 
 def test_biz_val_attribution_base_dominated_high_share():
-    """A target that is almost ENTIRELY the base level (tiny residual) must
-    report base_share > 0.7. Floor 0.7; measured ~0.97."""
+    """A target that is almost ENTIRELY the base level (tiny residual) must report base_share > 0.7. Floor 0.7; measured ~0.97."""
     rng = np.random.default_rng(10)
     n = 1000
     base = rng.normal(20.0, 3.0, n)
@@ -172,13 +168,11 @@ def test_biz_val_attribution_base_dominated_high_share():
 
 
 def test_biz_val_attribution_residual_dominated_low_share():
-    """A target whose base column is pure noise (base explains nothing, the
-    residual carries the signal AND the level) must report base_share < 0.3.
-    Ceiling 0.3; measured ~0.05."""
+    """A target whose base column is pure noise (base explains nothing, the residual carries the signal AND the level) must report base_share < 0.3. Ceiling 0.3;
+    measured ~0.05."""
     rng = np.random.default_rng(11)
     n = 1000
-    # base is small-magnitude noise uncorrelated with y; the real signal is in
-    # f1/f2 and a large level the inner must learn.
+    # base is small-magnitude noise uncorrelated with y; the real signal is in f1/f2 and a large level the inner must learn.
     base = rng.normal(0.0, 0.1, n)
     f1 = rng.normal(0.0, 1.0, n)
     f2 = rng.normal(0.0, 1.0, n)

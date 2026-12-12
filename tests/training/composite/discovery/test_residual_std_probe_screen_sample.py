@@ -1,11 +1,10 @@
 """Unit: the residual-std / noise-floor probe (T_std/y_std < 0.001 gate) is measured on the
 SCREEN sample, not the full train set (measured-FUTURE item, ``discovery/_eval.py``).
 
-Pins the claim behind the switch: on a battery of synthetic (base, transform) pairs whose true
-T_std/y_std ratio sits both far from and near the 0.001 threshold, the accept/reject decision made
-from the screen-sample probe matches the decision a full-train probe would have made -- except
-inherently unstable cases exactly on the threshold (not tested here, since even two full-train
-runs a seed apart disagree there; see the _ktc-adjacent measurement note in _eval.py).
+Pins the claim behind the switch: on a battery of synthetic (base, transform) pairs whose true T_std/y_std ratio sits both far from and near the 0.001
+threshold, the accept/reject decision made from the screen-sample probe matches the decision a full-train probe would have made -- except inherently unstable
+cases exactly on the threshold (not tested here, since even two full-train runs a seed apart disagree there; see the _ktc-adjacent measurement note in
+_eval.py).
 """
 
 from __future__ import annotations
@@ -38,8 +37,7 @@ def _cfg(**kw) -> CompositeTargetDiscoveryConfig:
 
 
 def test_residual_below_noise_floor_still_rejected_from_screen_sample():
-    """A transform whose T is far below the 0.001*y_std noise floor must still be rejected
-    when the probe runs on the screen sample instead of full train."""
+    """A transform whose T is far below the 0.001*y_std noise floor must still be rejected when the probe runs on the screen sample instead of full train."""
     rng = np.random.default_rng(0)
     n = 40_000
     base = rng.uniform(1.0, 1000.0, n)
@@ -57,10 +55,9 @@ def test_residual_below_noise_floor_still_rejected_from_screen_sample():
 
 
 def test_healthy_residual_ratio_survives_screen_sample_probe():
-    """A transform with a genuinely large residual (far above 0.001*y_std) must survive the probe
-    regardless of whether it's measured on train or screen. Needs a remaining feature ``x1``
-    correlated with the residual so ``mi_gain`` has something to score against -- MI gain is
-    computed vs the OTHER (non-base) feature columns, not against ``base`` itself."""
+    """A transform with a genuinely large residual (far above 0.001*y_std) must survive the probe regardless of whether it's measured on train or screen. Needs a
+    remaining feature ``x1`` correlated with the residual so ``mi_gain`` has something to score against -- MI gain is computed vs the OTHER (non-base) feature
+    columns, not against ``base`` itself."""
     rng = np.random.default_rng(1)
     n = 40_000
     base = rng.uniform(0.0, 100.0, n)

@@ -66,7 +66,8 @@ def exceed_count_gpu(
     out_device: bool = False,
 ) -> Any:
     """Number of draws (rows of ``shuffles``, member-column codes) with ``H(X,Z) + H(Y,Z) - H(Z) - H(X,Y,Z) >= member_rel``, or ``None`` when the device cannot run it (no cupy, a failure): the caller then
-    runs the host kernel. The arrays may be host or device arrays (device ones are not uploaded again); ``out_device=True`` returns the count as a 1-element device array and never synchronises on it."""
+    runs the host kernel. The arrays may be host or device arrays (device ones are not uploaded again); ``out_device=True`` returns the count as a 1-element device array and never synchronises on it.
+    """
     try:
         import cupy as cp
 

@@ -3,14 +3,11 @@
 PSI / covariate drift answers "did the FEATURE distribution move". This answers the
 complementary probability-space question: "did the model's calibration decay over time".
 A model can keep stable inputs yet drift in P(y=1|score) as the world changes underneath it
-(label shift, concept drift), and that shows up as a rising per-window miscalibration (ECE)
-even when covariate PSI is flat.
+(label shift, concept drift), and that shows up as a rising per-window miscalibration (ECE) even when covariate PSI is flat.
 
-The diagnostic slices ``(y_true, y_score)`` into ``n_windows`` consecutive time windows
-(equal-population by default so every window has enough samples to bin), computes a scalar
-ECE per window via the same njit binning the calibration report uses, and renders ECE-over-time
-as a ``LinePanelSpec`` (``x_is_time`` when the timestamps are datetimes). Optional small-multiple
-reliability curves overlay each window's curve so the operator sees WHERE the curve bent.
+The diagnostic slices ``(y_true, y_score)`` into ``n_windows`` consecutive time windows (equal-population by default so every window has enough samples to bin),
+computes a scalar ECE per window via the same njit binning the calibration report uses, and renders ECE-over-time as a ``LinePanelSpec`` (``x_is_time`` when the
+timestamps are datetimes). Optional small-multiple reliability curves overlay each window's curve so the operator sees WHERE the curve bent.
 
 Efficiency: one ``argsort`` on the timestamps, then ``np.searchsorted`` on the sorted axis to find
 the window boundaries (no per-window mask over the full array). Each window's ECE comes from the
@@ -42,12 +39,10 @@ MIN_WINDOW_SAMPLES: int = 30
 class CalibrationDriftResult:
     """Per-window calibration-drift summary.
 
-    ``window_ece`` is the scalar ECE per window (NaN for under-populated windows); ``window_centers``
-    is the representative timestamp of each window (midpoint of its time span, or the index midpoint
-    for non-temporal axes). ``reliability_curves`` carries the per-window (mean_pred, obs_freq) pairs
-    for the small-multiple overlay; empty when ``collect_curves=False``. ``n_excluded_windows`` is the
-    count of windows below ``MIN_WINDOW_SAMPLES`` (NaN ECE) so a caller comparing two runs' "% of the
-    timeline usable for drift monitoring" has a field to read instead of having to count NaNs itself.
+    ``window_ece`` is the scalar ECE per window (NaN for under-populated windows); ``window_centers`` is the representative timestamp of each window (midpoint of
+    its time span, or the index midpoint for non-temporal axes). ``reliability_curves`` carries the per-window (mean_pred, obs_freq) pairs for the small-multiple
+    overlay; empty when ``collect_curves=False``. ``n_excluded_windows`` is the count of windows below ``MIN_WINDOW_SAMPLES`` (NaN ECE) so a caller comparing two
+    runs' "% of the timeline usable for drift monitoring" has a field to read instead of having to count NaNs itself.
     """
 
     window_ece: np.ndarray
@@ -85,9 +80,8 @@ class CalibrationDriftResult:
 def _window_edges_by_population(n: int, n_windows: int) -> np.ndarray:
     """Equal-population window boundaries as positions into the sorted axis (len = n_windows + 1).
 
-    Equal-population (not equal-time-span) so every window holds ~n/n_windows samples and bins reliably
-    even when the timestamps clump (bursty logging, business-hours skew). ``np.linspace`` of positions
-    rounded to int; deduped so a tiny n with many windows does not manufacture empty windows.
+    Equal-population (not equal-time-span) so every window holds ~n/n_windows samples and bins reliably even when the timestamps clump (bursty logging,
+    business-hours skew). ``np.linspace`` of positions rounded to int; deduped so a tiny n with many windows does not manufacture empty windows.
     """
     raw = np.linspace(0, n, n_windows + 1)
     return cast("np.ndarray", np.unique(np.round(raw).astype(np.int64)))
@@ -178,10 +172,9 @@ def calibration_drift(
         lo, hi = int(edges[w]), int(edges[w + 1])
         cnt = hi - lo
         counts[w] = cnt
-        # Window centre = the MEDIAN timestamp of its samples (the middle element of the sorted slice), not the
-        # midpoint between its first and last. On clumped timestamps -- a burst of rows in one hour inside an
-        # otherwise sparse day -- the two differ materially, and the median is what places the point where the
-        # window's data actually is. Works for datetime and numeric alike, since it selects rather than averages.
+        # Window centre = the MEDIAN timestamp of its samples (the middle element of the sorted slice), not the midpoint between its first and last. On clumped timestamps
+        # -- a burst of rows in one hour inside an otherwise sparse day -- the two differ materially, and the median is what places the point where the window's data
+        # actually is. Works for datetime and numeric alike, since it selects rather than averages.
         centers[w] = ts_sorted[lo + cnt // 2] if cnt > 0 else ts_sorted[min(lo, n - 1)]
         if cnt < MIN_WINDOW_SAMPLES:
             n_excluded += 1
@@ -190,9 +183,8 @@ def calibration_drift(
             continue
         yt_w = yt_sorted[lo:hi]
         ys_w = ys_sorted[lo:hi]
-        # Debiased ECE subtracts each window's per-bin Bernoulli noise floor: the plug-in ECE on small unequal
-        # windows is inflated by ~1/sqrt(n_w), so a no-drift stream with varying window sizes produced a spurious
-        # ece_trend that was purely a sample-size artifact. The bias-corrected estimator collapses that floor to ~0.
+        # Debiased ECE subtracts each window's per-bin Bernoulli noise floor: the plug-in ECE on small unequal windows is inflated by ~1/sqrt(n_w), so a no-drift stream
+        # with varying window sizes produced a spurious ece_trend that was purely a sample-size artifact. The bias-corrected estimator collapses that floor to ~0.
         ece = compute_ece_debiased(yt_w.astype(np.float64), ys_w, n_bins)
         eces[w] = float(ece)
         if collect_curves:
@@ -239,12 +231,11 @@ def build_calibration_drift_spec(
 ) -> FigureSpec:
     """Build the calibration-drift FigureSpec from a ``CalibrationDriftResult``.
 
-    Top panel: ECE-over-time line (``x_is_time`` when the window centers are datetimes), with a shaded band
-    at the irreducible per-window noise floor and a vertical marker on the worst (highest-ECE) window so the
-    eye lands on the worst regime. The band is what makes the line readable: ECE is a mean ABSOLUTE deviation,
-    so a perfectly calibrated window still scores above zero and the amount depends on how many rows it holds.
-    Movement INSIDE the band is sample size, not drift. Optional second panel: small-multiple reliability curves (one series per
-    window, decimated to ``max_curve_panels`` evenly-spaced windows) sharing the perfect diagonal.
+    Top panel: ECE-over-time line (``x_is_time`` when the window centers are datetimes), with a shaded band at the irreducible per-window noise floor and a vertical
+    marker on the worst (highest-ECE) window so the eye lands on the worst regime. The band is what makes the line readable: ECE is a mean ABSOLUTE deviation, so a
+    perfectly calibrated window still scores above zero and the amount depends on how many rows it holds. Movement INSIDE the band is sample size, not drift.
+    Optional second panel: small-multiple reliability curves (one series per window, decimated to ``max_curve_panels`` evenly-spaced windows) sharing the perfect
+    diagonal.
     """
     x = result.window_centers
     ece = result.window_ece
@@ -386,8 +377,7 @@ def _reliability_small_multiple(
         fp, ftr = curves[i]
         series_x.append(np.asarray(fp, dtype=np.float64))
         series_y.append(np.asarray(ftr, dtype=np.float64))
-        # Label with the window's own centre, not a bare index: "w3" cannot be mapped back to a period, which
-        # is the entire question this module exists to answer.
+        # Label with the window's own centre, not a bare index: "w3" cannot be mapped back to a period, which is the entire question this module exists to answer.
         labels.append(_window_label(result, i))
         styles.append("lines+markers")
 

@@ -1,15 +1,11 @@
-"""Tests for the PREVALENCE-FAILED SYNERGY RESCUE into the FE auto-escalation
-(2026-06-12, F2 ``a**2/b`` miss).
+"""Tests for the PREVALENCE-FAILED SYNERGY RESCUE into the FE auto-escalation (2026-06-12, F2 ``a**2/b`` miss).
 
-ROOT CAUSE this fixes: a genuine SMOOTH ratio/product interaction whose two operands
-both have weak univariate MI (so neither is selected; the pair enters the FE pool only
-via the synergy bootstrap) has a LOW raw joint-MI prevalence ratio -- the raw-MI ratio
-structurally under-estimates a smooth non-bilinear interaction. The user's F2
-``y = 0.2*a**2/b + f/5 + log(c*2)*sin(d/3)`` has the (a,b) pair at joint-MI ratio ~1.11,
-far below the ``fe_synergy_min_prevalence=1.5`` synergy bar, so it was DROPPED before any
-FE / escalation ran and the output carried NO (a,b) feature -- downstream R^2 capped at
-~0.95 vs the ~0.997 the feature reaches. The rescue hands such prevalence-failed synergy
-pairs (that DID clear the order-2 maxT null) to the escalation, where a leak-safe held-out
+ROOT CAUSE this fixes: a genuine SMOOTH ratio/product interaction whose two operands both have weak univariate MI (so neither is selected; the pair enters the
+FE pool only via the synergy bootstrap) has a LOW raw joint-MI prevalence ratio -- the raw-MI ratio structurally under-estimates a smooth non-bilinear
+interaction. The user's F2 ``y = 0.2*a**2/b + f/5 + log(c*2)*sin(d/3)`` has the (a,b) pair at joint-MI ratio ~1.11, far below the
+``fe_synergy_min_prevalence=1.5`` synergy bar, so it was DROPPED before any FE / escalation ran and the output carried NO (a,b) feature -- downstream R^2 capped
+at ~0.95 vs the ~0.997 the feature reaches. The rescue hands such prevalence-failed synergy pairs (that DID clear the order-2 maxT null) to the escalation,
+where a leak-safe held-out
 rank-1 ALS pair-vs-single |corr| margin re-decides and the full admission gates gate.
 
 CURRENT STATE OF THE FIXTURE (2026-11-24): with the default prevalence bars the (a,b) pair of F2 no longer fails the prevalence gate (its joint MI is 13 times the sum of its marginals; no bar below 13 rejects it),
@@ -36,14 +32,12 @@ import pytest
 
 warnings.filterwarnings("ignore")
 
-# Disable the newer default-on FE families (the modular and hybrid-orth triplet columns also widen the pool the order-2 max-T floor is taken over, which lifts it above the weak (a,b) pair) that ALSO recover the (a,b) multiplicative
-# synergy (pairwise-modular / integer-lattice / binned-agg / conditional-gate / oof-cell2d): with them
-# ON the rescue-OFF baseline already reconstructs the synergy (R^2 0.97), compressing the
-# rescue's marginal improvement below the floor even though rescue ON surfaces the (a,b)
-# feature and lifts R^2. Isolating them measures the rescue's OWN contribution -- the
-# documented intent of this biz-value sensor. NOTE: fe_auto_escalation MUST stay ON --
-# the rescue mechanism works BY routing the prevalence-failed pair into escalation, so
-# disabling it would break the rescue itself (not just the baseline).
+# Disable the newer default-on FE families (the modular and hybrid-orth triplet columns also widen the pool the order-2 max-T floor is taken over, which lifts it
+# above the weak (a,b) pair) that ALSO recover the (a,b) multiplicative synergy (pairwise-modular / integer-lattice / binned-agg / conditional-gate / oof-cell2d):
+# with them ON the rescue-OFF baseline already reconstructs the synergy (R^2 0.97), compressing the rescue's marginal improvement below the floor even though
+# rescue ON surfaces the (a,b) feature and lifts R^2. Isolating them measures the rescue's OWN contribution -- the documented intent of this biz-value sensor.
+# NOTE: fe_auto_escalation MUST stay ON -- the rescue mechanism works BY routing the prevalence-failed pair into escalation, so disabling it would break the
+# rescue itself (not just the baseline).
 _LEAN = dict(
     **LEGACY_FE_OFF,
     dcd_enable=False,
@@ -93,10 +87,9 @@ def _make_f2(seed: int = 11, n: int = 12000):
 def _ab_escalation_names(sel) -> list[str]:
     """Engineered names that carry the rescued (a,b) escalation feature.
 
-    The base ``esc_poly_*mul(a,b)`` may be SELECTED standalone OR consumed into a nested
-    child (``div(log(esc_poly_legendre_mul(a,b)),...)``) and only the child selected. Both
-    cases mean the rescued (a,b) signal reached the model; match the verbatim escalation
-    token in any recorded recipe name AND any column emitted by get_feature_names_out."""
+    The base ``esc_poly_*mul(a,b)`` may be SELECTED standalone OR consumed into a nested child (``div(log(esc_poly_legendre_mul(a,b)),...)``) and only the child
+    selected. Both cases mean the rescued (a,b) signal reached the model; match the verbatim escalation token in any recorded recipe name AND any column emitted by
+    get_feature_names_out."""
     import re
 
     pat = re.compile(r"esc_\w+_mul\(a,\s*b\)")
@@ -131,9 +124,8 @@ def _ab_in_output(sel) -> list[str]:
 
 
 def test_unit_rescue_fires_for_weak_smooth_interaction_inert_on_noise():
-    """The rescue routes the prevalence-failed (a,b) synergy pair into escalation: the
-    escalation history must list (a,b) as eligible and admit an ``esc_`` (a,b) feature,
-    while a pure-noise pair forced through the same pool admits nothing."""
+    """The rescue routes the prevalence-failed (a,b) synergy pair into escalation: the escalation history must list (a,b) as eligible and admit an ``esc_`` (a,b)
+    feature, while a pure-noise pair forced through the same pool admits nothing."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     df, y = _make_f2(seed=11, n=12000)
@@ -160,8 +152,7 @@ def test_unit_rescue_fires_for_weak_smooth_interaction_inert_on_noise():
     escalated = admissions[admissions["stage"] == "escalation"]
     assert len(escalated) > 0 and escalated["candidate"].astype(str).str.startswith("esc_").all(), f"escalation admissions missing from the admission ledger: {admissions['stage'].tolist()}"
     assert ab, f"an (a,b) engineered feature must be admitted by the rescue path; feature_names_out={names}; admitted={[h.get('admitted') for h in hist]}"
-    # The rescued (a,b) escalation feature (base, or the nested child that consumed it)
-    # must reach the output and carry the a**2/b signal.
+    # The rescued (a,b) escalation feature (base, or the nested child that consumed it) must reach the output and carry the a**2/b signal.
     out_cols = _ab_in_output(sel)
     assert out_cols, f"an (a,b) escalation column must reach the output; names={names}"
     Xt = sel.transform(df.iloc[:2000])
@@ -247,7 +238,8 @@ def test_biz_value_interaction_pair_escalation_surfaces_the_ab_feature_without_h
     Measured on the three fixtures tried (2026-11-24), new against old ranking: ridge R^2 0.9405 against 0.9389 (seed 11, 12000 rows), equal where the escalation admitted nothing (seed 3), 0.9476 against 0.9404 (seed 5,
     20000 rows); HistGBR R^2 0.9844 against 0.9878, 0.9876 against 0.9876, 0.9886 against 0.9885. The tree consumer recovers the modest ``0.2*a**2/b`` term from the raw (a,b) splits on its own, so the contract that survives
     its near-ceiling baseline is no harm beyond noise (both >= 0.95, new >= old - 0.01) for the tree and for the linear consumer the engineered feature is made for. The escalation stays TERMINAL in the composite
-    feed-forward (``fe_escalation_feedforward_enable=False``, the default): feeding it back as an operand fuses it into a ratio composite that drops the clean raw predictors (measured F2 regression)."""
+    feed-forward (``fe_escalation_feedforward_enable=False``, the default): feeding it back as an operand fuses it into a ratio composite that drops the clean raw predictors (measured F2 regression).
+    """
     from sklearn.ensemble import HistGradientBoostingRegressor
     from sklearn.linear_model import RidgeCV
     from sklearn.model_selection import cross_val_score, KFold

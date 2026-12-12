@@ -1,14 +1,11 @@
 """CPX27 bench: incremental sorted buffer vs per-step ``np.sort`` for ACI radius.
 
-The online ACI controller computes a per-step rolling-quantile radius. The OLD
-path did a full ``np.sort`` of the ``buffer_n``-element FIFO window EVERY step
-(O(W log W) per step). The NEW path keeps the buffer sorted incrementally with
-``bisect.insort`` + a ``bisect``-located eviction so the quantile is an O(1)
+The online ACI controller computes a per-step rolling-quantile radius. The OLD path did a full ``np.sort`` of the ``buffer_n``-element FIFO window EVERY step
+(O(W log W) per step). The NEW path keeps the buffer sorted incrementally with ``bisect.insort`` + a ``bisect``-located eviction so the quantile is an O(1)
 index lookup.
 
 Driver: many sequential single-residual ACI steps over a fixed window. Reports
-warm best-of-N wall time for OLD (a vendored copy of the pre-change kernel) and
-NEW (the live module), plus per-step radius identity over the whole run.
+warm best-of-N wall time for OLD (a vendored copy of the pre-change kernel) and NEW (the live module), plus per-step radius identity over the whole run.
 
 Run::
 

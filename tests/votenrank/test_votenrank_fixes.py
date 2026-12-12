@@ -1,8 +1,7 @@
 """Regression tests for audits/full_audit_2026-07-21/votenrank.md findings F1-F15.
 
-F11 (fairness_computation.py's unconditional .cuda(), no CPU fallback) is assessed as a deliberate
-documented simplification per the audit's own reading (module docstring already states "CUDA-only") --
-no fix, no test needed.
+F11 (fairness_computation.py's unconditional .cuda(), no CPU fallback) is assessed as a deliberate documented simplification per the audit's own reading (module
+docstring already states "CUDA-only") -- no fix, no test needed.
 
 PR3 (F1/F2 regression tests) is covered by F1/F2 below. PR5 (KNNFallbackPredictor k validation) is
 covered by F9's test. PR1/PR2/PR4 are feature-parity/docs/CI proposals with no reported bug -- deferred.
@@ -205,10 +204,8 @@ def test_f8_cupy_fallback_logs_debug(monkeypatch, caplog):
     import importlib
     import logging
 
-    # `mlframe.votenrank.__init__` re-exports `confidence_gated_blend` (the function) under the same
-    # name as the submodule, shadowing the submodule attribute on the parent package -- fetch the
-    # real module via sys.modules/importlib rather than `import ... as` (which would resolve to the
-    # already-shadowed function attribute).
+    # `mlframe.votenrank.__init__` re-exports `confidence_gated_blend` (the function) under the same name as the submodule, shadowing the submodule attribute on the
+    # parent package -- fetch the real module via sys.modules/importlib rather than `import ... as` (which would resolve to the already-shadowed function attribute).
     cgb = importlib.import_module("mlframe.votenrank.confidence_gated_blend")
 
     def _raise(*args, **kwargs):

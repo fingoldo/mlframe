@@ -1,15 +1,13 @@
 """Standalone structure-discovery / EDA tool: ``discover_structure(X, y) -> StructureReport``.
 
-Surfaces the hidden DISCRETE structural relationships the four FE detectors find - turning them from silent feature-emitters into a
-user-facing insight tool. A correlation matrix or a tree-importance plot never reveals that ``y`` depends on ``gcd(price, quantity)``,
-on ``(a + b) mod 7``, on a regime switch ``c > tau ? a : b``, or on ``argmax(a, b, c)``; these relationships are number-theoretic /
-non-smooth / comparison-based, so smooth bases and a single correlation coefficient cannot express them. This runs the four shipped
-detectors on ``(X, y)`` and returns a ranked, human-readable report of what it found.
+Surfaces the hidden DISCRETE structural relationships the four FE detectors find - turning them from silent feature-emitters into a user-facing insight tool. A
+correlation matrix or a tree-importance plot never reveals that ``y`` depends on ``gcd(price, quantity)``, on ``(a + b) mod 7``, on a regime switch ``c > tau ?
+a : b``, or on ``argmax(a, b, c)``; these relationships are number-theoretic / non-smooth / comparison-based, so smooth bases and a single correlation
+coefficient cannot express them. This runs the four shipped detectors on ``(X, y)`` and returns a ranked, human-readable report of what it found.
 
-It REUSES the detectors verbatim - it does NOT reimplement detection, the MI scoring, the permutation-null gate, or the
-best-existing-op baseline. Each detector already returns only ``responded`` hits (cleared both the smooth-basis / best-existing-op
-baseline AND a permutation-null upper band), so the 0-false-discovery guarantee on structureless data is INHERITED: a smooth / linear /
-noise frame returns an EMPTY report.
+It REUSES the detectors verbatim - it does NOT reimplement detection, the MI scoring, the permutation-null gate, or the best-existing-op baseline. Each detector
+already returns only ``responded`` hits (cleared both the smooth-basis / best-existing-op baseline AND a permutation-null upper band), so the 0-false-discovery
+guarantee on structureless data is INHERITED: a smooth / linear / noise frame returns an EMPTY report.
 
 Usage
 -----
@@ -60,9 +58,8 @@ class DiscoveredRelation:
     Attributes
     ----------
     kind
-        Fine relationship label: one of ``gcd`` / ``lcm`` / ``bitwise_and`` / ``modular`` / ``parity`` / ``period`` / ``argmax`` /
-        ``gate_select`` / ``gate_mask``. (``modular`` covers ``(a+b) mod m`` style residues; ``parity`` is ``mod 2``; ``period`` is a
-        single-column hidden integer period.)
+        Fine relationship label: one of ``gcd`` / ``lcm`` / ``bitwise_and`` / ``modular`` / ``parity`` / ``period`` / ``argmax`` / ``gate_select`` / ``gate_mask``.
+        (``modular`` covers ``(a+b) mod m`` style residues; ``parity`` is ``mod 2``; ``period`` is a single-column hidden integer period.)
     columns
         The SOURCE column NAMES (not indices) the relationship is over, in operand order.
     parameter
@@ -77,13 +74,11 @@ class DiscoveredRelation:
     description
         One-line human-readable summary, e.g. ``"y depends on gcd(price, quantity)  [MI 0.47, lift 6.9x, p<0.01]"``.
     p_value
-        Permutation-test significance of the discovered structure: the fraction of ``significance_n_perm`` permuted-y nulls whose
-        engineered-column MI matched or exceeded the observed MI, ``(1 + #ge) / (1 + n_perm)``. ``nan`` when significance testing is
-        off (``significance_n_perm=0``) or unavailable (the fitted-MRMR accessor, which has no y). The detectors' own 12-perm gate
-        already filtered false discovery; this is a deeper, reportable p-value for the EDA surface where the user wants a confidence.
-        Only the modular family re-runs its modulus search under each permutation; for lattice / argmax / gate hits the null is conditional on the
-        already-selected columns (and threshold ``tau``), so it does not account for the search that chose them and is anti-conservative as a
-        family-wise p-value.
+        Permutation-test significance of the discovered structure: the fraction of ``significance_n_perm`` permuted-y nulls whose engineered-column MI matched or
+        exceeded the observed MI, ``(1 + #ge) / (1 + n_perm)``. ``nan`` when significance testing is off (``significance_n_perm=0``) or unavailable (the fitted-MRMR
+        accessor, which has no y). The detectors' own 12-perm gate already filtered false discovery; this is a deeper, reportable p-value for the EDA surface where the
+        user wants a confidence. Only the modular family re-runs its modulus search under each permutation; for lattice / argmax / gate hits the null is conditional on
+        the already-selected columns (and threshold ``tau``), so it does not account for the search that chose them and is anti-conservative as a family-wise p-value.
     """
 
     kind: str
@@ -167,9 +162,8 @@ def _column_perm_pvalue(feat_col, yb, nbins: int, n_perm: int, seed: int) -> flo
         return float("nan")
     rng = np.random.default_rng(int(seed))
     ge = sum(1 for _ in range(int(n_perm)) if _mi(col, rng.permutation(yb), nbins=nbins) >= obs)
-    # Through the canonical helper so `MLFRAME_MRMR_ADDONE_PVALUE` reaches this site too. This function
-    # also SHADOWS the canonical `_perm_pvalue` name with a different signature, which is why the drift was
-    # easy to miss on a grep.
+    # Through the canonical helper so `MLFRAME_MRMR_ADDONE_PVALUE` reaches this site too. This function also SHADOWS the canonical `_perm_pvalue` name with a
+    # different signature, which is why the drift was easy to miss on a grep.
     from mlframe.feature_selection.filters.shared import perm_pvalue as _canonical_perm_pvalue
 
     return _canonical_perm_pvalue(ge, int(n_perm))
@@ -234,10 +228,9 @@ def _modular_op_text(op: str, cols: tuple) -> str:
 
 
 def _modular_relations(X, y, names_ok, nbins, seed, max_int_cols, n_perm):
-    """Run the cheap modular scan (``(a+b) mod m`` / parity / hidden period) over the integer-eligible columns and
-    turn every ``responded`` hit into a :class:`DiscoveredRelation`, escalating to the best modulus found and
-    attaching a deeper permutation p-value. Returns ``[]`` when the integer-column budget (``max_int_cols``) is
-    exceeded or there are no integer columns."""
+    """Run the cheap modular scan (``(a+b) mod m`` / parity / hidden period) over the integer-eligible columns and turn every ``responded`` hit into a
+    :class:`DiscoveredRelation`, escalating to the best modulus found and attaching a deeper permutation p-value. Returns ``[]`` when the integer-column budget
+    (``max_int_cols``) is exceeded or there are no integer columns."""
     from mlframe.feature_selection.filters import eligible_integer_columns
     from mlframe.feature_selection.filters.shared import cheap_modular_scan, escalate_modulus
 
@@ -260,9 +253,8 @@ def _modular_relations(X, y, names_ok, nbins, seed, max_int_cols, n_perm):
 
 
 def _lattice_relations(X, y, names_ok, nbins, seed, max_int_cols, n_perm):
-    """Run the cheap integer-lattice scan (``gcd`` / ``lcm`` / ``bitwise_and`` over column pairs) and turn every
-    ``responded`` hit into a :class:`DiscoveredRelation`. Returns ``[]`` when the integer-column budget is exceeded
-    or fewer than 2 integer-eligible columns are present (lattice ops need a pair)."""
+    """Run the cheap integer-lattice scan (``gcd`` / ``lcm`` / ``bitwise_and`` over column pairs) and turn every ``responded`` hit into a :class:`DiscoveredRelation`.
+    Returns ``[]`` when the integer-column budget is exceeded or fewer than 2 integer-eligible columns are present (lattice ops need a pair)."""
     from mlframe.feature_selection.filters.shared import cheap_integer_lattice_scan, apply_integer_lattice
     from mlframe.feature_selection.filters import eligible_integer_columns
 
@@ -282,9 +274,8 @@ def _lattice_relations(X, y, names_ok, nbins, seed, max_int_cols, n_perm):
 
 
 def _argmax_relations(X, y, names_ok, nbins, seed, n_perm):
-    """Run the cheap row-argmax scan (which of several columns is largest per row) and turn every ``responded``
-    hit into a :class:`DiscoveredRelation`. Carries its own internal relevance-pruned budget (no ``max_int_cols``
-    guard needed here, unlike the modular/lattice scans)."""
+    """Run the cheap row-argmax scan (which of several columns is largest per row) and turn every ``responded`` hit into a :class:`DiscoveredRelation`. Carries its own
+    internal relevance-pruned budget (no ``max_int_cols`` guard needed here, unlike the modular/lattice scans)."""
     from mlframe.feature_selection.filters.shared import cheap_row_argmax_scan, apply_row_argmax
 
     out = []
@@ -300,9 +291,8 @@ def _argmax_relations(X, y, names_ok, nbins, seed, n_perm):
 
 
 def _gate_relations(X, y, names_ok, nbins, seed, n_perm):
-    """Run the cheap conditional-gate scan (regime switch ``c>tau ? a : b`` / masked interaction ``1[c>tau]*a``) and
-    turn every ``responded`` hit into a :class:`DiscoveredRelation`, labelling it ``gate_select`` or ``gate_mask``
-    per the detector's reported mode."""
+    """Run the cheap conditional-gate scan (regime switch ``c>tau ? a : b`` / masked interaction ``1[c>tau]*a``) and turn every ``responded`` hit into a
+    :class:`DiscoveredRelation`, labelling it ``gate_select`` or ``gate_mask`` per the detector's reported mode."""
     from mlframe.feature_selection.filters.shared import cheap_conditional_gate_scan, apply_conditional_gate
 
     out = []
@@ -337,11 +327,10 @@ def discover_structure(
 ) -> StructureReport:
     """Discover hidden DISCRETE structural relationships between the columns of ``X`` and the target ``y``.
 
-    Runs the four shipped FE detectors - pairwise/n-way MODULAR (``(a+b) mod m`` / parity / hidden period), integer-LATTICE
-    (``gcd`` / ``lcm`` / ``bitwise_and``), row-ARGMAX (which of a, b, c is largest), and conditional-GATE (regime switch
-    ``c>tau ? a : b`` / masked interaction ``1[c>tau]*a``) - and returns a ranked, human-readable :class:`StructureReport` of what
-    responded. Each detector's own permutation-null + best-existing-op gate is reused unchanged, so a smooth / linear / noise frame
-    yields an EMPTY report (0 false discovery, inherited).
+    Runs the four shipped FE detectors - pairwise/n-way MODULAR (``(a+b) mod m`` / parity / hidden period), integer-LATTICE (``gcd`` / ``lcm`` / ``bitwise_and``),
+    row-ARGMAX (which of a, b, c is largest), and conditional-GATE (regime switch ``c>tau ? a : b`` / masked interaction ``1[c>tau]*a``) - and returns a ranked,
+    human-readable :class:`StructureReport` of what responded. Each detector's own permutation-null + best-existing-op gate is reused unchanged, so a smooth /
+    linear / noise frame yields an EMPTY report (0 false discovery, inherited).
 
     Parameters
     ----------
@@ -445,10 +434,9 @@ def discover_structure(
 def structure_report_from_recipes(recipes: Sequence[Any], *, n_columns: int = 0) -> StructureReport:
     """Assemble a :class:`StructureReport` from the frozen ``EngineeredRecipe`` objects a fitted MRMR already emitted.
 
-    Reads ONLY the metadata the four detectors froze at fit time (``kind`` / ``src_names`` / ``extra`` op / modulus / tau / mode) - no
-    re-scan, no y, near-free. Used by ``MRMR.discovered_structure_`` so a user who already fit MRMR can read what discrete structure was
-    found. MI / baseline / lift are not available from the recipe (the fit did not freeze the scan's MI), so they are reported as ``nan``;
-    the kind + columns + parameter (the structural facts) are exact."""
+    Reads ONLY the metadata the four detectors froze at fit time (``kind`` / ``src_names`` / ``extra`` op / modulus / tau / mode) - no re-scan, no y, near-free.
+    Used by ``MRMR.discovered_structure_`` so a user who already fit MRMR can read what discrete structure was found. MI / baseline / lift are not available from
+    the recipe (the fit did not freeze the scan's MI), so they are reported as ``nan``; the kind + columns + parameter (the structural facts) are exact."""
     relations: list[DiscoveredRelation] = []
     for r in recipes:
         kind = getattr(r, "kind", None)

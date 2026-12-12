@@ -1,22 +1,16 @@
-"""Regression + equivalence tests for Wave 13 findings 1 and 2 (``_confirm_predictor.py`` /
-``_confirm_predictor_engineered.py``): both hoist a per-candidates-pool computation that was
-previously rebuilt from scratch on every confirmed-predictor iteration within an interactions
-order (~100-150 times/fit) into a cache keyed on the pool's object identity (``ctx.candidates``
-is reassigned once per interactions order, never mutated in place -- see
-``_screen_predictors.py``'s ``ctx.candidates = candidates`` refresh).
+"""Regression + equivalence tests for Wave 13 findings 1 and 2 (``_confirm_predictor.py`` / ``_confirm_predictor_engineered.py``): both hoist a per-candidates-pool
+computation that was previously rebuilt from scratch on every confirmed-predictor iteration within an interactions order (~100-150 times/fit) into a cache keyed
+on the pool's object identity (``ctx.candidates`` is reassigned once per interactions order, never mutated in place -- see ``_screen_predictors.py``'s
+``ctx.candidates = candidates`` refresh).
 
-Finding 1: ``confirm_one_predictor`` rebuilt ``_cand_names`` (a ``get_candidate_name`` call per
-candidate) + a full sorted ``_name_rank`` (an ``np.lexsort``-fed tie-break array) every call.
-``get_candidate_name`` is a plain string join with no memoization of its own, so the waste was
-real -- fixed by caching ``(candidates, cand_names, name_rank)`` on ``ScreenContext``.
+Finding 1: ``confirm_one_predictor`` rebuilt ``_cand_names`` (a ``get_candidate_name`` call per candidate) + a full sorted ``_name_rank`` (an ``np.lexsort``-fed
+tie-break array) every call. ``get_candidate_name`` is a plain string join with no memoization of its own, so the waste was real -- fixed by caching
+``(candidates, cand_names, name_rank)`` on ``ScreenContext``.
 
-Finding 2: ``_confirmable_engineered_child`` rescanned the full candidate pool with
-``_extract_single_raw_parent`` per confirmed winner (gated behind
-``prefer_engineered_rel_eps > 0``) -- fixed by precomputing a ``parent_name -> [idx, ...]`` index
-once per pool identity.
+Finding 2: ``_confirmable_engineered_child`` rescanned the full candidate pool with ``_extract_single_raw_parent`` per confirmed winner (gated behind
+``prefer_engineered_rel_eps > 0``) -- fixed by precomputing a ``parent_name -> [idx, ...]`` index once per pool identity.
 
-Both fixes must be selection-equivalent: the greedy pick sequence (and hence ``support_``) is
-unchanged versus the pre-fix per-call recompute.
+Both fixes must be selection-equivalent: the greedy pick sequence (and hence ``support_``) is unchanged versus the pre-fix per-call recompute.
 """
 
 from __future__ import annotations
@@ -30,9 +24,8 @@ warnings.filterwarnings("ignore")
 
 
 def _multi_signal_fixture(seed: int = 0, n: int = 500, n_features: int = 10):
-    """Several independently-useful raw features so the greedy confirmation loop runs multiple
-    ``confirm_one_predictor`` iterations within a single interactions_order (needed to exercise
-    the cross-call cache)."""
+    """Several independently-useful raw features so the greedy confirmation loop runs multiple ``confirm_one_predictor`` iterations within a single interactions_order
+    (needed to exercise the cross-call cache)."""
     rng = np.random.default_rng(seed)
     X = rng.normal(size=(n, n_features))
     y = ((X[:, 0] + X[:, 1] - X[:, 2] + 0.3 * rng.standard_normal(n)) > 0).astype(np.int64)
@@ -72,10 +65,9 @@ class TestNameRankCache:
         assert "_name_rank_cache" in ScreenContext.__dataclass_fields__
 
     def test_regression_get_candidate_name_called_at_most_once_per_pool(self, monkeypatch):
-        """``get_candidate_name`` (used to build ``_cand_names``) must be called at most once per
-        candidate per interactions_order -- not once per confirmed predictor. Pre-fix, N confirmed
-        predictors meant the full ``[get_candidate_name(c, ...) for c in candidates]`` comprehension
-        (len(candidates) calls) ran N times."""
+        """``get_candidate_name`` (used to build ``_cand_names``) must be called at most once per candidate per interactions_order -- not once per confirmed predictor.
+        Pre-fix, N confirmed predictors meant the full ``[get_candidate_name(c, ...) for c in candidates]`` comprehension (len(candidates) calls) ran N times.
+        """
         from mlframe.feature_selection.filters import _confirm_predictor as cp
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -99,8 +91,7 @@ class TestNameRankCache:
         )
 
     def test_equivalence_selection_unchanged_vs_forced_uncached(self):
-        """Selection-equivalence: forcing the cache off (rebuild every call, the pre-fix behaviour)
-        must produce the identical selected set as the cached path."""
+        """Selection-equivalence: forcing the cache off (rebuild every call, the pre-fix behaviour) must produce the identical selected set as the cached path."""
         from mlframe.feature_selection.filters import _confirm_predictor as cp
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -145,9 +136,8 @@ class TestEngineeredParentIndexCache:
         assert "_engineered_parent_index_cache" in ScreenContext.__dataclass_fields__
 
     def test_regression_extract_single_raw_parent_scan_bounded_by_pool_identity(self, monkeypatch):
-        """``_extract_single_raw_parent`` (the per-candidate regex/string match) must be called at
-        most once per candidate per pool identity, not once per confirmed winner, when
-        ``prefer_engineered_rel_eps`` is active."""
+        """``_extract_single_raw_parent`` (the per-candidate regex/string match) must be called at most once per candidate per pool identity, not once per confirmed
+        winner, when ``prefer_engineered_rel_eps`` is active."""
         from mlframe.feature_selection.filters import _confirm_predictor_engineered as cpe
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -161,14 +151,12 @@ class TestEngineeredParentIndexCache:
 
         monkeypatch.setattr(cpe, "_extract_single_raw_parent", counted)
         X, y = _multi_signal_fixture(seed=3, n=500, n_features=6)
-        # prefer_engineered_rel_eps is not an MRMR constructor kwarg; screen_predictors' own
-        # default (0.15, nonzero) is what MRMR.fit uses, so the engineered-parent-index path is
-        # already exercised without an explicit override.
+        # prefer_engineered_rel_eps is not an MRMR constructor kwarg; screen_predictors' own default (0.15, nonzero) is what MRMR.fit uses, so the engineered-parent-index
+        # path is already exercised without an explicit override.
         MRMR(**_mrmr_kw()).fit(X, y)
 
-        # With the index cache, the scan is bounded by (number of DISTINCT candidate-pool
-        # identities encountered) x (pool size) -- a small constant multiple of the pool size,
-        # never growing with the number of confirmed winners within one order.
+        # With the index cache, the scan is bounded by (number of DISTINCT candidate-pool identities encountered) x (pool size) -- a small constant multiple of the pool
+        # size, never growing with the number of confirmed winners within one order.
         assert calls["n"] <= 6 * 3, (
             f"_extract_single_raw_parent called {calls['n']} times on a 6-feature pool; "
             "expected a small bounded multiple of the pool size (cached per pool identity), "
@@ -176,9 +164,8 @@ class TestEngineeredParentIndexCache:
         )
 
     def test_equivalence_selection_unchanged_with_prefer_engineered(self):
-        """Selection-equivalence for the prefer-engineered path: forcing the index cache off
-        (rebuild the parent index on every call, the pre-fix per-winner rescan) must produce the
-        identical selected set as the cached path."""
+        """Selection-equivalence for the prefer-engineered path: forcing the index cache off (rebuild the parent index on every call, the pre-fix per-winner rescan) must
+        produce the identical selected set as the cached path."""
         from mlframe.feature_selection.filters import _confirm_predictor_engineered as cpe
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -213,15 +200,12 @@ class TestEngineeredParentIndexCache:
 
 
 class TestZMergeCache:
-    """``_conditioning_rows_per_cell`` (the RC2 undersampling diagnostic) re-encoded the FULL
-    ``(X, Y, selected_vars)`` joint via ``merge_vars`` on every ``confirm_one_predictor`` call --
-    including the round-constant ``selected_vars`` (Z) part, which only grows once per
-    interactions_order (same round-constant-pool pattern as findings 1/2 above). Fixed by caching
-    Z's folded encoding on ``ctx._z_merge_cache`` keyed on its content, then folding the small
-    per-candidate ``(X, Y)`` on top. Occupied-cell count is fold-order-invariant, so this is
-    bit-identical to the pre-fix full-merge call; this test pins the higher-level, selection-
-    equivalence contract: the greedy pick sequence must be unchanged with the cache force-
-    disabled (mimicking the pre-fix always-full-merge behaviour) vs enabled."""
+    """``_conditioning_rows_per_cell`` (the RC2 undersampling diagnostic) re-encoded the FULL ``(X, Y, selected_vars)`` joint via ``merge_vars`` on every
+    ``confirm_one_predictor`` call -- including the round-constant ``selected_vars`` (Z) part, which only grows once per interactions_order (same
+    round-constant-pool pattern as findings 1/2 above). Fixed by caching Z's folded encoding on ``ctx._z_merge_cache`` keyed on its content, then folding the small
+    per-candidate ``(X, Y)`` on top. Occupied-cell count is fold-order-invariant, so this is bit-identical to the pre-fix full-merge call; this test pins the
+    higher-level, selection-equivalence contract: the greedy pick sequence must be unchanged with the cache force-disabled (mimicking the pre-fix always-full-merge
+    behaviour) vs enabled."""
 
     def test_cache_and_uncached_paths_select_identically(self):
         """Cache and uncached paths select identically."""

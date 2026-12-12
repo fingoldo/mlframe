@@ -1,14 +1,12 @@
 """Orth triplet/quadruplet cross-basis recipes must replay slice-consistently (audit P0, 2026-06-13).
 
-These recipes previously REFIT the per-leg basis preprocess (z-score mean/std, min-max lo/hi) from the
-APPLY-time rows, so a row-slice / drifted test frame shifted the basis axis and silently emitted wrong
-feature values (same class as the pair "BUG2 FIX 2026-06-12", never propagated to triplet/quad). The fix
+These recipes previously REFIT the per-leg basis preprocess (z-score mean/std, min-max lo/hi) from the APPLY-time rows, so a row-slice / drifted test frame
+shifted the basis axis and silently emitted wrong feature values (same class as the pair "BUG2 FIX 2026-06-12", never propagated to triplet/quad). The fix
 freezes the fit-time preprocess params into the recipe.
 
-Direct unit test of the recipe build+apply (not gated on the FE producing triplet features): a recipe
-built WITH frozen params replays byte-exact on any slice/drift; the SAME recipe built WITHOUT frozen
-params (legacy path) DRIFTS on a distribution-shifted frame -- proving both that the bug is real and
-that the freeze fixes it.
+Direct unit test of the recipe build+apply (not gated on the FE producing triplet features): a recipe built WITH frozen params replays byte-exact on any
+slice/drift; the SAME recipe built WITHOUT frozen params (legacy path) DRIFTS on a distribution-shifted frame -- proving both that the bug is real and that the
+freeze fixes it.
 """
 
 from __future__ import annotations
@@ -63,10 +61,9 @@ def test_triplet_recipe_frozen_params_replay_slice_consistent():
 
 
 def test_triplet_recipe_unfrozen_DRIFTS_on_slice_proving_the_bug():
-    """Sanity / non-vacuity: the SAME recipe WITHOUT frozen params refits the axis from the apply-time
-    rows, so a SLICE (whose sample mean/std differ NON-affinely from the full frame) replays DIFFERENT
-    values than the full frame at those rows -- the exact slice-replay corruption the freeze fixes.
-    (Note: z-score is affine-invariant, so an affine shift would NOT drift; a row-slice does.)"""
+    """Sanity / non-vacuity: the SAME recipe WITHOUT frozen params refits the axis from the apply-time rows, so a SLICE (whose sample mean/std differ NON-affinely from
+    the full frame) replays DIFFERENT values than the full frame at those rows -- the exact slice-replay corruption the freeze fixes. (Note: z-score is
+    affine-invariant, so an affine shift would NOT drift; a row-slice does.)"""
     df = _frame(4000, 0)
     rec = build_orth_triplet_cross_recipe(  # no preprocess_params -> legacy refit path
         name="tri",

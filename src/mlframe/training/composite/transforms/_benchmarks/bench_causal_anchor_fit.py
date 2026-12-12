@@ -1,9 +1,7 @@
 """cProfile + njit A/B bench for ``causal_anchor_residual`` (fit + forward + inverse).
 
-The fit is a two-pass trimmed-LS slope (two ``np.median`` sorts inside the MAD
-trim) + a scalar shrink/clamp; forward / inverse are single fused AXPY passes.
-This bench profiles the three ops at a representative shape and A/Bs an ``@njit``
-robust-slope rewrite against the numpy path to justify the default backend.
+The fit is a two-pass trimmed-LS slope (two ``np.median`` sorts inside the MAD trim) + a scalar shrink/clamp; forward / inverse are single fused AXPY passes.
+This bench profiles the three ops at a representative shape and A/Bs an ``@njit`` robust-slope rewrite against the numpy path to justify the default backend.
 
 Run::
 

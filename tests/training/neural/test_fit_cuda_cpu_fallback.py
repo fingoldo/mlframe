@@ -1,16 +1,12 @@
 """Regression: ``trainer.fit(...)`` CUDA-runtime errors (``illegal memory access`` / OOM /
-``device-side assert``) must trigger a one-shot CPU fallback inside ``_FitMixin._fit_common``
-instead of propagating and killing the whole suite.
+``device-side assert``) must trigger a one-shot CPU fallback inside ``_FitMixin._fit_common`` instead of propagating and killing the whole suite.
 
-Mirrors ``test_predict_cuda_cpu_fallback.py``: predict already had this exact retry mechanism
-(``run_with_cuda_cpu_fallback`` in ``_cuda_fallback.py``), but fit called ``trainer.fit(...)``
-unguarded -- a CUDA context corrupted by an earlier test (driver instability, GPU contention under
-xdist) then raised straight out of Lightning's own ``strategy.setup()``/``teardown()`` (e.g.
-``torch.cuda.empty_cache()`` inside ``_clear_cuda_memory()``), observed live as 38 failures
+Mirrors ``test_predict_cuda_cpu_fallback.py``: predict already had this exact retry mechanism (``run_with_cuda_cpu_fallback`` in ``_cuda_fallback.py``), but fit
+called ``trainer.fit(...)`` unguarded -- a CUDA context corrupted by an earlier test (driver instability, GPU contention under xdist) then raised straight out
+of Lightning's own ``strategy.setup()``/``teardown()`` (e.g. ``torch.cuda.empty_cache()`` inside ``_clear_cuda_memory()``), observed live as 38 failures
 concentrated in one xdist worker.
 
-These tests monkey-patch ``L.Trainer.fit`` so the fault is deterministic on any host regardless
-of GPU availability.
+These tests monkey-patch ``L.Trainer.fit`` so the fault is deterministic on any host regardless of GPU availability.
 """
 
 from __future__ import annotations
@@ -50,8 +46,7 @@ def _make_regressor():
 
 
 def test_fit_cpu_fallback_on_cuda_runtime_error(caplog, monkeypatch):
-    """First Trainer.fit call raises a CUDA RuntimeError; estimator must retry on CPU and the
-    second call must succeed."""
+    """First Trainer.fit call raises a CUDA RuntimeError; estimator must retry on CPU and the second call must succeed."""
     import lightning as L
 
     invocations = {"count": 0}
@@ -83,9 +78,8 @@ def test_fit_cpu_fallback_on_cuda_runtime_error(caplog, monkeypatch):
 
 
 def test_fit_3rd_tier_cuda_fail_moves_model_to_cpu_before_retry(caplog, monkeypatch):
-    """When the FIRST CPU fallback ALSO raises a CUDA error (context already invalidated), the
-    recovery path hides CUDA at the torch module level AND moves the model to CPU before the
-    second retry, mirroring the predict-side 3rd-tier recovery."""
+    """When the FIRST CPU fallback ALSO raises a CUDA error (context already invalidated), the recovery path hides CUDA at the torch module level AND moves the model
+    to CPU before the second retry, mirroring the predict-side 3rd-tier recovery."""
     import lightning as L
 
     invocations = {"count": 0}
@@ -126,8 +120,7 @@ def test_fit_3rd_tier_cuda_fail_moves_model_to_cpu_before_retry(caplog, monkeypa
 
 
 def test_fit_non_cuda_runtime_error_still_raises(monkeypatch):
-    """Narrow filter sanity: a non-CUDA RuntimeError must propagate so we don't mask genuine
-    training bugs as transient CUDA faults."""
+    """Narrow filter sanity: a non-CUDA RuntimeError must propagate so we don't mask genuine training bugs as transient CUDA faults."""
     import lightning as L
 
     def _raise_non_cuda(self, *args, **kwargs):

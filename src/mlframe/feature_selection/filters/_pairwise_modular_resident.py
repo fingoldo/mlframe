@@ -1,30 +1,24 @@
 """Resident-operand permutation-null MI for the pairwise-modular FE scan (the SF2 :311 H2D collapse, 2026-06-30).
 
-``_pairwise_modular_fe._perm_null_hi`` is the dominant repetition of the modular scan: for the per-combiner best
-modulus it builds the residue ``r = c mod k`` ONCE on the host, then loops ``n_perm`` (=12) times scoring
-``_mi(r, y[perm_i])``. Each ``_mi`` reshapes its single residue column to ``(n, 1)`` and - under
-``MLFRAME_FE_GPU_STRICT`` - routes through the resident plug-in MI, ``cp.asarray``-uploading that ``(n, 1)``
-host residue FRESH on every one of the 12 calls at ``_orth_mi_backends.py:311`` (the SF2 share of a 300k STRICT
-F2 byte-audit: ~43 MB / 22x single-column residue uploads, the perm-null being the bulk).
+``_pairwise_modular_fe._perm_null_hi`` is the dominant repetition of the modular scan: for the per-combiner best modulus it builds the residue ``r = c mod k``
+ONCE on the host, then loops ``n_perm`` (=12) times scoring ``_mi(r, y[perm_i])``. Each ``_mi`` reshapes its single residue column to ``(n, 1)`` and - under
+``MLFRAME_FE_GPU_STRICT`` - routes through the resident plug-in MI, ``cp.asarray``-uploading that ``(n, 1)`` host residue FRESH on every one of the 12 calls at
+``_orth_mi_backends.py:311`` (the SF2 share of a 300k STRICT F2 byte-audit: ~43 MB / 22x single-column residue uploads, the perm-null being the bulk).
 
-BIT-IDENTITY (the code-reorder identity). The host STRICT ``_mi`` rank path bins ``r`` into integer codes ONCE
-(``rank_bin_codes_batch_gpu_resident``; ``r`` is the SAME across all 12 perms, so the codes are identical every
-perm) and then computes ``MI(codes_r; y[perm_i])`` via ``binned_mi_from_codes_gpu``. MI is invariant under a
-JOINT reindex of both variables, so ``MI(codes_r; y[perm]) == MI(codes_r[inv_perm]; y)`` where ``inv_perm`` is
-the inverse of ``perm``. Reordering the INTEGER CODES is a pure index gather with NO re-binning, so it has none
-of the tie-break ambiguity that reordering the float RESIDUE before binning would (the residue is heavily tied
--- only ``k`` distinct values - so binning ``r[inv_perm]`` would NOT equal ``codes_r[inv_perm]``). Therefore we
-bin ``r`` ONCE on the device, gather ``codes_r[inv_perm_i]`` into a single ``(n, n_perm)`` code matrix, and
-score it against the SAME resident y in ONE ``binned_mi_from_codes_gpu`` launch - byte-identical to the host
-per-perm rank loop, with the 12 uploads collapsed to one (small int) code-matrix transient. The permutations are
-the SAME seeded host ``rng.permutation`` arrays (passed in), drawn in the SAME loop order.
+BIT-IDENTITY (the code-reorder identity). The host STRICT ``_mi`` rank path bins ``r`` into integer codes ONCE (``rank_bin_codes_batch_gpu_resident``; ``r`` is
+the SAME across all 12 perms, so the codes are identical every perm) and then computes ``MI(codes_r; y[perm_i])`` via ``binned_mi_from_codes_gpu``. MI is
+invariant under a JOINT reindex of both variables, so ``MI(codes_r; y[perm]) == MI(codes_r[inv_perm]; y)`` where ``inv_perm`` is the inverse of ``perm``.
+Reordering the INTEGER CODES is a pure index gather with NO re-binning, so it has none of the tie-break ambiguity that reordering the float RESIDUE before
+binning would (the residue is heavily tied -- only ``k`` distinct values - so binning ``r[inv_perm]`` would NOT equal ``codes_r[inv_perm]``). Therefore we bin
+``r`` ONCE on the device, gather ``codes_r[inv_perm_i]`` into a single ``(n, n_perm)`` code matrix, and score it against the SAME resident y in ONE
+``binned_mi_from_codes_gpu`` launch - byte-identical to the host per-perm rank loop, with the 12 uploads collapsed to one (small int) code-matrix transient. The
+permutations are the SAME seeded host ``rng.permutation`` arrays (passed in), drawn in the SAME loop order.
 
 GATE: ``fe_gpu_device_born_modular_enabled`` (DEFAULT ON under STRICT, opt-out
-``MLFRAME_FE_GPU_DEVICE_BORN_MODULAR=0``). Bit-identity holds for the RANK binner (the STRICT ``_mi`` path); the
-EDGE binner is not reproduced here (it would require the plug-in's internal percentile-edge codes), so the
-non-rank case returns ``None`` and the caller takes the EXACT host loop. On ANY cupy error / no cupy / non-strict
-it returns ``None`` and the caller takes the EXACT host per-perm ``_mi`` loop (byte-identical default path
-untouched). NEVER ``free_all_blocks``.
+``MLFRAME_FE_GPU_DEVICE_BORN_MODULAR=0``). Bit-identity holds for the RANK binner (the STRICT ``_mi`` path); the EDGE binner is not reproduced here (it would
+require the plug-in's internal percentile-edge codes), so the non-rank case returns ``None`` and the caller takes the EXACT host loop. On ANY cupy error / no
+cupy / non-strict it returns ``None`` and the caller takes the EXACT host per-perm ``_mi`` loop (byte-identical default path untouched). NEVER
+``free_all_blocks``.
 """
 from __future__ import annotations
 
@@ -56,12 +50,11 @@ def combiner_mi_resident(
     """DEVICE-BORN twin of the single-column ``_mi`` calls on an integer combiner: the per-combiner BASELINE
     ``_mi(c_arr; y)`` (``modulus=0``) and the escalate-stage ``_residue_mi`` ``MI(c mod m; y)`` (``modulus=m``).
 
-    Uploads the integer combiner column ONCE via the resident-operand cache, computes the residue ``c % m`` on
-    device when ``modulus > 0`` (exact integer cupy ``%``; ``modulus=0`` scores the raw combiner), and scores it
-    through the SAME (rank, under STRICT) resident estimator ``_mi`` uses - so the baseline / residue MI is
-    byte-identical to the host ``_mi`` (rank codes from the SAME column). Returns a Python float, OR ``None`` when
-    STRICT-residency is off / cupy is unavailable / the binner is not the rank binner / any cupy fault - in which
-    case the caller takes the EXACT host ``_mi`` (byte-identical default path untouched)."""
+    Uploads the integer combiner column ONCE via the resident-operand cache, computes the residue ``c % m`` on device when ``modulus > 0`` (exact integer cupy
+    ``%``; ``modulus=0`` scores the raw combiner), and scores it through the SAME (rank, under STRICT) resident estimator ``_mi`` uses - so the baseline / residue
+    MI is byte-identical to the host ``_mi`` (rank codes from the SAME column). Returns a Python float, OR ``None`` when STRICT-residency is off / cupy is
+    unavailable / the binner is not the rank binner / any cupy fault - in which case the caller takes the EXACT host ``_mi`` (byte-identical default path
+    untouched)."""
     try:
         from ._gpu_strict_fe import fe_gpu_device_born_modular_enabled
 
@@ -216,18 +209,14 @@ def residue_grid_mis_resident(
     *,
     nbins: int,
 ) -> Optional[np.ndarray]:
-    """DEVICE-BORN twin of ``_residue_grid_mi``: ``MI(c mod k; y)`` for every k in ``mods``, building the
-    residues ON the device from a single resident combiner column (collapsing the per-group residue-matrix upload
-    at ``_orth_mi_backends.py:139`` - the dominant modular :311 H2D). The combiner ``c`` uploads ONCE via the
-    resident-operand cache; ``c % k`` is exact integer arithmetic on device; each effective-nbins group
-    (``max(nbins, k)``) is scored in one resident plug-in call (the SAME percentile-EDGE estimator the host
-    ``_residue_grid_mi`` routes to under STRICT - the grid path leaves ``rank_binning`` False).
+    """DEVICE-BORN twin of ``_residue_grid_mi``: ``MI(c mod k; y)`` for every k in ``mods``, building the residues ON the device from a single resident combiner column
+    (collapsing the per-group residue-matrix upload at ``_orth_mi_backends.py:139`` - the dominant modular :311 H2D). The combiner ``c`` uploads ONCE via the
+    resident-operand cache; ``c % k`` is exact integer arithmetic on device; each effective-nbins group (``max(nbins, k)``) is scored in one resident plug-in call
+    (the SAME percentile-EDGE estimator the host ``_residue_grid_mi`` routes to under STRICT - the grid path leaves ``rank_binning`` False).
 
-    Returns a host ``(len(mods),)`` double array in ``mods`` order, OR ``None`` when STRICT-residency is off /
-    cupy is unavailable / any cupy fault - in which case the caller takes the EXACT host ``_residue_grid_mi``
-    (byte-identical default path untouched). Selection-equivalent to the host grid: the device residue ``c % k``
-    has the SAME integer values as ``np.mod(c, k)``, so the percentile-edge partition - and the per-column MI -
-    matches the host edge path."""
+    Returns a host ``(len(mods),)`` double array in ``mods`` order, OR ``None`` when STRICT-residency is off / cupy is unavailable / any cupy fault - in which case
+    the caller takes the EXACT host ``_residue_grid_mi`` (byte-identical default path untouched). Selection-equivalent to the host grid: the device residue ``c %
+    k`` has the SAME integer values as ``np.mod(c, k)``, so the percentile-edge partition - and the per-column MI - matches the host edge path."""
     try:
         from ._gpu_strict_fe import fe_gpu_device_born_modular_enabled
 
@@ -285,12 +274,10 @@ def perm_null_residue_mis_resident(
     """Score ``MI(r; y[perm_i])`` for every permutation in ``perms`` in ONE resident plug-in call, via the
     code-reorder identity ``MI(codes_r; y[perm]) == MI(codes_r[inv_perm]; y)``.
 
-    ``r`` is the host residue ``(c mod k)`` (double), ``perms`` a sequence of index permutations (the SAME
-    seeded ``rng.permutation`` arrays the host loop uses, in the SAME order), ``eff_nbins`` the per-residue bin
-    count (``max(nbins, k)``), ``rank_binning`` the STRICT gate-MI binner select. Returns a host ``(n_perm,)``
-    double array of the per-perm residue MIs, OR ``None`` when STRICT-residency is off / cupy is unavailable /
-    the binner is not the rank binner / any cupy fault - in which case the caller takes the EXACT host per-perm
-    ``_mi`` loop (byte-identical default path)."""
+    ``r`` is the host residue ``(c mod k)`` (double), ``perms`` a sequence of index permutations (the SAME seeded ``rng.permutation`` arrays the host loop uses, in
+    the SAME order), ``eff_nbins`` the per-residue bin count (``max(nbins, k)``), ``rank_binning`` the STRICT gate-MI binner select. Returns a host ``(n_perm,)``
+    double array of the per-perm residue MIs, OR ``None`` when STRICT-residency is off / cupy is unavailable / the binner is not the rank binner / any cupy fault -
+    in which case the caller takes the EXACT host per-perm ``_mi`` loop (byte-identical default path)."""
     try:
         from ._gpu_strict_fe import fe_gpu_device_born_modular_enabled
 
@@ -318,31 +305,26 @@ def perm_null_residue_mis_resident(
         n = rf.size
         n_perm = len(perms)
         nb = int(eff_nbins)
-        # Cushion-check BEFORE allocating code_mat (the dominant (n, n_perm) int64 buffer below): without it, a
-        # device pool already pinned at its limit (e.g. by the resident-operand cache) fails this call's
-        # allocation on EVERY candidate with the SAME OutOfMemoryError, each attempt paying cupy's own
-        # allocator work (measured 18.7-35.0 ms per failed attempt, D:/Temp/oom_cost.py) for a request that
-        # cannot succeed until something else frees VRAM. One cheap memGetInfo here (CUDA.md section 5: check
-        # the cushion before the attempt, do not retry a doomed allocation) skips straight to the host
-        # fallback instead.
+        # Cushion-check BEFORE allocating code_mat (the dominant (n, n_perm) int64 buffer below): without it, a device pool already pinned at its limit (e.g. by the
+        # resident-operand cache) fails this call's allocation on EVERY candidate with the SAME OutOfMemoryError, each attempt paying cupy's own allocator work (measured
+        # 18.7-35.0 ms per failed attempt, D:/Temp/oom_cost.py) for a request that cannot succeed until something else frees VRAM. One cheap memGetInfo here (CUDA.md
+        # section 5: check the cushion before the attempt, do not retry a doomed allocation) skips straight to the host fallback instead.
         from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 
         if not fe_gpu_has_vram_cushion(n * n_perm * 8):
             log_throttle(logger, "modular_resident.perm_null_vram", logging.WARNING, "perm_null_residue_mis_resident: no VRAM cushion for the %d-byte code matrix, using the host path", n * n_perm * 8)
             return None
-        # Bin the residue ONCE on device (rank codes), exactly as the host STRICT ``_mi`` rank path does (same r,
-        # same binner -> identical codes). The residue rides the resident-operand cache (keyed on its content
-        # fingerprint -> re-uploads when r changes; the WIN is the codes-matrix replaces 12 residue uploads).
+        # Bin the residue ONCE on device (rank codes), exactly as the host STRICT ``_mi`` rank path does (same r, same binner -> identical codes). The residue rides the
+        # resident-operand cache (keyed on its content fingerprint -> re-uploads when r changes; the WIN is the codes-matrix replaces 12 residue uploads).
         rg = resident_operand(rf, ("modular_perm_residue", nb), dtype=cp.float64)  # Intentional float64: GPU residue operand; kernel contract is float64
         codes_r = rank_bin_codes_batch_gpu_resident(rg[:, None], nb)
         if codes_r is None:
             return None
         codes_r = codes_r.astype(cp.int64, copy=False).ravel()
-        # column i = codes_r[inv_perm_i], gathered on device into an (n, n_perm) int64 code matrix.
-        # One (n,) index vector at a time, not an (n, n_perm) matrix. The matrix cost n * n_perm * 8 bytes on the HOST and again on the
-        # device - 96 MB at n=1e6 and 960 MB at n=1e7, on a card this workload is documented to run with as little as 1.25 GB free - for a
-        # path whose whole purpose is to avoid H2D traffic. Column by column the host holds one (n,) buffer and the device holds only the
-        # result. int32 because the index is a row number: n < 2^31 everywhere this runs, and it halves both the traffic and the buffer.
+        # column i = codes_r[inv_perm_i], gathered on device into an (n, n_perm) int64 code matrix. One (n,) index vector at a time, not an (n, n_perm) matrix. The matrix
+        # cost n * n_perm * 8 bytes on the HOST and again on the device - 96 MB at n=1e6 and 960 MB at n=1e7, on a card this workload is documented to run with as little
+        # as 1.25 GB free - for a path whose whole purpose is to avoid H2D traffic. Column by column the host holds one (n,) buffer and the device holds only the result.
+        # int32 because the index is a row number: n < 2^31 everywhere this runs, and it halves both the traffic and the buffer.
         code_mat = cp.empty((n, n_perm), dtype=cp.int64)
         # The inverses are uploaded a few columns per transfer: as many as fit a 32 MB host buffer (all 12 at n = 40000, one per transfer from n = 700 000).
         step = max(1, min(n_perm, (32 << 20) // (4 * max(n, 1))))
@@ -362,9 +344,8 @@ def perm_null_residue_mis_resident(
         if _ymin:
             yd = yd - _ymin
         _ncls = (int(_yi.max()) - _ymin + 1) if _yi.size else 1
-        # codes_trusted: code_mat is a permutation-gather of rank_bin_codes_batch_gpu_resident output (dense
-        # 0..nb-1, range-preserving) and yd was shifted to dense 0-based above, so the in-range guard cannot
-        # fire - skip its blocking min/max sync (FIX1).
+        # codes_trusted: code_mat is a permutation-gather of rank_bin_codes_batch_gpu_resident output (dense 0..nb-1, range-preserving) and yd was shifted to dense
+        # 0-based above, so the in-range guard cannot fire - skip its blocking min/max sync (FIX1).
         mis = binned_mi_from_codes_gpu(code_mat, yd, kx_per_col=[nb] * n_perm, ky=int(_ncls), codes_trusted=True)
         return np.asarray(mis, dtype=np.float64)  # Intentional float64: MI statistic output contract
     except Exception as _exc:

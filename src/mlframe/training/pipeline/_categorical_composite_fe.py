@@ -1,11 +1,9 @@
-"""Categorical composite FE (powerset concat / auto MI-grouped concat), applied BEFORE
-categorical encoding inside ``_phase_fit_pipeline`` -- see ``PreprocessingExtensionsConfig``'s
-docstring for why this can't live inside ``apply_preprocessing_extensions`` (its numeric-only
-gate would drop a string composite column before any downstream step saw it).
+"""Categorical composite FE (powerset concat / auto MI-grouped concat), applied BEFORE categorical encoding inside ``_phase_fit_pipeline`` -- see
+``PreprocessingExtensionsConfig``'s docstring for why this can't live inside ``apply_preprocessing_extensions`` (its numeric-only gate would drop a string
+composite column before any downstream step saw it).
 
-Persists the exact groups/columns used at fit time onto ``metadata`` so ``predict.py`` can replay
-byte-identical composites without re-running MI-scoring (``auto_concat_categorical_groups``) or
-re-deriving the source column list (schema drift immune, matches the ``datetime_methods`` pattern).
+Persists the exact groups/columns used at fit time onto ``metadata`` so ``predict.py`` can replay byte-identical composites without re-running MI-scoring
+(``auto_concat_categorical_groups``) or re-deriving the source column list (schema drift immune, matches the ``datetime_methods`` pattern).
 """
 from __future__ import annotations
 
@@ -59,9 +57,8 @@ def _attach_auto_group_composites(train_df: Any, val_df: Any, test_df: Any, trai
         )
         _multi_col_groups = [g for g in groups if len(g) >= 2]
         if _multi_col_groups:
-            # Compute every split's new columns FIRST, only attach once all splits succeed -- a val/test
-            # column-selection failure partway through must not leave train_df mutated while val_df/test_df
-            # aren't (schema-drifted splits), so the whole group is atomic: all splits or none.
+            # Compute every split's new columns FIRST, only attach once all splits succeed -- a val/test column-selection failure partway through must not leave train_df
+            # mutated while val_df/test_df aren't (schema-drifted splits), so the whole group is atomic: all splits or none.
             _pending_new_cols = {}
             for _split_name, _df in (("train", train_df), ("val", val_df), ("test", test_df)):
                 if _df is None:
@@ -140,10 +137,9 @@ def apply_categorical_composite_fe(
 ) -> tuple:
     """Generate powerset / auto-grouped categorical composite columns on train/val/test, opt-in per ``config``.
 
-    No-op (returns inputs unchanged) when neither step is enabled, when ``train_df`` carries no
-    categorical columns, or when the detected categorical column count exceeds
-    ``config.categorical_composite_max_source_columns`` (WARN, not raise -- a wide-schema caller
-    just doesn't get this optional step rather than hitting a 2^n blowup or an O(n^2) MI-scoring pass).
+    No-op (returns inputs unchanged) when neither step is enabled, when ``train_df`` carries no categorical columns, or when the detected categorical column count
+    exceeds ``config.categorical_composite_max_source_columns`` (WARN, not raise -- a wide-schema caller just doesn't get this optional step rather than hitting a
+    2^n blowup or an O(n^2) MI-scoring pass).
     """
     _powerset_on = bool(getattr(config, "categorical_powerset_concat_enabled", False))
     _auto_group_on = bool(getattr(config, "categorical_group_concat_auto_enabled", False))

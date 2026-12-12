@@ -1,9 +1,8 @@
 """iter97: parallel bucket-split descending argsort for the large-N metrics CPU path.
 
-The metric kernels' descending argsort is tie-order-invariant (AUC uses fractional ranks; KS folds tied scores into a
-single CDF jump), so any sort that orders ``y_score`` identically to ``np.argsort(y_score)[::-1]`` is admissible. The
-parallel bucket variant must (a) order y_score identically on continuous, tied, and constant inputs, (b) be wired into
-the dispatcher at N >= the gate, and (c) leave the full calibration report byte-identical.
+The metric kernels' descending argsort is tie-order-invariant (AUC uses fractional ranks; KS folds tied scores into a single CDF jump), so any sort that orders
+``y_score`` identically to ``np.argsort(y_score)[::-1]`` is admissible. The parallel bucket variant must (a) order y_score identically on continuous, tied, and
+constant inputs, (b) be wired into the dispatcher at N >= the gate, and (c) leave the full calibration report byte-identical.
 
 FAILS on pre-fix code: ``_argsort_desc_par_bucket`` / ``_PAR_BUCKET_ARGSORT_MIN_N`` do not exist at HEAD (ImportError).
 """

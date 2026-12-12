@@ -1,8 +1,7 @@
 """Sensors for wave-13 cross-field config validators.
 
-Each validator catches a "kwargs validated as well-formed, master toggle is False,
-kwargs silently ignored" bug class -- recurring 5+ times across the codebase per
-the wave-13 audit agent.
+Each validator catches a "kwargs validated as well-formed, master toggle is False, kwargs silently ignored" bug class -- recurring 5+ times across the codebase
+per the wave-13 audit agent.
 """
 
 from __future__ import annotations
@@ -65,8 +64,7 @@ def test_fsc_default_passes():
 
 def test_ftc_text_features_with_master_off_raises():
     """REGRESSION: explicit text_features=[...] + use_text_features=False silently
-    dropped the list and routed columns through cat path -- CatBoost burned minutes
-    on degenerate ordinal encoding of high-card text."""
+    dropped the list and routed columns through cat path -- CatBoost burned minutes on degenerate ordinal encoding of high-card text."""
     with pytest.raises(ValidationError, match="text_features.+use_text_features=False"):
         FeatureTypesConfig(
             text_features=["job_description"],
@@ -84,9 +82,8 @@ def test_ftc_text_features_with_master_on_passes():
 
 
 def test_ftc_no_text_features_master_off_passes():
-    """The compose-pattern that triggered the bug must still be expressible: a
-    later preset can turn off use_text_features as long as the text_features list
-    is also cleared. Without that no operator can have a 'no text at all' preset."""
+    """The compose-pattern that triggered the bug must still be expressible: a later preset can turn off use_text_features as long as the text_features list is also
+    cleared. Without that no operator can have a 'no text at all' preset."""
     cfg = FeatureTypesConfig(text_features=None, use_text_features=False)
     assert cfg.text_features is None
     assert cfg.use_text_features is False

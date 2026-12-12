@@ -20,11 +20,10 @@ held-out LGBM+logit AUC + ground-truth recovery; planted XOR/sign-product pairs 
   * Plain Fleuret's synergistic miss + JMIM's recovery is REAL but MODEST on these regimes (jmim-vs-default synergistic recall
     4W/15T/1L, AUC 3W/14T/3L - balanced XOR at n<=8000 sits near the noise floor, AUC ~0.5). JMIM's additive cost is the documented
     OVER-SELECTION (precision 0.67->0.33, nsel 3.6-5 -> 9.0; downstream AUC roughly tied). ``auto`` pays NONE of that additive cost.
-  * VERDICT: ``auto`` is strictly safe (captures JMIM's synergy gain, avoids JMIM's additive over-selection) and ships as a
-    VALIDATED OPT-IN. It is NOT made the default: the synergistic win is too marginal on the tested regimes to override the
-    bit-stable Fleuret default + the detector's pre-fit probe cost. Earlier large-n campaigns (mrmr_largeN_campaign*.py) already
-    found JMIM loses F1 9/0/51 on additive/decoy data - consistent. Next agent: re-run the bench at larger n / stronger synergy
-    before reconsidering a default flip.
+  * VERDICT: ``auto`` is strictly safe (captures JMIM's synergy gain, avoids JMIM's additive over-selection) and ships as a VALIDATED OPT-IN. It is NOT made the
+    default: the synergistic win is too marginal on the tested regimes to override the bit-stable Fleuret default + the detector's pre-fit probe cost. Earlier
+    large-n campaigns (mrmr_largeN_campaign*.py) already found JMIM loses F1 9/0/51 on additive/decoy data - consistent. Next agent: re-run the bench at larger n /
+    stronger synergy before reconsidering a default flip.
 """
 from __future__ import annotations
 

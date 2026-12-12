@@ -1,17 +1,12 @@
 """Sensor: composite-target (T-scale) reports are skipped by default.
 
 Background: composite targets train on the T-scale residual (e.g.
-``T = cbrt(y) - alpha * X``). Per-target MAE/RMSE/R2 computed on T
-are NOT comparable to leaderboard / raw-target reports. The y-scale
-wrap pass emits a y-scale chart for the SAME (composite, inner_model)
-pair from ``_phase_composite_wrapping`` so the operator gets a chart
-on the comparable scale -- but the misleading T-scale chart in the
-per-model reporter must NOT render.
+``T = cbrt(y) - alpha * X``). Per-target MAE/RMSE/R2 computed on T are NOT comparable to leaderboard / raw-target reports. The y-scale wrap pass emits a y-scale
+chart for the SAME (composite, inner_model) pair from ``_phase_composite_wrapping`` so the operator gets a chart on the comparable scale -- but the misleading
+T-scale chart in the per-model reporter must NOT render.
 
-User asked 2026-05-26: skip T-scale chart + log entirely for
-composite targets, leave only the y-scale source.
-2026-05-27 follow-up: the y-scale chart is now emitted by the wrap
-pass; the per-model T-scale chart stays suppressed.
+User asked 2026-05-26: skip T-scale chart + log entirely for composite targets, leave only the y-scale source. 2026-05-27 follow-up: the y-scale chart is now
+emitted by the wrap pass; the per-model T-scale chart stays suppressed.
 
 Detection: ``MTRESID=`` substring in ``model_name`` (stamped by
 ``select_target`` when the target is composite).

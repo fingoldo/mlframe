@@ -3,10 +3,9 @@
 RFECV's CV curve is flat on a noise-robust GBM, so its N-rule (one_se_min/max) lands high (251/500 on madelon).
 Knockoff-FDR (A4-1) FAILED to cut this (Gaussian knockoffs degenerate on madelon's correlated probes -> empty FDR).
 
-A4-2 is a DIFFERENT mechanism: detect when the plateau is just NOISE TOLERANCE. Compare the REAL per-N CV curve to a
-PERMUTED-y reference curve (same top-N feature sets, y shuffled). Stop at the smallest N where the REAL curve's gain
-over its own start exceeds the shuffled-y noise envelope (95th pct of the permuted-curve gain). Past that N the real
-curve's rise is within noise = those features are indistinguishable from noise.
+A4-2 is a DIFFERENT mechanism: detect when the plateau is just NOISE TOLERANCE. Compare the REAL per-N CV curve to a PERMUTED-y reference curve (same top-N
+feature sets, y shuffled). Stop at the smallest N where the REAL curve's gain over its own start exceeds the shuffled-y noise envelope (95th pct of the
+permuted-curve gain). Past that N the real curve's rise is within noise = those features are indistinguishable from noise.
 
 FALSIFIABLE: does the noise-floor stop cut madelon 251 -> ~20-40 WITHOUT losing the all-features AUC (lgbm 0.87)?
 KILL: returns near-251 (no cut), OR drops AUC > 0.01 vs all-features, OR over-cuts a real signal curve on synth.
@@ -14,14 +13,12 @@ KILL: returns near-251 (no cut), OR drops AUC > 0.01 vs all-features, OR over-cu
 This is a STANDALONE bench / post-hoc cut on the CV curve. Does NOT edit production files.
 
 MEASURED VERDICT (2026-06-04) -> SHIP (as a post-hoc CV-curve cut). Full numbers in <bench out>/rfecv_floor_results.md.
-  - The LITERAL task spec ('smallest N where real gain over real[0] clears the 95th-pct permuted gain', here
-    noise_floor_first) is a SIGNAL-ONSET detector, NOT a stop rule: it fires at N=2 on BOTH madelon (AUC 0.68) and
-    synth (0.63) -> over-cuts catastrophically. Kept only as a contrast. DO NOT use it.
+  - The LITERAL task spec ('smallest N where real gain over real[0] clears the 95th-pct permuted gain', here noise_floor_first) is a SIGNAL-ONSET detector, NOT a
+    stop rule: it fires at N=2 on BOTH madelon (AUC 0.68) and synth (0.63) -> over-cuts catastrophically. Kept only as a contrast. DO NOT use it.
   - The CORRECTED rule (noise_floor_plateau) -- smallest N past which the REMAINING climb is within the permuted
     noise envelope -- cuts madelon 251 -> N*=8..16 (modal 12 over n_perm/seed); lgbm 0.9135 (N=8) / 0.940 (N=12)
     vs all-features 0.872 and vs RFECV-251 0.868. knn 0.61 -> 0.91 (noise probes uncurse the distance metric).
-  - synth guard: plateau N*=20 keeps 7/8 causal (base_recall 0.875), AUC 0.7535 vs all 0.7603 (-0.007, in noise) ->
-    does NOT over-cut a real signal curve.
+  - synth guard: plateau N*=20 keeps 7/8 causal (base_recall 0.875), AUC 0.7535 vs all 0.7603 (-0.007, in noise) -> does NOT over-cut a real signal curve.
   - Needs >=3 permutations (n_perm=1 is noisy: N* in {12,12,25}); 3-5 perms -> N* in {8,12,16}. ~110s for the 3
     permuted CV curves on a LGBM-gain ranking; NO 220s RFECV refit needed (the cut runs on top-N-by-FI).
   - NOTE: the current RFECVSel('lgbm_perm') config (SearchConfig max_runtime_mins=3) TIMES OUT on madelon (2600x500
@@ -120,12 +117,10 @@ def _mk_model():
 def cv_curve(X, y, ranked, n_grid, cv, permute=False, n_perm=1, base_seed=100, ranker=None):
     """Per-N CV ROC-AUC on the top-N features by `ranked`. If permute, average over n_perm shuffles of y.
 
-    With ``ranker`` (a callable ``(X_train, y_train) -> ordered column names``) each fold ranks its own training rows and the
-    held-out rows are scored on that fold's top-N. Without it the single global ``ranked`` order is used, which was fit on every row
-    the CV then scores, so the N* selection saw its own test folds.
+    With ``ranker`` (a callable ``(X_train, y_train) -> ordered column names``) each fold ranks its own training rows and the held-out rows are scored on that
+    fold's top-N. Without it the single global ``ranked`` order is used, which was fit on every row the CV then scores, so the N* selection saw its own test folds.
 
-    Returns, for permute=False: array of real cv-mean per N.
-    For permute=True: (mean_curve, all_perm_curves [n_perm x len(n_grid)]).
+    Returns, for permute=False: array of real cv-mean per N. For permute=True: (mean_curve, all_perm_curves [n_perm x len(n_grid)]).
     """
     curves = []
     n_iter = n_perm if permute else 1
@@ -163,9 +158,8 @@ def noise_floor_first(n_grid, real_curve, perm_curves, pct=95.0):
     """LITERAL spec: smallest N where real gain over real[0] exceeds 95th-pct of permuted-curve gain over its own start.
 
     NOTE (measured 2026-06-04): this FIRST-clears rule is a SIGNAL-ONSET detector, not a STOP rule. On any dataset with
-    signal it fires at the first N>=1 that beats noise (N~2), catastrophically over-cutting (synth N*=2 AUC 0.60 vs all
-    0.76). Kept only as a contrast; the production-relevant rule is noise_floor_plateau below.
-    Returns (N*, idx*, real_gain array, perm_envelope array).
+    signal it fires at the first N>=1 that beats noise (N~2), catastrophically over-cutting (synth N*=2 AUC 0.60 vs all 0.76). Kept only as a contrast; the
+    production-relevant rule is noise_floor_plateau below. Returns (N*, idx*, real_gain array, perm_envelope array).
     """
     real_gain = real_curve - real_curve[0]
     perm_gain = perm_curves - perm_curves[:, [0]]  # each permutation's gain over its own N_min
@@ -205,9 +199,8 @@ def noise_floor_plateau(n_grid, real_curve, perm_curves, pct=95.0):
         best_rg = -np.inf
         best_env = 0.0
         if i < G - 1:
-            # The real side takes the MAX over j, so the null must too: the pct-th percentile, over permutations, of each
-            # permutation's own max over j. A per-j envelope compared against the real max stops later than the nominal level
-            # (and with a handful of permutations its percentile is already near the max of them, 12-F84).
+            # The real side takes the MAX over j, so the null must too: the pct-th percentile, over permutations, of each permutation's own max over j. A per-j envelope
+            # compared against the real max stops later than the nominal level (and with a handful of permutations its percentile is already near the max of them, 12-F84).
             rg_all = real_curve[i + 1 :] - real_curve[i]
             null_max = (perm_curves[:, i + 1 :] - perm_curves[:, [i]]).max(axis=1)
             best_rg = float(rg_all.max())
@@ -226,9 +219,8 @@ def noise_floor_plateau(n_grid, real_curve, perm_curves, pct=95.0):
 def lgbm_gain_ranking(Xtr, ytr):
     """Clean, fast global most-important-first ordering by LightGBM split-gain importance on the full feature set.
 
-    Used as the per-N cut ordering when RFECV's own per-N survivor lists are degenerate (RFECV timed out at all-500 on
-    madelon -> selected_features_ had 1 entry). A 'top-N by FI' cut is exactly what the noise-floor needs and this is a
-    standard, valid FI ranking.
+    Used as the per-N cut ordering when RFECV's own per-N survivor lists are degenerate (RFECV timed out at all-500 on madelon -> selected_features_ had 1 entry). A
+    'top-N by FI' cut is exactly what the noise-floor needs and this is a standard, valid FI ranking.
     """
     m = lgb.LGBMClassifier(n_estimators=300, num_leaves=31, learning_rate=0.05, n_jobs=4, importance_type="gain", verbose=-1).fit(Xtr, ytr)
     order = np.argsort(m.feature_importances_)[::-1]
@@ -265,9 +257,8 @@ def run_madelon(n_perm=3):
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.4, random_state=0, stratify=y)
     p = Xtr.shape[1]
 
-    # RFECV baseline = the documented over-selection (251). The pre-existing cache from the knockoff bench holds it;
-    # the CURRENT RFECVSel config (max_runtime_mins=3) times out on madelon and returns all-500, so we DON'T use that
-    # degenerate curve. We use a clean LGBM-gain ranking for the per-N cut ordering.
+    # RFECV baseline = the documented over-selection (251). The pre-existing cache from the knockoff bench holds it; the CURRENT RFECVSel config (max_runtime_mins=3)
+    # times out on madelon and returns all-500, so we DON'T use that degenerate curve. We use a clean LGBM-gain ranking for the per-N cut ordering.
     from round4_knockoff_fdr_bench import support_cache_path  # same fingerprint-keyed cache the knockoff bench writes (12-F57)
 
     support_path = support_cache_path(Xtr, ytr)

@@ -1,10 +1,7 @@
-"""mrmr_audit_2026-07-20 edge_cases.md #211: degree=0 for a polynomial/orthogonal-degree family.
-``optimise_hermite_pair(min_degree=0, max_degree=0)`` degenerates the polynomial basis to its
-degree-0 (constant) term -- a genuinely meaningless polynomial basis. Confirmed empirically before
-writing this test: the function does NOT crash and does NOT return a degenerate constant-column
-result that would silently pass MI(constant;y)==0 through the relevance gate; it returns None
-(the documented 'no admissible engineered form' outcome), exactly like any other regime where no
-candidate clears the baseline-uplift threshold."""
+"""mrmr_audit_2026-07-20 edge_cases.md #211: degree=0 for a polynomial/orthogonal-degree family. ``optimise_hermite_pair(min_degree=0, max_degree=0)`` degenerates
+the polynomial basis to its degree-0 (constant) term -- a genuinely meaningless polynomial basis. Confirmed empirically before writing this test: the function
+does NOT crash and does NOT return a degenerate constant-column result that would silently pass MI(constant;y)==0 through the relevance gate; it returns None
+(the documented 'no admissible engineered form' outcome), exactly like any other regime where no candidate clears the baseline-uplift threshold."""
 
 from __future__ import annotations
 

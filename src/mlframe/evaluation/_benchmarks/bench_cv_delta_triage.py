@@ -2,11 +2,10 @@
 
 Run: ``python -m mlframe.evaluation._benchmarks.bench_cv_delta_triage``
 
-The function is a thin wrapper around ``cv_score_equivalence_band`` (already benched/optimized in
-``bench_noise_band.py``) plus a couple of scalar comparisons -- O(n_folds) per call, called at selection-loop
-cadence (thousands of times, n_folds typically 3-10). Profiled to confirm no added hotspot beyond the band.
-Also profiles the opt-in ``CVDeltaHistory`` accumulator path (``history=`` kwarg), which adds an O(n_folds)
-``np.var`` call per invocation on top of the plain path.
+The function is a thin wrapper around ``cv_score_equivalence_band`` (already benched/optimized in ``bench_noise_band.py``) plus a couple of scalar comparisons
+-- O(n_folds) per call, called at selection-loop cadence (thousands of times, n_folds typically 3-10). Profiled to confirm no added hotspot beyond the band.
+Also profiles the opt-in ``CVDeltaHistory`` accumulator path (``history=`` kwarg), which adds an O(n_folds) ``np.var`` call per invocation on top of the plain
+path.
 """
 from __future__ import annotations
 

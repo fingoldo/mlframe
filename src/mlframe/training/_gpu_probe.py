@@ -8,15 +8,13 @@ logger = logging.getLogger(__name__)
 
 # numba is an optional dep, so a genuine ImportError means "no numba" and CPU-only is the right answer.
 #
-# Anything ELSE is not evidence about the machine, and it used to be treated as if it were. This runs at IMPORT
-# and its result is cached for the process lifetime, so a transient fault -- a driver reset, a contended GPU, an
-# OSError from libcuda while another process holds the device -- pinned every CatBoost `task_type`, every
-# `_xgb_device` and every `_lgb_device` resolution to CPU for the rest of the run, logged only at `debug`. That
-# is the same shape as the documented `_select_mi_backend` regression, where one startup hiccup cost ~100x.
+# Anything ELSE is not evidence about the machine, and it used to be treated as if it were. This runs at IMPORT and its result is cached for the process lifetime,
+# so a transient fault -- a driver reset, a contended GPU, an OSError from libcuda while another process holds the device -- pinned every CatBoost `task_type`,
+# every `_xgb_device` and every `_lgb_device` resolution to CPU for the rest of the run, logged only at `debug`. That is the same shape as the documented
+# `_select_mi_backend` regression, where one startup hiccup cost ~100x.
 #
-# So: ImportError is silent and decisive; anything else warns and stays OPTIMISTIC, leaving the decision to the
-# per-library probes below, which check the installed binary rather than the driver and cannot be fooled by a
-# momentary device fault.
+# So: ImportError is silent and decisive; anything else warns and stays OPTIMISTIC, leaving the decision to the per-library probes below, which check the
+# installed binary rather than the driver and cannot be fooled by a momentary device fault.
 try:
     from numba.cuda import is_available as is_cuda_available
 except ImportError as e:
@@ -54,14 +52,10 @@ def _probe_lgb_gpu_support() -> bool:
     if not CUDA_IS_AVAILABLE:
         return False
     try:
-        # LightGBM exposes GPU via either CUDA build or OpenCL build.
-        # The ``device_type='cuda'`` path requires a build flag we can
-        # detect by attempting a tiny train with device_type='cuda';
-        # too expensive to do at import. Instead, probe the binary
-        # filename for hints (``lib_lightgbm_cuda`` etc.) and fall
-        # back to True only if a known marker is present. Conservative:
-        # default False, opt-in by setting the env var
-        # ``MLFRAME_TRUST_LGB_CUDA=1`` if you know your build supports it.
+        # LightGBM exposes GPU via either CUDA build or OpenCL build. The ``device_type='cuda'`` path requires a build flag we can detect by attempting a tiny train with
+        # device_type='cuda'; too expensive to do at import. Instead, probe the binary filename for hints (``lib_lightgbm_cuda`` etc.) and fall back to True only if a
+        # known marker is present. Conservative:
+        # default False, opt-in by setting the env var ``MLFRAME_TRUST_LGB_CUDA=1`` if you know your build supports it.
         import os
         if os.environ.get("MLFRAME_TRUST_LGB_CUDA") == "1":
             return True

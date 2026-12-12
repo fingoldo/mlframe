@@ -1,12 +1,10 @@
 """Regression: hybrid_row_argmax_fe_with_recipes / hybrid_conditional_gate_fe_with_recipes must not
 re-run _is_argmax_eligible on a column list they just built via that exact predicate.
 
-Both wrappers build `elig` via a list comprehension calling `_is_argmax_eligible` once per column,
-then hand `elig` straight to the underlying `cheap_*_scan` function. Pre-fix, that function's own
-`cols is not None` branch re-validated every column with the SAME predicate -- a pure duplicate O(n)
-scan since every element of `elig` is eligible by construction. The `_cols_prefiltered=True` argument
-threaded from the wrappers skips that redundant re-check without touching the public contract for any
-other caller (structure_discovery.py, tests, ad-hoc scripts) that still passes an unfiltered `cols`.
+Both wrappers build `elig` via a list comprehension calling `_is_argmax_eligible` once per column, then hand `elig` straight to the underlying `cheap_*_scan`
+function. Pre-fix, that function's own `cols is not None` branch re-validated every column with the SAME predicate -- a pure duplicate O(n) scan since every
+element of `elig` is eligible by construction. The `_cols_prefiltered=True` argument threaded from the wrappers skips that redundant re-check without touching
+the public contract for any other caller (structure_discovery.py, tests, ad-hoc scripts) that still passes an unfiltered `cols`.
 """
 
 from __future__ import annotations
@@ -99,11 +97,9 @@ def test_cheap_scans_still_validate_eligibility_for_external_unfiltered_callers(
     )
 
     X, y = _build_frame(0, p=5)
-    # Inject one column that is NOT argmax-eligible (contains a NaN -> fails the finite-numeric
-    # predicate) into a raw, caller-supplied cols list; the default (_cols_prefiltered=False) path
-    # must still filter it out -- unlike a _cols_prefiltered=True caller, which would let it through
-    # unchecked (correct, since ONLY hybrid_row_argmax_fe_with_recipes/hybrid_conditional_gate_fe_
-    # with_recipes set that flag, and only after building `elig` via this exact predicate themselves).
+    # Inject one column that is NOT argmax-eligible (contains a NaN -> fails the finite-numeric predicate) into a raw, caller-supplied cols list; the default
+    # (_cols_prefiltered=False) path must still filter it out -- unlike a _cols_prefiltered=True caller, which would let it through unchecked (correct, since ONLY
+    # hybrid_row_argmax_fe_with_recipes/hybrid_conditional_gate_fe_ with_recipes set that flag, and only after building `elig` via this exact predicate themselves).
     X = X.copy()
     X["has_nan"] = X["x0"].to_numpy()
     X.loc[0, "has_nan"] = np.nan

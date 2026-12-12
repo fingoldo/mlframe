@@ -1,10 +1,9 @@
 """biz_value: BCa bootstrap CI achieves closer-to-nominal coverage than the percentile interval on a skewed metric.
 
 The default ``bootstrap_metric`` method was flipped percentile -> BCa (qual-5). The quantitative win is COVERAGE:
-on a skewed / bounded sampling distribution (ROC-AUC near 1.0) the plain percentile interval UNDER-COVERS the
-nominal 95% level, while BCa (bias-corrected + accelerated) recovers close-to-nominal coverage. This test runs a
-small Monte-Carlo coverage experiment and asserts BCa's miscoverage gap is materially smaller than percentile's,
-so a regression that silently reverts the default (or breaks the z0 / acceleration term) trips by FAILING the win.
+on a skewed / bounded sampling distribution (ROC-AUC near 1.0) the plain percentile interval UNDER-COVERS the nominal 95% level, while BCa (bias-corrected +
+accelerated) recovers close-to-nominal coverage. This test runs a small Monte-Carlo coverage experiment and asserts BCa's miscoverage gap is materially smaller
+than percentile's, so a regression that silently reverts the default (or breaks the z0 / acceleration term) trips by FAILING the win.
 
 Measured (bench `mlframe/evaluation/_benchmarks/bench_bootstrap_ci_coverage.py`, 600 trials x 5 seeds, AUC~0.97 @
 n=150): percentile mean coverage 0.919 (gap 0.031), BCa mean coverage 0.948 (gap 0.002) -- BCa wins 10/10 cells.
@@ -48,8 +47,7 @@ def test_biz_val_bootstrap_bca_covers_closer_to_nominal_than_percentile_on_skewe
     """BCa's |coverage - 0.95| must beat percentile's on a skewed-AUC coverage experiment.
 
     Floor: BCa gap at least 0.01 smaller than percentile's (measured full-bench delta ~0.029; wide margin for
-    the reduced MC sample). Also: BCa coverage must clear 0.92 while percentile under-covers below it -- catching
-    a silent revert of the default to percentile.
+    the reduced MC sample). Also: BCa coverage must clear 0.92 while percentile under-covers below it -- catching a silent revert of the default to percentile.
     """
     true_auc = float(stats.norm.cdf(_SEP / np.sqrt(2.0)))
     rng = np.random.default_rng(2026)

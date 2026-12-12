@@ -2,22 +2,19 @@
 
 Why this exists
 ---------------
-A cumulative or duration-valued target ("total charge so far", "hours until hired") is not fully observed for rows
-created shortly before the data was extracted: those rows have had less time to accumulate. The marginal mean then
-declines toward the present, and because a temporal split puts the newest rows in TEST, the model is trained on mature
-rows and scored on immature ones. The symptom is a negative test R2 that no amount of modelling can fix, because the
-label itself is unfinished.
+A cumulative or duration-valued target ("total charge so far", "hours until hired") is not fully observed for rows created shortly before the data was
+extracted: those rows have had less time to accumulate. The marginal mean then declines toward the present, and because a temporal split puts the newest rows in
+TEST, the model is trained on mature rows and scored on immature ones. The symptom is a negative test R2 that no amount of modelling can fix, because the label
+itself is unfinished.
 
-A production run showed exactly this: ``target_total_charge`` with train/val/test means of 85.65 / 57.57 / 35.07 and
-p99 of 1640 / 1164 / 601, a test R2 of -0.080, and a temporal audit that responded by recommending training on the
-MOST RECENT (i.e. least mature) segment.
+A production run showed exactly this: ``target_total_charge`` with train/val/test means of 85.65 / 57.57 / 35.07 and p99 of 1640 / 1164 / 601, a test R2 of
+-0.080, and a temporal audit that responded by recommending training on the MOST RECENT (i.e. least mature) segment.
 
 What can and cannot be decided from the marginal
 ------------------------------------------------
-Right-censoring and a declining regime produce the SAME declining marginal, and the bin index carries no information
-that separates them -- calendar time and remaining-observation-window are perfectly collinear. Truncating the newest
-bins does not separate them either: for a continuously accruing target EVERY bin is partially censored, in proportion
-to its age, so the trend survives truncation just as a regime change would.
+Right-censoring and a declining regime produce the SAME declining marginal, and the bin index carries no information that separates them -- calendar time and
+remaining-observation-window are perfectly collinear. Truncating the newest bins does not separate them either: for a continuously accruing target EVERY bin is
+partially censored, in proportion to its age, so the trend survives truncation just as a regime change would.
 
 One constraint does distinguish them, and it is a property of censoring rather than of the time axis. A row observed
 for zero elapsed time has accrued nothing, so under pure censoring the per-bin statistic must extrapolate to ~0 at
@@ -27,8 +24,7 @@ age 0, as a fraction of the target's own level::
 
     origin_ratio = fitted_value_at_age_0 / max(bin statistic)
 
-Near 0 is the censoring signature; a substantial fraction is a level the target still reaches when barely observed,
-which censoring cannot produce.
+Near 0 is the censoring signature; a substantial fraction is a level the target still reaches when barely observed, which censoring cannot produce.
 
 The verdict names the finding and its evidence rather than asserting a cause the marginal cannot establish: the
 operator knows whether their target accrues, and that fact plus ``origin_ratio`` settles it.
@@ -124,9 +120,8 @@ def _spearman(x: np.ndarray, y: np.ndarray) -> float:
 def _origin_ratio(stats: np.ndarray, ages: np.ndarray, weights: np.ndarray) -> float:
     """Weighted least-squares fit of ``stats`` on ``ages`` evaluated at age 0, as a fraction of ``max|stats|``.
 
-    Ages enter in their own units and cancel out of the ratio, so the result is unit-free. A non-positive slope means
-    the statistic does not grow with the observation window at all, which rules censoring out; that returns NaN rather
-    than a meaningless intercept.
+    Ages enter in their own units and cancel out of the ratio, so the result is unit-free. A non-positive slope means the statistic does not grow with the
+    observation window at all, which rules censoring out; that returns NaN rather than a meaningless intercept.
     """
     scale = float(np.max(np.abs(stats))) if stats.size else 0.0
     if scale <= 0 or ages.size != stats.size or ages.size < 3:

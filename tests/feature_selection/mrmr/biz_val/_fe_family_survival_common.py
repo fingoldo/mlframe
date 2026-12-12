@@ -1,9 +1,8 @@
 """Shared machinery for the end-to-end FE family survival tests.
 
-A family descriptor names the flag(s) that switch one feature-engineering family on, the recipe ``kind`` values that identify its output and a
-scenario builder whose target only that family can express. ``fit_family`` builds an ``MRMR`` with every default-True ``fe_*_enable`` flag read
-from the constructor signature switched off, then the family's own flags switched on, so a gate that silently kills the whole family shows up as
-a missing recipe or a missing selected column.
+A family descriptor names the flag(s) that switch one feature-engineering family on, the recipe ``kind`` values that identify its output and a scenario builder
+whose target only that family can express. ``fit_family`` builds an ``MRMR`` with every default-True ``fe_*_enable`` flag read from the constructor signature
+switched off, then the family's own flags switched on, so a gate that silently kills the whole family shows up as a missing recipe or a missing selected column.
 """
 
 from __future__ import annotations

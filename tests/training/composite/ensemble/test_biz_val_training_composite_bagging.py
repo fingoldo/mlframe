@@ -2,10 +2,8 @@
 
 Two quantitative wins:
 
-1. On a NOISY composite target, bagging N members has LOWER OOS RMSE than a
-   single composite (bootstrap averaging cancels per-member variance).
-2. ``predict_std`` is LARGER in an EXTRAPOLATION region (few/no nearby train
-   rows) than in a DENSE region -- the hallmark of an epistemic signal.
+1. On a NOISY composite target, bagging N members has LOWER OOS RMSE than a single composite (bootstrap averaging cancels per-member variance).
+2. ``predict_std`` is LARGER in an EXTRAPOLATION region (few/no nearby train rows) than in a DENSE region -- the hallmark of an epistemic signal.
 """
 
 from __future__ import annotations
@@ -60,17 +58,14 @@ def test_biz_val_bagging_lowers_oos_rmse_on_noisy_target():
     ).fit(X_tr, y_tr)
     rmse_bag = _rmse(bag.predict(X_te), truth_te)
 
-    # Measured ~25-40% reduction; floor at a conservative 8% so seed noise
-    # never trips but a regression that breaks averaging fails.
+    # Measured ~25-40% reduction; floor at a conservative 8% so seed noise never trips but a regression that breaks averaging fails.
     assert rmse_bag <= 0.92 * rmse_single, f"bagging should lower OOS RMSE: single={rmse_single:.4f} bag={rmse_bag:.4f}"
 
 
 def test_biz_val_predict_std_larger_in_sparse_region():
-    # Epistemic signal: where training rows are SPARSE, bootstrap resamples
-    # land different boundary leaves -> members disagree -> std grows. Where
-    # rows are DENSE, every resample reconstructs the same local fit -> members
-    # agree -> std shrinks. We make feat dense in [-2, 2] and SPARSE in [4, 6]
-    # (only a handful of rows there), then query both bands inside support.
+    # Epistemic signal: where training rows are SPARSE, bootstrap resamples land different boundary leaves -> members disagree -> std grows. Where rows are DENSE,
+    # every resample reconstructs the same local fit -> members agree -> std shrinks. We make feat dense in [-2, 2] and SPARSE in [4, 6] (only a handful of rows
+    # there), then query both bands inside support.
     """Biz val predict std larger in sparse region."""
     rng = np.random.RandomState(1)
     n_dense = 1500
@@ -104,8 +99,7 @@ def test_biz_val_predict_std_larger_in_sparse_region():
     std_dense = float(np.mean(bag.predict_std(dense_q)))
     std_sparse = float(np.mean(bag.predict_std(sparse_q)))
 
-    # Spread in the sparse band should clearly exceed the dense band (members
-    # disagree where there is little training data). Floor at 1.5x.
+    # Spread in the sparse band should clearly exceed the dense band (members disagree where there is little training data). Floor at 1.5x.
     assert std_sparse >= 1.5 * std_dense, f"epistemic std should grow in the sparse region: dense={std_dense:.4f} sparse={std_sparse:.4f}"
 
 

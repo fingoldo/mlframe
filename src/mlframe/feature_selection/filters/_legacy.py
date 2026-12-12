@@ -6,10 +6,8 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# module-level warnings.filterwarnings was removed -
-# silently mutated the process-global filter for every importer of this BC
-# shim. Callers needing the suppression should use the scoped
-# `_internals.suppress_numba_warnings()` context manager instead.
+# module-level warnings.filterwarnings was removed - silently mutated the process-global filter for every importer of this BC shim. Callers needing the
+# suppression should use the scoped `_internals.suppress_numba_warnings()` context manager instead.
 
 from ._internals import (
     ENSURE_ARROW_DF_SUPPORT,

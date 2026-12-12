@@ -10,12 +10,9 @@ Recipe kinds:
 
 The recipe is a small frozen dataclass (no behaviour bound to ``self``) so it round-trips cleanly through pickle and ``sklearn.base.clone``.
 
-This is the package facade: the recipe dataclass + the inline ``unary_binary`` /
-``factorize`` / ``hermite_pair`` / ``cluster_aggregate`` / ``target_encoding``
-replay bodies live in cohesive ``_recipe_*`` submodules; the orthogonal-basis,
-categorical-encoding, missingness / ratio, and grouped / temporal builders live
-in their own siblings. Every public + private name external code imported from
-``engineered_recipes`` is re-exported here unchanged.
+This is the package facade: the recipe dataclass + the inline ``unary_binary`` / ``factorize`` / ``hermite_pair`` / ``cluster_aggregate`` / ``target_encoding``
+replay bodies live in cohesive ``_recipe_*`` submodules; the orthogonal-basis, categorical-encoding, missingness / ratio, and grouped / temporal builders live
+in their own siblings. Every public + private name external code imported from ``engineered_recipes`` is re-exported here unchanged.
 """
 
 from __future__ import annotations
@@ -98,25 +95,22 @@ from .._periodic_fe import build_modular_recipe  # public facade re-export (F401
 
 # Per-group distribution-distance recipe builder (sibling FE module); apply is dispatched inline.
 
-# Hinge / piecewise-linear change-point basis recipe builder + replay (sibling
-# FE module). Apply path dispatched lazily in the dispatcher;
-# re-exported so external importers resolve the builder from this module.
+# Hinge / piecewise-linear change-point basis recipe builder + replay (sibling FE module). Apply path dispatched lazily in the dispatcher; re-exported so external
+# importers resolve the builder from this module.
 from .._hinge_basis_fe import (
     _apply_hinge_basis,
 )
 
 # Haar wavelet / localized multiresolution basis builder + replay helper (backlog
 # #13) live in the sibling ``_wavelet_basis_fe`` one package level up;
-# re-exported so external importers resolve the builder from this module (mirrors
-# the hinge re-export above).
+# re-exported so external importers resolve the builder from this module (mirrors the hinge re-export above).
 from .._wavelet_basis_fe_recipes import (
     build_orth_wavelet_recipe,
     _apply_orth_wavelet,
 )
 
-# Orthogonal-basis recipe builders + replay helpers live in the sibling
-# ``_orth_basis_recipes`` (apply path dispatched lazily in the dispatcher);
-# re-exported so external importers keep resolving them from this module.
+# Orthogonal-basis recipe builders + replay helpers live in the sibling ``_orth_basis_recipes`` (apply path dispatched lazily in the dispatcher); re-exported so
+# external importers keep resolving them from this module.
 from ._orth_basis_recipes import (
     _apply_orth_fourier,
     _apply_orth_pair_cross,
@@ -136,9 +130,8 @@ from ._orth_basis_recipes import (
     build_orth_univariate_recipe,
 )
 
-# Categorical-encoding recipe builders + replay helpers live in the sibling
-# ``_encoding_recipes`` (apply path dispatched lazily in the dispatcher);
-# re-exported so external importers keep resolving them from this module.
+# Categorical-encoding recipe builders + replay helpers live in the sibling ``_encoding_recipes`` (apply path dispatched lazily in the dispatcher); re-exported so
+# external importers keep resolving them from this module.
 from ._encoding_recipes import (
     _apply_cat_num_residual,
     _apply_count_encoded,
@@ -152,8 +145,7 @@ from ._encoding_recipes import (
     build_kfold_target_encoded_recipe,
 )
 
-# MI-greedy + missingness / pairwise-ratio recipe builders live in the sibling
-# ``_missingness_ratio_recipes`` (mi-greedy apply dispatched lazily in the
+# MI-greedy + missingness / pairwise-ratio recipe builders live in the sibling ``_missingness_ratio_recipes`` (mi-greedy apply dispatched lazily in the
 # dispatcher); re-exported so external importers keep resolving them here.
 from ._missingness_ratio_recipes import (
     _apply_mi_greedy_transform,
@@ -166,8 +158,7 @@ from ._missingness_ratio_recipes import (
 
 from ._unary_credit_recipes import _apply_unary_credit, _apply_unary_credit_product, build_unary_credit_product_recipe, build_unary_credit_recipe
 
-# Grouped / temporal recipe builders live in the sibling ``_grouped_recipes``
-# (apply helpers dispatched lazily in the dispatcher); re-exported for importers.
+# Grouped / temporal recipe builders live in the sibling ``_grouped_recipes`` (apply helpers dispatched lazily in the dispatcher); re-exported for importers.
 from ._grouped_recipes import (
     build_composite_group_agg_recipe,
     build_grouped_agg_recipe,

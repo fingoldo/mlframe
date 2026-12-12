@@ -84,12 +84,9 @@ def _validate_stability_params(n_bootstraps, sample_fraction: float, support_thr
         raise ValueError(f"StabilityMRMR: n_bootstraps must be a positive integer; " f"got {n_bootstraps!r}.")
     if not (0.0 < float(sample_fraction) <= 1.0):
         raise ValueError(f"StabilityMRMR: sample_fraction must be in (0, 1]; " f"got {sample_fraction!r}.")
-    # support_threshold lives on the probability axis [0, 1] for
-    # in-range gating, but the boundary and >1 values are useful
-    # sentinels documented in the test contract: 0.0 keeps every
-    # touched feature (>=0 is always satisfied) and >1.0 produces
-    # an empty support (no probability can clear it). Accept the
-    # extended [0, +inf) interval and let the >= mask resolve it.
+    # support_threshold lives on the probability axis [0, 1] for in-range gating, but the boundary and >1 values are useful sentinels documented in the test contract:
+    # 0.0 keeps every touched feature (>=0 is always satisfied) and >1.0 produces an empty support (no probability can clear it). Accept the extended [0, +inf)
+    # interval and let the >= mask resolve it.
     if float(support_threshold) < 0.0:
         raise ValueError(f"StabilityMRMR: support_threshold must be >= 0; " f"got {support_threshold!r}.")
 
@@ -163,8 +160,7 @@ class StabilityMRMR(TransformerMixin, BaseEstimator):
         rng = np.random.default_rng(self.random_state)
         n_samples = X.shape[0]
         n_features = X.shape[1]
-        # Floor at 2 so a clone never sees 0/1-row fit (numerically
-        # degenerate; MI estimators raise or return NaN at n<2).
+        # Floor at 2 so a clone never sees 0/1-row fit (numerically degenerate; MI estimators raise or return NaN at n<2).
         sub_size = max(2, round(self.sample_fraction * n_samples))
         if sub_size > n_samples:
             raise ValueError(f"StabilityMRMR: sub_size ({sub_size}) exceeds n_samples " f"({n_samples}); reduce sample_fraction.")
@@ -200,37 +196,29 @@ class StabilityMRMR(TransformerMixin, BaseEstimator):
                     est.fit(X_sub, y_sub)
                 return _support_to_indices(est.support_, n_features)
             except Exception as exc:
-                # one degenerate bootstrap subsample (e.g. a class dropped
-                # despite stratification at extreme sample_fraction, or a subsample too small for the
-                # inner estimator's own floors) used to crash the WHOLE .fit() call - mirrors the fix
-                # already applied to the sibling _stability_cluster.py implementations (exclude the
-                # failed draw, log how many failed, and compute frequencies over the successful ones).
+                # one degenerate bootstrap subsample (e.g. a class dropped despite stratification at extreme sample_fraction, or a subsample too small for the inner estimator's
+                # own floors) used to crash the WHOLE .fit() call - mirrors the fix already applied to the sibling _stability_cluster.py implementations (exclude the failed draw,
+                # log how many failed, and compute frequencies over the successful ones).
                 logger.warning("StabilityMRMR: bootstrap seed=%d failed (%s: %s); excluded from stability frequencies.", seed, type(exc).__name__, exc)
                 return None
 
         if self.n_jobs == 1:
             supports = [_one_bootstrap(s) for s in seeds]
         else:
-            # backend="threading": each bootstrap fits an estimator clone on a
-            # resampled (X, y) tuple. loky's default would deep-copy the whole
-            # (X, y) into each worker process - with the stability path
-            # already running inside MRMR's outer FE loop, that's a recipe for
-            # the iter-371 paging cascade. Estimator clones share the parent
-            # X/y arrays under threading; the inner fit holds the GIL anyway
-            # so threading doesn't speed up the fits themselves, but it
-            # eliminates the OOM risk and removes loky process-spawn cost.
+            # backend="threading": each bootstrap fits an estimator clone on a resampled (X, y) tuple. loky's default would deep-copy the whole (X, y) into each worker
+            # process - with the stability path already running inside MRMR's outer FE loop, that's a recipe for the iter-371 paging cascade. Estimator clones share the
+            # parent X/y arrays under threading; the inner fit holds the GIL anyway so threading doesn't speed up the fits themselves, but it eliminates the OOM risk and
+            # removes loky process-spawn cost.
             supports = Parallel(n_jobs=self.n_jobs, backend="threading")(delayed(_one_bootstrap)(s) for s in seeds)
 
-        # filter out failed bootstraps (see _one_bootstrap's except clause)
-        # before accumulating - frequencies are computed over the effective (successful) B, mirroring
+        # filter out failed bootstraps (see _one_bootstrap's except clause) before accumulating - frequencies are computed over the effective (successful) B, mirroring
         # _stability_cluster.py's n_failed/n_success pattern, not over the nominal n_bootstraps.
         n_failed_bootstraps = sum(1 for sup in supports if sup is None)
         supports_ok: list = [sup for sup in supports if sup is not None]
         if not supports_ok:
-            # Every single bootstrap failed - this is not "some unlucky draws", it means the input
-            # itself is fundamentally too small/degenerate for ``estimator`` at this sample_fraction.
-            # Raise clearly instead of silently returning a meaningless all-zero-frequency result (the
-            # existing contract this class already promised: "no silent corruption").
+            # Every single bootstrap failed - this is not "some unlucky draws", it means the input itself is fundamentally too small/degenerate for ``estimator`` at this
+            # sample_fraction. Raise clearly instead of silently returning a meaningless all-zero-frequency result (the existing contract this class already promised: "no
+            # silent corruption").
             raise RuntimeError(
                 f"StabilityMRMR: all {self.n_bootstraps} bootstraps failed to fit (last error above); "
                 f"the input is too small/degenerate for this estimator at sample_fraction={self.sample_fraction}."
@@ -276,19 +264,14 @@ class StabilityMRMR(TransformerMixin, BaseEstimator):
 
     def transform(self, X, y=None):
         """Select ``self.support_`` columns from ``X``, verifying (by name when available) that ``X``'s columns still match those seen at fit time."""
-        # Validate fit-time
-        # column semantics at transform. Pre-fix the function
-        # positional-indexed via ``X.iloc[:, self.support_]`` with no
-        # check that the columns AT transform time match the columns
-        # AT fit time. Reordering, renaming, or dropping columns
-        # silently returned the wrong slice - downstream models saw
-        # feature ``d`` labelled as ``b`` and vice versa.
+        # Validate fit-time column semantics at transform. Pre-fix the function positional-indexed via ``X.iloc[:, self.support_]`` with no check that the columns AT
+        # transform time match the columns AT fit time. Reordering, renaming, or dropping columns silently returned the wrong slice - downstream models saw feature ``d``
+        # labelled as ``b`` and vice versa.
         if hasattr(self, "feature_names_in_") and hasattr(X, "columns"):
             cols = list(X.columns)
             fit_cols = list(self.feature_names_in_)
             if cols != fit_cols:
-                # Realign by name when all fit columns are present
-                # (sklearn ``_check_feature_names(reset=False)`` semantics).
+                # Realign by name when all fit columns are present (sklearn ``_check_feature_names(reset=False)`` semantics).
                 if set(fit_cols).issubset(cols):
                     X = X[fit_cols]
                 else:

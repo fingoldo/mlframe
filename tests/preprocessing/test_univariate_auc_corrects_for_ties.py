@@ -1,11 +1,9 @@
 """The batched AUC assigned ranks straight off `argsort`, with no tie correction.
 
-Within any tied block the rank a row received was decided by its position in the input, not by its value. On a
-binary indicator, a count column with a large zero mass, or any low-cardinality feature, the Mann-Whitney sum
-over the positives then landed on either side of 0.5 essentially at random -- and `align_feature_direction`
-turns that into a sign flip (`sign = -1 if auc < 0.5 else 1`), while `check_feature_direction_stability` reports
-the resulting per-fold churn as if it were sampling noise. A genuinely constant column has a true AUC of exactly
-0.5 and got whatever the positive rows' positions dictated.
+Within any tied block the rank a row received was decided by its position in the input, not by its value. On a binary indicator, a count column with a large
+zero mass, or any low-cardinality feature, the Mann-Whitney sum over the positives then landed on either side of 0.5 essentially at random -- and
+`align_feature_direction` turns that into a sign flip (`sign = -1 if auc < 0.5 else 1`), while `check_feature_direction_stability` reports the resulting
+per-fold churn as if it were sampling noise. A genuinely constant column has a true AUC of exactly 0.5 and got whatever the positive rows' positions dictated.
 
 Second, independent defect on the same line: a NaN sorts last under `argsort` and so takes the maximal rank, so
 a column whose missingness correlates with the positive class scored a spuriously inflated AUC.

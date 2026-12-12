@@ -1,9 +1,7 @@
 """Regression sensor for A2#12 (S40): `_ratio_fit` empty-array `np.median` warning pitfall.
 
-When ``base`` contains only non-finite or zero values, the prior implementation
-called ``np.median([])`` -- a RuntimeWarning on NumPy 1.x and a hard error on
-some NumPy 2.x configurations. The fix guards with ``base_finite.any()`` and
-defaults ``scale=0.0``; ``eps`` then falls to the documented ``1e-12`` floor.
+When ``base`` contains only non-finite or zero values, the prior implementation called ``np.median([])`` -- a RuntimeWarning on NumPy 1.x and a hard error on
+some NumPy 2.x configurations. The fix guards with ``base_finite.any()`` and defaults ``scale=0.0``; ``eps`` then falls to the documented ``1e-12`` floor.
 """
 
 from __future__ import annotations

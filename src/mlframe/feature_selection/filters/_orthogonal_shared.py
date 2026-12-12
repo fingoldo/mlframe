@@ -1,7 +1,6 @@
 """Shared helpers for the ``_orthogonal_*_fe.py`` layer family (adaptive-degree, bootstrap-MI,
 cluster-basis, CMIM, diff-basis, JMIM, quadruplet, routing, three-gate-MI, total-correlation,
-triplet, ...): small utilities independently duplicated across those modules, consolidated here
-so a fix can't silently drift out of sync across copies.
+triplet, ...): small utilities independently duplicated across those modules, consolidated here so a fix can't silently drift out of sync across copies.
 """
 
 from __future__ import annotations
@@ -59,13 +58,11 @@ def leg_eng_col_name(cols: "tuple[str, ...]", code: str, degs: "tuple[int, ...]"
 def quantile_bin_batched(arr: np.ndarray, nbins: int, dtype: "np.dtype | type" = np.int64) -> np.ndarray:
     """Vectorised equi-frequency bin of a 2-D (n, k) all-finite float array.
 
-    Computes ``np.quantile(arr, qs, axis=0)`` ONCE for the whole batch (the underlying
-    partition-based selector amortises across columns much better than ``k`` separate
-    ``np.quantile(col, qs)`` calls). Then a per-column dedup + ``np.searchsorted`` produces
-    dense int64 bin codes matching the contract of ``_quantile_bin`` on the all-finite path:
-    the same edges (after ``np.unique`` dedup) and the same ``side='right'`` searchsorted
-    convention. Bit-equivalent to ``_quantile_bin`` on all-finite numeric input; the
-    per-column fallback handles mixed-NaN / Inf data via the original per-column path.
+    Computes ``np.quantile(arr, qs, axis=0)`` ONCE for the whole batch (the underlying partition-based selector amortises across columns much better than ``k``
+    separate ``np.quantile(col, qs)`` calls). Then a per-column dedup + ``np.searchsorted`` produces dense int64 bin codes matching the contract of
+    ``_quantile_bin`` on the all-finite path:
+    the same edges (after ``np.unique`` dedup) and the same ``side='right'`` searchsorted convention. Bit-equivalent to ``_quantile_bin`` on all-finite numeric
+    input; the per-column fallback handles mixed-NaN / Inf data via the original per-column path.
 
     ``dtype`` is the code dtype of the result (int64 by default); ``np.uint8`` holds ``nbins <= 255`` codes in an eighth of the memory, for callers that cast a column back before arithmetic on it.
     """
@@ -124,8 +121,7 @@ def quantile_bin_batched(arr: np.ndarray, nbins: int, dtype: "np.dtype | type" =
 
 
 def noise_aware_floor(values: np.ndarray, sigma_thresh: float) -> float:
-    """Median + sigma * 1.4826 * MAD noise floor used by the Layer 22/56 pair pipelines.
-    Returns 0 when too few values to estimate robustly."""
+    """Median + sigma * 1.4826 * MAD noise floor used by the Layer 22/56 pair pipelines. Returns 0 when too few values to estimate robustly."""
     if values.size < 4:
         return 0.0
     med = float(np.median(values))
@@ -134,14 +130,12 @@ def noise_aware_floor(values: np.ndarray, sigma_thresh: float) -> float:
 
 
 def parse_code_deg_with_basis(s: str) -> "tuple[str | None, int | None]":
-    """Parse a leg-code token like ``"He3"``/``"LL2"``/``"T1"``/``"L4"`` into ``(basis_name, degree)``,
-    checking two-letter codes before single-letter ones so ``"LL"`` isn't mis-parsed as ``"L"``; returns
-    ``(None, None)`` when ``s`` doesn't match any known code prefix.
+    """Parse a leg-code token like ``"He3"``/``"LL2"``/``"T1"``/``"L4"`` into ``(basis_name, degree)``, checking two-letter codes before single-letter ones so ``"LL"``
+    isn't mis-parsed as ``"L"``; returns ``(None, None)`` when ``s`` doesn't match any known code prefix.
 
-    Distinct from ``_orthogonal_univariate_fe/_gpu_resident_cross_basis.py``'s ``_parse_code_deg``, which
-    returns only the degree (int) and discards the basis code -- that device-builder variant deliberately
-    ignores the code since the GPU leg spec re-routes basis via ``basis_route_by_moments``. This one is for
-    the host-side generators that need the parsed basis name too.
+    Distinct from ``_orthogonal_univariate_fe/_gpu_resident_cross_basis.py``'s ``_parse_code_deg``, which returns only the degree (int) and discards the basis code
+    -- that device-builder variant deliberately ignores the code since the GPU leg spec re-routes basis via ``basis_route_by_moments``. This one is for the
+    host-side generators that need the parsed basis name too.
     """
     for code in BASIS_NAME_CODES:
         if s.startswith(code):

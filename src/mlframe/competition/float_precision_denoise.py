@@ -2,30 +2,20 @@
 
 COMPETITION / EXPLORATORY ONLY — NEVER wire this into production defaults.
 
-This module consolidates three near-duplicate Kaggle writeups from the
-mlframe competition-tricks tracker (MLFRAME_IDEAS_competitions.md):
+This module consolidates three near-duplicate Kaggle writeups from the mlframe competition-tricks tracker (MLFRAME_IDEAS_competitions.md):
 
-    * "Denoising integer-encoded floats via floor(x*100) before feature
-      engineering" (3rd_amex-default-prediction.md)
-    * "Rounding-based denoising + recovering true integer denominator of
-      scaled floats" (3rd_bnp-paribas-cardif-claims-management.md)
-    * "Denoising raw floats by truncation to remove synthetic competition
-      noise ('Amex trick')" (3rd_amex-default-prediction.md)
+    * "Denoising integer-encoded floats via floor(x*100) before feature engineering" (3rd_amex-default-prediction.md)
+    * "Rounding-based denoising + recovering true integer denominator of scaled floats" (3rd_bnp-paribas-cardif-claims-management.md)
+    * "Denoising raw floats by truncation to remove synthetic competition noise ('Amex trick')" (3rd_amex-default-prediction.md)
 
-All three describe the same underlying phenomenon: a competition host takes
-an originally coarse-grained value (an integer, or a value with few decimal
-places) and injects small proportional/additive float noise on top of it
-before publishing the anonymized column, to make leaked precision harder to
-exploit. The fix is the same in all three writeups: find the scale factor
-(power-of-10 multiplier, or general small-integer denominator) that makes
-``series * scale`` closest to integers, then floor/round and rescale back.
+All three describe the same underlying phenomenon: a competition host takes an originally coarse-grained value (an integer, or a value with few decimal places)
+and injects small proportional/additive float noise on top of it before publishing the anonymized column, to make leaked precision harder to exploit. The fix is
+the same in all three writeups: find the scale factor (power-of-10 multiplier, or general small-integer denominator) that makes ``series * scale`` closest to
+integers, then floor/round and rescale back.
 
-This is explicitly a reverse-engineering trick against DELIBERATE
-anonymization noise that Kaggle hosts inject. Real production sensor/
-measurement noise is not artificially injected in this exploitable pattern,
-so this utility has no production use case. It lives under
-``mlframe.competition`` and must never be imported by production mlframe
-modules or exported from mlframe's top-level ``__init__.py``.
+This is explicitly a reverse-engineering trick against DELIBERATE anonymization noise that Kaggle hosts inject. Real production sensor/ measurement noise is not
+artificially injected in this exploitable pattern, so this utility has no production use case. It lives under ``mlframe.competition`` and must never be imported
+by production mlframe modules or exported from mlframe's top-level ``__init__.py``.
 """
 
 from __future__ import annotations
@@ -59,27 +49,19 @@ def _floor_on_grid(scaled: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 class FloatPrecisionDenoiser:
     """Recovers a coarse-grained (integer/low-decimal) true value hidden behind injected float noise.
 
-    COMPETITION / EXPLORATORY ONLY — NEVER wire into production defaults.
-    This reverses DELIBERATE anonymization noise that some Kaggle hosts
-    (Amex, BNP Paribas) inject on top of originally low-precision columns
-    to obscure leaked precision. Real production measurement noise is not
-    artificially injected in this exploitable pattern, so this class has
-    no legitimate production use.
+    COMPETITION / EXPLORATORY ONLY — NEVER wire into production defaults. This reverses DELIBERATE anonymization noise that some Kaggle hosts (Amex, BNP Paribas)
+    inject on top of originally low-precision columns to obscure leaked precision. Real production measurement noise is not artificially injected in this
+    exploitable pattern, so this class has no legitimate production use.
 
     Algorithm
     ---------
-    Given a 1-D numeric array ``x`` suspected of being
-    ``round(true_value * denominator) / denominator + noise`` for some
-    unknown small ``denominator`` (a power of 10, or any small integer up
-    to ``max_denominator``), this searches candidate denominators and picks
-    the one that minimizes the mean fractional residue of ``x * denominator``
-    after rounding — i.e. the denominator under which ``x`` looks "most
-    integer". The denoised series is then ``round(x * denominator) / denominator``.
+    Given a 1-D numeric array ``x`` suspected of being ``round(true_value * denominator) / denominator + noise`` for some unknown small ``denominator`` (a power of
+    10, or any small integer up to ``max_denominator``), this searches candidate denominators and picks the one that minimizes the mean fractional residue of ``x *
+    denominator`` after rounding — i.e. the denominator under which ``x`` looks "most integer". The denoised series is then ``round(x * denominator) /
+    denominator``.
 
-    Candidates searched: powers of 10 in ``[1, 10**max_decimal_pow]`` and
-    every integer in ``[1, max_denominator]`` (union, deduplicated) — this
-    covers both the Amex ``floor(x * 100)`` case and the BNP "unknown
-    integer denominator" case in one pass.
+    Candidates searched: powers of 10 in ``[1, 10**max_decimal_pow]`` and every integer in ``[1, max_denominator]`` (union, deduplicated) — this covers both the
+    Amex ``floor(x * 100)`` case and the BNP "unknown integer denominator" case in one pass.
     """
 
     def __init__(self, max_decimal_pow: int = 6, max_denominator: int = 1000, use_floor: bool = False) -> None:
@@ -123,8 +105,7 @@ class FloatPrecisionDenoiser:
         best_score = np.inf
         for denominator in self._candidate_denominators():
             score = self._residual_for_denominator(x, denominator)
-            # prefer the smallest denominator among near-ties, to avoid overfitting
-            # to spuriously large denominators that trivially minimize residue
+            # prefer the smallest denominator among near-ties, to avoid overfitting to spuriously large denominators that trivially minimize residue
             if score < best_score - 1e-12:
                 best_score = score
                 best_denominator = denominator

@@ -1,7 +1,6 @@
 """Regression test for the training-core cProfile harness.
 
-Asserts that running ``profile_training_core.profile`` materialises a ``.prof``
-file the audit/profile review tooling can open. The actual hotspot content is
+Asserts that running ``profile_training_core.profile`` materialises a ``.prof`` file the audit/profile review tooling can open. The actual hotspot content is
 not validated here (cProfile attribution is noisy); only the artefact contract.
 """
 

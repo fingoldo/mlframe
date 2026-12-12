@@ -1,11 +1,9 @@
 """Model-family-aware outlier handling policy: skip capping for tree models, engineer a flag instead.
 
-Tree-based models (LightGBM/XGBoost/CatBoost/RandomForest) split on thresholds and are largely resilient to
-extreme outlier VALUES -- capping/removing them ahead of training typically loses real signal for no
-robustness benefit. Linear/distance-based models (LinearRegression, SVM, KNN, neural nets) have no such
-resilience and genuinely need outlier handling. Rather than applying one blanket outlier policy regardless of
-the downstream estimator, this dispatches: tree models get an outlier-SCORE feature only (no value
-modification); everything else gets the existing capping/rejection treatment.
+Tree-based models (LightGBM/XGBoost/CatBoost/RandomForest) split on thresholds and are largely resilient to extreme outlier VALUES -- capping/removing them
+ahead of training typically loses real signal for no robustness benefit. Linear/distance-based models (LinearRegression, SVM, KNN, neural nets) have no such
+resilience and genuinely need outlier handling. Rather than applying one blanket outlier policy regardless of the downstream estimator, this dispatches: tree
+models get an outlier-SCORE feature only (no value modification); everything else gets the existing capping/rejection treatment.
 """
 from __future__ import annotations
 
@@ -16,9 +14,8 @@ import pandas as pd
 
 from mlframe.preprocessing.outliers import count_num_outofranges
 
-# Class-name substrings (case-sensitive, matched against type(model).__name__ and its MRO) identifying
-# tree-based estimators that are resilient to raw outlier values -- checked by substring so this covers
-# sklearn/lightgbm/xgboost/catboost variants (e.g. "LGBMClassifier", "XGBRegressor", "CatBoostClassifier",
+# Class-name substrings (case-sensitive, matched against type(model).__name__ and its MRO) identifying tree-based estimators that are resilient to raw outlier
+# values -- checked by substring so this covers sklearn/lightgbm/xgboost/catboost variants (e.g. "LGBMClassifier", "XGBRegressor", "CatBoostClassifier",
 # "RandomForestRegressor", "ExtraTreesClassifier", "GradientBoostingRegressor") without an exhaustive enum.
 _TREE_MODEL_NAME_MARKERS = (
     "LGBM", "XGB", "CatBoost", "RandomForest", "ExtraTrees", "GradientBoosting",
@@ -29,9 +26,8 @@ _TREE_MODEL_NAME_MARKERS = (
 def _unwrap_final_estimator(model: Any, _depth: int = 0) -> Any:
     """Recursively resolve the real estimator wrapped by common sklearn meta-estimator patterns.
 
-    Handles ``Pipeline`` (last step), and the ``estimator``/``base_estimator`` attribute used by
-    ``CalibratedClassifierCV``, ``BaggingRegressor``, ``AdaBoostClassifier``, ``MultiOutputRegressor``, etc.
-    Bails out after a few hops (meta-estimators don't nest deeply in practice) to avoid infinite recursion on
+    Handles ``Pipeline`` (last step), and the ``estimator``/``base_estimator`` attribute used by ``CalibratedClassifierCV``, ``BaggingRegressor``,
+    ``AdaBoostClassifier``, ``MultiOutputRegressor``, etc. Bails out after a few hops (meta-estimators don't nest deeply in practice) to avoid infinite recursion on
     a pathological ``self``-referencing attribute.
     """
     if _depth >= 5:
@@ -54,12 +50,10 @@ def is_tree_based_model(model: Any, unwrap_pipeline: bool = False) -> bool:
     model
         The estimator (instance or class) to classify.
     unwrap_pipeline
-        Opt-in. When ``True``, also resolve common sklearn meta-estimator wrappers (``Pipeline``,
-        ``CalibratedClassifierCV``, ``BaggingRegressor``, etc. via their ``steps``/``estimator``/
-        ``base_estimator`` attributes) and classify the real underlying estimator, so a caller passing a
-        fitted ``Pipeline(steps=[..., ("clf", LGBMClassifier())])`` gets correctly routed to the tree-family
-        policy instead of silently falling through to capping. Default ``False`` preserves the prior exact
-        behavior (direct MRO check on ``model`` only).
+        Opt-in. When ``True``, also resolve common sklearn meta-estimator wrappers (``Pipeline``, ``CalibratedClassifierCV``, ``BaggingRegressor``, etc. via their
+        ``steps``/``estimator``/ ``base_estimator`` attributes) and classify the real underlying estimator, so a caller passing a fitted ``Pipeline(steps=[..., ("clf",
+        LGBMClassifier())])`` gets correctly routed to the tree-family policy instead of silently falling through to capping. Default ``False`` preserves the prior
+        exact behavior (direct MRO check on ``model`` only).
     """
 
     def _mro_matches(obj: Any) -> bool:
@@ -105,10 +99,9 @@ def apply_outlier_policy(
     cap_quantiles
         ``(low, high)`` quantile bounds passed to capping for non-tree models.
     unwrap_pipeline
-        Opt-in, forwarded to :func:`is_tree_based_model`. When ``True``, a ``model`` wrapped in a sklearn
-        ``Pipeline``/``CalibratedClassifierCV``/etc. is classified by its real underlying estimator instead
-        of the wrapper class -- avoids silently applying the wrong (capping) policy to a tree model just
-        because it was passed inside a pipeline. Default ``False`` preserves the prior exact behavior.
+        Opt-in, forwarded to :func:`is_tree_based_model`. When ``True``, a ``model`` wrapped in a sklearn ``Pipeline``/``CalibratedClassifierCV``/etc. is classified by
+        its real underlying estimator instead of the wrapper class -- avoids silently applying the wrong (capping) policy to a tree model just because it was passed
+        inside a pipeline. Default ``False`` preserves the prior exact behavior.
 
     Returns
     -------
@@ -117,20 +110,17 @@ def apply_outlier_policy(
         outlier score across ``columns``, values NOT modified). For a non-tree model: ``X`` with
         ``columns`` capped to ``cap_quantiles`` (no new column).
 
-    LEAKAGE CAVEAT: this recomputes cap/outlier-score bounds from whatever ``X`` it is called on every
-    time -- there is no fit/apply split and no persisted state (unlike a fitted-transformer pattern). Bounds
-    computed on a test/holdout frame reflect that frame's OWN distribution, not the train distribution --
-    calling this independently on train and test silently diverges the bounds applied to each. Fit-on-train
-    discipline is the caller's responsibility: compute ``cap_quantiles``' effective bounds once on the train
-    frame and reuse them (e.g. via :func:`mlframe.preprocessing.outlier_capping_or_missing.outlier_cap_or_missing`'s
-    equivalent caveat) if leakage-free train/test bounds are required.
+    LEAKAGE CAVEAT: this recomputes cap/outlier-score bounds from whatever ``X`` it is called on every time -- there is no fit/apply split and no persisted state
+    (unlike a fitted-transformer pattern). Bounds computed on a test/holdout frame reflect that frame's OWN distribution, not the train distribution -- calling this
+    independently on train and test silently diverges the bounds applied to each. Fit-on-train discipline is the caller's responsibility: compute ``cap_quantiles``'
+    effective bounds once on the train frame and reuse them (e.g. via :func:`mlframe.preprocessing.outlier_capping_or_missing.outlier_cap_or_missing`'s equivalent
+    caveat) if leakage-free train/test bounds are required.
     """
     if columns is None:
         columns = [c for c in X.select_dtypes(include=[np.number]).columns]
 
     if is_tree_based_model(model, unwrap_pipeline=unwrap_pipeline):
-        # Shallow copy: only a new outlier_score column is appended below, X's existing
-        # columns are never mutated in place -- matches the sibling preprocessing modules'
+        # Shallow copy: only a new outlier_score column is appended below, X's existing columns are never mutated in place -- matches the sibling preprocessing modules'
         # convention for large (100+GB) frames.
         out = X.copy(deep=False)
         col_arr = X[columns].to_numpy(dtype=np.float64)
@@ -147,12 +137,10 @@ def apply_outlier_policy(
         out["outlier_score"] = out_of_range_counts.astype(np.float64) / max(len(columns), 1)
         return out
 
-    # one batched DataFrame.quantile() call across all columns instead of two per-column Series.quantile()
-    # calls each -- the quantile partition itself dominates either way, but batching still measured ~18%
-    # faster at n=1M/50 cols (2.65s vs 3.22s) by avoiding repeated per-column dispatch overhead.
-    # Shallow copy: out[columns] = ... below replaces those columns' underlying arrays in `out`
-    # entirely (pandas column assignment never writes into the shared buffer in place), so X's
-    # original data is never touched.
+    # one batched DataFrame.quantile() call across all columns instead of two per-column Series.quantile() calls each -- the quantile partition itself dominates
+    # either way, but batching still measured ~18% faster at n=1M/50 cols (2.65s vs 3.22s) by avoiding repeated per-column dispatch overhead. Shallow copy:
+    # out[columns] = ... below replaces those columns' underlying arrays in `out` entirely (pandas column assignment never writes into the shared buffer in place), so
+    # X's original data is never touched.
     out = X.copy(deep=False)
     if bounds is None:
         lower, upper = fit_outlier_bounds(X, columns, cap_quantiles)

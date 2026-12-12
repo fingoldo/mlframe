@@ -3,8 +3,7 @@
 User directive: the monotonic-decline stop must GOVERN TRAINING of every mlframe model type and
 DEMONSTRATE its value across them -- explicitly lgb, xgb, cb, AND mlp. This file is the quantitative
 proof: on an overfit-prone synthetic, the monotonic stop (default-on, patience=5) ends training STRICTLY
-EARLIER (fewer trees / epochs) than the no-monotonic baseline for EACH backend, WITHOUT hurting the
-held-out metric.
+EARLIER (fewer trees / epochs) than the no-monotonic baseline for EACH backend, WITHOUT hurting the held-out metric.
 
 Production stop path under test (same shared ``MonotonicDeclineStopper`` everywhere):
   * lgb -> ``LGBMonotonicDeclineStop`` raises ``lgb.callback.EarlyStopException`` (wired in ``lgb_shim``)
@@ -14,8 +13,7 @@ Production stop path under test (same shared ``MonotonicDeclineStopper`` everywh
            ``tests/training/neural/test_monotonic_decline_integration.py``); here we replay the exact
            ``MonotonicDeclineStopper`` the MLP callback wraps on a realistic val-loss curve.
 
-The boosters are fit through their REAL mlframe fit paths so this exercises production code, not a
-reimplementation.
+The boosters are fit through their REAL mlframe fit paths so this exercises production code, not a reimplementation.
 """
 
 from __future__ import annotations
@@ -146,9 +144,8 @@ def test_biz_val_cb_monotonic_stops_earlier_no_test_regression():
 def test_biz_val_mlp_monotonic_stops_earlier_no_test_regression():
     """MLP uses the SAME ``MonotonicDeclineStopper`` via ``MonotonicDeclineStopCallback``.
 
-    Replays a realistic overfit-prone val-loss epoch curve through the exact stopper the MLP callback
-    wraps and asserts it cuts epochs while the best-epoch checkpoint (restored regardless of stop time)
-    preserves the held-out loss. The live Lightning wiring is covered by the neural integration test.
+    Replays a realistic overfit-prone val-loss epoch curve through the exact stopper the MLP callback wraps and asserts it cuts epochs while the best-epoch
+    checkpoint (restored regardless of stop time) preserves the held-out loss. The live Lightning wiring is covered by the neural integration test.
     """
     from mlframe.estimators.early_stopping_monotonic import MonotonicDeclineStopper
 

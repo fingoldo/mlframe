@@ -1,30 +1,23 @@
 """Dependence that lives in the tail, which a Cholesky factor cannot express and a binned estimator cannot see.
 
-Almost every synthetic correlated dataset in circulation is built the same way: draw standard normals,
-multiply by a Cholesky factor, done. That is a Gaussian copula, and a Gaussian copula has **zero tail
-dependence** at every correlation below one -- conditional on one variable being extreme, the probability
-that the other is extreme too vanishes as the threshold moves out. Real joint extremes do not behave that
-way, and neither do the datasets people actually care about.
+Almost every synthetic correlated dataset in circulation is built the same way: draw standard normals, multiply by a Cholesky factor, done. That is a Gaussian
+copula, and a Gaussian copula has **zero tail dependence** at every correlation below one -- conditional on one variable being extreme, the probability that the
+other is extreme too vanishes as the threshold moves out. Real joint extremes do not behave that way, and neither do the datasets people actually care about.
 
-The omission is convenient for the wrong reason. With ten equal-mass bins, an entire joint tail falls into a
-single cell of the joint histogram, so a binned mutual-information estimator is **structurally blind** to a
-dependence that lives only there -- not inaccurate, blind. A suite built exclusively on Gaussian copulas can
-never show that, and this repository's own results already point at binned MI as the weakest family, so the
-bed that would demonstrate its specific failure mode is exactly the one that was missing.
+The omission is convenient for the wrong reason. With ten equal-mass bins, an entire joint tail falls into a single cell of the joint histogram, so a binned
+mutual-information estimator is **structurally blind** to a dependence that lives only there -- not inaccurate, blind. A suite built exclusively on Gaussian
+copulas can never show that, and this repository's own results already point at binned MI as the weakest family, so the bed that would demonstrate its specific
+failure mode is exactly the one that was missing.
 
 Three families, chosen because they differ in where the dependence concentrates rather than by how much:
 
-* **Gaussian** -- the control. Correlation without tail dependence, so a method that only fails on the t
-  copula is failing on tails and not on correlation.
-* **Student t** -- symmetric tail dependence in both tails, controlled by the degrees of freedom. At
-  ``df=4`` it is strong; as ``df`` grows the copula converges to the Gaussian, which makes it a knob that
-  sweeps between the two rather than a separate universe.
-* **Clayton** -- lower-tail dependence only. Asymmetric, so a method that handles the symmetric case by
-  symmetry alone still has something to fail on.
+* **Gaussian** -- the control. Correlation without tail dependence, so a method that only fails on the t copula is failing on tails and not on correlation.
+* **Student t** -- symmetric tail dependence in both tails, controlled by the degrees of freedom. At ``df=4`` it is strong; as ``df`` grows the copula converges
+  to the Gaussian, which makes it a knob that sweeps between the two rather than a separate universe.
+* **Clayton** -- lower-tail dependence only. Asymmetric, so a method that handles the symmetric case by symmetry alone still has something to fail on.
 
-All three return uniform margins. Marginals are the caller's business: keeping dependence and margin
-separate is the entire point of a copula, and mixing them is how a "heavy-tailed" bed ends up testing the
-margin when it meant to test the joint.
+All three return uniform margins. Marginals are the caller's business: keeping dependence and margin separate is the entire point of a copula, and mixing them
+is how a "heavy-tailed" bed ends up testing the margin when it meant to test the joint.
 """
 
 from __future__ import annotations
@@ -77,9 +70,8 @@ def gaussian_copula(rng: np.random.Generator, n: int, dim: int, rho: float = 0.7
 def t_copula(rng: np.random.Generator, n: int, dim: int, rho: float = 0.7, df: float = 4.0) -> np.ndarray:
     """Return ``n x dim`` uniforms with Student-t dependence: symmetric dependence in both tails.
 
-    Built the standard way -- a Gaussian vector divided by ``sqrt(chi2_df / df)`` -- because the shared
-    divisor is exactly what makes extremes co-occur: one small draw of the divisor inflates every coordinate
-    at once, which is the mechanism a Gaussian copula lacks.
+    Built the standard way -- a Gaussian vector divided by ``sqrt(chi2_df / df)`` -- because the shared divisor is exactly what makes extremes co-occur: one small
+    draw of the divisor inflates every coordinate at once, which is the mechanism a Gaussian copula lacks.
     """
     from scipy import stats
 
@@ -93,9 +85,8 @@ def t_copula(rng: np.random.Generator, n: int, dim: int, rho: float = 0.7, df: f
 def clayton_copula(rng: np.random.Generator, n: int, dim: int, theta: float = 2.0) -> np.ndarray:
     """Return ``n x dim`` uniforms with Clayton dependence: lower-tail dependence only.
 
-    Marshall-Olkin construction: draw a gamma frailty, then independent exponentials conditioned on it. The
-    frailty is shared, so small draws pull every coordinate towards zero together and the dependence sits in
-    the LOWER tail; the upper tail is asymptotically independent.
+    Marshall-Olkin construction: draw a gamma frailty, then independent exponentials conditioned on it. The frailty is shared, so small draws pull every coordinate
+    towards zero together and the dependence sits in the LOWER tail; the upper tail is asymptotically independent.
     """
     if theta <= 0:
         raise ValueError(f"Clayton theta must be positive; got {theta}")
@@ -135,10 +126,9 @@ def sample_copula(rng: np.random.Generator, n: int, dim: int, family: str = "gau
 def upper_tail_coefficient(uniforms: np.ndarray, quantile: float = 0.98) -> float:
     """Return the empirical upper-tail dependence: P(V > q | U > q), averaged over column pairs.
 
-    The diagnostic that separates the families without appealing to their definitions. A Gaussian copula
-    tends to zero as the quantile moves out; a t copula tends to a positive constant. Estimated at a fixed
-    quantile it is noisy by construction -- the estimate uses only the rows beyond it -- so read it as a
-    comparison between families on the same data size, never as a point estimate of the limit.
+    The diagnostic that separates the families without appealing to their definitions. A Gaussian copula tends to zero as the quantile moves out; a t copula tends
+    to a positive constant. Estimated at a fixed quantile it is noisy by construction -- the estimate uses only the rows beyond it -- so read it as a comparison
+    between families on the same data size, never as a point estimate of the limit.
     """
     data = np.asarray(uniforms, dtype=np.float64)
     if data.ndim != 2 or data.shape[1] < 2:

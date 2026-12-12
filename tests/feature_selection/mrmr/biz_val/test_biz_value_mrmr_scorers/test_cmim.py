@@ -1,36 +1,24 @@
-"""Layer 74 biz_value: CMIM (Fleuret 2004) redundancy-aware ranking for
-hybrid orth-poly FE.
+"""Layer 74 biz_value: CMIM (Fleuret 2004) redundancy-aware ranking for hybrid orth-poly FE.
 
-Validates ``score_features_by_cmim`` / ``hybrid_orth_mi_cmim_fe``
-(sibling module ``_orthogonal_cmim_fe``) introduced 2026-06-01. Layer
-72 (JMIM, Bennasar 2015) scores ``min_j I((X_k, X_j); Y)`` (joint MI --
-rewards complementarity); Layer 74 (CMIM) scores
+Validates ``score_features_by_cmim`` / ``hybrid_orth_mi_cmim_fe`` (sibling module ``_orthogonal_cmim_fe``) introduced 2026-06-01. Layer 72 (JMIM, Bennasar 2015)
+scores ``min_j I((X_k, X_j); Y)`` (joint MI -- rewards complementarity); Layer 74 (CMIM) scores
 
     J_CMIM(X_k) = min over X_j in S of  CMI(X_k ; Y | X_j)
 
-which is a CONDITIONAL MI (the candidate's contribution GIVEN each
-support member individually, then min) -- penalises redundancy via the
-conditioning operator rather than rewarding complementarity via the
-joint. Adding both gives the user a choice: JMIM wins on heavily-
-interacting candidate pools, CMIM wins on heavily-duplicating ones.
+which is a CONDITIONAL MI (the candidate's contribution GIVEN each support member individually, then min) -- penalises redundancy via the conditioning operator
+rather than rewarding complementarity via the joint. Adding both gives the user a choice: JMIM wins on heavily-interacting candidate pools, CMIM wins on
+heavily-duplicating ones.
 
 Contracts pinned
 ----------------
 
-* ``TestCmimRanksRedundantLow``: when a candidate is a near-deterministic
-  function of an already-selected support member, CMIM collapses near
-  zero (the conditional MI given that member is zero) whereas an
-  independent candidate keeps its full MI -- the CMIM rank gap between
-  the two is large.
-* ``TestCmimVsJmimAgreement``: on a clean fixture without near-duplicate
-  sources, CMIM's and JMIM's top picks roughly align (Spearman rank
-  correlation >= 0.5 across the engineered pool).
-* ``TestAucLiftViaCmim``: end-to-end -- CMIM-augmented LogReg AUC beats
-  marginal-MI-augmented LogReg AUC on a multi-redundant fixture.
-* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves
-  ``hybrid_orth_features_`` empty.
-* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle``
-  preserves appended features and recipe round-trip.
+* ``TestCmimRanksRedundantLow``: when a candidate is a near-deterministic function of an already-selected support member, CMIM collapses near zero (the
+  conditional MI given that member is zero) whereas an independent candidate keeps its full MI -- the CMIM rank gap between the two is large.
+* ``TestCmimVsJmimAgreement``: on a clean fixture without near-duplicate sources, CMIM's and JMIM's top picks roughly align (Spearman rank correlation >= 0.5
+  across the engineered pool).
+* ``TestAucLiftViaCmim``: end-to-end -- CMIM-augmented LogReg AUC beats marginal-MI-augmented LogReg AUC on a multi-redundant fixture.
+* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves ``hybrid_orth_features_`` empty.
+* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle`` preserves appended features and recipe round-trip.
 
 NEVER xfail.
 
@@ -102,13 +90,11 @@ def _build_redundant_multi(seed: int, n: int = 2000):
     """Multi-redundant-candidate fixture (mirrors Layer 73).
 
     * ``x1`` carries the primary quadratic signal (``y depends on x1^2``).
-    * ``x_dup_a``, ``x_dup_b``, ``x_dup_c`` are NEAR-COPIES of ``x1``.
-      Their He_2 expansions all score high on marginal MI with y -- a
-      marginal-MI top-K will fill with duplicates.
+    * ``x_dup_a``, ``x_dup_b``, ``x_dup_c`` are NEAR-COPIES of ``x1``. Their He_2 expansions all score high on marginal MI with y -- a marginal-MI top-K will fill
+      with duplicates.
     * ``x2`` carries an INDEPENDENT secondary quadratic signal.
 
-    Under CMIM with ``current_support = [x1]``, the candidate
-    ``x_dup_*__He2`` columns are near-deterministic functions of x1
+    Under CMIM with ``current_support = [x1]``, the candidate ``x_dup_*__He2`` columns are near-deterministic functions of x1
     (their source is a near-copy of x1) so ``CMI(He2(x_dup); y | x1)``
     collapses near zero -- the conditional MI given x1 strips out all
     the signal x1 already carries. By contrast ``CMI(He2(x2); y | x1)``
@@ -140,10 +126,8 @@ def _build_redundant_multi(seed: int, n: int = 2000):
 def _build_clean_independent(seed: int, n: int = 2000):
     """Clean fixture with independent sources (no near-duplicates).
 
-    Used for the CMIM-vs-JMIM agreement contract: on a pool without
-    near-copies, the conditioning vs joint distinction is dominated by
-    the marginal MI ordering both scorers share, so the rankings should
-    roughly agree.
+    Used for the CMIM-vs-JMIM agreement contract: on a pool without near-copies, the conditioning vs joint distinction is dominated by the marginal MI ordering both
+    scorers share, so the rankings should roughly agree.
     """
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
@@ -173,18 +157,12 @@ from tests.feature_selection._biz_val_synth import _build_linear
 
 
 class TestCmimRanksRedundantLow:
-    """The signature property of CMIM: a candidate whose source is a
-    near-copy of an already-selected support member ``X_j`` posts a
+    """The signature property of CMIM: a candidate whose source is a near-copy of an already-selected support member ``X_j`` posts a
     near-zero ``CMI(candidate; y | X_j)`` (the conditioning removes all
-    the signal X_j already carries). An independent-source candidate
-    keeps its full CMI because the conditioning on X_j cannot strip
-    information X_j does not have.
+    the signal X_j already carries). An independent-source candidate keeps its full CMI because the conditioning on X_j cannot strip information X_j does not have.
 
-    Under ``current_support = [x1]``, the CMIM score for
-    ``x_dup_*__He2`` (whose source is a near-copy of x1) must be
-    materially LOWER than the CMIM score for ``x2__He2`` (whose source
-    is independent of x1). This is the CMIM-specific redundancy filter
-    that pure marginal MI misses.
+    Under ``current_support = [x1]``, the CMIM score for ``x_dup_*__He2`` (whose source is a near-copy of x1) must be materially LOWER than the CMIM score for
+    ``x2__He2`` (whose source is independent of x1). This is the CMIM-specific redundancy filter that pure marginal MI misses.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -209,9 +187,8 @@ class TestCmimRanksRedundantLow:
         assert eng_x2, f"seed={seed}: no x2__He columns ranked: {list(s_map)}"
         max_dup = float(max(s_map[c] for c in eng_dup))
         novel = float(s_map[eng_x2[0]])
-        # Novel score must be strictly above the largest redundant score
-        # by a clean margin. 0.02 nats is the same noise-clean floor
-        # Layer 73's analogous test uses at this n.
+        # Novel score must be strictly above the largest redundant score by a clean margin. 0.02 nats is the same noise-clean floor Layer 73's analogous test uses at this
+        # n.
         assert (
             novel > max_dup + 0.02
         ), f"seed={seed}: CMIM novel x2__He2 ({novel:.4f}) not clearly above max redundant x_dup_*__He2 ({max_dup:.4f}); redundancy filter contract violated."
@@ -223,18 +200,12 @@ class TestCmimRanksRedundantLow:
 
 
 class TestCmimVsJmimAgreement:
-    """On a pool of INDEPENDENT sources (no near-duplicates), the
-    conditioning vs joint distinction between CMIM and JMIM is dominated
-    by the shared marginal MI ordering both scorers produce. The two
-    rankings should agree on the top picks even though the absolute
-    scale of scores differs.
+    """On a pool of INDEPENDENT sources (no near-duplicates), the conditioning vs joint distinction between CMIM and JMIM is dominated by the shared marginal MI
+    ordering both scorers produce. The two rankings should agree on the top picks even though the absolute scale of scores differs.
 
     Contract: Spearman rank correlation between CMIM and JMIM
-    engineered_mi rankings is >= 0.5 (strong positive) averaged across
-    seeds. (A stricter threshold like 0.8 would fail on the finite-
-    sample plug-in noise floor; 0.5 is the smallest signal-vs-noise
-    floor that distinguishes "the two scorers agree" from
-    "uncorrelated rankings".)
+    engineered_mi rankings is >= 0.5 (strong positive) averaged across seeds. (A stricter threshold like 0.8 would fail on the finite-sample plug-in noise floor;
+    0.5 is the smallest signal-vs-noise floor that distinguishes "the two scorers agree" from "uncorrelated rankings".)
     """
 
     def test_cmim_jmim_rank_agreement_clean_fixture(self):
@@ -280,9 +251,8 @@ class TestCmimVsJmimAgreement:
             c_vals = np.array([c_map[k] for k in common])
             j_vals = np.array([j_map[k] for k in common])
             rho, _ = spearmanr(c_vals, j_vals)
-            # Float-safe: NaN spearman on constant columns shouldn't
-            # silently pass through as zero. In practice the engineered
-            # pool here always has variance so we never hit NaN.
+            # Float-safe: NaN spearman on constant columns shouldn't silently pass through as zero. In practice the engineered pool here always has variance so we never hit
+            # NaN.
             assert np.isfinite(rho), f"seed={s}: Spearman rho is NaN; ranking variance degenerated."
             corrs.append(float(rho))
         mean_rho = float(np.mean(corrs))
@@ -299,9 +269,8 @@ class TestCmimVsJmimAgreement:
 
 
 class TestAucLiftViaCmim:
-    """End-to-end biz_value: appending CMIM-selected orth-poly columns
-    lifts downstream LogReg AUC over the marginal-MI-augmented baseline
-    on a fixture engineered to be heavy with multi-redundant candidates.
+    """End-to-end biz_value: appending CMIM-selected orth-poly columns lifts downstream LogReg AUC over the marginal-MI-augmented baseline on a fixture engineered to
+    be heavy with multi-redundant candidates.
     """
 
     def test_cmim_augmented_logreg_auc_beats_marginal_mi(self):
@@ -342,9 +311,8 @@ class TestAucLiftViaCmim:
                     lr_marg.predict_proba(X_marg_te)[:, 1],
                 )
             )
-            # CMIM augmentation: condition on x1 as the already-picked
-            # support so the CMIM ranking suppresses the redundant
-            # He_2(x_dup_*) duplicates and surfaces He_2(x2) instead.
+            # CMIM augmentation: condition on x1 as the already-picked support so the CMIM ranking suppresses the redundant He_2(x_dup_*) duplicates and surfaces He_2(x2)
+            # instead.
             X_cmim_tr, _scores, _recipes = hybrid_cmim_with_recipes(
                 X_tr,
                 y_tr.to_numpy(),
@@ -370,10 +338,8 @@ class TestAucLiftViaCmim:
             )
         marg_mean = float(np.mean(aucs_marg))
         cmim_mean = float(np.mean(aucs_cmim))
-        # CMIM's conditional-MI redundancy control lets a non-x1
-        # secondary signal into the top-K instead of duplicating x1 --
-        # worth at least 0.005 absolute AUC lift averaged over seeds
-        # (same floor as Layer 72 / 73 analogous biz_value tests).
+        # CMIM's conditional-MI redundancy control lets a non-x1 secondary signal into the top-K instead of duplicating x1 -- worth at least 0.005 absolute AUC lift
+        # averaged over seeds (same floor as Layer 72 / 73 analogous biz_value tests).
         assert cmim_mean > marg_mean + 0.005, (
             f"CMIM-augmented LogReg AUC mean ({cmim_mean:.4f}) not "
             f"lifted by >= 0.005 vs marginal-MI mean ({marg_mean:.4f}); "

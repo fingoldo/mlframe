@@ -1,19 +1,14 @@
 """Regression sensor for D1 P2 #8.
 
-BorutaShap's ``explain()`` must use ONLY the train slice as the SHAP
-background dataset (``self.X_boruta`` is built from ``self.X``, which is set
-in ``fit()`` from the caller-supplied X). Mixing in val/test rows would
-let the TreeExplainer interpolate against held-out distribution and
-inflate borderline-feature importances.
+BorutaShap's ``explain()`` must use ONLY the train slice as the SHAP background dataset (``self.X_boruta`` is built from ``self.X``, which is set in ``fit()``
+from the caller-supplied X). Mixing in val/test rows would let the TreeExplainer interpolate against held-out distribution and inflate borderline-feature
+importances.
 
 The guard:
-- Asserts ``self.X_boruta`` row count matches ``self.X`` row count
-  when sample=False.
-- Emits an INFO line recording (n_train, n_basis, sampled) so callers
-  see the train-background discipline in the log.
+- Asserts ``self.X_boruta`` row count matches ``self.X`` row count when sample=False.
+- Emits an INFO line recording (n_train, n_basis, sampled) so callers see the train-background discipline in the log.
 
-This sensor patches ``shap.TreeExplainer.shap_values`` with a captor and
-verifies the call basis has the same row count as the train X handed to fit().
+This sensor patches ``shap.TreeExplainer.shap_values`` with a captor and verifies the call basis has the same row count as the train X handed to fit().
 """
 
 from __future__ import annotations
@@ -46,12 +41,10 @@ def boruta_train_basis_captor(monkeypatch):
 
 
 def test_d1_p2_8_shap_explainer_uses_train_only_basis(boruta_train_basis_captor, caplog):
-    """Drive ``explain()`` directly with a hand-set ``self.X_boruta`` so the
-    test does not depend on the multi-trial inner loop's RNG / shape stability.
+    """Drive ``explain()`` directly with a hand-set ``self.X_boruta`` so the test does not depend on the multi-trial inner loop's RNG / shape stability.
 
-    The guard under audit lives inside ``explain()``: it asserts
-    ``self.X_boruta`` row count matches ``self.X`` row count and logs an
-    INFO line with both counts. Both behaviours are exercised here.
+    The guard under audit lives inside ``explain()``: it asserts ``self.X_boruta`` row count matches ``self.X`` row count and logs an INFO line with both counts.
+    Both behaviours are exercised here.
     """
     from mlframe.feature_selection.boruta_shap import BorutaShap
 
@@ -86,8 +79,7 @@ def test_d1_p2_8_shap_explainer_uses_train_only_basis(boruta_train_basis_captor,
     bs.X_ = X_train_df.copy()
     bs.X_boruta_ = pd.concat([X_train_df, shadow], axis=1)
     bs.y_ = y_train
-    # ``model_`` is the sklearn fitted-surrogate attribute explain() reads
-    # (fit() resolves + fits it from the ``model`` template); set it directly here.
+    # ``model_`` is the sklearn fitted-surrogate attribute explain() reads (fit() resolves + fits it from the ``model`` template); set it directly here.
     bs.model_ = RandomForestClassifier(n_estimators=10, random_state=42, n_jobs=1)
     bs.model_.fit(bs.X_boruta_, bs.y_)
 

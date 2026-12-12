@@ -1,9 +1,7 @@
 """Bench cb_logits_to_probs_multiclass softmax with (K,N) vs transposed (N,K) input.
 
-bench-attempt-rejected (2026-05-22, c0108 / iter165): transpose-and-
-contiguous-row approach is 11-21% SLOWER at every benchmark size.
-Modern CPU prefetchers handle stride-N reads well for small K=3-8;
-the 24-100 MB full-transpose memcpy upfront never earns itself back.
+bench-attempt-rejected (2026-05-22, c0108 / iter165): transpose-and-contiguous-row approach is 11-21% SLOWER at every benchmark size. Modern CPU prefetchers
+handle stride-N reads well for small K=3-8; the 24-100 MB full-transpose memcpy upfront never earns itself back.
 
     N=  50000 K=3: strided=  2.03ms  transposed=  2.34ms  (0.87x)
     N= 200000 K=3: strided=  7.74ms  transposed=  9.80ms  (0.79x)
@@ -13,12 +11,10 @@ the 24-100 MB full-transpose memcpy upfront never earns itself back.
 
 Bit-equivalent output (max_diff = 0.0 at all sizes).
 
-iter140 originally flagged the strided layout as suspicious; this
-bench confirms the strided path IS the right choice. Numpy/numba
-prefetcher behaviour at K=3-8 makes the cache-miss concern theoretical.
+iter140 originally flagged the strided layout as suspicious; this bench confirms the strided path IS the right choice. Numpy/numba prefetcher behaviour at K=3-8
+makes the cache-miss concern theoretical.
 
-Documented per ``feedback_document_failed_optimization_attempts`` so
-the next agent doesn't re-test this hypothesis.
+Documented per ``feedback_document_failed_optimization_attempts`` so the next agent doesn't re-test this hypothesis.
 
 Run: ``python profiling/bench_cb_logits_softmax_layout.py``
 """

@@ -1,16 +1,13 @@
 """Regression tests for mrmr_audit_2026-07-20 findings B-5/B-6/B-7 (all in ``_confirm_predictor.py``):
 
-* B-5 -- ``confirm_candidate``'s marginal-confirmation ``mi_direct``/``mi_direct_gpu`` calls never
-  received a seed, so the CPU branch always drew the identical ``base_seed=0`` permutation stream for
-  every candidate regardless of ``ctx.random_seed`` (the GPU branch drew fresh unseeded entropy every
-  call, non-reproducible either way). Fixed via a per-candidate ``_marginal_base_seed`` folding both
-  ``random_seed`` and ``hash(X)`` into the seed passed to ``mi_direct``.
-* B-6 -- ``_fleuret_base_seed`` omitted the candidate's own identity, so every distinct candidate
-  confirmed at the same ``selected_vars`` depth within one greedy round drew the IDENTICAL permutation
-  stream for the Fleuret conditional recheck. Fixed by folding ``hash(X)`` into the formula.
-* B-7 -- ``mi_direct_gpu``/``mi_direct_gpu_batched``/``mi_direct_gpu_batched_streamed`` had no seed
-  parameter at all; their permutation shuffle was unconditionally unseeded ``cp.random.default_rng()``.
-  Fixed by adding an optional ``base_seed`` that seeds the CuPy Generator when given.
+* B-5 -- ``confirm_candidate``'s marginal-confirmation ``mi_direct``/``mi_direct_gpu`` calls never received a seed, so the CPU branch always drew the identical
+  ``base_seed=0`` permutation stream for every candidate regardless of ``ctx.random_seed`` (the GPU branch drew fresh unseeded entropy every call,
+  non-reproducible either way). Fixed via a per-candidate ``_marginal_base_seed`` folding both ``random_seed`` and ``hash(X)`` into the seed passed to
+  ``mi_direct``.
+* B-6 -- ``_fleuret_base_seed`` omitted the candidate's own identity, so every distinct candidate confirmed at the same ``selected_vars`` depth within one
+  greedy round drew the IDENTICAL permutation stream for the Fleuret conditional recheck. Fixed by folding ``hash(X)`` into the formula.
+* B-7 -- ``mi_direct_gpu``/``mi_direct_gpu_batched``/``mi_direct_gpu_batched_streamed`` had no seed parameter at all; their permutation shuffle was
+  unconditionally unseeded ``cp.random.default_rng()``. Fixed by adding an optional ``base_seed`` that seeds the CuPy Generator when given.
 """
 
 from __future__ import annotations

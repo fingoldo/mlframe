@@ -1,9 +1,8 @@
 """biz_value test for ``preprocessing.outlier_capping_or_missing.outlier_cap_or_missing``.
 
 Synthetic: a feature with a few extreme corrupted values (data-entry-error-style, magnitude unrelated to the
-true relationship) injected into an otherwise clean linear signal. Both ``cap`` and ``missing_impute`` modes
-should recover a downstream Ridge model's RMSE close to the outlier-free baseline, both far better than leaving
-the extreme values untreated (which drag a squared-error fit badly off).
+true relationship) injected into an otherwise clean linear signal. Both ``cap`` and ``missing_impute`` modes should recover a downstream Ridge model's RMSE
+close to the outlier-free baseline, both far better than leaving the extreme values untreated (which drag a squared-error fit badly off).
 """
 
 from __future__ import annotations
@@ -84,13 +83,11 @@ def test_outlier_cap_or_missing_rejects_unknown_mode():
 
 
 def test_biz_val_outlier_cap_or_missing_high_contamination_auto_beats_untreated():
-    """At 20% symmetric contamination (above IQR's textbook 25% one-sided breakdown point but still safe for
-    the two-sided case the std-inflation guard targets), the default ``rule="auto"`` bound (IQR fallback,
-    fired via the guard) should still meaningfully cut RMSE vs. leaving the corruption untreated.
+    """At 20% symmetric contamination (above IQR's textbook 25% one-sided breakdown point but still safe for the two-sided case the std-inflation guard targets), the
+    default ``rule="auto"`` bound (IQR fallback, fired via the guard) should still meaningfully cut RMSE vs. leaving the corruption untreated.
 
-    Also exercises ``rule="mad"`` at the same contamination for comparison: an A/B (median +/- 3*1.4826*MAD,
-    50% breakdown, vs. IQR*1.5, ~25% breakdown) found MAD does NOT beat IQR here -- both improve on untreated,
-    but IQR's tighter bound wins. This is an honest negative result: MAD is kept as an opt-in rule (not the
+    Also exercises ``rule="mad"`` at the same contamination for comparison: an A/B (median +/- 3*1.4826*MAD, 50% breakdown, vs. IQR*1.5, ~25% breakdown) found MAD
+    does NOT beat IQR here -- both improve on untreated, but IQR's tighter bound wins. This is an honest negative result: MAD is kept as an opt-in rule (not the
     auto default) precisely because it does not show a clear win even at this elevated contamination level.
     """
     df, y = _make_dataset_with_outliers(n_rows=3000, seed=0, outlier_frac=0.20)
@@ -121,7 +118,6 @@ def test_outlier_cap_or_missing_skewness_driven_rule_selection():
     symmetric = rng.normal(size=2000)
     skewed = rng.exponential(size=2000)
     df = pd.DataFrame({"symmetric": symmetric, "skewed": skewed})
-    # Should not raise, and should apply different bound rules internally (IQR for skewed, mean+/-3std for
-    # symmetric) without erroring on either.
+    # Should not raise, and should apply different bound rules internally (IQR for skewed, mean+/-3std for symmetric) without erroring on either.
     out = outlier_cap_or_missing(df, mode="cap")
     assert out.shape == df.shape

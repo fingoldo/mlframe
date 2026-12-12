@@ -1,10 +1,8 @@
 """Data-driven config suggestion for composite-target discovery (UX helper).
 
-``suggest_discovery_config(df, target_col, feature_cols)`` inspects a frame
-CHEAPLY -- on a SAMPLE of rows, never a whole-frame ``to_pandas`` /
-materialisation -- and returns a populated ``CompositeTargetDiscoveryConfig``
-with sensible, data-derived choices plus a short human-readable ``rationale``
-mapping each choice to WHY it was made.
+``suggest_discovery_config(df, target_col, feature_cols)`` inspects a frame CHEAPLY -- on a SAMPLE of rows, never a whole-frame ``to_pandas`` / materialisation
+-- and returns a populated ``CompositeTargetDiscoveryConfig`` with sensible, data-derived choices plus a short human-readable ``rationale`` mapping each choice
+to WHY it was made.
 
 What it inspects and how it steers the config:
 
@@ -13,9 +11,8 @@ What it inspects and how it steers the config:
   under a minute.
 * **monotone / timestamp column** -> ``time_column`` +
   ``time_series_transforms_enabled``.  Reuses ``detect_time_column_candidates``
-  (datetime dtype OR strictly-monotone numeric); when one is found the three
-  chronological-order transforms become valid (the config validator appends
-  them) and the MI screen sorts by time.
+  (datetime dtype OR strictly-monotone numeric); when one is found the three chronological-order transforms become valid (the config validator appends them) and
+  the MI screen sorts by time.
 * **target right-skew** -> ``signed_power_y`` / ``log_y`` transforms.  A
   strongly right-skewed target (skew above a threshold) benefits from a tail-
   compressing unary y-transform; ``log_y`` is added only when the target is
@@ -32,8 +29,7 @@ The function only READS the frame and returns a fresh config object; it never
 mutates the caller's frame and never copies it.  Everything that needs row
 data runs on a bounded sample (``_AUTOCONFIG_SAMPLE_N`` rows).
 
-Cost / cProfile note: the only non-O(1) work is the bounded-sample column pull
-(``_extract_column_array(df, col, rows=sample_idx)`` per inspected column) plus
+Cost / cProfile note: the only non-O(1) work is the bounded-sample column pull (``_extract_column_array(df, col, rows=sample_idx)`` per inspected column) plus
 the whole-sample-matrix ``structural_affinity_scores`` pass, both already
 vectorised + sample-bounded.  On a 4M-row x 200-col frame the suggestion runs
 on a <=20k-row sample, so it is dominated by the per-column gather, not by any
@@ -54,38 +50,30 @@ from mlframe.training.composite.discovery.shared import extract_column_array as 
 logger = logging.getLogger(__name__)
 
 
-# Rows the inspection runs on. Bounded so a 100+ GB frame is never materialised
-# -- the structural-hint pass + skew estimate are sample statistics, so a
+# Rows the inspection runs on. Bounded so a 100+ GB frame is never materialised -- the structural-hint pass + skew estimate are sample statistics, so a
 # representative slice is sufficient and keeps the suggestion sub-second.
 _AUTOCONFIG_SAMPLE_N: int = 20_000
 
-# Row-count bands for ``mi_sample_n``. Below the small band the full train is
-# cheap enough to screen exactly (None); within the mid band the shipped 100k
-# default is adequate; above the large band the screen must cap to stay under a
-# minute on 4M+ rows.
+# Row-count bands for ``mi_sample_n``. Below the small band the full train is cheap enough to screen exactly (None); within the mid band the shipped 100k default
+# is adequate; above the large band the screen must cap to stay under a minute on 4M+ rows.
 _MI_SAMPLE_SMALL_N: int = 50_000  # below this -> full train (mi_sample_n=None)
 _MI_SAMPLE_MID_N: int = 500_000  # below this -> 100k sample
 _MI_SAMPLE_LARGE: int = 100_000  # the cap used above the mid band
 
-# Target-skew thresholds. ``skew`` here is the standardised third moment of the
-# target sample; ``> _SKEW_TRANSFORM_MIN`` is "strongly right-skewed" (a
+# Target-skew thresholds. ``skew`` here is the standardised third moment of the target sample; ``> _SKEW_TRANSFORM_MIN`` is "strongly right-skewed" (a
 # tail-compressing unary y-transform helps a linear / neural downstream model).
 _SKEW_TRANSFORM_MIN: float = 1.0
-# Heavy-tail trigger (mirrors the discovery in-fit auto-boost: skew>2 or
-# kurt>5) -> stratified sampling + boosted strata.
+# Heavy-tail trigger (mirrors the discovery in-fit auto-boost: skew>2 or kurt>5) -> stratified sampling + boosted strata.
 _HEAVY_TAIL_SKEW: float = 2.0
 _HEAVY_TAIL_KURT: float = 5.0
-# Boosted strata count for heavy-tail targets (matches the config's
-# ``mi_n_strata_heavy_tail`` shipped default so the suggestion is consistent
-# with what discovery would auto-boost to anyway).
+# Boosted strata count for heavy-tail targets (matches the config's ``mi_n_strata_heavy_tail`` shipped default so the suggestion is consistent with what discovery
+# would auto-boost to anyway).
 _HEAVY_TAIL_N_STRATA: int = 30
 
 
 def _sample_indices(n_rows: int, sample_n: int, seed: int) -> np.ndarray:
-    """Sorted row indices for a bounded inspection sample (full range when the
-    frame already fits under ``sample_n``). Sorted so a monotone time column
-    keeps its order for the ``detect_time_column_candidates`` monotonicity
-    check."""
+    """Sorted row indices for a bounded inspection sample (full range when the frame already fits under ``sample_n``). Sorted so a monotone time column keeps its order
+    for the ``detect_time_column_candidates`` monotonicity check."""
     if n_rows <= sample_n:
         return np.arange(n_rows, dtype=np.int64)
     rng = np.random.default_rng(seed)
@@ -95,9 +83,8 @@ def _sample_indices(n_rows: int, sample_n: int, seed: int) -> np.ndarray:
 def _target_skew_kurt(y: np.ndarray) -> Tuple[float, float]:
     """Standardised skew + excess kurtosis of the finite target sample.
 
-    Returns ``(0.0, 0.0)`` for a degenerate (constant / too-small) sample so no
-    skew / heavy-tail branch fires on uninformative data. Mirrors the chained-
-    multiply moment estimate used in the discovery in-fit heavy-tail boost.
+    Returns ``(0.0, 0.0)`` for a degenerate (constant / too-small) sample so no skew / heavy-tail branch fires on uninformative data. Mirrors the chained-multiply
+    moment estimate used in the discovery in-fit heavy-tail boost.
     """
     yf = y[np.isfinite(y)]
     if yf.size < 20:
@@ -127,26 +114,21 @@ def suggest_discovery_config(
     Parameters
     ----------
     df : pl.DataFrame | pd.DataFrame
-        Source frame. Read-only; never copied or materialised whole -- only a
-        bounded ``sample_n``-row slice of the target + inspected feature columns
-        is pulled.
+        Source frame. Read-only; never copied or materialised whole -- only a bounded ``sample_n``-row slice of the target + inspected feature columns is pulled.
     target_col : str
         Name of the regression target column.
     feature_cols : sequence of str
         Candidate feature columns (the pool discovery would search for bases).
     sample_n : int, default 20_000
-        Inspection sample size. The structural / skew detectors are sample
-        statistics, so this bounds cost on 100+ GB frames.
+        Inspection sample size. The structural / skew detectors are sample statistics, so this bounds cost on 100+ GB frames.
     seed : int, default 0
         Seed for the inspection-sample draw (reproducible suggestion).
     preset : {"fast", "thorough"}, optional
-        Compose with ``CompositeTargetDiscoveryConfig.preset``: the preset's field bundle overlays
-        the data-derived suggestions (an explicit speed/quality intent beats a heuristic), and
-        ``**config_overrides`` still win over both. Data-derived fields the preset does not pin
-        (time_column / heavy-tail strata / transform additions / dominant_features_hint) survive.
+        Compose with ``CompositeTargetDiscoveryConfig.preset``: the preset's field bundle overlays the data-derived suggestions (an explicit speed/quality intent beats
+        a heuristic), and ``**config_overrides`` still win over both. Data-derived fields the preset does not pin (time_column / heavy-tail strata / transform additions
+        / dominant_features_hint) survive.
     **config_overrides
-        Forwarded to the ``CompositeTargetDiscoveryConfig`` constructor, taking
-        precedence over every suggested field (caller wins).
+        Forwarded to the ``CompositeTargetDiscoveryConfig`` constructor, taking precedence over every suggested field (caller wins).
 
     Returns
     -------
@@ -155,8 +137,7 @@ def suggest_discovery_config(
         and the data-derived fields populated. ``rationale`` maps each steered
         field name to a one-line human-readable reason.
     """
-    # Imported here (not at module top) to avoid a hard import cycle: the config
-    # module lives under ``training`` and pulls in the broader configs package.
+    # Imported here (not at module top) to avoid a hard import cycle: the config module lives under ``training`` and pulls in the broader configs package.
     from ..configs import CompositeTargetDiscoveryConfig
 
     feature_cols = list(feature_cols)
@@ -200,8 +181,7 @@ def suggest_discovery_config(
     added_transforms: List[str] = []
 
     if skew > _SKEW_TRANSFORM_MIN:
-        # signed_power_y is signed-safe (works on any-sign target); log_y needs a
-        # strictly-positive domain. Add both only where their domain holds.
+        # signed_power_y is signed-safe (works on any-sign target); log_y needs a strictly-positive domain. Add both only where their domain holds.
         if "signed_power_y" not in base_transforms:
             added_transforms.append("signed_power_y")
         yf = y_sample[np.isfinite(y_sample)]
@@ -228,10 +208,8 @@ def suggest_discovery_config(
     if added_transforms:
         suggested["transforms"] = base_transforms + added_transforms
 
-    # ---- monotone / timestamp time column ----------------------------------
-    # Only inspect columns that exist; restrict candidate scan to the supplied
-    # feature pool to avoid flagging an unrelated bookkeeping column. We build a
-    # tiny sample-frame view via the detector, which is polars/pandas aware.
+    # ---- monotone / timestamp time column ---------------------------------- Only inspect columns that exist; restrict candidate scan to the supplied feature pool
+    # to avoid flagging an unrelated bookkeeping column. We build a tiny sample-frame view via the detector, which is polars/pandas aware.
     time_candidates = _detect_time_on_sample(df, feature_cols, sample_idx)
     if time_candidates:
         time_col, info = time_candidates[0]
@@ -273,17 +251,14 @@ def _detect_time_on_sample(
 ) -> List[Tuple[str, Dict[str, Any]]]:
     """Run ``detect_time_column_candidates`` over the feature pool on the sample.
 
-    Datetime-dtype columns are detected directly on ``df`` (dtype is frame-level,
-    no row pull needed); monotone numeric detection needs ordered rows, so we
-    pass the sample-ordered slice. Reuses the shared detector -- no duplication.
+    Datetime-dtype columns are detected directly on ``df`` (dtype is frame-level, no row pull needed); monotone numeric detection needs ordered rows, so we pass the
+    sample-ordered slice. Reuses the shared detector -- no duplication.
     """
     present = [c for c in feature_cols if c in _frame_columns(df)]
     if not present:
         return []
-    # The detector reads dtype + a to_numpy on each candidate. To keep it bounded
-    # on a 100+ GB frame we hand it a sample-sliced view built per-flavour. For
-    # pandas this is an ``.iloc`` view (no copy of untouched columns); for polars
-    # a ``.gather`` of the sample rows over the candidate columns only.
+    # The detector reads dtype + a to_numpy on each candidate. To keep it bounded on a 100+ GB frame we hand it a sample-sliced view built per-flavour. For pandas
+    # this is an ``.iloc`` view (no copy of untouched columns); for polars a ``.gather`` of the sample rows over the candidate columns only.
     try:
         sample_view = _sample_view(df, present, sample_idx)
     except Exception as _e:  # pragma: no cover - defensive; fall back to no time col
@@ -319,11 +294,8 @@ def _structural_base_hints(
 ) -> Tuple[List[str], Dict[str, str]]:
     """Reuse ``structural_affinity_scores`` to surface obvious base columns.
 
-    Returns ``(ordered_hint_cols, kinds)`` where ``kinds`` maps each hinted
-    column to its detected base kind (``linear_residual`` / ``grouped`` /
-    ``time``). Only NUMERIC feature columns (excluding the target and any
-    detected ``time_col``, which is already wired as ``time_column``) are
-    scored, on the bounded sample.
+    Returns ``(ordered_hint_cols, kinds)`` where ``kinds`` maps each hinted column to its detected base kind (``linear_residual`` / ``grouped`` / ``time``). Only
+    NUMERIC feature columns (excluding the target and any detected ``time_col``, which is already wired as ``time_column``) are scored, on the bounded sample.
     """
     numeric = [c for c in feature_cols if c != target_col and c != time_col and c in _frame_columns(df) and _is_numeric_column(df, c)]
     if not numeric:
@@ -336,9 +308,8 @@ def _structural_base_hints(
         logger.debug("autoconfig: structural-hint matrix build failed: %s", _e)
         return [], {}
 
-    # ``structural_affinity_scores`` operates on the finite-masked matrix; mask
-    # rows where the target or any candidate is non-finite (same contract the
-    # discovery scorer callers use).
+    # ``structural_affinity_scores`` operates on the finite-masked matrix; mask rows where the target or any candidate is non-finite (same contract the discovery
+    # scorer callers use).
     finite = np.isfinite(y) & np.isfinite(x_matrix).all(axis=1)
     if finite.sum() < 3:
         return [], {}

@@ -3,15 +3,13 @@
 Each test pins one bug's failure mode (verified to fail on pre-fix code):
 
 1. MINE DV loss followed a mis-scaled gradient -> MINE fails to recover Gaussian-copula MI.
-2. genie_aggregate double-clamped at 0 (floor_at_zero=False was dead); best_on_calibration_mi
-   silently swallowed estimator failures.
+2. genie_aggregate double-clamped at 0 (floor_at_zero=False was dead); best_on_calibration_mi silently swallowed estimator failures.
 3. joint_freqs_2var / joint_entropy_2var returned nan/inf on an empty frame (no n==0 guard).
 4. Fourier / Pade bases mapped a constant column to z ~ 1e12 -> garbage (non-finite-ish) feature.
 5. CMI permutation-stop truncated the conditioning code by modulo without warning.
 6. Westfall-Young CPU loop used the unseeded global np.random.shuffle (non-reproducible + global
    RNG pollution); subsample RNG seeded independently of any configured seed.
-7. conditional_permutation_test p-value lacked the (1+sum)/(B+1) continuity correction -> could
-   return an impossible p == 0.
+7. conditional_permutation_test p-value lacked the (1+sum)/(B+1) continuity correction -> could return an impossible p == 0.
 """
 
 import logging
@@ -92,9 +90,8 @@ def test_fourier_near_constant_column_is_zeroed_not_garbage():
     """Fourier near constant column is zeroed not garbage."""
     from mlframe.feature_selection.filters.bases import _fourier_fit, _fourier_apply, _fourier_eval_njit
 
-    # Near-constant column: 63 identical values + 1 outlier 1e-9 away. Pre-fix the 1e-12 span floor /
-    # raw span (~1e-9) produces a z whose single-outlier point lands far from the bulk, turning
-    # sin(2*pi*k*z) into a high-frequency garbage feature off rounding noise.
+    # Near-constant column: 63 identical values + 1 outlier 1e-9 away. Pre-fix the 1e-12 span floor / raw span (~1e-9) produces a z whose single-outlier point lands
+    # far from the bulk, turning sin(2*pi*k*z) into a high-frequency garbage feature off rounding noise.
     x = np.array([5.0] * 63 + [5.0 + 1e-9], dtype=np.float64)
     z, params = _fourier_fit(x)
     assert np.all(np.isfinite(z))
@@ -251,11 +248,10 @@ def test_westfall_young_reproducible_and_does_not_touch_global_rng():
 
 
 def test_mine_dv_loss_uses_canonical_ema_corrected_gradient():
-    """The MINE DV marginal term must have value ``log(mean(exp_t))`` and gradient ``grad(mean(exp_t)) / ema``
-    (Belghazi 2018 eq. 12). The pre-fix ``(mean/ema) * log(ema)`` form scaled the followed gradient by an
-    extra ``log(ema)`` factor -- which FLIPS SIGN whenever ``ema < 1`` (the low-MI / early-training regime),
-    actively steering the optimizer the wrong way. This pins the gradient property directly (deterministic,
-    no training loop) so a revert to the mis-scaled form is caught.
+    """The MINE DV marginal term must have value ``log(mean(exp_t))`` and gradient ``grad(mean(exp_t)) / ema`` (Belghazi 2018 eq. 12). The pre-fix ``(mean/ema) *
+    log(ema)`` form scaled the followed gradient by an extra ``log(ema)`` factor -- which FLIPS SIGN whenever ``ema < 1`` (the low-MI / early-training regime),
+    actively steering the optimizer the wrong way. This pins the gradient property directly (deterministic, no training loop) so a revert to the mis-scaled form is
+    caught.
     """
     torch = pytest.importorskip("torch")
 

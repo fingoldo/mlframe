@@ -34,17 +34,14 @@ def _check_class_in_range(newclass, expected_nclasses):
 
 @njit(cache=True, nogil=True)
 def _merge_vars_freqs(factors_data, vars_indices, factors_nbins, dtype=np.int32) -> np.ndarray:
-    """Normalized NONZERO joint-class frequencies of ``vars_indices`` - BIT-IDENTICAL to
-    ``merge_vars(factors_data, vars_indices, None, factors_nbins, dtype)[1]`` but WITHOUT allocating a
-    caller-visible ``final_classes`` array and WITHOUT the LAST variable's ``final_classes`` relabel pass.
+    """Normalized NONZERO joint-class frequencies of ``vars_indices`` - BIT-IDENTICAL to ``merge_vars(factors_data, vars_indices, None, factors_nbins, dtype)[1]`` but
+    WITHOUT allocating a caller-visible ``final_classes`` array and WITHOUT the LAST variable's ``final_classes`` relabel pass.
 
-    ``conditional_mi``'s H(X,Z) melt discards ``merge_vars``'s ``final_classes`` output entirely - only the
-    ``freqs`` feed ``entropy``. ``merge_vars`` still writes ``final_classes`` on the final variable and then
-    remaps it (a full extra length-``n`` pass) purely to hand back a relabel array the CMI path throws away.
-    This kernel keeps the incremental encoding + inter-variable pruning IDENTICAL (so the produced ``freqs``
-    order/values are byte-for-byte those of ``merge_vars``, preserving the hoist's merge-order contract) but
-    skips the final variable's ``final_classes`` write + remap. The freqs order (ascending class id, empty
-    bins pruned) is unchanged, so ``entropy(...)`` over it is bit-identical.
+    ``conditional_mi``'s H(X,Z) melt discards ``merge_vars``'s ``final_classes`` output entirely - only the ``freqs`` feed ``entropy``. ``merge_vars`` still writes
+    ``final_classes`` on the final variable and then remaps it (a full extra length-``n`` pass) purely to hand back a relabel array the CMI path throws away. This
+    kernel keeps the incremental encoding + inter-variable pruning IDENTICAL (so the produced ``freqs`` order/values are byte-for-byte those of ``merge_vars``,
+    preserving the hoist's merge-order contract) but skips the final variable's ``final_classes`` write + remap. The freqs order (ascending class id, empty bins
+    pruned) is unchanged, so ``entropy(...)`` over it is bit-identical.
     """
     n_rows = len(factors_data)
     if n_rows == 0:
@@ -94,10 +91,9 @@ def _merge_vars_freqs(factors_data, vars_indices, factors_nbins, dtype=np.int32)
 
 @njit(cache=True, nogil=True)
 def _entropy_xz_fused(factors_data, indices, factors_nbins, dtype=np.int32) -> float:
-    """``H`` of the joint over ``indices`` (the sorted X u Z union), fused freqs-only. For the common
-    2-variable union it uses the single-pass ``joint_freqs_2var`` (no ``final_classes`` at all); otherwise the
-    general ``_merge_vars_freqs`` fast path. Bit-identical to ``entropy(merge_vars(...)[1])`` by construction
-    (same freqs, same ``entropy`` reduction)."""
+    """``H`` of the joint over ``indices`` (the sorted X u Z union), fused freqs-only. For the common 2-variable union it uses the single-pass ``joint_freqs_2var`` (no
+    ``final_classes`` at all); otherwise the general ``_merge_vars_freqs`` fast path. Bit-identical to ``entropy(merge_vars(...)[1])`` by construction (same freqs,
+    same ``entropy`` reduction)."""
     if len(indices) == 2:
         return float(entropy(joint_freqs_2var(factors_data, indices[0], indices[1], factors_nbins[indices[0]], factors_nbins[indices[1]])))
     return float(entropy(_merge_vars_freqs(factors_data, indices, factors_nbins, dtype)))
@@ -105,11 +101,9 @@ def _entropy_xz_fused(factors_data, indices, factors_nbins, dtype=np.int32) -> f
 
 @njit(cache=True, nogil=True)
 def _entropy_x_onto_classes(factors_data, xi, final_classes, current_nclasses, nb_x) -> float:
-    """``H(X, Y, Z)`` melting a single candidate column ``xi`` onto the precomputed (Y,Z) class labels
-    ``final_classes`` (``current_nclasses`` distinct labels). BIT-IDENTICAL to
-    ``entropy(merge_vars(factors_data, [xi], None, factors_nbins, current_nclasses=current_nclasses,
-    final_classes=final_classes)[1])`` but WITHOUT mutating ``final_classes`` and WITHOUT the discarded
-    relabel/remap passes: it histograms ``final_classes[row] + x[row]*current_nclasses`` once, prunes empty
+    """``H(X, Y, Z)`` melting a single candidate column ``xi`` onto the precomputed (Y,Z) class labels ``final_classes`` (``current_nclasses`` distinct labels).
+    BIT-IDENTICAL to ``entropy(merge_vars(factors_data, [xi], None, factors_nbins, current_nclasses=current_nclasses, final_classes=final_classes)[1])`` but WITHOUT
+    mutating ``final_classes`` and WITHOUT the discarded relabel/remap passes: it histograms ``final_classes[row] + x[row]*current_nclasses`` once, prunes empty
     bins (ascending class id - the same order ``merge_vars`` produces), and reduces to entropy.
 
     ``final_classes`` is read-only here (``merge_vars`` overwrites it in place; the CMI caller discards it
@@ -149,15 +143,10 @@ def entropy_miller_madow(freqs: np.ndarray, n_samples: int, min_occupancy: float
         freqs = freqs[freqs > 0]
     h_plugin = -(np.log(freqs) * freqs).sum()
     k = len(freqs)
-    # Guard against k <= 1.
-    # When freqs is empty (k=0) or single-bin (k=1) the Miller-Madow
-    # correction term ``(k - 1) / (2 * n_samples)`` is either negative
-    # (-1/(2n)) or zero. Negative entropy violates the H >= 0
-    # invariant and propagates as NEGATIVE conditional MI through
-    # ``conditional_mi = H(XZ) + H(YZ) - H(Z) - H(XYZ)`` on degenerate
-    # Z-conditioning slices (empty support after MDLP filtering, etc.).
-    # Plug-in entropy is exact at k <= 1 (deterministic distribution),
-    # so return h_plugin (which is 0) directly.
+    # Guard against k <= 1. When freqs is empty (k=0) or single-bin (k=1) the Miller-Madow correction term ``(k - 1) / (2 * n_samples)`` is either negative (-1/(2n))
+    # or zero. Negative entropy violates the H >= 0 invariant and propagates as NEGATIVE conditional MI through ``conditional_mi = H(XZ) + H(YZ) - H(Z) - H(XYZ)`` on
+    # degenerate Z-conditioning slices (empty support after MDLP filtering, etc.). Plug-in entropy is exact at k <= 1 (deterministic distribution), so return h_plugin
+    # (which is 0) directly.
     if k <= 1:
         return float(h_plugin)
     return float(h_plugin + (k - 1) / (2.0 * n_samples))
@@ -167,26 +156,18 @@ def entropy_miller_madow(freqs: np.ndarray, n_samples: int, min_occupancy: float
 def mi_miller_madow_correct(mi_plugin: float, k_x: int, k_y: int, n_samples: int, k_xy: int = 0) -> float:
     """Miller-Madow bias-correct a PLUG-IN mutual-information estimate.
 
-    The plug-in MI ``I_hat(X;Y) = H_hat(X) + H_hat(Y) - H_hat(X,Y)`` carries a
-    POSITIVE finite-sample bias because the joint ``H(X,Y)`` term is the most
-    over-binned. Carrying the Miller-Madow ``(k-1)/(2n)`` entropy correction
-    through ``I = H(X)+H(Y)-H(X,Y)`` gives the closed-form MI correction
-    ``bias = (k_x - 1)(k_y - 1)/(2n)`` (the marginal corrections cancel against the
-    joint one down to the product term). Subtracting it yields the Miller-Madow MI
-    estimate ``I_mm = I_plugin - (k_x-1)(k_y-1)/(2n)``.
+    The plug-in MI ``I_hat(X;Y) = H_hat(X) + H_hat(Y) - H_hat(X,Y)`` carries a POSITIVE finite-sample bias because the joint ``H(X,Y)`` term is the most
+    over-binned. Carrying the Miller-Madow ``(k-1)/(2n)`` entropy correction through ``I = H(X)+H(Y)-H(X,Y)`` gives the closed-form MI correction ``bias = (k_x -
+    1)(k_y - 1)/(2n)`` (the marginal corrections cancel against the joint one down to the product term). Subtracting it yields the Miller-Madow MI estimate ``I_mm =
+    I_plugin - (k_x-1)(k_y-1)/(2n)``.
 
-    ``k_x`` / ``k_y`` are the OCCUPIED (non-empty) bin counts of X and Y - the SAME
-    ``k = #{bins with count>0}`` that :func:`entropy_miller_madow` uses internally
-    nominal ``nbins`` over-corrects heavy-tailed columns that collapse
-    to few occupied bins). The bias term is zero when either variable is degenerate
-    (``k <= 1``), so the plug-in value passes through unchanged there.
+    ``k_x`` / ``k_y`` are the OCCUPIED (non-empty) bin counts of X and Y - the SAME ``k = #{bins with count>0}`` that :func:`entropy_miller_madow` uses internally
+    nominal ``nbins`` over-corrects heavy-tailed columns that collapse to few occupied bins). The bias term is zero when either variable is degenerate (``k <= 1``),
+    so the plug-in value passes through unchanged there.
 
-    Used by the FE joint-prevalence gate: the numerator (1-D engineered MI over
-    ~``nbins`` bins) and the denominator (2-D joint MI over ~``nbins^2`` bins) carry
-    bias terms differing by ~``nbins``x, so the RAW ratio ``best_mi/pair_mi`` is
-    structurally depressed below 1.0 even when the 1-D feature captures all the joint
-    information - worst at small/moderate ``n``. MM-correcting BOTH sides before the
-    ratio removes that asymmetry. ``->0`` as ``n -> inf``, so large-n selection is
+    Used by the FE joint-prevalence gate: the numerator (1-D engineered MI over ~``nbins`` bins) and the denominator (2-D joint MI over ~``nbins^2`` bins) carry
+    bias terms differing by ~``nbins``x, so the RAW ratio ``best_mi/pair_mi`` is structurally depressed below 1.0 even when the 1-D feature captures all the joint
+    information - worst at small/moderate ``n``. MM-correcting BOTH sides before the ratio removes that asymmetry. ``->0`` as ``n -> inf``, so large-n selection is
     byte-untouched. References: Miller (1955); Paninski (2003).
 
     ``k_xy`` (default 0 = off) is the occupied joint bin count. When positive the entropy-consistent form is used instead: applying the
@@ -318,12 +299,10 @@ def mi_miller_madow(
 
 @njit(cache=True, nogil=True)
 def entropy_chao_shen(freqs: np.ndarray, n: int) -> float:
-    """Chao & Shen (2003) coverage-adjusted entropy from a normalized frequency vector ``freqs``
-    (``freqs[i] = count_i / n``, as returned by ``merge_vars``) and the sample size ``n``. Recovers
-    integer per-bin counts via ``round(freqs * n)`` (exact for the ``count/n`` divisions ``merge_vars``
-    produces) and evaluates the shared :func:`chao_shen_entropy_from_counts`: coverage ``C_hat = 1 - f1/n``
-    (``f1`` = number of singleton bins) instead of the plug-in estimator's implicit ``C_hat=1``, and the
-    plug-in entropy when every observed bin is a singleton (coverage zero). See 05_concurrency_and_statistics.md."""
+    """Chao & Shen (2003) coverage-adjusted entropy from a normalized frequency vector ``freqs`` (``freqs[i] = count_i / n``, as returned by ``merge_vars``) and the
+    sample size ``n``. Recovers integer per-bin counts via ``round(freqs * n)`` (exact for the ``count/n`` divisions ``merge_vars`` produces) and evaluates the
+    shared :func:`chao_shen_entropy_from_counts`: coverage ``C_hat = 1 - f1/n`` (``f1`` = number of singleton bins) instead of the plug-in estimator's implicit
+    ``C_hat=1``, and the plug-in entropy when every observed bin is a singleton (coverage zero). See 05_concurrency_and_statistics.md."""
     occ = freqs[freqs > 0]
     return float(chao_shen_entropy_from_counts(np.rint(occ * n).astype(np.int64)))
 
@@ -337,11 +316,9 @@ def mi_chao_shen(
     verbose: bool = False,
     dtype: type = np.int32,
 ) -> float:
-    """Chao-Shen (2003) coverage-adjusted mutual information ``I_cs(X;Y) = H_cs(X) + H_cs(Y) -
-    H_cs(X,Y)``, floored at 0. Unlike ``mi_miller_madow``'s closed-form additive bias term (a function
-    only of occupied-bin COUNTS), Chao-Shen re-estimates each entropy term from its own observed-category
-    coverage - better tracks bias on sparse high-cardinality joints (many singleton cells) where
-    Miller-Madow's bias term systematically under-corrects."""
+    """Chao-Shen (2003) coverage-adjusted mutual information ``I_cs(X;Y) = H_cs(X) + H_cs(Y) - H_cs(X,Y)``, floored at 0. Unlike ``mi_miller_madow``'s closed-form
+    additive bias term (a function only of occupied-bin COUNTS), Chao-Shen re-estimates each entropy term from its own observed-category coverage - better tracks
+    bias on sparse high-cardinality joints (many singleton cells) where Miller-Madow's bias term systematically under-corrects."""
     x = np.asarray(x, dtype=np.int64)
     y = np.asarray(y, dtype=np.int64)
     factors_nbins = np.asarray(factors_nbins, dtype=np.int64)
@@ -402,19 +379,13 @@ def symmetric_uncertainty(
 ) -> float:
     """Symmetric Uncertainty (Witten-Frank-Hall) — cardinality-normalised MI.
 
-    ``SU(X, Y) := 2 * I(X; Y) / (H(X) + H(Y))`` lives in [0, 1] independently of
-    the cardinality of X or Y. Raw ``I(X; Y)`` is bounded by ``min(H(X), H(Y))``
-    so high-cardinality features (zip codes, hash IDs, decile-binned continuous
-    columns with many bins) get inflated relevance scores under the bare ``mi``
-    estimator. SU divides by the sum of marginal entropies, normalising AWAY the
-    cardinality-driven magnitude inflation. (This rescales for cardinality only -
-    it does NOT remove the finite-sample plug-in MI bias in the numerator; for that
-    use a Miller-Madow / debiased MI estimator.)
+    ``SU(X, Y) := 2 * I(X; Y) / (H(X) + H(Y))`` lives in [0, 1] independently of the cardinality of X or Y. Raw ``I(X; Y)`` is bounded by ``min(H(X), H(Y))`` so
+    high-cardinality features (zip codes, hash IDs, decile-binned continuous columns with many bins) get inflated relevance scores under the bare ``mi`` estimator.
+    SU divides by the sum of marginal entropies, normalising AWAY the cardinality-driven magnitude inflation. (This rescales for cardinality only - it does NOT
+    remove the finite-sample plug-in MI bias in the numerator; for that use a Miller-Madow / debiased MI estimator.)
 
-    Two same-entropy features keep the same MRMR ordering under SU vs MI (both
-    get divided by the same denominator). Cross-cardinality comparisons are
-    where SU bites: a 2-level binary feature with strong signal beats a
-    1000-level hash that happens to have higher raw MI from sheer entropy.
+    Two same-entropy features keep the same MRMR ordering under SU vs MI (both get divided by the same denominator). Cross-cardinality comparisons are where SU
+    bites: a 2-level binary feature with strong signal beats a 1000-level hash that happens to have higher raw MI from sheer entropy.
 
     Used when ``MRMR(mi_normalization='su')``. Same numba cache as ``mi``.
     Reference: Witten, Frank, Hall (2011) "Data Mining: Practical ML Tools and
@@ -476,10 +447,8 @@ def conditional_symmetric_uncertainty(
 ) -> float:
     """Conditional Symmetric Uncertainty (CSU): ``2 * I(X; Y | Z) / (H(X|Z) + H(Y|Z))``.
 
-    Normalised conditional MI used by the Fleuret-criterion redundancy step
-    when ``MRMR(mi_normalization='su')`` is active. Reduces cardinality bias
-    in the conditional information path the same way ``symmetric_uncertainty``
-    does for the unconditional path: a high-cardinality Z silently inflates
+    Normalised conditional MI used by the Fleuret-criterion redundancy step when ``MRMR(mi_normalization='su')`` is active. Reduces cardinality bias in the
+    conditional information path the same way ``symmetric_uncertainty`` does for the unconditional path: a high-cardinality Z silently inflates
     raw ``I(X; Y | Z)`` because ``H(X|Z)`` and ``H(Y|Z)`` are still bounded
     by their unconditional H counterparts.
 
@@ -495,10 +464,9 @@ def conditional_symmetric_uncertainty(
 
     n_samples = factors_data.shape[0] if factors_data.ndim > 1 else len(factors_data)
 
-    # Both the CMI numerator and the conditional-entropy normalizer are built from Miller-Madow-corrected entropy
-    # terms. The plug-in entropies over-bin worst on the high-cardinality joints (X,Z), (Y,Z), (X,Y,Z); a plug-in
-    # numerator over a plug-in denominator does NOT cancel that bias (the joint terms carry steeper bias than H(Z)),
-    # so on an independent-given-Z pair the bare ratio sits well above 0. Routing every entropy through
+    # Both the CMI numerator and the conditional-entropy normalizer are built from Miller-Madow-corrected entropy terms. The plug-in entropies over-bin worst on the
+    # high-cardinality joints (X,Z), (Y,Z), (X,Y,Z); a plug-in numerator over a plug-in denominator does NOT cancel that bias (the joint terms carry steeper bias than
+    # H(Z)), so on an independent-given-Z pair the bare ratio sits well above 0. Routing every entropy through
     # ``entropy_miller_madow`` debiases both sides consistently so SU(X;Y|Z) -> 0 there.
     _, freqs_z, _ = merge_vars(
         factors_data=factors_data,
@@ -559,11 +527,10 @@ def conditional_symmetric_uncertainty(
 
 @njit(cache=True, nogil=True)
 def _cmi_miller_madow_bias(factors_data, x, y, z, factors_nbins, dtype) -> float:
-    """Analytic Miller-Madow bias of the plug-in CMI: ``(k_xyz + k_z - k_xz - k_yz) / (2n)`` where ``k_*`` are the
-    OCCUPIED-cell counts of the four joint distributions. This is exactly the bias term ``_cmi_from_binned`` /
-    ``_fe_cmi_redundancy_null`` use; subtracting it makes the Fleuret redundancy carry the SAME bias correction as the
-    Miller-Madow relevance (critique N-F2 part 1). Fully isolated: only called when ``use_mm`` is set, so the default
-    plug-in redundancy path is untouched."""
+    """Analytic Miller-Madow bias of the plug-in CMI: ``(k_xyz + k_z - k_xz - k_yz) / (2n)`` where ``k_*`` are the OCCUPIED-cell counts of the four joint
+    distributions. This is exactly the bias term ``_cmi_from_binned`` / ``_fe_cmi_redundancy_null`` use; subtracting it makes the Fleuret redundancy carry the SAME
+    bias correction as the Miller-Madow relevance (critique N-F2 part 1). Fully isolated: only called when ``use_mm`` is set, so the default plug-in redundancy path
+    is untouched."""
     n = factors_data.shape[0]
     if n <= 0:
         return 0.0

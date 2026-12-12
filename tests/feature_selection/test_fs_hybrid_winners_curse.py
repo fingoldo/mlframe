@@ -1,8 +1,7 @@
 """Tests for the winner's-curse column.
 
-The one that matters most is the refusal: this repository's RFECV, driven with `scoring=None`, optimises a
-probabilistic error internally while the report reads AUC. Subtracting one from the other yields a number
-with the shape of optimism and the content of a unit mismatch, so the table must decline to take that
+The one that matters most is the refusal: this repository's RFECV, driven with `scoring=None`, optimises a probabilistic error internally while the report reads
+AUC. Subtracting one from the other yields a number with the shape of optimism and the content of a unit mismatch, so the table must decline to take that
 difference and say why.
 """
 

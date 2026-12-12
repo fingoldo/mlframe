@@ -1,16 +1,12 @@
 """Model + hyperparameter + training-behavior configs for ``mlframe.training.configs``.
 
-Split out from ``configs.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every class is re-exported from
-``configs`` so existing ``from mlframe.training.configs import ModelConfig``
-(and the other moved names) imports continue to resolve.
+Split out from ``configs.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every class is re-exported from
+``configs`` so existing ``from mlframe.training.configs import ModelConfig`` (and the other moved names) imports continue to resolve.
 
 What lives here:
-  - ``ModelConfig`` (base) and subclasses: ``LinearModelConfig``,
-    ``MLPConfig`` (the strict validator of ``ModelHyperparamsConfig.mlp_kwargs``).
+  - ``ModelConfig`` (base) and subclasses: ``LinearModelConfig``, ``MLPConfig`` (the strict validator of ``ModelHyperparamsConfig.mlp_kwargs``).
   - ``AutoMLConfig``, ``ModelHyperparamsConfig``, ``TrainingBehaviorConfig``.
-  - ``MultilabelDispatchConfig``, ``LearningToRankConfig``,
-    ``QuantileRegressionConfig``, ``EnsemblingConfig``.
+  - ``MultilabelDispatchConfig``, ``LearningToRankConfig``, ``QuantileRegressionConfig``, ``EnsemblingConfig``.
 """
 from __future__ import annotations
 
@@ -53,14 +49,12 @@ class ModelConfig(BaseConfig):
 class LinearModelConfig(ModelConfig):
     """Configuration for linear models (Ridge, Lasso, ElasticNet, etc.).
 
-    Supports multiple linear model types with their respective parameters.
-    The model_type is case-insensitive and normalized to lowercase.
+    Supports multiple linear model types with their respective parameters. The model_type is case-insensitive and normalized to lowercase.
 
     Parameters
     ----------
     model_type : str
-        Type of linear model: "linear", "ridge", "lasso", "elasticnet",
-        "huber", "ransac", "sgd". Case-insensitive (default: "linear").
+        Type of linear model: "linear", "ridge", "lasso", "elasticnet", "huber", "ransac", "sgd". Case-insensitive (default: "linear").
     alpha : float
         Regularization strength for Ridge, Lasso, ElasticNet, SGD (default: 1.0).
     l1_ratio : float
@@ -76,8 +70,7 @@ class LinearModelConfig(ModelConfig):
     penalty : str
         Regularization penalty for SGD: "l2", "l1", "elasticnet" (default: "l2").
     max_iter : int
-        Maximum iterations for iterative solvers (default: 1000).
-        Can also be set via `iterations` for consistency with tree models.
+        Maximum iterations for iterative solvers (default: 1000). Can also be set via `iterations` for consistency with tree models.
     tol : float
         Convergence tolerance (default: 1e-3).
     learning_rate : str
@@ -89,17 +82,14 @@ class LinearModelConfig(ModelConfig):
     solver : str
         Solver for LogisticRegression (default: "lbfgs").
     use_calibrated_classifier : bool
-        Wrap the classifier in ``CalibratedClassifierCV`` (default: False). Off because it refits the model k times
-        and the suite calibrates probabilities post hoc on its own calibration slice when one is configured; stacking
-        the two would calibrate twice.
+        Wrap the classifier in ``CalibratedClassifierCV`` (default: False). Off because it refits the model k times and the suite calibrates probabilities post hoc on
+        its own calibration slice when one is configured; stacking the two would calibrate twice.
     """
 
     model_type: str = "linear"
 
-    # Regularization parameters. Range guards catch garbage at construction
-    # (alpha=-1 / l1_ratio=1.5) -- sklearn Ridge/Lasso/ElasticNet reject these
-    # too, but only deep inside fit; the earlier the better. alpha>=0 (0 == OLS);
-    # l1_ratio in [0,1] (sklearn ElasticNet contract: 0=L2, 1=L1).
+    # Regularization parameters. Range guards catch garbage at construction (alpha=-1 / l1_ratio=1.5) -- sklearn Ridge/Lasso/ElasticNet reject these too, but only
+    # deep inside fit; the earlier the better. alpha>=0 (0 == OLS); l1_ratio in [0,1] (sklearn ElasticNet contract: 0=L2, 1=L1).
     alpha: float = Field(default=1.0, ge=0.0)
     l1_ratio: float = Field(default=0.5, ge=0.0, le=1.0)
 
@@ -271,8 +261,7 @@ class AutoMLConfig(InertFieldsWarningMixin, BaseConfig):
 class ModelHyperparamsConfig(BaseConfig):
     """Model hyperparameters for the training pipeline.
 
-    Replaces the legacy untyped ``config_params`` / ``config_params_override`` dicts.
-    All fields have sensible defaults; pass only what you want to change.
+    Replaces the legacy untyped ``config_params`` / ``config_params_override`` dicts. All fields have sensible defaults; pass only what you want to change.
 
     Parameters
     ----------
@@ -283,8 +272,7 @@ class ModelHyperparamsConfig(BaseConfig):
     iterations : int
         Number of boosting iterations.
     early_stopping_rounds : int or None
-        Patience for early stopping, >= 1. None disables early stopping entirely. 0 is rejected rather than meaning
-        "auto": give the patience explicitly.
+        Patience for early stopping, >= 1. None disables early stopping entirely. 0 is rejected rather than meaning "auto": give the patience explicitly.
     catboost_custom_classif_metrics : list of str, optional
         Custom CatBoost classification metrics.
     rfecv_kwargs : dict, optional
@@ -335,24 +323,17 @@ class ModelHyperparamsConfig(BaseConfig):
     early_stopping_rounds: Optional[int] = Field(default=100, ge=1)
     catboost_custom_classif_metrics: Optional[List[str]] = None
 
-    # promoted from ``_known_extras`` passthrough to a
-    # first-class field so users see it in IDE auto-complete + docs.
-    # Default "RMSE" matches the competition-canonical metric printed
-    # in chart titles ("MAE=... RMSE=... R2=..."). Applied uniformly
-    # across CB / LGB / XGB regression paths:
+    # promoted from ``_known_extras`` passthrough to a first-class field so users see it in IDE auto-complete + docs. Default "RMSE" matches the competition-canonical
+    # metric printed in chart titles ("MAE=... RMSE=... R2=..."). Applied uniformly across CB / LGB / XGB regression paths:
     #   CB:  ``eval_metric=def_regr_metric``                 (native names)
     #   LGB: ``metric=`` mapped {RMSE->l2, MAE->l1, Huber->huber, ...}
     #   XGB: ``eval_metric=`` mapped {RMSE->rmse, MAE->mae, Huber->mphe, ...}
-    # Heavy-kurt route via ``_apply_loss_recommendation_in_place``
-    # overrides this for the affected target only.
+    # Heavy-kurt route via ``_apply_loss_recommendation_in_place`` overrides this for the affected target only.
     def_regr_metric: str = Field(default="RMSE")
     def_classif_metric: str = Field(default="AUC")
-    # Deprecated: prefer FeatureSelectionConfig.rfecv_kwargs which carries
-    # field-level validation against RFECV.__init__. This field remains for
-    # backward compatibility with callers that thread rfecv params through
-    # get_training_configs (see helpers.py:778); both fields stay live until
-    # downstream callers migrate. When both are populated, FSC's value
-    # should win (resolution policy enforced at the call site, not here).
+    # Deprecated: prefer FeatureSelectionConfig.rfecv_kwargs which carries field-level validation against RFECV.__init__. This field remains for backward
+    # compatibility with callers that thread rfecv params through get_training_configs (see helpers.py:778); both fields stay live until downstream callers migrate.
+    # When both are populated, FSC's value should win (resolution policy enforced at the call site, not here).
     rfecv_kwargs: Dict[str, Any] = Field(default_factory=lambda: {
         "max_runtime_mins": DEFAULT_RFECV_MAX_RUNTIME_MINS,
         "cv_n_splits": DEFAULT_RFECV_CV_SPLITS,
@@ -380,10 +361,7 @@ from ._model_configs_behavior import (  # noqa: F401
     TrainingBehaviorConfig,
 )
 
-# EnsemblingConfig carved to ``_model_configs_ensembling.py`` to keep this
-# parent below the 1k LOC monolith threshold. Re-export preserves the
-# canonical ``from mlframe.training.configs import EnsemblingConfig`` import
-# and the historic ``from mlframe.training._model_configs import EnsemblingConfig``
-# bottom-of-monolith pattern (class identity is preserved by the
-# re-export, so ``isinstance`` checks downstream keep working).
+# EnsemblingConfig carved to ``_model_configs_ensembling.py`` to keep this parent below the 1k LOC monolith threshold. Re-export preserves the canonical ``from
+# mlframe.training.configs import EnsemblingConfig`` import and the historic ``from mlframe.training._model_configs import EnsemblingConfig`` bottom-of-monolith
+# pattern (class identity is preserved by the re-export, so ``isinstance`` checks downstream keep working).
 from ._model_configs_ensembling import EnsemblingConfig  # noqa: F401

@@ -2,9 +2,8 @@
 
 Two modes, and the distinction is binding rather than cosmetic:
 
-`--mode dev` runs on seeds from the development range, where thresholds and parameters may be tuned freely.
-`--mode confirm` runs on the reserved report-only range; tuning anything against those seeds is a
-pre-registration violation, so this mode exists to make the two runs impossible to confuse in the output.
+`--mode dev` runs on seeds from the development range, where thresholds and parameters may be tuned freely. `--mode confirm` runs on the reserved report-only
+range; tuning anything against those seeds is a pre-registration violation, so this mode exists to make the two runs impossible to confuse in the output.
 
 Resumable: cells already present in the JSONL are skipped, so a run killed by machine pressure continues
 where it stopped rather than restarting.

@@ -194,14 +194,11 @@ class TestGetModelFeatureImportances:
 
 
 class TestPermutationFallbackAndNestedUnwrap:
-    """2026-05-26: estimators without native FI / coef (PyTorch MLP,
-    Keras nets, custom predict-only wrappers) get a permutation-FI
-    fallback. TransformedTargetRegressor / nested pipelines get
-    unwrapped to find the native FI source when available."""
+    """2026-05-26: estimators without native FI / coef (PyTorch MLP, Keras nets, custom predict-only wrappers) get a permutation-FI fallback.
+    TransformedTargetRegressor / nested pipelines get unwrapped to find the native FI source when available."""
 
     def _custom_predict_only_regressor(self, n_features):
-        """Tiny stand-in for ``PytorchLightningRegressor`` -- exposes
-        ``predict`` only, no ``feature_importances_`` / ``coef_``."""
+        """Tiny stand-in for ``PytorchLightningRegressor`` -- exposes ``predict`` only, no ``feature_importances_`` / ``coef_``."""
 
         class _PredictOnly:
             """Groups tests covering predict only."""
@@ -245,8 +242,7 @@ class TestPermutationFallbackAndNestedUnwrap:
         assert np.all(importances >= 0)
 
     def test_transformed_target_regressor_unwraps_to_ridge(self, trained_regressor):
-        """``TransformedTargetRegressor.regressor_`` carries the inner
-        ridge's ``coef_`` -- unwrap chain must find it."""
+        """``TransformedTargetRegressor.regressor_`` carries the inner ridge's ``coef_`` -- unwrap chain must find it."""
         from sklearn.compose import TransformedTargetRegressor
         from sklearn.preprocessing import StandardScaler
 
@@ -275,9 +271,7 @@ class TestPermutationFallbackAndNestedUnwrap:
         np.testing.assert_allclose(importances, np.asarray(pipe.steps[-1][1].regressor_.coef_).reshape(-1))
 
     def test_permutation_skipped_when_native_fi_present(self, trained_tree_regressor):
-        """Native FI must dominate; passing X/y MUST NOT trigger the
-        permutation fallback (which is much slower and would shadow the
-        cheaper tree FI)."""
+        """Native FI must dominate; passing X/y MUST NOT trigger the permutation fallback (which is much slower and would shadow the cheaper tree FI)."""
         model, df, y, columns = trained_tree_regressor
         native = get_model_feature_importances(model, columns)
         with_xy = get_model_feature_importances(model, columns, X=df, y=y)
@@ -289,8 +283,7 @@ class TestNativeNNFeatureImportance:
 
     - first_layer: ``|W1|.sum(axis=hidden)`` proxy. Bench recall@10 is
       only 40-90% (BN absorbs signal), so it's OPT-IN only.
-    - captum: IntegratedGradients matched permutation recall@10=1.00
-      on bench; preferred path when captum is available."""
+    - captum: IntegratedGradients matched permutation recall@10=1.00 on bench; preferred path when captum is available."""
 
     def _build_torch_mlp(self, n_features=20):
         """Build torch mlp."""
@@ -321,17 +314,13 @@ class TestNativeNNFeatureImportance:
         net.eval()
 
         class _Wrap:
-            """Lightning-like wrapper: predict + ``.network`` to the
-            torch Module so the unwrap chain finds it."""
+            """Lightning-like wrapper: predict + ``.network`` to the torch Module so the unwrap chain finds it."""
 
             def __init__(self, network):
                 self.network = network
 
-            # sklearn.inspection.permutation_importance hard-requires a
-            # ``fit`` method on the estimator (it routes through
-            # ``check_is_fitted`` even though it never trains the model);
-            # the network is already trained above so this is a no-op
-            # that just keeps the sklearn API happy.
+            # sklearn.inspection.permutation_importance hard-requires a ``fit`` method on the estimator (it routes through ``check_is_fitted`` even though it never trains the
+            # model); the network is already trained above so this is a no-op that just keeps the sklearn API happy.
             def fit(self, X, y=None):
                 """Fit."""
                 return self
@@ -379,10 +368,8 @@ class TestNativeNNFeatureImportance:
         assert len(top5 & true_informative) >= 3, f"captum top5 must recover at least 3 of 5 truly informative features; got {top5} vs truth={true_informative}"
 
     def test_auto_method_prefers_captum_when_available(self):
-        """``nn_fi_method='auto'`` should pick captum when installed.
-        Behavioural assertion: the returned importance correlates with
-        the true informative ranking better than ``first_layer`` does
-        in the same scenario (captum > first_layer on accuracy)."""
+        """``nn_fi_method='auto'`` should pick captum when installed. Behavioural assertion: the returned importance correlates with the true informative ranking better
+        than ``first_layer`` does in the same scenario (captum > first_layer on accuracy)."""
         pytest.importorskip("captum")
         model, X, y, columns = self._build_torch_mlp(n_features=20)
         imp_auto = get_model_feature_importances(
@@ -396,9 +383,7 @@ class TestNativeNNFeatureImportance:
         assert imp_auto.shape == (20,)
 
     def test_first_layer_extraction_handles_pure_nn_module(self):
-        """The plain ``torch.nn.Sequential`` (no Lightning wrapper)
-        is also a valid input: the unwrap chain reaches it via the
-        ``torch.nn.Module`` check."""
+        """The plain ``torch.nn.Sequential`` (no Lightning wrapper) is also a valid input: the unwrap chain reaches it via the ``torch.nn.Module`` check."""
         model, X, y, columns = self._build_torch_mlp(n_features=20)
         imp = get_model_feature_importances(
             model.network,
@@ -411,9 +396,7 @@ class TestNativeNNFeatureImportance:
         assert imp.shape == (20,)
 
     def test_permutation_cuda_method_skips_gracefully_on_cpu(self):
-        """When CUDA is unavailable, ``nn_fi_method='permutation_cuda'``
-        must NOT crash -- it falls back to threading permutation so
-        the chart still renders."""
+        """When CUDA is unavailable, ``nn_fi_method='permutation_cuda'`` must NOT crash -- it falls back to threading permutation so the chart still renders."""
         import torch
 
         if torch.cuda.is_available():
@@ -426,15 +409,12 @@ class TestNativeNNFeatureImportance:
             y=y,
             nn_fi_method="permutation_cuda",
         )
-        # Either CUDA was available + ran, or it fell back -- either
-        # way, an array of the right shape must come back (NOT None).
+        # Either CUDA was available + ran, or it fell back -- either way, an array of the right shape must come back (NOT None).
         assert imp is not None
         assert imp.shape == (20,)
 
     def test_permutation_cuda_method_runs_on_cuda(self):
-        """When CUDA + torch model present, the CUDA path produces a
-        valid per-feature importance vector (bench shows 2-4x speedup
-        but here we only assert correctness)."""
+        """When CUDA + torch model present, the CUDA path produces a valid per-feature importance vector (bench shows 2-4x speedup but here we only assert correctness)."""
         import torch
 
         if not torch.cuda.is_available():
@@ -449,8 +429,7 @@ class TestNativeNNFeatureImportance:
         )
         assert imp is not None
         assert imp.shape == (30,)
-        # Top-5 by CUDA-batched should still recover most of the
-        # true informative features.
+        # Top-5 by CUDA-batched should still recover most of the true informative features.
         top5 = set(np.argsort(imp)[-5:].tolist())
         true_informative = set(range(5))
         assert len(top5 & true_informative) >= 3
@@ -544,9 +523,8 @@ class TestReportRegressionModelPerf:
         """Test regression report with fairness subgroups."""
         model, df, y, columns = trained_regressor
 
-        # Create simple subgroups with proper format
-        # Each subgroup should have a dict with "bins" key containing group labels
-        # The bins should be indexed by df.index so subset_index can locate them
+        # Create simple subgroups with proper format Each subgroup should have a dict with "bins" key containing group labels The bins should be indexed by df.index so
+        # subset_index can locate them
         group_labels = pd.Series(["A"] * 100 + ["B"] * 100, index=df.index)
         subgroups = {
             "demographic_group": {

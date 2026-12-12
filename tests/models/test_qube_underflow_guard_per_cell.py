@@ -1,10 +1,8 @@
-"""MODELS-7 regression test: combine_probs's 'qube' underflow guard must be per-cell, not gated on a
-global (stacked > 0).all() over the whole tensor.
+"""MODELS-7 regression test: combine_probs's 'qube' underflow guard must be per-cell, not gated on a global (stacked > 0).all() over the whole tensor.
 
-The bug (fixed): a single exact-zero cell ANYWHERE in the tensor disabled the underflow-protection clip
-for the ENTIRE tensor, including unrelated tiny-positive cells elsewhere that genuinely needed it (their
-p**3 underflows below float64's smallest normal, losing precision in cbrt(mean(p**3))). Fixed to clip
-per-cell on the positive-value mask, leaving exact-zero cells untouched (0**3 == 0 exactly, no underflow).
+The bug (fixed): a single exact-zero cell ANYWHERE in the tensor disabled the underflow-protection clip for the ENTIRE tensor, including unrelated tiny-positive
+cells elsewhere that genuinely needed it (their p**3 underflows below float64's smallest normal, losing precision in cbrt(mean(p**3))). Fixed to clip per-cell
+on the positive-value mask, leaving exact-zero cells untouched (0**3 == 0 exactly, no underflow).
 """
 
 from __future__ import annotations

@@ -1,9 +1,8 @@
 """Regression: the RRF njit kernel must produce the same AVERAGE-rank tie handling as the numpy fallback.
 
-Canonical RRF gives genuinely TIED items EQUAL (averaged) ranks so ties contribute identical
-reciprocal-rank mass regardless of array index. Both the njit kernel and the numpy fallback now use
-scipy ``rankdata(method="average")`` semantics; the dispatcher routes float64 / C-contiguous inputs to
-njit by default, so this pins njit == numpy on TIED probabilities.
+Canonical RRF gives genuinely TIED items EQUAL (averaged) ranks so ties contribute identical reciprocal-rank mass regardless of array index. Both the njit
+kernel and the numpy fallback now use scipy ``rankdata(method="average")`` semantics; the dispatcher routes float64 / C-contiguous inputs to njit by default, so
+this pins njit == numpy on TIED probabilities.
 """
 
 import numpy as np
@@ -44,9 +43,8 @@ def test_rrf_njit_matches_numpy_fallback_on_tied_probabilities():
 def test_rrf_tied_rows_get_identical_contribution():
     """Two rows with IDENTICAL member probabilities across all members must receive identical RRF output.
 
-    The pre-fix positional tie-break assigned distinct ordinal ranks to equal scores (broken by array
-    index), so two genuinely-tied rows got DIFFERENT fused mass -- position-dependent fusion noise. The
-    average-rank fix makes tied rows bit-identical.
+    The pre-fix positional tie-break assigned distinct ordinal ranks to equal scores (broken by array index), so two genuinely-tied rows got DIFFERENT fused mass --
+    position-dependent fusion noise. The average-rank fix makes tied rows bit-identical.
     """
     # rows 0 and 1 are identical across every member; K=2.
     preds = np.array(

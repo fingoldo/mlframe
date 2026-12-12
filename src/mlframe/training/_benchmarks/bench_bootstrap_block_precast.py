@@ -1,9 +1,7 @@
 """Bench (lead5): float64 pre-cast outside the bootstrap resample loop.
 
-``honest_diagnostics._bootstrap_block`` ``_brier`` / ``_ll`` used to cast yy/pp
-to float64 INSIDE the 1000-resample loop; on int labels that copies every call
-(~4000 in-loop copies / block). The fix pre-casts y_true / p_pos to float64 ONCE
-before the loop so the resampled views are already float64 and the kernels skip
+``honest_diagnostics._bootstrap_block`` ``_brier`` / ``_ll`` used to cast yy/pp to float64 INSIDE the 1000-resample loop; on int labels that copies every call
+(~4000 in-loop copies / block). The fix pre-casts y_true / p_pos to float64 ONCE before the loop so the resampled views are already float64 and the kernels skip
 the per-call cast. Bit-identical (same numbers into the same numba kernels).
 
 Run: python -m mlframe.training._benchmarks.bench_bootstrap_block_precast

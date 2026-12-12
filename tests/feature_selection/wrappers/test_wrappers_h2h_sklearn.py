@@ -1,19 +1,14 @@
 """Head-to-head guard-rail tests against sklearn.feature_selection.RFECV.
 
-These are not goodness benchmarks (the standalone report at
-``mlframe/feature_selection/_benchmarks/bench_rfecv_vs_sklearn.py`` covers that
-in depth). This file is a CI guard: if a future refactor of our RFECV ever
-silently drops below sklearn's quality on common synthetic problems, this test
-fails and forces a redesign.
+These are not goodness benchmarks (the standalone report at ``mlframe/feature_selection/_benchmarks/bench_rfecv_vs_sklearn.py`` covers that in depth). This file
+is a CI guard: if a future refactor of our RFECV ever silently drops below sklearn's quality on common synthetic problems, this test fails and forces a
+redesign.
 
 Design constraints:
     - Sklearn estimators only (no CatBoost / XGBoost) so CI < 60s.
     - Same outer CV folds used to compare both selectors fairly.
-    - Synthetic data with KNOWN informative-feature counts so we can also
-      assert recall on a well-conditioned problem.
-    - Tolerances are generous (epsilon margin), the goal is to catch
-      REGRESSIONS, not to prove our selector is strictly better than
-      sklearn's on every problem.
+    - Synthetic data with KNOWN informative-feature counts so we can also assert recall on a well-conditioned problem.
+    - Tolerances are generous (epsilon margin), the goal is to catch REGRESSIONS, not to prove our selector is strictly better than sklearn's on every problem.
 """
 
 from __future__ import annotations
@@ -34,8 +29,7 @@ from mlframe.feature_selection.wrappers import RFECV as OurRFECV
 # Synthetic problems shared by all h2h tests
 # ----------------------------------------------------------------------------
 def _clf_redundant():
-    """Classification with redundant features. RFECV should drop redundancy.
-    shuffle=False keeps informative cols at indices [0..n_informative)."""
+    """Classification with redundant features. RFECV should drop redundancy. shuffle=False keeps informative cols at indices [0..n_informative)."""
     from tests.training.synthetic import make_sklearn_classification_df
 
     X_df, y, _ = make_sklearn_classification_df(
@@ -71,9 +65,8 @@ def _clf_noisy():
 
 
 def _reg_correlated():
-    """Regression where target depends on a few features + correlated noise.
-    sklearn.make_regression already places informative cols first regardless
-    of shuffle (no shuffle param), but n_informative is the prefix count."""
+    """Regression where target depends on a few features + correlated noise. sklearn.make_regression already places informative cols first regardless of shuffle (no
+    shuffle param), but n_informative is the prefix count."""
     X, y = make_regression(
         n_samples=300,
         n_features=15,
@@ -99,8 +92,7 @@ def _eval_subset_cv(estimator, X, y, support_mask, cv):
 
 
 def _our_support_as_bool(rfecv, X):
-    """Translate our support_ (which may be int indices or bool mask) into a
-    bool mask aligned with X.columns."""
+    """Translate our support_ (which may be int indices or bool mask) into a bool mask aligned with X.columns."""
     cols = list(X.columns)
     feat_in = list(rfecv.feature_names_in_)
     if len(rfecv.support_) == 0:
@@ -143,8 +135,7 @@ def _our_support_as_bool(rfecv, X):
     ],
 )
 def test_h2h_score_parity(data_factory, estimator_factory, cv_factory, eps, label):
-    """Our RFECV's selected subset must score within ``eps`` of sklearn's
-    selected subset on the SAME outer CV folds. Failure means a regression."""
+    """Our RFECV's selected subset must score within ``eps`` of sklearn's selected subset on the SAME outer CV folds. Failure means a regression."""
     X, y, _ = data_factory()
     cv_for_compare = cv_factory()
     estimator = estimator_factory()
@@ -175,12 +166,10 @@ def test_h2h_score_parity(data_factory, estimator_factory, cv_factory, eps, labe
 
 
 # ----------------------------------------------------------------------------
-# Subset size: on a redundant problem, our selector should pick at most as
-# many features as sklearn (we have voting + cost terms)
+# Subset size: on a redundant problem, our selector should pick at most as many features as sklearn (we have voting + cost terms)
 # ----------------------------------------------------------------------------
 def test_h2h_subset_size_on_redundant_clf():
-    """Sanity check: on a problem with 5 informative + 10 redundant + 5 noise,
-    our RFECV's selected count must be reasonable (<= sklearn's + 2)."""
+    """Sanity check: on a problem with 5 informative + 10 redundant + 5 noise, our RFECV's selected count must be reasonable (<= sklearn's + 2)."""
     X, y, _n_informative = _clf_redundant()
     estimator = LogisticRegression(max_iter=400, random_state=0)
     sk = SkRFECV(estimator=estimator, cv=StratifiedKFold(n_splits=3, shuffle=True, random_state=0))
@@ -191,19 +180,15 @@ def test_h2h_subset_size_on_redundant_clf():
         cv=StratifiedKFold(n_splits=3, shuffle=True, random_state=0),
         max_refits=8,
         verbose=0,
-        # Compare against sklearn's argmax-style selector at the same rule.
-        # Default 'one_se_max' is plateau-resistant by design and legitimately
-        # picks the full 1-SE band on flat curves -- which is a DIFFERENT
-        # selection regime than sklearn's exhaustive backward elimination.
+        # Compare against sklearn's argmax-style selector at the same rule. Default 'one_se_max' is plateau-resistant by design and legitimately picks the full 1-SE band
+        # on flat curves -- which is a DIFFERENT selection regime than sklearn's exhaustive backward elimination.
         n_features_selection_rule="argmax",
     )
     ours.fit(X, y)
 
-    # Our MBH search is by design more inclusive than sklearn's exhaustive
-    # backward elimination because it explores fewer N points and prefers
-    # not to over-prune when scores are tied. Real regression detector:
-    # we should never pick MORE than ~80% of all features, and never less
-    # than 1 feature.
+    # Our MBH search is by design more inclusive than sklearn's exhaustive backward elimination because it explores fewer N points and prefers not to over-prune when
+    # scores are tied. Real regression detector:
+    # we should never pick MORE than ~80% of all features, and never less than 1 feature.
     upper_bound = max(round(X.shape[1] * 0.8), sk.n_features_ + 6)
     assert (
         ours.n_features_ <= upper_bound
@@ -212,14 +197,11 @@ def test_h2h_subset_size_on_redundant_clf():
 
 
 # ----------------------------------------------------------------------------
-# Recall of true informative features: both selectors should have non-trivial
-# overlap with the actual informative feature set
+# Recall of true informative features: both selectors should have non-trivial overlap with the actual informative feature set
 # ----------------------------------------------------------------------------
 def test_h2h_informative_recall():
-    """On a well-conditioned problem (5 informative, no redundant, easy class_sep),
-    our RFECV must recover at least 60% of informative features. Sklearn's
-    informative recall is computed too (for the printout) but we don't gate
-    on relative comparison since RFECV recall is variance-y on small data."""
+    """On a well-conditioned problem (5 informative, no redundant, easy class_sep), our RFECV must recover at least 60% of informative features. Sklearn's informative
+    recall is computed too (for the printout) but we don't gate on relative comparison since RFECV recall is variance-y on small data."""
     X, y, n_informative = _clf_noisy()
     # The first n_informative columns of make_classification are the informative ones
     informative_idx = set(range(n_informative))

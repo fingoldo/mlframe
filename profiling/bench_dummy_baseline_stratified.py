@@ -1,7 +1,6 @@
 """Bench: stratified dummy-baseline accumulator (iter117, 2026-05-21).
 
-Compares the pre-refactor per-rep-zeros-list + np.mean implementation against
-the shipped accumulator (one (N, K) zeros + per-rep +=1.0 + final divide).
+Compares the pre-refactor per-rep-zeros-list + np.mean implementation against the shipped accumulator (one (N, K) zeros + per-rep +=1.0 + final divide).
 At 100k val + 100k test rows / 3 classes / 40 repeats:
 
     old : ~520 ms (allocates ~200 MB of throwaway (N, K) one-hot arrays)

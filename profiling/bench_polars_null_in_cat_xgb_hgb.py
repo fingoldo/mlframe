@@ -1,12 +1,8 @@
-"""Verify null-in-Categorical behavior for XGBoost 3.x and sklearn HGB
-(HistGradientBoostingClassifier) -- the other two polars-capable
-strategies in mlframe (alongside CatBoost).
+"""Verify null-in-Categorical behavior for XGBoost 3.x and sklearn HGB (HistGradientBoostingClassifier) -- the other two polars-capable strategies in mlframe
+(alongside CatBoost).
 
-Upstream fill in core.py applies to the base Polars DFs BEFORE tier
-filtering, so XGB and HGB get the same pre-filled frame as CB. But
-are they actually affected by null-in-Categorical? If yes, the fill
-is load-bearing for them too; if not, it's a harmless no-op for
-their path.
+Upstream fill in core.py applies to the base Polars DFs BEFORE tier filtering, so XGB and HGB get the same pre-filled frame as CB. But are they actually
+affected by null-in-Categorical? If yes, the fill is load-bearing for them too; if not, it's a harmless no-op for their path.
 
 Bench matrix:
   - XGB 3.x: null-free Categorical, null-in-Categorical
@@ -23,8 +19,7 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 
 def build_df(with_nulls: bool, n: int = 500) -> pl.DataFrame:
-    """Float32 + Categorical column. with_nulls=True salts the cat
-    column with 10% None values."""
+    """Float32 + Categorical column. with_nulls=True salts the cat column with 10% None values."""
     vals = list(np.random.choice(["a", "b", "c"], size=n))
     if with_nulls:
         for i in range(0, n, 10):
@@ -53,10 +48,8 @@ def fit_xgb(df: pl.DataFrame):
 
 
 def fit_hgb(df):
-    """sklearn HGB requires a pandas DataFrame (even when we call it
-    'polars-capable' -- mlframe's HGBStrategy casts to pandas internally
-    before fit). Try direct polars -> see what happens, then try
-    via pandas (the actual mlframe path)."""
+    """sklearn HGB requires a pandas DataFrame (even when we call it 'polars-capable' -- mlframe's HGBStrategy casts to pandas internally before fit). Try direct
+    polars -> see what happens, then try via pandas (the actual mlframe path)."""
     from sklearn.ensemble import HistGradientBoostingClassifier
     y = np.random.randint(0, 2, size=df.height)
     m = HistGradientBoostingClassifier(

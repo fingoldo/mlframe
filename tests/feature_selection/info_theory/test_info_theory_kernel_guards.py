@@ -1,20 +1,13 @@
 """Guard-rail regressions for the info-theory MI/SU kernels:
 
-* **B3** -- the joint-count accumulator in the ``compute_mi_from_classes`` /
-  ``compute_su_from_classes`` family and the FE noise-gate kernels must use an
-  ``int64`` counter, decoupled from the caller-supplied ``dtype`` (default
-  ``int32``). A single joint cell count can reach ``n``; an ``int32`` (or
-  narrower) counter wraps negative above its range, turning ``log(jf/...)`` into
-  NaN MI. (Same defect class ``merge_vars`` was already fixed for.)
-* **B4** -- ``batch_pair_mi_prange`` / ``batch_triple_mi_prange`` allocate a
-  per-pair / per-triple histogram sized by ``nbins`` (= ``data.max(axis=0)+1``),
-  which is unbounded for high-cardinality categoricals. A cardinality cap skips
-  pathological pairs/triples and returns the MI=0.0 no-information sentinel the
-  FE gate already treats as uninformative, instead of OOMing the worker.
-* **B7** -- the SU plug-in numerator ``H(X)+H(Y)-H(XY)`` must be floored at 0
-  before the SU ratio (consistent with the CMI clamp): float round-off on
-  near-deterministic / exactly-independent columns can leave it slightly
-  negative, yielding a tiny negative SU treated as a valid low relevance.
+* **B3** -- the joint-count accumulator in the ``compute_mi_from_classes`` / ``compute_su_from_classes`` family and the FE noise-gate kernels must use an
+  ``int64`` counter, decoupled from the caller-supplied ``dtype`` (default ``int32``). A single joint cell count can reach ``n``; an ``int32`` (or narrower)
+  counter wraps negative above its range, turning ``log(jf/...)`` into NaN MI. (Same defect class ``merge_vars`` was already fixed for.)
+* **B4** -- ``batch_pair_mi_prange`` / ``batch_triple_mi_prange`` allocate a per-pair / per-triple histogram sized by ``nbins`` (= ``data.max(axis=0)+1``),
+  which is unbounded for high-cardinality categoricals. A cardinality cap skips pathological pairs/triples and returns the MI=0.0 no-information sentinel the FE
+  gate already treats as uninformative, instead of OOMing the worker.
+* **B7** -- the SU plug-in numerator ``H(X)+H(Y)-H(XY)`` must be floored at 0 before the SU ratio (consistent with the CMI clamp): float round-off on
+  near-deterministic / exactly-independent columns can leave it slightly negative, yielding a tiny negative SU treated as a valid low relevance.
 """
 
 from __future__ import annotations
@@ -24,22 +17,18 @@ import math
 import numpy as np
 import pytest
 
-# --------------------------------------------------------------------------- #
-# B7: SU numerator floored at 0
+# --------------------------------------------------------------------------- # B7: SU numerator floored at 0
 # --------------------------------------------------------------------------- #
 
-# Exact outer-product joint counts -> X and Y are EXACTLY independent, so the true
-# plug-in MI is mathematically 0. Floating-point reduction order in
-# ``sum jf*log(jf/(px*py))`` lands at a tiny NEGATIVE value, which pre-fix flowed
-# straight into ``2*mi/denom`` as a negative SU. (a, b found by an exact-product
-# search; pinned so the test is deterministic across runs.)
+# Exact outer-product joint counts -> X and Y are EXACTLY independent, so the true plug-in MI is mathematically 0. Floating-point reduction order in ``sum
+# jf*log(jf/(px*py))`` lands at a tiny NEGATIVE value, which pre-fix flowed straight into ``2*mi/denom`` as a negative SU. (a, b found by an exact-product search;
+# pinned so the test is deterministic across runs.)
 _INDEP_A = np.array([16, 26, 22, 4, 2, 34, 30], dtype=np.int64)
 _INDEP_B = np.array([33, 21, 32, 13], dtype=np.int64)
 
 
 def _exact_independent_classes():
-    """Build (classes_x, freqs_x, classes_y, freqs_y) for an EXACTLY independent
-    joint whose plug-in MI rounds slightly negative."""
+    """Build (classes_x, freqs_x, classes_y, freqs_y) for an EXACTLY independent joint whose plug-in MI rounds slightly negative."""
     counts = np.outer(_INDEP_A, _INDEP_B)  # exact product => independence => true MI == 0
     n = int(counts.sum())
     fx = counts.sum(axis=1) / n
@@ -68,8 +57,7 @@ def test_b7_plugin_mi_actually_rounds_negative_on_this_case():
 
 
 def test_b7_su_from_classes_floored_at_zero():
-    """``compute_su_from_classes`` must return >= 0 even when the plug-in numerator
-    rounds negative; pre-fix it returned the tiny negative ``2*mi/denom``."""
+    """``compute_su_from_classes`` must return >= 0 even when the plug-in numerator rounds negative; pre-fix it returned the tiny negative ``2*mi/denom``."""
     from mlframe.feature_selection.filters.info_theory import compute_su_from_classes
 
     cx, fx, cy, fy = _exact_independent_classes()
@@ -78,8 +66,7 @@ def test_b7_su_from_classes_floored_at_zero():
 
 
 def test_b7_pre_fix_su_would_have_been_negative():
-    """Documents the pre-fix behaviour: the UNCLAMPED ``2*mi/denom`` on this case is
-    strictly negative. This is the value the kernel returned before the floor."""
+    """Documents the pre-fix behaviour: the UNCLAMPED ``2*mi/denom`` on this case is strictly negative. This is the value the kernel returned before the floor."""
     from mlframe.feature_selection.filters.info_theory import compute_mi_from_classes
 
     cx, fx, cy, fy = _exact_independent_classes()
@@ -93,19 +80,16 @@ def test_b7_pre_fix_su_would_have_been_negative():
 def test_b7_symmetric_uncertainty_entropy_path_floored():
     """The entropy-kernel ``symmetric_uncertainty`` SU path is floored at 0 too.
 
-    Crafts a single 2-bin variable that is identical to the target (perfect
-    dependence) -- ``H(X)+H(Y)-H(XY)`` should equal ``H(X)`` but float reduction
-    order can leave the difference slightly negative on degenerate slices. The
-    public contract is simply SU >= 0; we assert that on a sweep of small joints."""
+    Crafts a single 2-bin variable that is identical to the target (perfect dependence) -- ``H(X)+H(Y)-H(XY)`` should equal ``H(X)`` but float reduction order can
+    leave the difference slightly negative on degenerate slices. The public contract is simply SU >= 0; we assert that on a sweep of small joints."""
     from mlframe.feature_selection.filters.info_theory import symmetric_uncertainty
 
     rng = np.random.default_rng(0)
     for _ in range(50):
         n = 400
         x = rng.integers(0, 3, n).astype(np.int64)
-        # exact-independent target via a permutation-free product is hard to force
-        # through the merge_vars path, so just assert the non-negativity invariant
-        # across random low-card joints (the floor guarantees it unconditionally).
+        # exact-independent target via a permutation-free product is hard to force through the merge_vars path, so just assert the non-negativity invariant across random
+        # low-card joints (the floor guarantees it unconditionally).
         y = rng.integers(0, 3, n).astype(np.int64)
         data = np.column_stack([x, y]).astype(np.int32)
         nbins = np.array([3, 3], dtype=np.int64)
@@ -113,21 +97,17 @@ def test_b7_symmetric_uncertainty_entropy_path_floored():
         assert su >= 0.0, f"symmetric_uncertainty must be >= 0, got {su!r}"
 
 
-# --------------------------------------------------------------------------- #
-# B3: int64 joint-count accumulator (decoupled from caller dtype)
+# --------------------------------------------------------------------------- # B3: int64 joint-count accumulator (decoupled from caller dtype)
 # --------------------------------------------------------------------------- #
 
 
 def test_b3_accumulator_does_not_wrap_under_narrow_dtype():
-    """A single joint cell holding > 127 samples must NOT wrap when the caller
-    passes ``dtype=np.int8``. Pre-fix the accumulator was allocated at ``dtype``,
-    so a 200-count cell wrapped to -56 and corrupted the MI (mirrors the
-    ``merge_vars`` int8 overflow regression). Post-fix the counter is int64, so
-    the MI matches the analytic value regardless of ``dtype``.
+    """A single joint cell holding > 127 samples must NOT wrap when the caller passes ``dtype=np.int8``. Pre-fix the accumulator was allocated at ``dtype``, so a
+    200-count cell wrapped to -56 and corrupted the MI (mirrors the ``merge_vars`` int8 overflow regression). Post-fix the counter is int64, so the MI matches the
+    analytic value regardless of ``dtype``.
 
-    This unit-tests the dtype/logic without allocating 2^31 rows: an int8 counter
-    overflows at 128, so a 200-sample cell is a faithful proxy for the int32
-    overflow that bites above ~2.1e9 rows.
+    This unit-tests the dtype/logic without allocating 2^31 rows: an int8 counter overflows at 128, so a 200-sample cell is a faithful proxy for the int32 overflow
+    that bites above ~2.1e9 rows.
     """
     from mlframe.feature_selection.filters.info_theory import compute_mi_from_classes
 
@@ -147,9 +127,8 @@ def test_b3_accumulator_does_not_wrap_under_narrow_dtype():
 
 
 def test_b3_su_accumulator_does_not_wrap_under_narrow_dtype():
-    """Same overflow proxy for ``compute_su_from_classes``: the SU joint counter is
-    int64, so a 200-count cell under ``dtype=np.int8`` yields the correct SU=1.0
-    on a perfect-dependence pair instead of garbage from a wrapped count."""
+    """Same overflow proxy for ``compute_su_from_classes``: the SU joint counter is int64, so a 200-count cell under ``dtype=np.int8`` yields the correct SU=1.0 on a
+    perfect-dependence pair instead of garbage from a wrapped count."""
     from mlframe.feature_selection.filters.info_theory import compute_su_from_classes
 
     n0, n1 = 200, 50
@@ -167,8 +146,7 @@ def test_b3_su_accumulator_does_not_wrap_under_narrow_dtype():
 
 @pytest.mark.parametrize("dtype", [np.int8, np.int16, np.int32, np.int64])
 def test_b3_mi_dtype_independent_on_no_overflow_case(dtype):
-    """On a no-overflow case the MI is bit-identical regardless of the caller's
-    ``dtype`` -- the int64 promotion only prevents wrap, it never changes results."""
+    """On a no-overflow case the MI is bit-identical regardless of the caller's ``dtype`` -- the int64 promotion only prevents wrap, it never changes results."""
     from mlframe.feature_selection.filters.info_theory import compute_mi_from_classes
 
     rng = np.random.default_rng(3)
@@ -184,10 +162,9 @@ def test_b3_mi_dtype_independent_on_no_overflow_case(dtype):
 
 
 def test_b3_batch_noise_gate_accumulator_int64():
-    """The FE noise-gate kernels (``batch_mi_with_noise_gate`` v1/v2 + the
-    ``_relevance_from_dense`` / ``_densify_and_relevance_fused`` / ``_perm_failcount_col``
-    accumulators) keep an int64 joint counter. Smoke-check both kernels run and
-    agree on a small case with a narrow caller ``dtype`` (proxy for overflow safety)."""
+    """The FE noise-gate kernels (``batch_mi_with_noise_gate`` v1/v2 + the ``_relevance_from_dense`` / ``_densify_and_relevance_fused`` / ``_perm_failcount_col``
+    accumulators) keep an int64 joint counter. Smoke-check both kernels run and agree on a small case with a narrow caller ``dtype`` (proxy for overflow safety).
+    """
     from mlframe.feature_selection.filters.info_theory import (
         batch_mi_with_noise_gate,
         batch_mi_with_noise_gate_v2,
@@ -219,14 +196,12 @@ def test_b3_batch_noise_gate_accumulator_int64():
     assert np.array_equal(out_v1, out_v2), "v1/v2 noise-gate outputs diverged"
 
 
-# --------------------------------------------------------------------------- #
-# B4: cardinality cap on the pair / triple histograms
+# --------------------------------------------------------------------------- # B4: cardinality cap on the pair / triple histograms
 # --------------------------------------------------------------------------- #
 
 
 def test_b4_pair_cardinality_cap_returns_sentinel():
-    """A pair whose ``nb_a*nb_b`` exceeds ``MAX_JOINT_CARDINALITY`` must NOT allocate
-    the giant histogram -- it returns the MI=0.0 no-information sentinel. A tiny n
+    """A pair whose ``nb_a*nb_b`` exceeds ``MAX_JOINT_CARDINALITY`` must NOT allocate the giant histogram -- it returns the MI=0.0 no-information sentinel. A tiny n
     with two columns in [0, 9000) gives a raw cardinality of 81M > the 64M cap."""
     from mlframe.feature_selection.filters.info_theory._batch_kernels import (
         MAX_JOINT_CARDINALITY,
@@ -250,8 +225,7 @@ def test_b4_pair_cardinality_cap_returns_sentinel():
 
 
 def test_b4_triple_cardinality_cap_returns_sentinel():
-    """A triple whose ``nb_a*nb_b*nb_c`` exceeds the cap must skip the raw-card
-    ``remap`` allocation (the OOM hazard) and return MI=0.0. 500^3 = 125M > 64M."""
+    """A triple whose ``nb_a*nb_b*nb_c`` exceeds the cap must skip the raw-card ``remap`` allocation (the OOM hazard) and return MI=0.0. 500^3 = 125M > 64M."""
     from mlframe.feature_selection.filters.info_theory._batch_kernels import (
         MAX_JOINT_CARDINALITY,
         batch_triple_mi_prange,
@@ -275,8 +249,7 @@ def test_b4_triple_cardinality_cap_returns_sentinel():
 
 
 def test_b4_under_cap_pair_still_computes_real_mi():
-    """Negative control: a normal low-cardinality pair (well under the cap) still
-    computes a real, positive MI -- the cap must not fire on the common path."""
+    """Negative control: a normal low-cardinality pair (well under the cap) still computes a real, positive MI -- the cap must not fire on the common path."""
     from mlframe.feature_selection.filters.info_theory._batch_kernels import (
         batch_pair_mi_prange,
     )

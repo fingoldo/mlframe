@@ -1,10 +1,7 @@
 """``_run_composite_target_wrapping`` -- composite-target ensemble wrapping.
 
-split out from
-``training/core/_phase_composite_post.py`` to keep that file below the
-1k-line monolith threshold. Behaviour preserved bit-for-bit; the symbol
-is re-exported from ``_phase_composite_post`` so existing imports
-continue to work.
+split out from ``training/core/_phase_composite_post.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the symbol is
+re-exported from ``_phase_composite_post`` so existing imports continue to work.
 """
 from __future__ import annotations
 
@@ -50,11 +47,10 @@ def _emit_yscale_composite_chart(
 ) -> None:
     """Emit a y-scale chart for a composite-target model on one split.
 
-    The chart's ``targets`` and ``preds`` are both already on the raw y scale (wrapper.predict returns y-scale; y_target is
-    the original raw target sliced to the split's rows). The in-training chart for a composite model is skipped (its
-    metrics are on the transformed T-scale), so THIS is the model's perfplot / residuals / res_dist_and_acf: it is written
-    under the model's own chart prefix (``inner_entry.plot_file``, recorded by the trainer) as ``{prefix}_{split}_perfplot``,
-    i.e. exactly where and how the raw-target model's charts are named.
+    The chart's ``targets`` and ``preds`` are both already on the raw y scale (wrapper.predict returns y-scale; y_target is the original raw target sliced to the
+    split's rows). The in-training chart for a composite model is skipped (its metrics are on the transformed T-scale), so THIS is the model's perfplot / residuals
+    / res_dist_and_acf: it is written under the model's own chart prefix (``inner_entry.plot_file``, recorded by the trainer) as ``{prefix}_{split}_perfplot``, i.e.
+    exactly where and how the raw-target model's charts are named.
     """
     try:
         from ..evaluation import report_regression_model_perf
@@ -63,9 +59,8 @@ def _emit_yscale_composite_chart(
         return
     if y_target.size == 0 or y_pred.size == 0:
         return
-    # Derive a chart-friendly model_name. The original entry's
-    # ``model_name`` attribute (if present) carries the inner backend
-    # name; fall back to the inner class name.
+    # Derive a chart-friendly model_name. The original entry's ``model_name`` attribute (if present) carries the inner backend name; fall back to the inner class
+    # name.
     _outer = getattr(inner_entry, "model", None) or inner_entry
     from mlframe.training.reporting import display_estimator_name
     _inner_class = display_estimator_name(type(getattr(_outer, "estimator_", _outer)).__name__)
@@ -139,10 +134,9 @@ def _emit_yscale_composite_chart(
 def _record_ensemble_y_scale_metrics(*, entries: list, y_full: np.ndarray, metadata: dict, target_type: Any, composite_name: str, splits: tuple) -> None:
     """y-scale val/test metrics for ensemble entries of a composite target, recorded like a single model's.
 
-    Ensembles carry T-scale ``val_preds`` / ``test_preds`` and no model, so they never got a y-scale metric and never
-    entered the composite-vs-raw verdict ("no y-scale metric: EnsARITHM ..." for every composite in a production log).
-    Their predictions are mapped to y with a member's wrapper (``predict_from_t``): members share the transform and
-    its fitted params, and the wrapper supplies the base column from the split frame.
+    Ensembles carry T-scale ``val_preds`` / ``test_preds`` and no model, so they never got a y-scale metric and never entered the composite-vs-raw verdict ("no
+    y-scale metric: EnsARITHM ..." for every composite in a production log). Their predictions are mapped to y with a member's wrapper (``predict_from_t``): members
+    share the transform and its fitted params, and the wrapper supplies the base column from the split frame.
     """
     _sibling = next(
         (getattr(e, "model", None) for e in entries if callable(getattr(getattr(e, "model", None), "predict_from_t", None))),
@@ -201,9 +195,8 @@ def record_composite_y_scale_metrics(*, metadata: dict, target_type: Any, compos
 def _composite_predict(wrapper: Any, df: Any) -> Any:
     """``wrapper.predict(df)``, recovering from CatBoost's polars dispatch miss the way the predict path already does.
 
-    ``CompositeTargetEstimator.predict`` reaches the inner model directly, so it bypasses
-    ``_predict_with_fallback``'s recovery. Without this, CatBoost's ``TypeError: No matching signature found`` on a
-    nullable-Categorical / Enum polars frame ends the emit: a production run lost the y-scale metrics for six
+    ``CompositeTargetEstimator.predict`` reaches the inner model directly, so it bypasses ``_predict_with_fallback``'s recovery. Without this, CatBoost's
+    ``TypeError: No matching signature found`` on a nullable-Categorical / Enum polars frame ends the emit: a production run lost the y-scale metrics for six
     composites that way, which are exactly the numbers needed to judge whether a composite beat raw y.
     """
     try:
@@ -241,19 +234,13 @@ def emit_per_model_composite_y_scale_test(
     train_df: Any = None,
     group_column: str | None = None,
 ) -> None:
-    """Wrap a freshly-fit composite-target inner model in
-    CompositeTargetEstimator (IDEMPOTENT -- safe to call again at end-of-target)
-    and emit a TEST-split y-scale chart + log a TEST-split y-scale metric line
-    immediately, so composite targets get per-model feedback in the ORIGINAL
-    scale right after each fit instead of only at end-of-target.
+    """Wrap a freshly-fit composite-target inner model in CompositeTargetEstimator (IDEMPOTENT -- safe to call again at end-of-target) and emit a TEST-split y-scale
+    chart + log a TEST-split y-scale metric line immediately, so composite targets get per-model feedback in the ORIGINAL scale right after each fit instead of only
+    at end-of-target.
 
-    Mutates ``entry.model`` (or ``entry`` itself) to the wrapper, matching
-    what the end-of-target ``_run_composite_target_wrapping`` does. The
-    downstream wrap-pass re-checks idempotency and skips already-wrapped
-    entries for the wrap step; its multi-split metric block still runs for
-    the comprehensive train/val/test table + watchdog. Never raises -- any
-    failure is logged at WARNING and swallowed (training must not crash on
-    a reporting hook).
+    Mutates ``entry.model`` (or ``entry`` itself) to the wrapper, matching what the end-of-target ``_run_composite_target_wrapping`` does. The downstream wrap-pass
+    re-checks idempotency and skips already-wrapped entries for the wrap step; its multi-split metric block still runs for the comprehensive train/val/test table +
+    watchdog. Never raises -- any failure is logged at WARNING and swallowed (training must not crash on a reporting hook).
     """
     try:
         if test_idx is None or test_df_pd is None or y_full is None:
@@ -261,19 +248,14 @@ def emit_per_model_composite_y_scale_test(
         _inner = getattr(entry, "model", None) or entry
         if _inner is None or not hasattr(_inner, "predict"):
             return
-        # Idempotent: if already wrapped (e.g. recover_composite_y_scale_metrics
-        # re-entry, or the per-model hook ran already), reuse the wrapper.
+        # Idempotent: if already wrapped (e.g. recover_composite_y_scale_metrics re-entry, or the per-model hook ran already), reuse the wrapper.
         if isinstance(_inner, CompositeTargetEstimator):
             _wrapper = _inner
         else:
             _y_full_arr = np.asarray(y_full)
-            # y-clip envelope MUST be train-only: this wrapper persists (the
-            # end-of-target pass skips already-wrapped entries for idempotency),
-            # so a full-y envelope here would leak val/test range into the
-            # post-inverse clip and flatter the reported TEST metrics. Slice to
-            # the train rows when available; fall back to full y only when the
-            # caller cannot supply train_idx (still no leak into the inner --
-            # just a wider, conservative envelope).
+            # y-clip envelope MUST be train-only: this wrapper persists (the end-of-target pass skips already-wrapped entries for idempotency), so a full-y envelope here
+            # would leak val/test range into the post-inverse clip and flatter the reported TEST metrics. Slice to the train rows when available; fall back to full y only
+            # when the caller cannot supply train_idx (still no leak into the inner -- just a wider, conservative envelope).
             if train_idx is not None:
                 try:
                     _y_train_arr = _y_full_arr[train_idx]
@@ -286,14 +268,12 @@ def emit_per_model_composite_y_scale_test(
                 entry=entry, inner=_inner, spec=composite_spec, y_train=_y_train_arr,
                 train_df=train_df, target_name=orig_target_name, group_column=group_column,
             )
-            # Mutate the entry so downstream callers (and the end-of-target
-            # wrap-pass idempotency check) see the wrapped form.
+            # Mutate the entry so downstream callers (and the end-of-target wrap-pass idempotency check) see the wrapped form.
             if hasattr(entry, "model"):
                 try:
                     entry.model = _wrapper
                 except Exception as e:  # nosec B110 - non-trivial body
-                    # Read-only attribute -- skip the in-place mutation; the
-                    # end-of-target pass will rebuild the wrapper.
+                    # Read-only attribute -- skip the in-place mutation; the end-of-target pass will rebuild the wrapper.
                     logger.debug("entry.model assignment failed (likely read-only): %s", e)
         _y_arr = np.asarray(y_full)
         # Inner class name for the log line, matching raw-target reports.
@@ -498,12 +478,8 @@ def _skip_predict_charts_and_watchdog(
             _wd_model = getattr(_entry, "model", None) or _entry
             if callable(getattr(_wd_model, "predict", None)):
                 run_wrap_watchdog(_wd_model, _spec, _wd_df, _wd_y, composite_name=_composite_name, split_name="val")
-    # Even when the heavy multi-split metric block is skipped,
-    # emit a SINGLE test-split y-scale chart per composite entry
-    # so the operator gets the chart the user asked for.
-    # Cost: one wrapper.predict(test_df)
-    # per entry (~0.1s booster, ~5s MLP). Cheap relative to the
-    # full 3-split metric block (~5-15 min).
+    # Even when the heavy multi-split metric block is skipped, emit a SINGLE test-split y-scale chart per composite entry so the operator gets the chart the user
+    # asked for. Cost: one wrapper.predict(test_df) per entry (~0.1s booster, ~5s MLP). Cheap relative to the full 3-split metric block (~5-15 min).
     if target_name is not None and test_idx is not None and test_df_pd is not None:
         _y_full_chart = target_by_type.get(_tt_w, {}).get(_orig_tname)
         if _y_full_chart is not None:
@@ -573,9 +549,8 @@ def _score_one_entry_per_split(
         try:
             _y_split = _y_arr_metric[_split_idx]
             # Wrapped (post-clip) prediction = today's headline value. Train RMSE here is optimistic by construction:
-            # the clip is [y_train_min, y_train_max], train rows are in-envelope, clip is a no-op. Val / test rows
-            # may drift outside; the clip then narrows the headline RMSE. To make that contribution explicit we ALSO
-            # capture the raw (pre-clip) prediction via ``predict_pre_clip`` and emit a parallel metric block.
+            # the clip is [y_train_min, y_train_max], train rows are in-envelope, clip is a no-op. Val / test rows may drift outside; the clip then narrows the headline RMSE.
+            # To make that contribution explicit we ALSO capture the raw (pre-clip) prediction via ``predict_pre_clip`` and emit a parallel metric block.
             if hasattr(_wrapper_for_score, "predict_with_pre_clip"):
                 # One inner predict gives both numbers (predict + predict_pre_clip ran it twice); the clipped
                 # one is handed to the phase memo for the report and the MoE that predict this pair next.
@@ -634,13 +609,8 @@ def _score_one_entry_per_split(
                 "MAE_raw": _mae_raw,
                 "MAE_wrapped": _mae_wrapped,
             }
-            # emit a Y-SCALE
-            # chart for composite models on the TEST split
-            # so it is directly comparable to raw-target
-            # charts (same MTTR/MTTS units, same scatter
-            # axes). The T-scale residual chart in
-            # ``_reporting_regression`` is skipped exactly
-            # to make room for this y-scale chart.
+            # emit a Y-SCALE chart for composite models on the TEST split so it is directly comparable to raw-target charts (same MTTR/MTTS units, same scatter axes). The
+            # T-scale residual chart in ``_reporting_regression`` is skipped exactly to make room for this y-scale chart.
             if (
                 _split_name in ("val", "test")
                 and target_name is not None

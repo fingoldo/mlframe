@@ -1,13 +1,11 @@
 """Per-owner rollup of every model-dataset build in a run.
 
-Individual ``[dataset-build]`` lines answer "what was built"; five of them scattered across three minutes of log
-do not answer "who spent that time". A production run built five 1.96M-row LightGBM datasets on a fit whose model
-list was ``['cb']`` -- visible only as five separate lines attributed to ``sklearn.model_selection._validation``,
-which names the machinery and not the caller. Aggregating by owner turns that into one line naming the mlframe
-module, its build count and its total cost, which is what a reader can act on.
+Individual ``[dataset-build]`` lines answer "what was built"; five of them scattered across three minutes of log do not answer "who spent that time". A
+production run built five 1.96M-row LightGBM datasets on a fit whose model list was ``['cb']`` -- visible only as five separate lines attributed to
+``sklearn.model_selection._validation``, which names the machinery and not the caller. Aggregating by owner turns that into one line naming the mlframe module,
+its build count and its total cost, which is what a reader can act on.
 
-Cheap by construction: one dict update per dataset build, and builds are already expensive enough that the
-bookkeeping is invisible next to them.
+Cheap by construction: one dict update per dataset build, and builds are already expensive enough that the bookkeeping is invisible next to them.
 """
 
 from __future__ import annotations
@@ -27,14 +25,12 @@ _BUILDS: Dict[str, Dict[str, float]] = {}
 def infer_build_callsite(skip_frames: int = 2) -> str:
     """Where this dataset build came from: the nearest non-library frame, and the mlframe frame that owns it.
 
-    Reporting only the nearest non-library frame is not enough to act on. A production log attributed five
-    1.96M-row LightGBM builds to ``sklearn.model_selection._validation:1319`` -- true, and useless: sklearn
-    is a mechanism, not an owner, and nothing in mlframe was named. Anything that dispatches through a
-    third-party driver (sklearn CV, joblib, functools wrappers) hides its caller the same way.
+    Reporting only the nearest non-library frame is not enough to act on. A production log attributed five 1.96M-row LightGBM builds to
+    ``sklearn.model_selection._validation:1319`` -- true, and useless: sklearn is a mechanism, not an owner, and nothing in mlframe was named. Anything that
+    dispatches through a third-party driver (sklearn CV, joblib, functools wrappers) hides its caller the same way.
 
-    So the walk skips the model libraries AND the common dispatch layers, and separately keeps looking for
-    the first ``mlframe.*`` frame. The result reads ``owner <- mechanism`` when the two differ, so the
-    reader gets both the module to change and the machinery that fired it.
+    So the walk skips the model libraries AND the common dispatch layers, and separately keeps looking for the first ``mlframe.*`` frame. The result reads ``owner
+    <- mechanism`` when the two differ, so the reader gets both the module to change and the machinery that fired it.
     """
     _MODEL_LIBS = ("catboost.", "xgboost.", "lightgbm.")
     # Dispatch layers that stand between mlframe and the build: naming one of these answers "how", never "who".
@@ -81,8 +77,7 @@ def originates_in_internal_loop(skip_frames: int = 2) -> bool:
 
     The reported call site is the nearest non-library frame, which is often mlframe's own thin dataset-build shim
     (lgb_shim / xgb_shim) and so masks the originating loop; the whole stack is scanned instead. 60 frames, not 25:
-    an internal loop that dispatches through sklearn CV plus joblib puts more than 25 frames between itself and the
-    constructor.
+    an internal loop that dispatches through sklearn CV plus joblib puts more than 25 frames between itself and the constructor.
     """
     try:
         frame: Any = _sys._getframe(skip_frames)

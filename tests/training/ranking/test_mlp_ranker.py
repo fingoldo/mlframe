@@ -8,8 +8,7 @@ Phase MLP-C coverage:
 - ``NeuralNetStrategy.get_ranker_objective_kwargs`` returns ``loss_fn=ranknet`` default
 - ``ranking.fit_ranker(NeuralNetStrategy)`` dispatches to MLPRanker
 - ``ranker_suite._filter_models_for_ranking`` keeps mlp (not dropped)
-- End-to-end ``train_mlframe_models_suite(target_type=LEARNING_TO_RANK)`` with
-  4-model ensemble (cb+xgb+lgb+mlp) -- mlp learns the planted signal
+- End-to-end ``train_mlframe_models_suite(target_type=LEARNING_TO_RANK)`` with 4-model ensemble (cb+xgb+lgb+mlp) -- mlp learns the planted signal
 """
 
 from __future__ import annotations
@@ -49,11 +48,8 @@ from mlframe.training.strategies import NeuralNetStrategy
 class TestRankNetPairwiseLoss:
     """Groups tests covering rank net pairwise loss."""
     def test_perfect_ordering_yields_low_loss(self):
-        # Scores aligned with relevance -> all pair diffs positive ->
-        # sigmoid(positive) close to 1 -> -log(close to 1) small.
-        # Score gaps [5,3,1,0] give BCE ~0.107 (smaller for bigger gaps);
-        # threshold at 0.15 is comfortably above floor and well below
-        # an inverse-ordering value (>1.0).
+        # Scores aligned with relevance -> all pair diffs positive -> sigmoid(positive) close to 1 -> -log(close to 1) small. Score gaps [5,3,1,0] give BCE ~0.107
+        # (smaller for bigger gaps); threshold at 0.15 is comfortably above floor and well below an inverse-ordering value (>1.0).
         """Perfect ordering yields low loss."""
         scores = torch.tensor([5.0, 3.0, 1.0, 0.0])
         rel = torch.tensor([3, 2, 1, 0])
@@ -88,8 +84,7 @@ class TestListNetTop1Loss:
         rel = torch.tensor([3.0, 2.0, 1.0, 0.0])
         # Same softmax => low cross-entropy.
         loss = listnet_top1_loss(scores, rel).item()
-        # Can't compare to 0 (softmax of [3,2,1,0] != softmax of [5,3,1,0]
-        # but high overlap on the top-1 mass).
+        # Can't compare to 0 (softmax of [3,2,1,0] != softmax of [5,3,1,0] but high overlap on the top-1 mass).
         assert loss < 1.5
 
     def test_all_equal_relevance_returns_zero(self):
@@ -301,8 +296,7 @@ class TestMLPRankerInSuite:
         ), f"MLP ranker NDCG@10={models['mlp']['test_metrics']['ndcg@10']:.4f} below 0.55 baseline -- learning broken?"
 
     def test_4_model_ensemble_includes_mlp(self):
-        """4-model ensemble (cb+xgb+lgb+mlp) -- assert MLP scores
-        contribute to the RRF ensemble."""
+        """4-model ensemble (cb+xgb+lgb+mlp) -- assert MLP scores contribute to the RRF ensemble."""
         rng = np.random.default_rng(42)
         n_q, n_per = 200, 8
         n = n_q * n_per

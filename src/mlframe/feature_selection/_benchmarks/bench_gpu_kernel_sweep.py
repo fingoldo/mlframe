@@ -1,13 +1,10 @@
-"""Sweep bench for GPU joint-histogram kernels across (block_size, joint_size,
-n_samples). Two kernels are measured side-by-side:
+"""Sweep bench for GPU joint-histogram kernels across (block_size, joint_size, n_samples). Two kernels are measured side-by-side:
 
 * ``compute_joint_hist_batched_cuda`` (global-atomic, the fallback)
-* ``compute_joint_hist_batched_shared_cuda`` (shared-mem atomic, the default
-  at ``joint_size <= 4096``)
+* ``compute_joint_hist_batched_shared_cuda`` (shared-mem atomic, the default at ``joint_size <= 4096``)
 
 Output: CSV of per-config wall + a 2D heatmap PNG per kernel showing
-log-walls indexed by ``block_size`` x ``n_samples``, for each ``joint_size``
-slice. The heatmap files land under ``_results/`` next to the script.
+log-walls indexed by ``block_size`` x ``n_samples``, for each ``joint_size`` slice. The heatmap files land under ``_results/`` next to the script.
 
 Run::
 
@@ -22,8 +19,7 @@ The defaults sweep:
     batch_size  = 64 (matches mi_direct_gpu_batched default)
     npermutations = 256 (4 batches per config; cuts dispatch noise)
 
-Total points: 5 * 4 * 4 = 80 configs * 2 kernels = 160 measurements.
-Per-config wall ~50-500 ms; total runtime ~1-3 min on GTX 1050 Ti.
+Total points: 5 * 4 * 4 = 80 configs * 2 kernels = 160 measurements. Per-config wall ~50-500 ms; total runtime ~1-3 min on GTX 1050 Ti.
 """
 from __future__ import annotations
 
@@ -49,12 +45,9 @@ def _measure_one(
 ) -> float:
     """Run kernel ``n_iters`` times, return BEST (minimum) wall in ms.
 
-    Always warms once (kernel JIT + first-call cache miss), then times each
-    of the remaining ``n_iters`` iterations end-to-end including the
-    device-side sync. We take ``min`` rather than mean / median because
-    perf benches want the steady-state lower bound, not the noise floor --
-    OS scheduler hiccups, driver-thread interference, and GC pauses push
-    means upward but never push the min below the actual kernel time.
+    Always warms once (kernel JIT + first-call cache miss), then times each of the remaining ``n_iters`` iterations end-to-end including the device-side sync. We
+    take ``min`` rather than mean / median because perf benches want the steady-state lower bound, not the noise floor -- OS scheduler hiccups, driver-thread
+    interference, and GC pauses push means upward but never push the min below the actual kernel time.
     """
     import cupy as cp
 
@@ -99,8 +92,7 @@ def _run_config(
     rng = np.random.default_rng(seed)
     classes_x = rng.integers(0, nbins_x, size=n_samples).astype(np.int32)
     classes_y_single = rng.integers(0, nbins_y, size=n_samples).astype(np.int32)
-    # Single batch (b=1) to factor out batch-level effects; the per-batch
-    # wall cost dominates the per-call dispatch overhead here.
+    # Single batch (b=1) to factor out batch-level effects; the per-batch wall cost dominates the per-call dispatch overhead here.
     b = 1
     perms_y = classes_y_single.reshape(1, -1).copy()  # shape (1, n_samples)
 
@@ -158,8 +150,7 @@ def _save_csv(rows, out_path: str) -> None:
 def _save_heatmaps(rows, out_dir: str) -> None:
     """Per joint_size: one heatmap of speedup, one of each kernel's wall.
 
-    Matplotlib is imported lazily so the CSV path still works on hosts
-    without matplotlib.
+    Matplotlib is imported lazily so the CSV path still works on hosts without matplotlib.
     """
     try:
         import matplotlib
@@ -266,8 +257,7 @@ def main() -> None:
     _save_csv(rows, os.path.join(out_dir, f"bench_gpu_kernel_sweep_{stamp}.csv"))
     _save_heatmaps(rows, out_dir)
 
-    # Quick summary: best speedup per joint_size, worst speedup per joint_size,
-    # block_size that wins most often.
+    # Quick summary: best speedup per joint_size, worst speedup per joint_size, block_size that wins most often.
     print("\n=== Summary ===")
     by_js: dict[int, list[float]] = {}
     for r in rows:

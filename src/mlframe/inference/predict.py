@@ -34,8 +34,7 @@ from mlframe.utils.shared import sha256_of_file as _sha256_of_file  # noqa: F401
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.training.io import safe_joblib_load, safe_joblib_load_bytes
 
-# Allow-listed extensions for joblib model deserialization. Anything outside
-# this set is skipped to make "drop a planted .pkl in the dir" attacks harder.
+# Allow-listed extensions for joblib model deserialization. Anything outside this set is skipped to make "drop a planted .pkl in the dir" attacks harder.
 _ALLOWED_MODEL_EXTENSIONS = frozenset({".dump", ".joblib", ".pkl", ".pickle"})
 
 
@@ -50,9 +49,8 @@ def _verify_sidecar_payload(path: str, payload: bytes) -> bool:
 
 
 def _model_feature_names(model) -> Optional[list]:
-    """Return the fitted feature-name list a model exposes (sklearn-API ``feature_names_in_``, or
-    CatBoost's own ``feature_names_``), normalised to a plain ``list[str]``. Returns None when the model
-    exposes neither -- callers must treat that as "cannot validate", not "matches"."""
+    """Return the fitted feature-name list a model exposes (sklearn-API ``feature_names_in_``, or CatBoost's own ``feature_names_``), normalised to a plain
+    ``list[str]``. Returns None when the model exposes neither -- callers must treat that as "cannot validate", not "matches"."""
     if hasattr(model, "feature_names_in_"):
         names = model.feature_names_in_
     elif hasattr(model, "feature_names_"):
@@ -67,9 +65,8 @@ def _model_feature_names(model) -> Optional[list]:
 def _check_model_feature_order(model, expected_features: list, context: str, *, allow_unvalidatable: bool = False) -> bool:
     """Validate that ``model``'s own fitted feature-name attribute matches ``expected_features`` (order and names).
 
-    False on a genuine mismatch, and also when the model exposes no name attribute at all - such a model is fed
-    positionally and nothing checks the columns it gets. ``allow_unvalidatable=True`` accepts that model anyway
-    (logged as a WARN), for a caller that knowingly serves a raw booster or a custom wrapper."""
+    False on a genuine mismatch, and also when the model exposes no name attribute at all - such a model is fed positionally and nothing checks the columns it gets.
+    ``allow_unvalidatable=True`` accepts that model anyway (logged as a WARN), for a caller that knowingly serves a raw booster or a custom wrapper."""
     names = _model_feature_names(model)
     if names is None:
         # "Cannot validate" is not evidence of a match: such a model is fed positionally, so a reordered or renamed
@@ -95,12 +92,10 @@ def _check_model_feature_order(model, expected_features: list, context: str, *, 
 
 
 def _load_features_file(features_file: str):
-    """Prefer orjson-based sidecar (``features_file + '.json'`` or a ``.json`` twin),
-    fall back to joblib. Both paths require a matching ``<candidate>.sha256`` sidecar (via
-    ``verify_sidecar_payload`` over the bytes it then loads) before the content is trusted. Returns a list[str], or None when no features
-    file / sidecar is present or the sha256 sidecar mismatches. Malformed sidecar JSON propagates the
-    decode error -- the sole caller, ``read_trained_models``, wraps this call in try/except and logs a
-    warning.
+    """Prefer orjson-based sidecar (``features_file + '.json'`` or a ``.json`` twin), fall back to joblib. Both paths require a matching ``<candidate>.sha256`` sidecar
+    (via ``verify_sidecar_payload`` over the bytes it then loads) before the content is trusted. Returns a list[str], or None when no features file / sidecar is
+    present or the sha256 sidecar mismatches. Malformed sidecar JSON propagates the decode error -- the sole caller, ``read_trained_models``, wraps this call in
+    try/except and logs a warning.
     """
     json_candidates = []
     base, ext = splitext(features_file)
@@ -176,35 +171,28 @@ def read_trained_models(
     allow_inferred_features: bool = False,
     allow_unvalidatable_models: bool = False,
 ) -> tuple[dict, pd.DataFrame]:
-    """Read trained models from a folder, along with required features names.
-    Ensure that the models conform passed dataset.
+    """Read trained models from a folder, along with required features names. Ensure that the models conform passed dataset.
 
-    If ``trusted_root`` is provided, the resolved model directory MUST be inside it
-    (absolute-path commonpath check). Otherwise a ValueError is raised.
+    If ``trusted_root`` is provided, the resolved model directory MUST be inside it (absolute-path commonpath check). Otherwise a ValueError is raised.
 
-    Model files are only loaded when their extension is in ``allowed_extensions``
-    (default: ``.dump``, ``.joblib``, ``.pkl``, ``.pickle``) and when an optional
-    ``<model>.sha256`` sidecar, if present, matches. A features sidecar JSON
-    (``features.dump.json`` or ``features.json``) is preferred over the joblib
-    dump when available.
+    Model files are only loaded when their extension is in ``allowed_extensions`` (default: ``.dump``, ``.joblib``, ``.pkl``, ``.pickle``) and when an optional
+    ``<model>.sha256`` sidecar, if present, matches. A features sidecar JSON (``features.dump.json`` or ``features.json``) is preferred over the joblib dump when
+    available.
 
-    Two escape hatches, both default-OFF because each turns the serving column contract into an unchecked positional
-    feed. ``allow_inferred_features`` takes the caller's own frame as the feature list when no features sidecar is
-    found - the contract is then whatever the caller passed. ``allow_unvalidatable_models`` keeps a model that exposes
-    no fitted feature names; it cannot be checked against the contract at all.
+    Two escape hatches, both default-OFF because each turns the serving column contract into an unchecked positional feed. ``allow_inferred_features`` takes the
+    caller's own frame as the feature list when no features sidecar is found - the contract is then whatever the caller passed. ``allow_unvalidatable_models`` keeps
+    a model that exposes no fitted feature names; it cannot be checked against the contract at all.
     """
 
     models: dict = {}
     allowed = frozenset(e.lower() for e in allowed_extensions) if allowed_extensions is not None else _ALLOWED_MODEL_EXTENSIONS
 
     fpath = join(inference_folder, featureset)
-    # Containment check runs ALWAYS: when the caller passes no trusted_root, default it to
-    # inference_folder so a malicious featureset ("../.." or an absolute path) cannot escape and make
-    # read_trained_models joblib.load an arbitrary pickle. The intended model dir is always inside
-    # inference_folder, so this never rejects a legitimate call. Delegates the actual commonpath check to
-    # the single shared implementation (mlframe.core.helpers.validate_trusted_path) so this call site
-    # can't independently drift from the other three in the codebase -- only the effective-root
-    # substitution above (inference_folder, a genuinely narrow/safe default) stays local to this function.
+    # Containment check runs ALWAYS: when the caller passes no trusted_root, default it to inference_folder so a malicious featureset ("../.." or an absolute path)
+    # cannot escape and make read_trained_models joblib.load an arbitrary pickle. The intended model dir is always inside inference_folder, so this never rejects a
+    # legitimate call. Delegates the actual commonpath check to the single shared implementation (mlframe.core.helpers.validate_trusted_path) so this call site can't
+    # independently drift from the other three in the codebase -- only the effective-root substitution above (inference_folder, a genuinely narrow/safe default) stays
+    # local to this function.
     from mlframe.core.helpers import validate_trusted_path as _validate_trusted_path
 
     _validate_trusted_path(fpath, trusted_root if trusted_root is not None else inference_folder)
@@ -233,8 +221,7 @@ def read_trained_models(
                        "and allow_inferred_features is set.", len(X.columns), featureset)
         features = X.columns.to_list()
     else:
-        # audit5: a features file listing a column absent from X otherwise raised a cryptic KeyError. Surface a
-        # clear, actionable error naming the missing columns.
+        # audit5: a features file listing a column absent from X otherwise raised a cryptic KeyError. Surface a clear, actionable error naming the missing columns.
         _missing = [c for c in features if c not in X.columns]
         if _missing:
             raise ValueError(
@@ -261,15 +248,13 @@ def read_trained_models(
         if not isfile(model_file):
             continue
         n_candidates += 1
-        # One read: the digest is checked against these bytes and the same bytes are unpickled, so a payload swapped on disk
-        # between the check and the load cannot pass.
+        # One read: the digest is checked against these bytes and the same bytes are unpickled, so a payload swapped on disk between the check and the load cannot pass.
         _model_payload = _read_verified_model_payload(model_file, featureset)
         if _model_payload is None:
             skipped.append(model_name)
             continue
-        # Validate the .meta.json sidecar before unpickling so library-version drift gets a WARN log instead of
-        # producing a cryptic AttributeError deep inside predict(). Non-fatal: legacy bundles (no sidecar) keep
-        # loading silently per back-compat contract.
+        # Validate the .meta.json sidecar before unpickling so library-version drift gets a WARN log instead of producing a cryptic AttributeError deep inside predict().
+        # Non-fatal: legacy bundles (no sidecar) keep loading silently per back-compat contract.
         try:
             from mlframe.training.io import validate_load_meta_sidecar as _vlms
             _vlms(model_file, strict=False)
@@ -328,24 +313,20 @@ def get_models_raw_predictions(
 ) -> Any:
     """X should already contain only right features in right order.
 
-    ``category_domains`` is the ``{column: [categories, ...]}`` dict the training call produced
-    (``prepare_df_for_xgboost(..., out_category_domains=...)``). Passing it re-codes X's categorical columns against the
-    fit-time domain before predicting, so an XGBoost model splits on the codes it was trained on rather than codes
+    ``category_domains`` is the ``{column: [categories, ...]}`` dict the training call produced (``prepare_df_for_xgboost(..., out_category_domains=...)``). Passing
+    it re-codes X's categorical columns against the fit-time domain before predicting, so an XGBoost model splits on the codes it was trained on rather than codes
     derived from X's own value set (where ``['a','c']`` codes ``c`` as 1 but ``['a','b','c']`` codes it as 2).
 
-    ``Y`` is DEPRECATED and unused: nothing here is scored or aligned against ground truth, so a caller passing a
-    misaligned ``Y`` got neither an error nor an effect. It is kept as an optional parameter so existing
-    positional callers keep working, and is validated for length when supplied so a genuine misalignment is
+    ``Y`` is DEPRECATED and unused: nothing here is scored or aligned against ground truth, so a caller passing a misaligned ``Y`` got neither an error nor an
+    effect. It is kept as an optional parameter so existing positional callers keep working, and is validated for length when supplied so a genuine misalignment is
     surfaced rather than ignored.
 
-    For classifiers this returns PROBABILITIES (not hard labels): the positive-class column for binary,
-    the full (n, n_classes) matrix for multiclass -- consistent with ``explainability.py`` which scores on
-    ``predict_proba``. A model without ``predict_proba`` (a regressor) falls back to ``predict``.
+    For classifiers this returns PROBABILITIES (not hard labels): the positive-class column for binary, the full (n, n_classes) matrix for multiclass -- consistent
+    with ``explainability.py`` which scores on ``predict_proba``. A model without ``predict_proba`` (a regressor) falls back to ``predict``.
 
-    ``read_trained_models`` already validates column order for models it loads, but this function is a public,
-    directly-importable entry point with no caller-independent guard of its own -- it re-checks each model's own
-    fitted feature-name attribute against ``X``'s columns so a caller that skips ``read_trained_models`` (builds
-    ``trained_models``/``X`` itself) still gets the same silent-wrong-prediction protection.
+    ``read_trained_models`` already validates column order for models it loads, but this function is a public, directly-importable entry point with no
+    caller-independent guard of its own -- it re-checks each model's own fitted feature-name attribute against ``X``'s columns so a caller that skips
+    ``read_trained_models`` (builds ``trained_models``/``X`` itself) still gets the same silent-wrong-prediction protection.
     """
     if Y is not None:
         warnings.warn(
@@ -378,8 +359,7 @@ def get_models_raw_predictions(
                 )
         if hasattr(model, "predict_proba"):
             proba = np.asarray(model.predict_proba(X))
-            # Binary -> positive-class column; multiclass -> full matrix. Shape guard so a degenerate
-            # single-column proba does not crash on the [:, 1] index.
+            # Binary -> positive-class column; multiclass -> full matrix. Shape guard so a degenerate single-column proba does not crash on the [:, 1] index.
             prediction = proba[:, 1] if proba.ndim == 2 and proba.shape[1] == 2 else proba
             if prediction is not proba:
                 _warn_if_positive_column_is_not_label_one(model_name, model)

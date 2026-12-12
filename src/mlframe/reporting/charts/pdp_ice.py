@@ -1,9 +1,8 @@
 """Partial-dependence (PDP) + individual-conditional-expectation (ICE) panels.
 
-PDP answers "how does the model's prediction move as one feature sweeps its range, marginalising the rest";
-ICE shows the same sweep per row so heterogeneous / interaction effects (curves that fan out or cross) are
-visible rather than averaged away. A monotone-increasing PDP with sign-correct slope is the headline read; a
-flat PDP means the model ignores that feature.
+PDP answers "how does the model's prediction move as one feature sweeps its range, marginalising the rest"; ICE shows the same sweep per row so heterogeneous /
+interaction effects (curves that fan out or cross) are visible rather than averaged away. A monotone-increasing PDP with sign-correct slope is the headline
+read; a flat PDP means the model ignores that feature.
 
 Builders:
 - ``compute_pdp(model, X, feature, ...)``  -- one-feature sweep -> grid, PDP mean, ICE matrix (+ optional c-ICE).
@@ -56,16 +55,13 @@ ICE_CURVE_DRAW_CAP: int = 200
 # A feature with at most this many distinct values is treated as discrete (grid = its categories) rather than
 # continuous (quantile grid). Mirrors the low-cardinality cat heuristic used elsewhere in the suite.
 DISCRETE_MAX_UNIQUE: int = 12
-# Max categories swept for a genuinely categorical model feature. Unlike a continuous sweep (capped to
-# DEFAULT_PDP_GRID quantile points) a categorical sweep is NEVER batched (see _predict_grid_batched's
-# docstring -- an unresolved native CatBoost/polars crash risk), so every extra category is one more
-# unbatched predict + Pool/Dataset construction. A pandas/polars categorical dtype can declare far more
-# categories than DISCRETE_MAX_UNIQUE would ever admit for a numeric column (a fitted CatBoost categorical
-# with a few hundred distinct values is routine), and _categorical_grid returns ALL of them uncapped --
-# profiled at 500 categories -> 500 separate Pool builds (49.6s of Pool-construction alone, before any
-# scoring) for a single PDP panel. Capped the same way the continuous grid already is: keep the
-# most-frequent categories IN THE SAMPLED ROWS (the ones that actually explain model behaviour on this
-# data), drop the long tail of rare categories a PDP reader would not learn much from individually anyway.
+# Max categories swept for a genuinely categorical model feature. Unlike a continuous sweep (capped to DEFAULT_PDP_GRID quantile points) a categorical sweep is
+# NEVER batched (see _predict_grid_batched's docstring -- an unresolved native CatBoost/polars crash risk), so every extra category is one more unbatched
+# predict + Pool/Dataset construction. A pandas/polars categorical dtype can declare far more categories than DISCRETE_MAX_UNIQUE would ever admit for a numeric
+# column (a fitted CatBoost categorical with a few hundred distinct values is routine), and _categorical_grid returns ALL of them uncapped -- profiled at 500
+# categories -> 500 separate Pool builds (49.6s of Pool-construction alone, before any scoring) for a single PDP panel. Capped the same way the continuous grid
+# already is: keep the most-frequent categories IN THE SAMPLED ROWS (the ones that actually explain model behaviour on this data), drop the long tail of rare
+# categories a PDP reader would not learn much from individually anyway.
 CATEGORICAL_PDP_MAX_CATEGORIES: int = DEFAULT_PDP_GRID
 
 
@@ -143,11 +139,10 @@ def _predict_fn(model: Any) -> _ScalarPredictor:
 def _scalar_from_predict_output(out: Any) -> np.ndarray:
     """Reduce a raw ``predict`` output to one scalar per row.
 
-    A bare ``.ravel()`` silently flattens an (n_rows, n_classes) multiclass proba-like output into an
-    n_rows*n_classes 1-D array -- caught via a fuzz combo where a multiclass wrapper's ``predict`` returns per-class
-    scores, breaking every downstream ``ice_full[k] = ...`` assignment with a shape-mismatch
-    (e.g. (5925,) into (1975,)). 2-D output is reduced to the predicted class index (argmax) instead, matching
-    the same "the class the model would output" semantic the multiclass proba fallback already documents.
+    A bare ``.ravel()`` silently flattens an (n_rows, n_classes) multiclass proba-like output into an n_rows*n_classes 1-D array -- caught via a fuzz combo where a
+    multiclass wrapper's ``predict`` returns per-class scores, breaking every downstream ``ice_full[k] = ...`` assignment with a shape-mismatch (e.g. (5925,) into
+    (1975,)). 2-D output is reduced to the predicted class index (argmax) instead, matching the same "the class the model would output" semantic the multiclass
+    proba fallback already documents.
     """
     arr = np.asarray(out)
     if arr.ndim == 2:
@@ -163,9 +158,8 @@ def _scalar_predict(model: Any) -> _ScalarPredictor:
 def _as_2d(X: Any) -> Tuple[np.ndarray, Any, Optional[List[str]]]:
     """Return ``(values_2d, carrier, feature_names)``.
 
-    ``carrier`` is the original frame type so a column can be substituted in the model's expected input format
-    (a pandas / polars model is fed a frame of the same flavour, not a bare ndarray). For an ndarray input the
-    carrier is the ndarray itself. Feature names come from pandas / polars columns when present.
+    ``carrier`` is the original frame type so a column can be substituted in the model's expected input format (a pandas / polars model is fed a frame of the same
+    flavour, not a bare ndarray). For an ndarray input the carrier is the ndarray itself. Feature names come from pandas / polars columns when present.
     """
     if hasattr(X, "columns") and not isinstance(X, np.ndarray):
         names = [str(c) for c in X.columns]
@@ -220,9 +214,8 @@ def _cap_categorical_labels(carrier_sample: Any, col_name: Optional[str], cat_la
         return cat_labels
     try:
         if type(carrier_sample).__module__.startswith("polars"):
-            # Series.value_counts() -> a 2-column (value, count) frame, NOT a dict -- and the DataFrame branch
-            # below cannot be reused here: polars' own DataFrame ALSO defines .to_dict(), so checking for that
-            # method first (as the pandas branch does) would silently misread a polars value_counts() result.
+            # Series.value_counts() -> a 2-column (value, count) frame, NOT a dict -- and the DataFrame branch below cannot be reused here: polars' own DataFrame ALSO defines
+            # .to_dict(), so checking for that method first (as the pandas branch does) would silently misread a polars value_counts() result.
             _vc = carrier_sample[col_name].value_counts()
             counts = dict(zip(_vc[col_name].to_list(), _vc["count"].to_list()))
         elif hasattr(carrier_sample, "columns") and not isinstance(carrier_sample, np.ndarray):
@@ -260,9 +253,8 @@ def _native_row_subset(carrier: Any, idx: np.ndarray) -> Any:
     return np.asarray(carrier)[idx]
 
 
-# Row cap for the batched grid predict (_predict_grid_batched): bounds the transient (grid*sample, n_cols)
-# stacked block so a pathological caller-supplied grid/sample can't blow up memory on a very wide frame.
-# Comfortably above the default grid=20 x sample=2000=40_000.
+# Row cap for the batched grid predict (_predict_grid_batched): bounds the transient (grid*sample, n_cols) stacked block so a pathological caller-supplied
+# grid/sample can't blow up memory on a very wide frame. Comfortably above the default grid=20 x sample=2000=40_000.
 _PDP_BATCH_MAX_ROWS = 200_000
 
 
@@ -280,14 +272,12 @@ def _predict_grid_batched(
 ) -> Optional[np.ndarray]:
     """Predict all ``g`` grid steps in ONE call instead of ``g`` separate ones.
 
-    Stacks ``g`` row-major copies of the ``m``-row sample into one ``(g*m, n_cols)`` block (row-block ``k``
-    gets the swept column pinned to grid step ``k``, matching the per-step loop's semantics exactly), predicts
-    ONCE, and reshapes to ``(g, m)``. Purely a fusion of the existing per-step substitution logic -- same
-    values fed to the same stateless ``predict`` callable, so the result is bit-identical to the per-step
-    loop; only the number of ``predict``/Pool-construction calls changes (g -> 1). This matters most for
-    tree-model wrappers (CatBoost/LightGBM) whose ``predict`` pays a fixed per-call Pool/Dataset construction
-    cost that dominates at wide (500+ column) frames -- profiled at ~350ms/call fixed overhead, independent
-    of row count, so consolidating g calls into 1 removes (g-1)/g of it.
+    Stacks ``g`` row-major copies of the ``m``-row sample into one ``(g*m, n_cols)`` block (row-block ``k`` gets the swept column pinned to grid step ``k``,
+    matching the per-step loop's semantics exactly), predicts ONCE, and reshapes to ``(g, m)``. Purely a fusion of the existing per-step substitution logic -- same
+    values fed to the same stateless ``predict`` callable, so the result is bit-identical to the per-step loop; only the number of ``predict``/Pool-construction
+    calls changes (g -> 1). This matters most for tree-model wrappers (CatBoost/LightGBM) whose ``predict`` pays a fixed per-call Pool/Dataset construction cost
+    that dominates at wide (500+ column) frames -- profiled at ~350ms/call fixed overhead, independent of row count, so consolidating g calls into 1 removes (g-1)/g
+    of it.
 
     Falls back to the per-step loop (returns ``None``) when the stacked block would exceed
     ``_PDP_BATCH_MAX_ROWS`` rows, or for a carrier type this fusion does not special-case.
@@ -295,28 +285,20 @@ def _predict_grid_batched(
     if g * m > _PDP_BATCH_MAX_ROWS:
         return None
     if cat_labels is not None:
-        # A categorical/discrete grid sweep -- NOT batched, ever (falls straight to the per-step loop below).
-        # Investigating an intermittent "Windows fatal exception: access violation" (stack rooted
-        # in catboost's Pool._init, triggered from a PDP predict call) surfaced on
-        # tests/training/test_core.py's TestPolarsNativeFastpath / TestTextAndEmbeddingFeatures classes (a
-        # polars carrier, CatBoost fit with cat_features=[...]). IMPORTANT: this crash reproduced via BOTH
-        # this batched path AND the original (pre-fix) per-step loop below -- it is a pre-existing bug
-        # in compute_pdp's CatBoost/polars predict path, not something this batching optimization introduced,
-        # and this restriction is NOT proven to fix it (it only narrows this function's own contribution to
-        # the risk surface). It reproduced 2/4 times on an identical repro command and did NOT reproduce on
-        # isolated raw-catboost/raw-polars minimal repros outside the full mlframe pipeline -- consistent with
-        # a native memory-safety/GC-timing race rather than a deterministic logic bug, and matches the
-        # signature of two prior fixed incidents of the same crash class (d0d7fa7de: PDP/ICE crashed CatBoost
-        # on a text-feature column; c825c0c8b: SHAP crashed CatBoost with embedding_features) -- both were
-        # "downstream code feeds CatBoost a carrier that doesn't match what the model registered at fit time".
-        # The exact trigger for THIS incident is not yet pinned down; kept as an open, tracked issue. Skipping
-        # batching for categorical sweeps still removes the one path (a large multi-thousand-row repeated-
-        # category block predicted in one call) that plausibly amplifies whatever the underlying race is,
-        # while keeping the validated numeric-sweep win (test_catboost_trains_on_mixed_dtypes, 214s -> 93s
-        # PDP time, which swept mostly numeric top-importance features) fully intact.
+        # A categorical/discrete grid sweep -- NOT batched, ever (falls straight to the per-step loop below). Investigating an intermittent "Windows fatal exception:
+        # access violation" (stack rooted in catboost's Pool._init, triggered from a PDP predict call) surfaced on tests/training/test_core.py's TestPolarsNativeFastpath
+        # / TestTextAndEmbeddingFeatures classes (a polars carrier, CatBoost fit with cat_features=[...]). IMPORTANT: this crash reproduced via BOTH this batched path AND
+        # the original (pre-fix) per-step loop below -- it is a pre-existing bug in compute_pdp's CatBoost/polars predict path, not something this batching optimization
+        # introduced, and this restriction is NOT proven to fix it (it only narrows this function's own contribution to the risk surface). It reproduced 2/4 times on an
+        # identical repro command and did NOT reproduce on isolated raw-catboost/raw-polars minimal repros outside the full mlframe pipeline -- consistent with a native
+        # memory-safety/GC-timing race rather than a deterministic logic bug, and matches the signature of two prior fixed incidents of the same crash class (d0d7fa7de:
+        # PDP/ICE crashed CatBoost on a text-feature column; c825c0c8b: SHAP crashed CatBoost with embedding_features) -- both were "downstream code feeds CatBoost a
+        # carrier that doesn't match what the model registered at fit time". The exact trigger for THIS incident is not yet pinned down; kept as an open, tracked issue.
+        # Skipping batching for categorical sweeps still removes the one path (a large multi-thousand-row repeated-category block predicted in one call) that plausibly
+        # amplifies whatever the underlying race is, while keeping the validated numeric-sweep win (test_catboost_trains_on_mixed_dtypes, 214s -> 93s PDP time, which
+        # swept mostly numeric top-importance features) fully intact.
         return None
-    # categorical_dtype is always None here (the categorical branch above already returned); every remaining
-    # path is a purely numeric column substitution.
+    # categorical_dtype is always None here (the categorical branch above already returned); every remaining path is a purely numeric column substitution.
     repeat_vals = np.repeat(grid_vals, m)
     if isinstance(carrier_sample, np.ndarray):
         big = np.tile(base, (g, 1))
@@ -332,16 +314,12 @@ def _predict_grid_batched(
     if type(carrier_sample).__module__.startswith("polars"):
         import polars as pl
 
-        # pl.concat defaults to rechunk=False: concatenating the SAME frame g times produces a
-        # multi-chunk column whose g chunks all alias the identical underlying Arrow buffer. Every
-        # native segfault caught chasing this crash (4 independent CI failures, 3.9/3.11/3.13,
-        # TestTextAndEmbeddingFeatures) traced to this exact line -- consistent with CatBoost's
-        # native embedding/text-column extraction not being safe against multi-chunk (let alone
-        # buffer-aliased) Arrow input, matching two prior fixed incidents of the same class
-        # (d0d7fa7de, c825c0c8b: CatBoost fed a carrier that doesn't match what it registered at
-        # fit time). rechunk=True materialises ONE contiguous, non-aliased buffer before the
-        # column substitution below, at the cost of one extra copy of an already-small
-        # (g*sample, n_cols) block -- negligible next to the predict call it feeds.
+        # pl.concat defaults to rechunk=False: concatenating the SAME frame g times produces a multi-chunk column whose g chunks all alias the identical underlying Arrow
+        # buffer. Every native segfault caught chasing this crash (4 independent CI failures, 3.9/3.11/3.13, TestTextAndEmbeddingFeatures) traced to this exact line --
+        # consistent with CatBoost's native embedding/text-column extraction not being safe against multi-chunk (let alone buffer-aliased) Arrow input, matching two prior
+        # fixed incidents of the same class (d0d7fa7de, c825c0c8b: CatBoost fed a carrier that doesn't match what it registered at fit time). rechunk=True materialises
+        # ONE contiguous, non-aliased buffer before the column substitution below, at the cost of one extra copy of an already-small (g*sample, n_cols) block --
+        # negligible next to the predict call it feeds.
         big = pl.concat([carrier_sample] * g, rechunk=True)
         name = col_name if col_name is not None else carrier_sample.columns[col_idx]
         expr = pl.Series(name, repeat_vals)
@@ -353,12 +331,11 @@ def _predict_grid_batched(
 def _set_column_inplace(block: Any, col_idx: int, value: Any, col_name: Optional[str] = None, categorical_dtype: Any = None) -> Any:
     """Mutate a pandas ``block``'s single column in place instead of taking the ``_substitute_column`` copy path.
 
-    ``DataFrame.assign``/``.copy()`` walks every column's block manager even when only one column actually
-    changes (profiled: on a 500+-column frame, half the PDP sweep's wall time was these per-grid-step full-frame
-    copies, not the predict calls themselves) -- a direct violation of the project's no-whole-frame-copy-per-step
-    convention. ``block`` here is always a private working copy the caller made once before the sweep loop (never
-    the caller's original frame), so mutating it in place is safe: each grid step's predict reads the column
-    right after this call, and the next step overwrites the same column again, so no restore is needed."""
+    ``DataFrame.assign``/``.copy()`` walks every column's block manager even when only one column actually changes (profiled: on a 500+-column frame, half the PDP
+    sweep's wall time was these per-grid-step full-frame copies, not the predict calls themselves) -- a direct violation of the project's
+    no-whole-frame-copy-per-step convention. ``block`` here is always a private working copy the caller made once before the sweep loop (never the caller's original
+    frame), so mutating it in place is safe: each grid step's predict reads the column right after this call, and the next step overwrites the same column again, so
+    no restore is needed."""
     import pandas as pd
 
     name = col_name if col_name is not None else list(block.columns)[col_idx]
@@ -394,8 +371,7 @@ def compute_pdp(
         ``grid``      : (G,) sweep values (quantile grid for continuous, categories for discrete)
         ``pdp``       : (G,) mean prediction at each grid value (the PDP, mean over all sampled rows)
         ``ice``       : (n_draw, G) per-row prediction curves (subsampled to ICE_CURVE_DRAW_CAP for drawing) or None
-        ``ice_centered`` : (n_draw, G) c-ICE (each row's curve minus its value at the first grid point) or None
-        ``is_discrete`` : bool
+        ``ice_centered`` : (n_draw, G) c-ICE (each row's curve minus its value at the first grid point) or None ``is_discrete`` : bool
         ``kind``      : "proba" / "predict" (model output read)
         ``feature_index`` : resolved column index
     """
@@ -421,17 +397,15 @@ def compute_pdp(
     g = grid_vals.shape[0]
     m = base.shape[0]
 
-    # ice_full[k] = predictions of all m rows with the feature pinned to grid_vals[k]. Tries the ONE-CALL batched
-    # path first (_predict_grid_batched): stacks all g grid steps into one (g*m, n_cols) block and predicts once,
-    # eliminating g-1 of the g fixed-per-call Pool/Dataset construction costs a tree-model wrapper's predict()
-    # otherwise pays on every grid step (dominant at 500+-column frames -- see that function's docstring).
+    # ice_full[k] = predictions of all m rows with the feature pinned to grid_vals[k]. Tries the ONE-CALL batched path first (_predict_grid_batched): stacks all g
+    # grid steps into one (g*m, n_cols) block and predicts once, eliminating g-1 of the g fixed-per-call Pool/Dataset construction costs a tree-model wrapper's
+    # predict() otherwise pays on every grid step (dominant at 500+-column frames -- see that function's docstring).
     ice_full = _predict_grid_batched(predict, carrier_sample, base, col_idx, grid_vals, _cat_labels, m, g, _col_name, _cat_dtype)
     if ice_full is None:
-        # Fallback: per-step loop (pathological grid*sample size, or an unrecognised carrier type). A pandas
-        # carrier gets ONE private working copy mutated in place per grid step (see _set_column_inplace) --
-        # avoids g full-frame `.assign()` copies on a wide model-input frame. ndarray/polars keep the existing
-        # per-step _substitute_column path (ndarray's own copy is already O(1)-column; polars' with_columns is
-        # already columnar-cheap for a single column, so there is no equivalent whole-frame-copy cost to avoid there).
+        # Fallback: per-step loop (pathological grid*sample size, or an unrecognised carrier type). A pandas carrier gets ONE private working copy mutated in place per
+        # grid step (see _set_column_inplace) -- avoids g full-frame `.assign()` copies on a wide model-input frame. ndarray/polars keep the existing per-step
+        # _substitute_column path (ndarray's own copy is already O(1)-column; polars' with_columns is already columnar-cheap for a single column, so there is no
+        # equivalent whole-frame-copy cost to avoid there).
         import pandas as pd
         _pd_working = carrier_sample.copy() if isinstance(carrier_sample, pd.DataFrame) else None
 
@@ -480,9 +454,8 @@ def compute_pdp_2d(
 ) -> dict:
     """Two-feature partial-dependence interaction surface over a grid0 x grid1 mesh.
 
-    For each value of the outer feature we substitute it across a (sample * g1)-row block that tiles every inner
-    grid value over the sampled rows, predict ONCE, and average per inner-grid value -- so the surface costs
-    ``g0`` predictions (not ``g0 * g1`` per-cell predictions). Returns ``grid0`` (rows), ``grid1`` (cols),
+    For each value of the outer feature we substitute it across a (sample * g1)-row block that tiles every inner grid value over the sampled rows, predict ONCE, and
+    average per inner-grid value -- so the surface costs ``g0`` predictions (not ``g0 * g1`` per-cell predictions). Returns ``grid0`` (rows), ``grid1`` (cols),
     ``surface`` (g0 x g1 mean predictions), ``kind``.
     """
     vals, carrier, names = _as_2d(X)
@@ -510,10 +483,9 @@ def compute_pdp_2d(
     grid1 = np.arange(len(_cat1_labels), dtype=np.float64) if _cat1_labels is not None else _feature_grid(vals[:, i1], grid)[0]
     g0, g1 = grid0.shape[0], grid1.shape[0]
 
-    # Tile the m sampled rows g1 times; inner feature column is set to grid1 repeated per row-block. One predict per
-    # outer-grid value over the (m*g1) tiled block, then mean per inner-grid value -> the g0 x g1 surface. The tiling
-    # is done on the NATIVE carrier (preserving category dtype so categorical models predict), falling back to the
-    # float block for a bare-ndarray carrier.
+    # Tile the m sampled rows g1 times; inner feature column is set to grid1 repeated per row-block. One predict per outer-grid value over the (m*g1) tiled block,
+    # then mean per inner-grid value -> the g0 x g1 surface. The tiling is done on the NATIVE carrier (preserving category dtype so categorical models predict),
+    # falling back to the float block for a bare-ndarray carrier.
     inner_col = np.tile(grid1, m)  # (m*g1,)
     inner_values = np.array([_cat1_labels[round(c)] for c in inner_col], dtype=object) if _cat1_labels is not None else inner_col
     surface = np.empty((g0, g1), dtype=np.float64)
@@ -526,11 +498,9 @@ def compute_pdp_2d(
     else:
         carrier_sample = _native_row_subset(carrier, idx)
         tiled_native = _native_row_subset(carrier_sample, np.repeat(np.arange(m), g1))
-        # i1's column is CONSTANT across the g0 outer loop (only i0 varies per outer step) -- the prior form
-        # re-substituted it on every iteration anyway, paying a redundant full-frame copy each time on a pandas
-        # carrier. Substitute it once, then (for pandas) mutate i0's column in place per step instead of taking
-        # another full-frame `.assign()` copy (see _set_column_inplace) -- halves the per-step copy count and
-        # removes the O(n_cols) cost from the remaining ones.
+        # i1's column is CONSTANT across the g0 outer loop (only i0 varies per outer step) -- the prior form re-substituted it on every iteration anyway, paying a
+        # redundant full-frame copy each time on a pandas carrier. Substitute it once, then (for pandas) mutate i0's column in place per step instead of taking another
+        # full-frame `.assign()` copy (see _set_column_inplace) -- halves the per-step copy count and removes the O(n_cols) cost from the remaining ones.
         import pandas as pd
         if isinstance(tiled_native, pd.DataFrame):
             block = tiled_native.copy()
@@ -576,9 +546,8 @@ def pdp_panel(
 ) -> PanelSpec:
     """LinePanelSpec for one feature: faint per-row ICE curves under the bold PDP mean.
 
-    When ``centered`` is set the ICE curves are c-ICE (each anchored to 0 at the first grid point) so pure
-    interaction shape is comparable across rows of different baselines. A degenerate single-point grid (constant
-    feature) returns an AnnotationPanelSpec.
+    When ``centered`` is set the ICE curves are c-ICE (each anchored to 0 at the first grid point) so pure interaction shape is comparable across rows of different
+    baselines. A degenerate single-point grid (constant feature) returns an AnnotationPanelSpec.
     """
     view = _as_2d(X)  # the ONE densify of this panel; compute_pdp and the support note reuse it (20-F18)
     names = view[2]
@@ -633,14 +602,11 @@ def pdp_panel(
     except Exception as exc:  # best-effort enrichment: a caveat must never break the panel
         logger.debug("pdp support note failed (%s: %s)", type(exc).__name__, exc)
 
-    # The grid is quantile-spaced by construction (_feature_grid) so each point represents an EQUAL
-    # population slice -- but plotting the true values on a linear axis still gives each point screen
-    # space proportional to its VALUE gap, not its population weight. On a heavy-tailed feature a handful
-    # of quantile points near the extreme (e.g. a "hourly_budget_range" grid of [0, 1, 5, ..., 30, 54.2,
-    # 996]) then squash every other point into a sliver near one edge -- observed live. Detect this by
-    # comparing the trimmed (10th-90th grid-RANK) span against the full span; when the trimmed span is a
-    # small fraction of the full one, plot rank-evenly-spaced x with the real values as tick labels
-    # instead (mirrors the 2-D PDP heatmap's own axis, which already does this).
+    # The grid is quantile-spaced by construction (_feature_grid) so each point represents an EQUAL population slice -- but plotting the true values on a linear axis
+    # still gives each point screen space proportional to its VALUE gap, not its population weight. On a heavy-tailed feature a handful of quantile points near the
+    # extreme (e.g. a "hourly_budget_range" grid of [0, 1, 5, ..., 30, 54.2, 996]) then squash every other point into a sliver near one edge -- observed live. Detect
+    # this by comparing the trimmed (10th-90th grid-RANK) span against the full span; when the trimmed span is a small fraction of the full one, plot
+    # rank-evenly-spaced x with the real values as tick labels instead (mirrors the 2-D PDP heatmap's own axis, which already does this).
     g = gv.shape[0]
     x_vals: np.ndarray = gv
     x_tick_labels = None
@@ -735,10 +701,9 @@ def _pdp_2d_support_text(
 ) -> Optional[np.ndarray]:
     """Per-cell ``"N rows (P%)"`` support strings for a 2-D PDP surface, or ``None`` if it can't be computed.
 
-    A partial-dependence surface is evaluated on a REGULAR grid, so it reports a value for every cell --
-    including combinations the training data barely contains or never contains at all. Those cells are pure
-    model extrapolation and read exactly like well-supported ones. Putting the real row count behind the
-    tooltip lets a reader tell "this interaction is real" from "this corner of the grid has 3 rows in it".
+    A partial-dependence surface is evaluated on a REGULAR grid, so it reports a value for every cell -- including combinations the training data barely contains or
+    never contains at all. Those cells are pure model extrapolation and read exactly like well-supported ones. Putting the real row count behind the tooltip lets a
+    reader tell "this interaction is real" from "this corner of the grid has 3 rows in it".
 
     Counting assigns each row to the nearest grid value on each axis (the grid is what the surface was
     evaluated on), which matches how a reader interprets a cell: the region the cell stands for.
@@ -776,17 +741,15 @@ def compose_pdp_figure(
 ) -> FigureSpec:
     """Grid of one-feature PDP/ICE panels for the caller-ranked ``features`` (top-N first).
 
-    ``features`` is consumed in order -- the caller passes its importance-ranked top-N. When ``interaction_pair``
-    is given, a 2-D PDP heatmap for that pair is appended as the final panel. Self-contained composer (no token
-    template); each panel is one ``pdp_panel`` call.
+    ``features`` is consumed in order -- the caller passes its importance-ranked top-N. When ``interaction_pair`` is given, a 2-D PDP heatmap for that pair is
+    appended as the final panel. Self-contained composer (no token template); each panel is one ``pdp_panel`` call.
     """
     if not features:
         return FigureSpec(suptitle=suptitle, panels=((AnnotationPanelSpec(text="compose_pdp_figure: no features"),),), figsize=FIGSIZE_WIDE)
     panels: List[PanelSpec] = [pdp_panel(model, X, f, grid=grid, sample=sample, ice=ice, centered=centered, seed=seed) for f in features]
-    # Auto-conclusion in the suptitle: a feature whose PDP mean barely moves has ~no marginal effect on
-    # the prediction (the model isn't using it on average -- e.g. the two flat panels the operator
-    # spotted). Measure each 1-D panel's PDP-mean range (last series = bold mean) and flag those under
-    # 5% of the largest feature's range, so the reader sees the verdict without eyeballing every panel.
+    # Auto-conclusion in the suptitle: a feature whose PDP mean barely moves has ~no marginal effect on the prediction (the model isn't using it on average -- e.g.
+    # the two flat panels the operator spotted). Measure each 1-D panel's PDP-mean range (last series = bold mean) and flag those under 5% of the largest feature's
+    # range, so the reader sees the verdict without eyeballing every panel.
     _ranges: list[tuple[str, float]] = []
     for _pnl in panels[: len(features)]:
         _ys = getattr(_pnl, "y", None)

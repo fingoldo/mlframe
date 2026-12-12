@@ -1,12 +1,11 @@
 """Per-row OOD-lag router: deploy the trained model where the lag is in the train target range, else the lag baseline.
 
-After the AR(1) val cross-check deploys the trained model over lag (it wins overall), the composite value report still
-shows a subset of unseen groups where lag beats the trained model badly -- e.g. TVT prod: 21/71 groups, group 17 raw RMSE
-22.4 vs lag 2.58. Those are groups whose target LEVEL sits OUTSIDE the train range: a tree can only clamp/extrapolate its
-leaf values there, so the trained prediction is catastrophically wrong, while lag_predict (y_hat = the row's own previous
-target value) is exact. Per-group-ID routing cannot fix this -- the split is group-disjoint, so test groups are entirely
-unseen. But the SIGNAL is transferable: route a row to lag whenever its lag value lies outside the train target range
-(the model never saw that level -> its prediction is an extrapolation), else keep the trained model.
+After the AR(1) val cross-check deploys the trained model over lag (it wins overall), the composite value report still shows a subset of unseen groups where lag
+beats the trained model badly -- e.g. TVT prod: 21/71 groups, group 17 raw RMSE 22.4 vs lag 2.58. Those are groups whose target LEVEL sits OUTSIDE the train
+range: a tree can only clamp/extrapolate its leaf values there, so the trained prediction is catastrophically wrong, while lag_predict (y_hat = the row's own
+previous target value) is exact. Per-group-ID routing cannot fix this -- the split is group-disjoint, so test groups are entirely unseen. But the SIGNAL is
+transferable: route a row to lag whenever its lag value lies outside the train target range (the model never saw that level -> its prediction is an
+extrapolation), else keep the trained model.
 
 Safety: :func:`build_ood_lag_router` only returns a router when it strictly improves RMSE on the group-disjoint val split
 (the same honest regime as test) over the trained model alone; otherwise it returns the trained component unchanged. The

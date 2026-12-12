@@ -1,20 +1,13 @@
-"""Wave 88 (2026-05-21): _try_predict closure extracted from predict.py:1372
-mega-try body to module-level _try_predict_with_pp_fallback.
+"""Wave 88 (2026-05-21): _try_predict closure extracted from predict.py:1372 mega-try body to module-level _try_predict_with_pp_fallback.
 
-The 90-line nested closure was previously redefined on every per-model
-iteration inside the 525-line outer try-block. Wave 88 lifts it to module
-level with an explicit keyword-arg surface (model, expected_list,
-pandas_view_cache, model_name, verbose) so:
+The 90-line nested closure was previously redefined on every per-model iteration inside the 525-line outer try-block. Wave 88 lifts it to module level with an
+explicit keyword-arg surface (model, expected_list, pandas_view_cache, model_name, verbose) so:
   1. The function is unit-testable in isolation (no for-loop closure).
   2. Per-iteration def overhead is gone.
-  3. The mega-try body shrinks by 90 lines (visual readability +
-     per the user's "до хера уродливых блоков try" pushback).
-  4. The original nested def is kept as a 9-line thin wrapper inside the
-     loop, preserving the call-site convention so the 4 internal call sites
-     stay readable.
+  3. The mega-try body shrinks by 90 lines (visual readability + per the user's "до хера уродливых блоков try" pushback).
+  4. The original nested def is kept as a 9-line thin wrapper inside the loop, preserving the call-site convention so the 4 internal call sites stay readable.
 
-This refactor is behaviour-preserving: same fallback paths, same logging,
-same exception classes caught.
+This refactor is behaviour-preserving: same fallback paths, same logging, same exception classes caught.
 """
 
 from __future__ import annotations
@@ -41,8 +34,7 @@ def test_try_predict_with_pp_fallback_passthrough_on_success() -> None:
             """Predict."""
             return np.full(len(X), 0.5)
 
-    # Use a function that does NOT match "predict"/"predict_proba" by name so
-    # we bypass the _predict_with_fallback path and exercise the direct fn(primary) branch.
+    # Use a function that does NOT match "predict"/"predict_proba" by name so we bypass the _predict_with_fallback path and exercise the direct fn(primary) branch.
     def plain_fn(X):
         """Plain fn."""
         return np.full(len(X), 0.5)
@@ -121,11 +113,9 @@ def test_outer_try_body_shrunk() -> None:
     """Verify the mega-try body is shorter now -- nested def is gone."""
     from pathlib import Path
 
-    # ``predict.py`` was carved up into ``_predict_main.py`` /
-    # ``_predict_pre_pipeline.py`` siblings during the monolith-split
-    # wave; the lifted ``_try_predict_with_pp_fallback`` helper now
-    # lives in ``_predict_pre_pipeline.py``. Concat all three so the
-    # source-grep boundary check still matches the relocated code.
+    # ``predict.py`` was carved up into ``_predict_main.py`` / ``_predict_pre_pipeline.py`` siblings during the monolith-split wave; the lifted
+    # ``_try_predict_with_pp_fallback`` helper now lives in ``_predict_pre_pipeline.py``. Concat all three so the source-grep boundary check still matches the
+    # relocated code.
     _core = Path(__file__).resolve().parent.parent.parent / "src" / "mlframe" / "training" / "core"
     src_parts = []
     for _p in sorted(_core.glob("predict.py")) + sorted(_core.glob("_predict*.py")):
@@ -135,8 +125,6 @@ def test_outer_try_body_shrunk() -> None:
     assert "\ndef _try_predict_with_pp_fallback(" in src
     # The thin-wrapper closure call inside the for-loop body now delegates.
     assert "return _try_predict_with_pp_fallback(" in src
-    # The original 90-line nested closure body is gone -- the encoder-mismatch
-    # variable now lives only inside the module-level helper, NOT inside the
-    # per-iteration nested def. Confirm via a structural marker: the
-    # "fallback is not None" check appears exactly once.
+    # The original 90-line nested closure body is gone -- the encoder-mismatch variable now lives only inside the module-level helper, NOT inside the per-iteration
+    # nested def. Confirm via a structural marker: the "fallback is not None" check appears exactly once.
     assert src.count("_is_encoder_mismatch and fallback is not None") == 1

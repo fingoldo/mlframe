@@ -96,8 +96,7 @@ def main() -> int:
         query_n = 1000
         query_batches = [rng.standard_normal((query_n, args.d)).astype(np.float32) for _ in range(args.n_query_batches)]
         def mode_b_query():
-            # Multiple query batches per timed call amortises one-shot H2D transfer overhead
-            # across args.n_query_batches, matching real Mode-B usage (many query calls against
+            # Multiple query batches per timed call amortises one-shot H2D transfer overhead across args.n_query_batches, matching real Mode-B usage (many query calls against
             # one built bank) rather than a single cold-transfer call.
             for X_query in query_batches:
                 attend(bank=bank, X_query=X_query, k=args.k)

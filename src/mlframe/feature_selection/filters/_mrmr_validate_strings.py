@@ -1,9 +1,8 @@
 """Constructor-string validation for ``mlframe.feature_selection.filters.mrmr``.
 
-Carved out of ``_mrmr_validate_transform`` so that module stays under the 1k-LOC ceiling. Both functions are bound onto the ``MRMR`` class
-at the package's module bottom exactly as before, and are re-exported from ``_mrmr_validate_transform`` so existing import sites keep
-working. They validate only the constructor's string-valued parameters: nothing here reads data, so the pass is cheap enough to run at the
-start of every fit.
+Carved out of ``_mrmr_validate_transform`` so that module stays under the 1k-LOC ceiling. Both functions are bound onto the ``MRMR`` class at the package's
+module bottom exactly as before, and are re-exported from ``_mrmr_validate_transform`` so existing import sites keep working. They validate only the
+constructor's string-valued parameters: nothing here reads data, so the pass is cheap enough to run at the start of every fit.
 """
 from __future__ import annotations
 
@@ -29,26 +28,20 @@ def _validate_dcd_params(self):
         return
     _d = getattr(self, "dcd_distance", "su")
     _tau_raw = getattr(self, "dcd_tau_cluster", 0.7)
-    # Layer 47: ``dcd_tau_cluster='auto'`` opts into the
-    # per-fit bimodality-detection calibration sweep in
-    # ``make_dcd_state``. The string accepts only the literal lower-case
-    # ``"auto"``; any other string is a configuration error.
+    # Layer 47: ``dcd_tau_cluster='auto'`` opts into the per-fit bimodality-detection calibration sweep in ``make_dcd_state``. The string accepts only the literal
+    # lower-case ``"auto"``; any other string is a configuration error.
     if isinstance(_tau_raw, str):
         if _tau_raw.lower() != "auto":
             raise ValueError(f"MRMR: dcd_tau_cluster must be a float in (0, 1] or the " f"literal string 'auto'; got {_tau_raw!r}.")
     else:
         _tau = float(_tau_raw)
-        # Layer 46: ``"auto"`` (distance) returns max(SU, VI_sim) so the
-        # score lives in [0, 1] just like SU; reuse the SU range check.
+        # Layer 46: ``"auto"`` (distance) returns max(SU, VI_sim) so the score lives in [0, 1] just like SU; reuse the SU range check.
         if _d in ("su", "auto") and not (0.0 < _tau <= 1.0):
             raise ValueError(f"MRMR: dcd_tau_cluster must be in (0, 1] for " f"distance={_d!r}; got {_tau}.")
         if _d in ("vi", "sotoca_pla") and _tau <= 0.0:
             raise ValueError(f"MRMR: dcd_tau_cluster must be > 0 for distance={_d!r}; " f"got {_tau}.")
-    # The lower bound is 1, not 2. The threshold counts
-    # cluster MEMBERS (not anchor + members), so threshold=1 fires the
-    # PC1 swap on the strict 2-feature redundancy case (anchor + 1
-    # perfect duplicate); threshold=2 (the new default) fires only when
-    # the cluster grew anchor + >=2 members. Both are sane settings.
+    # The lower bound is 1, not 2. The threshold counts cluster MEMBERS (not anchor + members), so threshold=1 fires the PC1 swap on the strict 2-feature redundancy
+    # case (anchor + 1 perfect duplicate); threshold=2 (the new default) fires only when the cluster grew anchor + >=2 members. Both are sane settings.
     if int(getattr(self, "dcd_cluster_size_threshold", 2)) < 1:
         raise ValueError(f"MRMR: dcd_cluster_size_threshold must be >= 1; got " f"{self.dcd_cluster_size_threshold}.")
     if float(getattr(self, "dcd_swap_gain_threshold", 0.05)) < 0.0:
@@ -76,10 +69,8 @@ def _validate_binning(self):
 
 def _validate_default_scorer(self):
     """Validate the orth default-scorer routing flag, listing every accepted scorer on a bad value."""
-    # Kept outside the ``_checks`` loop because the attribute lives on the
-    # MRMR class as ``_VALID_FE_HYBRID_ORTH_DEFAULT_SCORERS`` (longer name
-    # than the constants reused by the loop). Invalid value -> ValueError
-    # listing every accepted scorer so the message is actionable.
+    # Kept outside the ``_checks`` loop because the attribute lives on the MRMR class as ``_VALID_FE_HYBRID_ORTH_DEFAULT_SCORERS`` (longer name than the constants
+    # reused by the loop). Invalid value -> ValueError listing every accepted scorer so the message is actionable.
     _default_scorer = getattr(self, "fe_hybrid_orth_default_scorer", None)
     if _default_scorer is None:
         return
@@ -156,9 +147,8 @@ def _validate_string_params(self):
         # DCD distance / swap-method strings.
         ("dcd_distance", self._VALID_DCD_DISTANCES),
         ("dcd_swap_method", self._VALID_DCD_SWAP_METHODS),
-        # additional_rfecv_selection_rule flows verbatim into RFECV's
-        # n_features_selection_rule; validate it here so a typo fails at
-        # fit() start, consistent with the other MRMR string params.
+        # additional_rfecv_selection_rule flows verbatim into RFECV's n_features_selection_rule; validate it here so a typo fails at fit() start, consistent with the
+        # other MRMR string params.
         ("additional_rfecv_selection_rule", self._VALID_RFECV_SELECTION_RULES),
     )
     _validate_dcd_params(self)

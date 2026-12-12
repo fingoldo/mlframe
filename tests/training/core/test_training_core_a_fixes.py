@@ -1,14 +1,12 @@
 """Regression tests for audits/full_audit_2026-07-21/training_core_a.md findings F1-F4 and proposals PR2-PR4.
 
-F4 (the ``_phase_composite_post_xt_ensemble/__init__.py`` 1147-LOC file-size finding) is a documented,
-justified exemption in ``tests/test_meta/test_no_file_over_1k_loc.py``'s own exempt-list comment (assessed
-2026-06-22: the OOF/scoring block mutably rebinds locals its own nested closures close over -- not safely
-carvable without reproducing the whole local environment as an argument list) -- pinned here, no code
-change. PR1 (a focused unit test for ``_run_one_weight_iteration``'s break_model_loop/skip paths) is
-NOT implemented as a direct unit test: the function takes 70+ required kwargs deeply coupled to real
-upstream pipeline state, making an isolated unit test either extremely brittle or a large refactor
-disproportionate to a P-level test-coverage nice-to-have; it is already exercised indirectly via full-suite
-integration/e2e tests per the report's own note -- documented disposition, not silently dropped.
+F4 (the ``_phase_composite_post_xt_ensemble/__init__.py`` 1147-LOC file-size finding) is a documented, justified exemption in
+``tests/test_meta/test_no_file_over_1k_loc.py``'s own exempt-list comment (assessed 2026-06-22: the OOF/scoring block mutably rebinds locals its own nested
+closures close over -- not safely carvable without reproducing the whole local environment as an argument list) -- pinned here, no code change. PR1 (a focused
+unit test for ``_run_one_weight_iteration``'s break_model_loop/skip paths) is NOT implemented as a direct unit test: the function takes 70+ required kwargs
+deeply coupled to real upstream pipeline state, making an isolated unit test either extremely brittle or a large refactor disproportionate to a P-level
+test-coverage nice-to-have; it is already exercised indirectly via full-suite integration/e2e tests per the report's own note -- documented disposition, not
+silently dropped.
 """
 
 from __future__ import annotations
@@ -116,8 +114,7 @@ def test_f2_negative_size_clamps_to_zero_not_default(monkeypatch):
 
 
 def test_f2_malformed_size_still_falls_back_to_default(monkeypatch):
-    """The ValueError (genuinely malformed input) fallback path must still work -- only the falsy-zero
-    shortcut was the bug."""
+    """The ValueError (genuinely malformed input) fallback path must still work -- only the falsy-zero shortcut was the bug."""
     from mlframe.training.core._phase_train_one_target_polars_fastpath import resolve_pandas_view_cache_budget_bytes
 
     monkeypatch.delenv("MLFRAME_PANDAS_VIEW_CACHE_TYPE", raising=False)
@@ -144,9 +141,8 @@ def test_f2_positive_legacy_mb_still_works(monkeypatch):
 def test_f3_a_second_call_adds_nothing_and_leaves_foreign_handlers_alone():
     """mlframe installs its progress handler on its OWN logger, once, and never rewrites anybody else's.
 
-    The earlier contract was the opposite: every root handler's formatter was replaced with mlframe's, including one
-    appended by another package, which is how an embedding application lost its structured logging for the rest of the
-    process. What must still hold is that repeated suite calls do not stack handlers.
+    The earlier contract was the opposite: every root handler's formatter was replaced with mlframe's, including one appended by another package, which is how an
+    embedding application lost its structured logging for the rest of the process. What must still hold is that repeated suite calls do not stack handlers.
     """
     from mlframe.training.core._misc_helpers import _ensure_logging_visible
 
@@ -185,10 +181,9 @@ def test_f3_a_second_call_adds_nothing_and_leaves_foreign_handlers_alone():
 def test_f4_xt_ensemble_file_no_longer_needs_a_loc_exemption():
     """F4: oversized xt ensemble file is a documented exempt.
 
-    The file-size gate's exemption mechanism moved from a hand-maintained ``LOC_BUDGET_EXEMPT`` set
-    (removed) to a baseline JSON file (L1.11, audits/ci_review_2026-09-08/_TRACKER.md) -- an
-    over-budget file is "documented exempt" by having a pinned line count in
-    ``_loc_over_1k_baseline.json``, not by appearing in a now-nonexistent set.
+    The file-size gate's exemption mechanism moved from a hand-maintained ``LOC_BUDGET_EXEMPT`` set (removed) to a baseline JSON file (L1.11,
+    audits/ci_review_2026-09-08/_TRACKER.md) -- an over-budget file is "documented exempt" by having a pinned line count in ``_loc_over_1k_baseline.json``, not by
+    appearing in a now-nonexistent set.
     """
     import orjson
 

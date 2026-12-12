@@ -1,10 +1,9 @@
 """One categorical column took the whole drift heatmap down.
 
 A production run logged ``psi_heatmap failed; continuing`` with ``ValueError: could not convert string to float:
-'FIXED'`` -- ``compute_psi_matrix`` casts every column to float64 because its PSI is quantile-binned, which only
-means anything for an ordered numeric column. The frame it is handed contains the model's categorical features
-too, so one unusable column cost every usable one its chart. Categorical drift has its own report; here such a
-column is skipped and named.
+'FIXED'`` -- ``compute_psi_matrix`` casts every column to float64 because its PSI is quantile-binned, which only means anything for an ordered numeric column.
+The frame it is handed contains the model's categorical features too, so one unusable column cost every usable one its chart. Categorical drift has its own
+report; here such a column is skipped and named.
 """
 
 from __future__ import annotations

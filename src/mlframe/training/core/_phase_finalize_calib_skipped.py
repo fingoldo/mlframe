@@ -2,18 +2,16 @@
 
 Why this exists
 ---------------
-Several suite-end steps fit on the disjoint calib slice that ``TrainingSplitConfig.calib_size > 0`` carves. Most of
-them are ON by default. Without a calib slice each one walks the model entries, finds no ``calib_probs`` /
-``calib_preds`` on any of them, ``continue``s past every entry, and returns having logged nothing -- because each
-reports only when it produced something. The "enabled, reached, unable to act" state was invisible.
+Several suite-end steps fit on the disjoint calib slice that ``TrainingSplitConfig.calib_size > 0`` carves. Most of them are ON by default. Without a calib
+slice each one walks the model entries, finds no ``calib_probs`` / ``calib_preds`` on any of them, ``continue``s past every entry, and returns having logged
+nothing -- because each reports only when it produced something. The "enabled, reached, unable to act" state was invisible.
 
 A production run sat in exactly that state (``'calib': 0``) and the log said nothing about any of it, while:
 
 * the only well-separated binary model (test ROC AUC 0.81) kept the default 0.5 decision threshold at recall
   0.39 / 0.48, under a prior shift the same run had flagged as ``Δ=+6.6pp``;
-* no post-hoc probability calibration was fitted, while its calibration error rose 1.48% -> 3.74% from val to
-  test (a calib slice carved from train would not necessarily have closed a TEST prior shift either -- the point
-  is that nothing said the step had not run);
+* no post-hoc probability calibration was fitted, while its calibration error rose 1.48% -> 3.74% from val to test (a calib slice carved from train would not
+  necessarily have closed a TEST prior shift either -- the point is that nothing said the step had not run);
 * no conformal prediction sets were produced for it.
 
 Reporting from inside each step would print the same fact once per step. One aggregated line says it once, names
@@ -21,8 +19,7 @@ every step it cost, and names the single knob that restores all of them.
 
 What it deliberately does NOT report
 ------------------------------------
-* Steps that are opt-in and off (regression point-recalibration defaults to ``point="off"``) -- their silence is
-  what the caller asked for.
+* Steps that are opt-in and off (regression point-recalibration defaults to ``point="off"``) -- their silence is what the caller asked for.
 * Regression conformal intervals for models that carry OOF predictions: that path falls back to OOF residuals
   and runs without a calib slice, so it was not lost.
 * Anything at all when a calib slice exists: the steps then run and report their own results.
@@ -72,9 +69,8 @@ def _has_calib_slice(ctx: "TrainingContext") -> bool:
 def _behavior_step_enabled(cfg: Any, name: str) -> bool:
     """Mirror the exact gate the behaviour-config steps use: ``_cfg is None or not getattr(_cfg, name, False)`` -> off.
 
-    Mirroring matters more than it looks. With no behaviour config those steps return before touching the calib
-    slice at all, so reporting them as "skipped for lack of a calib slice" would be a false attribution -- the
-    exact kind of claim-the-code-does-not-keep this module exists to remove.
+    Mirroring matters more than it looks. With no behaviour config those steps return before touching the calib slice at all, so reporting them as "skipped for lack
+    of a calib slice" would be a false attribution -- the exact kind of claim-the-code-does-not-keep this module exists to remove.
     """
     return cfg is not None and bool(getattr(cfg, name, False))
 
@@ -143,12 +139,10 @@ def _oof_n_splits(ctx: "TrainingContext") -> int:
 def oof_dependent_steps_inert(ctx: "TrainingContext") -> list[str]:
     """Enabled steps that need OOF predictions but cannot get them because ``oof_n_splits < 2``; empty otherwise.
 
-    Unlike the calib case this is a documented default rather than an accident: ``oof_n_splits`` stays 0 because
-    OOF costs a K-fold refit of every model, and ``_model_configs_behavior`` records that the dependent steps no-op
-    "silently (not a WARN)" since it is a caller choice. The gap that leaves is that the caller made no choice --
-    the defaults switch these steps ON and simultaneously make them impossible, so ``apply_confidence_shrinkage:
-    bool = True`` reads as a promise the default run can never keep. Reported, therefore, but at INFO: it is a
-    configuration fact, not a failure.
+    Unlike the calib case this is a documented default rather than an accident: ``oof_n_splits`` stays 0 because OOF costs a K-fold refit of every model, and
+    ``_model_configs_behavior`` records that the dependent steps no-op "silently (not a WARN)" since it is a caller choice. The gap that leaves is that the caller
+    made no choice -- the defaults switch these steps ON and simultaneously make them impossible, so ``apply_confidence_shrinkage:
+    bool = True`` reads as a promise the default run can never keep. Reported, therefore, but at INFO: it is a configuration fact, not a failure.
     """
     if _oof_n_splits(ctx) >= 2:
         return []

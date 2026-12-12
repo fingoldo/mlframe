@@ -1,9 +1,8 @@
 """Regression tests for audits/full_audit_2026-07-21/calibration.md findings F1-F9.
 
-PR1-PR4 (test-coverage gaps) are closed by the same tests below (NaN-group, zero-member, dtype-drift,
-floor/active_class range). PR5 is F2's own fix. PR6 (policy.py/post.py LOC) is a no-action per the
-project's ~1000-LOC hard-gate precedent (both files stay under it). PR7 is F5's own fix (plus the
-module docstring split).
+PR1-PR4 (test-coverage gaps) are closed by the same tests below (NaN-group, zero-member, dtype-drift, floor/active_class range). PR5 is F2's own fix. PR6
+(policy.py/post.py LOC) is a no-action per the project's ~1000-LOC hard-gate precedent (both files stay under it). PR7 is F5's own fix (plus the module
+docstring split).
 
 F3's fix also surfaced a SEPARATE latent bug in the same function while implementing it: ``lo = r`` was
 nested inside ``if not skip_plotting:``, so ``skip_plotting=True`` calls never advanced the per-interval
@@ -111,9 +110,8 @@ def test_f2_leakage_guard_raises_dedicated_exception_type_on_identical():
 
 
 def test_f2_calib_test_overlap_error_is_a_value_error_subclass():
-    """The dedicated exception type must still satisfy every existing ``pytest.raises(ValueError, ...)`` call
-    site (e.g. test_train_postcalibrators_leakage_guard_overlap.py) -- it narrows the internal except-clause
-    matching, not the public contract."""
+    """The dedicated exception type must still satisfy every existing ``pytest.raises(ValueError, ...)`` call site (e.g.
+    test_train_postcalibrators_leakage_guard_overlap.py) -- it narrows the internal except-clause matching, not the public contract."""
     from mlframe.calibration.post import _CalibTestOverlapError
 
     assert issubclass(_CalibTestOverlapError, ValueError)
@@ -218,9 +216,8 @@ def test_f3_skip_plotting_advances_lo_across_intervals(monkeypatch):
     quality.show_classifier_calibration(y_true, y_pred, title="t", nbins=5, nintervals=3, skip_plotting=True)
 
     assert len(captured) == 3
-    # Pre-fix, intervals 0 and 1 both read y_true[0:step] identically (lo stuck at 0), and interval 2
-    # (the last, whose `r` is always `s` regardless of `lo`) would read the WHOLE 300-row array instead
-    # of just its own 100-row slice.
+    # Pre-fix, intervals 0 and 1 both read y_true[0:step] identically (lo stuck at 0), and interval 2 (the last, whose `r` is always `s` regardless of `lo`) would
+    # read the WHOLE 300-row array instead of just its own 100-row slice.
     assert not np.array_equal(captured[0], captured[1])
     assert not np.array_equal(captured[1], captured[2])
     assert len(captured[0]) == len(captured[1]) == len(captured[2]) == 100
@@ -322,9 +319,8 @@ def test_f5_n_iterations_actually_uses_true_outcomes_to_improve_closeness():
 
 
 def test_f5_n_iterations_returns_ndarray_when_score_is_nan_every_draw():
-    """Discovered while re-verifying F5: single-class true_outcomes makes fast_roc_auc return NaN, so
-    every candidate's `score` comparison (`nan < best_score`) is False and best_probs was never assigned,
-    silently returning None from a function typed to always return an ndarray."""
+    """Discovered while re-verifying F5: single-class true_outcomes makes fast_roc_auc return NaN, so every candidate's `score` comparison (`nan < best_score`) is
+    False and best_probs was never assigned, silently returning None from a function typed to always return an ndarray."""
     from mlframe.calibration.probabilities import generate_similar_probs_by_ranking
 
     rng = np.random.default_rng(0)
@@ -401,9 +397,8 @@ def test_f6_group_zero_sum_constraint_warns_on_nan_group(caplog):
 
 
 def test_f7_disable_gpu_convention_is_feature_selection_scoped_by_design():
-    """Documents the investigation outcome: MLFRAME_DISABLE_GPU is used exclusively via relative imports
-    inside feature_selection/filters/**, so calibration/'s own MLFRAME_ODDS_COMBINE_BACKEND override
-    (documented in _ktc_dispatch.py's module docstring) is the correct, by-design override for this module."""
+    """Documents the investigation outcome: MLFRAME_DISABLE_GPU is used exclusively via relative imports inside feature_selection/filters/**, so calibration/'s own
+    MLFRAME_ODDS_COMBINE_BACKEND override (documented in _ktc_dispatch.py's module docstring) is the correct, by-design override for this module."""
     from mlframe.calibration import _ktc_dispatch
 
     doc = _ktc_dispatch.__doc__ or ""

@@ -1,9 +1,8 @@
 """Every message in composite/ that tells the reader to do something is followed here, and the promised effect is observed.
 
-Advice is read only once something has gone wrong, so advice that names a renamed knob or one that changes nothing sends
-the reader in circles with no test noticing. ``PRINTED_ADVICE_TESTS`` maps each advising message (found by
-``py_ci_shared.printed_advice``, keyed by file and enclosing function) to the test below that performs it; the meta test in
-tests/test_meta/test_printed_advice_wired.py fails on an unregistered or stale key.
+Advice is read only once something has gone wrong, so advice that names a renamed knob or one that changes nothing sends the reader in circles with no test
+noticing. ``PRINTED_ADVICE_TESTS`` maps each advising message (found by ``py_ci_shared.printed_advice``, keyed by file and enclosing function) to the test below
+that performs it; the meta test in tests/test_meta/test_printed_advice_wired.py fails on an unregistered or stale key.
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """Tests for the cost-versus-quality frontier.
 
-Domination is a claim about two arms at once, so the cases that matter are the ones where a naive
-implementation gets it subtly wrong: ties on one axis, an arm with no measured cost, and the null
-hypothesis, which must be able to dominate everything that fails to beat it.
+Domination is a claim about two arms at once, so the cases that matter are the ones where a naive implementation gets it subtly wrong: ties on one axis, an arm
+with no measured cost, and the null hypothesis, which must be able to dominate everything that fails to beat it.
 """
 
 from __future__ import annotations

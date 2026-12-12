@@ -1,12 +1,8 @@
-"""A/B bench: sequential vs ThreadPoolExecutor render_and_save across
-matplotlib + plotly backends on the canonical regression scatter spec.
+"""A/B bench: sequential vs ThreadPoolExecutor render_and_save across matplotlib + plotly backends on the canonical regression scatter spec.
 
-Wave 9 c0089 profile attributed 28.4 s to render_and_save on 34 calls
-(836 ms / call), split as matplotlib (618 ms / call) + plotly (218 ms /
-call) in series. Both backends release the GIL during their heavy
-C-level work (Agg rasterization, JSON serialization) and use isolated
-per-Figure state, so running them in parallel collapses the per-call
-wall to ``max(matplotlib, plotly) = 618 ms``, saving ~7 s on c0089.
+Wave 9 c0089 profile attributed 28.4 s to render_and_save on 34 calls (836 ms / call), split as matplotlib (618 ms / call) + plotly (218 ms / call) in series.
+Both backends release the GIL during their heavy C-level work (Agg rasterization, JSON serialization) and use isolated per-Figure state, so running them in
+parallel collapses the per-call wall to ``max(matplotlib, plotly) = 618 ms``, saving ~7 s on c0089.
 
 Usage:
     python -m mlframe.profiling.bench_parallel_render
@@ -28,8 +24,7 @@ from mlframe.reporting.renderers.save import render_and_save
 
 
 def _render_and_save_sequential(spec, output, base_path):
-    """Pre-Wave-9 sequential variant kept inline so the bench reports
-    a fair OLD vs NEW delta."""
+    """Pre-Wave-9 sequential variant kept inline so the bench reports a fair OLD vs NEW delta."""
     multi_output = (len(output.backends) > 1) or any(
         len(fmts) > 1 for _, fmts in output.backends
     )

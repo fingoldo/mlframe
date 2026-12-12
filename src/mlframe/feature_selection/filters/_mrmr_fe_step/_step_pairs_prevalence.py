@@ -63,9 +63,8 @@ def _host_free_bytes_safe() -> int:
 
 @oom_resilient
 def _resident_cand(codes):
-    """Upload an ALREADY-BINNED host int64 candidate column ONCE and return the RESIDENT cupy codes, routed
-    through the content-keyed resident cache so the SAME content the gate / earlier scorers already uploaded
-    HITS that copy (no re-upload at the ``cmi_cand_x`` / ``card_cand_x`` / ``permnull_cand_x`` sites). Returns
+    """Upload an ALREADY-BINNED host int64 candidate column ONCE and return the RESIDENT cupy codes, routed through the content-keyed resident cache so the SAME
+    content the gate / earlier scorers already uploaded HITS that copy (no re-upload at the ``cmi_cand_x`` / ``card_cand_x`` / ``permnull_cand_x`` sites). Returns
     the host ``codes`` unchanged on any cupy fault / when residency is off (the device sites then upload it)."""
     try:
         from .._fe_resident_operands import resident_code_operand
@@ -223,15 +222,11 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
     from .._fe_usability_signal import _corr_stride
     from ..batch_pair_usability_corr_gpu import ALL_PAIR_FORM_IDS, dispatch_batch_pair_usability_corr
 
-    # Match usability_form_corrs's OWN internal _subsample_for_corr stride exactly - it
-    # subsamples (y, x0, x1) TOGETHER to _ABS_PEARSON_MAX_ROWS before ever computing a form;
-    # skipping this here would silently run the batched call on the FULL row count instead
-    # (wrong answer AND far slower - the whole point of the cap). Also cast to
-    # _crit_np_dtype() (f32 by default) BEFORE batching - usability_form_corrs casts its
-    # own y/x0/x1 internally, so a caller passing raw f64 here would compute every form at
-    # STRICTLY HIGHER precision than the reference (a real, if small, ~1e-9 divergence from
-    # comparing f32-then-f64-accumulated vs pure-f64 arithmetic - found via direct A/B
-    # against usability_form_corrs, not assumed).
+    # Match usability_form_corrs's OWN internal _subsample_for_corr stride exactly - it subsamples (y, x0, x1) TOGETHER to _ABS_PEARSON_MAX_ROWS before ever computing
+    # a form; skipping this here would silently run the batched call on the FULL row count instead (wrong answer AND far slower - the whole point of the cap). Also
+    # cast to _crit_np_dtype() (f32 by default) BEFORE batching - usability_form_corrs casts its own y/x0/x1 internally, so a caller passing raw f64 here would
+    # compute every form at STRICTLY HIGHER precision than the reference (a real, if small, ~1e-9 divergence from comparing f32-then-f64-accumulated vs pure-f64
+    # arithmetic - found via direct A/B against usability_form_corrs, not assumed).
     _stride_pre = _corr_stride(ya_pre.shape[0])
     _dtype_pre = _crit_np_dtype()
     _y_batch = np.asarray(ya_pre[::_stride_pre] if _stride_pre > 1 else ya_pre, dtype=_dtype_pre)
@@ -395,23 +390,19 @@ def _maybe_relax_prevalence_for_tail_concentrated_pool(
     *, self, cached_MIs, numeric_vars_to_consider, data, num_fs_steps, verbose,
     fe_min_pair_mi_prevalence, cached_operand, sorted_pairs=None, sort_dict_by_value=None,
 ):
-    """TAIL-CONCENTRATION FIRST-SWEEP PREVALENCE RELAXATION. A co-signal half whose pair joint
-    MI is only marginally above its (high) marginal sum - the F2 (c,d) ``mul(log(c),sin(d))`` half, ratio
-    ~1.24/1.20 < the strict 1.05 bar - FAILS the strict pair-MI prevalence gate and never enters the FIRST
-    FE sweep's prospective pool; today it builds ONLY in the adaptive-threshold RETRY, which fires solely
-    when the first sweep yields ZERO features and then REPLACES (not merges) the pass. When a TAIL-
-    CONCENTRATED pair is present (e.g. the outlier a/b half), the usability winner-promotion below makes the
-    first sweep emit that half, so the retry is skipped and the co-signal half never builds in the SAME
-    sweep - leaving C2 additive-fusion (which fuses two disjoint-token engineered halves) nothing to fuse.
+    """TAIL-CONCENTRATION FIRST-SWEEP PREVALENCE RELAXATION. A co-signal half whose pair joint MI is only marginally above its (high) marginal sum - the F2 (c,d)
+    ``mul(log(c),sin(d))`` half, ratio ~1.24/1.20 < the strict 1.05 bar - FAILS the strict pair-MI prevalence gate and never enters the FIRST FE sweep's prospective
+    pool; today it builds ONLY in the adaptive-threshold RETRY, which fires solely when the first sweep yields ZERO features and then REPLACES (not merges) the
+    pass. When a TAIL-CONCENTRATED pair is present (e.g. the outlier a/b half), the usability winner-promotion below makes the first sweep emit that half, so the
+    retry is skipped and the co-signal half never builds in the SAME sweep - leaving C2 additive-fusion (which fuses two disjoint-token engineered halves) nothing
+    to fuse.
     FIX: when usability admission is on AND a RANK-AWARE tail-concentrated pair exists in this pool (linear
     |corr(continuous y)| high AND genuinely pairwise AND its RANK association COLLAPSED - the outlier
-    signature, FALSE for balanced canonical / the 4 passing profiles where rank and linear AGREE), rebind
-    ``fe_min_pair_mi_prevalence`` to the SAME relaxed value the adaptive retry uses (``max(1.001, bar *
-    fe_adaptive_relax_factor)``). The rest of the caller is then byte-identical to a retry call with that
-    value, so BOTH the promoted tail half AND the co-signal half enter one sweep's pool and both build for
-    fusion. No tail-concentrated pair -> the bar is untouched (byte-identical). The maxT floor + every
-    downstream FE gate still apply. Best-effort: any failure keeps the strict bar (returns the input
-    unchanged). Returns the (possibly relaxed) ``fe_min_pair_mi_prevalence``."""
+    signature, FALSE for balanced canonical / the 4 passing profiles where rank and linear AGREE), rebind ``fe_min_pair_mi_prevalence`` to the SAME relaxed value
+    the adaptive retry uses (``max(1.001, bar * fe_adaptive_relax_factor)``). The rest of the caller is then byte-identical to a retry call with that value, so BOTH
+    the promoted tail half AND the co-signal half enter one sweep's pool and both build for fusion. No tail-concentrated pair -> the bar is untouched
+    (byte-identical). The maxT floor + every downstream FE gate still apply. Best-effort: any failure keeps the strict bar (returns the input unchanged). Returns
+    the (possibly relaxed) ``fe_min_pair_mi_prevalence``."""
     try:
         if not (bool(getattr(self, "fe_pair_usability_admission_enable", True)) and int(num_fs_steps) == 0):
             return fe_min_pair_mi_prevalence
@@ -433,24 +424,17 @@ def _maybe_relax_prevalence_for_tail_concentrated_pool(
         # naturally-heavy-tailed user case where the dominant ratio tracks y in rank too (rank ~ linear).
         _pool_tail_concentrated = False
         _dom_p0, _dom_p1, _dom_cp, _dom_pk = None, None, -1.0, None
-        # BATCHED: the pre-fix version called _usability_form_corrs once per
-        # scanned pair in a serial Python loop - measured 4.2-4.9x SLOWER at prescan-representative
-        # scale (2k-30k pairs) than collecting the pool first and dispatching ONE batched call
-        # (batch_pair_usability_corr_gpu's njit(parallel=True) backend, prange over the flattened
-        # (pair, form) index - see bench_batch_pair_usability_corr_gpu.py). Bit-identical: same
-        # per-pair two-pass reduction, same 5 pair-forms, same np.argmax first-on-tie semantics as
-        # the original loop's strict `>` comparison (numpy argmax also returns the FIRST occurrence
-        # of the max). dispatch_batch_pair_usability_corr's un-forced default is the warp-coalesced
-        # CUDA kernel when CUDA is available (measured 3.96-4.52x faster than CPU; see that module's
-        # docstring), and it honors the MLFRAME_DISABLE_GPU / CUDA_VISIBLE_DEVICES opt-out.
-        # Scan candidates in DESCENDING joint-MI order (a principled
-        # importance proxy for "how likely is this the pool's dominant pair"), not raw cached_MIs insertion
-        # order (batch-precompute chunks, then legacy-sweep entries, then any GBM/gradient-seeded additions -
-        # an accident of WHEN a pair was computed, not how relevant it is). For a pool wider than
-        # fe_pair_usability_prescan_max_pairs the old insertion-order scan could silently miss the actual
+        # BATCHED: the pre-fix version called _usability_form_corrs once per scanned pair in a serial Python loop - measured 4.2-4.9x SLOWER at prescan-representative
+        # scale (2k-30k pairs) than collecting the pool first and dispatching ONE batched call (batch_pair_usability_corr_gpu's njit(parallel=True) backend, prange over
+        # the flattened (pair, form) index - see bench_batch_pair_usability_corr_gpu.py). Bit-identical: same per-pair two-pass reduction, same 5 pair-forms, same
+        # np.argmax first-on-tie semantics as the original loop's strict `>` comparison (numpy argmax also returns the FIRST occurrence of the max).
+        # dispatch_batch_pair_usability_corr's un-forced default is the warp-coalesced CUDA kernel when CUDA is available (measured 3.96-4.52x faster than CPU; see that
+        # module's docstring), and it honors the MLFRAME_DISABLE_GPU / CUDA_VISIBLE_DEVICES opt-out. Scan candidates in DESCENDING joint-MI order (a principled importance
+        # proxy for "how likely is this the pool's dominant pair"), not raw cached_MIs insertion order (batch-precompute chunks, then legacy-sweep entries, then any
+        # GBM/gradient-seeded additions - an accident of WHEN a pair was computed, not how relevant it is). For a pool wider than fe_pair_usability_prescan_max_pairs the
+        # old insertion-order scan could silently miss the actual
         # highest-|corr| dominant pair if it happened to be computed late, weakening the "fires only for the
-        # pool's genuinely dominant pair" specificity this function's docstring claims.
-        # sort_dict_by_value's default is ASCENDING, so the highest-MI pairs are at the END.
+        # pool's genuinely dominant pair" specificity this function's docstring claims. sort_dict_by_value's default is ASCENDING, so the highest-MI pairs are at the END.
         _scan_pks = _collect_prescan_pair_keys(
             cached_MIs, sorted_pairs, sort_dict_by_value, numeric_vars_to_consider, cached_operand, _ya_pre.shape[0], _max_prescan
         )
@@ -485,14 +469,12 @@ def _maybe_relax_prevalence_for_tail_concentrated_pool(
 
 
 def _get_col_codes_i64(data, col_idx: int, cache: "dict | None") -> np.ndarray:
-    """Contiguous int64 codes for one column of ``data``, memoized per column index when ``cache`` is
-    given. ``data[:, col_idx]`` on a row-major 2D array is never contiguous (column stride skips every
-    other column), so ``np.ascontiguousarray`` on it is a REAL copy every call, not the near-free no-op
-    it is on an already-contiguous 1-D array. A small set of bootstrap/anchor columns gets paired against
-    many different partner columns across the prevalence-gate pre-pass (found live, wellbore-50k cProfile:
-    41902 ``ascontiguousarray`` calls / 22.7s tottime here, confirmed by microbench that a column-slice
-    copy costs ~1ms vs ~0.4us for an already-contiguous array) - caching collapses the repeats onto one
-    copy per distinct column actually touched within the pre-pass."""
+    """Contiguous int64 codes for one column of ``data``, memoized per column index when ``cache`` is given. ``data[:, col_idx]`` on a row-major 2D array is never
+    contiguous (column stride skips every other column), so ``np.ascontiguousarray`` on it is a REAL copy every call, not the near-free no-op it is on an
+    already-contiguous 1-D array. A small set of bootstrap/anchor columns gets paired against many different partner columns across the prevalence-gate pre-pass
+    (found live, wellbore-50k cProfile:
+    41902 ``ascontiguousarray`` calls / 22.7s tottime here, confirmed by microbench that a column-slice copy costs ~1ms vs ~0.4us for an already-contiguous array) -
+    caching collapses the repeats onto one copy per distinct column actually touched within the pre-pass."""
     if cache is None:
         return np.ascontiguousarray(data[:, int(col_idx)], dtype=np.int64)
     cached = cache.get(col_idx)
@@ -508,36 +490,28 @@ def _resolve_pair_prevalence_gate(
     _synergy_added_idx, fe_min_pair_mi_prevalence, _synergy_prev_resolved, _prevalence_debias_auto,
     _col_codes_cache=None, single_mis=(0.0, 0.0), conditional_gate=None, relax_verdicts=None,
 ):
-    """Pure (no side effects on ``vars_usage_counter`` / ``prospective_pairs`` / the rejection ledger)
-    resolution of the prevalence + order-2 maxT gate state for ONE pair - factored out of the main loop
-    (explicit kwargs, no closure capture, matching this module's own stated design) so the usability-
-    admission pre-pass (which needs to know, for every pair, whether it will reach the usability gate) and
-    the main loop itself always agree bit-for-bit, computed once each, never twice: neither this function's
-    inputs nor its output depend on anything that changes DURING the main loop (``vars_usage_counter`` is
-    write-only from this function's perspective), so evaluating it once, ahead of time, and caching the
-    result is exactly equivalent to evaluating it inline per pair.
+    """Pure (no side effects on ``vars_usage_counter`` / ``prospective_pairs`` / the rejection ledger) resolution of the prevalence + order-2 maxT gate state for ONE
+    pair - factored out of the main loop (explicit kwargs, no closure capture, matching this module's own stated design) so the usability-admission pre-pass (which
+    needs to know, for every pair, whether it will reach the usability gate) and the main loop itself always agree bit-for-bit, computed once each, never twice:
+    neither this function's inputs nor its output depend on anything that changes DURING the main loop (``vars_usage_counter`` is write-only from this function's
+    perspective), so evaluating it once, ahead of time, and caching the result is exactly equivalent to evaluating it inline per pair.
 
     SYNERGY pairs (>=1 bootstrap-added operand) must clear a STRICTER uplift bar than selected-selected
     pairs: their operands are unselected (usually noise), and adding one as a 2nd joint dimension inflates
-    the finite-sample joint MI by ~5-15% bias, which would clear the lenient 1.05 gate and inject a spurious
-    feature (observed regressing F-MONO). Genuine synergy has joint MI far above the marginal sum, so the
-    stricter bar keeps it.
+    the finite-sample joint MI by ~5-15% bias, which would clear the lenient 1.05 gate and inject a spurious feature (observed regressing F-MONO). Genuine synergy
+    has joint MI far above the marginal sum, so the stricter bar keeps it.
 
-    ASYMMETRIC-SYNERGY RELAXATION (2026-06-24, DOMINANT-CAPTURE fix for the F2 ``mul(log(c),sin(d))``
-    half). The strict 1.5 synergy bar exists to suppress the finite-sample JOINT-MI bias inflation that lets
-    a TWO-NOISE-operand synergy pair clear the lenient 1.05 gate. But it also blocks a GENUINE asymmetric
-    synergy half: the F2 (c,d) pair has exactly ONE bootstrap operand (c), whose own MARGINAL MI is ~0
-    (E[sin(d)]~=0 zeroes MI(c;y)), yet log(c) carries real CONDITIONAL signal jointly with d. Its joint
-    ratio (~1.13) clears 1.05 but fails 1.5, so the clean c/d half is never built and C2 has nothing to
-    fuse. Relax to the REGULAR 1.05 bar ONLY for an asymmetric pair (exactly one bootstrap operand) whose
-    bootstrap operand's CONDITIONAL signal given the partner is GENUINE - a leak-safe held-out test, NOT a
-    marginal-only heuristic. A marginal-only gate cannot separate the real (c,d) half from a noise cross-mix
+    ASYMMETRIC-SYNERGY RELAXATION (2026-06-24, DOMINANT-CAPTURE fix for the F2 ``mul(log(c),sin(d))`` half). The strict 1.5 synergy bar exists to suppress the
+    finite-sample JOINT-MI bias inflation that lets a TWO-NOISE-operand synergy pair clear the lenient 1.05 gate. But it also blocks a GENUINE asymmetric synergy
+    half: the F2 (c,d) pair has exactly ONE bootstrap operand (c), whose own MARGINAL MI is ~0 (E[sin(d)]~=0 zeroes MI(c;y)), yet log(c) carries real CONDITIONAL
+    signal jointly with d. Its joint ratio (~1.13) clears 1.05 but fails 1.5, so the clean c/d half is never built and C2 has nothing to fuse. Relax to the REGULAR
+    1.05 bar ONLY for an asymmetric pair (exactly one bootstrap operand) whose bootstrap operand's CONDITIONAL signal given the partner is GENUINE - a leak-safe
+    held-out test, NOT a marginal-only heuristic. A marginal-only gate cannot separate the real (c,d) half from a noise cross-mix
     like canonical's (c,e): BOTH have a ~0-marginal bootstrap operand. The discriminator is CMI(boot; y |
     partner) vs its conditional-permutation null: genuine synergy clears the null by a wide margin (F2
     (c,d): CMI 0.020 vs floor 0.004, excess 0.018) while a noise operand sits ON the null (canonical (c,e):
-    CMI 0.004 vs floor 0.004, excess 0.003). Require the CMI to clear the null AND its excess over the null
-    mean to be at least the null FLOOR magnitude (a chance-fluctuation scale) - (c,d) excess 0.018 >= floor
-    0.004 PASSES, (c,e) excess 0.003 < floor 0.004 FAILS. Best-effort: any error leaves the strict 1.5 bar
+    CMI 0.004 vs floor 0.004, excess 0.003). Require the CMI to clear the null AND its excess over the null mean to be at least the null FLOOR magnitude (a
+    chance-fluctuation scale) - (c,d) excess 0.018 >= floor 0.004 PASSES, (c,e) excess 0.003 < floor 0.004 FAILS. Best-effort: any error leaves the strict 1.5 bar
     in place (no relaxation), so canonical is never loosened on failure."""
     _mm_pair_bias = _pair_mm_bias.get(tuple(sorted(raw_vars_pair)), 0.0)
     _pair_mi_floor_cmp = pair_mi - _mm_pair_bias
@@ -560,12 +534,10 @@ def _resolve_pair_prevalence_gate(
                 _bcodes = _get_col_codes_i64(data, _boot_idx, _col_codes_cache)
                 _pcodes = _get_col_codes_i64(data, _partner_idx, _col_codes_cache)
                 _yc = np.ascontiguousarray(classes_y, dtype=np.int64)
-                # SCORING SUBSAMPLE. This bootstrap-prevalence relaxation runs an observed
-                # CMI + a within-stratum permutation null on the FULL 1M pair codes - one of the top
-                # _conditional_perm_null callers (~2.4s at 1M). The prevalence-relax verdict is a wide-
-                # margin CMI/floor DECISION, selection-equivalent under a large strided subsample: cap the
-                # candidate, partner, and y TOGETHER (aligned rows) above MLFRAME_PAIR_NULL_MAX_ROWS
-                # (default 250k, 0=full-n) so the observed CMI + null decide on one consistent slice.
+                # SCORING SUBSAMPLE. This bootstrap-prevalence relaxation runs an observed CMI + a within-stratum permutation null on the FULL 1M pair codes - one of the top
+                # _conditional_perm_null callers (~2.4s at 1M). The prevalence-relax verdict is a wide-margin CMI/floor DECISION, selection-equivalent under a large strided
+                # subsample: cap the candidate, partner, and y TOGETHER (aligned rows) above MLFRAME_PAIR_NULL_MAX_ROWS (default 250k, 0=full-n) so the observed CMI + null decide
+                # on one consistent slice.
                 _pn_max = env_int("MLFRAME_PAIR_NULL_MAX_ROWS", 250000, minimum=0)
                 _pn_n = int(_bcodes.shape[0])
                 if _pn_max > 0 and _pn_n > _pn_max:
@@ -576,9 +548,8 @@ def _resolve_pair_prevalence_gate(
                         _yc = np.ascontiguousarray(_yc[::_pn_st])
                 # RESIDENT bootstrap-operand candidate (scored x) -> no re-upload; partner stays host z.
                 _bcand = _resident_cand(_bcodes) if _pair_resident else _bcodes
-                # kx/kz from the HOST code columns (numpy .max, no device sync): _bcand's resident
-                # codes share _bcodes' cardinality, so passing it skips the device int(dx.max()) read
-                # in _cmi_from_binned_cupy (the observed CMI's dominant per-pair scalar sync).
+                # kx/kz from the HOST code columns (numpy .max, no device sync): _bcand's resident codes share _bcodes' cardinality, so passing it skips the device int(dx.max())
+                # read in _cmi_from_binned_cupy (the observed CMI's dominant per-pair scalar sync).
                 _kx = (int(_bcodes.max()) + 1) if _bcodes.size else 1
                 _kz = (int(_pcodes.max()) + 1) if _pcodes.size else 1
                 _cmi_obs = float(_cmi_from_binned(_bcand, _yc, _pcodes, kx=_kx, kz=_kz))
@@ -590,13 +561,10 @@ def _resolve_pair_prevalence_gate(
                     _prev_thresh = fe_min_pair_mi_prevalence
             except Exception as e:  # nosec B110 - optional/best-effort path, rationale documented
                 logger.debug("permutation-null prevalence check failed, keeping the strict 1.5 bar: %s", e)
-    # ORDER-2 maxT floor (computed once above) applied IN ADDITION to the per-pair prevalence gate: the
-    # pair's JOINT MI must clear the pool's permutation-null max as well, rejecting best-of-p chance-max
-    # noise pairs the per-pair prevalence bar misses. No-op when floor==0.0. ``_pair_mi_floor_cmp`` is
-    # the MM-debiased joint MI (IRON RULE, see above).
-    # GUARDED "auto": compare the MM-DEBIASED pair MI against the same ratio bar -
-    # tightens the gate by the per-pair finite-sample bias, never loosens. Default (explicit float) uses
-    # the raw pair_mi -> byte-identical.
+    # ORDER-2 maxT floor (computed once above) applied IN ADDITION to the per-pair prevalence gate: the pair's JOINT MI must clear the pool's permutation-null max as
+    # well, rejecting best-of-p chance-max noise pairs the per-pair prevalence bar misses. No-op when floor==0.0. ``_pair_mi_floor_cmp`` is the MM-debiased joint MI
+    # (IRON RULE, see above). GUARDED "auto": compare the MM-DEBIASED pair MI against the same ratio bar - tightens the gate by the per-pair finite-sample bias, never
+    # loosens. Default (explicit float) uses the raw pair_mi -> byte-identical.
     _obs_for_prevalence = _pair_mi_floor_cmp if _prevalence_debias_auto else pair_mi
     _passes_prevalence = _obs_for_prevalence > ind_elems_mi_sum * _prev_thresh
     _passes_maxt = _pair_mi_floor_cmp >= _pair_maxt_floor

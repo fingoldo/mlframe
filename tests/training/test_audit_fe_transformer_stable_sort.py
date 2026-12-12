@@ -1,12 +1,8 @@
-"""Wave 62 (2026-05-20): close the deferred FE-transformer top-K row pickers
-from wave 58.
+"""Wave 62 (2026-05-20): close the deferred FE-transformer top-K row pickers from wave 58.
 
-In wave 58 I documented 9 FE-transformer top-K row-picker sites as "known-
-pattern follow-up" and left them. Per user pushback (no deferred items,
-"половину под ковер" is exactly the anti-pattern called out in
-feedback_no_padding_parametric_pins + the standing "не deferred" directive),
-closing them now with the same uniform pattern: np.lexsort with row-index
-secondary key for tie-determinism.
+In wave 58 I documented 9 FE-transformer top-K row-picker sites as "known-pattern follow-up" and left them. Per user pushback (no deferred items, "половину под
+ковер" is exactly the anti-pattern called out in feedback_no_padding_parametric_pins + the standing "не deferred" directive), closing them now with the same
+uniform pattern: np.lexsort with row-index secondary key for tie-determinism.
 
 9 sites fixed:
 
@@ -18,11 +14,9 @@ secondary key for tie-determinism.
   6. feature_engineering/transformer/multi_baseline_hard_row.py:97 (within-subset top-K)
   7. feature_engineering/transformer/class_balanced_hard_row.py:82 (within-subset top-K)
   8. feature_engineering/transformer/multi_temp_cbhr.py:69 (within-subset top-K)
-  9. feature_engineering/transformer/hard_row_attention.py:120,125 (hardest rows
-     -- replaces argpartition impl-defined tie-break with deterministic lexsort)
+  9. feature_engineering/transformer/hard_row_attention.py:120,125 (hardest rows -- replaces argpartition impl-defined tie-break with deterministic lexsort)
 
-Combined with waves 57+58, the stable-sort tie audit class is now FULLY closed
-across mlframe's entire surface (production + FE transformers).
+Combined with waves 57+58, the stable-sort tie audit class is now FULLY closed across mlframe's entire surface (production + FE transformers).
 """
 
 from __future__ import annotations
@@ -162,20 +156,17 @@ def test_multi_threshold_ordinal_uses_lexsort(monkeypatch) -> None:
 def _assert_topk_within_subset_breaks_ties_by_index(topk_within_subset) -> None:
     """Behavioral check for the ``*_hard_row``/``*_cbhr`` top-K-within-subset picker's tie-break
     contract: when several rows in the subset share the exact same value, the picker must be a
-    STABLE selection over the subset's original (ascending index) order, not an arbitrary/impl-
-    defined one (e.g. a plain ``argpartition``/``argsort`` without a secondary key would be free to
-    return any of the tied rows in any order, which would silently make FE features non-reproducible
-    across otherwise-identical runs)."""
-    # 6 candidate rows, all tied at the same value: correct top-3 by "stable ascending index"
-    # tie-break is exactly rows [0, 1, 2], in that order.
+    STABLE selection over the subset's original (ascending index) order, not an arbitrary/impl-defined one (e.g. a plain ``argpartition``/``argsort`` without a
+    secondary key would be free to return any of the tied rows in any order, which would silently make FE features non-reproducible across otherwise-identical
+    runs)."""
+    # 6 candidate rows, all tied at the same value: correct top-3 by "stable ascending index" tie-break is exactly rows [0, 1, 2], in that order.
     values = np.array([5.0, 5.0, 5.0, 5.0, 5.0, 5.0])
     subset_idx = np.arange(6)
     top3 = topk_within_subset(values, subset_idx, 3)
     assert list(top3) == [0, 1, 2]
 
-    # Mixed ties: rows {1, 3} tie for the top value, {0, 2} tie for a lower value, row 4 is
-    # strictly lowest. Requesting top-3 must resolve the top-value tie by ascending index (1
-    # before 3) before spilling into the next-highest tied group (0 before 2).
+    # Mixed ties: rows {1, 3} tie for the top value, {0, 2} tie for a lower value, row 4 is strictly lowest. Requesting top-3 must resolve the top-value tie by
+    # ascending index (1 before 3) before spilling into the next-highest tied group (0 before 2).
     values2 = np.array([2.0, 9.0, 2.0, 9.0, 1.0])
     subset_idx2 = np.arange(5)
     top3_mixed = topk_within_subset(values2, subset_idx2, 3)
@@ -193,27 +184,24 @@ def _assert_topk_within_subset_breaks_ties_by_index(topk_within_subset) -> None:
 
 
 def test_multi_baseline_hard_row_uses_lexsort() -> None:
-    """multi_baseline_hard_row's top-K-within-subset picker breaks value ties deterministically by
-    ascending original index (the property the retired getsource/lexsort-string check was a proxy
-    for)."""
+    """multi_baseline_hard_row's top-K-within-subset picker breaks value ties deterministically by ascending original index (the property the retired
+    getsource/lexsort-string check was a proxy for)."""
     from mlframe.feature_engineering.transformer.multi_baseline_hard_row import topk_within_subset
 
     _assert_topk_within_subset_breaks_ties_by_index(topk_within_subset)
 
 
 def test_class_balanced_hard_row_uses_lexsort() -> None:
-    """class_balanced_hard_row's top-K-within-subset picker breaks value ties deterministically by
-    ascending original index (the property the retired getsource/lexsort-string check was a proxy
-    for)."""
+    """class_balanced_hard_row's top-K-within-subset picker breaks value ties deterministically by ascending original index (the property the retired
+    getsource/lexsort-string check was a proxy for)."""
     from mlframe.feature_engineering.transformer.class_balanced_hard_row import topk_within_subset
 
     _assert_topk_within_subset_breaks_ties_by_index(topk_within_subset)
 
 
 def test_multi_temp_cbhr_uses_lexsort() -> None:
-    """multi_temp_cbhr's top-K-within-subset picker breaks value ties deterministically by
-    ascending original index (the property the retired getsource/lexsort-string check was a proxy
-    for)."""
+    """multi_temp_cbhr's top-K-within-subset picker breaks value ties deterministically by ascending original index (the property the retired getsource/lexsort-string
+    check was a proxy for)."""
     from mlframe.feature_engineering.transformer.multi_temp_cbhr import topk_within_subset
 
     _assert_topk_within_subset_breaks_ties_by_index(topk_within_subset)

@@ -1,9 +1,7 @@
-"""Regression tests for P0-3 (see audit/mlframe_audit_2026_07/calibration.md): the calib==test
-leakage guard in train_postcalibrators only caught EXACT array equality (same shape, same values, same
-order). It missed the SAME rows reshuffled (different order), a subset/superset of the same rows
-(different shape), and probability-row reuse when the target vector itself was independently
-reshuffled/relabelled. Fixed by adding a sorted-multiset (reorder) check, a row-index overlap check,
-and a probability-value overlap check (via the new ``_values_overlap_fraction`` helper).
+"""Regression tests for P0-3 (see audit/mlframe_audit_2026_07/calibration.md): the calib==test leakage guard in train_postcalibrators only caught EXACT array
+equality (same shape, same values, same order). It missed the SAME rows reshuffled (different order), a subset/superset of the same rows (different shape), and
+probability-row reuse when the target vector itself was independently reshuffled/relabelled. Fixed by adding a sorted-multiset (reorder) check, a row-index
+overlap check, and a probability-value overlap check (via the new ``_values_overlap_fraction`` helper).
 """
 
 from __future__ import annotations
@@ -23,9 +21,8 @@ def _synth(seed: int = 0, n: int = 300):
 
 
 def test_train_postcalibrators_raises_on_reordered_calib_target_reusing_test_rows():
-    """A calib_target that is model.test_target SHUFFLED (same values, different order) must be
-    caught -- pre-fix, np.array_equal returned False on the reordered array and the guard silently
-    passed."""
+    """A calib_target that is model.test_target SHUFFLED (same values, different order) must be caught -- pre-fix, np.array_equal returned False on the reordered array
+    and the guard silently passed."""
     from mlframe.calibration.post import train_postcalibrators, named_calibrator
     from unittest.mock import patch
     from sklearn.isotonic import IsotonicRegression
@@ -63,9 +60,8 @@ def test_train_postcalibrators_raises_on_reordered_calib_target_reusing_test_row
 
 
 def test_train_postcalibrators_raises_on_index_subset_overlap_with_test_target():
-    """calib_target sharing most of its row INDEX with model.test_target (e.g. a subset reuse via a
-    different-but-overlapping train_test_split) must be caught even though the shapes differ and
-    array_equal never applies."""
+    """calib_target sharing most of its row INDEX with model.test_target (e.g. a subset reuse via a different-but-overlapping train_test_split) must be caught even
+    though the shapes differ and array_equal never applies."""
     from mlframe.calibration.post import train_postcalibrators, named_calibrator
     from unittest.mock import patch
     from sklearn.isotonic import IsotonicRegression
@@ -102,9 +98,8 @@ def test_train_postcalibrators_raises_on_index_subset_overlap_with_test_target()
 
 
 def test_train_postcalibrators_raises_on_probs_overlap_with_reshuffled_target():
-    """calib_probs_per_model reusing model.test_probs rows must be caught even when the target vector
-    itself was independently reshuffled/relabelled -- the pre-fix guard never cross-checked probs at
-    all, only the target vector."""
+    """calib_probs_per_model reusing model.test_probs rows must be caught even when the target vector itself was independently reshuffled/relabelled -- the pre-fix
+    guard never cross-checked probs at all, only the target vector."""
     from mlframe.calibration.post import train_postcalibrators, named_calibrator
     from unittest.mock import patch
     from sklearn.isotonic import IsotonicRegression
@@ -112,10 +107,9 @@ def test_train_postcalibrators_raises_on_probs_overlap_with_reshuffled_target():
     n = 300
     probs, _target = _synth(n=n)
     rng = np.random.default_rng(2)
-    # calib_target is an INDEPENDENT relabelling (not derived from test's target at all), so a
-    # target-only guard sees no relationship whatsoever; only the probs betray the reuse. Give
-    # model.test_target one extra row so its shape never matches calib_target's -- this isolates the
-    # probs-overlap detector from the (already separately tested) exact/reorder target-value checks.
+    # calib_target is an INDEPENDENT relabelling (not derived from test's target at all), so a target-only guard sees no relationship whatsoever; only the probs
+    # betray the reuse. Give model.test_target one extra row so its shape never matches calib_target's -- this isolates the probs-overlap detector from the (already
+    # separately tested) exact/reorder target-value checks.
     independent_target = rng.integers(0, 2, size=n)
     _outer_test_target = np.concatenate([independent_target, [0]])
 

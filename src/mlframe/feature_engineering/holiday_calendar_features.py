@@ -1,18 +1,15 @@
 """``holiday_calendar_features``: country-aware holiday/eve flags and days-to-nearest-holiday features.
 
 Source: av_top3_mini_datahack_timeseries2016.md -- Christmas Eve sales ~70x median attributed to "Christmas
-Sales"/"Year end sales adjustment"; av_top3_xtreme_mlhack_datafest2017.md -- Mark Landry incorporated "Spanish
-holiday binary flags (national, local, observance)" plus a "percentile-based days-since-last-holiday metric."
-A demand/traffic spike around a specific KNOWN calendar date (a holiday, or the day before it) is easy for a
-model to miss entirely from generic day-of-week/month features -- an explicit is-holiday/is-eve flag plus
-days-to-nearest-holiday lets the model localize the effect directly, rather than approximating it through
-many higher-order date-part interactions.
+Sales"/"Year end sales adjustment"; av_top3_xtreme_mlhack_datafest2017.md -- Mark Landry incorporated "Spanish holiday binary flags (national, local,
+observance)" plus a "percentile-based days-since-last-holiday metric." A demand/traffic spike around a specific KNOWN calendar date (a holiday, or the day
+before it) is easy for a model to miss entirely from generic day-of-week/month features -- an explicit is-holiday/is-eve flag plus days-to-nearest-holiday lets
+the model localize the effect directly, rather than approximating it through many higher-order date-part interactions.
 
-Uses the ``holidays`` package (optional dependency, ``pip install mlframe[feature_engineering]``) for the
-actual per-country calendar; distinct from :func:`mlframe.feature_engineering.event_proximity_decay.event_proximity_decay_features`,
-which takes an arbitrary caller-supplied event-date list and produces a continuous distance-decayed "force"
-feature -- this module is specifically holiday-calendar-sourced and produces discrete is-holiday/is-eve flags
-plus raw days-to-nearest-holiday (the source's own explicit feature shapes), not a decay curve.
+Uses the ``holidays`` package (optional dependency, ``pip install mlframe[feature_engineering]``) for the actual per-country calendar; distinct from
+:func:`mlframe.feature_engineering.event_proximity_decay.event_proximity_decay_features`, which takes an arbitrary caller-supplied event-date list and produces
+a continuous distance-decayed "force" feature -- this module is specifically holiday-calendar-sourced and produces discrete is-holiday/is-eve flags plus raw
+days-to-nearest-holiday (the source's own explicit feature shapes), not a decay curve.
 """
 from __future__ import annotations
 
@@ -27,10 +24,9 @@ import pandas as pd
 def _cached_holiday_dates(country: str, years: Tuple[int, ...]) -> np.ndarray:
     """Build (and cache) a country's holiday-date array for a given year range.
 
-    Rebuilding the ``holidays`` calendar (a real parsing/rule-evaluation pass per country/year) is the
-    dominant cost of ``holiday_calendar_features`` when called repeatedly with the same country/year range
-    (e.g. once per CV fold or per feature-engineering chunk in a pipeline) -- measured as ~55% of total
-    cProfile time on a repeated-call benchmark. Caching keyed on the (small, hashable) inputs avoids it.
+    Rebuilding the ``holidays`` calendar (a real parsing/rule-evaluation pass per country/year) is the dominant cost of ``holiday_calendar_features`` when called
+    repeatedly with the same country/year range (e.g. once per CV fold or per feature-engineering chunk in a pipeline) -- measured as ~55% of total cProfile time on
+    a repeated-call benchmark. Caching keyed on the (small, hashable) inputs avoids it.
     """
     import holidays as holidays_pkg  # optional dependency; imported lazily so the base package has no hard dep.
 
@@ -42,10 +38,9 @@ def _cached_holiday_dates(country: str, years: Tuple[int, ...]) -> np.ndarray:
 def _cached_holiday_dates_and_names(country: str, years: Tuple[int, ...]) -> Tuple[np.ndarray, Tuple[str, ...]]:
     """Same coverage as :func:`_cached_holiday_dates` plus each date's holiday NAME, sorted in lockstep.
 
-    A separate cache (rather than deriving names from the plain-dates cache) because ``country_holidays()``
-    dict values are the whole point here -- a date can carry multiple stacked names (e.g. a national holiday
-    that coincides with a local observance); those are joined with ``" / "`` so each date keeps exactly one
-    name string aligned 1:1 with its slot in the sorted date array.
+    A separate cache (rather than deriving names from the plain-dates cache) because ``country_holidays()`` dict values are the whole point here -- a date can carry
+    multiple stacked names (e.g. a national holiday that coincides with a local observance); those are joined with ``" / "`` so each date keeps exactly one name
+    string aligned 1:1 with its slot in the sorted date array.
     """
     import holidays as holidays_pkg  # optional dependency; imported lazily so the base package has no hard dep.
 
@@ -70,9 +65,8 @@ def _single_country_arrays(
 ) -> Dict[str, np.ndarray]:
     """Core per-country computation shared by the single- and multi-country entry points.
 
-    Factored out so :func:`holiday_calendar_features`'s opt-in ``countries`` blend mode can compute each
-    region's flags with the exact same logic as the single-``country`` path (bit-identical per-region
-    output), rather than a parallel reimplementation that could silently drift.
+    Factored out so :func:`holiday_calendar_features`'s opt-in ``countries`` blend mode can compute each region's flags with the exact same logic as the
+    single-``country`` path (bit-identical per-region output), rather than a parallel reimplementation that could silently drift.
     """
     if include_nearest_name:
         holiday_dates, holiday_names = _cached_holiday_dates_and_names(country, tuple(years))
@@ -84,9 +78,8 @@ def _single_country_arrays(
     eve_dates = holiday_dates - np.timedelta64(1, "D")
     is_eve = np.isin(dates_np, eve_dates)
 
-    # searchsorted gives the insertion point -> nearest holiday on/after and on/before each date. Using
-    # side="left" for "after" and side="right"-1 for "before" makes both inclusive of the date ITSELF when
-    # it is a holiday, so days_since == days_until == 0 on the holiday (symmetric, not just days_until).
+    # searchsorted gives the insertion point -> nearest holiday on/after and on/before each date. Using side="left" for "after" and side="right"-1 for "before" makes
+    # both inclusive of the date ITSELF when it is a holiday, so days_since == days_until == 0 on the holiday (symmetric, not just days_until).
     idx_after = np.searchsorted(holiday_dates, dates_np, side="left")
     idx_before = np.searchsorted(holiday_dates, dates_np, side="right") - 1
 
@@ -152,26 +145,21 @@ def holiday_calendar_features(
     column_prefix
         Output column-name prefix.
     include_nearest_name
-        When ``True``, add ``{prefix}_nearest_holiday_name`` -- unlike the blanket ``is_holiday`` flag (one
-        average effect size across every holiday), this lets a downstream target-encoder learn a PER-HOLIDAY
-        magnitude (e.g. Christmas vs a minor observance) since the ``holidays`` package's own dict values
-        already carry each holiday's name and were otherwise discarded.
+        When ``True``, add ``{prefix}_nearest_holiday_name`` -- unlike the blanket ``is_holiday`` flag (one average effect size across every holiday), this lets a
+        downstream target-encoder learn a PER-HOLIDAY magnitude (e.g. Christmas vs a minor observance) since the ``holidays`` package's own dict values already carry
+        each holiday's name and were otherwise discarded.
     none_sentinel
         Category emitted for rows outside ``name_window_days`` of any holiday.
     name_window_days
         Rows with the nearest holiday further than this many days away (in either direction) get
         ``none_sentinel`` instead of a name; ``None`` means always name the nearest holiday, however far.
     countries
-        Opt-in multi-region blend mode, ``None`` by default (single fixed ``country``, output unchanged).
-        When given a list of ISO country codes (e.g. a multinational entity's operating subsidiaries), emits
-        PER-COUNTRY ``{prefix}_{code}_is_holiday`` / ``{prefix}_{code}_is_eve`` flags plus combined
-        ``{prefix}_any_is_holiday`` / ``{prefix}_any_is_eve`` (OR across all listed countries) and
-        ``{prefix}_any_days_since`` / ``{prefix}_any_days_until`` (nearest holiday in ANY listed region).
-        A single fixed ``country`` misses a spike driven by a subsidiary region's local holiday that isn't
-        also a holiday in the entity's primary country -- the combined flag catches it without the caller
-        having to enumerate every region's columns downstream. ``include_nearest_name``/``none_sentinel``/
-        ``name_window_days`` are ignored in this mode (per-region holiday names would need per-region
-        cross-locale handling, already covered separately by
+        Opt-in multi-region blend mode, ``None`` by default (single fixed ``country``, output unchanged). When given a list of ISO country codes (e.g. a multinational
+        entity's operating subsidiaries), emits PER-COUNTRY ``{prefix}_{code}_is_holiday`` / ``{prefix}_{code}_is_eve`` flags plus combined ``{prefix}_any_is_holiday``
+        / ``{prefix}_any_is_eve`` (OR across all listed countries) and ``{prefix}_any_days_since`` / ``{prefix}_any_days_until`` (nearest holiday in ANY listed region).
+        A single fixed ``country`` misses a spike driven by a subsidiary region's local holiday that isn't also a holiday in the entity's primary country -- the
+        combined flag catches it without the caller having to enumerate every region's columns downstream. ``include_nearest_name``/``none_sentinel``/
+        ``name_window_days`` are ignored in this mode (per-region holiday names would need per-region cross-locale handling, already covered separately by
         :func:`mlframe.feature_engineering.holiday_locale_target_encoding.holiday_name_target_encode_cross_locale`).
 
     Returns
@@ -190,10 +178,9 @@ def holiday_calendar_features(
         dates_dt = dates_dt.dt.tz_localize(None)
     if years is None:
         years = range(int(dates_dt.dt.year.min()) - 1, int(dates_dt.dt.year.max()) + 2)
-    # Normalize to midnight before any holiday-array comparison: holiday_dates (built from the
-    # `holidays` package's date objects) are always midnight-normalized, so an un-normalized
-    # timestamped input (e.g. a timestamp at 14:30 on Christmas Day) would silently never match via np.isin --
-    # is_holiday/is_eve always False with no error.
+    # Normalize to midnight before any holiday-array comparison: holiday_dates (built from the `holidays` package's date objects) are always midnight-normalized, so
+    # an un-normalized timestamped input (e.g. a timestamp at 14:30 on Christmas Day) would silently never match via np.isin -- is_holiday/is_eve always False with no
+    # error.
     dates_np = dates_dt.dt.normalize().to_numpy()
 
     if countries is not None:

@@ -1,13 +1,10 @@
 """Per-fold-majority acceptance criterion for greedy feature elimination/addition decisions.
 
-A greedy feature-selection step (RFECV's drop-worst-feature, or any forward/backward elimination loop) that
-accepts a change purely on AGGREGATE (mean) CV delta can be fooled by a feature that happens to help one
-lucky fold a lot while hurting the rest - the mean looks positive, but the decision doesn't generalize. A
-Home-Credit-3rd-place refinement: only accept a change if it improves the score in a MAJORITY of individual
-folds, not just on average. This module provides that acceptance criterion (plus optional multi-seed
-averaging per fold to fight decision noise, per a Porto-Seguro-3rd-place companion trick) as a standalone,
-reusable primitive - usable inside any greedy elimination loop, including as a custom acceptance callback
-for mlframe's existing RFECV.
+A greedy feature-selection step (RFECV's drop-worst-feature, or any forward/backward elimination loop) that accepts a change purely on AGGREGATE (mean) CV delta
+can be fooled by a feature that happens to help one lucky fold a lot while hurting the rest - the mean looks positive, but the decision doesn't generalize. A
+Home-Credit-3rd-place refinement: only accept a change if it improves the score in a MAJORITY of individual folds, not just on average. This module provides
+that acceptance criterion (plus optional multi-seed averaging per fold to fight decision noise, per a Porto-Seguro-3rd-place companion trick) as a standalone,
+reusable primitive - usable inside any greedy elimination loop, including as a custom acceptance callback for mlframe's existing RFECV.
 """
 from __future__ import annotations
 
@@ -20,10 +17,9 @@ from scipy import stats as _scipy_stats
 def _wilson_lower_bound(fraction_improved: float, n_folds: int, confidence: float) -> float:
     """Wilson score interval lower bound on a binomial proportion.
 
-    Unlike the raw ``fraction_folds_improved``, this discounts the estimate by sample size - the same 3/5
-    fraction is treated as much less trustworthy than 5/5, and both are treated as less trustworthy than the
-    identical fraction observed over more folds. Used as a continuous "agreement score" so callers can pick
-    their own strictness instead of only getting the hard-coded ``min_fraction`` majority-vote verdict.
+    Unlike the raw ``fraction_folds_improved``, this discounts the estimate by sample size - the same 3/5 fraction is treated as much less trustworthy than 5/5, and
+    both are treated as less trustworthy than the identical fraction observed over more folds. Used as a continuous "agreement score" so callers can pick their own
+    strictness instead of only getting the hard-coded ``min_fraction`` majority-vote verdict.
     """
     z = float(_scipy_stats.norm.ppf(1.0 - (1.0 - confidence) / 2.0))
     n = float(n_folds)
@@ -53,13 +49,11 @@ def per_fold_majority_accept(
         The candidate is accepted when the fraction of folds it improves reaches this threshold (default
         ``0.6`` - a genuine majority with margin, not a bare 50%+1 tie).
     compute_agreement_score
-        Opt-in. When ``True``, also returns a continuous ``agreement_score`` (Wilson score interval lower
-        bound on ``fraction_folds_improved``) so callers can tune their own strictness threshold instead of
-        only consuming the binary ``accept`` verdict. Default-``False`` behavior (and the returned dict's
-        keys/values under default args) is unchanged.
+        Opt-in. When ``True``, also returns a continuous ``agreement_score`` (Wilson score interval lower bound on ``fraction_folds_improved``) so callers can tune
+        their own strictness threshold instead of only consuming the binary ``accept`` verdict. Default-``False`` behavior (and the returned dict's keys/values under
+        default args) is unchanged.
     agreement_confidence
-        Confidence level for the Wilson interval used by ``agreement_score`` (only used when
-        ``compute_agreement_score`` is ``True``).
+        Confidence level for the Wilson interval used by ``agreement_score`` (only used when ``compute_agreement_score`` is ``True``).
 
     Returns
     -------
@@ -103,8 +97,7 @@ def seed_averaged_fold_scores(
     Parameters
     ----------
     score_fn
-        ``score_fn(seed) -> (n_folds,) per-fold scores`` for one seeded run (e.g. re-splitting/re-fitting
-        with that seed).
+        ``score_fn(seed) -> (n_folds,) per-fold scores`` for one seeded run (e.g. re-splitting/re-fitting with that seed).
     n_repeats
         Number of independent seeds to average over.
     base_seed

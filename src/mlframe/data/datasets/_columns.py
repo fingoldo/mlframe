@@ -2,17 +2,14 @@
 
 Three decisions here are load bearing and none of them is cosmetic.
 
-**Standardisation is on by default.** In an additively generated structural model the marginal variance
-grows with depth in the topological order, so sorting columns by raw variance partially recovers the causal
-order (Reisach, Seiler & Drton, NeurIPS 2021). A benchmark built on such data rewards a "sort by variance"
-control arm that never looks at the target, and the reward is an artefact of the generator rather than a
-property of feature selection. Every column is therefore scaled to unit variance and the original scale is
-RECORDED rather than discarded, so a scenario that wants to study varsortability still can.
+**Standardisation is on by default.** In an additively generated structural model the marginal variance grows with depth in the topological order, so sorting
+columns by raw variance partially recovers the causal order (Reisach, Seiler & Drton, NeurIPS 2021). A benchmark built on such data rewards a "sort by variance"
+control arm that never looks at the target, and the reward is an artefact of the generator rather than a property of feature selection. Every column is
+therefore scaled to unit variance and the original scale is RECORDED rather than discarded, so a scenario that wants to study varsortability still can.
 
-**Outliers are injected before the link, never after.** Contaminating a feature leaves the conditional law
-of the target given the features untouched, so ``true_prob`` needs no update and the Bayes ceiling stays
-exact. Contaminating the score after the link would change that law with no update available, which is the
-one thing the generator refuses to do.
+**Outliers are injected before the link, never after.** Contaminating a feature leaves the conditional law of the target given the features untouched, so
+``true_prob`` needs no update and the Bayes ceiling stays exact. Contaminating the score after the link would change that law with no update available, which is
+the one thing the generator refuses to do.
 
 **Categorical columns are ``pl.Enum`` with explicit levels, never ``pl.Categorical``.** polars re-derives a
 ``Categorical`` dictionary per slice, so a train/test split of one generated frame yields two frames whose
@@ -41,9 +38,8 @@ __all__ = [
     "draw_features",
 ]
 
-# Families a scenario may ask for. Heavy tails, skew, point masses and discreteness are all represented,
-# because each breaks a different selector: equal-mass binning degenerates on point masses, correlation
-# ranks collapse under heavy tails, and impurity importances inflate with cardinality.
+# Families a scenario may ask for. Heavy tails, skew, point masses and discreteness are all represented, because each breaks a different selector: equal-mass
+# binning degenerates on point masses, correlation ranks collapse under heavy tails, and impurity importances inflate with cardinality.
 SUPPORTED_FAMILIES: Tuple[str, ...] = (
     "normal",
     "lognormal",
@@ -77,9 +73,8 @@ def _param(params: Dict[str, float], name: str, default: float) -> float:
 def _draw_structured_family(family: str, params: Dict[str, float], size: int, rng: np.random.Generator) -> "np.ndarray | None":
     """The serial and index families of :func:`draw_family` (``ar1``, ``random_walk``, ``id``, ``categorical``); ``None`` for any other name."""
     if family == "ar1":
-        # A stationary AR(1) run through the row index: the rows are a time series, so this family is the only
-        # place a bed can carry serial dependence. The first state is drawn from the stationary law, so there is no
-        # burn-in transient to bias the early rows.
+        # A stationary AR(1) run through the row index: the rows are a time series, so this family is the only place a bed can carry serial dependence. The first state is
+        # drawn from the stationary law, so there is no burn-in transient to bias the early rows.
         from scipy.signal import lfilter
 
         rho = _param(params, "rho", 0.9)
@@ -156,9 +151,8 @@ def draw_family(family: str, params: Dict[str, float], size: int, rng: np.random
 def inject_outliers(values: np.ndarray, fraction: float, rng: np.random.Generator, magnitude: float = 8.0) -> np.ndarray:
     """Replace a fraction of the rows with far-out values, returning a new array.
 
-    Applied to a FEATURE before the link, so the conditional law of the target given the features is
-    unchanged and the Bayes ceiling needs no update. Injecting into the score after the link is forbidden
-    elsewhere in the generator for exactly the opposite reason.
+    Applied to a FEATURE before the link, so the conditional law of the target given the features is unchanged and the Bayes ceiling needs no update. Injecting into
+    the score after the link is forbidden elsewhere in the generator for exactly the opposite reason.
 
     Args:
         values: The clean column.
@@ -174,8 +168,7 @@ def inject_outliers(values: np.ndarray, fraction: float, rng: np.random.Generato
     n = values.size
     count = max(1, round(fraction * n))
     idx = rng.choice(n, size=min(count, n), replace=False)
-    # Median absolute deviation rather than the standard deviation: the scale must not be set by the
-    # contamination it is being used to size.
+    # Median absolute deviation rather than the standard deviation: the scale must not be set by the contamination it is being used to size.
     mad = float(np.median(np.abs(values - np.median(values))))
     scale = mad * 1.4826 if mad > 0 else float(np.std(values)) or 1.0
     out: np.ndarray = values.copy()
@@ -186,10 +179,9 @@ def inject_outliers(values: np.ndarray, fraction: float, rng: np.random.Generato
 def quantize(values: np.ndarray, levels: int) -> np.ndarray:
     """Round values onto ``levels`` equally spaced points spanning the observed range.
 
-    Equal WIDTH rather than equal mass: a sensor's resolution is a property of the instrument, not of the
-    distribution it happens to measure, so the level grid must not move when the data is skewed. That is
-    also what makes the corruption bite -- on a heavy-tailed column an equal-width grid puts nearly every
-    row into a handful of central levels, which is exactly what a real low-resolution instrument does.
+    Equal WIDTH rather than equal mass: a sensor's resolution is a property of the instrument, not of the distribution it happens to measure, so the level grid must
+    not move when the data is skewed. That is also what makes the corruption bite -- on a heavy-tailed column an equal-width grid puts nearly every row into a
+    handful of central levels, which is exactly what a real low-resolution instrument does.
 
     Args:
         values: The column.
@@ -211,8 +203,7 @@ def quantize(values: np.ndarray, levels: int) -> np.ndarray:
 def standardize(values: np.ndarray) -> Tuple[np.ndarray, float]:
     """Centre and scale a column to unit variance, returning the scaled column and its original scale.
 
-    The scale is returned rather than dropped so a scenario studying varsortability can put it back, and so
-    the truth record can state what was removed.
+    The scale is returned rather than dropped so a scenario studying varsortability can put it back, and so the truth record can state what was removed.
     """
     sd = float(np.std(values))
     if sd <= 0.0:
@@ -226,9 +217,8 @@ def standardize(values: np.ndarray) -> Tuple[np.ndarray, float]:
 def draw_feature(feature: FeatureSpec, n: int, root_seed: int, spec_name: str, knob_rng: Optional[np.random.Generator] = None) -> Tuple[np.ndarray, float]:
     """Draw one column end to end: family, outliers, standardisation.
 
-    The stream is addressed by NAME (``spec_name``/``feature.name``), never by position, so inserting a
-    column into the middle of a spec leaves every other column bit-identical. Positional spawning would
-    shift all downstream streams and silently change data that the scenario did not touch.
+    The stream is addressed by NAME (``spec_name``/``feature.name``), never by position, so inserting a column into the middle of a spec leaves every other column
+    bit-identical. Positional spawning would shift all downstream streams and silently change data that the scenario did not touch.
 
     Args:
         feature: The column's declaration.
@@ -247,9 +237,8 @@ def draw_feature(feature: FeatureSpec, n: int, root_seed: int, spec_name: str, k
 
     values = draw_family(feature.family, dict(feature.params), n, rng)
     values = inject_outliers(values, float(fraction), rng)
-    # After the outliers on purpose: quantising first would place the level grid on the clean range and an
-    # outlier would then land in a level of its own, which is the opposite of what quantisation does to
-    # real data -- there, the extreme value is rounded into the same coarse bucket as its neighbours.
+    # After the outliers on purpose: quantising first would place the level grid on the clean range and an outlier would then land in a level of its own, which is the
+    # opposite of what quantisation does to real data -- there, the extreme value is rounded into the same coarse bucket as its neighbours.
     if feature.quantize_levels is not None:
         values = quantize(values, int(feature.quantize_levels))
     if feature.dtype == "category" or not feature.standardize:

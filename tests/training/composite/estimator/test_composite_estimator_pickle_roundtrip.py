@@ -1,14 +1,9 @@
 """Pickle round-trip bit-identity gate for :class:`CompositeTargetEstimator`.
 
-A fitted estimator that is pickled + unpickled must predict BIT-IDENTICALLY
-pre/post pickle, and its ``fitted_params_`` (the reproducible-inversion dict)
-must survive the round trip unchanged. The risk this gate pins: any
-runtime-cache exclusion from ``__getstate__`` (added for the 100+GB no-copy
-contract -- a ``__getstate__`` must drop the pinned ``_df_ref`` / live buffers,
-never a fitted param) silently dropping a param that ``predict`` / ``inverse``
-needs. A dropped ``alpha`` / ``p`` / per-group coefficient would not crash --
-it would silently change predictions, which only a bit-identity assertion
-catches.
+A fitted estimator that is pickled + unpickled must predict BIT-IDENTICALLY pre/post pickle, and its ``fitted_params_`` (the reproducible-inversion dict) must
+survive the round trip unchanged. The risk this gate pins: any runtime-cache exclusion from ``__getstate__`` (added for the 100+GB no-copy contract -- a
+``__getstate__`` must drop the pinned ``_df_ref`` / live buffers, never a fitted param) silently dropping a param that ``predict`` / ``inverse`` needs. A
+dropped ``alpha`` / ``p`` / per-group coefficient would not crash -- it would silently change predictions, which only a bit-identity assertion catches.
 
 Covered transforms span the structurally-distinct inverse families:
 
@@ -16,8 +11,7 @@ Covered transforms span the structurally-distinct inverse families:
 * ``ratio`` -- multiplicative inverse, domain-sensitive base.
 * ``ewma_residual`` -- left-recurrent, carries a ``tail_anchor`` / ``anchor``.
 * ``signed_power_y`` -- base-free unary, fitted exponent ``p``.
-* ``linear_residual_grouped`` -- per-group coefficient table (a dict-valued
-  fitted param, the easiest one to lose to a careless ``__getstate__``).
+* ``linear_residual_grouped`` -- per-group coefficient table (a dict-valued fitted param, the easiest one to lose to a careless ``__getstate__``).
 """
 
 from __future__ import annotations
@@ -126,9 +120,8 @@ def _params_equal(a: dict, b: dict) -> bool:
 
 @pytest.mark.parametrize("transform", _TRANSFORMS)
 def test_predict_bit_identical_after_pickle(transform: str) -> None:
-    """``predict`` is byte-for-byte identical before and after a pickle
-    round trip. Any runtime-cache exclusion that drops a needed fitted param
-    would shift at least one prediction and fail ``assert_array_equal``."""
+    """``predict`` is byte-for-byte identical before and after a pickle round trip. Any runtime-cache exclusion that drops a needed fitted param would shift at least
+    one prediction and fail ``assert_array_equal``."""
     est, X = _fit(transform)
     pred_before = est.predict(X)
 
@@ -141,8 +134,7 @@ def test_predict_bit_identical_after_pickle(transform: str) -> None:
         pred_after,
         err_msg=f"predict not bit-identical after pickle for {transform}",
     )
-    # Also confirm a second predict on the restored estimator is itself stable
-    # (no lazily-rebuilt runtime cache introduces drift on the first call).
+    # Also confirm a second predict on the restored estimator is itself stable (no lazily-rebuilt runtime cache introduces drift on the first call).
     np.testing.assert_array_equal(pred_after, est2.predict(X))
 
 
@@ -150,8 +142,7 @@ def test_predict_bit_identical_after_pickle(transform: str) -> None:
 def test_fitted_params_survive_pickle(transform: str) -> None:
     """``fitted_params_`` survives the round trip with identical keys + values.
     This is the direct guard on the ``__getstate__`` runtime-cache exclusion:
-    it must drop only live runtime state (pinned frame ref / streaming buffer),
-    never a param the inverse depends on."""
+    it must drop only live runtime state (pinned frame ref / streaming buffer), never a param the inverse depends on."""
     est, _ = _fit(transform)
     before = copy.deepcopy(est.fitted_params_)
 
@@ -162,10 +153,8 @@ def test_fitted_params_survive_pickle(transform: str) -> None:
 
 
 def test_grouped_coefficient_table_preserved() -> None:
-    """The grouped transform stores a per-group coefficient mapping -- the
-    nested dict-valued param most likely to be lost to a careless
-    ``__getstate__`` that only whitelists scalar params. Round-trip it and
-    assert every group key + coefficient survives, and predictions match."""
+    """The grouped transform stores a per-group coefficient mapping -- the nested dict-valued param most likely to be lost to a careless ``__getstate__`` that only
+    whitelists scalar params. Round-trip it and assert every group key + coefficient survives, and predictions match."""
     est, X = _fit("linear_residual_grouped")
     fp = est.fitted_params_
     # The grouped fit must carry a non-scalar (table-shaped) param.

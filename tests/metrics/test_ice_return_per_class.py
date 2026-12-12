@@ -1,11 +1,8 @@
 """Bit-identity regression for the per-class ICE reuse fast route.
 
-``compute_probabilistic_multiclass_error`` returns the per-class ICE vector
-(via ``return_per_class=True``) that its batched kernel already computes during
-the full (N, K) call. The probabilistic report indexes that vector in its
-per-class loop instead of recomputing each 1-D column. These tests pin that the
-indexed per-class values EQUAL the per-class recompute exactly (maxdiff 0.0),
-and that the report's stored per-class ``class_integral_error`` is unchanged.
+``compute_probabilistic_multiclass_error`` returns the per-class ICE vector (via ``return_per_class=True``) that its batched kernel already computes during the
+full (N, K) call. The probabilistic report indexes that vector in its per-class loop instead of recomputing each 1-D column. These tests pin that the indexed
+per-class values EQUAL the per-class recompute exactly (maxdiff 0.0), and that the report's stored per-class ``class_integral_error`` is unchanged.
 """
 
 from __future__ import annotations
@@ -75,10 +72,8 @@ def test_return_per_class_empty_dict_on_legacy_path():
 def test_report_per_class_integral_error_unchanged():
     """The report's stored per-class ICE is identical old-vs-new on K=8.
 
-    Old behaviour == forcing the per-class recompute by disabling the fast
-    route (custom_ice_metric that rejects return_per_class). New behaviour ==
-    the default fast route. The per-class ``class_integral_error`` in the
-    metrics dict must match exactly.
+    Old behaviour == forcing the per-class recompute by disabling the fast route (custom_ice_metric that rejects return_per_class). New behaviour == the default
+    fast route. The per-class ``class_integral_error`` in the metrics dict must match exactly.
     """
     from functools import partial
 
@@ -129,11 +124,10 @@ def test_report_per_class_integral_error_unchanged():
 def test_perf_sentinel_index_faster_than_recompute():
     """Indexing the precomputed vector beats K per-class recomputes.
 
-    Floor 1.5x (measured ~1.88x at N=200k/K=8). Guards against a future change that silently reverts the report to the
-    per-class recompute path (which would collapse the ratio to ~1x). The floor was 2x when the ICE kernel sorted
-    internally with numba's slow argsort -- hoisting the sort to numpy's C argsort (bit-identical, the AUC walk is
-    tie-invariant) made BOTH the batched and the recompute path faster, so the recompute penalty -- and thus this
-    ratio -- shrank while the batched route stayed strictly faster.
+    Floor 1.5x (measured ~1.88x at N=200k/K=8). Guards against a future change that silently reverts the report to the per-class recompute path (which would
+    collapse the ratio to ~1x). The floor was 2x when the ICE kernel sorted internally with numba's slow argsort -- hoisting the sort to numpy's C argsort
+    (bit-identical, the AUC walk is tie-invariant) made BOTH the batched and the recompute path faster, so the recompute penalty -- and thus this ratio -- shrank
+    while the batched route stayed strictly faster.
     """
     import timeit
 
@@ -154,10 +148,9 @@ def test_perf_sentinel_index_faster_than_recompute():
 
     old()
     new()  # warm numba
-    # timer=time.process_time (this process's own CPU time), not the default perf_counter
-    # (wall-clock): a before/after speed-ratio test comparing two SERIAL in-process runs must not
-    # invert when an unrelated concurrent job on the same shared CI runner preempts one run but not
-    # the other. min-of-N already absorbs brief spikes but not sustained contention through the window.
+    # timer=time.process_time (this process's own CPU time), not the default perf_counter (wall-clock): a before/after speed-ratio test comparing two SERIAL
+    # in-process runs must not invert when an unrelated concurrent job on the same shared CI runner preempts one run but not the other. min-of-N already absorbs brief
+    # spikes but not sustained contention through the window.
     to = min(timeit.repeat(old, number=2, repeat=4, timer=time.process_time)) / 2
     tn = min(timeit.repeat(new, number=2, repeat=4, timer=time.process_time)) / 2
     floor = perf_speedup_floor(1.5)

@@ -1,7 +1,6 @@
 """Compatibility survey: which libraries accept Arrow-backed pandas columns?
 
-Polars ``to_pandas(use_pyarrow_extension_array=True)`` produces Arrow-backed
-DataFrame columns (``float[pyarrow]``, ``uint32[pyarrow]``, ``string[pyarrow]``).
+Polars ``to_pandas(use_pyarrow_extension_array=True)`` produces Arrow-backed DataFrame columns (``float[pyarrow]``, ``uint32[pyarrow]``, ``string[pyarrow]``).
 Are these accepted by sklearn / XGBoost / LightGBM / CatBoost?
 
 Findings (2026-05-12, CB 1.2.10, XGB 3.0.2, LGB 4.6.0, pandas 2.2.x):
@@ -17,12 +16,10 @@ Column type                         Accepted by?   Rejected by?
 ================================== ============== ================
 
 Conclusion: No library supports Arrow-backed string columns. For numeric
-Arrow columns, XGBoost and CatBoost accept them; LightGBM does not.
-``use_pyarrow_extension_array=True`` is NOT universally safe and should
-not be used when downstream consumers include LightGBM or string columns.
+Arrow columns, XGBoost and CatBoost accept them; LightGBM does not. ``use_pyarrow_extension_array=True`` is NOT universally safe and should not be used when
+downstream consumers include LightGBM or string columns.
 
-The safest cross-library approach: ``to_pandas()`` (default, materialises
-to pandas-native dtypes) and pass ``cat_features`` explicitly.
+The safest cross-library approach: ``to_pandas()`` (default, materialises to pandas-native dtypes) and pass ``cat_features`` explicitly.
 """
 import numpy as np
 import pandas as pd
@@ -31,8 +28,7 @@ import polars as pl
 rng = np.random.default_rng(20260512)
 n = 10_000
 
-# Build a polars frame with ALL NUMERIC columns (encode strings to int codes
-# so the only difference between Arrow and default is the pandas extension type).
+# Build a polars frame with ALL NUMERIC columns (encode strings to int codes so the only difference between Arrow and default is the pandas extension type).
 df_pl = pl.DataFrame({
     **{f"num_{i}": rng.normal(size=n).astype(np.float32) for i in range(4)},
     # Ordinal-encode the categorical column: "A"→0, "B"→1, "C"→2

@@ -3,15 +3,12 @@
 Three prior fix rounds grepped for skew and kurtosis, so nine variance sites were left standing. Each of the
 three covered here turns the defect into a specific wrong ANSWER rather than a warning:
 
-  * `pre_screen` DROPS a sparse column whose cancellation-noise variance happens to land negative -- there is no
-    `max(var, 0)` clamp, so a numerical failure reads as "less variance than the cutoff". That is the exact
-    false drop the branch's own comment says it exists to prevent, reintroduced in a different regime.
-  * `_member_consensus_correlations` reports a near-saturated ensemble member -- the most redundant member
-    possible -- as having a correlation of exactly 0.0 with the rest, i.e. perfectly INDEPENDENT. The
-    diagnostic's stated purpose is inverted, and the member survives any downstream pruning rule.
-  * `adversarial_stochastic_blend` reports `stability_score == 1.0`, perfect convergence, on a blend whose true
-    per-iteration variance is simply below the noise floor -- an optimistic verdict from an artifact, which is
-    the wrong direction for a trustworthiness diagnostic.
+  * `pre_screen` DROPS a sparse column whose cancellation-noise variance happens to land negative -- there is no `max(var, 0)` clamp, so a numerical failure reads
+    as "less variance than the cutoff". That is the exact false drop the branch's own comment says it exists to prevent, reintroduced in a different regime.
+  * `_member_consensus_correlations` reports a near-saturated ensemble member -- the most redundant member possible -- as having a correlation of exactly 0.0 with
+    the rest, i.e. perfectly INDEPENDENT. The diagnostic's stated purpose is inverted, and the member survives any downstream pruning rule.
+  * `adversarial_stochastic_blend` reports `stability_score == 1.0`, perfect convergence, on a blend whose true per-iteration variance is simply below the noise
+    floor -- an optimistic verdict from an artifact, which is the wrong direction for a trustworthiness diagnostic.
 """
 
 from __future__ import annotations
@@ -161,13 +158,10 @@ class TestAConvergedBlendDoesNotClaimPerfectStability:
 def test_the_blend_convergence_curve_is_wired_to_the_exported_score():
     """A converged blend must not report a PERFECT `stability_score` of exactly 1.0.
 
-    The class above validates the centred formula against a local reference; this exercises the real call
-    path, where the artifact actually reached callers. `stability_score` is `1 / (1 + curve[-1])`, so an
-    exact 1.0 means the convergence curve's last value was exactly 0.0 -- which is what the raw
-    `E[w^2] - E[w]^2` form produced when its cancellation floor swallowed a real spread and
-    `np.maximum(..., 0.0)` clamped the result. Nearly identical per-iteration weights are precisely the
-    regime that triggered it, so that is what this drives, through the public function rather than by
-    searching its source for the expression.
+    The class above validates the centred formula against a local reference; this exercises the real call path, where the artifact actually reached callers.
+    `stability_score` is `1 / (1 + curve[-1])`, so an exact 1.0 means the convergence curve's last value was exactly 0.0 -- which is what the raw `E[w^2] - E[w]^2`
+    form produced when its cancellation floor swallowed a real spread and `np.maximum(..., 0.0)` clamped the result. Nearly identical per-iteration weights are
+    precisely the regime that triggered it, so that is what this drives, through the public function rather than by searching its source for the expression.
     """
     pytest.importorskip("sklearn")
     from mlframe.votenrank.adversarial_stochastic_blend import adversarial_stochastic_blend

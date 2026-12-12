@@ -1,8 +1,7 @@
 """OOF inner-eval carve + split-row helpers for the cross-target ensemble.
 
-Carved out of ``ensemble/__init__.py`` to keep that facade under the 1k-line
-budget. Re-exported from the package ``__init__`` for back-compat (tests and
-the ensemble body import these names from ``...composite.ensemble``).
+Carved out of ``ensemble/__init__.py`` to keep that facade under the 1k-line budget. Re-exported from the package ``__init__`` for back-compat (tests and the
+ensemble body import these names from ``...composite.ensemble``).
 """
 from __future__ import annotations
 
@@ -31,11 +30,9 @@ def _slice_rows(X, mask: np.ndarray):
 def _align_fit_sw(sample_weight, fit_mask, n_fit):
     """Slice ``sample_weight`` to match the fit rows a carve returned.
 
-    The group-aware carve returns mask-SCATTERED fit rows, so the old
-    ``sample_weight[:n_fit]`` prefix slice mis-aligned every weight with the
-    wrong row (silent: the lengths matched). ``fit_mask`` is the boolean mask
-    for the group path (apply it) and None for the prefix/no-split paths
-    (a prefix slice is then exactly correct)."""
+    The group-aware carve returns mask-SCATTERED fit rows, so the old ``sample_weight[:n_fit]`` prefix slice mis-aligned every weight with the wrong row (silent:
+    the lengths matched). ``fit_mask`` is the boolean mask for the group path (apply it) and None for the prefix/no-split paths (a prefix slice is then exactly
+    correct)."""
     if sample_weight is None:
         return None
     if fit_mask is not None:
@@ -47,24 +44,17 @@ def _carve_inner_eval_split(
     X, y, *, frac: float = 0.1, random_state: int | None = 0,
     group_ids: np.ndarray | None = None, return_fit_mask: bool = False,
 ):
-    """Return ``(X_fit, y_fit, X_eval, y_eval)`` for OOF refits that need
-    an eval_set to satisfy early-stopping callbacks on cloned boosters.
+    """Return ``(X_fit, y_fit, X_eval, y_eval)`` for OOF refits that need an eval_set to satisfy early-stopping callbacks on cloned boosters.
 
-    When ``group_ids`` is supplied, carves whole groups into the eval
-    slice (no group spans both fit and eval). Required for honest OOF on
-    group-aware splits: rows from the same group/user/session in both fit
-    and eval make early-stopping see same-group leakage, model
-    under-stops, OOF RMSE artificially degrades (observed in prod:
-    val_RMSE 10.64 from direct fit vs honest-OOF 13.34 from group-blind
-    carve, +25% degradation that wrongly triggered the AR1 failsafe).
+    When ``group_ids`` is supplied, carves whole groups into the eval slice (no group spans both fit and eval). Required for honest OOF on group-aware splits: rows
+    from the same group/user/session in both fit and eval make early-stopping see same-group leakage, model under-stops, OOF RMSE artificially degrades (observed in
+    prod:
+    val_RMSE 10.64 from direct fit vs honest-OOF 13.34 from group-blind carve, +25% degradation that wrongly triggered the AR1 failsafe).
 
-    Without ``group_ids`` falls back to the deterministic last-``frac``
-    tail split (mirrors val_placement='forward' for temporal splits).
-    For row counts below 1000 the split is skipped (returns
-    ``X, y, None, None``) - early-stopping at that scale is noise.
+    Without ``group_ids`` falls back to the deterministic last-``frac`` tail split (mirrors val_placement='forward' for temporal splits). For row counts below 1000
+    the split is skipped (returns ``X, y, None, None``) - early-stopping at that scale is noise.
 
-    ``return_fit_mask=True`` appends a 5th element: the boolean fit-row mask
-    for the group path (so the caller can align sample_weight via
+    ``return_fit_mask=True`` appends a 5th element: the boolean fit-row mask for the group path (so the caller can align sample_weight via
     :func:`_align_fit_sw`) or None for the prefix / no-split paths. The
     4-tuple default keeps the legacy contract for existing callers."""
     def _ret(x_fit, y_fit, x_ev, y_ev, fit_mask):
@@ -141,10 +131,9 @@ def _best_iteration_of(fitted) -> int | None:
 def _disable_early_stopping(estimator, fitted_source=None) -> None:
     """Turn early stopping off on an unfitted clone that will be fit without an eval set.
 
-    The OOF carve skips its eval slice below 1000 rows (and when a group carve is impossible), but the clone keeps its
-    ``early_stopping_rounds``, so LightGBM and XGBoost raised "at least one dataset and eval metric is required" and every
-    early-stopping component was dropped from the ensemble. With no eval data the honest stand-in for early stopping is
-    the round count the deployed model stopped at, so ``n_estimators`` takes the fitted source's best iteration.
+    The OOF carve skips its eval slice below 1000 rows (and when a group carve is impossible), but the clone keeps its ``early_stopping_rounds``, so LightGBM and
+    XGBoost raised "at least one dataset and eval metric is required" and every early-stopping component was dropped from the ensemble. With no eval data the honest
+    stand-in for early stopping is the round count the deployed model stopped at, so ``n_estimators`` takes the fitted source's best iteration.
     """
     get_params = getattr(estimator, "get_params", None)
     set_params = getattr(estimator, "set_params", None)

@@ -1,8 +1,7 @@
-"""Pre/post-clip RMSE pair contract: post-hoc ``y_clip_low/high`` is a no-op on train (in-envelope by construction),
-so a single headline RMSE that compares the wrapped (clipped) prediction to y_train is OPTIMISTICALLY EQUAL TO the
-un-clipped one - the clip never had a chance to "improve" the train metric. On val / test rows that drift outside the
-train envelope the clip narrows max-error, so wrapped < raw there. Capturing both makes the clip's contribution visible
-instead of folding the no-op train case into a falsely "improved" number.
+"""Pre/post-clip RMSE pair contract: post-hoc ``y_clip_low/high`` is a no-op on train (in-envelope by construction), so a single headline RMSE that compares the
+wrapped (clipped) prediction to y_train is OPTIMISTICALLY EQUAL TO the un-clipped one - the clip never had a chance to "improve" the train metric. On val / test
+rows that drift outside the train envelope the clip narrows max-error, so wrapped < raw there. Capturing both makes the clip's contribution visible instead of
+folding the no-op train case into a falsely "improved" number.
 """
 
 from __future__ import annotations

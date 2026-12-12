@@ -5,11 +5,10 @@ Iter 90 mechanism.
 Per row: compute log-ratio d_kNN(x, correct-rows-class-c) / d_kNN(x, correct-rows-other-classes).
 For regression: "correct" = baseline residual within ±MAD; for binary: "correct" = baseline-pred-class matches y.
 
-CORRECTNESS-MASK CAVEAT (audit4): the baseline model predicts on its OWN training rows to define the
-"correct" set (``m.predict(Xt)`` on the fit fold), so the per-fold correctness mask is IN-SAMPLE, not
-out-of-fold, despite the module name. This is TRAIN/SERVING SKEW (train rows get an optimistic-correctness
-signal), NOT leakage into held-out metrics -- held-out / query rows are scored against the fitted state via
-the standard Mode-B path, so honest holdout numbers DEGRADE (never inflate) from the skew. Opt-in only.
+CORRECTNESS-MASK CAVEAT (audit4): the baseline model predicts on its OWN training rows to define the "correct" set (``m.predict(Xt)`` on the fit fold), so the
+per-fold correctness mask is IN-SAMPLE, not out-of-fold, despite the module name. This is TRAIN/SERVING SKEW (train rows get an optimistic-correctness signal),
+NOT leakage into held-out metrics -- held-out / query rows are scored against the fitted state via the standard Mode-B path, so honest holdout numbers DEGRADE
+(never inflate) from the skew. Opt-in only.
 
 Per query emit 5 features:
 - nearest_pos_dist (min distance to any in-sample-correct row of the positive class; regression: correct rows with y above the train median)

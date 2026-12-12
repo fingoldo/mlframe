@@ -75,19 +75,14 @@ from ._recurrent_arch import AttentionPooling, PositionalEncoding, TransformerSe
 # ----------------------------------------------------------------------------------------------------------------------------
 
 
-# RecurrentTorchModel class (~390 lines) moved to
-# sibling file _recurrent_torch_model.py to drop this file below the 1k
-# monolith threshold. Re-exported below so existing callers
-# (`from mlframe.training.neural.recurrent import RecurrentTorchModel`)
-# keep working.
+# RecurrentTorchModel class (~390 lines) moved to sibling file _recurrent_torch_model.py to drop this file below the 1k monolith threshold. Re-exported below so
+# existing callers (`from mlframe.training.neural.recurrent import RecurrentTorchModel`) keep working.
 from ._recurrent_torch_model import RecurrentTorchModel
 
 # ----------------------------------------------------------------------------------------------------------------------------
-# Sklearn Wrappers + EarlyStopping monitor-direction helper -- carved to
-# ``recurrent_dataset_helpers.py`` to keep this facade under the 1000-LOC
-# budget. Re-exported below so existing
-# ``from .recurrent import RecurrentClassifierWrapper`` (and _RecurrentWrapperBase /
-# _monitor_mode / _DEFAULT_SEQ_INPUT_SIZE) callers keep working.
+# Sklearn Wrappers + EarlyStopping monitor-direction helper -- carved to ``recurrent_dataset_helpers.py`` to keep this facade under the 1000-LOC budget.
+# Re-exported below so existing ``from .recurrent import RecurrentClassifierWrapper`` (and _RecurrentWrapperBase / _monitor_mode / _DEFAULT_SEQ_INPUT_SIZE)
+# callers keep working.
 # ----------------------------------------------------------------------------------------------------------------------------
 
 from .recurrent_dataset_helpers import (  # noqa: F401
@@ -100,9 +95,8 @@ from .recurrent_dataset_helpers import (  # noqa: F401
     RecurrentRegressorWrapper,
 )
 # ----------------------------------------------------------------------------------------------------------------------------
-# Utility Functions -- carved to ``_recurrent_sequences.py`` to keep this
-# facade under the 1000-LOC budget. Re-exported below so existing
-# ``from .recurrent import extract_sequences`` callers keep working.
+# Utility Functions -- carved to ``_recurrent_sequences.py`` to keep this facade under the 1000-LOC budget. Re-exported below so existing ``from .recurrent import
+# extract_sequences`` callers keep working.
 # ----------------------------------------------------------------------------------------------------------------------------
 
 from ._recurrent_sequences import (

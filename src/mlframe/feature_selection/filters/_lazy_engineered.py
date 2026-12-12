@@ -165,7 +165,8 @@ def prefetch_columns(X: Any, names: Iterable[str], workers: "int | None" = None,
 
     A stage that reads hundreds of engineered columns one after another replays them one at a time on one thread (the accuracy gate: 800 columns at 500000 rows, 12 s of the critical path with the other cores
     idle). The replays run in ``nogil`` numba kernels and numpy, so they overlap; the reader then finds the values in the cache. At most as many columns as half the value cache holds are computed ahead of
-    the reader (a prefetch that pushed out its own head would compute everything twice). A replay that fails is left for the reader, which meets the same error on its own call."""
+    the reader (a prefetch that pushed out its own head would compute everything twice). A replay that fails is left for the reader, which meets the same error on its own call.
+    """
     from concurrent.futures import ThreadPoolExecutor
 
     idx = None if rows is None else np.asarray(rows, dtype=np.int64)

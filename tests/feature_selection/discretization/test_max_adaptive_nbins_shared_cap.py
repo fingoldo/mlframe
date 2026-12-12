@@ -1,13 +1,10 @@
 """Regression coverage for the shared ``max_adaptive_nbins`` ceiling (2026-07-21).
 
-Found live during a 50k-row wellbore ground-truth sweep: ``knuth`` defaulted to a 500-bin cap while
-``bayesian_blocks`` had NO cap at all (observed ~2470 bins on one real column), and
-``freedman_diaconis``'s own ``sqrt(N)*4`` cap grows unbounded with N (~895 bins at N=50k). Any one of
-these blows the downstream pairwise-MI joint cardinality (``nbins_a * nbins_b``) past both the CUDA
-shared-memory budget and the row-chunked global-memory fallback's launch-count budget, forcing a
-multi-thousand-second CPU njit fallback per column pair. ``MAX_ADAPTIVE_NBINS`` (256, matching MDLP's
-own implicit ``2**max_depth`` ceiling) is now the single shared default across every strategy whose
-formula has no natural upper bound, overridable per-fit via ``MRMR(max_adaptive_nbins=...)``.
+Found live during a 50k-row wellbore ground-truth sweep: ``knuth`` defaulted to a 500-bin cap while ``bayesian_blocks`` had NO cap at all (observed ~2470 bins
+on one real column), and ``freedman_diaconis``'s own ``sqrt(N)*4`` cap grows unbounded with N (~895 bins at N=50k). Any one of these blows the downstream
+pairwise-MI joint cardinality (``nbins_a * nbins_b``) past both the CUDA shared-memory budget and the row-chunked global-memory fallback's launch-count budget,
+forcing a multi-thousand-second CPU njit fallback per column pair. ``MAX_ADAPTIVE_NBINS`` (256, matching MDLP's own implicit ``2**max_depth`` ceiling) is now
+the single shared default across every strategy whose formula has no natural upper bound, overridable per-fit via ``MRMR(max_adaptive_nbins=...)``.
 """
 from __future__ import annotations
 
@@ -44,9 +41,8 @@ def test_uncapped_formulas_default_to_shared_ceiling(edge_fn, kwarg):
 
 
 def test_freedman_diaconis_nbins_bounded_at_large_n_even_with_sqrt_cap_above_ceiling():
-    """sqrt(N)*4 alone exceeds MAX_ADAPTIVE_NBINS once N > (MAX_ADAPTIVE_NBINS/4)**2 = 4096 -- pin
-    that the absolute ceiling still applies at large N (this is the exact freedman_diaconis blowup
-    that produced joint cardinality 801025 on 50k-row real data before this fix)."""
+    """sqrt(N)*4 alone exceeds MAX_ADAPTIVE_NBINS once N > (MAX_ADAPTIVE_NBINS/4)**2 = 4096 -- pin that the absolute ceiling still applies at large N (this is the
+    exact freedman_diaconis blowup that produced joint cardinality 801025 on 50k-row real data before this fix)."""
     rng = np.random.default_rng(1)
     x = rng.standard_normal(50_000)
     n_bins = freedman_diaconis_nbins(x)

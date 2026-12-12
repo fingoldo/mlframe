@@ -5,9 +5,8 @@ otherwise bins by the ``nbins - 1`` interior linear quantiles (``np.digitize``, 
 from the fused rank selection of ``_target_encoding_order_stats_twin_gpu`` (keys and one device sort of the keys), and one fused kernel counts, for
 each element, the edges below it (strict for the rank codes, at or below for the digitize codes).
 
-``{REAL}`` is the value type (``real`` argument, default float64); the edges and accumulators are ``{ACC}`` (Intentional float64: the
-quantile edges are interpolated at double resolution, as the host does). Block size from ``threads_for``. Returns an int64 device array, or
-``None`` without CUDA.
+``{REAL}`` is the value type (``real`` argument, default float64); the edges and accumulators are ``{ACC}`` (Intentional float64: the quantile edges are
+interpolated at double resolution, as the host does). Block size from ``threads_for``. Returns an int64 device array, or ``None`` without CUDA.
 
 Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it.
 """

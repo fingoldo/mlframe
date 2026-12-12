@@ -23,25 +23,21 @@ from ._phase_composite_discovery_helpers import (
     _discovery_config_signature,
 )
 
-# Pathology name PREFIXES (TargetDistributionReport.pathologies entries are formatted strings like
-# "heavy_tail(excess_kurt=312.5)") that justify auto-enabling composite-target discovery: these are
-# exactly the two regression pathologies target_distribution_analyzer's own docstring/comment already
-# says composite discovery is "the" answer for (log/sqrt/cbrt residual targets), yet
-# analyze_target_distribution deliberately issues no knob_override for them because a target transform
-# is composite discovery's job, not a hyperparameter flip -- see
-# ``_target_distribution_analyzer_target_fn.py``'s skewed_target branch comment. Left disconnected, the
-# two diagnostics talked past each other: the target-side analyzer detects the pathology and defers, and
-# composite discovery (default OFF) never actually runs unless a caller manually opts in.
+# Pathology name PREFIXES (TargetDistributionReport.pathologies entries are formatted strings like "heavy_tail(excess_kurt=312.5)") that justify auto-enabling
+# composite-target discovery: these are exactly the two regression pathologies target_distribution_analyzer's own docstring/comment already says composite
+# discovery is "the" answer for (log/sqrt/cbrt residual targets), yet analyze_target_distribution deliberately issues no knob_override for them because a target
+# transform is composite discovery's job, not a hyperparameter flip -- see ``_target_distribution_analyzer_target_fn.py``'s skewed_target branch comment. Left
+# disconnected, the two diagnostics talked past each other: the target-side analyzer detects the pathology and defers, and composite discovery (default OFF) never
+# actually runs unless a caller manually opts in.
 _AUTO_ENABLE_DISCOVERY_PATHOLOGY_PREFIXES = ("heavy_tail", "skewed_target")
 
 
 def _target_pathologies_for_auto_enable(y_train: np.ndarray, target_name: str, td_report: dict) -> list[str]:
     """Pathologies relevant to auto-enabling discovery for one regression target.
 
-    Reuses the suite-level ``target_distribution_report`` (already computed once per suite on a picked
-    representative target) when ``target_name`` IS that picked target -- no extra compute. For any other
-    regression target, runs the same cheap O(n) moments-based analyzer fresh (mean/std/skew/kurtosis over
-    the train slice only) since the suite-level report never covers more than one target.
+    Reuses the suite-level ``target_distribution_report`` (already computed once per suite on a picked representative target) when ``target_name`` IS that picked
+    target -- no extra compute. For any other regression target, runs the same cheap O(n) moments-based analyzer fresh (mean/std/skew/kurtosis over the train slice
+    only) since the suite-level report never covers more than one target.
     """
     if td_report.get("picked_target_name") == target_name:
         pathologies = list(td_report.get("pathologies", []))
@@ -60,16 +56,14 @@ def _maybe_auto_enable_discovery(composite_target_discovery_config, *, target_by
     """Auto-enable composite-target discovery for a suite that left ``enabled`` at its default (never
     explicitly opted out) when a real regression target shows a heavy-tail/skewed-target pathology.
 
-    Explicit user intent always wins either way: an explicit ``enabled=True`` runs regardless of this
-    check, and an explicit ``enabled=False`` (present in ``model_fields_set``) is respected as a
-    deliberate opt-out and never overridden. Returns the (possibly ``.model_copy``'d) effective config.
+    Explicit user intent always wins either way: an explicit ``enabled=True`` runs regardless of this check, and an explicit ``enabled=False`` (present in
+    ``model_fields_set``) is respected as a deliberate opt-out and never overridden. Returns the (possibly ``.model_copy``'d) effective config.
     """
     if composite_target_discovery_config.enabled or "enabled" in composite_target_discovery_config.model_fields_set:
         return composite_target_discovery_config
     _reasons: dict[str, list[str]] = {}
-    # Hoisted out of the per-target loop below: ``train_idx`` is a function parameter that never changes across
-    # regression targets, so recasting it with ``np.asarray`` once per target repeated the same conversion for
-    # nothing.
+    # Hoisted out of the per-target loop below: ``train_idx`` is a function parameter that never changes across regression targets, so recasting it with
+    # ``np.asarray`` once per target repeated the same conversion for nothing.
     _idx_auto = None if train_idx is None else np.asarray(train_idx)
     for _tname_auto, _tvals_auto in (target_by_type.get(TargetTypes.REGRESSION) or {}).items():
         try:
@@ -100,11 +94,10 @@ def _maybe_auto_enable_discovery(composite_target_discovery_config, *, target_by
 def _drop_specs_whose_bases_the_suite_cannot_materialise(disc, split_frames, target_name: str) -> list[dict]:
     """Drop kept specs whose base columns are absent from every split frame, returning one failure record each.
 
-    Discovery may build extra base columns on its OWN frame -- the engineered per-group causal bases are the default
-    case. Those columns never reach the suite's split frames, and the column builder silently yields all-NaN for a name
-    it cannot find, so such a spec would be trained on a NaN target and every gate verdict recorded for it was measured
-    on a column the trainer does not have. They are screening-only by construction: the bases are functions of past y,
-    which a predict frame does not carry, so there is nothing to rebuild downstream either.
+    Discovery may build extra base columns on its OWN frame -- the engineered per-group causal bases are the default case. Those columns never reach the suite's
+    split frames, and the column builder silently yields all-NaN for a name it cannot find, so such a spec would be trained on a NaN target and every gate verdict
+    recorded for it was measured on a column the trainer does not have. They are screening-only by construction: the bases are functions of past y, which a predict
+    frame does not carry, so there is nothing to rebuild downstream either.
     """
     specs = list(getattr(disc, "specs_", ()) or ())
     if not specs:
@@ -226,12 +219,9 @@ def _discovery_cache_lookup(disc_cfg, disc_df, target_name, feature_cols, cache_
     cache_key = None
     try:
         cache = DiscoveryCache(cache_dir)
-        # ``random_state=0`` is a legitimate sklearn seed and MUST
-        # reach the row-sampler verbatim. The previous ``or 42`` form
-        # silently rewrote 0->42, collapsing seed=0 and seed=42 to
-        # the same data_signature and breaking reproducibility for
-        # any caller that passed 0. ``None`` (no attribute / unset)
-        # still folds to 42 (the historical default).
+        # ``random_state=0`` is a legitimate sklearn seed and MUST reach the row-sampler verbatim. The previous ``or 42`` form silently rewrote 0->42, collapsing seed=0
+        # and seed=42 to the same data_signature and breaking reproducibility for any caller that passed 0. ``None`` (no attribute / unset) still folds to 42 (the
+        # historical default).
         _rs_raw = getattr(disc_cfg, "random_state", 42)
         _df_sig = data_signature(
             disc_df, target_name, feature_cols,
@@ -274,18 +264,15 @@ def rank_pending_composites(pending: list) -> list:
 def _maybe_narrow_to_unary_transforms(disc_cfg: Any, diag: Any, target_name: str) -> Any:
     """Drop base-dependent transforms when BaselineDiagnostics found no dominant feature to residualise against.
 
-    BaselineDiagnostics computes a ``composite_recommendation`` whose whole purpose is to say whether composite
-    discovery is worth running, and the suite already has it at the per-target decision point (the same precompute the
-    dominant-features hint comes from) -- it was simply never read, so the verdict only reached the log AFTER discovery
-    had finished and committed its specs.
+    BaselineDiagnostics computes a ``composite_recommendation`` whose whole purpose is to say whether composite discovery is worth running, and the suite already
+    has it at the per-target decision point (the same precompute the dominant-features hint comes from) -- it was simply never read, so the verdict only reached the
+    log AFTER discovery had finished and committed its specs.
 
-    ``unlikely_to_help`` means "no dominant features", which is a statement about BASE-DEPENDENT families: a residual
-    transform has nothing to residualise against. The base-free unary y-transforms are untouched by that finding, and
-    in the production run the one composite that beat raw y was exactly one of those. So the verdict narrows discovery
-    to the unary family rather than cancelling it.
+    ``unlikely_to_help`` means "no dominant features", which is a statement about BASE-DEPENDENT families: a residual transform has nothing to residualise against.
+    The base-free unary y-transforms are untouched by that finding, and in the production run the one composite that beat raw y was exactly one of those. So the
+    verdict narrows discovery to the unary family rather than cancelling it.
 
-    Returns ``disc_cfg`` unchanged when the diagnostic is absent, says something else, or the narrowing would leave
-    nothing to search.
+    Returns ``disc_cfg`` unchanged when the diagnostic is absent, says something else, or the narrowing would leave nothing to search.
     """
     if not isinstance(diag, dict) or diag.get("composite_recommendation") != "unlikely_to_help":
         return disc_cfg
@@ -329,10 +316,9 @@ def _relative_gain_se(spec: Any, raw_rmse: Optional[float]) -> float | None:
 def _drop_below_honest_gain_floor(pending: list[dict], composite_target_discovery_config: Any) -> list[dict]:
     """``pending`` minus the RMSE-gain specs at or below their ship floor, logging the dropped ones.
 
-    A constant floor cannot tell a real 0.4% gain from a 0.4% measurement error. Each spec carries the paired standard
-    error of its own gain, so the bar is "beats the constant ``min_honest_gain_to_train`` AND is larger than
-    ``min_honest_gain_z`` of its own noise" -- a production run shipped 9 specs at gains of +0.002..+0.011 and warned
-    about GPU non-determinism of the same order in the very next log line. No-op when the constant floor is unset.
+    A constant floor cannot tell a real 0.4% gain from a 0.4% measurement error. Each spec carries the paired standard error of its own gain, so the bar is "beats
+    the constant ``min_honest_gain_to_train`` AND is larger than ``min_honest_gain_z`` of its own noise" -- a production run shipped 9 specs at gains of
+    +0.002..+0.011 and warned about GPU non-determinism of the same order in the very next log line. No-op when the constant floor is unset.
     """
     _min_gain = getattr(composite_target_discovery_config, "min_honest_gain_to_train", 0.001)
     if _min_gain is None:
@@ -397,10 +383,9 @@ def select_composites_to_train(pending: list[dict], cfg: Any, metadata: dict) ->
 def _per_target_discovery_config(base_cfg: Any, diag: Any, target_name: str, *, use_hint: bool, hint_top_k: int) -> tuple[Any, Any]:
     """``(config, hint_strengths)`` for one target: the unary narrowing first, then the dominant-feature hint ON TOP of it.
 
-    The hint used to be applied as ``base_cfg.model_copy(...)``, rebuilding from the suite-level config and silently
-    discarding the narrowing computed one line earlier. A production run logged "narrowed from 24 transform(s) to the
-    5 base-free unary one(s)" for all four regression targets and then evaluated 59 candidates each anyway: 2 h 8 min
-    of discovery whose single shipped spec was a unary one (``yqclip``) that the narrowed search finds on its own.
+    The hint used to be applied as ``base_cfg.model_copy(...)``, rebuilding from the suite-level config and silently discarding the narrowing computed one line
+    earlier. A production run logged "narrowed from 24 transform(s) to the 5 base-free unary one(s)" for all four regression targets and then evaluated 59
+    candidates each anyway: 2 h 8 min of discovery whose single shipped spec was a unary one (``yqclip``) that the narrowed search finds on its own.
     ``hint_strengths`` is None when no hint was derived, which discovery reads as "no hint".
     """
     cfg = _maybe_narrow_to_unary_transforms(base_cfg, diag, target_name)

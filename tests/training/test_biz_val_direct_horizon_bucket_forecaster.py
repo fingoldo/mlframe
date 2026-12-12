@@ -1,11 +1,9 @@
 """biz_value test for ``training.DirectHorizonBucketForecaster``.
 
-The win: a genuinely non-autoregressive process (target driven by calendar features -- trend + day-of-week
-seasonality -- not by its own recent history) is forecast far more accurately by independent direct models
-per horizon bucket using calendar features than by a naive recursive forecaster that feeds its own noisy
-prediction forward as a lag feature -- the recursive approach's error visibly GROWS with horizon distance
-(error accumulation), while the direct approach's error stays flat near the noise floor across the whole
-horizon.
+The win: a genuinely non-autoregressive process (target driven by calendar features -- trend + day-of-week seasonality -- not by its own recent history) is
+forecast far more accurately by independent direct models per horizon bucket using calendar features than by a naive recursive forecaster that feeds its own
+noisy prediction forward as a lag feature -- the recursive approach's error visibly GROWS with horizon distance (error accumulation), while the direct
+approach's error stays flat near the noise floor across the whole horizon.
 """
 
 from __future__ import annotations
@@ -124,19 +122,17 @@ def test_direct_horizon_bucket_forecaster_edge_blend_width_zero_is_bit_identical
 
 
 def test_biz_val_direct_horizon_bucket_forecaster_edge_blend_reduces_boundary_discontinuity():
-    """Two per-bucket models fit on data with different noise realizations produce a visible jump at their
-    shared boundary even though the underlying process is continuous. Opt-in edge blending should shrink
-    that jump substantially at the boundary itself, without regressing overall (whole-horizon) accuracy.
+    """Two per-bucket models fit on data with different noise realizations produce a visible jump at their shared boundary even though the underlying process is
+    continuous. Opt-in edge blending should shrink that jump substantially at the boundary itself, without regressing overall (whole-horizon) accuracy.
     """
     rng = np.random.default_rng(0)
     n_days_hist = 40
     horizon = 14
     buckets = [(1, 7), (8, 14)]
 
-    # a smooth linear-in-day_offset process (continuous across the bucket boundary by construction) --
-    # any jump at day_offset 7->8 in the fitted predictions is purely a per-bucket-model sampling artifact.
-    # Kept small/noisy on purpose so the two independently-fit bucket models pick up different sampling
-    # noise near their own edges, producing a visible discontinuity beyond the true 0.3/day trend.
+    # a smooth linear-in-day_offset process (continuous across the bucket boundary by construction) -- any jump at day_offset 7->8 in the fitted predictions is purely
+    # a per-bucket-model sampling artifact. Kept small/noisy on purpose so the two independently-fit bucket models pick up different sampling noise near their own
+    # edges, producing a visible discontinuity beyond the true 0.3/day trend.
     rows, targets = [], []
     for _origin in range(0, n_days_hist - horizon):
         for h in range(1, horizon + 1):
@@ -155,10 +151,9 @@ def test_biz_val_direct_horizon_bucket_forecaster_edge_blend_reduces_boundary_di
     hard_preds = forecaster.predict(X_test, np.arange(1, horizon + 1))
     smooth_preds = forecaster.predict(X_test, np.arange(1, horizon + 1), edge_blend_width=3)
 
-    # boundary is between day_offset 7 (last of bucket 1) and 8 (first of bucket 2), index 6/7. The
-    # underlying process itself steps by 0.3 per day_offset, so raw consecutive-index difference is
-    # dominated by that legitimate trend -- what should shrink under blending is the EXCESS jump beyond
-    # the true one-day trend delta, i.e. the model-boundary discontinuity artifact.
+    # boundary is between day_offset 7 (last of bucket 1) and 8 (first of bucket 2), index 6/7. The underlying process itself steps by 0.3 per day_offset, so raw
+    # consecutive-index difference is dominated by that legitimate trend -- what should shrink under blending is the EXCESS jump beyond the true one-day trend delta,
+    # i.e. the model-boundary discontinuity artifact.
     true_step = 0.3
     hard_excess_jump = abs((hard_preds[7] - hard_preds[6]) - true_step)
     smooth_excess_jump = abs((smooth_preds[7] - smooth_preds[6]) - true_step)

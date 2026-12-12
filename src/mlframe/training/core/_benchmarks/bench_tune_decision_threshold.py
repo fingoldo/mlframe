@@ -1,9 +1,8 @@
 """A/B bench + bit-identity verification for the vectorized ``tune_decision_threshold`` rewrite.
 
-Confirms the vectorized searchsorted/suffix-sum sweep selects the EXACT same threshold as the original
-O(n_candidates * n) per-candidate scorer loop (kept here verbatim as ``_reference_tune_decision_threshold``
-for comparison only), across random-valued AND heavily-tied/discrete ``p`` inputs, then measures wall time
-at the sizes the audit flagged as the realistic production scale.
+Confirms the vectorized searchsorted/suffix-sum sweep selects the EXACT same threshold as the original O(n_candidates * n) per-candidate scorer loop (kept here
+verbatim as ``_reference_tune_decision_threshold`` for comparison only), across random-valued AND heavily-tied/discrete ``p`` inputs, then measures wall time at
+the sizes the audit flagged as the realistic production scale.
 """
 
 from __future__ import annotations

@@ -4,9 +4,8 @@ Background in ``audits/full_audit_2026-09-01/known_complications.md``: fitting t
 seed four times in one process gives bit-identical INITIAL WEIGHTS every time, and predictions from fits 2-4
 that are bit-identical to each other, but fit 1 differs from them by exactly ``0.00631118`` on every run.
 
-This file runs the arms that narrow it down. Each is a separate process by design: the divergence is a
-cold-process effect, so anything that warms the process first (importing torch under pytest, a previous fit)
-destroys the very thing being measured. That is what invalidated an earlier thread-count probe.
+This file runs the arms that narrow it down. Each is a separate process by design: the divergence is a cold-process effect, so anything that warms the process
+first (importing torch under pytest, a previous fit) destroys the very thing being measured. That is what invalidated an earlier thread-count probe.
 
 Arms::
 

@@ -202,7 +202,8 @@ MAX_CONTROLS = 12
 def _engineered_controls(mrmr: Any, X: Any) -> "np.ndarray | None":
     """The continuous values of the engineered columns the fit holds (every recipe except a credited form), as a ``(rows, k)`` matrix, or ``None`` when there are none or none replays.
 
-    The credit asks what a transform of a selected raw column adds to a linear head; the head also has the engineered columns, and a raw column a fused compound subsumes adds nothing to it."""
+    The credit asks what a transform of a selected raw column adds to a linear head; the head also has the engineered columns, and a raw column a fused compound subsumes adds nothing to it.
+    """
     from ._fe_retention_subsumption import replay_candidate_host
     from .engineered_recipes.shared import apply_recipe
 
@@ -252,7 +253,8 @@ def pair_operand_names(mrmr: Any, X: Any) -> "list[str]":
 def credited_forms_in_use(mrmr: Any, taken: "set[str]") -> "dict[str, Any]":
     """``{column: form}`` of the forms earlier credit calls of the fit found whose application ``form(column)`` still stands in a surviving recipe of the credit itself (alone or inside a credited product).
 
-    Only the credit's own recipes count: the same name inside another family's column (``sin(x1)`` in a fused compound) is a different operator, and a column whose credited form was pruned is tested again."""
+    Only the credit's own recipes count: the same name inside another family's column (``sin(x1)`` in a fused compound) is a different operator, and a column whose credited form was pruned is tested again.
+    """
     earlier = getattr(mrmr, "_unary_credit_form_objs_", None) or {}
     own = [str(r.name) for r in (getattr(mrmr, "_engineered_recipes_", None) or []) if str(getattr(r, "kind", "")).startswith("unary_credit") and str(r.name) in taken]
     return {nm: f for nm, f in earlier.items() if f is not None and any(n == f"{f.name}({nm})" or f"{f.name}({nm})," in n or f",{f.name}({nm}))" in n for n in own)}

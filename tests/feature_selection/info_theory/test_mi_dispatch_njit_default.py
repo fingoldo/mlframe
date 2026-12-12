@@ -4,13 +4,10 @@ Pins the ground-truth decision that the batched / single plug-in FE-MI dispatch
 defaults to the CPU njit backend, NOT cuda, on this many-small-call multi-thread path.
 
 Background: the per-call kernel-tuner microbenchmark over-rated the GPU because it
-measured MI in isolation with a warm GPU buffer -- it never saw the production reality
-where the FE pair-search / orth-FE / conditional-gate scans fire many small MI calls from
-joblib worker threads contending on ONE GPU, each paying a fresh H2D/D2H + cudaMalloc +
-sync (~700ms/call measured; 82 calls = 61s of cupy argsort). End-to-end A/B on the
-canonical 5-feature/n=100k fit: GPU 318-368s / 5.0 GB vs njit 114s / 1.6 GB, byte-identical
-selection. So the dispatch trusts the end-to-end measurement and defaults to njit; the
-sweep was upgraded to measure contention (it exposes the 5-7x penalty) and an explicit
+measured MI in isolation with a warm GPU buffer -- it never saw the production reality where the FE pair-search / orth-FE / conditional-gate scans fire many
+small MI calls from joblib worker threads contending on ONE GPU, each paying a fresh H2D/D2H + cudaMalloc + sync (~700ms/call measured; 82 calls = 61s of cupy
+argsort). End-to-end A/B on the canonical 5-feature/n=100k fit: GPU 318-368s / 5.0 GB vs njit 114s / 1.6 GB, byte-identical selection. So the dispatch trusts
+the end-to-end measurement and defaults to njit; the sweep was upgraded to measure contention (it exposes the 5-7x penalty) and an explicit
 ``MLFRAME_MI_BACKEND=cuda`` still forces the GPU for a caller that benefits.
 """
 
@@ -32,8 +29,7 @@ def test_fallback_mi_backend_is_njit_for_all_shapes():
 
 
 def test_batch_dispatch_default_matches_forced_njit(monkeypatch):
-    """With no override, the batch dispatch returns the njit result bit-for-bit
-    (i.e. it routes to njit by default rather than cuda)."""
+    """With no override, the batch dispatch returns the njit result bit-for-bit (i.e. it routes to njit by default rather than cuda)."""
     import mlframe.feature_selection.filters.hermite_fe  # noqa: F401 -- full-init parent first (the direct
 
     # ``import _hermite_fe_mi`` cycle: hermite_fe/__init__ imports _ensure_cuda_kernels back from it).

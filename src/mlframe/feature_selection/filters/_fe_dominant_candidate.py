@@ -58,7 +58,8 @@ _SCREEN_MIN_ENTROPY_OVER_BIAS = 50.0
 def _column_mis(X: Any, names: "list[str]", codes: np.ndarray, rows: "np.ndarray | None" = None) -> np.ndarray:
     """Plug-in MI (``_N_BINS`` quantile bins) of the columns ``names`` of ``X`` with the target ``codes``, scored a block of columns at a time.
 
-    With ``rows`` the columns are read at those row positions, block by block: the subsample of the whole frame was one frame-sized copy (1000 columns x 65536 rows = 250 MB at 1M x 1000)."""
+    With ``rows`` the columns are read at those row positions, block by block: the subsample of the whole frame was one frame-sized copy (1000 columns x 65536 rows = 250 MB at 1M x 1000).
+    """
     from ._hermite_fe_mi import plugin_mi_classif_batch_dispatch
 
     n = len(codes)

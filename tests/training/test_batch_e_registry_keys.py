@@ -1,15 +1,12 @@
 """Registry dispatch for the ``"bagging"`` / ``"composite_classification"`` ``mlframe_models`` string keys.
 
-Batch E of the isolated-129 wiring effort: ``BaggedCompositeEstimator`` (bootstrap-bagged variance reduction
-over a plain GBDT regressor) and ``CompositeClassificationEstimator`` (base-margin/init-score residual
-composite for classification, auto-fitting its own ``LogisticRegression`` base margin when no
-``base_margin_column`` is supplied) are both genuinely dataset-agnostic -- neither requires a caller-supplied
-``base_column``/``segment_keys``/``regime_fn``/etc, unlike the other composite/ensemble estimators audited
-and left opt-in (``SegmentedModelFactory``, ``GatedRegressionMixture``, ``RegimeSplitEnsemble``,
-``CountWeightedBlendEnsemble``, the ``base_column``-family composites). Registered in
-``configure_training_params`` (``_trainer_configure.py``) + ``MODEL_STRATEGIES``
-(``training/strategies/__init__.py``) alongside ``gated_outlier``, explicit-allowlist-only (no auto-detection
-heuristic -- see the inline rationale at each registration site).
+Batch E of the isolated-129 wiring effort: ``BaggedCompositeEstimator`` (bootstrap-bagged variance reduction over a plain GBDT regressor) and
+``CompositeClassificationEstimator`` (base-margin/init-score residual composite for classification, auto-fitting its own ``LogisticRegression`` base margin when
+no ``base_margin_column`` is supplied) are both genuinely dataset-agnostic -- neither requires a caller-supplied
+``base_column``/``segment_keys``/``regime_fn``/etc, unlike the other composite/ensemble estimators audited and left opt-in (``SegmentedModelFactory``,
+``GatedRegressionMixture``, ``RegimeSplitEnsemble``, ``CountWeightedBlendEnsemble``, the ``base_column``-family composites). Registered in
+``configure_training_params`` (``_trainer_configure.py``) + ``MODEL_STRATEGIES`` (``training/strategies/__init__.py``) alongside ``gated_outlier``,
+explicit-allowlist-only (no auto-detection heuristic -- see the inline rationale at each registration site).
 """
 
 from __future__ import annotations
@@ -141,10 +138,9 @@ def test_e2e_bagging_key_trains_and_predicts(tmp_path):
 
     import pandas as pd
 
-    # The fitted feature set is NOT necessarily the raw ["f0","f1","f2"] -- default-ON preprocessing
-    # extensions (row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled) may have appended
-    # engineered columns before the model saw the frame. Predict with whatever the fitted estimator
-    # actually recorded at fit time, not a hardcoded raw column list.
+    # The fitted feature set is NOT necessarily the raw ["f0","f1","f2"] -- default-ON preprocessing extensions (row_wise_summary_stats_enabled /
+    # row_wise_extreme_columns_enabled) may have appended engineered columns before the model saw the frame. Predict with whatever the fitted estimator actually
+    # recorded at fit time, not a hardcoded raw column list.
     _feature_names = getattr(fitted, "feature_names_in_", None)
     cols = list(_feature_names) if _feature_names is not None else list(range(getattr(fitted, "n_features_in_")))
     preds = np.asarray(fitted.predict(pd.DataFrame(np.zeros((5, len(cols)), dtype=np.float64), columns=cols)))
@@ -167,10 +163,9 @@ def test_e2e_composite_classification_key_trains_and_predicts(tmp_path):
 
     import pandas as pd
 
-    # The fitted feature set is NOT necessarily the raw ["f0","f1","f2"] -- default-ON preprocessing
-    # extensions (row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled) may have appended
-    # engineered columns before the model saw the frame. Predict with whatever the fitted estimator
-    # actually recorded at fit time, not a hardcoded raw column list.
+    # The fitted feature set is NOT necessarily the raw ["f0","f1","f2"] -- default-ON preprocessing extensions (row_wise_summary_stats_enabled /
+    # row_wise_extreme_columns_enabled) may have appended engineered columns before the model saw the frame. Predict with whatever the fitted estimator actually
+    # recorded at fit time, not a hardcoded raw column list.
     _feature_names = getattr(fitted, "feature_names_in_", None)
     cols = list(_feature_names) if _feature_names is not None else list(range(getattr(fitted, "n_features_in_")))
     preds = np.asarray(fitted.predict(pd.DataFrame(np.zeros((5, len(cols)), dtype=np.float64), columns=cols)))
@@ -178,9 +173,8 @@ def test_e2e_composite_classification_key_trains_and_predicts(tmp_path):
 
 
 def test_existing_keys_unperturbed_by_new_registry_entries(tmp_path):
-    """Regression guard: adding bagging/composite_classification must not change cb/lgb dispatch, and neither
-    new key must be silently auto-included under the default allowlist (no auto-detection heuristic wired for
-    either, unlike gated_outlier's point-mass gate)."""
+    """Regression guard: adding bagging/composite_classification must not change cb/lgb dispatch, and neither new key must be silently auto-included under the default
+    allowlist (no auto-detection heuristic wired for either, unlike gated_outlier's point-mass gate)."""
     from catboost import CatBoostRegressor
     from lightgbm import LGBMRegressor
     from mlframe.training.composite.bagging import BaggedCompositeEstimator
@@ -200,10 +194,9 @@ def test_default_allowlist_does_not_auto_include_new_keys(tmp_path):
     """Default allowlist does not auto include new keys."""
     from mlframe.training.composite.bagging import BaggedCompositeEstimator
 
-    # mlframe_models=None is load-bearing here (it's what flips _mlframe_models_is_default_allowlist
-    # True in _phase_config_setup.py, the exact code path this test guards) -- it trains the full
-    # 5-family default set (cb/lgb/xgb/mlp/linear), so n is the only safe lever; the allowlist
-    # contract doesn't depend on row count, only n=600 (down from 1200) to keep every family's fit cheap.
+    # mlframe_models=None is load-bearing here (it's what flips _mlframe_models_is_default_allowlist True in _phase_config_setup.py, the exact code path this test
+    # guards) -- it trains the full 5-family default set (cb/lgb/xgb/mlp/linear), so n is the only safe lever; the allowlist contract doesn't depend on row count,
+    # only n=600 (down from 1200) to keep every family's fit cheap.
     models, _metadata = _run_suite(tmp_path, _regression_frame(n=600), None, regression=True)
 
     trained = _trained_entries(models)

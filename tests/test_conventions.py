@@ -36,13 +36,11 @@ _STDLIB_JSON_WHITELIST = {
     "training/composite/cache/test_composite_serving_export.py",
     # Patches production's stdlib json.dumps (the cache-signature hash path); must target the same module.
     "training/composite/cache/test_composite_cache_edge.py",
-    # Asserts strict-JSON cleanliness of a report by checking the serialized text has NO bare ``NaN``/``Infinity``
-    # tokens -- this is exactly stdlib json's lenient behaviour under test (orjson raises on non-finite, so it
-    # cannot express the negative assertion the test makes).
+    # Asserts strict-JSON cleanliness of a report by checking the serialized text has NO bare ``NaN``/``Infinity`` tokens -- this is exactly stdlib json's lenient
+    # behaviour under test (orjson raises on non-finite, so it cannot express the negative assertion the test makes).
     "training/composite/test_biz_val_regime_headroom.py",
     "training/composite/test_biz_val_value_report.py",
-    # Writes ``features.dump.json`` fixtures parsed by production ``_load_features_file`` (stdlib-json loader);
-    # the fixture writer mirrors that loader's format.
+    # Writes ``features.dump.json`` fixtures parsed by production ``_load_features_file`` (stdlib-json loader); the fixture writer mirrors that loader's format.
     "inference/test_predict_load_features_and_branches.py",
 }
 

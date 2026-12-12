@@ -1,8 +1,7 @@
 """Package-facade sensors for ``mlframe.training.strategies``.
 
-The strategies subpackage re-exports every strategy class + ``get_strategy`` +
-``PipelineCache`` from its ``__init__`` so historical
-``from mlframe.training.strategies import X`` import paths keep working.
+The strategies subpackage re-exports every strategy class + ``get_strategy`` + ``PipelineCache`` from its ``__init__`` so historical ``from
+mlframe.training.strategies import X`` import paths keep working.
 """
 
 from __future__ import annotations

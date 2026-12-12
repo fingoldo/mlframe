@@ -1,8 +1,7 @@
 """Regression tests for PipelineCache observability (P1).
 
-Validates the new counters (``n_hits`` / ``n_misses``), the
-``cache_size_bytes`` accessor, and ``__repr__``. Also asserts the
-overhead per get/set is microsecond-scale (negligible).
+Validates the new counters (``n_hits`` / ``n_misses``), the ``cache_size_bytes`` accessor, and ``__repr__``. Also asserts the overhead per get/set is
+microsecond-scale (negligible).
 """
 
 from __future__ import annotations
@@ -57,10 +56,9 @@ def test_pipeline_cache_size_bytes_grows_when_keys_added():
 def test_pipeline_cache_observability_costs_nothing_when_quiet(monkeypatch):
     """The counters must still move with ``verbose=False``, and the log formatting must not run.
 
-    That is what the per-call budget stood in for. 10us per call is a claim about the host: the nightly
-    coverage job traces every line and a contended worker multiplies per-call Python overhead severalfold,
-    on entirely correct code -- while an unguarded ``logger.info`` could still slip under the budget on a
-    fast box with logging disabled, which is the regression it names.
+    That is what the per-call budget stood in for. 10us per call is a claim about the host: the nightly coverage job traces every line and a contended worker
+    multiplies per-call Python overhead severalfold, on entirely correct code -- while an unguarded ``logger.info`` could still slip under the budget on a fast box
+    with logging disabled, which is the regression it names.
     """
     from mlframe.training.strategies import pipeline_cache as pc
 

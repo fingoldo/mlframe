@@ -1,11 +1,9 @@
 """Regression tests for audits/full_audit_2026-07-21/core_infra_b.md findings B1-B3, B7-B10.
 
-B4/B5/B6 are covered by tests/integrations/test_mlflow.py. B11 (inspection/interaction.py
-test-coverage gap) is ALREADY satisfied by tests/inspection/test_interaction.py's existing
-quantitative additive-vs-product-model comparisons, just not under the strict test_biz_val_*
-filename convention -- no duplicate test added, matching this fix-wave's established precedent
-for the same situation elsewhere. P6 (knn_shapley per-row loop perf) assessed and deferred: the
-audit itself calls it unmeasured/likely-negligible, and no reported bug motivates it.
+B4/B5/B6 are covered by tests/integrations/test_mlflow.py. B11 (inspection/interaction.py test-coverage gap) is ALREADY satisfied by
+tests/inspection/test_interaction.py's existing quantitative additive-vs-product-model comparisons, just not under the strict test_biz_val_* filename convention
+-- no duplicate test added, matching this fix-wave's established precedent for the same situation elsewhere. P6 (knn_shapley per-row loop perf) assessed and
+deferred: the audit itself calls it unmeasured/likely-negligible, and no reported bug motivates it.
 """
 
 from __future__ import annotations
@@ -19,13 +17,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield

@@ -1,13 +1,10 @@
-"""Unit + biz_value tests for Mondrian (group-conditional) split-conformal and
-tiny-n robustness of the conformal radius.
+"""Unit + biz_value tests for Mondrian (group-conditional) split-conformal and tiny-n robustness of the conformal radius.
 
 Headline guarantees:
-- Mondrian gives a SEPARATE per-group radius so conditional coverage stays
-  >= 1-alpha within each group, where the marginal band under-covers the
+- Mondrian gives a SEPARATE per-group radius so conditional coverage stays >= 1-alpha within each group, where the marginal band under-covers the
   higher-variance minority group.
-- conformal_quantile + the calibrate/predict paths never crash (and never
-  silently mis-cover) at n_cal in {0, 1, 2}: they return a +inf radius (valid
-  but uninformative) below the finite-sample rank threshold.
+- conformal_quantile + the calibrate/predict paths never crash (and never silently mis-cover) at n_cal in {0, 1, 2}: they return a +inf radius (valid but
+  uninformative) below the finite-sample rank threshold.
 """
 
 from __future__ import annotations
@@ -24,8 +21,7 @@ from mlframe.training.composite import CompositeTargetEstimator
 from mlframe.training.composite.conformal import conformal_quantile
 
 
-# --------------------------------------------------------------------------- #
-# Tiny-n robustness of the radius itself.
+# --------------------------------------------------------------------------- # Tiny-n robustness of the radius itself.
 # --------------------------------------------------------------------------- #
 class TestTinyNRadius:
     """Groups tests covering tiny n radius."""
@@ -88,12 +84,10 @@ class TestTinyNCalibratePredict:
         assert hi[0] >= lo[0]
 
 
-# --------------------------------------------------------------------------- #
-# Mondrian group-conditional conformal.
+# --------------------------------------------------------------------------- # Mondrian group-conditional conformal.
 # --------------------------------------------------------------------------- #
 def _make_grouped(seed: int, n_major: int = 4000, n_minor: int = 400):
-    """2-group heteroscedastic-by-group synthetic: group 1 (minority) has a much
-    larger residual scale than group 0 (majority)."""
+    """2-group heteroscedastic-by-group synthetic: group 1 (minority) has a much larger residual scale than group 0 (majority)."""
     rng = np.random.default_rng(seed)
     n = n_major + n_minor
     b = rng.normal(0.0, 1.0, n)
@@ -121,10 +115,8 @@ def _split3(X, y, groups, seed: int):
 class TestMondrianBizValue:
     """Groups tests covering mondrian biz value."""
     def test_biz_mondrian_minority_coverage_beats_marginal(self) -> None:
-        """On the noisier minority group, the marginal band under-covers while
-        Mondrian's per-group radius keeps coverage at >= 1-alpha. Mondrian must
-        be CLOSER to the 1-alpha target on the minority group than the marginal
-        band, across seeds."""
+        """On the noisier minority group, the marginal band under-covers while Mondrian's per-group radius keeps coverage at >= 1-alpha. Mondrian must be CLOSER to the
+        1-alpha target on the minority group than the marginal band, across seeds."""
         alpha = 0.1
         target = 1.0 - alpha
         marg_errs, mond_errs = [], []
@@ -177,8 +169,7 @@ class TestMondrianBizValue:
         assert lo.shape == (3,) and hi.shape == (3,)
 
     def test_mondrian_tiny_group_falls_back_to_global(self) -> None:
-        """A group with too few calibration rows to certify the level uses the
-        finite global radius, not an inf band."""
+        """A group with too few calibration rows to certify the level uses the finite global radius, not an inf band."""
         rng = np.random.default_rng(0)
         n = 600
         b = rng.normal(size=n)
@@ -244,14 +235,10 @@ class TestMondrianBizValue:
 class TestMondrianRadiusGatherVectorization:
     """Pin the vectorized (pd.factorize) radius gather in predict_interval_mondrian.
 
-    The factorize fast-path replaces a per-row Python loop (2.3x @10M). It must
-    stay bit-identical to a row-by-row dict lookup, INCLUDING the two corners
-    the loop handled implicitly: an unseen group falls back to the global radius
-    (and is reported as missing), and a NaN group label is NOT a known group so
-    it ALSO falls back to global. The latter only holds with
-    ``pd.factorize(..., use_na_sentinel=False)``; default factorize drops NaN to
-    code -1 and would gather the LAST unique radius instead -- this test fails on
-    that regression.
+    The factorize fast-path replaces a per-row Python loop (2.3x @10M). It must stay bit-identical to a row-by-row dict lookup, INCLUDING the two corners the loop
+    handled implicitly: an unseen group falls back to the global radius (and is reported as missing), and a NaN group label is NOT a known group so it ALSO falls
+    back to global. The latter only holds with ``pd.factorize(..., use_na_sentinel=False)``; default factorize drops NaN to code -1 and would gather the LAST unique
+    radius instead -- this test fails on that regression.
     """
 
     @staticmethod
@@ -287,17 +274,15 @@ class TestMondrianRadiusGatherVectorization:
             lo, hi = est.predict_interval_mondrian(X, g, 0.1)
         np.asarray(est.predict(X), dtype=np.float64).reshape(-1)
         expected_radii = self._loop_reference(g, per_group, global_r)
-        # Recover the radius the function applied (band is symmetric pre-clip; the
-        # train envelope here is unbounded for this synthetic, so no clipping).
+        # Recover the radius the function applied (band is symmetric pre-clip; the train envelope here is unbounded for this synthetic, so no clipping).
         applied = (hi - lo) / 2.0
         assert np.array_equal(
             applied, expected_radii
         ), "vectorized radius gather diverged from the row-by-row loop; NaN/unseen labels must fall back to the global radius"
 
     def test_nan_label_falls_back_to_global_not_last_unique(self) -> None:
-        # Direct guard against use_na_sentinel=True: with default factorize a NaN
-        # label would gather radius_per_uniq[-1] (the last seen group's radius),
-        # NOT the global fallback. Construct a case where those differ.
+        # Direct guard against use_na_sentinel=True: with default factorize a NaN label would gather radius_per_uniq[-1] (the last seen group's radius), NOT the global
+        # fallback. Construct a case where those differ.
         """Nan label falls back to global not last unique."""
         est, per_group = self._build_est()
         g = np.array(["a", float("nan")], dtype=object)

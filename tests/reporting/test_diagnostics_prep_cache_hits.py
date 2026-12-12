@@ -1,8 +1,7 @@
 """The shared error-diagnostics prep must actually be shared between the two entry points.
 
-Both callers sliced `y_true`/`y_pred` into fresh array objects before calling the cache, whose key is the `id()` of
-those arrays, so two identical calls left two entries and zero hits: every run still paid both densifies while the
-module docstring claimed the 0.6-5.1 s double densify was fixed.
+Both callers sliced `y_true`/`y_pred` into fresh array objects before calling the cache, whose key is the `id()` of those arrays, so two identical calls left
+two entries and zero hits: every run still paid both densifies while the module docstring claimed the 0.6-5.1 s double densify was fixed.
 """
 
 from __future__ import annotations

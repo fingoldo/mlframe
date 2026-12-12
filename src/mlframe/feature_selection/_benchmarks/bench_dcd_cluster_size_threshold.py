@@ -1,24 +1,18 @@
 """Benchmark: DCD cluster_size_threshold 4 vs 2 (audit dcd-core-3 / dcd-swap-threshold-3).
 
-Now that the swap permutation-null is fixed (dcd_swap_npermutations decoupled
-from full_npermutations), the canonical 3-feature redundancy cluster (anchor +
-2 noisy reflections of a latent that drives y) can actually swap to a denoised
-aggregate at threshold=2 -- but threshold=4 never reaches the swap gate, so it
+Now that the swap permutation-null is fixed (dcd_swap_npermutations decoupled from full_npermutations), the canonical 3-feature redundancy cluster (anchor + 2
+noisy reflections of a latent that drives y) can actually swap to a denoised aggregate at threshold=2 -- but threshold=4 never reaches the swap gate, so it
 keeps the raw (noisy) anchor.
 
 Hypothesis: at threshold=2 the denoised aggregate is a cleaner feature -> equal-
 or-better out-of-sample downstream quality, WITHOUT shrinking support_.
 
-Bounded n (<=4000) / small p to respect memory. Prints OOS AUC, support size,
-and n_swaps for both thresholds across seeds.
+Bounded n (<=4000) / small p to respect memory. Prints OOS AUC, support size, and n_swaps for both thresholds across seeds.
 
 RESULT (2026-06-03, after the swap-null fix): NO ACTIONABLE WIN -> keep default 4.
-Even with reflections tuned to cluster (tau=0.4, noise=0.3, pruned 3-4 members),
-threshold=2 fired a swap in only 1/5 seeds and mean OOS AUC moved +0.0009
-(noise-level); support identical. The binding constraint is the swap GATE
-(aggregate must beat the anchor's conditional MI by swap_gain_threshold AND pass
-the permutation null), not the size threshold -- and that gate is correctly
-conservative on small clusters. Lowering the default is unjustified.
+Even with reflections tuned to cluster (tau=0.4, noise=0.3, pruned 3-4 members), threshold=2 fired a swap in only 1/5 seeds and mean OOS AUC moved +0.0009
+(noise-level); support identical. The binding constraint is the swap GATE (aggregate must beat the anchor's conditional MI by swap_gain_threshold AND pass the
+permutation null), not the size threshold -- and that gate is correctly conservative on small clusters. Lowering the default is unjustified.
 """
 from __future__ import annotations
 
@@ -32,10 +26,8 @@ def _make_frame(n, seed):
     rng = np.random.default_rng(seed)
     latent = rng.standard_normal(n)
     strong = rng.standard_normal(n)
-    # 4 reflections of latent (anchor + 3 members => clusters at threshold>=2 but
-    # NOT threshold=4). Low per-member noise so binned SU clears tau (clustering),
-    # while the mean-of-4 still cuts the residual noise variance ~4x vs a single
-    # member -> a cleaner proxy for the y-driving latent.
+    # 4 reflections of latent (anchor + 3 members => clusters at threshold>=2 but NOT threshold=4). Low per-member noise so binned SU clears tau (clustering), while
+    # the mean-of-4 still cuts the residual noise variance ~4x vs a single member -> a cleaner proxy for the y-driving latent.
     noise = 0.3
     refl = {f"refl{i}": latent + noise * rng.standard_normal(n) for i in range(4)}
     X = pd.DataFrame({

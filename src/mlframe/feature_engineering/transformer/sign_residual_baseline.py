@@ -11,9 +11,8 @@ Per query emit 5 leakage-free features:
 - p_positive_residual (probability of under-prediction at query)
 - bias_signal = p_positive_residual - 0.5 (signed bias)
 - abs_bias = |bias_signal|
-- baseline_score = mu_query + bias_signal * residual_scale (bias-corrected point estimate; residual_scale is the
-  train-fold residual std of the mu-model, so a detected directional bias nudges the raw prediction toward the
-  side the sign-classifier expects the true residual to fall on)
+- baseline_score = mu_query + bias_signal * residual_scale (bias-corrected point estimate; residual_scale is the train-fold residual std of the mu-model, so a
+  detected directional bias nudges the raw prediction toward the side the sign-classifier expects the true residual to fall on)
 
 Captures asymmetric bias the squared-error boosting cannot detect.
 """
@@ -100,11 +99,10 @@ def compute_sign_residual_baseline_features(
             # information and the second model would just re-learn y. Emit NaN bias columns instead (09-F19); mu_query is kept.
             nan_q = np.full(Xq_s.shape[0], np.nan, dtype=np.float32)
             return np.column_stack([mu_query, nan_q, nan_q, nan_q, nan_q])
-        # mu_train drives BOTH sign_target (the second model's classification target) and residual_scale
-        # below -- an IN-SAMPLE mu_train is close to y_t almost by construction, making sign_target close
-        # to a coin flip on near-zero in-sample residuals (rather than the genuine over/under-prediction
-        # direction) and understating residual_scale. Use an inner-KFold(3) OOF mu_train instead -- m_mu
-        # itself (fit on the full Xt_s) stays the model used for mu_query, genuinely held-out regardless.
+        # mu_train drives BOTH sign_target (the second model's classification target) and residual_scale below -- an IN-SAMPLE mu_train is close to y_t almost by
+        # construction, making sign_target close to a coin flip on near-zero in-sample residuals (rather than the genuine over/under-prediction direction) and
+        # understating residual_scale. Use an inner-KFold(3) OOF mu_train instead -- m_mu itself (fit on the full Xt_s) stays the model used for mu_query, genuinely
+        # held-out regardless.
         n_t = Xt_s.shape[0]
         if n_t < 3:
             mu_train = np.asarray(m_mu.predict(Xt_s)).astype(np.float32)

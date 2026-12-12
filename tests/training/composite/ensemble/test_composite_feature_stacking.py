@@ -115,10 +115,9 @@ class TestPredictionsAsFeature:
     def test_no_frame_size_needs_permission_to_append_the_prediction_column(self, monkeypatch) -> None:
         """A frame of any size goes through without ``allow_large_frame_copy``, and the caller's frame is left untouched.
 
-        The helper used to ``df.copy()`` and therefore refused a frame above ``_FEATURE_STACK_LARGE_FRAME_BYTES`` unless the
-        caller passed ``allow_large_frame_copy``. It now appends through ``append_column``, so the size gate is gone and the
-        flag is accepted only so old callers keep working. Buffer sharing is not asserted: on pandas 2.x with copy-on-write off
-        ``append_column`` copies on purpose, because sharing would let a write to the result land in the caller's frame.
+        The helper used to ``df.copy()`` and therefore refused a frame above ``_FEATURE_STACK_LARGE_FRAME_BYTES`` unless the caller passed ``allow_large_frame_copy``.
+        It now appends through ``append_column``, so the size gate is gone and the flag is accepted only so old callers keep working. Buffer sharing is not asserted: on
+        pandas 2.x with copy-on-write off ``append_column`` copies on purpose, because sharing would let a write to the result land in the caller's frame.
         """
         from mlframe.training.composite.ensemble import feature_stacking as fs_mod
 
@@ -198,22 +197,18 @@ class TestOOFPredictions:
 # ===========================================================================
 # N19 regression: group-aware OOF + per-fold sample_weight slicing.
 #
-# composite_oof_predictions used to call kf.split(indices) with no y/groups
-# (so a GroupKFold cv_splitter raised "The 'groups' parameter should not be
-# None") and forwarded fit_kwargs verbatim per fold, so a full-length
-# sample_weight (length n) reached a wrapper fit on only len(train_idx) rows
-# (mis-aligned weights / length error). The fix adds a `groups=` param that
-# defaults the splitter to GroupKFold and forwards labels to split(), and
-# slices any full-length sample_weight to each fold's train rows.
+# composite_oof_predictions used to call kf.split(indices) with no y/groups (so a GroupKFold cv_splitter raised "The 'groups' parameter should not be None") and
+# forwarded fit_kwargs verbatim per fold, so a full-length sample_weight (length n) reached a wrapper fit on only len(train_idx) rows (mis-aligned weights /
+# length error). The fix adds a `groups=` param that defaults the splitter to GroupKFold and forwards labels to split(), and slices any full-length sample_weight
+# to each fold's train rows.
 # ===========================================================================
 
 
 class _SpyWrapper:
     """Dependency-light wrapper recording per-fold weight length + train rows.
 
-    Mimics the CompositeTargetEstimator fit(X, y, sample_weight=...) / predict(X)
-    surface without any heavy inner model, so the regression test pins the
-    N19 failure modes directly and runs in well under a second.
+    Mimics the CompositeTargetEstimator fit(X, y, sample_weight=...) / predict(X) surface without any heavy inner model, so the regression test pins the N19 failure
+    modes directly and runs in well under a second.
     """
 
     # Class-level sinks so the factory closure can read what each fold saw.
@@ -221,16 +216,14 @@ class _SpyWrapper:
     train_row_sets: list = []
 
     def fit(self, X, y, sample_weight=None, **kw):
-        # The wrapper sees exactly the fold-train rows; a full-length
-        # sample_weight (length n) would be a bug. Record the length so the
-        # test can assert it equals len(X), never n.
+        # The wrapper sees exactly the fold-train rows; a full-length sample_weight (length n) would be a bug. Record the length so the test can assert it equals len(X),
+        # never n.
         """Fit."""
         if sample_weight is not None:
             sw = np.asarray(sample_weight).reshape(-1)
             assert sw.shape[0] == len(X), f"sample_weight length {sw.shape[0]} must match fold-train rows {len(X)}"
             _SpyWrapper.sample_weight_lens.append(sw.shape[0])
-        # Stash the train-row 'gid' values so the test can verify no group
-        # bleeds across the train/val boundary under group-aware OOF.
+        # Stash the train-row 'gid' values so the test can verify no group bleeds across the train/val boundary under group-aware OOF.
         _SpyWrapper.train_row_sets.append(set(np.asarray(X["gid"]).tolist()))
         self._mean = float(np.mean(y)) if len(y) else 0.0
         return self
@@ -250,10 +243,8 @@ class TestOOFN19GroupsAndSampleWeight:
     def test_groupkfold_cv_splitter_does_not_raise_and_is_group_honest(self) -> None:
         """A GroupKFold passed as cv_splitter must receive groups via split().
 
-        Pre-fix: kf.split(indices) called with no groups -> GroupKFold raised
-        'The "groups" parameter should not be None'. Post-fix: groups are
-        forwarded, the run completes, AND no group appears in both a fold's
-        own validation rows and that fold's train set (group-honest OOF).
+        Pre-fix: kf.split(indices) called with no groups -> GroupKFold raised 'The "groups" parameter should not be None'. Post-fix: groups are forwarded, the run
+        completes, AND no group appears in both a fold's own validation rows and that fold's train set (group-honest OOF).
         """
         from sklearn.model_selection import GroupKFold
 
@@ -272,9 +263,8 @@ class TestOOFN19GroupsAndSampleWeight:
         )
         assert oof.shape == (n,)
         assert np.all(np.isfinite(oof))
-        # Group-honesty: for each fold, the val rows' groups are disjoint from
-        # that fold's train rows' groups (GroupKFold guarantee, but it only
-        # holds if `groups` actually reached split()).
+        # Group-honesty: for each fold, the val rows' groups are disjoint from that fold's train rows' groups (GroupKFold guarantee, but it only holds if `groups`
+        # actually reached split()).
         assert len(_SpyWrapper.train_row_sets) > 0
         for train_gids in _SpyWrapper.train_row_sets:
             assert train_gids, "fold saw zero train rows"
@@ -299,9 +289,8 @@ class TestOOFN19GroupsAndSampleWeight:
     def test_full_length_sample_weight_sliced_per_fold(self) -> None:
         """A length-n sample_weight is sliced to each fold's train rows.
 
-        Pre-fix: fit_kwargs forwarded verbatim -> wrapper.fit got a length-n
-        weight against len(train_idx) rows (the assert in _SpyWrapper.fit
-        would trip, or a real estimator would raise a length error). Post-fix:
+        Pre-fix: fit_kwargs forwarded verbatim -> wrapper.fit got a length-n weight against len(train_idx) rows (the assert in _SpyWrapper.fit would trip, or a real
+        estimator would raise a length error). Post-fix:
         each fold sees a weight whose length == that fold's train-row count.
         """
         n = 50

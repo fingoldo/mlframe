@@ -41,8 +41,7 @@ def create_mock_model_results(n_samples: int, n_models: int = 3, seed: int = 42)
 
     models = []
     for i in range(n_models):
-        # Generate synthetic binary classification probabilities
-        # Each model has slightly different predictions
+        # Generate synthetic binary classification probabilities Each model has slightly different predictions
         np.random.seed(seed + i)
 
         train_probs = np.clip(np.random.beta(2, 2, n_train) + np.random.randn(n_train) * 0.1, 0.01, 0.99)
@@ -111,8 +110,7 @@ def profile_score_ensemble(n_samples: int, n_models: int = 3, top_n: int = 50, w
     val_idx = np.arange(n_val)
     test_idx = np.arange(n_test)
 
-    # Create dummy DataFrames to trigger full metrics computation
-    # (_compute_split_metrics returns early if df is None, skipping fast_calibration_report)
+    # Create dummy DataFrames to trigger full metrics computation (_compute_split_metrics returns early if df is None, skipping fast_calibration_report)
     train_df = pd.DataFrame({'dummy': np.zeros(n_train)})
     val_df = pd.DataFrame({'dummy': np.zeros(n_val)})
     test_df = pd.DataFrame({'dummy': np.zeros(n_test)})

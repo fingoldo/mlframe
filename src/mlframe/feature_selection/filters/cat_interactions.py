@@ -60,10 +60,9 @@ def _column_signature(values: np.ndarray, nbins: int) -> np.ndarray:
 def _target_signature(target_codes: np.ndarray) -> str:
     """Content signature of the (discretized) target column(s) used to gate marginal-MI cache reuse.
 
-    The cached marginal MI is ``MI(X; Y)`` - it depends on the JOINT (X, Y), not on X's distribution alone.
-    ``_column_signature`` captures only X's bincount, so two fits with an identical X distribution but a
-    different / relabelled / re-aligned Y would otherwise collide and reuse a STALE MI. Hashing the exact
-    target codes invalidates the whole cache whenever Y changes, which is the only sound reuse predicate.
+    The cached marginal MI is ``MI(X; Y)`` - it depends on the JOINT (X, Y), not on X's distribution alone. ``_column_signature`` captures only X's bincount, so two
+    fits with an identical X distribution but a different / relabelled / re-aligned Y would otherwise collide and reuse a STALE MI. Hashing the exact target codes
+    invalidates the whole cache whenever Y changes, which is the only sound reuse predicate.
     """
     arr = np.ascontiguousarray(np.asarray(target_codes, dtype=np.int64))
     return hashlib.blake2b(array_buffer(arr), digest_size=16).hexdigest()
@@ -264,15 +263,12 @@ def _marginal_screen_weighted(
     """Weighted twin of :func:`_marginal_screen_njit`: compute ``I(X_i ; Y)`` for every ``i`` in
     ``candidate_idxs`` under per-row sample weights, via :func:`compute_mi_from_classes_weighted`.
 
-    The marginal-MI term subtracted in every Interaction
-    Information computation (``II = I(Xi,Xj;Y) - I(Xi;Y) - I(Xj;Y)``) was ALWAYS built via the unweighted
-    ``_marginal_screen_njit``, even when ``cfg.sample_weight_col`` made the search-phase joint-MI kernel
-    (``_pair_search_kernel_weighted_njit``) weighted - mixing a correctly-weighted joint term with an
-    UNWEIGHTED marginal term produced an internally-inconsistent II for every downstream consumer
-    (top-K selection, permutation confirmation's ``ii_obs`` statistic, k-way greedy expansion's baseline,
-    the diagnostics fields). Not njit'd (plain Python loop over the already-small post-screen candidate
-    set): correctness over the search-phase screen's raw speed, since this only runs once ``use_weights``
-    is known True, on the SAME candidate set the unweighted screen already narrowed.
+    The marginal-MI term subtracted in every Interaction Information computation (``II = I(Xi,Xj;Y) - I(Xi;Y) - I(Xj;Y)``) was ALWAYS built via the unweighted
+    ``_marginal_screen_njit``, even when ``cfg.sample_weight_col`` made the search-phase joint-MI kernel (``_pair_search_kernel_weighted_njit``) weighted - mixing a
+    correctly-weighted joint term with an UNWEIGHTED marginal term produced an internally-inconsistent II for every downstream consumer (top-K selection,
+    permutation confirmation's ``ii_obs`` statistic, k-way greedy expansion's baseline, the diagnostics fields). Not njit'd (plain Python loop over the
+    already-small post-screen candidate set): correctness over the search-phase screen's raw speed, since this only runs once ``use_weights`` is known True, on the
+    SAME candidate set the unweighted screen already narrowed.
     """
     n_candidates = len(candidate_idxs)
     # Intentional float64: exact integer counts / MI statistic accumulator
@@ -383,30 +379,25 @@ def _pair_search_kernel_njit(
     return joint_mi_out, ii_out, n_uniq_out
 
 
-# Miller-Madow bias correction for pair-II moved to
-# ``_cat_mm_correction.py``; re-exported below so the orchestrator
-# continues to call them via the same names. See sibling for SSOT.
+# Miller-Madow bias correction for pair-II moved to ``_cat_mm_correction.py``; re-exported below so the orchestrator continues to call them via the same names.
+# See sibling for SSOT.
 from ._cat_mm_correction import (  # noqa: F401
     _entropy_for_mode,
     _should_apply_mm_for_pair_analytical, _should_apply_mm_for_pair,
     _compute_pair_ii_mm, _maybe_rerank_with_mm,
 )
-# UCB1-bandit pair-confirmation moved to ``_cat_confirm_bandit.py``;
-# re-exported below so the orchestrator continues to call it via the same
-# name. See sibling for SSOT.
-from ._cat_confirm_bandit import _confirm_pairs_bandit_ucb1  # noqa: F401
-# Target encoding + weighted pair-search kernel + group-aware shuffle moved
-# to ``_cat_target_encoding_and_weighted.py``; re-exported below so the
-# orchestrator continues to call them via the same names. See sibling for
+# UCB1-bandit pair-confirmation moved to ``_cat_confirm_bandit.py``; re-exported below so the orchestrator continues to call it via the same name. See sibling for
 # SSOT.
+from ._cat_confirm_bandit import _confirm_pairs_bandit_ucb1  # noqa: F401
+# Target encoding + weighted pair-search kernel + group-aware shuffle moved to ``_cat_target_encoding_and_weighted.py``; re-exported below so the orchestrator
+# continues to call them via the same names. See sibling for SSOT.
 from ._cat_target_encoding_and_weighted import (  # noqa: F401
     _compute_target_encoding,
     _pair_search_kernel_weighted_njit,
     _group_aware_shuffle,
 )
-# Permutation-based pair-confirmation moved to
-# ``_cat_confirm_permutation.py``; re-exported below so the orchestrator
-# continues to call it via the same name. See sibling for SSOT.
+# Permutation-based pair-confirmation moved to ``_cat_confirm_permutation.py``; re-exported below so the orchestrator continues to call it via the same name. See
+# sibling for SSOT.
 from ._cat_confirm_permutation import (  # noqa: F401
     _full_conditional_shuffle_ipf, _conditional_shuffle_within_strata,
     _count_nfailed_joint_indep_prange, _count_nfailed_joint_indep_cupy,
@@ -415,16 +406,13 @@ from ._cat_confirm_permutation import (  # noqa: F401
     _compute_westfall_young_corrected_p, _apply_fwer_correction,
     _confirm_pairs_via_permutation,
 )
-# Post-screen refinement moved to ``_cat_post_refine.py``; re-exported
-# below so the orchestrator continues to call them via the same names.
-# See sibling for SSOT.
+# Post-screen refinement moved to ``_cat_post_refine.py``; re-exported below so the orchestrator continues to call them via the same names. See sibling for SSOT.
 from ._cat_post_refine import (  # noqa: F401
     _bootstrap_ii_cis, _anti_redundancy_rerank,
     _kfold_stability_filter, _refine_kway_coordinate_ascent,
 )
-# K-way expansion + pair/k-way materialisation moved to
-# ``_cat_kway_materialize.py``; re-exported below so the orchestrator
-# continues to call them via the same names. See sibling for SSOT.
+# K-way expansion + pair/k-way materialisation moved to ``_cat_kway_materialize.py``; re-exported below so the orchestrator continues to call them via the same
+# names. See sibling for SSOT.
 from ._cat_kway_materialize import (  # noqa: F401
     _greedy_expand_one_seed, _build_kway_chained_lookup, _materialize_kway,
     _select_top_k_pairs, _build_factorize_lookup, _materialize_pairs,
@@ -436,10 +424,8 @@ from ._cat_kway_materialize import (  # noqa: F401
 
 
 # ----------------------------------------------------------------------
-# Sibling-module re-export. The 671-LOC ``run_cat_interaction_step`` body
-# lives in ``_cat_interactions_step.py`` so this file stays below the
-# 1k-LOC monolith threshold (parent had regressed past 1k since the
-# prior cat_interactions split).
+# Sibling-module re-export. The 671-LOC ``run_cat_interaction_step`` body lives in ``_cat_interactions_step.py`` so this file stays below the 1k-LOC monolith
+# threshold (parent had regressed past 1k since the prior cat_interactions split).
 # ----------------------------------------------------------------------
 from ._cat_interactions_step import run_cat_interaction_step  # noqa: F401
 from mlframe._array_buffer import array_buffer

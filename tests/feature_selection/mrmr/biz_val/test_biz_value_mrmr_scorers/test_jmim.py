@@ -1,32 +1,20 @@
-"""Layer 72 biz_value: JMIM (Bennasar 2015) redundancy-aware ranking for
-hybrid orth-poly FE.
+"""Layer 72 biz_value: JMIM (Bennasar 2015) redundancy-aware ranking for hybrid orth-poly FE.
 
-Validates ``score_features_by_jmim`` / ``hybrid_orth_mi_jmim_fe``
-(sibling module ``_orthogonal_jmim_fe``) introduced 2026-06-01. Layers
-21 / 65 / 66 / 67 / 71 all rank by MARGINAL dependence with y; Layer 72
-ranks by the WORST-CASE joint MI against the already-selected support
+Validates ``score_features_by_jmim`` / ``hybrid_orth_mi_jmim_fe`` (sibling module ``_orthogonal_jmim_fe``) introduced 2026-06-01. Layers 21 / 65 / 66 / 67 / 71
+all rank by MARGINAL dependence with y; Layer 72 ranks by the WORST-CASE joint MI against the already-selected support
 
     J(X_k) = min over X_j in S of  I((X_k, X_j); Y)
 
-so a candidate redundant with ANY support member is suppressed even if
-it has a high marginal MI.
+so a candidate redundant with ANY support member is suppressed even if it has a high marginal MI.
 
 Contracts pinned
 ----------------
 
-* ``TestJmimBeatsMarginalOnRedundant``: a synthetic redundant-candidate
-  fixture where marginal MI ranks the wrong winner; JMIM picks the
-  truly novel candidate.
-* ``TestSelectionDiversity``: JMIM-augmented support has lower mean
-  pairwise MI than marginal-MI-augmented support (cleaner, more
-  diverse top-K).
-* ``TestAucLiftOnRedundantFixture``: end-to-end -- JMIM-augmented
-  LogReg AUC beats marginal-MI-augmented LogReg AUC on a redundant-
-  candidate fixture.
-* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves
-  ``hybrid_orth_features_`` empty.
-* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle``
-  preserves appended features and recipe round-trip.
+* ``TestJmimBeatsMarginalOnRedundant``: a synthetic redundant-candidate fixture where marginal MI ranks the wrong winner; JMIM picks the truly novel candidate.
+* ``TestSelectionDiversity``: JMIM-augmented support has lower mean pairwise MI than marginal-MI-augmented support (cleaner, more diverse top-K).
+* ``TestAucLiftOnRedundantFixture``: end-to-end -- JMIM-augmented LogReg AUC beats marginal-MI-augmented LogReg AUC on a redundant-candidate fixture.
+* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves ``hybrid_orth_features_`` empty.
+* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle`` preserves appended features and recipe round-trip.
 
 NEVER xfail.
 
@@ -93,16 +81,10 @@ def _build_redundant_quadratic(seed: int, n: int = 2000):
     ------------
 
     * ``x1`` carries the true quadratic signal (``y depends on x1 ** 2``).
-    * ``x_dup_a``, ``x_dup_b``, ``x_dup_c`` are NEAR-COPIES of ``x1``
-      (with small added noise) -- their He_2 polynomial expansions ALL
-      give a high marginal MI with y. A marginal-MI ranking will put
-      multiple of them in the top-K (redundant duplication); a JMIM
-      ranking should suppress them because each duplicate's joint MI
-      with x1 (which is also in the support) is no higher than the
-      duplicate's marginal MI.
-    * ``x2`` carries a SECONDARY independent quadratic signal so the
-      "right" top-2 by JMIM is ``{He_2(x1), He_2(x2)}`` rather than
-      ``{He_2(x1), He_2(x_dup_*)}``.
+    * ``x_dup_a``, ``x_dup_b``, ``x_dup_c`` are NEAR-COPIES of ``x1`` (with small added noise) -- their He_2 polynomial expansions ALL give a high marginal MI with
+      y. A marginal-MI ranking will put multiple of them in the top-K (redundant duplication); a JMIM ranking should suppress them because each duplicate's joint MI
+      with x1 (which is also in the support) is no higher than the duplicate's marginal MI.
+    * ``x2`` carries a SECONDARY independent quadratic signal so the "right" top-2 by JMIM is ``{He_2(x1), He_2(x2)}`` rather than ``{He_2(x1), He_2(x_dup_*)}``.
     """
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
@@ -136,8 +118,7 @@ _REPLAY_RTOL = max(1e-9, 8 * float(np.finfo(_crit_np_dtype()).eps))
 def _pairwise_mi_mean(df: pd.DataFrame, nbins: int = 10) -> float:
     """Mean pairwise MI across all unordered pairs of columns of ``df``.
 
-    Lower = more diverse set. Used as the diversity metric for the
-    selection-diversity contract.
+    Lower = more diverse set. Used as the diversity metric for the selection-diversity contract.
     """
     if df.shape[1] < 2:
         return 0.0
@@ -158,17 +139,12 @@ def _pairwise_mi_mean(df: pd.DataFrame, nbins: int = 10) -> float:
 
 
 class TestJmimBeatsMarginalOnRedundant:
-    """On the redundant-quadratic fixture, the marginal MI ranking will
-    put multiple ``x_dup_*__He2`` columns in its top-K because each has
-    a high marginal MI with y -- but only one of them carries truly new
-    information. JMIM's ``min over support`` construction collapses the
-    redundant duplicates' scores because joint MI with x1 (already in
-    the support) does not exceed marginal MI(x1).
+    """On the redundant-quadratic fixture, the marginal MI ranking will put multiple ``x_dup_*__He2`` columns in its top-K because each has a high marginal MI with y
+    -- but only one of them carries truly new information. JMIM's ``min over support`` construction collapses the redundant duplicates' scores because joint MI with
+    x1 (already in the support) does not exceed marginal MI(x1).
 
-    The contract: JMIM must pick AT MOST ONE x_dup column in its top-2
-    AND must include ``x2__He2`` in its top-2 across a majority of
-    seeds; marginal MI typically fills the top-2 with duplicates and
-    misses ``x2``.
+    The contract: JMIM must pick AT MOST ONE x_dup column in its top-2 AND must include ``x2__He2`` in its top-2 across a majority of seeds; marginal MI typically
+    fills the top-2 with duplicates and misses ``x2``.
     """
 
     def test_jmim_top_picks_include_secondary_signal(self):
@@ -189,16 +165,13 @@ class TestJmimBeatsMarginalOnRedundant:
             top2_sources = list(scores.head(2)["source_col"])
             if "x2" in top2_sources:
                 jmim_picks_x2 += 1
-        # JMIM must surface the independent secondary signal (x2) in the
-        # top-2 on the majority of seeds. Marginal MI typically fills the
-        # top-2 with x_dup_* duplicates of x1.
+        # JMIM must surface the independent secondary signal (x2) in the top-2 on the majority of seeds. Marginal MI typically fills the top-2 with x_dup_* duplicates of
+        # x1.
         assert jmim_picks_x2 >= 3, f"JMIM picked x2__He2 in top-2 on only {jmim_picks_x2}/{len(SEEDS)} seeds; redundancy-control contract violated."
 
     def test_jmim_suppresses_redundant_dups_more_than_marginal(self):
-        """Concrete witness of the redundancy-control mechanism: the
-        FRACTION of x_dup_* columns in the JMIM top-3 must be strictly
-        less than the fraction in the marginal-MI top-3 averaged over
-        seeds.
+        """Concrete witness of the redundancy-control mechanism: the FRACTION of x_dup_* columns in the JMIM top-3 must be strictly less than the fraction in the
+        marginal-MI top-3 averaged over seeds.
         """
         gen, score_marginal = _import_plug_in_fe()
         _, score_features_by_jmim, _, _ = _import_jmim_fe()
@@ -226,8 +199,7 @@ class TestJmimBeatsMarginalOnRedundant:
             jmim_dup_count += sum(1 for c in jmim_top3 if c.startswith("x_dup"))
             marg_dup_count += sum(1 for c in marg_top3 if c.startswith("x_dup"))
             total += 3
-        # Strict comparative gate: JMIM admits FEWER x_dup_* columns
-        # than marginal MI on the same fixture, with margin >= 1 col.
+        # Strict comparative gate: JMIM admits FEWER x_dup_* columns than marginal MI on the same fixture, with margin >= 1 col.
         assert jmim_dup_count + 1 <= marg_dup_count, (
             f"JMIM redundancy suppression not observed: jmim_dup_count="
             f"{jmim_dup_count}, marg_dup_count={marg_dup_count} "
@@ -241,22 +213,14 @@ class TestJmimBeatsMarginalOnRedundant:
 
 
 class TestSelectionDiversity:
-    """Direct diversity witness: the mean pairwise MI across columns in
-    a JMIM-augmented support is lower than across columns in a marginal-
-    MI-augmented support on the same redundant-quadratic fixture. JMIM's
-    min-over-support construction is the explicit mechanism enforcing
-    this.
+    """Direct diversity witness: the mean pairwise MI across columns in a JMIM-augmented support is lower than across columns in a marginal-MI-augmented support on the
+    same redundant-quadratic fixture. JMIM's min-over-support construction is the explicit mechanism enforcing this.
     """
 
     def test_jmim_augmented_has_lower_pairwise_mi(self):
-        """Compare the RAW top-3 picks of each scorer (gates bypassed) so
-        the diversity claim is about the SCORING criterion itself, not
-        about how each layer's two-gate selector chooses to admit /
-        reject candidates. The marginal-MI hybrid's MAD-noise floor
-        rejects all candidates on this fixture (every engineered col
-        looks like a real signal when the source pool itself is heavy
-        with near-copies); selecting the top-K by raw ranking is the
-        apples-to-apples comparison.
+        """Compare the RAW top-3 picks of each scorer (gates bypassed) so the diversity claim is about the SCORING criterion itself, not about how each layer's two-gate
+        selector chooses to admit / reject candidates. The marginal-MI hybrid's MAD-noise floor rejects all candidates on this fixture (every engineered col looks like
+        a real signal when the source pool itself is heavy with near-copies); selecting the top-K by raw ranking is the apples-to-apples comparison.
         """
         gen, score_marginal = _import_plug_in_fe()
         _, score_features_by_jmim, _, _ = _import_jmim_fe()
@@ -302,9 +266,8 @@ class TestSelectionDiversity:
 
 
 class TestAucLiftOnRedundantFixture:
-    """End-to-end biz_value: appending JMIM-selected orth-poly columns
-    lifts downstream LogReg AUC over the marginal-MI-augmented baseline
-    on a fixture engineered to be heavy with redundant candidates.
+    """End-to-end biz_value: appending JMIM-selected orth-poly columns lifts downstream LogReg AUC over the marginal-MI-augmented baseline on a fixture engineered to
+    be heavy with redundant candidates.
     """
 
     def test_jmim_augmented_logreg_auc_beats_marginal_mi(self):
@@ -375,11 +338,8 @@ class TestAucLiftOnRedundantFixture:
             )
         marg_mean = float(np.mean(aucs_marg))
         jmim_mean = float(np.mean(aucs_jmim))
-        # JMIM's redundancy control lets a non-x1 secondary signal into
-        # the top-K instead of duplicating x1 -- worth at least a 0.005
-        # absolute AUC lift averaged over seeds. A 0.005 floor is the
-        # smallest noise-clean step distinguishable from seed-noise at
-        # this n / class balance.
+        # JMIM's redundancy control lets a non-x1 secondary signal into the top-K instead of duplicating x1 -- worth at least a 0.005 absolute AUC lift averaged over
+        # seeds. A 0.005 floor is the smallest noise-clean step distinguishable from seed-noise at this n / class balance.
         assert jmim_mean > marg_mean + 0.005, (
             f"JMIM-augmented LogReg AUC mean ({jmim_mean:.4f}) not lifted "
             f"by >= 0.005 vs marginal-MI mean ({marg_mean:.4f}); biz_value "
@@ -476,10 +436,9 @@ class TestPickleAndClone:
 
 
 class TestRecipeFreezesPreprocessParams:
-    """mrmr_audit_2026-07-20 B-17: replaying a JMIM-emitted recipe on a SMALL SLICE with a
-    materially different mean/std than the full fit frame must reproduce the fit-time value
-    exactly. Pre-fix (preprocess_params never threaded into build_orth_univariate_recipe), the
-    slice's own mean/std gets refit at replay time and the engineered value drifts."""
+    """mrmr_audit_2026-07-20 B-17: replaying a JMIM-emitted recipe on a SMALL SLICE with a materially different mean/std than the full fit frame must reproduce the
+    fit-time value exactly. Pre-fix (preprocess_params never threaded into build_orth_univariate_recipe), the slice's own mean/std gets refit at replay time and the
+    engineered value drifts."""
 
     def test_recipe_freezes_preprocess_params_slice_replay_matches_fit(self):
         """Slice replay of a JMIM recipe matches the fit-time engineered value bit-for-bit."""

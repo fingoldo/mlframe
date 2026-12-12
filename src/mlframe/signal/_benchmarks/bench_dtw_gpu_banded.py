@@ -2,16 +2,12 @@
 
 Run: ``python -m mlframe.signal._benchmarks.bench_dtw_gpu_banded`` on a CUDA box.
 
-Compares the production full-matrix cupy diagonal sweep (``dtw_cupy``) against a
-banded prototype that stores only the ``2*window+1`` live Sakoe-Chiba diagonals
-in ``(i, j-i+window)`` coordinates -- O(n*window) device RAM instead of O(n*m) --
-and a tiled wavefront kernel that fuses ``tile`` anti-diagonals per launch
-(reducing the n+m host launches by ~tile). Reports OLD->NEW wall (best-of-N,
-warmed), peak device bytes, and the identity gate vs the production path AND vs
-the dtaidistance CPU reference.
+Compares the production full-matrix cupy diagonal sweep (``dtw_cupy``) against a banded prototype that stores only the ``2*window+1`` live Sakoe-Chiba diagonals
+in ``(i, j-i+window)`` coordinates -- O(n*window) device RAM instead of O(n*m) -- and a tiled wavefront kernel that fuses ``tile`` anti-diagonals per launch
+(reducing the n+m host launches by ~tile). Reports OLD->NEW wall (best-of-N, warmed), peak device bytes, and the identity gate vs the production path AND vs the
+dtaidistance CPU reference.
 
-The banded prototype here is the reference that was promoted into ``dtw.py``;
-this file stays committed so the measured win is reproducible (REJECTED!=DELETED).
+The banded prototype here is the reference that was promoted into ``dtw.py``; this file stays committed so the measured win is reproducible (REJECTED!=DELETED).
 """
 from __future__ import annotations
 

@@ -1,10 +1,9 @@
 """A quantile-regression dummy was reported through the classification path.
 
-`_split_preds_probs` decided "2-D means probabilities" from shape alone. Quantile regression predicts K
-conditional quantiles and multi-target regression K continuous targets -- both `(N, K)`. So the dummy's
-quantile matrix was returned as `probs`, and `report_model_perf`, which infers the task from `probs is not
-None` whenever it has no model to ask, routed the whole report into `report_probabilistic_model_perf`. It died
-there indexing the matrix by a target value: `IndexError: index 3 is out of bounds for axis 1 with size 3`.
+`_split_preds_probs` decided "2-D means probabilities" from shape alone. Quantile regression predicts K conditional quantiles and multi-target regression K
+continuous targets -- both `(N, K)`. So the dummy's quantile matrix was returned as `probs`, and `report_model_perf`, which infers the task from `probs is not
+None` whenever it has no model to ask, routed the whole report into `report_probabilistic_model_perf`. It died there indexing the matrix by a target value:
+`IndexError: index 3 is out of bounds for axis 1 with size 3`.
 
 The failure was invisible: the dummy-report block is wrapped in a best-effort `except Exception` that logs a
 warning and continues, so every quantile-regression suite run silently lost its pre-training floor report.

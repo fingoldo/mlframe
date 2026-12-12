@@ -1,9 +1,8 @@
 """Unit tests for the outlier-robust basis-axis gate and preprocessors.
 
-Covers the spike-contamination detector (``_detect_heavy_tail``), the robust bounds helper (``_robust_lo_hi``), the gated
-preprocessors (``_preprocess_zscore`` / ``_preprocess_minmax_neg1_1`` / ``_preprocess_shift_nonneg``), their apply
-counterparts, and the Fourier axis (``_fit_fourier_for_col``). The central contract: clean / naturally-heavy-tailed
-columns take the byte-identical LEGACY path; only spike-CONTAMINATED columns take the robust path.
+Covers the spike-contamination detector (``_detect_heavy_tail``), the robust bounds helper (``_robust_lo_hi``), the gated preprocessors (``_preprocess_zscore``
+/ ``_preprocess_minmax_neg1_1`` / ``_preprocess_shift_nonneg``), their apply counterparts, and the Fourier axis (``_fit_fourier_for_col``). The central
+contract: clean / naturally-heavy-tailed columns take the byte-identical LEGACY path; only spike-CONTAMINATED columns take the robust path.
 """
 
 from __future__ import annotations
@@ -223,10 +222,9 @@ def test_env_default_on(monkeypatch):
 
 
 def test_detect_heavy_tail_njit_bit_identical_to_numpy():
-    """The size-gated njit core (``_detect_heavy_tail_njit``) must return the EXACT same boolean verdict as the numpy
-    reference body (``_detect_heavy_tail_numpy``) on every column class -- clean gaussian, continuous heavy tail, spike
-    contamination, NaN-laden, discrete/tied (the MAD-collapse IQR-fallback branch), and near-constant. A divergence here
-    would silently change which columns take the robust preprocess path, i.e. change engineered byte values."""
+    """The size-gated njit core (``_detect_heavy_tail_njit``) must return the EXACT same boolean verdict as the numpy reference body (``_detect_heavy_tail_numpy``) on
+    every column class -- clean gaussian, continuous heavy tail, spike contamination, NaN-laden, discrete/tied (the MAD-collapse IQR-fallback branch), and
+    near-constant. A divergence here would silently change which columns take the robust preprocess path, i.e. change engineered byte values."""
     from mlframe.feature_selection.filters.hermite_fe._hermite_robust import (
         _detect_heavy_tail_njit,
         _detect_heavy_tail_numpy,

@@ -1,11 +1,10 @@
 """Row purity: a deployed composite's prediction for a row depends on that row, not on the batch or the thread it came in.
 
-``test_predict_batching_invariance.py`` covers chunking with a real inner (to BLAS round-off), the warm-up contract of the
-recurrent transforms and NaN-base locality. This module adds what that cannot: chunk invariance to 1e-14 relative with a
-per-row inner, where cross-row coupling in the wrapper would show up orders of magnitude above that (the only differences
-left are the 1-2 ulp of a transform's own BLAS dot, ``base @ alphas`` or ``weights @ knots``, whose reduction order follows
-the batch); concurrent predicts on one fitted wrapper; and the ``lag_predict`` component the cross-target ensemble ships,
-whose missing-lag fill came from the batch.
+``test_predict_batching_invariance.py`` covers chunking with a real inner (to BLAS round-off), the warm-up contract of the recurrent transforms and NaN-base
+locality. This module adds what that cannot: chunk invariance to 1e-14 relative with a per-row inner, where cross-row coupling in the wrapper would show up
+orders of magnitude above that (the only differences left are the 1-2 ulp of a transform's own BLAS dot, ``base @ alphas`` or ``weights @ knots``, whose
+reduction order follows the batch); concurrent predicts on one fitted wrapper; and the ``lag_predict`` component the cross-target ensemble ships, whose
+missing-lag fill came from the batch.
 """
 
 from __future__ import annotations

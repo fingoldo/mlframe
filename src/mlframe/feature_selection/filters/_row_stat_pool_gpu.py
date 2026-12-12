@@ -36,7 +36,8 @@ def _sorted_median(cp: Any, s: Any, cnt: Any) -> Any:
 
 def pool_scores_device(X: Any, cols: Sequence[str], rows: np.ndarray, codes: np.ndarray, ky: int, *, min_rows: int, few_cap: int, n_bins: int, dtype: Any) -> "Optional[tuple]":
     """``(kept, mi_value, mi_spread)`` as ``_pool_columns`` computes them before its ranking: the columns with at least ``min_rows`` finite sampled values and more than ``few_cap`` distinct ones, and the
-    even-row plug-in MI of each kept column (median-filled) and of its distance from its median. ``None`` when the device cannot take the call (no cupy, a fault), so the host form runs."""
+    even-row plug-in MI of each kept column (median-filled) and of its distance from its median. ``None`` when the device cannot take the call (no cupy, a fault), so the host form runs.
+    """
     try:
         import cupy as cp
 

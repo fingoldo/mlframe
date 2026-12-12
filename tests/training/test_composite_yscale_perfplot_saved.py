@@ -1,11 +1,10 @@
 """Regression: a composite-target model must get its perfplot / residuals / res_dist_and_acf saved.
 
-For a composite target (e.g. ``target_hourly_rate-logY``) the in-training regression chart is skipped on purpose (its
-metrics are on the transformed T-scale), and the y-scale chart emitted after the fit is supposed to replace it. That
-replacement was never written: it built its path from ``output_config.plot_file``, a config field that defaults to ""
-and that the suite never fills, so every composite target folder lacked the three regression charts while the y-scale
-metric log line still printed. The chart path now comes from the model entry's own recorded chart prefix, so the files
-land beside the model's other charts with the same names a raw-target model gets.
+For a composite target (e.g. ``target_hourly_rate-logY``) the in-training regression chart is skipped on purpose (its metrics are on the transformed T-scale),
+and the y-scale chart emitted after the fit is supposed to replace it. That replacement was never written: it built its path from ``output_config.plot_file``, a
+config field that defaults to "" and that the suite never fills, so every composite target folder lacked the three regression charts while the y-scale metric
+log line still printed. The chart path now comes from the model entry's own recorded chart prefix, so the files land beside the model's other charts with the
+same names a raw-target model gets.
 """
 
 from __future__ import annotations

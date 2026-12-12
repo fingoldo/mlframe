@@ -1,18 +1,12 @@
-"""Capability-flagged shared contract over ALL registered selectors + the
-production-default CorrelatedFeaturesSelector wrap + the public HybridSelector.
+"""Capability-flagged shared contract over ALL registered selectors + the production-default CorrelatedFeaturesSelector wrap + the public HybridSelector.
 
-This is the lifted home for the cross-selector sklearn-protocol + robustness
-contracts that previously existed as MRMR-only "Wave 9.1" regression files
-(get_support, set_output-adjacent, transform n_features_in_ validation,
-pickle round-trip, sample_weight semantics, NaN/Inf policy, column-order
-invariance, misaligned pandas index, duplicate-name rejection, global-RNG
-hygiene). Every selector is enrolled through the single
-``_selector_factories.SELECTOR_SPECS`` source; capability flags drive whether a
-given contract is a hard assertion or an explicit xfail (no silent skips).
+This is the lifted home for the cross-selector sklearn-protocol + robustness contracts that previously existed as MRMR-only "Wave 9.1" regression files
+(get_support, set_output-adjacent, transform n_features_in_ validation, pickle round-trip, sample_weight semantics, NaN/Inf policy, column-order invariance,
+misaligned pandas index, duplicate-name rejection, global-RNG hygiene). Every selector is enrolled through the single ``_selector_factories.SELECTOR_SPECS``
+source; capability flags drive whether a given contract is a hard assertion or an explicit xfail (no silent skips).
 
-Heavy real-selector specs (BorutaShap / ShapProxiedFS / HybridSelector /
-GroupAware) are ``slow``-marked and fitted ONCE per spec via a module-level
-cache so the ~10-12 s shadow/model fits are not paid per test.
+Heavy real-selector specs (BorutaShap / ShapProxiedFS / HybridSelector / GroupAware) are ``slow``-marked and fitted ONCE per spec via a module-level cache so
+the ~10-12 s shadow/model fits are not paid per test.
 """
 
 from __future__ import annotations
@@ -38,10 +32,8 @@ from tests.feature_selection._selector_factories import (
 
 
 def _binary_frame(n=400, p=10, seed=0):
-    # Strong, well-separated signal so the SELECTED SET is stable across fits --
-    # the column-order / index-alignment invariance contracts test reproducibility
-    # of the selection, not robustness to a noisy near-tie (a flip on noisy data
-    # is a power artefact, not an invariance violation).
+    # Strong, well-separated signal so the SELECTED SET is stable across fits -- the column-order / index-alignment invariance contracts test reproducibility of the
+    # selection, not robustness to a noisy near-tie (a flip on noisy data is a power artefact, not an invariance violation).
     """Binary frame."""
     from sklearn.datasets import make_classification
 
@@ -53,12 +45,9 @@ _BINARY_X, _BINARY_Y = _binary_frame()
 
 
 def _fit(selector, X, y, **fit_params):
-    # Reset the global numpy/random RNG to a fixed state before every fit so the
-    # contract's own apples-to-apples comparisons (column-order, refit) are not
-    # perturbed by global-RNG pollution leaked from a prior selector's fit. Any
-    # selector that LEAKS global RNG is caught separately by TestGlobalRngHygiene;
-    # any selector that DEPENDS on global RNG is made deterministic here, so a
-    # column-order flip that survives this reset is a genuine order-sensitivity.
+    # Reset the global numpy/random RNG to a fixed state before every fit so the contract's own apples-to-apples comparisons (column-order, refit) are not perturbed
+    # by global-RNG pollution leaked from a prior selector's fit. Any selector that LEAKS global RNG is caught separately by TestGlobalRngHygiene; any selector that
+    # DEPENDS on global RNG is made deterministic here, so a column-order flip that survives this reset is a genuine order-sensitivity.
     """Helper that fit."""
     np.random.seed(0)
     random.seed(0)
@@ -67,8 +56,7 @@ def _fit(selector, X, y, **fit_params):
         return selector.fit(X, y, **fit_params)
 
 
-# Module-level fitted cache: each heavy selector is fitted ONCE on the canonical
-# binary frame. Tests that only READ fitted state share this; tests needing a
+# Module-level fitted cache: each heavy selector is fitted ONCE on the canonical binary frame. Tests that only READ fitted state share this; tests needing a
 # fresh/unfitted instance call ``spec.make()`` directly.
 _FIT_CACHE: dict[str, object] = {}
 
@@ -76,10 +64,8 @@ _FIT_CACHE: dict[str, object] = {}
 def fitted_binary(spec):
     """Fitted binary."""
     if spec.name not in _FIT_CACHE:
-        # Fit on a COPY so a (hypothetical future) frame-mutation regression in one
-        # selector cannot corrupt the shared module frame and cascade into unrelated
-        # specs' assertions. Frame non-mutation itself is pinned by
-        # TestUniversalContract.test_fit_does_not_mutate_input_frame.
+        # Fit on a COPY so a (hypothetical future) frame-mutation regression in one selector cannot corrupt the shared module frame and cascade into unrelated specs'
+        # assertions. Frame non-mutation itself is pinned by TestUniversalContract.test_fit_does_not_mutate_input_frame.
         _FIT_CACHE[spec.name] = _fit(spec.make("binary"), _BINARY_X.copy(), _BINARY_Y)
     return _FIT_CACHE[spec.name]
 
@@ -142,11 +128,9 @@ class TestUniversalContract:
             sel.transform(_BINARY_X)
 
     def test_fit_does_not_mutate_input_frame(self, spec):
-        # A selector must never add/drop/reorder columns on the caller's input
-        # DataFrame (CLAUDE.md RAM rule: a leaked engineered column on a 100 GB
-        # frame is both a memory leak and a silent schema corruption). MRMR's
-        # hinge / cat-cross FE used to materialise legs into the caller's X in
-        # place (``X[leg] = ...``) -- this pins that fit leaves X identical.
+        # A selector must never add/drop/reorder columns on the caller's input DataFrame (CLAUDE.md RAM rule: a leaked engineered column on a 100 GB frame is both a
+        # memory leak and a silent schema corruption). MRMR's hinge / cat-cross FE used to materialise legs into the caller's X in place (``X[leg] = ...``) -- this pins
+        # that fit leaves X identical.
         """Fit does not mutate input frame."""
         X = _BINARY_X.copy()
         cols_before = list(X.columns)
@@ -195,8 +179,7 @@ def _as_bool(mask, sel):
 
 
 def test_every_registered_selector_has_contract_spec():
-    """A 5th registry entry without a SelectorSpec here fails CI -- registration
-    implies contract coverage (kills the two-files-can-drift gap)."""
+    """A 5th registry entry without a SelectorSpec here fails CI -- registration implies contract coverage (kills the two-files-can-drift gap)."""
     from mlframe.feature_selection import registry
 
     missing = set(registry.available()) - set(SELECTOR_SPECS)
@@ -296,15 +279,11 @@ class TestColumnOrderInvariance:
 class TestIndexAlignment:
     """Groups tests covering TestIndexAlignment."""
     def test_nondefault_index_recovers_signal_without_crash(self, spec):
-        # A non-default / shuffled pandas index (X rows + y Series carrying the
-        # SAME shuffled index, values aligned) is the classic CV-split / df.sample
-        # production shape. The contract is: fit must NOT crash on a non-RangeIndex
-        # and must still recover the informative block. We do NOT assert bit-identity
-        # to the unshuffled fit -- selectors with positional CV folds (RFECV uses
-        # StratifiedKFold(shuffle=False), and engineers data-dependent thresholds)
-        # legitimately depend on row order; that is reproducibility-under-row-order,
-        # not index handling. Column-order invariance (TestColumnOrderInvariance)
-        # is the bit-identity contract; this one guards silent index MISalignment.
+        # A non-default / shuffled pandas index (X rows + y Series carrying the SAME shuffled index, values aligned) is the classic CV-split / df.sample production shape.
+        # The contract is: fit must NOT crash on a non-RangeIndex and must still recover the informative block. We do NOT assert bit-identity to the unshuffled fit --
+        # selectors with positional CV folds (RFECV uses StratifiedKFold(shuffle=False), and engineers data-dependent thresholds) legitimately depend on row order; that
+        # is reproducibility-under-row-order, not index handling. Column-order invariance (TestColumnOrderInvariance) is the bit-identity contract; this one guards silent
+        # index MISalignment.
         """Nondefault index recovers signal without crash."""
         rng = np.random.default_rng(1)
         perm = rng.permutation(len(_BINARY_X))
@@ -313,8 +292,7 @@ class TestIndexAlignment:
         sel = _fit(spec.make("binary"), Xs, ys)
         names = set(selected_names(sel))
         informative = {f"f{i}" for i in range(5)}
-        # If the selector silently aligned y by pandas index instead of positionally,
-        # the labels would be scrambled and signal recovery collapses to ~noise.
+        # If the selector silently aligned y by pandas index instead of positionally, the labels would be scrambled and signal recovery collapses to ~noise.
         assert (
             names & informative
         ), f"{spec.name}: non-default-index fit recovered no informative feature (selected {sorted(names)}) -- possible silent index misalignment"
@@ -331,9 +309,8 @@ class TestSampleWeight:
     def test_uniform_weight_equals_unweighted(self, spec):
         """Uniform weight equals unweighted."""
         if not spec.supports_sample_weight:
-            # A weight-incapable selector must reject the kwarg LOUDLY -- pin it so
-            # the training-suite marker stamping on such a selector is a visible
-            # question, never a silent no-op.
+            # A weight-incapable selector must reject the kwarg LOUDLY -- pin it so the training-suite marker stamping on such a selector is a visible question, never a
+            # silent no-op.
             sel = spec.make("binary")
             with pytest.raises(TypeError):
                 sel.fit(_BINARY_X, _BINARY_Y, sample_weight=np.ones(len(_BINARY_Y)))
@@ -380,8 +357,7 @@ class TestDuplicateColumnNames:
 class TestGlobalRngHygiene:
     """Groups tests covering TestGlobalRngHygiene."""
     def test_fit_does_not_touch_global_numpy_rng(self, spec):
-        # Measure the SELECTOR's effect on the global RNG -- call fit directly,
-        # NOT via the harness ``_fit`` (which reseeds for comparison hygiene).
+        # Measure the SELECTOR's effect on the global RNG -- call fit directly, NOT via the harness ``_fit`` (which reseeds for comparison hygiene).
         """Fit does not touch global numpy rng."""
         np.random.seed(12345)
         before = np.random.get_state()

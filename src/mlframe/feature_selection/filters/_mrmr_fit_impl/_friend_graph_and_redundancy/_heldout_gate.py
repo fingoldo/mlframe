@@ -5,9 +5,8 @@ the column's own history: a leg validated against raw ``x`` in the FE stage can 
 screen. The probe answers the only question that matters at this point, "does adding this to the design we actually kept buy anything on data
 the fit has not seen", and every protection pass in this package decides on it.
 
-It lived as a closure inside the hinge block of ``_group2``, which meant the orth-basis protection reached it through ``locals()`` and the
-``_group1`` passes could not reach it at all, so those re-added unconditionally. Building it here lets each pass construct its own against its
-own view of the selected set.
+It lived as a closure inside the hinge block of ``_group2``, which meant the orth-basis protection reached it through ``locals()`` and the ``_group1`` passes
+could not reach it at all, so those re-added unconditionally. Building it here lets each pass construct its own against its own view of the selected set.
 """
 
 from __future__ import annotations

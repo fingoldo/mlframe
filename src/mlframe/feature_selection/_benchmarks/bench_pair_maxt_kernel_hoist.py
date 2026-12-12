@@ -1,5 +1,4 @@
-"""A/B: hoist the per-shuffle ``joint_counts`` allocation out of the K-loop in the
-maxT pair-MI kernel (``batch_pair_mi_perm_batched``).
+"""A/B: hoist the per-shuffle ``joint_counts`` allocation out of the K-loop in the maxT pair-MI kernel (``batch_pair_mi_perm_batched``).
 
 Current: allocates a (joint_card x k_y) int64 histogram K times PER PAIR (K*n_pairs
 allocations). Variant: allocate once per pair, zero-and-reuse across the K shuffles.

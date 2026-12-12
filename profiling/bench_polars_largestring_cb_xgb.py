@@ -1,11 +1,8 @@
-"""Standalone verification: is the CB/XGB Polars-fastpath failure really
-about pa.large_string() vs pa.string()?
+"""Standalone verification: is the CB/XGB Polars-fastpath failure really about pa.large_string() vs pa.string()?
 
 Approach: isolate the Arrow string variant as the ONLY variable.
-Build the same data two ways -- once with pa.string() dictionary values,
-once with pa.large_string() dictionary values -- and fit CatBoost / XGBoost
-on each. If my hypothesis is correct, pa.string() succeeds and
-pa.large_string() fails with the specific errors observed in production.
+Build the same data two ways -- once with pa.string() dictionary values, once with pa.large_string() dictionary values -- and fit CatBoost / XGBoost on each. If
+my hypothesis is correct, pa.string() succeeds and pa.large_string() fails with the specific errors observed in production.
 """
 from __future__ import annotations
 
@@ -22,8 +19,7 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 
 def build_pa_table_with_string_type(string_type):
-    """Build a pa.Table where one column is a Dictionary wrapping the
-    specified string type (either pa.string() or pa.large_string()).
+    """Build a pa.Table where one column is a Dictionary wrapping the specified string type (either pa.string() or pa.large_string()).
 
     Three test columns:
       - num: float64 (plain numeric)
@@ -43,9 +39,8 @@ def build_pa_table_with_string_type(string_type):
 
 
 def pa_table_to_polars(tbl):
-    """pyarrow.Table -> Polars DataFrame. Use pl.from_arrow which
-    preserves the original Arrow type variant. If we use to_arrow()
-    afterwards, we round-trip the type."""
+    """pyarrow.Table -> Polars DataFrame. Use pl.from_arrow which preserves the original Arrow type variant. If we use to_arrow() afterwards, we round-trip the
+    type."""
     return pl.from_arrow(tbl)
 
 
@@ -101,9 +96,7 @@ def main():
     print()
 
     # ======================================================================
-    # Experiment 1: construct the SAME data two ways via pyarrow, then
-    # convert to Polars DataFrames, and check which one the Polars
-    # fastpath accepts.
+    # Experiment 1: construct the SAME data two ways via pyarrow, then convert to Polars DataFrames, and check which one the Polars fastpath accepts.
     # ======================================================================
     print("=" * 70)
     print("EXPERIMENT 1: pa.string() vs pa.large_string() in a Polars DataFrame")
@@ -120,8 +113,7 @@ def main():
     for i, name in enumerate(tbl_large.column_names):
         print(f"  {name}: {tbl_large.column(i).type}")
 
-    # Convert both to Polars DataFrames -- check if the Arrow type
-    # survives the round-trip.
+    # Convert both to Polars DataFrames -- check if the Arrow type survives the round-trip.
     df_small = pa_table_to_polars(tbl_small)
     df_large = pa_table_to_polars(tbl_large)
 
@@ -142,8 +134,7 @@ def main():
     print("FIT TESTS on Polars DataFrames")
     print("=" * 70)
 
-    # Drop text column 's' for XGB (XGB's Polars fastpath doesn't handle
-    # plain-string columns even in the "small" case; our interest is the
+    # Drop text column 's' for XGB (XGB's Polars fastpath doesn't handle plain-string columns even in the "small" case; our interest is the
     # Categorical Dictionary<*, string|large_string> dispatch).
     print("\n-- Without 's' (plain-string) column, just num + cat Dictionary --")
     print("Polars DF from pa.string():")

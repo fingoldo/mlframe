@@ -1,8 +1,7 @@
 """Direct unit coverage for ``_gpu_resident_radix_ktc`` (mrmr_audit_2026-07-20 test_coverage.md #5 /
 edge_cases.md #35-36). Pins: (1) the CPU-only / no-KTC-entry fallback returns the documented
-historical defaults, (2) a malformed ``.choose()`` return value also falls back cleanly, and (3) the
-2026-07-18 fix -- the sweep-probe variant override must be written onto the OWNING module
-(``_gpu_resident_select_kernels``), not onto a re-export alias, or the override is silently a no-op.
+historical defaults, (2) a malformed ``.choose()`` return value also falls back cleanly, and (3) the 2026-07-18 fix -- the sweep-probe variant override must be
+written onto the OWNING module (``_gpu_resident_select_kernels``), not onto a re-export alias, or the override is silently a no-op.
 """
 
 from __future__ import annotations
@@ -11,8 +10,7 @@ import mlframe.feature_selection.filters._gpu_resident_radix_ktc as radix_ktc
 
 
 class TestNoKtcEntryFallsBackToHistoricalDefault:
-    """When the KTC spec is unavailable (no cupy / pre-sweep / lookup failure), both lookup
-    functions must return their documented historical hardcoded defaults."""
+    """When the KTC spec is unavailable (no cupy / pre-sweep / lookup failure), both lookup functions must return their documented historical hardcoded defaults."""
 
     def test_radix_select_threads_falls_back_when_spec_is_none(self, monkeypatch):
         """spec=None -> the historical 512 threads/block."""
@@ -122,15 +120,13 @@ class TestMalformedChooseReturnFallsBack:
 
 
 class TestOverrideWritesToOwningModule:
-    """Regression pin for the 2026-07-18 fix: the sweep-probe variant override MUST be written onto
-    ``_gpu_resident_select_kernels`` (the module that actually reads the global at kernel-dispatch
-    time), not onto ``_gpu_resident_select`` (which only re-exports the name via a plain import,
-    creating an independent binding the owning module never sees)."""
+    """Regression pin for the 2026-07-18 fix: the sweep-probe variant override MUST be written onto ``_gpu_resident_select_kernels`` (the module that actually reads
+    the global at kernel-dispatch time), not onto ``_gpu_resident_select`` (which only re-exports the name via a plain import, creating an independent binding the
+    owning module never sees)."""
 
     def test_threads_override_is_restored_on_the_owning_module(self):
-        """_radix_edges_with_threads must save/restore _grsk._RADIX_THREADS_OVERRIDE -- exercised via
-        cupy-free introspection of the function's own save/restore contract using a monkeypatched
-        owning-module attribute (no GPU kernel launch needed to pin the module-identity fix)."""
+        """_radix_edges_with_threads must save/restore _grsk._RADIX_THREADS_OVERRIDE -- exercised via cupy-free introspection of the function's own save/restore contract
+        using a monkeypatched owning-module attribute (no GPU kernel launch needed to pin the module-identity fix)."""
         import mlframe.feature_selection.filters._gpu_resident_select_kernels as grsk
 
         assert hasattr(grsk, "_RADIX_THREADS_OVERRIDE"), (

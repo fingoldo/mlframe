@@ -1,7 +1,6 @@
 """Split out of `src/mlframe/feature_selection/filters/_mi_greedy_cmi_fe.py` to keep both modules under the size limit.
 
-Moved verbatim: every body was compared byte-for-byte against the pre-split file, and the moved range
-was checked to read no module-level name left behind - see
+Moved verbatim: every body was compared byte-for-byte against the pre-split file, and the moved range was checked to read no module-level name left behind - see
 `pyutilz.dev.freevar_analysis.split_out_module`.
 
 See `src/mlframe/feature_selection/filters/_mi_greedy_cmi_fe.py` for the surrounding context these definitions were written in.
@@ -53,23 +52,19 @@ from ._mi_greedy_cmi_fe_steps import (  # noqa: F401  -- carved helpers
     _greedy_cmi_fe_constr_step3_while_st_remaining,
 )
 
-# Fused entropy + occupied-cell reduction over a bincount histogram (launch-reduction). The
-# entropy tail ``c[c>0]; p=c*inv_n; -(p*log p).sum()`` plus the ``c.shape[0]`` count expanded to a
-# boolean-mask getitem + astype + multiply + log + sum (~5 cuLaunchKernel). Two cupy ReductionKernels
-# (each ONE launch, same cuLaunchKernel driver API -> genuine count reduction) fold it: ENT_RK maps each
-# count to ``(c*inv_n)*log(c*inv_n)`` (0 when c==0) and reduces, NNZ_RK counts occupied cells. The c>0
-# guard inside the map removes the separate boolean filter. Same plug-in entropy math -> selection-equiv.
+# Fused entropy + occupied-cell reduction over a bincount histogram (launch-reduction). The entropy tail ``c[c>0]; p=c*inv_n; -(p*log p).sum()`` plus the
+# ``c.shape[0]`` count expanded to a boolean-mask getitem + astype + multiply + log + sum (~5 cuLaunchKernel). Two cupy ReductionKernels (each ONE launch, same
+# cuLaunchKernel driver API -> genuine count reduction) fold it: ENT_RK maps each count to ``(c*inv_n)*log(c*inv_n)`` (0 when c==0) and reduces, NNZ_RK counts
+# occupied cells. The c>0 guard inside the map removes the separate boolean filter. Same plug-in entropy math -> selection-equiv.
 _ENT_RK = None
 _NNZ_RK = None
 
-# FUSED entropy + occupied-cell in ONE RawKernel (launch-reduction). _ent_from_counts ran TWO
-# cupy ReductionKernels (ENT_RK for sum xlog x, NNZ_RK for occupied cells) - two cuLaunchKernel per call,
-# and after the per-candidate CMI scoring it was the measured #1 launch source (477). One grid-stride kernel
-# now reduces both: each thread accumulates (sum xlogx, nnz) over its strided cells, a block reduction in
-# shared memory folds the block, and one atomicAdd per block adds into a 2-slot output (out[0]=sum xlogx,
-# out[1]=nnz). out is cp.zeros(2) - a cudaMemsetAsync, NOT a cuLaunchKernel - so the call is ONE launch.
-# Same double precision plug-in entropy / same occupied-cell definition -> selection-equivalent (bit-identical sum
-# up to float reduction order, which the plug-in MI is already order-tolerant to).
+# FUSED entropy + occupied-cell in ONE RawKernel (launch-reduction). _ent_from_counts ran TWO cupy ReductionKernels (ENT_RK for sum xlog x, NNZ_RK for occupied
+# cells) - two cuLaunchKernel per call, and after the per-candidate CMI scoring it was the measured #1 launch source (477). One grid-stride kernel now reduces
+# both: each thread accumulates (sum xlogx, nnz) over its strided cells, a block reduction in shared memory folds the block, and one atomicAdd per block adds into
+# a 2-slot output (out[0]=sum xlogx, out[1]=nnz). out is cp.zeros(2) - a cudaMemsetAsync, NOT a cuLaunchKernel - so the call is ONE launch. Same double precision
+# plug-in entropy / same occupied-cell definition -> selection-equivalent (bit-identical sum up to float reduction order, which the plug-in MI is already
+# order-tolerant to).
 _ENT_NNZ_SRC = render(r"""
 extern "C" __global__
 void ent_nnz(const long long* __restrict__ c, const {ACC} inv_n, const long long M,
@@ -138,31 +133,24 @@ def _nnz_from_counts(c) -> int:
         _NNZ_RK = cp.ReductionKernel("int64 c", "int64 k", "c > 0 ? 1 : 0", "a + b", "k = a", "0", "mrmr_nnz_rk")
     return int(_NNZ_RK(c))
 
-# content-fingerprint -> max(dev_codes)+1 cardinality. y is a fit-constant and z_support a round-constant
-# across the per-candidate CMI calls, so their dev .max() (a reduction + scalar D2H) recurs identically;
-# memoize it. x varies -> never cached. Selection-exact (same integer cardinality). Module-level -> never on a
+# content-fingerprint -> max(dev_codes)+1 cardinality. y is a fit-constant and z_support a round-constant across the per-candidate CMI calls, so their dev .max()
+# (a reduction + scalar D2H) recurs identically; memoize it. x varies -> never cached. Selection-exact (same integer cardinality). Module-level -> never on a
 # pickled instance.
 #
-# CORRECTNESS (cudaErrorIllegalAddress fix): the cached cardinality is consumed as the per-axis HISTOGRAM WIDTH
-# of the device joint-histogram kernels (``cmi_joint_entropies`` / ``joint_entropy`` size the shared tile from
-# ``Kx*Ky*Kz`` and index it ``(x*Ky+y)*Kz+z`` directly). A card SMALLER than the operand's true max+1 makes a
-# code index past the shared tile -> an out-of-bounds ``__shared__`` atomic (a stray write that lands on the
-# neighbouring shared/adjacent allocation, surfacing later as a misattributed illegal-address at the first sync
-# boundary, masked/unmasked by mempool arena rounding). The previous key ``(id(host), size, first, last)`` is
-# NOT a safe content fingerprint: after the host array is GC'd a DIFFERENT operand can reuse the same id AND
-# match size+endpoints yet have a LARGER max, so the cache returned a STALE-too-small card -> the OOB above.
-# Key on a full O(n) content hash (the recycled-id-no-alias guard ``_fe_resident_operands.resident_operand``
-# uses); the hash is pure CPU and far cheaper than the H2D .max() it guards, and CANNOT collide two operands of
-# different content onto the same (too-small) card. Selection-IDENTICAL on the happy path (same card value).
-# The greedy candidate search this cache serves can run under joblib backend="threading"; the lock covers
-# the whole get-or-compute-or-evict sequence so two threads racing the same content-hash key don't both
-# pay the device .max() and interleave a clear() with a concurrent insert.
-# bench-attempt-rejected (2026-06-26): caching the y/z device codes (a _cached_dev resident-operand cache) to
-# skip re-uploading the fit-constant y / round-constant z H2D per candidate saved only ~61 MB / ~10 ms on the
-# F2 300k STRICT wall (below the 0.5% ship bar) - nsys shows the redundancy gate is overhead/orchestration-
-# bound (GPU idle ~90%), NOT operand-H2D-bound (only ~118 operand uploads; the 1790 cudaMemcpyAsync are
-# per-kernel scalar D2H, not operand re-uploads). Not worth a DATA cache's stale id()-reuse collision risk for
-# ~10 ms. The real redundancy is the DOUBLE card computation, eliminated by the precomp_cards reuse below.
+# CORRECTNESS (cudaErrorIllegalAddress fix): the cached cardinality is consumed as the per-axis HISTOGRAM WIDTH of the device joint-histogram kernels
+# (``cmi_joint_entropies`` / ``joint_entropy`` size the shared tile from ``Kx*Ky*Kz`` and index it ``(x*Ky+y)*Kz+z`` directly). A card SMALLER than the operand's
+# true max+1 makes a code index past the shared tile -> an out-of-bounds ``__shared__`` atomic (a stray write that lands on the neighbouring shared/adjacent
+# allocation, surfacing later as a misattributed illegal-address at the first sync boundary, masked/unmasked by mempool arena rounding). The previous key
+# ``(id(host), size, first, last)`` is NOT a safe content fingerprint: after the host array is GC'd a DIFFERENT operand can reuse the same id AND match
+# size+endpoints yet have a LARGER max, so the cache returned a STALE-too-small card -> the OOB above. Key on a full O(n) content hash (the recycled-id-no-alias
+# guard ``_fe_resident_operands.resident_operand`` uses); the hash is pure CPU and far cheaper than the H2D .max() it guards, and CANNOT collide two operands of
+# different content onto the same (too-small) card. Selection-IDENTICAL on the happy path (same card value). The greedy candidate search this cache serves can run
+# under joblib backend="threading"; the lock covers the whole get-or-compute-or-evict sequence so two threads racing the same content-hash key don't both pay the
+# device .max() and interleave a clear() with a concurrent insert. bench-attempt-rejected (2026-06-26): caching the y/z device codes (a _cached_dev
+# resident-operand cache) to skip re-uploading the fit-constant y / round-constant z H2D per candidate saved only ~61 MB / ~10 ms on the F2 300k STRICT wall
+# (below the 0.5% ship bar) - nsys shows the redundancy gate is overhead/orchestration-bound (GPU idle ~90%), NOT operand-H2D-bound (only ~118 operand uploads;
+# the 1790 cudaMemcpyAsync are per-kernel scalar D2H, not operand re-uploads). Not worth a DATA cache's stale id()-reuse collision risk for ~10 ms. The real
+# redundancy is the DOUBLE card computation, eliminated by the precomp_cards reuse below.
 
 def _shift_to_nonnegative(codes):
     """Return ``codes`` relabelled to start at 0, and the shift added; codes already non-negative are returned unchanged."""
@@ -177,14 +165,12 @@ def _cmi_from_binned_cupy(x, y, z_joint, return_cards: bool = False, kx: int = 0
     """Device twin of :func:`_cmi_from_binned` (marginal + conditional) via cp.unique partition counts.
     Value-order densify -> same partition -> same MI/CMI (selection-identical, fp-order ~1e-15).
 
-    ``return_cards`` (conditional path only): also return the OCCUPIED-cell cards ``(k_z, k_xz, k_yz, k_xyz)``
-    this call already computes as the byproduct of the fused entropy+nnz kernel, so the caller can feed them to
-    the analytic CMI null's ``precomp_cards`` instead of recomputing the identical four histograms in
+    ``return_cards`` (conditional path only): also return the OCCUPIED-cell cards ``(k_z, k_xz, k_yz, k_xyz)`` this call already computes as the byproduct of the
+    fused entropy+nnz kernel, so the caller can feed them to the analytic CMI null's ``precomp_cards`` instead of recomputing the identical four histograms in
     ``joint_cardinalities_cupy``. Returns ``(cmi, cards)``; ``cards`` is ``None`` on the marginal path."""
-    # bench-attempt-rejected (2026-06-26): fusing dx/dy/dz.max() into one multi_max RawKernel REGRESSED F2
-    # STRICT (2021 -> 2066, +45). The y/z cardinalities are already cache-hits via _cached_card on the
-    # stable-id greedy/perm paths (free), so the kernel only ADDED a launch where the cache had removed one.
-    # Keep dx.max() + _cached_card(y)/_cached_card(z_support).
+    # bench-attempt-rejected (2026-06-26): fusing dx/dy/dz.max() into one multi_max RawKernel REGRESSED F2 STRICT (2021 -> 2066, +45). The y/z cardinalities are
+    # already cache-hits via _cached_card on the stable-id greedy/perm paths (free), so the kernel only ADDED a launch where the cache had removed one. Keep
+    # dx.max() + _cached_card(y)/_cached_card(z_support).
     import cupy as cp
 
     # Host codes carry the -1 missing code, and the joint kernels index their histograms with the raw codes, so shift each host array to
@@ -199,15 +185,12 @@ def _cmi_from_binned_cupy(x, y, z_joint, return_cards: bool = False, kx: int = 0
         kz = kz + _shift_z if kz else kz
 
     from ._fe_resident_operands import resident_operand
-    # The candidate binned column is RE-SCORED across greedy steps with IDENTICAL content (H2D audit of a 1M
-    # strict-resident fit: 62 calls / 25 distinct -> 296 MB of re-uploads), so route it through the content-keyed
-    # resident cache too: a repeat score of the same codes reuses the resident copy (no re-upload), a genuinely
-    # distinct candidate still uploads once. Selection-identical (same int64 codes). y is a FIT-CONSTANT and
-    # z_joint (below) round-constant -> cached likewise (uploaded once per fit).
-    # RESIDENT-INPUT fast path (device-born-generation foundation): a caller may hand ALREADY-RESIDENT int64
-    # candidate codes (binned on device from the resident raw operand, e.g. the raw-redundancy CMI) -> use them
-    # as-is so they never re-cross H2D (and np.asarray on a cupy array would raise). Host inputs take the
-    # content-keyed cache path above.
+    # The candidate binned column is RE-SCORED across greedy steps with IDENTICAL content (H2D audit of a 1M strict-resident fit: 62 calls / 25 distinct -> 296 MB of
+    # re-uploads), so route it through the content-keyed resident cache too: a repeat score of the same codes reuses the resident copy (no re-upload), a genuinely
+    # distinct candidate still uploads once. Selection-identical (same int64 codes). y is a FIT-CONSTANT and z_joint (below) round-constant -> cached likewise
+    # (uploaded once per fit). RESIDENT-INPUT fast path (device-born-generation foundation): a caller may hand ALREADY-RESIDENT int64 candidate codes (binned on
+    # device from the resident raw operand, e.g. the raw-redundancy CMI) -> use them as-is so they never re-cross H2D (and np.asarray on a cupy array would raise).
+    # Host inputs take the content-keyed cache path above.
     from ._fe_resident_operands import resident_code_operand
     if isinstance(x, cp.ndarray):
         dx = x.astype(cp.int64, copy=False).ravel()
@@ -221,9 +204,8 @@ def _cmi_from_binned_cupy(x, y, z_joint, return_cards: bool = False, kx: int = 0
 
     _entc = functools.partial(joint_entropy_gpu, inv_n=inv_n)
 
-    # Content-cache the candidate cardinality on the host-input path: the same candidate is re-scored across
-    # greedy steps (identical content), so its max-code fingerprint hits and skips the int(dx.max()) D2H sync.
-    # A resident cp.ndarray input has no cheap host fingerprint (that would itself need a D2H), so keep the
+    # Content-cache the candidate cardinality on the host-input path: the same candidate is re-scored across greedy steps (identical content), so its max-code
+    # fingerprint hits and skips the int(dx.max()) D2H sync. A resident cp.ndarray input has no cheap host fingerprint (that would itself need a D2H), so keep the
     # direct max there.
     if kx and kx > 0:
         Kx = int(kx)  # caller-known upper bound (e.g. nbins) -> skip the int(dx.max()) sync
@@ -245,10 +227,9 @@ def _cmi_from_binned_cupy(x, y, z_joint, return_cards: bool = False, kx: int = 0
             h_xy, k_xy = _entc([dx, dy], [Kx, ky])
         mi = max(0.0, (h_x + h_y - h_xy) + (k_x + k_y - k_xy - 1) / (2.0 * n))
         return (mi, None) if return_cards else mi
-    # RESIDENT-INPUT: the CMI-redundancy gate hands a DEVICE-BORN z_support (``_renumber_joint_gpu`` of the
-    # resident candidate codes) -> use it as-is so the round conditioning support never crosses H2D (the
-    # ``cmi_z`` upload); ``resident_operand``/``np.asarray`` on a cupy array would raise. Host z rides the
-    # content-keyed cache (uploaded once per round). Selection-identical: same partition -> same CMI.
+    # RESIDENT-INPUT: the CMI-redundancy gate hands a DEVICE-BORN z_support (``_renumber_joint_gpu`` of the resident candidate codes) -> use it as-is so the round
+    # conditioning support never crosses H2D (the ``cmi_z`` upload); ``resident_operand``/``np.asarray`` on a cupy array would raise. Host z rides the content-keyed
+    # cache (uploaded once per round). Selection-identical: same partition -> same CMI.
     if kz and kz > 0:
         dz = z_joint.astype(cp.int64, copy=False).ravel() if isinstance(z_joint, cp.ndarray) else resident_operand(z_joint, "cmi_z", dtype=np.int64)
         _kz_local = int(kz)  # caller-known z cardinality (the mult from _combine_codes_gpu) -> no sync
@@ -292,18 +273,15 @@ def _host_key_array(cp: Any, v: Any) -> "tuple[np.ndarray, bool]":
 
 
 def joint_cardinalities_cupy(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> tuple[int, int, int, int]:
-    """Occupied-cell counts (k_z, k_xz, k_yz, k_xyz) for the analytic CMI-null df, via device cp.unique.
-    Only the cardinalities (number of distinct joint codes) are needed -> cp.unique(...).size on the
-    device replaces the host renumber+entropy. Value-order densify -> SAME occupied-cell count (the df is
-    label-invariant). Raises on any cupy error so the caller falls back to the host path."""
+    """Occupied-cell counts (k_z, k_xz, k_yz, k_xyz) for the analytic CMI-null df, via device cp.unique. Only the cardinalities (number of distinct joint codes) are
+    needed -> cp.unique(...).size on the device replaces the host renumber+entropy. Value-order densify -> SAME occupied-cell count (the df is label-invariant).
+    Raises on any cupy error so the caller falls back to the host path."""
     import cupy as cp
 
-    # RESIDENT-INPUT fast path (device-born candidate-code foundation): a caller may hand ALREADY-RESIDENT int64
-    # candidate codes (device-binned once, e.g. the CMI-redundancy gate) -> use them as-is so they never re-cross
-    # H2D at the ``card_cand_x`` site (and ``np.asarray`` on a cupy array would raise). A host candidate is routed
-    # through the content-keyed resident cache: it typically HITS the entry the per-candidate CMI already uploaded
-    # (content key is role-agnostic) -> no extra H2D, and a re-evaluated candidate never re-uploads. y / z are
-    # fit/round-constants. Cardinalities are label-invariant -> selection-identical.
+    # RESIDENT-INPUT fast path (device-born candidate-code foundation): a caller may hand ALREADY-RESIDENT int64 candidate codes (device-binned once, e.g. the
+    # CMI-redundancy gate) -> use them as-is so they never re-cross H2D at the ``card_cand_x`` site (and ``np.asarray`` on a cupy array would raise). A host candidate
+    # is routed through the content-keyed resident cache: it typically HITS the entry the per-candidate CMI already uploaded (content key is role-agnostic) -> no
+    # extra H2D, and a re-evaluated candidate never re-uploads. y / z are fit/round-constants. Cardinalities are label-invariant -> selection-identical.
     from ._fe_resident_operands import resident_operand, resident_code_operand
     if isinstance(x, cp.ndarray):
         dx = x.astype(cp.int64, copy=False).ravel()
@@ -319,19 +297,15 @@ def joint_cardinalities_cupy(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> tup
         """Occupied-cell count of the joint, fused into the histogram pass (atomicAdd 0->1 trick) in ONE launch, vs the two-launch ``joint_counts_gpu`` + ``_nnz_from_counts`` path; same integer cardinality -> identical analytic-null df."""
         return joint_nnz_gpu(codes, cards)
 
-    # CROSS-CALL CACHE of the (y,z)-only cardinalities (launch-reduction). In the analytic-null df the gate
-    # scores MANY candidates against the SAME (y target, z support) within a greedy round, so k_z / k_yz
-    # (and ky / kz) are INVARIANT across those per-candidate calls - only k_xz / k_xyz depend on the
-    # candidate x. Recomputing k_z + k_yz per candidate was 2 of the 4 occupied-cell histograms each call.
-    # Memoize them keyed by a CONTENT FINGERPRINT of (y, z) (stable within a round, distinct across rounds).
-    # CORRECTNESS: ky / kz returned here are consumed as device joint-histogram WIDTHS (``_nc([dx, dz], [Kx,
-    # kz])`` etc. index ``counts[(x*Kb+...)*Kc + z]`` by card stride); a stale-too-small card from an id-reuse
-    # fingerprint collision makes a code index past the histogram -> an out-of-bounds atomic (the misattributed
-    # illegal-address class fixed in _cached_card). The previous ``(id(y), id(z), size, endpoints)`` key was NOT
-    # collision-safe (a GC'd y/z whose id is reused with matching size+endpoints but a LARGER max returns the
-    # stale card); key on full O(n) content hashes instead (cheap CPU vs the H2D .max()+nnz it guards). Same
-    # cardinalities on the happy path -> df / selection unchanged.
-    # y / z may be device arrays (the resident support): the content key needs host bytes, and ``np.asarray`` on a cupy array raises
+    # CROSS-CALL CACHE of the (y,z)-only cardinalities (launch-reduction). In the analytic-null df the gate scores MANY candidates against the SAME (y target, z
+    # support) within a greedy round, so k_z / k_yz (and ky / kz) are INVARIANT across those per-candidate calls - only k_xz / k_xyz depend on the candidate x.
+    # Recomputing k_z + k_yz per candidate was 2 of the 4 occupied-cell histograms each call. Memoize them keyed by a CONTENT FINGERPRINT of (y, z) (stable within a
+    # round, distinct across rounds). CORRECTNESS: ky / kz returned here are consumed as device joint-histogram WIDTHS (``_nc([dx, dz], [Kx, kz])`` etc. index
+    # ``counts[(x*Kb+...)*Kc + z]`` by card stride); a stale-too-small card from an id-reuse fingerprint collision makes a code index past the histogram -> an
+    # out-of-bounds atomic (the misattributed illegal-address class fixed in _cached_card). The previous ``(id(y), id(z), size, endpoints)`` key was NOT
+    # collision-safe (a GC'd y/z whose id is reused with matching size+endpoints but a LARGER max returns the stale card); key on full O(n) content hashes instead
+    # (cheap CPU vs the H2D .max()+nnz it guards). Same cardinalities on the happy path -> df / selection unchanged. y / z may be device arrays (the resident
+    # support): the content key needs host bytes, and ``np.asarray`` on a cupy array raises
     ya, y_stable = _host_key_array(cp, y)
     za, z_stable = _host_key_array(cp, z)
     # A host array that is already 1-D and contiguous is the same object across the calls of a round, so its content hash is memoised on its identity (0.004 ms) instead of hashing a fresh ``tobytes()`` copy of both arrays per call (0.45 ms,

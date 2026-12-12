@@ -1,15 +1,12 @@
 """The per-family engineered-feature rosters, in one place, so "it exists after fit" is a real contract.
 
-Each FE family seeds its own ``<family>_features_`` list at the top of the cascade stage that owns it and
-then appends to it. Tests read those rosters to assert a family stayed silent, and reading them through a
-``getattr(..., [])`` default makes an absent attribute indistinguishable from an empty one -- a renamed
-roster passes such a test forever. Dropping the default only works if the attribute is genuinely always
-there, and it was NOT: the multioutput path fits a clone per target column and returns before the
-single-target body runs, so none of these ever appeared on the outer estimator.
+Each FE family seeds its own ``<family>_features_`` list at the top of the cascade stage that owns it and then appends to it. Tests read those rosters to assert
+a family stayed silent, and reading them through a ``getattr(..., [])`` default makes an absent attribute indistinguishable from an empty one -- a renamed
+roster passes such a test forever. Dropping the default only works if the attribute is genuinely always there, and it was NOT: the multioutput path fits a clone
+per target column and returns before the single-target body runs, so none of these ever appeared on the outer estimator.
 
-The names are collected here rather than repeated at each site, and ``tests/feature_selection`` has a meta
-test asserting this tuple still matches what the cascades actually seed -- a family added without being
-listed here would otherwise reintroduce exactly the gap this module closes.
+The names are collected here rather than repeated at each site, and ``tests/feature_selection`` has a meta test asserting this tuple still matches what the
+cascades actually seed -- a family added without being listed here would otherwise reintroduce exactly the gap this module closes.
 """
 
 from __future__ import annotations
@@ -66,9 +63,8 @@ FE_ROSTER_ATTRS: Tuple[str, ...] = (
 def seed_empty_fe_rosters(estimator: Any) -> None:
     """Set every roster to an empty list on ``estimator``.
 
-    For a fit path where no FE family ran on THIS object -- the multioutput fan-out, whose engineering
-    happens inside per-target clones -- an empty roster is the truthful answer, and it is the answer callers
-    have to be able to read without guessing whether the attribute exists.
+    For a fit path where no FE family ran on THIS object -- the multioutput fan-out, whose engineering happens inside per-target clones -- an empty roster is the
+    truthful answer, and it is the answer callers have to be able to read without guessing whether the attribute exists.
     """
     for name in FE_ROSTER_ATTRS:
         setattr(estimator, name, [])

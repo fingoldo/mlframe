@@ -2,36 +2,25 @@
 
 Five PyTorch-based estimators (each behind its own opt-in flag in MRMR):
 
-  * **MINE** (Belghazi et al., ICML 2018; https://arxiv.org/abs/1801.04062).
-    Donsker-Varadhan lower bound; trains a single statistics network T(X, Y) by
-    maximising ``E_P[T(x, y)] - log E_Q[exp T(x, y_shuffled)]``. Per-pair cost
-    is one minibatch SGD optimisation; mlframe amortises by reusing the
-    network's first layer as a shared embedding across pairs (the bottleneck
-    layer is the only thing that needs re-training per pair, ~10x cheaper).
+  * **MINE** (Belghazi et al., ICML 2018; https://arxiv.org/abs/1801.04062). Donsker-Varadhan lower bound; trains a single statistics network T(X, Y) by
+    maximising ``E_P[T(x, y)] - log E_Q[exp T(x, y_shuffled)]``. Per-pair cost is one minibatch SGD optimisation; mlframe amortises by reusing the network's first
+    layer as a shared embedding across pairs (the bottleneck layer is the only thing that needs re-training per pair, ~10x cheaper).
 
-  * **InfoNet** (Hu et al., ICML 2024; https://arxiv.org/abs/2402.10158). Feed-forward
-    estimator that maps a sampled point-cloud (X, Y) directly to a scalar MI
-    estimate via a pre-trained transformer (no per-pair gradient). Requires a
-    one-time checkpoint download (~80 MB) at ``~/.cache/mlframe/infonet/``.
+  * **InfoNet** (Hu et al., ICML 2024; https://arxiv.org/abs/2402.10158). Feed-forward estimator that maps a sampled point-cloud (X, Y) directly to a scalar MI
+    estimate via a pre-trained transformer (no per-pair gradient). Requires a one-time checkpoint download (~80 MB) at ``~/.cache/mlframe/infonet/``.
 
-  * **MIST** (https://arxiv.org/pdf/2511.18945). Supervised pre-training over
-    a large synthetic distribution family; inference is feed-forward.
+  * **MIST** (https://arxiv.org/pdf/2511.18945). Supervised pre-training over a large synthetic distribution family; inference is feed-forward.
 
-  * **MINDE** (Franzese et al., 2023; https://arxiv.org/html/2310.09031v2).
-    Diffusion-based MI estimator. We ship the score-network training (~1-2 min
-    per pair on GTX 1050 Ti at N=2000); too slow for MRMR's 100*100 pair loop
-    but kept for benchmarking parity vs lighter estimators.
+  * **MINDE** (Franzese et al., 2023; https://arxiv.org/html/2310.09031v2). Diffusion-based MI estimator. We ship the score-network training (~1-2 min per pair on
+    GTX 1050 Ti at N=2000); too slow for MRMR's 100*100 pair loop but kept for benchmarking parity vs lighter estimators.
 
-  * **DPMINE** (https://arxiv.org/abs/2503.08902). Dirichlet-process MCMC. We
-    ship a thin reference impl gated to opt-in only.
+  * **DPMINE** (https://arxiv.org/abs/2503.08902). Dirichlet-process MCMC. We ship a thin reference impl gated to opt-in only.
 
 Optimization pattern (per README.md):
   * Single-GPU pin via ``torch.cuda.set_device``; multi-GPU stays serial.
   * Automatic dispatch: MINE / MINDE / DPMINE prefer GPU; InfoNet / MIST CPU OK.
-  * Cached network state per-feature across MRMR's pair loop (amortises one-time
-    cost when X column is reused with many Y candidates).
-  * ``mlframe[neural]`` extras gate the torch import — graceful ImportError
-    when the user hasn't installed PyTorch.
+  * Cached network state per-feature across MRMR's pair loop (amortises one-time cost when X column is reused with many Y candidates).
+  * ``mlframe[neural]`` extras gate the torch import — graceful ImportError when the user hasn't installed PyTorch.
 """
 from __future__ import annotations
 
@@ -82,9 +71,8 @@ def _restores_torch_rng(fn: _F) -> _F:
 
 
 def _clamp_mi_nonneg(mi: float, estimator: str) -> float:
-    """Clamp an MI estimate to ``[0, inf)``, but never silently coerce a NaN/inf divergence to 0.0 -
-    that would make a failed neural-MI training run indistinguishable from a genuinely near-zero MI.
-    Logs and returns NaN instead so callers can filter/retry on the real failure signature."""
+    """Clamp an MI estimate to ``[0, inf)``, but never silently coerce a NaN/inf divergence to 0.0 - that would make a failed neural-MI training run indistinguishable
+    from a genuinely near-zero MI. Logs and returns NaN instead so callers can filter/retry on the real failure signature."""
     if not math.isfinite(mi):
         logger.warning("%s: MI estimate is non-finite (%s) -- training likely diverged; returning NaN, not 0.0.", estimator, mi)
         return float("nan")
@@ -92,8 +80,7 @@ def _clamp_mi_nonneg(mi: float, estimator: str) -> float:
 
 
 def _resolve_device(device: str = "auto"):
-    """Pick CUDA if available and requested, else CPU. Raises if cuda asked
-    explicitly but not available."""
+    """Pick CUDA if available and requested, else CPU. Raises if cuda asked explicitly but not available."""
     try:
         import torch
     except ImportError as exc:
@@ -142,10 +129,8 @@ def mine_mi(
 ) -> float:
     """Mutual Information Neural Estimation (Belghazi et al., ICML 2018).
 
-    Estimates ``I(X; Y) >= sup_T { E_P[T] - log E_Q[e^T] }`` by SGD on T.
-    Returns the final converged DV estimate; clamped at 0 for finite-sample
-    negative noise. Uses bias-corrected gradient via EMA log-marginal
-    (Belghazi 2018 sec. 3.2).
+    Estimates ``I(X; Y) >= sup_T { E_P[T] - log E_Q[e^T] }`` by SGD on T. Returns the final converged DV estimate; clamped at 0 for finite-sample negative noise.
+    Uses bias-corrected gradient via EMA log-marginal (Belghazi 2018 sec. 3.2).
 
     Args:
         x: 1-D array, the first variable.
@@ -175,11 +160,9 @@ def mine_mi(
     torch.manual_seed(int(seed))
     x_np = np.asarray(x, dtype=np.float32)
     y_np = np.asarray(y, dtype=np.float32)
-    # fix: bootstrap upscale for small folds. MINE needs N >= ~1000
-    # samples to converge stably (Belghazi 2018 sec. 4.3); on CV val folds of
-    # n=167 (N=500/3) the estimator under-trains. Resampling with replacement
-    # to ``bootstrap_to_n`` preserves the joint distribution exactly while
-    # giving the network more gradient signal per epoch.
+    # fix: bootstrap upscale for small folds. MINE needs N >= ~1000 samples to converge stably (Belghazi 2018 sec. 4.3); on CV val folds of n=167 (N=500/3) the
+    # estimator under-trains. Resampling with replacement to ``bootstrap_to_n`` preserves the joint distribution exactly while giving the network more gradient signal
+    # per epoch.
     if bootstrap_to_n > 0 and x_np.size < int(bootstrap_to_n):
         rng_np = np.random.default_rng(int(seed) + 1)
         idx = rng_np.integers(0, x_np.size, size=int(bootstrap_to_n))
@@ -190,10 +173,8 @@ def mine_mi(
     n = x_t.shape[0]
     if n < 16:
         return 0.0
-    # fix: cap batch_size at n. Pre-fix: batch_size=256 with n<256
-    # produced an index-out-of-bounds CUDA assertion when the shuffle
-    # ``torch.randperm(batch_size)`` returned indices >= len(y_b) (which was
-    # only ``n`` rows). Manifests on small val folds (n=167 from CV-3 on N=500).
+    # fix: cap batch_size at n. Pre-fix: batch_size=256 with n<256 produced an index-out-of-bounds CUDA assertion when the shuffle ``torch.randperm(batch_size)``
+    # returned indices >= len(y_b) (which was only ``n`` rows). Manifests on small val folds (n=167 from CV-3 on N=500).
     effective_batch = min(int(batch_size), int(n))
     net = _make_mine_network(input_dim=2, hidden_dim=hidden_dim).to(dev)
     opt = optim.Adam(net.parameters(), lr=lr)
@@ -218,13 +199,11 @@ def mine_mi(
             ema = cur_mean
         else:
             ema = ema_decay * ema + (1.0 - ema_decay) * cur_mean
-        # Loss = -DV bound. The EMA-corrected gradient (Belghazi 2018 eq. 12) replaces the gradient
-        # of ``log(mean(exp_t))`` with ``mean(exp_t) / ema`` - a constant-detached normaliser - to
-        # remove the biased-gradient artefact of the log-of-a-minibatch-mean. The forward value the
-        # backward graph minimises must therefore be ``mean(exp_t) / ema * <stop-grad sum>`` only via
-        # its gradient; using ``(mean/ema) * log(ema)`` as the forward term made the OPTIMISED quantity
-        # ``log(ema)`` scaled by a non-unit factor, so the followed gradient was mis-scaled. Build the
-        # term so that d/dtheta == grad(mean(exp_t)) / ema while the value still tracks log(mean(exp_t)).
+        # Loss = -DV bound. The EMA-corrected gradient (Belghazi 2018 eq. 12) replaces the gradient of ``log(mean(exp_t))`` with ``mean(exp_t) / ema`` - a
+        # constant-detached normaliser - to remove the biased-gradient artefact of the log-of-a-minibatch-mean. The forward value the backward graph minimises must
+        # therefore be ``mean(exp_t) / ema * <stop-grad sum>`` only via its gradient; using ``(mean/ema) * log(ema)`` as the forward term made the OPTIMISED quantity
+        # ``log(ema)`` scaled by a non-unit factor, so the followed gradient was mis-scaled. Build the term so that d/dtheta == grad(mean(exp_t)) / ema while the value
+        # still tracks log(mean(exp_t)).
         exp_mean = exp_t.mean()
         log_term = torch.log(exp_mean.detach() + 1e-12) + (exp_mean - exp_mean.detach()) / ema.detach()
         loss = -(t_joint - log_term)
@@ -239,14 +218,11 @@ def mine_mi(
                 best_mi_epoch = epoch
         if verbose and epoch % 50 == 0:
             logger.info("MINE epoch %s: dv=%s", epoch, f"{dv:.4f}")
-        # Early stopping: bail if no new best in ``early_stop_patience`` epochs
-        # AND we've trained at least 200 epochs (give MINE time to escape
-        # local minima). fix: shaves ~50% of MINE bench wall-time
-        # without losing accuracy.
+        # Early stopping: bail if no new best in ``early_stop_patience`` epochs AND we've trained at least 200 epochs (give MINE time to escape local minima). fix: shaves
+        # ~50% of MINE bench wall-time without losing accuracy.
         if epoch > 200 and early_stop_patience > 0 and "best_mi_epoch" in locals() and (epoch - best_mi_epoch) > early_stop_patience:
             break
-    # Median of the last 50 trace points (Belghazi 2018 recommendation -
-    # robust against MI fluctuations at convergence).
+    # Median of the last 50 trace points (Belghazi 2018 recommendation - robust against MI fluctuations at convergence).
     tail = max(50, int(0.1 * len(mi_trace)))
     if len(mi_trace) >= tail:
         converged = float(np.median(mi_trace[-tail:]))
@@ -294,8 +270,7 @@ def _verify_infonet_checkpoint(ckpt_path: Path) -> None:
 
 
 def _get_infonet_model(device: str = "auto"):
-    """Lazy-load + cache the InfoNet pre-trained model from the local cache
-    or trigger a one-time download instruction."""
+    """Lazy-load + cache the InfoNet pre-trained model from the local cache or trigger a one-time download instruction."""
     cache_key = device
     with _NEURAL_MI_CACHE_LOCK:
         if cache_key in _INFONET_MODEL_CACHE:
@@ -314,16 +289,11 @@ def _get_infonet_model(device: str = "auto"):
         config_path = pkg_root / "_vendored" / "infonet" / "configs" / "config.yaml"
         if not config_path.exists():
             raise RuntimeError(f"InfoNet vendored config missing at {config_path}. " f"Run the vendor copy step from the InfoNet setup script.")
-        # Use the vendored infer module via sys.path injection (it has relative-style imports
-        # inside the model directory).
-        # infer.py's own top-level imports (`from model.decoder
-        # import Decoder`, etc.) only resolve via this sys.path injection, but leaving it permanently
-        # inserted made the generic top-level names `model`/`util`/`query`/`decoder`/`encoder`/`attention`
-        # importable process-wide at sys.path[0] (highest priority) for the rest of the interpreter's
-        # lifetime - a landmine for any other code in the process later doing e.g. `import model`. Once
-        # `infer` (and its `model.*` submodule tree) is imported, it's cached in sys.modules, so future
-        # calls resolve from cache without touching sys.path at all - scope the injection to just this
-        # one-time import via try/finally.
+        # Use the vendored infer module via sys.path injection (it has relative-style imports inside the model directory). infer.py's own top-level imports (`from
+        # model.decoder import Decoder`, etc.) only resolve via this sys.path injection, but leaving it permanently inserted made the generic top-level names
+        # `model`/`util`/`query`/`decoder`/`encoder`/`attention` importable process-wide at sys.path[0] (highest priority) for the rest of the interpreter's lifetime - a
+        # landmine for any other code in the process later doing e.g. `import model`. Once `infer` (and its `model.*` submodule tree) is imported, it's cached in
+        # sys.modules, so future calls resolve from cache without touching sys.path at all - scope the injection to just this one-time import via try/finally.
         import sys
         vendored = str(pkg_root / "_vendored" / "infonet")
         _path_already_present = vendored in sys.path
@@ -359,9 +329,8 @@ def _jitter_if_discrete(arr: np.ndarray, rng: np.random.Generator) -> np.ndarray
 def infonet_mi(x: np.ndarray, y: np.ndarray, *, point_cloud_size: int = 4781, device: str = "auto", seed: int = 0) -> float:
     """InfoNet feed-forward MI estimator (Hu et al., ICML 2024).
 
-    Rank-normalises (x, y) then feeds the joint point-cloud through a
-    pre-trained transformer. ~70 ms per inference on GTX 1050 Ti after the
-    one-time CUDA compile (~80 s first call).
+    Rank-normalises (x, y) then feeds the joint point-cloud through a pre-trained transformer. ~70 ms per inference on GTX 1050 Ti after the one-time CUDA compile
+    (~80 s first call).
 
     Args:
         x: 1-D array, the first variable.
@@ -375,8 +344,7 @@ def infonet_mi(x: np.ndarray, y: np.ndarray, *, point_cloud_size: int = 4781, de
         Estimated I(X; Y) from one forward pass of the pre-trained transformer.
 
     Reference: Hu, Wu, Wang, Wang, Hu, Liu (2024), "InfoNet: Neural Estimation
-    of Mutual Information without Test-Time Optimization", ICML 2024.
-    arXiv:2402.10158. Code: https://github.com/datou30/InfoNet.
+    of Mutual Information without Test-Time Optimization", ICML 2024. arXiv:2402.10158. Code: https://github.com/datou30/InfoNet.
     Checkpoint: https://drive.google.com/drive/folders/1R7ah_ymD3M9Fp9EegyJrWNo5hI6Z5gZ7
     """
     import sys
@@ -390,12 +358,10 @@ def infonet_mi(x: np.ndarray, y: np.ndarray, *, point_cloud_size: int = 4781, de
     if n < 16:
         return 0.0
 
-    # y is FIT-INVARIANT across MRMR's pairwise MI sweep (only x changes per call); its subsample +
-    # jitter + rank-normalisation depend only on (y, n, seed, point_cloud_size), never on x, so the
-    # finished ``yr`` is cached per distinct y instead of re-running the np.unique cardinality scan +
-    # O(n log n) rankdata sort on every pair. Jitter draws for x and y come from INDEPENDENT streams
-    # (spawned from the same seed) rather than one rng consumed sequentially across x-then-y, so y's
-    # stream - and therefore the cached ``yr`` - never depends on whether x needed jittering.
+    # y is FIT-INVARIANT across MRMR's pairwise MI sweep (only x changes per call); its subsample + jitter + rank-normalisation depend only on (y, n, seed,
+    # point_cloud_size), never on x, so the finished ``yr`` is cached per distinct y instead of re-running the np.unique cardinality scan + O(n log n) rankdata sort
+    # on every pair. Jitter draws for x and y come from INDEPENDENT streams (spawned from the same seed) rather than one rng consumed sequentially across x-then-y, so
+    # y's stream - and therefore the cached ``yr`` - never depends on whether x needed jittering.
     _y_key = None
     try:
         _y_key = (y.shape, hash(y.tobytes()), int(seed), int(point_cloud_size))
@@ -410,12 +376,9 @@ def infonet_mi(x: np.ndarray, y: np.ndarray, *, point_cloud_size: int = 4781, de
         y = y[idx]
         n = point_cloud_size
 
-    # fix: jitter discrete inputs so rank-normalise doesn't collapse to
-    # degenerate few-value sequences. Without this fix InfoNet on a binary
-    # classification y returns 0 (the model sees a constant input).
-    # The jitter magnitude is tiny relative to the data std so the rank ordering
-    # for continuous inputs is preserved; for discrete inputs it breaks ties
-    # uniformly at random.
+    # fix: jitter discrete inputs so rank-normalise doesn't collapse to degenerate few-value sequences. Without this fix InfoNet on a binary classification y returns
+    # 0 (the model sees a constant input). The jitter magnitude is tiny relative to the data std so the rank ordering for continuous inputs is preserved; for discrete
+    # inputs it breaks ties uniformly at random.
     rng_x_jitter = np.random.default_rng([int(seed), 0])
     x_j = _jitter_if_discrete(x, rng_x_jitter)
     # Rank-normalise to (0, 1] per InfoNet README contract.
@@ -435,9 +398,8 @@ def infonet_mi(x: np.ndarray, y: np.ndarray, *, point_cloud_size: int = 4781, de
                     _INFONET_Y_PREP_CACHE.pop(next(iter(_INFONET_Y_PREP_CACHE)))
                 _INFONET_Y_PREP_CACHE[_y_key] = yr
 
-    # See the matching fix in _get_infonet_model above -
-    # scope the sys.path injection to just this import (already cached in sys.modules after the first
-    # call, so this is cheap on every subsequent call too).
+    # See the matching fix in _get_infonet_model above - scope the sys.path injection to just this import (already cached in sys.modules after the first call, so this
+    # is cheap on every subsequent call too).
     pkg_root = Path(__file__).resolve().parent
     vendored = str(pkg_root / "_vendored" / "infonet")
     _path_already_present = vendored in sys.path
@@ -470,8 +432,7 @@ MIST_PINNED_REVISIONS: dict[str, str] = {
 def _get_mist_hf_model(loss: str = "mse", device: str = "auto"):
     """Lazy-load + cache the MIST model from HuggingFace.
 
-    Uses ``MISTForHF.from_pretrained('grgera/MIST')`` which downloads the
-    safetensors checkpoint to ``~/.cache/huggingface/hub`` on first call.
+    Uses ``MISTForHF.from_pretrained('grgera/MIST')`` which downloads the safetensors checkpoint to ``~/.cache/huggingface/hub`` on first call.
 
     Args:
         loss: ``'mse'`` (point estimate from grgera/MIST) or ``'qr'``
@@ -503,16 +464,12 @@ _MIST_CALIBRATION_CACHE: dict = {}
 def _calibrate_mist(device: str = "auto", N: int = 2000, seed: int = 42, n_calibration_per_rho: int = 3, y_kind: str = "continuous", loss: str = "mse") -> tuple:
     """Fit empirical lookup-table calibration from MIST raw output to nats.
 
-    The raw MIST output saturates differently per y-type. We maintain SEPARATE
-    calibration tables per (device, y_kind):
+    The raw MIST output saturates differently per y-type. We maintain SEPARATE calibration tables per (device, y_kind):
 
-    * ``'continuous'``: Gaussian copula synthetic at rho in {0, ..., 0.99}.
-      True MI: ``-0.5 * log(1 - rho^2)``.
-    * ``'binary'``: x ~ N(0, 1), y = (x + sigma * noise > 0) for sigma in
-      {0, 0.3, 0.5, 1.0, 2.0, 5.0}. True MI estimated via Mixed-KSG on N=20k.
-    * ``'multiclass'``: x continuous, y = floor(rank(x) * K) for K in {3..10}.
-      True MI = H(y) (deterministic mapping). The k-class y signature differs
-      enough from continuous that linear share would distort.
+    * ``'continuous'``: Gaussian copula synthetic at rho in {0, ..., 0.99}. True MI: ``-0.5 * log(1 - rho^2)``.
+    * ``'binary'``: x ~ N(0, 1), y = (x + sigma * noise > 0) for sigma in {0, 0.3, 0.5, 1.0, 2.0, 5.0}. True MI estimated via Mixed-KSG on N=20k.
+    * ``'multiclass'``: x continuous, y = floor(rank(x) * K) for K in {3..10}. True MI = H(y) (deterministic mapping). The k-class y signature differs enough from
+      continuous that linear share would distort.
 
     Pipeline (per y_kind):
       1. Generate the synthetic suite of (x, y) pairs with known truth.
@@ -552,8 +509,7 @@ def _compute_mist_calibration(cache_key, device, N, seed, n_calibration_per_rho,
                 per_rho.append(float(model.estimate_point(Xc, Yc)))
             raw_truth_pairs.append((float(np.mean(per_rho)), float(truth)))
     elif y_kind == "binary":
-        # x ~ N(0, 1), y = (x + sigma * noise > 0). Sigma controls noise level
-        # so MI varies from H(y)=ln(2)=0.693 (sigma=0) down to ~0 (sigma=5).
+        # x ~ N(0, 1), y = (x + sigma * noise > 0). Sigma controls noise level so MI varies from H(y)=ln(2)=0.693 (sigma=0) down to ~0 (sigma=5).
         from ._ksg import mixed_ksg_mi
         # literal-set-ok: calibration grid of noise scales, unrelated to the other tuples that share 0.2 and 0.8
         sigmas = [0.0, 0.1, 0.2, 0.3, 0.5, 0.8, 1.2, 2.0, 5.0]
@@ -615,9 +571,8 @@ _Y_KIND_CACHE: dict[tuple, str] = {}
 def _classify_y_kind(y: np.ndarray) -> str:
     """Auto-detect the y-type for MIST calibration routing.
 
-    Content-memoised: ``mist_mi`` calls this on the FULL (non-subsampled) y on every call though y is
-    fit-invariant across MRMR's pairwise MI sweep (only x varies); mirrors the ``_MIST_CALIBRATION_CACHE``
-    / ``_MIST_MODEL_CACHE`` idiom already used in this file for the other y/device-keyed lookups."""
+    Content-memoised: ``mist_mi`` calls this on the FULL (non-subsampled) y on every call though y is fit-invariant across MRMR's pairwise MI sweep (only x varies);
+    mirrors the ``_MIST_CALIBRATION_CACHE`` / ``_MIST_MODEL_CACHE`` idiom already used in this file for the other y/device-keyed lookups."""
     _key = None
     try:
         _key = (y.shape, str(y.dtype), hash(y.tobytes()))
@@ -647,15 +602,11 @@ def _classify_y_kind(y: np.ndarray) -> str:
 def mist_mi(x: np.ndarray, y: np.ndarray, *, loss: str = "mse", calibrated: bool = True, max_input_n: int = 2000, device: str = "auto", seed: int = 0) -> float:
     """MIST estimator (Gerasimov et al., arxiv 2511.18945, 2025).
 
-    Feed-forward MI prediction from a transformer pre-trained on 625k synthetic
-    joint distributions with known ground-truth MI. No per-pair training.
+    Feed-forward MI prediction from a transformer pre-trained on 625k synthetic joint distributions with known ground-truth MI. No per-pair training.
 
-    SCALE CAVEAT: empirical tests on Gaussian-copula synthetics show MIST's
-    output is MONOTONIC in true MI but not in canonical nats - the model
-    appears to be calibrated for the training distribution family (mixtures
-    of skewed / heavy-tail joints). For MRMR feature RANKING this is
-    sufficient (monotonicity preserves the ordering); for absolute MI values
-    callers should not interpret the output as nats.
+    SCALE CAVEAT: empirical tests on Gaussian-copula synthetics show MIST's output is MONOTONIC in true MI but not in canonical nats - the model appears to be
+    calibrated for the training distribution family (mixtures of skewed / heavy-tail joints). For MRMR feature RANKING this is sufficient (monotonicity preserves
+    the ordering); for absolute MI values callers should not interpret the output as nats.
 
     Args:
         x: 1-D array, the first variable.
@@ -682,10 +633,8 @@ def mist_mi(x: np.ndarray, y: np.ndarray, *, loss: str = "mse", calibrated: bool
         raise ValueError(f"len mismatch: x={x.size} y={y.size}")
     if x.size < 16:
         return 0.0
-    # stress-bench fix: MIST set-transformer is O(N^2) in attention.
-    # At N=100k it tried to allocate 596 GB (CUDA OOM). Sub-sample to
-    # ``max_input_n`` (default 2000) on inputs that exceed it. The model was
-    # trained at this scale anyway - bigger inputs don't improve accuracy.
+    # stress-bench fix: MIST set-transformer is O(N^2) in attention. At N=100k it tried to allocate 596 GB (CUDA OOM). Sub-sample to ``max_input_n`` (default 2000) on
+    # inputs that exceed it. The model was trained at this scale anyway - bigger inputs don't improve accuracy.
     if x.size > int(max_input_n):
         rng = np.random.default_rng(int(seed))
         idx = rng.choice(x.size, size=int(max_input_n), replace=False)
@@ -698,10 +647,8 @@ def mist_mi(x: np.ndarray, y: np.ndarray, *, loss: str = "mse", calibrated: bool
     Y = y_use.reshape(-1, 1).tolist()
     raw = float(model.estimate_point(X, Y))
     if calibrated:
-        # fix: auto-detect y-type to pick the correct calibration
-        # table. MIST raw output saturates differently per (binary, multiclass,
-        # continuous) y. Pre-fix had a single Gaussian-copula table that
-        # over-estimated by 90-200% on binary y.
+        # fix: auto-detect y-type to pick the correct calibration table. MIST raw output saturates differently per (binary, multiclass, continuous) y. Pre-fix had a
+        # single Gaussian-copula table that over-estimated by 90-200% on binary y.
         y_kind = _classify_y_kind(y)
         raw_grid, nats_grid = _calibrate_mist(device=device, y_kind=y_kind, loss=loss)
         mi = float(np.interp(raw, raw_grid, nats_grid))
@@ -721,20 +668,15 @@ def minde_mi(
 ) -> float:
     """MINDE (Mutual Information Neural Diffusion Estimation).
 
-    EXPERIMENTAL / SKELETON: validation on Gaussian copula synthetic shows
-    the current Hyvärinen score-difference approximation SATURATES at
-    ~0.10 nats regardless of true MI (rho=0 -> 0.086, rho=0.9 -> 0.098).
-    Not production-competitive. A proper port requires Stein-score
-    integration over the diffusion noise schedule rather than the
-    single-timestep proxy used here.
+    EXPERIMENTAL / SKELETON: validation on Gaussian copula synthetic shows the current Hyvärinen score-difference approximation SATURATES at ~0.10 nats regardless
+    of true MI (rho=0 -> 0.086, rho=0.9 -> 0.098). Not production-competitive. A proper port requires Stein-score integration over the diffusion noise schedule
+    rather than the single-timestep proxy used here.
 
     Trains a score network on the joint (X, Y) and product-of-marginals (X, Y_shuffled);
     the score-difference integrates to a Donsker-Varadhan-equivalent MI estimate.
 
-    Computational cost: ~1-2 min per pair on GTX 1050 Ti at N=2000 with default
-    ``n_epochs=2000``. The user explicitly requested inclusion despite cost;
-    callers should profile on a small (X, y) subset before scaling to MRMR's
-    100x100 pair grid.
+    Computational cost: ~1-2 min per pair on GTX 1050 Ti at N=2000 with default ``n_epochs=2000``. The user explicitly requested inclusion despite cost; callers
+    should profile on a small (X, y) subset before scaling to MRMR's 100x100 pair grid.
 
     Reference: Franzese, Bounoua, Michiardi (2023), "MINDE: Mutual Information
     Neural Diffusion Estimation", arxiv.org/abs/2310.09031.
@@ -812,15 +754,12 @@ def dpmine_mi(
 ) -> float:
     """DPMINE: Deep Bayesian Nonparametric MI estimation.
 
-    EXPERIMENTAL / SKELETON: variational mean-field truncation tracks signal
-    direction correctly (rho=0.9 truth=0.83 -> DPMINE=0.93, ~12% over)
-    but over-estimates uniformly across all rho values including under
-    independence (rho=0 -> 0.21 nats). Use as RANKING signal only; not
-    canonical-nats-accurate. Full MCMC port is a future-sprint item.
+    EXPERIMENTAL / SKELETON: variational mean-field truncation tracks signal direction correctly (rho=0.9 truth=0.83 -> DPMINE=0.93, ~12% over) but over-estimates
+    uniformly across all rho values including under independence (rho=0 -> 0.21 nats). Use as RANKING signal only; not canonical-nats-accurate. Full MCMC port is a
+    future-sprint item.
 
-    Skeleton reference impl - approximates the DP posterior via stick-breaking
-    truncation + variational mean-field; MUCH cheaper than full MCMC at the
-    cost of looser bounds.
+    Skeleton reference impl - approximates the DP posterior via stick-breaking truncation + variational mean-field; MUCH cheaper than full MCMC at the cost of
+    looser bounds.
 
     Reference: arxiv.org/abs/2503.08902.
     """

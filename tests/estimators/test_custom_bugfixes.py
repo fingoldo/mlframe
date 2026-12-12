@@ -38,9 +38,8 @@ def test_create_dummy_lagged_predictions_empty_raises():
 
 
 def test_soft_winsorize_max_equals_threshold_raises():
-    # EDGE20: data max == abs_upper_threshold -> zero upper span. The old ``<0`` guard let this through
-    # silently; the corrected ``<=0`` guard reports it (a zero span is a divide-by-zero hazard, not a no-op).
-    # Lower side is kept valid (abs_lower_threshold=2.0 > data min 1.0) to isolate the upper-span behaviour.
+    # EDGE20: data max == abs_upper_threshold -> zero upper span. The old ``<0`` guard let this through silently; the corrected ``<=0`` guard reports it (a zero span
+    # is a divide-by-zero hazard, not a no-op). Lower side is kept valid (abs_lower_threshold=2.0 > data min 1.0) to isolate the upper-span behaviour.
     """Soft winsorize max equals threshold raises."""
     data = np.array([1.0, 2.0, 3.0, 10.0], dtype="float64")
     with pytest.raises(ValueError):

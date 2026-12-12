@@ -1,9 +1,7 @@
 """cProfile harness for report_regression_model_perf end-to-end (iter56 loop).
 
-Drives the regression reporter on a modest-n synthetic with print_report/chart
-off, so the profile focuses on the metric + extras + residual-audit
-orchestration (the regression analog of fast_calibration_report from
-iters 54/55). Run:
+Drives the regression reporter on a modest-n synthetic with print_report/chart off, so the profile focuses on the metric + extras + residual-audit orchestration
+(the regression analog of fast_calibration_report from iters 54/55). Run:
 
     PYTHONPATH=src MLFRAME_SKIP_NUMBA_PREWARM=1 CUDA_VISIBLE_DEVICES="" \
         NUMBA_DISABLE_CUDA=1 python profiling/profile_regression_report.py

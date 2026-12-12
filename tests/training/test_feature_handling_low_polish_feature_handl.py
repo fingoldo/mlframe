@@ -1,11 +1,9 @@
 """Wave 4+5 LOW/POLISH regression tests for the feature_handling scope.
 
-The Wave 4+5 feature_handling agent stripped dated audit-history
-comments, normalised em-dashes in log strings, dropped dead code
+The Wave 4+5 feature_handling agent stripped dated audit-history comments, normalised em-dashes in log strings, dropped dead code
 (`_noop_lock`, redundant `# noqa: F401`), and extended the
-secret-field token set (`authorization` / `credentials`). The agent
-never delivered a separate test file before tracking dropped; these
-tests back-fill that gap and lock in the Wave 4+5 polish contracts.
+secret-field token set (`authorization` / `credentials`). The agent never delivered a separate test file before tracking dropped; these tests back-fill that gap
+and lock in the Wave 4+5 polish contracts.
 """
 
 from __future__ import annotations
@@ -35,8 +33,7 @@ _DATED_PATTERNS = [
 
 @pytest.mark.parametrize("py_file", _FH_FILES, ids=lambda p: p.name)
 def test_feature_handling_files_have_no_dated_audit_comments(py_file: Path) -> None:
-    """Sweep S1: dated audit-history tags have been stripped from
-    every feature_handling module."""
+    """Sweep S1: dated audit-history tags have been stripped from every feature_handling module."""
     src = py_file.read_text(encoding="utf-8")
     offenders: list[tuple[int, str]] = []
     for ln_no, line in enumerate(src.splitlines(), start=1):
@@ -48,9 +45,8 @@ def test_feature_handling_files_have_no_dated_audit_comments(py_file: Path) -> N
 
 
 def test_secret_field_matches_authorization_and_credentials() -> None:
-    """Wave 4+5 extended ``_SECRET_KEY_PATTERNS`` so whole-token match
-    catches `Authorization` (header name) and `credentials` (plural)
-    along with the short forms that the previous patterns covered."""
+    """Wave 4+5 extended ``_SECRET_KEY_PATTERNS`` so whole-token match catches `Authorization` (header name) and `credentials` (plural) along with the short forms that
+    the previous patterns covered."""
     from mlframe.training.feature_handling.providers import _is_secret_field
 
     # Direct matches.
@@ -71,9 +67,7 @@ def test_secret_field_matches_authorization_and_credentials() -> None:
 
 
 def test_no_noop_lock_dead_code_in_cache_backend() -> None:
-    """The dead ``_noop_lock`` placeholder noted in the audit was
-    removed -- no module-level symbol with that name remains in
-    ``cache_backend``."""
+    """The dead ``_noop_lock`` placeholder noted in the audit was removed -- no module-level symbol with that name remains in ``cache_backend``."""
     from mlframe.training.feature_handling import cache_backend
 
     assert not hasattr(cache_backend, "_noop_lock"), "_noop_lock placeholder should have been removed in Wave 4+5"

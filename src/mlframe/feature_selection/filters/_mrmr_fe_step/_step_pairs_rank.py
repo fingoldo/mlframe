@@ -1,11 +1,9 @@
 """Per-pair joint-MI uplift + order-2 maxT scoring stage of ``MRMR._run_fe_step``.
 
-Carved verbatim from ``_step_core.py`` to keep that module under the 1k-LOC ceiling.
-``score_prospective_pairs`` ranks the gate-surviving candidate pairs by joint-MI uplift, applies the
-per-pair prevalence + order-2 Westfall-Young maxT floor (with the MM-debias / data-driven conditional-
-permutation admission paths), records rejections, and returns the ``prospective_pairs`` ranking dict
-plus the prevalence-failed synergy rescue ledger. The loop locals are threaded in as explicit keyword
-args (no closure capture); selection is byte-for-byte identical to the inline block.
+Carved verbatim from ``_step_core.py`` to keep that module under the 1k-LOC ceiling. ``score_prospective_pairs`` ranks the gate-surviving candidate pairs by
+joint-MI uplift, applies the per-pair prevalence + order-2 Westfall-Young maxT floor (with the MM-debias / data-driven conditional-permutation admission paths),
+records rejections, and returns the ``prospective_pairs`` ranking dict plus the prevalence-failed synergy rescue ledger. The loop locals are threaded in as
+explicit keyword args (no closure capture); selection is byte-for-byte identical to the inline block.
 """
 
 from __future__ import annotations
@@ -62,11 +60,10 @@ def _pair_gate_resident_enabled(*, n: int | None = None, p: int | None = None) -
 
 @fe_timed("stage:pair_usability_verdicts")
 def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, cached_operand, cached_single_corr) -> dict:
-    """Batched replacement for calling ``pair_is_tail_concentrated_rankaware`` once per pair in
-    ``need_usability`` (a list of ``raw_vars_pair`` tuples already known to need the usability-admission
-    verdict - see the pre-pass in :func:`score_prospective_pairs`). Returns ``{raw_vars_pair: bool}``;
-    best-effort - any failure returns an empty dict so every caller lookup defaults to False (the strict
-    rank-MI decision stands), matching the original inline try/except's failure mode exactly.
+    """Batched replacement for calling ``pair_is_tail_concentrated_rankaware`` once per pair in ``need_usability`` (a list of ``raw_vars_pair`` tuples already known to
+    need the usability-admission verdict - see the pre-pass in :func:`score_prospective_pairs`). Returns ``{raw_vars_pair: bool}``; best-effort - any failure
+    returns an empty dict so every caller lookup defaults to False (the strict rank-MI decision stands), matching the original inline try/except's failure mode
+    exactly.
 
     Two-stage, matching ``batch_pair_tail_concentration_rankaware``'s own internal design: the expensive
     reduction (best pair-form |corr|) is batched across ALL pairs in one dispatch; the rank-correlation leg
@@ -235,20 +232,15 @@ def _prepass_gate_and_usability_candidates(
     """Walk every 2-tuple candidate pair ONCE (side-effect-free: no ``vars_usage_counter`` / rejection-ledger
     writes) to (a) resolve + cache the prevalence/maxT/synergy gate state every pair needs - see
     :func:`_resolve_pair_prevalence_gate` - and (b) collect the subset that will reach the usability-
-    admission gate (fails the normal gates, has positive ``pair_mi``, usability admission is enabled, and
-    both operands resolve) for the batched verdict pass. Filter conditions mirror ``score_prospective_pairs``'
-    main loop's own OWN filter chain exactly (``len==2``, not in ``checked_pairs``, both operands considered,
-    ``ind_elems_mi_sum>0``) so the returned ``_gate_cache`` has an entry for every pair the main loop will
-    look up.
+    admission gate (fails the normal gates, has positive ``pair_mi``, usability admission is enabled, and both operands resolve) for the batched verdict pass.
+    Filter conditions mirror ``score_prospective_pairs``' main loop's own OWN filter chain exactly (``len==2``, not in ``checked_pairs``, both operands considered,
+    ``ind_elems_mi_sum>0``) so the returned ``_gate_cache`` has an entry for every pair the main loop will look up.
 
-    ``sorted_pairs``: - pass the caller's already-computed
-    ``sort_dict_by_value(cached_MIs)`` view (an unmutated dict between the two calls in
-    ``score_prospective_pairs``) to avoid a second full O(n log n) sort + O(n) dict-copy of the whole
-    candidate pool. Falls back to computing it here (the original behaviour) when omitted, so any other
-    caller keeps working unchanged. A single ``_col_codes_cache`` dict is shared across every pair in this
-    walk (``data`` is fixed for the whole call) so the asymmetric-synergy branch's bootstrap/anchor column
-    codes are copied at most once per distinct column touched, not once per pair - see
-    ``_get_col_codes_i64``."""
+    ``sorted_pairs``: - pass the caller's already-computed ``sort_dict_by_value(cached_MIs)`` view (an unmutated dict between the two calls in
+    ``score_prospective_pairs``) to avoid a second full O(n log n) sort + O(n) dict-copy of the whole candidate pool. Falls back to computing it here (the original
+    behaviour) when omitted, so any other caller keeps working unchanged. A single ``_col_codes_cache`` dict is shared across every pair in this walk (``data`` is
+    fixed for the whole call) so the asymmetric-synergy branch's bootstrap/anchor column codes are copied at most once per distinct column touched, not once per
+    pair - see ``_get_col_codes_i64``."""
     _gate_cache: dict = {}
     _need_usability: list = []
     _col_codes_cache: dict = {}
@@ -400,28 +392,21 @@ def score_prospective_pairs(
     """Rank the gate-surviving candidate pairs; return (prospective_pairs, _prevalence_failed_synergy)."""
     vars_usage_counter: defaultdict = defaultdict(int)
     prospective_pairs: dict = {}
-    # Per-call memoization for ``_usability_operand_continuous``: both loops below call
-    # it twice per candidate PAIR, but each raw operand appears in O(n_candidates) pairs, so the SAME column
-    # gets re-extracted from ``X`` (pandas getitem + dtype cast + ravel) once per pair it participates in.
-    # Measured 170,160 calls / 3.27s cumtime on a 100k-row production profile, almost entirely this
-    # redundancy (X/cols/self are fixed for the lifetime of this one call, so the result for a given
-    # ``var_idx`` never changes within it). A plain local dict is safe here - this function is called
-    # serially from ``_step_core.py`` (no threading/loky dispatch at this level), so no shared-mutable-state
-    # race risk (contrast the numba-typed-dict caches elsewhere in this package that DO cross worker threads
-    # and need explicit per-worker copies).
+    # Per-call memoization for ``_usability_operand_continuous``: both loops below call it twice per candidate PAIR, but each raw operand appears in O(n_candidates)
+    # pairs, so the SAME column gets re-extracted from ``X`` (pandas getitem + dtype cast + ravel) once per pair it participates in. Measured 170,160 calls / 3.27s
+    # cumtime on a 100k-row production profile, almost entirely this redundancy (X/cols/self are fixed for the lifetime of this one call, so the result for a given
+    # ``var_idx`` never changes within it). A plain local dict is safe here - this function is called serially from ``_step_core.py`` (no threading/loky dispatch at
+    # this level), so no shared-mutable-state race risk (contrast the numba-typed-dict caches elsewhere in this package that DO cross worker threads and need explicit
+    # per-worker copies).
     _cached_operand = _make_cached_operand(self, X, cols, max_entries=max(512, 2 * int(getattr(self, "fe_pair_usability_prescan_max_pairs", 256) or 256)))
 
-    # Per-call memoization for the SINGLE-operand half of usability_form_corrs's ``_cs`` (perf
-    # fix): ``pair_is_tail_concentrated_rankaware`` runs once per candidate PAIR (~85k calls in a wide 100k-row
-    # FE fit) against a target fixed for this whole call, but only 2 of its 9 internal abs_pearson forms
-    # (this operand's own value and its square) actually change per operand - the OTHER operand's forms and
-    # all 5 pair forms genuinely depend on the specific pairing. Since a small pool of raw operands recurs
-    # across a much larger pool of pairs (same rationale as ``_cached_operand`` above), caching THIS half by
-    # operand index turns ~4 abs_pearson calls/pair into ~2 calls per UNIQUE operand - cProfile on a 100k-row
-    # production run showed usability_form_corrs's single-operand share alone (a quarter of its 9 forms) was a
-    # meaningful slice of the ~85k-call, ~95s cumtime this predicate costs. Bit-identical: see
-    # ``_single_operand_usability_corr``'s docstring for why ``max()`` of the two cached halves equals the
-    # non-cached flat ``max()`` over all 4 values exactly.
+    # Per-call memoization for the SINGLE-operand half of usability_form_corrs's ``_cs`` (perf fix): ``pair_is_tail_concentrated_rankaware`` runs once per candidate
+    # PAIR (~85k calls in a wide 100k-row FE fit) against a target fixed for this whole call, but only 2 of its 9 internal abs_pearson forms (this operand's own value
+    # and its square) actually change per operand - the OTHER operand's forms and all 5 pair forms genuinely depend on the specific pairing. Since a small pool of raw
+    # operands recurs across a much larger pool of pairs (same rationale as ``_cached_operand`` above), caching THIS half by operand index turns ~4 abs_pearson
+    # calls/pair into ~2 calls per UNIQUE operand - cProfile on a 100k-row production run showed usability_form_corrs's single-operand share alone (a quarter of its 9
+    # forms) was a meaningful slice of the ~85k-call, ~95s cumtime this predicate costs. Bit-identical: see ``_single_operand_usability_corr``'s docstring for why
+    # ``max()`` of the two cached halves equals the non-cached flat ``max()`` over all 4 values exactly.
     _yc_cont_ = getattr(self, "_fe_prewarp_y_continuous_", None)
     _single_corr_cache: dict = {}
 
@@ -439,22 +424,16 @@ def score_prospective_pairs(
         _single_corr_cache[_idx] = _val
         return _val
 
-    # PREVALENCE-FAILED SYNERGY RESCUE LEDGER (F2 a**2/b miss): a synergy
-    # pair (>=1 bootstrap-added operand) whose JOINT MI cleared the order-2 maxT floor
-    # but missed the STRICTER ``fe_synergy_min_prevalence`` raw-MI ratio bar is recorded
-    # here as ``{(pair_idx_tuple): pair_mi}``. The raw-MI prevalence ratio structurally
-    # UNDER-estimates a smooth non-bilinear ratio interaction (the genuine ``a**2/b``
-    # scores ratio ~1.11 - below the 1.5 synergy bar - yet a leak-safe rank-1 ALS pair
-    # warp beats its best single-operand warp held-out by ratio 1.24, cleanly separated
-    # from cross-mix/noise at ~1.0). Rather than LOWER the raw-MI bar (bench-rejected:
-    # injects optimisation-inflated noise products), these pairs are handed to the
-    # auto-escalation as a SECOND CHANCE: its ``_propose_poly`` re-tests each with the
+    # PREVALENCE-FAILED SYNERGY RESCUE LEDGER (F2 a**2/b miss): a synergy pair (>=1 bootstrap-added operand) whose JOINT MI cleared the order-2 maxT floor but missed
+    # the STRICTER ``fe_synergy_min_prevalence`` raw-MI ratio bar is recorded here as ``{(pair_idx_tuple): pair_mi}``. The raw-MI prevalence ratio structurally
+    # UNDER-estimates a smooth non-bilinear ratio interaction (the genuine ``a**2/b`` scores ratio ~1.11 - below the 1.5 synergy bar - yet a leak-safe rank-1 ALS pair
+    # warp beats its best single-operand warp held-out by ratio 1.24, cleanly separated from cross-mix/noise at ~1.0). Rather than LOWER the raw-MI bar
+    # (bench-rejected:
+    # injects optimisation-inflated noise products), these pairs are handed to the auto-escalation as a SECOND CHANCE: its ``_propose_poly`` re-tests each with the
     # held-out pair-vs-single |corr| margin (``fe_escalation_pairness_margin``=1.15) and
-    # min-val-corr floor, and the proposed candidate then faces the FULL admission gates
-    # (order-2 maxT on MM-debiased MI + marginal-permutation floor + S5 CMI redundancy).
-    # A false rescue only PROPOSES; the gates decide. Measured on F2: rescues the genuine
-    # (a,b) term (esc_poly candidate MI 0.032 ~ the simple a**2/b, downstream R^2
-    # 0.947 -> 0.997) while cross-mix/noise pairs propose nothing or are gated out.
+    # min-val-corr floor, and the proposed candidate then faces the FULL admission gates (order-2 maxT on MM-debiased MI + marginal-permutation floor + S5 CMI
+    # redundancy). A false rescue only PROPOSES; the gates decide. Measured on F2: rescues the genuine (a,b) term (esc_poly candidate MI 0.032 ~ the simple a**2/b,
+    # downstream R^2 0.947 -> 0.997) while cross-mix/noise pairs propose nothing or are gated out.
     _prevalence_failed_synergy: dict = {}
     _score_prospective_pairs_part2(
         data,
@@ -503,20 +482,16 @@ def _pair_gate_setup(
     _cached_single_corr: Any,
 ) -> tuple:
     """``(pair_resident, sorted_pairs, prepass, gate_cache, usability_verdict)``: the gate state every pair of the scoring loops reads."""
-    # DEVICE-BORN candidate-code residency for the conditional-MI gates below (asymmetric-synergy relaxation +
-    # the data-driven perm-null admission). Both read a candidate operand's ALREADY-BINNED int codes from
-    # ``data`` and score CMI / conditional-perm-null on them; under residency the SCORED candidate is uploaded
-    # ONCE and threaded resident (``_cmi_from_binned`` cupy resident-input branch + ``_conditional_perm_null``
-    # resident-input branch) so it never re-crosses H2D at the ``cmi_cand_x`` / ``card_cand_x`` /
-    # ``permnull_cand_x`` sites. The partner / anchor stays host (it is the conditioning ``z``, uploaded by the
-    # primitives). Computed once (fit-constant predicate). Byte-identical: same int codes, same partition.
+    # DEVICE-BORN candidate-code residency for the conditional-MI gates below (asymmetric-synergy relaxation + the data-driven perm-null admission). Both read a
+    # candidate operand's ALREADY-BINNED int codes from ``data`` and score CMI / conditional-perm-null on them; under residency the SCORED candidate is uploaded ONCE
+    # and threaded resident (``_cmi_from_binned`` cupy resident-input branch + ``_conditional_perm_null`` resident-input branch) so it never re-crosses H2D at the
+    # ``cmi_cand_x`` / ``card_cand_x`` / ``permnull_cand_x`` sites. The partner / anchor stays host (it is the conditioning ``z``, uploaded by the primitives).
+    # Computed once (fit-constant predicate). Byte-identical: same int codes, same partition.
     _pair_resident = _pair_gate_resident_enabled(n=int(data.shape[0]), p=len(numeric_vars_to_consider))
-    # Compute the sorted view ONCE, here (before its first
-    # consumer), and reuse it in every downstream consumer in this function - cached_MIs is not written to
-    # anywhere between here and the main loop below, so re-sorting it a second or third time was a pure
-    # duplicate O(n log n) sort + O(n) dict-copy of the whole candidate pool (singles + all pairs) for no
-    # reason. This same view also gives the dominant-pair prescan below a principled top-K-by-MI candidate
-    # source instead of raw insertion order, at zero extra sort cost.
+    # Compute the sorted view ONCE, here (before its first consumer), and reuse it in every downstream consumer in this function - cached_MIs is not written to
+    # anywhere between here and the main loop below, so re-sorting it a second or third time was a pure duplicate O(n log n) sort + O(n) dict-copy of the whole
+    # candidate pool (singles + all pairs) for no reason. This same view also gives the dominant-pair prescan below a principled top-K-by-MI candidate source instead
+    # of raw insertion order, at zero extra sort cost.
     _sorted_pairs = sort_dict_by_value(cached_MIs)
     # See _maybe_relax_prevalence_for_tail_concentrated_pool's docstring for the full rationale (moved out
     # of this function to keep score_prospective_pairs' own cyclomatic complexity manageable).
@@ -532,29 +507,23 @@ def _pair_gate_setup(
         sorted_pairs=_sorted_pairs,
     )
 
-    # BATCHED USABILITY-ADMISSION PRE-PASS. Restores the
-    # previously-dead-but-now-fixed ``_admit_via_usability`` gate (see its own comment below) at PRODUCTION
-    # scale: the per-pair inline call used to run ``_pair_is_tail_concentrated_rankaware`` (9 abs_pearson
-    # passes + a rank transform) once per pair reaching this gate - ~85k calls in a wide 100k-row
-    # production fit, one of the largest hotspots profiled this session. As a side effect of needing to know
+    # BATCHED USABILITY-ADMISSION PRE-PASS. Restores the previously-dead-but-now-fixed ``_admit_via_usability`` gate (see its own comment below) at PRODUCTION scale:
+    # the per-pair inline call used to run ``_pair_is_tail_concentrated_rankaware`` (9 abs_pearson passes + a rank transform) once per pair reaching this gate - ~85k
+    # calls in a wide 100k-row production fit, one of the largest hotspots profiled this session. As a side effect of needing to know
     # - for every pair, ahead of time - whether it will reach the usability gate, the prevalence/maxT/
-    # synergy gate state (``_resolve_pair_prevalence_gate``) is ALSO now resolved once per pair here and
-    # cached, rather than inline in the main loop: same total work, just relocated (the main loop was the
-    # only place this used to run, so no computation happens twice).
+    # synergy gate state (``_resolve_pair_prevalence_gate``) is ALSO now resolved once per pair here and cached, rather than inline in the main loop: same total work,
+    # just relocated (the main loop was the only place this used to run, so no computation happens twice).
     #
     # Two-stage, matching the batched kernel's own internal design: stage 1 batches ONLY the cheap
     # best-pair-form |corr| reduction for every candidate (the streamed on-core kernel never materializes a
     # 9x-wider form matrix - see ``batch_pair_usability_corr_gpu.py``); stage 2, the rank-correlation leg
     # (which genuinely needs the winning form's VALUES, not just its |corr|), runs only on the SMALL subset
-    # that clears the min_corr/pairness gate - most candidate pairs reaching this gate are noise and fail
-    # it immediately, so materializing winning-form arrays for only that subset (instead of all ~85k
-    # candidates) is the whole point of the two-stage split. Bit-identical to calling
-    # ``_pair_is_tail_concentrated_rankaware`` once per pair - verified by
-    # ``test_score_prospective_pairs_usability_admission_batching.py`` (mirrors both code paths on synthetic
-    # data, including the argmax-first-on-tie / subsample-stride / dtype-cast details the prescan batching
-    # fix above already had to get right once). Best-effort: any failure leaves ``_usability_verdict`` empty
-    # so every pair's lookup below defaults to False - the strict rank-MI decision stands, exactly as the
-    # original inline try/except's failure mode.
+    # that clears the min_corr/pairness gate - most candidate pairs reaching this gate are noise and fail it immediately, so materializing winning-form arrays for
+    # only that subset (instead of all ~85k candidates) is the whole point of the two-stage split. Bit-identical to calling ``_pair_is_tail_concentrated_rankaware``
+    # once per pair - verified by ``test_score_prospective_pairs_usability_admission_batching.py`` (mirrors both code paths on synthetic data, including the
+    # argmax-first-on-tie / subsample-stride / dtype-cast details the prescan batching fix above already had to get right once). Best-effort: any failure leaves
+    # ``_usability_verdict`` empty so every pair's lookup below defaults to False - the strict rank-MI decision stands, exactly as the original inline try/except's
+    # failure mode.
     _usability_enabled = bool(getattr(self, "fe_pair_usability_admission_enable", True))
     _yc_pass = getattr(self, "_fe_prewarp_y_continuous_", None)
     _yc_shape_ok = _yc_pass is not None and len(_yc_pass) == data.shape[0]

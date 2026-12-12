@@ -1,12 +1,10 @@
 """Fail if any declared dependency floor excludes the project's own minimum Python.
 
-A lower bound like ``pillow>=12.2.0`` silently becomes an install-time wall when that release
-requires a newer Python than ``requires-python`` promises: the resolver reports only the FIRST such
-conflict, so fixing them one CI run at a time is a whack-a-mole loop. This checks every requirement
-in one pass against PyPI and prints the whole set.
+A lower bound like ``pillow>=12.2.0`` silently becomes an install-time wall when that release requires a newer Python than ``requires-python`` promises: the
+resolver reports only the FIRST such conflict, so fixing them one CI run at a time is a whack-a-mole loop. This checks every requirement in one pass against
+PyPI and prints the whole set.
 
-Marker-gated requirements are evaluated first, so a floor already split by ``python_version`` is
-correctly skipped for the Pythons it does not apply to.
+Marker-gated requirements are evaluated first, so a floor already split by ``python_version`` is correctly skipped for the Pythons it does not apply to.
 
 Usage::
 
@@ -29,9 +27,8 @@ from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.version import InvalidVersion, Version
 
-# Marker variables other than python_version are pinned to a mainstream Linux/CPython runner: this
-# check is about Python-version reachability, and letting platform markers vary would silently drop
-# requirements from the scan on whichever machine happens to run it.
+# Marker variables other than python_version are pinned to a mainstream Linux/CPython runner: this check is about Python-version reachability, and letting
+# platform markers vary would silently drop requirements from the scan on whichever machine happens to run it.
 _BASE_MARKER_ENV = {
     "sys_platform": "linux",
     "platform_system": "Linux",

@@ -1,12 +1,8 @@
-"""A/B bench: 3-pass vs single-pass joint-MI in the cat-interaction
-permutation confirmation kernel.
+"""A/B bench: 3-pass vs single-pass joint-MI in the cat-interaction permutation confirmation kernel.
 
-Wave 10b 1M-row regression+MRMR profile (c0089) attributed 26.5 s
-tottime to ``_count_nfailed_joint_indep_prange`` over 56 calls. The
-pre-fix kernel called ``compute_mi_from_classes`` three times per
-permutation iteration -- each call iterates ``zip(classes_x,
-classes_y)`` over all N rows to build a joint-counts matrix. Single-
-pass form fills three joint-counts in one iteration over N.
+Wave 10b 1M-row regression+MRMR profile (c0089) attributed 26.5 s tottime to ``_count_nfailed_joint_indep_prange`` over 56 calls. The pre-fix kernel called
+``compute_mi_from_classes`` three times per permutation iteration -- each call iterates ``zip(classes_x, classes_y)`` over all N rows to build a joint-counts
+matrix. Single-pass form fills three joint-counts in one iteration over N.
 
 Usage:
     python -m mlframe.profiling.bench_cat_joint_mi
@@ -43,9 +39,7 @@ def _old_count_nfailed(
     base_seed: int,
     dtype,
 ) -> int:
-    """Pre-Wave-10 form: 3 separate compute_mi_from_classes per
-    permutation. Inlined here so we can A/B-compare without monkey-
-    patching production code."""
+    """Pre-Wave-10 form: 3 separate compute_mi_from_classes per permutation. Inlined here so we can A/B-compare without monkey-patching production code."""
     n = len(classes_y)
     nfailed_total = 0
     for tid in prange(n_perms):

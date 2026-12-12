@@ -1,8 +1,7 @@
 """Regression tests for the reporting_charts_c audit findings.
 
-The theme of this cluster is a panel reporting a NUMBER where it had nothing to measure: a crossing rate of
-0.000% over zero surviving rows, an "agreement" fraction pinned at 0.5 by its own default threshold, a
-"(centered)" label over an uncentred curve. Each reads as a measurement, and each was unfalsifiable.
+The theme of this cluster is a panel reporting a NUMBER where it had nothing to measure: a crossing rate of 0.000% over zero surviving rows, an "agreement"
+fraction pinned at 0.5 by its own default threshold, a "(centered)" label over an uncentred curve. Each reads as a measurement, and each was unfalsifiable.
 """
 
 import numpy as np

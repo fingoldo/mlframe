@@ -4,8 +4,7 @@ OLD: iterate every group in Python, doing one fancy-index read + one scatter wri
 per group. At many small groups (200k groups / ~50 rows) the Python loop dominates.
 
 NEW: build the within-group rank of each sorted row once (vectorized via segment
-lengths), gather source sorted positions p-n, mask out rows whose source falls in a
-PRIOR group, scatter all at once. Zero Python per-group iteration.
+lengths), gather source sorted positions p-n, mask out rows whose source falls in a PRIOR group, scatter all at once. Zero Python per-group iteration.
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_per_group_shift_vectorized_iter135.py
 """

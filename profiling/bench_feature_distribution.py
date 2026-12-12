@@ -1,14 +1,10 @@
 """Bench analyze_feature_distribution at production shape (200k rows, ~15 numeric).
 
-c0139 iter114 (2026-05-21) profile: 0.49s cumtime on a single call. Used to
-identify the leakage loop as the dominant detector (~145 ms of 270 ms total)
-and to validate the corrwith vectorisation that landed in the same iter
-(post-fix: ~190 ms full, leakage ~65 ms).
+c0139 iter114 (2026-05-21) profile: 0.49s cumtime on a single call. Used to identify the leakage loop as the dominant detector (~145 ms of 270 ms total) and to
+validate the corrwith vectorisation that landed in the same iter (post-fix: ~190 ms full, leakage ~65 ms).
 
-Also documents the bench-attempt-rejected numeric-loop vectorisation: a
-naive (N, F) block + nanmean/nanstd replacement of the per-column low-var
-loop was slightly SLOWER, see the comment at
-_target_distribution_analyzer.py:`# bench-attempt-rejected (2026-05-21)`.
+Also documents the bench-attempt-rejected numeric-loop vectorisation: a naive (N, F) block + nanmean/nanstd replacement of the per-column low-var loop was
+slightly SLOWER, see the comment at _target_distribution_analyzer.py:`# bench-attempt-rejected (2026-05-21)`.
 
 Run: ``python profiling/bench_feature_distribution.py``
 """

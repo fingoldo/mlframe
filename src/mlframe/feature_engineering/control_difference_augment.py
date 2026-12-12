@@ -1,12 +1,10 @@
 """Control-difference synthetic data augmentation: inject realistic batch/plate noise into treated samples.
 
-Real experimental panel data (biological assays, A/B tests with repeated control measurements) has structured
-"batch noise" -- systematic run-to-run variation shared by all samples processed together. A 3rd-place
-Mechanisms-of-Action team's single decisive trick: synthesize new augmented rows as
-``treated_sample + control_sample_1 - control_sample_2`` -- the difference between two randomly-drawn control
-samples IS a realistic draw from that batch-noise distribution (both are known-null, so their difference is
-pure noise), and adding it to a real treated sample produces a new, still-valid training row with the SAME
-treatment label but different realistic noise, effectively multiplying the usable training set.
+Real experimental panel data (biological assays, A/B tests with repeated control measurements) has structured "batch noise" -- systematic run-to-run variation
+shared by all samples processed together. A 3rd-place Mechanisms-of-Action team's single decisive trick: synthesize new augmented rows as ``treated_sample +
+control_sample_1 - control_sample_2`` -- the difference between two randomly-drawn control samples IS a realistic draw from that batch-noise distribution (both
+are known-null, so their difference is pure noise), and adding it to a real treated sample produces a new, still-valid training row with the SAME treatment
+label but different realistic noise, effectively multiplying the usable training set.
 """
 from __future__ import annotations
 
@@ -32,22 +30,18 @@ def control_difference_augment(
         Real treated-group rows to augment; non-``feature_cols`` columns (e.g. the label) are copied through
         unchanged onto every augmented row derived from that treated sample.
     control_df
-        Control-group (known-null) rows to draw the noise difference from; must share ``feature_cols`` with
-        ``treated_df``.
+        Control-group (known-null) rows to draw the noise difference from; must share ``feature_cols`` with ``treated_df``.
     feature_cols
         Numeric columns to augment; defaults to every numeric column shared by both frames.
     n_augmented_per_treated
-        How many independent augmented rows to synthesize per real treated row (each draws its own random
-        pair of control samples).
+        How many independent augmented rows to synthesize per real treated row (each draws its own random pair of control samples).
     random_state
         Seed for the control-sample draws.
     n_control_pairs
-        Number of independent control-pair differences to average into the noise term for each augmented row
-        (opt-in; default ``1`` reproduces the original single-pair draw bit-identically). Averaging ``k`` iid
-        pair-differences shrinks the noise term's variance by ``1/k`` while keeping its mean at zero, so the
-        augmented row's noise stays a realistic (lower-variance) draw from the batch-noise distribution instead
-        of a single noisy sample of it -- trades a little augmented-row diversity for less label-irrelevant
-        scatter, useful once ``n_augmented_per_treated`` is already large enough that diversity is plentiful.
+        Number of independent control-pair differences to average into the noise term for each augmented row (opt-in; default ``1`` reproduces the original single-pair
+        draw bit-identically). Averaging ``k`` iid pair-differences shrinks the noise term's variance by ``1/k`` while keeping its mean at zero, so the augmented row's
+        noise stays a realistic (lower-variance) draw from the batch-noise distribution instead of a single noisy sample of it -- trades a little augmented-row
+        diversity for less label-irrelevant scatter, useful once ``n_augmented_per_treated`` is already large enough that diversity is plentiful.
 
     Returns
     -------
@@ -70,10 +64,9 @@ def control_difference_augment(
     other_cols = [c for c in treated_df.columns if c not in feature_cols]
     other_block = treated_df[other_cols].reset_index(drop=True) if other_cols else None
 
-    # build the feature block as a fresh DataFrame + one axis=1 concat with the (label/other) columns per
-    # augmented copy, instead of `augmented[feature_cols] = augmented_values` on a full-frame .copy() -- the
-    # latter triggers a per-COLUMN __setitem__ pandas internally (profiled: 1000 calls at n_features=100,
-    # n_aug=10), while this is one bulk block assignment per copy. ~2.4x faster at n=10k/100 features.
+    # build the feature block as a fresh DataFrame + one axis=1 concat with the (label/other) columns per augmented copy, instead of `augmented[feature_cols] =
+    # augmented_values` on a full-frame .copy() -- the latter triggers a per-COLUMN __setitem__ pandas internally (profiled: 1000 calls at n_features=100, n_aug=10),
+    # while this is one bulk block assignment per copy. ~2.4x faster at n=10k/100 features.
     augmented_frames = []
     for _ in range(n_augmented_per_treated):
         if n_control_pairs == 1:

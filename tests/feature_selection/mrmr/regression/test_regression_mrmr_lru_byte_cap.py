@@ -1,9 +1,8 @@
 """Sensor for W5 A5-P1#6 MRMR fit-cache byte cap.
 
-The fit-cache is class-attribute (process-wide). A 1k-feature suite carrying 4 cached MRMR
-instances each holding ``_selectors_`` / ``_engineered_features_`` state can exceed 1 GB of
-process RSS. The new ``fit_cache_max_mb`` knob (default 1024 MB; env override
-``MLFRAME_MRMR_FIT_CACHE_MAX_MB``) bounds the aggregate cache footprint.
+The fit-cache is class-attribute (process-wide). A 1k-feature suite carrying 4 cached MRMR instances each holding ``_selectors_`` / ``_engineered_features_``
+state can exceed 1 GB of process RSS. The new ``fit_cache_max_mb`` knob (default 1024 MB; env override ``MLFRAME_MRMR_FIT_CACHE_MAX_MB``) bounds the aggregate
+cache footprint.
 
 Sensor: insert two mock-instances whose ``mi_scores_`` ndarray together exceed a tiny cap;
 assert the LRU pops to enforce the cap. Behaviour-only -- no real MRMR fit needed.

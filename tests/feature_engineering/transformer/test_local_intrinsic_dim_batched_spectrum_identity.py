@@ -1,17 +1,12 @@
 """Identity-pin for the local_intrinsic_dim batched-spectrum optimization.
 
-``compute_local_intrinsic_dim_features`` was switched from a per-row Python loop
-(``for q in range(n_q): cov = deviations[q].T @ deviations[q]; eigvalsh(cov)``) to a
-batched form: one ``np.matmul`` building the whole (n_q, d, d) covariance stack + one
-batched ``np.linalg.eigvalsh`` over the leading axis, with the spectrum math vectorized
-over rows (7.3x @ d=8 .. 1.3x @ d=50; see
-``feature_engineering/_benchmarks/bench_local_intrinsic_dim_batched_spectrum.py``).
+``compute_local_intrinsic_dim_features`` was switched from a per-row Python loop (``for q in range(n_q): cov = deviations[q].T @ deviations[q]; eigvalsh(cov)``)
+to a batched form: one ``np.matmul`` building the whole (n_q, d, d) covariance stack + one batched ``np.linalg.eigvalsh`` over the leading axis, with the
+spectrum math vectorized over rows (7.3x @ d=8 .. 1.3x @ d=50; see ``feature_engineering/_benchmarks/bench_local_intrinsic_dim_batched_spectrum.py``).
 
-The change is float32 reduction-order equivalent: the batched eigvalsh calls the SAME
-LAPACK routine per (d,d) slice, and the matmul covariance equals ``dev^T @ dev``. This
-test pins the public output against an independent OLD per-row reference that rebuilds the
-identical neighbor deviations (deterministic RobustScaler + NearestNeighbors) and runs the
-original loop -- so a future revert that breaks the numerics is caught.
+The change is float32 reduction-order equivalent: the batched eigvalsh calls the SAME LAPACK routine per (d,d) slice, and the matmul covariance equals ``dev^T @
+dev``. This test pins the public output against an independent OLD per-row reference that rebuilds the identical neighbor deviations (deterministic
+RobustScaler + NearestNeighbors) and runs the original loop -- so a future revert that breaks the numerics is caught.
 """
 
 from __future__ import annotations

@@ -1,9 +1,8 @@
 """Each base transform absorbs the base relation it is designed for, on its canonical DGP, at small and large n.
 
-Absorption is measured scale-free: inverting the constant median T at every row's base must explain at least 90% of y's
-variance (the transform captured the base relation, so a model predicting a constant T already reproduces y). The additive
-family is also checked with the base offset by 1e4. This found ``quantile_residual`` ignoring the base entirely at n=300
-(ten bins of 30 rows under a 50-row minimum all fell back to the global median).
+Absorption is measured scale-free: inverting the constant median T at every row's base must explain at least 90% of y's variance (the transform captured the
+base relation, so a model predicting a constant T already reproduces y). The additive family is also checked with the base offset by 1e4. This found
+``quantile_residual`` ignoring the base entirely at n=300 (ten bins of 30 rows under a 50-row minimum all fell back to the global median).
 """
 
 from __future__ import annotations

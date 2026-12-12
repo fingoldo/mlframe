@@ -38,9 +38,8 @@ def _finite_binary(y_true, y_score) -> Tuple[np.ndarray, np.ndarray]:
     on the positive class), mirroring how the regression panels drop non-finite pairs up front.
     """
     yt, ys, _n_dropped, bad_labels = _finite_binary_filter(y_true, y_score)
-    # Dropping an off-{0,1} label silently means a multiclass target passed here by mistake yields confident
-    # binary curves computed on whatever subset happened to be 0 or 1 -- a plausible-looking chart about a
-    # question nobody asked. Say how many went, and name the offending labels.
+    # Dropping an off-{0,1} label silently means a multiclass target passed here by mistake yields confident binary curves computed on whatever subset happened to be
+    # 0 or 1 -- a plausible-looking chart about a question nobody asked. Say how many went, and name the offending labels.
     if bad_labels.size:
         logger.warning(
             "binary charts: dropped %d of %d rows whose label is outside {0, 1} (saw %s). These panels are "

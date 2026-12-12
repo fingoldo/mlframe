@@ -1,15 +1,11 @@
 """Bench fast_roc_auc with argsort inside vs outside numba.
 
-c0091/c0009 profile attributes ~5-9 s wall to ``np.argsort(y_score,
-kind='stable')[::-1]`` inside ``fast_roc_auc``. The argsort runs OUTSIDE
-the numba kernel (per the docstring 'np.argsort needs to stay out of
-njitted func'), so each call pays Python ``_wrapfunc`` dispatch + the
-view-reverse + the kwarg parse for ``kind='stable'``.
+c0091/c0009 profile attributes ~5-9 s wall to ``np.argsort(y_score, kind='stable')[::-1]`` inside ``fast_roc_auc``. The argsort runs OUTSIDE the numba kernel
+(per the docstring 'np.argsort needs to stay out of njitted func'), so each call pays Python ``_wrapfunc`` dispatch + the view-reverse + the kwarg parse for
+``kind='stable'``.
 
-Numba's @njit DOES support ``np.argsort`` (default quicksort or
-``kind='mergesort'``); ``mergesort`` is the stable algorithm. Fold the
-argsort into the numba kernel so the whole function is a single
-Python -> numba transition.
+Numba's @njit DOES support ``np.argsort`` (default quicksort or ``kind='mergesort'``); ``mergesort`` is the stable algorithm. Fold the argsort into the numba
+kernel so the whole function is a single Python -> numba transition.
 """
 from __future__ import annotations
 

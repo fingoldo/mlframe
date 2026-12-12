@@ -27,7 +27,8 @@ def pair_chunks_by_operand_block(pair_a: np.ndarray, pair_b: np.ndarray, max_ope
 
     The used columns are ranked and cut into blocks of half the operand limit; a pair belongs to the tile ``(block of a, block of b)``, and a tile touches the columns of two blocks only. An all-pairs table of
     k columns is then covered by about ``(2k / max_operands) ** 2 / 2`` tiles, each filling its launch with ``(max_operands / 2) ** 2`` pairs. Cutting the pairs in ``(a, b)`` order instead (a chunk grows until the
-    next pair would exceed the limit) gave a chunk of about ``max_operands`` pairs per row of the table: 1300 launches of 512 columns for the 650000 pairs of a 1141-column table, 900 s of host gathers and uploads."""
+    next pair would exceed the limit) gave a chunk of about ``max_operands`` pairs per row of the table: 1300 launches of 512 columns for the 650000 pairs of a 1141-column table, 900 s of host gathers and uploads.
+    """
     a = np.asarray(pair_a, dtype=np.int64)
     b = np.asarray(pair_b, dtype=np.int64)
     n_pairs = int(a.shape[0])

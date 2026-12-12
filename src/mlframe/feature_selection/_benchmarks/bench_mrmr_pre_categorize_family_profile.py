@@ -1,11 +1,9 @@
 """cProfile pass over MRMR's pre-categorization block (2026-07-09 audit follow-up).
 
-The audit found ~40 default-ON pre-FE univariate/pairwise generator families running on the full raw,
-unquantized frame BEFORE discretization -- but its own recommendation required profiling to attribute
-cost per family before any gating change (a blind gate risks losing real recall for families that turn
-out cheap). This script profiles one fit's pre-categorize block (everything before the "categorizing
-dataset..." log line) at a representative wide-p shape and reports the top hotspots by cumulative time,
-so any follow-up gating decision is measurement-backed, not guessed.
+The audit found ~40 default-ON pre-FE univariate/pairwise generator families running on the full raw, unquantized frame BEFORE discretization -- but its own
+recommendation required profiling to attribute cost per family before any gating change (a blind gate risks losing real recall for families that turn out
+cheap). This script profiles one fit's pre-categorize block (everything before the "categorizing dataset..." log line) at a representative wide-p shape and
+reports the top hotspots by cumulative time, so any follow-up gating decision is measurement-backed, not guessed.
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_mrmr_pre_categorize_family_profile``
 """

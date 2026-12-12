@@ -1,7 +1,5 @@
-"""Pre-fix the auto-batch ceiling was 1024, which forced 4M-row narrow-feature
-runs into ~4000 batches per epoch (single-thread CPU-bound DataLoader = idle
-GPU). New ceiling lets the memory-budget computation actually bind, so
-narrow-feature frames get ~thousands at a time.
+"""Pre-fix the auto-batch ceiling was 1024, which forced 4M-row narrow-feature runs into ~4000 batches per epoch (single-thread CPU-bound DataLoader = idle GPU).
+New ceiling lets the memory-budget computation actually bind, so narrow-feature frames get ~thousands at a time.
 """
 
 from __future__ import annotations

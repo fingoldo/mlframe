@@ -1,10 +1,9 @@
 """biz_value test for ``feature_selection.cascade_select`` / ``forward_select``.
 
-The win: with a handful of truly informative features buried among many noise columns (a 4600-features-down-
-to-21 style regime), a downstream linear model fit on ALL raw features suffers real variance inflation from
-the noise columns. The 3-stage cascade (Boruta shadow-feature screen -> forward selection -> permutation
-backward elimination) should narrow down to close to the true informative subset, and a model fit on that
-narrowed subset should generalize materially better than one fit on the full raw feature set.
+The win: with a handful of truly informative features buried among many noise columns (a 4600-features-down-to-21 style regime), a downstream linear model fit
+on ALL raw features suffers real variance inflation from the noise columns. The 3-stage cascade (Boruta shadow-feature screen -> forward selection ->
+permutation backward elimination) should narrow down to close to the true informative subset, and a model fit on that narrowed subset should generalize
+materially better than one fit on the full raw feature set.
 """
 
 from __future__ import annotations

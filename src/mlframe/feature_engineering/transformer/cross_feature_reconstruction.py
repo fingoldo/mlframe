@@ -27,13 +27,10 @@ def compute_cross_feature_reconstruction_features(
 ) -> pl.DataFrame:
     """Fit one leave-one-feature-out LightGBM reconstructor per input feature (predicting x_j from all other features), standardize the residuals by their train-set MAD, then emit 5 aggregate outlierness stats over the per-feature z-residuals of each query row. Unsupervised (y is unused). See module docstring for the mechanism rationale.
 
-    The MAD scale is estimated from an aux nested-OOF residual within the train bank
-    (``aux_n_splits``-fold, via ``compute_oof_residual_within`` — same mechanism ``pred_augmented``/
-    ``residual_attention`` use), not from the in-sample residual of the model that reconstructs the
-    query rows: an in-sample residual is biased low (the model saw those exact rows), which understates
-    the MAD scale and inflates every downstream query z-residual. The query-row reconstruction itself
-    still uses a model fit on the FULL train bank (query rows are disjoint from it, so this stays
-    leakage-safe) — only the scale-calibration residual changes.
+    The MAD scale is estimated from an aux nested-OOF residual within the train bank (``aux_n_splits``-fold, via ``compute_oof_residual_within`` — same mechanism
+    ``pred_augmented``/ ``residual_attention`` use), not from the in-sample residual of the model that reconstructs the query rows: an in-sample residual is biased
+    low (the model saw those exact rows), which understates the MAD scale and inflates every downstream query z-residual. The query-row reconstruction itself still
+    uses a model fit on the FULL train bank (query rows are disjoint from it, so this stays leakage-safe) — only the scale-calibration residual changes.
     """
     try:
         import lightgbm as lgb

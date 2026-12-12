@@ -1,7 +1,6 @@
 """T24: opt-in recurrence-continuation seeding for the left-recurrent transforms
-(ewma_residual / frac_diff). Default OFF keeps predict stateless + bit-identical;
-ON seeds the inverse from the train tail so a continuation batch is not biased on
-its first ~k rows."""
+(ewma_residual / frac_diff). Default OFF keeps predict stateless + bit-identical; ON seeds the inverse from the train tail so a continuation batch is not biased
+on its first ~k rows."""
 
 from __future__ import annotations
 

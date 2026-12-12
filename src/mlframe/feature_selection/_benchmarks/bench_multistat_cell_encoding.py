@@ -7,9 +7,8 @@ Honest train/test measurement of two distinct ideas, because they have opposite 
       shift the conditional mean, and for BINARY y the higher moments are deterministic functions of the
       mean (Bernoulli: std=sqrt(p(1-p)), skew=(1-2p)/std) -> add literally nothing. Expect ~0 gain.
 
-  (2) MULTI-STAT FEATURE aggregation -- encode cell by [mean, std, skew, kurt] of a NUMERIC FEATURE within
-      the cell. Theory: when the label depends on the WITHIN-CELL SPREAD of an auxiliary feature (not its
-      mean), std/skew genuinely separate cells the mean cannot. Expect a real win. (This is the regime
+  (2) MULTI-STAT FEATURE aggregation -- encode cell by [mean, std, skew, kurt] of a NUMERIC FEATURE within the cell. Theory: when the label depends on the
+      WITHIN-CELL SPREAD of an auxiliary feature (not its mean), std/skew genuinely separate cells the mean cannot. Expect a real win. (This is the regime
       ``compute_numerical_aggregates_numba`` is built for -- aggregating feature values, not the target.)
 
 Leak-safe: OOF on train, train cell-stats replayed on the held-out test fold.
@@ -79,9 +78,8 @@ def _make_cross_codes(x0, x1, nbins, e0=None, e1=None):
     return (c0 + c1 * nb0), e0, e1, int(nb0)
 
 
-# Scenarios return: (x0, x1, y, src_to_encode, task, raw_extra) where raw_extra is an (n, k) array of
-# RAW features ALSO fed to the downstream alongside the TE columns (None -> TE-only). Target encoding always
-# encodes ``src_to_encode`` (the target y for the target-encoder scenarios).
+# Scenarios return: (x0, x1, y, src_to_encode, task, raw_extra) where raw_extra is an (n, k) array of RAW features ALSO fed to the downstream alongside the TE
+# columns (None -> TE-only). Target encoding always encodes ``src_to_encode`` (the target y for the target-encoder scenarios).
 
 def scenario_target_binary(seed):
     """(1a) binary y, cell-driven P(y=1), TE-only downstream. Control: target moments are functions of the mean."""
@@ -190,9 +188,8 @@ def main():
         ms = np.mean([r["+std+skew+kurt"] for r in rows])
         print(f"{name} {metric}  mean_only={mo:.4f}  +std+skew+kurt={ms:.4f}  (d {ms-mo:+.4f})")
 
-    # Complementary: multi-stat aggregation of a FEATURE per cell (grouped-agg FE regime, NOT target encoding).
-    # Kept because the user wants every accuracy lever visible -- here std of a feature recovers a spread signal
-    # the mean cannot, the strongest illustration of why higher moments matter.
+    # Complementary: multi-stat aggregation of a FEATURE per cell (grouped-agg FE regime, NOT target encoding). Kept because the user wants every accuracy lever
+    # visible -- here std of a feature recovers a spread signal the mean cannot, the strongest illustration of why higher moments matter.
     print("\n(2) FEATURE aggregation per cell (encodes a FEATURE's stats, not the target) -- separate lever:")
     rows = [cast(Any, _eval)(*scenario_feature_spread(s), s) for s in SEEDS]
     mo = np.mean([r["mean_only"] for r in rows])

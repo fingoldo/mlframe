@@ -3,16 +3,13 @@ fastpath for compute_probabilistic_multiclass_error's fairness fan-out.
 
 Why this bench exists
 ---------------------
-The 2026-04-19 profile_metrics_blocks run (230s total) showed
-``fast_calibration_report`` at 1708 calls / 43.6 s cumulative. The
+The 2026-04-19 profile_metrics_blocks run (230s total) showed ``fast_calibration_report`` at 1708 calls / 43.6 s cumulative. The
 culprit: ``compute_probabilistic_multiclass_error`` (1700 calls from
-compute_fairness_metrics' per-bin fan-out) uses only ``ice`` or
-``brier_loss`` from the return tuple but pays for ``fast_log_loss``,
+compute_fairness_metrics' per-bin fan-out) uses only ``ice`` or ``brier_loss`` from the return tuple but pays for ``fast_log_loss``,
 ``compute_pr_recall_f1_metrics``, and the title string every call.
 
-This script measures, at the per-call level, what fraction of
-``fast_calibration_report`` time is spent on the discarded work, so we
-know whether the proposed bypass is worth the extra code path.
+This script measures, at the per-call level, what fraction of ``fast_calibration_report`` time is spent on the discarded work, so we know whether the proposed
+bypass is worth the extra code path.
 
 Usage:
     python -m mlframe.profiling.bench_ice_only
@@ -46,8 +43,7 @@ def fast_ice_only(
 ) -> float:
     """Proposed lite path: compute ICE without log_loss/PR/F1/title.
 
-    Matches fast_calibration_report's ICE computation exactly -- same
-    helpers, same ICE formula, same kwargs plumbing.
+    Matches fast_calibration_report's ICE computation exactly -- same helpers, same ICE formula, same kwargs plumbing.
     """
     if len(y_true) == 0:
         return 1.0

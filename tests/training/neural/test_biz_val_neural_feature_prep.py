@@ -1,15 +1,12 @@
 """biz_value: the neural text path (frozen HuggingFace embeddings) must carry SEMANTIC signal a classifier can use,
-and must beat bag-of-words TF-IDF on synonym generalization -- the whole reason to use real transformer embeddings
-instead of TF-IDF for a neural model.
+and must beat bag-of-words TF-IDF on synonym generalization -- the whole reason to use real transformer embeddings instead of TF-IDF for a neural model.
 
-Uses a REAL HuggingFace model (the project default ``intfloat/multilingual-e5-small``). Skips only if ``transformers``
-is unavailable or the model can't be fetched (offline CI); it does NOT mock the model -- the point is to validate the
-real embeddings.
+Uses a REAL HuggingFace model (the project default ``intfloat/multilingual-e5-small``). Skips only if ``transformers`` is unavailable or the model can't be
+fetched (offline CI); it does NOT mock the model -- the point is to validate the real embeddings.
 
 Design (semantic generalization): train and test sentences draw the discriminative sentiment word from DISJOINT
-synonym pools. TF-IDF sees only train-vocabulary tokens, so the test synonyms are out-of-vocabulary -> it predicts at
-chance. Frozen transformer embeddings place synonyms of the same sentiment near each other, so a classifier fit on
-train embeddings generalizes to the unseen test synonyms.
+synonym pools. TF-IDF sees only train-vocabulary tokens, so the test synonyms are out-of-vocabulary -> it predicts at chance. Frozen transformer embeddings
+place synonyms of the same sentiment near each other, so a classifier fit on train embeddings generalizes to the unseen test synonyms.
 """
 
 from __future__ import annotations

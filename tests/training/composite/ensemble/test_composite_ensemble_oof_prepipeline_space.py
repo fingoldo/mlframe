@@ -1,21 +1,14 @@
 """Regression sensors: the OOF feature space must MIRROR deployment.
 
-The deployed component (``PrePipelinePredictShim.predict``) routes every
-predict through ``pre_pipeline.transform`` and REFUSES to feed raw X to the
-inner. The honest-OOF refit loop must evaluate in that SAME (transformed)
-space, never the old raw-X fallback.
+The deployed component (``PrePipelinePredictShim.predict``) routes every predict through ``pre_pipeline.transform`` and REFUSES to feed raw X to the inner. The
+honest-OOF refit loop must evaluate in that SAME (transformed) space, never the old raw-X fallback.
 
 Two defects this pins:
 
-- PERF/CORRECTNESS: ``_transform_via`` used to call ``pp.transform`` per
-  OOF slice inside the hot loop; on an UNFITTED pre_pipeline that raised
-  ``NotFittedError``, got logged, and fell back to RAW X -- a per-slice
-  raise+log+fallback AND an OOF scored in a different feature space than
-  deployed. ``_transform_pair_via`` now fits a leak-free clone once per
-  (component, slice-pair) and reuses it, so there is no NotFitted fallback
-  warning in the loop.
-- LEAK-FREE: the unfitted clone is fit on the TRAIN slice only; the holdout
-  slice never touches the imputer/scaler/selector fit.
+- PERF/CORRECTNESS: ``_transform_via`` used to call ``pp.transform`` per OOF slice inside the hot loop; on an UNFITTED pre_pipeline that raised
+  ``NotFittedError``, got logged, and fell back to RAW X -- a per-slice raise+log+fallback AND an OOF scored in a different feature space than deployed.
+  ``_transform_pair_via`` now fits a leak-free clone once per (component, slice-pair) and reuses it, so there is no NotFitted fallback warning in the loop.
+- LEAK-FREE: the unfitted clone is fit on the TRAIN slice only; the holdout slice never touches the imputer/scaler/selector fit.
 """
 
 from __future__ import annotations
@@ -63,8 +56,7 @@ def _count_fallback_warnings(caplog) -> int:
 class TestTransformPairVia:
     """Groups tests covering transform pair via."""
     def test_fitted_pp_bit_identical_to_deployment_transform(self) -> None:
-        """FITTED pp (suite-normal): both slices are bit-identical to the
-        deployed ``pp.transform`` projection -- production path unchanged."""
+        """FITTED pp (suite-normal): both slices are bit-identical to the deployed ``pp.transform`` projection -- production path unchanged."""
         X, y = _make_xy()
         Xho, _ = _make_xy(n=120, seed=9)
         pp = Pipeline([("imp", SimpleImputer()), ("sc", StandardScaler())])
@@ -74,8 +66,7 @@ class TestTransformPairVia:
         np.testing.assert_array_equal(np.asarray(ho), np.asarray(pp.transform(Xho)))
 
     def test_unfitted_pp_is_train_only_leak_free_clone(self) -> None:
-        """UNFITTED pp: both slices equal a clone fit on the TRAIN slice ONLY
-        (leak-free), NOT raw X and NOT a holdout-aware fit."""
+        """UNFITTED pp: both slices equal a clone fit on the TRAIN slice ONLY (leak-free), NOT raw X and NOT a holdout-aware fit."""
         X, y = _make_xy()
         Xho, _ = _make_xy(n=120, seed=9)
         pp = Pipeline([("imp", SimpleImputer()), ("sc", StandardScaler())])
@@ -88,8 +79,7 @@ class TestTransformPairVia:
         assert not np.allclose(np.asarray(ho), np.asarray(Xho))
 
     def test_unfitted_caller_pp_not_mutated(self) -> None:
-        """The shared deployed pipeline object keeps its (unfitted) state: the
-        clone is fit, never the caller's pp."""
+        """The shared deployed pipeline object keeps its (unfitted) state: the clone is fit, never the caller's pp."""
         X, y = _make_xy()
         Xho, _ = _make_xy(n=120, seed=9)
         pp = Pipeline([("imp", SimpleImputer()), ("sc", StandardScaler())])
@@ -106,8 +96,7 @@ class TestTransformPairVia:
 
 
 class TestNoNotFittedFallbackInOOFLoop:
-    """No repeated NotFitted raise+log+rawX fallback in the OOF refit loop, for
-    BOTH a fitted and an unfitted pre_pipeline, single-split and kfold."""
+    """No repeated NotFitted raise+log+rawX fallback in the OOF refit loop, for BOTH a fitted and an unfitted pre_pipeline, single-split and kfold."""
 
     def _assert_clean(self, caplog, shim, X, y, kfold):
         """Assert clean."""
@@ -125,8 +114,7 @@ class TestNoNotFittedFallbackInOOFLoop:
                 kfold=kfold,
             )
         assert _count_fallback_warnings(caplog) == 0
-        # Components survive (were not dropped by a transform failure) and the
-        # OOF matrix has the expected shape.
+        # Components survive (were not dropped by a transform failure) and the OOF matrix has the expected shape.
         assert names == ["raw#0", "raw#1"]
         assert preds.shape[1] == 2
         assert preds.shape[0] == y_oof.shape[0] > 0
@@ -164,14 +152,12 @@ class TestNoNotFittedFallbackInOOFLoop:
 class TestOOFSpaceMatchesDeployment:
     """Groups tests covering o o f space matches deployment."""
     def test_oof_preds_in_deployed_space_not_raw(self) -> None:
-        """The single-split OOF holdout predictions for a fitted-pp component
-        equal what the deployed shim predicts on the same holdout rows --
-        i.e. the OOF mirrors deployment (transformed space)."""
+        """The single-split OOF holdout predictions for a fitted-pp component equal what the deployed shim predicts on the same holdout rows -- i.e. the OOF mirrors
+        deployment (transformed space)."""
         X, y = _make_xy()
         pp = Pipeline([("imp", SimpleImputer()), ("sc", StandardScaler())])
-        # A component whose inner is *strongly* scale-sensitive so the raw-vs-
-        # transformed gap is unmistakable: scale f0 by 100 so StandardScaler
-        # materially changes the value the Ridge sees.
+        # A component whose inner is *strongly* scale-sensitive so the raw-vs-transformed gap is unmistakable: scale f0 by 100 so StandardScaler materially changes the
+        # value the Ridge sees.
         Xs = X.copy()
         Xs["f0"] = Xs["f0"] * 100.0
         Xt = pp.fit_transform(Xs)
@@ -190,10 +176,8 @@ class TestOOFSpaceMatchesDeployment:
             kfold=1,
         )
         assert names == ["raw#0", "raw#1"]
-        # The OOF refit re-fits a CLONE on the stack slice (fitted pp reused),
-        # so preds are finite and in a sane y-range -- a raw-X fallback on the
-        # x100-scaled feature would blow Ridge predictions far outside the y
-        # range. Pin that the OOF holdout RMSE is reasonable (transformed space).
+        # The OOF refit re-fits a CLONE on the stack slice (fitted pp reused), so preds are finite and in a sane y-range -- a raw-X fallback on the x100-scaled feature
+        # would blow Ridge predictions far outside the y range. Pin that the OOF holdout RMSE is reasonable (transformed space).
         rmse = float(np.sqrt(np.mean((preds[:, 0] - y_oof) ** 2)))
         y_span = float(np.ptp(y))
         assert rmse < y_span, f"OOF RMSE {rmse:.3f} exceeds target span {y_span:.3f}: the refit likely scored in the wrong (raw) feature space."

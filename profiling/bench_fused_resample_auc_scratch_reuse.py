@@ -1,13 +1,10 @@
 """A/B bench for ``_fused_resample_auc``'s per-call scratch-array allocation (2026-07-31).
 
-The bootstrap AUC resampler called ``_fused_resample_auc``, which allocated fresh
-``np.zeros(n, dtype=np.int64)`` ``counts``/``ones`` buffers on EVERY resample. At n=2M and
-~1000 resamples that's ~1000 mallocs of two 16MB int64 arrays -- surfaced as the #1 mlframe
-hotspot by tottime in a reporting/charts cProfile (7.884s / 1001 calls,
-``profile_one_combo.py --combo c0016_cbe1b080 --rows 2000000 --save-charts``).
+The bootstrap AUC resampler called ``_fused_resample_auc``, which allocated fresh ``np.zeros(n, dtype=np.int64)`` ``counts``/``ones`` buffers on EVERY resample.
+At n=2M and ~1000 resamples that's ~1000 mallocs of two 16MB int64 arrays -- surfaced as the #1 mlframe hotspot by tottime in a reporting/charts cProfile
+(7.884s / 1001 calls, ``profile_one_combo.py --combo c0016_cbe1b080 --rows 2000000 --save-charts``).
 
-Confirms bit-identity between the old (fresh-alloc) and new (caller-owned scratch, reset
-in-kernel) kernel and measures the wall-time win at that shape.
+Confirms bit-identity between the old (fresh-alloc) and new (caller-owned scratch, reset in-kernel) kernel and measures the wall-time win at that shape.
 
 Usage:
     python profiling/bench_fused_resample_auc_scratch_reuse.py

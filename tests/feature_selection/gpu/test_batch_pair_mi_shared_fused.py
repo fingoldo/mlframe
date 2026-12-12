@@ -1,35 +1,26 @@
-"""Regression tests for the single-launch, opt-in-dynamic-shared-memory pair-MI kernel
-(``_batch_pair_mi_cuda_shared_fused.py``) and its two accompanying fixes.
+"""Regression tests for the single-launch, opt-in-dynamic-shared-memory pair-MI kernel (``_batch_pair_mi_cuda_shared_fused.py``) and its two accompanying fixes.
 
-Root cause (2026-07-16, wellbore-100k cProfile on a quiet/uncontended machine): the production shape
-(n_classes_y=20, max_joint up to 441-528) exceeds ``batch_pair_mi_cuda``'s STATIC shared-memory kernel
-caps (``MAX_JOINT_BINS_CUDA=256`` / ``MAX_Y_BINS_CUDA=16``, sized for the 48KB-per-block budget every
-CUDA device guarantees WITHOUT opt-in), forcing every call onto ``batch_pair_mi_cuda_row_chunked``.
-That kernel's own histogram computation is already efficient, but its outer row/pair-chunking loop
-fragments into many small launches under VRAM pressure (151+ launches measured at 200MB free for an
-85k-pair production call, vs a theoretical 3 at 3GB free) -- 78-92s of a ~500-585s fit wall in the
-profile. Since ``factors_data`` at this scale (~206MB) trivially fits VRAM whole, chunking is
-unnecessary; the real blocker was only the STATIC shared-memory cap.
+Root cause (2026-07-16, wellbore-100k cProfile on a quiet/uncontended machine): the production shape (n_classes_y=20, max_joint up to 441-528) exceeds
+``batch_pair_mi_cuda``'s STATIC shared-memory kernel caps (``MAX_JOINT_BINS_CUDA=256`` / ``MAX_Y_BINS_CUDA=16``, sized for the 48KB-per-block budget every CUDA
+device guarantees WITHOUT opt-in), forcing every call onto ``batch_pair_mi_cuda_row_chunked``. That kernel's own histogram computation is already efficient, but
+its outer row/pair-chunking loop fragments into many small launches under VRAM pressure (151+ launches measured at 200MB free for an 85k-pair production call,
+vs a theoretical 3 at 3GB free) -- 78-92s of a ~500-585s fit wall in the profile. Since ``factors_data`` at this scale (~206MB) trivially fits VRAM whole,
+chunking is unnecessary; the real blocker was only the STATIC shared-memory cap.
 
-``batch_pair_mi_cuda_shared_fused`` removes it via a CuPy ``RawKernel`` (``cp.RawKernel`` -- not
-``numba.cuda.jit``, which offers no supported way to opt into >48KB dynamic shared memory in this numba
-version) using ``extern __shared__`` DYNAMIC shared memory sized at RUNTIME, with
+``batch_pair_mi_cuda_shared_fused`` removes it via a CuPy ``RawKernel`` (``cp.RawKernel`` -- not ``numba.cuda.jit``, which offers no supported way to opt into
+>48KB dynamic shared memory in this numba version) using ``extern __shared__`` DYNAMIC shared memory sized at RUNTIME, with
 ``max_dynamic_shared_size_bytes`` opting into the device's EXTENDED per-block budget (verified live:
-48KB static vs 99KB opt-in on this host's RTX 500 Ada, cc 8.9). One launch, one block per pair, no
-row/pair chunking, no global accumulator.
+48KB static vs 99KB opt-in on this host's RTX 500 Ada, cc 8.9). One launch, one block per pair, no row/pair chunking, no global accumulator.
 
 Two bugs were found and fixed en route (both regression-tested here):
 
-1. An early version of the fused kernel reduced the joint histogram to the final MI scalar on a SINGLE
-   thread per block (``if (tid==0) { for(...) for(...) mi += ...log(...) }``), leaving the block's other
-   127 threads idle during that phase -- measured ~6x slower end-to-end than the accumulate-only phase
-   alone would suggest (isolated A/B: 3.3s vs 0.45s at n_pairs=20000, same total FLOPs). Fixed by
-   parallelizing the reduction across the block via a shared ``atomicAdd`` accumulator (every thread
-   strides over a disjoint subset of joint cells).
-2. ``batch_pair_mi_cupy`` (the pre-existing plain-CuPy backend, untouched by the fused-kernel work but
-   discovered via this suite's regression coverage) never got the ``resident_operand`` upload-dedup fix
-   that ``batch_pair_mi_cuda`` received on 2026-07-12 -- it re-uploaded ``factors_data`` via a raw
-   ``cp.asarray`` on every call. Fixed by routing it through the same content-hash-keyed cache.
+1. An early version of the fused kernel reduced the joint histogram to the final MI scalar on a SINGLE thread per block (``if (tid==0) { for(...) for(...) mi +=
+   ...log(...) }``), leaving the block's other 127 threads idle during that phase -- measured ~6x slower end-to-end than the accumulate-only phase alone would
+   suggest (isolated A/B: 3.3s vs 0.45s at n_pairs=20000, same total FLOPs). Fixed by parallelizing the reduction across the block via a shared ``atomicAdd``
+   accumulator (every thread strides over a disjoint subset of joint cells).
+2. ``batch_pair_mi_cupy`` (the pre-existing plain-CuPy backend, untouched by the fused-kernel work but discovered via this suite's regression coverage) never
+   got the ``resident_operand`` upload-dedup fix that ``batch_pair_mi_cuda`` received on 2026-07-12 -- it re-uploaded ``factors_data`` via a raw ``cp.asarray`` on
+   every call. Fixed by routing it through the same content-hash-keyed cache.
 """
 
 from __future__ import annotations
@@ -113,8 +104,7 @@ class TestBitIdentity:
 
 
 class TestBudgetGate:
-    """``shared_fused_kernel_fits_budget`` must reject shapes that would overflow even the opt-in budget,
-    never silently truncate or launch an oversized allocation."""
+    """``shared_fused_kernel_fits_budget`` must reject shapes that would overflow even the opt-in budget, never silently truncate or launch an oversized allocation."""
 
     def test_tiny_shape_fits(self):
         """A tiny (max_joint, n_classes_y) shape fits the opt-in shared-memory budget."""
@@ -133,9 +123,8 @@ class TestBudgetGate:
 
 
 class TestDispatcherIntegration:
-    """dispatch_batch_pair_mi must route to the shared-fused backend when the static-shared kernel's
-    shape guard trips but the shape fits the opt-in budget -- the exact fallback chain this kernel exists
-    to shortcut (static kernel -> shared-fused -> row-chunked -> CPU)."""
+    """dispatch_batch_pair_mi must route to the shared-fused backend when the static-shared kernel's shape guard trips but the shape fits the opt-in budget -- the
+    exact fallback chain this kernel exists to shortcut (static kernel -> shared-fused -> row-chunked -> CPU)."""
 
     def test_forced_cuda_routes_to_feature_major_for_byte_codes(self, monkeypatch):
         """Codes that fit a byte take the feature-major kernel first, whatever the target cardinality."""
@@ -177,16 +166,13 @@ class TestDispatcherIntegration:
 class TestParallelReductionRegression:
     """Regression sensor for the single-thread-serial-reduction bug.
 
-    An early version of this kernel computed the whole (max_joint, n_classes_y) MI reduction on ONE thread
-    per block (``if tid==0``), measured ~6x slower than the parallelized atomicAdd-per-thread version at
-    equal total work. The sensor used to be ``elapsed < 2.0`` at one shape, anchored in its own comment to
-    "the reference host" -- false-red on a slower or shared GPU (this repo runs concurrent worktree
-    sessions against one device) and false-green on a faster one, where even the serial form fits inside
-    the ceiling.
+    An early version of this kernel computed the whole (max_joint, n_classes_y) MI reduction on ONE thread per block (``if tid==0``), measured ~6x slower than the
+    parallelized atomicAdd-per-thread version at equal total work. The sensor used to be ``elapsed < 2.0`` at one shape, anchored in its own comment to "the
+    reference host" -- false-red on a slower or shared GPU (this repo runs concurrent worktree sessions against one device) and false-green on a faster one, where
+    even the serial form fits inside the ceiling.
 
-    What actually separates the two forms is how cost grows with the number of joint CELLS: the serial
-    version walks all of them on one thread, the parallel version spreads them across the block. So this
-    holds the histogram phase fixed (same n_samples, same pair count) and grows only the cell grid.
+    What actually separates the two forms is how cost grows with the number of joint CELLS: the serial version walks all of them on one thread, the parallel version
+    spreads them across the block. So this holds the histogram phase fixed (same n_samples, same pair count) and grows only the cell grid.
     """
 
     def test_reduction_cost_grows_sub_linearly_in_the_cell_count(self):
@@ -208,15 +194,13 @@ class TestParallelReductionRegression:
                 best = min(best, time.perf_counter() - t0)
             return best
 
-        # nbins in [4, 5] gives ~16-25 joint cells per pair; [15, 22] gives ~225-484, i.e. roughly 16x the
-        # reduction work for identical histogram work.
+        # nbins in [4, 5] gives ~16-25 joint cells per pair; [15, 22] gives ~225-484, i.e. roughly 16x the reduction work for identical histogram work.
         small = _timed((4, 5))
         large = _timed((15, 22))
         ratio = large / max(small, 1e-9)
 
-        # A serial reduction pays the full ~16x on one thread. A parallel one spreads it across 128
-        # threads, so the growth is dominated by the unchanged histogram phase. 8.0 sits well between the
-        # two without being tuned to any particular device.
+        # A serial reduction pays the full ~16x on one thread. A parallel one spreads it across 128 threads, so the growth is dominated by the unchanged histogram phase.
+        # 8.0 sits well between the two without being tuned to any particular device.
         assert (
             ratio < 8.0
         ), f"the kernel slowed {ratio:.2f}x for ~16x more joint cells ({small * 1000:.1f}ms -> {large * 1000:.1f}ms); the reduction looks serial again"
@@ -256,10 +240,9 @@ class TestParallelReductionRegression:
 
 
 class TestCupyResidentUploadRegression:
-    """Regression sensor for the missed resident_operand fix on batch_pair_mi_cupy: two calls with the
-    SAME (factors_data, classes_y, freqs_y) content but DIFFERENT pair chunks (mirrors two pair-
-    subchunks of one greedy round) must upload factors_data via cp.asarray only ONCE. Fails pre-fix
-    (n=2) and passes post-fix (n=1) -- verified empirically before shipping."""
+    """Regression sensor for the missed resident_operand fix on batch_pair_mi_cupy: two calls with the SAME (factors_data, classes_y, freqs_y) content but DIFFERENT
+    pair chunks (mirrors two pair-subchunks of one greedy round) must upload factors_data via cp.asarray only ONCE. Fails pre-fix (n=2) and passes post-fix (n=1) --
+    verified empirically before shipping."""
 
     def test_batch_pair_mi_cupy_uploads_factors_data_once_across_calls(self):
         """Two batch_pair_mi_cupy calls sharing identical factors_data content upload it via cp.asarray only once."""

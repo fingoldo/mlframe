@@ -1,9 +1,8 @@
 """Categorical columns reach the model, and composite columns replayed at predict survive input validation.
 
-The default-on row-wise extension steps run the numeric-only sklearn bridge, whose filter used to DROP every non-numeric
-column, so a default suite trained CatBoost without its categorical features (they stayed listed in ``cat_features``). And
-the predict-time input validator allowed only raw input columns, so a composite column replayed from metadata (categorical
-concat, target encoding) was stripped as "extra" before reaching the model that was trained on it.
+The default-on row-wise extension steps run the numeric-only sklearn bridge, whose filter used to DROP every non-numeric column, so a default suite trained
+CatBoost without its categorical features (they stayed listed in ``cat_features``). And the predict-time input validator allowed only raw input columns, so a
+composite column replayed from metadata (categorical concat, target encoding) was stripped as "extra" before reaching the model that was trained on it.
 """
 
 from __future__ import annotations

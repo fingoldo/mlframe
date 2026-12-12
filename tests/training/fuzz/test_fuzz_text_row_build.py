@@ -6,22 +6,19 @@ Pre-fix the text-column build did
         idxs = rng.integers(0, len(text_vocab), size=3)
         rows.append(" ".join(text_vocab[j] for j in idxs))
 
-which iter536 OOMed on at n=200k under concurrent profiler memory pressure --
-the per-row Python int idx-list + generator-expression `" ".join(text_vocab[j]
-for j in idxs)` allocates and immediately discards ~n small Python objects.
+which iter536 OOMed on at n=200k under concurrent profiler memory pressure -- the per-row Python int idx-list + generator-expression `" ".join(text_vocab[j] for
+j in idxs)` allocates and immediately discards ~n small Python objects.
 The replacement vectorises:
     vocab_arr = np.asarray(text_vocab)
     idxs_arr = rng.integers(0, len(text_vocab), size=(n, 3))
     words = vocab_arr[idxs_arr]
     rows = list(map(" ".join, words))
 
-which is bit-identical (same vocab order + same rng draw sequence -> same
-token positions) and ~6.5x faster at n=200k while avoiding the per-row
-intermediate list.
+which is bit-identical (same vocab order + same rng draw sequence -> same token positions) and ~6.5x faster at n=200k while avoiding the per-row intermediate
+list.
 
 This test pins:
-  (1) vectorised path produces the exact same row sequence as the old path
-      (rng state preserved via reset between the two builds).
+  (1) vectorised path produces the exact same row sequence as the old path (rng state preserved via reset between the two builds).
   (2) frame builds successfully at n=50k with a text column.
 """
 
@@ -30,10 +27,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-# Imported, not redeclared. This file used to carry its own 24-word copy of the vocab AND its own copy of the
-# vectorised row builder, so `_new_rows(...) == _old_rows(...)` compared two local copies with each other and
-# stayed green through any change to the real builder -- a reordered word, an added one, or a draw shape of
-# 4 tokens instead of 3.
+# Imported, not redeclared. This file used to carry its own 24-word copy of the vocab AND its own copy of the vectorised row builder, so `_new_rows(...) ==
+# _old_rows(...)` compared two local copies with each other and stayed green through any change to the real builder -- a reordered word, an added one, or a draw
+# shape of 4 tokens instead of 3.
 from tests.training._fuzz_combo.frame_builder import TEXT_VOCAB as _TEXT_VOCAB, build_text_rows
 
 
@@ -63,18 +59,15 @@ def test_vectorised_text_rows_match_old_per_row_build(n, seed):
 
 
 def test_build_frame_for_combo_with_text_col_does_not_oom_at_50k():
-    """End-to-end smoke: the fuzz harness's frame builder returns a text col
-    with the expected shape at n=50k. iter536 OOMed at n=200k; 50k is enough
-    to catch the regression without making the test slow."""
+    """End-to-end smoke: the fuzz harness's frame builder returns a text col with the expected shape at n=50k. iter536 OOMed at n=200k; 50k is enough to catch the
+    regression without making the test slow."""
     from tests.training._fuzz_combo import build_frame_for_combo, enumerate_combos
 
     combos = enumerate_combos(target=150, master_seed=20260422)
-    # Pick a combo where the builder actually emits a text column. The builder gates emission on the
-    # full ``want_text`` condition (_fuzz_combo.build_frame_for_combo): text_col_count>0 AND cb in
-    # models AND auto_detect_cats. The auto_detect_cats clause is required because a text column is
-    # only routable when auto-detection classifies it as a text_feature (CB consumes it, non-CB
-    # models exclude it); with auto_detect_cats=False the raw object column would reach a non-CB
-    # numeric pipeline and crash, so emission is suppressed. Match that gate here.
+    # Pick a combo where the builder actually emits a text column. The builder gates emission on the full ``want_text`` condition (_fuzz_combo.build_frame_for_combo):
+    # text_col_count>0 AND cb in models AND auto_detect_cats. The auto_detect_cats clause is required because a text column is only routable when auto-detection
+    # classifies it as a text_feature (CB consumes it, non-CB models exclude it); with auto_detect_cats=False the raw object column would reach a non-CB numeric
+    # pipeline and crash, so emission is suppressed. Match that gate here.
     text_combo = next((c for c in combos if c.text_col_count > 0 and "cb" in c.models and c.auto_detect_cats), None)
     assert text_combo is not None, "no combo with text_col_count>0 + cb + auto_detect_cats in the 150-combo pool"
 

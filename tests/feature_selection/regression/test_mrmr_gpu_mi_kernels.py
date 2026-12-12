@@ -6,11 +6,10 @@ import pytest
 
 
 def test_regression_compute_pairs_mis_canonicalizes_pair_key_order(monkeypatch):
-    """Pre-fix: compute_pairs_mis([(b, a)], ...) cached the pair under the RAW (unsorted) key (b, a); calling
-    it again with the same logical pair given as (a, b) would then miss the cache and recompute, creating a
-    second divergent dict entry for one physical pair. Post-fix: the key is canonicalized to sorted order,
-    so both call orders resolve to the identical dict entry. mi_direct itself is monkeypatched to a trivial
-    stub so this test isolates the key-canonicalization logic from the real MI kernel.
+    """Pre-fix: compute_pairs_mis([(b, a)], ...) cached the pair under the RAW (unsorted) key (b, a); calling it again with the same logical pair given as (a, b) would
+    then miss the cache and recompute, creating a second divergent dict entry for one physical pair. Post-fix: the key is canonicalized to sorted order, so both
+    call orders resolve to the identical dict entry. mi_direct itself is monkeypatched to a trivial stub so this test isolates the key-canonicalization logic from
+    the real MI kernel.
     """
     import mlframe.feature_selection.filters.feature_engineering as fe_mod
 
@@ -34,8 +33,7 @@ def test_regression_compute_pairs_mis_canonicalizes_pair_key_order(monkeypatch):
     pair_keys_a = [k for k in cached_MIs_a if len(k) == 2]
     assert pair_keys_a == [(0, 1)], f"expected the pair key stored in sorted order, got {pair_keys_a!r}"
 
-    # Simulate a second FE step's candidate pool handing the SAME logical pair in the OTHER order --
-    # must resolve to the SAME dict entry, not a second divergent one.
+    # Simulate a second FE step's candidate pool handing the SAME logical pair in the OTHER order -- must resolve to the SAME dict entry, not a second divergent one.
     cached_MIs_b: dict = dict(cached_MIs_a)
     fe_mod.compute_pairs_mis(all_pairs=[(0, 1)], cached_confident_MIs={}, cached_MIs=cached_MIs_b, **kwargs)
     pair_keys_b = [k for k in cached_MIs_b if len(k) == 2]
@@ -43,13 +41,9 @@ def test_regression_compute_pairs_mis_canonicalizes_pair_key_order(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# SCREEN_CONFIRM_A-1 (P1): evaluate_candidate's baseline mi_direct/mi_direct_gpu
-# calls never received a seed derived from random_seed, so the per-candidate
-# relevance permutation-null gate was CPU-seed-insensitive (always base_seed=0)
-# and GPU-nondeterministic (fresh OS entropy every call).
-# SCREEN_CONFIRM_A-3 (P1): _cmi_plugin_njit's dense (K_x,K_y,K_z) histogram cap
-# was 1_000_000 (K_x=K_y=10 alone -> ~800MB per call, rebuilt every permutation
-# draw) -- lowered to 10_000.
+# SCREEN_CONFIRM_A-1 (P1): evaluate_candidate's baseline mi_direct/mi_direct_gpu calls never received a seed derived from random_seed, so the per-candidate
+# relevance permutation-null gate was CPU-seed-insensitive (always base_seed=0) and GPU-nondeterministic (fresh OS entropy every call). SCREEN_CONFIRM_A-3 (P1):
+# _cmi_plugin_njit's dense (K_x,K_y,K_z) histogram cap was 1_000_000 (K_x=K_y=10 alone -> ~800MB per call, rebuilt every permutation draw) -- lowered to 10_000.
 # ---------------------------------------------------------------------------
 
 
@@ -67,17 +61,15 @@ def test_regression_batch_joint_entropy_pairs_rejects_nonpositive_nbins():
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_A-12 (P2): the module-level _DY_DEVICE_CACHE/_DY_DEVICE_CACHE_CUPY OrderedDict LRU
-# caches performed a non-atomic get -> move_to_end -> popitem sequence with no lock, risking the
-# LRU eviction discipline being violated under concurrent multi-thread MRMR.fit() calls.
+# GPU_INFRA_A-12 (P2): the module-level _DY_DEVICE_CACHE/_DY_DEVICE_CACHE_CUPY OrderedDict LRU caches performed a non-atomic get -> move_to_end -> popitem
+# sequence with no lock, risking the LRU eviction discipline being violated under concurrent multi-thread MRMR.fit() calls.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_gpu_resident_materialise_entrypoints_do_not_blanket_clear_handoff():
     # parity-ok: checks membership in the handoff dict; no device-versus-host value comparison exists to repeat on a second seed
-    """Pre-fix: both entry points called clear_resident_codes_handoff() with no argument, which could
-    silently drop another thread's in-flight deferred-fill entry. Post-fix: the blanket call is gone
-    entirely (relies on the bounded-FIFO eviction instead), so a stashed entry from a prior call survives."""
+    """Pre-fix: both entry points called clear_resident_codes_handoff() with no argument, which could silently drop another thread's in-flight deferred-fill entry.
+    Post-fix: the blanket call is gone entirely (relies on the bounded-FIFO eviction instead), so a stashed entry from a prior call survives."""
     pytest.importorskip("cupy")
     import mlframe.feature_selection.filters._gpu_resident_fe as gfe
 
@@ -103,9 +95,8 @@ def test_regression_gpu_resident_materialise_entrypoints_do_not_blanket_clear_ha
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_B-4 (P2): gpu_materialise_discretize_codes_host / gpu_discretize_codes_host's docstrings/comments
-# claimed "nbins<=255 -> int8 cannot overflow", but _BIN_CODES_OUTTYPE maps "int8" to C signed char
-# (range -128..127), so the correct bound is nbins<=128, not 255 -- a code of 150 would silently wrap to -106.
+# GPU_INFRA_B-4 (P2): gpu_materialise_discretize_codes_host / gpu_discretize_codes_host's docstrings/comments claimed "nbins<=255 -> int8 cannot overflow", but
+# _BIN_CODES_OUTTYPE maps "int8" to C signed char (range -128..127), so the correct bound is nbins<=128, not 255 -- a code of 150 would silently wrap to -106.
 # ---------------------------------------------------------------------------
 
 
@@ -132,10 +123,9 @@ def test_regression_gpu_materialise_discretize_rejects_narrow_dtype_for_nbins():
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_B-5 (P2): grand_fused_pair_mi/grand_fused_pair_mi_fused hardcoded base_seed=np.uint64(0) at
-# every permutation-null call site, never threading through a caller-supplied seed -- the same
-# "ignores the estimator's random_state" bug class the 2026-07-20 audit flagged at P1 for the production
-# confirmation path. Currently dead/unreachable prototype code, fixed before any future wiring reuses it.
+# GPU_INFRA_B-5 (P2): grand_fused_pair_mi/grand_fused_pair_mi_fused hardcoded base_seed=np.uint64(0) at every permutation-null call site, never threading through
+# a caller-supplied seed -- the same "ignores the estimator's random_state" bug class the 2026-07-20 audit flagged at P1 for the production confirmation path.
+# Currently dead/unreachable prototype code, fixed before any future wiring reuses it.
 # ---------------------------------------------------------------------------
 
 
@@ -171,10 +161,9 @@ def test_regression_fe_gpu_strict_auto_fit_shape_is_thread_local():
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_C-2 (P1): install_cuda_teardown_guard's idempotency check was a bare unlocked
-# `if _installed: return` -- two threads racing through it before either set _installed=True could let the
-# second thread capture the FIRST thread's own hook wrapper as "the previous hook", risking infinite
-# self-recursion later. Fixed via a threading.Lock guarding the whole check-then-install sequence.
+# GPU_INFRA_C-2 (P1): install_cuda_teardown_guard's idempotency check was a bare unlocked `if _installed: return` -- two threads racing through it before either
+# set _installed=True could let the second thread capture the FIRST thread's own hook wrapper as "the previous hook", risking infinite self-recursion later. Fixed
+# via a threading.Lock guarding the whole check-then-install sequence.
 # ---------------------------------------------------------------------------
 
 
@@ -245,9 +234,8 @@ def test_regression_fe_additive_fusion_gpu_ols_margin_uses_full_n_rows(monkeypat
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_D-5 (P1): _gpu_pairs.py's per-pair joint-MI reduction was a pure-Python triple-nested loop
-# (O(total joint cells) at native Python speed), defeating the point of the batched CUDA histogram launch
-# at realistic cell counts. Vectorized with numpy, same formula.
+# GPU_INFRA_D-5 (P1): _gpu_pairs.py's per-pair joint-MI reduction was a pure-Python triple-nested loop (O(total joint cells) at native Python speed), defeating
+# the point of the batched CUDA histogram launch at realistic cell counts. Vectorized with numpy, same formula.
 # ---------------------------------------------------------------------------
 
 
@@ -255,8 +243,7 @@ def test_regression_gpu_pairs_joint_mi_reduction_matches_reference_loop():
     """The vectorized per-pair MI reduction must produce IDENTICAL results to the original triple-nested
     Python loop formula, for a hand-built joint-count table with zero cells in various positions.
 
-    Calls production. The earlier form re-typed the vectorised reduction inline and never imported
-    `_gpu_pairs`, so a regression in the shipped code left it green.
+    Calls production. The earlier form re-typed the vectorised reduction inline and never imported `_gpu_pairs`, so a regression in the shipped code left it green.
     """
     import numpy as _np
 
@@ -308,8 +295,7 @@ def test_regression_gpu_pairs_joint_mi_reduction_matches_reference_loop():
 def test_regression_gpu_pairs_joint_mi_zeroes_a_pair_with_no_valid_cell():
     """The `if not np.any(valid): continue` branch: an all-zero pair leaves its slot untouched.
 
-    Uncovered before, and it is the branch that decides whether an empty pair reads as MI 0.0 or as
-    whatever the caller's buffer happened to hold.
+    Uncovered before, and it is the branch that decides whether an empty pair reads as MI 0.0 or as whatever the caller's buffer happened to hold.
     """
     import numpy as _np
 
@@ -344,9 +330,8 @@ def test_regression_complementary_pairs_stability_raises_on_total_failure():
 
 
 def test_regression_scan_integer_lattice_pairs_uses_one_shared_rng(monkeypatch):
-    """Pre-fix: np.random.default_rng(rng_seed) was constructed fresh per candidate, so every candidate was
-    tested against identical shuffles. Post-fix: one Generator is built per scan and threaded into every
-    permutation-null call. Observed at the null-band call boundary across several candidates."""
+    """Pre-fix: np.random.default_rng(rng_seed) was constructed fresh per candidate, so every candidate was tested against identical shuffles. Post-fix: one Generator
+    is built per scan and threaded into every permutation-null call. Observed at the null-band call boundary across several candidates."""
     from mlframe.feature_selection.filters import _integer_lattice_fe_proto as proto
 
     rng_objects: list = []
@@ -372,9 +357,8 @@ def test_regression_scan_integer_lattice_pairs_uses_one_shared_rng(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# ORTH_BASIS_B-3 (P2): _fourier_detect_gpu_resident.py's _SPLIT_MASK_CACHE/_SUBSAMPLE_IDX_CACHE performed
-# an unlocked read-then-write (get() then [key]=), the same hand-rolled unlocked module-level cache pattern
-# that reproduced a real crash elsewhere in this codebase under concurrent access.
+# ORTH_BASIS_B-3 (P2): _fourier_detect_gpu_resident.py's _SPLIT_MASK_CACHE/_SUBSAMPLE_IDX_CACHE performed an unlocked read-then-write (get() then [key]=), the
+# same hand-rolled unlocked module-level cache pattern that reproduced a real crash elsewhere in this codebase under concurrent access.
 # ---------------------------------------------------------------------------
 
 
@@ -432,9 +416,8 @@ def test_regression_bincount_minlength_prevents_class_undercounting():
 
 
 # ---------------------------------------------------------------------------
-# FE_ORCH_BUDGET-1 (P1): raws_linearly_explain_y's regression skip-gate scored IN-SAMPLE R^2, which
-# crosses the default 0.92 threshold purely from overfitting once p numeric raw columns approaches n --
-# a false "nothing left to find" verdict that silently disables the discrete-structural operators.
+# FE_ORCH_BUDGET-1 (P1): raws_linearly_explain_y's regression skip-gate scored IN-SAMPLE R^2, which crosses the default 0.92 threshold purely from overfitting
+# once p numeric raw columns approaches n -- a false "nothing left to find" verdict that silently disables the discrete-structural operators.
 # ---------------------------------------------------------------------------
 
 
@@ -460,8 +443,7 @@ def test_regression_gpu_binary_greater_less_equal_match_cpu_int_dtype():
 
 
 def test_regression_fit_constant_memmap_cache_is_bounded():
-    """Post-fix: caching more than the LRU cap of distinct-content arrays evicts the oldest and unlinks
-    its backing file instead of leaking it forever."""
+    """Post-fix: caching more than the LRU cap of distinct-content arrays evicts the oldest and unlinks its backing file instead of leaking it forever."""
     import gc
     import glob
     import os
@@ -492,16 +474,14 @@ def test_regression_fit_constant_memmap_cache_is_bounded():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_A-12 (P1): _fit_constant_key hashed only a bounded sample (first/last 64KB + coarse stride),
-# so two different-content arrays agreeing at the sampled points could collide and alias to the wrong
-# cached memmap.
+# USABILITY_A-12 (P1): _fit_constant_key hashed only a bounded sample (first/last 64KB + coarse stride), so two different-content arrays agreeing at the sampled
+# points could collide and alias to the wrong cached memmap.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_fit_constant_key_hashes_full_buffer_not_sample():
-    """Post-fix: two arrays differing ONLY in the middle (outside the old sampled-stride pattern) must
-    get different keys -- pre-fix, a carefully-crafted middle-only diff at non-sampled offsets could
-    collide."""
+    """Post-fix: two arrays differing ONLY in the middle (outside the old sampled-stride pattern) must get different keys -- pre-fix, a carefully-crafted middle-only
+    diff at non-sampled offsets could collide."""
     from mlframe.feature_selection.filters._joblib_safe import _fit_constant_key
 
     n = 200_000
@@ -512,9 +492,8 @@ def test_regression_fit_constant_key_hashes_full_buffer_not_sample():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_A-5 (P2): threading.stack_size() is process-global; concurrent run_in_big_stack_thread()
-# callers racing on save/set/restore could have the loser's finally restore a stale value.
-# USABILITY_A-6 (P2, coverage_gap): zero direct unit tests exercised run_in_big_stack_thread by name.
+# USABILITY_A-5 (P2): threading.stack_size() is process-global; concurrent run_in_big_stack_thread() callers racing on save/set/restore could have the loser's
+# finally restore a stale value. USABILITY_A-6 (P2, coverage_gap): zero direct unit tests exercised run_in_big_stack_thread by name.
 # ---------------------------------------------------------------------------
 
 
@@ -591,9 +570,8 @@ def test_regression_residency_audit_nested_same_thread_still_works():
 
 
 def test_regression_ksg_mi_1d_accepts_random_state():
-    """Post-fix: _ksg_mi_1d threads its random_state through to the estimator instead of a hardcoded 42.
-    Observed on the output: the caller's seed changes the estimate, a repeated seed reproduces it, and the
-    omitted-argument call equals the historical default of 42."""
+    """Post-fix: _ksg_mi_1d threads its random_state through to the estimator instead of a hardcoded 42. Observed on the output: the caller's seed changes the
+    estimate, a repeated seed reproduces it, and the omitted-argument call equals the historical default of 42."""
     from mlframe.feature_selection.filters.hermite_fe._hermite_prewarp import _ksg_mi_1d
 
     rng = np.random.default_rng(0)
@@ -623,8 +601,7 @@ def test_regression_gpu_resident_basis_mi_docstring_not_self_contradicting():
     from mlframe.feature_selection.filters._gpu_resident_fe import fe_gpu_resident_basis_mi_enabled
 
     doc = fe_gpu_resident_basis_mi_enabled.__doc__ or ""
-    # Pre-fix: the opening summary line unqualifiedly asserted "DEFAULT OFF" while a later paragraph
-    # asserted "DEFAULT ON when CUDA is present" for the SAME flag. Post-fix, any "DEFAULT OFF" mention
-    # must be qualified (e.g. "DEFAULT OFF otherwise"), not a bare unqualified claim.
+    # Pre-fix: the opening summary line unqualifiedly asserted "DEFAULT OFF" while a later paragraph asserted "DEFAULT ON when CUDA is present" for the SAME flag.
+    # Post-fix, any "DEFAULT OFF" mention must be qualified (e.g. "DEFAULT OFF otherwise"), not a bare unqualified claim.
     assert "(Piece 3). DEFAULT OFF." not in doc
     assert "DEFAULT ON when CUDA is present" in doc

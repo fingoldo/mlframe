@@ -23,10 +23,9 @@ import pytest
 def test_member_quality_gate_routes_to_oof_not_val():
     """Outlier-member gate must pick OOF as the source split before val/test/train.
 
-    Construct three members. Their val_preds are bland (median-like, no outliers) but their oof_preds carry an
-    obvious outlier on member 2. If the gate were still routing to val_preds the outlier wouldn't be detected;
-    routing to oof_preds catches it. We monkeypatch ``compute_member_quality_gate`` to record the source array
-    it sees and assert the call came from the OOF slice.
+    Construct three members. Their val_preds are bland (median-like, no outliers) but their oof_preds carry an obvious outlier on member 2. If the gate were still
+    routing to val_preds the outlier wouldn't be detected; routing to oof_preds catches it. We monkeypatch ``compute_member_quality_gate`` to record the source
+    array it sees and assert the call came from the OOF slice.
     """
     from mlframe.models.ensembling import score_ensemble
 
@@ -76,9 +75,8 @@ def test_member_quality_gate_routes_to_oof_not_val():
     )
 
     recorded = {}
-    # ``apply_quality_gate_kn`` resolves ``compute_member_quality_gate`` lazily
-    # from its canonical module ``quality_gate`` at call time, so patching the
-    # real import site here is picked up by the production code path.
+    # ``apply_quality_gate_kn`` resolves ``compute_member_quality_gate`` lazily from its canonical module ``quality_gate`` at call time, so patching the real import
+    # site here is picked up by the production code path.
     import mlframe.models.ensembling.quality_gate as ens_gate_mod
 
     real_gate = ens_gate_mod.compute_member_quality_gate
@@ -91,14 +89,10 @@ def test_member_quality_gate_routes_to_oof_not_val():
 
     ens_gate_mod.compute_member_quality_gate = _spy_gate
     try:
-        # max_ensembling_level=1 keeps the call cheap; only the gate path matters here.
-        # train_target supplied so the regression path doesn't crash on missing y.
-        # k2_catastrophic_mae_ratio=inf DISABLES the K>2 catastrophic-dropout
-        # pre-filter (which would otherwise drop member_c on OOF outlier-MAE
-        # BEFORE the quality gate ever runs, leaving K=2 and skipping the gate
-        # entirely on the ``len(_gate_preds_for_check) > 2`` guard at L580).
-        # The catastrophic-drop path already routes to OOF correctly; this
-        # test specifically validates the OOF routing of the FINER gate.
+        # max_ensembling_level=1 keeps the call cheap; only the gate path matters here. train_target supplied so the regression path doesn't crash on missing y.
+        # k2_catastrophic_mae_ratio=inf DISABLES the K>2 catastrophic-dropout pre-filter (which would otherwise drop member_c on OOF outlier-MAE BEFORE the quality gate
+        # ever runs, leaving K=2 and skipping the gate entirely on the ``len(_gate_preds_for_check) > 2`` guard at L580). The catastrophic-drop path already routes to OOF
+        # correctly; this test specifically validates the OOF routing of the FINER gate.
         score_ensemble(
             models_and_predictions=[member_a, member_b, member_c],
             ensemble_name="test",

@@ -1,11 +1,9 @@
 """Unit + contract + biz_value tests for ``CompositeMultiOutputEstimator``.
 
 Covers:
-- contract: predict shape ``(n, K)``, per-column clone independence, NaN-safety,
-  spec resolution (shared dict / list / base_columns_map), not-fitted guard.
-- biz_value: on a 3-output target where each column has its OWN dominant affine
-  base, the per-column composite beats a single plain regressor per column on
-  mean RMSE.
+- contract: predict shape ``(n, K)``, per-column clone independence, NaN-safety, spec resolution (shared dict / list / base_columns_map), not-fitted guard.
+- biz_value: on a 3-output target where each column has its OWN dominant affine base, the per-column composite beats a single plain regressor per column on mean
+  RMSE.
 """
 
 from __future__ import annotations
@@ -28,10 +26,8 @@ from mlframe.training.composite.transforms import UnknownTransformError
 
 
 def _make_multi_base_data(n=1500, k_outputs=3, seed=0):
-    """Each output column k = alpha_k * base_k + small nonlinear residual(noise
-    features). The base columns are distinct features in X; a per-column
-    composite that subtracts the right affine base leaves the inner an easy
-    residual, while a plain regressor must rediscover each affine term."""
+    """Each output column k = alpha_k * base_k + small nonlinear residual(noise features). The base columns are distinct features in X; a per-column composite that
+    subtracts the right affine base leaves the inner an easy residual, while a plain regressor must rediscover each affine term."""
     rng = np.random.default_rng(seed)
     n_noise = 4
     bases = rng.normal(size=(n, k_outputs))
@@ -44,8 +40,7 @@ def _make_multi_base_data(n=1500, k_outputs=3, seed=0):
     for j in range(n_noise):
         cols[f"noise_{j}"] = noise[:, j]
     X = pd.DataFrame(cols)
-    # residual is a mild nonlinear function of the noise features (signal the
-    # inner can learn), much smaller than the affine base term.
+    # residual is a mild nonlinear function of the noise features (signal the inner can learn), much smaller than the affine base term.
     resid = 0.3 * (noise[:, 0] ** 2 - 1.0) + 0.2 * np.sin(noise[:, 1] * 2.0)
     Y = np.empty((n, k_outputs))
     for j in range(k_outputs):
@@ -83,8 +78,7 @@ def test_predict_shape_is_n_by_k():
 
 
 def test_per_column_clone_independence():
-    """Each column must get its OWN cloned inner + own fitted wrapper -- the
-    fitted estimators_ must be distinct objects with distinct base columns."""
+    """Each column must get its OWN cloned inner + own fitted wrapper -- the fitted estimators_ must be distinct objects with distinct base columns."""
     X, Y = _make_multi_base_data(n=400, k_outputs=3)
     est = CompositeMultiOutputEstimator(
         base_estimator=DecisionTreeRegressor(max_depth=4, random_state=0),
@@ -115,9 +109,8 @@ def test_one_d_y_becomes_single_column():
 
 
 def test_nan_safe_failed_column_falls_back_to_constant():
-    """A fully-NaN output column must not crash the vector fit -- it is recorded
-    as a failed column and predicted as the finite-y median (here NaN since the
-    column is all-NaN)."""
+    """A fully-NaN output column must not crash the vector fit -- it is recorded as a failed column and predicted as the finite-y median (here NaN since the column is
+    all-NaN)."""
     X, Y = _make_multi_base_data(n=300, k_outputs=3)
     Y = Y.copy()
     Y[:, 1] = np.nan  # column 1 fully NaN -> must fall back, not crash.
@@ -139,8 +132,7 @@ def test_nan_safe_failed_column_falls_back_to_constant():
 
 
 def test_partial_nan_column_uses_finite_median_fallback():
-    """A column with SOME finite rows but that fails the inner fit falls back to
-    the finite median, not NaN. Force a failure via an unknown transform."""
+    """A column with SOME finite rows but that fails the inner fit falls back to the finite median, not NaN. Force a failure via an unknown transform."""
     X, Y = _make_multi_base_data(n=300, k_outputs=2)
     est = CompositeMultiOutputEstimator(
         base_estimator=LinearRegression(),
@@ -243,14 +235,11 @@ def test_sklearn_clone_is_unfitted_and_independent():
 
 
 def test_biz_val_multi_output_beats_plain_per_column_regressor():
-    """Each of 3 outputs has its own dominant affine base. Subtracting the right
-    affine base per column (composite) leaves an easy residual; a plain shallow
-    tree per column must rediscover each affine slope. The composite must beat
-    the plain stack on MEAN RMSE by a clear margin.
+    """Each of 3 outputs has its own dominant affine base. Subtracting the right affine base per column (composite) leaves an easy residual; a plain shallow tree per
+    column must rediscover each affine slope. The composite must beat the plain stack on MEAN RMSE by a clear margin.
 
     Measured (seed 0, n=1500): composite mean RMSE ~0.12 vs plain ~0.55
-    (>4x better). Floor at 1.5x to absorb seed noise while catching a real
-    regression (composite no longer subtracting the base).
+    (>4x better). Floor at 1.5x to absorb seed noise while catching a real regression (composite no longer subtracting the base).
     """
     X, Y = _make_multi_base_data(n=1500, k_outputs=3, seed=0)
     n_train = 1000

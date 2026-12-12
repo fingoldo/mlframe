@@ -1,8 +1,6 @@
 """Wave-34 sensor: tz-naive vs tz-aware datetime mixing fixes.
 
-Wave 34 audit (2026-05-20) found 1 P1 + 1 P2 (both in
-target_temporal_audit.py) + 1 Low (cleaning.py pandas 2.x raise risk).
-All 3 closed.
+Wave 34 audit (2026-05-20) found 1 P1 + 1 P2 (both in target_temporal_audit.py) + 1 Low (cleaning.py pandas 2.x raise risk). All 3 closed.
 
 #1 P1 target_temporal_audit.py:335 recommended_filter_mask
    ``ts = pd.Series(coerce_timestamps_for_audit(timestamps))`` produced
@@ -36,8 +34,7 @@ import pandas as pd
 
 
 def test_coerce_timestamps_for_audit_returns_datetime64ns_on_tz_aware(caplog):
-    """Documented contract: returns datetime64[ns]. Pre-fix tz-aware
-    input returned an OBJECT dtype array."""
+    """Documented contract: returns datetime64[ns]. Pre-fix tz-aware input returned an OBJECT dtype array."""
     from mlframe.training.targets.target_temporal_audit import coerce_timestamps_for_audit
 
     ts_aware = pd.Series(pd.date_range("2024-01-01", periods=5, tz="UTC"))
@@ -62,9 +59,8 @@ def test_coerce_timestamps_for_audit_passthrough_tz_naive():
 
 
 def test_recommended_filter_mask_handles_tz_aware_segments():
-    """A result whose bins carry tz-AWARE ``bin_start`` Timestamps must produce
-    a mask without raising ``TypeError: Cannot compare tz-naive and tz-aware``
-    against the tz-naive timestamps coerced from the input."""
+    """A result whose bins carry tz-AWARE ``bin_start`` Timestamps must produce a mask without raising ``TypeError: Cannot compare tz-naive and tz-aware`` against the
+    tz-naive timestamps coerced from the input."""
     from mlframe.training.targets.target_temporal_audit import (
         TemporalAuditResult,
         TimeBin,
@@ -113,8 +109,7 @@ def test_cleaning_datetime_probe_strips_tz_before_astype():
 
 
 def test_audit_does_not_crash_on_tz_aware_input():
-    """End-to-end-ish: coerce_timestamps_for_audit + a manual
-    tz-aware ``ts`` Series comparison succeeds post-fix."""
+    """End-to-end-ish: coerce_timestamps_for_audit + a manual tz-aware ``ts`` Series comparison succeeds post-fix."""
     from mlframe.training.targets.target_temporal_audit import coerce_timestamps_for_audit
 
     ts_aware = pd.Series(pd.date_range("2024-01-01", periods=10, tz="UTC"))
@@ -122,8 +117,7 @@ def test_audit_does_not_crash_on_tz_aware_input():
     # Simulating the downstream comparison shape from recommended_filter_mask:
     # ts (tz-naive) >= start_ts (after _normalize_bin_ts) MUST not raise.
     ts_series = pd.Series(ts_naive)
-    # Pre-fix this comparison would have been ts_naive >= tz_aware_timestamp -> TypeError.
-    # Post-fix start_ts is normalised first.
+    # Pre-fix this comparison would have been ts_naive >= tz_aware_timestamp -> TypeError. Post-fix start_ts is normalised first.
     start_ts = pd.Timestamp("2024-01-03")  # tz-naive (post-_normalize_bin_ts shape)
     mask = ts_series >= start_ts
     assert mask.sum() > 0  # exact value depends on date_range; just confirm no raise

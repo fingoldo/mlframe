@@ -1,22 +1,16 @@
 """Regression: public ranking.py ndcg_at_k / map_at_k / mrr dispatch ONE
-whole-batch njit kernel, not a Python ``for i in range(n_groups)`` loop of
-per-group njit calls.
+whole-batch njit kernel, not a Python ``for i in range(n_groups)`` loop of per-group njit calls.
 
-Pre-fix the three public entry points looped over groups in Python and called a
-single-group njit kernel per group (~n_groups Python->njit dispatches per call;
-8-15x slower at n=50k-200k -- see
-``metrics/_benchmarks/bench_ranking_public_batch_dispatch_cpx24.py``). The fix
-moves the group loop INTO the existing batched kernels (``_per_query_ndcg_kernel``
-/ ``_per_query_mrr_kernel`` + the new ``_per_query_map_kernel``) and reduces with
-a sequential-accumulation ``_nan_mean`` so the result stays BIT-IDENTICAL.
+Pre-fix the three public entry points looped over groups in Python and called a single-group njit kernel per group (~n_groups Python->njit dispatches per call;
+8-15x slower at n=50k-200k -- see ``metrics/_benchmarks/bench_ranking_public_batch_dispatch_cpx24.py``). The fix moves the group loop INTO the existing batched
+kernels (``_per_query_ndcg_kernel`` / ``_per_query_mrr_kernel`` + the new ``_per_query_map_kernel``) and reduces with a sequential-accumulation ``_nan_mean`` so
+the result stays BIT-IDENTICAL.
 
 This test pins the contract two ways:
-  1. The whole-batch kernel is invoked exactly ONCE per public call (spy). A
-     revert to the per-group Python loop never touches the batch kernel, so the
-     spy count stays 0 and the test fails.
-  2. The returned scalar is BIT-IDENTICAL (``==``) to an independent per-group
-     reference using the single-group kernels + the same sequential mean, incl.
-     tied scores / variable group sizes / degenerate (all-zero-relevance) groups.
+  1. The whole-batch kernel is invoked exactly ONCE per public call (spy). A revert to the per-group Python loop never touches the batch kernel, so the spy count
+     stays 0 and the test fails.
+  2. The returned scalar is BIT-IDENTICAL (``==``) to an independent per-group reference using the single-group kernels + the same sequential mean, incl. tied
+     scores / variable group sizes / degenerate (all-zero-relevance) groups.
 """
 
 from __future__ import annotations
@@ -34,8 +28,7 @@ _METRICS = [
 
 
 def _ref_per_group(per_query, syt, sys_, group_starts, k, takes_k):
-    """Independent reference: per-group single-query kernel + the SAME sequential
-    nan-mean accumulation the old public loop used (bit-identical target)."""
+    """Independent reference: per-group single-query kernel + the SAME sequential nan-mean accumulation the old public loop used (bit-identical target)."""
     ng = len(group_starts) - 1
     accum = 0.0
     n_valid = 0
@@ -94,8 +87,7 @@ def test_batch_kernel_bit_identical_to_per_group_reference(fname, _kn, per_query
 
 
 def test_degenerate_all_zero_relevance_group_dropped_identically():
-    """A group with no positive relevance (NaN per-query value) is dropped from the
-    mean exactly as the per-group loop did -- bit-identical, not silently 0."""
+    """A group with no positive relevance (NaN per-query value) is dropped from the mean exactly as the per-group loop did -- bit-identical, not silently 0."""
     yt = np.array([0, 0, 0, 3, 1, 0, 2, 0], dtype=np.float64)  # group 0 all-zero
     ys = np.array([0.5, 0.2, 0.9, 0.3, 0.8, 0.1, 0.7, 0.4])
     gids = np.array([0, 0, 0, 1, 1, 2, 2, 2], dtype=np.int64)

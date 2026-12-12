@@ -1,16 +1,14 @@
 """Regression: gradient_direction_agreement._gradient column-copy optimization.
 
-The optimized ``_gradient`` perturbs one column in place and restores it from a
-saved copy, instead of allocating a full (n,d) ``X.copy()`` per column. This test
-pins:
+The optimized ``_gradient`` perturbs one column in place and restores it from a saved copy, instead of allocating a full (n,d) ``X.copy()`` per column. This
+test pins:
 
 1. bit-identity vs the reference per-column-copy implementation, and
 2. that the input matrix is left unmutated after the call (restore is exact).
 
-Fails on pre-fix code only for (1) if the optimization had changed numerics; the
-real sensor is (2) -- pre-fix code did ``X.copy()`` so X was never touched, while
-a broken restore in the optimized path would leave X mutated. Both are pinned so a
-future "just mutate without restore" or a numerics-changing rewrite is caught.
+Fails on pre-fix code only for (1) if the optimization had changed numerics; the real sensor is (2) -- pre-fix code did ``X.copy()`` so X was never touched,
+while a broken restore in the optimized path would leave X mutated. Both are pinned so a future "just mutate without restore" or a numerics-changing rewrite is
+caught.
 """
 
 from __future__ import annotations

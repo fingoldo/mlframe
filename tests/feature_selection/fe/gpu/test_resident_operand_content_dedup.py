@@ -1,13 +1,11 @@
 """Regression: the FE resident-operand cache must dedup by CONTENT across roles (one upload per content).
 
-``resident_operand(arr, role)`` caches the fit-constant operand's device copy. The label ``y`` and support
-``z`` are uploaded under many different role labels (``cmi_y`` / ``card_y`` / ``fixedyz_y`` / ``y_mi_classif``
-/ ...; ``cmi_z`` / ``card_z`` / ``fixedyz_z``). The original ``(role, shape, dtype)`` key uploaded the SAME
-content once PER ROLE -- an H2D audit of a 1M strict-resident fit measured 615 MB / 90 ops (65% of operand
-H2D) of such cross-role re-uploads. The cache now keys PURELY on the content signature
-(shape + dtype + ``hash(tobytes())``), so identical content shares one resident device buffer regardless of
-role. This pins that contract (identity of the returned device array) plus the correctness guards: different
-VALUES never alias, different dtype stays distinct, and LRU eviction keeps the hot entry resident.
+``resident_operand(arr, role)`` caches the fit-constant operand's device copy. The label ``y`` and support ``z`` are uploaded under many different role labels
+(``cmi_y`` / ``card_y`` / ``fixedyz_y`` / ``y_mi_classif`` / ...; ``cmi_z`` / ``card_z`` / ``fixedyz_z``). The original ``(role, shape, dtype)`` key uploaded
+the SAME content once PER ROLE -- an H2D audit of a 1M strict-resident fit measured 615 MB / 90 ops (65% of operand H2D) of such cross-role re-uploads. The
+cache now keys PURELY on the content signature (shape + dtype + ``hash(tobytes())``), so identical content shares one resident device buffer regardless of role.
+This pins that contract (identity of the returned device array) plus the correctness guards: different VALUES never alias, different dtype stays distinct, and
+LRU eviction keeps the hot entry resident.
 """
 
 from __future__ import annotations

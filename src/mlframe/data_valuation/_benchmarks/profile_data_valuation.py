@@ -2,10 +2,9 @@
 
 Run: python -m mlframe.data_valuation._benchmarks.profile_data_valuation
 
-Measures ``knn_shapley`` wall at ``n_train`` in {2000, 20000, 100000} x ``n_val`` in {200, 1000}
-(section 5's grid) and records how the njit recursion kernel compares with its own interpreted CPython body
-(``.py_func``). There is no separate pure-numpy backend in the package, so the second arm is the same
-algorithm run without the JIT, not a numpy reference (audit 05-F1).
+Measures ``knn_shapley`` wall at ``n_train`` in {2000, 20000, 100000} x ``n_val`` in {200, 1000} (section 5's grid) and records how the njit recursion kernel
+compares with its own interpreted CPython body (``.py_func``). There is no separate pure-numpy backend in the package, so the second arm is the same algorithm
+run without the JIT, not a numpy reference (audit 05-F1).
 """
 
 from __future__ import annotations

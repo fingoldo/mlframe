@@ -1,9 +1,7 @@
 """Bench 1-var fast-path for merge_vars in info_theory.py.
 
-bench-attempt-rejected (2026-05-21, c0148 / iter136): the 1-var case
-of merge_vars reduces to bincount + cast (final_classes[row] starts
-at 0, current_nclasses=1, so newclass = sample_class). Replacing the
-per-row loop with np.bincount + cast runs 15-20% SLOWER:
+bench-attempt-rejected (2026-05-21, c0148 / iter136): the 1-var case of merge_vars reduces to bincount + cast (final_classes[row] starts at 0,
+current_nclasses=1, so newclass = sample_class). Replacing the per-row loop with np.bincount + cast runs 15-20% SLOWER:
 
     n=  50000  K=  8: current=  0.086ms  fast=  0.107ms  (0.80x)
     n= 200000  K=  8: current=  0.383ms  fast=  0.451ms  (0.85x)
@@ -12,21 +10,15 @@ per-row loop with np.bincount + cast runs 15-20% SLOWER:
     n=1000000  K= 32: current=  4.539ms  fast=  4.625ms  (0.98x)
 
 Cause: numba @njit already compiles the per-row loop into tight
-machine code. The bincount path pays for (1) bincount returning int64
-(extra cast back to dtype), (2) an extra .copy() to mirror the
-legacy fresh-array contract on the no-zero-bin branch. The savings
-of replacing the manual loop with bincount don't exceed those extra
-costs.
+machine code. The bincount path pays for (1) bincount returning int64 (extra cast back to dtype), (2) an extra .copy() to mirror the legacy fresh-array contract
+on the no-zero-bin branch. The savings of replacing the manual loop with bincount don't exceed those extra costs.
 
-Numerically bit-identical (eq=cls:True freq:True nc:True at every
-size). The fastpath is correct, just slower.
+Numerically bit-identical (eq=cls:True freq:True nc:True at every size). The fastpath is correct, just slower.
 
-c0148 attributed 2.72 s self-time across 358 calls of merge_vars
-(~7.6 ms / call); the 1-var subset (~2/3 of calls) is ~1.8 s and
-would have INCREASED by ~0.27 s with this rewrite.
+c0148 attributed 2.72 s self-time across 358 calls of merge_vars (~7.6 ms / call); the 1-var subset (~2/3 of calls) is ~1.8 s and would have INCREASED by ~0.27
+s with this rewrite.
 
-Documented per ``feedback_document_failed_optimization_attempts`` so
-the next agent doesn't re-try this same path.
+Documented per ``feedback_document_failed_optimization_attempts`` so the next agent doesn't re-try this same path.
 
 Run: ``python profiling/bench_merge_vars_1var_fastpath.py``
 """
@@ -72,8 +64,7 @@ def _merge_vars_1var_fast(factors_data, var_index, nbins_v, dtype):
     values = factors_data[:, var_index].astype(dtype)
     # Bincount-equivalent: numba supports np.bincount in nopython mode.
     freqs = np.bincount(values, minlength=nbins_v)
-    # The current path stores freqs in `dtype`. np.bincount returns int64;
-    # cast back for compatibility.
+    # The current path stores freqs in `dtype`. np.bincount returns int64; cast back for compatibility.
     freqs_dt = freqs.astype(dtype)
     # Zero-bin prune (same logic as the legacy path)
     nzeros = 0
@@ -89,8 +80,7 @@ def _merge_vars_1var_fast(factors_data, var_index, nbins_v, dtype):
             final_classes[sample_row] = lookup_table[values[sample_row]]
         freqs_dt = freqs_dt[freqs_dt > 0]
     else:
-        # No prune needed; the dtype-cast `values` IS the final class array.
-        # But the legacy path returns a fresh array; mimic via copy.
+        # No prune needed; the dtype-cast `values` IS the final class array. But the legacy path returns a fresh array; mimic via copy.
         final_classes = values.copy()
     current_nclasses = nbins_v - nzeros
     return final_classes, freqs_dt / n, current_nclasses

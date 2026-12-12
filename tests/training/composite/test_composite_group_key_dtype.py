@@ -1,16 +1,11 @@
 """Regression: group/category label keys must survive int<->float dtype drift.
 
-The grouped (``linear_residual_grouped``) and high-cardinality
-(``target_encoding_residual``) transforms key their per-group dicts by a string
-form of the label. A bare ``str`` made the integer ``1`` (``'1'``) and the float
-``1.0`` (``'1.0'``) DIFFERENT keys, so fitting on integer category labels then
-predicting on the SAME categories arriving as float (a routine polars int->float
-promotion / pandas join upcast) missed every key and silently routed every row to
-the global fallback -- the learned per-group residual was added back with the wrong
-(global) level, producing systematically wrong y with no error or warning.
+The grouped (``linear_residual_grouped``) and high-cardinality (``target_encoding_residual``) transforms key their per-group dicts by a string form of the
+label. A bare ``str`` made the integer ``1`` (``'1'``) and the float ``1.0`` (``'1.0'``) DIFFERENT keys, so fitting on integer category labels then predicting
+on the SAME categories arriving as float (a routine polars int->float promotion / pandas join upcast) missed every key and silently routed every row to the
+global fallback -- the learned per-group residual was added back with the wrong (global) level, producing systematically wrong y with no error or warning.
 
-These tests FAIL on the pre-fix ``str(label)`` keying (every level collapses to the
-global mean / global alpha-beta) and PASS once the canonical key collapses
+These tests FAIL on the pre-fix ``str(label)`` keying (every level collapses to the global mean / global alpha-beta) and PASS once the canonical key collapses
 integral-valued int and float labels to the same key.
 """
 
@@ -40,9 +35,8 @@ def test_canonical_group_key_collapses_integral_dtypes() -> None:
 def test_target_encoding_lookup_robust_to_int_float_dtype_shift() -> None:
     """Fit on int category labels, predict on the SAME categories as float.
 
-    Pre-fix: the float lookup misses every ``str(1.0)='1.0'`` key (fit stored
-    ``'1'``) and returns the global mean for every row (only ONE distinct encoded
-    value). Post-fix: the per-category means are recovered (5 distinct levels).
+    Pre-fix: the float lookup misses every ``str(1.0)='1.0'`` key (fit stored ``'1'``) and returns the global mean for every row (only ONE distinct encoded value).
+    Post-fix: the per-category means are recovered (5 distinct levels).
     """
     rng = np.random.default_rng(1)
     n = 800
@@ -68,8 +62,7 @@ def test_target_encoding_lookup_robust_to_int_float_dtype_shift() -> None:
 def test_grouped_linear_residual_predict_robust_to_int_float_dtype_shift() -> None:
     """Fit per-group OLS on int groups, predict on the SAME groups as float.
 
-    Pre-fix: ``_row_alpha_beta`` looks up ``str(1.0)`` against ``'1'`` keys, misses,
-    and returns the GLOBAL alpha/beta for every row (one distinct alpha). Post-fix:
+    Pre-fix: ``_row_alpha_beta`` looks up ``str(1.0)`` against ``'1'`` keys, misses, and returns the GLOBAL alpha/beta for every row (one distinct alpha). Post-fix:
     the per-group alpha/beta are recovered (>1 distinct alpha).
     """
     rng = np.random.default_rng(2)

@@ -16,22 +16,17 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 logger = logging.getLogger(__name__)
 
 
-# ------------------------------------------------------------------------------------------------- fit counting
-# `n_model_fits` is the PRE-REGISTERED PRIMARY cost axis, chosen because it is deterministic while
-# wall-clock on this contended host is not. The wrapper arms -- rfecv, boruta, boruta-shap, shap-proxied --
-# are precisely the arms whose cost the axis exists to measure, and precisely the arms whose underlying
-# selector publishes no fit count: each of them fans an estimator out internally and reports only its
-# selection. Reporting `None` there and letting `cost_table` skip the row hides the expensive arms from the
-# cost table entirely, which is worse than useless -- a reader compares the cheap arms and concludes
-# wrappers are free.
+# ------------------------------------------------------------------------------------------------- fit counting `n_model_fits` is the PRE-REGISTERED PRIMARY cost
+# axis, chosen because it is deterministic while wall-clock on this contended host is not. The wrapper arms -- rfecv, boruta, boruta-shap, shap-proxied -- are
+# precisely the arms whose cost the axis exists to measure, and precisely the arms whose underlying selector publishes no fit count: each of them fans an
+# estimator out internally and reports only its selection. Reporting `None` there and letting `cost_table` skip the row hides the expensive arms from the cost
+# table entirely, which is worse than useless -- a reader compares the cheap arms and concludes wrappers are free.
 #
-# So the count is MEASURED rather than asked for: the estimator classes these selectors fit are patched for
-# the duration of `_compute` and every `fit` call is tallied. Verified applicable here because all four
-# wrapper selectors fan out over THREADS (`RFECV._fit_outer_loop` uses `Parallel(prefer="threads")`,
-# BorutaShap's sub-fit loop uses `backend="threading"`, ShapProxiedFS's fold loop uses `prefer="threads"`),
-# so every fit happens in this process and is visible to the patch. A selector that fanned out over
-# PROCESSES would under-count, which is why the tally is published with its method in `provenance` instead
-# of as a bare number.
+# So the count is MEASURED rather than asked for: the estimator classes these selectors fit are patched for the duration of `_compute` and every `fit` call is
+# tallied. Verified applicable here because all four wrapper selectors fan out over THREADS (`RFECV._fit_outer_loop` uses `Parallel(prefer="threads")`,
+# BorutaShap's sub-fit loop uses `backend="threading"`, ShapProxiedFS's fold loop uses `prefer="threads"`), so every fit happens in this process and is visible to
+# the patch. A selector that fanned out over PROCESSES would under-count, which is why the tally is published with its method in `provenance` instead of as a bare
+# number.
 _COUNTED_ESTIMATORS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("sklearn.ensemble", ("RandomForestClassifier", "RandomForestRegressor", "ExtraTreesClassifier", "ExtraTreesRegressor", "IsolationForest")),
     ("sklearn.ensemble", ("GradientBoostingClassifier", "GradientBoostingRegressor", "HistGradientBoostingClassifier", "HistGradientBoostingRegressor")),

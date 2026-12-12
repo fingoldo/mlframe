@@ -1,8 +1,7 @@
 """A frame that does not match the target must not reach the frame-paired diagnostics.
 
-The confidence-filtered ensemble reports a COV=10% subset: the target becomes 24,243 rows while ``df`` stays the
-full 242,426-row split. In one production run that crashed the separability panel eight times with
-``length mismatch X=242426 y=24243`` -- and the crash was the lucky outcome. A diagnostic that does NOT
+The confidence-filtered ensemble reports a COV=10% subset: the target becomes 24,243 rows while ``df`` stays the full 242,426-row split. In one production run
+that crashed the separability panel eight times with ``length mismatch X=242426 y=24243`` -- and the crash was the lucky outcome. A diagnostic that does NOT
 length-check would have computed on mismatched rows and produced a plausible-looking figure about nothing.
 
 The rows were selected by an index this function never receives, so the frame cannot be realigned here. Dropping

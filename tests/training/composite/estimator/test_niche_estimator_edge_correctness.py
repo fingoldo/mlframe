@@ -3,11 +3,9 @@
 Covers two bugs found in the niche-estimator class sweep:
 
 1. ``CompositeSimplexEstimator`` on a degenerate (all-zero) composition row:
-   ``_close`` divided by a zero sum -> NaN log-ratio coordinates that silently
-   corrupted the inner regressor's target. Now the all-zero row maps to the
-   uniform composition so the log-ratio map stays finite.
-2. ``ranking._rank01`` claimed average (tie-shared) ranks but assigned distinct
-   positional ranks, fabricating a within-group order on tied relevance values.
+   ``_close`` divided by a zero sum -> NaN log-ratio coordinates that silently corrupted the inner regressor's target. Now the all-zero row maps to the uniform
+   composition so the log-ratio map stays finite.
+2. ``ranking._rank01`` claimed average (tie-shared) ranks but assigned distinct positional ranks, fabricating a within-group order on tied relevance values.
 """
 
 import numpy as np

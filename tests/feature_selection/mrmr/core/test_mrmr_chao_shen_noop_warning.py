@@ -1,12 +1,10 @@
 """Regression test: ``mi_correction='chao_shen'`` must NOT emit the old no-op fallback warning.
 
-``mi_correction='chao_shen'`` used to be accepted as a valid value but not wired into the
-relevance/null path -- it silently degraded to plug-in ('none') MI for both observed and null,
-surfaced via a UserWarning. It is now genuinely wired (05_concurrency_and_statistics.md finding #7,
-see ``compute_relevance_score``/``mi_or_su_from_classes`` in ``info_theory``); this file re-frames the
-original no-op-warning contract to its new, correct opposite: chao_shen must complete SILENTLY (no
-fallback warning) since it is a real, active estimator now, not a no-op. See
-``test_biz_val_filters_mrmr_chao_shen.py`` for the activation/behavioral tests.
+``mi_correction='chao_shen'`` used to be accepted as a valid value but not wired into the relevance/null path -- it silently degraded to plug-in ('none') MI for
+both observed and null, surfaced via a UserWarning. It is now genuinely wired (05_concurrency_and_statistics.md finding #7, see
+``compute_relevance_score``/``mi_or_su_from_classes`` in ``info_theory``); this file re-frames the original no-op-warning contract to its new, correct opposite:
+chao_shen must complete SILENTLY (no fallback warning) since it is a real, active estimator now, not a no-op. See ``test_biz_val_filters_mrmr_chao_shen.py`` for
+the activation/behavioral tests.
 """
 
 from __future__ import annotations
@@ -34,8 +32,7 @@ def _xy(seed: int = 5, n: int = 160):
 
 
 def test_mi_correction_chao_shen_no_longer_emits_noop_warning():
-    """``mi_correction='chao_shen'`` must NOT emit the stale "not yet wired" fallback warning -- it is
-    now a genuinely-active estimator, not a no-op."""
+    """``mi_correction='chao_shen'`` must NOT emit the stale "not yet wired" fallback warning -- it is now a genuinely-active estimator, not a no-op."""
     X, y = _xy()
     MRMR._FIT_CACHE.clear()
     m = _fast(mi_correction="chao_shen")

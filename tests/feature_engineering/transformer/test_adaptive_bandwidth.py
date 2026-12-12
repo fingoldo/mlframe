@@ -1,6 +1,5 @@
-"""Unit coverage for ``compute_adaptive_bandwidth_attention`` (per-query softmax temperature
-derived from local kNN density -- the "balloon estimator" row-attention variant). No dedicated
-unit test existed for this module.
+"""Unit coverage for ``compute_adaptive_bandwidth_attention`` (per-query softmax temperature derived from local kNN density -- the "balloon estimator"
+row-attention variant). No dedicated unit test existed for this module.
 
 Kept n_train < 10_000 throughout so ``build_hnsw_index``'s auto backend resolves to plain sklearn
 kNN (no hnswlib/pynndescent dependency needed to exercise this module's own logic).
@@ -61,10 +60,9 @@ def test_mode_a_oof_covers_every_train_row():
 
 
 def test_temp_scale_sharpens_or_smooths_attention():
-    """A smaller temp_scale sharpens attention (lower entropy / more concentrated weights), which
-    for this synthetic single-informative-feature target should not degrade the y_mean signal's
-    correlation with the true target -- a real behavioral property of the balloon-estimator
-    mechanism, not an implementation detail."""
+    """A smaller temp_scale sharpens attention (lower entropy / more concentrated weights), which for this synthetic single-informative-feature target should not
+    degrade the y_mean signal's correlation with the true target -- a real behavioral property of the balloon-estimator mechanism, not an implementation detail.
+    """
     X_train, y_train = _make_data(n=250, seed=0)
     X_query, y_query_true = _make_data(n=40, seed=5)
 
@@ -76,8 +74,7 @@ def test_temp_scale_sharpens_or_smooths_attention():
         X_train, y_train, X_query, splitter=None, seed=1, n_heads=2, head_dim=4, k=16,
         temp_scale=3.0, projection="random", aggregate=("y_mean",),
     )
-    # both configurations must at least correlate positively with the true target (sanity that the
-    # attention mechanism captures real signal, regardless of sharpness).
+    # both configurations must at least correlate positively with the true target (sanity that the attention mechanism captures real signal, regardless of sharpness).
     y_mean_sharp = out_sharp["abandw_h0_y_mean"].to_numpy()
     y_mean_smooth = out_smooth["abandw_h0_y_mean"].to_numpy()
     assert np.corrcoef(y_mean_sharp, y_query_true)[0, 1] > 0.1
@@ -85,8 +82,7 @@ def test_temp_scale_sharpens_or_smooths_attention():
 
 
 def test_x_mean_aggregate_has_head_dim_columns():
-    """``aggregate=("x_mean",)`` emits ``head_dim`` per-dimension columns per head (the 2-D
-    aggregate branch), not a single collapsed column."""
+    """``aggregate=("x_mean",)`` emits ``head_dim`` per-dimension columns per head (the 2-D aggregate branch), not a single collapsed column."""
     head_dim = 5
     X_train, y_train = _make_data(n=150, seed=0)
     X_query, _ = _make_data(n=10, seed=2)

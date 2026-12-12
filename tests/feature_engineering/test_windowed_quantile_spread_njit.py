@@ -1,13 +1,9 @@
 """Regression for rolling_quantile_spread after njit vectorization.
 
-The per-segment ``np.quantile(wins, [q_low, q_high], axis=1)`` (which partitions
-the whole ``(n_windows, K)`` matrix + allocates a copy + interpolates in separate
-passes, ~6.4s/10M rows) moved to an ``@njit(parallel)`` per-window sort kernel
-(~2.7x e2e at 10M). These tests pin (a) the presence of the kernel and that the
-function routes through it on finite input, and (b) bit-for-bit equivalence
-against numpy ``method='linear'`` across even/odd K, every quantile pair, and
-continuous / tied / discrete / NaN-bearing windows (NaN segments fall back to
-numpy, preserving sort-NaN-to-end semantics).
+The per-segment ``np.quantile(wins, [q_low, q_high], axis=1)`` (which partitions the whole ``(n_windows, K)`` matrix + allocates a copy + interpolates in
+separate passes, ~6.4s/10M rows) moved to an ``@njit(parallel)`` per-window sort kernel (~2.7x e2e at 10M). These tests pin (a) the presence of the kernel and
+that the function routes through it on finite input, and (b) bit-for-bit equivalence against numpy ``method='linear'`` across even/odd K, every quantile pair,
+and continuous / tied / discrete / NaN-bearing windows (NaN segments fall back to numpy, preserving sort-NaN-to-end semantics).
 """
 
 from __future__ import annotations

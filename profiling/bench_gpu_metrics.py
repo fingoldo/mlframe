@@ -2,21 +2,15 @@
 
 Runs four sweeps:
 
-1. Backend-of-RMSE: cupy expression vs cupy ReductionKernel vs
-   numba.cuda kernel. Justifies why mlframe ships ReductionKernel.
+1. Backend-of-RMSE: cupy expression vs cupy ReductionKernel vs numba.cuda kernel. Justifies why mlframe ships ReductionKernel.
 
-2. RMSE / ROC AUC / PR AUC: GPU (cupy via mlframe) vs CPU (numpy /
-   numba per-col loop / sklearn) across (N, M) grid. Verifies the
-   ~100k-row crossover and the 4-19x speedups documented in
-   ``mlframe/metrics.py``.
+2. RMSE / ROC AUC / PR AUC: GPU (cupy via mlframe) vs CPU (numpy / numba per-col loop / sklearn) across (N, M) grid. Verifies the ~100k-row crossover and the
+   4-19x speedups documented in ``mlframe/metrics.py``.
 
-3. Tie correctness: confirms ``gpu_multiple_roc_auc_scores`` matches
-   sklearn bit-for-bit on heavily-tied scores (the naive
-   ``argsort(argsort)`` snippet drifts ~1e-5 here).
+3. Tie correctness: confirms ``gpu_multiple_roc_auc_scores`` matches sklearn bit-for-bit on heavily-tied scores (the naive ``argsort(argsort)`` snippet drifts
+   ~1e-5 here).
 
-4. End-to-end via dispatchers ``compute_batch_aucs`` /
-   ``compute_batch_rmse`` with auto and forced backends, plus the
-   ``set_gpu_thresholds`` knob.
+4. End-to-end via dispatchers ``compute_batch_aucs`` / ``compute_batch_rmse`` with auto and forced backends, plus the ``set_gpu_thresholds`` knob.
 
 Run::
 
@@ -235,9 +229,7 @@ def sweep_gpu_vs_cpu(quick: bool):
         cpu_v, cpu_t = time_op(cpu_rmse, y, p)
         gpu_v, gpu_t = time_op(compute_batch_rmse, y, p,
                                sync_gpu=True,
-                               # force GPU even below threshold so we benchmark
-                               # the actual GPU path; the dispatcher would pick
-                               # CPU at N<100k.
+                               # force GPU even below threshold so we benchmark the actual GPU path; the dispatcher would pick CPU at N<100k.
                                )
         # Re-run with force_backend='gpu' to get real GPU timing on small sizes
         def _gpu(yt, yp):

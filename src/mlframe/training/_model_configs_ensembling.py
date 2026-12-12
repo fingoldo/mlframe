@@ -12,17 +12,14 @@ from ._inert_fields import InertFieldsWarningMixin
 
 
 class EnsemblingConfig(InertFieldsWarningMixin, BaseConfig):
-    """Configuration for ensembling behaviour, including streaming-vs-legacy
-    aggregation choice and quantile-fallback budget.
+    """Configuration for ensembling behaviour, including streaming-vs-legacy aggregation choice and quantile-fallback budget.
 
-    Replaces the env-var ``ENSEMBLE_FORCE_LEGACY_MATERIALISATION=1`` knob
-    (which is invisible in function signatures, untestable, and global)
-    with a structured config.
+    Replaces the env-var ``ENSEMBLE_FORCE_LEGACY_MATERIALISATION=1`` knob (which is invisible in function signatures, untestable, and global) with a structured
+    config.
 
-    The ``force_legacy`` field was REMOVED: the pre-streaming materialised-aggregation path it named no longer
-    exists, so nothing in ``src`` ever read it, and the fuzz harness varied it as a combo axis -- making that
-    axis a guaranteed no-op that reported coverage of a path it never exercised. ``BaseConfig`` forbids extras,
-    so a caller still passing it gets a ``ValidationError``.
+    The ``force_legacy`` field was REMOVED: the pre-streaming materialised-aggregation path it named no longer exists, so nothing in ``src`` ever read it, and the
+    fuzz harness varied it as a combo axis -- making that axis a guaranteed no-op that reported coverage of a path it never exercised. ``BaseConfig`` forbids
+    extras, so a caller still passing it gets a ``ValidationError``.
     """
 
     # Accepted for back-compat, read by nothing: a non-default value warns instead of silently doing nothing.

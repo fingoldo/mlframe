@@ -1,28 +1,17 @@
-"""Profile every composite-target feature with cProfile + wall-time
-calibration, per the CLAUDE.md "Profile every new feature" rule.
+"""Profile every composite-target feature with cProfile + wall-time calibration, per the CLAUDE.md "Profile every new feature" rule.
 
 This harness covers:
 
-1. ``BaselineDiagnostics.fit_and_report`` -- the per-target
-   diagnostic that runs by default.
-2. ``CompositeTargetDiscovery.fit`` -- discovery (MI screening +
-   tiny-model rerank).
-3. ``CompositeTargetEstimator.predict`` -- single-model y-scale
-   inference; the relevant latency knob for online single-row
-   serving (HFT / ad-tech).
-4. ``CompositeCrossTargetEnsemble.predict`` -- multi-component
-   inference; same online-latency concern for the full ensemble.
-5. ``compute_oof_holdout_predictions`` -- the heavy honest-OOF
-   re-fit path used for stacking weights.
+1. ``BaselineDiagnostics.fit_and_report`` -- the per-target diagnostic that runs by default.
+2. ``CompositeTargetDiscovery.fit`` -- discovery (MI screening + tiny-model rerank).
+3. ``CompositeTargetEstimator.predict`` -- single-model y-scale inference; the relevant latency knob for online single-row serving (HFT / ad-tech).
+4. ``CompositeCrossTargetEnsemble.predict`` -- multi-component inference; same online-latency concern for the full ensemble.
+5. ``compute_oof_holdout_predictions`` -- the heavy honest-OOF re-fit path used for stacking weights.
 
 Each feature is run in two modes:
 
-- **cProfile**: shows where time goes inside mlframe.* code.
-  Inflated 10-13x on pandas / sklearn deep-stack call timings vs
-  standalone wall-time microbench.
-- **Wall-time microbench**: median over N repetitions outside
-  cProfile. Calibrates which cProfile-flagged hotspots are real
-  vs attribution noise.
+- **cProfile**: shows where time goes inside mlframe.* code. Inflated 10-13x on pandas / sklearn deep-stack call timings vs standalone wall-time microbench.
+- **Wall-time microbench**: median over N repetitions outside cProfile. Calibrates which cProfile-flagged hotspots are real vs attribution noise.
 
 Usage::
 
@@ -166,9 +155,7 @@ def workload_wrapper_predict(df: pd.DataFrame, batch: int) -> Callable[[], Any]:
 
 
 def workload_ensemble_predict(df: pd.DataFrame, batch: int) -> Callable[[], Any]:
-    """Build a 3-component ensemble (raw + 2 composite wrappers) and
-    profile its predict path. Models are fitted ahead of time so we
-    only time predict."""
+    """Build a 3-component ensemble (raw + 2 composite wrappers) and profile its predict path. Models are fitted ahead of time so we only time predict."""
     from mlframe.training.composite import (
         CompositeCrossTargetEnsemble, CompositeTargetDiscovery,
         CompositeTargetEstimator, get_transform,

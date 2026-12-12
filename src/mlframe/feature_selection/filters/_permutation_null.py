@@ -1,36 +1,23 @@
 """Westfall-Young maxT permutation-null gain floor for high-dimensional screening.
 
-In a wide candidate pool (embedding / TF-IDF matrices, p >> sqrt(n)) the MAXIMUM
-marginal MI over p pure-noise columns is a positive order statistic that grows
-with p - the classic multiple-comparison selection bias. Per-candidate
-Miller-Madow correction centres each column's EXPECTED bias near zero but does
-NOT remove this max-over-p inflation: with 497 i.i.d. noise columns the best one
-clears the absolute / relative gain floors purely by chance, so MRMR's greedy
-admits a noise cloud (Layer-20 p=500: 15 noise dims survive a <=15 bound).
+In a wide candidate pool (embedding / TF-IDF matrices, p >> sqrt(n)) the MAXIMUM marginal MI over p pure-noise columns is a positive order statistic that grows
+with p - the classic multiple-comparison selection bias. Per-candidate Miller-Madow correction centres each column's EXPECTED bias near zero but does NOT remove
+this max-over-p inflation: with 497 i.i.d. noise columns the best one clears the absolute / relative gain floors purely by chance, so MRMR's greedy admits a
+noise cloud (Layer-20 p=500: 15 noise dims survive a <=15 bound).
 
-The fix is a permutation null on the SELECTION statistic itself. Shuffle y K
-times (destroying every X-y dependency while preserving each column's marginal
-distribution and the pool size p), and for each shuffle record the MAXIMUM
-corrected marginal MI over the whole candidate pool. The q-th quantile of that
-K-sample max-distribution is a gain floor that a genuine signal clears but the
-best-of-p noise does not. It is the Westfall-Young maxT step-down null restricted
+The fix is a permutation null on the SELECTION statistic itself. Shuffle y K times (destroying every X-y dependency while preserving each column's marginal
+distribution and the pool size p), and for each shuffle record the MAXIMUM corrected marginal MI over the whole candidate pool. The q-th quantile of that
+K-sample max-distribution is a gain floor that a genuine signal clears but the best-of-p noise does not. It is the Westfall-Young maxT step-down null restricted
 to its single most important quantity - the distribution of the best chance hit.
 
-The floor is SELF-GATING: it is the chance ceiling for THIS pool, so it is tiny
-at small p (a coef-0.4 weak signal at p=10 clears it) and large at high p (it
-rejects the Layer-20 noise cloud). Computed once per ``screen_predictors`` call
-on the order-1 pool, and only applied when the pool is wide enough that the
-max-over-p selection bias actually bites - the narrow tabular suite (p below
-``min_features``) stays byte-stable.
+The floor is SELF-GATING: it is the chance ceiling for THIS pool, so it is tiny at small p (a coef-0.4 weak signal at p=10 clears it) and large at high p (it
+rejects the Layer-20 noise cloud). Computed once per ``screen_predictors`` call on the order-1 pool, and only applied when the pool is wide enough that the
+max-over-p selection bias actually bites - the narrow tabular suite (p below ``min_features``) stays byte-stable.
 
-Why a marginal-MI null (not the Fleuret relevance-redundancy gain): at
-interactions_order == 1 a candidate's Fleuret relevance IS its marginal MI, and
-for the noise columns the redundancy term against the (few) genuine signals is
-~0 (independent Gaussian noise), so the order-1 gain at the gate tracks the
-marginal MI the null is built on. Pure-synergy features (XOR partners, ~0
-marginal) are never order-1-selected - they enter via the FE synergy bootstrap
-as an engineered JOINT whose own marginal MI is large - so a marginal floor at
-order 1 cannot prune genuine synergy.
+Why a marginal-MI null (not the Fleuret relevance-redundancy gain): at interactions_order == 1 a candidate's Fleuret relevance IS its marginal MI, and for the
+noise columns the redundancy term against the (few) genuine signals is ~0 (independent Gaussian noise), so the order-1 gain at the gate tracks the marginal MI
+the null is built on. Pure-synergy features (XOR partners, ~0 marginal) are never order-1-selected - they enter via the FE synergy bootstrap as an engineered
+JOINT whose own marginal MI is large - so a marginal floor at order 1 cannot prune genuine synergy.
 """
 
 from __future__ import annotations
@@ -78,11 +65,10 @@ def maxt_floor(maxes: np.ndarray, quantile: float) -> float:
 def _default_pair_maxt_max_rows() -> int:
     """HALF the unified screen subsample (``UNIFIED_FE_SUBSAMPLE_N`` // 2 = 15000 at the 30k default).
 
-    Derived from the ONE screen-subsample constant rather than a standalone literal, so the two stay in lockstep
-    if the unified default is returned. The maxT floor is a COARSE q=0.95-quantile of the per-shuffle MAX joint-MI,
-    dominated by the finite-sample plug-in bias ~ (k-1)(ky-1)/2n, so half the rows the relevance screen uses give a
-    selection-identical floor at ~1.8x (bench IDENTICAL at cap>=10k; 5k was too aggressive). Lazy import avoids a
-    circular dep; 30000 is the bootstrap fallback matching feature_engineering.UNIFIED_FE_SUBSAMPLE_N."""
+    Derived from the ONE screen-subsample constant rather than a standalone literal, so the two stay in lockstep if the unified default is returned. The maxT floor
+    is a COARSE q=0.95-quantile of the per-shuffle MAX joint-MI, dominated by the finite-sample plug-in bias ~ (k-1)(ky-1)/2n, so half the rows the relevance screen
+    uses give a selection-identical floor at ~1.8x (bench IDENTICAL at cap>=10k; 5k was too aggressive). Lazy import avoids a circular dep; 30000 is the bootstrap
+    fallback matching feature_engineering.UNIFIED_FE_SUBSAMPLE_N."""
     try:
         from .feature_engineering import UNIFIED_FE_SUBSAMPLE_N
     except ImportError as e:
@@ -158,21 +144,17 @@ def _pooled_gain_floor_perms_njit(scaled_flat, offsets, joint_card, h_x, mm_bias
 def _gen_target_shuffles_par_njit(y_codes, nperm, base_seed):
     """Generate ``nperm`` independent uniform target shuffles in a thread-parallel Fisher-Yates pass.
 
-    LARGE-N SHUFFLE-GEN LEVER. The maxT floor's per-shuffle ``rng.shuffle(y_perm)`` loop is the
-    DOMINANT large-n cost of the order-1 floor: at n=600k / nperm=200 the sequential numpy Fisher-Yates loop
-    (``pooled_permutation_null_gain_floor`` gen block) measured ~2.2s vs only ~0.29s for the njit histogram
-    kernel it feeds (~88% of the floor wall, ~4.4s over the two F2 FE-step floors) and it scales O(nperm * n).
+    LARGE-N SHUFFLE-GEN LEVER. The maxT floor's per-shuffle ``rng.shuffle(y_perm)`` loop is the DOMINANT large-n cost of the order-1 floor: at n=600k / nperm=200
+    the sequential numpy Fisher-Yates loop (``pooled_permutation_null_gain_floor`` gen block) measured ~2.2s vs only ~0.29s for the njit histogram kernel it feeds
+    (~88% of the floor wall, ~4.4s over the two F2 FE-step floors) and it scales O(nperm * n).
     The K shuffles are mutually INDEPENDENT, so this prange-parallelises the generation across permutations:
-    row ``k``'s permutation is produced by a Fisher-Yates seeded ONLY by ``base_seed + k`` (NOT by thread id
-    or schedule), so the full ``y_perms`` matrix is BIT-IDENTICAL run-to-run and thread-count-independent -
-    the floor (an ``np.quantile`` over the per-shuffle maxes) is deterministic for a fixed ``base_seed``.
+    row ``k``'s permutation is produced by a Fisher-Yates seeded ONLY by ``base_seed + k`` (NOT by thread id or schedule), so the full ``y_perms`` matrix is
+    BIT-IDENTICAL run-to-run and thread-count-independent - the floor (an ``np.quantile`` over the per-shuffle maxes) is deterministic for a fixed ``base_seed``.
 
-    This is a DIFFERENT draw sequence from numpy's ``Generator.shuffle`` (numba owns its own RNG), so the
-    floor it yields is statistically equivalent but not byte-identical to the legacy numpy-stream floor - it
-    is therefore routed by a per-host KTC crossover (``_permutation_null_shufflegen_ktc.shufflegen_use_numba``)
-    that engages ONLY at the large n where it MEASURED faster, keeping the small-n canonical/F2 suite on the
-    exact legacy numpy stream (byte-stable selection). Bench (8 threads, n=600k, nperm=200): 2.69s -> 1.00s
-    (2.7x), beating even the best GPU argsort-keys gen (1.4s chunked) with no GPU contention / OOM on a small
+    This is a DIFFERENT draw sequence from numpy's ``Generator.shuffle`` (numba owns its own RNG), so the floor it yields is statistically equivalent but not
+    byte-identical to the legacy numpy-stream floor - it is therefore routed by a per-host KTC crossover (``_permutation_null_shufflegen_ktc.shufflegen_use_numba``)
+    that engages ONLY at the large n where it MEASURED faster, keeping the small-n canonical/F2 suite on the exact legacy numpy stream (byte-stable selection).
+    Bench (8 threads, n=600k, nperm=200): 2.69s -> 1.00s (2.7x), beating even the best GPU argsort-keys gen (1.4s chunked) with no GPU contention / OOM on a small
     card. Each row is a true uniform permutation of ``y_codes`` (Fisher-Yates down-sweep, verified multiset)."""
     n = y_codes.shape[0]
     out = np.empty((nperm, n), dtype=y_codes.dtype)
@@ -194,11 +176,10 @@ def _generate_target_shuffles(y_codes: np.ndarray, nperm: int, dtype, rng, *, ra
     """Build the ``(nperm, n)`` target-shuffle matrix for the maxT floor, dispatching gen backend by a KTC crossover.
 
     LEGACY (default / small n): sequential numpy ``rng.shuffle`` - numpy owns the draw sequence so the floor
-    stays byte-identical to the historical per-shuffle path. NUMBA-PAR (large n, KTC-measured faster): the
-    prange Fisher-Yates above, a different-but-valid uniform stream gated to the large-n regime where its
-    2.7x gen speedup matters and where the small-n canonical suite never reaches (so selection stays stable
-    there). The numba path needs a concrete integer base seed; derive one deterministically from the caller's
-    ``random_seed`` (``None`` -> a fixed default) so a fixed seed yields a reproducible floor either way."""
+    stays byte-identical to the historical per-shuffle path. NUMBA-PAR (large n, KTC-measured faster): the prange Fisher-Yates above, a different-but-valid uniform
+    stream gated to the large-n regime where its 2.7x gen speedup matters and where the small-n canonical suite never reaches (so selection stays stable there). The
+    numba path needs a concrete integer base seed; derive one deterministically from the caller's ``random_seed`` (``None`` -> a fixed default) so a fixed seed
+    yields a reproducible floor either way."""
     n = int(y_codes.shape[0])
     nperm = int(nperm)
     use_numba = False
@@ -292,9 +273,8 @@ def _device_target_shuffles(y_codes: np.ndarray, n: int, nperm: int, fdr_dt: typ
 
             y_perms_dev = gen_target_shuffles_cupy(y_codes, nperm, fdr_dt, random_seed)
     except Exception:
-        # This fault path had zero logging and no circuit breaker, unlike
-        # the order-2 sibling. WARN once and trip so later calls this process skip the (likely
-        # poisoned) GPU context immediately instead of re-faulting silently on every call.
+        # This fault path had zero logging and no circuit breaker, unlike the order-2 sibling. WARN once and trip so later calls this process skip the (likely poisoned)
+        # GPU context immediately instead of re-faulting silently on every call.
         logger.warning(
             "MRMR FE: resident-GPU order-1 maxT permutation-null shuffle-gen faulted; tripping the "
             "GPU circuit breaker and falling back to the CPU shuffle-gen for the rest of this process.",
@@ -342,10 +322,9 @@ def _order1_candidate_stats(
         xcounts = np.bincount(xc, minlength=nb).astype(np.float64)
         px = xcounts[xcounts > 0] * inv_n
         kx_eff = int(px.shape[0])  # occupied bins of this candidate (idea-#9)
-        # int32 codes (not int64): the joint code ``x_code*nbins_y + y_code`` is < nbins_x*nbins_y,
-        # always within int32 - so this is BIT-IDENTICAL but halves the (n_cand x n) ``scaled_flat``
-        # and (nperm x n) ``y_perms`` pools below, which reach GBs at n=1M and drove an OOM
-        # (_permutation_null.py:239, (n_cand*n,) int64). Used only as histogram indices downstream.
+        # int32 codes (not int64): the joint code ``x_code*nbins_y + y_code`` is < nbins_x*nbins_y, always within int32 - so this is BIT-IDENTICAL but halves the (n_cand
+        # x n) ``scaled_flat`` and (nperm x n) ``y_perms`` pools below, which reach GBs at n=1M and drove an OOM (_permutation_null.py:239, (n_cand*n,) int64). Used only
+        # as histogram indices downstream.
         scaled_codes.append((xc * nbins_y).astype(np.int32))
         joint_card.append(nb * nbins_y)
         h_x.append(float(-(px * np.log(px)).sum()))
@@ -445,29 +424,22 @@ def pooled_permutation_null_gain_floor(
 
     REUSE-AUDIT RU-5 disposition: sharing the permuted-y draws across the order-1/2/3 null floors
     + the seeder self-gate was evaluated and REJECTED. The only cost sharing would save is generating the K
-    shuffles - measured 8.76ms for K=25 at n=20000 - which is negligible against the per-shuffle histogram
-    RESCORING that dominates each floor, and the floor statistics differ per order so they must each be
-    computed anyway. Sharing the same draws across orders would also correlate the per-order null estimates
-    (they are intended independent one-sided thresholds). Not worth it.
+    shuffles - measured 8.76ms for K=25 at n=20000 - which is negligible against the per-shuffle histogram RESCORING that dominates each floor, and the floor
+    statistics differ per order so they must each be computed anyway. Sharing the same draws across orders would also correlate the per-order null estimates (they
+    are intended independent one-sided thresholds). Not worth it.
 
-    ``factors_data`` must be the ordinal-encoded (int) screening matrix;
-    ``candidate_indices`` are the column indices of the single-feature candidates
-    (the ``y_index`` column is skipped if present). The returned scalar is the
-    ``quantile``-th quantile of the per-shuffle MAX corrected marginal MI over the
-    pool - a gain a genuine signal exceeds and chance-max noise does not.
+    ``factors_data`` must be the ordinal-encoded (int) screening matrix; ``candidate_indices`` are the column indices of the single-feature candidates (the
+    ``y_index`` column is skipped if present). The returned scalar is the ``quantile``-th quantile of the per-shuffle MAX corrected marginal MI over the pool - a
+    gain a genuine signal exceeds and chance-max noise does not.
 
-    The floor is the ``quantile`` (default 0.95) of the EXTREME (per-shuffle MAX) over ``n_permutations``
-    shuffles. The default is 200 (not 25): a 95th-percentile order statistic places only ~K*(1-q) draws
-    above it, so K=25 leaves ~1.25 draws in the estimated tail and the floor wobbles badly run-to-run
-    (high quantile-estimator variance); K=200 puts ~10 draws in the tail and the run-to-run std of the
-    floor drops several-fold on a fixed null (see _benchmarks/bench_maxt_floor_stability.py). A lower-
-    variance null floor is the correct behavior, so the default favors floor stability over the marginally
-    cheaper rescore - each extra shuffle pays a full pool-rescore, but the floor is computed once per
-    screen and 200 stays sub-second at production widths. Drop ``n_permutations`` to the legacy 25 only to
-    reproduce a pre-2026-06 floor (note the floor MOVES with K, so re-validate downstream selection).
+    The floor is the ``quantile`` (default 0.95) of the EXTREME (per-shuffle MAX) over ``n_permutations`` shuffles. The default is 200 (not 25): a 95th-percentile
+    order statistic places only ~K*(1-q) draws above it, so K=25 leaves ~1.25 draws in the estimated tail and the floor wobbles badly run-to-run (high
+    quantile-estimator variance); K=200 puts ~10 draws in the tail and the run-to-run std of the floor drops several-fold on a fixed null (see
+    _benchmarks/bench_maxt_floor_stability.py). A lower-variance null floor is the correct behavior, so the default favors floor stability over the marginally
+    cheaper rescore - each extra shuffle pays a full pool-rescore, but the floor is computed once per screen and 200 stays sub-second at production widths. Drop
+    ``n_permutations`` to the legacy 25 only to reproduce a pre-2026-06 floor (note the floor MOVES with K, so re-validate downstream selection).
 
-    Returns ``0.0`` (a no-op floor) when the pool is degenerate (n too small,
-    fewer than two scorable candidates, or a constant target), so callers can
+    Returns ``0.0`` (a no-op floor) when the pool is degenerate (n too small, fewer than two scorable candidates, or a constant target), so callers can
     unconditionally compare ``gain >= floor`` without special-casing.
     """
     n = int(factors_data.shape[0])
@@ -486,22 +458,16 @@ def pooled_permutation_null_gain_floor(
             f"target codes in [{int(y_codes.min())}, {int(y_codes.max())}] lie outside [0, {nbins_y}) of its nbins: the joint-count kernel indexes its table by them"
         )
 
-    # H(y) is invariant under permutation (relabelling only); H(x) too. Only the
-    # joint H(x, y_perm) changes per shuffle, so precompute the invariants once.
+    # H(y) is invariant under permutation (relabelling only); H(x) too. Only the joint H(x, y_perm) changes per shuffle, so precompute the invariants once.
     # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     y_counts = np.bincount(y_codes, minlength=nbins_y).astype(np.float64)
     py = y_counts[y_counts > 0] * inv_n
     h_y = float(-(py * np.log(py)).sum())
-    # Idea-#9: Miller-Madow bias uses the EFFECTIVE OCCUPIED bin
-    # count, not the nominal cardinality. Heavy-tailed engineered columns
-    # (e.g. a**2/b) bin to ~8 occupied cells out of nbins=16; the MM term
-    # ``(k_x-1)(k_y-1)/2n`` with nominal k OVER-corrects (it charges bias for
-    # empty cells that contribute no plug-in inflation), pushing the chance
-    # floor down and understating it. Using k_eff = #occupied bins is the
-    # statistically correct MM and tracks the true (null=0) MI 3.1-3.2x tighter
+    # Idea-#9: Miller-Madow bias uses the EFFECTIVE OCCUPIED bin count, not the nominal cardinality. Heavy-tailed engineered columns (e.g. a**2/b) bin to ~8 occupied
+    # cells out of nbins=16; the MM term ``(k_x-1)(k_y-1)/2n`` with nominal k OVER-corrects (it charges bias for empty cells that contribute no plug-in inflation),
+    # pushing the chance floor down and understating it. Using k_eff = #occupied bins is the statistically correct MM and tracks the true (null=0) MI 3.1-3.2x tighter
     # on heavy-tailed cols (residual |MI|: nominal 0.045/0.018 -> occupied
-    # 0.014/0.006 at n=2000/5000). y's occupied count is invariant under the
-    # relabelling shuffle, so it is fixed here.
+    # 0.014/0.006 at n=2000/5000). y's occupied count is invariant under the relabelling shuffle, so it is fixed here.
     ky_eff = int(py.shape[0])
 
     import os as _os
@@ -517,17 +483,13 @@ def pooled_permutation_null_gain_floor(
 
     nperm = int(n_permutations)
     rng = np.random.default_rng(random_seed)
-    # Pre-generate the K target shuffles in numpy (it owns the RNG draw sequence,
-    # matching the legacy per-shuffle ``rng.shuffle(y_perm)`` order exactly) so the
-    # fused njit MI pass below stays bit-identical to the pure-Python loop.
-    # y codes are < nbins_y -> int32 holds them; the (nperm x n) pool halves vs int64. shuffle still
-    # runs on an int32 buffer (numpy RNG draw order preserved -> floor stays bit-identical).
-    # Shuffle-gen is the DOMINANT large-n cost of this floor (~88% of wall at n>=600k); the K shuffles are
-    # independent, so at large n a KTC crossover routes generation to a thread-parallel njit Fisher-Yates
-    # (2.7x), while small n stays on the exact sequential numpy stream (byte-stable canonical/F2 selection).
-    # Decide the resident-GPU floor + DEVICE shuffle-gen up front: when the matrix can be born on the device
-    # (KTC says a big-VRAM host where it beats host gen + H2D), SKIP the host Fisher-Yates gen AND the H2D of
-    # the (nperm,n) matrix entirely. Else generate on the host (default; small-VRAM cards stay here).
+    # Pre-generate the K target shuffles in numpy (it owns the RNG draw sequence, matching the legacy per-shuffle ``rng.shuffle(y_perm)`` order exactly) so the fused
+    # njit MI pass below stays bit-identical to the pure-Python loop. y codes are < nbins_y -> int32 holds them; the (nperm x n) pool halves vs int64. shuffle still
+    # runs on an int32 buffer (numpy RNG draw order preserved -> floor stays bit-identical). Shuffle-gen is the DOMINANT large-n cost of this floor (~88% of wall at
+    # n>=600k); the K shuffles are independent, so at large n a KTC crossover routes generation to a thread-parallel njit Fisher-Yates (2.7x), while small n stays on
+    # the exact sequential numpy stream (byte-stable canonical/F2 selection). Decide the resident-GPU floor + DEVICE shuffle-gen up front: when the matrix can be born
+    # on the device (KTC says a big-VRAM host where it beats host gen + H2D), SKIP the host Fisher-Yates gen AND the H2D of the (nperm,n) matrix entirely. Else
+    # generate on the host (default; small-VRAM cards stay here).
     _resident_ok = False
     try:
         from ._permutation_null_resident_ktc import permnull_use_resident
@@ -551,13 +513,11 @@ def pooled_permutation_null_gain_floor(
     # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     _mm = np.asarray(mm_bias, dtype=np.float64)
 
-    # RESIDENT-GPU CROSSOVER (iter16): the per-shuffle MAX corrected MI over the pool is a
-    # (nperm x n_cand x n) histogram+MI loop - ONE batched workload (no per-pair launches, the iter13 trap).
-    # Route it to the resident cupy twin ONLY where a per-host KTC sweep MEASURED it faster than this njit
-    # kernel (wide pools p>=64 and/or large n on a capable card); the narrow tabular floor stays on CPU where
-    # the njit is already sub-second. Selection-equivalent (per-cell entropy differs only in FP reduction
-    # order ~1e-15; the host owns the final np.quantile). Any cupy/device error falls back to njit - the
-    # floor is NEVER broken by a GPU problem (correctness first).
+    # RESIDENT-GPU CROSSOVER (iter16): the per-shuffle MAX corrected MI over the pool is a (nperm x n_cand x n) histogram+MI loop - ONE batched workload (no per-pair
+    # launches, the iter13 trap). Route it to the resident cupy twin ONLY where a per-host KTC sweep MEASURED it faster than this njit kernel (wide pools p>=64 and/or
+    # large n on a capable card); the narrow tabular floor stays on CPU where the njit is already sub-second. Selection-equivalent (per-cell entropy differs only in
+    # FP reduction order ~1e-15; the host owns the final np.quantile). Any cupy/device error falls back to njit - the floor is NEVER broken by a GPU problem
+    # (correctness first).
     maxes = None
     if _resident_ok:
         maxes = _resident_floor_maxes(scaled_flat, offsets, _jc, _hx, _mm, h_y, y_perms_dev, y_perms, inv_n)
@@ -711,51 +671,34 @@ def pooled_pair_permutation_null_joint_mi_floor(
 ) -> float:
     """Return the ORDER-2 maxT permutation-null floor for a prospective-pair pool.
 
-    The FE step ranks prospective engineered PAIRS by the JOINT MI of
-    ``(x_i, x_j; y)`` over an O(p^2) candidate pool. At high p the MAXIMUM joint
-    MI over PURE-NOISE pairs is a positive order statistic that grows with the
-    pool size - the SAME best-of-p selection bias the order-1 floor rejects, now
-    at order 2. The per-pair prevalence gates (``fe_min_pair_mi_prevalence`` /
-    ``fe_synergy_min_prevalence``) are PER-PAIR; they centre each pair's own
-    finite-sample bias but do NOT account for the max-over-pool selection, so a
-    wide noise matrix still surfaces "synergistic-looking" noise pairs whose
-    joint MI is merely the best chance hit.
+    The FE step ranks prospective engineered PAIRS by the JOINT MI of ``(x_i, x_j; y)`` over an O(p^2) candidate pool. At high p the MAXIMUM joint MI over
+    PURE-NOISE pairs is a positive order statistic that grows with the pool size - the SAME best-of-p selection bias the order-1 floor rejects, now at order 2. The
+    per-pair prevalence gates (``fe_min_pair_mi_prevalence`` / ``fe_synergy_min_prevalence``) are PER-PAIR; they centre each pair's own finite-sample bias but do
+    NOT account for the max-over-pool selection, so a wide noise matrix still surfaces "synergistic-looking" noise pairs whose joint MI is merely the best chance
+    hit.
 
     This is the Westfall-Young maxT step-down null on the SELECTION statistic:
-    shuffle the discretised target ``classes_y`` K times (destroying every X-y
-    dependency while preserving each column's marginal distribution AND the pool
-    size), and for each shuffle record the MAXIMUM joint MI over the WHOLE
-    candidate pair pool via the SAME batched plug-in joint-MI estimator the FE
-    screen scores ``pair_mi`` with (:func:`batch_pair_mi_prange`), so the floor
-    is on the exact same scale as the values it gates. The ``quantile``-th
-    quantile of that K-sample max-distribution is a joint-MI floor a genuine
-    synergy pair (XOR / product / bilinear - joint MI FAR above chance) clears
-    and the best-of-p noise pair does not.
+    shuffle the discretised target ``classes_y`` K times (destroying every X-y dependency while preserving each column's marginal distribution AND the pool size),
+    and for each shuffle record the MAXIMUM joint MI over the WHOLE candidate pair pool via the SAME batched plug-in joint-MI estimator the FE screen scores
+    ``pair_mi`` with (:func:`batch_pair_mi_prange`), so the floor is on the exact same scale as the values it gates. The ``quantile``-th quantile of that K-sample
+    max-distribution is a joint-MI floor a genuine synergy pair (XOR / product / bilinear - joint MI FAR above chance) clears and the best-of-p noise pair does not.
 
-    ``classes_y`` is the per-row ordinal target code (the array the FE joint-MI
-    sweep scores against); ``freqs_y`` its class-probability vector, INVARIANT
-    under permutation (relabelling rows only), so it is reused across shuffles.
-    The floor is applied IN ADDITION to the existing per-pair prevalence gates.
+    ``classes_y`` is the per-row ordinal target code (the array the FE joint-MI sweep scores against); ``freqs_y`` its class-probability vector, INVARIANT under
+    permutation (relabelling rows only), so it is reused across shuffles. The floor is applied IN ADDITION to the existing per-pair prevalence gates.
 
-    Returns ``0.0`` (a no-op floor) when the pool is degenerate (n too small,
-    fewer than two candidate pairs, single-class target, or no permutations
-    requested), so callers can unconditionally compare ``pair_mi >= floor``.
+    Returns ``0.0`` (a no-op floor) when the pool is degenerate (n too small, fewer than two candidate pairs, single-class target, or no permutations requested), so
+    callers can unconditionally compare ``pair_mi >= floor``.
 
     The K shuffled joint-MI matrices come from the one-launch device kernel (``_pair_mi_perm_cuda``) when the host's tuning-cache entry prefers it and the shape fits, else from the
     permutation-batched CPU kernel; both read the same host shuffles. ``device_only`` skips the CPU kernel and raises ``DeviceKernelDeclinedError`` instead, so a caller with its own
     fallback can take it.
 
-    MM-DEBIAS (2026-06-09, IRON RULE). When ``mm_debias`` the FE
-    joint-prevalence RATIO gate downstream subtracts the Miller-Madow joint-MI
-    bias from its ``pair_mi`` denominator, which LOWERS the bar and admits more
-    pairs. To keep this floor (the outer best-of-pool guard) on the SAME scale -
-    so lowering the ratio bar does NOT weaken the floor - we subtract the per-pair
-    Miller-Madow MI bias ``(k_joint-1)(k_y-1)/2n`` (occupied joint-K, #4) from EACH
-    pair's joint MI BEFORE the per-shuffle max. The per-pair bias is permutation-
-    invariant (X-columns + k_y unchanged under y-shuffle), so it is precomputed once
-    and applied to every shuffle, and the caller subtracts the IDENTICAL per-pair
-    term from the observed ``pair_mi`` before the ``>= floor`` comparison (consistent
-    debias on both sides). ``->`` the raw floor as ``n -> inf``.
+    MM-DEBIAS (2026-06-09, IRON RULE). When ``mm_debias`` the FE joint-prevalence RATIO gate downstream subtracts the Miller-Madow joint-MI bias from its
+    ``pair_mi`` denominator, which LOWERS the bar and admits more pairs. To keep this floor (the outer best-of-pool guard) on the SAME scale - so lowering the ratio
+    bar does NOT weaken the floor - we subtract the per-pair Miller-Madow MI bias ``(k_joint-1)(k_y-1)/2n`` (occupied joint-K, #4) from EACH pair's joint MI BEFORE
+    the per-shuffle max. The per-pair bias is permutation-invariant (X-columns + k_y unchanged under y-shuffle), so it is precomputed once and applied to every
+    shuffle, and the caller subtracts the IDENTICAL per-pair term from the observed ``pair_mi`` before the ``>= floor`` comparison (consistent debias on both
+    sides). ``->`` the raw floor as ``n -> inf``.
 
     ``scaled``: with ``mm_debias`` and a pool large enough to matter (``_pair_floor_scaled``) the floor comes from a row subsample times ``n_sub / n`` after the scaling error was measured on a block of the pairs
     (``None``, the default, tries it; ``False`` computes the exact floor, as ``MLFRAME_FE_PAIR_FLOOR_SCALED=0`` does for every call).
@@ -773,19 +716,15 @@ def pooled_pair_permutation_null_joint_mi_floor(
         if floor_scaled is not None:
             return floor_scaled
 
-    # ROW-SUBSAMPLE the floor compute (noise-floor-cap regime). The floor is a q=0.95
-    # QUANTILE of the per-shuffle MAX joint-MI over the O(p^2) pool - a COARSE noise threshold, not a
-    # precise per-pair statistic. Its dominant term is the finite-sample plug-in MI bias ~ (k_joint-1)
-    # (k_y-1)/2n, so subsampling rows raises the floor slightly (more CONSERVATIVE: it rejects the same
-    # noise pairs and MORE), while the SURVIVORS' observed pair_mi is still scored at the FULL screen n
-    # by the caller. Selection holds because genuine synergy pairs sit far above the (still-small) floor
-    # even at the cap; validated selection-IDENTICAL at cap>=10k (bench_pair_maxt_floor_subsample.py:
-    # full-30k floor=0.0177 540ms vs cap-15k 0.0366 1.83x IDENTICAL, cap-10k 2.41x IDENTICAL). Gated on
-    # the detectable safe condition n>cap; env-tunable MLFRAME_FE_PAIR_MAXT_MAX_ROWS (default 15000, set
-    # 0 to disable). Contiguous head-view => zero-copy (the screen matrix is already a random subsample).
-    # When mm_debias is on, the caller subtracts the IDENTICAL per-pair MM bias (computed at FULL n) from
-    # the observed pair_mi at the gate, so the floor's internal bias must stay on the full-n scale too -
-    # skip the cap in that mode to preserve the consistent-debias-on-both-sides contract.
+    # ROW-SUBSAMPLE the floor compute (noise-floor-cap regime). The floor is a q=0.95 QUANTILE of the per-shuffle MAX joint-MI over the O(p^2) pool - a COARSE noise
+    # threshold, not a precise per-pair statistic. Its dominant term is the finite-sample plug-in MI bias ~ (k_joint-1) (k_y-1)/2n, so subsampling rows raises the
+    # floor slightly (more CONSERVATIVE: it rejects the same noise pairs and MORE), while the SURVIVORS' observed pair_mi is still scored at the FULL screen n by the
+    # caller. Selection holds because genuine synergy pairs sit far above the (still-small) floor even at the cap; validated selection-IDENTICAL at cap>=10k
+    # (bench_pair_maxt_floor_subsample.py:
+    # full-30k floor=0.0177 540ms vs cap-15k 0.0366 1.83x IDENTICAL, cap-10k 2.41x IDENTICAL). Gated on the detectable safe condition n>cap; env-tunable
+    # MLFRAME_FE_PAIR_MAXT_MAX_ROWS (default 15000, set 0 to disable). Contiguous head-view => zero-copy (the screen matrix is already a random subsample). When
+    # mm_debias is on, the caller subtracts the IDENTICAL per-pair MM bias (computed at FULL n) from the observed pair_mi at the gate, so the floor's internal bias
+    # must stay on the full-n scale too - skip the cap in that mode to preserve the consistent-debias-on-both-sides contract.
     _max_rows = 0 if mm_debias else _pair_maxt_max_rows()
     if 0 < _max_rows < n:
         factors_data = factors_data[:_max_rows]
@@ -795,10 +734,9 @@ def pooled_pair_permutation_null_joint_mi_floor(
         # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
         freqs_y = np.bincount(np.asarray(classes_y).astype(np.int64), minlength=k_y).astype(np.float64) / n
 
-    # Reuse the exact batched plug-in joint-MI estimator the FE pair screen scores ``pair_mi`` with (CPU njit
-    # prange - deterministic, GPU-independent), so the per-shuffle max is on the same scale as the gated value.
-    # The permutation-BATCHED variant computes each pair's joint encoding + x-marginal ONCE and reuses them across
-    # all K shuffles (only the (joint, y_perm) contingency re-runs per shuffle) - ~1.71x, bit-identical.
+    # Reuse the exact batched plug-in joint-MI estimator the FE pair screen scores ``pair_mi`` with (CPU njit prange - deterministic, GPU-independent), so the
+    # per-shuffle max is on the same scale as the gated value. The permutation-BATCHED variant computes each pair's joint encoding + x-marginal ONCE and reuses them
+    # across all K shuffles (only the (joint, y_perm) contingency re-runs per shuffle) - ~1.71x, bit-identical.
     from mlframe.feature_selection.filters.info_theory.shared import joint_cardinality_cap
 
     pa = np.ascontiguousarray(pair_a, dtype=np.int64)
@@ -848,35 +786,25 @@ def pooled_triple_permutation_null_joint_mi_floor(
 ) -> float:
     """Return the ORDER-3 maxT permutation-null floor for a candidate-TRIPLE pool.
 
-    The mandatory safety rail for any 3-way interaction proposer (the
-    surrogate-GBM split-co-occurrence seeder #6, the CMI-lattice #10, ...): the
-    triplet / quadruplet FE modules historically seed by univariate top-N and lack
-    an order-MATCHED permutation floor, so OPENING 3-way generation WILL surface
-    chance-max noise triples - a wide noise matrix's MAXIMUM 3-D joint MI over the
-    proposed triple pool is a positive order statistic that grows with the pool size,
-    the SAME best-of-pool selection bias the order-1 / order-2 floors reject, now at
-    order 3 (and STRONGER: the 3-way joint cardinality inflates the plug-in joint MI
+    The mandatory safety rail for any 3-way interaction proposer (the surrogate-GBM split-co-occurrence seeder #6, the CMI-lattice #10, ...): the triplet /
+    quadruplet FE modules historically seed by univariate top-N and lack an order-MATCHED permutation floor, so OPENING 3-way generation WILL surface chance-max
+    noise triples - a wide noise matrix's MAXIMUM 3-D joint MI over the proposed triple pool is a positive order statistic that grows with the pool size, the SAME
+    best-of-pool selection bias the order-1 / order-2 floors reject, now at order 3 (and STRONGER: the 3-way joint cardinality inflates the plug-in joint MI
     further).
 
     This is the Westfall-Young maxT step-down null on the order-3 selection statistic:
-    shuffle the discretised target ``classes_y`` K times (destroying every X-y
-    dependency while preserving each column's marginal AND the pool size), and for each
-    shuffle record the MAXIMUM 3-way joint MI over the WHOLE candidate-triple pool via
-    the SAME batched plug-in joint-MI estimator the screen scores a triple with
-    (:func:`batch_triple_mi_prange`, which dense-renumbers the 3-way joint so its
-    cardinality stays <= n). The ``quantile``-th quantile of that K-sample
+    shuffle the discretised target ``classes_y`` K times (destroying every X-y dependency while preserving each column's marginal AND the pool size), and for each
+    shuffle record the MAXIMUM 3-way joint MI over the WHOLE candidate-triple pool via the SAME batched plug-in joint-MI estimator the screen scores a triple with
+    (:func:`batch_triple_mi_prange`, which dense-renumbers the 3-way joint so its cardinality stays <= n). The ``quantile``-th quantile of that K-sample
     max-distribution is a joint-MI floor a genuine 3-way needle (XOR / triple product
     - joint MI FAR above chance) clears and the best-of-pool noise triple does not.
 
-    ``classes_y`` is the per-row ordinal target code; ``freqs_y`` its class-probability
-    vector, INVARIANT under permutation, so it is reused across shuffles. The floor is
-    applied IN ADDITION to any per-triple gates, mirroring the order-2 floor's role.
+    ``classes_y`` is the per-row ordinal target code; ``freqs_y`` its class-probability vector, INVARIANT under permutation, so it is reused across shuffles. The
+    floor is applied IN ADDITION to any per-triple gates, mirroring the order-2 floor's role.
 
-    Returns ``0.0`` (a no-op floor) when the pool is degenerate (n too small, fewer than
-    two candidate triples, single-class target, or no permutations requested), so callers
-    can unconditionally compare ``triple_mi >= floor``. ``->`` the raw chance ceiling as
-    the pool shrinks (a proposer-pruned small triple pool is LESS punishing than all
-    C(p, 3) - tighter multiple-comparison correction, the architectural through-line).
+    Returns ``0.0`` (a no-op floor) when the pool is degenerate (n too small, fewer than two candidate triples, single-class target, or no permutations requested),
+    so callers can unconditionally compare ``triple_mi >= floor``. ``->`` the raw chance ceiling as the pool shrinks (a proposer-pruned small triple pool is LESS
+    punishing than all C(p, 3) - tighter multiple-comparison correction, the architectural through-line).
     """
     n = int(factors_data.shape[0])
     _validate_triple_floor_inputs(factors_data, nbins, triple_a, triple_b, triple_c, classes_y, freqs_y)
@@ -887,12 +815,10 @@ def pooled_triple_permutation_null_joint_mi_floor(
     if k_y < 2:
         return 0.0
 
-    # Reuse the exact batched plug-in 3-way joint-MI kernel a triple is scored with
-    # (CPU njit prange - deterministic, GPU-independent for the floor compute), so the
-    # per-shuffle max is on the same scale as the gated ``triple_mi``. The order-2 floor
-    # above uses ``batch_pair_mi_perm_batched`` to hoist the permutation-invariant joint
-    # code/marginal out of the K-shuffle loop; mirror that here with the order-3 sibling
-    # (the raw dense-renumbered triple code is likewise invariant under a y-permutation).
+    # Reuse the exact batched plug-in 3-way joint-MI kernel a triple is scored with (CPU njit prange - deterministic, GPU-independent for the floor compute), so the
+    # per-shuffle max is on the same scale as the gated ``triple_mi``. The order-2 floor above uses ``batch_pair_mi_perm_batched`` to hoist the permutation-invariant
+    # joint code/marginal out of the K-shuffle loop; mirror that here with the order-3 sibling (the raw dense-renumbered triple code is likewise invariant under a
+    # y-permutation).
     from .info_theory import batch_triple_mi_perm_batched
     from mlframe.feature_selection.filters.info_theory.shared import joint_cardinality_cap
 
@@ -927,11 +853,9 @@ def pairwise_mm_joint_bias(
     nbins: np.ndarray,
     k_y: int,
 ) -> np.ndarray:
-    """Per-pair Miller-Madow joint-MI bias ``(k_joint-1)(k_y-1)/2n`` (occupied
-    joint-K) for a candidate-pair pool. Public wrapper around
+    """Per-pair Miller-Madow joint-MI bias ``(k_joint-1)(k_y-1)/2n`` (occupied joint-K) for a candidate-pair pool. Public wrapper around
     :func:`_pairwise_occupied_joint_k` so the FE gate can subtract the SAME per-pair
-    term from the observed ``pair_mi`` that the MM-debiased maxT floor subtracted
-    from its per-shuffle joint MIs (IRON RULE: consistent debias on both sides).
+    term from the observed ``pair_mi`` that the MM-debiased maxT floor subtracted from its per-shuffle joint MIs (IRON RULE: consistent debias on both sides).
     Returns an all-zero vector when ``k_y <= 1`` (degenerate target)."""
     n = int(factors_data.shape[0])
     _validate_pair_columns(factors_data, nbins, pair_a, pair_b)

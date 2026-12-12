@@ -1,8 +1,7 @@
 """Regression tests for audits/full_audit_2026-07-21/fe_transformer_c.md (F1-F15).
 
-F11 (stale comment) and the dismissed PR5 (row_attention_stage4_adaptive_njit turned out to have a live
-caller in adaptive_bandwidth.py, outside this cluster's file list -- confirmed via grep, nothing to fix)
-have no dedicated test. PR1-PR4/PR6 are test-coverage/docs proposals satisfied by the tests below plus the
+F11 (stale comment) and the dismissed PR5 (row_attention_stage4_adaptive_njit turned out to have a live caller in adaptive_bandwidth.py, outside this cluster's
+file list -- confirmed via grep, nothing to fix) have no dedicated test. PR1-PR4/PR6 are test-coverage/docs proposals satisfied by the tests below plus the
 docstring additions made alongside each fix.
 """
 
@@ -405,9 +404,8 @@ def test_f14_stage4_dispatch_uses_identity_not_name_collision():
     X_train = rng.normal(size=(n_train, d)).astype(np.float32)
     y_train = rng.normal(size=n_train).astype(np.float32)
     bank = build_key_bank(X_train, y_train, seed=0, n_heads=1, head_dim=head_dim, standardize=True)
-    # Pretend GPU-resident so the k_proj_device branch is live -- pre-fix, the __name__ string match would
-    # route through this fake callable's incompatible signature (TypeError on the device kwargs); post-fix
-    # the identity check correctly recognises it is NOT the real cupy kernel.
+    # Pretend GPU-resident so the k_proj_device branch is live -- pre-fix, the __name__ string match would route through this fake callable's incompatible signature
+    # (TypeError on the device kwargs); post-fix the identity check correctly recognises it is NOT the real cupy kernel.
     bank.k_proj_device = ["sentinel"]
     bank.y_train_device = "sentinel"
 

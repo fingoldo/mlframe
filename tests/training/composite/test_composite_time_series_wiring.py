@@ -1,9 +1,7 @@
 """M9: time-series transform auto-wiring.
 
-When ``time_series_transforms_enabled`` is set, the three chronological-order
-transforms (ewma_residual / rolling_quantile_ratio / frac_diff) join the
-discovery candidate set; combined with ``time_column`` (M6) the screening sample
-is time-ordered so they evaluate on a genuine forward sequence.
+When ``time_series_transforms_enabled`` is set, the three chronological-order transforms (ewma_residual / rolling_quantile_ratio / frac_diff) join the discovery
+candidate set; combined with ``time_column`` (M6) the screening sample is time-ordered so they evaluate on a genuine forward sequence.
 """
 
 from __future__ import annotations
@@ -42,8 +40,7 @@ class TestM9Config:
 class TestM9Discovery:
     """Groups tests covering m9 discovery."""
     def test_time_series_discovery_runs_clean_on_temporal_frame(self) -> None:
-        """End-to-end: enabling the TS transforms + a time_column does not crash
-        discovery and time-orders the screen."""
+        """End-to-end: enabling the TS transforms + a time_column does not crash discovery and time-orders the screen."""
         rng = np.random.default_rng(0)
         n = 4000
         ts = np.arange(n)

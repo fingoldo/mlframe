@@ -1,9 +1,8 @@
 """X_OSS_HYGIENE_PACKAGING-4 regression test: docs/MRMR_RESEARCH.md's 'Critical gaps' section must not
 contradict its own 'Recommendations'/backlog sections about the Fleuret synergy-rejection fix.
 
-Pre-fix, 'Critical gaps' called the JMI/JMIM synergy fix "still unfixed" / said there was "No protection
-against synergy destruction", while the same doc's Recommendations section and backlog table both mark
-the JMIM redundancy_aggregator as shipped, and fleuret.py's own docstring confirms it.
+Pre-fix, 'Critical gaps' called the JMI/JMIM synergy fix "still unfixed" / said there was "No protection against synergy destruction", while the same doc's
+Recommendations section and backlog table both mark the JMIM redundancy_aggregator as shipped, and fleuret.py's own docstring confirms it.
 """
 
 from __future__ import annotations
@@ -35,9 +34,8 @@ def test_doc_does_not_cite_the_deleted_rfecv_monolith_path():
 
 
 def test_dummy_baselines_guide_cites_a_real_logger_name():
-    """X_OSS_HYGIENE_PACKAGING-7: dummy_baselines_guide.md must instruct users to raise a logger name
-    that actually exists (mlframe.training.baselines), not the pre-split mlframe.training.dummy_baselines
-    name, which is not a parent of any of the split submodules' loggers and so is a complete no-op."""
+    """X_OSS_HYGIENE_PACKAGING-7: dummy_baselines_guide.md must instruct users to raise a logger name that actually exists (mlframe.training.baselines), not the
+    pre-split mlframe.training.dummy_baselines name, which is not a parent of any of the split submodules' loggers and so is a complete no-op."""
     doc = (REPO_ROOT / "docs" / "dummy_baselines_guide.md").read_text(encoding="utf-8")
     assert "raise\nthe logger level for `mlframe.training.dummy_baselines`" not in doc
     assert "raise\nthe logger level for `mlframe.training.baselines`" in doc

@@ -1,8 +1,7 @@
 """The permutation-batched maxT pair-MI kernel is bit-identical to the per-shuffle batch_pair_mi_prange.
 
-``pooled_pair_permutation_null_joint_mi_floor`` reuses each pair's joint encoding + x-marginal across all K
-shuffles (only the (joint, y_perm) contingency re-runs). This must produce EXACTLY the same MI per (shuffle, pair)
-as calling ``batch_pair_mi_prange`` once per shuffle, so the maxT floor is unchanged.
+``pooled_pair_permutation_null_joint_mi_floor`` reuses each pair's joint encoding + x-marginal across all K shuffles (only the (joint, y_perm) contingency
+re-runs). This must produce EXACTLY the same MI per (shuffle, pair) as calling ``batch_pair_mi_prange`` once per shuffle, so the maxT floor is unchanged.
 """
 
 import numpy as np

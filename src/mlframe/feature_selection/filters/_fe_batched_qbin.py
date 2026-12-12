@@ -70,9 +70,8 @@ _QBIN_VARIANTS = {
 
 
 def _get_qbin_coder_kernel(real: str = "double", out: str = "long long"):
-    """Fused one-pass coder for batched_quantile_bin_gpu: per element, count the distinct interior edge
-    values <= x (plus the 2-distinct special case) in a single (n, K) read/write, instead of the
-    ~3*(nbins+1) full-matrix elementwise passes the broadcast loop costs (nsys on the cupy polynom
+    """Fused one-pass coder for batched_quantile_bin_gpu: per element, count the distinct interior edge values <= x (plus the 2-distinct special case) in a single (n,
+    K) read/write, instead of the ~3*(nbins+1) full-matrix elementwise passes the broadcast loop costs (nsys on the cupy polynom
     search: that loop was ~76%% of kernel GPU time - add 41.3%% + greater 15.8%% + bool-copy 14.1%%).
     Bit-identical: same interior/first-occurrence/ndistinct==2 terms, just fused.
 

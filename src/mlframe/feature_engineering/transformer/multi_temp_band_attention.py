@@ -12,8 +12,7 @@ Mechanism (regression):
 Why this is structurally additive over iter 57:
 - Iter 57 used a single fixed temperature (1.0) — query sees one band-membership distribution.
 - Iter 58 sweeps sharp (winner-take-most) + medium (calibrated) + soft (smeared) memberships simultaneously.
-- The three views capture different "decisiveness" of band assignment; tree boostings get richer feature breadth without
-  redoing centroid computation.
+- The three views capture different "decisiveness" of band assignment; tree boostings get richer feature breadth without redoing centroid computation.
 
 Leakage discipline: identical to iter 57 — band assignments + centroids/y-stats per fold from train-fold rows only.
 
@@ -140,8 +139,7 @@ def compute_multi_temp_band_attention_features(
         sq = _squared_dists(Xq_s, band_centroids)  # (n_q, n_total)
         scores = -sq
         if band_empty.any():
-            # Same empty-band-at-origin phantom-anchor issue as quantile_band_attention.py's F2, repeated
-            # across all temperatures here since they all share the same `scores`.
+            # Same empty-band-at-origin phantom-anchor issue as quantile_band_attention.py's F2, repeated across all temperatures here since they all share the same `scores`.
             scores = scores.copy()
             scores[:, band_empty] = -np.inf
         n_q = Xq_s.shape[0]

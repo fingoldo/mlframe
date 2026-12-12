@@ -3,9 +3,8 @@
 Run from mlframe root:
     python scripts/bench_slice_es_synthetics.py
 
-For each construction we run baseline (single-val ES) vs slice-stable (K random and K temporal)
-across N seeds, paired Wilcoxon one-sided test. Picks the construction with the strongest
-signal that slice-stable improves test RMSE.
+For each construction we run baseline (single-val ES) vs slice-stable (K random and K temporal) across N seeds, paired Wilcoxon one-sided test. Picks the
+construction with the strongest signal that slice-stable improves test RMSE.
 
 The constructions target known failure modes of single-val ES:
 

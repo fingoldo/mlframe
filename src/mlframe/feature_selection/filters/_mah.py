@@ -1,11 +1,9 @@
 """Multidimensional Adaptive Histogram (MAH) MI estimator.
 
-Python port of Marx, Yang, van Leeuwen (2021), "Estimating Conditional Mutual
-Information for Discrete-Continuous Mixtures using Multi-Dimensional Adaptive
+Python port of Marx, Yang, van Leeuwen (2021), "Estimating Conditional Mutual Information for Discrete-Continuous Mixtures using Multi-Dimensional Adaptive
 Histograms", SIAM Int. Conf. Data Mining (SDM 2021). arXiv:2101.05009.
 
-Algorithm overview (marginal 1-D MI variant; the paper's main contribution
-is the multi-d CMI version, but the 1-D marginal estimator inherits the same
+Algorithm overview (marginal 1-D MI variant; the paper's main contribution is the multi-d CMI version, but the 1-D marginal estimator inherits the same
 stochastic-complexity-of-histogram bin-merge logic):
 
   1. Initial fine quantile binning of X and Y (max K bins each).
@@ -14,23 +12,19 @@ stochastic-complexity-of-histogram bin-merge logic):
 
          L_NML(joint | M) = -log Sum_{n_1..n_K} prod_i n_i! / n!  (Shtarkov)
 
-     equivalently the regret-of-regret term has a closed form via the
-     multinomial NML regret (Mononen-Myllymaeki 2008):
+     equivalently the regret-of-regret term has a closed form via the multinomial NML regret (Mononen-Myllymaeki 2008):
 
          R(K, N) ~ ((K-1)/2) * log(N / (2 * pi)) + log Gamma(K/2)
 
-     The estimator MERGES bins whenever the NML code shortens (the regret
-     reduction outweighs the empirical-likelihood reduction).
+     The estimator MERGES bins whenever the NML code shortens (the regret reduction outweighs the empirical-likelihood reduction).
 
-  3. After merging, the joint counts give plug-in MI in nats, but the SCI
-     score (stochastic complexity index) is what the paper uses for
+  3. After merging, the joint counts give plug-in MI in nats, but the SCI score (stochastic complexity index) is what the paper uses for
      hypothesis-test calibration:
 
          SCI(X; Y) = L_NML(X | flat marginal Y) - L_NML(X | refined joint)
 
-     Under H_0 (X indep Y) the expected SCI is 0; large SCI signals real
-     dependence. We return SCI / N - a regret-normalised proxy for I(X; Y)
-     in nats per sample, with the same 0-under-independence property.
+     Under H_0 (X indep Y) the expected SCI is 0; large SCI signals real dependence. We return SCI / N - a regret-normalised proxy for I(X; Y) in nats per sample,
+     with the same 0-under-independence property.
 
 Reference: https://arxiv.org/abs/2101.05009
 R code (canonical): https://github.com/ylincen/CMI-adaptive-hist
@@ -58,33 +52,27 @@ from mlframe._array_buffer import array_buffer
 
 logger = logging.getLogger(__name__)
 
-# Y-BINNING CACHE: ``per_feature_edges``/``mah_mi`` dispatchers call ``mah_bin_edges``/``mah_mi`` ONCE PER
-# COLUMN (up to 500 columns for one fit) with the SAME ``y`` object every time - yet each call re-derives y's
-# quantile/label binning (``np.unique``/``np.quantile``/``np.searchsorted``) from scratch. y is fixed for the whole
-# dispatch, so cache the binning keyed on ``(id(y), K)`` with a weakref identity guard (mirrors the ``_cmi_cuda``
-# resident-cache pattern): a recycled id (y GC'd, allocator reuses the address) fails the ``ref() is y`` check and
-# recomputes, never returning a stale binning. Small bound (a handful of concurrent fits/folds) since each entry is
-# only an O(n) int array, not a big buffer.
+# Y-BINNING CACHE: ``per_feature_edges``/``mah_mi`` dispatchers call ``mah_bin_edges``/``mah_mi`` ONCE PER COLUMN (up to 500 columns for one fit) with the SAME
+# ``y`` object every time - yet each call re-derives y's quantile/label binning (``np.unique``/``np.quantile``/``np.searchsorted``) from scratch. y is fixed for
+# the whole dispatch, so cache the binning keyed on ``(id(y), K)`` with a weakref identity guard (mirrors the ``_cmi_cuda`` resident-cache pattern): a recycled id
+# (y GC'd, allocator reuses the address) fails the ``ref() is y`` check and recomputes, never returning a stale binning. Small bound (a handful of concurrent
+# fits/folds) since each entry is only an O(n) int array, not a big buffer.
 _Y_BINNING_CACHE: "OrderedDict[tuple, tuple[weakref.ReferenceType, tuple[np.ndarray, int]]]" = OrderedDict()
 _Y_BINNING_CACHE_MAX_ENTRIES = 8
 _Y_BINNING_LOCK = threading.Lock()
 
 
 def _compute_y_binning(y: np.ndarray, K: int) -> tuple[np.ndarray, int]:
-    """(yb, K_y): genuinely low-cardinality y (<=K distinct values, any dtype) label-encodes exactly;
-    everything else K-quantile-bins, regardless of dtype.
+    """(yb, K_y): genuinely low-cardinality y (<=K distinct values, any dtype) label-encodes exactly; everything else K-quantile-bins, regardless of dtype.
 
     Bug fix: the prior condition was ``dtype.kind in "iub" OR unique.size <= K``, which
     routed EVERY integer-dtype y (bool/int8..int64) through the exact label-encode branch unconditionally
     - including a high-cardinality but integer-typed target (e.g. a rounded price/timestamp/count with
-    thousands of distinct values, which is effectively continuous). That set ``K_y`` to the FULL
-    cardinality instead of capping at K, and the (K_x, K_y) joint table then fed ``_greedy_merge_bins``'s
-    per-step O(rows * cols) candidate-matrix rebuild across O(cols) candidates, repeated as cols shrinks by
-    1 each step - an O(rows * K_y^3)-ish blowup. Measured: n=3000, K_y~2000 (int64 target) hangs past 40s
-    (pre-fix code, verified via ``timeout 40 python ...`` -> exit 124); this fix keeps it fast because the
-    quantile branch caps ``K_y <= K`` (16 by default) regardless of dtype. Any real MRMR user picking
-    ``binning_scheme='mah'`` with an integer-coded continuous-like target hit this DoS silently
-    (no error, no warning - the fit just never returns from this column's edge computation).
+    thousands of distinct values, which is effectively continuous). That set ``K_y`` to the FULL cardinality instead of capping at K, and the (K_x, K_y) joint table
+    then fed ``_greedy_merge_bins``'s per-step O(rows * cols) candidate-matrix rebuild across O(cols) candidates, repeated as cols shrinks by 1 each step - an
+    O(rows * K_y^3)-ish blowup. Measured: n=3000, K_y~2000 (int64 target) hangs past 40s (pre-fix code, verified via ``timeout 40 python ...`` -> exit 124); this
+    fix keeps it fast because the quantile branch caps ``K_y <= K`` (16 by default) regardless of dtype. Any real MRMR user picking ``binning_scheme='mah'`` with an
+    integer-coded continuous-like target hit this DoS silently (no error, no warning - the fit just never returns from this column's edge computation).
     """
     uniq_y = np.unique(y)
     if uniq_y.size <= K:
@@ -331,7 +319,8 @@ def _pair_gain_conditional(cur, i, axis):
     """Code length saved by merging the slices ``i`` and ``i + 1`` along ``axis``, counted on the CONDITIONAL distribution of the other variable: ``SC(a) + SC(b) - SC(a + b)``.
 
     ``a`` and ``b`` are the count vectors of the two slices over the other axis (the y distribution of two adjacent x bins). Merging two slices whose distributions agree saves one regret term and
-    costs nothing; merging two that differ costs ``N`` times their Jensen-Shannon divergence. Positive when the merge shortens the description of the other variable given this one."""
+    costs nothing; merging two that differ costs ``N`` times their Jensen-Shannon divergence. Positive when the merge shortens the description of the other variable given this one.
+    """
     n_other = cur.shape[1] if axis == 0 else cur.shape[0]
     a = np.empty(n_other)
     b = np.empty(n_other)
@@ -393,12 +382,9 @@ def _greedy_merge_core(joint, conditional=True, merge_columns=True, name_cuts=Fa
 
 @njit(nogil=True, cache=True)
 def _greedy_merge_bins(joint):
-    """Greedy column- and row-merging of a (K_x, K_y) joint table guided by
-    the JOINT NML code length (Marx 2021 sec. 3.2): merge when the regret
-    reduction outweighs the log-likelihood increase. Operates on the full
-    flat joint matrix, not the marginal - so merging is data-dependent
-    (preserves the joint structure even when the marginal would otherwise
-    collapse).
+    """Greedy column- and row-merging of a (K_x, K_y) joint table guided by the JOINT NML code length (Marx 2021 sec. 3.2): merge when the regret reduction outweighs
+    the log-likelihood increase. Operates on the full flat joint matrix, not the marginal - so merging is data-dependent (preserves the joint structure even when
+    the marginal would otherwise collapse).
     """
     return _greedy_merge_core(joint, True)[0]
 
@@ -425,8 +411,7 @@ def _mi_from_joint(joint: np.ndarray) -> float:
 
 
 def _greedy_merge_with_history(joint: np.ndarray, conditional: bool = True, merge_columns: bool = True, name_cuts: bool = False) -> tuple[np.ndarray, list[int], list[int]]:
-    """Identical SCI-greedy merge to ``_greedy_merge_bins`` but ALSO records
-    which row/col positions got merged at each step.
+    """Identical SCI-greedy merge to ``_greedy_merge_bins`` but ALSO records which row/col positions got merged at each step.
 
     Args:
         joint: ``(K_x, K_y)`` joint count matrix to merge; it is copied, not modified.
@@ -445,13 +430,10 @@ def _greedy_merge_with_history(joint: np.ndarray, conditional: bool = True, merg
 
 
 def _apply_merges_to_edges(initial_inner_edges: np.ndarray, row_merges) -> np.ndarray:
-    """Walk through the row-merge sequence and drop the inner edges that
-    got swallowed by a merge.
+    """Walk through the row-merge sequence and drop the inner edges that got swallowed by a merge.
 
-    ``initial_inner_edges`` has length ``K - 1`` (one inner edge between each
-    pair of adjacent quantile bins). Each merge at current-matrix position ``i``
-    removes the edge between the ``i``-th and ``(i+1)``-th currently-remaining
-    bin - which corresponds to a specific position in the dropping list.
+    ``initial_inner_edges`` has length ``K - 1`` (one inner edge between each pair of adjacent quantile bins). Each merge at current-matrix position ``i`` removes
+    the edge between the ``i``-th and ``(i+1)``-th currently-remaining bin - which corresponds to a specific position in the dropping list.
     """
     # Track ranges of original-bin indices per current bin.
     K = initial_inner_edges.size + 1
@@ -472,8 +454,7 @@ def _apply_merges_to_edges(initial_inner_edges: np.ndarray, row_merges) -> np.nd
 def mah_bin_edges(x: np.ndarray, y: np.ndarray, *, initial_k: int = 16) -> np.ndarray:
     """Multidimensional Adaptive Histogram bin edges for X (Marx 2021).
 
-    Exposed as a Family-1 ``binning_scheme`` option.
-    Returns INNER bin edges suitable for ``np.searchsorted(edges, x, side='right')``.
+    Exposed as a Family-1 ``binning_scheme`` option. Returns INNER bin edges suitable for ``np.searchsorted(edges, x, side='right')``.
 
     Pipeline:
       1. Equal-frequency K-bin x; label-encode (or K-bin) y.
@@ -517,9 +498,8 @@ def mah_bin_edges(x: np.ndarray, y: np.ndarray, *, initial_k: int = 16) -> np.nd
 
 
 def mah_mi(x: np.ndarray, y: np.ndarray, *, initial_k: int = 16, return_sci: bool = False) -> float:
-    """MAH/SCI mutual information estimator (Marx 2021, SDM). See module
-    docstring for the algorithm. Returns I(X; Y) in nats; for ``return_sci=True``
-    returns the SCI difference (regret-normalised hypothesis test statistic).
+    """MAH/SCI mutual information estimator (Marx 2021, SDM). See module docstring for the algorithm. Returns I(X; Y) in nats; for ``return_sci=True`` returns the SCI
+    difference (regret-normalised hypothesis test statistic).
     """
     x = np.asarray(x, dtype=np.float64).ravel()  # Intentional float64: bin-edge computation input; edges compared at full precision
     y = np.asarray(y).ravel()

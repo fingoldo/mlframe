@@ -92,7 +92,8 @@ _THREADS = 1024  # the scan is the cost: at 30000 rows x 10 resamples x 936 colu
 
 def many_level_hists_fused(cp: Any, rk: Any, local: np.ndarray, on_device: bool, n_levels: np.ndarray, idx: Any, binpos: Any, y_draws: Any, lens: Any, n_bins: int, n_classes: int) -> np.ndarray:
     """``(len(local), B, n_bins, n_classes)`` int64 host count tables of the rank rows ``local`` of ``rk`` (``(k, n)`` dense ranks, on the device when ``on_device``), equal to
-    ``_many_level_hists``. Columns go through in groups sized by the calling thread's pool room: per column and resample one int32 scratch row of ``max(n_levels)`` and one of the draw levels."""
+    ``_many_level_hists``. Columns go through in groups sized by the calling thread's pool room: per column and resample one int32 scratch row of ``max(n_levels)`` and one of the draw levels.
+    """
     from ._device_budget import fit_items, room_bytes
 
     n_rep, m_max = int(idx.shape[0]), int(idx.shape[1])

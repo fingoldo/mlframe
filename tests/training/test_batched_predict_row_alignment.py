@@ -1,8 +1,7 @@
 """A model that fails on one batch must not come back as a short, silently misaligned array.
 
-`_concat_probs_dicts` skipped batches a model produced nothing for, so `results["predictions"]["M"]` returned 4/5 of the
-rows under the model's own name with no length signal: every caller zipping it against the input frame assigned
-predictions to the wrong rows from the failed batch onwards.
+`_concat_probs_dicts` skipped batches a model produced nothing for, so `results["predictions"]["M"]` returned 4/5 of the rows under the model's own name with no
+length signal: every caller zipping it against the input frame assigned predictions to the wrong rows from the failed batch onwards.
 """
 
 from __future__ import annotations

@@ -1,41 +1,27 @@
-"""Classification mirror of ``bench_drift_fi_vs_model_harm.py``: does the
-FI-weighted drift score predict MLP harm on classification targets too?
+"""Classification mirror of ``bench_drift_fi_vs_model_harm.py``: does the FI-weighted drift score predict MLP harm on classification targets too?
 
-The regression study showed Pearson(weighted_drift_score, MLP_excess_R^2_harm)
-= +0.834 with precision=1.000 / recall=0.883 at threshold=3.0. That
-grounded ``WEIGHTED_DRIFT_NEURAL_OVERRIDE_THRESHOLD = 3.0``. The
-classification override family (alpha=1.0 hidden=(32,16) identity) was
-later grounded by ``bench_mlp_robustness_sweep_classification.py``, BUT
-the threshold itself was inherited from the regression study without
-classification-specific validation. This bench closes that gap.
+The regression study showed Pearson(weighted_drift_score, MLP_excess_R^2_harm) = +0.834 with precision=1.000 / recall=0.883 at threshold=3.0. That grounded
+``WEIGHTED_DRIFT_NEURAL_OVERRIDE_THRESHOLD = 3.0``. The classification override family (alpha=1.0 hidden=(32,16) identity) was later grounded by
+``bench_mlp_robustness_sweep_classification.py``, BUT the threshold itself was inherited from the regression study without classification-specific validation.
+This bench closes that gap.
 
 Hypothesis
 ----------
 H0: ``weighted_drift_score`` predicts ``MLP_excess_logloss`` =
-``MLP_log_loss - LogReg_log_loss`` (positive = MLP underperforms
-LogReg). If the regression-grounded threshold of 3.0 carries to
-classification with comparable precision/recall, the existing
-threshold is safe to keep. If precision/recall degrade significantly,
-either the threshold needs adjustment or a separate classification
-threshold is warranted.
+``MLP_log_loss - LogReg_log_loss`` (positive = MLP underperforms LogReg). If the regression-grounded threshold of 3.0 carries to classification with comparable
+precision/recall, the existing threshold is safe to keep. If precision/recall degrade significantly, either the threshold needs adjustment or a separate
+classification threshold is warranted.
 
 Design
 ------
-- 3 DGPs from the classification sweep (linear_binary,
-  interaction_binary, sinusoidal_binary). Multiclass excluded because
-  the AUC math is binary-only and we want metric symmetry across DGPs.
-- 9 drift_z levels in the sigmoid-transition + saturation range
-  {0, 1, 2, 3, 5, 7, 10, 15, 20}. Saturated regimes (z >= 10) are
-  included so the harm signal at saturation can be measured.
-- N_SEEDS=10 with N_TRIALS_PER_CELL=3 -> 30 trials per cell, 810 trials
-  total (matches the regression paired-study sizing).
-- weighted_drift_score uses GROUND-TRUTH alphas as FI proxy (same as
-  regression bench).
-- Models: sklearn ``LogisticRegression`` + ``MLPClassifier`` with
-  default ``activation='relu', hidden_layer_sizes=(100,), alpha=1e-4``
-  -- the baseline that the override is designed to RESCUE. This bench
-  measures the harm BEFORE the override; the override-rescue is
-  measured by the companion classification HPT sweep.
+- 3 DGPs from the classification sweep (linear_binary, interaction_binary, sinusoidal_binary). Multiclass excluded because the AUC math is binary-only and we
+  want metric symmetry across DGPs.
+- 9 drift_z levels in the sigmoid-transition + saturation range {0, 1, 2, 3, 5, 7, 10, 15, 20}. Saturated regimes (z >= 10) are included so the harm signal at
+  saturation can be measured.
+- N_SEEDS=10 with N_TRIALS_PER_CELL=3 -> 30 trials per cell, 810 trials total (matches the regression paired-study sizing).
+- weighted_drift_score uses GROUND-TRUTH alphas as FI proxy (same as regression bench).
+- Models: sklearn ``LogisticRegression`` + ``MLPClassifier`` with default ``activation='relu', hidden_layer_sizes=(100,), alpha=1e-4`` -- the baseline that the
+  override is designed to RESCUE. This bench measures the harm BEFORE the override; the override-rescue is measured by the companion classification HPT sweep.
 
 Outputs
 -------
@@ -70,8 +56,7 @@ if str(_REPO / "src") not in sys.path:
 
 
 N_FEATURES = 5
-# alpha_dom=1.0 keeps sigmoid in transition for moderate drift; saturation
-# kicks in at z >= 10. Matches the sweep bench design.
+# alpha_dom=1.0 keeps sigmoid in transition for moderate drift; saturation kicks in at z >= 10. Matches the sweep bench design.
 ALPHAS_DOMINANT = np.array([1.0, 0.1, 0.1, 0.1, 0.1], dtype=np.float64)
 N_TRAIN = 2000
 N_TEST = 500
@@ -135,8 +120,7 @@ def _build_trial(rng, dgp_name, drift_z):
 
 
 def _weighted_drift_score(X_train, X_test, alphas):
-    """Replicate ``feature_drift_report.weighted_drift_score`` using ground-
-    truth alphas as FI."""
+    """Replicate ``feature_drift_report.weighted_drift_score`` using ground-truth alphas as FI."""
     train_means = X_train.mean(axis=0)
     train_stds = X_train.std(axis=0)
     test_means = X_test.mean(axis=0)
@@ -245,8 +229,7 @@ def main():
     print(f"# Pearson(weighted_drift, MLP_excess_logloss) overall: r = {r_overall:+.3f}  (n={len(rows)})")
     print()
 
-    # Threshold analysis: at weighted_drift >= 3.0 (regression-grounded threshold),
-    # how reliable is the harm prediction for classification?
+    # Threshold analysis: at weighted_drift >= 3.0 (regression-grounded threshold), how reliable is the harm prediction for classification?
     def _confusion(threshold_wd, threshold_harm):
         pred_pos = wd_arr >= threshold_wd
         actual_pos = excess_arr >= threshold_harm

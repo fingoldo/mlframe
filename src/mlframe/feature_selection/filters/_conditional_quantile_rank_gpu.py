@@ -51,7 +51,8 @@ def _rank_device(x_i: np.ndarray, x_j_bins: np.ndarray, with_sorted_bins: bool, 
     """The within-bin percentile rank of ``x_i`` per ``x_j_bins`` value, double in ``[0, 1]`` (NaN for a non-finite row); ``None`` on a device fault.
 
     The result is ``(ranks, sorted_bins)``: ``sorted_bins[c]`` holds the sorted finite values of bin id ``c`` for ``c`` in ``0 .. x_j_bins.max()``, the reference a
-    recipe stores (empty for a bin without finite values; the list is empty unless ``with_sorted_bins``). ``out_dtype`` narrower than double casts the ranks on the device before they are copied back."""
+    recipe stores (empty for a bin without finite values; the list is empty unless ``with_sorted_bins``). ``out_dtype`` narrower than double casts the ranks on the device before they are copied back.
+    """
     try:
         import cupy as cp
 

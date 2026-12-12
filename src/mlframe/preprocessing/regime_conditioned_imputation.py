@@ -1,10 +1,9 @@
 """Regime-conditioned median imputation: fill NaNs with the median WITHIN each row's regime group.
 
-A single global median imputes every missing value the same way regardless of context -- but when a
-categorical/regime column genuinely shifts the feature's distribution (a Jane-Street-market-prediction
-writeup's single most valuable trick: filling NaNs conditioned on a binary regime indicator column), a
-regime-conditioned median is a cheap "simple version of training an auxiliary model to fill NaNs based on
-other columns" that captures most of that context at near-zero extra cost.
+A single global median imputes every missing value the same way regardless of context -- but when a categorical/regime column genuinely shifts the feature's
+distribution (a Jane-Street-market-prediction writeup's single most valuable trick: filling NaNs conditioned on a binary regime indicator column), a
+regime-conditioned median is a cheap "simple version of training an auxiliary model to fill NaNs based on other columns" that captures most of that context at
+near-zero extra cost.
 """
 from __future__ import annotations
 
@@ -23,12 +22,10 @@ def fit_regime_conditioned_median(
     """Learn global and regime-conditioned median fill statistics to replay via
     :func:`apply_regime_conditioned_median_fill`.
 
-    Fit on train ONCE and replay the returned state on val/test/inference data -- calling
-    ``regime_conditioned_median_fill`` (or this function) separately on each split recomputes fill values
-    from EACH split's own distribution (a train/serve statistic mismatch).
+    Fit on train ONCE and replay the returned state on val/test/inference data -- calling ``regime_conditioned_median_fill`` (or this function) separately on each
+    split recomputes fill values from EACH split's own distribution (a train/serve statistic mismatch).
 
-    Parameters mirror :func:`regime_conditioned_median_fill` (minus ``min_group_size``, an apply-time
-    concern only).
+    Parameters mirror :func:`regime_conditioned_median_fill` (minus ``min_group_size``, an apply-time concern only).
 
     Returns
     -------
@@ -119,21 +116,17 @@ def regime_conditioned_median_fill(
 
     Single-frame fit+apply convenience wrapper around :func:`fit_regime_conditioned_median` +
     :func:`apply_regime_conditioned_median_fill`. For train/test (or train/inference) consistency, call
-    those two functions directly instead: fit once on train, apply the SAME learned medians to every other
-    split -- calling this combined wrapper separately per split reproduces the train/serve statistic
-    mismatch.
+    those two functions directly instead: fit once on train, apply the SAME learned medians to every other split -- calling this combined wrapper separately per
+    split reproduces the train/serve statistic mismatch.
 
-    Falls back to the column's GLOBAL median when a (regime, column) combination has no observed values at
-    all (all-NaN within that regime) -- never leaves a fillable NaN unfilled just because one regime happens
-    to be sparse for that particular column.
+    Falls back to the column's GLOBAL median when a (regime, column) combination has no observed values at all (all-NaN within that regime) -- never leaves a
+    fillable NaN unfilled just because one regime happens to be sparse for that particular column.
 
-    ``extra_regime_cols`` opts into a hierarchical, multi-column composite-regime mode: the fill is first
-    conditioned on the joint group ``(regime_col, *extra_regime_cols)`` (the composite key genuinely captures
-    interaction effects neither column carries alone), falling back to progressively coarser conditioning --
-    composite group -> ``regime_col``-only group -> global median -- whenever a composite group has fewer
-    than ``min_group_size`` observed values for that column, since a median computed from a handful of rows
-    is unreliable even though it is technically "observed". Omitting ``extra_regime_cols`` (the default)
-    reproduces the original single-column behavior exactly.
+    ``extra_regime_cols`` opts into a hierarchical, multi-column composite-regime mode: the fill is first conditioned on the joint group ``(regime_col,
+    *extra_regime_cols)`` (the composite key genuinely captures interaction effects neither column carries alone), falling back to progressively coarser
+    conditioning -- composite group -> ``regime_col``-only group -> global median -- whenever a composite group has fewer than ``min_group_size`` observed values
+    for that column, since a median computed from a handful of rows is unreliable even though it is technically "observed". Omitting ``extra_regime_cols`` (the
+    default) reproduces the original single-column behavior exactly.
 
     Parameters
     ----------
@@ -143,17 +136,14 @@ def regime_conditioned_median_fill(
         Categorical/regime column whose groups define the conditioning; rows with a missing ``regime_col``
         value fall back to the column's global median (no regime to condition on).
     feature_cols
-        Numeric columns to impute; defaults to every numeric column other than ``regime_col`` (and
-        ``extra_regime_cols``, when given).
+        Numeric columns to impute; defaults to every numeric column other than ``regime_col`` (and ``extra_regime_cols``, when given).
     extra_regime_cols
-        Additional categorical/regime columns to compose with ``regime_col`` into a joint group key for a
-        finer-grained conditional median, with hierarchical fallback to the coarser ``regime_col``-only
-        median (and then the global median) when the composite group is too sparse. ``None`` (default)
-        keeps the original single-regime-column behavior, bit-identical.
+        Additional categorical/regime columns to compose with ``regime_col`` into a joint group key for a finer-grained conditional median, with hierarchical fallback
+        to the coarser ``regime_col``-only median (and then the global median) when the composite group is too sparse. ``None`` (default) keeps the original
+        single-regime-column behavior, bit-identical.
     min_group_size
-        Minimum count of observed (non-NaN) values a composite group must have for a given column before
-        its median is trusted; below this the fill falls back to the coarser ``regime_col`` median. Only
-        consulted when ``extra_regime_cols`` is given.
+        Minimum count of observed (non-NaN) values a composite group must have for a given column before its median is trusted; below this the fill falls back to the
+        coarser ``regime_col`` median. Only consulted when ``extra_regime_cols`` is given.
 
     Returns
     -------

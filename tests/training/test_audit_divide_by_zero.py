@@ -1,9 +1,7 @@
 """Wave 47 (2026-05-20): divide-by-zero in metric / feature / kernel kernels.
 
-Audit class: a / b / 1/x / sqrt(a/b) where b can be zero on realistic inputs
-(all-zero sample_weight, empty post-filter slice, smoothing=0 + zero-positive
-category, user-supplied zero temperature). Either crashes the njit kernel
-(ZeroDivisionError) or silently propagates NaN.
+Audit class: a / b / 1/x / sqrt(a/b) where b can be zero on realistic inputs (all-zero sample_weight, empty post-filter slice, smoothing=0 + zero-positive
+category, user-supplied zero temperature). Either crashes the njit kernel (ZeroDivisionError) or silently propagates NaN.
 
 4 P1 fixes + 5 P2 fixes:
 
@@ -48,11 +46,9 @@ def test_numerical_weighted_arithmetic_mean_guards_zero_sum() -> None:
 def test_fast_r2_survives_a_fold_whose_weights_are_all_zero() -> None:
     """A zero total weight makes the weighted mean 0/0, and every ss_tot term follows it to NaN.
 
-    Behavioural since 2026-09-04. This asserted that `if wsum <= 0.0:`, `ss_tots[j] = 0.0` and
-    `continue` all appear in the module -- three fragments that can sit in three unrelated
-    functions and say nothing about what the score does when handed such a fold. Sample weights
-    that sum to zero arise from a fold where every row was filtered out by a recency or
-    importance weighting, which is a data condition, not a programming error.
+    Behavioural since 2026-09-04. This asserted that `if wsum <= 0.0:`, `ss_tots[j] = 0.0` and `continue` all appear in the module -- three fragments that can sit
+    in three unrelated functions and say nothing about what the score does when handed such a fold. Sample weights that sum to zero arise from a fold where every
+    row was filtered out by a recency or importance weighting, which is a data condition, not a programming error.
     """
     import numpy as np
 
@@ -95,13 +91,10 @@ def _woe_encode(train_cats, train_y, query):
 def test_woe_stays_finite_for_a_category_with_no_positives() -> None:
     """log(0) is -inf and the subtraction is nan; both reach the model as a feature value.
 
-    Behavioural since 2026-09-04. This asserted that the two clip lines
-    `p_safe = float(min(max(p, 1e-12), 1.0 - 1e-12))` and its q twin appear in the module. Two
-    spellings of one cushion, silent about the number that reaches the caller, and passing just as
-    well if the branch holding them were unreachable.
+    Behavioural since 2026-09-04. This asserted that the two clip lines `p_safe = float(min(max(p, 1e-12), 1.0 - 1e-12))` and its q twin appear in the module. Two
+    spellings of one cushion, silent about the number that reaches the caller, and passing just as well if the branch holding them were unreachable.
 
-    With smoothing=0 a category whose train rows are all negative has p == 0 exactly, which is the
-    input the cushion exists for.
+    With smoothing=0 a category whose train rows are all negative has p == 0 exactly, which is the input the cushion exists for.
     """
     import numpy as np
 
@@ -120,7 +113,8 @@ def test_woe_still_orders_the_clipped_extremes_correctly() -> None:
 
 def test_woe_unseen_category_is_neutral_evidence_at_any_class_balance() -> None:
     """WoE is log(P(c|y=1) / P(c|y=0)), a ratio of class-conditional shares: a category never seen in train carries no evidence, so it encodes 0.0 on a 99/1 split as on a balanced one.
-    The prior log-odds (about +4.6 here) is a different quantity: as a feature value it would read as strong evidence for the majority class on every unseen string."""
+    The prior log-odds (about +4.6 here) is a different quantity: as a feature value it would read as strong evidence for the majority class on every unseen string.
+    """
     import numpy as np
 
     for cats, ys in ((["a"] * 99 + ["b"], [1.0] * 99 + [0.0]), (["a", "a", "b", "b"], [0.0, 1.0, 0.0, 1.0])):
@@ -129,11 +123,9 @@ def test_woe_unseen_category_is_neutral_evidence_at_any_class_balance() -> None:
         assert out[0] == 0.0, f"unseen encoded as {out[0]}, not the neutral 0.0"
 
 
-# test_calibration_quality_guards_empty_pit and test_mi_grok_guards_empty_data were removed on
-# 2026-09-04 rather than rewritten. Each asserted a two-line source spelling of a guard that the
-# behavioural sensors below already drive -- test_anderson_darling_empty_pit_returns_nan hands the
-# function an empty array and reads the NaN back, and test_grok_mi_empty_data_returns_zero_matrix
-# does the same for the MI matrix. Keeping both forms means the spelling breaks on a reindent while
+# test_calibration_quality_guards_empty_pit and test_mi_grok_guards_empty_data were removed on 2026-09-04 rather than rewritten. Each asserted a two-line source
+# spelling of a guard that the behavioural sensors below already drive -- test_anderson_darling_empty_pit_returns_nan hands the function an empty array and reads
+# the NaN back, and test_grok_mi_empty_data_returns_zero_matrix does the same for the MI matrix. Keeping both forms means the spelling breaks on a reindent while
 # the twin goes on passing, which is churn with no added signal.
 
 
@@ -225,8 +217,7 @@ def test_grok_mi_empty_data_returns_zero_matrix() -> None:
 
 
 def test_batch_pair_mi_gpu_host_module_loads() -> None:
-    """The host-side guard is asserted source-level above; this confirms the
-    module imports cleanly (no syntax regression from the fix edit)."""
+    """The host-side guard is asserted source-level above; this confirms the module imports cleanly (no syntax regression from the fix edit)."""
     import importlib
 
     mod = importlib.import_module("mlframe.feature_selection.filters.batch_pair_mi_gpu")

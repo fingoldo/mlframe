@@ -1,9 +1,8 @@
 """A/B bench for the BFS level-order batching of MDLP validated-split permutation testing.
 
-Compares the old DFS recursion (`_mdlp_recurse_validated`, one permutation-null njit call per node)
-against the new BFS recursion (`_mdlp_recurse_validated_bfs`, one batched njit call per tree level)
-on a constructed multi-segment "staircase" signal that actually exercises many splits/permutation
-fallbacks (pure noise / already-optimized short signals don't recurse deep enough to show the win).
+Compares the old DFS recursion (`_mdlp_recurse_validated`, one permutation-null njit call per node) against the new BFS recursion
+(`_mdlp_recurse_validated_bfs`, one batched njit call per tree level) on a constructed multi-segment "staircase" signal that actually exercises many
+splits/permutation fallbacks (pure noise / already-optimized short signals don't recurse deep enough to show the win).
 """
 
 import time

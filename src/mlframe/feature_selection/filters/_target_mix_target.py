@@ -30,9 +30,8 @@ def build_mix_offset_target(
 ) -> Optional[dict]:
     """``{"name_suffix", "values", "recipe", "beta", "base"}`` when the gate accepts a base on the training split, else None.
 
-    ``values`` is ``y - beta * u(X)`` on every row of ``X`` (length ``len(y)``), so it slots into ``target_by_type`` beside the
-    other targets. ``selector`` is an MRMR configured with ``fe_target_mix_enable=True``; ``gate_regressor`` is the model the
-    decision is made for (the held-out comparison is done with it)."""
+    ``values`` is ``y - beta * u(X)`` on every row of ``X`` (length ``len(y)``), so it slots into ``target_by_type`` beside the other targets. ``selector`` is an
+    MRMR configured with ``fe_target_mix_enable=True``; ``gate_regressor`` is the model the decision is made for (the held-out comparison is done with it)."""
     from ._target_offset_regressor import TargetOffsetRegressor, _replay_base
 
     y = np.asarray(y).ravel()

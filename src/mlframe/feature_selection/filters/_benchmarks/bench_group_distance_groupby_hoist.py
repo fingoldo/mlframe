@@ -1,11 +1,8 @@
 """Bench: linear-time Wasserstein-1 in ``generate_group_distance_features``.
 
-The hottest leg (cProfile: ~73% of wall) was the per-(group, num_col) call to
-``scipy.stats.wasserstein_distance(group_vals, global_sorted)``, which re-sorts
-and re-searchsorts the LARGE global array on every group -- even though that
-global array is a per-num_col invariant already sorted once by the caller. The
-``_wasserstein1_sorted_kernel`` njit merge exploits the pre-sorted global to
-compute scipy's exact integral in O(nu+nv), no per-group re-sort. This bench
+The hottest leg (cProfile: ~73% of wall) was the per-(group, num_col) call to ``scipy.stats.wasserstein_distance(group_vals, global_sorted)``, which re-sorts
+and re-searchsorts the LARGE global array on every group -- even though that global array is a per-num_col invariant already sorted once by the caller. The
+``_wasserstein1_sorted_kernel`` njit merge exploits the pre-sorted global to compute scipy's exact integral in O(nu+nv), no per-group re-sort. This bench
 measures the full-function win (~2.8x@20k / 3.9x@50k / 5.3x@100k).
 
 Run:

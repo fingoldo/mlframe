@@ -1,25 +1,19 @@
 """Isolated bench: ensemble-flavour selection metric (ICE-first vs AUC-first).
 
 Production default lives in ``training/core/_ensemble_chooser.py``:
-``_CLASSIFICATION_METRICS`` probes ``("roc_auc","higher")`` FIRST, so on a
-classification run ``_choose_ensemble_flavour`` picks the flavour with the
-best OOF discrimination; ICE-first is the legacy challenger measured here.
-The chosen flavour is persisted to metadata and REPLAYED verbatim at
-predict-time -- so this metric order is the production ensemble-combination
-default.
+``_CLASSIFICATION_METRICS`` probes ``("roc_auc","higher")`` FIRST, so on a classification run ``_choose_ensemble_flavour`` picks the flavour with the best OOF
+discrimination; ICE-first is the legacy challenger measured here. The chosen flavour is persisted to metadata and REPLAYED verbatim at predict-time -- so this
+metric order is the production ensemble-combination default.
 
 Lever: does ranking flavours by OOF ICE-first beat ranking by OOF ROC-AUC-first
 on the HONEST (held-out test) ROC-AUC of the chosen flavour?
 
 Method (fully isolated, no suite):
   - 5 synthetic binary scenarios x 3 seeds = 15 cells.
-  - In each cell build K diverse member-probability vectors (varied skill +
-    miscalibration), split into OOF (selection surface) and TEST (honest).
+  - In each cell build K diverse member-probability vectors (varied skill + miscalibration), split into OOF (selection surface) and TEST (honest).
   - Build all 6 SIMPLE_ENSEMBLING_METHODS flavours via the REAL ``combine_probs``.
-  - Score each flavour's OOF ICE (real ``compute_probabilistic_multiclass_error``)
-    and OOF/TEST ROC-AUC.
-  - Run the REAL chooser logic (mirrored, configurable metric order) under
-    policy A = ICE-first (legacy) vs policy B = ROC-AUC-first (production).
+  - Score each flavour's OOF ICE (real ``compute_probabilistic_multiclass_error``) and OOF/TEST ROC-AUC.
+  - Run the REAL chooser logic (mirrored, configurable metric order) under policy A = ICE-first (legacy) vs policy B = ROC-AUC-first (production).
   - Compare HONEST test ROC-AUC of each policy's chosen flavour.
 
 Honest metric: held-out test ROC-AUC of each policy's chosen flavour.

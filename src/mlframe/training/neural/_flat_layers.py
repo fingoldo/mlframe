@@ -16,12 +16,9 @@ logger = logging.getLogger(__name__)
 class MLPNeuronsByLayerArchitecture(Enum):
     """Per-layer neuron-count progression pattern consumed by ``generate_mlp``.
 
-    ``Constant`` keeps every hidden layer at ``first_layer_num_neurons``;
-    ``Declining``/``Expanding`` scale each successive layer by
-    ``consec_layers_neurons_ratio`` (down/up); ``ExpandingThenDeclining``
-    grows to the middle layer then shrinks (a "bottleneck-inverted" shape);
-    ``Autoencoder`` shrinks to the middle then grows back (the classic
-    encoder/decoder bottleneck shape).
+    ``Constant`` keeps every hidden layer at ``first_layer_num_neurons``; ``Declining``/``Expanding`` scale each successive layer by ``consec_layers_neurons_ratio``
+    (down/up); ``ExpandingThenDeclining`` grows to the middle layer then shrinks (a "bottleneck-inverted" shape); ``Autoencoder`` shrinks to the middle then grows
+    back (the classic encoder/decoder bottleneck shape).
     """
 
     Constant = auto()
@@ -34,9 +31,8 @@ class MLPNeuronsByLayerArchitecture(Enum):
 def get_valid_num_groups(num_channels: int, preferred_num_groups: int) -> int:
     """Finds the largest divisor of ``num_channels`` not exceeding ``preferred_num_groups``.
 
-    ``nn.GroupNorm`` requires ``num_channels % num_groups == 0``; layer widths chosen by the
-    architecture-progression logic are rarely divisible by an arbitrary preferred group count.
-    Falls back to 1 group (LayerNorm-equivalent behaviour) when no larger divisor exists.
+    ``nn.GroupNorm`` requires ``num_channels % num_groups == 0``; layer widths chosen by the architecture-progression logic are rarely divisible by an arbitrary
+    preferred group count. Falls back to 1 group (LayerNorm-equivalent behaviour) when no larger divisor exists.
     """
     for g in range(preferred_num_groups, 0, -1):
         if num_channels % g == 0:
@@ -47,23 +43,15 @@ def get_valid_num_groups(num_channels: int, preferred_num_groups: int) -> int:
 class _BoundedTanhOutput(nn.Module):
     """Bounded-range output head: ``tanh(x) * scale + center``.
 
-    Wraps the last ``nn.Linear`` of a regression MLP to HARD-CAP the
-    output to ``[center - scale, center + scale]``. Composes cleanly with
-    ``_TTRWithEvalSetScaling``: when y is z-scored by the TTR transformer
-    and ``scale``/``center`` are computed on the SCALED y the MLP sees at
-    fit-time, the tanh window is in scaled space and the TTR's
-    ``inverse_transform`` unwinds it back to raw-y space correctly.
+    Wraps the last ``nn.Linear`` of a regression MLP to HARD-CAP the output to ``[center - scale, center + scale]``. Composes cleanly with
+    ``_TTRWithEvalSetScaling``: when y is z-scored by the TTR transformer and ``scale``/``center`` are computed on the SCALED y the MLP sees at fit-time, the tanh
+    window is in scaled space and the TTR's ``inverse_transform`` unwinds it back to raw-y space correctly.
 
-    Why this fix is independent of the defensive TTR predict clip
-    (which lives at ``_TTRWithEvalSetScaling.predict``): the TTR clip
-    BOUNDS the damage from runaway predictions; this output activation
-    PREVENTS the MLP's affine-composition from emitting them in the
-    first place. The MLP gradient sees the bound during training and
-    learns parameters that keep activations inside the window; the TTR
-    clip only catches what slips through at inference.
+    Why this fix is independent of the defensive TTR predict clip (which lives at ``_TTRWithEvalSetScaling.predict``): the TTR clip BOUNDS the damage from runaway
+    predictions; this output activation PREVENTS the MLP's affine-composition from emitting them in the first place. The MLP gradient sees the bound during training
+    and learns parameters that keep activations inside the window; the TTR clip only catches what slips through at inference.
 
-    ``scale`` and ``center`` are registered as non-trainable BUFFERS so
-    they (a) move to the right device with ``.to(device)`` calls,
+    ``scale`` and ``center`` are registered as non-trainable BUFFERS so they (a) move to the right device with ``.to(device)`` calls,
     (b) save/load with state_dict, and (c) do not get updated by the
     optimizer (they are fixed properties of the train target).
     """
@@ -86,19 +74,11 @@ class _BoundedTanhOutput(nn.Module):
         """Applies the bounded-tanh output head: ``tanh(x) * scale + center``."""
         # F-37: always use the separate-op form
         # ``tanh(x) * scale + center``. Pre-fix this had a ``if x.is_cuda:
-        # return addcmul(...)`` data-dependent branch — measured 1.5-2.4x
-        # on CUDA via the explicit addcmul fusion, but the branch
-        # FRAGMENTS torch.compile's Inductor fusion of the output head
-        # (per the torch.compile audit, Agent A finding #2).
-        # The whole tanh + mul + add chain is exactly the pure-pointwise
-        # pattern Inductor fuses into ONE Triton kernel automatically
-        # when torch.compile is active, recovering the CUDA fusion win
-        # without the data-dependent branch. The CPU trade is 5-20% on
-        # tiny output heads (bench: (200000, 1) 0.78x, (4096, 64) 0.95x),
-        # accepted because (a) it's a tiny absolute time, (b) compile is
-        # the load-bearing perf lever now, (c) the previous CUDA branch
-        # was opt-in to a fusion win only available without compile —
-        # a no-win combo. autograd's tanh gradient (1 - tanh^2) is
+        # return addcmul(...)`` data-dependent branch — measured 1.5-2.4x on CUDA via the explicit addcmul fusion, but the branch FRAGMENTS torch.compile's Inductor
+        # fusion of the output head (per the torch.compile audit, Agent A finding #2). The whole tanh + mul + add chain is exactly the pure-pointwise pattern Inductor
+        # fuses into ONE Triton kernel automatically when torch.compile is active, recovering the CUDA fusion win without the data-dependent branch. The CPU trade is
+        # 5-20% on tiny output heads (bench: (200000, 1) 0.78x, (4096, 64) 0.95x), accepted because (a) it's a tiny absolute time, (b) compile is the load-bearing perf
+        # lever now, (c) the previous CUDA branch was opt-in to a fusion win only available without compile — a no-win combo. autograd's tanh gradient (1 - tanh^2) is
         # preserved either way.
         return torch.tanh(x) * self.scale + self.center
 
@@ -110,22 +90,18 @@ class _BoundedTanhOutput(nn.Module):
 class _ResidualLinearBlock(nn.Module):
     """C6 (F-31, 2026-05-31): single residual block for tabular MLPs.
 
-    Gorishniy 2021 ("Revisiting Deep Learning Models for Tabular Data")
-    found that a properly-tuned residual MLP outperforms TabNet /
+    Gorishniy 2021 ("Revisiting Deep Learning Models for Tabular Data") found that a properly-tuned residual MLP outperforms TabNet /
     NODE / TabTransformer on standard tabular benchmarks. The block is::
 
         x  ->  Linear(in, out)
             -> [BN] -> activation -> [Dropout]
             -> ADD skip(x)
 
-    where ``skip(x)`` is either identity (when ``in == out``) or a
-    bias-free 1-Linear projection (when ``in != out``) so the addition
-    is shape-safe across the existing per-layer-width MLP architectures
-    (Constant / Declining / Expanding / etc.).
+    where ``skip(x)`` is either identity (when ``in == out``) or a bias-free 1-Linear projection (when ``in != out``) so the addition is shape-safe across the
+    existing per-layer-width MLP architectures (Constant / Declining / Expanding / etc.).
 
-    This is the lightweight ResNet-tabular variant the agent recommended
-    as the highest-ROI architectural change (~30 LoC, zero new deps,
-    drop-in to ``generate_mlp``).
+    This is the lightweight ResNet-tabular variant the agent recommended as the highest-ROI architectural change (~30 LoC, zero new deps, drop-in to
+    ``generate_mlp``).
     """
 
     # norm is one of BatchNorm1d / LayerNorm / Identity depending on the constructor flags below.
@@ -152,8 +128,7 @@ class _ResidualLinearBlock(nn.Module):
             self.norm = nn.Identity()
         self.act = activation_cls() if activation_cls is not None else nn.Identity()
         self.dropout = nn.Dropout(dropout_prob) if dropout_prob > 0 else nn.Identity()
-        # Skip projection: identity when dims match (parameter-free);
-        # bias-free Linear when dims differ (smallest projection cost).
+        # Skip projection: identity when dims match (parameter-free); bias-free Linear when dims differ (smallest projection cost).
         self.skip = nn.Identity() if in_dim == out_dim else nn.Linear(in_dim, out_dim, bias=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

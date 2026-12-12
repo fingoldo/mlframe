@@ -1,8 +1,6 @@
-"""Silent-degenerate-fallback audit for ``edges_bayesian_blocks`` and ``edges_optimal_joint``
-(``_adaptive_nbins.py``). Companion to the MDLP audit that found ``mdlp_bin_edges`` silently
-returning EMPTY edges for a long time (``3.0**n_classes`` overflow on a high-cardinality target
-made the split-acceptance check always-false). These tests hunt for the SAME bug class in the two
-other adaptive-binning strategies: extreme cardinality/skew/tiny-n/degenerate input silently
+"""Silent-degenerate-fallback audit for ``edges_bayesian_blocks`` and ``edges_optimal_joint`` (``_adaptive_nbins.py``). Companion to the MDLP audit that found
+``mdlp_bin_edges`` silently returning EMPTY edges for a long time (``3.0**n_classes`` overflow on a high-cardinality target made the split-acceptance check
+always-false). These tests hunt for the SAME bug class in the two other adaptive-binning strategies: extreme cardinality/skew/tiny-n/degenerate input silently
 collapsing to an empty or nonsensical edge array with no signal that anything went wrong.
 """
 from __future__ import annotations
@@ -22,9 +20,8 @@ from mlframe.feature_selection.filters._adaptive_nbins import (
 
 
 def test_bayesian_blocks_extreme_skew_heavy_tail_not_silently_empty():
-    """99% mass at 0 + a heavy exponential tail is exactly the kind of adversarial-but-plausible
-    (sensor/financial) column that could trip a T_cp/ncp_prior degeneracy. There IS real structure
-    here (two well-separated populations) so BB must not silently collapse to 0 inner edges."""
+    """99% mass at 0 + a heavy exponential tail is exactly the kind of adversarial-but-plausible (sensor/financial) column that could trip a T_cp/ncp_prior degeneracy.
+    There IS real structure here (two well-separated populations) so BB must not silently collapse to 0 inner edges."""
     rng = np.random.default_rng(0)
     x = np.concatenate([np.zeros(9900), rng.exponential(1e6, 100)])
     edges = edges_bayesian_blocks(x)
@@ -33,8 +30,7 @@ def test_bayesian_blocks_extreme_skew_heavy_tail_not_silently_empty():
 
 
 def test_bayesian_blocks_extreme_magnitude_range_finite_edges():
-    """Two clusters at 1e-300 and 1e300 -- checks the O(N^2) DP's T_cp/log(N_cp/T_cp) computation
-    does not overflow/NaN on an extreme dynamic range."""
+    """Two clusters at 1e-300 and 1e300 -- checks the O(N^2) DP's T_cp/log(N_cp/T_cp) computation does not overflow/NaN on an extreme dynamic range."""
     x = np.concatenate([np.full(50, 1e-300), np.full(50, 1e300)])
     edges = edges_bayesian_blocks(x)
     assert edges.size > 0
@@ -51,10 +47,9 @@ def test_bayesian_blocks_very_small_n_does_not_crash(n):
 
 
 def test_bayesian_blocks_all_identical_returns_empty_not_garbage():
-    """A genuinely constant column has no structure to bin -- returning empty edges here is the
-    CORRECT degenerate answer (not the bug class under test), but pin it explicitly so a future
-    change doesn't silently start emitting NaN/duplicate edges instead of the documented empty-array
-    contract for a truly signal-free column."""
+    """A genuinely constant column has no structure to bin -- returning empty edges here is the CORRECT degenerate answer (not the bug class under test), but pin it
+    explicitly so a future change doesn't silently start emitting NaN/duplicate edges instead of the documented empty-array contract for a truly signal-free
+    column."""
     x = np.full(200, 7.0)
     edges = edges_bayesian_blocks(x)
     assert edges.size == 0
@@ -73,12 +68,10 @@ def test_bayesian_blocks_large_n_completes_and_is_finite():
 
 
 def test_bayesian_blocks_m_max_cap_bounds_bin_count():
-    """Real wellbore log columns (near-continuous, 50k rows) let the uncapped DP detect thousands
-    of change points -- observed joint cardinality vs another adaptively-binned column reaching
-    6.1M, which both CUDA (MAX_JOINT_BINS_CUDA=256) and the row-chunked global-memory fallback
-    reject, forcing a multi-thousand-second CPU njit fallback per column pair (found live during
-    a 50k-row wellbore ground-truth sweep, config wellbore50k step 11/45). m_max_cap must actually
-    bound the returned block count on data with genuine many-cluster structure."""
+    """Real wellbore log columns (near-continuous, 50k rows) let the uncapped DP detect thousands of change points -- observed joint cardinality vs another
+    adaptively-binned column reaching 6.1M, which both CUDA (MAX_JOINT_BINS_CUDA=256) and the row-chunked global-memory fallback reject, forcing a
+    multi-thousand-second CPU njit fallback per column pair (found live during a 50k-row wellbore ground-truth sweep, config wellbore50k step 11/45). m_max_cap must
+    actually bound the returned block count on data with genuine many-cluster structure."""
     rng = np.random.default_rng(0)
     x = np.concatenate([rng.normal(loc=i * 10, scale=0.05, size=200) for i in range(50)])
     edges_uncapped = edges_bayesian_blocks(x, m_max_cap=0)
@@ -90,10 +83,8 @@ def test_bayesian_blocks_m_max_cap_bounds_bin_count():
 
 
 def test_bayesian_blocks_biz_val_detects_known_step_structure():
-    """Biz-val: a clean 3-block piecewise-constant signal (with light noise) has TWO true
-    change-points at x=10 and x=20. Bayesian Blocks should place at least 2 inner edges and they
-    should land close to the true breakpoints -- not 0 edges (signal lost) and not a degenerate
-    single split miles from the truth."""
+    """Biz-val: a clean 3-block piecewise-constant signal (with light noise) has TWO true change-points at x=10 and x=20. Bayesian Blocks should place at least 2 inner
+    edges and they should land close to the true breakpoints -- not 0 edges (signal lost) and not a degenerate single split miles from the truth."""
     rng = np.random.default_rng(42)
     n_per_block = 300
     block0 = rng.normal(0.0, 0.05, n_per_block)
@@ -114,13 +105,10 @@ def test_bayesian_blocks_biz_val_detects_known_step_structure():
 
 
 def test_bin_y_for_mi_caps_high_cardinality_int_y():
-    """Regression test for a real bug: a continuous target mistakenly int64-typed (timestamp,
-    counter, upstream float->int cast) was previously treated as ONE DISCRETE CLASS PER DISTINCT
-    VALUE with no cardinality check (``K_y = y.max() + 1``). ``_plug_in_mi_njit`` allocates a dense
-    ``(K_x, K_y)`` joint-count matrix -- confirmed via a separate-process repro to SEGFAULT the
-    interpreter on an int64 target with ~50k unique values (n=50000, oversized np.zeros
-    allocation). Same bug class as MDLP's ``max_y_classes`` overflow. Fixed by quantizing
-    high-cardinality int/bool y through the same 10-quantile path used for float y."""
+    """Regression test for a real bug: a continuous target mistakenly int64-typed (timestamp, counter, upstream float->int cast) was previously treated as ONE DISCRETE
+    CLASS PER DISTINCT VALUE with no cardinality check (``K_y = y.max() + 1``). ``_plug_in_mi_njit`` allocates a dense ``(K_x, K_y)`` joint-count matrix --
+    confirmed via a separate-process repro to SEGFAULT the interpreter on an int64 target with ~50k unique values (n=50000, oversized np.zeros allocation). Same bug
+    class as MDLP's ``max_y_classes`` overflow. Fixed by quantizing high-cardinality int/bool y through the same 10-quantile path used for float y."""
     y = np.arange(100_000, dtype=np.int64)  # 100k unique classes -- would have meant K_y=100_000
     y_b, K_y = _bin_y_for_mi(y, max_y_classes=64)
     assert K_y <= 11, f"high-cardinality int y must be quantized (K_y<=11 for 10-quantile binning), got K_y={K_y}"
@@ -154,13 +142,10 @@ def test_edges_optimal_joint_high_cardinality_int_y_completes_and_returns_sane_e
 
 
 def test_edges_optimal_joint_no_candidate_scored_falls_back_not_empty():
-    """Regression test for a real bug: when NO candidate M in ``candidates`` is ever scored by ANY
-    CV fold (here: every candidate exceeds every fold's train size except a caller-supplied M=1
-    probe), the pre-fix code silently fell back to ``candidates[0]`` UNVALIDATED by the CV search.
-    With ``candidates[0] == 1`` this produced completely EMPTY edges (``_edges_from_quantiles``'s
-    n_bins<2 guard) with zero signal that the CV search never actually ran -- the exact MDLP
-    silent-empty-output bug class. Fixed: fall back to Freedman-Diaconis (the same fallback used
-    for the too-small-n guard) when nothing was ever scored."""
+    """Regression test for a real bug: when NO candidate M in ``candidates`` is ever scored by ANY CV fold (here: every candidate exceeds every fold's train size
+    except a caller-supplied M=1 probe), the pre-fix code silently fell back to ``candidates[0]`` UNVALIDATED by the CV search. With ``candidates[0] == 1`` this
+    produced completely EMPTY edges (``_edges_from_quantiles``'s n_bins<2 guard) with zero signal that the CV search never actually ran -- the exact MDLP
+    silent-empty-output bug class. Fixed: fall back to Freedman-Diaconis (the same fallback used for the too-small-n guard) when nothing was ever scored."""
     rng = np.random.default_rng(1)
     n = 20
     x = rng.standard_normal(n)
@@ -193,10 +178,9 @@ def test_edges_optimal_joint_all_identical_x_returns_empty_not_garbage():
 
 
 def test_edges_optimal_joint_biz_val_recovers_more_structure_than_noise():
-    """Biz-val: on an x with real joint structure with y, CV-selected binning should score higher
-    mean fold-MI (more candidates able to resolve signal) than on pure noise -- i.e. the CV
-    machinery is actually distinguishing signal from noise, not silently picking garbage either
-    way. Measured via downstream MI of the returned binning against y."""
+    """Biz-val: on an x with real joint structure with y, CV-selected binning should score higher mean fold-MI (more candidates able to resolve signal) than on pure
+    noise -- i.e. the CV machinery is actually distinguishing signal from noise, not silently picking garbage either way. Measured via downstream MI of the returned
+    binning against y."""
     from mlframe.feature_selection.filters._adaptive_nbins import _plug_in_mi
 
     rng = np.random.default_rng(5)

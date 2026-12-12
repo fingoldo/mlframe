@@ -1,20 +1,15 @@
 """Wide ensemble-strategy shootout for composite-target cross-target.
 
-Tests 11 ensemble strategies (mean / median / trimmed_mean /
-inverse_rmse / inverse_variance / bma_softmax / oof_weighted /
-linear_stack_ridge / nnls_stack / stacked_gbdt / best_single_by_train)
-across 6 representative synthetic scenarios x 3 seeds, then picks
-the global winner by mean test-RMSE-improvement-vs-best_single.
+Tests 11 ensemble strategies (mean / median / trimmed_mean / inverse_rmse / inverse_variance / bma_softmax / oof_weighted / linear_stack_ridge / nnls_stack /
+stacked_gbdt / best_single_by_train) across 6 representative synthetic scenarios x 3 seeds, then picks the global winner by mean
+test-RMSE-improvement-vs-best_single.
 
 Goal: replace the current R10b default
-``CompositeTargetDiscoveryConfig.cross_target_ensemble_strategy =
-"oof_weighted"`` with whichever strategy demonstrably wins on the
-broader benchmark.
+``CompositeTargetDiscoveryConfig.cross_target_ensemble_strategy = "oof_weighted"`` with whichever strategy demonstrably wins on the broader benchmark.
 
 Rationale: the single-fixture demo run on 2026-05-10 showed
-``oof_weighted`` losing 12.6% to best_single while ``nnls_stack``
-won by 1.06%. One fixture is not enough for a default flip --
-this script provides the broader evidence.
+``oof_weighted`` losing 12.6% to best_single while ``nnls_stack`` won by 1.06%. One fixture is not enough for a default flip -- this script provides the broader
+evidence.
 
 Usage::
 
@@ -40,15 +35,12 @@ sys.path.insert(0, "D:/Upd/Programming/PythonCodeRepository")
 
 
 # ----------------------------------------------------------------------
-# Scenario fixtures (each yields multiple correlated bases for
-# composite ensembling)
+# Scenario fixtures (each yields multiple correlated bases for composite ensembling)
 # ----------------------------------------------------------------------
 
 
 def sc_two_decorrelated_bases(n: int = 4000, seed: int = 0):
-    """y = a*base_1 + b*base_2 + g(X) + noise. Each composite spec
-    captures a different additive contribution; ensembling decorrelates
-    errors."""
+    """y = a*base_1 + b*base_2 + g(X) + noise. Each composite spec captures a different additive contribution; ensembling decorrelates errors."""
     rng = np.random.default_rng(seed)
     base_a = rng.normal(loc=10, scale=2, size=n)
     base_b = rng.normal(loc=5, scale=1, size=n)
@@ -62,10 +54,8 @@ def sc_two_decorrelated_bases(n: int = 4000, seed: int = 0):
 
 
 def sc_three_lag_variants(n: int = 4000, seed: int = 0):
-    """Industrial lag set: y_prev, y_prev_smooth, y_prev_lag2 all
-    correlate strongly with y. Tests how ensemble handles redundant
-    bases (ensemble should weight one or two heavily, not split
-    uniformly)."""
+    """Industrial lag set: y_prev, y_prev_smooth, y_prev_lag2 all correlate strongly with y. Tests how ensemble handles redundant bases (ensemble should weight one or
+    two heavily, not split uniformly)."""
     rng = np.random.default_rng(seed)
     y_prev = rng.normal(loc=0, scale=2, size=n)
     # smooth = 3-period rolling-mean approximation.
@@ -84,8 +74,7 @@ def sc_three_lag_variants(n: int = 4000, seed: int = 0):
 
 
 def sc_heteroscedastic_logratio(n: int = 4000, seed: int = 0):
-    """y = base * exp(g(X) + noise) with heavy-tail base; logratio
-    composite is correct on average but residuals scale with base."""
+    """y = base * exp(g(X) + noise) with heavy-tail base; logratio composite is correct on average but residuals scale with base."""
     rng = np.random.default_rng(seed)
     base = rng.lognormal(mean=2.0, sigma=0.4, size=n)
     x1 = rng.normal(size=n)
@@ -95,8 +84,7 @@ def sc_heteroscedastic_logratio(n: int = 4000, seed: int = 0):
 
 
 def sc_mixed_regimes(n: int = 4000, seed: int = 0):
-    """50% rows additive, 50% multiplicative. No single transform
-    fits everywhere; ensemble of diff + logratio could plausibly win."""
+    """50% rows additive, 50% multiplicative. No single transform fits everywhere; ensemble of diff + logratio could plausibly win."""
     rng = np.random.default_rng(seed)
     base = rng.lognormal(mean=2.0, sigma=0.4, size=n)
     x1 = rng.normal(size=n)
@@ -117,8 +105,7 @@ def sc_mixed_regimes(n: int = 4000, seed: int = 0):
 
 
 def sc_noisy_borderline(n: int = 4000, seed: int = 0):
-    """Borderline case: one base is real, four are noise. Ensemble
-    needs to weight the real one heavily and discount noise."""
+    """Borderline case: one base is real, four are noise. Ensemble needs to weight the real one heavily and discount noise."""
     rng = np.random.default_rng(seed)
     base_real = rng.normal(loc=10, scale=2, size=n)
     noise_a = rng.normal(size=n)
@@ -134,9 +121,7 @@ def sc_noisy_borderline(n: int = 4000, seed: int = 0):
 
 
 def sc_distribution_shift(n: int = 4000, seed: int = 0):
-    """base distribution shifts between train and test halves.
-    Tests how ensemble strategies generalise across distributional
-    drift."""
+    """base distribution shifts between train and test halves. Tests how ensemble strategies generalise across distributional drift."""
     rng = np.random.default_rng(seed)
     base = np.concatenate([
         rng.normal(loc=10, scale=2, size=n // 2),
@@ -166,8 +151,7 @@ SCENARIOS: Dict[str, Callable] = {
 def _train_composite_specs(
     df, target_col, feature_cols, train_idx, test_idx, seed,
 ):
-    """Train each (base, transform) composite spec via discovery,
-    return per-spec train/test predictions and component models."""
+    """Train each (base, transform) composite spec via discovery, return per-spec train/test predictions and component models."""
     from mlframe.training.composite import (
         CompositeTargetDiscovery, CompositeTargetEstimator, get_transform,
     )
@@ -222,9 +206,8 @@ def _train_composite_specs(
         # Train on rows where transform domain holds.
         x_train_full = df[x_cols].iloc[train_idx].to_numpy()
         m.fit(x_train_full[valid], t_tr)
-        # Predict on FULL train + test sets (including domain-violated
-        # train rows -- LGBM will extrapolate; if ``transform.inverse``
-        # then produces NaN we fall through to the spec-skip below).
+        # Predict on FULL train + test sets (including domain-violated train rows -- LGBM will extrapolate; if ``transform.inverse`` then produces NaN we fall through to
+        # the spec-skip below).
         t_hat_tr = m.predict(x_train_full)
         t_hat_te = m.predict(df[x_cols].iloc[test_idx].to_numpy())
         y_hat_tr = t.inverse(t_hat_tr, b_tr, spec.fitted_params)
@@ -382,8 +365,7 @@ def _evaluate_strategies(comp, y_test_arr, seed):
         y_test_arr, test_preds[best_idx],
     )))
 
-    # Plus reference: best single by TEST (oracle, can't be used in
-    # production but useful upper bound for the table).
+    # Plus reference: best single by TEST (oracle, can't be used in production but useful upper bound for the table).
     test_rmses = [
         float(np.sqrt(mean_squared_error(y_test_arr, p)))
         for p in test_preds
@@ -450,8 +432,7 @@ def main() -> int:
     if skipped:
         print(f"\n  ({len(skipped)} runs skipped: {skipped[:3]}...)")
 
-    # Aggregate: mean RMSE per (scenario, strategy), then improvement
-    # vs best_single_by_train (the practical baseline).
+    # Aggregate: mean RMSE per (scenario, strategy), then improvement vs best_single_by_train (the practical baseline).
     print("\n" + "=" * 90)
     print("AGGREGATE RESULTS (improvement % vs best_single_by_train; "
           "averaged over reps)")

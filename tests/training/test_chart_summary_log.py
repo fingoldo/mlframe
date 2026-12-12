@@ -1,8 +1,7 @@
 """Regression: suite-end chart-count summary independent of verbose (INV-14).
 
-A default suite run saves nothing and renders nothing with no trace, so the operator cannot
-tell "skipped by design" from "lost to a bug". log_chart_summary reads the metadata["charts"]
-accounting and always logs the count + destination (or the data_dir hint, or the failure count).
+A default suite run saves nothing and renders nothing with no trace, so the operator cannot tell "skipped by design" from "lost to a bug". log_chart_summary
+reads the metadata["charts"] accounting and always logs the count + destination (or the data_dir hint, or the failure count).
 """
 
 from __future__ import annotations

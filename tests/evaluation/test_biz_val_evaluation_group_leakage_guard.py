@@ -1,10 +1,9 @@
 """biz_value test for ``evaluation.assert_no_group_leakage``.
 
-The win: the guard correctly detects the exact failure mode from the source writeup -- a plain (non-grouped)
-KFold over a child table with repeated parent-entity values lets a model memorize per-entity artifacts across
-the fold boundary, giving an artificially inflated CV score that doesn't reflect real generalization. This
-test both confirms the guard fires on the leaky split and quantifies the CV inflation it protects against
-(leaky-split AUC vs honest GroupKFold AUC on the identical data).
+The win: the guard correctly detects the exact failure mode from the source writeup -- a plain (non-grouped) KFold over a child table with repeated
+parent-entity values lets a model memorize per-entity artifacts across the fold boundary, giving an artificially inflated CV score that doesn't reflect real
+generalization. This test both confirms the guard fires on the leaky split and quantifies the CV inflation it protects against (leaky-split AUC vs honest
+GroupKFold AUC on the identical data).
 """
 
 from __future__ import annotations
@@ -25,15 +24,13 @@ def _make_nested_table(seed: int):
     entity_ids = np.repeat(np.arange(n_entities), rows_per_entity)
     n = len(entity_ids)
 
-    # the target is a per-entity coin flip with NO relationship to any feature -- a real model should only
-    # ever achieve chance-level performance on an unseen entity.
+    # the target is a per-entity coin flip with NO relationship to any feature -- a real model should only ever achieve chance-level performance on an unseen entity.
     entity_label = rng.integers(0, 2, n_entities)
     y = entity_label[entity_ids]
 
-    # a near-constant-per-entity "artifact" column (like the writeup's repeated AMT_INSTALMENT): unique
-    # enough per entity that a tree can effectively memorize "this artifact value -> this entity's label"
-    # whenever it has seen ANY row from that entity during training -- exactly the leak the guard defends
-    # against. Genuinely unrelated to y at the entity level (entity_label is independent of the artifact draw).
+    # a near-constant-per-entity "artifact" column (like the writeup's repeated AMT_INSTALMENT): unique enough per entity that a tree can effectively memorize "this
+    # artifact value -> this entity's label" whenever it has seen ANY row from that entity during training -- exactly the leak the guard defends against. Genuinely
+    # unrelated to y at the entity level (entity_label is independent of the artifact draw).
     entity_artifact = rng.normal(0, 1, n_entities)[entity_ids] + rng.normal(0, 0.01, n)
     real_feature = rng.normal(0, 1, n)  # pure noise, no signal either
 
@@ -53,13 +50,10 @@ def test_biz_val_assert_no_group_leakage_catches_leaky_kfold():
 
 
 def test_assert_no_group_leakage_materializes_generator_eagerly():
-    # The docstring promises cv_splits is "consumed eagerly (materialized to a list)". Pre-fix, the
-    # function iterated the generator lazily with no list() call: since the FIRST fold below is the
-    # leaky one, lazy iteration would raise after pulling only 1 item, leaving the other 4 items
-    # un-consumed in the caller's generator object -- a silent partial-exhaustion trap for any caller
-    # that reuses it afterward (e.g. a retry loop, or logging the splits again). Eager materialization
-    # (list(cv_splits) at function entry, BEFORE any leak checking) drains the whole generator
-    # immediately regardless of which fold turns out to be leaky.
+    # The docstring promises cv_splits is "consumed eagerly (materialized to a list)". Pre-fix, the function iterated the generator lazily with no list() call: since
+    # the FIRST fold below is the leaky one, lazy iteration would raise after pulling only 1 item, leaving the other 4 items un-consumed in the caller's generator
+    # object -- a silent partial-exhaustion trap for any caller that reuses it afterward (e.g. a retry loop, or logging the splits again). Eager materialization
+    # (list(cv_splits) at function entry, BEFORE any leak checking) drains the whole generator immediately regardless of which fold turns out to be leaky.
     """Assert no group leakage materializes generator eagerly."""
     entity_ids = np.array([0, 0, 1, 1, 2, 2, 3, 3])
     # fold 0 is leaky (group 0 on both sides); folds 1+ are clean.
@@ -134,8 +128,7 @@ def test_biz_val_assert_no_group_leakage_near_duplicate_mode_catches_implicit_gr
     only the opt-in near-duplicate mode, given the raw features, can detect the implicit entity-sharing.
     """
     X, _entity_ids = _make_implicit_duplicate_table(seed=3)
-    # a plain shuffled split has no notion of the implicit entity clusters, so near-duplicate copies of the
-    # same entity land on both sides of most folds.
+    # a plain shuffled split has no notion of the implicit entity clusters, so near-duplicate copies of the same entity land on both sides of most folds.
     leaky_splits = list(KFold(n_splits=5, shuffle=True, random_state=3).split(X))
 
     # anonymous_ids: no real group semantics available to the caller (simulates "no explicit group id column").
@@ -155,9 +148,8 @@ def test_biz_val_assert_no_group_leakage_near_duplicate_mode_catches_implicit_gr
 
 
 def test_biz_val_assert_no_group_leakage_near_duplicate_mode_passes_on_deduped_split():
-    """Sanity/threshold check: with entity clusters kept intact per fold (one fold gets ALL copies of each
-    entity, i.e. a group-aware split simulated by construction), the near-duplicate mode must not fire, proving
-    the flag is driven by actual cross-fold duplication rather than by the feature values alone.
+    """Sanity/threshold check: with entity clusters kept intact per fold (one fold gets ALL copies of each entity, i.e. a group-aware split simulated by construction),
+    the near-duplicate mode must not fire, proving the flag is driven by actual cross-fold duplication rather than by the feature values alone.
     """
     X, entity_ids = _make_implicit_duplicate_table(seed=4)
     n_entities = int(entity_ids.max()) + 1

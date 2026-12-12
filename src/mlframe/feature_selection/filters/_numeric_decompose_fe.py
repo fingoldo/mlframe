@@ -3,52 +3,37 @@
 NVIDIA cuDF Kaggle-Grandmaster blog technique #4 - *multi-precision rounding
 + digit extraction*. Two cheap, pure-arithmetic transforms on a numeric column:
 
-* **rounding**: ``round(x / p) * p`` for a ladder of precisions
-  ``p in {1, 0.1, 0.01, 0.001}``. The coarse-precision variants act as
-  step-function / bucket detectors - they collapse within-bucket jitter so a
+* **rounding**: ``round(x / p) * p`` for a ladder of precisions ``p in {1, 0.1, 0.01, 0.001}``. The coarse-precision variants act as step-function / bucket
+  detectors - they collapse within-bucket jitter so a
   target that is piecewise-constant in coarse ``x`` (a price-anchored signal:
-  "anything in [10, 20) behaves the same") becomes a clean low-entropy
-  predictor. A model can recover the step boundary far more cheaply from
-  ``round(x, 1)`` than from raw ``x``.
-* **digit extraction**: ``floor(x * 10^k) mod 10`` - the ``k``-th decimal
-  digit. Captures cents-digit / encoded-id-substructure signals: e.g. a price
-  whose *cents* digit encodes a hidden category (psychological-pricing buckets,
-  store-id-in-the-decimals, checksum digits). These are INVISIBLE to any
-  monotone transform of raw ``x`` because the signal lives in the
-  low-order digit, orthogonal to magnitude.
+  "anything in [10, 20) behaves the same") becomes a clean low-entropy predictor. A model can recover the step boundary far more cheaply from ``round(x, 1)`` than
+  from raw ``x``.
+* **digit extraction**: ``floor(x * 10^k) mod 10`` - the ``k``-th decimal digit. Captures cents-digit / encoded-id-substructure signals: e.g. a price whose
+  *cents* digit encodes a hidden category (psychological-pricing buckets, store-id-in-the-decimals, checksum digits). These are INVISIBLE to any monotone
+  transform of raw ``x`` because the signal lives in the low-order digit, orthogonal to magnitude.
 
 THE IT enhancement (the key over a naive emit-everything blast):
-each candidate precision / digit feature is gated by **Layer 62 bootstrap-
-stable MI** - we keep a decomposition feature only when its MI lower
-confidence bound (``mean - 1.96 * std`` over B bootstrap subsamples) clears the
-raw column's MI lower CB by a margin. A precision whose rounded value carries
-no MI beyond the raw column (the common case on a *smooth* target, where
-rounding is just lossy raw ``x`` and digit extraction is pure noise) lands
-inside the raw column's noise band and is DROPPED. Only decompositions that add
-genuinely stable signal survive. This reuses
-``_orthogonal_bootstrap_mi_fe.score_features_by_bootstrap_mi`` verbatim - the
-same lower-CB ranking primitive, applied to a different candidate family.
+each candidate precision / digit feature is gated by **Layer 62 bootstrap-stable MI** - we keep a decomposition feature only when its MI lower confidence bound
+(``mean - 1.96 * std`` over B bootstrap subsamples) clears the raw column's MI lower CB by a margin. A precision whose rounded value carries no MI beyond the
+raw column (the common case on a *smooth* target, where rounding is just lossy raw ``x`` and digit extraction is pure noise) lands inside the raw column's noise
+band and is DROPPED. Only decompositions that add genuinely stable signal survive. This reuses ``_orthogonal_bootstrap_mi_fe.score_features_by_bootstrap_mi``
+verbatim - the same lower-CB ranking primitive, applied to a different candidate family.
 
 Polynomial extension
 ---------------------
-A rounded column composes naturally with a Layer 21 Chebyshev basis: a target
-that is a step function of ``x`` is exactly a low-degree polynomial in the
-*rounded* coordinate, so ``T_n(round(x, p))`` captures multi-step staircases
-that neither raw Chebyshev (smooth) nor a single rounding bucket can. We do not
-wire round -> basis into the default pipeline (no measured win on the Layer 90
-fixtures), but the rounded columns this module emits are valid inputs to the
+A rounded column composes naturally with a Layer 21 Chebyshev basis: a target that is a step function of ``x`` is exactly a low-degree polynomial in the
+*rounded* coordinate, so ``T_n(round(x, p))`` captures multi-step staircases that neither raw Chebyshev (smooth) nor a single rounding bucket can. We do not
+wire round -> basis into the default pipeline (no measured win on the Layer 90 fixtures), but the rounded columns this module emits are valid inputs to the
 existing ``generate_univariate_basis_features`` route should a caller opt in.
 
 Recipe replay
 -------------
-Two new recipe kinds, both pure arithmetic on X (no y reference -> leakage-free
-by construction):
+Two new recipe kinds, both pure arithmetic on X (no y reference -> leakage-free by construction):
 
 * ``numeric_rounding``  : ``extra = {precision: float}`` -> ``round(x/p)*p``
 * ``digit_extract``     : ``extra = {digit_position: int}`` -> ``floor(x*10^k) % 10``
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_numeric_decompose_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_numeric_decompose_enable=True``.
 """
 
 from __future__ import annotations
@@ -88,9 +73,8 @@ def _round_to_precision_njit(arr: np.ndarray, p: Any) -> np.ndarray:
 
 @njit(cache=True, nogil=True)
 def _digit_extract_njit(arr: np.ndarray, scale: float) -> np.ndarray:
-    """Single-pass ``floor(x*scale) mod 10`` with NaN/inf -> 0. Fuses the
-    numpy ``mul -> floor -> mod -> nan_to_num`` 4-pass (each allocating a
-    temp) into one allocation-light C loop (~12x). Bit-identical."""
+    """Single-pass ``floor(x*scale) mod 10`` with NaN/inf -> 0. Fuses the numpy ``mul -> floor -> mod -> nan_to_num`` 4-pass (each allocating a temp) into one
+    allocation-light C loop (~12x). Bit-identical."""
     n = arr.size
     # Intentional float64: numba-compiled loop cannot call the Python dtype helper; digit extraction runs at full precision
     out = np.empty(n, dtype=np.float64)
@@ -143,9 +127,7 @@ def engineered_name_digit(col: str, digit_position: int) -> str:
 
 
 def apply_rounding(x: np.ndarray, precision: float) -> np.ndarray:
-    """``round(x / precision) * precision`` NaN-preserving;
-    np.round uses banker's rounding (matches numpy semantics at fit + replay
-    so train/test parity is exact)."""
+    """``round(x / precision) * precision`` NaN-preserving; np.round uses banker's rounding (matches numpy semantics at fit + replay so train/test parity is exact)."""
     p = float(precision)
     if p <= 0.0:
         raise ValueError(f"rounding precision must be > 0; got {p!r}")
@@ -156,20 +138,17 @@ def apply_rounding(x: np.ndarray, precision: float) -> np.ndarray:
 
 
 def apply_digit_extract(x: np.ndarray, digit_position: int) -> np.ndarray:
-    """``floor(x * 10^k) mod 10`` - the ``k``-th decimal digit (k=0 -> the
-    ones digit of the integer part for k<=0 convention; here k counts decimal
+    """``floor(x * 10^k) mod 10`` - the ``k``-th decimal digit (k=0 -> the ones digit of the integer part for k<=0 convention; here k counts decimal
     places: k=0 is the first decimal, etc. per the design spec
     ``floor(x*10^k) mod 10``). Output in ``{0..9}``; NaN rows map to 0.
 
-    The transform is sign-insensitive in the sense that it operates on the
-    scaled value directly; negative inputs produce the floor-mod digit of the
-    negative scaled value, which is deterministic and reproducible at replay.
+    The transform is sign-insensitive in the sense that it operates on the scaled value directly; negative inputs produce the floor-mod digit of the negative scaled
+    value, which is deterministic and reproducible at replay.
     """
     k = int(digit_position)
     arr = np.ascontiguousarray(x, dtype=_crit_np_dtype())
-    # Fused single-pass njit: floor(x*10^k) mod 10, NaN/inf -> 0 (matches the
-    # nan_to_num scrubbing the rest of the FE pipeline applies). ~12x over the
-    # numpy mul->floor->mod->nan_to_num 4-pass.
+    # Fused single-pass njit: floor(x*10^k) mod 10, NaN/inf -> 0 (matches the nan_to_num scrubbing the rest of the FE pipeline applies). ~12x over the numpy
+    # mul->floor->mod->nan_to_num 4-pass.
     return np.asarray(_digit_extract_njit(arr, 10.0**k))
 
 
@@ -222,9 +201,8 @@ def generate_rounding_features(
 ) -> pd.DataFrame:
     """For each (num_col, precision) emit ``round(x / precision) * precision``.
 
-    Returns a DataFrame (same row index as ``X``) of the engineered columns
-    only; column names follow :func:`engineered_name_rounding`. Pure function
-    of ``X`` - no y reference.
+    Returns a DataFrame (same row index as ``X``) of the engineered columns only; column names follow :func:`engineered_name_rounding`. Pure function of ``X`` - no
+    y reference.
     """
     cols = _numeric_cols(X, num_cols)
     dev = _device_columns(X, cols, 0, list(precisions), out_dtype=_crit_np_dtype())
@@ -251,8 +229,7 @@ def generate_digit_features(
     num_cols: Optional[Sequence[str]] = None,
     digit_positions: Sequence[int] = (0, 1, 2),
 ) -> pd.DataFrame:
-    """For each (num_col, k) emit ``floor(x * 10^k) mod 10`` (the k-th decimal
-    digit). Returns a DataFrame of engineered columns only; names follow
+    """For each (num_col, k) emit ``floor(x * 10^k) mod 10`` (the k-th decimal digit). Returns a DataFrame of engineered columns only; names follow
     :func:`engineered_name_digit`. Pure function of ``X`` - no y reference.
     """
     cols = _numeric_cols(X, num_cols)
@@ -286,15 +263,12 @@ def score_decompose_by_bootstrap_mi(
 
     Thin wrapper over
     :func:`_orthogonal_bootstrap_mi_fe.score_features_by_bootstrap_mi`. Each
-    engineered column ``"{src}__{...}"`` maps back to its source via the
-    ``__`` prefix (the L62 scorer's contract), so the per-replicate raw MI of
-    ``src`` is the baseline that each precision / digit feature must clear.
+    engineered column ``"{src}__{...}"`` maps back to its source via the ``__`` prefix (the L62 scorer's contract), so the per-replicate raw MI of ``src`` is the
+    baseline that each precision / digit feature must clear.
 
-    Returns the L62 scores frame (one row per engineered column) with columns
-    ``engineered_col, source_col, baseline_mi_*, engineered_mi_*, uplift_*``,
-    sorted by ``uplift_lcb`` descending. Drops nothing itself - the keep / drop
-    decision lives in :func:`hybrid_numeric_decompose_fe`, which thresholds
-    these lower-CB columns.
+    Returns the L62 scores frame (one row per engineered column) with columns ``engineered_col, source_col, baseline_mi_*, engineered_mi_*, uplift_*``, sorted by
+    ``uplift_lcb`` descending. Drops nothing itself - the keep / drop decision lives in :func:`hybrid_numeric_decompose_fe`, which thresholds these lower-CB
+    columns.
     """
     from ._orthogonal_bootstrap_mi_fe import score_features_by_bootstrap_mi
 
@@ -310,19 +284,15 @@ def score_decompose_by_bootstrap_mi(
 
 
 def _parse_engineered_name(name: str):
-    """``"{src}__round_0p1"`` -> ('numeric_rounding', src, 0.1);
-    ``"{src}__digit_2"`` -> ('digit_extract', src, 2). Returns None on a name
-    that doesn't match either convention.
+    """``"{src}__round_0p1"`` -> ('numeric_rounding', src, 0.1); ``"{src}__digit_2"`` -> ('digit_extract', src, 2). Returns None on a name that doesn't match either
+    convention.
 
-    This used to split on the FIRST "__", which breaks for
-    any raw source column whose own name contains "__" (e.g. flattened-JSON keys like "user__id", or even
-    this codebase's own orth-basis engineered-column convention "{col}__{basis_code}{degree}"): for source
-    "a__b", the emitted name "a__b__digit_1" split to src="a", suffix="b__digit_1", matching neither prefix
-    check, silently returning None - hybrid_numeric_decompose_fe_with_recipes then skipped building a
-    recipe for that column even though it stayed in X_aug/appended and could be selected, a silent
-    fit/serve mismatch. Anchor on the KNOWN suffix pattern instead: rsplit on "__" and check the resulting
-    suffix against the round_/digit_ prefixes, so any number of "__" occurrences in the source name (as
-    long as it doesn't itself end in a round_/digit_-shaped segment) parses correctly.
+    This used to split on the FIRST "__", which breaks for any raw source column whose own name contains "__" (e.g. flattened-JSON keys like "user__id", or even
+    this codebase's own orth-basis engineered-column convention "{col}__{basis_code}{degree}"): for source "a__b", the emitted name "a__b__digit_1" split to
+    src="a", suffix="b__digit_1", matching neither prefix check, silently returning None - hybrid_numeric_decompose_fe_with_recipes then skipped building a recipe
+    for that column even though it stayed in X_aug/appended and could be selected, a silent fit/serve mismatch. Anchor on the KNOWN suffix pattern instead: rsplit
+    on "__" and check the resulting suffix against the round_/digit_ prefixes, so any number of "__" occurrences in the source name (as long as it doesn't itself
+    end in a round_/digit_-shaped segment) parses correctly.
     """
     if "__" not in name:
         return None
@@ -361,18 +331,14 @@ def hybrid_numeric_decompose_fe(
 
     1. Generate the rounding + digit-extraction candidate columns.
     2. Score every candidate by Layer 62 bootstrap-stable MI uplift (lower CB).
-    3. Keep candidates whose ``uplift_lcb >= min_uplift_lcb`` (with 95 %
-       confidence the decomposition's MI is at least the raw column's MI) AND
-       whose ``engineered_mi_lcb`` clears a MAD noise floor on the candidate
-       distribution. Take the top-K survivors by ``uplift_lcb``.
+    3. Keep candidates whose ``uplift_lcb >= min_uplift_lcb`` (with 95 % confidence the decomposition's MI is at least the raw column's MI) AND whose
+       ``engineered_mi_lcb`` clears a MAD noise floor on the candidate distribution. Take the top-K survivors by ``uplift_lcb``.
 
     Candidates that are merely lossy copies of raw ``x`` (smooth-target case:
-    rounding adds nothing, digits are noise) sit at ``uplift_lcb ~ 1`` with a
-    wide CI and fall below the gate -> dropped. This is the IT enhancement that
-    keeps the decomposition family from flooding the feature matrix.
+    rounding adds nothing, digits are noise) sit at ``uplift_lcb ~ 1`` with a wide CI and fall below the gate -> dropped. This is the IT enhancement that keeps the
+    decomposition family from flooding the feature matrix.
 
-    Returns ``(X_augmented, scores)`` where ``scores`` is the full L62 ranking
-    (survivors + rejects).
+    Returns ``(X_augmented, scores)`` where ``scores`` is the full L62 ranking (survivors + rejects).
     """
     block_cols = _decompose_block_columns(X, cols, len(precisions) + len(digit_positions))
     eng_builders = None
@@ -417,19 +383,12 @@ def hybrid_numeric_decompose_fe(
     if scores.empty:
         return X, scores
 
-    # MAD noise floor anchored on the RAW BASELINE MI distribution, NOT the
-    # engineered-candidate distribution. The baseline_mi_lcb of the raw source
-    # columns is the genuine null reference - "what a non-informative column's
-    # MI looks like under this estimator + sample size". Anchoring the floor
-    # there is robust to the case where MULTIPLE decompositions of the same
-    # column carry signal: e.g. round(x,1.0), round(x,0.1) and round(x,0.01)
-    # ALL recover an anchor-parity signal, making the engineered_mi_lcb
-    # distribution BIMODAL. A median+MAD floor computed on that bimodal set
-    # blows up (median lands between the noise and signal clusters, MAD is
-    # huge) and rejects every genuine survivor (observed: 3 rounding features
-    # at lcb=0.378 all dropped because the engineered-MAD floor inflated to
-    # 1.17). The baseline distribution has no such bimodality - it is the
-    # noise band by construction.
+    # MAD noise floor anchored on the RAW BASELINE MI distribution, NOT the engineered-candidate distribution. The baseline_mi_lcb of the raw source columns is the
+    # genuine null reference - "what a non-informative column's MI looks like under this estimator + sample size". Anchoring the floor there is robust to the case
+    # where MULTIPLE decompositions of the same column carry signal: e.g. round(x,1.0), round(x,0.1) and round(x,0.01) ALL recover an anchor-parity signal, making the
+    # engineered_mi_lcb distribution BIMODAL. A median+MAD floor computed on that bimodal set blows up (median lands between the noise and signal clusters, MAD is
+    # huge) and rejects every genuine survivor (observed: 3 rounding features at lcb=0.378 all dropped because the engineered-MAD floor inflated to 1.17). The
+    # baseline distribution has no such bimodality - it is the noise band by construction.
     base_lcb = scores["baseline_mi_lcb"].to_numpy()
     base_lcb = np.unique(base_lcb)  # one row per distinct raw source
     if base_lcb.size >= 4:
@@ -437,30 +396,19 @@ def hybrid_numeric_decompose_fe(
         mad = float(np.median(np.abs(base_lcb - med)))
         noise_floor = med + 3.5 * 1.4826 * mad
     else:
-        # Too few raw sources to estimate a band robustly: fall back to a
-        # small multiple of the max raw baseline (genuine signal must clear
-        # the strongest noise column by a margin).
+        # Too few raw sources to estimate a band robustly: fall back to a small multiple of the max raw baseline (genuine signal must clear the strongest noise column by
+        # a margin).
         noise_floor = 2.0 * float(base_lcb.max()) if base_lcb.size else 0.0
-    # Two-gate: the ABSOLUTE stability requirement lives on
-    # ``engineered_mi_lcb`` (the lower-confidence-bound of the engineered MI
-    # itself, where bootstrap variance is well-behaved); the RELATIVE
-    # improvement requirement uses ``uplift_mean`` rather than ``uplift_lcb``.
-    # The uplift RATIO = engineered_mi / baseline_mi is statistically
-    # degenerate when the baseline (raw source) MI sits near zero: dividing a
-    # large, stable engineered MI by a tiny noisy denominator makes the ratio
-    # variance explode, so ``uplift_lcb = mean - 1.96*std`` underflows to a
-    # large NEGATIVE value even for genuine signal (observed: cents-digit
-    # feature at engineered_mi_lcb=0.53 nats but uplift_lcb=-119 on seed=7,
-    # because price's own MI ~= 0.003 with huge relative bootstrap spread).
-    # ``uplift_mean`` stays a faithful "engineered beats raw on average"
-    # gate; the LCB stability guarantee is fully carried by the absolute
-    # engineered_mi_lcb noise floor.
+    # Two-gate: the ABSOLUTE stability requirement lives on ``engineered_mi_lcb`` (the lower-confidence-bound of the engineered MI itself, where bootstrap variance is
+    # well-behaved); the RELATIVE improvement requirement uses ``uplift_mean`` rather than ``uplift_lcb``. The uplift RATIO = engineered_mi / baseline_mi is
+    # statistically degenerate when the baseline (raw source) MI sits near zero: dividing a large, stable engineered MI by a tiny noisy denominator makes the ratio
+    # variance explode, so ``uplift_lcb = mean - 1.96*std`` underflows to a large NEGATIVE value even for genuine signal (observed: cents-digit feature at
+    # engineered_mi_lcb=0.53 nats but uplift_lcb=-119 on seed=7, because price's own MI ~= 0.003 with huge relative bootstrap spread). ``uplift_mean`` stays a
+    # faithful "engineered beats raw on average" gate; the LCB stability guarantee is fully carried by the absolute engineered_mi_lcb noise floor.
     qualified = scores[(scores["uplift_mean"] >= float(min_uplift_lcb)) & (scores["engineered_mi_lcb"] >= noise_floor)]
-    # Rank survivors by the STABLE absolute metric (engineered_mi_lcb), not
-    # uplift_lcb: when several decompositions of the same near-zero-MI source
-    # qualify, the uplift ratio's LCB ordering is dominated by denominator
-    # noise (see the gate comment above). engineered_mi_lcb gives a faithful
-    # "strongest genuine signal first" cut for the top-K.
+    # Rank survivors by the STABLE absolute metric (engineered_mi_lcb), not uplift_lcb: when several decompositions of the same near-zero-MI source qualify, the
+    # uplift ratio's LCB ordering is dominated by denominator noise (see the gate comment above). engineered_mi_lcb gives a faithful "strongest genuine signal first"
+    # cut for the top-K.
     winners = qualified.sort_values("engineered_mi_lcb", ascending=False).head(int(top_k))
     keep = list(winners["engineered_col"])
     if keep and eng_builders is not None:
@@ -594,11 +542,8 @@ def hybrid_numeric_decompose_fe_with_recipes(
     nbins: int = 10,
     min_uplift_lcb: float = 1.0,
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]:
-    """Same as :func:`hybrid_numeric_decompose_fe` but additionally returns a
-    list of recipes - one per appended column - so ``MRMR.transform`` can
-    recompute each decomposition on test data without re-running the bootstrap
-    MI gate. Each recipe is pure arithmetic on X (no y), so replay is
-    leakage-free by construction.
+    """Same as :func:`hybrid_numeric_decompose_fe` but additionally returns a list of recipes - one per appended column - so ``MRMR.transform`` can recompute each
+    decomposition on test data without re-running the bootstrap MI gate. Each recipe is pure arithmetic on X (no y), so replay is leakage-free by construction.
 
     Returns ``(X_augmented, appended, recipes, scores)``.
     """
@@ -659,9 +604,8 @@ def build_numeric_rounding_recipe(
     src_name: str,
     precision: float,
 ) -> EngineeredRecipe:
-    """Frozen recipe for ``round(X[src_name] / precision) * precision``. Replay
-    is pure arithmetic on the source column - no y reference, no fitted state,
-    so transform() is leakage-free and train/test exact."""
+    """Frozen recipe for ``round(X[src_name] / precision) * precision``. Replay is pure arithmetic on the source column - no y reference, no fitted state, so
+    transform() is leakage-free and train/test exact."""
     from .engineered_recipes import EngineeredRecipe
 
     p = float(precision)
@@ -681,8 +625,7 @@ def build_digit_extract_recipe(
     src_name: str,
     digit_position: int,
 ) -> EngineeredRecipe:
-    """Frozen recipe for ``floor(X[src_name] * 10^k) mod 10`` (the k-th decimal
-    digit). Replay is pure arithmetic on the source column - no y reference."""
+    """Frozen recipe for ``floor(X[src_name] * 10^k) mod 10`` (the k-th decimal digit). Replay is pure arithmetic on the source column - no y reference."""
     from .engineered_recipes import EngineeredRecipe
 
     return EngineeredRecipe(

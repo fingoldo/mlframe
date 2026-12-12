@@ -1,7 +1,6 @@
 """Cluster 21 regression: a series that never logged the final iteration leaves a gap after its last sample, not a held value (audit 2026-11-20, finding 21-F17).
 
-Interpolation onto the shared x must not extrapolate flat past the last logged position. Series that reach the final iteration still
-interpolate normally.
+Interpolation onto the shared x must not extrapolate flat past the last logged position. Series that reach the final iteration still interpolate normally.
 """
 
 import numpy as np

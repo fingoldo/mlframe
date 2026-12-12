@@ -1,10 +1,9 @@
 """Regression test for mrmr_audit_2026-07-20 B-10: ``ksg_mi_dispatch``'s GPU path had no circuit breaker.
 
-Pre-fix, the only guard around the ``mixed_ksg_mi_gpu`` call was ``except ImportError: pass`` -- a real
-runtime/driver fault (CUDA OOM, context corruption) raised something OTHER than ImportError and propagated
-straight out of ``ksg_mi_dispatch`` instead of falling back to CPU, and nothing prevented every subsequent
-call from re-attempting the same doomed launch (unlike every other GPU dispatch site in this package,
-e.g. ``info_theory/_cmi_cuda.py``, ``permutation.py``'s ``mi_direct``, ``_permutation_null_pair_resident.py``).
+Pre-fix, the only guard around the ``mixed_ksg_mi_gpu`` call was ``except ImportError: pass`` -- a real runtime/driver fault (CUDA OOM, context corruption)
+raised something OTHER than ImportError and propagated straight out of ``ksg_mi_dispatch`` instead of falling back to CPU, and nothing prevented every
+subsequent call from re-attempting the same doomed launch (unlike every other GPU dispatch site in this package, e.g. ``info_theory/_cmi_cuda.py``,
+``permutation.py``'s ``mi_direct``, ``_permutation_null_pair_resident.py``).
 """
 
 from __future__ import annotations
@@ -27,21 +26,16 @@ def _reset_breaker():
 
 
 def _stub_cupy_importable(monkeypatch):
-    """``ksg_mi_dispatch`` gates its GPU branch on a bare ``import cupy`` succeeding before ever calling
-    ``mixed_ksg_mi_gpu`` -- a test that wants to reach the mocked ``mixed_ksg_mi_gpu`` (not just the
-    "cupy absent" ImportError branch) must not depend on the REAL cupy package being importable on the
-    host running the test. On CI's main lane cupy is never installed (the ``[all,dev]`` extras used there
-    do not pull in the optional ``gpu`` extra), so a real ``import cupy`` deterministically raises
-    ImportError there -- silently short-circuiting straight to the "cupy absent" branch and never reaching
-    ``mixed_ksg_mi_gpu`` at all, which reads as passing (both branches fall back to CPU) but actually never
-    exercises the circuit-breaker logic this test exists to pin. On a dev host with cupy genuinely
-    installed, ``import cupy`` can also fail unpredictably if an EARLIER test in the same pytest process
-    triggered a real (hidden-device) CUDA fault that left cupy's own import machinery poisoned
-    (``sys.modules['cupy']`` left in a broken half-initialized state - the same class of cross-test cupy
-    poisoning documented in the GPU-remaining CI triage, reproduced live by pairing this file with
-    ``test_discretize_2d_array_vram_guard.py``). Injecting a minimal stub module under the name ``cupy``
-    makes the dispatcher's own ``import cupy`` line succeed unconditionally, so this test is isolated from
-    both failure modes and always reaches the mocked ``mixed_ksg_mi_gpu``."""
+    """``ksg_mi_dispatch`` gates its GPU branch on a bare ``import cupy`` succeeding before ever calling ``mixed_ksg_mi_gpu`` -- a test that wants to reach the mocked
+    ``mixed_ksg_mi_gpu`` (not just the "cupy absent" ImportError branch) must not depend on the REAL cupy package being importable on the host running the test. On
+    CI's main lane cupy is never installed (the ``[all,dev]`` extras used there do not pull in the optional ``gpu`` extra), so a real ``import cupy``
+    deterministically raises ImportError there -- silently short-circuiting straight to the "cupy absent" branch and never reaching ``mixed_ksg_mi_gpu`` at all,
+    which reads as passing (both branches fall back to CPU) but actually never exercises the circuit-breaker logic this test exists to pin. On a dev host with cupy
+    genuinely installed, ``import cupy`` can also fail unpredictably if an EARLIER test in the same pytest process triggered a real (hidden-device) CUDA fault that
+    left cupy's own import machinery poisoned (``sys.modules['cupy']`` left in a broken half-initialized state - the same class of cross-test cupy poisoning
+    documented in the GPU-remaining CI triage, reproduced live by pairing this file with ``test_discretize_2d_array_vram_guard.py``). Injecting a minimal stub
+    module under the name ``cupy`` makes the dispatcher's own ``import cupy`` line succeed unconditionally, so this test is isolated from both failure modes and
+    always reaches the mocked ``mixed_ksg_mi_gpu``."""
     fake_cupy = types.ModuleType("cupy")
     monkeypatch.setitem(sys.modules, "cupy", fake_cupy)
 

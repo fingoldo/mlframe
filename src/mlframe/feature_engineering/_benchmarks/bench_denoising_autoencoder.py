@@ -1,5 +1,4 @@
-"""cProfile harness for ``feature_engineering.transformer.compute_denoising_autoencoder_features`` /
-``swap_noise_augment``.
+"""cProfile harness for ``feature_engineering.transformer.compute_denoising_autoencoder_features`` / ``swap_noise_augment``.
 
 Run: ``python -m mlframe.feature_engineering._benchmarks.bench_denoising_autoencoder``
 """

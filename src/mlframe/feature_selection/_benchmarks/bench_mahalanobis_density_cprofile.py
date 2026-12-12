@@ -1,12 +1,10 @@
-"""cProfile harness for ``filters._mahalanobis_density_fe.mahalanobis_density_feature``
-(mrmr_audit_2026-07-20 fe_expansion.md "Multivariate Mahalanobis / Gaussian-copula joint density
-anomaly score").
+"""cProfile harness for ``filters._mahalanobis_density_fe.mahalanobis_density_feature`` (mrmr_audit_2026-07-20 fe_expansion.md "Multivariate Mahalanobis /
+Gaussian-copula joint density anomaly score").
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_mahalanobis_density_cprofile``
 
-Cost is dominated by ``sklearn.covariance.LedoitWolf`` (an O(n*p^2 + p^3) covariance estimate +
-shrinkage) plus a batched ``np.einsum`` quadratic form -- p is small (a correlated cluster, tens
-not thousands of columns) so the einsum should be cheap relative to the shrinkage fit.
+Cost is dominated by ``sklearn.covariance.LedoitWolf`` (an O(n*p^2 + p^3) covariance estimate + shrinkage) plus a batched ``np.einsum`` quadratic form -- p is
+small (a correlated cluster, tens not thousands of columns) so the einsum should be cheap relative to the shrinkage fit.
 """
 
 from __future__ import annotations

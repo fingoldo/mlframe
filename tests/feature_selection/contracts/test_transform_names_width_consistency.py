@@ -1,10 +1,8 @@
-"""get_feature_names_out() width must equal transform() width, including with legacy non-replayable
-recipes (audit P1-A, 2026-06-13).
+"""get_feature_names_out() width must equal transform() width, including with legacy non-replayable recipes (audit P1-A, 2026-06-13).
 
-transform's _append_engineered drops pre-D3 pickled k-way recipes lacking the chained-lookup payload
-(``requires_refit_for_replay`` + no ``chain_lookups``). get_feature_names_out must apply the SAME
-filter, else it advertises MORE columns than transform emits -> a width mismatch that breaks sklearn
-Pipeline / ColumnTransformer / set_output on a legacy pickle.
+transform's _append_engineered drops pre-D3 pickled k-way recipes lacking the chained-lookup payload (``requires_refit_for_replay`` + no ``chain_lookups``).
+get_feature_names_out must apply the SAME filter, else it advertises MORE columns than transform emits -> a width mismatch that breaks sklearn Pipeline /
+ColumnTransformer / set_output on a legacy pickle.
 """
 
 from __future__ import annotations
@@ -44,8 +42,7 @@ def test_names_out_width_equals_transform_width_baseline(fitted_small_mrmr):
 
 
 def test_legacy_non_replayable_recipe_excluded_from_both_names_and_transform(fitted_small_mrmr):
-    """Inject a legacy recipe (requires_refit_for_replay, no chain_lookups) -- both
-    get_feature_names_out and transform must DROP it, so widths stay equal. Pre-fix,
+    """Inject a legacy recipe (requires_refit_for_replay, no chain_lookups) -- both get_feature_names_out and transform must DROP it, so widths stay equal. Pre-fix,
     get_feature_names_out counted it (width+1) while transform dropped it -> Pipeline-breaking mismatch."""
     from mlframe.feature_selection.filters.engineered_recipes import EngineeredRecipe
 

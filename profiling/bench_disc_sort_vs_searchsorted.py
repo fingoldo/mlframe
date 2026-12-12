@@ -1,7 +1,5 @@
-"""Isolated microbench: split discretize_2d_quantile_batch wall into the SORT
-(``_quantile_edges_2d_njit``) vs the SEARCHSORTED (``_searchsorted_2d_right_njit*``)
-phases, on scene-like FE buffer shapes. Authoritative per-kernel signal for Q1
-(whether fusing searchsorted into the sort is worth the argsort+scatter cost).
+"""Isolated microbench: split discretize_2d_quantile_batch wall into the SORT (``_quantile_edges_2d_njit``) vs the SEARCHSORTED (``_searchsorted_2d_right_njit*``)
+phases, on scene-like FE buffer shapes. Authoritative per-kernel signal for Q1 (whether fusing searchsorted into the sort is worth the argsort+scatter cost).
 
 Run with ONE python process at a time (RAM-tight box).
 """

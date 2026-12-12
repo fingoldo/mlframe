@@ -1,13 +1,11 @@
 """``TimeBudgetEnsemble``: wall-clock-budget-aware ensemble inference ("fire until the clock runs out").
 
 Source: 3rd_riiid-answer-correctness-prediction.md's "Blindfolded Gunslinger" -- ensemble inference that
-runs as many models as the time budget allows, degrading gracefully to fewer models under a hard
-inference-time constraint, rather than a fixed static ensemble size (which either wastes budget when
-running ahead of schedule or blows the SLA when running behind).
+runs as many models as the time budget allows, degrading gracefully to fewer models under a hard inference-time constraint, rather than a fixed static ensemble
+size (which either wastes budget when running ahead of schedule or blows the SLA when running behind).
 
-Models are ranked by priority (best-first): given a per-request time budget, run models in priority order,
-checking elapsed time after each one, and stop as soon as continuing would risk exceeding the budget
-(estimated from the running average per-model cost so far). Predictions from whichever models actually ran
+Models are ranked by priority (best-first): given a per-request time budget, run models in priority order, checking elapsed time after each one, and stop as
+soon as continuing would risk exceeding the budget (estimated from the running average per-model cost so far). Predictions from whichever models actually ran
 are averaged -- always at least the top-priority model runs, even under a budget too tight for a second.
 """
 from __future__ import annotations
@@ -29,18 +27,14 @@ class TimeBudgetEnsemble:
     time_budget_seconds
         Wall-clock budget for the WHOLE ``predict``/``predict_proba`` call.
     use_predict_proba
-        If True, call ``predict_proba`` on each model (classification) and average column-wise; if False,
-        call ``predict`` (regression) and average.
+        If True, call ``predict_proba`` on each model (classification) and average column-wise; if False, call ``predict`` (regression) and average.
     min_models
-        Always run at least this many models regardless of budget (default 1 -- never return an empty
-        ensemble).
+        Always run at least this many models regardless of budget (default 1 -- never return an empty ensemble).
     value_per_ms
-        OPT-IN. Per-model priority score (typically holdout-metric-lift / measured-latency-ms), same length
-        and order as ``models``. When provided, ``self.models`` is re-sorted DESCENDING by this score before
-        any prediction happens -- so a caller-supplied static order (e.g. cheap-first) can no longer starve
-        a slower-but-far-more-accurate model out of a tight budget. When ``None`` (the default), the
-        caller-supplied order in ``models`` is used verbatim -- behavior is bit-identical to before this
-        parameter existed. See ``compute_value_per_ms`` to derive scores from a holdout benchmark.
+        OPT-IN. Per-model priority score (typically holdout-metric-lift / measured-latency-ms), same length and order as ``models``. When provided, ``self.models`` is
+        re-sorted DESCENDING by this score before any prediction happens -- so a caller-supplied static order (e.g. cheap-first) can no longer starve a
+        slower-but-far-more-accurate model out of a tight budget. When ``None`` (the default), the caller-supplied order in ``models`` is used verbatim -- behavior is
+        bit-identical to before this parameter existed. See ``compute_value_per_ms`` to derive scores from a holdout benchmark.
     """
 
     def __init__(
@@ -74,11 +68,10 @@ class TimeBudgetEnsemble:
     def compute_value_per_ms(metric_lift: Sequence[float], latency_seconds: Sequence[float]) -> List[float]:
         """Derive a per-model priority score from a holdout-metric benchmark: lift-per-millisecond.
 
-        ``metric_lift`` is each model's improvement over some common reference (e.g. AUC/accuracy gain, or
-        error REDUCTION so higher is always better) measured on a holdout set; ``latency_seconds`` is that
-        model's measured single-call inference latency. A cheap-but-mediocre model can have a high lift/cost
-        ratio only if its lift is genuinely competitive -- a merely-fast model with near-zero lift scores low
-        and drops in priority, letting a slower-but-much-more-accurate model fire first instead.
+        ``metric_lift`` is each model's improvement over some common reference (e.g. AUC/accuracy gain, or error REDUCTION so higher is always better) measured on a
+        holdout set; ``latency_seconds`` is that model's measured single-call inference latency. A cheap-but-mediocre model can have a high lift/cost ratio only if its
+        lift is genuinely competitive -- a merely-fast model with near-zero lift scores low and drops in priority, letting a slower-but-much-more-accurate model fire
+        first instead.
         """
         if len(metric_lift) != len(latency_seconds):
             raise ValueError(f"metric_lift and latency_seconds must have equal length, got {len(metric_lift)} vs {len(latency_seconds)}")
@@ -95,10 +88,9 @@ class TimeBudgetEnsemble:
     def predict(self, X: Any) -> np.ndarray:
         """Run models in priority order until the time budget is exhausted, average whichever ran.
 
-        After each model, the ELAPSED time plus the RUNNING AVERAGE per-model cost so far is compared
-        against the budget -- stopping before starting a model expected to blow the deadline, rather than
-        stopping only after the deadline has already passed (the whole point of graceful degradation is to
-        never miss the SLA on the request that triggered the cutoff).
+        After each model, the ELAPSED time plus the RUNNING AVERAGE per-model cost so far is compared against the budget -- stopping before starting a model expected to
+        blow the deadline, rather than stopping only after the deadline has already passed (the whole point of graceful degradation is to never miss the SLA on the
+        request that triggered the cutoff).
         """
         start = time.perf_counter()
         predictions: List[np.ndarray] = []

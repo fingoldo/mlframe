@@ -1,12 +1,10 @@
 """sklearn-contract regression tests for the recurrent wrappers (SK4a/SK4b).
 
 SK4a: ``RecurrentClassifierWrapper`` must set ``classes_`` in fit and map
-predict / predict_proba columns through it, so a label set like ``[2, 5, 9]``
-round-trips to the ORIGINAL labels (not positional 0/1/2).
+predict / predict_proba columns through it, so a label set like ``[2, 5, 9]`` round-trips to the ORIGINAL labels (not positional 0/1/2).
 
 SK4b: ``config`` is stored VERBATIM (None stays None across clone) and fit
-mutates only a fit-local deepcopy, never ``self.config`` nor the shared
-module-level default ``RecurrentConfig()``.
+mutates only a fit-local deepcopy, never ``self.config`` nor the shared module-level default ``RecurrentConfig()``.
 """
 
 from __future__ import annotations

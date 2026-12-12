@@ -1,10 +1,8 @@
 """biz_value test for ``preprocessing.align_feature_direction`` (``align_feature_direction``, ``apply_feature_direction``).
 
-The win (4th_santander-customer-transaction-prediction.md): a POOLED aggregate across many independently
-target-correlated features (a simple mean, a shared embedding, a long-format melt) implicitly assumes
-consistent orientation -- a feature negatively correlated with the target contributes the WRONG sign,
-partially CANCELING the positively-oriented features' signal. Flipping negatively-oriented features first
-should recover a much stronger pooled signal.
+The win (4th_santander-customer-transaction-prediction.md): a POOLED aggregate across many independently target-correlated features (a simple mean, a shared
+embedding, a long-format melt) implicitly assumes consistent orientation -- a feature negatively correlated with the target contributes the WRONG sign,
+partially CANCELING the positively-oriented features' signal. Flipping negatively-oriented features first should recover a much stronger pooled signal.
 """
 
 from __future__ import annotations
@@ -135,9 +133,8 @@ def test_biz_val_check_feature_direction_stability_distinguishes_strong_from_wea
 
 
 def _make_u_shaped_dataset(n: int, seed: int):
-    """A feature where BOTH tails (large positive AND large negative) push the target to 1, the middle to 0 --
-    a classic U-shaped relationship. Linear AUC is blind to it (both orientations of "large x -> y=1" and
-    "small x -> y=1" are simultaneously true in different regions, so the rank statistic nets out near 0.5)."""
+    """A feature where BOTH tails (large positive AND large negative) push the target to 1, the middle to 0 -- a classic U-shaped relationship. Linear AUC is blind to
+    it (both orientations of "large x -> y=1" and "small x -> y=1" are simultaneously true in different regions, so the rank statistic nets out near 0.5)."""
     rng = np.random.default_rng(seed)
     y = rng.integers(0, 2, n)
     base = rng.normal(size=n)
@@ -148,11 +145,10 @@ def _make_u_shaped_dataset(n: int, seed: int):
 
 
 def test_biz_val_align_feature_direction_mi_mode_detects_nonmonotonic_relationship():
-    """Plain AUC-sign mode either misses the U-shaped feature's signal entirely (near-chance AUC survives
-    unflipped, since no single sign orients a feature that's high at BOTH tails) or, even where it flips, still
-    ends up near-chance -- a monotonic sign can never fix a fundamentally non-monotonic relationship.
-    `use_mutual_information=True` instead detects it via MI (blind to monotonicity, not to dependence) and
-    replaces the flip with a fold-around-center transform, recovering a strongly informative feature."""
+    """Plain AUC-sign mode either misses the U-shaped feature's signal entirely (near-chance AUC survives unflipped, since no single sign orients a feature that's high
+    at BOTH tails) or, even where it flips, still ends up near-chance -- a monotonic sign can never fix a fundamentally non-monotonic relationship.
+    `use_mutual_information=True` instead detects it via MI (blind to monotonicity, not to dependence) and replaces the flip with a fold-around-center transform,
+    recovering a strongly informative feature."""
     X_train, y_train = _make_u_shaped_dataset(n=4000, seed=0)
     X_test, y_test = _make_u_shaped_dataset(n=2000, seed=1)
 

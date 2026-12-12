@@ -1,9 +1,8 @@
 """Grouping rows by class made one full-length pass per class.
 
-At 2M rows that is 0.16s at K=10 and 1.44s at K=200 -- linear in the class count, for an answer one sort
-gives. The subtlety is that sorting the labels DIRECTLY is slower than the loop it replaces: numpy
-radix-sorts narrow integers but falls back to a comparison sort on int64, where a stable argsort of 2M
-labels costs 1.36s. Narrowing the sort key is what turns this from a wash into a win.
+At 2M rows that is 0.16s at K=10 and 1.44s at K=200 -- linear in the class count, for an answer one sort gives. The subtlety is that sorting the labels DIRECTLY
+is slower than the loop it replaces: numpy radix-sorts narrow integers but falls back to a comparison sort on int64, where a stable argsort of 2M labels costs
+1.36s. Narrowing the sort key is what turns this from a wash into a win.
 
 The sample itself must not move: these indices choose which rows the one-vs-rest curves are drawn from.
 """
@@ -100,9 +99,8 @@ def test_it_makes_one_pass_regardless_of_the_class_count():
     """The property, counted rather than timed.
 
     A wall-clock comparison against the per-class loop is not safe in a suite that runs under ``-n 4``:
-    the two implementations contend for the same cores and the comparison flips. What the fix changed is
-    the number of full-length passes -- one grouped sort instead of one mask per class -- and that is
-    observable directly.
+    the two implementations contend for the same cores and the comparison flips. What the fix changed is the number of full-length passes -- one grouped sort
+    instead of one mask per class -- and that is observable directly.
     """
     import mlframe.reporting.charts.multiclass as mc
 

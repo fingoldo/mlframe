@@ -54,17 +54,11 @@ def _load_cached_model_into_state(use_cached_model, fpath, verbose, common_param
                 if getattr(model_obj, "_routes_inner_input", False):
                     model_obj = model_obj.estimator_
                 pre_pipeline = loaded_model.pre_pipeline
-                # Restore the Polars-fastpath sticky flag.
-                # CB's pickle/joblib serialization writes through CatBoost's
-                # native ``save_model``, which doesn't preserve arbitrary
-                # Python attributes set on the estimator (verified by a
-                # prod log: ``cb_recency`` reload still hit the
-                # ``predict_proba RAISED TypeError`` polars-fastpath miss
-                # despite the original CB instance having had the flag set
-                # at fit time). Re-derive it for any reloaded CB from the installed build's own probe: some CB 1.2.x builds
-                # have polars dispatch gaps on nullable Categorical / Enum columns and some do not, so asserting it
-                # unconditionally buys a pandas conversion on every VAL/TEST/ensemble call on a build that never needed one.
-                # No-op on non-CB models (the attribute is never read for them).
+                # Restore the Polars-fastpath sticky flag. CB's pickle/joblib serialization writes through CatBoost's native ``save_model``, which doesn't preserve arbitrary
+                # Python attributes set on the estimator (verified by a prod log: ``cb_recency`` reload still hit the ``predict_proba RAISED TypeError`` polars-fastpath miss
+                # despite the original CB instance having had the flag set at fit time). Re-derive it for any reloaded CB from the installed build's own probe: some CB 1.2.x
+                # builds have polars dispatch gaps on nullable Categorical / Enum columns and some do not, so asserting it unconditionally buys a pandas conversion on every
+                # VAL/TEST/ensemble call on a build that never needed one. No-op on non-CB models (the attribute is never read for them).
                 _model_cls_name = type(model_obj).__name__
                 _flag_catboost_polars_fastpath(_model_cls_name, model_obj)
     return model_obj, pre_pipeline, use_cached_model
@@ -83,10 +77,9 @@ def _register_trained_model(fpath, model, optimize_storage, target_type, metadat
     if optimize_storage:
         optimize_model_for_storage(model, target_type, metadata_columns)
 
-    # A unique, stable identity for this entry among its target's models: feature pre-pipeline + model + weight schema
-    # (``model_file_name`` already carries the weight, e.g. "cb_recency"). Metadata blocks key results by
-    # ``entry.model_name``; without it they fell back to the class name / list index, so different weight schemas,
-    # pre-pipelines and wrapped composite-target models overwrote each other's bootstrap CI, calibration, fairness...
+    # A unique, stable identity for this entry among its target's models: feature pre-pipeline + model + weight schema (``model_file_name`` already carries the
+    # weight, e.g. "cb_recency"). Metadata blocks key results by ``entry.model_name``; without it they fell back to the class name / list index, so different weight
+    # schemas, pre-pipelines and wrapped composite-target models overwrote each other's bootstrap CI, calibration, fairness...
     try:
         model.model_name = f"{(pre_pipeline_name or '').strip()} {model_file_name}".strip()
     except AttributeError:

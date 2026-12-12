@@ -1,23 +1,18 @@
 """Meta-test: a test function must be able to FAIL.
 
-This institutionalises the scan that produced the 2026-09-01 audit's `xcut_nondiscriminating_asserts` cluster --
-27 findings from 24,528 test functions -- so the shapes it found cannot reappear unnoticed. Every one of them
-was a test that passed for a reason unrelated to the property it claimed to check, and several were provably
-incapable of failing at all:
+This institutionalises the scan that produced the 2026-09-01 audit's `xcut_nondiscriminating_asserts` cluster -- 27 findings from 24,528 test functions -- so
+the shapes it found cannot reappear unnoticed. Every one of them was a test that passed for a reason unrelated to the property it claimed to check, and several
+were provably incapable of failing at all:
 
-* **Zero assertions.** A negative contract ("bf16 must NOT be auto-set on CPU") whose whole body is a `fit()`
-  call, closing with "if we got here without crashing, the plumbing worked" -- false, because the library it
-  tests accepts the wrong value with a warning rather than an error.
+* **Zero assertions.** A negative contract ("bf16 must NOT be auto-set on CPU") whose whole body is a `fit()` call, closing with "if we got here without
+  crashing, the plumbing worked" -- false, because the library it tests accepts the wrong value with a warning rather than an error.
 * **Every assertion swallowed.** A Hypothesis property test wrapping all four of its assertions in
   `except AssertionError: pass`, so across 50 generated examples none could fail the suite.
-* **Every assertion behind an `if`.** Five prediction-sanity tests guarded by `hasattr` + not-None + non-empty,
-  so a suite that stopped producing predictions -- the regression they are the last line of defence against --
-  passed all five by satisfying none of the guards. And a late-binding regression test whose one assertion sat
-  behind `if result is not None`, which is how it passed despite checking for two attributes the result type
-  does not have.
-* **An `if` whose body is `pass`.** The comparison named in a test's own title, written as a no-op; a
-  documented expectation ("default_beta must NOT trigger at n=2000") written as a no-op directly beneath the
-  comment saying it would be wrong.
+* **Every assertion behind an `if`.** Five prediction-sanity tests guarded by `hasattr` + not-None + non-empty, so a suite that stopped producing predictions --
+  the regression they are the last line of defence against -- passed all five by satisfying none of the guards. And a late-binding regression test whose one
+  assertion sat behind `if result is not None`, which is how it passed despite checking for two attributes the result type does not have.
+* **An `if` whose body is `pass`.** The comparison named in a test's own title, written as a no-op; a documented expectation ("default_beta must NOT trigger at
+  n=2000") written as a no-op directly beneath the comment saying it would be wrong.
 * **An imperative `pytest.xfail(...)`** as the last statement, discarding the measurement just taken -- one of
   which was concealing a gap that had already CLOSED.
 
@@ -34,20 +29,16 @@ Detector, per test function, flagging when ANY holds:
 
 Fixture-only helpers, `conftest.py` and parametrised-skip scaffolding are excluded by the `test_*` name gate.
 
-Kept as a local scanner even though the same logic now ships centrally as
-`pyutilz.dev.code_audit.scan_nondiscriminating_test_functions`: the shared ratchet in
-`test_code_audit_baseline.py` is rooted at the mlframe PACKAGE directory, so it cannot see `tests/` at all --
-and `tests/` is the only place this check has anything to say. The two sibling classes distilled from the same
-audit (additive-epsilon denominators, non-neutral except fallbacks) apply to the package and ARE covered by
-that shared ratchet, so their local copies were retired rather than maintained twice.
-Baseline-diffed -- 24k functions cannot be fixed at once, and the value is in stopping NEW ones. Refresh with
-``--refresh-nondiscriminating-assert-baseline`` after reviewing a finding.
+Kept as a local scanner even though the same logic now ships centrally as `pyutilz.dev.code_audit.scan_nondiscriminating_test_functions`: the shared ratchet in
+`test_code_audit_baseline.py` is rooted at the mlframe PACKAGE directory, so it cannot see `tests/` at all -- and `tests/` is the only place this check has
+anything to say. The two sibling classes distilled from the same audit (additive-epsilon denominators, non-neutral except fallbacks) apply to the package and
+ARE covered by that shared ratchet, so their local copies were retired rather than maintained twice. Baseline-diffed -- 24k functions cannot be fixed at once,
+and the value is in stopping NEW ones. Refresh with ``--refresh-nondiscriminating-assert-baseline`` after reviewing a finding.
 
-Entries are keyed on ``file:function:reasons``, deliberately WITHOUT the line number. Keying on the line makes
-every entry below an edit look new the moment anything above it grows or shrinks, so a one-line change in a
-4000-line test file reports dozens of untouched functions as fresh violations -- the report is then noise and
-the honest response to it is to refresh the baseline without reading, which is exactly the habit this file
-exists to prevent. The line number is still reported, it just does not form the identity.
+Entries are keyed on ``file:function:reasons``, deliberately WITHOUT the line number. Keying on the line makes every entry below an edit look new the moment
+anything above it grows or shrinks, so a one-line change in a 4000-line test file reports dozens of untouched functions as fresh violations -- the report is
+then noise and the honest response to it is to refresh the baseline without reading, which is exactly the habit this file exists to prevent. The line number is
+still reported, it just does not form the identity.
 """
 
 from __future__ import annotations
@@ -128,9 +119,8 @@ def _has_any_check(func: ast.AST) -> bool:
         if isinstance(node, ast.Call):
             fn = node.func
             name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
-            # lstrip("_") so a PRIVATE assertion helper counts: a suite naming its shared checker
-            # _assert_traceback_preserved is doing the refactor this check should encourage, and
-            # matching only the public spelling reported a whole file of delegating tests as no-assert.
+            # lstrip("_") so a PRIVATE assertion helper counts: a suite naming its shared checker _assert_traceback_preserved is doing the refactor this check should
+            # encourage, and matching only the public spelling reported a whole file of delegating tests as no-assert.
             if name in _ASSERTING_CALLS or name.lstrip("_").startswith("assert"):
                 return True
     return False

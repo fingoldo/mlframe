@@ -1,9 +1,7 @@
-"""Baseline-debt wave 7: representative logging regression tests for the 16 genuine
-broad_except_swallow sites fixed across training/cb/_cb_pool.py, training/core/
-_phase_train_one_target.py, utils/_param_oracle.py, training/composite/cache.py, and
-training/neural/data.py -- one spot-check per file rather than one test per site, since these
-are uniform additive debug-log-on-failure changes with no behavior change on the success path
-(already covered by each module's existing test suite).
+"""Baseline-debt wave 7: representative logging regression tests for the 16 genuine broad_except_swallow sites fixed across training/cb/_cb_pool.py, training/core/
+_phase_train_one_target.py, utils/_param_oracle.py, training/composite/cache.py, and training/neural/data.py -- one spot-check per file rather than one test per
+site, since these are uniform additive debug-log-on-failure changes with no behavior change on the success path (already covered by each module's existing test
+suite).
 """
 
 from __future__ import annotations
@@ -67,10 +65,8 @@ def test_param_oracle_rss_mb_logs_on_failure(caplog):
 
 
 def test_composite_cache_int_digest_logs_on_failure(caplog, monkeypatch):
-    """The int/bool column min/max digest except (`_canonical_hash.pandas_column_stats`, called by
-    `data_signature`) must log on failure. Driven through a real `data_signature` call on a
-    small int-column frame, with `np.min` monkeypatched (on the cache module's own `np`) to
-    raise only for integer dtypes."""
+    """The int/bool column min/max digest except (`_canonical_hash.pandas_column_stats`, called by `data_signature`) must log on failure. Driven through a real
+    `data_signature` call on a small int-column frame, with `np.min` monkeypatched (on the cache module's own `np`) to raise only for integer dtypes."""
     import pandas as pd
 
     import mlframe.training.composite.cache as cache_mod

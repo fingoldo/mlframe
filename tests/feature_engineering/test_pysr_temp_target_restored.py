@@ -1,18 +1,12 @@
-"""Regression sensor for S03: ``_apply_pysr_fe`` injects ``_pysr_y_`` as a
-temporary target column on the caller-passed ``train_df`` and only drops it in
-a ``finally`` block. The injection happens BEFORE the ``try`` block, so an
-exception raised by ``np.asarray(y_train).ravel()`` (e.g. ragged y, dtype
-issues) - or any failure between the injection point and the ``try`` entry -
-leaks the temp column back to the caller's frame, where it then poisons
-downstream feature engineering as a fake numeric feature.
+"""Regression sensor for S03: ``_apply_pysr_fe`` injects ``_pysr_y_`` as a temporary target column on the caller-passed ``train_df`` and only drops it in a
+``finally`` block. The injection happens BEFORE the ``try`` block, so an exception raised by ``np.asarray(y_train).ravel()`` (e.g. ragged y, dtype issues) - or
+any failure between the injection point and the ``try`` entry - leaks the temp column back to the caller's frame, where it then poisons downstream feature
+engineering as a fake numeric feature.
 
-The fix is to move the column injection INSIDE the try block (so the ``finally``
-clause unconditionally drops it on any exception, including AttributeError /
-ValueError thrown by the injection itself OR by PySR / bruteforce later) and
-to confirm the column does not leak when the PySR call raises.
+The fix is to move the column injection INSIDE the try block (so the ``finally`` clause unconditionally drops it on any exception, including AttributeError /
+ValueError thrown by the injection itself OR by PySR / bruteforce later) and to confirm the column does not leak when the PySR call raises.
 
-This sensor MUST FAIL on the pre-fix code (column leaks) and PASS post-fix
-(column is restored).
+This sensor MUST FAIL on the pre-fix code (column leaks) and PASS post-fix (column is restored).
 """
 
 from __future__ import annotations
@@ -23,10 +17,8 @@ import pandas as pd
 
 
 def _install_stub_run_pysr_feature_engineering(monkeypatch, raise_with):
-    """Replace ``mlframe.feature_engineering.bruteforce.run_pysr_feature_engineering``
-    with a stub that always raises ``raise_with``. ``_apply_pysr_fe`` imports
-    the symbol lazily from the bruteforce module each call, so patching the
-    source module routes the next call through the stub.
+    """Replace ``mlframe.feature_engineering.bruteforce.run_pysr_feature_engineering`` with a stub that always raises ``raise_with``. ``_apply_pysr_fe`` imports the
+    symbol lazily from the bruteforce module each call, so patching the source module routes the next call through the stub.
     """
     import mlframe.feature_engineering.bruteforce as _bf
 
@@ -48,13 +40,10 @@ class _MinimalConfig:
 
 
 def test_pysr_temp_target_column_restored_when_pysr_raises(monkeypatch):
-    """When ``run_pysr_feature_engineering`` raises, the ``_pysr_y_``
-    temporary column MUST NOT leak back into the caller's ``train_df``.
+    """When ``run_pysr_feature_engineering`` raises, the ``_pysr_y_`` temporary column MUST NOT leak back into the caller's ``train_df``.
 
-    Pre-fix the injection at L178 is OUTSIDE the try block: ``np.asarray``
-    failures or any other exception between injection and the try entry
-    would leak the column. The fix moves injection INSIDE the try so the
-    ``finally`` unconditionally drops it for EVERY exit path.
+    Pre-fix the injection at L178 is OUTSIDE the try block: ``np.asarray`` failures or any other exception between injection and the try entry would leak the
+    column. The fix moves injection INSIDE the try so the ``finally`` unconditionally drops it for EVERY exit path.
     """
     from mlframe.training.pipeline._pipeline_extensions import _apply_pysr_fe
 
@@ -105,14 +94,10 @@ def test_pysr_temp_target_column_restored_when_pysr_raises(monkeypatch):
 
 
 def test_pysr_temp_target_column_restored_when_random_seed_cast_raises(monkeypatch):
-    """Cover the genuine pre-fix leak window: the column is injected at L178
-    BEFORE the try block. Any exception fired between injection and the try
-    entry (line 183 ``int(getattr(config, "random_seed", 42))`` is the
-    narrow but real window) bypasses the ``finally`` and the temp column
-    leaks back to the caller's frame.
+    """Cover the genuine pre-fix leak window: the column is injected at L178 BEFORE the try block. Any exception fired between injection and the try entry (line 183
+    ``int(getattr(config, "random_seed", 42))`` is the narrow but real window) bypasses the ``finally`` and the temp column leaks back to the caller's frame.
 
-    The fix moves the injection INSIDE the try block, so the ``finally``
-    drops the temp column for EVERY exit path including this one.
+    The fix moves the injection INSIDE the try block, so the ``finally`` drops the temp column for EVERY exit path including this one.
     """
     from mlframe.training.pipeline._pipeline_extensions import _apply_pysr_fe
 
@@ -123,8 +108,7 @@ def test_pysr_temp_target_column_restored_when_random_seed_cast_raises(monkeypat
     )
 
     class _BadSeedConfig:
-        """``random_seed`` is a string that survives ``getattr`` but blows up
-        inside ``int(...)`` -- exact pre-fix leak window."""
+        """``random_seed`` is a string that survives ``getattr`` but blows up inside ``int(...)`` -- exact pre-fix leak window."""
 
         random_seed = "not_an_int"
         pysr_sample_size = None

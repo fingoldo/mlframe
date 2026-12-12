@@ -5,10 +5,8 @@ Run:
 
 Outputs a stats dump and a top-N table to stdout.
 
-Profiles a single deterministic RFECV.fit() on a moderate problem (n=600, p=80,
-n_informative=10) using LogisticRegression - chosen for stable timings without
-the noise of CB/RF inner training. The function-level cost shows where any
-future optimisation should target.
+Profiles a single deterministic RFECV.fit() on a moderate problem (n=600, p=80, n_informative=10) using LogisticRegression - chosen for stable timings without
+the noise of CB/RF inner training. The function-level cost shows where any future optimisation should target.
 """
 from __future__ import annotations
 
@@ -51,9 +49,8 @@ def _profile_once(out_dir: Path, n: int, p: int, label: str) -> Path:
     stats_path = out_dir / f"profile_{label}.prof"
     profiler.dump_stats(str(stats_path))
 
-    # Render text top-N table - cumulative time, restricted to wrappers.py and
-    # close-by callsites. Filter out sklearn / numpy / pandas internals which
-    # are out of our control.
+    # Render text top-N table - cumulative time, restricted to wrappers.py and close-by callsites. Filter out sklearn / numpy / pandas internals which are out of our
+    # control.
     stream = io.StringIO()
     stats = pstats.Stats(profiler, stream=stream).strip_dirs().sort_stats("cumulative")
     stats.print_stats(40)

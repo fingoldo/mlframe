@@ -1,22 +1,14 @@
 """F-13 regression: ``class_weight`` parameter on PytorchLightningClassifier.
 
-sklearn convention: ``class_weight`` accepts ``None``, ``"balanced"``,
-or a dict ``{class_label: weight}``. Pre-fix the estimator had no
-sklearn-canonical knob for class imbalance; suite-level callers
-computed ``sample_weight`` upstream but direct-API users were stuck
-with uniform weighting on imbalanced binary problems.
+sklearn convention: ``class_weight`` accepts ``None``, ``"balanced"``, or a dict ``{class_label: weight}``. Pre-fix the estimator had no sklearn-canonical knob
+for class imbalance; suite-level callers computed ``sample_weight`` upstream but direct-API users were stuck with uniform weighting on imbalanced binary
+problems.
 
 Tests:
-  * ``class_weight="balanced"`` reweights the minority class HIGHER,
-    measurably improving minority-class recall on a 90/10 imbalanced
-    binary problem (biz_value).
-  * ``class_weight={cls: w, ...}`` applies the explicit per-class
-    weights (verified via a 1:5 weighting that shifts the decision
-    boundary).
-  * ``class_weight`` and a caller-supplied ``sample_weight`` COMPOSE
-    multiplicatively (sklearn convention).
-  * ``class_weight=None`` (default) leaves behaviour identical to the
-    pre-fix path.
+  * ``class_weight="balanced"`` reweights the minority class HIGHER, measurably improving minority-class recall on a 90/10 imbalanced binary problem (biz_value).
+  * ``class_weight={cls: w, ...}`` applies the explicit per-class weights (verified via a 1:5 weighting that shifts the decision boundary).
+  * ``class_weight`` and a caller-supplied ``sample_weight`` COMPOSE multiplicatively (sklearn convention).
+  * ``class_weight=None`` (default) leaves behaviour identical to the pre-fix path.
 """
 
 from __future__ import annotations
@@ -42,9 +34,8 @@ from mlframe.training.neural import (
 
 @pytest.fixture
 def imbalanced_binary_data():
-    """95/5 imbalanced binary classification (harder than 90/10 so the
-    F-05 1-output BCE binary head still leaves room for class_weight to
-    make a measurable difference)."""
+    """95/5 imbalanced binary classification (harder than 90/10 so the F-05 1-output BCE binary head still leaves room for class_weight to make a measurable
+    difference)."""
     X, y = make_classification(
         n_samples=2000,
         n_features=8,
@@ -102,9 +93,8 @@ def _classifier_params(class_weight=None, random_state=0):
 
 
 def test_class_weight_balanced_improves_minority_recall(imbalanced_binary_data):
-    """On a 90/10 binary problem, class_weight='balanced' should
-    measurably improve minority-class (label=1) recall over the
-    uniform-weight baseline. The pre-fix path had no knob for this."""
+    """On a 90/10 binary problem, class_weight='balanced' should measurably improve minority-class (label=1) recall over the uniform-weight baseline. The pre-fix path
+    had no knob for this."""
     clf_none = PytorchLightningClassifier(**_classifier_params(class_weight=None))
     clf_none.fit(imbalanced_binary_data["X_train"], imbalanced_binary_data["y_train"])
     preds_none = clf_none.predict(imbalanced_binary_data["X_test"])
@@ -140,9 +130,8 @@ def test_class_weight_balanced_improves_minority_recall(imbalanced_binary_data):
 
 
 def test_class_weight_dict_applies_explicit_weights(imbalanced_binary_data):
-    """Explicit dict-style class_weight should compose at fit-time via
-    sklearn's compute_sample_weight helper. Verify the fit does not
-    crash and that a strong weighting shifts predictions vs None."""
+    """Explicit dict-style class_weight should compose at fit-time via sklearn's compute_sample_weight helper. Verify the fit does not crash and that a strong
+    weighting shifts predictions vs None."""
     clf_none = PytorchLightningClassifier(**_classifier_params(class_weight=None))
     clf_none.fit(imbalanced_binary_data["X_train"], imbalanced_binary_data["y_train"])
     preds_none = clf_none.predict(imbalanced_binary_data["X_test"])
@@ -153,8 +142,7 @@ def test_class_weight_dict_applies_explicit_weights(imbalanced_binary_data):
     clf_dict.fit(imbalanced_binary_data["X_train"], imbalanced_binary_data["y_train"])
     preds_dict = clf_dict.predict(imbalanced_binary_data["X_test"])
 
-    # A 10x weighting on the minority class should produce DIFFERENT
-    # predictions than the no-reweight baseline.
+    # A 10x weighting on the minority class should produce DIFFERENT predictions than the no-reweight baseline.
     assert not np.array_equal(preds_none, preds_dict), "class_weight={0: 1.0, 1: 10.0} should change predictions vs None"
 
     # And specifically: more samples should be predicted as class 1.
@@ -169,9 +157,8 @@ def test_class_weight_dict_applies_explicit_weights(imbalanced_binary_data):
 
 
 def test_class_weight_composes_with_sample_weight(imbalanced_binary_data):
-    """sklearn convention: class_weight-derived weights multiply with
-    a caller-supplied sample_weight. Verify both shapes are accepted
-    and the composition runs through fit() without error."""
+    """sklearn convention: class_weight-derived weights multiply with a caller-supplied sample_weight. Verify both shapes are accepted and the composition runs through
+    fit() without error."""
     # Caller-supplied sample_weight: uniform on the trainset.
     sw = np.ones(imbalanced_binary_data["X_train"].shape[0], dtype=np.float32)
     clf = PytorchLightningClassifier(**_classifier_params(class_weight="balanced"))
@@ -189,8 +176,7 @@ def test_class_weight_composes_with_sample_weight(imbalanced_binary_data):
 
 def test_class_weight_none_preserves_uniform_behaviour(imbalanced_binary_data):
     """Sanity: class_weight=None (default) must produce identical
-    predictions to omitting the parameter -- the new knob is fully
-    backward-compatible at its default."""
+    predictions to omitting the parameter -- the new knob is fully backward-compatible at its default."""
     clf_default = PytorchLightningClassifier(**_classifier_params())
     clf_default.fit(imbalanced_binary_data["X_train"], imbalanced_binary_data["y_train"])
     preds_default = clf_default.predict(imbalanced_binary_data["X_test"])

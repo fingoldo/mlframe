@@ -1,10 +1,9 @@
 """Regression: the parallel-memset ``_combine_factorize_njit`` is bit-identical to the serial reference.
 
-The first-seen factorize WALK is irreducibly sequential; only the large dense ``seen`` lookup buffer is
-prange-initialised (gated on ``_FAC_PAR_MEMSET_MIN``). This pins that the parallelisation changed nothing
-about the result -- the dense first-seen ids AND nclasses must equal the fully-serial form on every shape,
-including heavy ties (low cardinality), the large-kmax cap-adjacent case that actually triggers the parallel
-fill, the empty input, and the hash-fallback (kmax over the array cap).
+The first-seen factorize WALK is irreducibly sequential; only the large dense ``seen`` lookup buffer is prange-initialised (gated on ``_FAC_PAR_MEMSET_MIN``).
+This pins that the parallelisation changed nothing about the result -- the dense first-seen ids AND nclasses must equal the fully-serial form on every shape,
+including heavy ties (low cardinality), the large-kmax cap-adjacent case that actually triggers the parallel fill, the empty input, and the hash-fallback (kmax
+over the array cap).
 """
 
 import numpy as np

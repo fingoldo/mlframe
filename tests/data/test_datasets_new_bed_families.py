@@ -1,11 +1,9 @@
 """Eleven beds whose whole value is a property that is easy to claim and easy to get wrong.
 
-Every assertion here is on a MEASURED property of the generated data rather than on the spec that asked
-for it. That distinction is the point: three of these beds were wrong on their first construction and
-looked completely right in the source. The M-bias collider ended up correlated 0.35 with the target
-instead of 0.00 because a second latent silently overwrote the first's reflection; the proxy bed had the
-proxy weaker than the column it was supposed to dominate; and a bed built on `standardize=False` handed
-its answer key to anything that sorts by variance.
+Every assertion here is on a MEASURED property of the generated data rather than on the spec that asked for it. That distinction is the point: three of these
+beds were wrong on their first construction and looked completely right in the source. The M-bias collider ended up correlated 0.35 with the target instead of
+0.00 because a second latent silently overwrote the first's reflection; the proxy bed had the proxy weaker than the column it was supposed to dominate; and a
+bed built on `standardize=False` handed its answer key to anything that sorts by variance.
 """
 
 from __future__ import annotations
@@ -53,9 +51,8 @@ def _partial_corr(a: np.ndarray, b: np.ndarray, given: np.ndarray) -> float:
 def test_a_label_flip_makes_the_declared_ceiling_unreachable() -> None:
     """The gap between the declared ceiling and the achieved one IS the information the flip destroyed.
 
-    A bed declaring 0.85 and then flipping fifteen per cent of its labels ships data whose real ceiling is
-    lower, and no link scale recovers it. Any report quoting the declared number here is quoting a number
-    the data cannot reach.
+    A bed declaring 0.85 and then flipping fifteen per cent of its labels ships data whose real ceiling is lower, and no link scale recovers it. Any report quoting
+    the declared number here is quoting a number the data cannot reach.
     """
     generated = generate(uniform_flip_spec(seed=0))
 

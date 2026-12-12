@@ -39,9 +39,8 @@ def test_label_based_indexing_would_misalign_proving_bug():
     n = 10
     y = pd.Series(np.arange(n), index=[100 + i for i in range(n)])
     train_indices = [0, 2, 4, 6]
-    # Pre-fix code did y[train_indices] -> label lookup. Labels 0/2/4/6 are absent here
-    # (index starts at 100), so the buggy form raises (or silently mismatches when labels
-    # happen to exist). Either way it is NOT positional and differs from the .iloc result.
+    # Pre-fix code did y[train_indices] -> label lookup. Labels 0/2/4/6 are absent here (index starts at 100), so the buggy form raises (or silently mismatches when
+    # labels happen to exist). Either way it is NOT positional and differs from the .iloc result.
     try:
         bad = y[train_indices]
         misaligned = list(bad.values) != train_indices

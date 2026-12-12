@@ -55,7 +55,8 @@ def indistinguishable(errors: np.ndarray, best: int, candidates: np.ndarray, z_c
     """Mask of the ``candidates`` (a boolean mask over the columns of ``errors``) whose pointwise squared error on the leftover is not significantly larger than that of column ``best``.
 
     ``errors`` is (rows, forms): for each form the pointwise squared error of its model. The paired z is ``mean(d) / (sd(d) / sqrt(n))`` with ``d = e_i - e_best``, so a form that the best one beats by a
-    consistent sliver (``tanh(x)`` against ``sin(x)`` on a normal column) is told apart and one that differs by noise (``sin`` against ``tanh(x / 2)`` on [-1, 1]) is not."""
+    consistent sliver (``tanh(x)`` against ``sin(x)`` on a normal column) is told apart and one that differs by noise (``sin`` against ``tanh(x / 2)`` on [-1, 1]) is not.
+    """
     n = errors.shape[0]
     tied = np.zeros(errors.shape[1], dtype=bool)
     for i in np.flatnonzero(candidates):
@@ -360,7 +361,8 @@ def _partialled(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, values: 
 def _scores(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, residuals: np.ndarray, partialled: "tuple[np.ndarray, np.ndarray, np.ndarray] | None" = None) -> np.ndarray:
     """``s`` of every candidate against every residual vector (columns of ``residuals``: the observed one first, then the permuted ones): (1 + n_candidates, n_vectors), the identity in row 0.
 
-    ``partialled`` is :func:`_partialled` of ``(forms, x, q)`` when the caller holds it (it does not depend on the residuals: the null draws of one column reuse it)."""
+    ``partialled`` is :func:`_partialled` of ``(forms, x, q)`` when the caller holds it (it does not depend on the residuals: the null draws of one column reuse it).
+    """
     cand, norms, ok = partialled if partialled is not None else _partialled(forms, x, q)
     res_norm = np.einsum("ij,ij->j", residuals, residuals)
     cross = cand.T @ residuals
@@ -469,7 +471,8 @@ def fold_coefficients(design: np.ndarray, y: np.ndarray, folds: int = OOF_FOLDS)
     """Least-squares coefficients of ``y`` on ``design`` fitted without the rows ``i`` with ``i % folds == k``, one vector per fold ``k``.
 
     The Gram matrix and the right-hand side are accumulated once per fold and the training ones are the totals minus the fold's own, so the cost is two passes over the design instead of ``folds`` SVD decompositions of
-    most of it (the unary-credit pass fits ~26000 of them at 10000 x 5). The column-scaled Gram matrix carries a small ridge (``_GRAM_RIDGE``); a fold whose solution is not finite is solved by the SVD ``lstsq`` of the training rows."""
+    most of it (the unary-credit pass fits ~26000 of them at 10000 x 5). The column-scaled Gram matrix carries a small ridge (``_GRAM_RIDGE``); a fold whose solution is not finite is solved by the SVD ``lstsq`` of the training rows.
+    """
     # Intentional float64: regression sums of squares and p-values of the credit test
     design = np.asarray(design, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the credit test

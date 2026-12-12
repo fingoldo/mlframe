@@ -1,31 +1,23 @@
-"""Meta-test: a test module must not call ``logging.disable(...)`` at import time without a
-matching, properly-scoped restore.
+"""Meta-test: a test module must not call ``logging.disable(...)`` at import time without a matching, properly-scoped restore.
 
-``logging.disable(level)`` is a process-wide, ``Logger.manager``-level override -- unlike a
-per-logger ``setLevel()`` or an attached handler's own level, it short-circuits
-``Logger.isEnabledFor()`` for EVERY logger in the process before any handler ever sees the
-record. Under pytest-xdist, one worker imports many test modules into a single process and runs
-tests from all of them; a bare module-level ``logging.disable(logging.CRITICAL)`` with no
-matching ``logging.disable(logging.NOTSET)`` fires at import time and stays in effect for the
-rest of that worker's lifetime, silently swallowing every LATER test's ``logger.warning(...)`` /
-``logger.debug(...)`` calls -- regardless of that later test's own handler/level setup, and
-regardless of ``caplog``, which relies on the same manager-level gate.
+``logging.disable(level)`` is a process-wide, ``Logger.manager``-level override -- unlike a per-logger ``setLevel()`` or an attached handler's own level, it
+short-circuits ``Logger.isEnabledFor()`` for EVERY logger in the process before any handler ever sees the record. Under pytest-xdist, one worker imports many
+test modules into a single process and runs tests from all of them; a bare module-level ``logging.disable(logging.CRITICAL)`` with no matching
+``logging.disable(logging.NOTSET)`` fires at import time and stays in effect for the rest of that worker's lifetime, silently swallowing every LATER test's
+``logger.warning(...)`` / ``logger.debug(...)`` calls -- regardless of that later test's own handler/level setup, and regardless of ``caplog``, which relies on
+the same manager-level gate.
 
-Found live: 13 test files across the suite carried this exact bare, unrestored call
-(tests/test_x_ml_correctness_meta_fixes.py and 12 siblings). Confirmed as the root cause of THREE
-separate CI failures in unrelated files -- tests/training/test_schema_drift_perf.py's two
-StreamHandler-based assertions and tests/training/test_xgb_dmatrix_reuse_shim.py's DEBUG-level
-caplog assertion -- all failed with an EMPTY captured log stream whenever one of the polluting
+Found live: 13 test files across the suite carried this exact bare, unrestored call (tests/test_x_ml_correctness_meta_fixes.py and 12 siblings). Confirmed as
+the root cause of THREE separate CI failures in unrelated files -- tests/training/test_schema_drift_perf.py's two StreamHandler-based assertions and
+tests/training/test_xgb_dmatrix_reuse_shim.py's DEBUG-level caplog assertion -- all failed with an EMPTY captured log stream whenever one of the polluting
 modules happened to be imported into the same pytest-xdist worker first.
 
-The fix is always a module-scoped ``autouse`` fixture: ``logging.disable(logging.CRITICAL)``
-before ``yield``, ``logging.disable(logging.NOTSET)`` after -- this preserves the original intent
-(suppress noisy logging FOR THIS MODULE's own tests) while guaranteeing restoration once the
-module's tests finish, instead of leaking into every later module in the same worker.
+The fix is always a module-scoped ``autouse`` fixture: ``logging.disable(logging.CRITICAL)`` before ``yield``, ``logging.disable(logging.NOTSET)`` after -- this
+preserves the original intent (suppress noisy logging FOR THIS MODULE's own tests) while guaranteeing restoration once the module's tests finish, instead of
+leaking into every later module in the same worker.
 
-Baseline-diff (not zero-tolerance), matching this directory's other bare-mutation-pattern
-meta-tests (test_no_module_level_env_mutation_in_tests.py). Refresh with
-``--refresh-logging-disable-baseline`` after reviewing a new finding.
+Baseline-diff (not zero-tolerance), matching this directory's other bare-mutation-pattern meta-tests (test_no_module_level_env_mutation_in_tests.py). Refresh
+with ``--refresh-logging-disable-baseline`` after reviewing a new finding.
 """
 
 from __future__ import annotations
@@ -61,9 +53,8 @@ def _is_logging_disable_call(node: ast.AST) -> bool:
 
 
 def _import_time_nodes(tree: ast.Module):
-    """Yield every node evaluated at import time (module body + if/try/with/for bodies), never
-    descending into a function/class/lambda -- mirrors test_no_module_level_env_mutation_in_tests.py's
-    identical traversal, since the same "runs once at import, not scoped to a call" hazard applies.
+    """Yield every node evaluated at import time (module body + if/try/with/for bodies), never descending into a function/class/lambda -- mirrors
+    test_no_module_level_env_mutation_in_tests.py's identical traversal, since the same "runs once at import, not scoped to a call" hazard applies.
     """
     stack: list[ast.AST] = list(tree.body)
     while stack:
@@ -75,10 +66,9 @@ def _import_time_nodes(tree: ast.Module):
 
 
 def _unrestored_disable_calls(tree: ast.Module) -> list[int]:
-    """Line numbers of import-time ``logging.disable(...)`` calls in a module that has NO
-    import-time ``logging.disable(logging.NOTSET)`` (or equivalent falsy-level) restore call
-    anywhere at module scope. A module that disables-then-immediately-restores at import time
-    (rare, but not the hazard this guards against) is not flagged.
+    """Line numbers of import-time ``logging.disable(...)`` calls in a module that has NO import-time ``logging.disable(logging.NOTSET)`` (or equivalent falsy-level)
+    restore call anywhere at module scope. A module that disables-then-immediately-restores at import time (rare, but not the hazard this guards against) is not
+    flagged.
     """
     disables: list[int] = []
     has_notset_restore = False

@@ -1,10 +1,8 @@
 """The entity labels and the entity codes came from two functions that disagree about missing values.
 
-`pd.unique` KEEPS a NaN entity as an element of its result; `pd.factorize` maps it to the sentinel -1 and omits
-it from its uniques. The labels were taken from the first and the codes from the second, so one row with a
-missing entity shifted every entity appearing after it in first-seen order by one position -- each entity's
-distinct-bin count was written into its neighbour's row, and the NaN row received a count belonging to a real
-entity.
+`pd.unique` KEEPS a NaN entity as an element of its result; `pd.factorize` maps it to the sentinel -1 and omits it from its uniques. The labels were taken from
+the first and the codes from the second, so one row with a missing entity shifted every entity appearing after it in first-seen order by one position -- each
+entity's distinct-bin count was written into its neighbour's row, and the NaN row received a count belonging to a real entity.
 
 Silent by construction: the frame has the right shape, the counts are all plausible integers, and nothing
 raises. These tests compare against a groupby computed independently, which is what makes them discriminate.

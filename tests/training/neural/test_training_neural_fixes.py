@@ -1,9 +1,8 @@
 """Regression tests for audits/full_audit_2026-07-21/training_neural.md (F1-F16).
 
-PR1 (sklearn-api-compliance test coverage), PR2 (Jacobian-sparsity), PR3 (predict-after-CPU-fallback),
-PR4 (weighted eval_set changes behaviour), PR5-PR7 (code fixes) are covered by the F1/F5/F3/F4/F6/F11/F10
-tests below. PR8 (docs link) turned out to reference a "honest-negative note" that does not currently
-exist in field_grouped_mlp.py's docstring -- nothing to link, dismissed.
+PR1 (sklearn-api-compliance test coverage), PR2 (Jacobian-sparsity), PR3 (predict-after-CPU-fallback), PR4 (weighted eval_set changes behaviour), PR5-PR7 (code
+fixes) are covered by the F1/F5/F3/F4/F6/F11/F10 tests below. PR8 (docs link) turned out to reference a "honest-negative note" that does not currently exist in
+field_grouped_mlp.py's docstring -- nothing to link, dismissed.
 """
 
 from __future__ import annotations
@@ -112,12 +111,10 @@ def test_f3_recurrent_predict_uses_safe_accelerator(monkeypatch):
         return orig(requested)
 
     monkeypatch.setattr(bth, "safe_accelerator", spy)
-    # NOTE: no second patch on `recurrent_dataset_helpers`. There used to be a
-    # `monkeypatch.setattr(rdh, "safe_accelerator", spy, raising=False)` here, justified as covering a lazy
-    # import -- but that module contains no reference to `safe_accelerator` at all, so `raising=False` quietly
-    # CREATED the attribute rather than replacing anything, and the line protected nothing while reading as
-    # belt-and-braces. The assertion below is what actually proves the spy was reached; if the call ever moves
-    # to another module, that assertion fails and says so, which a phantom patch would have hidden.
+    # NOTE: no second patch on `recurrent_dataset_helpers`. There used to be a `monkeypatch.setattr(rdh, "safe_accelerator", spy, raising=False)` here, justified as
+    # covering a lazy import -- but that module contains no reference to `safe_accelerator` at all, so `raising=False` quietly CREATED the attribute rather than
+    # replacing anything, and the line protected nothing while reading as belt-and-braces. The assertion below is what actually proves the spy was reached; if the
+    # call ever moves to another module, that assertion fails and says so, which a phantom patch would have hidden.
     import importlib as _importlib
 
     from tests._source_ast import loaded_names, module_ast
@@ -175,9 +172,8 @@ def test_f4_recurrent_validation_step_reads_batch_sample_weights():
 
 
 def test_f4_eval_sample_weight_reaches_the_val_batch_end_to_end():
-    """fit(eval_set=..., eval_sample_weight=...) must actually change val_loss vs an unweighted eval_set
-    (this also confirms the new eval_sample_weight plumbing -- eval_set's tuple had no weight slot at all
-    pre-fix, so batch.get("sample_weights") would have returned None regardless of F4's read-site fix)."""
+    """fit(eval_set=..., eval_sample_weight=...) must actually change val_loss vs an unweighted eval_set (this also confirms the new eval_sample_weight plumbing --
+    eval_set's tuple had no weight slot at all pre-fix, so batch.get("sample_weights") would have returned None regardless of F4's read-site fix)."""
     from mlframe.training.neural._recurrent_config import InputMode, RecurrentConfig, RNNType
     from mlframe.training.neural.recurrent import RecurrentRegressorWrapper
 
@@ -271,8 +267,7 @@ def test_f6_cudnn_autotune_returns_prior_value_for_restore(monkeypatch):
 
 
 def test_f6_fit_restores_cudnn_benchmark_after_training(monkeypatch):
-    """End-to-end: a fit() that flips cudnn.benchmark must restore it afterward, not leak into sibling
-    code trained later in the same process."""
+    """End-to-end: a fit() that flips cudnn.benchmark must restore it afterward, not leak into sibling code trained later in the same process."""
     from mlframe.training.neural._recurrent_config import InputMode, RecurrentConfig, RNNType
     from mlframe.training.neural.recurrent import RecurrentRegressorWrapper
 
@@ -396,33 +391,26 @@ def test_f9_muon_adamw_hybrid_state_dict_round_trips():
 def test_f10_mlp_ranker_same_seed_gives_the_same_initialisation_and_a_matching_fit():
     """F10: `seed=` must control the fit -- asserted at the strength the estimator can actually deliver.
 
-    Measured on this host (16 threads, CUDA present), fitting the same data with the same seed four times in
-    one process: the INITIAL WEIGHTS are bit-identical every time (maxdiff exactly 0.0), and predictions from
-    fits 2, 3 and 4 are bit-identical to each other -- but fit 1 differs from them by 6.3e-3, reproducibly and
-    by exactly the same amount on every run.
+    Measured on this host (16 threads, CUDA present), fitting the same data with the same seed four times in one process: the INITIAL WEIGHTS are bit-identical
+    every time (maxdiff exactly 0.0), and predictions from fits 2, 3 and 4 are bit-identical to each other -- but fit 1 differs from them by 6.3e-3, reproducibly
+    and by exactly the same amount on every run.
 
-    So the seeding is correct and the divergence is in TRAINING, not initialisation. The cause is now
-    measured rather than guessed: it is the DROPOUT mask draw on a cold CUDA generator. With `dropout=0.0`
-    every fit including the first is bit-identical; with the shipped default of 0.1 only the first diverges.
-    Captured at the first training batch, the CPU generator state matches across fits while the CUDA
-    generator state does NOT, and the batch contents are byte-identical -- so identical weights and identical
-    data produce a different loss purely because the GPU dropout masks differ.
+    So the seeding is correct and the divergence is in TRAINING, not initialisation. The cause is now measured rather than guessed: it is the DROPOUT mask draw on a
+    cold CUDA generator. With `dropout=0.0` every fit including the first is bit-identical; with the shipped default of 0.1 only the first diverges. Captured at the
+    first training batch, the CPU generator state matches across fits while the CUDA generator state does NOT, and the batch contents are byte-identical -- so
+    identical weights and identical data produce a different loss purely because the GPU dropout masks differ.
 
-    Ruled out by direct measurement, each leaving the magnitude unchanged to all eight digits: thread count
-    (single-threading only appeared to fix it because that probe ran after a warm-up), `cudnn.benchmark`
-    (already False, and forcing `cudnn.deterministic` does nothing), CUDA context init, a pre-seeded and
-    pre-drawn device generator, `empty_cache()` before every fit, and -- despite being the previously
-    suspected cause -- `torch.use_deterministic_algorithms(True)` together with `CUBLAS_WORKSPACE_CONFIG`.
-    No global precision switch is mutated by the first fit either.
+    Ruled out by direct measurement, each leaving the magnitude unchanged to all eight digits: thread count (single-threading only appeared to fix it because that
+    probe ran after a warm-up), `cudnn.benchmark` (already False, and forcing `cudnn.deterministic` does nothing), CUDA context init, a pre-seeded and pre-drawn
+    device generator, `empty_cache()` before every fit, and -- despite being the previously suspected cause -- `torch.use_deterministic_algorithms(True)` together
+    with `CUBLAS_WORKSPACE_CONFIG`. No global precision switch is mutated by the first fit either.
 
-    Re-seeding the CUDA generator at Lightning's `on_train_start` shrinks the gap 16x (6.3e-3 -> 3.8e-4) but
-    does not close it, so something still consumes device randomness between train start and the first
-    dropout draw. It is not shipped: it is a partial fix that mutates global CUDA RNG, which is exactly the
+    Re-seeding the CUDA generator at Lightning's `on_train_start` shrinks the gap 16x (6.3e-3 -> 3.8e-4) but does not close it, so something still consumes device
+    randomness between train start and the first dropout draw. It is not shipped: it is a partial fix that mutates global CUDA RNG, which is exactly the
     process-wide mutation `ranker.py`'s own note removed.
 
-    This test therefore pins what the estimator DOES control: identical initial weights from an identical
-    seed, different weights from a different seed, and predictions that agree far more closely than two
-    different initialisations ever would. See audits/full_audit_2026-09-01/known_complications.md.
+    This test therefore pins what the estimator DOES control: identical initial weights from an identical seed, different weights from a different seed, and
+    predictions that agree far more closely than two different initialisations ever would. See audits/full_audit_2026-09-01/known_complications.md.
     """
     from mlframe.training.neural import ranker as _ranker_mod
     from mlframe.training.neural.ranker import MLPRanker
@@ -503,8 +491,7 @@ def test_f11_prediction_cache_is_lru_bounded(monkeypatch):
     from mlframe.training.neural._recurrent_config import InputMode, RecurrentConfig, RNNType
     from mlframe.training.neural.recurrent import RecurrentRegressorWrapper
 
-    # _PREDICTION_CACHE_MAX lives in _recurrent_wrapper_base.py (carved out of
-    # recurrent_dataset_helpers.py) -- the predict-loop code that reads it resolves the name
+    # _PREDICTION_CACHE_MAX lives in _recurrent_wrapper_base.py (carved out of recurrent_dataset_helpers.py) -- the predict-loop code that reads it resolves the name
     # against ITS OWN module globals, so patching any re-exporting module's copy is a no-op.
     monkeypatch.setattr(rwb, "_PREDICTION_CACHE_MAX", 3)
 

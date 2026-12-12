@@ -1,14 +1,10 @@
 """Benchmark: profile get_pandas_view_of_polars_df on production-sized data.
 
-Earlier attempt at a shared-dict cache optimization (2026-04-19) was
-reverted because Polars trims each slice's Categorical dictionary to the
-values actually present in that slice — so train/val/test dicts differ
-and cross-call sharing never kicks in.
+Earlier attempt at a shared-dict cache optimization (2026-04-19) was reverted because Polars trims each slice's Categorical dictionary to the values actually
+present in that slice — so train/val/test dicts differ and cross-call sharing never kicks in.
 
-This bench replaces that cache experiment with a profiling run that
-splits the conversion into its sub-steps (to_arrow / dict-rebuild /
-to_pandas) so we can tell where the production 100+ s per split actually
-goes, and whether a real optimization is possible.
+This bench replaces that cache experiment with a profiling run that splits the conversion into its sub-steps (to_arrow / dict-rebuild / to_pandas) so we can
+tell where the production 100+ s per split actually goes, and whether a real optimization is possible.
 
 Run:
     python bench_shared_dict_cache.py --n-rows 1000000
@@ -104,14 +100,12 @@ def convert_current_instrumented(df: pl.DataFrame, label: str):
 
 
 # ---------------------------------------------------------------------------
-# Alternative A: direct-Polars path — skip pyarrow for Categorical columns,
-# build pd.Categorical from_codes using polars physical codes + categories.
+# Alternative A: direct-Polars path — skip pyarrow for Categorical columns, build pd.Categorical from_codes using polars physical codes + categories.
 # ---------------------------------------------------------------------------
 
 def convert_direct_polars(df: pl.DataFrame, label: str):
-    """Build a pandas DataFrame column-by-column, using polars' native
-    accessors for Categorical columns to skip the pyarrow dict round-trip.
-    Non-Categorical columns still go through arrow (zero-copy).
+    """Build a pandas DataFrame column-by-column, using polars' native accessors for Categorical columns to skip the pyarrow dict round-trip. Non-Categorical columns
+    still go through arrow (zero-copy).
     """
     print(f"  [{label}] rows={df.height:_}  cols={df.width}")
     t0_total = time.perf_counter()
@@ -148,12 +142,9 @@ def convert_direct_polars(df: pl.DataFrame, label: str):
 
 
 # ---------------------------------------------------------------------------
-# Alternative B: cache pandas CategoricalDtype across splits (not the pyarrow
-# dict but the pandas-level CategoricalDtype). When a later split shares the
-# same categories list (even if polars dict trimmed them and the arrow dict
-# differs), we can avoid rebuilding the pandas CategoricalDtype by using a
-# shared one. This is useful if CategoricalDtype construction is the slow
-# bit — which we'll discover from the direct-polars bench.
+# Alternative B: cache pandas CategoricalDtype across splits (not the pyarrow dict but the pandas-level CategoricalDtype). When a later split shares the same
+# categories list (even if polars dict trimmed them and the arrow dict differs), we can avoid rebuilding the pandas CategoricalDtype by using a shared one. This
+# is useful if CategoricalDtype construction is the slow bit — which we'll discover from the direct-polars bench.
 # ---------------------------------------------------------------------------
 
 
@@ -168,10 +159,8 @@ def run(n_rows: int):
     train, val, test = _split_81_9_10(src)
     print(f"[setup] split: train={train.height:_}  val={val.height:_}  test={test.height:_}")
 
-    # Warmup so the first call doesn't carry pyarrow init / JIT overhead.
-    # Can't use train.to_arrow().to_pandas() directly because pyarrow refuses
-    # polars' uint32 dict indices (the exact problem get_pandas_view_of_polars_df
-    # works around). Warm up via a small numeric-only slice.
+    # Warmup so the first call doesn't carry pyarrow init / JIT overhead. Can't use train.to_arrow().to_pandas() directly because pyarrow refuses polars' uint32 dict
+    # indices (the exact problem get_pandas_view_of_polars_df works around). Warm up via a small numeric-only slice.
     print("\n[warmup]")
     _ = train.head(100).select([c for c in train.columns if not c.startswith("cat_")]).to_arrow().to_pandas()
 

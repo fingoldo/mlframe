@@ -1,11 +1,9 @@
 """Regression tests for audits/mrmr_audit_2026-07-16/08_sklearn_joblib_compat.md.
 
-Finding #1: n_jobs=-1 / parallel_kwargs=None used to be resolved to concrete values BEFORE
-store_params_in_object, so get_params()/clone()/pickle never round-tripped the sentinel.
-Finding #2: no pickle schema-version stamp -- downgrade (newer pickle, older code) was undetectable.
-Finding #3: __setstate__'s type(self)() fresh-instance construction used to bake the unpickling
-worker's own psutil.cpu_count() into a legacy pickle's restored n_jobs.
-Finding #4: __repr__'s textual patch of BaseEstimator.__repr__ had no defensive fallback.
+Finding #1: n_jobs=-1 / parallel_kwargs=None used to be resolved to concrete values BEFORE store_params_in_object, so get_params()/clone()/pickle never
+round-tripped the sentinel. Finding #2: no pickle schema-version stamp -- downgrade (newer pickle, older code) was undetectable. Finding #3: __setstate__'s
+type(self)() fresh-instance construction used to bake the unpickling worker's own psutil.cpu_count() into a legacy pickle's restored n_jobs. Finding #4:
+__repr__'s textual patch of BaseEstimator.__repr__ had no defensive fallback.
 """
 from __future__ import annotations
 
@@ -19,8 +17,7 @@ from mlframe.feature_selection.filters.mrmr._mrmr_class import MRMR, _MRMR_SCHEM
 
 
 def test_n_jobs_sentinel_survives_get_params_and_clone():
-    """finding #1: n_jobs=-1 is stored raw (not resolved to a core count) so get_params()/clone()
-    round-trip the sentinel, not a machine-specific resolved value."""
+    """finding #1: n_jobs=-1 is stored raw (not resolved to a core count) so get_params()/clone() round-trip the sentinel, not a machine-specific resolved value."""
     m = MRMR(n_jobs=-1, verbose=0)
     assert m.n_jobs == -1
     assert m.get_params()["n_jobs"] == -1
@@ -38,8 +35,7 @@ def test_parallel_kwargs_sentinel_survives_get_params_and_clone():
 
 
 def test_effective_n_jobs_resolves_sentinel():
-    """finding #1: _effective_n_jobs() resolves -1 to a positive physical core count at the point of
-    use, and passes a concrete positive value through unchanged."""
+    """finding #1: _effective_n_jobs() resolves -1 to a positive physical core count at the point of use, and passes a concrete positive value through unchanged."""
     m = MRMR(n_jobs=-1, verbose=0)
     assert m._effective_n_jobs() >= 1
     m2 = MRMR(n_jobs=3, verbose=0)
@@ -83,8 +79,7 @@ def test_setstate_warns_on_newer_schema_version_downgrade():
 
 
 def test_setstate_no_warning_on_same_or_missing_schema_version():
-    """finding #2: the normal case (same version, or a pre-finding-#2 pickle with no stamp at all)
-    produces no downgrade warning."""
+    """finding #2: the normal case (same version, or a pre-finding-#2 pickle with no stamp at all) produces no downgrade warning."""
     m = MRMR(verbose=0)
     state = m.__getstate__()
     m2 = MRMR()
@@ -103,10 +98,9 @@ def test_setstate_no_warning_on_same_or_missing_schema_version():
 
 
 def test_legacy_pickle_n_jobs_no_longer_leaks_worker_core_count(monkeypatch):
-    """finding #3: a legacy pickle (state missing the n_jobs key entirely) restores n_jobs to the RAW
-    ctor default (-1), not a worker-local psutil.cpu_count() value -- n_jobs/parallel_kwargs are no
-    longer resolved at construction time, so the fresh-instance catch-all in __setstate__ can no longer
-    bake a resolved value into legacy state."""
+    """finding #3: a legacy pickle (state missing the n_jobs key entirely) restores n_jobs to the RAW ctor default (-1), not a worker-local psutil.cpu_count() value --
+    n_jobs/parallel_kwargs are no longer resolved at construction time, so the fresh-instance catch-all in __setstate__ can no longer bake a resolved value into
+    legacy state."""
     m = MRMR(verbose=0)
     state = m.__getstate__()
     state.pop("n_jobs", None)

@@ -1,5 +1,4 @@
-"""A2-01: the ShortlistTransformerAdapter, wired via custom_pre_pipelines, runs end-to-end through
-train_mlframe_models_suite (tiny budget) leakage-safely.
+"""A2-01: the ShortlistTransformerAdapter, wired via custom_pre_pipelines, runs end-to-end through train_mlframe_models_suite (tiny budget) leakage-safely.
 
 This proves the opt-in path that lets a research-only shortlist transformer (e.g. compute_rff_features)
 participate in the suite, which the 103 standalone compute_* functions otherwise cannot do.

@@ -1,31 +1,23 @@
 """Wave-29 sensors: isinstance narrow checks missing duck-typed alternatives.
 
-5 sites where ``isinstance(x, ConcreteClass)`` rejected legitimate
-alternatives. Audit also confirmed strong overall hygiene
-(~120/130 dispatch sites use proper pd/pl/np branches).
+5 sites where ``isinstance(x, ConcreteClass)`` rejected legitimate alternatives. Audit also confirmed strong overall hygiene (~120/130 dispatch sites use proper
+pd/pl/np branches).
 
 P1 #1 extractors.py:817 -- ``isinstance(exact_val, list)`` rejected
-   tuples; ``classification_exact_values={"col": (1,2,3)}`` got
-   wrapped as ``[(1,2,3)]`` then ``col_data == (1,2,3)`` raised.
+   tuples; ``classification_exact_values={"col": (1,2,3)}`` got wrapped as ``[(1,2,3)]`` then ``col_data == (1,2,3)`` raised.
 
 P1 #2 mrmr.py:1281 -- polars DataFrame slipped past the np.ndarray
-   coerce; downstream ``X[target_name] = y`` raised on polars
-   in-place mutation. Added explicit polars -> pandas branch.
+   coerce; downstream ``X[target_name] = y`` raised on polars in-place mutation. Added explicit polars -> pandas branch.
 
 P1 #3 boruta_shap.py:872 -- ``np.array(explainer.shap_values(...))``
-   wrapped BEFORE the ``isinstance(..., list)`` check, making the
-   list branch DEAD CODE. Multi-class SHAP aggregation silently
-   mis-counted importances (3-D ndarray branch ran instead).
+   wrapped BEFORE the ``isinstance(..., list)`` check, making the list branch DEAD CODE. Multi-class SHAP aggregation silently mis-counted importances (3-D ndarray
+   branch ran instead).
 
 P2 #4 pipeline.py:_filter_to_numeric -- polars DataFrame silently
-   passed through; downstream ``_df.select_dtypes(...)`` raised
-   AttributeError with no diagnostic naming the type. Coerce
-   polars -> pandas explicitly.
+   passed through; downstream ``_df.select_dtypes(...)`` raised AttributeError with no diagnostic naming the type. Coerce polars -> pandas explicitly.
 
 P2 #5 core/main.py -- ``isinstance(df, (pd, pl, str))`` rejected
-   ``pathlib.Path`` with a confusing "must be ... path string"
-   message. Common caller idiom from yaml/Click configs. Coerce
-   PathLike -> str at the boundary.
+   ``pathlib.Path`` with a confusing "must be ... path string" message. Common caller idiom from yaml/Click configs. Coerce PathLike -> str at the boundary.
 """
 
 from __future__ import annotations
@@ -64,14 +56,11 @@ def _targets_for(exact_values):
 def test_exact_values_accepts_any_container_not_only_list(container):
     """Every iterable container must expand to one target per value.
 
-    Behavioural since 2026-09-03. This asserted that the pre-fix line
-    `exact_vals = exact_val if isinstance(exact_val, list) else [exact_val]` is absent and that
-    `isinstance(exact_val, (list, tuple, set, frozenset))` is present. Both are claims about the
-    text of one branch; neither says a tuple actually produces two targets, and both would pass a
-    branch that had been made unreachable.
+    Behavioural since 2026-09-03. This asserted that the pre-fix line `exact_vals = exact_val if isinstance(exact_val, list) else [exact_val]` is absent and that
+    `isinstance(exact_val, (list, tuple, set, frozenset))` is present. Both are claims about the text of one branch; neither says a tuple actually produces two
+    targets, and both would pass a branch that had been made unreachable.
 
-    Pre-fix, a tuple was wrapped whole as `[(1, 2)]`, so the comparison became
-    `col_data == (1, 2)` -- which raises on pandas and on polars alike.
+    Pre-fix, a tuple was wrapped whole as `[(1, 2)]`, so the comparison became `col_data == (1, 2)` -- which raises on pandas and on polars alike.
     """
     names = _targets_for({"label": container})
 
@@ -108,9 +97,8 @@ def test_a_string_exact_value_is_one_target_not_one_per_character():
 def test_mrmr_fit_handles_polars_input_without_inplace_mutation():
     """MRMR.fit accepts a polars frame and leaves it untouched: no injected target column, no changed values.
 
-    The Wave-29 failure was ``X[target_name] = y`` on the caller's frame. This used to be pinned by searching
-    ``_mrmr_class.py`` for an isinstance line, which broke when the fit was split into stage modules while the
-    behaviour stayed correct; the behaviour is what is tested now.
+    The Wave-29 failure was ``X[target_name] = y`` on the caller's frame. This used to be pinned by searching ``_mrmr_class.py`` for an isinstance line, which broke
+    when the fit was split into stage modules while the behaviour stayed correct; the behaviour is what is tested now.
     """
     import warnings
 

@@ -27,12 +27,10 @@ def test_w14a_main_train_suite_facade_under_budget():
     facade_loc = sum(1 for _ in parent.open(encoding="utf-8"))
     # Budget tracks the irreducible orchestration shell plus the comprehensive 34-parameter
     # facade docstring (~95 lines, intentionally kept rich). The carveable helpers were lifted:
-    # the 9 phase helpers live in `_main_train_suite_phases.py` and the return-shape contract +
-    # string-target encoding in `_main_train_suite_encoding.py`. The remaining body is phase-call
-    # glue over a shared local namespace -- further splitting would thread dozens of locals.
-    # Raised 765 -> 785 (2026-08-09): subsequent bug fixes (TrainingConfig sub-config wiring,
-    # dead-TODO removal) grew the irreducible shell by a few lines each; still comfortably under
-    # the project's ~800-900 LOC carve threshold.
+    # the 9 phase helpers live in `_main_train_suite_phases.py` and the return-shape contract + string-target encoding in `_main_train_suite_encoding.py`. The
+    # remaining body is phase-call glue over a shared local namespace -- further splitting would thread dozens of locals. Raised 765 -> 785 (2026-08-09): subsequent
+    # bug fixes (TrainingConfig sub-config wiring, dead-TODO removal) grew the irreducible shell by a few lines each; still comfortably under the project's ~800-900
+    # LOC carve threshold.
     assert facade_loc < 785, f"_main_train_suite.py LOC={facade_loc} exceeds 785 budget"
 
 

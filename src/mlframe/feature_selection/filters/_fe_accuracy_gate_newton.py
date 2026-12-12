@@ -151,7 +151,8 @@ if numba_config.DISABLE_JIT:
 
 def _newton_blas(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_tol: float, w_out: np.ndarray) -> bool:
     """:func:`_newton_kernel` with the Hessian ``A^T diag(s) A`` formed by one BLAS product per iteration: the kernel's scalar triple loop is O(n p^2) on one core, which loses to BLAS from about
-    ``n p^2`` of 1e8 up. The iteration, the line search and the stopping rule are the kernel's; the optimum is written to ``w_out``; False when it does not converge."""
+    ``n p^2`` of 1e8 up. The iteration, the line search and the stopping rule are the kernel's; the optimum is written to ``w_out``; False when it does not converge.
+    """
     n, p = A.shape
     reg = np.full(p, lam)
     reg[-1] = 0.0  # the intercept is not penalised

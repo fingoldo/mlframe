@@ -259,11 +259,9 @@ def test_transform_column_drift_raises():
     """Drop a selected column post-fit; transform must raise RuntimeError, not KeyError."""
     df, y = _make_data(seed=23)
     sel = _fast_mrmr().fit(df, y)
-    # A fit on informative data must select at least one feature; the first selected
-    # name on this seed is a raw column, so dropping it makes transform's support_
-    # check fail. Asserting non-emptiness first keeps the raises unconditional: an
-    # empty get_feature_names_out regression now fails here instead of silently
-    # skipping the drift guard.
+    # A fit on informative data must select at least one feature; the first selected name on this seed is a raw column, so dropping it makes transform's support_
+    # check fail. Asserting non-emptiness first keeps the raises unconditional: an empty get_feature_names_out regression now fails here instead of silently skipping
+    # the drift guard.
     names = sel.get_feature_names_out()
     assert len(names) >= 1
     drop_col = str(names[0])
@@ -285,9 +283,8 @@ def test_transform_all_cols_selected_identity_fast_path():
     assert isinstance(out, pd.DataFrame)
     assert out.shape == (df.shape[0], len(names))
     assert list(out.columns) == names
-    # Identity fast path only when the selection is exactly the raw input columns
-    # (no engineered features). On this fixture MRMR may pick a subset, so the
-    # identity equality is asserted only when that precondition actually holds.
+    # Identity fast path only when the selection is exactly the raw input columns (no engineered features). On this fixture MRMR may pick a subset, so the identity
+    # equality is asserted only when that precondition actually holds.
     if names == list(df.columns):
         assert out.equals(df)
 

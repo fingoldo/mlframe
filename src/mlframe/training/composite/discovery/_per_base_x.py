@@ -1,10 +1,9 @@
 """Per-base ``(base_screen, X without the base)`` for the rerank, gathered on demand from one screen matrix.
 
-The rerank used to build a ``np.delete`` copy of the (screen rows x features) matrix for every distinct base up front and
-hold them all to the end, so its peak grew with the base count (16 bases x 60k x 199 x 4 B was 760 MB of a 958 MB rerank
-peak). The copies are now built when a base is first asked for and at most ``capacity`` stay cached; a caller still holding
-an evicted matrix keeps it alive until it is done, so memory follows the bases in flight. A synthetic interaction base
-drops its two parents, as the screen does.
+The rerank used to build a ``np.delete`` copy of the (screen rows x features) matrix for every distinct base up front and hold them all to the end, so its peak
+grew with the base count (16 bases x 60k x 199 x 4 B was 760 MB of a 958 MB rerank peak). The copies are now built when a base is first asked for and at most
+``capacity`` stay cached; a caller still holding an evicted matrix keeps it alive until it is done, so memory follows the bases in flight. A synthetic
+interaction base drops its two parents, as the screen does.
 """
 
 from __future__ import annotations

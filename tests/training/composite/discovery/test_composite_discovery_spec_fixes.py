@@ -1,37 +1,26 @@
-"""Lock-in + unit tests for the R10c bug fixes that came out of the
-2026-05-11 production TVT regression run analysis.
+"""Lock-in + unit tests for the R10c bug fixes that came out of the 2026-05-11 production TVT regression run analysis.
 
 Each bug has TWO tests:
 
-* **unit** -- exercises the specific code path with minimal fixtures
-  (e.g. just the discovery instance + synthetic config), asserts the
-  internal state matches the fix's contract.
-* **biz_value** -- end-to-end synthetic that recreates the production
-  failure mode and asserts the user-visible outcome (non-empty
-  ``specs_``, ensemble actually builds, hint preserves a feature
-  through dedup, etc.).
+* **unit** -- exercises the specific code path with minimal fixtures (e.g. just the discovery instance + synthetic config), asserts the internal state matches
+  the fix's contract.
+* **biz_value** -- end-to-end synthetic that recreates the production failure mode and asserts the user-visible outcome (non-empty ``specs_``, ensemble actually
+  builds, hint preserves a feature through dedup, etc.).
 
 Bug catalog:
 
-* **#3 (CRITICAL)**: ``eps_mi_gain=0.01`` rejects pure-lag composites
-  (root cause of 0 specs on production TVT). Default lowered to
-  ``-0.5``; raw-y baseline gate is the proper filter.
-* **#4 (CRITICAL)**: Cross-target ensemble didn't apply
-  per-component ``pre_pipeline`` before calling ``predict``.
-  Linear-family components blew up with "Input X contains NaN" because
-  the imputer pipeline never ran.
-* **#1 (CRITICAL)**: Spatial-coord demoter false-positives on
-  geological data (17 features demoted because they pairwise-correlate
-  at 0.5). Tightened to require small block (3-6), mean pair-corr
-  > 0.80, min pair-corr > 0.75.
-* **#2 (CRITICAL)**: Hint features were not immune from dedup; lower-
-  MI but BD-confirmed hint feature was dropped against a higher-MI
-  non-hint, then re-injected with a poisoned (demoted) score.
+* **#3 (CRITICAL)**: ``eps_mi_gain=0.01`` rejects pure-lag composites (root cause of 0 specs on production TVT). Default lowered to ``-0.5``; raw-y baseline
+  gate is the proper filter.
+* **#4 (CRITICAL)**: Cross-target ensemble didn't apply per-component ``pre_pipeline`` before calling ``predict``. Linear-family components blew up with "Input
+  X contains NaN" because the imputer pipeline never ran.
+* **#1 (CRITICAL)**: Spatial-coord demoter false-positives on geological data (17 features demoted because they pairwise-correlate at 0.5). Tightened to require
+  small block (3-6), mean pair-corr > 0.80, min pair-corr > 0.75.
+* **#2 (CRITICAL)**: Hint features were not immune from dedup; lower-MI but BD-confirmed hint feature was dropped against a higher-MI non-hint, then re-injected
+  with a poisoned (demoted) score.
 * **#5 (HIGH)**: Hint capping suppressed strong hints. Adaptive cap:
   full hint when BD ablation top-1 delta% >= 50%, else half-slot cap.
-* **#6 (LOW/cosmetic)**: GPU non-determinism warning fired even when
-  discovery later returned 0 specs (no K-fold amplification possible).
-  Deferred to fire only when ``K > 0``.
+* **#6 (LOW/cosmetic)**: GPU non-determinism warning fired even when discovery later returned 0 specs (no K-fold amplification possible). Deferred to fire only
+  when ``K > 0``.
 """
 
 from __future__ import annotations
@@ -83,15 +72,12 @@ def _disc_kwargs(**overrides):
 
 
 class TestBug3PureLagComposite:
-    """Pure-lag composite ``T = y - y_prev = noise`` has
-    ``mi_gain < 0`` because the residual has no MI with X. The pre-fix
-    default ``eps_mi_gain=0.01`` rejected this legitimate composition;
-    the raw-y baseline gate is the proper filter."""
+    """Pure-lag composite ``T = y - y_prev = noise`` has ``mi_gain < 0`` because the residual has no MI with X. The pre-fix default ``eps_mi_gain=0.01`` rejected this
+    legitimate composition; the raw-y baseline gate is the proper filter."""
 
     def test_unit_eps_mi_gain_default_is_very_negative(self) -> None:
-        """Default is -10.0 so pure-lag composites pass the pre-filter
-        even when MI(y, X_no_base) is large (1.0+ on AR-1 datasets
-        like TVT where lag explains nearly everything)."""
+        """Default is -10.0 so pure-lag composites pass the pre-filter even when MI(y, X_no_base) is large (1.0+ on AR-1 datasets like TVT where lag explains nearly
+        everything)."""
         cfg = CompositeTargetDiscoveryConfig()
         assert cfg.eps_mi_gain == -10.0, (
             "regression: eps_mi_gain default should be -10.0 to let "
@@ -100,8 +86,7 @@ class TestBug3PureLagComposite:
         )
 
     def test_biz_value_pure_lag_yields_specs(self) -> None:
-        """End-to-end: AR(1) with autocorr=0.999 should produce at
-        least one ``diff`` spec on ``y_prev``. Pre-fix: 0 specs."""
+        """End-to-end: AR(1) with autocorr=0.999 should produce at least one ``diff`` spec on ``y_prev``. Pre-fix: 0 specs."""
         rng = np.random.default_rng(0)
         n = 2000
         y = np.zeros(n)
@@ -114,8 +99,7 @@ class TestBug3PureLagComposite:
         cfg = _disc_kwargs(
             transforms=["diff", "linear_residual"],
             base_candidates=["y_prev"],
-            # Use default eps_mi_gain (-0.5 after fix). Raw-y gate
-            # disabled so we isolate the eps_mi_gain effect.
+            # Use default eps_mi_gain (-0.5 after fix). Raw-y gate disabled so we isolate the eps_mi_gain effect.
             require_beats_raw_baseline=False,
             screening="mi",  # skip Phase B for speed
         )
@@ -135,17 +119,12 @@ class TestBug3PureLagComposite:
 
 
 class TestBug4EnsemblePrePipeline:
-    """Cross-target ensemble must invoke each component's
-    ``pre_pipeline.transform(X)`` before ``predict``. Otherwise
-    linear-family components (LinearRegression, Ridge) blow up on raw
-    X with NaN because the SimpleImputer step never ran."""
+    """Cross-target ensemble must invoke each component's ``pre_pipeline.transform(X)`` before ``predict``. Otherwise linear-family components (LinearRegression,
+    Ridge) blow up on raw X with NaN because the SimpleImputer step never ran."""
 
     def test_unit_shim_applies_pre_pipeline(self) -> None:
-        """The ``_PrePipelinePredictShim`` (defined inline in core.py
-        for ensemble construction) applies pre_pipeline before
-        delegating to the inner predict."""
-        # The shim is private to core.py's ensemble path; emulate the
-        # contract here with a 2-stage pipeline + linear model + NaN.
+        """The ``_PrePipelinePredictShim`` (defined inline in core.py for ensemble construction) applies pre_pipeline before delegating to the inner predict."""
+        # The shim is private to core.py's ensemble path; emulate the contract here with a 2-stage pipeline + linear model + NaN.
         from sklearn.impute import SimpleImputer
         from sklearn.pipeline import Pipeline
         from sklearn.linear_model import LinearRegression
@@ -171,11 +150,8 @@ class TestBug4EnsemblePrePipeline:
         # This is the contract the ensemble's shim must enforce.
 
     def test_biz_value_ensemble_builds_with_linear_component(self) -> None:
-        """End-to-end: train one tree-based and one LinearRegression
-        model, build cross-target ensemble. Pre-fix: blew up on NaN
-        in linear component's input. Post-fix: ensemble builds
-        cleanly because each component's pre_pipeline is applied
-        before predict."""
+        """End-to-end: train one tree-based and one LinearRegression model, build cross-target ensemble. Pre-fix: blew up on NaN in linear component's input. Post-fix:
+        ensemble builds cleanly because each component's pre_pipeline is applied before predict."""
         from types import SimpleNamespace
         from sklearn.impute import SimpleImputer
         from sklearn.pipeline import Pipeline
@@ -188,9 +164,7 @@ class TestBug4EnsemblePrePipeline:
         x2 = rng.normal(size=n)
         y = x1 + 0.5 * x2 + rng.normal(scale=0.2, size=n)
         df = pd.DataFrame({"x1": x1, "x2": x2, "y": y})
-        # Inject NaN that simulates the production scenario (e.g.
-        # ``infinity`` columns or missing rows after outlier
-        # detection).
+        # Inject NaN that simulates the production scenario (e.g. ``infinity`` columns or missing rows after outlier detection).
         df.loc[df.index[10:20], "x1"] = np.nan
         X = df[["x1", "x2"]].iloc[:1200]
         y_tr = df["y"].iloc[:1200].to_numpy()
@@ -216,10 +190,8 @@ class TestBug4EnsemblePrePipeline:
             pre_pipeline=linear_pp,
         )
 
-        # Emulate the ensemble's per-component predict shim contract.
-        # The cross-target ensemble construction in core.py wraps each
-        # entry in a shim that applies pre_pipeline before predict.
-        # Here we directly assert the shim's expected behaviour.
+        # Emulate the ensemble's per-component predict shim contract. The cross-target ensemble construction in core.py wraps each entry in a shim that applies
+        # pre_pipeline before predict. Here we directly assert the shim's expected behaviour.
         def _shim_predict(entry, X_in):
             """Reproduces the ensemble's per-component predict shim: applies entry.pre_pipeline before predict, if present."""
             X_t = X_in
@@ -242,20 +214,14 @@ class TestBug4EnsemblePrePipeline:
 
 
 class TestBug1SpatialDemoterFalsePositive:
-    """Geological / industrial feature sets often have moderate
-    cross-correlation (0.5-0.7) from physics. Pre-fix demoter
-    triggered on >=2 cross-correlations > 0.5; production data
-    demoted 17 features. Tightened to: small block (3-6), every pair
-    > 0.75, mean > 0.80."""
+    """Geological / industrial feature sets often have moderate cross-correlation (0.5-0.7) from physics. Pre-fix demoter triggered on >=2 cross-correlations > 0.5;
+    production data demoted 17 features. Tightened to: small block (3-6), every pair > 0.75, mean > 0.80."""
 
     def test_unit_strict_threshold_rejects_moderate_corr_group(self) -> None:
-        """A 5-feature group with pairwise corr ~0.55 (typical
-        geological feature set) should NOT trigger the spatial
-        detector after the threshold tightening."""
+        """A 5-feature group with pairwise corr ~0.55 (typical geological feature set) should NOT trigger the spatial detector after the threshold tightening."""
         rng = np.random.default_rng(0)
         n = 2000
-        # Construct 5 features that all share a common factor at
-        # moderate strength -> pairwise corr ~0.55.
+        # Construct 5 features that all share a common factor at moderate strength -> pairwise corr ~0.55.
         common = rng.normal(size=n)
         feats = {}
         for i in range(5):
@@ -277,8 +243,7 @@ class TestBug1SpatialDemoterFalsePositive:
         feature_cols.remove("y")
         disc = CompositeTargetDiscovery(cfg)
         disc.fit(df, target_col="y", feature_cols=feature_cols, train_idx=np.arange(1600))
-        # The geological group must NOT all get demoted: some of them
-        # should appear as base candidates in the report.
+        # The geological group must NOT all get demoted: some of them should appear as base candidates in the report.
         report_bases = {r["base_column"] for r in disc.report()}
         geo_in_bases = [c for c in report_bases if c.startswith("geo_")]
         assert (
@@ -286,9 +251,8 @@ class TestBug1SpatialDemoterFalsePositive:
         ), f"regression: geo features with pairwise corr ~0.55 were ALL demoted (false positive on threshold 0.5). Bases evaluated: {report_bases}"
 
     def test_biz_value_real_spatial_triplet_still_demoted(self) -> None:
-        """Sanity counterpart: a tight X/Y/Z triplet with pairwise
-        corr > 0.85 SHOULD still be detected and demoted (the original
-        feature works on actual spatial coordinates)."""
+        """Sanity counterpart: a tight X/Y/Z triplet with pairwise corr > 0.85 SHOULD still be detected and demoted (the original feature works on actual spatial
+        coordinates)."""
         rng = np.random.default_rng(0)
         n = 2000
         # Tight spatial-coord triplet (mutual corr ~0.9).
@@ -316,16 +280,14 @@ class TestBug1SpatialDemoterFalsePositive:
         )
         disc = CompositeTargetDiscovery(cfg)
         disc.fit(df, target_col="y", feature_cols=["X", "Y", "Z", "x_real"], train_idx=np.arange(1600))
-        # Sanity: x_real should win base selection (real structural
-        # signal; spatial X/Y/Z demoted).
+        # Sanity: x_real should win base selection (real structural signal; spatial X/Y/Z demoted).
         assert disc.specs_, "fixture broken: discovery must produce a spec from x_real"
         top = disc.specs_[0].base_column
         assert top == "x_real", f"regression: tight spatial triplet detector failed; top base picked '{top}' instead of 'x_real'"
 
     def test_biz_value_tight_synonym_group_is_not_demoted(self, caplog) -> None:
-        """A tight cluster of synonyms (text lengths, budget variants) correlates like X/Y/Z but is not spatial. A
-        production run demoted budget_amount -- the top-MI feature -- as a "spatial coord"; synonym groups are the
-        dedup step's job, so the spatial demoter must leave them alone."""
+        """A tight cluster of synonyms (text lengths, budget variants) correlates like X/Y/Z but is not spatial. A production run demoted budget_amount -- the top-MI
+        feature -- as a "spatial coord"; synonym groups are the dedup step's job, so the spatial demoter must leave them alone."""
         import logging
 
         rng = np.random.default_rng(0)
@@ -371,15 +333,11 @@ class TestBug1SpatialDemoterFalsePositive:
 
 
 class TestBug2HintImmunity:
-    """Hint features supplied by BaselineDiagnostics ablation should
-    be IMMUNE from dedup and from spatial/time-index demotion. BD
-    already proved they predict y; downstream filters silently
-    dropping them is a production failure mode."""
+    """Hint features supplied by BaselineDiagnostics ablation should be IMMUNE from dedup and from spatial/time-index demotion. BD already proved they predict y;
+    downstream filters silently dropping them is a production failure mode."""
 
     def test_unit_hint_survives_dedup_against_higher_mi(self) -> None:
-        """When the hint feature has lower pairwise MI than a
-        correlated non-hint feature, the hint must NOT be dedup'd
-        against the non-hint."""
+        """When the hint feature has lower pairwise MI than a correlated non-hint feature, the hint must NOT be dedup'd against the non-hint."""
         rng = np.random.default_rng(0)
         n = 2000
         hint_feat = rng.normal(size=n)
@@ -413,9 +371,7 @@ class TestBug2HintImmunity:
         )
 
     def test_unit_hint_survives_spatial_demotion(self) -> None:
-        """When the hint feature is part of a "tight cluster" by
-        correlation, it should NOT be demoted by the spatial-coord
-        detector."""
+        """When the hint feature is part of a "tight cluster" by correlation, it should NOT be demoted by the spatial-coord detector."""
         rng = np.random.default_rng(0)
         n = 2000
         common = rng.normal(size=n)
@@ -459,14 +415,11 @@ class TestBug2HintImmunity:
 
 
 class TestBug5AdaptiveHintCap:
-    """When BaselineDiagnostics ablation strongly identifies the
-    dominant feature (delta% >= 50), discovery should use the FULL
-    hint list (no cap). Pre-fix: cap at half-slots regardless of
-    strength."""
+    """When BaselineDiagnostics ablation strongly identifies the dominant feature (delta% >= 50), discovery should use the FULL hint list (no cap). Pre-fix: cap at
+    half-slots regardless of strength."""
 
     def test_unit_strong_hint_no_cap(self) -> None:
-        """When ``_hint_strengths_pct`` is set with max >= threshold,
-        the discovery instance does NOT cap the hint."""
+        """When ``_hint_strengths_pct`` is set with max >= threshold, the discovery instance does NOT cap the hint."""
         rng = np.random.default_rng(0)
         n = 1500
         f1 = rng.normal(size=n)
@@ -495,8 +448,7 @@ class TestBug5AdaptiveHintCap:
         ), f"regression: strong hint (max strength=200% >= 50% threshold) should bypass cap; got bases {report_bases}"
 
     def test_unit_weak_hint_applies_cap(self) -> None:
-        """When strength signal is weak (max < threshold), the
-        half-slot cap is applied."""
+        """When strength signal is weak (max < threshold), the half-slot cap is applied."""
         rng = np.random.default_rng(0)
         n = 1500
         f1 = rng.normal(size=n)
@@ -519,16 +471,12 @@ class TestBug5AdaptiveHintCap:
         disc._hint_strengths_pct = [10.0, 5.0, 3.0]
         disc.fit(df, target_col="y", feature_cols=["f1", "f2", "f3", "f4"], train_idx=np.arange(1200))
         report_bases = {r["base_column"] for r in disc.report()}
-        # Weak hint -> half-slot cap (top_k=3 -> max(1, 3//2)=1 hint).
-        # So at most one of the hint features appears as a hint;
-        # the rest may still show up via MI ranking from feature_cols.
-        # The contract: at least one non-hint (i.e. f4 or an
-        # MI-leader) was evaluated.
+        # Weak hint -> half-slot cap (top_k=3 -> max(1, 3//2)=1 hint). So at most one of the hint features appears as a hint; the rest may still show up via MI ranking
+        # from feature_cols. The contract: at least one non-hint (i.e. f4 or an MI-leader) was evaluated.
         assert "f4" in report_bases or len(report_bases) > 0, f"regression: weak hint should still allow MI-leaders to appear in ranking; got {report_bases}"
 
     def test_unit_no_strength_info_falls_back_to_half_cap(self) -> None:
-        """No ``_hint_strengths_pct`` on instance -> fall back to
-        the half-slot cap (backwards-compat)."""
+        """No ``_hint_strengths_pct`` on instance -> fall back to the half-slot cap (backwards-compat)."""
         cfg = CompositeTargetDiscoveryConfig()
         disc = CompositeTargetDiscovery(cfg)
         # No _hint_strengths_pct attribute by default.
@@ -541,21 +489,15 @@ class TestBug5AdaptiveHintCap:
 
 
 class TestBug6DeferredGPUWarning:
-    """The GPU non-determinism warning should fire ONLY when K (number
-    of composite specs shipped) > 0. Pre-fix: fired unconditionally at
-    the start of discovery, causing false alarms when discovery later
-    returned 0 specs."""
+    """The GPU non-determinism warning should fire ONLY when K (number of composite specs shipped) > 0. Pre-fix: fired unconditionally at the start of discovery,
+    causing false alarms when discovery later returned 0 specs."""
 
-    # NOTE: the prior `test_unit_warning_string_unchanged_post_fix` was a no-op (pass body);
-    # the conditional-firing contract is covered by test_biz_value_no_warning_when_zero_specs
-    # immediately below. Removed 2026-05-16.
+    # NOTE: the prior `test_unit_warning_string_unchanged_post_fix` was a no-op (pass body); the conditional-firing contract is covered by
+    # test_biz_value_no_warning_when_zero_specs immediately below. Removed 2026-05-16.
 
     def test_biz_value_no_warning_when_zero_specs(self, caplog) -> None:
-        """Deferred-warning behaviour: when discovery yields 0 specs,
-        the GPU warning must NOT fire. We exercise this by simulating
-        the post-loop check inline rather than running
-        ``train_mlframe_models_suite`` (which is integration-test
-        territory and not under this unit-test file's scope)."""
+        """Deferred-warning behaviour: when discovery yields 0 specs, the GPU warning must NOT fire. We exercise this by simulating the post-loop check inline rather than
+        running ``train_mlframe_models_suite`` (which is integration-test territory and not under this unit-test file's scope)."""
         import logging
 
         # The post-fix flow:
@@ -567,9 +509,7 @@ class TestBug6DeferredGPUWarning:
         n_specs_total = 0  # simulate 0 specs shipped
         logger = logging.getLogger("mlframe.training.core")
         with caplog.at_level(logging.WARNING, logger=logger.name):
-            # This is the BEFORE-fix path that would have fired
-            # the warning. After the fix, the condition (`n_specs_total
-            # > 0`) must be checked. The fix lives in core.py; we
+            # This is the BEFORE-fix path that would have fired the warning. After the fix, the condition (`n_specs_total > 0`) must be checked. The fix lives in core.py; we
             # assert here that the gated path correctly suppresses.
             if n_specs_total > 0 and _gpu_families:
                 logger.warning(

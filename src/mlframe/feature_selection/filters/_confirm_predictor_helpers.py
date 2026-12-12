@@ -69,26 +69,14 @@ def fleuret_conditional_recheck(ctx: Any, X: tuple, next_best_gain: float, boots
 
         # RC2 sample-size-aware confirmation. The Fleuret CONDITIONAL
         # permutation test estimates ``I(X; Y | Z)`` over the (X, Y, Z)
-        # joint; on a small-n / high-cardinality conditioning joint that
-        # joint is severely undersampled (e.g. diabetes s5 -> ~0.4
-        # rows/cell) so the shuffled-y NULL conditional MI is ~= the REAL
-        # conditional MI and the gate OVER-REJECTS every genuine feature
-        # after the first (premature stop, catastrophic under-selection).
-        # When the conditioning joint has fewer than
-        # ``fe_confirm_undersample_rows_per_cell`` rows per occupied cell,
-        # confirm the candidate by a MARGINAL-MI permutation test instead
-        # (the X-marginal joint is far better sampled). The marginal
-        # bootstrap (``bootstrapped_gain`` / ``confidence`` computed above
-        # via ``mi_direct`` / ``mi_direct_gpu``, which permute y and
-        # compare real vs permuted I(X; y)) IS exactly that test, so the
-        # fallback is simply to keep its verdict and SKIP the unreliable
-        # conditional recheck. Pure noise is still rejected because its
-        # marginal permutation test rejects it; redundant duplicates are
-        # still dropped because the relevance-minus-redundancy GAIN
-        # (``next_best_gain``, already net of the redundancy term) handles
-        # dedup independently of this gate. Set the threshold to 0 (knob
-        # ``fe_confirm_undersample_rows_per_cell=0``) to always use the
-        # strict conditional test (legacy behaviour).
+        # joint; on a small-n / high-cardinality conditioning joint that joint is severely undersampled (e.g. diabetes s5 -> ~0.4 rows/cell) so the shuffled-y NULL
+        # conditional MI is ~= the REAL conditional MI and the gate OVER-REJECTS every genuine feature after the first (premature stop, catastrophic under-selection).
+        # When the conditioning joint has fewer than ``fe_confirm_undersample_rows_per_cell`` rows per occupied cell, confirm the candidate by a MARGINAL-MI permutation
+        # test instead (the X-marginal joint is far better sampled). The marginal bootstrap (``bootstrapped_gain`` / ``confidence`` computed above via ``mi_direct`` /
+        # ``mi_direct_gpu``, which permute y and compare real vs permuted I(X; y)) IS exactly that test, so the fallback is simply to keep its verdict and SKIP the
+        # unreliable conditional recheck. Pure noise is still rejected because its marginal permutation test rejects it; redundant duplicates are still dropped because
+        # the relevance-minus-redundancy GAIN (``next_best_gain``, already net of the redundancy term) handles dedup independently of this gate. Set the threshold to 0
+        # (knob ``fe_confirm_undersample_rows_per_cell=0``) to always use the strict conditional test (legacy behaviour).
         _undersample_threshold = float(getattr(ctx, "fe_confirm_undersample_rows_per_cell", 0.0) or 0.0)
         if _undersample_threshold > 0.0:
             _rows_per_cell = _conditioning_rows_per_cell(ctx, X)
@@ -99,14 +87,11 @@ def fleuret_conditional_recheck(ctx: Any, X: tuple, next_best_gain: float, boots
                         get_candidate_name(X, factors_names=factors_names),
                         _rows_per_cell, _undersample_threshold, ndigits, confidence,
                     )
-                # Keep the marginal bootstrap verdict; do not run the
-                # unreliable conditional permutation gate.
+                # Keep the marginal bootstrap verdict; do not run the unreliable conditional permutation gate.
                 return bootstrapped_gain, confidence
 
-        # fold the candidate's own identity (``hash(X)``) into the seed -
-        # pre-fix this only depended on (random_seed, len(selected_vars)), so every distinct candidate
-        # confirmed at the same selected_vars depth within one greedy round drew the IDENTICAL
-        # permutation stream for the Fleuret conditional recheck.
+        # fold the candidate's own identity (``hash(X)``) into the seed - pre-fix this only depended on (random_seed, len(selected_vars)), so every distinct candidate
+        # confirmed at the same selected_vars depth within one greedy round drew the IDENTICAL permutation stream for the Fleuret conditional recheck.
         _fleuret_base_seed = fleuret_base_seed(random_seed, len(selected_vars), X)
         _precomputed = take_precomputed_recheck(ctx, X)  # ``None`` when the batch did not confirm this candidate ahead of time
         nfailed, nchecked = _precomputed if _precomputed is not None else _recheck_counts(ctx, X, next_best_gain, nexisting, _fleuret_base_seed)
@@ -134,7 +119,8 @@ def fleuret_conditional_recheck(ctx: Any, X: tuple, next_best_gain: float, boots
 
 def _recheck_counts(ctx: Any, X: tuple, next_best_gain: float, nexisting: int, base_seed: int) -> tuple:
     """``(nfailed, nchecked)`` of the Fleuret recheck of ``X`` when no window launch stored it: with the multi-worker semantics (:func:`uses_worker_segments`) one device launch or, without a card, the
-    sequential worker segments of the njit core (the scoring toggles of the fitting thread forwarded); otherwise the thread-parallel twin or the serial kernel."""
+    sequential worker segments of the njit core (the scoring toggles of the fitting thread forwarded); otherwise the thread-parallel twin or the serial kernel.
+    """
     if not uses_worker_segments(ctx):
         return _host_recheck_counts(ctx, X, next_best_gain, nexisting, base_seed)
     counts = device_recheck(ctx, X, next_best_gain, base_seed)
@@ -397,16 +383,12 @@ def _walk_in_gain_order(
 
                 nconsec_unconfirmed = 0
 
-                # Budget-aware confidence for the gain multiplier. The marginal bootstrap confidence
-                # from ``mi_direct`` uses the add-one Monte-Carlo p-value (calibrated for the REPORTED
-                # significance), whose ceiling at a clean null is ``budget/(budget+1)`` - only 0.75 at
-                # the screen's tiny default budget (full_npermutations=3). Multiplying the gain by that
-                # ceiling deflates a perfectly clean signal ~25%, dropping it below ``min_relevance_gain``
-                # and starving the FE pair-pool (engineered features collapse to ~0). Dividing by the
-                # add-one ceiling exactly recovers the raw exceedance-rate confidence (1.0 at a clean
-                # null) the screen used pre-add-one, so genuine signals clear the small-budget screen
-                # while the calibrated add-one confidence is still what gets STORED/reported. No-op when
-                # add-one is disabled (ceiling == 1.0) and on large budgets (ceiling -> 1.0).
+                # Budget-aware confidence for the gain multiplier. The marginal bootstrap confidence from ``mi_direct`` uses the add-one Monte-Carlo p-value (calibrated for the
+                # REPORTED significance), whose ceiling at a clean null is ``budget/(budget+1)`` - only 0.75 at the screen's tiny default budget (full_npermutations=3).
+                # Multiplying the gain by that ceiling deflates a perfectly clean signal ~25%, dropping it below ``min_relevance_gain`` and starving the FE pair-pool (engineered
+                # features collapse to ~0). Dividing by the add-one ceiling exactly recovers the raw exceedance-rate confidence (1.0 at a clean null) the screen used pre-add-one,
+                # so genuine signals clear the small-budget screen while the calibrated add-one confidence is still what gets STORED/reported. No-op when add-one is disabled
+                # (ceiling == 1.0) and on large budgets (ceiling -> 1.0).
                 _conf_for_gain = confidence
                 _conf_for_gain = _confirm_one_predic_add_one_disabled_ceiling(full_npermutations, confidence, _conf_for_gain)
                 next_best_gain = next_best_gain * _conf_for_gain

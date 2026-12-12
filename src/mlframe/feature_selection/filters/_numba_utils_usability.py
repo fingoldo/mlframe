@@ -13,9 +13,8 @@ _USABILITY_DEGENERATE_REL_TOL = 32.0 * np.finfo(np.float64).eps
 
 @njit(cache=True, inline="always", nogil=True)
 def _apply_unary(v, code, xmin):
-    """One element of the medium-preset unary, in double precision (the Python path applies the numpy unary to
-    the double precision operand). ``xmin`` is the operand column's ``nanmin`` - only ``log`` (smart_log) uses
-    it (additive shift ``1e-5 - xmin`` when ``xmin<=0``, exact ``log`` when ``xmin>0``)."""
+    """One element of the medium-preset unary, in double precision (the Python path applies the numpy unary to the double precision operand). ``xmin`` is the operand
+    column's ``nanmin`` - only ``log`` (smart_log) uses it (additive shift ``1e-5 - xmin`` when ``xmin<=0``, exact ``log`` when ``xmin>0``)."""
     if 0 <= code <= 8:
         return _apply_unary_low(v, code, xmin)
     return _apply_unary_high(v, code)
@@ -43,11 +42,9 @@ def _apply_unary_low(v, code, xmin):
     elif code == 7:  # sin
         return np.sin(v)
     else:  # code == 8: sign = np.sign
-        # NaN input used to fall through to the else branch
-        # (IEEE comparisons with NaN are always False) and get coerced to -1.0, disagreeing with both
-        # np.sign(nan)==nan and this module's own cupy twin cp.sign(nan)==nan. Unreachable today via the
-        # only wired caller (_usability_aware_selection.py's _scrub replaces NaN/Inf with 0.0 first), but
-        # this is an exported, reusable function - fixed for any future direct caller.
+        # NaN input used to fall through to the else branch (IEEE comparisons with NaN are always False) and get coerced to -1.0, disagreeing with both np.sign(nan)==nan
+        # and this module's own cupy twin cp.sign(nan)==nan. Unreachable today via the only wired caller (_usability_aware_selection.py's _scrub replaces NaN/Inf with 0.0
+        # first), but this is an exported, reusable function - fixed for any future direct caller.
         if np.isnan(v):
             return v
         return 0.0 if v == 0.0 else (1.0 if v > 0.0 else -1.0)
@@ -86,9 +83,8 @@ def _apply_unary_high(v, code):
 
 @njit(cache=True, inline="always", nogil=True)
 def _apply_binary(a, b, bn):
-    """One element of the minimal-preset binary, returning the float32-scrubbed value cast back to
-    double precision (the Python path does ``_scrub(bf(ta, tb), float32)`` then upcasts to double precision for binning).
-    Matches numpy's nan-propagating max/min and ``_safe_div`` exactly."""
+    """One element of the minimal-preset binary, returning the float32-scrubbed value cast back to double precision (the Python path does ``_scrub(bf(ta, tb),
+    float32)`` then upcasts to double precision for binning). Matches numpy's nan-propagating max/min and ``_safe_div`` exactly."""
     if bn == 0:  # mul
         v = a * b
     elif bn == 1:  # add
@@ -117,16 +113,13 @@ def _apply_binary(a, b, bn):
 
 @njit(cache=True, inline="always", nogil=True)
 def _qbin_into(val, nbins, qs, codes_out):
-    """Equi-frequency quantile-bin ``val`` (finite double precision) into ``codes_out``, returning the bin
-    cardinality. BIT-IDENTICAL to ``_quantile_bin``'s all-finite fast path: the same ``np.quantile``
-    linear-interpolation edges (numpy ``_lerp`` form ``lo + (hi-lo)*frac`` at virtual index
-    ``q*(n-1)``), the same ``np.unique`` edge dedup, the same ``searchsorted(edges[1:-1], side='right')``.
-    The kernel value is already scrubbed finite, so only the finite fast path is needed."""
+    """Equi-frequency quantile-bin ``val`` (finite double precision) into ``codes_out``, returning the bin cardinality. BIT-IDENTICAL to ``_quantile_bin``'s all-finite
+    fast path: the same ``np.quantile`` linear-interpolation edges (numpy ``_lerp`` form ``lo + (hi-lo)*frac`` at virtual index ``q*(n-1)``), the same ``np.unique``
+    edge dedup, the same ``searchsorted(edges[1:-1], side='right')``. The kernel value is already scrubbed finite, so only the finite fast path is needed."""
     n = val.shape[0]
     nq = qs.shape[0]
-    # Only the order statistics at the lerp anchors (lo, lo+1 of each quantile) are needed, so np.partition
-    # at exactly those ~2*nq positions (O(n) introselect) replaces the O(n log n) full np.sort. part[lo] /
-    # part[hi] are the identical order statistics np.sort gives, so q/edges/codes are BIT-IDENTICAL.
+    # Only the order statistics at the lerp anchors (lo, lo+1 of each quantile) are needed, so np.partition at exactly those ~2*nq positions (O(n) introselect)
+    # replaces the O(n log n) full np.sort. part[lo] / part[hi] are the identical order statistics np.sort gives, so q/edges/codes are BIT-IDENTICAL.
     kths = np.empty(2 * nq, dtype=np.int64)
     los = np.empty(nq, dtype=np.int64)
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
@@ -184,10 +177,9 @@ def _qbin_into(val, nbins, qs, codes_out):
 
 @njit(cache=True, inline="always", nogil=True)
 def _marginal_mi_njit(xb, kx, y_codes, h_y, k_y, n):
-    """Plug-in Miller-Madow ``MI(X;Y) = H(X)+H(Y)-H(X,Y)`` plus ``(k_x+k_y-k_xy-1)/(2n)``, clamped
-    to >=0 - bit-faithful to ``marginal_mi_binned_fixed_y`` (same plug-in entropies, same bias, same
-    natural log). ``xb`` are dense 0..kx-1 bin codes, ``y_codes`` dense 0..k_y-1; the joint id is
-    ``xb*k_y + y`` (a bijection onto the occupied cells)."""
+    """Plug-in Miller-Madow ``MI(X;Y) = H(X)+H(Y)-H(X,Y)`` plus ``(k_x+k_y-k_xy-1)/(2n)``, clamped to >=0 - bit-faithful to ``marginal_mi_binned_fixed_y`` (same
+    plug-in entropies, same bias, same natural log). ``xb`` are dense 0..kx-1 bin codes, ``y_codes`` dense 0..k_y-1; the joint id is ``xb*k_y + y`` (a bijection
+    onto the occupied cells)."""
     invn = 1.0 / n
     cx = np.zeros(kx, dtype=np.int64)
     for i in range(n):
@@ -247,13 +239,11 @@ def _pair_combo_mi_njit(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, x
         # Centred two-pass variance, plus an EXACT constant short-circuit. The previous form was
         # ``var = ss / n - mean * mean`` from raw power sums, whose cancellation noise floor is ~eps * mean^2
         # -- far ABOVE the ``1e-18`` constant gate for any |mean| > 0.067, so the gate was reading noise. On two
-        # epoch-second columns added together (v ~ 3.4e9) the floor is ~2.6e3: any combo whose true variance was
-        # under that computed a random-signed value, landed negative about half the time, and was written out as
-        # the -1.0 sentinel -- a SILENT false-negative feature rejection, indistinguishable downstream from a
-        # legitimately constant combo. The converse also fired: a truly constant combo whose noise landed
-        # positive passed the gate and was quantile-binned as a degenerate single-bin column, which vmin/vmax
-        # now catches exactly. ``val`` is already materialised in the first pass, so the second costs one more
-        # sequential read of an array that is still in cache.
+        # epoch-second columns added together (v ~ 3.4e9) the floor is ~2.6e3: any combo whose true variance was under that computed a random-signed value, landed
+        # negative about half the time, and was written out as the -1.0 sentinel -- a SILENT false-negative feature rejection, indistinguishable downstream from a
+        # legitimately constant combo. The converse also fired: a truly constant combo whose noise landed positive passed the gate and was quantile-binned as a degenerate
+        # single-bin column, which vmin/vmax now catches exactly. ``val`` is already materialised in the first pass, so the second costs one more sequential read of an
+        # array that is still in cache.
         if vmax == vmin:
             out[j] = -1.0
             continue
@@ -275,9 +265,8 @@ def _pair_combo_mi_njit(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, x
 
 @njit(parallel=True, cache=True, error_model="numpy", nogil=True)
 def _pair_combo_mi_njit_parallel(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, xmin_a, xmin_b):
-    """``parallel=True`` (prange over COMBOS) twin of :func:`_pair_combo_mi_njit` - BYTE-IDENTICAL
-    output (each combo ``j`` reads only ``x1``/``x2`` and writes only ``out[j]``; zero cross-combo
-    dependence -> result independent of thread count). Kept separate per ``feedback_keep_all_kernel_versions``."""
+    """``parallel=True`` (prange over COMBOS) twin of :func:`_pair_combo_mi_njit` - BYTE-IDENTICAL output (each combo ``j`` reads only ``x1``/``x2`` and writes only
+    ``out[j]``; zero cross-combo dependence -> result independent of thread count). Kept separate per ``feedback_keep_all_kernel_versions``."""
     nc = ua_arr.shape[0]
     n = x1.shape[0]
     nbins = qs.shape[0] - 1
@@ -305,13 +294,11 @@ def _pair_combo_mi_njit_parallel(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, 
         # Centred two-pass variance, plus an EXACT constant short-circuit. The previous form was
         # ``var = ss / n - mean * mean`` from raw power sums, whose cancellation noise floor is ~eps * mean^2
         # -- far ABOVE the ``1e-18`` constant gate for any |mean| > 0.067, so the gate was reading noise. On two
-        # epoch-second columns added together (v ~ 3.4e9) the floor is ~2.6e3: any combo whose true variance was
-        # under that computed a random-signed value, landed negative about half the time, and was written out as
-        # the -1.0 sentinel -- a SILENT false-negative feature rejection, indistinguishable downstream from a
-        # legitimately constant combo. The converse also fired: a truly constant combo whose noise landed
-        # positive passed the gate and was quantile-binned as a degenerate single-bin column, which vmin/vmax
-        # now catches exactly. ``val`` is already materialised in the first pass, so the second costs one more
-        # sequential read of an array that is still in cache.
+        # epoch-second columns added together (v ~ 3.4e9) the floor is ~2.6e3: any combo whose true variance was under that computed a random-signed value, landed
+        # negative about half the time, and was written out as the -1.0 sentinel -- a SILENT false-negative feature rejection, indistinguishable downstream from a
+        # legitimately constant combo. The converse also fired: a truly constant combo whose noise landed positive passed the gate and was quantile-binned as a degenerate
+        # single-bin column, which vmin/vmax now catches exactly. ``val`` is already materialised in the first pass, so the second costs one more sequential read of an
+        # array that is still in cache.
         if vmax == vmin:
             out[j] = -1.0
             continue
@@ -367,13 +354,11 @@ def _pair_combo_mi_njit_table(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_
         # Centred two-pass variance, plus an EXACT constant short-circuit. The previous form was
         # ``var = ss / n - mean * mean`` from raw power sums, whose cancellation noise floor is ~eps * mean^2
         # -- far ABOVE the ``1e-18`` constant gate for any |mean| > 0.067, so the gate was reading noise. On two
-        # epoch-second columns added together (v ~ 3.4e9) the floor is ~2.6e3: any combo whose true variance was
-        # under that computed a random-signed value, landed negative about half the time, and was written out as
-        # the -1.0 sentinel -- a SILENT false-negative feature rejection, indistinguishable downstream from a
-        # legitimately constant combo. The converse also fired: a truly constant combo whose noise landed
-        # positive passed the gate and was quantile-binned as a degenerate single-bin column, which vmin/vmax
-        # now catches exactly. ``val`` is already materialised in the first pass, so the second costs one more
-        # sequential read of an array that is still in cache.
+        # epoch-second columns added together (v ~ 3.4e9) the floor is ~2.6e3: any combo whose true variance was under that computed a random-signed value, landed
+        # negative about half the time, and was written out as the -1.0 sentinel -- a SILENT false-negative feature rejection, indistinguishable downstream from a
+        # legitimately constant combo. The converse also fired: a truly constant combo whose noise landed positive passed the gate and was quantile-binned as a degenerate
+        # single-bin column, which vmin/vmax now catches exactly. ``val`` is already materialised in the first pass, so the second costs one more sequential read of an
+        # array that is still in cache.
         if vmax == vmin:
             out[j] = -1.0
             continue
@@ -394,9 +379,8 @@ def _pair_combo_mi_njit_table(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_
 
 @njit(parallel=True, cache=True, error_model="numpy", nogil=True)
 def _pair_combo_mi_njit_table_parallel(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, xmin_a, xmin_b, nu_tab):
-    """``parallel=True`` unary-table twin - BIT-IDENTICAL to :func:`_pair_combo_mi_njit_table` (the table
-    precompute is parallel over the ``nu_tab`` unaries, then prange over combos; each combo writes only
-    ``out[j]``, zero cross-combo dependence). The DEFAULT CPU path on the retention enumeration."""
+    """``parallel=True`` unary-table twin - BIT-IDENTICAL to :func:`_pair_combo_mi_njit_table` (the table precompute is parallel over the ``nu_tab`` unaries, then
+    prange over combos; each combo writes only ``out[j]``, zero cross-combo dependence). The DEFAULT CPU path on the retention enumeration."""
     nc = ua_arr.shape[0]
     n = x1.shape[0]
     nbins = qs.shape[0] - 1
@@ -430,13 +414,11 @@ def _pair_combo_mi_njit_table_parallel(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub
         # Centred two-pass variance, plus an EXACT constant short-circuit. The previous form was
         # ``var = ss / n - mean * mean`` from raw power sums, whose cancellation noise floor is ~eps * mean^2
         # -- far ABOVE the ``1e-18`` constant gate for any |mean| > 0.067, so the gate was reading noise. On two
-        # epoch-second columns added together (v ~ 3.4e9) the floor is ~2.6e3: any combo whose true variance was
-        # under that computed a random-signed value, landed negative about half the time, and was written out as
-        # the -1.0 sentinel -- a SILENT false-negative feature rejection, indistinguishable downstream from a
-        # legitimately constant combo. The converse also fired: a truly constant combo whose noise landed
-        # positive passed the gate and was quantile-binned as a degenerate single-bin column, which vmin/vmax
-        # now catches exactly. ``val`` is already materialised in the first pass, so the second costs one more
-        # sequential read of an array that is still in cache.
+        # epoch-second columns added together (v ~ 3.4e9) the floor is ~2.6e3: any combo whose true variance was under that computed a random-signed value, landed
+        # negative about half the time, and was written out as the -1.0 sentinel -- a SILENT false-negative feature rejection, indistinguishable downstream from a
+        # legitimately constant combo. The converse also fired: a truly constant combo whose noise landed positive passed the gate and was quantile-binned as a degenerate
+        # single-bin column, which vmin/vmax now catches exactly. ``val`` is already materialised in the first pass, so the second costs one more sequential read of an
+        # array that is still in cache.
         if vmax == vmin:
             out[j] = -1.0
             continue

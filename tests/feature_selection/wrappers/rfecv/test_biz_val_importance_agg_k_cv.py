@@ -2,9 +2,8 @@
 
 ``aggregate_tree`` scores a feature as ``mean / (1 + k_cv * cv)`` with ``cv = std / (|mean| + eps)``. The knob
 ``importance_agg_k_cv`` controls how hard fold-to-fold instability is penalised. The win it buys is param-isolated:
-at ``k_cv=0`` a noisy decoy with the SAME mean gain as a steady true feature is scored identically (ranking ties /
-mis-ranks); turning the knob up demotes the unstable decoy below the steady feature, and the separation grows
-monotonically with the knob value.
+at ``k_cv=0`` a noisy decoy with the SAME mean gain as a steady true feature is scored identically (ranking ties / mis-ranks); turning the knob up demotes the
+unstable decoy below the steady feature, and the separation grows monotonically with the knob value.
 """
 
 from __future__ import annotations

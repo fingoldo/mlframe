@@ -38,7 +38,8 @@ def _packed_factor_matrix(factors: Sequence[np.ndarray], n_rows: int) -> np.ndar
     """``(n_rows, E)`` C-contiguous double matrix whose column ``e`` is ``factors[e]``.
 
     The factors of consecutive pairs are the same memoised arrays (24 calls of a 100000 x 100 fit used 5 distinct sets of 106, each set called back to back), so the last matrix is reused when every factor is the identical object. Filling goes through
-    contiguous rows of the transpose and one copy: writing each factor as a column of the C-ordered matrix strides over every row (252 factors of 100000 rows: 264 ms against 144 ms)."""
+    contiguous rows of the transpose and one copy: writing each factor as a column of the C-ordered matrix strides over every row (252 factors of 100000 rows: 264 ms against 144 ms).
+    """
     global _PACKED_FACTORS
     with _PACKED_FACTORS_LOCK:
         cached = _PACKED_FACTORS
@@ -85,16 +86,10 @@ def _extval_host_buffer(param_a, _ev_param_bs, _ev_op_codes, _ev_bin_funcs, _ev_
                 f"external-validation kernel inputs disagree: param_a rows={length_of(param_a)} vs n_rows={n_rows}, "
                 f"{len(_ev_param_bs)} factors x {len(_ev_op_codes)} ops vs K={_ev_K}"
             )
-        # NJIT materialise: ALL (ext x op) candidate columns in one nogil
-        # kernel (bit-identical to the numpy bin_funcs; see
-        # ``_materialise_extval_njit``). Column order ext-outer/op-inner ==
-        # the numpy ``for ext: for bin_func`` order, so the discretise +
-        # MI + max reduction below is unchanged. ``param_a`` may be a
-        # float32 buffer slice; the kernel upcasts per-element to float64.
-        # bench-attempt-rejected (2026-06-07): "drop the _ev_pb_mat repack"
-        # (Q7). The external-factor columns are DISTINCT memoised arrays
-        # (_extval_raw_col per var) so they genuinely must be assembled into
-        # a 2-D matrix for the njit kernel; there is no view to substitute.
+        # NJIT materialise: ALL (ext x op) candidate columns in one nogil kernel (bit-identical to the numpy bin_funcs; see ``_materialise_extval_njit``). Column order
+        # ext-outer/op-inner == the numpy ``for ext: for bin_func`` order, so the discretise + MI + max reduction below is unchanged. ``param_a`` may be a float32 buffer
+        # slice; the kernel upcasts per-element to float64. bench-attempt-rejected (2026-06-07): "drop the _ev_pb_mat repack" (Q7). The external-factor columns are
+        # DISTINCT memoised arrays (_extval_raw_col per var) so they genuinely must be assembled into a 2-D matrix for the njit kernel; there is no view to substitute.
         _ev_pb_mat = _packed_factor_matrix(_ev_param_bs, n_rows)
         _materialise_extval_njit(
             np.ascontiguousarray(param_a),
@@ -104,8 +99,7 @@ def _extval_host_buffer(param_a, _ev_param_bs, _ev_op_codes, _ev_bin_funcs, _ev_
         )
         _ev_col = _ev_K
     else:
-        # NUMPY FALLBACK: a bin_func is not njit-coded (maximal-preset
-        # special) -> materialise per-candidate with the exact numpy ufuncs.
+        # NUMPY FALLBACK: a bin_func is not njit-coded (maximal-preset special) -> materialise per-candidate with the exact numpy ufuncs.
         _ev_col = 0
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             for _pb_vals in _ev_param_bs:
@@ -311,16 +305,14 @@ def _emit_pair_features_step2_read_here_once_part2(
     if final_transformed_vals is not None:
         param_a = final_transformed_vals[:, i]
     elif _this_chunk_deferred:
-        # DEFERRED-float GPU path: re-materialise the survivor column on the GPU
-        # (bit-identical to the buffer -> the external-validation MI is unchanged).
-        # Under the strict-resident path the column stays on the device (the ext-val candidates are built from it there); the host copy is only
-        # taken below if a host branch actually needs it.
+        # DEFERRED-float GPU path: re-materialise the survivor column on the GPU (bit-identical to the buffer -> the external-validation MI is unchanged). Under the
+        # strict-resident path the column stays on the device (the ext-val candidates are built from it there); the host copy is only taken below if a host branch
+        # actually needs it.
         _pa_dev = getattr(_resolve_col, "device", lambda *_: None)(i) if _ev_resident_enabled() else None
         param_a = None if _pa_dev is not None else _resolve_col(i)
     else:
-        # CRITICAL #2 recompute-fallback: rebuild the survivor column from its
-        # (a_key, b_key, bin_func_name) metadata. transformed_vars is small
-        # (deduped unary table); the bin_func call is cheap (one ufunc).
+        # CRITICAL #2 recompute-fallback: rebuild the survivor column from its (a_key, b_key, bin_func_name) metadata. transformed_vars is small (deduped unary table);
+        # the bin_func call is cheap (one ufunc).
         st._a_key, st._b_key, st._bin_name = _config_by_i[i]
         st._pa = operand_column(transformed_vars, vars_transformations[st._a_key])
         st._pb = operand_column(transformed_vars, vars_transformations[st._b_key])
@@ -331,55 +323,37 @@ def _emit_pair_features_step2_read_here_once_part2(
     config = (transformations_pair, bin_func_name, i)
     _else_cols: list = []  # per-candidate codes of this config on the non-batch path; gated with the pair's family
 
-    # ``sorted`` first: a bare ``set`` difference iterates in hash order, which is
-    # PYTHONHASHSEED-randomised for str keys, so the candidate order (and hence the
-    # sampled subset) would differ across processes / fits. Sort to a stable order,
-    # then sample with the instance-seeded ``_rng_extval`` so the chosen validation
+    # ``sorted`` first: a bare ``set`` difference iterates in hash order, which is PYTHONHASHSEED-randomised for str keys, so the candidate order (and hence the
+    # sampled subset) would differ across processes / fits. Sort to a stable order, then sample with the instance-seeded ``_rng_extval`` so the chosen validation
     # factors are fully reproducible from the MRMR seed.
     external_factors = _ext_factors_sorted  # hoisted above; deterministic, raw_vars_pair-invariant
     if fe_max_external_validation_factors and len(external_factors) > fe_max_external_validation_factors:
         external_factors = _rng_extval.choice(external_factors, fe_max_external_validation_factors, replace=False)
 
-    # BATCHED EXTERNAL VALIDATION: the per-(external_factor x
-    # valid_bin_func) ``discretize_array`` + ``mi_direct`` double loop was the
-    # single dominant serial FE hotspot at wide p (call-site profile on scene
-    # 2407x299: 228k discretize_array + 228k mi_direct here, ~80% of fit wall;
-    # CPU near-idle => GIL-bound per-candidate dispatch). ``best_valid_mi`` is a
-    # pure ``max`` over an order-INDEPENDENT per-candidate MI, and every
-    # candidate is scored against the SAME y with the SAME estimator the per-pair
-    # sweep already batches, so we materialise ALL candidate columns into one
-    # buffer, run ONE ``discretize_2d_quantile_batch`` + ONE
-    # ``_dispatch_batch_mi_with_noise_gate`` (CPU njit / GPU by size), then take
-    # the max. BIT-IDENTICAL to the loop on the default FE path
-    # (``parallelism='outer'``, ``n_workers=1``, ``base_seed=0``,
-    # ``npermutations=fe_npermutations<32`` so no GPU permutation route) - the
-    # batch kernel shuffles y once per permutation and scores all columns against
-    # it, exactly matching the per-candidate ``mi_direct`` noise-gate. Only the
-    # ``quantile`` method is batched (matches ``discretize_2d_quantile_batch``'s
-    # bit-identity domain); any other method falls back to the per-candidate
-    # loop below.
+    # BATCHED EXTERNAL VALIDATION: the per-(external_factor x valid_bin_func) ``discretize_array`` + ``mi_direct`` double loop was the single dominant serial FE
+    # hotspot at wide p (call-site profile on scene 2407x299: 228k discretize_array + 228k mi_direct here, ~80% of fit wall; CPU near-idle => GIL-bound per-candidate
+    # dispatch). ``best_valid_mi`` is a pure ``max`` over an order-INDEPENDENT per-candidate MI, and every candidate is scored against the SAME y with the SAME
+    # estimator the per-pair sweep already batches, so we materialise ALL candidate columns into one buffer, run ONE ``discretize_2d_quantile_batch`` + ONE
+    # ``_dispatch_batch_mi_with_noise_gate`` (CPU njit / GPU by size), then take the max. BIT-IDENTICAL to the loop on the default FE path (``parallelism='outer'``,
+    # ``n_workers=1``, ``base_seed=0``, ``npermutations=fe_npermutations<32`` so no GPU permutation route) - the batch kernel shuffles y once per permutation and
+    # scores all columns against it, exactly matching the per-candidate ``mi_direct`` noise-gate. Only the ``quantile`` method is batched (matches
+    # ``discretize_2d_quantile_batch``'s bit-identity domain); any other method falls back to the per-candidate loop below.
     _ev_param_bs = []
     for external_factor in external_factors:
-        # Memoised raw-values extract (LEVER 1): one extraction
-        # per distinct external factor for the whole call, reused
-        # across every config + raw pair. ``None`` => factor not in
-        # ``original_cols`` -> skip (identical to the prior guard).
+        # Memoised raw-values extract (LEVER 1): one extraction per distinct external factor for the whole call, reused across every config + raw pair. ``None`` => factor
+        # not in ``original_cols`` -> skip (identical to the prior guard).
         _pb_vals = _extval_raw_col(external_factor)
         if _pb_vals is None:
             continue
         _ev_param_bs.append(_pb_vals)
 
-    # Memory guard: the batch buffer is (n_rows x ext_factors*n_binary)
-    # float64. On the common wide-but-shallow bed (e.g. scene 2407x299:
-    # ~1680 cols -> 32 MB) this is trivial, but an unbounded ext-factor set
-    # on a multi-million-row frame could OOM. Reuse the SAME available-RAM
-    # budget the shared-buffer hoist uses; if the batch buffer would not fit,
-    # fall back to the (bit-identical) per-candidate loop below.
+    # Memory guard: the batch buffer is (n_rows x ext_factors*n_binary) float64. On the common wide-but-shallow bed (e.g. scene 2407x299:
+    # ~1680 cols -> 32 MB) this is trivial, but an unbounded ext-factor set on a multi-million-row frame could OOM. Reuse the SAME available-RAM budget the
+    # shared-buffer hoist uses; if the batch buffer would not fit, fall back to the (bit-identical) per-candidate loop below.
     _ev_n_bin = len(binary_transformations)
     _ev_buf_bytes = len(X) * max(1, len(_ev_param_bs)) * _ev_n_bin * 8
-    # LARGE-N FIX: this float64 ext-val buffer coexists with the
-    # chunk/disc/MI buffers and is allocated per concurrent worker, so use the
-    # SAME overhead+worker-aware envelope as the candidate buffer above.
+    # LARGE-N FIX: this float64 ext-val buffer coexists with the chunk/disc/MI buffers and is allocated per concurrent worker, so use the SAME overhead+worker-aware
+    # envelope as the candidate buffer above.
     _ev_can_batch, _, _ = _can_hoist_shared_buffer(_ev_buf_bytes, n_workers=_n_workers)
     # Chunk the external factors when the whole (n, factors x ops) float64 buffer does not fit the RAM budget: the per-candidate MI and
     # codes are column-independent, so scoring the candidates chunk by chunk is identical to one batch, and far cheaper than the
@@ -404,7 +378,8 @@ def _emit_pair_features_step2_read_here_once_part2(
 
 def _device_extval_chunk(n_rows: int, n_factors: int, n_ops: int, op_codes: Any, resident_enabled: Any) -> int:
     """External factors per batch on the resident device path: all of them when the card has the room (about 24 bytes a candidate cell: the double-precision candidates, their sorted copy and the codes), else the
-    largest power-of-two share that fits; 0 when the device path does not apply (no registry op codes, or the strict-resident path is off), which keeps the host-budget chunk."""
+    largest power-of-two share that fits; 0 when the device path does not apply (no registry op codes, or the strict-resident path is off), which keeps the host-budget chunk.
+    """
     if op_codes is None or n_factors <= 0:
         return 0
     try:
@@ -432,25 +407,17 @@ def _emit_pair_features_step2_read_here_once_part1(
     device materialisation returns ``(0, None, param_a, None)`` for the caller to redo the batch in host-sized pieces instead of building the host buffer."""
     _ev_bin_funcs = list(binary_transformations.values())
     _ev_K = len(_ev_param_bs) * len(_ev_bin_funcs)
-    # float64 buffer: the per-candidate path discretises the RAW
-    # ``valid_bin_func(...)`` output (numpy bin_funcs return float64) with
-    # NO nan_to_num - ``discretize_array``/``discretize_2d_quantile_batch``
-    # both bin via ``np.nanpercentile`` (NaN-ignoring edges) + per-column
-    # ``searchsorted`` (NaN -> rightmost bin), identically. Writing into a
-    # float64 buffer (not float32) preserves the bin_func's native precision
-    # so the percentile edges match the 1-D path to the bit.
+    # float64 buffer: the per-candidate path discretises the RAW ``valid_bin_func(...)`` output (numpy bin_funcs return float64) with NO nan_to_num -
+    # ``discretize_array``/``discretize_2d_quantile_batch`` both bin via ``np.nanpercentile`` (NaN-ignoring edges) + per-column ``searchsorted`` (NaN -> rightmost
+    # bin), identically. Writing into a float64 buffer (not float32) preserves the bin_func's native precision so the percentile edges match the 1-D path to the bit.
     _ev_code_dtype = _narrow_code_dtype(quantization_nbins, quantization_dtype)  # OPT-B narrow codes
     _ev_col = _ev_K
     _ev_disc = None
-    # DEVICE-BORN EXT-VAL CANDIDATES (Phase-1 residency). Build out[:, e*n_ops+o] =
-    # op(param_a, ext_e) RESIDENT in float64 + quantile-bin RESIDENT, so the (n, K) candidate
-    # matrix NEVER crosses H2D - only param_a + the external-factor columns upload (once, small),
-    # killing the ~46 MB gpu_discretize_codes_host bulk H2D at full n. Engaged only on the strict-
-    # resident path (no KTC crossover - residency contract, wall-loss accepted) AND when every op
-    # is registry-coded; any cupy fault returns None -> the exact host njit + upload path below.
-    # The device ops are the float64 numpy bin_func semantics op-for-op and NaN/inf are NOT
-    # scrubbed (routed to the rightmost bin by the same resident binner, as nanpercentile +
-    # searchsorted do on the host) -> codes selection-equivalent (see
+    # DEVICE-BORN EXT-VAL CANDIDATES (Phase-1 residency). Build out[:, e*n_ops+o] = op(param_a, ext_e) RESIDENT in float64 + quantile-bin RESIDENT, so the (n, K)
+    # candidate matrix NEVER crosses H2D - only param_a + the external-factor columns upload (once, small), killing the ~46 MB gpu_discretize_codes_host bulk H2D at
+    # full n. Engaged only on the strict-resident path (no KTC crossover - residency contract, wall-loss accepted) AND when every op is registry-coded; any cupy fault
+    # returns None -> the exact host njit + upload path below. The device ops are the float64 numpy bin_func semantics op-for-op and NaN/inf are NOT scrubbed (routed
+    # to the rightmost bin by the same resident binner, as nanpercentile + searchsorted do on the host) -> codes selection-equivalent (see
     # _gpu_resident_extval.gpu_materialise_extval_codes_host).
     if _ev_op_codes is not None:
         try:
@@ -485,19 +452,17 @@ def _emit_pair_features_step2_read_here_once_part1(
         if param_a is None:
             param_a = _resolve_col(i)
         _ev_buf, _ev_col = _extval_host_buffer(param_a, _ev_param_bs, _ev_op_codes, _ev_bin_funcs, _ev_K, len(X), _materialise_extval_njit)
-        # GPU BINNING: the ext-val survivor binning (full n) gets the same
-        # dedicated binning crossover - bit-identical to the CPU njit binning (maxdiff 0)
-        # and much faster at large n. Any GPU failure falls back to the CPU discretise below.
+        # GPU BINNING: the ext-val survivor binning (full n) gets the same dedicated binning crossover - bit-identical to the CPU njit binning (maxdiff 0) and much faster
+        # at large n. Any GPU failure falls back to the CPU discretise below.
         try:
             from mlframe.feature_selection.filters._feature_engineering_pairs._pairs_core import _fe_gpu_binning_enabled
 
             if _fe_gpu_binning_enabled(_ev_buf.shape[0], _ev_col):
                 from mlframe.feature_selection.filters._gpu_resident_fe import gpu_discretize_codes_host
 
-                # defer_host_fill: the codes flow straight into _dispatch_batch_mi_with_noise_gate,
-                # whose resident-CUDA gate consumes the DEVICE codes in place; the host buffer is
-                # filled lazily only on a host-reading branch. Skips the (n, K) codes D2H whenever
-                # the resident gate is the consumer. Bit-identical (host buffer == device.get()).
+                # defer_host_fill: the codes flow straight into _dispatch_batch_mi_with_noise_gate, whose resident-CUDA gate consumes the DEVICE codes in place; the host buffer
+                # is filled lazily only on a host-reading branch. Skips the (n, K) codes D2H whenever the resident gate is the consumer. Bit-identical (host buffer ==
+                # device.get()).
                 _ev_disc = gpu_discretize_codes_host(
                     _ev_buf[:, :_ev_col],
                     int(quantization_nbins),
@@ -512,14 +477,9 @@ def _emit_pair_features_step2_read_here_once_part1(
                 _ev_buf[:, :_ev_col],
                 n_bins=quantization_nbins,
                 dtype=_ev_code_dtype,
-                # OPT-A extension: the marginal-uplift gate's
-                # discretise ran the SERIAL searchsorted kernel on the main
-                # thread (post-OPT-D the top sampler hotspot, ~21% of fit) while
-                # the other cores sat idle. ``check_prospective_fe_pairs`` carries
-                # ``serial_main_thread`` down from _mrmr_fe_step's ``len(X)<50000``
-                # dispatch, so the same OPT-A predicate that already gates the
-                # main chunk's discretise (line ~907) safely selects the
-                # byte-identical column-prange twin here too (no joblib nest).
+                # OPT-A extension: the marginal-uplift gate's discretise ran the SERIAL searchsorted kernel on the main thread (post-OPT-D the top sampler hotspot, ~21% of fit)
+                # while the other cores sat idle. ``check_prospective_fe_pairs`` carries ``serial_main_thread`` down from _mrmr_fe_step's ``len(X)<50000`` dispatch, so the same
+                # OPT-A predicate that already gates the main chunk's discretise (line ~907) safely selects the byte-identical column-prange twin here too (no joblib nest).
                 parallel=_fe_use_parallel_kernels(_ev_col, serial_main_thread),
             )
     _family_dev = None

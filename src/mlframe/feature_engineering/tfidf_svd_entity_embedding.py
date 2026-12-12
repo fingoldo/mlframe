@@ -1,11 +1,10 @@
 """``tfidf_svd_entity_embedding``: TF-IDF + TruncatedSVD embedding of an entity's bag-of-categories.
 
 Source: 7th_elo-merchant-category-recommendation.md -- TF-IDF + TruncatedSVD on the per-entity "bag of
-categorical values" string (e.g. every ``merchant_category_id`` a card has ever transacted with, treated as
-a document). Distinct from the existing ``sequence2vec_categorical`` word2vec-style embedding (which is
-ORDER-aware, capturing local co-occurrence within a sequence) and from ``latent_interaction_svd`` (a global
-interaction-matrix SVD) -- TF-IDF+SVD is order-AGNOSTIC, capturing which categories an entity uses and how
-distinctively (down-weighting categories common across every entity), a genuinely different signal.
+categorical values" string (e.g. every ``merchant_category_id`` a card has ever transacted with, treated as a document). Distinct from the existing
+``sequence2vec_categorical`` word2vec-style embedding (which is ORDER-aware, capturing local co-occurrence within a sequence) and from
+``latent_interaction_svd`` (a global interaction-matrix SVD) -- TF-IDF+SVD is order-AGNOSTIC, capturing which categories an entity uses and how distinctively
+(down-weighting categories common across every entity), a genuinely different signal.
 """
 from __future__ import annotations
 
@@ -23,13 +22,11 @@ if TYPE_CHECKING:
 def _build_documents(df: pd.DataFrame, entity_col: str, token_col: str) -> Tuple[np.ndarray, np.ndarray]:
     """Group ``df`` into one whitespace-joined document per entity (first-seen order)."""
     entities = pd.unique(df[entity_col])
-    # Casting token_col to str INSIDE the per-group lambda (s.astype(str)) re-pays pandas' astype dispatch
-    # overhead once per group (10000 groups measured as ~80% of total cProfile time) -- casting the WHOLE
-    # column to str ONCE before grouping, then joining via the canned ``" ".join`` aggregation, does the
-    # same work in a single pass instead of len(entities) small ones.
+    # Casting token_col to str INSIDE the per-group lambda (s.astype(str)) re-pays pandas' astype dispatch overhead once per group (10000 groups measured as ~80% of
+    # total cProfile time) -- casting the WHOLE column to str ONCE before grouping, then joining via the canned ``" ".join`` aggregation, does the same work in a
+    # single pass instead of len(entities) small ones.
     token_str = df[token_col].astype(str)
-    # dropna=False keeps a NaN entity as its own group; the default dropped it, so reindex produced a NaN document
-    # that TfidfVectorizer rejects (audit 24-F18).
+    # dropna=False keeps a NaN entity as its own group; the default dropped it, so reindex produced a NaN document that TfidfVectorizer rejects (audit 24-F18).
     grouped = token_str.groupby(df[entity_col], sort=False, dropna=False).agg(" ".join)
     documents = grouped.reindex(entities).to_numpy()
     return entities, documents
@@ -39,12 +36,10 @@ def _build_documents(df: pd.DataFrame, entity_col: str, token_col: str) -> Tuple
 class FittedTfidfSvdEntityEmbedding:
     """Fitted TF-IDF vocabulary + SVD components, reusable to embed NEW entities without refitting.
 
-    Refitting per inference batch would let the vocabulary/basis drift from the training corpus (and
-    leaks future-batch statistics into the embedding); ``transform_new_entities`` instead applies the
-    already-fitted ``tfidf``/``svd`` transformers as-is, plus reports each new entity's out-of-vocabulary
-    (OOV) token fraction -- categories never seen during fit, which the fitted TF-IDF vocabulary silently
-    drops -- as a reliability diagnostic (high OOV fraction means the embedding rests on little/no real
-    signal for that entity, e.g. a cold-start entity whose categories are all novel).
+    Refitting per inference batch would let the vocabulary/basis drift from the training corpus (and leaks future-batch statistics into the embedding);
+    ``transform_new_entities`` instead applies the already-fitted ``tfidf``/``svd`` transformers as-is, plus reports each new entity's out-of-vocabulary (OOV) token
+    fraction -- categories never seen during fit, which the fitted TF-IDF vocabulary silently drops -- as a reliability diagnostic (high OOV fraction means the
+    embedding rests on little/no real signal for that entity, e.g. a cold-start entity whose categories are all novel).
     """
 
     tfidf: "TfidfVectorizer"
@@ -54,10 +49,9 @@ class FittedTfidfSvdEntityEmbedding:
     def transform_new_entities(self, df: pd.DataFrame, entity_col: str, token_col: str) -> pd.DataFrame:
         """Embed entities in ``df`` using the already-fitted vocabulary/SVD basis (no refitting).
 
-        Returns one row per unique entity (first-seen order): ``entity_col``, the
-        ``{column_prefix}_{0..k-1}`` embedding columns, and ``{column_prefix}_oov_fraction`` -- the
-        fraction of that entity's tokens absent from the fitted TF-IDF vocabulary (0 = every category was
-        seen during fit, 1 = every category is novel and the embedding is effectively meaningless).
+        Returns one row per unique entity (first-seen order): ``entity_col``, the ``{column_prefix}_{0..k-1}`` embedding columns, and ``{column_prefix}_oov_fraction``
+        -- the fraction of that entity's tokens absent from the fitted TF-IDF vocabulary (0 = every category was seen during fit, 1 = every category is novel and the
+        embedding is effectively meaningless).
         """
         entities, documents = _build_documents(df, entity_col, token_col)
 
@@ -109,20 +103,16 @@ def tfidf_svd_entity_embedding(
     column_prefix
         Output column-name prefix.
     return_fitted
-        When ``True``, also return a :class:`FittedTfidfSvdEntityEmbedding` capturing the fitted TF-IDF
-        vocabulary and SVD basis, so NEW entities (e.g. cold-start entities seen only at inference) can be
-        embedded later via ``transform_new_entities`` on the SAME basis, with an OOV-fraction reliability
-        diagnostic, instead of leaking/refitting on the new batch. Default ``False`` preserves the prior
-        return type and is bit-identical to the pre-extension behavior.
+        When ``True``, also return a :class:`FittedTfidfSvdEntityEmbedding` capturing the fitted TF-IDF vocabulary and SVD basis, so NEW entities (e.g. cold-start
+        entities seen only at inference) can be embedded later via ``transform_new_entities`` on the SAME basis, with an OOV-fraction reliability diagnostic, instead of
+        leaking/refitting on the new batch. Default ``False`` preserves the prior return type and is bit-identical to the pre-extension behavior.
 
     Leakage note
     ------------
-    This function is target-free (never touches ``y``), so it cannot leak TARGET information -- but it DOES
-    fit the TF-IDF vocabulary/IDF weights and the SVD basis on whatever ``df`` is passed in. Calling it on a
-    combined train+val/test frame lets val/test entities' categories influence the fitted vocabulary and
-    basis, which then embeds the "training" rows too. For CV/train-test discipline, prefer
-    ``return_fitted=True`` and call :meth:`FittedTfidfSvdEntityEmbedding.transform_new_entities` per split
-    instead of calling this convenience form on the combined frame.
+    This function is target-free (never touches ``y``), so it cannot leak TARGET information -- but it DOES fit the TF-IDF vocabulary/IDF weights and the SVD basis
+    on whatever ``df`` is passed in. Calling it on a combined train+val/test frame lets val/test entities' categories influence the fitted vocabulary and basis,
+    which then embeds the "training" rows too. For CV/train-test discipline, prefer ``return_fitted=True`` and call
+    :meth:`FittedTfidfSvdEntityEmbedding.transform_new_entities` per split instead of calling this convenience form on the combined frame.
 
     Returns
     -------

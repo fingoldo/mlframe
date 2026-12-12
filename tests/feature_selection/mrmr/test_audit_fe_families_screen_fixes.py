@@ -1,8 +1,7 @@
 """Regression tests for the FE-families / orth / screen / stability findings of the mrmr audit fix wave.
 
-Pins the shared continuous-y encoding guard (never int-truncate a continuous target), the tie-corrected
-Chatterjee Xi (unbiased on discrete/classification y), the group-blocked-MI "cannot decide" sentinel (no
-group clears min_rows -> nan, not a spurious 0.0 leak), the SIS integer-nominal target handling, and the
+Pins the shared continuous-y encoding guard (never int-truncate a continuous target), the tie-corrected Chatterjee Xi (unbiased on discrete/classification y),
+the group-blocked-MI "cannot decide" sentinel (no group clears min_rows -> nan, not a spurious 0.0 leak), the SIS integer-nominal target handling, and the
 tree-rescue filter-then-truncate ordering.
 """
 

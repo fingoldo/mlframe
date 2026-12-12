@@ -1,10 +1,9 @@
 """Weighted-count MDLP cut search for the default (significance-validated) path.
 
-Each distinct ``x`` value is one cell holding a per-class count row ``C[g, :]``: the weight of the ``(x, y)`` pairs at that value.
-Every ``(x, y)`` pair carries its multiplicity as a weight, so tied values contribute their true class proportions. The search over
-the cell boundaries and the MDL significance test use the weighted counts. The weighted scan equals a scan over the expanded
-(repeated-row) data sorted by ``(x, y)``: a candidate lies between two cells, its left and right sizes are the weighted totals,
-and it is a class boundary iff the largest label of the left cell differs from the smallest label of the right cell.
+Each distinct ``x`` value is one cell holding a per-class count row ``C[g, :]``: the weight of the ``(x, y)`` pairs at that value. Every ``(x, y)`` pair carries
+its multiplicity as a weight, so tied values contribute their true class proportions. The search over the cell boundaries and the MDL significance test use the
+weighted counts. The weighted scan equals a scan over the expanded (repeated-row) data sorted by ``(x, y)``: a candidate lies between two cells, its left and
+right sizes are the weighted totals, and it is a class boundary iff the largest label of the left cell differs from the smallest label of the right cell.
 
 The permutation null shuffles the expanded label vector while keeping each row's ``x`` cell fixed, so the null is the expanded-data
 null by construction and the observed statistic and the null see the same data.
@@ -155,9 +154,8 @@ def _unit_permutation_null_numpy(
 ) -> np.ndarray:
     """Numpy twin of ``_unit_permutation_null_njit``: identical RNG draws and swaps, with the count build and split scan vectorised.
 
-    The Fisher-Yates draws of one stratum come from a single ``randint`` call with per-position upper bounds, which consumes the same
-    stream as the scalar calls of the njit kernel. ``tests/training/feature_selection/test_mdlp_weighted_numpy_twin_equivalence.py``
-    checks the two agree on the null.
+    The Fisher-Yates draws of one stratum come from a single ``randint`` call with per-position upper bounds, which consumes the same stream as the scalar calls of
+    the njit kernel. ``tests/training/feature_selection/test_mdlp_weighted_numpy_twin_equivalence.py`` checks the two agree on the null.
     """
     n_atoms = atom_label.shape[0]
     strata = [(int(stratum_start[s]), int(stratum_start[s + 1])) for s in range(stratum_start.shape[0] - 1)]

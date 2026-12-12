@@ -1,9 +1,8 @@
 """A heatmap that grows its figure must label the rows the extra height bought.
 
-The tick budget was the constant 8, so the drift heatmap -- which deliberately sizes its figure from the
-feature count, 40 rows over ~14 inches -- named eight of them and left the reader unable to tell which
-feature a row belonged to. The budget now comes from the axis's real extent, and the labels are truncated
-the way both bar branches have always truncated theirs.
+The tick budget was the constant 8, so the drift heatmap -- which deliberately sizes its figure from the feature count, 40 rows over ~14 inches -- named eight
+of them and left the reader unable to tell which feature a row belonged to. The budget now comes from the axis's real extent, and the labels are truncated the
+way both bar branches have always truncated theirs.
 """
 
 from __future__ import annotations
@@ -84,9 +83,8 @@ def test_a_pathological_row_name_is_truncated_not_run_off_the_edge(backend):
         plt.close(fig)
 
     assert drawn, "no row labels were drawn"
-    # ``truncate_bar_label`` keeps ``maxlen - 1`` characters and appends an ellipsis, so a truncated label is
-    # two chars over the nominal cap. That allowance is the existing documented contract (see
-    # test_renderer_audit_regressions.py), not something this test gets to redefine.
+    # ``truncate_bar_label`` keeps ``maxlen - 1`` characters and appends an ellipsis, so a truncated label is two chars over the nominal cap. That allowance is the
+    # existing documented contract (see test_renderer_audit_regressions.py), not something this test gets to redefine.
     longest = max(len(d) for d in drawn)
     assert longest <= _BAR_LABEL_MAXLEN + 2, f"a {longest}-char row label was drawn untruncated"
     assert any(d.endswith("...") for d in drawn), "nothing was actually truncated, so the cap is not being applied"

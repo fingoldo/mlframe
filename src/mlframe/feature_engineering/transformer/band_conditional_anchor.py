@@ -1,7 +1,6 @@
 """Band-conditional anchor attention: M sub-anchors per y-quintile band.
 
-Iter 59 mechanism. Hybrid of iter 53 (global K-means anchors, CB PR_AUC record-holder +8.41%) +
-iter 57/58 (target-aware band centroids).
+Iter 59 mechanism. Hybrid of iter 53 (global K-means anchors, CB PR_AUC record-holder +8.41%) + iter 57/58 (target-aware band centroids).
 
 Mechanism (regression):
 1. Split y into 5 quintile bands (or 2 bands binary pos/neg).
@@ -102,10 +101,8 @@ def _fit_band_anchors(
         y_band = y_t[mask]
         if X_band.shape[0] < 1:
             band_empty[b] = True
-            # Still label these anchor slots with their TRUE parent band (not the np.zeros default of
-            # 0), so band_masses/argmax_band aren't mislabeled into band 0 -- the anchors themselves
-            # are masked out of the softmax below, so their zero band_y_mean/band_y_std never leak
-            # into flat_y_mean/flat_y_std either.
+            # Still label these anchor slots with their TRUE parent band (not the np.zeros default of 0), so band_masses/argmax_band aren't mislabeled into band 0 -- the
+            # anchors themselves are masked out of the softmax below, so their zero band_y_mean/band_y_std never leak into flat_y_mean/flat_y_std either.
             for a_local in range(anchors_per_band):
                 anchor_parent_band[b * anchors_per_band + a_local] = b
             continue

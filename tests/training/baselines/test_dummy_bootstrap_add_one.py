@@ -1,9 +1,8 @@
 """Regression: paired-bootstrap win fraction uses Davison-Hinkley add-one smoothing.
 
-``p_strongest_beats`` was a naive ``mean(delta < 0)`` that returns exactly 1.0 when the
-strongest predictor wins every resample -- an impossible certainty (the observed split is
-itself one draw under the resampling distribution). The add-one form ``(#wins + 1)/(n + 1)``
-keeps a clean sweep strictly below 1.0. This test pins that it can never report 1.0 / 0.0.
+``p_strongest_beats`` was a naive ``mean(delta < 0)`` that returns exactly 1.0 when the strongest predictor wins every resample -- an impossible certainty (the
+observed split is itself one draw under the resampling distribution). The add-one form ``(#wins + 1)/(n + 1)`` keeps a clean sweep strictly below 1.0. This test
+pins that it can never report 1.0 / 0.0.
 """
 
 from __future__ import annotations

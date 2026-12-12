@@ -1,20 +1,13 @@
-"""Lock-in tests: assert the demonstrated business value of each R10b
-composite-target improvement.
+"""Lock-in tests: assert the demonstrated business value of each R10b composite-target improvement.
 
-Each test runs the same focused fixture as the
-``composite_business_value_demo`` script and asserts the measured
-gain (improvement vs. the OFF / baseline path). When a future code
-change silently breaks one of these gains, the corresponding test
-fails -- catching regressions before they ship.
+Each test runs the same focused fixture as the ``composite_business_value_demo`` script and asserts the measured gain (improvement vs. the OFF / baseline path).
+When a future code change silently breaks one of these gains, the corresponding test fails -- catching regressions before they ship.
 
-Bounds are SOMEWHAT loose to absorb numerical jitter from LightGBM /
-sklearn random seeds, but tight enough to fail on a real regression
-(e.g. >50% loss of the demonstrated effect).
+Bounds are SOMEWHAT loose to absorb numerical jitter from LightGBM / sklearn random seeds, but tight enough to fail on a real regression (e.g. >50% loss of the
+demonstrated effect).
 
-Each test name maps 1:1 to the demo entry it locks. The threshold
-in each assertion is the demo measurement minus a 30% absorption
-margin; if a future change degrades the effect by more than 30%,
-the test fails.
+Each test name maps 1:1 to the demo entry it locks. The threshold in each assertion is the demo measurement minus a 30% absorption margin; if a future change
+degrades the effect by more than 30%, the test fails.
 """
 
 from __future__ import annotations
@@ -35,8 +28,7 @@ from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
 
 def _disc_with_kwargs(**kwargs):
-    """Same defaults as in the demo script -- isolate one feature
-    per test."""
+    """Same defaults as in the demo script -- isolate one feature per test."""
     base = dict(
         enabled=True,
         screening="hybrid",
@@ -69,9 +61,8 @@ def _disc_with_kwargs(**kwargs):
 
 
 class TestLockRegimeGate:
-    """Per-bin gate must reject a wrong-transform that the global
-    gate accepts. On the specific fixture: logratio with heavy-tail
-    contaminated top quintile -> per-bin gate fires."""
+    """Per-bin gate must reject a wrong-transform that the global gate accepts. On the specific fixture: logratio with heavy-tail contaminated top quintile -> per-bin
+    gate fires."""
 
     def test_per_bin_gate_rejects_wrong_logratio(self) -> None:
         """Per bin gate rejects wrong logratio."""
@@ -127,8 +118,7 @@ class TestLockRegimeGate:
 
 
 class TestLockPermutationNull:
-    """On pure-noise data, the null filter must reduce false-positive
-    rate by at least 50%."""
+    """On pure-noise data, the null filter must reduce false-positive rate by at least 50%."""
 
     def test_null_filter_reduces_pure_noise_false_positives(self) -> None:
         """Null filter reduces pure noise false positives."""
@@ -177,11 +167,9 @@ class TestLockPermutationNull:
                 false_off += 1
             if d_on.specs_:
                 false_on += 1
-        # Demo: 10/10 OFF, 1-2/10 ON. Lock: ON must catch >= 50% of
-        # OFF's false-positives.
-        # The fixture is seeded, so the OFF rate is fixed; a skip here would have turned the lock off for good the day a
-        # discovery change lowered it. Pin the precondition instead: if OFF stops producing false positives, the fixture
-        # no longer measures the filter and must be rebuilt.
+        # Demo: 10/10 OFF, 1-2/10 ON. Lock: ON must catch >= 50% of OFF's false-positives. The fixture is seeded, so the OFF rate is fixed; a skip here would have turned
+        # the lock off for good the day a discovery change lowered it. Pin the precondition instead: if OFF stops producing false positives, the fixture no longer
+        # measures the filter and must be rebuilt.
         assert false_off >= 5, f"OFF false-positive rate {false_off}/{n_reps} is too low to measure the null filter; the fixture needs a noisier DGP"
         reduction = (false_off - false_on) / false_off
         assert reduction >= 0.5, (
@@ -197,9 +185,7 @@ class TestLockPermutationNull:
 
 
 class TestLockWrapperAware:
-    """The y-clip in CompositeTargetEstimator.predict must bound the
-    catastrophic outlier-base RMSE. Without clipping, RMSE is 50x+
-    raw on the heavy-tail fixture."""
+    """The y-clip in CompositeTargetEstimator.predict must bound the catastrophic outlier-base RMSE. Without clipping, RMSE is 50x+ raw on the heavy-tail fixture."""
 
     def test_wrapper_yclip_bounds_outlier_predictions(self) -> None:
         """Wrapper yclip bounds outlier predictions."""
@@ -247,11 +233,8 @@ class TestLockWrapperAware:
 
 
 class TestLockEnsembleNNLS:
-    """NNLS stack must beat best-single component on a 2-base fixture
-    with decorrelated errors. This locks in the existence of an
-    ensemble path that DOES win (the R10b default 'oof_weighted'
-    can lose due to train-RMSE overfit; NNLS is the optimal
-    convex combination)."""
+    """NNLS stack must beat best-single component on a 2-base fixture with decorrelated errors. This locks in the existence of an ensemble path that DOES win (the R10b
+    default 'oof_weighted' can lose due to train-RMSE overfit; NNLS is the optimal convex combination)."""
 
     def test_nnls_stack_beats_best_single(self) -> None:
         """An NNLS stack weighted on out-of-fold predictions beats the best single component on held-out rows, through ``predict``.
@@ -309,9 +292,7 @@ class TestLockEnsembleNNLS:
 
 
 class TestLockTimeIndexDemoter:
-    """Time-index demoter must push monotone-with-row features to
-    bottom of base ranking; on the fixture, base_time is replaced
-    by x1 as picked base."""
+    """Time-index demoter must push monotone-with-row features to bottom of base ranking; on the fixture, base_time is replaced by x1 as picked base."""
 
     def test_time_index_detector_demotes_monotone_base(self) -> None:
         """Time index detector demotes monotone base."""
@@ -365,8 +346,7 @@ class TestLockTimeIndexDemoter:
 
 
 class TestLockMedianSeeds:
-    """Multi-seed median estimator must reduce the std of the tiny
-    CV-RMSE estimate by at least 30% on small-noisy fixtures."""
+    """Multi-seed median estimator must reduce the std of the tiny CV-RMSE estimate by at least 30% on small-noisy fixtures."""
 
     def test_median_of_seeds_reduces_variance(self) -> None:
         """Median of seeds reduces variance."""
@@ -434,9 +414,8 @@ class TestLockMedianSeeds:
 
 
 class TestLockMeanMI:
-    """Mean aggregation must be ~invariant to feature count duplication;
-    sum aggregation must scale with feature count (demonstrating the
-    bias the mean fix removes)."""
+    """Mean aggregation must be ~invariant to feature count duplication; sum aggregation must scale with feature count (demonstrating the bias the mean fix
+    removes)."""
 
     def test_mean_mi_invariant_to_duplicates(self) -> None:
         """Mean mi invariant to duplicates."""
@@ -486,8 +465,7 @@ class TestLockMeanMI:
         assert sum_x1 > 1e-6, "fixture broken: the 5-column MI sum must be positive"
         sum_ratio = sum_x10 / sum_x1
         assert sum_ratio > 5.0, f"regression: sum aggregation should scale ~10x with duplicates; got {sum_ratio:.2f}x"
-        # mean: invariant within 5% (small numerical jitter from
-        # duplicate columns producing near-identical bin patterns).
+        # mean: invariant within 5% (small numerical jitter from duplicate columns producing near-identical bin patterns).
         assert mean_x1 > 1e-6, "fixture broken: the 5-column MI mean must be positive"
         mean_ratio = mean_x10 / mean_x1
         assert 0.9 < mean_ratio < 1.1, f"regression: mean aggregation should be invariant to duplicates; got {mean_ratio:.2f}x"
@@ -499,9 +477,7 @@ class TestLockMeanMI:
 
 
 class TestLockWilcoxonGate:
-    """Wilcoxon gate must reduce false-positive rate by >= 30% on
-    borderline true-negatives where the threshold gate accepts
-    everything (loose tolerance)."""
+    """Wilcoxon gate must reduce false-positive rate by >= 30% on borderline true-negatives where the threshold gate accepts everything (loose tolerance)."""
 
     def test_wilcoxon_catches_borderline_noise(self) -> None:
         """Wilcoxon catches borderline noise."""
@@ -509,9 +485,8 @@ class TestLockWilcoxonGate:
 
         threshold_accepts = 0
         wilcoxon_accepts = 0
-        # Fewer reps under --fast: each rep fits 2 discoveries x 5 seed-repeats; 10 reps starve a worker into a timeout
-        # under full-suite ``-n`` contention. 5 reps keep the ``threshold_accepts >= 5`` gate reachable and the 30%-reduction
-        # statistic valid (demo separation is large: threshold accepts all, Wilcoxon accepts ~half).
+        # Fewer reps under --fast: each rep fits 2 discoveries x 5 seed-repeats; 10 reps starve a worker into a timeout under full-suite ``-n`` contention. 5 reps keep
+        # the ``threshold_accepts >= 5`` gate reachable and the 30%-reduction statistic valid (demo separation is large: threshold accepts all, Wilcoxon accepts ~half).
         n_reps = 5 if is_fast_mode() else 10
         for rep in range(n_reps):
             rng = np.random.default_rng(rep * 1000)
@@ -556,14 +531,11 @@ class TestLockWilcoxonGate:
                 threshold_accepts += 1
             if d_w.specs_:
                 wilcoxon_accepts += 1
-        # Demo: threshold 15/15, Wilcoxon 7/15 (53% reduction).
-        # Lock at >= 30% reduction -- but only at the full n_reps=10 tier: at n_reps=5 (fast mode) each
-        # rep is 20 percentage points of granularity, so a single accept/reject flip (the expected ~half
-        # split landing at 3/5 instead of 2/5 wilcoxon accepts) swings the measured reduction from 40% to
-        # 20%, straddling the 30% floor on pure combinatorics rather than a regression signal. Fast mode
-        # keeps the coarser "catches at least one" check -- still fails a genuine "Wilcoxon gate is a
-        # no-op" regression (wilcoxon_accepts == threshold_accepts) while tolerating the single-flip noise
-        # the 5-rep sample size can't resolve at 30%-precision.
+        # Demo: threshold 15/15, Wilcoxon 7/15 (53% reduction). Lock at >= 30% reduction -- but only at the full n_reps=10 tier: at n_reps=5 (fast mode) each rep is 20
+        # percentage points of granularity, so a single accept/reject flip (the expected ~half split landing at 3/5 instead of 2/5 wilcoxon accepts) swings the measured
+        # reduction from 40% to 20%, straddling the 30% floor on pure combinatorics rather than a regression signal. Fast mode keeps the coarser "catches at least one"
+        # check -- still fails a genuine "Wilcoxon gate is a no-op" regression (wilcoxon_accepts == threshold_accepts) while tolerating the single-flip noise the 5-rep
+        # sample size can't resolve at 30%-precision.
         assert threshold_accepts >= 5, f"fixture broken: the threshold gate must accept the borderline noise (accepted {threshold_accepts}/{n_reps})"
         reduction = (threshold_accepts - wilcoxon_accepts) / threshold_accepts
         assert wilcoxon_accepts < threshold_accepts, (
@@ -585,8 +557,7 @@ class TestLockWilcoxonGate:
 
 
 class TestLockAlphaDrift:
-    """Alpha-drift detection must flag a strong synthetic drift
-    (alpha jump 0.5 -> 1.5) with z >= 5."""
+    """Alpha-drift detection must flag a strong synthetic drift (alpha jump 0.5 -> 1.5) with z >= 5."""
 
     def test_alpha_drift_detects_strong_jump(self) -> None:
         """Alpha drift detects strong jump."""
@@ -621,8 +592,7 @@ class TestLockAlphaDrift:
 
 
 class TestLockMINullDistinguishesNoiseFromSignal:
-    """Permutation-null gain (point - null_mean) must be near zero
-    for noise and clearly positive for signal."""
+    """Permutation-null gain (point - null_mean) must be near zero for noise and clearly positive for signal."""
 
     def test_null_centred_gain_separates_noise_from_signal(self) -> None:
         """Null centred gain separates noise from signal."""

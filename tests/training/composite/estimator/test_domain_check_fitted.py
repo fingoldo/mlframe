@@ -1,36 +1,24 @@
-"""Regression + biz_value tests for the fitted-params-aware domain hook
-(audit 2026-06-10, item T15).
+"""Regression + biz_value tests for the fitted-params-aware domain hook (audit 2026-06-10, item T15).
 
-Pre-fix, the ``Transform`` contract exposed only ``domain_check(y, base)``,
-evaluated BEFORE ``fit``. Transforms whose true per-row domain depends on a
-learned parameter could therefore never enforce it:
+Pre-fix, the ``Transform`` contract exposed only ``domain_check(y, base)``, evaluated BEFORE ``fit``. Transforms whose true per-row domain depends on a learned
+parameter could therefore never enforce it:
 
-- ``log_y`` (T = log(y + offset)): a row with ``y + offset <= 0`` produces
-  NaN under ``log`` -- but ``offset`` is unknown until ``fit`` runs, so the
-  pre-fit ``domain_check`` (just ``isfinite(y)``) lets it through. When the
-  fitted params come from a sample that does not cover the forwarded rows
-  (screening params fit on a subsample, then the rerank forwards the FULL
-  train), the NaN T silently poisoned the whole spec's CV score
-  (``_tiny_cv_rmse_y_scale``'s non-finite guard returns NaN -> spec dropped).
-- ``centered_ratio`` (T = y / (base + c)): a predict-time row whose
-  ``base + c`` lands in the near-zero ``[-eps, eps]`` band has its denominator
-  silently clamped to the eps-floor -- the inverse no longer recovers y -- yet
-  the params-free ``domain_check(None, base)`` passed it as valid, so it was
-  NOT routed to the ``y_train_median`` fallback.
+- ``log_y`` (T = log(y + offset)): a row with ``y + offset <= 0`` produces NaN under ``log`` -- but ``offset`` is unknown until ``fit`` runs, so the pre-fit
+  ``domain_check`` (just ``isfinite(y)``) lets it through. When the fitted params come from a sample that does not cover the forwarded rows (screening params fit
+  on a subsample, then the rerank forwards the FULL train), the NaN T silently poisoned the whole spec's CV score (``_tiny_cv_rmse_y_scale``'s non-finite guard
+  returns NaN -> spec dropped).
+- ``centered_ratio`` (T = y / (base + c)): a predict-time row whose ``base + c`` lands in the near-zero ``[-eps, eps]`` band has its denominator silently
+  clamped to the eps-floor -- the inverse no longer recovers y -- yet the params-free ``domain_check(None, base)`` passed it as valid, so it was NOT routed to the
+  ``y_train_median`` fallback.
 
-The fix adds an OPTIONAL ``domain_check_fitted(y, base, params)`` hook to the
-``Transform`` contract, wires it for ``log_y`` / ``centered_ratio``, and
-applies it after ``fit`` in screening (``_eval.py``), the rerank
-(``_screening_tiny.py``), the wrapper ``fit`` (``_estimator.py``), and the
-predict-side base-domain gate (``_predict.py``).
+The fix adds an OPTIONAL ``domain_check_fitted(y, base, params)`` hook to the ``Transform`` contract, wires it for ``log_y`` / ``centered_ratio``, and applies
+it after ``fit`` in screening (``_eval.py``), the rerank (``_screening_tiny.py``), the wrapper ``fit`` (``_estimator.py``), and the predict-side base-domain
+gate (``_predict.py``).
 
 Each test below FAILS on the pre-fix logic:
-- ``test_*_hook_present`` / ``test_*_catches_*`` fail because the hook /
-  attribute did not exist (and the registry entries lacked it).
-- ``test_rerank_*`` fails because pre-fix the NaN T poisoned the whole spec
-  (RMSE returned NaN).
-- ``test_biz_*`` fails because the eps-band predict row got a distorted value
-  rather than the fallback.
+- ``test_*_hook_present`` / ``test_*_catches_*`` fail because the hook / attribute did not exist (and the registry entries lacked it).
+- ``test_rerank_*`` fails because pre-fix the NaN T poisoned the whole spec (RMSE returned NaN).
+- ``test_biz_*`` fails because the eps-band predict row got a distorted value rather than the fallback.
 """
 
 from __future__ import annotations
@@ -54,8 +42,7 @@ PARAMS_FREE_SAMPLE = ["diff", "ratio", "linear_residual", "cbrt_y", "additive_re
 
 @pytest.mark.parametrize("name", PARAMS_DEPENDENT)
 def test_params_dependent_transform_has_fitted_domain_hook(name):
-    """log_y / centered_ratio expose a non-None ``domain_check_fitted`` so the
-    fitted-params domain can be enforced (pre-fix: attribute absent / None)."""
+    """log_y / centered_ratio expose a non-None ``domain_check_fitted`` so the fitted-params domain can be enforced (pre-fix: attribute absent / None)."""
     t = TRANSFORMS_REGISTRY[name]
     hook = getattr(t, "domain_check_fitted", None)
     assert callable(hook), f"{name!r} validity depends on a fitted param and MUST declare domain_check_fitted so callers can enforce its true domain"
@@ -69,9 +56,8 @@ def test_params_dependent_transform_has_fitted_domain_hook(name):
 
 @pytest.mark.parametrize("name", PARAMS_FREE_SAMPLE)
 def test_params_free_transforms_leave_hook_unset(name):
-    """Transforms whose params-free domain is exact must NOT set the hook --
-    otherwise callers pay an extra fit / mask pass for nothing and the path
-    is no longer bit-identical for them."""
+    """Transforms whose params-free domain is exact must NOT set the hook -- otherwise callers pay an extra fit / mask pass for nothing and the path is no longer
+    bit-identical for them."""
     t = TRANSFORMS_REGISTRY[name]
     assert (
         getattr(t, "domain_check_fitted", "MISSING") is None
@@ -84,8 +70,7 @@ def test_params_free_transforms_leave_hook_unset(name):
 
 
 def test_log_y_fitted_domain_catches_below_offset_rows():
-    """log_y forward NaNs at ``y + offset <= 0``; the params-free domain
-    (isfinite only) misses those rows -- the fitted hook must flag them."""
+    """log_y forward NaNs at ``y + offset <= 0``; the params-free domain (isfinite only) misses those rows -- the fitted hook must flag them."""
     t = TRANSFORMS_REGISTRY["log_y"]
     y_train = np.array([2.0, 5.0, 10.0, 100.0])
     params = t.fit(y_train, None)
@@ -107,10 +92,8 @@ def test_log_y_fitted_domain_catches_below_offset_rows():
 
 
 def test_centered_ratio_fitted_domain_catches_eps_band_rows_predict():
-    """centered_ratio's denominator (base + c) is clamped to the eps-floor in
-    the near-zero band, so T no longer reflects the ratio. The params-free
-    predict-side check (y=None, isfinite(base)) misses the band; the fitted
-    hook must flag it (it knows c + eps)."""
+    """centered_ratio's denominator (base + c) is clamped to the eps-floor in the near-zero band, so T no longer reflects the ratio. The params-free predict-side check
+    (y=None, isfinite(base)) misses the band; the fitted hook must flag it (it knows c + eps)."""
     t = TRANSFORMS_REGISTRY["centered_ratio"]
     base_train = np.array([1.0, 2.0, 5.0, 10.0])
     y_train = np.array([1.0, 2.0, 3.0, 4.0])
@@ -126,17 +109,14 @@ def test_centered_ratio_fitted_domain_catches_eps_band_rows_predict():
 
 
 # --------------------------------------------------------------------------
-# 3. Integration: the rerank no longer NaN-poisons a spec whose fitted params
-#    were learned on a subsample that does not cover the full forward sample.
+# 3. Integration: the rerank no longer NaN-poisons a spec whose fitted params were learned on a subsample that does not cover the full forward sample.
 # --------------------------------------------------------------------------
 
 
 def test_rerank_finite_when_params_from_subsample_not_covering_train():
-    """``_tiny_cv_rmse_y_scale`` receives the FULL train y but params fit on a
-    screening subsample. For log_y the subsample-fit offset can be too small
-    to keep the full-train tail in domain -> forward NaNs those rows. Pre-fix
-    the non-finite guard nuked the WHOLE spec's score (NaN); post-fix the
-    fitted-domain refinement drops only the out-of-domain rows -> finite RMSE."""
+    """``_tiny_cv_rmse_y_scale`` receives the FULL train y but params fit on a screening subsample. For log_y the subsample-fit offset can be too small to keep the
+    full-train tail in domain -> forward NaNs those rows. Pre-fix the non-finite guard nuked the WHOLE spec's score (NaN); post-fix the fitted-domain refinement
+    drops only the out-of-domain rows -> finite RMSE."""
     rng = np.random.default_rng(0)
     t = TRANSFORMS_REGISTRY["log_y"]
     n = 400
@@ -148,8 +128,7 @@ def test_rerank_finite_when_params_from_subsample_not_covering_train():
     params = t.fit(y_full[y_full > 0.0], None)
     offset = float(params["offset"])
 
-    # Pre-fix reproduction: forward over the params-free-valid rows (all finite)
-    # NaNs the tail rows -> the whole-spec non-finite guard would return NaN.
+    # Pre-fix reproduction: forward over the params-free-valid rows (all finite) NaNs the tail rows -> the whole-spec non-finite guard would return NaN.
     valid_free = np.asarray(t.domain_check(y_full, None), dtype=bool)
     t_free = t.forward(y_full[valid_free], None, params)
     assert np.any(~np.isfinite(t_free)), "fixture stale: subsample offset already covers full train; no NaN T to poison the spec"
@@ -174,18 +153,14 @@ def test_rerank_finite_when_params_from_subsample_not_covering_train():
 
 
 # --------------------------------------------------------------------------
-# 4. biz_value: predict-side centered_ratio routes the eps-band row to the
-#    fallback instead of emitting a distorted clamped-divisor value.
+# 4. biz_value: predict-side centered_ratio routes the eps-band row to the fallback instead of emitting a distorted clamped-divisor value.
 # --------------------------------------------------------------------------
 
 
 def test_biz_centered_ratio_predict_eps_band_routes_to_fallback():
-    """A predict row whose ``base + c`` lands in the eps-floor band must fall
-    back to ``y_train_median`` (the inverse cannot recover y once the divisor
-    is clamped). Pre-fix the params-free domain passed the row and it got a
-    distorted value; post-fix the fitted-domain gate routes it to the
-    fallback. biz_value: the band row's prediction must equal the train
-    median (the honest fallback), NOT a wild clamped-divisor extrapolation."""
+    """A predict row whose ``base + c`` lands in the eps-floor band must fall back to ``y_train_median`` (the inverse cannot recover y once the divisor is clamped).
+    Pre-fix the params-free domain passed the row and it got a distorted value; post-fix the fitted-domain gate routes it to the fallback. biz_value: the band row's
+    prediction must equal the train median (the honest fallback), NOT a wild clamped-divisor extrapolation."""
     rng = np.random.default_rng(2)
     n = 300
     base = rng.normal(5.0, 1.0, n)
@@ -204,24 +179,20 @@ def test_biz_centered_ratio_predict_eps_band_routes_to_fallback():
     Xp = pd.DataFrame({"b": np.array([5.0, -c, 6.0]), "f0": np.zeros(3)})
     yp = np.asarray(est.predict(Xp), dtype=np.float64)
     assert np.all(np.isfinite(yp)), "fallback must keep all predictions finite"
-    # The in-domain rows track the linear fit (~2*base); the band row is the
-    # fallback (train median), well separated from a true ratio prediction.
+    # The in-domain rows track the linear fit (~2*base); the band row is the fallback (train median), well separated from a true ratio prediction.
     assert yp[1] == pytest.approx(
         y_train_median, rel=1e-6
     ), f"eps-band predict row should equal y_train_median fallback ({y_train_median:.4f}); got {yp[1]:.4f} (distorted clamped divisor)"
-    # Sanity: the in-domain rows are model-driven (vary with base), NOT all
-    # collapsed to the fallback. With different base values their predictions
-    # must differ from each other and at least one must be away from the median.
+    # Sanity: the in-domain rows are model-driven (vary with base), NOT all collapsed to the fallback. With different base values their predictions must differ from
+    # each other and at least one must be away from the median.
     assert yp[0] != pytest.approx(yp[2]), "in-domain rows with different base collapsed to the same value"
     # An in-domain row tracks the fitted law y ~ 2*base rather than the fallback. Comparing it to the train median
     # instead would be vacuous here: base=5 is the centre of the train distribution, so 2*base IS about the median.
     assert yp[0] == pytest.approx(2.0 * 5.0, rel=0.05), f"in-domain row should track the fit (~10), got {yp[0]:.4f}"
     assert yp[2] == pytest.approx(2.0 * 6.0, rel=0.05), f"in-domain row should track the fit (~12), got {yp[2]:.4f}"
 
-    # Direct pre-fix contrast: without the fitted-domain gate the band row
-    # would have been forwarded through the clamped divisor + inverse, giving a
-    # value that is NOT the honest fallback. Compute that un-gated value and
-    # confirm the gate changed the outcome.
+    # Direct pre-fix contrast: without the fitted-domain gate the band row would have been forwarded through the clamped divisor + inverse, giving a value that is NOT
+    # the honest fallback. Compute that un-gated value and confirm the gate changed the outcome.
     t = TRANSFORMS_REGISTRY["centered_ratio"]
     t_hat_band = float(est.estimator_.predict(Xp.iloc[[1]])[0])
     ungated = float(

@@ -1,12 +1,10 @@
 """Interaction bases enter the spec screen: ``a * b`` (or ``a + b``, ``a - b``) whose MI with y beats both parents is added
 to the base candidates before screening, so a composite on it is selected, gated, trained and served like any other.
 
-The step used to run at the end of ``fit`` and only stash the surfaced columns on ``interaction_bases_``: on a pure
-interaction target (y = f0 * f1) it found ``f1__mul__f0`` and discovery still shipped a unary spec, because nothing read the
-column. Now the qualifying columns are computed over every row of the discovery frame and screened as bases; outside
-discovery a base with such a name is recomputed from its parents (``composite._synthetic_bases``), so no frame needs the
-column. ``div`` candidates stay reported only: their divisor floor is fitted on train rows, so they are not pure functions of
-the parents.
+The step used to run at the end of ``fit`` and only stash the surfaced columns on ``interaction_bases_``: on a pure interaction target (y = f0 * f1) it found
+``f1__mul__f0`` and discovery still shipped a unary spec, because nothing read the column. Now the qualifying columns are computed over every row of the
+discovery frame and screened as bases; outside discovery a base with such a name is recomputed from its parents (``composite._synthetic_bases``), so no frame
+needs the column. ``div`` candidates stay reported only: their divisor floor is fitted on train rows, so they are not pure functions of the parents.
 """
 
 from __future__ import annotations
@@ -39,10 +37,9 @@ def add_interaction_bases(self: Any, df: Any, usable_features: Sequence[str], ba
                           train_idx: np.ndarray, y_train: np.ndarray) -> tuple[Any, list, list]:
     """``(df, usable_features, base_candidates)`` with the qualifying interaction bases added as base candidates.
 
-    Scored on the train rows' screening sample (the same sampler as the main screen), from the pairs of the leading base
-    candidates. Surfaced candidates of every op are recorded on ``interaction_bases_`` / ``interaction_base_records_``; the
-    ``mul`` / ``add`` / ``sub`` ones become base candidates. The features are unchanged: a synthetic column is a base, not
-    an input of the inner model.
+    Scored on the train rows' screening sample (the same sampler as the main screen), from the pairs of the leading base candidates. Surfaced candidates of every op
+    are recorded on ``interaction_bases_`` / ``interaction_base_records_``; the ``mul`` / ``add`` / ``sub`` ones become base candidates. The features are unchanged:
+    a synthetic column is a base, not an input of the inner model.
     """
     cfg = self.config
     self.interaction_bases_, self.interaction_base_records_ = {}, []

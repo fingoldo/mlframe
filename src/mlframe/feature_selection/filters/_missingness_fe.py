@@ -1,38 +1,23 @@
-"""Layer 37: MISSING-VALUE-AWARE FE - surface missingness as
-predictive signal where it carries information (MNAR pattern).
+"""Layer 37: MISSING-VALUE-AWARE FE - surface missingness as predictive signal where it carries information (MNAR pattern).
 
-In production tabular pipelines, the FACT that a value is missing is
-often a stronger predictor than the imputed-then-modeled value:
+In production tabular pipelines, the FACT that a value is missing is often a stronger predictor than the imputed-then-modeled value:
 
-* Credit scoring: ``credit_history is NULL`` -> applicant is thin-file,
-  a strong predictor of risk.
-* Healthcare: ``lab_panel is NULL`` -> patient never had the panel,
-  predicts both prior diagnosis history AND the cost trajectory.
-* Churn: ``last_login is NULL`` -> user never engaged after onboarding,
-  near-deterministic churn signal.
-* Marketing: ``income is NULL`` -> high-net-worth refuser cluster, often
-  the most valuable segment.
+* Credit scoring: ``credit_history is NULL`` -> applicant is thin-file, a strong predictor of risk.
+* Healthcare: ``lab_panel is NULL`` -> patient never had the panel, predicts both prior diagnosis history AND the cost trajectory.
+* Churn: ``last_login is NULL`` -> user never engaged after onboarding, near-deterministic churn signal.
+* Marketing: ``income is NULL`` -> high-net-worth refuser cluster, often the most valuable segment.
 
-MRMR's ``nan_strategy='separate_bin'`` (Layer 7 contract) handles MNAR
-at the BINNING level inside the MI estimator. Layer 37 complements that
-by EMITTING missingness signals as their OWN engineered columns the
-downstream model can consume directly:
+MRMR's ``nan_strategy='separate_bin'`` (Layer 7 contract) handles MNAR at the BINNING level inside the MI estimator. Layer 37 complements that by EMITTING
+missingness signals as their OWN engineered columns the downstream model can consume directly:
 
-* ``missing_indicator_encode``: per-source ``is_missing__{col}`` binary
-  column. Stateless (just an isna check at fit AND replay).
-* ``missingness_count_encode``: per-row count of missing values across
-  a fixed subset of columns. Captures the "this record has many missing
-  fields" signal (e.g. a fragmentary survey response indicates churn
-  intent).
-* ``missingness_pattern_encode``: per-row integer label encoding the
-  TOP-K most frequent missingness patterns from fit; unseen patterns at
-  transform map to the "other" bucket. Lets a downstream linear model
-  separate distinct MNAR clusters (e.g. "high-net-worth refuser" vs
-  "thin-file young").
+* ``missing_indicator_encode``: per-source ``is_missing__{col}`` binary column. Stateless (just an isna check at fit AND replay).
+* ``missingness_count_encode``: per-row count of missing values across a fixed subset of columns. Captures the "this record has many missing fields" signal
+  (e.g. a fragmentary survey response indicates churn intent).
+* ``missingness_pattern_encode``: per-row integer label encoding the TOP-K most frequent missingness patterns from fit; unseen patterns at transform map to the
+  "other" bucket. Lets a downstream linear model separate distinct MNAR clusters (e.g. "high-net-worth refuser" vs "thin-file young").
 
-All three replays are pure functions of X (no y reference at fit OR
-transform): recipes carry only column names and (for the pattern
-encoder) the top-K signature -> label map.
+All three replays are pure functions of X (no y reference at fit OR transform): recipes carry only column names and (for the pattern encoder) the top-K
+signature -> label map.
 
 extra layout:
 * missing_indicator  : {}  (src_names=(col,) is all that's needed)
@@ -160,17 +145,12 @@ def auto_detect_missing_cols(
     """Pick columns with non-trivial missingness.
 
     Heuristics:
-      * NaN rate in ``[min_nan_rate, max_nan_rate]`` - below the floor
-        the indicator is constant-zero (no MI), above the ceiling the
-        indicator is constant-one (also no MI).
-      * Any dtype works (numeric / object / categorical / datetime); we
-        test via ``isna()`` which respects pandas' missing-value contract
-        for each dtype.
+      * NaN rate in ``[min_nan_rate, max_nan_rate]`` - below the floor the indicator is constant-zero (no MI), above the ceiling the indicator is constant-one (also
+        no MI).
+      * Any dtype works (numeric / object / categorical / datetime); we test via ``isna()`` which respects pandas' missing-value contract for each dtype.
 
-    Default ``min_nan_rate=0.01`` (1%): below this threshold the column
-    is "essentially never missing" and the indicator carries effectively
-    no information on a typical n in [1k, 100k]; the bound matches the
-    Layer 33 ``min_card`` floor philosophy.
+    Default ``min_nan_rate=0.01`` (1%): below this threshold the column is "essentially never missing" and the indicator carries effectively no information on a
+    typical n in [1k, 100k]; the bound matches the Layer 33 ``min_card`` floor philosophy.
     """
     if not isinstance(X, pd.DataFrame):
         return []
@@ -220,8 +200,7 @@ def missing_indicator_fit(
     Returns
     -------
     enc_df : pd.DataFrame
-        Shape (n, len(cols)), columns named ``is_missing__{col}`` with
-        int8 values (0/1).
+        Shape (n, len(cols)), columns named ``is_missing__{col}`` with int8 values (0/1).
     recipes : dict
         ``{col: {}}`` - no fit-time state; replay just re-runs ``isna()``.
     """
@@ -241,8 +220,7 @@ def missing_indicator_fit(
 def apply_missing_indicator(
     X_test: pd.DataFrame, col: str, recipe: dict,
 ) -> np.ndarray:
-    """Replay per-column missingness indicator. No fit state needed; the
-    recipe argument is kept for parity with other encoders."""
+    """Replay per-column missingness indicator. No fit state needed; the recipe argument is kept for parity with other encoders."""
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_missing_indicator: X_test must be a DataFrame; " f"got {type(X_test).__name__}")
     if col not in X_test.columns:
@@ -263,8 +241,7 @@ def missingness_count_fit(
     -------
     counts : ndarray, shape (n,), int32
     recipe : dict
-        ``{cols: tuple[str, ...]}`` - replay just re-counts ``isna()``
-        across the same columns.
+        ``{cols: tuple[str, ...]}`` - replay just re-counts ``isna()`` across the same columns.
     """
     if len(X) == 0:
         raise ValueError("missingness_count_fit: X is empty")
@@ -288,18 +265,14 @@ def _warn_absent_columns(kind: str, cols, present) -> None:
 def apply_missingness_count(
     X_test: pd.DataFrame, recipe: dict,
 ) -> np.ndarray:
-    """Replay per-row missingness count from the recipe's ``cols`` list.
-    Missing columns at test time contribute 0 (not 1) - the recipe
-    contract is "count NaNs in the original column set", and a column
-    that doesn't exist at test time is a schema bug, not an
-    informative missing value."""
+    """Replay per-row missingness count from the recipe's ``cols`` list. Missing columns at test time contribute 0 (not 1) - the recipe contract is "count NaNs in the
+    original column set", and a column that doesn't exist at test time is a schema bug, not an informative missing value."""
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_missingness_count: X_test must be a DataFrame; " f"got {type(X_test).__name__}")
     cols = tuple(recipe.get("cols", ()))
     if not cols:
         return np.zeros(len(X_test), dtype=np.int32)
-    # Intersect with X_test.columns; absent columns count as 0 (safer
-    # than KeyError, matches the "graceful schema-drift" contract).
+    # Intersect with X_test.columns; absent columns count as 0 (safer than KeyError, matches the "graceful schema-drift" contract).
     cols_present = [c for c in cols if c in X_test.columns]
     _warn_absent_columns("count", cols, cols_present)
     if not cols_present:
@@ -313,10 +286,9 @@ def apply_missingness_count(
 def _row_pattern_signature(isna_block: np.ndarray) -> np.ndarray:
     """Convert an (n, k) bool / int isna block into one int64 hash per row.
 
-    Uses a deterministic packing: for k <= 63 we pack bits into an int64;
-    for k > 63 the columns are packed in chunks of 63 bits and the chunk words are folded
-    into one int64 with a deterministic multiply-xor mix. That signature is unique for
-    k <= 63 and a 64-bit hash (a collision is possible in principle, not expected) beyond it.
+    Uses a deterministic packing: for k <= 63 we pack bits into an int64; for k > 63 the columns are packed in chunks of 63 bits and the chunk words are folded into
+    one int64 with a deterministic multiply-xor mix. That signature is unique for k <= 63 and a 64-bit hash (a collision is possible in principle, not expected)
+    beyond it.
     """
     arr = np.asarray(isna_block, dtype=np.uint8)
     n, k = arr.shape
@@ -345,9 +317,8 @@ def missingness_pattern_fit(
 ) -> tuple[np.ndarray, dict]:
     """Fit per-row missingness-pattern label.
 
-    Each row's missingness pattern across ``cols`` is hashed; the
-    ``top_k`` most frequent patterns get integer labels ``0..top_k-1``;
-    all rare patterns map to the "other" bucket label ``top_k``.
+    Each row's missingness pattern across ``cols`` is hashed; the ``top_k`` most frequent patterns get integer labels ``0..top_k-1``; all rare patterns map to the
+    "other" bucket label ``top_k``.
 
     Returns
     -------
@@ -376,17 +347,14 @@ def missingness_pattern_fit(
     sub = X.loc[:, list(cols_t)]
     isna_block = sub.isna().to_numpy()
     sigs = _row_pattern_signature(isna_block)
-    # Frequency-rank patterns at fit time. ``return_counts`` lets us pick
-    # the top-K without a Counter pass.
+    # Frequency-rank patterns at fit time. ``return_counts`` lets us pick the top-K without a Counter pass.
     uniq, counts = np.unique(sigs, return_counts=True)
-    # Sort descending by count, ties broken by signature value for
-    # determinism across platforms.
+    # Sort descending by count, ties broken by signature value for determinism across platforms.
     order = np.lexsort((uniq, -counts))
     top_signatures = uniq[order][: int(top_k)]
     pattern_to_label: dict[int, int] = {int(sig): i for i, sig in enumerate(top_signatures)}
     other_label = int(top_k)
-    # Replay-time label assignment vectorisation: build a mapping array
-    # for fast lookup at fit-time labelling.
+    # Replay-time label assignment vectorisation: build a mapping array for fast lookup at fit-time labelling.
     labels = np.full(n, other_label, dtype=np.int32)
     for sig_val, lbl in pattern_to_label.items():
         labels[sigs == sig_val] = lbl
@@ -409,10 +377,8 @@ def apply_missingness_pattern(
     n = len(X_test)
     if not cols:
         return np.full(n, other_label, dtype=np.int32)
-    # If some fit-time cols are missing at test time, treat their values
-    # as not-missing (False) in the signature - the same "graceful
-    # schema-drift" contract used by missingness_count. The pattern
-    # then resolves to "other" if it never appeared at fit.
+    # If some fit-time cols are missing at test time, treat their values as not-missing (False) in the signature - the same "graceful schema-drift" contract used by
+    # missingness_count. The pattern then resolves to "other" if it never appeared at fit.
     blocks = []
     _warn_absent_columns("pattern", cols, [c for c in cols if c in X_test.columns])
     for c in cols:
@@ -423,8 +389,7 @@ def apply_missingness_pattern(
     isna_block = stack_columns(blocks)
     sigs = _row_pattern_signature(isna_block)
     labels = np.full(n, other_label, dtype=np.int32)
-    # pattern_to_label keys may have been coerced to str during pickle
-    # round-trip; coerce both sides to int for a robust lookup.
+    # pattern_to_label keys may have been coerced to str during pickle round-trip; coerce both sides to int for a robust lookup.
     pattern_to_label_int = {int(k): int(v) for k, v in pattern_to_label.items()}
     if not pattern_to_label_int:
         return labels
@@ -459,21 +424,16 @@ def missing_indicator_with_recipes(
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe]]:
     """Append ``is_missing__{col}`` columns to X and emit one recipe per col.
 
-    ``return_augmented=False`` returns only the indicator columns (same index as ``X``) instead of ``X`` with them appended, so a caller that
-    keeps just the new columns does not pay a full-frame copy. ``raw_columns`` restricts the MI-floor reference to those columns of ``raw_X``
-    without building a sub-frame.
+    ``return_augmented=False`` returns only the indicator columns (same index as ``X``) instead of ``X`` with them appended, so a caller that keeps just the new
+    columns does not pay a full-frame copy. ``raw_columns`` restricts the MI-floor reference to those columns of ``raw_X`` without building a sub-frame.
 
     ``mi_gate=True`` (with ``y``) applies the Tier-1 local MI floor (Layer 91):
-    per-source indicator columns are the explosion-prone L37 emitter (one
-    column per source), so the floor drops indicators that carry no signal on y
-    (the common MAR case) and keeps top-``mi_gate_top_k`` informative ones.
+    per-source indicator columns are the explosion-prone L37 emitter (one column per source), so the floor drops indicators that carry no signal on y (the common
+    MAR case) and keeps top-``mi_gate_top_k`` informative ones.
 
-    ``raw_X`` anchors that noise floor on the RAW input columns. When ``X`` has
-    already had earlier-stage engineered columns appended (e.g. the adaptive
-    Fourier basis), their plug-in-MI-inflated values would push the floor far
-    above a genuine MNAR indicator's MI and silently drop it; pass the pre-FE
-    raw frame here so the floor reflects the true raw-MI distribution. Defaults
-    to ``X`` when not supplied (back-compat).
+    ``raw_X`` anchors that noise floor on the RAW input columns. When ``X`` has already had earlier-stage engineered columns appended (e.g. the adaptive Fourier
+    basis), their plug-in-MI-inflated values would push the floor far above a genuine MNAR indicator's MI and silently drop it; pass the pre-FE raw frame here so
+    the floor reflects the true raw-MI distribution. Defaults to ``X`` when not supplied (back-compat).
     """
     from .engineered_recipes import build_missing_indicator_recipe
 
@@ -512,8 +472,7 @@ def missingness_count_with_recipes(
     cols: Optional[Sequence[str]] = None,
     return_augmented: bool = True,
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe]]:
-    """Append one ``missingness_count`` column to X and emit a single
-    recipe carrying the source-column subset.
+    """Append one ``missingness_count`` column to X and emit a single recipe carrying the source-column subset.
 
     ``return_augmented=False`` returns only the count column (same index as ``X``), avoiding a full-frame copy."""
     from .engineered_recipes import build_missingness_count_recipe
@@ -536,9 +495,8 @@ def missingness_count_with_recipes(
     return X_aug, [name], [recipe]
 
 # ---------------------------------------------------------------------------
-# Recipe-apply adapters: thin wrappers consumed by ``engineered_recipes.
-# apply_recipe`` via lazy import (the recipe dispatcher dispatches on
-# ``recipe.kind`` and forwards to one of the helpers below).
+# Recipe-apply adapters: thin wrappers consumed by ``engineered_recipes. apply_recipe`` via lazy import (the recipe dispatcher dispatches on ``recipe.kind`` and
+# forwards to one of the helpers below).
 # ---------------------------------------------------------------------------
 
 def _apply_missing_indicator_recipe(recipe, X) -> np.ndarray:
@@ -546,9 +504,8 @@ def _apply_missing_indicator_recipe(recipe, X) -> np.ndarray:
     if len(recipe.src_names) != 1:
         raise ValueError(f"missing_indicator recipe '{recipe.name}' must have exactly 1 " f"src_name; got {len(recipe.src_names)}")
     src = recipe.src_names[0]
-    # The apply helper accepts a DataFrame; coerce other X shapes here so
-    # the dispatcher's contract (pandas / polars / structured) matches the
-    # other kinds in engineered_recipes.
+    # The apply helper accepts a DataFrame; coerce other X shapes here so the dispatcher's contract (pandas / polars / structured) matches the other kinds in
+    # engineered_recipes.
     if isinstance(X, pd.DataFrame):
         return apply_missing_indicator(X, src, dict(recipe.extra))
     # Polars / structured ndarray fallback: build a one-column pandas view.
@@ -616,8 +573,7 @@ def missingness_pattern_with_recipes(
     top_k: int = 5,
     return_augmented: bool = True,
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe]]:
-    """Append one ``missingness_pattern`` column to X and emit a single
-    recipe carrying the top-K pattern signatures.
+    """Append one ``missingness_pattern`` column to X and emit a single recipe carrying the top-K pattern signatures.
 
     ``return_augmented=False`` returns only the pattern column (same index as ``X``), avoiding a full-frame copy."""
     from .engineered_recipes import build_missingness_pattern_recipe

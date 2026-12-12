@@ -36,9 +36,8 @@ from round4_jmim_bench import mrmr_fe
 def shallow_tree_signals(X, y, n_estimators=80, max_depth=3, top_pairs=12):
     """One cheap depth-limited GBM -> (importance-ranked feature list, top co-occurring raw pairs).
 
-    Co-occurrence proxy: for each tree, take the set of features it splits on; every within-tree pair
-    gets a count weighted by the tree's total split gain. Pairs the tree branches on together are the
-    interactions it is exploiting -- a supervised operand proposer blind to marginal MI.
+    Co-occurrence proxy: for each tree, take the set of features it splits on; every within-tree pair gets a count weighted by the tree's total split gain. Pairs
+    the tree branches on together are the interactions it is exploiting -- a supervised operand proposer blind to marginal MI.
     """
     m = lgb.LGBMClassifier(n_estimators=n_estimators, max_depth=max_depth, num_leaves=2**max_depth, learning_rate=0.1, n_jobs=-1, verbose=-1, random_state=0)
     m.fit(X, y)

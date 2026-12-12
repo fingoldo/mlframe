@@ -3,12 +3,10 @@
 Context: an isolated wellbore-100k MRMR.fit cProfile flagged ``_renumber_joint`` as 51.9s tottime / 6766
 calls. The obvious question is whether those calls should route through the already-built device twin
 (``_renumber_joint_gpu``) instead of the host njit path. This bench measures the REAL cost of doing so:
-H2D upload of the conditioning columns (they are host arrays at these call sites -- see
-``_fe_raw_redundancy_helpers.py``'s ``raw_retains_signal_given_children``, which only takes the device
-join when the caller ALREADY has resident twins; the plain ``_renumber_joint`` calls counted by cProfile
-are precisely the cases where no resident twin exists) + the device join + a single scalar D2H (the
-occupied cardinality), against the host njit combine-factorize walk, at n=100k rows and 2/3/4 conditioning
-columns (the shapes seen at ``_fe_raw_redundancy_drop.py``'s sibling-conditioning loop and
+H2D upload of the conditioning columns (they are host arrays at these call sites -- see ``_fe_raw_redundancy_helpers.py``'s
+``raw_retains_signal_given_children``, which only takes the device join when the caller ALREADY has resident twins; the plain ``_renumber_joint`` calls counted
+by cProfile are precisely the cases where no resident twin exists) + the device join + a single scalar D2H (the occupied cardinality), against the host njit
+combine-factorize walk, at n=100k rows and 2/3/4 conditioning columns (the shapes seen at ``_fe_raw_redundancy_drop.py``'s sibling-conditioning loop and
 ``_orthogonal_three_gate_mi_fe.py``'s support build -- the two heaviest non-GPU-wrapped call sites).
 
 Run: python bench_renumber_joint_gpu_dispatch.py

@@ -1,15 +1,12 @@
 """The engineered-dedup rank buffer must be lazy and byte-bounded (mrmr_audit_2026-09-14 FEC-4).
 
-``scan_engineered_duplicates`` allocated its rank buffer as a K x n float64 ``np.empty`` at function entry, sized
-by the TOTAL appended-column count before any column was inspected -- 3.2 GB at the module's cited ~200 columns
-and n=2M, 160 GB at n=100M, and on Windows ``np.empty`` commits pages against the paging file. Rows are only
-ever written for fully-finite ADMITTED columns. The buffer is now allocated lazily, grown geometrically, and
-capped by ``_RANK_BUF_MAX_BYTES``; a column that does not fit is compared by the existing per-pair path, so the
-keep/drop decision must not change.
+``scan_engineered_duplicates`` allocated its rank buffer as a K x n float64 ``np.empty`` at function entry, sized by the TOTAL appended-column count before any
+column was inspected -- 3.2 GB at the module's cited ~200 columns and n=2M, 160 GB at n=100M, and on Windows ``np.empty`` commits pages against the paging file.
+Rows are only ever written for fully-finite ADMITTED columns. The buffer is now allocated lazily, grown geometrically, and capped by ``_RANK_BUF_MAX_BYTES``; a
+column that does not fit is compared by the existing per-pair path, so the keep/drop decision must not change.
 
-Allocations are observed through a numpy proxy installed only as ``_eng_dedup_scan``'s module-level ``np`` --
-a global ``numpy.empty`` spy would also catch the ``(2, n)`` scratch arrays pandas/numpy allocate inside
-``rank`` / ``corrcoef`` and misreport them as buffer rows.
+Allocations are observed through a numpy proxy installed only as ``_eng_dedup_scan``'s module-level ``np`` -- a global ``numpy.empty`` spy would also catch the
+``(2, n)`` scratch arrays pandas/numpy allocate inside ``rank`` / ``corrcoef`` and misreport them as buffer rows.
 """
 
 import numpy as np
@@ -78,9 +75,8 @@ def _scan(frame, monkeypatch, prefer, budget_bytes=None, table=True):
 def test_keep_and_drop_are_unchanged_under_a_tight_budget(frame, monkeypatch, pref_name, budget_rows):
     """Shrinking the budget may only shrink BATCHING coverage; the dedup decision itself must not move.
 
-    The unbounded run is the reference: with room for every row it behaves exactly as the old upfront buffer did.
-    Both preference policies are exercised so the displace branch -- which writes a buffer row for the WINNING
-    candidate after evicting kept columns -- is covered as well as the plain admit branch.
+    The unbounded run is the reference: with room for every row it behaves exactly as the old upfront buffer did. Both preference policies are exercised so the
+    displace branch -- which writes a buffer row for the WINNING candidate after evicting kept columns -- is covered as well as the plain admit branch.
     """
     prefer = _PREFS[pref_name]
     ref_keep, ref_drop, _ = _scan(frame, monkeypatch, prefer, budget_bytes=1 << 40)

@@ -4,11 +4,8 @@ Permutes ``X`` CONDITIONAL on ``Z``, preserving the ``X | Z`` distribution.
 The resulting permutation null gives valid p-values for the conditional
 independence test ``H_0: X ⊥ Y | Z`` under ARBITRARY confounding.
 
-Why this beats Besag-Clifford for MRMR: Besag-Clifford permutes the
-candidate column unconditionally, which inflates Type-I error when the
-candidate is correlated with already-selected features ``Z`` - exactly the
-regime MRMR's redundancy control is designed for. CPT is the principled
-fix.
+Why this beats Besag-Clifford for MRMR: Besag-Clifford permutes the candidate column unconditionally, which inflates Type-I error when the candidate is
+correlated with already-selected features ``Z`` - exactly the regime MRMR's redundancy control is designed for. CPT is the principled fix.
 
 Algorithm (discrete X, Z case):
   1. Partition observations by their Z-stratum.
@@ -16,26 +13,17 @@ Algorithm (discrete X, Z case):
   3. Compute the test statistic on the (permuted X, Y, Z) sample.
   4. Repeat B times to build the conditional permutation null.
 
-For continuous X (we discretise via MRMR's binning), the within-stratum
-permutation degenerates when strata have <= 1 element.
-this docstring previously (and incorrectly) claimed the
-implementation "falls back to nearest-stratum borrowing" in that case - the
-actual code simply EXCLUDES singleton-Z-stratum rows from every permutation
-replicate (``x_perm`` keeps the real observed value at those rows in ALL draws;
-see ``stratum_arrs``'s ``len(idx_list) > 1`` filter below). No nearest-stratum
-borrowing is implemented. This matters because the D10 caller
-(``evaluation.py``'s conditional permutation test) composes ``z_comp`` from
-EVERY currently-selected feature, so the conditioning cardinality - and the
-singleton-stratum fraction - grows every round of a single fit: later rounds
-permute a progressively smaller fraction of ``x``, understating the true null
-variance and biasing the test toward under-powered ("no signal") verdicts as
-more features are selected. True nearest-stratum borrowing (Berrett et al.'s
-actual local-permutation walk) is NOT yet implemented; treat this test's power
-as degrading, not constant, across a fit with a growing conditioning set.
+For continuous X (we discretise via MRMR's binning), the within-stratum permutation degenerates when strata have <= 1 element. this docstring previously (and
+incorrectly) claimed the implementation "falls back to nearest-stratum borrowing" in that case - the actual code simply EXCLUDES singleton-Z-stratum rows from
+every permutation replicate (``x_perm`` keeps the real observed value at those rows in ALL draws; see ``stratum_arrs``'s ``len(idx_list) > 1`` filter below). No
+nearest-stratum borrowing is implemented. This matters because the D10 caller (``evaluation.py``'s conditional permutation test) composes ``z_comp`` from EVERY
+currently-selected feature, so the conditioning cardinality - and the singleton-stratum fraction - grows every round of a single fit: later rounds permute a
+progressively smaller fraction of ``x``, understating the true null variance and biasing the test toward under-powered ("no signal") verdicts as more features
+are selected. True nearest-stratum borrowing (Berrett et al.'s actual local-permutation walk) is NOT yet implemented; treat this test's power as degrading, not
+constant, across a fit with a growing conditioning set.
 
 Reference: Berrett, T.B., Wang, Y., Barber, R.F., Samworth, R.J. (2020),
-"The Conditional Permutation Test for Independence While Controlling for
-Confounders", *J. R. Statist. Soc. B* 82(1):175-197.
+"The Conditional Permutation Test for Independence While Controlling for Confounders", *J. R. Statist. Soc. B* 82(1):175-197.
 """
 from __future__ import annotations
 
@@ -123,16 +111,12 @@ def conditional_permutation_test(
     strata: dict[int, list] = {}
     for idx, zv in enumerate(z):
         strata.setdefault(int(zv), []).append(idx)
-    # Materialise the per-stratum index arrays ONCE (constant across permutations)
-    # and drop singleton strata up front: pre-fix this rebuilt each ``arr`` from a
-    # Python list via ``np.asarray`` on EVERY permutation (B * n_strata calls -
-    # ~48% of wall at B=200), all redundant work. Bit-identical: ``rng.permutation``
-    # sees the SAME int64 arrays in the SAME dict-iteration order, so the RNG draw
-    # sequence and the resulting permutations are unchanged.
+    # Materialise the per-stratum index arrays ONCE (constant across permutations) and drop singleton strata up front: pre-fix this rebuilt each ``arr`` from a Python
+    # list via ``np.asarray`` on EVERY permutation (B * n_strata calls - ~48% of wall at B=200), all redundant work. Bit-identical: ``rng.permutation`` sees the SAME
+    # int64 arrays in the SAME dict-iteration order, so the RNG draw sequence and the resulting permutations are unchanged.
     stratum_arrs = [np.asarray(idx_list, dtype=np.int64) for idx_list in strata.values() if len(idx_list) > 1]
-    # Surface the excluded (singleton-stratum) row fraction so a progressively
-    # degenerate test (see the module docstring) is visible/monitorable instead of silently understating
-    # power as the conditioning set grows.
+    # Surface the excluded (singleton-stratum) row fraction so a progressively degenerate test (see the module docstring) is visible/monitorable instead of silently
+    # understating power as the conditioning set grows.
     _n_permutable = sum(arr.shape[0] for arr in stratum_arrs)
     _n_total = int(z.shape[0]) if hasattr(z, "shape") else len(z)
     if _n_total > 0:
@@ -152,9 +136,8 @@ def conditional_permutation_test(
             shuffled = rng.permutation(arr)
             x_perm[arr] = x[shuffled]
         null_dist[p] = float(statistic_fn(x_perm, y, z))
-    # (1 + #{null >= observed}) / (B + 1) continuity correction (Phipson & Smyth 2010): the observed
-    # statistic is itself one realisation under the null, so a Monte-Carlo permutation p-value can
-    # never be exactly 0. The naive ``mean(null >= observed)`` can return 0 and overstate significance.
+    # (1 + #{null >= observed}) / (B + 1) continuity correction (Phipson & Smyth 2010): the observed statistic is itself one realisation under the null, so a
+    # Monte-Carlo permutation p-value can never be exactly 0. The naive ``mean(null >= observed)`` can return 0 and overstate significance.
     n_exceed = int(np.count_nonzero(null_dist >= observed))
     # Through the canonical helper so `MLFRAME_MRMR_ADDONE_PVALUE` reaches this site too.
     from .permutation import _perm_pvalue

@@ -2,27 +2,22 @@
 
 Source: Elo Merchant Category Recommendation 5th place -- an outlier-probability binary classifier used for
 (a) routing rows into a "low probability" vs "high probability" regression model by threshold, (b) as an
-input feature to the high-probability regressor (stacked), and (c) downweighting rare outliers in the
-low-probability regressor's loss.
+input feature to the high-probability regressor (stacked), and (c) downweighting rare outliers in the low-probability regressor's loss.
 
-Distinct from :class:`GatedOutlierEstimator` (this session's earlier addition): that class BLENDS a
-classifier probability with ONE regressor's prediction (``p*constant + (1-p)*regressor.predict(X)``) and
-never exposes the probability to the regressor itself. This class instead does HARD threshold ROUTING to N
-independently-configured branch regressors (each can be a different estimator, tuned differently, matching
-the source's "low prob" vs "high prob" specialist split), and -- the source's distinguishing "stacked
-feature" trick -- appends the gate's own OOF probability as an EXTRA INPUT COLUMN to each branch regressor,
-so a branch regressor can use "how confident the gate was" as a smooth signal on top of the hard route.
-Per-branch ``sample_weight`` multipliers implement the source's rare-outlier downweighting.
+Distinct from :class:`GatedOutlierEstimator` (this session's earlier addition): that class BLENDS a classifier probability with ONE regressor's prediction
+(``p*constant + (1-p)*regressor.predict(X)``) and never exposes the probability to the regressor itself. This class instead does HARD threshold ROUTING to N
+independently-configured branch regressors (each can be a different estimator, tuned differently, matching the source's "low prob" vs "high prob" specialist
+split), and -- the source's distinguishing "stacked feature" trick -- appends the gate's own OOF probability as an EXTRA INPUT COLUMN to each branch regressor,
+so a branch regressor can use "how confident the gate was" as a smooth signal on top of the hard route. Per-branch ``sample_weight`` multipliers implement the
+source's rare-outlier downweighting.
 
-Leakage discipline: the gate classifier's probabilities used to route/feature-stack the TRAINING rows are
-OOF (via ``sklearn.model_selection.cross_val_predict(method="predict_proba")``) -- no row's own label leaks
-into its own gate probability.
+Leakage discipline: the gate classifier's probabilities used to route/feature-stack the TRAINING rows are OOF (via
+``sklearn.model_selection.cross_val_predict(method="predict_proba")``) -- no row's own label leaks into its own gate probability.
 
-Opt-in soft routing (``soft_routing=True``): hard 0/1 threshold routing means two test rows with near-
-identical gate probability straddling ``threshold`` can land on two independently-fit branch regressors and
-jump discontinuously. Soft routing blends both branches' predictions by gate probability for rows within
-``soft_routing_bandwidth`` of the threshold, smoothing that boundary without touching training-time branch
-assignment or the default (``soft_routing=False``) predict path.
+Opt-in soft routing (``soft_routing=True``): hard 0/1 threshold routing means two test rows with near-identical gate probability straddling ``threshold`` can
+land on two independently-fit branch regressors and jump discontinuously. Soft routing blends both branches' predictions by gate probability for rows within
+``soft_routing_bandwidth`` of the threshold, smoothing that boundary without touching training-time branch assignment or the default (``soft_routing=False``)
+predict path.
 """
 from __future__ import annotations
 
@@ -61,8 +56,7 @@ class GatedRegressionMixture(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     gate_classifier
-        sklearn-compatible probabilistic classifier prototype, cloned and OOF-fit against a binary
-        subpopulation label (e.g. "is this row an outlier").
+        sklearn-compatible probabilistic classifier prototype, cloned and OOF-fit against a binary subpopulation label (e.g. "is this row an outlier").
     low_regressor, high_regressor
         sklearn-compatible regressor prototypes for the below-threshold ("low" gate probability) and
         at-or-above-threshold ("high") branches respectively.
@@ -78,18 +72,14 @@ class GatedRegressionMixture(RegressorMixin, BaseEstimator):
     n_splits, random_state
         Gate classifier's OOF CV configuration.
     soft_routing
-        Opt-in (default ``False`` -- predict-time behavior is then bit-identical to hard threshold routing).
-        When ``True``, rows whose gate probability falls within ``soft_routing_bandwidth`` of ``threshold``
-        get a PROBABILITY-WEIGHTED BLEND of both branch predictions instead of a hard 0/1 route, removing the
-        prediction discontinuity a training rows would otherwise see at the cut point (two rows with near-
-        identical gate probability straddling the threshold can currently land on differently-fit branch
-        regressors and jump). Rows outside the band are still hard-routed to a single branch (same as
-        ``soft_routing=False``), so this only touches the transition zone. Training/routing of rows into
-        branches at ``fit`` time is unaffected -- branches are still assigned by hard OOF threshold routing.
+        Opt-in (default ``False`` -- predict-time behavior is then bit-identical to hard threshold routing). When ``True``, rows whose gate probability falls within
+        ``soft_routing_bandwidth`` of ``threshold`` get a PROBABILITY-WEIGHTED BLEND of both branch predictions instead of a hard 0/1 route, removing the prediction
+        discontinuity a training rows would otherwise see at the cut point (two rows with near-identical gate probability straddling the threshold can currently land on
+        differently-fit branch regressors and jump). Rows outside the band are still hard-routed to a single branch (same as ``soft_routing=False``), so this only
+        touches the transition zone. Training/routing of rows into branches at ``fit`` time is unaffected -- branches are still assigned by hard OOF threshold routing.
     soft_routing_bandwidth
-        Half-width, in gate-probability units, of the blend zone straddling ``threshold`` (default 0.1, i.e.
-        rows with ``proba`` in ``[threshold - 0.1, threshold + 0.1]`` are blended). Ignored unless
-        ``soft_routing=True``.
+        Half-width, in gate-probability units, of the blend zone straddling ``threshold`` (default 0.1, i.e. rows with ``proba`` in ``[threshold - 0.1, threshold +
+        0.1]`` are blended). Ignored unless ``soft_routing=True``.
 
     Attributes
     ----------
@@ -136,9 +126,8 @@ class GatedRegressionMixture(RegressorMixin, BaseEstimator):
         weights = {_LOW: 1.0, _HIGH: 1.0} if self.branch_sample_weight is None or len(self.branch_sample_weight) == 0 else self.branch_sample_weight
         w_arr = np.asarray(sample_weight, dtype=np.float64) if sample_weight is not None else None
 
-        # composite_oof_predictions calls .predict(), a poor proxy for a probability (a classifier's hard-
-        # label predict discards calibration); use cross_val_predict(method="predict_proba") directly so the
-        # gate feature/route reflects the classifier's true probabilistic output.
+        # composite_oof_predictions calls .predict(), a poor proxy for a probability (a classifier's hard-label predict discards calibration); use
+        # cross_val_predict(method="predict_proba") directly so the gate feature/route reflects the classifier's true probabilistic output.
         from sklearn.model_selection import KFold, cross_val_predict
 
         gate_fit_kwargs = {"sample_weight": w_arr} if w_arr is not None else {}
@@ -187,9 +176,8 @@ class GatedRegressionMixture(RegressorMixin, BaseEstimator):
         n = proba.shape[0]
         out = np.zeros(n, dtype=np.float64)
 
-        # Soft-routing blend zone: rows whose gate probability sits within `soft_routing_bandwidth` of
-        # `threshold`. Disabled by default (band is empty) so hard-routed rows below take the exact same
-        # single-branch code path as before this feature existed -- bit-identical when unused.
+        # Soft-routing blend zone: rows whose gate probability sits within `soft_routing_bandwidth` of `threshold`. Disabled by default (band is empty) so hard-routed
+        # rows below take the exact same single-branch code path as before this feature existed -- bit-identical when unused.
         band = np.zeros(n, dtype=bool)
         bw = self.soft_routing_bandwidth
         lo = self.threshold - bw
@@ -202,12 +190,10 @@ class GatedRegressionMixture(RegressorMixin, BaseEstimator):
             if not mask.any():
                 continue
             if branch not in self.branch_models_:
-                # This branch had zero routed rows at FIT time (so no model exists), but genuinely does
-                # receive rows at PREDICT time (an imbalanced subpop_label distribution or an extreme
-                # threshold makes this realistic, not just theoretical). Falling straight through left
-                # out[mask] at its np.zeros init value -- a silent, undetectable wrong prediction. Fall back to the OTHER
-                # branch's model (mirrors the soft-routing band's own have_low/have_high fallback below),
-                # or raise if neither branch was ever fitted.
+                # This branch had zero routed rows at FIT time (so no model exists), but genuinely does receive rows at PREDICT time (an imbalanced subpop_label distribution or
+                # an extreme threshold makes this realistic, not just theoretical). Falling straight through left out[mask] at its np.zeros init value -- a silent, undetectable
+                # wrong prediction. Fall back to the OTHER branch's model (mirrors the soft-routing band's own have_low/have_high fallback below), or raise if neither branch was
+                # ever fitted.
                 other = _HIGH if branch == _LOW else _LOW
                 if other not in self.branch_models_:
                     raise RuntimeError(

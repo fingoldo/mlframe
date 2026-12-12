@@ -1,7 +1,6 @@
-"""Shared synthetic calibration scenarios for the debiased-metric benches
-(``bench_ece_debiased.py`` / ``bench_brier_decomp_debiased.py``): independently duplicated
-across those scripts, consolidated here so a fix can't silently drift out of sync across copies.
-Each returns ``(scores, accuracies, true_value_or_None)``.
+"""Shared synthetic calibration scenarios for the debiased-metric benches (``bench_ece_debiased.py`` / ``bench_brier_decomp_debiased.py``): independently
+duplicated across those scripts, consolidated here so a fix can't silently drift out of sync across copies. Each returns ``(scores, accuracies,
+true_value_or_None)``.
 """
 from __future__ import annotations
 

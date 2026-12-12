@@ -74,12 +74,9 @@ def compute_decision_region_depth_features(
         else:
             model = lgb.LGBMRegressor(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(fold_seed), verbose=-1, n_jobs=-1).fit(Xt_s, y_t)
             pred_orig = np.asarray(model.predict(Xq_s)).astype(np.float32)
-            # train_resid_decile drives the "did the prediction flip" threshold below. An IN-SAMPLE
-            # residual (model.predict(Xt_s), the same rows it was just fit on) is close to y_t almost by
-            # construction, understating the true residual spread and making the flip threshold too tight
-            # . Use an inner-KFold(3) OOF
-            # residual instead (the ``model`` object used for the actual probing below stays the full fit,
-            # unaffected -- Xq_s is genuinely held-out regardless).
+            # train_resid_decile drives the "did the prediction flip" threshold below. An IN-SAMPLE residual (model.predict(Xt_s), the same rows it was just fit on) is close
+            # to y_t almost by construction, understating the true residual spread and making the flip threshold too tight . Use an inner-KFold(3) OOF residual instead (the
+            # ``model`` object used for the actual probing below stays the full fit, unaffected -- Xq_s is genuinely held-out regardless).
             n_t = Xt_s.shape[0]
             if n_t < 3:
                 oof_resid = np.abs(y_t - model.predict(Xt_s))
@@ -104,13 +101,10 @@ def compute_decision_region_depth_features(
 
         # For each direction, do coarse scale search at {0.5, 1, 2, 3} σ
         scales = np.array([0.5, 1.0, 2.0, max_scale], dtype=np.float32)
-        # probe_dist[probe, q] = smallest scale that flips
-        # CPX36 FUTURE: this loop does a FIXED n_probes*len(scales) (=32) full predicts independent
-        # of d, unlike the sibling transformers whose predict count scales with d (where batching the
-        # vertical perturbation stack paid 1.4-2.7x). Here batching 32 calls into one (32*n_q, d)
-        # predict would amortize far less LightGBM per-call overhead (8 probes x 4 scales), and the
-        # stack grows with n_probes*n_q*d which would need the same size gate for a smaller payoff.
-        # Deferred as the lowest-yield of the five; revisit if n_probes is raised materially.
+        # probe_dist[probe, q] = smallest scale that flips CPX36 FUTURE: this loop does a FIXED n_probes*len(scales) (=32) full predicts independent of d, unlike the
+        # sibling transformers whose predict count scales with d (where batching the vertical perturbation stack paid 1.4-2.7x). Here batching 32 calls into one (32*n_q,
+        # d) predict would amortize far less LightGBM per-call overhead (8 probes x 4 scales), and the stack grows with n_probes*n_q*d which would need the same size gate
+        # for a smaller payoff. Deferred as the lowest-yield of the five; revisit if n_probes is raised materially.
         flip_dists = np.full((n_probes, n_q), max_scale + 0.5, dtype=np.float32)
         for p in range(n_probes):
             for scale in scales:

@@ -1,21 +1,16 @@
 """Fully-njit prange-parallel batch bootstrap for the roc_auc/brier/log_loss/ece bundle
 ``honest_diagnostics._bootstrap_block`` computes together over ONE shared resample.
 
-``bootstrap_metrics`` (``evaluation/bootstrap.py``) already shares one resample loop across
-these four metrics, but each resample still pays a Python-level round-trip per njit kernel
-call -- the GIL-bound cost its own docstring flags as the real bottleneck (see
-``bootstrap_metrics``'s "MEASURED (2026-07, n=200k/R=1000)" note). This module fuses all four
-metrics' per-resample computation into ONE ``numba.njit(parallel=True)`` call: the index
-matrix is materialised in Python (matching ``bootstrap_metrics``'s exact RNG draw order for
-bit-identical resamples), then every resample's brier/log_loss/ece/auc is computed truly
-concurrently across OS threads with zero per-resample Python overhead.
+``bootstrap_metrics`` (``evaluation/bootstrap.py``) already shares one resample loop across these four metrics, but each resample still pays a Python-level
+round-trip per njit kernel call -- the GIL-bound cost its own docstring flags as the real bottleneck (see ``bootstrap_metrics``'s "MEASURED (2026-07,
+n=200k/R=1000)" note). This module fuses all four metrics' per-resample computation into ONE ``numba.njit(parallel=True)`` call: the index matrix is
+materialised in Python (matching ``bootstrap_metrics``'s exact RNG draw order for bit-identical resamples), then every resample's brier/log_loss/ece/auc is
+computed truly concurrently across OS threads with zero per-resample Python overhead.
 
-Handles both tie-free and tied base scores (the grouped/distinct-score-group AUC counting
-``make_bootstrap_auc_resampler`` uses for its own tied fallback, batched here too) -- real
-predicted probabilities routinely repeat at scale (quantised tree-model leaf outputs, float32
-rounding), so a tie-free-only gate would silently defeat this fusion on exactly the large runs
-it targets most. :func:`bootstrap_auc_brier_ll_ece_batch` still returns ``None`` for a
-degenerate ``n < 2`` input, so the caller falls back to the generic ``bootstrap_metrics`` path.
+Handles both tie-free and tied base scores (the grouped/distinct-score-group AUC counting ``make_bootstrap_auc_resampler`` uses for its own tied fallback,
+batched here too) -- real predicted probabilities routinely repeat at scale (quantised tree-model leaf outputs, float32 rounding), so a tie-free-only gate would
+silently defeat this fusion on exactly the large runs it targets most. :func:`bootstrap_auc_brier_ll_ece_batch` still returns ``None`` for a degenerate ``n <
+2`` input, so the caller falls back to the generic ``bootstrap_metrics`` path.
 """
 
 from __future__ import annotations
@@ -30,11 +25,9 @@ from mlframe.calibration.policy import DEFAULT_ECE_NBINS
 from mlframe.calibration.shared import ece_score_numba_serial as _ece_score_numba_serial
 from mlframe.metrics import NUMBA_NJIT_PARAMS, fast_roc_auc_unstable
 
-# _fast_brier_score_loss_seq / _fast_log_loss_binary_seq are the njit-compiled sequential kernels
-# specifically needed for calls from INSIDE this module's own @numba.njit(parallel=True) bootstrap
-# kernel -- the public fast_brier_score_loss/fast_log_loss_binary dispatchers pick seq vs. parallel
-# at plain-Python runtime and are not njit-callable, so the private variant is the only usable one
-# here; not promotable to the public surface without misleading general callers.
+# _fast_brier_score_loss_seq / _fast_log_loss_binary_seq are the njit-compiled sequential kernels specifically needed for calls from INSIDE this module's own
+# @numba.njit(parallel=True) bootstrap kernel -- the public fast_brier_score_loss/fast_log_loss_binary dispatchers pick seq vs. parallel at plain-Python runtime
+# and are not njit-callable, so the private variant is the only usable one here; not promotable to the public surface without misleading general callers.
 from mlframe.metrics.shared import fast_brier_score_loss_seq as _fast_brier_score_loss_seq
 from mlframe.metrics.shared import fast_log_loss_binary_seq as _fast_log_loss_binary_seq
 
@@ -55,18 +48,14 @@ def _bootstrap_batch_auc_brier_ll_ece(
     n_bins: int,
     ll_eps: float,
 ):
-    """One ``prange`` pass over ``idxs`` (``(R, m)`` int64 resamples): every resample's
-    brier/log_loss/ece/auc computed concurrently, no per-resample Python dispatch.
+    """One ``prange`` pass over ``idxs`` (``(R, m)`` int64 resamples): every resample's brier/log_loss/ece/auc computed concurrently, no per-resample Python dispatch.
 
-    Calls the existing SEQUENTIAL kernels (``_fast_brier_score_loss_seq`` /
-    ``_fast_log_loss_binary_seq`` / ``_ece_score_numba_serial``) for brier/log_loss/ece --
-    deliberately the seq variants, not the size-adaptive public dispatchers, because calling a
-    ``parallel=True`` njit kernel from inside this function's own outer ``prange`` loop would be
-    nested parallelism (numba does not usefully support it; the outer loop already supplies all
-    the parallelism). AUC is inlined (the same counting + descending-walk as
+    Calls the existing SEQUENTIAL kernels (``_fast_brier_score_loss_seq`` / ``_fast_log_loss_binary_seq`` / ``_ece_score_numba_serial``) for brier/log_loss/ece --
+    deliberately the seq variants, not the size-adaptive public dispatchers, because calling a ``parallel=True`` njit kernel from inside this function's own outer
+    ``prange`` loop would be nested parallelism (numba does not usefully support it; the outer loop already supplies all the parallelism). AUC is inlined (the same
+    counting + descending-walk as
     :func:`_fused_resample_auc` in ``_core_auc_brier.py``) rather than calling that function, to
-    keep the per-resample scratch (``counts``/``ones``) private to this loop body without a
-    caller-owned-buffer signature mismatch across the two call sites.
+    keep the per-resample scratch (``counts``/``ones``) private to this loop body without a caller-owned-buffer signature mismatch across the two call sites.
     """
     r_count = idxs.shape[0]
     auc_out = np.empty(r_count, dtype=np.float64)
@@ -122,14 +111,11 @@ def _bootstrap_batch_auc_brier_ll_ece_grouped(
 ):
     """Tie-aware twin of :func:`_bootstrap_batch_auc_brier_ll_ece` for base scores with duplicate values.
 
-    Real predicted probabilities routinely repeat at scale (quantised tree-model leaf outputs, float32
-    rounding, near-2M-row combos) -- the tie-free gate this bundle used to hard-require on ANY duplicate
-    score silently defeated the whole 2.9-3.4x fused-parallel win in favour of ``bootstrap_metrics``'s
-    fully serial GIL-bound loop on exactly the large real-world runs where it matters most. brier/log_loss/
-    ece are order-invariant per-row reductions (unaffected by ties); only AUC needs the tie-aware
-    treatment, via :func:`_fused_resample_auc_grouped`'s DISTINCT-score-group counting instead of
-    per-base-rank counting -- bit-identical to ``fast_roc_auc_unstable`` on tied OR tie-free scores (see
-    that function's docstring for why: AUC is invariant to within-tie argsort order)."""
+    Real predicted probabilities routinely repeat at scale (quantised tree-model leaf outputs, float32 rounding, near-2M-row combos) -- the tie-free gate this
+    bundle used to hard-require on ANY duplicate score silently defeated the whole 2.9-3.4x fused-parallel win in favour of ``bootstrap_metrics``'s fully serial
+    GIL-bound loop on exactly the large real-world runs where it matters most. brier/log_loss/ ece are order-invariant per-row reductions (unaffected by ties); only
+    AUC needs the tie-aware treatment, via :func:`_fused_resample_auc_grouped`'s DISTINCT-score-group counting instead of per-base-rank counting -- bit-identical to
+    ``fast_roc_auc_unstable`` on tied OR tie-free scores (see that function's docstring for why: AUC is invariant to within-tie argsort order)."""
     r_count = idxs.shape[0]
     auc_out = np.empty(r_count, dtype=np.float64)
     brier_out = np.empty(r_count, dtype=np.float64)
@@ -192,15 +178,12 @@ def _iter_resample_idx_chunks(
     stratify: "np.ndarray | None",
     chunk_size: int,
 ):
-    """Yield ``(lo, hi, idxs_chunk)`` with the EXACT same RNG call order as ``bootstrap_metrics``'s serial
-    resample loop, so the resamples -- and every metric's CI -- stay bit-identical for a given
-    ``random_state``.
+    """Yield ``(lo, hi, idxs_chunk)`` with the EXACT same RNG call order as ``bootstrap_metrics``'s serial resample loop, so the resamples -- and every metric's CI --
+    stay bit-identical for a given ``random_state``.
 
-    Chunked because the whole ``(n_bootstrap, n)`` matrix never had to exist: the only consumer already
-    walks it in ``chunk_size`` blocks. At the 1000 resamples this module is called with, an int64 matrix is
-    8 GB at n=1M and 56 GB at the 7M rows this package's own predict guards cite as production -- while the
-    live working set is one block. Rows are still drawn in ascending order, one full row per iteration, so
-    the RNG stream is untouched and this is not an approximation.
+    Chunked because the whole ``(n_bootstrap, n)`` matrix never had to exist: the only consumer already walks it in ``chunk_size`` blocks. At the 1000 resamples
+    this module is called with, an int64 matrix is 8 GB at n=1M and 56 GB at the 7M rows this package's own predict guards cite as production -- while the live
+    working set is one block. Rows are still drawn in ascending order, one full row per iteration, so the RNG stream is untouched and this is not an approximation.
     """
     stratify = _validated_stratify(stratify, n)
     if stratify is None:
@@ -260,20 +243,16 @@ def bootstrap_auc_brier_ll_ece_batch(
     Returns ``{"roc_auc": {...}, "brier": {...}, "log_loss": {...}, "ece": {...}}`` -- same shape as
     ``bootstrap_metrics`` for this exact metric set. Handles BOTH tie-free and tied base scores (see
     :func:`_bootstrap_batch_auc_brier_ll_ece_grouped`'s docstring for why the tie-free-only gate this
-    function used to hard-require was itself the bigger, more damaging pattern: real predicted
-    probabilities routinely repeat at scale, silently forcing the fully serial ``bootstrap_metrics``
-    fallback on exactly the large real-world runs this fusion targets). Still returns ``None`` for
-    ``n < 2`` so the caller falls back to ``bootstrap_metrics`` on a degenerate input.
+    function used to hard-require was itself the bigger, more damaging pattern: real predicted probabilities routinely repeat at scale, silently forcing the fully
+    serial ``bootstrap_metrics`` fallback on exactly the large real-world runs this fusion targets). Still returns ``None`` for ``n < 2`` so the caller falls back
+    to ``bootstrap_metrics`` on a degenerate input.
 
-    Bit-identical to ``bootstrap_metrics(y_true, p_pos, {"brier": ..., "log_loss": ..., "ece": ...},
-    metric_fns_idx={"roc_auc": make_bootstrap_auc_resampler(y_true, p_pos)}, stratify=stratify,
-    random_state=random_state, method=method)`` for the same inputs: identical resample index
-    sequence (:func:`_generate_resample_idxs` matches the generic loop's RNG call order exactly),
-    identical per-resample metric values (same underlying njit kernels -- the grouped AUC counting is
-    bit-identical to the exact/tie-free resampler on ANY base scores, tied or not, per
-    ``_fused_resample_auc_grouped``'s docstring), identical CI reduction (the same ``_ci_from_samples``
-    / jackknife helpers, called unchanged). Log-loss is clipped at the eps of the prediction dtype (:func:`_prediction_log_loss_eps`), exactly as the
-    fallback's ``fast_log_loss`` does, so float32 probabilities holding exact 0/1 score the same on both paths.
+    Bit-identical to ``bootstrap_metrics(y_true, p_pos, {"brier": ..., "log_loss": ..., "ece": ...}, metric_fns_idx={"roc_auc": make_bootstrap_auc_resampler(y_true,
+    p_pos)}, stratify=stratify, random_state=random_state, method=method)`` for the same inputs: identical resample index sequence (:func:`_generate_resample_idxs`
+    matches the generic loop's RNG call order exactly), identical per-resample metric values (same underlying njit kernels -- the grouped AUC counting is
+    bit-identical to the exact/tie-free resampler on ANY base scores, tied or not, per ``_fused_resample_auc_grouped``'s docstring), identical CI reduction (the
+    same ``_ci_from_samples`` / jackknife helpers, called unchanged). Log-loss is clipped at the eps of the prediction dtype (:func:`_prediction_log_loss_eps`),
+    exactly as the fallback's ``fast_log_loss`` does, so float32 probabilities holding exact 0/1 score the same on both paths.
     """
     y_true = np.ascontiguousarray(y_true)
     p_pos = np.ascontiguousarray(p_pos)
@@ -342,10 +321,8 @@ def bootstrap_auc_brier_ll_ece_batch(
             continue
         n_failed = n_bootstrap - finite.shape[0]
         if n_failed > n_bootstrap // 4:
-            # Same diagnostic contract as the documented-'bit-identical' sibling bootstrap_metrics
-            # (evaluation/bootstrap.py): AUC can legitimately go NaN on unstratified resamples of
-            # imbalanced binary targets, so a high failure rate here is exactly the case where the
-            # surviving-sample CI is most likely biased and worth surfacing.
+            # Same diagnostic contract as the documented-'bit-identical' sibling bootstrap_metrics (evaluation/bootstrap.py): AUC can legitimately go NaN on unstratified
+            # resamples of imbalanced binary targets, so a high failure rate here is exactly the case where the surviving-sample CI is most likely biased and worth surfacing.
             log_throttle(
                 logger, "bootstrap_fused_binary_bundle_resamples_failed", logging.WARNING,
                 "bootstrap_auc_brier_ll_ece_batch: %d/%d resamples failed for %r; CI computed over %d surviving samples may be biased.",
@@ -366,15 +343,11 @@ def bootstrap_auc_brier_ll_ece_batch(
                 per_row = np.where(y_f64 == 1, -np.log(_pc), -np.log(1.0 - _pc))
                 jackknife = _jackknife_mean_metric(y_true, per_row, requires_both_classes=True)
             elif name == "ece":
-                # _jackknife_ece is the SAME O(n) closed-form honest_diagnostics._bootstrap_block's
-                # bootstrap_metrics fallback path already wires into jackknife_fns["ece"] (
-                # ~800x vs the generic gather jackknife) -- this bundle used to duplicate the OLD, pre-fix
-                # bootstrap_metrics behaviour (a bare _jackknife_metric gather call) instead of the closed
-                # form, caught live via a 2M-row cProfile: _jackknife_metric cost 24.0s/12 calls here, now
-                # that the tied-scores fix above routes nearly every _bootstrap_block call through this
-                # module. Mirrors bootstrap_metrics's own custom-jackknife-then-gather-fallback order: try
-                # the closed form first, fall back to the generic gather only on its documented degeneracy
-                # (n<3, non-binary labels, non-finite total).
+                # _jackknife_ece is the SAME O(n) closed-form honest_diagnostics._bootstrap_block's bootstrap_metrics fallback path already wires into jackknife_fns["ece"] (
+                # ~800x vs the generic gather jackknife) -- this bundle used to duplicate the OLD, pre-fix bootstrap_metrics behaviour (a bare _jackknife_metric gather call)
+                # instead of the closed form, caught live via a 2M-row cProfile: _jackknife_metric cost 24.0s/12 calls here, now that the tied-scores fix above routes nearly
+                # every _bootstrap_block call through this module. Mirrors bootstrap_metrics's own custom-jackknife-then-gather-fallback order: try the closed form first, fall
+                # back to the generic gather only on its documented degeneracy (n<3, non-binary labels, non-finite total).
                 jackknife = _jackknife_ece(y_true, p_pos, n_bins=n_bins)
                 if jackknife is None:
                     jackknife = _jackknife_metric(

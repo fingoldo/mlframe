@@ -1,17 +1,13 @@
 """Regression tests for audits/full_audit_2026-07-21/x_oss_hygiene_packaging.md findings F2-F7.
 
-F1 (CHANGELOG.md's [Unreleased] section violating its own "lean and user-focused" policy) was
-ALREADY resolved by an earlier session's compression pass (before this audit report was even
-generated against the pre-compression file) -- confirmed no profiling-narrative bloat pattern
-(round-by-round wall-clock numbers, cProfile tottime/cumtime, audit-finding-ID references) remains.
+F1 (CHANGELOG.md's [Unreleased] section violating its own "lean and user-focused" policy) was ALREADY resolved by an earlier session's compression pass (before
+this audit report was even generated against the pre-compression file) -- confirmed no profiling-narrative bloat pattern (round-by-round wall-clock numbers,
+cProfile tottime/cumtime, audit-finding-ID references) remains.
 
-PR1 (add CODE_OF_CONDUCT.md) is explicitly declined per standing user instruction -- F2 is closed
-by removing the two dead MANIFEST.in include lines instead. PR2 (mkdocs nav/docs sync CI check),
-PR3 (dependency-duplication lint), PR4 (cut a 0.10.0/1.0.0 release) are process proposals with no
-reported bug -- deferred. PR5 (blanket eol=lf in .gitattributes) assessed and deferred: forcing it
-would trigger a repo-wide line-ending rewrite on the next checkout, exactly the CRLF-mangling risk
-class this project's own conventions are set up to avoid -- not worth the blast radius for one
-`.sh`-adjacent hygiene nit.
+PR1 (add CODE_OF_CONDUCT.md) is explicitly declined per standing user instruction -- F2 is closed by removing the two dead MANIFEST.in include lines instead.
+PR2 (mkdocs nav/docs sync CI check), PR3 (dependency-duplication lint), PR4 (cut a 0.10.0/1.0.0 release) are process proposals with no reported bug -- deferred.
+PR5 (blanket eol=lf in .gitattributes) assessed and deferred: forcing it would trigger a repo-wide line-ending rewrite on the next checkout, exactly the
+CRLF-mangling risk class this project's own conventions are set up to avoid -- not worth the blast radius for one `.sh`-adjacent hygiene nit.
 """
 
 from __future__ import annotations

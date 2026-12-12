@@ -1,8 +1,7 @@
 """A label whose own panel title refers to its suffix must not have that suffix truncated away.
 
-``slice_finder`` and ``category_discriminability`` append the payload their titles tell the reader to look
-for -- "(n=12_345, 2.31x)", "(n=248, p=0.35)". The cap kept the head and appended an ellipsis, so on a
-two-feature slice (which slice_finder produces by default, and whose bounds string alone runs past the cap)
+``slice_finder`` and ``category_discriminability`` append the payload their titles tell the reader to look for -- "(n=12_345, 2.31x)", "(n=248, p=0.35)". The
+cap kept the head and appended an ellipsis, so on a two-feature slice (which slice_finder produces by default, and whose bounds string alone runs past the cap)
 the chart documented a field it had just deleted.
 """
 

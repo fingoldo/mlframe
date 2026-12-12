@@ -1,11 +1,9 @@
-"""Task B feasibility proof: the median-gate pseudo-unary fits the existing recipe
-machinery EXACTLY like the prewarp pseudo-unary. We show:
+"""Task B feasibility proof: the median-gate pseudo-unary fits the existing recipe machinery EXACTLY like the prewarp pseudo-unary. We show:
   1. EngineeredRecipe.extra round-trips a single float (the train median).
   2. A gate_med replay (x>median) is bit-identical fit-vs-transform given the same x.
   3. The leak-safety property: median from TRAIN, applied to TEST, never touches y.
 
-This does NOT edit production; it demonstrates the minimal spec needed so the
-recommendation to the pipeline owner is concrete.
+This does NOT edit production; it demonstrates the minimal spec needed so the recommendation to the pipeline owner is concrete.
 """
 from __future__ import annotations
 import warnings
@@ -28,8 +26,7 @@ def main():
     # FIT: median from TRAIN only
     med_a = float(np.median(a_tr))
 
-    # Build a recipe carrying ONLY the new state: a single float in extra.
-    # (binary_name 'mul' already exists; gate_med is a pseudo-unary on side a.)
+    # Build a recipe carrying ONLY the new state: a single float in extra. (binary_name 'mul' already exists; gate_med is a pseudo-unary on side a.)
     rec = EngineeredRecipe(
         name="mul(gate_med(a),b)",
         kind="unary_binary",

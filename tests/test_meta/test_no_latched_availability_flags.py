@@ -1,19 +1,15 @@
 """A broad `except` must not cache a process-lifetime "unavailable" verdict.
 
-An availability probe wrapped in `except Exception` and memoised into a module global turns the first
-exception of the run into the answer for the rest of it. What such probes actually see is a moment, not a
-fact about the machine: another process holding the device, an allocation failing at that instant, a driver
-reset, a fault raised out of a device-count call under contention. `ImportError` is the one genuine
-absence, and caching that is correct.
+An availability probe wrapped in `except Exception` and memoised into a module global turns the first exception of the run into the answer for the rest of it.
+What such probes actually see is a moment, not a fact about the machine: another process holding the device, an allocation failing at that instant, a driver
+reset, a fault raised out of a device-count call under contention. `ImportError` is the one genuine absence, and caching that is correct.
 
-Three instances were fixed in this repository, each silent and each paid for the whole run: the metrics
-argsort probe, giving back the ~10% end-to-end win its own A/B header records at 200k rows; the ShapProxied
-cluster-SU probe, putting the whole pair loop on the CPU for every later fit; and the transformer probe,
+Three instances were fixed in this repository, each silent and each paid for the whole run: the metrics argsort probe, giving back the ~10% end-to-end win its
+own A/B header records at 200k rows; the ShapProxied cluster-SU probe, putting the whole pair loop on the CPU for every later fit; and the transformer probe,
 which review had missed and this check found.
 
-The flags below are the ones it still reports. All five are deliberate and are recorded with the reason,
-because a latch that a caller re-arms, or one reached only after the retries are exhausted, is doing what
-it should.
+The flags below are the ones it still reports. All five are deliberate and are recorded with the reason, because a latch that a caller re-arms, or one reached
+only after the retries are exhausted, is doing what it should.
 """
 
 from __future__ import annotations

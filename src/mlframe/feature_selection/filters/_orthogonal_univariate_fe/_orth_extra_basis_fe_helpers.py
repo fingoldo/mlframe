@@ -24,12 +24,9 @@ from .._numba_utils_shared import radix_order_f32, radix_order_f64
 logger = logging.getLogger(__name__)
 
 
-# Backlog #13: ``"wavelet"`` adds the Haar / localized
-# multiresolution basis alongside the global Fourier + fixed-knot spline. Its
-# legs are held-out-scale-selected in ``_wavelet_basis_fe`` and emitted here so
-# the extra-basis path (``fe_hybrid_orth_enable`` / ``extra_bases``) can route
-# them through the same MI-uplift gate. The standalone default-on stage
-# (``fe_wavelet_enable``) reuses the same generator + recipe builder.
+# Backlog #13: ``"wavelet"`` adds the Haar / localized multiresolution basis alongside the global Fourier + fixed-knot spline. Its legs are
+# held-out-scale-selected in ``_wavelet_basis_fe`` and emitted here so the extra-basis path (``fe_hybrid_orth_enable`` / ``extra_bases``) can route them through
+# the same MI-uplift gate. The standalone default-on stage (``fe_wavelet_enable``) reuses the same generator + recipe builder.
 _EXTRA_BASIS_KINDS = ("spline", "fourier", "wavelet")
 
 
@@ -38,13 +35,11 @@ logger = logging.getLogger(__name__)
 
 @numba.njit(fastmath=True, cache=True, nogil=True)
 def _corr_sq_reductions_njit(v: np.ndarray, y_centered: np.ndarray) -> tuple:
-    """Fuse the three ``_corr_sq_centered`` reductions - ``sum(v)``, ``v@v``,
-    ``v@y_centered`` - into ONE sequential pass over ``v``/``y_centered``.
+    """Fuse the three ``_corr_sq_centered`` reductions - ``sum(v)``, ``v@v``, ``v@y_centered`` - into ONE sequential pass over ``v``/``y_centered``.
 
-    The numpy form ran three separate reductions, and the 1-D ``v @ v`` / ``v @ y``
-    dispatch to threaded BLAS whose per-call thread spin-up dominates at the periodogram
-    call volume (a ~50x cliff at n~20k). One njit walk is 3-54x faster across n=1.6k..100k,
-    bit-close to ~1e-14 (reduction-order single-ULP, far below any frequency-rank scale)."""
+    The numpy form ran three separate reductions, and the 1-D ``v @ v`` / ``v @ y`` dispatch to threaded BLAS whose per-call thread spin-up dominates at the
+    periodogram call volume (a ~50x cliff at n~20k). One njit walk is 3-54x faster across n=1.6k..100k, bit-close to ~1e-14 (reduction-order single-ULP, far below
+    any frequency-rank scale)."""
     n = v.shape[0]
     sv = 0.0
     vv = 0.0
@@ -58,26 +53,20 @@ def _corr_sq_reductions_njit(v: np.ndarray, y_centered: np.ndarray) -> tuple:
 
 
 def _corr_sq_centered(v: np.ndarray, y_centered: np.ndarray, y_ss: float) -> float:
-    """Squared Pearson correlation of ``v`` with a pre-centered ``y`` whose
-    sum-of-squares is ``y_ss``. Avoids ``np.corrcoef`` (2x2-matrix build + two
-    std passes) - a direct centered dot product. Returns 0.0 on a degenerate
-    ``v``.
+    """Squared Pearson correlation of ``v`` with a pre-centered ``y`` whose sum-of-squares is ``y_ss``. Avoids ``np.corrcoef`` (2x2-matrix build + two std passes) - a
+    direct centered dot product. Returns 0.0 on a degenerate ``v``.
 
-    Computes the centered SS / numerator from RAW ``v`` dot products so no
-    length-n ``v - v.mean()`` temporary is allocated: ``v_ss = v@v - sum(v)^2/n``,
-    and ``num = v @ y_centered`` is IDENTITY-equal to the centered ``vc @ y_centered``
-    because ``y_centered`` sums to zero (the ``v.mean()*sum(y_centered)`` cross
-    term vanishes). The three reductions are fused into one njit pass
-    (:func:`_corr_sq_reductions_njit`); the reduction-order shift is ~1e-14 (single
-    ULP), far below any selection-altering scale."""
+    Computes the centered SS / numerator from RAW ``v`` dot products so no length-n ``v - v.mean()`` temporary is allocated: ``v_ss = v@v - sum(v)^2/n``, and ``num
+    = v @ y_centered`` is IDENTITY-equal to the centered ``vc @ y_centered`` because ``y_centered`` sums to zero (the ``v.mean()*sum(y_centered)`` cross term
+    vanishes). The three reductions are fused into one njit pass (:func:`_corr_sq_reductions_njit`); the reduction-order shift is ~1e-14 (single ULP), far below any
+    selection-altering scale."""
     n = v.shape[0]
     sv, vv, vy = _corr_sq_reductions_njit(np.ascontiguousarray(v, dtype=_crit_np_dtype()), y_centered)
     v_ss = vv - sv * sv / n
-    # RELATIVE degeneracy guard (P1-4): the raw-moment form ``vv - sv^2/n`` catastrophically cancels for a
-    # near-constant ``v`` - it can land at a tiny positive residual (e.g. 1e-23) that clears an absolute
-    # 1e-24 floor yet makes ``(vy^2)/(v_ss*y_ss)`` explode past 1.0, letting a degenerate column win the
-    # periodogram. A genuinely varying v has ``v_ss`` an O(1) fraction of ``vv``; cancellation gives
-    # ``v_ss << vv``. Reject when the centered SS is a negligible fraction of the raw SS.
+    # RELATIVE degeneracy guard (P1-4): the raw-moment form ``vv - sv^2/n`` catastrophically cancels for a near-constant ``v`` - it can land at a tiny positive
+    # residual (e.g. 1e-23) that clears an absolute 1e-24 floor yet makes ``(vy^2)/(v_ss*y_ss)`` explode past 1.0, letting a degenerate column win the periodogram. A
+    # genuinely varying v has ``v_ss`` an O(1) fraction of ``vv``; cancellation gives ``v_ss << vv``. Reject when the centered SS is a negligible fraction of the raw
+    # SS.
     if v_ss <= 1e-12 * vv or v_ss < VARIANCE_FLOOR or y_ss < VARIANCE_FLOOR:
         return 0.0
     return float((vy * vy) / (v_ss * y_ss))
@@ -86,12 +75,9 @@ def _corr_sq_centered(v: np.ndarray, y_centered: np.ndarray, y_ss: float) -> flo
 def _periodogram_power(z01: np.ndarray, y: np.ndarray, freq: float) -> float:
     """Phase-invariant periodogram power of ``y`` at z-space frequency ``freq``.
 
-    ``corr(sin(2*pi*freq*z), y)^2 + corr(cos(2*pi*freq*z), y)^2`` - the sum of
-    the squared linear correlations of the sin and cos projections. Phase-
-    invariant because a pure ``sin(2*pi*freq*z + phi)`` decomposes into a
-    sin + cos mix whose combined power is independent of phi. Returns 0.0 when
-    either projection degenerates (constant), so a frequency whose sin/cos
-    collapse over the slice never wins.
+    ``corr(sin(2*pi*freq*z), y)^2 + corr(cos(2*pi*freq*z), y)^2`` - the sum of the squared linear correlations of the sin and cos projections. Phase-invariant
+    because a pure ``sin(2*pi*freq*z + phi)`` decomposes into a sin + cos mix whose combined power is independent of phi. Returns 0.0 when either projection
+    degenerates (constant), so a frequency whose sin/cos collapse over the slice never wins.
 
     Convenience wrapper that centers ``y`` once; the hot per-column loops call
     :func:`_corr_sq_centered` directly with a pre-centered ``y`` to skip the
@@ -113,13 +99,11 @@ _POWER_CENTERED_PAR_NBLOCKS = 64
 
 @numba.njit(fastmath=True, parallel=True, cache=True, nogil=True)
 def _power_centered_fused_par_njit(z: np.ndarray, yc: np.ndarray, y_ss: float, freq: float) -> float:
-    """Periodogram power = corr(sin)^2 + corr(cos)^2 with sin/cos + both centered-SS reductions fused, no
-    length-n temporaries. Parallel over a FIXED number of contiguous row-blocks (not a numba auto-reduction
-    over ``prange(n)``): each block sums serially into a private partial row, then the partials combine in a
-    fixed block order. The result is bit-IDENTICAL across thread counts / process starts (deterministic float
-    reduction order), so the downstream razor-tie frequency argmax (_refine_peak_freq) is process-stable.
-    Bit-close to ~1e-15 (reduction-order) of the numpy-sin/cos + _corr_sq_centered path - far below any
-    frequency-rank scale."""
+    """Periodogram power = corr(sin)^2 + corr(cos)^2 with sin/cos + both centered-SS reductions fused, no length-n temporaries. Parallel over a FIXED number of
+    contiguous row-blocks (not a numba auto-reduction over ``prange(n)``): each block sums serially into a private partial row, then the partials combine in a fixed
+    block order. The result is bit-IDENTICAL across thread counts / process starts (deterministic float reduction order), so the downstream razor-tie frequency
+    argmax (_refine_peak_freq) is process-stable. Bit-close to ~1e-15 (reduction-order) of the numpy-sin/cos + _corr_sq_centered path - far below any frequency-rank
+    scale."""
     n = z.shape[0]
     tp = 2.0 * np.pi * freq
     nblocks = _POWER_CENTERED_PAR_NBLOCKS
@@ -155,9 +139,8 @@ def _power_centered_fused_par_njit(z: np.ndarray, yc: np.ndarray, y_ss: float, f
         sums += partials[b, 0]; ss_s += partials[b, 1]; sy += partials[b, 2]
         sumc += partials[b, 3]; ss_c += partials[b, 4]; cy += partials[b, 5]
     out = 0.0
-    # RELATIVE degeneracy guard (P1-4): reject when the centered SS is a negligible fraction of the raw
-    # SS (catastrophic-cancellation residual for a near-constant sin/cos projection) - an absolute 1e-24
-    # floor lets a ~1e-23 residual through and explodes the ratio, letting a degenerate frequency win.
+    # RELATIVE degeneracy guard (P1-4): reject when the centered SS is a negligible fraction of the raw SS (catastrophic-cancellation residual for a near-constant
+    # sin/cos projection) - an absolute 1e-24 floor lets a ~1e-23 residual through and explodes the ratio, letting a degenerate frequency win.
     v_ss = ss_s - sums * sums / n
     if v_ss > 1e-12 * ss_s and v_ss >= VARIANCE_FLOOR and y_ss >= VARIANCE_FLOOR:
         out += (sy * sy) / (v_ss * y_ss)
@@ -171,17 +154,13 @@ def _power_centered_fused_par_njit(z: np.ndarray, yc: np.ndarray, y_ss: float, f
 def _power_centered_batch_njit(z: np.ndarray, yc: np.ndarray, y_ss: float, freqs: np.ndarray) -> np.ndarray:
     """Batch of :func:`_power_centered_fused_par_njit` over every ``freqs[i]``, ONE parallel dispatch.
 
-    ``_refine_peak_freq``'s ``_scan`` helper grid-searches a frequency band by calling
-    ``_power_centered`` once per candidate point in a serial Python ``for`` loop (~9-21 points per
-    scan, 2 scans per refine call) -- each call independently re-dispatches the parallel njit kernel
-    (its own thread-launch overhead) even though every candidate in one scan shares the SAME
-    ``z``/``yc``/``y_ss``, only ``freq`` varies. 2M-row cProfile (combo `c0016_c3f401e4`,
-    master-seed 2026_04_29): `_power_centered` 30.98s tottime / 2134 calls. Flattens the work into
-    ``n_freqs * nblocks`` independent (frequency, block) partial-sum tasks scheduled across ONE
-    ``prange``, then reduces each frequency's own ``nblocks`` partials in the SAME fixed 0..NB-1
-    order the single-frequency kernel uses -- bit-identical per-frequency result (the reduction order
-    within a frequency is unchanged; only which OTHER frequencies' blocks happen to run concurrently
-    on other threads differs, which cannot affect a given frequency's own float accumulation)."""
+    ``_refine_peak_freq``'s ``_scan`` helper grid-searches a frequency band by calling ``_power_centered`` once per candidate point in a serial Python ``for`` loop
+    (~9-21 points per scan, 2 scans per refine call) -- each call independently re-dispatches the parallel njit kernel (its own thread-launch overhead) even though
+    every candidate in one scan shares the SAME ``z``/``yc``/``y_ss``, only ``freq`` varies. 2M-row cProfile (combo `c0016_c3f401e4`, master-seed 2026_04_29):
+    `_power_centered` 30.98s tottime / 2134 calls. Flattens the work into ``n_freqs * nblocks`` independent (frequency, block) partial-sum tasks scheduled across
+    ONE ``prange``, then reduces each frequency's own ``nblocks`` partials in the SAME fixed 0..NB-1 order the single-frequency kernel uses -- bit-identical
+    per-frequency result (the reduction order within a frequency is unchanged; only which OTHER frequencies' blocks happen to run concurrently on other threads
+    differs, which cannot affect a given frequency's own float accumulation)."""
     n = z.shape[0]
     nf = freqs.shape[0]
     nblocks = _POWER_CENTERED_PAR_NBLOCKS
@@ -253,13 +232,10 @@ def _power_centered_batch_njit(z: np.ndarray, yc: np.ndarray, y_ss: float, freqs
 
 
 def _power_centered(z: np.ndarray, yc: np.ndarray, y_ss: float, freq: float) -> float:
-    """Periodogram power at ``freq`` against a pre-centered ``y`` (``yc``,
-    sum-of-squares ``y_ss``). Hot-loop variant that skips re-centering y."""
-    # bench-attempt-rejected (2026-06-13): a SERIAL fused njit kernel measured 1.06x@n800 / 0.89x@n1667 /
-    # 1.26x@n5000 / 0.80x@n20000 - numba scalar sin/cos loses to numpy's vectorised transcendental ufunc.
-    # The PARALLEL fused twin (prange) instead WINS from ~n>=4k (1.45x@5k / 2.48x@20k / 2.71x@50k / 3.11x@100k,
-    # rel ~1e-15) - the per-element sin/cos work amortises thread spawn. Gated below; serial numpy path stays
-    # for small n. bench: _benchmarks/bench_power_centered_njit.py.
+    """Periodogram power at ``freq`` against a pre-centered ``y`` (``yc``, sum-of-squares ``y_ss``). Hot-loop variant that skips re-centering y."""
+    # bench-attempt-rejected (2026-06-13): a SERIAL fused njit kernel measured 1.06x@n800 / 0.89x@n1667 / 1.26x@n5000 / 0.80x@n20000 - numba scalar sin/cos loses to
+    # numpy's vectorised transcendental ufunc. The PARALLEL fused twin (prange) instead WINS from ~n>=4k (1.45x@5k / 2.48x@20k / 2.71x@50k / 3.11x@100k, rel ~1e-15) -
+    # the per-element sin/cos work amortises thread spawn. Gated below; serial numpy path stays for small n. bench: _benchmarks/bench_power_centered_njit.py.
     if z.shape[0] >= _POWER_CENTERED_PAR_MIN_N:
         with parallel_kernel_entry():  # parallel=True prange: the Fourier fan-out threads must not enter it together (macOS abort)
             return float(_power_centered_fused_par_njit(
@@ -273,25 +249,20 @@ def _power_centered(z: np.ndarray, yc: np.ndarray, y_ss: float, freq: float) -> 
 def _refine_peak_freq(
     z_tr: np.ndarray, yc: np.ndarray, y_ss: float, coarse_f: float,
 ) -> float:
-    """Two-stage local-refine of ``coarse_f`` on the TRAIN rows (pre-centered
-    ``yc`` / ``y_ss``), maximising periodogram power.
+    """Two-stage local-refine of ``coarse_f`` on the TRAIN rows (pre-centered ``yc`` / ``y_ss``), maximising periodogram power.
 
-    Stage 1 scans +-0.25 at 0.05 step (the coarse-grid spacing); stage 2 then
-    scans +-0.05 at 0.0125 step around the stage-1 winner. The finer second
-    pass tightens secondary-peak localisation after deflation - which widens
-    the downstream Ridge recovery margin on multitone signals (a 0.05-only
-    refine left secondary tones mis-located by up to ~0.3, costing R^2)."""
+    Stage 1 scans +-0.25 at 0.05 step (the coarse-grid spacing); stage 2 then scans +-0.05 at 0.0125 step around the stage-1 winner. The finer second pass tightens
+    secondary-peak localisation after deflation - which widens the downstream Ridge recovery margin on multitone signals (a 0.05-only refine left secondary tones
+    mis-located by up to ~0.3, costing R^2)."""
     def _scan(center: float, half_width: float, step: float) -> tuple[float, float]:
         """Grid-scan candidate frequencies in ``[center-half_width, center+half_width]`` and return the best ``(freq, score)`` pair."""
         lo_r = max(0.05, center - half_width)
         hi_r = center + half_width
         n_steps = round((hi_r - lo_r) / step) + 1
         cand_freqs = [center] + [lo_r + step * k for k in range(n_steps)]
-        # Batched fused-njit dispatch (see _power_centered_batch_njit's docstring): every candidate in
-        # one scan shares the SAME z_tr/yc/y_ss, only freq varies, so this fuses the whole grid into ONE
-        # parallel-njit call instead of one dispatch per candidate. Bit-identical to the per-call
-        # _power_centered path; gated on the SAME n threshold that path uses to pick the parallel
-        # kernel, so the small-n numpy fallback (never worth batching) is untouched.
+        # Batched fused-njit dispatch (see _power_centered_batch_njit's docstring): every candidate in one scan shares the SAME z_tr/yc/y_ss, only freq varies, so this
+        # fuses the whole grid into ONE parallel-njit call instead of one dispatch per candidate. Bit-identical to the per-call _power_centered path; gated on the SAME n
+        # threshold that path uses to pick the parallel kernel, so the small-n numpy fallback (never worth batching) is untouched.
         if z_tr.shape[0] >= _POWER_CENTERED_PAR_MIN_N:
             with parallel_kernel_entry():  # parallel=True prange: the Fourier fan-out threads must not enter it together (macOS abort)
                 powers = _power_centered_batch_njit(
@@ -314,15 +285,13 @@ def _refine_peak_freq(
 
 
 def _deflate_sincos(z: np.ndarray, y: np.ndarray, freq: float) -> np.ndarray:
-    """Residual of ``y`` after least-squares projection onto
-    ``[1, sin(2*pi*freq*z), cos(2*pi*freq*z)]``. Removes the contribution of
-    one detected frequency so the next peak-pick sees the remaining tones."""
+    """Residual of ``y`` after least-squares projection onto ``[1, sin(2*pi*freq*z), cos(2*pi*freq*z)]``. Removes the contribution of one detected frequency so the
+    next peak-pick sees the remaining tones."""
     ang = 2.0 * np.pi * float(freq) * z
     A = stack_columns([np.ones_like(z), np.sin(ang), np.cos(ang)])
     try:
-        # Normal-equations solve on the well-conditioned 3-column [1, sin, cos] design (faster than the SVD
-        # lstsq); fall back to SVD lstsq if A^T A is singular (a degenerate freq collapsing the sin column ->
-        # rank-deficient, where lstsq's min-norm solution is the robust choice). Same projection residual.
+        # Normal-equations solve on the well-conditioned 3-column [1, sin, cos] design (faster than the SVD lstsq); fall back to SVD lstsq if A^T A is singular (a
+        # degenerate freq collapsing the sin column -> rank-deficient, where lstsq's min-norm solution is the robust choice). Same projection residual.
         AtA = A.T @ A
         coef = np.linalg.solve(AtA, A.T @ y)
         return np.asarray(y - A @ coef)
@@ -331,11 +300,10 @@ def _deflate_sincos(z: np.ndarray, y: np.ndarray, freq: float) -> np.ndarray:
             coef, *_ = np.linalg.lstsq(A, y, rcond=None)
             return np.asarray(y - A @ coef)
         except Exception as e:
-            # Returning `y` UNCHANGED breaks this function's whole contract -- "removes the contribution of one
-            # detected frequency so the next peak-pick sees the remaining tones" -- because the caller's
-            # iterative loop then re-detects the same tone and reports it as several distinct frequencies. The
-            # value is not neutral, so the failure is announced rather than logged at debug; both solves failing
-            # means the design is genuinely unusable at this frequency and there is nothing better to return.
+            # Returning `y` UNCHANGED breaks this function's whole contract -- "removes the contribution of one detected frequency so the next peak-pick sees the remaining
+            # tones" -- because the caller's iterative loop then re-detects the same tone and reports it as several distinct frequencies. The value is not neutral, so the
+            # failure is announced rather than logged at debug; both solves failing means the design is genuinely unusable at this frequency and there is nothing better to
+            # return.
             log_throttle(
                 logger,
                 "deflate_sincos_both_solves_failed",
@@ -455,8 +423,7 @@ def _greedy_fourier_frequency_search(max_freqs, y_tr, y_va, grid, _coarse_basis,
         refined_f = _refine_peak_freq(z_tr, yc, y_ss, best_f)
         # Skip a frequency we've already locked (within half a coarse step).
         if any(abs(refined_f - g) < 0.25 for g in out):
-            # Deflate at the coarse peak anyway so the loop can advance, then
-            # continue searching the remaining spectrum.
+            # Deflate at the coarse peak anyway so the loop can advance, then continue searching the remaining spectrum.
             y_tr = _deflate_sincos(z_tr, y_tr, refined_f)
             y_va = _deflate_sincos(z_va, y_va, refined_f)
             continue

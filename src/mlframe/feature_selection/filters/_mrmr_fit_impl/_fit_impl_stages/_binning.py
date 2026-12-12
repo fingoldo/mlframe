@@ -159,7 +159,8 @@ def start_discretization_warmup(self: Any, X: Any, y: Any) -> None:
 
     The edges of a column are a function of its values, the target and the settings only, and are memoised by content (``compute_col_edges``), so categorising the raw frame now fills the memo
     and the real categorisation after the cascades takes those columns from it (the codes are then the same ones: an edge hit returns the edges the search would). The pass reads a private copy of
-    the frame; ``_discretize_inputs`` waits for it. Does nothing for an unsupervised strategy, a non-pandas frame, the legacy fill path or with the stage concurrency off."""
+    the frame; ``_discretize_inputs`` waits for it. Does nothing for an unsupervised strategy, a non-pandas frame, the legacy fill path or with the stage concurrency off.
+    """
     import pandas as pd
 
     from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_concurrency import concurrency_enabled
@@ -362,9 +363,8 @@ def _install_honest_null_hook(
 
     _attach_column_hook(_honest_null_codes, _binner, _y_raw_for_null, len(cols))
 
-    # Numba spec for the honest null (see _mdlp_honest_njit): only the plain 'mdlp' (fayyad_irani) strategy with no extra kwargs is
-    # covered by the njit chain, whose identity with categorize_dataset was verified on continuous columns; other strategies keep
-    # the categorise-per-permutation path.
+    # Numba spec for the honest null (see _mdlp_honest_njit): only the plain 'mdlp' (fayyad_irani) strategy with no extra kwargs is covered by the njit chain, whose
+    # identity with categorize_dataset was verified on continuous columns; other strategies keep the categorise-per-permutation path.
     _kw_keys = set((_binning_kwargs or {}).keys())
     _strategy_lc = _binning.scheme
     # ``mdlp_fast_mode=False`` is the production default, so spelling it out selects the same categorisation; only ``True`` (the
@@ -400,11 +400,10 @@ def _install_honest_null_hook(
 def _strategy_kwargs(self: Any, _binning: BinningSpec) -> Any:
     """The ``binning_kwargs`` of the categorisation: the user's, with the cardinality cap's ``max_depth`` and the shared adaptive-bin ceiling added as defaults."""
     _binning_kwargs = getattr(self, "binning_kwargs", None)
-    # When capping cardinality for the compact-codes int8 goal, also bound the NUMERIC side: the supervised MDLP
-    # (fayyad_irani) recursion can emit up to 2**max_depth intervals (default max_depth=8 -> ~256), which would exceed
-    # int8 just like a high-card categorical. Cap max_depth to floor(log2(cap)) so numeric bins <= cap too (unless the
-    # user pinned max_depth explicitly). This makes max_categorical_cardinality a single knob for a universally-narrow
-    # codes matrix - categorical tail folded AND numeric intervals bounded.
+    # When capping cardinality for the compact-codes int8 goal, also bound the NUMERIC side: the supervised MDLP (fayyad_irani) recursion can emit up to 2**max_depth
+    # intervals (default max_depth=8 -> ~256), which would exceed int8 just like a high-card categorical. Cap max_depth to floor(log2(cap)) so numeric bins <= cap too
+    # (unless the user pinned max_depth explicitly). This makes max_categorical_cardinality a single knob for a universally-narrow codes matrix - categorical tail
+    # folded AND numeric intervals bounded.
     _cap = getattr(self, "max_categorical_cardinality", None)
     if _cap and int(_cap) < 255 and _binning.mdlp_family:  # at the default cap the default depth (<= 256 intervals) already fits
         _md = max(2, int(np.floor(np.log2(int(_cap)))))
@@ -417,10 +416,9 @@ def _strategy_kwargs(self: Any, _binning: BinningSpec) -> Any:
                 "binning_scheme=%r: max_categorical_cardinality=%s caps the MDLP recursion at max_depth=%d, i.e. at most %d intervals per numeric column; pass binning_kwargs={'max_depth': ...} or raise max_categorical_cardinality (255 and above leaves the default depth) to allow more.",
                 _binning.scheme, int(_cap), _md, 2**_md,
             )
-    # Constructor-level shared adaptive-bin-count ceiling of the schemes that pick their own count (bayesian_blocks, mah, optimal_joint; the count rules of the quantile / uniform
-    # schemes are bounded by ``nbins_cap``) - see MRMR.__init__'s max_adaptive_nbins docstring and _adaptive_nbins.MAX_ADAPTIVE_NBINS).
-    # setdefault so an explicit per-method override in binning_kwargs (e.g. "knuth_m_max_cap")
-    # still wins.
+    # Constructor-level shared adaptive-bin-count ceiling of the schemes that pick their own count (bayesian_blocks, mah, optimal_joint; the count rules of the
+    # quantile / uniform schemes are bounded by ``nbins_cap``) - see MRMR.__init__'s max_adaptive_nbins docstring and _adaptive_nbins.MAX_ADAPTIVE_NBINS). setdefault
+    # so an explicit per-method override in binning_kwargs (e.g. "knuth_m_max_cap") still wins.
     _max_adaptive_nbins = getattr(self, "max_adaptive_nbins", None)
     if _max_adaptive_nbins is not None:
         _binning_kwargs = dict(_binning_kwargs or {})
@@ -469,10 +467,8 @@ def _discretize_inputs_part1(
     """Extracted block of ``_discretize_inputs`` (part 1); returns ``(binning, x_for_cat, cols, data, nbins)``."""
     _binning_kwargs = _strategy_kwargs(self, _binning)
     _plan_code_storage_for_fit(self, _binning, _binning_kwargs, _x_for_cat)
-    # The supervised strategies (mdlp / optimal_joint) need y. Pull the raw
-    # target column from the input frame - categorize_dataset is called with
-    # _x_for_cat which is a DataFrame; the target column is one of its members
-    # (target injection happens upstream in _mrmr_fit_impl).
+    # The supervised strategies (mdlp / optimal_joint) need y. Pull the raw target column from the input frame - categorize_dataset is called with _x_for_cat which is
+    # a DataFrame; the target column is one of its members (target injection happens upstream in _mrmr_fit_impl).
     _y_for_strategy = None
     if _binning.supervised:
         # Use the first target column as the supervised signal.
@@ -501,9 +497,8 @@ def _discretize_inputs_part1(
         cache_dir=getattr(self, "cache_dir", None),
     )
     logger.debug("categorized.")
-    # Supervised binning fits its cut points on the target, so the significance null must re-bin on every permuted target with the SAME
-    # production categorisation; a null that permutes y over fixed codes cannot see the in-sample bias of those cuts. The closure is
-    # stripped from pickles (see MRMR.__getstate__).
+    # Supervised binning fits its cut points on the target, so the significance null must re-bin on every permuted target with the SAME production categorisation; a
+    # null that permutes y over fixed codes cannot see the in-sample bias of those cuts. The closure is stripped from pickles (see MRMR.__getstate__).
     _supervised = _y_for_strategy is not None and _binning.supervised
     if _supervised:
         _install_honest_null_hook(

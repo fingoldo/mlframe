@@ -60,16 +60,12 @@ def _stash_fe_targets(self, _y_np, X):
         logger.warning("mrmr: FE-escalation y-rank computation failed; rank unavailable this fit: %r", exc, exc_info=True)
         self._fe_escalation_y_rank_ = None
 
-    # PREWARP ALS RECONSTRUCTION TARGET: stash the RAW CONTINUOUS y so
-    # the pair-search rank-1 ALS warp reconstructs against the faithful continuous
-    # target rather than the coarse equal-frequency screening codes the target-rebin
-    # guard (above) produces. The guard correctly coarsens ``classes_y`` for the MI
-    # screen/gates, but a least-squares f(a)*g(b) reconstruction loses fidelity on a
+    # PREWARP ALS RECONSTRUCTION TARGET: stash the RAW CONTINUOUS y so the pair-search rank-1 ALS warp reconstructs against the faithful continuous target rather than
+    # the coarse equal-frequency screening codes the target-rebin guard (above) produces. The guard correctly coarsens ``classes_y`` for the MI screen/gates, but a
+    # least-squares f(a)*g(b) reconstruction loses fidelity on a
     # non-monotone product when fit to 10-bin codes (measured |corr| 0.97 -> 0.88).
-    # Unlike the escalation rank-y this is the raw VALUES (the supervised MDLP-quality
-    # signal the ALS needs; rank-y only recovered 0.88 -> 0.88 in benchmarking). Same
-    # leak-safety: a fit-time supervised target whose emitted recipe stays a
-    # closed-form function of x. Deleted at fit end (transient, keeps the pickle slim).
+    # Unlike the escalation rank-y this is the raw VALUES (the supervised MDLP-quality signal the ALS needs; rank-y only recovered 0.88 -> 0.88 in benchmarking). Same
+    # leak-safety: a fit-time supervised target whose emitted recipe stays a closed-form function of x. Deleted at fit end (transient, keeps the pickle slim).
     # Non-numeric / multi-output y -> None (ALS falls back to ``classes_y`` codes).
     try:
         _y_pw_arr = _y_np
@@ -85,17 +81,10 @@ def _stash_fe_targets(self, _y_np, X):
 def _finalise_feature_names_in(self, X, _all_cols, _engineered_names_set, verbose):
     """Set ``feature_names_in_`` to the caller's input columns, never the engineered ones an FE stage appended."""
     if isinstance(X, pd.DataFrame) and X.columns.has_duplicates:
-        # Layer 64 defense: keep only the FIRST occurrence
-        # of each duplicate-label column position in X. The engineered
-        # rosters and the recipe ledger are NOT pruned here - the
-        # recipe is what the transform path uses to re-emit the column,
-        # so dropping the name from the roster would break
-        # ``transform`` (it tries to look up the support_ name in the
-        # input X, doesn't find the recipe replay output, and raises
-        # "MRMR.transform: N/K selected columns missing from input X").
-        # The duplicate is purely a fit-time X-frame artefact (one FE
-        # stage re-emitted a column another stage already appended);
-        # the recipe replay produces a single canonical column at
+        # Layer 64 defense: keep only the FIRST occurrence of each duplicate-label column position in X. The engineered rosters and the recipe ledger are NOT pruned
+        # here - the recipe is what the transform path uses to re-emit the column, so dropping the name from the roster would break ``transform`` (it tries to look up the
+        # support_ name in the input X, doesn't find the recipe replay output, and raises "MRMR.transform: N/K selected columns missing from input X"). The duplicate is
+        # purely a fit-time X-frame artefact (one FE stage re-emitted a column another stage already appended); the recipe replay produces a single canonical column at
         # transform time.
         _seen_cols: set[str] = set()
         _keep_positions: list[int] = []
@@ -172,19 +161,16 @@ def _prepare_input_frame(self, X, verbose):
 
     # NULLABLE-DTYPE DENSIFICATION (gaps_fe_masking-09). A pandas masked-array frame (Int64 / Float64 / boolean +
     # pd.NA) is NOT what the screen / FE-pair numba kernels and the ``dtype.kind=="f"`` NaN guard expect:
-    # ``DataFrame.to_numpy()`` on a mixed nullable frame yields object cells holding pd.NA (NOT float64+NaN), so
-    # numeric FE families (e.g. conditional_gate) silently skip those columns and the SELECTION diverges from the
-    # dense-float64 fit. Densify masked numeric / boolean columns to float (float64 for Float64 / large ints, pd.NA -> NaN)
-    # so every downstream path is dtype-agnostic. Categorical / string extension columns are left untouched for
-    # categorize_dataset (their ``dtype.kind`` is 'O' / 'U', not in the masked numeric set). Default ON: a
-    # corrective mechanism (the legacy silent column-skip was wrong), no flag.
+    # ``DataFrame.to_numpy()`` on a mixed nullable frame yields object cells holding pd.NA (NOT float64+NaN), so numeric FE families (e.g. conditional_gate) silently
+    # skip those columns and the SELECTION diverges from the dense-float64 fit. Densify masked numeric / boolean columns to float (float64 for Float64 / large ints,
+    # pd.NA -> NaN) so every downstream path is dtype-agnostic. Categorical / string extension columns are left untouched for categorize_dataset (their ``dtype.kind``
+    # is 'O' / 'U', not in the masked numeric set). Default ON: a corrective mechanism (the legacy silent column-skip was wrong), no flag.
     if isinstance(X, pd.DataFrame):
         _nullable_num = [c for c in X.columns if pd.api.types.is_extension_array_dtype(X[c].dtype) and getattr(X[c].dtype, "kind", "O") in ("i", "u", "f", "b")]
         if _nullable_num:
-            # A single ``assign`` of every nullable column materialises all the float64 arrays before building the
-            # frame (peak ~2x the nullable-column bytes); above the threshold densify one column per ``assign`` so
-            # each intermediate frame is freed and peak extra RAM stays ~one column. ``assign`` returns a new frame
-            # either way, so the caller's frame is never mutated - the densification stays RAM-safe on 100+ GB frames.
+            # A single ``assign`` of every nullable column materialises all the float64 arrays before building the frame (peak ~2x the nullable-column bytes); above the
+            # threshold densify one column per ``assign`` so each intermediate frame is freed and peak extra RAM stays ~one column. ``assign`` returns a new frame either way,
+            # so the caller's frame is never mutated - the densification stays RAM-safe on 100+ GB frames.
             if len(X) * len(_nullable_num) * 8 <= _NULLABLE_DENSIFY_EAGER_MAX_BYTES:
                 X = X.assign(**{c: X[c].astype(_densify_dtype(X[c])) for c in _nullable_num})
             else:
@@ -239,19 +225,17 @@ def _inject_targets(self, y, X):
     except ImportError:
         pass
 
-    # Track the caller-visible pandas frame so the ``finally`` below can always drop the injected target columns even if
-    # ``fit`` raises mid-way (e.g. categorize_dataset / screen_predictors / cat-FE step). Pre-fix code dropped only on
-    # the happy path, so a raised exception left ``targ_*`` columns on the caller's frame; downstream pipelines then
-    # baked them into ``feature_names_in_`` and crashed on ``transform``.
+    # Track the caller-visible pandas frame so the ``finally`` below can always drop the injected target columns even if ``fit`` raises mid-way (e.g.
+    # categorize_dataset / screen_predictors / cat-FE step). Pre-fix code dropped only on the happy path, so a raised exception left ``targ_*`` columns on the
+    # caller's frame; downstream pipelines then baked them into ``feature_names_in_`` and crashed on ``transform``.
     _caller_pandas_frame = None
     if _is_polars_input:
         # Polars is immutable; with_columns returns a new frame sharing buffers with X - no data copy.
         target_series = [pl.Series(name, vals[:, i] if vals.ndim == 2 else vals) for i, name in enumerate(target_names)]
         X = X.with_columns(target_series)
     else:
-        # Multilabel target (N, K): pass through unchanged so each column maps to its target_names entry.
-        # Previous .reshape(-1, 1) only worked for 1-D y; crashed on multilabel with "Must have equal len keys
-        # and value when setting with an ndarray".
+        # Multilabel target (N, K): pass through unchanged so each column maps to its target_names entry. Previous .reshape(-1, 1) only worked for 1-D y; crashed on
+        # multilabel with "Must have equal len keys and value when setting with an ndarray".
         _caller_pandas_frame = X
         if vals.ndim == 2:
             X.loc[:, target_names] = vals

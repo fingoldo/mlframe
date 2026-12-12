@@ -1,11 +1,9 @@
 """Identity gate for the prange-parallel order-1 maxT permutation-null kernel.
 
-``_pooled_gain_floor_perms_njit`` parallelises its K-shuffle loop over ``prange``.
-The result must be BIT-IDENTICAL to the serial scan: each shuffle ``k`` writes only
-``maxes[k]`` from read-only shared inputs with a private ``counts`` scratch, so no FP
+``_pooled_gain_floor_perms_njit`` parallelises its K-shuffle loop over ``prange``. The result must be BIT-IDENTICAL to the serial scan: each shuffle ``k``
+writes only ``maxes[k]`` from read-only shared inputs with a private ``counts`` scratch, so no FP
 reduction-order changes within a shuffle. This pins max|diff|=0.0 and an exactly-equal
-0.95-quantile floor against a serial reference re-implementation, so a future "drop the
-parallel flag" or a scratch-sharing regression is caught.
+0.95-quantile floor against a serial reference re-implementation, so a future "drop the parallel flag" or a scratch-sharing regression is caught.
 """
 
 from __future__ import annotations

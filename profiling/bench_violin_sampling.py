@@ -1,19 +1,15 @@
 """Micro-bench: violin / KDE rendering with vs without sampling.
 
-Validates the assumption that capping per-group violin data at 5000
-samples is a measurable speedup vs the un-sampled N/K-per-group form
-used by ``_prob_dist_panel`` (multiclass) and ``_score_by_rel_panel``
-(LTR) on production-scale 1M-row inputs.
+Validates the assumption that capping per-group violin data at 5000 samples is a measurable speedup vs the un-sampled N/K-per-group form used by
+``_prob_dist_panel`` (multiclass) and ``_score_by_rel_panel`` (LTR) on production-scale 1M-row inputs.
 
-Also runs the multilabel Jaccard panel (vectorised vs prior Python
-row-loop form) for the same input.
+Also runs the multilabel Jaccard panel (vectorised vs prior Python row-loop form) for the same input.
 
 Usage:
     python -m mlframe.profiling.bench_violin_sampling
 
-Reports wall-time mean / std over 5 repeats per scenario. Each
-scenario builds the panel spec AND renders the figure to PNG to
-capture the full chart pipeline cost (KDE + draw + savefig).
+Reports wall-time mean / std over 5 repeats per scenario. Each scenario builds the panel spec AND renders the figure to PNG to capture the full chart pipeline
+cost (KDE + draw + savefig).
 """
 
 from __future__ import annotations
@@ -66,10 +62,8 @@ def _render_hist(panel, out_path: str) -> None:
 def _build_prob_dist_unsampled(y_true, y_proba, classes):
     """OLD form: pre-fix _prob_dist_panel without subsample_for_density.
 
-    Reproduced verbatim so the bench reports a fair NEW-vs-OLD delta
-    against the same render path. Kept INSIDE the bench file (not
-    shipped) so the production builder is the only one in the
-    package.
+    Reproduced verbatim so the bench reports a fair NEW-vs-OLD delta against the same render path. Kept INSIDE the bench file (not shipped) so the production
+    builder is the only one in the package.
     """
     from mlframe.reporting.spec import ViolinPanelSpec
     K = len(classes)
@@ -165,8 +159,7 @@ def main() -> None:
             panel = _build_jaccard_pyrowloop(y_true_ml, y_proba_ml, labels=[f"l{i}" for i in range(Kml)])
             _render_hist(panel, out)
 
-        # Warm numba JIT cache (first call lowers the parallel kernel,
-        # ~150 ms cold; we want to measure steady-state per-panel cost).
+        # Warm numba JIT cache (first call lowers the parallel kernel, ~150 ms cold; we want to measure steady-state per-panel cost).
         _jaccard_bench_new()
         _bench("OLD (Python row-loop, N=1M)                  ", _jaccard_bench_old, n_repeat=1)
         _bench("NEW (numba parallel, cached)                 ", _jaccard_bench_new)

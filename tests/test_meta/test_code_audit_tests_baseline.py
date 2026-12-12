@@ -1,17 +1,14 @@
 """The test-quality scanners, run over ``tests/`` the way they already run over ``src/``.
 
-``test_code_audit_baseline.py`` roots the audit at ``src/mlframe``, so the checks that exist to catch
-defects in TESTS -- a test that asserts on elapsed wall time, one that sleeps and then asserts, one that
-reads an attribute it is about to delete -- have never had a subject in this repository. Ported from
-pyutilz, which added the same file after four separate rounds of CI-only failures traced to that class.
+``test_code_audit_baseline.py`` roots the audit at ``src/mlframe``, so the checks that exist to catch defects in TESTS -- a test that asserts on elapsed wall
+time, one that sleeps and then asserts, one that reads an attribute it is about to delete -- have never had a subject in this repository. Ported from pyutilz,
+which added the same file after four separate rounds of CI-only failures traced to that class.
 
-This matters more than it did a week ago: the per-push leg moved to macOS (see ``.github/workflows/ci.yml``),
-and the whole point of a wall-clock assertion is that it encodes the machine it was written on. A runner
-with different cores, a cold numba cache and a different BLAS is exactly where those tests stop being
+This matters more than it did a week ago: the per-push leg moved to macOS (see ``.github/workflows/ci.yml``), and the whole point of a wall-clock assertion is
+that it encodes the machine it was written on. A runner with different cores, a cold numba cache and a different BLAS is exactly where those tests stop being
 about the code.
 
-Baselined, not enforced at zero. The first scan found 1757, which is what a test suite this size looks
-like when these checks have never been pointed at it:
+Baselined, not enforced at zero. The first scan found 1757, which is what a test suite this size looks like when these checks have never been pointed at it:
 
     1014  nondiscriminating_test              the body cannot fail for the reason it claims
      262  source_text_assertion               asserts on code text instead of behaviour
@@ -23,9 +20,8 @@ like when these checks have never been pointed at it:
       17  hardcoded_absolute_path_in_test      <- fails off the OS it was written on
        1  sleep_then_assert
 
-Every one is a judgement call about a specific test rather than a mechanical rewrite, so the number is
-recorded and the ratchet stops the 1758th from arriving while they are worked through. The two marked
-lines are the 102 that bear directly on making a non-Linux leg green.
+Every one is a judgement call about a specific test rather than a mechanical rewrite, so the number is recorded and the ratchet stops the 1758th from arriving
+while they are worked through. The two marked lines are the 102 that bear directly on making a non-Linux leg green.
 """
 
 from __future__ import annotations

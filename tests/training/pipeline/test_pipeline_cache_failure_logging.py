@@ -1,6 +1,5 @@
-"""Baseline-debt wave 6: _pipeline_cache.py's fingerprint/hash fallback paths log a debug trace
-when the fast-path sampling/hashing fails, instead of silently degrading to an uncachable
-sentinel (or an empty-string skip for the full-content hash) with zero trace of why.
+"""Baseline-debt wave 6: _pipeline_cache.py's fingerprint/hash fallback paths log a debug trace when the fast-path sampling/hashing fails, instead of silently
+degrading to an uncachable sentinel (or an empty-string skip for the full-content hash) with zero trace of why.
 """
 
 from __future__ import annotations
@@ -28,9 +27,8 @@ def test_approx_entry_bytes_logs_on_failure(caplog):
 
 
 def test_content_fingerprint_pandas_row_sampling_logs_on_failure(caplog):
-    """`_content_fingerprint_for_cache`'s pandas-DataFrame row-sampling fallback must log --
-    forced via a cell whose `.tolist()` marks it as needing `repr()`-coercion, and whose
-    `__repr__` raises, exercising the same except-branch this fix touches."""
+    """`_content_fingerprint_for_cache`'s pandas-DataFrame row-sampling fallback must log -- forced via a cell whose `.tolist()` marks it as needing `repr()`-coercion,
+    and whose `__repr__` raises, exercising the same except-branch this fix touches."""
     from mlframe.training.pipeline._pipeline_cache import _content_fingerprint_for_cache
 
     class _RaisesOnRepr:
@@ -52,10 +50,9 @@ def test_content_fingerprint_pandas_row_sampling_logs_on_failure(caplog):
 
 
 class _BrokenSequence:
-    """Looks like a sequence (has `__len__`) but explodes on indexing -- makes
-    `np.asarray(obj)` genuinely raise inside the array-from-sequence ducktype path, exercising
-    the outer dispatch except in `_full_x_content_hash`/`_full_target_content_hash` (neither of
-    which special-case a bare object; both fall through to the `else: np.asarray(arr)` branch)."""
+    """Looks like a sequence (has `__len__`) but explodes on indexing -- makes `np.asarray(obj)` genuinely raise inside the array-from-sequence ducktype path,
+    exercising the outer dispatch except in `_full_x_content_hash`/`_full_target_content_hash` (neither of which special-case a bare object; both fall through to
+    the `else: np.asarray(arr)` branch)."""
 
     shape = (3,)
 
@@ -80,9 +77,8 @@ def test_full_x_content_hash_logs_on_ndarray_conversion_failure(caplog):
 
 
 def test_full_target_content_hash_logs_on_failure(caplog):
-    """`_full_target_content_hash`'s outer-dispatch except must log (this function has no
-    per-backend inner except around `np.asarray()`, unlike `_full_x_content_hash`, so the outer
-    except is the one that actually catches this failure)."""
+    """`_full_target_content_hash`'s outer-dispatch except must log (this function has no per-backend inner except around `np.asarray()`, unlike
+    `_full_x_content_hash`, so the outer except is the one that actually catches this failure)."""
     from mlframe.training.pipeline._pipeline_cache import _full_target_content_hash
 
     with caplog.at_level(logging.DEBUG, logger="mlframe.training.pipeline._pipeline_cache"):

@@ -1,14 +1,11 @@
 """Regression: PySR feature engineering must thread ``random_state``
-through to ``run_pysr_feature_engineering`` so two fits with the same
-seed produce identical equation column set + identical first-row values.
+through to ``run_pysr_feature_engineering`` so two fits with the same seed produce identical equation column set + identical first-row values.
 
-Pre-fix: ``_apply_pysr_fe`` never forwarded ``random_state`` so the
-internal ``df.sample(...)`` drew a fresh row subset on every call - the
-equation set drifted run-to-run.
+Pre-fix: ``_apply_pysr_fe`` never forwarded ``random_state`` so the internal ``df.sample(...)`` drew a fresh row subset on every call - the equation set drifted
+run-to-run.
 
-To keep the test fast and offline (PySR/Julia is heavy and absent on CI),
-this test patches ``run_pysr_feature_engineering`` to a deterministic
-spy that records the ``random_state`` argument actually received.
+To keep the test fast and offline (PySR/Julia is heavy and absent on CI), this test patches ``run_pysr_feature_engineering`` to a deterministic spy that records
+the ``random_state`` argument actually received.
 """
 
 from __future__ import annotations
@@ -32,11 +29,8 @@ def _make_toy(n=120, seed=0):
 class _SpyModel:
     """Minimal stand-in for a fitted PySRRegressor.
 
-    ``equations_`` is a tiny dataframe with one ``score`` row so
-    ``_apply_pysr_fe`` proceeds past the ``len(eq_df) == 0`` early-out.
-    ``predict(df, index)`` returns a column derived from the input frame
-    plus the recorded ``random_state`` so identical seeds give identical
-    output but different seeds diverge.
+    ``equations_`` is a tiny dataframe with one ``score`` row so ``_apply_pysr_fe`` proceeds past the ``len(eq_df) == 0`` early-out. ``predict(df, index)`` returns
+    a column derived from the input frame plus the recorded ``random_state`` so identical seeds give identical output but different seeds diverge.
     """
 
     def __init__(self, random_state):
@@ -44,9 +38,7 @@ class _SpyModel:
         self.equations_ = pd.DataFrame({"score": [1.0]}, index=[0])
 
     def predict(self, df, index):
-        # Output depends on seed so different seeds produce different
-        # first-row values - lets the test distinguish "seed plumbed"
-        # vs "seed dropped".
+        # Output depends on seed so different seeds produce different first-row values - lets the test distinguish "seed plumbed" vs "seed dropped".
         """Predict."""
         return np.asarray(df["x1"].values, dtype=np.float32) + float(self.random_state or 0)
 
@@ -63,9 +55,8 @@ def _spy_run_pysr_feature_engineering(*args, **kwargs):
 
 @pytest.fixture
 def patched_pysr(monkeypatch):
-    """Inject a fake ``mlframe.feature_engineering.bruteforce`` module so the
-    pipeline's local ``from ... import run_pysr_feature_engineering`` resolves
-    to our spy without ever requiring Julia."""
+    """Inject a fake ``mlframe.feature_engineering.bruteforce`` module so the pipeline's local ``from ... import run_pysr_feature_engineering`` resolves to our spy
+    without ever requiring Julia."""
     _SEEN_RANDOM_STATES.clear()
     mod = types.ModuleType("mlframe.feature_engineering.bruteforce")
     mod.run_pysr_feature_engineering = _spy_run_pysr_feature_engineering

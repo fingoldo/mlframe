@@ -1,7 +1,6 @@
 """Biz_value + unit tests for M8 split-conformal prediction intervals.
 
-The headline guarantee: a calibrated conformal band achieves marginal coverage
->= 1 - alpha on exchangeable held-out rows, for any inner model, with no
+The headline guarantee: a calibrated conformal band achieves marginal coverage >= 1 - alpha on exchangeable held-out rows, for any inner model, with no
 distributional assumption.
 """
 
@@ -63,8 +62,7 @@ def _fit_calibrate(seed, alpha=0.1, n=3000):
 class TestConformalCoverage:
     """Groups tests covering conformal coverage."""
     def test_biz_marginal_coverage_at_least_1_minus_alpha(self) -> None:
-        """Across seeds the calibrated band covers >= 1-alpha (with a small
-        finite-sample slack)."""
+        """Across seeds the calibrated band covers >= 1-alpha (with a small finite-sample slack)."""
         covs = [_fit_calibrate(s, 0.1)[0] for s in range(5)]
         mean_cov = float(np.mean(covs))
         assert mean_cov >= 0.88, f"conformal under-covered: mean {mean_cov:.3f}"

@@ -1,9 +1,8 @@
 """A test must not certify a production function that nothing in production calls.
 
-``refit_transform_on_fold`` sat in the uncalled-functions baseline while a biz_val test certified the leak fix it implemented,
-so the suite reported a fix that no fit ran. This joins the two facts: a composite function listed as uncalled whose name a
-test references must be recorded here with a reason (a public API kept for callers, a diagnostic run by hand), and a gate,
-rerank, filter or per-group module in discovery must have a test that imports it.
+``refit_transform_on_fold`` sat in the uncalled-functions baseline while a biz_val test certified the leak fix it implemented, so the suite reported a fix that
+no fit ran. This joins the two facts: a composite function listed as uncalled whose name a test references must be recorded here with a reason (a public API
+kept for callers, a diagnostic run by hand), and a gate, rerank, filter or per-group module in discovery must have a test that imports it.
 """
 
 from __future__ import annotations

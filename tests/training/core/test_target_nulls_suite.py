@@ -1,10 +1,9 @@
 """A target with missing labels under ``target_null_policy="drop_rows"`` trains as if its unlabelled rows never existed.
 
-The reference is a second suite call on the frame reduced to that target's labelled rows, with val and test pinned to
-the first call's rows (``split_ids_path``), so both calls train on the same rows: the models must predict the same test
-values. Unsupervised steps fitted on the train rows would see the unlabelled ones in the first call (outlier detection,
-the row-extreme scores standardised by train column statistics, the global scaler and imputer, composite discovery),
-so they are off: there the two calls legitimately differ.
+The reference is a second suite call on the frame reduced to that target's labelled rows, with val and test pinned to the first call's rows
+(``split_ids_path``), so both calls train on the same rows: the models must predict the same test values. Unsupervised steps fitted on the train rows would see
+the unlabelled ones in the first call (outlier detection, the row-extreme scores standardised by train column statistics, the global scaler and imputer,
+composite discovery), so they are off: there the two calls legitimately differ.
 """
 
 from __future__ import annotations

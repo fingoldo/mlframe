@@ -1,26 +1,17 @@
-"""Tests for the per-transform gain evaluator's FDR control, x_remaining dedup,
-and shrunk-domain ``mi_y_compare`` memoisation.
+"""Tests for the per-transform gain evaluator's FDR control, x_remaining dedup, and shrunk-domain ``mi_y_compare`` memoisation.
 
 Three findings landed against ``discovery/_eval.py`` / ``discovery/_eval_stats.py``
 / ``discovery/_fit.py``:
 
-* **FDR control (M4)** -- across the many (base, transform) gain tests in one
-  sweep there was no family-wise multiplicity control: each per-spec bootstrap CI
-  controls only its OWN error rate, so testing dozens of specs inflates the
-  chance that a pure-noise spec spuriously "beats baseline". A Benjamini-Hochberg
-  FDR correction over the per-spec one-sided bootstrap p-values (H0
-  ``mi_gain <= 0``) now runs after all candidates are scored, dropping specs BH
-  does not reject. Gated by ``mi_gain_fdr_control`` (default ON, a no-op when the
-  bootstrap is disabled).
-* **x_remaining dedup (D21)** -- a ~0.99-correlated sibling of the removed base
-  left in ``x_remaining`` inflates ``MI(y, x_remaining)`` while contributing
-  little to ``MI(T, x_remaining)``, biasing ``mi_gain`` DOWN. Near-collinear
-  columns are dropped before the MI baseline so both halves of ``mi_gain`` score
-  the same de-duplicated feature set.
-* **mi_y_compare memo (P18)** -- the shrunk-domain baseline MI is recomputed per
-  transform that shares an identical ``valid_screen`` mask on one base; memoising
-  it on ``hash(valid_screen.tobytes())`` makes N transforms compute it ONCE,
-  bit-identical.
+* **FDR control (M4)** -- across the many (base, transform) gain tests in one sweep there was no family-wise multiplicity control: each per-spec bootstrap CI
+  controls only its OWN error rate, so testing dozens of specs inflates the chance that a pure-noise spec spuriously "beats baseline". A Benjamini-Hochberg FDR
+  correction over the per-spec one-sided bootstrap p-values (H0 ``mi_gain <= 0``) now runs after all candidates are scored, dropping specs BH does not reject.
+  Gated by ``mi_gain_fdr_control`` (default ON, a no-op when the bootstrap is disabled).
+* **x_remaining dedup (D21)** -- a ~0.99-correlated sibling of the removed base left in ``x_remaining`` inflates ``MI(y, x_remaining)`` while contributing
+  little to ``MI(T, x_remaining)``, biasing ``mi_gain`` DOWN. Near-collinear columns are dropped before the MI baseline so both halves of ``mi_gain`` score the
+  same de-duplicated feature set.
+* **mi_y_compare memo (P18)** -- the shrunk-domain baseline MI is recomputed per transform that shares an identical ``valid_screen`` mask on one base; memoising
+  it on ``hash(valid_screen.tobytes())`` makes N transforms compute it ONCE, bit-identical.
 """
 
 from __future__ import annotations
@@ -46,10 +37,8 @@ from mlframe.training.composite.discovery._eval_stats import (
 
 
 def test_benjamini_hochberg_matches_textbook_example() -> None:
-    """BH (1995) on a known vector. With m=4, alpha=0.05 and
-    p=[0.005, 0.02, 0.03, 0.5], the thresholds k/m*alpha are
-    [0.0125, 0.025, 0.0375, 0.05]; the largest k with p_(k) <= thr is k=3
-    (0.03 <= 0.0375), so the three smallest are rejected and 0.5 is not.
+    """BH (1995) on a known vector. With m=4, alpha=0.05 and p=[0.005, 0.02, 0.03, 0.5], the thresholds k/m*alpha are [0.0125, 0.025, 0.0375, 0.05]; the largest k with
+    p_(k) <= thr is k=3 (0.03 <= 0.0375), so the three smallest are rejected and 0.5 is not.
     """
     p = np.array([0.005, 0.02, 0.03, 0.5])
     out = benjamini_hochberg_reject(p, 0.05)
@@ -64,9 +53,7 @@ def test_benjamini_hochberg_handles_nan_and_empty() -> None:
 
 
 def test_bootstrap_gain_p_value_one_sided_and_robust() -> None:
-    """One-sided p for H0 ``mi_gain <= 0``: clearly-positive gains give a tiny p,
-    centred gains give ~0.5, an all-failed bootstrap gives the conservative 1.0.
-    """
+    """One-sided p for H0 ``mi_gain <= 0``: clearly-positive gains give a tiny p, centred gains give ~0.5, an all-failed bootstrap gives the conservative 1.0."""
     assert bootstrap_gain_p_value(np.full(200, 0.4)) < 0.01
     rng = np.random.default_rng(1)
     assert 0.3 < bootstrap_gain_p_value(rng.normal(0.0, 1.0, size=400)) < 0.7
@@ -92,12 +79,10 @@ def _entry(name: str, p_value: float, mi_gain: float = 0.01) -> dict:
 
 
 def test_apply_fdr_drops_noise_specs_and_keeps_signal() -> None:
-    """``apply_fdr_control_to_candidates`` stamps ``fdr_dropped`` on specs Benjamini-Yekutieli
-    does not reject and leaves the clearly-significant ones untouched.
+    """``apply_fdr_control_to_candidates`` stamps ``fdr_dropped`` on specs Benjamini-Yekutieli does not reject and leaves the clearly-significant ones untouched.
 
-    The candidate p-values are correlated (shared base columns + resample structure), so the family
-    control uses BY (arbitrary-dependence FDR), not BH -- the stricter BY threshold still keeps the
-    clearly-significant sig_a / sig_b and drops the noise."""
+    The candidate p-values are correlated (shared base columns + resample structure), so the family control uses BY (arbitrary-dependence FDR), not BH -- the
+    stricter BY threshold still keeps the clearly-significant sig_a / sig_b and drops the noise."""
     candidates = [
         _entry("sig_a", 1e-5),
         _entry("sig_b", 1e-4),
@@ -113,8 +98,7 @@ def test_apply_fdr_drops_noise_specs_and_keeps_signal() -> None:
 
 
 def test_apply_fdr_is_noop_without_pvalues() -> None:
-    """When no entry carries a finite bootstrap p-value (bootstrap disabled), FDR
-    control is a strict no-op -- the shipped-default contract."""
+    """When no entry carries a finite bootstrap p-value (bootstrap disabled), FDR control is a strict no-op -- the shipped-default contract."""
     candidates = [_entry(f"s{i}", float("nan")) for i in range(10)]
     assert apply_fdr_control_to_candidates(candidates, alpha=0.10) == 0
     assert not any(c.get("fdr_dropped") for c in candidates)
@@ -122,14 +106,11 @@ def test_apply_fdr_is_noop_without_pvalues() -> None:
 
 def test_biz_val_fdr_reduces_false_positives_on_all_null_specs() -> None:
     """biz_value: on a family of all-null specs (true gain == 0, so p ~ U(0,1)),
-    BH FDR control admits STRICTLY FEWER false "significant" specs than the
-    uncorrected per-comparison gate, averaged over many seeds.
+    BH FDR control admits STRICTLY FEWER false "significant" specs than the uncorrected per-comparison gate, averaged over many seeds.
 
-    The uncorrected baseline rejects at the per-comparison level (p <= alpha);
-    with m=24 null specs that admits ~alpha*m = ~2.4 false positives per sweep.
-    BH controls the expected proportion of false discoveries among rejections,
-    so with zero true signals it rejects almost none. We assert the average
-    false-positive count drops by a wide margin (measured ~2.4 -> ~0.1).
+    The uncorrected baseline rejects at the per-comparison level (p <= alpha); with m=24 null specs that admits ~alpha*m = ~2.4 false positives per sweep. BH
+    controls the expected proportion of false discoveries among rejections, so with zero true signals it rejects almost none. We assert the average false-positive
+    count drops by a wide margin (measured ~2.4 -> ~0.1).
     """
     m = 24
     alpha = 0.10
@@ -155,8 +136,7 @@ def test_biz_val_fdr_reduces_false_positives_on_all_null_specs() -> None:
 
 
 def test_near_collinear_keep_mask_drops_only_duplicates() -> None:
-    """A ~0.9999-correlated sibling is dropped; an independent column is kept.
-    The FIRST column of every collinear group survives (order-stable)."""
+    """A ~0.9999-correlated sibling is dropped; an independent column is kept. The FIRST column of every collinear group survives (order-stable)."""
     rng = np.random.default_rng(3)
     a = rng.normal(size=400)
     sibling = a + 1e-4 * rng.normal(size=400)  # |corr| > 0.999.
@@ -167,8 +147,7 @@ def test_near_collinear_keep_mask_drops_only_duplicates() -> None:
 
 
 def test_near_collinear_keep_mask_threshold_disables() -> None:
-    """A threshold >= 1.0 disables dedup (no pair can exceed it); a degenerate
-    (single-column / <3-row) matrix keeps everything."""
+    """A threshold >= 1.0 disables dedup (no pair can exceed it); a degenerate (single-column / <3-row) matrix keeps everything."""
     rng = np.random.default_rng(4)
     a = rng.normal(size=400)
     x = np.column_stack([a, a + 1e-9 * rng.normal(size=400)])
@@ -179,14 +158,11 @@ def test_near_collinear_keep_mask_threshold_disables() -> None:
 
 def test_biz_val_dedup_removes_mi_baseline_inflation() -> None:
     """biz_value: a near-duplicate sibling of the base left in ``x_remaining``
-    inflates the aggregated ``MI(y, x_remaining)`` baseline; the dedup removes
-    exactly that inflation.
+    inflates the aggregated ``MI(y, x_remaining)`` baseline; the dedup removes exactly that inflation.
 
-    Construct ``x_remaining`` = [strong_feature, near_dup_of_strong, weak_indep].
-    The mean-aggregated MI baseline over all three over-counts the strong
-    feature's information (twice), so the de-duplicated baseline (strong + weak,
-    sibling dropped) differs materially. We assert the dedup changes which
-    columns the baseline scores -- the load-bearing behaviour D21 fixes.
+    Construct ``x_remaining`` = [strong_feature, near_dup_of_strong, weak_indep]. The mean-aggregated MI baseline over all three over-counts the strong feature's
+    information (twice), so the de-duplicated baseline (strong + weak, sibling dropped) differs materially. We assert the dedup changes which columns the baseline
+    scores -- the load-bearing behaviour D21 fixes.
     """
     from mlframe.training.composite.discovery.screening import (
         _mi_per_feature_prebinned,
@@ -210,8 +186,7 @@ def test_biz_val_dedup_removes_mi_baseline_inflation() -> None:
     assert keep.tolist() == [True, False, True], "sibling not detected for dedup"
     mi_dedup = _aggregate_mi_per_feature(per_feat[keep], "mean")
 
-    # The duplicate sibling carries near-identical MI to ``strong``; dropping it
-    # removes the double-count, changing the mean baseline materially.
+    # The duplicate sibling carries near-identical MI to ``strong``; dropping it removes the double-count, changing the mean baseline materially.
     assert abs(mi_with_dup - mi_dedup) > 1e-3, f"dedup did not change the MI baseline ({mi_with_dup:.4f} vs {mi_dedup:.4f}); the inflation is not being removed"
 
 
@@ -246,10 +221,8 @@ def _make_config(**overrides):
 
 
 def _shrink_dataset(n: int = 2400, seed: int = 11) -> pd.DataFrame:
-    """A dataset whose ``logratio`` transform requires y, base > 0, so some rows
-    fail the fitted domain check and ``valid_screen`` SHRINKS -- the exact path
-    that triggers the per-base shrunk-domain ``mi_y_compare`` recompute (P18).
-    A few negative base rows make every base candidate's logratio screen shrink.
+    """A dataset whose ``logratio`` transform requires y, base > 0, so some rows fail the fitted domain check and ``valid_screen`` SHRINKS -- the exact path that
+    triggers the per-base shrunk-domain ``mi_y_compare`` recompute (P18). A few negative base rows make every base candidate's logratio screen shrink.
     """
     rng = np.random.default_rng(seed)
     base = rng.lognormal(mean=1.0, sigma=0.5, size=n)
@@ -283,22 +256,18 @@ def _run(df: pd.DataFrame, config):
 
 
 def test_p18_memo_is_bit_identical_to_unmemoised_recompute() -> None:
-    """P18 memoises the shrunk-domain ``mi_y_compare`` on the ``valid_screen``
-    mask hash. Running discovery WITH the shared memo must be BIT-IDENTICAL to a
-    run whose memo is disabled (no shared dict): same specs, same ``mi_y`` /
-    ``mi_gain`` per spec to the last bit.
+    """P18 memoises the shrunk-domain ``mi_y_compare`` on the ``valid_screen`` mask hash. Running discovery WITH the shared memo must be BIT-IDENTICAL to a run whose
+    memo is disabled (no shared dict): same specs, same ``mi_y`` / ``mi_gain`` per spec to the last bit.
 
-    We disable the memo by stripping the ``_mi_y_compare_memo`` keys from the
-    base contexts after they are built, forcing the recompute branch every time;
-    the memoised run keeps them. The two must agree exactly.
+    We disable the memo by stripping the ``_mi_y_compare_memo`` keys from the base contexts after they are built, forcing the recompute branch every time; the
+    memoised run keeps them. The two must agree exactly.
     """
     cfg = _make_config()
     df = _shrink_dataset()
 
     disc_memo = _run(df, cfg)
 
-    # Disabled-memo run: monkeypatch the context builder so contexts carry no
-    # memo dict, forcing eval_one_transform down the recompute branch each call.
+    # Disabled-memo run: monkeypatch the context builder so contexts carry no memo dict, forcing eval_one_transform down the recompute branch each call.
     import mlframe.training.composite.discovery._fit_steps as fit_mod
 
     orig_lock_attr = "_mi_y_compare_memo"
@@ -315,9 +284,8 @@ def test_p18_memo_is_bit_identical_to_unmemoised_recompute() -> None:
 
 
 class _StripMemoRunner:
-    """Runs discovery with the shrunk-domain memo disabled by replacing the
-    base-context memo dict with ``None`` so ``eval_one_transform`` always takes
-    the recompute branch (used to prove the memo is bit-identical to recompute).
+    """Runs discovery with the shrunk-domain memo disabled by replacing the base-context memo dict with ``None`` so ``eval_one_transform`` always takes the recompute
+    branch (used to prove the memo is bit-identical to recompute).
     """
 
     def __new__(cls, df, config, fit_mod, memo_key):
@@ -345,15 +313,13 @@ class _StripMemoRunner:
 
 
 def test_p18_memo_present_on_base_contexts_and_used() -> None:
-    """The memo dict is populated when a base's screen shrinks: after a discovery
-    fit over a domain-shrinking dataset, at least one base context's memo holds a
-    cached scalar (proving the recompute path ran and stored its result)."""
+    """The memo dict is populated when a base's screen shrinks: after a discovery fit over a domain-shrinking dataset, at least one base context's memo holds a cached
+    scalar (proving the recompute path ran and stored its result)."""
     from mlframe.training.composite.discovery._eval_stats import (
         bootstrap_gain_p_value,  # noqa: F401  (import-resolution smoke)
     )
 
-    # Drive eval_one_transform once directly to assert the memo is hit twice
-    # bit-identically for two transforms sharing a base + valid_screen mask.
+    # Drive eval_one_transform once directly to assert the memo is hit twice bit-identically for two transforms sharing a base + valid_screen mask.
     from mlframe.training.composite.discovery import _eval as eval_mod
     from mlframe.training.composite.discovery.screening import (
         _prebin_feature_columns,
@@ -363,10 +329,8 @@ def test_p18_memo_present_on_base_contexts_and_used() -> None:
 
     rng = np.random.default_rng(7)
     n = 3000
-    # ``base`` is the auto-base column (all positive); ``y`` is the TARGET. For
-    # the train rows both must be positive so logratio's residual is non-trivial;
-    # the SCREEN target carries a few negative rows so its domain mask shrinks --
-    # that shrink is exactly the per-base ``mi_y_compare`` recompute P18 memoises.
+    # ``base`` is the auto-base column (all positive); ``y`` is the TARGET. For the train rows both must be positive so logratio's residual is non-trivial; the SCREEN
+    # target carries a few negative rows so its domain mask shrinks -- that shrink is exactly the per-base ``mi_y_compare`` recompute P18 memoises.
     base = rng.lognormal(mean=0.8, sigma=0.4, size=n).astype(np.float32)
     y_train = (2.0 * base + rng.lognormal(mean=0.5, sigma=0.3, size=n)).astype(np.float32)
     y_screen = y_train.copy()
@@ -405,8 +369,7 @@ def test_p18_memo_present_on_base_contexts_and_used() -> None:
     base_contexts = {"base": ctx}
     disc = _Disc()
 
-    # ``logratio`` requires y, base > 0 -> the negative screen-target rows shrink
-    # ``valid_screen`` and trigger the memoised baseline recompute.
+    # ``logratio`` requires y, base > 0 -> the negative screen-target rows shrink ``valid_screen`` and trigger the memoised baseline recompute.
     tr = get_transform("logratio")
     out1 = eval_mod.eval_one_transform(
         disc,
@@ -422,8 +385,7 @@ def test_p18_memo_present_on_base_contexts_and_used() -> None:
     cached_keys = set(memo)
     cached_vals = dict(memo)
 
-    # A second transform on the SAME base + same valid_screen mask must HIT the
-    # memo (no new key) and read back the identical cached scalar.
+    # A second transform on the SAME base + same valid_screen mask must HIT the memo (no new key) and read back the identical cached scalar.
     tr2 = get_transform("logratio")
     out2 = eval_mod.eval_one_transform(
         disc,
@@ -450,9 +412,8 @@ def test_p18_memo_present_on_base_contexts_and_used() -> None:
 
 
 def test_fdr_control_default_on_is_noop_without_bootstrap() -> None:
-    """With the shipped default (bootstrap disabled) ``mi_gain_fdr_control=True``
-    must NOT change the discovered spec set vs explicitly off -- the no-op
-    contract that keeps recovery on default configs unchanged."""
+    """With the shipped default (bootstrap disabled) ``mi_gain_fdr_control=True`` must NOT change the discovered spec set vs explicitly off -- the no-op contract that
+    keeps recovery on default configs unchanged."""
     df = _shrink_dataset()
     disc_on = _run(df, _make_config(mi_gain_fdr_control=True, mi_gain_bootstrap_n=0))
     disc_off = _run(df, _make_config(mi_gain_fdr_control=False, mi_gain_bootstrap_n=0))

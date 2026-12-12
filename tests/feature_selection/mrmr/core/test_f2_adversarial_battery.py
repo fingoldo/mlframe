@@ -1,35 +1,24 @@
 """Adversarial hardening battery for the three MRMR ``F2`` feature-engineering fixes.
 
-This module is a DELIBERATELY ADVERSARIAL probe of three landed fixes, each of
-which targets a distinct failure mode of the MRMR+FE (feature-engineering) path
+This module is a DELIBERATELY ADVERSARIAL probe of three landed fixes, each of which targets a distinct failure mode of the MRMR+FE (feature-engineering) path
 at ``fe_max_steps=2``:
 
   * **BUG1 -- conditional raw-redundancy drop.** A raw operand that is *fully
     subsumed* by a selected engineered feature (``CMI(raw | engineered) ~ 0``) is
-    dropped, while a genuinely *private* raw (signal beyond the composite) is kept.
-    Adversarial axis: the over-drop vs under-drop boundary -- a raw that enters the
-    target BOTH privately AND via a composite must be KEPT; a raw subsumed by an
-    engineered feature that is itself non-replayable / dropped must NOT be dropped.
+    dropped, while a genuinely *private* raw (signal beyond the composite) is kept. Adversarial axis: the over-drop vs under-drop boundary -- a raw that enters the
+    target BOTH privately AND via a composite must be KEPT; a raw subsumed by an engineered feature that is itself non-replayable / dropped must NOT be dropped.
 
-  * **BUG2 -- replayable nested recipe.** A selected *nested* engineered feature
-    (an engineered operand of another engineered feature, reachable at
-    ``fe_max_steps=2``) survives ``transform`` by BYTE-EXACT replay from raw.
-    Adversarial axis: deep nesting, mixed operators, and chained survivor operands.
+  * **BUG2 -- replayable nested recipe.** A selected *nested* engineered feature (an engineered operand of another engineered feature, reachable at
+    ``fe_max_steps=2``) survives ``transform`` by BYTE-EXACT replay from raw. Adversarial axis: deep nesting, mixed operators, and chained survivor operands.
 
-  * **BUG3 -- polynomial / Fourier contribution on F2.** The orth-poly / escalation
-    machinery fires for poly-/Fourier-structured pairs, so a richer basis feature
-    can be admitted where a weak simple feature would otherwise win, WITHOUT
-    fabricating spurious poly features on pure noise.
+  * **BUG3 -- polynomial / Fourier contribution on F2.** The orth-poly / escalation machinery fires for poly-/Fourier-structured pairs, so a richer basis feature
+    can be admitted where a weak simple feature would otherwise win, WITHOUT fabricating spurious poly features on pure noise.
 
-The battery pins the HONEST post-fix behavior. Where a documented fundamental
-weak-signal limit means a genuine form is not recovered, we pin the FLOOR (operand
-support is at least retained, no spurious fabrication) rather than asserting a
-recovery the MI machinery provably cannot achieve (see
-``test_mrmr_weak_f2_seed_stability`` for the four exhausted MI levers). Any formula
-that violates the honest contract is a NEW weakness and fails loudly here.
+The battery pins the HONEST post-fix behavior. Where a documented fundamental weak-signal limit means a genuine form is not recovered, we pin the FLOOR (operand
+support is at least retained, no spurious fabrication) rather than asserting a recovery the MI machinery provably cannot achieve (see
+``test_mrmr_weak_f2_seed_stability`` for the four exhausted MI levers). Any formula that violates the honest contract is a NEW weakness and fails loudly here.
 
-Seeded + deterministic. n<=30000 throughout (RAM-capped shared box). Each fit is a
-separate test so a slow/failed cell is isolated under the per-cell timeout.
+Seeded + deterministic. n<=30000 throughout (RAM-capped shared box). Each fit is a separate test so a slow/failed cell is isolated under the per-cell timeout.
 """
 
 from __future__ import annotations
@@ -49,13 +38,10 @@ N = 20000  # all fits <= 30000 (RAM cap)
 _RAW_COLS = {"a", "b", "c", "d", "f", "g", "h"}
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 
-# --- BUG2 replay-determinism (FIXED 2026-06-12) -------------------------------
-# The BUG2 replay fix is now on master: the orth-basis preprocess params (z-score
-# mean/std, min-max lo/hi) AND the ``smart_log`` shift anchor are FROZEN into the
-# engineered recipe at fit time, so a nested engineered operand replays BYTE-EXACTLY
-# on any row-slice (previously the basis axis / log shift were refit from the slice's
-# data, drifting the quantisation bin code). The cells below therefore PASS outright;
-# the former ``xfail(strict=True)`` bridge marker has been removed.
+# --- BUG2 replay-determinism (FIXED 2026-06-12) ------------------------------- The BUG2 replay fix is now on master: the orth-basis preprocess params (z-score
+# mean/std, min-max lo/hi) AND the ``smart_log`` shift anchor are FROZEN into the engineered recipe at fit time, so a nested engineered operand replays
+# BYTE-EXACTLY on any row-slice (previously the basis axis / log shift were refit from the slice's data, drifting the quantisation bin code). The cells below
+# therefore PASS outright; the former ``xfail(strict=True)`` bridge marker has been removed.
 
 
 def _is_engineered(name: str) -> bool:
@@ -69,9 +55,7 @@ def _operand_tokens(name: str, include_sir: bool = False) -> set:
     A ``sir__a_b_c__dir0`` token (sliced-inverse-regression direction, a linear mix of the listed columns) contributes its source columns when ``include_sir`` (off by default); the noise-weld
     checks leave it off because the direction lists every input column, not the ones that carry weight.
 
-    ``add(neg(c),div(sqr(a),abs(b)))`` -> {a,b,c}; ``a__He2`` -> {a};
-    ``c*d__He2_He3`` -> {c,d}. Mirrors the matcher in
-    ``test_mrmr_weak_f2_seed_stability``.
+    ``add(neg(c),div(sqr(a),abs(b)))`` -> {a,b,c}; ``a__He2`` -> {a}; ``c*d__He2_He3`` -> {c,d}. Mirrors the matcher in ``test_mrmr_weak_f2_seed_stability``.
     """
     toks = set()
     for tok in _IDENT.findall(name):
@@ -105,10 +89,9 @@ def _engineered_selected(selected) -> list:
 
 
 def _fit(df: pd.DataFrame, y: pd.Series, seed: int = 0, **kw) -> MRMR:
-    # DETERMINISM: the FE path consumes the GLOBAL np.random (permutation nulls / subsampling)
-    # on top of random_seed, so in-process case order shifts a later case's FE selection
-    # (the global-RNG-contamination the endtoend layer subprocesses around). Pin the global RNG
-    # per fit so each adversarial case's verdict is order-independent (was flaky across cases).
+    # DETERMINISM: the FE path consumes the GLOBAL np.random (permutation nulls / subsampling) on top of random_seed, so in-process case order shifts a later case's
+    # FE selection (the global-RNG-contamination the endtoend layer subprocesses around). Pin the global RNG per fit so each adversarial case's verdict is
+    # order-independent (was flaky across cases).
     """Helper that fit."""
     np.random.seed(seed)
     fs = MRMR(verbose=0, random_state=seed, **kw)
@@ -117,10 +100,8 @@ def _fit(df: pd.DataFrame, y: pd.Series, seed: int = 0, **kw) -> MRMR:
 
 
 def _assert_byte_exact_replay(fs: MRMR, df: pd.DataFrame, lo: int = 5000, hi: int = 5200) -> list:
-    """BUG2 contract: every SELECTED engineered column must replay BYTE-EXACTLY on a
-    row-slice of the SAME data vs the full-frame transform. Returns the list of
-    engineered column names that were checked (>=0). Any non-byte-exact column is a
-    replay regression and fails loudly here.
+    """BUG2 contract: every SELECTED engineered column must replay BYTE-EXACTLY on a row-slice of the SAME data vs the full-frame transform. Returns the list of
+    engineered column names that were checked (>=0). Any non-byte-exact column is a replay regression and fails loudly here.
     """
     out_full = fs.transform(df)
     out_slice = fs.transform(df.iloc[lo:hi].reset_index(drop=True))
@@ -141,8 +122,7 @@ def _assert_byte_exact_replay(fs: MRMR, df: pd.DataFrame, lo: int = 5000, hi: in
 
 
 def _transform_holdout_ok(fs: MRMR, df_new: pd.DataFrame) -> pd.DataFrame:
-    """Transform genuinely-unseen rows; must not raise and must reproduce all
-    selected columns (raw + engineered) -- the end-to-end replay contract."""
+    """Transform genuinely-unseen rows; must not raise and must reproduce all selected columns (raw + engineered) -- the end-to-end replay contract."""
     out = fs.transform(df_new)
     assert out.shape[0] == df_new.shape[0]
     sel = list(fs.get_feature_names_out())
@@ -151,8 +131,7 @@ def _transform_holdout_ok(fs: MRMR, df_new: pd.DataFrame) -> pd.DataFrame:
 
 
 def _base_frame(seed: int, n: int = N, extra: dict | None = None) -> dict:
-    """Domain-legal raw operands: b,d positive divisors; c positive (log arg);
-    a,f,g,h general. Returned as a plain dict so each formula picks what it needs."""
+    """Domain-legal raw operands: b,d positive divisors; c positive (log arg); a,f,g,h general. Returned as a plain dict so each formula picks what it needs."""
     rng = np.random.default_rng(seed)
     data = {
         "a": rng.normal(0.0, 1.0, n),
@@ -171,18 +150,15 @@ def _base_frame(seed: int, n: int = N, extra: dict | None = None) -> dict:
 # ===========================================================================
 # BUG1 -- conditional raw-redundancy drop (over-drop vs under-drop boundary)
 # ===========================================================================
-# The honest contract: the selection must NEVER lose the SIGNAL of a raw that has
-# private predictive content beyond any composite (token must survive raw OR inside
-# an engineered feature), and must NEVER collapse to empty. Where the fix CHOOSES to
-# represent a subsumed raw only inside a composite (dropping the bare raw), that is
-# allowed -- but a raw with genuine PRIVATE linear signal must remain recoverable.
+# The honest contract: the selection must NEVER lose the SIGNAL of a raw that has private predictive content beyond any composite (token must survive raw OR
+# inside an engineered feature), and must NEVER collapse to empty. Where the fix CHOOSES to represent a subsumed raw only inside a composite (dropping the bare
+# raw), that is allowed -- but a raw with genuine PRIVATE linear signal must remain recoverable.
 
 
 @pytest.mark.timeout(1800)
 def test_bug1_private_plus_composite_keeps_raw():
     """y = a + a**2/b + noise.  ``a`` enters BOTH privately (linear) AND via the
-    a**2/b composite. The fix must NOT over-drop ``a``: its linear signal is not
-    subsumed by the ratio composite, so ``a`` (raw or as a linear-usable form) must
+    a**2/b composite. The fix must NOT over-drop ``a``: its linear signal is not subsumed by the ratio composite, so ``a`` (raw or as a linear-usable form) must
     survive. FLOOR: token ``a`` present in the final selection."""
     seed = 1
     d = _base_frame(seed)
@@ -194,8 +170,7 @@ def test_bug1_private_plus_composite_keeps_raw():
     toks = _flat_tokens(sel)
     assert sel, "empty selection"
     assert "a" in toks, f"BUG1 OVER-DROP: ``a`` has PRIVATE linear signal (y=a+a^2/b) yet its token vanished from selection {sel}"
-    # b participates only via the ratio; it may legitimately be represented inside the
-    # composite or kept raw, but its support must not vanish either.
+    # b participates only via the ratio; it may legitimately be represented inside the composite or kept raw, but its support must not vanish either.
     assert "b" in toks, f"(a,b) ratio support lost: {sel}"
     _transform_holdout_ok(fs, df.iloc[:500])
 
@@ -203,8 +178,7 @@ def test_bug1_private_plus_composite_keeps_raw():
 @pytest.mark.timeout(1800)
 def test_bug1_fully_subsumed_raw_signal_retained():
     """y = a**2/b + c.  ``a`` enters ONLY through the a**2/b composite (no private
-    linear term). Whether the bare raw ``a`` is dropped is the fix's call, but the
-    a**2/b SIGNAL must be present (token ``a`` somewhere) and ``c`` (private) MUST be
+    linear term). Whether the bare raw ``a`` is dropped is the fix's call, but the a**2/b SIGNAL must be present (token ``a`` somewhere) and ``c`` (private) MUST be
     kept. The selection must not be empty and must transform."""
     seed = 2
     d = _base_frame(seed)
@@ -221,8 +195,7 @@ def test_bug1_fully_subsumed_raw_signal_retained():
 @pytest.mark.timeout(1800)
 def test_bug1_one_subsumed_one_private():
     """y = a**2/b + c.  Distinct from above only by seed/profile -- pins that the
-    PRIVATE additive raw ``c`` is always kept while the ratio operands are recovered
-    (as raw or composite). The fix must not drop ``c`` as 'redundant'."""
+    PRIVATE additive raw ``c`` is always kept while the ratio operands are recovered (as raw or composite). The fix must not drop ``c`` as 'redundant'."""
     seed = 3
     d = _base_frame(seed)
     y = (d["a"] ** 2) / d["b"] + 1.5 * d["c"]
@@ -237,11 +210,9 @@ def test_bug1_one_subsumed_one_private():
 @pytest.mark.timeout(1800)
 def test_bug1_tiny_private_signal_boundary():
     """y = 0.01*a + a**2/b + c.  A TINY private linear term on ``a``. This sits on the
-    over-drop boundary: the fix may or may not retain the bare raw ``a`` for the 0.01
-    contribution, but the a**2/b composite support (token ``a``) must remain and ``c``
-    must be kept. We pin the FLOOR (support present, not empty, transforms) -- NOT a
-    forced retention of the bare raw, which would be a dishonest over-assertion at this
-    signal scale."""
+    over-drop boundary: the fix may or may not retain the bare raw ``a`` for the 0.01 contribution, but the a**2/b composite support (token ``a``) must remain and
+    ``c`` must be kept. We pin the FLOOR (support present, not empty, transforms) -- NOT a forced retention of the bare raw, which would be a dishonest
+    over-assertion at this signal scale."""
     seed = 4
     d = _base_frame(seed)
     y = 0.01 * d["a"] + (d["a"] ** 2) / d["b"] + d["c"]
@@ -256,10 +227,8 @@ def test_bug1_tiny_private_signal_boundary():
 
 @pytest.mark.timeout(1800)
 def test_bug1_subsumed_by_dropped_feature_keeps_raw():
-    """The f0fd18ad EMPTY-SELECTION class: a raw must NOT be dropped on the grounds it
-    is subsumed by an engineered feature that itself does NOT survive. Construct a
-    target where the only signal is a single dominant raw ``a`` plus weak noise so the
-    engineered machinery has nothing to admit; the raw ``a`` must remain and the
+    """The f0fd18ad EMPTY-SELECTION class: a raw must NOT be dropped on the grounds it is subsumed by an engineered feature that itself does NOT survive. Construct a
+    target where the only signal is a single dominant raw ``a`` plus weak noise so the engineered machinery has nothing to admit; the raw ``a`` must remain and the
     selection must be non-empty (it must not be 'redundancy-dropped' into emptiness)."""
     seed = 5
     d = _base_frame(seed)
@@ -275,8 +244,7 @@ def test_bug1_subsumed_by_dropped_feature_keeps_raw():
 
 @pytest.mark.timeout(1800)
 def test_bug1_two_independent_privates_both_kept():
-    """y = a + c (two independent additive raws, both purely private). Neither is
-    redundant to any composite; the fix must keep BOTH and fabricate no composite that
+    """y = a + c (two independent additive raws, both purely private). Neither is redundant to any composite; the fix must keep BOTH and fabricate no composite that
     would let one be dropped. FLOOR: both tokens present, selection transforms."""
     seed = 6
     d = _base_frame(seed)
@@ -290,10 +258,9 @@ def test_bug1_two_independent_privates_both_kept():
 
 @pytest.mark.timeout(1800)
 def test_bug1_chained_subsumption_transitive():
-    """y = a**2/b + c, but probe the TRANSITIVE drop path: if a nested composite over
-    (a,b) is selected and the inner sub-composite would subsume the bare raws, the drop
-    must be consistent (no token both 'dropped as redundant' AND absent from the
-    composite). Contract: union of tokens over the final selection still covers a,b,c."""
+    """y = a**2/b + c, but probe the TRANSITIVE drop path: if a nested composite over (a,b) is selected and the inner sub-composite would subsume the bare raws, the
+    drop must be consistent (no token both 'dropped as redundant' AND absent from the composite). Contract: union of tokens over the final selection still covers
+    a,b,c."""
     seed = 7
     d = _base_frame(seed)
     y = (d["a"] ** 2) / d["b"] + 2.0 * d["c"]
@@ -303,8 +270,7 @@ def test_bug1_chained_subsumption_transitive():
     toks = _flat_tokens(sel)
     for t in ("a", "b", "c"):
         assert t in toks, f"transitive drop lost token {t!r}: {sel}"
-    # Replay determinism is BUG2's contract; at this seed a warp-tagged X__He2 nests
-    # into the selected composite. With the BUG2 freeze fix on master this replays
+    # Replay determinism is BUG2's contract; at this seed a warp-tagged X__He2 nests into the selected composite. With the BUG2 freeze fix on master this replays
     # byte-exactly.
     _assert_byte_exact_replay(fs, df)
 
@@ -316,10 +282,8 @@ def test_bug1_chained_subsumption_transitive():
 
 @pytest.mark.timeout(1800)
 def test_bug2_nested_ratio_composite_replays():
-    """y = a**2/b + c forces a nested composite (a sub-feature ``div(sqr(a),abs(b))``
-    feeding an outer ``add(...)``). Every selected engineered column -- including the
-    nested one -- must replay BYTE-EXACTLY from raw on a holdout slice (the core BUG2
-    contract)."""
+    """y = a**2/b + c forces a nested composite (a sub-feature ``div(sqr(a),abs(b))`` feeding an outer ``add(...)``). Every selected engineered column -- including the
+    nested one -- must replay BYTE-EXACTLY from raw on a holdout slice (the core BUG2 contract)."""
     seed = 10
     d = _base_frame(seed)
     y = (d["a"] ** 2) / d["b"] + d["c"]
@@ -333,8 +297,7 @@ def test_bug2_nested_ratio_composite_replays():
 
 @pytest.mark.timeout(1800)
 def test_bug2_mixed_operator_nested_replays():
-    """y = (a**3)/d + b*c : mixes cube + ratio over (a,d) with a product over (b,c),
-    exercising mixed-operator nested recipes. All selected engineered columns replay
+    """y = (a**3)/d + b*c : mixes cube + ratio over (a,d) with a product over (b,c), exercising mixed-operator nested recipes. All selected engineered columns replay
     byte-exactly, and a genuinely unseen holdout transforms without error."""
     seed = 11
     d = _base_frame(seed)
@@ -365,11 +328,9 @@ def test_bug2_survivor_operand_chained_replay():
 
 @pytest.mark.timeout(1800)
 def test_bug2_deep_nesting_boundary_fe_steps2():
-    """Default fe_max_steps=2 boundary: a target with 3-deep structure
-    y = ((a/b)**2)*c. The fix must EITHER replay whatever nested feature it admits
-    byte-exactly, OR correctly refuse deeper-than-2 nesting (never admit a feature it
-    cannot replay). Contract: zero non-replayable engineered columns + non-empty
-    selection + clean holdout transform."""
+    """Default fe_max_steps=2 boundary: a target with 3-deep structure y = ((a/b)**2)*c. The fix must EITHER replay whatever nested feature it admits byte-exactly, OR
+    correctly refuse deeper-than-2 nesting (never admit a feature it cannot replay). Contract: zero non-replayable engineered columns + non-empty selection + clean
+    holdout transform."""
     seed = 13
     d = _base_frame(seed)
     y = ((d["a"] / d["b"]) ** 2) * d["c"] + 0.01 * d["f"]
@@ -383,9 +344,8 @@ def test_bug2_deep_nesting_boundary_fe_steps2():
 
 @pytest.mark.timeout(1800)
 def test_bug2_explicit_fe_max_steps2_replays():
-    """Same composite target fit with fe_max_steps=2 set EXPLICITLY (not relying on the
-    default), pinning that the nested-recipe survival is a property of the 2-step path
-    itself. Byte-exact replay + holdout transform."""
+    """Same composite target fit with fe_max_steps=2 set EXPLICITLY (not relying on the default), pinning that the nested-recipe survival is a property of the 2-step
+    path itself. Byte-exact replay + holdout transform."""
     seed = 14
     d = _base_frame(seed)
     y = (d["a"] ** 2) / d["b"] + d["c"] * d["d"]
@@ -398,16 +358,13 @@ def test_bug2_explicit_fe_max_steps2_replays():
 # ===========================================================================
 # BUG3 -- polynomial / Fourier escalation fires (and never fabricates on noise)
 # ===========================================================================
-# Honest contract: for a poly/Fourier-structured pair the operand support must be
-# recovered (token present, raw or inside a poly/orth feature) AND on PURE-NOISE
-# targets the escalation must NOT manufacture a spurious engineered feature carrying
-# noise operands as if they were signal. We pin recovery as token-support (robust to
-# the documented weak-signal limit) and pin the noise-rejection HARD.
+# Honest contract: for a poly/Fourier-structured pair the operand support must be recovered (token present, raw or inside a poly/orth feature) AND on PURE-NOISE
+# targets the escalation must NOT manufacture a spurious engineered feature carrying noise operands as if they were signal. We pin recovery as token-support
+# (robust to the documented weak-signal limit) and pin the noise-rejection HARD.
 
 
 def _orth_or_poly_features(selected) -> list:
-    """Engineered features that look like an orth-basis / polynomial form
-    (warp-tagged ``__He2`` etc. or a degree>=2 power inside the recipe name)."""
+    """Engineered features that look like an orth-basis / polynomial form (warp-tagged ``__He2`` etc. or a degree>=2 power inside the recipe name)."""
     out = []
     for nm in _engineered_selected(selected):
         if "__" in nm or "sqr(" in nm or "cube" in nm or "qubed" in nm or "He" in nm or "**" in nm:
@@ -427,20 +384,14 @@ def _he_poly(a: np.ndarray, deg: int) -> np.ndarray:
 @pytest.mark.timeout(1800)
 @pytest.mark.parametrize("deg,coef", [(2, "he2"), (3, "he3"), (4, "he4")])
 def test_bug3_hermite_degree_recovers_support(deg, coef):
-    """Hermite-structured pair target y = He_deg(a)*b + noise. After the BUG3 rescue fix
-    (commit c4c4dfbf -- prevalence-failed synergy pairs routed into escalation) the poly
-    pair's support is recovered: ``a`` survives (raw or inside a ``__He``/esc-poly form)
-    AND ``b`` survives.
+    """Hermite-structured pair target y = He_deg(a)*b + noise. After the BUG3 rescue fix (commit c4c4dfbf -- prevalence-failed synergy pairs routed into escalation)
+    the poly pair's support is recovered: ``a`` survives (raw or inside a ``__He``/esc-poly form) AND ``b`` survives.
 
-    HONEST PER-SEED CONTRACT: the ``He_deg(a)*b`` PRODUCT is a weak-signal smooth
-    interaction whose marginal-pair-MI prescreen ratio under-estimates it; on an unlucky
-    single draw the escalation can still miss ``a`` (documented weak-signal wobble, same
-    class as the F2 cross-mix in ``test_mrmr_weak_f2_seed_stability``). So PER SEED we pin
-    the achievable FLOOR -- the dominant operand ``b`` is always recovered, the selection
-    is non-empty and transforms, and NO pure-noise operand is welded into a fabricated
-    synergy. The stronger 'a is recovered too' claim is pinned across seeds as a MAJORITY
-    in ``test_bug3_hermite_a_recovered_majority`` (so a regression to 'never recovers a'
-    fails loudly without a single unlucky seed flaking the suite)."""
+    HONEST PER-SEED CONTRACT: the ``He_deg(a)*b`` PRODUCT is a weak-signal smooth interaction whose marginal-pair-MI prescreen ratio under-estimates it; on an
+    unlucky single draw the escalation can still miss ``a`` (documented weak-signal wobble, same class as the F2 cross-mix in ``test_mrmr_weak_f2_seed_stability``).
+    So PER SEED we pin the achievable FLOOR -- the dominant operand ``b`` is always recovered, the selection is non-empty and transforms, and NO pure-noise operand
+    is welded into a fabricated synergy. The stronger 'a is recovered too' claim is pinned across seeds as a MAJORITY in ``test_bug3_hermite_a_recovered_majority``
+    (so a regression to 'never recovers a' fails loudly without a single unlucky seed flaking the suite)."""
     seed = 20 + deg
     d = _base_frame(seed)
     y = _he_poly(d["a"], deg) * d["b"] + 0.05 * d["f"]
@@ -459,12 +410,10 @@ def test_bug3_hermite_degree_recovers_support(deg, coef):
 
 @pytest.mark.timeout(1800)
 def test_bug3_hermite_a_recovered_majority():
-    """Multi-seed majority pin for the BUG3 escalation on the He2 PRODUCT pair
-    ``y=(a**2-1)*b``: across several seeds the escalation/warp machinery must recover the
-    weak operand ``a`` (raw or inside an ``a__He``/esc-poly form) on a MAJORITY of seeds.
-    This is the adversarial teeth of the BUG3 fix -- a regression that stops rescuing the
-    prevalence-failed (a,b) pair (so ``a`` is recovered on <=half the seeds) fails here,
-    while a single unlucky weak-signal draw does not flake the suite. n=12000 (<=30000)."""
+    """Multi-seed majority pin for the BUG3 escalation on the He2 PRODUCT pair ``y=(a**2-1)*b``: across several seeds the escalation/warp machinery must recover the
+    weak operand ``a`` (raw or inside an ``a__He``/esc-poly form) on a MAJORITY of seeds. This is the adversarial teeth of the BUG3 fix -- a regression that stops
+    rescuing the prevalence-failed (a,b) pair (so ``a`` is recovered on <=half the seeds) fails here, while a single unlucky weak-signal draw does not flake the
+    suite. n=12000 (<=30000)."""
     n = 12000
     a_rec = 0
     seeds = list(range(6))
@@ -490,8 +439,7 @@ def test_bug3_hermite_a_recovered_majority():
 @pytest.mark.timeout(1800)
 @pytest.mark.parametrize("basis", ["legendre", "chebyshev", "laguerre"])
 def test_bug3_orth_basis_family_recovers_support(basis):
-    """Legendre/Chebyshev/Laguerre-shaped degree-2/3 forms of a*b. Each orth family
-    target must have its (a,b) operand support recovered after escalation. FLOOR:
+    """Legendre/Chebyshev/Laguerre-shaped degree-2/3 forms of a*b. Each orth family target must have its (a,b) operand support recovered after escalation. FLOOR:
     both tokens present + transforms."""
     seed = 30 + hash(basis) % 7
     d = _base_frame(seed)
@@ -518,10 +466,9 @@ def test_bug3_orth_basis_family_recovers_support(basis):
 @pytest.mark.timeout(1800)
 @pytest.mark.parametrize("k", [0.3, 1.0, 3.0, 3.7])
 def test_bug3_adaptive_fourier_inner_freq_recovers(k):
-    """Adaptive-frequency Fourier: y = sin(k*d) + noise for inner frequency ``k``.
-    The adaptive-Fourier escalation must reach each inner frequency and recover ``d``'s
-    support (raw or inside a Fourier feature). FLOOR: token ``d`` present + transforms.
-    A frequency the adaptive search CANNOT reach would drop ``d`` entirely -> loud fail.
+    """Adaptive-frequency Fourier: y = sin(k*d) + noise for inner frequency ``k``. The adaptive-Fourier escalation must reach each inner frequency and recover ``d``'s
+    support (raw or inside a Fourier feature). FLOOR: token ``d`` present + transforms. A frequency the adaptive search CANNOT reach would drop ``d`` entirely ->
+    loud fail.
     """
     seed = 40 + int(k * 10)
     d = _base_frame(seed)
@@ -537,14 +484,11 @@ def test_bug3_adaptive_fourier_inner_freq_recovers(k):
 
 @pytest.mark.timeout(1800)
 def test_bug3_richer_poly_beats_weak_simple():
-    """The weak-admitted-pair case the BUG3 fix targets: y = He2(a)*b where a SIMPLE
-    feature is admissible but a richer polynomial strictly explains more. After the fix
-    escalation should fire and admit a genuine (a,b) engineered feature (not merely the
-    two raws). HONEST assertion: at least one engineered feature spanning BOTH a and b
-    is admitted (the escalation contributed), OR -- if the documented weak-signal limit
-    blocks it -- both raws survive AND we record that no richer poly was admitted. We
-    assert the achievable floor (joint support) and pin the stronger claim as a soft
-    diagnostic so a regression that loses (a,b) support entirely fails."""
+    """The weak-admitted-pair case the BUG3 fix targets: y = He2(a)*b where a SIMPLE feature is admissible but a richer polynomial strictly explains more. After the
+    fix escalation should fire and admit a genuine (a,b) engineered feature (not merely the two raws). HONEST assertion: at least one engineered feature spanning
+    BOTH a and b is admitted (the escalation contributed), OR -- if the documented weak-signal limit blocks it -- both raws survive AND we record that no richer
+    poly was admitted. We assert the achievable floor (joint support) and pin the stronger claim as a soft diagnostic so a regression that loses (a,b) support
+    entirely fails."""
     seed = 50
     d = _base_frame(seed)
     a, b = d["a"], d["b"]
@@ -563,12 +507,9 @@ def test_bug3_richer_poly_beats_weak_simple():
 
 @pytest.mark.timeout(1800)
 def test_bug3_pure_noise_no_fabrication():
-    """NOISE CONTROL: y is PURE noise independent of every column. The escalation /
-    poly machinery must NOT fabricate a spurious polynomial/Fourier engineered feature.
-    HARD assertion: no engineered feature is admitted that carries >=2 distinct raw
-    operands as a 'synergy' (a fabricated cross-poly), and the count of engineered
-    features stays at the chance floor. A genuine fix rejects noise; fabrication fails
-    loudly."""
+    """NOISE CONTROL: y is PURE noise independent of every column. The escalation / poly machinery must NOT fabricate a spurious polynomial/Fourier engineered feature.
+    HARD assertion: no engineered feature is admitted that carries >=2 distinct raw operands as a 'synergy' (a fabricated cross-poly), and the count of engineered
+    features stays at the chance floor. A genuine fix rejects noise; fabrication fails loudly."""
     seed = 60
     d = _base_frame(seed)
     rng = np.random.default_rng(seed + 999)
@@ -586,10 +527,8 @@ def test_bug3_pure_noise_no_fabrication():
 
 @pytest.mark.timeout(1800)
 def test_bug3_noise_plus_additive_no_spurious_poly():
-    """y = a (pure linear) + noise. The honest answer is the RAW ``a`` (or a linear
-    form); the escalation must NOT promote a spurious high-degree polynomial of ``a``
-    as if the relationship were non-linear. Contract: ``a`` support present, and no
-    multi-operand fabricated synergy involving the noise columns."""
+    """y = a (pure linear) + noise. The honest answer is the RAW ``a`` (or a linear form); the escalation must NOT promote a spurious high-degree polynomial of ``a``
+    as if the relationship were non-linear. Contract: ``a`` support present, and no multi-operand fabricated synergy involving the noise columns."""
     seed = 61
     d = _base_frame(seed)
     y = 2.0 * d["a"] + 0.5 * np.random.default_rng(seed).normal(0, 1, N)

@@ -1,24 +1,16 @@
-"""Regression tests for the strict-parse fix of ``is_composite_target_name``
-(audit 2026-06-10, item T20).
+"""Regression tests for the strict-parse fix of ``is_composite_target_name`` (audit 2026-06-10, item T20).
 
-Pre-fix, ``is_composite_target_name`` used a substring scan over
-``_COMPOSITE_NAME_FRAGMENTS`` (``f"-{alias}-"`` / ``f"-{full}-"``) plus a
-legacy ``__{full}__`` substring loop. That scan false-positived on malformed
-and empty-segment names that merely *contain* an alias fragment but do NOT
-parse as a valid ``{target}-{alias}-{base}`` triple -- e.g. ``-linres-x``
-(empty target), ``y-linres-`` (empty base), ``__linear_residual__x`` (empty
-legacy target). Such a name is NOT a composite target and must label as MTTR
-(raw mean), not MTRESID (residual mean).
+Pre-fix, ``is_composite_target_name`` used a substring scan over ``_COMPOSITE_NAME_FRAGMENTS`` (``f"-{alias}-"`` / ``f"-{full}-"``) plus a legacy ``__{full}__``
+substring loop. That scan false-positived on malformed and empty-segment names that merely *contain* an alias fragment but do NOT parse as a valid
+``{target}-{alias}-{base}`` triple -- e.g. ``-linres-x`` (empty target), ``y-linres-`` (empty base), ``__linear_residual__x`` (empty legacy target). Such a name
+is NOT a composite target and must label as MTTR (raw mean), not MTRESID (residual mean).
 
-The fix replaces the substring scan with a strict structural parse that
-anchors the alias as a complete dash-/underscore-delimited token bracketed
-by a non-empty target segment and a non-empty base segment.
+The fix replaces the substring scan with a strict structural parse that anchors the alias as a complete dash-/underscore-delimited token bracketed by a
+non-empty target segment and a non-empty base segment.
 
-Each ``test_*_pre_fix_false_positive`` below asserts ``False`` on a name the
-OLD substring scan returned ``True`` for -- so the test FAILS on pre-fix code
-and PASSES post-fix. The ``_preserved`` tests pin that every genuine
-composite name (short-alias, legacy ``__``, multi-base, unary, dashed
-target/base) still routes correctly.
+Each ``test_*_pre_fix_false_positive`` below asserts ``False`` on a name the OLD substring scan returned ``True`` for -- so the test FAILS on pre-fix code and
+PASSES post-fix. The ``_preserved`` tests pin that every genuine composite name (short-alias, legacy ``__``, multi-base, unary, dashed target/base) still routes
+correctly.
 """
 
 from __future__ import annotations
@@ -34,9 +26,7 @@ from mlframe.training.composite.transforms.naming import (
 
 
 def _old_substring_scan(name: str) -> bool:
-    """Reproduction of the PRE-FIX detection logic, used only to prove the
-    regression cases below actually flipped (these names returned True on the
-    old code)."""
+    """Reproduction of the PRE-FIX detection logic, used only to prove the regression cases below actually flipped (these names returned True on the old code)."""
     if not name:
         return False
     if any(frag in name for frag in _COMPOSITE_NAME_FRAGMENTS):
@@ -62,8 +52,7 @@ PRE_FIX_FALSE_POSITIVES = [
 
 @pytest.mark.parametrize("name", PRE_FIX_FALSE_POSITIVES)
 def test_strict_parse_rejects_malformed_names(name):
-    # Sanity: confirm the OLD logic genuinely accepted this name, so the
-    # assertion below is a real regression guard (fails on pre-fix code).
+    # Sanity: confirm the OLD logic genuinely accepted this name, so the assertion below is a real regression guard (fails on pre-fix code).
     """Strict parse rejects malformed names."""
     assert _old_substring_scan(name) is True, f"test fixture stale: old scan no longer accepts {name!r}"
     # Post-fix: a malformed / empty-segment name is NOT a composite target.
@@ -111,19 +100,16 @@ def test_non_composite_names_not_detected(name):
 
 
 def test_compose_roundtrips_through_strict_parse():
-    """Every name emitted by ``compose_target_name`` (the production
-    producer) must be recognised by ``is_composite_target_name`` (the
-    production consumer) -- the two halves of the naming contract."""
+    """Every name emitted by ``compose_target_name`` (the production producer) must be recognised by ``is_composite_target_name`` (the production consumer) -- the two
+    halves of the naming contract."""
     for transform_name in TRANSFORM_NAME_SHORT:
         name = compose_target_name("y", transform_name, "base")
         assert is_composite_target_name(name) is True, f"compose/parse contract broken for transform {transform_name!r} -> {name!r}"
 
 
 def test_ambiguous_three_token_user_columns_documented():
-    """``price-diff-7d`` / ``debt-ratio-q`` are structurally identical to a
-    real composite (target-alias-base, alias is a registered token) so there
-    is no signal to separate them without the target list. They remain
-    detected; this test PINS that documented limitation so a future change
-    that tries to 'fix' it does so deliberately."""
+    """``price-diff-7d`` / ``debt-ratio-q`` are structurally identical to a real composite (target-alias-base, alias is a registered token) so there is no signal to
+    separate them without the target list. They remain detected; this test PINS that documented limitation so a future change that tries to 'fix' it does so
+    deliberately."""
     assert is_composite_target_name("price-diff-7d") is True
     assert is_composite_target_name("debt-ratio-q") is True

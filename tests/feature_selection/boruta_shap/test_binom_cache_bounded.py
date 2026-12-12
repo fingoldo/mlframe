@@ -1,6 +1,5 @@
-"""Regression test for audit2 leaks-F2: the BorutaShap binom-test memo was ``lru_cache(maxsize=None)``,
-which grows for the whole process lifetime across many differently-sized fits. It is now bounded, so a
-long-lived worker cannot pin it unbounded. Assert the cache is bounded AND still serves repeat calls.
+"""Regression test for audit2 leaks-F2: the BorutaShap binom-test memo was ``lru_cache(maxsize=None)``, which grows for the whole process lifetime across many
+differently-sized fits. It is now bounded, so a long-lived worker cannot pin it unbounded. Assert the cache is bounded AND still serves repeat calls.
 """
 
 from mlframe.feature_selection.boruta_shap import _binom_test_cached

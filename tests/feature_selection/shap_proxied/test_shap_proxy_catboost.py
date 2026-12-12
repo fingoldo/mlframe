@@ -1,10 +1,8 @@
 """Unit tests for the catboost booster backend.
 
-CatBoost is the third major GBT family wired into ``ShapProxiedFS``. Native fast SHAP via
-``get_feature_importance(type='ShapValues')`` is exercised here for both regression and binary
-classification; the end-to-end selector test guards that ``booster_kind='catboost'`` matches the
-xgboost recall on a synthetic informative-feature regime, and ``cat_features=`` round-trips through
-the prefilter / OOF / honest-retrain pipeline without losing the categorical hint.
+CatBoost is the third major GBT family wired into ``ShapProxiedFS``. Native fast SHAP via ``get_feature_importance(type='ShapValues')`` is exercised here for
+both regression and binary classification; the end-to-end selector test guards that ``booster_kind='catboost'`` matches the xgboost recall on a synthetic
+informative-feature regime, and ``cat_features=`` round-trips through the prefilter / OOF / honest-retrain pipeline without losing the categorical hint.
 """
 
 from __future__ import annotations
@@ -82,8 +80,7 @@ def test_is_catboost_estimator_detection():
 
 @pytest.mark.parametrize("classification", [False, True])
 def test_catboost_shap_shape_and_additivity(classification):
-    """phi has shape (n, f), base is a scalar, and base + phi.sum(1) reconstructs the raw margin
-    (TreeSHAP invariant on catboost's native ShapValues path)."""
+    """phi has shape (n, f), base is a scalar, and base + phi.sum(1) reconstructs the raw margin (TreeSHAP invariant on catboost's native ShapValues path)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_catboost import catboost_shap, make_catboost_estimator
 
     rng = np.random.default_rng(0)
@@ -100,8 +97,7 @@ def test_catboost_shap_shape_and_additivity(classification):
 
 
 def test_catboost_shap_with_cat_features():
-    """Categorical column passed via ``cat_features`` keyword on the Pool ctor is honoured; SHAP
-    additivity holds on the resulting model."""
+    """Categorical column passed via ``cat_features`` keyword on the Pool ctor is honoured; SHAP additivity holds on the resulting model."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_catboost import catboost_shap, make_catboost_estimator
 
     rng = np.random.default_rng(2)
@@ -125,8 +121,7 @@ def test_catboost_shap_with_cat_features():
 
 
 def test_make_default_estimator_dispatches_catboost():
-    """``make_default_estimator(booster_kind='catboost')`` returns a CatBoostClassifier with the
-    cat_features sentinel attached so downstream clones recover it."""
+    """``make_default_estimator(booster_kind='catboost')`` returns a CatBoostClassifier with the cat_features sentinel attached so downstream clones recover it."""
     from catboost import CatBoostClassifier
 
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
@@ -145,8 +140,7 @@ def test_make_default_estimator_rejects_unknown_kind():
 
 
 def test_shap_phi_and_base_routes_catboost():
-    """``_shap_phi_and_base`` recognises a catboost model and takes the native SHAP path (skipping
-    both the numba dispatcher and the shap library wrapper)."""
+    """``_shap_phi_and_base`` recognises a catboost model and takes the native SHAP path (skipping both the numba dispatcher and the shap library wrapper)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_catboost import make_catboost_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import _shap_phi_and_base
 
@@ -197,8 +191,7 @@ def _fit_and_recall(booster_kind, X, y, informative, *, cat_features=None, prefi
 
 
 def test_shap_proxied_fs_catboost_end_to_end():
-    """``ShapProxiedFS(booster_kind='catboost')`` recovers the informative columns on a small
-    synthetic regime (parity with the xgboost-default baseline)."""
+    """``ShapProxiedFS(booster_kind='catboost')`` recovers the informative columns on a small synthetic regime (parity with the xgboost-default baseline)."""
     X, y, informative = _make_informative_data()
     recall_xgb, _ = _fit_and_recall("xgboost", X, y, informative)
     recall_cat, _ = _fit_and_recall("catboost", X, y, informative)
@@ -209,9 +202,8 @@ def test_shap_proxied_fs_catboost_end_to_end():
 
 
 def test_shap_proxied_fs_catboost_cat_features_pass_through():
-    """``booster_kind='catboost'`` with a non-empty ``cat_features`` must fail fast: the surrounding
-    prefilter / clustering / column-slicing pipeline is NOT categorical-aware, so this combination
-    raises ValueError early with an actionable message instead of crashing deep in densification."""
+    """``booster_kind='catboost'`` with a non-empty ``cat_features`` must fail fast: the surrounding prefilter / clustering / column-slicing pipeline is NOT
+    categorical-aware, so this combination raises ValueError early with an actionable message instead of crashing deep in densification."""
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     rng = np.random.default_rng(0)

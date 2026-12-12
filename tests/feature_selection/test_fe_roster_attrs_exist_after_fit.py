@@ -1,10 +1,9 @@
 """Every FE roster must exist after ANY successful fit, including the multioutput one.
 
-Tests across this suite assert that a family stayed silent by reading ``m.<family>_features_``. Reading it
-through a ``getattr(..., [])`` default would make a RENAMED roster indistinguishable from an empty one, so
-those reads are direct -- which is only sound if the attribute is genuinely always present. It was not: the
-multioutput path fits a clone per target column and returns before the single-target body that seeds them,
-so the outer estimator came back from a successful fit with none of these attributes at all.
+Tests across this suite assert that a family stayed silent by reading ``m.<family>_features_``. Reading it through a ``getattr(..., [])`` default would make a
+RENAMED roster indistinguishable from an empty one, so those reads are direct -- which is only sound if the attribute is genuinely always present. It was not:
+the multioutput path fits a clone per target column and returns before the single-target body that seeds them, so the outer estimator came back from a
+successful fit with none of these attributes at all.
 
 Two tests here. One pins the contract on a real 2D fit. The other keeps the canonical list honest: a family
 added to a cascade without being listed would reintroduce the same gap silently.

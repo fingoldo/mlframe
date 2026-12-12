@@ -1,11 +1,9 @@
 """Regression test for the single-call ``remove_features_if_rejected`` optimisation.
 
-The per-feature ``DataFrame.drop(..., inplace=True)`` loop was replaced by ONE
-``drop(list, errors="ignore")`` call (profiled 2.4x faster on the drop step, 5.2%
+The per-feature ``DataFrame.drop(..., inplace=True)`` loop was replaced by ONE ``drop(list, errors="ignore")`` call (profiled 2.4x faster on the drop step, 5.2%
 of a SHAP fit). This must stay BIT-IDENTICAL to the loop:
   - the surviving columns and their ORDER are unchanged, and
-  - a feature already dropped in a prior trial (the old ``except KeyError: pass``
-    branch) is silently skipped via ``errors="ignore"`` -- no raise.
+  - a feature already dropped in a prior trial (the old ``except KeyError: pass`` branch) is silently skipped via ``errors="ignore"`` -- no raise.
 """
 
 from __future__ import annotations

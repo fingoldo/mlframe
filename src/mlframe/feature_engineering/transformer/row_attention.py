@@ -95,9 +95,7 @@ def _attend_one_scale(
                 ann_ef_search=ann_ef_search, num_threads=num_threads, stage4_callable=stage4_callable, dtype=dtype,
             )
         finally:
-            # wrap free_device in try/except so CUDA cleanup
-            # errors on a broken context (e.g. after attend() OOM) don't mask the
-            # original failure the operator needs to see.
+            # wrap free_device in try/except so CUDA cleanup errors on a broken context (e.g. after attend() OOM) don't mask the original failure the operator needs to see.
             if keep_key_bank_on_gpu:
                 try:
                     bank.free_device()
@@ -212,8 +210,7 @@ def compute_row_attention(
         names = all_names
         if keep_columns is None:
             matrix, names = apply_dedupe(matrix, names, dedupe_threshold=dedupe_threshold)
-        # Rebrand column prefix per caller.
-        # Replace only the leading prefix; a bare replace also rewrote any "attn_" occurring later in a name (09-F42).
+        # Rebrand column prefix per caller. Replace only the leading prefix; a bare replace also rewrote any "attn_" occurring later in a name (09-F42).
         names = [f"{column_prefix}_" + n[len("attn_") :] if (column_prefix != "attn" and n.startswith("attn_")) else n for n in names]
         if keep_columns is not None:
             # The dedupe keeps a data-dependent subset, so Mode B cannot rediscover Mode A's columns from its own batch: take exactly the Mode A frame's columns.
@@ -407,9 +404,7 @@ def _select_stage4_backend(
     ``n_queries_hint`` argument lets us future-proof: at very small n_queries (<256) kernel launch overhead approaches the work, so we may want to fall back to
     CPU in that corner. v1 always picks GPU when available; revisit if profiling shows the threshold matters.
     """
-    # symmetric with the random_features.py
-    # use_gpu fix. ``is True``/``is False`` silently rejected
-    # ``np.bool_(True/False)`` from config dicts; the bool() coerce
+    # symmetric with the random_features.py use_gpu fix. ``is True``/``is False`` silently rejected ``np.bool_(True/False)`` from config dicts; the bool() coerce
     # accepts both Python bool and numpy bool uniformly.
     if isinstance(gpu_stage4, str):
         if gpu_stage4 != "auto":

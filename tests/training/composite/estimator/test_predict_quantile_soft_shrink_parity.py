@@ -1,9 +1,7 @@
-"""TRAINING_COMPOSITE_ENSEMBLE_ESTIMATOR_TRANSFORMS-1 (2026-08-05 audit): predict_quantile() never
-called _soft_shrink.compute, so the default-ON out-of-range-base soft-shrink/smart-fallback protection
-that predict() applies was silently absent from every quantile/interval prediction -- an out-of-range
-base at predict-quantile time hit the raw (unshrunk) additive inverse and could explode, while predict()
-on the SAME row would have smoothly shrunk it. Fixed by wiring _soft_shrink.compute/apply_smart_fallback/
-record_info into predict_quantile, mirroring _predict_unclipped exactly.
+"""TRAINING_COMPOSITE_ENSEMBLE_ESTIMATOR_TRANSFORMS-1 (2026-08-05 audit): predict_quantile() never called _soft_shrink.compute, so the default-ON out-of-range-base
+soft-shrink/smart-fallback protection that predict() applies was silently absent from every quantile/interval prediction -- an out-of-range base at
+predict-quantile time hit the raw (unshrunk) additive inverse and could explode, while predict() on the SAME row would have smoothly shrunk it. Fixed by wiring
+_soft_shrink.compute/apply_smart_fallback/ record_info into predict_quantile, mirroring _predict_unclipped exactly.
 """
 
 from __future__ import annotations
@@ -52,9 +50,8 @@ def _fit_linear_residual_quantile(seed=0, n=400, slope=3.0, base_lo=0.0, base_hi
 
 
 def test_predict_quantile_out_of_range_base_shrinks_same_as_predict():
-    """An out-of-range base row must be soft-shrunk identically whether reached via predict() or
-    predict_quantile(alpha=0.5) -- before the fix, predict_quantile skipped the shrink entirely and
-    used the raw (unshrunk) base, diverging from predict()'s value on the exact same row."""
+    """An out-of-range base row must be soft-shrunk identically whether reached via predict() or predict_quantile(alpha=0.5) -- before the fix, predict_quantile
+    skipped the shrink entirely and used the raw (unshrunk) base, diverging from predict()'s value on the exact same row."""
     est = _fit_linear_residual_quantile()
     assert est.soft_base_shrink is True, "soft_base_shrink must default ON for this test to be meaningful"
 
@@ -70,8 +67,7 @@ def test_predict_quantile_out_of_range_base_shrinks_same_as_predict():
 
 
 def test_predict_quantile_disabled_soft_shrink_matches_raw_inverse():
-    """With soft_base_shrink=False, predict_quantile must still match the raw (unshrunk) inverse --
-    confirms the fix doesn't accidentally force shrinking on."""
+    """With soft_base_shrink=False, predict_quantile must still match the raw (unshrunk) inverse -- confirms the fix doesn't accidentally force shrinking on."""
     est = _fit_linear_residual_quantile()
     Xoor = pd.DataFrame({"base": [5.0, 200.0], "f": [0.0, 0.0]})
 

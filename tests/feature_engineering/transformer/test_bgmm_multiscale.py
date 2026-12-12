@@ -1,6 +1,5 @@
-"""Unit coverage for ``compute_bgmm_multiscale_features`` (multi-scale BGM virtual sampling: fit
-BayesianGaussianMixture at several component counts, expose distance + log-gap features from
-each). No dedicated unit test existed for this module.
+"""Unit coverage for ``compute_bgmm_multiscale_features`` (multi-scale BGM virtual sampling: fit BayesianGaussianMixture at several component counts, expose
+distance + log-gap features from each). No dedicated unit test existed for this module.
 """
 
 from __future__ import annotations
@@ -76,8 +75,7 @@ def test_pos_distance_monotonically_nondecreasing_within_a_scale():
 
 
 def test_regression_task_runs_via_quantile_slice():
-    """task='regression' uses class_or_quantile_slice's high-quantile split instead of y>0.5 --
-    exercised end-to-end for finiteness/shape."""
+    """task='regression' uses class_or_quantile_slice's high-quantile split instead of y>0.5 -- exercised end-to-end for finiteness/shape."""
     X_train, y_train = _make_regression_data(n=200, seed=0)
     X_query, _ = _make_regression_data(n=15, seed=1)
 

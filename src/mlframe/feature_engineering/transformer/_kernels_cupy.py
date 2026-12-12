@@ -34,11 +34,8 @@ _MAX_STAGE4_K = 1024  # threads per block on every supported GPU
 # Module-level RawKernel placeholder. ``_ensure_kernels_inited`` populates it on first use.
 row_attention_stage4_raw_kernel: Any = None
 
-# intra-process lock. Pre-fix claimed
-# "Cross-process safe lock (Windows spawn workers)" -- that's FALSE on
-# spawn since each child re-imports the module and constructs a fresh
-# Lock(). The parent + children don't share the underlying SemLock.
-# Acceptable HERE because the lock body is idempotent (NVRTC compile);
+# intra-process lock. Pre-fix claimed "Cross-process safe lock (Windows spawn workers)" -- that's FALSE on spawn since each child re-imports the module and
+# constructs a fresh Lock(). The parent + children don't share the underlying SemLock. Acceptable HERE because the lock body is idempotent (NVRTC compile);
 # documented honestly to avoid misleading future contributors.
 _KERNEL_INIT_LOCK = multiprocessing.Lock()
 _KERNELS_INITED = False
@@ -232,8 +229,7 @@ def rff_matmul_cupy(
         ``W``     - (d, m)        host; uploaded once before the loop and pinned on device
         ``b``     - (m,)          host; uploaded once
         ``out``   - (N, 2*m)      host; filled in-place
-        ``scale`` - float
-        ``batch_rows`` - chunk size for the H2D / compute / D2H pipeline
+        ``scale`` - float ``batch_rows`` - chunk size for the H2D / compute / D2H pipeline
 
     Algorithm: alternate between two cuda streams. Stream A copies batch ``i``, computes its RFF, then copies the result back. Stream B does batch ``i+1`` in
     parallel. The two host-pinned staging buffers and two device buffers rotate. Effective H2D throughput approaches PCIe-4 peak (~12 GB/s) and compute hides

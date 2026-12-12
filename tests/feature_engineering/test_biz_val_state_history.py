@@ -1,11 +1,10 @@
 """biz_value test for ``feature_engineering.state_history.last_k_distinct_states_with_durations``.
 
 Source: dd_3rd_nasa-airport-config.md -- "a loop walking backward through configuration-change events,
-recording each of the last 10 distinct configurations and how long (in minutes) each was active before the
-next change." An entity's PAST dwell-duration in a state can carry a persistent per-entity trait (e.g. some
-entities habitually linger longer in a particular configuration each time they revisit it) -- the duration of
-one cycle back for the SAME state should predict the current visit's eventual duration, a signal invisible
-to a model that only sees the current state.
+recording each of the last 10 distinct configurations and how long (in minutes) each was active before the next change." An entity's PAST dwell-duration in a
+state can carry a persistent per-entity trait (e.g. some entities habitually linger longer in a particular configuration each time they revisit it) -- the
+duration of one cycle back for the SAME state should predict the current visit's eventual duration, a signal invisible to a model that only sees the current
+state.
 """
 
 from __future__ import annotations
@@ -83,11 +82,9 @@ def test_state_history_hand_computed_segments():
 
 
 def _make_flickery_two_state_sequence(n_entities: int, seed: int):
-    # ground truth: entities alternate between two GENUINELY stable states (0 and 1), each stable run
-    # 8-14 rows. Real sensor/config-history data is noisy: a stable run occasionally has a mid-run row
-    # that spuriously reads as the OTHER state for exactly 1 row before reverting -- a measurement
-    # flicker (there-and-back), not a real regime change. min_dwell_duration should recover the
-    # noise-free ground-truth transition count by absorbing these excursions back into the stable run.
+    # ground truth: entities alternate between two GENUINELY stable states (0 and 1), each stable run 8-14 rows. Real sensor/config-history data is noisy: a stable
+    # run occasionally has a mid-run row that spuriously reads as the OTHER state for exactly 1 row before reverting -- a measurement flicker (there-and-back), not a
+    # real regime change. min_dwell_duration should recover the noise-free ground-truth transition count by absorbing these excursions back into the stable run.
     """Helper: Make flickery two state sequence."""
     rng = np.random.default_rng(seed)
     seqs, groups, n_true_transitions = [], [], []
@@ -124,9 +121,8 @@ def test_biz_val_state_history_min_dwell_duration_recovers_true_transitions_from
     # the true transition count -- polluted, as expected without collapsing.
     assert n_raw_transitions_per_entity.mean() > 2.5 * n_true_transitions.mean()
 
-    # at each row, count how many of the k history slots are populated (non -1) -- a proxy for how many
-    # distinct segments the function believes preceded this row. Compare, at the LAST row of each group,
-    # the collapsed history's populated-slot count against the true number of prior stable segments.
+    # at each row, count how many of the k history slots are populated (non -1) -- a proxy for how many distinct segments the function believes preceded this row.
+    # Compare, at the LAST row of each group, the collapsed history's populated-slot count against the true number of prior stable segments.
     state_lag_cols = [f"state_lag_{i + 1}" for i in range(20)]
     last_idx = df.groupby("group").tail(1).index.to_numpy()
 

@@ -1,10 +1,9 @@
 """Build the deployable ``CompositeTargetEstimator`` for one trained composite-target entry.
 
-The suite trains every composite target's inner model through the normal per-model loop, so a linear / MLP / encoded entry's
-inner sees ``entry.pre_pipeline.transform(frame)`` while the spec's transform params were fit on the suite-stage frame itself.
-The wrapper therefore carries the entry's fitted pipeline (applied to the inner branch only), the train-row base range for
-the default-ON soft base-shrink guard, the group column of grouped transforms and the original target name. One builder is
-shared by the per-model hook and the end-of-target wrap pass so both produce the same object.
+The suite trains every composite target's inner model through the normal per-model loop, so a linear / MLP / encoded entry's inner sees
+``entry.pre_pipeline.transform(frame)`` while the spec's transform params were fit on the suite-stage frame itself. The wrapper therefore carries the entry's
+fitted pipeline (applied to the inner branch only), the train-row base range for the default-ON soft base-shrink guard, the group column of grouped transforms
+and the original target name. One builder is shared by the per-model hook and the end-of-target wrap pass so both produce the same object.
 """
 from __future__ import annotations
 
@@ -78,8 +77,7 @@ def _canonical(value: Any) -> Any:
 def composite_spec_digest(spec: dict) -> str:
     """Digest of what defines a composite target's T: transform, base columns and fitted params.
 
-    A cached inner model trained on a T with a different digest learned a different target, so it must be retrained rather
-    than re-wrapped with the new params.
+    A cached inner model trained on a T with a different digest learned a different target, so it must be retrained rather than re-wrapped with the new params.
     """
     import hashlib
 

@@ -1,12 +1,9 @@
-"""biz_val tests for ``mlframe.feature_engineering.bruteforce`` --
-``run_pysr_feature_engineering``.
+"""biz_val tests for ``mlframe.feature_engineering.bruteforce`` -- ``run_pysr_feature_engineering``.
 
-Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN.
-PySR symbolic regression discovers human-readable equations.
+Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN. PySR symbolic regression discovers human-readable equations.
 
-Requires Julia runtime. The module-level ``_check_julia`` gate
-skips with a clear message when Julia is unavailable or the bridge
-fails to initialize -- so CI without Julia isn't blocked.
+Requires Julia runtime. The module-level ``_check_julia`` gate skips with a clear message when Julia is unavailable or the bridge fails to initialize -- so CI
+without Julia isn't blocked.
 """
 
 from __future__ import annotations
@@ -44,11 +41,9 @@ def _make_synth(n=200, seed=42):
     return pd.DataFrame({"x0": x0, "x1": x1, "x2": x2, "y": y})
 
 
-# Gate the whole module: skip when Julia unavailable; also mark slow_only so
-# fast-mode runs skip it cleanly. PySR fit can take 30-60+ seconds even on a
-# tiny synthetic, and the embedded Julia process occasionally raises Windows
-# access-violation when its multi-threaded GC interacts with the pytest
-# subprocess teardown. Both make it unsuitable for fast/CI loops.
+# Gate the whole module: skip when Julia unavailable; also mark slow_only so fast-mode runs skip it cleanly. PySR fit can take 30-60+ seconds even on a tiny
+# synthetic, and the embedded Julia process occasionally raises Windows access-violation when its multi-threaded GC interacts with the pytest subprocess teardown.
+# Both make it unsuitable for fast/CI loops.
 pytestmark = [
     pytest.mark.skipif(
         not _check_julia(),

@@ -1,14 +1,10 @@
-"""kernel_tuning_cache crossover for a cupy-resident nearest-subsample-neighbor path in
-``propagate_subsample_values`` (gt_04 scalability follow-up).
+"""kernel_tuning_cache crossover for a cupy-resident nearest-subsample-neighbor path in ``propagate_subsample_values`` (gt_04 scalability follow-up).
 
-Profiled at ``n_full=2,000,000``/``max_valued_rows=20,000`` (``training_sample_weight_from_valuation``'s
-own scalability bench): ``cdist_euclidean`` cost 648s, ``np.argmin`` (the k=1 fast path) cost a further
-share of the remaining time -- both host-CPU bound and embarrassingly parallel across rows, the exact
-profile a GPU-resident squared-distance + argmin kernel targets. Per
-``feedback_use_kernel_tuning_cache_for_gpu`` the engage/skip decision is measured per-host via
-``kernel_tuner``, never a hardcoded row-count threshold; the resident path engages only where a sweep
-found it faster. CPU/no-cupy hosts never run the sweep, ``.choose()`` returns "host", and the caller
-takes the exact chunked-cdist + argmin path unchanged.
+Profiled at ``n_full=2,000,000``/``max_valued_rows=20,000`` (``training_sample_weight_from_valuation``'s own scalability bench): ``cdist_euclidean`` cost 648s,
+``np.argmin`` (the k=1 fast path) cost a further share of the remaining time -- both host-CPU bound and embarrassingly parallel across rows, the exact profile a
+GPU-resident squared-distance + argmin kernel targets. Per ``feedback_use_kernel_tuning_cache_for_gpu`` the engage/skip decision is measured per-host via
+``kernel_tuner``, never a hardcoded row-count threshold; the resident path engages only where a sweep found it faster. CPU/no-cupy hosts never run the sweep,
+``.choose()`` returns "host", and the caller takes the exact chunked-cdist + argmin path unchanged.
 """
 
 from __future__ import annotations
@@ -31,9 +27,8 @@ _PROPAGATE_SALT = 2  # equivalence is now exact: zero host/resident mismatches m
 def propagate_use_resident(n_full: int, n_sub: int) -> bool:
     """Per-host engage decision for the resident-GPU nearest-subsample-neighbor path (k=1 only).
 
-    Returns ``True`` only on a measured-faster cache hit; ``False`` on a miss / no-cupy / lookup
-    failure (caller stays on the exact chunked ``cdist`` + ``argmin`` host path). ``n_full``/``n_sub``
-    snap to the nearest swept bucket.
+    Returns ``True`` only on a measured-faster cache hit; ``False`` on a miss / no-cupy / lookup failure (caller stays on the exact chunked ``cdist`` + ``argmin``
+    host path). ``n_full``/``n_sub`` snap to the nearest swept bucket.
     """
     if _PROPAGATE_SPEC is None:
         return False
@@ -52,9 +47,8 @@ def nearest_neighbor_value_resident(X_full: np.ndarray, X_subsample: np.ndarray,
     ``X_full`` in chunks, and returns each row's nearest subsample neighbor's value -- same contract as
     :func:`mlframe.data_valuation._mc_sampling.propagate_subsample_values` at ``k=1``, GPU-accelerated.
 
-    Squared euclidean distance avoids the ``sqrt`` the CPU ``cdist`` path computes (monotone -- argmin is
-    identical either way), and the whole ``(batch_full, n_subsample)`` distance matrix is computed and
-    reduced ON DEVICE; only the resulting ``(batch_full,)`` nearest-index vector crosses back to host.
+    Squared euclidean distance avoids the ``sqrt`` the CPU ``cdist`` path computes (monotone -- argmin is identical either way), and the whole ``(batch_full,
+    n_subsample)`` distance matrix is computed and reduced ON DEVICE; only the resulting ``(batch_full,)`` nearest-index vector crosses back to host.
     """
     import cupy as cp
 

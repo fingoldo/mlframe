@@ -1,9 +1,8 @@
 """The transform-ranking CV imputed missing values from the whole column before splitting.
 
-``_fit_transform_fold`` exists to stop a scaler's fit statistics leaking across the CV split, and its docstring
-says exactly that. But the median that filled the column's non-finite cells was computed one line above the fold
-loop, over every row -- so each held-out fold's own values informed its own imputation, biasing the score that
-decides which transform gets recommended.
+``_fit_transform_fold`` exists to stop a scaler's fit statistics leaking across the CV split, and its docstring says exactly that. But the median that filled
+the column's non-finite cells was computed one line above the fold loop, over every row -- so each held-out fold's own values informed its own imputation,
+biasing the score that decides which transform gets recommended.
 
 A median is a fit statistic like any other. These tests pin that it is fitted on the train slice only.
 """

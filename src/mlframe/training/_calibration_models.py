@@ -1,19 +1,14 @@
 """Post-hoc probability calibration wrappers.
 
-Split out from `_training_loop.py` to keep that
-file below the 1k-line threshold. Behaviour preserved bit-for-bit; every
-calibrator symbol is re-exported from `_training_loop` so existing
-``from ._training_loop import _PostHocCalibratedModel`` (and the other
-four moved names) imports continue to work.
+Split out from `_training_loop.py` to keep that file below the 1k-line threshold. Behaviour preserved bit-for-bit; every calibrator symbol is re-exported from
+`_training_loop` so existing ``from ._training_loop import _PostHocCalibratedModel`` (and the other four moved names) imports continue to work.
 
 What lives here:
   - ``_SigmoidAdapter`` (LogisticRegression -> Isotonic-style API)
   - ``_PostHocCalibratedModel`` (single-output binary classifier wrapper)
-  - ``_PerClassIsotonicCalibrator`` (K-independent isotonic fits, used
-    for MULTICLASS / MULTILABEL)
+  - ``_PerClassIsotonicCalibrator`` (K-independent isotonic fits, used for MULTICLASS / MULTILABEL)
   - ``_PostHocMultiCalibratedModel`` (multi-output classifier wrapper)
-  - ``_maybe_apply_posthoc_calibration`` (no-op hook kept for API
-    compat; pre-fit CalibratedClassifierCV handles the work)
+  - ``_maybe_apply_posthoc_calibration`` (no-op hook kept for API compat; pre-fit CalibratedClassifierCV handles the work)
 """
 from __future__ import annotations
 
@@ -33,8 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 class _SigmoidAdapter:
-    """Thin adapter giving a fitted LogisticRegression an IsotonicRegression-
-    style .predict() API that returns positive-class probabilities."""
+    """Thin adapter giving a fitted LogisticRegression an IsotonicRegression-style .predict() API that returns positive-class probabilities."""
 
     def __init__(self, lr):
         self.lr = lr
@@ -47,10 +41,9 @@ class _SigmoidAdapter:
 
 
 def _fit_per_class_calibrator(p: "np.ndarray", y_k: "np.ndarray", method: str):
-    """Fit one one-vs-rest calibrator. Returns an object with a ``.predict(col)`` API
-    (``_SigmoidAdapter`` or ``IsotonicRegression``). Sigmoid fits a logistic on the logit of the
-    column; if the column is degenerate (no spread) it falls back to isotonic so the map is never
-    constant. ``method`` is normalised here; unknown values fall back to sigmoid."""
+    """Fit one one-vs-rest calibrator. Returns an object with a ``.predict(col)`` API (``_SigmoidAdapter`` or ``IsotonicRegression``). Sigmoid fits a logistic on the
+    logit of the column; if the column is degenerate (no spread) it falls back to isotonic so the map is never constant. ``method`` is normalised here; unknown
+    values fall back to sigmoid."""
     import numpy as _np
     from sklearn.linear_model import LogisticRegression
 
@@ -72,9 +65,8 @@ def _fit_per_class_calibrator(p: "np.ndarray", y_k: "np.ndarray", method: str):
 
 
 class _SigmoidLogitAdapter:
-    """Platt adapter for the per-class path: maps a probability column through ``logit -> logistic``.
-    ``.predict(col)`` returns calibrated positive-class probabilities; picklable (holds only the
-    fitted LogisticRegression), so it satisfies the post-hoc calibrator pickle contract."""
+    """Platt adapter for the per-class path: maps a probability column through ``logit -> logistic``. ``.predict(col)`` returns calibrated positive-class
+    probabilities; picklable (holds only the fitted LogisticRegression), so it satisfies the post-hoc calibrator pickle contract."""
 
     def __init__(self, lr):
         self.lr = lr
@@ -90,17 +82,13 @@ class _SigmoidLogitAdapter:
 
 
 class _PostHocCalibratedModel:
-    """Transparent wrapper that applies isotonic post-hoc calibration to
-    predict_proba outputs of a fitted binary classifier.
+    """Transparent wrapper that applies isotonic post-hoc calibration to predict_proba outputs of a fitted binary classifier.
 
-    Makes ``prefer_calibrated_classifiers=True`` actually calibrate tree
-    classifiers. The naive path only swapped the early-stopping
-    eval_metric, which was a no-op when early stopping did not trigger -- so
-    calibrated and uncalibrated runs produced bit-identical probabilities.
+    Makes ``prefer_calibrated_classifiers=True`` actually calibrate tree classifiers. The naive path only swapped the early-stopping eval_metric, which was a no-op
+    when early stopping did not trigger -- so calibrated and uncalibrated runs produced bit-identical probabilities.
 
-    The wrapper delegates every attribute to the underlying ``base`` model
-    except ``predict_proba``, which runs the base classifier and then maps
-    the positive-class probability through a fitted IsotonicRegression.
+    The wrapper delegates every attribute to the underlying ``base`` model except ``predict_proba``, which runs the base classifier and then maps the positive-class
+    probability through a fitted IsotonicRegression.
     """
 
     def __init__(self, base, calibrator):
@@ -108,8 +96,7 @@ class _PostHocCalibratedModel:
         object.__setattr__(self, "_calibrator", calibrator)
 
     def __getattr__(self, name):  # delegate unknown attrs to base
-        # During unpickling __getattr__ may fire before __dict__ is populated.
-        # Guard against that to avoid infinite recursion / KeyError.
+        # During unpickling __getattr__ may fire before __dict__ is populated. Guard against that to avoid infinite recursion / KeyError.
         if name in ("base", "_calibrator", "__setstate__", "__getstate__", "__reduce__", "__reduce_ex__"):
             raise AttributeError(name)
         try:
@@ -152,32 +139,23 @@ class _PostHocCalibratedModel:
 class _PerClassIsotonicCalibrator:
     """Multi-output post-hoc calibrator: K independent IsotonicRegression fits.
 
-    Unblocks calibration on ``MULTICLASS_CLASSIFICATION`` and
-    ``MULTILABEL_CLASSIFICATION``
-    target types (previously raised ``NotImplementedError`` in
+    Unblocks calibration on ``MULTICLASS_CLASSIFICATION`` and ``MULTILABEL_CLASSIFICATION`` target types (previously raised ``NotImplementedError`` in
     ``evaluation.post_calibrate_model``).
 
     Semantics per target_type:
-      - **MULTICLASS** (exclusive labels, softmax output): fit one
-        isotonic per class on ``probs[:, k]`` vs ``(y_true == k)``.
-        At predict time, each column is mapped independently through
-        its own isotonic; then re-normalised row-wise so probabilities
-        sum to 1 (preserves the exclusive-class invariant).
+      - **MULTICLASS** (exclusive labels, softmax output): fit one isotonic per class on ``probs[:, k]`` vs ``(y_true == k)``. At predict time, each column is mapped
+        independently through its own isotonic; then re-normalised row-wise so probabilities sum to 1 (preserves the exclusive-class invariant).
       - **MULTILABEL** (independent binary outputs, per-label sigmoid):
-        fit one isotonic per label on ``probs[:, k]`` vs ``y_true[:, k]``.
-        At predict time, each column is mapped independently; no
-        re-normalisation (labels are independent).
+        fit one isotonic per label on ``probs[:, k]`` vs ``y_true[:, k]``. At predict time, each column is mapped independently; no re-normalisation (labels are
+        independent).
 
     Numerical guards:
-      - Each per-class isotonic needs >=2 samples of both classes in
-        training; if a class is near-constant in the calibration set,
-        we skip that class's calibrator (identity mapping applied).
-      - Output clipped to [0, 1] post-isotonic (isotonic can over/
-        undershoot at boundaries).
+      - Each per-class isotonic needs >=2 samples of both classes in training; if a class is near-constant in the calibration set, we skip that class's calibrator
+        (identity mapping applied).
+      - Output clipped to [0, 1] post-isotonic (isotonic can over/ undershoot at boundaries).
 
-    Wrapped in _PostHocCalibratedModel for transparent predict_proba /
-    predict delegation. Stored as a dict {class_idx: IsotonicRegression}
-    plus a boolean mode flag (exclusive vs independent).
+    Wrapped in _PostHocCalibratedModel for transparent predict_proba / predict delegation. Stored as a dict {class_idx: IsotonicRegression} plus a boolean mode flag
+    (exclusive vs independent).
 
     Args:
         calibrators: dict {class_idx: per-class calibrator (.predict(col) API) or None (identity skip)}.
@@ -196,32 +174,23 @@ class _PerClassIsotonicCalibrator:
         """Fit K independent one-vs-rest calibrators on the calibration set.
 
         method : {"sigmoid", "isotonic"}, default "sigmoid"
-            Per-class map. ``"sigmoid"`` is a 2-parameter Platt fit (logistic on the column logit);
-            ``"isotonic"`` is a free-form monotone step map. Default is sigmoid: on the small per-class
-            OOF / calibration slices this path typically sees, isotonic interpolates the training
-            calibration and generalises worse on held-out data. Bench (5 scenarios x 3 seeds x calib
-            sizes 200/1000/8000): sigmoid wins held-out mean-per-class ECE 15/15, 15/15, 13/15 with
-            lower mean ECE at every size (_benchmarks/bench_per_class_method_isotonic_vs_sigmoid.py).
-            Pass ``method="isotonic"`` for non-parametric / saturating miscalibration with abundant data.
+            Per-class map. ``"sigmoid"`` is a 2-parameter Platt fit (logistic on the column logit); ``"isotonic"`` is a free-form monotone step map. Default is sigmoid: on
+            the small per-class OOF / calibration slices this path typically sees, isotonic interpolates the training calibration and generalises worse on held-out data.
+            Bench (5 scenarios x 3 seeds x calib sizes 200/1000/8000): sigmoid wins held-out mean-per-class ECE 15/15, 15/15, 13/15 with lower mean ECE at every size
+            (_benchmarks/bench_per_class_method_isotonic_vs_sigmoid.py). Pass ``method="isotonic"`` for non-parametric / saturating miscalibration with abundant data.
 
         Parameters
         ----------
         probs_NK : np.ndarray (N, K)
-            Canonical (N, K) probability matrix (use
-            ``_canonical_predict_proba_shape`` to coerce first).
+            Canonical (N, K) probability matrix (use ``_canonical_predict_proba_shape`` to coerce first).
         y_true : np.ndarray
-            - MULTICLASS: shape (N,) with the raw class labels (may be
-              non-0..K-1, e.g. ``[10, 20, 30]`` or strings).
+            - MULTICLASS: shape (N,) with the raw class labels (may be non-0..K-1, e.g. ``[10, 20, 30]`` or strings).
             - MULTILABEL: shape (N, K) binary indicator matrix
         target_type : TargetTypes
         classes : sequence, optional
-            The class label for each probability COLUMN (i.e. ``model.classes_``,
-            which is what orders ``predict_proba`` columns). Column ``k`` is
-            calibrated against ``y_true == classes[k]``. MULTICLASS only. When
-            ``None`` it falls back to ``np.unique(y_true)`` (sklearn's sorted
-            classes_ order) so callers that omit it stay correct for the common
-            "every class appears in calib" case. Passing ``range(K)`` reproduces
-            the legacy positional behaviour and is only correct when the labels
+            The class label for each probability COLUMN (i.e. ``model.classes_``, which is what orders ``predict_proba`` columns). Column ``k`` is calibrated against
+            ``y_true == classes[k]``. MULTICLASS only. When ``None`` it falls back to ``np.unique(y_true)`` (sklearn's sorted classes_ order) so callers that omit it stay
+            correct for the common "every class appears in calib" case. Passing ``range(K)`` reproduces the legacy positional behaviour and is only correct when the labels
             are exactly ``0..K-1``.
         """
         import numpy as _np
@@ -234,17 +203,15 @@ class _PerClassIsotonicCalibrator:
 
         col_labels = None
         if is_exclusive:
-            # Map probability COLUMN k -> its class label. predict_proba orders
-            # columns by model.classes_ (sorted unique), NOT by integer value, so
-            # ``y == k`` is wrong whenever the labels are not exactly 0..K-1.
+            # Map probability COLUMN k -> its class label. predict_proba orders columns by model.classes_ (sorted unique), NOT by integer value, so ``y == k`` is wrong
+            # whenever the labels are not exactly 0..K-1.
             if classes is not None:
                 col_labels = _np.asarray(classes)
             else:
                 col_labels = _np.unique(y)
             if col_labels.shape[0] != K:
-                # Fall back to positional only if we truly cannot align (e.g. a
-                # class is absent from the calib slice); a misaligned guess would
-                # silently calibrate the wrong column, so prefer identity there.
+                # Fall back to positional only if we truly cannot align (e.g. a class is absent from the calib slice); a misaligned guess would silently calibrate the wrong
+                # column, so prefer identity there.
                 col_labels = None
 
         calibrators: dict = {}
@@ -272,8 +239,7 @@ class _PerClassIsotonicCalibrator:
     def predict_proba(self, probs_NK):
         """Apply per-class isotonic to the (N, K) probability matrix.
 
-        Returns a new (N, K) array with each column independently
-        calibrated. For MULTICLASS, row-normalise so rows sum to 1.
+        Returns a new (N, K) array with each column independently calibrated. For MULTICLASS, row-normalise so rows sum to 1.
         """
         import numpy as _np
 
@@ -286,8 +252,7 @@ class _PerClassIsotonicCalibrator:
             else:
                 out[:, k] = _np.clip(iso.predict(probs[:, k]), 0.0, 1.0)
         if self.is_exclusive:
-            # Softmax-space: re-normalise rows to sum to 1. Guard against
-            # all-zero rows (rare but possible after clip).
+            # Softmax-space: re-normalise rows to sum to 1. Guard against all-zero rows (rare but possible after clip).
             row_sums = out.sum(axis=1, keepdims=True)
             row_sums = _np.where(row_sums == 0.0, 1.0, row_sums)
             out = out / row_sums
@@ -297,12 +262,10 @@ class _PerClassIsotonicCalibrator:
 class _PostHocMultiCalibratedModel:
     """Multi-output variant of _PostHocCalibratedModel.
 
-    Wraps ``base`` classifier + per-class isotonic calibrator.
-    ``predict_proba(X)`` runs the base model and routes through
+    Wraps ``base`` classifier + per-class isotonic calibrator. ``predict_proba(X)`` runs the base model and routes through
     ``_PerClassIsotonicCalibrator.predict_proba`` for (N, K) output.
 
-    Uses ``_canonical_predict_proba_shape`` to normalise ``MultiOutputClassifier``'s
-    List[(N, 2)] output to (N, K) before calibration.
+    Uses ``_canonical_predict_proba_shape`` to normalise ``MultiOutputClassifier``'s List[(N, 2)] output to (N, K) before calibration.
     """
 
     # Stamped externally (training/evaluation.py) after an AP12-calibration pass; not set in __init__.
@@ -384,10 +347,9 @@ def _maybe_apply_posthoc_calibration(
 
     - Linear classifiers are wrapped pre-fit in ``CalibratedClassifierCV`` (internal CV, honest, no test touch); their
       probabilities ARE genuinely held-set post-hoc calibrated -> flag True.
-    - Tree models only get their *training objective* tuned toward calibration (the early-stopping / eval metric is
-      swapped to ``integral_calibration_error``); no disjoint-set post-hoc calibrator is fit, so the flag is False.
-      This is deliberate: fitting an isotonic wrapper on val would burn the early-stopping budget twice / overfit val.
-      The honest post-hoc path for trees is ``post_calibrate_model`` on a disjoint calib slice (TrainingSplitConfig.calib_size).
+    - Tree models only get their *training objective* tuned toward calibration (the early-stopping / eval metric is swapped to ``integral_calibration_error``); no
+      disjoint-set post-hoc calibrator is fit, so the flag is False. This is deliberate: fitting an isotonic wrapper on val would burn the early-stopping budget twice
+      / overfit val. The honest post-hoc path for trees is ``post_calibrate_model`` on a disjoint calib slice (TrainingSplitConfig.calib_size).
 
     The historical isotonic-on-val wrapper this hook once applied was disabled for exactly that val-overfitting reason;
     the hook stays as the single place the per-model calibration state is surfaced to downstream metadata.
@@ -468,16 +430,13 @@ def _stamp_calibrated_probs(entry, base, wrapped, _is_multi):
 def calibrate_namespace_model(entry: Any, *, target_type: "TargetTypes | None" = None) -> bool:
     """Fit a post-hoc isotonic calibrator on a per-target model's DISJOINT calib slice and wrap it.
 
-    ``entry`` is a per-target model namespace object as built by the trainer: it carries ``.model`` plus
-    ``.calib_probs`` / ``.calib_target`` (the base model's predict_proba on the carved calib slice +
-    aligned labels) when ``TrainingSplitConfig.calib_size > 0``. The calib slice is leakage-free by
+    ``entry`` is a per-target model namespace object as built by the trainer: it carries ``.model`` plus ``.calib_probs`` / ``.calib_target`` (the base model's
+    predict_proba on the carved calib slice + aligned labels) when ``TrainingSplitConfig.calib_size > 0``. The calib slice is leakage-free by
     construction: the splitter carves it from train and the base model is fit on train-minus-calib.
 
-    Leakage-safety re-checked here (raise, not warn): the calib slice must NOT equal the model's stamped
-    test slice -- reuses the same ``np.array_equal`` guard the disjoint paths use. Fits binary isotonic
-    (or per-class isotonic for multi-output), wraps ``entry.model`` in the matching post-hoc wrapper,
-    and stamps ``calibrated_<split>_probs`` for the ensembling read-side. Returns True when calibration
-    was applied, False when no calib slice was present (no-op).
+    Leakage-safety re-checked here (raise, not warn): the calib slice must NOT equal the model's stamped test slice -- reuses the same ``np.array_equal`` guard the
+    disjoint paths use. Fits binary isotonic (or per-class isotonic for multi-output), wraps ``entry.model`` in the matching post-hoc wrapper, and stamps
+    ``calibrated_<split>_probs`` for the ensembling read-side. Returns True when calibration was applied, False when no calib slice was present (no-op).
     """
     import numpy as _np
 

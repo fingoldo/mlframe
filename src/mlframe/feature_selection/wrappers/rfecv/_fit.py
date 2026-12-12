@@ -1,13 +1,9 @@
 """``RFECV.fit``, carved out into the ``mlframe.feature_selection.wrappers.rfecv`` package.
 
-Holds only the main fit method. Bound onto the ``RFECV`` class at the
-parent's module bottom so ``rfecv.fit(...)`` call sites work unchanged.
+Holds only the main fit method. Bound onto the ``RFECV`` class at the parent's module bottom so ``rfecv.fit(...)`` call sites work unchanged.
 
-All module-level dependencies of ``fit`` are imported at this sibling's
-top because none of them sits on a cycle path. The parent's ``RFECV``
-class symbol itself is referenced inside the function body only (the
-function takes ``self``), so no top-level ``from ._rfecv import RFECV``
-is needed here.
+All module-level dependencies of ``fit`` are imported at this sibling's top because none of them sits on a cycle path. The parent's ``RFECV`` class symbol
+itself is referenced inside the function body only (the function takes ``self``), so no top-level ``from ._rfecv import RFECV`` is needed here.
 """
 from __future__ import annotations
 
@@ -105,10 +101,9 @@ def fit(self, X: Union[pd.DataFrame, np.ndarray], y: Union[pd.DataFrame, pd.Seri
     _fit_t0 = timer()
     _restore_requested_cv(self)
     _revalidate_params(self)
-    # No estimator configured (neither estimators= nor estimator=) is a caller error; check it FIRST,
-    # before anything downstream (_init_fit_state's is_classifier(None) check, or the
-    # stability_selection dispatch's sklearn.base.clone(None)) hits it as a confusing AttributeError
-    # instead of this clear ValueError.
+    # No estimator configured (neither estimators= nor estimator=) is a caller error; check it FIRST, before anything downstream (_init_fit_state's
+    # is_classifier(None) check, or the stability_selection dispatch's sklearn.base.clone(None)) hits it as a confusing AttributeError instead of this clear
+    # ValueError.
     if not (list(self.estimators) if self.estimators else ([self.estimator] if self.estimator is not None else [])):
         raise ValueError("RFECV requires either estimator= or estimators=.")
 
@@ -122,9 +117,8 @@ def fit(self, X: Union[pd.DataFrame, np.ndarray], y: Union[pd.DataFrame, pd.Seri
         _fp = copy.copy(self.fit_params) if self.fit_params else {}
         return fit_multioutput(self, X, y, groups, sample_weight, _fp, _mo_strategy)
 
-    # A knob counts as "not overridden by the caller" when it still equals the corresponding config
-    # baseline default, which is an approximation: a caller who explicitly passes the default value
-    # is indistinguishable from one who left it alone, and gets the auto-tuned value instead.
+    # A knob counts as "not overridden by the caller" when it still equals the corresponding config baseline default, which is an approximation: a caller who
+    # explicitly passes the default value is indistinguishable from one who left it alone, and gets the auto-tuned value instead.
     _apply_auto_tune(self, X, y)
 
     X, y, signature, _polars_time_series_hint, _init_skip = _init_fit_state(
@@ -136,9 +130,8 @@ def fit(self, X: Union[pd.DataFrame, np.ndarray], y: Union[pd.DataFrame, pd.Seri
 
     X_estimator, col_pos = _build_estimator_numpy_view(self, X)
 
-    # ``estimators`` (list) supersedes the singular ``estimator``. Work with a list internally; singular path is a len-1 list.
-    # Score per fold = mean across estimators; FI runs stored under separate keys so the voting layer treats each estimator's
-    # importance as an independent "run".
+    # ``estimators`` (list) supersedes the singular ``estimator``. Work with a list internally; singular path is a len-1 list. Score per fold = mean across
+    # estimators; FI runs stored under separate keys so the voting layer treats each estimator's importance as an independent "run".
     estimators_list = list(self.estimators) if self.estimators else ([self.estimator] if self.estimator is not None else [])
     if not estimators_list:
         raise ValueError("RFECV requires either estimator= or estimators=.")
@@ -169,19 +162,15 @@ def _y_is_multioutput(y: Any) -> bool:
 
 def _build_estimator_numpy_view(self: Any, X: Any) -> tuple[Any, Any]:
     """Return ``(X_estimator, col_pos)``: the contiguous numpy mirror of an all-numeric ``X`` plus its name->position map, or ``(None, None)``."""
-    # perf: build ONE contiguous numpy mirror of the (now sanitised) DataFrame and feed the
-    # inner estimator numpy column-SUBSETS by integer position throughout elimination / CV scoring /
-    # permutation-FI re-prediction. This skips LightGBM's per-fit/per-predict ``_data_from_pandas``
-    # reconversion + per-column dtype-validation storm (cProfile: ~47% of the scene 700x299 fit). Names
-    # keep flowing through the voting / FI / finalize machinery unchanged, so support_ / ranking_ /
-    # get_feature_names_out are bit-identical. Gated on an ALL-NUMERIC frame: object / category / string
-    # columns (CatBoost cats, etc.) fall back to the historical pandas path so estimators that need the
-    # original dtypes / names are untouched. float64 (NOT float32) preserves LightGBM's split points exactly.
+    # perf: build ONE contiguous numpy mirror of the (now sanitised) DataFrame and feed the inner estimator numpy column-SUBSETS by integer position throughout
+    # elimination / CV scoring / permutation-FI re-prediction. This skips LightGBM's per-fit/per-predict ``_data_from_pandas`` reconversion + per-column
+    # dtype-validation storm (cProfile: ~47% of the scene 700x299 fit). Names keep flowing through the voting / FI / finalize machinery unchanged, so support_ /
+    # ranking_ / get_feature_names_out are bit-identical. Gated on an ALL-NUMERIC frame: object / category / string columns (CatBoost cats, etc.) fall back to the
+    # historical pandas path so estimators that need the original dtypes / names are untouched. float64 (NOT float32) preserves LightGBM's split points exactly.
     X_estimator = None
     col_pos = None
-    # Escape hatch (default OFF): force the historical pandas path. Used by the selection-identity
-    # regression test to A/B numpy-vs-pandas on the SAME seeded fixture, and available as a safety
-    # opt-out should any estimator ever misbehave on numpy input.
+    # Escape hatch (default OFF): force the historical pandas path. Used by the selection-identity regression test to A/B numpy-vs-pandas on the SAME seeded fixture,
+    # and available as a safety opt-out should any estimator ever misbehave on numpy input.
     _force_pandas = bool(getattr(self, "_force_pandas_estimator_path", False))
     X_estimator, col_pos = _numpy_view_of_numeric_X(_force_pandas, X, X_estimator, col_pos)
     return X_estimator, col_pos
@@ -189,10 +178,9 @@ def _build_estimator_numpy_view(self: Any, X: Any) -> tuple[Any, Any]:
 
 def _resolve_fit_params(self: Any, fit_params: Any) -> dict:
     """Copy ``self.fit_params`` and carry over a caller-supplied ``timestamps`` hint."""
-    # Extract suite-level ``timestamps`` hint BEFORE we shadow ``fit_params`` with ``self.fit_params``;
-    # the time-series auto-detect block below picks it up to upgrade plain int cv -> TimeSeriesSplit
-    # for callers whose X has no DatetimeIndex / polars datetime column but who know the row order
-    # is temporal (e.g. epoch-seconds in a separate array).
+    # Extract suite-level ``timestamps`` hint BEFORE we shadow ``fit_params`` with ``self.fit_params``; the time-series auto-detect block below picks it up to upgrade
+    # plain int cv -> TimeSeriesSplit for callers whose X has no DatetimeIndex / polars datetime column but who know the row order is temporal (e.g. epoch-seconds in
+    # a separate array).
     _ts_hint_from_caller = fit_params.pop("timestamps", None) if isinstance(fit_params, dict) else None
     resolved: dict = copy.copy(self.fit_params) if self.fit_params else {}
     _dropped = sorted(str(k) for k in (fit_params or {}) if k not in resolved)
@@ -209,13 +197,11 @@ def _resolve_fit_params(self: Any, fit_params: Any) -> dict:
 
 def _seed_fit_rng(self: Any, random_state: Any, signature: Any) -> None:
     """Set ``self._rng``, deriving a signature-stable seed when ``random_state`` is None."""
-    # When random_state is None, derive a stable seed from the signature so re-fits on the SAME data are deterministic. Otherwise
-    # self._rng is reseeded from system entropy on every fit, breaking reproducibility silently.
-    # Use ``hashlib.blake2b`` (not Python's builtin ``hash``) so the seed is bit-stable across processes /
-    # runs / PYTHONHASHSEED values. The signature tuple contains strings (column names + hex digests) and
-    # the builtin hash of strings is salted per process, which silently broke the "same data -> same support_"
-    # guarantee across worker spawns. The hashlib path mirrors the _y_hash / _x_hash construction ~30 lines
-    # above so the in-tree style stays consistent.
+    # When random_state is None, derive a stable seed from the signature so re-fits on the SAME data are deterministic. Otherwise self._rng is reseeded from system
+    # entropy on every fit, breaking reproducibility silently. Use ``hashlib.blake2b`` (not Python's builtin ``hash``) so the seed is bit-stable across processes /
+    # runs / PYTHONHASHSEED values. The signature tuple contains strings (column names + hex digests) and the builtin hash of strings is salted per process, which
+    # silently broke the "same data -> same support_" guarantee across worker spawns. The hashlib path mirrors the _y_hash / _x_hash construction ~30 lines above so
+    # the in-tree style stays consistent.
     if random_state is None:
         import hashlib as _hashlib
         _sig_bytes = repr(signature).encode("utf-8", errors="replace")
@@ -229,9 +215,8 @@ def _seed_fit_rng(self: Any, random_state: Any, signature: Any) -> None:
 
 def _init_importance_family(self: Any, estimators_list: list) -> None:
     """Resolve the ``importance_agg='dispatched'`` estimator family and reset the signed-importance store."""
-    # importance_agg='dispatched': resolve the estimator family ONCE (cheap, type-name based) and prepare the
-    # signed-coef store the fold loop fills for the linear sign-harmony path. Multi-estimator runs fall back to
-    # the legacy vote (mixed families have no single coherent dispatched aggregation).
+    # importance_agg='dispatched': resolve the estimator family ONCE (cheap, type-name based) and prepare the signed-coef store the fold loop fills for the linear
+    # sign-harmony path. Multi-estimator runs fall back to the legacy vote (mixed families have no single coherent dispatched aggregation).
     if getattr(self, "importance_agg", "legacy") == "dispatched" and len(estimators_list) == 1:
         from .._helpers_importance_agg import detect_estimator_family
         self._fi_family = detect_estimator_family(estimators_list[0])
@@ -260,14 +245,12 @@ def _resolve_scoring_and_importance_getter(
 
     # Wide-data perm-FI cost guard. Permutation / conditional-permutation importance rescore the model
     # O(p * n_repeats) times PER FOLD. On wide frames one RFECV iteration can exceed the whole runtime budget (measured:
-    # madelon p=500, n_repeats=5 -> ~208s/iter > a 180s budget), so only 2-3 iters complete, the CV curve has ~3 points,
-    # and the N-rule (e.g. one_se_min) lands at the over-selection. When ``wide_data_fi_fallback`` (default True) and the
-    # search universe exceeds ``wide_data_fi_threshold``, fall back to the estimator's native (gain/impurity) importance
-    # for the elimination ranking so the outer loop can build a REAL multi-point curve in budget; below the threshold cap
-    # n_repeats at ``wide_data_fi_n_repeats`` to soften the cliff. The fallback only changes the ELIMINATION RANKING that
-    # picks the next candidate subset - the CV SCORE that drives the optimum is unaffected - so on wide noisy frames it
-    # trades perm-FI's debiasing (a small-p win) for a usable curve. Opt out with wide_data_fi_fallback=False (and a
-    # generous max_runtime_mins) to keep exact permutation FI regardless of p.
+    # madelon p=500, n_repeats=5 -> ~208s/iter > a 180s budget), so only 2-3 iters complete, the CV curve has ~3 points, and the N-rule (e.g. one_se_min) lands at the
+    # over-selection. When ``wide_data_fi_fallback`` (default True) and the search universe exceeds ``wide_data_fi_threshold``, fall back to the estimator's native
+    # (gain/impurity) importance for the elimination ranking so the outer loop can build a REAL multi-point curve in budget; below the threshold cap n_repeats at
+    # ``wide_data_fi_n_repeats`` to soften the cliff. The fallback only changes the ELIMINATION RANKING that picks the next candidate subset - the CV SCORE that
+    # drives the optimum is unaffected - so on wide noisy frames it trades perm-FI's debiasing (a small-p win) for a usable curve. Opt out with
+    # wide_data_fi_fallback=False (and a generous max_runtime_mins) to keep exact permutation FI regardless of p.
     _perm_getters = ("permutation", "conditional_permutation")
     _n_candidates = len(original_features)
     _eff_n_repeats = int(getattr(self, "n_repeats", 5))
@@ -440,10 +423,9 @@ def _prepare_outer_loop(
     # Expose the resolved splitter for introspection (auto-detect tests / callers checking which CV strategy was picked).
     self.cv_ = cv
 
-    # Nested prescreen (audit4-C honest fix): precompute, once, each fold's prescreen universe from its TRAIN rows
-    # only, keyed by the fold's train-index bytes. _eval_fold_body masks the searched subset to the fold universe so
-    # cv_mean_perf never benefits from a feature that survived the global prescreen only via that fold's test rows.
-    # DataFrame-only (the reliable prescreen path); ndarray X keeps the global (in-universe) estimate.
+    # Nested prescreen (audit4-C honest fix): precompute, once, each fold's prescreen universe from its TRAIN rows only, keyed by the fold's train-index bytes.
+    # _eval_fold_body masks the searched subset to the fold universe so cv_mean_perf never benefits from a feature that survived the global prescreen only via that
+    # fold's test rows. DataFrame-only (the reliable prescreen path); ndarray X keeps the global (in-universe) estimate.
     if self._prescreen_full_features is not None and isinstance(X, pd.DataFrame):
         self._prescreen_fold_universes = _precompute_prescreen_fold_universes(
             self, X=X, y=y, groups=groups, cv=cv, full_features=self._prescreen_full_features, verbose=verbose,
@@ -592,9 +574,8 @@ def _apply_auto_tune(self, X, y):
             _fp = DataFingerprint.from_xy(X, y)
             _sc, _fic, _rc = suggest_configs(_fp)
             _decision: dict = {"fingerprint": _fp, "explanation": explain_suggestion(_fp)}
-            # For each suggested field, apply IFF the current attribute is at its constructor default.
-            # We approximate "default" by comparing to the SearchConfig / FIConfig / RobustnessConfig
-            # baseline defaults (no kwargs passed).
+            # For each suggested field, apply IFF the current attribute is at its constructor default. We approximate "default" by comparing to the SearchConfig / FIConfig /
+            # RobustnessConfig baseline defaults (no kwargs passed).
             from mlframe.feature_selection.wrappers.rfecv._configs import SearchConfig, FIConfig, RobustnessConfig
             _baselines = (SearchConfig(), FIConfig(), RobustnessConfig())
             _applied: dict = {}
@@ -620,21 +601,17 @@ def _apply_auto_tune(self, X, y):
 
 def _stash_prescreen_universe(self, _prescreen, original_features, X, y, verbose):
     """Stash the pre-prescreen feature universe for the per-fold prescreen."""
-    # L7: optional prescreen pass. Restricts the MBH search universe to a smaller pre-filtered candidate set so the
-    # outer loop converges faster on high-p data. The prescreen sees the (X[original_features], y) AFTER must_include filtering, so
-    # pinned features always remain in the final support_ regardless of prescreen output.
-    # SELECTION-OPTIMISM CAVEAT (audit4-C): the prescreen pre-filters the feature UNIVERSE using the
-    # WHOLE (X, y) - including the rows that later serve as CV test folds - so the ``cv_mean_perf`` that drives
-    # the nfeatures pick is an IN-UNIVERSE estimate, mildly OPTIMISTIC vs a fully-nested one (the surviving
-    # candidates were chosen with full-y knowledge). This is a leakage into the SELECTION METRIC, not the final
-    # fitted model. A fully-honest estimate would nest the prescreen inside each CV fold, but the outer optimiser
-    # searches nfeatures over a FIXED universe, so per-fold prescreening is architecturally incompatible here.
-    # Treat ``cv_mean_perf`` with a prescreen as a ranking signal, not an unbiased generalisation estimate; take
-    # the honest number from a truly held-out evaluation. Default is prescreen=None (no optimism).
+    # L7: optional prescreen pass. Restricts the MBH search universe to a smaller pre-filtered candidate set so the outer loop converges faster on high-p data. The
+    # prescreen sees the (X[original_features], y) AFTER must_include filtering, so pinned features always remain in the final support_ regardless of prescreen
+    # output. SELECTION-OPTIMISM CAVEAT (audit4-C): the prescreen pre-filters the feature UNIVERSE using the WHOLE (X, y) - including the rows that later serve as CV
+    # test folds - so the ``cv_mean_perf`` that drives the nfeatures pick is an IN-UNIVERSE estimate, mildly OPTIMISTIC vs a fully-nested one (the surviving
+    # candidates were chosen with full-y knowledge). This is a leakage into the SELECTION METRIC, not the final fitted model. A fully-honest estimate would nest the
+    # prescreen inside each CV fold, but the outer optimiser searches nfeatures over a FIXED universe, so per-fold prescreening is architecturally incompatible here.
+    # Treat ``cv_mean_perf`` with a prescreen as a ranking signal, not an unbiased generalisation estimate; take the honest number from a truly held-out evaluation.
+    # Default is prescreen=None (no optimism).
     if _prescreen is not None and len(original_features) > 0:
-        # Stash the PRE-prescreen universe so the nested per-fold prescreen (below) can re-derive, on each fold's
-        # train rows, which of these features would survive - a feature kept globally only via test-fold leakage
-        # then drops out of the folds where it fails the train-only prescreen.
+        # Stash the PRE-prescreen universe so the nested per-fold prescreen (below) can re-derive, on each fold's train rows, which of these features would survive - a
+        # feature kept globally only via test-fold leakage then drops out of the folds where it fails the train-only prescreen.
         if getattr(self, "prescreen_nested", True):
             self._prescreen_full_features = list(original_features)
         _kept = _apply_prescreen(

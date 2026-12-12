@@ -1,11 +1,8 @@
-"""Task B prototype bench: do MEDIAN-GATED operators beat threshold-0 and beat
-plain products on designed beds y=(a>median_a)*b and y=(a>median_a)&(b>median_b)?
+"""Task B prototype bench: do MEDIAN-GATED operators beat threshold-0 and beat plain products on designed beds y=(a>median_a)*b and y=(a>median_a)&(b>median_b)?
 
-This is a STANDALONE prototype (no production edit). It simulates the leak-safe
-stateful operator: the gate threshold (median) is computed on the TRAIN split only
-and replayed on the holdout (exactly what a prewarp-style pseudo-unary would do in
-the real pipeline). We then measure downstream AUC of appending each engineered
-op family to the raw columns.
+This is a STANDALONE prototype (no production edit). It simulates the leak-safe stateful operator: the gate threshold (median) is computed on the TRAIN split
+only and replayed on the holdout (exactly what a prewarp-style pseudo-unary would do in the real pipeline). We then measure downstream AUC of appending each
+engineered op family to the raw columns.
 
 Verifies the WIN claim from agent E before recommending a (shared-file) pipeline change.
 """
@@ -76,8 +73,7 @@ def bed_proximity(n=6000, p=20, seed=13):
 
 
 def eng_cols_leaksafe(Xtr, Xte, kind):
-    """Build engineered column(s) for operand pair (0,1). Stateful thresholds
-    (median) come from TRAIN only and are replayed on TEST (leak-safe)."""
+    """Build engineered column(s) for operand pair (0,1). Stateful thresholds (median) come from TRAIN only and are replayed on TEST (leak-safe)."""
     atr, btr = Xtr[:, 0], Xtr[:, 1]
     ate, bte = Xte[:, 0], Xte[:, 1]
     if kind == "product":

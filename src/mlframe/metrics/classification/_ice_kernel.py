@@ -1,10 +1,8 @@
 """Batched per-class ICE (Integral Calibration Error) njit kernel + its serial/parallel dispatch.
 
-Split out from ``_classification_report.py`` to keep that file below the 1k-line monolith threshold
-(CLAUDE.md: "Monolith split via re-export"). Behaviour preserved bit-for-bit; every moved symbol is
-re-exported from ``_classification_report`` so existing
-``from mlframe.metrics.classification._classification_report import _batch_per_class_ice_kernel`` (and
-the other moved names) imports continue to work.
+Split out from ``_classification_report.py`` to keep that file below the 1k-line monolith threshold (CLAUDE.md: "Monolith split via re-export"). Behaviour
+preserved bit-for-bit; every moved symbol is re-exported from ``_classification_report`` so existing ``from
+mlframe.metrics.classification._classification_report import _batch_per_class_ice_kernel`` (and the other moved names) imports continue to work.
 """
 from __future__ import annotations
 
@@ -51,9 +49,8 @@ def _class_calibration_bins(y_t: np.ndarray, y_p: np.ndarray, nbins: int):
     Replicates fast_calibration_binning + calibration_metrics_from_freqs logic inline so the kernels stay single-entry.
     """
     N = y_t.shape[0]
-    # Seed from the first sample (not a fixed [1.0, 0.0]) -- mirrors
-    # _fast_calibration_binning_serial ("gold") so predictions outside [0,1] bin against the actual data
-    # range instead of one sentinel never being touched when a class's predicted-probability column is
+    # Seed from the first sample (not a fixed [1.0, 0.0]) -- mirrors _fast_calibration_binning_serial ("gold") so predictions outside [0,1] bin against the actual
+    # data range instead of one sentinel never being touched when a class's predicted-probability column is
     # entirely <0 or entirely >1.
     min_val = y_p[0]
     max_val = y_p[0]
@@ -114,20 +111,16 @@ def _calibration_mae_std(freqs_pred: np.ndarray, freqs_true: np.ndarray, hits: n
 def _roc_pr_auc_sorted(y_t_sorted: np.ndarray, y_p_sorted: np.ndarray):
     """ROC AUC and PR AUC of one class (fast_numba_aucs body inline) from columns already in score-descending order; ``(nan, nan)`` when a class is empty.
 
-    Walk through (y_t, y_p) in score-desc order, accumulating TP / FP / current_precision / current_recall as in
-    sklearn.average_precision_score. The descending order is precomputed by the caller (numpy C argsort, hoisted
-    out because numba's argsort is ~3.6x slower); the walk emits only at tie-run boundaries so it is invariant to
-    the within-tie order the sort chose -- bit-identical ROC/PR AUC for any valid descending permutation.
+    Walk through (y_t, y_p) in score-desc order, accumulating TP / FP / current_precision / current_recall as in sklearn.average_precision_score. The descending
+    order is precomputed by the caller (numpy C argsort, hoisted out because numba's argsort is ~3.6x slower); the walk emits only at tie-run boundaries so it is
+    invariant to the within-tie order the sort chose -- bit-identical ROC/PR AUC for any valid descending permutation.
     """
     N = y_t_sorted.shape[0]
-    # int64 accumulator, not the bare Python literal 0: `y_t_sorted[i]` is an int8 array element
-    # (``y_true_NK`` is int8 per this kernel's own docstring), and a plain `0 + int8_scalar` narrows
-    # the running total to int8 under numpy's runtime value-based casting -- silently wraps around
-    # under normal numba JIT (numba's type inference widens differently and never surfaced this),
-    # but raises `OverflowError: Python integer N out of bounds for int8` under NUMBA_DISABLE_JIT=1
-    # (pure Python/numpy execution, used to measure @njit body coverage) once a class has >127
-    # positives. Any per-class positive count above 127 was a genuine, silent correctness risk in
-    # compiled mode too, not just a NUMBA_DISABLE_JIT-only artifact.
+    # int64 accumulator, not the bare Python literal 0: `y_t_sorted[i]` is an int8 array element (``y_true_NK`` is int8 per this kernel's own docstring), and a plain
+    # `0 + int8_scalar` narrows the running total to int8 under numpy's runtime value-based casting -- silently wraps around under normal numba JIT (numba's type
+    # inference widens differently and never surfaced this), but raises `OverflowError: Python integer N out of bounds for int8` under NUMBA_DISABLE_JIT=1 (pure
+    # Python/numpy execution, used to measure @njit body coverage) once a class has >127 positives. Any per-class positive count above 127 was a genuine, silent
+    # correctness risk in compiled mode too, not just a NUMBA_DISABLE_JIT-only artifact.
     total_pos = np.int64(0)
     for i in range(N):
         total_pos += y_t_sorted[i]
@@ -225,12 +218,9 @@ def _batch_per_class_ice_kernel(
 ) -> np.ndarray:
     """Batched per-class ICE: one numba dispatch, prange over K.
 
-    Inlines the work of ``fast_ice_only`` (Brier + calibration binning +
-    AUC + ICE combination) so the Python ``for class_id in range(K)``
-    loop in ``compute_probabilistic_multiclass_error`` collapses to a
-    single Python->numba transition. On 1M-row multiclass workloads
-    this drops the Python-glue overhead from ~10-20 ms per call * K
-    classes to ~10-20 ms total per call.
+    Inlines the work of ``fast_ice_only`` (Brier + calibration binning + AUC + ICE combination) so the Python ``for class_id in range(K)`` loop in
+    ``compute_probabilistic_multiclass_error`` collapses to a single Python->numba transition. On 1M-row multiclass workloads this drops the Python-glue overhead
+    from ~10-20 ms per call * K classes to ~10-20 ms total per call.
 
     Inputs:
         y_true_NK : (N, K) int8 -- per-class indicator matrix
@@ -241,21 +231,16 @@ def _batch_per_class_ice_kernel(
     Equivalent to looping ``fast_ice_only`` per class: same binning grid, same per-bin MEAN prediction, same weighting
     (pinned by ``tests/metrics/test_ice_kernel_parity.py``).
 
-    ``desc_idx_NK`` is the per-class descending-score order (shape (N, K)), computed ONCE by the caller via numpy's
-    C ``np.argsort(-y_pred_NK, axis=0)``. numba's own ``np.argsort`` is markedly slower than numpy's (measured 3.6x on
-    the AUC portion at N=1M binary; bench_ice_argsort_variants.py), and the AUC/PR walk below only accumulates at
-    tie-run boundaries, so it is INVARIANT to the within-tie order -- any valid descending order gives a bit-identical
-    ROC/PR AUC. So the sort is hoisted out to numpy and passed in, leaving the kernel a pure single-dispatch reduction.
+    ``desc_idx_NK`` is the per-class descending-score order (shape (N, K)), computed ONCE by the caller via numpy's C ``np.argsort(-y_pred_NK, axis=0)``. numba's
+    own ``np.argsort`` is markedly slower than numpy's (measured 3.6x on the AUC portion at N=1M binary; bench_ice_argsort_variants.py), and the AUC/PR walk below
+    only accumulates at tie-run boundaries, so it is INVARIANT to the within-tie order -- any valid descending order gives a bit-identical ROC/PR AUC. So the sort
+    is hoisted out to numpy and passed in, leaving the kernel a pure single-dispatch reduction.
 
-    bench-attempt-rejected (2026-05-21, c0146 / iter133): fusing the
-    Brier + min/max passes (3 N-passes -> 2) saved only 1.04x at
-    N=1M/K=3, 1.01-1.02x smaller. Argsort + AUC walk dominates the
-    kernel; pre-argsort pass fusion is below the measurable speedup
-    floor. Bench: profiling/bench_batch_ice_kernel_pass_fusion.py.
+    bench-attempt-rejected (2026-05-21, c0146 / iter133): fusing the Brier + min/max passes (3 N-passes -> 2) saved only 1.04x at N=1M/K=3, 1.01-1.02x smaller.
+    Argsort + AUC walk dominates the kernel; pre-argsort pass fusion is below the measurable speedup floor. Bench: profiling/bench_batch_ice_kernel_pass_fusion.py.
 
-    ``coverage_weight`` (default 0.0, bit-identical to prior behaviour) mirrors
-    ``integral_calibration_error_from_metrics``'s coverage term: ``(1 - n_nonempty/nbins) * coverage_weight``
-    added to each class's ``base_loss``, using this kernel's own already-computed ``n_nonempty``/``nbins``.
+    ``coverage_weight`` (default 0.0, bit-identical to prior behaviour) mirrors ``integral_calibration_error_from_metrics``'s coverage term: ``(1 -
+    n_nonempty/nbins) * coverage_weight`` added to each class's ``base_loss``, using this kernel's own already-computed ``n_nonempty``/``nbins``.
     """
     K = y_true_NK.shape[1]
     ice_per_class = np.empty(K, dtype=np.float64)
@@ -267,16 +252,13 @@ def _batch_per_class_ice_kernel(
     return ice_per_class
 
 
-# Serial twin of ``_batch_per_class_ice_kernel`` -- identical per-class computation (``_ice_one_class``), ``range(K)`` instead of
-# ``numba.prange(K)``. ``parallel=True`` only pays off when there is enough TOTAL work (N*K) to
-# amortize numba's fixed per-call thread-pool dispatch cost (~10-40ms, independent of how much
-# work each thread actually does); K itself is almost always small in real callers (1 for binary,
-# rarely above ~10 for multiclass), so the trip count of ``prange(K)`` alone was never the amortizing
-# factor the original design assumed. Measured (same-process A/B, warm, best-of-20-200,
-# bench_ice_kernel_parallel_vs_serial.py): serial is 10-955x FASTER than parallel at every N<=100k
-# tested (any K), and stays faster up to N*K~=500k (ratio ~1.05-1.32x parallel/serial, i.e. parallel
-# still loses). Parallel only starts winning once N*K reaches ~4M (0.43-0.66x, i.e. 1.5-2.3x
-# speedup) -- see ``_ice_kernel_dispatch`` below for the threshold this calibrates.
+# Serial twin of ``_batch_per_class_ice_kernel`` -- identical per-class computation (``_ice_one_class``), ``range(K)`` instead of ``numba.prange(K)``.
+# ``parallel=True`` only pays off when there is enough TOTAL work (N*K) to amortize numba's fixed per-call thread-pool dispatch cost (~10-40ms, independent of how
+# much work each thread actually does); K itself is almost always small in real callers (1 for binary, rarely above ~10 for multiclass), so the trip count of
+# ``prange(K)`` alone was never the amortizing factor the original design assumed. Measured (same-process A/B, warm, best-of-20-200,
+# bench_ice_kernel_parallel_vs_serial.py): serial is 10-955x FASTER than parallel at every N<=100k tested (any K), and stays faster up to N*K~=500k (ratio
+# ~1.05-1.32x parallel/serial, i.e. parallel still loses). Parallel only starts winning once N*K reaches ~4M (0.43-0.66x, i.e. 1.5-2.3x speedup) -- see
+# ``_ice_kernel_dispatch`` below for the threshold this calibrates.
 @numba.njit(fastmath=False, cache=True, nogil=True, parallel=False)
 def _batch_per_class_ice_kernel_serial(
     y_true_NK: np.ndarray,
@@ -305,12 +287,10 @@ def _batch_per_class_ice_kernel_serial(
     return ice_per_class
 
 
-# Per-host serial/parallel crossover via the canonical kernel_tuning_cache (NO hardcoded threshold --
-# feedback_use_kernel_tuning_cache_for_gpu / feedback_fastest_default_with_dispatch). Dev-box measurement
-# found the confirmed-loss region at N*K<=500k (parallel 1.05-1.32x SLOWER) and the confirmed-win region
-# at N*K~=4M (parallel 1.5-2.3x faster) -- the fallback threshold below (used only pre-sweep / on tuner
-# failure) is deliberately close to the loss side for that reason, but the REAL per-host decision comes
-# from the tuner's measured sweep, not this constant.
+# Per-host serial/parallel crossover via the canonical kernel_tuning_cache (NO hardcoded threshold -- feedback_use_kernel_tuning_cache_for_gpu /
+# feedback_fastest_default_with_dispatch). Dev-box measurement found the confirmed-loss region at N*K<=500k (parallel 1.05-1.32x SLOWER) and the confirmed-win
+# region at N*K~=4M (parallel 1.5-2.3x faster) -- the fallback threshold below (used only pre-sweep / on tuner failure) is deliberately close to the loss side for
+# that reason, but the REAL per-host decision comes from the tuner's measured sweep, not this constant.
 _ICE_KERNEL_SWEEP_N = [1_000, 100_000, 2_000_000]
 _ICE_KERNEL_SWEEP_K = [1, 8, 20]
 _ICE_KERNEL_SALT = 1
@@ -318,8 +298,7 @@ _ICE_KWARGS_TUPLE = (10, True, 3.0, 2.0, 0.8, 1.5, 0.1, 0.54, 0.0, 0.0)
 
 
 def _make_ice_kernel_inputs(dims: dict) -> tuple:
-    """(y_true_NK, y_pred_NK, desc_idx_NK, *_ICE_KWARGS_TUPLE) at the sweep's (n, k) cell, with realistic
-    tied-score density (quantized model outputs)."""
+    """(y_true_NK, y_pred_NK, desc_idx_NK, *_ICE_KWARGS_TUPLE) at the sweep's (n, k) cell, with realistic tied-score density (quantized model outputs)."""
     n, k = int(dims["n"]), int(dims["k"])
     rng = np.random.default_rng(0)
     y_true = (rng.random((n, k)) > 0.5).astype(np.int8)
@@ -377,9 +356,8 @@ def _ice_kernel_dispatch(
     roc_auc_penalty: float,
     coverage_weight: float = 0.0,
 ) -> np.ndarray:
-    """Dispatch to the serial or parallel ``_batch_per_class_ice_kernel*`` variant via the per-host
-    kernel_tuning_cache (``_ICE_KERNEL_PARALLELISM_SPEC``). Bit-identical output either way: each class's
-    ICE is computed independently of which thread (if any) runs it."""
+    """Dispatch to the serial or parallel ``_batch_per_class_ice_kernel*`` variant via the per-host kernel_tuning_cache (``_ICE_KERNEL_PARALLELISM_SPEC``).
+    Bit-identical output either way: each class's ICE is computed independently of which thread (if any) runs it."""
     n, k = y_true_NK.shape[0], y_true_NK.shape[1]
     try:
         choice = _ICE_KERNEL_PARALLELISM_SPEC.choose(n=int(n), k=int(k))

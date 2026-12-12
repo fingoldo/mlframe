@@ -37,15 +37,11 @@ def _discretize(X_ref: np.ndarray, X_target: np.ndarray, n_bins: int) -> np.ndar
     d = X_ref.shape[1]
     bin_cols: list[np.ndarray] = []
     for j in range(d):
-        # use nanquantile so a NaN-bearing column doesn't
-        # poison every edge -> np.digitize then clamps every target row
-        # to bin 0 -> the entire discretised feature collapses to a
-        # constant. nanquantile returns NaN only when ALL inputs are
-        # NaN; guard that explicitly.
+        # use nanquantile so a NaN-bearing column doesn't poison every edge -> np.digitize then clamps every target row to bin 0 -> the entire discretised feature
+        # collapses to a constant. nanquantile returns NaN only when ALL inputs are NaN; guard that explicitly.
         edges = np.nanquantile(X_ref[:, j], np.linspace(0, 1, n_bins + 1))
         if not np.all(np.isfinite(edges)):
-            # Column is degenerate (all-NaN). Emit an all-zero set of
-            # bin columns rather than letting NaN propagate downstream.
+            # Column is degenerate (all-NaN). Emit an all-zero set of bin columns rather than letting NaN propagate downstream.
             bin_cols.extend(np.zeros(X_target.shape[0], dtype=bool) for _ in range(n_bins))
             continue
         target_bins = np.clip(np.digitize(X_target[:, j], edges[1:-1]), 0, n_bins - 1)
@@ -98,10 +94,9 @@ def compute_apriori_itemsets_features(
 ) -> pl.DataFrame:
     """Mine frequent itemsets on quantile-discretized X and emit top-K target-lift-ranked itemset membership as boolean features.
 
-    Per fold: discretize each train-fold feature into ``n_bins`` quantile bins, mine frequent itemsets (up to ``max_len``
-    items, support >= ``min_support``) via FP-growth, score each itemset by its lift against the target (conditional mean
-    ratio for binary, conditional-vs-global mean gap normalized by y std for regression), then for each query row emit
-    a 0/1 membership indicator for the top-K highest-lift itemsets plus the match count and the total number of frequent
+    Per fold: discretize each train-fold feature into ``n_bins`` quantile bins, mine frequent itemsets (up to ``max_len`` items, support >= ``min_support``) via
+    FP-growth, score each itemset by its lift against the target (conditional mean ratio for binary, conditional-vs-global mean gap normalized by y std for
+    regression), then for each query row emit a 0/1 membership indicator for the top-K highest-lift itemsets plus the match count and the total number of frequent
     itemsets found. Falls back to all-zero indicators when FP-growth finds no frequent itemsets (e.g. min_support too high).
 
     Output: top_k boolean-membership columns + n_matched + n_frequent_total = top_k + 2 features.
@@ -130,10 +125,8 @@ def compute_apriori_itemsets_features(
         bin_matrix_train = _discretize(Xt, Xt, n_bins)
         bin_matrix_query = _discretize(Xt, Xq, n_bins)
         col_names = [f"f{j}_b{b}" for j in range(Xt.shape[1]) for b in range(n_bins)]
-        # O(1) name->index map: every itemset's column indices were resolved via
-        # ``col_names.index(it)`` (O(M) scan, M=d*n_bins) per item, in both the
-        # lift loop and the top-K emit loop. The dict makes them O(1) lookups
-        # (bit-identical indices). ~8-18x on the resolution work at d=30..100.
+        # O(1) name->index map: every itemset's column indices were resolved via ``col_names.index(it)`` (O(M) scan, M=d*n_bins) per item, in both the lift loop and the
+        # top-K emit loop. The dict makes them O(1) lookups (bit-identical indices). ~8-18x on the resolution work at d=30..100.
         col_index = {name: i for i, name in enumerate(col_names)}
         # Build pandas DataFrame for mlxtend
         df_train = pd.DataFrame(bin_matrix_train, columns=col_names)
@@ -141,8 +134,7 @@ def compute_apriori_itemsets_features(
             with _numpy_in1d_shim():
                 frequent = fpgrowth(df_train, min_support=min_support, use_colnames=True, max_len=max_len)
         except Exception as exc:
-            # Logged so a genuine fpgrowth crash (mlxtend version mismatch, malformed input) is
-            # distinguishable from the legitimate "no frequent itemsets found" case -- both
+            # Logged so a genuine fpgrowth crash (mlxtend version mismatch, malformed input) is distinguishable from the legitimate "no frequent itemsets found" case -- both
             # previously looked identical to the caller (an all-zero-feature fallback).
             logger.info("apriori_itemsets: fpgrowth failed (%s); falling back to all-zero features", exc)
             frequent = pd.DataFrame()
@@ -152,9 +144,7 @@ def compute_apriori_itemsets_features(
             n_matched = np.zeros(Xq.shape[0], dtype=np.float32)
             return np.column_stack([top_indicators_q, n_matched, np.zeros(Xq.shape[0], dtype=np.float32)])
         lifts = _itemset_lifts(frequent, bin_matrix_train, col_index, y_t, task)
-        # Sort by lift, take top_k.
-        # lexsort with itemset-index tiebreak so tied
-        # lifts (rare items often saturate) give deterministic top-K.
+        # Sort by lift, take top_k. lexsort with itemset-index tiebreak so tied lifts (rare items often saturate) give deterministic top-K.
         _lifts_arr = np.asarray(lifts)
         order = np.lexsort((np.arange(len(_lifts_arr)), -_lifts_arr))[:top_k]
         top_indicators_q = np.zeros((Xq.shape[0], top_k), dtype=np.float32)

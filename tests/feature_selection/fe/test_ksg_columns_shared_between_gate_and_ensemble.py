@@ -1,5 +1,6 @@
 """The KSG gate and the ensemble scorer share their per-column KSG values within a fit: the second asks for columns the first has already scored and gets them from
-the memo; a float32 and a float64 copy of the same values share an entry; the values are those of the per-column kernel, and within rounding of the block kernel."""
+the memo; a float32 and a float64 copy of the same values share an entry; the values are those of the per-column kernel, and within rounding of the block kernel.
+"""
 
 import numpy as np
 

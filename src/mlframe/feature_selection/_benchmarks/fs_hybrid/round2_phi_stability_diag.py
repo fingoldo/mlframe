@@ -1,10 +1,9 @@
 """Round-2 R2s-6 diagnostic: is per-feature cross-fold importance-stability a usable DROP-PROTECTION signal, or do
 redundant copies have the SAME stability as their originals (the flagged risk)?
 
-If a redundant copy of inf_i is as cross-fold-FI-stable as inf_i itself, then "protect the most cross-fold-stable
-member of a cluster from being dropped" cannot prefer the genuine feature over its copy -> the idea is refuted.
-Measured on the manyredundant scenario (red_i_* are near-duplicates of inf_i): per-feature 5-fold RF impurity-FI
-mean + std (low std = stable). Compares each informative base's stability to its redundant copies' stability.
+If a redundant copy of inf_i is as cross-fold-FI-stable as inf_i itself, then "protect the most cross-fold-stable member of a cluster from being dropped" cannot
+prefer the genuine feature over its copy -> the idea is refuted. Measured on the manyredundant scenario (red_i_* are near-duplicates of inf_i): per-feature
+5-fold RF impurity-FI mean + std (low std = stable). Compares each informative base's stability to its redundant copies' stability.
 """
 from __future__ import annotations
 import os, sys

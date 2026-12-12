@@ -46,12 +46,10 @@ logger = logging.getLogger(__name__)
 def _fit_aux_lgb(X: np.ndarray, y: np.ndarray, *, task: str, seed: int, focal: bool = False, n_estimators: int = 200, max_depth: int = 4):
     """Fit one small auxiliary LightGBM model (depth 4, 200 trees by default) on ``(X, y)``.
 
-    ``focal=True`` trains a structurally distinct third aux model: for binary tasks, via ``lgb.train`` with
-    the custom :func:`_focal_obj` objective (gamma=2), returning a raw ``Booster`` whose ``.predict`` emits
-    logits; for regression, an ``LGBMRegressor`` with quantile loss at the median (``objective='quantile',
-    alpha=0.5``, an L1/pinball loss) instead of the vanilla model's squared-error loss. ``focal=False`` uses
-    the sklearn wrapper (``LGBMClassifier``/``LGBMRegressor``) so ``.predict_proba``/``.predict`` are directly
-    usable downstream.
+    ``focal=True`` trains a structurally distinct third aux model: for binary tasks, via ``lgb.train`` with the custom :func:`_focal_obj` objective (gamma=2),
+    returning a raw ``Booster`` whose ``.predict`` emits logits; for regression, an ``LGBMRegressor`` with quantile loss at the median (``objective='quantile',
+    alpha=0.5``, an L1/pinball loss) instead of the vanilla model's squared-error loss. ``focal=False`` uses the sklearn wrapper
+    (``LGBMClassifier``/``LGBMRegressor``) so ``.predict_proba``/``.predict`` are directly usable downstream.
     """
     import lightgbm as lgb
     if focal and task == "binary":
@@ -63,9 +61,8 @@ def _fit_aux_lgb(X: np.ndarray, y: np.ndarray, *, task: str, seed: int, focal: b
         )
         return lgb.train(params, train_data, num_boost_round=n_estimators)
     if focal and task == "regression":
-        # Documented third aux model: quantile loss at the median (L1/pinball loss) instead of the vanilla
-        # model's squared-error loss -- same lgb quantile-objective pattern already used by
-        # quantile_spread_fan.py / jackknife_endpoint_stability.py / distributional_moments.py.
+        # Documented third aux model: quantile loss at the median (L1/pinball loss) instead of the vanilla model's squared-error loss -- same lgb quantile-objective
+        # pattern already used by quantile_spread_fan.py / jackknife_endpoint_stability.py / distributional_moments.py.
         model = lgb.LGBMRegressor(
             n_estimators=n_estimators, max_depth=max_depth, num_leaves=min(2 ** max_depth, 63),
             learning_rate=0.05, random_state=seed, n_jobs=-1, verbose=-1, min_data_in_leaf=5,
@@ -146,9 +143,8 @@ def compute_multi_aux_features(
     y_train_f = np.asarray(y_train, dtype=np.float32).ravel()
 
     def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int) -> np.ndarray:
-        """Fit the 3 aux models on ``(Xt, y_t)`` and return the ``(n_q, 6)`` prediction+disagreement block for ``Xq``.
-        ``fold_seed``, ``fold_seed+1``, ``fold_seed+2`` seed the LGB / focal-LGB / XGB fits respectively so the three
-        models never share exact randomness even within one fold."""
+        """Fit the 3 aux models on ``(Xt, y_t)`` and return the ``(n_q, 6)`` prediction+disagreement block for ``Xq``. ``fold_seed``, ``fold_seed+1``, ``fold_seed+2`` seed
+        the LGB / focal-LGB / XGB fits respectively so the three models never share exact randomness even within one fold."""
         # Three aux models.
         m_lgb = _fit_aux_lgb(Xt, y_t, task=task, seed=fold_seed, focal=False, n_estimators=n_estimators, max_depth=max_depth)
         m_focal = _fit_aux_lgb(Xt, y_t, task=task, seed=fold_seed + 1, focal=True, n_estimators=n_estimators, max_depth=max_depth)

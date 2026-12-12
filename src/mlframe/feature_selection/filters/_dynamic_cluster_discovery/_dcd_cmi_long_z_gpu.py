@@ -38,7 +38,8 @@ _COL_SHIFT = 44  # the column of a block sits above the 44 bits of ``class * nbi
 def _melt(cp: Any, columns: Any) -> "tuple[Any, int]":
     """Dense class codes of the joint of the ``(m, n)`` integer ``columns`` (rows of the matrix): the classes are the distinct value combinations, as ``merge_vars`` gives them, and their count.
 
-    Columns are packed into one 64-bit key while the product of their widths stays below 2^60 and the key is made dense (one sort) only then: 30 columns of 10 bins take 3 sorts, not 30."""
+    Columns are packed into one 64-bit key while the product of their widths stays below 2^60 and the key is made dense (one sort) only then: 30 columns of 10 bins take 3 sorts, not 30.
+    """
     limit = 1 << 60
     codes = cp.zeros(int(columns.shape[1]), dtype=cp.int64)
     span = 1  # the key of the rows is below ``span``
@@ -123,7 +124,8 @@ def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarr
 @oom_resilient
 def cmi_from_class_codes_device(cand_rows: np.ndarray, z_code: np.ndarray, yz_code: np.ndarray) -> "Optional[np.ndarray]":
     """``(p,)`` plug-in ``I(X_j; Y | Z)`` of the code rows ``cand_rows`` ``(p, n)`` (small non-negative integers) given the dense class codes of ``Z`` and of ``(Y, Z)`` (both ``(n,)``), the same sort-based
-    sums as :func:`cmi_columns_shared_z_device`; ``None`` when the device cannot take it. With ``Z`` one class (all zeros) and ``(Y, Z)`` the classes of ``Y`` this is ``I(X_j; Y)``."""
+    sums as :func:`cmi_columns_shared_z_device`; ``None`` when the device cannot take it. With ``Z`` one class (all zeros) and ``(Y, Z)`` the classes of ``Y`` this is ``I(X_j; Y)``.
+    """
     try:
         import cupy as cp
 

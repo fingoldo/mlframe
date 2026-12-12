@@ -1,18 +1,14 @@
 """Structural assertions about production code, without `inspect.getsource`.
 
-Some contracts are genuinely structural and have no behavioural equivalent: a constant that must not be
-written out a second time, dead scaffolding that must stay deleted, a helper that must be called rather than
-reimplemented. The repo's rule bans asserting on source TEXT for these -- a substring check breaks on any
-harmless rewrite and passes for an implementation that is actually wrong -- and bans reading the text back
-through `read_text().find(...)` too.
+Some contracts are genuinely structural and have no behavioural equivalent: a constant that must not be written out a second time, dead scaffolding that must
+stay deleted, a helper that must be called rather than reimplemented. The repo's rule bans asserting on source TEXT for these -- a substring check breaks on any
+harmless rewrite and passes for an implementation that is actually wrong -- and bans reading the text back through `read_text().find(...)` too.
 
-The sanctioned form is to parse the module and assert on its STRUCTURE. These helpers read the module's own
-file (never `inspect.getsource`, which is what the meta-linter flags) and hand back an AST to query, so the
-assertion survives reformatting, comment edits and renamed locals, and fails only when the structure really
-changes.
+The sanctioned form is to parse the module and assert on its STRUCTURE. These helpers read the module's own file (never `inspect.getsource`, which is what the
+meta-linter flags) and hand back an AST to query, so the assertion survives reformatting, comment edits and renamed locals, and fails only when the structure
+really changes.
 
-Prefer a behavioural test wherever the contract is observable through the public API; reach for this only when
-it is not.
+Prefer a behavioural test wherever the contract is observable through the public API; reach for this only when it is not.
 """
 
 from __future__ import annotations
@@ -92,9 +88,8 @@ def string_literals(node: ast.AST) -> list[str]:
 def getattr_literals(node: ast.AST, obj: str | None = None) -> set[str]:
     """Every ``getattr(<obj>, "<name>", ...)`` literal read under ``node``.
 
-    ``obj`` restricts to a particular receiver (``"ctx"``), which is what makes this useful for the
-    slots=True class of defect: a probe for a name the object does not have returns the default silently, so
-    the only way to see it is to ask which names are probed.
+    ``obj`` restricts to a particular receiver (``"ctx"``), which is what makes this useful for the slots=True class of defect: a probe for a name the object does
+    not have returns the default silently, so the only way to see it is to ask which names are probed.
     """
     out: set[str] = set()
     for sub in ast.walk(node):

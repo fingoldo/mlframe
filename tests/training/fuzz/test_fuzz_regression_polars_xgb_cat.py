@@ -2,14 +2,11 @@
 
 Promoted from ``test_fuzz_suite.py`` n1000 combos:
 
-* XGBoost ``cat_container.h: Found a category not in the training set`` -- a val
-  row carried a categorical level absent from the train DMatrix category universe
+* XGBoost ``cat_container.h: Found a category not in the training set`` -- a val row carried a categorical level absent from the train DMatrix category universe
   (c0011).
-* polars-ds ``InvalidOperationError: expected List data type ... got Float32`` --
-  ``imputer_strategy='mode'`` routed through polars-ds's ``mode().list.first()``
+* polars-ds ``InvalidOperationError: expected List data type ... got Float32`` -- ``imputer_strategy='mode'`` routed through polars-ds's ``mode().list.first()``
   which breaks on polars versions where ``Series.mode()`` is non-List (c0074/...).
-* polars-ds one-hot / ordinal rejecting ``pl.Enum`` columns
-  ("not string/categorical types") on ``input_type='polars_enum'`` combos.
+* polars-ds one-hot / ordinal rejecting ``pl.Enum`` columns ("not string/categorical types") on ``input_type='polars_enum'`` combos.
 """
 
 from __future__ import annotations
@@ -21,9 +18,8 @@ pl = pytest.importorskip("polars")
 
 
 class TestXgbEvalCategoricalAlignment:
-    """``xgb_shim._align_eval_categoricals`` makes the val frame's categorical
-    dtype match train's so XGBoost's enable_categorical eval doesn't reject a
-    val-only category (fuzz c0011)."""
+    """``xgb_shim._align_eval_categoricals`` makes the val frame's categorical dtype match train's so XGBoost's enable_categorical eval doesn't reject a val-only
+    category (fuzz c0011)."""
 
     def test_polars_val_enum_widened_to_train(self):
         """Polars val enum widened to train."""
@@ -60,8 +56,7 @@ class TestXgbEvalCategoricalAlignment:
 
 
 class TestPolarsdsModeImpute:
-    """``create_polarsds_pipeline`` must impute ``mode`` natively (polars-ds's
-    ``mode().list.first()`` breaks on current polars) (fuzz c0074/...)."""
+    """``create_polarsds_pipeline`` must impute ``mode`` natively (polars-ds's ``mode().list.first()`` breaks on current polars) (fuzz c0074/...)."""
 
     def test_mode_impute_pipeline_builds_and_fills(self):
         """Mode impute pipeline builds and fills."""
@@ -88,8 +83,7 @@ class TestPolarsdsModeImpute:
 
 
 class TestPolarsdsEnumEncode:
-    """``create_polarsds_pipeline`` casts ``pl.Enum`` to Categorical before the
-    polars-ds encoder (which rejects Enum) so polars_enum combos encode."""
+    """``create_polarsds_pipeline`` casts ``pl.Enum`` to Categorical before the polars-ds encoder (which rejects Enum) so polars_enum combos encode."""
 
     @pytest.mark.parametrize("encoding", ["onehot", "ordinal"])
     def test_enum_columns_encode(self, encoding):
@@ -122,8 +116,7 @@ class TestPolarsdsEnumEncode:
 
 
 class TestRankerCategoricalRobustness:
-    """LTR native rankers: predict-time category alignment + CatBoost None-fill
-    (fuzz c0030 / c0141)."""
+    """LTR native rankers: predict-time category alignment + CatBoost None-fill (fuzz c0030 / c0141)."""
 
     def _ranker_frames(self, train_cats, val_cats):
         """Ranker frames."""

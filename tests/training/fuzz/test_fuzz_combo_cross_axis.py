@@ -9,13 +9,11 @@ Findings:
 - C1: ``inject_all_nan_col=True`` x ``use_mrmr_fs=True`` x ``mrmr_nan_strategy_cfg`` -- an all-NaN column under
   MRMR previously crashed the MI estimator on divide-by-zero when fillna_zero produced a constant-0 post-fill
   column (B1 F4 tests-expand.md). Pin a 3-axis combo so the canonicaliser cannot collapse this away.
-- C2: ``recurrent_model_cfg in {lstm, gru, transformer}`` x ``weight_schemas=("recency",)`` -- recurrent models
-  have their own sample-weight handling and recency-only schemas (no uniform fallback) are a likely null-weight
-  trap on empty mini-batches (B1 F3 tests-expand.md).
-- C3: ``composite_discovery_enabled_cfg=True`` x ``outlier_detection in {lof, ocsvm}`` x ``imbalance_ratio !=
-  balanced`` -- the F6 2-axis combo extended with a 3rd axis to catch the documented "four layered 0-row val
-  tolerances" cluster (CLAUDE.md) where outlier removal + imbalance shift + composite-target discovery stack to
-  collapse val to 0 rows silently.
+- C2: ``recurrent_model_cfg in {lstm, gru, transformer}`` x ``weight_schemas=("recency",)`` -- recurrent models have their own sample-weight handling and
+  recency-only schemas (no uniform fallback) are a likely null-weight trap on empty mini-batches (B1 F3 tests-expand.md).
+- C3: ``composite_discovery_enabled_cfg=True`` x ``outlier_detection in {lof, ocsvm}`` x ``imbalance_ratio != balanced`` -- the F6 2-axis combo extended with a
+  3rd axis to catch the documented "four layered 0-row val tolerances" cluster (CLAUDE.md) where outlier removal + imbalance shift + composite-target discovery
+  stack to collapse val to 0 rows silently.
 """
 
 from __future__ import annotations
@@ -41,9 +39,8 @@ def _make_combo(**overrides):
 def test_C1_all_nan_col_x_mrmr_x_nan_strategy_reachable(nan_strategy):
     """3-axis cross-combo must construct without canon-collapsing inject_all_nan_col or use_mrmr_fs to False.
 
-    The MRMR NaN-handling strategy axis was added 2026-04 (line 766 _fuzz_combo) specifically because fillna_zero
-    on an all-NaN column produces a constant-0 column and the MI estimator can divide-by-zero. Sensor pins the
-    reachability of the bug-surface combo so future canon edits cannot quietly hide it."""
+    The MRMR NaN-handling strategy axis was added 2026-04 (line 766 _fuzz_combo) specifically because fillna_zero on an all-NaN column produces a constant-0 column
+    and the MI estimator can divide-by-zero. Sensor pins the reachability of the bug-surface combo so future canon edits cannot quietly hide it."""
     combo = _make_combo(
         inject_all_nan_col=True,
         use_mrmr_fs=True,
@@ -69,12 +66,10 @@ def test_C1_all_nan_col_x_mrmr_x_nan_strategy_reachable(nan_strategy):
 
 @pytest.mark.parametrize("rec", ["lstm", "gru", "transformer"])
 def test_C2_recurrent_x_recency_only_weights_reachable(rec):
-    """``recurrent_model_cfg in {lstm,gru,transformer}`` x ``weight_schemas=("recency",)`` must construct and
-    keep both axis values intact.
+    """``recurrent_model_cfg in {lstm,gru,transformer}`` x ``weight_schemas=("recency",)`` must construct and keep both axis values intact.
 
-    Recency-only schemas (no uniform fallback) are iter150-new and recurrent models handle sample weights through
-    a distinct PyTorch-Lightning path. Sensor pins that the bug-surface combo is reachable; the actual fit
-    behaviour is asserted by the suite when the combo runs under --run-fuzz."""
+    Recency-only schemas (no uniform fallback) are iter150-new and recurrent models handle sample weights through a distinct PyTorch-Lightning path. Sensor pins
+    that the bug-surface combo is reachable; the actual fit behaviour is asserted by the suite when the combo runs under --run-fuzz."""
     combo = _make_combo(
         recurrent_model_cfg=rec,
         weight_schemas=("recency",),
@@ -124,12 +119,9 @@ def test_C3_composite_discovery_x_outlier_x_imbalance_reachable(od, imb):
 
 
 def test_iter373_no_ltr_combos_without_native_ranker():
-    """iter373 regression: enumerator must never emit LTR combos whose model
-    subset has zero native rankers (cb/xgb/lgb/mlp). Pre-fix the random pick
-    surfaced c0120_0a4f6506 with models=('linear',) target=LTR which crashed
-    at fit-time with NotImplementedError. The filter rejects such subsets
-    in all three enumeration phases (initial powerset, pairwise greedy,
-    random fill)."""
+    """iter373 regression: enumerator must never emit LTR combos whose model subset has zero native rankers (cb/xgb/lgb/mlp). Pre-fix the random pick surfaced
+    c0120_0a4f6506 with models=('linear',) target=LTR which crashed at fit-time with NotImplementedError. The filter rejects such subsets in all three enumeration
+    phases (initial powerset, pairwise greedy, random fill)."""
     from tests.training._fuzz_combo import (
         _LTR_NATIVE_RANKERS,
         enumerate_combos,
@@ -149,8 +141,7 @@ def test_iter466_mrmr_friend_graph_cluster_axes_flow_to_kwargs():
     """iter466: the recent mrmr.py friend-graph + cluster-aggregate features
     must be (a) present as fuzz axes, (b) varied across MRMR-on combos, and
     (c) threaded into the mrmr_kwargs dict the suite passes to the MRMR
-    constructor. Non-MRMR combos canonicalise the 4 axes to their mrmr.py
-    defaults so they don't gain phantom variation."""
+    constructor. Non-MRMR combos canonicalise the 4 axes to their mrmr.py defaults so they don't gain phantom variation."""
     from tests.training._fuzz_combo import (
         AXES,
         enumerate_combos,
@@ -179,13 +170,11 @@ def test_iter466_mrmr_friend_graph_cluster_axes_flow_to_kwargs():
     ):
         assert k in kw, f"mrmr_kwargs missing {k}"
 
-    # The mode axis must actually vary across MRMR combos (both augment+replace
-    # reachable) so the dedup pass didn't collapse the new variation away.
+    # The mode axis must actually vary across MRMR combos (both augment+replace reachable) so the dedup pass didn't collapse the new variation away.
     modes = {c.mrmr_cluster_aggregate_mode_cfg for c in mrmr_combos}
     assert modes == {"augment", "replace"}, f"mode variation lost: {modes}"
 
-    # Non-MRMR combos must canonicalise prune to its default False (gated on
-    # both use_mrmr_fs AND build_friend_graph) so they can't gain variation.
+    # Non-MRMR combos must canonicalise prune to its default False (gated on both use_mrmr_fs AND build_friend_graph) so they can't gain variation.
     non_mrmr = [c for c in combos if not c.use_mrmr_fs]
     if non_mrmr:
         kw_off = build_mrmr_kwargs(non_mrmr[0])
@@ -198,13 +187,10 @@ def test_iter466_mrmr_friend_graph_cluster_axes_flow_to_kwargs():
 
 
 def test_shap_proxied_fs_axes_flow_to_kwargs():
-    """ShapProxiedFS (feature_selection/shap_proxied_fs.py, registry name
-    "ShapProxiedFS") must be (a) present as fuzz axes, (b) varied across
-    shap-proxied-on combos, and (c) threaded into the kwargs dict the suite
-    would pass to ShapProxiedFS.__init__ (param names match exactly).
-    Shap-proxied-off combos canonicalise the sub-knobs to their
-    ShapProxiedFS.__init__ defaults + yield None kwargs so they gain no
-    phantom variation. Mirrors test_iter466_mrmr_friend_graph_cluster_axes."""
+    """ShapProxiedFS (feature_selection/shap_proxied_fs.py, registry name "ShapProxiedFS") must be (a) present as fuzz axes, (b) varied across shap-proxied-on combos,
+    and (c) threaded into the kwargs dict the suite would pass to ShapProxiedFS.__init__ (param names match exactly). Shap-proxied-off combos canonicalise the
+    sub-knobs to their ShapProxiedFS.__init__ defaults + yield None kwargs so they gain no phantom variation. Mirrors
+    test_iter466_mrmr_friend_graph_cluster_axes."""
     from tests.training._fuzz_combo import (
         AXES,
         _build_combo,
@@ -238,8 +224,7 @@ def test_shap_proxied_fs_axes_flow_to_kwargs():
     ):
         assert k in kw, f"shap_proxied_fs_kwargs missing {k}"
 
-    # An explicitly-enabled combo with non-default sub-knobs threads them through
-    # verbatim (the suite would forward these straight to ShapProxiedFS.__init__).
+    # An explicitly-enabled combo with non-default sub-knobs threads them through verbatim (the suite would forward these straight to ShapProxiedFS.__init__).
     base_axes = {name: values[0] for name, values in AXES.items()}
     base_axes.update(
         use_shap_proxied_fs=True,
@@ -251,9 +236,8 @@ def test_shap_proxied_fs_axes_flow_to_kwargs():
     )
     on = _build_combo(models=("cb",), axes=base_axes, seed=0)
     kw_on = build_shap_proxied_fs_kwargs(on)
-    # Original 5 sub-knobs thread through verbatim. 2026-05-28 ext axes
-    # (active_learning + prefilter_method) also flow through here; the
-    # iter-NNN cross-axis test below pins their values explicitly.
+    # Original 5 sub-knobs thread through verbatim. 2026-05-28 ext axes (active_learning + prefilter_method) also flow through here; the iter-NNN cross-axis test
+    # below pins their values explicitly.
     for k, v in {
         "optimizer": "greedy_forward",
         "revalidate": False,
@@ -263,9 +247,8 @@ def test_shap_proxied_fs_axes_flow_to_kwargs():
     }.items():
         assert kw_on[k] == v, f"shap_proxied kwargs[{k}] = {kw_on[k]!r}, expected {v!r}"
 
-    # Shap-proxied-off: sub-knobs collapse to ShapProxiedFS.__init__ defaults in
-    # canonical_key, and the kwargs builder yields None (no-op FS step). Toggling
-    # only the sub-knobs while OFF must NOT change the canonical key.
+    # Shap-proxied-off: sub-knobs collapse to ShapProxiedFS.__init__ defaults in canonical_key, and the kwargs builder yields None (no-op FS step). Toggling only the
+    # sub-knobs while OFF must NOT change the canonical key.
     off_a = dict(base_axes)
     off_a.update(use_shap_proxied_fs=False)
     off_b = dict(off_a)
@@ -281,8 +264,7 @@ def test_shap_proxied_fs_axes_flow_to_kwargs():
     assert build_shap_proxied_fs_kwargs(combo_off_a) is None
     assert combo_off_a.canonical_key() == combo_off_b.canonical_key(), "shap-proxied sub-knobs must collapse to defaults when the enable flag is off"
 
-    # The enable axis must actually vary the canonical key when toggled with the
-    # same sub-knobs (so dedup keeps both branches reachable).
+    # The enable axis must actually vary the canonical key when toggled with the same sub-knobs (so dedup keeps both branches reachable).
     assert on.canonical_key() != combo_off_a.canonical_key()
 
 
@@ -292,16 +274,11 @@ def test_shap_proxied_fs_axes_flow_to_kwargs():
 
 
 def test_iter501_new_coverage_axes_flow_to_kwargs():
-    """11 new fuzz axes (4 HIGH + 7 MED, coverage-audit batch 2026-05-28) must
-    be (a) present in AXES, (b) reachable in enumerate_combos at non-default
-    values when the gating axis is ON, (c) canonical_key-collapsed when the
-    gating axis is OFF (no phantom variation), (d) threaded verbatim through
-    the relevant config builder.
+    """11 new fuzz axes (4 HIGH + 7 MED, coverage-audit batch 2026-05-28) must be (a) present in AXES, (b) reachable in enumerate_combos at non-default values when the
+    gating axis is ON, (c) canonical_key-collapsed when the gating axis is OFF (no phantom variation), (d) threaded verbatim through the relevant config builder.
 
-    Mirrors test_shap_proxied_fs_axes_flow_to_kwargs + the iter466 MRMR
-    friend-graph/cluster test. One test covers all 11 because each axis
-    follows the same wiring template; per-axis sensors live in the
-    pairwise sampler itself.
+    Mirrors test_shap_proxied_fs_axes_flow_to_kwargs + the iter466 MRMR friend-graph/cluster test. One test covers all 11 because each axis follows the same wiring
+    template; per-axis sensors live in the pairwise sampler itself.
 
     Axes:
       HIGH:
@@ -350,8 +327,7 @@ def test_iter501_new_coverage_axes_flow_to_kwargs():
     assert len(combos) == 150, f"enumerate_combos lost combos: {len(combos)}"
 
     # (c) Per-axis: pin a base combo with the gating axis ON + the new axis at
-    # a non-default value; assert the canonical_key collapses to the default
-    # when the gating axis is OFF.
+    # a non-default value; assert the canonical_key collapses to the default when the gating axis is OFF.
     base_axes = {name: values[0] for name, values in AXES.items()}
 
     # SHAP-proxied extension axes: gate on use_shap_proxied_fs.
@@ -409,9 +385,8 @@ def test_iter501_new_coverage_axes_flow_to_kwargs():
     assert getattr(cfg_on, "auto_base_null_perms", None) == 50
     assert getattr(cfg_on, "multi_base_max_k", None) == 5
 
-    # OFF: composite disabled -> all 4 deep knobs canon to defaults in
-    # canonical_key. We pick non-default values in off_a and library
-    # defaults in off_b; both must produce the SAME canonical key.
+    # OFF: composite disabled -> all 4 deep knobs canon to defaults in canonical_key. We pick non-default values in off_a and library defaults in off_b; both must
+    # produce the SAME canonical key.
     off_comp_a = dict(on_comp)
     off_comp_a["composite_discovery_enabled_cfg"] = False
     off_comp_b = dict(off_comp_a)
@@ -442,8 +417,7 @@ def test_iter501_new_coverage_axes_flow_to_kwargs():
     c_ear_b = _build_combo(models=("mlp",), axes=off_ear_b, seed=0)
     assert c_ear_a.canonical_key() == c_ear_b.canonical_key(), "extreme_ar_group_aware_skip_models_cfg must collapse when MLP-extreme-AR-skip is off"
 
-    # fs_pre_screen_null_fraction_threshold: gates on use_mrmr_fs OR
-    # rfecv_estimator_cfg OR use_boruta_shap_cfg (mirrors the existing
+    # fs_pre_screen_null_fraction_threshold: gates on use_mrmr_fs OR rfecv_estimator_cfg OR use_boruta_shap_cfg (mirrors the existing
     # fs_pre_screen_variance_threshold_cfg sibling gating exactly).
     on_fs = dict(base_axes)
     on_fs.update(use_mrmr_fs=True, fs_pre_screen_null_fraction_threshold_cfg=0.5)
@@ -501,8 +475,7 @@ def test_iter501_new_coverage_axes_flow_to_kwargs():
 
 
 # ---------------------------------------------------------------------------
-# 2026-05-28 audit-pass-2: 10 deeper axes (4 PART-A coverage gaps + 6 ShapProxiedFS
-# deep extension knobs). Mirrors test_iter501_new_coverage_axes_flow_to_kwargs.
+# 2026-05-28 audit-pass-2: 10 deeper axes (4 PART-A coverage gaps + 6 ShapProxiedFS deep extension knobs). Mirrors test_iter501_new_coverage_axes_flow_to_kwargs.
 # ---------------------------------------------------------------------------
 
 
@@ -511,8 +484,7 @@ def test_iter502_audit_pass_2_axes_flow_to_kwargs():
       (a) be present in AXES with >=2 candidate values,
       (b) be present in the FuzzCombo dataclass with the library default,
       (c) thread verbatim through their downstream consumer when ON,
-      (d) canonical_key-collapse to defaults when the gating axis is OFF
-          (no phantom variation in pairwise dedup).
+      (d) canonical_key-collapse to defaults when the gating axis is OFF (no phantom variation in pairwise dedup).
 
     Axes (all from D:/Temp/AUDIT_PASS_2_DONE.md):
       PART A (4 LOW-tier coverage-gap axes, deferred from W11C wave):
@@ -571,8 +543,7 @@ def test_iter502_audit_pass_2_axes_flow_to_kwargs():
     assert len(combos) == 150, f"enumerate_combos lost combos: {len(combos)}"
 
     # -----------------------------------------------------------------
-    # PART B: 6 ShapProxiedFS deep knobs thread into build_shap_proxied_fs_kwargs
-    # verbatim when use_shap_proxied_fs=True (param names match ShapProxiedFS.__init__).
+    # PART B: 6 ShapProxiedFS deep knobs thread into build_shap_proxied_fs_kwargs verbatim when use_shap_proxied_fs=True (param names match ShapProxiedFS.__init__).
     # -----------------------------------------------------------------
     on_axes_b = dict(base_axes)
     on_axes_b.update(
@@ -612,9 +583,8 @@ def test_iter502_audit_pass_2_axes_flow_to_kwargs():
     assert build_shap_proxied_fs_kwargs(combo_off_b_a) is None
     assert combo_off_b_a.canonical_key() == combo_off_b_b.canonical_key(), "ShapProxiedFS deep knobs must collapse when use_shap_proxied_fs is off"
 
-    # within_cluster_refine has a SECONDARY gate on cluster_features != False.
-    # When cluster_features is literally False the refine flag becomes a no-op
-    # and canonical_key must collapse it to the True default regardless.
+    # within_cluster_refine has a SECONDARY gate on cluster_features != False. When cluster_features is literally False the refine flag becomes a no-op and
+    # canonical_key must collapse it to the True default regardless.
     cluster_off_a = dict(base_axes)
     cluster_off_a.update(
         use_shap_proxied_fs=True,
@@ -631,8 +601,7 @@ def test_iter502_audit_pass_2_axes_flow_to_kwargs():
     # PART A: 4 coverage-gap axes canon-collapse when their gates are off.
     # -----------------------------------------------------------------
 
-    # A1. ensembling_degenerate_class_ratio_cfg: gate on use_ensembles AND
-    # target_type in (binary/multilabel)_classification.
+    # A1. ensembling_degenerate_class_ratio_cfg: gate on use_ensembles AND target_type in (binary/multilabel)_classification.
     on_a1 = dict(base_axes)
     on_a1.update(
         use_ensembles=True,
@@ -650,8 +619,7 @@ def test_iter502_audit_pass_2_axes_flow_to_kwargs():
     c_a1_off_b = _build_combo(models=("cb",), axes=off_a1_b, seed=0)
     assert c_a1_off_a.canonical_key() == c_a1_off_b.canonical_key(), "ensembling_degenerate_class_ratio_cfg must collapse for non-classification targets"
 
-    # A3. target_temporal_audit_granularity_cfg: gate on with_datetime_col=True
-    # AND target_temporal_audit_column_cfg='ts_col'.
+    # A3. target_temporal_audit_granularity_cfg: gate on with_datetime_col=True AND target_temporal_audit_column_cfg='ts_col'.
     on_a3 = dict(base_axes)
     on_a3.update(
         with_datetime_col=True,
@@ -687,16 +655,14 @@ def test_iter502_audit_pass_2_axes_flow_to_kwargs():
     assert c_a4_off_a.canonical_key() == c_a4_off_b.canonical_key(), "prep_ext_dim_n_components_cfg must collapse when no dim_reducer is picked"
 
     # (d) Each PART-A gate ALSO produces distinct canonical keys when the gate
-    # is on with a non-default value vs. the canonical default branch -- so the
-    # pairwise sampler reaches both branches.
+    # is on with a non-default value vs. the canonical default branch -- so the pairwise sampler reaches both branches.
     assert c_a1_on.canonical_key() != c_a1_off_a.canonical_key()
     assert c_a3_on.canonical_key() != c_a3_off_a.canonical_key()
     assert c_a4_on.canonical_key() != c_a4_off_a.canonical_key()
 
 
 # ---------------------------------------------------------------------------
-# 2026-05-28 audit-pass-3 W3: 4 ShapProxiedFS deep extension knobs.
-# Mirrors test_iter502_audit_pass_2_axes_flow_to_kwargs.
+# 2026-05-28 audit-pass-3 W3: 4 ShapProxiedFS deep extension knobs. Mirrors test_iter502_audit_pass_2_axes_flow_to_kwargs.
 # ---------------------------------------------------------------------------
 
 
@@ -707,20 +673,12 @@ def test_iter503_audit_pass_3_axes_flow_to_kwargs():
       (c) thread verbatim through build_shap_proxied_fs_kwargs when ON,
       (d) canonical_key-collapse to defaults when the gating axis is OFF.
 
-    Axes (all source-verified against
-    src/mlframe/feature_selection/shap_proxied_fs.py:69-79):
-      - shap_proxied_cluster_weighting_cfg (ShapProxiedFS.cluster_weighting,
-        default "pca_pc1"; secondary gate on cluster_features != False)
-      - shap_proxied_max_interaction_features_cfg
-        (ShapProxiedFS.max_interaction_features, default 16; secondary gate on
-        interaction_aware=True -- the 64 alternate exercises the
-        interaction-tensor wide-fan branch the default 16 cap would otherwise
-        starve)
-      - shap_proxied_prefilter_top_cfg (ShapProxiedFS.prefilter_top, default
-        2000; None lifts the cap)
-      - shap_proxied_prefilter_n_estimators_cfg
-        (ShapProxiedFS.prefilter_n_estimators, default 100; None disables the
-        booster tree cap)
+    Axes (all source-verified against src/mlframe/feature_selection/shap_proxied_fs.py:69-79):
+      - shap_proxied_cluster_weighting_cfg (ShapProxiedFS.cluster_weighting, default "pca_pc1"; secondary gate on cluster_features != False)
+      - shap_proxied_max_interaction_features_cfg (ShapProxiedFS.max_interaction_features, default 16; secondary gate on interaction_aware=True -- the 64 alternate
+        exercises the interaction-tensor wide-fan branch the default 16 cap would otherwise starve)
+      - shap_proxied_prefilter_top_cfg (ShapProxiedFS.prefilter_top, default 2000; None lifts the cap)
+      - shap_proxied_prefilter_n_estimators_cfg (ShapProxiedFS.prefilter_n_estimators, default 100; None disables the booster tree cap)
     """
     from tests.training._fuzz_combo import (
         AXES,
@@ -755,9 +713,8 @@ def test_iter503_audit_pass_3_axes_flow_to_kwargs():
 
     # -----------------------------------------------------------------
     # (c) Threading: 4 W3 axes flow into build_shap_proxied_fs_kwargs verbatim
-    # when use_shap_proxied_fs=True (param names match ShapProxiedFS.__init__).
-    # Keep cluster_features ON and interaction_aware=True so both
-    # secondary-gated axes survive into the kwargs dict.
+    # when use_shap_proxied_fs=True (param names match ShapProxiedFS.__init__). Keep cluster_features ON and interaction_aware=True so both secondary-gated axes
+    # survive into the kwargs dict.
     # -----------------------------------------------------------------
     on_axes = dict(base_axes)
     on_axes.update(
@@ -793,9 +750,8 @@ def test_iter503_audit_pass_3_axes_flow_to_kwargs():
     assert build_shap_proxied_fs_kwargs(c_off_a) is None
     assert c_off_a.canonical_key() == c_off_b.canonical_key(), "W3 ShapProxiedFS axes must collapse when use_shap_proxied_fs is off"
 
-    # cluster_weighting has a SECONDARY gate on cluster_features != False.
-    # When cluster_features is literal False the weighting head becomes a
-    # no-op and canonical_key must collapse it to "pca_pc1" regardless.
+    # cluster_weighting has a SECONDARY gate on cluster_features != False. When cluster_features is literal False the weighting head becomes a no-op and canonical_key
+    # must collapse it to "pca_pc1" regardless.
     cluster_off_a = dict(base_axes)
     cluster_off_a.update(
         use_shap_proxied_fs=True,
@@ -808,9 +764,8 @@ def test_iter503_audit_pass_3_axes_flow_to_kwargs():
     c_clu_b = _build_combo(models=("cb",), axes=cluster_off_b, seed=0)
     assert c_clu_a.canonical_key() == c_clu_b.canonical_key(), "shap_proxied_cluster_weighting_cfg must collapse when cluster_features is literal False"
 
-    # max_interaction_features has a SECONDARY gate on interaction_aware=True.
-    # When interactions are off the cap is consumed by no code path; canon
-    # must collapse it to 16 regardless of the stored value.
+    # max_interaction_features has a SECONDARY gate on interaction_aware=True. When interactions are off the cap is consumed by no code path; canon must collapse it
+    # to 16 regardless of the stored value.
     inter_off_a = dict(base_axes)
     inter_off_a.update(
         use_shap_proxied_fs=True,
@@ -823,9 +778,8 @@ def test_iter503_audit_pass_3_axes_flow_to_kwargs():
     c_int_b = _build_combo(models=("cb",), axes=inter_off_b, seed=0)
     assert c_int_a.canonical_key() == c_int_b.canonical_key(), "shap_proxied_max_interaction_features_cfg must collapse when interaction_aware=False"
 
-    # When interaction_aware=True the 64 alternate MUST reach kwargs (the
-    # audit's worry: default 16 cap was starving the interaction-aware
-    # combos so the interaction tensor never fired with the wider fan).
+    # When interaction_aware=True the 64 alternate MUST reach kwargs (the audit's worry: default 16 cap was starving the interaction-aware combos so the interaction
+    # tensor never fired with the wider fan).
     inter_on_axes = dict(base_axes)
     inter_on_axes.update(
         use_shap_proxied_fs=True,
@@ -838,9 +792,7 @@ def test_iter503_audit_pass_3_axes_flow_to_kwargs():
     assert kw_int_on["max_interaction_features"] == 64, "interaction_aware=True must let max_interaction_features=64 reach the kwargs"
     assert kw_int_on["interaction_aware"] is True
 
-    # The 64-with-interactions canonical key must differ from the 16-default
-    # canonical key (so the pairwise sampler actually reaches the wide-fan
-    # interaction branch).
+    # The 64-with-interactions canonical key must differ from the 16-default canonical key (so the pairwise sampler actually reaches the wide-fan interaction branch).
     inter_on_default = dict(inter_on_axes)
     inter_on_default["shap_proxied_max_interaction_features_cfg"] = 16
     c_int_def = _build_combo(models=("cb",), axes=inter_on_default, seed=0)
@@ -853,53 +805,35 @@ def test_iter503_audit_pass_3_axes_flow_to_kwargs():
 
 
 # ---------------------------------------------------------------------------
-# 2026-05-28 audit-pass-4 SAFE-subset (W4): 8 canon-only axes.
-# Mirrors test_iter503_audit_pass_3_axes_flow_to_kwargs but for canon-only
-# axes (no downstream consumer-builder helper) so the assertions cover
+# 2026-05-28 audit-pass-4 SAFE-subset (W4): 8 canon-only axes. Mirrors test_iter503_audit_pass_3_axes_flow_to_kwargs but for canon-only axes (no downstream
+# consumer-builder helper) so the assertions cover
 # (a) AXES presence, (b) FuzzCombo dataclass defaults source-verified,
 # (c) enumerate_combos still reaches 150 combos, (d) canon-collapse under
-# each gate. The slice_stable_es_* family is deferred to a separate batch
-# pending the parallel SliceStableESConfig refactor.
+# each gate. The slice_stable_es_* family is deferred to a separate batch pending the parallel SliceStableESConfig refactor.
 # ---------------------------------------------------------------------------
 
 
 def test_iter556_audit_pass_4_safe_axes_flow_to_kwargs():
     """8 audit-pass-4 SAFE-subset (W4) fuzz axes must:
       (a) be present in AXES with >=2 candidate values,
-      (b) be present in the FuzzCombo dataclass with the SOURCE-verified
-          library default (drift corrections from the audit are listed in
-          FUZZ_AXES_W4_IMPL_DONE.json's drift_corrections array),
+      (b) be present in the FuzzCombo dataclass with the SOURCE-verified library default (drift corrections from the audit are listed in FUZZ_AXES_W4_IMPL_DONE.json's
+          drift_corrections array),
       (c) leave enumerate_combos at exactly 150 combos with the new axes wired,
       (d) canonical_key-collapse under each documented gate.
 
     Axes (all source-verified pre-edit):
-      - calibration_policy_auto_pick_cfg
-        (CalibrationConfig.policy_auto_pick at calibration/policy.py:464;
-        default True -- audit said False, drift!)
-      - calibration_n_bootstrap_cfg
-        (CalibrationConfig.n_bootstrap at policy.py:467 via DEFAULT_N_BOOTSTRAP;
-        default 1000 -- audit said 200, drift!)
-      - calibration_candidates_cfg
-        (CalibrationConfig.candidates at policy.py:469;
-        default None -- audit said tuple, drift!)
-      - pipeline_cache_ram_budget_fraction_cfg
-        (TrainingBehaviorConfig.pipeline_cache_ram_budget_fraction at
-        _model_configs.py:641; default 0.4 -- matches audit)
-      - reporting_compute_trainset_metrics_cfg
-        (ReportingConfig.compute_trainset_metrics at _reporting_configs.py:96;
-        default False -- audit said True, drift!)
-      - reporting_mase_seasonality_cfg
-        (ReportingConfig.mase_seasonality at _reporting_configs.py:140;
-        default 1 -- audit said None/sequence, drift! it's an int)
-      - recurrent_use_stratified_sampler_cfg
-        (RecurrentConfig.use_stratified_sampler at neural/_recurrent_config.py:90;
-        default True -- audit said False/True, source pins True)
-      - behavior_model_file_hash_suffix_cfg
-        (TrainingBehaviorConfig.model_file_hash_suffix at _model_configs.py:547;
+      - calibration_policy_auto_pick_cfg (CalibrationConfig.policy_auto_pick at calibration/policy.py:464; default True -- audit said False, drift!)
+      - calibration_n_bootstrap_cfg (CalibrationConfig.n_bootstrap at policy.py:467 via DEFAULT_N_BOOTSTRAP; default 1000 -- audit said 200, drift!)
+      - calibration_candidates_cfg (CalibrationConfig.candidates at policy.py:469; default None -- audit said tuple, drift!)
+      - pipeline_cache_ram_budget_fraction_cfg (TrainingBehaviorConfig.pipeline_cache_ram_budget_fraction at _model_configs.py:641; default 0.4 -- matches audit)
+      - reporting_compute_trainset_metrics_cfg (ReportingConfig.compute_trainset_metrics at _reporting_configs.py:96; default False -- audit said True, drift!)
+      - reporting_mase_seasonality_cfg (ReportingConfig.mase_seasonality at _reporting_configs.py:140; default 1 -- audit said None/sequence, drift! it's an int)
+      - recurrent_use_stratified_sampler_cfg (RecurrentConfig.use_stratified_sampler at neural/_recurrent_config.py:90; default True -- audit said False/True, source
+        pins True)
+      - behavior_model_file_hash_suffix_cfg (TrainingBehaviorConfig.model_file_hash_suffix at _model_configs.py:547;
         default True -- audit said str|None default None, MAJOR drift! it's a bool)
 
-    All 8 axes are canon-only (no downstream consumer-builder helper) --
-    matches the ensembling_degenerate_class_ratio_cfg pattern from W2.
+    All 8 axes are canon-only (no downstream consumer-builder helper) -- matches the ensembling_degenerate_class_ratio_cfg pattern from W2.
     """
     from tests.training._fuzz_combo import (
         AXES,
@@ -941,14 +875,11 @@ def test_iter556_audit_pass_4_safe_axes_flow_to_kwargs():
 
     # -----------------------------------------------------------------
     # (d) Canon collapse: gating axes drive the per-axis collapse to
-    # source defaults so non-applicable combos don't gain phantom canonical
-    # keys.
+    # source defaults so non-applicable combos don't gain phantom canonical keys.
     # -----------------------------------------------------------------
 
-    # Calibration trio: only meaningful on classification targets AND
-    # policy_auto_pick=True (n_bootstrap / candidates collapse on EITHER
-    # condition off). Use regression target_type to confirm the calibration
-    # trio collapses regardless of stored values.
+    # Calibration trio: only meaningful on classification targets AND policy_auto_pick=True (n_bootstrap / candidates collapse on EITHER condition off). Use
+    # regression target_type to confirm the calibration trio collapses regardless of stored values.
     reg_axes_a = dict(base_axes)
     reg_axes_a.update(
         target_type="regression",
@@ -967,8 +898,7 @@ def test_iter556_audit_pass_4_safe_axes_flow_to_kwargs():
     c_reg_b = _build_combo(models=("cb",), axes=reg_axes_b, seed=0)
     assert c_reg_a.canonical_key() == c_reg_b.canonical_key(), "calibration trio must collapse to defaults when target_type=regression"
 
-    # Classification + policy_auto_pick=False: n_bootstrap + candidates must
-    # collapse to defaults (1000, None) regardless of stored values.
+    # Classification + policy_auto_pick=False: n_bootstrap + candidates must collapse to defaults (1000, None) regardless of stored values.
     cls_off_a = dict(base_axes)
     cls_off_a.update(
         target_type="binary_classification",
@@ -985,8 +915,7 @@ def test_iter556_audit_pass_4_safe_axes_flow_to_kwargs():
     c_cls_off_b = _build_combo(models=("cb",), axes=cls_off_b, seed=0)
     assert c_cls_off_a.canonical_key() == c_cls_off_b.canonical_key(), "n_bootstrap+candidates must collapse when policy_auto_pick=False"
 
-    # Classification + policy_auto_pick=True: the n_bootstrap + candidates
-    # values now WIDEN the canonical key (the gate is open).
+    # Classification + policy_auto_pick=True: the n_bootstrap + candidates values now WIDEN the canonical key (the gate is open).
     cls_on_a = dict(cls_off_a)
     cls_on_a["calibration_policy_auto_pick_cfg"] = True
     cls_on_b = dict(cls_on_a)
@@ -1070,32 +999,22 @@ def test_iter556_audit_pass_4_safe_axes_flow_to_kwargs():
 def test_iter558_audit_pass_5_axes_flow_to_kwargs():
     """8 audit-pass-5 SAFE-subset (W5) ShapProxiedFS fuzz axes must:
       (a) be present in AXES with >=2 candidate values,
-      (b) be present in the FuzzCombo dataclass with the SOURCE-verified
-          ShapProxiedFS.__init__ defaults (verified pre-edit against
+      (b) be present in the FuzzCombo dataclass with the SOURCE-verified ShapProxiedFS.__init__ defaults (verified pre-edit against
           feature_selection/shap_proxied_fs.py:62, 78, 89-94),
-      (c) flow through build_shap_proxied_fs_kwargs into the kwargs dict
-          when use_shap_proxied_fs=True (with the right secondary gate on),
+      (c) flow through build_shap_proxied_fs_kwargs into the kwargs dict when use_shap_proxied_fs=True (with the right secondary gate on),
       (d) canon-collapse correctly under the documented secondary gates:
             - uniform_tail_frac collapses to 0.2 when stratified_anchors=False
             - zipf_alpha collapses to 0.25 when cardinality_dist != "zipf"
 
     Axes (all source-verified pre-edit):
-      - shap_proxied_trust_guard_stratified_anchors_cfg
-        (ShapProxiedFS.trust_guard_stratified_anchors, default False at :89)
-      - shap_proxied_trust_guard_uniform_tail_frac_cfg
-        (ShapProxiedFS.trust_guard_uniform_tail_frac, default 0.2 at :90)
-      - shap_proxied_trust_guard_cardinality_dist_cfg
-        (ShapProxiedFS.trust_guard_cardinality_dist, default "zipf" at :91)
-      - shap_proxied_trust_guard_zipf_alpha_cfg
-        (ShapProxiedFS.trust_guard_zipf_alpha, default 0.25 at :92)
-      - shap_proxied_trust_guard_fidelity_weights_cfg
-        (ShapProxiedFS.trust_guard_fidelity_weights, default (0.6, 0.4) at :93)
-      - shap_proxied_trust_guard_metric_cfg
-        (ShapProxiedFS.trust_guard_metric, default "proxy_fidelity_score" at :94)
-      - shap_proxied_fidelity_floor_cfg
-        (ShapProxiedFS.fidelity_floor, default 0.5 at :62)
-      - shap_proxied_oof_shap_n_estimators_cfg
-        (ShapProxiedFS.oof_shap_n_estimators, default 100 at :78)
+      - shap_proxied_trust_guard_stratified_anchors_cfg (ShapProxiedFS.trust_guard_stratified_anchors, default False at :89)
+      - shap_proxied_trust_guard_uniform_tail_frac_cfg (ShapProxiedFS.trust_guard_uniform_tail_frac, default 0.2 at :90)
+      - shap_proxied_trust_guard_cardinality_dist_cfg (ShapProxiedFS.trust_guard_cardinality_dist, default "zipf" at :91)
+      - shap_proxied_trust_guard_zipf_alpha_cfg (ShapProxiedFS.trust_guard_zipf_alpha, default 0.25 at :92)
+      - shap_proxied_trust_guard_fidelity_weights_cfg (ShapProxiedFS.trust_guard_fidelity_weights, default (0.6, 0.4) at :93)
+      - shap_proxied_trust_guard_metric_cfg (ShapProxiedFS.trust_guard_metric, default "proxy_fidelity_score" at :94)
+      - shap_proxied_fidelity_floor_cfg (ShapProxiedFS.fidelity_floor, default 0.5 at :62)
+      - shap_proxied_oof_shap_n_estimators_cfg (ShapProxiedFS.oof_shap_n_estimators, default 100 at :78)
     """
     from tests.training._fuzz_combo import (
         AXES,
@@ -1133,8 +1052,7 @@ def test_iter558_audit_pass_5_axes_flow_to_kwargs():
     assert c_default.shap_proxied_oof_shap_n_estimators_cfg == 100
 
     # (c) build_shap_proxied_fs_kwargs returns the new kwargs with non-default
-    # values when use_shap_proxied_fs=True (the gates inside the kwargs
-    # builder do not filter; canon-gates only live in canonical_key).
+    # values when use_shap_proxied_fs=True (the gates inside the kwargs builder do not filter; canon-gates only live in canonical_key).
     on_axes = dict(base_axes)
     on_axes.update(
         use_shap_proxied_fs=True,
@@ -1177,8 +1095,7 @@ def test_iter558_audit_pass_5_axes_flow_to_kwargs():
     c_utf_b = _build_combo(models=("cb",), axes=utf_b, seed=0)
     assert c_utf_a.canonical_key() == c_utf_b.canonical_key(), "uniform_tail_frac must collapse to 0.2 when stratified_anchors=False"
 
-    # zipf_alpha collapses to 0.25 when cardinality_dist != "zipf"
-    # (alpha is unused on the uniform branch).
+    # zipf_alpha collapses to 0.25 when cardinality_dist != "zipf" (alpha is unused on the uniform branch).
     za_a = dict(base_axes)
     za_a.update(
         use_shap_proxied_fs=True,
@@ -1195,35 +1112,21 @@ def test_iter558_audit_pass_5_axes_flow_to_kwargs():
 def test_iter569_audit_pass_6_axes_flow_to_kwargs():
     """14 audit-pass-6 (W6) fuzz axes must:
       (a) be present in AXES with >=2 candidate values,
-      (b) carry the SOURCE-verified library defaults in the FuzzCombo
-          dataclass (verified pre-edit against
-          src/mlframe/training/_training_runtime_configs.py:42-95 for
-          SliceStableESConfig, filters/mrmr.py:224-302,589 for
-          Wave 7/8/9, and _composite_target_discovery_config.py:117
-          for cv_selector_mode),
+      (b) carry the SOURCE-verified library defaults in the FuzzCombo dataclass (verified pre-edit against src/mlframe/training/_training_runtime_configs.py:42-95 for
+          SliceStableESConfig, filters/mrmr.py:224-302,589 for Wave 7/8/9, and _composite_target_discovery_config.py:117 for cv_selector_mode),
       (c) collapse correctly under the documented secondary gates:
             - mrmr_* axes (8) collapse to defaults when use_mrmr_fs=False,
-            - cv_selector_mode_cfg collapses to "mean" when
-              composite_discovery_enabled_cfg=False OR target != regression,
-            - slice_stable_es sub-knobs (4) collapse to SliceStableESConfig
-              defaults when slice_stable_es_enabled_cfg=False,
+            - cv_selector_mode_cfg collapses to "mean" when composite_discovery_enabled_cfg=False OR target != regression,
+            - slice_stable_es sub-knobs (4) collapse to SliceStableESConfig defaults when slice_stable_es_enabled_cfg=False,
       (d) thread through the relevant config builder where applicable:
-            - MRMR axes flow into ``build_mrmr_kwargs`` dict
-              (consumed by FeatureSelectionConfig.mrmr_kwargs),
-            - cv_selector_mode flows through
-              ``build_composite_discovery_config_from_flat`` kwargs
-              (consumed by CompositeTargetDiscoveryConfig.cv_selector_mode),
-            - slice_stable_es is CANON-ONLY: the fuzz suite does not
-              currently propagate ``SliceStableESConfig`` into
-              ``train_mlframe_models_suite`` (the suite-level kwarg is
-              not exposed); only the canon dedup is exercised by fuzz.
-              Pinned by canonical_key collapse assertions below.
+            - MRMR axes flow into ``build_mrmr_kwargs`` dict (consumed by FeatureSelectionConfig.mrmr_kwargs),
+            - cv_selector_mode flows through ``build_composite_discovery_config_from_flat`` kwargs (consumed by CompositeTargetDiscoveryConfig.cv_selector_mode),
+            - slice_stable_es is CANON-ONLY: the fuzz suite does not currently propagate ``SliceStableESConfig`` into ``train_mlframe_models_suite`` (the suite-level kwarg
+              is not exposed); only the canon dedup is exercised by fuzz. Pinned by canonical_key collapse assertions below.
 
     Drift corrections caught pre-edit (audit-pass-6 vs source-of-truth):
-      - audit said ``slice_stable_es_source_cfg`` default "random" -->
-        SOURCE _training_runtime_configs.py:78 says "temporal". Using source.
-      - audit said ``slice_stable_es_aggregate_cfg`` default "t_lcb" -->
-        SOURCE _training_runtime_configs.py:89 says "mean". Using source.
+      - audit said ``slice_stable_es_source_cfg`` default "random" --> SOURCE _training_runtime_configs.py:78 says "temporal". Using source.
+      - audit said ``slice_stable_es_aggregate_cfg`` default "t_lcb" --> SOURCE _training_runtime_configs.py:89 says "mean". Using source.
     """
     from tests.training._fuzz_combo import (
         AXES,
@@ -1274,8 +1177,7 @@ def test_iter569_audit_pass_6_axes_flow_to_kwargs():
     assert c_default.cv_selector_mode_cfg == "mean"
 
     # (c) Canon-collapse sanity. Build two combos that differ ONLY on
-    # the gated-off knob and verify canonical_key() is identical.
-    # (c.1) MRMR axes collapse when use_mrmr_fs=False.
+    # the gated-off knob and verify canonical_key() is identical. (c.1) MRMR axes collapse when use_mrmr_fs=False.
     mrmr_a = dict(base_axes)
     mrmr_a.update(use_mrmr_fs=False)
     mrmr_b = dict(mrmr_a)
@@ -1307,8 +1209,7 @@ def test_iter569_audit_pass_6_axes_flow_to_kwargs():
     c_cv_b = _build_combo(models=("cb",), axes=cv_b, seed=0)
     assert c_cv_a.canonical_key() == c_cv_b.canonical_key(), "cv_selector_mode_cfg must collapse to 'mean' when composite_discovery_enabled_cfg=False"
 
-    # (c.3) slice_stable_es sub-knobs collapse to SliceStableESConfig
-    # defaults when slice_stable_es_enabled_cfg=False.
+    # (c.3) slice_stable_es sub-knobs collapse to SliceStableESConfig defaults when slice_stable_es_enabled_cfg=False.
     sse_a = dict(base_axes)
     sse_a.update(slice_stable_es_enabled_cfg=False)
     sse_b = dict(sse_a)
@@ -1324,9 +1225,8 @@ def test_iter569_audit_pass_6_axes_flow_to_kwargs():
         c_sse_a.canonical_key() == c_sse_b.canonical_key()
     ), "slice_stable_es sub-knobs must collapse to source defaults when slice_stable_es_enabled_cfg=False"
 
-    # (d.1) MRMR axes flow through build_mrmr_kwargs into the dict that
-    # FeatureSelectionConfig.mrmr_kwargs consumes. Names match MRMR.__init__
-    # exactly (filters/mrmr.py:224-302, 589).
+    # (d.1) MRMR axes flow through build_mrmr_kwargs into the dict that FeatureSelectionConfig.mrmr_kwargs consumes. Names match MRMR.__init__ exactly
+    # (filters/mrmr.py:224-302, 589).
     on_axes = dict(base_axes)
     on_axes.update(
         use_mrmr_fs=True,
@@ -1351,9 +1251,7 @@ def test_iter569_audit_pass_6_axes_flow_to_kwargs():
     assert kw["mi_normalization"] == "su"
     assert kw["dcd_enable"] is True
 
-    # (d.2) cv_selector_mode flows through
-    # build_composite_discovery_config_from_flat into the
-    # CompositeTargetDiscoveryConfig kwargs.
+    # (d.2) cv_selector_mode flows through build_composite_discovery_config_from_flat into the CompositeTargetDiscoveryConfig kwargs.
     cfg = build_composite_discovery_config_from_flat(
         enabled=True,
         cv_selector_mode="t_lcb",
@@ -1362,10 +1260,8 @@ def test_iter569_audit_pass_6_axes_flow_to_kwargs():
     # Source field name verified at _composite_target_discovery_config.py:117.
     assert getattr(cfg, "cv_selector_mode", None) == "t_lcb"
 
-    # (d.3) slice_stable_es is CANON-ONLY: the suite does not currently
-    # expose SliceStableESConfig as a top-level kwarg to
-    # train_mlframe_models_suite; the master enable/disable axis is still
-    # meaningful and must not canon-collapse.
+    # (d.3) slice_stable_es is CANON-ONLY: the suite does not currently expose SliceStableESConfig as a top-level kwarg to train_mlframe_models_suite; the master
+    # enable/disable axis is still meaningful and must not canon-collapse.
     e_a = dict(base_axes)
     e_a.update(slice_stable_es_enabled_cfg=True)
     e_b = dict(base_axes)
@@ -1380,30 +1276,20 @@ def test_iter569_audit_pass_6_axes_flow_to_kwargs():
 def test_iter576_audit_pass_6_low_tier_axes_flow_to_kwargs():
     """26 audit-pass-6 LOW-tier (W6 LOW) deferred fuzz axes must:
       (a) be present in AXES with >=2 candidate values,
-      (b) carry the SOURCE-verified library defaults in the FuzzCombo
-          dataclass (verified pre-edit against
-          src/mlframe/feature_selection/shap_proxied_fs.py:79-113 for
-          ShapProxiedFS S1-S18,
-          filters/mrmr.py:241,249,252,265 for Wave 8 S32/S34/S35/S37,
-          _composite_target_discovery_config.py:127-130 for S41-S44),
+      (b) carry the SOURCE-verified library defaults in the FuzzCombo dataclass (verified pre-edit against src/mlframe/feature_selection/shap_proxied_fs.py:79-113 for
+          ShapProxiedFS S1-S18, filters/mrmr.py:241,249,252,265 for Wave 8 S32/S34/S35/S37, _composite_target_discovery_config.py:127-130 for S41-S44),
       (c) collapse correctly under the documented secondary gates:
-            - 18 shap_proxied_* axes collapse to source defaults when
-              use_shap_proxied_fs=False (with refine_ucb sub-knobs also
-              gated by within_cluster_refine; revalidation_ucb sub-knobs
-              also gated by revalidate_cfg),
+            - 18 shap_proxied_* axes collapse to source defaults when use_shap_proxied_fs=False (with refine_ucb sub-knobs also gated by within_cluster_refine;
+              revalidation_ucb sub-knobs also gated by revalidate_cfg),
             - 4 mrmr_* LOW scalars collapse when use_mrmr_fs=False,
-            - 4 cv_selector_* LOW scalars collapse when
-              composite_discovery_enabled_cfg=False OR target != regression.
+            - 4 cv_selector_* LOW scalars collapse when composite_discovery_enabled_cfg=False OR target != regression.
 
-    S27 dropped: audit said `auto_wrap_partial_fit_es_force_off_cfg` is
-    "Not a knob today"; grep confirmed no source ctor param exists, so
-    the axis was not wired (29 -> 28 axes).
+    S27 dropped: audit said `auto_wrap_partial_fit_es_force_off_cfg` is "Not a knob today"; grep confirmed no source ctor param exists, so the axis was not wired
+    (29 -> 28 axes).
 
     Drift corrections caught pre-edit (audit-vs-source):
-      - audit S15/S16/S17 (revalidation_ucb): defaults all None per
-        source shap_proxied_fs.py:102-104 -- confirmed.
-      - audit S13 (revalidation_n_estimators): default 100 per
-        shap_proxied_fs.py:100 -- confirmed.
+      - audit S15/S16/S17 (revalidation_ucb): defaults all None per source shap_proxied_fs.py:102-104 -- confirmed.
+      - audit S13 (revalidation_n_estimators): default 100 per shap_proxied_fs.py:100 -- confirmed.
     """
     from tests.training._fuzz_combo import (
         AXES,
@@ -1550,9 +1436,7 @@ def test_iter576_audit_pass_6_low_tier_axes_flow_to_kwargs():
         c_cv_a.canonical_key() == c_cv_b.canonical_key()
     ), "4 CV-selector LOW scalars must collapse to discovery defaults when composite_discovery_enabled_cfg=False"
 
-    # (d.1) ShapProxiedFS LOW knobs flow through
-    # build_shap_proxied_fs_kwargs into the dict consumed by
-    # ShapProxiedFS.__init__. Names match the ctor verbatim
+    # (d.1) ShapProxiedFS LOW knobs flow through build_shap_proxied_fs_kwargs into the dict consumed by ShapProxiedFS.__init__. Names match the ctor verbatim
     # (feature_selection/shap_proxied_fs.py:79-113).
     on_axes = dict(base_axes)
     on_axes.update(
@@ -1615,9 +1499,7 @@ def test_iter576_audit_pass_6_low_tier_axes_flow_to_kwargs():
     assert kw_mr["cpt_test"] is True
     assert kw_mr["pid_synergy_bonus"] == 0.1
 
-    # (d.3) CV-selector LOW knobs flow through
-    # build_composite_discovery_config_from_flat into the
-    # CompositeTargetDiscoveryConfig.
+    # (d.3) CV-selector LOW knobs flow through build_composite_discovery_config_from_flat into the CompositeTargetDiscoveryConfig.
     cfg = build_composite_discovery_config_from_flat(
         enabled=True,
         cv_selector_alpha=1.5,
@@ -1634,19 +1516,16 @@ def test_iter576_audit_pass_6_low_tier_axes_flow_to_kwargs():
 
 
 def test_iter582_close_remaining_axes_flow_to_kwargs():
-    """Pin S27 ``auto_wrap_partial_fit_es_force_off_cfg`` + 5 ``slice_stable_es_*``
-    axes flowing into their target config fields.
+    """Pin S27 ``auto_wrap_partial_fit_es_force_off_cfg`` + 5 ``slice_stable_es_*`` axes flowing into their target config fields.
 
     Closes the two remaining items from the session summary:
 
       S27: ``TrainingBehaviorConfig.auto_wrap_partial_fit_es`` was added as a
-        real ctor param (default True preserves prior behaviour) and the gate
-        landed at ``_trainer_train_and_evaluate.py:551``. Fuzz axis is inverted
+        real ctor param (default True preserves prior behaviour) and the gate landed at ``_trainer_train_and_evaluate.py:551``. Fuzz axis is inverted
         (``auto_wrap_partial_fit_es_force_off_cfg=True`` -> ctor field False).
 
       slice_stable_es_*: 5 axes wired canon-only in commit 8d38bf20 are now
-        threaded through ``build_slice_stable_es_config(combo)`` into a real
-        ``SliceStableESConfig`` -- field-name mapping verified against
+        threaded through ``build_slice_stable_es_config(combo)`` into a real ``SliceStableESConfig`` -- field-name mapping verified against
         ``_training_runtime_configs.py:42-95`` (no audit-vs-source drift).
     """
     from tests.training._fuzz_combo import (
@@ -1663,9 +1542,8 @@ def test_iter582_close_remaining_axes_flow_to_kwargs():
     c_default = _build_combo(models=("linear",), axes=base_axes, seed=0)
     assert c_default.auto_wrap_partial_fit_es_force_off_cfg is False
 
-    # S27 inversion: force_off=True -> auto_wrap_partial_fit_es=False
-    # (mirrors the inline TrainingBehaviorConfig kwarg wiring at
-    # test_fuzz_suite.py inside the behavior_kwargs dict).
+    # S27 inversion: force_off=True -> auto_wrap_partial_fit_es=False (mirrors the inline TrainingBehaviorConfig kwarg wiring at test_fuzz_suite.py inside the
+    # behavior_kwargs dict).
     s27_axes = dict(base_axes)
     s27_axes.update(auto_wrap_partial_fit_es_force_off_cfg=True)
     c_force_off = _build_combo(models=("linear",), axes=s27_axes, seed=0)
@@ -1698,9 +1576,8 @@ def test_iter582_close_remaining_axes_flow_to_kwargs():
     c_on = _build_combo(models=("cb",), axes=sl_on, seed=0)
     cfg = build_slice_stable_es_config(c_on)
     assert cfg is not None
-    # Field-name mapping (verified against SliceStableESConfig at
-    # _training_runtime_configs.py:42-95 -- no audit drift; all 5 SOURCE
-    # field names match the audit's audit-vs-source mapping).
+    # Field-name mapping (verified against SliceStableESConfig at _training_runtime_configs.py:42-95 -- no audit drift; all 5 SOURCE field names match the audit's
+    # audit-vs-source mapping).
     assert cfg.enabled is True
     assert cfg.aggregate == "t_lcb"
     assert cfg.source == "random"
@@ -1723,21 +1600,14 @@ def test_iter582_close_remaining_axes_flow_to_kwargs():
 
 def test_iter594_audit_pass_7_axes_flow_to_kwargs():
     """4 audit-pass-7 axes must:
-      (a) FuzzCombo dataclass default for mrmr_dcd_enable_cfg mirrors the
-          flipped source default (True; mrmr.py:596). Pre-flip the dataclass
-          and the source disagreed -- bare ``MRMR()`` callers were taking the
-          DCD branch the fuzz default never exercised.
-      (b) Three NEW axes (baseline_npermutations / low_card_cap /
-          collapsed_fallback_nbins) are present with >=2 values + their
-          dataclass defaults match the source defaults verbatim.
-      (c) When use_mrmr_fs=False every axis canon-collapses to the source
-          default so the dedup pass cannot keep phantom MRMR-knob variation
-          alive on non-MRMR combos.
+      (a) FuzzCombo dataclass default for mrmr_dcd_enable_cfg mirrors the flipped source default (True; mrmr.py:596). Pre-flip the dataclass and the source disagreed
+          -- bare ``MRMR()`` callers were taking the DCD branch the fuzz default never exercised.
+      (b) Three NEW axes (baseline_npermutations / low_card_cap / collapsed_fallback_nbins) are present with >=2 values + their dataclass defaults match the source
+          defaults verbatim.
+      (c) When use_mrmr_fs=False every axis canon-collapses to the source default so the dedup pass cannot keep phantom MRMR-knob variation alive on non-MRMR combos.
       (d) When use_mrmr_fs=True the axes flow into build_mrmr_kwargs verbatim:
-          baseline_npermutations as a top-level kwarg, low_card_cap +
-          collapsed_fallback_nbins via the binning_kwargs subdict
-          (the kwargs path the MRMR ctor forwards into _mrmr_fit_impl ->
-          categorize_dataset -> per_feature_edges).
+          baseline_npermutations as a top-level kwarg, low_card_cap + collapsed_fallback_nbins via the binning_kwargs subdict (the kwargs path the MRMR ctor forwards into
+          _mrmr_fit_impl -> categorize_dataset -> per_feature_edges).
 
     Axes (all source-verified pre-edit):
       #1 mrmr_dcd_enable_cfg (mrmr.py:596 default True; was False)
@@ -1754,10 +1624,8 @@ def test_iter594_audit_pass_7_axes_flow_to_kwargs():
     )
 
     # (a) #1: dataclass FIELD default mirrors the flipped source default.
-    # We check the dataclass default directly (NOT via _build_combo + base_axes,
-    # because base_axes selects AXES[ax][0] which is False for the dcd axis --
-    # the dataclass default is what bare ``FuzzCombo()`` callers get when no
-    # axis dict is supplied).
+    # We check the dataclass default directly (NOT via _build_combo + base_axes, because base_axes selects AXES[ax][0] which is False for the dcd axis -- the
+    # dataclass default is what bare ``FuzzCombo()`` callers get when no axis dict is supplied).
     assert FuzzCombo.__dataclass_fields__["mrmr_dcd_enable_cfg"].default is True, "audit-pass-7 #1: dataclass default must mirror mrmr.py:596 (True)"
     base_axes = {name: values[0] for name, values in AXES.items()}
 
@@ -1769,15 +1637,11 @@ def test_iter594_audit_pass_7_axes_flow_to_kwargs():
     ):
         assert ax in AXES, f"missing fuzz axis {ax}"
         assert len(AXES[ax]) >= 2, f"axis {ax} must offer at least 2 values"
-        # Sanity: the AXES pair's first element matches the value the base
-        # canonical-axes dict produces (base_axes[ax] is AXES[ax][0]).
+        # Sanity: the AXES pair's first element matches the value the base canonical-axes dict produces (base_axes[ax] is AXES[ax][0]).
         assert base_axes[ax] == expected_first, f"base_axes[{ax}] = {base_axes[ax]!r}, expected {expected_first!r}"
 
-    # Dataclass defaults match SOURCE defaults, not the first AXES element.
-    # AXES first element happens to differ from source default for #3 and #4
-    # (the audit's "stress" value); the dataclass default mirrors mrmr.py /
-    # _adaptive_nbins.py so a default-fuzz combo runs the source-default
-    # algorithm path.
+    # Dataclass defaults match SOURCE defaults, not the first AXES element. AXES first element happens to differ from source default for #3 and #4 (the audit's
+    # "stress" value); the dataclass default mirrors mrmr.py / _adaptive_nbins.py so a default-fuzz combo runs the source-default algorithm path.
     assert FuzzCombo.__dataclass_fields__["mrmr_baseline_npermutations_cfg"].default == 2
     assert FuzzCombo.__dataclass_fields__["mrmr_low_card_cap_cfg"].default == 32
     assert FuzzCombo.__dataclass_fields__["mrmr_collapsed_fallback_nbins_cfg"].default == 5
@@ -1787,9 +1651,8 @@ def test_iter594_audit_pass_7_axes_flow_to_kwargs():
     assert len(combos) == 150, f"enumerate_combos lost combos: {len(combos)}"
 
     # (c-bis) #1 canon-collapse: when use_mrmr_fs=False, dcd_enable axis
-    # collapses to the (now True) default regardless of the stored value.
-    # The audit-pass-7 #1 fallback flip ensures legacy/no-MRMR combos share a
-    # canonical key with the post-flip baseline.
+    # collapses to the (now True) default regardless of the stored value. The audit-pass-7 #1 fallback flip ensures legacy/no-MRMR combos share a canonical key with
+    # the post-flip baseline.
     off_dcd_a = dict(base_axes)
     off_dcd_a.update(use_mrmr_fs=False, mrmr_dcd_enable_cfg=False)
     off_dcd_b = dict(off_dcd_a)
@@ -1818,10 +1681,8 @@ def test_iter594_audit_pass_7_axes_flow_to_kwargs():
     assert c_off_a.canonical_key() == c_off_b.canonical_key(), "audit-pass-7 #2/#3/#4: MRMR knob axes must canon-collapse when use_mrmr_fs=False"
 
     # (c-quad) #4 has a COMPOUND gate: collapsed_fallback_nbins only fires
-    # when the binning scheme is one of the supervised methods that can actually
-    # collapse a column. With the unsupervised rice_capped rule the
-    # fallback is never reached even with use_mrmr_fs=True, so the axis must
-    # canon-collapse there too.
+    # when the binning scheme is one of the supervised methods that can actually collapse a column. With the unsupervised rice_capped rule the fallback is never
+    # reached even with use_mrmr_fs=True, so the axis must canon-collapse there too.
     quantile_a = dict(base_axes)
     quantile_a.update(
         use_mrmr_fs=True,
@@ -1857,10 +1718,8 @@ def test_iter594_audit_pass_7_axes_flow_to_kwargs():
     assert sub.get("low_card_cap") == 2, f"#3 low_card_cap did not thread into binning_kwargs: {sub!r}"
     assert sub.get("collapsed_fallback_nbins") == 10, f"#4 collapsed_fallback_nbins did not thread into binning_kwargs: {sub!r}"
 
-    # When axes #3 + #4 are at source defaults, the binning_kwargs
-    # subdict should NOT be injected (so existing caller-supplied dicts are
-    # not silently shadowed with empty overrides). Reset #2 to the source
-    # default too so we can also pin its threading at the default value.
+    # When axes #3 + #4 are at source defaults, the binning_kwargs subdict should NOT be injected (so existing caller-supplied dicts are not silently shadowed with
+    # empty overrides). Reset #2 to the source default too so we can also pin its threading at the default value.
     on_defaults = dict(on_axes)
     on_defaults.update(
         mrmr_baseline_npermutations_cfg=2,
@@ -1874,8 +1733,7 @@ def test_iter594_audit_pass_7_axes_flow_to_kwargs():
     # #2 still threads even at the source default (always a real kwarg).
     assert kw_def["baseline_npermutations"] == 2
 
-    # (d-bis) Distinct canonical_keys when the non-default values are set
-    # under use_mrmr_fs=True (so the pairwise sampler reaches both branches).
+    # (d-bis) Distinct canonical_keys when the non-default values are set under use_mrmr_fs=True (so the pairwise sampler reaches both branches).
     assert (
         c_on.canonical_key() != c_on_def.canonical_key()
     ), "audit-pass-7 #2/#3/#4: non-default values must produce distinct canonical keys under use_mrmr_fs=True so the dedup keeps both branches reachable"
@@ -2054,8 +1912,7 @@ def test_iter606_audit_pass_8_axes_flow_to_kwargs():
     c_no_neural = _build_combo(models=("cb",), axes=no_neural, seed=0)
     assert build_mlp_kwargs(c_no_neural) is None, "build_mlp_kwargs must return None when neither MLP nor recurrent fire"
 
-    # MLP but regression -> class_weight is dropped (#4 gate fails), but
-    # random_state still threads (#3 gate only requires MLP-or-recurrent).
+    # MLP but regression -> class_weight is dropped (#4 gate fails), but random_state still threads (#3 gate only requires MLP-or-recurrent).
     mlp_reg = dict(base_axes)
     mlp_reg.update(
         target_type="regression",
@@ -2108,8 +1965,7 @@ def test_iter613_audit_pass_8_med_axes_flow_to_kwargs():
           #10 inject_xor_synergy_pair_cfg = False
               (fleuret-mode conditional-MI gate at
                feature_selection/filters/evaluation.py:596)
-    (b) Each axis pair is present in AXES with the values listed in the
-        audit.
+    (b) Each axis pair is present in AXES with the values listed in the audit.
     (c) Canon-collapse rules hold:
           #5 collapses to False under use_shap_proxied_fs=False.
           #7 collapses to False outside ('mlp' AND regression).
@@ -2289,8 +2145,7 @@ def test_iter613_audit_pass_8_med_axes_flow_to_kwargs():
     assert kw_mlp.get("use_layernorm") is True, f"#7 did not thread into mlp_kwargs: {kw_mlp.get('use_layernorm')!r}"
     assert kw_mlp.get("l1_alpha") == 0.001, f"#8 did not thread into mlp_kwargs: {kw_mlp.get('l1_alpha')!r}"
 
-    # MLP + classification -> use_layernorm dropped (#7 gate fails),
-    # l1_alpha still threads (#8 gate only needs MLP in models).
+    # MLP + classification -> use_layernorm dropped (#7 gate fails), l1_alpha still threads (#8 gate only needs MLP in models).
     on78_cls = dict(base_axes)
     on78_cls.update(
         target_type="binary_classification",
@@ -2305,8 +2160,7 @@ def test_iter613_audit_pass_8_med_axes_flow_to_kwargs():
     assert "use_layernorm" not in kw_mlp_cls, "audit-pass-8 #7: use_layernorm must NOT thread on classification target"
     assert kw_mlp_cls.get("l1_alpha") == 0.001, f"#8 must still thread under classification: {kw_mlp_cls.get('l1_alpha')!r}"
 
-    # No MLP + no recurrent -> builder returns None entirely (neither
-    # threads).
+    # No MLP + no recurrent -> builder returns None entirely (neither threads).
     no_neural = dict(base_axes)
     no_neural.update(
         recurrent_model_cfg=None,
@@ -2441,8 +2295,7 @@ def test_iter613_audit_pass_8_med_axes_flow_to_kwargs():
 
 
 # ---------------------------------------------------------------------------
-# 2026-05-31 audit-pass-9 (W9): 5 HIGH + 3 MED MLP / MRMR / target-type axes.
-# Mirrors test_iter613_audit_pass_8_med_axes_flow_to_kwargs.
+# 2026-05-31 audit-pass-9 (W9): 5 HIGH + 3 MED MLP / MRMR / target-type axes. Mirrors test_iter613_audit_pass_8_med_axes_flow_to_kwargs.
 # ---------------------------------------------------------------------------
 
 
@@ -2467,8 +2320,7 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
              (feature_selection/filters/mrmr.py:656, :664)
           #8 target_type axis contains "multi_target_regression"
              (configs/_configs_base.py:126; TargetTypes.MULTI_TARGET_REGRESSION)
-    (b) Each axis pair is present in AXES with the values listed in the
-        audit.
+    (b) Each axis pair is present in AXES with the values listed in the audit.
     (c) Canon-collapse rules hold:
           #1 collapses to (0.9, 0.95) outside 'mlp' in models.
           #2 collapses to False outside 'mlp' in models.
@@ -2490,11 +2342,8 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
              ``fe_hybrid_orth_pair_enable`` ctor keys.
           #8 flows via build_frame_for_combo emitting a 2-D (N, K) target
              column when target_type=="multi_target_regression".
-    (e) F-23 mirror canon: inject_inf_nan=True collapses to False when the
-        model subset is exactly ('mlp',) -- the _validate_no_nan_inf raise
-        at training/neural/base.py:326 makes the True/False variants
-        behaviour-identical (immediate crash vs. normal train) so dedup
-        must absorb them.
+    (e) F-23 mirror canon: inject_inf_nan=True collapses to False when the model subset is exactly ('mlp',) -- the _validate_no_nan_inf raise at
+        training/neural/base.py:326 makes the True/False variants behaviour-identical (immediate crash vs. normal train) so dedup must absorb them.
     """
     from tests.training._fuzz_combo import (
         AXES,
@@ -2541,8 +2390,7 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
 
     base_axes = {name: values[0] for name, values in AXES.items()}
 
-    # enumerate_combos still hits 150 with 8 new axes wired (master_seed
-    # matches the audit's recommended value).
+    # enumerate_combos still hits 150 with 8 new axes wired (master_seed matches the audit's recommended value).
     combos = enumerate_combos(target=150, master_seed=20260601)
     assert len(combos) == 150, f"enumerate_combos lost combos: {len(combos)}"
 
@@ -2619,8 +2467,7 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
     c_off6_a = _build_combo(models=("cb",), axes=off6_a, seed=0)
     c_off6_b = _build_combo(models=("cb",), axes=off6_b, seed=0)
     assert c_off6_a.canonical_key() == c_off6_b.canonical_key(), "audit-pass-9 #6: must canon-collapse when 'mlp' not in models"
-    # When MLP is in models but embedding is None, kwargs literal still
-    # collapses to "paper_default" (irrelevant).
+    # When MLP is in models but embedding is None, kwargs literal still collapses to "paper_default" (irrelevant).
     off6_c = dict(base_axes)
     off6_c.update(
         mlp_numerical_embedding_cfg=None,
@@ -2648,8 +2495,7 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
     c_off7_a = _build_combo(models=("cb",), axes=off7_a, seed=0)
     c_off7_b = _build_combo(models=("cb",), axes=off7_b, seed=0)
     assert c_off7_a.canonical_key() == c_off7_b.canonical_key(), "audit-pass-9 #7: must canon-collapse when use_mrmr_fs=False"
-    # And when use_mrmr_fs=True but master=False, pair_enable still
-    # collapses to True (sub-stage doesn't fire).
+    # And when use_mrmr_fs=True but master=False, pair_enable still collapses to True (sub-stage doesn't fire).
     off7_c = dict(base_axes)
     off7_c.update(
         use_mrmr_fs=True,
@@ -2663,9 +2509,7 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
     assert c_off7_c.canonical_key() == c_off7_d.canonical_key(), "audit-pass-9 #7: pair_enable must canon-collapse when master=False"
 
     # (c-viii) #8 target_type=multi_target_regression canon-collapse: when
-    # neither cb nor mlp is in the model subset (no native-MTR backend),
-    # canon collapses to "regression" so dedup absorbs identical-behaviour
-    # combos.
+    # neither cb nor mlp is in the model subset (no native-MTR backend), canon collapses to "regression" so dedup absorbs identical-behaviour combos.
     off8_a = dict(base_axes)
     off8_a["target_type"] = "multi_target_regression"
     off8_b = dict(off8_a)
@@ -2753,16 +2597,14 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
     assert np6.get("numerical_embedding_kwargs") == {
         "include_raw": False
     }, f"#6 numerical_embedding_kwargs literal did not expand to include_raw=False: {np6.get('numerical_embedding_kwargs')!r}"
-    # "paper_default" leaves the kwargs dict unset so the module ctor falls
-    # through to library defaults.
+    # "paper_default" leaves the kwargs dict unset so the module ctor falls through to library defaults.
     on6_pd = dict(on6)
     on6_pd["mlp_numerical_embedding_kwargs_cfg"] = "paper_default"
     c_on6_pd = _build_combo(models=("mlp",), axes=on6_pd, seed=0)
     np6_pd = build_mlp_kwargs(c_on6_pd).get("network_params", {})
     assert "numerical_embedding_kwargs" not in np6_pd, "#6 'paper_default' must leave numerical_embedding_kwargs unset"
 
-    # No MLP -> kwargs builder returns None (matches the existing
-    # build_mlp_kwargs contract).
+    # No MLP -> kwargs builder returns None (matches the existing build_mlp_kwargs contract).
     no_mlp = dict(base_axes)
     no_mlp.update(
         mlp_adamw_betas_cfg=(0.9, 0.999),
@@ -2818,13 +2660,10 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
         mlp_inject_zero_sample_weight_batch_cfg=False,
         use_mrmr_fs=False,
     )
-    # iter633: the 2-D (N, K) MTR target is emitted ONLY when every model in
-    # the combo natively handles a 2-D continuous target (currently cb via
-    # MultiRMSE). Combos containing a non-native model (mlp/lgb/linear/hgb/xgb)
-    # are downgraded to a 1-D "target_reg" regression surface so the
-    # non-native member doesn't crash with "Unknown label type:
-    # continuous-multioutput". Use a cb-only combo here to exercise the native
-    # 2-D path this assertion was written for.
+    # iter633: the 2-D (N, K) MTR target is emitted ONLY when every model in the combo natively handles a 2-D continuous target (currently cb via MultiRMSE). Combos
+    # containing a non-native model (mlp/lgb/linear/hgb/xgb) are downgraded to a 1-D "target_reg" regression surface so the non-native member doesn't crash with
+    # "Unknown label type:
+    # continuous-multioutput". Use a cb-only combo here to exercise the native 2-D path this assertion was written for.
     c_on8 = _build_combo(models=("cb",), axes=on8, seed=0)
     df_on8, target_col_on8, _ = build_frame_for_combo(c_on8)
     assert target_col_on8 in df_on8.columns, "#8 frame builder must emit target column for multi_target_regression"
@@ -2834,8 +2673,7 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
     assert len(first_cell) == 2, f"#8: target shape must be (N, K=2), got K={len(first_cell)}"
 
     # (e) F-23 mirror canon: inject_inf_nan=True collapses to False when
-    # model subset is exactly ('mlp',) so the _validate_no_nan_inf raise at
-    # base.py:326 doesn't manufacture phantom variation.
+    # model subset is exactly ('mlp',) so the _validate_no_nan_inf raise at base.py:326 doesn't manufacture phantom variation.
     off_inf_a = dict(base_axes)
     off_inf_a.update(
         inject_inf_nan=True,
@@ -2847,8 +2685,7 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
     assert (
         c_off_inf_a.canonical_key() == c_off_inf_b.canonical_key()
     ), "F-23 mirror: inject_inf_nan must canon-collapse when MLP is the sole model (validator raises on entry regardless)"
-    # Multi-model subset (mlp + cb): inject_inf_nan stays live so dedup
-    # keeps both branches reachable (cb handles inf/nan via its own path).
+    # Multi-model subset (mlp + cb): inject_inf_nan stays live so dedup keeps both branches reachable (cb handles inf/nan via its own path).
     multi_a = dict(base_axes)
     multi_a["inject_inf_nan"] = True
     multi_b = dict(multi_a)
@@ -2894,10 +2731,8 @@ def test_iter615_audit_pass_9_axes_flow_to_kwargs():
 
 
 # ---------------------------------------------------------------------------
-# 2026-05-31 audit-pass-10 (W10): 1 HIGH Muon optimizer + 4 MED MRMR
-# hybrid_orth sub-axes + 1 LOW pair_max_degree. Finding #5 (qcut hidden
-# constants) is BLOCKED on MRMR ctor promotion; tracked as a TODO marker
-# in _fuzz_combo.py AXES dict.
+# 2026-05-31 audit-pass-10 (W10): 1 HIGH Muon optimizer + 4 MED MRMR hybrid_orth sub-axes + 1 LOW pair_max_degree. Finding #5 (qcut hidden constants) is BLOCKED
+# on MRMR ctor promotion; tracked as a TODO marker in _fuzz_combo.py AXES dict.
 # ---------------------------------------------------------------------------
 
 
@@ -2917,8 +2752,7 @@ def test_iter617_audit_pass_10_axes_flow_to_kwargs():
              (feature_selection/filters/mrmr.py:663)
           #6 mrmr_fe_hybrid_orth_pair_max_degree_cfg = 2
              (feature_selection/filters/mrmr.py:665)
-    (b) Each axis pair is present in AXES with the values listed in the
-        audit.
+    (b) Each axis pair is present in AXES with the values listed in the audit.
     (c) Canon-collapse rules hold:
           #1 collapses to "adamw" outside 'mlp' in models.
           #2 collapses to (2, 3) outside (use_mrmr_fs AND master==True).
@@ -2933,13 +2767,10 @@ def test_iter617_audit_pass_10_axes_flow_to_kwargs():
           #2/#3/#4/#6 flow via build_mrmr_kwargs as
              ``fe_hybrid_orth_degrees`` / ``fe_hybrid_orth_basis`` /
              ``fe_hybrid_orth_top_k`` / ``fe_hybrid_orth_pair_max_degree``.
-    (e) enumerate_combos still returns 150 at the audit-recommended
-        master_seed.
-    (f) Distinct canonical keys hold under the compound-gate-on
-        configuration for each axis.
-    (g) Finding #5 (qcut hidden constants) is intentionally NOT wired
-        here; tracked via TODO marker in _fuzz_combo.py AXES so future
-        MRMR ctor promotion can land the axes in one pass.
+    (e) enumerate_combos still returns 150 at the audit-recommended master_seed.
+    (f) Distinct canonical keys hold under the compound-gate-on configuration for each axis.
+    (g) Finding #5 (qcut hidden constants) is intentionally NOT wired here; tracked via TODO marker in _fuzz_combo.py AXES so future MRMR ctor promotion can land
+        the axes in one pass.
     """
     from tests.training._fuzz_combo import (
         AXES,
@@ -3184,38 +3015,28 @@ def test_iter617_audit_pass_10_axes_flow_to_kwargs():
 
 
 # ---------------------------------------------------------------------------
-# 2026-05-31 audit-pass-12 (W12): 12 axes (5 HIGH + 5 MED + 2 LOW) covering
-# Group A (F-34 MTR dispatch), Group B (MRMR FE layers 26/32/33/34/37/38),
-# Group C (MRMR + ShapProxiedFS artifact-reuse pipeline). Group D (Layer 30/31
-# perf kernel_tuning_cache) verified non-actionable -- documented as TODO in
-# _fuzz_combo.py since no MRMR ctor surface exists.
+# 2026-05-31 audit-pass-12 (W12): 12 axes (5 HIGH + 5 MED + 2 LOW) covering Group A (F-34 MTR dispatch), Group B (MRMR FE layers 26/32/33/34/37/38), Group C
+# (MRMR + ShapProxiedFS artifact-reuse pipeline). Group D (Layer 30/31 perf kernel_tuning_cache) verified non-actionable -- documented as TODO in _fuzz_combo.py
+# since no MRMR ctor surface exists.
 # ---------------------------------------------------------------------------
 
 
 def test_iter622_audit_pass_12_axes_flow_to_kwargs():
     """12 audit-pass-12 (W12) fuzz axes must:
       (a) be present in AXES with >=2 candidate values,
-      (b) carry the SOURCE-verified library defaults in the FuzzCombo dataclass
-          (verified pre-edit against
-          ``src/mlframe/training/_composite_target_discovery_config.py:773,940``
-          for A1, ``src/mlframe/feature_selection/filters/mrmr.py:676/691/705/
-          723/725/727/749/751/752/769/772/774/777/787`` for B/C MRMR ctor
-          params, and ``src/mlframe/feature_selection/shap_proxied_fs.py:258``
-          for the C1 ``precomputed`` kwarg),
+      (b) carry the SOURCE-verified library defaults in the FuzzCombo dataclass (verified pre-edit against
+          ``src/mlframe/training/_composite_target_discovery_config.py:773,940`` for A1, ``src/mlframe/feature_selection/filters/mrmr.py:676/691/705/
+          723/725/727/749/751/752/769/772/774/777/787`` for B/C MRMR ctor params, and ``src/mlframe/feature_selection/shap_proxied_fs.py:258`` for the C1 ``precomputed``
+          kwarg),
       (c) collapse correctly under the documented gates,
       (d) thread through their downstream consumer:
-            - A1 multilabel_strategy flows via build_composite_discovery_config
-              into the CompositeTargetDiscoveryConfig dataclass field,
-            - A2/A3 are canon-only markers (no production builder target today;
-              suite-internal WARN gate at
+            - A1 multilabel_strategy flows via build_composite_discovery_config into the CompositeTargetDiscoveryConfig dataclass field,
+            - A2/A3 are canon-only markers (no production builder target today; suite-internal WARN gate at
               _phase_composite_post_xt_ensemble._build_cross_target_ensemble_for_target
-              fires on target_type=multi_target_regression irrespective of
-              this axis -- pinned via canon dedup),
+              fires on target_type=multi_target_regression irrespective of this axis -- pinned via canon dedup),
             - B1-B6 flow via build_mrmr_kwargs into MRMR.__init__,
-            - C1 master flows two ways: MRMR.retain_artifacts at mrmr.py:787
-              AND ShapProxiedFS(precomputed=...) at shap_proxied_fs.py:258
-              (with the sentinel dict driving the 4 align_precomputed_to_X
-              branches selected by C2).
+            - C1 master flows two ways: MRMR.retain_artifacts at mrmr.py:787 AND ShapProxiedFS(precomputed=...) at shap_proxied_fs.py:258 (with the sentinel dict driving
+              the 4 align_precomputed_to_X branches selected by C2).
 
     Findings (12 total, sorted by severity per AUDIT_PASS_12_DONE.md table):
       HIGH (5):
@@ -3232,8 +3053,7 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
         B5 mrmr_fe_ratio_delta_diff_cfg              ("off","ratio","grouped_delta","lagged_diff")
         B6 mrmr_fe_mi_greedy_enable_cfg              (False, True)
       LOW (2):
-        B7 deferred (wrapper-only, not on MRMR ctor -- see audit row B7)
-        D1 deferred (kernel_tuning_cache dispatch is internal -- TODO in
+        B7 deferred (wrapper-only, not on MRMR ctor -- see audit row B7) D1 deferred (kernel_tuning_cache dispatch is internal -- TODO in
            _fuzz_combo.py)
     """
     from tests.training._fuzz_combo import (
@@ -3298,8 +3118,7 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
     # Group A: F-34 MTR suite-side dispatch.
     # ------------------------------------------------------------------
 
-    # A1 threading: multilabel_strategy flows through
-    # build_composite_discovery_config -> CompositeTargetDiscoveryConfig.
+    # A1 threading: multilabel_strategy flows through build_composite_discovery_config -> CompositeTargetDiscoveryConfig.
     on_a1 = dict(base_axes)
     on_a1.update(
         composite_discovery_enabled_cfg=True,
@@ -3308,14 +3127,12 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
     )
     c_a1_on = _build_combo(models=("cb",), axes=on_a1, seed=0)
     cfg_a1 = build_composite_discovery_config(c_a1_on)
-    # The CompositeTargetDiscoveryConfig field is consumed by the suite's
-    # phase_helpers MTR routing branch; we assert it threaded through verbatim.
+    # The CompositeTargetDiscoveryConfig field is consumed by the suite's phase_helpers MTR routing branch; we assert it threaded through verbatim.
     assert (
         getattr(cfg_a1, "multilabel_strategy", None) == "multi_target_regression"
     ), f"A1: multilabel_strategy did not thread: {getattr(cfg_a1, 'multilabel_strategy', None)!r}"
 
-    # A1 canon-collapse: outside multilabel/MTR target_types, the axis
-    # collapses to "per_target" (the field is unread on other targets).
+    # A1 canon-collapse: outside multilabel/MTR target_types, the axis collapses to "per_target" (the field is unread on other targets).
     a1_off_a = dict(base_axes)
     a1_off_a.update(
         target_type="binary_classification",
@@ -3331,8 +3148,7 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
     a1_on_def = dict(on_a1)
     a1_on_def["composite_target_multilabel_strategy_cfg"] = "per_target"
     _build_combo(models=("cb",), axes=a1_on_def, seed=0)
-    # NOTE: on_a1 sets target_type="regression" which is NOT in the multilabel/MTR
-    # gate -- both variants collapse to "per_target", so canon_key is the same.
+    # NOTE: on_a1 sets target_type="regression" which is NOT in the multilabel/MTR gate -- both variants collapse to "per_target", so canon_key is the same.
     # Rebuild with MTR target so canon truly forks:
     on_a1_mtr = dict(base_axes)
     on_a1_mtr.update(
@@ -3341,8 +3157,7 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
     )
     on_a1_mtr_def = dict(on_a1_mtr)
     on_a1_mtr_def["composite_target_multilabel_strategy_cfg"] = "per_target"
-    # MTR target collapses to "regression" in canonical_key when models
-    # don't include cb / mlp; use cb to keep the MTR target live.
+    # MTR target collapses to "regression" in canonical_key when models don't include cb / mlp; use cb to keep the MTR target live.
     c_a1_mtr = _build_combo(models=("cb",), axes=on_a1_mtr, seed=0)
     c_a1_mtr_def = _build_combo(models=("cb",), axes=on_a1_mtr_def, seed=0)
     assert c_a1_mtr.canonical_key() != c_a1_mtr_def.canonical_key(), "A1: multilabel_strategy must fork canonical_key under MTR target on cb"
@@ -3397,8 +3212,7 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
     # Group B: MRMR FE layer master switches.
     # ------------------------------------------------------------------
 
-    # Compose an MRMR-on combo with a categorical column + injected NaNs so
-    # every B gate holds simultaneously and all axes flow through builder.
+    # Compose an MRMR-on combo with a categorical column + injected NaNs so every B gate holds simultaneously and all axes flow through builder.
     on_b = dict(base_axes)
     on_b.update(
         use_mrmr_fs=True,
@@ -3424,15 +3238,13 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
     assert kw_b["fe_missingness_indicator_enable"] is True, "B2 indicator: did not thread"
     assert kw_b["fe_missingness_count_enable"] is True, "B2 count: did not thread"
     assert kw_b["fe_missingness_pattern_enable"] is True, "B2 pattern: did not thread"
-    # B3: 4-way cat_aux axis maps to ONE of the three master switches.
-    # "interaction" -> fe_cat_num_interaction_enable=True, others False.
+    # B3: 4-way cat_aux axis maps to ONE of the three master switches. "interaction" -> fe_cat_num_interaction_enable=True, others False.
     assert kw_b["fe_cat_num_interaction_enable"] is True, "B3 interaction: did not thread"
     assert kw_b["fe_count_encoding_enable"] is False, "B3: only 'interaction' branch should be on"
     assert kw_b["fe_frequency_encoding_enable"] is False, "B3: only 'interaction' branch should be on"
     # B4: extra_bases flows through verbatim.
     assert kw_b["fe_hybrid_orth_extra_bases"] == ("spline",), f"B4: extra_bases did not thread: {kw_b['fe_hybrid_orth_extra_bases']!r}"
-    # B5: 4-way ratio_delta_diff axis maps to ONE of the four master switches.
-    # "ratio" -> fe_pairwise_ratio_enable=True, others False.
+    # B5: 4-way ratio_delta_diff axis maps to ONE of the four master switches. "ratio" -> fe_pairwise_ratio_enable=True, others False.
     assert kw_b["fe_pairwise_ratio_enable"] is True, "B5 ratio: did not thread"
     assert kw_b["fe_pairwise_log_ratio_enable"] is False, "B5: only 'ratio' branch on"
     assert kw_b["fe_grouped_delta_enable"] is False, "B5: only 'ratio' branch on"
@@ -3460,10 +3272,9 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
             if other_key != expected:
                 assert kw_b3[other_key] is False, f"B3 {label}: {other_key} must be False under exclusive 4-way mapping"
 
-    # B5 4-way exhaustive: each non-off value maps to its own master switch and threads its supporting columns.
-    # "ratio" -> fe_pairwise_ratio_enable; "grouped_delta" -> fe_grouped_delta_enable (+ group_col / num_cols);
-    # "lagged_diff" -> fe_lagged_diff_enable (+ time_col / value_cols). The frame builder now emits the group key /
-    # order column for the matching kind, so all three non-off branches actually run -- none collapses to "off".
+    # B5 4-way exhaustive: each non-off value maps to its own master switch and threads its supporting columns. "ratio" -> fe_pairwise_ratio_enable; "grouped_delta"
+    # -> fe_grouped_delta_enable (+ group_col / num_cols); "lagged_diff" -> fe_lagged_diff_enable (+ time_col / value_cols). The frame builder now emits the group key
+    # / order column for the matching kind, so all three non-off branches actually run -- none collapses to "off".
     for label, expected in (
         ("ratio", "fe_pairwise_ratio_enable"),
         ("grouped_delta", "fe_grouped_delta_enable"),
@@ -3583,8 +3394,7 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
     # Group C: MRMR + ShapProxiedFS artifact-reuse pipeline.
     # ------------------------------------------------------------------
 
-    # C1 threading: retain_artifacts ON via MRMR kwargs + precomputed sentinel
-    # via ShapProxiedFS kwargs, for each align_mode branch.
+    # C1 threading: retain_artifacts ON via MRMR kwargs + precomputed sentinel via ShapProxiedFS kwargs, for each align_mode branch.
     align_to_reason = {
         "exact": ("exact_match", True),
         "permuted": ("permutation_match", True),
@@ -3606,8 +3416,7 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
         kw_shap = build_shap_proxied_fs_kwargs(c_on_c)
         assert kw_shap is not None
         assert kw_shap["precomputed"] is not None, f"C1 ({align_mode}): ShapProxiedFS.precomputed must be a dict under artifact-reuse on"
-        # Drive the actual align_precomputed_to_X function with the sentinel
-        # to verify the expected branch is reached.
+        # Drive the actual align_precomputed_to_X function with the sentinel to verify the expected branch is reached.
         from mlframe.feature_selection.shap_proxied_fs._shap_proxy_precomputed import (
             align_precomputed_to_X,
         )
@@ -3627,8 +3436,7 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
         else:
             assert aligned is None
 
-    # C1 canon-collapse: artifact-reuse master OFF -> retain_artifacts False AND
-    # precomputed None.
+    # C1 canon-collapse: artifact-reuse master OFF -> retain_artifacts False AND precomputed None.
     off_c_a = dict(base_axes)
     off_c_a.update(
         use_mrmr_fs=True,
@@ -3704,33 +3512,22 @@ def test_iter622_audit_pass_12_axes_flow_to_kwargs():
 
 def test_iter627_audit_pass_14_axes_flow_to_kwargs():
     """6 audit-pass-14 (W14) fuzz axes (+1 invariant probe for F14-6) must:
-      (a) be present in AXES (or, for F14-2 cushion, be extended in place with
-          the legacy value 8) with >=2 candidate values,
-      (b) carry the SOURCE-verified library defaults in the FuzzCombo dataclass
-          (verified pre-edit against
-          ``src/mlframe/feature_selection/shap_proxied_fs.py:249, :258`` and
-          ``src/mlframe/feature_selection/filters/mrmr.py:621/622/655/845-847``),
+      (a) be present in AXES (or, for F14-2 cushion, be extended in place with the legacy value 8) with >=2 candidate values,
+      (b) carry the SOURCE-verified library defaults in the FuzzCombo dataclass (verified pre-edit against ``src/mlframe/feature_selection/shap_proxied_fs.py:249,
+          :258`` and ``src/mlframe/feature_selection/filters/mrmr.py:621/622/655/845-847``),
       (c) collapse correctly under the documented gates,
       (d) thread through their downstream consumer:
             - F14-1 cluster_backend flows via build_shap_proxied_fs_kwargs into
               ShapProxiedFS.__init__,
             - F14-2 cushion=8 stays reachable via the extended pair,
-            - F14-3 partial_fit_decay/min_recompute/window flow via
-              build_mrmr_kwargs into MRMR.__init__ (the partial_fit() public
-              API itself is not exercised here; the ctor params shape future
-              behaviour and the fuzz pairwise sampler still exercises the
-              (param != default) ctor branches),
-            - F14-4 dcd_tau_cluster flows via build_mrmr_kwargs (accepts the
-              new ``'auto'`` literal alongside the legacy float),
-            - F14-5 dcd_distance + dcd_swap_method flow via build_mrmr_kwargs
-              (the expanded _VALID_DCD_SWAP_METHODS pool at mrmr.py:947-950
-              accepts the 4 new aggregator names verbatim).
-      (e) F14-6 [LOW shape invariant]: ``len(support_) == fe_provenance_.shape[0]``
-          is asserted by the test-shaped invariant probe below. ``fe_provenance_``
-          is always-on additive (no opt-out flag in MRMR.__init__) so this is a
-          sensor probe rather than a fuzz axis -- the sensor protects the
-          new shape contract against monolith-split / re-export bugs in the
-          mrmr facade.
+            - F14-3 partial_fit_decay/min_recompute/window flow via build_mrmr_kwargs into MRMR.__init__ (the partial_fit() public API itself is not exercised here; the
+              ctor params shape future behaviour and the fuzz pairwise sampler still exercises the (param != default) ctor branches),
+            - F14-4 dcd_tau_cluster flows via build_mrmr_kwargs (accepts the new ``'auto'`` literal alongside the legacy float),
+            - F14-5 dcd_distance + dcd_swap_method flow via build_mrmr_kwargs (the expanded _VALID_DCD_SWAP_METHODS pool at mrmr.py:947-950 accepts the 4 new aggregator
+              names verbatim).
+      (e) F14-6 [LOW shape invariant]: ``len(support_) == fe_provenance_.shape[0]`` is asserted by the test-shaped invariant probe below. ``fe_provenance_`` is
+          always-on additive (no opt-out flag in MRMR.__init__) so this is a sensor probe rather than a fuzz axis -- the sensor protects the new shape contract against
+          monolith-split / re-export bugs in the mrmr facade.
 
     Findings (6 total, sorted by severity per AUDIT_PASS_14_DONE.md):
       HIGH (2):
@@ -3790,8 +3587,7 @@ def test_iter627_audit_pass_14_axes_flow_to_kwargs():
     assert len(combos) == 150, f"enumerate_combos lost combos: {len(combos)}"
 
     # ------------------------------------------------------------------
-    # F14-1 cluster_backend: threads into ShapProxiedFS kwargs verbatim
-    # under use_shap_proxied_fs=True; canon-collapses to "auto" otherwise.
+    # F14-1 cluster_backend: threads into ShapProxiedFS kwargs verbatim under use_shap_proxied_fs=True; canon-collapses to "auto" otherwise.
     # ------------------------------------------------------------------
     for backend in ("auto", "su", "pearson"):
         on_f1 = dict(base_axes)
@@ -3967,21 +3763,15 @@ def test_iter627_audit_pass_14_axes_flow_to_kwargs():
     assert c_off_f5_a.canonical_key() == c_off_f5_b.canonical_key(), "F14-5: dcd_distance / dcd_swap_method must canon-collapse when dcd is off"
 
     # ------------------------------------------------------------------
-    # F14-6 [shape invariant probe] -- ``fe_provenance_`` is unconditionally
-    # populated inside MRMR.fit() since Layer 54. The contract is
-    # ``len(support_) == fe_provenance_.shape[0]``. The MRMR class is
-    # imported here only to assert that the attr lives on the class (sensor
-    # against monolith-split / re-export bugs in the mrmr facade). The
-    # actual fit-time shape assertion runs under --run-fuzz when MRMR
-    # actually executes; here we pin the contract at the API surface.
+    # F14-6 [shape invariant probe] -- ``fe_provenance_`` is unconditionally populated inside MRMR.fit() since Layer 54. The contract is ``len(support_) ==
+    # fe_provenance_.shape[0]``. The MRMR class is imported here only to assert that the attr lives on the class (sensor against monolith-split / re-export bugs in
+    # the mrmr facade). The actual fit-time shape assertion runs under --run-fuzz when MRMR actually executes; here we pin the contract at the API surface.
     # ------------------------------------------------------------------
     from mlframe.feature_selection.filters.mrmr import MRMR
 
-    # The class must own (or inherit) a default for support_ + fe_provenance_
-    # so post-fit shape introspection is well-defined. Layer 54 introduces
-    # fe_provenance_ as an instance attribute set inside fit(); on a fresh
-    # ctor it is absent. We assert the populator module is importable so the
-    # contract surface is reachable (split-bug sensor).
+    # The class must own (or inherit) a default for support_ + fe_provenance_ so post-fit shape introspection is well-defined. Layer 54 introduces fe_provenance_ as
+    # an instance attribute set inside fit(); on a fresh ctor it is absent. We assert the populator module is importable so the contract surface is reachable
+    # (split-bug sensor).
     from mlframe.feature_selection.filters import _mrmr_fe_provenance
 
     assert hasattr(

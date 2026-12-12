@@ -1,7 +1,6 @@
-"""X_ARCHITECTURE_API_CONSISTENCY-2: 10 composite estimators in mlframe.training.composite were
-missing sample_weight in fit() while 11+ siblings in the same package accept it -- a hard
-TypeError for any caller threading sample_weight uniformly across the family. Each estimator here
-must accept sample_weight without raising, and use it (a uniform reweighting must change the fit)."""
+"""X_ARCHITECTURE_API_CONSISTENCY-2: 10 composite estimators in mlframe.training.composite were missing sample_weight in fit() while 11+ siblings in the same
+package accept it -- a hard TypeError for any caller threading sample_weight uniformly across the family. Each estimator here must accept sample_weight without
+raising, and use it (a uniform reweighting must change the fit)."""
 
 from __future__ import annotations
 

@@ -1,12 +1,10 @@
 """Per-row VOLATILITY-lag router: deploy lag_predict on rows where the target series is locally SMOOTH, else the model.
 
-The OOD-lag router (``_ood_lag_router``) only fires on out-of-train-range extrapolation. On a strong-AR target (a
-wellbore log) the groups where lag beats the trained model are instead IN-range but LOCALLY SMOOTH: within such a well
-consecutive target values barely move, so the previous value (lag_predict) is near-perfect while the model's features
-add noise (prod TVT: 21/71 groups, all in-range, e.g. group 15 raw RMSE 29 vs lag 15). The transferable signal is the
-LOCAL VOLATILITY of the (shifted) target series -- how fast the target moves per unit depth within a well. It is a
-mechanical per-row property (a flat local trajectory) that generalises across unseen wells, unlike a per-group-id rule
-which cannot cross the group-disjoint split.
+The OOD-lag router (``_ood_lag_router``) only fires on out-of-train-range extrapolation. On a strong-AR target (a wellbore log) the groups where lag beats the
+trained model are instead IN-range but LOCALLY SMOOTH: within such a well consecutive target values barely move, so the previous value (lag_predict) is
+near-perfect while the model's features add noise (prod TVT: 21/71 groups, all in-range, e.g. group 15 raw RMSE 29 vs lag 15). The transferable signal is the
+LOCAL VOLATILITY of the (shifted) target series -- how fast the target moves per unit depth within a well. It is a mechanical per-row property (a flat local
+trajectory) that generalises across unseen wells, unlike a per-group-id rule which cannot cross the group-disjoint split.
 
 Ordering is EXPLICIT by the depth / order column (``time_column``, e.g. MD): the volatility is ``|lag(next-in-well) -
 lag(this)|`` where "next" is the MD-adjacent row IN THE WELL, computed via a ``lexsort`` on ``(group, order_key)``. It
@@ -14,8 +12,7 @@ does NOT assume the frame is row-sorted (prod logs warn it is not). When no orde
 order column is missing on the predict frame, the router degrades to the plain trained prediction -- never a guess.
 
 Safety: :func:`build_volatility_lag_router` sweeps a threshold and deploys the router ONLY when routing the
-low-volatility rows to lag strictly improves RMSE on the group-disjoint val split; otherwise it returns the trained
-model unchanged.
+low-volatility rows to lag strictly improves RMSE on the group-disjoint val split; otherwise it returns the trained model unchanged.
 """
 from __future__ import annotations
 
@@ -110,11 +107,10 @@ def build_volatility_lag_router(
     order_column: Optional[str],
     config: Any,
 ) -> Optional[Any]:
-    """Return a :class:`VolatilityLagRouter` when routing low-local-volatility rows to lag strictly improves the honest
-    group-disjoint val RMSE AND the group column is present on the frame (so predict can group); otherwise return
-    ``trained`` unchanged. The val IMPROVEMENT is measured with ``group_ids_val`` (from ctx, always available) so the
-    potential gain is reported even when the group column was dropped from the model frame -- if it would help but is
-    not deployable, that is logged as a lead for a group-key passthrough, rather than silently lost.
+    """Return a :class:`VolatilityLagRouter` when routing low-local-volatility rows to lag strictly improves the honest group-disjoint val RMSE AND the group column is
+    present on the frame (so predict can group); otherwise return ``trained`` unchanged. The val IMPROVEMENT is measured with ``group_ids_val`` (from ctx, always
+    available) so the potential gain is reported even when the group column was dropped from the model frame -- if it would help but is not deployable, that is
+    logged as a lead for a group-key passthrough, rather than silently lost.
     """
     if not bool(getattr(config, "volatility_lag_routing_enabled", True)):
         return trained
@@ -174,9 +170,8 @@ def build_volatility_lag_router(
         )
         return trained
     if not _group_deployable:
-        # The signal HELPS on val, but the group column is not on the model frame, so the router cannot recover the
-        # group at predict. Report the potential gain as a lead (a group-key passthrough would unlock it) rather than
-        # deploy a router that would silently no-op on test.
+        # The signal HELPS on val, but the group column is not on the model frame, so the router cannot recover the group at predict. Report the potential gain as a lead
+        # (a group-key passthrough would unlock it) rather than deploy a router that would silently no-op on test.
         logger.warning(
             "[VolatilityLagRouter] would improve val RMSE %.4g -> %.4g by routing %d low-volatility row(s) to lag, BUT "
             "group column %r is not on the model frame (dropped) -> cannot group at predict; NOT deployed. Preserve %r "

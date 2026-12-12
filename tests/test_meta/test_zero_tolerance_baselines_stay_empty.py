@@ -1,14 +1,11 @@
 """Nine baselines hold zero entries, and a new violation must not be silenced by adding one.
 
-The baseline gates in this directory compare current findings against a frozen set and fail on anything
-new. Nine of those frozen sets are empty, which makes their gates zero-tolerance: any finding at all is a
-new finding. That property is not enforced anywhere -- it is a fact about the files' current contents, and
-appending one entry to a JSON file quietly converts a blocking gate into one that tolerates exactly the
-violation someone did not want to fix.
+The baseline gates in this directory compare current findings against a frozen set and fail on anything new. Nine of those frozen sets are empty, which makes
+their gates zero-tolerance: any finding at all is a new finding. That property is not enforced anywhere -- it is a fact about the files' current contents, and
+appending one entry to a JSON file quietly converts a blocking gate into one that tolerates exactly the violation someone did not want to fix.
 
-The 2026-09-08 review raised the general version of this (baselines warn about drained entries on stderr
-and pass regardless, so a regression at a stale `file:line` key is invisible). The general fix has to
-contend with `file:line` keys drifting on unrelated edits, which would make every refactor red. For these
+The 2026-09-08 review raised the general version of this (baselines warn about drained entries on stderr and pass regardless, so a regression at a stale
+`file:line` key is invisible). The general fix has to contend with `file:line` keys drifting on unrelated edits, which would make every refactor red. For these
 nine there is no such tension: the set is empty, the correct size is zero, and it can simply be asserted.
 """
 

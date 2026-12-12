@@ -89,10 +89,8 @@ def sample_random_variable(
 
     dist_name, params = source[generator.randint(0, len(source))]
 
-    # Append recommended dist params.
-    # Note: `params` came out of random.choice as a tuple, but we convert to list
-    # to allow appending. The membership check below must compare tuples since
-    # `conts` entries are tuples.
+    # Append recommended dist params. Note: `params` came out of random.choice as a tuple, but we convert to list to allow appending. The membership check below must
+    # compare tuples since `conts` entries are tuples.
     params = list(params)
     if (dist_name, tuple(params)) in conts:
         if randomize_params:
@@ -209,9 +207,8 @@ def generate_modelling_data(
     # Create correlated features
     # ----------------------------------------------------------------------------------------------------------------------------
 
-    # Coefficient-drift-over-time: when timeseries=True, treat the sample axis as a time axis and
-    # scale each correlated feature's dependence on its source predictor(s) by a factor drifting
-    # linearly from 0.5x (start) to 1.5x (end), so the correlation strength is not stationary.
+    # Coefficient-drift-over-time: when timeseries=True, treat the sample axis as a time axis and scale each correlated feature's dependence on its source
+    # predictor(s) by a factor drifting linearly from 0.5x (start) to 1.5x (end), so the correlation strength is not stationary.
     time_drift = 1.0 + (np.linspace(0.0, 1.0, n_samples, dtype=np.float32) - 0.5) if timeseries else None
 
     _add_singly_correlated_features(n_singly_correlated, n_samples, shift, scale, include_distributions, generator, X, idx, n_informative, time_drift, feature_noise, fnames)
@@ -246,9 +243,8 @@ def generate_modelling_data(
 
     if n_repeated > 0:
         n = idx
-        # Uniformly pick source columns from [0, n). The previous formula
-        # `((n-1)*rand + 0.5).astype(intp)` under-sampled column 0 and
-        # column n-1 (each had half the weight of interior columns).
+        # Uniformly pick source columns from [0, n). The previous formula `((n-1)*rand + 0.5).astype(intp)` under-sampled column 0 and column n-1 (each had half the
+        # weight of interior columns).
         indices = generator.randint(0, n, size=n_repeated)
         X[:, n : n + n_repeated] = X[:, indices]
         fnames.extend(f"rep_{fnames[int(i)]}" for i in indices)
@@ -301,8 +297,7 @@ def _generate_informative_features(
             for j in tqdmu(range(n_classes), desc=rpad("predictors")):
                 dist_name, predictors[:, j] = sample_random_variable(kind="cont", size=n_samples, shift=shift, scale=scale, include=include_distributions, random_state=generator)
                 pred_min, pred_max = predictors[:, j].min(), predictors[:, j].max()
-                # Guarded normalization: avoid division by zero when the sampled
-                # column is constant (all values equal).
+                # Guarded normalization: avoid division by zero when the sampled column is constant (all values equal).
                 span = pred_max - pred_min
                 predictors[:, j] = np.where(span == 0, 0.0, (predictors[:, j] - pred_min) / (span if span != 0 else 1.0))
 
@@ -321,22 +316,17 @@ def _generate_informative_features(
 
             X[:, :n_informative] = predictors[:, :n_informative]
         else:
-            # "formula": draw n_informative continuous predictors, combine them into a single
-            # scalar via a (possibly weighted) linear combination, jitter it by target_noise
-            # (same gaussian-jitter-scaled-by-std shape as feature_noise below), then split its
-            # range into n_classes bins via quantile cuts -- mirrors the qcut discretization
+            # "formula": draw n_informative continuous predictors, combine them into a single scalar via a (possibly weighted) linear combination, jitter it by target_noise
+            # (same gaussian-jitter-scaled-by-std shape as feature_noise below), then split its range into n_classes bins via quantile cuts -- mirrors the qcut discretization
             # already used for unrelated_single/max_cardinality further down this function.
             predictors = np.empty((n_samples, n_informative), dtype=np.float32)
             for j in tqdmu(range(n_informative), desc=rpad("predictors")):
                 dist_name, predictors[:, j] = sample_random_variable(kind="cont", size=n_samples, shift=shift, scale=scale, include=include_distributions, random_state=generator)
                 fnames.append(f"formula_{dist_name}_{j}")
 
-            # Min-max normalize each column to [0, 1] before combining -- sample_random_variable
-            # draws from randomly chosen distribution families whose raw scales can differ by
-            # orders of magnitude (e.g. a heavy-tailed pick vs. a bounded one); without this,
-            # `weights` would be meaningless whenever one column's raw scale dominates the sum
-            # regardless of its weight. Mirrors the normalization already applied to the
-            # "probability" branch's predictors above.
+            # Min-max normalize each column to [0, 1] before combining -- sample_random_variable draws from randomly chosen distribution families whose raw scales can differ
+            # by orders of magnitude (e.g. a heavy-tailed pick vs. a bounded one); without this, `weights` would be meaningless whenever one column's raw scale dominates the
+            # sum regardless of its weight. Mirrors the normalization already applied to the "probability" branch's predictors above.
             normalized = np.empty_like(predictors)
             for j in range(n_informative):
                 col_min, col_max = predictors[:, j].min(), predictors[:, j].max()
@@ -348,10 +338,8 @@ def _generate_informative_features(
                 formula = formula + generator.normal(0.0, target_noise * (np.std(formula) or 1.0), size=n_samples)
 
             y[:] = pd.qcut(formula, q=n_classes, labels=False, duplicates="drop").astype(np.int32)
-            # qcut can drop empty/duplicate-boundary bins (e.g. a heavy-tailed sampled
-            # distribution), yielding fewer than n_classes distinct labels; that is an accepted
-            # property of the underlying data, not an error, exactly like max_cardinality's own
-            # qcut call elsewhere in this function.
+            # qcut can drop empty/duplicate-boundary bins (e.g. a heavy-tailed sampled distribution), yielding fewer than n_classes distinct labels; that is an accepted
+            # property of the underlying data, not an error, exactly like max_cardinality's own qcut call elsewhere in this function.
 
             X[:, :n_informative] = predictors
 
@@ -424,9 +412,8 @@ def _add_unrelated_single_features(n_unrelated_single, n_samples, shift, scale, 
         for j in tqdmu(range(n_unrelated_single), desc=rpad("unrelated_single")):
             dist_name, X[:, idx + j] = sample_random_variable(kind="mixed", size=n_samples, shift=shift, scale=scale, include=include_distributions, random_state=generator)
             if max_cardinality is not None:
-                # Discretize into a random cardinality within [min_cardinality, max_cardinality] so callers
-                # exercising cat-feature-cardinality-sensitive code paths (e.g. target/frequency encoders)
-                # get controllable categorical arity instead of the raw continuous/discrete draw's natural cardinality.
+                # Discretize into a random cardinality within [min_cardinality, max_cardinality] so callers exercising cat-feature-cardinality-sensitive code paths (e.g.
+                # target/frequency encoders) get controllable categorical arity instead of the raw continuous/discrete draw's natural cardinality.
                 n_bins = generator.randint(min_cardinality, max_cardinality + 1)
                 X[:, idx + j] = pd.qcut(X[:, idx + j], q=n_bins, labels=False, duplicates="drop").astype(np.float32)
             fnames.append(f"unr_{dist_name}")
@@ -446,9 +433,8 @@ def _add_unrelated_intercorrelated_features(n_unrelated_intercorrelated, n_unrel
             dist_name, X[:, idx + j] = sample_random_variable(kind="mixed", size=n_samples, shift=shift, scale=scale, include=include_distributions, random_state=generator)
 
             for k in current_combination:
-                # `idx - n_unrelated_single + k` reaches back into the block of
-                # unrelated-single features created in the previous section so
-                # the new intercorrelated feature depends on a combination of them.
+                # `idx - n_unrelated_single + k` reaches back into the block of unrelated-single features created in the previous section so the new intercorrelated feature
+                # depends on a combination of them.
                 X[:, idx + j] *= X[:, idx - n_unrelated_single + k]
 
             fnames.append(f"unrintrc_{dist_name}_{'-'.join(map(str,current_combination))}")

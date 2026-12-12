@@ -1,8 +1,7 @@
 """Tests for :mod:`mlframe.training.targets._target_distribution_analyzer`.
 
-Each pathology in the analyzer's contract is exercised against a synthetic
-distribution where the pathology is unambiguously present (positive case)
-plus a clean distribution where it must NOT trigger (negative case).
+Each pathology in the analyzer's contract is exercised against a synthetic distribution where the pathology is unambiguously present (positive case) plus a
+clean distribution where it must NOT trigger (negative case).
 """
 
 from __future__ import annotations
@@ -60,9 +59,8 @@ class TestHelperDetectors:
         assert abs(_lag1_autocorr(y)) < 0.05
 
     def test_max_abs_lag_autocorr_catches_lag2_dominant_signal(self):
-        """E5.1: AR(2) seasonal-shaped series with phi_1=0, phi_2=0.9 has weak
-        lag-1 (~0) but strong lag-2 (~0.9). _max_abs_lag_autocorr must pick
-        the lag-2 dominance instead of returning the near-zero lag-1."""
+        """E5.1: AR(2) seasonal-shaped series with phi_1=0, phi_2=0.9 has weak lag-1 (~0) but strong lag-2 (~0.9). _max_abs_lag_autocorr must pick the lag-2 dominance
+        instead of returning the near-zero lag-1."""
         rng = np.random.default_rng(50)
         n = 8000
         # Stationary AR(2): y[t] = 0.9*y[t-2] + noise. Roots of z^2 - 0.9 = 0
@@ -141,16 +139,14 @@ class TestHelperDetectors:
 def _heavy_tail_within_huber_band(seed: int, n: int = 5000) -> np.ndarray:
     """Heavy-tailed target whose excess kurtosis lands INSIDE the band where a bounded-influence loss still works.
 
-    ``standard_t(df=3)`` was used here before, but its sample kurtosis swings across seeds (168 on seed 101, under
-    20 on seed 301), so the same fixture exercised different branches per test. A two-component mixture puts the
-    kurtosis where the test intends it: above the heavy-tail trigger, below the ceiling past which Huber's gradient
-    vanishes and the suite reverts to RMSE (audit 2026-09-20, TRN-05/TRN-06).
+    ``standard_t(df=3)`` was used here before, but its sample kurtosis swings across seeds (168 on seed 101, under 20 on seed 301), so the same fixture exercised
+    different branches per test. A two-component mixture puts the kurtosis where the test intends it: above the heavy-tail trigger, below the ceiling past which
+    Huber's gradient vanishes and the suite reverts to RMSE (audit 2026-09-20, TRN-05/TRN-06).
     """
     rng = np.random.default_rng(seed)
     y = rng.normal(0.0, 1.0, n)
-    # FIXED outlier magnitude, not a scaled random draw: scaling made the realised kurtosis swing 4.2-17.3 across
-    # seeds, which is the same fragility the old standard_t(df=3) fixture had. With a fraction p and magnitude c,
-    # excess kurtosis is ~ (3(1-p) + p*c^4) / (1-p + p*c^2)^2 - 3, i.e. ~9.4 here, on every seed.
+    # FIXED outlier magnitude, not a scaled random draw: scaling made the realised kurtosis swing 4.2-17.3 across seeds, which is the same fragility the old
+    # standard_t(df=3) fixture had. With a fraction p and magnitude c, excess kurtosis is ~ (3(1-p) + p*c^4) / (1-p + p*c^2)^2 - 3, i.e. ~9.4 here, on every seed.
     idx = rng.choice(n, size=max(1, round(n * 0.004)), replace=False)
     y[idx] = 8.0 * np.where(rng.random(idx.size) < 0.5, -1.0, 1.0)
     return y
@@ -186,9 +182,8 @@ class TestRegressionAnalyzer:
     def test_extreme_kurtosis_recommends_no_robust_loss(self):
         """Past the ceiling, Huber's gradient vanishes and the suite's objective-setter reverts to RMSE.
 
-        Recommending Huber anyway put this analyzer in direct contradiction with ``loss_recommendation`` on the
-        same statistic: a production target at excess_kurt=2415 got ``lgb/xgb/mlp huber`` here and an explicit
-        "Huber gradient collapses on extreme-kurt residual" rejection there (audit 2026-09-20, TRN-06).
+        Recommending Huber anyway put this analyzer in direct contradiction with ``loss_recommendation`` on the same statistic: a production target at excess_kurt=2415
+        got ``lgb/xgb/mlp huber`` here and an explicit "Huber gradient collapses on extreme-kurt residual" rejection there (audit 2026-09-20, TRN-06).
         """
         rng = np.random.default_rng(77)
         n = 5000
@@ -212,11 +207,9 @@ class TestRegressionAnalyzer:
         assert np_overrides.get("use_layernorm") is False
 
     def test_per_group_ar_robust_to_one_huge_group_via_fisher_z(self):
-        """Per-group AR aggregation uses Fisher-z + reverse so one huge group
-        doesn't drown out 99 small groups. Prior size-weighted form would have
-        let a single dominant group's AR=0.95 vote average 0.9 even when 99
-        small groups had AR=0. The Fisher-z form weighs each group equally, so
-        the aggregate reflects 'AR is present in MOST groups, not just one'."""
+        """Per-group AR aggregation uses Fisher-z + reverse so one huge group doesn't drown out 99 small groups. Prior size-weighted form would have let a single dominant
+        group's AR=0.95 vote average 0.9 even when 99 small groups had AR=0. The Fisher-z form weighs each group equally, so the aggregate reflects 'AR is present in
+        MOST groups, not just one'."""
         rng = np.random.default_rng(800)
         # 1 huge group of 10_000 rows with strong AR(1) phi=0.95
         big_y = np.zeros(10_000, dtype=np.float64)
@@ -232,17 +225,15 @@ class TestRegressionAnalyzer:
             ]
         )
         rep = analyze_target_distribution(y, group_ids=group_ids, has_time_axis=False)
-        # Fisher-z aggregates per-group correlations as INDIVIDUAL samples.
-        # 1 group with AR=~0.95 + 99 with AR=~0 -> Fisher-z mean is dominated by
-        # the 99 iid groups, so the aggregate AR should be near 0, NOT near 0.95.
+        # Fisher-z aggregates per-group correlations as INDIVIDUAL samples. 1 group with AR=~0.95 + 99 with AR=~0 -> Fisher-z mean is dominated by the 99 iid groups, so
+        # the aggregate AR should be near 0, NOT near 0.95.
         ar = rep.diagnostics.get("lag1_autocorr_per_group")
         assert ar is not None
         assert abs(ar) < 0.3, f"Fisher-z aggregate should NOT inherit the single huge group's AR; got {ar:.3f}"
 
     def test_per_group_ar_warns_on_disordered_group_rows(self, caplog):
-        """When rows of the same group are scattered (not contiguous), the
-        per-group AR detector silently false-negatives. The ordering check
-        WARN-logs so the operator sees the assumption violation."""
+        """When rows of the same group are scattered (not contiguous), the per-group AR detector silently false-negatives. The ordering check WARN-logs so the operator
+        sees the assumption violation."""
         import logging
 
         rng = np.random.default_rng(801)
@@ -273,11 +264,9 @@ class TestRegressionAnalyzer:
         ), "ordering-check WARN missing on shuffled data; per-group AR detector would silently false-negative without surfacing the assumption violation."
 
     def test_strong_AR_per_group_when_time_axis_false_but_groups_supplied(self):
-        """Per-group AR (2026-05-21 fix #5): TVT-like data where rows are ordered
-        WITHIN each group but not across groups. Global lag-1 autocorr looks low
-        because group boundaries inject discontinuities; per-group autocorr
-        averaged by size catches the true AR signal. Suite caller passes
-        ``has_time_axis=False`` (no timestamps) but ``group_ids`` is non-None."""
+        """Per-group AR (2026-05-21 fix #5): TVT-like data where rows are ordered WITHIN each group but not across groups. Global lag-1 autocorr looks low because group
+        boundaries inject discontinuities; per-group autocorr averaged by size catches the true AR signal. Suite caller passes ``has_time_axis=False`` (no timestamps)
+        but ``group_ids`` is non-None."""
         rng = np.random.default_rng(700)
         n_groups, rpg = 100, 100
         group_ids = np.repeat(np.arange(n_groups), rpg)
@@ -299,8 +288,7 @@ class TestRegressionAnalyzer:
         assert "lag1_autocorr_per_group" in rep.diagnostics
 
     def test_strong_AR_skipped_when_time_axis_false_AND_no_groups(self):
-        """With NEITHER timestamps NOR group_ids supplied, the AR detector has
-        no honest signal to compute -- must skip entirely (no false positive)."""
+        """With NEITHER timestamps NOR group_ids supplied, the AR detector has no honest signal to compute -- must skip entirely (no false positive)."""
         rng = np.random.default_rng(701)
         n = 4000
         ar = np.zeros(n, dtype=np.float64)
@@ -329,10 +317,8 @@ class TestRegressionAnalyzer:
         assert any("skewed_target" in p for p in rep.pathologies), rep.pathologies
 
     def test_near_constant_target_hard_warn(self):
-        # Constant float target with explicit regression type so the auto-classify
-        # heuristic (which treats single-unique-value floats as classification)
-        # doesn't intercept. A truly constant target should hit the regression-side
-        # near_constant detector and short-circuit before kurtosis/skew run.
+        # Constant float target with explicit regression type so the auto-classify heuristic (which treats single-unique-value floats as classification) doesn't
+        # intercept. A truly constant target should hit the regression-side near_constant detector and short-circuit before kurtosis/skew run.
         """Near constant target hard warn."""
         y = np.full(5000, 42.0)
         rep = analyze_target_distribution(y, has_time_axis=False, target_type="regression")
@@ -349,8 +335,7 @@ class TestRegressionAnalyzer:
         rep = analyze_target_distribution(y, group_ids=groups, has_time_axis=False)
         assert any("clustered_target" in p for p in rep.pathologies), rep.pathologies
         assert rep.knob_overrides.get("split_config", {}).get("prefer_group_aware") is True
-        # E5.2: clustered targets also recommend use_layernorm=False (per-row LayerNorm
-        # destroys the between-row absolute-scale signal that the group label encodes).
+        # E5.2: clustered targets also recommend use_layernorm=False (per-row LayerNorm destroys the between-row absolute-scale signal that the group label encodes).
         np_overrides = rep.knob_overrides.get("mlp_kwargs", {}).get("network_params", {})
         assert np_overrides.get("use_layernorm") is False, f"E5.2: clustered target must also disable MLP LayerNorm; got {np_overrides}"
 
@@ -449,8 +434,7 @@ class TestMergeIntoConfig:
         assert merged["mlp_kwargs"]["model_params"]["loss_fn"] == "huber"
 
     def test_non_dict_user_slot_preserved(self):
-        # Caller had ``mlp_kwargs=None`` (or some non-dict sentinel): the merger
-        # must NOT crash; it bails on that slot. The slot stays as the caller put it.
+        # Caller had ``mlp_kwargs=None`` (or some non-dict sentinel): the merger must NOT crash; it bails on that slot. The slot stays as the caller put it.
         """Non dict user slot preserved."""
         rng = np.random.default_rng(302)
         y = rng.standard_t(df=3, size=5000)
@@ -461,10 +445,9 @@ class TestMergeIntoConfig:
 
 
 def test_fused_moments_match_standalone_helpers():
-    """analyze_target_distribution derives excess_kurtosis + skew from a single standardised-z pass reusing the already
-    computed mu/sigma, instead of calling _excess_kurtosis / _skewness (which each recompute mean+std and re-materialise
-    z). Regression sensor: the fused diagnostics must stay bit-identical to the standalone helpers on the same input, so
-    a future edit to either side that silently diverges the moment math is caught."""
+    """analyze_target_distribution derives excess_kurtosis + skew from a single standardised-z pass reusing the already computed mu/sigma, instead of calling
+    _excess_kurtosis / _skewness (which each recompute mean+std and re-materialise z). Regression sensor: the fused diagnostics must stay bit-identical to the
+    standalone helpers on the same input, so a future edit to either side that silently diverges the moment math is caught."""
     rng = np.random.default_rng(7)
     for seed_shift in range(6):
         n = 5000 + 1000 * seed_shift
@@ -476,10 +459,9 @@ def test_fused_moments_match_standalone_helpers():
 
 
 def test_lag_autocorr_matches_corrcoef_reference():
-    """_lag_autocorr computes Pearson autocorrelation directly via three dot products instead of np.corrcoef (2.9x on
-    the lag-scan at n=300k). Regression sensor: the direct form must match the np.corrcoef reference to within reduction-
-    order noise (~1e-12) across lags and array shapes, and preserve the constant-slice -> 0.0 and too-short -> 0.0 guards
-    that the strong-AR detector relies on."""
+    """_lag_autocorr computes Pearson autocorrelation directly via three dot products instead of np.corrcoef (2.9x on the lag-scan at n=300k). Regression sensor: the
+    direct form must match the np.corrcoef reference to within reduction-order noise (~1e-12) across lags and array shapes, and preserve the constant-slice -> 0.0
+    and too-short -> 0.0 guards that the strong-AR detector relies on."""
     from mlframe.training.targets._target_distribution_analyzer_stats import _lag_autocorr
 
     np.random.default_rng(5)
@@ -496,14 +478,11 @@ def test_lag_autocorr_matches_corrcoef_reference():
 
 
 def test_check_within_group_ordering_many_small_groups():
-    """Regression for the 2026-07-19 fix: the old implementation strided through the
-    array (comparing group_ids[::step] elements to each other) instead of sampling
-    true adjacent (i, i+1) pairs. With 2000 groups of 5 rows each (10,000 rows total,
-    default n_check=1024), old step = 10000 // 1024 = 9, which is > the group size of 5,
-    so the stride almost always lands in a different group even though the data is
-    perfectly sorted by group -- the old code returned False (falsely "not ordered")
-    here; verified empirically against both the old and current formula before writing
-    this test. The fixed function must return True for this genuinely sorted input."""
+    """Regression for the 2026-07-19 fix: the old implementation strided through the array (comparing group_ids[::step] elements to each other) instead of sampling
+    true adjacent (i, i+1) pairs. With 2000 groups of 5 rows each (10,000 rows total, default n_check=1024), old step = 10000 // 1024 = 9, which is > the group size
+    of 5, so the stride almost always lands in a different group even though the data is perfectly sorted by group -- the old code returned False (falsely "not
+    ordered") here; verified empirically against both the old and current formula before writing this test. The fixed function must return True for this genuinely
+    sorted input."""
     from mlframe.training.targets._target_distribution_analyzer_stats import _check_within_group_ordering
 
     n_groups, rpg = 2000, 5
@@ -512,8 +491,7 @@ def test_check_within_group_ordering_many_small_groups():
 
 
 def test_check_within_group_ordering_shuffled_returns_false():
-    """Sanity companion to test_check_within_group_ordering_many_small_groups: the fix
-    must not introduce a false positive. Shuffling the same many-small-groups array
+    """Sanity companion to test_check_within_group_ordering_many_small_groups: the fix must not introduce a false positive. Shuffling the same many-small-groups array
     destroys the adjacent-pair structure, so the check must still report False."""
     from mlframe.training.targets._target_distribution_analyzer_stats import _check_within_group_ordering
 

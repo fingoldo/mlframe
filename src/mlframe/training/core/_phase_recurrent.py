@@ -1,22 +1,18 @@
 """Recurrent model training (LSTM, GRU, RNN, Transformer). Neural max_time defaults to P95 of prior non-neural model train times.
 
-Recurrent models are trained AFTER the per-target booster loop; they are integrated into the ensemble via
-``_rerun_ensemble_with_recurrent`` immediately after their fit, before the suite returns. Prior to the integration
-helper added in this module, recurrent models silently never joined the blend: ``score_ensemble`` had already
-run for the target by the time ``train_recurrent_models`` appended them to ``ctx.models[type][target]``.
+Recurrent models are trained AFTER the per-target booster loop; they are integrated into the ensemble via ``_rerun_ensemble_with_recurrent`` immediately after
+their fit, before the suite returns. Prior to the integration helper added in this module, recurrent models silently never joined the blend: ``score_ensemble``
+had already run for the target by the time ``train_recurrent_models`` appended them to ``ctx.models[type][target]``.
 
 predict-time replay closure.
 
-``core/predict.py`` does NOT re-run score_ensemble at predict time -- it reads the already-blended
-ensemble metadata stamped at train time (rrf_k, chosen flavour, member list) and per-member
-predict outputs are blended via ``_combine_probs``. Recurrent members live in ``ctx.models[type][target]``
-the same dict predict-side reads, so they ARE included in the per-member predict loop and the final
-blend honours their contribution.
+``core/predict.py`` does NOT re-run score_ensemble at predict time -- it reads the already-blended ensemble metadata stamped at train time (rrf_k, chosen
+flavour, member list) and per-member predict outputs are blended via ``_combine_probs``. Recurrent members live in ``ctx.models[type][target]`` the same dict
+predict-side reads, so they ARE included in the per-member predict loop and the final blend honours their contribution.
 
-The original concern ("live predict path that rebuilds the ensemble in-memory will miss recurrent
-members") is closed by sharing the ``_apply_recurrent_to_ensemble`` helper below: any future code
-path that wants to live-rebuild the ensemble at predict time imports the same helper, ensuring the
-recurrent integration semantics stay symmetric between train and predict. No outstanding gap.
+The original concern ("live predict path that rebuilds the ensemble in-memory will miss recurrent members") is closed by sharing the
+``_apply_recurrent_to_ensemble`` helper below: any future code path that wants to live-rebuild the ensemble at predict time imports the same helper, ensuring
+the recurrent integration semantics stay symmetric between train and predict. No outstanding gap.
 """
 from __future__ import annotations
 
@@ -45,10 +41,9 @@ logger = logging.getLogger(__name__)
 def _configure_recurrent_params(*args, **kwargs):
     """Thin forwarder to ``training.trainer._configure_recurrent_params``, imported at call time.
 
-    At module scope that import closed a cycle: ``trainer`` imports ``_trainer_train_and_evaluate``, which
-    imports ``_calib_oof_outputs``, which imports ``training.core`` -- whose ``__init__`` reaches this
-    module, back into a ``trainer`` still halfway through executing. Deferring it to call time breaks the
-    cycle while keeping the name a module attribute, which is what ``test_core_coverage`` patches.
+    At module scope that import closed a cycle: ``trainer`` imports ``_trainer_train_and_evaluate``, which imports ``_calib_oof_outputs``, which imports
+    ``training.core`` -- whose ``__init__`` reaches this module, back into a ``trainer`` still halfway through executing. Deferring it to call time breaks the cycle
+    while keeping the name a module attribute, which is what ``test_core_coverage`` patches.
     """
     from ..trainer import _configure_recurrent_params as _impl
 
@@ -85,14 +80,11 @@ def _coerce_features_to_float32(
 ) -> Optional[np.ndarray]:
     """Convert a DataFrame / Series / ndarray to a contiguous float32 ndarray.
 
-    POLARS-PANDAS-CHURN fix: the recurrent path predicts on the same train/val/test frames three
-    times per member (train_preds / val_preds / test_preds), each time paying a polars->numpy +
-    np.asarray(float32) round-trip. When ``cache`` is supplied, the result is memoised by
-    ``cache_key`` (typically a (split_label, id(frame), cols_signature) tuple) so the second and
-    third hits return the cached buffer. The ``cols_signature`` component guards against
-    in-place column mutations between calls on the same frame id (a column add/remove invalidates
-    the cached ndarray's column layout). Already-float32 ndarrays are returned unchanged without
-    the asarray copy.
+    POLARS-PANDAS-CHURN fix: the recurrent path predicts on the same train/val/test frames three times per member (train_preds / val_preds / test_preds), each time
+    paying a polars->numpy + np.asarray(float32) round-trip. When ``cache`` is supplied, the result is memoised by ``cache_key`` (typically a (split_label,
+    id(frame), cols_signature) tuple) so the second and third hits return the cached buffer. The ``cols_signature`` component guards against in-place column
+    mutations between calls on the same frame id (a column add/remove invalidates the cached ndarray's column layout). Already-float32 ndarrays are returned
+    unchanged without the asarray copy.
     """
     if features is None:
         return None
@@ -143,15 +135,13 @@ def _safe_predict_recurrent(
 ) -> np.ndarray | None:
     """Predict on val/test for a fitted recurrent model. Returns None on any failure so the caller can degrade.
 
-    Features arrive as pandas/polars DataFrames from the suite splits; the wrapper's predict path calls
-    ``_compute_cache_key(features, ...)`` which reads ``features.dtype`` BEFORE ``_create_dataset`` would
-    normalise to ndarray, so a DataFrame at the predict boundary blows up with ``'DataFrame' has no attribute
+    Features arrive as pandas/polars DataFrames from the suite splits; the wrapper's predict path calls ``_compute_cache_key(features, ...)`` which reads
+    ``features.dtype`` BEFORE ``_create_dataset`` would normalise to ndarray, so a DataFrame at the predict boundary blows up with ``'DataFrame' has no attribute
     'dtype'``. Cast to a float32 ndarray here (the same shape contract the wrapper documents).
 
-    POLARS-PANDAS-CHURN: when ``ctx`` is supplied, cache the coerced float32 array on
-    ``ctx._recurrent_numpy_cache`` keyed by ``(split, id(features))``. The cache is invalidated by
-    ``_release_ctx_polars_frames``. Correction (audit 38-F20): the cache holds the ndarray, not the frame, so nothing
-    keeps the frame alive; a freed pandas frame's id can be reused while its entry is still cached.
+    POLARS-PANDAS-CHURN: when ``ctx`` is supplied, cache the coerced float32 array on ``ctx._recurrent_numpy_cache`` keyed by ``(split, id(features))``. The cache
+    is invalidated by ``_release_ctx_polars_frames``. Correction (audit 38-F20): the cache holds the ndarray, not the frame, so nothing keeps the frame alive; a
+    freed pandas frame's id can be reused while its entry is still cached.
     """
     if sequences is None and features is None:
         return None
@@ -237,9 +227,8 @@ def _build_recurrent_member_entry(
 
 
 def _validate_member_shape_uniformity(members: list, *, target_name: str) -> bool:
-    """Defensive check: every member's val_preds (where present) must share shape[0]; same for test_preds.
-    The booster-ensemble path already enforces this implicitly via the splits; this guard surfaces a shape
-    drift coming from the recurrent side BEFORE handing the augmented list to ``score_ensemble``."""
+    """Defensive check: every member's val_preds (where present) must share shape[0]; same for test_preds. The booster-ensemble path already enforces this implicitly
+    via the splits; this guard surfaces a shape drift coming from the recurrent side BEFORE handing the augmented list to ``score_ensemble``."""
     for attr in ("val_preds", "test_preds", "train_preds"):
         sizes = []
         for m in members:
@@ -268,11 +257,9 @@ def _apply_recurrent_to_ensemble(
 ) -> dict:
     """Idempotent helper that re-runs the score_ensemble step with recurrent members included.
 
-    SKEW-RECURRENT: both train (``_rerun_ensemble_with_recurrent``) and predict (``core/predict.py``)
-    need to replay the same recurrent-augmented blend. Extracted here so the predict side can call
-    it without duplicating the slicing / kwarg-filtering logic. The function is idempotent: calling
-    it twice on the same ``ensemble_dict`` returns the same result modulo numerical noise from the
-    second score_ensemble run (which sees the same member list and the same targets).
+    SKEW-RECURRENT: both train (``_rerun_ensemble_with_recurrent``) and predict (``core/predict.py``) need to replay the same recurrent-augmented blend. Extracted
+    here so the predict side can call it without duplicating the slicing / kwarg-filtering logic. The function is idempotent: calling it twice on the same
+    ``ensemble_dict`` returns the same result modulo numerical noise from the second score_ensemble run (which sees the same member list and the same targets).
 
     Args:
         ctx: TrainingContext (used for train_idx / val_idx / test_idx and verbose).
@@ -283,8 +270,7 @@ def _apply_recurrent_to_ensemble(
         target_values: aligned target array for index slicing.
 
     Returns:
-        Either the rebuilt ``{method_name: ens_result}`` dict or ``ensemble_dict`` unchanged on
-        failure / no-op.
+        Either the rebuilt ``{method_name: ens_result}`` dict or ``ensemble_dict`` unchanged on failure / no-op.
     """
     members = _real_members(ctx, target_type, target_name)
     if len(members) < 2:
@@ -296,9 +282,8 @@ def _apply_recurrent_to_ensemble(
     from mlframe.models.ensembling import score_ensemble
 
     try:
-        # pandas Series ``[positional_idx]`` is LABEL-indexed, so for a non-default Series index this returns
-        # the wrong rows. Route Series through .iloc for positional semantics; ndarray / pl.Series keep
-        # __getitem__ semantics which ARE positional. Mirrors the guard in _phase_train_one_target:895-899.
+        # pandas Series ``[positional_idx]`` is LABEL-indexed, so for a non-default Series index this returns the wrong rows. Route Series through .iloc for positional
+        # semantics; ndarray / pl.Series keep __getitem__ semantics which ARE positional. Mirrors the guard in _phase_train_one_target:895-899.
         train_target = _coerce_to_numpy(_slice_positional(target_values, ctx.train_idx))
         val_target = _coerce_to_numpy(_slice_positional(target_values, ctx.val_idx))
         test_target = _coerce_to_numpy(_slice_positional(target_values, ctx.test_idx))
@@ -308,9 +293,8 @@ def _apply_recurrent_to_ensemble(
 
     # C-P1-10: recurrent members may be trained on sequence-aligned slices whose row count differs from
     # the dense (train|val|test)_idx the booster ensemble uses. If any member's *_preds row count fails
-    # to match the sliced target row count, the score_ensemble blend mixes predictions for different rows
-    # than the booster -- silent contamination. Refuse to rerun in that case rather than emitting a bad
-    # blend; the original ensemble_dict is returned and the suite reports the booster-only result.
+    # to match the sliced target row count, the score_ensemble blend mixes predictions for different rows than the booster -- silent contamination. Refuse to rerun in
+    # that case rather than emitting a bad blend; the original ensemble_dict is returned and the suite reports the booster-only result.
     for _split_name, _sliced, _attr in (
         ("train", train_target, "train_preds"),
         ("val", val_target, "val_preds"),
@@ -336,19 +320,14 @@ def _apply_recurrent_to_ensemble(
 
     sig = inspect.signature(score_ensemble)
     accepted = set(sig.parameters.keys())
-    # Per-target sample_weight pulled from ctx.sample_weights (suite-supplied via FTE.get_sample_weights).
-    # Without this, the recurrent-rerun ensemble's gate / NNLS / RRF stages compute UNWEIGHTED
-    # even when the suite was running recency- or fairness-weighted training -> the rebuilt
-    # ensemble (which OVERWRITES the prior ensemble at L331) is strictly weaker than the
-    # pre-recurrent build on weighted suites.
+    # Per-target sample_weight pulled from ctx.sample_weights (suite-supplied via FTE.get_sample_weights). Without this, the recurrent-rerun ensemble's gate / NNLS /
+    # RRF stages compute UNWEIGHTED even when the suite was running recency- or fairness-weighted training -> the rebuilt ensemble (which OVERWRITES the prior
+    # ensemble at L331) is strictly weaker than the pre-recurrent build on weighted suites.
     from ._ctx_sample_weight import resolve_ctx_sample_weight
 
     _sw_for_target = resolve_ctx_sample_weight(ctx)
-    # ``ctx.model_name or 'mdl'``
-    # silently injected the prefix ``mdl`` when the caller's ctx had
-    # ``model_name=""``. Empty string is a legitimate "no prefix" intent
-    # (yields names like ``__target__recurrent_rerun``); None should
-    # collapse to ``mdl``. Use explicit None-check.
+    # ``ctx.model_name or 'mdl'`` silently injected the prefix ``mdl`` when the caller's ctx had ``model_name=""``. Empty string is a legitimate "no prefix" intent
+    # (yields names like ``__target__recurrent_rerun``); None should collapse to ``mdl``. Use explicit None-check.
     _model_name_prefix = "mdl" if getattr(ctx, "model_name", None) is None else ctx.model_name
     kwargs = {
         "models_and_predictions": list(members),
@@ -374,12 +353,9 @@ def _apply_recurrent_to_ensemble(
             target_name, exc,
         )
         return ensemble_dict
-    # ``rebuilt is None`` => score_ensemble decided not to return an ensemble
-    # (caller may want the prior); ``rebuilt == {}`` => rebuild succeeded but
-    # the gate pruned every member, which is operationally distinct from "no
-    # rebuild". The previous ``rebuilt or ensemble_dict`` form conflated the
-    # two and silently swapped {} for the pre-recurrent ensemble, masking the
-    # signal that recurrent member dragged the gate too tight.
+    # ``rebuilt is None`` => score_ensemble decided not to return an ensemble (caller may want the prior); ``rebuilt == {}`` => rebuild succeeded but the gate pruned
+    # every member, which is operationally distinct from "no rebuild". The previous ``rebuilt or ensemble_dict`` form conflated the two and silently swapped {} for
+    # the pre-recurrent ensemble, masking the signal that recurrent member dragged the gate too tight.
     if rebuilt is None:
         return ensemble_dict
     if not rebuilt:
@@ -428,9 +404,8 @@ def _rerun_ensemble_with_recurrent(
     if len(members) < 2:
         return False
 
-    # Note: we proceed even when ``existing_ensembles`` is empty. A common case is exactly one booster + one
-    # recurrent member - there was no prior ensemble (score_ensemble needs >=2 members) but post-recurrent we
-    # now do, and the rebuild here is the FIRST time the target gets a real blend.
+    # Note: we proceed even when ``existing_ensembles`` is empty. A common case is exactly one booster + one recurrent member - there was no prior ensemble
+    # (score_ensemble needs >=2 members) but post-recurrent we now do, and the rebuild here is the FIRST time the target gets a real blend.
     existing_ensembles = ctx.ensembles.get(target_type, {}).get(target_name) if ctx.ensembles else None
 
     # Delegate to the shared helper so train-side and (future) predict-side replays agree byte-for-byte.
@@ -473,14 +448,10 @@ def _build_recurrent_fit_kwargs(
     model_clone: Any, ctx: Any, cur_target_name: str, train_sequences: Any, train_df_pd: Any, train_target: Any, eval_set: tuple | None
 ) -> dict:
     """Assemble the ``fit`` kwargs of a recurrent wrapper: data, eval_set, per-target sample_weight from ctx and tabular cat_features."""
-    # Thread per-target sample_weight from ctx so the recurrent model
-    # trains on the same weighted loss surface every other suite member
-    # uses. Pre-fix the recurrent wrapper trained UNWEIGHTED even on
-    # recency- / fairness-weighted suites, so the ensemble blend was
-    # silently biased toward the unweighted recurrent member. Defensive
-    # try/except per fit-call signature inspection: older wrapper
-    # versions may not accept sample_weight; fall back to unweighted
-    # fit + WARN so the caller sees the path was taken.
+    # Thread per-target sample_weight from ctx so the recurrent model trains on the same weighted loss surface every other suite member uses. Pre-fix the recurrent
+    # wrapper trained UNWEIGHTED even on recency- / fairness-weighted suites, so the ensemble blend was silently biased toward the unweighted recurrent member.
+    # Defensive try/except per fit-call signature inspection: older wrapper versions may not accept sample_weight; fall back to unweighted fit + WARN so the caller
+    # sees the path was taken.
     from ._ctx_sample_weight import resolve_ctx_sample_weight
 
     _sw_for_target = resolve_ctx_sample_weight(ctx)
@@ -572,10 +543,9 @@ def _predict_recurrent_splits(
     ctx: Any,
 ) -> tuple[Any, Any, Any]:
     """Predict train/val/test with a fitted recurrent member; a split whose prediction fails (or has no data) comes back None."""
-    # ctx-aware path: compute preds on each split, build a member entry, append.
-    # test_df_pd is threaded through the kwarg (main.py passes it); fallback to None if missing.
-    # POLARS-PANDAS-CHURN: ``ctx`` + ``split`` enable the per-frame numpy-coercion cache
-    # so the (train/val/test) features arrays aren't re-coerced for each recurrent member.
+    # ctx-aware path: compute preds on each split, build a member entry, append. test_df_pd is threaded through the kwarg (main.py passes it); fallback to None if
+    # missing. POLARS-PANDAS-CHURN: ``ctx`` + ``split`` enable the per-frame numpy-coercion cache so the (train/val/test) features arrays aren't re-coerced for each
+    # recurrent member.
     train_preds = _safe_predict_recurrent(
         model=model_clone, sequences=train_sequences,
         features=train_df_pd if train_df_pd is not None else None,
@@ -620,11 +590,9 @@ def train_recurrent_models(
 ) -> dict:
     """Train recurrent models across all target types and targets.
 
-    When ``ctx`` is supplied (current wiring), each fitted recurrent model gets val/test/train preds
-    computed and is wrapped into a member-entry compatible with ``score_ensemble``; then
-    ``_rerun_ensemble_with_recurrent`` rebuilds the per-target ensemble so the recurrent members actually
-    participate. Without ctx the legacy raw-model-append behaviour is preserved for back-compat with any
-    direct caller outside the suite orchestrator.
+    When ``ctx`` is supplied (current wiring), each fitted recurrent model gets val/test/train preds computed and is wrapped into a member-entry compatible with
+    ``score_ensemble``; then ``_rerun_ensemble_with_recurrent`` rebuilds the per-target ensemble so the recurrent members actually participate. Without ctx the
+    legacy raw-model-append behaviour is preserved for back-compat with any direct caller outside the suite orchestrator.
     """
     if not recurrent_models:
         return models
@@ -644,9 +612,8 @@ def train_recurrent_models(
         use_regression=use_regression,
     )
 
-    # Track which (target_type, target_name) pairs gained at least one recurrent member, so the helper only
-    # reruns the ensemble once per target (not once per recurrent model). Avoids paying score_ensemble's cost
-    # N times when N recurrent variants train successfully.
+    # Track which (target_type, target_name) pairs gained at least one recurrent member, so the helper only reruns the ensemble once per target (not once per
+    # recurrent model). Avoids paying score_ensemble's cost N times when N recurrent variants train successfully.
     targets_with_recurrent: dict = {}
 
     for recurrent_model_name in tqdmu_lazy_start(recurrent_models, desc="recurrent model"):
@@ -665,9 +632,8 @@ def train_recurrent_models(
                 if verbose:
                     logger.info("Training %s for target %s...", recurrent_model_name, cur_target_name)
 
-                # ``hasattr(pd.Series, "__getitem__")`` is True but Series[positional] is LABEL-indexed --
-                # mirror the isinstance(...) guard used in _phase_train_one_target:895-899 so non-default
-                # indices don't silently produce label-indexed (wrong-row) slices.
+                # ``hasattr(pd.Series, "__getitem__")`` is True but Series[positional] is LABEL-indexed -- mirror the isinstance(...) guard used in
+                # _phase_train_one_target:895-899 so non-default indices don't silently produce label-indexed (wrong-row) slices.
                 train_target = _coerce_to_numpy(_slice_positional(target_values, train_idx))
                 val_target = _coerce_to_numpy(_slice_positional(target_values, val_idx))
 
@@ -676,11 +642,9 @@ def train_recurrent_models(
                 _timeout = _compute_neural_max_time(_non_neural_train_times)
                 _apply_recurrent_timeout(_timeout, model_clone, verbose, recurrent_model_name)
 
-                # Build the eval_set tuple the wrapper actually accepts. Pre-fix this passed val_sequences=,
-                # val_features=, val_labels= as kwargs - none of which exist on RecurrentRegressorWrapper.fit
-                # / RecurrentClassifierWrapper.fit, so every recurrent fit raised TypeError and the existing
-                # smoke test only survived via except-skip. The wrapper's _create_eval_dataset accepts a
-                # 2-tuple (features, labels) or 3-tuple (sequences, features, labels).
+                # Build the eval_set tuple the wrapper actually accepts. Pre-fix this passed val_sequences=, val_features=, val_labels= as kwargs - none of which exist on
+                # RecurrentRegressorWrapper.fit / RecurrentClassifierWrapper.fit, so every recurrent fit raised TypeError and the existing smoke test only survived via
+                # except-skip. The wrapper's _create_eval_dataset accepts a 2-tuple (features, labels) or 3-tuple (sequences, features, labels).
                 eval_set: tuple | None = None
                 eval_set = _build_recurrent_eval_set(val_target, val_sequences, val_df_pd, eval_set)
 
@@ -700,11 +664,8 @@ def train_recurrent_models(
                     ctx=ctx,
                 )
 
-                # ``use_ordinary_models=False`` + ``recurrent_models=[lstm]`` is a
-                # valid suite combo where the recurrent branch is the only producer
-                # for this target_type. Ensure the nested entry exists before
-                # appending so we don't trip ``KeyError`` on a fresh
-                # ``models[target_type]`` slot.
+                # ``use_ordinary_models=False`` + ``recurrent_models=[lstm]`` is a valid suite combo where the recurrent branch is the only producer for this target_type. Ensure
+                # the nested entry exists before appending so we don't trip ``KeyError`` on a fresh ``models[target_type]`` slot.
                 models.setdefault(target_type, {}).setdefault(cur_target_name, [])
 
                 if val_preds_arr is None and test_preds_arr is None and train_preds is None:

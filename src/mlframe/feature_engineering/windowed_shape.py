@@ -1,23 +1,18 @@
 """Rolling-window shape features.
 
-Per-row shape statistics computed over a fixed-K trailing window inside
-each group. Distinct from ``numerical.compute_numaggs`` which produces
-SCALAR features over a whole vector; here we produce one feature value
-per ROW (rolling).
+Per-row shape statistics computed over a fixed-K trailing window inside each group. Distinct from ``numerical.compute_numaggs`` which produces SCALAR features
+over a whole vector; here we produce one feature value per ROW (rolling).
 
 Primitives implemented:
 
 * ``add_rolling_mean_abs_d2_features`` -- mean(|x_{t+1} - 2*x_t + x_{t-1}|)
   per window; bounded acceleration proxy useful for telemetry / sensor
   drift detection.
-* ``add_rolling_extrema_count_features`` -- (n_peaks, n_troughs) per
-  window; pattern-of-shape signal orthogonal to rolling-std.
-* ``add_rolling_integral_above_baseline_features`` -- cumulative
-  positive deviation from a baseline (well-median by default); useful
-  for "excess signal" accumulation features.
+* ``add_rolling_extrema_count_features`` -- (n_peaks, n_troughs) per window; pattern-of-shape signal orthogonal to rolling-std.
+* ``add_rolling_integral_above_baseline_features`` -- cumulative positive deviation from a baseline (well-median by default); useful for "excess signal"
+  accumulation features.
 
-Underpinned by ``grouped.per_group_sliding_window`` so per-group
-boundary handling is consistent across the family.
+Underpinned by ``grouped.per_group_sliding_window`` so per-group boundary handling is consistent across the family.
 """
 
 from __future__ import annotations
@@ -48,11 +43,8 @@ from .grouped import per_group_sliding_window
 def _longest_monotone_run_kernel(d: np.ndarray, direction_code: int) -> np.ndarray:
     """Longest strictly-monotone sign-run length per window row of a diff matrix.
 
-    ``direction_code``: 0=up, 1=down, 2=any (max of up/down). Returns the
-    monotone-subsequence length (sign-run + 1, min 1) per row. Rows are
-    independent, so the outer scan runs in parallel. Mirrors the original
-    per-row Python loop exactly (verified bit-identical, ~150x faster at 200k
-    windows / K=20).
+    ``direction_code``: 0=up, 1=down, 2=any (max of up/down). Returns the monotone-subsequence length (sign-run + 1, min 1) per row. Rows are independent, so the
+    outer scan runs in parallel. Mirrors the original per-row Python loop exactly (verified bit-identical, ~150x faster at 200k windows / K=20).
     """
     n_wins, n_d = d.shape
     max_run = np.empty(n_wins, dtype=np.int32)
@@ -90,13 +82,11 @@ def _longest_monotone_run_kernel(d: np.ndarray, direction_code: int) -> np.ndarr
 def _quantile_spread_kernel(wins: np.ndarray, q_low: float, q_high: float) -> np.ndarray:
     """Per-window ``quantile(q_high) - quantile(q_low)`` over the rows of a sliding-window matrix.
 
-    Replaces ``np.quantile(wins, [q_low, q_high], axis=1)`` (which partitions the whole
-    ``(n_windows, K)`` matrix + allocates a copy + interpolates in separate passes) with a single
-    prange pass: each window's K values are copied into a thread-local buffer, sorted, and the two
-    linear-interpolated quantiles are read off. Bit-identical by construction to numpy ``method='linear'``:
-    virtual index ``q*(K-1)``, neighbours floor/ceil, and the exact two-branch ``_lerp``
-    (``a+(b-a)*t`` for ``t<0.5`` else ``b-(b-a)*(1-t)``). Assumes finite input (the Python wrapper
-    falls back to numpy for any NaN-containing segment, matching numpy's sort-NaN-to-end semantics).
+    Replaces ``np.quantile(wins, [q_low, q_high], axis=1)`` (which partitions the whole ``(n_windows, K)`` matrix + allocates a copy + interpolates in separate
+    passes) with a single prange pass: each window's K values are copied into a thread-local buffer, sorted, and the two linear-interpolated quantiles are read off.
+    Bit-identical by construction to numpy ``method='linear'``:
+    virtual index ``q*(K-1)``, neighbours floor/ceil, and the exact two-branch ``_lerp`` (``a+(b-a)*t`` for ``t<0.5`` else ``b-(b-a)*(1-t)``). Assumes finite input
+    (the Python wrapper falls back to numpy for any NaN-containing segment, matching numpy's sort-NaN-to-end semantics).
     """
     n_wins, K = wins.shape
     out = np.empty(n_wins, dtype=np.float64)
@@ -136,15 +126,12 @@ def _quantile_spread_kernel(wins: np.ndarray, q_low: float, q_high: float) -> np
 def _zero_crossings_kernel(wins: np.ndarray, center_code: int) -> np.ndarray:
     """Per-window count of sign changes of ``(window - center)`` over the rows of a sliding-window matrix.
 
-    ``center_code``: 0=zero, 1=median, 2=mean. Replaces the numpy multi-pass per segment
-    (``np.sign`` alloc + the ``s[:,1:]*s[:,:-1] < 0`` product+boolean allocs + ``sum(axis=1)`` + ``astype``)
-    with a single prange pass: each window computes its center, then walks the K values once tracking the
-    immediately-previous sign, incrementing when the ADJACENT pair has opposite nonzero signs. Bit-identical
-    by construction to the numpy path: the crossing predicate ``sign(s[t])*sign(s[t-1]) < 0`` fires iff the
-    two ADJACENT neighbours are both nonzero with opposite sign (a zero at either position yields product 0,
-    so no crossing -- the comparison is strictly adjacent, NOT prev-nonzero). Median uses an in-place sort matching ``np.median`` (mean of the two
-    middle order-statistics for even K). Rows are independent so the outer scan parallelises. Assumes
-    finite input (the Python wrapper falls back to numpy for any NaN-containing segment).
+    ``center_code``: 0=zero, 1=median, 2=mean. Replaces the numpy multi-pass per segment (``np.sign`` alloc + the ``s[:,1:]*s[:,:-1] < 0`` product+boolean allocs +
+    ``sum(axis=1)`` + ``astype``) with a single prange pass: each window computes its center, then walks the K values once tracking the immediately-previous sign,
+    incrementing when the ADJACENT pair has opposite nonzero signs. Bit-identical by construction to the numpy path: the crossing predicate
+    ``sign(s[t])*sign(s[t-1]) < 0`` fires iff the two ADJACENT neighbours are both nonzero with opposite sign (a zero at either position yields product 0, so no
+    crossing -- the comparison is strictly adjacent, NOT prev-nonzero). Median uses an in-place sort matching ``np.median`` (mean of the two middle order-statistics
+    for even K). Rows are independent so the outer scan parallelises. Assumes finite input (the Python wrapper falls back to numpy for any NaN-containing segment).
     """
     n_wins, K = wins.shape
     out = np.empty(n_wins, dtype=np.float64)
@@ -247,8 +234,7 @@ def _window_entropy_sorted(fin, m, n_bins, quantile_strategy):
         counts = np.zeros(nu - 1, dtype=np.int64)
         for j in range(m):
             x = fin[j]
-            # half-open [e[k], e[k+1]); last bin closed at the right edge.
-            # binary search for the rightmost edge <= x.
+            # half-open [e[k], e[k+1]); last bin closed at the right edge. binary search for the rightmost edge <= x.
             lo = 0
             hi = nu - 1
             while lo < hi:
@@ -272,9 +258,8 @@ def _shannon_entropy_binned_kernel(wins: np.ndarray, n_bins: int, quantile_strat
 
     Replaces the per-row Python loop (one ``np.quantile`` + ``np.unique`` + ``np.histogram`` +
     ``np.log`` dispatch per window) with a single prange pass. Bit-identical by construction:
-    quantile edges use numpy's linear interpolation, the histogram uses the same half-open
-    ``[e[i], e[i+1])`` binning with a closed last bin, and the entropy sum walks the same nonzero
-    probabilities. Rows are independent so the outer scan parallelises.
+    quantile edges use numpy's linear interpolation, the histogram uses the same half-open ``[e[i], e[i+1])`` binning with a closed last bin, and the entropy sum
+    walks the same nonzero probabilities. Rows are independent so the outer scan parallelises.
     """
     n_wins, K = wins.shape
     ent = np.full(n_wins, np.nan, dtype=np.float64)
@@ -302,14 +287,12 @@ def _total_variation_kernel(wins: np.ndarray, normalize: bool) -> np.ndarray:
     alloc + a separate sum pass, plus two more full-matrix reductions when ``normalize``) with a single prange
     pass that walks each window's K values once accumulating ``|w[c]-w[c-1]|`` left-to-right. Bit-identical by
     construction: the per-row sum order is exactly numpy's adjacent-difference left-to-right order, and the
-    ``normalize`` divisor uses the same ``(max-min)+1e-12`` over the window (max/min are order-invariant for
-    finite values). Rows are independent so the outer scan parallelises. Assumes finite input (the Python
-    wrapper falls back to numpy for any NaN-containing segment, matching numpy's NaN-propagation).
+    ``normalize`` divisor uses the same ``(max-min)+1e-12`` over the window (max/min are order-invariant for finite values). Rows are independent so the outer scan
+    parallelises. Assumes finite input (the Python wrapper falls back to numpy for any NaN-containing segment, matching numpy's NaN-propagation).
 
     The per-row sum walks the K-1 adjacent ``|diff|`` left-to-right; numpy's ``.sum(axis=1)`` uses pairwise
-    summation along the contiguous axis, so the two differ by ~1e-15 reduction-order ULPs at K=20 (zero at
-    K<=2). This is far below any decision threshold for a path-length / wiggle feature and cannot move a
-    selection, so the naive accumulation is kept for the single-pass win.
+    summation along the contiguous axis, so the two differ by ~1e-15 reduction-order ULPs at K=20 (zero at K<=2). This is far below any decision threshold for a
+    path-length / wiggle feature and cannot move a selection, so the naive accumulation is kept for the single-pass win.
     """
     n_wins, K = wins.shape
     out = np.empty(n_wins, dtype=np.float64)
@@ -328,11 +311,10 @@ def _total_variation_kernel(wins: np.ndarray, normalize: bool) -> np.ndarray:
                 wmax = v
             prev = v
         if normalize:
-            # Branch on a zero range rather than padding it. The pad is on the same scale as a genuinely tiny
-            # range -- a float32 price column around 1e5, or a sensor pinned at a setpoint, gives windows whose
-            # true range is ~1e-11 -- so `tv / (1e-11 + 1e-12)` reports 0.91 where the true normalised wiggle is
-            # 1.0, and 0.09 at a range of 1e-13. The same signal shifted or rescaled then yields a different
-            # feature. A constant window has tv == 0, so 0.0 is the right degenerate value and no division happens.
+            # Branch on a zero range rather than padding it. The pad is on the same scale as a genuinely tiny range -- a float32 price column around 1e5, or a sensor pinned
+            # at a setpoint, gives windows whose true range is ~1e-11 -- so `tv / (1e-11 + 1e-12)` reports 0.91 where the true normalised wiggle is 1.0, and 0.09 at a range
+            # of 1e-13. The same signal shifted or rescaled then yields a different feature. A constant window has tv == 0, so 0.0 is the right degenerate value and no
+            # division happens.
             out[r] = tv / (wmax - wmin) if wmax > wmin else 0.0
         else:
             out[r] = tv
@@ -366,15 +348,12 @@ def rolling_mean_abs_d2(
 def _peak_trough_counts(wins: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Per-window counts of strict local maxima and minima.
 
-    Strict definition: position ``i`` is a peak iff
-    ``w[i-1] < w[i] > w[i+1]``. End positions (0, K-1) are never
-    counted because they cannot be checked symmetrically.
+    Strict definition: position ``i`` is a peak iff ``w[i-1] < w[i] > w[i+1]``. End positions (0, K-1) are never counted because they cannot be checked
+    symmetrically.
 
-    A NaN comparison is always ``False``, so a NaN anywhere in a window would otherwise silently UNDERCOUNT
-    peaks/troughs (never raise, never signal) instead of propagating a "can't compute" result -- unlike every
-    other rolling function in this module, which explicitly checks ``np.isfinite``. A window containing any
-    NaN gets ``NaN`` for both counts here, matching this module's own ``fill_value=np.nan`` "can't compute"
-    convention.
+    A NaN comparison is always ``False``, so a NaN anywhere in a window would otherwise silently UNDERCOUNT peaks/troughs (never raise, never signal) instead of
+    propagating a "can't compute" result -- unlike every other rolling function in this module, which explicitly checks ``np.isfinite``. A window containing any NaN
+    gets ``NaN`` for both counts here, matching this module's own ``fill_value=np.nan`` "can't compute" convention.
     """
     wmid = wins[:, 1:-1]
     wleft = wins[:, :-2]
@@ -431,9 +410,8 @@ def rolling_extrema_density(
 ) -> np.ndarray:
     """``(n_peaks + n_troughs) / (K - 2)`` per group.
 
-    Single composite measuring shape-change rate (orthogonal to
-    rolling-std which measures magnitude). High density = wavy /
-    oscillatory window; low density = monotonic or flat.
+    Single composite measuring shape-change rate (orthogonal to rolling-std which measures magnitude). High density = wavy / oscillatory window; low density =
+    monotonic or flat.
     """
     out = np.full(values.size, fill_value, dtype=np.float64)
     denom = max(1, window_K - 2)
@@ -456,15 +434,13 @@ def rolling_total_variation(
     """Sum of absolute first-differences in trailing K-window per group.
 
     Path-length / "wiggle intensity" feature: integrates |dx/dt| over
-    the window. ``normalize=True`` divides by ``max - min`` of the
-    window so the result is a unitless wiggle-ratio (1.0 = monotonic;
+    the window. ``normalize=True`` divides by ``max - min`` of the window so the result is a unitless wiggle-ratio (1.0 = monotonic;
     >>1 = noisy / oscillatory). Orthogonal to:
     * rolling-std (measures magnitude, not arc-length)
     * rolling_mean_abs_d2 (measures curvature, not arc-length)
     * rolling_extrema_density (counts, not path-length).
 
-    Use cases: telemetry activity intensity, finance realized variation,
-    IMU/gyro roughness.
+    Use cases: telemetry activity intensity, finance realized variation, IMU/gyro roughness.
     """
     out = np.full(values.size, fill_value, dtype=np.float64)
     for sort_idx_seg, wins, write_idx in per_group_sliding_window(
@@ -494,24 +470,18 @@ def rolling_zero_crossings(
 ) -> np.ndarray:
     """Count of sign changes of (window - center) per group.
 
-    ``center`` in ``{"zero", "median", "mean"}``. Per-row rolling
-    variant of the "level crossings" feature: how many times does the
-    signal cross its baseline inside the K-window? Distinct from
-    ``rolling_extrema_density`` which counts local maxima / minima
-    regardless of level.
+    ``center`` in ``{"zero", "median", "mean"}``. Per-row rolling variant of the "level crossings" feature: how many times does the signal cross its baseline inside
+    the K-window? Distinct from ``rolling_extrema_density`` which counts local maxima / minima regardless of level.
 
-    Use cases: residual / detrended-signal regime detection (e.g.
-    after detrending via ``ewma_residual``), EEG / ECG oscillation
-    rate, mean-reversion frequency.
+    Use cases: residual / detrended-signal regime detection (e.g. after detrending via ``ewma_residual``), EEG / ECG oscillation rate, mean-reversion frequency.
     """
     if center not in {"zero", "median", "mean"}:
         raise ValueError(f"center={center!r} not in {{'zero','median','mean'}}")
     out = np.full(values.size, fill_value, dtype=np.float64)
-    # The njit prange kernel is bit-identical to the numpy path only for center='zero' (c is exactly 0.0,
-    # so the per-row subtraction carries no reduction-order drift). For median/mean the center is itself a
-    # reduction whose FP order would differ between numpy and the kernel and could flip a near-zero sign, so
-    # those keep the exact numpy path. The kernel also assumes finite input; a NaN-bearing segment with
-    # center='zero' falls back to numpy too (np.sign(NaN)=NaN, product NaN, NaN<0 is False -- matched below).
+    # The njit prange kernel is bit-identical to the numpy path only for center='zero' (c is exactly 0.0, so the per-row subtraction carries no reduction-order
+    # drift). For median/mean the center is itself a reduction whose FP order would differ between numpy and the kernel and could flip a near-zero sign, so those keep
+    # the exact numpy path. The kernel also assumes finite input; a NaN-bearing segment with center='zero' falls back to numpy too (np.sign(NaN)=NaN, product NaN,
+    # NaN<0 is False -- matched below).
     use_kernel = center == "zero"
     for sort_idx_seg, wins, write_idx in per_group_sliding_window(
         values, group_ids, window_K=window_K,
@@ -546,15 +516,10 @@ def rolling_longest_monotone_run(
 ) -> np.ndarray:
     """Length of longest strictly-monotone subsequence in K-window.
 
-    ``direction`` in ``{"up", "down", "any"}`` (any = max of up/down).
-    Captures persistence/streak structure: a 19-up + 1-down ramp and a
-    sawtooth with the same slope are indistinguishable by slope+std
-    but differ here by ~18 vs ~2. Cheap O(K) per window via
-    np.diff sign-run length.
+    ``direction`` in ``{"up", "down", "any"}`` (any = max of up/down). Captures persistence/streak structure: a 19-up + 1-down ramp and a sawtooth with the same
+    slope are indistinguishable by slope+std but differ here by ~18 vs ~2. Cheap O(K) per window via np.diff sign-run length.
 
-    Use cases: trend-following signal strength (finance), monotonic
-    gradient zones (geosteering / sensor degradation curves),
-    manufacturing ramp-up detection.
+    Use cases: trend-following signal strength (finance), monotonic gradient zones (geosteering / sensor degradation curves), manufacturing ramp-up detection.
     """
     if direction not in {"up", "down", "any"}:
         raise ValueError(f"direction={direction!r}")
@@ -563,9 +528,8 @@ def rolling_longest_monotone_run(
     for _sort_idx_seg, wins, write_idx in per_group_sliding_window(
         values, group_ids, window_K=window_K,
     ):
-        # For each window row, the longest run of consecutive +/- signs over
-        # np.diff(wins) gives the longest strictly-monotone subsequence
-        # (length = run_of_signs + 1). The per-row scan is njit + parallel.
+        # For each window row, the longest run of consecutive +/- signs over np.diff(wins) gives the longest strictly-monotone subsequence (length = run_of_signs + 1).
+        # The per-row scan is njit + parallel.
         d = np.ascontiguousarray(np.diff(wins, axis=1))
         max_run = _longest_monotone_run_kernel(d, direction_code).astype(np.float64)
         # A window with a missing value has no defined monotone run. NaN differences would otherwise reset the
@@ -586,13 +550,10 @@ def rolling_quantile_spread(
 ) -> np.ndarray:
     """``quantile(window, q_high) - quantile(window, q_low)`` per row.
 
-    Generic inter-quantile range. Rolling-IQR is one config
-    (``q_low=0.25, q_high=0.75``); ``(0.05, 0.95)`` gives a robust
-    range; ``(0.5, 0.95)`` gives upper-tail spread. Robust-std analogue
-    that doesn't break down on a single outlier in the window.
+    Generic inter-quantile range. Rolling-IQR is one config (``q_low=0.25, q_high=0.75``); ``(0.05, 0.95)`` gives a robust range; ``(0.5, 0.95)`` gives upper-tail
+    spread. Robust-std analogue that doesn't break down on a single outlier in the window.
 
-    Use cases: outlier-resilient volatility (finance / IoT with spikes),
-    server-latency tail dispersion, anomaly detection.
+    Use cases: outlier-resilient volatility (finance / IoT with spikes), server-latency tail dispersion, anomaly detection.
     """
     if not (0.0 <= q_low < q_high <= 1.0):
         raise ValueError(f"need 0 <= q_low < q_high <= 1, got {q_low}, {q_high}")
@@ -624,18 +585,14 @@ def rolling_shannon_entropy_binned(
     """Shannon entropy of the K-window's histogram per group.
 
     ``bin_strategy``:
-    * ``"quantile"`` (default) — quantile-bin the WINDOW itself; output
-      varies with shape, not absolute level. Distinguishes unimodal vs
-      bimodal vs flat-uniform mass distributions.
+    * ``"quantile"`` (default) — quantile-bin the WINDOW itself; output varies with shape, not absolute level. Distinguishes unimodal vs bimodal vs flat-uniform
+      mass distributions.
     * ``"uniform"`` — equal-width bins on the window's [min, max] range.
 
-    Distinct from ``mlframe.feature_engineering.compute_numaggs`` MI
-    (which measures DEPENDENCE between two vectors). Here we measure
-    "how concentrated vs spread the values in this window are".
+    Distinct from ``mlframe.feature_engineering.compute_numaggs`` MI (which measures DEPENDENCE between two vectors). Here we measure "how concentrated vs spread
+    the values in this window are".
 
-    Use cases: regime/state detection (markets, sensor modes),
-    anomaly scoring (entropy shift = mass redistribution),
-    facies-style classification.
+    Use cases: regime/state detection (markets, sensor modes), anomaly scoring (entropy shift = mass redistribution), facies-style classification.
     """
     if bin_strategy not in {"quantile", "uniform"}:
         raise ValueError(f"bin_strategy={bin_strategy!r}")
@@ -663,24 +620,21 @@ def rolling_integral_above_baseline(
 ) -> np.ndarray:
     """Cumulative excess of ``values`` above a baseline over a K-window.
 
-    For each row, returns ``sum(clip(window - baseline, 0, +inf))``
-    over the trailing K-window. The baseline can be:
+    For each row, returns ``sum(clip(window - baseline, 0, +inf))`` over the trailing K-window. The baseline can be:
 
     * a 1-D array aligned with ``values`` (per-row baseline)
     * derived per-group via ``baseline_fn`` in {"median", "mean", "p25"}
       computed per ``baseline_scope``: ``"expanding"`` (default, causal: row t's baseline uses rows ``[0, t]`` of its group only) or
       ``"group"`` (constant per group over the WHOLE group, i.e. LOOK-AHEAD: row t's baseline depends on later rows; explicit opt-in, warns)
 
-    Useful for "excess signal accumulation" features: how much of the
-    last K observations sit above the typical level for this group.
+    Useful for "excess signal accumulation" features: how much of the last K observations sit above the typical level for this group.
     """
     out = np.full(values.size, fill_value, dtype=np.float64)
     for sort_idx_seg, wins, write_idx in per_group_sliding_window(
         values, group_ids, window_K=window_K,
     ):
         if baseline is not None:
-            # per-row baseline for the SAME group rows; the baseline at
-            # the write_idx anchor is used as the constant.
+            # per-row baseline for the SAME group rows; the baseline at the write_idx anchor is used as the constant.
             b = np.asarray(baseline, dtype=np.float64)[write_idx]
         else:
             if baseline_fn not in ("median", "mean", "p25"):

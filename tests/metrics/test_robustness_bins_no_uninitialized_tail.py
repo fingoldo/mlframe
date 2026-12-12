@@ -1,9 +1,7 @@
 """Regression: create_robustness_standard_bins must define every returned cell.
 
-Pre-fix, the bin labels came from ``np.empty(npoints)`` and the fill loop only
-covered ``step_size * cont_nbins`` cells; when ``npoints % cont_nbins != 0`` (or
-``cont_nbins > npoints``) the tail stayed uninitialized garbage. That garbage was
-surfaced directly for ``**ORDER**`` and shuffled across all positions for
+Pre-fix, the bin labels came from ``np.empty(npoints)`` and the fill loop only covered ``step_size * cont_nbins`` cells; when ``npoints % cont_nbins != 0`` (or
+``cont_nbins > npoints``) the tail stayed uninitialized garbage. That garbage was surfaced directly for ``**ORDER**`` and shuffled across all positions for
 ``**RANDOM**``, making both non-deterministic run-to-run.
 """
 

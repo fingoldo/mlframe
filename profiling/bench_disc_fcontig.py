@@ -2,12 +2,10 @@
 
 Both _quantile_edges_2d_njit and _searchsorted_2d_right_njit iterate
   for j (cols): for r (rows): arr2d[r, j]
-For a C-contiguous array, the inner r-loop strides by n_cols (cache-hostile).
-For an F-contiguous (column-major) array, arr2d[r, j] over inner r is UNIT stride.
+For a C-contiguous array, the inner r-loop strides by n_cols (cache-hostile). For an F-contiguous (column-major) array, arr2d[r, j] over inner r is UNIT stride.
 
-This bench measures the searchsorted + edges kernels on C-contig vs F-contig input,
-INCLUDING the asfortranarray copy cost (which the production caller would pay), to
-decide if the layout win beats the copy.
+This bench measures the searchsorted + edges kernels on C-contig vs F-contig input, INCLUDING the asfortranarray copy cost (which the production caller would
+pay), to decide if the layout win beats the copy.
 """
 import math, time
 import numpy as np

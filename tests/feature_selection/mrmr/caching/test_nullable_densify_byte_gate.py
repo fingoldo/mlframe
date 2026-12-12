@@ -1,11 +1,9 @@
 """Regression: nullable-dtype densification is byte-gated and never mutates the caller's frame.
 
-MRMR densifies pandas masked (Int64/Float64/boolean + pd.NA) columns to float64 so the screen/FE numba kernels
-see dense NaN, not object pd.NA. A single ``X.assign(**{all nullable})`` materialises every float64 column at
-once (peak ~2x the nullable-column bytes); above _NULLABLE_DENSIFY_EAGER_MAX_BYTES the densification switches to
-one column per ``assign`` so peak extra RAM stays ~one column. Either path returns a NEW frame, so the caller's
-frame must keep its nullable dtypes. Both paths must produce identical selection (the densified values are the
-same regardless of single-vs-incremental assign).
+MRMR densifies pandas masked (Int64/Float64/boolean + pd.NA) columns to float64 so the screen/FE numba kernels see dense NaN, not object pd.NA. A single
+``X.assign(**{all nullable})`` materialises every float64 column at once (peak ~2x the nullable-column bytes); above _NULLABLE_DENSIFY_EAGER_MAX_BYTES the
+densification switches to one column per ``assign`` so peak extra RAM stays ~one column. Either path returns a NEW frame, so the caller's frame must keep its
+nullable dtypes. Both paths must produce identical selection (the densified values are the same regardless of single-vs-incremental assign).
 """
 
 from __future__ import annotations

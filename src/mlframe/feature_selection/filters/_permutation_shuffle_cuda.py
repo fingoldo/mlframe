@@ -89,7 +89,8 @@ extern "C" __global__ void feistel_shuffle_tight(const {DT}* __restrict__ y, con
 
 def shuffled_rows_tight(cp: Any, d_y: Any, nperm: int, seed: int) -> Any:
     """:func:`shuffled_rows` on the tight domain: an unbalanced eight-round Feistel network on the smallest power of two that holds ``n`` (cycle-walking under two passes, not 2.6 at 100000 rows)
-    with the round keys in registers: 12.9 -> see the tracker ms for 99 rows of 100000 bytes. A different permutation family from :func:`shuffled_rows` (the maxT floor keeps that one)."""
+    with the round keys in registers: 12.9 -> see the tracker ms for 99 rows of 100000 bytes. A different permutation family from :func:`shuffled_rows` (the maxT floor keeps that one).
+    """
     n = int(d_y.shape[0])
     out = cp.empty((int(nperm), n), dtype=d_y.dtype)
     if n == 0 or nperm == 0:

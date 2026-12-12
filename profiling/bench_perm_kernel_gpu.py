@@ -1,5 +1,4 @@
-"""A/B/C bench: CPU numba prange vs cupy GPU for
-``_count_nfailed_joint_indep_*`` across a shape sweep.
+"""A/B/C bench: CPU numba prange vs cupy GPU for ``_count_nfailed_joint_indep_*`` across a shape sweep.
 
 Wave 13c. Verifies the crossover threshold
 ``_GPU_PERM_KERNEL_THRESHOLD_NXP`` is correctly calibrated:

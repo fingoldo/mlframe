@@ -2,25 +2,19 @@
 
 Two opt-in stability-selection variants for MRMR:
 
-E11 - **Cluster Stability Selection** (Faletto & Bien 2022, arXiv:2201.00494,
-*JMLR* 2024). Pre-clusters highly-correlated features then applies
-stability selection at the CLUSTER level; gives selection-frequency error
-bounds (Shah-Samworth 2013). Solves the "correlated features split votes"
-problem of standard stability selection.
+E11 - **Cluster Stability Selection** (Faletto & Bien 2022, arXiv:2201.00494, *JMLR* 2024). Pre-clusters highly-correlated features then applies stability
+selection at the CLUSTER level; gives selection-frequency error bounds (Shah-Samworth 2013). Solves the "correlated features split votes" problem of standard
+stability selection.
 
-E12 - **Complementary Pairs Stability Selection** (Shah & Samworth 2013,
-*JRSS-B* 75(1)). Run selection on B random HALF-SPLITS + their complements;
-derive a tight error bound on falsely selected features without
-exchangeability assumptions. Tighter than Meinshausen-Buhlmann 2010 bound.
+E12 - **Complementary Pairs Stability Selection** (Shah & Samworth 2013, *JRSS-B* 75(1)). Run selection on B random HALF-SPLITS + their complements; derive a
+tight error bound on falsely selected features without exchangeability assumptions. Tighter than Meinshausen-Buhlmann 2010 bound.
 
-Both are OPT-IN: off unless selected. The MRMR ``stability_selection``
-constructor knob (already present per RFECV wave 4 work) is extended to
-accept dict-style config:
+Both are OPT-IN: off unless selected. The MRMR ``stability_selection`` constructor knob (already present per RFECV wave 4 work) is extended to accept dict-style
+config:
 
     stability_selection = {
         'method': 'cluster' | 'complementary_pairs' | 'classic',
-        'n_bootstrap': 100,
-        'pi_threshold': 0.6,
+        'n_bootstrap': 100, 'pi_threshold': 0.6,
         'corr_threshold': 0.8,  # cluster only
     }
 """
@@ -41,15 +35,12 @@ logger = logging.getLogger(__name__)
 # the pre-clustering correlation step doesn't need per-feature
 # precision beyond the |corr|>=corr_threshold decision (a wide-margin threshold, typically 0.8), so it
 # follows the same MLFRAME_CRIT_DTYPE_RELAXED convention _fe_usability_signal.py's usability-|corr| pass
-# already uses for precision-non-critical thresholded correlations - float32 by default (~halves the
-# (n, p) working-set RAM), set the env var to 0 to force strict float64.
-# Analogous to the main fit path's ``sis_screen_threshold`` (``_mrmr_class.py``), which protects the
-# O(p) screen step from unbounded wide-p input - ``cluster_stability_selection`` had no equivalent cap
-# on its O(p^2) correlation-clustering step. Above this column count, a cheap O(p*n)
+# already uses for precision-non-critical thresholded correlations - float32 by default (~halves the (n, p) working-set RAM), set the env var to 0 to force strict
+# float64. Analogous to the main fit path's ``sis_screen_threshold`` (``_mrmr_class.py``), which protects the O(p) screen step from unbounded wide-p input -
+# ``cluster_stability_selection`` had no equivalent cap on its O(p^2) correlation-clustering step. Above this column count, a cheap O(p*n)
 # marginal-|corr(x,y)| pre-rank keeps only the top-K columns before the O(p^2) pass; columns dropped by
-# the pre-rank never enter clustering (a weak/irrelevant column is unlikely to be the sole representative
-# of a real cluster) but ARE still visible to the bootstrap ``selector_fn`` on the ORIGINAL X, so they can
-# still be individually selected - the cap only bounds clustering cost/memory, not selectability.
+# the pre-rank never enter clustering (a weak/irrelevant column is unlikely to be the sole representative of a real cluster) but ARE still visible to the
+# bootstrap ``selector_fn`` on the ORIGINAL X, so they can still be individually selected - the cap only bounds clustering cost/memory, not selectability.
 try:
     _CLUSTER_MAX_FEATURES = int(os.environ.get("MLFRAME_STABILITY_CLUSTER_MAX_FEATURES", "4000"))
 except (ValueError, TypeError):
@@ -79,11 +70,8 @@ def _bootstrap_selection_freqs(
     # Intentional float64: selection-frequency counter (integer tally over resamples), exact in f64.
     feat_sel_freq = np.zeros(p, dtype=np.float64)
     half = n // 2
-    # divide frequencies by the number
-    # of SUCCESSFUL bootstraps, not the nominal ``n_bootstrap``. A selector_fn
-    # that raises is silently ``continue``d; dividing by the nominal count then
-    # scales every frequency by (n_success / n_bootstrap), systematically
-    # deflating them toward 0 on an effective sample size the caller never sees
+    # divide frequencies by the number of SUCCESSFUL bootstraps, not the nominal ``n_bootstrap``. A selector_fn that raises is silently ``continue``d; dividing by the
+    # nominal count then scales every frequency by (n_success / n_bootstrap), systematically deflating them toward 0 on an effective sample size the caller never sees
     # - which invalidates the Faletto-Bien / Shah-Samworth bounds (parameterised
     # by the number of subsamples). Track and surface n_effective / n_failed.
     n_success = 0
@@ -93,8 +81,7 @@ def _bootstrap_selection_freqs(
         try:
             sel = selector_fn(X.iloc[idx] if _is_df else X[idx], y[idx])
         except Exception as exc:
-            # Log at debug so a systematically-broken
-            # selector_fn is diagnosable from logs (with debug logging enabled) instead of needing a debugger.
+            # Log at debug so a systematically-broken selector_fn is diagnosable from logs (with debug logging enabled) instead of needing a debugger.
             log_throttle(logger, "stability_cluster.bootstrap_selector_failed", logging.WARNING, "cluster_stability_selection: bootstrap %d's selector_fn raised, bootstrap skipped (result degraded): %r", _b, exc)
             n_failed += 1
             continue
@@ -105,10 +92,8 @@ def _bootstrap_selection_freqs(
         selected_clusters = np.unique(cluster_id[sel])
         cluster_sel_freq[selected_clusters] += 1
     if n_success == 0:
-        # Mirrors StabilityMRMR.fit's post-B-14
-        # contract - every bootstrap failing means the input is fundamentally too small/degenerate for
-        # selector_fn at this sample size, not "some unlucky draws". Raise loudly instead of silently
-        # returning an empty/"nothing is stable" result a caller could easily mistake for a real answer.
+        # Mirrors StabilityMRMR.fit's post-B-14 contract - every bootstrap failing means the input is fundamentally too small/degenerate for selector_fn at this sample
+        # size, not "some unlucky draws". Raise loudly instead of silently returning an empty/"nothing is stable" result a caller could easily mistake for a real answer.
         raise RuntimeError(
             f"cluster_stability_selection: all {int(n_bootstrap)} bootstraps failed (selector_fn raised every "
             f"time); the input is too small/degenerate for selector_fn at this sample size (half={half})."
@@ -164,11 +149,9 @@ def _marginal_corr_njit(sub, yv, ysd, eps32):
 
 def _capped_numeric_idx(Xn: np.ndarray, y: np.ndarray, _num_ok: np.ndarray, _dtype: type) -> np.ndarray:
     """Indices of the numeric columns to cluster: all of them, or the top ``_CLUSTER_MAX_FEATURES`` by marginal |corr(x, y)| above the cap."""
-    # ---- p-cap: the O(p^2) correlation-clustering step below
-    # has no analogue of the main fit path's sis_screen_threshold. Above ``_CLUSTER_MAX_FEATURES``,
+    # ---- p-cap: the O(p^2) correlation-clustering step below has no analogue of the main fit path's sis_screen_threshold. Above ``_CLUSTER_MAX_FEATURES``,
     # cluster only the top-K numeric columns by cheap O(p*n) marginal |corr(x,y)| - the dropped columns
-    # stay individually selectable via ``selector_fn`` on the full-p ORIGINAL X (only clustering, not
-    # selectability, is capped).
+    # stay individually selectable via ``selector_fn`` on the full-p ORIGINAL X (only clustering, not selectability, is capped).
     from ._stability_cluster_ktc import marginal_abs_corr_auto
 
     _numeric_idx = np.where(_num_ok)[0]
@@ -200,10 +183,8 @@ def _numeric_view(X: Any, n: int, p: int, _is_df: bool, _dtype: type) -> tuple[n
     if not _is_df and np.issubdtype(np.asarray(X).dtype, np.number):
         Xn = np.asarray(X, dtype=_dtype)
     elif _is_df:
-        # Single vectorised whole-frame cast for the common homogeneous-numeric-DataFrame case (no
-        # (n, p) python per-column loop). Falls back to the loop only when the frame genuinely mixes
-        # numeric + non-numeric columns (a single ``to_numpy(dtype=...)`` can't express "cast every
-        # column except these").
+        # Single vectorised whole-frame cast for the common homogeneous-numeric-DataFrame case (no (n, p) python per-column loop). Falls back to the loop only when the
+        # frame genuinely mixes numeric + non-numeric columns (a single ``to_numpy(dtype=...)`` can't express "cast every column except these").
         try:
             Xn = X.to_numpy(dtype=_dtype, copy=False)
         except (TypeError, ValueError):
@@ -226,9 +207,8 @@ def _numeric_view(X: Any, n: int, p: int, _is_df: bool, _dtype: type) -> tuple[n
 
 
 def _try_cast_col(col_values: Any, dtype: type) -> "np.ndarray | None":
-    """Cast one column to ``dtype``; ``None`` on failure (non-numeric column). Factored out of the
-    per-column loops so the try/except lives in a called function rather than the loop body
-    (PERF203)."""
+    """Cast one column to ``dtype``; ``None`` on failure (non-numeric column). Factored out of the per-column loops so the try/except lives in a called function rather
+    than the loop body (PERF203)."""
     try:
         return np.asarray(col_values, dtype=dtype)
     except (TypeError, ValueError) as _exc:
@@ -248,19 +228,14 @@ def cluster_stability_selection(
 ) -> tuple[np.ndarray, np.ndarray, dict]:
     """Faletto-Bien 2022 Cluster Stability Selection.
 
-    Step 1: pre-cluster columns of X by absolute Pearson correlation
-    >= ``corr_threshold``. Single-linkage on the hard-thresholded
-    similarity graph (single-linkage chains are explicitly intended here
-    per Faletto-Bien 2022 sec. 3.1).
+    Step 1: pre-cluster columns of X by absolute Pearson correlation >= ``corr_threshold``. Single-linkage on the hard-thresholded similarity graph (single-linkage
+    chains are explicitly intended here per Faletto-Bien 2022 sec. 3.1).
 
-    Step 2: for ``b = 1..n_bootstrap``, draw a half-sample of rows, run
-    ``selector_fn`` on it, and record per-CLUSTER (not per-feature) selection
+    Step 2: for ``b = 1..n_bootstrap``, draw a half-sample of rows, run ``selector_fn`` on it, and record per-CLUSTER (not per-feature) selection
     - a cluster is "selected" if ANY of its members is selected by the
     base selector.
 
-    Step 3: keep clusters whose selection frequency >= ``pi_threshold``.
-    Within each kept cluster, return the member with the highest base
-    selection frequency.
+    Step 3: keep clusters whose selection frequency >= ``pi_threshold``. Within each kept cluster, return the member with the highest base selection frequency.
 
     Args:
         X: 2-D ndarray of shape (n_samples, n_features).
@@ -305,9 +280,8 @@ def cluster_stability_selection(
     parent = np.arange(p, dtype=np.int64)
     _find = _find_factory(parent)
     # Vectorise edge discovery: build the upper-triangular |corr|>=thr adjacency over the kept K x K
-    # block, then union-find only over the actual edges (translated back to global p-indices). Same
-    # single-linkage result as an O(p^2) Python double loop over all p, but the quadratic scan runs in
-    # C instead of the interpreter and is bounded to K<=p columns.
+    # block, then union-find only over the actual edges (translated back to global p-indices). Same single-linkage result as an O(p^2) Python double loop over all p,
+    # but the quadratic scan runs in C instead of the interpreter and is bounded to K<=p columns.
     if _K > 1:
         adj = C >= float(corr_threshold)
         ii, jj = np.where(np.triu(adj, k=1))
@@ -339,8 +313,7 @@ def cluster_stability_selection(
         "n_kept_clusters": int(kept_clusters.size),
         "cluster_sel_freq": cluster_sel_freq.tolist(),
         "feat_sel_freq": feat_sel_freq.tolist(),
-        # effective subsample count
-        # the frequencies (and the advertised bound) are actually based on.
+        # effective subsample count the frequencies (and the advertised bound) are actually based on.
         "n_effective": int(n_success),
         "n_failed": int(n_failed),
     }
@@ -363,12 +336,10 @@ def complementary_pairs_stability(
       1. Run ``selector_fn`` on each half; record both selections.
       2. A feature is "complementary-selected" if it appears in BOTH halves.
 
-    Final selection frequency = (1 / n_pairs) * count of pairs where the
-    feature was complementary-selected. Keep features above ``pi_threshold``.
+    Final selection frequency = (1 / n_pairs) * count of pairs where the feature was complementary-selected. Keep features above ``pi_threshold``.
 
-    The Shah-Samworth bound on expected number of falsely selected features
-    is tighter than Meinshausen-Buhlmann's by leveraging the
-    complementary-pair structure (no exchangeability assumption needed).
+    The Shah-Samworth bound on expected number of falsely selected features is tighter than Meinshausen-Buhlmann's by leveraging the complementary-pair structure
+    (no exchangeability assumption needed).
     """
     # complementary_pairs uses X only to feed the bootstrap selector (no correlation/clustering step), so keep the ORIGINAL dtype - a blanket
     # float64 coercion crashed on a raw categorical column. The selector is handed dtype-preserved rows (a classic sub-MRMR factorises categoricals).
@@ -381,17 +352,14 @@ def complementary_pairs_stability(
     pair_complementary = np.zeros(p, dtype=np.float64)
     # Intentional float64: union frequency counter (integer tally over resamples), exact in f64.
     union_freq = np.zeros(p, dtype=np.float64)
-    # count SUCCESSFUL pairs so the
-    # frequencies divide by the effective sample size (see the cluster variant).
+    # count SUCCESSFUL pairs so the frequencies divide by the effective sample size (see the cluster variant).
     n_success = 0
     n_failed = 0
     for _b in range(int(n_pairs)):
         idx = rng.permutation(n)
         idx_b = idx[:half]
-        # the complement must be the
-        # REST of the permutation (idx[half:]), not idx[half:2*half]. For odd n
-        # the latter drops the middle row, so the two halves are not a true
-        # partition of the sample - violating the complementary-pair structure
+        # the complement must be the REST of the permutation (idx[half:]), not idx[half:2*half]. For odd n the latter drops the middle row, so the two halves are not a
+        # true partition of the sample - violating the complementary-pair structure
         # the Shah-Samworth bound assumes (it allows |I| and |I^c| to differ by
         # one, but requires I ∪ I^c = all rows).
         idx_bc = idx[half:]
@@ -399,8 +367,7 @@ def complementary_pairs_stability(
             sel_b = np.asarray(selector_fn(X.iloc[idx_b] if _is_df else X[idx_b], y[idx_b]), dtype=np.int64).ravel()
             sel_bc = np.asarray(selector_fn(X.iloc[idx_bc] if _is_df else X[idx_bc], y[idx_bc]), dtype=np.int64).ravel()
         except Exception as exc:
-            # Log at debug so a systematically-broken
-            # selector_fn is diagnosable from logs (with debug logging enabled) instead of needing a debugger.
+            # Log at debug so a systematically-broken selector_fn is diagnosable from logs (with debug logging enabled) instead of needing a debugger.
             log_throttle(logger, "stability_cluster.pair_selector_failed", logging.WARNING, "complementary_pairs_stability: pair %d's selector_fn raised, pair skipped (result degraded): %r", _b, exc)
             n_failed += 1
             continue
@@ -417,8 +384,7 @@ def complementary_pairs_stability(
         for f in union:
             union_freq[f] += 1
     if n_success == 0:
-        # Mirrors StabilityMRMR.fit's post-B-14
-        # contract - see cluster_stability_selection's matching fix for the full rationale.
+        # Mirrors StabilityMRMR.fit's post-B-14 contract - see cluster_stability_selection's matching fix for the full rationale.
         raise RuntimeError(
             f"complementary_pairs_stability: all {int(n_pairs)} pairs failed (selector_fn raised every "
             f"time); the input is too small/degenerate for selector_fn at this sample size (half={half})."

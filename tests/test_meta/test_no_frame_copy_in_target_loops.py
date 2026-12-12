@@ -1,10 +1,9 @@
 """Frame copies in the composite and suite paths are recorded, and the record may only shrink.
 
-A copy of the train frame is the pipeline's most expensive line: on the sizes this framework targets it is tens of GB, and
-the composite paths run per target, so one careless ``.copy()`` multiplies by K. The copies that exist today are listed in
-``_frame_copy_baseline.json``; a new one has to be argued for, and a line that genuinely needs one says so inline with
-``# frame-copy: <reason>``, which takes it out of the count. A shallow ``copy(deep=False)`` shares the blocks it copies the
-handle of, so it is not a frame copy and is not counted.
+A copy of the train frame is the pipeline's most expensive line: on the sizes this framework targets it is tens of GB, and the composite paths run per target,
+so one careless ``.copy()`` multiplies by K. The copies that exist today are listed in ``_frame_copy_baseline.json``; a new one has to be argued for, and a line
+that genuinely needs one says so inline with ``# frame-copy: <reason>``, which takes it out of the count. A shallow ``copy(deep=False)`` shares the blocks it
+copies the handle of, so it is not a frame copy and is not counted.
 """
 
 from __future__ import annotations

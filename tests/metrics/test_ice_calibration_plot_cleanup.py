@@ -1,12 +1,10 @@
 """Regression test: ICE.evaluate's periodic calibration plot no longer leaks matplotlib Figures.
 
-Pre-fix: the ``fast_calibration_report(...)`` return-tuple unpacked ``fig`` (plus 7 numeric metrics)
-and then discarded it entirely -- only ``metrics_string`` was logged. ``fast_calibration_report``
-already shows/saves the plot internally (``show_plots`` defaults True), so the show/save side effect
-itself worked, but the returned ``Figure`` object was never closed: over a long CatBoost training run
-with ``calibration_plot_period`` set, this leaked one open Figure per period. Post-fix the figure is
-always closed after logging, and ICE gained an optional ``plot_file`` param forwarded to
-``fast_calibration_report`` so callers can also persist a disk copy each period.
+Pre-fix: the ``fast_calibration_report(...)`` return-tuple unpacked ``fig`` (plus 7 numeric metrics) and then discarded it entirely -- only ``metrics_string``
+was logged. ``fast_calibration_report`` already shows/saves the plot internally (``show_plots`` defaults True), so the show/save side effect itself worked, but
+the returned ``Figure`` object was never closed: over a long CatBoost training run with ``calibration_plot_period`` set, this leaked one open Figure per period.
+Post-fix the figure is always closed after logging, and ICE gained an optional ``plot_file`` param forwarded to ``fast_calibration_report`` so callers can also
+persist a disk copy each period.
 """
 
 from __future__ import annotations

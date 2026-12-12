@@ -61,13 +61,11 @@ def _count_nonfinite_parallel(Xf: np.ndarray) -> int:
 def _count_nonfinite_cells(Xf: np.ndarray) -> int:
     """Count NaN/+/-Inf cells in a float array via a fused single-pass numba kernel.
 
-    Replaces ``int(np.count_nonzero(~np.isfinite(X)))`` which allocated TWO full N*d
-    temporaries (the ``isfinite`` bool array AND its bitwise inverse) and walked the data
-    twice. The njit counter holds no temporary at all -- a meaningful peak-RAM saving on the
+    Replaces ``int(np.count_nonzero(~np.isfinite(X)))`` which allocated TWO full N*d temporaries (the ``isfinite`` bool array AND its bitwise inverse) and walked
+    the data twice. The njit counter holds no temporary at all -- a meaningful peak-RAM saving on the
     100+ GB frames this validator runs on -- and is ~8-14x faster (bench:
-    ``_benchmarks/bench_validate_nonfinite_count.py``). Bit-identical count to the numpy form
-    (verified NaN / +inf / -inf / mixed / all-bad on f32 and f64). Size-dispatched: the
-    parallel twin is selected above ``_NONFINITE_PAR_THRESHOLD`` elements.
+    ``_benchmarks/bench_validate_nonfinite_count.py``). Bit-identical count to the numpy form (verified NaN / +inf / -inf / mixed / all-bad on f32 and f64).
+    Size-dispatched: the parallel twin is selected above ``_NONFINITE_PAR_THRESHOLD`` elements.
     """
     if Xf.size >= _NONFINITE_PAR_THRESHOLD:
         return int(_count_nonfinite_parallel(Xf))
@@ -83,20 +81,14 @@ def is_gpu_available() -> bool:
     """Return True iff cupy imports AND can actually compile + run a reduction kernel.
 
     Two-step probe:
-      1) ``cp.zeros(1).get()`` - device allocation + D2H copy. Catches the
-         ``cupy-cuda12x`` vs CUDA-11-driver mismatch (imports cleanly,
-         raises CUDARuntimeError on first kernel call).
-      2) ``cp.asarray([1.0]).sum().item()`` - forces an NVRTC kernel
-         compilation. Catches broken nvrtc/cublas DLL installs where the
-         allocation succeeds but kernel compilation enters cupy's softlink
-         retry loop and raises RecursionError (observed 2026-05-20 on a
-         host with renamed cublas64_11 DLLs - cupy's _get_nvrtc_version
+      1) ``cp.zeros(1).get()`` - device allocation + D2H copy. Catches the ``cupy-cuda12x`` vs CUDA-11-driver mismatch (imports cleanly, raises CUDARuntimeError on
+         first kernel call).
+      2) ``cp.asarray([1.0]).sum().item()`` - forces an NVRTC kernel compilation. Catches broken nvrtc/cublas DLL installs where the allocation succeeds but kernel
+         compilation enters cupy's softlink retry loop and raises RecursionError (observed 2026-05-20 on a host with renamed cublas64_11 DLLs - cupy's _get_nvrtc_version
          exception handler re-enters _get_softlink and recurses).
 
-    ``except BaseException`` covers RecursionError too (it's a RuntimeError
-    subclass so ``except Exception`` would also catch it, but be explicit
-    in case future cupy versions raise SystemError or similar).
-    Result is memoised per-process.
+    ``except BaseException`` covers RecursionError too (it's a RuntimeError subclass so ``except Exception`` would also catch it, but be explicit in case future
+    cupy versions raise SystemError or similar). Result is memoised per-process.
     """
     global _GPU_AVAILABLE
     if _GPU_AVAILABLE is not None:
@@ -112,10 +104,9 @@ def is_gpu_available() -> bool:
         _GPU_AVAILABLE = False
         logger.info("GPU (cupy) not importable, falling back to CPU. Reason: %s: %s", type(exc).__name__, exc)
     except Exception as exc:  # pragma: no cover - environment-dependent
-        # A CUDARuntimeError, a RecursionError out of a broken nvrtc DLL retry loop, a driver/runtime
-        # mismatch, another process holding the device: none of these is a fact about the machine, and
-        # caching the first one to land puts every later caller in this process on the CPU. Left uncached
-        # so the next call re-probes; one extra failed probe is far cheaper than a run-long degradation.
+        # A CUDARuntimeError, a RecursionError out of a broken nvrtc DLL retry loop, a driver/runtime mismatch, another process holding the device: none of these is a
+        # fact about the machine, and caching the first one to land puts every later caller in this process on the CPU. Left uncached so the next call re-probes; one
+        # extra failed probe is far cheaper than a run-long degradation.
         logger.warning("GPU (cupy) probe failed transiently (%s: %s); will re-probe rather than disabling GPU for the process", type(exc).__name__, exc)
         return False
     return _GPU_AVAILABLE
@@ -197,13 +188,10 @@ def validate_numeric_input(
             f"{name} has d={X.shape[1]} > 32768 (hard cap). At this width the projection matrix alone exceeds 1 GB and indicates an upstream one-hot / "
             "pre-densification mistake. Reduce dimensionality first (PCA, feature_selection, polars one-hot to Enum, etc.)."
         )
-    # Float32 precision warning: every transformer in this package follows the validator
-    # with ``np.asarray(X, dtype=np.float32)``. float32 mantissa is 24 bits (~16.7M);
-    # int inputs with values larger than that lose the low bits SILENTLY when cast,
-    # corrupting kNN distances / SMOTE neighbour lookups / RFF projections without any
-    # user-visible error. Common offenders: epoch-seconds timestamps (~1.7e9),
-    # high-cardinality hash IDs, monotone counters. Surface this at validation time
-    # so the caller can promote to float64 or rescale upstream.
+    # Float32 precision warning: every transformer in this package follows the validator with ``np.asarray(X, dtype=np.float32)``. float32 mantissa is 24 bits
+    # (~16.7M); int inputs with values larger than that lose the low bits SILENTLY when cast, corrupting kNN distances / SMOTE neighbour lookups / RFF projections
+    # without any user-visible error. Common offenders: epoch-seconds timestamps (~1.7e9), high-cardinality hash IDs, monotone counters. Surface this at validation
+    # time so the caller can promote to float64 or rescale upstream.
     if X.dtype.kind in ("i", "u"):
         # max(|min|, |max|) without a full abs() copy; Python ints cannot overflow on the most negative int64 (audit 08-F10).
         _abs_max = max(abs(int(X.max())), abs(int(X.min()))) if X.size else 0
@@ -246,10 +234,9 @@ def sigma_median_heuristic(
         X_sub = X[idx]
     else:
         X_sub = X
-    # Routes through scipy's pdist (see _median_pairwise_chunked's own docstring) rather than the
-    # naive broadcast (X_sub[:, None, :] - X_sub[None, :, :]), which materialises an n_sub^2 * d
-    # float32 cube that OOMs at d > 16 for n_sub=2048 (e.g. d=50 -> 800 MB); pdist's C implementation
-    # only ever holds the n_sub*(n_sub-1)/2 upper-triangle output, independent of d.
+    # Routes through scipy's pdist (see _median_pairwise_chunked's own docstring) rather than the naive broadcast (X_sub[:, None, :] - X_sub[None, :, :]), which
+    # materialises an n_sub^2 * d float32 cube that OOMs at d > 16 for n_sub=2048 (e.g. d=50 -> 800 MB); pdist's C implementation only ever holds the
+    # n_sub*(n_sub-1)/2 upper-triangle output, independent of d.
     return _median_pairwise_chunked(X_sub)
 
 
@@ -274,16 +261,13 @@ def _median_pairwise_chunked(X_sub: np.ndarray) -> float:
 
 
 def kth_nearest_dists(X_subset: np.ndarray, X_query: np.ndarray, k_max: int, k_scales: tuple) -> np.ndarray:
-    """Distances from each query row to its k-th (per ``k_scales``, e.g. 1st/3rd/5th/10th) nearest
-    neighbor in ``X_subset``.
+    """Distances from each query row to its k-th (per ``k_scales``, e.g. 1st/3rd/5th/10th) nearest neighbor in ``X_subset``.
 
-    Returns an ``(n_query, len(k_scales))`` matrix. If ``X_subset`` is empty, returns a large sentinel
-    distance (1e6) for every scale so downstream log-gap arithmetic stays finite. When ``X_subset`` has
-    fewer rows than a requested ``k``, falls back to the farthest available neighbor for that scale.
+    Returns an ``(n_query, len(k_scales))`` matrix. If ``X_subset`` is empty, returns a large sentinel distance (1e6) for every scale so downstream log-gap
+    arithmetic stays finite. When ``X_subset`` has fewer rows than a requested ``k``, falls back to the farthest available neighbor for that scale.
 
-    Shared across the transformer/ SMOTE-virtual family (active_virtual, adasyn_smote, bgmm_*,
-    borderline_smote, ...) -- was independently duplicated in each module; consolidated here so a fix
-    to the k-th-neighbor logic can't silently drift out of sync across copies.
+    Shared across the transformer/ SMOTE-virtual family (active_virtual, adasyn_smote, bgmm_*, borderline_smote, ...) -- was independently duplicated in each
+    module; consolidated here so a fix to the k-th-neighbor logic can't silently drift out of sync across copies.
     """
     from sklearn.neighbors import NearestNeighbors
     if any(int(k) < 1 for k in k_scales):  # k=0 maps to column -1, the farthest neighbour, silently (08-F19)
@@ -305,9 +289,8 @@ def pos_loggap_columns(feats: np.ndarray, column_prefix: str, dtype: type, k_sca
     """Name and cast a flat ``(n, 2*len(k_scales))`` distance/log-gap matrix into per-k-scale output
     columns: ``{prefix}_pos_k{k}`` for the first half, ``{prefix}_loggap_k{k}`` for the second.
 
-    Shared across the transformer/ SMOTE-virtual family -- was independently duplicated as a closure
-    over ``column_prefix``/``dtype``/``k_scales`` in each module; consolidated here with all three
-    promoted to explicit parameters.
+    Shared across the transformer/ SMOTE-virtual family -- was independently duplicated as a closure over ``column_prefix``/``dtype``/``k_scales`` in each module;
+    consolidated here with all three promoted to explicit parameters.
     """
     cols: dict = {}
     for j, k in enumerate(k_scales):
@@ -318,12 +301,10 @@ def pos_loggap_columns(feats: np.ndarray, column_prefix: str, dtype: type, k_sca
 
 
 def class_or_quantile_slice(X_sub: np.ndarray, y_sub: np.ndarray, task: str, q_high: float) -> tuple:
-    """Split rows into (positive-cloud, negative-cloud) subsets: class masks for binary
-    (``y > 0.5``), ``q_high``/``1-q_high`` quantile tails for regression.
+    """Split rows into (positive-cloud, negative-cloud) subsets: class masks for binary (``y > 0.5``), ``q_high``/``1-q_high`` quantile tails for regression.
 
-    Shared across the transformer/ SMOTE-virtual family -- was independently duplicated as a
-    closure over ``task``/``q_high`` in each module; consolidated here with both promoted to
-    explicit parameters.
+    Shared across the transformer/ SMOTE-virtual family -- was independently duplicated as a closure over ``task``/``q_high`` in each module; consolidated here with
+    both promoted to explicit parameters.
     """
     if task == "binary":
         pos = y_sub > 0.5
@@ -345,9 +326,8 @@ def quantile_tail_masks(y: np.ndarray, q_low: float, q_high: float) -> tuple:
 def softmax(scores: np.ndarray, temp: float) -> np.ndarray:
     """Temperature-scaled, numerically stable softmax over the last axis (subtracts the row max before exponentiating).
 
-    Shared across the transformer/ band/attention family (band_conditional_anchor, bidir_residual_band,
-    class_balanced_hard_row, ...) -- was independently duplicated in each module; consolidated here so a
-    fix to the softmax stabilization logic can't silently drift out of sync across copies.
+    Shared across the transformer/ band/attention family (band_conditional_anchor, bidir_residual_band, class_balanced_hard_row, ...) -- was independently
+    duplicated in each module; consolidated here so a fix to the softmax stabilization logic can't silently drift out of sync across copies.
     """
     scaled = scores / max(temp, 1e-9)
     scaled = scaled - scaled.max(axis=-1, keepdims=True)

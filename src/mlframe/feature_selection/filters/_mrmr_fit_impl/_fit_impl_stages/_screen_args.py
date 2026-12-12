@@ -18,8 +18,7 @@ def _effective_max_confirmation_cand_nbins(self):
 
 
 def _cat_fe_lineage(self):
-    """Engineered lineage from the cat-FE step (None when cat-FE did not run); screen uses it to skip redundant
-    (orig_parent, engineered_col) k-way candidates."""
+    """Engineered lineage from the cat-FE step (None when cat-FE did not run); screen uses it to skip redundant (orig_parent, engineered_col) k-way candidates."""
     state = getattr(self, "_cat_fe_state_", None)
     return state.lineage if state is not None and state.lineage else None
 
@@ -39,17 +38,13 @@ def _dcd_config(self, X):
         min_cluster_size=self.dcd_min_cluster_size,
         max_cluster_size=self.dcd_max_cluster_size,
         swap_alpha=self.dcd_swap_alpha,
-        # the swap null draw count, decoupled from
-        # full_npermutations. getattr fallback keeps old
-        # pickles (lacking the attr) loading at the 199 default.
+        # the swap null draw count, decoupled from full_npermutations. getattr fallback keeps old pickles (lacking the attr) loading at the 199 default.
         swap_npermutations=getattr(self, "dcd_swap_npermutations", 199),
         warp_tiebreak_prefer_linear=getattr(self, "warp_tiebreak_prefer_linear", True),
         warp_twin_rank_corr=getattr(self, "warp_twin_rank_corr", 0.99),
         warp_linear_margin=getattr(self, "warp_linear_margin", 0.05),
-        # Layer 47: forward the auto-tau
-        # calibration knobs (number of sampled feature pairs
-        # and RNG seed) so make_dcd_state can fingerprint
-        # the calibration sweep deterministically.
+        # Layer 47: forward the auto-tau calibration knobs (number of sampled feature pairs and RNG seed) so make_dcd_state can fingerprint the calibration sweep
+        # deterministically.
         tau_calibration_n_pairs=getattr(
             self,
             "dcd_tau_calibration_n_pairs",

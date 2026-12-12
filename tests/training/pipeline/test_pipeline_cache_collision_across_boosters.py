@@ -1,29 +1,19 @@
 """Round 10 sensors for the four deferred round-9 findings.
 
-1. **PipelineCache collision across CB/LGB/XGB** — CB, LGB, XGB all
-   inherit ``cache_key="tree"`` from TreeModelStrategy but have
-   different ``feature_tier()`` (CB=(True,True) supports text+embedding,
-   LGB/XGB=(False,False) don't). Running first by tier-desc sort, CB
-   cached its polars DF *with* text cols under "tree"; LGB/XGB then
-   retrieved that cache (via process_model's cached_train_df param
+1. **PipelineCache collision across CB/LGB/XGB** — CB, LGB, XGB all inherit ``cache_key="tree"`` from TreeModelStrategy but have different ``feature_tier()``
+   (CB=(True,True) supports text+embedding, LGB/XGB=(False,False) don't). Running first by tier-desc sort, CB cached its polars DF *with* text cols under "tree";
+   LGB/XGB then retrieved that cache (via process_model's cached_train_df param
    overriding common_params) and got cols they can't handle. Fix:
    include feature_tier() in the cache key so tiers partition.
 
-2. **prepare_df_for_xgboost polars contract** — declared ``df: object``,
-   returned None, only handled pandas. A Polars input crashed with
-   AttributeError on ``df[var].dtype`` — misleading. Now: explicit
-   TypeError on polars, None-guard for cat_features, df returned.
+2. **prepare_df_for_xgboost polars contract** — declared ``df: object``, returned None, only handled pandas. A Polars input crashed with AttributeError on
+   ``df[var].dtype`` — misleading. Now: explicit TypeError on polars, None-guard for cat_features, df returned.
 
-3. **bruteforce target-encoder leakage WARN** — CatBoostEncoder
-   fit_transform'd on full sample with target visible is classic
-   supervised-encoding leak. Now: loud warnings.warn + logger.warning
-   naming the columns. Doesn't fix the leak (needs OOF refactor), but
-   operators see the risk at call time.
+3. **bruteforce target-encoder leakage WARN** — CatBoostEncoder fit_transform'd on full sample with target visible is classic supervised-encoding leak. Now:
+   loud warnings.warn + logger.warning naming the columns. Doesn't fix the leak (needs OOF refactor), but operators see the risk at call time.
 
-4. **MPS compute_area_profits zero-price guard** — returned
-   ``profits / prices`` unguarded; zero-price bars yielded inf/NaN
-   downstream. Guard now computes ratio only where price > 0; zero-
-   price bars contribute 0.
+4. **MPS compute_area_profits zero-price guard** — returned ``profits / prices`` unguarded; zero-price bars yielded inf/NaN downstream. Guard now computes ratio
+   only where price > 0; zero-price bars contribute 0.
 """
 
 from __future__ import annotations
@@ -42,10 +32,8 @@ import pytest
 class TestCacheKeyIncludesFeatureTier:
     """Groups tests covering cache key includes feature tier."""
     def test_cb_and_lgb_produce_different_cache_keys(self):
-        """CB and LGB both have ``strategy.cache_key='tree'`` but
-        different feature_tier(). After the fix the effective cache
-        key used in core.py must differ so their cached DFs don't
-        collide."""
+        """CB and LGB both have ``strategy.cache_key='tree'`` but different feature_tier(). After the fix the effective cache key used in core.py must differ so their
+        cached DFs don't collide."""
         from mlframe.training.strategies import CatBoostStrategy, TreeModelStrategy
 
         cb = CatBoostStrategy()
@@ -85,9 +73,7 @@ class TestCacheKeyIncludesFeatureTier:
 class TestPrepareDfForXgboostContract:
     """Groups tests covering prepare df for xgboost contract."""
     def test_polars_input_raises_typeerror(self):
-        """Pre-fix: ``df[var].dtype`` on polars raised obscure
-        AttributeError deep inside the function. Now: explicit
-        TypeError at the entry naming the class."""
+        """Pre-fix: ``df[var].dtype`` on polars raised obscure AttributeError deep inside the function. Now: explicit TypeError at the entry naming the class."""
         from mlframe.preprocessing.transforms import prepare_df_for_xgboost
 
         df = pl.DataFrame({"a": [1, 2], "b": ["x", "y"]})
@@ -95,10 +81,8 @@ class TestPrepareDfForXgboostContract:
             prepare_df_for_xgboost(df)
 
     def test_pandas_input_returns_df(self):
-        """Returns the dtype-ensured df so callers can chain the same way
-        they chain prepare_df_for_catboost. Default is now non-mutating:
-        the returned frame has 'b' as Categorical but the input df keeps
-        its original object dtype (mutate-restore / assign contract)."""
+        """Returns the dtype-ensured df so callers can chain the same way they chain prepare_df_for_catboost. Default is now non-mutating:
+        the returned frame has 'b' as Categorical but the input df keeps its original object dtype (mutate-restore / assign contract)."""
         from mlframe.preprocessing.transforms import prepare_df_for_xgboost
 
         df = pd.DataFrame({"a": [1, 2, 3], "b": ["x", "y", "x"]})
@@ -119,8 +103,7 @@ class TestPrepareDfForXgboostContract:
         assert isinstance(df["b"].dtype, pd.CategoricalDtype)
 
     def test_cat_features_none_accepted(self):
-        """Pre-fix: ``var not in None`` raised TypeError. Now: coerced
-        to empty list."""
+        """Pre-fix: ``var not in None`` raised TypeError. Now: coerced to empty list."""
         from mlframe.preprocessing.transforms import prepare_df_for_xgboost
 
         df = pd.DataFrame({"a": [1, 2, 3]})
@@ -128,9 +111,8 @@ class TestPrepareDfForXgboostContract:
         assert out is df
 
     def test_preexisting_categorical_auto_added_to_cat_features(self):
-        """pd.Categorical columns not in cat_features get appended. With the
-        non-mutating default the caller's list is NOT touched (the append lands
-        on the local copy); pass inplace=True for the legacy in-place append."""
+        """pd.Categorical columns not in cat_features get appended. With the non-mutating default the caller's list is NOT touched (the append lands on the local copy);
+        pass inplace=True for the legacy in-place append."""
         from mlframe.preprocessing.transforms import prepare_df_for_xgboost
 
         df = pd.DataFrame(
@@ -155,18 +137,13 @@ class TestPrepareDfForXgboostContract:
 
 
 class TestBruteforceTargetEncoderWarnStaticCheck:
-    """The bruteforce PySR FE path is not in the active production
-    pipeline (probe round 9). Fixing the target-encoder leakage itself
-    would require a full OOF-encoding refactor. Minimal observability
+    """The bruteforce PySR FE path is not in the active production pipeline (probe round 9). Fixing the target-encoder leakage itself would require a full OOF-encoding
+    refactor. Minimal observability
     fix: loud warn at call time.
 
-    Integration-testing the warning requires ``import bruteforce`` which
-    pulls ``from pysr import PySRRegressor`` which boots juliacall —
-    that corrupts pytest's per-test teardown state for every subsequent
-    test in the session ("previous item was not torn down properly").
-    So instead: static source inspection. If someone removes the WARN,
-    this regression sensor still trips reliably without the heavy
-    Julia/PySR import chain.
+    Integration-testing the warning requires ``import bruteforce`` which pulls ``from pysr import PySRRegressor`` which boots juliacall — that corrupts pytest's
+    per-test teardown state for every subsequent test in the session ("previous item was not torn down properly"). So instead: static source inspection. If someone
+    removes the WARN, this regression sensor still trips reliably without the heavy Julia/PySR import chain.
     """
 
     def test_warn_strings_present_in_source(self, monkeypatch, caplog):
@@ -244,15 +221,12 @@ class TestMpsComputeAreaProfitsZeroPriceGuard:
         assert out[0] == 0.0
 
     def test_no_zero_prices_produces_normal_ratios(self):
-        """False-positive sensor: when all prices are positive, the
-        guard must not alter the math. Post-fix output must equal
-        a raw profits / prices computation."""
+        """False-positive sensor: when all prices are positive, the guard must not alter the math. Post-fix output must equal a raw profits / prices computation."""
         positions = np.array([1, 1, 1], dtype=np.int8)
         prices = np.array([10.0, 11.0, 12.0, 13.0], dtype=np.float64)
         out = self._call(positions, prices)
         assert np.all(np.isfinite(out))
-        # Don't assert exact values — just that the output is nontrivial
-        # and has no inf/NaN.
+        # Don't assert exact values — just that the output is nontrivial and has no inf/NaN.
         assert np.any(out != 0.0)
 
     def test_all_zero_prices_produces_all_zeros(self):

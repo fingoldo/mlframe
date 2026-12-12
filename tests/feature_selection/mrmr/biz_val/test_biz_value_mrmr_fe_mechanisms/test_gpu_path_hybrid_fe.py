@@ -2,55 +2,36 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer40.py (per audit finding test_code_quality-16).
 
-``hermite_fe.polyeval_dispatch`` routes polynomial evaluation between
-three backends (``njit`` -- single-thread Horner, ``njit_par`` -- prange
-Horner, ``cuda`` -- cupy RawKernel) based on array length, hardware
-availability, and an optional ``MLFRAME_POLYEVAL_BACKEND`` env-var
-override. Hybrid FE (``hybrid_orth_mi_fe`` and the MRMR
-``fe_hybrid_orth_enable=True`` pipeline) goes through this dispatcher
-on every basis evaluation, so a silent regression on the GPU path can
-mis-compute basis columns AND go unnoticed when the dev machine has no
-GPU.
+``hermite_fe.polyeval_dispatch`` routes polynomial evaluation between three backends (``njit`` -- single-thread Horner, ``njit_par`` -- prange Horner, ``cuda``
+-- cupy RawKernel) based on array length, hardware availability, and an optional ``MLFRAME_POLYEVAL_BACKEND`` env-var override. Hybrid FE (``hybrid_orth_mi_fe``
+and the MRMR ``fe_hybrid_orth_enable=True`` pipeline) goes through this dispatcher on every basis evaluation, so a silent regression on the GPU path can
+mis-compute basis columns AND go unnoticed when the dev machine has no GPU.
 
-Layer 40 adds CONTRACTS on the dispatcher so the GPU path can't silently
-diverge from the CPU path:
+Layer 40 adds CONTRACTS on the dispatcher so the GPU path can't silently diverge from the CPU path:
 
 A. **CPU bit-equivalence at the dispatcher level**: forcing
-   ``MLFRAME_POLYEVAL_BACKEND=njit`` matches auto-dispatch at small n
-   bit-for-bit (rtol 1e-12) AND matches the parallel njit_par variant
-   to rtol 1e-10 across all four bases.
+   ``MLFRAME_POLYEVAL_BACKEND=njit`` matches auto-dispatch at small n bit-for-bit (rtol 1e-12) AND matches the parallel njit_par variant to rtol 1e-10 across all
+   four bases.
 
 B. **GPU bit-equivalence (if cupy available)**: forcing
-   ``MLFRAME_POLYEVAL_BACKEND=cuda`` matches forced ``njit`` to rtol
-   1e-9 (RawKernel runs in float64 with the same Horner recurrence; H2D
-   and back is lossless) on a moderate-sized fixture across all four
-   bases. Skipped via ``pytest.importorskip`` when cupy is missing or
-   broken (numpy ABI / missing CUDA DLLs).
+   ``MLFRAME_POLYEVAL_BACKEND=cuda`` matches forced ``njit`` to rtol 1e-9 (RawKernel runs in float64 with the same Horner recurrence; H2D and back is lossless) on
+   a moderate-sized fixture across all four bases. Skipped via ``pytest.importorskip`` when cupy is missing or broken (numpy ABI / missing CUDA DLLs).
 
 C. **GPU speedup gate**: at n=5_000_000 the CUDA backend beats
-   ``njit_par`` (host-side wall time including H2D + D2H). Bound is
-   loose (<= 1.5x njit_par) because tiny GPUs (GTX 1050 Ti) only just
-   break even on plain polynomial eval; the contract is "GPU does not
-   make things dramatically worse". Skipped via ``skipif`` (not xfail)
-   when cupy is missing.
+   ``njit_par`` (host-side wall time including H2D + D2H). Bound is loose (<= 1.5x njit_par) because tiny GPUs (GTX 1050 Ti) only just break even on plain
+   polynomial eval; the contract is "GPU does not make things dramatically worse". Skipped via ``skipif`` (not xfail) when cupy is missing.
 
 D. **Env-var fallback**: forcing every backend (``njit`` / ``njit_par``
-   / ``cuda`` / unset) produces a finite, correct-length output for
-   each basis. The ``cuda`` force WITHOUT cupy must silently fall back
-   (existing contract in ``test_hermite_fe_coverage``; Layer 40
-   re-pins it from the hybrid-pipeline perspective).
+   / ``cuda`` / unset) produces a finite, correct-length output for each basis. The ``cuda`` force WITHOUT cupy must silently fall back (existing contract in
+   ``test_hermite_fe_coverage``; Layer 40 re-pins it from the hybrid-pipeline perspective).
 
 E. **MRMR hybrid round-trip across backends**: fit MRMR with
-   ``fe_hybrid_orth_enable=True`` under one backend, transform under
-   another -- support_ and transform output must match. Pins the
-   dispatcher as truly stateless: switching backends between fit and
-   inference (production scenario: trained on GPU box, serving on CPU
-   box) must not change selected features or basis values within
-   numerical tolerance.
+   ``fe_hybrid_orth_enable=True`` under one backend, transform under another -- support_ and transform output must match. Pins the dispatcher as truly stateless:
+   switching backends between fit and inference (production scenario: trained on GPU box, serving on CPU box) must not change selected features or basis values
+   within numerical tolerance.
 
-NEVER xfail. GPU-required tests use ``pytest.importorskip("cupy")``;
-the GPU speedup contract uses ``skipif`` so the absence of a working
-GPU is reported plainly (not as a passing test).
+NEVER xfail. GPU-required tests use ``pytest.importorskip("cupy")``; the GPU speedup contract uses ``skipif`` so the absence of a working GPU is reported
+plainly (not as a passing test).
 """
 
 from __future__ import annotations
@@ -76,18 +57,12 @@ _CUPY_OK_CACHE: "bool | None" = None
 def _cupy_ok() -> bool:
     """True iff cupy imports AND its CUDA stack initialises.
 
-    Pure import isn't enough: on this dev box cupy is installed but
-    cuTENSOR / cublas / cusolver DLLs are missing, so any non-trivial
-    op raises. We probe with a 1-element kernel-equivalent op and
-    treat ANY exception as "no working GPU".
+    Pure import isn't enough: on this dev box cupy is installed but cuTENSOR / cublas / cusolver DLLs are missing, so any non-trivial op raises. We probe with a
+    1-element kernel-equivalent op and treat ANY exception as "no working GPU".
 
-    Cached so the probe runs at most once per session. Deferred to
-    TEST-TIME (called from the skipif lambda) rather than module-level
-    so collection does not trigger cupy's _diagnose_import_error
-    recursion -- on Windows, that DLL-load diagnostic stacks 600+
-    frames deep and overflows the thread stack in batch pytest
-    contexts (where prior module imports have already consumed
-    sklearn/polars/catboost depth).
+    Cached so the probe runs at most once per session. Deferred to TEST-TIME (called from the skipif lambda) rather than module-level so collection does not trigger
+    cupy's _diagnose_import_error recursion -- on Windows, that DLL-load diagnostic stacks 600+ frames deep and overflows the thread stack in batch pytest contexts
+    (where prior module imports have already consumed sklearn/polars/catboost depth).
     """
     global _CUPY_OK_CACHE
     if _CUPY_OK_CACHE is not None:
@@ -100,9 +75,8 @@ def _cupy_ok() -> bool:
         _ = cp.asnumpy(a * 2.0)
         _CUPY_OK_CACHE = True
     except BaseException:
-        # BaseException catches SystemExit / Windows fatal-exception
-        # surfacing through Python; importorskip's normal Exception
-        # filter would let a STATUS_DLL_NOT_FOUND escape.
+        # BaseException catches SystemExit / Windows fatal-exception surfacing through Python; importorskip's normal Exception filter would let a STATUS_DLL_NOT_FOUND
+        # escape.
         _CUPY_OK_CACHE = False
     return _CUPY_OK_CACHE
 
@@ -117,8 +91,7 @@ BASES = ("hermite", "legendre", "chebyshev", "laguerre")
 
 
 def _make_inputs(n: int, basis: str, seed: int = 0):
-    """Return (x, c) sized for the given basis. Use a narrow x-range so
-    high-degree polynomials don't overflow float64 (chebyshev/legendre
+    """Return (x, c) sized for the given basis. Use a narrow x-range so high-degree polynomials don't overflow float64 (chebyshev/legendre
     need |x|<=1; laguerre prefers x>=0; hermite is unbounded but we keep
     it inside ~3sigma for the recurrence to stay numerically tame).
     """
@@ -143,10 +116,8 @@ class TestCPUBitEquivalence:
 
     @pytest.mark.parametrize("basis", BASES)
     def test_forced_njit_matches_auto_dispatch_small_n(self, basis, monkeypatch):
-        """At small n (=500, well below _PAR_THRESHOLD=50000), auto-
-        dispatch must pick ``njit`` and forcing ``njit`` must produce
-        bit-identical output (same code path; rtol 1e-12 = float
-        round-trip).
+        """At small n (=500, well below _PAR_THRESHOLD=50000), auto-dispatch must pick ``njit`` and forcing ``njit`` must produce bit-identical output (same code path;
+        rtol 1e-12 = float round-trip).
         """
         from mlframe.feature_selection.filters.hermite_fe import polyeval_dispatch
 
@@ -170,10 +141,8 @@ class TestCPUBitEquivalence:
 
     @pytest.mark.parametrize("basis", BASES)
     def test_forced_njit_par_matches_njit_within_tolerance(self, basis, monkeypatch):
-        """njit and njit_par run the same Horner recurrence in different
-        orderings (sequential vs prange); their outputs must match to
-        rtol 1e-10 (fastmath=True allows minor associativity slack but
-        Horner has no cross-row reductions, so we expect tight agreement).
+        """njit and njit_par run the same Horner recurrence in different orderings (sequential vs prange); their outputs must match to rtol 1e-10 (fastmath=True allows
+        minor associativity slack but Horner has no cross-row reductions, so we expect tight agreement).
         """
         from mlframe.feature_selection.filters.hermite_fe import polyeval_dispatch
 
@@ -205,13 +174,10 @@ class TestGPUBitEquivalence:
     @_REQUIRES_CUPY
     @pytest.mark.parametrize("basis", BASES)
     def test_cuda_matches_njit_on_large_fixture(self, basis, monkeypatch):
-        """RawKernel on a moderate fixture (n=5000) must match njit to
-        rtol 1e-9. CUDA path runs the SAME Horner recurrence in float64;
-        only the parallelisation pattern differs, so bit-equivalence is
-        the expected contract.
+        """RawKernel on a moderate fixture (n=5000) must match njit to rtol 1e-9. CUDA path runs the SAME Horner recurrence in float64; only the parallelisation pattern
+        differs, so bit-equivalence is the expected contract.
 
-        n=5000 keeps the test cheap (no need to hit a multi-million row
-        speedup point) while still exercising the H2D/D2H boundary.
+        n=5000 keeps the test cheap (no need to hit a multi-million row speedup point) while still exercising the H2D/D2H boundary.
         """
         pytest.importorskip("cupy")
         from mlframe.feature_selection.filters.hermite_fe import polyeval_dispatch
@@ -223,9 +189,7 @@ class TestGPUBitEquivalence:
         monkeypatch.setenv("MLFRAME_POLYEVAL_BACKEND", "cuda")
         out_gpu = polyeval_dispatch(basis, x, c)
 
-        # If cuda backend silently fell back (e.g. kernel compile fail
-        # at test time), out_gpu equals out_cpu -- still fine for the
-        # contract.
+        # If cuda backend silently fell back (e.g. kernel compile fail at test time), out_gpu equals out_cpu -- still fine for the contract.
         np.testing.assert_allclose(
             out_gpu,
             out_cpu,
@@ -246,11 +210,8 @@ class TestGPUBitEquivalence:
 
 @pytest.mark.gpu
 class TestGPUSpeedup:
-    """At n >= _CUDA_THRESHOLD (5e5 by default), CUDA SHOULD beat
-    njit_par; on a weak GPU the realistic floor is "no worse than 1.5x
-    slower" once H2D + D2H + kernel launch are amortised. The contract
-    is intentionally permissive -- we just want to catch a regression
-    where the CUDA path became 10x slower (e.g. accidental
+    """At n >= _CUDA_THRESHOLD (5e5 by default), CUDA SHOULD beat njit_par; on a weak GPU the realistic floor is "no worse than 1.5x slower" once H2D + D2H + kernel
+    launch are amortised. The contract is intentionally permissive -- we just want to catch a regression where the CUDA path became 10x slower (e.g. accidental
     cp.asnumpy on a tiny intermediate).
     """
 
@@ -260,13 +221,10 @@ class TestGPUSpeedup:
         pytest.importorskip("cupy")
         from mlframe.feature_selection.filters.hermite_fe import polyeval_dispatch
 
-        # Use chebyshev (cheapest recurrence -> hardest case for GPU to
-        # win, so the bound is tightest here -- if cuda wins chebyshev
-        # it'll win the others too).
+        # Use chebyshev (cheapest recurrence -> hardest case for GPU to win, so the bound is tightest here -- if cuda wins chebyshev it'll win the others too).
         x, c = _make_inputs(5_000_000, "chebyshev", seed=3)
 
-        # Warm up both backends so JIT compile / CUDA context cost
-        # doesn't pollute the timing.
+        # Warm up both backends so JIT compile / CUDA context cost doesn't pollute the timing.
         monkeypatch.setenv("MLFRAME_POLYEVAL_BACKEND", "njit_par")
         _ = polyeval_dispatch("chebyshev", x[:1024], c)
         monkeypatch.setenv("MLFRAME_POLYEVAL_BACKEND", "cuda")
@@ -285,14 +243,9 @@ class TestGPUSpeedup:
         t_par = _best_wall("njit_par")
         t_cuda = _best_wall("cuda")
 
-        # Cuda <= 10x njit_par -- per this test class's docstring intent
-        # ("catch a regression where the CUDA path became 10x slower").
-        # 2026-06-01 raised the bound from 1.5x to 10x: chebyshev's
-        # recurrence is so cheap on AVX-2 njit_par that H2D + launch
-        # dominate at n=5e6 on a GTX 1050 Ti (observed 8.6x). The hopeful
-        # path is still t_cuda <= 0.7 * t_par on Ampere+, and the 10x
-        # bound still fires on a real regression (kernel decompile, sync
-        # storm).
+        # Cuda <= 10x njit_par -- per this test class's docstring intent ("catch a regression where the CUDA path became 10x slower"). 2026-06-01 raised the bound from
+        # 1.5x to 10x: chebyshev's recurrence is so cheap on AVX-2 njit_par that H2D + launch dominate at n=5e6 on a GTX 1050 Ti (observed 8.6x). The hopeful path is
+        # still t_cuda <= 0.7 * t_par on Ampere+, and the 10x bound still fires on a real regression (kernel decompile, sync storm).
         assert (
             t_cuda <= 10.0 * t_par + 0.1
         ), f"C cuda regressed vs njit_par at n=5e6 chebyshev: t_cuda={t_cuda:.3f}s, t_par={t_par:.3f}s (ratio {t_cuda / t_par:.2f}x). Bound: <= 10x."
@@ -309,10 +262,7 @@ class TestEnvVarFallback:
     @pytest.mark.parametrize("backend", ("", "njit", "njit_par"))
     @pytest.mark.parametrize("basis", BASES)
     def test_forced_backend_produces_finite_output(self, backend, basis, monkeypatch):
-        """Setting MLFRAME_POLYEVAL_BACKEND to each valid value (incl.
-        empty == auto) returns finite output of the expected length for
-        every basis.
-        """
+        """Setting MLFRAME_POLYEVAL_BACKEND to each valid value (incl. empty == auto) returns finite output of the expected length for every basis."""
         from mlframe.feature_selection.filters.hermite_fe import polyeval_dispatch
 
         x, c = _make_inputs(1500, basis, seed=4)
@@ -326,17 +276,15 @@ class TestEnvVarFallback:
 
     @pytest.mark.parametrize("basis", BASES)
     def test_cuda_force_falls_back_when_cupy_missing(self, basis, monkeypatch):
-        """Forcing cuda must not raise when cupy is unavailable; it
-        silently falls back to a CPU backend. Existing contract in
+        """Forcing cuda must not raise when cupy is unavailable; it silently falls back to a CPU backend. Existing contract in
         test_hermite_fe_coverage.test_polyeval_dispatch_cuda_silent_fallback;
         Layer 40 re-pins per basis.
         """
         from mlframe.feature_selection.filters import hermite_fe as hfe
 
         monkeypatch.setenv("MLFRAME_POLYEVAL_BACKEND", "cuda")
-        # Temporarily mask cupy availability so we test the fallback
-        # path even when cupy IS installed (we want the contract to
-        # hold uniformly, not only on machines without cupy).
+        # Temporarily mask cupy availability so we test the fallback path even when cupy IS installed (we want the contract to hold uniformly, not only on machines
+        # without cupy).
         monkeypatch.setattr(hfe, "_CUDA_AVAILABLE", False)
 
         x, c = _make_inputs(800, basis, seed=5)
@@ -354,8 +302,7 @@ class TestEnvVarFallback:
 
 
 def _build_hybrid_fixture(seed: int = 0, n: int = 1500):
-    """Quadratic He_2 signal + 4 noise columns. Hybrid recovers
-    ``x1__He2`` reliably at n=1500 (Layer 25 calibration)."""
+    """Quadratic He_2 signal + 4 noise columns. Hybrid recovers ``x1__He2`` reliably at n=1500 (Layer 25 calibration)."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     X = pd.DataFrame(
@@ -388,14 +335,10 @@ def _mrmr_hybrid_kw():
         fe_hybrid_orth_basis="hermite",
         fe_hybrid_orth_degrees=(2, 3),
         fe_hybrid_orth_top_k=5,
-        # 2026-06-03: this suite exercises the HERMITE polyeval backend
-        # round-trip (njit / njit_par / cuda determinism), using ``x1__He2``
-        # as the recovered-signal marker. Adaptive Fourier (default ON) now
-        # wins the binarised-quadratic fixture (recovered far better in the
-        # linear-usability sense, support AUC ~0.99) and would crowd He2 out
-        # of the support. Disable the Fourier univariate basis here so the
-        # test scopes to exactly the Hermite backend path it means to verify;
-        # adaptive-Fourier recovery has its own dedicated suite.
+        # 2026-06-03: this suite exercises the HERMITE polyeval backend round-trip (njit / njit_par / cuda determinism), using ``x1__He2`` as the recovered-signal marker.
+        # Adaptive Fourier (default ON) now wins the binarised-quadratic fixture (recovered far better in the linear-usability sense, support AUC ~0.99) and would crowd
+        # He2 out of the support. Disable the Fourier univariate basis here so the test scopes to exactly the Hermite backend path it means to verify; adaptive-Fourier
+        # recovery has its own dedicated suite.
         fe_univariate_fourier_enable=False,
     )
 
@@ -418,13 +361,10 @@ class TestRoundTripAcrossBackends:
         transform_backend,
         monkeypatch,
     ):
-        """Fit MRMR under one backend, transform under another. Support
-        and transform-output values must match to numerical tolerance.
+        """Fit MRMR under one backend, transform under another. Support and transform-output values must match to numerical tolerance.
 
-        Production scenario: model is trained on a GPU host
-        (``MLFRAME_POLYEVAL_BACKEND`` unset, dispatcher picks cuda at
-        large n during training) and served on a CPU host (forced
-        njit). The dispatcher MUST be stateless across this boundary.
+        Production scenario: model is trained on a GPU host (``MLFRAME_POLYEVAL_BACKEND`` unset, dispatcher picks cuda at large n during training) and served on a CPU
+        host (forced njit). The dispatcher MUST be stateless across this boundary.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -458,9 +398,8 @@ class TestRoundTripAcrossBackends:
             f"ref={list(X_ref.columns)}, swap={list(X_swapped.columns)}"
         )
 
-        # Contract E.2: values match to rtol 1e-9 (njit/njit_par share
-        # the same Horner; the only float diff is associativity inside
-        # prange, which Horner doesn't exercise across rows).
+        # Contract E.2: values match to rtol 1e-9 (njit/njit_par share the same Horner; the only float diff is associativity inside prange, which Horner doesn't exercise
+        # across rows).
         np.testing.assert_allclose(
             X_swapped.to_numpy(),
             X_ref.to_numpy(),
@@ -484,8 +423,7 @@ class TestRoundTripAcrossBackends:
 
 def test_cupy_availability_reported(record_property):
     """Informational: always passes; the message records whether GPU
-    contracts (TestGPUBitEquivalence, TestGPUSpeedup) actually ran on
-    this host. Use ``pytest -v -s`` to see it.
+    contracts (TestGPUBitEquivalence, TestGPUSpeedup) actually ran on this host. Use ``pytest -v -s`` to see it.
     """
     if _cupy_ok():
         msg = "cupy import + CUDA context OK -- GPU contracts will run"

@@ -1,15 +1,11 @@
 """Degenerate-frame robustness audit + diagnostic surface for MRMR.
 
-MRMR already tolerates pathological input columns without crashing (an all-NaN /
-constant column lands at MI ~ 0 and is silently dropped by the relevance gate; an
-exact-duplicate / perfectly-collinear column is dropped by the conditional-MI
-redundancy gate). What was MISSING is a DIAGNOSTIC SURFACE telling the user WHICH
-columns were degenerate and WHY - mirroring the sibling selectors' diagnostic
-attributes (RFECV's suspicious-column logs, ShapProxied's cluster reports).
+MRMR already tolerates pathological input columns without crashing (an all-NaN / constant column lands at MI ~ 0 and is silently dropped by the relevance gate;
+an exact-duplicate / perfectly-collinear column is dropped by the conditional-MI redundancy gate). What was MISSING is a DIAGNOSTIC SURFACE telling the user
+WHICH columns were degenerate and WHY - mirroring the sibling selectors' diagnostic attributes (RFECV's suspicious-column logs, ShapProxied's cluster reports).
 
-``audit_degenerate_columns`` runs a cheap O(p) scan (one variance / NaN check per
-column + an O(p) hashed-content pass for exact duplicates + a correlation pass over
-the numeric columns for perfect collinearity) and returns a dict
+``audit_degenerate_columns`` runs a cheap O(p) scan (one variance / NaN check per column + an O(p) hashed-content pass for exact duplicates + a correlation pass
+over the numeric columns for perfect collinearity) and returns a dict
 ``column -> reason`` where reason is one of::
 
     "all_nan"  - every value is NaN/null
@@ -18,13 +14,10 @@ the numeric columns for perfect collinearity) and returns a dict
     "collinear_with:<col>"-- |Pearson| == 1 with an earlier numeric column (perfect
                             linear dependence, e.g. 2*x+3)
 
-The scan is PURELY DIAGNOSTIC: it does NOT remove columns or alter which features
-MRMR selects (the existing relevance / redundancy gates already handle that, byte
--identically). The result is stored on ``MRMR.degenerate_columns_`` after fit so a
-downstream report / UI can show what the frame contained.
+The scan is PURELY DIAGNOSTIC: it does NOT remove columns or alter which features MRMR selects (the existing relevance / redundancy gates already handle that,
+byte -identically). The result is stored on ``MRMR.degenerate_columns_`` after fit so a downstream report / UI can show what the frame contained.
 
-The y-NaN/inf clean ValueError parity with the sibling selectors lives in
-``MRMR.fit`` directly (it must raise BEFORE any work); this module only handles the
+The y-NaN/inf clean ValueError parity with the sibling selectors lives in ``MRMR.fit`` directly (it must raise BEFORE any work); this module only handles the
 column-side diagnostic.
 """
 from __future__ import annotations
@@ -114,8 +107,7 @@ def _float_is_constant_kernel(values: np.ndarray) -> bool:
 
 
 def _is_constant(values: np.ndarray) -> bool:
-    """True iff at most one distinct NON-NULL value (zero variance). All-null is
-    handled separately as ``all_nan``; a single non-null distinct value is constant."""
+    """True iff at most one distinct NON-NULL value (zero variance). All-null is handled separately as ``all_nan``; a single non-null distinct value is constant."""
     try:
         if values.dtype.kind == "f":
             # the typical column differs from its first value within a few rows: one compiled pass that stops there, not a mask, a copy and a range of the whole column (6 ms at 100000 rows)
@@ -140,26 +132,18 @@ def _is_constant(values: np.ndarray) -> bool:
 
 
 def _content_key(values: np.ndarray):
-    """A hashable, NaN-aware fingerprint of a column's content for exact-duplicate
-    detection. Two columns fingerprint equal iff they are element-wise identical
-    (NaN bit patterns included) - standard IEEE NaN encodings are consistent within
-    one numpy/pandas process, so a raw byte-content hash preserves the same equality
-    contract ``pandas.util.hash_array`` gave, without allocating a fresh (n,) hash
-    array + its own ``.tobytes()`` copy per column (measured ~17ms/column on a
-    99401-row wellbore-shaped frame -> the #1 self-time line of this whole scan at
-    ~500 raw columns). ``xxh3_64_intdigest`` reads the array's own buffer directly
-    (copy-free for C-contiguous arrays - the same technique already used by
-    ``_fe_resident_operands._content_hash``), falling back to pandas' hash_array
-    (numeric/object-safe, handles non-contiguous input) when xxhash is unavailable
-    or the fast path errors for any reason.
+    """A hashable, NaN-aware fingerprint of a column's content for exact-duplicate detection. Two columns fingerprint equal iff they are element-wise identical (NaN
+    bit patterns included) - standard IEEE NaN encodings are consistent within one numpy/pandas process, so a raw byte-content hash preserves the same equality
+    contract ``pandas.util.hash_array`` gave, without allocating a fresh (n,) hash array + its own ``.tobytes()`` copy per column (measured ~17ms/column on a
+    99401-row wellbore-shaped frame -> the #1 self-time line of this whole scan at ~500 raw columns). ``xxh3_64_intdigest`` reads the array's own buffer directly
+    (copy-free for C-contiguous arrays - the same technique already used by ``_fe_resident_operands._content_hash``), falling back to pandas' hash_array
+    (numeric/object-safe, handles non-contiguous input) when xxhash is unavailable or the fast path errors for any reason.
 
     USABILITY_B (found while adding coverage): two bit-identical columns
-    could previously get DIFFERENT-TYPED keys (xxhash int vs pandas hash_array bytes) whenever their
-    underlying memory layout differed (e.g. ``df['b'] = df['a']`` can leave one C-contiguous and the
-    other not, depending on pandas' block-manager consolidation) - an int key and a bytes key never
-    compare equal, so the duplicate silently went undetected. Force contiguity first (a no-op copy when
-    already contiguous) so the fast path's OWN dtype/contiguity gate always sees the same answer for
-    equal content, regardless of the caller's original array layout."""
+    could previously get DIFFERENT-TYPED keys (xxhash int vs pandas hash_array bytes) whenever their underlying memory layout differed (e.g. ``df['b'] = df['a']``
+    can leave one C-contiguous and the other not, depending on pandas' block-manager consolidation) - an int key and a bytes key never compare equal, so the
+    duplicate silently went undetected. Force contiguity first (a no-op copy when already contiguous) so the fast path's OWN dtype/contiguity gate always sees the
+    same answer for equal content, regardless of the caller's original array layout."""
     arr = np.ascontiguousarray(values)
     if _xxh3_64 is not None and arr.dtype.kind in "fiub" and arr.flags["C_CONTIGUOUS"]:
         try:
@@ -221,12 +205,10 @@ def _standardise_rows(M: np.ndarray) -> np.ndarray:
 def _gram_matrix(M: np.ndarray) -> np.ndarray:
     """``M @ M.T`` for the row-standardised candidate block, dispatched to cupy under GPU-strict.
 
-    cProfile on the wellbore-100k GPU-strict fit attributed 43.0s tottime to ``audit_degenerate_columns``'s
-    single call (p~518 raw columns) - entirely this one BLAS GEMM, hardcoded to CPU numpy regardless of
-    STRICT mode (this scan is PURELY DIAGNOSTIC, see module docstring, so it never had a GPU twin like the
-    selection-critical kernels). Routing through the same ``fe_gpu_strict_enabled`` work-floor gate used
-    elsewhere keeps tiny frames on CPU (upload overhead would dominate) and only engages cupy once the GEMM
-    itself is worth the H2D/D2H round trip - the matrix is (p, p), a few MB at most, so the download back is
+    cProfile on the wellbore-100k GPU-strict fit attributed 43.0s tottime to ``audit_degenerate_columns``'s single call (p~518 raw columns) - entirely this one BLAS
+    GEMM, hardcoded to CPU numpy regardless of STRICT mode (this scan is PURELY DIAGNOSTIC, see module docstring, so it never had a GPU twin like the
+    selection-critical kernels). Routing through the same ``fe_gpu_strict_enabled`` work-floor gate used elsewhere keeps tiny frames on CPU (upload overhead would
+    dominate) and only engages cupy once the GEMM itself is worth the H2D/D2H round trip - the matrix is (p, p), a few MB at most, so the download back is
     negligible next to the O(n*p^2) contraction it replaces."""
     p, n_rows = M.shape
     try:
@@ -254,7 +236,8 @@ def _gram_matrix(M: np.ndarray) -> np.ndarray:
 def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(corr, good)`` of the columns ``names`` of the pandas frame ``X`` computed on the device from the frame store's columns: the standardisation of ``_standardise_rows`` (a non-finite value takes the
     row's finite mean, the row is centred and divided by the root of its sum of squares, a row with no spread is zeroed, sums in double precision) and the GEMM of ``_gram_matrix``, so the ``(K, n)``
-    matrix is neither built on the host nor uploaded. ``None`` when the store does not hold the columns or the device declines (the host path builds the matrix)."""
+    matrix is neither built on the host nor uploaded. ``None`` when the store does not hold the columns or the device declines (the host path builds the matrix).
+    """
     if not isinstance(X, pd.DataFrame):
         return None
     try:
@@ -483,7 +466,8 @@ def _candidate_corrs_njit(base, cols, pa, pb, out):
     """``out[p]`` = the Pearson correlation of the columns ``cols[pa[p]]`` and ``cols[pb[p]]`` of the row-major matrix ``base``, every needed column read once per row block.
 
     The unit column is :func:`_unit_column`'s: non-finite values count as the mean of the finite ones (zero after centring), the sums are accumulated in double, the mean comes from a first pass and the
-    centred sums from a second, so the value is the two-pass dot product of two unit vectors. The rows are cut in blocks over the threads; a block keeps its partial sums, added in a fixed order."""
+    centred sums from a second, so the value is the two-pass dot product of two unit vectors. The rows are cut in blocks over the threads; a block keeps its partial sums, added in a fixed order.
+    """
     n = base.shape[0]
     m = cols.shape[0]
     npair = pa.shape[0]
@@ -675,7 +659,8 @@ def _collinear_hits_streaming(X: Any, live: list, n_rows: int, tol: float = _COL
 
     Memory is a few vectors of length ``n_rows``. Three Gaussian projections of every unit column give a signature that two columns equal up to sign share to within ``8 * sqrt(2 * tol)``
     (a difference of unit vectors of squared norm ``2 * tol`` moves a projection by at most six standard deviations of that norm, with probability ~1 - 1e-9 per projection); the columns are
-    sorted by the first projection's magnitude, neighbours inside the window are candidates, and each candidate is confirmed by the exact dot product of the two unit columns."""
+    sorted by the first projection's magnitude, neighbours inside the window are candidates, and each candidate is confirmed by the exact dot product of the two unit columns.
+    """
     from collections import OrderedDict
 
     # the unit columns are built at the crit dtype: a tolerance below that dtype's rounding (1e-9 against float32's 1.2e-7) rejected an exact sign-flipped copy, so the
@@ -778,7 +763,8 @@ def _contiguous_chunk(chunk: list) -> list:
 
 def _scan_columns(columns: Any) -> "Iterator[tuple]":
     """:func:`_scan_one_column` of every column, in column order; the columns are independent reductions that release the GIL, so each chunk of ``_SCAN_CHUNK_COLUMNS`` columns is scanned on the edge-jobs pool
-    (the serial scan was 12 s of a 100000 x 1000 fit's start). Chunks keep the memory of a column-at-a-time source (polars copies each column on extraction) bounded."""
+    (the serial scan was 12 s of a 100000 x 1000 fit's start). Chunks keep the memory of a column-at-a-time source (polars copies each column on extraction) bounded.
+    """
     from itertools import islice
 
     from ._edge_pool import map_on_edge_pool
@@ -794,18 +780,14 @@ def _scan_columns(columns: Any) -> "Iterator[tuple]":
 def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_PASS_MAX_COLS, max_collinearity_bytes: "int | None" = None) -> dict:
     """Cheap O(p) degenerate-column scan. Returns ``{column: reason}``.
 
-    Order of precedence per column: all_nan > constant > duplicate_of > collinear_with.
-    A column flagged for an earlier reason is NOT also tested for a later one (an
-    all-NaN column is reported as ``all_nan``, never as a duplicate of another all-NaN
-    column). Duplicate / collinear are reported relative to the FIRST (earliest)
-    matching column.
+    Order of precedence per column: all_nan > constant > duplicate_of > collinear_with. A column flagged for an earlier reason is NOT also tested for a later one
+    (an all-NaN column is reported as ``all_nan``, never as a duplicate of another all-NaN column). Duplicate / collinear are reported relative to the FIRST
+    (earliest) matching column.
 
-    ``max_collinearity_cols``: the O(p) all_nan/constant/
-    duplicate checks above always run regardless of width, but the collinearity pass below allocates a
-    dense ``(p, n)`` Gram-matrix input - unbounded on a genuinely wide raw frame (tens of thousands of
-    columns), a multi-GB-to-tens-of-GB allocation purely for a PURELY DIAGNOSTIC scan that never
-    influences selection. Above this many numeric candidate columns, the collinearity pass is skipped
-    (``collinear_with`` reasons simply won't be reported that fit; all_nan/constant/duplicate still are).
+    ``max_collinearity_cols``: the O(p) all_nan/constant/ duplicate checks above always run regardless of width, but the collinearity pass below allocates a dense
+    ``(p, n)`` Gram-matrix input - unbounded on a genuinely wide raw frame (tens of thousands of columns), a multi-GB-to-tens-of-GB allocation purely for a PURELY
+    DIAGNOSTIC scan that never influences selection. Above this many numeric candidate columns, the collinearity pass is skipped (``collinear_with`` reasons simply
+    won't be reported that fit; all_nan/constant/duplicate still are).
     """
     if max_collinearity_bytes is None:
         # the dense pass holds the (K, n) matrix and the BLAS call takes about as much again: the share of the free RAM it may use is a tenth, so a frame that does not fit
@@ -844,13 +826,11 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
             numeric_cols.append(name)
             n_rows = length
 
-    # Perfect-collinearity pass - VECTORISED so the whole correlation matrix is one
-    # BLAS GEMM (O(n*p^2) in optimised C) instead of a Python O(p^2) loop of np.corrcoef
-    # calls (which on p=200 / n=20k cost ~8 s; the GEMM is ~tens of ms). NaNs are filled
-    # with the per-column mean (so they contribute zero deviation) - exact for an honest
+    # Perfect-collinearity pass - VECTORISED so the whole correlation matrix is one BLAS GEMM (O(n*p^2) in optimised C) instead of a Python O(p^2) loop of np.corrcoef
+    # calls (which on p=200 / n=20k cost ~8 s; the GEMM is ~tens of ms). NaNs are filled with the per-column mean (so they contribute zero deviation) - exact for an
+    # honest
     # complete linear relationship, which is the only case |corr| reaches 1.0. Only the
-    # numeric, non-degenerate columns participate; the first column of each collinear
-    # group is the reference.
+    # numeric, non-degenerate columns participate; the first column of each collinear group is the reference.
     live = [n for n in numeric_cols if n not in degenerate]
     gram_bytes = len(live) * n_rows * np.dtype(_crit_np_dtype()).itemsize
     got = None
@@ -879,12 +859,10 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
         _flag_collinear(live, good_stream, lambda j: hits_stream.get(j, ()), degenerate)
     elif len(live) >= 2:
         names = live
-        # ROW-major (K, n_rows), not (n_rows, K): writing ``M[k, :] = col`` fills a CONTIGUOUS row,
-        # while the previous ``M[:, k] = col`` wrote a column of a C-order (n_rows, K) array -
-        # every element strided by K*8 bytes, the classic column-into-row-major antipattern (measured
-        # ~13ms/column on a 99401x~500 wellbore-shaped frame, 15% of this whole scan's wall). The GEMM
-        # below is transposed to match (``M @ M.T`` instead of ``M.T @ M``) - same Gram matrix, same
-        # BLAS call, just the operand layout that lets each per-column write stay contiguous.
+        # ROW-major (K, n_rows), not (n_rows, K): writing ``M[k, :] = col`` fills a CONTIGUOUS row, while the previous ``M[:, k] = col`` wrote a column of a C-order
+        # (n_rows, K) array - every element strided by K*8 bytes, the classic column-into-row-major antipattern (measured ~13ms/column on a 99401x~500 wellbore-shaped
+        # frame, 15% of this whole scan's wall). The GEMM below is transposed to match (``M @ M.T`` instead of ``M.T @ M``) - same Gram matrix, same BLAS call, just the
+        # operand layout that lets each per-column write stay contiguous.
         corr, good = got if got is not None else _gram_and_good_host(X, names, n_rows)
         np.fill_diagonal(corr, 0.0)
         abs_corr = np.abs(corr)

@@ -9,13 +9,11 @@ Profiles the FIVE transformers actually wired into ``train_mlframe_models_suite`
     bgm    -> compute_bgmm_density_ratio_features
     rsd    -> compute_residual_stratified_distance_features
 
-Each is driven through the EXACT production wiring (``ShortlistTransformerAdapter.fit`` /
-``.transform``, Mode B: fit-on-train, apply-to-query), so the measured wall + golden output
-are the real suite FE-transform cost, not a synthetic standalone call.
+Each is driven through the EXACT production wiring (``ShortlistTransformerAdapter.fit`` / ``.transform``, Mode B: fit-on-train, apply-to-query), so the measured
+wall + golden output are the real suite FE-transform cost, not a synthetic standalone call.
 
-Representative big-wide deterministic config (one fixed seed). The kNN-bottlenecked transformers
-(cdist/loclift/rsd) are run with a train bank large enough to exercise the hnswlib path the
-suite uses at scale.
+Representative big-wide deterministic config (one fixed seed). The kNN-bottlenecked transformers (cdist/loclift/rsd) are run with a train bank large enough to
+exercise the hnswlib path the suite uses at scale.
 
 Usage:
     python -m profiling.bench_fe_shortlist_transforms wall      # wall-time only (low overhead)
@@ -41,17 +39,13 @@ import polars as pl
 def _stabilize_native_env() -> None:
     """Force a deterministic, environment-stable CPU path for the benchmark.
 
-    On this dev box (i7-7700HQ + GTX 1050 Ti Pascal, conda numpy/MKL) two native libraries
-    segfault intermittently with a Windows access violation:
-      * ``import hnswlib`` (the kNN backend) crashes when its native DLL is loaded LAZILY after
-        cupy/numba/scipy are already resident -- a DLL load-order / MSVC-runtime conflict
-        (faulthandler pinned the access violation to ``_check_hnsw_available`` -> ``import hnswlib``).
+    On this dev box (i7-7700HQ + GTX 1050 Ti Pascal, conda numpy/MKL) two native libraries segfault intermittently with a Windows access violation:
+      * ``import hnswlib`` (the kNN backend) crashes when its native DLL is loaded LAZILY after cupy/numba/scipy are already resident -- a DLL load-order /
+        MSVC-runtime conflict (faulthandler pinned the access violation to ``_check_hnsw_available`` -> ``import hnswlib``).
       * cupy GPU kernels are flaky on this Pascal card during the kernel-tuning sweep.
-    Neither is an mlframe code defect; both are this host's native-lib instability. Forcing the
-    sklearn-exact kNN path (``_HNSW_AVAILABLE=False``) and the CPU RFF/sweep path
-    (``_GPU_AVAILABLE=False``) gives a stable, REPRODUCIBLE, bit-identity-friendly baseline.
-    The sklearn-exact path is also the deterministic one (hnswlib is approximate -> not
-    bit-reproducible regardless), so it is the correct bit-identity measurement target.
+    Neither is an mlframe code defect; both are this host's native-lib instability. Forcing the sklearn-exact kNN path (``_HNSW_AVAILABLE=False``) and the CPU
+    RFF/sweep path (``_GPU_AVAILABLE=False``) gives a stable, REPRODUCIBLE, bit-identity-friendly baseline. The sklearn-exact path is also the deterministic one
+    (hnswlib is approximate -> not bit-reproducible regardless), so it is the correct bit-identity measurement target.
     """
     os.environ.setdefault("PYUTILZ_KERNEL_DISABLE_SWEEP", "1")
     os.environ.setdefault("MLFRAME_DISABLE_HNSW", "1")  # production-supported escape hatch (see _knn_helper)
@@ -66,16 +60,12 @@ _stabilize_native_env()
 GOLDEN_PATH = r"D:/Temp/fe_opt_golden.npz"
 
 # ---------------------------------------------------------------------------
-# Representative big-wide deterministic config.
-# n_train: bank size; n_query: rows transformed; d: feature width.
-# n_train chosen above the 50k hnswlib crossover so cdist/loclift/rsd exercise the
-# production hnsw path; d=64 is a representative wide tabular width.
+# Representative big-wide deterministic config. n_train: bank size; n_query: rows transformed; d: feature width. n_train chosen above the 50k hnswlib crossover so
+# cdist/loclift/rsd exercise the production hnsw path; d=64 is a representative wide tabular width.
 # ---------------------------------------------------------------------------
-# Representative realistic FE regime. The 60k+ hnswlib bank regime is environment-unstable on
-# this 8GB/Pascal box (sklearn NearestNeighbors n_jobs=-1 OpenMP segfaults intermittently under
-# memory pressure), so the default config sits in the realistic suite FE regime (a few-k bank,
-# the MRMR-scene 2407x299 order of magnitude) where the sklearn-exact kNN path runs reliably.
-# Override via env FE_BENCH_N_TRAIN / FE_BENCH_D for a scaling sweep on a roomier machine.
+# Representative realistic FE regime. The 60k+ hnswlib bank regime is environment-unstable on this 8GB/Pascal box (sklearn NearestNeighbors n_jobs=-1 OpenMP
+# segfaults intermittently under memory pressure), so the default config sits in the realistic suite FE regime (a few-k bank, the MRMR-scene 2407x299 order of
+# magnitude) where the sklearn-exact kNN path runs reliably. Override via env FE_BENCH_N_TRAIN / FE_BENCH_D for a scaling sweep on a roomier machine.
 import os as _os
 N_TRAIN = int(_os.environ.get("FE_BENCH_N_TRAIN", "6000"))
 N_QUERY = int(_os.environ.get("FE_BENCH_N_QUERY", "2000"))
@@ -100,8 +90,7 @@ def _make_data(task: str = "binary"):
 
 
 def _build_adapters():
-    """Return ordered list of (name, ShortlistTransformerAdapter) for the 5 shortlist transformers,
-    wired exactly as a suite user would via custom_pre_pipelines."""
+    """Return ordered list of (name, ShortlistTransformerAdapter) for the 5 shortlist transformers, wired exactly as a suite user would via custom_pre_pipelines."""
     from mlframe.feature_engineering.transformer import (
         ShortlistTransformerAdapter,
         compute_class_distance_features,
@@ -114,10 +103,8 @@ def _build_adapters():
     adapters = [
         ("rff", ShortlistTransformerAdapter(
             compute_rff_features, needs_y=False, passthrough=False,
-            # use_gpu=False: deterministic CPU njit path. The GPU matmul (cupy) is fp32 and
-            # cannot be bit-identical to the CPU njit (>1e-9 elementwise), so for a bit-identity
-            # FE-wall baseline the CPU path is the correct, reproducible measurement target.
-            # (The GPU crossover has its own dedicated bench: bench_rff_matmul.py.)
+            # use_gpu=False: deterministic CPU njit path. The GPU matmul (cupy) is fp32 and cannot be bit-identical to the CPU njit (>1e-9 elementwise), so for a bit-identity
+            # FE-wall baseline the CPU path is the correct, reproducible measurement target. (The GPU crossover has its own dedicated bench: bench_rff_matmul.py.)
             compute_kwargs={"n_features": 256, "seed": SEED, "use_gpu": False}, seed=SEED)),
         ("cdist", ShortlistTransformerAdapter(
             compute_class_distance_features, needs_y=True, passthrough=False,
@@ -136,8 +123,7 @@ def _build_adapters():
 
 
 def _run_all(X_train, y_train, X_query):
-    """Fit + transform every shortlist adapter; return dict name -> (n_query, n_feat) float32 ndarray
-    AND per-transformer wall times."""
+    """Fit + transform every shortlist adapter; return dict name -> (n_query, n_feat) float32 ndarray AND per-transformer wall times."""
     adapters = _build_adapters()
     outputs: dict[str, np.ndarray] = {}
     timings: dict[str, float] = {}

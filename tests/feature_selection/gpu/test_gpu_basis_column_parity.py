@@ -1,12 +1,10 @@
 """Parity: the matrix-native GPU orth-FE basis-column builder must match the host
 ``_evaluate_basis_column`` to fp round-off across data shapes x bases x degrees.
 
-This is the correctness gate for the resident-candidate path (Piece 2): the orth-FE
-candidate matrix is built ON the device (so it feeds _plugin_mi_classif_batch_cuda_resident
-with no H2D) only if its values equal the host basis eval -- basis values are
-selection-bearing (the MI ranking decides which basis/degree survives), so a silent
-GPU/host drift would change selection. It also guards the Laguerre recurrence (the
-prior Clenshaw form was wrong and no canonical pin exercised it -- this test caught it).
+This is the correctness gate for the resident-candidate path (Piece 2): the orth-FE candidate matrix is built ON the device (so it feeds
+_plugin_mi_classif_batch_cuda_resident with no H2D) only if its values equal the host basis eval -- basis values are selection-bearing (the MI ranking decides
+which basis/degree survives), so a silent GPU/host drift would change selection. It also guards the Laguerre recurrence (the prior Clenshaw form was wrong and
+no canonical pin exercised it -- this test caught it).
 """
 
 from __future__ import annotations
@@ -52,9 +50,8 @@ def _datasets(seed: int, n: int = 8000) -> dict:
 
 @pytest.mark.parametrize("seed", [0, 7])
 @pytest.mark.parametrize("basis", ["hermite", "legendre", "chebyshev", "laguerre"])
-# Degrees 4-6 added 2026-06-22 (P3-5): host uses a FORWARD recurrence for cheb/leg/herme while the GPU
-# (and numpy) use Clenshaw -- the two diverge most at high degree (~7e-12 at d=5). Pinning <1e-6 here proves
-# the host<->GPU basis values stay selection-equivalent even where the recurrences differ the most.
+# Degrees 4-6 added 2026-06-22 (P3-5): host uses a FORWARD recurrence for cheb/leg/herme while the GPU (and numpy) use Clenshaw -- the two diverge most at high
+# degree (~7e-12 at d=5). Pinning <1e-6 here proves the host<->GPU basis values stay selection-equivalent even where the recurrences differ the most.
 @pytest.mark.parametrize("degree", [2, 3, 4, 5, 6])
 def test_gpu_basis_column_parity(seed, basis, degree):
     """GPU basis-column values agree with the host _evaluate_basis_column to a dtype- and degree-scaled relative tolerance across dataset shapes, even at degrees 4-6 where the host forward-recurrence diverges most from GPU/numpy Clenshaw."""

@@ -1,14 +1,11 @@
 """A module-level function with no production call site enforces nothing.
 
-A guard, a validator, a cleanup hook that nothing calls looks exactly like one that does: it is
-defined, it is tested, it appears in review. The only difference is that whatever it enforces is not
-enforced, and that difference shows up as the bug it was written to prevent rather than as anything
-pointing here. A test calling it is not a production call site, and neither is an `__all__` entry or
-a doctest -- that is how this class of dead control hides.
+A guard, a validator, a cleanup hook that nothing calls looks exactly like one that does: it is defined, it is tested, it appears in review. The only difference
+is that whatever it enforces is not enforced, and that difference shows up as the bug it was written to prevent rather than as anything pointing here. A test
+calling it is not a production call site, and neither is an `__all__` entry or a doctest -- that is how this class of dead control hides.
 
-Baselined rather than gated: this repo has a large existing set, and the number that matters is
-whether a NEW one appears. The baseline can only shrink -- an entry that gains a caller is drained
-on the next refresh.
+Baselined rather than gated: this repo has a large existing set, and the number that matters is whether a NEW one appears. The baseline can only shrink -- an
+entry that gains a caller is drained on the next refresh.
 
 `ignore` takes bare names for the shapes this check cannot judge and must not guess at: entry points
 the interpreter or a framework calls, and the lazy-module protocol.
@@ -842,8 +839,7 @@ _RETAINED_KERNELS = {
     # bit-identity reference twins of the row-major count kernels (keep-all-kernels rule); parity pinned in
     # tests/feature_selection/discretization/test_multiselect_quantile_edges.py
     "_count_le_2d_njit_parallel",
-    # measured-rejected device permutation generator (slower than the host kernel at 99 x 2000); kept as the bit-identical parity reference, see its module
-    # docstring
+    # measured-rejected device permutation generator (slower than the host kernel at 99 x 2000); kept as the bit-identical parity reference, see its module docstring
     "device_permuted_y_batch",
     # reference twin of the tiled radix quantile kernel (keep-all-kernels rule); parity pinned in
     # tests/feature_selection/discretization/test_multiselect_quantile_edges.py
@@ -1032,8 +1028,7 @@ _SUPERSEDED = {
     # tests/feature_selection/filters/test_segmented_sse_fwl_parity.py
     "_segmented_sse",
     "grand_fused_pair_mi",  # unfused form of grand_fused_pair_mi_fused; equality pinned in tests/feature_selection/gpu/test_gpu_resident_fe.py
-    # per-stat form of _global_stats_all; equality pinned in
-    # tests/feature_selection/fe/test_binned_numeric_agg_fe.py::test_global_stats_all_matches_global_stat
+    # per-stat form of _global_stats_all; equality pinned in tests/feature_selection/fe/test_binned_numeric_agg_fe.py::test_global_stats_all_matches_global_stat
     "_global_stat",
     # scalar reference of the batched OLS solver; equality pinned in tests/training/composite/transforms/test_linear_residual_batched_ols.py
     "_linear_residual_fit_closed",

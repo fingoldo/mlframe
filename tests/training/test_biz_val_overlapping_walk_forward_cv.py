@@ -1,10 +1,9 @@
 """biz_value tests for ``training.OverlappingWalkForwardCV`` and ``training.cv_stability_check``.
 
-Win 1: overlapping-window walk-forward CV (more, correlated folds) gives a lower-variance estimate of the
-mean CV metric across repeated draws of the underlying data than non-overlapping walk-forward CV (fewer,
-independent folds) at the same window/gap/test configuration -- the writeup's stated motivation for using it.
-Win 2: ``cv_stability_check`` correctly separates a smooth, cross-seed-consistent hyperparameter curve from a
-jagged, seed-inconsistent one -- i.e. it should actually catch noise-chasing before a real deployment does.
+Win 1: overlapping-window walk-forward CV (more, correlated folds) gives a lower-variance estimate of the mean CV metric across repeated draws of the underlying
+data than non-overlapping walk-forward CV (fewer, independent folds) at the same window/gap/test configuration -- the writeup's stated motivation for using it.
+Win 2: ``cv_stability_check`` correctly separates a smooth, cross-seed-consistent hyperparameter curve from a jagged, seed-inconsistent one -- i.e. it should
+actually catch noise-chasing before a real deployment does.
 """
 
 from __future__ import annotations
@@ -95,9 +94,8 @@ def _persistence_mae_cv(splitter: OverlappingWalkForwardCV, y: np.ndarray) -> fl
 
 
 def test_biz_val_overlapping_walk_forward_cv_adaptive_gap_avoids_leakage_inflated_score():
-    """Adaptive-gap mode should self-widen the embargo on a strongly-autocorrelated label and land close to the
-    TRUE held-out-future score, while a caller-picked small fixed gap silently produces a leakage-inflated
-    (too-optimistic) CV score on the same data -- the whole point of not requiring hand-tuned ``gap``.
+    """Adaptive-gap mode should self-widen the embargo on a strongly-autocorrelated label and land close to the TRUE held-out-future score, while a caller-picked small
+    fixed gap silently produces a leakage-inflated (too-optimistic) CV score on the same data -- the whole point of not requiring hand-tuned ``gap``.
     """
     rng = np.random.default_rng(0)
     n_samples, phi = 2_000, 0.93

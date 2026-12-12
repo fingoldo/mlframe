@@ -3,25 +3,21 @@
 Source: 1st_home-credit-default-risk.md, Bojan - "very simple forward feature selection using just Ridge
 regression" reduced ~1600 features to ~240 with almost no CV loss, before combining with teammates' features.
 
-MRMR/DCD's information-theoretic screening is expensive at thousands of candidate features (that's WHY they
-exist - they find genuinely nonlinear/redundancy-aware structure a linear model misses). This module is
-explicitly NOT a replacement: it's a much cheaper linear surrogate meant to run FIRST, when the raw feature
-count is high enough that running the expensive pipeline directly is impractical, pruning down to a
-manageable candidate pool before handing off to MRMR for the real (non-linear-aware) selection pass.
+MRMR/DCD's information-theoretic screening is expensive at thousands of candidate features (that's WHY they exist - they find genuinely
+nonlinear/redundancy-aware structure a linear model misses). This module is explicitly NOT a replacement: it's a much cheaper linear surrogate meant to run
+FIRST, when the raw feature count is high enough that running the expensive pipeline directly is impractical, pruning down to a manageable candidate pool before
+handing off to MRMR for the real (non-linear-aware) selection pass.
 
 Algorithm: one Ridge fit on ALL (standardized) features gives a fast ``|coefficient|`` importance ranking
-(a single O(features) fit, not a per-feature greedy refit loop - the whole point is to be cheap at
-thousands of features). Then a handful of candidate pool sizes (log-spaced) are cross-validated, and the
-SMALLEST pool whose CV score is within ``tol`` of the best observed score is returned - Bojan's own
-"almost no CV loss" criterion, made explicit and tunable.
+(a single O(features) fit, not a per-feature greedy refit loop - the whole point is to be cheap at thousands of features). Then a handful of candidate pool
+sizes (log-spaced) are cross-validated, and the SMALLEST pool whose CV score is within ``tol`` of the best observed score is returned - Bojan's own "almost no
+CV loss" criterion, made explicit and tunable.
 
 A single Ridge fit's |coefficient| ranking is a single noisy draw: when two features are collinear, Ridge
-splits the coefficient weight between them roughly arbitrarily depending on sampling noise, so a genuinely
-useful feature can rank just below the cutoff purely by chance, and a smaller-than-necessary pool then
-silently drops it. The opt-in ``n_bootstrap`` mode (off by default - omitting it reproduces the exact
-single-fit result bit-for-bit) repeats the ranking fit across bootstrap resamples of the training rows and
-keeps any feature that lands in the top pool often enough (``bootstrap_stability_threshold``) even if the
-single main fit missed it - classic stability selection (Meinshausen & Buhlmann, 2010) applied to Bojan's
+splits the coefficient weight between them roughly arbitrarily depending on sampling noise, so a genuinely useful feature can rank just below the cutoff purely
+by chance, and a smaller-than-necessary pool then silently drops it. The opt-in ``n_bootstrap`` mode (off by default - omitting it reproduces the exact
+single-fit result bit-for-bit) repeats the ranking fit across bootstrap resamples of the training rows and keeps any feature that lands in the top pool often
+enough (``bootstrap_stability_threshold``) even if the single main fit missed it - classic stability selection (Meinshausen & Buhlmann, 2010) applied to Bojan's
 cheap linear ranker.
 """
 from __future__ import annotations
@@ -55,8 +51,7 @@ def ridge_coefficient_prefilter(
     n_bootstrap: Optional[int] = None,
     bootstrap_stability_threshold: float = 0.6,
 ) -> List[str]:
-    """Prune ``feature_names`` down to the smallest Ridge-ranked prefix that keeps CV score within ``tol``
-    of the best observed candidate-size CV score.
+    """Prune ``feature_names`` down to the smallest Ridge-ranked prefix that keeps CV score within ``tol`` of the best observed candidate-size CV score.
 
     Parameters
     ----------
@@ -79,16 +74,12 @@ def ridge_coefficient_prefilter(
     alpha
         Ridge regularization strength.
     n_bootstrap
-        Opt-in bootstrap stability-selection pass. ``None`` (default) reproduces the single-fit result
-        exactly. When set to a positive int, the ranking Ridge fit is repeated on ``n_bootstrap`` row
-        resamples (with replacement); any feature reaching the top pool in at least
-        ``bootstrap_stability_threshold`` of those resamples is added back to the final pool even if the
-        single main fit's ranking placed it just below the cutoff - guards against a collinear-but-useful
-        feature being dropped by one noisy fit. Added features are appended after the main-fit selection,
-        ordered by bootstrap selection frequency (most stable first).
+        Opt-in bootstrap stability-selection pass. ``None`` (default) reproduces the single-fit result exactly. When set to a positive int, the ranking Ridge fit is
+        repeated on ``n_bootstrap`` row resamples (with replacement); any feature reaching the top pool in at least ``bootstrap_stability_threshold`` of those resamples
+        is added back to the final pool even if the single main fit's ranking placed it just below the cutoff - guards against a collinear-but-useful feature being
+        dropped by one noisy fit. Added features are appended after the main-fit selection, ordered by bootstrap selection frequency (most stable first).
     bootstrap_stability_threshold
-        Fraction of bootstrap resamples (in ``[0, 1]``) a feature must land in the top pool to be kept.
-        Only used when ``n_bootstrap`` is set.
+        Fraction of bootstrap resamples (in ``[0, 1]``) a feature must land in the top pool to be kept. Only used when ``n_bootstrap`` is set.
 
     Returns
     -------
@@ -124,12 +115,10 @@ def ridge_coefficient_prefilter(
     size_scores = nested_pool_cv_scores(X, y, candidate_sizes, cv, is_classifier, alpha, random_state)
     best_score = max(size_scores.values(), default=-np.inf)
 
-    # RELATIVE, as documented ("max allowed relative drop from the best observed CV score"). Subtracting `tol`
-    # absolutely made the floor tighter or looser than intended depending on the score's magnitude: at r2 = 0.90
-    # with tol = 0.01 the documented floor is 0.891 and the absolute one is 0.89, so a strictly smaller feature
-    # set could clear it than the operator asked for -- and on a small-magnitude score the same tol becomes an
-    # enormous relative allowance. Guarded on the sign so a negative best score (a worse-than-mean r2) does not
-    # invert the inequality.
+    # RELATIVE, as documented ("max allowed relative drop from the best observed CV score"). Subtracting `tol` absolutely made the floor tighter or looser than
+    # intended depending on the score's magnitude: at r2 = 0.90 with tol = 0.01 the documented floor is 0.891 and the absolute one is 0.89, so a strictly smaller
+    # feature set could clear it than the operator asked for -- and on a small-magnitude score the same tol becomes an enormous relative allowance. Guarded on the
+    # sign so a negative best score (a worse-than-mean r2) does not invert the inequality.
     _floor = best_score - abs(best_score) * tol if np.isfinite(best_score) else -np.inf
     # Scan ascending so the SMALLEST size clearing the floor wins, whatever order the caller gave candidate_sizes in (25-F57).
     for size in sorted(candidate_sizes):

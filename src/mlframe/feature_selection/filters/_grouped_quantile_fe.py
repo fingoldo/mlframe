@@ -1,44 +1,32 @@
 """Per-group histogram + quantile FE with target-aware edges (Layer 88, 2026-06-01).
 
-NVIDIA cuDF Kaggle-Grandmaster blog technique #2 (companion to the Layer 87
-grouped multi-stat aggregator). Where Layer 87 broadcasts a per-group scalar
-statistic (mean / std / ...), Layer 88 captures the *distributional* position
-of a row WITHIN its group:
+NVIDIA cuDF Kaggle-Grandmaster blog technique #2 (companion to the Layer 87 grouped multi-stat aggregator). Where Layer 87 broadcasts a per-group scalar
+statistic (mean / std / ...), Layer 88 captures the *distributional* position of a row WITHIN its group:
 
 * ``percentile-rank-within-group`` - the empirical CDF position of a row's
   value among the values of its own group, i.e. ``P(X <= x | group)``. A row
-  sitting at the group's median maps to ~0.5 regardless of the group's
-  absolute location / scale. This recovers signals where ``y`` depends on
-  whether ``x`` is low / high *relative to its group's distribution*, not on
-  ``x`` itself nor on any single group moment (Layer 87 mean / std miss it
-  whenever the discriminating structure is bimodal-within-group).
-* ``group quantile spread`` - per-group IQR (``q75 - q25``) and
-  ``p90 - p10`` broadcast back to rows. A dispersion feature: the WIDTH of a
-  group's distribution, orthogonal to the group's centre.
+  sitting at the group's median maps to ~0.5 regardless of the group's absolute location / scale. This recovers signals where ``y`` depends on whether ``x`` is
+  low / high *relative to its group's distribution*, not on ``x`` itself nor on any single group moment (Layer 87 mean / std miss it whenever the discriminating
+  structure is bimodal-within-group).
+* ``group quantile spread`` - per-group IQR (``q75 - q25``) and ``p90 - p10`` broadcast back to rows. A dispersion feature: the WIDTH of a group's distribution,
+  orthogonal to the group's centre.
 
 Target-aware group bins (the IT enhancement)
 ---------------------------------------------
 
-Instead of fixed quantile edges, :func:`generate_target_aware_group_bins`
-finds, *per group*, the bin edges that MAXIMISE ``I(bin; y)`` via the
-Fayyad-Irani MDLP supervised binner (reused from ``_adaptive_nbins``). To stay
-leak-safe the supervised edges are fit on K-fold OOF splits (the same
-round-robin fold assignment Layer 33 uses for K-fold target encoding): a row's
-bin index is assigned from edges fit on the OTHER folds, so the bin a row lands
-in never saw that row's own ``y``. The fitted per-group edges (refit on all
-folds) are stored in the recipe for leak-free test-time replay.
+Instead of fixed quantile edges, :func:`generate_target_aware_group_bins` finds, *per group*, the bin edges that MAXIMISE ``I(bin; y)`` via the Fayyad-Irani
+MDLP supervised binner (reused from ``_adaptive_nbins``). To stay leak-safe the supervised edges are fit on K-fold OOF splits (the same round-robin fold
+assignment Layer 33 uses for K-fold target encoding): a row's bin index is assigned from edges fit on the OTHER folds, so the bin a row lands in never saw that
+row's own ``y``. The fitted per-group edges (refit on all folds) are stored in the recipe for leak-free test-time replay.
 
 Leakage safety (CRITICAL)
 -------------------------
 
-* ``grouped_quantile`` recipes store ONLY the per-group sorted-value arrays (or
-  fixed quantile breakpoints) computed on TRAIN; replay reads only X. Unseen
+* ``grouped_quantile`` recipes store ONLY the per-group sorted-value arrays (or fixed quantile breakpoints) computed on TRAIN; replay reads only X. Unseen
   groups fall back to the global (pooled) quantiles fit at train time.
-* ``target_aware_group_bin`` recipes store the per-group MDLP edges refit on
-  ALL train rows after the OOF scoring pass; the OOF assignment is used ONLY to
-  compute the leak-safe MI uplift score, never persisted. Replay maps a row's
-  value through ``searchsorted`` on its group's stored edges - a pure function
-  of X. No ``y`` reference is captured in either recipe kind.
+* ``target_aware_group_bin`` recipes store the per-group MDLP edges refit on ALL train rows after the OOF scoring pass; the OOF assignment is used ONLY to
+  compute the leak-safe MI uplift score, never persisted. Replay maps a row's value through ``searchsorted`` on its group's stored edges - a pure function of X.
+  No ``y`` reference is captured in either recipe kind.
 """
 
 from __future__ import annotations
@@ -190,10 +178,9 @@ def _groups_on_host(x: np.ndarray, group_rows: dict, global_sorted: np.ndarray, 
         )
         iqr_lookup[str(gv)] = group_iqr
         p90p10_lookup[str(gv)] = group_p90p10
-        # Fit ranks each train value within a sorted set that INCLUDES itself, whereas replay ranks a test
-        # value against the stored train-only sorted array: a small systematic ~1/m per-group distributional
-        # offset (not a y-leak). Acceptable and unchanged by design; documented so a future reader does not
-        # mistake it for a fit/serve skew (mrmr_critique FE-F6).
+        # Fit ranks each train value within a sorted set that INCLUDES itself, whereas replay ranks a test value against the stored train-only sorted array: a small
+        # systematic ~1/m per-group distributional offset (not a y-leak). Acceptable and unchanged by design; documented so a future reader does not mistake it for a
+        # fit/serve skew (mrmr_critique FE-F6).
         pct_out[rows] = pct_vals if pct_vals is not None else pct_rank_in_sorted_auto(sv, vals)
 
     return group_sorted, iqr_lookup, p90p10_lookup, pct_out
@@ -257,16 +244,12 @@ def generate_grouped_quantile_features(
     num_cols: Sequence[str],
     quantiles: Sequence[float] = DEFAULT_QUANTILES,
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """Compute per-(group_col, num_col) percentile-rank-within-group plus the
-    group IQR / p90-p10 spread broadcasts.
+    """Compute per-(group_col, num_col) percentile-rank-within-group plus the group IQR / p90-p10 spread broadcasts.
 
-    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the kwargs
-    dict for :func:`engineered_recipes.build_grouped_quantile_recipe`.
+    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the kwargs dict for :func:`engineered_recipes.build_grouped_quantile_recipe`.
 
-    Each recipe stores the per-group SORTED value array (for the percentile
-    variant) or the per-group spread scalar (for IQR / p90-p10), plus the
-    pooled-global fallback used for groups unseen at replay. Replay reads only
-    X - no ``y`` reference is captured, so transform() is leakage-free.
+    Each recipe stores the per-group SORTED value array (for the percentile variant) or the per-group spread scalar (for IQR / p90-p10), plus the pooled-global
+    fallback used for groups unseen at replay. Replay reads only X - no ``y`` reference is captured, so transform() is leakage-free.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"generate_grouped_quantile_features: X must be a pandas DataFrame; " f"got {type(X).__name__}")
@@ -359,10 +342,8 @@ def generate_grouped_quantile_features(
 
 
 def apply_grouped_quantile(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
-    """Replay one grouped-quantile column from the stored recipe, reading only
-    ``X_test``. ``op`` selects the variant: ``pct_rank`` (CDF position of x in
-    its group's stored sorted values), ``iqr`` / ``p90p10`` (per-group spread
-    broadcast). Unseen groups fall back to the pooled global edges.
+    """Replay one grouped-quantile column from the stored recipe, reading only ``X_test``. ``op`` selects the variant: ``pct_rank`` (CDF position of x in its group's
+    stored sorted values), ``iqr`` / ``p90p10`` (per-group spread broadcast). Unseen groups fall back to the pooled global edges.
     """
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_grouped_quantile: X_test must be a DataFrame; got " f"{type(X_test).__name__}")
@@ -600,13 +581,10 @@ def score_grouped_quantile_by_mi_uplift(
     n_bins: int = 10,
     eng_to_source: Optional[dict] = None,
 ) -> pd.DataFrame:
-    """Rank engineered distributional columns by ``MI(col; y)`` and gate by
-    uplift over the source num_col's own marginal ``MI(num_col; y)``.
+    """Rank engineered distributional columns by ``MI(col; y)`` and gate by uplift over the source num_col's own marginal ``MI(num_col; y)``.
 
-    Reuses the Layer 19 plug-in MI estimator (``_plug_in_mi``) with
-    quantile-binning of continuous engineered columns. Returns a frame sorted
-    by ``mi`` descending with ``[engineered_col, source_col, mi, source_mi,
-    uplift]``.
+    Reuses the Layer 19 plug-in MI estimator (``_plug_in_mi``) with quantile-binning of continuous engineered columns. Returns a frame sorted by ``mi`` descending
+    with ``[engineered_col, source_col, mi, source_mi, uplift]``.
     """
     from ._adaptive_nbins import _plug_in_mi
 
@@ -622,9 +600,8 @@ def score_grouped_quantile_by_mi_uplift(
     def _bin(arr: np.ndarray) -> np.ndarray:
         """Quantile-bin (or pass through as-is if already low-cardinality integer-valued) a column into ``n_bins`` int codes for the plug-in MI estimator."""
         a = np.asarray(arr, dtype=_crit_np_dtype())
-        # Compute the finite mask + finite subset ONCE (the original recomputed
-        # np.isfinite(a) 4x and a[np.isfinite(a)] 3x). All-finite columns skip
-        # the gather entirely. Bit-identical; ~1.18x at the L88 call volume.
+        # Compute the finite mask + finite subset ONCE (the original recomputed np.isfinite(a) 4x and a[np.isfinite(a)] 3x). All-finite columns skip the gather entirely.
+        # Bit-identical; ~1.18x at the L88 call volume.
         fin = np.isfinite(a)
         all_finite = fin.all()
         a_fin = a if all_finite else a[fin]
@@ -780,15 +757,12 @@ def hybrid_grouped_quantile_fe(
     """End-to-end per-group quantile / histogram FE pipeline.
 
     1. Auto-detect ``group_cols`` / ``num_cols`` when not supplied.
-    2. Materialise per-group percentile-rank + IQR / p90-p10 spread; when
-       ``target_aware`` also the OOF supervised per-group bin index.
-    3. Score by ``MI(col; y)`` and gate by uplift over the source num_col
-       marginal MI; keep the top ``top_k`` survivors.
+    2. Materialise per-group percentile-rank + IQR / p90-p10 spread; when ``target_aware`` also the OOF supervised per-group bin index.
+    3. Score by ``MI(col; y)`` and gate by uplift over the source num_col marginal MI; keep the top ``top_k`` survivors.
     4. Append survivors to X; return ``(X_aug, appended, recipes, scores)``.
 
-    ``y`` is consumed only by the MI gate and (when ``target_aware``) by the
-    OOF bin fit; the persisted recipes carry no ``y`` reference, so transform()
-    replay is leakage-free.
+    ``y`` is consumed only by the MI gate and (when ``target_aware``) by the OOF bin fit; the persisted recipes carry no ``y`` reference, so transform() replay is
+    leakage-free.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_grouped_quantile_fe: X must be a pandas DataFrame; got " f"{type(X).__name__}")

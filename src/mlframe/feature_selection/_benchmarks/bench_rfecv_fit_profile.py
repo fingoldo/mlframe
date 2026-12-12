@@ -5,57 +5,47 @@ Run (CPU-only, PYTHONPATH=src):
 
 Two jobs:
 
-1. cProfile ``RFECV.fit`` on a representative shape (n=2000, p=40, cv=3) with both a
-   LogisticRegression (classifier) and a Ridge (regressor) estimator, plus a small
-   shape (n=400, p=20). Sorts by cumulative time, top 28. Dump + text saved under
-   ``_results/``.
+1. cProfile ``RFECV.fit`` on a representative shape (n=2000, p=40, cv=3) with both a LogisticRegression (classifier) and a Ridge (regressor) estimator, plus a
+   small shape (n=400, p=20). Sorts by cumulative time, top 28. Dump + text saved under ``_results/``.
 
 2. A WARM multi-run isolated microbench of the closed-form permutation scorer body
    (``_make_fast_default_scorer`` -> ``_fast_value``) on both clf and reg targets.
 
 Profile findings (n=2000 p=40 cv=3, this hardware, 2026-06-11)
 --------------------------------------------------------------
-The fit wall is dominated by sklearn's ``permutation_importance`` inner loop -- the
-``p*n_repeats`` scorer calls per fold, each running ``estimator.predict`` (irreducible
-model inference) + sklearn's ``check_random_state`` / ``check_array`` / warnings
-machinery. Those are sklearn-internal and out of the wrapper's control.
+The fit wall is dominated by sklearn's ``permutation_importance`` inner loop -- the ``p*n_repeats`` scorer calls per fold, each running ``estimator.predict``
+(irreducible model inference) + sklearn's ``check_random_state`` / ``check_array`` / warnings machinery. Those are sklearn-internal and out of the wrapper's
+control.
 
 Top mlframe-side (``wrappers/``) hotspots by tottime:
 
   1. ``_helpers_importance._fast_value``  (23k+ calls)  -- the closed-form scorer body.
-  2. (``metrics/_ice_metric.compute_probabilistic_multiclass_error`` is the default
-     SCORING metric, hot by tottime but lives in ``metrics/``, not ``wrappers/`` --
+  2. (``metrics/_ice_metric.compute_probabilistic_multiclass_error`` is the default SCORING metric, hot by tottime but lives in ``metrics/``, not ``wrappers/`` --
      out of this harness's scope.)
 
 Optimisation shipped: y-invariant hoist in ``_fast_value``
 ----------------------------------------------------------
-``permutation_importance`` permutes only X and feeds the IDENTICAL ``_y`` to the
-scorer on every one of its ``p*n_repeats`` calls. The pre-fix scorer recomputed
+``permutation_importance`` permutes only X and feeds the IDENTICAL ``_y`` to the scorer on every one of its ``p*n_repeats`` calls. The pre-fix scorer recomputed
 y-only quantities every call:
   - classifier: ``np.asarray(_y)``
   - regressor:  ``_y.astype(float64)`` + ``np.mean(_y)`` + ``ss_tot = sum((y-mean)**2)``
 
-These are now computed ONCE per ``permutation_importance`` call and reused via an
-``id(_y)`` cache held in the scorer closure. Bit-identical by construction (same
-float, same NaN handling -- the only change is not recomputing a pure function of an
-unchanged input).
+These are now computed ONCE per ``permutation_importance`` call and reused via an ``id(_y)`` cache held in the scorer closure. Bit-identical by construction
+(same float, same NaN handling -- the only change is not recomputing a pure function of an unchanged input).
 
 Isolated warm microbench (1000-row target, min of 5 x 200k iters, this hardware):
   - regressor scorer body: 18.3 us -> 6.0 us  (~3.0x; the win lives here)
   - classifier scorer body: ~11.5 us -> ~11.3 us  (np.mean(pred==y) is irreducible;
     only the tiny ``np.asarray(_y)`` is hoisted, so the clf win is marginal)
 
-End-to-end the win shows on REGRESSOR fits (Ridge / any r2-scored estimator) where the
-scorer's regressor branch is the per-call body; classifier fits see a negligible delta
-because their per-call cost is the irreducible ``np.mean(pred==y)`` + ``predict``.
+End-to-end the win shows on REGRESSOR fits (Ridge / any r2-scored estimator) where the scorer's regressor branch is the per-call body; classifier fits see a
+negligible delta because their per-call cost is the irreducible ``np.mean(pred==y)`` + ``predict``.
 
-Bit-identity: RFECV selection (support_ / n_features_ / ranking_) is bit-identical
-before/after on fixed-seed fixtures -- see
+Bit-identity: RFECV selection (support_ / n_features_ / ranking_) is bit-identical before/after on fixed-seed fixtures -- see
 ``tests/feature_selection/test_rfecv_fast_perm_scorer_identity.py``.
 
-cProfile-overhead caveat: the scorer body microbenches at ~6-18 us/call standalone, so
-cProfile's per-call attribution (~6.5 us tottime) is at the noise boundary; the warm
-isolated microbench above is the authoritative measurement, not the cProfile tottime.
+cProfile-overhead caveat: the scorer body microbenches at ~6-18 us/call standalone, so cProfile's per-call attribution (~6.5 us tottime) is at the noise
+boundary; the warm isolated microbench above is the authoritative measurement, not the cProfile tottime.
 """
 from __future__ import annotations
 

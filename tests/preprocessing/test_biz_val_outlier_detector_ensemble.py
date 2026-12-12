@@ -1,10 +1,8 @@
 """biz_value test for ``preprocessing.outlier_detector_zoo.make_ensemble_outlier_scores``.
 
-Synthetic combines BOTH outlier shapes the single-detector biz_value test proved IsolationForest and LOF
-disagree on: a GLOBAL outlier (far from every cluster -- IsolationForest's strength, isolated in very few tree
-splits) and a LOCAL-density outlier (close to one cluster in absolute terms but far outside its tight local
-density -- LOF's strength). Neither single detector should rank BOTH planted outliers at the very top; the
-rank-averaged ensemble should.
+Synthetic combines BOTH outlier shapes the single-detector biz_value test proved IsolationForest and LOF disagree on: a GLOBAL outlier (far from every cluster
+-- IsolationForest's strength, isolated in very few tree splits) and a LOCAL-density outlier (close to one cluster in absolute terms but far outside its tight
+local density -- LOF's strength). Neither single detector should rank BOTH planted outliers at the very top; the rank-averaged ensemble should.
 """
 
 from __future__ import annotations
@@ -63,8 +61,7 @@ def test_biz_val_ensemble_detects_both_global_and_local_outliers_better_than_eit
     )
     assert ensemble_auc >= 0.85, f"expected ensemble to reliably separate both planted outlier types, got AUC={ensemble_auc:.4f}"
 
-    # Rank both planted outliers among the top few most-anomalous rows -- neither single detector is
-    # guaranteed to do this for BOTH points, but the ensemble should.
+    # Rank both planted outliers among the top few most-anomalous rows -- neither single detector is guaranteed to do this for BOTH points, but the ensemble should.
     order = np.argsort(-ensemble_scores)
     top_k = set(order[:5].tolist())
     assert local_row in top_k, "expected the ensemble to rank the local-density outlier near the top"

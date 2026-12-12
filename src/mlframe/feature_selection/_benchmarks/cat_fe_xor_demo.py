@@ -2,20 +2,15 @@
 
 Demonstrates the user-facing contract end-to-end:
 
-1. Generate a dataset where ``y = x1 XOR x2`` and several distractor
-   columns are independent of ``y``.
-2. Fit MRMR with ``cat_fe_config=None`` (legacy) -- pure mRMR cannot
-   detect synergies because both x1 and x2 have marginal MI ≈ 0.
-3. Fit MRMR with ``cat_fe_config=CatFEConfig(enable=True)`` -- the
-   cat-FE step surfaces ``kway(x1__x2)`` as a high-II engineered feature.
-4. Apply to disjoint test data via ``transform(X_test)`` -- the engineered
-   column is recomputed correctly on unseen rows.
+1. Generate a dataset where ``y = x1 XOR x2`` and several distractor columns are independent of ``y``.
+2. Fit MRMR with ``cat_fe_config=None`` (legacy) -- pure mRMR cannot detect synergies because both x1 and x2 have marginal MI ≈ 0.
+3. Fit MRMR with ``cat_fe_config=CatFEConfig(enable=True)`` -- the cat-FE step surfaces ``kway(x1__x2)`` as a high-II engineered feature.
+4. Apply to disjoint test data via ``transform(X_test)`` -- the engineered column is recomputed correctly on unseen rows.
 
 Output: prints comparison + saves a small plot to ``_results/``.
 
-Per ``mlframe/CLAUDE.md`` "Every new ML trick gets a biz_value synthetic
-test" + the user's ``feedback_save_useful_scripts_in_package`` rule, this
-demo lives inside the package (not D:/Temp) so any maintainer can re-run.
+Per ``mlframe/CLAUDE.md`` "Every new ML trick gets a biz_value synthetic test" + the user's ``feedback_save_useful_scripts_in_package`` rule, this demo lives
+inside the package (not D:/Temp) so any maintainer can re-run.
 
 Run:
 
@@ -116,10 +111,8 @@ def main() -> None:
             # Verify the engineered col actually carries XOR info on test data
             df_test["x1"].cat.codes.astype(int) ^ df_test["x2"].cat.codes.astype(int)
             engineered = out_catfe[col].to_numpy()
-            # The factorize merge produces a deterministic 4-cell encoding;
-            # each XOR cell maps to a unique class. The engineered col
-            # should perfectly partition rows into 4 groups corresponding
-            # to (x1, x2) tuples.
+            # The factorize merge produces a deterministic 4-cell encoding; each XOR cell maps to a unique class. The engineered col should perfectly partition rows into 4
+            # groups corresponding to (x1, x2) tuples.
             n_unique = len(set(engineered))
             print(f"  '{col}' has {n_unique} unique values on test data (expect 4 for binary XOR)")
 

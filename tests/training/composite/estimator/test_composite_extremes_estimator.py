@@ -17,9 +17,8 @@ from mlframe.training.composite.extremes import (
 class _ZeroBase:
     """Trivial regressor predicting 0 -> body composite leaves residual == y.
 
-    With ``transform_name='diff'`` and a base column that is 0, the composite
-    target is ``y - base = y`` and the inverse adds base back, so the point
-    prediction equals the inner predict (here 0). Residuals = y.
+    With ``transform_name='diff'`` and a base column that is 0, the composite target is ``y - base = y`` and the inverse adds base back, so the point prediction
+    equals the inner predict (here 0). Residuals = y.
     """
 
     def fit(self, X, y):

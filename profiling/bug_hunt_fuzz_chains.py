@@ -1,10 +1,9 @@
 """Run many randomly-picked fuzz combos on SMALL frames (fast iteration) with no cProfile overhead, to surface
 correctness bugs (crashes / uncaught exceptions) rather than hotspots.
 
-Mirrors ``profile_fuzz_chains.py``'s combo machinery (``enumerate_combos`` / ``build_frame_for_combo`` /
-``train_mlframe_models_suite``) but skips ``cProfile`` entirely and defaults to a 5k-row frame, so a batch of
-many combos runs in a fraction of the time a single 200k-300k profiling run takes -- the point here is coverage
-of the combo space, not per-combo timing.
+Mirrors ``profile_fuzz_chains.py``'s combo machinery (``enumerate_combos`` / ``build_frame_for_combo`` / ``train_mlframe_models_suite``) but skips ``cProfile``
+entirely and defaults to a 5k-row frame, so a batch of many combos runs in a fraction of the time a single 200k-300k profiling run takes -- the point here is
+coverage of the combo space, not per-combo timing.
 
 Usage:
     python profiling/bug_hunt_fuzz_chains.py --combos 20 --rows-target 5000 --seed 1
@@ -57,8 +56,7 @@ from profiling.profile_fuzz_chains import (  # noqa: E402
 
 
 def _run_one_combo(combo: FuzzCombo, save_charts: bool = True) -> bool:
-    """Run one combo with no cProfile. Returns True on a clean run, False on a frame-build or suite error
-    (already printed with a traceback for the user to act on)."""
+    """Run one combo with no cProfile. Returns True on a clean run, False on a frame-build or suite error (already printed with a traceback for the user to act on)."""
     print(
         f"\n{'='*80}\n"
         f"Combo {combo.short_id()}\n"

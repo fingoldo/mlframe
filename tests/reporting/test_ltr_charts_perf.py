@@ -1,15 +1,11 @@
 """Numerical-parity + content-sanity tests for the batched LTR chart kernels.
 
-The per-query Python loops in ``mlframe.reporting.charts.ltr`` were replaced
-by batched numba kernels in ``mlframe.metrics.ranking``. These tests pin that
-each kernel reproduces an inline plain-numpy reference (exactly, or to 1e-9
-where the only divergence is float reduction order / a deterministic tie-break
-that the kernel deliberately improves), across multiple group sizes including
-size-1, score ties, and integer AND float relevance grades.
+The per-query Python loops in ``mlframe.reporting.charts.ltr`` were replaced by batched numba kernels in ``mlframe.metrics.ranking``. These tests pin that each
+kernel reproduces an inline plain-numpy reference (exactly, or to 1e-9 where the only divergence is float reduction order / a deterministic tie-break that the
+kernel deliberately improves), across multiple group sizes including size-1, score ties, and integer AND float relevance grades.
 
-NDCG_BY_QSIZE is a new panel: its content sanity (bin count, per-bin query-count
-conservation, value range, small-vs-large inflation) and the full 6-panel default
-template build are pinned here.
+NDCG_BY_QSIZE is a new panel: its content sanity (bin count, per-bin query-count conservation, value range, small-vs-large inflation) and the full 6-panel
+default template build are pinned here.
 """
 
 from __future__ import annotations
@@ -42,9 +38,8 @@ from mlframe.reporting.spec import AnnotationPanelSpec, BarPanelSpec, FigureSpec
 def _mixed_dataset(seed: int, ties: bool, float_grades: bool, n: int = 3000):
     """Mixed-group-size LTR sample.
 
-    Sizes deliberately include singletons (group of one doc) by drawing many
-    distinct group ids over n rows. ``ties`` rounds scores so tie-break order
-    matters; ``float_grades`` emits non-integer relevance.
+    Sizes deliberately include singletons (group of one doc) by drawing many distinct group ids over n rows. ``ties`` rounds scores so tie-break order matters;
+    ``float_grades`` emits non-integer relevance.
     """
     rng = np.random.default_rng(seed)
     group_ids = rng.integers(0, n // 3, size=n)  # heavy collisions => mix of 1..k sized groups
@@ -77,10 +72,8 @@ def _ref_per_query(y_true, y_score, group_ids):
 def _ref_lift(y_true, y_score, group_ids, max_k):
     """Inline plain-numpy lift reference using a STABLE tie-break (mergesort).
 
-    The kernel sorts ties with ``kind="mergesort"`` to be deterministic across
-    runs/platforms (the same choice ``_ndcg_one_query``/``_mrr_one_query`` make).
-    The reference matches that so parity is exact; an unstable (default-quicksort)
-    reference would diverge ONLY in tie-break order, never in logic.
+    The kernel sorts ties with ``kind="mergesort"`` to be deterministic across runs/platforms (the same choice ``_ndcg_one_query``/``_mrr_one_query`` make). The
+    reference matches that so parity is exact; an unstable (default-quicksort) reference would diverge ONLY in tie-break order, never in logic.
     """
     st, ss, gs = _iter_group_slices(y_true, y_score, group_ids)
     n_groups = len(gs) - 1
@@ -176,9 +169,8 @@ class TestKernelParity:
         assert np.allclose(got, ref, atol=1e-9)
 
     def test_lift_kernel_bit_identical_on_distinct_scores(self):
-        """No ties => the unstable-sort reference also matches, so the kernel is
-        bit-identical to BOTH tie-break conventions (proves divergence is purely
-        tie-break, never logic)."""
+        """No ties => the unstable-sort reference also matches, so the kernel is bit-identical to BOTH tie-break conventions (proves divergence is purely tie-break, never
+        logic)."""
         yt, ys, gid = _mixed_dataset(2, ties=False, float_grades=True)
         st, ss, gs = _iter_group_slices(yt, ys, gid)
         max_k = min(int(np.diff(gs).max()), 50)
@@ -257,8 +249,7 @@ class TestKernelEdgeCases:
 def _qsize_dataset(sizes_per_group, seed=0, small_score_better=False):
     """Build an LTR sample with explicit per-group sizes.
 
-    ``small_score_better`` makes small groups rank (near-)perfectly and large
-    groups rank poorly so NDCG@10 decreases with group size.
+    ``small_score_better`` makes small groups rank (near-)perfectly and large groups rank poorly so NDCG@10 decreases with group size.
     """
     rng = np.random.default_rng(seed)
     y_true, y_score, group_ids = [], [], []
@@ -313,10 +304,9 @@ class TestNDCGByQSizePanel:
         from mlframe.metrics.ranking import _per_query_ndcg_kernel as _k
 
         n_valid = int(np.sum(~np.isnan(_k(st, ss, gs, 10))))
-        # The per-bin support rides the HOVER text, not the tick label: as a label it made every category ~24
-        # chars, which at this panel's rotation ran out of the panel and printed over the panel below. The
-        # contract the count carries is unchanged and still checked here -- every valid query lands in exactly
-        # one size bin, so the per-bin supports sum to the number of queries with a defined NDCG.
+        # The per-bin support rides the HOVER text, not the tick label: as a label it made every category ~24 chars, which at this panel's rotation ran out of the panel
+        # and printed over the panel below. The contract the count carries is unchanged and still checked here -- every valid query lands in exactly one size bin, so the
+        # per-bin supports sum to the number of queries with a defined NDCG.
         assert panel.hovertext is not None, "the per-bin support is gone entirely; it must live on the hover text"
         assert len(panel.hovertext) == len(panel.categories), "one hover entry per bar, or the counts below belong to the wrong bins"
         total = 0
@@ -326,8 +316,7 @@ class TestNDCGByQSizePanel:
         assert total == n_valid, f"per-bin supports sum to {total}, but {n_valid} queries have a defined NDCG"
 
     def test_small_groups_inflate_relative_to_large(self):
-        """On a synthetic where tiny groups rank near-perfectly and large groups
-        rank randomly, the smallest-size bin's mean NDCG exceeds the largest."""
+        """On a synthetic where tiny groups rank near-perfectly and large groups rank randomly, the smallest-size bin's mean NDCG exceeds the largest."""
         # Many size-2/3 groups (near-perfect) and many size-30 groups (random).
         sizes = [2, 3] * 60 + [30] * 60
         yt, ys, gid = _qsize_dataset(sizes, seed=11, small_score_better=True)
@@ -339,9 +328,8 @@ class TestNDCGByQSizePanel:
     def test_empty_input_explains_instead_of_plotting_a_zero(self):
         """Empty input yields an annotation naming the cause, never a bar sitting at 0.0.
 
-        A "(no data)" bar at height 0.0 is drawn on the same axis as real measurements, so it reads as "NDCG is
-        zero here" rather than "there was nothing to measure" -- the audit found six such fabricated zeros in this
-        module, one of which went on to print a bootstrap CI of [0.000, 0.000] around a placeholder.
+        A "(no data)" bar at height 0.0 is drawn on the same axis as real measurements, so it reads as "NDCG is zero here" rather than "there was nothing to measure" --
+        the audit found six such fabricated zeros in this module, one of which went on to print a bootstrap CI of [0.000, 0.000] around a placeholder.
         """
         empty = np.array([])
         panel = _ndcg_by_qsize_panel(empty, empty, empty)
@@ -375,8 +363,7 @@ class TestComposeDefaultTemplate:
         assert any("by query size" in t for t in titles)
 
     def test_shared_cache_reuse_matches_unshared(self):
-        """Threading a single ``shared`` cache through the figure must yield the
-        same NDCG_DIST / NDCG_BY_QSIZE content as building each panel cold."""
+        """Threading a single ``shared`` cache through the figure must yield the same NDCG_DIST / NDCG_BY_QSIZE content as building each panel cold."""
         sizes = [1, 2, 4, 8, 16, 32] * 6
         yt, ys, gid = _qsize_dataset(sizes, seed=8)
         cold_dist = np.sort(np.asarray(_ndcg_dist_panel(yt, ys, gid).groups[0]))

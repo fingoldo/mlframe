@@ -3,17 +3,12 @@
 Carved out of ``_rfecv_fit``'s post-loop tail. Three responsibilities:
 
 1. SFFS swap pass (``self.swap_top_k``) and best-score refresh.
-2. Write the public ``self.n_features_in_`` / ``self.feature_names_in_``
-   / ``self.estimators_`` / ``self.feature_importances_`` /
-   ``self.selected_features_`` / ``self.cv_results_`` slots; call
-   ``self.select_optimal_nfeatures_`` to pick the final ``support_``.
-3. Glue must_include into ``self.support_``; expand
-   ``self.feature_groups`` for all-or-nothing group decisions; stamp
-   ``self.signature``; cache the resolved column list for ``transform``.
+2. Write the public ``self.n_features_in_`` / ``self.feature_names_in_`` / ``self.estimators_`` / ``self.feature_importances_`` / ``self.selected_features_`` /
+   ``self.cv_results_`` slots; call ``self.select_optimal_nfeatures_`` to pick the final ``support_``.
+3. Glue must_include into ``self.support_``; expand ``self.feature_groups`` for all-or-nothing group decisions; stamp ``self.signature``; cache the resolved
+   column list for ``transform``.
 
-Re-imported at the parent's module bottom so historical
-``from ._fit import _finalize_fit_results`` keeps resolving
-transparently.
+Re-imported at the parent's module bottom so historical ``from ._fit import _finalize_fit_results`` keeps resolving transparently.
 """
 from __future__ import annotations
 
@@ -113,10 +108,9 @@ def _finalize_fit_results(
     _expand_support_by_feature_groups(self, verbose)
     _refresh_ranking_after_support_edits(self)
 
-    # Refresh the params slot with POST-fit values before storing: fit resolves some params in place
-    # (``scoring=None -> make_scorer(...)``, ``force_parallel`` thread pinning on the wrapped estimator),
-    # so the entry-time params fingerprint would never match the NEXT fit's ``get_params`` and identical
-    # refits would never skip. The data slots (shapes/hashes/columns) stay as computed at fit entry.
+    # Refresh the params slot with POST-fit values before storing: fit resolves some params in place (``scoring=None -> make_scorer(...)``, ``force_parallel`` thread
+    # pinning on the wrapped estimator), so the entry-time params fingerprint would never match the NEXT fit's ``get_params`` and identical refits would never skip.
+    # The data slots (shapes/hashes/columns) stay as computed at fit entry.
     from ._fit_init import _current_params_signature
 
     self.signature = (*signature[:-1], _current_params_signature(self))
@@ -160,16 +154,11 @@ def _run_sffs_swap_stage(
     ndigits: int,
 ) -> None:
     """Run the optional SFFS swap pass in place; the final subset is chosen later by ``select_optimal_nfeatures_`` from the updated score dicts."""
-    # SFFS swap pass: greedy 1-in / 1-out tweak around the current best.
-    # ``_sffs_swap_pass`` does NOT honour fit_params / val_cv / early stopping.
-    # E2: when val_cv is set AND the estimator actually
-    # uses early stopping (CB / LGB / XGB), the bare cross_val_score used in
-    # _sffs_swap_pass trains to convergence with no ES, so any accepted swap
-    # may be an artifact of letting the swap-in feature overfit relative to
-    # the ES-bounded best subset. Skip swap on those configurations.
-    # Estimators like LR don't use val_cv even when early_stopping_val_nsplits
-    # is set - the gate must check BOTH the knob AND the estimator type.
-    # Opt-out via self.swap_top_k_allow_no_es=True for benchmarking.
+    # SFFS swap pass: greedy 1-in / 1-out tweak around the current best. ``_sffs_swap_pass`` does NOT honour fit_params / val_cv / early stopping. E2: when val_cv is
+    # set AND the estimator actually uses early stopping (CB / LGB / XGB), the bare cross_val_score used in _sffs_swap_pass trains to convergence with no ES, so any
+    # accepted swap may be an artifact of letting the swap-in feature overfit relative to the ES-bounded best subset. Skip swap on those configurations. Estimators
+    # like LR don't use val_cv even when early_stopping_val_nsplits is set - the gate must check BOTH the knob AND the estimator type. Opt-out via
+    # self.swap_top_k_allow_no_es=True for benchmarking.
     _val_cv_knob_set = bool(getattr(self, "early_stopping_val_nsplits", None))
     try:
         from mlframe.core.helpers import has_early_stopping_support as _has_es
@@ -275,11 +264,9 @@ def _glue_must_include_into_support(self: Any, must_include_resolved: Any) -> No
             self.support_ = support_mask
             self.n_features_ = int(np.sum(self.support_))
         else:
-            # Integer indices OR an EMPTY support_ (the optimiser selected nothing - e.g. must_include covers
-            # the whole search universe, or only nfeatures==0 was evaluable). The pinned features are ALWAYS
-            # in the final selection, so seed support_ with their indices. Previously an empty support_ was
-            # skipped by a ``len(support_)>0`` gate, silently DROPPING the pins and leaving n_features_=0 with
-            # a shape-inconsistent (length-0) support_ despite must_include being requested.
+            # Integer indices OR an EMPTY support_ (the optimiser selected nothing - e.g. must_include covers the whole search universe, or only nfeatures==0 was evaluable).
+            # The pinned features are ALWAYS in the final selection, so seed support_ with their indices. Previously an empty support_ was skipped by a ``len(support_)>0``
+            # gate, silently DROPPING the pins and leaving n_features_=0 with a shape-inconsistent (length-0) support_ despite must_include being requested.
             existing = [int(i) for i in self.support_] if len(self.support_) > 0 else []
             merged = list(idx_must) + [i for i in existing if i not in idx_must]
             self.support_ = np.asarray(merged, dtype=int)

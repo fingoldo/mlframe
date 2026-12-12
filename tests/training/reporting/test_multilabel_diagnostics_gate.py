@@ -1,13 +1,10 @@
 """Regression test: a 2-D multilabel target must never reach the single-target post-fit diagnostics.
 
-``_render_post_fit_diagnostics`` used to ``np.asarray(targets).ravel()`` before any diagnostic saw the target's
-shape. For a genuine multilabel target (n, n_labels), that flattens it to a corrupted length-(n*n_labels) array
-AND forces ``ndim`` back to 1 -- so the existing ``y_arr.ndim == 1`` guards downstream could never actually detect
-the multilabel case (they only ever saw the post-ravel shape). The corrupted array then reached df-paired
-diagnostics (df has n rows) and either crashed natively (bare IndexError in ``separability_panel``) or hit a
-length-mismatch guard deep inside them, instead of being skipped at the dispatch gate as originally intended.
-Surfaced by profile_fuzz_chains.py on a multilabel_classification combo (3 labels): X=19982 rows, y=59946
-= 19982*3.
+``_render_post_fit_diagnostics`` used to ``np.asarray(targets).ravel()`` before any diagnostic saw the target's shape. For a genuine multilabel target (n,
+n_labels), that flattens it to a corrupted length-(n*n_labels) array AND forces ``ndim`` back to 1 -- so the existing ``y_arr.ndim == 1`` guards downstream
+could never actually detect the multilabel case (they only ever saw the post-ravel shape). The corrupted array then reached df-paired diagnostics (df has n
+rows) and either crashed natively (bare IndexError in ``separability_panel``) or hit a length-mismatch guard deep inside them, instead of being skipped at the
+dispatch gate as originally intended. Surfaced by profile_fuzz_chains.py on a multilabel_classification combo (3 labels): X=19982 rows, y=59946 = 19982*3.
 """
 
 from __future__ import annotations
@@ -56,9 +53,7 @@ def test_multilabel_target_never_reaches_single_target_diagnostics(monkeypatch, 
 
 
 def test_single_column_target_still_reaches_diagnostics(monkeypatch, tmp_path):
-    """A normal 1-D (or (n, 1)) target must still fire the gated diagnostics -- the multilabel guard must not
-    over-trigger on ordinary single-target inputs.
-    """
+    """A normal 1-D (or (n, 1)) target must still fire the gated diagnostics -- the multilabel guard must not over-trigger on ordinary single-target inputs."""
     n = 40
     rng = np.random.default_rng(0)
     df = pd.DataFrame({"a": rng.random(n), "b": rng.random(n)})

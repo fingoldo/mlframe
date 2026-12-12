@@ -6,12 +6,10 @@ Affected panels: multilabel JACCARD_DIST / HAMMING_DIST, quantile WIDTH_DIST / P
 previously placed a RAW length-n array into the FigureSpec; they now run ``np.histogram`` once at spec-build
 and emit the pre-binned form (counts + bin_centers + bin_width), so the spec carries O(bins) data, never O(n).
 
-This compares spec-build wall-time of the pre-bin path vs the prior raw path (building the equivalent raw
-HistogramPanelSpec from the same length-n vector) at n=1e6. The pre-bin path does one extra O(n) np.histogram
-pass but stores ~20 floats instead of n; the raw path stores the n-array reference (cheap to build, expensive
-to retain). The expectation is that the single np.histogram pass is small relative to the per-row metric kernels
-each panel already runs, so the pre-bin adds no meaningful spec-build cost -- and it removes the length-n RAM
-retention entirely (the point of PERF-4).
+This compares spec-build wall-time of the pre-bin path vs the prior raw path (building the equivalent raw HistogramPanelSpec from the same length-n vector) at
+n=1e6. The pre-bin path does one extra O(n) np.histogram pass but stores ~20 floats instead of n; the raw path stores the n-array reference (cheap to build,
+expensive to retain). The expectation is that the single np.histogram pass is small relative to the per-row metric kernels each panel already runs, so the
+pre-bin adds no meaningful spec-build cost -- and it removes the length-n RAM retention entirely (the point of PERF-4).
 
 Conclusion (numbers printed below): the extra np.histogram is a few ms at 1e6 -- dwarfed by the per-row Jaccard
 kernel / PIT interpolation / MRR kernel that dominate each builder. No actionable speedup; pre-bin is the right

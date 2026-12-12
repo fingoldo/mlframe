@@ -1,10 +1,8 @@
-"""Scenario generators + small eval helpers shared between ``bench_mdlp_validated_split_suite.py``
-and ``bench_mdlp_robustness.py``. Extracted here (not left in either sibling) because the two
-files need each other's names in both directions -- the robustness sweep needs ``SCENARIOS`` /
-``_oos_mse`` / ``_split`` from the validated-split suite, and the suite's ``__main__`` block needs
-the robustness sweep's runner functions -- which closed a two-module import cycle
-(test_no_import_cycles) when both were top-level imports. A shared module both siblings import
-from (rather than each other) breaks the cycle without changing either file's public API.
+"""Scenario generators + small eval helpers shared between ``bench_mdlp_validated_split_suite.py`` and ``bench_mdlp_robustness.py``. Extracted here (not left in
+either sibling) because the two files need each other's names in both directions -- the robustness sweep needs ``SCENARIOS`` / ``_oos_mse`` / ``_split`` from
+the validated-split suite, and the suite's ``__main__`` block needs the robustness sweep's runner functions -- which closed a two-module import cycle
+(test_no_import_cycles) when both were top-level imports. A shared module both siblings import from (rather than each other) breaks the cycle without changing
+either file's public API.
 """
 
 from __future__ import annotations
@@ -49,9 +47,8 @@ def scen_multimodal_target(n: int, seed: int = 0):
 
 
 def scen_interaction_only(n: int, seed: int = 0):
-    """x1 alone carries ZERO marginal signal -- y depends on x1*x2 (XOR-family synergy). A valid
-    per-column MDLP criterion should treat x1 like pure noise (only the JOINT with x2 predicts y,
-    which is out of scope for a single-column binner)."""
+    """x1 alone carries ZERO marginal signal -- y depends on x1*x2 (XOR-family synergy). A valid per-column MDLP criterion should treat x1 like pure noise (only the
+    JOINT with x2 predicts y, which is out of scope for a single-column binner)."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     x2 = rng.choice([-1.0, 1.0], n)

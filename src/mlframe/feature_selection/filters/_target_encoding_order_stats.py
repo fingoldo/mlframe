@@ -1,22 +1,19 @@
 """Robust / order-statistic per-category target encodings for the K-fold encoder.
 
-Companion to ``_target_encoding_fe`` (which computes the mean/std/skew/kurt moment stats via raw-moment ``np.bincount``).
-Order statistics - median, symmetric-trimmed mean, target quantiles (q10/q90), IQR, min, max of y within a category -
-are NOT expressible from raw moments, so they need y SORTED within each category. This module provides that vectorised
-grouped path: one ``np.lexsort`` groups rows by category and sorts y inside each group, then a single ``@numba.njit``
-kernel sweeps the contiguous segments and emits every requested order stat - no per-row / per-category Python loop.
+Companion to ``_target_encoding_fe`` (which computes the mean/std/skew/kurt moment stats via raw-moment ``np.bincount``). Order statistics - median,
+symmetric-trimmed mean, target quantiles (q10/q90), IQR, min, max of y within a category - are NOT expressible from raw moments, so they need y SORTED within
+each category. This module provides that vectorised grouped path: one ``np.lexsort`` groups rows by category and sorts y inside each group, then a single
+``@numba.njit`` kernel sweeps the contiguous segments and emits every requested order stat - no per-row / per-category Python loop.
 
-Numerical-kernel note (why a dedicated njit kernel, not the numerical.py aggregate kernels): ``compute_simple_stats_numba``
-cleanly returns per-array (min, max, ...) but also computes argmin/argmax/mean/std that the caller here discards, and it
-is a Python-level call per category (500+ segments) - both cost we avoid. ``compute_numaggs`` exposes quantiles only at a
-fixed ``default_quantiles`` set / ``median_unbiased`` method and no symmetric-10%-trim mean, so it cannot emit the exact
-q10/q90 (numpy ``linear`` method) + 10%-trimmed-mean this encoder specifies. The dedicated segment kernel computes exactly
-the requested stats in one contiguous sweep, so we use it instead and reuse numpy/scipy for the GLOBAL fallbacks.
+Numerical-kernel note (why a dedicated njit kernel, not the numerical.py aggregate kernels): ``compute_simple_stats_numba`` cleanly returns per-array (min, max,
+...) but also computes argmin/argmax/mean/std that the caller here discards, and it is a Python-level call per category (500+ segments) - both cost we avoid.
+``compute_numaggs`` exposes quantiles only at a fixed ``default_quantiles`` set / ``median_unbiased`` method and no symmetric-10%-trim mean, so it cannot emit
+the exact q10/q90 (numpy ``linear`` method) + 10%-trimmed-mean this encoder specifies. The dedicated segment kernel computes exactly the requested stats in one
+contiguous sweep, so we use it instead and reuse numpy/scipy for the GLOBAL fallbacks.
 
-Sample-stability floors mirror ``_binned_numeric_agg_fe._N_MIN`` (mean:5 / std:12 / skew:30 / kurt:100): an order stat
-from too few rows is noise (a median from n=1 is the single value), so a category with fewer rows than the stat's floor
-falls back to the GLOBAL stat value - the same rare-cell shrinkage discipline the smoothed mean uses, expressed as a hard
-threshold because order stats are not additively blendable the way Micci-Barreca shrinks a mean.
+Sample-stability floors mirror ``_binned_numeric_agg_fe._N_MIN`` (mean:5 / std:12 / skew:30 / kurt:100): an order stat from too few rows is noise (a median from
+n=1 is the single value), so a category with fewer rows than the stat's floor falls back to the GLOBAL stat value - the same rare-cell shrinkage discipline the
+smoothed mean uses, expressed as a hard threshold because order stats are not additively blendable the way Micci-Barreca shrinks a mean.
 
 On a large column the grouping sort and the segment sweep run on the device (``_order_stats_gpu``: ``cupy.lexsort`` and one block per category, a column block of the encoder's input), chosen against this host
 path by the kernel-tuning entry ``order_stats_backend``.
@@ -101,7 +98,8 @@ def _seg_quantile(y_sorted: np.ndarray, start: int, k: int, p: float) -> float:
 @numba.njit(cache=True, nogil=True)
 def _global_order_stats_njit(p: np.ndarray, cut: int):
     """All seven global order stats of a finite column ``p`` that ``np.partition`` has put in place at the ranks they read: min and max at the ends, the linear-interpolation neighbours of the median, q10 and q90, and the two
-    trim boundaries ``cut`` and ``n - cut - 1``. Returns ``(median, trimmed_mean, q10, q90, iqr, min, max)``; the trimmed mean sums the rows ``[cut, n - cut)`` (the whole column when the trim removes everything)."""
+    trim boundaries ``cut`` and ``n - cut - 1``. Returns ``(median, trimmed_mean, q10, q90, iqr, min, max)``; the trimmed mean sums the rows ``[cut, n - cut)`` (the whole column when the trim removes everything).
+    """
     n = p.shape[0]
     med = _seg_quantile(p, 0, n, 0.5)
     q10 = _seg_quantile(p, 0, n, 0.10)

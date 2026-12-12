@@ -3,25 +3,20 @@
 ``EarlyStoppingWrapper`` adds held-out-validation early stopping to estimators that do NOT expose it
 natively. Three backends, picked automatically in priority order (cheapest correct path first):
 
-  1. ``partial_fit`` -- drive the estimator's own incremental fit loop one mini-epoch at a time
-     (SGD*/Perceptron/PassiveAggressive*/MLP*/NB...).
-  2. ``staged_predict`` -- a single fit, then evaluate the val metric at EVERY boosting stage and pick
-     the best stage (GradientBoosting* expose ``staged_predict``/``staged_predict_proba``). This is the
-     efficient form of the warm-start "dichotomy": one fit yields the whole score-vs-stage curve, so no
+  1. ``partial_fit`` -- drive the estimator's own incremental fit loop one mini-epoch at a time (SGD*/Perceptron/PassiveAggressive*/MLP*/NB...).
+  2. ``staged_predict`` -- a single fit, then evaluate the val metric at EVERY boosting stage and pick the best stage (GradientBoosting* expose
+     ``staged_predict``/``staged_predict_proba``). This is the efficient form of the warm-start "dichotomy": one fit yields the whole score-vs-stage curve, so no
      refitting is needed -- far cheaper than re-growing the ensemble step by step.
-  3. ``warm_start`` incremental -- for estimators with a settable ``warm_start`` flag plus an incremental
-     count attribute (``n_estimators`` for ensembles/boosters, ``max_iter`` for linear/MLP) but no
-     ``staged_predict`` (RandomForest/ExtraTrees/Bagging...). Grow the count in batches, refit (warm-start
+  3. ``warm_start`` incremental -- for estimators with a settable ``warm_start`` flag plus an incremental count attribute (``n_estimators`` for
+     ensembles/boosters, ``max_iter`` for linear/MLP) but no ``staged_predict`` (RandomForest/ExtraTrees/Bagging...). Grow the count in batches, refit (warm-start
      reuses the already-built estimators), score the val fold each step, snapshot the best, stop on patience.
 
-The capability is PROBED on attributes (never a hardcoded class list), mirroring
-``training/diagnostics/learning_curve._supports_warm_start`` so lgb/xgb/sklearn wrappers and future
-learners with the same API work automatically. The public contract -- ``fit`` /
-``predict`` / ``predict_proba`` / ``best_model_`` / ``best_score_`` -- is identical across all backends.
+The capability is PROBED on attributes (never a hardcoded class list), mirroring ``training/diagnostics/learning_curve._supports_warm_start`` so lgb/xgb/sklearn
+wrappers and future learners with the same API work automatically. The public contract -- ``fit`` / ``predict`` / ``predict_proba`` / ``best_model_`` /
+``best_score_`` -- is identical across all backends.
 
-Classifiers and regressors are both supported: ``partial_fit``'s ``classes=`` kwarg is dropped for
-regressors, and the default scorer becomes NEGATIVE RMSE (greater-is-better, so maximising it minimises
-RMSE) instead of accuracy. The same greater-is-better improvement rule drives all three backends.
+Classifiers and regressors are both supported: ``partial_fit``'s ``classes=`` kwarg is dropped for regressors, and the default scorer becomes NEGATIVE RMSE
+(greater-is-better, so maximising it minimises RMSE) instead of accuracy. The same greater-is-better improvement rule drives all three backends.
 
 This is a thin control loop (a handful of fits + scores), not a numeric kernel, so the cProfile /
 acceleration-ladder rule does not apply -- the cost is entirely inside the wrapped estimator's fit.
@@ -90,9 +85,8 @@ class EarlyStoppingWrapper(BaseEstimator):
     ``max_iter`` must be set: the constructor accepts ``None`` (the sklearn ``clone`` convention), and ``fit`` rejects it with a ValueError.
     """
 
-    # __init__ params are set on self dynamically via store_params_in_object(); fit()-time state is
-    # set the same way / directly on self without a preceding class-scope assignment. Declared here
-    # so mypy can type-check the reads in _resolve_scoring() / partial_fit() that run before fit().
+    # __init__ params are set on self dynamically via store_params_in_object(); fit()-time state is set the same way / directly on self without a preceding
+    # class-scope assignment. Declared here so mypy can type-check the reads in _resolve_scoring() / partial_fit() that run before fit().
     _is_regressor: bool
     best_score_: float
     n_iterations_: int
@@ -106,13 +100,10 @@ class EarlyStoppingWrapper(BaseEstimator):
         # stopping conditions
         max_runtime_mins: Optional[float] = None,
         patience: int = 5,
-        # Monotonic strict-decline overfitting stop, COMPLEMENTARY to ``patience``: stop once the val
-        # score has STRICTLY worsened for this many CONSECUTIVE iterations since the global best (a
-        # confident overfitting signal). A new best, a plateau, or a bounce-up resets the run. Training
-        # stops when EITHER patience OR this streak fires. Default-on at 7 (per CLAUDE.md "enable
-        # corrective mechanisms by default"; the bench_worsening_vs_monotonic_stop.py calibration was run at N=5,
-        # which ties patience-level holdout accuracy while stopping ~3.6x earlier than the full budget).
-        # Set to ``None`` to disable.
+        # Monotonic strict-decline overfitting stop, COMPLEMENTARY to ``patience``: stop once the val score has STRICTLY worsened for this many CONSECUTIVE iterations
+        # since the global best (a confident overfitting signal). A new best, a plateau, or a bounce-up resets the run. Training stops when EITHER patience OR this streak
+        # fires. Default-on at 7 (per CLAUDE.md "enable corrective mechanisms by default"; the bench_worsening_vs_monotonic_stop.py calibration was run at N=5, which ties
+        # patience-level holdout accuracy while stopping ~3.6x earlier than the full budget). Set to ``None`` to disable.
         monotonic_decline_patience: int = 7,
         tolerance: float = 0.0,
         # CV
@@ -128,10 +119,9 @@ class EarlyStoppingWrapper(BaseEstimator):
     def _resolve_scoring(self):
         """Pick the scorer: caller-supplied, else accuracy (classifier) / negative-RMSE (regressor).
 
-        The improvement rule is greater-is-better (``score > best_score_``), so maximising ``-RMSE``
-        minimises RMSE. RMSE is preferred over R^2 -- R^2's variance denominator is unstable on the small
-        validation folds the wrapper holds out (a low-variance val slice inflates/explodes it). Only swapped
-        in when the caller left the default scorer in place.
+        The improvement rule is greater-is-better (``score > best_score_``), so maximising ``-RMSE`` minimises RMSE. RMSE is preferred over R^2 -- R^2's variance
+        denominator is unstable on the small validation folds the wrapper holds out (a low-variance val slice inflates/explodes it). Only swapped in when the caller
+        left the default scorer in place.
         """
         scoring = self.scoring
         if self._is_regressor and scoring is accuracy_ratio:
@@ -156,9 +146,8 @@ class EarlyStoppingWrapper(BaseEstimator):
     def _split(self, X, y):
         """Shuffle + (for classifiers) stratify a ``validation_fraction`` holdout; guard against a zero-row split.
 
-        Previously this held out the LAST rows with no shuffle/stratify/seed, which on data sorted by class
-        (the common case) produced a degenerate single-class validation fold and a biased early-stopping signal.
-        Mirrors ``base.SplitFitEstimator`` (shuffled, stratified, seeded train/val split) for a representative fold.
+        Previously this held out the LAST rows with no shuffle/stratify/seed, which on data sorted by class (the common case) produced a degenerate single-class
+        validation fold and a biased early-stopping signal. Mirrors ``base.SplitFitEstimator`` (shuffled, stratified, seeded train/val split) for a representative fold.
         """
         # int(len(X) * frac) could round down to 0 on small X (e.g. len=9, frac=0.1 -> int(0.9)=0); clamp to >=1.
         n_val_samples = max(1, int(len(X) * self.validation_fraction))
@@ -169,10 +158,9 @@ class EarlyStoppingWrapper(BaseEstimator):
             )
         from sklearn.model_selection import train_test_split
 
-        # Stratify only when classification AND every class has >=2 rows AND the val fold can hold at least one
-        # row per class (StratifiedShuffleSplit rejects test_size < n_classes and a stratify vector with a
-        # singleton class). When the requested val size is too small to stratify, fall back to a plain shuffled
-        # split rather than crashing -- a 1-row val on a 2-class target is a legitimate tiny-fraction request.
+        # Stratify only when classification AND every class has >=2 rows AND the val fold can hold at least one row per class (StratifiedShuffleSplit rejects test_size <
+        # n_classes and a stratify vector with a singleton class). When the requested val size is too small to stratify, fall back to a plain shuffled split rather than
+        # crashing -- a 1-row val on a 2-class target is a legitimate tiny-fraction request.
         stratify = None
         if not self._is_regressor:
             classes, counts = np.unique(np.asarray(y), return_counts=True)
@@ -198,9 +186,8 @@ class EarlyStoppingWrapper(BaseEstimator):
             try:
                 params = model.get_params()
             except Exception as e:
-                # A get_params() failure for a reason OTHER than "no warm_start protocol" (e.g. a buggy
-                # get_params override on a custom estimator) would otherwise silently fall through to the
-                # generic "cannot be early-stopped" TypeError below, misreporting a config bug as a missing backend.
+                # A get_params() failure for a reason OTHER than "no warm_start protocol" (e.g. a buggy get_params override on a custom estimator) would otherwise silently fall
+                # through to the generic "cannot be early-stopped" TypeError below, misreporting a config bug as a missing backend.
                 logger.warning("get_params() raised while probing %s for warm_start support: %s", type(model).__name__, e)
                 params = {}
             if "warm_start" in params:
@@ -218,10 +205,9 @@ class EarlyStoppingWrapper(BaseEstimator):
     def _consider(self, score, model_provider):
         """Apply the greater-is-better improvement rule; snapshot a deep copy of the best model.
 
-        ``model_provider`` is a zero-arg callable returning the model to snapshot -- deferred so we only
-        deep-copy when the score actually improves. Returns True once EITHER patience is exhausted OR the
-        monotonic strict-decline streak fires (whichever first). Patience only starts counting at/after
-        ``start_iter`` (the warm-up grace window).
+        ``model_provider`` is a zero-arg callable returning the model to snapshot -- deferred so we only deep-copy when the score actually improves. Returns True once
+        EITHER patience is exhausted OR the monotonic strict-decline streak fires (whichever first). Patience only starts counting at/after ``start_iter`` (the warm-up
+        grace window).
         """
         if score > self.best_score_ + self.tolerance:
             self.best_score_ = score
@@ -235,9 +221,8 @@ class EarlyStoppingWrapper(BaseEstimator):
             self.no_improvement_count_ += 1
         # Count every scored iteration so callers / tests can see the work the stop saved.
         self.n_iterations_ += 1
-        # Monotonic strict-decline streak (greater-is-better -- the wrapper's scorer is always
-        # greater-is-better: accuracy or negative-RMSE). Fires independently of patience; best_model_
-        # already holds the global-best snapshot so a streak-stop keeps the right model.
+        # Monotonic strict-decline streak (greater-is-better -- the wrapper's scorer is always greater-is-better: accuracy or negative-RMSE). Fires independently of
+        # patience; best_model_ already holds the global-best snapshot so a streak-stop keeps the right model.
         monotonic_stop = self._monotonic_stopper.update(score)
         return (self.no_improvement_count_ >= self.patience) or monotonic_stop
 
@@ -259,13 +244,11 @@ class EarlyStoppingWrapper(BaseEstimator):
     def _fit_staged(self, X_train, y_train, X_val, y_val, scoring, deadline=None):
         """One fit, then evaluate the val metric at every boosting stage; keep the best-scoring prefix.
 
-        ``staged_predict*`` yields the prediction after each added stage from a SINGLE fit, so the whole
-        score-vs-stage curve costs one fit. We snapshot the estimator truncated to the best stage by copying
-        it and setting ``n_estimators`` to that stage (the fast variant of the warm-start dichotomy).
+        ``staged_predict*`` yields the prediction after each added stage from a SINGLE fit, so the whole score-vs-stage curve costs one fit. We snapshot the estimator
+        truncated to the best stage by copying it and setting ``n_estimators`` to that stage (the fast variant of the warm-start dichotomy).
 
-        ``max_runtime_mins`` bounds the STAGE-SCORING loop only. The initial full-budget fit above is a single
-        opaque call into the base estimator and cannot be interrupted, so a 5000-stage budget can still overrun
-        the cap inside that one fit; the deadline then stops the scoring sweep at the next stage boundary and
+        ``max_runtime_mins`` bounds the STAGE-SCORING loop only. The initial full-budget fit above is a single opaque call into the base estimator and cannot be
+        interrupted, so a 5000-stage budget can still overrun the cap inside that one fit; the deadline then stops the scoring sweep at the next stage boundary and
         keeps the best prefix found so far. The other two backends bound their growth as well as their scoring.
         """
         # Grow to the full budget first: staged_predict yields one prediction per existing stage, so the
@@ -297,11 +280,10 @@ class EarlyStoppingWrapper(BaseEstimator):
                 break
         # Truncate the snapshot to the winning stage so predict() uses exactly that prefix of estimators.
         #
-        # The FITTED ensemble is what has to be cut, not the hyperparameter. sklearn's gradient-boosting
-        # ``predict`` walks ``estimators_`` and never consults ``n_estimators`` after the fit, so the previous
-        # ``set_params(n_estimators=best_stage)`` left the snapshot predicting with every stage it had grown --
-        # early stopping had NO effect at all on this backend, while ``best_score_`` and ``n_iterations_`` went
-        # on reporting a plausible stop. Slicing ``estimators_`` is what the staged curve was measuring.
+        # The FITTED ensemble is what has to be cut, not the hyperparameter. sklearn's gradient-boosting ``predict`` walks ``estimators_`` and never consults
+        # ``n_estimators`` after the fit, so the previous ``set_params(n_estimators=best_stage)`` left the snapshot predicting with every stage it had grown -- early
+        # stopping had NO effect at all on this backend, while ``best_score_`` and ``n_iterations_`` went on reporting a plausible stop. Slicing ``estimators_`` is what
+        # the staged curve was measuring.
         if best_stage <= 0:
             return
         # ONE deep copy of the grown ensemble, after the sweep (a copy per improving stage was O(stages^2)).
@@ -353,9 +335,8 @@ class EarlyStoppingWrapper(BaseEstimator):
         Never mutates ``base_model`` itself (see the inline note below); on completion ``best_model_`` holds the
         best-scoring snapshot found and ``best_score_`` / ``n_iterations_`` record the outcome.
         """
-        # sklearn contract: never mutate the caller-supplied ``base_model``. Under clone / GridSearchCV every
-        # clone shares the SAME ``base_model`` object, so fitting it in place would train an already-fitted
-        # estimator on a later fold (and leave the user's instance fitted). Operate on a fresh clone instead.
+        # sklearn contract: never mutate the caller-supplied ``base_model``. Under clone / GridSearchCV every clone shares the SAME ``base_model`` object, so fitting it
+        # in place would train an already-fitted estimator on a later fold (and leave the user's instance fitted). Operate on a fresh clone instead.
         if self.base_model is None:
             raise ValueError("EarlyStoppingWrapper: base_model is required; pass the estimator to wrap.")
         self.estimator_ = clone(self.base_model)
@@ -369,10 +350,9 @@ class EarlyStoppingWrapper(BaseEstimator):
         # Scorer is always greater-is-better here, so the monotonic detector runs in mode="max".
         self._monotonic_stopper = MonotonicDeclineStopper(self.monotonic_decline_patience, mode="max")
 
-        # ``is_regressor`` on a base model that does not inherit ``BaseEstimator`` raises under recent
-        # sklearn (no ``__sklearn_tags__`` in the MRO). The wrapper supports any duck-typed partial_fit /
-        # warm_start object, so fall back to "not a regressor" (classifier scoring) when tags are absent.
-        # Determined BEFORE the split so ``_split`` can stratify on classification targets.
+        # ``is_regressor`` on a base model that does not inherit ``BaseEstimator`` raises under recent sklearn (no ``__sklearn_tags__`` in the MRO). The wrapper supports
+        # any duck-typed partial_fit / warm_start object, so fall back to "not a regressor" (classifier scoring) when tags are absent. Determined BEFORE the split so
+        # ``_split`` can stratify on classification targets.
         try:
             self._is_regressor = is_regressor(self.estimator_)
         except AttributeError:
@@ -432,8 +412,7 @@ class EarlyStoppingWrapper(BaseEstimator):
         return self.best_model_.predict_proba(X)
 
 
-# Demo / smoke test kept for reference. Guarded behind __main__ so it no longer
-# trains a model + prints to stdout at import time.
+# Demo / smoke test kept for reference. Guarded behind __main__ so it no longer trains a model + prints to stdout at import time.
 if __name__ == "__main__":
     from sklearn.datasets import load_iris
     from sklearn.model_selection import train_test_split

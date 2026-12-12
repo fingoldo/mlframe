@@ -1,7 +1,6 @@
-"""Direct unit coverage for ``pyutilz.performance.gpu_hw_launch`` (mrmr_audit_2026-07-20 test_coverage.md #15): the
-no-HW-info (no cupy / no CUDA device / attribute-query failure) fallback contract, and that KTC
-callers (``_gpu_resident_radix_ktc._radix_threads_variants``) correctly degrade to their raw seed
-list when ``occupancy_block_candidates`` reports no HW info.
+"""Direct unit coverage for ``pyutilz.performance.gpu_hw_launch`` (mrmr_audit_2026-07-20 test_coverage.md #15): the no-HW-info (no cupy / no CUDA device /
+attribute-query failure) fallback contract, and that KTC callers (``_gpu_resident_radix_ktc._radix_threads_variants``) correctly degrade to their raw seed list
+when ``occupancy_block_candidates`` reports no HW info.
 """
 
 from __future__ import annotations
@@ -10,8 +9,7 @@ from pyutilz.performance import gpu_hw_launch as hw_launch
 
 
 class TestDevicePropsNoCudaFallback:
-    """device_props() returns {} (not raising) when cupy/CUDA is unavailable or the attribute
-    query fails -- callers treat an empty dict as 'no HW info'."""
+    """device_props() returns {} (not raising) when cupy/CUDA is unavailable or the attribute query fails -- callers treat an empty dict as 'no HW info'."""
 
     def test_empty_dict_when_cupy_import_fails(self, monkeypatch):
         """Force the cupy import inside device_props to fail; the cached result must be {}."""
@@ -36,8 +34,7 @@ class TestDevicePropsNoCudaFallback:
 
 
 class TestOccupancyBlockCandidatesNoHwInfo:
-    """occupancy_block_candidates() returns [] when device_props() is empty -- callers keep their
-    historical sweep/default seed list."""
+    """occupancy_block_candidates() returns [] when device_props() is empty -- callers keep their historical sweep/default seed list."""
 
     def test_empty_list_when_no_hw_info(self, monkeypatch):
         """With device_props() forced empty, occupancy_block_candidates must return []."""
@@ -65,8 +62,7 @@ class TestOccupancyBlockCandidatesNoHwInfo:
 
 
 class TestFillGrid1dNoHwInfoFallback:
-    """fill_grid_1d() falls back to plain ceil(n_work/block) coverage when there's no HW info,
-    instead of raising or under-covering."""
+    """fill_grid_1d() falls back to plain ceil(n_work/block) coverage when there's no HW info, instead of raising or under-covering."""
 
     def test_falls_back_to_ceil_division_when_no_hw_info(self, monkeypatch):
         """No HW info -> grid = ceil(n_work / block), never less."""

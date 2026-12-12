@@ -1,20 +1,14 @@
 """``MRMR._fit_impl`` Layer 92 temporal-aggregate FE stage.
 
-``_fe_stage_temporal_agg`` is the ``if fe_temporal_agg_enable:`` block of ``_fit_impl_core``: temporal leak-safe grouped aggregations
-keyed on a time column, only ever seeing the strict past (expanding / rolling /
-lag), each survivor MI-gated against y, recipes stored for transform-time
-replay against TRAIN history only. Routing piggybacks on
-``hybrid_orth_features_``.
+``_fe_stage_temporal_agg`` is the ``if fe_temporal_agg_enable:`` block of ``_fit_impl_core``: temporal leak-safe grouped aggregations keyed on a time column,
+only ever seeing the strict past (expanding / rolling / lag), each survivor MI-gated against y, recipes stored for transform-time replay against TRAIN history
+only. Routing piggybacks on ``hybrid_orth_features_``.
 
-The block reads the ``MRMR`` instance + a couple of pure fit-body locals
-(``_y_np`` / ``verbose``) and mutates ``self`` (``temporal_agg_features_`` /
-``hybrid_orth_features_``) plus the passed-in ``_temporal_agg_pre_recipes``
-dict in place. It reassigns the working ``X`` frame, so the (possibly
-replaced) ``X`` is RETURNED and the single call site rebinds it. Behaviour is
-byte-for-byte identical to the inlined block - same appended columns, same
-order, same recipes, same attributes set, same RNG (none used here). The lazy
-in-body ``from .._temporal_agg_fe import ...`` import stays inside the function
-to preserve the original import timing.
+The block reads the ``MRMR`` instance + a couple of pure fit-body locals (``_y_np`` / ``verbose``) and mutates ``self`` (``temporal_agg_features_`` /
+``hybrid_orth_features_``) plus the passed-in ``_temporal_agg_pre_recipes`` dict in place. It reassigns the working ``X`` frame, so the (possibly replaced)
+``X`` is RETURNED and the single call site rebinds it. Behaviour is byte-for-byte identical to the inlined block - same appended columns, same order, same
+recipes, same attributes set, same RNG (none used here). The lazy in-body ``from .._temporal_agg_fe import ...`` import stays inside the function to preserve
+the original import timing.
 """
 from __future__ import annotations
 
@@ -30,18 +24,13 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 def _fe_stage_temporal_agg(self, X, _y_np, verbose, _temporal_agg_pre_recipes, _fe_family_on=None):
     """Layer 92 temporal-aggregate FE stage carved out of ``_fit_impl``.
 
-    Threads the ``MRMR`` instance + fit-body locals explicitly, mutates
-    ``self`` (``temporal_agg_features_`` / ``hybrid_orth_features_``) and the
-    passed-in ``_temporal_agg_pre_recipes`` dict in place, and RETURNS the
-    (possibly replaced) working ``X`` frame so the caller can rebind it.
+    Threads the ``MRMR`` instance + fit-body locals explicitly, mutates ``self`` (``temporal_agg_features_`` / ``hybrid_orth_features_``) and the passed-in
+    ``_temporal_agg_pre_recipes`` dict in place, and RETURNS the (possibly replaced) working ``X`` frame so the caller can rebind it.
     """
-    # Layer 92: temporal leak-safe grouped aggregations. Keyed on
-    # a time column, only ever seeing the strict past (expanding / rolling /
-    # lag). Each survivor MI-gated against y; recipes store the fit-time
-    # per-entity sorted history so transform() replays test rows against TRAIN
-    # history only. Routing piggybacks on hybrid_orth_features_.
-    # ``fe_max_steps=0`` is the unconditional "no feature engineering at all" contract: a family flag can only
-    # enable a family within that budget, never buy its way past it. The shared ``_fe_family_on`` gate decides when the caller passes it.
+    # Layer 92: temporal leak-safe grouped aggregations. Keyed on a time column, only ever seeing the strict past (expanding / rolling / lag). Each survivor MI-gated
+    # against y; recipes store the fit-time per-entity sorted history so transform() replays test rows against TRAIN history only. Routing piggybacks on
+    # hybrid_orth_features_. ``fe_max_steps=0`` is the unconditional "no feature engineering at all" contract: a family flag can only enable a family within that
+    # budget, never buy its way past it. The shared ``_fe_family_on`` gate decides when the caller passes it.
     _temporal_on = (
         _fe_family_on("fe_temporal_agg_enable", False)
         if _fe_family_on is not None
@@ -82,9 +71,8 @@ def _fe_stage_temporal_agg(self, X, _y_np, verbose, _temporal_agg_pre_recipes, _
                     )
                     _ta_appended = [c for c in _ta_appended if c not in _X_before_ta_cols]
                     if _ta_appended:
-                        # A temporal winner whose name collides with an existing X column is filtered out of
-                        # _ta_appended above, but hybrid_temporal_agg_fe's concat still left the duplicate label in
-                        # X_ta; drop any duplicate-labelled column (keep the original) so X stays uniquely labelled.
+                        # A temporal winner whose name collides with an existing X column is filtered out of _ta_appended above, but hybrid_temporal_agg_fe's concat still left the
+                        # duplicate label in X_ta; drop any duplicate-labelled column (keep the original) so X stays uniquely labelled.
                         if hasattr(X_ta, "columns") and X_ta.columns.duplicated().any():
                             X_ta = X_ta.loc[:, ~X_ta.columns.duplicated()]
                         X = X_ta

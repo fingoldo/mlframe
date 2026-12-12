@@ -1,17 +1,15 @@
 """Class-structure (group x time) heatmap: a RedHat-style leakage / structure diagnostic.
 
-Each cell is the positive-class rate (binary target) or mean target (regression) over the rows that fall in a given
-group and a given equal-population time bin. Genuine signal shows as a smooth field; leakage / structure shows as a
-sharp group-band (a whole row far from the rest) or a time-band (a whole column), e.g. a group whose label was
-assigned after the outcome was known, or a period where the labelling policy changed.
+Each cell is the positive-class rate (binary target) or mean target (regression) over the rows that fall in a given group and a given equal-population time bin.
+Genuine signal shows as a smooth field; leakage / structure shows as a sharp group-band (a whole row far from the rest) or a time-band (a whole column), e.g. a
+group whose label was assigned after the outcome was known, or a period where the labelling policy changed.
 
 The only length-n work is the 2-D accumulate of ``sum(y)`` and ``count`` over the (group, time) cell grid, done in a
 single njit pass (``class_structure_matrix``); everything else is over the tiny ``n_groups x n_time`` matrix. Columns
 are pulled as narrow ndarray views, never as a whole-frame copy, so a 100+ GB carrier is safe.
 
-cProfile verdict (profile_class_structure_heatmap, best-of-3 walltime): the accumulate kernel is a single memory-bound
-pass; njit is bit-identical to the two-``np.bincount`` numpy path and wins at every profiled n. See the bench docstring
-for the njit-vs-numpy numbers.
+cProfile verdict (profile_class_structure_heatmap, best-of-3 walltime): the accumulate kernel is a single memory-bound pass; njit is bit-identical to the
+two-``np.bincount`` numpy path and wins at every profiled n. See the bench docstring for the njit-vs-numpy numbers.
 """
 
 from __future__ import annotations
@@ -67,18 +65,16 @@ except ImportError:  # numba unavailable: fall back to a flattened two-bincount 
 def class_structure_matrix(group_codes: np.ndarray, time_codes: np.ndarray, y: np.ndarray, n_groups: int, n_time: int) -> Tuple[np.ndarray, np.ndarray]:
     """Return ``(rate_matrix, count_matrix)`` of shape ``(n_groups, n_time)``.
 
-    ``rate_matrix[g, t]`` is ``mean(y)`` over the rows whose group code is ``g`` and time code is ``t`` (the
-    positive-class rate for a binary ``y``); empty cells are ``nan``. ``count_matrix[g, t]`` is that cell's support.
-    This is the only length-n kernel in the module.
+    ``rate_matrix[g, t]`` is ``mean(y)`` over the rows whose group code is ``g`` and time code is ``t`` (the positive-class rate for a binary ``y``); empty cells
+    are ``nan``. ``count_matrix[g, t]`` is that cell's support. This is the only length-n kernel in the module.
     """
     gc = np.ascontiguousarray(group_codes, dtype=np.int64)
     tc = np.ascontiguousarray(time_codes, dtype=np.int64)
     yv = np.ascontiguousarray(y, dtype=np.float64)
-    # _accumulate_group_time's njit path has no bounds checking (numba default): a length mismatch between gc/tc/yv,
-    # or a code outside [0, n_groups)/[0, n_time), silently reads/writes past the allocated (n_groups, n_time) buffer
-    # -- a memory-corrupting "Windows fatal exception: access violation" that kills the whole process, bypassing even
-    # a caller's try/except (caught live via an ensembling COARSE-gate path handing this a shorter y than group/time
-    # codes). Validate the contract here so a violation raises a normal, catchable ValueError instead.
+    # _accumulate_group_time's njit path has no bounds checking (numba default): a length mismatch between gc/tc/yv, or a code outside [0, n_groups)/[0, n_time),
+    # silently reads/writes past the allocated (n_groups, n_time) buffer -- a memory-corrupting "Windows fatal exception: access violation" that kills the whole
+    # process, bypassing even a caller's try/except (caught live via an ensembling COARSE-gate path handing this a shorter y than group/time codes). Validate the
+    # contract here so a violation raises a normal, catchable ValueError instead.
     if not (gc.shape[0] == tc.shape[0] == yv.shape[0]):
         raise ValueError(f"class_structure_matrix: length mismatch group_codes={gc.shape[0]} time_codes={tc.shape[0]} y={yv.shape[0]}")
     if gc.shape[0] > 0 and (gc.min() < 0 or gc.max() >= n_groups):
@@ -183,10 +179,9 @@ def class_structure_panel(df: Any, y: np.ndarray, *, group: Any, timestamps: Opt
     ``group`` is a column key into ``df``; ``timestamps`` (or an integer ``time_col``, else row order) is binned into
     ``n_time_bins`` equal-population columns; groups past the ``max_groups`` largest fold into a single "other" row.
 
-    Cells below :data:`_CELL_SUPPORT_FLOOR` rows are blanked. A single-row cell renders a saturated 1.00 that is
-    visually indistinguishable from a genuine 50k-row leakage band, and this chart's whole purpose is spotting those
-    bands, so an unsupported cell must not compete with them for the reader's attention. Every cell's row count is
-    carried in its tooltip either way.
+    Cells below :data:`_CELL_SUPPORT_FLOOR` rows are blanked. A single-row cell renders a saturated 1.00 that is visually indistinguishable from a genuine 50k-row
+    leakage band, and this chart's whole purpose is spotting those bands, so an unsupported cell must not compete with them for the reader's attention. Every cell's
+    row count is carried in its tooltip either way.
     """
     yv = np.ascontiguousarray(np.asarray(y), dtype=np.float64)
     n = yv.shape[0]

@@ -1,17 +1,14 @@
 """`MLFRAME_MRMR_ADDONE_PVALUE` must reach every permutation p-value in the package, not one of five.
 
-`_perm_pvalue` is the canonical helper and carries two later additions: the full-budget denominator
-correction and this env opt-out, documented in docs/ENVIRONMENT_VARIABLES.md. Four other sites hardcoded
-`(1 + count) / (1 + n)` inline and consulted neither.
+`_perm_pvalue` is the canonical helper and carries two later additions: the full-budget denominator correction and this env opt-out, documented in
+docs/ENVIRONMENT_VARIABLES.md. Four other sites hardcoded `(1 + count) / (1 + n)` inline and consulted neither.
 
 An operator setting the var to reproduce legacy selection therefore got a run mixing two conventions:
-measured with the var set, the canonical helper returns 0.0 for 0 exceedances in 50 while an inline site
-still returned 1/51 = 0.0196. The significance gates in `permutation.py` and `_cmi_perm_stop.py` then
-disagreed about the same feature at any alpha between those two values. With the var unset all five agree,
-which is why the drift was latent.
+measured with the var set, the canonical helper returns 0.0 for 0 exceedances in 50 while an inline site still returned 1/51 = 0.0196. The significance gates in
+`permutation.py` and `_cmi_perm_stop.py` then disagreed about the same feature at any alpha between those two values. With the var unset all five agree, which
+is why the drift was latent.
 
-One of the four also shadowed the canonical name with a different signature, so a grep for `_perm_pvalue`
-found it and read as though it were the same function.
+One of the four also shadowed the canonical name with a different signature, so a grep for `_perm_pvalue` found it and read as though it were the same function.
 """
 
 from __future__ import annotations
@@ -73,9 +70,8 @@ def test_the_opt_out_actually_changes_the_answer(plain_rate, monkeypatch):
 def test_no_site_still_hardcodes_the_add_one_form(module_name: str, call):
     """The four sites must route through the helper rather than inline the formula.
 
-    Checked on the parse tree: an inline `(1 + count) / (1 + n)` is a shape, not a substring, and this must
-    not be answerable by reformatting. `call` is unused here beyond naming the entry point each module
-    exposes, kept so the table reads as a list of call sites rather than of files.
+    Checked on the parse tree: an inline `(1 + count) / (1 + n)` is a shape, not a substring, and this must not be answerable by reformatting. `call` is unused here
+    beyond naming the entry point each module exposes, kept so the table reads as a list of call sites rather than of files.
     """
     import ast
     import importlib

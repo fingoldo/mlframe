@@ -1,27 +1,17 @@
-"""Per-pair candidate-scoring + acceptance/external-validation body of
-``check_prospective_fe_pairs`` (carved 2026-06-22, Tier E).
+"""Per-pair candidate-scoring + acceptance/external-validation body of ``check_prospective_fe_pairs`` (carved 2026-06-22, Tier E).
 
-This module holds the verbatim per-pair loop body lifted out of
-``_pairs_core.check_prospective_fe_pairs`` so the parent orchestration function
-drops back under the 1k-LOC monolith ceiling. It is a STRAIGHT carve - the
-block was moved unchanged except that:
+This module holds the verbatim per-pair loop body lifted out of ``_pairs_core.check_prospective_fe_pairs`` so the parent orchestration function drops back under
+the 1k-LOC monolith ceiling. It is a STRAIGHT carve - the block was moved unchanged except that:
 
-  * the loop locals it reads are now EXPLICIT keyword parameters (no closure
-    capture from the parent frame);
-  * the six chunk-materialise state vars that must persist ACROSS pairs are
-    threaded through one mutable ``chunk_state`` dict (the parent owns it and
-    passes the SAME dict every pair, so the lazy per-chunk load / reset
-    semantics are byte-for-byte identical to the in-loop version);
-  * the per-pair rejection records append into the caller-owned
-    ``rejection_records`` list (was ``_rejection_records``);
-  * the single ``res[raw_vars_pair] = (...)`` write became a returned
-    ``_pair_res_entry`` (the parent stores it under ``raw_vars_pair``).
+  * the loop locals it reads are now EXPLICIT keyword parameters (no closure capture from the parent frame);
+  * the six chunk-materialise state vars that must persist ACROSS pairs are threaded through one mutable ``chunk_state`` dict (the parent owns it and passes the
+    SAME dict every pair, so the lazy per-chunk load / reset semantics are byte-for-byte identical to the in-loop version);
+  * the per-pair rejection records append into the caller-owned ``rejection_records`` list (was ``_rejection_records``);
+  * the single ``res[raw_vars_pair] = (...)`` write became a returned ``_pair_res_entry`` (the parent stores it under ``raw_vars_pair``).
 
-The four per-call memo helpers (``_extval_raw_col`` / ``_safe_abs_corr`` /
-``_operand_marginal_mi`` / ``_operand_discretized``) and the seven framework
-callables lazily imported in the parent are passed in as parameters so the
-math / RNG sequence / chunk iteration order are unchanged. Selection is
-byte-for-byte identical to the pre-carve in-loop body.
+The four per-call memo helpers (``_extval_raw_col`` / ``_safe_abs_corr`` / ``_operand_marginal_mi`` / ``_operand_discretized``) and the seven framework
+callables lazily imported in the parent are passed in as parameters so the math / RNG sequence / chunk iteration order are unchanged. Selection is byte-for-byte
+identical to the pre-carve in-loop body.
 """
 
 from __future__ import annotations
@@ -40,9 +30,8 @@ from ._pairs_materialise import (
 from ._pairs_emit import _emit_pair_features, apply_pair_family_gate_from_state
 
 # DEGENERATE-PAIR |corr| threshold. A prospective pair is DEGENERATE when its winning
-# composite is numerically ~= a SINGLE one of its own (warped) operands - the other operand's transform
-# collapsed to ~constant so the binary op is just a re-wrap of one source and adds NO genuine joint
-# information (e.g. ``mul(prewarp(b),prewarp(a__L2))`` where ``prewarp(b)`` is ~constant -> the column is
+# composite is numerically ~= a SINGLE one of its own (warped) operands - the other operand's transform collapsed to ~constant so the binary op is just a re-wrap
+# of one source and adds NO genuine joint information (e.g. ``mul(prewarp(b),prewarp(a__L2))`` where ``prewarp(b)`` is ~constant -> the column is
 # essentially ``prewarp(a__L2)`` ~= a**2). Such a pair keeps |corr|~=1.0 with that one operand, clears the
 # joint-prevalence gate, and DISPLACES the clean single-source univariate basis (a__L2). A GENUINE 2-var
 # pair (a/b, a*b) has |corr| well below this with EITHER single operand, so the bar leaves it untouched.
@@ -192,14 +181,10 @@ def _score_one_pair(
     _can_hoist_shared_buffer,
     _fe_gpu_discretize_enabled,
 ):
-    """Score ONE prospective pair: run the per-candidate MI sweep + the
-    joint-prevalence / prewarp / marginal-uplift acceptance gates + the
-    noise-wrap veto + (when admitted) the external-validation tie-break and
-    survivor materialisation. Returns ``(_pair_res_entry, best_config, best_mi)``
-    where ``_pair_res_entry`` is the ``res[raw_vars_pair]`` tuple or ``None`` when
-    the pair was rejected (no feature emitted). Mutates ``chunk_state`` (lazy
-    chunk load/reset, shared across pairs), ``rejection_records`` /
-    ``rejection_ledger_out`` (drops), and ``times_spent`` (per-bin_func wall)."""
+    """Score ONE prospective pair: run the per-candidate MI sweep + the joint-prevalence / prewarp / marginal-uplift acceptance gates + the noise-wrap veto + (when
+    admitted) the external-validation tie-break and survivor materialisation. Returns ``(_pair_res_entry, best_config, best_mi)`` where ``_pair_res_entry`` is the
+    ``res[raw_vars_pair]`` tuple or ``None`` when the pair was rejected (no feature emitted). Mutates ``chunk_state`` (lazy chunk load/reset, shared across pairs),
+    ``rejection_records`` / ``rejection_ledger_out`` (drops), and ``times_spent`` (per-bin_func wall)."""
     st, final_transformed_vals, _this_chunk_deferred = _score_one_pair_part2(
         pair_combs, raw_vars_pair, _chunk_global_batch, _chunk_buffer, _pair_to_chunk, chunk_state, _fe_chunks, _pair_valid_combs, vars_transformations,
         transformed_vars, binary_transformations, quantization_nbins, quantization_dtype, classes_y, classes_y_safe, freqs_y, fe_npermutations,
@@ -314,9 +299,8 @@ def _score_one_pair_part4(
     num_fs_steps: Any, _operand_marginal_mi: Any, _prewarp_active: Any, prewarp_uplift_threshold: Any,
 ) -> None:
     """Extracted block of ``_score_one_pair`` (part 4); returns the names the caller still uses."""
-    # Merge this pair's per-bin_func timings into the shared accumulator in
-    # ONE locked pass (the increment was previously locked per inner
-    # iteration - a serialization point under the parallel pair dispatch).
+    # Merge this pair's per-bin_func timings into the shared accumulator in ONE locked pass (the increment was previously locked per inner iteration - a serialization
+    # point under the parallel pair dispatch).
     _score_one_pair_step4_iteration_serialization_point(
         st,
         times_spent,
@@ -359,25 +343,18 @@ def _score_one_pair_part3(
 ) -> None:
     """Extracted block of ``_score_one_pair`` (part 3); returns the names the caller still uses."""
     st.i = 0
-    # Per-pair thread-local timing accumulator; merged into the shared
-    # ``times_spent`` under the lock once per pair (see end of pair loop).
+    # Per-pair thread-local timing accumulator; merged into the shared ``times_spent`` under the lock once per pair (see end of pair loop).
     st._local_times = {}
 
-    # BATCHED-DISCRETIZE dispatch: per-candidate ``discretize_array``
-    # (np.linspace + np.nanpercentile->partition + searchsorted) is the FE-pair-search
-    # hotspot - millions of tiny per-column numpy calls -> serial-dispatch-bound,
-    # idle CPU. On the HOIST path (shared buffer present) with the quantile method we
-    # split this pair's sweep into 3 phases: (1) materialise ALL candidate columns into
-    # the buffer + nan_to_num + record (config, idx, uses_pw); (2) batch-discretise the
-    # filled buffer slice in ONE ``np.nanpercentile(axis=0)`` (amortises dispatch over K
-    # columns - bit-identical to per-column, see ``discretize_2d_quantile_batch``);
+    # BATCHED-DISCRETIZE dispatch: per-candidate ``discretize_array`` (np.linspace + np.nanpercentile->partition + searchsorted) is the FE-pair-search hotspot -
+    # millions of tiny per-column numpy calls -> serial-dispatch-bound, idle CPU. On the HOIST path (shared buffer present) with the quantile method we split this
+    # pair's sweep into 3 phases: (1) materialise ALL candidate columns into the buffer + nan_to_num + record (config, idx, uses_pw); (2) batch-discretise the filled
+    # buffer slice in ONE ``np.nanpercentile(axis=0)`` (amortises dispatch over K columns - bit-identical to per-column, see ``discretize_2d_quantile_batch``);
     # (3) replay the EXACT per-candidate mi_direct + best/prewarp/config tracking.
-    # MI stays per-candidate (mi_direct's permutation confidence is NOT batched). The
-    # recompute-fallback (no buffer) and the uniform method keep the original
-    # per-candidate path verbatim - only the hoist+quantile case is batched.
-    # A deferred chunk has final_transformed_vals=None (buffer not filled) but still drives the
-    # cross-pair replay path (its MI is precomputed, its columns re-materialise on demand via
-    # _resolve_col) - so treat a present _chunk_entry as batch-disc-eligible even when deferred.
+    # MI stays per-candidate (mi_direct's permutation confidence is NOT batched). The recompute-fallback (no buffer) and the uniform method keep the original
+    # per-candidate path verbatim - only the hoist+quantile case is batched. A deferred chunk has final_transformed_vals=None (buffer not filled) but still drives the
+    # cross-pair replay path (its MI is precomputed, its columns re-materialise on demand via _resolve_col) - so treat a present _chunk_entry as batch-disc-eligible
+    # even when deferred.
     _deferred_chunk_entry = st._chunk_entry is not None and _this_chunk_deferred
     st._use_batch_disc = False
     if quantization_method == "quantile":
@@ -446,12 +423,10 @@ def _score_one_pair_part2(
     st.best_prewarp_config, st.best_prewarp_mi = None, -1.0
 
     # CRITICAL #2 dispatch: hoist path uses the shared buffer (writes into ``[:, i]``); recompute-fallback path uses a tiny 1D scratch + a config-by-i map for
-    # on-demand survivor recomputation later. CROSS-PAIR: when this pair was batched across the chunk, its survivor columns live in the wide ``_chunk_buffer``
-    # (the config's ``i`` is the chunk-buffer column), so point ``final_transformed_vals`` at it. The chunk is materialised LAZILY: pairs are processed in
-    # chunk-plan order, so when we reach the FIRST pair of a not-yet-loaded chunk we fill the buffer + MI cache
-    # for that whole chunk in ONE batched pass. By the time the next chunk's first
-    # pair arrives, all of this chunk's pairs (incl. their survivor packing, which
-    # reads the buffer) have already been processed -> safe to overwrite.
+    # on-demand survivor recomputation later. CROSS-PAIR: when this pair was batched across the chunk, its survivor columns live in the wide ``_chunk_buffer`` (the
+    # config's ``i`` is the chunk-buffer column), so point ``final_transformed_vals`` at it. The chunk is materialised LAZILY: pairs are processed in chunk-plan
+    # order, so when we reach the FIRST pair of a not-yet-loaded chunk we fill the buffer + MI cache for that whole chunk in ONE batched pass. By the time the next
+    # chunk's first pair arrives, all of this chunk's pairs (incl. their survivor packing, which reads the buffer) have already been processed -> safe to overwrite.
     st._chunk_entry = None
     _score_one_pair_step1_reads_buffer_have(
         _chunk_global_batch,
@@ -541,13 +516,10 @@ def _score_one_pair_part1(
         binary_transformations,
     )
 
-    # REJECTION LEDGER (additive): record a pair the per-pair acceptance gate is about
-    # to DROP - the joint-prevalence floor declined AND both the prewarp and the
-    # marginal-uplift (abs-MAD / joint-recovery) fallbacks declined. Attribute to whichever
-    # floor it primarily missed: the engineered-MI prevalence floor (the 0.97 floor the
-    # session hand-diagnoses) is the primary gate; if the ratio DID clear that bar (so the
-    # prewarp/uplift path declined for another reason) tag the marginal-uplift floor.
-    # All values were already computed above (no recompute).
+    # REJECTION LEDGER (additive): record a pair the per-pair acceptance gate is about to DROP - the joint-prevalence floor declined AND both the prewarp and the
+    # marginal-uplift (abs-MAD / joint-recovery) fallbacks declined. Attribute to whichever floor it primarily missed: the engineered-MI prevalence floor (the 0.97
+    # floor the session hand-diagnoses) is the primary gate; if the ratio DID clear that bar (so the prewarp/uplift path declined for another reason) tag the
+    # marginal-uplift floor. All values were already computed above (no recompute).
     _score_one_pair_all_values_were_already(
         st._passes_joint_gate,
         st._prewarp_accept,

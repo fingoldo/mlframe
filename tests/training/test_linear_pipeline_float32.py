@@ -1,10 +1,8 @@
 """The linear (scaling) pre-pipeline must emit float32, not float64.
 
-SimpleImputer / StandardScaler upcast float32 -> float64 on older sklearn,
-doubling the memory of the cached transformed frame (the prod 4.1M x 470
-linear path sat at ~15 GB float64, RAM 111->128 GB). build_pipeline appends
-a trailing float32 cast on the requires_scaling path so the persisted /
-PipelineCache output stays float32 regardless of sklearn version.
+SimpleImputer / StandardScaler upcast float32 -> float64 on older sklearn, doubling the memory of the cached transformed frame (the prod 4.1M x 470 linear path
+sat at ~15 GB float64, RAM 111->128 GB). build_pipeline appends a trailing float32 cast on the requires_scaling path so the persisted / PipelineCache output
+stays float32 regardless of sklearn version.
 """
 
 from __future__ import annotations

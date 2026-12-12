@@ -9,8 +9,7 @@ The carve lifts 7 sub-bodies from ``score_ensemble`` into ``_ensembling_score_fl
 - ``run_stacking_aware_gate`` (composite_stacking NNLS gate)
 - ``maybe_build_votenrank_leaderboard`` (tail votenrank build)
 
-Behavioural equivalence is preserved by lifting bodies verbatim; this sensor pins
-the identity of the public helpers + the parent's surviving LOC budget.
+Behavioural equivalence is preserved by lifting bodies verbatim; this sensor pins the identity of the public helpers + the parent's surviving LOC budget.
 """
 
 from __future__ import annotations
@@ -44,9 +43,8 @@ def test_w14a_ensembling_score_flavours_identity():
 
 
 def test_apply_quality_gate_kn_keeps_tag_lists_positionally_aligned(monkeypatch):
-    """When the gate drops a member, the returned tag lists must stay positionally aligned with the
-    returned (sliced) member list -- downstream compute_high_correlation_pairs indexes member_tags[i]
-    by POSITION against members[i], not by any identity/.index() lookup."""
+    """When the gate drops a member, the returned tag lists must stay positionally aligned with the returned (sliced) member list -- downstream
+    compute_high_correlation_pairs indexes member_tags[i] by POSITION against members[i], not by any identity/.index() lookup."""
     import mlframe.models.ensembling.quality_gate as quality_gate_mod
     from mlframe.models.ensembling.score_flavours import apply_quality_gate_kn
 

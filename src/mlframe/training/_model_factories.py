@@ -12,41 +12,28 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Lazy-loaded module-level references — populated on first call to
-# ``_lgb_classifier_cls`` / ``_lgb_regressor_cls``. Placed here
-# (not inside the functions) so the ``is None`` fast-path on
-# subsequent calls works.
+# Lazy-loaded module-level references — populated on first call to ``_lgb_classifier_cls`` / ``_lgb_regressor_cls``. Placed here (not inside the functions) so the
+# ``is None`` fast-path on subsequent calls works.
 LGBMClassifier = LGBMRegressor = None
 
 
 def _patch_lgb_feature_names_in_setter() -> None:
     """Install a no-op setter for ``LGBMModel.feature_names_in_``.
 
-    Defense-in-depth. LightGBM >=4.6.0 exposes
-    ``feature_names_in_`` as a read-only property. sklearn >=1.8's
-    ``validate_data`` path (triggered whenever ``fit()`` receives a
-    non-pandas input such as a Polars DataFrame or numpy array) calls
-    ``self.feature_names_in_ = X.columns``, which raises
-    ``AttributeError: property 'feature_names_in_' of 'LGBMClassifier'
-    object has no setter`` -- aborting the run 5 seconds in.
+    Defense-in-depth. LightGBM >=4.6.0 exposes ``feature_names_in_`` as a read-only property. sklearn >=1.8's ``validate_data`` path (triggered whenever ``fit()``
+    receives a non-pandas input such as a Polars DataFrame or numpy array) calls ``self.feature_names_in_ = X.columns``, which raises ``AttributeError: property
+    'feature_names_in_' of 'LGBMClassifier' object has no setter`` -- aborting the run 5 seconds in.
 
-    The primary fix ensures LGB receives pandas via the sklearn path
-    skipped at ``lightgbm/sklearn.py:948``). This setter patch is a
-    belt-and-braces guard for cases where a future code path slips a
-    non-pandas input past the lazy-conversion hook. Storing the value in
-    a private attribute makes it recoverable if anything downstream
-    introspects it.
+    The primary fix ensures LGB receives pandas via the sklearn path skipped at ``lightgbm/sklearn.py:948``). This setter patch is a belt-and-braces guard for cases
+    where a future code path slips a non-pandas input past the lazy-conversion hook. Storing the value in a private attribute makes it recoverable if anything
+    downstream introspects it.
 
     Idempotent: safe to call multiple times (module re-import).
     """
     # (surfaced by post-migration tests):
-    # the previous early-return on ``LGBMClassifier is None`` was wrong -
-    # ``LGBMClassifier`` is a *lazy* module-level None that only gets
-    # populated by ``_lgb_classifier_cls()`` on first call. At module
-    # import time (when this patcher runs via the top-level call at the
-    # bottom of this file) it's ALWAYS None, so the patch was never
-    # installed. Import lightgbm.sklearn directly here - it's the actual
-    # target of the patch and doesn't depend on our lazy class-cache state.
+    # the previous early-return on ``LGBMClassifier is None`` was wrong - ``LGBMClassifier`` is a *lazy* module-level None that only gets populated by
+    # ``_lgb_classifier_cls()`` on first call. At module import time (when this patcher runs via the top-level call at the bottom of this file) it's ALWAYS None, so
+    # the patch was never installed. Import lightgbm.sklearn directly here - it's the actual target of the patch and doesn't depend on our lazy class-cache state.
     try:
         import lightgbm.sklearn as _lgbm_sk
     except ImportError as _exc:
@@ -55,8 +42,7 @@ def _patch_lgb_feature_names_in_setter() -> None:
 
     _model_cls = _lgbm_sk.LGBMModel
     prop = _model_cls.__dict__.get("feature_names_in_")
-    # Only patch if the property exists and has no setter. Avoids clobbering
-    # a future upstream fix that might add one.
+    # Only patch if the property exists and has no setter. Avoids clobbering a future upstream fix that might add one.
     if prop is None or not isinstance(prop, property) or prop.fset is not None:
         return
     if getattr(_model_cls, "_mlframe_feature_names_setter_installed", False):
@@ -76,11 +62,9 @@ def _patch_lgb_feature_names_in_setter() -> None:
     _model_cls._mlframe_feature_names_setter_installed = True
 
 
-# The LightGBM feature_names_in_ setter
-# patch was originally applied at import time as a global side effect.
-# We now expose it via ``apply_third_party_patches_once()`` (idempotent)
-# which the suite entrypoint + the dataset factories below call lazily.
-# Bare ``import mlframe.training`` no longer mutates lightgbm internals.
+# The LightGBM feature_names_in_ setter patch was originally applied at import time as a global side effect. We now expose it via
+# ``apply_third_party_patches_once()`` (idempotent) which the suite entrypoint + the dataset factories below call lazily. Bare ``import mlframe.training`` no
+# longer mutates lightgbm internals.
 _THIRD_PARTY_PATCHES_APPLIED = False
 
 
@@ -96,9 +80,7 @@ def apply_third_party_patches_once() -> None:
       build-event logging around ``catboost.Pool``, ``xgboost.DMatrix``,
       ``lightgbm.Dataset``.
 
-    Idempotent. Pre-audit these ran at import time; now they're
-    deferred until the suite entrypoint or a dataset factory actually
-    needs them.
+    Idempotent. Pre-audit these ran at import time; now they're deferred until the suite entrypoint or a dataset factory actually needs them.
     """
     global _THIRD_PARTY_PATCHES_APPLIED
     if _THIRD_PARTY_PATCHES_APPLIED:
@@ -109,13 +91,9 @@ def apply_third_party_patches_once() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Public factories for third-party dataset constructors. mlframe-internal
-# code SHOULD prefer these over directly constructing ``catboost.Pool``,
-# ``xgboost.DMatrix``, ``lightgbm.Dataset`` -- the factories ensure the
-# patches are applied lazily and centralise the construction surface so
-# future migration to a pure-factory architecture has a single seam.
-# Existing direct constructor calls inside mlframe continue to work
-# because the suite entrypoint also calls
+# Public factories for third-party dataset constructors. mlframe-internal code SHOULD prefer these over directly constructing ``catboost.Pool``,
+# ``xgboost.DMatrix``, ``lightgbm.Dataset`` -- the factories ensure the patches are applied lazily and centralise the construction surface so future migration to
+# a pure-factory architecture has a single seam. Existing direct constructor calls inside mlframe continue to work because the suite entrypoint also calls
 # ``apply_third_party_patches_once()``.
 # ---------------------------------------------------------------------------
 
@@ -123,9 +101,7 @@ def apply_third_party_patches_once() -> None:
 def make_pool(*args: Any, **kwargs: Any) -> Any:
     """Construct a ``catboost.Pool`` with mlframe build-event logging.
 
-    Identical signature to ``catboost.Pool(...)`` -- a thin factory
-    that lazily applies the third-party patches the first time it's
-    called.
+    Identical signature to ``catboost.Pool(...)`` -- a thin factory that lazily applies the third-party patches the first time it's called.
     """
     apply_third_party_patches_once()
     import catboost as _cb  # local import keeps cb optional
@@ -187,36 +163,29 @@ def _infer_callsite() -> str:
 
 
 def _patch_dataset_constructors_with_logging() -> None:
-    """Wrap ``catboost.Pool.__init__`` / ``xgboost.DMatrix.__init__`` /
-    ``lightgbm.Dataset.__init__`` so every construction emits one INFO
-    log line with shape + duration + callsite.
+    """Wrap ``catboost.Pool.__init__`` / ``xgboost.DMatrix.__init__`` / ``lightgbm.Dataset.__init__`` so every construction emits one INFO log line with shape +
+    duration + callsite.
 
     Purpose: make rebuild-vs-reuse visible in the log. Without this the
-    sklearn-wrapper rebuilds silently inside ``fit()`` and the operator
-    has no way to tell whether the inner weight/target loop is paying
-    N-times the construction cost.
+    sklearn-wrapper rebuilds silently inside ``fit()`` and the operator has no way to tell whether the inner weight/target loop is paying N-times the construction
+    cost.
 
     Idempotent: marker attr ``_mlframe_build_logger_installed`` on each
     wrapped class; subsequent calls are no-ops.
     """
     import time as _time
 
-    # Use the trainer-level logger so external consumers / tests can filter
-    # dataset-build events with the stable name `mlframe.training.trainer`
-    # rather than chasing the internal module that happens to host the
-    # patcher (was trainer.py pre-migration, now _model_factories.py).
+    # Use the trainer-level logger so external consumers / tests can filter dataset-build events with the stable name `mlframe.training.trainer` rather than chasing
+    # the internal module that happens to host the patcher (was trainer.py pre-migration, now _model_factories.py).
     _build_logger = logging.getLogger("mlframe.training.trainer")
 
     def _wrap_init(cls, label: str):
         """Monkey-patch ``cls.__init__`` in place to emit a build-event log line after construction; idempotent per concrete class via the ``_mlframe_build_logger_installed`` own-``__dict__`` marker."""
         if cls is None:
             return
-        # Check the marker on ``cls.__dict__`` specifically -- a subclass
-        # (e.g. ``xgboost.QuantileDMatrix`` extending ``DMatrix``) inherits
-        # its parent's marker via attribute lookup, which would otherwise
-        # cause us to skip wrapping the subclass and log only the parent's
-        # build events. Checking the own-dict guarantees each concrete
-        # class gets its own wrapper.
+        # Check the marker on ``cls.__dict__`` specifically -- a subclass (e.g. ``xgboost.QuantileDMatrix`` extending ``DMatrix``) inherits its parent's marker via
+        # attribute lookup, which would otherwise cause us to skip wrapping the subclass and log only the parent's build events. Checking the own-dict guarantees each
+        # concrete class gets its own wrapper.
         if cls.__dict__.get("_mlframe_build_logger_installed", False):
             return
         orig_init = cls.__init__
@@ -237,14 +206,11 @@ def _patch_dataset_constructors_with_logging() -> None:
                     record_dataset_build(str(label), _infer_callsite(), int(_shape_for_stats[0]) if _shape_for_stats else 0, elapsed)
                 except Exception as _stats_exc:
                     logger.debug("dataset-build stats not recorded (%s: %s)", type(_stats_exc).__name__, _stats_exc)
-                # INFO is the LEAST restrictive level this wrapper ever logs at (the internal-loop branch
-                # further demotes to DEBUG, never promotes past INFO), so if INFO is disabled neither
-                # branch can ever fire -- skip the stack-walking introspection (_infer_callsite and the
-                # internal-loop stack scan, up to 60 frames each) entirely rather than computing args nobody
-                # reads. Default logging config (root level WARNING) hits this on every DMatrix/Pool/Dataset
-                # build; a caller who raises this logger to INFO/DEBUG is unaffected (both branches still run).
-                # NOTE: must be an `if`, not an early `return` -- this is inside the wrapped __init__'s
-                # `finally`, and a `return` there would silently swallow any exception orig_init raised.
+                # INFO is the LEAST restrictive level this wrapper ever logs at (the internal-loop branch further demotes to DEBUG, never promotes past INFO), so if INFO is
+                # disabled neither branch can ever fire -- skip the stack-walking introspection (_infer_callsite and the internal-loop stack scan, up to 60 frames each) entirely
+                # rather than computing args nobody reads. Default logging config (root level WARNING) hits this on every DMatrix/Pool/Dataset build; a caller who raises this
+                # logger to INFO/DEBUG is unaffected (both branches still run). NOTE: must be an `if`, not an early `return` -- this is inside the wrapped __init__'s `finally`,
+                # and a `return` there would silently swallow any exception orig_init raised.
                 if _build_logger.isEnabledFor(logging.INFO):
                     shape = _infer_shape(args, kwargs)
                     callsite = _infer_callsite()
@@ -254,15 +220,13 @@ def _patch_dataset_constructors_with_logging() -> None:
                         shape_str = f"{shape[0]}x?"
                     else:
                         shape_str = "?x?"
-                    # Routine builds fired from inside an internal fit loop (composite / screening / ablation / RFECV folds /
-                    # permutation-importance scoring) go to DEBUG so they don't drown the log; slow ones stay INFO.
-                    # skip_frames=3: dataset_build_log_level -> _logged_init -> the constructor's caller.
+                    # Routine builds fired from inside an internal fit loop (composite / screening / ablation / RFECV folds / permutation-importance scoring) go to DEBUG so they
+                    # don't drown the log; slow ones stay INFO. skip_frames=3: dataset_build_log_level -> _logged_init -> the constructor's caller.
                     from ._dataset_build_stats import dataset_build_log_level
 
                     _level = dataset_build_log_level(elapsed, skip_frames=3)
-                    # ``elapsed`` covers the CONSTRUCTOR only. LightGBM's Dataset defers its binning to
-                    # construct(), so a build that really took two minutes reported took=0.000s and read as
-                    # instant -- name which of the two the number is instead of letting it mislead.
+                    # ``elapsed`` covers the CONSTRUCTOR only. LightGBM's Dataset defers its binning to construct(), so a build that really took two minutes reported took=0.000s and
+                    # read as instant -- name which of the two the number is instead of letting it mislead.
                     _lazy = "lightgbm" in str(label).lower()
                     _phase = _active_phase_name()
                     _build_logger.log(
@@ -288,9 +252,8 @@ def _patch_dataset_constructors_with_logging() -> None:
     except ImportError:
         pass
 
-    # XGBoost DMatrix family. QuantileDMatrix inherits from DMatrix in
-    # recent XGB; wrap each concrete class separately so subclass-level
-    # __init__ overrides still see logging.
+    # XGBoost DMatrix family. QuantileDMatrix inherits from DMatrix in recent XGB; wrap each concrete class separately so subclass-level __init__ overrides still see
+    # logging.
     try:
         import xgboost as _xgb
 
@@ -308,8 +271,7 @@ def _patch_dataset_constructors_with_logging() -> None:
         pass
 
 
-# Pre-audit: this ran at import time. Post-audit: lazy via
-# apply_third_party_patches_once(). See module-level comment above.
+# Pre-audit: this ran at import time. Post-audit: lazy via apply_third_party_patches_once(). See module-level comment above.
 
 try:
     from xgboost import XGBClassifier, XGBRegressor
@@ -318,10 +280,8 @@ except ImportError:  # pragma: no cover
     XGBClassifier = XGBRegressor = None  # type: ignore[assignment,misc]
     XGBTrainingCallback = object  # type: ignore[assignment,misc]
 
-# DMatrix-reuse shim. Subclasses XGBClassifier / XGBRegressor
-# to cache QuantileDMatrix across consecutive ``.fit()`` calls on the same
-# feature matrix -- saves ~100 s per repeated fit on multi-GB train frames.
-# Toggle via ``USE_XGB_DMATRIX_REUSE_SHIM`` below.
+# DMatrix-reuse shim. Subclasses XGBClassifier / XGBRegressor to cache QuantileDMatrix across consecutive ``.fit()`` calls on the same feature matrix -- saves
+# ~100 s per repeated fit on multi-GB train frames. Toggle via ``USE_XGB_DMATRIX_REUSE_SHIM`` below.
 try:
     from mlframe.training.xgb_shim import (
         XGBClassifierWithDMatrixReuse,
@@ -333,11 +293,9 @@ except ImportError:  # pragma: no cover
     XGBClassifierWithDMatrixReuse = XGBRegressorWithDMatrixReuse = None  # type: ignore[assignment,misc]
     _XGB_SHIM_AVAILABLE = False
 
-# Dataset-reuse shim. Mirror of the XGB shim above for
-# LightGBM. Subclasses LGBMClassifier / LGBMRegressor to cache the
-# binned ``lightgbm.Dataset`` across consecutive ``.fit()`` calls on
-# the same feature matrix -- mirrors the same weight-schema-loop saving
-# the XGB shim eliminates. Toggle via ``USE_LGB_DATASET_REUSE_SHIM`` below.
+# Dataset-reuse shim. Mirror of the XGB shim above for LightGBM. Subclasses LGBMClassifier / LGBMRegressor to cache the binned ``lightgbm.Dataset`` across
+# consecutive ``.fit()`` calls on the same feature matrix -- mirrors the same weight-schema-loop saving the XGB shim eliminates. Toggle via
+# ``USE_LGB_DATASET_REUSE_SHIM`` below.
 try:
     from mlframe.training.lgb_shim import (
         LGBMClassifierWithDatasetReuse,
@@ -350,8 +308,7 @@ except ImportError:  # pragma: no cover
     _LGB_SHIM_AVAILABLE = False
 
 # ---------------------------------------------------------------------------
-# Feature flag: which XGBoost class do we instantiate in
-# ``_configure_xgboost_params``?
+# Feature flag: which XGBoost class do we instantiate in ``_configure_xgboost_params``?
 #
 #   True  -> use the DMatrix-reuse shim. Reuses QuantileDMatrix across
 #           weight-schema iterations and target swaps on the same feature
@@ -376,8 +333,7 @@ USE_XGB_DMATRIX_REUSE_SHIM: bool = _XGB_SHIM_AVAILABLE
 def _xgb_classifier_cls():
     """Return the XGBClassifier class to instantiate.
 
-    Single dispatch point for the shim toggle -- see
-    ``USE_XGB_DMATRIX_REUSE_SHIM`` above for revert instructions.
+    Single dispatch point for the shim toggle -- see ``USE_XGB_DMATRIX_REUSE_SHIM`` above for revert instructions.
     """
     if USE_XGB_DMATRIX_REUSE_SHIM and XGBClassifierWithDMatrixReuse is not None:
         return XGBClassifierWithDMatrixReuse
@@ -385,16 +341,14 @@ def _xgb_classifier_cls():
 
 
 def _xgb_regressor_cls():
-    """Return the XGBRegressor class to instantiate. Mirror of
-    ``_xgb_classifier_cls``."""
+    """Return the XGBRegressor class to instantiate. Mirror of ``_xgb_classifier_cls``."""
     if USE_XGB_DMATRIX_REUSE_SHIM and XGBRegressorWithDMatrixReuse is not None:
         return XGBRegressorWithDMatrixReuse
     return XGBRegressor
 
 
 # ---------------------------------------------------------------------------
-# Feature flag: which LightGBM class do we instantiate in
-# ``_configure_lightgbm_params``? Mirror of ``USE_XGB_DMATRIX_REUSE_SHIM``.
+# Feature flag: which LightGBM class do we instantiate in ``_configure_lightgbm_params``? Mirror of ``USE_XGB_DMATRIX_REUSE_SHIM``.
 #
 #   True  -> use the Dataset-reuse shim. Reuses ``lightgbm.Dataset`` across
 #           weight-schema iterations and target swaps on the same feature
@@ -416,8 +370,7 @@ USE_LGB_DATASET_REUSE_SHIM: bool = _LGB_SHIM_AVAILABLE
 def _lgb_classifier_cls():
     """Return the LGBMClassifier class to instantiate.
 
-    Single dispatch point for the shim toggle -- see
-    ``USE_LGB_DATASET_REUSE_SHIM`` above for revert instructions.
+    Single dispatch point for the shim toggle -- see ``USE_LGB_DATASET_REUSE_SHIM`` above for revert instructions.
     """
     if USE_LGB_DATASET_REUSE_SHIM and LGBMClassifierWithDatasetReuse is not None:
         return LGBMClassifierWithDatasetReuse
@@ -430,8 +383,7 @@ def _lgb_classifier_cls():
 
 
 def _lgb_regressor_cls():
-    """Return the LGBMRegressor class to instantiate. Mirror of
-    ``_lgb_classifier_cls``."""
+    """Return the LGBMRegressor class to instantiate. Mirror of ``_lgb_classifier_cls``."""
     if USE_LGB_DATASET_REUSE_SHIM and LGBMRegressorWithDatasetReuse is not None:
         return LGBMRegressorWithDatasetReuse
     if LGBMRegressor is None:
@@ -441,31 +393,23 @@ def _lgb_regressor_cls():
     return LGBMRegressor
 
 
-# torch is imported by the neural wrappers on their first use (see _get_neural_components below), not here.
-# mlframe.training.neural eagerly imports lightning + torchmetrics at
-# module-load (see neural/base.py:32-45 for the chain). On Windows that
-# takes 30-180 s cold and consistently overshoots the per-test timeout
-# of the FIRST test in any pytest run that touches the trainer (fuzz
-# a cold-start timeout, observed in prod). Defer the import to first MLP
-# fit via ``_get_neural_components()`` so typical users / fuzz tests
-# don't pay the cost. Sentinel ``None`` here; the getter populates the
-# tuple lazily on first call and caches.
+# torch is imported by the neural wrappers on their first use (see _get_neural_components below), not here. mlframe.training.neural eagerly imports lightning +
+# torchmetrics at module-load (see neural/base.py:32-45 for the chain). On Windows that takes 30-180 s cold and consistently overshoots the per-test timeout of
+# the FIRST test in any pytest run that touches the trainer (fuzz a cold-start timeout, observed in prod). Defer the import to first MLP fit via
+# ``_get_neural_components()`` so typical users / fuzz tests don't pay the cost. Sentinel ``None`` here; the getter populates the tuple lazily on first call and
+# caches.
 MLPNeuronsByLayerArchitecture = None
 PytorchLightningRegressor = PytorchLightningClassifier = None
-# Distinguishes "never attempted" (None sentinels above) from "attempted and failed" -- without this,
-# a BROKEN (not merely absent) mlframe.training.neural install (e.g. a partial/corrupted lightning
-# install raising ImportError deep in its own import chain) makes every subsequent call retry the same
-# documented 30-180s cold import chain, since the components stay None either way.
+# Distinguishes "never attempted" (None sentinels above) from "attempted and failed" -- without this, a BROKEN (not merely absent) mlframe.training.neural install
+# (e.g. a partial/corrupted lightning install raising ImportError deep in its own import chain) makes every subsequent call retry the same documented 30-180s cold
+# import chain, since the components stay None either way.
 _NEURAL_IMPORT_FAILED = False
 
 
 def _get_neural_components():
-    """Lazy-load ``MLPNeuronsByLayerArchitecture`` /
-    ``PytorchLightningRegressor`` / ``PytorchLightningClassifier`` on
-    first MLP fit. Returns the 3-tuple, or ``(None, None, None)`` if
-    the optional ``mlframe.training.neural`` extras are not installed
-    (or the import previously failed). Caches into the module-level
-    globals so subsequent calls are free, including on the failure path.
+    """Lazy-load ``MLPNeuronsByLayerArchitecture`` / ``PytorchLightningRegressor`` / ``PytorchLightningClassifier`` on first MLP fit. Returns the 3-tuple, or ``(None,
+    None, None)`` if the optional ``mlframe.training.neural`` extras are not installed (or the import previously failed). Caches into the module-level globals so
+    subsequent calls are free, including on the failure path.
     """
     global MLPNeuronsByLayerArchitecture, PytorchLightningRegressor, PytorchLightningClassifier, _NEURAL_IMPORT_FAILED
     if _NEURAL_IMPORT_FAILED:

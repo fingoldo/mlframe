@@ -1,17 +1,13 @@
 """Regression test: PipelineCache key must discriminate by target when a named pre_pipeline is used.
 
-Without a target-content discriminator, ``_compute_pipeline_cache_key`` was built purely from
-(strategy flags, pre_pipeline_name, tier, kind, cat/text/embedding ROLE lists, dtype) -- all of
-which stay identical across DIFFERENT targets sharing the same X schema. A target-dependent
-pre_pipeline (MRMR / RFECV feature selection) selects and engineers a DIFFERENT column set per
-target, so a multi-target suite's second target got a cache HIT serving the first target's
-transformed frame (wrong column count/set), which downstream raised a CatBoostEncoder
-"Unexpected input dimension" crash (fuzz c0023).
+Without a target-content discriminator, ``_compute_pipeline_cache_key`` was built purely from (strategy flags, pre_pipeline_name, tier, kind, cat/text/embedding
+ROLE lists, dtype) -- all of which stay identical across DIFFERENT targets sharing the same X schema. A target-dependent pre_pipeline (MRMR / RFECV feature
+selection) selects and engineers a DIFFERENT column set per target, so a multi-target suite's second target got a cache HIT serving the first target's
+transformed frame (wrong column count/set), which downstream raised a CatBoostEncoder "Unexpected input dimension" crash (fuzz c0023).
 
-Reproduces the exact pre-fix collision: two calls with identical everything except
-``train_target`` (and ``target_name``) must now produce different keys when ``pre_pipeline_name``
-is set. When there is no named pre_pipeline (pure imp/scale/encode, target-independent), the key
-must stay IDENTICAL across targets to preserve the legitimate cross-target cache-sharing win.
+Reproduces the exact pre-fix collision: two calls with identical everything except ``train_target`` (and ``target_name``) must now produce different keys when
+``pre_pipeline_name`` is set. When there is no named pre_pipeline (pure imp/scale/encode, target-independent), the key must stay IDENTICAL across targets to
+preserve the legitimate cross-target cache-sharing win.
 """
 
 from __future__ import annotations

@@ -1,11 +1,8 @@
 """Bit-identity + correctness regression tests for the numba near-collinear dedup.
 
-The numba-JIT pair walk in ``_collinear_numba.near_collinear_keep_mask_fast`` must
-return a keep-mask BIT-IDENTICAL to the pure-numpy reference
-``_eval_stats._near_collinear_keep_mask_numpy`` for every input class: continuous,
-discrete / tied, NaN-holed, exact-duplicate (corr exactly 1.0), and degenerate
-(constant) columns. These tests pin that across many seeds and the degenerate
-case so a future kernel change cannot silently diverge the selection.
+The numba-JIT pair walk in ``_collinear_numba.near_collinear_keep_mask_fast`` must return a keep-mask BIT-IDENTICAL to the pure-numpy reference
+``_eval_stats._near_collinear_keep_mask_numpy`` for every input class: continuous, discrete / tied, NaN-holed, exact-duplicate (corr exactly 1.0), and
+degenerate (constant) columns. These tests pin that across many seeds and the degenerate case so a future kernel change cannot silently diverge the selection.
 """
 
 from __future__ import annotations
@@ -36,8 +33,7 @@ def _fast(fm: np.ndarray, thr: float) -> np.ndarray:
 
 
 def _make_matrix(seed: int) -> tuple[np.ndarray, float]:
-    """A mixed matrix big enough to hit the JIT path: some near-duplicate columns
-    of a few latent bases, some independent columns, sometimes NaN-holed."""
+    """A mixed matrix big enough to hit the JIT path: some near-duplicate columns of a few latent bases, some independent columns, sometimes NaN-holed."""
     rng = np.random.default_rng(seed)
     n = int(rng.integers(_MIN_ROWS, 3000))
     n_cols = int(rng.integers(_MIN_COLS, 45))
@@ -123,10 +119,8 @@ def test_small_input_uses_reference_path() -> None:
 
 @pytest.mark.skipif(not _HAS_NUMBA, reason="numba required for the JIT path")
 def test_keep_mask_cache_hit_is_bit_identical_to_fresh() -> None:
-    """A second call on a byte-identical matrix must hit the per-suite cache and
-    return a mask BIT-IDENTICAL to the from-scratch (cache-cleared) recompute --
-    the cache must never change the selection. Mirrors targets 2..N reusing a
-    base's shared feature matrix in discovery."""
+    """A second call on a byte-identical matrix must hit the per-suite cache and return a mask BIT-IDENTICAL to the from-scratch (cache-cleared) recompute -- the cache
+    must never change the selection. Mirrors targets 2..N reusing a base's shared feature matrix in discovery."""
     _cn._KEEP_MASK_CACHE.clear()
     fm, thr = _make_matrix(321)
     # Fresh from-scratch (cache empty).
@@ -142,8 +136,7 @@ def test_keep_mask_cache_hit_is_bit_identical_to_fresh() -> None:
 
 
 def test_keep_mask_cache_isolates_distinct_matrices() -> None:
-    """A different matrix content must not collide with a cached entry: each
-    matrix gets its own mask (collision-safe content key)."""
+    """A different matrix content must not collide with a cached entry: each matrix gets its own mask (collision-safe content key)."""
     _cn._KEEP_MASK_CACHE.clear()
     fm_a, thr = _make_matrix(11)
     fm_b, _ = _make_matrix(404)
@@ -163,8 +156,7 @@ def test_keep_mask_cache_isolates_distinct_matrices() -> None:
 
 
 def test_keep_mask_cache_returned_mask_is_mutation_safe() -> None:
-    """The cache returns a COPY, so a caller mutating the result must not corrupt
-    the stored entry (discovery indexes/reassigns the mask downstream)."""
+    """The cache returns a COPY, so a caller mutating the result must not corrupt the stored entry (discovery indexes/reassigns the mask downstream)."""
     _cn._KEEP_MASK_CACHE.clear()
     fm, thr = _make_matrix(77)
     first = _fast(fm, thr)
@@ -268,10 +260,9 @@ class TestAllFiniteFastPath:
 
 
 class TestBlockShuffleGatherBitIdentity:
-    """``block_shuffle_gather`` fuses the per-permutation block-shuffle index build + gather used
-    by the auto-base permutation-MI null loop. It MUST be bit-identical (same element order for a
-    given ``perm`` draw) to the legacy numpy broadcast+mask+fancy-index path on every dtype / size,
-    including the trailing-short-block edge -- otherwise the null distribution silently shifts."""
+    """``block_shuffle_gather`` fuses the per-permutation block-shuffle index build + gather used by the auto-base permutation-MI null loop. It MUST be bit-identical
+    (same element order for a given ``perm`` draw) to the legacy numpy broadcast+mask+fancy-index path on every dtype / size, including the trailing-short-block
+    edge -- otherwise the null distribution silently shifts."""
 
     @staticmethod
     def _legacy(arr, perm, block_len):
@@ -298,9 +289,8 @@ class TestBlockShuffleGatherBitIdentity:
             assert np.array_equal(got, ref), f"divergence m={m} dtype={dtype} seed={seed}"
 
     def test_auto_base_block_shuffle_routes_through_fused_gather(self, monkeypatch) -> None:
-        """The auto-base permutation-MI null loop must shuffle through the fused kernels: ``null_mis_binned`` (the batched
-        numba kernel that gathers inside) on binned columns, ``shuffle_by`` (``block_shuffle_gather``) otherwise. A regression
-        that reverts to an inline numpy shuffle is caught by neither spy firing."""
+        """The auto-base permutation-MI null loop must shuffle through the fused kernels: ``null_mis_binned`` (the batched numba kernel that gathers inside) on binned
+        columns, ``shuffle_by`` (``block_shuffle_gather``) otherwise. A regression that reverts to an inline numpy shuffle is caught by neither spy firing."""
         import mlframe.training.composite.discovery._auto_base as _ab
 
         assert hasattr(_ab, "null_mis_binned") and hasattr(_ab, "shuffle_by"), "fused gather not wired into _auto_base"

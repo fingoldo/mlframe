@@ -1,9 +1,8 @@
 """Cache fingerprints must not materialise the whole frame as one dense array (mrmr_audit_2026-09-14 PERIPHERY-4).
 
-``_content_array_signature`` is documented as a cheap sample of 1024 positions, but it called ``X.to_numpy()`` on the WHOLE frame first. On
-a mixed-dtype pandas frame that upcasts every column into one dense block, often object - a full-frame allocation made just to read 1024
-cells, which on 100+ GB frames is the dominant allocation of the fit. ``_full_x_content_hash`` needs every byte but did the same upcast
-instead of hashing column by column.
+``_content_array_signature`` is documented as a cheap sample of 1024 positions, but it called ``X.to_numpy()`` on the WHOLE frame first. On a mixed-dtype pandas
+frame that upcasts every column into one dense block, often object - a full-frame allocation made just to read 1024 cells, which on 100+ GB frames is the
+dominant allocation of the fit. ``_full_x_content_hash`` needs every byte but did the same upcast instead of hashing column by column.
 """
 
 from __future__ import annotations

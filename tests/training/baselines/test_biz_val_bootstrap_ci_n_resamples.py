@@ -1,10 +1,8 @@
 """biz_value test for the bootstrap-CI n_resamples default flip 1000 -> 2000.
 
-The reported 95% percentile CI (2.5/97.5) on the strongest baseline's metric
-is a Monte-Carlo estimate whose seed-to-seed jitter scales ~1/sqrt(B). The
-default flip to B=2000 buys a lower-wobble CI. This test pins the WIN: at
-B=2000 the seed jitter of the CI bounds is materially smaller than at B=1000
-on a synthetic where the bound is well-defined, and the config default is 2000.
+The reported 95% percentile CI (2.5/97.5) on the strongest baseline's metric is a Monte-Carlo estimate whose seed-to-seed jitter scales ~1/sqrt(B). The default
+flip to B=2000 buys a lower-wobble CI. This test pins the WIN: at B=2000 the seed jitter of the CI bounds is materially smaller than at B=1000 on a synthetic
+where the bound is well-defined, and the config default is 2000.
 
 Bench: src/mlframe/training/baselines/_benchmarks/bench_bootstrap_ci_n_resamples.py
 """
@@ -34,8 +32,7 @@ def test_default_n_resamples_is_2000():
 
 
 def test_biz_val_n_resamples_2000_lowers_ci_jitter_vs_1000():
-    """At B=2000 the seed-to-seed jitter of the CI bounds is materially
-    (>=20%) lower than at B=1000. Measured ~28% reduction; gate at 20%."""
+    """At B=2000 the seed-to-seed jitter of the CI bounds is materially (>=20%) lower than at B=1000. Measured ~28% reduction; gate at 20%."""
     rng = np.random.default_rng(0)
     n = 800
     y = rng.normal(0, 1, n)

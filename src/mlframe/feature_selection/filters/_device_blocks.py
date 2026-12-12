@@ -105,7 +105,8 @@ def run_column_blocks_ahead(cp: Any, n_cols: int, block: int, load: Callable[[in
 
 def item_blocks(cp: Any, n_items: int, bytes_per_item: int, cap_bytes: int = 256 << 20) -> List[Tuple[int, int]]:
     """Consecutive ``(lo, hi)`` blocks over ``n_items`` independent rows (or columns) of ``bytes_per_item`` device bytes each: a block holds at most ``cap_bytes`` and what fits, with its margin, the room
-    under the calling thread's pool (``device_room``), and at least one item. The twins that take a whole ``(rows, columns)`` operand run their kernel once per block and join the pieces in order."""
+    under the calling thread's pool (``device_room``), and at least one item. The twins that take a whole ``(rows, columns)`` operand run their kernel once per block and join the pieces in order.
+    """
     from ._device_budget import fit_bytes
     from ._device_sort_safe import device_room
 
@@ -116,7 +117,8 @@ def item_blocks(cp: Any, n_items: int, bytes_per_item: int, cap_bytes: int = 256
 
 def double_block_width_of(owner: str, name: str = "_BLOCK_BYTES") -> "Callable[[int], int]":
     """The column-block width function of a module that bounds a block of double precision rows by a byte constant: ``width(n_rows)`` is as many columns as the constant ``name`` of the module named
-    ``owner`` (pass ``__name__``) holds at ``n_rows`` rows of double precision, at least one. The constant is read at call time, so a test or an operator replacing it takes effect."""
+    ``owner`` (pass ``__name__``) holds at ``n_rows`` rows of double precision, at least one. The constant is read at call time, so a test or an operator replacing it takes effect.
+    """
 
     def column_block_width(n_rows: int) -> int:
         """Columns per column block: as many as the owner's byte budget holds at ``n_rows`` rows of double precision (at least one)."""
@@ -129,7 +131,8 @@ def upload_codes_widened(cp: Any, rows: Any, dtype: Any) -> Any:
     """The integer codes ``rows`` (a host array, or a sequence of equal-length host vectors that become its rows) as a resident ``dtype`` array.
 
     The codes cross the bus in the narrowest of ``uint8`` / ``uint16`` that holds every value and are widened on the device, so the kernel sees the ``dtype`` it reads while the transfer carries a fraction of the bytes.
-    Equal values, the same device matrix: widening an integer is exact. Codes outside the unsigned range (a negative value, a value of 65536 or more) and a ``dtype`` that is not wider go up as ``dtype`` directly."""
+    Equal values, the same device matrix: widening an integer is exact. Codes outside the unsigned range (a negative value, a value of 65536 or more) and a ``dtype`` that is not wider go up as ``dtype`` directly.
+    """
     arrays: "Sequence[np.ndarray]" = [rows] if isinstance(rows, np.ndarray) else [np.asarray(r) for r in rows]
     target = np.dtype(dtype)
     narrow = target

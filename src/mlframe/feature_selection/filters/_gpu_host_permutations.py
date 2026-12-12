@@ -1,8 +1,7 @@
 """Host-generated y-permutations shared by the CPU permutation kernels and the GPU batched permutation tests.
 
-Permutation ``k`` of ``base_seed`` is the Fisher-Yates shuffle driven by the same per-permutation LCG that
-``parallel_mi_prange`` / ``parallel_mi`` use on the CPU, so the permutation null does not depend on which backend
-evaluates it. The GPU paths upload these rows instead of drawing a separate cuRAND stream.
+Permutation ``k`` of ``base_seed`` is the Fisher-Yates shuffle driven by the same per-permutation LCG that ``parallel_mi_prange`` / ``parallel_mi`` use on the
+CPU, so the permutation null does not depend on which backend evaluates it. The GPU paths upload these rows instead of drawing a separate cuRAND stream.
 """
 from __future__ import annotations
 

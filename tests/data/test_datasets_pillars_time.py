@@ -1,8 +1,7 @@
 """The time axis and the proxy decoys: the two extensions added after the first four pillar beds.
 
-Each assertion is on a property of generated data or of the spec's arithmetic, measured at the registered seed. The
-thresholds are several standard errors from the measured values, so a regeneration that changes the draw does not change
-the verdict.
+Each assertion is on a property of generated data or of the spec's arithmetic, measured at the registered seed. The thresholds are several standard errors from
+the measured values, so a regeneration that changes the draw does not change the verdict.
 """
 
 from __future__ import annotations

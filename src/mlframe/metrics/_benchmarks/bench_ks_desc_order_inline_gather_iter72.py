@@ -1,11 +1,10 @@
 """iter72 @200k: KS large-n desc_order path -- pre-gathered scan vs inline-indexed scan.
 
-In ``fast_calibration_report`` KS is called with ``desc_order`` (the AUC score-desc argsort) already in hand. The
-current large-n (n >= _KS_FUSED_MAX_N) path reverses it to ascending and feeds ``_ks_statistic_kernel(yt[order],
-ys[order])`` -- two N-length fancy-index gather temporaries (int64 + float64). ``_ks_statistic_kernel_ordered`` indexes
-through ``order`` inline, allocating neither gather (only a single contiguous copy of the order array). The prior
-``bench_ks_statistic_njit`` rejected the ordered kernel for the STANDALONE-replace case (it also argsorts there);
-this bench isolates the desc_order case where ``order`` already exists, so the only delta is gather-vs-inline.
+In ``fast_calibration_report`` KS is called with ``desc_order`` (the AUC score-desc argsort) already in hand. The current large-n (n >= _KS_FUSED_MAX_N) path
+reverses it to ascending and feeds ``_ks_statistic_kernel(yt[order], ys[order])`` -- two N-length fancy-index gather temporaries (int64 + float64).
+``_ks_statistic_kernel_ordered`` indexes through ``order`` inline, allocating neither gather (only a single contiguous copy of the order array). The prior
+``bench_ks_statistic_njit`` rejected the ordered kernel for the STANDALONE-replace case (it also argsorts there); this bench isolates the desc_order case where
+``order`` already exists, so the only delta is gather-vs-inline.
 
 Run: python -m mlframe.metrics._benchmarks.bench_ks_desc_order_inline_gather_iter72
 """

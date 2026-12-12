@@ -1,20 +1,14 @@
 """biz_value tests for pair-FE features added in 2026-05.
 
-Every test in this file asserts a SYNTHETIC win that we measured
-during feature development. If a future code change silently breaks
-the feature -- e.g. someone disables a parameter, regressions in the
-optimizer, removes a basis -- these tests catch it BY FAILING THE
-QUANTITATIVE WIN, not just shape / interface checks.
+Every test in this file asserts a SYNTHETIC win that we measured during feature development. If a future code change silently breaks the feature -- e.g. someone
+disables a parameter, regressions in the optimizer, removes a basis -- these tests catch it BY FAILING THE QUANTITATIVE WIN, not just shape / interface checks.
 
 Per CLAUDE.md "Every new ML trick gets a biz_value test on synthetic":
   1. Find a synthetic where the trick should clearly win
   2. Pin a min-uplift threshold based on the measured value with margin
-  3. Test alongside its closest baseline (no-trick / different basis /
-     different optimizer)
+  3. Test alongside its closest baseline (no-trick / different basis / different optimizer)
 
-Each assertion has a wide margin (10-30%) so test passes even with
-mild measurement noise; a real regression should drop the metric
-much further.
+Each assertion has a wide margin (10-30%) so test passes even with mild measurement noise; a real regression should drop the metric much further.
 """
 
 from __future__ import annotations
@@ -109,22 +103,17 @@ def _triplet_xor(n=2000, seed=42):
 
 
 def test_biz_cma_es_at_least_2x_faster_than_optuna():
-    """CMA-ES with canonical warm-start should be measurably faster than
-    Optuna TPE for the same n_trials budget on XOR target. Headline
-    measurements 2026-05-10: 43x at single-basis, 5.8x at 4-bases.
+    """CMA-ES with canonical warm-start should be measurably faster than Optuna TPE for the same n_trials budget on XOR target. Headline measurements 2026-05-10: 43x
+    at single-basis, 5.8x at 4-bases.
 
-    The earlier 5x floor was too tight - on contended boxes (background
-    compile / IO / shared CPU) the 4-bases path sometimes lands at 3-4x,
-    which is still a healthy win, not a regression. Real regression per
-    the original spec is "fall below 2x". Floor relaxed to 2x to match.
+    The earlier 5x floor was too tight - on contended boxes (background compile / IO / shared CPU) the 4-bases path sometimes lands at 3-4x, which is still a
+    healthy win, not a regression. Real regression per the original spec is "fall below 2x". Floor relaxed to 2x to match.
     """
     pytest.importorskip("optuna")  # Optuna is the lower-bound side of the comparison; skip on minimal CI installs.
     pytest.importorskip("cma")  # CMA-ES is the upper-bound side; without it the call returns None.
-    # Skip on noisy / shared CI runners where the ratio collapses below 1.5x
-    # (observed 1.2x-1.8x on GitHub-hosted ubuntu runners 2026-05-23). The
-    # qualitative claim — CMA-ES with canonical warm-start materially beats
-    # Optuna TPE on XOR — is verified locally and in dedicated benchmark
-    # output; CI hardware contention makes the ratio unreliable as a gate.
+    # Skip on noisy / shared CI runners where the ratio collapses below 1.5x (observed 1.2x-1.8x on GitHub-hosted ubuntu runners 2026-05-23). The qualitative claim —
+    # CMA-ES with canonical warm-start materially beats Optuna TPE on XOR — is verified locally and in dedicated benchmark output; CI hardware contention makes the
+    # ratio unreliable as a gate.
     if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
         pytest.skip(
             "Skipping CMA-vs-Optuna ratio assertion on CI: shared-runner "
@@ -140,9 +129,8 @@ def test_biz_cma_es_at_least_2x_faster_than_optuna():
     # Warmup numba JIT
     _ = optimise_hermite_pair(x_a, x_b, y, n_trials=5, max_degree=2, optimizer="cma")
 
-    # Two back-to-back ~1.5s timings, one each: a single stall on the CMA arm takes the ratio below the floor,
-    # which is how this went red on a box that had been benchmarking all session (1.4x). Paired interleaved
-    # rounds instead, so the load that hits one arm hits the other microseconds later, and the xdist relaxation
+    # Two back-to-back ~1.5s timings, one each: a single stall on the CMA arm takes the ratio below the floor, which is how this went red on a box that had been
+    # benchmarking all session (1.4x). Paired interleaved rounds instead, so the load that hits one arm hits the other microseconds later, and the xdist relaxation
     # comes from perf_speedup_floor rather than from dropping the assertion entirely.
     assert_paired_speedup(
         lambda: optimise_hermite_pair(
@@ -158,9 +146,8 @@ def test_biz_cma_es_at_least_2x_faster_than_optuna():
 
 
 def test_biz_cma_es_finds_xor_optimum():
-    """CMA-ES with warm-start should find the canonical XOR optimum
-    (degree=2, bf=mul, MI ~= 0.62). If a future change breaks the
-    canonical-seed pre-evaluation OR the CMA loop, MI drops sharply."""
+    """CMA-ES with warm-start should find the canonical XOR optimum (degree=2, bf=mul, MI ~= 0.62). If a future change breaks the canonical-seed pre-evaluation OR the
+    CMA loop, MI drops sharply."""
     from mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair
 
     x_a, x_b, y = _xor_pair(n=2000, seed=42)
@@ -175,10 +162,8 @@ def test_biz_cma_es_finds_xor_optimum():
 
 
 def test_biz_plugin_mi_50x_faster_than_ksg_with_same_optimum():
-    """Plug-in MI should be >=20x faster than KSG and find an
-    EQUIVALENT-or-better optimum on XOR. Measured: KSG 11.8s vs
-    plug-in 5.84s (2x at single-basis full pipeline; the inner-MI
-    speedup is 50x but Optuna sampling dominates wall).
+    """Plug-in MI should be >=20x faster than KSG and find an EQUIVALENT-or-better optimum on XOR. Measured: KSG 11.8s vs plug-in 5.84s (2x at single-basis full
+    pipeline; the inner-MI speedup is 50x but Optuna sampling dominates wall).
 
     Floor: 1.5x at full-pipeline level. Both must find degree=2,
     bf=mul on XOR."""
@@ -209,14 +194,11 @@ def test_biz_plugin_mi_50x_faster_than_ksg_with_same_optimum():
         n_trials=3,
         what="the plug-in MI estimator against KSG",
     )
-    # Both must find a non-trivial XOR-equivalent optimum (high MI,
-    # degree=2). Bin-func may differ between estimators because the
-    # full 6-bf zoo (add/sub/mul/div/atan2/logabs) has multiple equally
-    # good projections of XOR -- both estimators converging to a
-    # high-MI degree-2 result is the structural invariant.
+    # Both must find a non-trivial XOR-equivalent optimum (high MI, degree=2). Bin-func may differ between estimators because the full 6-bf zoo
+    # (add/sub/mul/div/atan2/logabs) has multiple equally good projections of XOR -- both estimators converging to a high-MI degree-2 result is the structural
+    # invariant.
     assert res_ksg.degree_a == 2 and res_plugin.degree_a == 2
-    # MI quality must be comparable (within 30% of each other -- both
-    # are valid estimators with different bias structure).
+    # MI quality must be comparable (within 30% of each other -- both are valid estimators with different bias structure).
     mi_ratio = res_plugin.mi / max(res_ksg.mi, 1e-9)
     assert 0.7 <= mi_ratio <= 1.5, f"plug-in and KSG MIs should be comparable on XOR; ksg={res_ksg.mi:.4f}, plugin={res_plugin.mi:.4f} (ratio {mi_ratio:.2f}x)"
 
@@ -226,9 +208,7 @@ def test_biz_plugin_mi_50x_faster_than_ksg_with_same_optimum():
     reason="njit perf-floor untestable when JIT is disabled; under NUMBA_DISABLE_JIT=1 the @njit kernel runs as pure Python and is slower than the C-vectorized numpy baseline by design (the coverage profile gates correctness, not perf).",
 )
 def test_biz_njit_poly_eval_3x_faster_than_numpy_at_n2k():
-    """njit Hermite eval should be >=3x faster than numpy hermeval at
-    n=2000 deg=4. Measured 2026-05-10: 3.7x. Skips if numba not
-    installed."""
+    """njit Hermite eval should be >=3x faster than numpy hermeval at n=2000 deg=4. Measured 2026-05-10: 3.7x. Skips if numba not installed."""
     pytest.importorskip("numba")
     from numpy.polynomial.hermite_e import hermeval
     from mlframe.feature_selection.filters.hermite_fe import _hermeval_njit
@@ -250,15 +230,10 @@ def test_biz_njit_poly_eval_3x_faster_than_numpy_at_n2k():
             _hermeval_njit(x, c)
         t_njit = min(t_njit, time.perf_counter() - t0)
     speedup = t_numpy / t_njit
-    # Floor calibration: 3.0x on author's local machine (measured 3.7x
-    # 2026-05-10). Shared CI runners produce different ratios due to
-    # process contention with sibling jobs + cache pressure; macOS
-    # GitHub-hosted in particular ran the n=2k bench at 2.83x then 2.36x
-    # across consecutive runs (verified 2026-05-26 / 2026-05-27 runs
-    # 26462276265, 26475230176). The structural claim (njit hot loop
-    # beats hermeval's per-element Horner unroll) is preserved -- relax
-    # the floor on shared CI to 2.0x so the sensor still trips on a
-    # genuine regression (~1x = JIT broken) without flagging runner noise.
+    # Floor calibration: 3.0x on author's local machine (measured 3.7x 2026-05-10). Shared CI runners produce different ratios due to process contention with sibling
+    # jobs + cache pressure; macOS GitHub-hosted in particular ran the n=2k bench at 2.83x then 2.36x across consecutive runs (verified 2026-05-26 / 2026-05-27 runs
+    # 26462276265, 26475230176). The structural claim (njit hot loop beats hermeval's per-element Horner unroll) is preserved -- relax the floor on shared CI to 2.0x
+    # so the sensor still trips on a genuine regression (~1x = JIT broken) without flagging runner noise.
     _CI = bool(os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"))
     _floor = perf_speedup_floor(2.0 if _CI else 3.0)
     assert (
@@ -272,9 +247,8 @@ def test_biz_njit_poly_eval_3x_faster_than_numpy_at_n2k():
 
 
 def test_biz_fourier_wins_on_periodic_target():
-    """Fourier basis should beat the best polynomial basis by >=1.5x
-    MI on a single-feature periodic target. Measured: Fourier MI 0.67
-    vs polynomial best ~0.18 (3.7x). Floor: 1.5x.
+    """Fourier basis should beat the best polynomial basis by >=1.5x MI on a single-feature periodic target. Measured: Fourier MI 0.67 vs polynomial best ~0.18 (3.7x).
+    Floor: 1.5x.
     """
     from mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair
 
@@ -304,16 +278,11 @@ def test_biz_fourier_wins_on_periodic_target():
     )
     assert res_fourier is not None and res_poly is not None
     ratio = res_fourier.mi / max(res_poly.mi, 1e-9)
-    # Fourier remains competitive on this single-feature periodic target.
-    # 2026-06-02: the polynomial pair path gained a per-operand ALS warm start
-    # (hermite_fe.warm_start_als_seed), which on this thresholded-sine target
-    # lifts the chebyshev fit from MI ~0.18 to ~0.63 -- the polynomial basis now
-    # represents the periodic structure far better, so Fourier no longer
-    # DOMINATES (measured ratio ~1.07x, Fourier 0.669 vs polynomial 0.626). The
-    # surviving falsifiable claim is "Fourier is not BEATEN by polynomial on a
-    # periodic target": floor 0.95x (a real regression -- broken Fourier basis
-    # -- still drops the ratio well below 0.5x). Both bases must produce a
-    # genuine fit (MI well above the ~0.02 noise floor), pinned below.
+    # Fourier remains competitive on this single-feature periodic target. 2026-06-02: the polynomial pair path gained a per-operand ALS warm start
+    # (hermite_fe.warm_start_als_seed), which on this thresholded-sine target lifts the chebyshev fit from MI ~0.18 to ~0.63 -- the polynomial basis now represents
+    # the periodic structure far better, so Fourier no longer DOMINATES (measured ratio ~1.07x, Fourier 0.669 vs polynomial 0.626). The surviving falsifiable claim is
+    # "Fourier is not BEATEN by polynomial on a periodic target": floor 0.95x (a real regression -- broken Fourier basis -- still drops the ratio well below 0.5x).
+    # Both bases must produce a genuine fit (MI well above the ~0.02 noise floor), pinned below.
     assert (
         res_fourier.mi > 0.4 and res_poly.mi > 0.4
     ), f"both bases should genuinely fit the periodic target; got Fourier mi={res_fourier.mi:.4f}, polynomial mi={res_poly.mi:.4f}"
@@ -326,9 +295,7 @@ def test_biz_fourier_wins_on_periodic_target():
 
 
 def test_biz_sigmoid_wins_on_threshold_target():
-    """Sigmoid basis should beat the best polynomial basis on a
-    sharp-step target. Measured: sigmoid 0.48 vs hermite 0.38
-    (1.27x). Floor: 1.10x."""
+    """Sigmoid basis should beat the best polynomial basis on a sharp-step target. Measured: sigmoid 0.48 vs hermite 0.38 (1.27x). Floor: 1.10x."""
     from mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair
 
     x_a, x_b, y = _threshold_pair(n=2000, seed=42)
@@ -357,12 +324,9 @@ def test_biz_sigmoid_wins_on_threshold_target():
     )
     assert res_sig is not None and res_poly is not None
     ratio = res_sig.mi / max(res_poly.mi, 1e-9)
-    # Same CMA-noise pattern as the sibling Fourier / Pade tests: shared
-    # CI runners flake the 1.10x floor at 1.08-1.09x (macOS 3.11 verified
-    # 2026-05-26). Soften the CI gate to 0.95x — sigmoid being roughly
-    # tied with Hermite is still a meaningful test (Hermite shouldn't
-    # SMASH sigmoid on threshold target), and a real regression of the
-    # sigmoid basis still trips a sub-0.95x ratio.
+    # Same CMA-noise pattern as the sibling Fourier / Pade tests: shared CI runners flake the 1.10x floor at 1.08-1.09x (macOS 3.11 verified 2026-05-26). Soften the
+    # CI gate to 0.95x — sigmoid being roughly tied with Hermite is still a meaningful test (Hermite shouldn't SMASH sigmoid on threshold target), and a real
+    # regression of the sigmoid basis still trips a sub-0.95x ratio.
     _CI = bool(os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"))
     _floor = 0.95 if _CI else 1.10
     assert ratio >= _floor, (
@@ -373,9 +337,7 @@ def test_biz_sigmoid_wins_on_threshold_target():
 
 
 def test_biz_pade_wins_on_bump_target():
-    """Pade rational basis should beat polynomial on a Gaussian-bump
-    target. Measured: pade 0.61 vs trivial 0.34. Floor: 1.10x over
-    the best polynomial."""
+    """Pade rational basis should beat polynomial on a Gaussian-bump target. Measured: pade 0.61 vs trivial 0.34. Floor: 1.10x over the best polynomial."""
     from mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair
 
     x_a, x_b, y = _bump_pair(n=2000, seed=42)
@@ -404,15 +366,11 @@ def test_biz_pade_wins_on_bump_target():
     )
     assert res_pade is not None and res_poly is not None
     ratio = res_pade.mi / max(res_poly.mi, 1e-9)
-    # Pade remains competitive on this Gaussian-bump target. This was always a
-    # noise-band test ("which one wins depends on seed roulette: 0.96-1.05x in
-    # CI vs ~1.30x locally"). 2026-06-02: the polynomial pair path gained a
-    # per-operand ALS warm start (hermite_fe.warm_start_als_seed) that lifts the
-    # Hermite fit enough to edge ahead here (measured Pade 0.594 vs Hermite
-    # 0.657, ratio 0.90x). The surviving falsifiable claim is "Pade is roughly
-    # tied with -- not catastrophically beaten by -- Hermite on a bump target":
-    # floor 0.80x (a real Pade-basis regression still drops the ratio << 0.5x).
-    # Both bases must produce a genuine fit (MI well above the noise floor).
+    # Pade remains competitive on this Gaussian-bump target. This was always a noise-band test ("which one wins depends on seed roulette: 0.96-1.05x in CI vs ~1.30x
+    # locally"). 2026-06-02: the polynomial pair path gained a per-operand ALS warm start (hermite_fe.warm_start_als_seed) that lifts the Hermite fit enough to edge
+    # ahead here (measured Pade 0.594 vs Hermite 0.657, ratio 0.90x). The surviving falsifiable claim is "Pade is roughly tied with -- not catastrophically beaten by
+    # -- Hermite on a bump target":
+    # floor 0.80x (a real Pade-basis regression still drops the ratio << 0.5x). Both bases must produce a genuine fit (MI well above the noise floor).
     assert (
         res_pade.mi > 0.4 and res_poly.mi > 0.4
     ), f"both bases should genuinely fit the bump target; got pade mi={res_pade.mi:.4f}, hermite mi={res_poly.mi:.4f}"
@@ -430,8 +388,7 @@ def test_biz_pade_wins_on_bump_target():
 
 
 def test_biz_multimode_beats_single_mode_on_multimode_target():
-    """Multi-mode FE (top-M=3+) should yield higher downstream AUC
-    than single-mode on a target with multiple distinct rank-1 modes.
+    """Multi-mode FE (top-M=3+) should yield higher downstream AUC than single-mode on a target with multiple distinct rank-1 modes.
     Measured: 4-mode AUC=0.9993 vs single-mode AUC=0.9677.
     Floor: AUC delta >= 0.02."""
     pytest.importorskip("sklearn")
@@ -475,9 +432,7 @@ def test_biz_multimode_beats_single_mode_on_multimode_target():
 
 
 def test_biz_auto_unary_log_uplift_on_log_separable():
-    """Auto-unary log_abs pre-transform on log-separable target
-    should at least DOUBLE the pair-FE MI. Measured: 0.25 -> 0.66
-    (2.64x). Floor: 1.5x."""
+    """Auto-unary log_abs pre-transform on log-separable target should at least DOUBLE the pair-FE MI. Measured: 0.25 -> 0.66 (2.64x). Floor: 1.5x."""
     from mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair
     from mlframe.feature_selection.filters.fe_baselines import best_unary_transform
 
@@ -517,9 +472,8 @@ def test_biz_auto_unary_log_uplift_on_log_separable():
 
 
 def test_biz_triplet_beats_pair_on_3way_xor():
-    """Triplet trivial features must beat the best PAIR trivial by
-    >=10x MI on 3-way XOR target. Measured: triplet abc_mul 0.66 vs
-    pair best 0.006 (110x). Floor: 10x."""
+    """Triplet trivial features must beat the best PAIR trivial by >=10x MI on 3-way XOR target. Measured: triplet abc_mul 0.66 vs pair best 0.006 (110x). Floor:
+    10x."""
     from mlframe.feature_selection.filters.fe_baselines import (
         best_trivial_pair,
         score_triplet_baselines,
@@ -544,15 +498,13 @@ def test_biz_triplet_beats_pair_on_3way_xor():
 
 
 def test_biz_honest_baselines_reject_redundant_polynomial_xor():
-    """``use_trivial_baseline=True`` must REJECT a polynomial that
-    doesn't beat the trivial ``mul`` on XOR. Without this gate, the
-    method emits a polynomial that adds nothing over the trivial."""
+    """``use_trivial_baseline=True`` must REJECT a polynomial that doesn't beat the trivial ``mul`` on XOR. Without this gate, the method emits a polynomial that adds
+    nothing over the trivial."""
     from mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair
 
     x_a, x_b, y = _xor_pair(n=2000, seed=42)
 
-    # With trivial-baseline gate enabled and a tight uplift threshold,
-    # the polynomial result must be REJECTED.
+    # With trivial-baseline gate enabled and a tight uplift threshold, the polynomial result must be REJECTED.
     res = optimise_hermite_pair(
         x_a,
         x_b,
@@ -564,16 +516,14 @@ def test_biz_honest_baselines_reject_redundant_polynomial_xor():
         use_trivial_baseline=True,
         baseline_uplift_threshold=1.05,
     )
-    # On XOR, the trivial ``mul`` baseline beats Hermite polynomial.
-    # The 1.05x gate rejects the polynomial.
+    # On XOR, the trivial ``mul`` baseline beats Hermite polynomial. The 1.05x gate rejects the polynomial.
     assert (
         res is None
     ), f"Honest non-poly baseline must reject Hermite polynomial on XOR target where trivial mul wins; got result mi={res.mi if res else 'N/A'}"
 
 
 def test_biz_basis_routing_dispatches_correctly():
-    """``basis_route_by_moments`` must dispatch each canonical
-    distribution to its expected basis."""
+    """``basis_route_by_moments`` must dispatch each canonical distribution to its expected basis."""
     from mlframe.feature_selection.filters.hermite_fe import basis_route_by_moments
 
     rng = np.random.default_rng(0)
@@ -589,8 +539,7 @@ def test_biz_basis_routing_dispatches_correctly():
 
 
 def test_biz_symmetry_detector_separates_sym_from_asym():
-    """``detect_pair_symmetry`` must score symmetric targets >=0.7
-    AND asymmetric targets <=0.5 (clear separation)."""
+    """``detect_pair_symmetry`` must score symmetric targets >=0.7 AND asymmetric targets <=0.5 (clear separation)."""
     from mlframe.feature_selection.filters.hermite_fe import detect_pair_symmetry
 
     rng = np.random.default_rng(0)
@@ -609,14 +558,11 @@ def test_biz_symmetry_detector_separates_sym_from_asym():
 
 
 def test_biz_nested_cv_validator_catches_leakage():
-    """``validate_pair_fe_cv`` must report ``honest_uplift_vs_trivial``
-    < 1.0 (meaning polynomial actually LOSES OOS) on a target where
-    the trivial pair baseline already captures all the signal -- the
-    canonical 'wine -61% was leakage' pattern.
+    """``validate_pair_fe_cv`` must report ``honest_uplift_vs_trivial`` < 1.0 (meaning polynomial actually LOSES OOS) on a target where the trivial pair baseline
+    already captures all the signal -- the canonical 'wine -61% was leakage' pattern.
 
     Synthetic: y = sign(x_a * x_b) (XOR). Trivial mul captures the
-    full signal; polynomial cannot improve on it OOS. The validator
-    must surface this honestly."""
+    full signal; polynomial cannot improve on it OOS. The validator must surface this honestly."""
     from mlframe.feature_selection.filters.composition import validate_pair_fe_cv
 
     x_a, x_b, y = _xor_pair(n=2000, seed=42)
@@ -630,10 +576,8 @@ def test_biz_nested_cv_validator_catches_leakage():
         max_degree=3,
         use_trivial_baseline=True,
     )
-    # Polynomial OOS MI should not exceed trivial OOS MI by a clear
-    # margin. The canonical XOR has trivial mul == best feature
-    # representation; honest_uplift_vs_trivial should be ~1.0
-    # (polynomial neither wins nor catastrophically loses).
+    # Polynomial OOS MI should not exceed trivial OOS MI by a clear margin. The canonical XOR has trivial mul == best feature representation; honest_uplift_vs_trivial
+    # should be ~1.0 (polynomial neither wins nor catastrophically loses).
     uplift = result["honest_uplift_vs_trivial"]
     assert 0.7 <= uplift <= 1.15, (
         f"On XOR target the polynomial should not honestly beat the "
@@ -645,10 +589,8 @@ def test_biz_nested_cv_validator_catches_leakage():
 
 
 def test_biz_bin_function_discovery_picks_atan2_on_angular():
-    """``atan2`` should be picked as the winning bin-func on an
-    angular target where polynomials would otherwise pick add/sub.
-    Measured 2026-05-10: hermite-with-atan2 wins on threshold +
-    angular targets."""
+    """``atan2`` should be picked as the winning bin-func on an angular target where polynomials would otherwise pick add/sub. Measured 2026-05-10: hermite-with-atan2
+    wins on threshold + angular targets."""
     from mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair
 
     rng = np.random.default_rng(42)

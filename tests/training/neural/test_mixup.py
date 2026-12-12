@@ -2,12 +2,9 @@
 
 Three layers:
   1. Unit tests on ``mixup_batch`` (Beta sampling, permutation, edge cases).
-  2. Integration: MLPTorchModel.training_step calls mixup when
-     ``use_mixup=True`` and computes the appropriate task-specific loss.
-  3. biz_value: enabling Mixup doesn't catastrophically break convergence
-     on a small regression task. We don't assert a Mixup WIN here
-     (RealMLP-TD's +0.6% needs many tasks + seeds); just no regression
-     past 0.05 R^2.
+  2. Integration: MLPTorchModel.training_step calls mixup when ``use_mixup=True`` and computes the appropriate task-specific loss.
+  3. biz_value: enabling Mixup doesn't catastrophically break convergence on a small regression task. We don't assert a Mixup WIN here (RealMLP-TD's +0.6% needs
+     many tasks + seeds); just no regression past 0.05 R^2.
 """
 
 from __future__ import annotations
@@ -39,10 +36,8 @@ def test_mixup_rejects_mismatched_batch_dims():
 
 
 def test_mixup_lam_in_clamped_range():
-    """lam is clamped to [1e-3, 1 - 1e-3] to avoid degenerate
-    no-mix / fully-swapped batches. fp32 .item() round-trip can drift
-    by O(1e-6) past the bound; use 2e-3 here so the test absorbs
-    that noise."""
+    """lam is clamped to [1e-3, 1 - 1e-3] to avoid degenerate no-mix / fully-swapped batches. fp32 .item() round-trip can drift by O(1e-6) past the bound; use 2e-3
+    here so the test absorbs that noise."""
     torch.manual_seed(0)
     x = torch.randn(64, 4)
     y = torch.randn(64)
@@ -53,17 +48,15 @@ def test_mixup_lam_in_clamped_range():
 
 
 def test_mixup_x_is_convex_combination():
-    """x_mixed = lam * x + (1-lam) * x[idx]. Verify by reconstructing
-    via the returned (y_a, y_b, lam) shape contract."""
+    """x_mixed = lam * x + (1-lam) * x[idx]. Verify by reconstructing via the returned (y_a, y_b, lam) shape contract."""
     torch.manual_seed(42)
     x = torch.randn(32, 4)
     y = torch.arange(32, dtype=torch.float32)
     x_mixed, y_a, y_b, lam = mixup_batch(x, y, alpha=0.2)
     # y_a should equal the original y
     torch.testing.assert_close(y_a, y)
-    # x_mixed should equal lam * x + (1-lam) * x_permuted, where the
-    # permutation is derivable from (y_b vs y).
-    # Since y is arange, y_b values ARE the permutation indices.
+    # x_mixed should equal lam * x + (1-lam) * x_permuted, where the permutation is derivable from (y_b vs y). Since y is arange, y_b values ARE the permutation
+    # indices.
     idx = y_b.long()
     expected_x_mixed = lam * x + (1.0 - lam) * x[idx]
     torch.testing.assert_close(x_mixed, expected_x_mixed, atol=1e-6, rtol=1e-6)
@@ -83,8 +76,7 @@ def test_mixup_preserves_dtypes():
 
 
 def test_mixup_sequence_batch_lengths_are_pairwise_max():
-    """F-70: ``lengths_mixed[i] = max(lengths[i], lengths[perm[i]])``.
-    Use arange labels so the permutation is recoverable."""
+    """F-70: ``lengths_mixed[i] = max(lengths[i], lengths[perm[i]])``. Use arange labels so the permutation is recoverable."""
     from mlframe.training.neural._mixup import mixup_sequence_batch
 
     torch.manual_seed(0)
@@ -103,9 +95,7 @@ def test_mixup_sequence_batch_lengths_are_pairwise_max():
 
 
 def test_mixup_sequence_batch_mixes_aux_with_same_idx_and_lam():
-    """F-70: when aux supplied, aux is mixed by the SAME (idx, lam)
-    as the sequences, so per-sample identity is preserved across
-    modalities."""
+    """F-70: when aux supplied, aux is mixed by the SAME (idx, lam) as the sequences, so per-sample identity is preserved across modalities."""
     from mlframe.training.neural._mixup import mixup_sequence_batch
 
     torch.manual_seed(0)
@@ -155,9 +145,7 @@ def test_mixup_sequence_batch_rejects_batch_dim_mismatch():
 
 
 def test_mlptorchmodel_training_step_with_mixup_regression():
-    """MLPTorchModel.training_step on a regression task with
-    use_mixup=True must complete without errors and return a finite,
-    grad-bearing loss."""
+    """MLPTorchModel.training_step on a regression task with use_mixup=True must complete without errors and return a finite, grad-bearing loss."""
     from mlframe.training.neural._flat_torch_module import MLPTorchModel
     from mlframe.training.neural.flat import generate_mlp
 
@@ -226,8 +214,7 @@ def test_mlptorchmodel_training_step_with_mixup_classification():
 
 
 def test_mlptorchmodel_training_step_mixup_disabled_returns_same_as_plain():
-    """use_mixup=False must NOT invoke mixup -- behaviour identical to
-    a pre-F-68 training_step."""
+    """use_mixup=False must NOT invoke mixup -- behaviour identical to a pre-F-68 training_step."""
     from mlframe.training.neural._flat_torch_module import MLPTorchModel
     from mlframe.training.neural.flat import generate_mlp
 
@@ -264,11 +251,9 @@ def test_mlptorchmodel_training_step_mixup_disabled_returns_same_as_plain():
 
 
 def test_mlp_mixup_does_not_catastrophically_regress_regression():
-    """100-epoch smoke: Mixup-on R^2 must be within 0.10 of Mixup-off on
-    a trivial 4D regression. Mixup acts as a regulariser so on a clean
-    linear task we expect a slight underperform (the interpolated
-    targets introduce noise the unregularised baseline doesn't see).
-    Tolerance 0.10 R^2 mirrors RealMLP-TD's "task-dependent" caveat.
+    """100-epoch smoke: Mixup-on R^2 must be within 0.10 of Mixup-off on a trivial 4D regression. Mixup acts as a regulariser so on a clean linear task we expect a
+    slight underperform (the interpolated targets introduce noise the unregularised baseline doesn't see). Tolerance 0.10 R^2 mirrors RealMLP-TD's "task-dependent"
+    caveat.
     """
     from sklearn.datasets import make_regression
     from sklearn.metrics import r2_score

@@ -1,22 +1,16 @@
 """Tests for target_temporal_audit module.
 
 The synthetic fixture reproduces the user's production graph:
-- 2018-05 .. 2021-08: ~98% positive rate (biased period; only hires
-  observed)
-- 2021-09 .. 2022-08: ~40% positive rate (unbiased window — full uid
-  scrape)
+- 2018-05 .. 2021-08: ~98% positive rate (biased period; only hires observed)
+- 2021-09 .. 2022-08: ~40% positive rate (unbiased window — full uid scrape)
 - 2022-09 .. 2026-03: ~98% positive rate again (biased)
-- 2026-04: ~3% positive rate (very recent, partial month — sparse,
-  should be filtered out by the min-bin-fraction guard)
+- 2026-04: ~3% positive rate (very recent, partial month — sparse, should be filtered out by the min-bin-fraction guard)
 
 Test invariants:
 1. Granularity auto-picker chooses ``"month"`` for the ~96-month span.
-2. Aggregation produces the right number of bins and rates within
-   ±2pp of the synthetic generator's parameters.
-3. Change-point detector flags BOTH transitions (biased→unbiased and
-   unbiased→biased), giving 3 segments.
-4. The segment summaries report mean rates close to the generator's
-   parameters (0.98 / 0.40 / 0.98).
+2. Aggregation produces the right number of bins and rates within ±2pp of the synthetic generator's parameters.
+3. Change-point detector flags BOTH transitions (biased→unbiased and unbiased→biased), giving 3 segments.
+4. The segment summaries report mean rates close to the generator's parameters (0.98 / 0.40 / 0.98).
 5. Drift WARN fires (spread between segments > 0.10).
 6. Plotting saves a file without crashing.
 """
@@ -84,8 +78,7 @@ def _gen_temporal_target_dataset(
 
 @pytest.fixture(scope="session")
 def synthetic_temporal_df():
-    # Session-scoped: data is deterministic + read-only; built once per session
-    # via local Generator (no global numpy RNG mutation).
+    # Session-scoped: data is deterministic + read-only; built once per session via local Generator (no global numpy RNG mutation).
     """Synthetic temporal df."""
     return _gen_temporal_target_dataset()
 
@@ -96,9 +89,7 @@ def synthetic_temporal_df():
 
 
 def test_granularity_auto_picks_month_for_8_year_span(synthetic_temporal_df):
-    """8-year span at month granularity gives ~95 bins; at quarter ~32;
-    at year ~8. The picker should converge on quarter or month
-    (target range 30-50)."""
+    """8-year span at month granularity gives ~95 bins; at quarter ~32; at year ~8. The picker should converge on quarter or month (target range 30-50)."""
     from mlframe.training.targets.target_temporal_audit import _pick_granularity
 
     g = _pick_granularity(synthetic_temporal_df["job_posted_at"])
@@ -137,8 +128,7 @@ def test_granularity_auto_picks_year_for_long_span():
 
 
 def test_zscore_detects_single_dip_global_baseline():
-    """Stable 0.98 baseline with a 5-bin dip to 0.40 in the middle.
-    Default global-median baseline detects the dip cleanly."""
+    """Stable 0.98 baseline with a 5-bin dip to 0.40 in the middle. Default global-median baseline detects the dip cleanly."""
     rates = np.array([0.98] * 30 + [0.40] * 5 + [0.98] * 30, dtype=float)
     boundaries = find_change_points_zscore(
         rates,
@@ -152,8 +142,7 @@ def test_zscore_detects_single_dip_global_baseline():
 
 
 def test_zscore_detects_multiple_dips_global_baseline():
-    """Two dips against a dominant 0.98 baseline → 4 boundary indices,
-    3 segments."""
+    """Two dips against a dominant 0.98 baseline → 4 boundary indices, 3 segments."""
     rates = np.array(
         [0.98] * 20 + [0.40] * 5 + [0.98] * 20 + [0.30] * 5 + [0.98] * 20,
         dtype=float,
@@ -163,9 +152,8 @@ def test_zscore_detects_multiple_dips_global_baseline():
 
 
 def test_zscore_local_window_too_narrow_misses_wide_dip():
-    """When the local window is narrower than the dip, the rolling
-    median sits ON the dip and can't detect it. Documents the
-    limitation that motivated the global-baseline default."""
+    """When the local window is narrower than the dip, the rolling median sits ON the dip and can't detect it. Documents the limitation that motivated the
+    global-baseline default."""
     rates = np.array([0.98] * 30 + [0.40] * 5 + [0.98] * 30, dtype=float)
     boundaries = find_change_points_zscore(
         rates,
@@ -178,8 +166,7 @@ def test_zscore_local_window_too_narrow_misses_wide_dip():
 
 
 def test_zscore_local_window_wider_than_dip_catches_it():
-    """A wider local window catches the dip via the surrounding
-    stable bins anchoring the rolling median."""
+    """A wider local window catches the dip via the surrounding stable bins anchoring the rolling median."""
     rates = np.array([0.98] * 30 + [0.40] * 5 + [0.98] * 30, dtype=float)
     boundaries = find_change_points_zscore(
         rates,
@@ -218,9 +205,7 @@ def test_zscore_min_anomaly_run_filters_single_spikes():
 
 
 def test_zscore_weighted_ignores_low_n_bins():
-    """A bin with very small n_obs is excluded from the baseline
-    median (so it can't poison the baseline) but still gets flagged
-    if its rate diverges enough."""
+    """A bin with very small n_obs is excluded from the baseline median (so it can't poison the baseline) but still gets flagged if its rate diverges enough."""
     rates = np.array([0.98] * 30 + [0.10] + [0.98] * 30, dtype=float)
     weights = np.array([1000.0] * 30 + [5.0] + [1000.0] * 30)
     boundaries = find_change_points_zscore(
@@ -229,8 +214,7 @@ def test_zscore_weighted_ignores_low_n_bins():
         z_threshold=3.0,
         min_anomaly_run=1,
     )
-    # The bin DOES flag (rate 0.10 is far from the dominant 0.98 baseline),
-    # but at min_anomaly_run=2 it'd be filtered. We test min_run=1 here.
+    # The bin DOES flag (rate 0.10 is far from the dominant 0.98 baseline), but at min_anomaly_run=2 it'd be filtered. We test min_run=1 here.
     assert len(boundaries) == 2
 
 
@@ -240,8 +224,7 @@ def test_zscore_weighted_ignores_low_n_bins():
 
 
 def test_audit_user_graph_finds_3_segments(synthetic_temporal_df):
-    """The user's graph has 4 regimes (biased/dip/biased/recent_dip)
-    but the recent dip has only ~half a month so it gets filtered.
+    """The user's graph has 4 regimes (biased/dip/biased/recent_dip) but the recent dip has only ~half a month so it gets filtered.
     Result: 3 well-defined segments."""
     result = audit_target_over_time(
         synthetic_temporal_df,
@@ -489,8 +472,7 @@ def test_audit_default_z_threshold():
 
 
 def test_pelt_detects_single_dip():
-    """Stable 0.98 baseline with a 5-bin dip to 0.40 — Pelt finds 2
-    inner change points: dip start and dip end."""
+    """Stable 0.98 baseline with a 5-bin dip to 0.40 — Pelt finds 2 inner change points: dip start and dip end."""
     rates = np.array([0.98] * 30 + [0.40] * 5 + [0.98] * 30, dtype=float)
     boundaries = find_change_points_pelt(rates)
     # boundaries are the inner change points, each once, ascending
@@ -499,8 +481,7 @@ def test_pelt_detects_single_dip():
 
 
 def test_pelt_detects_user_graph_pattern():
-    """User's graph pattern: 13 stable + 5 dip + 14 stable + 1 sparse.
-    Pelt finds 3 transitions (dip start/end + sparse start)."""
+    """User's graph pattern: 13 stable + 5 dip + 14 stable + 1 sparse. Pelt finds 3 transitions (dip start/end + sparse start)."""
     rates = np.array(
         [0.98] * 13 + [0.40] * 5 + [0.98] * 14 + [0.03] * 1,
         dtype=float,
@@ -521,18 +502,14 @@ def test_pelt_no_changes_in_constant_series():
 
 
 def test_pelt_balanced_regimes():
-    """Two equal-sized regimes (no dominant baseline) — z-score
-    global-baseline fails here, but Pelt handles it."""
+    """Two equal-sized regimes (no dominant baseline) — z-score global-baseline fails here, but Pelt handles it."""
     rates = np.array([0.30] * 25 + [0.70] * 25, dtype=float)
     boundaries_pelt = find_change_points_pelt(rates)
     inner = sorted(set(boundaries_pelt))
     assert 25 in inner
 
-    # z-score with global-baseline finds the 0.30 segment is "below"
-    # the median 0.50 baseline. It DOES detect this because the abs
-    # spread (0.20) exceeds the 0.10 default. So it's a degenerate
-    # case where z-score happens to work too (via the abs-spread
-    # fallback). Still — Pelt's principled treatment is preferred.
+    # z-score with global-baseline finds the 0.30 segment is "below" the median 0.50 baseline. It DOES detect this because the abs spread (0.20) exceeds the 0.10
+    # default. So it's a degenerate case where z-score happens to work too (via the abs-spread fallback). Still — Pelt's principled treatment is preferred.
     boundaries_z = find_change_points_zscore(rates)
     assert len(boundaries_z) > 0
 
@@ -555,8 +532,7 @@ def test_dispatcher_default_pelt():
     bk_pelt = find_change_points(rates, method="pelt")
     bk_zscore = find_change_points(rates, method="zscore")
     assert bk_default == bk_pelt
-    # Both methods detect the dip but may differ in exact indices /
-    # boundary format — both should at least be non-empty.
+    # Both methods detect the dip but may differ in exact indices / boundary format — both should at least be non-empty.
     assert len(bk_pelt) > 0
     assert len(bk_zscore) > 0
 
@@ -597,9 +573,7 @@ def test_audit_default_method_is_pelt(synthetic_temporal_df):
 
 
 def test_recommended_mask_most_recent_stable(synthetic_temporal_df):
-    """The default 'most_recent_stable' selector picks the last
-    multi-bin segment — for the user's graph that's the post-dip
-    biased run (2022-Q4..2026-Q1)."""
+    """The default 'most_recent_stable' selector picks the last multi-bin segment — for the user's graph that's the post-dip biased run (2022-Q4..2026-Q1)."""
     result = audit_target_over_time(
         synthetic_temporal_df,
         timestamp_col="job_posted_at",
@@ -636,8 +610,7 @@ def test_recommended_mask_largest(synthetic_temporal_df):
 
 
 def test_recommended_mask_all_stable(synthetic_temporal_df):
-    """'all_stable' includes every multi-bin segment — this is most of
-    the data (biased + dip + biased), excluding only 1-bin spikes."""
+    """'all_stable' includes every multi-bin segment — this is most of the data (biased + dip + biased), excluding only 1-bin spikes."""
     result = audit_target_over_time(
         synthetic_temporal_df,
         timestamp_col="job_posted_at",
@@ -657,8 +630,7 @@ def test_recommended_mask_all_stable(synthetic_temporal_df):
 
 
 def test_recommended_mask_first_last(synthetic_temporal_df):
-    """'first' and 'last' pick those by index — disjoint for the
-    user's 3-segment pattern."""
+    """'first' and 'last' pick those by index — disjoint for the user's 3-segment pattern."""
     result = audit_target_over_time(
         synthetic_temporal_df,
         timestamp_col="job_posted_at",
@@ -715,9 +687,8 @@ def test_recommended_mask_polars_series_input(synthetic_temporal_df):
 
 @pytest.fixture
 def synthetic_multi_target_df():
-    """Two targets in one frame: one matches the user's drift pattern,
-    the other is stable. Lets us verify the batch API gives different
-    results per-target while sharing the binning."""
+    """Two targets in one frame: one matches the user's drift pattern, the other is stable. Lets us verify the batch API gives different results per-target while
+    sharing the binning."""
     rng = np.random.default_rng(0)
     days = pd.date_range("2018-05-01", "2026-04-15", freq="D")
     rows = []
@@ -768,8 +739,7 @@ def test_audit_targets_drifty_vs_stable(synthetic_multi_target_df):
 
 
 def test_audit_targets_explicit_target_type(synthetic_multi_target_df):
-    """The (col, type) tuple form lets the caller mix binary +
-    regression in one call."""
+    """The (col, type) tuple form lets the caller mix binary + regression in one call."""
     results = audit_targets_over_time(
         synthetic_multi_target_df,
         timestamp_col="ts",
@@ -809,8 +779,7 @@ def test_audit_targets_polars_input_uses_multi_agg(synthetic_multi_target_df):
 
 
 def test_audit_targets_equivalent_to_single_calls(synthetic_multi_target_df):
-    """Batch result must match per-target separate calls (modulo
-    floating-point ordering — we compare segment counts and rates)."""
+    """Batch result must match per-target separate calls (modulo floating-point ordering — we compare segment counts and rates)."""
     batch = audit_targets_over_time(
         synthetic_multi_target_df,
         timestamp_col="ts",
@@ -832,8 +801,7 @@ def test_audit_targets_equivalent_to_single_calls(synthetic_multi_target_df):
 
 
 def test_audit_targets_polars_runs_one_aggregation(synthetic_multi_target_df, monkeypatch):
-    """Verify the batch API hits ``_aggregate_by_time_polars_multi``
-    exactly once for N targets (not N times)."""
+    """Verify the batch API hits ``_aggregate_by_time_polars_multi`` exactly once for N targets (not N times)."""
     pl = pytest.importorskip("polars")
     df_pl = pl.from_pandas(synthetic_multi_target_df)
 

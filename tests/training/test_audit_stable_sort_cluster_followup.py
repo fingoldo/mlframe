@@ -1,53 +1,37 @@
-"""Wave 58 (2026-05-20): stable-sort tie non-determinism — cluster follow-up
-to wave 57. Closes the remaining 10 P1 sites in the same audit class.
+"""Wave 58 (2026-05-20): stable-sort tie non-determinism — cluster follow-up to wave 57. Closes the remaining 10 P1 sites in the same audit class.
 
-Same bug shape as wave 57: sorted/argsort with ties on score silently flips
-output across runs when input order differs. This commit closes the per-
-filter / per-helper sites that wave 57's commit deferred:
+Same bug shape as wave 57: sorted/argsort with ties on score silently flips output across runs when input order differs. This commit closes the per-filter /
+per-helper sites that wave 57's commit deferred:
 
-  1. feature_selection/filters/hermite_fe.py:1390 (history sort)
-     Secondary key on bf_idx -- kept[0] no longer drifts.
+  1. feature_selection/filters/hermite_fe.py:1390 (history sort) Secondary key on bf_idx -- kept[0] no longer drifts.
 
-  2. feature_selection/filters/hermite_fe.py:2237 (results.sort)
-     Secondary key on (deg_a, deg_b, bf_name).
+  2. feature_selection/filters/hermite_fe.py:2237 (results.sort) Secondary key on (deg_a, deg_b, bf_name).
 
-  3. feature_selection/filters/composition.py:80 (single_mi)
-     Secondary key on feature index.
+  3. feature_selection/filters/composition.py:80 (single_mi) Secondary key on feature index.
 
-  4. feature_selection/filters/composition.py:99 (pair_scores)
-     Secondary key on (i, j).
+  4. feature_selection/filters/composition.py:99 (pair_scores) Secondary key on (i, j).
 
-  5. feature_selection/filters/fe_baselines.py:140 + :226 (trivial / triplet
-     baselines)
-     Secondary key on name; next(iter(...)) winner now deterministic.
+  5. feature_selection/filters/fe_baselines.py:140 + :226 (trivial / triplet baselines) Secondary key on name; next(iter(...)) winner now deterministic.
 
   6. feature_selection/wrappers/_helpers.py:196 (knockoff FDR selected)
      Secondary key on feature name; tied |W| no longer drifts downstream
      [:topN] slicing.
 
-  7. feature_selection/filters/estimators.py:173 (perm-MI significant order)
-     np.lexsort with significant-index tiebreak.
+  7. feature_selection/filters/estimators.py:173 (perm-MI significant order) np.lexsort with significant-index tiebreak.
 
-  8. training/baseline_diagnostics.py:602 (ablation top-K by raw_fi)
-     np.lexsort with feature-index tiebreak.
+  8. training/baseline_diagnostics.py:602 (ablation top-K by raw_fi) np.lexsort with feature-index tiebreak.
 
-  9. feature_engineering/numerical.py:692 (top-N modes)
-     np.lexsort with value as tiebreak; tied counts -> deterministic mode.
+  9. feature_engineering/numerical.py:692 (top-N modes) np.lexsort with value as tiebreak; tied counts -> deterministic mode.
 
-  10. feature_selection/filters/cat_interactions.py:2505 (top-K pairs)
-      np.lexsort replaces argpartition (impl-defined tie); deterministic.
+  10. feature_selection/filters/cat_interactions.py:2505 (top-K pairs) np.lexsort replaces argpartition (impl-defined tie); deterministic.
 
-  11. feature_selection/filters/cat_interactions.py:3137 (k-way results)
-      Secondary key on var-index tuple.
+  11. feature_selection/filters/cat_interactions.py:3137 (k-way results) Secondary key on var-index tuple.
 
-  12. evaluation/reports.py:446 (precision@top-decile)
-      np.lexsort with row-position tiebreak.
+  12. evaluation/reports.py:446 (precision@top-decile) np.lexsort with row-position tiebreak.
 
-Total post-wave-57+58: all 25 wave-57 audit sites are closed. FE-transformer
-top-K row-pickers (active_virtual / pseudo_smote / tree_path_boolean / etc.)
-follow the same pattern but operate on research-grade transformers; left as
-documented known pattern -- the user-facing impact is per-feature drift not
-suite-level selection drift.
+Total post-wave-57+58: all 25 wave-57 audit sites are closed. FE-transformer top-K row-pickers (active_virtual / pseudo_smote / tree_path_boolean / etc.) follow
+the same pattern but operate on research-grade transformers; left as documented known pattern -- the user-facing impact is per-feature drift not suite-level
+selection drift.
 """
 
 from __future__ import annotations
@@ -59,8 +43,7 @@ import pytest
 def test_hermite_history_uses_secondary_bf_idx() -> None:
     """Tied top scores in the Hermite history resolve to the lowest bf_idx whatever the iteration order.
 
-    Without the secondary key a stable sort keeps input order, so ``kept[0]`` follows the order the history
-    was accumulated in.
+    Without the secondary key a stable sort keeps input order, so ``kept[0]`` follows the order the history was accumulated in.
     """
     import numpy as np
 

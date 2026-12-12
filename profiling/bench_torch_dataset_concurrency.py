@@ -4,23 +4,16 @@ Run::
 
     python profiling/bench_torch_dataset_concurrency.py
 
-Prints a table of measurements for the eager-tensor + shared-memory
-DataLoader claims so reviewers / users can verify the speedups
-themselves without parsing pytest output. Covers:
+Prints a table of measurements for the eager-tensor + shared-memory DataLoader claims so reviewers / users can verify the speedups themselves without parsing
+pytest output. Covers:
 
-* **Per-batch ``__getitem__`` throughput** -- eager (Wave 22) vs the
-  pre-Wave-22 per-batch ``iloc + to_numpy + from_numpy`` legacy
-  pattern, across pandas / polars / ndarray inputs at several N.
-* **Single-process vs multi-worker** -- iterates the DataLoader for a
-  fixed number of batches at ``num_workers in (0, 2, 4)``. Measures
-  wall-time AND peak RSS (psutil if available) to demonstrate the
-  shared-memory + persistent_workers gains.
-* **Byte-cap fallback overhead** -- ensures the above-2-GB lazy path
-  is not catastrophically slower than the eager path; sanity check
-  for the OOM-safety design.
+* **Per-batch ``__getitem__`` throughput** -- eager (Wave 22) vs the pre-Wave-22 per-batch ``iloc + to_numpy + from_numpy`` legacy pattern, across pandas /
+  polars / ndarray inputs at several N.
+* **Single-process vs multi-worker** -- iterates the DataLoader for a fixed number of batches at ``num_workers in (0, 2, 4)``. Measures wall-time AND peak RSS
+  (psutil if available) to demonstrate the shared-memory + persistent_workers gains.
+* **Byte-cap fallback overhead** -- ensures the above-2-GB lazy path is not catastrophically slower than the eager path; sanity check for the OOM-safety design.
 
-Each block prints a markdown table for easy paste into commit/PR
-descriptions.
+Each block prints a markdown table for easy paste into commit/PR descriptions.
 """
 from __future__ import annotations
 
@@ -107,26 +100,18 @@ def bench_eager_vs_legacy_per_batch():
 def bench_dataloader_multi_worker():
     """DataLoader iteration with num_workers + persistent_workers.
 
-    IMPORTANT platform note: Windows DataLoader uses **spawn** semantics
-    (no fork available), so every worker process re-imports the entire
-    parent's module graph -- torch, lightning, numpy, scipy, sklearn,
-    matplotlib, mlframe.*, etc. That's 5-15 s of startup PER WORKER
-    every epoch (or once total if ``persistent_workers=True``).
+    IMPORTANT platform note: Windows DataLoader uses **spawn** semantics (no fork available), so every worker process re-imports the entire parent's module graph --
+    torch, lightning, numpy, scipy, sklearn, matplotlib, mlframe.*, etc. That's 5-15 s of startup PER WORKER every epoch (or once total if
+    ``persistent_workers=True``).
 
-    For a tensor-only ``__getitem__`` (the Wave 22 fastpath: single
-    tensor index, ~15 us per batch), the per-worker spawn cost
-    massively dominates the actual work. On Windows the OPTIMAL config
-    is ``num_workers=0`` for tensor-only datasets; multi-worker is for
-    augmentation-heavy / I/O-heavy datasets where the per-batch cost is
-    minutes, not microseconds.
+    For a tensor-only ``__getitem__`` (the Wave 22 fastpath: single tensor index, ~15 us per batch), the per-worker spawn cost massively dominates the actual work.
+    On Windows the OPTIMAL config is ``num_workers=0`` for tensor-only datasets; multi-worker is for augmentation-heavy / I/O-heavy datasets where the per-batch
+    cost is minutes, not microseconds.
 
-    On Linux, fork makes worker startup negligible, so multi-worker
-    becomes an obvious win even for tensor-only datasets when the model
-    is GPU-bound. The shared-memory tensor (Wave 23) avoids per-worker
-    payload duplication regardless of platform.
+    On Linux, fork makes worker startup negligible, so multi-worker becomes an obvious win even for tensor-only datasets when the model is GPU-bound. The
+    shared-memory tensor (Wave 23) avoids per-worker payload duplication regardless of platform.
 
-    This bench skips multi-worker on Windows by default to avoid the
-    spawn-cost noise; set MLFRAME_BENCH_DATALOADER_WORKERS=1 to opt in.
+    This bench skips multi-worker on Windows by default to avoid the spawn-cost noise; set MLFRAME_BENCH_DATALOADER_WORKERS=1 to opt in.
     """
     import sys
     if sys.platform == "win32" and not os.environ.get("MLFRAME_BENCH_DATALOADER_WORKERS"):

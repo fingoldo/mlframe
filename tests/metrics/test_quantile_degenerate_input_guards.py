@@ -24,10 +24,9 @@ def test_quantile_summary_1d_preds_raises_clear_error():
 
 
 def test_quantile_summary_list_preds_no_opaque_type_error():
-    # ``pinball_loss_per_alpha`` accepts a list (it does np.asarray internally), so a list ``preds_NK``
-    # reaches the coverage loop. Pre-fix the loop indexed the raw list with ``preds_NK[:, col]`` ->
-    # opaque "TypeError: list indices must be integers or slices, not tuple". Post-fix it indexes the
-    # ndarray view and returns finite coverage metrics.
+    # ``pinball_loss_per_alpha`` accepts a list (it does np.asarray internally), so a list ``preds_NK`` reaches the coverage loop. Pre-fix the loop indexed the raw
+    # list with ``preds_NK[:, col]`` -> opaque "TypeError: list indices must be integers or slices, not tuple". Post-fix it indexes the ndarray view and returns
+    # finite coverage metrics.
     """Quantile summary list preds no opaque type error."""
     y = np.array([1.0, 2.0, 3.0])
     preds = [[0.5, 1.5], [1.0, 2.0], [1.5, 2.5]]

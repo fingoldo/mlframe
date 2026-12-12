@@ -1,14 +1,12 @@
 """FWER/multiple-testing correction for ``_cat_confirm_permutation``'s pair-confirmation phase.
 
-Split out of ``_cat_confirm_permutation.py``
-to clear the repo's enforced hard 1000-LOC CI gate (``tests/test_meta/test_no_file_over_1k_loc.py``) -
-that file was 1106 lines and absent from the gate's exempt list. Behaviour preserved bit-for-bit; the
-parent re-exports both functions so ``_confirm_pairs_via_permutation`` continues to call them unchanged.
+Split out of ``_cat_confirm_permutation.py`` to clear the repo's enforced hard 1000-LOC CI gate (``tests/test_meta/test_no_file_over_1k_loc.py``) - that file
+was 1106 lines and absent from the gate's exempt list. Behaviour preserved bit-for-bit; the parent re-exports both functions so
+``_confirm_pairs_via_permutation`` continues to call them unchanged.
 
 What lives here:
   - Full Westfall-Young max-II null distribution + corrected p-value (``_compute_westfall_young_corrected_p``)
-  - Multiple-testing correction dispatch: none / bonferroni / bh_fdr / westfall_young-fallback
-    (``_apply_fwer_correction``)
+  - Multiple-testing correction dispatch: none / bonferroni / bh_fdr / westfall_young-fallback (``_apply_fwer_correction``)
 """
 from __future__ import annotations
 
@@ -56,15 +54,13 @@ def _compute_westfall_young_corrected_p(
     Cost: per shuffle, compute joint MI for all m = ``len(pairs_a)`` pairs. At m=4950 and B=100 that's 495k MI computations. Heavy - enable only when
     ``cfg.fwer_correction='westfall_young'`` AND the user accepts the cost. Savings vs Bonferroni: typically need 2-5x fewer permutations for the same effective alpha.
 
-    Returns ``{(i, j): corrected_p_value}`` ONLY for the survivors in
-    ``selected_idx``.
+    Returns ``{(i, j): corrected_p_value}`` ONLY for the survivors in ``selected_idx``.
     """
     n_samples = factors_data.shape[0]
     m = len(pairs_a)
     classes_y_safe = classes_y.copy()
-    # Local RNG: the prior code used the unseeded global ``np.random.shuffle`` - non-reproducible
-    # AND it polluted the process-global RNG stream for every downstream caller (the cupy sibling
-    # already uses a local stream). Seed from ``base_seed`` so re-runs are bit-stable.
+    # Local RNG: the prior code used the unseeded global ``np.random.shuffle`` - non-reproducible AND it polluted the process-global RNG stream for every downstream
+    # caller (the cupy sibling already uses a local stream). Seed from ``base_seed`` so re-runs are bit-stable.
     wy_rng = np.random.default_rng(int(base_seed))
 
     if verbose:
@@ -73,9 +69,8 @@ def _compute_westfall_young_corrected_p(
             m, n_perms,
         )
 
-    # Pre-merge classes for all m search pairs ONCE. Memory: m * n * 4 B
-    # = 19.8 MB at m=4950, n=1000; 198 MB at n=10000. Heavy but bounded.
-    # If memory is a concern, fall back to Bonferroni-equivalent path.
+    # Pre-merge classes for all m search pairs ONCE. Memory: m * n * 4 B = 19.8 MB at m=4950, n=1000; 198 MB at n=10000. Heavy but bounded. If memory is a concern,
+    # fall back to Bonferroni-equivalent path.
     pair_classes_buf = np.empty((m, n_samples), dtype=dtype)
     pair_freqs_list: list = []
     for k in range(m):
@@ -107,8 +102,7 @@ def _compute_westfall_young_corrected_p(
     max_ii_per_perm = np.zeros(n_perms, dtype=_crit_np_dtype())
     for b in range(n_perms):
         wy_rng.shuffle(classes_y_safe)
-        # Compute MI(merged; Y_shuffled) for all pairs, and marginals for
-        # all touched columns. Then II = joint - marginal_i - marginal_j.
+        # Compute MI(merged; Y_shuffled) for all pairs, and marginals for all touched columns. Then II = joint - marginal_i - marginal_j.
         marginal_perm: dict = {}
         for ci, cls_c in marginal_classes.items():
             if weights is not None:

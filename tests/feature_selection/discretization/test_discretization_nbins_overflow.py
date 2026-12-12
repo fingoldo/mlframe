@@ -1,10 +1,8 @@
 """Regression: discretiser ordinal codes must not wrap negative when n_bins > int8 max.
 
-Pre-fix, the default ``dtype=np.int8`` discretiser paths cast bin codes to int8 BEFORE
-(or without) clipping, so any ``n_bins > 128`` wrapped the top bins to negative via int8
-modulo. ``discretize_uniform`` then clip-clamped those negatives to bin 0 (collapsing the
-high-value region); the quantile ``searchsorted`` path had no clip at all (raw negatives).
-Both silently mis-binned high-magnitude data, poisoning every downstream MI / SU / MRMR score.
+Pre-fix, the default ``dtype=np.int8`` discretiser paths cast bin codes to int8 BEFORE (or without) clipping, so any ``n_bins > 128`` wrapped the top bins to
+negative via int8 modulo. ``discretize_uniform`` then clip-clamped those negatives to bin 0 (collapsing the high-value region); the quantile ``searchsorted``
+path had no clip at all (raw negatives). Both silently mis-binned high-magnitude data, poisoning every downstream MI / SU / MRMR score.
 
 Fix: ``_safe_code_dtype`` widens the requested int dtype to fit ``n_bins-1`` at every public
 entry, and ``discretize_uniform`` clips in the float domain before the cast.

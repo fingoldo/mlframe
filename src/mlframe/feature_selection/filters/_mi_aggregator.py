@@ -3,22 +3,16 @@
 Three aggregation strategies over a panel of base MI estimators
 (FD, QS, MDLP, Mixed-KSG, MINE, ...):
 
-  * **median**: robust default; takes ``median(I_1, ..., I_K)`` per pair.
-    Zero theoretical guarantee but inherits the worst-case noise floor of the
-    median element, not the mean -> robust to any single estimator's failure
-    mode (e.g. FD's no-signal inflation).
+  * **median**: robust default; takes ``median(I_1, ..., I_K)`` per pair. Zero theoretical guarantee but inherits the worst-case noise floor of the median
+    element, not the mean -> robust to any single estimator's failure mode (e.g. FD's no-signal inflation).
 
-  * **GENIE-style weighted ensemble** (Moon, Sricharan, Greenewald, Hero;
-    IEEE Trans. Inf. Theory 2021; https://arxiv.org/abs/1701.08083). Solves a
-    small linear system per dataset for bias-cancelling weights; achieves the
-    parametric 1/N MSE rate. Strictly beats any single member in expectation.
+  * **GENIE-style weighted ensemble** (Moon, Sricharan, Greenewald, Hero; IEEE Trans. Inf. Theory 2021; https://arxiv.org/abs/1701.08083). Solves a small linear
+    system per dataset for bias-cancelling weights; achieves the parametric 1/N MSE rate. Strictly beats any single member in expectation.
 
-  * **best_on_calibration**: picks the estimator with the lowest MI on a held-out
-    no-signal calibration set, then uses that estimator for the actual MI
-    scoring. Empirical analog of GENIE's bias cancellation.
+  * **best_on_calibration**: picks the estimator with the lowest MI on a held-out no-signal calibration set, then uses that estimator for the actual MI scoring.
+    Empirical analog of GENIE's bias cancellation.
 
-The aggregator integrates orthogonally with MRMR via a ``mi_aggregator='...'``
-knob (planned for the MRMR.__init__ wiring step).
+The aggregator integrates orthogonally with MRMR via a ``mi_aggregator='...'`` knob (planned for the MRMR.__init__ wiring step).
 """
 from __future__ import annotations
 
@@ -32,17 +26,14 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-# genie_mi_panel's default bias-rate fallback used to be the
-# SAME constant (1/sqrt(N)) for every estimator name, making the (K+2)x(K+2) constraint matrix genie_weights
-# builds EXACTLY singular by construction (the b^T constraint row becomes a scalar multiple of the 1^T row)
+# genie_mi_panel's default bias-rate fallback used to be the SAME constant (1/sqrt(N)) for every estimator name, making the (K+2)x(K+2) constraint matrix
+# genie_weights builds EXACTLY singular by construction (the b^T constraint row becomes a scalar multiple of the 1^T row)
 # - confirmed empirically (rank 4 of 5, det=0.0, LinAlgError). genie_weights then silently fell back to
-# plain uniform averaging on every production call, so estimator='genie' never actually ran GENIE's
-# bias-cancelling weighting - it was an expensive (~23x plug_in wall-time) way to compute a plain
-# unweighted mean. Differentiate the fallback by estimator FAMILY (order of magnitude, not an exact
-# asymptotic formula) so the constraint rows are no longer proportional: histogram/plug-in estimators
-# (Miller-Madow-corrected FD/QS bins) have bias ~ O(1/N); k-NN estimators (Mixed-KSG, k=5 in this repo's
-# panel) have bias ~ O(k/N), asymptotically smaller for fixed k as N grows. Matched by SUBSTRING so any
-# future estimator name containing "ksg"/"knn" still gets the k-NN-family rate without an exact-name list.
+# plain uniform averaging on every production call, so estimator='genie' never actually ran GENIE's bias-cancelling weighting - it was an expensive (~23x plug_in
+# wall-time) way to compute a plain unweighted mean. Differentiate the fallback by estimator FAMILY (order of magnitude, not an exact asymptotic formula) so the
+# constraint rows are no longer proportional: histogram/plug-in estimators (Miller-Madow-corrected FD/QS bins) have bias ~ O(1/N); k-NN estimators (Mixed-KSG, k=5
+# in this repo's panel) have bias ~ O(k/N), asymptotically smaller for fixed k as N grows. Matched by SUBSTRING so any future estimator name containing
+# "ksg"/"knn" still gets the k-NN-family rate without an exact-name list.
 _GENIE_KNN_NAME_MARKERS = ("ksg", "knn")
 
 
@@ -86,15 +77,13 @@ def median_mi_panel(x: np.ndarray, y: np.ndarray, estimators: Dict[str, Callable
 def genie_weights(estimator_bias_rates: Sequence[float], estimator_variance: Sequence[float], ridge: float = 1e-6) -> np.ndarray:
     """Solve for GENIE bias-cancelling weights.
 
-    Given K estimators with known analytical bias rates ``b_k(N)`` (e.g. KSG
-    bias goes as ``1/N``, plug-in goes as ``M/N`` for some M) and variance
+    Given K estimators with known analytical bias rates ``b_k(N)`` (e.g. KSG bias goes as ``1/N``, plug-in goes as ``M/N`` for some M) and variance
     proxies, solve:
 
         minimize  sum_k w_k^2 * var_k   s.t.  sum_k w_k = 1  and  sum_k w_k * b_k = 0
 
-    Closed-form Lagrangian solution; ``ridge`` is added to the variance diagonal only (the bias and
-    sum constraint rows are not regularised), so nearly collinear biases can still give a nearly
-    singular system and large opposite-sign weights; only an exactly singular system falls back to uniform.
+    Closed-form Lagrangian solution; ``ridge`` is added to the variance diagonal only (the bias and sum constraint rows are not regularised), so nearly collinear
+    biases can still give a nearly singular system and large opposite-sign weights; only an exactly singular system falls back to uniform.
 
     Args:
         estimator_bias_rates: known bias-rate signatures per estimator (K,).
@@ -151,10 +140,8 @@ def genie_mi_panel(x: np.ndarray, y: np.ndarray,
     constant across all estimators made the constraint system exactly singular):
         bias_rate = 5/N for a k-NN-family estimator name (substring "ksg"/"knn"), else 1/N
         variance = 1.0 (uniform)
-    An approximation of each family's real asymptotic bias ORDER, not an exact per-estimator formula -
-    good enough to break the degenerate proportionality that silently collapsed GENIE to a plain
-    unweighted mean on every call. Pass explicit ``bias_rates``/``variances`` for the real analytical
-    values when known.
+    An approximation of each family's real asymptotic bias ORDER, not an exact per-estimator formula - good enough to break the degenerate proportionality that
+    silently collapsed GENIE to a plain unweighted mean on every call. Pass explicit ``bias_rates``/``variances`` for the real analytical values when known.
     """
     estimates = []
     bias = []
@@ -193,10 +180,8 @@ def best_on_calibration_mi(
     calibration_target: Optional[np.ndarray] = None,
     seed: int = 0,
 ) -> float:
-    """Empirical bias-calibration aggregator. Runs each estimator on a known
-    no-signal calibration draw (or generates one via permutation), picks the
-    estimator with the smallest calibration MI, then uses THAT estimator on
-    the actual (x, y).
+    """Empirical bias-calibration aggregator. Runs each estimator on a known no-signal calibration draw (or generates one via permutation), picks the estimator with
+    the smallest calibration MI, then uses THAT estimator on the actual (x, y).
     """
     rng = np.random.default_rng(int(seed))
     if calibration_data is None or calibration_target is None:

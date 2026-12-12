@@ -2,13 +2,11 @@
 
 Hosts the 5 internal FI sources + 2 public entry points
 (get_model_feature_importances / plot_model_feature_importances)
-to drop the parent evaluation.py below the 1k-LOC monolith threshold.
-evaluation re-exports the public symbols so existing
+to drop the parent evaluation.py below the 1k-LOC monolith threshold. evaluation re-exports the public symbols so existing
 from mlframe.training.evaluation import plot_model_feature_importances
 imports keep working.
 
-Internal helpers stay private (underscore-prefixed) so the re-export at
-the bottom of evaluation only surfaces the public-API surface.
+Internal helpers stay private (underscore-prefixed) so the re-export at the bottom of evaluation only surfaces the public-API surface.
 """
 from __future__ import annotations
 
@@ -28,12 +26,9 @@ logger = logging.getLogger(__name__)
 # FI bar-plot figsize: half the perf-chart figsize, so the FI panels don't dominate the suite report (carved from evaluation.py with its only consumer).
 DEFAULT_FI_FIGSIZE = (7.5, 2.5)
 
-# Permutation-importance fallback caps. Used when the inner estimator has
-# neither ``feature_importances_`` nor ``coef_`` (PyTorch-Lightning MLP,
-# Keras nets, sklearn pipelines wrapping such regressors). We cap the
-# subsample size and the number of shuffles per feature so the cost stays
-# bounded on a 4M-row TVT regression with 200+ features (worst case
-# ~PERM_N_SAMPLES * len(columns) * PERM_N_REPEATS predict calls).
+# Permutation-importance fallback caps. Used when the inner estimator has neither ``feature_importances_`` nor ``coef_`` (PyTorch-Lightning MLP, Keras nets,
+# sklearn pipelines wrapping such regressors). We cap the subsample size and the number of shuffles per feature so the cost stays bounded on a 4M-row TVT
+# regression with 200+ features (worst case ~PERM_N_SAMPLES * len(columns) * PERM_N_REPEATS predict calls).
 from mlframe.training._feature_importances_cuda import (  # carved sibling; re-exported so imports and patches keep working
     _PERM_FI_MAX_SAMPLES,
     _PERM_FI_N_REPEATS,
@@ -43,10 +38,9 @@ from mlframe.training._feature_importances_cuda import (  # carved sibling; re-e
 
 
 def _find_stamped_pre_pipeline(model: Any) -> Any:
-    """``model._mlframe_pre_pipeline`` (stamped by ``_apply_pre_pipeline_transforms`` at fit time), found by
-    walking the same wrapper chain ``_unwrap_estimator_chain`` walks -- the stamp is applied to the
-    OUTERMOST ``model`` reference the training loop holds, so a direct ``getattr`` is the common case;
-    the chain walk is a defensive fallback should a future wrapper layer end up stamped instead.
+    """``model._mlframe_pre_pipeline`` (stamped by ``_apply_pre_pipeline_transforms`` at fit time), found by walking the same wrapper chain ``_unwrap_estimator_chain``
+    walks -- the stamp is applied to the OUTERMOST ``model`` reference the training loop holds, so a direct ``getattr`` is the common case; the chain walk is a
+    defensive fallback should a future wrapper layer end up stamped instead.
     """
     seen: set = set()
     cur = model
@@ -71,13 +65,11 @@ def _find_cat_code_applier(model: Any) -> Any:
     """The wrapper object exposing ``_apply_cat_codes`` (``neural/base/_base_fit_prep.py``'s mixin), found by
     walking the same wrapper chain ``_unwrap_estimator_chain`` walks.
 
-    The MLP strategy's ``pre_pipeline`` deliberately leaves categorical columns as raw strings (see
-    ``_NumericOnlyTransformer``'s docstring: "the raw categorical columns must reach the MLP estimator
-    un-scaled / un-imputed so its fit-boundary factorizer + nn.Embedding can index them") -- the actual
-    string-to-embedding-index factorization happens one level deeper, inside the Lightning wrapper's own
-    fit-time ``_cat_code_maps_``, replayed via ``_apply_cat_codes``. ``pre_pipeline.transform(X)`` alone is
-    therefore not enough for an MLP with categorical features; this finds the object ``_net_input_frame``
-    must also call to finish the encoding.
+    The MLP strategy's ``pre_pipeline`` deliberately leaves categorical columns as raw strings (see ``_NumericOnlyTransformer``'s docstring: "the raw categorical
+    columns must reach the MLP estimator un-scaled / un-imputed so its fit-boundary factorizer + nn.Embedding can index them") -- the actual
+    string-to-embedding-index factorization happens one level deeper, inside the Lightning wrapper's own fit-time ``_cat_code_maps_``, replayed via
+    ``_apply_cat_codes``. ``pre_pipeline.transform(X)`` alone is therefore not enough for an MLP with categorical features; this finds the object
+    ``_net_input_frame`` must also call to finish the encoding.
     """
     seen: set = set()
     cur = model
@@ -98,12 +90,10 @@ def _find_cat_code_applier(model: Any) -> Any:
 
 
 def _find_pipeline_in_chain(model: Any) -> Optional[Pipeline]:
-    """The first multi-step sklearn ``Pipeline`` found walking the SAME wrapper chain
-    ``_unwrap_estimator_chain`` walks. Secondary fallback for :func:`_net_input_frame` when no
-    ``_mlframe_pre_pipeline`` stamp is found (``model`` fitted by an older code path, or a caller that
-    bypassed ``_apply_pre_pipeline_transforms``) AND ``model`` itself genuinely embeds the encoder as an
-    earlier Pipeline step rather than as a sibling object. Returns ``None`` when no multi-step ``Pipeline``
-    is found anywhere in the chain.
+    """The first multi-step sklearn ``Pipeline`` found walking the SAME wrapper chain ``_unwrap_estimator_chain`` walks. Secondary fallback for
+    :func:`_net_input_frame` when no ``_mlframe_pre_pipeline`` stamp is found (``model`` fitted by an older code path, or a caller that bypassed
+    ``_apply_pre_pipeline_transforms``) AND ``model`` itself genuinely embeds the encoder as an earlier Pipeline step rather than as a sibling object. Returns
+    ``None`` when no multi-step ``Pipeline`` is found anywhere in the chain.
     """
     seen: set = set()
     cur = model
@@ -126,39 +116,30 @@ def _find_pipeline_in_chain(model: Any) -> Optional[Pipeline]:
 def _net_input_frame(model: Any, X: Any) -> Any:
     """``X`` encoded the SAME way the training loop encoded it before the net ever saw it.
 
-    The direct-net FI paths (Captum IntegratedGradients, the CUDA-batched permutation importance) call
-    ``net(X_tensor)`` directly, bypassing the training loop's own preprocessing -- so they need X in
-    whatever representation the net actually trained on, not the raw caller-supplied frame. A raw frame
-    with still-string categorical columns (the category encoder has not run on it yet) makes
-    ``pandas.DataFrame.to_numpy()`` upcast the WHOLE array to ``dtype=object`` (float + string columns have
-    no common numeric supertype), which ``torch.as_tensor`` then rejects outright -- the loud failure that
-    surfaced this gap. The quieter, more dangerous case this guards against is a raw frame that LOOKS
-    numeric (e.g. an already-int-coded categorical) but isn't in the SAME encoding the net's embedding
-    table expects: re-deriving an ad hoc encoding (e.g. factorizing strings on the spot) would silently
-    feed the net values it never saw in that arrangement during training, producing wrong-but-not-crashing
-    attributions -- worse than the loud failure, since nothing would flag it.
+    The direct-net FI paths (Captum IntegratedGradients, the CUDA-batched permutation importance) call ``net(X_tensor)`` directly, bypassing the training loop's own
+    preprocessing -- so they need X in whatever representation the net actually trained on, not the raw caller-supplied frame. A raw frame with still-string
+    categorical columns (the category encoder has not run on it yet) makes ``pandas.DataFrame.to_numpy()`` upcast the WHOLE array to ``dtype=object`` (float +
+    string columns have no common numeric supertype), which ``torch.as_tensor`` then rejects outright -- the loud failure that surfaced this gap. The quieter, more
+    dangerous case this guards against is a raw frame that LOOKS numeric (e.g. an already-int-coded categorical) but isn't in the SAME encoding the net's embedding
+    table expects: re-deriving an ad hoc encoding (e.g. factorizing strings on the spot) would silently feed the net values it never saw in that arrangement during
+    training, producing wrong-but-not-crashing attributions -- worse than the loud failure, since nothing would flag it.
 
     Two sources, chained in order (each is independently optional):
 
-    1. ``model._mlframe_pre_pipeline`` (see :func:`_find_stamped_pre_pipeline`) -- the common case.
-       ``model`` and the preprocessing pipeline (imputer / scaler, and for tree/boosting strategies a
-       category encoder too, built once per suite by ``build_pipeline``) are SIBLING objects in this
+    1. ``model._mlframe_pre_pipeline`` (see :func:`_find_stamped_pre_pipeline`) -- the common case. ``model`` and the preprocessing pipeline (imputer / scaler, and
+       for tree/boosting strategies a category encoder too, built once per suite by ``build_pipeline``) are SIBLING objects in this
        codebase: the net is fit on the pipeline's OUTPUT, the pipeline is never embedded inside ``model``.
-       ``_apply_pre_pipeline_transforms`` stamps the fitted pipeline onto ``model`` at fit time (mirroring
-       its existing ``pre_pipeline._mlframe_identity_equivalent`` bookkeeping-attr convention) specifically
-       so this function, several call layers away, can replay the FULL ``pre_pipeline.transform(X)``.
-       For an MLP, this step deliberately leaves categoricals as raw strings (see
-       ``_NumericOnlyTransformer``) -- step 2 below finishes them.
-    2. ``_apply_cat_codes`` (see :func:`_find_cat_code_applier`) -- the MLP strategy's own fit-time
-       string-to-embedding-index factorization (``_cat_code_maps_``), which never runs inside
-       ``pre_pipeline`` at all. A no-op for a model with no categorical factorization (tree/boosting
-       strategies encode categoricals via step 1's category encoder instead, not this).
+       ``_apply_pre_pipeline_transforms`` stamps the fitted pipeline onto ``model`` at fit time (mirroring its existing ``pre_pipeline._mlframe_identity_equivalent``
+       bookkeeping-attr convention) specifically so this function, several call layers away, can replay the FULL ``pre_pipeline.transform(X)``. For an MLP, this step
+       deliberately leaves categoricals as raw strings (see ``_NumericOnlyTransformer``) -- step 2 below finishes them.
+    2. ``_apply_cat_codes`` (see :func:`_find_cat_code_applier`) -- the MLP strategy's own fit-time string-to-embedding-index factorization (``_cat_code_maps_``),
+       which never runs inside ``pre_pipeline`` at all. A no-op for a model with no categorical factorization (tree/boosting strategies encode categoricals via step
+       1's category encoder instead, not this).
 
-    Falls back to ``X`` unchanged for whichever step finds nothing to replay, and to the INPUT of a step
-    that raises (an unfitted stage, a shape mismatch, ...) -- this is a best-effort diagnostic path, not a
-    training-critical one, so a partial result is still better than aborting Captum/the CUDA kernel
-    outright. :func:`_find_pipeline_in_chain` is a last-resort fallback for the case ``model`` itself
-    embeds the encoder as an earlier Pipeline step rather than as a sibling ``pre_pipeline``.
+    Falls back to ``X`` unchanged for whichever step finds nothing to replay, and to the INPUT of a step that raises (an unfitted stage, a shape mismatch, ...) --
+    this is a best-effort diagnostic path, not a training-critical one, so a partial result is still better than aborting Captum/the CUDA kernel outright.
+    :func:`_find_pipeline_in_chain` is a last-resort fallback for the case ``model`` itself embeds the encoder as an earlier Pipeline step rather than as a sibling
+    ``pre_pipeline``.
     """
     out = X
     pre_pipeline = _find_stamped_pre_pipeline(model)
@@ -186,12 +167,9 @@ def _net_input_frame(model: Any, X: Any) -> Any:
 def _unwrap_estimator_chain(model: Any) -> Any:
     """Walk standard sklearn / mlframe wrappers to the inner estimator.
 
-    Handles ``Pipeline`` (final step), ``TransformedTargetRegressor``
-    (``.regressor_`` / ``.regressor``), and meta-estimator attributes
-    (``estimator_``, ``base_estimator_``). Stops as soon as we hit
-    something that exposes a native FI / coef attribute -- the caller's
-    permutation fallback uses ``model`` as-is so unwrapping past a
-    PyTorch regressor would break the predict signature.
+    Handles ``Pipeline`` (final step), ``TransformedTargetRegressor`` (``.regressor_`` / ``.regressor``), and meta-estimator attributes (``estimator_``,
+    ``base_estimator_``). Stops as soon as we hit something that exposes a native FI / coef attribute -- the caller's permutation fallback uses ``model`` as-is so
+    unwrapping past a PyTorch regressor would break the predict signature.
     """
     seen = set()
     cur = model
@@ -214,30 +192,23 @@ def _unwrap_estimator_chain(model: Any) -> Any:
     return cur
 
 
-# Adaptive scorer: PyTorch-Lightning / Keras / custom predict-only
-# wrappers usually lack a sklearn-style ``.score(X, y)`` method, so
-# ``permutation_importance`` would raise "estimator does not have a
-# 'score' method". Supplying an explicit callable that dispatches
-# to r2_score (regression) or accuracy_score (classification) based
-# on predict's dtype keeps both paths working without the caller
-# threading a task hint.
+# Adaptive scorer: PyTorch-Lightning / Keras / custom predict-only wrappers usually lack a sklearn-style ``.score(X, y)`` method, so ``permutation_importance``
+# would raise "estimator does not have a 'score' method". Supplying an explicit callable that dispatches to r2_score (regression) or accuracy_score
+# (classification) based on predict's dtype keeps both paths working without the caller threading a task hint.
 def _adaptive_permutation_scorer(estimator: Any, X: Any, y: Any, sample_weight: Optional[np.ndarray] = None) -> float:
     """Score ``estimator`` on a private, writeable copy of ``X`` using r2/accuracy chosen from the predictions' dtype, for wrappers lacking a sklearn-style ``.score()``.
 
-    ``sample_weight`` is accepted (not just ignored) because sklearn's ``permutation_importance``
-    calls ``scoring(estimator, X, y, sample_weight=sample_weight)`` whenever its own ``sample_weight``
-    argument is non-None -- an unweighted-only signature would raise ``TypeError`` on every call.
+    ``sample_weight`` is accepted (not just ignored) because sklearn's ``permutation_importance`` calls ``scoring(estimator, X, y, sample_weight=sample_weight)``
+    whenever its own ``sample_weight`` argument is non-None -- an unweighted-only signature would raise ``TypeError`` on every call.
     """
     try:
-        # CatBoost.predict() flips its input ndarray to read-only; sklearn reuses one X_permuted buffer and
-        # shuffles it in place across n_repeats, so predicting on it directly makes the next shuffle raise
-        # "assignment destination is read-only". Predict on a private copy to keep sklearn's buffer writeable.
+        # CatBoost.predict() flips its input ndarray to read-only; sklearn reuses one X_permuted buffer and shuffles it in place across n_repeats, so predicting on it
+        # directly makes the next shuffle raise "assignment destination is read-only". Predict on a private copy to keep sklearn's buffer writeable.
         preds = estimator.predict(np.array(X, copy=True) if isinstance(X, np.ndarray) else X)
     except Exception as exc:
-        # Throttled WARNING, not debug. `-inf` for every permutation makes baseline and permuted scores
-        # equal, so the importances come out uninformative rather than wrong -- which is exactly why a
-        # genuinely broken estimator would otherwise never be noticed. The scorer runs once per feature per
-        # repeat, so a plain warning would spam; a throttled one surfaces it a handful of times per process.
+        # Throttled WARNING, not debug. `-inf` for every permutation makes baseline and permuted scores equal, so the importances come out uninformative rather than wrong
+        # -- which is exactly why a genuinely broken estimator would otherwise never be noticed. The scorer runs once per feature per repeat, so a plain warning would
+        # spam; a throttled one surfaces it a handful of times per process.
         log_throttle(
             logger,
             "permutation_fi_scorer_predict_failed",
@@ -279,31 +250,20 @@ def _permutation_feature_importances(
 ) -> Optional[np.ndarray] | Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
     """Permutation importance for estimators without native FI / coef.
 
-    Falls back to ``sklearn.inspection.permutation_importance`` on a
-    capped row sample. Returns ``None`` if the model can't predict on
-    the supplied X (wrong column set, optional dep missing) so the
-    caller logs + omits the chart rather than crashing the whole
-    report.
+    Falls back to ``sklearn.inspection.permutation_importance`` on a capped row sample. Returns ``None`` if the model can't predict on the supplied X (wrong column
+    set, optional dep missing) so the caller logs + omits the chart rather than crashing the whole report.
 
-    ``return_std=True`` returns ``(mean, std)`` so the FI chart can draw
-    per-feature error-bar whiskers; ``std`` is the per-repeat dispersion
-    from ``permutation_importance``. The None failure case becomes
-    ``(None, None)`` to keep the tuple shape stable for the caller.
+    ``return_std=True`` returns ``(mean, std)`` so the FI chart can draw per-feature error-bar whiskers; ``std`` is the per-repeat dispersion from
+    ``permutation_importance``. The None failure case becomes ``(None, None)`` to keep the tuple shape stable for the caller.
 
-    ``sample_weight`` (aligned to ``X``/``y``), when given, is forwarded to sklearn's
-    ``permutation_importance`` (which sub-samples it consistently with ``X_sub``/``y_sub``) and threaded
-    into the regression branch's ``fast_r2_score`` -- without it, FI ranking for a weighted-fit model is
-    silently computed against an unweighted R2, which can rank features differently than the objective the
-    model actually optimized. The classification branch's ``accuracy_ratio`` has no weighted variant
-    anywhere in this codebase, so it stays unweighted regardless (honestly, not silently).
+    ``sample_weight`` (aligned to ``X``/``y``), when given, is forwarded to sklearn's ``permutation_importance`` (which sub-samples it consistently with
+    ``X_sub``/``y_sub``) and threaded into the regression branch's ``fast_r2_score`` -- without it, FI ranking for a weighted-fit model is silently computed against
+    an unweighted R2, which can rank features differently than the objective the model actually optimized. The classification branch's ``accuracy_ratio`` has no
+    weighted variant anywhere in this codebase, so it stays unweighted regardless (honestly, not silently).
     """
-    # ensemble aggregator entries (EnsARITHM/HARM/MEDIAN/...)
-    # arrive here with ``model=None`` because the per-member voting
-    # logic doesn't expose a sklearn-style ``predict`` boundary. sklearn
-    # permutation_importance then raises "estimator parameter must be an
-    # object implementing 'fit'. Got None instead." Short-circuit with a
-    # DEBUG-level note (was WARN, which spammed the log 6 times per
-    # target -- once per ensemble flavour).
+    # ensemble aggregator entries (EnsARITHM/HARM/MEDIAN/...) arrive here with ``model=None`` because the per-member voting logic doesn't expose a sklearn-style
+    # ``predict`` boundary. sklearn permutation_importance then raises "estimator parameter must be an object implementing 'fit'. Got None instead." Short-circuit
+    # with a DEBUG-level note (was WARN, which spammed the log 6 times per target -- once per ensemble flavour).
     _fail = (lambda: (None, None)) if return_std else (lambda: None)
     if model is None:
         logger.debug("permutation_importance skipped: model is None (ensemble " "aggregator without sklearn-style estimator surface).")
@@ -342,24 +302,15 @@ def _permutation_feature_importances(
         y_sub = y_arr
         sw_sub = sw_arr
     # Threading backend (NOT loky / multiprocessing):
-    # ``profiling/bench_permutation_fi_nn.py`` measured a
-    # ~1.4x median speedup across 6 NN-FI scenarios when
-    # ``permutation_importance`` runs inside ``joblib.parallel_backend
-    # ('threading')`` vs n_jobs=1. The same sweep showed loky/process
-    # backend was 3-4x SLOWER for PyTorch estimators on Windows
-    # (worker spawn ~2s each × cpu_count + per-task model pickle
-    # dominates wall time; n_jobs=-1 with loky on a 200-feature
-    # 5k-row task: 18.2s vs 5.7s baseline). Threading wins because
-    # PyTorch matmul releases the GIL in its C++ kernels and there is
-    # no model / X pickling cost. RSS overhead measured at <50 MB on
-    # the same shape.
-    # This loop calls ``estimator.predict()`` concurrently from many joblib threading-backend workers on this
-    # ONE shared ``model``. For a torch/Lightning-backed estimator this is safe: ``run_with_cuda_cpu_fallback``
-    # (``_cuda_fallback.py``) serializes every Trainer-construction/predict call process-wide via a lock, so no
-    # two threads can ever be mid-forward-pass while another mutates device placement during CUDA-error
-    # recovery, and Lightning's own class-level DataLoader monkeypatching (entered on every predict call) can
-    # never race either. GPU acceleration is NOT sacrificed here -- see the lock's docstring for why forcing
-    # every concurrent predict to CPU (an earlier, narrower attempt at this fix) was unnecessary.
+    # ``profiling/bench_permutation_fi_nn.py`` measured a ~1.4x median speedup across 6 NN-FI scenarios when ``permutation_importance`` runs inside
+    # ``joblib.parallel_backend ('threading')`` vs n_jobs=1. The same sweep showed loky/process backend was 3-4x SLOWER for PyTorch estimators on Windows (worker
+    # spawn ~2s each × cpu_count + per-task model pickle dominates wall time; n_jobs=-1 with loky on a 200-feature 5k-row task: 18.2s vs 5.7s baseline). Threading
+    # wins because PyTorch matmul releases the GIL in its C++ kernels and there is no model / X pickling cost. RSS overhead measured at <50 MB on the same shape. This
+    # loop calls ``estimator.predict()`` concurrently from many joblib threading-backend workers on this ONE shared ``model``. For a torch/Lightning-backed estimator
+    # this is safe: ``run_with_cuda_cpu_fallback`` (``_cuda_fallback.py``) serializes every Trainer-construction/predict call process-wide via a lock, so no two
+    # threads can ever be mid-forward-pass while another mutates device placement during CUDA-error recovery, and Lightning's own class-level DataLoader
+    # monkeypatching (entered on every predict call) can never race either. GPU acceleration is NOT sacrificed here -- see the lock's docstring for why forcing every
+    # concurrent predict to CPU (an earlier, narrower attempt at this fix) was unnecessary.
     try:
         import joblib
         with joblib.parallel_backend("threading", n_jobs=-1):
@@ -379,13 +330,10 @@ def _permutation_feature_importances(
     return mean
 
 
-# Captum IntegratedGradients sample cap. Bench (profiling/bench_mlp_fi_methods.py)
-# at n_samples=500 + n_steps=20 matched permutation recall@10=1.00 across the
-# 5k/200, 2k/500, 1k/50 scenarios with ~5x speedup on the 500-feature case
-# (0.835s vs 5.020s) and ~0.4-0.8x on small ones (overhead-dominated). The
-# 500-row cap keeps the per-attribute backward-pass cost bounded on 4M-row
-# test splits without losing accuracy (IG converges by row sub-sampling +
-# averaging absolute attributions).
+# Captum IntegratedGradients sample cap. Bench (profiling/bench_mlp_fi_methods.py) at n_samples=500 + n_steps=20 matched permutation recall@10=1.00 across the
+# 5k/200, 2k/500, 1k/50 scenarios with ~5x speedup on the 500-feature case (0.835s vs 5.020s) and ~0.4-0.8x on small ones (overhead-dominated). The 500-row cap
+# keeps the per-attribute backward-pass cost bounded on 4M-row test splits without losing accuracy (IG converges by row sub-sampling + averaging absolute
+# attributions).
 _CAPTUM_IG_N_SAMPLES: int = 500
 _CAPTUM_IG_N_STEPS: int = 20
 
@@ -395,18 +343,14 @@ _CAPTUM_IG_N_STEPS: int = 20
 #                                    F=2.91s (3.93x faster than A)
 #   1k x 200 features, n_repeats=10: A=3.23s,  F=1.44s (2.25x)
 #   2k x 500 features, n_repeats=5:  A=10.23s, F=7.13s (1.43x)
-# CUDA wins biggest with n_repeats >= 3 (warmup cost amortised) and
-# moderate-to-large n_features (per-call overhead matters more than
-# raw matmul). Below ``_CUDA_PERM_MIN_FEATURES`` features the warmup
-# is not amortised and threading wins.
+# CUDA wins biggest with n_repeats >= 3 (warmup cost amortised) and moderate-to-large n_features (per-call overhead matters more than raw matmul). Below
+# ``_CUDA_PERM_MIN_FEATURES`` features the warmup is not amortised and threading wins.
 _CUDA_PERM_MIN_FEATURES: int = 50
 _CUDA_PERM_MIN_REPEATS: int = 2
 
 
 def _torch_module_from_model(model: Any):
-    """Locate the ``torch.nn.Module`` core inside a sklearn / Lightning /
-    pipeline wrapper. Returns the module or None when not a torch model.
-    """
+    """Locate the ``torch.nn.Module`` core inside a sklearn / Lightning / pipeline wrapper. Returns the module or None when not a torch model."""
     try:
         import torch.nn as nn
     except ImportError as e:
@@ -439,17 +383,13 @@ def _torch_module_from_model(model: Any):
 
 def _first_layer_weight_importance(net) -> Optional[np.ndarray]:
     """Ultra-fast ``|W1|.sum(axis=hidden)`` proxy. NO X/y, NO predict
-    calls. Reliable only when no feature-mixing layer precedes the
-    first ``nn.Linear``; BatchNorm / LayerNorm / Dropout in front are
-    fine (they don't mix features).
+    calls. Reliable only when no feature-mixing layer precedes the first ``nn.Linear``; BatchNorm / LayerNorm / Dropout in front are fine (they don't mix features).
 
     Bench (2026-05-26 profiling/bench_mlp_fi_methods.py): ~10000x faster
-    than permutation, but recall@10 of true informative features
-    dropped to 0.40 on the 5k/200 scenario -- BN gamma/beta
-    parameters effectively re-weight features and absorb signal from
+    than permutation, but recall@10 of true informative features dropped to 0.40 on the 5k/200 scenario -- BN gamma/beta parameters effectively re-weight features
+    and absorb signal from
     the raw |W| view. Useful as a CHEAP HINT (e.g. for a quick
-    pre-screen) but NOT as a primary FI source. Wired behind opt-in
-    flag.
+    pre-screen) but NOT as a primary FI source. Wired behind opt-in flag.
     """
     try:
         import torch.nn as nn
@@ -479,11 +419,8 @@ def _captum_integrated_gradients_importance(
 ) -> Optional[np.ndarray]:
     """IntegratedGradients attribution averaged over a row subsample.
 
-    Returns per-input absolute attribution. Bench matched permutation
-    recall@10=1.00 on synthetic with known ground truth (200, 500, 50
-    feature scenarios). Requires the model to be a single torch
-    Module that accepts the raw feature tensor (Lightning regressors
-    expose this via ``.network``).
+    Returns per-input absolute attribution. Bench matched permutation recall@10=1.00 on synthetic with known ground truth (200, 500, 50 feature scenarios). Requires
+    the model to be a single torch Module that accepts the raw feature tensor (Lightning regressors expose this via ``.network``).
     """
     try:
         import torch
@@ -548,44 +485,34 @@ def get_model_feature_importances(
     Native FI sources, in precedence:
       1. ``feature_importances_`` (tree-based: CatBoost / XGBoost / LightGBM / sklearn).
       2. ``coef_`` (linear / ridge / lasso).
-      3. Permutation importance (sklearn ``permutation_importance``) when
-         the inner estimator exposes neither attribute -- e.g.
-         ``PytorchLightningRegressor`` / Keras nets / any custom
-         predict-only wrapper. Requires ``X`` + ``y`` from the caller.
+      3. Permutation importance (sklearn ``permutation_importance``) when the inner estimator exposes neither attribute -- e.g. ``PytorchLightningRegressor`` / Keras
+         nets / any custom predict-only wrapper. Requires ``X`` + ``y`` from the caller.
 
-    Walks through ``Pipeline``, ``TransformedTargetRegressor``, and the
-    common meta-estimator attribute chain (``regressor_`` /
-    ``estimator_`` / ``base_estimator_`` / ``best_estimator_``) to find
-    the innermost FI-bearing estimator. If none of them carry FI, the
-    OUTER model is used for permutation (so the full predict pipeline,
-    including target standardisation, is respected).
+    Walks through ``Pipeline``, ``TransformedTargetRegressor``, and the common meta-estimator attribute chain (``regressor_`` / ``estimator_`` / ``base_estimator_``
+    / ``best_estimator_``) to find the innermost FI-bearing estimator. If none of them carry FI, the OUTER model is used for permutation (so the full predict
+    pipeline, including target standardisation, is respected).
 
     Parameters
     ----------
     model : Any
-        Trained model (possibly wrapped). The permutation fallback
-        always calls ``predict`` on the OUTER model.
+        Trained model (possibly wrapped). The permutation fallback always calls ``predict`` on the OUTER model.
     columns : Sequence[str]
         Feature column names.
     return_df : bool, default=False
         If True, return a DataFrame with feature names and importances.
     X, y : array-like, optional
-        Required for permutation-importance fallback. Pass the test (or
-        validation) feature matrix + target. When omitted, the
-        fallback is skipped and ``None`` is returned for non-native
-        estimators.
+        Required for permutation-importance fallback. Pass the test (or validation) feature matrix + target. When omitted, the fallback is skipped and ``None`` is
+        returned for non-native estimators.
     sample_weight : array-like, optional
-        Aligned to ``X``/``y``. Forwarded to the permutation-importance fallback (see
-        ``_permutation_feature_importances``) so a weighted-fit model's FI ranking reflects the same
-        objective it was actually trained on. Ignored for the native ``feature_importances_``/``coef_``
-        paths (those read the model's own already-weighted-fit attributes directly).
+        Aligned to ``X``/``y``. Forwarded to the permutation-importance fallback (see ``_permutation_feature_importances``) so a weighted-fit model's FI ranking
+        reflects the same objective it was actually trained on. Ignored for the native ``feature_importances_``/``coef_`` paths (those read the model's own
+        already-weighted-fit attributes directly).
 
     Returns
     -------
     np.ndarray, pd.DataFrame, or None
-        Feature importances array (non-negative: coefficient magnitude for
-        ``coef_``, tree FI / permutation otherwise), or DataFrame (if return_df=True),
-        or None when no source is available.
+        Feature importances array (non-negative: coefficient magnitude for ``coef_``, tree FI / permutation otherwise), or DataFrame (if return_df=True), or None when
+        no source is available.
     """
     inner = _unwrap_estimator_chain(model)
     feature_importances: Optional[np.ndarray] = None
@@ -596,8 +523,7 @@ def get_model_feature_importances(
         feature_importances, feature_importances_std = _non_native_importances(model, X, y, nn_fi_method, sample_weight)
     if feature_importances is not None:
         feature_importances = np.asarray(feature_importances, dtype=np.float64)
-        # Length mismatch -> the proxy applied to the wrong layer
-        # (e.g. an embedding-prefixed net). Don't return mis-sized FI.
+        # Length mismatch -> the proxy applied to the wrong layer (e.g. an embedding-prefixed net). Don't return mis-sized FI.
         if columns is not None and len(columns) > 0 and feature_importances.size != len(columns):
             logger.warning(
                 "FI length mismatch: %d values vs %d columns; skipping.",
@@ -651,8 +577,7 @@ def _non_native_importances(model, X, y, nn_fi_method, sample_weight):
     """
     feature_importances: Optional[np.ndarray] = None
     feature_importances_std: Optional[np.ndarray] = None
-    # Non-native source: try the NN-specific paths first when the
-    # model is a torch Module wrapper. ``nn_fi_method``:
+    # Non-native source: try the NN-specific paths first when the model is a torch Module wrapper. ``nn_fi_method``:
     #   * "auto"            -> Captum IG if available, else permutation.
     #                          When CUDA + torch model + n_features
     #                          >= 50, the permutation fallback uses
@@ -665,12 +590,10 @@ def _non_native_importances(model, X, y, nn_fi_method, sample_weight):
     #   * "permutation_cuda"-> Force the CUDA-batched kernel
     #                          (skips when no CUDA / not a torch model).
     net = _torch_module_from_model(model)
-    # Captum / the CUDA-batched kernel call the net DIRECTLY (bypassing the pipeline's own
-    # .predict(), which applies the category encoder / scaler steps first) -- replay those steps
-    # here so the net sees the SAME representation it was trained on, not the raw caller frame.
-    # Only worth computing when there IS a net to feed it to (tree/coef models never reach here).
-    # Every net consumer subsamples (Captum 500 rows, CUDA/permutation 5000) and "first_layer" ignores X, so subsample ONCE before the full
-    # transform + cat-encode and skip it entirely for "first_layer" (audit 40-F10). The permutation fallbacks keep the full X / y.
+    # Captum / the CUDA-batched kernel call the net DIRECTLY (bypassing the pipeline's own .predict(), which applies the category encoder / scaler steps first) --
+    # replay those steps here so the net sees the SAME representation it was trained on, not the raw caller frame. Only worth computing when there IS a net to feed it
+    # to (tree/coef models never reach here). Every net consumer subsamples (Captum 500 rows, CUDA/permutation 5000) and "first_layer" ignores X, so subsample ONCE
+    # before the full transform + cat-encode and skip it entirely for "first_layer" (audit 40-F10). The permutation fallbacks keep the full X / y.
     _net_X = None
     _net_y = y
     if X is not None and net is not None and nn_fi_method != "first_layer":
@@ -681,8 +604,7 @@ def _non_native_importances(model, X, y, nn_fi_method, sample_weight):
     elif nn_fi_method in ("auto", "captum") and net is not None and X is not None:
         feature_importances = _captum_integrated_gradients_importance(net, _net_X)
         if feature_importances is None and nn_fi_method == "auto" and y is not None:
-            # Captum unavailable -> try CUDA-batched permutation when
-            # n_features justifies the warmup amortisation.
+            # Captum unavailable -> try CUDA-batched permutation when n_features justifies the warmup amortisation.
             _n_feats = _net_X.shape[1] if _net_X is not None and hasattr(_net_X, "shape") and len(_net_X.shape) == 2 else None
             # The CUDA kernel scores with an unweighted R2, so a weighted fit must not use it (audit 27-F7).
             if net is not None and _n_feats is not None and _n_feats >= _CUDA_PERM_MIN_FEATURES and sample_weight is None:
@@ -707,54 +629,30 @@ def _importances_from_inner_estimator(inner, X, y, sample_weight, feature_import
     elif hasattr(inner, "coef_"):
         feature_importances = _collapse_coef(np.asarray(inner.coef_))
     elif (
-        # MultiOutputClassifier / MultiOutputRegressor wrap a base estimator
-        # one-per-label; the wrapper exposes ``estimators_`` (the fitted list)
-        # but NOT the aggregate ``feature_importances_`` / ``coef_``.
-        # Without this branch every multilabel CB / XGB / LGB combo falls
-        # through to permutation_importance per (model, split) and pays many
-        # seconds where the child's native FI would aggregate in
-        # milliseconds. c0008 profile (multilabel cb+hgb @200k):
-        # 35.8 s cumtime / 26 calls of ``_permutation_feature_importances``;
-        # CB-multilabel branches would have aggregated natively.
+        # MultiOutputClassifier / MultiOutputRegressor wrap a base estimator one-per-label; the wrapper exposes ``estimators_`` (the fitted list) but NOT the aggregate
+        # ``feature_importances_`` / ``coef_``. Without this branch every multilabel CB / XGB / LGB combo falls through to permutation_importance per (model, split) and
+        # pays many seconds where the child's native FI would aggregate in milliseconds. c0008 profile (multilabel cb+hgb @200k):
+        # 35.8 s cumtime / 26 calls of ``_permutation_feature_importances``; CB-multilabel branches would have aggregated natively.
         #
-        # iter577: two follow-up upgrades over the
-        # iter562 b21eaf3c version of this branch.
+        # iter577: two follow-up upgrades over the iter562 b21eaf3c version of this branch.
         #
-        # (A) ROBUST AGGREGATOR. The original ``np.mean`` over signed
-        # ``coef_`` entries can produce a misleadingly small (or zero)
-        # aggregate when two labels carry strong-but-opposite-sign
-        # weights for the same feature -- the mean cancels them out
-        # and a genuinely-important feature gets pushed to the bottom
-        # of the report. For ``coef_`` aggregation we now use
+        # (A) ROBUST AGGREGATOR. The original ``np.mean`` over signed ``coef_`` entries can produce a misleadingly small (or zero) aggregate when two labels carry
+        # strong-but-opposite-sign weights for the same feature -- the mean cancels them out and a genuinely-important feature gets pushed to the bottom of the report.
+        # For ``coef_`` aggregation we now use
         # ``np.median(np.abs(per_child), axis=0)``: |coef| is the
         # standard signed-coefficient feature-importance proxy in
         # sklearn (LogisticRegression.coef_ etc. all report |coef|
-        # in feature_importances_ when available), and the median is
-        # outlier-robust to a single label whose magnitude is several
-        # orders larger than its siblings (an XOR-style label or a
-        # near-constant label). For ``feature_importances_``
-        # aggregation (already non-negative; CB / XGB / LGB) we keep
-        # mean because sign-cancellation is impossible. See
-        # ``tests/training/test_multioutput_fi_robust_aggregator_biz_value.py``
-        # for the regression-multilabel biz-value demonstration.
+        # in feature_importances_ when available), and the median is outlier-robust to a single label whose magnitude is several orders larger than its siblings (an
+        # XOR-style label or a near-constant label). For ``feature_importances_`` aggregation (already non-negative; CB / XGB / LGB) we keep mean because
+        # sign-cancellation is impossible. See ``tests/training/test_multioutput_fi_robust_aggregator_biz_value.py`` for the regression-multilabel biz-value
+        # demonstration.
         #
-        # (B) HGB-MULTILABEL PER-CHILD PERMUTATION FALLBACK. The
-        # earlier b21eaf3c version returned None whenever any child
-        # lacked both ``feature_importances_`` and ``coef_`` (the
-        # sklearn ``HistGradientBoostingClassifier`` /
-        # ``...Regressor`` case -- no native FI at any sklearn
-        # version). The code then fell through to a wrapper-level
-        # permutation_importance which pays full predict overhead on
-        # the multilabel WRAPPER (calls each child then stacks the
-        # output, then sklearn scoring expects 2-D y). The per-child
-        # ladder below runs ``_permutation_feature_importances`` on
-        # each native-FI-less child with the 1-D ``y[:, j]`` slice
-        # instead, returning a per-label FI that aggregates through
-        # the same robust median path. Native FI children
-        # contribute via the cheap path; per-child permutation
-        # children contribute via the (still slow) sklearn path --
-        # but at least the result is now a real aggregate and a
-        # mixed CB+HGB multilabel combo gets the CB labels via
+        # (B) HGB-MULTILABEL PER-CHILD PERMUTATION FALLBACK. The earlier b21eaf3c version returned None whenever any child lacked both ``feature_importances_`` and
+        # ``coef_`` (the sklearn ``HistGradientBoostingClassifier`` / ``...Regressor`` case -- no native FI at any sklearn version). The code then fell through to a
+        # wrapper-level permutation_importance which pays full predict overhead on the multilabel WRAPPER (calls each child then stacks the output, then sklearn scoring
+        # expects 2-D y). The per-child ladder below runs ``_permutation_feature_importances`` on each native-FI-less child with the 1-D ``y[:, j]`` slice instead,
+        # returning a per-label FI that aggregates through the same robust median path. Native FI children contribute via the cheap path; per-child permutation children
+        # contribute via the (still slow) sklearn path -- but at least the result is now a real aggregate and a mixed CB+HGB multilabel combo gets the CB labels via
         # cheap-native and only HGB labels pay permutation cost.
         hasattr(inner, "estimators_")
         and isinstance(getattr(inner, "estimators_", None), (list, tuple))
@@ -777,8 +675,7 @@ def _importances_from_inner_estimator(inner, X, y, sample_weight, feature_import
                 per_child.append(None)  # type: ignore[arg-type]
                 kinds.append("permutation")
                 needs_perm.append(j)
-        # Pass 2: per-child permutation for HGB-like children. Requires
-        # a 2-D y so we can slice ``y[:, j]`` for each label.
+        # Pass 2: per-child permutation for HGB-like children. Requires a 2-D y so we can slice ``y[:, j]`` for each label.
         if needs_perm and X is not None and y is not None:
             try:
                 y_arr = y.to_numpy() if hasattr(y, "to_numpy") else np.asarray(y)
@@ -790,15 +687,12 @@ def _importances_from_inner_estimator(inner, X, y, sample_weight, feature_import
                     child_fi = _permutation_feature_importances(children[j], X, y_arr[:, j], sample_weight=sample_weight)
                     if child_fi is not None:
                         per_child[j] = np.asarray(child_fi)
-        # Drop any child whose permutation also failed (None placeholder).
-        # Filter (kinds, per_child) in lockstep so the indices stay aligned.
+        # Drop any child whose permutation also failed (None placeholder). Filter (kinds, per_child) in lockstep so the indices stay aligned.
         _filtered = [(k, fi) for k, fi in zip(kinds, per_child) if fi is not None]
         kinds = [k for k, _ in _filtered]
         per_child = [fi for _, fi in _filtered]
-        # Aggregate when shapes line up. For ``coef_`` contributions
-        # use ``median(abs(...))`` (robust to sign cancellation + outlier
-        # label magnitudes). For ``feature_importances_`` / permutation
-        # (already non-negative) use mean.
+        # Aggregate when shapes line up. For ``coef_`` contributions use ``median(abs(...))`` (robust to sign cancellation + outlier label magnitudes). For
+        # ``feature_importances_`` / permutation (already non-negative) use mean.
         if per_child and all(fi.shape == per_child[0].shape for fi in per_child):
             if any(k == "native_coef" for k in kinds):
                 # |coef|-median: sign-canceling-safe + outlier-robust.
@@ -866,9 +760,8 @@ def plot_model_feature_importances(
     model_name : str, optional
         Title for the plot.
     num_factors : int, default=15
-        Maximum number of features to display. Reduced from 40 so
-        plots stay scannable on common feature counts; override via
-        ``reporting_config.fi_top_n`` in ``train_mlframe_models_suite``.
+        Maximum number of features to display. Reduced from 40 so plots stay scannable on common feature counts; override via ``reporting_config.fi_top_n`` in
+        ``train_mlframe_models_suite``.
     figsize : tuple, default=(7.5, 2.5)
         Figure size for the plot.
     positive_fi_only : bool, default=False

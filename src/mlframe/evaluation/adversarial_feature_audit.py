@@ -1,14 +1,12 @@
 """Adversarial-validation feature audit: empirically test the blanket-ban heuristic instead of trusting it.
 
-A common but poorly-validated practice is to drop any feature that contributes strongly to train/test
-separability under adversarial validation (:func:`mlframe.reporting.charts.drift.adversarial_auc`'s gain
-importances), on the assumption that a distinguishable feature must hurt generalization. A 5th-place
-IEEE-CIS-fraud writeup ran a controlled 3-way pseudo train/public/private split and found this assumption
+A common but poorly-validated practice is to drop any feature that contributes strongly to train/test separability under adversarial validation
+(:func:`mlframe.reporting.charts.drift.adversarial_auc`'s gain importances), on the assumption that a distinguishable feature must hurt generalization. A
+5th-place IEEE-CIS-fraud writeup ran a controlled 3-way pseudo train/public/private split and found this assumption
 false: "regardless of the value of AUC of Adversarial Validation, if OOF is high, public and private AUC tend
-to be high" -- i.e. a feature's adversarial-AUC contribution is a poor predictor of whether it actually hurts
-holdout generalization. This module operationalizes that check: rather than a binary ban, it ablates each
-adversarial-flagged feature inside a pseudo train/public/private split (built from labeled train data only,
-mimicking the leaderboard split structure) and reports whether dropping the feature actually helps.
+to be high" -- i.e. a feature's adversarial-AUC contribution is a poor predictor of whether it actually hurts holdout generalization. This module
+operationalizes that check: rather than a binary ban, it ablates each adversarial-flagged feature inside a pseudo train/public/private split (built from labeled
+train data only, mimicking the leaderboard split structure) and reports whether dropping the feature actually helps.
 """
 from __future__ import annotations
 
@@ -29,9 +27,8 @@ def _recommendation(delta: float, min_auc_delta: float) -> str:
 def _importance_vs_delta_rank_correlation(audited: list) -> float:
     """Spearman rank correlation of adversarial importance against the ablation delta; NaN when not measurable.
 
-    Ranks, as documented: LightGBM gain importances are heavy-tailed, and a Pearson correlation on the raw gains was
-    decided by the single largest one. NaN rather than 0.0 when it cannot be measured, because 0.0 is exactly the value
-    that reads as CONFIRMING the source finding.
+    Ranks, as documented: LightGBM gain importances are heavy-tailed, and a Pearson correlation on the raw gains was decided by the single largest one. NaN rather
+    than 0.0 when it cannot be measured, because 0.0 is exactly the value that reads as CONFIRMING the source finding.
     """
     if len(audited) < 2:
         return float("nan")
@@ -66,8 +63,7 @@ def adversarial_validation_feature_audit(
     feature_names
         Column names; inferred from ``X_train`` if it is a DataFrame.
     top_k_features
-        How many of the highest adversarial-gain-importance features to ablate-test (bounded by the number
-        of features actually present).
+        How many of the highest adversarial-gain-importance features to ablate-test (bounded by the number of features actually present).
     pseudo_public_frac, pseudo_private_frac
         Fraction of ``X_train``/``y_train`` (after removing the pseudo-train portion) held out as a 3-way
         pseudo train/public/private split, simulating the competition leaderboard structure without needing
@@ -78,33 +74,27 @@ def adversarial_validation_feature_audit(
     lgbm_params
         Passed through to the LightGBM models fit inside the pseudo-split ablation.
     stability_folds
-        Opt-in. When set to an int >= 2, repeats the pseudo-split (with ``stability_folds`` independent
-        reshuffles seeded ``seed, seed+1, ..., seed+stability_folds-1``, each also re-fitting its own
-        ablation models) and adds a ``"stability"`` block to every audited feature reporting how much its
-        keep/drop call moves across reshuffles. A single random split can flip a borderline feature's
-        recommendation by chance; this mode distinguishes robust calls (low delta variance, unanimous
-        keep/drop vote) from noisy ones a caller should not trust from one split alone. Left ``None`` (the
-        default), behavior and output are bit-identical to the pre-stability-mode implementation.
+        Opt-in. When set to an int >= 2, repeats the pseudo-split (with ``stability_folds`` independent reshuffles seeded ``seed, seed+1, ..., seed+stability_folds-1``,
+        each also re-fitting its own ablation models) and adds a ``"stability"`` block to every audited feature reporting how much its keep/drop call moves across
+        reshuffles. A single random split can flip a borderline feature's recommendation by chance; this mode distinguishes robust calls (low delta variance, unanimous
+        keep/drop vote) from noisy ones a caller should not trust from one split alone. Left ``None`` (the default), behavior and output are bit-identical to the
+        pre-stability-mode implementation.
     min_auc_delta
-        Smallest pseudo-private AUC change that counts as evidence either way. A feature whose ablation moves the AUC
-        by less is ``"inconclusive"``: the two fits differ by one column and a random split, so the sign of a
-        +2e-5 difference is fit noise, and turning it into a ``"drop"`` would issue exactly the kind of unvalidated
+        Smallest pseudo-private AUC change that counts as evidence either way. A feature whose ablation moves the AUC by less is ``"inconclusive"``: the two fits differ
+        by one column and a random split, so the sign of a +2e-5 difference is fit noise, and turning it into a ``"drop"`` would issue exactly the kind of unvalidated
         per-feature ban this module exists to question.
 
     Returns
     -------
     dict
-        ``adversarial_auc`` (train-vs-test separability), ``audited_features`` (list of dicts, one per
-        ablated feature: ``name``, ``adversarial_importance``, ``private_auc_delta_when_dropped`` (positive =
-        dropping the feature IMPROVED pseudo-private AUC, i.e. the ban heuristic was right for this feature;
-        negative = dropping HURT pseudo-private AUC, i.e. keep it despite the adversarial flag), and
-        ``recommendation`` (``"drop"`` / ``"keep"``, or ``"inconclusive"`` inside ``+/- min_auc_delta``), plus a ``"stability"`` sub-dict when ``stability_folds``
-        is set: ``delta_values`` (per-fold ``private_auc_delta_when_dropped``), ``delta_std``, ``keep_frac``
-        (fraction of folds recommending "keep"), and ``stable`` (``True`` iff ``keep_frac`` is unanimous, i.e.
-        0.0 or 1.0 -- the recommendation did not flip across any reshuffle)), ``importance_vs_generalization_correlation``
-        (Spearman RANK correlation between adversarial importance and ``private_auc_delta_when_dropped`` across
-        the audited features -- low/near-zero replicates the source finding that adversarial contribution is a
-        poor predictor of actual generalization harm).
+        ``adversarial_auc`` (train-vs-test separability), ``audited_features`` (list of dicts, one per ablated feature: ``name``, ``adversarial_importance``,
+        ``private_auc_delta_when_dropped`` (positive = dropping the feature IMPROVED pseudo-private AUC, i.e. the ban heuristic was right for this feature; negative =
+        dropping HURT pseudo-private AUC, i.e. keep it despite the adversarial flag), and ``recommendation`` (``"drop"`` / ``"keep"``, or ``"inconclusive"`` inside
+        ``+/- min_auc_delta``), plus a ``"stability"`` sub-dict when ``stability_folds`` is set: ``delta_values`` (per-fold ``private_auc_delta_when_dropped``),
+        ``delta_std``, ``keep_frac`` (fraction of folds recommending "keep"), and ``stable`` (``True`` iff ``keep_frac`` is unanimous, i.e. 0.0 or 1.0 -- the
+        recommendation did not flip across any reshuffle)), ``importance_vs_generalization_correlation`` (Spearman RANK correlation between adversarial importance and
+        ``private_auc_delta_when_dropped`` across the audited features -- low/near-zero replicates the source finding that adversarial contribution is a poor predictor
+        of actual generalization harm).
     """
     import lightgbm as lgb
     from sklearn.model_selection import train_test_split

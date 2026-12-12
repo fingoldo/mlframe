@@ -30,9 +30,8 @@ from mlframe.utils.log_throttle import log_throttle
 _ABS_CORR_BLOCK = 64
 
 # DEGENERATE-PAIR |corr| threshold. A prospective pair is DEGENERATE when its winning
-# composite is numerically ~= a SINGLE one of its own (warped) operands - the other operand's transform
-# collapsed to ~constant so the binary op is just a re-wrap of one source and adds NO genuine joint
-# information (e.g. ``mul(prewarp(b),prewarp(a__L2))`` where ``prewarp(b)`` is ~constant -> the column is
+# composite is numerically ~= a SINGLE one of its own (warped) operands - the other operand's transform collapsed to ~constant so the binary op is just a re-wrap
+# of one source and adds NO genuine joint information (e.g. ``mul(prewarp(b),prewarp(a__L2))`` where ``prewarp(b)`` is ~constant -> the column is
 # essentially ``prewarp(a__L2)`` ~= a**2). Such a pair keeps |corr|~=1.0 with that one operand, clears the
 # joint-prevalence gate, and DISPLACES the clean single-source univariate basis (a__L2). A GENUINE 2-var
 # pair (a/b, a*b) has |corr| well below this with EITHER single operand, so the bar leaves it untouched.
@@ -97,15 +96,12 @@ def _score_one_pair_step1_reads_buffer_have(
         _my_chunk = _pair_to_chunk.get(raw_vars_pair)
         if _my_chunk is not None:
             if _my_chunk != chunk_state["loaded_idx"]:
-                # CHUNK PIPELINE (max-GPU phase): under the strict-resident gate the driver put a
-                # single-worker executor + a SECOND chunk buffer in ``chunk_state`` - chunk c+1's whole
-                # produce (materialise+bin+MI, GIL-releasing GPU/njit work) runs on the worker thread into the
-                # alternate buffer WHILE the main thread replays chunk c's pairs, so the GPU no longer idles
-                # through the host consume phase. Depth-1 double buffer: producing c+1 reuses slot (c-1)%2,
-                # whose pairs were fully consumed before c+1 was submitted. Selection identical: the SAME
-                # ``_compute_one_fe_chunk`` runs with the SAME inputs, chunks resolve in plan order, and the
-                # consumer never starts a chunk before its future resolves. Any worker fault -> synchronous
-                # inline compute for that chunk (never a regression). Non-pipelined path byte-identical.
+                # CHUNK PIPELINE (max-GPU phase): under the strict-resident gate the driver put a single-worker executor + a SECOND chunk buffer in ``chunk_state`` - chunk c+1's
+                # whole produce (materialise+bin+MI, GIL-releasing GPU/njit work) runs on the worker thread into the alternate buffer WHILE the main thread replays chunk c's
+                # pairs, so the GPU no longer idles through the host consume phase. Depth-1 double buffer: producing c+1 reuses slot (c-1)%2, whose pairs were fully consumed
+                # before c+1 was submitted. Selection identical: the SAME ``_compute_one_fe_chunk`` runs with the SAME inputs, chunks resolve in plan order, and the consumer
+                # never starts a chunk before its future resolves. Any worker fault -> synchronous inline compute for that chunk (never a regression). Non-pipelined path
+                # byte-identical.
                 _bufs = chunk_state.get("pipeline_buffers")
                 _ex = chunk_state.get("pipeline_ex")
                 _target_buf = _bufs[_my_chunk % 2] if _bufs is not None else _chunk_buffer
@@ -207,13 +203,11 @@ def _score_one_pair_step2_def_resolve_col(final_transformed_vals, chunk_state, t
     """Step 2 of _score_one_pair: lines starting at ``def _resolve_col(_buf_col):``."""
 
     def _resolve_col(_buf_col):
-        """Continuous candidate column ``_buf_col`` for the intermediate (subsample) scoring reads.
-        Reads the filled chunk buffer when present; on the DEFERRED-float GPU path the buffer is
-        unfilled, so RE-MATERIALISE the column on the GPU via ``_fe_materialise_block_gpu`` - the SAME
-        kernel that filled the bulk buffer, so the bytes are BIT-IDENTICAL (no cupy-vs-numpy ULP shift).
-        The operand table is uploaded ONCE per chunk and cached; resolved columns are cached per
-        buf_col (a column may be read several times). Returns a host float32 (n,) array, nan_to_num'd
-        exactly as the bulk materialise (the kernel scrubs inline + we nan_to_num the D2H copy)."""
+        """Continuous candidate column ``_buf_col`` for the intermediate (subsample) scoring reads. Reads the filled chunk buffer when present; on the DEFERRED-float GPU
+        path the buffer is unfilled, so RE-MATERIALISE the column on the GPU via ``_fe_materialise_block_gpu`` - the SAME kernel that filled the bulk buffer, so the
+        bytes are BIT-IDENTICAL (no cupy-vs-numpy ULP shift). The operand table is uploaded ONCE per chunk and cached; resolved columns are cached per buf_col (a column
+        may be read several times). Returns a host float32 (n,) array, nan_to_num'd exactly as the bulk materialise (the kernel scrubs inline + we nan_to_num the D2H
+        copy)."""
         if final_transformed_vals is not None:
             return final_transformed_vals[:, _buf_col]
         _cached = chunk_state["resolved_cols"].get(_buf_col)
@@ -316,14 +310,10 @@ def _score_one_pair_step3_resolve_col_treat(
 ):
     """Step 3 of _score_one_pair: lines starting at ``if st._use_batch_disc:``."""
     if st._use_batch_disc:
-        # CROSS-PAIR fast path: this pair was batched together with the rest of its
-        # chunk in ``_compute_one_fe_chunk``. Its candidate columns already live
-        # in ``_chunk_buffer`` (the buf_col index is the config ``i``), its MI is
-        # already computed, and its per-bin_func materialise timings are recorded.
-        # We only replay the EXACT per-candidate tracking below. Bit-identical: the
-        # chunk's ONE discretize_2d + ONE batch_mi score each column independently,
-        # and the candidate order per pair is the SAME (combs x bin_funcs) order the
-        # per-pair Phase 1 produced.
+        # CROSS-PAIR fast path: this pair was batched together with the rest of its chunk in ``_compute_one_fe_chunk``. Its candidate columns already live in
+        # ``_chunk_buffer`` (the buf_col index is the config ``i``), its MI is already computed, and its per-bin_func materialise timings are recorded. We only replay the
+        # EXACT per-candidate tracking below. Bit-identical: the chunk's ONE discretize_2d + ONE batch_mi score each column independently, and the candidate order per
+        # pair is the SAME (combs x bin_funcs) order the per-pair Phase 1 produced.
         _batch_candidates, _fe_mi_arr = _score_one_pair_step3_step1_pair_phase_produced(
             st,
             final_transformed_vals,
@@ -347,9 +337,8 @@ def _score_one_pair_step3_resolve_col_treat(
             _fe_env_gate,
         )
 
-        # Replay best/prewarp/config tracking in the SAME order candidates were
-        # produced -> identical tie-break behaviour. ``_fe_mi_arr`` is indexed by the
-        # buffer column (per-pair: 0..K-1; cross-pair: the chunk-buffer column).
+        # Replay best/prewarp/config tracking in the SAME order candidates were produced -> identical tie-break behaviour. ``_fe_mi_arr`` is indexed by the buffer column
+        # (per-pair: 0..K-1; cross-pair: the chunk-buffer column).
         if _batch_candidates and _fe_mi_arr is not None:
             # The loop runs once per candidate of every pair (2.2 million times in a 100000 x 100 fit): the attribute lookups, the per-element numpy indexing and the ``code_column``
             # dispatch are hoisted out of it (1.30 -> 0.80 us per candidate, the same tracking in the same order). The MI values are read in one gather and turned into Python floats
@@ -438,8 +427,7 @@ def _score_one_pair_step3_step1_pair_phase_produced(
         st._chunk_codes = _chunk_codes  # read by the replay below (the family gate needs each configuration's bins)
         for _bf_name, _dt in _pair_local_times.items():
             st._local_times[_bf_name] = st._local_times.get(_bf_name, 0.0) + _dt
-        # ``_fe_mi_arr`` is indexed by the chunk-buffer column (buf_col), so the
-        # replay's ``_fe_mi_arr[_ci]`` lookup is correct without re-indexing.
+        # ``_fe_mi_arr`` is indexed by the chunk-buffer column (buf_col), so the replay's ``_fe_mi_arr[_ci]`` lookup is correct without re-indexing.
         _fe_mi_arr = _fe_mi_by_col
     else:
         _batch_candidates, _disc_2d, _fe_mi_arr = _score_one_pair_step3_step1_pair_phase_produced_part1(
@@ -454,17 +442,14 @@ def _score_one_pair_step3_step1_pair_phase_produced(
             transformed_vars,
         )
         if _batch_candidates:
-            # ``i`` advanced once per materialised candidate from 0 (reset per raw-pair),
-            # so the filled buffer slice is exactly [:, :i], densely packed 0..i-1.
+            # ``i`` advanced once per materialised candidate from 0 (reset per raw-pair), so the filled buffer slice is exactly [:, :i], densely packed 0..i-1.
             _code_dtype = _narrow_code_dtype(quantization_nbins, quantization_dtype)  # OPT-B narrow codes
             _fe_mi_arr = None
-            # GPU-resident FE candidate MI (size+HW gated, default OFF via MLFRAME_FE_GPU_DISCRETIZE).
-            # At large n*K the per-pair binning + observed-MI counting is the dominant FE-scan cost;
-            # the GPU path runs BOTH on-device and returns fe_mi BIT-IDENTICAL to the production
-            # analytic dispatch (GPU binning == CPU discretize, maxdiff 0; GPU observed-MI == CPU,
-            # maxdiff 0; same analytic chi2 gate), so the FE selection is identical. Returns None for
-            # the non-analytic branch (SU / sparse / small-n) -> falls through to the CPU dispatch.
-            # a deferred pair has no host float matrix to hand the GPU pair-MI path; its resident codes go to the noise gate below
+            # GPU-resident FE candidate MI (size+HW gated, default OFF via MLFRAME_FE_GPU_DISCRETIZE). At large n*K the per-pair binning + observed-MI counting is the
+            # dominant FE-scan cost; the GPU path runs BOTH on-device and returns fe_mi BIT-IDENTICAL to the production analytic dispatch (GPU binning == CPU discretize,
+            # maxdiff 0; GPU observed-MI == CPU, maxdiff 0; same analytic chi2 gate), so the FE selection is identical. Returns None for the non-analytic branch (SU / sparse
+            # / small-n) -> falls through to the CPU dispatch. a deferred pair has no host float matrix to hand the GPU pair-MI path; its resident codes go to the noise gate
+            # below
             _fe_mi_arr = (
                 None
                 if st._pair_defer_state is not None
@@ -488,17 +473,11 @@ def _score_one_pair_step3_step1_pair_phase_produced(
 
             # The per-pair family gate reads every configuration's bins; keep the codes this pair was scored on (None when a GPU pair-MI path scored it without host codes).
             st._chunk_codes = None if _disc_2d is None else ChunkCodes.capture(_disc_2d)
-            # Phase 3: BATCHED MI + permutation noise-gate across ALL K candidate
-            # columns in ONE kernel call. Bit-identical to the per-candidate
-            # ``mi_direct`` loop on the default FE path (parallelism='outer',
-            # n_workers=1 -> parallel_mi_prange, base_seed=0): every candidate is
-            # tested against the SAME npermutations shuffles of y (the shuffle is
-            # seeded by (base_seed, perm_index) ONLY, never by classes_x), so a single
-            # batched kernel can shuffle y once per permutation and score all columns
-            # against it - amortising both the MI compute and the shuffle across K.
-            # ``_dispatch_batch_mi_with_noise_gate`` routes CPU-njit vs a GPU batched
-            # path by n*K via the kernel_tuning_cache (no hardcoded threshold).
-            # Skipped when the GPU pair-MI path above already produced ``_fe_mi_arr``.
+            # Phase 3: BATCHED MI + permutation noise-gate across ALL K candidate columns in ONE kernel call. Bit-identical to the per-candidate ``mi_direct`` loop on the
+            # default FE path (parallelism='outer', n_workers=1 -> parallel_mi_prange, base_seed=0): every candidate is tested against the SAME npermutations shuffles of y
+            # (the shuffle is seeded by (base_seed, perm_index) ONLY, never by classes_x), so a single batched kernel can shuffle y once per permutation and score all columns
+            # against it - amortising both the MI compute and the shuffle across K. ``_dispatch_batch_mi_with_noise_gate`` routes CPU-njit vs a GPU batched path by n*K via
+            # the kernel_tuning_cache (no hardcoded threshold). Skipped when the GPU pair-MI path above already produced ``_fe_mi_arr``.
             if _fe_mi_arr is None:
                 assert _disc_2d is not None  # populated by the GPU-fused/GPU-binning path or the CPU discretize_2d_quantile_batch fallback above
                 _fe_mi_arr = _dispatch_batch_mi_with_noise_gate(
@@ -529,62 +508,42 @@ def _score_one_pair_step3_step1_pair_phase_produced_part1(
 ) -> tuple[Any, ...]:
     """Extracted block of ``_score_one_pair_step3_step1_pair_phase_produced`` (part 1); returns the names the caller still uses."""
     assert final_transformed_vals is not None  # _use_batch_disc with no _chunk_entry implies the buffer is filled (see _use_batch_disc definition above)
-    # bench-attempt-rejected (2026-06-23, MRMR FE wall /loop iter10): the F2 100k cProfile
-    # attributes ~40s tottime to THIS function and ~6.6s to ``_safe_div``, suggesting "Python
-    # per-candidate orchestration overhead". A line_profiler pass (line-by-line, F2 100k warm)
-    # disproves that: line 310 (``final_transformed_vals[:, i] = bin_func(param_a, param_b)``)
-    # is 72.2% of the body's time, the Phase-1b ``nan_to_num`` 12.1%, GPU binning 7.4%, batch-MI
-    # dispatch 4.6% - ALL numeric kernels (njit ufuncs / compiled div / GPU), already routed by
-    # prior iterations. The Python bookkeeping is negligible: ``_local_times`` dict 0.4%,
-    # ``_batch_candidates.append`` 0.2%, the ``binary_transformations.items()`` loop 0.2%, the
-    # per-pair-comb ``np.errstate`` 1.0%; the replay loop / ``var_pairs_perf`` dict / recipe-name
-    # building / clean-form-demotion loop are each <0.2% (sum of all Python orchestration < 2.5%).
-    # ``feature_engineering._safe_div`` is NOT pure-Python overhead: it IS njit-compiled
-    # in-run (4 signatures compile during the fit, incl. the float32 'A' strided-column layout this
-    # path feeds it) and its 6.6s is genuine compiled float32->float64 ratio compute over 9720
-    # 100k-row columns; cProfile attributes the dispatcher's call to the py_func code-object
-    # location, which LOOKS like a Python frame but is not. The float64 upcast inside ``_safe_div``
-    # (then downcast on the float32 store here) is a real but UNSAFE lever: a native float32 divide
-    # rounds differently from float64-divide-then-cast at ULP and this is selection-critical FE
-    # scoring, so it is NOT changed. Verdict: ``_score_one_pair`` is already lean on Python overhead
+    # bench-attempt-rejected (2026-06-23, MRMR FE wall /loop iter10): the F2 100k cProfile attributes ~40s tottime to THIS function and ~6.6s to ``_safe_div``,
+    # suggesting "Python per-candidate orchestration overhead". A line_profiler pass (line-by-line, F2 100k warm) disproves that: line 310
+    # (``final_transformed_vals[:, i] = bin_func(param_a, param_b)``) is 72.2% of the body's time, the Phase-1b ``nan_to_num`` 12.1%, GPU binning 7.4%, batch-MI
+    # dispatch 4.6% - ALL numeric kernels (njit ufuncs / compiled div / GPU), already routed by prior iterations. The Python bookkeeping is negligible:
+    # ``_local_times`` dict 0.4%, ``_batch_candidates.append`` 0.2%, the ``binary_transformations.items()`` loop 0.2%, the per-pair-comb ``np.errstate`` 1.0%; the
+    # replay loop / ``var_pairs_perf`` dict / recipe-name building / clean-form-demotion loop are each <0.2% (sum of all Python orchestration < 2.5%).
+    # ``feature_engineering._safe_div`` is NOT pure-Python overhead: it IS njit-compiled in-run (4 signatures compile during the fit, incl. the float32 'A'
+    # strided-column layout this path feeds it) and its 6.6s is genuine compiled float32->float64 ratio compute over 9720 100k-row columns; cProfile attributes the
+    # dispatcher's call to the py_func code-object location, which LOOKS like a Python frame but is not. The float64 upcast inside ``_safe_div`` (then downcast on the
+    # float32 store here) is a real but UNSAFE lever: a native float32 divide rounds differently from float64-divide-then-cast at ULP and this is selection-critical
+    # FE scoring, so it is NOT changed. Verdict: ``_score_one_pair`` is already lean on Python overhead
     # - the wall IS candidate-column materialisation COMPUTE. iter11 RESOLVES that wall:
-    # the line-310 CPU ``bin_func`` materialise is now routed to the GPU FUSED materialise+bin
-    # (the GPU-fused branch directly below), measured F2 100k 83.8s -> 30.0s (2.8x), selection
-    # bit-identical - so the "no win" tail of the iter10 verdict is SUPERSEDED for this path.
-    # Phase 1: materialise + nan_to_num + record. ``i`` advances exactly as in the
-    # per-candidate path so ``config``'s buffer index and ``_config_by_i`` are identical.
+    # the line-310 CPU ``bin_func`` materialise is now routed to the GPU FUSED materialise+bin (the GPU-fused branch directly below), measured F2 100k 83.8s -> 30.0s
+    # (2.8x), selection bit-identical - so the "no win" tail of the iter10 verdict is SUPERSEDED for this path. Phase 1: materialise + nan_to_num + record. ``i``
+    # advances exactly as in the per-candidate path so ``config``'s buffer index and ``_config_by_i`` are identical.
     _batch_candidates: list = []  # (transformations_pair, bin_func_name, i, uses_pw)
     _disc_2d = None  # set by the GPU FUSED materialise+bin path below; None -> CPU Phase 2 bins it
 
-    # GPU FUSED PER-PAIR MATERIALISE+BIN. The CPU
-    # ``bin_func`` strided materialise (the line ``final_transformed_vals[:, i] = bin_func(param_a,
-    # param_b)`` below) is the per-pair FE-scan WALL: on the F2 100k fit it is 71.9% of
-    # ``_score_one_pair`` (line_profiler 45.8s of 63.7s). The chunk path already routes its
-    # materialise to the GPU FUSED ``gpu_materialise_discretize_codes_host`` (4.40x vs CPU
-    # njit-mat+CPU-bin / 2.03x vs CPU njit-mat+GPU-bin, GTX 1050 Ti n=100k), but it only fires
-    # when a chunk holds >1 pair (``_chunk_buffer`` allocated); at the canonical 100k fit the
-    # RAM-budgeted chunk width is barely one pair wide (chunkmax~3561 vs pairwidth 1944), so
-    # ``_chunk_buffer`` stays None and EVERY pair falls to THIS per-pair CPU path - 100% of
-    # candidate materialise (measured: F2 seed-7 = 58320/58320 cols on the CPU line below).
-    # So we route the per-pair materialise through the SAME fused GPU kernel here. It builds the
-    # (n,K) float candidate matrix on-device from (a_cols, b_cols, op_codes), fills the host buffer
-    # (``out_cand`` - the downstream survivor/usability/ext-val stages still read the continuous
-    # columns) AND bins it RESIDENT, returning ``_disc_2d`` so the separate Phase-2 binning is
-    # skipped. BIT-IDENTICAL selection: ``gpu_materialise_discretize_codes_host`` mirrors
-    # ``_materialise_chunk_njit`` (maxdiff 0), which is itself bit-identical to the numpy
-    # ``bin_func`` (the chunk-batch invariant), and the inline kernel nan-scrub == the per-column
-    # ``np.nan_to_num`` below. PER-OP GATE: routed only when ``_njit_binary_op_codes`` covers EVERY
-    # op in the registry (None -> any hypot/scipy.special op -> stay on the bit-safe CPU loop). Gated
-    # by the dedicated GPU-binning crossover (if binning wins, the fused mat+bin certainly wins) +
-    # the ``MLFRAME_FE_GPU_MATERIALISE`` escape hatch (same knob the chunk path uses). Any GPU
-    # failure falls through to the CPU loop below (never a regression).
-    # ``_gpu_mat_on``/``_op_code_arr`` are resolved ONCE by the caller (call-invariant), not
-    # recomputed for every pair - see the per-call hoist comment in ``check_prospective_fe_pairs``.
+    # GPU FUSED PER-PAIR MATERIALISE+BIN. The CPU ``bin_func`` strided materialise (the line ``final_transformed_vals[:, i] = bin_func(param_a, param_b)`` below) is
+    # the per-pair FE-scan WALL: on the F2 100k fit it is 71.9% of ``_score_one_pair`` (line_profiler 45.8s of 63.7s). The chunk path already routes its materialise
+    # to the GPU FUSED ``gpu_materialise_discretize_codes_host`` (4.40x vs CPU njit-mat+CPU-bin / 2.03x vs CPU njit-mat+GPU-bin, GTX 1050 Ti n=100k), but it only
+    # fires when a chunk holds >1 pair (``_chunk_buffer`` allocated); at the canonical 100k fit the RAM-budgeted chunk width is barely one pair wide (chunkmax~3561 vs
+    # pairwidth 1944), so ``_chunk_buffer`` stays None and EVERY pair falls to THIS per-pair CPU path - 100% of candidate materialise (measured: F2 seed-7 =
+    # 58320/58320 cols on the CPU line below). So we route the per-pair materialise through the SAME fused GPU kernel here. It builds the (n,K) float candidate matrix
+    # on-device from (a_cols, b_cols, op_codes), fills the host buffer (``out_cand`` - the downstream survivor/usability/ext-val stages still read the continuous
+    # columns) AND bins it RESIDENT, returning ``_disc_2d`` so the separate Phase-2 binning is skipped. BIT-IDENTICAL selection:
+    # ``gpu_materialise_discretize_codes_host`` mirrors ``_materialise_chunk_njit`` (maxdiff 0), which is itself bit-identical to the numpy ``bin_func`` (the
+    # chunk-batch invariant), and the inline kernel nan-scrub == the per-column ``np.nan_to_num`` below. PER-OP GATE: routed only when ``_njit_binary_op_codes``
+    # covers EVERY op in the registry (None -> any hypot/scipy.special op -> stay on the bit-safe CPU loop). Gated by the dedicated GPU-binning crossover (if binning
+    # wins, the fused mat+bin certainly wins) + the ``MLFRAME_FE_GPU_MATERIALISE`` escape hatch (same knob the chunk path uses). Any GPU failure falls through to the
+    # CPU loop below (never a regression). ``_gpu_mat_on``/``_op_code_arr`` are resolved ONCE by the caller (call-invariant), not recomputed for every pair - see the
+    # per-call hoist comment in ``check_prospective_fe_pairs``.
     _gpu_fused_done = False
     try:
         if _op_code_arr is not None:
-            # Build candidate specs + per-candidate (a_col, b_col, op_code) in the SAME
-            # (combs x bin_func) order the CPU path produces -> identical buffer index ``i``.
+            # Build candidate specs + per-candidate (a_col, b_col, op_code) in the SAME (combs x bin_func) order the CPU path produces -> identical buffer index ``i``.
             _name_list = list(binary_transformations.keys())
             _a_cols: list = []
             _b_cols: list = []
@@ -637,9 +596,8 @@ def _score_one_pair_step3_step1_pair_phase_produced_part1(
         st.i,
     )
 
-    # Phase 2: ONE batch discretisation over the materialised columns [:, :n].
-    # Bit-identical to per-column ``discretize_array(method='quantile')`` - the
-    # buffer dtype (float32) is NOT cast; per-column edges/codes match exactly.
+    # Phase 2: ONE batch discretisation over the materialised columns [:, :n]. Bit-identical to per-column ``discretize_array(method='quantile')`` - the buffer dtype
+    # (float32) is NOT cast; per-column edges/codes match exactly.
     _fe_mi_arr = None
     return _batch_candidates, _disc_2d, _fe_mi_arr
 
@@ -711,15 +669,13 @@ def _score_one_pair_step5_any_error_leaves(
                 # flips it.
                 _use_map: dict[Any, Any] = {}
                 _score_one_pair_flips(st.var_pairs_perf, _resolve_col, _safe_abs_corr, _use_map)
-                # Memoised by raw var key: ``_tc_x0``/``_tc_x1`` (fetched via ``_extval_raw_col`` above)
-                # are the SAME raw operands the noise-wrap veto below scores, and either can recur
-                # across every admitted pair sharing that var - see ``_raw_operand_abs_corr``.
+                # Memoised by raw var key: ``_tc_x0``/``_tc_x1`` (fetched via ``_extval_raw_col`` above) are the SAME raw operands the noise-wrap veto below scores, and either
+                # can recur across every admitted pair sharing that var - see ``_raw_operand_abs_corr``.
                 _best_single_corr = max(
                     _raw_operand_abs_corr(raw_vars_pair[0]),
                     _raw_operand_abs_corr(raw_vars_pair[1]),
                 )
-                # ``_mi_band`` is the caller-hoisted, call-invariant tie band (see the per-call hoist
-                # comment in ``check_prospective_fe_pairs``) - not recomputed per pair.
+                # ``_mi_band`` is the caller-hoisted, call-invariant tie band (see the per-call hoist comment in ``check_prospective_fe_pairs``) - not recomputed per pair.
                 _override_cfg = tail_concentration_form_override(
                     st.var_pairs_perf,
                     _use_map,
@@ -821,11 +777,9 @@ def _score_one_pair_step6_wide_fraction_margin(
                 _win_vals = _recomputed_winner_column(st, st.best_config, vars_transformations, binary_transformations, transformed_vars)
                 _win_corr = _safe_abs_corr(_win_vals)
                 _win_has_corr = True
-            # Compare against the strongest CLEAN per-operand column the winner actually used: each operand
-            # under its CHOSEN unary (``sqr(a)`` for the ``a`` side, not raw ``a`` - raw ``a`` is ~0 corr
-            # for an even target like ``exp(-a**2)``), falling back to the raw operand value. This is the
-            # genuine single-source signal the wrap is diluting.
-            # Memoised by operand key (``_transformed_operand_abs_corr``/``_raw_operand_abs_corr``): the
+            # Compare against the strongest CLEAN per-operand column the winner actually used: each operand under its CHOSEN unary (``sqr(a)`` for the ``a`` side, not raw
+            # ``a`` - raw ``a`` is ~0 corr for an even target like ``exp(-a**2)``), falling back to the raw operand value. This is the genuine single-source signal the wrap
+            # is diluting. Memoised by operand key (``_transformed_operand_abs_corr``/``_raw_operand_abs_corr``): the
             # SAME operand recurs across every admitted pair it participates in, so its |corr| is
             # computed once per distinct operand for the whole call rather than once per pair.
             _op_corr = 0.0

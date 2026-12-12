@@ -1,14 +1,12 @@
 """Two scatter defects where one spec produced two different readings.
 
-VIS-09: the hollow "low evidence" treatment was gated on there being at least one STRONG point as well, so
-a reliability diagram built entirely on 3-row bins rendered pixel-identical to one built on 300k-row bins
--- and lost its "too few rows to read" legend entry. The confidence signal disappeared exactly when it
+VIS-09: the hollow "low evidence" treatment was gated on there being at least one STRONG point as well, so a reliability diagram built entirely on 3-row bins
+rendered pixel-identical to one built on 300k-row bins -- and lost its "too few rows to read" legend entry. The confidence signal disappeared exactly when it
 mattered most.
 
-VIS-08: plotly windowed a perfect-fit scatter to the data hull whenever the diagonal was drawn, while
-matplotlib does that only in the square (``equal_aspect``) branch and lets calibration autoscale on
-purpose. The same points came out at visibly different scales, so a gap that looked large in the PNG
-looked small in the HTML.
+VIS-08: plotly windowed a perfect-fit scatter to the data hull whenever the diagonal was drawn, while matplotlib does that only in the square (``equal_aspect``)
+branch and lets calibration autoscale on purpose. The same points came out at visibly different scales, so a gap that looked large in the PNG looked small in
+the HTML.
 """
 
 from __future__ import annotations
@@ -104,9 +102,8 @@ def test_an_explicit_limit_still_wins_on_the_autoscaled_branch():
 def test_the_error_bars_are_muted_too_when_every_point_is_weak():
     """A SECOND guard had the same defect, and only a probe found it.
 
-    The marker branch and the error-bar branch each tested ``weak.any() and (~weak).any()``. Fixing the
-    markers alone left an all-low-evidence panel drawing ordinary solid grey error bars beside hollow
-    markers -- half the confidence signal restored and half still missing.
+    The marker branch and the error-bar branch each tested ``weak.any() and (~weak).any()``. Fixing the markers alone left an all-low-evidence panel drawing
+    ordinary solid grey error bars beside hollow markers -- half the confidence signal restored and half still missing.
     """
     rng = np.random.default_rng(0)
     x = np.linspace(0.05, 0.95, N)
@@ -124,8 +121,7 @@ def test_the_error_bars_are_muted_too_when_every_point_is_weak():
 
             plt.close(fig)
 
-    # A mixed panel draws the strong bars and the muted weak ones separately; an all-weak panel draws only
-    # the muted set. Either way the muted treatment is present -- what must not happen is the single
-    # ordinary-looking container the old guard produced.
+    # A mixed panel draws the strong bars and the muted weak ones separately; an all-weak panel draws only the muted set. Either way the muted treatment is present --
+    # what must not happen is the single ordinary-looking container the old guard produced.
     assert _containers(tuple(range(N))) >= 1, "an all-low-evidence panel drew no error bars at all"
     assert _containers((0, 1, 2)) == 2, "a mixed panel should draw the strong and weak error bars separately"

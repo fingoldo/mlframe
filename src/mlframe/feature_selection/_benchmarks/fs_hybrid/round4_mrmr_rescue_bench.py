@@ -1,13 +1,11 @@
 """Round-4: can MRMR-STANDALONE be rescued on madelon WITHOUT the hybrid, via ctor kwargs / wrapping?
 
-MEASURED context: MRMR-standalone collapses to ~3 features on madelon (downstream lgbm ~0.69 vs
-all-features ~0.87) because (a) its synergy bootstrap sweeps only the top ``fe_synergy_screen_max_features`` columns
-(default 250; it was 60 when this bench was written, 12-F58) chosen by the interaction-propensity pre-rank
-(``fe_synergy_prerank``), so on madelon p=500 half the columns never enter the sweep, and (b) the
-interaction operands have ~0 marginal MI so the greedy never selects them.
+MEASURED context: MRMR-standalone collapses to ~3 features on madelon (downstream lgbm ~0.69 vs all-features ~0.87) because (a) its synergy bootstrap sweeps
+only the top ``fe_synergy_screen_max_features`` columns (default 250; it was 60 when this bench was written, 12-F58) chosen by the interaction-propensity
+pre-rank (``fe_synergy_prerank``), so on madelon p=500 half the columns never enter the sweep, and (b) the interaction operands have ~0 marginal MI so the
+greedy never selects them.
 
-Three rescue routes, all WITHOUT editing the (concurrently-owned) MRMR source -- only ctor kwargs /
-external wrapping:
+Three rescue routes, all WITHOUT editing the (concurrently-owned) MRMR source -- only ctor kwargs / external wrapping:
 
   1. BASELINE  -- mrmr_fe (default kwargs) on each bed. Confirm the collapse on madelon.
   2. RAISE CAP  -- MRMR(fe_synergy_screen_max_features=N) so the synergy bootstrap RUNS on madelon's
@@ -17,8 +15,7 @@ external wrapping:
                     to X as extra columns, THEN run plain MRMR on the augmented frame. Pre-injecting
                     the tree-co-occurrence products gives the greedy operands with REAL marginal MI.
 
-Measured on madelon (load_real) + synth (FE-saturated guard) + hard_synth (split-signal). Reports
-n_selected + per-model AUC + fit time for every variant/bed.
+Measured on madelon (load_real) + synth (FE-saturated guard) + hard_synth (split-signal). Reports n_selected + per-model AUC + fit time for every variant/bed.
 
 VERDICT goal: which (if any) lifts madelon >3 feats toward ~0.84 WITHOUT regressing synth, and is
 raising fe_synergy_screen_max_features a safe default-raise or does O(p^2)/synth forbid it?

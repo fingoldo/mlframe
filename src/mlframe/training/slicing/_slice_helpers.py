@@ -1,9 +1,8 @@
 """Shard / slice construction for slice-stable early stopping.
 
-``build_slice_eval_sets`` produces a list of ``SliceEvalSet`` objects that the caller registers
-with the booster as additional eval-sets (in addition to the original full-val ``valid_0``).
-The booster computes its native eval-metric on each shard at every iteration; the
-``UniversalCallback`` aggregates the resulting per-shard scores into a single robust ES signal.
+``build_slice_eval_sets`` produces a list of ``SliceEvalSet`` objects that the caller registers with the booster as additional eval-sets (in addition to the
+original full-val ``valid_0``). The booster computes its native eval-metric on each shard at every iteration; the ``UniversalCallback`` aggregates the resulting
+per-shard scores into a single robust ES signal.
 
 Supported shard sources:
 
@@ -17,14 +16,12 @@ Supported shard sources:
 - ``both``      union of ``random`` and ``fairness`` shards. The caller chooses which subset
                 drives the stop decision (typically random) and which is diagnostic-only.
 
-Parallel-aligned per-row attributes (``sample_weight``, ``base_margin``, ``group_ids``) are
-sharded via the same row index, so each ``SliceEvalSet`` is self-contained and ready to pass
-straight to ``XGBClassifier.fit(eval_set=..., sample_weight_eval_set=..., base_margin_eval_set=...)``
-or the LGB / CB equivalents.
+Parallel-aligned per-row attributes (``sample_weight``, ``base_margin``, ``group_ids``) are sharded via the same row index, so each ``SliceEvalSet`` is
+self-contained and ready to pass straight to ``XGBClassifier.fit(eval_set=..., sample_weight_eval_set=..., base_margin_eval_set=...)`` or the LGB / CB
+equivalents.
 
-Polars Enum / Categorical dtypes are preserved because we slice via ``.gather`` / ``.filter``
-on polars frames and ``.iloc`` on pandas frames (never via ``.values`` which would coerce to
-the underlying numpy representation and drop the categorical domain).
+Polars Enum / Categorical dtypes are preserved because we slice via ``.gather`` / ``.filter`` on polars frames and ``.iloc`` on pandas frames (never via
+``.values`` which would coerce to the underlying numpy representation and drop the categorical domain).
 """
 from __future__ import annotations
 
@@ -61,17 +58,15 @@ class SliceEvalSet:
     Attributes
     ----------
     name
-        Human-readable identifier (e.g. ``"valid_shard_r0"`` or ``"valid_shard_f_minority"``).
-        Used for log messages only; the callback identifies shards positionally via the
-        ``slice_dataset_indices`` list because XGB / CB sklearn APIs don't expose names.
+        Human-readable identifier (e.g. ``"valid_shard_r0"`` or ``"valid_shard_f_minority"``). Used for log messages only; the callback identifies shards positionally
+        via the ``slice_dataset_indices`` list because XGB / CB sklearn APIs don't expose names.
     X, y
         Sliced feature frame and target. Same row order; same length.
     sample_weight, base_margin, group_ids
         Optional parallel row attributes, sliced with the same index. ``None`` when the
         caller didn't supply them.
     row_indices
-        The integer positions of the shard's rows in the original (full-val) frame, kept
-        around for downstream diagnostics (Pareto plot per-shard score table).
+        The integer positions of the shard's rows in the original (full-val) frame, kept around for downstream diagnostics (Pareto plot per-shard score table).
     """
     name: str
     X: Any
@@ -139,8 +134,7 @@ def _random_shards(
             sk = StratifiedKFold(n_splits=k, shuffle=True, random_state=random_state)
             return [test_idx for _, test_idx in sk.split(np.arange(n), y)]
         except ValueError as exc:
-            # Triggered when a class has fewer than k members. Fall through to plain KFold
-            # with a warn; the caller will see single-class shards via downstream guards.
+            # Triggered when a class has fewer than k members. Fall through to plain KFold with a warn; the caller will see single-class shards via downstream guards.
             logger.warning("StratifiedKFold(%d) failed (%s); falling back to plain KFold.", k, exc)
     kf = KFold(n_splits=k, shuffle=True, random_state=random_state)
     return [test_idx for _, test_idx in kf.split(np.arange(n))]
@@ -191,9 +185,8 @@ def build_slice_eval_sets(
     Returns an empty list (with a single ``logger.warning``) if the request is unfeasible:
     too few val rows per shard, or fairness-only request with no fairness subgroups.
 
-    Parallel per-row attributes (``sample_weight`` / ``base_margin`` / ``group_ids``) are
-    sliced with the same index and embedded into each returned ``SliceEvalSet``. The first
-    full-val eval-set is NOT included here; the caller prepends it.
+    Parallel per-row attributes (``sample_weight`` / ``base_margin`` / ``group_ids``) are sliced with the same index and embedded into each returned
+    ``SliceEvalSet``. The first full-val eval-set is NOT included here; the caller prepends it.
     """
     y_arr = np.asarray(val_y)
     n = y_arr.shape[0]
@@ -217,10 +210,9 @@ def build_slice_eval_sets(
 
     if source in ("random", "both"):
         if group_ids is not None:
-            # Ranker / qid-aware path: partition by query group, not random rows. Falling back
-            # silently is unsafe (NDCG on partial queries is meaningless); switch path + WARN.
-            # Covers BOTH source="random" and source="both" (random shards unioned with fairness
-            # shards) -- the random-shard half carries the identical query-boundary risk either way.
+            # Ranker / qid-aware path: partition by query group, not random rows. Falling back silently is unsafe (NDCG on partial queries is meaningless); switch path +
+            # WARN. Covers BOTH source="random" and source="both" (random shards unioned with fairness shards) -- the random-shard half carries the identical query-boundary
+            # risk either way.
             from sklearn.model_selection import GroupKFold
             logger.warning(
                 "build_slice_eval_sets: source=%r with group_ids supplied; switching the random-shard "
@@ -300,9 +292,8 @@ def _materialize(
 def effective_patience(patience: int, k: int) -> int:
     """Auto-bump ES patience to compensate for the extra noise of a K-shard aggregate.
 
-    The aggregate adds a std-driven penalty whose own variance grows as ``2/(K-1)``; using the
-    naive patience would cause spurious "no improvement" stops on the noisier signal. The
-    closed-form factor ``1 + 1/sqrt(K-1)`` gives x1.5 at K=5 and x1.33 at K=10.
+    The aggregate adds a std-driven penalty whose own variance grows as ``2/(K-1)``; using the naive patience would cause spurious "no improvement" stops on the
+    noisier signal. The closed-form factor ``1 + 1/sqrt(K-1)`` gives x1.5 at K=5 and x1.33 at K=10.
     """
     if k <= 1:
         return patience

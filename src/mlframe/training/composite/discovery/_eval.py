@@ -76,26 +76,18 @@ def build_unary_base_context(
 ) -> dict[str, Any] | None:
     """Build the dedicated UNARY (``requires_base=False``) evaluation context.
 
-    Unary transforms ignore the base column entirely, so they are scored ONCE
-    against the FULL feature matrix (NO base column dropped -- a unary drops no
-    signal-carrying base, unlike a residual whose base IS removed from
-    ``x_remaining`` to isolate the transform effect). Computing this context
-    once makes a unary spec's ``mi_gain`` invariant to auto-base ranking order
-    (the bug: pre-fix a unary was bound to the first base and scored against
-    that base's ``x_remaining``, so its gain shifted with irrelevant base
-    reordering).
+    Unary transforms ignore the base column entirely, so they are scored ONCE against the FULL feature matrix (NO base column dropped -- a unary drops no
+    signal-carrying base, unlike a residual whose base IS removed from ``x_remaining`` to isolate the transform effect). Computing this context once makes a unary
+    spec's ``mi_gain`` invariant to auto-base ranking order (the bug: pre-fix a unary was bound to the first base and scored against that base's ``x_remaining``, so
+    its gain shifted with irrelevant base reordering).
 
-    ``base_train`` / ``base_screen`` are a zeros placeholder of the right length
-    -- ``requires_base=False`` transforms never read ``base`` in
-    fit/forward/domain_check, so the values are immaterial; a real array (not
-    ``None``) keeps the shared :func:`eval_one_transform` body's
-    ``base_train[valid]`` gathers from needing a special case. ``mi_y_for_base``
-    over the full matrix is the honest baseline: ``MI(T_unary, X)`` vs
-    ``MI(y, X)`` on the SAME full feature set.
+    ``base_train`` / ``base_screen`` are a zeros placeholder of the right length -- ``requires_base=False`` transforms never read ``base`` in
+    fit/forward/domain_check, so the values are immaterial; a real array (not ``None``) keeps the shared :func:`eval_one_transform` body's ``base_train[valid]``
+    gathers from needing a special case. ``mi_y_for_base`` over the full matrix is the honest baseline: ``MI(T_unary, X)`` vs ``MI(y, X)`` on the SAME full feature
+    set.
 
-    Returns the context dict, or ``None`` when ``full_x_matrix`` has zero
-    columns (degenerate -- the caller falls back to the per-base path so the
-    unary still gets evaluated).
+    Returns the context dict, or ``None`` when ``full_x_matrix`` has zero columns (degenerate -- the caller falls back to the per-base path so the unary still gets
+    evaluated).
     """
     if full_x_matrix.shape[1] == 0:
         return None
@@ -123,19 +115,14 @@ def build_unary_base_context(
         _x_prebinned=full_x_prebinned,
         mi_y_for_base=mi_y,
         _mi_kwargs=mi_kwargs,
-        # Shared shrunk-domain ``mi_y_compare`` memo (see the per-base context
-        # build in ``_fit.py``); unary specs share this single sentinel context.
+        # Shared shrunk-domain ``mi_y_compare`` memo (see the per-base context build in ``_fit.py``); unary specs share this single sentinel context.
         _mi_y_compare_memo={},
         _mi_y_compare_memo_lock=threading.Lock(),
-        # Per-unary-spec result memo. A ``requires_base=False`` transform's whole
-        # evaluation (fit, forward, ``MI(T_unary, X_full)``, ``mi_gain``) is
-        # base-independent, so its candidate result depends ONLY on the transform
-        # (its fit is deterministic on the fixed full-train rows). Memoise the
-        # finished candidate keyed by ``transform_name`` so any second call for
-        # the SAME unary -- the per-base fallback when the sentinel context is
-        # unavailable, or a re-dispatch -- reuses the bit-identical result rather
-        # than recomputing the (per-feature, full-X) MI from scratch. Guarded by a
-        # lock because ``eval_one_transform`` runs concurrently from the pool.
+        # Per-unary-spec result memo. A ``requires_base=False`` transform's whole evaluation (fit, forward, ``MI(T_unary, X_full)``, ``mi_gain``) is base-independent, so
+        # its candidate result depends ONLY on the transform (its fit is deterministic on the fixed full-train rows). Memoise the finished candidate keyed by
+        # ``transform_name`` so any second call for the SAME unary -- the per-base fallback when the sentinel context is unavailable, or a re-dispatch -- reuses the
+        # bit-identical result rather than recomputing the (per-feature, full-X) MI from scratch. Guarded by a lock because ``eval_one_transform`` runs concurrently from
+        # the pool.
         _unary_result_memo={},
         _unary_result_memo_lock=threading.Lock(),
     )
@@ -191,10 +178,9 @@ def _mask_key(mask) -> tuple[int, bytes]:
 def _shared_bootstrap_inputs(ctx, valid_screen, bootstrap_n, seed, n_screen, y_valid, x_prebinned, x_screen_valid, mi_kwargs, config):
     """The row-major prebinned block and the ``MI(y, X)`` replicates for this base, mask and seed, built once and shared.
 
-    The prebinned matrix is stored column-major for the per-column MI walk, but the replicate loop gathers ROWS once per
-    replicate (102 ms against 14 ms at 100k x 100), so one row-major copy is taken. Every candidate on this base with the
-    same mask and seed draws the same replicates, so the copy and the ``MI(y, X)`` vector are shared through the base
-    context. Candidates run concurrently: whichever takes the key's lock first computes them, the others wait and reuse.
+    The prebinned matrix is stored column-major for the per-column MI walk, but the replicate loop gathers ROWS once per replicate (102 ms against 14 ms at 100k x
+    100), so one row-major copy is taken. Every candidate on this base with the same mask and seed draws the same replicates, so the copy and the ``MI(y, X)``
+    vector are shared through the base context. Candidates run concurrently: whichever takes the key's lock first computes them, the others wait and reuse.
     """
     key = (_mask_key(valid_screen), bootstrap_n, seed)
     with ctx["_mi_y_compare_memo_lock"]:
@@ -215,12 +201,11 @@ def _bootstrap_gain_replicates(
 ):
     """Fill ``boot_gains`` with one resampled ``MI(T, X) - MI(y, X)`` per replicate, recording any that fail.
 
-    A replicate that raises leaves NaN and appends its message to ``failures``; the caller decides whether enough
-    survived to report a confidence bound. ``mi_y_reps`` is a ``(values, failure_messages)`` pair from an earlier
-    candidate on the same base, mask and seed: the draws are the same, so each ``MI(y, X)`` replicate is reused and a
-    replicate whose ``MI(y, X)`` failed there fails here with the same message. ``MI(y, X)`` is computed before
-    ``MI(T, X)`` so a candidate-specific ``MI(T, X)`` failure never leaves a replicate unrecorded for the next candidate.
-    Returns ``(failure_count, (values, failure_messages))`` for the caller's memo.
+    A replicate that raises leaves NaN and appends its message to ``failures``; the caller decides whether enough survived to report a confidence bound.
+    ``mi_y_reps`` is a ``(values, failure_messages)`` pair from an earlier candidate on the same base, mask and seed: the draws are the same, so each ``MI(y, X)``
+    replicate is reused and a replicate whose ``MI(y, X)`` failed there fails here with the same message. ``MI(y, X)`` is computed before ``MI(T, X)`` so a
+    candidate-specific ``MI(T, X)`` failure never leaves a replicate unrecorded for the next candidate. Returns ``(failure_count, (values, failure_messages))`` for
+    the caller's memo.
     """
     _boot_fail_count = 0
     reuse = mi_y_reps is not None
@@ -256,9 +241,8 @@ def _bootstrap_gain_replicates(
             mi_t_b = _mi(x_rows, t_boot)
             boot_gains[b] = mi_t_b - mi_y_b
         except Exception as _e_boot:
-            # Silent NaN on failure shifts the CI toward well-behaved bootstraps; warn on the FIRST failure (any replicate, not just b==0)
-            # so operators see when the CI is computed over a reduced bootstrap sample. The `>= bootstrap_n // 2` guard below only
-            # protects against extreme under-sampling, not the partial-bias case.
+            # Silent NaN on failure shifts the CI toward well-behaved bootstraps; warn on the FIRST failure (any replicate, not just b==0) so operators see when the CI is
+            # computed over a reduced bootstrap sample. The `>= bootstrap_n // 2` guard below only protects against extreme under-sampling, not the partial-bias case.
             _boot_fail_count += 1
             _msg = str(_e_boot) if isinstance(_e_boot, _ReplayedBootstrapError) else f"{type(_e_boot).__name__}: {_e_boot}"
             failures.append(f"replicate {b}: {_msg}")
@@ -294,14 +278,10 @@ def eval_one_transform(
 
     Pulls per-base arrays from ``base_contexts[base]`` (read-only once setup completes). Writes go to the returned list, never to the enclosing ``candidates`` list, so calling this concurrently from a thread pool is safe.
 
-    Unary (``requires_base=False``) fast path: a unary transform's entire result
-    is base-independent (its fit + ``MI(T_unary, X_full)`` never read ``base``),
-    so the FIRST evaluation is memoised on its context keyed by ``transform_name``
-    and any later call for the same unary returns the bit-identical cached result
-    WITHOUT recomputing the (per-feature, full-X) MI. This is what makes a unary's
-    ``MI(T_unary, X)`` cost O(1 spec) rather than O(bases) even on the per-base
-    fallback path (the normal sentinel routing already dedups via the work-list,
-    but the memo also guards the fallback + any re-dispatch and pins the win).
+    Unary (``requires_base=False``) fast path: a unary transform's entire result is base-independent (its fit + ``MI(T_unary, X_full)`` never read ``base``), so the
+    FIRST evaluation is memoised on its context keyed by ``transform_name`` and any later call for the same unary returns the bit-identical cached result WITHOUT
+    recomputing the (per-feature, full-X) MI. This is what makes a unary's ``MI(T_unary, X)`` cost O(1 spec) rather than O(bases) even on the per-base fallback path
+    (the normal sentinel routing already dedups via the work-list, but the memo also guards the fallback + any re-dispatch and pins the win).
 
     A grouped (``requires_groups``) transform is rejected here with the reason: the per-(base, transform) screen carries no
     group labels, so its fit raised and took down every composite of the target. Any other evaluation error likewise
@@ -329,10 +309,8 @@ def eval_one_transform(
             with _memo_lock:
                 _cached = _memo.get(transform_name)
             if _cached is not None:
-                # Return a fresh shallow copy of the cached candidate list so the
-                # caller's downstream in-place mutations (e.g. the FDR ``kept`` /
-                # ``fdr_dropped`` flags stamped in ``_fit.py``) on one call never
-                # leak into another call's view of the same memoised entry.
+                # Return a fresh shallow copy of the cached candidate list so the caller's downstream in-place mutations (e.g. the FDR ``kept`` / ``fdr_dropped`` flags stamped in
+                # ``_fit.py``) on one call never leak into another call's view of the same memoised entry.
                 return [dict(_c) for _c in _cached]
             _result = _eval_one_transform_impl(
                 self,
@@ -345,8 +323,7 @@ def eval_one_transform(
                 target_col=target_col,
             )
             with _memo_lock:
-                # First writer wins; a concurrent second compute produced the
-                # bit-identical result, so either entry is equivalent.
+                # First writer wins; a concurrent second compute produced the bit-identical result, so either entry is equivalent.
                 _memo.setdefault(transform_name, [dict(_c) for _c in _result])
             return _result
     try:
@@ -380,8 +357,7 @@ def _fit_transform_checked(
     result list when the candidate was rejected/skipped, else ``None``.
     """
     _local: list[dict[str, Any]] = []
-    # Domain check on train, drop invalids, fit transform
-    # params on the surviving rows only.
+    # Domain check on train, drop invalids, fit transform params on the surviving rows only.
     valid = np.asarray(transform.domain_check(y_train, base_train), dtype=bool)  # cast like the other callers (audit 34-F24)
     valid_frac = float(valid.mean()) if valid.size else 0.0
     if valid_frac < self.config.min_valid_domain_frac:
@@ -398,29 +374,19 @@ def _fit_transform_checked(
     if not valid.any():
         return _local, None, valid, valid_frac, None
 
-    # Gather ``y_train[valid]`` /
-    # ``base_train[valid]`` ONCE here and reuse the same arrays for both the
-    # transform fit AND (below) the residual-std probe, instead of fancy-index
-    # gathering the same rows a second time at the probe. ``transform.fit`` /
-    # ``forward`` only READ these arrays (verified across linear/nonlinear
-    # transforms), so sharing one gather is bit-identical. ``_valid_stale``
-    # tracks whether the fitted-domain block below shrinks ``valid`` -- if it does, the
-    # reused gather is re-taken on the narrowed mask (still bit-identical,
-    # just not shared). The dominant probe cost (``transform.forward`` over all
-    # train rows) is unchanged here; moving it onto the smaller screen sample
-    # is NOT bit-identical (different rows -> different T_std/y_std ratio vs the
-    # 0.001 gate) and is left as a measured FUTURE (perf-measure-first).
+    # Gather ``y_train[valid]`` / ``base_train[valid]`` ONCE here and reuse the same arrays for both the transform fit AND (below) the residual-std probe, instead of
+    # fancy-index gathering the same rows a second time at the probe. ``transform.fit`` / ``forward`` only READ these arrays (verified across linear/nonlinear
+    # transforms), so sharing one gather is bit-identical. ``_valid_stale`` tracks whether the fitted-domain block below shrinks ``valid`` -- if it does, the reused
+    # gather is re-taken on the narrowed mask (still bit-identical, just not shared). The dominant probe cost (``transform.forward`` over all train rows) is unchanged
+    # here; moving it onto the smaller screen sample is NOT bit-identical (different rows -> different T_std/y_std ratio vs the 0.001 gate) and is left as a measured
+    # FUTURE (perf-measure-first).
     _y_train_valid = y_train[valid]
     _base_train_valid = base_train[valid]
     _valid_stale = False
     fitted_params = call_transform(transform, "fit", _y_train_valid, _base_train_valid)
-    # Fitted-params-aware domain refinement. The pre-fit
-    # ``domain_check`` above cannot see learned params (log_y's ``offset``,
-    # centered_ratio's shift ``c`` + eps-floor), so it lets rows through that
-    # are out of the TRUE fitted domain -- e.g. log_y rows with
-    # ``y + offset <= 0`` produce NaN under ``forward(log)``. Re-evaluate the
-    # valid mask now that params exist and drop the newly-invalid rows BEFORE
-    # the residual-std probe / screening forward, so those NaN-T rows never
+    # Fitted-params-aware domain refinement. The pre-fit ``domain_check`` above cannot see learned params (log_y's ``offset``, centered_ratio's shift ``c`` +
+    # eps-floor), so it lets rows through that are out of the TRUE fitted domain -- e.g. log_y rows with ``y + offset <= 0`` produce NaN under ``forward(log)``.
+    # Re-evaluate the valid mask now that params exist and drop the newly-invalid rows BEFORE the residual-std probe / screening forward, so those NaN-T rows never
     # bias the MI gain (and ``n_train_rows`` reflects the real domain).
     _dcf = getattr(transform, "domain_check_fitted", None)
     if _dcf is not None and isinstance(fitted_params, dict):
@@ -451,15 +417,10 @@ def _fit_transform_checked(
 
 def _fitted_params_rejection(self, base: str, transform_name: str, mi_y_for_base: float, valid_frac: float, fitted_params: Any) -> dict[str, Any] | None:
     """Reject-entry for degenerate / redundant fitted params (near-identity, linres duplicate), else ``None``."""
-    # Reject identity / near-identity transforms early.
-    # Some bivariate transforms can collapse to a constant residual
-    # (T = y - const) when the base does not actually carry the
-    # signal -- e.g. ``monotonic_residual`` on a base where the
-    # fitted PCHIP knots are essentially flat. Discovery then
-    # spends 5+ minutes training models that produce IDENTICAL
-    # predictions to raw-y (observed in prod on a monres spec). The
-    # transform's ``fit`` flags this via ``is_degenerate=True``
-    # on the returned params dict; reject the spec here.
+    # Reject identity / near-identity transforms early. Some bivariate transforms can collapse to a constant residual (T = y - const) when the base does not actually
+    # carry the signal -- e.g. ``monotonic_residual`` on a base where the fitted PCHIP knots are essentially flat. Discovery then spends 5+ minutes training models
+    # that produce IDENTICAL predictions to raw-y (observed in prod on a monres spec). The transform's ``fit`` flags this via ``is_degenerate=True`` on the returned
+    # params dict; reject the spec here.
     if isinstance(fitted_params, dict) and fitted_params.get("is_degenerate"):
         _ve = fitted_params.get("var_explained", float("nan"))
         _rejected_degenerate: dict[str, Any] | None = self._reject(
@@ -475,15 +436,11 @@ def _fitted_params_rejection(self, base: str, transform_name: str, mi_y_for_base
             ),
         )
         return _rejected_degenerate
-    # linres_robust dedup. When the MAD-trim step in
-    # ``_linear_residual_robust_fit`` doesn't drop any rows, the
-    # second-pass OLS produces alpha/beta identical to the first
-    # pass -- i.e. the transform IS plain ``linear_residual``.
-    # The fit stamps ``is_redundant_with_linres=True`` to signal
-    # this; we skip the evaluation to avoid duplicate MI compute
+    # linres_robust dedup. When the MAD-trim step in ``_linear_residual_robust_fit`` doesn't drop any rows, the second-pass OLS produces alpha/beta identical to the
+    # first pass -- i.e. the transform IS plain ``linear_residual``. The fit stamps ``is_redundant_with_linres=True`` to signal this; we skip the evaluation to avoid
+    # duplicate MI compute
     # + duplicate downstream rerank+training. Observed in a prod log:
-    # ``linres-Y`` and ``linresR-Y`` produced identical
-    # RMSE=21.5433 — 100% wasted compute on the duplicate.
+    # ``linres-Y`` and ``linresR-Y`` produced identical RMSE=21.5433 — 100% wasted compute on the duplicate.
     if transform_name == "linear_residual_robust" and isinstance(fitted_params, dict) and fitted_params.get("is_redundant_with_linres"):
         _rejected_linres: dict[str, Any] | None = self._reject(
             base,
@@ -514,37 +471,22 @@ def _residual_probe_rejection(
     valid_frac: float,
 ) -> dict[str, Any] | None:
     """Reject-entry when the residual T is below the noise floor on the screen sample, else ``None`` (probe failures are non-fatal)."""
-    # Upper-bound degeneracy check. The pre-fix
-    # ``is_degenerate`` flag in transform.fit only catches the
-    # LOWER bound (transform explains <5% of y variance -- T ~= y).
-    # The OPPOSITE pathology also exists: transform absorbs SO
-    # much of y that the residual T is at or below the noise
-    # floor (observed in prod on a logr spec: y_std=644,
-    # T_std=0.001 -- ratio 644000:1). Even a tiny fitting error
-    # on T compounds via inverse_transform into significant
-    # y-scale error, AND downstream models train on essentially
-    # white noise. Reject when T_std / y_std < 0.001 (T is below
-    # 0.1% of y scale -- below typical noise floor for f32 tabular
-    # targets).
+    # Upper-bound degeneracy check. The pre-fix ``is_degenerate`` flag in transform.fit only catches the LOWER bound (transform explains <5% of y variance -- T ~= y).
+    # The OPPOSITE pathology also exists: transform absorbs SO much of y that the residual T is at or below the noise floor (observed in prod on a logr spec:
+    # y_std=644, T_std=0.001 -- ratio 644000:1). Even a tiny fitting error on T compounds via inverse_transform into significant y-scale error, AND downstream models
+    # train on essentially white noise. Reject when T_std / y_std < 0.001 (T is below 0.1% of y scale -- below typical noise floor for f32 tabular targets).
     #
-    # Probed on the SCREEN sample (``y_screen``/``base_screen``, already a random
-    # subset of train), not the full train set -- moving off full-train was
-    # measured NOT bit-identical (different rows -> a slightly different T_std/
-    # y_std ratio) but a 600-trial sweep (10 true ratios from 5x below to 50x
-    # above the 0.001 threshold, 20 seeds, 3 screen-sample sizes 5k/20k/50k)
-    # found the accept/reject DECISION flips only when the true ratio sits
-    # exactly ON the 0.001 boundary (an inherently unstable case where even two
-    # full-train measurements taken a seed apart would disagree) -- zero flips
-    # away from that knife-edge. Saves a full ``transform.forward`` pass over
-    # ALL train rows on every (base, transform) candidate; the screen sample is
-    # already gathered for the MI-gain scoring right below this block.
+    # Probed on the SCREEN sample (``y_screen``/``base_screen``, already a random subset of train), not the full train set -- moving off full-train was measured NOT
+    # bit-identical (different rows -> a slightly different T_std/ y_std ratio) but a 600-trial sweep (10 true ratios from 5x below to 50x above the 0.001 threshold,
+    # 20 seeds, 3 screen-sample sizes 5k/20k/50k) found the accept/reject DECISION flips only when the true ratio sits exactly ON the 0.001 boundary (an inherently
+    # unstable case where even two full-train measurements taken a seed apart would disagree) -- zero flips away from that knife-edge. Saves a full
+    # ``transform.forward`` pass over ALL train rows on every (base, transform) candidate; the screen sample is already gathered for the MI-gain scoring right below
+    # this block.
     try:
         _valid_screen_probe = np.asarray(transform.domain_check(y_screen, base_screen), dtype=bool)
-        # Mirror the train-side fitted-domain refinement (see ``_dcf`` above): the pre-fit
-        # ``domain_check`` cannot see learned params, so a transform whose fitted-domain hook
-        # narrows further (not just NaN-producing rows -- any refined validity rule) must have
-        # that SAME narrowing applied to the screen sample the probe reads, or the T_std/y_std
-        # ratio is computed over rows the fit itself does not consider valid.
+        # Mirror the train-side fitted-domain refinement (see ``_dcf`` above): the pre-fit ``domain_check`` cannot see learned params, so a transform whose fitted-domain
+        # hook narrows further (not just NaN-producing rows -- any refined validity rule) must have that SAME narrowing applied to the screen sample the probe reads, or
+        # the T_std/y_std ratio is computed over rows the fit itself does not consider valid.
         _valid_screen_probe = _narrow_probe_valid_mask(_dcf, fitted_params, y_screen, base_screen, _valid_screen_probe)
         _y_screen_valid = y_screen[_valid_screen_probe].astype(np.float64)
         _base_screen_valid = base_screen[_valid_screen_probe].astype(np.float64)
@@ -595,13 +537,9 @@ def _screen_mi_scores(
     _mi_kwargs: dict,
 ) -> tuple[float, float, Any]:
     """``(mi_t, mi_y_compare, x_screen_valid)`` on the valid screen rows; mi_y_compare is memoised per base context."""
-    # MI(T, X_remaining) on the same valid rows -- comparable
-    # to mi_y_for_base computed on the same x_remaining.
-    # x_screen_valid (the full-precision float slice) is consumed ONLY on the
-    # non-prebinned MI path (mi_t else, mi_y_compare else, and the bootstrap
-    # else); the prebinned path -- the default config (mi_estimator='bin') --
-    # uses _x_prebinned slices instead, so this was a dead ~80-200 MB copy per
-    # work item. Gate it, and gate the prebinned slice on valid_screen.all().
+    # MI(T, X_remaining) on the same valid rows -- comparable to mi_y_for_base computed on the same x_remaining. x_screen_valid (the full-precision float slice) is
+    # consumed ONLY on the non-prebinned MI path (mi_t else, mi_y_compare else, and the bootstrap else); the prebinned path -- the default config (mi_estimator='bin')
+    # -- uses _x_prebinned slices instead, so this was a dead ~80-200 MB copy per work item. Gate it, and gate the prebinned slice on valid_screen.all().
     x_screen_valid = x_remaining_matrix[valid_screen] if _x_prebinned is None else None
     if _x_prebinned is not None:
         _x_pb_valid = _x_prebinned if bool(valid_screen.all()) else _x_prebinned[valid_screen]
@@ -620,17 +558,12 @@ def _screen_mi_scores(
             estimator=self.config.mi_estimator,
             **_mi_kwargs,
         )
-    # When the screening sample shrunk after domain filtering (logratio with
-    # negative rows in train), the mi_y baseline for THIS base must also be
-    # recomputed on the same valid_screen subset to keep the comparison fair.
-    # Many transforms that share the SAME base produce the SAME valid_screen mask
-    # (every non-domain-shrinking bivariate residual on one base keeps the full
-    # screen), so this baseline MI is otherwise recomputed identically per
-    # transform. Memoise it on ``_mask_key(valid_screen)`` within the base
-    # context so N transforms on one base compute it ONCE, bit-identical -- the
-    # cached value is the exact scalar the recompute would return. The memo lives
-    # on the base context (not ``self``), guarded by a per-base lock because
-    # ``eval_one_transform`` runs concurrently from the discovery threading pool.
+    # When the screening sample shrunk after domain filtering (logratio with negative rows in train), the mi_y baseline for THIS base must also be recomputed on the
+    # same valid_screen subset to keep the comparison fair. Many transforms that share the SAME base produce the SAME valid_screen mask (every non-domain-shrinking
+    # bivariate residual on one base keeps the full screen), so this baseline MI is otherwise recomputed identically per transform. Memoise it on
+    # ``_mask_key(valid_screen)`` within the base context so N transforms on one base compute it ONCE, bit-identical -- the cached value is the exact scalar the
+    # recompute would return. The memo lives on the base context (not ``self``), guarded by a per-base lock because ``eval_one_transform`` runs concurrently from the
+    # discovery threading pool.
     if valid_screen.sum() < y_screen.size:
         _memo = _ctx.get("_mi_y_compare_memo")
         _memo_lock = _ctx.get("_mi_y_compare_memo_lock")
@@ -680,18 +613,12 @@ def _bootstrap_mi_gain(
     """``(mi_gain_lcb, bootstrap_p_value, failure_count, failures)`` from the mi_gain bootstrap (no-CI defaults when disabled)."""
     failures: list = []  # per-replicate failure messages, surfaced in the returned entry
     _boot_fail_count = 0
-    # Bootstrap CI on mi_gain. The point-estimate has a noise floor that scales
-    # with screening-sample size and y-tail heaviness; the absolute eps_mi_gain
-    # threshold misses this. Bootstrap produces a 95% CI; the gate compares
-    # against the LOWER CI bound (LCB), not the point estimate. Spec is rejected
-    # if LCB <= eps_mi_gain. The same bootstrap replicates also feed a one-sided
-    # p-value for H0 ``mi_gain <= 0`` (``bootstrap_p_value`` in the returned
-    # entry), which ``_fit.py`` collects across the whole candidate family and
-    # corrects with Benjamini-Hochberg FDR control: a per-spec CI controls only
-    # its OWN error rate, so testing dozens of specs in one sweep inflates the
-    # chance that a noise spec spuriously "beats baseline". The family-wise
-    # correction MUST be a post-collection pass (BH needs the full p-value
-    # vector), so it lives at the gate in ``_fit.py``, not here.
+    # Bootstrap CI on mi_gain. The point-estimate has a noise floor that scales with screening-sample size and y-tail heaviness; the absolute eps_mi_gain threshold
+    # misses this. Bootstrap produces a 95% CI; the gate compares against the LOWER CI bound (LCB), not the point estimate. Spec is rejected if LCB <= eps_mi_gain.
+    # The same bootstrap replicates also feed a one-sided p-value for H0 ``mi_gain <= 0`` (``bootstrap_p_value`` in the returned entry), which ``_fit.py`` collects
+    # across the whole candidate family and corrects with Benjamini-Hochberg FDR control: a per-spec CI controls only its OWN error rate, so testing dozens of specs
+    # in one sweep inflates the chance that a noise spec spuriously "beats baseline". The family-wise correction MUST be a post-collection pass (BH needs the full
+    # p-value vector), so it lives at the gate in ``_fit.py``, not here.
     bootstrap_n = int(
         getattr(
             self.config,
@@ -713,9 +640,8 @@ def _bootstrap_mi_gain(
         )
         n_screen = int(valid_screen.sum())
         boot_gains = np.empty(bootstrap_n)
-        # Hoist the valid_screen slices once. The pre-fix re-sliced
-        # ``y_screen[valid_screen]`` and ``_x_prebinned[valid_screen]`` per replicate
-        # even though they are constants across replicates.
+        # Hoist the valid_screen slices once. The pre-fix re-sliced ``y_screen[valid_screen]`` and ``_x_prebinned[valid_screen]`` per replicate even though they are
+        # constants across replicates.
         _y_screen_valid = y_screen[valid_screen]
         _x_pb_valid_const, _mi_y_reps = _shared_bootstrap_inputs(
             _ctx,
@@ -744,16 +670,12 @@ def _bootstrap_mi_gain(
             mi_y_reps=_mi_y_reps,
         )
         boot_finite = boot_gains[np.isfinite(boot_gains)]
-        # `boot_finite.size >= bootstrap_n // 2` is trivially true (0 >= 0) whenever
-        # bootstrap_n <= 1 and that lone replicate failed -- np.percentile on an empty
-        # array raises an uncaught IndexError, crashing the whole fit() call instead of
-        # leaving mi_gain_lcb at its no-CI default. Require a non-empty array explicitly.
+        # `boot_finite.size >= bootstrap_n // 2` is trivially true (0 >= 0) whenever bootstrap_n <= 1 and that lone replicate failed -- np.percentile on an empty array
+        # raises an uncaught IndexError, crashing the whole fit() call instead of leaving mi_gain_lcb at its no-CI default. Require a non-empty array explicitly.
         if boot_finite.size > 0 and boot_finite.size >= bootstrap_n // 2:
             mi_gain_lcb = float(np.percentile(boot_finite, 2.5))
-        # One-sided bootstrap p-value for H0 ``mi_gain <= 0`` from the same
-        # replicates, fed to the family-wise FDR correction in ``_fit.py``. Use
-        # ALL finite replicates (not gated on the >= n/2 floor the LCB uses) so a
-        # sparsely-failing bootstrap still yields a usable, conservative p-value.
+        # One-sided bootstrap p-value for H0 ``mi_gain <= 0`` from the same replicates, fed to the family-wise FDR correction in ``_fit.py``. Use ALL finite replicates
+        # (not gated on the >= n/2 floor the LCB uses) so a sparsely-failing bootstrap still yields a usable, conservative p-value.
         bootstrap_p_value = bootstrap_gain_p_value(boot_gains)
     return mi_gain_lcb, bootstrap_p_value, int(_boot_fail_count), failures
 
@@ -775,21 +697,13 @@ def _build_spec_entry(
     failures: list,
 ) -> dict[str, Any]:
     """Assemble the (not yet filtered) report entry with its ``CompositeSpec`` for one evaluated candidate."""
-    # Unary specs are base-free. When
-    # ``transform.requires_base`` is False (cbrt_y / log_y / yeo_johnson_y /
-    # quantile_normal_y / y_quantile_clip), the transform ignores ``base``
-    # entirely. ``_fit.py`` routes these through the dedicated full-X sentinel
-    # context (``base`` == ``""``), so their ``mi_gain`` no longer depends on
-    # auto-base ranking order. The spec must NOT claim a base dependence: we
-    # stamp an empty ``base_column`` and the base-free 2-segment name
-    # ``y-cbrtY`` (``compose_target_name`` renders the 2-segment form when the
-    # base is empty). Keying off ``transform.requires_base`` -- not the incoming
-    # ``base`` string -- makes this authoritative even if a caller passes a
-    # real base for a unary (the fallback path in ``_fit.py`` when the sentinel
-    # context is unavailable). ``CompositeTargetEstimator`` already tolerates an
-    # empty ``base_column`` for unary specs (it skips base extraction when
-    # ``requires_base`` is False), and ``is_composite_target_name`` recognises
-    # the 2-segment unary form so downstream metric labels stay MTRESID.
+    # Unary specs are base-free. When ``transform.requires_base`` is False (cbrt_y / log_y / yeo_johnson_y / quantile_normal_y / y_quantile_clip), the transform
+    # ignores ``base`` entirely. ``_fit.py`` routes these through the dedicated full-X sentinel context (``base`` == ``""``), so their ``mi_gain`` no longer depends
+    # on auto-base ranking order. The spec must NOT claim a base dependence: we stamp an empty ``base_column`` and the base-free 2-segment name ``y-cbrtY``
+    # (``compose_target_name`` renders the 2-segment form when the base is empty). Keying off ``transform.requires_base`` -- not the incoming ``base`` string -- makes
+    # this authoritative even if a caller passes a real base for a unary (the fallback path in ``_fit.py`` when the sentinel context is unavailable).
+    # ``CompositeTargetEstimator`` already tolerates an empty ``base_column`` for unary specs (it skips base extraction when ``requires_base`` is False), and
+    # ``is_composite_target_name`` recognises the 2-segment unary form so downstream metric labels stay MTRESID.
     if not transform.requires_base:
         _spec_base_column = ""
         _spec_name = compose_target_name(target_col, transform_name, "")
@@ -849,11 +763,9 @@ def _eval_one_transform_impl(
         return [_rej]
     # T on the screening sample (which is a subset of train).
     valid_screen = np.asarray(transform.domain_check(y_screen, base_screen), dtype=bool)  # cast like the other callers (audit 34-F24)
-    # Apply the same fitted-domain refinement to the screening mask so
-    # ``t_screen`` (mi_t) and ``y_screen[valid_screen]`` (mi_y_compare) score
-    # the SAME row population -- otherwise mi_gain compares MI over different
-    # rows (mi_t excludes NaN-T rows inside the binner, mi_y_compare keeps
-    # them) and the gate sees an apples-to-oranges delta.
+    # Apply the same fitted-domain refinement to the screening mask so ``t_screen`` (mi_t) and ``y_screen[valid_screen]`` (mi_y_compare) score the SAME row population
+    # -- otherwise mi_gain compares MI over different rows (mi_t excludes NaN-T rows inside the binner, mi_y_compare keeps them) and the gate sees an
+    # apples-to-oranges delta.
     valid_screen = _narrow_screen_valid_mask(_dcf, fitted_params, y_screen, base_screen, valid_screen)
     if valid_screen.sum() < 50:
         _local.append(

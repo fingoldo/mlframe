@@ -1,14 +1,11 @@
 """High-dimensional p >> n biz_value contract for the practical selector families.
 
-The FS biz_value suite is overwhelmingly n >> p. The p >> n regime (few samples, a SEA of
-features) is where univariate-relevance selectors overfit to spurious correlations: with p >> n
-SOME pure-noise column WILL correlate with y by chance, and a selector with no multiple-comparison
-control returns a huge spurious set. This is the regime real genomics / text-FS users hit, and it
-was uncovered.
+The FS biz_value suite is overwhelmingly n >> p. The p >> n regime (few samples, a SEA of features) is where univariate-relevance selectors overfit to spurious
+correlations: with p >> n SOME pure-noise column WILL correlate with y by chance, and a selector with no multiple-comparison control returns a huge spurious
+set. This is the regime real genomics / text-FS users hit, and it was uncovered.
 
 Datasets: n in {40, 60, 80}, p in {150, 300}, a handful (p_signal=4) of truly informative columns
-embedded in an overwhelming sea of iid N(0,1) noise. Target is a linear-additive function of the
-informative columns only.
+embedded in an overwhelming sea of iid N(0,1) noise. Target is a linear-additive function of the informative columns only.
 
 For each PRACTICAL selector (MRMR, RFECV -- the heavy SHAP/Boruta/Hybrid members are excluded: they
 are ~10-12 s each AND not the relevant univariate-relevance family) three things are asserted:
@@ -21,17 +18,15 @@ are ~10-12 s each AND not the relevant univariate-relevance family) three things
 One real, MEASURED selector weakness surfaces here and is pinned as ``xfail(strict=False)`` rather than
 silenced with a weakened assertion (per CLAUDE.md "real selector weakness -> xfail"):
 
-  * MRMR recovers FP-control beautifully (it returns a tight 1-5 feature set on p up to 300) but its
-    3-permutation confirmation gate loses POWER at n=40-80, so recovery of the 4 informative columns
-    is below the chance bar on a majority of seeds -> RECOVERY xfail.
+  * MRMR recovers FP-control beautifully (it returns a tight 1-5 feature set on p up to 300) but its 3-permutation confirmation gate loses POWER at n=40-80, so
+    recovery of the 4 informative columns is below the chance bar on a majority of seeds -> RECOVERY xfail.
 
 RFECV clears BOTH legs: the p>=n FP-control gate (select_optimal_nfeatures_) used to make RFECV select ALL p on the
 collapsed {N=0, N=full} search (zero multiple-comparison control); it now CAPS the selection at max(20, p//3) features
 chosen by importance, which both controls FP and recovers the 4 informative columns (they rank in the top-ceiling).
 
-All floors are calibrated from a measured dev run (CPU, seeds {0,1,2}) and pinned 5-15% below the
-measured value. Seeds are fixed; majority-of-seeds is used everywhere (selectors are high-variance).
-CPU-only -- no GPU path. n<=80, p<=300, MRMR fe disabled -> every test fits in well under 50 s.
+All floors are calibrated from a measured dev run (CPU, seeds {0,1,2}) and pinned 5-15% below the measured value. Seeds are fixed; majority-of-seeds is used
+everywhere (selectors are high-variance). CPU-only -- no GPU path. n<=80, p<=300, MRMR fe disabled -> every test fits in well under 50 s.
 """
 
 from __future__ import annotations
@@ -47,10 +42,9 @@ from py_ci_shared.pytest_known_gap import known_gap
 from tests.feature_selection._selector_factories import SELECTOR_SPECS, selected_names
 from tests.feature_selection.conftest import is_fast_mode
 
-# Practical univariate-relevance / wrapper selectors for the p >> n regime. The heavy SHAP-based
-# members (ShapProxiedFS, BorutaShap, HybridSelector) are intentionally excluded: each is ~10-12 s
-# per fit (would blow the per-test budget across the (n,p) grid) and they are not the family this
-# regime stresses (multiple-comparison control on univariate relevance).
+# Practical univariate-relevance / wrapper selectors for the p >> n regime. The heavy SHAP-based members (ShapProxiedFS, BorutaShap, HybridSelector) are
+# intentionally excluded: each is ~10-12 s per fit (would blow the per-test budget across the (n,p) grid) and they are not the family this regime stresses
+# (multiple-comparison control on univariate relevance).
 _PRACTICAL = ["MRMR", "RFECV"]
 
 _P_SIGNAL = 4
@@ -64,9 +58,8 @@ pytestmark = pytest.mark.timeout(1800)  # untimed biz_val real-fit tier: surface
 def make_p_gt_n(n: int, p: int, p_signal: int = _P_SIGNAL, seed: int = 0):
     """Linear-additive binary target on ``p_signal`` informative cols + (p - p_signal) iid N(0,1) noise.
 
-    ``y = 1[ sum(X[:, :p_signal]) + 0.3*eps > median ]``. The informative columns are indices
-    ``0..p_signal-1``; everything else is pure noise. With p >> n some noise column correlates with y
-    by chance -- that is the multiple-comparison trap this fixture exists to probe.
+    ``y = 1[ sum(X[:, :p_signal]) + 0.3*eps > median ]``. The informative columns are indices ``0..p_signal-1``; everything else is pure noise. With p >> n some
+    noise column correlates with y by chance -- that is the multiple-comparison trap this fixture exists to probe.
 
     Returns ``(X_df, y_ser, signal_indices)``.
     """
@@ -116,9 +109,8 @@ def _spec_param(name):
 @pytest.mark.parametrize("name", [_spec_param(n) for n in _PRACTICAL])
 @pytest.mark.parametrize("n,p", _NPS)
 def test_biz_val_p_gt_n_fit_completes(name, n, p):
-    """Fit completes on p >> n and yields a usable, in-range support. No singular-matrix / empty /
-    shape crash, and the selected count is in ``[0, p]``. This is the floor every later assertion
-    builds on -- a selector that CRASHES on p >> n fails here, not silently in a recovery metric."""
+    """Fit completes on p >> n and yields a usable, in-range support. No singular-matrix / empty / shape crash, and the selected count is in ``[0, p]``. This is the
+    floor every later assertion builds on -- a selector that CRASHES on p >> n fails here, not silently in a recovery metric."""
     if SELECTOR_SPECS[name].needs_shap:
         pytest.importorskip("shap")
     sel, signal = _fit(SELECTOR_SPECS[name], n, p, seed=_SEEDS[0])
@@ -131,9 +123,8 @@ def test_biz_val_p_gt_n_fit_completes(name, n, p):
 
 # ---------------------------------------------------------------------------
 # (b) RECOVERY -- informative columns recovered above the chance rate.
-# Chance recovery of >=1 of 4 informative cols when picking K of p at random is ~K*4/p; for the
-# tight-K selectors (MRMR picks ~1-5 of 300) that chance bar is well under 1, so "recover >=1 on a
-# majority of seeds, >=2 cumulatively" is a real above-chance signal.
+# Chance recovery of >=1 of 4 informative cols when picking K of p at random is ~K*4/p; for the tight-K selectors (MRMR picks ~1-5 of 300) that chance bar is well
+# under 1, so "recover >=1 on a majority of seeds, >=2 cumulatively" is a real above-chance signal.
 #
 # MEASURED (CPU, seeds {0,1,2}, fe disabled):
 #   MRMR  n=40 p=150 recovered(of4)=[1,0,0] total=[1,5,4]
@@ -158,9 +149,8 @@ _MRMR_RECOVERY_XFAIL = (
 
 @pytest.mark.parametrize("name", [_spec_param(n) for n in _PRACTICAL])
 def test_biz_val_p_gt_n_recovers_signal_above_chance(name):
-    """Across the (n,p) grid the selector recovers the informative columns above chance: at least one
-    of the 4 informative columns on a MAJORITY of (cell,seed) trials. RFECV clears this; MRMR's
-    power collapse at small n is pinned as an xfail (its under-selection trades recovery for FP-control)."""
+    """Across the (n,p) grid the selector recovers the informative columns above chance: at least one of the 4 informative columns on a MAJORITY of (cell,seed) trials.
+    RFECV clears this; MRMR's power collapse at small n is pinned as an xfail (its under-selection trades recovery for FP-control)."""
     if SELECTOR_SPECS[name].needs_shap:
         pytest.importorskip("shap")
     spec = SELECTOR_SPECS[name]
@@ -182,12 +172,10 @@ def test_biz_val_p_gt_n_recovers_signal_above_chance(name):
 
 # ---------------------------------------------------------------------------
 # (c) FP-CONTROL -- the selected set does not blow up to ~all p features.
-# A multiple-comparison-controlling selector keeps the total selected well below p even when SOME noise
-# column spuriously correlates with y. MEASURED: MRMR total in {1..5} of p (TIGHT control); RFECV total
-# capped at max(20, p//3) on the p>>n collapsed-search cells. Both clear the ceiling -> hard PASS for BOTH.
-# RFECV's pre-fix select-all (total==p) FP gap is closed by the gate in _stability_select.py
-# (select_optimal_nfeatures_): when the collapsed elimination search evaluates only {N=0, N=full} and the
-# full set is SE-worse than the no-features dummy, RFECV caps the selection at the FP ceiling by importance.
+# A multiple-comparison-controlling selector keeps the total selected well below p even when SOME noise column spuriously correlates with y. MEASURED: MRMR total
+# in {1..5} of p (TIGHT control); RFECV total capped at max(20, p//3) on the p>>n collapsed-search cells. Both clear the ceiling -> hard PASS for BOTH. RFECV's
+# pre-fix select-all (total==p) FP gap is closed by the gate in _stability_select.py (select_optimal_nfeatures_): when the collapsed elimination search evaluates
+# only {N=0, N=full} and the full set is SE-worse than the no-features dummy, RFECV caps the selection at the FP ceiling by importance.
 # ---------------------------------------------------------------------------
 
 # FP-control ceiling: a controlled selector keeps the set small. p//3 is a generous bound (it would
@@ -197,10 +185,9 @@ _FP_CEILING = lambda p: max(20, p // 3)
 
 @pytest.mark.parametrize("name", [_spec_param(n) for n in _PRACTICAL])
 def test_biz_val_p_gt_n_false_positive_rate_bounded(name):
-    """The selector controls multiple-comparison inflation: the total selected stays under a generous
-    ceiling (``max(20, p/3)``) on a MAJORITY of (cell,seed) trials -- it must NOT return ~all p
-    features. MRMR's tight 1-5 set clears this with room; RFECV clears it via the p>=n FP-control gate
-    (rejects the below-dummy full set instead of selecting all p)."""
+    """The selector controls multiple-comparison inflation: the total selected stays under a generous ceiling (``max(20, p/3)``) on a MAJORITY of (cell,seed) trials --
+    it must NOT return ~all p features. MRMR's tight 1-5 set clears this with room; RFECV clears it via the p>=n FP-control gate (rejects the below-dummy full set
+    instead of selecting all p)."""
     if SELECTOR_SPECS[name].needs_shap:
         pytest.importorskip("shap")
     spec = SELECTOR_SPECS[name]
@@ -223,10 +210,9 @@ def test_biz_val_p_gt_n_false_positive_rate_bounded(name):
 
 
 def test_rfecv_p_ge_n_below_dummy_full_set_caps_at_fp_ceiling():
-    """RFECV p>=n FP-control gate: when the elimination search collapses to {N=0, N=full} and the full set scores SE-worse than the
-    no-features dummy, RFECV CAPS the selection at the FP ceiling ``max(20, p//3)`` features chosen by importance ranking instead of
-    selecting all p (zero multiple-comparison control). Pins Bug D. Pre-fix this returned support_ of size p; an interim abstention
-    version returned empty support_ (rejected: it broke signal-bearing high-dim selection)."""
+    """RFECV p>=n FP-control gate: when the elimination search collapses to {N=0, N=full} and the full set scores SE-worse than the no-features dummy, RFECV CAPS the
+    selection at the FP ceiling ``max(20, p//3)`` features chosen by importance ranking instead of selecting all p (zero multiple-comparison control). Pins Bug D.
+    Pre-fix this returned support_ of size p; an interim abstention version returned empty support_ (rejected: it broke signal-bearing high-dim selection)."""
     from mlframe.feature_selection.wrappers import RFECV
     from sklearn.linear_model import LogisticRegression
 
@@ -249,9 +235,8 @@ def test_rfecv_p_ge_n_below_dummy_full_set_caps_at_fp_ceiling():
 
 
 def test_rfecv_p_lt_n_recovery_untouched_by_fp_gate():
-    """The p>=n gate must NOT fire on the well-powered p<n path: on n=1000, p=48, 8 informative cols
-    RFECV still recovers the majority of the informative set (the gate is confined to p>=n collapsed
-    searches, so normal-case selection is bit-unchanged)."""
+    """The p>=n gate must NOT fire on the well-powered p<n path: on n=1000, p=48, 8 informative cols RFECV still recovers the majority of the informative set (the gate
+    is confined to p>=n collapsed searches, so normal-case selection is bit-unchanged)."""
     from mlframe.feature_selection.wrappers import RFECV
     from sklearn.linear_model import LogisticRegression
     from sklearn.datasets import make_classification
@@ -269,16 +254,14 @@ def test_rfecv_p_lt_n_recovery_untouched_by_fp_gate():
 
 
 # ---------------------------------------------------------------------------
-# Joint recovery + FP-control PASS for the selector that controls both, on a single representative
-# cell -- the positive contract a future fix to the xfail'd legs should also clear. MRMR's FP-control
-# is rock-solid, so this pins it as a hard, non-xfail floor (and serves as the fast-mode representative).
+# Joint recovery + FP-control PASS for the selector that controls both, on a single representative cell -- the positive contract a future fix to the xfail'd legs
+# should also clear. MRMR's FP-control is rock-solid, so this pins it as a hard, non-xfail floor (and serves as the fast-mode representative).
 # ---------------------------------------------------------------------------
 
 
 def test_biz_val_p_gt_n_mrmr_fp_control_hard_floor():
-    """MRMR keeps a TIGHT selected set across the whole p>>n grid (multiple-comparison control is its
-    strength even where its recovery power is weak): total selected <= max(20, p/3) on EVERY (cell,seed).
-    This is the non-xfail counterpart to RFECV's select-all gap -- a real, hard, quantitative win."""
+    """MRMR keeps a TIGHT selected set across the whole p>>n grid (multiple-comparison control is its strength even where its recovery power is weak): total selected
+    <= max(20, p/3) on EVERY (cell,seed). This is the non-xfail counterpart to RFECV's select-all gap -- a real, hard, quantitative win."""
     spec = SELECTOR_SPECS["MRMR"]
     overs = []
     excess = []

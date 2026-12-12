@@ -68,8 +68,7 @@ def _aggregate_rmse(nbins, seeds=10, ns=(2000, 20000)):
 def test_biz_val_default_ece_nbins_beats_15_on_rmse():
     """The shipped DEFAULT_ECE_NBINS yields strictly lower aggregate ECE-RMSE than 15.
 
-    Pre-flip (default=15) this compares 15 vs 15 -> equal -> assertion fails.
-    Post-flip (default=10) the bench-measured ~10% RMSE reduction trips the True branch.
+    Pre-flip (default=15) this compares 15 vs 15 -> equal -> assertion fails. Post-flip (default=10) the bench-measured ~10% RMSE reduction trips the True branch.
     """
     rmse_default = _aggregate_rmse(DEFAULT_ECE_NBINS)
     rmse_15 = _aggregate_rmse(15)

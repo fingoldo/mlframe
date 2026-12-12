@@ -1,11 +1,8 @@
 """Wave-28 sensors: ``is True``/``is False`` confusion fixes (5 sites).
 
-Three P0 + 2 P1 sites where the pre-fix shape used identity-comparison
-(``is True``/``is False``/``is not True``/``is not False``) on a value
-that can legitimately be ``np.bool_(True)``/``np.bool_(False)`` from
-config dicts. The numpy bool fails identity checks against Python's
-``True``/``False`` singletons -> code paths got mis-routed silently
-or raised cryptic TypeError / ValueError.
+Three P0 + 2 P1 sites where the pre-fix shape used identity-comparison (``is True``/``is False``/``is not True``/``is not False``) on a value that can
+legitimately be ``np.bool_(True)``/``np.bool_(False)`` from config dicts. The numpy bool fails identity checks against Python's ``True``/``False`` singletons ->
+code paths got mis-routed silently or raised cryptic TypeError / ValueError.
 
 P0 sites:
 

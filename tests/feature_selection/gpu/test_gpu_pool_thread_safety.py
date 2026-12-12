@@ -1,10 +1,9 @@
 """The shared GPU buffer pool must not be used by two threads at once.
 
-`_GPU_POOL` is a module singleton of device buffers, and the FE pair sweep dispatches its workers with joblib
-`backend="threading"`. Concurrent `mi_direct_gpu` calls interleaved on those buffers: one thread filled `classes_x`
-while another reallocated `joint_counts` for a different `nbins_y` or overwrote the same arrays, so the first thread's
-joint histogram was built from the second thread's data and the MI came back silently wrong - a junk engineered pair
-admitted or a good one dropped, differently on every run.
+`_GPU_POOL` is a module singleton of device buffers, and the FE pair sweep dispatches its workers with joblib `backend="threading"`. Concurrent `mi_direct_gpu`
+calls interleaved on those buffers: one thread filled `classes_x` while another reallocated `joint_counts` for a different `nbins_y` or overwrote the same
+arrays, so the first thread's joint histogram was built from the second thread's data and the MI came back silently wrong - a junk engineered pair admitted or a
+good one dropped, differently on every run.
 """
 
 from __future__ import annotations

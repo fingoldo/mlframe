@@ -9,8 +9,7 @@ Coverage:
   * Empty / null / Unicode input doesn't crash (round-3 T8 + T9).
   * fit() then transform(other_df) keeps train vocab (no leak).
   * fit_transform == fit().transform() on the same df (idempotent).
-  * Capability detector reports polars-ds version + caps; reset
-    works.
+  * Capability detector reports polars-ds version + caps; reset works.
   * Dispatcher routes correctly when prefer_polarsds=False.
 """
 
@@ -106,17 +105,12 @@ class TestTfidfHappyPath:
         assert out.shape[0] == 5
 
     def test_idempotency(self, small_text_polars):
-        """fit().transform(df) and fit_transform(df) on the same df
-        should produce numerically-identical sparse matrices.
+        """fit().transform(df) and fit_transform(df) on the same df should produce numerically-identical sparse matrices.
 
-        sklearn 1.x TfidfTransformer accumulates ``np.sum`` in float64
-        but the order-of-summation differs between fit-then-transform
-        and fit_transform paths (cache invalidation in
-        TfidfTransformer.fit_transform). Diffs land at f64-precision
-        (~5e-17). Use assert_allclose with a tiny tolerance instead of
-        assert_array_equal to absorb that without false-positives."""
-        # min_df=1 on this 5-row toy fixture; production default min_df=2 would
-        # prune every token to empty vocab on this size.
+        sklearn 1.x TfidfTransformer accumulates ``np.sum`` in float64 but the order-of-summation differs between fit-then-transform and fit_transform paths (cache
+        invalidation in TfidfTransformer.fit_transform). Diffs land at f64-precision (~5e-17). Use assert_allclose with a tiny tolerance instead of assert_array_equal
+        to absorb that without false-positives."""
+        # min_df=1 on this 5-row toy fixture; production default min_df=2 would prune every token to empty vocab on this size.
         enc1 = TextColumnEncoder(column="txt", params=TfidfParams(max_features=20, min_df=1))
         enc1.fit(small_text_polars)
         out1 = enc1.transform(small_text_polars)
@@ -145,8 +139,7 @@ class TestHashingHappyPath:
         assert out.shape == (5, 128)
 
     def test_hashing_no_fit_required_semantics(self, small_text_polars):
-        """Hashing is stateless, but our wrapper still enforces fit
-        for API consistency."""
+        """Hashing is stateless, but our wrapper still enforces fit for API consistency."""
         from sklearn.exceptions import NotFittedError
 
         enc = TextColumnEncoder(column="txt", params=HashingParams(n_features=64))
@@ -165,8 +158,7 @@ class TestHashingHappyPath:
 class TestSymmetry:
     """Groups tests covering symmetry."""
     def test_same_vocab_from_polars_and_pandas(self, small_text_polars, small_text_pandas):
-        """A polars frame and a pandas frame with the same content
-        produce the same fitted TF-IDF vocabulary."""
+        """A polars frame and a pandas frame with the same content produce the same fitted TF-IDF vocabulary."""
         enc_pl = TextColumnEncoder(
             column="txt",
             params=TfidfParams(max_features=50, ngram_range=(1, 1)),
@@ -187,9 +179,8 @@ class TestSymmetry:
 
 
 class TestEdgeInputs:
-    # min_df=1 throughout: these edge fixtures are 4-token, every term is hapax.
-    # Production default min_df=2 prunes them to empty vocab (sklearn raises
-    # "After pruning, no terms remain").
+    # min_df=1 throughout: these edge fixtures are 4-token, every term is hapax. Production default min_df=2 prunes them to empty vocab (sklearn raises "After
+    # pruning, no terms remain").
     """Groups tests covering edge inputs."""
     def test_empty_strings_dont_crash(self):
         """Empty strings dont crash."""
@@ -248,9 +239,7 @@ class TestNoLeak:
 
         # Train and test sparse matrices share columns (vocabulary).
         assert out_train.shape[1] == out_test.shape[1]
-        # Test should have only TRAIN vocab tokens. "unseen" is not
-        # in train -> contributes 0 features.
-        # The n_unseen "test row" should be all-zero.
+        # Test should have only TRAIN vocab tokens. "unseen" is not in train -> contributes 0 features. The n_unseen "test row" should be all-zero.
         assert out_test[2].nnz == 0  # "completely new" all OOV
 
 
@@ -266,8 +255,7 @@ class TestCapabilityDetector:
         reset_capability_cache()
         caps = detect_polars_ds_capabilities()
         assert isinstance(caps, frozenset)
-        # If polars-ds is installed, at least Blueprint methods we use
-        # should be there.
+        # If polars-ds is installed, at least Blueprint methods we use should be there.
         if any(c.startswith("polars_ds:") for c in caps):
             assert "blueprint.scale" in caps
             assert "blueprint.impute" in caps  # phase M wired this
@@ -282,11 +270,8 @@ class TestCapabilityDetector:
     def test_dispatcher_prefer_true_uses_caps(self):
         """Dispatcher prefer true uses caps."""
         d = PolarsNativeDispatcher(prefer_polarsds=True)
-        # The dispatcher's blueprint.* caps require both ``polars_ds`` AND
-        # its ``polars_ds.pipeline`` submodule (the Blueprint factory lives
-        # there). Some installed polars_ds builds ship without
-        # ``.pipeline`` (lightweight subset); the dispatcher correctly
-        # reports caps=0 in that case. Skip when either is missing.
+        # The dispatcher's blueprint.* caps require both ``polars_ds`` AND its ``polars_ds.pipeline`` submodule (the Blueprint factory lives there). Some installed
+        # polars_ds builds ship without ``.pipeline`` (lightweight subset); the dispatcher correctly reports caps=0 in that case. Skip when either is missing.
         pytest.importorskip("polars_ds.pipeline")
         assert d.has("blueprint.impute")
         assert d.has("blueprint.scale")
@@ -296,9 +281,7 @@ class TestCapabilityDetector:
         reset_capability_cache()
         d = PolarsNativeDispatcher(prefer_polarsds=True)
         v = d.get_version()
-        # get_version() depends on the ``polars_ds.pipeline`` submodule
-        # being importable; treat absence of either polars_ds OR the
-        # .pipeline submodule as the None-case.
+        # get_version() depends on the ``polars_ds.pipeline`` submodule being importable; treat absence of either polars_ds OR the .pipeline submodule as the None-case.
         try:
             importlib.import_module("polars_ds")
             importlib.import_module("polars_ds.pipeline")

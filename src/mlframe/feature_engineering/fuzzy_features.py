@@ -1,18 +1,16 @@
 """Fuzzification: encode a numeric column as fuzzy-partition membership features (PZAD fuzzy-set theory).
 
-Dyakonov's lecture frames a fuzzy partition as a POSP (полное ортогональное семантическое пространство, slide 51): a
-family of membership functions ``{mu_j}`` that are non-negative, cover the range, and are ORTHOGONAL in the fuzzy sense
-``sum_j mu_j(u) = 1`` everywhere (a Ruspini partition). Realized as a feature transformer, this turns one numeric
-column into ``n_sets`` interpretable soft-membership columns ("low / below-average / average / above-average / high")
-whose rows sum to 1 - a smooth alternative to hard one-hot binning (`KBinsDiscretizer`): where hard binning is
-piecewise-CONSTANT and jumps at bin edges, a fuzzy partition interpolates smoothly across neighbouring sets, so a linear
-model on the memberships fits a smooth nonlinear target with far lower error at the same number of bins.
+Dyakonov's lecture frames a fuzzy partition as a POSP (полное ортогональное семантическое пространство, slide 51): a family of membership functions ``{mu_j}``
+that are non-negative, cover the range, and are ORTHOGONAL in the fuzzy sense ``sum_j mu_j(u) = 1`` everywhere (a Ruspini partition). Realized as a feature
+transformer, this turns one numeric column into ``n_sets`` interpretable soft-membership columns ("low / below-average / average / above-average / high") whose
+rows sum to 1 - a smooth alternative to hard one-hot binning (`KBinsDiscretizer`): where hard binning is piecewise-CONSTANT and jumps at bin edges, a fuzzy
+partition interpolates smoothly across neighbouring sets, so a linear model on the memberships fits a smooth nonlinear target with far lower error at the same
+number of bins.
 
 Two membership families:
-- ``triangular`` - overlapping tents at the set centres with open shoulders at the ends; an EXACT Ruspini partition by
-  construction (at any x only the two bracketing sets are active and their weights sum to 1). This coincides with a
-  degree-1 B-spline basis (`sklearn.preprocessing.SplineTransformer(degree=1)`); provided here for the interpretable
-  membership framing and the lightweight njit recipe path.
+- ``triangular`` - overlapping tents at the set centres with open shoulders at the ends; an EXACT Ruspini partition by construction (at any x only the two
+  bracketing sets are active and their weights sum to 1). This coincides with a degree-1 B-spline basis (`sklearn.preprocessing.SplineTransformer(degree=1)`);
+  provided here for the interpretable membership framing and the lightweight njit recipe path.
 - ``gaussian`` - normalized RBFs at the centres (each raw membership ``exp(-0.5((x-c)/sigma)^2)`` divided by the row
   sum). Smooth everywhere with infinite support; a softmax-like fuzzy partition NOT available in sklearn.
 

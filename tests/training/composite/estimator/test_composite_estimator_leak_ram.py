@@ -1,13 +1,9 @@
 """Regression sensors for the 2026-06-10 composite estimator/shim audit.
 
-- E2: the per-model composite wrap built the y-clip envelope from FULL y
-  (train+val+test); since the end-of-target pass skips already-wrapped
-  entries, that envelope persisted and leaked the test range into reported
-  metrics. Fixed by slicing to train_idx.
-- E4: fit() copied the whole X even when every row passed domain_check
-  (the common case) -- a RAM doubling forbidden on 100+ GB frames.
-- E5: PrePipelinePredictShim._transform swallowed ALL exceptions and fed
-  untransformed X to the inner (silent garbage). Now re-raises.
+- E2: the per-model composite wrap built the y-clip envelope from FULL y (train+val+test); since the end-of-target pass skips already-wrapped entries, that
+  envelope persisted and leaked the test range into reported metrics. Fixed by slicing to train_idx.
+- E4: fit() copied the whole X even when every row passed domain_check (the common case) -- a RAM doubling forbidden on 100+ GB frames.
+- E5: PrePipelinePredictShim._transform swallowed ALL exceptions and fed untransformed X to the inner (silent garbage). Now re-raises.
 """
 
 from __future__ import annotations
@@ -57,8 +53,7 @@ class TestFitNoCopyOnAllValid:
             base_column="b",
         )
         est.fit(X, y)
-        # diff domain is all-finite -> all rows valid -> no copy -> the (cloned)
-        # inner must have been fit on the very same DataFrame object.
+        # diff domain is all-finite -> all rows valid -> no copy -> the (cloned) inner must have been fit on the very same DataFrame object.
         assert est.estimator_.fit_X_id == id(X), "fit() copied X even though every row passed domain_check"
 
 
@@ -147,8 +142,7 @@ class TestPerModelEnvelopeTrainOnly:
 
     def test_full_y_would_leak_demonstrates_bug(self) -> None:
         """Control: without train_idx (legacy full-y path) the envelope is
-        polluted by the 1000-valued test rows -- this is exactly the leak the
-        fix removes."""
+        polluted by the 1000-valued test rows -- this is exactly the leak the fix removes."""
         wrapper = self._run_hook(train_idx=None)
         high = float(wrapper.fitted_params_["y_clip_high"])
         assert high > 500.0, "full-y control should show the leaked wide clip"

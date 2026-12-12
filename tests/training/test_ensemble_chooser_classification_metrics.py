@@ -1,12 +1,9 @@
-"""Regression sensor: the ensemble chooser must rank CLASSIFICATION flavours by the metric keys the
-report path actually stamps (``ice`` / ``roc_auc`` / ``pr_auc`` / ``brier_loss``), not the
-regression-only ``integral_error`` / ``rmse`` keys that never appear on a classification run.
+"""Regression sensor: the ensemble chooser must rank CLASSIFICATION flavours by the metric keys the report path actually stamps (``ice`` / ``roc_auc`` / ``pr_auc``
+/ ``brier_loss``), not the regression-only ``integral_error`` / ``rmse`` keys that never appear on a classification run.
 
-Pre-fix ``_ENSEMBLE_RANK_METRIC_CANDIDATES`` probed only ``integral_error`` / ``rmse``. On a
-classification task ``report_perf`` stamps none of those, so every probe scored None and the chooser
-fell through to the deterministic first-emitted ('arithm') flavour -- silently selecting a
-suboptimal canonical ensemble on every classification suite. These tests pin the metric-driven pick
-on the real classification metric layout (binary metrics nest under class 1).
+Pre-fix ``_ENSEMBLE_RANK_METRIC_CANDIDATES`` probed only ``integral_error`` / ``rmse``. On a classification task ``report_perf`` stamps none of those, so every
+probe scored None and the chooser fell through to the deterministic first-emitted ('arithm') flavour -- silently selecting a suboptimal canonical ensemble on
+every classification suite. These tests pin the metric-driven pick on the real classification metric layout (binary metrics nest under class 1).
 """
 
 from __future__ import annotations
@@ -102,9 +99,8 @@ def test_chooser_ranks_regression_by_uppercase_rmse():
 
 
 def test_chooser_classification_roc_auc_beats_brier_when_they_disagree():
-    """AUC-first contract: the higher-``roc_auc`` flavour wins even when another flavour has a much
-    better (lower) ``brier_loss``. Calibration keys are now tie-breakers AFTER discrimination, per
-    bench_ensemble_chooser_rank_metric (AUC-first wins honest held-out test AUC 21/21 cells)."""
+    """AUC-first contract: the higher-``roc_auc`` flavour wins even when another flavour has a much better (lower) ``brier_loss``. Calibration keys are now
+    tie-breakers AFTER discrimination, per bench_ensemble_chooser_rank_metric (AUC-first wins honest held-out test AUC 21/21 cells)."""
     ensembles = {
         "arithm": _FakeEns({"oof": {1: {"brier_loss": 0.25, "roc_auc": 0.92}}}),  # worse brier, best AUC
         "harm": _FakeEns({"oof": {1: {"brier_loss": 0.05, "roc_auc": 0.80}}}),  # best brier, worse AUC

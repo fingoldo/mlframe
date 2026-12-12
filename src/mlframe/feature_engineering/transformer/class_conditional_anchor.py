@@ -72,8 +72,7 @@ def _compute_class_anchor_features(
     sim_pos = _softmax_similarity(X_query_std, anchors_pos, softmax_temp=softmax_temp)  # (n_q, n_pos_anchors)
     sim_neg = _softmax_similarity(X_query_std, anchors_neg, softmax_temp=softmax_temp)  # (n_q, n_neg_anchors)
 
-    # Combined sim mass: how much of the query's similarity mass goes to positive-class anchors vs negative.
-    # Compute under a UNIFIED softmax over all 2K anchors.
+    # Combined sim mass: how much of the query's similarity mass goes to positive-class anchors vs negative. Compute under a UNIFIED softmax over all 2K anchors.
     all_anchors = np.concatenate([anchors_pos, anchors_neg], axis=0)
     dists_all = _squared_dists(X_query_std, all_anchors)
     logits_all = -dists_all / max(softmax_temp, 1e-9)

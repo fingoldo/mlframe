@@ -1,9 +1,8 @@
 """Regression sensors for the fused njit(parallel=True) coarse-basis builder in the held-out Fourier detector (iter52).
 
-The kernel ``_coarse_basis_njit`` fuses the per-grid-frequency sin/cos + center + sum-of-squares loop into one
-prange-over-freqs pass. Its sequential reduction differs from the exact numpy build by at most a single-ULP (~1e-13)
-class shift; that shift only perturbs the coarse-sweep ``best_f`` argmax that ``_refine_peak_freq`` re-localises, so the
-detector's emitted frequency LIST and the downstream MRMR selection stay byte-identical. These tests pin both sides:
+The kernel ``_coarse_basis_njit`` fuses the per-grid-frequency sin/cos + center + sum-of-squares loop into one prange-over-freqs pass. Its sequential reduction
+differs from the exact numpy build by at most a single-ULP (~1e-13) class shift; that shift only perturbs the coarse-sweep ``best_f`` argmax that
+``_refine_peak_freq`` re-localises, so the detector's emitted frequency LIST and the downstream MRMR selection stay byte-identical. These tests pin both sides:
 the kernel-vs-numpy numerical bound, and the detector fast-vs-exact byte-identity.
 """
 

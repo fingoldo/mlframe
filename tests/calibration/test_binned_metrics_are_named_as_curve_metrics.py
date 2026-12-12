@@ -1,8 +1,7 @@
 """Metrics computed on the ~20 binned reliability points must not carry per-sample names.
 
-`estimate_calibration_quality_binned` reported "CRPS" and "R2" evaluated on the binned pockets: two length-20 vectors
-turn CRPS into the mean absolute reliability-curve gap, roughly an order of magnitude below a per-sample CRPS on the
-same data, shown to the operator under the per-sample name.
+`estimate_calibration_quality_binned` reported "CRPS" and "R2" evaluated on the binned pockets: two length-20 vectors turn CRPS into the mean absolute
+reliability-curve gap, roughly an order of magnitude below a per-sample CRPS on the same data, shown to the operator under the per-sample name.
 """
 
 from __future__ import annotations

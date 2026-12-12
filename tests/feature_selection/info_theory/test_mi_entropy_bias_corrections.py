@@ -1,10 +1,9 @@
 """Regression tests for confirmed MI / entropy-estimator BIAS fixes (SA4/SA10/SA11/SA12/SA14/SA15).
 
-Each test pins the CORRECTED (less-biased) behaviour and would FAIL on the pre-fix code. The shared theme: a
-plug-in / mis-corrected information estimator manufactured a deterministic offset on an INDEPENDENT (or
-independent-given-Z) pair where the true quantity is ~0, or distorted a known-value case; the principled bias
-correction removes the offset. Each test reproduces the pre-fix value inline (no destructive git) to prove the
-gap is real, then asserts the post-fix value is near truth.
+Each test pins the CORRECTED (less-biased) behaviour and would FAIL on the pre-fix code. The shared theme: a plug-in / mis-corrected information estimator
+manufactured a deterministic offset on an INDEPENDENT (or independent-given-Z) pair where the true quantity is ~0, or distorted a known-value case; the
+principled bias correction removes the offset. Each test reproduces the pre-fix value inline (no destructive git) to prove the gap is real, then asserts the
+post-fix value is near truth.
 """
 
 from __future__ import annotations
@@ -19,10 +18,9 @@ import pytest
 # SA4 -- interaction information: MM joint bias must use OCCUPIED, not design, bins
 # ---------------------------------------------------------------------------
 def test_sa4_ii_occupied_bins_removes_false_synergy_on_independent_heavy_tailed_pair():
-    """Pre-fix the joint MM bias used DESIGN cardinality nbins_a*nbins_b; on a heavy-tailed pair whose joint
-    occupies far fewer than nbins_a*nbins_b cells this over-corrects the joint term by the empty-cell count and
-    leaves a large deterministic II offset (false synergy). Using occupied joint bins (entropy-kernel convention)
-    drives the corrected II of an INDEPENDENT pair to ~0."""
+    """Pre-fix the joint MM bias used DESIGN cardinality nbins_a*nbins_b; on a heavy-tailed pair whose joint occupies far fewer than nbins_a*nbins_b cells this
+    over-corrects the joint term by the empty-cell count and leaves a large deterministic II offset (false synergy). Using occupied joint bins (entropy-kernel
+    convention) drives the corrected II of an INDEPENDENT pair to ~0."""
     from mlframe.feature_selection.filters._interaction_information import (
         pair_interaction_information,
         _marginal_mi_codes,
@@ -65,9 +63,8 @@ def test_sa4_ii_occupied_bins_removes_false_synergy_on_independent_heavy_tailed_
 # SA10 -- Chao-Shen MI: the three entropies must share ONE coverage basis
 # ---------------------------------------------------------------------------
 def test_sa10_chao_shen_mi_shared_coverage_kills_false_mi_on_independent_sparse_pair():
-    """Pre-fix H_x+H_y-H_xy used THREE independently-estimated Good-Turing coverages; on a sparse independent
-    pair the mismatched rescalings leave a deterministic positive residual (false MI). A single shared coverage
-    makes the three terms commensurable so MI -> 0 on independence."""
+    """Pre-fix H_x+H_y-H_xy used THREE independently-estimated Good-Turing coverages; on a sparse independent pair the mismatched rescalings leave a deterministic
+    positive residual (false MI). A single shared coverage makes the three terms commensurable so MI -> 0 on independence."""
     from mlframe.feature_selection.filters._chao_shen import (
         chao_shen_mi,
         chao_shen_entropy_from_counts,
@@ -109,10 +106,9 @@ def test_sa10_chao_shen_mi_preserves_known_mi_on_perfect_dependence():
 # SA11 -- cat MM correction: the six II entropies must telescope
 # ---------------------------------------------------------------------------
 def test_sa11_cat_ii_mm_telescopes_no_false_synergy_keeps_real_synergy():
-    """Pre-fix applied MM per-entropy with each term's own occupied k; those six occupied-k corrections do not
-    telescope to the analytic II bias ``(a-1)(b-1)(c-1)/(2n)``. On an INDEPENDENT high-card pair at small n the
-    residual is large and POSITIVE, manufacturing false synergy (a wrong-sign verdict vs the ~0 truth). The single
-    telescoped occupied-k correction collapses it to ~0 while leaving a genuine synergy positive."""
+    """Pre-fix applied MM per-entropy with each term's own occupied k; those six occupied-k corrections do not telescope to the analytic II bias
+    ``(a-1)(b-1)(c-1)/(2n)``. On an INDEPENDENT high-card pair at small n the residual is large and POSITIVE, manufacturing false synergy (a wrong-sign verdict vs
+    the ~0 truth). The single telescoped occupied-k correction collapses it to ~0 while leaving a genuine synergy positive."""
     from mlframe.feature_selection.filters._cat_mm_correction import _compute_pair_ii_mm
     from mlframe.feature_selection.filters.info_theory import (
         entropy as _entropy,
@@ -224,9 +220,8 @@ def test_sa12_pid_preserves_xor_synergy():
 # SA14 -- fastMI: marginal + joint entropy must share the same estimator basis
 # ---------------------------------------------------------------------------
 def _fastmi_prefix_analytic_marginals(x, y):
-    """Reproduce the PRE-FIX fastMI estimator: joint entropy from the binned KDE grid, but marginal entropy from
-    the ANALYTIC standard-normal closed form 0.5*log(2 pi e) -- the asymmetric-basis bug. Used only to prove the
-    fixed estimator is strictly closer to the analytic truth."""
+    """Reproduce the PRE-FIX fastMI estimator: joint entropy from the binned KDE grid, but marginal entropy from the ANALYTIC standard-normal closed form 0.5*log(2 pi
+    e) -- the asymmetric-basis bug. Used only to prove the fixed estimator is strictly closer to the analytic truth."""
     from mlframe.feature_selection.filters import _fastmi as F
 
     x = np.asarray(x, dtype=np.float64).ravel()
@@ -251,10 +246,9 @@ def _fastmi_prefix_analytic_marginals(x, y):
 
 
 def test_sa14_fastmi_consistent_basis_closer_to_truth_on_known_mi():
-    """Pre-fix MI = 2*H_marg(ANALYTIC standard-normal) - H_joint(binned-KDE): two different (n-, M-, h-dependent)
-    bias scales that do NOT cancel. Integrating BOTH marginal entropies from the SAME KDE grid as the joint makes
-    the bias cancel, so the corrected estimate is strictly closer to the analytic gaussian-copula truth, and an
-    independent pair stays ~0."""
+    """Pre-fix MI = 2*H_marg(ANALYTIC standard-normal) - H_joint(binned-KDE): two different (n-, M-, h-dependent) bias scales that do NOT cancel. Integrating BOTH
+    marginal entropies from the SAME KDE grid as the joint makes the bias cancel, so the corrected estimate is strictly closer to the analytic gaussian-copula
+    truth, and an independent pair stays ~0."""
     from mlframe.feature_selection.filters._fastmi import fastmi
 
     rng = np.random.default_rng(4)
@@ -276,9 +270,9 @@ def test_sa14_fastmi_consistent_basis_closer_to_truth_on_known_mi():
 # SA15 -- conditional SU: normalizer must use MM-corrected conditional entropies
 # ---------------------------------------------------------------------------
 def test_sa15_conditional_su_mm_normalizer_near_zero_on_independent_given_z():
-    """Pre-fix normalized plug-in CMI by plug-in conditional entropies; the joint (X,Z)/(Y,Z)/(X,Y,Z) terms carry
-    steeper over-binning bias than H(Z), so the bare ratio sits well above 0 on an independent-given-Z pair.
-    Routing every entropy through entropy_miller_madow debiases both numerator and denominator -> SU ~ 0."""
+    """Pre-fix normalized plug-in CMI by plug-in conditional entropies; the joint (X,Z)/(Y,Z)/(X,Y,Z) terms carry steeper over-binning bias than H(Z), so the bare
+    ratio sits well above 0 on an independent-given-Z pair. Routing every entropy through entropy_miller_madow debiases both numerator and denominator -> SU ~ 0.
+    """
     from mlframe.feature_selection.filters.info_theory._entropy_kernels import (
         conditional_symmetric_uncertainty,
         entropy as _entropy,

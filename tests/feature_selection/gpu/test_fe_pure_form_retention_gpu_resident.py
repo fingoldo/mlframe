@@ -1,10 +1,8 @@
-"""Unit coverage for ``_fe_pure_form_retention_gpu_resident.py``'s
-``adds_nonlinear_value_batch_gpu_resident``.
+"""Unit coverage for ``_fe_pure_form_retention_gpu_resident.py``'s ``adds_nonlinear_value_batch_gpu_resident``.
 
-X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this module (the resident batched twin of the
-per-candidate ``_adds_nonlinear_value`` pure-form retention gate) had zero test references anywhere in
-the suite. Pins the no-cupy / degenerate-input fallback contract fully offline, plus selection-equivalence
-against a from-scratch sklearn CPU reference on a real CUDA device when available.
+X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this module (the resident batched twin of the per-candidate ``_adds_nonlinear_value`` pure-form retention
+gate) had zero test references anywhere in the suite. Pins the no-cupy / degenerate-input fallback contract fully offline, plus selection-equivalence against a
+from-scratch sklearn CPU reference on a real CUDA device when available.
 """
 
 from __future__ import annotations
@@ -67,15 +65,13 @@ def _cpu_reference_gate(form_vals, xa, xb, rel_y, min_resid_frac, min_resid_corr
 
 
 def test_returns_none_for_empty_pool():
-    """A zero-candidate pool is a well-defined degenerate case: ``None`` (caller falls through to the
-    exact per-candidate CPU path, which is a no-op loop anyway)."""
+    """A zero-candidate pool is a well-defined degenerate case: ``None`` (caller falls through to the exact per-candidate CPU path, which is a no-op loop anyway)."""
     rng = np.random.default_rng(0)
     assert adds_nonlinear_value_batch_gpu_resident([], [], [], [], rng.normal(size=100), min_resid_frac=0.10, min_resid_corr=0.08) is None
 
 
 def test_returns_none_when_cupy_unavailable(monkeypatch):
-    """When ``import cupy`` fails, the whole batch must fall back to ``None`` (exact per-candidate CPU
-    path), not raise."""
+    """When ``import cupy`` fails, the whole batch must fall back to ``None`` (exact per-candidate CPU path), not raise."""
     import builtins
 
     real_import = builtins.__import__
@@ -117,9 +113,8 @@ def test_returns_none_when_operand_missing_from_base_set():
 @pytest.mark.skipif(not _need_cuda(), reason="no CUDA")
 @pytest.mark.parametrize("seed", [3, 4])
 def test_batch_matches_cpu_reference_gate_on_mixed_candidates(seed):
-    """The resident batched gate must return the SAME boolean verdict as the from-scratch sklearn CPU
-    reference for every candidate in a pool mixing a genuinely non-separable+relevant joint form, a
-    purely-additive (separable) form, and a non-separable-but-target-irrelevant form."""
+    """The resident batched gate must return the SAME boolean verdict as the from-scratch sklearn CPU reference for every candidate in a pool mixing a genuinely
+    non-separable+relevant joint form, a purely-additive (separable) form, and a non-separable-but-target-irrelevant form."""
     pytest.importorskip("cupy")
     rng = np.random.default_rng(seed)
     n = 4000

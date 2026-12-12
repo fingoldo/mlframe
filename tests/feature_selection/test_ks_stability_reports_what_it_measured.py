@@ -1,17 +1,15 @@
 """A drift guard must not report a clean bill on columns it never inspected.
 
-`ks_stability_filter` derives its column list, when none is given, as a DOUBLE filter: shared name AND
-pandas-numeric dtype. That empties on a rename, a prefixed test frame, a pipeline emitting engineered names
-on one side only, or columns arriving as object/string or a non-pandas-numeric extension dtype. The
-per-column loop then ran zero times, `rows` stayed empty, and every caller read "no unstable features" --
-a fully drifted feature set indistinguishable from a clean one, with no log line and no exception.
+`ks_stability_filter` derives its column list, when none is given, as a DOUBLE filter: shared name AND pandas-numeric dtype. That empties on a rename, a
+prefixed test frame, a pipeline emitting engineered names on one side only, or columns arriving as object/string or a non-pandas-numeric extension dtype. The
+per-column loop then ran zero times, `rows` stayed empty, and every caller read "no unstable features" -- a fully drifted feature set indistinguishable from a
+clean one, with no log line and no exception.
 
 The narrower shape sat one level in: a column whose finite values are empty on either side was recorded
 `stable=True`, which reads as "checked and fine" rather than "could not be judged".
 
-`stable` stays boolean, because callers use it directly as a mask -- `drop_noninformative_vs_reference`
-does `report.loc[report["stable"], "column"]` -- so the distinction is carried by a separate `measured`
-column instead of by making `stable` tri-state.
+`stable` stays boolean, because callers use it directly as a mask -- `drop_noninformative_vs_reference` does `report.loc[report["stable"], "column"]` -- so the
+distinction is carried by a separate `measured` column instead of by making `stable` tri-state.
 """
 
 from __future__ import annotations

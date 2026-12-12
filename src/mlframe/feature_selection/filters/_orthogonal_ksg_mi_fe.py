@@ -9,45 +9,30 @@ kernel-tuning cache); this module ranks the candidates with it. Profile record: 
 Why this layer
 --------------
 
-Layer 21's ``score_features_by_mi_uplift`` ranks engineered columns via the
-plug-in quantile-binned MI estimator (``_mi_classif_batch``): each feature
-is digitised into ``nbins`` quantile bins, then the joint frequency table
-gives the plug-in MI. The binning is fast (numba-jit, batched across
-columns) and accurate enough for coarse signal - but it has a known weak
+Layer 21's ``score_features_by_mi_uplift`` ranks engineered columns via the plug-in quantile-binned MI estimator (``_mi_classif_batch``): each feature is
+digitised into ``nbins`` quantile bins, then the joint frequency table gives the plug-in MI. The binning is fast (numba-jit, batched across columns) and
+accurate enough for coarse signal - but it has a known weak
 spot: SMOOTH continuous structure that lives BELOW the bin resolution gets
-averaged out. A subtle He_3-style cubic ripple inside a bin contributes 0
-to the binned MI even though k-NN distance-based estimators see it
-clearly.
+averaged out. A subtle He_3-style cubic ripple inside a bin contributes 0 to the binned MI even though k-NN distance-based estimators see it clearly.
 
-This module ranks engineered columns via the Kraskov-Stoegbauer-Grassberger
-k-NN MI estimator (Kraskov et al. 2004, Ross 2014 for the mixed
-continuous-discrete variant used by ``sklearn.feature_selection.
-mutual_info_classif``). It is the standard non-binning baseline in the
-continuous-MI literature (Czyz et al. NeurIPS 2023) and is asymptotically
-unbiased for continuous variables, recovering smooth signal that the
-binned plug-in misses.
+This module ranks engineered columns via the Kraskov-Stoegbauer-Grassberger k-NN MI estimator (Kraskov et al. 2004, Ross 2014 for the mixed continuous-discrete
+variant used by ``sklearn.feature_selection. mutual_info_classif``). It is the standard non-binning baseline in the continuous-MI literature (Czyz et al.
+NeurIPS 2023) and is asymptotically unbiased for continuous variables, recovering smooth signal that the binned plug-in misses.
 
 Layer 65 vs Layer 62 / Layer 63
 -------------------------------
 
-* Layer 62 (bootstrap): same MI estimator (plug-in), different SCORING
-  AGGREGATION (LCB over B replicates).
-* Layer 63 (three-gate + OOF): same MI estimator (plug-in), different
-  SELECTION GATES (OOF + CMI).
-* Layer 65 (this): different MI ESTIMATOR (KSG k-NN), same two-gate
-  selection as Layer 21. Captures smooth-signal cases where binning
-  hides the win.
+* Layer 62 (bootstrap): same MI estimator (plug-in), different SCORING AGGREGATION (LCB over B replicates).
+* Layer 63 (three-gate + OOF): same MI estimator (plug-in), different SELECTION GATES (OOF + CMI).
+* Layer 65 (this): different MI ESTIMATOR (KSG k-NN), same two-gate selection as Layer 21. Captures smooth-signal cases where binning hides the win.
 
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_univariate`` recipe - the
-SAME kind Layer 21 uses - because the engineered VALUES are bit-equal to
-Layer 21; only the SCORING (and therefore the selection) changes. Replay
-reuses the existing ``_apply_orth_univariate`` path.
+Each emitted column is backed by an ``orth_univariate`` recipe - the SAME kind Layer 21 uses - because the engineered VALUES are bit-equal to Layer 21; only the
+SCORING (and therefore the selection) changes. Replay reuses the existing ``_apply_orth_univariate`` path.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_hybrid_orth_ksg_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_hybrid_orth_ksg_enable=True``.
 """
 from __future__ import annotations
 
@@ -71,9 +56,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Below this baseline a source is treated as no-signal: the uplift ratio is
-# suppressed (it would otherwise explode) and an absolute MI floor is required
-# instead - the same guard JMIM applies (Layer 21/65+).
+# Below this baseline a source is treated as no-signal: the uplift ratio is suppressed (it would otherwise explode) and an absolute MI floor is required instead -
+# the same guard JMIM applies (Layer 21/65+).
 _BASELINE_EPS = 1e-6
 _ABS_MI_FLOOR = 1e-3
 
@@ -87,10 +71,8 @@ def _is_discrete_target(y: np.ndarray) -> bool:
     """Decide classif vs regression dispatch for KSG MI.
 
     Heuristic: integer-dtype OR floating-dtype with <= 32 unique values
-    routes to ``mutual_info_classif`` (each class is a conditioning regime);
-    higher-cardinality floats route to ``mutual_info_regression`` (KSG with
-    continuous y). Mirrors the qcut-or-cast logic used downstream so
-    Layer 65 stays consistent with the wider hybrid_orth wiring.
+    routes to ``mutual_info_classif`` (each class is a conditioning regime); higher-cardinality floats route to ``mutual_info_regression`` (KSG with continuous y).
+    Mirrors the qcut-or-cast logic used downstream so Layer 65 stays consistent with the wider hybrid_orth wiring.
     """
     arr = np.asarray(y)
     if np.issubdtype(arr.dtype, np.integer):
@@ -121,15 +103,10 @@ def _ksg_mi_batch(
 ) -> np.ndarray:
     """Per-column KSG MI(X[:, j]; y) via sklearn's k-NN MI estimators.
 
-    Dispatches to ``mutual_info_classif`` (Ross 2014 mixed-KSG variant)
-    for discrete y, ``mutual_info_regression`` (classical Kraskov 2004
-    KSG) for continuous y. Both are k-NN distance-based and
-    asymptotically unbiased on continuous features - the headline
-    accuracy claim over the plug-in quantile-binned MI estimator.
+    Dispatches to ``mutual_info_classif`` (Ross 2014 mixed-KSG variant) for discrete y, ``mutual_info_regression`` (classical Kraskov 2004 KSG) for continuous y.
+    Both are k-NN distance-based and asymptotically unbiased on continuous features - the headline accuracy claim over the plug-in quantile-binned MI estimator.
 
-    Returns shape ``(n_features,)`` in nats. We pass
-    ``discrete_features=False`` because the orth-poly engineered columns
-    are continuous-valued by construction.
+    Returns shape ``(n_features,)`` in nats. We pass ``discrete_features=False`` because the orth-poly engineered columns are continuous-valued by construction.
     """
     # The input keeps its own dtype until a path needs double: ``ksg_mi_discrete_target`` makes its own float64 working copy, and a second whole-block copy here sat beside it at the 500000-row memory peak
     # (440 MB at 110 columns). The values are the same: a float32 or float64 column widens exactly.
@@ -145,9 +122,7 @@ def _ksg_mi_batch(
     del finite
     if _is_discrete_target(y_arr):
         if not np.issubdtype(y_arr.dtype, np.integer):
-            # densify via np.unique(return_inverse=...) rather than
-            # truncating .astype(int64) - non-integer labels (e.g. 0.1/0.2/...) would otherwise
-            # all collapse to class 0.
+            # densify via np.unique(return_inverse=...) rather than truncating .astype(int64) - non-integer labels (e.g. 0.1/0.2/...) would otherwise all collapse to class 0.
             _, y_arr = np.unique(y_arr, return_inverse=True)
             y_arr = y_arr.astype(np.int64, copy=False)
         # Same estimate as sklearn (scaling, Kraskov noise stream and nextafter radius reproduced; agrees to ~1e-12), 20-50x faster for single continuous columns. The columns are all finite here
@@ -185,7 +160,8 @@ def _frame_block(frame: pd.DataFrame, j0: int, j1: int, stored: bool = True, raw
 
 def _ksg_mi_frame(frame: pd.DataFrame, y_arr: np.ndarray, *, n_neighbors: int, random_state: int, stored: bool = True, raw: "pd.DataFrame | None" = None) -> np.ndarray:
     """:func:`_ksg_mi_batch` of a frame's columns in the criterion dtype (the estimator scales and adds its noise in double precision from the widened values, on the device when it can). A discrete target scores every column
-    on its own noise stream, so the copy of the frame is made in column blocks of at most 128 MB (a 458 MB double copy at 30000 x 2000 failed to allocate beside a wide fit); a continuous target draws one noise stream across the columns and takes the whole block."""
+    on its own noise stream, so the copy of the frame is made in column blocks of at most 128 MB (a 458 MB double copy at 30000 x 2000 failed to allocate beside a wide fit); a continuous target draws one noise stream across the columns and takes the whole block.
+    """
     n, k = len(frame), frame.shape[1]
     width = max(1, _KSG_FRAME_BLOCK_BYTES // max(1, 8 * n))  # sized by the double copy the estimator makes of a block
     if k <= width or not _is_discrete_target(y_arr):
@@ -209,31 +185,23 @@ def score_features_by_ksg_mi_uplift(
     Parameters
     ----------
     raw_X : DataFrame
-        Original source columns (used to compute the per-source baseline
-        KSG-MI(source; y)). Indexing-position aligned to ``y``.
+        Original source columns (used to compute the per-source baseline KSG-MI(source; y)). Indexing-position aligned to ``y``.
     engineered_X : DataFrame
-        Output of :func:`generate_univariate_basis_features`. Column
-        names must carry the ``"{source}__{basis_code}{degree}"`` suffix
-        so the baseline can be looked up by source.
+        Output of :func:`generate_univariate_basis_features`. Column names must carry the ``"{source}__{basis_code}{degree}"`` suffix so the baseline can be looked up
+        by source.
     y : array-like (n,)
-        Discrete target. KSG variant from Ross 2014 handles binary /
-        multiclass directly via per-class k-NN distances; no qcut needed.
+        Discrete target. KSG variant from Ross 2014 handles binary / multiclass directly via per-class k-NN distances; no qcut needed.
     n_neighbors : int
-        ``k`` in the KSG estimator. Standard literature defaults are
-        ``3..6``; sklearn defaults to ``3``. Larger k = more bias toward
-        marginal independence (smaller MI) but lower variance. ``3`` is
-        the asymptotically-unbiased recommendation from Kraskov 2004 and
-        the Czyz 2023 NeurIPS benchmark sweet spot.
+        ``k`` in the KSG estimator. Standard literature defaults are ``3..6``; sklearn defaults to ``3``. Larger k = more bias toward marginal independence (smaller MI)
+        but lower variance. ``3`` is the asymptotically-unbiased recommendation from Kraskov 2004 and the Czyz 2023 NeurIPS benchmark sweet spot.
     random_state : int
         RNG seed for sklearn's internal tie-breaking jitter.
 
     Returns
     -------
-    DataFrame with columns ``[engineered_col, source_col, baseline_mi,
-    engineered_mi, uplift]`` sorted by ``uplift`` descending. ``baseline_mi``
-    and ``engineered_mi`` are KSG-estimated and may be SMALLER in absolute
-    value than the plug-in equivalents on coarse-binned signal but LARGER
-    on smooth signal that binning erases.
+    DataFrame with columns ``[engineered_col, source_col, baseline_mi, engineered_mi, uplift]`` sorted by ``uplift`` descending. ``baseline_mi`` and
+    ``engineered_mi`` are KSG-estimated and may be SMALLER in absolute value than the plug-in equivalents on coarse-binned signal but LARGER on smooth signal that
+    binning erases.
     """
     if len(raw_X) != len(engineered_X):
         raise ValueError(
@@ -256,17 +224,12 @@ def score_features_by_ksg_mi_uplift(
         source = source_of_engineered_name(eng_name)
         baseline = float(raw_mi_map.get(source, 0.0))
         emi = float(eng_mi[j])
-        # Near-zero baseline makes the uplift ratio explode past the gate even
-        # on a no-signal source; suppress the ratio there and let the absolute
-        # MI floor decide (mirrors the JMIM guard).
-        # This used to hard-set uplift=0.0 (always failing
-        # gate 1, uplift>=min_uplift) whenever emi was below the FIXED _ABS_MI_FLOOR=1e-3 - but the real
-        # absolute-MI gate (gate 2, `engineered_mi >= abs_floor`) uses a DYNAMIC MAD-based abs_floor that
-        # can sit BELOW 1e-3, so a candidate with 1e-4 <= emi < 1e-3 could get hard-rejected here even
-        # though it would have cleared the intended dynamic gate 2. Always let gate 2 decide for a
-        # near-zero-baseline candidate (uplift=inf never fails gate 1) - this only ever WIDENS acceptance
-        # relative to the pre-fix behaviour, never narrows it, so it cannot admit a candidate the intended
-        # dynamic floor itself would reject.
+        # Near-zero baseline makes the uplift ratio explode past the gate even on a no-signal source; suppress the ratio there and let the absolute MI floor decide
+        # (mirrors the JMIM guard). This used to hard-set uplift=0.0 (always failing gate 1, uplift>=min_uplift) whenever emi was below the FIXED _ABS_MI_FLOOR=1e-3 - but
+        # the real absolute-MI gate (gate 2, `engineered_mi >= abs_floor`) uses a DYNAMIC MAD-based abs_floor that can sit BELOW 1e-3, so a candidate with 1e-4 <= emi <
+        # 1e-3 could get hard-rejected here even though it would have cleared the intended dynamic gate 2. Always let gate 2 decide for a near-zero-baseline candidate
+        # (uplift=inf never fails gate 1) - this only ever WIDENS acceptance relative to the pre-fix behaviour, never narrows it, so it cannot admit a candidate the
+        # intended dynamic floor itself would reject.
         if baseline < _BASELINE_EPS:
             uplift = float("inf")
         else:
@@ -298,18 +261,14 @@ def hybrid_orth_mi_ksg_fe(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """KSG-MI variant of :func:`hybrid_orth_mi_fe`.
 
-    Replaces the plug-in quantile-binned MI estimator with the KSG k-NN
-    estimator (sklearn's ``mutual_info_classif``, n_neighbors=k).
-    Selection rule mirrors Layer 21: (1) uplift >= ``min_uplift``,
+    Replaces the plug-in quantile-binned MI estimator with the KSG k-NN estimator (sklearn's ``mutual_info_classif``, n_neighbors=k). Selection rule mirrors Layer
+    21: (1) uplift >= ``min_uplift``,
     (2) engineered_mi >= ``min_abs_mi_frac * max(raw_baseline_mi)``,
     then top-K by uplift.
 
-    The smooth-signal win: on engineered columns whose discriminating
-    structure lives BELOW the plug-in's ``nbins=10`` quantile bin
-    resolution (e.g. a He_3 cubic ripple modulating class probability
-    inside a bin), the plug-in scores zero MI gain while the KSG k-NN
-    estimator scores the genuine MI uplift and the column enters
-    the top-K.
+    The smooth-signal win: on engineered columns whose discriminating structure lives BELOW the plug-in's ``nbins=10`` quantile bin resolution (e.g. a He_3 cubic
+    ripple modulating class probability inside a bin), the plug-in scores zero MI gain while the KSG k-NN estimator scores the genuine MI uplift and the column
+    enters the top-K.
 
     Returns
     -------
@@ -341,8 +300,7 @@ def hybrid_orth_mi_ksg_fe(
     raw_baselines = scores["baseline_mi"].to_numpy()
     max_raw_baseline = float(raw_baselines.max()) if raw_baselines.size else 0.0
     legacy_floor = float(min_abs_mi_frac) * max(0.0, max_raw_baseline)
-    # MAD-based noise floor on baseline distribution - legitimate signal
-    # is an extreme outlier above the noise band's median+sigma*MAD.
+    # MAD-based noise floor on baseline distribution - legitimate signal is an extreme outlier above the noise band's median+sigma*MAD.
     if raw_baselines.size >= 4:
         med = float(np.median(raw_baselines))
         mad = float(np.median(np.abs(raw_baselines - med)))
@@ -377,14 +335,11 @@ def hybrid_orth_mi_ksg_fe_with_recipes(
     n_neighbors: int = 3,
     random_state: int = 0,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_ksg_fe` plus a list of
-    ``orth_univariate`` recipes - one per appended column - so that
-    ``MRMR.transform`` can recompute each engineered column on test data
-    without re-running the KSG MI ranking.
+    """Same as :func:`hybrid_orth_mi_ksg_fe` plus a list of ``orth_univariate`` recipes - one per appended column - so that ``MRMR.transform`` can recompute each
+    engineered column on test data without re-running the KSG MI ranking.
 
-    Recipes are byte-identical to Layer 21 because the engineered VALUES
-    are byte-identical - only the SCORING (and therefore the selection)
-    differs. The recipe parser logic is reused unchanged.
+    Recipes are byte-identical to Layer 21 because the engineered VALUES are byte-identical - only the SCORING (and therefore the selection) differs. The recipe
+    parser logic is reused unchanged.
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column
@@ -421,19 +376,16 @@ def hybrid_orth_mi_ksg_fe_with_recipes(
                 name,
             )
             continue
-        # freeze the fit-time basis-preprocess params into the recipe so
-        # transform() replays byte-exactly (mirrors the BUG2 FIX already applied to the canonical
-        # Layer-21 hybrid_orth_mi_fe_with_recipes - see that function's identical block for the full
-        # rationale). Recomputing on the FULL fit-time column (X[src]) is safe/exact: it reproduces the
-        # same preprocess params the fit path used, it does not refit on any transform-time slice.
+        # freeze the fit-time basis-preprocess params into the recipe so transform() replays byte-exactly (mirrors the BUG2 FIX already applied to the canonical Layer-21
+        # hybrid_orth_mi_fe_with_recipes - see that function's identical block for the full rationale). Recomputing on the FULL fit-time column (X[src]) is safe/exact: it
+        # reproduces the same preprocess params the fit path used, it does not refit on any transform-time slice.
         _pp = None
         try:
             _col_full = np.asarray(X[src].values, dtype=np.float64)  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)
             _, _pp = _evaluate_basis_column(_col_full, chosen_basis, int(chosen_degree), return_params=True)
         except Exception as exc:
-            # Was a bare except with zero logging,
-            # silently reverting this column to the pre-B-17 refit-at-replay behaviour on any
-            # exception (including a genuine programming bug), with no diagnostic trace.
+            # Was a bare except with zero logging, silently reverting this column to the pre-B-17 refit-at-replay behaviour on any exception (including a genuine programming
+            # bug), with no diagnostic trace.
             log_throttle(logger, "orthogonal_ksg_mi_fe.hot_loop_warning", logging.WARNING, "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r", exc)
             _pp = None
         recipes.append(build_orth_univariate_recipe(

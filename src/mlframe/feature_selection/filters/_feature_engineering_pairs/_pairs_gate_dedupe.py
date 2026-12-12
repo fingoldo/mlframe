@@ -44,7 +44,8 @@ def _column_fingerprints(codes: np.ndarray, mul_a: np.ndarray, mul_b: np.ndarray
 
 def _column_fingerprints_numpy(codes: np.ndarray, mul_a: np.ndarray, mul_b: np.ndarray) -> np.ndarray:
     """:func:`_column_fingerprints` for a process that runs with ``NUMBA_DISABLE_JIT=1``: the kernel's per-row, per-column scalar loop is ``sum_r (code[r, j] + 1) * mul[r]`` modulo 2**64, a ``uint64`` matrix-vector
-    product (integer ``dot`` wraps around exactly like the kernel's scalar adds), taken over chunks of columns so the widened copy of the codes stays small. Bit-identical to the kernel."""
+    product (integer ``dot`` wraps around exactly like the kernel's scalar adds), taken over chunks of columns so the widened copy of the codes stays small. Bit-identical to the kernel.
+    """
     _, k = codes.shape
     out = np.zeros((k, 2), dtype=np.uint64)
     mult = np.stack([np.asarray(mul_a, dtype=np.uint64), np.asarray(mul_b, dtype=np.uint64)], axis=1)  # (n, 2)

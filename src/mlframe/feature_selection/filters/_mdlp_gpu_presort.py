@@ -47,7 +47,8 @@ class Presorted:
     """What the host passes would have produced for one column.
 
     ``xs`` / ``ys``: the finite values (double precision) in ascending order with their labels, ties in row order. ``uniq`` / ``counts``: the distinct values (in the column's dtype) and their counts.
-    ``dedup``: ``(x, y)`` of the deduplicated pairs when the column has exact duplicate pairs, ``None`` when it has none (the host then keeps ``xs`` and ``ys`` as they are) or when the labels could not be keyed."""
+    ``dedup``: ``(x, y)`` of the deduplicated pairs when the column has exact duplicate pairs, ``None`` when it has none (the host then keeps ``xs`` and ``ys`` as they are) or when the labels could not be keyed.
+    """
 
     xs: np.ndarray
     ys: np.ndarray

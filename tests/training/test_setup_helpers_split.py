@@ -133,9 +133,7 @@ def test_setup_helpers_smoke_build_pre_pipelines_empty():
 
 
 def test_setup_helpers_shared_pipeline_cache_state():
-    """The in-memory cache dict is shared (same object) between parent and sibling -
-    metadata sibling writes must be visible to anyone reading via the parent facade.
-    """
+    """The in-memory cache dict is shared (same object) between parent and sibling - metadata sibling writes must be visible to anyone reading via the parent facade."""
     import mlframe.training.core._setup_helpers as parent
     from mlframe.training.core import _setup_helpers_pipeline_cache as pc
 

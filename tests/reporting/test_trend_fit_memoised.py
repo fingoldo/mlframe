@@ -1,11 +1,9 @@
 """The same trend line was fitted once per backend from the same frozen spec.
 
-``plot_outputs`` renders BOTH backends from one ``FigureSpec``, and ``robust_fit_endpoints`` is a pure
-function of ``(x, y, method)`` called from inside each renderer -- so every trend panel paid for two
-identical Theil-Sen fits. The cache is keyed on array IDENTITY (hashing two million-row arrays to save a
-0.25s fit would cost more than the fit), which is only sound because each entry holds weak references and
-a hit is confirmed against them: a freed array's id is reused, and an unconfirmed hit would draw one
-panel's trend line across another panel's data.
+``plot_outputs`` renders BOTH backends from one ``FigureSpec``, and ``robust_fit_endpoints`` is a pure function of ``(x, y, method)`` called from inside each
+renderer -- so every trend panel paid for two identical Theil-Sen fits. The cache is keyed on array IDENTITY (hashing two million-row arrays to save a 0.25s fit
+would cost more than the fit), which is only sound because each entry holds weak references and a hit is confirmed against them: a freed array's id is reused,
+and an unconfirmed hit would draw one panel's trend line across another panel's data.
 """
 
 from __future__ import annotations
@@ -68,9 +66,8 @@ def test_different_data_is_not_served_from_the_cache():
 def test_a_stale_entry_under_a_live_id_is_not_served():
     """The whole reason the entries hold weak references: CPython reuses the id of a freed array.
 
-    Waiting for a real id collision makes a test that usually skips, so the collision is constructed: an
-    entry is planted under THIS array's key carrying a fit of different data and references that no longer
-    resolve to it. A cache that trusted the id alone would draw that other panel's trend line here.
+    Waiting for a real id collision makes a test that usually skips, so the collision is constructed: an entry is planted under THIS array's key carrying a fit of
+    different data and references that no longer resolve to it. A cache that trusted the id alone would draw that other panel's trend line here.
     """
     x, y = _cloud()
     other = robust_fit_endpoints(*_cloud(seed=7), "theil-sen")

@@ -72,9 +72,8 @@ def _local_ridge_block(Xpool: np.ndarray, ypool: np.ndarray, topk_ids: np.ndarra
         ss_res = np.sum((yn_all - pred) ** 2, axis=1)
         ss_tot = np.sum((yn_all - ym[:, None]) ** 2, axis=1)
         out[:, 1 + d] = (1.0 - ss_res / np.maximum(ss_tot, 1e-12)).astype(dtype, copy=False)
-    # Exact per-row fallback for any singular neighbourhood (matches the original behaviour).
-    # ``qi`` (not ``q``): a plain-int ``q`` is already bound by the ``range(n_block)`` loop above,
-    # and np.nonzero(...)[0] iterates np.intp -- reusing ``q`` here would clash the inferred type.
+    # Exact per-row fallback for any singular neighbourhood (matches the original behaviour). ``qi`` (not ``q``): a plain-int ``q`` is already bound by the
+    # ``range(n_block)`` loop above, and np.nonzero(...)[0] iterates np.intp -- reusing ``q`` here would clash the inferred type.
     for qi in np.nonzero(singular)[0]:
         out[qi, :] = 0.0
         Xn = Xpool[topk_ids[qi]]
@@ -120,11 +119,9 @@ def compute_local_linear_attention(
 ) -> pl.DataFrame:
     """Local linear regression features. For each row, find its top-k neighbours and fit ridge regression on (X_neighbours -> y_neighbours).
 
-    Output features per row: [intercept, slope_per_input_column, optionally r2].
-    Total cols = ``d + 1 + (1 if return_r2 else 0)``.
+    Output features per row: [intercept, slope_per_input_column, optionally r2]. Total cols = ``d + 1 + (1 if return_r2 else 0)``.
 
-    Mode A (X_query=None): OOF for X_train - each row's local fit uses non-self neighbours (per splitter folds).
-    Mode B (X_query!=None): full-train bank.
+    Mode A (X_query=None): OOF for X_train - each row's local fit uses non-self neighbours (per splitter folds). Mode B (X_query!=None): full-train bank.
 
     Args:
         X_train: Training feature matrix.
@@ -163,12 +160,10 @@ def compute_local_linear_attention(
     def _fit_and_extract(X_anchor: np.ndarray, X_neighbour_pool: np.ndarray, y_neighbour_pool: np.ndarray) -> np.ndarray:
         """For each anchor row, find k nearest in neighbour_pool, fit ridge, return [intercept, slopes, r2?].
 
-        The ridge fit is a single BATCHED centred normal-equations solve over all anchor rows
-        (``(N,k,d)`` neighbour blocks -> one ``np.linalg.solve`` batch), not a per-row ``sklearn.Ridge``
-        object. Identical to ``Ridge(alpha, fit_intercept=True)`` up to float32 reduction order (~1e-6,
-        i.e. float32 ULP on the cast outputs); 18-70x faster on production shapes (see
-        ``_benchmarks/bench_local_linear_batched_ridge.py``). Rows whose normal matrix is singular fall
-        back to a per-row ``sklearn.Ridge`` solve so degenerate neighbourhoods keep the exact path.
+        The ridge fit is a single BATCHED centred normal-equations solve over all anchor rows (``(N,k,d)`` neighbour blocks -> one ``np.linalg.solve`` batch), not a
+        per-row ``sklearn.Ridge`` object. Identical to ``Ridge(alpha, fit_intercept=True)`` up to float32 reduction order (~1e-6, i.e. float32 ULP on the cast outputs);
+        18-70x faster on production shapes (see ``_benchmarks/bench_local_linear_batched_ridge.py``). Rows whose normal matrix is singular fall back to a per-row
+        ``sklearn.Ridge`` solve so degenerate neighbourhoods keep the exact path.
         """
         n_anchor = X_anchor.shape[0]
         out: np.ndarray = np.zeros((n_anchor, n_out_cols), dtype=dtype)

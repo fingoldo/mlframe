@@ -1,8 +1,7 @@
 """``ModelPipelineStrategy`` -- the abstract base class for all model strategies.
 
-The class implements the Strategy pattern to handle model-specific
-preprocessing pipelines. Each model type may require different
-preprocessing (scaling, encoding, imputation).
+The class implements the Strategy pattern to handle model-specific preprocessing pipelines. Each model type may require different preprocessing (scaling,
+encoding, imputation).
 """
 
 from __future__ import annotations
@@ -21,14 +20,10 @@ logger = logging.getLogger(__name__)
 def _cast_numeric_to_float32(X):
     """Down-cast a fully-numeric transformer output to float32.
 
-    SimpleImputer / StandardScaler upcast float32 input to float64 on older
-    sklearn (the mean/var accumulation runs in float64), doubling the memory
-    of the cached transformed frame (a 4.1M x 470 frame is ~7.7 GB in
-    float32, ~15 GB in float64). Appended after the scaler on the numeric
-    (linear) path so the persisted/cached output is float32 regardless of
-    sklearn version. Preserves the pandas/polars container when set_output
-    is active. Idempotent; safe only where every column is numeric (the
-    requires_scaling path, after encoding + imputation)."""
+    SimpleImputer / StandardScaler upcast float32 input to float64 on older sklearn (the mean/var accumulation runs in float64), doubling the memory of the cached
+    transformed frame (a 4.1M x 470 frame is ~7.7 GB in float32, ~15 GB in float64). Appended after the scaler on the numeric (linear) path so the persisted/cached
+    output is float32 regardless of sklearn version. Preserves the pandas/polars container when set_output is active. Idempotent; safe only where every column is
+    numeric (the requires_scaling path, after encoding + imputation)."""
     import numpy as _np
     if hasattr(X, "astype"):
         try:
@@ -67,14 +62,10 @@ from sklearn.base import BaseEstimator, TransformerMixin
 
 
 class _Float32CastTransformer(TransformerMixin, BaseEstimator):
-    """Minimal sklearn-compatible transformer that casts numeric input to
-    float32. We used to wrap ``_cast_numeric_to_float32`` in a
-    ``FunctionTransformer(feature_names_out="one-to-one")``, but sklearn
-    1.8 resolves ``feature_names_out`` at TRANSFORM time on the test split
-    and raises ``TypeError: iteration over a 0-d array`` when the input is
-    a numpy array (no ``.columns`` attribute). Going direct sidesteps the
-    feature-names-out machinery entirely while keeping pickle / clone /
-    sklearn-tags semantics intact via BaseEstimator+TransformerMixin."""
+    """Minimal sklearn-compatible transformer that casts numeric input to float32. We used to wrap ``_cast_numeric_to_float32`` in a
+    ``FunctionTransformer(feature_names_out="one-to-one")``, but sklearn 1.8 resolves ``feature_names_out`` at TRANSFORM time on the test split and raises
+    ``TypeError: iteration over a 0-d array`` when the input is a numpy array (no ``.columns`` attribute). Going direct sidesteps the feature-names-out machinery
+    entirely while keeping pickle / clone / sklearn-tags semantics intact via BaseEstimator+TransformerMixin."""
 
     def __sklearn_tags__(self):
         # This transformer casts dtype only and forwards NaN/Inf untouched, so upstream check_array must not
@@ -99,18 +90,12 @@ class _Float32CastTransformer(TransformerMixin, BaseEstimator):
 class _InfToNaNTransformer(TransformerMixin, BaseEstimator):
     """Replace +/-inf with NaN so the downstream SimpleImputer fills them.
 
-    SimpleImputer handles NaN but NOT infinity; StandardScaler / linear /
-    MLP then raise ``Input X contains infinity or a value too large for
-    dtype`` the moment an inf cell survives. mlframe's global
-    ``fix_infinities`` preprocessing neutralises inf for the shared frame,
-    but a caller can disable it (``fix_infinities=False``) for the GBDT
-    backends that tolerate inf -- which leaves the inf-intolerant linear /
-    MLP per-model pipeline exposed. This step makes that pipeline
-    self-sufficient: inf -> NaN -> imputed, independent of the global flag.
-    Inserted only when an imputer follows it (so the introduced NaN is
-    always filled). Elementwise + column-count-preserving, so it does not
-    perturb the pipeline's ``n_features_in_`` input-width contract.
-    Surfaced by fuzz (inject_inf_nan=True + fix_infinities=False + linear/mlp).
+    SimpleImputer handles NaN but NOT infinity; StandardScaler / linear / MLP then raise ``Input X contains infinity or a value too large for dtype`` the moment an
+    inf cell survives. mlframe's global ``fix_infinities`` preprocessing neutralises inf for the shared frame, but a caller can disable it
+    (``fix_infinities=False``) for the GBDT backends that tolerate inf -- which leaves the inf-intolerant linear / MLP per-model pipeline exposed. This step makes
+    that pipeline self-sufficient: inf -> NaN -> imputed, independent of the global flag. Inserted only when an imputer follows it (so the introduced NaN is always
+    filled). Elementwise + column-count-preserving, so it does not perturb the pipeline's ``n_features_in_`` input-width contract. Surfaced by fuzz
+    (inject_inf_nan=True + fix_infinities=False + linear/mlp).
     """
 
     def __sklearn_tags__(self):
@@ -155,12 +140,11 @@ class _InfToNaNTransformer(TransformerMixin, BaseEstimator):
 class _NumericOnlyTransformer(TransformerMixin, BaseEstimator):
     """Apply an inner transformer (imputer / scaler) to all columns EXCEPT the named categoricals, passing cats through unchanged in place.
 
-    Used by ``build_pipeline`` when ``requires_encoding`` is False (learnable cat embeddings active): the raw categorical columns must reach the
-    MLP estimator un-scaled / un-imputed so its fit-boundary factorizer + ``nn.Embedding`` can index them, while the numeric block still gets
-    the strategy's imputation + scaling. We avoid sklearn's ``ColumnTransformer`` because it reorders (transformed first, passthrough last) and
-    drops the original column NAMES the estimator's name-based cat reorder relies on; this wrapper preserves both the original column order and
-    names. Operates on pandas frames only (the build_pipeline output is pinned to pandas via set_output); on a non-frame input it falls back to
-    transforming the whole array (cats can't be identified by name).
+    Used by ``build_pipeline`` when ``requires_encoding`` is False (learnable cat embeddings active): the raw categorical columns must reach the MLP estimator
+    un-scaled / un-imputed so its fit-boundary factorizer + ``nn.Embedding`` can index them, while the numeric block still gets the strategy's imputation + scaling.
+    We avoid sklearn's ``ColumnTransformer`` because it reorders (transformed first, passthrough last) and drops the original column NAMES the estimator's
+    name-based cat reorder relies on; this wrapper preserves both the original column order and names. Operates on pandas frames only (the build_pipeline output is
+    pinned to pandas via set_output); on a non-frame input it falls back to transforming the whole array (cats can't be identified by name).
     """
 
     def __init__(self, inner, cat_features):
@@ -243,12 +227,11 @@ class _NumericOnlyTransformer(TransformerMixin, BaseEstimator):
                             "cannot map its output columns back without guessing"
                         )
             transformed = _pd.DataFrame(transformed, columns=_out_cols, index=X.index)
-        # Reassemble in the ORIGINAL column order so the cat columns keep their positions + names (the estimator reorders cats leading by name,
-        # but downstream feature-name continuity + the input-width contract still expect a stable layout here). Only map back columns the inner
-        # actually produced; a column the inner dropped stays at its pre-transform value (the keep_empty_features fix above makes this the rare path).
-        # Shallow copy: only the numeric columns get reassigned below (each a fresh block), so a deep ``X.copy()`` would
-        # needlessly clone the cat/passthrough columns -- on a 100+ GB frame that OOMs. ``deep=False`` shares the untouched
-        # column buffers; full-column reassignment never writes back into X (verified: caller frame stays unmutated).
+        # Reassemble in the ORIGINAL column order so the cat columns keep their positions + names (the estimator reorders cats leading by name, but downstream
+        # feature-name continuity + the input-width contract still expect a stable layout here). Only map back columns the inner actually produced; a column the inner
+        # dropped stays at its pre-transform value (the keep_empty_features fix above makes this the rare path). Shallow copy: only the numeric columns get reassigned
+        # below (each a fresh block), so a deep ``X.copy()`` would needlessly clone the cat/passthrough columns -- on a 100+ GB frame that OOMs. ``deep=False`` shares the
+        # untouched column buffers; full-column reassignment never writes back into X (verified: caller frame stays unmutated).
         out = X.copy(deep=False)
         _present = set(transformed.columns) if hasattr(transformed, "columns") else set(num_cols)
         for c in num_cols:
@@ -266,28 +249,20 @@ if TYPE_CHECKING:
 # =============================================================================
 # Unified categorical type constants
 # =============================================================================
-# Used across pipeline.py, trainer.py, utils.py, core.py to detect categoricals.
-# Import these instead of hardcoding type lists.
+# Used across pipeline.py, trainer.py, utils.py, core.py to detect categoricals. Import these instead of hardcoding type lists.
 
-# include "str" so the categorical detector also matches the
-# pandas-3.0 / `future.infer_string=True` "str" dtype that auto-converts
-# object-of-strings during pd.DataFrame construction. Without this entry,
-# tests/training/test_fit_pipeline_*_skip.py and test_ranker_object_cat_*
-# failed on envs where the future flag is enabled: cat_low column landed
-# as ``<StringDtype(na_value=nan)>`` (dtype.name == "str"), the set lookup
-# missed it, and downstream LGB / cat encoders saw raw strings.
+# include "str" so the categorical detector also matches the pandas-3.0 / `future.infer_string=True` "str" dtype that auto-converts object-of-strings during
+# pd.DataFrame construction. Without this entry, tests/training/test_fit_pipeline_*_skip.py and test_ranker_object_cat_* failed on envs where the future flag is
+# enabled: cat_low column landed as ``<StringDtype(na_value=nan)>`` (dtype.name == "str"), the set lookup missed it, and downstream LGB / cat encoders saw raw
+# strings.
 PANDAS_CATEGORICAL_DTYPES: FrozenSet[str] = frozenset({
     "category", "object", "string", "string[pyarrow]", "large_string[pyarrow]", "str",
 })
 
-# pandas>=2.3 ``select_dtypes`` rejects the literal ``"str"`` with
-# ``TypeError: numpy string dtypes are not allowed, use 'str' or 'object'
-# instead`` — pandas parses ``"str"`` as a numpy "<U..." dtype, not as the
-# pandas StringDtype(na_value=nan) the comment above refers to. Keep ``"str"``
-# in the membership-check set (``dtype.name`` lookups in pipeline.py work fine
-# with it) but use this filtered tuple for ``select_dtypes(include=...)`` calls
-# in _nan_processing.py / _eval_helpers.py / etc.; the StringDtype is already
-# covered by the ``"string"`` entry on its own.
+# pandas>=2.3 ``select_dtypes`` rejects the literal ``"str"`` with ``TypeError: numpy string dtypes are not allowed, use 'str' or 'object' instead`` — pandas
+# parses ``"str"`` as a numpy "<U..." dtype, not as the pandas StringDtype(na_value=nan) the comment above refers to. Keep ``"str"`` in the membership-check set
+# (``dtype.name`` lookups in pipeline.py work fine with it) but use this filtered tuple for ``select_dtypes(include=...)`` calls in _nan_processing.py /
+# _eval_helpers.py / etc.; the StringDtype is already covered by the ``"string"`` entry on its own.
 PANDAS_CATEGORICAL_SELECT_DTYPES: tuple = tuple(sorted(d for d in PANDAS_CATEGORICAL_DTYPES if d != "str"))
 
 
@@ -341,32 +316,23 @@ class ModelPipelineStrategy(ABC):
         """Whether this model supports embedding features (list-of-float vector columns)."""
         return False
 
-    # ---- Multi-output (multiclass + multilabel) capability flags ----
-    # Strategies override these to opt INTO native dispatch. Default False
-    # means the dispatcher falls back to wrapper-based handling
-    # (MultiOutputClassifier for multilabel, default sklearn for
-    # multiclass -- most libraries already support multiclass natively
+    # ---- Multi-output (multiclass + multilabel) capability flags ---- Strategies override these to opt INTO native dispatch. Default False means the dispatcher
+    # falls back to wrapper-based handling (MultiOutputClassifier for multilabel, default sklearn for multiclass -- most libraries already support multiclass natively
     # via library-specific objective kwargs in helpers._classif_objective_kwargs).
 
     @property
     def supports_native_multiclass(self) -> bool:
-        """Whether this strategy supports K>2 single-label classification
-        natively (via library objective kwargs).
+        """Whether this strategy supports K>2 single-label classification natively (via library objective kwargs).
 
-        True for CB/XGB/LGB/HGB/Linear (all 5 mlframe strategies have
-        native paths). NeuralNet / Recurrent default False (their multi-
-        output handling is its own track).
+        True for CB/XGB/LGB/HGB/Linear (all 5 mlframe strategies have native paths). NeuralNet / Recurrent default False (their multi-output handling is its own track).
         """
         return False
 
     @property
     def supports_native_multilabel(self) -> bool:
-        """Whether this strategy supports K binary independent labels
-        natively (single fitted model returns (N, K) probabilities,
-        no MultiOutputClassifier wrapper needed).
+        """Whether this strategy supports K binary independent labels natively (single fitted model returns (N, K) probabilities, no MultiOutputClassifier wrapper needed).
 
-        Today only CatBoost (loss_function='MultiLogloss'). Override to
-        True in CatBoostStrategy.
+        Today only CatBoost (loss_function='MultiLogloss'). Override to True in CatBoostStrategy.
         """
         return False
 
@@ -374,86 +340,64 @@ class ModelPipelineStrategy(ABC):
     def supports_native_ranking(self) -> bool:
         """Whether this strategy supports learning-to-rank natively.
 
-        True for CatBoostStrategy / XGBoostStrategy / LightGBMStrategy
-        (all three ship native rankers: ``CatBoostRanker``, ``XGBRanker``,
-        ``LGBMRanker``). False for HGB / Linear / Neural / Recurrent --
-        no ranker exists in those backends, and the suite skips them
-        with NotImplementedError when ``target_type.is_ranking``.
+        True for CatBoostStrategy / XGBoostStrategy / LightGBMStrategy (all three ship native rankers: ``CatBoostRanker``, ``XGBRanker``, ``LGBMRanker``). False for HGB
+        / Linear / Neural / Recurrent -- no ranker exists in those backends, and the suite skips them with NotImplementedError when ``target_type.is_ranking``.
         """
         return False
 
     @property
     def supports_native_quantile(self) -> bool:
-        """Whether this strategy supports single-fit multi-quantile
-        regression natively.
+        """Whether this strategy supports single-fit multi-quantile regression natively.
 
-        True for CatBoost (``loss_function=MultiQuantile:alpha=...``)
-        and XGBoost (``objective=reg:quantileerror, quantile_alpha=[...]``).
-        False for everyone else -- LGB, HGB, Linear, MLP, Recurrent
-        all need K independent fits stacked via
-        ``_QuantileMultiOutputWrapper``.
+        True for CatBoost (``loss_function=MultiQuantile:alpha=...``) and XGBoost (``objective=reg:quantileerror, quantile_alpha=[...]``). False for everyone else --
+        LGB, HGB, Linear, MLP, Recurrent all need K independent fits stacked via ``_QuantileMultiOutputWrapper``.
         """
         return False
 
     def get_quantile_objective_kwargs(self, qr_config) -> dict:
         """Per-strategy kwargs for quantile-regression objective.
 
-        Returns the dict to merge into the regressor constructor kwargs
-        when ``target_type.is_quantile`` is in scope. Default returns
-        ``{}`` (subclasses without native quantile support route through
-        the wrapper instead -- see ``wrap_quantile``).
+        Returns the dict to merge into the regressor constructor kwargs when ``target_type.is_quantile`` is in scope. Default returns ``{}`` (subclasses without native
+        quantile support route through the wrapper instead -- see ``wrap_quantile``).
         """
         return {}
 
     @property
     def supports_native_multi_target(self) -> bool:
-        """F-34 (2026-05-31): whether this strategy supports K
-        independent continuous targets ``y of shape (N, K>=2) float``
-        natively -- a single fitted model returns (N, K) predictions.
+        """F-34 (2026-05-31): whether this strategy supports K independent continuous targets ``y of shape (N, K>=2) float`` natively -- a single fitted model returns (N,
+        K) predictions.
 
         Native paths:
           * CatBoost: ``loss_function="MultiRMSE"``
           * XGBoost (>=2.0): ``multi_strategy="multi_output_tree"``
           * sklearn linear / RandomForest: native by handing (N, K) y to fit()
-          * mlframe MLP: ``PytorchLightningRegressor`` auto-detects (N, K)
-            (F-24 commit 2d300944)
+          * mlframe MLP: ``PytorchLightningRegressor`` auto-detects (N, K) (F-24 commit 2d300944)
 
-        Non-native paths fall back to ``sklearn.multioutput.MultiOutputRegressor``
-        (LightGBM / HistGradientBoosting / NGBoost). The suite uses
-        ``wrap_multi_target`` to wrap the base regressor at build time.
+        Non-native paths fall back to ``sklearn.multioutput.MultiOutputRegressor`` (LightGBM / HistGradientBoosting / NGBoost). The suite uses ``wrap_multi_target`` to
+        wrap the base regressor at build time.
 
-        Override per-strategy. Default False is safe — un-overridden
-        strategies route through the wrapper.
+        Override per-strategy. Default False is safe — un-overridden strategies route through the wrapper.
         """
         return False
 
     def get_multi_target_objective_kwargs(self) -> dict:
-        """F-34 (2026-05-31): per-strategy kwargs for multi-target
-        regression objective.
+        """F-34 (2026-05-31): per-strategy kwargs for multi-target regression objective.
 
-        Returns the dict to merge into the regressor constructor when
-        ``target_type.is_multi_target_regression`` is in scope. Default
-        returns ``{}`` — subclasses with native multi-target route
-        through this override (e.g. CatBoost returns
-        ``{"loss_function": "MultiRMSE"}``); subclasses without native
-        support are wrapped via ``wrap_multi_target`` instead.
+        Returns the dict to merge into the regressor constructor when ``target_type.is_multi_target_regression`` is in scope. Default returns ``{}`` — subclasses with
+        native multi-target route through this override (e.g. CatBoost returns ``{"loss_function": "MultiRMSE"}``); subclasses without native support are wrapped via
+        ``wrap_multi_target`` instead.
         """
         return {}
 
     def wrap_multi_target(self, estimator):
-        """F-34 (2026-05-31): wrap a single-target regressor in
-        sklearn.multioutput.MultiOutputRegressor when this strategy does
-        NOT natively support multi-target.
+        """F-34 (2026-05-31): wrap a single-target regressor in sklearn.multioutput.MultiOutputRegressor when this strategy does NOT natively support multi-target.
 
         - Native strategies (``supports_native_multi_target=True``):
           return estimator unchanged.
-        - Non-native: wrap with ``MultiOutputRegressor`` (per sklearn
-          convention — K independent fits, no joint training across
-          target columns).
+        - Non-native: wrap with ``MultiOutputRegressor`` (per sklearn convention — K independent fits, no joint training across target columns).
 
-        Per-target ``sample_weight`` is NOT supported by
-        ``MultiOutputRegressor`` (sklearn limitation); a single
-        ``(N,)`` sample_weight applies to all K targets uniformly.
+        Per-target ``sample_weight`` is NOT supported by ``MultiOutputRegressor`` (sklearn limitation); a single ``(N,)`` sample_weight applies to all K targets
+        uniformly.
         """
         if self.supports_native_multi_target:
             return estimator
@@ -463,13 +407,10 @@ class ModelPipelineStrategy(ABC):
     def wrap_quantile(self, estimator, qr_config):
         """Wrap a base regressor for quantile-regression dispatch.
 
-        - Strategies with ``supports_native_quantile=True`` (CB / XGB)
-          return ``estimator`` unchanged -- the native objective kwargs
-          (injected via ``get_quantile_objective_kwargs``) make the
-          single fit produce (N, K) predictions.
-        - Strategies with ``supports_native_quantile=False`` wrap the
-          estimator in ``_QuantileMultiOutputWrapper(base, alphas)`` so
-          K independent fits are stacked into an (N, K) prediction.
+        - Strategies with ``supports_native_quantile=True`` (CB / XGB) return ``estimator`` unchanged -- the native objective kwargs (injected via
+          ``get_quantile_objective_kwargs``) make the single fit produce (N, K) predictions.
+        - Strategies with ``supports_native_quantile=False`` wrap the estimator in ``_QuantileMultiOutputWrapper(base, alphas)`` so K independent fits are stacked into
+          an (N, K) prediction.
         """
         if self.supports_native_quantile:
             return estimator
@@ -489,36 +430,28 @@ class ModelPipelineStrategy(ABC):
     ) -> dict:
         """Per-strategy ranker kwargs (loss_function / objective + auxiliaries).
 
-        Returns the dict to merge into the ranker constructor kwargs.
-        Default implementation returns ``{}`` (subclasses without native
-        ranker should never reach this -- ``supports_native_ranking=False``
-        gates it). Override in CB/XGB/LGB strategies.
+        Returns the dict to merge into the ranker constructor kwargs. Default implementation returns ``{}`` (subclasses without native ranker should never reach this --
+        ``supports_native_ranking=False`` gates it). Override in CB/XGB/LGB strategies.
 
         Parameters
         ----------
         ranking_config : LearningToRankConfig, optional
-            User-pinned ranking objectives + ensemble method. Defaults
-            applied when None.
+            User-pinned ranking objectives + ensemble method. Defaults applied when None.
         y_max : float, optional
-            Maximum value of ``y_train`` -- used by XGB to auto-fall-back
-            from ``rank:map`` (binary-only) to ``rank:ndcg`` when graded
-            relevance is detected (``y_max > 1``).
+            Maximum value of ``y_train`` -- used by XGB to auto-fall-back from ``rank:map`` (binary-only) to ``rank:ndcg`` when graded relevance is detected (``y_max >
+            1``).
         """
         return {}
 
     def get_classif_objective_kwargs(self, target_type, n_classes: int, multilabel_config=None) -> dict:
         """Per-strategy classifier kwargs for the target type.
 
-        Default implementation delegates to the freestanding
-        ``helpers._classif_objective_kwargs`` dispatcher. Strategies can
-        override to customise (e.g. force a specific eval_metric on
-        multilabel).
+        Default implementation delegates to the freestanding ``helpers._classif_objective_kwargs`` dispatcher. Strategies can override to customise (e.g. force a
+        specific eval_metric on multilabel).
 
-        ``multilabel_config`` is accepted and ignored here. Three subclasses declare it and this base does
-        not, so a caller holding a ``ModelPipelineStrategy`` had to know which concrete strategy it had
-        before it could pass it -- and passing it to one that inherits this implementation is a TypeError.
-        The strategies that can act on it override this method; for the rest the answer genuinely does not
-        depend on it.
+        ``multilabel_config`` is accepted and ignored here. Three subclasses declare it and this base does not, so a caller holding a ``ModelPipelineStrategy`` had to
+        know which concrete strategy it had before it could pass it -- and passing it to one that inherits this implementation is a TypeError. The strategies that can
+        act on it override this method; for the rest the answer genuinely does not depend on it.
         """
         from ..helpers import _classif_objective_kwargs
 
@@ -535,10 +468,8 @@ class ModelPipelineStrategy(ABC):
     def wrap_multilabel(self, estimator, target_type, multilabel_config=None, n_labels: Optional[int] = None):
         """Multilabel dispatch: native vs wrapper vs chain ensemble.
 
-        Default delegates to ``helpers._maybe_wrap_multilabel`` with the
-        strategy's ``supports_native_multilabel`` flag. CatBoostStrategy
-        overrides this only if it needs CB-specific behaviour beyond the
-        flag check (currently doesn't).
+        Default delegates to ``helpers._maybe_wrap_multilabel`` with the strategy's ``supports_native_multilabel`` flag. CatBoostStrategy overrides this only if it
+        needs CB-specific behaviour beyond the flag check (currently doesn't).
         """
         from ..helpers import _maybe_wrap_multilabel
 
@@ -553,9 +484,8 @@ class ModelPipelineStrategy(ABC):
     def feature_tier(self) -> tuple:
         """Hashable key for grouping models by feature support level.
 
-        Models with the same tier can share trimmed DataFrames (text/embedding
-        columns dropped once per tier). Higher tiers support more feature types
-        and should train first.
+        Models with the same tier can share trimmed DataFrames (text/embedding columns dropped once per tier). Higher tiers support more feature types and should train
+        first.
         """
         return (self.supports_text_features, self.supports_embedding_features)
 
@@ -567,12 +497,10 @@ class ModelPipelineStrategy(ABC):
     ) -> "pl.DataFrame":
         """Prepare a Polars DataFrame for models that support native Polars input.
 
-        Called in the Polars fastpath before training. Override in subclasses
-        to apply model-specific transformations (e.g., casting string columns
-        to pl.Categorical for HGB).
+        Called in the Polars fastpath before training. Override in subclasses to apply model-specific transformations (e.g., casting string columns to pl.Categorical
+        for HGB).
 
-        Default implementation returns the DataFrame unchanged (suitable for
-        CatBoost which handles all dtypes natively).
+        Default implementation returns the DataFrame unchanged (suitable for CatBoost which handles all dtypes natively).
 
         ``category_map`` is accepted and ignored here for the same reason it is declared on the HGB and XGB
         overrides: without it on the base, the caller has to branch on whether a map exists before choosing
@@ -585,8 +513,7 @@ class ModelPipelineStrategy(ABC):
         """Extra pipeline steps inserted after feature selection and BEFORE category encoding / imputation / scaling.
 
         Base: none. Strategies that consume embedding-vector (``List``) or free-text columns but feed a numeric-only
-        model (e.g. neural) override this to expand / encode those columns to numeric here, so the downstream numeric
-        steps and the model see a pure-numeric frame.
+        model (e.g. neural) override this to expand / encode those columns to numeric here, so the downstream numeric steps and the model see a pure-numeric frame.
         """
         return []
 
@@ -603,23 +530,17 @@ class ModelPipelineStrategy(ABC):
         """
         Build the preprocessing pipeline for this model type.
 
-        Feature selectors (MRMR, RFECV, SelectorMixin) run FIRST (before preprocessing); custom
-        transformers (PCA, etc.) run LAST (after preprocessing).
+        Feature selectors (MRMR, RFECV, SelectorMixin) run FIRST (before preprocessing); custom transformers (PCA, etc.) run LAST (after preprocessing).
 
-        Per audit FE-L-1: set_output is hard-wired to ``"pandas"`` (the only format any caller ever
-        used). Polars-native consumers take the polars fastpath upstream of this builder; the sklearn
-        pipeline always emits pandas.
+        Per audit FE-L-1: set_output is hard-wired to ``"pandas"`` (the only format any caller ever used). Polars-native consumers take the polars fastpath upstream of
+        this builder; the sklearn pipeline always emits pandas.
 
-        ``category_encoder`` / ``imputer`` / ``scaler`` are cloned here (mirrors the existing
-        per-model ``base_pipeline`` clone in the caller's model loop): the suite builds these three
-        ONCE per suite (``_get_pipeline_components``) and threads the SAME instances into every
-        ``build_pipeline`` call across every target / pre_pipeline / model. Embedding the shared
-        object directly (the pre-fix behaviour) meant every ``pipeline.fit()`` for a LATER model
-        mutated the imputer/scaler in place, silently corrupting the fitted state (``feature_names_in_``
-        and all) of every EARLIER model's already-stored pipeline -- surfaced as "the feature names
-        should match those that were passed during fit" whenever an earlier model's pipeline was
-        `.transform()`-ed again later (cross-target ensemble OOF refit, re-predict). Falls back to the
-        shared reference (with a WARN) only if `clone` itself fails, mirroring the base_pipeline guard.
+        ``category_encoder`` / ``imputer`` / ``scaler`` are cloned here (mirrors the existing per-model ``base_pipeline`` clone in the caller's model loop): the suite
+        builds these three ONCE per suite (``_get_pipeline_components``) and threads the SAME instances into every ``build_pipeline`` call across every target /
+        pre_pipeline / model. Embedding the shared object directly (the pre-fix behaviour) meant every ``pipeline.fit()`` for a LATER model mutated the imputer/scaler
+        in place, silently corrupting the fitted state (``feature_names_in_`` and all) of every EARLIER model's already-stored pipeline -- surfaced as "the feature
+        names should match those that were passed during fit" whenever an earlier model's pipeline was `.transform()`-ed again later (cross-target ensemble OOF refit,
+        re-predict). Falls back to the shared reference (with a WARN) only if `clone` itself fails, mirroring the base_pipeline guard.
         """
         from sklearn.base import clone as _sk_clone
         from sklearn.feature_selection import SelectorMixin
@@ -659,11 +580,10 @@ class ModelPipelineStrategy(ABC):
                 or hasattr(base_pipeline, "get_support")  # RFECV and similar
             )
 
-        # Whether the cat encoder must run BEFORE the feature selector: a selector whose internal estimator is numeric
-        # (RFECV with a linear estimator, MRMR's numeric MI path) crashes with "could not convert string to float: 'C'"
-        # on raw string cats. When the strategy itself requires encoding, place the encoder ahead of the selector so the
-        # selector operates on encoded numeric features. Strategies with native cat handling (requires_encoding=False)
-        # keep the selector-first order so their estimator sees the raw cats.
+        # Whether the cat encoder must run BEFORE the feature selector: a selector whose internal estimator is numeric (RFECV with a linear estimator, MRMR's numeric MI
+        # path) crashes with "could not convert string to float: 'C'" on raw string cats. When the strategy itself requires encoding, place the encoder ahead of the
+        # selector so the selector operates on encoded numeric features. Strategies with native cat handling (requires_encoding=False) keep the selector-first order so
+        # their estimator sees the raw cats.
         _encode_before_selector = bool(self.requires_encoding and cat_features and category_encoder is not None)
 
         if _encode_before_selector:
@@ -677,16 +597,11 @@ class ModelPipelineStrategy(ABC):
         # numeric step and the model see a pure-numeric frame. No-op unless the strategy overrides the hook.
         steps.extend(self._extra_pre_encoding_steps(embedding_features, text_features))
 
-        # Add category encoding if required and categorical features exist (unless already placed before the selector).
-        # Observability guard: if the strategy
-        # declares ``requires_encoding=True`` AND there are cat_features
-        # in the data BUT the caller passed ``category_encoder=None``,
-        # silently skipping the step meant unbounded categorical string
-        # values fed to a model that expected numeric -- sklearn then
-        # raised opaquely inside ``LinearRegression.fit`` / etc. Now: WARN
-        # so operators see the missing dependency at the source. We don't
-        # raise because some tests/callers legitimately pre-encode cats
-        # upstream and pass encoder=None; the WARN is enough signal.
+        # Add category encoding if required and categorical features exist (unless already placed before the selector). Observability guard: if the strategy declares
+        # ``requires_encoding=True`` AND there are cat_features in the data BUT the caller passed ``category_encoder=None``, silently skipping the step meant unbounded
+        # categorical string values fed to a model that expected numeric -- sklearn then raised opaquely inside ``LinearRegression.fit`` / etc. Now: WARN so operators see
+        # the missing dependency at the source. We don't raise because some tests/callers legitimately pre-encode cats upstream and pass encoder=None; the WARN is enough
+        # signal.
         if self.requires_encoding and cat_features and not _encode_before_selector:
             if category_encoder is not None:
                 steps.append(("ce", category_encoder))
@@ -728,14 +643,10 @@ class ModelPipelineStrategy(ABC):
             return base_pipeline
 
         pipeline = Pipeline(steps=steps)
-        # Ensure DataFrame dtypes (pd.Categorical, object, pl.Enum) survive the chain.
-        # sklearn's default returns numpy, which destroys categoricals -- LGB/CB/XGB
-        # then receive numpy with string values and crash on Dataset construction
-        # (e.g. "could not convert string to float: 'HOURLY'"). set_output keeps
-        # the frame as pandas so downstream isinstance(X, pd.DataFrame) branches
-        # take the native fastpath. Best-effort: some nested transformers
-        # (custom, third-party) don't declare get_feature_names_out and sklearn
-        # refuses to configure; swallow and continue.
+        # Ensure DataFrame dtypes (pd.Categorical, object, pl.Enum) survive the chain. sklearn's default returns numpy, which destroys categoricals -- LGB/CB/XGB then
+        # receive numpy with string values and crash on Dataset construction (e.g. "could not convert string to float: 'HOURLY'"). set_output keeps the frame as pandas so
+        # downstream isinstance(X, pd.DataFrame) branches take the native fastpath. Best-effort: some nested transformers (custom, third-party) don't declare
+        # get_feature_names_out and sklearn refuses to configure; swallow and continue.
         from mlframe.training.strategies._pipeline_steps import _set_pandas_output
         pipeline = _set_pandas_output(pipeline)
         return pipeline

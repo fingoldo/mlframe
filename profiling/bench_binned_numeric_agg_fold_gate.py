@@ -1,33 +1,25 @@
-"""A/B bench for removing the wasted full-array ``(fold_ids != f) & finite`` gate in
-``fit_binned_numeric_agg``'s per-fold OOF loop.
+"""A/B bench for removing the wasted full-array ``(fold_ids != f) & finite`` gate in ``fit_binned_numeric_agg``'s per-fold OOF loop.
 
-The old gate built a full ``(n,)`` boolean array and called ``.any()`` on it just to check
-whether a fold's training split has any finite rows -- an O(n) scan repeated once per
-(group_col, agg_col, fold), i.e. G*A*n_folds times. The new gate reuses ``test_fin`` (already
-computed for the per-fold moment call, O(n/n_folds)) and a cached finite-count, replacing the
-O(n) scan with an O(n/n_folds) one. Validates bit-identical output (pure refactor, same
-skip decisions) and measures the real wall-clock win at 2M rows with several group/agg columns.
+The old gate built a full ``(n,)`` boolean array and called ``.any()`` on it just to check whether a fold's training split has any finite rows -- an O(n) scan
+repeated once per (group_col, agg_col, fold), i.e. G*A*n_folds times. The new gate reuses ``test_fin`` (already computed for the per-fold moment call,
+O(n/n_folds)) and a cached finite-count, replacing the O(n) scan with an O(n/n_folds) one. Validates bit-identical output (pure refactor, same skip decisions)
+and measures the real wall-clock win at 2M rows with several group/agg columns.
 
-The reference arm below tracks production's CURRENT moment path (``_per_cell_moments_stable``, computing
-each fold's train moments on its own rows) and differs from it in the fold gate ALONE. It originally
-mirrored the older raw-power-sum form and its ``train = full - test`` additivity shortcut, which was
-removed for being catastrophically unstable on large-offset columns -- centred moments are not additive
-across row subsets, so that arm would have been benching a numerically different computation rather than
-the gate, and its bit-identity check would have compared two different algorithms.
+The reference arm below tracks production's CURRENT moment path (``_per_cell_moments_stable``, computing each fold's train moments on its own rows) and differs
+from it in the fold gate ALONE. It originally mirrored the older raw-power-sum form and its ``train = full - test`` additivity shortcut, which was removed for
+being catastrophically unstable on large-offset columns -- centred moments are not additive across row subsets, so that arm would have been benching a
+numerically different computation rather than the gate, and its bit-identity check would have compared two different algorithms.
 
 RECORDED (this host, quiet box, paired interleaved rounds, ``old / new`` per round):
 
 * 500k rows / 8 group x 8 agg cols -- 1.042x, 1.122x, 1.070x; paired median **1.090x**
 * 2M rows / 16 x 16 -- 0.946x, 0.982x, 1.025x; paired median **0.982x**
 
-Both sizes bit-identical (worst abs diff 0.0), which is the check that the two arms really differ in the
-gate alone. So the gate is worth a few percent at 500k and is a wash at 2M -- NOT the win the original
-2M-scale claim recorded, and the removal of the raw-moment additivity shortcut is the likely reason: each
-fold's train moments are now computed over its own ~n rows instead of derived from the full-data sums, so
-the fold loop is dominated by that pass and the O(n) boolean AND the gate removes is one cheap traversal
-among several expensive ones. That is inference from the shape of the change rather than a separate
-profile. The gate stays in production either way: it is strictly less work and never measured slower
-outside noise.
+Both sizes bit-identical (worst abs diff 0.0), which is the check that the two arms really differ in the gate alone. So the gate is worth a few percent at 500k
+and is a wash at 2M -- NOT the win the original 2M-scale claim recorded, and the removal of the raw-moment additivity shortcut is the likely reason: each fold's
+train moments are now computed over its own ~n rows instead of derived from the full-data sums, so the fold loop is dominated by that pass and the O(n) boolean
+AND the gate removes is one cheap traversal among several expensive ones. That is inference from the shape of the change rather than a separate profile. The
+gate stays in production either way: it is strictly less work and never measured slower outside noise.
 """
 
 import time
@@ -50,8 +42,7 @@ from mlframe.feature_selection.filters._binned_numeric_agg_fe import (
 def _fit_binned_numeric_agg_old(X, y, *, group_num_cols, agg_num_cols, stats=SUPPORTED_STATS, nbins_base=10, n_folds=5, random_state=0, pairs=None, recipe_only=False):
     """Pre-fix reference: full-array ``(fold_ids != f) & finite`` + ``.any()`` gate, materialised every (gcol, acol, fold).
 
-    Identical to production apart from that gate, so the timing difference and the bit-identity check both
-    attribute to the gate alone.
+    Identical to production apart from that gate, so the timing difference and the bit-identity check both attribute to the gate alone.
     """
     n = len(X)
     rng = np.random.default_rng(int(random_state))
@@ -97,8 +88,7 @@ def _fit_binned_numeric_agg_old(X, y, *, group_num_cols, agg_num_cols, stats=SUP
                 finite_idx = np.where(finite)[0]
                 fold_of_finite = fold_ids[finite_idx]
                 for f in range(int(n_folds)):
-                    # THE ARM UNDER TEST: the old O(n) full-array AND + .any(), materialised once per
-                    # (gcol, acol, fold). Everything below it matches production line for line.
+                    # THE ARM UNDER TEST: the old O(n) full-array AND + .any(), materialised once per (gcol, acol, fold). Everything below it matches production line for line.
                     tr = _fold_ne[f] & finite
                     if not tr.any():
                         continue

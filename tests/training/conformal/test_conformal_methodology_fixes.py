@@ -1,13 +1,9 @@
 """SA28 / SA29 regression: split-conformal calibration methodology.
 
-* SA28: the normalized score fit sigma_hat on the SAME calibration residuals it
-  then normalized -> anti-conservative coverage. The fix splits the calibration
-  set (sigma_hat on one part, calibrated scores on the other), restoring the
-  >= 1-alpha guarantee on heteroscedastic data.
-* SA29: exchangeability is broken on temporal data; a random internal split leaks
-  future-fold scale into sigma_hat. The fix plumbs ``time_ordering`` into the
-  calibration so the internal split is BLOCKED in time, holding coverage under
-  temporal drift where the random split under-covers.
+* SA28: the normalized score fit sigma_hat on the SAME calibration residuals it then normalized -> anti-conservative coverage. The fix splits the calibration
+  set (sigma_hat on one part, calibrated scores on the other), restoring the >= 1-alpha guarantee on heteroscedastic data.
+* SA29: exchangeability is broken on temporal data; a random internal split leaks future-fold scale into sigma_hat. The fix plumbs ``time_ordering`` into the
+  calibration so the internal split is BLOCKED in time, holding coverage under temporal drift where the random split under-covers.
 """
 
 from __future__ import annotations
@@ -50,11 +46,9 @@ def _coverage_normalized(seed, alpha=0.1, n=750):
 
 
 def test_sa28_normalized_coverage_not_anticonservative_on_heteroscedastic():
-    """Empirical coverage of the normalized band must be >= 1-alpha (minus a small
-    finite-sample slack) on heteroscedastic data. Pre-fix the sigma_hat self-fit
-    made the band anti-conservative (coverage below the nominal level)."""
-    # ncal ~ 250 per split: a regime where the pre-fix sigma self-fit is measurably
-    # anti-conservative (mean coverage ~0.879 < nominal), while the calibration-split
+    """Empirical coverage of the normalized band must be >= 1-alpha (minus a small finite-sample slack) on heteroscedastic data. Pre-fix the sigma_hat self-fit made
+    the band anti-conservative (coverage below the nominal level)."""
+    # ncal ~ 250 per split: a regime where the pre-fix sigma self-fit is measurably anti-conservative (mean coverage ~0.879 < nominal), while the calibration-split
     # fix restores coverage to ~0.90.
     covs = [_coverage_normalized(s, 0.1) for s in range(10)]
     mean_cov = float(np.mean(covs))
@@ -72,8 +66,7 @@ def test_sa28_internal_split_is_disjoint():
 
 
 def test_sa29_time_ordering_blocked_split_respects_arrow_of_time():
-    """With a monotone time key the internal split is blocked: the EARLY block fits
-    sigma_hat, the LATE block calibrates. A random split would interleave them."""
+    """With a monotone time key the internal split is blocked: the EARLY block fits sigma_hat, the LATE block calibrates. A random split would interleave them."""
     n = 100
     tkey = np.arange(n)  # already time-ordered
     fit_idx, cal_idx = _conformal_internal_split(n, time_ordering=tkey)
@@ -84,12 +77,9 @@ def test_sa29_time_ordering_blocked_split_respects_arrow_of_time():
 
 
 def test_sa29_time_ordered_calibration_holds_coverage_with_temporal_heteroscedasticity():
-    """On data whose NOISE SCALE drifts over time (variance grows with t), a random
-    internal sigma-fit/calibrate split leaks the late-block (large) scale into the
-    early-block calibration, under-covering. A blocked time split keeps each block's
-    scale where it belongs, holding coverage >= 1-alpha. The base predictor sees the
-    mean structure (no unmodelled mean drift), so the interval-width mechanism can
-    legitimately cover."""
+    """On data whose NOISE SCALE drifts over time (variance grows with t), a random internal sigma-fit/calibrate split leaks the late-block (large) scale into the
+    early-block calibration, under-covering. A blocked time split keeps each block's scale where it belongs, holding coverage >= 1-alpha. The base predictor sees
+    the mean structure (no unmodelled mean drift), so the interval-width mechanism can legitimately cover."""
     rng = np.random.default_rng(3)
     n = 6000
     t = np.arange(n)
@@ -122,11 +112,9 @@ def test_sa29_time_ordered_calibration_holds_coverage_with_temporal_heteroscedas
 
     cov_blocked = _cov(cal_t)
     cov_random = _cov(None)
-    # The blocked time-split keeps the sigma-fit and calibrate halves on the correct
-    # side of the variance trend, so it covers materially better than the random split
-    # that leaks the later (larger) scale across the boundary. Under unbounded variance
-    # drift neither reaches the nominal 0.90 (the test law is more dispersed than any
-    # calibration block can see), but the time-ordering plumbing is the difference.
+    # The blocked time-split keeps the sigma-fit and calibrate halves on the correct side of the variance trend, so it covers materially better than the random split
+    # that leaks the later (larger) scale across the boundary. Under unbounded variance drift neither reaches the nominal 0.90 (the test law is more dispersed than
+    # any calibration block can see), but the time-ordering plumbing is the difference.
     assert (
         cov_blocked > cov_random + 0.03
     ), f"blocked time-split must beat the random split under temporal drift: blocked={cov_blocked:.3f} vs random={cov_random:.3f}"

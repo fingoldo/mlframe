@@ -1,16 +1,13 @@
 """
 Tests for feature_selection/filters/fe_baselines.py.
 
-The module supplies honest non-polynomial baselines (trivial pair / unary / triplet transforms + their
-MI scoring) that any engineered feature must beat before being claimed as useful. Tests cover the
-public API:
+The module supplies honest non-polynomial baselines (trivial pair / unary / triplet transforms + their MI scoring) that any engineered feature must beat before
+being claimed as useful. Tests cover the public API:
 
 * ``trivial_pair_features`` / ``triplet_pair_features`` -- shape/finiteness/known-value sanity
-* ``score_trivial_baselines`` / ``score_triplet_baselines`` -- descending-MI ordering, top pick on
-  a multiplicative signal
+* ``score_trivial_baselines`` / ``score_triplet_baselines`` -- descending-MI ordering, top pick on a multiplicative signal
 * ``auto_unary_transforms`` -- identity always included, uplift gating works
-* ``best_unary_transform`` / ``best_trivial_pair`` -- top-marginal style picks the highest-MI
-  single feature
+* ``best_unary_transform`` / ``best_trivial_pair`` -- top-marginal style picks the highest-MI single feature
 * Random baseline returns near-zero MI on signal-rich data (biz_value floor check)
 * Determinism with fixed seed
 * Edge cases: single feature, all-constant column, empty input
@@ -119,8 +116,7 @@ class TestScoreTrivialBaselines:
         assert all(vals[i] >= vals[i + 1] for i in range(len(vals) - 1))
 
     def test_multiplicative_signal_picks_multiplicative_feature(self):
-        """When y = sign(x_a * x_b), a multiplicative-style trivial feature wins
-        (mul / log_abs_mul / geo_mean are all faithful representations)."""
+        """When y = sign(x_a * x_b), a multiplicative-style trivial feature wins (mul / log_abs_mul / geo_mean are all faithful representations)."""
         rng = np.random.default_rng(42)
         n = 2000
         x_a = rng.standard_normal(n)
@@ -198,8 +194,7 @@ class TestAutoUnaryTransforms:
         y = (x > 0).astype(np.int64)
         out = fb.auto_unary_transforms(x, y, discrete_target=True, min_uplift=0.0)
         n_transforms = 7  # identity, log_abs, sqrt_abs_signed, inv, square, cube, tanh
-        # Pre-fix: 1 (base) + n_transforms (one per transform incl. identity) = 8.
-        # Post-fix: 1 (base) + (n_transforms - 1) (identity skipped) = 7.
+        # Pre-fix: 1 (base) + n_transforms (one per transform incl. identity) = 8. Post-fix: 1 (base) + (n_transforms - 1) (identity skipped) = 7.
         assert calls["n"] == n_transforms, f"expected {n_transforms} _mi_1d calls (base once + 6 non-identity transforms), got {calls['n']}"
 
         _, ident_mi = out["identity"]
@@ -264,11 +259,8 @@ class TestTriplets:
         scores = score_triplet_baselines(a, b, c, y, discrete_target=True)
         vals = list(scores.values())
         assert all(vals[i] >= vals[i + 1] for i in range(len(vals) - 1))
-        # 3-way sign product is captured by any feature that uses all three
-        # inputs nonlinearly: ``abc_mul`` (a*b*c), ``geo_mean3``,
-        # ``atan2_ab_c`` (atan2 of ab vs c), ``ab_div_c`` (ratio whose sign
-        # tracks the same product). The top scorer flips between these
-        # across seeds; allow any of the four-way set.
+        # 3-way sign product is captured by any feature that uses all three inputs nonlinearly: ``abc_mul`` (a*b*c), ``geo_mean3``, ``atan2_ab_c`` (atan2 of ab vs c),
+        # ``ab_div_c`` (ratio whose sign tracks the same product). The top scorer flips between these across seeds; allow any of the four-way set.
         assert next(iter(scores)) in {"abc_mul", "geo_mean3", "atan2_ab_c", "ab_div_c"}
 
 
@@ -289,9 +281,8 @@ class TestEdgeCases:
             assert np.all(np.isfinite(arr)), f"{name} not finite on constant input"
 
     def test_constant_column_scoring_yields_near_zero_mi(self):
-        """A constant pair feature carries (near-)zero MI with any target. The plug-in quantile
-        binner partitions a constant column into arbitrary contiguous slices, so a tiny finite-sample
-        bias (~ a few % of 1 nat) is unavoidable; we assert << 0.1."""
+        """A constant pair feature carries (near-)zero MI with any target. The plug-in quantile binner partitions a constant column into arbitrary contiguous slices, so a
+        tiny finite-sample bias (~ a few % of 1 nat) is unavoidable; we assert << 0.1."""
         rng = np.random.default_rng(6)
         n = 300
         x_a = np.zeros(n)
@@ -338,12 +329,10 @@ class TestEdgeCases:
 
 @pytest.mark.fast
 def test_biz_random_baseline_below_signal_floor():
-    """Honest-baseline biz_value: an UNRELATED random feature must score MI <= 0.1 on data where
-    the true signal carrier x_0 has MI ~ 0.5 with y.
+    """Honest-baseline biz_value: an UNRELATED random feature must score MI <= 0.1 on data where the true signal carrier x_0 has MI ~ 0.5 with y.
 
-    Constructs a binary classification problem with y = sign(x_0); x_0 then carries the full signal
-    (MI(x_0, y) ~ log 2 nats ~ 0.69). A second independent draw x_rand must show near-zero MI.
-    This is the property a baseline FE evaluator relies on: random features don't fake signal.
+    Constructs a binary classification problem with y = sign(x_0); x_0 then carries the full signal (MI(x_0, y) ~ log 2 nats ~ 0.69). A second independent draw
+    x_rand must show near-zero MI. This is the property a baseline FE evaluator relies on: random features don't fake signal.
     """
     rng = np.random.default_rng(2026)
     n = 4000

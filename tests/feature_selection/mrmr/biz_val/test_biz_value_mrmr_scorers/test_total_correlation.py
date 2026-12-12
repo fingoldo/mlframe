@@ -1,35 +1,24 @@
-"""Layer 73 biz_value: Total Correlation (Watanabe 1960) multivariate-
-redundancy ranking for hybrid orth-poly FE.
+"""Layer 73 biz_value: Total Correlation (Watanabe 1960) multivariate-redundancy ranking for hybrid orth-poly FE.
 
-Validates ``score_features_by_tc_uplift`` / ``hybrid_orth_mi_tc_fe``
-(sibling module ``_orthogonal_total_correlation_fe``) introduced
-2026-06-01. Layers 21 / 65 / 66 / 67 / 71 rank by MARGINAL dependence
-with y; Layer 72 (JMIM) ranks by the worst PAIRWISE joint MI with the
-support. Layer 73 ranks by the FULL-ORDER joint shared information
-contribution
+Validates ``score_features_by_tc_uplift`` / ``hybrid_orth_mi_tc_fe`` (sibling module ``_orthogonal_total_correlation_fe``) introduced 2026-06-01. Layers 21 / 65
+/ 66 / 67 / 71 rank by MARGINAL dependence with y; Layer 72 (JMIM) ranks by the worst PAIRWISE joint MI with the support. Layer 73 ranks by the FULL-ORDER joint
+shared information contribution
 
     delta_tc = TC([support, c, y]) - TC([support, y])
 
-where ``TC(Z) = sum H(Z_i) - H(Z)``. The full-order joint MI catches
-HIGHER-ORDER redundancy (e.g. XOR-style three-variable parity where
-every pairwise MI is zero) that all pairwise scorers miss.
+where ``TC(Z) = sum H(Z_i) - H(Z)``. The full-order joint MI catches HIGHER-ORDER redundancy (e.g. XOR-style three-variable parity where every pairwise MI is
+zero) that all pairwise scorers miss.
 
 Contracts pinned
 ----------------
 
-* ``TestTCCatchesHigherOrderRedundancy``: three variables pairwise
-  near-independent but jointly XOR-redundant -- TC says high; pairwise
-  MI says zero.
-* ``TestTCRanksNewInfoOverRedundant``: when x1 is already in the
-  support, the engineered ``x1__He2`` column scores LOWER on TC uplift
-  than a column carrying an independent secondary signal.
-* ``TestAucLiftOnMultiRedundantFixture``: end-to-end -- TC-augmented
-  LogReg AUC beats marginal-MI-augmented LogReg on a fixture engineered
-  to be heavy with multi-redundant candidates.
-* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves
-  ``hybrid_orth_features_`` empty.
-* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle``
-  preserves appended features and recipe round-trip.
+* ``TestTCCatchesHigherOrderRedundancy``: three variables pairwise near-independent but jointly XOR-redundant -- TC says high; pairwise MI says zero.
+* ``TestTCRanksNewInfoOverRedundant``: when x1 is already in the support, the engineered ``x1__He2`` column scores LOWER on TC uplift than a column carrying an
+  independent secondary signal.
+* ``TestAucLiftOnMultiRedundantFixture``: end-to-end -- TC-augmented LogReg AUC beats marginal-MI-augmented LogReg on a fixture engineered to be heavy with
+  multi-redundant candidates.
+* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves ``hybrid_orth_features_`` empty.
+* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle`` preserves appended features and recipe round-trip.
 
 NEVER xfail.
 
@@ -99,14 +88,11 @@ def _build_xor_triple(seed: int, n: int = 2000):
     Construction:
 
     * ``a`` and ``b`` are independent fair coin flips (0/1 columns).
-    * ``c = a XOR b`` -- pairwise INDEPENDENT of both ``a`` and ``b``
-      (each pair is uniform on {0,1}^2) yet JOINTLY fully determined
-      (any two of {a, b, c} determine the third).
-    * ``y`` carries a separate signal so the fixture is comparable to
-      the other Layer-7x fixtures (independent of (a, b, c)).
+    * ``c = a XOR b`` -- pairwise INDEPENDENT of both ``a`` and ``b`` (each pair is uniform on {0,1}^2) yet JOINTLY fully determined (any two of {a, b, c} determine
+      the third).
+    * ``y`` carries a separate signal so the fixture is comparable to the other Layer-7x fixtures (independent of (a, b, c)).
 
-    TC of (a, b, c) is exactly ``log 2`` (one bit), whereas every
-    pairwise MI ``I(a; b)``, ``I(a; c)``, ``I(b; c)`` is zero.
+    TC of (a, b, c) is exactly ``log 2`` (one bit), whereas every pairwise MI ``I(a; b)``, ``I(a; c)``, ``I(b; c)`` is zero.
     """
     rng = np.random.default_rng(int(seed))
     a = rng.integers(0, 2, size=n).astype(np.float64)
@@ -122,14 +108,12 @@ def _build_redundant_multi(seed: int, n: int = 2000):
     """Multi-redundant-candidate fixture.
 
     * ``x1`` carries the primary quadratic signal (``y depends on x1^2``).
-    * ``x_dup_a``, ``x_dup_b``, ``x_dup_c`` are NEAR-COPIES of ``x1``.
-      Their He_2 expansions all score high on marginal MI with y -- a
-      marginal-MI top-K will fill with duplicates.
+    * ``x_dup_a``, ``x_dup_b``, ``x_dup_c`` are NEAR-COPIES of ``x1``. Their He_2 expansions all score high on marginal MI with y -- a marginal-MI top-K will fill
+      with duplicates.
     * ``x2`` carries an INDEPENDENT secondary quadratic signal.
 
-    TC-uplift against ``current_support = [x1]`` collapses the duplicate
-    He_2 columns (jointly redundant with x1) and surfaces ``x2__He2`` --
-    the column with genuine new joint information given the support.
+    TC-uplift against ``current_support = [x1]`` collapses the duplicate He_2 columns (jointly redundant with x1) and surfaces ``x2__He2`` -- the column with
+    genuine new joint information given the support.
     """
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
@@ -162,12 +146,10 @@ from tests.feature_selection._biz_val_synth import _build_linear, _quantile_bin_
 
 
 class TestTCCatchesHigherOrderRedundancy:
-    """The signature property of TC vs pairwise MI: a three-variable XOR
-    parity ``c = a XOR b`` is PAIRWISE independent (every ``I(a; b)``,
-    ``I(a; c)``, ``I(b; c)`` is zero) yet JOINTLY one-bit redundant.
+    """The signature property of TC vs pairwise MI: a three-variable XOR parity ``c = a XOR b`` is PAIRWISE independent (every ``I(a; b)``, ``I(a; c)``, ``I(b; c)`` is
+    zero) yet JOINTLY one-bit redundant.
 
-    TC of the triple must be strictly positive (~ log 2 nats in the
-    asymptotic limit) while every pairwise MI is at noise-floor level.
+    TC of the triple must be strictly positive (~ log 2 nats in the asymptotic limit) while every pairwise MI is at noise-floor level.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -177,17 +159,14 @@ class TestTCCatchesHigherOrderRedundancy:
         X, _y = _build_xor_triple(seed, n=4000)
         cols = X.to_numpy()
         tc = total_correlation(cols, n_bins=10)
-        # Compute pairwise MI on the SAME binned columns the local
-        # binner produces, so the comparison is apples-to-apples.
+        # Compute pairwise MI on the SAME binned columns the local binner produces, so the comparison is apples-to-apples.
         bins = [_quantile_bin_local(cols[:, j], nbins=10) for j in range(cols.shape[1])]
         mi_pairs = [float(mutual_info_score(bins[i], bins[j])) for i in range(3) for j in range(i + 1, 3)]
         max_pairwise = float(max(mi_pairs))
         # TC must be CLEARLY above the noise floor and above max pairwise:
-        # log 2 ~ 0.693 in nats; allow >= 0.3 to absorb finite-sample drift
-        # plus binning of an already-binary col into 10 quantile bins.
+        # log 2 ~ 0.693 in nats; allow >= 0.3 to absorb finite-sample drift plus binning of an already-binary col into 10 quantile bins.
         assert tc >= 0.3, f"seed={seed}: TC({tc:.4f}) of XOR triple is at noise floor; higher-order detection contract violated."
-        # Every pairwise MI on independent fair bits is at noise floor
-        # (~ 1/n nats); a healthy gate is ``tc >> max_pairwise * 3``.
+        # Every pairwise MI on independent fair bits is at noise floor (~ 1/n nats); a healthy gate is ``tc >> max_pairwise * 3``.
         assert tc >= 3.0 * max_pairwise + 0.1, (
             f"seed={seed}: TC({tc:.4f}) not clearly above the "
             f"sum-of-pairwise-MI floor (max_pairwise={max_pairwise:.4f}); "
@@ -201,11 +180,8 @@ class TestTCCatchesHigherOrderRedundancy:
 
 
 class TestTCRanksNewInfoOverRedundant:
-    """When ``x1`` is already in the support, the engineered ``x1__He2``
-    column carries no new joint information (it is a deterministic
-    function of x1). The TC uplift ``delta_tc`` for ``x1__He2`` must be
-    LOWER than the delta_tc for an engineered column on a TRULY
-    independent source (``x2__He2``).
+    """When ``x1`` is already in the support, the engineered ``x1__He2`` column carries no new joint information (it is a deterministic function of x1). The TC uplift
+    ``delta_tc`` for ``x1__He2`` must be LOWER than the delta_tc for an engineered column on a TRULY independent source (``x2__He2``).
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -243,9 +219,8 @@ class TestTCRanksNewInfoOverRedundant:
 
 
 class TestAucLiftOnMultiRedundantFixture:
-    """End-to-end biz_value: appending TC-selected orth-poly columns
-    lifts downstream LogReg AUC over the marginal-MI-augmented baseline
-    on a fixture engineered to be heavy with multi-redundant candidates.
+    """End-to-end biz_value: appending TC-selected orth-poly columns lifts downstream LogReg AUC over the marginal-MI-augmented baseline on a fixture engineered to be
+    heavy with multi-redundant candidates.
     """
 
     def test_tc_augmented_logreg_auc_beats_marginal_mi(self):
@@ -286,9 +261,7 @@ class TestAucLiftOnMultiRedundantFixture:
                     lr_marg.predict_proba(X_marg_te)[:, 1],
                 )
             )
-            # TC augmentation: condition on x1 as the already-picked
-            # support so the TC uplift suppresses the redundant He_2(x_dup_*)
-            # duplicates and surfaces He_2(x2) instead.
+            # TC augmentation: condition on x1 as the already-picked support so the TC uplift suppresses the redundant He_2(x_dup_*) duplicates and surfaces He_2(x2) instead.
             X_tc_tr, _scores, _recipes = hybrid_tc_with_recipes(
                 X_tr,
                 y_tr.to_numpy(),
@@ -314,10 +287,8 @@ class TestAucLiftOnMultiRedundantFixture:
             )
         marg_mean = float(np.mean(aucs_marg))
         tc_mean = float(np.mean(aucs_tc))
-        # TC's higher-order redundancy control lets a non-x1 secondary
-        # signal into the top-K instead of duplicating x1 -- worth at
-        # least a 0.005 absolute AUC lift averaged over seeds (same floor
-        # as Layer 72's analogous biz_value test).
+        # TC's higher-order redundancy control lets a non-x1 secondary signal into the top-K instead of duplicating x1 -- worth at least a 0.005 absolute AUC lift
+        # averaged over seeds (same floor as Layer 72's analogous biz_value test).
         assert tc_mean > marg_mean + 0.005, (
             f"TC-augmented LogReg AUC mean ({tc_mean:.4f}) not lifted "
             f"by >= 0.005 vs marginal-MI mean ({marg_mean:.4f}); biz_value "

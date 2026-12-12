@@ -17,9 +17,8 @@ def _fill_partial(self, table):
 def mean_ranking(self, mean_type: str = "arithmetic") -> pd.Series:
     """Rank models by weighted arithmetic or geometric mean score across tasks; NaN cells filled per ``partial_fill`` (the task's worst score by default) when the table is partial.
 
-    ``mean_type="geometric"`` requires every score to be strictly positive (``scipy.stats.gmean``'s own
-    domain constraint) -- a task column with a zero or negative score (plausible for a raw margin/log-loss
-    metric) otherwise silently drives that model's geometric-mean aggregate to ``0``/``NaN``.
+    ``mean_type="geometric"`` requires every score to be strictly positive (``scipy.stats.gmean``'s own domain constraint) -- a task column with a zero or negative
+    score (plausible for a raw margin/log-loss metric) otherwise silently drives that model's geometric-mean aggregate to ``0``/``NaN``.
     """
     table = self.table.copy()
     if self.is_partial:
@@ -53,10 +52,9 @@ def mean_election(self, mean_type: str = "arithmetic") -> list:
 def _partial_table_guard(self, method_name: str) -> None:
     """F6: raise on a partial table for methods with no fill/skip strategy of their own.
 
-    ``pandas.sum(skipna=True)`` silently drops each model's NaN tasks, so different models would be
-    compared on effectively different numbers of tasks with no warning -- these methods are only ever
-    routed away from partial tables via ``elect_all``/``rank_all``'s ``PARTIAL_METHODS`` filter; called
-    directly they had no protection of their own.
+    ``pandas.sum(skipna=True)`` silently drops each model's NaN tasks, so different models would be compared on effectively different numbers of tasks with no
+    warning -- these methods are only ever routed away from partial tables via ``elect_all``/``rank_all``'s ``PARTIAL_METHODS`` filter; called directly they had no
+    protection of their own.
     """
     if self.is_partial and not getattr(self, "allow_partial", False):
         raise ValueError(f"{method_name}: table is partial (contains NaN); this method has no NaN-fill strategy. Use a complete table or a method in PARTIAL_METHODS.")
@@ -161,8 +159,7 @@ def minimax_ranking(self, score_type: str = "winning_votes") -> pd.Series:
     ranks = []
     for model in self.models:
         if score_type == "winning_votes":
-            # The weighted "less-than" sum is identical for models_scores and the
-            # does_win LHS; compute it once instead of twice per model.
+            # The weighted "less-than" sum is identical for models_scores and the does_win LHS; compute it once instead of twice per model.
             models_scores = ((self.ranks < self.ranks.loc[model]) * self.weights).sum(axis=1)
             does_win = models_scores > ((self.ranks > self.ranks.loc[model]) * self.weights).sum(axis=1)
             models_scores *= does_win
@@ -176,11 +173,9 @@ def minimax_ranking(self, score_type: str = "winning_votes") -> pd.Series:
             raise ValueError("Score type should be winning_votes, margins or pairwise_opposition")
 
         opponents = models_scores.drop(model)
-        # A 1-model leaderboard has no opponents to lose against -- .max() on the resulting empty Series
-        # is NaN, and NaN never compares equal to itself, so minimax_election's ranking2top(ranking ==
-        # ranking.max()) silently returns an empty winner list for the one trivially-correct model.
-        # With no opposition the model's worst pairwise-opposition score is 0 by definition (it can't be
-        # beaten by a model that doesn't exist).
+        # A 1-model leaderboard has no opponents to lose against -- .max() on the resulting empty Series is NaN, and NaN never compares equal to itself, so
+        # minimax_election's ranking2top(ranking == ranking.max()) silently returns an empty winner list for the one trivially-correct model. With no opposition the
+        # model's worst pairwise-opposition score is 0 by definition (it can't be beaten by a model that doesn't exist).
         score = opponents.max() if not opponents.empty else 0.0
         ranks.append(score)
 

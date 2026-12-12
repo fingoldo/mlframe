@@ -1,10 +1,8 @@
 """Profile harness for composite-target hotfixes 1/2/3 + R3.18 multilabel.
 
 Profiles:
-  A. Raw-y baseline gate (_tiny_cv_rmse_raw_y + tiny_model_rerank gate logic)
-  B. Hint precompute + per-target config clone (model_copy)
-  C. Multilabel expansion (2-D -> k 1-D in target_by_type)
-  D. Plot helpers (per_fold_rmse, per_family_disagreement, alpha_stability,
+  A. Raw-y baseline gate (_tiny_cv_rmse_raw_y + tiny_model_rerank gate logic) B. Hint precompute + per-target config clone (model_copy) C. Multilabel expansion
+  (2-D -> k 1-D in target_by_type) D. Plot helpers (per_fold_rmse, per_family_disagreement, alpha_stability,
      predictions_vs_actual)
   E. corr-threshold filter + filter_drops bookkeeping
 
@@ -32,9 +30,7 @@ def _make_tvt_data(n=4000, seed=0):
 
 
 def code_path_a_raw_baseline_gate():
-    """Discovery with raw-y gate enabled (default). The gate adds
-    one tiny LGBM CV fit per family on the same screening sample.
-    """
+    """Discovery with raw-y gate enabled (default). The gate adds one tiny LGBM CV fit per family on the same screening sample."""
     from mlframe.training.composite import CompositeTargetDiscovery
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
     df = _make_tvt_data(n=4000, seed=0)
@@ -53,8 +49,7 @@ def code_path_a_raw_baseline_gate():
 
 
 def code_path_a_no_gate():
-    """Same as A but with require_beats_raw_baseline=False to isolate
-    the cost of the gate alone."""
+    """Same as A but with require_beats_raw_baseline=False to isolate the cost of the gate alone."""
     from mlframe.training.composite import CompositeTargetDiscovery
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
     df = _make_tvt_data(n=4000, seed=0)
@@ -72,10 +67,8 @@ def code_path_a_no_gate():
 
 
 def code_path_b_hint_precompute():
-    """Suite-level hint precompute: BaselineDiagnostics inline +
-    per-target config clone via model_copy. Synthesised here (no
-    full suite) by directly calling BaselineDiagnostics + Pydantic
-    model_copy in a tight loop."""
+    """Suite-level hint precompute: BaselineDiagnostics inline + per-target config clone via model_copy. Synthesised here (no full suite) by directly calling
+    BaselineDiagnostics + Pydantic model_copy in a tight loop."""
     from mlframe.training.baselines.diagnostics import (
         BaselineDiagnostics,
     )
@@ -107,8 +100,7 @@ def code_path_b_hint_precompute():
 
 
 def code_path_c_multilabel_expansion():
-    """Suite-level multilabel expansion: 2-D y entry -> k 1-D
-    entries in target_by_type."""
+    """Suite-level multilabel expansion: 2-D y entry -> k 1-D entries in target_by_type."""
     rng = np.random.default_rng(0)
     n = 4_000_000  # production-like row count
     k = 5  # 5-output regression
@@ -159,8 +151,7 @@ def code_path_d_plots():
 
 
 def code_path_e_filter_drops():
-    """corr-threshold filter on a wide feature_cols list with mixed
-    survivability. Tests the cost of filter_drops bookkeeping."""
+    """corr-threshold filter on a wide feature_cols list with mixed survivability. Tests the cost of filter_drops bookkeeping."""
     from mlframe.training.composite import CompositeTargetDiscovery
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
     rng = np.random.default_rng(0)
@@ -203,9 +194,7 @@ def profile_one(name, fn, top_n=30, sort_by="cumulative"):
 
 
 if __name__ == "__main__":
-    # Warmup imports so first-import time doesn't dominate the
-    # profiles. Imports are NOT what we want to measure; we want the
-    # algorithmic hot spots.
+    # Warmup imports so first-import time doesn't dominate the profiles. Imports are NOT what we want to measure; we want the algorithmic hot spots.
     import lightgbm  # noqa: F401
     from mlframe.training.composite import CompositeTargetDiscovery  # noqa: F401
     from mlframe.training.composite.diagnostics import plot_predictions_vs_actual  # noqa: F401

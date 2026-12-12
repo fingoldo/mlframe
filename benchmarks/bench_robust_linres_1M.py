@@ -1,8 +1,7 @@
 """Benchmark robust regression on 1M rows for ``linear_residual`` fit alternatives.
 
-User constraint: pick the fastest robust variant and ship ONLY that one (plus
-plain OLS) as a registered transform. Slow methods (typically Theil-Sen at
-O(n^2)) must NOT enter the production registry.
+User constraint: pick the fastest robust variant and ship ONLY that one (plus plain OLS) as a registered transform. Slow methods (typically Theil-Sen at O(n^2))
+must NOT enter the production registry.
 
 Tested variants:
 - ``ols_lstsq``: ``np.linalg.lstsq`` (current ``_linear_residual_fit`` baseline).
@@ -13,8 +12,7 @@ Tested variants:
 - ``theil_sen``: sklearn ``TheilSenRegressor`` (random subsets, ``max_subpopulation=1e4``).
 - ``lad_quantreg``: ``statsmodels.api.QuantReg`` at q=0.5 (LAD / L1).
 
-Reports wall time on 1M rows, 2 features (univariate base + intercept).
-Outputs decision: winner = fastest method whose alpha estimate is within
+Reports wall time on 1M rows, 2 features (univariate base + intercept). Outputs decision: winner = fastest method whose alpha estimate is within
 robust-tolerance (5%) of the OLS-on-clean-data ground truth.
 """
 from __future__ import annotations

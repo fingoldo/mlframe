@@ -140,10 +140,9 @@ def test_high_cardinality_and_numeric_columns_skipped():
 
 
 def test_pandas_string_dtype_column_is_detected_as_categorical():
-    """A column explicitly typed as pandas' dedicated StringDtype (not plain object) must still be
-    auto-detected as categorical -- some pandas versions/configs infer this dtype by default for
-    plain-string columns instead of object, and the old is_object_dtype-only check missed it
-    entirely, silently dropping every string column from the table."""
+    """A column explicitly typed as pandas' dedicated StringDtype (not plain object) must still be auto-detected as categorical -- some pandas versions/configs infer
+    this dtype by default for plain-string columns instead of object, and the old is_object_dtype-only check missed it entirely, silently dropping every string
+    column from the table."""
     rng = np.random.default_rng(3)
     n = 500
     X = pd.DataFrame({"cat": pd.array(rng.choice(["x", "y", "z"], size=n), dtype="string")})
@@ -196,10 +195,9 @@ def test_biz_val_pure_noise_stays_below_floor():
 
 
 def test_polars_frame_with_explicit_features_does_not_raise():
-    """A polars ``X`` used to raise ``AttributeError: 'Series' object has no attribute 'astype'`` -- polars Series
-    have no pandas ``.astype``/``.cat`` accessor. Surfaced by profile_fuzz_chains.py on a binary_classification
-    combo with ``input=polars_nullable``, where the diagnostics dispatcher passes an explicit ``features`` list
-    (the auto-detect dtype-sniff branch is bypassed entirely in that call path).
+    """A polars ``X`` used to raise ``AttributeError: 'Series' object has no attribute 'astype'`` -- polars Series have no pandas ``.astype``/``.cat`` accessor.
+    Surfaced by profile_fuzz_chains.py on a binary_classification combo with ``input=polars_nullable``, where the diagnostics dispatcher passes an explicit
+    ``features`` list (the auto-detect dtype-sniff branch is bypassed entirely in that call path).
     """
     import polars as pl
 
@@ -218,9 +216,8 @@ def test_polars_frame_with_explicit_features_does_not_raise():
 
 
 def test_polars_frame_auto_detect_finds_categorical_columns():
-    """The auto-detect (``features=None``) branch must also recognise polars string/categorical dtypes, not just
-    pandas ``object``/``CategoricalDtype`` -- comparing a polars dtype against pandas' ``object`` is always False,
-    which silently found zero categorical columns for a polars frame before this fix.
+    """The auto-detect (``features=None``) branch must also recognise polars string/categorical dtypes, not just pandas ``object``/``CategoricalDtype`` -- comparing a
+    polars dtype against pandas' ``object`` is always False, which silently found zero categorical columns for a polars frame before this fix.
     """
     import polars as pl
 
@@ -236,11 +233,10 @@ def test_polars_frame_auto_detect_finds_categorical_columns():
 
 
 def test_length_mismatch_raises_clean_error_not_index_error():
-    """A y shorter than X (an upstream caller-side mismatch, e.g. a coarse re-scoring pass handing the full-
-    target X alongside a subset y) used to reach ``codes[keep]``/``y_use[keep]`` as a raw
-    ``IndexError: boolean index did not match indexed array`` instead of the clear length-mismatch guard the
-    sibling diagnostics (class_structure_matrix / separability_panel) already raise. Below
-    ``_COUNT_SUBSAMPLE_CAP`` row_idx stays None so codes never gets subsampled to match a shorter y.
+    """A y shorter than X (an upstream caller-side mismatch, e.g. a coarse re-scoring pass handing the full-target X alongside a subset y) used to reach
+    ``codes[keep]``/``y_use[keep]`` as a raw ``IndexError: boolean index did not match indexed array`` instead of the clear length-mismatch guard the sibling
+    diagnostics (class_structure_matrix / separability_panel) already raise. Below ``_COUNT_SUBSAMPLE_CAP`` row_idx stays None so codes never gets subsampled to
+    match a shorter y.
     """
     rng = np.random.default_rng(0)
     n_x, n_y = 450, 45
@@ -252,12 +248,10 @@ def test_length_mismatch_raises_clean_error_not_index_error():
 
 
 def test_list_valued_embedding_column_does_not_raise():
-    """A list-valued object column (e.g. a materialized embedding column) in an explicit ``features`` list must
-    not crash the table build.
+    """A list-valued object column (e.g. a materialized embedding column) in an explicit ``features`` list must not crash the table build.
 
-    ``_iter_categorical_columns``'s explicit-``features`` branch used to skip the ``_is_categorical_like`` dtype
-    check entirely (only the auto-detect branch applied it), so an embedding column reached the unconditional
-    ``s.astype("category")`` -- pandas factorizes via hashing, and numpy arrays/lists aren't hashable, raising
+    ``_iter_categorical_columns``'s explicit-``features`` branch used to skip the ``_is_categorical_like`` dtype check entirely (only the auto-detect branch applied
+    it), so an embedding column reached the unconditional ``s.astype("category")`` -- pandas factorizes via hashing, and numpy arrays/lists aren't hashable, raising
     ``TypeError: unhashable type: 'numpy.ndarray'``. Surfaced by profiling/bug_hunt_fuzz_chains.py via
     render_category_discriminability_diagnostic, which always passes the suite's full ranked feature_names list.
     """
@@ -279,9 +273,8 @@ def test_list_valued_embedding_column_does_not_raise():
 
 
 def test_seed_actually_threaded_through_subsample(monkeypatch):
-    """REPORTING_A-5: category_discriminability_table's seed kwarg must actually control the row
-    subsample RNG when the frame exceeds _COUNT_SUBSAMPLE_CAP -- different seeds must produce a
-    different subsample (and thus, generically, different WoE rows/order) on the same data."""
+    """REPORTING_A-5: category_discriminability_table's seed kwarg must actually control the row subsample RNG when the frame exceeds _COUNT_SUBSAMPLE_CAP -- different
+    seeds must produce a different subsample (and thus, generically, different WoE rows/order) on the same data."""
     import mlframe.reporting.charts.category_discriminability as cd_mod
 
     monkeypatch.setattr(cd_mod, "_COUNT_SUBSAMPLE_CAP", 50)  # force the subsample branch cheaply

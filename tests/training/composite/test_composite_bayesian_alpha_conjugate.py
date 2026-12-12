@@ -1,9 +1,7 @@
-"""Tests for the conjugate Normal-Inverse-Gamma posterior in
-``bayesian_alpha_fit`` (replaces the bootstrap-as-Bayes-posterior shim).
+"""Tests for the conjugate Normal-Inverse-Gamma posterior in ``bayesian_alpha_fit`` (replaces the bootstrap-as-Bayes-posterior shim).
 
 Locks:
-- Posterior mean matches OLS on noiseless / clean data (the closed-form
-  posterior mean IS the OLS estimate under flat prior).
+- Posterior mean matches OLS on noiseless / clean data (the closed-form posterior mean IS the OLS estimate under flat prior).
 - Posterior std > 0 on noisy data, and shrinks as n grows.
 - Credible interval contains the true alpha on synthetic data.
 - 95% CI computed from t-quantile, not normal.

@@ -1,9 +1,8 @@
 """Sibling of ``_friend_graph_and_redundancy/__init__.py`` (the sub-split of ``_fit_impl_core.py``'s
 friend-graph-and-redundancy post-screen block, itself further split for the 1k-LOC module-size gate).
 
-Holds passes: pseudo-remix-redundancy-drop, monotone-twin-drop. See the package ``__init__.py`` docstring for the full
-section this fans out from and the ``(selected_vars, cols, data, nbins)`` threading contract
-(all four are BOTH incoming parameters AND part of the return value -- mirrors the parent's own).
+Holds passes: pseudo-remix-redundancy-drop, monotone-twin-drop. See the package ``__init__.py`` docstring for the full section this fans out from and the
+``(selected_vars, cols, data, nbins)`` threading contract (all four are BOTH incoming parameters AND part of the return value -- mirrors the parent's own).
 """
 
 from __future__ import annotations
@@ -52,18 +51,14 @@ def _friend_graph_and_redundancy_passes_group4(
             from ..._fe_raw_redundancy_drop import _linear_usability_keep_enabled, drop_redundant_raw_operands
             from ..._fe_rejection_ledger import record_raw_redundancy_drop
             _raw_names_for_redund = set(self.feature_names_in_)
-            # Only worth running when at least one engineered survivor and one raw operand
-            # are both selected (otherwise the helper short-circuits anyway).
+            # Only worth running when at least one engineered survivor and one raw operand are both selected (otherwise the helper short-circuits anyway).
             _sel_names_redund = [cols[i] for i in selected_vars]
             _has_eng = any(nm not in _raw_names_for_redund for nm in _sel_names_redund)
             _has_raw = any(nm in _raw_names_for_redund for nm in _sel_names_redund)
             if _has_eng and _has_raw:
-                # Continuous target for equi-frequency re-binning: the screening
-                # ``classes_y`` is frequently HEAVILY imbalanced on a skewed regression
-                # target (``y=(a**2)/b`` puts ~89% of rows in one bin), which crushes the
-                # engineered anchor's MI and inflates a subsumed operand's apparent residual
-                # fraction. Re-binning the continuous target equi-frequency restores a faithful
-                # anchor. Falls back to ``classes_y`` for already-discrete targets.
+                # Continuous target for equi-frequency re-binning: the screening ``classes_y`` is frequently HEAVILY imbalanced on a skewed regression target (``y=(a**2)/b`` puts
+                # ~89% of rows in one bin), which crushes the engineered anchor's MI and inflates a subsumed operand's apparent residual fraction. Re-binning the continuous
+                # target equi-frequency restores a faithful anchor. Falls back to ``classes_y`` for already-discrete targets.
                 _y_cont_for_redund = None
                 try:
                     _yv = np.asarray(_y_np)
@@ -73,23 +68,14 @@ def _friend_graph_and_redundancy_passes_group4(
                 except Exception as exc:
                     logger.warning("mrmr: continuous-y coercion failed for raw-redundancy transform-time replay; replay skipped for this column: %r", exc, exc_info=True)
                     _y_cont_for_redund = None
-                # Only engineered survivors with a replayable recipe (1-deep, in
-                # ``engineered_recipes``) survive into transform output; a nested-
-                # engineered child is dropped there. A raw must not be judged
-                # redundant against a child that will not exist at predict time
-                # (that empties the support - see the guard in
-                # drop_redundant_raw_operands), so anchor the verdict only on the
-                # replayable survivors.
+                # Only engineered survivors with a replayable recipe (1-deep, in ``engineered_recipes``) survive into transform output; a nested-engineered child is dropped
+                # there. A raw must not be judged redundant against a child that will not exist at predict time (that empties the support - see the guard in
+                # drop_redundant_raw_operands), so anchor the verdict only on the replayable survivors.
                 _replayable_eng_names = set(engineered_recipes.keys())
-                # NESTED-OPERAND CONSUMER DETECTION (BUG1): pass the
-                # engineered RECIPES (name -> EngineeredRecipe) and the raw frame so
-                # the redundancy verdict can walk each consuming composite's operand
-                # tree, isolate the cleanest raw-containing sub-expression (e.g.
-                # ``div(sqr(a),abs(b))`` = a**2/b inside a fused full-target composite),
-                # and condition the raw on THAT clean sub-expression rather than the
-                # fused whole - so a fully-subsumed operand drops even when it is
-                # selected alongside the composite (not only when the composite
-                # collapsed the whole selection into the never-empty path).
+                # NESTED-OPERAND CONSUMER DETECTION (BUG1): pass the engineered RECIPES (name -> EngineeredRecipe) and the raw frame so the redundancy verdict can walk each
+                # consuming composite's operand tree, isolate the cleanest raw-containing sub-expression (e.g. ``div(sqr(a),abs(b))`` = a**2/b inside a fused full-target
+                # composite), and condition the raw on THAT clean sub-expression rather than the fused whole - so a fully-subsumed operand drops even when it is selected
+                # alongside the composite (not only when the composite collapsed the whole selection into the never-empty path).
                 _rrf_redund = getattr(self, "fe_raw_redundancy_retain_frac", None)
                 _kept_redund, _dropped_redund_names = drop_redundant_raw_operands(
                     data=data,
@@ -122,20 +108,14 @@ def _friend_graph_and_redundancy_passes_group4(
                 _exc_redund,
             )
 
-    # RAW-vs-RAW MONOTONE-TWIN DROP (F6). The cross-stage Spearman-0.99 dedup
-    # (above) collapses monotone-equivalent ENGINEERED columns, and the
-    # raw-vs-engineered redundancy sweep (above) drops a raw subsumed by an engineered
-    # CHILD. Neither catches a RAW DECOY that is a pure MONOTONE re-encoding of ANOTHER
-    # selected RAW column (``a_exp = exp(a)`` when raw ``a`` is selected): both bin
-    # byte-identically under the quantile / rank-invariant MI screen, so they carry the
-    # SAME information about y, yet the greedy screen / floor-drop protection / retention
-    # passes can admit BOTH (the redundancy penalty is computed on coarse bins and the
+    # RAW-vs-RAW MONOTONE-TWIN DROP (F6). The cross-stage Spearman-0.99 dedup (above) collapses monotone-equivalent ENGINEERED columns, and the raw-vs-engineered
+    # redundancy sweep (above) drops a raw subsumed by an engineered CHILD. Neither catches a RAW DECOY that is a pure MONOTONE re-encoding of ANOTHER selected RAW
+    # column (``a_exp = exp(a)`` when raw ``a`` is selected): both bin byte-identically under the quantile / rank-invariant MI screen, so they carry the SAME
+    # information about y, yet the greedy screen / floor-drop protection / retention passes can admit BOTH (the redundancy penalty is computed on coarse bins and the
     # nonlinear twin slips a small residual past it). Mirror the engineered dedup at the
     # RAW level: among selected raw columns, when two are monotone twins (|Spearman rho|
-    # >= the same 0.99 bar), drop the LOWER-relevance one (by screening marginal MI;
-    # ties keep the earlier-selected). A genuine independent raw (rank-uncorrelated with
-    # every other selected raw) is untouched, so this never over-drops. Byte-identical
-    # when no two selected raws are monotone twins. Shares the
+    # >= the same 0.99 bar), drop the LOWER-relevance one (by screening marginal MI; ties keep the earlier-selected). A genuine independent raw (rank-uncorrelated
+    # with every other selected raw) is untouched, so this never over-drops. Byte-identical when no two selected raws are monotone twins. Shares the
     # ``fe_drop_redundant_raw_operands`` toggle (off restores the prior behaviour).
     selected_vars = _drop_redundant_raw_operands_pass(self, X, selected_vars, cols, data, cached_MIs, verbose)
 
@@ -149,46 +129,29 @@ def _friend_graph_and_redundancy_passes_group4_part1(
     """Extracted block of ``_friend_graph_and_redundancy_passes_group4`` (part 1); returns the names the caller still uses."""
     if _dropped_redund_names:
         selected_vars = _kept_redund
-        # Record the verdict so the downstream raw-signal-retention augmentation
-        # (which re-attaches a raw whose NAME tokenises a confirmed recipe by
-        # marginal MI) does NOT resurrect an operand this n-invariant conditional-
-        # redundancy sweep just dropped. The verdict is authoritative at every n.
+        # Record the verdict so the downstream raw-signal-retention augmentation (which re-attaches a raw whose NAME tokenises a confirmed recipe by marginal MI) does NOT
+        # resurrect an operand this n-invariant conditional-redundancy sweep just dropped. The verdict is authoritative at every n.
         self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) | set(_dropped_redund_names)
-        # If the drop left NO raw survivor while engineered children survived, the
-        # engineered-only support is the INTENDED, complete outcome (every raw operand
-        # was conditionally subsumed). Flag it so the empty-RAW rescue ``else`` branch
-        # below does NOT mistake this for a "screen returned 0 raw" emergency and
-        # re-pollute the support with the dropped operands (or, worse, a pure-noise
-        # column ranked next by marginal MI).
+        # If the drop left NO raw survivor while engineered children survived, the engineered-only support is the INTENDED, complete outcome (every raw operand was
+        # conditionally subsumed). Flag it so the empty-RAW rescue ``else`` branch below does NOT mistake this for a "screen returned 0 raw" emergency and re-pollute the
+        # support with the dropped operands (or, worse, a pure-noise column ranked next by marginal MI).
         _remaining_raw_after_drop = [v for v in selected_vars if cols[v] in _raw_names_for_redund]
         if not _remaining_raw_after_drop:
-            # NEVER-EMPTY RAW FLOOR. The drop is allowed to
-            # remove a raw subsumed by a surviving engineered child WHILE other raws remain (the
-            # I4b contract). When dropping the redundant raws would leave ZERO raw survivors, the
-            # PRIOR floor unconditionally re-added the single STRONGEST dropped raw by MARGINAL MI
-            # as a raw stand-in. That marginal-MI pick is exactly the trap the rest of this module
-            # warns about: a fully-subsumed DOMINANT operand (``a`` in ``a**2/b``, whose ratio is
-            # captured byte-for-byte by the surviving fused compound) has the LARGEST marginal MI
-            # yet ZERO conditional/private residual, so the floor resurrected the very operand the
-            # n-invariant CMI sweep had just correctly dropped (the scaled_1_5 / heavy_tailed F2
-            # failure: the compound ``add(div(sqr(a),b),mul(log(c),sin(d)))`` fully reconstructs y,
-            # the sweep dropped a/b/d, and this floor re-added raw ``a`` beside the compound that
-            # subsumes it). When the main sweep empties the raw support EVERY dropped raw was judged
-            # fully subsumed by a surviving multi-source child, so the engineered survivor(s) ARE the
-            # complete feature set - the SAME engineered-only outcome the ``uniform`` profile and the
-            # never-empty re-attach block's all-operands-subsumed ``elif`` reach. Defer to that:
-            # re-add a dropped raw ONLY if it still carries a SIGNIFICANT PRIVATE LINEAR residual the
-            # engineered survivors do not linearly reproduce (a genuine partial-signal raw a downstream
-            # linear model needs); otherwise flag the intended engineered-only support so the
-            # downstream empty-raw rescue does not re-pollute it. The linear-usability re-add is a
-            # SIMPLE-mode concept ONLY: in full FE mode a subsumed MONOTONE operand (``a`` in ``a**2/b``
-            # on a positive domain, whose rank tracks ``y`` so a partial-rank-correlation reads a
-            # SPURIOUS private residual) is statistically indistinguishable from a genuine linear term
-            # and MUST still drop (I4b) - this mirrors ``drop_redundant_raw_operands``'s own
-            # ``allow_linear_usability=False`` policy in full FE mode (see its docstring / keep-leg).
-            # So the floor re-adds a dropped raw ONLY in simple mode and ONLY when it clears the same
-            # permutation-floored partial-rank-correlation probe; in full FE mode the empty raw support
-            # is the intended engineered-only outcome (the ``uniform`` profile's result).
+            # NEVER-EMPTY RAW FLOOR. The drop is allowed to remove a raw subsumed by a surviving engineered child WHILE other raws remain (the I4b contract). When dropping
+            # the redundant raws would leave ZERO raw survivors, the PRIOR floor unconditionally re-added the single STRONGEST dropped raw by MARGINAL MI as a raw stand-in.
+            # That marginal-MI pick is exactly the trap the rest of this module warns about: a fully-subsumed DOMINANT operand (``a`` in ``a**2/b``, whose ratio is captured
+            # byte-for-byte by the surviving fused compound) has the LARGEST marginal MI yet ZERO conditional/private residual, so the floor resurrected the very operand the
+            # n-invariant CMI sweep had just correctly dropped (the scaled_1_5 / heavy_tailed F2 failure: the compound ``add(div(sqr(a),b),mul(log(c),sin(d)))`` fully
+            # reconstructs y, the sweep dropped a/b/d, and this floor re-added raw ``a`` beside the compound that subsumes it). When the main sweep empties the raw support
+            # EVERY dropped raw was judged fully subsumed by a surviving multi-source child, so the engineered survivor(s) ARE the complete feature set - the SAME
+            # engineered-only outcome the ``uniform`` profile and the never-empty re-attach block's all-operands-subsumed ``elif`` reach. Defer to that:
+            # re-add a dropped raw ONLY if it still carries a SIGNIFICANT PRIVATE LINEAR residual the engineered survivors do not linearly reproduce (a genuine partial-signal
+            # raw a downstream linear model needs); otherwise flag the intended engineered-only support so the downstream empty-raw rescue does not re-pollute it. The
+            # linear-usability re-add is a SIMPLE-mode concept ONLY: in full FE mode a subsumed MONOTONE operand (``a`` in ``a**2/b`` on a positive domain, whose rank tracks
+            # ``y`` so a partial-rank-correlation reads a SPURIOUS private residual) is statistically indistinguishable from a genuine linear term and MUST still drop (I4b) -
+            # this mirrors ``drop_redundant_raw_operands``'s own ``allow_linear_usability=False`` policy in full FE mode (see its docstring / keep-leg). So the floor re-adds
+            # a dropped raw ONLY in simple mode and ONLY when it clears the same permutation-floored partial-rank-correlation probe; in full FE mode the empty raw support is
+            # the intended engineered-only outcome (the ``uniform`` profile's result).
             selected_vars = _raw_never_empty_floor(
                 self, selected_vars, _kept_redund, _dropped_redund_names, cols, _raw_names_for_redund, target_indices, nbins,
                 _eng_continuous_snapshot, data, _y_np, classes_y, X, verbose,
@@ -230,15 +193,13 @@ def _pick_linear_usable_floor_raw(
     except Exception as exc:
         logger.warning("mrmr: y coercion failed for the floor-drop rescue; falling back to classes_y: %r", exc, exc_info=True)
         _yv_floor = np.asarray(classes_y, dtype=_crit_np_dtype()).reshape(-1)
-    # name -> index map built once (O(F)) instead of a ``.index()`` rescan of
-    # ``cols`` per ``_dn`` (O(F) each) - turns the O(K*F) loop below into O(K+F).
+    # name -> index map built once (O(F)) instead of a ``.index()`` rescan of ``cols`` per ``_dn`` (O(F) each) - turns the O(K*F) loop below into O(K+F).
     _floor_cols_idx = {nm: i for i, nm in enumerate(cols)}
     for _dn in _dropped_redund_names:
         _floor_ci = _floor_cols_idx.get(_dn)
         if _floor_ci is None:
             continue
-        # Only a dropped raw with genuine PRIVATE linear signal beyond the engineered
-        # survivors is eligible to be the raw representative; a fully-subsumed operand is not.
+        # Only a dropped raw with genuine PRIVATE linear signal beyond the engineered survivors is eligible to be the raw representative; a fully-subsumed operand is not.
         # Full FE mode: no operand is eligible (defer to engineered-only - the I4b contract).
         _eligible_floor = _floor_simple
         if _floor_simple and _floor_child_vals:
@@ -289,8 +250,7 @@ def _raw_never_empty_floor(
     if _best_floor_idx is not None:
         selected_vars = [*list(_kept_redund), _best_floor_idx]
         _kept_name_floor = cols[_best_floor_idx]
-        # The re-kept raw is no longer "dropped": remove it from the verdict set so the
-        # downstream retention / rescue passes treat it as a genuine survivor.
+        # The re-kept raw is no longer "dropped": remove it from the verdict set so the downstream retention / rescue passes treat it as a genuine survivor.
         self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) - {_kept_name_floor}
         if verbose:
             logger.info(
@@ -300,8 +260,7 @@ def _raw_never_empty_floor(
                 _kept_name_floor, _best_floor_rel,
             )
     else:
-        # Every dropped raw is fully subsumed by a surviving engineered child - the
-        # engineered recipe(s) ARE the complete feature set (the uniform-profile outcome).
+        # Every dropped raw is fully subsumed by a surviving engineered child - the engineered recipe(s) ARE the complete feature set (the uniform-profile outcome).
         self._redundancy_emptied_raw_ = True
     return selected_vars
 
@@ -338,12 +297,9 @@ def _drop_redundant_raw_operands_pass(self, X, selected_vars, cols, data, cached
                         _mt_keep.append(_v)
                         continue
                     _twin_of = None
-                    # ``_mt_ranks`` values are already guaranteed fully finite (the ``np.all(np.isfinite(_cv))``
-                    # check above), so a serial one-pair njit reduction (no masking needed, no ``prange``
-                    # launch overhead) reproduces ``np.corrcoef`` bit-faithfully without the 2x2-matrix
-                    # build; this loop is bounded by the FINAL selected-feature count (small), so the plain
-                    # single-pair kernel already used for the SAME pattern in ``_ratio_delta_fe.py`` fits
-                    # better than a batched/parallel one at this scale.
+                    # ``_mt_ranks`` values are already guaranteed fully finite (the ``np.all(np.isfinite(_cv))`` check above), so a serial one-pair njit reduction (no masking needed,
+                    # no ``prange`` launch overhead) reproduces ``np.corrcoef`` bit-faithfully without the 2x2-matrix build; this loop is bounded by the FINAL selected-feature count
+                    # (small), so the plain single-pair kernel already used for the SAME pattern in ``_ratio_delta_fe.py`` fits better than a batched/parallel one at this scale.
                     _v_finite_mask = np.ones(_mt_ranks[_v].shape[0], dtype=np.bool_)
                     for _k in _mt_keep:
                         _rk = _mt_ranks.get(_k)
@@ -356,8 +312,7 @@ def _drop_redundant_raw_operands_pass(self, X, selected_vars, cols, data, cached
                     if _twin_of is None:
                         _mt_keep.append(_v)
                     else:
-                        # Drop the LOWER-relevance twin; if the candidate out-scores the kept twin,
-                        # displace the kept one instead. Unknown relevance on either side keeps both.
+                        # Drop the LOWER-relevance twin; if the candidate out-scores the kept twin, displace the kept one instead. Unknown relevance on either side keeps both.
                         from mlframe.feature_selection.filters._mrmr_fit_impl._friend_graph_and_redundancy._monotone_twin import monotone_twin_to_drop
 
                         _mt_victim = monotone_twin_to_drop(_v, _twin_of, cached_MIs if isinstance(cached_MIs, dict) else {})

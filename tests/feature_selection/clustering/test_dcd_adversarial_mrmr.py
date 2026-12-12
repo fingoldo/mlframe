@@ -1,7 +1,6 @@
 """Adversarial MRMR-level edge cases for DCD clustering (2026-06-03):
-determinism, pickle/transform parity (stresses the new dcd_swap_npermutations
-state + the post-swap _fn_arr_cached reset + recipe replay), and degenerate
-inputs (perfect duplicates, tiny n, NaN columns). Failures are prod bugs.
+determinism, pickle/transform parity (stresses the new dcd_swap_npermutations state + the post-swap _fn_arr_cached reset + recipe replay), and degenerate inputs
+(perfect duplicates, tiny n, NaN columns). Failures are prod bugs.
 """
 
 from __future__ import annotations
@@ -54,9 +53,8 @@ def test_dcd_fit_is_deterministic():
 
 
 def test_dcd_pickle_transform_parity():
-    # fit -> pickle round-trip -> transform must be bit-identical. Stresses the
-    # new swap_npermutations field, _fn_arr_cached (excluded/rebuilt), and the
-    # aggregate recipe replay surviving serialization.
+    # fit -> pickle round-trip -> transform must be bit-identical. Stresses the new swap_npermutations field, _fn_arr_cached (excluded/rebuilt), and the aggregate
+    # recipe replay surviving serialization.
     """Dcd pickle transform parity."""
     X, y = _dup_cluster_frame()
     Xte = X.iloc[:400]

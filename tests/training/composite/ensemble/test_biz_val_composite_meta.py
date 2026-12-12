@@ -23,10 +23,9 @@ def _split(X, y, n_tr):
 
 def test_biz_val_meta_recovers_composite_when_transform_wins():
     """DGP: y = base + 2*f + noise with a large-variance base. The 'diff' transform (T = y - base) hands the model the
-    clean low-variance residual 2*f, whereas the RAW model must spend its capacity approximating the dominant base term.
-    A shallow tree (which cannot represent the linear base natively -- unlike OLS, which would tie) is clearly better on
-    the composite path, so the NNLS blender weights composite high (>= 0.7). (LinearRegression would make both paths
-    near-perfect -> a meaningless near-tie; the tree is what makes the transform's value measurable.)"""
+    clean low-variance residual 2*f, whereas the RAW model must spend its capacity approximating the dominant base term. A shallow tree (which cannot represent the
+    linear base natively -- unlike OLS, which would tie) is clearly better on the composite path, so the NNLS blender weights composite high (>= 0.7).
+    (LinearRegression would make both paths near-perfect -> a meaningless near-tie; the tree is what makes the transform's value measurable.)"""
     rng = np.random.default_rng(1)
     n = 600
     base = rng.normal(50.0, 10.0, n)  # large-variance base dominates y; a depth-limited tree fits it only coarsely

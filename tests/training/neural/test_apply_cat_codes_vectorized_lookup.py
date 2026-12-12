@@ -1,7 +1,6 @@
-"""``_apply_cat_codes``'s categorical lookup switched from ``Series.map(dict)`` (one Python dict
-``__getitem__`` per row) to ``Index.get_indexer`` (one C-level hash-table pass over the whole column) --
-see the perf-win comment in ``_base_fit_prep.py``. Both the seen-category and unseen-category (fillna)
-paths, and both object and pandas-categorical dtype, must produce identical codes.
+"""``_apply_cat_codes``'s categorical lookup switched from ``Series.map(dict)`` (one Python dict ``__getitem__`` per row) to ``Index.get_indexer`` (one C-level
+hash-table pass over the whole column) -- see the perf-win comment in ``_base_fit_prep.py``. Both the seen-category and unseen-category (fillna) paths, and both
+object and pandas-categorical dtype, must produce identical codes.
 """
 
 from __future__ import annotations

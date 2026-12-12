@@ -23,16 +23,13 @@ def test_regression_cmi_resident_cache_has_lock():
 
 
 # ---------------------------------------------------------------------------
-# INFO_THEORY_B-1 (P1): genie_mi_panel's default bias-rate fallback was the SAME
-# constant (1/sqrt(N)) for every estimator name, making genie_weights' constraint
-# matrix exactly singular by construction -- estimator='genie' silently collapsed
-# to a plain unweighted mean on every production call.
+# INFO_THEORY_B-1 (P1): genie_mi_panel's default bias-rate fallback was the SAME constant (1/sqrt(N)) for every estimator name, making genie_weights' constraint
+# matrix exactly singular by construction -- estimator='genie' silently collapsed to a plain unweighted mean on every production call.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_dy_device_cache_has_lock():
-    """Pre-fix: no lock guarded _DY_DEVICE_CACHE's LRU bookkeeping. Post-fix: both the numba.cuda
-    and cupy-native caches are guarded by their own threading.Lock."""
+    """Pre-fix: no lock guarded _DY_DEVICE_CACHE's LRU bookkeeping. Post-fix: both the numba.cuda and cupy-native caches are guarded by their own threading.Lock."""
     import threading
 
     import mlframe.feature_selection.filters.batch_mi_noise_gate_gpu as bng_gpu
@@ -40,9 +37,8 @@ def test_regression_dy_device_cache_has_lock():
     assert isinstance(bng_gpu._DY_DEVICE_CACHE_LOCK, type(threading.Lock()))
     assert isinstance(bng_gpu._DY_DEVICE_CACHE_CUPY_LOCK, type(threading.Lock()))
 
-    # A lock that EXISTS is not a lock that is USED, and the defect this guards was unguarded LRU bookkeeping,
-    # not an absent lock object -- `isinstance(..., Lock)` passes for a lock nothing ever acquires. Assert it is
-    # actually ACQUIRED during a real cache call, by counting acquisitions on a spy.
+    # A lock that EXISTS is not a lock that is USED, and the defect this guards was unguarded LRU bookkeeping, not an absent lock object -- `isinstance(..., Lock)`
+    # passes for a lock nothing ever acquires. Assert it is actually ACQUIRED during a real cache call, by counting acquisitions on a spy.
     _acquired = {"n": 0}
     _real_lock = bng_gpu._DY_DEVICE_CACHE_LOCK
 
@@ -84,16 +80,14 @@ def test_regression_dy_device_cache_has_lock():
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_B-1 (P1): gpu_materialise_discretize_codes_host / gpu_discretize_codes_host both called
-# clear_resident_codes_handoff() with NO argument at entry -- the blanket, whole-dict-clear form --
-# instead of the module's own targeted per-host-array clear form, silently dropping another concurrent
-# thread's still-pending deferred-fill entry under joblib threading.
+# GPU_INFRA_B-1 (P1): gpu_materialise_discretize_codes_host / gpu_discretize_codes_host both called clear_resident_codes_handoff() with NO argument at entry --
+# the blanket, whole-dict-clear form -- instead of the module's own targeted per-host-array clear form, silently dropping another concurrent thread's
+# still-pending deferred-fill entry under joblib threading.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_install_cuda_teardown_guard_has_lock():
-    """Pre-fix: no lock guarded the idempotency check. Post-fix: a module-level threading.Lock exists and
-    guards the whole install sequence."""
+    """Pre-fix: no lock guarded the idempotency check. Post-fix: a module-level threading.Lock exists and guards the whole install sequence."""
     import threading
 
     from mlframe.feature_selection.filters import _gpu_teardown_guard as guard
@@ -102,15 +96,13 @@ def test_regression_install_cuda_teardown_guard_has_lock():
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_C-4 (P2): resident_bincount's docstring claimed OOB indices are "undefined behaviour (same as
-# feeding cupy.bincount a bad minlength)" -- but cupy.bincount raises loudly on a negative index, while
-# resident_bincount's cupyx.scatter_add silently wraps/corrupts. Added an opt-in debug_check_bounds guard.
+# GPU_INFRA_C-4 (P2): resident_bincount's docstring claimed OOB indices are "undefined behaviour (same as feeding cupy.bincount a bad minlength)" -- but
+# cupy.bincount raises loudly on a negative index, while resident_bincount's cupyx.scatter_add silently wraps/corrupts. Added an opt-in debug_check_bounds guard.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_gpu_pairs_shared_mem_set_has_lock():
-    """Pre-fix: no lock guarded the property-set + launch pair. Post-fix: both files expose a
-    threading.Lock guarding the sequence."""
+    """Pre-fix: no lock guarded the property-set + launch pair. Post-fix: both files expose a threading.Lock guarding the sequence."""
     import threading
 
     import mlframe.feature_selection.filters._gpu_pairs as gp
@@ -127,10 +119,9 @@ def test_regression_gpu_pairs_shared_mem_set_has_lock():
 
 
 def test_regression_bayesian_blocks_default_subsample_threshold_is_safe(monkeypatch):
-    """Pre-fix: per_feature_edges passed bb_subsample_threshold=0 (disabled, unbounded O(N^2)) by default.
-    Post-fix: the default is a safe, already-validated cap. Observed at the real call boundary: the
-    edges_bayesian_blocks call that per_feature_edges makes with no bb_subsample_threshold kwarg must receive
-    the shared positive default, not 0."""
+    """Pre-fix: per_feature_edges passed bb_subsample_threshold=0 (disabled, unbounded O(N^2)) by default. Post-fix: the default is a safe, already-validated cap.
+    Observed at the real call boundary: the edges_bayesian_blocks call that per_feature_edges makes with no bb_subsample_threshold kwarg must receive the shared
+    positive default, not 0."""
     import mlframe.feature_selection.filters._adaptive_nbins as an_mod
     from mlframe.feature_selection.filters._adaptive_nbins import _BB_DEFAULT_SUBSAMPLE_THRESHOLD, per_feature_edges
 
@@ -156,15 +147,13 @@ def test_regression_bayesian_blocks_default_subsample_threshold_is_safe(monkeypa
 # ---------------------------------------------------------------------------
 # DISCRETIZATION-3 (P1): mdlp_bin_edges_oos_validated over-split on exact-duplicate (x, y) rows -- unlike
 # its two siblings that dedupe before recursing. The root cause was deeper than a missing _dedupe_xy call:
-# a duplicate row could straddle the train/holdout split (leaking the identical point into "held-out"
-# validation), so deduping only the train fold was insufficient -- the fix dedupes the FULL array before
-# the train/holdout split happens at all.
+# a duplicate row could straddle the train/holdout split (leaking the identical point into "held-out" validation), so deduping only the train fold was
+# insufficient -- the fix dedupes the FULL array before the train/holdout split happens at all.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_fourier_detect_gpu_resident_caches_have_lock():
-    """Pre-fix: no lock guarded the get-or-insert sequence on either cache. Post-fix: both are guarded by
-    a shared threading.Lock."""
+    """Pre-fix: no lock guarded the get-or-insert sequence on either cache. Post-fix: both are guarded by a shared threading.Lock."""
     import threading
 
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import _fourier_detect_gpu_resident as fd
@@ -173,17 +162,15 @@ def test_regression_fourier_detect_gpu_resident_caches_have_lock():
 
 
 # ---------------------------------------------------------------------------
-# ORTH_BASIS_B-4 (P2): _orth_extra_basis_fe.py <-> _orth_extra_basis_fe_generate.py had a circular
-# TOP-LEVEL import (each imports names from the other at module scope), which only resolved because every
-# current caller happens to trigger _orth_extra_basis_fe.py's import first. A future caller importing
+# ORTH_BASIS_B-4 (P2): _orth_extra_basis_fe.py <-> _orth_extra_basis_fe_generate.py had a circular TOP-LEVEL import (each imports names from the other at module
+# scope), which only resolved because every current caller happens to trigger _orth_extra_basis_fe.py's import first. A future caller importing
 # _orth_extra_basis_fe_generate directly would have hit ImportError on a partially-initialized module.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_oracle_rows_cache_concurrent_access_no_crash():
-    """Pre-fix: 32 threads x 500 calls against distinct fake stores reproduced ~225 crashes under tightened
-    thread-switch interval. Post-fix: the same stress pattern (reduced scale for test speed) completes with
-    zero exceptions, since the whole get-or-insert sequence is now lock-guarded."""
+    """Pre-fix: 32 threads x 500 calls against distinct fake stores reproduced ~225 crashes under tightened thread-switch interval. Post-fix: the same stress pattern
+    (reduced scale for test speed) completes with zero exceptions, since the whole get-or-insert sequence is now lock-guarded."""
     import sys
     import threading
 
@@ -218,9 +205,8 @@ def test_regression_oracle_rows_cache_concurrent_access_no_crash():
                 except BaseException as exc:
                     errors.append(exc)
 
-        # os.path.getmtime on a nonexistent fake path raises OSError -> _cached_read_rows falls back to the
-        # uncached path for these fixtures, which still exercises _ROWS_CACHE.get() at the top under
-        # concurrent access from the mtime=-1.0 branch... to actually hit the cache dict, patch getmtime.
+        # os.path.getmtime on a nonexistent fake path raises OSError -> _cached_read_rows falls back to the uncached path for these fixtures, which still exercises
+        # _ROWS_CACHE.get() at the top under concurrent access from the mtime=-1.0 branch... to actually hit the cache dict, patch getmtime.
         import mlframe.feature_selection.filters._oracle_scorer_select as mod
 
         orig_isfile = mod.os.path.isfile
@@ -239,15 +225,13 @@ def test_regression_oracle_rows_cache_concurrent_access_no_crash():
 
 
 # ---------------------------------------------------------------------------
-# ORTH_SCORING_B-4 (P2): _orthogonal_scorer_auto_fe.py's nested _call() helper's "plug_in"/"copula"
-# branches are unreachable dead code (both names are always in _BATCHABLE, routed through _batch_scores
-# instead) -- documented, not deleted, as the correct fallback contract.
+# ORTH_SCORING_B-4 (P2): _orthogonal_scorer_auto_fe.py's nested _call() helper's "plug_in"/"copula" branches are unreachable dead code (both names are always in
+# _BATCHABLE, routed through _batch_scores instead) -- documented, not deleted, as the correct fallback contract.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_gpu_resident_materialise_operand_caches_have_lock():
-    """Pre-fix: no lock guarded either cache's get-or-insert sequence. Post-fix: both are guarded by a
-    dedicated threading.Lock."""
+    """Pre-fix: no lock guarded either cache's get-or-insert sequence. Post-fix: both are guarded by a dedicated threading.Lock."""
     import threading
 
     import mlframe.feature_selection.filters._gpu_resident_materialise as mod
@@ -257,9 +241,8 @@ def test_regression_gpu_resident_materialise_operand_caches_have_lock():
 
 
 # ---------------------------------------------------------------------------
-# FE_PAIRS_CORE-2 (P2): _fe_gpu_discretize_enabled/_fe_gpu_binning_enabled were called up to 3x per pair,
-# once per chunk, and once per ext-val tied-leader-set, each re-reading env vars + calling
-# is_cuda_available() + a kernel_tuning_cache lookup -- unlike their hoisted sibling _fe_env_gate.
+# FE_PAIRS_CORE-2 (P2): _fe_gpu_discretize_enabled/_fe_gpu_binning_enabled were called up to 3x per pair, once per chunk, and once per ext-val tied-leader-set,
+# each re-reading env vars + calling is_cuda_available() + a kernel_tuning_cache lookup -- unlike their hoisted sibling _fe_env_gate.
 # ---------------------------------------------------------------------------
 
 
@@ -290,15 +273,13 @@ def test_regression_fe_gpu_gates_are_memoized():
 
 
 # ---------------------------------------------------------------------------
-# FE_PAIRS_CORE-3 (P2): the "Reject no-variance operands (a constant gate is dead)" comment in
-# _pairs_setup.py did not match the code -- the only guard was an isfinite check, which does not reject a
-# literal constant (finite-median) operand.
+# FE_PAIRS_CORE-3 (P2): the "Reject no-variance operands (a constant gate is dead)" comment in _pairs_setup.py did not match the code -- the only guard was an
+# isfinite check, which does not reject a literal constant (finite-median) operand.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_fe_gate_memo_caches_have_lock():
-    """Pre-fix: no lock guarded any of the 4 caches' eviction. Post-fix: both modules expose a
-    _FE_GATE_MEMO_LOCK guarding their respective caches."""
+    """Pre-fix: no lock guarded any of the 4 caches' eviction. Post-fix: both modules expose a _FE_GATE_MEMO_LOCK guarding their respective caches."""
     import threading
 
     from mlframe.feature_selection.filters import _unified_fe_gate as ufg
@@ -340,9 +321,8 @@ def test_regression_fe_gate_memo_caches_concurrent_access_no_crash():
 
 
 # ---------------------------------------------------------------------------
-# FE_ORCH_BUDGET-3 (P2): FeatureMatrix.numeric_column / from_feature_matrix both resolved a column by
-# columns.index(name), which returns only the first index for a duplicate column name -- silently
-# corrupting/dropping data on round-trip instead of raising.
+# FE_ORCH_BUDGET-3 (P2): FeatureMatrix.numeric_column / from_feature_matrix both resolved a column by columns.index(name), which returns only the first index for
+# a duplicate column name -- silently corrupting/dropping data on round-trip instead of raising.
 # ---------------------------------------------------------------------------
 
 
@@ -419,10 +399,9 @@ def test_regression_pack_blocks_to_devices_single_device_still_works():
 
 
 # ---------------------------------------------------------------------------
-# X_EDGE_CASES_BEST_PRACTICES-1 (P1): the resident-operand cache was keyed purely on content (no device
-# component), so a multi-GPU worker on device N could receive a device-M-resident array back from the
-# cache on a content hit. Also: no lock guarding the get/insert/evict sequence, and a bare
-# `except Exception: pass` in the multi-GPU fallback path with zero diagnostic trace.
+# X_EDGE_CASES_BEST_PRACTICES-1 (P1): the resident-operand cache was keyed purely on content (no device component), so a multi-GPU worker on device N could
+# receive a device-M-resident array back from the cache on a content hit. Also: no lock guarding the get/insert/evict sequence, and a bare `except Exception:
+# pass` in the multi-GPU fallback path with zero diagnostic trace.
 # ---------------------------------------------------------------------------
 
 

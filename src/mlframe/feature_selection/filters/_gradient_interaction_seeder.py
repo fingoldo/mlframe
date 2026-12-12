@@ -2,59 +2,47 @@
 
 WHAT
 ----
-A *proposer* that widens the FE pair pool with the operands of pairs (a, b) whose smooth
-surrogate has a large mixed second partial ``E[(d2f/dxa dxb)^2]``. A large mixed partial is
-the calculus definition of a non-additive interaction (an additively-separable surface
-``g(a)+h(b)`` has mixed partial identically zero). It catches SMOOTH / ROTATED interactions
-(``a*b`` hyperbolic saddles, ``sin(a)*b``) that complement the axis-aligned split-co-occurrence
-view of the surrogate-GBM seeder (idea #6).
+A *proposer* that widens the FE pair pool with the operands of pairs (a, b) whose smooth surrogate has a large mixed second partial ``E[(d2f/dxa dxb)^2]``. A
+large mixed partial is the calculus definition of a non-additive interaction (an additively-separable surface ``g(a)+h(b)`` has mixed partial identically zero).
+It catches SMOOTH / ROTATED interactions (``a*b`` hyperbolic saddles, ``sin(a)*b``) that complement the axis-aligned split-co-occurrence view of the
+surrogate-GBM seeder (idea #6).
 
 PLUG POINT (by symbol)
 ----------------------
-Same contract as ``apply_synergy_bootstrap`` (``_mrmr_fe_step_helpers.py``), called from
-``_run_fe_step`` (``_mrmr_fe_step.py``): a proposer *widens* ``numeric_vars_to_consider`` with
-unselected operand indices and returns the set it added; the existing all-pairs joint-MI sweep,
-the order-2 Westfall-Young maxT floor (``compute_pair_maxt_floor``) and the S5 CMI / prevalence
-admission gates then DECIDE. Proposers PROPOSE; the gates DECIDE. This seeder additionally
+Same contract as ``apply_synergy_bootstrap`` (``_mrmr_fe_step_helpers.py``), called from ``_run_fe_step`` (``_mrmr_fe_step.py``): a proposer *widens*
+``numeric_vars_to_consider`` with unselected operand indices and returns the set it added; the existing all-pairs joint-MI sweep, the order-2 Westfall-Young
+maxT floor (``compute_pair_maxt_floor``) and the S5 CMI / prevalence admission gates then DECIDE. Proposers PROPOSE; the gates DECIDE. This seeder additionally
 carries its OWN permuted-y self-gate (it proposes NOTHING from a surrogate that did not learn).
 
 SELF-GATE (load-bearing noise control)
 --------------------------------------
 1. OOF self-gate: surrogate cross-validated R2 must beat a permuted-y surrogate baseline by a
    margin. If the surrogate did not learn the signal, propose nothing.
-2. Additive-residual baseline: fit a GAM-style additive surrogate (sum of per-feature 1D RFF)
-   first, then fit the full surrogate on the RESIDUAL, so additive structure is absorbed and
-   the mixed partials carry only interaction curvature. This is what makes a purely ADDITIVE
-   target (``x1+x2+...``) emit ~0 high mixed-partials (the calculus property), where a raw-y
-   surrogate would manufacture spurious cross-curvature from a strong additive fit.
+2. Additive-residual baseline: fit a GAM-style additive surrogate (sum of per-feature 1D RFF) first, then fit the full surrogate on the RESIDUAL, so additive
+   structure is absorbed and the mixed partials carry only interaction curvature. This is what makes a purely ADDITIVE target (``x1+x2+...``) emit ~0 high
+   mixed-partials (the calculus property), where a raw-y surrogate would manufacture spurious cross-curvature from a strong additive fit.
 3. Permutation-null rail: shuffle the residual K times; floor at the q-quantile (x a margin) of
    the per-shuffle MAX mixed-partial energy. A genuine saddle clears it; chance saddles do not.
 
 KERNELS (keep-all-kernel-versions rule)
 ---------------------------------------
-* ``_rff_analytic_mixed_partial_energy`` - EXACT closed-form mixed partial for an RFF + ridge
-  surrogate (``f = sum_r c_r*sqrt(2/D)*cos(w_r.x+b_r)`` ->
-  ``d2f/dxa dxb = -sum_r c_r*sqrt(2/D)*w[r,a]*w[r,b]*cos(w_r.x+b_r)``). Cheap (one cos matrix,
-  reused across all pairs) and the routed default.
+* ``_rff_analytic_mixed_partial_energy`` - EXACT closed-form mixed partial for an RFF + ridge surrogate (``f = sum_r c_r*sqrt(2/D)*cos(w_r.x+b_r)`` -> ``d2f/dxa
+  dxb = -sum_r c_r*sqrt(2/D)*w[r,a]*w[r,b]*cos(w_r.x+b_r)``). Cheap (one cos matrix, reused across all pairs) and the routed default.
 * ``_finite_diff_mixed_partial_energy`` - central finite differences on standardized features;
   model-agnostic fallback (works for any ``predict`` surrogate), dependency-free.
 
 DISPATCH
 --------
-``_route_gradient_seeder`` decides ON/OFF + which kernel by (n, p), with thresholds resolved via
-``MLFRAME_GRAD_INTERACT_<NAME>`` env overrides (documented measured defaults otherwise). The
-surrogate fit + null are restricted to a ROW SAMPLE (``<= row_cap`` rows) and the proposer is
-gated OFF outside the regime where it pays.
+``_route_gradient_seeder`` decides ON/OFF + which kernel by (n, p), with thresholds resolved via ``MLFRAME_GRAD_INTERACT_<NAME>`` env overrides (documented
+measured defaults otherwise). The surrogate fit + null are restricted to a ROW SAMPLE (``<= row_cap`` rows) and the proposer is gated OFF outside the regime
+where it pays.
 
-bench-reject note: on the prescribed cheap-validation fixture
-``y=sin(x5)*x31+noise`` (n=2000, p=60) the gradient detector ranks the (5,31) saddle pair #1 and
+bench-reject note: on the prescribed cheap-validation fixture ``y=sin(x5)*x31+noise`` (n=2000, p=60) the gradient detector ranks the (5,31) saddle pair #1 and
 proposes EXACTLY that pair, BUT the surrogate-GBM split-co-occurrence ranking ALSO ranks (5,31)
 #1 - modern boosting represents a smooth 2-way product over N(0,1) fine, so the two are equally
-good there, NOT complementary, and the GBM does not under-rank it. The full self-gated proposer
-(OOF gate + 12-shuffle null) costs ~8 s at n=2000/p=60 - too heavy to default-on. Shipped as a
-module routed OFF by default (opt-in ``fe_gradient_interaction_enable``); the single-fit core
-(surrogate + analytic energy, no null) is ~0.4 s and is what the dispatcher would route if a
-cheaper null is found. Noise control HOLDS (pure-noise and additive both -> 0 proposals).
+good there, NOT complementary, and the GBM does not under-rank it. The full self-gated proposer (OOF gate + 12-shuffle null) costs ~8 s at n=2000/p=60 - too
+heavy to default-on. Shipped as a module routed OFF by default (opt-in ``fe_gradient_interaction_enable``); the single-fit core (surrogate + analytic energy, no
+null) is ~0.4 s and is what the dispatcher would route if a cheaper null is found. Noise control HOLDS (pure-noise and additive both -> 0 proposals).
 """
 from __future__ import annotations
 
@@ -69,19 +57,16 @@ from mlframe.utils.array_shape import length_of
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# Measured-fallback dispatch thresholds (overridden by the MLFRAME_GRAD_INTERACT_* env vars).
-# Rationale lives in ``_route_gradient_seeder``.
+# Measured-fallback dispatch thresholds (overridden by the MLFRAME_GRAD_INTERACT_* env vars). Rationale lives in ``_route_gradient_seeder``.
 _GRAD_DEFAULT_ROW_CAP = 2000  # surrogate + null fit on at most this many rows (idea #21 is the heaviest - keep lean)
 _GRAD_DEFAULT_MIN_P = 8  # below this p, all-pairs is trivial; the seeder adds no value
 _GRAD_DEFAULT_MAX_P = 200  # above this p, the O(p^2) energy tally + null is the cost wall
 _GRAD_DEFAULT_N_COMPONENTS = 400  # RFF feature count for the surrogate
 _GRAD_DEFAULT_K_PERM = 12  # permutation-null shuffles
 _GRAD_DEFAULT_Q = 0.99  # null quantile
-# Multiplicative margin on the q99 permutation-null floor. Calibrated so the saddle
-# WIN survives AND additive / pure-noise both emit 0 on BOTH the raw-continuous target (the
-# standalone/unit case) and the DISCRETISED ordinal target the live FE gates score on (the
-# integration case - a weaker, noisier signal). 1.5 (the value first tuned on the continuous
-# target alone) was too strict and killed the win on the discretised target; 1.2 holds both.
+# Multiplicative margin on the q99 permutation-null floor. Calibrated so the saddle WIN survives AND additive / pure-noise both emit 0 on BOTH the raw-continuous
+# target (the standalone/unit case) and the DISCRETISED ordinal target the live FE gates score on (the integration case - a weaker, noisier signal). 1.5 (the
+# value first tuned on the continuous target alone) was too strict and killed the win on the discretised target; 1.2 holds both.
 _GRAD_DEFAULT_NULL_MULT = 1.2
 _GRAD_DEFAULT_OOF_MARGIN = 0.02  # OOF R2 must beat permuted-y baseline by this
 _GRAD_DEFAULT_TOPK = 8  # at most this many operand-pairs feed the pool
@@ -107,11 +92,9 @@ def _route_gradient_seeder(n_rows: int, n_pool: int):
     Returns ``(should_run: bool, kernel: str, row_cap: int)``. ``kernel`` is "analytic" (RFF
     closed-form, the routed default) or "finite_diff" (model-agnostic fallback).
 
-    Routing rationale (measured 2026-06-10): the proposer only pays where there are enough
-    candidate pairs that the all-pairs joint-MI sweep alone would miss a smooth saddle, and few
-    enough that the O(p^2) energy tally + permutation null stays cheap. Outside
-    ``[min_p, max_p]`` it is routed OFF (trivial below, cost wall above). The surrogate + null
-    fit are always restricted to ``row_cap`` rows.
+    Routing rationale (measured 2026-06-10): the proposer only pays where there are enough candidate pairs that the all-pairs joint-MI sweep alone would miss a
+    smooth saddle, and few enough that the O(p^2) energy tally + permutation null stays cheap. Outside ``[min_p, max_p]`` it is routed OFF (trivial below, cost wall
+    above). The surrogate + null fit are always restricted to ``row_cap`` rows.
     """
     min_p = int(_resolve_grad_threshold("min_p", _GRAD_DEFAULT_MIN_P))
     max_p = int(_resolve_grad_threshold("max_p", _GRAD_DEFAULT_MAX_P))
@@ -178,9 +161,8 @@ def _per_feature_rff_matrix(Xs: np.ndarray, n_per_feat: int, seed: int) -> np.nd
 def _fit_additive_residual(Xs: np.ndarray, y: np.ndarray, n_per_feat: int, alpha: float, seed: int):
     """GAM-style additive surrogate (sum of per-feature 1D RFF); return residual r = y - add_pred.
 
-    The full interaction surrogate is then fit on ``r`` so its mixed partials carry ONLY
-    interaction curvature - a purely additive target leaves a residual with ~zero mixed partials
-    (the calculus property), which is what makes the additive noise-control case emit 0 proposals.
+    The full interaction surrogate is then fit on ``r`` so its mixed partials carry ONLY interaction curvature - a purely additive target leaves a residual with
+    ~zero mixed partials (the calculus property), which is what makes the additive noise-control case emit 0 proposals.
     """
     from ._linear_probes import PlainRidge
 
@@ -212,9 +194,8 @@ def _oof_r2(Xs: np.ndarray, y: np.ndarray, n_components: int, gamma: float, alph
 def _rff_analytic_mixed_partial_energy_loop(rbf, ridge, Xs: np.ndarray, pairs):
     """Per-pair reference kernel for the EXACT RFF mixed-partial energy (keep-all-kernels rule).
 
-    f(x) = sum_r c_r * sqrt(2/D) * cos(w_r . x + b_r)
-    d2f/dxa dxb = -sum_r c_r * sqrt(2/D) * w[r,a] * w[r,b] * cos(w_r . x + b_r)
-    Simple + obviously correct; the batched kernel below is byte-comparable and the routed default.
+    f(x) = sum_r c_r * sqrt(2/D) * cos(w_r . x + b_r) d2f/dxa dxb = -sum_r c_r * sqrt(2/D) * w[r,a] * w[r,b] * cos(w_r . x + b_r) Simple + obviously correct; the
+    batched kernel below is byte-comparable and the routed default.
     """
     W = rbf.random_weights_  # (p, D)
     b = rbf.random_offset_  # (D,)
@@ -232,11 +213,9 @@ def _rff_analytic_mixed_partial_energy_loop(rbf, ridge, Xs: np.ndarray, pairs):
 def _rff_analytic_mixed_partial_energy(rbf, ridge, Xs: np.ndarray, pairs, chunk: int = 256):
     """EXACT E[(d2f/dxa dxb)^2] for an RFF + ridge surrogate - BATCHED over pairs (routed default).
 
-    Same math as ``_rff_analytic_mixed_partial_energy_loop`` but the per-pair length-n second
-    partial is built for a CHUNK of pairs at once via a single (n, D) x (D, chunk) matmul instead
-    of one matmul per pair - ~5-10x faster at p=60/D=400 (the n=2000/p=60 hotspot in cProfile).
-    The sign is irrelevant (energy squares it). Pairs are processed in chunks of ``chunk`` to keep
-    the (n, chunk) intermediate bounded.
+    Same math as ``_rff_analytic_mixed_partial_energy_loop`` but the per-pair length-n second partial is built for a CHUNK of pairs at once via a single (n, D) x
+    (D, chunk) matmul instead of one matmul per pair - ~5-10x faster at p=60/D=400 (the n=2000/p=60 hotspot in cProfile). The sign is irrelevant (energy squares
+    it). Pairs are processed in chunks of ``chunk`` to keep the (n, chunk) intermediate bounded.
     """
     W = rbf.random_weights_  # (p, D)
     b = rbf.random_offset_  # (D,)
@@ -297,8 +276,7 @@ def _rff_gram_energies_host(rbf, ridge, Xs: np.ndarray, pairs, chunk: int = 1024
 def _finite_diff_mixed_partial_energy(predict_fn, Xs: np.ndarray, pairs, h: float = 0.1, max_rows: int = 2000, seed: int = 0):
     """Central finite-difference E[(d2f/dxa dxb)^2]; model-agnostic fallback (any predict_fn).
 
-    d2f/dxa dxb ~ [f(+a,+b) - f(+a,-b) - f(-a,+b) + f(-a,-b)] / (4 h^2)
-    on standardized features (so a fixed step h is comparable across columns).
+    d2f/dxa dxb ~ [f(+a,+b) - f(+a,-b) - f(-a,+b) + f(-a,-b)] / (4 h^2) on standardized features (so a fixed step h is comparable across columns).
     """
     rng = np.random.default_rng(seed)
     n = Xs.shape[0]
@@ -373,10 +351,9 @@ def rank_gradient_interaction_pairs(
 ) -> tuple[list, dict, dict]:
     """Rank candidate pairs by self-gated mixed-partial energy.
 
-    Returns ``(proposed_pairs, energies, diag)`` where ``proposed_pairs`` is the list of
-    ``(a, b)`` ORIGINAL-column-index pairs whose energy clears the permutation-null floor (empty
-    if the surrogate did not learn - the OOF self-gate). ``energies`` maps every pair to its
-    mixed-partial energy; ``diag`` carries the gate diagnostics.
+    Returns ``(proposed_pairs, energies, diag)`` where ``proposed_pairs`` is the list of ``(a, b)`` ORIGINAL-column-index pairs whose energy clears the
+    permutation-null floor (empty if the surrogate did not learn - the OOF self-gate). ``energies`` maps every pair to its mixed-partial energy; ``diag`` carries
+    the gate diagnostics.
 
     Self-gate order: (1) restrict to a row sample, (2) OOF R2 vs permuted-y baseline, (3) fit the
     additive-residual surrogate, (4) permutation-null floor on the max mixed-partial energy.
@@ -496,10 +473,8 @@ def _rank_gradient_pool(X_continuous, data, pool, t0, row_cap, kernel):
             row_cap=row_cap, kernel=kernel, seed=0,
         )
     except Exception as exc:
-        # See the matching fix above - this specific
-        # exception (confirmed by direct execution: sklearn KFold(n_splits=3) on n_samples=2, since
-        # _route_gradient_seeder gates only on pool size, never on row count) was silently swallowed at
-        # verbose=0. Log unconditionally, matching the sibling GBM seeder's unconditional logging.
+        # See the matching fix above - this specific exception (confirmed by direct execution: sklearn KFold(n_splits=3) on n_samples=2, since _route_gradient_seeder
+        # gates only on pool size, never on row count) was silently swallowed at verbose=0. Log unconditionally, matching the sibling GBM seeder's unconditional logging.
         logger.warning("MRMR FE gradient-interaction seeder failed (%s: %s); skipping.", type(exc).__name__, exc, exc_info=True)
         return None
     return proposed, diag
@@ -541,18 +516,14 @@ def propose_gradient_interaction_pairs(
 ) -> tuple[set, set]:
     """Widen the FE pair pool with operands of high mixed-partial pairs (idea #21 proposer).
 
-    Mirrors ``apply_synergy_bootstrap``'s contract: returns
-    ``(numeric_vars_to_consider, gradient_added_idx)``. Opt-in via
-    ``self.fe_gradient_interaction_enable`` (default OFF - see the module bench-reject note);
-    routed by ``_route_gradient_seeder`` (thresholds via env override or the measured defaults). Runs only on the
-    FIRST FE step. The seeder carries its OWN permuted-y / additive-residual / permutation-null
-    self-gate; it PROPOSES operands, the existing maxT floor + CMI / prevalence gates DECIDE.
+    Mirrors ``apply_synergy_bootstrap``'s contract: returns ``(numeric_vars_to_consider, gradient_added_idx)``. Opt-in via ``self.fe_gradient_interaction_enable``
+    (default OFF - see the module bench-reject note); routed by ``_route_gradient_seeder`` (thresholds via env override or the measured defaults). Runs only on the
+    FIRST FE step. The seeder carries its OWN permuted-y / additive-residual / permutation-null self-gate; it PROPOSES operands, the existing maxT floor + CMI /
+    prevalence gates DECIDE.
 
-    ``X_continuous`` is the RAW float frame (indexed by ``cols``); the smooth surrogate is fit on
-    it, NOT on the discretised ``data`` (a few-bin step function has ~zero mixed partials). The
-    target is read from ``data`` (the framework's discretised ordinal target - the same signal
-    the FE gates score), which is fine because the surrogate predicts that ordinal from the
-    continuous features.
+    ``X_continuous`` is the RAW float frame (indexed by ``cols``); the smooth surrogate is fit on it, NOT on the discretised ``data`` (a few-bin step function has
+    ~zero mixed partials). The target is read from ``data`` (the framework's discretised ordinal target - the same signal the FE gates score), which is fine because
+    the surrogate predicts that ordinal from the continuous features.
     """
     gradient_added_idx: set = set()
     if not bool(getattr(self, "fe_gradient_interaction_enable", False)):

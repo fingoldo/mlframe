@@ -106,9 +106,8 @@ def run(trials: int = 2000) -> None:
         sp = tb / tm if tm else float("nan")
         print(f"| {n_rows} | {tb:.2f} | {tm:.2f} | {sp:.2f}x |")
 
-    # --- A4-07: probe whether get_pandas_view_of_polars_df single-slot memo ever HITS ---
-    # Verdict: instrument hit/miss on a representative immediate-repeat call pattern. Default is leave-as-is
-    # per task spec; this records whether the memo is inert in front of the ctx-level cache.
+    # --- A4-07: probe whether get_pandas_view_of_polars_df single-slot memo ever HITS --- Verdict: instrument hit/miss on a representative immediate-repeat call
+    # pattern. Default is leave-as-is per task spec; this records whether the memo is inert in front of the ctx-level cache.
     from mlframe.training.utils import get_pandas_view_of_polars_df, _PD_VIEW_LAST_CACHE
     print("\n## A4-07 get_pandas_view_of_polars_df single-slot memo hit probe")
     pdf = _make_polars_frame(2000, 12)

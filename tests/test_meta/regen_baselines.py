@@ -1,12 +1,10 @@
 """Regenerate every ``_*_baseline.json`` in this directory.
 
-JSON does not allow inline comments, so the canonical regen instructions live
-in ``BASELINES_README.md`` and this script. Run from the repository root:
+JSON does not allow inline comments, so the canonical regen instructions live in ``BASELINES_README.md`` and this script. Run from the repository root:
 
     python tests/test_meta/regen_baselines.py
 
-The actual regeneration logic for each baseline lives inside the corresponding
-meta-test module (``test_public_annotations``, ``test_no_bare_except``, ...)
+The actual regeneration logic for each baseline lives inside the corresponding meta-test module (``test_public_annotations``, ``test_no_bare_except``, ...)
 under a ``regenerate_baseline`` helper.  This entry-point simply iterates over
 the known set and delegates.
 """
@@ -19,9 +17,8 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 
-# Mapping: baseline filename -> (test module, regenerator attribute name).
-# Each meta-test module is responsible for owning its regenerator; if a module
-# omits one we surface a clear warning rather than silently doing nothing.
+# Mapping: baseline filename -> (test module, regenerator attribute name). Each meta-test module is responsible for owning its regenerator; if a module omits one
+# we surface a clear warning rather than silently doing nothing.
 _BASELINES: dict[str, tuple[str, str]] = {
     "_annotation_baseline.json": ("test_public_annotations", "regenerate_baseline"),
     "_stale_comment_baseline.json": ("test_shared_checks_wired", "regenerate_baseline"),

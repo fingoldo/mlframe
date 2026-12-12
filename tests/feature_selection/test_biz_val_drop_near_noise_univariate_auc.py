@@ -1,10 +1,8 @@
 """biz_value test for ``feature_selection.drop_near_noise_univariate_auc.drop_near_noise_univariate_auc``.
 
-The win (4th_santander-customer-transaction-prediction.md): a cheap univariate-AUC prescreen correctly
-identifies features whose OWN individual AUC sits at chance (no linear/monotone signal in isolation) before
-running the expensive MRMR/DCD pipeline. This test confirms the prescreen correctly flags pure-noise columns
-while preserving genuinely predictive ones, and that dropping the flagged columns doesn't meaningfully hurt a
-downstream classifier's AUC.
+The win (4th_santander-customer-transaction-prediction.md): a cheap univariate-AUC prescreen correctly identifies features whose OWN individual AUC sits at
+chance (no linear/monotone signal in isolation) before running the expensive MRMR/DCD pipeline. This test confirms the prescreen correctly flags pure-noise
+columns while preserving genuinely predictive ones, and that dropping the flagged columns doesn't meaningfully hurt a downstream classifier's AUC.
 """
 
 from __future__ import annotations
@@ -61,9 +59,8 @@ def test_biz_val_dropping_near_noise_columns_preserves_downstream_auc():
 
 
 def _make_weak_signal_dataset(n: int, seed: int, effect: float):
-    """A dataset with one genuinely-weak-but-real feature whose single-sample AUC estimate is noisy
-    enough to sometimes land inside a ``tolerance`` band of 0.5 purely by sampling luck, plus several
-    pure-noise columns whose true AUC is exactly 0.5 regardless of sample.
+    """A dataset with one genuinely-weak-but-real feature whose single-sample AUC estimate is noisy enough to sometimes land inside a ``tolerance`` band of 0.5 purely
+    by sampling luck, plus several pure-noise columns whose true AUC is exactly 0.5 regardless of sample.
     """
     rng = np.random.default_rng(seed)
     y = rng.integers(0, 2, n)
@@ -78,12 +75,10 @@ def _make_weak_signal_dataset(n: int, seed: int, effect: float):
 
 
 def test_biz_val_drop_near_noise_bootstrap_stability_retains_weak_real_signal():
-    """The single-pass AUC check has no way to distinguish "AUC near 0.5 because there's no signal" from
-    "AUC near 0.5 because this particular sample happened to land there" -- across repeated seeds, a
-    genuinely weak-but-real feature (true AUC just outside ``tolerance``) sometimes gets wrongly dropped
-    by the single-pass check due to pure sampling variance. The opt-in bootstrap-stability mode should
-    retain it substantially more reliably (at least 2x lower false-drop rate), while still correctly
-    dropping the pure-noise columns every time.
+    """The single-pass AUC check has no way to distinguish "AUC near 0.5 because there's no signal" from "AUC near 0.5 because this particular sample happened to land
+    there" -- across repeated seeds, a genuinely weak-but-real feature (true AUC just outside ``tolerance``) sometimes gets wrongly dropped by the single-pass check
+    due to pure sampling variance. The opt-in bootstrap-stability mode should retain it substantially more reliably (at least 2x lower false-drop rate), while still
+    correctly dropping the pure-noise columns every time.
     """
     n_seeds = 40
     tolerance = 0.04

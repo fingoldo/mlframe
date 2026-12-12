@@ -23,15 +23,12 @@ from ._kernel_types import ctype_of, render
 
 logger = logging.getLogger(__name__)
 
-# BATCHED plain-unary op-code kernel (launch-reduction). build_resident_operand_table applied
-# each GPU-built operand column with a separate _unary_apply (a cupy elementwise op) + .astype(f32) + strided
-# slice-assign (~3 cuLaunchKernel/col) - the measured #2 launch source (282). For the columns that share one
-# float64 raw-operand group and use a pure-elementwise unary, ONE kernel now applies the per-column op code
-# (libdevice math = the SAME functions cupy's elementwise calls -> bit-identical) and writes f32 straight into
-# the operand table. log (smart_log full-column shift), erf/gammaln (special), prewarp, mixed-dtype groups,
-# and any per-op parity miss stay on the per-column path. _BATCH_UNARY_OPS maps the bit-verified ops to codes.
-# sinc (code 16) is intentionally EXCLUDED: its sin(pi x)/(pi x) form has a sub-ulp mismatch vs cupy's
-# xp.sinc, so it stays on the bit-exact per-column path. Every op below is verified maxdiff-0 vs _unary_apply.
+# BATCHED plain-unary op-code kernel (launch-reduction). build_resident_operand_table applied each GPU-built operand column with a separate _unary_apply (a cupy
+# elementwise op) + .astype(f32) + strided slice-assign (~3 cuLaunchKernel/col) - the measured #2 launch source (282). For the columns that share one float64
+# raw-operand group and use a pure-elementwise unary, ONE kernel now applies the per-column op code (libdevice math = the SAME functions cupy's elementwise calls
+# -> bit-identical) and writes f32 straight into the operand table. log (smart_log full-column shift), erf/gammaln (special), prewarp, mixed-dtype groups, and any
+# per-op parity miss stay on the per-column path. _BATCH_UNARY_OPS maps the bit-verified ops to codes. sinc (code 16) is intentionally EXCLUDED: its sin(pi x)/(pi
+# x) form has a sub-ulp mismatch vs cupy's xp.sinc, so it stays on the bit-exact per-column path. Every op below is verified maxdiff-0 vs _unary_apply.
 _BATCH_UNARY_OPS = {
     "identity": 0,
     "neg": 1,
@@ -129,7 +126,8 @@ def _get_batch_unary_kernel(real: Any = np.float64):  # Intentional float64: eac
 def _spec_blocks(col_specs: Sequence[Any], fb: Any, n: int, budget_bytes: int) -> "list[list]":
     """``col_specs`` cut into consecutive blocks whose DISTINCT GPU-buildable raw operands hold at most ``budget_bytes`` (at least one raw per block, in the raw's native dtype).
 
-    A raw operand is counted in the first block that uses it; the specs of one raw sit next to each other in the operand table, so a raw is normally uploaded by one block only."""
+    A raw operand is counted in the first block that uses it; the specs of one raw sit next to each other in the operand table, so a raw is normally uploaded by one block only.
+    """
     blocks: "list[list]" = [[]]
     seen: set = set()
     used = 0
@@ -206,35 +204,30 @@ def fill_operand_table(transformed_vars: np.ndarray, cols: Any = None) -> np.nda
 def build_resident_operand_table(
     transformed_vars: np.ndarray, col_specs: Sequence[Any], *, fallback_unaries: Sequence[str] = (), deferred: "dict | None" = None
 ) -> Any:
-    """Build a GPU-RESIDENT (n, n_operands) row-major float32 cupy mirror of the host operand table
-    ``transformed_vars``, producing the bulk PLAIN-UNARY columns ON the GPU (via ``_unary_apply`` - the
-    same math the CPU ``unary_transformations`` applied) and COPYING the rest (prewarp / gate_med /
-    hermite-poly / any name in ``fallback_unaries`` / any GPU-unbuildable column) from the host array.
+    """Build a GPU-RESIDENT (n, n_operands) row-major float32 cupy mirror of the host operand table ``transformed_vars``, producing the bulk PLAIN-UNARY columns ON the
+    GPU (via ``_unary_apply`` - the same math the CPU ``unary_transformations`` applied) and COPYING the rest (prewarp / gate_med / hermite-poly / any name in
+    ``fallback_unaries`` / any GPU-unbuildable column) from the host array.
 
-    ``col_specs`` is a list aligned with the operand-table columns: each entry is ``(col_idx, raw_vals,
-    unary_name)`` where ``raw_vals`` is the host double raw operand input the CPU applied ``unary_name`` to
-    (or ``None`` for a column with no GPU recipe -> copied from the host). A column is GPU-built iff
-    ``raw_vals is not None``, ``unary_name`` is a known plain unary (``_unary_apply`` accepts it, not in
-    ``fallback_unaries``). The unary is applied on the GPU in double (the dtype the CPU ``tr_func``
-    received) then cast to float32 (mirroring the CPU's compute-in-f64-then-store-f32) so the GPU column
-    matches the host column to fp round-off. Any per-column GPU failure falls that column back to the host
-    copy (never a correctness regression). Returns the device array (already row-major C-contiguous f32);
-    the caller registers it via ``register_prebuilt_operand_table``.
+    ``col_specs`` is a list aligned with the operand-table columns: each entry is ``(col_idx, raw_vals, unary_name)`` where ``raw_vals`` is the host double raw
+    operand input the CPU applied ``unary_name`` to (or ``None`` for a column with no GPU recipe -> copied from the host). A column is GPU-built iff ``raw_vals is
+    not None``, ``unary_name`` is a known plain unary (``_unary_apply`` accepts it, not in ``fallback_unaries``). The unary is applied on the GPU in double (the
+    dtype the CPU ``tr_func`` received) then cast to float32 (mirroring the CPU's compute-in-f64-then-store-f32) so the GPU column matches the host column to fp
+    round-off. Any per-column GPU failure falls that column back to the host copy (never a correctness regression). Returns the device array (already row-major
+    C-contiguous f32); the caller registers it via ``register_prebuilt_operand_table``.
 
     ``deferred`` lists the host columns the caller left uncomputed because the device rebuilds them (see :func:`fill_deferred_columns`); a column this build copies from the
-    host instead is computed there first, and every one of them when the host table is uploaded whole. The deferred columns left in it on return were built on the device."""
+    host instead is computed there first, and every one of them when the host table is uploaded whole. The deferred columns left in it on return were built on the device.
+    """
     import cupy as cp
 
     from ._gpu_resident_fe import _gpu_apply_prewarp  # lazy: parent-defined, avoids import cycle
 
     n, n_operands = transformed_vars.shape
     fb = set(fallback_unaries)
-    # Allocate the device mirror WITHOUT uploading the host table: the residency win is precisely that the
-    # bulk operand bytes never make the host->device trip. We H2D ONLY the small per-operand RAW inputs (n
-    # floats each, cached so each distinct raw operand is uploaded ONCE - they recur across a var's unaries)
-    # and GPU-build the plain columns from them; the FEW non-plain / failed columns are copied from the host
-    # one column at a time. Columns with no spec (the unused tail, if any) are zero-filled - they are never
-    # read by the materialise (operand indices are always < the used width), so their content is irrelevant.
+    # Allocate the device mirror WITHOUT uploading the host table: the residency win is precisely that the bulk operand bytes never make the host->device trip. We H2D
+    # ONLY the small per-operand RAW inputs (n floats each, cached so each distinct raw operand is uploaded ONCE - they recur across a var's unaries) and GPU-build
+    # the plain columns from them; the FEW non-plain / failed columns are copied from the host one column at a time. Columns with no spec (the unused tail, if any)
+    # are zero-filled - they are never read by the materialise (operand indices are always < the used width), so their content is irrelevant.
     if not operand_table_device_chosen(int(n), int(n_operands)):
         # the kernel-tuning entry says uploading the host table is faster than rebuilding its plain columns on the device at this size
         fill_deferred_columns(transformed_vars, deferred)
@@ -349,15 +342,12 @@ def _build_resident_operand_table_part1(
     col_specs: Sequence[Any], fb: Any, cp: Any, n: Any, n_operands: Any, g: Any, _gpu_apply_prewarp: Any, transformed_vars: np.ndarray, deferred: "dict | None" = None,
 ) -> tuple[Any, ...]:
     """Extracted block of ``build_resident_operand_table`` (part 1); returns the names the caller still uses."""
-    # ONE-TRANSFER (phase R0): batch the DISTINCT raw operands referenced by the GPU-buildable
-    # specs into per-dtype host matrices and upload each in ONE H2D, instead of one cp.asarray per distinct
-    # raw. Each raw keeps its NATIVE float dtype (we group BY dtype) so the unary still applies in the exact
-    # dtype the CPU ``tr_func`` saw -> the GPU column matches the host column to fp round-off (the invariant
-    # the per-operand path enforced). Values are byte-identical; only the H2D packaging changes. Per-dtype
-    # grouping means uniform-dtype fits (the common case: all-pandas f64 -> 14 distinct raws) collapse to ONE
-    # upload. The device column is a strided VIEW into the group matrix - _unary_apply is elementwise, so the
-    # result equals the contiguous-input result bit-for-bit. Any group/build failure falls that column back to
-    # the host copy below (never a correctness regression).
+    # ONE-TRANSFER (phase R0): batch the DISTINCT raw operands referenced by the GPU-buildable specs into per-dtype host matrices and upload each in ONE H2D, instead
+    # of one cp.asarray per distinct raw. Each raw keeps its NATIVE float dtype (we group BY dtype) so the unary still applies in the exact dtype the CPU ``tr_func``
+    # saw -> the GPU column matches the host column to fp round-off (the invariant the per-operand path enforced). Values are byte-identical; only the H2D packaging
+    # changes. Per-dtype grouping means uniform-dtype fits (the common case: all-pandas f64 -> 14 distinct raws) collapse to ONE upload. The device column is a
+    # strided VIEW into the group matrix - _unary_apply is elementwise, so the result equals the contiguous-input result bit-for-bit. Any group/build failure falls
+    # that column back to the host copy below (never a correctness regression).
     _raw_slot, _groups = _group_raw_operands(col_specs, fb)
     _dev_groups = _upload_dtype_groups(cp, _groups)
     n_gpu = 0
@@ -378,14 +368,12 @@ def _build_resident_operand_table_part1(
                     x = _dev[:, _slot]  # native-dtype device view of this raw operand (no per-operand H2D)
                     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
                         if _payload is not None and _payload.get("kind") == "prewarp":
-                            # R1: APPLY the prewarp on the device (preprocess + Clenshaw) from the raw + spec,
-                            # mirroring hermite_fe.apply_operand_prewarp - no host-column H2D. _gpu_apply_prewarp
-                            # raises for any unported basis -> falls to the host copy below (bit-exact).
+                            # R1: APPLY the prewarp on the device (preprocess + Clenshaw) from the raw + spec, mirroring hermite_fe.apply_operand_prewarp - no host-column H2D.
+                            # _gpu_apply_prewarp raises for any unported basis -> falls to the host copy below (bit-exact).
                             col = _gpu_apply_prewarp(cp, x, _payload["spec"])
                         else:
                             col = _unary_apply(cp, unary_name, x)
-                    # nan_to_num is NOT applied here: the CPU operand table stores the raw unary output
-                    # (un-scrubbed) too - the materialise kernel scrubs NaN/inf inline -> bit-equal.
+                    # nan_to_num is NOT applied here: the CPU operand table stores the raw unary output (un-scrubbed) too - the materialise kernel scrubs NaN/inf inline -> bit-equal.
                     g[:, col_idx] = col.astype(cp.float32)
                     gpu_built = True
             except Exception as e:

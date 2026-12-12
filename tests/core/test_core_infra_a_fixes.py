@@ -1,10 +1,8 @@
 """Regression tests for audits/full_audit_2026-07-21/core_infra_a.md (F1-F10).
 
-PR1-PR3 (test-coverage proposals) are satisfied by the tests below; PR4 (comment clarity) and PR5
-(DiskCache key-safety docs) are documentation-only, folded into the F2/F3 code comments. PR6
-(composite_similarity biz_val) is out of scope (no live finding, conditionally phrased in the report).
-PR7 (default_fingerprint cardinality-loop vectorization) was benchmarked and REJECTED -- see the module's
-own bench note; no code change, nothing to test here.
+PR1-PR3 (test-coverage proposals) are satisfied by the tests below; PR4 (comment clarity) and PR5 (DiskCache key-safety docs) are documentation-only, folded
+into the F2/F3 code comments. PR6 (composite_similarity biz_val) is out of scope (no live finding, conditionally phrased in the report). PR7
+(default_fingerprint cardinality-loop vectorization) was benchmarked and REJECTED -- see the module's own bench note; no code change, nothing to test here.
 """
 
 from __future__ import annotations
@@ -161,17 +159,15 @@ def test_f4_gridsearch_dump_round_trips_through_replay(tmp_path):
     fname = tmp_path / "cv_results-audit_t.dump"
     assert fname.exists()
     assert (tmp_path / (fname.name + ".sha256")).exists(), "write_sidecar was not called after joblib.dump"
-    # X_SECURITY_ROBUSTNESS-3: trusted_root is now required (no silent narrow-to-dirname default, which
-    # made the containment check a no-op) -- pass it explicitly.
+    # X_SECURITY_ROBUSTNESS-3: trusted_root is now required (no silent narrow-to-dirname default, which made the containment check a no-op) -- pass it explicitly.
     out = replay_cv_results(str(fname), trusted_root=str(tmp_path))
     # The loaded mapping is {title: {"": {"results": ...}}}; the function used to return the last inner run, which happened to have "results".
     assert set(out) == {"audit_t"} and "results" in out["audit_t"][""]
 
 
 def test_f4c_replay_cv_results_requires_explicit_trusted_root(tmp_path):
-    """X_SECURITY_ROBUSTNESS-3: omitting trusted_root must raise, not silently narrow the containment
-    check to fname's own directory (a no-op that defeated the guard for every caller relying on the
-    old default)."""
+    """X_SECURITY_ROBUSTNESS-3: omitting trusted_root must raise, not silently narrow the containment check to fname's own directory (a no-op that defeated the guard
+    for every caller relying on the old default)."""
 
     def fake_cv_func(X, Y, title, **constants):
         """Fake CV function returning canned results for the dump/replay round trip."""

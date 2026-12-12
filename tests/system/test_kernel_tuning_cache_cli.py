@@ -1,9 +1,7 @@
 """Coverage for the mlframe-tune-kernels CLI (mlframe.system.kernel_tuning_cache).
 
-X_TEST_SUITE_ARCHITECTURE-6: main + all 6 cmd_* subcommands had zero test coverage,
-flagged by a prior audit cycle (F6) and left unaddressed for 15 days. Exercises every
-subcommand's dispatch and output via a fake spec + mocked registry/cache calls -- no
-real GPU/kernel-tuning work is performed.
+X_TEST_SUITE_ARCHITECTURE-6: main + all 6 cmd_* subcommands had zero test coverage, flagged by a prior audit cycle (F6) and left unaddressed for 15 days.
+Exercises every subcommand's dispatch and output via a fake spec + mocked registry/cache calls -- no real GPU/kernel-tuning work is performed.
 """
 
 from __future__ import annotations

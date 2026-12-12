@@ -1,16 +1,13 @@
 """Differentiable "Schrodinger features" subset search (PyTorch, optional).
 
-A binary feature is relaxed into a continuous gate ``g_j = sigmoid(logit_j) in (0, 1)``: the feature
-is partly in / partly out of the coalition. The relaxed proxy margin is
-``base[i] + sum_j g_j * phi[i, j]``, which is differentiable in the logits, so Adam can slide
-features in/out to minimise a differentiable proxy loss (MSE for regression, BCE on sigmoid(margin)
-for classification) plus an L1 sparsity penalty that pushes toward compact subsets.
+A binary feature is relaxed into a continuous gate ``g_j = sigmoid(logit_j) in (0, 1)``: the feature is partly in / partly out of the coalition. The relaxed
+proxy margin is ``base[i] + sum_j g_j * phi[i, j]``, which is differentiable in the logits, so Adam can slide features in/out to minimise a differentiable proxy
+loss (MSE for regression, BCE on sigmoid(margin) for classification) plus an L1 sparsity penalty that pushes toward compact subsets.
 
-Because the objective we actually care about is the *discrete* subset loss, we do not trust the final
-relaxed gates blindly: along the optimisation trajectory we snapshot the thresholded subset
-(``g_j > 0.5``) and score its TRUE (discrete) proxy loss with the numpy objective, collecting those
-as candidates. The research found this approach gave only "limited success", so it is an opt-in
-backend, not the default. Lazy torch import; a private ``torch.Generator`` keeps RNG isolated.
+Because the objective we actually care about is the *discrete* subset loss, we do not trust the final relaxed gates blindly: along the optimisation trajectory
+we snapshot the thresholded subset (``g_j > 0.5``) and score its TRUE (discrete) proxy loss with the numpy objective, collecting those as candidates. The
+research found this approach gave only "limited success", so it is an opt-in backend, not the default. Lazy torch import; a private ``torch.Generator`` keeps
+RNG isolated.
 """
 
 from __future__ import annotations

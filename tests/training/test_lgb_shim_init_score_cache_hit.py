@@ -1,8 +1,7 @@
-"""TRAINING_LOOSE_C-3 (2026-08-05 audit): on a train-Dataset cache hit, lgb_shim's fit() re-applies
-set_label/set_weight but never set_init_score, so a subsequent .fit(X, y, init_score=new_value) call
-reusing the cached Dataset silently trained against the stale/absent init_score instead of the new one.
-Fixed by re-applying set_init_score on every cache hit too, mirroring the set_label/set_weight pattern
-(explicit init_score overwrites; None clears any prior init_score).
+"""TRAINING_LOOSE_C-3 (2026-08-05 audit): on a train-Dataset cache hit, lgb_shim's fit() re-applies set_label/set_weight but never set_init_score, so a subsequent
+.fit(X, y, init_score=new_value) call reusing the cached Dataset silently trained against the stale/absent init_score instead of the new one. Fixed by
+re-applying set_init_score on every cache hit too, mirroring the set_label/set_weight pattern (explicit init_score overwrites; None clears any prior
+init_score).
 """
 
 from __future__ import annotations

@@ -1,7 +1,6 @@
 """Regression: ``linear_residual_robust`` stamps ``is_redundant_with_linres=True`` when its
-MAD-trim pass finds no outliers (so the second-pass OLS is identical to plain ``linear_residual``).
-TVT-2026-05-21 prod log: TVT-linres-Y and TVT-linresR-Y produced IDENTICAL RMSE=21.5433 because
-clean-residual targets trip this exact case and the discovery loop re-evaluated the duplicate."""
+MAD-trim pass finds no outliers (so the second-pass OLS is identical to plain ``linear_residual``). TVT-2026-05-21 prod log: TVT-linres-Y and TVT-linresR-Y
+produced IDENTICAL RMSE=21.5433 because clean-residual targets trip this exact case and the discovery loop re-evaluated the duplicate."""
 
 from __future__ import annotations
 
@@ -13,9 +12,8 @@ from mlframe.training.composite.transforms import _linear_residual_robust_fit
 class TestLinresRobustRedundancyFlag:
     """Groups tests covering linres robust redundancy flag."""
     def test_uniform_residuals_all_within_3_MAD_marks_redundant(self) -> None:
-        # Uniform[-c, +c] residuals: MAD ~ c/2, sigma_MAD ~ 0.74c, 3*sigma_MAD ~ 2.22c.
-        # All residuals are within [-c, +c] which is strictly inside [-2.22c, +2.22c]
-        # so the keep mask covers every row -- the n_kept==n redundancy branch fires.
+        # Uniform[-c, +c] residuals: MAD ~ c/2, sigma_MAD ~ 0.74c, 3*sigma_MAD ~ 2.22c. All residuals are within [-c, +c] which is strictly inside [-2.22c, +2.22c] so the
+        # keep mask covers every row -- the n_kept==n redundancy branch fires.
         """Uniform residuals all within 3 m a d marks redundant."""
         rng = np.random.default_rng(0)
         n = 500

@@ -3,10 +3,9 @@
 Run: python scripts/render_gallery.py
 Writes docs/gallery/<category>/<name>.png plus docs/gallery/index.md and (on failure) docs/gallery/_errors.log.
 
-Each entry synthesizes small data that makes the chart MEANINGFUL (separable target for ROC,
-heteroscedastic regression for residuals, graded relevance for LTR, drifting feature for PSI, etc.),
-builds the composer's FigureSpec, and renders it via the matplotlib renderer to a real figure a human
-can judge. Every render is wrapped so one failure never aborts the rest.
+Each entry synthesizes small data that makes the chart MEANINGFUL (separable target for ROC, heteroscedastic regression for residuals, graded relevance for LTR,
+drifting feature for PSI, etc.), builds the composer's FigureSpec, and renders it via the matplotlib renderer to a real figure a human can judge. Every render
+is wrapped so one failure never aborts the rest.
 """
 
 from __future__ import annotations
@@ -851,9 +850,8 @@ def _render_shap_interactions() -> Tuple[str, List[str]]:
 def _render_shap_per_instance() -> Tuple[str, List[str]]:
     """Per-instance SHAP attribution for the top-K worst (most-confident-wrong) predictions.
 
-    Planted f2-outlier rows are mislabelled positive at train time so the forest learns 'big f2 -> positive';
-    at score time they become confident-wrong positives whose attribution must blame f2 -- the gallery shows
-    K such worst-error explanations as signed-SHAP bars per instance.
+    Planted f2-outlier rows are mislabelled positive at train time so the forest learns 'big f2 -> positive'; at score time they become confident-wrong positives
+    whose attribution must blame f2 -- the gallery shows K such worst-error explanations as signed-SHAP bars per instance.
     """
     out_dir = GALLERY / "shap_per_instance"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -952,11 +950,10 @@ def _b():
 # ---------------------------------------------------------------------------
 # Feature-selection benchmark figures
 #
-# These come from a different subsystem than everything above: they draw the OUTPUT of the FS benchmark
-# rather than a model's diagnostics. They are in the gallery for the same reason the rest are -- a figure
-# nobody has looked at rendered is a figure whose legend is wrong -- and two of the defects these three
-# carried were found exactly that way, by rendering them and looking: a Pareto chart borrowing a scatter
-# channel whose legend said "worst-K", and a ROPE curve defaulting to alphabetical arms.
+# These come from a different subsystem than everything above: they draw the OUTPUT of the FS benchmark rather than a model's diagnostics. They are in the gallery
+# for the same reason the rest are -- a figure nobody has looked at rendered is a figure whose legend is wrong -- and two of the defects these three carried were
+# found exactly that way, by rendering them and looking: a Pareto chart borrowing a scatter channel whose legend said "worst-K", and a ROPE curve defaulting to
+# alphabetical arms.
 # ---------------------------------------------------------------------------
 
 

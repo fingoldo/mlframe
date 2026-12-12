@@ -56,9 +56,8 @@ def _kfold_target_encode(
 ) -> pd.DataFrame:
     """Out-of-fold CatBoostEncoder target encoding.
 
-    Each row's encoded value is computed from a fold of which that row is NOT a member, so the
-    target never leaks into its own feature. Equivalent to ``cross_val_predict``-style OOF
-    encoding. Used when the caller asks for ``leakage_free=True``.
+    Each row's encoded value is computed from a fold of which that row is NOT a member, so the target never leaks into its own feature. Equivalent to
+    ``cross_val_predict``-style OOF encoding. Used when the caller asks for ``leakage_free=True``.
     """
     from category_encoders import CatBoostEncoder
     from sklearn.model_selection import KFold
@@ -81,9 +80,8 @@ def median_fill_polars(frame: pl.DataFrame) -> pl.DataFrame:
     Median rather than 0 so PySR's candidate-score ranking does not silently collapse missing rows
     onto real-zero rows -- a fill of 0 invents a mode at 0 and shifts central tendency.
 
-    ``drop_nans()`` BEFORE ``median()`` is required: polars 1.x ``Series.median()`` includes NaN in
-    the sort order, so on [1,2,3,4,NaN,6,7,8,9,10] it returns 6.5 (the mid-pair of a 10-element
-    sort) rather than 6.0 (the median of the 9 finite values). Verified against polars 1.x.
+    ``drop_nans()`` BEFORE ``median()`` is required: polars 1.x ``Series.median()`` includes NaN in the sort order, so on [1,2,3,4,NaN,6,7,8,9,10] it returns 6.5
+    (the mid-pair of a 10-element sort) rather than 6.0 (the median of the 9 finite values). Verified against polars 1.x.
     """
     import polars.selectors as cs
 
@@ -93,9 +91,8 @@ def median_fill_polars(frame: pl.DataFrame) -> pl.DataFrame:
 def median_fill_pandas(frame: pd.DataFrame) -> pd.DataFrame:
     """Impute numeric columns' NaN with the column median; leave every other dtype alone.
 
-    Numeric-only on purpose: ``.fillna(0)`` on a Categorical carrying a NaN raises "Cannot setitem
-    on a Categorical with a new category (0)", and categoricals are dropped or encoded downstream
-    anyway, so their NaNs stay put here.
+    Numeric-only on purpose: ``.fillna(0)`` on a Categorical carrying a NaN raises "Cannot setitem on a Categorical with a new category (0)", and categoricals are
+    dropped or encoded downstream anyway, so their NaNs stay put here.
     """
     numeric_cols = frame.select_dtypes(include=[np.number]).columns
     if len(numeric_cols):
@@ -240,9 +237,8 @@ def _encode_pysr_categoricals(
                 random_state=random_state,
             )
         else:
-            # The legacy path fits CatBoostEncoder on the full sample with the target visible -
-            # classic supervised-encoding leak. Surface as a warning so the operator can switch
-            # to leakage_free=True (slower, but holdout-honest).
+            # The legacy path fits CatBoostEncoder on the full sample with the target visible - classic supervised-encoding leak. Surface as a warning so the operator can
+            # switch to leakage_free=True (slower, but holdout-honest).
             _leak_msg = (
                 "run_pysr_feature_engineering: TARGET-ENCODING LEAK detected - "
                 "CatBoostEncoder.fit_transform on the full sample leaks the target "
@@ -311,11 +307,9 @@ def run_pysr_feature_engineering(
     target_col
         Column to use as the regression target.
     drop_columns
-        Columns to drop from the feature matrix (other target columns, identifiers like
-        ``ts`` / ``secid``, etc.). The caller's list is never mutated.
+        Columns to drop from the feature matrix (other target columns, identifiers like ``ts`` / ``secid``, etc.). The caller's list is never mutated.
     reserved_names
-        Column names that would clash with PySR-reserved identifiers (e.g. ``im``); they get
-        renamed with ``reserved_prefix``. Defaults to ``["im"]``.
+        Column names that would clash with PySR-reserved identifiers (e.g. ``im``); they get renamed with ``reserved_prefix``. Defaults to ``["im"]``.
     reserved_prefix
         Prefix applied to ``reserved_names``.
     sample_size
@@ -329,9 +323,8 @@ def run_pysr_feature_engineering(
     pysr_params_override
         Dict applied last; wins over both defaults and ``pysr_params``.
     leakage_free
-        ``True`` (default) runs CatBoostEncoder in OOF/KFold mode (no row sees its own target). Set ``False``
-        only for legacy / quick-look exploratory runs where holdout-honesty is not required; a warning fires
-        in that case because downstream metrics will be optimistically biased.
+        ``True`` (default) runs CatBoostEncoder in OOF/KFold mode (no row sees its own target). Set ``False`` only for legacy / quick-look exploratory runs where
+        holdout-honesty is not required; a warning fires in that case because downstream metrics will be optimistically biased.
     leakage_free_n_splits
         Number of folds when ``leakage_free=True``.
     random_state

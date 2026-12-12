@@ -2,32 +2,26 @@
 
 4th member of the conditional-dispersion family (grouped_agg mean/std -> composite_group_agg ->
 conditional-dispersion z-score/|z| -> conditional quantile-rank). Bin ``x_j``; emit
-``q(row) = empirical_rank(x_i within bin(x_j))`` -- the row's TRUE within-bin percentile, not a
-z-score.
+``q(row) = empirical_rank(x_i within bin(x_j))`` -- the row's TRUE within-bin percentile, not a z-score.
 
 Contracts pinned (never xfail):
 
 UNIT
-* the emitted quantile-rank column matches a closed-form recompute from the stored per-bin sorted
-  reference values;
-* recipe replay (``apply_recipe`` / ``transform``) reproduces the fit column exactly (leak-safe: no
-  y reference);
+* the emitted quantile-rank column matches a closed-form recompute from the stored per-bin sorted reference values;
+* recipe replay (``apply_recipe`` / ``transform``) reproduces the fit column exactly (leak-safe: no y reference);
 * recipe pickle round-trips.
 
 BIZ_VALUE (the operator earns its keep)
-* SKEWED two-bin fixture (bin A: normal, bin B: heavy-tailed Pareto) where a fixed z-score
-  threshold corresponds to a materially different TRUE percentile in each bin: quantile-rank's MI
-  with a "top-of-peer-group" target beats both the raw x_i MI and a z-score-based sibling.
+* SKEWED two-bin fixture (bin A: normal, bin B: heavy-tailed Pareto) where a fixed z-score threshold corresponds to a materially different TRUE percentile in
+  each bin: quantile-rank's MI with a "top-of-peer-group" target beats both the raw x_i MI and a z-score-based sibling.
 * HOMOSCEDASTIC, non-skewed control (both bins normal): quantile-rank is a near-monotone
   reparametrization of x_i and is self-limiting (does not add spurious columns beyond noise).
-* CANONICAL pair-FE fixture (``y = a**2/b + log(c)*sin(d)``) with the flag OFF (its shipped
-  default): the engineered set is byte-identical to a fit without the module imported at all --
-  confirms the new family does not perturb genuine-feature recovery when disabled.
+* CANONICAL pair-FE fixture (``y = a**2/b + log(c)*sin(d)``) with the flag OFF (its shipped default): the engineered set is byte-identical to a fit without the
+  module imported at all -- confirms the new family does not perturb genuine-feature recovery when disabled.
 
 E2E
-* ``MRMR(fe_conditional_quantile_rank_enable=True)`` on the skewed fixture appends a quantile-rank
-  column, survives ``transform()`` on held-out rows (replay, not refit), and round-trips through
-  pickle.
+* ``MRMR(fe_conditional_quantile_rank_enable=True)`` on the skewed fixture appends a quantile-rank column, survives ``transform()`` on held-out rows (replay,
+  not refit), and round-trips through pickle.
 """
 
 from __future__ import annotations
@@ -63,9 +57,8 @@ def _mi_one(col, y, nbins: int = 10) -> float:
 
 
 def _skewed_fixture(seed: int = 0, n: int = 6000):
-    """Two-bin fixture: bin A (xj<=0.5) is standard normal, bin B (xj>0.5) is heavy-tailed Pareto.
-    y flags rows in the TOP 10% of their own bin's true distribution -- a target quantile-rank
-    resolves directly but a fixed z-score threshold resolves inconsistently across the two bins."""
+    """Two-bin fixture: bin A (xj<=0.5) is standard normal, bin B (xj>0.5) is heavy-tailed Pareto. y flags rows in the TOP 10% of their own bin's true distribution --
+    a target quantile-rank resolves directly but a fixed z-score threshold resolves inconsistently across the two bins."""
     rng = np.random.default_rng(seed)
     xj = rng.random(n)
     binB = xj > 0.5
@@ -91,8 +84,7 @@ class TestConditionalQuantileRankUnit:
     """Direct unit coverage: closed-form match, replay exactness, pickle round-trip."""
 
     def test_rank_matches_closed_form(self):
-        """The emitted column must equal a fresh recompute of conditional_quantile_rank_fe on the
-        stored per-bin codes."""
+        """The emitted column must equal a fresh recompute of conditional_quantile_rank_fe on the stored per-bin codes."""
         X, _y = _skewed_fixture()
         enc, raw = generate_conditional_quantile_rank_features(X, ["xi", "xj"], n_bins=10)
         name = engineered_name_conditional_quantile_rank("xi", "xj")
@@ -106,8 +98,7 @@ class TestConditionalQuantileRankUnit:
         np.testing.assert_allclose(enc[name].to_numpy(), np.asarray(expected, dtype=_crit_np_dtype()), rtol=0, atol=0, equal_nan=True)
 
     def test_replay_is_leak_safe_and_exact(self):
-        """apply_recipe (dispatch) and the direct apply function must reproduce the fit column
-        exactly, with no y reference anywhere in the recipe payload."""
+        """apply_recipe (dispatch) and the direct apply function must reproduce the fit column exactly, with no y reference anywhere in the recipe payload."""
         X, _y = _skewed_fixture()
         enc, raw = generate_conditional_quantile_rank_features(X, ["xi", "xj"], n_bins=10)
         name = engineered_name_conditional_quantile_rank("xi", "xj")
@@ -139,11 +130,9 @@ class TestConditionalQuantileRankBizValue:
     """The operator must earn its keep: strong on the skewed fixture, self-limiting elsewhere."""
 
     def test_skewed_fixture_quantile_rank_beats_zscore_sibling(self):
-        """On the skewed two-bin fixture, the quantile-rank column's MI with the true
-        within-bin-top-decile target must strictly beat the conditional-dispersion family's
-        z-score sibling's MI -- the exact comparison the audit's rationale names: a z-score
-        threshold is not a fixed percentile cutoff across differently-shaped conditioning bins,
-        while quantile-rank resolves the row's true peer-group extremeness directly."""
+        """On the skewed two-bin fixture, the quantile-rank column's MI with the true within-bin-top-decile target must strictly beat the conditional-dispersion family's
+        z-score sibling's MI -- the exact comparison the audit's rationale names: a z-score threshold is not a fixed percentile cutoff across differently-shaped
+        conditioning bins, while quantile-rank resolves the row's true peer-group extremeness directly."""
         from mlframe.feature_selection.filters._extra_fe_families_dispersion import (
             engineered_name_conditional_dispersion,
             generate_conditional_dispersion_features,
@@ -174,9 +163,8 @@ class TestConditionalQuantileRankBizValue:
         assert appended == [], f"homoscedastic/noise fixture must admit 0 quantile-rank columns, got {appended}"
 
     def test_canonical_pair_fe_fixture_unperturbed_when_disabled(self):
-        """With fe_conditional_quantile_rank_enable at its shipped default (False), MRMR's selected
-        support_ on a canonical pair-FE fixture must be unaffected by this module even being
-        importable -- confirms the new family does not perturb genuine-feature recovery when off."""
+        """With fe_conditional_quantile_rank_enable at its shipped default (False), MRMR's selected support_ on a canonical pair-FE fixture must be unaffected by this
+        module even being importable -- confirms the new family does not perturb genuine-feature recovery when off."""
         rng = np.random.default_rng(7)
         n = 2000
         a = rng.standard_normal(n)
@@ -202,8 +190,7 @@ class TestConditionalQuantileRankE2E:
     """End-to-end: MRMR.fit() with the flag enabled appends the feature and replays it correctly."""
 
     def test_enabled_flag_appends_feature_and_replays_on_holdout(self):
-        """Enabling the flag must append at least one conditional_quantile_rank_features_ column,
-        and transform() on held-out rows must replay (not refit) it."""
+        """Enabling the flag must append at least one conditional_quantile_rank_features_ column, and transform() on held-out rows must replay (not refit) it."""
         X, y = _skewed_fixture(seed=1, n=3000)
         X_train, X_test = X.iloc[:2000].reset_index(drop=True), X.iloc[2000:].reset_index(drop=True)
         y_train = y[:2000]

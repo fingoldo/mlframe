@@ -52,8 +52,7 @@ def get_sapp_dataset(
 ) -> Tuple[pd.DataFrame, np.ndarray]:
     """Used in work
     Subsemble: an ensemble method for combining subset-specific algorithm fits
-    Stephanie Sapp, Mark J. van der Laan, and John Canny
-    https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4000126/pdf/nihms-539092.pdf
+    Stephanie Sapp, Mark J. van der Laan, and John Canny https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4000126/pdf/nihms-539092.pdf
     """
 
     # Local Generator — never mutate global numpy state.

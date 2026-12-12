@@ -2,8 +2,7 @@
 
 Fuzz combo c0146 (multilabel chain + inject_inf_nan) crashed at predict with
 NanGuardNotPrimedError: the chain imputed its own fit frame but never primed the
-outer guard, so a NaN-bearing predict frame had no persisted imputer/scaler and
-the leak-safe guard refused. fit() now calls prime_nan_guard_stats(self, X).
+outer guard, so a NaN-bearing predict frame had no persisted imputer/scaler and the leak-safe guard refused. fit() now calls prime_nan_guard_stats(self, X).
 """
 
 from __future__ import annotations

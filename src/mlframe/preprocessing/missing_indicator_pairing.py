@@ -1,11 +1,10 @@
 """``impute_with_missing_indicator``: pair imputation with a companion "was missing" boolean column.
 
 Sklearn's ``SimpleImputer(add_indicator=True)`` does exactly this, but mlframe's own imputation helpers
-(``preprocessing.regime_conditioned_imputation.regime_conditioned_median_fill``,
-``preprocessing.sibling_group_cold_start_fill.sibling_group_cold_start_fill``, and the median-fill logic
-inside ``preprocessing.cleaning``) all return only the filled values -- none emits a paired missingness flag,
-so a downstream model cannot distinguish "genuinely observed at this value" from "imputed" (a real distinction
-whenever missingness itself is informative, e.g. MNAR data). This is a standalone, imputation-method-agnostic
+(``preprocessing.regime_conditioned_imputation.regime_conditioned_median_fill``, ``preprocessing.sibling_group_cold_start_fill.sibling_group_cold_start_fill``,
+and the median-fill logic inside ``preprocessing.cleaning``) all return only the filled values -- none emits a paired missingness flag, so a downstream model
+cannot distinguish "genuinely observed at this value" from "imputed" (a real distinction whenever missingness itself is informative, e.g. MNAR data). This is a
+standalone, imputation-method-agnostic
 wrapper: it works with ANY fill (mean/median/mode/constant/a caller-supplied per-column fill value), not just
 sklearn's own imputers, so it composes with mlframe's existing fill logic rather than replacing it.
 """
@@ -37,17 +36,15 @@ def fit_missing_indicator_imputation(
     """Learn, per column, the fill statistic (global and, if ``group_col`` given, per-group) to replay via
     :func:`apply_missing_indicator_imputation`.
 
-    Fit on train ONCE and replay the returned state on val/test/inference data -- calling
-    ``impute_with_missing_indicator`` (or this function) separately on each split derives each split's fill
-    values from its OWN distribution, a train/serve statistic mismatch (and, if a frame spans train+val/test,
-    direct look-ahead leakage into train's fill values).
+    Fit on train ONCE and replay the returned state on val/test/inference data -- calling ``impute_with_missing_indicator`` (or this function) separately on each
+    split derives each split's fill values from its OWN distribution, a train/serve statistic mismatch (and, if a frame spans train+val/test, direct look-ahead
+    leakage into train's fill values).
 
     With ``columns=None`` only the columns that have a missing value in ``df`` are learned (matching
     ``impute_with_missing_indicator``'s skip behavior). An explicit ``columns`` list is learned in full, so a column
     that happens to be complete in the fit frame still gets its fill value (and indicator) when a later frame has NaN.
 
-    Parameters mirror :func:`impute_with_missing_indicator` (minus ``indicator_suffix``, an apply-time
-    concern only).
+    Parameters mirror :func:`impute_with_missing_indicator` (minus ``indicator_suffix``, an apply-time concern only).
 
     Returns
     -------
@@ -60,10 +57,9 @@ def fit_missing_indicator_imputation(
 
     cols = list(columns) if columns is not None else [c for c in df.columns if df[c].isna().any()]
     if group_col is not None and group_col in cols:
-        # The docstring promises ``group_col`` "itself is never imputed by this call", and with the default
-        # column list it was: a nullable grouping column landed in ``cols``, got a group-kind state grouped by
-        # ITSELF (so the NaN group's own stat is NaN), and the apply step then filled those rows from the global
-        # fallback -- silently altering the grouping key and adding an indicator column nobody asked for.
+        # The docstring promises ``group_col`` "itself is never imputed by this call", and with the default column list it was: a nullable grouping column landed in
+        # ``cols``, got a group-kind state grouped by ITSELF (so the NaN group's own stat is NaN), and the apply step then filled those rows from the global fallback --
+        # silently altering the grouping key and adding an indicator column nobody asked for.
         if columns is not None:
             raise ValueError(
                 f"fit_missing_indicator_imputation: group_col={group_col!r} is also in `columns`. The grouping key "
@@ -114,13 +110,11 @@ def fit_missing_indicator_imputation(
 
 
 def apply_missing_indicator_imputation(df: pd.DataFrame, fit_state: Dict[str, Any], indicator_suffix: str = "_was_missing") -> pd.DataFrame:
-    """Replay a fit state learned by :func:`fit_missing_indicator_imputation` onto ``df`` (train, val, test,
-    or a single inference row -- the same learned fill values every time, no recomputation from ``df``
-    itself).
+    """Replay a fit state learned by :func:`fit_missing_indicator_imputation` onto ``df`` (train, val, test, or a single inference row -- the same learned fill values
+    every time, no recomputation from ``df`` itself).
 
-    The paired ``{col}{indicator_suffix}`` column always reflects THIS ``df``'s own missingness (that part is
-    never "learned" -- it is inherently per-row); only the FILL VALUE is replayed from ``fit_state``. Columns
-    in ``fit_state`` but absent from ``df`` are silently skipped.
+    The paired ``{col}{indicator_suffix}`` column always reflects THIS ``df``'s own missingness (that part is never "learned" -- it is inherently per-row); only the
+    FILL VALUE is replayed from ``fit_state``. Columns in ``fit_state`` but absent from ``df`` are silently skipped.
     """
     group_col = fit_state["group_col"]
     out = df.copy(deep=False)
@@ -168,19 +162,16 @@ def impute_with_missing_indicator(
     columns
         Columns to impute; defaults to every column in ``df`` that has at least one missing value.
     strategy
-        ``"median"``, ``"mean"``, or ``"mode"`` for numeric/categorical fill; ignored for a column present in
-        ``fill_values`` (that value wins).
+        ``"median"``, ``"mean"``, or ``"mode"`` for numeric/categorical fill; ignored for a column present in ``fill_values`` (that value wins).
     fill_values
         Optional explicit ``{column: value}`` overrides, applied instead of ``strategy`` for those columns.
     indicator_suffix
         Suffix for the companion boolean indicator column.
     group_col
-        Optional column name. When supplied, the fill statistic is computed per-group (grouping by this
-        column) instead of a single global statistic -- useful whenever the feature's typical value varies
-        meaningfully across groups (e.g. impute missing "income" with the median income within the person's
-        region rather than the global median). A group with zero non-missing values falls back to the global
-        statistic, so no fill is ever NaN. ``group_col`` itself is never imputed by this call. Ignored for a
-        column present in ``fill_values`` (that value wins, exactly as without ``group_col``).
+        Optional column name. When supplied, the fill statistic is computed per-group (grouping by this column) instead of a single global statistic -- useful whenever
+        the feature's typical value varies meaningfully across groups (e.g. impute missing "income" with the median income within the person's region rather than the
+        global median). A group with zero non-missing values falls back to the global statistic, so no fill is ever NaN. ``group_col`` itself is never imputed by this
+        call. Ignored for a column present in ``fill_values`` (that value wins, exactly as without ``group_col``).
 
     Returns
     -------

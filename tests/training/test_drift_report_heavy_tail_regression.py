@@ -1,9 +1,8 @@
 """Regression test for the training-log audit 2026-09-20, ``SEN-02``.
 
-Regression label drift was tested only as a mean shift in TRAIN-SIGMA units. On a heavy-tailed target sigma is set by
-the tail while the shift happens in the bulk, so a production target whose mean fell 59%, std fell 63% and p99 fell
-63% scored 0.09 sigma and the report printed ``(no drift warnings - splits within threshold)``. The binary branch of
-the same module correctly flagged a 6.6pp move in the same run.
+Regression label drift was tested only as a mean shift in TRAIN-SIGMA units. On a heavy-tailed target sigma is set by the tail while the shift happens in the
+bulk, so a production target whose mean fell 59%, std fell 63% and p99 fell 63% scored 0.09 sigma and the report printed ``(no drift warnings - splits within
+threshold)``. The binary branch of the same module correctly flagged a 6.6pp move in the same run.
 """
 from __future__ import annotations
 
@@ -63,8 +62,7 @@ def test_ratios_are_recorded_for_every_split_and_statistic():
 
 
 def test_a_stable_regression_target_stays_silent():
-    """The new checks must not fire on splits drawn from one distribution, or they replace one useless verdict
-    with a different useless one."""
+    """The new checks must not fire on splits drawn from one distribution, or they replace one useless verdict with a different useless one."""
     rng = np.random.default_rng(7)
     train = rng.gamma(2.0, 50.0, 120_000)
     val = rng.gamma(2.0, 50.0, 20_000)

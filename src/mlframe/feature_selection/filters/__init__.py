@@ -128,8 +128,7 @@ __all__ = [
     "prewarm_fs_cupy_kernels",
     # Kernel-tuning cache accessor (public surface; underscore source remains the implementation).
     "get_kernel_tuning_cache",
-    # Cluster-aggregate helpers (used by sibling _shap_proxy_cluster.py to build
-    # post-clustering aggregate features under the same numerical contract as the
+    # Cluster-aggregate helpers (used by sibling _shap_proxy_cluster.py to build post-clustering aggregate features under the same numerical contract as the
     # filters._cluster_aggregate path).
     "derive_cluster_weights",
     "standardize_align_cluster",
@@ -137,8 +136,7 @@ __all__ = [
 ]
 
 
-# Pre-warm hooks. Idempotent; call once per process before first MRMR.fit to
-# move ~5-15s of numba+CuPy NVRTC compile out of the timed fit path.
+# Pre-warm hooks. Idempotent; call once per process before first MRMR.fit to move ~5-15s of numba+CuPy NVRTC compile out of the timed fit path.
 from ._prewarm import prewarm_fs_numba_cache, prewarm_fs_cupy_kernels
 from ._kernel_tuning import get_kernel_tuning_cache
 from ._cluster_aggregate import (
@@ -175,9 +173,8 @@ if "MAX_CONFIRMATION_CAND_NBINS" in globals():
 
 def __getattr__(name):
     if name == "_hashable_params_signature":
-        # Lazy public re-export. ``_mrmr_fingerprints`` top-level imports ``wrappers`` (RFECV),
-        # so a module-level import here would close a package-init cycle; resolving it on first
-        # access keeps the public path available to out-of-package callers without the cycle.
+        # Lazy public re-export. ``_mrmr_fingerprints`` top-level imports ``wrappers`` (RFECV), so a module-level import here would close a package-init cycle; resolving
+        # it on first access keeps the public path available to out-of-package callers without the cycle.
         from ._mrmr_fingerprints import _hashable_params_signature as _fn
         return _fn
     if name == "MAX_CONFIRMATION_CAND_NBINS":

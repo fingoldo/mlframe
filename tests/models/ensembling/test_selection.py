@@ -72,9 +72,8 @@ def test_rank_average_blend_normalise_false_is_monotone_equivalent():
     stacked = rng.random((3, 25))
     norm = rank_average_blend(stacked, normalise=True)
     raw = rank_average_blend(stacked, normalise=False)
-    # normalise=True equals (raw - 1) / (N - 1): an exact affine map of the raw average rank, so the two are
-    # monotone-equivalent up to fp rounding. Assert the affine relationship directly (bit-tight), which is the
-    # real contract; an argsort/rankdata comparison would spuriously flip fp-tie rows the affine map preserves.
+    # normalise=True equals (raw - 1) / (N - 1): an exact affine map of the raw average rank, so the two are monotone-equivalent up to fp rounding. Assert the affine
+    # relationship directly (bit-tight), which is the real contract; an argsort/rankdata comparison would spuriously flip fp-tie rows the affine map preserves.
     n = stacked.shape[1]
     np.testing.assert_allclose(norm, (raw - 1.0) / (n - 1.0), atol=1e-12)
 
@@ -258,9 +257,8 @@ def test_stepwise_predict_matches_uniform_mean_of_kept():
 
 
 def test_stepwise_respects_min_models():
-    # min_models is a REMOVAL floor (backward steps never shrink the bag below it), not a forward growth target
-    # -- mirrors greedy_backward_ensemble_elimination's min_models semantic. Use the local-optimum construction
-    # (forces all 3 forward adds, so a backward removal is actually attempted) to exercise the guard for real.
+    # min_models is a REMOVAL floor (backward steps never shrink the bag below it), not a forward growth target -- mirrors greedy_backward_ensemble_elimination's
+    # min_models semantic. Use the local-optimum construction (forces all 3 forward adds, so a backward removal is actually attempted) to exercise the guard for real.
     """Stepwise respects min models."""
     preds, y = _stepwise_local_optimum_matrix(seed=42)
     res = stepwise_ensemble_selection(preds, y, min_models=3, max_picks=3, with_replacement=False)
@@ -367,16 +365,14 @@ def test_biz_val_backward_elimination_extra_stacked_more_stable_and_accurate_tha
     single-seed run, on a model whose true quality sits right at the elimination decision boundary.
 
     Construction: the borderline model's population-level (N=200k) effect on AUC is a small but real NEGATIVE
-    (removing it improves AUC by ~0.0024), so the "correct" decision is always REMOVE -- but at a realistic
-    finite N=1200 that margin is smaller than the sampling noise of a single CV-seed's OOF matrix (empirically
-    verified std ~0.003), so a single-seed run's removal call is essentially a coin flip driven by which CV
-    seed happened to produce that particular OOF matrix. Each of 8 extra matrices simulates re-fitting the SAME
-    models under a different CV ``random_state`` (same y, independent noise draw).
+    (removing it improves AUC by ~0.0024), so the "correct" decision is always REMOVE -- but at a realistic finite N=1200 that margin is smaller than the sampling
+    noise of a single CV-seed's OOF matrix (empirically verified std ~0.003), so a single-seed run's removal call is essentially a coin flip driven by which CV seed
+    happened to produce that particular OOF matrix. Each of 8 extra matrices simulates re-fitting the SAME models under a different CV ``random_state`` (same y,
+    independent noise draw).
 
     Measured (50 independent trials, seed base 5000/6000, R=9 repeats): single-seed matches the population
-    ground truth 74% of the time; extra_stacked seed-averaging matches it 96% of the time -- a genuine
-    stability/accuracy win, not a hasty single-draw fluke (large trial count). Floor set well below both
-    measured numbers so the test isn't flaky at the pinned seeds.
+    ground truth 74% of the time; extra_stacked seed-averaging matches it 96% of the time -- a genuine stability/accuracy win, not a hasty single-draw fluke (large
+    trial count). Floor set well below both measured numbers so the test isn't flaky at the pinned seeds.
     """
     border_sig = 0.15
     n = 1200
@@ -414,10 +410,9 @@ def test_biz_val_backward_elimination_extra_stacked_more_stable_and_accurate_tha
 def test_biz_val_rank_average_beats_plain_average_on_scale_mismatch():
     """Rank-average AUC >= plain-average AUC when members live on wildly different score scales.
 
-    Two informative models: one emits calibrated probabilities ~[0.2, 0.8]; the other emits raw margins scaled
-    x100 (~[-40, 140]). The arithmetic mean is dominated by the large-scale member (the small-scale one barely
-    moves the sum), so plain averaging effectively discards a good model. Rank-averaging is scale-invariant and
-    keeps both, so its AUC is at least as high -- strictly higher here.
+    Two informative models: one emits calibrated probabilities ~[0.2, 0.8]; the other emits raw margins scaled x100 (~[-40, 140]). The arithmetic mean is dominated
+    by the large-scale member (the small-scale one barely moves the sum), so plain averaging effectively discards a good model. Rank-averaging is scale-invariant
+    and keeps both, so its AUC is at least as high -- strictly higher here.
 
     Measured: rank-avg AUC ~0.95 vs plain-avg ~0.90. Floor set at "rank-avg >= plain-avg + 0.02".
     """
@@ -438,20 +433,15 @@ def test_biz_val_rank_average_beats_plain_average_on_scale_mismatch():
 def _stepwise_local_optimum_matrix(seed, n=3000):
     """Synthetic library where pure FORWARD selection provably reaches a real local optimum.
 
-    Model A ("signal_a") is the single best individual model, so forward greedy always picks it first. A
-    shares a latent factor ``z`` with B and C at loadings (+0.30, +1.16, -0.89) x a common scale: B and C's
-    loadings are near-opposite, so the uniform mean of B+C ALONE nearly cancels the shared factor entirely,
-    while A's own +0.30 loading survives in every blend that includes A (mean of a subset's loadings is never
-    exactly zero once A is present, since A never has a partner whose loading is close to -0.30/2 given the
-    fixed B/C values). Concretely: AUC(A) > AUC(B), AUC(C); adding the better of B/C to A strictly improves
-    (so forward does not stop after 1 pick); adding the third model strictly improves again (so forward does
-    not stop after 2 picks either) -- forward greedy therefore walks all the way to the full {A, B, C} bag,
-    which is provably its own best reachable point since it never revisits a decision. But {B, C} WITHOUT A
-    scores higher still, because dropping A removes the one member whose shared-factor loading never cancels.
-    Pure forward selection can never discover this since it only adds, never removes. Verified across seeds
-    0-19 (dedicated numpy search script, not committed): the {B,C} vs {A,B,C} AUC margin is stable at
-    ~0.011-0.018, never smaller, and the ordering (single-best, 2-improves, 3-improves, remove-A-improves-most)
-    holds on every seed tried.
+    Model A ("signal_a") is the single best individual model, so forward greedy always picks it first. A shares a latent factor ``z`` with B and C at loadings
+    (+0.30, +1.16, -0.89) x a common scale: B and C's loadings are near-opposite, so the uniform mean of B+C ALONE nearly cancels the shared factor entirely, while
+    A's own +0.30 loading survives in every blend that includes A (mean of a subset's loadings is never exactly zero once A is present, since A never has a partner
+    whose loading is close to -0.30/2 given the fixed B/C values). Concretely: AUC(A) > AUC(B), AUC(C); adding the better of B/C to A strictly improves (so forward
+    does not stop after 1 pick); adding the third model strictly improves again (so forward does not stop after 2 picks either) -- forward greedy therefore walks
+    all the way to the full {A, B, C} bag, which is provably its own best reachable point since it never revisits a decision. But {B, C} WITHOUT A scores higher
+    still, because dropping A removes the one member whose shared-factor loading never cancels. Pure forward selection can never discover this since it only adds,
+    never removes. Verified across seeds 0-19 (dedicated numpy search script, not committed): the {B,C} vs {A,B,C} AUC margin is stable at ~0.011-0.018, never
+    smaller, and the ordering (single-best, 2-improves, 3-improves, remove-A-improves-most) holds on every seed tried.
     """
     zscale, a_coef, b_coef, c_coef = 0.3688088425735540, 0.2952982579297517, 1.1637337110766381, -0.8938051509484026
     a_sig, b_sig, c_sig = 0.3324341009353020, 0.1552689797199347, 0.2483901852227050
@@ -479,13 +469,11 @@ def _run_stepwise_beats_forward_once(seed):
 def test_biz_val_stepwise_escapes_forward_local_optimum():
     """Stepwise selection escapes a genuine local optimum that pure forward selection cannot reach.
 
-    At the SAME evaluation budget (``max_picks=3``, ``with_replacement=False`` -- both algorithms are only
-    ever allowed to consider each of the 3 candidate models once), pure forward selection (``caruana_greedy_
-    selection``) is provably stuck: every one of its 3 forward steps strictly improves the running score, so
-    it walks all the way to the full {A, B, C} bag and stops there with no mechanism to reconsider. Stepwise
-    selection follows the identical forward trajectory but, after the bag is complete, its interleaved
-    backward pass discovers that dropping A (the very first, individually-best pick) improves the score
-    further, landing on {B, C}.
+    At the SAME evaluation budget (``max_picks=3``, ``with_replacement=False`` -- both algorithms are only ever allowed to consider each of the 3 candidate models
+    once), pure forward selection (``caruana_greedy_ selection``) is provably stuck: every one of its 3 forward steps strictly improves the running score, so it
+    walks all the way to the full {A, B, C} bag and stops there with no mechanism to reconsider. Stepwise selection follows the identical forward trajectory but,
+    after the bag is complete, its interleaved backward pass discovers that dropping A (the very first, individually-best pick) improves the score further, landing
+    on {B, C}.
 
     Measured (seed=42, n=3000): forward AUC ~0.979 (full {A,B,C} bag) vs stepwise AUC ~0.993 ({B,C} bag,
     A removed) -- a ~0.014 margin. Floor set at +0.008, well below the ~0.011 worst-case margin measured

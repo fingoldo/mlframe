@@ -1,8 +1,7 @@
 """Quantile-regression quality-visualisation panels.
 
-Each panel builder takes ``(y_true, preds_NK, alphas)`` and returns
-one ``PanelSpec``. Inputs are 1-D ``y`` of length N + 2-D ``preds``
-of shape ``(N, K)`` where ``K = len(alphas)``.
+Each panel builder takes ``(y_true, preds_NK, alphas)`` and returns one ``PanelSpec``. Inputs are 1-D ``y`` of length N + 2-D ``preds`` of shape ``(N, K)``
+where ``K = len(alphas)``.
 
 Token catalogue (6 standard panels):
 - ``RELIABILITY``  -- empirical coverage vs nominal alpha (diagonal
@@ -28,19 +27,13 @@ Token catalogue (6 standard panels):
 Reliability extension (R-6):
 - ``QUANTILE_RELIABILITY`` -- per tau, the isotonic-recalibrated observed
                         coverage E[1(y<=q_pred)|q_pred] vs the nominal tau
-                        (CORP-style reliability for quantiles). Calibrated
-                        models track the horizontal tau line; a curve that
-                        sits above/below tau is over/under-predicting at
-                        that level.
+                        (CORP-style reliability for quantiles). Calibrated models track the horizontal tau line; a curve that sits above/below tau is over/under-predicting at that
+                        level.
 - ``PINBALL_DECOMP`` -- CORP additive decomposition of pinball loss per tau
-                        (miscalibration - discrimination + uncertainty) when
-                        ``model-diagnostics`` is importable; otherwise plain
-                        mean pinball per tau as a bar (the line-plot variant
+                        (miscalibration - discrimination + uncertainty) when ``model-diagnostics`` is importable; otherwise plain mean pinball per tau as a bar (the line-plot variant
                         is ``PINBALL_BY_ALPHA``).
 - ``QUANTILE_CROSSING`` -- per adjacent (tau_lo<tau_hi) pair, the fraction of
-                        rows where q_tau_lo > q_tau_hi (a monotonicity
-                        violation). Independent quantile heads cross silently;
-                        any non-zero bar is a correctness problem.
+                        rows where q_tau_lo > q_tau_hi (a monotonicity violation). Independent quantile heads cross silently; any non-zero bar is a correctness problem.
 
 Probabilistic-forecast communication plot:
 - ``FAN_CHART``  -- y over time/index with nested shaded quantile bands
@@ -83,8 +76,7 @@ def _finite_rows(y: np.ndarray, P: np.ndarray) -> np.ndarray:
 def _model_diagnostics_decompose():
     """Return ``model_diagnostics.scoring.(decompose, PinballLoss)`` or ``None``.
 
-    DEPEND path for the CORP pinball decomposition; the import is gated so a
-    host without the wheel (or a future 3.x break) falls back to plain pinball.
+    DEPEND path for the CORP pinball decomposition; the import is gated so a host without the wheel (or a future 3.x break) falls back to plain pinball.
     """
     try:
         from model_diagnostics.scoring import PinballLoss, decompose
@@ -113,9 +105,8 @@ def _no_rows_annotation(what: str, n_in: int) -> AnnotationPanelSpec:
 def _reliability_panel(y_true, preds_NK, alphas) -> PanelSpec:
     """Empirical coverage vs nominal alpha.
 
-    For each alpha_k, the empirical coverage is the fraction of rows
-    where y <= q_k (the cumulative coverage at that quantile level).
-    Perfect calibration draws on the diagonal (y = x).
+    For each alpha_k, the empirical coverage is the fraction of rows where y <= q_k (the cumulative coverage at that quantile level). Perfect calibration draws on
+    the diagonal (y = x).
     """
     y = np.asarray(y_true, dtype=np.float64).ravel()
     P = np.asarray(preds_NK, dtype=np.float64)
@@ -173,12 +164,9 @@ def _pinball_by_alpha_panel(y_true, preds_NK, alphas) -> PanelSpec:
 def _interval_band_panel(y_true, preds_NK, alphas) -> PanelSpec:
     """Per-row prediction band: median line + filled lo..hi band, y_true as markers.
 
-    Sorts the plotted rows by predicted median so the band reads left-to-right in
-    score-rank order. On large datasets a RANDOM subsample of ``cap`` rows is taken
-    (uniform, fixed seed) -- this is a representative draw, not the first-``cap`` rows.
-    y_true is drawn as markers (not a connected line; an order-statistic line through
-    randomly-sampled points is meaningless) so the operator sees how often the actual
-    value leaves the band.
+    Sorts the plotted rows by predicted median so the band reads left-to-right in score-rank order. On large datasets a RANDOM subsample of ``cap`` rows is taken
+    (uniform, fixed seed) -- this is a representative draw, not the first-``cap`` rows. y_true is drawn as markers (not a connected line; an order-statistic line
+    through randomly-sampled points is meaningless) so the operator sees how often the actual value leaves the band.
     """
     y = np.asarray(y_true, dtype=np.float64).ravel()
     P = np.asarray(preds_NK, dtype=np.float64)
@@ -231,10 +219,8 @@ def _interval_band_panel(y_true, preds_NK, alphas) -> PanelSpec:
 def _width_dist_panel(y_true, preds_NK, alphas) -> PanelSpec:
     """Histogram of interval widths (q_hi - q_lo).
 
-    Uses the column-wise span (max - min across all alpha columns) for the width;
-    that's the widest interval the model is committing to, and stays non-negative under crossing. Concentrated
-    histogram = uniform sharpness; right-skewed = some inputs cause
-    the model to widen drastically.
+    Uses the column-wise span (max - min across all alpha columns) for the width; that's the widest interval the model is committing to, and stays non-negative
+    under crossing. Concentrated histogram = uniform sharpness; right-skewed = some inputs cause the model to widen drastically.
     """
     from mlframe.reporting.charts._sampling import prebin_histogram
 
@@ -244,18 +230,14 @@ def _width_dist_panel(y_true, preds_NK, alphas) -> PanelSpec:
     # Use the column-wise span (max - min across all alpha columns) rather than last-minus-first: under quantile
     # crossing the alphas are not monotone, so P[:, -1] - P[:, 0] can go negative and report nonsense widths.
     if P.ndim != 2 or P.shape[1] < 2:
-        # With one level there is no interval: the "width" is a column minus itself, and the panel drew a spike at
-        # zero that reads as a perfectly sharp model.
+        # With one level there is no interval: the "width" is a column minus itself, and the panel drew a spike at zero that reads as a perfectly sharp model.
         return AnnotationPanelSpec(
             text=("Interval width undefined: an interval needs at least two quantile levels, and only " f"{P.shape[1] if P.ndim == 2 else 1} was supplied."),
             title="Interval width distribution",
         )
     widths = np.nanmax(P, axis=1) - np.nanmin(P, axis=1)
-    # Degenerate: all rows have the same width (e.g. linear quantile
-    # regressor that just adds a constant offset per alpha). numpy
-    # raises ``Too many bins for data range`` when bins>=2 and
-    # max==min. Clamp bins to a safe value -- numpy still emits a 1-bin
-    # histogram which renders as a single bar (faithful representation).
+    # Degenerate: all rows have the same width (e.g. linear quantile regressor that just adds a constant offset per alpha). numpy raises ``Too many bins for data
+    # range`` when bins>=2 and max==min. Clamp bins to a safe value -- numpy still emits a 1-bin histogram which renders as a single bar (faithful representation).
     bins = int(min(30, max(1, np.ceil(np.log2(max(widths.size, 1)) + 1))))
     if widths.size and float(np.nanmax(widths)) == float(np.nanmin(widths)):
         bins = 1
@@ -310,11 +292,9 @@ def _wilson_ci(p_hat: float, n: int, z: float = 1.959963984540054):
 def _coverage_panel(y_true, preds_NK, alphas) -> PanelSpec:
     """Empirical vs nominal interval coverage per symmetric quantile pair (R-5).
 
-    For each nominal level (alpha_hi - alpha_lo) the empirical coverage is the fraction of
-    rows inside [q_lo, q_hi]; a 95% Wilson band shows sampling uncertainty and the identity
-    diagonal marks perfect calibration. A well-calibrated model lands on the diagonal; an
-    overconfident (too-narrow) model sits BELOW it. Mean interval width per level rides on a
-    secondary y-axis (a different unit than the [0,1] coverage), so sharpness reads directly.
+    For each nominal level (alpha_hi - alpha_lo) the empirical coverage is the fraction of rows inside [q_lo, q_hi]; a 95% Wilson band shows sampling uncertainty
+    and the identity diagonal marks perfect calibration. A well-calibrated model lands on the diagonal; an overconfident (too-narrow) model sits BELOW it. Mean
+    interval width per level rides on a secondary y-axis (a different unit than the [0,1] coverage), so sharpness reads directly.
 
     Perf: ~0.125s @2M / 9 alphas (cProfile); cost is the per-pair full-n boolean coverage
     reduction (already vectorised numpy) -- no actionable speedup at the panel scale.
@@ -419,25 +399,22 @@ def _pit_hist_panel(y_true, preds_NK, alphas) -> PanelSpec:
 # Reliability extension (R-6)
 # ----------------------------------------------------------------------------
 
-# Cap on rows fed to the per-tau isotonic fit: O(n log n) sort dominates, and a
-# 100k uniform subsample reproduces the recalibrated curve within plotting noise
+# Cap on rows fed to the per-tau isotonic fit: O(n log n) sort dominates, and a 100k uniform subsample reproduces the recalibrated curve within plotting noise
 # while keeping the panel sub-second at n>=1e6 (see _benchmarks/profile harness).
 _ISOTONIC_FIT_CAP = 100_000
 _RELIABILITY_GRID = 25
 
-# The model-diagnostics CORP decompose is far heavier per row than the bare isotonic fit
-# (~6 s/tau at 100k vs ~0.13 s for the reliability curve), so it gets a tighter cap. A 10k
-# uniform draw reproduces the miscalibration / discrimination / uncertainty terms within ~1%
-# of the full-n decomposition (verified vs n=5e5) while staying sub-second per tau.
+# The model-diagnostics CORP decompose is far heavier per row than the bare isotonic fit (~6 s/tau at 100k vs ~0.13 s for the reliability curve), so it gets a
+# tighter cap. A 10k uniform draw reproduces the miscalibration / discrimination / uncertainty terms within ~1% of the full-n decomposition (verified vs n=5e5)
+# while staying sub-second per tau.
 _CORP_FIT_CAP = 10_000
 
 
 def _isotonic_recalibrated_coverage(q_pred, indicator, grid):
     """Isotonic E[indicator | q_pred] evaluated on ``grid`` (clipped out-of-range).
 
-    ``indicator`` is the 0/1 event ``y <= q_pred``; the isotonic fit gives the
-    monotone-in-q_pred recalibrated coverage. For a calibrated tau-quantile this
-    is ~tau across the whole predicted range.
+    ``indicator`` is the 0/1 event ``y <= q_pred``; the isotonic fit gives the monotone-in-q_pred recalibrated coverage. For a calibrated tau-quantile this is ~tau
+    across the whole predicted range.
     """
     from sklearn.isotonic import IsotonicRegression
 
@@ -450,9 +427,8 @@ def _quantile_reliability_panel(y_true, preds_NK, alphas) -> PanelSpec:
     """Isotonic-recalibrated observed coverage vs predicted quantile, per tau (R-6).
 
     For each tau_k the recalibrated curve E[1(y<=q_k)|q_k] should sit on the
-    horizontal tau_k line; sustained deviation is miscalibration at that level.
-    Predictions that are constant within a tau (degenerate single-valued q_k)
-    give a single point -- still plotted, just uninformative about shape.
+    horizontal tau_k line; sustained deviation is miscalibration at that level. Predictions that are constant within a tau (degenerate single-valued q_k) give a
+    single point -- still plotted, just uninformative about shape.
     """
     y = np.asarray(y_true, dtype=np.float64).ravel()
     P = np.asarray(preds_NK, dtype=np.float64)
@@ -520,10 +496,8 @@ def _quantile_reliability_panel(y_true, preds_NK, alphas) -> PanelSpec:
 def _pinball_decomp_panel(y_true, preds_NK, alphas) -> PanelSpec:
     """CORP pinball-loss decomposition per tau, or plain mean pinball if unavailable (R-6).
 
-    With ``model-diagnostics`` present this draws the additive
-    ``miscalibration - discrimination + uncertainty`` bars per tau (a high
-    miscalibration share is the actionable signal). Without it, falls back to a
-    single mean-pinball bar per tau (complementing the line-plot PINBALL_BY_ALPHA).
+    With ``model-diagnostics`` present this draws the additive ``miscalibration - discrimination + uncertainty`` bars per tau (a high miscalibration share is the
+    actionable signal). Without it, falls back to a single mean-pinball bar per tau (complementing the line-plot PINBALL_BY_ALPHA).
     """
     y = np.asarray(y_true, dtype=np.float64).ravel()
     P = np.asarray(preds_NK, dtype=np.float64)
@@ -564,9 +538,8 @@ def _pinball_decomp_panel(y_true, preds_NK, alphas) -> PanelSpec:
         return _plain_pinball_bar()
 
     decompose, PinballLoss = md
-    # The CORP decompose is an isotonic recalibration fit with a heavy constant (~6 s/tau at 100k);
-    # uncapped it costs ~243 s at n=1e6. Subsample to _CORP_FIT_CAP -- the decomposition is a
-    # diagnostic estimate, faithful within ~1% on a uniform draw, and this keeps it sub-second/tau.
+    # The CORP decompose is an isotonic recalibration fit with a heavy constant (~6 s/tau at 100k); uncapped it costs ~243 s at n=1e6. Subsample to _CORP_FIT_CAP --
+    # the decomposition is a diagnostic estimate, faithful within ~1% on a uniform draw, and this keeps it sub-second/tau.
     if n > _CORP_FIT_CAP:
         rng = np.random.default_rng(0)
         sub = rng.choice(n, size=_CORP_FIT_CAP, replace=False)
@@ -599,10 +572,8 @@ def _pinball_decomp_panel(y_true, preds_NK, alphas) -> PanelSpec:
 def _quantile_crossing_panel(y_true, preds_NK, alphas) -> PanelSpec:
     """Adjacent-pair quantile-crossing violation rate (R-6).
 
-    For each adjacent pair (tau_j < tau_{j+1}) the bar is the fraction of rows
-    where q_{tau_j} > q_{tau_{j+1}} -- a monotonicity violation that independent
-    quantile heads produce silently. The title surfaces the single worst pair's
-    raw row count so a tiny-but-nonzero rate is not lost to rounding.
+    For each adjacent pair (tau_j < tau_{j+1}) the bar is the fraction of rows where q_{tau_j} > q_{tau_{j+1}} -- a monotonicity violation that independent quantile
+    heads produce silently. The title surfaces the single worst pair's raw row count so a tiny-but-nonzero rate is not lost to rounding.
     """
     P = np.asarray(preds_NK, dtype=np.float64)
     a_arr = np.asarray(alphas, dtype=np.float64)
@@ -617,9 +588,8 @@ def _quantile_crossing_panel(y_true, preds_NK, alphas) -> PanelSpec:
     P = P[row_ok]
     n = P.shape[0]
     if n == 0:
-        # Rate 0.0 over zero rows rendered as "0 rows, 0.000%" -- a clean bill of health issued from no data,
-        # which is the single most misleading thing this panel can say. It exists to report crossings; with
-        # nothing left to check it must say so.
+        # Rate 0.0 over zero rows rendered as "0 rows, 0.000%" -- a clean bill of health issued from no data, which is the single most misleading thing this panel can
+        # say. It exists to report crossings; with nothing left to check it must say so.
         return AnnotationPanelSpec(
             text=(
                 "Quantile crossing not checked: none of the "
@@ -655,20 +625,18 @@ def _quantile_crossing_panel(y_true, preds_NK, alphas) -> PanelSpec:
 # Fan chart (probabilistic-forecast communication plot)
 # ----------------------------------------------------------------------------
 
-# Number of time buckets the x-axis is collapsed to before plotting. A fan chart communicates the
-# SHAPE of the widening interval, not per-sample detail; 400 buckets reads as a smooth fan while
-# bounding the plotted vertices regardless of n (a 1e6-row forecast collapses to <=400 per band edge).
+# Number of time buckets the x-axis is collapsed to before plotting. A fan chart communicates the SHAPE of the widening interval, not per-sample detail; 400
+# buckets reads as a smooth fan while bounding the plotted vertices regardless of n (a 1e6-row forecast collapses to <=400 per band edge).
 _FAN_TIME_BUCKETS: int = 400
 
 
 def _fan_chart_panel(y_true, preds_NK, alphas) -> PanelSpec:
     """Nested shaded quantile bands over time/index -- the probabilistic-forecast communication plot.
 
-    The x-axis (sample index, taken as the forecast horizon) is collapsed into ``_FAN_TIME_BUCKETS``
-    equal-population buckets; within each bucket every quantile column is averaged, so the fan is built
-    from at most ``buckets`` vertices per band edge -- never the raw n points. Symmetric alpha pairs are
-    drawn as nested bands (widest/lightest = outermost interval, narrowing and darkening toward the
-    median line) so the operator reads the predictive interval widening with the horizon at a glance.
+    The x-axis (sample index, taken as the forecast horizon) is collapsed into ``_FAN_TIME_BUCKETS`` equal-population buckets; within each bucket every quantile
+    column is averaged, so the fan is built from at most ``buckets`` vertices per band edge -- never the raw n points. Symmetric alpha pairs are drawn as nested
+    bands (widest/lightest = outermost interval, narrowing and darkening toward the median line) so the operator reads the predictive interval widening with the
+    horizon at a glance.
     """
     P = np.asarray(preds_NK, dtype=np.float64)
     y = np.asarray(y_true, dtype=np.float64).ravel()
@@ -700,9 +668,8 @@ def _fan_chart_panel(y_true, preds_NK, alphas) -> PanelSpec:
         q_bucketed[:, k] = np.bincount(which, weights=P[:, k], minlength=n_buckets) / counts_safe
     y_bucketed = np.bincount(which, weights=y, minlength=n_buckets) / counts_safe
 
-    # LinePanelSpec carries a single ``band`` (lower, upper); nested bands need one band per symmetric pair. The
-    # OUTERMOST pair becomes the spec band (the widest envelope, so the shaded region is the full predictive
-    # range), and the inner quantile edges overlay as faint lines so the nesting reads -- darkest at the median,
+    # LinePanelSpec carries a single ``band`` (lower, upper); nested bands need one band per symmetric pair. The OUTERMOST pair becomes the spec band (the widest
+    # envelope, so the shaded region is the full predictive range), and the inner quantile edges overlay as faint lines so the nesting reads -- darkest at the median,
     # lightening outward.
     pairs = _symmetric_interval_pairs(alphas)
     median_path = q_bucketed[:, median_col]
@@ -710,16 +677,14 @@ def _fan_chart_panel(y_true, preds_NK, alphas) -> PanelSpec:
     labels: List[str] = [f"median (tau={a_arr[median_col]:g})", "y_true (bucket mean)"]
     styles: List[str] = ["-", "markers"]
     series_colors: List[str] = ["darkblue", "black"]
-    # `_symmetric_interval_pairs` returns widest-first, so pairs[0] is the OUTERMOST envelope and pairs[-1] the
-    # narrowest. The filled band must be the outermost one -- taking pairs[-1] made the shaded region the NARROWEST
-    # interval while the outermost edges were relegated to faint dotted lines, the exact inverse of the comment
-    # above, and the band label then advertised "50%" for an alpha grid spanning 90%. A reader sizing risk off the
-    # shaded envelope was reading an interval far tighter than the model actually predicts.
+    # `_symmetric_interval_pairs` returns widest-first, so pairs[0] is the OUTERMOST envelope and pairs[-1] the narrowest. The filled band must be the outermost one
+    # -- taking pairs[-1] made the shaded region the NARROWEST interval while the outermost edges were relegated to faint dotted lines, the exact inverse of the
+    # comment above, and the band label then advertised "50%" for an alpha grid spanning 90%. A reader sizing risk off the shaded envelope was reading an interval far
+    # tighter than the model actually predicts.
     inner = pairs[1:] if len(pairs) >= 2 else []
     for depth, (lo, hi, _nom) in enumerate(inner):
-        # Darker gray for pairs nearer the median communicates the band nesting on backends that draw only the
-        # single outermost filled band. `inner` runs outward-in, so nearer the median is a LARGER depth. Hex
-        # grayscale so both backends accept it (plotly rejects matplotlib's bare "0.25" fractional-gray string).
+        # Darker gray for pairs nearer the median communicates the band nesting on backends that draw only the single outermost filled band. `inner` runs outward-in, so
+        # nearer the median is a LARGER depth. Hex grayscale so both backends accept it (plotly rejects matplotlib's bare "0.25" fractional-gray string).
         level = round(min(0.7, 0.25 + 0.12 * (len(inner) - 1 - depth)) * 255)
         gray = f"#{level:02x}{level:02x}{level:02x}"
         for c_idx in (lo, hi):
@@ -767,9 +732,8 @@ _TOKEN_BUILDERS: Dict[str, Callable] = {
 
 ALLOWED_QUANTILE_PANEL_TOKENS = frozenset(_TOKEN_BUILDERS)
 
-# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The
-# figure-level caption used to describe the DEFAULT template, so a caller asking for a narrower mix read about
-# panels that were not on their figure.
+# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The figure-level caption used to describe the DEFAULT
+# template, so a caller asking for a narrower mix read about panels that were not on their figure.
 _TOKEN_CAPTIONS: Dict[str, str] = {
     "COVERAGE": ("The coverage panel checks the promise a quantile makes: the share of outcomes at or below the predicted q-th quantile should be q."),
     "FAN_CHART": ("The fan chart stacks the predicted quantiles over the observations, so widening bands mark where the model itself is uncertain."),

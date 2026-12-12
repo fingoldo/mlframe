@@ -1,12 +1,10 @@
-"""TRAINING_COMPOSITE_CORE_A-4 regression test: per-candidate-column median imputation in
-classification_discovery.py must use the TRAIN fold's own median, not a median computed over the whole
-screening split (train + that fold's held-out val rows) before the CV loop.
+"""TRAINING_COMPOSITE_CORE_A-4 regression test: per-candidate-column median imputation in classification_discovery.py must use the TRAIN fold's own median, not a
+median computed over the whole screening split (train + that fold's held-out val rows) before the CV loop.
 
-The bug (fixed): both _stage1_screen and _stage2_paired computed `_impute_column(...)` ONCE over the
-whole screening split before the StratifiedKFold loop -- each fold's train-side imputed values
-incorporated information from that fold's own held-out validation rows, a train/val boundary leak of a
-summary statistic (the median) that mildly inflates margin_gain/cv_gain. Fixed via
-`_impute_column_fold(col, tr)`, computing the median from `tr` only, called fresh inside each fold.
+The bug (fixed): both _stage1_screen and _stage2_paired computed `_impute_column(...)` ONCE over the whole screening split before the StratifiedKFold loop --
+each fold's train-side imputed values incorporated information from that fold's own held-out validation rows, a train/val boundary leak of a summary statistic
+(the median) that mildly inflates margin_gain/cv_gain. Fixed via `_impute_column_fold(col, tr)`, computing the median from `tr` only, called fresh inside each
+fold.
 """
 
 from __future__ import annotations

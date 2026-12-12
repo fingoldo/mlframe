@@ -1,21 +1,14 @@
-"""Unit + biz_value + cProfile triad for the successive-halving / rung-schedule
-FE-search budget (backlog #16, 2026-06-10).
+"""Unit + biz_value + cProfile triad for the successive-halving / rung-schedule FE-search budget (backlog #16, 2026-06-10).
 
-The rung schedule inserts a CHEAP rung-0 screen before the expensive per-pair
-operator search: rank the gate-surviving prospective pairs by their joint MI
-``pair_mi`` (already computed by the pair-MI gate, so the screen is free) and run the
-expensive ``check_prospective_fe_pairs`` only on the top fraction (union a relative-MI
-floor so a moderate-MI genuine winner is never cut). GATES UNCHANGED -- this changes
-WHERE the operator-search compute goes, not admission.
+The rung schedule inserts a CHEAP rung-0 screen before the expensive per-pair operator search: rank the gate-surviving prospective pairs by their joint MI
+``pair_mi`` (already computed by the pair-MI gate, so the screen is free) and run the expensive ``check_prospective_fe_pairs`` only on the top fraction (union a
+relative-MI floor so a moderate-MI genuine winner is never cut). GATES UNCHANGED -- this changes WHERE the operator-search compute goes, not admission.
 
-  * unit -- the rung-0 keep logic (top-frac UNION relative floor), self-gating no-ops,
-    per-host dispatch fallback, ctor/pickle.
-  * biz_value -- (1) selection is UNCHANGED vs the flat sweep on the canonical signal
-    fixtures (the binding no-drop gate); (2) the rung schedule is FASTER (wall-time) on
-    a wide noisy pool at identical selection; (3) at EQUAL wall-time the rung schedule
-    can search a LARGER input pool and recover a needle a hard flat top-K budget misses.
-  * cProfile -- the rung-0 screen (a sort + dict comprehension) is a negligible share of
-    fit time (it spends NOTHING on MI -- it reuses the gate's pair_mi).
+  * unit -- the rung-0 keep logic (top-frac UNION relative floor), self-gating no-ops, per-host dispatch fallback, ctor/pickle.
+  * biz_value -- (1) selection is UNCHANGED vs the flat sweep on the canonical signal fixtures (the binding no-drop gate); (2) the rung schedule is FASTER
+    (wall-time) on a wide noisy pool at identical selection; (3) at EQUAL wall-time the rung schedule can search a LARGER input pool and recover a needle a hard
+    flat top-K budget misses.
+  * cProfile -- the rung-0 screen (a sort + dict comprehension) is a negligible share of fit time (it spends NOTHING on MI -- it reuses the gate's pair_mi).
 """
 
 from __future__ import annotations
@@ -27,17 +20,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-# NUMBA_DISABLE_CUDA is intentionally NOT force-set here (it used to be, via an unrestored
-# module-level os.environ.setdefault). numba reads it once into an internal config cache the first
-# time `numba.cuda.is_available()` (or anything touching numba.core.config) runs in the process and
-# never re-checks the live env var afterward -- confirmed directly: setting NUMBA_DISABLE_CUDA=1,
-# probing cuda.is_available(), then unsetting the var in the SAME process still returns the cached
-# False. A later-restore fixture (the pattern used for the CUDA_VISIBLE_DEVICES leaks elsewhere this
-# session) cannot undo this: the env var itself gets restored correctly, but numba's own cache stays
-# poisoned for the rest of the pytest-xdist worker, breaking every later test's real/mocked
-# `cuda.is_available()` expectation regardless of what they set. This module's own tests exercise the
-# rung-schedule dispatch logic (which is backend-agnostic per its own docstring) and CI runners have
-# no GPU anyway, so cuda.is_available() already returns False there without forcing the env var.
+# NUMBA_DISABLE_CUDA is intentionally NOT force-set here (it used to be, via an unrestored module-level os.environ.setdefault). numba reads it once into an
+# internal config cache the first time `numba.cuda.is_available()` (or anything touching numba.core.config) runs in the process and never re-checks the live env
+# var afterward -- confirmed directly: setting NUMBA_DISABLE_CUDA=1, probing cuda.is_available(), then unsetting the var in the SAME process still returns the
+# cached False. A later-restore fixture (the pattern used for the CUDA_VISIBLE_DEVICES leaks elsewhere this session) cannot undo this: the env var itself gets
+# restored correctly, but numba's own cache stays poisoned for the rest of the pytest-xdist worker, breaking every later test's real/mocked `cuda.is_available()`
+# expectation regardless of what they set. This module's own tests exercise the rung-schedule dispatch logic (which is backend-agnostic per its own docstring) and
+# CI runners have no GPU anyway, so cuda.is_available() already returns False there without forcing the env var.
 from mlframe.feature_selection.filters import _fe_rung_schedule
 from mlframe.feature_selection.filters._fe_rung_schedule import (
     apply_rung_schedule,
@@ -85,8 +74,7 @@ def test_noop_when_keep_frac_one():
 
 
 def test_noop_when_all_pair_mi_zero():
-    """No positive joint-MI gradient -> keep everything (never blind-cut an XOR-only
-    pool whose pairs all read 0 marginal but carry hidden interaction)."""
+    """No positive joint-MI gradient -> keep everything (never blind-cut an XOR-only pool whose pairs all read 0 marginal but carry hidden interaction)."""
     pool = _mk_pool([0.0] * 8)
     kept, info = apply_rung_schedule(pool, n_rows=5000, keep_frac=0.25, min_pairs=6)
     assert info["applied"] is False
@@ -105,8 +93,7 @@ def test_top_fraction_kept():
 
 
 def test_relative_floor_protects_moderate_mi_winner():
-    """The binding correctness check: a moderate-MI genuine pair (0.45*max) must
-    survive even a very aggressive fraction, via the relative floor."""
+    """The binding correctness check: a moderate-MI genuine pair (0.45*max) must survive even a very aggressive fraction, via the relative floor."""
     pms = [0.34, 0.153, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06]
     pool = _mk_pool(pms)
     # keep_frac tiny (top-1) but the 0.153 pair (0.45*max) must be saved by the floor.
@@ -137,8 +124,7 @@ def test_fallback_is_no_drop_default():
 
 
 def test_optin_fractions_monotone_in_pool_size():
-    # The recommended OPT-IN aggressive fractions are monotone: larger pool -> smaller fraction
-    # (signal concentrates at the top), tiny pool -> keep all.
+    # The recommended OPT-IN aggressive fractions are monotone: larger pool -> smaller fraction (signal concentrates at the top), tiny pool -> keep all.
     """Option fractions monotone in pool size."""
     assert _optin_keep_frac(50) <= _optin_keep_frac(20) <= _optin_keep_frac(5)
     assert _optin_keep_frac(5) == 1.0
@@ -156,9 +142,8 @@ def test_env_override_keep_frac(monkeypatch):
 
 @pytest.fixture
 def _fresh_ktc_cache_dir(tmp_path, monkeypatch):
-    """Isolated per-host cache dir + a reset process-wide KTC singleton, so this test's
-    ``fe_rung_keep_frac`` lookup can never be short-circuited by a guard another test
-    (or a prior call in this file) already tripped for the real user cache."""
+    """Isolated per-host cache dir + a reset process-wide KTC singleton, so this test's ``fe_rung_keep_frac`` lookup can never be short-circuited by a guard another
+    test (or a prior call in this file) already tripped for the real user cache."""
     from pyutilz.performance.kernel_tuning import cache as ktc
 
     monkeypatch.setenv("PYUTILZ_KERNEL_CACHE_DIR", str(tmp_path))
@@ -172,11 +157,9 @@ def _fresh_ktc_cache_dir(tmp_path, monkeypatch):
 
 def test_dispatch_keep_frac_never_spawns_sweep_thread(_fresh_ktc_cache_dir, monkeypatch):
     """Regression: ``_dispatch_keep_frac`` used to route through ``get_or_tune`` with a
-    permanent no-op tuner (``lambda: None``). Since no ``kernel_tuner()`` is registered for
-    ``fe_rung_keep_frac`` anywhere in mlframe, the cache can never leave the miss/stale
-    state, so EVERY fresh-process call spawned a background async-sweep thread that measures
-    nothing -- forever. The fixed dispatcher uses a pure ``cache.lookup()``, so no sweep
-    thread must ever be spawned, on a cold cache or otherwise."""
+    permanent no-op tuner (``lambda: None``). Since no ``kernel_tuner()`` is registered for ``fe_rung_keep_frac`` anywhere in mlframe, the cache can never leave the
+    miss/stale state, so EVERY fresh-process call spawned a background async-sweep thread that measures nothing -- forever. The fixed dispatcher uses a pure
+    ``cache.lookup()``, so no sweep thread must ever be spawned, on a cold cache or otherwise."""
     from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
 
     spawn_calls = {"n": 0}
@@ -186,9 +169,8 @@ def test_dispatch_keep_frac_never_spawns_sweep_thread(_fresh_ktc_cache_dir, monk
         lambda self, *a, **kw: spawn_calls.__setitem__("n", spawn_calls["n"] + 1),
     )
     monkeypatch.delenv("MLFRAME_FE_RUNG_KEEP_FRAC", raising=False)
-    # tests/conftest.py sets PYUTILZ_KERNEL_DISABLE_SWEEP=1 session-wide so cache-dependent dispatch
-    # tests never trigger a real sweep; that would ALSO mask this bug (get_or_tune's async branch is
-    # gated on the same env var), so unset it here to exercise the real production sweep-dispatch path.
+    # tests/conftest.py sets PYUTILZ_KERNEL_DISABLE_SWEEP=1 session-wide so cache-dependent dispatch tests never trigger a real sweep; that would ALSO mask this bug
+    # (get_or_tune's async branch is gated on the same env var), so unset it here to exercise the real production sweep-dispatch path.
     monkeypatch.delenv("PYUTILZ_KERNEL_DISABLE_SWEEP", raising=False)
 
     v = _dispatch_keep_frac(12345, 77)
@@ -210,11 +192,9 @@ def test_ctor_knobs_exposed_and_pickle_safe():
 
 
 def test_ranked_order_equivalent_to_double_pm_call():
-    """Wave 13 finding #4: ``apply_rung_schedule`` used to call ``_pm(key)`` once to build
-    ``pms`` and then AGAIN per key inside ``sorted(keys, key=_pm, ...)`` -- a literal
-    duplicate pass. Pins that the fixed single-pass ranking (sorting the already-computed
-    ``pms`` paired with ``keys``) selects the IDENTICAL kept set as the legacy double-call
-    ranking, including tie-break order (stable sort on ties)."""
+    """Wave 13 finding #4: ``apply_rung_schedule`` used to call ``_pm(key)`` once to build ``pms`` and then AGAIN per key inside ``sorted(keys, key=_pm, ...)`` -- a
+    literal duplicate pass. Pins that the fixed single-pass ranking (sorting the already-computed ``pms`` paired with ``keys``) selects the IDENTICAL kept set as
+    the legacy double-call ranking, including tie-break order (stable sort on ties)."""
     # Duplicate pair_mi values exercise the stable-sort tie-break path.
     pms = [0.40, 0.30, 0.30, 0.20, 0.10, 0.10, 0.05, 0.04]
     pool = _mk_pool(pms)
@@ -271,17 +251,12 @@ def test_bizvalue_selection_identical_canonical():
     on the canonical signal fixture (the rung-0 screen must not drop a genuine winner)."""
     df, y = _make_canonical()
     base = dict(verbose=0, random_seed=42, n_jobs=1)
-    # The rung-0 screen is NO-DROP BY DEFAULT (2026-06-16): the cheap pair_mi screen cannot
-    # distinguish a genuine-but-weak interaction pair (the low-marginal log(c)*sin(d) needle,
-    # whose joint MI is a small fraction of the co-present dominant a**2/b pair) from weak
-    # noise without the operator search it is avoiding, so any default fractional cut < 1.0
-    # would drop a real winner the flat sweep keeps. The default keep_frac is therefore 1.0
-    # (structural no-op); aggressive pruning is OPT-IN via fe_rung_keep_frac. This gate pins
-    # the default no-drop contract -> rung-on selection is IDENTICAL to flat.
-    # Reset the GLOBAL RNG before EACH fit: the FE path consumes np.random on top of
-    # random_seed, and m_off.fit advances it, so without a per-fit reset m_on would start
-    # from a different global state and could diverge for a reason OTHER than the rung
-    # schedule (the very thing under test).
+    # The rung-0 screen is NO-DROP BY DEFAULT (2026-06-16): the cheap pair_mi screen cannot distinguish a genuine-but-weak interaction pair (the low-marginal
+    # log(c)*sin(d) needle, whose joint MI is a small fraction of the co-present dominant a**2/b pair) from weak noise without the operator search it is avoiding, so
+    # any default fractional cut < 1.0 would drop a real winner the flat sweep keeps. The default keep_frac is therefore 1.0 (structural no-op); aggressive pruning is
+    # OPT-IN via fe_rung_keep_frac. This gate pins the default no-drop contract -> rung-on selection is IDENTICAL to flat. Reset the GLOBAL RNG before EACH fit: the
+    # FE path consumes np.random on top of random_seed, and m_off.fit advances it, so without a per-fit reset m_on would start from a different global state and could
+    # diverge for a reason OTHER than the rung schedule (the very thing under test).
     np.random.seed(42)
     m_off = MRMR(fe_rung_schedule_enable=False, **base).fit(df.copy(), y.copy())
     np.random.seed(42)
@@ -296,15 +271,12 @@ def test_bizvalue_selection_identical_canonical():
 @pytest.mark.slow
 @pytest.mark.perf
 def test_bizvalue_speedup_on_wide_pool_at_identical_selection(monkeypatch):
-    """On a WIDE noisy pool (many gate-passing pairs), the rung schedule cuts the pair pool the
-    expensive operator search runs on (the speedup mechanism) while keeping the same engineered selection.
-    The cut is asserted deterministically from the rung-0 info, not from wall-clock time.
+    """On a WIDE noisy pool (many gate-passing pairs), the rung schedule cuts the pair pool the expensive operator search runs on (the speedup mechanism) while keeping
+    the same engineered selection. The cut is asserted deterministically from the rung-0 info, not from wall-clock time.
 
-    Marked slow: this is a wall-time speedup bench (two full wide-pool MRMR fits, ~4-5 min), the exact
-    "heavy bench" category the slow marker gates out of fast iteration. A timing assertion needs the pool
-    at scale to be meaningful, so it cannot be shrunk into the fast suite without going flaky; the rung
-    -schedule CODE PATH stays covered in fast mode by test_bizvalue_selection_identical_canonical (the
-    selection-identity gate, no timing)."""
+    Marked slow: this is a wall-time speedup bench (two full wide-pool MRMR fits, ~4-5 min), the exact "heavy bench" category the slow marker gates out of fast
+    iteration. A timing assertion needs the pool at scale to be meaningful, so it cannot be shrunk into the fast suite without going flaky; the rung -schedule CODE
+    PATH stays covered in fast mode by test_bizvalue_selection_identical_canonical (the selection-identity gate, no timing)."""
     df, y = _make_canonical(n=5000, p_noise=35, seed=42)
     base = dict(verbose=0, random_seed=42, n_jobs=1, **_RELAXED)
 
@@ -333,8 +305,7 @@ def test_bizvalue_speedup_on_wide_pool_at_identical_selection(monkeypatch):
     # the genuine (a,?) / (c,?) signal features survive (engineered over the signal vars)
     eng_off = [nm for nm in off_names if nm not in df.columns]
     assert eng_off, "wide-pool fixture produced no engineered features without the rung schedule"
-    # and it must not lose a genuine SIGNAL-pair engineered feature: any feature over
-    # the signal operands a/b/c/d kept by flat must still be present (allowing the
+    # and it must not lose a genuine SIGNAL-pair engineered feature: any feature over the signal operands a/b/c/d kept by flat must still be present (allowing the
     # rung to additionally PRUNE spurious (c,noise) survivors -- a denoising bonus).
     def _signal_eng(names):
         """Signal eng."""
@@ -355,23 +326,18 @@ def test_bizvalue_speedup_on_wide_pool_at_identical_selection(monkeypatch):
 
 @pytest.mark.slow
 def test_bizvalue_equal_wall_deeper_needle():
-    """DEEPER-SEARCH win at EQUAL wall-time. A genuine signal pair ranked OUTSIDE a hard
-    flat top-K budget is missed by the flat sweep but RECOVERED by the rung schedule,
-    because the cheap rung-0 screen lets a LARGER input pool be fed at the same rung-1
-    (operator-search) cost. We model the flat budget via a small fe_synergy_max_pairs
-    cap (the flat top-K) vs the rung path that screens a larger pool down to the same
-    rung-1 size by pair_mi -- recovering the (c,d) second signal whose marginal MI is ~0
-    so it sits low in a usage/uplift-ordered flat budget but high by joint pair_mi."""
-    # n=25000: the (c,d) needle (log(c)*sin(d), ~0 marginal MI) is finite-sample starved at
-    # the legacy n=4000 -- the deeper rung search cannot resolve its joint MI above the noise
-    # floor, so cd_recovered is False there; at realistic n it recovers (measured: False@4k ->
-    # True@25k). Production MRMR runs are orders of magnitude larger than 4k. See I4/I5 / s319.
+    """DEEPER-SEARCH win at EQUAL wall-time. A genuine signal pair ranked OUTSIDE a hard flat top-K budget is missed by the flat sweep but RECOVERED by the rung
+    schedule, because the cheap rung-0 screen lets a LARGER input pool be fed at the same rung-1 (operator-search) cost. We model the flat budget via a small
+    fe_synergy_max_pairs cap (the flat top-K) vs the rung path that screens a larger pool down to the same rung-1 size by pair_mi -- recovering the (c,d) second
+    signal whose marginal MI is ~0 so it sits low in a usage/uplift-ordered flat budget but high by joint pair_mi."""
+    # n=25000: the (c,d) needle (log(c)*sin(d), ~0 marginal MI) is finite-sample starved at the legacy n=4000 -- the deeper rung search cannot resolve its joint MI
+    # above the noise floor, so cd_recovered is False there; at realistic n it recovers (measured: False@4k -> True@25k). Production MRMR runs are orders of magnitude
+    # larger than 4k. See I4/I5 / s319.
     np.random.seed(7)
     df, y = _make_canonical(n=25000, p_noise=30, seed=7, scale=3.0)
     base = dict(verbose=0, random_seed=42, n_jobs=1, fe_min_pair_mi_prevalence=1.0, fe_pair_maxt_null_permutations=0)
 
-    # FLAT with a hard small top-K budget: only a few pairs reach the operator search;
-    # the (c,d) low-marginal signal pair can fall outside it.
+    # FLAT with a hard small top-K budget: only a few pairs reach the operator search; the (c,d) low-marginal signal pair can fall outside it.
     m_flat = MRMR(fe_rung_schedule_enable=False, fe_synergy_max_pairs=3, **base).fit(df.copy(), y.copy())
 
     # RUNG: feed a LARGER pool (bigger synergy cap) but screen by pair_mi to a comparable
@@ -381,21 +347,14 @@ def test_bizvalue_equal_wall_deeper_needle():
     flat_eng = _n_eng(m_flat)
     rung_eng = _n_eng(m_rung)
 
-    # BINDING contract (reframed 2026-06-11): the deeper rung search must RECOVER THE
-    # (c,d) NEEDLE -- an engineered feature spanning BOTH the c and d operands -- which
-    # is the "low-marginal second signal reached by feeding a larger pool" the test name
-    # promises. The original assertion was a raw engineered-COUNT inequality
-    # (rung_eng >= flat_eng), built when the capped flat sweep at fe_synergy_max_pairs=3
-    # MISSED the (c,d) pair entirely. The 2026-06 FE campaign (default-on pair-prewarp +
-    # hinge legs + the CMI acceptance gate) made the capped flat sweep ALSO recover the
-    # (c,d) needle, so a raw count no longer separates the arms: measured here flat=3 vs
-    # rung=2, where the EXTRA flat feature is a spurious a-d cross-mix (add(sin(a),
-    # neg(d__sin1))) that the rung's keep_frac=0.25 screen correctly DENOISES away, not a
-    # genuine signal the rung missed. Asserting rung>=flat would now reward the flat path
-    # for keeping MORE cross-mix noise. Both arms recover the genuine (c,d) needle
-    # (flat: div(prewarp(c),reciproc(d__sin1)); rung: div(log(c),reciproc(d__sin1))), so
-    # we pin needle recovery -- the real deeper-search win -- and keep the count only as a
-    # recorded datum. Escalation is NOT involved (0 proposed in both arms).
+    # BINDING contract (reframed 2026-06-11): the deeper rung search must RECOVER THE (c,d) NEEDLE -- an engineered feature spanning BOTH the c and d operands --
+    # which is the "low-marginal second signal reached by feeding a larger pool" the test name promises. The original assertion was a raw engineered-COUNT inequality
+    # (rung_eng >= flat_eng), built when the capped flat sweep at fe_synergy_max_pairs=3 MISSED the (c,d) pair entirely. The 2026-06 FE campaign (default-on
+    # pair-prewarp + hinge legs + the CMI acceptance gate) made the capped flat sweep ALSO recover the (c,d) needle, so a raw count no longer separates the arms:
+    # measured here flat=3 vs rung=2, where the EXTRA flat feature is a spurious a-d cross-mix (add(sin(a), neg(d__sin1))) that the rung's keep_frac=0.25 screen
+    # correctly DENOISES away, not a genuine signal the rung missed. Asserting rung>=flat would now reward the flat path for keeping MORE cross-mix noise. Both arms
+    # recover the genuine (c,d) needle (flat: div(prewarp(c),reciproc(d__sin1)); rung: div(log(c),reciproc(d__sin1))), so we pin needle recovery -- the real
+    # deeper-search win -- and keep the count only as a recorded datum. Escalation is NOT involved (0 proposed in both arms).
     def _has_cd_needle(m):
         """Has cd needle."""
         cols = set(df.columns)
@@ -411,10 +370,8 @@ def test_bizvalue_equal_wall_deeper_needle():
         "rung deeper-search did NOT recover the (c,d) needle (an engineered feature "
         f"spanning both c and d); rung engineered={[n for n in m_rung.get_feature_names_out() if n not in set(df.columns)]}"
     )
-    # The rung path must not collapse to FEWER genuine signals than it denoises to: it
-    # recovers at least the (c,d) needle plus one more engineered form (here 2). The flat
-    # count is recorded for the report but not used as a floor -- a higher flat count is a
-    # cross-mix-retention artefact, not a recovery advantage.
+    # The rung path must not collapse to FEWER genuine signals than it denoises to: it recovers at least the (c,d) needle plus one more engineered form (here 2). The
+    # flat count is recorded for the report but not used as a floor -- a higher flat count is a cross-mix-retention artefact, not a recovery advantage.
     assert (
         rung_eng >= 2
     ), f"rung deeper-search recovered too few engineered features ({rung_eng}); expected >= 2 (the (c,d) needle + at least one more). flat_eng={flat_eng}"
@@ -424,15 +381,13 @@ def test_bizvalue_equal_wall_deeper_needle():
 # cProfile -- the rung-0 screen is free (no MI compute)
 # ===========================================================================
 def test_cprofile_rung_screen_negligible():
-    """The rung-0 screen is a sort + dict comprehension over already-computed pair_mi;
-    its share of total fit time must be negligible (it spends NOTHING on MI)."""
+    """The rung-0 screen is a sort + dict comprehension over already-computed pair_mi; its share of total fit time must be negligible (it spends NOTHING on MI)."""
     import cProfile
     import pstats
 
-    # p_noise=12 (was 25) is plenty of gate-passing pairs to exercise the rung-0 screen's
-    # sort + dict comprehension against a real fit; the assertion is a RATIO (rung share of
-    # total fit time), not an absolute duration, so a narrower noise pool still proves the
-    # screen stays negligible without paying for the wider pool's synergy-pair search cost.
+    # p_noise=12 (was 25) is plenty of gate-passing pairs to exercise the rung-0 screen's sort + dict comprehension against a real fit; the assertion is a RATIO (rung
+    # share of total fit time), not an absolute duration, so a narrower noise pool still proves the screen stays negligible without paying for the wider pool's
+    # synergy-pair search cost.
     df, y = _make_canonical(n=4000, p_noise=12, seed=42)
     base = dict(verbose=0, random_seed=42, n_jobs=1, **_RELAXED)
 

@@ -1,8 +1,7 @@
 """Registry for preprocessing functions that are valid but slower than the default path.
 
-Each entry is reached only when its name is listed in ``PreprocessingExtensionsConfig.opt_in_slow``. The default (``None``
-or empty) keeps the training pipeline exactly as it was, so these functions stay off the production path unless a
-caller opts in by name.
+Each entry is reached only when its name is listed in ``PreprocessingExtensionsConfig.opt_in_slow``. The default (``None`` or empty) keeps the training pipeline
+exactly as it was, so these functions stay off the production path unless a caller opts in by name.
 """
 
 from __future__ import annotations

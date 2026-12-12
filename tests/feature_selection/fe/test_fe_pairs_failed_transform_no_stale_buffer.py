@@ -1,11 +1,9 @@
 """Regression: a binary transform that RAISES for one candidate column must not leave a
 prior column's data in that buffer slot, and must not be recorded as a scored candidate.
 
-Before the fix, ``_compute_one_fe_chunk`` (numpy-fallback path) logged the error and
-``continue``-d without touching ``chunk_buffer[:, col]``, so the shared (cross-chunk-reused)
-buffer slot kept whatever a previous column / chunk had written -- silently scoring stale
-data if the slot were ever read by index. The fix nulls the slot (``= np.nan``) and excludes
-the failed column from the candidate list.
+Before the fix, ``_compute_one_fe_chunk`` (numpy-fallback path) logged the error and ``continue``-d without touching ``chunk_buffer[:, col]``, so the shared
+(cross-chunk-reused) buffer slot kept whatever a previous column / chunk had written -- silently scoring stale data if the slot were ever read by index. The fix
+nulls the slot (``= np.nan``) and excludes the failed column from the candidate list.
 """
 
 import numpy as np
@@ -23,15 +21,13 @@ def _stub_discretize_2d_quantile_batch(arr, *, n_bins, dtype, parallel, assume_f
 
 
 def _stub_batch_mi_kernel(*args, **kwargs):
-    # Unused: the real MI dispatch is monkeypatched out below; this is only a placeholder
-    # to satisfy the required kwarg.
+    # Unused: the real MI dispatch is monkeypatched out below; this is only a placeholder to satisfy the required kwarg.
     """Stub batch mi kernel."""
     raise AssertionError("placeholder kernel must not be invoked")
 
 
 def test_failed_transform_nulls_slot_and_excludes_candidate(monkeypatch):
-    # Replace the heavy njit MI dispatch with a shape-correct stub: this test exercises the
-    # numpy-fallback materialise/buffer logic, not the MI kernel.
+    # Replace the heavy njit MI dispatch with a shape-correct stub: this test exercises the numpy-fallback materialise/buffer logic, not the MI kernel.
     """Failed transform nulls slot and excludes candidate."""
     import mlframe.feature_selection.filters._feature_engineering_pairs._pairs_chunks as _chunks
 
@@ -95,9 +91,8 @@ def test_failed_transform_nulls_slot_and_excludes_candidate(monkeypatch):
         logger=__import__("logging").getLogger(__name__),
         discretize_2d_quantile_batch=_stub_discretize_2d_quantile_batch,
         serial_main_thread=True,
-        # "goodxx"/"badxx" are not in the njit op registry -> the caller-hoisted op-code table for
-        # this pool is None (forces the numpy-fallback branch under test, same as before this was a
-        # caller-hoisted parameter instead of an internal per-chunk ``_njit_binary_op_codes`` call).
+        # "goodxx"/"badxx" are not in the njit op registry -> the caller-hoisted op-code table for this pool is None (forces the numpy-fallback branch under test, same as
+        # before this was a caller-hoisted parameter instead of an internal per-chunk ``_njit_binary_op_codes`` call).
         op_code_arr=None,
         gpu_mat_enabled=True,
     )
@@ -113,9 +108,8 @@ def test_failed_transform_nulls_slot_and_excludes_candidate(monkeypatch):
     assert len(candidates) == 1
     assert candidates[0][2] == 0
 
-    # The failed slot (column 1) must NOT still hold the stale copy of the good column.
-    # Post-fix it was written to NaN, then the vectorised nan_to_num scrubbed it to 0.0;
-    # either way it must differ from the stale good-column data it would have retained pre-fix.
+    # The failed slot (column 1) must NOT still hold the stale copy of the good column. Post-fix it was written to NaN, then the vectorised nan_to_num scrubbed it to
+    # 0.0; either way it must differ from the stale good-column data it would have retained pre-fix.
     failed_slot = chunk_buffer[:, 1]
     assert not np.array_equal(failed_slot, good_value), "failed column slot still holds a copy of a good column's data (stale buffer not nulled)"
 

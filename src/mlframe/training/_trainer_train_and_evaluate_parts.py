@@ -134,9 +134,8 @@ def _train_and_evaluate_use_cache_exists_model(use_cache, model_file_name, trust
         try:
             entry = load_mlframe_model(model_file_name)
         except (EOFError, OSError, ModuleNotFoundError, pickle.UnpicklingError, AttributeError, UnverifiedBundleError):
-            # retraining is expensive; preserve traceback so the
-            # operator can distinguish pickle-version mismatch / torch attribute drift /
-            # disk corruption rather than re-investigating after each fallback.
+            # retraining is expensive; preserve traceback so the operator can distinguish pickle-version mismatch / torch attribute drift / disk corruption rather than
+            # re-investigating after each fallback.
             logger.warning("Failed to load cached model from %s; will retrain instead.", model_file_name, exc_info=True)
         else:
             if entry is None or not hasattr(entry, "model"):
@@ -210,12 +209,10 @@ def _train_and_evaluate_val_df_none(val_df, val_target, control, model_category,
         if isinstance(val_target, pl.Series):
             val_target = val_target.to_numpy()
 
-        # Slice-stable ES integration (opt-in; ``control.slice_stable_es`` is None for legacy path).
-        # When enabled we build per-shard eval-sets from the val frame, inject the slice-aggregator
-        # knobs into ``callback_params`` so the UniversalCallback aggregates positionally, and
-        # strip the booster's native early_stopping_rounds so it doesn't race the callback.
-        # HGB/NGB use a single (X_val, y_val) pair (``value_format='separate'``); when slice-ES
-        # is configured for these we fall back to the legacy single-val path per ``on_unsupported``.
+        # Slice-stable ES integration (opt-in; ``control.slice_stable_es`` is None for legacy path). When enabled we build per-shard eval-sets from the val frame, inject
+        # the slice-aggregator knobs into ``callback_params`` so the UniversalCallback aggregates positionally, and strip the booster's native early_stopping_rounds so it
+        # doesn't race the callback. HGB/NGB use a single (X_val, y_val) pair (``value_format='separate'``); when slice-ES is configured for these we fall back to the
+        # legacy single-val path per ``on_unsupported``.
         extra_eval_sets = None
         _slice_cfg = getattr(control, "slice_stable_es", None)
         # Slice ES infrastructure activates when either ``enabled`` (drives ES decisions) or
@@ -255,9 +252,8 @@ def _train_and_evaluate_val_df_none(val_df, val_target, control, model_category,
                                                       or getattr(_slice_cfg, "pareto_persist_shard_history", False)),
                             "slice_diagnostic_only": _slice_diag_only,
                         })
-                        # Strip native ES rounds only when the slice callback OWNS the stop
-                        # decision (``enabled=True``). In ``diagnostic_only`` mode the booster's
-                        # native ES path stays intact -- slice ES is logging-only here.
+                        # Strip native ES rounds only when the slice callback OWNS the stop decision (``enabled=True``). In ``diagnostic_only`` mode the booster's native ES path stays
+                        # intact -- slice ES is logging-only here.
                         if model_obj is not None and not _slice_diag_only:
                             try:
                                 if "early_stopping_rounds" in model_obj.get_params():
@@ -294,19 +290,15 @@ def _train_and_evaluate_val_df_none(val_df, val_target, control, model_category,
 
         # Auto-wrap models whose category isn't natively wired into ``_setup_eval_set``
         # (linear / ridge / lasso / elasticnet / huber / sgd / ransac) in PartialFitESWrapper
-        # so val drives ES via partial_fit (SGD-family) or dichotomic budget search (the
-        # iterative-solver linear-family models). The wrapper transparently delegates
-        # attribute access to the underlying estimator via ``__getattr__`` so downstream
-        # feature-importance / calibration / SHAP code continues to read ``.coef_`` etc.
-        # unchanged. Closed-form models with no usable budget knob (plain LinearRegression)
-        # pass through untouched -- no ES is structurally possible there.
+        # so val drives ES via partial_fit (SGD-family) or dichotomic budget search (the iterative-solver linear-family models). The wrapper transparently delegates
+        # attribute access to the underlying estimator via ``__getattr__`` so downstream feature-importance / calibration / SHAP code continues to read ``.coef_`` etc.
+        # unchanged. Closed-form models with no usable budget knob (plain LinearRegression) pass through untouched -- no ES is structurally possible there.
         from mlframe.training._data_helpers import maybe_wrap_for_partial_fit_es
         _behavior_kwargs: dict[str, Any] = {}
         # Read from the control config the suite populates; ``control`` has no ``behavior`` field (audit 28-F11).
         _auto_wrap = getattr(control, "auto_wrap_partial_fit_es", True)
-        # ``auto_wrap_partial_fit_es`` (TrainingBehaviorConfig field, default True)
-        # gates the wrap entirely. False reaches the underlying estimator unchanged
-        # -- intended for parity bench / off-switch use, not perf.
+        # ``auto_wrap_partial_fit_es`` (TrainingBehaviorConfig field, default True) gates the wrap entirely. False reaches the underlying estimator unchanged -- intended
+        # for parity bench / off-switch use, not perf.
         if _auto_wrap:
             _wrapped, _did_wrap = maybe_wrap_for_partial_fit_es(
                 model_obj if model is None else (model_obj or model),
@@ -320,9 +312,8 @@ def _train_and_evaluate_val_df_none(val_df, val_target, control, model_category,
             _wrapped, _did_wrap = None, False
         if _did_wrap:
             logger.info("Auto-wrapped %s in PartialFitESWrapper for val-driven ES " "(model_category=%s)", model_type_name, model_category)
-            # Replace both ``model`` (used downstream for predict / metrics / FI) and
-            # ``model_obj`` (used for set_params / get_params probes upstream) with the wrapper.
-            # The wrapper's __getattr__ forwards everything to the underlying estimator.
+            # Replace both ``model`` (used downstream for predict / metrics / FI) and ``model_obj`` (used for set_params / get_params probes upstream) with the wrapper. The
+            # wrapper's __getattr__ forwards everything to the underlying estimator.
             model = _wrapped
             model_obj = _wrapped
         _maybe_clean_ram()
@@ -393,18 +384,10 @@ def _train_and_evaluate_score_ensemble_can_pick(oof_n_splits, just_evaluate, mod
                 if _oof_probs is not None:
                     model.oof_probs = _oof_probs
                 if _oof_preds is not None or _oof_probs is not None:
-                    # Stamp the train-aligned target so post-hoc OOF
-                    # calibration pairs each OOF prob with its OWN row's
-                    # label, AND so regression-side consumers (e.g.
-                    # ``recommend_diversity_additions_in_leaderboard``,
-                    # which requires oof_preds/oof_probs + oof_target on
-                    # every member regardless of task type) can find it.
-                    # cross_val_predict returns predictions in train-row
-                    # order, so train_target (train_idx order) is the
-                    # row-for-row match. Without this, post_calibrate_model
-                    # fell back to a POSITIONAL target_series slice that is
-                    # correct only when train is the leading contiguous
-                    # block (wrong under shuffled / group-aware splits).
+                    # Stamp the train-aligned target so post-hoc OOF calibration pairs each OOF prob with its OWN row's label, AND so regression-side consumers (e.g.
+                    # ``recommend_diversity_additions_in_leaderboard``, which requires oof_preds/oof_probs + oof_target on every member regardless of task type) can find it.
+                    # cross_val_predict returns predictions in train-row order, so train_target (train_idx order) is the row-for-row match. Without this, post_calibrate_model fell
+                    # back to a POSITIONAL target_series slice that is correct only when train is the leading contiguous block (wrong under shuffled / group-aware splits).
                     model.oof_target = _y_arr
             except AttributeError:
                 # Frozen-attribute estimators (sklearn 1.4+ slots) refuse new attrs. The wrapper-carrier stamp this

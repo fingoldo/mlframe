@@ -1,9 +1,7 @@
 """Layer 93 biz_value: COMPOSITE (multi-column) group-key aggregator.
 
-Multi-column extension of Layer 87. Real-world aggregations key on more than
-one column at once -- ``groupby([region, month])`` / ``groupby([store,
-category])``. The interaction at the composite level frequently carries signal
-that neither single-column group exposes.
+Multi-column extension of Layer 87. Real-world aggregations key on more than one column at once -- ``groupby([region, month])`` / ``groupby([store,
+category])``. The interaction at the composite level frequently carries signal that neither single-column group exposes.
 
 Contracts pinned (real AUC numbers, Bayes-feasible fixtures, never xfail):
 
@@ -12,13 +10,10 @@ Contracts pinned (real AUC numbers, Bayes-feasible fixtures, never xfail):
   interaction); the composite aggregate recovers it (high CMI uplift).
 * Single-group can't capture composite: L87 single-group mean(value | region)
   has LOW MI while composite mean(value | region, month) has HIGH MI.
-* Cardinality refusal: a composite key with cardinality > 0.5*n is refused
-  (no explosion, no columns emitted).
+* Cardinality refusal: a composite key with cardinality > 0.5*n is refused (no explosion, no columns emitted).
 * AUC lift: LogReg on composite-aug features >= raw + 0.05.
-* CMI gate drops redundant composite: a composite that merely duplicates a
-  single-group signal already in the support is gated out.
-* No leakage: recipe replay reads only X; transform(X, y_shuffled) ==
-  transform(X).
+* CMI gate drops redundant composite: a composite that merely duplicates a single-group signal already in the support is gated out.
+* No leakage: recipe replay reads only X; transform(X, y_shuffled) == transform(X).
 * Default disabled byte-identical.
 * Pickle / clone round-trips the recipe.
 
@@ -51,17 +46,14 @@ SEEDS = (1, 7, 13, 42, 101)
 
 
 def _build_composite_signal(seed: int, n: int = 8000):
-    """y driven by the per-(region, month) CELL mean of a noisy x, where the
-    cell means are an INTERACTION: averaged over month each region is ~0, and
-    averaged over region each month is ~0, so neither single-group mean carries
-    the signal -- only the composite (region, month) mean does.
+    """y driven by the per-(region, month) CELL mean of a noisy x, where the cell means are an INTERACTION: averaged over month each region is ~0, and averaged over
+    region each month is ~0, so neither single-group mean carries the signal -- only the composite (region, month) mean does.
     """
     rng = np.random.default_rng(int(seed))
     n_region, n_month = 6, 5
     region = rng.integers(0, n_region, n)
     month = rng.integers(0, n_month, n)
-    # Build an interaction cell-mean table with (approximately) ZERO row and
-    # column marginals so single-group means are non-predictive.
+    # Build an interaction cell-mean table with (approximately) ZERO row and column marginals so single-group means are non-predictive.
     cell = rng.uniform(-3.0, 3.0, (n_region, n_month))
     cell = cell - cell.mean(axis=1, keepdims=True)  # each region: month-mean 0
     cell = cell - cell.mean(axis=0, keepdims=True)  # each month: region-mean ~0
@@ -81,9 +73,8 @@ def _build_composite_signal(seed: int, n: int = 8000):
 
 
 def _build_single_group_signal(seed: int, n: int = 6000):
-    """y driven by the per-REGION mean only (no month interaction). Used for the
-    redundancy gate: a composite (region, month) mean here just re-expresses the
-    region mean already carried by the single-group support.
+    """y driven by the per-REGION mean only (no month interaction). Used for the redundancy gate: a composite (region, month) mean here just re-expresses the region
+    mean already carried by the single-group support.
     """
     rng = np.random.default_rng(int(seed))
     n_region, n_month = 8, 4
@@ -104,9 +95,7 @@ def _build_single_group_signal(seed: int, n: int = 6000):
 
 
 def _build_high_card_composite(seed: int, n: int = 4000):
-    """A composite key whose cardinality blows past 0.5*n: two near-unique id
-    columns. The cross is ~n distinct cells -> must be refused.
-    """
+    """A composite key whose cardinality blows past 0.5*n: two near-unique id columns. The cross is ~n distinct cells -> must be refused."""
     rng = np.random.default_rng(int(seed))
     id_a = rng.integers(0, n, n)  # ~unique
     id_b = rng.integers(0, n, n)  # ~unique
@@ -335,9 +324,8 @@ class TestCmiGateDropsRedundant:
         gated = 0
         for s in SEEDS:
             X, y = _build_single_group_signal(s)
-            # The single-group region mean is the true (and only) signal; put it
-            # in the conditioning support, then ask whether the composite
-            # (region, month) mean adds NEW info on top of it.
+            # The single-group region mean is the true (and only) signal; put it in the conditioning support, then ask whether the composite (region, month) mean adds NEW
+            # info on top of it.
             enc_sg, _raw_sg = generate_grouped_agg_features(
                 X,
                 ["region"],
@@ -365,8 +353,7 @@ class TestCmiGateDropsRedundant:
             )
             comp_name = engineered_name_composite_agg("x", ("region", "month"), "mean")
             cmi_comp = float(sc_c[sc_c["engineered_col"] == comp_name]["cmi"].iloc[0])
-            # Once the region mean is in the support, the composite mean adds
-            # ~nothing (the month split is pure noise here).
+            # Once the region mean is in the support, the composite mean adds ~nothing (the month split is pure noise here).
             if cmi_comp < 0.05:
                 gated += 1
         assert gated >= 4, f"redundant composite mean was NOT gated on {len(SEEDS) - gated}/{len(SEEDS)} seeds; expected gating on >= 4."
@@ -405,8 +392,7 @@ class TestNoLeakage:
             col_b = apply_recipe(r, X)
             np.testing.assert_array_equal(col_a, col_b)
             assert "y" not in dict(r.extra), f"recipe {r.name!r} captured a y reference -- leakage risk."
-        # Refit on shuffled y -> recipe lookups (functions of X only) replay to
-        # the SAME columns for the SAME engineered names.
+        # Refit on shuffled y -> recipe lookups (functions of X only) replay to the SAME columns for the SAME engineered names.
         _, _, recipes_shuf, _ = hybrid_composite_group_agg_fe(
             X,
             y_shuffled,

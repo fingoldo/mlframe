@@ -7,7 +7,8 @@ block of the IDENTITY, so a form is scored by what it explains of the leftover b
 forms and over the partners is calibrated by one sign-flip null of the residuals (a wild bootstrap: heteroscedastic residuals keep their variance), adaptive and replicated on a held-out half exactly like the single-column test; among forms the null spread cannot tell
 apart the simplest closed form is named, and a form must also win as a REPLACEMENT out of fold (the same filter as the single-column test).
 
-Where the columns come from is the caller's business (``_fe_unary_credit``): the operands of the accepted pair features, whose partners are the other operands. The pass is purely additive."""
+Where the columns come from is the caller's business (``_fe_unary_credit``): the operands of the accepted pair features, whose partners are the other operands. The pass is purely additive.
+"""
 
 from __future__ import annotations
 
@@ -156,7 +157,8 @@ def identity_fold_mae(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, b
 def oof_fold_gains_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm, mae_id: "np.ndarray | None" = None) -> np.ndarray:
     """Out-of-fold relative MAE reduction per fold of ``[1, mains, basis, f(x) block]`` against ``[1, mains, basis, x block]``: a form that only explains part of the leftover and throws the identity's effect away is no candidate.
 
-    ``mae_id`` is the identity block's :func:`identity_fold_mae` when the caller has it (it is the same for every form of the column and the partner), else it is computed here."""
+    ``mae_id`` is the identity block's :func:`identity_fold_mae` when the caller has it (it is the same for every form of the column and the partner), else it is computed here.
+    """
     if mae_id is None:
         mae_id = identity_fold_mae(y, mains, x, basis)
     return np.asarray((mae_id - fold_mae(y, stack_columns([_interaction_base(y, mains, basis), _block(apply_form(form, x), basis)]))) / np.maximum(mae_id, 1e-300))
@@ -456,7 +458,8 @@ def select_products(X: np.ndarray, y: np.ndarray, forms: "list[UnaryForm | None]
     """The pairs ``(i, j)`` of columns whose product ``f_i(x_i) * f_j(x_j)`` (the credited forms, the identity where ``None``) the target needs beyond the columns in their credited forms and the products accepted before.
 
     Forward selection on a discovery half: the best remaining product is tested (added variable, sign-flip null, Bonferroni over the pairs) and accepted only if it replicates on the held-out half (own test at ``alpha``
-    and a lower held-out MAE of the least-squares fit); the first rejection ends the search. A product of two columns that only act additively is not accepted, however well each form fits."""
+    and a lower held-out MAE of the least-squares fit); the first rejection ends the search. A product of two columns that only act additively is not accepted, however well each form fits.
+    """
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     X = np.asarray(X, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the interaction credit test

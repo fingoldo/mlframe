@@ -2,10 +2,8 @@
 FS-P1-1, FS-P1-9, FS-P2-1, FS-P2-3, FS-L-2,
 FE-P1-2, FE-P1-3, FE-P2-5, FE-L-1, FE-L-3.
 
-Each test asserts the fix landed (post-fix behaviour). On the pre-fix
-codebase these tests are expected to FAIL for the reasons documented
-inline; that pre-fix-fail bracket is the regression contract per memory
-``feedback_test_every_bug_fix``.
+Each test asserts the fix landed (post-fix behaviour). On the pre-fix codebase these tests are expected to FAIL for the reasons documented inline; that
+pre-fix-fail bracket is the regression contract per memory ``feedback_test_every_bug_fix``.
 """
 
 from __future__ import annotations
@@ -30,8 +28,7 @@ def test_fs_p1_1_groups_kwarg_in_apply_pre_pipeline_signature():
 
 
 def test_fs_p1_1_passthrough_fit_transform_forwards_groups():
-    """``_passthrough_cols_fit_transform`` forwards ``groups`` when the
-    wrapped callable accepts it (RFECV with cv=GroupKFold() requires it)."""
+    """``_passthrough_cols_fit_transform`` forwards ``groups`` when the wrapped callable accepts it (RFECV with cv=GroupKFold() requires it)."""
     from mlframe.training.pipeline._pipeline_helpers import _passthrough_cols_fit_transform
 
     received: dict = {}
@@ -65,9 +62,8 @@ def test_fs_p1_1_passthrough_fit_transform_forwards_groups():
 def test_fs_p1_9_polars_input_runs_feature_engineering():
     """FE must actually run on polars input (pre-fix the docstring claimed FE was disabled for polars).
 
-    We exercise MRMR.fit with a polars frame and fe_max_steps>=1 and assert that engineered recipes
-    are produced (proving FE executed). Pre-fix this would either skip FE silently or produce zero
-    engineered features when the input was polars.
+    We exercise MRMR.fit with a polars frame and fe_max_steps>=1 and assert that engineered recipes are produced (proving FE executed). Pre-fix this would either
+    skip FE silently or produce zero engineered features when the input was polars.
     """
     pl = pytest.importorskip("polars")
     from mlframe.feature_selection.filters import MRMR
@@ -128,9 +124,8 @@ def test_fs_p2_1_string_ctor_params_validated(param, bad_value):
 def test_fs_p2_3_mrmr_fit_emits_no_print_chatter(capsys):
     """MRMR.fit must route progress chatter through logger, not bare print().
 
-    Pre-fix the function used print() for "nunary_transformations: ..." / "nbinary_transformations: ..."
-    progress lines; those bypass the logger config and pollute stdout. We exercise a verbose fit and
-    assert stdout/stderr do not carry the pre-fix chatter tokens.
+    Pre-fix the function used print() for "nunary_transformations: ..." / "nbinary_transformations: ..." progress lines; those bypass the logger config and pollute
+    stdout. We exercise a verbose fit and assert stdout/stderr do not carry the pre-fix chatter tokens.
     """
     import pandas as pd
     from mlframe.feature_selection.filters import MRMR
@@ -160,10 +155,9 @@ def test_fs_p2_3_mrmr_fit_emits_no_print_chatter(capsys):
 def test_fs_l_2_float_target_with_high_ratio_treated_as_regression(caplog):
     """Float dtype y with samples/unique ratio > 100 must NOT be flagged as classification.
 
-    Pre-fix the bare ``len(y)/nunique > 100`` heuristic on a zero-inflated regression target
-    misclassified the target to classification path. We probe the heuristic decision directly
-    via the MRMR.target_type attribute after a quick fit (no run_additional_rfecv_minutes so
-    CatBoost isn't involved at all -- the heuristic still has to decide internally).
+    Pre-fix the bare ``len(y)/nunique > 100`` heuristic on a zero-inflated regression target misclassified the target to classification path. We probe the heuristic
+    decision directly via the MRMR.target_type attribute after a quick fit (no run_additional_rfecv_minutes so CatBoost isn't involved at all -- the heuristic still
+    has to decide internally).
     """
     import pandas as pd
     from mlframe.feature_selection.filters import MRMR
@@ -223,10 +217,8 @@ def test_fe_p1_2_feature_types_first_flag_on_config():
 def test_fe_p1_2_phase_auto_detect_accepts_pandas_pre_snapshot():
     """``_phase_auto_detect_feature_types`` must accept ``train_df_pandas_pre_meta`` kwarg.
 
-    The original FE-P1-2 fix carried a full-frame ``train_df_pandas_pre`` shallow-copy; the follow-up
-    refactor swapped it for a mutation-immune dict snapshot (column / dtype / n_unique / non-null /
-    embedding-shape-sniff) so the source frame can no longer leak in-place numpy pokes into the
-    auto-detect view.
+    The original FE-P1-2 fix carried a full-frame ``train_df_pandas_pre`` shallow-copy; the follow-up refactor swapped it for a mutation-immune dict snapshot
+    (column / dtype / n_unique / non-null / embedding-shape-sniff) so the source frame can no longer leak in-place numpy pokes into the auto-detect view.
     """
     from mlframe.training.core._phase_helpers import _phase_auto_detect_feature_types
 
@@ -237,21 +229,17 @@ def test_fe_p1_2_phase_auto_detect_accepts_pandas_pre_snapshot():
 
 
 def test_fe_p1_2_pandas_pre_snapshot_used_when_provided():
-    """Verifies the detection code path: when ``train_df_pandas_pre_meta`` is supplied
-    and ``was_polars_input=False``, the auto-detect uses the metadata snapshot, not the
-    post-fit ``train_df``. We assert that a pandas object-dtype column captured in the
-    snapshot ends up classified as a text candidate (cardinality > threshold) whereas
-    the same column in the post-fit (ordinal-encoded) frame would not be promoted
-    because its dtype is int."""
+    """Verifies the detection code path: when ``train_df_pandas_pre_meta`` is supplied and ``was_polars_input=False``, the auto-detect uses the metadata snapshot, not
+    the post-fit ``train_df``. We assert that a pandas object-dtype column captured in the snapshot ends up classified as a text candidate (cardinality > threshold)
+    whereas the same column in the post-fit (ordinal-encoded) frame would not be promoted because its dtype is int."""
     import pandas as pd
     from mlframe.training.configs import FeatureTypesConfig
     from mlframe.training.core._phase_helpers import _phase_auto_detect_feature_types
 
     n = 600  # rows -- above 1% min_non_null floor for promotion (default 0.01 * n = 6)
     rng = np.random.default_rng(0)
-    # Pre-fit pandas frame: high-cardinality string column "skills_text". We materialise the dict
-    # snapshot directly (mirroring what _phase_fit_pipeline bakes) so the test exercises the dict
-    # consumer path without depending on the upstream phase running.
+    # Pre-fit pandas frame: high-cardinality string column "skills_text". We materialise the dict snapshot directly (mirroring what _phase_fit_pipeline bakes) so the
+    # test exercises the dict consumer path without depending on the upstream phase running.
     pre_pd = pd.DataFrame(
         {
             "skills_text": [f"unique_token_{i % 500}" for i in range(n)],
@@ -270,9 +258,8 @@ def test_fe_p1_2_pandas_pre_snapshot_used_when_provided():
         "embedding_object_cols": [],
         "shape": tuple(pre_pd.shape),
     }
-    # Post-fit pandas frame: same skills_text but ordinal-encoded to int (what the ordinal encoder
-    # produces). If detection ran on this it would silently treat the column as numeric and skip
-    # text promotion.
+    # Post-fit pandas frame: same skills_text but ordinal-encoded to int (what the ordinal encoder produces). If detection ran on this it would silently treat the
+    # column as numeric and skip text promotion.
     post_pd = pd.DataFrame(
         {
             "skills_text": rng.integers(0, 500, size=n, dtype=np.int32),
@@ -338,10 +325,9 @@ def test_fe_p1_2_pandas_pre_snapshot_used_when_provided():
 def test_fe_p1_3_phase_helpers_is_callable():
     """``_phase_fit_pipeline`` must remain a callable entry point in _phase_helpers.
 
-    The polars-pre snapshot + back-merge logic happens INSIDE _phase_fit_pipeline as a local
-    variable + merge loop; it is not surfaced via the function signature. The unit-level back-merge
-    behaviour itself is covered by test_fe_p1_3_back_merge_logic_executes_in_unit below; here we
-    only assert the function exists and is callable so a refactor that renames / moves it trips."""
+    The polars-pre snapshot + back-merge logic happens INSIDE _phase_fit_pipeline as a local variable + merge loop; it is not surfaced via the function signature.
+    The unit-level back-merge behaviour itself is covered by test_fe_p1_3_back_merge_logic_executes_in_unit below; here we only assert the function exists and is
+    callable so a refactor that renames / moves it trips."""
     from mlframe.training.core._phase_helpers import _phase_fit_pipeline
 
     assert callable(_phase_fit_pipeline)
@@ -350,9 +336,8 @@ def test_fe_p1_3_phase_helpers_is_callable():
 def test_fe_p1_3_back_merge_logic_executes_in_unit():
     """Reproduce the back-merge merge-loop in isolation.
 
-    The unit asserts: given a polars-pre frame with cols ``[a, b]`` and a
-    post-pipeline pandas frame with cols ``[a, b, ext_pysr_0]``, the new
-    column lands on the polars-pre frame as well, preserving row order."""
+    The unit asserts: given a polars-pre frame with cols ``[a, b]`` and a post-pipeline pandas frame with cols ``[a, b, ext_pysr_0]``, the new column lands on the
+    polars-pre frame as well, preserving row order."""
     pl = pytest.importorskip("polars")
     import pandas as pd
 
@@ -383,8 +368,7 @@ def test_fe_p1_3_back_merge_logic_executes_in_unit():
 
 
 def test_fe_p2_5_default_catboost_encoder_seeded():
-    """Two calls to _get_pipeline_components with the same random_seed must
-    produce CatBoostEncoders with the same random_state attribute."""
+    """Two calls to _get_pipeline_components with the same random_seed must produce CatBoostEncoders with the same random_state attribute."""
     pytest.importorskip("category_encoders")
     from mlframe.training.core._setup_helpers import _get_pipeline_components
     from mlframe.training.configs import PreprocessingConfig
@@ -399,8 +383,7 @@ def test_fe_p2_5_default_catboost_encoder_seeded():
 
 
 def test_fe_p2_5_default_catboost_encoder_output_deterministic():
-    """End-to-end determinism: fitting two encoders with the same seed on the
-    same data must yield the same transform output."""
+    """End-to-end determinism: fitting two encoders with the same seed on the same data must yield the same transform output."""
     pytest.importorskip("category_encoders")
     import pandas as pd
     from mlframe.training.core._setup_helpers import _get_pipeline_components
@@ -417,10 +400,8 @@ def test_fe_p2_5_default_catboost_encoder_output_deterministic():
     )
     y = np.array([0, 1, 0, 1, 0, 1, 1, 0] * 4, dtype=np.int64)
 
-    # category_encoders 2.6 / sklearn < 1.6 combo (Python 3.9 CI) breaks the
-    # ``__sklearn_tags__`` super() chain inside CatBoostEncoder.fit; skip on
-    # the upstream-incompat path (same guard as
-    # ``test_kfold_helper_produces_different_encoding_than_fit_all`` etc).
+    # category_encoders 2.6 / sklearn < 1.6 combo (Python 3.9 CI) breaks the ``__sklearn_tags__`` super() chain inside CatBoostEncoder.fit; skip on the
+    # upstream-incompat path (same guard as ``test_kfold_helper_produces_different_encoding_than_fit_all`` etc).
     skip_if_catboost_encoder_tags_broken()
     out1 = enc1.fit_transform(df, y)
     out2 = enc2.fit_transform(df, y)
@@ -434,8 +415,7 @@ def test_fe_p2_5_default_catboost_encoder_output_deterministic():
 
 
 def test_fe_l_1_build_pipeline_signature_no_output_format():
-    """``ModelPipelineStrategy.build_pipeline`` must not advertise
-    ``output_format`` (was dropped during FE-L-1 cleanup)."""
+    """``ModelPipelineStrategy.build_pipeline`` must not advertise ``output_format`` (was dropped during FE-L-1 cleanup)."""
     from mlframe.training.strategies import ModelPipelineStrategy, TreeModelStrategy
 
     base_sig = inspect.signature(ModelPipelineStrategy.build_pipeline)
@@ -453,8 +433,7 @@ def test_fe_l_3_int8_date_columns_pass_through_unchanged():
     """When create_polarsds_pipeline runs over a frame containing Int8 date-decomposition
     columns (day/weekday/month/hour) those columns must stay Int8, not get widened to Float32."""
     pl = pytest.importorskip("polars")
-    # Need the .pipeline submodule specifically; some polars_ds installs ship
-    # core polars_ds without the Pipeline / Blueprint classes (legacy split builds).
+    # Need the .pipeline submodule specifically; some polars_ds installs ship core polars_ds without the Pipeline / Blueprint classes (legacy split builds).
     pytest.importorskip("polars_ds.pipeline")
     from mlframe.training.pipeline import create_polarsds_pipeline
     from mlframe.training.configs import PreprocessingBackendConfig
@@ -479,8 +458,7 @@ def test_fe_l_3_int8_date_columns_pass_through_unchanged():
     pipe = create_polarsds_pipeline(df, cfg, verbose=0)
     assert pipe is not None
     out = pipe.transform(df)
-    # Int8 date-decomp cols must remain Int8 (or at least NOT have been
-    # upcast to Float32 / Float64); wide int64 column SHOULD have been cast to f32.
+    # Int8 date-decomp cols must remain Int8 (or at least NOT have been upcast to Float32 / Float64); wide int64 column SHOULD have been cast to f32.
     out_schema = dict(out.schema)
     assert out_schema["day"] == pl.Int8, f"Int8 'day' column was widened to {out_schema['day']}; FE-L-3 fix not landed."
     assert out_schema["month"] == pl.Int8, f"Int8 'month' column was widened to {out_schema['month']}; FE-L-3 fix not landed."

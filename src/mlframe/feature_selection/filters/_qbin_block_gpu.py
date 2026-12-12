@@ -32,7 +32,8 @@ _SORT_BYTES_PER_ROW_COLUMN = 24
 def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool = False, two_class: bool = True, out_dtype: Any = None) -> "Any":
     """Resident int64 codes ``(k, n)`` of the rows of the resident float matrix ``xd`` ``(k, n)`` (one column per row, contiguous); row ``j`` equals ``_sync_free_qbin_codes(cp, xd[j], nbins)``.
     ``two_class=False`` gives a column with at most two distinct edges the single code 0 (the host kernel's rule with ``two_class=False``) instead of the threshold at its upper edge.
-    ``out_dtype`` int8 / int16 writes the codes in that type from the counting kernel (the same values; at most ``nbins`` + 1 edges are counted), without the int64 block and its cast."""
+    ``out_dtype`` int8 / int16 writes the codes in that type from the counting kernel (the same values; at most ``nbins`` + 1 edges are counted), without the int64 block and its cast.
+    """
     k, n = int(xd.shape[0]), int(xd.shape[1])
     # the quantiles as np.quantile's reference forms them (linspace(0, 1) is i * step): linspace(0, 100) / 100 rounds 1/3 and 2/3 differently and moved some edges
     qs = cp.linspace(0.0, 1.0, int(nbins) + 1)
@@ -285,7 +286,8 @@ def resident_qbin_codes_block(columns: Sequence[np.ndarray], nbins: int, dtype: 
 def group_mi_block_gpu(columns: Sequence[np.ndarray], y_codes: np.ndarray, nbins: int, frame: Any = None, names: "Sequence[Any] | None" = None) -> "np.ndarray | None":
     """``MI(qbin(column); y_codes)`` of every host column of ``columns`` (finite, not constant) in one device pass, as ``_cheap_mi_with_y`` computes it per column: numpy's linear-interpolated interior edges, ``searchsorted(side="right")`` codes, plug-in MI in nats.
 
-    One ``cp.sort(axis=1)`` of the block gives every column's edges and one fused kernel bins, histograms and scores all columns. ``None`` when the device path fails or the (bins x y classes) tile does not fit, so the caller keeps its per-column loop. ``frame`` and ``names`` (column ``j`` is ``frame[names[j]]``) let the block come from the frame store."""
+    One ``cp.sort(axis=1)`` of the block gives every column's edges and one fused kernel bins, histograms and scores all columns. ``None`` when the device path fails or the (bins x y classes) tile does not fit, so the caller keeps its per-column loop. ``frame`` and ``names`` (column ``j`` is ``frame[names[j]]``) let the block come from the frame store.
+    """
     try:
         import cupy as cp
 

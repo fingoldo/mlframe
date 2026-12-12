@@ -4,11 +4,9 @@ Pre-fix the function always allocated a single hoisted ``(n, max_n_combs *
 |binary|)`` float32 scratch buffer. On n=4M with the medium preset this is
 ~17.6 GiB and the suite crashed with numpy.core._exceptions._ArrayMemoryError.
 
-Post-fix it estimates the required buffer, checks psutil.virtual_memory()
-.available, and falls back to a recompute-from-metadata path (1D scratch +
-on-demand survivor rebuild) when RAM is tight. The two paths must produce
-identical survivors -- the test below forces the fallback by setting the
-budget ratio to 0.0 and asserts byte-identical output vs the fast path.
+Post-fix it estimates the required buffer, checks psutil.virtual_memory() .available, and falls back to a recompute-from-metadata path (1D scratch + on-demand
+survivor rebuild) when RAM is tight. The two paths must produce identical survivors -- the test below forces the fallback by setting the budget ratio to 0.0 and
+asserts byte-identical output vs the fast path.
 """
 
 from __future__ import annotations
@@ -131,8 +129,7 @@ class TestDispatcher:
         assert can is True
 
     def test_dispatcher_picks_fallback_under_tight_budget(self, synthetic_pair_inputs, monkeypatch):
-        """When budget ratio is zero, the hoist path can never be taken; the
-        recompute fallback must run and still produce well-formed output."""
+        """When budget ratio is zero, the hoist path can never be taken; the recompute fallback must run and still produce well-formed output."""
         monkeypatch.setattr(fe_mod, "_FE_BUFFER_RAM_BUDGET_RATIO", 0.0)
         res = _run_check(synthetic_pair_inputs, unary_preset="minimal", binary_preset="minimal")
         assert (0, 1) in res
@@ -145,10 +142,9 @@ class TestDispatcher:
 
 
 class TestHoistHeadroomAcceptance:
-    """HOIST-GATE RE-CALIBRATION (2026-06-24): a buffer that is small relative to available RAM
-    must HOIST even when it exceeds the conservative relative budget, AS LONG AS its realistic
-    peak footprint (buffer * overhead * workers) leaves >= the host reserve free. At large n the
-    footprint approaches available, so the OOM-protecting decline must still fire."""
+    """HOIST-GATE RE-CALIBRATION (2026-06-24): a buffer that is small relative to available RAM must HOIST even when it exceeds the conservative relative budget, AS
+    LONG AS its realistic peak footprint (buffer * overhead * workers) leaves >= the host reserve free. At large n the footprint approaches available, so the
+    OOM-protecting decline must still fire."""
 
     def _force_avail(self, monkeypatch, available_bytes):
         # The reading is pinned at the function that makes it, not in the 0.25 s TTL cache: the decision's first call can take longer than that
@@ -201,8 +197,7 @@ def _pair_keys(res):
 
 
 class TestSubsampleMode:
-    """subsample_n > 0 forces the MI sweep onto a row subset but survivor
-    columns must still be produced at full n (mrmr.py contract)."""
+    """subsample_n > 0 forces the MI sweep onto a row subset but survivor columns must still be produced at full n (mrmr.py contract)."""
 
     def _run_with_subsample(self, inputs, *, subsample_n: int):
         """Run with subsample."""
@@ -238,14 +233,11 @@ class TestSubsampleMode:
         )
 
     def test_subsample_returns_full_n_survivor_columns(self, synthetic_pair_inputs):
-        """Subsample n=120 of full n=200 -- the transformed_vals returned must still
-        have shape[0]==200 because the caller (mrmr.py) appends to its full-n data
-        array."""
+        """Subsample n=120 of full n=200 -- the transformed_vals returned must still have shape[0]==200 because the caller (mrmr.py) appends to its full-n data array."""
         full_n = len(synthetic_pair_inputs["df"])
         assert full_n == 200, "synthetic fixture sanity"
-        # Subsample fraction matters for MI estimation: too small and the noisy
-        # MI estimate fails the engineered_mi_prevalence gate. 120/200 (60%) is
-        # plenty for the synthetic strong-signal fixture.
+        # Subsample fraction matters for MI estimation: too small and the noisy MI estimate fails the engineered_mi_prevalence gate. 120/200 (60%) is plenty for the
+        # synthetic strong-signal fixture.
         res = self._run_with_subsample(synthetic_pair_inputs, subsample_n=120)
         assert (0, 1) in res
         this_pair_features, transformed_vals, _new_cols, _new_nbins, _msgs = res[(0, 1)]
@@ -275,9 +267,8 @@ class TestFastVsFallbackEquivalence:
     def _normalise_features(self, res_pair):
         """Normalise features."""
         _this_pair_features, transformed_vals, new_cols, _nbins, _msgs = res_pair
-        # Use new_cols as the deterministic key; columns rebuilt from the same
-        # (a_key, b_key, bin_func_name) metadata must match bit-for-bit up to
-        # the float32 rounding of the binary ufunc (which is deterministic).
+        # Use new_cols as the deterministic key; columns rebuilt from the same (a_key, b_key, bin_func_name) metadata must match bit-for-bit up to the float32 rounding of
+        # the binary ufunc (which is deterministic).
         return sorted(new_cols), transformed_vals
 
     @pytest.mark.fast
@@ -295,8 +286,7 @@ class TestFastVsFallbackEquivalence:
             fast_cols, fast_vals = self._normalise_features(fast[k])
             slow_cols, slow_vals = self._normalise_features(slow[k])
             assert fast_cols == slow_cols, f"{k}: survivor name set differs"
-            # Compare contents column-by-column under the canonical name order
-            # (both buffers may pack in a different idx order; align via new_cols).
+            # Compare contents column-by-column under the canonical name order (both buffers may pack in a different idx order; align via new_cols).
             fast_names = fast[k][2]
             slow_names = slow[k][2]
             fast_lookup = {nm: fast_vals[:, idx] for idx, nm in enumerate(fast_names)}
@@ -312,10 +302,8 @@ class TestFastVsFallbackEquivalence:
     def test_recompute_path_applies_linear_usability_tiebreak(self, synthetic_pair_inputs, monkeypatch):
         """Among MI-equal leaders the survivor is chosen by the linear-usability
         (|corr(y)|) tie-break. The recompute fallback (no hoisted buffer) has no
-        materialised columns, so it must REBUILD each leader's continuous column to
-        apply the SAME tie-break -- otherwise it picks a different survivor than the
-        buffered path. Regression for the (0,1) divergence
-        max(a,sqrt(b)) (buffered) vs add(sqr(a),abs(b)) (recompute)."""
+        materialised columns, so it must REBUILD each leader's continuous column to apply the SAME tie-break -- otherwise it picks a different survivor than the
+        buffered path. Regression for the (0,1) divergence max(a,sqrt(b)) (buffered) vs add(sqr(a),abs(b)) (recompute)."""
         monkeypatch.setattr(fe_mod, "_FE_BUFFER_RAM_BUDGET_RATIO", 1.0)
         fast = _run_check(synthetic_pair_inputs, unary_preset="minimal", binary_preset="minimal")
         monkeypatch.setattr(fe_mod, "_FE_BUFFER_RAM_BUDGET_RATIO", 0.0)
@@ -324,10 +312,9 @@ class TestFastVsFallbackEquivalence:
 
 
 class TestAbsoluteBufferCeiling:
-    """2026-07-09: the relative budget (0.3*(available-reserve)/(3.0*n_workers)) re-inflates the hoisted
-    buffer to tens of GB every time psutil reports abundant free RAM (the audit's RAM-sawtooth root-cause
-    candidate). An ABSOLUTE ceiling (``_fe_buffer_absolute_max_bytes``, default 8 GiB, env
-    ``MLFRAME_FE_BUFFER_MAX_GB``) must cap the decision regardless of how much RAM is free."""
+    """2026-07-09: the relative budget (0.3*(available-reserve)/(3.0*n_workers)) re-inflates the hoisted buffer to tens of GB every time psutil reports abundant free
+    RAM (the audit's RAM-sawtooth root-cause candidate). An ABSOLUTE ceiling (``_fe_buffer_absolute_max_bytes``, default 8 GiB, env ``MLFRAME_FE_BUFFER_MAX_GB``)
+    must cap the decision regardless of how much RAM is free."""
 
     def _force_avail(self, monkeypatch, available_bytes):
         """Force avail."""

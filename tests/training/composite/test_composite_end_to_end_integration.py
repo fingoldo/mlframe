@@ -1,27 +1,21 @@
 """End-to-end + property integration suite over the WHOLE composite surface.
 
-Robustness / QA layer that exercises realistic composite-target flows the
-per-feature unit tests do not, plus invariants that must hold across the entire
-transform registry and every new estimator family. Nothing here adds a transform
-or touches production code -- it is a contract net over the public API:
+Robustness / QA layer that exercises realistic composite-target flows the per-feature unit tests do not, plus invariants that must hold across the entire
+transform registry and every new estimator family. Nothing here adds a transform or touches production code -- it is a contract net over the public API:
 
-1. ``suggest_discovery_config`` -> ``discover_and_wrap`` -> ``predict`` ->
-   ``calibrate_conformal`` -> ``predict_interval`` on a temporal right-skewed
-   frame (the canonical "I just want a fitted composite predictor" path).
+1. ``suggest_discovery_config`` -> ``discover_and_wrap`` -> ``predict`` -> ``calibrate_conformal`` -> ``predict_interval`` on a temporal right-skewed frame (the
+   canonical "I just want a fitted composite predictor" path).
 2. :class:`CompositeQuantileEstimator` -- non-crossing + nominal coverage.
 3. :class:`CompositeClassificationEstimator` -- multiclass proba + a finite
    ``calibration_report`` ECE.
 4. :class:`CompositeGLMEstimator` -- Poisson predictions are non-negative + finite.
 5. :class:`CompositeMultiOutputEstimator` -- ``(n, K)`` shape + finite columns.
-6. Property test: for EVERY registry transform, ``fit`` -> ``predict`` on random
-   in-domain data yields all-finite ``y`` inside the fitted train envelope.
-7. pandas / polars parity across the high-level point-estimator path
-   (bit-identical predictions).
+6. Property test: for EVERY registry transform, ``fit`` -> ``predict`` on random in-domain data yields all-finite ``y`` inside the fitted train envelope.
+7. pandas / polars parity across the high-level point-estimator path (bit-identical predictions).
 8. pickle + ``sklearn.clone`` round-trip of each new estimator family.
 
 Speed: synthetic n <= 800, tiny inners (``max_iter`` / ``n_estimators`` <= 60),
-so each test stays well under 5 s. Optional inners (LightGBM) are guarded with
-``importorskip`` -- the pinball / GLM / margin families need a gradient-boosting
+so each test stays well under 5 s. Optional inners (LightGBM) are guarded with ``importorskip`` -- the pinball / GLM / margin families need a gradient-boosting
 inner with a raw-margin / pinball path, which the sklearn fallbacks do not give.
 """
 
@@ -52,13 +46,11 @@ from mlframe.training.composite.transforms import _TRANSFORMS_REGISTRY, get_tran
 # Shared synthetic data builders (cheap, deterministic).
 # ----------------------------------------------------------------------
 def _temporal_skewed_frame(n: int = 800, seed: int = 7):
-    """A time-ordered frame whose target depends strongly on a base ``lag``
-    column with a right-skewed multiplicative residual -- the regime
-    ``discover_and_wrap`` is built for (a dominant affine base + skew tail).
+    """A time-ordered frame whose target depends strongly on a base ``lag`` column with a right-skewed multiplicative residual -- the regime ``discover_and_wrap`` is
+    built for (a dominant affine base + skew tail).
 
-    Returns ``(df, train_idx, holdout_idx)``; the holdout is a disjoint
-    forward (later-in-time) slice so the conformal calibration rows are
-    exchangeable with the test rows and never seen by the inner.
+    Returns ``(df, train_idx, holdout_idx)``; the holdout is a disjoint forward (later-in-time) slice so the conformal calibration rows are exchangeable with the
+    test rows and never seen by the inner.
     """
     rng = np.random.default_rng(seed)
     lag = rng.normal(50.0, 8.0, n)
@@ -98,8 +90,7 @@ def _has_lightgbm() -> bool:
 
 
 # ----------------------------------------------------------------------
-# (1) Full high-level flow: suggest -> discover_and_wrap -> predict ->
-#     calibrate_conformal -> predict_interval.
+# (1) Full high-level flow: suggest -> discover_and_wrap -> predict -> calibrate_conformal -> predict_interval.
 # ----------------------------------------------------------------------
 class TestHighLevelDiscoverAndWrapFlow:
     """Groups tests covering high level discover and wrap flow."""
@@ -138,16 +129,14 @@ class TestHighLevelDiscoverAndWrapFlow:
         assert np.isfinite(point).all()
 
         lower, upper = res.estimator.predict_interval(X_ho, alpha=0.1)
-        # Valid band ordering + coverage near the nominal 1 - alpha. Split
-        # conformal guarantees marginal coverage >= 1 - alpha under
-        # exchangeability; allow a finite-sample slack downward.
+        # Valid band ordering + coverage near the nominal 1 - alpha. Split conformal guarantees marginal coverage >= 1 - alpha under exchangeability; allow a
+        # finite-sample slack downward.
         assert (lower <= upper).all()
         coverage = float(((y_ho >= lower) & (y_ho <= upper)).mean())
         assert coverage >= 0.80, f"conformal coverage {coverage:.3f} < 0.80"
 
     def test_discover_and_wrap_no_spec_returns_graceful_none(self) -> None:
-        # Pure-noise target with no usable base -> discovery yields no spec; the
-        # helper must return estimator/spec=None and a non-empty report, not crash.
+        # Pure-noise target with no usable base -> discovery yields no spec; the helper must return estimator/spec=None and a non-empty report, not crash.
         """Discover and wrap no spec returns graceful none."""
         rng = np.random.default_rng(0)
         n = 400
@@ -192,8 +181,7 @@ class TestCompositeQuantileEstimator:
         assert M.shape == (len(X), 3)
         # Non-crossing: every row ascending after the enforced sort.
         assert (np.diff(M, axis=1) >= -1e-9).all()
-        # The 80% central band [q0.1, q0.9] should cover ~80% of train y; with
-        # the affine residual structure this is comfortably attainable.
+        # The 80% central band [q0.1, q0.9] should cover ~80% of train y; with the affine residual structure this is comfortably attainable.
         cov = float(((y >= M[:, 0]) & (y <= M[:, 2])).mean())
         assert cov >= 0.70, f"central-band coverage {cov:.3f} < 0.70"
 
@@ -312,15 +300,13 @@ class TestCompositeMultiOutputEstimator:
 # (6) Property test over the WHOLE registry.
 # ----------------------------------------------------------------------
 def _property_frame(transform, n: int = 400, seed: int = 0):
-    """Build (X, y) valid for ``transform``: strictly-positive base + target so
-    the ratio / log / reciprocal / geometric domains all hold, a string group
-    column for grouped transforms, and a multi-base pair for multi-base ones."""
+    """Build (X, y) valid for ``transform``: strictly-positive base + target so the ratio / log / reciprocal / geometric domains all hold, a string group column for
+    grouped transforms, and a multi-base pair for multi-base ones."""
     rng = np.random.default_rng(seed)
     base = rng.uniform(2.0, 9.0, n)  # strictly positive -> ratio/log domains ok
     base2 = rng.uniform(2.0, 9.0, n)
     groups = rng.integers(0, 5, n).astype(str)
-    # Strictly-positive target with a real dependence on base so OLS / spline /
-    # PCHIP fits are well-posed; +1.0 floor keeps log/reciprocal domains valid.
+    # Strictly-positive target with a real dependence on base so OLS / spline / PCHIP fits are well-posed; +1.0 floor keeps log/reciprocal domains valid.
     y = 1.3 * base + 0.5 * base2 + np.abs(rng.normal(0.0, 0.5, n)) + 1.0
     X = pd.DataFrame(
         {
@@ -335,10 +321,8 @@ def _property_frame(transform, n: int = 400, seed: int = 0):
 
 @pytest.mark.parametrize("transform_name", sorted(_TRANSFORMS_REGISTRY))
 def test_property_every_transform_fit_predict_finite_in_envelope(transform_name) -> None:
-    """For every registered transform: fit -> predict on random in-domain data
-    yields all-finite y inside the fitted train envelope ``[y_clip_low,
-    y_clip_high]``. This is the global contract every transform must satisfy
-    through the estimator wrapper, independent of which one it is."""
+    """For every registered transform: fit -> predict on random in-domain data yields all-finite y inside the fitted train envelope ``[y_clip_low, y_clip_high]``. This
+    is the global contract every transform must satisfy through the estimator wrapper, independent of which one it is."""
     transform = get_transform(transform_name)
     # Stable per-transform seed (process-hash salting would make it flaky):
     # CRC32 of the name is deterministic across runs.
@@ -373,8 +357,7 @@ def test_property_every_transform_fit_predict_finite_in_envelope(transform_name)
     params = est.fitted_params_
     lo = params.get("y_clip_low", float("-inf"))
     hi = params.get("y_clip_high", float("inf"))
-    # The wrapper clips every prediction into the train envelope, so this must
-    # hold by construction -- a violation means the clip was bypassed.
+    # The wrapper clips every prediction into the train envelope, so this must hold by construction -- a violation means the clip was bypassed.
     assert (pred >= lo - 1e-6).all(), f"{transform_name}: prediction below envelope"
     assert (pred <= hi + 1e-6).all(), f"{transform_name}: prediction above envelope"
 
@@ -411,9 +394,8 @@ class TestPandasPolarsParity:
 # (8) pickle + clone round-trip of each new estimator family.
 # ----------------------------------------------------------------------
 def _families_for_roundtrip():
-    """Yield ``(estimator, X, y)`` for each new estimator family, choosing a
-    valid inner per family. LightGBM-dependent families are skipped when the
-    optional dep is absent (the pinball / margin paths need a GBDT inner)."""
+    """Yield ``(estimator, X, y)`` for each new estimator family, choosing a valid inner per family. LightGBM-dependent families are skipped when the optional dep is
+    absent (the pinball / margin paths need a GBDT inner)."""
     X, y, base = _regression_xy(n=400, seed=71)
     y_pos = np.abs(y) + 1.0
     cases = [

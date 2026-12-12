@@ -18,12 +18,9 @@ logger = logging.getLogger(__name__)
 # n_sub=30k f32 is 120KB, so 8KB cleanly separates scalar decisions from bulk data).
 BULK_BYTES = 8192
 
-# residency_audit monkeypatches
-# process-wide cp.asarray/cp.asnumpy/cp.ndarray.get with no reentrancy guard. Two overlapping
-# residency_audit() regions on different threads would have the second region's "_orig_*" capture be
-# the first region's wrapper (not the true original), and whichever region exits first restores to a
-# stale value - silently corrupting the surviving region's byte tally with no error. Serialize entry
-# so only one region's monkeypatch is ever installed at a time.
+# residency_audit monkeypatches process-wide cp.asarray/cp.asnumpy/cp.ndarray.get with no reentrancy guard. Two overlapping residency_audit() regions on different
+# threads would have the second region's "_orig_*" capture be the first region's wrapper (not the true original), and whichever region exits first restores to a
+# stale value - silently corrupting the surviving region's byte tally with no error. Serialize entry so only one region's monkeypatch is ever installed at a time.
 _AUDIT_LOCK = threading.RLock()  # RLock: a same-thread nested residency_audit() must not deadlock
 _TAG = threading.local()
 _NESTED = threading.local()  # set while cp.asnumpy runs, because it calls ndarray.get itself and must not be tallied twice
@@ -191,9 +188,8 @@ def _restore_sync_methods(cp, orig_sync: dict) -> None:
 
 @contextlib.contextmanager
 def residency_audit() -> Iterator[ResidencyReport]:
-    """Context manager yielding a :class:`ResidencyReport`. Records H2D bytes (``cp.asarray`` of a host array)
-    and D2H bytes (``ndarray.get`` / ``cp.asnumpy``) for the enclosed region. No-op (empty report) when cupy is
-    unavailable. Intended for tests / profiling, not the production path."""
+    """Context manager yielding a :class:`ResidencyReport`. Records H2D bytes (``cp.asarray`` of a host array) and D2H bytes (``ndarray.get`` / ``cp.asnumpy``) for the
+    enclosed region. No-op (empty report) when cupy is unavailable. Intended for tests / profiling, not the production path."""
     rep = ResidencyReport()
     try:
         import cupy as cp

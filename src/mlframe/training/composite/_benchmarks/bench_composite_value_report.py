@@ -4,12 +4,10 @@ Run: ``python -m mlframe.training.composite._benchmarks.bench_composite_value_re
 
 Two questions:
 1. cProfile of ``build_composite_value_report`` at prod shape -> where does the wall go?
-2. Grouped SSE reduction A/B: the shipped fused single-pass ``numba.njit`` kernel vs the ``np.bincount``
-   fallback. The njit kernel computes counts + SSE(raw) + SSE(comp) + SSE(lag) in ONE sweep over the codes
-   (no intermediate squared-error arrays); the bincount path does 3-4 O(n) passes. Measured ~9-10x on the
-   isolated reduction (3.3 ms vs 32 ms), and folding the finite-mask into the same sweep drops the report
-   end-to-end from ~127 ms to ~31 ms (4.1x). Verdict: njit is the DEFAULT (``_grouped_stats``), bincount is
-   the no-numba fallback. After the reduction, ``pd.factorize`` (~16 ms) is the next cost.
+2. Grouped SSE reduction A/B: the shipped fused single-pass ``numba.njit`` kernel vs the ``np.bincount`` fallback. The njit kernel computes counts + SSE(raw) +
+   SSE(comp) + SSE(lag) in ONE sweep over the codes (no intermediate squared-error arrays); the bincount path does 3-4 O(n) passes. Measured ~9-10x on the isolated
+   reduction (3.3 ms vs 32 ms), and folding the finite-mask into the same sweep drops the report end-to-end from ~127 ms to ~31 ms (4.1x). Verdict: njit is the
+   DEFAULT (``_grouped_stats``), bincount is the no-numba fallback. After the reduction, ``pd.factorize`` (~16 ms) is the next cost.
 """
 from __future__ import annotations
 

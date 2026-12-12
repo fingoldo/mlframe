@@ -1,18 +1,12 @@
 """Regression: hoisting the loop-invariant I(X1; Y) out of the conditional-null
-permutation loop in ``_confirm_pairs_via_permutation`` must NOT change the
-confidence output (bit-identical by construction).
+permutation loop in ``_confirm_pairs_via_permutation`` must NOT change the confidence output (bit-identical by construction).
 
-Under ``permutation_null="conditional"`` only X2 is shuffled inside the inner
-permutation loop; X1 (cls_x1/fq_x1) and Y (classes_y/freqs_y) are never mutated,
-so I(X1; Y) is loop-invariant. The optimization computes it once before the loop
-instead of every permutation.
+Under ``permutation_null="conditional"`` only X2 is shuffled inside the inner permutation loop; X1 (cls_x1/fq_x1) and Y (classes_y/freqs_y) are never mutated,
+so I(X1; Y) is loop-invariant. The optimization computes it once before the loop instead of every permutation.
 
-This test pins that the shipped (hoisted) ``_confirm_pairs_via_permutation``
-produces exactly the same per-pair confidence as a reference re-implementation of
-the SAME algorithm that recomputes I(X1; Y) every permutation (the pre-fix form).
-Equality must be EXACT -- the optimization removes redundant work, never changes
-numerics. A future "just recompute it / inline it differently" that breaks the
-invariance assumption fails here.
+This test pins that the shipped (hoisted) ``_confirm_pairs_via_permutation`` produces exactly the same per-pair confidence as a reference re-implementation of
+the SAME algorithm that recomputes I(X1; Y) every permutation (the pre-fix form). Equality must be EXACT -- the optimization removes redundant work, never
+changes numerics. A future "just recompute it / inline it differently" that breaks the invariance assumption fails here.
 
 Bench: src/mlframe/feature_selection/filters/_benchmarks/bench_cat_confirm_conditional_hoist_x1_mi.py
 """
@@ -151,8 +145,7 @@ def test_conditional_null_hoist_x1_mi_bit_identical(n_perms):
         dtype,
     )
 
-    # fwer_correction="none" -> shipped confidence is the raw per-pair confidence,
-    # which must match the per-perm-recompute reference EXACTLY.
+    # fwer_correction="none" -> shipped confidence is the raw per-pair confidence, which must match the per-perm-recompute reference EXACTLY.
     assert set(conf) == set(ref)
     for key in ref:
         assert conf[key] == ref[key], f"hoisted I(X1;Y) changed confidence for {key}: {conf[key]!r} != reference {ref[key]!r}"

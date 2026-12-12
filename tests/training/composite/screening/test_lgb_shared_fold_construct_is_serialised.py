@@ -1,9 +1,8 @@
 """LightGBM dataset construction runs one thread at a time.
 
-A production Jupyter kernel died with a Windows access violation plus a heap corruption (0xc0000374) while 16 rerank
-threads were inside ``Booster.update`` and three more were inside a dataset construction. LightGBM's binning is not
-safe to enter concurrently, so the shared-fold cache must let only one thread construct at a time; training stays
-parallel, which is where the rerank's time actually goes.
+A production Jupyter kernel died with a Windows access violation plus a heap corruption (0xc0000374) while 16 rerank threads were inside ``Booster.update`` and
+three more were inside a dataset construction. LightGBM's binning is not safe to enter concurrently, so the shared-fold cache must let only one thread construct
+at a time; training stays parallel, which is where the rerank's time actually goes.
 """
 
 from __future__ import annotations

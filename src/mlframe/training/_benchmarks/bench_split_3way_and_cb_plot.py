@@ -2,18 +2,14 @@
 
 Run: python -m mlframe.training._benchmarks.bench_split_3way_and_cb_plot
 
-lead1 -- multilabel stratified split: the old path called
-MultilabelStratifiedShuffleSplit TWICE (test carve over all N, then val carve
-over the remainder), each re-running the full O(n*K*iters) greedy. The new
-_stratified_split_3way does ONE greedy IterativeStratification pass into three
+lead1 -- multilabel stratified split: the old path called MultilabelStratifiedShuffleSplit TWICE (test carve over all N, then val carve over the remainder),
+each re-running the full O(n*K*iters) greedy. The new _stratified_split_3way does ONE greedy IterativeStratification pass into three
 folds. Measured n=50k, K=6:  OLD ~1118ms -> NEW ~622ms == 1.80x (~496ms saved),
 split valid/disjoint/deterministic, per-label rate deviation <= 6e-5.
 
-lead2 -- CatBoost .fit(plot=...): the wrapper omitted plot=, so CB instantiates
-a MetricVisualizer/ipywidget even headless. _maybe_disable_cb_plot injects
-plot=False outside an interactive kernel. Pure-config, no numerics change.
-Measured cost saved depends on the widget backend (25ms minimum on a headless
-dev host; up to ~1.5s/fit where the ipywidgets render thread actually spawns).
+lead2 -- CatBoost .fit(plot=...): the wrapper omitted plot=, so CB instantiates a MetricVisualizer/ipywidget even headless. _maybe_disable_cb_plot injects
+plot=False outside an interactive kernel. Pure-config, no numerics change. Measured cost saved depends on the widget backend (25ms minimum on a headless dev
+host; up to ~1.5s/fit where the ipywidgets render thread actually spawns).
 """
 from __future__ import annotations
 

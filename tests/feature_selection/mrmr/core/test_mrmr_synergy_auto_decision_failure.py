@@ -1,11 +1,8 @@
-"""Regression test: ``redundancy_aggregator='auto'``'s synergy-detector failure must be
-distinguishable from a genuine "data judged non-synergistic" decision.
+"""Regression test: ``redundancy_aggregator='auto'``'s synergy-detector failure must be distinguishable from a genuine "data judged non-synergistic" decision.
 
-Before the fix, ``self._synergy_auto_decision_`` only carried ``jmim_engaged`` (plus an
-``error`` key on failure, which callers were not guaranteed to check) -- both a crashed
-detector and a detector that legitimately judged the data non-synergistic set
-``jmim_engaged=False``, so a caller checking only that one key could not tell them apart.
-``detector_failed`` is now an explicit, always-present boolean disambiguating the two.
+Before the fix, ``self._synergy_auto_decision_`` only carried ``jmim_engaged`` (plus an ``error`` key on failure, which callers were not guaranteed to check) --
+both a crashed detector and a detector that legitimately judged the data non-synergistic set ``jmim_engaged=False``, so a caller checking only that one key
+could not tell them apart. ``detector_failed`` is now an explicit, always-present boolean disambiguating the two.
 """
 
 from __future__ import annotations
@@ -49,12 +46,10 @@ def test_synergy_detector_crash_sets_detector_failed_true(monkeypatch):
         """Stand in for ``detect_synergy`` and always raise, simulating a detector crash."""
         raise RuntimeError("simulated synergy-detector crash")
 
-    # Patch the name as bound in ``_mrmr_class`` (where ``fit()`` resolves it from), not the
-    # source ``_synergy_detector`` module: ``detect_synergy`` is imported at MODULE level (perf
-    # audit finding #6 -- hoisted out of fit()'s body), so ``fit()`` reads the reference already
-    # bound in ``_mrmr_class``'s own namespace, not a fresh lookup on the source module each
-    # call. Patching the source module would silently no-op here -- the standard
-    # "patch where it's used" rule for ``from x import y``-style imports.
+    # Patch the name as bound in ``_mrmr_class`` (where ``fit()`` resolves it from), not the source ``_synergy_detector`` module: ``detect_synergy`` is imported at
+    # MODULE level (perf audit finding #6 -- hoisted out of fit()'s body), so ``fit()`` reads the reference already bound in ``_mrmr_class``'s own namespace, not a
+    # fresh lookup on the source module each call. Patching the source module would silently no-op here -- the standard "patch where it's used" rule for ``from x
+    # import y``-style imports.
     monkeypatch.setattr(_mrmr_class_mod, "detect_synergy", _boom)
 
     X, y = _xy()

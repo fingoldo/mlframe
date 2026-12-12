@@ -1,12 +1,10 @@
 """biz_val + unit tests for ``proxy_mode="auto"`` (gt_08): the new ShapProxiedFS default.
 
-"auto" ALWAYS runs the cheap su_seeded synergy screen (regardless of the ``su_seeded_interactions``
-flag) and lets its permutation-null SNR gate decide the branch: empty ``kept`` -> the additive path
-runs BYTE-IDENTICAL to ``proxy_mode="additive"`` (the screen result is discarded); non-empty ``kept``
--> the same operand-rescue + sparse-candidate-augmentation path ``su_seeded_interactions=True``
-already ships. See ``research/gt_08_interaction_levers_auto_default.md`` section 3 for the design and
-``src/mlframe/feature_selection/_benchmarks/bench_shap_interaction_proxy.py`` for the pre-flip
-6-bed x 3-seed bench that validated the gate stays silent on every additive bed.
+"auto" ALWAYS runs the cheap su_seeded synergy screen (regardless of the ``su_seeded_interactions`` flag) and lets its permutation-null SNR gate decide the
+branch: empty ``kept`` -> the additive path runs BYTE-IDENTICAL to ``proxy_mode="additive"`` (the screen result is discarded); non-empty ``kept`` -> the same
+operand-rescue + sparse-candidate-augmentation path ``su_seeded_interactions=True`` already ships. See ``research/gt_08_interaction_levers_auto_default.md``
+section 3 for the design and ``src/mlframe/feature_selection/_benchmarks/bench_shap_interaction_proxy.py`` for the pre-flip 6-bed x 3-seed bench that validated
+the gate stays silent on every additive bed.
 """
 
 from __future__ import annotations

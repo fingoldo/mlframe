@@ -1,10 +1,9 @@
 """Regression tests for audits/full_audit_2026-07-21/x_security_robustness.md findings SEC-1..SEC-5.
 
-PROP-2 (route the SEC-1 call site through safe_joblib_load as a cheap first step, ahead of the larger
-sidecar-writing work) is implemented as part of SEC-1's fix. PROP-3 (defensive __getstate__/__setstate__
-on FeatureCache) is implemented as part of SEC-3's fix. PROP-1 is the same test SEC-4 asks for --
-covered below. PROP-4 (an offline-report config knob to switch away from CDN plotly.js) is a larger
-feature proposal with no reported bug -- deferred; SEC-5's fix only adds the documenting comment.
+PROP-2 (route the SEC-1 call site through safe_joblib_load as a cheap first step, ahead of the larger sidecar-writing work) is implemented as part of SEC-1's
+fix. PROP-3 (defensive __getstate__/__setstate__ on FeatureCache) is implemented as part of SEC-3's fix. PROP-1 is the same test SEC-4 asks for -- covered
+below. PROP-4 (an offline-report config knob to switch away from CDN plotly.js) is a larger feature proposal with no reported bug -- deferred; SEC-5's fix only
+adds the documenting comment.
 """
 
 from __future__ import annotations
@@ -35,9 +34,8 @@ class _ClassicGadget:
 def test_sec1_trainer_reload_refuses_planted_rce_gadget(tmp_path):
     """SEC-1 REGRESSION: the cached-model reload must not execute a planted classic RCE-gadget pickle.
 
-    Drives the real reload block with a planted file at the expected model path. The gadget is refused by
-    safe_joblib_load, so the block logs and falls back to retraining: the caller's model object comes back untouched
-    and the gadget's side effect never happens.
+    Drives the real reload block with a planted file at the expected model path. The gadget is refused by safe_joblib_load, so the block logs and falls back to
+    retraining: the caller's model object comes back untouched and the gadget's side effect never happens.
     """
     import joblib
 
@@ -56,10 +54,9 @@ def test_sec1_trainer_reload_refuses_planted_rce_gadget(tmp_path):
 
 
 def test_sec1_sec4_safe_joblib_load_blocks_classic_rce_gadget(tmp_path):
-    """SEC-4: a planted pickle using the classic os.system RCE gadget at an arbitrary path must be
-    refused by safe_joblib_load (the function SEC-1's fix now routes the cached-model reload through),
-    instead of silently executing. This is the exact "attacker plants a pickle at model_file_name"
-    scenario SEC-1's docstring describes, with zero prior regression coverage per SEC-4."""
+    """SEC-4: a planted pickle using the classic os.system RCE gadget at an arbitrary path must be refused by safe_joblib_load (the function SEC-1's fix now routes the
+    cached-model reload through), instead of silently executing. This is the exact "attacker plants a pickle at model_file_name" scenario SEC-1's docstring
+    describes, with zero prior regression coverage per SEC-4."""
     import os
     import pickle
 
@@ -131,9 +128,8 @@ def test_sec2_deserialize_still_falls_back_for_genuine_legacy_pickle(tmp_path):
 
 
 def test_sec3_feature_cache_survives_pickle_round_trip():
-    """SEC-3 REGRESSION: FeatureCache must be picklable (via __getstate__/__setstate__ dropping and
-    re-creating the unpicklable threading.Lock), matching the defensive pattern already applied to
-    training/neural/ranker.py's trainer_/CUDA-tensor exclusion for the same underlying bug class."""
+    """SEC-3 REGRESSION: FeatureCache must be picklable (via __getstate__/__setstate__ dropping and re-creating the unpicklable threading.Lock), matching the defensive
+    pattern already applied to training/neural/ranker.py's trainer_/CUDA-tensor exclusion for the same underlying bug class."""
     import pickle
     import threading
 

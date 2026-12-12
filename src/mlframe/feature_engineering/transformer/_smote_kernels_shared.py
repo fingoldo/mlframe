@@ -1,6 +1,5 @@
-"""Shared SMOTE-interpolation kernel for the clustered-SMOTE transformer family
-(``cluster_smote.py`` / ``bgm_clustered_smote.py``): independently duplicated across those
-modules, consolidated here so a fix can't silently drift out of sync across copies.
+"""Shared SMOTE-interpolation kernel for the clustered-SMOTE transformer family (``cluster_smote.py`` / ``bgm_clustered_smote.py``): independently duplicated
+across those modules, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 
@@ -30,10 +29,9 @@ def smote_synthesize_rowloop(X: np.ndarray, n_syn: int, k_neighbors: int, seed: 
     """Row-loop SMOTE interpolation (the pre-vectorization reference): draws + writes one output row per
     iteration. See ``smote_synthesize_vectorized`` for the bit-identical, faster gather+lerp variant.
 
-    NOT a production entry point -- no transformer calls this directly (use
-    ``smote_synthesize_minority_vectorized`` for that). This pair
-    exists solely as the ground-truth reference ``bench_borderline_smote_synthesize_vectorized.py`` and
-    ``bench_pseudo_smote_synthesize_vectorized.py`` diff their optimized kernels against.
+    NOT a production entry point -- no transformer calls this directly (use ``smote_synthesize_minority_vectorized`` for that). This pair exists solely as the
+    ground-truth reference ``bench_borderline_smote_synthesize_vectorized.py`` and ``bench_pseudo_smote_synthesize_vectorized.py`` diff their optimized kernels
+    against.
     """
     n_min = X.shape[0]
     from sklearn.neighbors import NearestNeighbors

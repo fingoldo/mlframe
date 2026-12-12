@@ -4,12 +4,11 @@ The shared-FI / cluster-vote combine rule (``fi_guard``, ``vote``, ``expand_clus
 injected-state unit tests in ``test_hybrid_selector.py``. This file covers the TREE-MEMBER capacity knob that those
 state-injection tests cannot reach because it only matters during a real fit: ``tree_max_depth``.
 
-``tree_max_depth`` controls the depth of the cheap LightGBM the tree member fits on raw X to propose co-occurrence
-operand pairs (``_tree_signals``). A pair is detected only when the GBM branches on BOTH operands WITHIN one tree, so
-a stump (depth=1) can never co-occur two features and proposes ZERO pairs -- the interaction product is never
-engineered. depth>=2 lets the tree branch on the interaction operands together, recovering the products. On a pure
-sign(a*b) interaction bed (operands with ~0 marginal signal, the regime MRMR's marginal-MI greedy structurally
-misses) this is the difference between engineering the recovering product columns and engineering nothing.
+``tree_max_depth`` controls the depth of the cheap LightGBM the tree member fits on raw X to propose co-occurrence operand pairs (``_tree_signals``). A pair is
+detected only when the GBM branches on BOTH operands WITHIN one tree, so a stump (depth=1) can never co-occur two features and proposes ZERO pairs -- the
+interaction product is never engineered. depth>=2 lets the tree branch on the interaction operands together, recovering the products. On a pure sign(a*b)
+interaction bed (operands with ~0 marginal signal, the regime MRMR's marginal-MI greedy structurally misses) this is the difference between engineering the
+recovering product columns and engineering nothing.
 """
 
 from __future__ import annotations
@@ -26,9 +25,8 @@ pytestmark = pytest.mark.timeout(1800)  # untimed biz_val real-fit tier: surface
 
 
 def _interaction_bed(seed: int = 0, n: int = 1000, p_noise: int = 4):
-    """y = Bernoulli(sigmoid(3 * a*b)): a pure two-way interaction. a, b each carry ~0 MARGINAL signal (their
-    individual MI with y is near zero), so only a model that branches on both together -- or engineers their
-    product -- recovers the signal. p_noise pure-noise columns share the frame."""
+    """y = Bernoulli(sigmoid(3 * a*b)): a pure two-way interaction. a, b each carry ~0 MARGINAL signal (their individual MI with y is near zero), so only a model that
+    branches on both together -- or engineers their product -- recovers the signal. p_noise pure-noise columns share the frame."""
     rng = np.random.default_rng(seed)
     a = rng.standard_normal(n)
     b = rng.standard_normal(n)
@@ -47,8 +45,7 @@ def test_biz_val_hybrid_tree_max_depth_recovers_interaction_products():
     On the pure sign(a*b) bed with use_fe=True:
       - tree_max_depth=1 (stumps): the GBM cannot branch on two features within one tree -> ZERO co-occurrence pairs
         -> ZERO engineered columns (the interaction is never recovered).
-      - tree_max_depth=3: the GBM branches on inf_a + inf_b together -> co-occurrence pairs proposed -> the synergy
-        gate admits the recovering products.
+      - tree_max_depth=3: the GBM branches on inf_a + inf_b together -> co-occurrence pairs proposed -> the synergy gate admits the recovering products.
     Measured (seed=0, n=1000): depth=1 -> 0 pairs / 0 engineered; depth=3 -> 14 pairs / 11 engineered. Assert the
     stump engineers NOTHING and the deeper tree engineers a non-trivial set including a product on the true operands."""
     X, y = _interaction_bed(seed=0)
@@ -94,11 +91,10 @@ def test_biz_val_hybrid_tree_max_depth_recovers_interaction_products_fast():
     depth=1 proposes ZERO tree co-occurrence products, depth=3 proposes the interaction products.
 
     The contract ``tree_max_depth`` controls is the TREE member's co-occurrence proposals (``_tree_prod_pairs_``):
-    a stump cannot branch on two features within one tree, so it proposes none. ``n_engineered_`` is NOT the right
-    sensor here -- it ALSO counts the MRMR member's synergy-bootstrap product, which fires on this pure-interaction
-    bed independently of tree depth (even at ``fe_max_steps=0``, since the synergy bootstrap is not an FE step). So
-    the stump's ``n_engineered_`` is 1 (the MRMR Hermite product), not 0. Mirror the slow sibling and assert on the
-    tree-member quantity that ``tree_max_depth`` actually governs."""
+    a stump cannot branch on two features within one tree, so it proposes none. ``n_engineered_`` is NOT the right sensor here -- it ALSO counts the MRMR member's
+    synergy-bootstrap product, which fires on this pure-interaction bed independently of tree depth (even at ``fe_max_steps=0``, since the synergy bootstrap is not
+    an FE step). So the stump's ``n_engineered_`` is 1 (the MRMR Hermite product), not 0. Mirror the slow sibling and assert on the tree-member quantity that
+    ``tree_max_depth`` actually governs."""
     X, y = _interaction_bed(seed=0, n=600, p_noise=2)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

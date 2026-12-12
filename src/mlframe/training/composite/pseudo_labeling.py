@@ -1,22 +1,18 @@
 """``PseudoLabelingLoop``: leakage-safe semi-supervised self-training with soft labels and confidence filtering.
 
 Source: pseudo-labeling / Grandmasters' Playbook best-practice writeups -- "Add pseudo-labels inside the
-cross-validation loop correctly: generate test predictions from out-of-fold models and avoid leaking
-pseudo-labeled test rows across folds"; use soft (probability/regression) labels rather than hard labels,
-with multiple retraining rounds.
+cross-validation loop correctly: generate test predictions from out-of-fold models and avoid leaking pseudo-labeled test rows across folds"; use soft
+(probability/regression) labels rather than hard labels, with multiple retraining rounds.
 
-Leakage-safe mechanism: unlabeled rows are scored by an ENSEMBLE of K fold-models, each trained on a
-DIFFERENT K-1/K slice of the labeled data (standard K-fold, no unlabeled row is ever part of any fold split
-since it has no label to begin with). Averaging across the K fold-models' predictions (rather than one
-single model fit on all labeled data) is both the leakage-safe "out-of-fold" mechanism the source technique
-calls for and a natural ensemble that reduces any one fold-model's idiosyncratic overconfidence -- the
-per-row STANDARD DEVIATION across fold-model predictions is used as an inverse-confidence signal for
-filtering, on top of (or instead of) a plain probability/value threshold.
+Leakage-safe mechanism: unlabeled rows are scored by an ENSEMBLE of K fold-models, each trained on a DIFFERENT K-1/K slice of the labeled data (standard K-fold,
+no unlabeled row is ever part of any fold split since it has no label to begin with). Averaging across the K fold-models' predictions (rather than one single
+model fit on all labeled data) is both the leakage-safe "out-of-fold" mechanism the source technique calls for and a natural ensemble that reduces any one
+fold-model's idiosyncratic overconfidence -- the per-row STANDARD DEVIATION across fold-model predictions is used as an inverse-confidence signal for filtering,
+on top of (or instead of) a plain probability/value threshold.
 
-Confirmation-bias guard: pseudo-labeled rows are always down-weighted (``pseudo_label_weight < 1.0``)
-relative to real labeled rows in the final fit's ``sample_weight``, and each round re-scores the unlabeled
-pool from scratch off the fold-model ensemble (not off the previous round's single blended model), so a
-round's own pseudo-labeling mistakes don't get baked in and mechanically reinforced round after round.
+Confirmation-bias guard: pseudo-labeled rows are always down-weighted (``pseudo_label_weight < 1.0``) relative to real labeled rows in the final fit's
+``sample_weight``, and each round re-scores the unlabeled pool from scratch off the fold-model ensemble (not off the previous round's single blended model), so
+a round's own pseudo-labeling mistakes don't get baked in and mechanically reinforced round after round.
 """
 from __future__ import annotations
 
@@ -54,26 +50,21 @@ def _concat(a: Any, b: Any) -> Any:
 
 
 class PseudoLabelingLoop(BaseEstimator):
-    """Leakage-safe semi-supervised self-training: fold-ensemble pseudo-labels, confidence filtering, and
-    confirmation-bias-guarded iterative retraining.
+    """Leakage-safe semi-supervised self-training: fold-ensemble pseudo-labels, confidence filtering, and confirmation-bias-guarded iterative retraining.
 
     Parameters
     ----------
     estimator_factory
-        Zero-arg callable returning a fresh unfitted estimator (used both for the K fold-models and for the
-        final combined-data fit each round). For ``task="classification"``, the K fold-models are scored via
-        ``.predict_proba`` (so they need genuine classifier semantics on the REAL, always-discrete labeled
-        rows), but ``self.final_model_`` is fit on real labels MIXED with soft (continuous, in ``[0, 1]``)
-        pseudo-labels -- a hard sklearn classifier's ``.fit()`` will reject that continuous target. Pass an
-        estimator whose ``.fit()`` accepts a continuous ``[0, 1]`` target (e.g. a regressor trained to
-        predict a probability) for the classification case, or set ``n_rounds=1`` (the default) so the
-        soft-labeled rows are only ever consumed by the final fit, never fed back into a later round's
-        fold-model ensemble.
+        Zero-arg callable returning a fresh unfitted estimator (used both for the K fold-models and for the final combined-data fit each round). For
+        ``task="classification"``, the K fold-models are scored via ``.predict_proba`` (so they need genuine classifier semantics on the REAL, always-discrete labeled
+        rows), but ``self.final_model_`` is fit on real labels MIXED with soft (continuous, in ``[0, 1]``) pseudo-labels -- a hard sklearn classifier's ``.fit()`` will
+        reject that continuous target. Pass an estimator whose ``.fit()`` accepts a continuous ``[0, 1]`` target (e.g. a regressor trained to predict a probability) for
+        the classification case, or set ``n_rounds=1`` (the default) so the soft-labeled rows are only ever consumed by the final fit, never fed back into a later
+        round's fold-model ensemble.
     task
-        ``"regression"`` (``.predict`` output averaged/spread directly) or ``"classification"`` (uses
-        ``.predict_proba``'s positive-class column; requires a binary classifier for the fold-model
-        ensemble). Pseudo-labels fed back for the final fit are ALWAYS soft (continuous), never hardened to
-        ``{0, 1}`` -- see ``estimator_factory`` above for what that implies about the estimator you pass.
+        ``"regression"`` (``.predict`` output averaged/spread directly) or ``"classification"`` (uses ``.predict_proba``'s positive-class column; requires a binary
+        classifier for the fold-model ensemble). Pseudo-labels fed back for the final fit are ALWAYS soft (continuous), never hardened to ``{0, 1}`` -- see
+        ``estimator_factory`` above for what that implies about the estimator you pass.
     n_rounds
         Number of pseudo-labeling rounds. Each round re-scores the FULL unlabeled pool from the fold-model
         ensemble trained on (real labels + the PREVIOUS round's accepted pseudo-labels).
@@ -84,32 +75,26 @@ class PseudoLabelingLoop(BaseEstimator):
         min allowed distance from 0.5 (i.e. min confidence) for a row to be accepted (None disables). Used as
         the round-0 threshold when ``threshold_anneal`` is set; the sole, ROUND-INVARIANT threshold otherwise.
     pseudo_label_weight
-        ``sample_weight`` assigned to accepted pseudo-labeled rows in the final fit (real labeled rows get
-        weight 1.0) -- the confirmation-bias guard.
+        ``sample_weight`` assigned to accepted pseudo-labeled rows in the final fit (real labeled rows get weight 1.0) -- the confirmation-bias guard.
     threshold_anneal
-        Opt-in (default ``None`` = static threshold, unchanged behavior). ``"linear"`` or ``"exp"``: interpolate
-        the acceptance threshold from ``confidence_threshold`` (round 0) to ``threshold_final`` (last round)
-        across rounds, so LATER rounds -- which build on the PREVIOUS round's own pseudo-labels and are thus
-        most exposed to confirmation bias -- are held to a stricter bar than the first round. ``"exp"`` squares
-        the round fraction, so tightening is backloaded (mild early, sharp in the final rounds). No effect
-        unless ``threshold_final`` is also set and ``n_rounds`` > 1.
+        Opt-in (default ``None`` = static threshold, unchanged behavior). ``"linear"`` or ``"exp"``: interpolate the acceptance threshold from ``confidence_threshold``
+        (round 0) to ``threshold_final`` (last round) across rounds, so LATER rounds -- which build on the PREVIOUS round's own pseudo-labels and are thus most exposed
+        to confirmation bias -- are held to a stricter bar than the first round. ``"exp"`` squares the round fraction, so tightening is backloaded (mild early, sharp in
+        the final rounds). No effect unless ``threshold_final`` is also set and ``n_rounds`` > 1.
     threshold_final
         The threshold value to anneal towards by the last round. Required (together with ``threshold_anneal``)
         to activate annealing; ``None`` (default) keeps the static ``confidence_threshold`` throughout.
     class_thresholds
-        Opt-in (default ``None``). Classification only: per-predicted-class confidence threshold overriding
-        (per row, keyed by ``round(mean_pred)`` in ``{0, 1}``) the scalar threshold for that round -- lets a
-        minority class facing harder, noisier fold-model agreement use a stricter bar than the majority class,
-        reducing confirmation bias on class-imbalanced problems. A class absent from the dict falls back to
-        that round's scalar threshold.
+        Opt-in (default ``None``). Classification only: per-predicted-class confidence threshold overriding (per row, keyed by ``round(mean_pred)`` in ``{0, 1}``) the
+        scalar threshold for that round -- lets a minority class facing harder, noisier fold-model agreement use a stricter bar than the majority class, reducing
+        confirmation bias on class-imbalanced problems. A class absent from the dict falls back to that round's scalar threshold.
 
     Attributes
     ----------
     final_model_
         The last round's final estimator, fit on real + accepted-pseudo-labeled rows.
     pseudo_labels_history_
-        List (one per round) of ``(accepted_mask, soft_labels, confidence)`` arrays over the full unlabeled
-        pool, for diagnostics.
+        List (one per round) of ``(accepted_mask, soft_labels, confidence)`` arrays over the full unlabeled pool, for diagnostics.
     """
 
     def __init__(
@@ -147,11 +132,9 @@ class PseudoLabelingLoop(BaseEstimator):
         """Fit K fold-models on K-1/K slices of the labeled data, return (mean, std) of their predictions
         over the FULL unlabeled pool -- the leakage-safe "out-of-fold ensemble" scoring mechanism.
 
-        From round 1 on ``X_labeled`` is real rows followed by the previous round's accepted pseudo rows;
-        ``pseudo_src`` gives each pseudo row's index in the unlabeled pool and ``sample_weight`` the per-row fit
-        weights (pseudo rows down-weighted). Each pseudo row is withheld from ``min(2, K-1)`` fold-models and its
-        score is aggregated ONLY over the models that never saw its own pseudo-label (OOF-style masking), so a
-        wrong pseudo-label is not reproduced by models trained on it.
+        From round 1 on ``X_labeled`` is real rows followed by the previous round's accepted pseudo rows; ``pseudo_src`` gives each pseudo row's index in the unlabeled
+        pool and ``sample_weight`` the per-row fit weights (pseudo rows down-weighted). Each pseudo row is withheld from ``min(2, K-1)`` fold-models and its score is
+        aggregated ONLY over the models that never saw its own pseudo-label (OOF-style masking), so a wrong pseudo-label is not reproduced by models trained on it.
         """
         from sklearn.model_selection import KFold
 
@@ -194,9 +177,8 @@ class PseudoLabelingLoop(BaseEstimator):
         return mean, std
 
     def _round_threshold(self, round_idx: int) -> Optional[float]:
-        """Static (round-invariant) by default; annealed only when both ``threshold_anneal`` and
-        ``threshold_final`` are set -- interpolates from ``confidence_threshold`` (round 0) towards
-        ``threshold_final`` (last round), so behavior with the new params omitted is unchanged."""
+        """Static (round-invariant) by default; annealed only when both ``threshold_anneal`` and ``threshold_final`` are set -- interpolates from ``confidence_threshold``
+        (round 0) towards ``threshold_final`` (last round), so behavior with the new params omitted is unchanged."""
         if self.confidence_threshold is None:
             return None
         if self.threshold_anneal is None or self.threshold_final is None or self.n_rounds <= 1:
@@ -230,13 +212,10 @@ class PseudoLabelingLoop(BaseEstimator):
         """Run the iterative pseudo-labeling rounds, then fit the final model on real + accepted pseudo-labeled rows."""
         y_arr = np.asarray(y_labeled, dtype=np.float64)
         cur_X, cur_y, cur_w = X_labeled, y_arr, np.ones(len(y_arr), dtype=np.float64)
-        # Soft-labeled twin of cur_y: identical on the REAL rows, but keeps each round's raw (continuous)
-        # mean_pred for the pseudo rows instead of cur_y's hardened {0.0, 1.0} classification labels. cur_y
-        # itself stays hardened for classification so the fold-model ensemble (a genuine classifier, scored
-        # via .predict_proba) can still be RE-FIT on it in a later round -- a hard sklearn classifier rejects
-        # a continuous target. cur_y_soft is used ONLY for the final fit below, which is what this module's
-        # own "soft labels, not hard labels" design promise (and this docstring's estimator_factory note)
-        # actually governs.
+        # Soft-labeled twin of cur_y: identical on the REAL rows, but keeps each round's raw (continuous) mean_pred for the pseudo rows instead of cur_y's hardened {0.0,
+        # 1.0} classification labels. cur_y itself stays hardened for classification so the fold-model ensemble (a genuine classifier, scored via .predict_proba) can
+        # still be RE-FIT on it in a later round -- a hard sklearn classifier rejects a continuous target. cur_y_soft is used ONLY for the final fit below, which is what
+        # this module's own "soft labels, not hard labels" design promise (and this docstring's estimator_factory note) actually governs.
         cur_y_soft = y_arr
         self.pseudo_labels_history_: List[Tuple[np.ndarray, np.ndarray, np.ndarray]] = []
 
@@ -265,10 +244,9 @@ class PseudoLabelingLoop(BaseEstimator):
         try:
             self._fit_final(self.final_model_, cur_X, cur_y_soft, cur_w)
         except ValueError as soft_fit_err:
-            # A genuine hard sklearn classifier (its .fit() rejects a continuous target) cannot consume the
-            # soft pseudo-labels this module now prefers by default; fall back to the hardened labels rather
-            # than crash, but WARN (not silently) -- the whole point of F5's fix is to stop discarding the
-            # calibration signal by default, so a caller relying on the fallback should know it happened.
+            # A genuine hard sklearn classifier (its .fit() rejects a continuous target) cannot consume the soft pseudo-labels this module now prefers by default; fall back
+            # to the hardened labels rather than crash, but WARN (not silently) -- the whole point of F5's fix is to stop discarding the calibration signal by default, so a
+            # caller relying on the fallback should know it happened.
             logger.warning(
                 "PseudoLabelingLoop: final_model_.fit() rejected the soft (continuous) pseudo-labels (%s); "
                 "falling back to hardened {0,1} labels. Pass a regressor-style estimator_factory (accepts a "
@@ -283,13 +261,10 @@ class PseudoLabelingLoop(BaseEstimator):
     def _fit_final(model: Any, X: Any, y: np.ndarray, sample_weight: np.ndarray) -> None:
         """Fit ``model`` with ``sample_weight`` when its ``fit`` accepts the kwarg, else without.
 
-        Signature-gated (via ``post_shim.py``'s ``_model_fit_accepts_sample_weight``), not a catch-all
-        ``except TypeError`` retry -- the exact anti-pattern ``post_shim.py`` already documents fixing.
-        A ``TypeError`` raised DEEP inside a fit that *does* accept ``sample_weight`` (a bad dtype, a
-        shape mismatch, a downstream library bug) would otherwise be mis-attributed to "no
-        sample_weight support", silently re-fitting the model UNWEIGHTED -- dropping the
-        confirmation-bias down-weighting of pseudo-labeled rows this loop exists to apply, with no
-        warning, AND hiding the real error.
+        Signature-gated (via ``post_shim.py``'s ``_model_fit_accepts_sample_weight``), not a catch-all ``except TypeError`` retry -- the exact anti-pattern
+        ``post_shim.py`` already documents fixing. A ``TypeError`` raised DEEP inside a fit that *does* accept ``sample_weight`` (a bad dtype, a shape mismatch, a
+        downstream library bug) would otherwise be mis-attributed to "no sample_weight support", silently re-fitting the model UNWEIGHTED -- dropping the
+        confirmation-bias down-weighting of pseudo-labeled rows this loop exists to apply, with no warning, AND hiding the real error.
         """
         if _model_fit_accepts_sample_weight(model):
             model.fit(X, y, sample_weight=sample_weight)

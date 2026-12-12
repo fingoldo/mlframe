@@ -1,9 +1,8 @@
 """iter72 @200k e2e: full fast_calibration_report (show_plots=False) with the KS inline-ordered gate ON vs OFF.
 
-Paired/interleaved A/B on the whole report function -- the ONLY difference between the two arms is the KS large-n
-path (inline-ordered kernel vs pre-gathered kernel), toggled by setting ``_KS_INLINE_ORDERED_MIN_N`` to infinity for
-the OLD arm. Both arms call the identical report code, so any wall delta is the KS gather elimination surviving e2e.
-Also asserts the returned ks token (and full metrics tuple) is bit-identical across arms.
+Paired/interleaved A/B on the whole report function -- the ONLY difference between the two arms is the KS large-n path (inline-ordered kernel vs pre-gathered
+kernel), toggled by setting ``_KS_INLINE_ORDERED_MIN_N`` to infinity for the OLD arm. Both arms call the identical report code, so any wall delta is the KS
+gather elimination surviving e2e. Also asserts the returned ks token (and full metrics tuple) is bit-identical across arms.
 
 Run: python -m mlframe.metrics._benchmarks.bench_ks_e2e_calibration_report_iter72
 """

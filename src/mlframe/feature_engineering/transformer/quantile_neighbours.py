@@ -16,8 +16,7 @@ Mechanism:
 3. Compute weighted quantile estimator: given (y_i, w_i) sorted by y, find the smallest y_i such that Σ_{j≤i} w_j ≥ q.
 4. Return q-quantile per row for each q in quantile_grid.
 
-Mode A: kNN refit per fold on X_train[train_idx]; val rows queried against fold bank.
-Mode B: kNN fit once on full X_train; query rows queried.
+Mode A: kNN refit per fold on X_train[train_idx]; val rows queried against fold bank. Mode B: kNN fit once on full X_train; query rows queried.
 
 Cost: dominated by kNN search (same as row-attention's stage 3). Quantile computation is O(N_q * k * log k) which is ms-scale at k=32.
 
@@ -102,8 +101,7 @@ def compute_quantile_neighbours(
 
     Output: ``len(quantile_grid)`` columns, named ``{column_prefix}_q{q*100:g}`` (a '.' becomes 'p', so 0.125 -> ``q12p5``); duplicate names raise ValueError.
 
-    Mode A: kNN refit per fold; weighted quantile from y_train[train_idx].
-    Mode B: kNN fit once on full X_train.
+    Mode A: kNN refit per fold; weighted quantile from y_train[train_idx]. Mode B: kNN fit once on full X_train.
     """
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)

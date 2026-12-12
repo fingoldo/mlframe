@@ -1,8 +1,7 @@
 """The banded numba.cuda DTW keeps a true path cost above 1e18 instead of letting an out-of-band sentinel undercut it.
 
-Out-of-band cells held a finite 1e18. For ``x = [2e9, 0, 0]`` and ``y = [0, 0, 0]`` at window 1 the only in-band path costs 4e18 (the
-diagonal). The cell beside it reads the 1e18 sentinel as its best predecessor, so the endpoint came out at 1e18 and the distance at
-1e9, while the CPU reference returns 2e9.
+Out-of-band cells held a finite 1e18. For ``x = [2e9, 0, 0]`` and ``y = [0, 0, 0]`` at window 1 the only in-band path costs 4e18 (the diagonal). The cell beside
+it reads the 1e18 sentinel as its best predecessor, so the endpoint came out at 1e18 and the distance at 1e9, while the CPU reference returns 2e9.
 """
 
 from __future__ import annotations

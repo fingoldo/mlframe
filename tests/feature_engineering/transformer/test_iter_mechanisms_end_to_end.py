@@ -1,9 +1,7 @@
-"""End-to-end smoke coverage for a batch of "iter" feature-engineering mechanisms that previously had
-no test exercising their public ``compute_*`` entry point (only narrow internal-helper tests existed, if
-any). Each mechanism follows the same two-mode contract: Mode A (``X_query=None``, OOF via ``splitter``)
-and Mode B (``X_query`` given, fit-on-full-train then score new rows). These tests exercise both modes
-with small synthetic data and assert finite, correctly-shaped, non-degenerate output -- not selection
-quality (that's the province of a dedicated biz_val test where the mechanism's own claim warrants one).
+"""End-to-end smoke coverage for a batch of "iter" feature-engineering mechanisms that previously had no test exercising their public ``compute_*`` entry point
+(only narrow internal-helper tests existed, if any). Each mechanism follows the same two-mode contract: Mode A (``X_query=None``, OOF via ``splitter``) and Mode
+B (``X_query`` given, fit-on-full-train then score new rows). These tests exercise both modes with small synthetic data and assert finite, correctly-shaped,
+non-degenerate output -- not selection quality (that's the province of a dedicated biz_val test where the mechanism's own claim warrants one).
 """
 
 from __future__ import annotations

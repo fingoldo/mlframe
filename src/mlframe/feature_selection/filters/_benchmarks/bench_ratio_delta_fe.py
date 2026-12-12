@@ -1,11 +1,9 @@
 """Bench for _ratio_delta_fe.py CPX4 optimizations.
 
 Two hot-path inefficiencies:
-  1. Pairwise ratio/log-ratio O(p^2) loop re-extracts the SAME column via
-     ``.to_numpy()`` per inner-loop iteration. Fix: hoist per-column
-     ``.to_numpy()`` into an outer dict computed once.
-  2. grouped_delta_features / apply_grouped_delta apply a per-row Python
-     ``dict.get`` listcomp to map group keys -> stats. Fix: vectorize via
+  1. Pairwise ratio/log-ratio O(p^2) loop re-extracts the SAME column via ``.to_numpy()`` per inner-loop iteration. Fix: hoist per-column ``.to_numpy()`` into an
+     outer dict computed once.
+  2. grouped_delta_features / apply_grouped_delta apply a per-row Python ``dict.get`` listcomp to map group keys -> stats. Fix: vectorize via
      ``np.unique(return_inverse) + gather`` (per-unique map, then index).
 
 OLD side loaded from ``git show HEAD:<path>`` (pre-edit); NEW from the live
@@ -33,8 +31,7 @@ REL = "src/mlframe/feature_selection/filters/_ratio_delta_fe.py"
 def _load_old_module() -> types.ModuleType:
     """Load pre-edit _ratio_delta_fe.py from git HEAD as a standalone module.
 
-    The module imports ``from ._internals import group_key_strings``; we shim a
-    package so the relative import resolves against the live _internals.
+    The module imports ``from ._internals import group_key_strings``; we shim a package so the relative import resolves against the live _internals.
     """
     src = subprocess.run(["git", "show", f"HEAD:{REL}"], cwd=REPO, capture_output=True, text=True, check=True).stdout  # nosec B603, B607 - fixed/trusted executable (git) with list args, no untrusted input, resolved via PATH intentionally
     from mlframe.feature_selection.filters import _internals

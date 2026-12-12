@@ -1,8 +1,6 @@
-"""Regression + biz_value sensors for the deferred (FUTURE) composite-estimator
-audit findings landed 2026-06-10/11.
+"""Regression + biz_value sensors for the deferred (FUTURE) composite-estimator audit findings landed 2026-06-10/11.
 
-Covered items (all in ``src/mlframe/training/composite/estimator/_estimator.py``
-plus its sibling ``_utils.py``):
+Covered items (all in ``src/mlframe/training/composite/estimator/_estimator.py`` plus its sibling ``_utils.py``):
 
 - E7  : ``sample_weight`` pass-through is now SIGNATURE-GATED (inspect.signature /
         sklearn ``has_fit_parameter``) instead of the old catch-all
@@ -23,8 +21,7 @@ plus its sibling ``_utils.py``):
         ``feature_names_in_`` WITH ``group_column`` (F cols) but delegated
         ``n_features_in_`` to the inner fit on F-1 cols.
 - DX15: the runtime-bound public surface (update / get_buffer_state /
-        predict_pre_clip / get_booster + the 5 delegated properties) is now
-        defined in-body so it is discoverable to mypy / IDE / help().
+        predict_pre_clip / get_booster + the 5 delegated properties) is now defined in-body so it is discoverable to mypy / IDE / help().
 """
 
 from __future__ import annotations
@@ -60,15 +57,11 @@ class _ConstInner(BaseEstimator, RegressorMixin):
 
 
 class _WeightAwareButBuggyInner(BaseEstimator, RegressorMixin):
-    """Inner whose ``fit`` DECLARES ``sample_weight`` (so it IS weight-aware)
-    but raises a TypeError DEEP inside fit (simulating a downstream dtype/shape
-    bug). E7: this TypeError must PROPAGATE on the FIRST (weighted) call -- the
-    gate must NOT trigger an unweighted retry.
+    """Inner whose ``fit`` DECLARES ``sample_weight`` (so it IS weight-aware) but raises a TypeError DEEP inside fit (simulating a downstream dtype/shape bug). E7:
+    this TypeError must PROPAGATE on the FIRST (weighted) call -- the gate must NOT trigger an unweighted retry.
 
-    ``fit_call_count`` is a CLASS-level counter (the wrapper clones the
-    prototype, so per-instance state is lost; the class counter survives the
-    clone). Pre-fix the ``except TypeError`` retry called fit TWICE (silent
-    unweighted re-fit); post-fix the signature gate keeps fit to ONE call.
+    ``fit_call_count`` is a CLASS-level counter (the wrapper clones the prototype, so per-instance state is lost; the class counter survives the clone). Pre-fix the
+    ``except TypeError`` retry called fit TWICE (silent unweighted re-fit); post-fix the signature gate keeps fit to ONE call.
     """
 
     fit_call_count = 0
@@ -101,9 +94,7 @@ class _WeightAwareInner(BaseEstimator, RegressorMixin):
 
 
 class _NoWeightInner(BaseEstimator, RegressorMixin):
-    """``fit`` does NOT declare sample_weight and would TypeError if passed one
-    (the genuine 'unweighted estimator' case that must still fall back cleanly).
-    """
+    """``fit`` does NOT declare sample_weight and would TypeError if passed one (the genuine 'unweighted estimator' case that must still fall back cleanly)."""
 
     def fit(self, X, y, **kw):  # no sample_weight, no **kwargs swallow of it
         """Fit."""
@@ -135,11 +126,9 @@ class TestE7SampleWeightSignatureGate:
     """Groups tests covering e7 sample weight signature gate."""
     def test_deep_typeerror_in_weight_aware_inner_propagates_no_retry(self) -> None:
         """E7: a TypeError raised DEEP inside a weight-AWARE inner.fit must
-        propagate on the FIRST call -- no silent unweighted retry. Pre-fix the
-        ``except TypeError`` retry called inner.fit TWICE (silently dropping the
-        weighting); post-fix the signature gate keeps it to exactly ONE call.
-        Asserting the call count makes this discriminate pre-fix vs post-fix
-        (both raise TypeError, but only pre-fix retries)."""
+        propagate on the FIRST call -- no silent unweighted retry. Pre-fix the ``except TypeError`` retry called inner.fit TWICE (silently dropping the weighting);
+        post-fix the signature gate keeps it to exactly ONE call. Asserting the call count makes this discriminate pre-fix vs post-fix (both raise TypeError, but only
+        pre-fix retries)."""
         X, y = _diff_frame()
         sw = np.abs(np.random.default_rng(1).normal(1.0, 0.1, size=len(y)))
         _WeightAwareButBuggyInner.fit_call_count = 0
@@ -168,8 +157,7 @@ class TestE7SampleWeightSignatureGate:
         assert est.estimator_.got_sample_weight_ is True
 
     def test_weight_unaware_inner_falls_back_cleanly(self) -> None:
-        """The genuine 'inner has no sample_weight param' case still works
-        (gated OUT, no exception)."""
+        """The genuine 'inner has no sample_weight param' case still works (gated OUT, no exception)."""
         X, y = _diff_frame()
         sw = np.abs(np.random.default_rng(3).normal(1.0, 0.1, size=len(y)))
         est = CompositeTargetEstimator(
@@ -197,8 +185,7 @@ class TestE10FromFittedInnerUnaryTClip:
 
     def test_unary_t_clip_centered_on_true_T_not_zero(self) -> None:
         """E10: for a unary offset transform (log_y), the reconstructed T-clip
-        envelope must bracket the TRUE T-train distribution (median of T), NOT
-        be a symmetric +/-10*std(y) band centered at 0."""
+        envelope must bracket the TRUE T-train distribution (median of T), NOT be a symmetric +/-10*std(y) band centered at 0."""
         rng = np.random.default_rng(7)
         y = 1000.0 + rng.normal(0.0, 0.3, size=500)  # tight; log(y) ~ 6.9, far from 0
         params = self._fit_log_y_params(y)
@@ -221,17 +208,15 @@ class TestE10FromFittedInnerUnaryTClip:
         hi = w.fitted_params_["t_clip_high"]
         # Envelope brackets the true median (centered on ~6.9, not 0).
         assert lo <= t_med <= hi
-        # And it is NOT the old symmetric +/-10*std(y) band (which here is
-        # +/- ~2.8, clipping the true T=6.9 OUT). The fixed low bound must be
-        # well above the old -2.8 (i.e. positive, near the true T).
+        # And it is NOT the old symmetric +/-10*std(y) band (which here is +/- ~2.8, clipping the true T=6.9 OUT). The fixed low bound must be well above the old -2.8
+        # (i.e. positive, near the true T).
         old_symmetric_low = -10.0 * float(np.std(y))
         assert lo > old_symmetric_low + 1.0, f"t_clip_low={lo} looks like the old symmetric envelope ({old_symmetric_low})"
 
     def test_biz_value_in_distribution_roundtrip_not_clipped_flat(self) -> None:
         """biz_value (E10): an in-distribution unary prediction must round-trip
-        to ~y. The PRE-FIX symmetric +/-10*std(y) band (~+/-2.8 here) clips the
-        in-distribution T_hat=6.9 down to 2.8 -> y_hat=exp(2.8)-offset ~ 16,
-        catastrophically wrong (~60x off). Measured post-fix y_hat ~= 1000."""
+        to ~y. The PRE-FIX symmetric +/-10*std(y) band (~+/-2.8 here) clips the in-distribution T_hat=6.9 down to 2.8 -> y_hat=exp(2.8)-offset ~ 16, catastrophically
+        wrong (~60x off). Measured post-fix y_hat ~= 1000."""
         rng = np.random.default_rng(11)
         y = 1000.0 + rng.normal(0.0, 0.3, size=500)
         params = self._fit_log_y_params(y)
@@ -252,16 +237,13 @@ class TestE10FromFittedInnerUnaryTClip:
         )
         X_pred = pd.DataFrame({"f": np.zeros(10)})
         y_hat = w.predict(X_pred)
-        # Post-fix: round-trips to ~1000 (median of y). Floor well above the
-        # ~16 the pre-fix symmetric clip produced.
+        # Post-fix: round-trips to ~1000 (median of y). Floor well above the ~16 the pre-fix symmetric clip produced.
         assert np.all(y_hat > 500.0), f"in-distribution unary prediction clipped flat: y_hat={y_hat[:3]} (pre-fix symmetric T-clip bug)"
         assert np.all(np.abs(y_hat - 1000.0) < 50.0), f"y_hat should round-trip to ~1000; got {y_hat[:3]}"
 
     def test_base_dependent_transform_keeps_symmetric_proxy(self) -> None:
-        """Behaviour-preservation: a base-dependent transform (diff) on the
-        from_fitted_inner route keeps the conservative symmetric +/-10*std(y)
-        envelope centered at 0 (T = y - base has mean ~0 by construction). The
-        E10 fix must NOT alter this path."""
+        """Behaviour-preservation: a base-dependent transform (diff) on the from_fitted_inner route keeps the conservative symmetric +/-10*std(y) envelope centered at 0 (T
+        = y - base has mean ~0 by construction). The E10 fix must NOT alter this path."""
         rng = np.random.default_rng(5)
         y = rng.normal(0.0, 2.0, size=300)
         inner = _ConstInner(t_value=0.0).fit(
@@ -301,8 +283,7 @@ class TestE11GroupedNFeaturesInvariant:
 
     def test_grouped_n_features_in_matches_feature_names_in(self) -> None:
         """E11: ``n_features_in_`` must equal ``len(feature_names_in_)`` for a
-        grouped transform. Pre-fix the wrapper exposed 3 feature names (incl.
-        group_column) but n_features_in_ delegated to the inner (fit on 2)."""
+        grouped transform. Pre-fix the wrapper exposed 3 feature names (incl. group_column) but n_features_in_ delegated to the inner (fit on 2)."""
         X, y = self._grouped_frame()
         est = CompositeTargetEstimator(
             base_estimator=_ConstInner(),
@@ -318,8 +299,7 @@ class TestE11GroupedNFeaturesInvariant:
         assert est.n_features_in_ == len(est.feature_names_in_) == 3
 
     def test_ungrouped_n_features_in_unchanged(self) -> None:
-        """Behaviour-preservation: ungrouped transform keeps the inner's count
-        (== feature_names_in_ length, no drop)."""
+        """Behaviour-preservation: ungrouped transform keeps the inner's count (== feature_names_in_ length, no drop)."""
         X, y = _diff_frame()
         est = CompositeTargetEstimator(
             base_estimator=_ConstInner(),
@@ -351,8 +331,7 @@ class TestDX15InBodySurface:
         ["update", "get_buffer_state", "predict_pre_clip", "get_booster", "predict", "predict_quantile"],
     )
     def test_method_defined_in_class_body(self, name) -> None:
-        """The public methods are defined in the class body (DX15) so they are
-        discoverable to mypy / IDE / help(), not only runtime-bound."""
+        """The public methods are defined in the class body (DX15) so they are discoverable to mypy / IDE / help(), not only runtime-bound."""
         assert name in CompositeTargetEstimator.__dict__, f"{name} not defined in class body (runtime-bound only?)"
         assert callable(CompositeTargetEstimator.__dict__[name])
 
@@ -361,14 +340,12 @@ class TestDX15InBodySurface:
         ["feature_importances_", "coef_", "intercept_", "booster_", "n_features_in_"],
     )
     def test_property_defined_in_class_body(self, name) -> None:
-        """The delegated sklearn-convention properties are defined in the class
-        body as ``property`` objects (DX15)."""
+        """The delegated sklearn-convention properties are defined in the class body as ``property`` objects (DX15)."""
         attr = CompositeTargetEstimator.__dict__.get(name)
         assert isinstance(attr, property), f"{name} should be an in-body property, got {type(attr)!r}"
 
     def test_in_body_property_still_delegates(self) -> None:
-        """The in-body property bodies must still delegate to the carved
-        implementation (behaviour preserved)."""
+        """The in-body property bodies must still delegate to the carved implementation (behaviour preserved)."""
         from sklearn.linear_model import LinearRegression
 
         X, y = _diff_frame()

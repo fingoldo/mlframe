@@ -1,10 +1,9 @@
 """Carrier-frame plumbing for PDP/ICE: keeping a manufactured frame's dtypes acceptable to the fitted model.
 
-Carved out of ``pdp_ice.py``, which had grown past the house carve band. A partial-dependence sweep has to hand
-the model rows it never saw, built by substituting one column of a real frame -- and the substitution is where
-the model's own feature declarations bite: a categorical column has to stay categorical, a text column has to
-stay text, and a pandas frame that loses either dtype makes the model reject or, worse, misread the batch. That
-plumbing is a separate concern from the sweep itself and is what this module holds.
+Carved out of ``pdp_ice.py``, which had grown past the house carve band. A partial-dependence sweep has to hand the model rows it never saw, built by
+substituting one column of a real frame -- and the substitution is where the model's own feature declarations bite: a categorical column has to stay
+categorical, a text column has to stay text, and a pandas frame that loses either dtype makes the model reject or, worse, misread the batch. That plumbing is a
+separate concern from the sweep itself and is what this module holds.
 """
 
 from __future__ import annotations
@@ -19,15 +18,13 @@ from mlframe.reporting.charts._coerce_shared import holds_non_scalar_elements
 logger = logging.getLogger(__name__)
 
 def _model_text_feature_names(model: Any, carrier_columns: Optional[List[str]]) -> set:
-    """Column names the model registered as native TEXT features (CatBoost's ``text_features``), so
-    ``_carrier_with_categoricals`` can leave them alone.
+    """Column names the model registered as native TEXT features (CatBoost's ``text_features``), so ``_carrier_with_categoricals`` can leave them alone.
 
-    A CatBoost model with ``text_features=[...]`` rejects a 'category'-dtype column for one of those names at
-    Pool-build time ("has dtype 'category' but is not in cat_features list") -- or, on a polars carrier, crashes
-    the process with a native access violation instead of raising cleanly (caught live via a fuzz combo whose PDP
-    diagnostic swept a numeric feature while a sibling text column was present). ``_carrier_with_categoricals``
-    used to blanket-cast every non-numeric object column to category, which is exactly the wrong dtype for a
-    text-feature column. Unwraps a Pipeline's final estimator the same way ``_training_loop.py`` does.
+    A CatBoost model with ``text_features=[...]`` rejects a 'category'-dtype column for one of those names at Pool-build time ("has dtype 'category' but is not in
+    cat_features list") -- or, on a polars carrier, crashes the process with a native access violation instead of raising cleanly (caught live via a fuzz combo
+    whose PDP diagnostic swept a numeric feature while a sibling text column was present). ``_carrier_with_categoricals`` used to blanket-cast every non-numeric
+    object column to category, which is exactly the wrong dtype for a text-feature column. Unwraps a Pipeline's final estimator the same way ``_training_loop.py``
+    does.
     """
     inner = model
     steps = getattr(model, "steps", None)
@@ -50,9 +47,8 @@ def _model_text_feature_names(model: Any, carrier_columns: Optional[List[str]]) 
 
 
 def _carrier_with_categoricals(carrier: Any, model: Any = None) -> Any:
-    """Cast a pandas carrier's object/string columns to 'category' (new frame via assign -- untouched blocks reused,
-    caller frame not mutated) so a categorical model can predict on it. Non-pandas / already-numeric-or-category
-    carriers are returned unchanged."""
+    """Cast a pandas carrier's object/string columns to 'category' (new frame via assign -- untouched blocks reused, caller frame not mutated) so a categorical model
+    can predict on it. Non-pandas / already-numeric-or-category carriers are returned unchanged."""
     try:
         import pandas as pd
     except ImportError as _exc:
@@ -63,9 +59,8 @@ def _carrier_with_categoricals(carrier: Any, model: Any = None) -> Any:
     obj_cols = [c for c in carrier.columns if not (carrier[c].dtype.kind in "iufb" or isinstance(carrier[c].dtype, pd.CategoricalDtype))]
     # An object column holding non-scalar elements (e.g. a materialized embedding column reaching pandas as a
     # list per row) makes pandas' Categorical factorize() raise "unhashable type: 'numpy.ndarray'" -- lists/arrays
-    # can't hash into the category-uniquing table. Drop such columns from the cast set (a single embedding vector
-    # isn't a meaningful category anyway); they stay their original object dtype and the model call downstream
-    # either handles them natively or fails on its own terms, same as any other unsupported dtype.
+    # can't hash into the category-uniquing table. Drop such columns from the cast set (a single embedding vector isn't a meaningful category anyway); they stay their
+    # original object dtype and the model call downstream either handles them natively or fails on its own terms, same as any other unsupported dtype.
     obj_cols = [c for c in obj_cols if not holds_non_scalar_elements(carrier[c])]  # bounded probe, not a scan of every row (20-F24)
     text_cols = _model_text_feature_names(model, list(carrier.columns)) if model is not None else set()
     obj_cols = [c for c in obj_cols if c not in text_cols]
@@ -107,12 +102,10 @@ def _substitute_column(carrier_sample: Any, base_vals: Optional[np.ndarray], col
                        col_name: Optional[str] = None, categorical_dtype: Any = None) -> Any:
     """Return a model-input block with column ``col_idx`` set to ``value`` for every row.
 
-    For a pandas / polars ``carrier_sample`` (already the native-dtype subsampled rows), set the swept column to
-    ``value`` while PRESERVING every other column's dtype (so categorical models predict) -- via ``assign`` /
-    ``with_columns`` on the small (sample, n_cols) subsample, never the caller's full frame. When
-    ``categorical_dtype`` is supplied the swept column is itself categorical: ``value`` is a native category label
-    and is assigned back as that categorical dtype (never a bare float, which breaks categorical model predict).
-    For an ndarray carrier the float ``base_vals`` block path is exact and kept.
+    For a pandas / polars ``carrier_sample`` (already the native-dtype subsampled rows), set the swept column to ``value`` while PRESERVING every other column's
+    dtype (so categorical models predict) -- via ``assign`` / ``with_columns`` on the small (sample, n_cols) subsample, never the caller's full frame. When
+    ``categorical_dtype`` is supplied the swept column is itself categorical: ``value`` is a native category label and is assigned back as that categorical dtype
+    (never a bare float, which breaks categorical model predict). For an ndarray carrier the float ``base_vals`` block path is exact and kept.
     """
     if isinstance(carrier_sample, np.ndarray):
         assert base_vals is not None

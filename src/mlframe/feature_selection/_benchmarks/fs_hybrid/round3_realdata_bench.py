@@ -1,10 +1,9 @@
 """Real-data validation (round-3 follow-up): does the hybrid's advantage + fe_strict hold OUTSIDE synthetics?
 
-Loads a REAL classification dataset (madelon -- the standard FS benchmark with interactions + many noise features;
-falls back to OpenML 'gina_agnostic' / sklearn covtype-binary / breast_cancer if offline). Compares the FS
-strategies on honest held-out AUC, AND tests mrmr_fe with the round-3 fe_strict prevalence gates vs the looser
-pre-round-3 defaults -- to check fe_strict generalizes before flipping the shared MRMR class default (the
-parsimony_tol lesson: don't flip a shared-infra default on one synthetic).
+Loads a REAL classification dataset (madelon -- the standard FS benchmark with interactions + many noise features; falls back to OpenML 'gina_agnostic' /
+sklearn covtype-binary / breast_cancer if offline). Compares the FS strategies on honest held-out AUC, AND tests mrmr_fe with the round-3 fe_strict prevalence
+gates vs the looser pre-round-3 defaults -- to check fe_strict generalizes before flipping the shared MRMR class default (the parsimony_tol lesson: don't flip a
+shared-infra default on one synthetic).
 """
 from __future__ import annotations
 from typing import Any

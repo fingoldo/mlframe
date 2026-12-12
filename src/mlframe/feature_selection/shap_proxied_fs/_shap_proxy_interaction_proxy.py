@@ -1,20 +1,17 @@
 """Interaction-aware subset proxy scoring (``proxy_mode="interaction"``).
 
-The default subset proxy (``proxy_mode="additive"``) scores a subset ``S`` as the purely ADDITIVE SHAP
-coalition value ``base + sum_{j in S} phi_j``. That folds every pairwise interaction into the two
-operands' MAIN effects, so it UNDER-scores a subset whose value comes from a non-additive PAIR (XOR /
-multiplicative - each operand's main effect is ~0) and OVER-scores redundant additive features.
+The default subset proxy (``proxy_mode="additive"``) scores a subset ``S`` as the purely ADDITIVE SHAP coalition value ``base + sum_{j in S} phi_j``. That folds
+every pairwise interaction into the two operands' MAIN effects, so it UNDER-scores a subset whose value comes from a non-additive PAIR (XOR / multiplicative -
+each operand's main effect is ~0) and OVER-scores redundant additive features.
 
 This module adds the interaction-aware proxy: score ``S`` as
 
     base + sum_{j in S} phi_j + sum_{i<j in S} 2*Phi_ij
 
-where ``Phi_ij`` is the (symmetric, off-diagonal) TreeSHAP INTERACTION value for the pair (the factor 2
-folds the symmetric ``Phi_ij + Phi_ji`` the tensor carries). The additive term is the unchanged
-main-effect coalition; the pairwise term lets a subset earn credit for joint signal its members
-produce together. For tree models the interaction tensor comes from the fast numba TreeSHAP kernel
-(``interaction_tensor_numba``); for non-tree models the caller has no tensor and falls back to the
-additive proxy.
+where ``Phi_ij`` is the (symmetric, off-diagonal) TreeSHAP INTERACTION value for the pair (the factor 2 folds the symmetric ``Phi_ij + Phi_ji`` the tensor
+carries). The additive term is the unchanged main-effect coalition; the pairwise term lets a subset earn credit for joint signal its members produce together.
+For tree models the interaction tensor comes from the fast numba TreeSHAP kernel (``interaction_tensor_numba``); for non-tree models the caller has no tensor
+and falls back to the additive proxy.
 
 GATE for tractability: the dense pairwise sum is O(|S|^2). To keep it bounded on wide proxies the
 interaction term is restricted to the ``interaction_top_k`` features with the largest mean ``|phi|``;
@@ -154,10 +151,9 @@ def interaction_proxy_top_n(
     ``phi`` (n, P) main-effect SHAP, ``Phi`` (n, P, P) interaction tensor, ``base`` (n,) per-row offset.
     The margin of a subset ``S`` is ``base + sum_{j in S} phi_j + 2*sum_{i<j in S, both gated} Phi_ij``.
 
-    ``candidate_subsets`` (optional): an iterable of index tuples to RE-SCORE under the interaction
-    proxy (e.g. the additive search's top-N) so the interaction term can re-rank them without a fresh
-    combinatorial search. When ``None`` a greedy-forward + top single/pair sweep is run so pure
-    interaction pairs the additive search missed still surface.
+    ``candidate_subsets`` (optional): an iterable of index tuples to RE-SCORE under the interaction proxy (e.g. the additive search's top-N) so the interaction term
+    can re-rank them without a fresh combinatorial search. When ``None`` a greedy-forward + top single/pair sweep is run so pure interaction pairs the additive
+    search missed still surface.
     """
     metric = resolve_metric(classification, metric)
     code = METRIC_CODES.get(metric, 1)

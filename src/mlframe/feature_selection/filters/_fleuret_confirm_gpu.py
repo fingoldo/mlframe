@@ -133,7 +133,8 @@ def kernel(cp: Any, real: Any) -> Any:
 @njit(parallel=True, nogil=True, cache=True)
 def _shuffled_jobs(y_col, x_cols, mult, seeds, n_perm, perm_offset, extra_x_shuffling, out_y, out_x, write_x=True):  # pragma: no cover - numba body
     """Fill ``out_y[c * n_perm + p]`` with the ``y`` column of candidate ``c`` shuffled as permutation ``perm_offset + p`` of ``get_fleuret_criteria_confidence`` does, and ``out_x[...]`` with the joint
-    code ``sum_q x_q * mult[c, q]`` of the candidate's ``x`` columns (each shuffled in turn when ``extra_x_shuffling``, the LCG state carried on from the ``y`` shuffle as the host does)."""
+    code ``sum_q x_q * mult[c, q]`` of the candidate's ``x`` columns (each shuffled in turn when ``extra_x_shuffling``, the LCG state carried on from the ``y`` shuffle as the host does).
+    """
     k = x_cols.shape[0]
     kx = x_cols.shape[1]
     n = x_cols.shape[2]
@@ -170,7 +171,8 @@ def device_shuffle_enabled() -> bool:
 
 def _device_y_shuffles(cp: Any, y_col: np.ndarray, base_seeds: Sequence[int], n_perm: int, perm_offset: int) -> Any:
     """The ``(candidates x permutations, n)`` shuffles of ``y`` on the device: candidate ``c``'s rows are the keyed Feistel permutations (``_permutation_shuffle_cuda``) of a seed mixed from its own seed
-    and ``perm_offset``, so a candidate draws the same permutations wherever it sits in a window. Exchangeable with the labels like the host LCG shuffles; not the same draws (selection-equivalent)."""
+    and ``perm_offset``, so a candidate draws the same permutations wherever it sits in a window. Exchangeable with the labels like the host LCG shuffles; not the same draws (selection-equivalent).
+    """
     from ._permutation_shuffle_cuda import shuffled_rows_tight
 
     d_y = cp.asarray(np.ascontiguousarray(y_col))
@@ -180,7 +182,8 @@ def _device_y_shuffles(cp: Any, y_col: np.ndarray, base_seeds: Sequence[int], n_
 
 def _device_x_jobs(cp: Any, x_cols: np.ndarray, mult: np.ndarray, base_seeds: Sequence[int], n_perm: int, perm_offset: int, shuffle_x: bool, dt: Any) -> Any:
     """The ``(candidates x permutations, n)`` joint codes of the candidates' ``x`` columns on the device, each column shuffled in turn (keyed Feistel rows, a seed per candidate and column that differs from the
-    ``y`` shuffle's) when ``shuffle_x``, or the unshuffled joint code repeated. The joint code is ``sum_q x_q * mult[c, q]`` in the code type ``dt``, which holds every code the candidate can reach."""
+    ``y`` shuffle's) when ``shuffle_x``, or the unshuffled joint code repeated. The joint code is ``sum_q x_q * mult[c, q]`` in the code type ``dt``, which holds every code the candidate can reach.
+    """
     from ._permutation_shuffle_cuda import shuffled_rows_tight
 
     kx, n = int(x_cols.shape[1]), int(x_cols.shape[2])
@@ -218,7 +221,8 @@ def _joint_code(block: np.ndarray, pos: dict, nb: np.ndarray, cols: Sequence[int
 
 def _counts_from_gains(job_gain: np.ndarray, n_cand: int, n_perm: int, gains: np.ndarray, max_failed: int, segments: Sequence[tuple]) -> list:
     """``(nfailed, nchecked)`` per candidate, the host kernels' rule: permutations in order within each ``(start, length)`` segment (one segment for the serial kernels, one per worker for the joblib
-    route), a failure when the job's gain reaches the candidate's gain, a stop at ``max_failed`` failures within the segment; the counts of the segments are summed."""
+    route), a failure when the job's gain reaches the candidate's gain, a stop at ``max_failed`` failures within the segment; the counts of the segments are summed.
+    """
     out = []
     for c in range(n_cand):
         nfailed_total = nchecked_total = 0
@@ -243,7 +247,8 @@ def _h_mm(s: np.ndarray, k: np.ndarray, n: int) -> np.ndarray:
 
 def _term(stats: np.ndarray, n: int, statistic: str, nexisting: np.ndarray, jmim_discount_only: bool) -> np.ndarray:
     """The per-``(job, Z)`` additional-knowledge term of ``evaluate_gain`` from the nine statistics ``stats[..., 9]``: plug-in conditional MI floored at zero, its Miller-Madow variant,
-    the conditional symmetric uncertainty or the JMIM joint MI, then the ``nexisting + 1`` power (JMIM: unless ``jmim_discount_only`` and the power would raise it)."""
+    the conditional symmetric uncertainty or the JMIM joint MI, then the ``nexisting + 1`` power (JMIM: unless ``jmim_discount_only`` and the power would raise it).
+    """
     s_xyz, s_xz, s_yz, s_z, s_y = (stats[..., i] for i in range(5))
     k_xyz, k_xz, k_yz, k_z = (stats[..., i] for i in range(5, 9))
     ne = nexisting[:, None]
@@ -288,7 +293,8 @@ def fleuret_confirm_batch(
 
     ``statistic`` is ``cmi`` (the default criterion), ``mm`` (Miller-Madow), ``su`` or ``jmim``; ``worker_loads`` (the permutation split of the joblib route) makes the stop at ``max_failed`` apply per worker
     segment as ``get_fleuret_criteria_confidence_parallel`` does. ``None`` when the device path does not apply (no card, no selected variable, a joint table over :data:`MAX_SHARED_CELLS`, too many
-    conditioning sets, a code outside its bin count, candidates of different lengths, an unknown statistic) or faulted: the caller then runs the host kernel per candidate."""
+    conditioning sets, a code outside its bin count, candidates of different lengths, an unknown statistic) or faulted: the caller then runs the host kernel per candidate.
+    """
     n_cand, n_perm = len(x_sets), int(npermutations)
     if n_cand == 0 or n_perm < 1 or len(selected_vars) == 0 or statistic not in _STATISTICS or int(max_order) < 1 or len({len(xs) for xs in x_sets}) != 1:
         return None
@@ -455,7 +461,8 @@ def fleuret_base_seed(random_seed: Any, n_selected: int, X: Any) -> int:
 def uses_worker_segments(ctx: Any) -> bool:
     """Whether the recheck follows the segmented semantics of the multi-worker route: several workers and a budget above ``NMAX_NONPARALLEL_ITERS``. Then the budget is split into one segment per worker
     (the stop at ``max_failed`` applies per segment) and the verdict is the add-one p-value of the full budget; otherwise one segment and a plain failure rate. (The route used a joblib pool; the semantics
-    are kept, the pool is gone.) The scoring statistic does not depend on it: the confirmation always uses the criterion the candidate's gain was scored with (:func:`fleuret_toggles`)."""
+    are kept, the pool is gone.) The scoring statistic does not depend on it: the confirmation always uses the criterion the candidate's gain was scored with (:func:`fleuret_toggles`).
+    """
     return bool(ctx.n_workers and ctx.n_workers > 1 and ctx.full_npermutations > NMAX_NONPARALLEL_ITERS)
 
 
@@ -520,7 +527,8 @@ def precompute_window(ctx: Any, candidates: Sequence[tuple], gains: Sequence[flo
 
     Does nothing (the host kernel then runs per candidate) when the settings are not the Fleuret criterion, when the tuner prefers the host for this row count, when fewer than two candidates need it,
     or when the device declines. The window's results are speculative in the way the prefetch itself is: a candidate the walk never reaches, or one the marginal bootstrap rejects, costs a share of one launch.
-    The statistic, the worker segments and the stop rule follow the route the recheck takes (:func:`uses_worker_segments`), so the stored counts are the ones the host kernels would give."""
+    The statistic, the worker segments and the stop rule follow the route the recheck takes (:func:`uses_worker_segments`), so the stored counts are the ones the host kernels would give.
+    """
     if not _settings_supported(ctx):
         return
     from ._numba_utils import count_cand_nbins

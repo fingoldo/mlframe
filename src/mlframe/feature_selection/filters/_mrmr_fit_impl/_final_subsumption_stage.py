@@ -1,8 +1,7 @@
 """MRMR glue of the end-of-fit subsumption pass (``_fe_final_subsumption``): runs after every selection stage has finished.
 
-The anchors are the engineered compounds that combine two or more raw operands; every other selected column (raw or single-operand
-engineered) is dropped when it carries no information about the target beyond those compounds. Columns without fit-time values are left
-alone, since they cannot be judged.
+The anchors are the engineered compounds that combine two or more raw operands; every other selected column (raw or single-operand engineered) is dropped when
+it carries no information about the target beyond those compounds. Columns without fit-time values are left alone, since they cannot be judged.
 """
 
 from __future__ import annotations
@@ -98,10 +97,9 @@ def _nesting(recipes, multi, raw_set):
 def _standing_compounds(multi, eng_values, classes_y, y_continuous, seed, nested, halves_of):
     """The multi-source columns that no other standing column subsumes.
 
-    A column is judged against the others still standing, plus the halves of those others. A column never judges itself, and a
-    column that is built from it (directly or through a half) is not a judge: a nested compound is a function of the compound it
-    was built on, so letting it judge that compound would drop the compound on its own dependent.
-    ``nested`` maps a compound to the names of its nested parents; ``halves_of`` maps a compound to its non-raw halves.
+    A column is judged against the others still standing, plus the halves of those others. A column never judges itself, and a column that is built from it
+    (directly or through a half) is not a judge: a nested compound is a function of the compound it was built on, so letting it judge that compound would drop the
+    compound on its own dependent. ``nested`` maps a compound to the names of its nested parents; ``halves_of`` maps a compound to its non-raw halves.
     """
     from .._fe_retention_subsumption import retention_form_is_subsumed
 
@@ -214,17 +212,15 @@ def run_final_subsumption_prune(
         # product that the two-operand compound subsumes must not be kept as an anchor for that reason alone. Each one is judged
         # against the others still standing, so the verdict does not depend on the order of the list.
         # The halves a multi-source compound was built from carry its information too, even when the selection no longer holds them:
-        # they are references for the subsumption test (never dropped, not columns of the output).
-        # A compound is a function of its own halves, so the halves never judge a compound (they would always subsume it); they only
-        # serve as anchors for the other columns.
+        # they are references for the subsumption test (never dropped, not columns of the output). A compound is a function of its own halves, so the halves never judge a
+        # compound (they would always subsume it); they only serve as anchors for the other columns.
         halves = _compound_halves(recipes, set(multi), eng_values, X, raw_set)
         nested, halves_of = _nesting(recipes, multi, raw_set)
         anchors = _standing_compounds(multi, eng_values, classes_y, y_continuous, seed, nested, halves_of) + halves
         candidates.update({name: eng_values[name] for name in anchors if name in eng_values})
-        # A cluster aggregate is a denoised substitute for its members, so it is never judged redundant against the compounds
-        # built from those same members (that verdict is what removed it after screening had confirmed it). A basis of a cluster aggregate
-        # (``orth_cluster_basis``, e.g. ``cluster_s_0__agg_mean_z__He2``) is the same substitute: its name spells only the anchor member, so it read as a
-        # single-source column and was judged against the compounds of the members it denoises.
+        # A cluster aggregate is a denoised substitute for its members, so it is never judged redundant against the compounds built from those same members (that verdict
+        # is what removed it after screening had confirmed it). A basis of a cluster aggregate (``orth_cluster_basis``, e.g. ``cluster_s_0__agg_mean_z__He2``) is the same
+        # substitute: its name spells only the anchor member, so it read as a single-source column and was judged against the compounds of the members it denoises.
         aggregates = {str(getattr(r, "name", "")) for r in recipes if getattr(r, "kind", None) in ("cluster_aggregate", "orth_cluster_basis")}
         for name in aggregates - set(anchors):
             candidates.pop(name, None)

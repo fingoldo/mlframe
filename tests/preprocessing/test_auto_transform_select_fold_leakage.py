@@ -1,10 +1,8 @@
-"""Regression test: select_column_transforms's CV probe must fit every transform on the TRAIN
-fold only, never on the full column (train+test) before splitting.
+"""Regression test: select_column_transforms's CV probe must fit every transform on the TRAIN fold only, never on the full column (train+test) before splitting.
 
-Pre-fix, ``_apply_transform`` was called once on the whole column and the resulting array was
-then sliced by ``train_idx``/``test_idx`` inside the fold loop, so any transform with fit
-statistics (all sklearn scalers, RankGauss) leaked the test fold's own values into the "held-out"
-score for every candidate except identity/log1p_signed.
+Pre-fix, ``_apply_transform`` was called once on the whole column and the resulting array was then sliced by ``train_idx``/``test_idx`` inside the fold loop, so
+any transform with fit statistics (all sklearn scalers, RankGauss) leaked the test fold's own values into the "held-out" score for every candidate except
+identity/log1p_signed.
 """
 
 from __future__ import annotations
@@ -65,14 +63,11 @@ def test_fit_transform_fold_rankgauss_uses_train_only_fit_values():
 def _pure_noise_score_ceiling(*, with_gaps: bool, n_draws: int = 8) -> float:
     """The upper end of the empirical null: the highest score any independent pure-noise column reaches.
 
-    A fixed ``[0.3, 0.7]`` band used to stand in for this. Measured over 20 draws, the real null spans
-    0.431-0.575 without gaps and 0.450-0.575 with them, so a leak would have to inflate a noise column by
-    more than 0.12 AUC before that band noticed -- and this file's own comment concedes a mild leak stays
-    inside it. Deriving the ceiling from the same construction makes the bound roughly four times tighter
-    and, unlike a literal, it moves with the fixture.
+    A fixed ``[0.3, 0.7]`` band used to stand in for this. Measured over 20 draws, the real null spans 0.431-0.575 without gaps and 0.450-0.575 with them, so a leak
+    would have to inflate a noise column by more than 0.12 AUC before that band noticed -- and this file's own comment concedes a mild leak stays inside it.
+    Deriving the ceiling from the same construction makes the bound roughly four times tighter and, unlike a literal, it moves with the fixture.
 
-    One-sided on purpose: a leak lets a fold see its own test rows' statistics, which inflates the score.
-    A noise column scoring LOW is just noise.
+    One-sided on purpose: a leak lets a fold see its own test rows' statistics, which inflates the score. A noise column scoring LOW is just noise.
     """
     from mlframe.preprocessing.auto_transform_select import select_column_transforms
 
@@ -90,11 +85,9 @@ def _pure_noise_score_ceiling(*, with_gaps: bool, n_draws: int = 8) -> float:
 
 def test_select_column_transforms_scaler_scores_are_not_leaked():
     """End-to-end: a pure-noise column must not score artificially strong under any transform."""
-    # End-to-end: on a column that is PURE NOISE (independent of y), no transform should look
-    # artificially strong; a leaked fit would let a scaler's fold-fit boundary overlap the score
-    # computation. This mainly guards against a future regression reintroducing the whole-column
-    # fit (an exact leak-magnitude assertion would be fixture-fragile; a bounded max-AUC check is
-    # a robust proxy for "no fold saw its own test rows' statistics").
+    # End-to-end: on a column that is PURE NOISE (independent of y), no transform should look artificially strong; a leaked fit would let a scaler's fold-fit boundary
+    # overlap the score computation. This mainly guards against a future regression reintroducing the whole-column fit (an exact leak-magnitude assertion would be
+    # fixture-fragile; a bounded max-AUC check is a robust proxy for "no fold saw its own test rows' statistics").
     from mlframe.preprocessing.auto_transform_select import select_column_transforms
 
     rng = np.random.default_rng(2)
@@ -109,8 +102,7 @@ def test_select_column_transforms_scaler_scores_are_not_leaked():
     for name, score in result["noise"]["all_scores"].items():
         assert score <= ceiling, f"a pure-noise column scored {score:.4f} under {name}, above the {ceiling:.4f} ceiling of {8} independent noise draws -- a CV leak inflated it"
 
-    # Sensitivity: the score must actually respond to signal, or the bound above holds for a statistic
-    # that is pinned near 0.5 whatever happens.
+    # Sensitivity: the score must actually respond to signal, or the bound above holds for a statistic that is pinned near 0.5 whatever happens.
     rng2 = np.random.default_rng(11)
     signal = rng2.normal(0, 1, n)
     y_signal = (signal + rng2.normal(0, 0.3, n) > 0).astype(int)
@@ -121,9 +113,8 @@ def test_select_column_transforms_scaler_scores_are_not_leaked():
 def test_the_missing_value_fill_is_also_fold_local():
     """This file guarded the transform fit and never reached the IMPUTATION three lines above it.
 
-    Not one fixture here carried a NaN or an inf, so ``select_column_transforms``'s non-finite branch was never
-    executed -- and that branch computed its median over the WHOLE column, before the fold split, leaking every
-    held-out fold's own values into its own imputation. A regression file for the leakage class that cannot
+    Not one fixture here carried a NaN or an inf, so ``select_column_transforms``'s non-finite branch was never executed -- and that branch computed its median over
+    the WHOLE column, before the fold split, leaking every held-out fold's own values into its own imputation. A regression file for the leakage class that cannot
     reach the leak is the shape this test exists to close.
     """
     from mlframe.preprocessing.auto_transform_select import select_column_transforms
@@ -131,8 +122,7 @@ def test_the_missing_value_fill_is_also_fold_local():
     rng = np.random.default_rng(3)
     n = 400
     noise = rng.normal(0, 1, n)
-    # Gaps concentrated in the tail: a whole-column median differs sharply from any single fold's, so a leaked
-    # fill is not merely biased but visibly so.
+    # Gaps concentrated in the tail: a whole-column median differs sharply from any single fold's, so a leaked fill is not merely biased but visibly so.
     noise[rng.random(n) < 0.15] = np.nan
     df = pd.DataFrame({"noise_with_gaps": noise})
     y = rng.integers(0, 2, n)

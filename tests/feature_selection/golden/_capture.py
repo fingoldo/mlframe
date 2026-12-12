@@ -1,10 +1,8 @@
 """Golden snapshot capture / replay helpers.
 
-Capture pre-refactor baseline at etap 0a (no keyed cached_MIs values --
-collisions in the pre-B12 ``arr2str`` make those untrustworthy).
+Capture pre-refactor baseline at etap 0a (no keyed cached_MIs values -- collisions in the pre-B12 ``arr2str`` make those untrustworthy).
 
-Capture intermediate baseline at etap 9 (post-cleanup, keyed values are
-collision-safe and may be compared with the rtol policy below).
+Capture intermediate baseline at etap 9 (post-cleanup, keyed values are collision-safe and may be compared with the rtol policy below).
 
 rtol policy (from third-round numerical audit):
 * single entropy values  -> rtol=1e-12, atol=0
@@ -33,8 +31,7 @@ def _extract_attr(mrmr, name: str, default=None):
 def capture_pre_refactor(mrmr, scenario_name: str, seed: int) -> dict[str, Any]:
     """Capture only the trustworthy fields at etap 0a.
 
-    Per the plan: NO keyed cached_MIs values. Only support_set + counters +
-    cache sizes + per-iteration counters where exposed.
+    Per the plan: NO keyed cached_MIs values. Only support_set + counters + cache sizes + per-iteration counters where exposed.
     """
     support = _extract_attr(mrmr, "support_")
     support_list = sorted(support.tolist()) if support is not None else None
@@ -93,8 +90,7 @@ def assert_support_equivalent(
 ) -> None:
     """Tied-score-aware support comparator.
 
-    Plain equality first. If they differ, every differing candidate must have
-    a gain within ``tie_eps`` of an accepted one (ranking ambiguity).
+    Plain equality first. If they differ, every differing candidate must have a gain within ``tie_eps`` of an accepted one (ranking ambiguity).
     """
     actual_set = set(actual_support)
     expected_set = set(expected["support_set"])
@@ -123,8 +119,7 @@ def assert_cached_close(
 ) -> None:
     """Compare cached MI dicts using ``np.isclose`` with the per-tier rtol/atol.
 
-    ``skip_collision_keys=True`` is set for pre-refactor baselines whose keys
-    suffer ``arr2str`` collisions; those entries are non-authoritative.
+    ``skip_collision_keys=True`` is set for pre-refactor baselines whose keys suffer ``arr2str`` collisions; those entries are non-authoritative.
     """
     if skip_collision_keys:
         return

@@ -22,10 +22,8 @@ from mlframe.core.helpers import get_model_best_iter
 
 from ._eval_helpers import _align_xgb_cat_categories
 
-# Refit helpers + their module-level constants moved to sibling
-# ``_training_loop_refit.py`` to drop this file below the 1k-LOC
-# monolith threshold; imported here so callers keep using
-# ``from mlframe.training._training_loop import _maybe_refit_on_*``.
+# Refit helpers + their module-level constants moved to sibling ``_training_loop_refit.py`` to drop this file below the 1k-LOC monolith threshold; imported here
+# so callers keep using ``from mlframe.training._training_loop import _maybe_refit_on_*``.
 from ._training_loop_text_retry import retry_params_after_empty_text_dictionary
 from ._training_loop_refit import (
     _maybe_refit_on_collapsed_predictions,
@@ -54,12 +52,9 @@ from ._training_loop_objectives import _maybe_wrap_for_2d_target
 
 
 def _decategorize_text_cols(df: Any, text_feat: list) -> Any:
-    """CatBoost's pandas path rejects columns that are pd.Categorical
-    but not in cat_features with "column 'X' has dtype 'category' but
-    is not in cat_features list". Columns auto-promoted from
-    cat_features -> text_features keep a pd.Categorical dtype after
-    the Polars->pandas zero-copy conversion. Cast those to plain
-    object to keep CB happy (and preserve the string content).
+    """CatBoost's pandas path rejects columns that are pd.Categorical but not in cat_features with "column 'X' has dtype 'category' but is not in cat_features list".
+    Columns auto-promoted from cat_features -> text_features keep a pd.Categorical dtype after the Polars->pandas zero-copy conversion. Cast those to plain object
+    to keep CB happy (and preserve the string content).
     """
     if not text_feat:
         return df
@@ -83,12 +78,9 @@ def _is_catboost_polars_fastpath_miss(model_type_name: str, train_df: Any, error
         and isinstance(train_df, pl.DataFrame)
         and (
             "No matching signature found" in error_str
-            # Catch *both* "Categorical for a numerical feature column" and
-            # "Categorical for a text feature column" (the latter surfaces
-            # when a column auto-promoted from cat_features -> text_features
-            # is still pl.Categorical in the df). Upstream fix casts those
-            # columns to pl.String before CB.fit; this is a safety net for
-            # any future variant of the same error family.
+            # Catch *both* "Categorical for a numerical feature column" and "Categorical for a text feature column" (the latter surfaces when a column auto-promoted from
+            # cat_features -> text_features is still pl.Categorical in the df). Upstream fix casts those columns to pl.String before CB.fit; this is a safety net for any
+            # future variant of the same error family.
             or "Unsupported data type Categorical" in error_str
         )
     )
@@ -103,9 +95,8 @@ def _mark_polars_fastpath_broken(model: Any) -> None:
         model._mlframe_polars_fastpath_broken = True
         model._mlframe_polars_fastpath_miss_observed = True
     except Exception as _mark_broken_err:  # nosec B110 - swallow converted to debug-log, non-fatal by design
-        # Deliberately NOT named `e`: this is nested inside the outer `except Exception as e:` handler,
-        # and Python implicitly `del`s the exception name at the end of its own except clause -- reusing
-        # `e` here would delete the OUTER `e` too, breaking the `raise e` re-raise further down.
+        # Deliberately NOT named `e`: this is nested inside the outer `except Exception as e:` handler, and Python implicitly `del`s the exception name at the end of its
+        # own except clause -- reusing `e` here would delete the OUTER `e` too, breaking the `raise e` re-raise further down.
         logger.debug("suppressed: %s", _mark_broken_err)
 
 
@@ -124,15 +115,9 @@ def _rewrite_eval_set_to_pandas(model_type_name: str, train_df: Any, fit_params:
         X_val, y_val = pair
         if pl is not None and isinstance(X_val, pl.DataFrame):
             X_val = get_pandas_view_of_polars_df(X_val)
-            # ``get_pandas_view_of_polars_df`` keys each frame's
-            # pl.Categorical->pl.Enum remap on THAT frame's own
-            # unique values, so train and val (converted separately
-            # above) get DIVERGING pandas Categorical ``categories``
-            # lists -- the same string maps to different integer
-            # codes across the fit/eval boundary (a silent mis-encode
-            # for any code-consuming backend). Re-align to the
-            # train+val category union (leak-free: val already feeds
-            # early stopping) before prep so codes match.
+            # ``get_pandas_view_of_polars_df`` keys each frame's pl.Categorical->pl.Enum remap on THAT frame's own unique values, so train and val (converted separately
+            # above) get DIVERGING pandas Categorical ``categories`` lists -- the same string maps to different integer codes across the fit/eval boundary (a silent
+            # mis-encode for any code-consuming backend). Re-align to the train+val category union (leak-free: val already feeds early stopping) before prep so codes match.
             train_df, X_val, _ = _align_xgb_cat_categories(
                 model_type_name, train_df, val_df=X_val, test_df=None,
             )
@@ -155,12 +140,9 @@ def _convert_polars_fastpath_to_pandas(model_type_name: str, train_df: Any, fit_
     cat_feat = list(fit_params.get("cat_features") or [])
     text_feat = list(fit_params.get("text_features") or [])
 
-    # Per-step timing for the fallback: a production run showed this
-    # entire path consumed >1 hour on a 1M x 98 frame with 4
-    # high-cardinality text columns -- without timing it was impossible
-    # to tell which step (Polars->pandas vs. prep_cb vs. decategorize)
-    # was responsible. The timer log writes to the trainer logger so
-    # the lines interleave with surrounding INFO output.
+    # Per-step timing for the fallback: a production run showed this entire path consumed >1 hour on a 1M x 98 frame with 4 high-cardinality text columns -- without
+    # timing it was impossible to tell which step (Polars->pandas vs. prep_cb vs. decategorize) was responsible. The timer log writes to the trainer logger so the
+    # lines interleave with surrounding INFO output.
     t0_fb = timer()
     shape_str = f"{train_df.shape[0]:_}x{train_df.shape[1]}" if hasattr(train_df, "shape") else "?"
 
@@ -168,13 +150,11 @@ def _convert_polars_fastpath_to_pandas(model_type_name: str, train_df: Any, fit_
     train_df = get_pandas_view_of_polars_df(train_df)
     logger.info("  [fallback] polars->pandas(train) %s in %.1fs", shape_str, timer() - t0)
 
-    # IMPORTANT: decategorize text columns BEFORE prepare_df_for_catboost.
-    # Otherwise prep_cb hits the pd.Categorical text columns (auto-promoted
-    # from cat to text earlier) and runs
+    # IMPORTANT: decategorize text columns BEFORE prepare_df_for_catboost. Otherwise prep_cb hits the pd.Categorical text columns (auto-promoted from cat to text
+    # earlier) and runs
     #   df[col].astype(str).fillna("").astype("category")
-    # which on a high-cardinality column like skills_text (81k unique
-    # values over 810k rows) takes many minutes per column -- the
-    # production-reproduced hang that motivated this reorder.
+    # which on a high-cardinality column like skills_text (81k unique values over 810k rows) takes many minutes per column -- the production-reproduced hang that
+    # motivated this reorder.
     t0 = timer()
     train_df = _decategorize_text_cols(train_df, text_feat)
     logger.info("  [fallback] decategorize text cols(train) in %.1fs", timer() - t0)
@@ -201,9 +181,8 @@ def _handle_fit_failure(
     error_str = str(e)
 
     if "KeyboardInterrupt" in error_str:
-        # CatBoost catches whatever a python-side custom metric / callback raises and re-raises it as CatBoostError,
-        # so a Ctrl+C during the fit arrived here as a model FAILURE: with continue_on_model_failure the suite went
-        # on to the next model instead of stopping. KeyboardInterrupt is not an Exception, so re-raising it here
+        # CatBoost catches whatever a python-side custom metric / callback raises and re-raises it as CatBoostError, so a Ctrl+C during the fit arrived here as a model
+        # FAILURE: with continue_on_model_failure the suite went on to the next model instead of stopping. KeyboardInterrupt is not an Exception, so re-raising it here
         # passes through every ``except Exception`` between this frame and the caller.
         raise KeyboardInterrupt("interrupted during model fit (CatBoost re-raised it as CatBoostError)") from e
 
@@ -219,12 +198,9 @@ def _handle_fit_failure(
         model.set_params(device_type="cpu")
         try_again = True
     elif "pandas dtypes must be int, float or bool" in error_str:
-        # Upstream feature-typing gap: a column reached the estimator with a
-        # dtype it cannot consume (e.g. object/datetime/Categorical not cast
-        # to numeric). A silent ``return None, None`` here hides the real
-        # cause and surfaces downstream as an opaque "model produced no
-        # predictions" failure. Surface the offending dtypes and re-raise so
-        # the upstream type-detection / casting gap is visible and fixable.
+        # Upstream feature-typing gap: a column reached the estimator with a dtype it cannot consume (e.g. object/datetime/Categorical not cast to numeric). A silent
+        # ``return None, None`` here hides the real cause and surfaces downstream as an opaque "model produced no predictions" failure. Surface the offending dtypes and
+        # re-raise so the upstream type-detection / casting gap is visible and fixable.
         _dtypes = getattr(train_df, "dtypes", None)
         logger.error(
             "Model %s received a column with an unsupported pandas dtype "
@@ -236,39 +212,27 @@ def _handle_fit_failure(
         raise
 
     elif model_type_name in CATBOOST_MODEL_TYPES and "Dictionary size is 0" in error_str:
-        # CatBoost's text estimator could not build a vocabulary for at least ONE text column, and the
-        # raise names none of them -- so the old handler dropped EVERY text feature and retried, silently
-        # training without any of the columns that were promoted on purpose.
+        # CatBoost's text estimator could not build a vocabulary for at least ONE text column, and the raise names none of them -- so the old handler dropped EVERY text
+        # feature and retried, silently training without any of the columns that were promoted on purpose.
         #
-        # It also blamed the wrong thing ("too few non-null samples"). Measured against CatBoost 1.2.10, a
-        # column with 400 non-null rows and 400 distinct tokens still raises, while one whose rows carry
-        # three tokens each survives at a token frequency of 3 -- the condition is about token structure,
-        # not row counts. ``_cb_text_probe`` asks the installed CatBoost per column instead of re-deriving
-        # its vocabulary filter, so only the genuinely unusable columns are dropped.
+        # It also blamed the wrong thing ("too few non-null samples"). Measured against CatBoost 1.2.10, a column with 400 non-null rows and 400 distinct tokens still
+        # raises, while one whose rows carry three tokens each survives at a token frequency of 3 -- the condition is about token structure, not row counts.
+        # ``_cb_text_probe`` asks the installed CatBoost per column instead of re-deriving its vocabulary filter, so only the genuinely unusable columns are dropped.
         try_again, fit_params = retry_params_after_empty_text_dictionary(model, train_df, train_target, fit_params)
 
     elif _is_catboost_polars_fastpath_miss(model_type_name, train_df, error_str):
-        # CatBoost's native-Polars fastpath (_set_features_order_data_polars_*)
-        # can reject certain categorical column layouts with opaque messages --
-        # either "No matching signature found" (fused cpdef dispatch miss) or
-        # the categorical/numeric type mismatch above. Fall back to the pandas
-        # path: zero-copy Arrow view + `prepare_df_for_catboost` preserves
-        # dtypes and CatBoost's pandas path accepts a wider
-        # range of category backings.
-        # Full last-line for the one-line message, plus a structured
-        # schema dump so the NEXT occurrence is diagnosable from the
-        # first log line (prev. we only had the truncated error str,
-        # and for opaque dispatch misses that's useless).
+        # CatBoost's native-Polars fastpath (_set_features_order_data_polars_*) can reject certain categorical column layouts with opaque messages -- either "No matching
+        # signature found" (fused cpdef dispatch miss) or the categorical/numeric type mismatch above. Fall back to the pandas path: zero-copy Arrow view +
+        # `prepare_df_for_catboost` preserves dtypes and CatBoost's pandas path accepts a wider range of category backings. Full last-line for the one-line message, plus
+        # a structured schema dump so the NEXT occurrence is diagnosable from the first log line (prev. we only had the truncated error str, and for opaque dispatch
+        # misses that's useless).
         last_line = error_str.splitlines()[-1] if error_str else "<empty>"
         logger.warning(
             "CatBoost Polars fastpath rejected the data (%s); " "converting to pandas and retrying.",
             last_line[:240],
         )
-        # Mark the model "Polars-broken" so subsequent predict_proba /
-        # predict_log_proba calls via _predict_with_fallback go straight
-        # to the pandas path -- avoids the same Cython dispatch miss on
-        # every VAL/TEST/ensemble scoring (one WARN + one ~2s retry per
-        # call saved). See the symmetric short-circuit in
+        # Mark the model "Polars-broken" so subsequent predict_proba / predict_log_proba calls via _predict_with_fallback go straight to the pandas path -- avoids the
+        # same Cython dispatch miss on every VAL/TEST/ensemble scoring (one WARN + one ~2s retry per call saved). See the symmetric short-circuit in
         # _predict_with_fallback.
         _mark_polars_fastpath_broken(model)
         schema_dump = _polars_schema_diagnostic(
@@ -277,9 +241,8 @@ def _handle_fit_failure(
             text_features=fit_params.get("text_features"),
         )
         logger.warning("CB Polars fastpath failure -- schema context:\n%s", schema_dump)
-        # ``get_pandas_view_of_polars_df`` and ``prepare_df_for_catboost`` (as _prep_cb) are now
-        # imported at module top; re-importing them on every retry inside the exception handler
-        # paid sys.modules lookup cost N times per training session.
+        # ``get_pandas_view_of_polars_df`` and ``prepare_df_for_catboost`` (as _prep_cb) are now imported at module top; re-importing them on every retry inside the
+        # exception handler paid sys.modules lookup cost N times per training session.
 
         train_df, fit_params = _convert_polars_fastpath_to_pandas(model_type_name, train_df, fit_params)
         try_again = True
@@ -317,35 +280,24 @@ def _train_model_with_f_base_estimator_cloned_per(model_type_name, model, _effec
             f"self-heal."
         )
 
-    # Defensive null-fill for pandas categorical features handed to CatBoost.
-    # The polars-native path's ``_polars_fill_null_in_categorical`` plus
-    # ``prepare_df_for_catboost`` cover most cases, but the multilabel
-    # codepath (MultiOutputClassifier wrapping) re-slices the frame after
-    # those fills run -- by the time the per-label CB fit lands here, val
-    # / test rows may carry raw NaN in cat columns and CB raises ``Invalid
-    # type for cat_feature ... =NaN`` (fuzz c0062). Mirror the polars
-    # __MISSING__ sentinel for the pandas surface so the bug is patched
-    # at the trainer boundary regardless of which upstream path led here.
+    # Defensive null-fill for pandas categorical features handed to CatBoost. The polars-native path's ``_polars_fill_null_in_categorical`` plus
+    # ``prepare_df_for_catboost`` cover most cases, but the multilabel codepath (MultiOutputClassifier wrapping) re-slices the frame after those fills run -- by the
+    # time the per-label CB fit lands here, val / test rows may carry raw NaN in cat columns and CB raises ``Invalid type for cat_feature ... =NaN`` (fuzz c0062).
+    # Mirror the polars __MISSING__ sentinel for the pandas surface so the bug is patched at the trainer boundary regardless of which upstream path led here.
     train_df = _train_model_with_f_trainer_boundary_regardless_which(_is_pandas, model_type_name, train_df, fit_params)
 
     train_df = _train_model_with_f_pandas_model_type_name(_is_pandas, model_type_name, fit_params, train_df)
 
-    # Dynamic CB ``text_processing`` calibration: scale ``occurrence_lower_bound``
-    # to the training-row count whenever this is a CatBoost fit with text
-    # features. Default CB OLB=50 hangs on small folds (RFECV inner CV +
-    # outlier-detection trim, fuzz c0056/c0070); ``compute_cb_text_processing``
-    # returns None (no-op) when the row count is high enough to leave the
-    # default in place. Skipped when the user has explicitly set
-    # ``text_processing`` via cb_kwargs (already on the estimator's params).
+    # Dynamic CB ``text_processing`` calibration: scale ``occurrence_lower_bound`` to the training-row count whenever this is a CatBoost fit with text features.
+    # Default CB OLB=50 hangs on small folds (RFECV inner CV + outlier-detection trim, fuzz c0056/c0070); ``compute_cb_text_processing`` returns None (no-op) when the
+    # row count is high enough to leave the default in place. Skipped when the user has explicitly set ``text_processing`` via cb_kwargs (already on the estimator's
+    # params).
     _train_model_with_f_text_processing_via_cb(model_type_name, fit_params, _cb_pool, train_df, model)
 
     try:
-        # Final cat alignment right before fit, by which point any
-        # upstream polars->pandas conversion has run. Targets a flake
-        # where a prior polars_nullable->pandas conversion leaves a
-        # later case's pandas frame with a pd.CategoricalDtype whose
-        # categories list disagrees between train and val/test.
-        # Re-align here so XGB's stored cat index matches at predict.
+        # Final cat alignment right before fit, by which point any upstream polars->pandas conversion has run. Targets a flake where a prior polars_nullable->pandas
+        # conversion leaves a later case's pandas frame with a pd.CategoricalDtype whose categories list disagrees between train and val/test. Re-align here so XGB's
+        # stored cat index matches at predict.
         _eval_set_for_align = fit_params.get("eval_set")
         _val_df_from_eval = None
         _val_df_from_eval = _train_model_with_f_re_align_here_xgb(_eval_set_for_align, _val_df_from_eval)
@@ -378,10 +330,8 @@ def _train_model_with_f_base_estimator_cloned_per(model_type_name, model, _effec
         shape_str = f"{train_df.shape[0]:_}x{train_df.shape[1]}" if hasattr(train_df, "shape") else ""
         logger.info("  model.fit(%s) done -- %s, %.1fs", model_type_name, shape_str, fit_elapsed)
 
-    # Apply post-hoc isotonic calibration to binary classifiers that were
-    # tagged with ``_mlframe_posthoc_calibrate=True``. Without this the
-    # ``prefer_calibrated_classifiers=True`` flag is a no-op on tree
-    # models.
+    # Apply post-hoc isotonic calibration to binary classifiers that were tagged with ``_mlframe_posthoc_calibrate=True``. Without this the
+    # ``prefer_calibrated_classifiers=True`` flag is a no-op on tree models.
     try:
         model = _maybe_apply_posthoc_calibration(model, fit_params, model_type_name, verbose=verbose)
     except Exception as _calib_err:  # best-effort: model stays uncalibrated, training continues
@@ -390,22 +340,13 @@ def _train_model_with_f_base_estimator_cloned_per(model_type_name, model, _effec
     best_iter = None
     best_iter = _train_model_with_f_model_none(model, model_obj, verbose, best_iter)
 
-    # Loss-fallback retry on degenerate early stopping.
-    # Heavy-kurt targets get Huber via ``_apply_loss_recommendation_-
-    # in_place``; on EXTREME-kurt (observed +42.67 in prod) the
-    # Huber gradient ``delta * sign(residual)`` collapses to ~ 0 when
-    # most rows have residual ~ 0, ES fires at iter=0/1, model returns
-    # the constant train-mean. Detect + refit with the RMSE-family
-    # default. Logic carved into ``_maybe_refit_on_degenerate_best_iter``
-    # for focused unit testing.
+    # Loss-fallback retry on degenerate early stopping. Heavy-kurt targets get Huber via ``_apply_loss_recommendation_- in_place``; on EXTREME-kurt (observed +42.67
+    # in prod) the Huber gradient ``delta * sign(residual)`` collapses to ~ 0 when most rows have residual ~ 0, ES fires at iter=0/1, model returns the constant
+    # train-mean. Detect + refit with the RMSE-family default. Logic carved into ``_maybe_refit_on_degenerate_best_iter`` for focused unit testing.
     best_iter = _train_model_with_f_focused_unit_testing(model, best_iter, model_obj, model_type_name, train_df, train_target, fit_params)
 
-    # MLP / recurrent collapse detection: same
-    # failure shape as the booster Huber-collapse path -- network
-    # converges to a near-constant prediction (output saturation under
-    # tanh_train_range + BN-less LeakyReLU, etc). Architecture-
-    # agnostic detector via pred-variance ratio; refit with the
-    # output bound removed when triggered.
+    # MLP / recurrent collapse detection: same failure shape as the booster Huber-collapse path -- network converges to a near-constant prediction (output saturation
+    # under tanh_train_range + BN-less LeakyReLU, etc). Architecture-agnostic detector via pred-variance ratio; refit with the output bound removed when triggered.
     if model is not None:
         _maybe_refit_on_collapsed_predictions(
             model=model,
@@ -422,13 +363,9 @@ def _train_model_with_f_base_estimator_cloned_per(model_type_name, model, _effec
 def _train_model_with_f_trainer_boundary_regardless_which(_is_pandas, model_type_name, train_df, fit_params):
     """Block of _train_model_with_fallback_unguarded starting at ``if _is_pandas and model_type_name in CATBOOST_MODEL_TYPES and isinstan``."""
     if _is_pandas and model_type_name in CATBOOST_MODEL_TYPES and isinstance(train_df, pd.DataFrame):
-        # CatBoost Pool rejects category-dtype columns absent from cat_features
-        # with "has dtype 'category' but is not in cat_features list". The
-        # ordinal-encoding auto-flip path narrows cat_features when text/
-        # embedding routing reclassifies a column without reverting its
-        # category dtype on the frame. Reconcile here: widen cat_features
-        # with any category-dtype column not already routed elsewhere, and
-        # cast category-dtype columns routed to text/embedding back to object.
+        # CatBoost Pool rejects category-dtype columns absent from cat_features with "has dtype 'category' but is not in cat_features list". The ordinal-encoding
+        # auto-flip path narrows cat_features when text/ embedding routing reclassifies a column without reverting its category dtype on the frame. Reconcile here: widen
+        # cat_features with any category-dtype column not already routed elsewhere, and cast category-dtype columns routed to text/embedding back to object.
         _text_set = set(fit_params.get("text_features") or [])
         _emb_set = set(fit_params.get("embedding_features") or [])
         _cat_dtype_cols = [c for c, dt in zip(train_df.columns, train_df.dtypes) if isinstance(dt, pd.CategoricalDtype)]
@@ -438,19 +375,13 @@ def _train_model_with_f_trainer_boundary_regardless_which(_is_pandas, model_type
             fit_params["cat_features"] = sorted(_explicit_cats | set(_missing_cats))
         _decategorise_for_text_or_emb = [c for c in _cat_dtype_cols if c in _text_set or c in _emb_set]
         if _decategorise_for_text_or_emb:
-            # Shallow copy: every site below reassigns whole columns (train_df[_c] = ...), never
-            # mutates a column's buffer in place, so a deep copy of train/eval frames here is
-            # unnecessary (frames here can be 100+GB).
-            # Always copy: a ``_mlframe_filled`` frame can be the shared training frame another model reads next,
-            # so the flag cannot be trusted to mean "private to this call".
+            # Shallow copy: every site below reassigns whole columns (train_df[_c] = ...), never mutates a column's buffer in place, so a deep copy of train/eval frames here
+            # is unnecessary (frames here can be 100+GB). Always copy: a ``_mlframe_filled`` frame can be the shared training frame another model reads next, so the flag
+            # cannot be trusted to mean "private to this call".
             train_df = train_df.copy(deep=False)
             for _c in _decategorise_for_text_or_emb:
-                # Use ``astype("string").fillna(sentinel)`` so OOV-null cells
-                # (from the train+val joint Enum cast, strict=False on test)
-                # don't surface as NaN -- CB rejects NaN in cat_features with
-                # "Invalid type for cat_feature ... NaN: cat_features must be
-                # integer or string". Sentinel matches the upstream Polars
-                # __MISSING__ pattern.
+                # Use ``astype("string").fillna(sentinel)`` so OOV-null cells (from the train+val joint Enum cast, strict=False on test) don't surface as NaN -- CB rejects NaN in
+                # cat_features with "Invalid type for cat_feature ... NaN: cat_features must be integer or string". Sentinel matches the upstream Polars __MISSING__ pattern.
                 train_df[_c] = train_df[_c].astype("string").fillna("__MISSING__").astype(object)
             train_df._mlframe_filled = True
             # Mirror onto eval_set for early-stopping evaluation.
@@ -524,8 +455,7 @@ def _train_model_with_f_pandas_model_type_name(_is_pandas, model_type_name, fit_
                         train_df = train_df.copy(deep=False)
                         train_df._mlframe_filled = True
                     train_df[_c] = _s.astype("string").fillna("__MISSING__").astype("category")
-            # Symmetric fill on eval_set so val/test slices don't trip the
-            # same NaN check during early-stopping evaluation.
+            # Symmetric fill on eval_set so val/test slices don't trip the same NaN check during early-stopping evaluation.
             _eval_set = fit_params.get("eval_set")
             if _eval_set:
                 _new_eval_set = []
@@ -551,10 +481,9 @@ def _train_model_with_f_text_processing_via_cb(model_type_name, fit_params, _cb_
     if model_type_name in CATBOOST_MODEL_TYPES:
         _has_text = bool(fit_params.get("text_features") or (_cb_pool is not None and getattr(_cb_pool, "_mlframe_text_features", None)))
         if _has_text:
-            # Head off the empty-bigram-dictionary abort. The recovery below only learns about it by FITTING,
-            # so a production run paid a full 44.99s doomed fit on 2.4M rows before retrying with unigrams.
-            # A whitespace scan over a sample answers the same question in milliseconds, and it only fires
-            # when NOT ONE sampled row of a column has two tokens -- the case where a bigram cannot exist.
+            # Head off the empty-bigram-dictionary abort. The recovery below only learns about it by FITTING, so a production run paid a full 44.99s doomed fit on 2.4M rows
+            # before retrying with unigrams. A whitespace scan over a sample answers the same question in milliseconds, and it only fires when NOT ONE sampled row of a column
+            # has two tokens -- the case where a bigram cannot exist.
             try:
                 from mlframe.training.cb import single_token_text_features, unigram_text_processing
 
@@ -593,9 +522,7 @@ def _train_model_with_f_text_processing_via_cb(model_type_name, fit_params, _cb_
                                 CB_DEFAULT_OCCURRENCE_LOWER_BOUND,
                             )
                     except Exception as _tp_exc:
-                        # Non-fatal: if CB version rejects this shape we
-                        # fall back to the post-fit "Dictionary size is 0"
-                        # recovery path below.
+                        # Non-fatal: if CB version rejects this shape we fall back to the post-fit "Dictionary size is 0" recovery path below.
                         logger.warning(
                             "[%s] failed to set scaled CB text_processing (%s); " "falling back to post-fit recovery.",
                             model_type_name,
@@ -623,9 +550,7 @@ def _train_model_with_f_isinstance_train_df_pd(train_df, _val_df_from_eval, mode
             val_df=_val_df_from_eval,
             test_df=None,
         )
-        # Refresh eval_set if val_df was modified (set_categories
-        # returns a new Series; the eval_set tuple needs the new
-        # frame reference).
+        # Refresh eval_set if val_df was modified (set_categories returns a new Series; the eval_set tuple needs the new frame reference).
         if _aligned_val is not None and _aligned_val is not _val_df_from_eval:
             if isinstance(_eval_set_for_align, list):
                 fit_params["eval_set"] = [(_aligned_val, _p[1]) if isinstance(_p, tuple) and _p[0] is _val_df_from_eval else _p for _p in _eval_set_for_align]
@@ -643,11 +568,8 @@ def _train_model_with_f_phase(model_type_name, train_df, _cb_pool, fit_params, m
         n_cols=(train_df.shape[1] if hasattr(train_df, "shape") else None),
     ):
         if _cb_pool is not None:
-            # Reuse path: X=Pool, y omitted (label already on the Pool).
-            # fit_params still carries sample_weight, which CB's wrapper
-            # ignores when X is a Pool (the Pool already has weight).
-            # Filter it explicitly so downstream assertion paths don't
-            # flag a "sample_weight with Pool" mismatch.
+            # Reuse path: X=Pool, y omitted (label already on the Pool). fit_params still carries sample_weight, which CB's wrapper ignores when X is a Pool (the Pool already
+            # has weight). Filter it explicitly so downstream assertion paths don't flag a "sample_weight with Pool" mismatch.
             _reuse_fit_params = {k: v for k, v in fit_params.items() if k not in ("sample_weight", "cat_features", "text_features", "embedding_features")}
             _ensure_cb_multilabel_loss(model, train_target, pool=_cb_pool)
             _ensure_cb_mtr_loss(model, train_target, pool=_cb_pool)
@@ -660,22 +582,12 @@ def _train_model_with_f_phase(model_type_name, train_df, _cb_pool, fit_params, m
             _ensure_xgb_classification_objective(model, train_target)
             _model_pre_wrap_type = type(model).__name__
             model = _maybe_wrap_for_2d_target(model, train_target)
-            # When ``_maybe_wrap_for_2d_target`` introduced a
-            # MultiOutputClassifier wrapper, strip ``eval_set`` from
-            # fit_params - MOC doesn't slice eval_set per label, so the
-            # inner estimator would see a 2-D val y and raise
-            # ``y should be a 1d array``. The inner HGB / LGB / Linear
-            # classifiers don't accept eval_set anyway. Surfaced by
-            # 3-way fuzz cases (cb_hgb_lgb_linear*xgb /
-            # multilabel + eval_set passed through).
+            # When ``_maybe_wrap_for_2d_target`` introduced a MultiOutputClassifier wrapper, strip ``eval_set`` from fit_params - MOC doesn't slice eval_set per label, so the
+            # inner estimator would see a 2-D val y and raise ``y should be a 1d array``. The inner HGB / LGB / Linear classifiers don't accept eval_set anyway. Surfaced by
+            # 3-way fuzz cases (cb_hgb_lgb_linear*xgb / multilabel + eval_set passed through).
             if type(model).__name__ == "MultiOutputClassifier" and _model_pre_wrap_type != "MultiOutputClassifier":
-                # Strip val-injected fit_params - MOC doesn't slice
-                # them per label, so the inner estimator's
-                # ``_validate_data`` chokes on the 2-D ``y_val``
-                # with ``y should be a 1d array``. Surfaced 3-way
-                # fuzz c0036 / c0041 / c0045 / c0056 (mixed-model
-                # multilabel suites where ``_setup_eval_set``
-                # injected ``X_val`` / ``y_val`` for inner
+                # Strip val-injected fit_params - MOC doesn't slice them per label, so the inner estimator's ``_validate_data`` chokes on the 2-D ``y_val`` with ``y should be a
+                # 1d array``. Surfaced 3-way fuzz c0036 / c0041 / c0045 / c0056 (mixed-model multilabel suites where ``_setup_eval_set`` injected ``X_val`` / ``y_val`` for inner
                 # gradient-boosting val-set support).
                 _strip_keys = ("eval_set", "X_val", "y_val", "validation_data")
                 fit_params = {k: v for k, v in fit_params.items() if k not in _strip_keys}

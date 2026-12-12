@@ -1,8 +1,7 @@
 """The GPU subset scan breaks loss ties by combination index, as the CPU scan does.
 
-With two identical feature columns, the subsets that contain either one have exactly the same loss. The top-1 boundary then falls
-inside that tie, and the CPU keeps the earlier-enumerated subset. The GPU selection used an unstable argpartition/argsort and could
-return the later one.
+With two identical feature columns, the subsets that contain either one have exactly the same loss. The top-1 boundary then falls inside that tie, and the CPU
+keeps the earlier-enumerated subset. The GPU selection used an unstable argpartition/argsort and could return the later one.
 """
 
 from __future__ import annotations

@@ -22,9 +22,7 @@ from mlframe.feature_selection.filters.info_theory._class_mi_kernels_twin_gpu im
 
 
 def _make(seed):
-    """Build a seeded pair of class-code arrays of 20000 rows, 6 x-classes and 4 y-classes where y partly follows x. Returns the codes and their class
-    frequencies.
-    """
+    """Build a seeded pair of class-code arrays of 20000 rows, 6 x-classes and 4 y-classes where y partly follows x. Returns the codes and their class frequencies."""
     rng = np.random.default_rng(seed)
     n, kx, ky = 20000, 6, 4
     cx = rng.integers(0, kx, n).astype(np.int64)

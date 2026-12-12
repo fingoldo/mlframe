@@ -1,56 +1,38 @@
 """Layer 36 biz_value: STABILITY-AWARE FE -- bootstrap-aggregate MRMR FE
 
-Consolidated verbatim from test_biz_value_mrmr_layer36.py (per audit finding test_code_quality-16).
-selection (Meinshausen-Buhlmann stability selection applied to the
-hybrid FE pipeline).
+Consolidated verbatim from test_biz_value_mrmr_layer36.py (per audit finding test_code_quality-16). selection (Meinshausen-Buhlmann stability selection applied
+to the hybrid FE pipeline).
 
 Why
 ---
-MRMR's hybrid FE pipeline emits engineered columns via six constructor
-stages (Layer 35 union). Each constructor's MI-greedy gate is a noisy
-two-gate statistic on a single fit: borderline candidates flip in /
-out of the support based on random fold / sampling noise.
+MRMR's hybrid FE pipeline emits engineered columns via six constructor stages (Layer 35 union). Each constructor's MI-greedy gate is a noisy two-gate statistic
+on a single fit: borderline candidates flip in / out of the support based on random fold / sampling noise.
 
-For HIGH-STAKES production use, an analyst building a permanent
-externally-audited model wants engineered columns that CONSISTENTLY
-appear across bootstrap subsamples -- not whichever set survived a
-single noisy fit. Layer 36 wraps MRMR with subsampling-without-
-replacement stability selection: refit n_bootstraps times on
-size-fraction subsamples, count selection frequency per engineered
-NAME (union of all six FE attribute lists), surface the columns whose
-freq clears a support threshold.
+For HIGH-STAKES production use, an analyst building a permanent externally-audited model wants engineered columns that CONSISTENTLY appear across bootstrap
+subsamples -- not whichever set survived a single noisy fit. Layer 36 wraps MRMR with subsampling-without-replacement stability selection: refit n_bootstraps
+times on size-fraction subsamples, count selection frequency per engineered NAME (union of all six FE attribute lists), surface the columns whose freq clears a
+support threshold.
 
 Contracts pinned
 ----------------
 * TestStableSignalHasHighFrequency
-    On y = sign(x^2 - 1), the orth-poly Hermite-2 term ``x__He2``
-    appears in >= 80% of bootstraps. With this signal strength the
-    constructor reliably catches the quadratic shape; the wrapper must
-    not erode that reliability.
+    On y = sign(x^2 - 1), the orth-poly Hermite-2 term ``x__He2`` appears in >= 80% of bootstraps. With this signal strength the constructor reliably catches the
+    quadratic shape; the wrapper must not erode that reliability.
 
 * TestNoiseTransformsHaveLowFrequency
-    Any engineered name derived from a pure-noise source column
-    (``noise*__He2`` / ``noise*__He3`` / unary-of-noise / ...) appears
-    in <= 30% of bootstraps -- ideally 0 (MRMR's MI gate is
-    conservative enough that pure noise transforms never reach the
-    engineered list). The 30% cap is the high-stakes threshold below
+    Any engineered name derived from a pure-noise source column (``noise*__He2`` / ``noise*__He3`` / unary-of-noise / ...) appears in <= 30% of bootstraps --
+    ideally 0 (MRMR's MI gate is conservative enough that pure noise transforms never reach the engineered list). The 30% cap is the high-stakes threshold below
     which an analyst can confidently discard the column.
 
 * TestStabilityRanksMatchOrBeatSingleFit
-    Across 5 distinct data seeds, the proportion of seeds where
-    ``x__He2`` enters the stable_set is >= the proportion where it
-    enters a single MRMR fit's ``hybrid_orth_features_``. Stability
-    is at LEAST as reliable as the single-fit point estimate; the
-    common case (strong signal) is a tie at 100%, and the wrapper does
-    not regress that. Crucially, the same 5-seed sweep also confirms
-    NO noise transform ever enters the stable_set on ANY of the
-    seeds -- the biz value an analyst pays for.
+    Across 5 distinct data seeds, the proportion of seeds where ``x__He2`` enters the stable_set is >= the proportion where it enters a single MRMR fit's
+    ``hybrid_orth_features_``. Stability is at LEAST as reliable as the single-fit point estimate; the common case (strong signal) is a tie at 100%, and the wrapper
+    does not regress that. Crucially, the same 5-seed sweep also confirms NO noise transform ever enters the stable_set on ANY of the seeds -- the biz value an
+    analyst pays for.
 
 * TestPickleAndCloneAllParamsPreserved
-    The wrapper survives ``pickle.loads(pickle.dumps(m))`` and
-    ``sklearn.base.clone(m)`` with every constructor arg
-    (base_mrmr_params, n_bootstraps, sample_fraction,
-    support_threshold, random_state) preserved + fitted state
+    The wrapper survives ``pickle.loads(pickle.dumps(m))`` and ``sklearn.base.clone(m)`` with every constructor arg (base_mrmr_params, n_bootstraps,
+    sample_fraction, support_threshold, random_state) preserved + fitted state
     (frequencies_, stable_set_, per_bootstrap_engineered_, full_mrmr_)
     surviving pickle round-trip with identical transform output.
 
@@ -86,11 +68,8 @@ SUPPORT_THRESHOLD = 0.5
 
 
 def _base_mrmr_params() -> dict:
-    """Single source of truth for the MRMR config used across layer 36
-    contracts. orth-poly is the only FE stage enabled so we can pin
-    He2 / He3 names without cross-stage interference; other FE
-    mechanisms have their own layer-22 / layer-26 / layer-32-34 /
-    layer-35 contracts.
+    """Single source of truth for the MRMR config used across layer 36 contracts. orth-poly is the only FE stage enabled so we can pin He2 / He3 names without
+    cross-stage interference; other FE mechanisms have their own layer-22 / layer-26 / layer-32-34 / layer-35 contracts.
     """
     return dict(
         verbose=0,
@@ -112,9 +91,8 @@ def _base_mrmr_params() -> dict:
 def _make_strong_signal(seed: int, n: int = 1500):
     """y = sign(x^2 - 1) + a touch of noise contribution.
 
-    Strong enough that x__He2 enters the engineered list reliably on a
-    single MRMR fit; bootstrap aggregation should keep that reliability
-    AND confirm noise transforms never make the stable set.
+    Strong enough that x__He2 enters the engineered list reliably on a single MRMR fit; bootstrap aggregation should keep that reliability AND confirm noise
+    transforms never make the stable set.
     """
     rng = np.random.default_rng(seed)
     x = rng.standard_normal(n)
@@ -132,9 +110,8 @@ def _make_strong_signal(seed: int, n: int = 1500):
 
 
 def _make_moderate_signal(seed: int, n: int = 600):
-    """Smaller n + slightly weaker logit; still strong enough that
-    x__He2 reliably surfaces in MRMR's engineered list. Used by the
-    multi-seed test to keep total bootstrap runtime manageable.
+    """Smaller n + slightly weaker logit; still strong enough that x__He2 reliably surfaces in MRMR's engineered list. Used by the multi-seed test to keep total
+    bootstrap runtime manageable.
     """
     rng = np.random.default_rng(seed)
     x = rng.standard_normal(n)
@@ -160,11 +137,9 @@ def _make_moderate_signal(seed: int, n: int = 600):
 def _strong_signal_stability_result():
     """Cached ``(X, y, result)`` for the headline-seed strong-signal fit.
 
-    Contracts 1 and 2 (``TestStableSignalHasHighFrequency`` /
-    ``TestNoiseTransformsHaveLowFrequency``) both call ``stability_select_fe``
-    with IDENTICAL data and params to check different assertions on the SAME
-    result -- compute the bootstrap-aggregate MRMR fit (the expensive step)
-    once instead of twice. Nothing downstream mutates X/y/result in place.
+    Contracts 1 and 2 (``TestStableSignalHasHighFrequency`` / ``TestNoiseTransformsHaveLowFrequency``) both call ``stability_select_fe`` with IDENTICAL data and
+    params to check different assertions on the SAME result -- compute the bootstrap-aggregate MRMR fit (the expensive step) once instead of twice. Nothing
+    downstream mutates X/y/result in place.
     """
     from mlframe.feature_selection.filters._stability_fe import stability_select_fe
 
@@ -209,12 +184,9 @@ class TestNoiseTransformsHaveLowFrequency:
         """No noise*__He<k> name exceeds 30% frequency, and none enters the stable_set."""
         _X, _y, result = _strong_signal_stability_result()
         freq = result["frequencies"]
-        # A "noise transform" is any engineered name whose underlying source
-        # is one of the noise* columns. The orth-poly naming convention is
-        # ``<source>__He<k>``, so ``startswith('noise')`` catches the entire
-        # family. MI-greedy / kfold_te / count / freq / cat-num are off in
-        # this test config, so the only possible engineered names are
-        # ``<source>__He<k>``.
+        # A "noise transform" is any engineered name whose underlying source is one of the noise* columns. The orth-poly naming convention is ``<source>__He<k>``, so
+        # ``startswith('noise')`` catches the entire family. MI-greedy / kfold_te / count / freq / cat-num are off in this test config, so the only possible engineered
+        # names are ``<source>__He<k>``.
         offenders = []
         for _, row in freq.iterrows():
             name = str(row["engineered_name"])
@@ -242,14 +214,10 @@ class TestStabilityRanksMatchOrBeatSingleFit:
         Stability:        count seeds where x__He2 enters stable_set.
 
         Contract: stability_hits >= single_hits. The common-case strong
-        signal saturates both at 5 / 5 (tie); when the signal is
-        borderline, single-fit flips while stability holds. The wrapper
-        must not degrade either case.
+        signal saturates both at 5 / 5 (tie); when the signal is borderline, single-fit flips while stability holds. The wrapper must not degrade either case.
 
-        Also confirm: NO noise transform makes the stable_set on ANY of
-        the 5 seeds. This is the headline biz value an analyst pays
-        for -- stable engineered columns that are reproducibly real
-        across bootstrap subsamples.
+        Also confirm: NO noise transform makes the stable_set on ANY of the 5 seeds. This is the headline biz value an analyst pays for -- stable engineered columns
+        that are reproducibly real across bootstrap subsamples.
         """
         from mlframe.feature_selection.filters._stability_fe import (
             stability_select_fe,
@@ -261,12 +229,9 @@ class TestStabilityRanksMatchOrBeatSingleFit:
         stab_hits = 0
         per_seed_hits = []
         noise_in_stable_seeds = []
-        # This test only checks stable_set MEMBERSHIP (>= 0.5 support_threshold),
-        # not an exact frequency value, so it does not need the headline
-        # N_BOOTSTRAPS=10 granularity: with 5 fits x 6 seeds = 30 MRMR fits this
-        # was the single most expensive test in the CI slow list (verified: the
-        # strong/moderate signal saturates at or near 6/6 or 0/6 either way, so
-        # the >= 0.5 threshold verdict is unchanged by the coarser granularity).
+        # This test only checks stable_set MEMBERSHIP (>= 0.5 support_threshold), not an exact frequency value, so it does not need the headline N_BOOTSTRAPS=10
+        # granularity: with 5 fits x 6 seeds = 30 MRMR fits this was the single most expensive test in the CI slow list (verified: the strong/moderate signal saturates at
+        # or near 6/6 or 0/6 either way, so the >= 0.5 threshold verdict is unchanged by the coarser granularity).
         multi_seed_n_bootstraps = 6
         for seed in MULTI_SEEDS:
             X, y = _make_moderate_signal(seed=seed)
@@ -314,11 +279,9 @@ class TestPickleAndCloneAllParamsPreserved:
     def _build(self, n_bootstraps=N_BOOTSTRAPS):
         """Build an unfitted StabilityFESelector with the layer-36 default params.
 
-        ``n_bootstraps`` defaults to the shared module constant (used by every quality-threshold
-        test in this file, e.g. the x__He2 frequency>=0.8 support check) but can be overridden by a
-        caller whose assertions do not depend on stable_set_ CONTENT -- see
-        test_pickle_roundtrip_preserves_fitted_state, which only checks that pickling preserves
-        whatever pre-pickle state was, not which features that state contains.
+        ``n_bootstraps`` defaults to the shared module constant (used by every quality-threshold test in this file, e.g. the x__He2 frequency>=0.8 support check) but
+        can be overridden by a caller whose assertions do not depend on stable_set_ CONTENT -- see test_pickle_roundtrip_preserves_fitted_state, which only checks that
+        pickling preserves whatever pre-pickle state was, not which features that state contains.
         """
         from mlframe.feature_selection.filters._stability_fe import (
             StabilityFESelector,
@@ -354,11 +317,9 @@ class TestPickleAndCloneAllParamsPreserved:
     def test_pickle_roundtrip_preserves_fitted_state(self):
         """pickle.loads(pickle.dumps(m)) preserves fitted state and transform output bit-for-bit.
 
-        n_bootstraps=3 (not the shared N_BOOTSTRAPS=10) -- this test only checks that pickling
-        preserves whatever pre-pickle state was (frequencies_/stable_set_/transform output
-        IDENTICAL pre vs post), never which features stable_set_ actually contains, so fewer
-        bootstrap resamples cannot change what this test asserts. Measured 5.51x (58.9s -> 10.7s,
-        warm) on an isolated repro reproducing this exact fixture/assertions.
+        n_bootstraps=3 (not the shared N_BOOTSTRAPS=10) -- this test only checks that pickling preserves whatever pre-pickle state was
+        (frequencies_/stable_set_/transform output IDENTICAL pre vs post), never which features stable_set_ actually contains, so fewer bootstrap resamples cannot
+        change what this test asserts. Measured 5.51x (58.9s -> 10.7s, warm) on an isolated repro reproducing this exact fixture/assertions.
         """
         X, y = _make_strong_signal(seed=HEADLINE_SEED)
         m = self._build(n_bootstraps=3)

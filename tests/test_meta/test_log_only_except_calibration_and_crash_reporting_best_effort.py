@@ -1,9 +1,7 @@
-"""log_only_except wave 5: closes 3 findings across calibration/_post_train_calibrators.py (1,
-best-effort sidecar .meta.json write), feature_selection/structure_discovery.py (1, already
-documented "returning partial report" -- best-effort marker added alongside), and
-training/crash_reporting.py (2, both already escalated via the returned ok=False sentinel) --
-all genuinely non-fatal graceful-degradation sites marked with the scanner's recognized
-"best-effort"/"documented" rationale comment.
+"""log_only_except wave 5: closes 3 findings across calibration/_post_train_calibrators.py (1, best-effort sidecar .meta.json write),
+feature_selection/structure_discovery.py (1, already documented "returning partial report" -- best-effort marker added alongside), and
+training/crash_reporting.py (2, both already escalated via the returned ok=False sentinel) -- all genuinely non-fatal graceful-degradation sites marked with the
+scanner's recognized "best-effort"/"documented" rationale comment.
 """
 
 from __future__ import annotations

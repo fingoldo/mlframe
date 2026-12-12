@@ -12,15 +12,10 @@ from typing import Optional
 def _default_num_workers() -> int:
     """F-71 (2026-05-31): OS-aware DataLoader workers default.
 
-    Windows uses spawn semantics for DataLoader workers, which costs
-    ~150-300 ms per worker spawn each epoch. Combined with our F-46
-    persistent_workers + F-51 share_memory_ + F-52 prefetch_factor the
-    spawn cost amortizes after the first epoch, but a user running
-    smoke tests / short fits on Windows would still feel it. Stay at 0
-    on Windows; default to 2 on Linux + macOS where fork semantics make
-    workers nearly free and the per-item ``torch.as_tensor(
-    sequences[idx])`` CPU cost in RecurrentDataset.__getitem__ benefits
-    from parallelism (1.3-1.7x train throughput per Agent B audit P1).
+    Windows uses spawn semantics for DataLoader workers, which costs ~150-300 ms per worker spawn each epoch. Combined with our F-46 persistent_workers + F-51
+    share_memory_ + F-52 prefetch_factor the spawn cost amortizes after the first epoch, but a user running smoke tests / short fits on Windows would still feel it.
+    Stay at 0 on Windows; default to 2 on Linux + macOS where fork semantics make workers nearly free and the per-item ``torch.as_tensor( sequences[idx])`` CPU cost
+    in RecurrentDataset.__getitem__ benefits from parallelism (1.3-1.7x train throughput per Agent B audit P1).
     """
     return 0 if os.name == "nt" else 2
 
@@ -109,25 +104,17 @@ class RecurrentConfig:
 
     # Hardware
     accelerator: str = "auto"
-    # F-71: num_workers default is now OS-aware via
-    # _default_num_workers() -- 2 on Linux/macOS (fork is cheap), 0 on
-    # Windows (spawn semantics costs ~150-300 ms per worker per epoch).
-    # Combined with F-46 persistent_workers, F-51 share_memory_, and F-52
-    # prefetch_factor=4, Linux users now get 1.3-1.7x train throughput
-    # by default without further config. Windows users still need to
-    # explicitly opt in via RecurrentConfig(num_workers=2) to amortize
-    # the spawn cost across enough epochs.
+    # F-71: num_workers default is now OS-aware via _default_num_workers() -- 2 on Linux/macOS (fork is cheap), 0 on Windows (spawn semantics costs ~150-300 ms per
+    # worker per epoch). Combined with F-46 persistent_workers, F-51 share_memory_, and F-52 prefetch_factor=4, Linux users now get 1.3-1.7x train throughput by
+    # default without further config. Windows users still need to explicitly opt in via RecurrentConfig(num_workers=2) to amortize the spawn cost across enough
+    # epochs.
     num_workers: int = field(default_factory=_default_num_workers)
-    # Overrides the auto-detected ``torch.cuda.is_available() and accelerator in (...)`` default
-    # (F-47) when set. Some driver/CUDA-toolkit combos crash during CachingHostAllocator/CUDAEvent
-    # teardown when pinned memory is in play (a fatal std::terminate from a tensor destructor, not
-    # a catchable Python exception) -- GPU detection alone can't distinguish a healthy pinned-
-    # memory path from a broken one, so an explicit ``pin_memory=False`` is the only way out.
+    # Overrides the auto-detected ``torch.cuda.is_available() and accelerator in (...)`` default (F-47) when set. Some driver/CUDA-toolkit combos crash during
+    # CachingHostAllocator/CUDAEvent teardown when pinned memory is in play (a fatal std::terminate from a tensor destructor, not a catchable Python exception) -- GPU
+    # detection alone can't distinguish a healthy pinned-memory path from a broken one, so an explicit ``pin_memory=False`` is the only way out.
     pin_memory: Optional[bool] = None
-    # F-52: prefetch_factor only used when num_workers > 0. Default of 2 is
-    # fine for in-RAM eager tensors; for recurrent + variable-len padding
-    # (pad-on-the-fly via recurrent_collate_fn), 4 smooths GPU starvation
-    # during long-pad batches. Lift: 5-10% on heterogeneous seq-len data.
+    # F-52: prefetch_factor only used when num_workers > 0. Default of 2 is fine for in-RAM eager tensors; for recurrent + variable-len padding (pad-on-the-fly via
+    # recurrent_collate_fn), 4 smooths GPU starvation during long-pad batches. Lift: 5-10% on heterogeneous seq-len data.
     prefetch_factor: int = 4
 
     # Preprocessing
@@ -150,29 +137,20 @@ class RecurrentConfig:
     #     compatibility; new users should not pick this.
     sequence_preprocessing: str = "none"
 
-    # F-62: Lookahead meta-optimizer (Zhang 2019). Off by
-    # default. When True, wraps the AdamW optimizer; +0.4-0.6% on tabular
-    # MLP per RealMLP-TD 2024 ablations.
+    # F-62: Lookahead meta-optimizer (Zhang 2019). Off by default. When True, wraps the AdamW optimizer; +0.4-0.6% on tabular MLP per RealMLP-TD 2024 ablations.
     use_lookahead: bool = False
     lookahead_k: int = 5
     lookahead_alpha: float = 0.5
 
-    # F-69: Mixup augmentation. Off by default. When True,
-    # training_step mixes aux_features + labels by a Beta(alpha, alpha)
-    # interpolation; pure SEQUENCE_ONLY mode (no aux_features) is a no-op.
-    # Sequence-aware mixup (mixing padded sequences) is deferred to F-70.
+    # F-69: Mixup augmentation. Off by default. When True, training_step mixes aux_features + labels by a Beta(alpha, alpha) interpolation; pure SEQUENCE_ONLY mode
+    # (no aux_features) is a no-op. Sequence-aware mixup (mixing padded sequences) is deferred to F-70.
     use_mixup: bool = False
     mixup_alpha: float = 0.2
 
-    # F-68: exponential moving average of weights via
-    # Lightning's WeightAveraging callback. Mirrors MLP's F-28; off by
-    # default. When True, Lightning auto-swaps the EMA weights into the
-    # live model on on_train_end -- predict() then uses the EMA copy
-    # transparently (no save/load changes). +0.4% on tabular per
-    # RealMLP-TD ablations. Cheaper than SWA (no LR warm-restart phase).
-    # ema_decay default 0.999 mirrors torch.optim.swa_utils default.
-    # Falls back to SWA-as-EMA shim when WeightAveraging is unavailable
-    # (Lightning < 2.5).
+    # F-68: exponential moving average of weights via Lightning's WeightAveraging callback. Mirrors MLP's F-28; off by default. When True, Lightning auto-swaps the
+    # EMA weights into the live model on on_train_end -- predict() then uses the EMA copy transparently (no save/load changes). +0.4% on tabular per RealMLP-TD
+    # ablations. Cheaper than SWA (no LR warm-restart phase). ema_decay default 0.999 mirrors torch.optim.swa_utils default. Falls back to SWA-as-EMA shim when
+    # WeightAveraging is unavailable (Lightning < 2.5).
     use_ema: bool = False
     ema_decay: float = 0.999
 

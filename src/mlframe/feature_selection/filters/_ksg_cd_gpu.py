@@ -128,7 +128,8 @@ def _f32_enabled() -> bool:
 
 def _tie_pair_bound(n_rows: int) -> int:
     """Largest number of equal neighbours a column may have after the float32 cast and still be scored in float32. A continuous column has about ``1e-8 * n^2`` chance collisions of the 24-bit mantissa (measured:
-    rate 1.1e-8 * n at 30000 rows, 0.85e-8 * n at 100000, at most 2 pairs at 5000) which move the MI by about 1e-4; a discretised column has a tie rate of 0.67 to 0.97. The bound is four times the chance level, with a floor of 8."""
+    rate 1.1e-8 * n at 30000 rows, 0.85e-8 * n at 100000, at most 2 pairs at 5000) which move the MI by about 1e-4; a discretised column has a tie rate of 0.67 to 0.97. The bound is four times the chance level, with a floor of 8.
+    """
     return max(8, int(4e-8 * float(n_rows) * float(n_rows)))
 
 
@@ -263,7 +264,8 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
 
 def _prepare_block_device(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any:
     """The ``(width, rows)`` double-precision block of the columns of ``xd`` scaled to unit population std (a constant column by 1) with the Kraskov noise ``1e-10 * max(1, mean|x|) * draw`` added, then restricted to the
-    kept rows: the arithmetic of ``_ksg_cd_fast._prepare_columns`` on the device (the sums run as device reductions, so a value differs from the host's sequential one by rounding, far below the 1e-10 noise)."""
+    kept rows: the arithmetic of ``_ksg_cd_fast._prepare_columns`` on the device (the sums run as device reductions, so a value differs from the host's sequential one by rounding, far below the 1e-10 noise).
+    """
     x = xd.astype(cp.float64)  # Intentional float64: the scaled columns and noise are double precision, as sklearn does; a float32 column widens exactly
     mean = x.mean(axis=1, keepdims=True)
     # cp.square is one multiply per element (the host's d * d, correctly rounded); ``** 2`` ran the device double pow, the largest double elementwise kernel of a 100000 x 1000 fit (0.75 s)
@@ -305,7 +307,8 @@ def _mi_cd_columns_device_raw_once(X: np.ndarray, draw: np.ndarray, d: np.ndarra
     """:func:`mi_cd_columns_device` of the columns of ``X`` (rows, columns; single or double precision, finite) after the scaling and noise of ``_prepare_columns``, which run on the device: the columns cross the bus once in
     their own type (no double-precision host copy, none re-uploaded for the columns float32 cannot hold: those are scored from the double block still resident). ``None`` when the device cannot take it.
 
-    ``device_cm``: the same columns already on the device as a ``(columns, rows)`` array of the type of ``X`` (the caller uploaded and transposed them for other scorers); its rows are read as they are and nothing crosses the bus."""
+    ``device_cm``: the same columns already on the device as a ``(columns, rows)`` array of the type of ``X`` (the caller uploaded and transposed them for other scorers); its rows are read as they are and nothing crosses the bus.
+    """
     n, n_cols = X.shape
     if n == 0 or n_cols == 0:
         return None

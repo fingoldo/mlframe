@@ -1,11 +1,9 @@
 """biz_value test for ``inference.time_budget_ensemble.TimeBudgetEnsemble``.
 
-The win: a conservative FIXED-size ensemble (small enough to always meet a tight latency budget in the
-worst case) leaves accuracy on the table whenever the request is actually fast (models come back quicker
-than the worst case). ``TimeBudgetEnsemble`` adaptively keeps firing models while budget remains, giving
-strictly better average accuracy than the conservative-fixed baseline while STILL never exceeding the
-wall-clock budget on any individual request -- unlike a fixed FULL ensemble, which blows the budget whenever
-per-model latency is on the slow side of its distribution.
+The win: a conservative FIXED-size ensemble (small enough to always meet a tight latency budget in the worst case) leaves accuracy on the table whenever the
+request is actually fast (models come back quicker than the worst case). ``TimeBudgetEnsemble`` adaptively keeps firing models while budget remains, giving
+strictly better average accuracy than the conservative-fixed baseline while STILL never exceeding the wall-clock budget on any individual request -- unlike a
+fixed FULL ensemble, which blows the budget whenever per-model latency is on the slow side of its distribution.
 """
 
 from __future__ import annotations
@@ -23,9 +21,8 @@ from mlframe.inference.time_budget_ensemble import TimeBudgetEnsemble
 class _VirtualClock:
     """A clock that only moves when a stub model "takes time", so the budget arithmetic is tested exactly.
 
-    With real ``time.sleep`` the number of models that fit in a 35 ms budget depended on the host's sleep overshoot: on a loaded or
-    coarse-timer runner each 10 ms sleep took long enough that only one model fit, and the test measured the machine rather than the
-    ensemble's budget logic.
+    With real ``time.sleep`` the number of models that fit in a 35 ms budget depended on the host's sleep overshoot: on a loaded or coarse-timer runner each 10 ms
+    sleep took long enough that only one model fit, and the test measured the machine rather than the ensemble's budget logic.
     """
 
     def __init__(self) -> None:
@@ -125,9 +122,8 @@ def test_time_budget_ensemble_always_runs_at_least_min_models():
 
 
 def test_biz_val_time_budget_ensemble_value_per_ms_avoids_starving_accurate_model():
-    """Naive cheap-first priority order under a tight budget can starve a slower-but-far-more-accurate model
-    out entirely. ``value_per_ms`` reordering fires the high-lift model first instead, materially cutting
-    ensemble MSE for the SAME time budget."""
+    """Naive cheap-first priority order under a tight budget can starve a slower-but-far-more-accurate model out entirely. ``value_per_ms`` reordering fires the
+    high-lift model first instead, materially cutting ensemble MSE for the SAME time budget."""
     rng = np.random.default_rng(3)
     n_trials = 40
     n_rows = 5
@@ -173,8 +169,7 @@ def test_biz_val_time_budget_ensemble_value_per_ms_avoids_starving_accurate_mode
 
 
 def test_time_budget_ensemble_value_per_ms_default_none_preserves_caller_order():
-    """OPT-IN contract: when ``value_per_ms`` is not passed, model order and predictions must be bit-identical
-    to the pre-extension behavior."""
+    """OPT-IN contract: when ``value_per_ms`` is not passed, model order and predictions must be bit-identical to the pre-extension behavior."""
     rng = np.random.default_rng(4)
     models = _make_models(rng, n_models=4)
     baseline = TimeBudgetEnsemble(models, time_budget_seconds=0.5)

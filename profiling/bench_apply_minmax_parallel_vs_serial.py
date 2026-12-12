@@ -2,25 +2,20 @@
 ``_apply_minmax_njit_serial``, and the ``_MINMAX_PARALLEL_MIN_N`` threshold in ``_apply_minmax``.
 
 Finding (2026-08-23): the njit-fused minmax replay kernel (``_apply_minmax_njit``, added 2026-08-04 as
-a genuine win over the original 3-4-pass numpy form, 6.58x measured then) was ``@njit(parallel=True)``
-with ``prange`` over ROWS. A 2-flop-plus-optional-clip elementwise op is too trivial per-element to
-amortize numba's fixed per-call thread-pool dispatch cost at any n this codebase's FE search
-realistically reaches. Measured here (same-process A/B, warm, best-of-50):
+a genuine win over the original 3-4-pass numpy form, 6.58x measured then) was ``@njit(parallel=True)`` with ``prange`` over ROWS. A 2-flop-plus-optional-clip
+elementwise op is too trivial per-element to amortize numba's fixed per-call thread-pool dispatch cost at any n this codebase's FE search realistically reaches.
+Measured here (same-process A/B, warm, best-of-50):
 
     n=       600: parallel/serial  ~22x SLOWER
     n=     1_500: parallel/serial  ~28x SLOWER
     n=    15_000: parallel/serial 3.2x SLOWER
     n=   100_000: parallel/serial 2.9x SLOWER
-    n= 1_000_000: parallel/serial 9.1x SLOWER
-    n= 5_000_000: parallel/serial 2.4x SLOWER
-    n=20_000_000: parallel/serial 0.64x (1.56x FASTER)
-    n=50_000_000: parallel/serial 0.60x (1.67x FASTER)
+    n= 1_000_000: parallel/serial 9.1x SLOWER n= 5_000_000: parallel/serial 2.4x SLOWER n=20_000_000: parallel/serial 0.64x (1.56x FASTER) n=50_000_000:
+    parallel/serial 0.60x (1.67x FASTER)
 
-Dispatch is via the per-host kernel_tuning_cache (``_MINMAX_PARALLELISM_SPEC``, no hardcoded
-threshold) -- ``_minmax_fallback_choice`` (used pre-sweep / on tuner failure) routes at
-n=10_000_000, between the measured-loss (n=5M) and measured-win (n=20M) points, biased toward the
-serial side: an unnecessary serial call at n~5-20M costs at most tens of ms while an unnecessary
-parallel call below it costs up to 28x per the ratios above.
+Dispatch is via the per-host kernel_tuning_cache (``_MINMAX_PARALLELISM_SPEC``, no hardcoded threshold) -- ``_minmax_fallback_choice`` (used pre-sweep / on
+tuner failure) routes at n=10_000_000, between the measured-loss (n=5M) and measured-win (n=20M) points, biased toward the serial side: an unnecessary serial
+call at n~5-20M costs at most tens of ms while an unnecessary parallel call below it costs up to 28x per the ratios above.
 
 Run: ``python profiling/bench_apply_minmax_parallel_vs_serial.py``
 """

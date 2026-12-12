@@ -1,10 +1,8 @@
-"""Tests for ``mlframe.feature_engineering.transformer._intel_patch.try_patch_sklearn`` -- previously had
-zero test coverage despite being called from 4 production FE transformer entry points
-(bgmm_quantile_bands.py, class_distance.py, local_lift.py, residual_stratified_distance.py).
+"""Tests for ``mlframe.feature_engineering.transformer._intel_patch.try_patch_sklearn`` -- previously had zero test coverage despite being called from 4 production
+FE transformer entry points (bgmm_quantile_bands.py, class_distance.py, local_lift.py, residual_stratified_distance.py).
 
-sklearn-intelex is not installed in this environment, so the real ImportError no-op path is exercised
-directly (not mocked); the "patch succeeds" / "patch raises mid-way" paths are exercised by injecting a
-fake ``sklearnex`` module into ``sys.modules`` (the function does ``from sklearnex import patch_sklearn``
+sklearn-intelex is not installed in this environment, so the real ImportError no-op path is exercised directly (not mocked); the "patch succeeds" / "patch
+raises mid-way" paths are exercised by injecting a fake ``sklearnex`` module into ``sys.modules`` (the function does ``from sklearnex import patch_sklearn``
 internally, so a fake module with a ``patch_sklearn`` attribute is sufficient to redirect it).
 """
 
@@ -33,8 +31,7 @@ def _reset_module_state(monkeypatch):
 
 
 class TestNoSklearnexInstalled:
-    """sklearn-intelex is genuinely not installed in this test environment -- exercises the real
-    ImportError path, not a simulation of it."""
+    """sklearn-intelex is genuinely not installed in this test environment -- exercises the real ImportError path, not a simulation of it."""
 
     def test_returns_false_and_logs_when_not_installed(self, caplog):
         """Returns false and logs when not installed."""
@@ -119,9 +116,8 @@ class TestPatchRaisesUnexpectedly:
     """Groups tests covering the broad-except fallback for a genuine (non-ImportError) failure."""
 
     def test_generic_exception_during_patch_is_caught_and_returns_false(self, monkeypatch, caplog):
-        """A patch_sklearn() call that raises something other than ImportError (e.g. a runtime
-        incompatibility) must be swallowed -- the caller's FE code must never break just because the
-        optional acceleration failed to apply."""
+        """A patch_sklearn() call that raises something other than ImportError (e.g. a runtime incompatibility) must be swallowed -- the caller's FE code must never break
+        just because the optional acceleration failed to apply."""
         import logging
 
         class _FakeSklearnex:

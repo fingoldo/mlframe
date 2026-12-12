@@ -412,10 +412,9 @@ class TestParameterCoverage:
     @pytest.mark.parametrize("return_drawdown_stats", [False, True])
     @pytest.mark.parametrize("return_exotic_means", [False, True])
     def test_compute_numerical_aggregates_numba_empty_input_matches_fixed_width(self, return_drawdown_stats, return_exotic_means):
-        # FE_ROOT_A-1 (2026-08-05 audit): pre-fix, an empty arr hit a hardcoded `return [0.0]`
-        # short-circuit regardless of which return_* flags were set, silently returning a 1-element
-        # list even when get_basic_feature_names() (the documented fixed-width contract) expects
-        # far more columns for the requested flag combination.
+        # FE_ROOT_A-1 (2026-08-05 audit): pre-fix, an empty arr hit a hardcoded `return [0.0]` short-circuit regardless of which return_* flags were set, silently
+        # returning a 1-element list even when get_basic_feature_names() (the documented fixed-width contract) expects far more columns for the requested flag
+        # combination.
         """Empty arr must return a vector whose length matches get_basic_feature_names() for the same flags."""
         empty = np.array([], dtype=np.float32)
         result = compute_numerical_aggregates_numba(empty, return_drawdown_stats=return_drawdown_stats, return_exotic_means=return_exotic_means)
@@ -548,9 +547,8 @@ class TestEdgeCases:
         assert all(np.isnan(v) for v in result)
 
     def test_short_input_return_float32_true_matches_normal_path_type(self):
-        """FE_ROOT_B-7: the len(arr)<=1 short-circuit must return an np.float32 ndarray when
-        return_float32=True (the default), matching the normal path's return type -- not a raw Python
-        tuple regardless of the flag."""
+        """FE_ROOT_B-7: the len(arr)<=1 short-circuit must return an np.float32 ndarray when return_float32=True (the default), matching the normal path's return type --
+        not a raw Python tuple regardless of the flag."""
         arr = np.array([1.0], dtype=np.float32)
         result = compute_numaggs(arr, return_float32=True)
         assert isinstance(result, np.ndarray)
@@ -669,9 +667,7 @@ class TestFunctionalCorrectness:
 
     def test_profit_factor_known_trades(self):
         """Test profit factor with known gains/losses."""
-        # Gains: 10, 20 = 30
-        # Losses: -5, -10 = -15
-        # Profit factor = 30 / 15 = 2.0
+        # Gains: 10, 20 = 30 Losses: -5, -10 = -15 Profit factor = 30 / 15 = 2.0
         arr = np.array([10.0, -5.0, 20.0, -10.0], dtype=np.float64)
         result = compute_numerical_aggregates_numba(arr, return_profit_factor=True)
         names = get_basic_feature_names(return_profit_factor=True)
@@ -781,18 +777,16 @@ class TestHypothesisProperties:
 class TestFusedNuniqueModesQuantilesFastPath:
     """Regression sensors for the all-finite single-sort fast path in compute_nunique_modes_quantiles_numpy.
 
-    The fast path replaces the independent np.unique sort + np.nanquantile partition with one np.sort. It is
-    gated on an all-finite, 1-D, median_unbiased input; nunique/modes/ncrossings are exactly identical and
-    quantiles carry only a ~1e-16 ULP delta. The NaN path must remain bit-identical to np.unique semantics
+    The fast path replaces the independent np.unique sort + np.nanquantile partition with one np.sort. It is gated on an all-finite, 1-D, median_unbiased input;
+    nunique/modes/ncrossings are exactly identical and quantiles carry only a ~1e-16 ULP delta. The NaN path must remain bit-identical to np.unique semantics
     (all-NaN collapsed to a single unique).
     """
 
     def _reference_via_unique_path(self, arr, q=None):
         """The pre-fix unique-based nunique, which the fast path must stay exactly equal to.
 
-        Called by the identity test below rather than left defined-and-unused: a reference nothing invokes
-        drifts silently and is then trusted by whoever reads it next, which is the whole bug class this
-        audit round is about.
+        Called by the identity test below rather than left defined-and-unused: a reference nothing invokes drifts silently and is then trusted by whoever reads it next,
+        which is the whole bug class this audit round is about.
         """
         vals, _counts = np.unique(arr, return_counts=True)
         return len(vals)

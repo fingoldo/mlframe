@@ -1,16 +1,11 @@
-"""Regression tests for the iter93 Gram-gated condition-number fast path in
-``_linear_residual_multi_fit``.
+"""Regression tests for the iter93 Gram-gated condition-number fast path in ``_linear_residual_multi_fit``.
 
-The multicollinearity cond gate reads only the singular VALUES of the (n, K)
-scaled base; iter93 obtains them from the (K, K) Gram matrix via ``eigvalsh``
-(~2.7x faster than the tall-matrix ``svd``) and recomputes the exact SVD cond
-only inside a +-0.01% band of the gate threshold. The fitted alphas / beta /
-collinear_fallback decision MUST stay bit-identical to the legacy SVD-cond path
-on every regime (clean, near-collinear fallback, constant column, trailing NaN,
+The multicollinearity cond gate reads only the singular VALUES of the (n, K) scaled base; iter93 obtains them from the (K, K) Gram matrix via ``eigvalsh``
+(~2.7x faster than the tall-matrix ``svd``) and recomputes the exact SVD cond only inside a +-0.01% band of the gate threshold. The fitted alphas / beta /
+collinear_fallback decision MUST stay bit-identical to the legacy SVD-cond path on every regime (clean, near-collinear fallback, constant column, trailing NaN,
 K=1), since the lstsq inputs are untouched.
 
-The fast-path sensor (``test_multibase_fit_uses_gram_eigvalsh_for_cond``) fails
-on pre-fix code: HEAD computes the cond gate with ``np.linalg.svd`` and never
+The fast-path sensor (``test_multibase_fit_uses_gram_eigvalsh_for_cond``) fails on pre-fix code: HEAD computes the cond gate with ``np.linalg.svd`` and never
 calls ``np.linalg.eigvalsh`` in that gate.
 """
 
@@ -94,8 +89,7 @@ def test_multibase_fit_bit_identical_to_legacy_svd_cond(name):
 def test_multibase_fit_uses_gram_eigvalsh_for_cond(monkeypatch):
     """Spy proving the cond gate now routes through ``eigvalsh`` (Gram path).
 
-    Pre-fix the gate used ``np.linalg.svd`` and never called ``eigvalsh`` -- so
-    this assertion is the regression sensor (fails on HEAD)."""
+    Pre-fix the gate used ``np.linalg.svd`` and never called ``eigvalsh`` -- so this assertion is the regression sensor (fails on HEAD)."""
     rng = np.random.default_rng(3)
     n = 4000
     base = rng.normal(size=(n, 3))
@@ -114,8 +108,7 @@ def test_multibase_fit_uses_gram_eigvalsh_for_cond(monkeypatch):
 
 
 def test_multibase_fit_no_full_copy_on_float64_input(monkeypatch):
-    """asarray (view), not astype, on already-float64 input: the body must not
-    allocate a fresh full copy of the trial buffer for the dtype conversion."""
+    """asarray (view), not astype, on already-float64 input: the body must not allocate a fresh full copy of the trial buffer for the dtype conversion."""
     rng = np.random.default_rng(5)
     n = 4000
     base = np.ascontiguousarray(rng.normal(size=(n, 3)))  # already float64

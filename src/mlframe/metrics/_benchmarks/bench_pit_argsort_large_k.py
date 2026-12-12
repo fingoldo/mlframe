@@ -1,6 +1,5 @@
 """Benchmark (gated): _fast_pit O(K^2) insertion sort vs an njit argsort dispatch
-at large K. Ships only if measurably faster AND bit-identical. PIT diagrams use
-K<=20 typically, but this probes K in {50, 100, 200} to see if a threshold pays.
+at large K. Ships only if measurably faster AND bit-identical. PIT diagrams use K<=20 typically, but this probes K in {50, 100, 200} to see if a threshold pays.
 """
 
 from __future__ import annotations

@@ -21,10 +21,9 @@ from mlframe.feature_selection.filters.mrmr import MRMR
 
 
 def _mixed_modular_and_gate_fixture(seed: int = 1, n: int = 6000, m: int = 7):
-    """y is the OR of a pure modular-arithmetic event ((a+b) mod m >= m//2, pairwise_modular's own
-    detection target) and a threshold-gated interaction (y = a if c>tau else b, conditional_gate's
-    own detection target) -- both over the SAME raw columns a/b, so both families' own detectors
-    have genuine, partially-overlapping signal to catch."""
+    """y is the OR of a pure modular-arithmetic event ((a+b) mod m >= m//2, pairwise_modular's own detection target) and a threshold-gated interaction (y = a if c>tau
+    else b, conditional_gate's own detection target) -- both over the SAME raw columns a/b, so both families' own detectors have genuine, partially-overlapping
+    signal to catch."""
     rng = np.random.default_rng(seed)
     a = rng.integers(0, 100, n)
     b = rng.integers(0, 100, n)
@@ -98,6 +97,5 @@ def test_redundancy_gate_does_not_select_near_duplicate_variants_within_a_family
 
     assert len(selected_gate) <= 1, f"MRMR selected near-duplicate conditional_gate variants: {sorted(selected_gate)}; support={sorted(final_names)}"
     assert len(selected_modular) <= 1, f"MRMR selected near-duplicate pairwise_modular variants: {sorted(selected_modular)}; support={sorted(final_names)}"
-    # the fit must still have selected SOMETHING useful (not an empty/degenerate support as a cheap
-    # way to vacuously satisfy the assertions above).
+    # the fit must still have selected SOMETHING useful (not an empty/degenerate support as a cheap way to vacuously satisfy the assertions above).
     assert len(final_names) >= 1

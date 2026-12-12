@@ -1,18 +1,16 @@
 """Enforce a wall-clock limit on CatBoost GPU fits without losing the model.
 
-CatBoost has no wall-clock limit and rejects Python callbacks on GPU, so the only way to stop a runaway GPU fit is to
-interrupt it -- which leaves the estimator unfitted. The way around that: the fit runs with CatBoost snapshots enabled
-(``save_snapshot``, into the guard's per-fit temp dir). When the monitor sees the configured time budget exceeded, or a
-runaway fit (elapsed beyond ``MLFRAME_CB_GPU_RUNAWAY_FACTOR`` x the time the whole iteration budget would take at the
-fit's own early rate), it interrupts the fit, and the fit is resumed from the snapshot with ``iterations`` capped at the
-iterations already done. CatBoost then loads the snapshot, trains at most the few iterations after the last snapshot
-save, and returns a normally fitted model -- the model trained so far instead of nothing.
+CatBoost has no wall-clock limit and rejects Python callbacks on GPU, so the only way to stop a runaway GPU fit is to interrupt it -- which leaves the estimator
+unfitted. The way around that: the fit runs with CatBoost snapshots enabled (``save_snapshot``, into the guard's per-fit temp dir). When the monitor sees the
+configured time budget exceeded, or a runaway fit (elapsed beyond ``MLFRAME_CB_GPU_RUNAWAY_FACTOR`` x the time the whole iteration budget would take at the
+fit's own early rate), it interrupts the fit, and the fit is resumed from the snapshot with ``iterations`` capped at the iterations already done. CatBoost then
+loads the snapshot, trains at most the few iterations after the last snapshot save, and returns a normally fitted model -- the model trained so far instead of
+nothing.
 
-Why ``max_ctr_complexity`` is pinned on the resume: CatBoost ignores ``iterations`` / ``learning_rate`` when it checks
-that a snapshot matches the current params, but it auto-derives ``max_ctr_complexity`` from the planned iteration
-count (measured: 4 for a 100000-iteration plan, 1 for a 150-iteration one at depth 8), and that derived value IS
-compared -- so a plain capped resume fails with "Current training params differ from the params saved in snapshot".
-The value the original fit used is read back from the snapshot's own serialised params and pinned.
+Why ``max_ctr_complexity`` is pinned on the resume: CatBoost ignores ``iterations`` / ``learning_rate`` when it checks that a snapshot matches the current
+params, but it auto-derives ``max_ctr_complexity`` from the planned iteration count (measured: 4 for a 100000-iteration plan, 1 for a 150-iteration one at depth
+8), and that derived value IS compared -- so a plain capped resume fails with "Current training params differ from the params saved in snapshot". The value the
+original fit used is read back from the snapshot's own serialised params and pinned.
 """
 from __future__ import annotations
 

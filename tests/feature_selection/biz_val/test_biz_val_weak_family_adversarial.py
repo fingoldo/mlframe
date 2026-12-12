@@ -1,15 +1,13 @@
 """Adversarial selection battery ported from MRMR's coverage to the FOUR weak-coverage selector families:
 BorutaShap, ShapProxiedFS, HybridSelector, and ``heterogeneous_relevance_vote``.
 
-MRMR has ~97 layer contracts (decoys, MNAR, imbalance, leakage, outliers); BorutaShap / ShapProxiedFS / hetero_vote /
-HybridSelector have essentially one happy-path biz test each. This file closes the heavy-tail, n<<p, MNAR, graded-
-redundancy-chain, and high-cardinality-noise attack surfaces for those four families (audit findings
-gaps_selection_masking 06 / 09 / 11 / 13 / 16).
+MRMR has ~97 layer contracts (decoys, MNAR, imbalance, leakage, outliers); BorutaShap / ShapProxiedFS / hetero_vote / HybridSelector have essentially one
+happy-path biz test each. This file closes the heavy-tail, n<<p, MNAR, graded-redundancy-chain, and high-cardinality-noise attack surfaces for those four
+families (audit findings gaps_selection_masking 06 / 09 / 11 / 13 / 16).
 
-Every floor here is calibrated from a MEASURED dev run (run-once, read-the-number) and set at-or-below it with the
-CLAUDE.md headroom rule. Two scenarios surface a real production gap (the selector keeps a feature it should drop);
-those are written to the CORRECT behaviour and marked ``xfail(strict=False)`` with the measured rate -- never weakened
-to a green pass:
+Every floor here is calibrated from a MEASURED dev run (run-once, read-the-number) and set at-or-below it with the CLAUDE.md headroom rule. Two scenarios
+surface a real production gap (the selector keeps a feature it should drop); those are written to the CORRECT behaviour and marked ``xfail(strict=False)`` with
+the measured rate -- never weakened to a green pass:
 
   - (d) HybridSelector keeps the redundant bridge ``b`` in a graded chain a~b~c (corr(a,b)=0.86 sits just under the
     default ``corr_thr=0.92``, so the bridge is never clustered away): measured kept 3/3 seeds. PROD GAP, finding 13.
@@ -38,10 +36,9 @@ pytestmark = pytest.mark.timeout(1800)  # untimed biz_val real-fit tier: surface
 
 
 def _make_heavy_tail_label_noise(seed: int = 0, n: int = 2000, p_noise: int = 7, flip: float = 0.10):
-    """3 informative ``standard_t(df=2)`` columns driving a linear logit, with ``flip`` fraction of labels flipped
-    and ``p_noise`` Cauchy noise columns. Heavy-tailed leverage points + label noise are the regime SHAP-gate and
-    permutation-importance selectors are exposed to (MRMR's rank/bin discretisation absorbs tails, so it has the
-    only existing contract). Returns ``(df, y, informative_names, noise_names)``."""
+    """3 informative ``standard_t(df=2)`` columns driving a linear logit, with ``flip`` fraction of labels flipped and ``p_noise`` Cauchy noise columns. Heavy-tailed
+    leverage points + label noise are the regime SHAP-gate and permutation-importance selectors are exposed to (MRMR's rank/bin discretisation absorbs tails, so it
+    has the only existing contract). Returns ``(df, y, informative_names, noise_names)``."""
     rng = np.random.default_rng(seed)
     x0 = rng.standard_t(2, size=n)
     x1 = rng.standard_t(2, size=n)
@@ -60,10 +57,9 @@ def _make_heavy_tail_label_noise(seed: int = 0, n: int = 2000, p_noise: int = 7,
 
 
 def _make_mnar(seed: int = 0, n: int = 1200):
-    """A column informative ONLY through its NaN pattern: ``x_mnar`` carries pure-noise VALUES but is NaN for ~40% of
-    the ``y==1`` rows (the missingness predicts the class). A matched MCAR control (``x_mcar``: same base values, NaN
-    at the same overall rate but independent of ``y``) must be rejected. Two informative numerics anchor the target.
-    Returns ``(df, y)``."""
+    """A column informative ONLY through its NaN pattern: ``x_mnar`` carries pure-noise VALUES but is NaN for ~40% of the ``y==1`` rows (the missingness predicts the
+    class). A matched MCAR control (``x_mcar``: same base values, NaN at the same overall rate but independent of ``y``) must be rejected. Two informative numerics
+    anchor the target. Returns ``(df, y)``."""
     rng = np.random.default_rng(seed)
     x0 = rng.normal(size=n)
     x1 = rng.normal(size=n)
@@ -131,10 +127,9 @@ def _fit_boruta(X, y, *, seed: int = 0, n_trials: int = 30):
     from mlframe.feature_selection.boruta_shap import BorutaShap
     from sklearn.ensemble import RandomForestClassifier
 
-    # Seed the surrogate RF explicitly: BorutaShap's default ``model=None`` builds an UN-seeded
-    # RandomForestClassifier, so the gini shadow gate is non-deterministic run-to-run (the same data + seed
-    # can accept/reject a borderline column across processes). A seeded surrogate makes every per-seed
-    # decision reproducible, which the fixed-seed majority contracts below depend on.
+    # Seed the surrogate RF explicitly: BorutaShap's default ``model=None`` builds an UN-seeded RandomForestClassifier, so the gini shadow gate is non-deterministic
+    # run-to-run (the same data + seed can accept/reject a borderline column across processes). A seeded surrogate makes every per-seed decision reproducible, which
+    # the fixed-seed majority contracts below depend on.
     model = RandomForestClassifier(n_estimators=fast_n_estimators(100), random_state=seed)
     sel = BorutaShap(model=model, importance_measure="gini", classification=True, n_trials=n_trials, random_state=seed, verbose=False, optimistic=True)
     sel.fit(X, y)
@@ -194,10 +189,9 @@ def _seeds(full):
 
 
 # ====================================================================================================================
-# (a) Heavy-tail features + label noise -- BorutaShap / ShapProxiedFS / hetero_vote (finding 06).
-#     Measured (seeds 0,1): all three families recover 3/3 informative with noise admitted <= 2.
-#     Floors: informative recall >= 2/3, noise admitted <= 2 (estimator-conditional, mirroring the documented XOR
-#     linear-member miss). Both informative AND the noise ceiling must hold on the MAJORITY of seeds.
+# (a) Heavy-tail features + label noise -- BorutaShap / ShapProxiedFS / hetero_vote (finding 06). Measured (seeds 0,1): all three families recover 3/3 informative
+#     with noise admitted <= 2. Floors: informative recall >= 2/3, noise admitted <= 2 (estimator-conditional, mirroring the documented XOR linear-member miss). Both
+#     informative AND the noise ceiling must hold on the MAJORITY of seeds.
 # ====================================================================================================================
 
 
@@ -250,10 +244,9 @@ def test_biz_val_hetero_vote_heavy_tail_label_noise_recall_and_bounded_noise():
 
 
 # ====================================================================================================================
-# (b) n<<p via the high_dimensional_data fixture (n=50, p=103, 2 of 3 "informative" cols actually drive y) --
-#     BorutaShap / hetero_vote / HybridSelector (finding 09). These are RUN-AND-BOUNDED contracts (n=50 is honest
-#     about power), not recovery contracts. Measured: BorutaShap rec 2/3 + 11 selected; Hybrid rec 2/3 + 14 selected;
-#     hetero accepts 0 (cross-model agreement is structurally strict at this shape) with all 103 vote_fraction keys.
+# (b) n<<p via the high_dimensional_data fixture (n=50, p=103, 2 of 3 "informative" cols actually drive y) -- BorutaShap / hetero_vote / HybridSelector (finding
+#     09). These are RUN-AND-BOUNDED contracts (n=50 is honest about power), not recovery contracts. Measured: BorutaShap rec 2/3 + 11 selected; Hybrid rec 2/3 + 14
+#     selected; hetero accepts 0 (cross-model agreement is structurally strict at this shape) with all 103 vote_fraction keys.
 # ====================================================================================================================
 
 
@@ -322,10 +315,9 @@ def test_biz_val_weak_family_n_much_less_than_p_fast_smoke(high_dimensional_data
 
 
 # ====================================================================================================================
-# (c) MNAR for BorutaShap (finding 11): a column informative ONLY through its NaN pattern must be ACCEPTED, while a
-#     matched MCAR control (NaN independent of y) is REJECTED. Measured (seeds 0,1,2, seeded surrogate RF): x_mnar
-#     accepted 3/3, x_mcar rejected 2/3 (one draw's random MCAR mask happens to correlate with y -- a single-seed
-#     artifact the majority absorbs). Both directions must hold on the MAJORITY of seeds.
+# (c) MNAR for BorutaShap (finding 11): a column informative ONLY through its NaN pattern must be ACCEPTED, while a matched MCAR control (NaN independent of y) is
+#     REJECTED. Measured (seeds 0,1,2, seeded surrogate RF): x_mnar accepted 3/3, x_mcar rejected 2/3 (one draw's random MCAR mask happens to correlate with y -- a
+#     single-seed artifact the majority absorbs). Both directions must hold on the MAJORITY of seeds.
 # ====================================================================================================================
 
 
@@ -344,10 +336,9 @@ def test_biz_val_boruta_mnar_accepted_mcar_rejected():
 
 
 # ====================================================================================================================
-# (d) Graded redundancy chain a~b~c for HybridSelector (finding 13). The right answer is {a, c}: a and c carry the two
-#     independent signal paths, b is a redundant bridge. Measured (seeds 0,1,2): {a, c} kept 3/3 (hard contract); b
-#     ALSO kept 3/3 -- a PROD GAP (corr(a,b)=0.86 < the default corr_thr=0.92, so the bridge is never clustered away,
-#     and the pairwise redundancy drop admits it as a wasted slot). The b-not-kept direction is xfail(strict=False).
+# (d) Graded redundancy chain a~b~c for HybridSelector (finding 13). The right answer is {a, c}: a and c carry the two independent signal paths, b is a redundant
+#     bridge. Measured (seeds 0,1,2): {a, c} kept 3/3 (hard contract); b ALSO kept 3/3 -- a PROD GAP (corr(a,b)=0.86 < the default corr_thr=0.92, so the bridge is
+#     never clustered away, and the pairwise redundancy drop admits it as a wasted slot). The b-not-kept direction is xfail(strict=False).
 # ====================================================================================================================
 
 
@@ -383,11 +374,10 @@ def test_biz_val_hybrid_redundancy_chain_drops_redundant_bridge():
 
 
 # ====================================================================================================================
-# (e) High-cardinality noise for BorutaShap (finding 16): a 300-level object categorical AND a unique-int ID column.
-#     Measured (seeds 0-4, seeded surrogate RF): both informative kept 5/5; cat_noise rejected 5/5; id_col rejected
-#     3/5. The high-cardinality split-importance bias DOES leak the unique-int ID on a MINORITY of seeds (2/5 -- the
-#     finding's predicted failure surfacing per-draw), but the shadow gate rejects it on the majority. Per the
-#     "single-seed wins don't count" rule the majority contract holds: id_col is rejected on the majority of seeds.
+# (e) High-cardinality noise for BorutaShap (finding 16): a 300-level object categorical AND a unique-int ID column. Measured (seeds 0-4, seeded surrogate RF):
+#     both informative kept 5/5; cat_noise rejected 5/5; id_col rejected 3/5. The high-cardinality split-importance bias DOES leak the unique-int ID on a MINORITY of
+#     seeds (2/5 -- the finding's predicted failure surfacing per-draw), but the shadow gate rejects it on the majority. Per the "single-seed wins don't count" rule
+#     the majority contract holds: id_col is rejected on the majority of seeds.
 # ====================================================================================================================
 
 

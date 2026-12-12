@@ -4,13 +4,9 @@ Two related concerns flagged during the audit-fixes wave:
 
 T3#22 (Hermite RAM)
 -------------------
-``optimise_hermite_pair`` evaluates the polynomial basis for every
-trial. On a 4M-row x_a / x_b, each basis evaluation allocates an
-``(n, degree+1)`` array (Hermite functions up to ``max_degree=4`` is
-5 columns -> 160 MB per call at float64). Trial-by-trial allocation
-without reuse can push RSS past 2 GB even with modest n_trials. This
-benchmark measures peak RAM during a representative call so the
-operator knows the cost.
+``optimise_hermite_pair`` evaluates the polynomial basis for every trial. On a 4M-row x_a / x_b, each basis evaluation allocates an ``(n, degree+1)`` array
+(Hermite functions up to ``max_degree=4`` is 5 columns -> 160 MB per call at float64). Trial-by-trial allocation without reuse can push RSS past 2 GB even with
+modest n_trials. This benchmark measures peak RAM during a representative call so the operator knows the cost.
 
 T3#23 (DataFrame mutation memory)
 ---------------------------------
@@ -19,11 +15,8 @@ After Hermite/Chebyshev injection MRMR mutates the input X in place:
     X[_new_col_name] = _t_vals       # pandas
     X.with_columns(pl.Series(...))   # polars (returns a NEW frame)
 
-For a wide pandas frame the per-column assignment is in-place. For
-polars the ``with_columns`` returns a new frame so the OLD one is
-either GC'd promptly (RSS no-op) or held by the caller (RSS doubles).
-This benchmark measures the delta for both paths to inform users
-choosing the input frame type.
+For a wide pandas frame the per-column assignment is in-place. For polars the ``with_columns`` returns a new frame so the OLD one is either GC'd promptly (RSS
+no-op) or held by the caller (RSS doubles). This benchmark measures the delta for both paths to inform users choosing the input frame type.
 
 Findings 2026-05-18 (printed to stdout, not asserted):
 - Hermite n_trials=20 on n=400k: peak RAM delta ~XXX MB
@@ -43,8 +36,7 @@ import pandas as pd
 
 
 def _rss_mb() -> float:
-    """Resident set size of the current process in MB. Cross-platform via
-    psutil when available, else /proc/self/status fallback for Linux."""
+    """Resident set size of the current process in MB. Cross-platform via psutil when available, else /proc/self/status fallback for Linux."""
     try:
         import psutil
         return float(psutil.Process(os.getpid()).memory_info().rss) / (1024 ** 2)
@@ -99,8 +91,7 @@ def bench_hermite_ram(n: int = 400_000, n_trials: int = 20) -> None:
 
 
 def bench_dataframe_mutation(n: int = 400_000, n_engineered: int = 50) -> None:
-    """T3#23: measure delta RSS when adding ``n_engineered`` columns to a
-    pandas frame in-place vs to a polars frame via ``with_columns``."""
+    """T3#23: measure delta RSS when adding ``n_engineered`` columns to a pandas frame in-place vs to a polars frame via ``with_columns``."""
     import polars as pl
 
     rng = np.random.default_rng(42)

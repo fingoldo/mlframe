@@ -1,9 +1,7 @@
-"""``_phase_fit_pipeline`` carved out of
-``mlframe.training.core._phase_helpers_fit_split``.
+"""``_phase_fit_pipeline`` carved out of ``mlframe.training.core._phase_helpers_fit_split``.
 
-Re-imported at the parent's module bottom so historical
-``from mlframe.training.core._phase_helpers_fit_split import _phase_fit_pipeline``
-resolves transparently.
+Re-imported at the parent's module bottom so historical ``from mlframe.training.core._phase_helpers_fit_split import _phase_fit_pipeline`` resolves
+transparently.
 """
 
 from __future__ import annotations
@@ -24,10 +22,8 @@ try:
 except ImportError:
     pl = None  # type: ignore[assignment]
 
-# The split-out forgot to mirror the parent's imports +
-# NamedTuple defs, so every call into ``_phase_fit_pipeline`` /
-# ``_phase_train_val_test_split`` raised NameError. Mirroring the parent
-# module's imports here so this file is genuinely self-contained.
+# The split-out forgot to mirror the parent's imports + NamedTuple defs, so every call into ``_phase_fit_pipeline`` / ``_phase_train_val_test_split`` raised
+# NameError. Mirroring the parent module's imports here so this file is genuinely self-contained.
 if TYPE_CHECKING:
     pass
 
@@ -61,8 +57,7 @@ def extensions_with_split_seed(
 ) -> "PreprocessingExtensionsConfig":
     """``preprocessing_extensions`` as a config whose ``random_seed`` is the suite's split seed unless the caller pinned one.
 
-    Accepts None / dict / config like ``_phase_fit_pipeline``; None becomes the default config, which is what that
-    function builds for None anyway.
+    Accepts None / dict / config like ``_phase_fit_pipeline``; None becomes the default config, which is what that function builds for None anyway.
     """
     if preprocessing_extensions is None:
         preprocessing_extensions = PreprocessingExtensionsConfig()
@@ -90,15 +85,13 @@ def _detect_native_cat_models(strategies) -> tuple[bool, bool]:
 
 
 def _row_wise_replay_config(preprocessing_extensions, fitted: dict) -> dict | None:
-    """What predict needs to recompute the row-wise extension columns (row_summary_* / row_extreme_*), or None when
-    neither step is enabled.
+    """What predict needs to recompute the row-wise extension columns (row_summary_* / row_extreme_*), or None when neither step is enabled.
 
     The enabled/params knobs, plus the state fitted on train that ``apply_row_wise_steps`` hands back in ``fitted``:
-    the pinned numeric column list and the extremality reference. The columns are NOT stateless - scored without the
-    reference, a single-row serving batch is its own median and every extremality score is 0.0, and re-deriving the
-    column list from the serving frame admits a column that was all-null on train. Without this stamp at all, predict
-    never reproduces these columns and every model that saw them at fit time raises "feature names ... unseen at fit
-    time" on its first real call - default-ON, so that hit every deployed model.
+    the pinned numeric column list and the extremality reference. The columns are NOT stateless - scored without the reference, a single-row serving batch is its
+    own median and every extremality score is 0.0, and re-deriving the column list from the serving frame admits a column that was all-null on train. Without this
+    stamp at all, predict never reproduces these columns and every model that saw them at fit time raises "feature names ... unseen at fit time" on its first real
+    call - default-ON, so that hit every deployed model.
     """
     if preprocessing_extensions is None or not (
         getattr(preprocessing_extensions, "row_wise_summary_stats_enabled", False)
@@ -143,10 +136,8 @@ def _phase_fit_pipeline(
 ) -> "FitPipelineResult":
     """Pipeline fitting and transformation.
 
-    Decomposes datetime columns BEFORE the pre-pipeline clone (otherwise the cloned frames
-    retain raw datetimes that crash numpy/sklearn/CB downstream), saves Polars originals for
-    the fastpath, runs ``fit_and_transform_pipeline``, then applies any
-    ``PreprocessingExtensionsConfig``. Mutates ``metadata`` in-place.
+    Decomposes datetime columns BEFORE the pre-pipeline clone (otherwise the cloned frames retain raw datetimes that crash numpy/sklearn/CB downstream), saves
+    Polars originals for the fastpath, runs ``fit_and_transform_pipeline``, then applies any ``PreprocessingExtensionsConfig``. Mutates ``metadata`` in-place.
     """
     t0_phase3 = timer()
     if verbose:
@@ -172,9 +163,8 @@ def _phase_fit_pipeline(
 
     train_df_pandas_pre_meta = _snapshot_pandas_pre_meta(feature_types_config, was_polars_input, train_df)
 
-    # Normalize preprocessing_extensions BEFORE the categorical-composite check below (needs a real
-    # PreprocessingExtensionsConfig instance, not a raw dict/None) -- hoisted from its original
-    # post-fit_and_transform_pipeline position so this earlier, pre-encoding step can read it too.
+    # Normalize preprocessing_extensions BEFORE the categorical-composite check below (needs a real PreprocessingExtensionsConfig instance, not a raw dict/None) --
+    # hoisted from its original post-fit_and_transform_pipeline position so this earlier, pre-encoding step can read it too.
     preprocessing_extensions = _phase_fit_pipeline_post_fit_transform_pipeline(preprocessing_extensions)
     train_df, val_df, test_df, preprocessing_extensions = _run_composite_fe_stages(
         train_df,
@@ -208,9 +198,8 @@ def _phase_fit_pipeline(
 
     polars_pipeline_applied = was_polars_input and pipeline_config.prefer_polarsds and pipeline is not None
 
-    # Snapshot the train_df_polars_pre column set so we can detect which new
-    # columns the extensions produced and back-merge them into the polars-pre
-    # frames. fix audit row FE-P1-3.
+    # Snapshot the train_df_polars_pre column set so we can detect which new columns the extensions produced and back-merge them into the polars-pre frames. fix audit
+    # row FE-P1-3.
     _pre_polars_columns_snapshot = list(train_df_polars_pre.columns) if isinstance(train_df_polars_pre, pl.DataFrame) else None
     train_df, val_df, test_df, extensions_pipeline = _run_preprocessing_extensions(
         train_df,
@@ -276,8 +265,7 @@ def _phase_fit_pipeline_cb_native_auto_flip(_has_cb, train_df, _declared_cats):
     """Block of _phase_fit_pipeline starting at ``if _has_cb and train_df is not None:``."""
     if _has_cb and train_df is not None:
         if isinstance(train_df, pl.DataFrame):
-            # Use isinstance(d, pl.Enum) instead of str(d).startswith("Enum") so dtype detection is API-stable across polars versions and survives any repr
-            # change.
+            # Use isinstance(d, pl.Enum) instead of str(d).startswith("Enum") so dtype detection is API-stable across polars versions and survives any repr change.
             _enum_cls = getattr(pl, "Enum", None)
             _declared_cats = [
                 n
@@ -308,11 +296,9 @@ def _phase_fit_pipeline_post_fit_transform_pipeline(preprocessing_extensions):
     if preprocessing_extensions is not None and isinstance(preprocessing_extensions, dict):
         preprocessing_extensions = PreprocessingExtensionsConfig(**preprocessing_extensions)
     elif preprocessing_extensions is None:
-        # A caller who never touches ``preprocessing_extensions`` still gets the config's own
-        # DEFAULT-ON steps (row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled) --
-        # every other field (pysr_enabled, scaler, kbins, categorical_*_concat_*, ...) keeps its own
-        # inert None/False default, so this only activates the generically-safe additive row-wise FE
-        # steps, not the whole sklearn-bridge feature set. Explicit ``PreprocessingExtensionsConfig(...)``
+        # A caller who never touches ``preprocessing_extensions`` still gets the config's own DEFAULT-ON steps (row_wise_summary_stats_enabled /
+        # row_wise_extreme_columns_enabled) -- every other field (pysr_enabled, scaler, kbins, categorical_*_concat_*, ...) keeps its own inert None/False default, so
+        # this only activates the generically-safe additive row-wise FE steps, not the whole sklearn-bridge feature set. Explicit ``PreprocessingExtensionsConfig(...)``
         # callers are unaffected (they already construct their own instance upstream).
         preprocessing_extensions = PreprocessingExtensionsConfig()
     return preprocessing_extensions
@@ -320,10 +306,8 @@ def _phase_fit_pipeline_post_fit_transform_pipeline(preprocessing_extensions):
 
 def _align_pysr_target_to_train(_y_train_for_ext, train_idx, train_df):
     """Slice the PySR target to the training rows; a target that still disagrees in length with the training frame is dropped (None), so symbolic FE is skipped rather than fitted on misaligned rows."""
-    # target_by_type carries the PRE-split full target; slice to train_idx
-    # so PySR's symbolic FE only sees train-set y. Without this we hit a
-    # length mismatch (e.g. full ~5M rows vs train ~4M) and PySR is silently
-    # skipped.
+    # target_by_type carries the PRE-split full target; slice to train_idx so PySR's symbolic FE only sees train-set y. Without this we hit a length mismatch (e.g.
+    # full ~5M rows vs train ~4M) and PySR is silently skipped.
     if _y_train_for_ext is not None and train_idx is not None and hasattr(train_df, "shape") and len(_y_train_for_ext) != train_df.shape[0]:
         try:
             _idx_arr = np.asarray(train_idx)
@@ -350,8 +334,7 @@ def _phase_fit_pipeline_back_none_function_logs(preprocessing_extensions, target
             #   (a) Dict[TargetTypes, Dict[str, ndarray]]  - nested
             #   (b) Dict[TargetTypes, ndarray]             - flat (single target)
             #   (c) Dict[str, ndarray]                     - "regression" -> arr
-            # Iterate items() and match by str-cast to dodge any
-            # StrEnum-identity-vs-string-equality quirks.
+            # Iterate items() and match by str-cast to dodge any StrEnum-identity-vs-string-equality quirks.
             _reg_targets = None
             if hasattr(target_by_type, "items"):
                 for _k, _v in target_by_type.items():
@@ -365,18 +348,15 @@ def _phase_fit_pipeline_back_none_function_logs(preprocessing_extensions, target
             if _reg_targets:
                 _first_name = next(iter(_reg_targets))
                 _vals = _reg_targets[_first_name]
-                # The polars/pandas -> numpy conversion here is NEEDED; PySR's
-                # ``PySRRegressor.fit(X, y)`` consumes a numpy array, and the ndim / [:, 0]
-                # downstream operations also assume numpy semantics. Conversion cannot be
-                # pushed further.
+                # The polars/pandas -> numpy conversion here is NEEDED; PySR's ``PySRRegressor.fit(X, y)`` consumes a numpy array, and the ndim / [:, 0] downstream operations
+                # also assume numpy semantics. Conversion cannot be pushed further.
                 if hasattr(_vals, "to_numpy"):
                     _y_train_for_ext = _vals.to_numpy()
                 else:
                     _y_train_for_ext = np.asarray(_vals)
                 if _y_train_for_ext is not None and _y_train_for_ext.ndim > 1:
-                    # Multi-output regression target -> first column for PySR.
-                    # PySR is single-target by design; we surface the chosen target name so a
-                    # multi-head regression doesn't silently pick the wrong head as the symbolic-FE signal.
+                    # Multi-output regression target -> first column for PySR. PySR is single-target by design; we surface the chosen target name so a multi-head regression doesn't
+                    # silently pick the wrong head as the symbolic-FE signal.
                     if verbose:
                         logger.info(
                             "PySR symbolic FE: multi-output regression target detected (n=%d columns); " "using first column '%s' as the supervised signal.",
@@ -409,26 +389,18 @@ def _phase_fit_pipeline_polars_native_fastpath_mrmr(
     train_df, _pre_polars_columns_snapshot, was_polars_input, train_df_polars_pre, val_df_polars_pre, test_df_polars_pre, val_df, test_df, verbose
 ):
     """Block of _phase_fit_pipeline starting at ``try:``."""
-    # Polars-fastpath consumers (CB / XGB polars-native path) only see the
-    # polars-pre frames; copy the extension-produced new columns onto them
-    # so models downstream see consistent feature sets. We use a pandas
-    # bridge for the new columns only (existing polars-pre columns are kept
-    # as-is to preserve native dtypes / categorical metadata). Gated on
-    # new columns actually existing, NOT on extensions_pipeline: row-wise
-    # summary/extreme columns are added to train_df/val_df/test_df even when
-    # no sklearn-bridge stage (scaler/pysr/tfidf/kbins/dim_reducer) is
-    # configured, in which case extensions_pipeline stays None and this
-    # back-merge would otherwise never run, silently dropping those columns
-    # from the polars-native fastpath (e.g. MRMR fit on polars-sourced input).
+    # Polars-fastpath consumers (CB / XGB polars-native path) only see the polars-pre frames; copy the extension-produced new columns onto them so models downstream
+    # see consistent feature sets. We use a pandas bridge for the new columns only (existing polars-pre columns are kept as-is to preserve native dtypes / categorical
+    # metadata). Gated on new columns actually existing, NOT on extensions_pipeline: row-wise summary/extreme columns are added to train_df/val_df/test_df even when
+    # no sklearn-bridge stage (scaler/pysr/tfidf/kbins/dim_reducer) is configured, in which case extensions_pipeline stays None and this back-merge would otherwise
+    # never run, silently dropping those columns from the polars-native fastpath (e.g. MRMR fit on polars-sourced input).
     try:
         if isinstance(train_df, pd.DataFrame) and _pre_polars_columns_snapshot is not None and was_polars_input:
             _pre_snap = set(_pre_polars_columns_snapshot)  # hoisted out of the comprehension (audit 38-F17)
             _new_cols = [c for c in train_df.columns if c not in _pre_snap]
             if _new_cols:
-                # Explicit (label, pandas-frame, polars-pre-frame) triples so the
-                # back-merge no longer fishes the polars-side frame out of locals()
-                # by string lookup. Captures the current binding at iteration time;
-                # rebinding below updates the same local name afterward.
+                # Explicit (label, pandas-frame, polars-pre-frame) triples so the back-merge no longer fishes the polars-side frame out of locals() by string lookup. Captures the
+                # current binding at iteration time; rebinding below updates the same local name afterward.
                 _polars_pre_by_label = {
                     "train": train_df_polars_pre,
                     "val": val_df_polars_pre,
@@ -524,13 +496,12 @@ def _resolve_pipeline_config_for_models(
     _strategies_for_polars_check = [get_strategy(m) for m in mlframe_models] if mlframe_models else []
     all_models_polars_native = bool(_strategies_for_polars_check) and all(s.supports_polars for s in _strategies_for_polars_check)
 
-    # CatBoost-specific footgun warning: when CB is in the model suite AND categorical_encoding="ordinal" AND the input frame carries categorical columns
-    # (polars Categorical/Enum, or pandas category dtype), the ordinal encoder converts those columns to integer codes BEFORE CatBoost sees them. CatBoost then
-    # loses its native categorical handling (combinations, target-statistics, one-hot small-cardinality fast-path) and treats the int codes as ordered numerics,
-    # which silently degrades accuracy on high-cardinality cats. Detection here is preventive (warning only; no code-path change). Fire the WARN BEFORE the
-    # polars-fastpath auto-flip below otherwise the auto-flip silences the check on the most common polars input path. Cat columns are detected directly from
-    # the train_df schema because FeatureTypesConfig doesn't carry a cat_features list (the public surface is text_features + embedding_features; cat_features
-    # are auto-detected downstream).
+    # CatBoost-specific footgun warning: when CB is in the model suite AND categorical_encoding="ordinal" AND the input frame carries categorical columns (polars
+    # Categorical/Enum, or pandas category dtype), the ordinal encoder converts those columns to integer codes BEFORE CatBoost sees them. CatBoost then loses its
+    # native categorical handling (combinations, target-statistics, one-hot small-cardinality fast-path) and treats the int codes as ordered numerics, which silently
+    # degrades accuracy on high-cardinality cats. Detection here is preventive (warning only; no code-path change). Fire the WARN BEFORE the polars-fastpath auto-flip
+    # below otherwise the auto-flip silences the check on the most common polars input path. Cat columns are detected directly from the train_df schema because
+    # FeatureTypesConfig doesn't carry a cat_features list (the public surface is text_features + embedding_features; cat_features are auto-detected downstream).
     _has_cb, _all_models_native_cat = _detect_native_cat_models(_strategies_for_polars_check)
     _ordinal = getattr(pipeline_config, "categorical_encoding", None) == "ordinal" and not getattr(pipeline_config, "skip_categorical_encoding", False)
     # Skip the cat-schema scan entirely when CatBoost isn't in the suite -- the only consumer of ``_declared_cats`` below is the CB+ordinal warning block and
@@ -588,12 +559,11 @@ def _alias_polars_pre_frames(train_df: Any, val_df: Any, test_df: Any, was_polar
     """Return ``(train_pre, val_pre, test_pre, cat_features_polars)``: the polars pre-pipeline frames (aliases, never clones) and polars cat columns."""
     # Pre-pipeline polars-pre frames are unconditionally ALIASED to the input frames -- never cloned. Audit-time concern (CONV-HIGH-1) was that polars-ds
     # Blueprint.ordinal_encode / one_hot_encode might mutate the source frame in place. Verified non-issue: ``bp.ordinal_encode(...)`` returns a new Blueprint;
-    # ``bp.materialize()`` produces a pipeline; ``pipeline.transform(df)`` returns a new DataFrame (see pipeline.py:1037). Polars frames are conceptually
-    # immutable through the public API; Arrow buffers are Arc-counted (clone is a refcount bump, not a deep copy). The global string cache (memory note: "polars
-    # 1.x global string cache") grows monotonically -- codes
-    # for existing strings never shift, so aliasing the pre-encoding frame is safe even when the
-    # encoder later sees additional strings. Downstream rebindings of ``train_df_polars_pre`` (via ``_drop_cols_df`` at L645 / ``_precast_strings`` at L674) all
-    # return NEW frames and reassign, so the aliased input is never mutated either.
+    # ``bp.materialize()`` produces a pipeline; ``pipeline.transform(df)`` returns a new DataFrame (see pipeline.py:1037). Polars frames are conceptually immutable
+    # through the public API; Arrow buffers are Arc-counted (clone is a refcount bump, not a deep copy). The global string cache (memory note: "polars 1.x global
+    # string cache") grows monotonically -- codes for existing strings never shift, so aliasing the pre-encoding frame is safe even when the encoder later sees
+    # additional strings. Downstream rebindings of ``train_df_polars_pre`` (via ``_drop_cols_df`` at L645 / ``_precast_strings`` at L674) all return NEW frames and
+    # reassign, so the aliased input is never mutated either.
     if was_polars_input and isinstance(train_df, pl.DataFrame):
         train_df_polars_pre = train_df
         val_df_polars_pre = val_df if isinstance(val_df, pl.DataFrame) else None
@@ -619,11 +589,9 @@ def _run_preprocessing_extensions(
     verbose: bool,
 ) -> tuple[Any, Any, Any, Any]:
     """Extract the PySR y_train, run ``apply_preprocessing_extensions`` and stamp its replay state; return ``(train_df, val_df, test_df, extensions_pipeline)``."""
-    # PySR symbolic regression (inside apply_preprocessing_extensions) needs a
-    # 1-D y_train. Multi-target pipelines pass a target_by_type dict; pick the
-    # first regression target as the supervised signal for symbolic feature
-    # discovery. Classification-only setups: PySR is regression-only, falls
-    # back to None and the function logs a warning.
+    # PySR symbolic regression (inside apply_preprocessing_extensions) needs a 1-D y_train. Multi-target pipelines pass a target_by_type dict; pick the first
+    # regression target as the supervised signal for symbolic feature discovery. Classification-only setups: PySR is regression-only, falls back to None and the
+    # function logs a warning.
     _y_train_for_ext = None
     _y_train_for_ext = _phase_fit_pipeline_back_none_function_logs(preprocessing_extensions, target_by_type, verbose, train_idx, train_df, _y_train_for_ext)
     t0_ext = timer()

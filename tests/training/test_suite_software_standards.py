@@ -1,10 +1,8 @@
 """Regression + biz_value tests for the Wave-6 software-standards fixes.
 
 Covers: strict _ensure_config dict path (A8-04), generic ReportingConfig
-propagation (A8-19), suite return-shape contract (A8-10), lgb_shim eval_set
-normalization (A8-17), CompositeTargetEstimator predict-stub discoverability
-(A8-03) + clone refusal (A8-01) + check_estimator (A8-02), polars ImportError
-(A8-16), __init__ import-path docstring (bonus), and decision-threshold tuning
+propagation (A8-19), suite return-shape contract (A8-10), lgb_shim eval_set normalization (A8-17), CompositeTargetEstimator predict-stub discoverability
+(A8-03) + clone refusal (A8-01) + check_estimator (A8-02), polars ImportError (A8-16), __init__ import-path docstring (bonus), and decision-threshold tuning
 (A7-04).
 """
 
@@ -21,9 +19,8 @@ import pytest
 def test_ensure_config_dict_unknown_key_raises():
     """Ensure config dict unknown key raises.
 
-    ``"iterations"`` was this test's original example key; ``ModelHyperparamsConfig`` has since gained
-    it as a genuinely declared field (an unrelated, legitimate schema change), so it no longer
-    demonstrates the unknown-key path -- re-framed to a key that is still genuinely undeclared.
+    ``"iterations"`` was this test's original example key; ``ModelHyperparamsConfig`` has since gained it as a genuinely declared field (an unrelated, legitimate
+    schema change), so it no longer demonstrates the unknown-key path -- re-framed to a key that is still genuinely undeclared.
     """
     from mlframe.training.core._setup_helpers import _ensure_config
     from mlframe.training.configs import ModelHyperparamsConfig
@@ -226,11 +223,8 @@ def test_check_estimator_runs_clean_on_early_stop_wrapper():
     assert {r["status"] for r in results} == {"passed"}, [(r["check_name"], r["status"]) for r in results if r["status"] != "passed"]
 
 
-# CompositeTargetEstimator's X carries a domain-specific base column, so the
-# generic raw-ndarray checks cannot satisfy its contract. Pin them as expected
-# failures so the remaining ~11 generic-protocol checks (cloneable, get/set
-# params, repr, tags, ...) DO run as real compliance, and a regression in those
-# trips the test.
+# CompositeTargetEstimator's X carries a domain-specific base column, so the generic raw-ndarray checks cannot satisfy its contract. Pin them as expected failures
+# so the remaining ~11 generic-protocol checks (cloneable, get/set params, repr, tags, ...) DO run as real compliance, and a regression in those trips the test.
 _CTE_EXPECTED_FAILED = {
     name: "CompositeTargetEstimator requires a base column in X; generic raw-array check is N/A"
     for name in (
@@ -262,20 +256,17 @@ _CTE_EXPECTED_FAILED = {
         "check_pipeline_consistency",
         "check_positive_only_tag_during_fit",
         "check_readonly_memmap_input",
-        # These five became reachable only once `RegressorMixin` was moved ahead of `BaseEstimator`, which
-        # is what lets sklearn recognise this as a regressor and run its regressor suite at all. They fail
-        # for the same reason as everything above -- each feeds a raw ndarray (or a _NotAnArray) where this
-        # estimator requires a DataFrame carrying the named base column. Two SIBLINGS of theirs were real
-        # gaps and were fixed rather than pinned: fit now rejects a mismatched X/y length and a non-finite
-        # y (check_regressors_train, check_supervised_y_no_nan), and names the contract when y is None.
+        # These five became reachable only once `RegressorMixin` was moved ahead of `BaseEstimator`, which is what lets sklearn recognise this as a regressor and run its
+        # regressor suite at all. They fail for the same reason as everything above -- each feeds a raw ndarray (or a _NotAnArray) where this estimator requires a
+        # DataFrame carrying the named base column. Two SIBLINGS of theirs were real gaps and were fixed rather than pinned: fit now rejects a mismatched X/y length and a
+        # non-finite y (check_regressors_train, check_supervised_y_no_nan), and names the contract when y is None.
         "check_regressor_data_not_an_array",
         "check_regressors_int",
         "check_regressors_no_decision_function",
         "check_regressors_train",
-        # NOT a gap: this estimator deliberately ACCEPTS a non-finite y. The recurrent transforms
-        # (EWMA residual, frac-diff, seasonal residual) produce NaN warm-up rows in the target by
-        # construction and fit carry-forward-fills them, so rejecting NaN y -- which an earlier version of
-        # this wave briefly did -- refuses a supported capability to satisfy a generic check.
+        # NOT a gap: this estimator deliberately ACCEPTS a non-finite y. The recurrent transforms (EWMA residual, frac-diff, seasonal residual) produce NaN warm-up rows
+        # in the target by construction and fit carry-forward-fills them, so rejecting NaN y -- which an earlier version of this wave briefly did -- refuses a supported
+        # capability to satisfy a generic check.
         "check_supervised_y_no_nan",
         "check_supervised_y_2d",
         "check_sample_weight_equivalence_on_dense_data",
@@ -388,8 +379,7 @@ def test_biz_tuned_threshold_beats_half_on_balanced_accuracy():
 
 
 def test_tune_threshold_never_reads_test_only_given_inputs():
-    """tune_decision_threshold operates ONLY on the arrays it is handed (no global
-    test access); identical inputs -> identical output regardless of any other state."""
+    """tune_decision_threshold operates ONLY on the arrays it is handed (no global test access); identical inputs -> identical output regardless of any other state."""
     from mlframe.training.core._setup_helpers import tune_decision_threshold
 
     y, p = _imbalanced_synth(seed=1)

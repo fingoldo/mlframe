@@ -1,10 +1,9 @@
 """GPU twin of ``_ordinal_pattern_fe.ordinal_pattern_ids``: the Bandt-Pompe permutation id of every row of an ``(n, K)`` block, the lexicographic rank of the
 row's stable argsort, in one fused launch.
 
-One thread per row: an insertion sort of the ``K`` column indices (the same stable order as the host ``_pattern_ids_njit``), the tie check, and the
-Lehmer-code rank. A non-finite row, and under ``tie_policy="nan"`` a row with tied values, is NaN. The kernel keeps the permutation in a
-thread-local array of at most 16 entries, so ``K > 16`` (where ``K!`` no longer fits the rank exactly anyway) returns None and the host path runs.
-Returns None when no CUDA device is available.
+One thread per row: an insertion sort of the ``K`` column indices (the same stable order as the host ``_pattern_ids_njit``), the tie check, and the Lehmer-code
+rank. A non-finite row, and under ``tie_policy="nan"`` a row with tied values, is NaN. The kernel keeps the permutation in a thread-local array of at most 16
+entries, so ``K > 16`` (where ``K!`` no longer fits the rank exactly anyway) returns None and the host path runs. Returns None when no CUDA device is available.
 
 Type-generic source: ``{REAL}`` is the criterion dtype of the values and of the output, as on the host. The block goes up in row blocks of at most ``_BLOCK_BYTES`` (the rows are independent).
 """

@@ -6,26 +6,21 @@ zero in this scenario". It cannot answer the two questions the benchmark actuall
 * pooled across scenarios, how large is the advantage, and is it small enough to be practically nothing;
 * does the advantage depend on the task at all, or is one number a fair summary of every bed.
 
-Both are properties of a random-effects model, ``delta_s ~ N(mu, se_s^2 + tau^2)``, where ``mu`` is the
-pooled advantage and ``tau`` the between-scenario heterogeneity. The second question is ``tau``, and it is
-the more interesting one: a method with a large ``mu`` and a larger ``tau`` is not a better method, it is a
-method whose value is decided by which bed you happen to have.
+Both are properties of a random-effects model, ``delta_s ~ N(mu, se_s^2 + tau^2)``, where ``mu`` is the pooled advantage and ``tau`` the between-scenario
+heterogeneity. The second question is ``tau``, and it is the more interesting one: a method with a large ``mu`` and a larger ``tau`` is not a better method, it
+is a method whose value is decided by which bed you happen to have.
 
-No sampler is needed. Under a flat prior on ``mu`` the conditional posterior is conjugate and integrates in
-closed form at each ``tau``, leaving a one-dimensional integral over ``tau`` that a 200-point grid resolves
-to far better precision than any Monte Carlo run of comparable cost, with zero simulation error and zero
-convergence diagnostics to get wrong. The posterior for ``mu`` is then an exact finite mixture of normals.
+No sampler is needed. Under a flat prior on ``mu`` the conditional posterior is conjugate and integrates in closed form at each ``tau``, leaving a
+one-dimensional integral over ``tau`` that a 200-point grid resolves to far better precision than any Monte Carlo run of comparable cost, with zero simulation
+error and zero convergence diagnostics to get wrong. The posterior for ``mu`` is then an exact finite mixture of normals.
 
-The prior on ``tau`` is half-Cauchy, never an inverse-gamma with small parameters. That choice is load
-bearing rather than conventional: ``InvGamma(eps, eps)`` places unbounded mass near zero, which fabricates a
-confident pooled effect out of genuinely heterogeneous scenarios by asserting they cannot disagree.
-``prior_sensitivity`` re-runs the whole fit under the three priors the pre-registration names, so the
-sensitivity is reported rather than assumed away.
+The prior on ``tau`` is half-Cauchy, never an inverse-gamma with small parameters. That choice is load bearing rather than conventional: ``InvGamma(eps, eps)``
+places unbounded mass near zero, which fabricates a confident pooled effect out of genuinely heterogeneous scenarios by asserting they cannot disagree.
+``prior_sensitivity`` re-runs the whole fit under the three priors the pre-registration names, so the sensitivity is reported rather than assumed away.
 
 The scale matters as much as the model. Run this on **normalized skill**, not on a raw Brier difference:
-skill is ``(Brier_baserate - Brier_method) / (Brier_baserate - Brier_Bayes)``, so a fixed ROPE means the
-same thing at a 50% base rate and at a 1% one, where the raw Brier scale differs by a factor of twenty-five
-and a hardcoded band silently changes its meaning between beds.
+skill is ``(Brier_baserate - Brier_method) / (Brier_baserate - Brier_Bayes)``, so a fixed ROPE means the same thing at a 50% base rate and at a 1% one, where
+the raw Brier scale differs by a factor of twenty-five and a hardcoded band silently changes its meaning between beds.
 
 ``rope_curve`` exists so the ROPE width is not a thing to argue about in the abstract: it is the posterior
 CDF of ``|mu|``, free to compute, and each reader applies their own threshold to the same curve.
@@ -57,8 +52,7 @@ __all__ = [
     "hierarchical_report",
 ]
 
-# One percent of achievable skill. Pre-registered on the normalized-skill scale precisely so it does not
-# have to move between beds, models or prevalences.
+# One percent of achievable skill. Pre-registered on the normalized-skill scale precisely so it does not have to move between beds, models or prevalences.
 DEFAULT_ROPE = 0.01
 PRIOR_KINDS: Tuple[str, ...] = ("half_cauchy", "half_normal", "half_cauchy_wide")
 _TAU_GRID_POINTS = 200
@@ -123,9 +117,8 @@ def extract_skill_rows(records: Iterable[Dict[str, Any]], model: str, k_label: s
 def scenario_effects(rows: Sequence[Dict[str, Any]], arm: str, null_arm: str = NULL_ARM, min_seeds: int = 3) -> List[ScenarioEffect]:
     """Return one ``ScenarioEffect`` per scenario where ``arm`` and the null are paired on enough seeds.
 
-    ``rows`` must already be collapsed over ``cv_seed``; the paired-stats layer asserts that, and a frame
-    carrying more than one row per (arm, scenario, dataset_seed) would understate every standard error here
-    by the square root of the duplication.
+    ``rows`` must already be collapsed over ``cv_seed``; the paired-stats layer asserts that, and a frame carrying more than one row per (arm, scenario,
+    dataset_seed) would understate every standard error here by the square root of the duplication.
     """
     out: List[ScenarioEffect] = []
     for scenario in sorted({str(r["scenario"]) for r in rows}):
@@ -143,8 +136,7 @@ def scenario_effects(rows: Sequence[Dict[str, Any]], arm: str, null_arm: str = N
 def _integrate(values: np.ndarray, grid: np.ndarray) -> float:
     """Trapezoidal integral, written out because the name for it moved between numpy 1.x and 2.x.
 
-    ``np.trapz`` is gone in numpy 2 and ``np.trapezoid`` does not exist in the 1.23 floor this project still
-    supports, so neither name can be called directly here.
+    ``np.trapz`` is gone in numpy 2 and ``np.trapezoid`` does not exist in the 1.23 floor this project still supports, so neither name can be called directly here.
     """
     if grid.size < 2:
         return 0.0
@@ -193,9 +185,8 @@ def _hdi_from_grid(grid: np.ndarray, density: np.ndarray, mass: float = 0.95) ->
 def _mu_mixture(effects: Sequence[ScenarioEffect], prior: str, tau_grid_points: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Return ``(tau_grid, tau_weights, mu_mean_given_tau, mu_var_given_tau)`` for the conjugate mixture.
 
-    At a fixed ``tau`` the posterior for ``mu`` under a flat prior is normal with precision
-    ``sum 1/(se_s^2 + tau^2)``. Integrating ``mu`` out leaves the marginal posterior for ``tau``, evaluated
-    here in logs so a scenario with a small standard error cannot overflow the product.
+    At a fixed ``tau`` the posterior for ``mu`` under a flat prior is normal with precision ``sum 1/(se_s^2 + tau^2)``. Integrating ``mu`` out leaves the marginal
+    posterior for ``tau``, evaluated here in logs so a scenario with a small standard error cannot overflow the product.
     """
     deltas = np.asarray([e.delta for e in effects], dtype=np.float64)
     variances = np.asarray([e.se for e in effects], dtype=np.float64) ** 2
@@ -204,11 +195,9 @@ def _mu_mixture(effects: Sequence[ScenarioEffect], prior: str, tau_grid_points: 
     # Upper limit generous enough that the posterior has decayed: the observed spread of the effects
     # themselves bounds any tau the data support, and the prior handles the rest.
     tau_max = max(6.0 * scale, 3.0 * float(np.std(deltas)) if deltas.size > 1 else 0.0, 1e-6)
-    # A scenario whose seeds all moved by exactly the same amount has zero within-scenario error, which is
-    # real information rather than a defect -- but at tau = 0 it would carry infinite weight, so the grid
-    # starts one step above zero when that happens. The excluded sliver holds no mass: at tau = 0 a set of
-    # effects that disagree at all has likelihood zero, and one that agrees exactly is already summarized by
-    # the first grid point.
+    # A scenario whose seeds all moved by exactly the same amount has zero within-scenario error, which is real information rather than a defect -- but at tau = 0 it
+    # would carry infinite weight, so the grid starts one step above zero when that happens. The excluded sliver holds no mass: at tau = 0 a set of effects that
+    # disagree at all has likelihood zero, and one that agrees exactly is already summarized by the first grid point.
     tau_lo = (tau_max / tau_grid_points) if float(variances.min()) <= 0.0 else 0.0
     tau_grid = np.linspace(tau_lo, tau_max, tau_grid_points)
 
@@ -294,9 +283,8 @@ def rope_curve(
 ) -> List[Tuple[float, float]]:
     """Return ``[(r, P(|mu| < r))]``: the posterior CDF of the absolute pooled effect.
 
-    This is the answer to "how wide should the ROPE be" that does not require agreeing on a number. The
-    curve costs nothing beyond the fit that produced it, and a reader who rejects the pre-registered radius
-    reads their own off the same posterior.
+    This is the answer to "how wide should the ROPE be" that does not require agreeing on a number. The curve costs nothing beyond the fit that produced it, and a
+    reader who rejects the pre-registered radius reads their own off the same posterior.
     """
     if len(effects) < 2:
         return [(float(r), float("nan")) for r in radii]

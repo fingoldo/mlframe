@@ -1,23 +1,18 @@
 """knn-MI cost guard: auto-downgrade ``mi_estimator="knn"`` to ``"bin"`` when the sweep would blow a budget.
 
-The Kraskov estimator is O(n log n) PER COLUMN and the discovery screen runs one full per-column
-sweep per (base, transform) work item (``mi_t``, plus shrunk-domain ``mi_y_compare`` re-scores and
-the upfront per-feature ``mi_y`` baseline). On a 100k-row screen with dozens of features and ~80
-work items a knn fit silently takes HOURS where bin-MI takes seconds. This helper measures a tiny
-per-column probe on a screen-sized sample, extrapolates the sweep cost
-(``t_col * n_cols * (n_work_items + 1 + auto_base_sweeps)``), and swaps ``self.config`` for a bin-estimator copy (with
-a WARNING) when the estimate exceeds ``knn_mi_budget_seconds``.
+The Kraskov estimator is O(n log n) PER COLUMN and the discovery screen runs one full per-column sweep per (base, transform) work item (``mi_t``, plus
+shrunk-domain ``mi_y_compare`` re-scores and the upfront per-feature ``mi_y`` baseline). On a 100k-row screen with dozens of features and ~80 work items a knn
+fit silently takes HOURS where bin-MI takes seconds. This helper measures a tiny per-column probe on a screen-sized sample, extrapolates the sweep cost
+(``t_col * n_cols * (n_work_items + 1 + auto_base_sweeps)``), and swaps ``self.config`` for a bin-estimator copy (with a WARNING) when the estimate exceeds
+``knn_mi_budget_seconds``.
 
-Why not cache the T-side neighbor structure across transforms instead: Kraskov MI is a JOINT-space
-kNN query -- for each point the k-th neighbor radius is found in the (x_j, T) joint, then counted in
-each marginal, and sklearn's ``mutual_info_regression`` additionally injects seeded jitter into the
-features inside the call. The joint structure differs per (x_j, T) pair, T differs per transform,
-and sklearn exposes no API to inject precomputed trees; a re-implementation would not be
-bit-identical (the internal jitter draw) and could silently alter selection, which is forbidden.
-The sound cross-transform reuse points are already wired: the per-column ``MI(y, x_j)`` vector is
-computed ONCE per fit (``_per_feat_y_knn_full``), the shrunk-domain ``mi_y_compare`` is memoised per
-valid-mask within each base context (``_mi_y_compare_memo``), and the honest-holdout re-score
-memoises ``mi_y`` across specs sharing (base columns, valid mask) (``_honest_holdout``).
+Why not cache the T-side neighbor structure across transforms instead: Kraskov MI is a JOINT-space kNN query -- for each point the k-th neighbor radius is found
+in the (x_j, T) joint, then counted in each marginal, and sklearn's ``mutual_info_regression`` additionally injects seeded jitter into the features inside the
+call. The joint structure differs per (x_j, T) pair, T differs per transform, and sklearn exposes no API to inject precomputed trees; a re-implementation would
+not be bit-identical (the internal jitter draw) and could silently alter selection, which is forbidden. The sound cross-transform reuse points are already
+wired: the per-column ``MI(y, x_j)`` vector is computed ONCE per fit (``_per_feat_y_knn_full``), the shrunk-domain ``mi_y_compare`` is memoised per valid-mask
+within each base context (``_mi_y_compare_memo``), and the honest-holdout re-score memoises ``mi_y`` across specs sharing (base columns, valid mask)
+(``_honest_holdout``).
 """
 from __future__ import annotations
 
@@ -62,11 +57,10 @@ def maybe_downgrade_knn_estimator(
 ) -> None:
     """Swap ``self.config`` to a bin-estimator copy when the estimated knn sweep exceeds the budget.
 
-    Runs before base resolution, because auto-base ranking with its permutation null is itself ~21 knn sweeps per column
-    (the guard used to measure only after that work was done). The probe times columns on a random sample of
-    ``mi_sample_n`` train rows, the size every later knn call sees. No-op unless ``mi_estimator == "knn"`` and ``knn_mi_auto_downgrade`` is on with a positive
-    ``knn_mi_budget_seconds``. Mutates only a per-fit ``model_copy`` (the caller's shared config
-    object is never touched -- same pattern as the heavy-tail ``mi_n_strata`` boost).
+    Runs before base resolution, because auto-base ranking with its permutation null is itself ~21 knn sweeps per column (the guard used to measure only after that
+    work was done). The probe times columns on a random sample of ``mi_sample_n`` train rows, the size every later knn call sees. No-op unless ``mi_estimator ==
+    "knn"`` and ``knn_mi_auto_downgrade`` is on with a positive ``knn_mi_budget_seconds``. Mutates only a per-fit ``model_copy`` (the caller's shared config object
+    is never touched -- same pattern as the heavy-tail ``mi_n_strata`` boost).
     """
     cfg = self.config
     if getattr(cfg, "mi_estimator", "bin") != "knn":

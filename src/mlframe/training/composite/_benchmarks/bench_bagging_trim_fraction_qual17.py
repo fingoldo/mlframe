@@ -1,11 +1,10 @@
 """qual-17 bench: BaggedCompositeEstimator trimmed-mean ``trim_fraction`` default sweep on honest holdout.
 
-qual-14 set ``aggregation="trimmed_mean"`` with a fixed ``trim_fraction=0.1``. The open question (this iter): is a DIFFERENT
-trim fraction a better default across MORE contamination levels? A larger trim is more robust to heavy contamination but bleeds
-efficiency on clean data; a smaller trim is near-mean on clean data but under-protects under heavy outliers. We sweep
-trim in {0.0(=mean), 0.05, 0.1, 0.15, 0.2, 0.25, 0.30} across contamination scenarios (clean / heavy-tail t(2) / 5% / 15% / 30%
-outlier-contam) x >=5 seeds, honest holdout RMSE + MAE vs the noise-free truth. The winner = lowest mean honest RMSE summed
-across scenarios, with a per-scenario per-seed win-count majority check vs the incumbent 0.1.
+qual-14 set ``aggregation="trimmed_mean"`` with a fixed ``trim_fraction=0.1``. The open question (this iter): is a DIFFERENT trim fraction a better default
+across MORE contamination levels? A larger trim is more robust to heavy contamination but bleeds efficiency on clean data; a smaller trim is near-mean on clean
+data but under-protects under heavy outliers. We sweep trim in {0.0(=mean), 0.05, 0.1, 0.15, 0.2, 0.25, 0.30} across contamination scenarios (clean / heavy-tail
+t(2) / 5% / 15% / 30% outlier-contam) x >=5 seeds, honest holdout RMSE + MAE vs the noise-free truth. The winner = lowest mean honest RMSE summed across
+scenarios, with a per-scenario per-seed win-count majority check vs the incumbent 0.1.
 
 Run: python -m mlframe.training.composite._benchmarks.bench_bagging_trim_fraction_qual17
 """

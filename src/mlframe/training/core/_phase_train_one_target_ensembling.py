@@ -1,15 +1,10 @@
-"""Per-target simple-ensemble evaluation tail, carved out of
-``_train_one_target`` (in ``_phase_train_one_target_body``).
+"""Per-target simple-ensemble evaluation tail, carved out of ``_train_one_target`` (in ``_phase_train_one_target_body``).
 
-Fires once per ``pre_pipeline`` after the inner model loop has populated
-``ens_models``; if 2+ members survived the gate, score_ensemble blends them,
-stamps the chosen flavour into metadata, persists the ensemble objects into
-``ctx.ensembles`` and the per-target ``models`` slot, and records the
-replay-critical ``rrf_k``.
+Fires once per ``pre_pipeline`` after the inner model loop has populated ``ens_models``; if 2+ members survived the gate, score_ensemble blends them, stamps the
+chosen flavour into metadata, persists the ensemble objects into ``ctx.ensembles`` and the per-target ``models`` slot, and records the replay-critical
+``rrf_k``.
 
-Re-imported at the parent's module bottom so historical
-``from ._phase_train_one_target import _finalize_per_target_ensembling``
-keeps resolving transparently.
+Re-imported at the parent's module bottom so historical ``from ._phase_train_one_target import _finalize_per_target_ensembling`` keeps resolving transparently.
 """
 from __future__ import annotations
 
@@ -17,11 +12,9 @@ import logging
 
 from mlframe.models.ensembling import score_ensemble
 
-# Top-level import of ``_choose_ensemble_flavour`` from the new leaf module ``_ensemble_chooser``.
-# Pre-fix this lived in ``_phase_train_one_target`` (parent of this sibling) and had to be
-# in-function imported on every per-target iteration to dodge the import cycle (parent re-exports
-# this sibling at its bottom). The leaf move breaks the cycle so the import resolves once at module
-# load, surfacing any typo / signature drift immediately rather than mid-suite.
+# Top-level import of ``_choose_ensemble_flavour`` from the new leaf module ``_ensemble_chooser``. Pre-fix this lived in ``_phase_train_one_target`` (parent of
+# this sibling) and had to be in-function imported on every per-target iteration to dodge the import cycle (parent re-exports this sibling at its bottom). The
+# leaf move breaks the cycle so the import resolves once at module load, surfacing any typo / signature drift immediately rather than mid-suite.
 from ._ensemble_chooser import _choose_ensemble_flavour, _choose_ensemble_flavour_and_surface, stamp_ensemble_choice  # noqa: F401
 
 logger = logging.getLogger("mlframe.training.core._phase_train_one_target")
@@ -29,18 +22,15 @@ logger = logging.getLogger("mlframe.training.core._phase_train_one_target")
 
 def _build_ensemble_kwargs(behavior_config: object, common_params: dict | None) -> tuple[dict, bool]:
     """Build the extra ``score_ensemble`` kwargs from ``common_params`` + behavior knobs; return (kwargs, use_ap12_calibrated_probs)."""
-    # Spread common_params first, then explicitly set group_ids/sample_weight.
-    # If common_params happened to already carry either key (unlikely on the
-    # current build but defensive against future schema drift), the explicit
-    # set wins. Avoid TypeError "multiple values for kw" by removing first.
+    # Spread common_params first, then explicitly set group_ids/sample_weight. If common_params happened to already carry either key (unlikely on the current build
+    # but defensive against future schema drift), the explicit set wins. Avoid TypeError "multiple values for kw" by removing first.
     _ens_kwargs = dict(common_params or {})
     _ens_kwargs.pop("group_ids", None)
     _ens_kwargs.pop("sample_weight", None)
     _ens_kwargs.pop("target_type", None)
     # W16D / A3#3: surface ``TrainingBehaviorConfig.use_ap12_calibrated_probs_in_ensemble`` as the
-    # explicit ``use_ap12_calibrated_probs`` kwarg on ``score_ensemble``. Default True so the suite
-    # default benefits from AP12-calibrated probs in arithm / harm / quad / qube / geo / median blends;
-    # opt-out by setting False on the behavior config. RRF is rank-based and ignores the knob.
+    # explicit ``use_ap12_calibrated_probs`` kwarg on ``score_ensemble``. Default True so the suite default benefits from AP12-calibrated probs in arithm / harm /
+    # quad / qube / geo / median blends; opt-out by setting False on the behavior config. RRF is rank-based and ignores the knob.
     _use_ap12_cal = bool(getattr(behavior_config, "use_ap12_calibrated_probs_in_ensemble", True))
     _ens_kwargs.pop("use_ap12_calibrated_probs", None)
     # PZAD blend knobs (behavior_config): Caruana metric-direct weights (alternative to NNLS) + extra flavours
@@ -61,31 +51,22 @@ def _append_ensemble_entries(_ensembles: dict, models: dict, target_type: object
     """Unwrap each ensemble flavour result, stamp its name and append it to the per-target model list (sentinel keys skipped)."""
     _target_models = models.setdefault(target_type, {}).setdefault(cur_target_name, [])
     for _ens_method, _ens_result in _ensembles.items():
-        # K2-CATASTROPHIC-DROPOUT sentinel filter: ``score_ensemble`` short-circuits
-        # with sentinel-only result entries (``_reason``, ``_n_members``,
-        # ``_dropped_member``, ``_kept_member``, ``_k2_mae_ratio``) when the K=2
-        # catastrophic-dropout fires (or any other early-exit branch returns a
-        # leading-underscore key). Those are METADATA, not model entries; appending
-        # them into the per-target model list pollutes downstream predict / metric /
-        # ensemble code with strings / ints / floats where it expects model objects.
-        # Skip any key starting with ``_`` to leave the model list clean.
+        # K2-CATASTROPHIC-DROPOUT sentinel filter: ``score_ensemble`` short-circuits with sentinel-only result entries (``_reason``, ``_n_members``, ``_dropped_member``,
+        # ``_kept_member``, ``_k2_mae_ratio``) when the K=2 catastrophic-dropout fires (or any other early-exit branch returns a leading-underscore key). Those are
+        # METADATA, not model entries; appending them into the per-target model list pollutes downstream predict / metric / ensemble code with strings / ints / floats
+        # where it expects model objects. Skip any key starting with ``_`` to leave the model list clean.
         if isinstance(_ens_method, str) and _ens_method.startswith("_"):
             continue
-        # ``score_ensemble``'s values are the raw ``train_and_evaluate_model`` return --
-        # ``(entry_namespace, train_df, val_df, test_df)`` -- not a bare namespace (mirrors the
-        # same unwrap ``process_method.py`` already does to stamp ``member_test_preds``). Every
-        # OTHER entry in this per-target model list (the raw per-family models) is a bare
-        # namespace, so appending the 4-tuple as-is here silently broke any consumer of
-        # ``models[target_type][target_name]`` expecting namespace-like ``.model``/``.test_preds``
-        # attributes on an ensemble entry. Unwrap to the namespace before appending; the full
-        # tuple (incl. the split frames) stays available via ``ctx.ensembles``.
+        # ``score_ensemble``'s values are the raw ``train_and_evaluate_model`` return -- ``(entry_namespace, train_df, val_df, test_df)`` -- not a bare namespace (mirrors
+        # the same unwrap ``process_method.py`` already does to stamp ``member_test_preds``). Every OTHER entry in this per-target model list (the raw per-family models)
+        # is a bare namespace, so appending the 4-tuple as-is here silently broke any consumer of ``models[target_type][target_name]`` expecting namespace-like
+        # ``.model``/``.test_preds`` attributes on an ensemble entry. Unwrap to the namespace before appending; the full tuple (incl. the split frames) stays available
+        # via ``ctx.ensembles``.
         _entry_ns = _ens_result[0] if isinstance(_ens_result, tuple) else _ens_result
-        # Stamp the flavour name onto the result object itself. Before this, the dict key
-        # (the only place the flavour lived) was dropped the moment the value went into the
-        # flat per-target model list -- a caller holding one of these entries had no way to
-        # tell WHICH ensemble flavour it was short of parsing the flavour token back out of a
-        # saved chart filename (``metrics[...]['charts']['paths']``), which silently stopped
-        # working the moment chart rendering was disabled (``OutputConfig.save_charts=False``).
+        # Stamp the flavour name onto the result object itself. Before this, the dict key (the only place the flavour lived) was dropped the moment the value went into
+        # the flat per-target model list -- a caller holding one of these entries had no way to tell WHICH ensemble flavour it was short of parsing the flavour token back
+        # out of a saved chart filename (``metrics[...]['charts']['paths']``), which silently stopped working the moment chart rendering was disabled
+        # (``OutputConfig.save_charts=False``).
         try:
             _entry_ns.name = _ens_method
             # Unique identity among the target's models (flavour + pre-pipeline + members, as in the chart name);
@@ -99,29 +80,22 @@ def _append_ensemble_entries(_ensembles: dict, models: dict, target_type: object
 def _stamp_ensemble_metadata(_ensembles: dict, metadata: dict, common_params: dict, target_type: object, cur_target_name: str) -> str | None:
     """Stamp the chosen flavour, blend weights, member set and rrf_k into ``metadata``; return the chosen flavour (or None)."""
     _chosen = None
-    # Stamp the winning ensemble flavour so the predict path picks the same flavour the
-    # training selection rule would have picked. Predict reads ``ensembles_chosen``
-    # (see core/predict.py::_resolve_chosen_flavour) which expects the nested layout
-    # ``{target_type: {target_name: flavour}}``. A None winner (no candidate exposed a
+    # Stamp the winning ensemble flavour so the predict path picks the same flavour the training selection rule would have picked. Predict reads ``ensembles_chosen``
+    # (see core/predict.py::_resolve_chosen_flavour) which expects the nested layout ``{target_type: {target_name: flavour}}``. A None winner (no candidate exposed a
     # ranking metric) is intentionally NOT stamped so the predict-side fallback fires.
     try:
         _chosen, _surface = _choose_ensemble_flavour_and_surface(_ensembles)
         if _chosen is not None:
-            # Sub-key per ensemble family: simple per-target ensembles live under
-            # ``ensembles_chosen["simple"]``; cross-target ensembles are stamped by
-            # _phase_composite_post under ``ensembles_chosen["cross_target"]``.
+            # Sub-key per ensemble family: simple per-target ensembles live under ``ensembles_chosen["simple"]``; cross-target ensembles are stamped by _phase_composite_post
+            # under ``ensembles_chosen["cross_target"]``.
             stamp_ensemble_choice(metadata, target_type, cur_target_name, _chosen, _surface)
     except Exception as _choose_err:
         logger.warning("ensembles_chosen stamp failed for %s/%s: %s", target_type, cur_target_name, _choose_err)
-    # Persist ``rrf_k`` only when RRF was actually iterated for this target -- otherwise
-    # the metadata stamps a stale-but-default ``rrf_k`` for regression-only suites (where
-    # score_ensemble filters RRF out) which pollutes regression-review diffs without ever
-    # affecting predict (which only reads rrf_k for the rrf flavour). Detection: look at
-    # ``ensembling_methods`` in common_params AND the keys actually emitted into
-    # ``_ensembles`` -- a flavour is in the iteration when it appears in either.
-    # Blend weights must survive into predict. Training used to fit NNLS/Caruana weights, score a WEIGHTED blend,
-    # stamp that flavour as the winner -- and persist nothing, so deployment replayed the same members as an
-    # unweighted mean. That is a different estimator from the one whose metrics were reported.
+    # Persist ``rrf_k`` only when RRF was actually iterated for this target -- otherwise the metadata stamps a stale-but-default ``rrf_k`` for regression-only suites
+    # (where score_ensemble filters RRF out) which pollutes regression-review diffs without ever affecting predict (which only reads rrf_k for the rrf flavour).
+    # Detection: look at ``ensembling_methods`` in common_params AND the keys actually emitted into ``_ensembles`` -- a flavour is in the iteration when it appears in
+    # either. Blend weights must survive into predict. Training used to fit NNLS/Caruana weights, score a WEIGHTED blend, stamp that flavour as the winner -- and
+    # persist nothing, so deployment replayed the same members as an unweighted mean. That is a different estimator from the one whose metrics were reported.
     try:
         _saw = _ensembles.get("_stacking_gate") if isinstance(_ensembles, dict) else None
         if isinstance(_saw, dict) and _saw.get("applied_to_blend") and _saw.get("aligned_weights"):
@@ -169,20 +143,16 @@ def _finalize_per_target_ensembling(
 ):
     """Run ``score_ensemble`` on the surviving members and persist outputs.
 
-    Mirrors the prior in-line block byte-for-byte: same dict spread order,
-    same defensive ``pop`` of ``group_ids`` / ``sample_weight`` before the
-    explicit kwargs, same K2-CATASTROPHIC-DROPOUT sentinel filter, same
-    ``ensembles_chosen`` stamping with ``simple`` sub-key, same
-    ``rrf_k`` persist into ``ensembles_chosen_params``.
+    Mirrors the prior in-line block byte-for-byte: same dict spread order, same defensive ``pop`` of ``group_ids`` / ``sample_weight`` before the explicit kwargs,
+    same K2-CATASTROPHIC-DROPOUT sentinel filter, same ``ensembles_chosen`` stamping with ``simple`` sub-key, same ``rrf_k`` persist into
+    ``ensembles_chosen_params``.
 
-    Parameters are kwargs-only to keep the long call-site readable and to
-    avoid positional-arg drift when callers grow extra context.
+    Parameters are kwargs-only to keep the long call-site readable and to avoid positional-arg drift when callers grow extra context.
     """
     if not (ens_models and len(ens_models) > 1):
-        # A single model still needs its threshold: this early return used to skip tuning entirely, so a lone
-        # CatBoost on a 2%-positive target kept 0.5 and predicted the negative class almost everywhere, while the same
-        # config with two models was tuned.
-        # With ensembling off there is no ens_models list at all; the target's trained models are the members.
+        # A single model still needs its threshold: this early return used to skip tuning entirely, so a lone CatBoost on a 2%-positive target kept 0.5 and predicted the
+        # negative class almost everywhere, while the same config with two models was tuned. With ensembling off there is no ens_models list at all; the target's trained
+        # models are the members.
         _members = ens_models if ens_models is not None and len(ens_models) > 0 else list((models or {}).get(target_type, {}).get(cur_target_name, []) or [])
         _tune_decision_thresholds(
             ens_models=_members, target_type=target_type, cur_target_name=cur_target_name,
@@ -194,24 +164,20 @@ def _finalize_per_target_ensembling(
     if verbose:
         logger.info("evaluating simple ensembles...")
     ens_n_features = train_df_transformed.shape[1] if train_df_transformed is not None else None
-    # Name the ensemble by its members so log grep shows which models actually participated;
-    # cap to 4 to keep headers readable. short_model_tag strips internal shim suffixes
-    # (WithDMatrixReuse / WithDatasetReuse) so the tag is the bare family name.
+    # Name the ensemble by its members so log grep shows which models actually participated; cap to 4 to keep headers readable. short_model_tag strips internal shim
+    # suffixes (WithDMatrixReuse / WithDatasetReuse) so the tag is the bare family name.
     from .._format import short_model_tag as _short_tag_fn
     _member_tags = [_short_tag_fn(getattr(m, "model", m)) for m in ens_models]
     if len(_member_tags) <= 4:
         _members_label = "[" + "+".join(_member_tags) + "]"
     else:
         _members_label = f"[N={len(_member_tags)}]"
-    # confidence_ensemble_quantile=0.0 disables the Conf Ensemble output entirely (the default: see
-    # BehaviorConfig.confidence_ensemble_quantile's docstring). The getattr fallback matches that same
-    # default for a behavior_config stub that lacks the attribute entirely.
+    # confidence_ensemble_quantile=0.0 disables the Conf Ensemble output entirely (the default: see BehaviorConfig.confidence_ensemble_quantile's docstring). The
+    # getattr fallback matches that same default for a behavior_config stub that lacks the attribute entirely.
     _conf_q = float(getattr(behavior_config, "confidence_ensemble_quantile", 0.0))
-    # Thread ctx.group_ids + per-target sample_weight into score_ensemble so the
-    # gate / NNLS / RRF stages compute weighted + group-aware. Pre-fix these were
-    # both silently absent here -- score_ensemble's docstring at models/ensembling.py
-    # says "ctx auto-passes when available" but the suite never auto-passed; LTR /
-    # weighted suites got member selection + RRF blend computed on i.i.d. rows.
+    # Thread ctx.group_ids + per-target sample_weight into score_ensemble so the gate / NNLS / RRF stages compute weighted + group-aware. Pre-fix these were both
+    # silently absent here -- score_ensemble's docstring at models/ensembling.py says "ctx auto-passes when available" but the suite never auto-passed; LTR / weighted
+    # suites got member selection + RRF blend computed on i.i.d. rows.
     from ._ctx_sample_weight import resolve_ctx_sample_weight
 
     _ctx_sw_dict = getattr(ctx, "sample_weights", None) or {}
@@ -234,13 +200,11 @@ def _finalize_per_target_ensembling(
         **_ens_kwargs,
     )
     _chosen = None  # the winning flavour, set below when there is one; the threshold tuner reads it
-    # Persist the ensemble outputs so finalize_suite can serialise them and downstream
-    # consumers (predict, reporting) see them. Pre-fix this return value was bound to a
-    # local that nothing read, silently discarding every ensemble model the suite built.
+    # Persist the ensemble outputs so finalize_suite can serialise them and downstream consumers (predict, reporting) see them. Pre-fix this return value was bound to
+    # a local that nothing read, silently discarding every ensemble model the suite built.
     if _ensembles:
         ctx.ensembles.setdefault(target_type, {})[cur_target_name] = _ensembles
-        # Mirror into the per-target model list (same slot the per-family training loop
-        # uses) so any code iterating ``models[target_type][target_name]`` picks the
+        # Mirror into the per-target model list (same slot the per-family training loop uses) so any code iterating ``models[target_type][target_name]`` picks the
         # ensembles up without needing a separate dispatch.
         _append_ensemble_entries(_ensembles, models, target_type, cur_target_name, pre_pipeline_name, _members_label)
         _chosen = _stamp_ensemble_metadata(_ensembles, metadata, common_params, target_type, cur_target_name)
@@ -253,9 +217,8 @@ def _finalize_per_target_ensembling(
         ensembles=_ensembles, chosen_flavour=_chosen,
     )
 
-    # VOTENRANK-WIRE (diversity): rank the suite's own fitted-but-not-selected members for genuine
-    # blend-additive diversity, over the same ``ens_models`` pool ``score_ensemble`` just blended above.
-    # Observational-only (never changes which models/ensembles get used); default ON per
+    # VOTENRANK-WIRE (diversity): rank the suite's own fitted-but-not-selected members for genuine blend-additive diversity, over the same ``ens_models`` pool
+    # ``score_ensemble`` just blended above. Observational-only (never changes which models/ensembles get used); default ON per
     # TrainingBehaviorConfig.recommend_diversity_additions_in_leaderboard.
     try:
         from ._diversity_recommendations import compute_diversity_recommendations

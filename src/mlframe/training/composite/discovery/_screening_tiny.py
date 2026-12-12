@@ -1,8 +1,7 @@
 """Tiny-model RMSE / CV helpers for composite-target screening.
 
-Every moved symbol is re-exported from ``composite_screening`` so existing
-``from mlframe.training.composite_screening import _build_tiny_model`` (and the
-other six moved names) imports continue to work.
+Every moved symbol is re-exported from ``composite_screening`` so existing ``from mlframe.training.composite_screening import _build_tiny_model`` (and the other
+six moved names) imports continue to work.
 
 What lives here:
   - ``_silence_tiny_model_output`` (CB / LGB log-silencer context)
@@ -27,23 +26,19 @@ if TYPE_CHECKING:
 import numpy as np
 
 # Hoisted from a lazy import inside ``_one_fold``. The lazy form raced under joblib threading + n_jobs > 1:
-# two folds simultaneously executing ``from ..estimator import _y_train_clip_bounds`` could see a
-# partially-loaded composite.estimator module on Python's import dance, leaving the local name unbound for
-# the second thread -- the lazy import silently raised NameError, the outer ``except Exception`` swallowed
-# it, and the fold returned NaN. Sibling ``composite_screening.py`` already imports at module level so there
-# is no circular-dep concern. Kept at module level here (not only in the carved ``_screening_tiny_perbin``
-# sibling) so the race-safe hoist holds for importers of this parent module too.
+# two folds simultaneously executing ``from ..estimator import _y_train_clip_bounds`` could see a partially-loaded composite.estimator module on Python's import
+# dance, leaving the local name unbound for the second thread -- the lazy import silently raised NameError, the outer ``except Exception`` swallowed it, and the
+# fold returned NaN. Sibling ``composite_screening.py`` already imports at module level so there is no circular-dep concern. Kept at module level here (not only
+# in the carved ``_screening_tiny_perbin`` sibling) so the race-safe hoist holds for importers of this parent module too.
 from mlframe.training.composite.estimator.shared import y_train_clip_bounds as _y_train_clip_bounds  # noqa: F401
 from ._splitter import make_discovery_splitter
 
 logger = logging.getLogger(__name__)
 
-# Shuffled-KFold splits depend ONLY on (n_rows, cv_folds, random_state) -- not on
-# the feature values (KFold.split shuffles np.arange(n) by the seeded RNG). Across
-# all N_SPECS in one rerank sweep that triple is identical, so the fold-index lists
-# repeat; cache them once per sweep (also skips KFold.split's per-call x re-validation).
-# LRU over keys: each entry holds ``cv_folds x n_rows`` int64 indices (40 MB at 1M rows x 5 folds), so the bound is a
-# handful of keys, not hundreds: a sweep reuses one key set, and 256 keys at 1M rows could hold 10 GB.
+# Shuffled-KFold splits depend ONLY on (n_rows, cv_folds, random_state) -- not on the feature values (KFold.split shuffles np.arange(n) by the seeded RNG). Across
+# all N_SPECS in one rerank sweep that triple is identical, so the fold-index lists repeat; cache them once per sweep (also skips KFold.split's per-call x
+# re-validation). LRU over keys: each entry holds ``cv_folds x n_rows`` int64 indices (40 MB at 1M rows x 5 folds), so the bound is a handful of keys, not
+# hundreds: a sweep reuses one key set, and 256 keys at 1M rows could hold 10 GB.
 from ._screening_tiny_shared import (  # noqa: F401 - moved to the leaf module; re-exported so existing importers keep working
     _FEATURE_NAMES_RE,
     _KFOLD_SPLIT_CACHE,
@@ -90,9 +85,8 @@ def _raw_y_one_fold(
     try:
         with _silence_tiny_model_output(family):
             if family.lower() in ("lgb", "lightgbm") and isinstance(x_clean, np.ndarray):
-                # The fold's binned dataset is shared with every y-scale spec fitted on this matrix and fold (same booster
-                # as the sklearn wrapper's fit): the raw-y baseline re-binned the same rows on every call. No wrapper is
-                # built on this path -- one used to be built per fold and thrown away unfitted.
+                # The fold's binned dataset is shared with every y-scale spec fitted on this matrix and fold (same booster as the sklearn wrapper's fit): the raw-y baseline
+                # re-binned the same rows on every call. No wrapper is built on this path -- one used to be built per fold and thrown away unfitted.
                 model = _fit_fold_model(
                     x_clean,
                     train_fold,
@@ -134,19 +128,14 @@ def _raw_y_one_fold(
                 bin_var_clean[val_fold],
                 n_bins=n_bins,
             )
-        # Capture the per-fold val truth/prediction/index so the caller can
-        # re-derive a per-bin breakdown for a DIFFERENT bin_var without
-        # refitting the (bin_var-independent) raw-y model and folds. Store
-        # the RAW y_hat (the exact array _per_bin_rmse receives in-loop) so
-        # the derived per-bin is bit-identical, not the float64-cast copy.
+        # Capture the per-fold val truth/prediction/index so the caller can re-derive a per-bin breakdown for a DIFFERENT bin_var without refitting the
+        # (bin_var-independent) raw-y model and folds. Store the RAW y_hat (the exact array _per_bin_rmse receives in-loop) so the derived per-bin is bit-identical, not
+        # the float64-cast copy.
         fold_pred = (y_clean[val_fold].copy(), y_hat, np.asarray(val_fold)) if return_fold_preds else None
         return rmse, per_bin, fold_pred
     except Exception as _e:  # best-effort: failed fold reported as NaN, nanmean over survivors
-        # Failed fold reported as NaN -> np.nanmean over surviving folds
-        # silently shifts the screening RMSE toward well-behaved folds
-        # (K_eff < K with no signal). At least WARN-log per failure so
-        # operators see why the effective fold count dropped. The NaN
-        # return semantics are preserved (caller knows to use nanmean).
+        # Failed fold reported as NaN -> np.nanmean over surviving folds silently shifts the screening RMSE toward well-behaved folds (K_eff < K with no signal). At least
+        # WARN-log per failure so operators see why the effective fold count dropped. The NaN return semantics are preserved (caller knows to use nanmean).
         import logging as _logging
 
         _logging.getLogger(__name__).warning(
@@ -185,25 +174,17 @@ def _tiny_cv_rmse_raw_y(
 ):
     """CV-RMSE of a tiny model trained DIRECTLY on raw y (no transform).
 
-    Used as the raw-y baseline against which composite-target tiny CV-RMSEs
-    are compared in :meth:`CompositeTargetDiscovery._tiny_model_rerank`.
-    Composite specs that fail to beat this baseline are rejected -- the
-    primary safeguard that catches "wrong base" cases where MI-gain
-    passes barely but the resulting target is harder for the model to
-    predict than y itself (e.g. subtracting a spatial coordinate that has
-    global trend with y but no structural residual signal).
+    Used as the raw-y baseline against which composite-target tiny CV-RMSEs are compared in :meth:`CompositeTargetDiscovery._tiny_model_rerank`. Composite specs
+    that fail to beat this baseline are rejected -- the primary safeguard that catches "wrong base" cases where MI-gain passes barely but the resulting target is
+    harder for the model to predict than y itself (e.g. subtracting a spatial coordinate that has global trend with y but no structural residual signal).
 
-    Same fit / fold / parallelism contract as :func:`_tiny_cv_rmse_y_scale`
-    so the comparison is apples-to-apples.
+    Same fit / fold / parallelism contract as :func:`_tiny_cv_rmse_y_scale` so the comparison is apples-to-apples.
 
-    ``return_fold_preds`` appends a list of per-fold ``(val_y_true, val_y_hat,
-    val_idx)`` records to the return value. The raw-y model is trained on
-    ``x_train_matrix`` and never sees ``bin_var``, so the same fold predictions
-    yield the per-bin baseline for ANY ``bin_var`` via
+    ``return_fold_preds`` appends a list of per-fold ``(val_y_true, val_y_hat, val_idx)`` records to the return value. The raw-y model is trained on
+    ``x_train_matrix`` and never sees ``bin_var``, so the same fold predictions yield the per-bin baseline for ANY ``bin_var`` via
     :func:`_per_bin_from_fold_preds` -- letting the rerank compute the raw
-    per-bin breakdown ONCE and reuse it across every base, instead of refitting
-    the (bin_var-independent) raw-y model per base. Bit-identical to calling
-    this function per base with ``bin_var=`` set.
+    per-bin breakdown ONCE and reuse it across every base, instead of refitting the (bin_var-independent) raw-y model per base. Bit-identical to calling this
+    function per base with ``bin_var=`` set.
     """
     n = len(y_train)
     if n < cv_folds * 10:
@@ -223,8 +204,7 @@ def _tiny_cv_rmse_raw_y(
     groups_clean = _resolve_tiny_cv_groups(groups, y_train, finite_mask, cv_folds, cv_splitter, time_aware, groups_clean)
     _precomputed_splits, kf = _resolve_tiny_cv_splitter(cv_splitter, groups_clean, time_aware, cv_folds, x_clean, random_state)
 
-    # bin_var aligns to the masked y_clean / x_clean. If caller
-    # passed it, mask it the same way.
+    # bin_var aligns to the masked y_clean / x_clean. If caller passed it, mask it the same way.
     if bin_var is not None and len(bin_var) == len(y_train):
         if not np.all(np.isfinite(y_train)):
             bin_var_clean = bin_var[np.isfinite(y_train)]
@@ -290,12 +270,9 @@ def _aggregate_raw_y_folds(
     cv_selector_quantile_level: float,
 ) -> Any:
     """Aggregate per-fold results of the raw-y tiny CV into the scalar / per-bin / fold-prediction return shape the caller asked for."""
-    # Emit a single WARN when ANY fold returned NaN. The
-    # outer ``except Exception`` in ``_one_fold`` swallows every failure into a
-    # NaN result, and downstream ``np.nanmean`` silently shifts the screening
-    # RMSE toward the surviving folds. Without this WARN the operator never
-    # sees that effective fold count dropped (a prod log had
-    # 4 silent NaN-folds before the lazy-import race was fixed).
+    # Emit a single WARN when ANY fold returned NaN. The outer ``except Exception`` in ``_one_fold`` swallows every failure into a NaN result, and downstream
+    # ``np.nanmean`` silently shifts the screening RMSE toward the surviving folds. Without this WARN the operator never sees that effective fold count dropped (a
+    # prod log had 4 silent NaN-folds before the lazy-import race was fixed).
     _nan_fold_count = sum(1 for r, _, _ in fold_results if not math.isfinite(r))
     if _nan_fold_count > 0:
         logger.warning(
@@ -307,9 +284,8 @@ def _aggregate_raw_y_folds(
             len(fold_results),
             len(fold_results) - _nan_fold_count,
         )
-    # Per-fold val truth/prediction records (only populated when the caller
-    # asked for them); the per-bin baseline for any bin_var is derivable from
-    # these without a refit, since the raw-y model never sees bin_var.
+    # Per-fold val truth/prediction records (only populated when the caller asked for them); the per-bin baseline for any bin_var is derivable from these without a
+    # refit, since the raw-y model never sees bin_var.
     fold_preds = [fp for _, _, fp in fold_results if fp is not None] if return_fold_preds else None
     fold_rmses = [r for r, _, _ in fold_results if math.isfinite(r)]
     if not fold_rmses:
@@ -411,16 +387,13 @@ def _resolve_tiny_cv_splitter(cv_splitter, groups_clean, time_aware, cv_folds, x
 
 
 def _seed_median_lower_bound(observed_finite: list[float], n_remaining: int) -> float:
-    """Rigorous LOWER BOUND on ``median(observed_finite + <n_remaining more finite seed scores>)``,
-    for ANY values those remaining scores turn out to take.
+    """Rigorous LOWER BOUND on ``median(observed_finite + <n_remaining more finite seed scores>)``, for ANY values those remaining scores turn out to take.
 
-    RMSE-like seed scores are non-negative. Inserting a hypothetical 0 for every not-yet-run seed
-    can only shift the sorted sample toward its low end, so ``median(observed_finite + [0]*n_remaining)``
-    is <= the median of ``observed_finite`` plus ANY n_remaining non-negative reals (median is
-    monotone non-decreasing in each element, and a failed/NaN future seed -- excluded from the
-    eventual median -- is equivalent to inserting a value at the current position, never lower than
-    inserting an explicit 0). Used to decide whether a candidate is GUARANTEED to still land at or
-    above the raw-baseline rejection threshold regardless of unrun seeds, i.e. safe to early-stop.
+    RMSE-like seed scores are non-negative. Inserting a hypothetical 0 for every not-yet-run seed can only shift the sorted sample toward its low end, so
+    ``median(observed_finite + [0]*n_remaining)`` is <= the median of ``observed_finite`` plus ANY n_remaining non-negative reals (median is monotone non-decreasing
+    in each element, and a failed/NaN future seed -- excluded from the eventual median -- is equivalent to inserting a value at the current position, never lower
+    than inserting an explicit 0). Used to decide whether a candidate is GUARANTEED to still land at or above the raw-baseline rejection threshold regardless of
+    unrun seeds, i.e. safe to early-stop.
     """
     if not observed_finite and n_remaining <= 0:
         return float("nan")
@@ -438,47 +411,28 @@ def _tiny_cv_rmse_y_scale_multiseed(
 ):
     """Multi-seed wrapper around :func:`_tiny_cv_rmse_y_scale`.
 
-    With cv_folds=3, a single CV split has high variance. Repeat the
-    K-fold split with different random seeds and return the MEDIAN of
-    the per-seed mean RMSEs (instead of a single point estimate). When
-    ``return_per_bin=True``, also returns the per-bin median across seeds.
+    With cv_folds=3, a single CV split has high variance. Repeat the K-fold split with different random seeds and return the MEDIAN of the per-seed mean RMSEs
+    (instead of a single point estimate). When ``return_per_bin=True``, also returns the per-bin median across seeds.
 
-    When ``return_per_seed=True``, also returns the array of per-seed
-    mean RMSEs so callers can run a paired Wilcoxon test against a
-    reference (raw-y baseline) array.
+    When ``return_per_seed=True``, also returns the array of per-seed mean RMSEs so callers can run a paired Wilcoxon test against a reference (raw-y baseline)
+    array.
 
-    The returned per-seed array is FIXED-LENGTH (one slot per seed, in
-    ``base_random_state + s_idx*7919`` seed order) with NaN at positions
-    where that seed's CV degenerated. The composite and raw-y sweeps run
-    the SAME seed schedule, so a failed seed leaves a NaN in the SAME
-    slot on both sides -- the consumer pairs by seed index and diffs only
-    jointly-finite positions. A compacted (finite-only) contract would
-    mis-pair a failed composite seed against a failed raw seed at a
-    different position in the paired Wilcoxon gate. The median is still
-    taken over finite seeds only, so the returned point estimate is
-    unaffected.
+    The returned per-seed array is FIXED-LENGTH (one slot per seed, in ``base_random_state + s_idx*7919`` seed order) with NaN at positions where that seed's CV
+    degenerated. The composite and raw-y sweeps run the SAME seed schedule, so a failed seed leaves a NaN in the SAME slot on both sides -- the consumer pairs by
+    seed index and diffs only jointly-finite positions. A compacted (finite-only) contract would mis-pair a failed composite seed against a failed raw seed at a
+    different position in the paired Wilcoxon gate. The median is still taken over finite seeds only, so the returned point estimate is unaffected.
 
-    ``early_stop_threshold`` (forwarded transparently through ``**kwargs``
-    into the underlying serial fold loop) lets the rerank caller abort a
-    spec's per-fold fits once the running fold-mean is GUARANTEED to
-    exceed the raw-baseline gate threshold (the spec will be rejected
-    regardless). For this to be sound across seeds the caller passes the
-    SAME threshold every seed -- each seed independently early-stops; the
-    median over the surviving (finite) seeds is unchanged when the
-    threshold is ``inf`` (the default), so the multiseed return value is
-    bit-identical to the no-threshold call. The early-stop fires only on
-    the serial path (``n_jobs<=1``) and only for ``cv_selector_mode='mean'``
-    (the partial-sum bound is a mean bound); see ``_tiny_cv_rmse_y_scale``.
+    ``early_stop_threshold`` (forwarded transparently through ``**kwargs`` into the underlying serial fold loop) lets the rerank caller abort a spec's per-fold fits
+    once the running fold-mean is GUARANTEED to exceed the raw-baseline gate threshold (the spec will be rejected regardless). For this to be sound across seeds the
+    caller passes the SAME threshold every seed -- each seed independently early-stops; the median over the surviving (finite) seeds is unchanged when the threshold
+    is ``inf`` (the default), so the multiseed return value is bit-identical to the no-threshold call. The early-stop fires only on the serial path (``n_jobs<=1``)
+    and only for ``cv_selector_mode='mean'`` (the partial-sum bound is a mean bound); see ``_tiny_cv_rmse_y_scale``.
 
-    ``n_seed_repeats=1`` is the legacy single-seed path -- exact
-    same numerical result as calling the underlying function once.
+    ``n_seed_repeats=1`` is the legacy single-seed path -- exact same numerical result as calling the underlying function once.
     """
-    # Seed-invariant splitters ignore random_state: TimeSeriesSplit (time_aware)
-    # has a fixed forward-walk, GroupKFold partitions by group, and either makes
-    # every "seed repeat" an EXACT duplicate. Collapse to one honest measurement
-    # (per_seed length 1) -- this avoids N identical fits on the dominant rerank
-    # phase AND avoids pseudo-replicating a single measurement into a falsely-
-    # powered Wilcoxon (the gate then correctly skips on n=1).
+    # Seed-invariant splitters ignore random_state: TimeSeriesSplit (time_aware) has a fixed forward-walk, GroupKFold partitions by group, and either makes every
+    # "seed repeat" an EXACT duplicate. Collapse to one honest measurement (per_seed length 1) -- this avoids N identical fits on the dominant rerank phase AND avoids
+    # pseudo-replicating a single measurement into a falsely-powered Wilcoxon (the gate then correctly skips on n=1).
     _seed_invariant = _split_is_seed_invariant(kwargs)
     _effective_repeats = 1 if _seed_invariant else n_seed_repeats
     if _effective_repeats <= 1:
@@ -486,9 +440,8 @@ def _tiny_cv_rmse_y_scale_multiseed(
     seed_results = []
     seed_per_bins = []
     return_pb = kwargs.get("return_per_bin", False)
-    # Sequential early-stop is only proven safe for cv_selector_mode == "mean" -- see
-    # ``enable_multiseed_early_stop`` docstring in ``_composite_target_discovery_config_base``. Any
-    # other fold-aggregation mode leaves ``_early_stop_active`` False, a strict no-op (all seeds run).
+    # Sequential early-stop is only proven safe for cv_selector_mode == "mean" -- see ``enable_multiseed_early_stop`` docstring in
+    # ``_composite_target_discovery_config_base``. Any other fold-aggregation mode leaves ``_early_stop_active`` False, a strict no-op (all seeds run).
     _early_stop_active = math.isfinite(seed_early_stop_threshold) and kwargs.get("cv_selector_mode", "mean") == "mean"
     # One slot per scheduled seed; NaN where that seed failed.
     per_seed_full = np.full(_effective_repeats, float("nan"), dtype=np.float64)
@@ -508,8 +461,7 @@ def _tiny_cv_rmse_y_scale_multiseed(
         if _early_stop_active and s_idx < _effective_repeats - 1:
             _lb = _seed_median_lower_bound(seed_results, _effective_repeats - 1 - s_idx)
             if _lb >= seed_early_stop_threshold:
-                # True median can only be >= this lower bound (see ``_seed_median_lower_bound``);
-                # the candidate is already guaranteed to be rejected -- stop running seeds.
+                # True median can only be >= this lower bound (see ``_seed_median_lower_bound``); the candidate is already guaranteed to be rejected -- stop running seeds.
                 break
     seed_arr = per_seed_full
     if not seed_results:
@@ -564,13 +516,10 @@ def _tiny_cv_rmse_raw_y_multiseed(
     :func:`_tiny_cv_rmse_y_scale_multiseed` for the rationale (including
     the fixed-length NaN-padded per-seed contract).
 
-    ``seed_early_stop_threshold`` is accepted for call-signature parity with the composite sibling
-    but the raw-y baseline is never called with a finite threshold in practice: it IS the quantity the
-    rejection threshold is derived from, so early-stopping it against its own derived threshold would
-    be circular. Left wired through only so a future caller with an independent reference (e.g. a prior
-    iteration's raw baseline) can opt in without a signature change."""
-    # Seed-invariant splitters (TimeSeriesSplit / GroupKFold) collapse to one
-    # honest measurement -- see _tiny_cv_rmse_y_scale_multiseed.
+    ``seed_early_stop_threshold`` is accepted for call-signature parity with the composite sibling but the raw-y baseline is never called with a finite threshold in
+    practice: it IS the quantity the rejection threshold is derived from, so early-stopping it against its own derived threshold would be circular. Left wired
+    through only so a future caller with an independent reference (e.g. a prior iteration's raw baseline) can opt in without a signature change."""
+    # Seed-invariant splitters (TimeSeriesSplit / GroupKFold) collapse to one honest measurement -- see _tiny_cv_rmse_y_scale_multiseed.
     _seed_invariant = _split_is_seed_invariant(kwargs)
     _effective_repeats = 1 if _seed_invariant else n_seed_repeats
     if _effective_repeats <= 1:

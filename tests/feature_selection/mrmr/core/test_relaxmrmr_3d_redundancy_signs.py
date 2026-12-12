@@ -11,8 +11,7 @@ A2 -- the 3-way interaction term used only the CONDITIONAL co-information ``I(X;
       correct quantity is the interaction information ``II = I(X;Z_i;Z_j|Y) - I(X;Z_i;Z_j)``: II<0 for redundancy
       (lower score with alpha), II>0 for synergy (higher score with alpha).
 
-These assertions FAIL on the pre-fix code (pair_red==0 for A1; redundant-triple delta is +0.39 instead of negative
-for A2) and PASS post-fix.
+These assertions FAIL on the pre-fix code (pair_red==0 for A1; redundant-triple delta is +0.39 instead of negative for A2) and PASS post-fix.
 """
 
 from __future__ import annotations
@@ -69,9 +68,8 @@ def test_a2_synergistic_triple_scored_above_redundant_of_equal_relevance():
     """A2 direction 2: a SYNERGISTIC candidate (XOR-like: jointly informative with the selected pair but marginally
     weak) must score strictly ABOVE a redundant/irrelevant candidate of equal (~0) marginal relevance, once alpha>0.
 
-    Target ``y = z1 XOR z2``; the synergistic candidate equals ``z1`` (completes the XOR jointly with z2, marginal
-    I(X;Y)~0); the baseline candidate is independent noise (also marginal ~0). The interaction term must lift the
-    synergistic one and not the noise one."""
+    Target ``y = z1 XOR z2``; the synergistic candidate equals ``z1`` (completes the XOR jointly with z2, marginal I(X;Y)~0); the baseline candidate is independent
+    noise (also marginal ~0). The interaction term must lift the synergistic one and not the noise one."""
     for seed in range(5):
         rng = np.random.default_rng(100 + seed)
         z1 = rng.integers(0, 2, N).astype(np.int64)

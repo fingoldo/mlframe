@@ -1,16 +1,14 @@
 """Direct module-level coverage for mlframe.feature_selection.pre_screen.
 
-The existing ``test_pre_screen_unsupervised.py`` covers the conservative-default contract
-for A-Arch-001 (variance=0, null > 0.99, protected_columns). This file adds the gaps
-flagged in U18 of the tests-expand audit:
+The existing ``test_pre_screen_unsupervised.py`` covers the conservative-default contract for A-Arch-001 (variance=0, null > 0.99, protected_columns). This file
+adds the gaps flagged in U18 of the tests-expand audit:
 
 - None / empty-shape inputs
 - ``apply_drops`` polars + pandas identity when no overlap
 - SparseDtype-aware null counting (the explicit branch at pre_screen:138-149)
 - Pandas extension dtypes (CategoricalDtype, StringDtype, nullable Int) NOT crashing
 - Threshold boundary: strictly > on null_fraction (mirrors existing but expands)
-- biz_value: constant-string column on a polars frame is preserved (variance rule
-  is numeric-only by contract)
+- biz_value: constant-string column on a polars frame is preserved (variance rule is numeric-only by contract)
 """
 
 from __future__ import annotations
@@ -63,16 +61,14 @@ def test_compute_drops_all_null_column_polars():
 
 
 def test_compute_drops_string_column_not_dropped_for_variance():
-    """Per module contract: variance rule is numeric-only. A non-constant string column
-    must survive even though variance is undefined on strings."""
+    """Per module contract: variance rule is numeric-only. A non-constant string column must survive even though variance is undefined on strings."""
     df = pd.DataFrame({"label": ["x", "y", "x", "z", "y", "x"] * 50, "num": np.arange(300, dtype=float)})
     drops = compute_unsupervised_drops(df)
     assert "label" not in drops, f"non-null string col must not be dropped; got {drops!r}"
 
 
 def test_compute_drops_categorical_dtype_does_not_crash():
-    """np.issubdtype on a CategoricalDtype raises TypeError pre-fix; pre_screen uses
-    pd.api.types.is_numeric_dtype which handles extension dtypes. Verify behavior."""
+    """np.issubdtype on a CategoricalDtype raises TypeError pre-fix; pre_screen uses pd.api.types.is_numeric_dtype which handles extension dtypes. Verify behavior."""
     df = pd.DataFrame(
         {
             "cat": pd.Categorical(["a", "b", "a", "c"] * 25),
@@ -139,9 +135,8 @@ def test_compute_drops_protected_columns_overrides_all_rules():
 
 
 def test_compute_drops_sparse_column_with_nan_fill_value_kept():
-    """A SparseDtype(float64, NaN) column representing real TF-IDF storage (most
-    rows are fill=NaN by storage convention but the dense data is sparse-by-design)
-    must NOT be dropped just because dense-view nulls dominate."""
+    """A SparseDtype(float64, NaN) column representing real TF-IDF storage (most rows are fill=NaN by storage convention but the dense data is sparse-by-design) must
+    NOT be dropped just because dense-view nulls dominate."""
     n = 200
     # Build a sparse array: 5 non-null stored values among 200 cells, fill=NaN
     sp = pd.arrays.SparseArray(
@@ -149,9 +144,8 @@ def test_compute_drops_sparse_column_with_nan_fill_value_kept():
         fill_value=np.nan,
     )
     df = pd.DataFrame({"tfidf_term": sp, "ok": np.arange(n, dtype=float)})
-    # 5 stored values, all non-null → null_count uses sp_values path → ~0 nulls counted
-    # Module logic: null_count = (n_unfilled if fill_is_nan else 0) + stored_nan_count
-    # = 195 + 0 = 195; 195 > 0.99*200=198? No: 195 < 198. So column kept.
+    # 5 stored values, all non-null → null_count uses sp_values path → ~0 nulls counted Module logic: null_count = (n_unfilled if fill_is_nan else 0) +
+    # stored_nan_count = 195 + 0 = 195; 195 > 0.99*200=198? No: 195 < 198. So column kept.
     drops = compute_unsupervised_drops(df, null_fraction_threshold=0.99)
     assert "tfidf_term" not in drops, f"sparse TF-IDF-like col with non-null sp_values must be preserved; got {drops!r}"
 

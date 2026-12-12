@@ -1,11 +1,9 @@
 """SVD latent-factor embeddings of an (entity x item) interaction matrix, optionally TF-IDF/time weighted.
 
-Distinct from the pre-existing ``cat_cooccurrence_svd`` (a per-ROW categorical-pair encoder producing a
-single-column embedding for a `src_col` category from its contingency with `other_col`): this builds a full
-sparse ENTITY x ITEM interaction matrix from an events log (one row per interaction, e.g. customer x item
-purchase), optionally TF-IDF-reweighted and/or time-decayed, and returns BOTH row (entity) and column (item)
-latent embeddings via truncated SVD -- the pattern used for customer-item, customer-brand, customer-coupon
-relational features in a 5th-place AmExpert-2019 solution.
+Distinct from the pre-existing ``cat_cooccurrence_svd`` (a per-ROW categorical-pair encoder producing a single-column embedding for a `src_col` category from
+its contingency with `other_col`): this builds a full sparse ENTITY x ITEM interaction matrix from an events log (one row per interaction, e.g. customer x item
+purchase), optionally TF-IDF-reweighted and/or time-decayed, and returns BOTH row (entity) and column (item) latent embeddings via truncated SVD -- the pattern
+used for customer-item, customer-brand, customer-coupon relational features in a 5th-place AmExpert-2019 solution.
 """
 from __future__ import annotations
 
@@ -68,9 +66,8 @@ def _weighted_matrix(
 ) -> Tuple["sparse.csr_matrix", np.ndarray, np.ndarray, np.ndarray]:
     """Build the (row x col) weighted count matrix, reusing ``col_uniq`` as-is when given (frozen-basis path).
 
-    Returns ``(matrix, row_uniq, col_uniq, row_oov_mass_fraction)`` -- the last is, per row entity, the
-    fraction of its RAW (pre-TF-IDF) interaction weight mass that landed on column entities absent from
-    ``col_uniq`` (always 0 when ``col_uniq`` is None, i.e. the normal fit path with no frozen vocabulary).
+    Returns ``(matrix, row_uniq, col_uniq, row_oov_mass_fraction)`` -- the last is, per row entity, the fraction of its RAW (pre-TF-IDF) interaction weight mass
+    that landed on column entities absent from ``col_uniq`` (always 0 when ``col_uniq`` is None, i.e. the normal fit path with no frozen vocabulary).
     """
     weights, _ = _event_weights(events_df, weight_col, time_col, time_decay_half_life, reference_time)
 
@@ -107,11 +104,10 @@ def _weighted_matrix(
 class FittedLatentInteractionSvd:
     """Fitted TF-IDF (optional) + SVD basis over a frozen item vocabulary, reusable for NEW row entities.
 
-    Refitting per inference batch would let the item vocabulary/SVD axes drift from the training corpus;
-    ``transform_new_entities`` instead applies the already-fitted ``tfidf``/``svd`` transformers on the SAME
-    ``col_uniq`` item vocabulary, and reports each new entity's out-of-vocabulary interaction-weight mass
-    (interactions with items never seen during fit, which are silently dropped from the frozen vocabulary) as
-    a reliability diagnostic -- mirrors ``tfidf_svd_entity_embedding.FittedTfidfSvdEntityEmbedding``.
+    Refitting per inference batch would let the item vocabulary/SVD axes drift from the training corpus; ``transform_new_entities`` instead applies the
+    already-fitted ``tfidf``/``svd`` transformers on the SAME ``col_uniq`` item vocabulary, and reports each new entity's out-of-vocabulary interaction-weight mass
+    (interactions with items never seen during fit, which are silently dropped from the frozen vocabulary) as a reliability diagnostic -- mirrors
+    ``tfidf_svd_entity_embedding.FittedTfidfSvdEntityEmbedding``.
     """
 
     col_uniq: np.ndarray
@@ -131,19 +127,16 @@ class FittedLatentInteractionSvd:
     ) -> pd.DataFrame:
         """Embed row entities in ``events_df`` on the already-fitted item vocabulary/SVD basis (no refitting).
 
-        Returns one row per unique row entity, columns ``svd_0..svd_{n-1}`` plus ``oov_weight_fraction`` --
-        the fraction of that entity's raw interaction weight mass spent on items absent from the fitted item
-        vocabulary (0 = every interaction was with a known item, 1 = every interaction is with a novel item
-        and the row is embedded as an all-zero vector, i.e. a cold-start fallback at the SVD origin).
+        Returns one row per unique row entity, columns ``svd_0..svd_{n-1}`` plus ``oov_weight_fraction`` -- the fraction of that entity's raw interaction weight mass
+        spent on items absent from the fitted item vocabulary (0 = every interaction was with a known item, 1 = every interaction is with a novel item and the row is
+        embedded as an all-zero vector, i.e. a cold-start fallback at the SVD origin).
         """
         if self.row_entity not in events_df.columns or self.col_entity not in events_df.columns:
             raise ValueError(f"transform_new_entities: {self.row_entity!r}/{self.col_entity!r} must both be columns of events_df")
-        # An empty events_df (a predict batch whose entities have zero interaction history yet) has
-        # no row entities to look up at all -- TfidfTransformer.transform rejects a 0-sample matrix,
-        # so short-circuit here with an empty (but correctly-shaped/typed) result rather than crash.
-        # Callers joining this onto a fixed entity list (e.g. via a lookup dict) already treat a
-        # missing key as cold-start (all-zero embedding); this just makes that path reachable when
-        # EVERY row entity in the batch is missing, not only some of them.
+        # An empty events_df (a predict batch whose entities have zero interaction history yet) has no row entities to look up at all -- TfidfTransformer.transform
+        # rejects a 0-sample matrix, so short-circuit here with an empty (but correctly-shaped/typed) result rather than crash. Callers joining this onto a fixed entity
+        # list (e.g. via a lookup dict) already treat a missing key as cold-start (all-zero embedding); this just makes that path reachable when EVERY row entity in the
+        # batch is missing, not only some of them.
         if len(events_df) == 0:
             col_names = [f"svd_{i}" for i in range(self.svd.n_components)]
             empty = pd.DataFrame(columns=[*col_names, "oov_weight_fraction"])
@@ -197,34 +190,30 @@ def latent_interaction_features(
     row_entity, col_entity
         Columns defining the two axes of the interaction matrix (e.g. ``"customer_id"``, ``"item_id"``).
     weight_col
-        Optional numeric column to sum per ``(row_entity, col_entity)`` cell instead of a plain interaction
-        count (e.g. purchase amount).
+        Optional numeric column to sum per ``(row_entity, col_entity)`` cell instead of a plain interaction count (e.g. purchase amount).
     time_col, time_decay_half_life, reference_time
         When all three are given, each event's weight (count or ``weight_col``) is multiplied by
         ``0.5 ** ((reference_time - time_col) / time_decay_half_life)`` before aggregation -- more recent
         events contribute more. ``reference_time`` defaults to ``events_df[time_col].max()``; that fit-time anchor is stored on the
         fitted object and reused by ``transform_new_entities`` unless it is given its own ``reference_time``.
     use_tfidf
-        Apply TF-IDF reweighting (via ``sklearn.feature_extraction.text.TfidfTransformer``, treating each
-        row-entity's interaction-count vector as a "document" over item "terms") to the (possibly time-
-        decayed) count matrix before SVD -- downweights ubiquitous items, upweights entity-distinctive ones.
+        Apply TF-IDF reweighting (via ``sklearn.feature_extraction.text.TfidfTransformer``, treating each row-entity's interaction-count vector as a "document" over
+        item "terms") to the (possibly time-decayed) count matrix before SVD -- downweights ubiquitous items, upweights entity-distinctive ones.
     n_components
         Number of SVD components (capped at the matrix's rank).
     random_state
         Passed to ``TruncatedSVD``.
     return_fitted
-        When ``True``, also return a :class:`FittedLatentInteractionSvd` capturing the fitted item vocabulary,
-        TF-IDF transformer (if used) and SVD basis, so NEW row entities (e.g. cold-start customers seen only
-        at inference) can be embedded later via ``transform_new_entities`` on the SAME frozen basis, with an
-        OOV interaction-weight-fraction reliability diagnostic, instead of leaking/refitting on the new batch.
-        Default ``False`` preserves the prior return type and is bit-identical to the pre-extension behavior.
+        When ``True``, also return a :class:`FittedLatentInteractionSvd` capturing the fitted item vocabulary, TF-IDF transformer (if used) and SVD basis, so NEW row
+        entities (e.g. cold-start customers seen only at inference) can be embedded later via ``transform_new_entities`` on the SAME frozen basis, with an OOV
+        interaction-weight-fraction reliability diagnostic, instead of leaking/refitting on the new batch. Default ``False`` preserves the prior return type and is
+        bit-identical to the pre-extension behavior.
 
     Returns
     -------
     tuple
-        ``(row_embeddings, col_embeddings)`` -- DataFrames indexed by the entity id, columns
-        ``svd_0..svd_{n-1}``. If ``return_fitted=True``, a
-        ``(row_embeddings, col_embeddings, FittedLatentInteractionSvd)`` triple instead.
+        ``(row_embeddings, col_embeddings)`` -- DataFrames indexed by the entity id, columns ``svd_0..svd_{n-1}``. If ``return_fitted=True``, a ``(row_embeddings,
+        col_embeddings, FittedLatentInteractionSvd)`` triple instead.
     """
     if row_entity not in events_df.columns or col_entity not in events_df.columns:
         raise ValueError(f"latent_interaction_features: {row_entity!r}/{col_entity!r} must both be columns of events_df")
@@ -236,9 +225,8 @@ def latent_interaction_features(
     n_rows, n_cols = len(row_uniq), len(col_uniq)
 
     if min(n_rows, n_cols) < 2:
-        # TruncatedSVD needs >=2 features; n_eff = min(n_components, max(1, min(n_rows, n_cols) - 1)) floors
-        # to 1 here, and sklearn's own internal error ("Found array with 1 feature(s) ... a minimum of 2 is
-        # required") gives no indication this traces back to a degenerate (single-distinct-entity) input.
+        # TruncatedSVD needs >=2 features; n_eff = min(n_components, max(1, min(n_rows, n_cols) - 1)) floors to 1 here, and sklearn's own internal error ("Found array
+        # with 1 feature(s) ... a minimum of 2 is required") gives no indication this traces back to a degenerate (single-distinct-entity) input.
         raise ValueError(
             f"latent_interaction_features: need >=2 distinct entities on both {row_entity!r} and {col_entity!r} "
             f"for a meaningful SVD; got n_rows={n_rows}, n_cols={n_cols}."

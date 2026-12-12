@@ -1,8 +1,7 @@
 """Microbench: ``_update_sub_df_col`` used to do a
-full (potentially deep, via copy-on-write triggering on first write) copy of the ENTIRE analysis sub-frame
-just to refresh one column's ``value_counts()`` -- called up to 3x per column inside
-``analyse_and_clean_features``'s per-column loop whenever ``update_data=True``. The fix reads
-``df.loc[analyse_mask, col]`` directly into a fresh Series, never touching/copying ``sub_df``'s other columns.
+full (potentially deep, via copy-on-write triggering on first write) copy of the ENTIRE analysis sub-frame just to refresh one column's ``value_counts()`` --
+called up to 3x per column inside ``analyse_and_clean_features``'s per-column loop whenever ``update_data=True``. The fix reads ``df.loc[analyse_mask, col]``
+directly into a fresh Series, never touching/copying ``sub_df``'s other columns.
 
 Run:  CUDA_VISIBLE_DEVICES="" python bench_update_sub_df_col_copy_elimination.py
 
@@ -103,8 +102,7 @@ def bench_end_to_end():
         def new_fn():
             return run_with(_update_sub_df_col)
 
-        # interleaved (old, new, old, new, ...) instead of all-old-then-all-new, so a slow drift in
-        # system load over the run doesn't systematically bias one side.
+        # interleaved (old, new, old, new, ...) instead of all-old-then-all-new, so a slow drift in system load over the run doesn't systematically bias one side.
         old_times, new_times = [], []
         for _ in range(7):
             t = time.perf_counter()

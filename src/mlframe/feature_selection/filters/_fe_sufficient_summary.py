@@ -1,15 +1,12 @@
 """Sufficient-summary early-stop for the MRMR Feature-Engineering search.
 
-The user's "compare-to-theoretical-max" idea, realised cheaply via a Data-Processing-
-Inequality (DPI) residual test.
+The user's "compare-to-theoretical-max" idea, realised cheaply via a Data-Processing-Inequality (DPI) residual test.
 
 Mechanism (the user iterated to THIS exact design)
 --------------------------------------------------
-After each MRMR feature SELECTION (once per fit/screen pass, NOT per candidate pair
-evaluated), ask whether the CURRENTLY-SELECTED set already captures all the information
-the observables carry about ``y`` - i.e. whether the selection has reached the
-theoretical maximum ``I(observables; y)``. If so, EVERY future engineered candidate is
-provably pointless and the whole remaining FE search can be skipped.
+After each MRMR feature SELECTION (once per fit/screen pass, NOT per candidate pair evaluated), ask whether the CURRENTLY-SELECTED set already captures all the
+information the observables carry about ``y`` - i.e. whether the selection has reached the theoretical maximum ``I(observables; y)``. If so, EVERY future
+engineered candidate is provably pointless and the whole remaining FE search can be skipped.
 
 Concretely:
 
@@ -19,61 +16,45 @@ Concretely:
    because the SELECTED set is small, NOT the full feature pool). Compute the residual
    ``r = y - E_hat[y | selected]``.
 
-2. For EVERY RAW feature ``x_j``, test ``MI(r; x_j)`` against the Westfall-Young maxT
-   permutation null computed over the SAME raw pool with ``r`` as the (shuffled) target
-   (the SHIPPED ``pooled_permutation_null_gain_floor`` - best-of-pool chance ceiling).
-   If ``MI(r; x_j) <= floor`` for ALL raws, no raw carries leftover signal about the
-   residual.
+2. For EVERY RAW feature ``x_j``, test ``MI(r; x_j)`` against the Westfall-Young maxT permutation null computed over the SAME raw pool with ``r`` as the
+   (shuffled) target (the SHIPPED ``pooled_permutation_null_gain_floor`` - best-of-pool chance ceiling). If ``MI(r; x_j) <= floor`` for ALL raws, no raw carries
+   leftover signal about the residual.
 
-3. GUARD: only stop when the residual is ALSO small relative to ``y`` - the unexplained
-   variance fraction ``Var(r)/Var(y)`` (== 1 - R^2) below ``residual_entropy_frac`` - so a
-   pure-noise / under-fit target (where every raw legitimately sits at the null because
-   there is no signal to find) does NOT trigger a false stop. The variance ratio is the
-   GRID-FREE, faithful realisation of "residual small relative to H(y)": for matched
-   families ``Var(r)/Var(y) = exp(2*(H(r) - H(y)))``, a strictly-monotone transform of the
-   H(y)-relative differential-entropy gap, without the equi-frequency / fixed-grid binning
-   artefacts that make a binned-entropy ratio unreliable for a small residual.
+3. GUARD: only stop when the residual is ALSO small relative to ``y`` - the unexplained variance fraction ``Var(r)/Var(y)`` (== 1 - R^2) below
+   ``residual_entropy_frac`` - so a pure-noise / under-fit target (where every raw legitimately sits at the null because there is no signal to find) does NOT
+   trigger a false stop. The variance ratio is the GRID-FREE, faithful realisation of "residual small relative to H(y)": for matched families ``Var(r)/Var(y) =
+   exp(2*(H(r) - H(y)))``, a strictly-monotone transform of the H(y)-relative differential-entropy gap, without the equi-frequency / fixed-grid binning artefacts
+   that make a binned-entropy ratio unreliable for a small residual.
 
 If BOTH hold -> the residual is pure noise w.r.t. the observables -> the selection has
 reached ``I(observables; y)`` (the theoretical max) -> STOP the FE search.
 
 Why this is correct (DPI)
 -------------------------
-Any future engineered candidate ``g`` is a deterministic function of the raw features.
-By the Data-Processing Inequality ``I(r; g(raws)) <= I(r; raws)`` - a transform cannot
-manufacture information about ``r`` that the raws do not already have. The bound is on the JOINT
-information of the raws, and the per-column test above sees only the marginals: a product or an XOR of
-two raws carries information about ``r`` while each raw alone carries none. So the stop also requires
-that no PAIR of raws clears its own Bonferroni ceiling against the residual
-(``_fe_sufficient_summary_pairs``). With both tests, no engineered feature built from one or two raws can help.
-Interactions of three or more columns with no informative pair or marginal are not covered.
+Any future engineered candidate ``g`` is a deterministic function of the raw features. By the Data-Processing Inequality ``I(r; g(raws)) <= I(r; raws)`` - a
+transform cannot manufacture information about ``r`` that the raws do not already have. The bound is on the JOINT information of the raws, and the per-column
+test above sees only the marginals: a product or an XOR of two raws carries information about ``r`` while each raw alone carries none. So the stop also requires
+that no PAIR of raws clears its own Bonferroni ceiling against the residual (``_fe_sufficient_summary_pairs``). With both tests, no engineered feature built
+from one or two raws can help. Interactions of three or more columns with no informative pair or marginal are not covered.
 The residual being pure noise (entropy guard) certifies that ``E_hat[y|selected]``
-already explains the explainable part of ``y``; the maxT test certifies no observable can
-explain the leftover. Together they prove the remaining FE search cannot improve the
-captured information, so skipping it changes nothing the search could have found.
+already explains the explainable part of ``y``; the maxT test certifies no observable can explain the leftover. Together they prove the remaining FE search
+cannot improve the captured information, so skipping it changes nothing the search could have found.
 
-This is a CONSERVATIVE skip: it only fires when BOTH the entropy guard AND the all-raws
-maxT test pass, so it can never stop while a genuine second signal is still discoverable.
-The NONLINEAR-leftover case is the reason the residual is tested by **MI** (not a linear
-score): even when the linear ``E_hat`` under-fits a non-linear leftover, a raw that
-explains that leftover still shows ``MI(r; x_j) > floor`` and BLOCKS the stop.
+This is a CONSERVATIVE skip: it only fires when BOTH the entropy guard AND the all-raws maxT test pass, so it can never stop while a genuine second signal is
+still discoverable. The NONLINEAR-leftover case is the reason the residual is tested by **MI** (not a linear score): even when the linear ``E_hat`` under-fits a
+non-linear leftover, a raw that explains that leftover still shows ``MI(r; x_j) > floor`` and BLOCKS the stop.
 
 Integration
 -----------
-Called in ``_mrmr_fit_impl``'s greedy FE loop, AFTER ``screen_predictors`` returns the
-current ``selected_vars`` and BEFORE the next ``_run_fe_step`` (so a proven-sufficient
-selection skips the expensive operator search). The final selection is UNCHANGED - the
-early-stop only skips PROVABLY-pointless further FE; with it OFF the loop simply runs the
-remaining steps and finds nothing new (verified byte-identical selection on genuine
-multi-signal fixtures).
+Called in ``_mrmr_fit_impl``'s greedy FE loop, AFTER ``screen_predictors`` returns the current ``selected_vars`` and BEFORE the next ``_run_fe_step`` (so a
+proven-sufficient selection skips the expensive operator search). The final selection is UNCHANGED - the early-stop only skips PROVABLY-pointless further FE;
+with it OFF the loop simply runs the remaining steps and finds nothing new (verified byte-identical selection on genuine multi-signal fixtures).
 
 Self-gating / robustness
 ------------------------
-Returns ``reached=False`` (no stop) on any degenerate input (no raws, too few rows,
-single-class/constant target, non-finite design) so the caller can treat the helper as a
-pure best-effort optimisation: when in doubt, do NOT skip. ``ridge_alpha`` regularises the
-linear fit so collinear / redundant selected columns do not blow up the normal equations
-(adversarial case (e)).
+Returns ``reached=False`` (no stop) on any degenerate input (no raws, too few rows, single-class/constant target, non-finite design) so the caller can treat the
+helper as a pure best-effort optimisation: when in doubt, do NOT skip. ``ridge_alpha`` regularises the linear fit so collinear / redundant selected columns do
+not blow up the normal equations (adversarial case (e)).
 """
 from __future__ import annotations
 
@@ -94,12 +75,10 @@ from mlframe.utils.numeric_floors import SD_FLOOR
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# Default residual-entropy guard: stop only when H(r)/H(y) is below this fraction (the
-# residual carries < this share of the target's information). 0.25 leaves comfortable
-# margin: the F1 fixture's irreducible f/5 noise residual sits well under it, while a
-# weak-but-real 3rd term / a genuine unfound 2nd signal keeps H(r)/H(y) above it. The
-# guard is the load-bearing protection against a false stop on a pure-noise / under-fit
-# target (where the maxT test alone would pass because there is simply nothing to find).
+# Default residual-entropy guard: stop only when H(r)/H(y) is below this fraction (the residual carries < this share of the target's information). 0.25 leaves
+# comfortable margin: the F1 fixture's irreducible f/5 noise residual sits well under it, while a weak-but-real 3rd term / a genuine unfound 2nd signal keeps
+# H(r)/H(y) above it. The guard is the load-bearing protection against a false stop on a pure-noise / under-fit target (where the maxT test alone would pass
+# because there is simply nothing to find).
 _RESIDUAL_ENTROPY_FRAC_DEFAULT = 0.25
 
 # maxT permutation count + quantile for the residual-vs-raws null. Mirrors the order-1
@@ -108,20 +87,17 @@ _MAXT_PERMUTATIONS_DEFAULT = 25
 _MAXT_QUANTILE_DEFAULT = 0.95
 
 # Ridge regularisation for the cheap E_hat[y|selected] fit. Small relative to the
-# standardised design so it only kicks in to stabilise collinear columns (adversarial
-# case (e)); on a well-conditioned design it barely perturbs the OLS solution.
+# standardised design so it only kicks in to stabilise collinear columns (adversarial case (e)); on a well-conditioned design it barely perturbs the OLS solution.
 _RIDGE_ALPHA_DEFAULT = 1e-3
 
 
 def _get_shared_fe_subsample_idx(self, y_continuous, n_full):
     """Lazily resolve + cache the ONE shared FE subsample row-index set on ``self`` for this fit.
 
-    Computed ONCE per fit (keyed by n) and reused by every consumer that rides the shared draw (this
-    residual floor today; the screen FDR floor / pair-search / polynom as the consolidation lands) so
-    the same rows are seen everywhere instead of N independent re-draws. ``size`` is the unified screen
-    knob (``MRMR._default_screen_subsample_n``); returns ``None`` when n is at/below it (full-n path,
-    byte-identical to legacy small-n). ``is_clf`` is resolved from the TASK (not the local continuous
-    target) so the shared draw matches the classification consumers' stratification."""
+    Computed ONCE per fit (keyed by n) and reused by every consumer that rides the shared draw (this residual floor today; the screen FDR floor / pair-search /
+    polynom as the consolidation lands) so the same rows are seen everywhere instead of N independent re-draws. ``size`` is the unified screen knob
+    (``MRMR._default_screen_subsample_n``); returns ``None`` when n is at/below it (full-n path, byte-identical to legacy small-n). ``is_clf`` is resolved from the
+    TASK (not the local continuous target) so the shared draw matches the classification consumers' stratification."""
     try:
         n = int(n_full)
         size = None
@@ -155,11 +131,9 @@ def _get_shared_fe_subsample_idx(self, y_continuous, n_full):
         self._fe_shared_subsample_n = n
         return idx
     except Exception as exc:
-        # A silent None here leaves ``_fe_shared_subsample_idx`` unset, so EVERY FE/MI consumer that reads
-        # it (the order-1 screen relevance sweep, the CMI redundancy loop, the FE pair/polynom search)
-        # runs at FULL n - a ~33x cost blow-up at n~1M that only shows up as "slow" in a profile. Log at
-        # WARNING so a resolver failure is diagnosable; still fall back to full-n (best-effort), never
-        # silently.
+        # A silent None here leaves ``_fe_shared_subsample_idx`` unset, so EVERY FE/MI consumer that reads it (the order-1 screen relevance sweep, the CMI redundancy
+        # loop, the FE pair/polynom search) runs at FULL n - a ~33x cost blow-up at n~1M that only shows up as "slow" in a profile. Log at WARNING so a resolver failure
+        # is diagnosable; still fall back to full-n (best-effort), never silently.
         self._fe_shared_subsample_key = None
         logger.warning("_get_shared_fe_subsample_idx failed; FE screen will run at FULL n (no subsample): %r", exc, exc_info=True)
         return None
@@ -186,9 +160,8 @@ class SufficientSummaryVerdict:
     blocking_pair: "tuple | None" = None  # cols-indices of the raw pair that blocked the stop (or None)
     per_raw_mi: dict = field(default_factory=dict)  # {cols_index: MI(r; x_j)}
     residual: "np.ndarray | None" = None  # continuous r = y - E_hat[y|selected]; surfaced so the FE
-    # loop can RE-TARGET the next step on the residual when a raw still carries residual structure
-    # (reached=False AND blocking_raw>=0): on r the captured dominant term is removed, so a weak secondary
-    # half (e.g. log(c)*sin(d) when a**2/b dominates Var(y)) clears the prevalence gate relative to r.
+    # loop can RE-TARGET the next step on the residual when a raw still carries residual structure (reached=False AND blocking_raw>=0): on r the captured dominant
+    # term is removed, so a weak secondary half (e.g. log(c)*sin(d) when a**2/b dominates Var(y)) clears the prevalence gate relative to r.
 
 
 def _shannon_entropy_nats(codes: np.ndarray, nbins_hint: int = 0) -> float:
@@ -231,15 +204,13 @@ def _validated_target(v: Any, data: np.ndarray, nbins: np.ndarray, y_continuous:
 def _ridge_residual(v: Any, design_cols: list, y: np.ndarray, n: int, ridge_alpha: float) -> Optional[np.ndarray]:
     """Residual ``y - E_hat[y | selected]`` of the cheap standardised ridge fit; ``None`` (with ``v.reason`` set) when the fit is unusable."""
     Z = stack_columns(design_cols)  # (n, k)
-    # Standardise columns (zero mean / unit std) so the single ridge_alpha is scale-free
-    # and collinear columns are handled by the L2 term rather than by an ill-conditioned
-    # normal matrix (adversarial case (e): redundant / collinear selected features).
+    # Standardise columns (zero mean / unit std) so the single ridge_alpha is scale-free and collinear columns are handled by the L2 term rather than by an
+    # ill-conditioned normal matrix (adversarial case (e): redundant / collinear selected features).
     mu = Z.mean(axis=0)
     sd = Z.std(axis=0)
     sd_safe = np.where(sd > SD_FLOOR, sd, 1.0)
     Zs = (Z - mu) / sd_safe
-    # Drop columns that are constant after centring (std 0) - they carry no fit signal
-    # and would only add a zero column.
+    # Drop columns that are constant after centring (std 0) - they carry no fit signal and would only add a zero column.
     keep = sd > SD_FLOOR
     if not np.any(keep):
         v.reason = "all selected design columns constant"
@@ -268,25 +239,19 @@ def _ridge_residual(v: Any, design_cols: list, y: np.ndarray, n: int, ridge_alph
 
 def _residual_too_large(v: Any, y: np.ndarray, r: np.ndarray, residual_entropy_frac: float, verbose: int) -> bool:
     """H(y)-relative residual-size guard: ``True`` (with ``v.reason`` set) when the residual still carries too much of ``Var(y)`` to stop FE."""
-    # --- H(y)-RELATIVE RESIDUAL-SIZE GUARD: the residual must be SMALL relative to y. ---
-    # The size measure is the UNEXPLAINED VARIANCE FRACTION ``Var(r)/Var(y)`` (== 1 - R^2),
-    # which is the faithful, GRID-FREE realisation of "residual small relative to H(y)":
-    # for matched (e.g. Gaussian) families the differential entropy is
-    # ``H = 0.5*log(2*pi*e*Var)``, so ``Var(r)/Var(y) = exp(2*(H(r) - H(y)))`` - the
-    # variance ratio is a strictly-monotone transform of the H(y)-relative entropy gap, and
-    # unlike a binned-entropy ratio it does NOT suffer the equi-frequency artefact (any
-    # non-constant residual fills equal-occupancy bins -> ratio ~1.0) NOR the fixed-grid
-    # edge-straddle artefact (a tiny residual splitting across one bin boundary spuriously
-    # reads H=log 2). A pure-noise / under-fit target keeps ``Var(r) ~ Var(y)`` -> ratio
-    # ~1.0 -> the guard BLOCKS the stop (the load-bearing protection against a false stop on
-    # a target with no signal left to find). ``residual_entropy_frac`` names the knob for
-    # continuity with the design; it gates on this variance fraction.
+    # --- H(y)-RELATIVE RESIDUAL-SIZE GUARD: the residual must be SMALL relative to y. --- The size measure is the UNEXPLAINED VARIANCE FRACTION ``Var(r)/Var(y)`` (==
+    # 1 - R^2), which is the faithful, GRID-FREE realisation of "residual small relative to H(y)":
+    # for matched (e.g. Gaussian) families the differential entropy is ``H = 0.5*log(2*pi*e*Var)``, so ``Var(r)/Var(y) = exp(2*(H(r) - H(y)))`` - the variance ratio
+    # is a strictly-monotone transform of the H(y)-relative entropy gap, and unlike a binned-entropy ratio it does NOT suffer the equi-frequency artefact (any
+    # non-constant residual fills equal-occupancy bins -> ratio ~1.0) NOR the fixed-grid edge-straddle artefact (a tiny residual splitting across one bin boundary
+    # spuriously reads H=log 2). A pure-noise / under-fit target keeps ``Var(r) ~ Var(y)`` -> ratio ~1.0 -> the guard BLOCKS the stop (the load-bearing protection
+    # against a false stop on a target with no signal left to find). ``residual_entropy_frac`` names the knob for continuity with the design; it gates on this
+    # variance fraction.
     var_y = float(np.var(y))
     var_r = float(np.var(r))
     v.residual_entropy_frac = float(var_r / var_y) if var_y > 1e-18 else float("inf")
 
-    # Tested FIRST and as a hard precondition: a pure-noise / under-fit target keeps a
-    # large residual, so we never stop there even if all raws sit at the null.
+    # Tested FIRST and as a hard precondition: a pure-noise / under-fit target keeps a large residual, so we never stop there even if all raws sit at the null.
     if v.residual_entropy_frac > float(residual_entropy_frac):
         v.reason = (
             f"residual still carries {v.residual_entropy_frac:.3f} of Var(y) " f"(1 - R^2 > guard {float(residual_entropy_frac):.3f}); not a sufficient summary"
@@ -314,10 +279,8 @@ def _maxt_residual_test(
     """maxT test of the residual against every raw: the best-of-pool permutation floor and the per-raw debiased MI; returns ``(floor, max_mi, blocking_raw)``."""
     from ._permutation_null import pooled_permutation_null_gain_floor
 
-    # --- maxT residual test: MI(r; x_j) vs the best-of-pool permutation null. ---
-    # Build a temporary matrix [raws..., r] so the SHIPPED order-1 floor + the per-raw MI
-    # are scored on the IDENTICAL discretised arrays (consistent estimator on both sides).
-    # Append the residual codes as the "target" column.
+    # --- maxT residual test: MI(r; x_j) vs the best-of-pool permutation null. --- Build a temporary matrix [raws..., r] so the SHIPPED order-1 floor + the per-raw MI
+    # are scored on the IDENTICAL discretised arrays (consistent estimator on both sides). Append the residual codes as the "target" column.
     mat = np.empty((n, len(raws) + 1), dtype=np.int64)
     mat[:, : len(raws)] = raw_codes
     mat[:, len(raws)] = r_codes
@@ -396,31 +359,24 @@ def sufficient_summary_reached(
     Parameters
     ----------
     data : (n, p) int matrix
-        The discretised (ordinal-coded) screening matrix in cols-space. Used for the raw
-        columns' codes (the maxT test scores ``MI(r_disc; raw_disc)`` on these) and as a
-        fallback continuous proxy for any selected column whose continuous values are not
-        in ``selected_continuous``.
+        The discretised (ordinal-coded) screening matrix in cols-space. Used for the raw columns' codes (the maxT test scores ``MI(r_disc; raw_disc)`` on these) and as
+        a fallback continuous proxy for any selected column whose continuous values are not in ``selected_continuous``.
     nbins : (p,) int array
         Per-column bin counts (cols-space), aligned with ``data``.
     y_continuous : (n,) float array
         The RAW continuous target - the regressand of the cheap ``E_hat[y|selected]`` fit
         and the basis of the residual ``r = y - E_hat``.
     target_col_idx : int
-        cols-index of the discretised target in ``data`` (its ``nbins`` gives ``H(y)``'s
-        resolution).
+        cols-index of the discretised target in ``data`` (its ``nbins`` gives ``H(y)``'s resolution).
     selected_cols_idx : sequence[int]
-        cols-indices of the currently-selected features (raw and/or engineered). The
-        design matrix of the cheap fit is built from these.
+        cols-indices of the currently-selected features (raw and/or engineered). The design matrix of the cheap fit is built from these.
     selected_continuous : dict[str, np.ndarray] | dict[int, np.ndarray]
-        Optional continuous values for selected columns, keyed by NAME or cols-index. A
-        selected column not present here falls back to its discretised codes in ``data``
-        (still a valid linear-fit regressor; engineered codes are monotone in the value).
-        Pass ``{}`` to use codes for every selected column.
+        Optional continuous values for selected columns, keyed by NAME or cols-index. A selected column not present here falls back to its discretised codes in ``data``
+        (still a valid linear-fit regressor; engineered codes are monotone in the value). Pass ``{}`` to use codes for every selected column.
     cols_names : sequence[str] | None
         Column names (cols-space), so ``selected_continuous`` can be looked up by name.
     raw_cols_idx : sequence[int]
-        cols-indices of the RAW input features (the DPI frontier: every engineered
-        candidate is a function of these). The maxT residual test runs over this pool.
+        cols-indices of the RAW input features (the DPI frontier: every engineered candidate is a function of these). The maxT residual test runs over this pool.
     quantization_nbins : int
         Bin count for discretising the continuous residual (equi-frequency), matched to the
         MRMR target resolution so ``H(r)`` and ``MI(r; x_j)`` are on the screen's scale.
@@ -441,8 +397,7 @@ def sufficient_summary_reached(
         return v
 
     # --- Build the SMALL design matrix for E_hat[y | selected]. ---
-    # Prefer continuous values (raw from X / engineered snapshot); fall back to the
-    # discretised codes for any column without a continuous source. Codes are a valid
+    # Prefer continuous values (raw from X / engineered snapshot); fall back to the discretised codes for any column without a continuous source. Codes are a valid
     # linear regressor (monotone in the underlying value) so the fit never fails.
     design_cols: list[Any] = []
     _selected_columns_summary(sel, selected_continuous, cols_names, data, n, design_cols)
@@ -459,8 +414,7 @@ def sufficient_summary_reached(
     # --- Discretise the residual equi-frequency at the target's resolution. ---
     q_nbins = int(quantization_nbins) if quantization_nbins and quantization_nbins > 1 else 10
     if float(np.std(r)) <= 1e-12:
-        # Residual is (numerically) constant => the fit explains y exactly. H(r)=0,
-        # trivially below the guard, and no raw can carry residual MI. Sufficient.
+        # Residual is (numerically) constant => the fit explains y exactly. H(r)=0, trivially below the guard, and no raw can carry residual MI. Sufficient.
         v.residual_entropy_frac = 0.0
         v.max_raw_mi = 0.0
         v.maxt_floor = 0.0
@@ -470,9 +424,8 @@ def sufficient_summary_reached(
             logger.info("MRMR sufficient-summary: %s -> STOP FE search.", v.reason)
         return v
 
-    # Equi-frequency codes for the MI test (maximises the residual's own entropy, giving
-    # the MI(r; x_j) leftover-dependence test its full power - the right discretisation
-    # for DETECTION). The maxT floor + per-raw MI below score against these.
+    # Equi-frequency codes for the MI test (maximises the residual's own entropy, giving the MI(r; x_j) leftover-dependence test its full power - the right
+    # discretisation for DETECTION). The maxT floor + per-raw MI below score against these.
     edges_eqf = np.nanpercentile(r, np.linspace(0, 100, q_nbins + 1))
     r_codes = np.searchsorted(edges_eqf[1:-1], r, side="right").astype(np.int64)
 
@@ -485,17 +438,15 @@ def sufficient_summary_reached(
     )
 
     if max_mi > floor:
-        # A raw still carries leftover information about the residual -> a future
-        # engineered candidate (a function of that raw) COULD still help -> do NOT stop.
+        # A raw still carries leftover information about the residual -> a future engineered candidate (a function of that raw) COULD still help -> do NOT stop.
         v.blocking_raw = int(blocking)
         v.reason = f"raw col {blocking} still carries MI(r;x)={max_mi:.4f} > maxT floor " f"{floor:.4f}; residual is not pure noise w.r.t. the observables"
         if verbose:
             logger.info("MRMR sufficient-summary: %s -> continue FE.", v.reason)
         return v
 
-    # The marginal test cannot see an interaction: a product or XOR of two raws carries information about the residual
-    # while each raw alone carries none, and the data-processing inequality bounds the JOINT information, not the marginals.
-    # Test every pair before concluding that no engineered feature can help.
+    # The marginal test cannot see an interaction: a product or XOR of two raws carries information about the residual while each raw alone carries none, and the
+    # data-processing inequality bounds the JOINT information, not the marginals. Test every pair before concluding that no engineered feature can help.
     pair = _pair_block(v, raws, raw_codes, raw_nbins, r_codes)
     if pair is not None:
         if verbose:
@@ -518,8 +469,7 @@ def sufficient_summary_reached(
 def _pair_block(v: Any, raws: list, raw_codes: np.ndarray, raw_nbins: np.ndarray, r_codes: np.ndarray) -> Optional[tuple]:
     """Run the pair-level residual test; returns the blocking pair (cols-indices) and fills ``v``, or ``None`` when the stop may go ahead.
 
-    When the test cannot be made (too many pairs for the row budget, too few rows) the stop is withheld: an untested interaction is not
-    proven absent.
+    When the test cannot be made (too many pairs for the row budget, too few rows) the stop is withheld: an untested interaction is not proven absent.
     """
     from ._fe_sufficient_summary_pairs import pair_residual_test
 
@@ -556,8 +506,7 @@ def _selected_columns_summary(sel, selected_continuous, cols_names, data, n, des
         col = np.asarray(col, dtype=_crit_np_dtype()).reshape(-1)
         if col.shape[0] != n:
             continue
-        # Replace any non-finite (a stray inf in an engineered column) with the column
-        # median so the fit stays well-posed; a fully non-finite column is dropped.
+        # Replace any non-finite (a stray inf in an engineered column) with the column median so the fit stays well-posed; a fully non-finite column is dropped.
         if not np.all(np.isfinite(col)):
             finite = col[np.isfinite(col)]
             if finite.size == 0:
@@ -581,13 +530,10 @@ def check_sufficient_summary_for_mrmr(
     """Thin adapter that plumbs ``MRMR.fit``'s greedy-loop state into
     :func:`sufficient_summary_reached`.
 
-    Resolves the continuous design columns for the selected set (raw columns by name from
-    the input frame ``X``; engineered columns from ``self._engineered_continuous_``; codes
-    fallback otherwise), the RAW-feature pool (the DPI frontier = ``self.feature_names_in_``
-    mapped to cols-indices), and the continuous target, then defers entirely to the pure
-    helper. Reads the knobs off ``self`` (getattr keeps this stable across the campaign's
-    module split). Returns a no-stop verdict on any plumbing failure (best-effort
-    optimisation - never skip when uncertain)."""
+    Resolves the continuous design columns for the selected set (raw columns by name from the input frame ``X``; engineered columns from
+    ``self._engineered_continuous_``; codes fallback otherwise), the RAW-feature pool (the DPI frontier = ``self.feature_names_in_`` mapped to cols-indices), and
+    the continuous target, then defers entirely to the pure helper. Reads the knobs off ``self`` (getattr keeps this stable across the campaign's module split).
+    Returns a no-stop verdict on any plumbing failure (best-effort optimisation - never skip when uncertain)."""
     try:
         # Continuous target.
         yv = y.values if hasattr(y, "values") else np.asarray(y)
@@ -598,8 +544,7 @@ def check_sufficient_summary_for_mrmr(
         raw_name_set = set(getattr(self, "feature_names_in_", []))
         raw_cols_idx = [i for i, nm in enumerate(cols_list) if nm in raw_name_set and i not in set(int(t) for t in target_indices)]
 
-        # Continuous values for selected columns: raw from X (by name), engineered from the
-        # per-fit continuous snapshot; codes fallback handled inside the pure helper.
+        # Continuous values for selected columns: raw from X (by name), engineered from the per-fit continuous snapshot; codes fallback handled inside the pure helper.
         sel_cont: dict = {}
         eng_cont = getattr(self, "_engineered_continuous_", None) or {}
         x_is_df = hasattr(X, "columns")
@@ -618,13 +563,10 @@ def check_sufficient_summary_for_mrmr(
                 except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
                     log_throttle(logger, "_fe_sufficient_summary.eng_cont", logging.WARNING, "_fe_sufficient_summary: engineered column %r continuous read failed, using the codes: %s", nm, e)
 
-        # ONE shared subsample reused across the fit: the maxT residual floor below was
-        # historically computed on FULL n even when the FE candidate search ran on the ~30k screen
-        # subsample - the dominant large-n permutation-null cost / OOM source, AND a looser (lower-n
-        # -> wider, smaller) chance-max threshold than the subsampled candidates it gates. Ride the
-        # SAME single shared row draw as the rest of the FE step so the floor is the matched estimator
-        # for the screened candidates and the full-n permutation work disappears. Slices ROWS only
-        # (column indices are unchanged); ``None`` (small n) keeps the legacy full-n path byte-identical.
+        # ONE shared subsample reused across the fit: the maxT residual floor below was historically computed on FULL n even when the FE candidate search ran on the ~30k
+        # screen subsample - the dominant large-n permutation-null cost / OOM source, AND a looser (lower-n -> wider, smaller) chance-max threshold than the subsampled
+        # candidates it gates. Ride the SAME single shared row draw as the rest of the FE step so the floor is the matched estimator for the screened candidates and the
+        # full-n permutation work disappears. Slices ROWS only (column indices are unchanged); ``None`` (small n) keeps the legacy full-n path byte-identical.
         _n_full = int(data.shape[0])
         _ss_idx = _get_shared_fe_subsample_idx(self, yv, _n_full)
         if _ss_idx is not None:

@@ -1,21 +1,17 @@
 """Micro-bench: CUDA permutation FI optimization variants.
 
-Compares the current shipped CUDA-batched kernel (F-current) against
-three optimization candidates and their combination:
+Compares the current shipped CUDA-batched kernel (F-current) against three optimization candidates and their combination:
 
   F-current: rng.permutation(n) on CPU + H2D per (feature, repeat);
              chunk_size = 16 fixed.
   V2:        torch.randperm(n, device=device) -- no H2D for indices.
   V3:        Adaptive chunk_size from torch.cuda.mem_get_info().
   V4:        Gather-based batched permutation -- all permutations in
-             a chunk built as one (k * n_repeats, n) index matrix,
-             one gather per chunk instead of k * n_repeats writes.
+             a chunk built as one (k * n_repeats, n) index matrix, one gather per chunk instead of k * n_repeats writes.
   V5:        V2 + V3 + V4 combined.
 
-Each scenario is run hot (one warmup pass first) so the CUDA DLL
-JIT + cache state is comparable. Reports wall time + speedup vs
-F-current + Spearman agreement (must stay > 0.95 vs F-current to
-prove the optimization didn't break correctness).
+Each scenario is run hot (one warmup pass first) so the CUDA DLL JIT + cache state is comparable. Reports wall time + speedup vs F-current + Spearman agreement
+(must stay > 0.95 vs F-current to prove the optimization didn't break correctness).
 
 Run:
     D:/ProgramData/anaconda3/python.exe profiling/bench_cuda_perm_variants.py
@@ -26,8 +22,7 @@ import gc
 import os
 import time
 
-# Reduce fragmentation pressure on a 4 GB consumer GPU. Must be set
-# BEFORE torch is imported anywhere in the process.
+# Reduce fragmentation pressure on a 4 GB consumer GPU. Must be set BEFORE torch is imported anywhere in the process.
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 import numpy as np
@@ -103,12 +98,9 @@ def _adaptive_chunk_size(n: int, n_features: int, n_repeats: int,
                          dtype_bytes: int = 4) -> int:
     """Pick chunk_size that fits ``safety_fraction`` of free GPU memory.
 
-    Memory for one chunk's batched tensor: ``k * n_repeats * n * n_features * dtype_bytes``.
-    The 0.2 safety fraction accounts for activations (typically 2-3x the input
-    batch size for a small MLP, more for deeper nets), workspace, and the
-    PyTorch caching allocator overhead. Cap chunk_size at 64 so very large
-    free-memory pools don't push the batched tensor into a regime where
-    a single forward pass exceeds the kernel-launch sweet spot.
+    Memory for one chunk's batched tensor: ``k * n_repeats * n * n_features * dtype_bytes``. The 0.2 safety fraction accounts for activations (typically 2-3x the
+    input batch size for a small MLP, more for deeper nets), workspace, and the PyTorch caching allocator overhead. Cap chunk_size at 64 so very large free-memory
+    pools don't push the batched tensor into a regime where a single forward pass exceeds the kernel-launch sweet spot.
     """
     import torch
     try:
@@ -250,16 +242,13 @@ def variant_v4_gather(net, X, y, *, n_repeats: int, chunk_size: int = 16, seed: 
         for chunk_start in range(0, n_features, chunk_size):
             chunk_end = min(chunk_start + chunk_size, n_features)
             k = chunk_end - chunk_start
-            # Build all k * n_repeats permutations as one (k*n_rep, n) index matrix on CPU,
-            # ship once. (Doing torch.randperm in a vectorised fashion isn't directly
-            # supported; we still call it n_perm times -- but the per-call kernel work is
-            # small and the H2D is amortised across the whole chunk via stack.)
+            # Build all k * n_repeats permutations as one (k*n_rep, n) index matrix on CPU, ship once. (Doing torch.randperm in a vectorised fashion isn't directly supported;
+            # we still call it n_perm times -- but the per-call kernel work is small and the H2D is amortised across the whole chunk via stack.)
             perms_np = np.stack([rng.permutation(n) for _ in range(k * n_repeats)])
             perms = torch.as_tensor(perms_np, dtype=torch.long, device=device)
             batched = X_t.repeat(k * n_repeats, 1)
-            # For each slot j, replace column j of the corresponding n-row slice with
-            # the gathered values. Implemented as a single fancy-indexed write across
-            # all slots: build the row index (broadcasted) and apply per-feature.
+            # For each slot j, replace column j of the corresponding n-row slice with the gathered values. Implemented as a single fancy-indexed write across all slots: build
+            # the row index (broadcasted) and apply per-feature.
             for slot, j in enumerate(range(chunk_start, chunk_end)):
                 # Slots for THIS feature j: slot * n_repeats ... slot * n_repeats + n_repeats - 1
                 rep_start = slot * n_repeats
@@ -311,9 +300,8 @@ def variant_v5_all(net, X, y, *, n_repeats: int, seed: int = 0):
         for chunk_start in range(0, n_features, chunk_size):
             chunk_end = min(chunk_start + chunk_size, n_features)
             k = chunk_end - chunk_start
-            # GPU-side permutations stacked into one (k*n_rep, n) matrix.
-            # torch.randperm is sequential per-call, but the call sequence
-            # stays on-device (no H2D), and small enough to be cheap.
+            # GPU-side permutations stacked into one (k*n_rep, n) matrix. torch.randperm is sequential per-call, but the call sequence stays on-device (no H2D), and small
+            # enough to be cheap.
             perm_list = [torch.randperm(n, device=device) for _ in range(k * n_repeats)]
             perms = torch.stack(perm_list)
             batched = X_t.repeat(k * n_repeats, 1)
@@ -356,8 +344,7 @@ def _run(n_rows: int, n_features: int, n_repeats: int):
     _gpu_reset()
     X, y = _make_task(n_rows, n_features)
     model = _TorchMLPRegressor(n_features=n_features).fit(X, y)
-    # CUDA warmup -- run a throwaway pass through the current variant
-    # so all subsequent timings are hot.
+    # CUDA warmup -- run a throwaway pass through the current variant so all subsequent timings are hot.
     _ = variant_current(model.net, X[:128], y[:128], n_repeats=2, chunk_size=4)
     _gpu_reset()
 

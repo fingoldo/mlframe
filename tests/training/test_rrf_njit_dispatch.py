@@ -1,14 +1,11 @@
-"""Regression sensor: ``_rrf_aggregate_probs`` must dispatch to the
-numba parallel-over-M kernel on float64 inputs that fit the 512MB
-intermediate-allocation guard.
+"""Regression sensor: ``_rrf_aggregate_probs`` must dispatch to the numba parallel-over-M kernel on float64 inputs that fit the 512MB intermediate-allocation
+guard.
 
 Bench results 2026-05-19 (``mlframe._benchmarks.bench_ensemble_rrf``):
-the njit variant is 2.65x-4.06x faster than the numpy stable-argsort
-loop at every (M=5/10/20) x (N=10k/100k/1M) x (K=2/3) point measured;
-equivalence to ~1e-16 max abs delta.
+the njit variant is 2.65x-4.06x faster than the numpy stable-argsort loop at every (M=5/10/20) x (N=10k/100k/1M) x (K=2/3) point measured; equivalence to ~1e-16
+max abs delta.
 
-This sensor monkey-patches the njit and numpy paths to record which
-fired, then verifies:
+This sensor monkey-patches the njit and numpy paths to record which fired, then verifies:
 
 * float64 input within the memory guard -> njit fires
 * float32 input -> numpy fallback (njit kernel is float64-only)
@@ -31,8 +28,7 @@ def _make_probs(M: int, N: int, K: int, *, dtype=np.float64, seed: int = 0):
 
 
 def test_rrf_njit_fastpath_fires_on_typical_input():
-    """Typical mlframe ensemble shape (M=5, N=10k, K=2) on float64 must
-    route to the njit kernel, not the numpy fallback."""
+    """Typical mlframe ensemble shape (M=5, N=10k, K=2) on float64 must route to the njit kernel, not the numpy fallback."""
     from mlframe.models.ensembling import base as ens_base
 
     preds = _make_probs(M=5, N=10_000, K=2)
@@ -58,8 +54,7 @@ def test_rrf_njit_fastpath_fires_on_typical_input():
 
 
 def test_rrf_njit_skipped_for_float32():
-    """float32 input must fall through to numpy. The njit kernel is
-    typed for float64 and would either reject or silently cast."""
+    """float32 input must fall through to numpy. The njit kernel is typed for float64 and would either reject or silently cast."""
     from mlframe.models.ensembling import base as ens_base
 
     preds = _make_probs(M=5, N=1_000, K=2, dtype=np.float32)
@@ -88,8 +83,7 @@ def test_rrf_njit_skipped_for_float32():
 def test_rrf_njit_equivalent_to_numpy_within_1e_15():
     """Bit-by-bit equivalence isn't possible (different sort tie-breaks
     + reduction order), but RRF output must agree with the numpy reference
-    to ~1e-15. The bench harness measured max abs delta = 1.1e-16 across
-    12 (M, N, K) points; this sensor pins a relaxed 1e-14 floor."""
+    to ~1e-15. The bench harness measured max abs delta = 1.1e-16 across 12 (M, N, K) points; this sensor pins a relaxed 1e-14 floor."""
     from mlframe.models.ensembling import base as ens_base
 
     preds = _make_probs(M=5, N=2_000, K=3)
@@ -111,10 +105,8 @@ def test_rrf_njit_equivalent_to_numpy_within_1e_15():
 
 
 def test_rrf_njit_memory_guard_skips_njit_when_intermediate_too_large(monkeypatch):
-    """The dispatcher must skip njit when (M, N, K, 8B) intermediate would
-    blow RAM. We can't allocate >512MB in tests, so we drop the njit kernel
-    to None and confirm the dispatcher still produces correct output via
-    the numpy fallback (i.e. doesn't crash when the guard fires)."""
+    """The dispatcher must skip njit when (M, N, K, 8B) intermediate would blow RAM. We can't allocate >512MB in tests, so we drop the njit kernel to None and confirm
+    the dispatcher still produces correct output via the numpy fallback (i.e. doesn't crash when the guard fires)."""
     from mlframe.models.ensembling import base as ens_base
 
     preds = _make_probs(M=5, N=2_000, K=3)

@@ -1,10 +1,9 @@
 """biz_val: ``cluster_weighting`` denoises a correlated cluster better than a plain average.
 
-When a cluster's members share a latent factor but carry HETEROGENEOUS noise loadings (some members
-clean, some very noisy), the default ``pca_pc1`` weighting down-weights the noisy members along PC1,
-so the collapsed cluster representative tracks the latent factor more tightly than ``mean_z`` (equal
-1/k average, which lets the noisy members drag the representative). The representative's correlation
-with the latent factor is the measurable win this selector exploits downstream.
+When a cluster's members share a latent factor but carry HETEROGENEOUS noise loadings (some members clean, some very noisy), the default ``pca_pc1`` weighting
+down-weights the noisy members along PC1, so the collapsed cluster representative tracks the latent factor more tightly than ``mean_z`` (equal 1/k average,
+which lets the noisy members drag the representative). The representative's correlation with the latent factor is the measurable win this selector exploits
+downstream.
 
 Measured dev run (seed=0): corr(rep, z) pca_pc1=0.937 vs mean_z=0.899. Floor carries seed headroom.
 """

@@ -1,9 +1,8 @@
 """The FE step gets its own frame without duplicating the caller's data.
 
-``fit`` must not mutate the caller's DataFrame, and the pandas path appends engineered columns in place, so the step takes a private frame
-first. It took a DEEP copy, duplicating every existing column's data, on frames this package is explicitly built to handle at 100+ GB. Every
-write in the step assigns a NEW engineered column name, so the private frame only needs its own column index: sharing the existing buffers
-leaves the caller's frame untouched just the same.
+``fit`` must not mutate the caller's DataFrame, and the pandas path appends engineered columns in place, so the step takes a private frame first. It took a DEEP
+copy, duplicating every existing column's data, on frames this package is explicitly built to handle at 100+ GB. Every write in the step assigns a NEW
+engineered column name, so the private frame only needs its own column index: sharing the existing buffers leaves the caller's frame untouched just the same.
 """
 
 from __future__ import annotations

@@ -152,8 +152,7 @@ def _conditional_shuffle_within_strata(
 
     Preserves ``P(X2 | Y)`` - so each marginal ``I(X2; Y)`` is
     unchanged under the shuffle, but the conditional ``I(X1; X2 | Y)``
-    is broken. The orchestrator combines this with three-MI calls
-    above to compute II_perm under the conditional null.
+    is broken. The orchestrator combines this with three-MI calls above to compute II_perm under the conditional null.
 
     The Fisher-Yates RNG is a seeded inline LCG (same PCG-style step as ``_count_nfailed_joint_indep_prange``) so the permutation is reproducible at a fixed
     ``base_seed`` and never touches numpy's process-global RNG.
@@ -162,8 +161,7 @@ def _conditional_shuffle_within_strata(
     state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
     # For each Y class, gather positions and Fisher-Yates within the slice.
     for c in range(n_y_classes):
-        # Collect indices manually (numba doesn't support boolean masks
-        # for in-place writes the same way numpy does).
+        # Collect indices manually (numba doesn't support boolean masks for in-place writes the same way numpy does).
         positions = np.empty(n, dtype=np.int64)
         pos_count = 0
         for i in range(n):
@@ -183,9 +181,8 @@ def _conditional_shuffle_within_strata(
 
 @njit(nogil=True, cache=True)
 def _count_candidates_njit(x_sorted: np.ndarray, y_sorted: np.ndarray, min_split_size: int) -> int:
-    """Count class-boundary candidate cut points a node's scan actually considers (mirrors the skip
-    conditions inside ``_mdlp_best_split_njit`` exactly, without doing the entropy work) - needed for
-    the Bonferroni multiplicity correction on the analytic significance path."""
+    """Count class-boundary candidate cut points a node's scan actually considers (mirrors the skip conditions inside ``_mdlp_best_split_njit`` exactly, without doing
+    the entropy work) - needed for the Bonferroni multiplicity correction on the analytic significance path."""
     n = x_sorted.shape[0]
     count = 0
     for i in range(n - 1):
@@ -356,10 +353,9 @@ def _mdlp_dfs(
     n_out: np.ndarray,
     root_crit: float = np.nan,
 ) -> None:
-    """Validated split search on sorted, deduplicated (x, y), iterative (explicit stack of index ranges): numba cannot cache a recursive
-    function, and every process would otherwise recompile the search. Node decisions are those of the depth-first recursion: a node's
-    permutation seed depends only on the root seed, its depth and its split index, and the child labels are rank-compacted within the
-    node exactly as before.
+    """Validated split search on sorted, deduplicated (x, y), iterative (explicit stack of index ranges): numba cannot cache a recursive function, and every process
+    would otherwise recompile the search. Node decisions are those of the depth-first recursion: a node's permutation seed depends only on the root seed, its depth
+    and its split index, and the child labels are rank-compacted within the node exactly as before.
 
     ``root_crit`` (finite) replaces the permutation test of the root node by ``best_gain > root_crit``: for a column without tied values the null
     gain of a random labelling depends only on the labels' class counts, so the caller draws one large null sample for all columns."""
@@ -480,7 +476,8 @@ def corrected_mi_best(
     codes_p: np.ndarray, nb_p: np.ndarray, fixed_codes: np.ndarray, fixed_nbins: np.ndarray, cols: np.ndarray, yc: np.ndarray, ny: int, ky_eff: float, n_eff: int, rows: np.ndarray,
 ) -> float:
     """Largest Miller-Madow corrected plug-in MI with ``yc`` over the columns ``cols``, parallel over columns: a column below ``codes_p.shape[1]`` is read from ``codes_p`` (the codes re-binned on a
-    permuted target), any other from ``fixed_codes`` (columns binned without the target); both are read at ``rows`` (``yc`` is the target at those rows); ``0`` when none is positive."""
+    permuted target), any other from ``fixed_codes`` (columns binned without the target); both are read at ``rows`` (``yc`` is the target at those rows); ``0`` when none is positive.
+    """
     k = cols.shape[0]
     corr = np.zeros(k, dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     for t in prange(k):
@@ -546,32 +543,25 @@ def _relevance_mi_1var_fused(
 ) -> tuple:
     """Fused single-variable raw MI I(X_ix; Y) + occupied-x-bin count in ONE O(n) pass.
 
-    Returns ``(mi, bx)`` (``(offending value, -1)`` for a code outside ``[0, nb_x)``, ``(offending value, -2)`` for a class label outside ``[0, len(freqs_y))``) where ``mi`` is BIT-IDENTICAL to
-    ``compute_mi_from_classes(*merge_vars(factors_data, [ix], ...)[:2], classes_y, freqs_y)``
-    and ``bx`` equals the pruned ``len(freqs_x)`` (occupied x-bins) that
-    ``merge_vars`` returns - exactly the two quantities the ANALYTIC-null branch of
-    ``mi_direct`` consumes (``_ax_freqs.shape[0]`` and the MI). The legacy path built the
-    length-n ``classes_x`` relabel array via ``merge_vars`` (one O(n) accumulate pass plus a
-    second O(n) lookup-remap pass when any x-bin is empty) and then walked all n samples AGAIN
-    inside ``compute_mi_from_classes`` to build the joint histogram - and the analytic branch
-    DISCARDS ``classes_x`` entirely (it needs only ``len(freqs_x)`` and the MI scalar). This
-    kernel builds the ``(nb_x, K_y)`` joint histogram directly from ``factors_data[:, ix]`` and
-    ``classes_y`` in a SINGLE row pass, then derives ``freqs_x`` from the row sums - eliminating
-    the separate ``merge_vars(x)`` pass + its ``final_classes``/lookup allocations. Mirrors the
-    ``joint_freqs_2var`` / ``joint_entropy_2var`` pruned-fast-path wins on the DCD pairwise path.
+    Returns ``(mi, bx)`` (``(offending value, -1)`` for a code outside ``[0, nb_x)``, ``(offending value, -2)`` for a class label outside ``[0, len(freqs_y))``)
+    where ``mi`` is BIT-IDENTICAL to ``compute_mi_from_classes(*merge_vars(factors_data, [ix], ...)[:2], classes_y, freqs_y)`` and ``bx`` equals the pruned
+    ``len(freqs_x)`` (occupied x-bins) that ``merge_vars`` returns - exactly the two quantities the ANALYTIC-null branch of ``mi_direct`` consumes
+    (``_ax_freqs.shape[0]`` and the MI). The legacy path built the length-n ``classes_x`` relabel array via ``merge_vars`` (one O(n) accumulate pass plus a second
+    O(n) lookup-remap pass when any x-bin is empty) and then walked all n samples AGAIN inside ``compute_mi_from_classes`` to build the joint histogram - and the
+    analytic branch DISCARDS ``classes_x`` entirely (it needs only ``len(freqs_x)`` and the MI scalar). This kernel builds the ``(nb_x, K_y)`` joint histogram
+    directly from ``factors_data[:, ix]`` and ``classes_y`` in a SINGLE row pass, then derives ``freqs_x`` from the row sums - eliminating the separate
+    ``merge_vars(x)`` pass + its ``final_classes``/lookup allocations. Mirrors the ``joint_freqs_2var`` / ``joint_entropy_2var`` pruned-fast-path wins on the DCD
+    pairwise path.
 
     BIT-IDENTITY to ``compute_mi_from_classes(merge_vars(...))`` (raw MI, no SU/MM):
-      * ``merge_vars`` renumbers OCCUPIED x-bins densely in ASCENDING original-bin order, so
-        ``compute_mi_from_classes`` visits x-classes ``i in range(len(freqs_x))`` in that same
-        ascending order. Iterating ``i in range(nb_x)`` here and SKIPPING empty rows
-        (``rowcount == 0``) visits the identical occupied bins in the identical order.
-      * ``prob_x = rowcount / n`` reproduces ``merge_vars``'s ``freqs / n_rows`` (int64 count,
-        true division); ``prob_y = freqs_y[j]`` is passed through unchanged; and
-        ``jf = jc * inv_n`` with ``inv_n = 1.0 / n`` matches ``compute_mi_from_classes`` exactly
+      * ``merge_vars`` renumbers OCCUPIED x-bins densely in ASCENDING original-bin order, so ``compute_mi_from_classes`` visits x-classes ``i in range(len(freqs_x))``
+        in that same ascending order. Iterating ``i in range(nb_x)`` here and SKIPPING empty rows (``rowcount == 0``) visits the identical occupied bins in the
+        identical order.
+      * ``prob_x = rowcount / n`` reproduces ``merge_vars``'s ``freqs / n_rows`` (int64 count, true division); ``prob_y = freqs_y[j]`` is passed through unchanged;
+        and ``jf = jc * inv_n`` with ``inv_n = 1.0 / n`` matches ``compute_mi_from_classes`` exactly
         - same operands, same order, so the ``jf*log(jf/(prob_x*prob_y))`` terms accumulate
         bit-for-bit.
-      * Empty x-bins (and empty joint cells) contribute nothing to MI in EITHER path, so pruning
-        vs skipping is numerically inert.
+      * Empty x-bins (and empty joint cells) contribute nothing to MI in EITHER path, so pruning vs skipping is numerically inert.
     """
     n = factors_data.shape[0]
     K_y = len(freqs_y)
@@ -797,7 +787,8 @@ def quantile_codes_block(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.n
 def quantile_bin_block(v: np.ndarray, n_bins: int, codes: np.ndarray, two_class: bool = True) -> None:
     """Fill ``codes[j]`` (an integer matrix) for every row ``j`` of the finite block ``v`` ``(columns, n)`` exactly as the CMI-greedy ``_quantile_bin`` does for a finite column.
 
-    The edges are numpy's linear-interpolation quantiles with the repeated ones dropped; a column with at most two distinct edges collapses to one class, or (``two_class``) to the two-class indicator ``x >= edges[1]``; without ``two_class`` a two-edge column is all zeros, as in the cluster hierarchy's quantiser."""
+    The edges are numpy's linear-interpolation quantiles with the repeated ones dropped; a column with at most two distinct edges collapses to one class, or (``two_class``) to the two-class indicator ``x >= edges[1]``; without ``two_class`` a two-edge column is all zeros, as in the cluster hierarchy's quantiser.
+    """
     k = v.shape[0]
     n = v.shape[1]
     step = 1.0 / n_bins
@@ -878,7 +869,8 @@ def _joint_entropy_codes(a: np.ndarray, b: np.ndarray, a_max: int, b_max: int) -
 def cmi_columns_given_support(codes: np.ndarray, z: np.ndarray, yz: np.ndarray, h_z: float, k_z: int, h_yz: float, k_yz: int, out: np.ndarray) -> None:
     """``out[j]`` = the Miller-Madow corrected ``CMI(codes[j]; y | z)`` of every row of ``codes`` ``(columns, n)``, where ``yz`` is the dense joint id of ``(y, z)``.
 
-    The entropies, cell counts and their combination follow ``_cmi_from_binned`` operation for operation; a column whose histogram passes the span cap gets ``-1``."""
+    The entropies, cell counts and their combination follow ``_cmi_from_binned`` operation for operation; a column whose histogram passes the span cap gets ``-1``.
+    """
     kk = codes.shape[0]
     n = codes.shape[1]
     z_max = 0

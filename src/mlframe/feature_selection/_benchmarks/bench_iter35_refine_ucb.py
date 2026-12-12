@@ -1,8 +1,7 @@
 """Iter35 within_cluster_refine UCB A/B: baseline (refine UCB off) vs lever (refine UCB on) at C2, C3.
 
-Mirrors iter34's bench harness; iter34 reval UCB stays ON in both arms so the comparison isolates the
-new refine-stage-2b UCB lever. Phase-0 cProfile (D:/Temp/iter35_c3_baseline.profile) attributed 6.14s
-of the 34.9s C3 fit to within_cluster_refine, of which ~5s is stage-2b's per-round single-drop trial
+Mirrors iter34's bench harness; iter34 reval UCB stays ON in both arms so the comparison isolates the new refine-stage-2b UCB lever. Phase-0 cProfile
+(D:/Temp/iter35_c3_baseline.profile) attributed 6.14s of the 34.9s C3 fit to within_cluster_refine, of which ~5s is stage-2b's per-round single-drop trial
 dispatch -- the target this lever short-circuits.
 
 Run::

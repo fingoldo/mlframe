@@ -147,7 +147,8 @@ _ENT_TABLES_MAX = 4
 def _entropy_table(cp: Any, n: int) -> Any:
     """``ent[v] = -(v / n) ln(v / n)`` for v = 0..n as a double precision device table, cached per ``n`` (a gate round asks for the same ``n`` hundreds of times).
 
-    A table read replaces a double-precision ``log`` per occupied cell, which runs at 1/32 of the FP32 rate on consumer cards (15.1 ms against 1.4 ms at 36698 strata)."""
+    A table read replaces a double-precision ``log`` per occupied cell, which runs at 1/32 of the FP32 rate on consumer cards (15.1 ms against 1.4 ms at 36698 strata).
+    """
     with _ENT_LOCK:
         table = _ENT_TABLES.get(n)
         if table is None:

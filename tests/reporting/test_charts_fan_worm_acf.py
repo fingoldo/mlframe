@@ -97,9 +97,8 @@ class TestFanChart:
     def test_biz_val_fan_chart_band_widens_with_horizon(self, synth_fan_widening):
         """Band width MUST grow with the horizon on a widening-uncertainty forecast.
 
-        The synthetic half-width grows 20x from start to end; the late-horizon outer band must be at
-        least 3x the early-horizon band (floor well below the ~12x designed-in widening to absorb the
-        per-bucket averaging + quantile noise).
+        The synthetic half-width grows 20x from start to end; the late-horizon outer band must be at least 3x the early-horizon band (floor well below the ~12x
+        designed-in widening to absorb the per-bucket averaging + quantile noise).
         """
         y, p, alphas = synth_fan_widening
         fig = compose_quantile_figure(y, p, alphas, panels_template="FAN_CHART")
@@ -197,9 +196,8 @@ class TestWorm:
     def test_biz_val_worm_heavy_tails_leave_band(self, synth_resid_heavy_tailed):
         """Heavy-tailed residuals MUST leave the CI band at the tails.
 
-        The extreme-tail detrended points (outer 5% of theoretical quantiles) on a Student-t(2) residual
-        must escape the pointwise CI band; a normal residual would not. Threshold: at least one tail
-        point clears the band by a clear margin (the t(2) tails are far heavier than normal).
+        The extreme-tail detrended points (outer 5% of theoretical quantiles) on a Student-t(2) residual must escape the pointwise CI band; a normal residual would not.
+        Threshold: at least one tail point clears the band by a clear margin (the t(2) tails are far heavier than normal).
         """
         yt, yp = synth_resid_heavy_tailed
         fig = compose_regression_figure(yt, yp, panels_template="WORM")
@@ -272,9 +270,8 @@ class TestResidAcf:
     def test_biz_val_resid_acf_ar1_lag1_above_band(self, synth_resid_ar1):
         """AR(1) residuals MUST show a lag-1 ACF bar clearly above the Bartlett band.
 
-        Designed phi=0.6, so the lag-1 ACF should sit near 0.6 and far above the ~0.028 band at n=5000.
-        Floor 0.45 (well below the ~0.6 measured, accounting for the yt-yp mixing) and require it clears
-        the band by >= 5x.
+        Designed phi=0.6, so the lag-1 ACF should sit near 0.6 and far above the ~0.028 band at n=5000. Floor 0.45 (well below the ~0.6 measured, accounting for the
+        yt-yp mixing) and require it clears the band by >= 5x.
         """
         yt, yp = synth_resid_ar1
         fig = compose_regression_figure(yt, yp, panels_template="RESID_ACF")

@@ -4,9 +4,8 @@ One fused block walks the held-out rows (``idx % 3 == 0``, that is ``m = ceil(n 
 two means, a second pass reduces the centred products and squares in the same kernel, and thread 0 writes the squared correlation, or 0.0
 for the host's degenerate cases (fewer than 10 rows, a standard deviation below 1e-12).
 
-``{REAL}`` is the value type (``real`` argument, default float64). The accumulators are ``{ACC}`` (Intentional float64: the centred sums of
-squares are formed in double precision, as the host's two-pass correlation does). Block size from ``threads_for``. Returns a Python float,
-or ``None`` without CUDA.
+``{REAL}`` is the value type (``real`` argument, default float64). The accumulators are ``{ACC}`` (Intentional float64: the centred sums of squares are formed
+in double precision, as the host's two-pass correlation does). Block size from ``threads_for``. Returns a Python float, or ``None`` without CUDA.
 
 Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it.
 """

@@ -1,18 +1,15 @@
 """Regression: ``_mrmr_instance_state_size_bytes`` walks EVERY instance attribute, not a stale allowlist.
 
-Pre-fix the estimator walked a hardcoded attribute tuple (``mi_scores_``, ``_selectors_``,
-``_engineered_features_``, ``ranking_``, ``support_``, ``selected_features_``). Audited (grepped the
-whole ``feature_selection/filters`` tree): MRMR never assigns ``mi_scores_``, ``_selectors_``, or
-``ranking_`` ANYWHERE, and ``selected_features_`` is assigned only by OTHER selector classes (ace.py,
-boruta_shap, hybrid_selector.py, shap_proxied_fs, rfecv), never MRMR. So on a REALISTIC fitted MRMR
-instance -- whose actual large fit-time state lives in differently-named attributes such as
-``_engineered_continuous_``, ``fe_rejection_ledger_``, ``mrmr_gains_`` -- the old estimator returned
-~0, making the ``fit_cache_max_mb`` LRU eviction loop a no-op (it never saw the cache as "over budget").
+Pre-fix the estimator walked a hardcoded attribute tuple (``mi_scores_``, ``_selectors_``, ``_engineered_features_``, ``ranking_``, ``support_``,
+``selected_features_``). Audited (grepped the whole ``feature_selection/filters`` tree): MRMR never assigns ``mi_scores_``, ``_selectors_``, or ``ranking_``
+ANYWHERE, and ``selected_features_`` is assigned only by OTHER selector classes (ace.py, boruta_shap, hybrid_selector.py, shap_proxied_fs, rfecv), never MRMR.
+So on a REALISTIC fitted MRMR instance -- whose actual large fit-time state lives in differently-named attributes such as ``_engineered_continuous_``,
+``fe_rejection_ledger_``, ``mrmr_gains_`` -- the old estimator returned ~0, making the ``fit_cache_max_mb`` LRU eviction loop a no-op (it never saw the cache as
+"over budget").
 
-This module pins: (a) the OLD attribute-list approach genuinely returns 0 on a realistic instance shape
-(documents the bug was real), (b) the NEW generic ``vars(instance)`` walk correctly picks up ndarray /
-dict-of-ndarray / list-of-ndarray state under ANY attribute name, and (c) the estimate is a plausible
-match to the true summed ``.nbytes`` on a large known fixture.
+This module pins: (a) the OLD attribute-list approach genuinely returns 0 on a realistic instance shape (documents the bug was real), (b) the NEW generic
+``vars(instance)`` walk correctly picks up ndarray / dict-of-ndarray / list-of-ndarray state under ANY attribute name, and (c) the estimate is a plausible match
+to the true summed ``.nbytes`` on a large known fixture.
 """
 
 from __future__ import annotations
@@ -51,9 +48,8 @@ def _legacy_estimator(instance) -> int:
 
 
 class _RealisticFittedMRMR:
-    """Mimics the state a real MRMR.fit() actually leaves on the instance -- large arrays under names
-    the old allowlist never covered, plus a small ``support_`` (the only allowlisted name MRMR really
-    assigns, but tiny -- a boolean mask over the input feature count)."""
+    """Mimics the state a real MRMR.fit() actually leaves on the instance -- large arrays under names the old allowlist never covered, plus a small ``support_`` (the
+    only allowlisted name MRMR really assigns, but tiny -- a boolean mask over the input feature count)."""
 
     def __init__(self, n_features: int = 50, n_rows: int = 20_000, n_engineered: int = 30):
         # MRMR does assign support_, but it is a tiny boolean mask -- not the dominant footprint.

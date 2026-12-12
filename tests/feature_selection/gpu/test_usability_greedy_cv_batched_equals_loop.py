@@ -44,16 +44,14 @@ def cv_candidates_loop_reference(cp, Vdev, tr_masks, va_masks, ydev, nf, sel_idx
             Sc_tr = Sc_va = mu = Gs = bs = None
         per_fold.append((tr, va, ybar, yc, yva, Sc_tr, Sc_va, Gs, bs))
 
-    # Accumulate EVERY candidate's per-fold MAE row resident, then do ONE D2H for the whole
-    # shortlist (a (n_cand, nf) stacked pull) instead of one .get() per candidate - the values
-    # are unchanged, just coalesced into a single device->host sync per round.
+    # Accumulate EVERY candidate's per-fold MAE row resident, then do ONE D2H for the whole shortlist (a (n_cand, nf) stacked pull) instead of one .get() per
+    # candidate - the values are unchanged, just coalesced into a single device->host sync per round.
     errs_rows = []  # resident (nf,) row per candidate, in cand_list order
     cand_keys = []
-    # Round-1 (empty selection) singular-border guard, kept RESIDENT: the per-candidate-per-fold
-    # cc_tr.cc_tr was previously pulled back as a float() scalar PER CANDIDATE PER FOLD (a per-candidate
-    # scalar D2H that contradicts this round's "one coalesced D2H" contract). Instead accumulate each
-    # candidate's MINIMUM fold cc_tr.cc_tr resident and coalesce ALL of them into the SAME single D2H
-    # as the fold-MAE matrix below; the border is then checked host-side once per round. Same verdict:
+    # Round-1 (empty selection) singular-border guard, kept RESIDENT: the per-candidate-per-fold cc_tr.cc_tr was previously pulled back as a float() scalar PER
+    # CANDIDATE PER FOLD (a per-candidate scalar D2H that contradicts this round's "one coalesced D2H" contract). Instead accumulate each candidate's MINIMUM fold
+    # cc_tr.cc_tr resident and coalesce ALL of them into the SAME single D2H as the fold-MAE matrix below; the border is then checked host-side once per round. Same
+    # verdict:
     # if any round-1 candidate-fold has cc_tr.cc_tr <= 1e-12 the round raises ug._ResidentFallbackError (the
     # whole resident path then refits exactly on CPU), identical to the prior mid-loop break.
     mind_rows = []  # resident scalar (min fold d) per candidate when Sc_tr is None; else None

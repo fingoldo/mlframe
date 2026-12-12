@@ -1,10 +1,8 @@
-"""FS_BENCHMARKS_A-1 (2026-08-05 audit): every consumable binding in
-``feature_selection._benchmarks._datasets`` (``SCENARIOS``, ``CPU_SCENARIOS``, ``GPU_SCENARIOS``,
-``make_scenario_data``, ``list_scenarios``) was indented one level inside an
-``if __name__ == "__main__":`` guard -- so none of them existed on the module object after a normal
-``import``/``from . import _datasets``, and ``bench_mrmr.py`` (the package's own documented entry point)
-crashed with ``AttributeError`` the moment it referenced any of them, before a single benchmark scenario
-ran. Behavioral checks (not source-inspection): exercise the module exactly the way ``bench_mrmr.py`` does.
+"""FS_BENCHMARKS_A-1 (2026-08-05 audit): every consumable binding in ``feature_selection._benchmarks._datasets`` (``SCENARIOS``, ``CPU_SCENARIOS``,
+``GPU_SCENARIOS``, ``make_scenario_data``, ``list_scenarios``) was indented one level inside an ``if __name__ == "__main__":`` guard -- so none of them existed
+on the module object after a normal ``import``/``from . import _datasets``, and ``bench_mrmr.py`` (the package's own documented entry point) crashed with
+``AttributeError`` the moment it referenced any of them, before a single benchmark scenario ran. Behavioral checks (not source-inspection): exercise the module
+exactly the way ``bench_mrmr.py`` does.
 """
 
 from __future__ import annotations

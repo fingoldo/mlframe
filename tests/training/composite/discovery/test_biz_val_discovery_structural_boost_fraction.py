@@ -1,13 +1,11 @@
 """Biz-value: ``auto_base_structural_boost_fraction`` scales the structural-affinity nudge.
 
-``_auto_base`` adds a bounded MI nudge to structurally-obvious base columns (near-affine predictor of y, low-card integer
-grouping, monotone/time column) so an OBVIOUS base is not buried when a noisier competitor's pairwise MI lands a hair
-higher. The nudge magnitude is ``auto_base_structural_boost_fraction * mi_spread`` via ``boost_for_features`` -- the field
-is the lever that decides how strong the tie-break is.
+``_auto_base`` adds a bounded MI nudge to structurally-obvious base columns (near-affine predictor of y, low-card integer grouping, monotone/time column) so an
+OBVIOUS base is not buried when a noisier competitor's pairwise MI lands a hair higher. The nudge magnitude is ``auto_base_structural_boost_fraction *
+mi_spread`` via ``boost_for_features`` -- the field is the lever that decides how strong the tie-break is.
 
-The win: a near-affine predictor of y receives a positive boost, and DOUBLING the fraction doubles that boost (so a
-larger fraction can flip a near-MI-tie in favour of the structurally-correct base). A regression that ignores the
-fraction (hardcodes the nudge) flattens the proportionality and FAILS the test.
+The win: a near-affine predictor of y receives a positive boost, and DOUBLING the fraction doubles that boost (so a larger fraction can flip a near-MI-tie in
+favour of the structurally-correct base). A regression that ignores the fraction (hardcodes the nudge) flattens the proportionality and FAILS the test.
 """
 
 from __future__ import annotations

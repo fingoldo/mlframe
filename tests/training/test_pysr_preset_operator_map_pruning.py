@@ -1,8 +1,7 @@
 """A caller overriding the PySR operator lists must not inherit preset per-operator maps for absent operators.
 
-PySR rejects ``complexity_of_operators`` / ``nested_constraints`` keyed on operators that are not in the operator
-lists, and the in-suite fit swallowed that as best-effort, so ``pysr_params={"unary_operators": ["square"], ...}``
-silently added no ``pysr__`` columns. Pure-python: needs no Julia runtime.
+PySR rejects ``complexity_of_operators`` / ``nested_constraints`` keyed on operators that are not in the operator lists, and the in-suite fit swallowed that as
+best-effort, so ``pysr_params={"unary_operators": ["square"], ...}`` silently added no ``pysr__`` columns. Pure-python: needs no Julia runtime.
 """
 
 from mlframe.feature_engineering.pysr_operators import get_preset_kwargs

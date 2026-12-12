@@ -1,10 +1,8 @@
 """Numerical-stability regression test for the precision kernel.
 
-Pre-fix ``fast_precision`` divided hits/allpreds elementwise with no zero-denominator
-guard, so a class that is never predicted (allpreds==0) yielded nan that was returned
-verbatim. (The companion ``fast_classification_report`` divides the same way but its
-result is sanitised by a downstream ``np.nan_to_num`` before return, so only the
-precision entry point was observably corrupted.)
+Pre-fix ``fast_precision`` divided hits/allpreds elementwise with no zero-denominator guard, so a class that is never predicted (allpreds==0) yielded nan that
+was returned verbatim. (The companion ``fast_classification_report`` divides the same way but its result is sanitised by a downstream ``np.nan_to_num`` before
+return, so only the precision entry point was observably corrupted.)
 """
 
 from __future__ import annotations
@@ -29,8 +27,7 @@ def test_fast_precision_absent_predicted_class_is_finite():
 
 
 def test_fast_classification_report_per_class_arrays_finite():
-    # Class 2 absent from both arrays: the per-class precision/recall/f1 entries
-    # for the absent class must be finite zeros, not propagated inf/nan.
+    # Class 2 absent from both arrays: the per-class precision/recall/f1 entries for the absent class must be finite zeros, not propagated inf/nan.
     """Fast classification report per class arrays finite."""
     y_true = np.array([0, 0, 1, 1], dtype=np.int64)
     y_pred = np.array([0, 0, 1, 0], dtype=np.int64)

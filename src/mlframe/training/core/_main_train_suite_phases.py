@@ -185,9 +185,8 @@ def compute_or_fetch_trainset_features_stats(
     )
     from ..phases import phase
 
-    # Truthy gate (not "is not None"): empty dicts/Series must NOT silently disable the inline compute -- the
-    # ``precompute_*`` stubs historically returned ``{}`` and at-call callers occasionally pass through partial
-    # bundles from disk.
+    # Truthy gate (not "is not None"): empty dicts/Series must NOT silently disable the inline compute -- the ``precompute_*`` stubs historically returned ``{}`` and
+    # at-call callers occasionally pass through partial bundles from disk.
     if _precomp_fp_ok and precomputed is not None and precomputed.trainset_features_stats:
         if verbose:
             logger.info("Using caller-supplied trainset_features_stats (precomputed bundle); skipping inline compute.")
@@ -229,10 +228,9 @@ def maybe_apply_composite_target_specs_precomputed(
         return False
     if verbose:
         logger.info("Using caller-supplied composite_target_specs (precomputed bundle); skipping discovery.")
-    # Deep-copy so a downstream phase that ever appends to metadata['composite_target_specs']
-    # doesn't mutate the caller's precomputed bundle. Pre-fix this was a shared reference;
-    # a notebook calling the suite once per fold while reusing the same precomputed bundle
-    # would see call N's late-arrived spec stamped INTO the bundle and resurface in call N+1.
+    # Deep-copy so a downstream phase that ever appends to metadata['composite_target_specs'] doesn't mutate the caller's precomputed bundle. Pre-fix this was a
+    # shared reference; a notebook calling the suite once per fold while reusing the same precomputed bundle would see call N's late-arrived spec stamped INTO the
+    # bundle and resurface in call N+1.
     metadata["composite_target_specs"] = _copy_mod.deepcopy(precomputed.composite_target_specs)
     return True
 
@@ -261,18 +259,15 @@ def maybe_apply_dummy_baselines_precomputed(
     try:
         dummy_baselines_config = dummy_baselines_config.model_copy(update={"enabled": False})
     except AttributeError:
-        # Defensive: when the config slot is plain dict / SimpleNamespace fall back to attribute set.
-        # Narrow except: only the failures that mean "not a pydantic / not attr-settable" object.
-        # A pydantic v2 frozen model raises ValidationError on attribute set; treat the same.
+        # Defensive: when the config slot is plain dict / SimpleNamespace fall back to attribute set. Narrow except: only the failures that mean "not a pydantic / not
+        # attr-settable" object. A pydantic v2 frozen model raises ValidationError on attribute set; treat the same.
         try:
             dummy_baselines_config.enabled = False
         except (AttributeError, TypeError) as _set_err:
-            # Pre-fix this swallowed bare Exception (including ValidationError on frozen pydantic
-            # models). enabled stayed True, run_dummy_baselines would re-compute from scratch and
-            # OVERWRITE metadata["dummy_baselines"] -- silently discarding the caller-supplied
-            # precomputed payload that the user supplied via the precomputed bundle. Raise so
-            # the caller knows the precompute fast-path isn't usable for their config type
-            # rather than silently re-running and corrupting the precomputed result.
+            # Pre-fix this swallowed bare Exception (including ValidationError on frozen pydantic models). enabled stayed True, run_dummy_baselines would re-compute from
+            # scratch and OVERWRITE metadata["dummy_baselines"] -- silently discarding the caller-supplied precomputed payload that the user supplied via the precomputed
+            # bundle. Raise so the caller knows the precompute fast-path isn't usable for their config type rather than silently re-running and corrupting the precomputed
+            # result.
             raise RuntimeError(
                 f"dummy_baselines_config of type {type(dummy_baselines_config).__name__} "
                 f"is neither pydantic-copyable (no .model_copy) nor attr-settable "
@@ -457,8 +452,7 @@ def export_votenrank_leaderboards(
 
     CSV export lands under ``output_config.data_dir/.leaderboard.csv`` when data_dir is set. The wire is read-only on ``ctx.ensembles`` so it can't reach back into the per-target loop and is safe to skip when F2 has not emitted any leaderboard yet (forward-compat with older score_ensemble builds).
     """
-    # Collection loop is NOT wrapped in a broad except: an AttributeError / KeyError
-    # here is a real wiring bug (ctx.ensembles shape drift) that must surface, not a
+    # Collection loop is NOT wrapped in a broad except: an AttributeError / KeyError here is a real wiring bug (ctx.ensembles shape drift) that must surface, not a
     # WARN. Only ctx.ensembles being absent (older builds) is tolerated.
     _leaderboards: dict = {}
     for _tt, _by_name in (getattr(ctx, "ensembles", None) or {}).items():
@@ -475,11 +469,9 @@ def export_votenrank_leaderboards(
             from pathlib import Path
             _csv_path = Path(data_dir) / ".leaderboard.csv"
             # Only the CSV export (file I/O + pandas concat) stays broadly guarded:
-            # an export failure must not abort the run, but the leaderboard payload
-            # is already stamped into metadata above.
+            # an export failure must not abort the run, but the leaderboard payload is already stamped into metadata above.
             try:
-                # Concatenate per-(type, target) frames with two index columns so a reader can
-                # filter back to one slice. Honour pl.DataFrame vs pd.DataFrame via .write_csv /
+                # Concatenate per-(type, target) frames with two index columns so a reader can filter back to one slice. Honour pl.DataFrame vs pd.DataFrame via .write_csv /
                 # .to_csv duck typing; mixed cases concat after a unified to_pandas hop.
                 _frames = []
                 for _tt_s, _by_name in _leaderboards.items():
@@ -540,11 +532,10 @@ def run_distribution_analyzer_and_estimator_injection(
 ) -> tuple:
     """Run the target-distribution analyzer, then optionally inject the E3 distribution-driven composite estimator.
 
-    The analyzer inspects the most-prevalent target type, logs detected pathologies, and merges gap-fill
-    recommendations into ``hyperparams_config`` (full report stamped into ``metadata``). When the analyzer flags a
-    heavy-tail / skew / multi-modal regression target and ``behavior_config.distribution_driven_estimator`` is set,
-    the recommended composite estimator is appended to ``mlframe_models`` so it trains alongside the requested models.
-    Returns ``(hyperparams_config, train_df, val_df, test_df, mlframe_models)``.
+    The analyzer inspects the most-prevalent target type, logs detected pathologies, and merges gap-fill recommendations into ``hyperparams_config`` (full report
+    stamped into ``metadata``). When the analyzer flags a heavy-tail / skew / multi-modal regression target and ``behavior_config.distribution_driven_estimator`` is
+    set, the recommended composite estimator is appended to ``mlframe_models`` so it trains alongside the requested models. Returns ``(hyperparams_config, train_df,
+    val_df, test_df, mlframe_models)``.
     """
     from ._main_train_suite_target_distribution import _run_target_distribution_analyzer
     from mlframe.training.composite.shared import maybe_inject_distribution_driven_estimator
@@ -596,9 +587,8 @@ def run_optional_diagnostics_and_composite_discovery(
 ) -> tuple:
     """Run opt-in per-target diagnostics, then composite-target discovery.
 
-    Both blocks are independent side-effect passes over ``metadata``/``target_by_type`` that only fire
-    under their own opt-in gates (``output_config.run_diagnostics``, ``composite_target_discovery_config``)
-    -- lifted together since they sit back-to-back in the original control flow. Returns
+    Both blocks are independent side-effect passes over ``metadata``/``target_by_type`` that only fire under their own opt-in gates
+    (``output_config.run_diagnostics``, ``composite_target_discovery_config``) -- lifted together since they sit back-to-back in the original control flow. Returns
     ``(target_by_type, metadata)``.
     """
     import numpy as np
@@ -650,9 +640,8 @@ def run_optional_diagnostics_and_composite_discovery(
     except (TypeError, OSError) as e:
         logger.debug("discovery cache dir disabled (data_dir=%r): %s", data_dir, e)
         _discovery_cache_dir = None
-    # The precomputed specs seed metadata AND are replayed through discovery, which is what actually builds the
-    # composite target columns. Skipping the phase, as this branch used to, left the documented reuse path training no
-    # composite target at all.
+    # The precomputed specs seed metadata AND are replayed through discovery, which is what actually builds the composite target columns. Skipping the phase, as this
+    # branch used to, left the documented reuse path training no composite target at all.
     _pre_specs = metadata["composite_target_specs"] if maybe_apply_composite_target_specs_precomputed(
         _precomp_fp_ok=_precomp_fp_ok, precomputed=precomputed, metadata=metadata, verbose=verbose,
     ) else None
@@ -674,7 +663,8 @@ def run_optional_diagnostics_and_composite_discovery(
 
 def _without_sequence_columns(X: Any) -> Any:
     """``X`` without the columns whose cells are sequences (embedding vectors held as lists / arrays): the mix-offset gate fits a gradient-boosting regressor on the frame and the selector bins it, neither of which takes a list cell
-    (``ValueError: setting an array element with a sequence`` failed a suite with an embedding feature). Scalar object columns (strings) are left to the estimators' own handling."""
+    (``ValueError: setting an array element with a sequence`` failed a suite with an embedding feature). Scalar object columns (strings) are left to the estimators' own handling.
+    """
     import numpy as np
     import pandas as pd
 
@@ -722,9 +712,8 @@ def begin_suite_process_state(verbose: int, suite_module: Any) -> None:
     from mlframe.training.reporting.shared import clear_sensor_trips
     from .utils import _ensure_logging_visible
 
-    # Map the 0/1/2 verbose contract to a logging level once at entry so
-    # ``verbose=2`` actually surfaces DEBUG output (the per-site ``if verbose:``
-    # gates only distinguish silent vs non-silent; the level does the 1-vs-2 work).
+    # Map the 0/1/2 verbose contract to a logging level once at entry so ``verbose=2`` actually surfaces DEBUG output (the per-site ``if verbose:`` gates only
+    # distinguish silent vs non-silent; the level does the 1-vs-2 work).
     if verbose:
         _ensure_logging_visible(level=logging.DEBUG if verbose >= 2 else logging.INFO)
     apply_module_global_patches(suite_module)

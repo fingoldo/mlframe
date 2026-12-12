@@ -12,10 +12,8 @@ Behaviour MUST be identical across:
 - object-dtype targets (TypeError fall-through)
 - pd.Series wrapper unwrap
 
-Profile attribution under cProfile inflated the function's apparent
-cost to 67ms/call on n=5000; the actual work is ~25us/call with the
-fastpath (1.58x faster than the prior 37us baseline on the same
-shape — micro-bench in tests/perf/results/_loop_iter_log.md iter 15).
+Profile attribution under cProfile inflated the function's apparent cost to 67ms/call on n=5000; the actual work is ~25us/call with the fastpath (1.58x faster
+than the prior 37us baseline on the same shape — micro-bench in tests/perf/results/_loop_iter_log.md iter 15).
 """
 
 from __future__ import annotations
@@ -84,8 +82,7 @@ def test_pd_series_wrapper_unwraps() -> None:
 
 
 def test_object_dtype_falls_through_to_classification_branch() -> None:
-    """Categorical / object targets cannot be isfinite'd; the TypeError
-    fall-through must still let the single-class detector run."""
+    """Categorical / object targets cannot be isfinite'd; the TypeError fall-through must still let the single-class detector run."""
     arr = np.array(["a", "b", "a", "b"], dtype=object)
 
     assert _validate_target_values(arr, subset_name="train", is_classification=True) is None
@@ -113,14 +110,11 @@ def test_empty_target_does_not_crash() -> None:
 
 
 def test_empty_classification_target_raises_clear_valueerror() -> None:
-    """TRAINING_LOOSE_A-1 (2026-08-05 audit): an EMPTY classification target used to silently swallow
-    its own diagnostic. len(np.unique(empty_arr)) < 2 is True for a 0-length array too (not just a
-    genuinely single-valued one), so the raise ValueError(...) message-format expression indexed
-    arr_np.flat[0] on that empty array, itself raising IndexError before the ValueError was ever
-    constructed; the outer `except ValueError: raise` / `except Exception: log.debug` pair then caught
-    the IndexError in the generic branch and returned normally instead of raising anything, letting an
-    empty target proceed straight to a much more opaque downstream backend crash. Must now raise a
-    clear ValueError mentioning the target is empty, not silently pass."""
+    """TRAINING_LOOSE_A-1 (2026-08-05 audit): an EMPTY classification target used to silently swallow its own diagnostic. len(np.unique(empty_arr)) < 2 is True for a
+    0-length array too (not just a genuinely single-valued one), so the raise ValueError(...) message-format expression indexed arr_np.flat[0] on that empty array,
+    itself raising IndexError before the ValueError was ever constructed; the outer `except ValueError: raise` / `except Exception: log.debug` pair then caught the
+    IndexError in the generic branch and returned normally instead of raising anything, letting an empty target proceed straight to a much more opaque downstream
+    backend crash. Must now raise a clear ValueError mentioning the target is empty, not silently pass."""
     arr = np.array([], dtype=np.float64)
     with pytest.raises(ValueError, match="EMPTY"):
         _validate_target_values(arr, subset_name="train", is_classification=True)

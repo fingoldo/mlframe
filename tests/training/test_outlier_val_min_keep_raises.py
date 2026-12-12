@@ -1,10 +1,9 @@
 """Regression: val-side outlier detection must RAISE on a collapsed val (mirroring the train-side
 min_keep guard), not silently return the unfiltered / 0-row val.
 
-Pre-fix: ``_apply_outlier_detection_global`` logged an error and returned the ORIGINAL (unfiltered,
-outlier-contaminated) val_df when OD dropped val below the 1% min_keep floor. A contaminated or 0-row
-val silently biases early stopping (val is the ES detector). The train side already raised in the
-same situation, so the two sides were inconsistent.
+Pre-fix: ``_apply_outlier_detection_global`` logged an error and returned the ORIGINAL (unfiltered, outlier-contaminated) val_df when OD dropped val below the
+1% min_keep floor. A contaminated or 0-row val silently biases early stopping (val is the ES detector). The train side already raised in the same situation, so
+the two sides were inconsistent.
 
 Post-fix: the val side raises a clear ValueError when OD would drop val below min_keep.
 """

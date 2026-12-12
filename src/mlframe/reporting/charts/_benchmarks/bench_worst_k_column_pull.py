@@ -1,10 +1,9 @@
 """Bench: worst_k_table densifies the WHOLE feature matrix then uses only top_fi columns at K rows.
 
-``worst_k_table`` finds the K worst-error rows (K<=20) and surfaces the ``top_fi`` (default 5) highest-importance
-feature values for each. It calls ``_resolve_feature_matrix`` which column-stacks EVERY feature column into one dense
-float64 matrix (O(n*cols)), then reads ``mat[sel, fi_cols]`` -- a K x top_fi slice. At the diagnostics row cap
-(100k rows) and a few-hundred-column engineered frame, that is ~100k*200 float64 (160 MB) built and discarded so a
-20x5 slice can be read. Pulling only the needed columns at the needed rows is bit-identical by construction.
+``worst_k_table`` finds the K worst-error rows (K<=20) and surfaces the ``top_fi`` (default 5) highest-importance feature values for each. It calls
+``_resolve_feature_matrix`` which column-stacks EVERY feature column into one dense float64 matrix (O(n*cols)), then reads ``mat[sel, fi_cols]`` -- a K x top_fi
+slice. At the diagnostics row cap (100k rows) and a few-hundred-column engineered frame, that is ~100k*200 float64 (160 MB) built and discarded so a 20x5 slice
+can be read. Pulling only the needed columns at the needed rows is bit-identical by construction.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.reporting.charts._benchmarks.bench_worst_k_column_pull

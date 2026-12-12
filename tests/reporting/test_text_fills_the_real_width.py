@@ -1,14 +1,12 @@
 """Every text layer breaks at the edge of the canvas, not at a character count.
 
-The four places a chart puts prose -- figure title, panel title, bottom caption, free-text annotation -- each
-wrapped by a fixed chars-per-line budget calibrated once, at one width, for one font size, and then applied at
-every width and size. A wide figure therefore folded its headline into a narrow ragged column with a third of the
-page unused, and the same budget simultaneously overflowed a panel of CamelCase identifiers, whose glyphs are far
-wider than the average the constant assumed.
+The four places a chart puts prose -- figure title, panel title, bottom caption, free-text annotation -- each wrapped by a fixed chars-per-line budget
+calibrated once, at one width, for one font size, and then applied at every width and size. A wide figure therefore folded its headline into a narrow ragged
+column with a third of the page unused, and the same budget simultaneously overflowed a panel of CamelCase identifiers, whose glyphs are far wider than the
+average the constant assumed.
 
-The contract these tests pin is a single sentence: give the same text more room and it must use it. That is
-checked per layer and on both backends, because a spec that reads well as a PNG and badly as an HTML page is the
-same defect wearing one of two faces.
+The contract these tests pin is a single sentence: give the same text more room and it must use it. That is checked per layer and on both backends, because a
+spec that reads well as a PNG and badly as an HTML page is the same defect wearing one of two faces.
 """
 
 from __future__ import annotations
@@ -24,9 +22,8 @@ from mlframe.reporting.renderers.matplotlib import MatplotlibRenderer
 from mlframe.reporting.renderers.plotly import PlotlyRenderer
 from mlframe.reporting.spec import FigureSpec, LinePanelSpec, ScatterPanelSpec
 
-# A real diagnostic headline: model identity, date span, row count, then a metric block. Deliberately the kind of
-# text the character budget was worst at -- digits, percent signs, equals signs and CamelCase, none of which are
-# the "average" character a constant assumes.
+# A real diagnostic headline: model identity, date span, row count, then a metric block. Deliberately the kind of text the character budget was worst at --
+# digits, percent signs, equals signs and CamelCase, none of which are the "average" character a constant assumes.
 HEADLINE = (
     "TEST 2025-02-13/2025-09-01 XGBClassifier simple-12-5m-bars newhope2 MAX_LONG_PROFIT-12-5m_above0.5% BT=8% "
     "trained on 51.6M rows 2020-01-06/2024-08-13 @iter=278 [1_464F/9.3M rows] "
@@ -107,9 +104,8 @@ class TestThePanelTitleUsesThePanelWidth:
     def test_the_same_character_count_wraps_differently_by_glyph_width(self):
         """The assertion that separates measuring from counting.
 
-        Panel titles were already wrapped to a budget that SCALED with panel width, so "a wider panel needs
-        fewer lines" passes on the old code too. What a character budget cannot do is tell ``WWWW`` from
-        ``iiii``: same count, several times the ink. Equal-length titles must not wrap identically.
+        Panel titles were already wrapped to a budget that SCALED with panel width, so "a wider panel needs fewer lines" passes on the old code too. What a character
+        budget cannot do is tell ``WWWW`` from ``iiii``: same count, several times the ink. Equal-length titles must not wrap identically.
         """
         wide_glyphs = " ".join(["WWWWWWWW"] * 14)
         narrow_glyphs = " ".join(["iiiiiiii"] * 14)
@@ -200,11 +196,9 @@ class TestTheMeasurementItself:
     def test_the_font_is_touched_once_per_size_not_once_per_line(self):
         """The regression that hung the renderer, pinned by MECHANISM rather than by a stopwatch.
 
-        The first implementation measured each candidate LINE with ``TextPath``, which rasterises glyph
-        outlines at roughly 8 ms a call. Greedily wrapping one 40-word headline therefore cost 4.2 SECONDS, and
-        a suite rendering hundreds of charts hit the renderer's 60 s per-figure timeout -- the failure surfaced
-        as a hung chart, not as a slow one. Counting font builds is stable under load in a way a timing
-        assertion is not (see ``test_no_single_shot_timing_assertion``).
+        The first implementation measured each candidate LINE with ``TextPath``, which rasterises glyph outlines at roughly 8 ms a call. Greedily wrapping one 40-word
+        headline therefore cost 4.2 SECONDS, and a suite rendering hundreds of charts hit the renderer's 60 s per-figure timeout -- the failure surfaced as a hung
+        chart, not as a slow one. Counting font builds is stable under load in a way a timing assertion is not (see ``test_no_single_shot_timing_assertion``).
         """
         from mlframe.reporting.renderers import _shared_helpers as sh
 

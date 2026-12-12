@@ -1,61 +1,44 @@
 """Cat x cat x cat TRIPLE synergy cross via beam search (Layer 94, 2026-06-01).
 
-Layer 89 crosses PAIRS of categoricals and pre-filters them by pairwise
-interaction information ``II(a, b; y) = I(a, b; y) - I(a; y) - I(b; y)``. That
-catches two-way synergy (the categorical XOR ``y = a XOR b``) but is blind to
-GENUINE three-way synergy: the parity target ``y = a XOR b XOR c`` where EVERY
-pair is marginally AND pairwise uninformative (``II(a, b; y) ~ II(a, c; y) ~
-II(b, c; y) ~ 0``) yet the triple is fully predictive. The signal lives only at
-the third order.
+Layer 89 crosses PAIRS of categoricals and pre-filters them by pairwise interaction information ``II(a, b; y) = I(a, b; y) - I(a; y) - I(b; y)``. That catches
+two-way synergy (the categorical XOR ``y = a XOR b``) but is blind to GENUINE three-way synergy: the parity target ``y = a XOR b XOR c`` where EVERY pair is
+marginally AND pairwise uninformative (``II(a, b; y) ~ II(a, c; y) ~ II(b, c; y) ~ 0``) yet the triple is fully predictive. The signal lives only at the third
+order.
 
-The three-way interaction information (co-information; McGill 1954) closes that
-hole:
+The three-way interaction information (co-information; McGill 1954) closes that hole:
 
     II3(a, b, c; y) = I(a, b, c; y)
                       - [I(a, b; y) + I(a, c; y) + I(b, c; y)]
                       + [I(a; y) + I(b; y) + I(c; y)]
 
-``II3 > 0`` = genuine three-way synergy that NO pair or single explains - the
-triple worth materialising. ``II3 ~ 0`` = no third-order structure. (Sign of
-co-information is order-dependent in the general lattice, but for the synergy
-question we ask - "does the joint triple tell more than every pair predicts" -
-a strongly positive II3 with near-zero pairwise II is the unambiguous parity
-signature.)
+``II3 > 0`` = genuine three-way synergy that NO pair or single explains - the triple worth materialising. ``II3 ~ 0`` = no third-order structure. (Sign of
+co-information is order-dependent in the general lattice, but for the synergy question we ask - "does the joint triple tell more than every pair predicts" - a
+strongly positive II3 with near-zero pairwise II is the unambiguous parity signature.)
 
 Beam search (THE COST CONTROL)
 ------------------------------
 
-Scoring all ``C(p, 3)`` triples is cubic. Instead we BEAM-search from the
-Layer-89 pairwise-synergy ranking: take the top-K most-synergistic PAIRS (by
-pairwise II), then extend EACH retained pair by the single best third cat, keep
-a beam of width ``W``. Candidate triples evaluated is bounded by ``W * p`` (one
-sweep of all remaining cats per beam slot) rather than ``C(p, 3)``. For the pure
-three-way XOR the top pairwise II are near-zero AND near-tied, so the beam seeds
-from arbitrary pairs - but because the THIRD-cat sweep evaluates II3 (not
-pairwise II), the genuine triple still surfaces: adding the missing parity
-member is the only extension that drives II3 strongly positive.
+Scoring all ``C(p, 3)`` triples is cubic. Instead we BEAM-search from the Layer-89 pairwise-synergy ranking: take the top-K most-synergistic PAIRS (by pairwise
+II), then extend EACH retained pair by the single best third cat, keep a beam of width ``W``. Candidate triples evaluated is bounded by ``W * p`` (one sweep of
+all remaining cats per beam slot) rather than ``C(p, 3)``. For the pure three-way XOR the top pairwise II are near-zero AND near-tied, so the beam seeds from
+arbitrary pairs - but because the THIRD-cat sweep evaluates II3 (not pairwise II), the genuine triple still surfaces: adding the missing parity member is the
+only extension that drives II3 strongly positive.
 
 Cardinality + TE (Layers 29 / 33)
 ---------------------------------
 
-A triple cross can have up to ``card_a * card_b * card_c`` cells - it explodes
-faster than a pair. The Layer 29 pre-screen still applies: a cross with more
-than ``0.5 * n`` distinct cells is refused as a raw factorize feature (cells
-near-unique -> memorisation) and routed through K-fold OOF target encoding
-(Layer 33), collapsing it to one dense numeric column. Low-card triples emit the
-raw integer cell code.
+A triple cross can have up to ``card_a * card_b * card_c`` cells - it explodes faster than a pair. The Layer 29 pre-screen still applies: a cross with more than
+``0.5 * n`` distinct cells is refused as a raw factorize feature (cells near-unique -> memorisation) and routed through K-fold OOF target encoding (Layer 33),
+collapsing it to one dense numeric column. Low-card triples emit the raw integer cell code.
 
 Recipe replay
 -------------
 
-Recipe kind ``cat_triple_cross`` stores the (a, b, c) triple plus the fit-time
-``(val_a, val_b, val_c) -> code`` mapping (and, for TE, the per-code mean-of-y
-lookup + global mean). Replay reads ONLY X - each test row's value-triple is
-looked up; unseen triples map to a sentinel code (raw) or the global mean (TE).
-No ``y`` reference is captured, so ``transform()`` is leakage-free.
+Recipe kind ``cat_triple_cross`` stores the (a, b, c) triple plus the fit-time ``(val_a, val_b, val_c) -> code`` mapping (and, for TE, the per-code mean-of-y
+lookup + global mean). Replay reads ONLY X - each test row's value-triple is looked up; unseen triples map to a sentinel code (raw) or the global mean (TE). No
+``y`` reference is captured, so ``transform()`` is leakage-free.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_cat_triple_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_cat_triple_enable=True``.
 """
 from __future__ import annotations
 
@@ -139,9 +122,8 @@ def _dense_codes(values) -> np.ndarray:
 def _join_codes(*code_arrays: np.ndarray) -> np.ndarray:
     """Dense int64 cell code for the joint of several integer code arrays.
 
-    Horner-packs the per-column codes into a single key (multiply by per-column
-    ``max+1``) then dense-renumbers via ``np.unique`` - the cartesian space is
-    never materialised, only the occupied cells survive.
+    Horner-packs the per-column codes into a single key (multiply by per-column ``max+1``) then dense-renumbers via ``np.unique`` - the cartesian space is never
+    materialised, only the occupied cells survive.
     """
     if not code_arrays:
         return np.zeros(0, dtype=np.int64)
@@ -168,15 +150,11 @@ def triple_interaction_information(
               - [I(a, b; y) + I(a, c; y) + I(b, c; y)]
               + [I(a; y) + I(b; y) + I(c; y)]
 
-    ``a``, ``b``, ``c`` are categorical columns (object / int / string); ``y`` is
-    the discrete target (regression y is quantile-binned via :func:`_bin_target`).
-    Each categorical is dense-coded; joints are computed by renumbering the
-    Horner-packed cell key so the cartesian product is never materialised. The
-    plug-in MI estimator (Layer 19 / Layer 60 family) is reused for every term so
-    the numbers are directly comparable to the Layer 89 pairwise II.
+    ``a``, ``b``, ``c`` are categorical columns (object / int / string); ``y`` is the discrete target (regression y is quantile-binned via :func:`_bin_target`).
+    Each categorical is dense-coded; joints are computed by renumbering the Horner-packed cell key so the cartesian product is never materialised. The plug-in MI
+    estimator (Layer 19 / Layer 60 family) is reused for every term so the numbers are directly comparable to the Layer 89 pairwise II.
 
-    Positive II3 = genuine three-way synergy not explained by any pair or single
-    (the parity / XOR3 signature). Returns the value in nats.
+    Positive II3 = genuine three-way synergy not explained by any pair or single (the parity / XOR3 signature). Returns the value in nats.
     """
     from ._cat_triple_fe_ktc import ii3_codes_auto
 
@@ -200,14 +178,11 @@ def _encode_triple(
     precomputed_b: Optional[tuple[np.ndarray, np.ndarray]] = None,
     precomputed_c: Optional[tuple[np.ndarray, np.ndarray]] = None,
 ) -> tuple[np.ndarray, dict[tuple, int]]:
-    """Factorise the (val_a, val_b, val_c) tuple stream into a dense int code
-    per row. Returns ``(codes, mapping)`` where ``mapping`` maps each fit-time
-    value-triple to its int cell code (replay-only payload).
+    """Factorise the (val_a, val_b, val_c) tuple stream into a dense int code per row. Returns ``(codes, mapping)`` where ``mapping`` maps each fit-time value-triple
+    to its int cell code (replay-only payload).
 
-    Codes are assigned in sorted-triple order (``np.unique`` sorts); absolute
-    code values are arbitrary (consumed as a categorical / target-encoded) and
-    replay maps via the stored value-triple lookup, so the ordering convention
-    does not affect correctness.
+    Codes are assigned in sorted-triple order (``np.unique`` sorts); absolute code values are arbitrary (consumed as a categorical / target-encoded) and replay maps
+    via the stored value-triple lookup, so the ordering convention does not affect correctness.
 
     ``precomputed_a``/``_b``/``_c`` let a caller that already holds a column's ``(uniq_strings, dense_codes)`` - e.g.
     ``score_cat_triples_by_interaction_information``'s per-column cache - skip re-deriving them via ``_column_to_str`` + ``np.unique``
@@ -252,10 +227,8 @@ def generate_cat_triple_crosses(
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
     """Materialise an integer-coded ``cross3_{a}_{b}_{c}`` column per triple.
 
-    When ``triples`` is None, ALL unordered triples of ``cat_cols`` are
-    generated. Returns ``(enc_df, raw_recipes)`` where ``raw_recipes`` maps each
-    engineered name to ``{"cat_a", "cat_b", "cat_c", "mapping", "n_cells"}`` -
-    the replay-only payload (no y reference).
+    When ``triples`` is None, ALL unordered triples of ``cat_cols`` are generated. Returns ``(enc_df, raw_recipes)`` where ``raw_recipes`` maps each engineered name
+    to ``{"cat_a", "cat_b", "cat_c", "mapping", "n_cells"}`` - the replay-only payload (no y reference).
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"generate_cat_triple_crosses: X must be a pandas DataFrame; got " f"{type(X).__name__}")
@@ -391,22 +364,15 @@ def score_cat_triples_by_interaction_information(
     1. Rank all PAIRS by pairwise II (Layer 89
        :func:`score_cat_pairs_by_interaction_information`) and seed the beam with
        the top ``top_k_pairs`` pairs.
-    2. ROUND: for each seed pair ``(a, b)``, sweep every remaining cat ``c`` and
-       compute II3 ``(a, b, c; y)``; record every evaluated triple.
-    3. REFINE: re-seed the next round from the SUB-PAIRS of the ``beam_width``
-       best triples found so far, then repeat for ``n_rounds`` rounds.
+    2. ROUND: for each seed pair ``(a, b)``, sweep every remaining cat ``c`` and compute II3 ``(a, b, c; y)``; record every evaluated triple.
+    3. REFINE: re-seed the next round from the SUB-PAIRS of the ``beam_width`` best triples found so far, then repeat for ``n_rounds`` rounds.
     4. Return all evaluated triples with their II3, sorted descending.
 
-    The refinement step is what lets the beam escape the parity trap: under a
-    pure three-way XOR target, EVERY pairwise II is finite-sample noise, so the
-    pairwise seeds (step 1) rarely contain two of the three signal cats. But once
-    round 1 surfaces a partial triple whose II3 is lifted by containing two
-    signal members, re-seeding round 2 from that triple's sub-pairs pulls in the
-    missing third member - driving II3 strongly positive. Candidate triples
-    evaluated is bounded by ``n_rounds * max(top_k_pairs, beam_width) * (p - 2)``
-    (a third-cat sweep per seed pair per round, deduplicated) rather than
-    ``C(p, 3)``. The returned frame carries ``n_triples_evaluated`` /
-    ``n_triples_exhaustive`` on ``.attrs`` for the efficiency contract.
+    The refinement step is what lets the beam escape the parity trap: under a pure three-way XOR target, EVERY pairwise II is finite-sample noise, so the pairwise
+    seeds (step 1) rarely contain two of the three signal cats. But once round 1 surfaces a partial triple whose II3 is lifted by containing two signal members,
+    re-seeding round 2 from that triple's sub-pairs pulls in the missing third member - driving II3 strongly positive. Candidate triples evaluated is bounded by
+    ``n_rounds * max(top_k_pairs, beam_width) * (p - 2)`` (a third-cat sweep per seed pair per round, deduplicated) rather than ``C(p, 3)``. The returned frame
+    carries ``n_triples_evaluated`` / ``n_triples_exhaustive`` on ``.attrs`` for the efficiency contract.
 
     Columns: ``[cat_a, cat_b, cat_c, engineered_col, ii3]`` sorted by ``ii3``
     descending.
@@ -439,8 +405,7 @@ def score_cat_triples_by_interaction_information(
 
     y_bin = _bin_target(y, n_bins=n_bins)
 
-    # Cache dense codes + the discrete-MI primitive so repeated sweeps do not
-    # recompute marginals / joints per candidate.
+    # Cache dense codes + the discrete-MI primitive so repeated sweeps do not recompute marginals / joints per candidate.
     scorer = _TripleIIScorer(X, y_bin, code_cache_out)
     scorer.seed_codes(codes_out)
 
@@ -460,9 +425,8 @@ def score_cat_triples_by_interaction_information(
                 seen.add(trip)
                 triple_ii3[trip] = scorer.ii3(a, b, c)
                 n_evaluated += 1
-        # Refine: next round seeds = the sub-pairs of the best beam_width
-        # triples found so far. This re-seeds the search from the strongest
-        # partial-synergy neighbourhoods (the parity-escape step).
+        # Refine: next round seeds = the sub-pairs of the best beam_width triples found so far. This re-seeds the search from the strongest partial-synergy neighbourhoods
+        # (the parity-escape step).
         seed_pairs = _refine_seed_pairs(triple_ii3, beam_width)
 
     out = _triples_frame(triple_ii3)
@@ -496,18 +460,14 @@ def hybrid_cat_triple_fe(
     """End-to-end cat x cat x cat triple-synergy-cross FE pipeline.
 
     1. Auto-detect ``cat_cols`` when not supplied (Layer 89 detector).
-    2. Beam-search the triple lattice for three-way interaction information
-       (:func:`score_cat_triples_by_interaction_information`).
+    2. Beam-search the triple lattice for three-way interaction information (:func:`score_cat_triples_by_interaction_information`).
     3. Keep synergistic triples (Miller-Madow bias-corrected ``ii3_mm > min_interaction_info``), top ``top_k`` by ``ii3_mm``.
-    4. For each survivor emit the integer cell cross. Apply the Layer 29
-       cardinality pre-screen: a cross with > ``0.5 * n`` distinct cells routes
-       through K-fold OOF target encoding (Layer 33); otherwise the raw integer
-       cell code is kept.
+    4. For each survivor emit the integer cell cross. Apply the Layer 29 cardinality pre-screen: a cross with > ``0.5 * n`` distinct cells routes through K-fold OOF
+       target encoding (Layer 33); otherwise the raw integer cell code is kept.
     5. Append survivors to X; return ``(X_aug, appended, recipes, scores)``.
 
-    ``y`` is consumed only by the II3 gate and (for high-card crosses) the OOF
-    target encoding. The persisted recipes carry no ``y`` reference, so
-    ``transform()`` replay is leakage-free.
+    ``y`` is consumed only by the II3 gate and (for high-card crosses) the OOF target encoding. The persisted recipes carry no ``y`` reference, so ``transform()``
+    replay is leakage-free.
     """
     from mlframe.feature_selection._append_columns import append_columns
 
@@ -528,10 +488,9 @@ def hybrid_cat_triple_fe(
     if len(cat_cols) < 3:
         return X, [], [], pd.DataFrame()
 
-    # ``code_cache`` collects the scorer's per-column ``(uniq_strings, dense_codes)`` - every survivor's
-    # cat_a/cat_b/cat_c was necessarily scored during the beam search (hence already factorised), so the
-    # materialisation loop below reuses them via ``_encode_triple``'s ``precomputed_*`` params instead of
-    # re-running ``_column_to_str`` + ``np.unique`` from scratch per survivor.
+    # ``code_cache`` collects the scorer's per-column ``(uniq_strings, dense_codes)`` - every survivor's cat_a/cat_b/cat_c was necessarily scored during the beam
+    # search (hence already factorised), so the materialisation loop below reuses them via ``_encode_triple``'s ``precomputed_*`` params instead of re-running
+    # ``_column_to_str`` + ``np.unique`` from scratch per survivor.
     code_cache: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     scores = score_cat_triples_by_interaction_information(
         X, y, cat_cols, n_bins=n_bins,
@@ -608,13 +567,10 @@ def apply_cat_triple_cross(
     te_lookup: Optional[dict] = None,
     global_mean: float = 0.0,
 ) -> np.ndarray:
-    """Replay a cat-triple cross: look up each test row's value-triple in
-    ``mapping``.
+    """Replay a cat-triple cross: look up each test row's value-triple in ``mapping``.
 
-    * ``encoding='raw'``: emit the integer cell code; unseen triples -> sentinel
-      code ``len(mapping)`` (a fresh bin distinct from any seen cell), as float.
-    * ``encoding='target'``: emit the per-cell mean-of-y from ``te_lookup``;
-      unseen triples (and seen codes absent from the lookup) -> ``global_mean``.
+    * ``encoding='raw'``: emit the integer cell code; unseen triples -> sentinel code ``len(mapping)`` (a fresh bin distinct from any seen cell), as float.
+    * ``encoding='target'``: emit the per-cell mean-of-y from ``te_lookup``; unseen triples (and seen codes absent from the lookup) -> ``global_mean``.
 
     No y reference at replay - pure function of X.
     """
@@ -629,11 +585,9 @@ def apply_cat_triple_cross(
         return np.empty(0, dtype=np.float64)  # Intentional float64: replay values must stay bit-identical to the per-row mapping loop (target-encoding means)
     lookup = te_lookup or {}
     is_target = encoding == "target"
-    # Vectorized replay: factorize the three string columns (O(n) hashtable each, no sort), pack into a single joint
-    # key, then resolve the (val_a, val_b, val_c) -> output value ONCE per DISTINCT joint cell and gather by code.
-    # Bit-identical to the per-row mapping.get loop (same mapping/sentinel/te_lookup/global_mean per distinct triple).
-    # Mirrors the count/freq/cat_num factorize replay paths; _column_to_str maps NaN -> "__nan__" so factorize never
-    # emits its -1 sentinel here.
+    # Vectorized replay: factorize the three string columns (O(n) hashtable each, no sort), pack into a single joint key, then resolve the (val_a, val_b, val_c) ->
+    # output value ONCE per DISTINCT joint cell and gather by code. Bit-identical to the per-row mapping.get loop (same mapping/sentinel/te_lookup/global_mean per
+    # distinct triple). Mirrors the count/freq/cat_num factorize replay paths; _column_to_str maps NaN -> "__nan__" so factorize never emits its -1 sentinel here.
     codes_a, uniq_a = pd.factorize(cats_a)
     codes_b, uniq_b = pd.factorize(cats_b)
     codes_c, uniq_c = pd.factorize(cats_c)

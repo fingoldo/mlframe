@@ -1,18 +1,15 @@
 """iter75: SU is the unconditional default clustering backend in ShapProxiedFS.
 
 Locks:
-* Default ``cluster_backend='auto'`` picks SU at moderate width WITHOUT precomputed bins;
-  X is binned on the fly via ``categorize_dataset`` so every default user gets non-linear
-  redundancy detection automatically. Report surfaces ``backend='su'`` and
-  ``bins_source='on_the_fly'``.
+* Default ``cluster_backend='auto'`` picks SU at moderate width WITHOUT precomputed bins; X is binned on the fly via ``categorize_dataset`` so every default
+  user gets non-linear redundancy detection automatically. Report surfaces ``backend='su'`` and ``bins_source='on_the_fly'``.
 * ``cluster_backend='pearson'`` deterministically falls back to the legacy correlation path.
 * ``cluster_backend='su'`` forces SU even at widths above the auto cap.
 * Wide-regime auto: ``n_features > cluster_su_auto_max_features`` falls back to Pearson under
   auto so the O(f^2) pairwise SU does not pay an unbounded wall-clock cost.
 * Precomputed-bins reuse: when MRMR's ``export_artifacts['bins']`` already covers every working
   column the on-the-fly binner is bypassed; ``bins_source='precomputed'``.
-* biz_value conservation: at the default auto config the chosen subset's recall on synthetic
-  regime data is NO WORSE than the explicit Pearson backend.
+* biz_value conservation: at the default auto config the chosen subset's recall on synthetic regime data is NO WORSE than the explicit Pearson backend.
 """
 
 from __future__ import annotations
@@ -89,8 +86,7 @@ def test_forced_su_runs_even_above_auto_cap():
     kw = _common_kwargs()
     sps = ShapProxiedFS(
         cluster_backend="su",
-        # Force the auto cap below the actual width so 'auto' would fall back, but the
-        # explicit 'su' still runs SU.
+        # Force the auto cap below the actual width so 'auto' would fall back, but the explicit 'su' still runs SU.
         cluster_su_auto_max_features=8,
         **kw,
     ).fit(X, y)
@@ -114,8 +110,7 @@ def test_auto_falls_back_to_pearson_above_width_cap():
 
 
 def test_precomputed_bins_path_skips_on_the_fly_binning():
-    """When MRMR.export_artifacts['bins'] covers every working column the on-the-fly
-    binner is bypassed and SU consumes the precomputed view directly."""
+    """When MRMR.export_artifacts['bins'] covers every working column the on-the-fly binner is bypassed and SU consumes the precomputed view directly."""
     from mlframe.feature_selection.filters.mrmr import MRMR
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
@@ -154,10 +149,9 @@ def _recall(selected_names, roles) -> float:
 
 
 def test_biz_value_recall_conservation_auto_vs_pearson():
-    """KEY CONSERVATION CHECK: at the default config the SU auto backend must not drop recall
-    on the synthetic regime informative set vs the explicit Pearson backend. Either backend
-    may surface a different cluster boundary but SU should be no worse on retained informative
-    feature recall (any tie is fine; SU strictly worse triggers HONEST-NEGATIVE)."""
+    """KEY CONSERVATION CHECK: at the default config the SU auto backend must not drop recall on the synthetic regime informative set vs the explicit Pearson backend.
+    Either backend may surface a different cluster boundary but SU should be no worse on retained informative feature recall (any tie is fine; SU strictly worse
+    triggers HONEST-NEGATIVE)."""
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 

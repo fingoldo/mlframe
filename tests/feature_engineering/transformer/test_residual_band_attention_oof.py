@@ -1,7 +1,6 @@
-"""FE_TRANSFORMER_A-2 related finding (2026-08-05 audit): ``residual_band_attention.py`` is iter 60, the
-ROOT of this whole band-attention family, and its own docstring explicitly defended the in-sample
-fit-then-predict choice as "intentional -- measure residual under the LGB hypothesis class, not forecast
-unseen test residuals." Every later sibling (bidir_residual_band.py, decision_region_depth.py,
+"""FE_TRANSFORMER_A-2 related finding (2026-08-05 audit): ``residual_band_attention.py`` is iter 60, the ROOT of this whole band-attention family, and its own
+docstring explicitly defended the in-sample fit-then-predict choice as "intentional -- measure residual under the LGB hypothesis class, not forecast unseen test
+residuals." Every later sibling (bidir_residual_band.py, decision_region_depth.py,
 sign_residual_baseline.py, multi_temp_cbhr.py, class_balanced_hard_row.py, multi_baseline_hard_row.py,
 disagreement_band.py) treats the identical pattern as a bug and fixes it via inner-KFold(3) OOF. Fixed
 this root the same way for consistency, retracting the "intentional" framing.

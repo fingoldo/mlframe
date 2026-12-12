@@ -61,7 +61,8 @@ def _run_four_stages_together(self, stages, after_early_a, _y_np, _X_step_input,
 
 def _run_later_cascades(self, later, n_rows, n_cols):
     """The results of early_b, mid_a and mid_b run together on the best placement the machine allows, or ``None`` when they have to run one after another: the planner of
-    ``filters/_fe_plan`` first (``_fe_stage_planned``), then the three together when they fit the RAM, else the fastest order-keeping waves that do (``_fe_stage_waves``)."""
+    ``filters/_fe_plan`` first (``_fe_stage_planned``), then the three together when they fit the RAM, else the fastest order-keeping waves that do (``_fe_stage_waves``).
+    """
     from ._fe_stage_planned import planner_enabled, run_planned_cascades
 
     outs = run_planned_cascades(self, later, n_rows, n_cols) if planner_enabled() else None

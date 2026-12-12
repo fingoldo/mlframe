@@ -1,15 +1,12 @@
-"""``fe_gpu_has_vram_cushion`` accepts an already-probed ``(free_b, total_b)`` so a hot gate does not call
-``memGetInfo`` twice per dispatch (``_cmi_cuda._should_use_cuda`` queries it for its own relative cap immediately
-above the call).
+"""``fe_gpu_has_vram_cushion`` accepts an already-probed ``(free_b, total_b)`` so a hot gate does not call ``memGetInfo`` twice per dispatch
+(``_cmi_cuda._should_use_cuda`` queries it for its own relative cap immediately above the call).
 
-Three contracts: (1) the decision is identical whether the pair is supplied or probed internally, (2) a partial
-pair falls back to probing rather than mixing a stale value with a live one, (3) with no cupy the function is
-permissive, so a non-GPU host is never blocked by a probe it cannot make.
+Three contracts: (1) the decision is identical whether the pair is supplied or probed internally, (2) a partial pair falls back to probing rather than mixing a
+stale value with a live one, (3) with no cupy the function is permissive, so a non-GPU host is never blocked by a probe it cannot make.
 
-Contract (3) used to be written as a bare ``is True`` on the assumption that the dev box had no cupy. That made
-the assertion a statement about the machine rather than about the function: it passed on CI, where cupy is
-genuinely absent, and failed on any developer box with a GPU -- where the internal probe correctly returns False
-on a near-full card. The absence of cupy is now SIMULATED, so the test asserts the contract on every host.
+Contract (3) used to be written as a bare ``is True`` on the assumption that the dev box had no cupy. That made the assertion a statement about the machine
+rather than about the function: it passed on CI, where cupy is genuinely absent, and failed on any developer box with a GPU -- where the internal probe
+correctly returns False on a near-full card. The absence of cupy is now SIMULATED, so the test asserts the contract on every host.
 """
 
 import sys
@@ -22,9 +19,8 @@ from mlframe.feature_selection.filters._fe_gpu_vram import _cushion_bytes, fe_gp
 
 @pytest.fixture(autouse=True)
 def _fresh_oom_cooldown():
-    """Clear the GPU11-13 OOM cooldown: a caller-supplied-probe decline in one test (e.g. the manual-formula
-    test's below-cushion case) must not short-circuit a LATER test's internal-probe call here within the
-    cooldown window - several tests in this file (the partial-pair fallback) exercise the real probe path."""
+    """Clear the GPU11-13 OOM cooldown: a caller-supplied-probe decline in one test (e.g. the manual-formula test's below-cushion case) must not short-circuit a LATER
+    test's internal-probe call here within the cooldown window - several tests in this file (the partial-pair fallback) exercise the real probe path."""
     _v._reset_gpu_oom_cooldown()
     yield
     _v._reset_gpu_oom_cooldown()

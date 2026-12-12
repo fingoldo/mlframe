@@ -1,19 +1,13 @@
 """Regression test for the multilabel-MLP BCE dispatch in PytorchLightningClassifier.
 
 Pre-fix (commit ranges spanning 2026-05-20 fuzz combo c0030):
-``helpers.py:751`` defaults ``loss_fn = F.cross_entropy`` for the classifier
-path with no branch for multilabel. When the target is (N, K) with K >= 2, the
-estimator detected multilabel and built an MLP with K outputs — but CE got
-fed (N, K) Long labels and raised ``RuntimeError: The size of tensor a (K)
-must match the size of tensor b (N*K) at non-singleton dimension 1``.
+``helpers.py:751`` defaults ``loss_fn = F.cross_entropy`` for the classifier path with no branch for multilabel. When the target is (N, K) with K >= 2, the
+estimator detected multilabel and built an MLP with K outputs — but CE got fed (N, K) Long labels and raised ``RuntimeError: The size of tensor a (K) must match
+the size of tensor b (N*K) at non-singleton dimension 1``.
 
-Post-fix: ``_fit_common`` switches the per-fit ``loss_fn`` to
-``F.binary_cross_entropy_with_logits``, tags ``task_type="multilabel"`` so
-``predict_step`` applies sigmoid (not softmax), and bumps ``labels_dtype`` to
-float32 at the datamodule layer (BCE refuses Long). The estimator's
-``self.model_params`` / ``self.datamodule_params`` are NOT mutated — only the
-local per-fit copies — so subsequent fits on a SINGLE-LABEL target work
-unchanged.
+Post-fix: ``_fit_common`` switches the per-fit ``loss_fn`` to ``F.binary_cross_entropy_with_logits``, tags ``task_type="multilabel"`` so ``predict_step``
+applies sigmoid (not softmax), and bumps ``labels_dtype`` to float32 at the datamodule layer (BCE refuses Long). The estimator's ``self.model_params`` /
+``self.datamodule_params`` are NOT mutated — only the local per-fit copies — so subsequent fits on a SINGLE-LABEL target work unchanged.
 """
 
 from __future__ import annotations
@@ -30,8 +24,7 @@ from mlframe.training.neural.flat import MLPTorchModel
 
 
 def _build_classifier(n_features: int, max_epochs: int = 2) -> PytorchLightningClassifier:
-    """Mirror the helpers.py classifier-config defaults so this test exercises
-    the exact path the fuzz suite hits."""
+    """Mirror the helpers.py classifier-config defaults so this test exercises the exact path the fuzz suite hits."""
     import torch.nn.functional as F
 
     model_params = dict(
@@ -81,9 +74,8 @@ def test_multilabel_mlp_fits_with_bce_loss():
     """A 3-label multilabel target must train end-to-end without shape errors.
 
     This is the exact failure shape from fuzz combo c0030_6a14550a:
-    PytorchLightningClassifier + MLP + (N, K=3) multilabel target raised
-    RuntimeError ``The size of tensor a (3) must match the size of tensor
-    b (65536)`` because the CE-default loss got int64 (N, K) labels.
+    PytorchLightningClassifier + MLP + (N, K=3) multilabel target raised RuntimeError ``The size of tensor a (3) must match the size of tensor b (65536)`` because
+    the CE-default loss got int64 (N, K) labels.
     """
     rng = np.random.default_rng(20260520)
     n, p, k = 200, 8, 3
@@ -92,8 +84,7 @@ def test_multilabel_mlp_fits_with_bce_loss():
     y = (rng.random((n, k)) > 0.5).astype(np.int64)
 
     clf = _build_classifier(n_features=p, max_epochs=2)
-    # This used to raise inside Trainer.fit -> training_step ->
-    # cross_entropy(logits=(B, K), labels=(B, K)). Must train cleanly now.
+    # This used to raise inside Trainer.fit -> training_step -> cross_entropy(logits=(B, K), labels=(B, K)). Must train cleanly now.
     clf.fit(X, y)
     # Sanity: estimator correctly tagged itself.
     assert clf._is_multilabel is True
@@ -104,8 +95,7 @@ def test_multilabel_mlp_fits_with_bce_loss():
 
 
 def test_single_label_classification_still_uses_cross_entropy():
-    """The fix must NOT affect single-label classifiers. Sklearn-1D target
-    (N,) goes through the unchanged CE path; multi-class 1D target same."""
+    """The fix must NOT affect single-label classifiers. Sklearn-1D target (N,) goes through the unchanged CE path; multi-class 1D target same."""
     import torch.nn.functional as F
 
     rng = np.random.default_rng(20260520)
@@ -122,9 +112,8 @@ def test_single_label_classification_still_uses_cross_entropy():
 
 
 def test_estimator_params_not_mutated_by_multilabel_fit():
-    """The fix must NOT mutate self.model_params / self.datamodule_params —
-    sklearn clone() relies on constructor params being untouched, and a
-    follow-up fit on single-label data must NOT inherit the BCE override."""
+    """The fix must NOT mutate self.model_params / self.datamodule_params — sklearn clone() relies on constructor params being untouched, and a follow-up fit on
+    single-label data must NOT inherit the BCE override."""
     import torch.nn.functional as F
 
     rng = np.random.default_rng(20260520)

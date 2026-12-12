@@ -1,6 +1,5 @@
-"""Wave 13 (2a/2b): _adaptive_nbins.py loop-order swap in ``edges_optimal_joint`` and the
-``np.unique(..., return_counts=True)`` reuse in ``_compute_col_edges`` must be selection-equivalent to
-the pre-fix versions (same returned edges / same picked winning M), not just faster.
+"""Wave 13 (2a/2b): _adaptive_nbins.py loop-order swap in ``edges_optimal_joint`` and the ``np.unique(..., return_counts=True)`` reuse in ``_compute_col_edges``
+must be selection-equivalent to the pre-fix versions (same returned edges / same picked winning M), not just faster.
 """
 
 from __future__ import annotations
@@ -9,9 +8,8 @@ import numpy as np
 
 
 def test_edges_optimal_joint_matches_naive_loop_order_reference():
-    """Reference-implement the ORIGINAL for-M-outer/for-k-inner nesting inline and confirm the
-    production edges_optimal_joint (now outer-k/inner-M) returns byte-identical edges for several
-    seeds/candidate sets -- pins that the loop-order swap did not change which M wins."""
+    """Reference-implement the ORIGINAL for-M-outer/for-k-inner nesting inline and confirm the production edges_optimal_joint (now outer-k/inner-M) returns
+    byte-identical edges for several seeds/candidate sets -- pins that the loop-order swap did not change which M wins."""
     from mlframe.feature_selection.filters._adaptive_nbins import (
         edges_optimal_joint,
         _edges_from_quantiles,
@@ -70,9 +68,8 @@ def test_edges_optimal_joint_matches_naive_loop_order_reference():
 
 
 def test_compute_col_edges_sparse_dominance_fallback_matches():
-    """A sparse-dominance column (>50% mass at one value) exercises the return_counts reuse path in
-    _compute_col_edges (via the public per_feature_nbins dispatcher, method='mah' -- supervised, so it
-    collapses and triggers BOTH the collapsed-fallback and the sparse-dominance secondary fallback)."""
+    """A sparse-dominance column (>50% mass at one value) exercises the return_counts reuse path in _compute_col_edges (via the public per_feature_nbins dispatcher,
+    method='mah' -- supervised, so it collapses and triggers BOTH the collapsed-fallback and the sparse-dominance secondary fallback)."""
     from mlframe.feature_selection.filters._adaptive_nbins import per_feature_edges
 
     rng = np.random.default_rng(7)

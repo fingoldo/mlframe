@@ -3,11 +3,10 @@
 Run: python -m mlframe.inference._benchmarks.profile_native_gpu_shap
 
 Two parts:
-1. ``sweep()`` -- warm + best-of-5 A/B of the native booster path vs ``shap.Explainer`` on the SAME GPU-fit
-   model, across a wide n_rows/n_cols range. This is the follow-up to the original honest-negative (measured
-   at a single shape, n=30000 f=20) -- looking for a crossover point the original A/B could have missed.
-   Measured on this hardware (2026-07-11): ratio stayed in {0.99x, 1.01x, 1.04x, 1.01x, 1.09x} across
-   n_rows in {30000, 200000, 1000000} and n_cols in {20, 100, 300} -- noise-level everywhere, no crossover.
+1. ``sweep()`` -- warm + best-of-5 A/B of the native booster path vs ``shap.Explainer`` on the SAME GPU-fit model, across a wide n_rows/n_cols range. This is
+   the follow-up to the original honest-negative (measured at a single shape, n=30000 f=20) -- looking for a crossover point the original A/B could have missed.
+   Measured on this hardware (2026-07-11): ratio stayed in {0.99x, 1.01x, 1.04x, 1.01x, 1.09x} across n_rows in {30000, 200000, 1000000} and n_cols in {20, 100,
+   300} -- noise-level everywhere, no crossover.
 2. ``profile()`` -- cProfile of a representative call, to check for any avoidable overhead in the wrapper
    itself (DMatrix construction, split-off of the trailing base-value column).
 """

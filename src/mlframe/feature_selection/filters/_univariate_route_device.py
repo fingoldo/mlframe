@@ -74,7 +74,8 @@ def _block_cells(cp: Any, dev: Any, names: "list[str]", bases: "list[str]", degs
 
 def _fused_cells(cp: Any, dev: Any, names: "list[str]", chosen: list, degs: "list[int]", code: "dict[str, str]", robust: bool, sink: "dict[str, dict[str, np.ndarray]]") -> None:
     """Build the cells of the routed columns of the resident routing block ``dev`` (its columns are ``names``, their bases ``chosen``, ``None`` for a column the router left out) and store the complete ones in
-    ``sink``; the block is already on the device, so the cells cost no second upload. A failure other than running out of memory leaves the columns to the host builder."""
+    ``sink``; the block is already on the device, so the cells cost no second upload. A failure other than running out of memory leaves the columns to the host builder.
+    """
     keep = [j for j, b in enumerate(chosen) if b is not None]
     if not keep:
         return
@@ -164,7 +165,8 @@ def build_cells_on_device(X: Any, chosen: "dict[str, str]", degrees: Sequence[in
 
     Owner decision (2026-11-16): bit identity with the host cells and double precision are not required while the selected features stay the same. The host built each cell from a double precision fit axis one column at a time
     (the polynomial evaluators, and for rbf / sigmoid / pade / fourier their own njit kernels); here a block of columns is uploaded once and ``_gpu_evaluate_basis_matrix`` builds all of the block's
-    cells in a few launches. The recipes of the winners are rebuilt from the cell NAMES by the host path, which replays the same function to float32 rounding. Empty when the device cannot build them."""
+    cells in a few launches. The recipes of the winners are rebuilt from the cell NAMES by the host path, which replays the same function to float32 rounding. Empty when the device cannot build them.
+    """
     if not chosen:
         return {}
     try:

@@ -1,12 +1,9 @@
-"""Measurement-only bench for joblib site 6: ``estimators.py:163``'s
-``Parallel(n_jobs=n_jobs, max_nbytes=int(1e7), backend="threading")`` pool running
-``_one_perm`` (a full ``ksg_mi_with_target`` sklearn KNN-MI call on a shuffled target)
-inside ``ksg_mi_with_significance``.
+"""Measurement-only bench for joblib site 6: ``estimators.py:163``'s ``Parallel(n_jobs=n_jobs, max_nbytes=int(1e7), backend="threading")`` pool running
+``_one_perm`` (a full ``ksg_mi_with_target`` sklearn KNN-MI call on a shuffled target) inside ``ksg_mi_with_significance``.
 
-Each ``_one_perm`` call is itself sklearn's KSG estimator over ALL requested features at
-once (not a cheap per-permutation scalar) -- docstring cites ~1-2s serial for n=10000,
-p=100, n_permutations=50, i.e. ~20-40ms/call. This is a much heavier per-task unit than
-sites 1/2/3/5, so threading should plausibly pay off here; measuring to confirm.
+Each ``_one_perm`` call is itself sklearn's KSG estimator over ALL requested features at once (not a cheap per-permutation scalar) -- docstring cites ~1-2s
+serial for n=10000, p=100, n_permutations=50, i.e. ~20-40ms/call. This is a much heavier per-task unit than sites 1/2/3/5, so threading should plausibly pay off
+here; measuring to confirm.
 
 Run: PYTHONPATH=src python src/mlframe/feature_selection/filters/_benchmarks/bench_joblib_njobs_site6_ksg_perm_threading.py
 """

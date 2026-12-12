@@ -1,17 +1,13 @@
 """CPX24 microbench: three independent bootstrap.py hot-path candidates.
 
-(1) _jackknife_metric_idx LOO loop: per-iter ``np.delete(full, i)`` (O(n) copy +
-    searchsorted overhead) vs a boolean mask-flip ``full[mask]`` gather. Both are
-    O(n) per iter so the loop stays O(n^2) either way, but delete carries extra
-    per-call dispatch. Measure the per-iter delta and the full-loop delta.
+(1) _jackknife_metric_idx LOO loop: per-iter ``np.delete(full, i)`` (O(n) copy + searchsorted overhead) vs a boolean mask-flip ``full[mask]`` gather. Both are
+    O(n) per iter so the loop stays O(n^2) either way, but delete carries extra per-call dispatch. Measure the per-iter delta and the full-loop delta.
 
 (2) _auc_structural_components: rankdata called 3x (pooled concat, x-self, y-self).
     The three rankings are over DIFFERENT arrays (x|y, x, y) so they are NOT
-    derivable from one another -- this checks whether any sharing is even possible
-    and measures the cost so the REJECT verdict is numeric, not hand-waved.
+    derivable from one another -- this checks whether any sharing is even possible and measures the cost so the REJECT verdict is numeric, not hand-waved.
 
-(3) _ci_from_samples percentile path: np.percentile(samples, lo) + (.., hi) each
-    sort the SAME array -> 2 sorts. Presort once + linear-interp lookup -> 1 sort.
+(3) _ci_from_samples percentile path: np.percentile(samples, lo) + (.., hi) each sort the SAME array -> 2 sorts. Presort once + linear-interp lookup -> 1 sort.
     Fires once per metric per bootstrap_metric call.
 
 Run: python src/mlframe/evaluation/_benchmarks/bench_cpx24_loo_rank_percentile.py
@@ -87,9 +83,8 @@ def bench_rank(n_pos, n_neg):
         ry_self = stats.rankdata(y, method="average")
         return rx_all, ry_all, rx_self, ry_self
 
-    # Attempt: derive self-ranks from pooled argsort? Not possible in general.
-    # Document feasibility: self-rank of x depends only on x's internal order,
-    # pooled rank mixes y in -> no shared sort reuse without re-ranking.
+    # Attempt: derive self-ranks from pooled argsort? Not possible in general. Document feasibility: self-rank of x depends only on x's internal order, pooled rank
+    # mixes y in -> no shared sort reuse without re-ranking.
     res = old3()
     t_old = _best_of(old3, 1, repeats=5)
     return t_old, res

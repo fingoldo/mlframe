@@ -8,21 +8,18 @@ The B-loop is the bottleneck at production ``B`` (default ``swap_npermutations=1
 
 This module parallelizes the B-loop across cores WITHOUT copying the frame:
 
-  1. **Serial, cheap:** draw one per-row seed per shuffle from ``rng_m`` and shuffle ONLY the member column with numba
-     ``np.random`` into a ``(B, n)`` int64 array. The null distribution is the same as the serial path's (each draw is a
-     uniform permutation) but the individual draws differ; only the ``B < 8`` serial path keeps the legacy ``rng_m``
-     draws. ``B * n * 8`` bytes (e.g. 199 x 30k x 8 = 47 MB), NOT a frame copy.
-  2. **Parallel, expensive:** ``prange`` over the ``B`` shuffles, each iteration computing the per-draw
-     conditional MI from a THREAD-LOCAL shuffled column against the precomputed ``(Z)`` and ``(Y,Z)`` class
-     labelings. No iteration touches ``state.factors_data`` (Z and Y are read from it read-only, the shuffled
-     X is passed directly), so the parallel path needs no mutate-restore at all.
+  1. **Serial, cheap:** draw one per-row seed per shuffle from ``rng_m`` and shuffle ONLY the member column with numba ``np.random`` into a ``(B, n)`` int64
+     array. The null distribution is the same as the serial path's (each draw is a uniform permutation) but the individual draws differ; only the ``B < 8`` serial
+     path keeps the legacy ``rng_m`` draws. ``B * n * 8`` bytes (e.g. 199 x 30k x 8 = 47 MB), NOT a frame copy.
+  2. **Parallel, expensive:** ``prange`` over the ``B`` shuffles, each iteration computing the per-draw conditional MI from a THREAD-LOCAL shuffled column against
+     the precomputed ``(Z)`` and ``(Y,Z)`` class labelings. No iteration touches ``state.factors_data`` (Z and Y are read from it read-only, the shuffled X is passed
+     directly), so the parallel path needs no mutate-restore at all.
 
-The per-draw CMI is ``H(X,Z) + H(Y,Z) - H(Z) - H(X,Y,Z)``. ``H(Z)`` and ``H(Y,Z)`` are permutation-invariant
-(only X is shuffled) and hoisted once. ``H(X,Y,Z)`` melts the shuffled X onto the precomputed ``(Y,Z)`` class
-labels - BIT-IDENTICAL to the serial ``_entropy_x_onto_classes`` path. ``H(X,Z)`` melts the shuffled X onto
-the precomputed ``Z`` class labels; the serial path instead re-merges the sorted ``X u Z`` union, so the two
-sum the SAME nonzero-frequency multiset in a different order -> a ~1e-15 FP reduction-order delta that cannot
-move the ``null_rel >= member_rel`` count (the p-value is unchanged; validated in the regression test).
+The per-draw CMI is ``H(X,Z) + H(Y,Z) - H(Z) - H(X,Y,Z)``. ``H(Z)`` and ``H(Y,Z)`` are permutation-invariant (only X is shuffled) and hoisted once. ``H(X,Y,Z)``
+melts the shuffled X onto the precomputed ``(Y,Z)`` class labels - BIT-IDENTICAL to the serial ``_entropy_x_onto_classes`` path. ``H(X,Z)`` melts the shuffled X
+onto the precomputed ``Z`` class labels; the serial path instead re-merges the sorted ``X u Z`` union, so the two sum the SAME nonzero-frequency multiset in a
+different order -> a ~1e-15 FP reduction-order delta that cannot move the ``null_rel >= member_rel`` count (the p-value is unchanged; validated in the
+regression test).
 
 Selection contract (CLAUDE.md FE/MRMR bar): the member-null p-value ``(n_exceed + 1) / (B + 1)`` and hence the
 swap accept/reject decision at ``swap_alpha`` are statistically unchanged. The parallel path draws different (still uniform)
@@ -47,9 +44,8 @@ _PARALLEL_MIN_B = 8
 
 @njit(cache=True, nogil=True)
 def _entropy_col_onto_classes(x_col, nb_x, base_classes, base_nclasses, n_rows) -> float:
-    """H of the joint (X, base) where ``base`` is a dense 0..base_nclasses-1 labeling of the conditioning
-    variables. Histograms ``base_classes[row] + x_col[row] * base_nclasses`` once, prunes empty bins, and
-    reduces via the shared ``entropy`` (numpy ``.sum`` reduction) - BIT-IDENTICAL to the serial
+    """H of the joint (X, base) where ``base`` is a dense 0..base_nclasses-1 labeling of the conditioning variables. Histograms ``base_classes[row] + x_col[row] *
+    base_nclasses`` once, prunes empty bins, and reduces via the shared ``entropy`` (numpy ``.sum`` reduction) - BIT-IDENTICAL to the serial
     ``_entropy_x_onto_classes`` when ``base`` is the (Y,Z) labeling."""
     expected = base_nclasses * nb_x
     freqs = np.zeros(expected, dtype=np.int64)
@@ -73,10 +69,9 @@ def conditional_mi_col(
     """``I(X; Y | Z)`` for a STANDALONE candidate column ``x_col`` (not a factors_data index), given the
     precomputed dense class labelings of ``Z`` and ``(Y,Z)`` and their (permutation-invariant) entropies.
 
-    Substitutes ``x_col`` for the single X column the shared ``conditional_mi`` would read from
-    ``factors_data[:, x_idx]``; the Y and Z columns are already folded into ``z_classes`` / ``yz_classes``.
-    ``H(X,Y,Z)`` is bit-identical to the serial path; ``H(X,Z)`` differs only by FP reduction order (see the
-    module docstring)."""
+    Substitutes ``x_col`` for the single X column the shared ``conditional_mi`` would read from ``factors_data[:, x_idx]``; the Y and Z columns are already folded
+    into ``z_classes`` / ``yz_classes``. ``H(X,Y,Z)`` is bit-identical to the serial path; ``H(X,Z)`` differs only by FP reduction order (see the module
+    docstring)."""
     n = x_col.shape[0]
     h_xz = _entropy_col_onto_classes(x_col, nb_x, z_classes, z_nclasses, n)
     h_xyz = _entropy_col_onto_classes(x_col, nb_x, yz_classes, yz_nclasses, n)
@@ -100,9 +95,8 @@ def mi_col(x_col: np.ndarray, nb_x: int, y_classes: np.ndarray, y_nclasses: int,
 
 @njit(parallel=True, cache=True, nogil=True)
 def _member_null_cmi_prange(shuffles, nb_x, z_classes, z_nclasses, yz_classes, yz_nclasses, entropy_z, entropy_yz, member_rel) -> int:
-    """prange over the ``B`` pre-generated shuffles: count draws whose conditional MI meets/exceeds the
-    observed ``member_rel``. Each iteration reads its own row of ``shuffles`` and allocates its own histogram
-    (thread-local), so there is no shared mutable state - no frame copy, no mutate-restore."""
+    """prange over the ``B`` pre-generated shuffles: count draws whose conditional MI meets/exceeds the observed ``member_rel``. Each iteration reads its own row of
+    ``shuffles`` and allocates its own histogram (thread-local), so there is no shared mutable state - no frame copy, no mutate-restore."""
     B = shuffles.shape[0]
     exceed = np.zeros(B, dtype=np.int64)
     for b in prange(B):

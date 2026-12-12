@@ -1,10 +1,8 @@
-"""``check_prospective_fe_pairs`` - the FE pair-search core (candidate generation
-via unary+binary ops, batched MI + permutation noise-gate, prewarp / median-gate
+"""``check_prospective_fe_pairs`` - the FE pair-search core (candidate generation via unary+binary ops, batched MI + permutation noise-gate, prewarp / median-gate
 pseudo-unaries, chunked materialise, kernel-tuning dispatch).
 
-This is the irreducible single-function body of the ``_feature_engineering_pairs``
-subpackage; the supporting kernels / gates / dispatch live in sibling submodules
-and are re-exported from the package ``__init__``.
+This is the irreducible single-function body of the ``_feature_engineering_pairs`` subpackage; the supporting kernels / gates / dispatch live in sibling
+submodules and are re-exported from the package ``__init__``.
 """
 
 from __future__ import annotations
@@ -53,17 +51,13 @@ from ._pairs_core_parts import (_check_prospective_fe_pairs_part10, _check_prosp
 @numba.njit(cache=True, fastmath=False, nogil=True)
 def _abs_corr_zerofill_njit(a, b):
     """|Pearson corr| of ``a`` vs ``b`` treating any non-finite entry (NaN/+-inf) as 0.0 INLINE, in one pass -
-    bit-equivalent to ``abs(np.corrcoef(np.nan_to_num(a), np.nan_to_num(b))[0, 1])`` without materialising either
-    zero-filled copy or the 2x2 corrcoef matrix. This is the ZERO-FILL twin of ``_abs_corr_finite_njit`` (which
-    instead MASKS non-finite rows out) - deliberately kept separate rather than unified: a veto/dedup check
-    comparing two ENGINEERED columns (e.g. a winning composite against one of its own transformed operands, which
-    can legitimately contain NaN/Inf from a domain-invalid unary like log/sqrt) that was written against
-    nan_to_num-then-corrcoef semantics must keep that exact statistic - masking those rows out instead would
-    silently change which rows influence the veto decision. Returns 0.0 when either side is (near-)constant
-    post-zero-fill."""
-    # Two-pass centred, for the same reason as the masked twin above: recovering the variance from raw power
-    # sums by subtraction loses the answer entirely once the data carries an offset large relative to its
-    # spread, and the destroyed variance then trips the near-constant branch and returns a confident 0.0.
+    bit-equivalent to ``abs(np.corrcoef(np.nan_to_num(a), np.nan_to_num(b))[0, 1])`` without materialising either zero-filled copy or the 2x2 corrcoef matrix. This
+    is the ZERO-FILL twin of ``_abs_corr_finite_njit`` (which instead MASKS non-finite rows out) - deliberately kept separate rather than unified: a veto/dedup
+    check comparing two ENGINEERED columns (e.g. a winning composite against one of its own transformed operands, which can legitimately contain NaN/Inf from a
+    domain-invalid unary like log/sqrt) that was written against nan_to_num-then-corrcoef semantics must keep that exact statistic - masking those rows out instead
+    would silently change which rows influence the veto decision. Returns 0.0 when either side is (near-)constant post-zero-fill."""
+    # Two-pass centred, for the same reason as the masked twin above: recovering the variance from raw power sums by subtraction loses the answer entirely once the
+    # data carries an offset large relative to its spread, and the destroyed variance then trips the near-constant branch and returns a confident 0.0.
     n = a.shape[0]
     if b.shape[0] != n:
         raise ValueError("_abs_corr_zerofill_njit: a and b differ in length")
@@ -172,176 +166,111 @@ def _score_fe_pair_batch(
 
 # Notes on the parameters of check_prospective_fe_pairs (kept verbatim from the signature; [name] marks the parameter each block belongs to):
 # [subsample_n]
-# CRITICAL #2 follow-up: subsample rows for the MI sweep so the
-# transformed_vars + shared_buffer allocations scale with subsample_n rather
-# than the (possibly multi-million-row) full X. Survivor columns are still
-# produced at full n via _rebuild_full_survivor_col so the caller contract
-# is preserved. Default is the unified UNIFIED_FE_SUBSAMPLE_N (30k); the
-# standalone accuracy bench in bench_fe_pair_subsample_accuracy.py shows
-# jaccard=1.0 vs full at n_eff >= 50k on synthetic 3-pair-competition data.
-# 0 = use full data (legacy).
+# CRITICAL #2 follow-up: subsample rows for the MI sweep so the transformed_vars + shared_buffer allocations scale with subsample_n rather than the (possibly
+# multi-million-row) full X. Survivor columns are still produced at full n via _rebuild_full_survivor_col so the caller contract is preserved. Default is the
+# unified UNIFIED_FE_SUBSAMPLE_N (30k); the standalone accuracy bench in bench_fe_pair_subsample_accuracy.py shows jaccard=1.0 vs full at n_eff >= 50k on
+# synthetic 3-pair-competition data. 0 = use full data (legacy).
 # [shared_subsample_idx]
-# ONE shared FE subsample. When the caller (``_mrmr_fe_step``) passes the fit's single
-# shared row-index draw, the MI-sweep REUSES it verbatim instead of drawing its own subsample here -
-# so the pair-search, the polynom path and the sufficient-summary maxT floor all score the SAME rows
-# (one draw per fit, not N independent re-draws). ``None`` keeps the legacy per-call draw below.
+# ONE shared FE subsample. When the caller (``_mrmr_fe_step``) passes the fit's single shared row-index draw, the MI-sweep REUSES it verbatim instead of drawing
+# its own subsample here - so the pair-search, the polynom path and the sufficient-summary maxT floor all score the SAME rows (one draw per fit, not N independent
+# re-draws). ``None`` keeps the legacy per-call draw below.
 # [fe_subsample_stratify]
-# STRATIFIED SUBSAMPLE (R1). When True the MI-sweep row subsample below draws a
-# TARGET-STRATIFIED set of rows (per-class proportional for classification - guaranteeing the
-# rare class survives; y-quantile-bin proportional for regression - preserving the tails)
-# instead of the plain uniform ``rng.choice``. False (default) keeps the byte-identical legacy
-# uniform draw. The caller (``_mrmr_fe_step``) resolves the MRMR ``fe_subsample_stratify``
-# tri-state knob (None=auto) to a concrete bool via ``_resolve_fe_subsample_stratify``.
+# STRATIFIED SUBSAMPLE (R1). When True the MI-sweep row subsample below draws a TARGET-STRATIFIED set of rows (per-class proportional for classification -
+# guaranteeing the rare class survives; y-quantile-bin proportional for regression - preserving the tails) instead of the plain uniform ``rng.choice``. False
+# (default) keeps the byte-identical legacy uniform draw. The caller (``_mrmr_fe_step``) resolves the MRMR ``fe_subsample_stratify`` tri-state knob (None=auto) to
+# a concrete bool via ``_resolve_fe_subsample_stratify``.
 # [prewarp_enable]
-# PER-OPERAND PRE-WARP. When ``prewarp_enable`` is True the
-# unary/binary search gains, per raw operand, one extra "pseudo-unary"
-# ``prewarp(x)`` - a learned 1-D orthogonal-polynomial warp fit JOINTLY
-# across the pair via the rank-1 ALS sweep (``hermite_fe.fit_pair_prewarp_als``,
-# which reuses the orthogonal-poly path's ``warm_start_als_seed``; an
-# INDEPENDENT 1-D fit cannot recover the b-side of a product target whose
-# b-marginal is ~0). This lets the elementary unary/binary path represent a
-# within-operand non-monotone distortion such as ``a**3 - 2a`` that no single
-# library unary can express, so a target ``F3(F1(a), F2(b))`` with a
-# non-monotone inner ``F1`` becomes recoverable.
-# ``prewarp_y`` is the SAME discretised target codes (``classes_y``) the MI
-# sweep already scores against; the fit is supervised but the produced column
-# is a closed-form function of ``x`` alone, so replay is leak-safe (the
-# fitted coeffs are stored in the recipe by ``_mrmr_fe_step``). Default OFF
-# so behaviour on data that does not need it is byte-identical.
+# PER-OPERAND PRE-WARP. When ``prewarp_enable`` is True the unary/binary search gains, per raw operand, one extra "pseudo-unary" ``prewarp(x)`` - a learned 1-D
+# orthogonal-polynomial warp fit JOINTLY across the pair via the rank-1 ALS sweep (``hermite_fe.fit_pair_prewarp_als``, which reuses the orthogonal-poly path's
+# ``warm_start_als_seed``; an INDEPENDENT 1-D fit cannot recover the b-side of a product target whose b-marginal is ~0). This lets the elementary unary/binary
+# path represent a within-operand non-monotone distortion such as ``a**3 - 2a`` that no single library unary can express, so a target ``F3(F1(a), F2(b))`` with a
+# non-monotone inner ``F1`` becomes recoverable. ``prewarp_y`` is the SAME discretised target codes (``classes_y``) the MI sweep already scores against; the fit
+# is supervised but the produced column is a closed-form function of ``x`` alone, so replay is leak-safe (the fitted coeffs are stored in the recipe by
+# ``_mrmr_fe_step``). Default OFF so behaviour on data that does not need it is byte-identical.
 # [prewarp_y_continuous]
-# PREWARP ALS RECONSTRUCTION TARGET. The rank-1 ALS warp fit /
-# held-out validation / winning-spec reconstruction is a least-squares solve
-# of ``y ~ f(a)*g(b)``; its fidelity depends on the RESOLUTION of the target it
-# reconstructs. The target-rebin guard coarsens ``classes_y`` to the
-# 10-bin equal-frequency screening codes (correctly - the MI screen/gates need
-# the faithful coarse codes), but feeding those binned codes to the ALS dropped
+# PREWARP ALS RECONSTRUCTION TARGET. The rank-1 ALS warp fit / held-out validation / winning-spec reconstruction is a least-squares solve of ``y ~ f(a)*g(b)``;
+# its fidelity depends on the RESOLUTION of the target it reconstructs. The target-rebin guard coarsens ``classes_y`` to the 10-bin equal-frequency screening
+# codes (correctly - the MI screen/gates need the faithful coarse codes), but feeding those binned codes to the ALS dropped
 # the F-POLY non-monotone product reconstruction |corr| 0.97 -> 0.88. When the
-# CONTINUOUS target is threaded here it drives the ALS fit/validate/score ONLY;
-# the MI screen + every gate keep using ``classes_y`` codes. None -> legacy
+# CONTINUOUS target is threaded here it drives the ALS fit/validate/score ONLY; the MI screen + every gate keep using ``classes_y`` codes. None -> legacy
 # behaviour (ALS reconstructs against ``classes_y``).
 # [usability_y_continuous]
 # LINEAR-USABILITY GUARD TARGET. The leader-equivalence tie-break and the
 # noise-wrap |corr| guard must score against the CONTINUOUS regression target, NOT the
 # binned ``classes_y`` codes: on a heavy-tailed target the Pearson |corr| of a magnitude-
-# carrying form (e.g. ``a**2/b``) with the quantile-RANK codes COLLAPSES (~0.05) while a
-# bounded monotone warp (e.g. ``a/sqrt(b)``) scores higher (~0.4) - the EXACT INVERSE of
-# linear usability. The prewarp path already threaded continuous y, so the exhaustive
-# (prewarp-on) path was correct; the fast (prewarp-off) path fell back to ``classes_y`` and
-# picked the linearly-useless leg (biz_value_mrmr_fast_search MAE 0.05 -> 37). Thread the
-# continuous y here UNCONDITIONALLY (independent of prewarp) so both paths agree. None ->
-# legacy ``classes_y`` fallback (correct for classification / non-numeric y).
+# carrying form (e.g. ``a**2/b``) with the quantile-RANK codes COLLAPSES (~0.05) while a bounded monotone warp (e.g. ``a/sqrt(b)``) scores higher (~0.4) - the
+# EXACT INVERSE of linear usability. The prewarp path already threaded continuous y, so the exhaustive (prewarp-on) path was correct; the fast (prewarp-off) path
+# fell back to ``classes_y`` and picked the linearly-useless leg (biz_value_mrmr_fast_search MAE 0.05 -> 37). Thread the continuous y here UNCONDITIONALLY
+# (independent of prewarp) so both paths agree. None -> legacy ``classes_y`` fallback (correct for classification / non-numeric y).
 # [prewarp_uplift_threshold]
-# Minimum ratio (best-prewarp-MI / best-nonprewarp-MI) for the alternative
-# acceptance path. 1.20 = the prewarp must beat the elementary library by
-# >= 20% engineered MI to be admitted past the joint-prevalence gate. Tuned
-# to fire on the F-POLY non-monotone inner (measured uplift ~1.42x) while
-# staying silent on linear/monotone/noise (uplift ~1.0x there).
+# Minimum ratio (best-prewarp-MI / best-nonprewarp-MI) for the alternative acceptance path. 1.20 = the prewarp must beat the elementary library by >= 20%
+# engineered MI to be admitted past the joint-prevalence gate. Tuned to fire on the F-POLY non-monotone inner (measured uplift ~1.42x) while staying silent on
+# linear/monotone/noise (uplift ~1.0x there).
 # [prewarp_min_val_corr]
-# Held-out floor for the out-of-sample prewarp validation: a warp fit on a
-# train slice is kept only if its rank-1 reconstruction f(a)*g(b) tracks y on
+# Held-out floor for the out-of-sample prewarp validation: a warp fit on a train slice is kept only if its rank-1 reconstruction f(a)*g(b) tracks y on
 # a held-out slice with |corr| >= this. Rejects supervised overfitting on noise
 # operands at small n; 0.0 disables (legacy in-sample-only fit).
 # [fe_gate_med_enable]
-# PER-OPERAND MEDIAN GATE. When ``fe_gate_med_enable`` is True the
-# unary/binary search gains, per raw operand, one extra "pseudo-unary"
-# ``gate_med(x) = (x > train_median_x).astype(float)``. Combined with the
-# existing ``mul`` binary this lets the elementary path represent the
-# median-gated operators ``(a > median_a) * b`` (``mul(gate_med(a), b)``) and
-# the conjunction ``(a > median_a) & (b > median_b)``
-# (``mul(gate_med(a), gate_med(b))``) that a bilinear product cannot - the
-# signal is non-product / conditional. Unlike a fixed threshold-0 gate, the
-# median ADAPTS the split to each operand's distribution, so it recovers the
-# gate on shifted / skewed operands where threshold-0 is useless (measured
-# skew-bench: gated_med +0.0355 / thr_and_med +0.0435 downstream-AUC d_mean
-# vs raw, beating products +0.022/+0.020 and threshold-0 +0.009/+0.0001).
-# The fitted state is ONE float per operand (the TRAIN median), stored in the
-# recipe by ``_mrmr_fe_step`` for leak-safe closed-form replay (no y, no
-# test-time recompute). The median does not overfit, so - unlike prewarp -
-# NO held-out validation is needed; the gate is still subject to the same
-# MI-prevalence / external-validation acceptance gates every engineered
-# feature passes (it competes on equal footing in the per-pair MI sweep and
-# wins via ``best_mi`` only where the conditional form genuinely beats the
-# library). Default OFF so behaviour is byte-identical when not requested.
+# PER-OPERAND MEDIAN GATE. When ``fe_gate_med_enable`` is True the unary/binary search gains, per raw operand, one extra "pseudo-unary" ``gate_med(x) = (x >
+# train_median_x).astype(float)``. Combined with the existing ``mul`` binary this lets the elementary path represent the median-gated operators ``(a > median_a) *
+# b`` (``mul(gate_med(a), b)``) and the conjunction ``(a > median_a) & (b > median_b)`` (``mul(gate_med(a), gate_med(b))``) that a bilinear product cannot - the
+# signal is non-product / conditional. Unlike a fixed threshold-0 gate, the median ADAPTS the split to each operand's distribution, so it recovers the gate on
+# shifted / skewed operands where threshold-0 is useless (measured skew-bench: gated_med +0.0355 / thr_and_med +0.0435 downstream-AUC d_mean vs raw, beating
+# products +0.022/+0.020 and threshold-0 +0.009/+0.0001). The fitted state is ONE float per operand (the TRAIN median), stored in the recipe by ``_mrmr_fe_step``
+# for leak-safe closed-form replay (no y, no test-time recompute). The median does not overfit, so - unlike prewarp - NO held-out validation is needed; the gate
+# is still subject to the same MI-prevalence / external-validation acceptance gates every engineered feature passes (it competes on equal footing in the per-pair
+# MI sweep and wins via ``best_mi`` only where the conditional form genuinely beats the library). Default OFF so behaviour is byte-identical when not requested.
 # [serial_main_thread]
-# OPT-A: True when the caller (``_mrmr_fe_step``) dispatches this on the
-# SERIAL MAIN THREAD with NO joblib threading nest (the ``len(X) < 50000`` /
-# ``len(prospective_pairs) < 2`` branch). On that path the FE materialise / searchsorted
-# kernels may use their ``parallel=True`` column-prange twins (a numba prange is safe -
-# nothing nests it). On the joblib ``backend="threading"`` path this stays False so the
-# serial ``nogil`` kernels are used (a nested prange deadlocks the threading layer).
-# Byte-identical either way - only thread-count of the embarrassingly-parallel per-column
-# work changes. Default False = the always-safe serial path.
+# OPT-A: True when the caller (``_mrmr_fe_step``) dispatches this on the SERIAL MAIN THREAD with NO joblib threading nest (the ``len(X) < 50000`` /
+# ``len(prospective_pairs) < 2`` branch). On that path the FE materialise / searchsorted kernels may use their ``parallel=True`` column-prange twins (a numba
+# prange is safe - nothing nests it). On the joblib ``backend="threading"`` path this stays False so the serial ``nogil`` kernels are used (a nested prange
+# deadlocks the threading layer). Byte-identical either way - only thread-count of the embarrassingly-parallel per-column work changes. Default False = the
+# always-safe serial path.
 # [allow_engineered_operands]
-# ENGINEERED-OPERAND FEED-FORWARD. When True (default), an operand var
-# that is NOT a raw ``feature_names_in_`` column (i.e. it is an engineered column
-# appended by a prior FE step, hence absent from ``original_cols``) is resolved by
-# NAME from the augmented frame ``X`` rather than skipped. This lets the step-k>1
-# pair search build COMPOSITES of two engineered features - e.g. the additive
-# ``add(div(sqr(a),abs(b)), mul(log(c),sin(d)))`` that captures ~the entire
-# deterministic signal of ``y = a**2/b + log(c)*sin(d)``. The number of engineered
-# operands fed back is capped UPSTREAM (``fe_max_engineered_operands`` in
-# ``_mrmr_fe_step``) so the O(k^2) pair count stays bounded. Set False to restore
-# the legacy raw-only operand pool (no engineered x engineered composites).
+# ENGINEERED-OPERAND FEED-FORWARD. When True (default), an operand var that is NOT a raw ``feature_names_in_`` column (i.e. it is an engineered column appended by
+# a prior FE step, hence absent from ``original_cols``) is resolved by NAME from the augmented frame ``X`` rather than skipped. This lets the step-k>1 pair search
+# build COMPOSITES of two engineered features - e.g. the additive ``add(div(sqr(a),abs(b)), mul(log(c),sin(d)))`` that captures ~the entire deterministic signal
+# of ``y = a**2/b + log(c)*sin(d)``. The number of engineered operands fed back is capped UPSTREAM (``fe_max_engineered_operands`` in ``_mrmr_fe_step``) so the
+# O(k^2) pair count stays bounded. Set False to restore the legacy raw-only operand pool (no engineered x engineered composites).
 # [engineered_operand_values]
-# ENGINEERED-OPERAND CONTINUOUS VALUES. ``{engineered_col_name ->
-# full-n float64 ndarray}`` of the CONTINUOUS engineered values produced by prior
-# FE steps. ``_extval_raw_col`` reads this for engineered operands so the pair
-# search combines the CONTINUOUS values rather than the augmented frame's
-# DISCRETISED bin codes (combining codes is severely lossy - it sinks the
-# additive composite below the engineered-MI gate). ``None`` (default) -> fall
-# back to the by-name frame extract (bin codes), preserving the legacy behaviour.
+# ENGINEERED-OPERAND CONTINUOUS VALUES. ``{engineered_col_name -> full-n float64 ndarray}`` of the CONTINUOUS engineered values produced by prior FE steps.
+# ``_extval_raw_col`` reads this for engineered operands so the pair search combines the CONTINUOUS values rather than the augmented frame's DISCRETISED bin codes
+# (combining codes is severely lossy - it sinks the additive composite below the engineered-MI gate). ``None`` (default) -> fall back to the by-name frame extract
+# (bin codes), preserving the legacy behaviour.
 # [fe_multi_emit_max_per_pair]
-# MULTI-CANDIDATE DIVERSE EMISSION. Per raw pair, the search picks the
-# single MAX-target-MI engineered form and discards every other. But MI is a RANK
-# statistic blind to LINEAR usability: on F2 ``log(2c)*sin(d/3)`` the MI-winner
-# ``sub(exp(c),cbrt(d))`` (MI 0.288) helps a LINEAR downstream by ~0 (MAE 0.092->0.093)
-# while the lower-MI ``mul(log(c),sin(d))`` (MI 0.264, INSIDE the 0.85 leaders band) is
-# the linearly-aligned additive term and cuts MAE 0.092->0.063. Emitting only one loses
-# whichever the actual model needs. With ``fe_multi_emit_max_per_pair > 1`` the search
-# additionally emits the next DISTINCT forms (greedy by target MI, skipping any whose
-# continuous values correlate above ``fe_multi_emit_diversity_corr`` with an
-# already-emitted column, down to ``fe_multi_emit_mi_floor`` x best_mi) - a tree-friendly
-# AND a linear-friendly form both survive, and the downstream MRMR redundancy gate prunes
-# any residual overlap. The cap + the diversity filter keep it from flooding near-duplicates.
+# MULTI-CANDIDATE DIVERSE EMISSION. Per raw pair, the search picks the single MAX-target-MI engineered form and discards every other. But MI is a RANK statistic
+# blind to LINEAR usability: on F2 ``log(2c)*sin(d/3)`` the MI-winner ``sub(exp(c),cbrt(d))`` (MI 0.288) helps a LINEAR downstream by ~0 (MAE 0.092->0.093) while
+# the lower-MI ``mul(log(c),sin(d))`` (MI 0.264, INSIDE the 0.85 leaders band) is the linearly-aligned additive term and cuts MAE 0.092->0.063. Emitting only one
+# loses whichever the actual model needs. With ``fe_multi_emit_max_per_pair > 1`` the search additionally emits the next DISTINCT forms (greedy by target MI,
+# skipping any whose continuous values correlate above ``fe_multi_emit_diversity_corr`` with an already-emitted column, down to ``fe_multi_emit_mi_floor`` x
+# best_mi) - a tree-friendly AND a linear-friendly form both survive, and the downstream MRMR redundancy gate prunes any residual overlap. The cap + the diversity
+# filter keep it from flooding near-duplicates.
 # [fe_pair_usability_admission_enable]
-# TAIL-CONCENTRATION USABILITY ADMISSION. When a raw pair's true signal is tail-concentrated
-# (rank-MI collapses in the clean bulk under heavy outliers) the rank-MI winner-selection + engineered-MI
-# prevalence gate both mis-rank / drop the genuine linearly-usable form. When enabled, a pair the detector
+# TAIL-CONCENTRATION USABILITY ADMISSION. When a raw pair's true signal is tail-concentrated (rank-MI collapses in the clean bulk under heavy outliers) the
+# rank-MI winner-selection + engineered-MI prevalence gate both mis-rank / drop the genuine linearly-usable form. When enabled, a pair the detector
 # flags (best raw bivariate-form |corr(continuous y)| clears ``min_corr`` AND beats the best single-operand
 # form by ``pairness_margin``) promotes its |corr|-best engineered form as the winner and is admitted past
 # the engineered-MI gate. Default ON; the detector is FALSE for canonical fixtures + non-tail data, so
 # those are byte-identical. Threaded from the MRMR ``fe_pair_usability_admission_*`` knobs.
 # [concurrent_workers]
-# LARGE-N PEAK-MEMORY FIX. Number of ``check_prospective_fe_pairs`` calls
-# that may run CONCURRENTLY in this process. On the serial-main-thread path this is 1; on
-# the joblib ``backend="threading"`` path it is ``n_jobs`` (each thread allocates its OWN
-# candidate / chunk / disc / MI buffers in the SHARED address space, so the per-call RAM
-# budget must be divided by the worker count or N threads collectively OOM). Used only to
-# SIZE the candidate buffers (chunk width + shared-buffer fit check) - never changes which
-# candidates are produced or their MI, so selection stays byte-identical.
+# LARGE-N PEAK-MEMORY FIX. Number of ``check_prospective_fe_pairs`` calls that may run CONCURRENTLY in this process. On the serial-main-thread path this is 1; on
+# the joblib ``backend="threading"`` path it is ``n_jobs`` (each thread allocates its OWN candidate / chunk / disc / MI buffers in the SHARED address space, so
+# the per-call RAM budget must be divided by the worker count or N threads collectively OOM). Used only to SIZE the candidate buffers (chunk width + shared-buffer
+# fit check) - never changes which candidates are produced or their MI, so selection stays byte-identical.
 # [fe_mm_debias_prevalence]
-# MILLER-MADOW DEBIAS of the joint-prevalence RATIO gate (+ #4).
-# The gate ``best_mi / pair_mi > fe_min_engineered_mi_prevalence`` compares a 1-D
-# engineered MI (over ~``quantization_nbins`` bins) against a 2-D joint MI (over
-# ~``nbins^2`` bins). Both are RAW plug-in MIs whose positive finite-sample bias is
-# ``(k_x-1)(k_y-1)/2n``; the JOINT denominator's term is ~``nbins``x larger, so the raw
-# ratio is structurally depressed below 1.0 at small/moderate n. When True we subtract the
-# Miller-Madow MI bias term (OCCUPIED bin counts, #4) from BOTH sides before the ratio,
-# with a denominator-positivity guard that falls back to the raw ratio when the joint bias
-# swamps the finite-sample joint MI; the order-2 maxT floor is MM-debiased CONSISTENTLY
-# upstream (IRON RULE). bench-rejected as DEFAULT (2026-06-09): the isolated ratio fix is
-# real but it adds 0 end-to-end recovery on clean synergy (the marginal-uplift fallback
-# already recovers it) and ADMITS cross-mix noise on the weak F2 (cross-mix 3/10 -> 9/10
-# seeds, genuine_ab 10/10 -> 8/10). Default False (opt-in); see the full numbers + rationale
-# on ``MRMR.fe_mm_debias_prevalence``. False == legacy raw-plug-in ratio (byte-reproduction).
+# MILLER-MADOW DEBIAS of the joint-prevalence RATIO gate (+ #4). The gate ``best_mi / pair_mi > fe_min_engineered_mi_prevalence`` compares a 1-D engineered MI
+# (over ~``quantization_nbins`` bins) against a 2-D joint MI (over ~``nbins^2`` bins). Both are RAW plug-in MIs whose positive finite-sample bias is
+# ``(k_x-1)(k_y-1)/2n``; the JOINT denominator's term is ~``nbins``x larger, so the raw ratio is structurally depressed below 1.0 at small/moderate n. When True
+# we subtract the Miller-Madow MI bias term (OCCUPIED bin counts, #4) from BOTH sides before the ratio, with a denominator-positivity guard that falls back to the
+# raw ratio when the joint bias swamps the finite-sample joint MI; the order-2 maxT floor is MM-debiased CONSISTENTLY upstream (IRON RULE). bench-rejected as
+# DEFAULT (2026-06-09): the isolated ratio fix is real but it adds 0 end-to-end recovery on clean synergy (the marginal-uplift fallback already recovers it) and
+# ADMITS cross-mix noise on the weak F2 (cross-mix 3/10 -> 9/10 seeds, genuine_ab 10/10 -> 8/10). Default False (opt-in); see the full numbers + rationale on
+# ``MRMR.fe_mm_debias_prevalence``. False == legacy raw-plug-in ratio (byte-reproduction).
 # [rejection_ledger_out]
-# REJECTION-LEDGER out-param (additive). When a list is passed, every pair
-# the per-pair acceptance gate REJECTS (joint-prevalence floor AND the marginal-uplift /
-# joint-recovery fallback both declined) appends one record dict carrying the operands,
-# the winning binary operator, the observed best_mi/pair_mi ratio, the prevalence
-# threshold, and the marginal-uplift diagnostics - all values the gate ALREADY computed,
-# no recompute. The caller (``_mrmr_fe_step``) drains it into ``self``'s fe rejection
-# ledger. ``None`` (default) = legacy behaviour, no records captured.
+# REJECTION-LEDGER out-param (additive). When a list is passed, every pair the per-pair acceptance gate REJECTS (joint-prevalence floor AND the marginal-uplift /
+# joint-recovery fallback both declined) appends one record dict carrying the operands, the winning binary operator, the observed best_mi/pair_mi ratio, the
+# prevalence threshold, and the marginal-uplift diagnostics - all values the gate ALREADY computed, no recompute. The caller (``_mrmr_fe_step``) drains it into
+# ``self``'s fe rejection ledger. ``None`` (default) = legacy behaviour, no records captured.
 @fe_timed("stage:check_prospective_pairs")
 def check_prospective_fe_pairs(
     prospective_pairs: dict,
@@ -399,14 +328,12 @@ def check_prospective_fe_pairs(
     """Search ``prospective_pairs`` for engineered unary/binary transforms whose MI against ``classes_y`` clears the
     joint-prevalence and external-validation gates, and materialise the surviving engineered columns.
 
-    This is the core FE pair-search kernel: for each candidate pair it builds the unary-transform pool of both
-    operands (optionally extended with a per-operand pre-warp and/or median gate), evaluates every configured
-    binary operator on top, scores each resulting form's MI against the (optionally subsampled, optionally
-    stratified) target, and admits the best form(s) per pair once they beat the raw pair's joint MI by
-    ``fe_min_engineered_mi_prevalence`` (or pass one of the marginal-uplift / tail-concentration fallback
-    admission paths). Engineered-operand feed-forward lets step-k>1 searches compose earlier engineered columns
-    into higher-order composites. Returns the accepted engineered features plus their recipes for later
-    leak-safe replay; declined pairs are recorded to ``rejection_ledger_out`` when provided.
+    This is the core FE pair-search kernel: for each candidate pair it builds the unary-transform pool of both operands (optionally extended with a per-operand
+    pre-warp and/or median gate), evaluates every configured binary operator on top, scores each resulting form's MI against the (optionally subsampled, optionally
+    stratified) target, and admits the best form(s) per pair once they beat the raw pair's joint MI by ``fe_min_engineered_mi_prevalence`` (or pass one of the
+    marginal-uplift / tail-concentration fallback admission paths). Engineered-operand feed-forward lets step-k>1 searches compose earlier engineered columns into
+    higher-order composites. Returns the accepted engineered features plus their recipes for later leak-safe replay; declined pairs are recorded to
+    ``rejection_ledger_out`` when provided.
     """
     st, _pair_pbar, _pair_mi, _can_hoist_shared_buffer, _rebuild_full_survivor_col, discretize_array, discretize_2d_quantile_batch, get_new_feature_name, gpu_compatible_unary_names, logger, mi_direct, batch_mi_with_noise_gate, use_su_normalization, X, _full_n_rows, _use_subsample, _sample_idx, classes_y, classes_y_safe, freqs_y, _extval_raw_col_cache = _check_prospective_fe_pairs_part3(
         X, subsample_seed, shared_subsample_idx, subsample_n, fe_subsample_stratify, classes_y, classes_y_safe, freqs_y, verbose,
@@ -423,13 +350,10 @@ def check_prospective_fe_pairs(
         quantization_dtype, classes_y, classes_y_safe, freqs_y, fe_min_nonzero_confidence, fe_npermutations, prospective_pairs, X, verbose,
     )
 
-    # The executor and the double chunk buffer are torn down in a `finally`. They used to be created here
-    # and shut down ~200 lines later at the end of the sweep, with nothing covering the span: any exception
-    # in the pair loop -- a cupy OutOfMemoryError, a kernel launch failure, a KeyboardInterrupt -- skipped the
-    # shutdown. ThreadPoolExecutor registers its worker with threading._register_atexit, so the thread
-    # survived to interpreter exit, and a still-pending future kept the shared buffers alive with it: at a
-    # 2M-row chunk over 40 operands that is 640 MB per buffer, 1.28 GB for the pair, retained for the rest
-    # of the process.
+    # The executor and the double chunk buffer are torn down in a `finally`. They used to be created here and shut down ~200 lines later at the end of the sweep, with
+    # nothing covering the span: any exception in the pair loop -- a cupy OutOfMemoryError, a kernel launch failure, a KeyboardInterrupt -- skipped the shutdown.
+    # ThreadPoolExecutor registers its worker with threading._register_atexit, so the thread survived to interpreter exit, and a still-pending future kept the shared
+    # buffers alive with it: at a 2M-row chunk over 40 operands that is 640 MB per buffer, 1.28 GB for the pair, retained for the rest of the process.
     try:
 
         _sweep_best_mi, _gpu_mat_on, _op_code_arr_all, _op_code_arr, _mi_band, _fe_env_gate, _pair_family_alpha = _check_prospective_fe_pairs_part5(

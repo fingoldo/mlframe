@@ -1,9 +1,8 @@
 """Measured verdict on the ICE-kernel argsort (compute_probabilistic_multiclass_error hotspot).
 
-The per-class AUC walk in _batch_per_class_ice_kernel only accumulates at tie-run boundaries, so BOTH roc_auc
-and pr_auc are invariant to the within-tie argsort order -> kind="mergesort" (stable) is not required for
-correctness. But numba's own argsort is known-slow (a rejected note in fast_roc_auc: numba quicksort 0.22-0.46x
-vs numpy). So this benches, at the real binary K=1 shape, whether:
+The per-class AUC walk in _batch_per_class_ice_kernel only accumulates at tie-run boundaries, so BOTH roc_auc and pr_auc are invariant to the within-tie argsort
+order -> kind="mergesort" (stable) is not required for correctness. But numba's own argsort is known-slow (a rejected note in fast_roc_auc: numba quicksort
+0.22-0.46x vs numpy). So this benches, at the real binary K=1 shape, whether:
   (a) mergesort -> quicksort inside the njit kernel is actually faster (numba impl), and
   (b) whether pulling the argsort out to numpy's C argsort (per-class, then a walk-only njit kernel) wins,
 against bit-identity of the resulting ICE. Prints the verdict.

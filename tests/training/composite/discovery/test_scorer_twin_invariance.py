@@ -1,9 +1,8 @@
 """Every per-spec scorer in composite discovery is registered, and a y-scale scorer cannot tell a transform from its twin.
 
-A transform ``t`` and its scaled twin (``T x 100`` forward, ``/ 100`` before the inverse) reconstruct the same y, so a
-score in y units must be the same for both: a scorer that differs is reading the T scale, and would rank a compressive
-transform above an additive one for shrinking T (the WAIC defect, DSC-10). T-scale scorers exist on purpose (WAIC, the
-region-adaptive variance ratio); each is registered with the guard that keeps it from comparing different T scales.
+A transform ``t`` and its scaled twin (``T x 100`` forward, ``/ 100`` before the inverse) reconstruct the same y, so a score in y units must be the same for
+both: a scorer that differs is reading the T scale, and would rank a compressive transform above an additive one for shrinking T (the WAIC defect, DSC-10).
+T-scale scorers exist on purpose (WAIC, the region-adaptive variance ratio); each is registered with the guard that keeps it from comparing different T scales.
 
 ``SPEC_SCORERS`` holds every discovery function whose name marks a score (``*_rmse*``, ``*waic*``, ``*mi_gain*``,
 ``*_score*``); the meta-guard fails on a new one until it is registered.

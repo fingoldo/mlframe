@@ -1,11 +1,8 @@
 """CPX27 regression: incremental sorted ACI buffer == per-step ``np.sort``.
 
-The online ACI radius helper was changed from a full ``np.sort`` of the rolling
-FIFO window every step to an incrementally-maintained sorted buffer
-(``bisect.insort`` on append, ``bisect``-located eviction). The per-step radius
-is a plain integer-rank index (no interpolation), so the new path must be
-BIT-IDENTICAL to the old one over a long sequence -- including the saturation
-branches (alpha_t driven to 0 / 1) and the eviction path once the window fills.
+The online ACI radius helper was changed from a full ``np.sort`` of the rolling FIFO window every step to an incrementally-maintained sorted buffer
+(``bisect.insort`` on append, ``bisect``-located eviction). The per-step radius is a plain integer-rank index (no interpolation), so the new path must be
+BIT-IDENTICAL to the old one over a long sequence -- including the saturation branches (alpha_t driven to 0 / 1) and the eviction path once the window fills.
 
 This test pins identity against a vendored copy of the pre-change kernel.
 """
@@ -47,8 +44,7 @@ def test_cpx27_sorted_buffer_radius_bit_identical(buffer_n):
     """Cpx27 sorted buffer radius bit identical."""
     rng = np.random.default_rng(20260623)
     steps = 8000
-    # Heavy-tailed magnitudes + duplicate-prone small ints to stress the
-    # bisect-eviction (ties must be removed value-for-value, not positionally).
+    # Heavy-tailed magnitudes + duplicate-prone small ints to stress the bisect-eviction (ties must be removed value-for-value, not positionally).
     residuals = np.concatenate(
         [
             np.abs(rng.normal(size=steps // 2)),

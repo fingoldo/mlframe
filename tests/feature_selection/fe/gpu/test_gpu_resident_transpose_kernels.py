@@ -1,8 +1,7 @@
-"""GPU_INFRA_B-7 fix (mrmr_audit_2026-07-22): the coalesced tiled-transpose kernel family
-(_transpose_to_cm/_transpose_cm_to_rm/transpose_codes_to_cm) had no isolated/direct unit test anywhere in
-the suite -- coverage was indirect only, via whatever K/n shapes the canonical GPU fit / parity tests happen
-to exercise end-to-end. This pins non-multiple-of-32 K/n shapes (plus K=1, n=1) directly against
-cp.ascontiguousarray(x.T) for both directions and f32/f64/int8/int16 dtypes.
+"""GPU_INFRA_B-7 fix (mrmr_audit_2026-07-22): the coalesced tiled-transpose kernel family (_transpose_to_cm/_transpose_cm_to_rm/transpose_codes_to_cm) had no
+isolated/direct unit test anywhere in the suite -- coverage was indirect only, via whatever K/n shapes the canonical GPU fit / parity tests happen to exercise
+end-to-end. This pins non-multiple-of-32 K/n shapes (plus K=1, n=1) directly against cp.ascontiguousarray(x.T) for both directions and f32/f64/int8/int16
+dtypes.
 """
 
 from __future__ import annotations

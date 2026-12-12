@@ -3,10 +3,8 @@
 - D1: the vectorised leak-corr filter mean-imputed NaN cells, diluting |corr|
   by ~sqrt(frac_finite); an exact y-copy with a few NaN rows then slipped the
   forbidden-base threshold and could become the composite base.
-- D2: iter_transform crashed on auto-promoted multi-base specs (extracted only
-  base_column as a 1-D array; the multi forward expects (n,K)).
-- D3: _linear_residual_multi_fit / forward_stepwise had no finite-row masking,
-  so NaN-bearing lag bases silently disabled the default-ON multi-base promotion.
+- D2: iter_transform crashed on auto-promoted multi-base specs (extracted only base_column as a 1-D array; the multi forward expects (n,K)).
+- D3: _linear_residual_multi_fit / forward_stepwise had no finite-row masking, so NaN-bearing lag bases silently disabled the default-ON multi-base promotion.
 """
 
 from __future__ import annotations
@@ -102,8 +100,7 @@ class TestMultiBaseFiniteMasking:
     """Groups tests covering multi base finite masking."""
     def test_fit_recovers_alphas_with_leading_nan(self) -> None:
         """D3: _linear_residual_multi_fit must recover the true alphas even
-        when a base column carries leading NaN (lag/rolling base). Pre-fix the
-        OLS raised LinAlgError -> all-zero collinear fallback."""
+        when a base column carries leading NaN (lag/rolling base). Pre-fix the OLS raised LinAlgError -> all-zero collinear fallback."""
         rng = np.random.default_rng(3)
         n = 4000
         b1 = rng.normal(0.0, 1.0, size=n)
@@ -116,9 +113,8 @@ class TestMultiBaseFiniteMasking:
         np.testing.assert_allclose(params["alphas"][1], 3.0, rtol=0.05)
 
     def test_forward_stepwise_promotes_with_nan_lag_base(self) -> None:
-        """D3/A9 biz_value: on y = b1 + b2 + eps where b1 has a leading NaN,
-        forward-stepwise must still promote to BOTH bases (the benchmark-
-        validated win that silently died on NaN lag bases)."""
+        """D3/A9 biz_value: on y = b1 + b2 + eps where b1 has a leading NaN, forward-stepwise must still promote to BOTH bases (the benchmark-validated win that silently
+        died on NaN lag bases)."""
         rng = np.random.default_rng(4)
         n = 5000
         b1 = rng.normal(0.0, 1.0, size=n)

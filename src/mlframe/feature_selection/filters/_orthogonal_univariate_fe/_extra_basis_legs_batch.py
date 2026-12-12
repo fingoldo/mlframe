@@ -73,7 +73,8 @@ def _device_block(sources: "list[np.ndarray]", slot: "list[int]", metas: "list[d
 def fill_fourier_legs(out_cols: dict, meta: dict, names: "list[str]", xs: "dict[str, np.ndarray]") -> None:
     """Replace the ``None`` placeholders of ``names`` in ``out_cols`` by their legs and drop (from ``out_cols`` and ``meta``) the ones that are constant.
 
-    ``meta[name]`` carries ``src`` (a key of ``xs``), ``kind``, ``freq``, ``lo``, ``span`` and ``power``; ``xs`` are the finite source columns, all of one length and dtype."""
+    ``meta[name]`` carries ``src`` (a key of ``xs``), ``kind``, ``freq``, ``lo``, ``span`` and ``power``; ``xs`` are the finite source columns, all of one length and dtype.
+    """
     if not names:
         return
     first = xs[meta[names[0]]["src"]]

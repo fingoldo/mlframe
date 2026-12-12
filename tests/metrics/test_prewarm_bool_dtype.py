@@ -1,14 +1,11 @@
 """Regression test for the (bool, float64) prewarm of parallel reduction kernels.
 
-c0023 iter190 profile (multilabel cb+linear+xgb, 200k) attributed 4.156s of
-``_compile_for_args`` to ``fast_brier_score_loss`` across 2 fresh compiles --
-the (bool, float64) signature emitted by multilabel per-class loops
-(``y_true = targets == class_name`` -> ndarray[bool]) was NOT covered by the
-existing prewarm in ``mlframe.metrics.core._prewarm_numba_cache_body``.
+c0023 iter190 profile (multilabel cb+linear+xgb, 200k) attributed 4.156s of ``_compile_for_args`` to ``fast_brier_score_loss`` across 2 fresh compiles -- the
+(bool, float64) signature emitted by multilabel per-class loops (``y_true = targets == class_name`` -> ndarray[bool]) was NOT covered by the existing prewarm in
+``mlframe.metrics.core._prewarm_numba_cache_body``.
 
-Adding the prewarm pays the same 4s upfront at import time but moves it OUT
-of the first-fit hot path. This test verifies the (bool, f64) parallel
-variants are warm AFTER prewarm by asserting the signature is already in the dispatcher's compiled table.
+Adding the prewarm pays the same 4s upfront at import time but moves it OUT of the first-fit hot path. This test verifies the (bool, f64) parallel variants are
+warm AFTER prewarm by asserting the signature is already in the dispatcher's compiled table.
 """
 
 import numpy as np
@@ -19,10 +16,9 @@ from tests.conftest import skip_under_numba_disabled_jit
 def _bool_signature_present(fn) -> bool:
     """Whether numba has already compiled ``fn`` for a boolean first argument.
 
-    ``nopython_signatures`` grows one entry per argument-type combination the dispatcher compiles, so this
-    answers the contract these tests exist for directly. A wall-clock bound cannot: it reads the same on a
-    prewarmed dispatcher and on a box that merely compiles the tiny kernel inside the budget, and it is
-    breached on a healthy build whenever the box is contended.
+    ``nopython_signatures`` grows one entry per argument-type combination the dispatcher compiles, so this answers the contract these tests exist for directly. A
+    wall-clock bound cannot: it reads the same on a prewarmed dispatcher and on a box that merely compiles the tiny kernel inside the budget, and it is breached on
+    a healthy build whenever the box is contended.
     """
     sigs = getattr(fn, "nopython_signatures", None)
     if sigs is None:
@@ -82,8 +78,7 @@ def test_fast_log_loss_binary_par_bool_dtype_is_warm():
 
 
 def test_brier_bool_matches_float64_semantics():
-    """Equivalence sanity: bool y_true must produce the same brier as the
-    equivalent float64 y_true (defensive against numba dtype coercion bugs)."""
+    """Equivalence sanity: bool y_true must produce the same brier as the equivalent float64 y_true (defensive against numba dtype coercion bugs)."""
     from mlframe.metrics.core import _fast_brier_score_loss_par
 
     _ensure_prewarmed()

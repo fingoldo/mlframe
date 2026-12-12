@@ -1,10 +1,9 @@
 """Correctness tests for ``training.composite.melt_to_long_gbm_features``.
 
-NOT a biz_value test: a measurable predictive win over a plain wide-table model could not be reproduced in
-synthetic testing across three attempted configurations (see the module docstring's "Honest empirical note"
-for the full account -- additive-regression, small-scale binary classification, and larger-scale binary
-classification with deeper wide-model trees all showed the long-format approach performing WORSE, not
-better). These tests instead pin correctness and leakage-safety, which are real, verified properties.
+NOT a biz_value test: a measurable predictive win over a plain wide-table model could not be reproduced in synthetic testing across three attempted
+configurations (see the module docstring's "Honest empirical note" for the full account -- additive-regression, small-scale binary classification, and
+larger-scale binary classification with deeper wide-model trees all showed the long-format approach performing WORSE, not better). These tests instead pin
+correctness and leakage-safety, which are real, verified properties.
 """
 
 from __future__ import annotations
@@ -48,9 +47,8 @@ def test_melt_to_long_gbm_features_count_column_matches_value_frequency():
 
 
 def test_melt_to_long_gbm_features_count_column_handles_nan_values():
-    """TRAINING_COMPOSITE_CORE_B-7: rows whose original X value is NaN must get a valid within-column
-    frequency count (counting how many other rows in that column also have a missing value), not a
-    silent NaN from pandas groupby's default dropna=True excluding the NaN group entirely."""
+    """TRAINING_COMPOSITE_CORE_B-7: rows whose original X value is NaN must get a valid within-column frequency count (counting how many other rows in that column also
+    have a missing value), not a silent NaN from pandas groupby's default dropna=True excluding the NaN group entirely."""
     X = pd.DataFrame({"f0": [1.0, np.nan, 2.0, np.nan, np.nan, 3.0]})
 
     n = X.shape[0]
@@ -66,9 +64,8 @@ def test_melt_to_long_gbm_features_count_column_handles_nan_values():
 
 
 def test_melt_to_long_gbm_features_count_column_no_nan_end_to_end(monkeypatch):
-    """TRAINING_COMPOSITE_CORE_B-7: end-to-end through the real melt_to_long_gbm_features, the '_count'
-    column fed to the inner model must never be NaN, even for rows whose original X value is NaN --
-    captured by monkeypatching composite_oof_predictions to intercept the X_long it's about to fit on."""
+    """TRAINING_COMPOSITE_CORE_B-7: end-to-end through the real melt_to_long_gbm_features, the '_count' column fed to the inner model must never be NaN, even for rows
+    whose original X value is NaN -- captured by monkeypatching composite_oof_predictions to intercept the X_long it's about to fit on."""
     from mlframe.training.composite import long_format_gbm as lfg_mod
 
     captured = {}

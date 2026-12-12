@@ -11,9 +11,8 @@ logger = logging.getLogger(__name__)
 
 
 def _gpu_usability_on() -> bool:
-    """Whether the gated cupy usability-scoring path is active (``MLFRAME_FE_GPU_USABILITY`` + live
-    cupy + global GPU not disabled). Default OFF; the CPU sklearn path is the proven, selection-exact
-    default. Lazy import so a no-cupy host never touches the GPU module."""
+    """Whether the gated cupy usability-scoring path is active (``MLFRAME_FE_GPU_USABILITY`` + live cupy + global GPU not disabled). Default OFF; the CPU sklearn path
+    is the proven, selection-exact default. Lazy import so a no-cupy host never touches the GPU module."""
     try:
         from ._usability_gpu import fe_gpu_usability_enabled
 

@@ -1,9 +1,7 @@
 """Bench for _ksg._count_within_eps vectorisation (CPX7).
 
-The pre-fix implementation looped in pure Python issuing 2*N np.searchsorted
-calls per MI pair; this was the dominant cost in mixed_ksg_mi (cProfile: 0.551s
-of 0.687s for 5 calls at n=5000, vs 0.133s for the joint KDTree). The fix
-issues two array-valued searchsorted calls (O(N log N) in C). Bit-identical.
+The pre-fix implementation looped in pure Python issuing 2*N np.searchsorted calls per MI pair; this was the dominant cost in mixed_ksg_mi (cProfile: 0.551s of
+0.687s for 5 calls at n=5000, vs 0.133s for the joint KDTree). The fix issues two array-valued searchsorted calls (O(N log N) in C). Bit-identical.
 
 Run: python bench_ksg_count_within_eps.py
 """

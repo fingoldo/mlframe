@@ -25,7 +25,8 @@ def ctype_of(dtype: Any) -> str:
 def render(src: str, real: Optional[Any] = None, acc: Optional[Any] = np.float64, edge: Optional[Any] = None) -> str:  # Intentional float64: the CUDA type table covers both float types
     """``src`` with ``{REAL}`` / ``{ACC}`` / ``{EDGE}`` replaced by the CUDA types of ``real`` / ``acc`` / ``edge``; a placeholder whose type is ``None`` is left for the caller (a module compiled once per value type).
 
-    ``{EDGE}`` is the type of the bin edges a value is compared with: double where the comparison must see the double edge, float32 where the edges were rounded up to float32 for float32 values."""
+    ``{EDGE}`` is the type of the bin edges a value is compared with: double where the comparison must see the double edge, float32 where the edges were rounded up to float32 for float32 values.
+    """
     if real is not None:
         src = src.replace("{REAL}", ctype_of(real))
     if acc is not None:

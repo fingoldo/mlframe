@@ -1,10 +1,9 @@
 """Constants, enums, and small helpers shared by ``optimization.py`` and ``_optimization_search.py``.
 
-Split out (2026-07-11) to break the import cycle the monolith split introduced: ``optimization.py``
-defined these names and imported ``MBHOptimizer``/``_ETRWithStd`` back from ``_optimization_search.py`` at the
-bottom (for BC re-export), while ``_optimization_search.py`` imported these shared names from ``optimization``
-at the top -- two modules each partially importing the other. Both siblings now import from this leaf module
-instead, so neither has to wait on the other's ``__init__``.
+Split out (2026-07-11) to break the import cycle the monolith split introduced: ``optimization.py`` defined these names and imported
+``MBHOptimizer``/``_ETRWithStd`` back from ``_optimization_search.py`` at the bottom (for BC re-export), while ``_optimization_search.py`` imported these shared
+names from ``optimization`` at the top -- two modules each partially importing the other. Both siblings now import from this leaf module instead, so neither has
+to wait on the other's ``__init__``.
 """
 from __future__ import annotations
 
@@ -18,10 +17,8 @@ logger = logging.getLogger(__name__)
 
 
 class _LazyModule:
-    """Transparent lazy proxy: imports the wrapped module on first attribute
-    access. Keeps matplotlib (~0.15s) off the eager import path -- this module
-    is reachable from feature-selection imports, yet plt is only used by the
-    optimizer's plotting callbacks.
+    """Transparent lazy proxy: imports the wrapped module on first attribute access. Keeps matplotlib (~0.15s) off the eager import path -- this module is reachable
+    from feature-selection imports, yet plt is only used by the optimizer's plotting callbacks.
     """
 
     def __init__(self, name: str):
@@ -42,10 +39,9 @@ SMALL_VALUE = 1e-4
 BIG_VALUE = 1e6
 
 
-# Sentinel distinguishing "surrogate not yet trainable" (transient: no evaluations submitted yet, or all
-# known targets identical so the model cannot be fit) from a genuine None == "search space exhausted".
-# Callers that drive the optimizer in a loop must NOT terminate on _NOT_READY -- it means "try again after
-# submitting more evaluations", whereas None means "every candidate has been checked / suggested".
+# Sentinel distinguishing "surrogate not yet trainable" (transient: no evaluations submitted yet, or all known targets identical so the model cannot be fit) from
+# a genuine None == "search space exhausted". Callers that drive the optimizer in a loop must NOT terminate on _NOT_READY -- it means "try again after submitting
+# more evaluations", whereas None means "every candidate has been checked / suggested".
 class _SearchNotReady:
     """Sentinel type for :data:`NOT_READY`; see the module comment above for the NOT_READY-vs-None contract."""
 
@@ -84,9 +80,7 @@ class OptimizationProgressPlotting(Enum):
 
 
 def compute_candidates_exploration_scores(search_space: Sequence, known_candidates: Sequence) -> np.ndarray:
-    """Compute distances from all candidates to known points.
-    Assuming search_space is sorted.
-    """
+    """Compute distances from all candidates to known points. Assuming search_space is sorted."""
 
     distances = np.zeros(len(search_space))  # distances to closest checked points
     if len(known_candidates) == 0:
@@ -225,17 +219,13 @@ def plot_search_state(
     best_text = "None" if best_candidate is None else f"{best_candidate:_}"  # None until a finite evaluation exists (audit 25-F32)
     axMain.set_title(f"Iteration #{nsteps}, mode={mode} {additional_info}, best={best_evaluation:.6f}@{best_text}")
     axMain.legend(loc=legend_location)
-    # Non-blocking show: ``plt.show()`` (default block=True) made the Qt
-    # window MODAL, freezing the optimisation loop until the user closed
-    # every figure manually. RFECV with optimizer_plotting='OnScoreImprovement'
-    # spawns a window per score improvement -> dozens of stuck modals on
-    # the desktop. block=False renders the window non-modally; the
-    # plt.pause() flush gives the GUI event loop a tick to draw.
+    # Non-blocking show: ``plt.show()`` (default block=True) made the Qt window MODAL, freezing the optimisation loop until the user closed every figure manually.
+    # RFECV with optimizer_plotting='OnScoreImprovement' spawns a window per score improvement -> dozens of stuck modals on the desktop. block=False renders the
+    # window non-modally; the plt.pause() flush gives the GUI event loop a tick to draw.
     try:
         plt.show(block=False)
         plt.pause(0.001)
     except Exception as e:  # nosec B110 - non-trivial body
-        # Headless / Agg backend: show is a no-op, pause may not work
-        # without a backend. Failure here must NEVER block training.
+        # Headless / Agg backend: show is a no-op, pause may not work without a backend. Failure here must NEVER block training.
         logger.warning("plt.show/pause failed (likely headless/Agg backend): %s", e)
     plt.close(fig)

@@ -1,15 +1,13 @@
 """Every place a renderer writes its own tick labels must budget them against the axis first.
 
-This wave fixed the same defect three times -- heatmap ticks, violin group labels, bar category labels --
-in each case a renderer choosing HOW MANY labels to draw from the category count rather than from the room
-the axis actually has. The fixes now share one budget (``ticks_that_fit`` plus a pitch helper), and this
-gate exists so the fourth site cannot quietly skip it: a new panel type that sets ``ticktext`` or
-``set_?ticklabels`` from an unbudgeted list is exactly how the class comes back.
+This wave fixed the same defect three times -- heatmap ticks, violin group labels, bar category labels -- in each case a renderer choosing HOW MANY labels to
+draw from the category count rather than from the room the axis actually has. The fixes now share one budget (``ticks_that_fit`` plus a pitch helper), and this
+gate exists so the fourth site cannot quietly skip it: a new panel type that sets ``ticktext`` or ``set_?ticklabels`` from an unbudgeted list is exactly how the
+class comes back.
 
-Structural by necessity. "This call site consulted the budget" has no behavioural signature that a test
-could read off a rendered figure without also fixing the figure size, the label lengths and the backend --
-and it is the ABSENCE of a consultation that is the bug. Asserted on the parsed function so reformatting
-and renamed locals do not move it.
+Structural by necessity. "This call site consulted the budget" has no behavioural signature that a test could read off a rendered figure without also fixing the
+figure size, the label lengths and the backend -- and it is the ABSENCE of a consultation that is the bug. Asserted on the parsed function so reformatting and
+renamed locals do not move it.
 """
 
 from __future__ import annotations
@@ -45,10 +43,9 @@ BUDGET_NAMES = (
 EXEMPT = {
     # Two ticks by construction (the low/high ends of a colour scale), so there is nothing to thin.
     "MatplotlibRenderer._confusion_margins",
-    # Sets the FULL truncated label list on purpose and is thinned afterwards by
-    # ``PlotlyRenderer._bar_tick_budget``, which ``render()`` runs once the final ``update_layout`` has
-    # fixed the margins -- the axis length simply is not known while the panel is being drawn. The gate
-    # below pins that the budget pass still exists and still reaches the bar axis.
+    # Sets the FULL truncated label list on purpose and is thinned afterwards by ``PlotlyRenderer._bar_tick_budget``, which ``render()`` runs once the final
+    # ``update_layout`` has fixed the margins -- the axis length simply is not known while the panel is being drawn. The gate below pins that the budget pass still
+    # exists and still reaches the bar axis.
     "PlotlyRenderer._bar",
 }
 

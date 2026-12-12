@@ -1,14 +1,12 @@
 """Phase-0 benchmark arms, each answering with an :class:`~._arm_result.ArmResult`.
 
-Each arm is a small object with ``name``, a DECLARED ``score_kind`` and a ``run(X, y)`` method. The base
-class times the fit (wall + process), builds the :class:`ArmResult` and lets its ``__post_init__`` enforce
-the support/score contract -- so an arm that declares ``continuous`` and loses its score RAISES instead of
-degrading to ``"none"``.
+Each arm is a small object with ``name``, a DECLARED ``score_kind`` and a ``run(X, y)`` method. The base class times the fit (wall + process), builds the
+:class:`ArmResult` and lets its ``__post_init__`` enforce the support/score contract -- so an arm that declares ``continuous`` and loses its score RAISES
+instead of degrading to ``"none"``.
 
 Support extraction reuses the public :func:`mlframe.feature_selection.extract_selected` /
 :func:`mlframe.feature_selection.support_mask_from_selector` (promoted in commit ``5724effc1``), which
-already handle every accessor shape in the package including MRMR's ``np.int64`` INDEX ``support_``. No
-forked mask logic lives here.
+already handle every accessor shape in the package including MRMR's ``np.int64`` INDEX ``support_``. No forked mask logic lives here.
 
 The roster spans the paradigms Phase 0 needs a verdict on:
 
@@ -17,11 +15,9 @@ The roster spans the paradigms Phase 0 needs a verdict on:
   random draw, and variance-sort is the varsortability tripwire);
 * ``univariate-mi`` -- ``estimate_features_relevancy``, the univariate baseline the bench had none of;
 * ``boruta`` / ``ace`` / ``knockoffs`` -- mlframe's all-relevant and FDR machinery;
-* ``skb-f`` / ``skb-mi`` / ``select-fdr`` / ``sfm-lgbm`` / ``lars-order`` -- EXTERNAL sklearn anchors,
-  without which no "mlframe wins" claim is falsifiable;
-* ``mrmr`` / ``rfecv`` / ``boruta-shap`` / ``shap-proxied`` -- mlframe selectors driven BARE (not through
-  ``feature_selection.registry``, whose factories wrap RFECV and BorutaShap in a cluster-medoid
-  ``CorrelatedFeaturesSelector(expand=True)`` by default).
+* ``skb-f`` / ``skb-mi`` / ``select-fdr`` / ``sfm-lgbm`` / ``lars-order`` -- EXTERNAL sklearn anchors, without which no "mlframe wins" claim is falsifiable;
+* ``mrmr`` / ``rfecv`` / ``boruta-shap`` / ``shap-proxied`` -- mlframe selectors driven BARE (not through ``feature_selection.registry``, whose factories wrap
+  RFECV and BorutaShap in a cluster-medoid ``CorrelatedFeaturesSelector(expand=True)`` by default).
 """
 
 from __future__ import annotations
@@ -117,8 +113,7 @@ class BaseArm:
             y: Target array aligned with the rows of ``X``.
 
         Returns:
-            A dict with keys ``support`` (required) and optionally ``score``, ``ranked_prefix``,
-            ``selection_score``, ``n_model_fits``, ``provenance``.
+            A dict with keys ``support`` (required) and optionally ``score``, ``ranked_prefix``, ``selection_score``, ``n_model_fits``, ``provenance``.
         """
         raise NotImplementedError
 
@@ -155,11 +150,9 @@ class BaseArm:
     def _resolve_fit_count(declared: Optional[int], counter: "FitCounter", provenance: Dict[str, Any]) -> Optional[int]:
         """Pick the fit count to publish and record HOW it was obtained, so no reader has to guess.
 
-        The measurement wins over the adapter's declaration whenever the counter was live: a declared
-        number is a parameter (`n_trials`, `n_iterations`) and an arm that converges early pays less than
-        it asked for. The declaration is kept in `provenance` alongside, and any gap between the two is
-        itself informative. When nothing could be instrumented the count is `None` WITH a reason -- never a
-        bare `None` a reader could mistake for "this arm is free".
+        The measurement wins over the adapter's declaration whenever the counter was live: a declared number is a parameter (`n_trials`, `n_iterations`) and an arm that
+        converges early pays less than it asked for. The declaration is kept in `provenance` alongside, and any gap between the two is itself informative. When nothing
+        could be instrumented the count is `None` WITH a reason -- never a bare `None` a reader could mistake for "this arm is free".
 
         Args:
             declared: The count the arm adapter asserted, if any.
@@ -182,11 +175,9 @@ class BaseArm:
             )
             return counter.total
         if counter.instrumented and counter.total == 0 and declared:
-            # The counter ran and saw nothing, while the adapter says the arm fitted something. That is not
-            # a free arm; it is an arm whose estimator lives in a library the counter cannot instrument --
-            # CatBoost's selection runs entirely in native code, so no Python `fit` is ever called. Taking
-            # the counted zero here would put the most expensive arms in the roster at the top of the
-            # cost table, which is the one direction a cost axis must never be wrong in.
+            # The counter ran and saw nothing, while the adapter says the arm fitted something. That is not a free arm; it is an arm whose estimator lives in a library the
+            # counter cannot instrument -- CatBoost's selection runs entirely in native code, so no Python `fit` is ever called. Taking the counted zero here would put the
+            # most expensive arms in the roster at the top of the cost table, which is the one direction a cost axis must never be wrong in.
             provenance["n_model_fits_source"] = FITS_SOURCE_DECLARED
             provenance["n_model_fits_caveat"] = "the fit counter saw no in-process fit while the adapter declares one, so the work happens in a library it cannot instrument; the declared count is used"
             return int(declared)
@@ -256,9 +247,8 @@ class VarianceSortArm(BaseArm):
 class UnivariateMIArm(BaseArm):
     """``estimate_features_relevancy`` (MI + Miller-Madow debias + G-test + BH) -- the univariate baseline.
 
-    The function takes an INTEGER-BINS polars frame whose last column is the target, and returns
-    ``(columns_to_drop, original_mi_results, all_permuted_mis, mi_algorithms_ranking)``; the raw per-feature
-    MI row of ``original_mi_results`` is a genuine continuous score with full coverage.
+    The function takes an INTEGER-BINS polars frame whose last column is the target, and returns ``(columns_to_drop, original_mi_results, all_permuted_mis,
+    mi_algorithms_ranking)``; the raw per-feature MI row of ``original_mi_results`` is a genuine continuous score with full coverage.
     """
 
     name = "univariate-mi"
@@ -305,8 +295,7 @@ class UnivariateMIArm(BaseArm):
 class SklearnScoreArm(BaseArm):
     """External sklearn univariate anchors: ``SelectKBest(f_classif|mutual_info_classif)`` and ``SelectFdr``.
 
-    ``scores_`` is a full-length continuous statistic in every case, so the declared kind holds for all
-    three variants.
+    ``scores_`` is a full-length continuous statistic in every case, so the declared kind holds for all three variants.
     """
 
     score_kind = "continuous"
@@ -402,9 +391,8 @@ class LarsPathArm(BaseArm):
         support = np.zeros(arr.shape[1], dtype=bool)
         if prefix:
             support[list(prefix)] = True
-        # Zero, not one: `lars_path` solves a regularisation path, it does not fit an estimator, and the
-        # counter correctly sees no fit. Declaring one here made the adapter and the counter disagree, and
-        # the atlas has always reported this arm as costing no model fit at all.
+        # Zero, not one: `lars_path` solves a regularisation path, it does not fit an estimator, and the counter correctly sees no fit. Declaring one here made the
+        # adapter and the counter disagree, and the atlas has always reported this arm as costing no model fit at all.
         return {"support": support, "ranked_prefix": prefix, "n_model_fits": 0, "provenance": {"method": self.method, "n_entered": len(entered), "n_path_steps": int(coefs.shape[1])}}
 
 
@@ -412,8 +400,7 @@ class LarsPathArm(BaseArm):
 class BorutaArm(BaseArm):
     """``filters._boruta.boruta_select``: shadow-contrast all-relevant selection.
 
-    ``win_rate`` is reported for EVERY input feature (not just the confirmed ones), so this arm ranks
-    continuously; ``decision == "confirmed"`` defines the support.
+    ``win_rate`` is reported for EVERY input feature (not just the confirmed ones), so this arm ranks continuously; ``decision == "confirmed"`` defines the support.
     """
 
     name = "boruta"
@@ -471,9 +458,8 @@ class BorutaArm(BaseArm):
 class ACEArm(BaseArm):
     """``ace.ACESelector``: contrast-percentile all-relevant selection with a full-length score.
 
-    The score is ``importances_mean - contrast_threshold`` (the margin over the feature's OWN contrast
-    bar), NOT raw importance: raw impurity importance is confounded with cardinality bias, so ranking on
-    it would measure a different statistic than the selection rule does.
+    The score is ``importances_mean - contrast_threshold`` (the margin over the feature's OWN contrast bar), NOT raw importance: raw impurity importance is
+    confounded with cardinality bias, so ranking on it would measure a different statistic than the selection rule does.
     """
 
     name = "ace"
@@ -555,10 +541,9 @@ def bare_mrmr_kwargs(max_runtime_mins: float, random_seed: int, fe_max_steps: in
 class MRMRArm(BaseArm):
     """MRMR driven BARE (not via ``registry``, which wraps it in nothing but still differs in defaults).
 
-    ``support_`` holds ``np.int64`` POSITIONS in greedy-selection order and the non-selected features have
-    no score at all, hence ``selection_order``. ``max_runtime_mins`` is passed EXPLICITLY: with
-    ``fe_synergy_exhaustive="auto"`` and no runtime budget, the FE synergy stage escalates to an unbudgeted
-    full ``C(p, 2)`` sweep.
+    ``support_`` holds ``np.int64`` POSITIONS in greedy-selection order and the non-selected features have no score at all, hence ``selection_order``.
+    ``max_runtime_mins`` is passed EXPLICITLY: with ``fe_synergy_exhaustive="auto"`` and no runtime budget, the FE synergy stage escalates to an unbudgeted full
+    ``C(p, 2)`` sweep.
     """
 
     def __init__(self, fe: bool = False, max_runtime_mins: float = 2.0, random_seed: int = 0):
@@ -705,10 +690,9 @@ class BorutaShapArm(BaseArm):
 class ShapProxiedArm(BaseArm):
     """``ShapProxiedFS`` driven BARE. Declares ``score_kind='none'`` -- verified, not assumed.
 
-    The selector materialises only ``support_`` / ``selected_features_`` / ``shap_proxy_report_``; the
-    ``mean_abs_shap`` key that ``registry._report_extract_shap_proxied_fs`` reads is NEVER written anywhere
-    in the package, so no full-coverage per-feature score exists to publish. Declaring ``continuous`` here
-    and letting the read fail would be the exact silent-degradation this harness forbids.
+    The selector materialises only ``support_`` / ``selected_features_`` / ``shap_proxy_report_``; the ``mean_abs_shap`` key that
+    ``registry._report_extract_shap_proxied_fs`` reads is NEVER written anywhere in the package, so no full-coverage per-feature score exists to publish. Declaring
+    ``continuous`` here and letting the read fail would be the exact silent-degradation this harness forbids.
     """
 
     name = "shap-proxied"
@@ -736,12 +720,10 @@ class ShapProxiedArm(BaseArm):
             oof_shap_n_estimators=40,
             revalidation_n_estimators=40,
             n_revalidation_models=2,
-            # Capped on purpose. The selector nests xgboost's thread pool inside joblib's process pool and leaves the
-            # inner thread count uncapped by default, which its author measured as 8-9% faster on a quiet 8-core box.
-            # On a loaded one it is a cliff: on 4000 rows x 35 columns, with a third of the cores busy elsewhere, the
-            # uncapped fit took 139-169 s against 15-27 s capped, and a cell measured under heavier load took 1777 s.
-            # A benchmark cell's cost must not depend on what else the machine was doing, and the selected subset was
-            # identical in all ten runs, so the cap costs nothing the benchmark reads.
+            # Capped on purpose. The selector nests xgboost's thread pool inside joblib's process pool and leaves the inner thread count uncapped by default, which its author
+            # measured as 8-9% faster on a quiet 8-core box. On a loaded one it is a cliff: on 4000 rows x 35 columns, with a third of the cores busy elsewhere, the uncapped
+            # fit took 139-169 s against 15-27 s capped, and a cell measured under heavier load took 1777 s. A benchmark cell's cost must not depend on what else the machine
+            # was doing, and the selected subset was identical in all ten runs, so the cap costs nothing the benchmark reads.
             inner_n_jobs_cap=True,
             random_state=self.random_state,
             verbose=False,
@@ -762,8 +744,7 @@ def build_arm_roster(
 ) -> "Dict[str, Callable[[], BaseArm]]":
     """Factory map ``name -> zero-arg builder`` for every arm, sized to ``n_features``.
 
-    Assembled in `_roster`, which this delegates to; the import is deferred because `_roster` imports the arm
-    classes defined in this module.
+    Assembled in `_roster`, which this delegates to; the import is deferred because `_roster` imports the arm classes defined in this module.
 
     Args:
         n_features: Width of the bench frame; sizes the fixed-K arms and gates the O(d^2) wrappers.

@@ -82,7 +82,8 @@ def _candidate_code_matrix(gathered: np.ndarray) -> "tuple[np.ndarray, np.ndarra
     """``(shifted codes (candidates, rows), widths)`` of the ``(rows, candidates)`` gathered codes: each candidate's smallest code becomes 0, the matrix is int16 when every width fits (the kernels
     read it once per permutation, narrow codes cut that traffic 4x; the counts are the same integers) and int64 otherwise.
 
-    The transpose is the parallel tiled copy of the family gate (numpy's strided ``.T`` copy was 2.4 s of the 2.8 s this took at 250000 rows x 600 candidates)."""
+    The transpose is the parallel tiled copy of the family gate (numpy's strided ``.T`` copy was 2.4 s of the 2.8 s this took at 250000 rows x 600 candidates).
+    """
     from .._family_maxt_gate import _transpose_into
 
     n_rows, n_cand = int(gathered.shape[0]), int(gathered.shape[1])

@@ -29,9 +29,7 @@ def _run(n: int) -> None:
 
 
 def _run_n_specialist(n: int, n_regions: int = 4) -> None:
-    """Profile the opt-in N-specialist path (fit_multi_region/predict_multi_region) against the same
-    total row count as ``_run``, split evenly across regions.
-    """
+    """Profile the opt-in N-specialist path (fit_multi_region/predict_multi_region) against the same total row count as ``_run``, split evenly across regions."""
     n_per_region = n // n_regions
     region_X, region_y = [], []
     for i in range(n_regions):

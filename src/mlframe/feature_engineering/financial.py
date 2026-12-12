@@ -19,12 +19,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 import polars as pl
 import polars.selectors as cs
 
-# polars_talib wraps libta-lib (C extension) and only matters for the
-# add_ohlcv_ta_indicators() path. Deferred to that function so consumers
-# that only want the rolling-stats / market-wide helpers can import
-# mlframe.feature_engineering.financial without TA-Lib installed.
-# Loaded through importlib rather than an `import` statement so the name has ONE type in every environment. With
-# the statement, mypy typed it as a module where polars_talib is installed and as Any where it is not, so the
+# polars_talib wraps libta-lib (C extension) and only matters for the add_ohlcv_ta_indicators() path. Deferred to that function so consumers that only want the
+# rolling-stats / market-wide helpers can import mlframe.feature_engineering.financial without TA-Lib installed. Loaded through importlib rather than an `import`
+# statement so the name has ONE type in every environment. With the statement, mypy typed it as a module where polars_talib is installed and as Any where it is
+# not, so the
 # `None` fallback was an error in CI and fine locally -- and a `type: ignore` would only move the error to the
 # environment without the package, where it becomes an unused ignore.
 plta: Optional[ModuleType]
@@ -38,8 +36,7 @@ from pyutilz.system import clean_ram
 
 logger = logging.getLogger(__name__)
 
-# Default values placed at module scope so they're not rebuilt per call. None-defaults inside
-# function bodies use these; we never mutate them.
+# Default values placed at module scope so they're not rebuilt per call. None-defaults inside function bodies use these; we never mutate them.
 _DEFAULT_OHLCV_FIELDS: Dict[str, str] = dict(qty="qty", open="open", high="high", low="low", close="close", volume="volume")
 _DEFAULT_TA_OHLCV_FIELDS: Dict[str, str] = dict(open="open", high="high", low="low", close="close", volume="volume")
 _DEFAULT_MARKET_ACTION_PREFIXES: Tuple[str, ...] = ("",)
@@ -73,8 +70,7 @@ def _ta_ns(expr: pl.Expr) -> Any:
 
 def _validate_positive_lags(lags: Sequence[int], crossbar_ratios_lags: Sequence[int]) -> None:
     """Reject non-positive lags, which would pull future prices into the current row."""
-    # Negative/zero lag pulls future prices into current row -> look-ahead leakage. Guard
-    # explicitly rather than let the polars expression succeed silently.
+    # Negative/zero lag pulls future prices into current row -> look-ahead leakage. Guard explicitly rather than let the polars expression succeed silently.
     for _lag in lags:
         if _lag <= 0:
             raise ValueError(f"add_ohlcv_ratios_rlags: lag must be > 0, got {_lag} (negative/zero causes look-ahead leakage)")
@@ -142,9 +138,8 @@ def add_ohlcv_ratios_rlags(
 ) -> pl.DataFrame:
     """Add nuanced features to raw OHLCV (interbar ratios + relative lags).
 
-    Assumes the dataframe is sorted by timestamp. Grouping uses polars ``.over(ticker_column)``.
-    Pass an empty list (``[]``) to ``market_action_prefixes`` to legitimately request "no
-    prefixes"; ``None`` selects the default single-empty-prefix ``[""]``.
+    Assumes the dataframe is sorted by timestamp. Grouping uses polars ``.over(ticker_column)``. Pass an empty list (``[]``) to ``market_action_prefixes`` to
+    legitimately request "no prefixes"; ``None`` selects the default single-empty-prefix ``[""]``.
     """
     if lags is None:
         lags = list(_DEFAULT_LAGS)
@@ -255,8 +250,7 @@ def apply_ta_indicator(
 ) -> pl.Expr:
     """Name a TA indicator expression and lift struct fields when listed in ``unnests``.
 
-    ``window`` accepts either an int (the rolling window) or an empty string meaning "no
-    rolling window" (used for cyclic/static indicators).
+    ``window`` accepts either an int (the rolling window) or an empty string meaning "no rolling window" (used for cyclic/static indicators).
     """
     if window:
         col = f"{prefix}{func}{window}{suffix}"
@@ -311,9 +305,8 @@ _TIMEPERIOD_HLCV_TA_INDICATORS: Tuple[str, ...] = ("mfi",)
 def _build_unnests(prefix: str, ta_windows: Sequence[int]) -> List[str]:
     """Enumerate every TA-output column that ``apply_ta_indicator`` should unnest into struct fields.
 
-    Pre-computing the full list up-front (rather than appending inside the per-indicator loop)
-    fixes a path-dependence bug: earlier ``apply_ta_indicator`` calls used to miss later
-    ``unnests.append(...)`` mutations and silently skip the struct-flattening for those indicators.
+    Pre-computing the full list up-front (rather than appending inside the per-indicator loop) fixes a path-dependence bug: earlier ``apply_ta_indicator`` calls
+    used to miss later ``unnests.append(...)`` mutations and silently skip the struct-flattening for those indicators.
     """
     names = [f"{prefix}ht_phasor", f"{prefix}ht_sine", f"{prefix}mama", f"{prefix}stoch", f"{prefix}stochf"]
     for window in ta_windows:
@@ -331,11 +324,9 @@ def _build_unnests(prefix: str, ta_windows: Sequence[int]) -> List[str]:
 
 def _warn_on_null_ohlcv(ohlcv: pl.DataFrame, market_action_prefixes: Sequence[str], ohlcv_fields_mapping: Dict[str, str]) -> None:
     """Log a warning naming the OHLCV columns that contain nulls, which are about to be zero-filled."""
-    # Count the nulls BEFORE they become zeros. The zero-fill below is forced by a polars limitation, not by
-    # intent, and the comment at the fill site tells the caller to forward-fill upstream -- but nothing checked
-    # whether they did. A single missing `low` becomes a 0.0 price, so that bar reads as a 100%-of-price range
-    # to ATR / Stochastic / Williams %R and divides to inf in the `high / low.shift(lag) - 1` ratios, silently,
-    # for exactly the rows a user would most want flagged.
+    # Count the nulls BEFORE they become zeros. The zero-fill below is forced by a polars limitation, not by intent, and the comment at the fill site tells the caller
+    # to forward-fill upstream -- but nothing checked whether they did. A single missing `low` becomes a 0.0 price, so that bar reads as a 100%-of-price range to ATR
+    # / Stochastic / Williams %R and divides to inf in the `high / low.shift(lag) - 1` ratios, silently, for exactly the rows a user would most want flagged.
     _ohlcv_cols = [f"{prefix}{ohlcv_fields_mapping.get(f)}" for prefix in market_action_prefixes for f in ("open", "high", "low", "close", "volume")]
     _present = [c for c in _ohlcv_cols if c in ohlcv.columns]
     if _present:
@@ -352,12 +343,9 @@ def _warn_on_null_ohlcv(ohlcv: pl.DataFrame, market_action_prefixes: Sequence[st
 
 def _zero_filled_price_columns(prefix: str, ohlcv_fields_mapping: Dict[str, str]) -> tuple:
     """Return ``(open, high, low, close, volume)`` expressions for one market-action prefix, with nulls zero-filled."""
-    # Prices are zero-filled here (not forward-filled) because polars-talib indicators apply
-    # their own .over(ticker_column) downstream, and a nested window expression
-    # (forward-fill-over inside `getattr(_ta_ns(close), func)()`) raises
-    # `InvalidOperationError: window expression not allowed in aggregation` in polars 1.x.
-    # If your input contains sporadic null prices, forward-fill them on the caller side
-    # BEFORE passing to add_ohlcv_ta_indicators.
+    # Prices are zero-filled here (not forward-filled) because polars-talib indicators apply their own .over(ticker_column) downstream, and a nested window expression
+    # (forward-fill-over inside `getattr(_ta_ns(close), func)()`) raises `InvalidOperationError: window expression not allowed in aggregation` in polars 1.x. If your
+    # input contains sporadic null prices, forward-fill them on the caller side BEFORE passing to add_ohlcv_ta_indicators.
     low = pl.col(f"{prefix}{ohlcv_fields_mapping.get('low')}").fill_null(0.0)
     high = pl.col(f"{prefix}{ohlcv_fields_mapping.get('high')}").fill_null(0.0)
     open_col = pl.col(f"{prefix}{ohlcv_fields_mapping.get('open')}").fill_null(0.0)
@@ -554,8 +542,7 @@ def add_ohlcv_ta_indicators(
 ) -> pl.DataFrame:
     """Apply a rich set of polars-talib indicators to multi-asset OHLCV.
 
-    The frame must be sorted by timestamp. ``market_action_prefixes`` allows applying TA per
-    buy/sell side separately, e.g. ``["", "buy_", "sell_"]``.
+    The frame must be sorted by timestamp. ``market_action_prefixes`` allows applying TA per buy/sell side separately, e.g. ``["", "buy_", "sell_"]``.
     """
     if plta is None:
         raise ImportError(
@@ -587,8 +574,7 @@ def add_ohlcv_ta_indicators(
         for window in ta_windows:
             ta_expressions.extend(_windowed_ta_expressions(prefix, window, ohlcv_fields_mapping, ticker_column, nans_filler, unnests))
 
-        # The MACD/FSS block was historically present but disabled (empty indicator list); leave
-        # the for-loop in place so adding indicators later requires only one edit.
+        # The MACD/FSS block was historically present but disabled (empty indicator list); leave the for-loop in place so adding indicators later requires only one edit.
         timeperiod_only_fss_indicators: Tuple[str, ...] = ()
         close = _zero_filled_price_columns(prefix, ohlcv_fields_mapping)[3]
         for fastperiod, slowperiod, signalperiod in fss_rolling_windows:
@@ -614,10 +600,9 @@ def add_ohlcv_ta_indicators(
     if unnests:
         res = res.unnest(unnests)
 
-    # fill_null then fill_nan: polars distinguishes the two; TA warmup periods produce nulls
-    # while divide-by-zero in some indicators produces NaN. Both must be scrubbed.
-    # Only the columns THIS function created are scrubbed: the caller's own numeric columns (labels, ids, raw prices with legitimate nulls)
-    # must keep their nulls (audit 05-F19).
+    # fill_null then fill_nan: polars distinguishes the two; TA warmup periods produce nulls while divide-by-zero in some indicators produces NaN. Both must be
+    # scrubbed. Only the columns THIS function created are scrubbed: the caller's own numeric columns (labels, ids, raw prices with legitimate nulls) must keep their
+    # nulls (audit 05-F19).
     original_columns = set(ohlcv.columns)
     created = [c for c in res.columns if c not in original_columns]
     if created:
@@ -640,9 +625,8 @@ def create_ohlcv_wholemarket_features(
 ) -> pl.DataFrame:
     """Cross-ticker aggregates (min/max/std/mean/quantiles + weighted variants) per timestamp.
 
-    Should run AFTER ``add_ohlcv_ratios_rlags`` and ``add_ohlcv_ta_indicators`` so that all derived
-    columns are included. The result is joined back per-bar via timestamp; ranks
-    ``(val - min)/(max - min)`` can be added on the joined frame.
+    Should run AFTER ``add_ohlcv_ratios_rlags`` and ``add_ohlcv_ta_indicators`` so that all derived columns are included. The result is joined back per-bar via
+    timestamp; ranks ``(val - min)/(max - min)`` can be added on the joined frame.
     """
     if weighting_columns is None:
         weighting_columns = list(_DEFAULT_WEIGHTING_COLUMNS)
@@ -658,10 +642,9 @@ def create_ohlcv_wholemarket_features(
     res = ohlcv.group_by(timestamp_column).agg(
         [pl.len().alias("wm_size")] + [getattr(all_num_cols, func)().name.suffix(f"_wm_{func}") for func in numaggs] + wcols
     )
-    # cs.float() (not cs.numeric()) - clean_numeric returns Float64 via pl.when/otherwise, which
-    # would promote integer timestamp columns to f64 and break downstream joins where the
-    # per-ticker frame still has int64 timestamps. Integer columns can't contain NaN/inf
-    # anyway, so cleaning only floats is correct and dtype-preserving.
+    # cs.float() (not cs.numeric()) - clean_numeric returns Float64 via pl.when/otherwise, which would promote integer timestamp columns to f64 and break downstream
+    # joins where the per-ticker frame still has int64 timestamps. Integer columns can't contain NaN/inf anyway, so cleaning only floats is correct and
+    # dtype-preserving.
     res = res.with_columns(pllib.clean_numeric(cs.float(), nans_filler=nans_filler))
     if cast_f64_to_f32:
         res = pllib.cast_f64_to_f32(res)

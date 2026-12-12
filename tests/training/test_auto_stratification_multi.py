@@ -1,15 +1,11 @@
 """Regression tests for the extended auto-stratification (FE-L-6).
 
-Pre-fix: ``_phase_train_val_test_split`` stratified ONLY when
-``len(_classification_targets) == 1``. Multiple binary targets + multilabel
-got no stratification, silently producing all-class-0 val slices on rare-
-imbalance fixtures.
+Pre-fix: ``_phase_train_val_test_split`` stratified ONLY when ``len(_classification_targets) == 1``. Multiple binary targets + multilabel got no stratification,
+silently producing all-class-0 val slices on rare-imbalance fixtures.
 
 Post-fix:
-- Multiple classification targets -> composite-key stratification (row-tuple
-  encoded as an int class id; gated on combined cardinality).
-- Multilabel target -> iterative-stratification when available, else first-
-  label fallback.
+- Multiple classification targets -> composite-key stratification (row-tuple encoded as an int class id; gated on combined cardinality).
+- Multilabel target -> iterative-stratification when available, else first-label fallback.
 """
 
 from __future__ import annotations
@@ -17,10 +13,8 @@ from __future__ import annotations
 import numpy as np
 
 # ---------------------------------------------------------------------------
-# Unit-level checks of the stratify-key construction (the contract that the
-# audit row FE-L-6 actually flags). We import the phase module and exercise the
-# branch on a hand-built ``target_by_type`` dict; that way we don't have to
-# spin up the full suite for a one-branch test.
+# Unit-level checks of the stratify-key construction (the contract that the audit row FE-L-6 actually flags). We import the phase module and exercise the branch
+# on a hand-built ``target_by_type`` dict; that way we don't have to spin up the full suite for a one-branch test.
 # ---------------------------------------------------------------------------
 
 
@@ -56,8 +50,7 @@ def test_single_target_classification_stratifies():
 
 
 def test_two_binary_targets_compose_into_stratify_key():
-    """FE-L-6: pre-fix, two binary targets -> no stratification. Post-fix,
-    composite key (2x2 = 4 classes) gets stratified."""
+    """FE-L-6: pre-fix, two binary targets -> no stratification. Post-fix, composite key (2x2 = 4 classes) gets stratified."""
     rng = np.random.default_rng(1)
     y0 = rng.integers(0, 2, 200)
     y1 = rng.integers(0, 2, 200)
@@ -70,8 +63,7 @@ def test_two_binary_targets_compose_into_stratify_key():
 
 
 def test_high_cardinality_composite_key_skipped():
-    """Composite cardinality cap (200): too many distinct row-tuples means
-    every val slice would have unique-class rows; stratification refused."""
+    """Composite cardinality cap (200): too many distinct row-tuples means every val slice would have unique-class rows; stratification refused."""
     rng = np.random.default_rng(2)
     # 4 targets x 5 classes each -> 625 distinct tuples over 5000 rows (every tuple well populated), so only the cap can refuse.
     targets = {f"y{i}": rng.integers(0, 5, 5000) for i in range(4)}
@@ -85,8 +77,7 @@ def test_high_cardinality_composite_key_skipped():
 
 
 def test_multilabel_target_first_label_fallback():
-    """FE-L-6: multilabel (N, K) ndarray. With iterstrat absent, falls back
-    to first-label stratification. With iterstrat present, uses full ndarray."""
+    """FE-L-6: multilabel (N, K) ndarray. With iterstrat absent, falls back to first-label stratification. With iterstrat present, uses full ndarray."""
     rng = np.random.default_rng(3)
     Y = rng.integers(0, 2, size=(150, 3))
     # Ensure first-label has both classes present with >=2 each.
@@ -109,8 +100,7 @@ def test_multilabel_target_first_label_fallback():
 
 
 def test_rare_class_disables_stratification():
-    """Existing contract: single class with only 1 row -> sklearn would
-    raise; we must NOT pass that as stratify_y."""
+    """Existing contract: single class with only 1 row -> sklearn would raise; we must NOT pass that as stratify_y."""
     y = np.zeros(100, dtype=int)
     y[0] = 1  # single-row positive class
     tbt = {_BinaryClass(): {"y": y}}

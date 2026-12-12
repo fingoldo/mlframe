@@ -1,11 +1,10 @@
 """Grouped aggregation over CELLS of quantile-binned NUMERIC columns.
 
-The existing ``_grouped_agg_fe`` groups by low-cardinality CATEGORICAL columns. This sibling forms the group
-key by QUANTILE-BINNING a numeric column (unsupervised, equal-frequency cells -> uniform per-cell sample size,
-so higher moments are equally reliable) and aggregates ANOTHER numeric column's per-cell statistics
-(mean / std / skew / kurt). It captures the regime where the WITHIN-CELL SPREAD / SHAPE of a feature carries
-signal the cell mean cannot - e.g. a heteroscedastic target whose variance, not mean, depends on the cell
-(measured +0.9 OOS R2 on a sigma(cell) target where the cell mean is ~constant; bench_multistat_cell_encoding).
+The existing ``_grouped_agg_fe`` groups by low-cardinality CATEGORICAL columns. This sibling forms the group key by QUANTILE-BINNING a numeric column
+(unsupervised, equal-frequency cells -> uniform per-cell sample size, so higher moments are equally reliable) and aggregates ANOTHER numeric column's per-cell
+statistics (mean / std / skew / kurt). It captures the regime where the WITHIN-CELL SPREAD / SHAPE of a feature carries signal the cell mean cannot - e.g. a
+heteroscedastic target whose variance, not mean, depends on the cell (measured +0.9 OOS R2 on a sigma(cell) target where the cell mean is ~constant;
+bench_multistat_cell_encoding).
 
 Design decisions (all measurement-backed, see ``_benchmarks/bench_cell_binning_for_moments``):
 * UNSUPERVISED quantile binning, NOT MRMR's supervised MI binning - supervised cell edges built from y would
@@ -13,9 +12,8 @@ Design decisions (all measurement-backed, see ``_benchmarks/bench_cell_binning_f
 * bin count = ``min(nbins_base, moment_stability_cap)`` where the cap = ``floor((n / n_min(highest_moment))^(1/k))``
   ties resolution to the highest requested moment (mean ~5, std ~12, skew ~30, kurt ~100 rows/cell). Freedman-
   Diaconis is REJECTED: it over-bins at large n and degrades (it optimises 1-D density, not per-cell occupancy).
-* HIGH-MOMENT AUTO-DROP: when the cap forces fewer bins than ``nbins_base`` (small n / high moment), the
-  high-order moments whose n_min cannot be met are dropped rather than coarsening every column - an unreliable
-  kurt at 3 bins is worse than no kurt.
+* HIGH-MOMENT AUTO-DROP: when the cap forces fewer bins than ``nbins_base`` (small n / high moment), the high-order moments whose n_min cannot be met are
+  dropped rather than coarsening every column - an unreliable kurt at 3 bins is worse than no kurt.
 * edges stored per group column for leak-safe transform replay (searchsorted), exactly like ``include_numeric``.
 * vectorised via ``np.bincount`` raw-moment accumulation; returns numpy arrays (not lists - see bench).
 """
@@ -104,10 +102,9 @@ def resolve_nbins_and_stats(n: int, stats: Sequence[str], nbins_base: int, k: in
 
 
 def per_cell_stats_bincount(codes: np.ndarray, v: np.ndarray, n_cells: int, stats: Sequence[str]) -> dict:
-    """Vectorised per-cell statistics of ``v`` via one-pass njit centered-moment accumulation (O(n), no
-    Python per-row loop, no ``np.bincount``). Returns ``{stat: np.ndarray(n_cells)}``. Empty cells get NaN
-    (caller substitutes the global value). Two njit passes (mean, then centered powers) -- numerically
-    stable, see :func:`_derive_cell_stats`."""
+    """Vectorised per-cell statistics of ``v`` via one-pass njit centered-moment accumulation (O(n), no Python per-row loop, no ``np.bincount``). Returns ``{stat:
+    np.ndarray(n_cells)}``. Empty cells get NaN (caller substitutes the global value). Two njit passes (mean, then centered powers) -- numerically stable, see
+    :func:`_derive_cell_stats`."""
     cnt, mean, cm2, cm3, cm4 = _per_cell_moments_stable(codes, v, n_cells)
     return _derive_cell_stats(cnt, mean, cm2, cm3, cm4, stats)
 
@@ -152,18 +149,14 @@ def _oof_stat_columns(
         test = fold_test[f]
         ct = ct_by_fold[f]
         test_fin = test[finite[test]]
-        # Equivalent to a ``(fold_ids != f) & finite`` full-array-AND + ``.any()`` gate (an
-        # O(n) scan done once per (gcol, acol, fold), G*A*n_folds times total) without
-        # materialising it: train has zero finite rows iff ALL finite rows fell into this
-        # fold's test set, i.e. ``test_fin`` (already computed, O(n/n_folds)) covers every
+        # Equivalent to a ``(fold_ids != f) & finite`` full-array-AND + ``.any()`` gate (an O(n) scan done once per (gcol, acol, fold), G*A*n_folds times total) without
+        # materialising it: train has zero finite rows iff ALL finite rows fell into this fold's test set, i.e. ``test_fin`` (already computed, O(n/n_folds)) covers every
         # finite row.
         if test_fin.size == finite_count:
             continue
-        # CENTERED moments are NOT additive across row subsets (a subset's own mean differs
-        # from the full-data mean, so full - test is invalid for cm2/cm3/cm4, unlike the old
-        # raw-power form) -- compute TRAIN directly on its own rows instead of full-minus-test
-        # (mirrors the same correctness-over-the-old-buggy-optimization tradeoff already made
-        # for target-encoding's per-category moments -- see _target_encoding_fe.py).
+        # CENTERED moments are NOT additive across row subsets (a subset's own mean differs from the full-data mean, so full - test is invalid for cm2/cm3/cm4, unlike the
+        # old raw-power form) -- compute TRAIN directly on its own rows instead of full-minus-test (mirrors the same correctness-over-the-old-buggy-optimization tradeoff
+        # already made for target-encoding's per-category moments -- see _target_encoding_fe.py).
         train_fin = fold_of_finite != f
         t_cnt, t_mean, t_cm2, t_cm3, t_cm4 = _per_cell_moments_stable(codes_fin[train_fin], av_fin[train_fin], n_cells)
         per = _derive_cell_stats(t_cnt, t_mean, t_cm2, t_cm3, t_cm4, kept_stats)
@@ -234,27 +227,24 @@ def fit_binned_numeric_agg(
     feat_block = np.empty((k_max, n), dtype=out_dtype)
     feat_names: list[str] = []
     recipes: dict[str, dict] = {}
-    # Per-agg-column caches, shared ACROSS group columns: the agg values / finite mask / GLOBAL stats depend
-    # only on ``acol`` yet were recomputed for every (gcol, acol) pair - and ``_global_stat``'s scipy
-    # skew/kurtosis do several full-n passes each, so at 16 group columns the same column's globals ran up to
-    # 16x (the dominant host cost of the recipe fit at 1M rows). Bit-identical values, just computed once.
-    # aggregated columns as float64 plus their finite masks, bounded in bytes: one entry per aggregated column was 90 MB at 10 million rows and the dict held every one of
-    # them for the whole family (1.2 GB); an evicted column is read from X again (same values)
+    # Per-agg-column caches, shared ACROSS group columns: the agg values / finite mask / GLOBAL stats depend only on ``acol`` yet were recomputed for every (gcol,
+    # acol) pair - and ``_global_stat``'s scipy skew/kurtosis do several full-n passes each, so at 16 group columns the same column's globals ran up to 16x (the
+    # dominant host cost of the recipe fit at 1M rows). Bit-identical values, just computed once. aggregated columns as float64 plus their finite masks, bounded in
+    # bytes: one entry per aggregated column was 90 MB at 10 million rows and the dict held every one of them for the whole family (1.2 GB); an evicted column is read
+    # from X again (same values)
     from ._binned_numeric_agg_resident import _BytesLRU
 
     _av_cache: dict[str, tuple] = _BytesLRU(256 * 1024 * 1024)
     _globals_cache: dict[tuple, dict] = {}
-    # Fold membership depends ONLY on ``f`` (not on gcol/acol), yet the per-(gcol, acol) OOF loop below
-    # recomputed ``np.where(fold_ids == f)`` every pair*fold. Precompute it ONCE per call (bit-identical -
-    # same indices, just hoisted out of the pair loops).
+    # Fold membership depends ONLY on ``f`` (not on gcol/acol), yet the per-(gcol, acol) OOF loop below recomputed ``np.where(fold_ids == f)`` every pair*fold.
+    # Precompute it ONCE per call (bit-identical - same indices, just hoisted out of the pair loops).
     _fold_test = None if recipe_only else _fold_test_all
     from ._fe_deadline import fe_deadline_passed, warn_deadline_truncation
 
     _visited = list(_visited_group_cols(group_num_cols, pairs))
     for _gi, gcol in enumerate(_visited):
-        # Optional-enrichment wall-clock budget: stop the (group_col, agg_col) sweep once MRMR.fit's
-        # deadline passes; return whatever columns/recipes were engineered so far. No-op without a budget
-        # (mirrors the orth-univariate/pair-cross/extra-basis generators' internal deadline check).
+        # Optional-enrichment wall-clock budget: stop the (group_col, agg_col) sweep once MRMR.fit's deadline passes; return whatever columns/recipes were engineered so
+        # far. No-op without a budget (mirrors the orth-univariate/pair-cross/extra-basis generators' internal deadline check).
         if fe_deadline_passed():
             warn_deadline_truncation("binned_numeric_agg", len(_visited) - _gi, len(_visited))
             break
@@ -293,21 +283,18 @@ def fit_binned_numeric_agg(
             if globals_ is None:
                 globals_ = _global_stats_all(av[finite], kept_stats)
                 _globals_cache[_gk] = globals_
-            # Full-data moments, needed anyway for the ``full``/``lut`` recipe lookup below.
-            # Finite rows gathered once per (gcol, acol): every fold's train subset is a boolean mask over these
-            # compact arrays, not a fresh fancy-index gather from the full-n columns.
-            # Converted to the moment kernels' dtypes once per pair: every fold's train subset is sliced from these, so the six ``_per_cell_moments_stable`` calls of the pair
-            # (full data + five folds) no longer each re-convert their inputs. Same values, so the moments are unchanged.
+            # Full-data moments, needed anyway for the ``full``/``lut`` recipe lookup below. Finite rows gathered once per (gcol, acol): every fold's train subset is a
+            # boolean mask over these compact arrays, not a fresh fancy-index gather from the full-n columns. Converted to the moment kernels' dtypes once per pair: every
+            # fold's train subset is sliced from these, so the six ``_per_cell_moments_stable`` calls of the pair (full data + five folds) no longer each re-convert their
+            # inputs. Same values, so the moments are unchanged.
             codes_fin = np.ascontiguousarray(codes[finite], dtype=np.int64)
             av_fin = np.ascontiguousarray(av[finite], dtype=np.float64)  # Intentional float64: moment-kernel input (centred moments) kept f64
             full_cnt, full_mean, full_cm2, full_cm3, full_cm4 = _per_cell_moments_stable(codes_fin, av_fin, n_cells)
             if not recipe_only:
-                # RECIPE_ONLY (device-born binagg) skips the 5-fold OOF feat-column build - the
-                # per-fold gather + np.where over the full n rows, the FE scan's single largest GPU-idle host
-                # stage. The device-born path (binned_numeric_agg_with_recipes) fits recipes-only, gates on the
-                # device from those recipes, then builds the OOF for the FEW survivors - so the OOF of the
-                # dropped candidates is never computed. The ``full`` per-cell lookup + globals (the recipe
-                # fields) are cheap 1-pass njit and are always built.
+                # RECIPE_ONLY (device-born binagg) skips the 5-fold OOF feat-column build - the per-fold gather + np.where over the full n rows, the FE scan's single largest
+                # GPU-idle host stage. The device-born path (binned_numeric_agg_with_recipes) fits recipes-only, gates on the device from those recipes, then builds the OOF for
+                # the FEW survivors - so the OOF of the dropped candidates is never computed. The ``full`` per-cell lookup + globals (the recipe fields) are cheap 1-pass njit and
+                # are always built.
                 assert _fold_test is not None and _ct_by_fold is not None  # populated whenever recipe_only is False
                 oof = _oof_stat_columns(
                     codes_fin, av_fin, finite, finite_count, fold_ids, n, n_folds, n_cells, kept_stats, globals_, out_dtype, _fold_test, _ct_by_fold
@@ -354,9 +341,8 @@ def apply_binned_numeric_agg(X: pd.DataFrame, recipe: dict) -> np.ndarray:
 
 
 def build_binned_numeric_agg_recipe(name: str, info: dict) -> EngineeredRecipe:
-    """Wrap a per-output fit ``info`` dict into a leak-safe ``EngineeredRecipe(kind='binned_numeric_agg')``.
-    ``src_names = (group_col, agg_col)`` so the fit-end recipe router resolves both parents; the quantile
-    ``edges`` + per-cell ``lookup`` + ``global`` fallback ride in ``extra`` for ``apply_binned_numeric_agg``."""
+    """Wrap a per-output fit ``info`` dict into a leak-safe ``EngineeredRecipe(kind='binned_numeric_agg')``. ``src_names = (group_col, agg_col)`` so the fit-end recipe
+    router resolves both parents; the quantile ``edges`` + per-cell ``lookup`` + ``global`` fallback ride in ``extra`` for ``apply_binned_numeric_agg``."""
     from .engineered_recipes import EngineeredRecipe
 
     return EngineeredRecipe(
@@ -493,28 +479,23 @@ def _redundancy_gate_binagg(
 
     y_cls = _coerce_y_classes(y)
     _src_bin_cache: dict[str, np.ndarray] = {}
-    # Permutation-null floor. The plug-in CMI estimator is positively biased at finite n: a binagg column that is
-    # genuinely redundant with its sources still scores a small POSITIVE CMI that a fixed threshold cannot separate
-    # from real signal (the bias grows as n shrinks / the conditioning support fragments, and the OOF per-fold
-    # aggregate adds further sampling noise). Calibrate per-candidate: score the SAME candidate against shuffled-y
-    # under the same conditioning; the max over a handful of permutations is the candidate's own noise ceiling.
-    # Keep it only when its observed CMI clears BOTH the absolute floor AND that ceiling - genuine cell-conditional
-    # signal sits far above the null, redundant re-encodings sit at it.
+    # Permutation-null floor. The plug-in CMI estimator is positively biased at finite n: a binagg column that is genuinely redundant with its sources still scores a
+    # small POSITIVE CMI that a fixed threshold cannot separate from real signal (the bias grows as n shrinks / the conditioning support fragments, and the OOF
+    # per-fold aggregate adds further sampling noise). Calibrate per-candidate: score the SAME candidate against shuffled-y under the same conditioning; the max over
+    # a handful of permutations is the candidate's own noise ceiling. Keep it only when its observed CMI clears BOTH the absolute floor AND that ceiling - genuine
+    # cell-conditional signal sits far above the null, redundant re-encodings sit at it.
     #
-    # FWER fix: the ceiling was the raw MAX over only 15 permutations. With ~1/(n_perm+1) effective
-    # alpha per candidate and many (group, agg, stat) candidates over many fits, a high-variance noise stat
-    # (kurt sits at the top of the moment ladder) eventually clears the noisy max by luck - measured on the
+    # FWER fix: the ceiling was the raw MAX over only 15 permutations. With ~1/(n_perm+1) effective alpha per candidate and many (group, agg, stat) candidates over
+    # many fits, a high-variance noise stat (kurt sits at the top of the moment ladder) eventually clears the noisy max by luck - measured on the
     # all-noise null frame (seed=6, clf): binagg_kurt(n2|qbin(n4)) cmi=0.02507 vs max-of-15=0.02279 (PASS by
-    # luck) yet max-of-60=0.02490 and the candidate sits squarely INSIDE the null. Replace the unstable raw
-    # max with a robust one-sided z-ceiling (mean + _NULL_Z * std of the permutation CMIs): a stable estimate
-    # of the null upper tail that does not depend on catching the single luckiest permutation. Genuine signal
-    # sits far above the null so this does not suppress it; it collapses the borderline noise FPs to zero.
+    # luck) yet max-of-60=0.02490 and the candidate sits squarely INSIDE the null. Replace the unstable raw max with a robust one-sided z-ceiling (mean + _NULL_Z *
+    # std of the permutation CMIs): a stable estimate of the null upper tail that does not depend on catching the single luckiest permutation. Genuine signal sits far
+    # above the null so this does not suppress it; it collapses the borderline noise FPs to zero.
     _n_perm = 30
     # Family-wise z: the ceiling is applied to EVERY surviving (group, agg, stat) candidate (up to max_pairs x
     # stats = 256 at the defaults), so a fixed per-candidate z=2 (~2.3% one-sided) lets ~6 pure-noise columns
     # through on a wide noise frame (measured: binagg_std(noise_48|qbin(x5)) survived on the wide-synergy
-    # fixture and fed spurious engineered composites). Bonferroni over the tested candidates at alpha=0.05,
-    # never below the old per-candidate z.
+    # fixture and fed spurious engineered composites). Bonferroni over the tested candidates at alpha=0.05, never below the old per-candidate z.
     cands = _dev_cands if _dev_cands is not None else HostCandidates(feat_df, _quantile_bin, _candidate_codes)
     _NULL_Z = _family_wise_null_z(len(cands.names))
     _rng = np.random.default_rng(int(random_state))
@@ -547,13 +528,11 @@ def _redundancy_gate_binagg(
     try:
         _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_cmi_gain, _rng, _n_perm, _NULL_Z, kept_cols, reject_sink, linear_usability)
     except Exception as e:
-        # The device-OOF path (``DeviceOofCandidates.codes()`` -> ``build_binagg_oof_matrix_gpu``) has no exception
-        # handling of its own anywhere along its chain (recipe-only candidates were never materialised on the host,
-        # so there is no host frame to fall back to mid-call) - an OOM here used to propagate uncaught and crash the
-        # whole MRMR.fit(), worse than a wasted retry: every OTHER resident-GPU call site in this family fails open.
-        # Rebuild the exact same candidate set (bit-identical values) on the host and redo the gate there instead of
-        # losing the fit; this costs the ~10x host-vs-device multiplier the sibling fallback in device_born_candidates
-        # already documents, paid only on the rare device fault, not on every call.
+        # The device-OOF path (``DeviceOofCandidates.codes()`` -> ``build_binagg_oof_matrix_gpu``) has no exception handling of its own anywhere along its chain
+        # (recipe-only candidates were never materialised on the host, so there is no host frame to fall back to mid-call) - an OOM here used to propagate uncaught and
+        # crash the whole MRMR.fit(), worse than a wasted retry: every OTHER resident-GPU call site in this family fails open. Rebuild the exact same candidate set
+        # (bit-identical values) on the host and redo the gate there instead of losing the fit; this costs the ~10x host-vs-device multiplier the sibling fallback in
+        # device_born_candidates already documents, paid only on the rare device fault, not on every call.
         if _dev_cands is None:
             raise
         log_throttle(
@@ -689,10 +668,9 @@ def binned_numeric_agg_with_recipes(
     * GROUP columns ranked by ``MI(qbin(g); y)`` - a group key only helps if its cells separate y (O(p) cheap MIs);
     * AGG columns ranked by variance (a near-constant column has no per-cell shape to aggregate);
     * top ``max_group_cols`` x top ``max_agg_cols`` bounds the computed pair set; ``max_pairs`` caps it further;
-    * PROBE-GATE (``mi_gate``, default ON): the emitted columns pass the shipped ``local_mi_gate`` MI floor, so a
-      target with NO cell-conditional structure yields ZERO columns - the family probes cheaply and exits without
-      perturbing selection, which is what makes an ON-by-default flip safe. On a positive response it keeps the
-      MI-relevant survivors (escalation is then just the standard MRMR screen over them)."""
+    * PROBE-GATE (``mi_gate``, default ON): the emitted columns pass the shipped ``local_mi_gate`` MI floor, so a target with NO cell-conditional structure yields
+      ZERO columns - the family probes cheaply and exits without perturbing selection, which is what makes an ON-by-default flip safe. On a positive response it keeps
+      the MI-relevant survivors (escalation is then just the standard MRMR screen over them)."""
     # the detection scans every column of the frame: skipped when the caller names both the group and the aggregate columns (the refit of each winner pair does: 70 scans of 400 columns at 500000 rows)
     cols = _auto_detect_numeric_cols(X) if (not group_num_cols or not agg_num_cols) else []
     gcands = [c for c in (group_num_cols or cols) if c in X.columns]
@@ -708,13 +686,11 @@ def binned_numeric_agg_with_recipes(
     if not gsel or not asel:
         return X, [], []
 
-    # PRE-CAP (perf): the OOF fit below previously computed all gsel x asel pairs and only
-    # then capped to top-``max_pairs`` by ``pair_rank`` (group MI, then agg variance) - both already
-    # known here, BEFORE any OOF work. Rank + cap the (group, agg) pairs up front and compute OOF for
+    # PRE-CAP (perf): the OOF fit below previously computed all gsel x asel pairs and only then capped to top-``max_pairs`` by ``pair_rank`` (group MI, then agg
+    # variance) - both already known here, BEFORE any OOF work. Rank + cap the (group, agg) pairs up front and compute OOF for
     # only those, so per_cell_stats_bincount runs ``max_pairs`` times instead of |gsel|*|asel| (e.g.
-    # 64 vs 256). Output is BIT-IDENTICAL: the same top pairs are emitted with the same OOF values; the
-    # post-fit cap below stays as a no-op safety net. (NaN-bearing group cols are skipped inside the fit
-    # exactly as before.)
+    # 64 vs 256). Output is BIT-IDENTICAL: the same top pairs are emitted with the same OOF values; the post-fit cap below stays as a no-op safety net. (NaN-bearing
+    # group cols are skipped inside the fit exactly as before.)
     _ranked_pairs = sorted(
         ((g, a) for g in gsel for a in asel if g != a),
         key=lambda p: (g_mi.get(p[0], 0.0), a_var.get(p[1], 0.0)),
@@ -734,12 +710,10 @@ def binned_numeric_agg_with_recipes(
         _tops = sorted(nbp, key=lambda p: pair_rank.get(p, (0.0, 0.0)), reverse=True)[:_pair_cap]
         return [_nm for p in _tops for _nm in nbp[p]]
 
-    # DEVICE-BORN binagg fit: when the device MI gate is available, fit RECIPES-ONLY (skip the 5-fold
-    # OOF host loop - the FE scan's largest GPU-idle host stage, ~5s at 1M rows), gate on the device from those
-    # recipes, then build the host OOF for the FEW survivors only. The device gate scores an OOF rebuilt ON-device
-    # from the recipes (it never reads host OOF values), so the survivor set - and thus the survivor OOF the
-    # redundancy gate + the append consume - is BYTE-IDENTICAL to fitting every candidate on the host; only the
-    # OOF of the DROPPED candidates is never computed. Any device-gate None / failure -> the exact host path below.
+    # DEVICE-BORN binagg fit: when the device MI gate is available, fit RECIPES-ONLY (skip the 5-fold OOF host loop - the FE scan's largest GPU-idle host stage, ~5s
+    # at 1M rows), gate on the device from those recipes, then build the host OOF for the FEW survivors only. The device gate scores an OOF rebuilt ON-device from the
+    # recipes (it never reads host OOF values), so the survivor set - and thus the survivor OOF the redundancy gate + the append consume - is BYTE-IDENTICAL to
+    # fitting every candidate on the host; only the OOF of the DROPPED candidates is never computed. Any device-gate None / failure -> the exact host path below.
     _device_binagg = False
     if mi_gate:
         try:
@@ -784,11 +758,10 @@ def binned_numeric_agg_with_recipes(
     # but that fires even when the column carries NO information about y beyond ``g``/``a`` themselves - e.g. on a
     # linearly-separable target where the raw source already explains y, the binned aggregate is a redundant
     # re-encoding of raw signal. Keep a column only when ``CMI(col; y | g, a) >= min_cmi_gain``, conditioning on
-    # its OWN sources (cheap: at most two raw columns). Collapses spurious appends to zero on data with no
-    # residual per-cell structure while preserving genuine cell-conditional features (where the per-cell shape
-    # adds information the raw marginals cannot).
-    # A column the CMI test rejects is still kept when it lifts an out-of-fold LINEAR fit over its sources by more than a shuffled-candidate null
-    # (``linear_usability``, default ON; see _binned_agg_linear_usability): the column is redundant for a model that can use the raw group, not for a linear one.
+    # its OWN sources (cheap: at most two raw columns). Collapses spurious appends to zero on data with no residual per-cell structure while preserving genuine
+    # cell-conditional features (where the per-cell shape adds information the raw marginals cannot). A column the CMI test rejects is still kept when it lifts an
+    # out-of-fold LINEAR fit over its sources by more than a shuffled-candidate null (``linear_usability``, default ON; see _binned_agg_linear_usability): the column
+    # is redundant for a model that can use the raw group, not for a linear one.
     assert raw is not None and (
         feat_df is not None or _dev_cands is not None
     )  # the host branch fills feat_df, the device branch fills it or leaves the lazy device source

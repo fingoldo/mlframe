@@ -116,12 +116,10 @@ def _mi_direct_analytic_null(
             analytic_null_min_n,
         )
 
-        # The analytic-null fast path returned RAW plug-in
-        # MI unconditionally (compute_relevance_score(False, ...), no use_mm/use_cs) while the sub-threshold
-        # permutation path below always applies the active mi_correction - a silent formula discontinuity
-        # in the reported relevance value exactly at the analytic_null_min_n() threshold whenever
-        # mi_correction='miller_madow'/'chao_shen' is active. Fall through to the exact permutation path
-        # (unchanged) when either correction is active, matching the existing SU/sparsity fall-through pattern.
+        # The analytic-null fast path returned RAW plug-in MI unconditionally (compute_relevance_score(False, ...), no use_mm/use_cs) while the sub-threshold permutation
+        # path below always applies the active mi_correction - a silent formula discontinuity in the reported relevance value exactly at the analytic_null_min_n()
+        # threshold whenever mi_correction='miller_madow'/'chao_shen' is active. Fall through to the exact permutation path (unchanged) when either correction is active,
+        # matching the existing SU/sparsity fall-through pattern.
         _analytic_ok = (
             analytic_null_enabled()
             and int(factors_data.shape[0]) >= analytic_null_min_n()
@@ -138,13 +136,10 @@ def _mi_direct_analytic_null(
         assert freqs_y is not None  # the None branch above always sets classes_y/freqs_y together
         _n_rows = int(factors_data.shape[0])
         _by = int(freqs_y.shape[0])
-        # FUSED single-var fast path (wasted-per-call-work audit): the analytic branch
-        # needs only the MI scalar + the occupied-x-bin count - it DISCARDS the length-n classes_x
-        # that merge_vars(x) builds. For the single-variable relevance x (every MRMR/FE caller passes
-        # x=(var,) / x=[0]), ``_relevance_mi_1var_fused`` builds the joint histogram + MI + bx in ONE
-        # O(n) pass, skipping the separate merge_vars(x) accumulate (+ remap) pass entirely.
-        # Bit-identical to the legacy merge_vars + compute_relevance_score(False, ...) below (proven
-        # in test_mi_direct_fused_1var_relevance). Mirrors the joint_freqs_2var DCD win.
+        # FUSED single-var fast path (wasted-per-call-work audit): the analytic branch needs only the MI scalar + the occupied-x-bin count - it DISCARDS the length-n
+        # classes_x that merge_vars(x) builds. For the single-variable relevance x (every MRMR/FE caller passes x=(var,) / x=[0]), ``_relevance_mi_1var_fused`` builds the
+        # joint histogram + MI + bx in ONE O(n) pass, skipping the separate merge_vars(x) accumulate (+ remap) pass entirely. Bit-identical to the legacy merge_vars +
+        # compute_relevance_score(False, ...) below (proven in test_mi_direct_fused_1var_relevance). Mirrors the joint_freqs_2var DCD win.
         if len(x) == 1:
             _ix = int(x[0])
             _nb_x = int(factors_nbins[_ix])
@@ -196,9 +191,8 @@ def _mi_direct_analytic_null(
                 factors_nbins=factors_nbins,
                 dtype=dtype,
             )
-            # Occupancy safe-condition: the chi-square / Miller-Madow approximation is only trustworthy
-            # when the contingency cells are not sparse (a high-cardinality x can have sparse cells even at
-            # large n). When sparse, FALL THROUGH to the sparsity-correct permutation path below.
+            # Occupancy safe-condition: the chi-square / Miller-Madow approximation is only trustworthy when the contingency cells are not sparse (a high-cardinality x can
+            # have sparse cells even at large n). When sparse, FALL THROUGH to the sparsity-correct permutation path below.
             if analytic_null_applicable(int(_ax_classes.shape[0]), int(_ax_freqs.shape[0]), _by):
                 _ax_mi = compute_relevance_score(False, _ax_classes, _ax_freqs, classes_y, freqs_y, dtype=dtype)
                 _ax_nm, _ax_p = analytic_mi_null(

@@ -1,18 +1,15 @@
 """Wire the cross-project checks py-ci-shared ships that mlframe never ran.
 
-Every rule below is implemented and unit-tested in ``py_ci_shared``; this module is purely the consumption
-point plus this repo's own allowlists. mlframe consumed three of roughly forty-six shared checks, so
-maintained and directly-applicable rules sat unused while the findings they cover kept landing here -- the
+Every rule below is implemented and unit-tested in ``py_ci_shared``; this module is purely the consumption point plus this repo's own allowlists. mlframe
+consumed three of roughly forty-six shared checks, so maintained and directly-applicable rules sat unused while the findings they cover kept landing here -- the
 same gap pyutilz closed with its own `test_shared_checks_wired.py`, which this mirrors.
 
 Keeping them in ONE file makes "which shared checks does this repo actually run?" answerable by reading a
 single import block, rather than by grepping for `py_ci_shared` across a hundred-odd meta modules.
 
-Checks already covered by a first-party mlframe meta test are deliberately NOT re-wired here: the LOC budget
-(`test_no_file_over_1k_loc.py`), import cycles (`test_no_import_cycles.py`), the code-audit ratchet
-(`test_code_audit_baseline.py`, which also catches mutable default arguments), README env-var
-parity (`test_readme_env_var_parity.py`) and per-job CI timeouts (`test_x_cicd_dependencies_fixes.py`).
-Duplicating those would give two baselines for one rule.
+Checks already covered by a first-party mlframe meta test are deliberately NOT re-wired here: the LOC budget (`test_no_file_over_1k_loc.py`), import cycles
+(`test_no_import_cycles.py`), the code-audit ratchet (`test_code_audit_baseline.py`, which also catches mutable default arguments), README env-var parity
+(`test_readme_env_var_parity.py`) and per-job CI timeouts (`test_x_cicd_dependencies_fixes.py`). Duplicating those would give two baselines for one rule.
 
 Runtime: file reads plus a TOML parse. No network, no imports of mlframe itself.
 """
@@ -31,39 +28,31 @@ PYPROJECT = REPO_ROOT / "pyproject.toml"
 # against the BUILT site, not the repo root, so a valid mkdocs link reads as dead to a filesystem resolver.
 PROSE_FILES = ("README.md", "CONTRIBUTING.md", "CHANGELOG.md", "TESTING.md")
 
-# Deliberately empty: a `continue-on-error: true` inside a BLOCKING workflow turns a gate into a green no-op,
-# and this repo keeps its advisory lint bundle in separate warn-only hooks rather than inside blocking jobs.
-# An empty allowlist means any such step has to be justified here rather than appearing silently.
+# Deliberately empty: a `continue-on-error: true` inside a BLOCKING workflow turns a gate into a green no-op, and this repo keeps its advisory lint bundle in
+# separate warn-only hooks rather than inside blocking jobs. An empty allowlist means any such step has to be justified here rather than appearing silently.
 _REVIEWED_ADVISORY_STEPS: set[str] = {
-    # Depends on stub availability in a bare environment holding only the wheel and py.typed, which is not
-    # this repo's to guarantee: a missing third-party stub is a fact about that package, not a defect here.
-    # It exists to surface a public signature annotated with a name that is not exported -- which
-    # type-checks in-repo and breaks every consumer -- so its output is worth reading and its verdict is
-    # not worth gating on.
+    # Depends on stub availability in a bare environment holding only the wheel and py.typed, which is not this repo's to guarantee: a missing third-party stub is a
+    # fact about that package, not a defect here. It exists to surface a public signature annotated with a name that is not exported -- which type-checks in-repo and
+    # breaks every consumer -- so its output is worth reading and its verdict is not worth gating on.
     "Type-check the public surface from a consumer position",
-    # Sizing a warning class, not enforcing one. The RuntimeWarning filter was measured clean on
-    # tests/metrics + tests/calibration + tests/evaluation (1592 tests); this job produces the same number
-    # for the feature-engineering and feature-selection trees, where the kernels that emit those warnings
-    # live. It becomes blocking by moving the filter into pyproject's filterwarnings once it reads zero,
-    # at which point this job and this entry both go away.
+    # Sizing a warning class, not enforcing one. The RuntimeWarning filter was measured clean on tests/metrics + tests/calibration + tests/evaluation (1592 tests);
+    # this job produces the same number for the feature-engineering and feature-selection trees, where the kernels that emit those warnings live. It becomes blocking
+    # by moving the filter into pyproject's filterwarnings once it reads zero, at which point this job and this entry both go away.
     "RuntimeWarning census (advisory)",
-    # Several dependency floors are known-optimistic and nobody has measured how many. Blocking on the
-    # first run would red the weekly schedule on pre-existing debt rather than on a regression. Flip it
-    # once the count is zero.
+    # Several dependency floors are known-optimistic and nobody has measured how many. Blocking on the first run would red the weekly schedule on pre-existing debt
+    # rather than on a regression. Flip it once the count is zero.
     "install + smoke at declared floors",
-    # Three of these hooks are auto-fixers whose failure mode on a fresh checkout is "I rewrote your
-    # files", and nobody has measured how many files that touches. The job exists to close the gap that
-    # detect-secrets and shellcheck were enforced only on a machine with hooks installed -- bypassed by
-    # --no-verify and by any fork PR. Flip it off once a run reads clean.
+    # Three of these hooks are auto-fixers whose failure mode on a fresh checkout is "I rewrote your files", and nobody has measured how many files that touches. The
+    # job exists to close the gap that detect-secrets and shellcheck were enforced only on a machine with hooks installed -- bypassed by --no-verify and by any fork
+    # PR. Flip it off once a run reads clean.
     "hooks with no CI counterpart",
     # The declared CVE floors are behind by several advisories and the fixes are sitting in open dependabot
     # PRs, so this reports known debt, not a regression. Flip it off once that backlog is merged.
     "known CVEs in the locked graph (advisory)",
 }
 
-# pyutilz and py-ci-shared are first-party upstreams owned by this repo's own maintainer, so the supply-chain
-# threat a commit-SHA pin defends against does not apply -- whoever could move those refs could push here
-# directly. They are pinned anyway (see the twelve pin sites across the workflows), for reproducibility
+# pyutilz and py-ci-shared are first-party upstreams owned by this repo's own maintainer, so the supply-chain threat a commit-SHA pin defends against does not
+# apply -- whoever could move those refs could push here directly. They are pinned anyway (see the twelve pin sites across the workflows), for reproducibility
 # rather than for security; this prefix list only exempts them from the THIRD-PARTY pinning rule.
 _FIRST_PARTY_GIT_PREFIXES = (
     "git+https://github.com/fingoldo/py-ci-shared",
@@ -90,8 +79,7 @@ def test_no_undeclared_continue_on_error(workflow_name: str):
 def test_declared_entry_points_resolve():
     """Every console script / entry point imports and exposes the attribute it names.
 
-    A broken entry point is invisible until someone installs the package and runs the command, which no test
-    in this repo otherwise does.
+    A broken entry point is invisible until someone installs the package and runs the command, which no test in this repo otherwise does.
     """
     from py_ci_shared.entry_points_resolvable import assert_all_entry_points_resolvable
 
@@ -132,22 +120,19 @@ def test_dev_requirements_git_dependencies_are_pinned_or_first_party():
 def test_every_from_import_resolves():
     """A `from X import Y` naming something X does not define is invisible until that code loads.
 
-    At module scope it is an ImportError at COLLECTION, and pytest-split collects the whole tree in every
-    shard -- one removed helper took 39 of 40 shards red here. Inside a function it waits for the branch: a
-    `from ..linear_model import LinearRegression` in the `if self.regressor is None:` arm of
-    `ESTransformedTargetRegressor.fit` broke the DOCUMENTED DEFAULT while every test passing an explicit
-    regressor stayed green, and `mlframe.linear_model` never existed at all.
+    At module scope it is an ImportError at COLLECTION, and pytest-split collects the whole tree in every shard -- one removed helper took 39 of 40 shards red here.
+    Inside a function it waits for the branch: a `from ..linear_model import LinearRegression` in the `if self.regressor is None:` arm of
+    `ESTransformedTargetRegressor.fit` broke the DOCUMENTED DEFAULT while every test passing an explicit regressor stayed green, and `mlframe.linear_model` never
+    existed at all.
 
-    Static resolution -- the target is parsed, never imported -- so this costs no side effects and covers
-    modules whose imports are expensive or hardware-dependent.
+    Static resolution -- the target is parsed, never imported -- so this costs no side effects and covers modules whose imports are expensive or hardware-dependent.
     """
     from py_ci_shared.unresolved_imports import assert_all_from_imports_resolve
 
     assert_all_from_imports_resolve(
-        # scripts/, profiling/ and benchmarks/ are scanned too. They sit outside `testpaths`, so nothing
-        # collects them and CI stays green while they rot: a package reorganisation left 9 dead module paths
-        # across 23 import sites there, and every one of those reproducibility benchmarks was silently
-        # unrunnable -- anyone returning to re-measure a perf claim got a ModuleNotFoundError, not a number.
+        # scripts/, profiling/ and benchmarks/ are scanned too. They sit outside `testpaths`, so nothing collects them and CI stays green while they rot: a package
+        # reorganisation left 9 dead module paths across 23 import sites there, and every one of those reproducibility benchmarks was silently unrunnable -- anyone
+        # returning to re-measure a perf claim got a ModuleNotFoundError, not a number.
         scan_roots=[REPO_ROOT / "src", REPO_ROOT / "tests", REPO_ROOT / "scripts", REPO_ROOT / "profiling", REPO_ROOT / "benchmarks"],
         package_roots=[REPO_ROOT / "src"],
         resolvable_prefixes=("mlframe",),
@@ -158,15 +143,12 @@ def test_every_from_import_resolves():
 def test_no_epsilon_padded_power_denominators():
     """`a / (b + 1e-12)` is safe while b's scale sits near 1, and unsafe the moment b is a power.
 
-    A power falls off geometrically, so a fixed pad stops being negligible at ordinary inputs and starts
-    deciding the result -- with nothing raising. Both instances this caught lived in spatial.py and passed
-    their own suites, whose fixtures used coordinates of order 1 where the pad genuinely is negligible:
-    `k / (r**d + 1e-12)` returned 9.999e12 for a true 1e17 at d=8, r=0.01, and `1.0 / (dist**power + 1e-12)`
-    turned inverse-distance weights into [0.282, 0.282, 0.266, 0.170] where the true weights were
-    [0.940, 0.059, 0.0015, 0.0001] -- an almost unweighted average.
+    A power falls off geometrically, so a fixed pad stops being negligible at ordinary inputs and starts deciding the result -- with nothing raising. Both instances
+    this caught lived in spatial.py and passed their own suites, whose fixtures used coordinates of order 1 where the pad genuinely is negligible:
+    `k / (r**d + 1e-12)` returned 9.999e12 for a true 1e17 at d=8, r=0.01, and `1.0 / (dist**power + 1e-12)` turned inverse-distance weights into [0.282, 0.282,
+    0.266, 0.170] where the true weights were [0.940, 0.059, 0.0015, 0.0001] -- an almost unweighted average.
 
-    `_benchmarks` is excluded: a frozen bench copy is meant to keep the shape it was frozen with, which is
-    the whole point of comparing against it.
+    `_benchmarks` is excluded: a frozen bench copy is meant to keep the shape it was frozen with, which is the whole point of comparing against it.
     """
     from py_ci_shared.epsilon_padded_denominators import assert_no_epsilon_padded_power_denominators
 
@@ -178,16 +160,13 @@ def test_no_epsilon_padded_power_denominators():
 def test_no_hash_is_fed_by_an_array_copy():
     """`h.update(a.tobytes())` allocates a second copy of the whole array purely to be hashed.
 
-    `mlframe._array_buffer.array_buffer(a)` hands the hash the existing buffer and produces the identical
-    digest. The sites this replaced hashed whole training frames -- a KeyBank fingerprint over X_train, a
-    collinearity cache key over the feature matrix, an RFECV signature over X and y -- on data this package
-    sizes in the tens of gigabytes, with the copy paid on every cache lookup.
+    `mlframe._array_buffer.array_buffer(a)` hands the hash the existing buffer and produces the identical digest. The sites this replaced hashed whole training
+    frames -- a KeyBank fingerprint over X_train, a collinearity cache key over the feature matrix, an RFECV signature over X and y -- on data this package sizes in
+    the tens of gigabytes, with the copy paid on every cache lookup.
 
-    The rewrite originally landed as `np.ascontiguousarray(a).data`, spelled out at each site, and that form
-    RAISES on datetime64 and timedelta64: they have no buffer-protocol format. `data_signature` crashed on any
-    pandas frame carrying a datetime column until the sites were routed through the leaf helper instead. See
-    tests/test_meta/test_array_buffer_is_the_one_way_to_feed_a_hash.py, which also gates the form from
-    reappearing.
+    The rewrite originally landed as `np.ascontiguousarray(a).data`, spelled out at each site, and that form RAISES on datetime64 and timedelta64: they have no
+    buffer-protocol format. `data_signature` crashed on any pandas frame carrying a datetime column until the sites were routed through the leaf helper instead. See
+    tests/test_meta/test_array_buffer_is_the_one_way_to_feed_a_hash.py, which also gates the form from reappearing.
 
     Sites where the rewrite does not apply are not reported: `hash()` and dict keys need a hashable object
     and a memoryview is not one, and a `+`-joined payload has to be restructured rather than substituted.
@@ -199,9 +178,8 @@ def test_no_hash_is_fed_by_an_array_copy():
 def test_repo_hygiene():
     """No tracked generated files, and no numeric CI gate that passes when its own input broke.
 
-    This one paid for itself immediately: `codecov-full.yml` compared `$count` numerically without proving it
-    non-empty, so a failed `gh api` query printed "Skipping run N (0 artifacts)" -- reporting a BROKEN QUERY as
-    a confirmed absence and walking past a run that may have had the data.
+    This one paid for itself immediately: `codecov-full.yml` compared `$count` numerically without proving it non-empty, so a failed `gh api` query printed
+    "Skipping run N (0 artifacts)" -- reporting a BROKEN QUERY as a confirmed absence and walking past a run that may have had the data.
     """
     from py_ci_shared.repo_hygiene import assert_repo_hygiene
 
@@ -222,19 +200,17 @@ def test_no_count_claim_mismatches():
     assert_no_count_claim_mismatches([REPO_ROOT / name for name in PROSE_FILES if (REPO_ROOT / name).exists()])
 
 
-# Nothing here is intentionally excluded from CI: the main run is PATHLESS (`pytest -m "not slow and not
-# gpu ..."` collects from rootdir), so every tests/<subdir> is reached. An empty set therefore means any
-# NEW subdir that no job collects has to be justified here rather than silently gating nothing.
+# Nothing here is intentionally excluded from CI: the main run is PATHLESS (`pytest -m "not slow and not gpu ..."` collects from rootdir), so every tests/<subdir>
+# is reached. An empty set therefore means any NEW subdir that no job collects has to be justified here rather than silently gating nothing.
 _INTENTIONALLY_UNREACHED_TEST_DIRS: set = set()
 
 
 def test_every_test_subdir_is_reachable_from_ci():
     """A new tests/<subdir> that no CI job collects gates nothing.
 
-    Wiring this needed an upstream fix first (py-ci-shared 407cc90): the pathless-invocation detector read
-    pytest-split's `--splits 10 --group 1` values as positional test paths, so this repo's pathless run
-    looked targeted and all 20 subdirs came back unreached. Whitelisting them would have recorded a
-    falsehood -- they are collected -- so the check was fixed rather than silenced.
+    Wiring this needed an upstream fix first (py-ci-shared 407cc90): the pathless-invocation detector read pytest-split's `--splits 10 --group 1` values as
+    positional test paths, so this repo's pathless run looked targeted and all 20 subdirs came back unreached. Whitelisting them would have recorded a falsehood --
+    they are collected -- so the check was fixed rather than silenced.
     """
     from py_ci_shared.ci_test_dir_reachability import assert_every_test_subdir_reachable
 
@@ -245,18 +221,16 @@ def test_every_test_subdir_is_reachable_from_ci():
     )
 
 
-# Stale comments are RATCHETED rather than gated outright: `src/` carries 23 of them, and a hard gate would
-# simply be red from the day the check is wired, which teaches everyone to ignore it. The baseline freezes
-# what exists so no NEW stale TODO or commented-out call can appear, and the set can only shrink.
+# Stale comments are RATCHETED rather than gated outright: `src/` carries 23 of them, and a hard gate would simply be red from the day the check is wired, which
+# teaches everyone to ignore it. The baseline freezes what exists so no NEW stale TODO or commented-out call can appear, and the set can only shrink.
 _STALE_COMMENT_BASELINE = Path(__file__).resolve().parent / "_stale_comment_baseline.json"
 
 
 def _stale_comment_keys() -> dict:
     """Current stale comments as {stable key: description}.
 
-    Keyed on `path::<comment text>` rather than `path:line`, because the age check reports a line number and
-    ANY edit above a comment would otherwise present it as a brand-new finding. The comment text is what
-    identifies it; where it sits in the file is not.
+    Keyed on `path::<comment text>` rather than `path:line`, because the age check reports a line number and ANY edit above a comment would otherwise present it as
+    a brand-new finding. The comment text is what identifies it; where it sits in the file is not.
     """
     from py_ci_shared.stale_comment_age import find_stale_comments
 
@@ -272,8 +246,7 @@ def _stale_comment_keys() -> dict:
 def test_no_new_stale_todos():
     """A TODO that outlives its own deadline is a decision nobody made, not a plan.
 
-    Refresh via `python tests/test_meta/regen_baselines.py` -- and only after confirming the new entries are
-    genuinely accepted, never to get past a failure.
+    Refresh via `python tests/test_meta/regen_baselines.py` -- and only after confirming the new entries are genuinely accepted, never to get past a failure.
     """
     import orjson
 
@@ -299,17 +272,14 @@ def regenerate_baseline() -> None:
 def test_no_inert_patch_targets():
     """A test that patches an attribute the target module does not have is patching nothing.
 
-    The assignment CREATES the attribute instead of replacing anything the code reads, so the
-    production path runs unpatched while the test's own assertions read back whatever the test just
-    wrote -- and the save/restore leaves the invented attribute on the module for the rest of the
-    process, which is the module-pollution class CLAUDE.md already calls out.
+    The assignment CREATES the attribute instead of replacing anything the code reads, so the production path runs unpatched while the test's own assertions read
+    back whatever the test just wrote -- and the save/restore leaves the invented attribute on the module for the rest of the process, which is the module-pollution
+    class CLAUDE.md already calls out.
 
-    Four were found when this was first run: two patched
-    `mlframe.training.core.get_pandas_view_of_polars_df` (every real call site imports it lazily from
-    `training.utils` inside a function body, so only the utils patch ever did anything), one reset a
-    `_fallback_logged` latch that had been deliberately replaced by a time-based rate limit, and one
-    reset the RawKernel singleton on the discretization facade rather than on the module that owns
-    the global -- so `k1 is k2` could pass on a kernel an earlier test had already built.
+    Four were found when this was first run: two patched `mlframe.training.core.get_pandas_view_of_polars_df` (every real call site imports it lazily from
+    `training.utils` inside a function body, so only the utils patch ever did anything), one reset a `_fallback_logged` latch that had been deliberately replaced by
+    a time-based rate limit, and one reset the RawKernel singleton on the discretization facade rather than on the module that owns the global -- so `k1 is k2`
+    could pass on a kernel an earlier test had already built.
     """
     from py_ci_shared import inert_patch_targets
 
@@ -324,14 +294,12 @@ def test_no_inert_patch_targets():
 def test_every_database_effect_is_asserted_by_an_importing_test():
     """A module that commits or executes, whose importing tests never look at that call.
 
-    Zero here, so this is a gate rather than a ratchet and `accepted` is empty on purpose. It is
-    wired now because the count being zero is the cheap moment: the same check found fifty-five in a
-    sibling repo, and closing those turned up a resume cache that could serve an empty response as a
-    model's answer and a readiness probe that answered 200 without reaching the database.
+    Zero here, so this is a gate rather than a ratchet and `accepted` is empty on purpose. It is wired now because the count being zero is the cheap moment: the
+    same check found fifty-five in a sibling repo, and closing those turned up a resume cache that could serve an empty response as a model's answer and a readiness
+    probe that answered 200 without reaching the database.
 
-    The population assertion is not decoration. On a src layout the scan resolved no modules at all
-    until recently, so the check passed having measured nothing -- green for the one reason a gate
-    must never be green. A count is the cheapest way to notice that.
+    The population assertion is not decoration. On a src layout the scan resolved no modules at all until recently, so the check passed having measured nothing --
+    green for the one reason a gate must never be green. A count is the cheapest way to notice that.
     """
     from py_ci_shared.effect_assertion_parity import assert_effects_are_asserted, build_import_map
 
@@ -358,9 +326,8 @@ _GPU_TIMING_NOT_GPU_WORK: dict[str, str] = {
 def test_gpu_timings_synchronize_the_device():
     """A timer stopped right after a CUDA launch measures the launch, not the work.
 
-    The first run found 46 such timings: benchmark scripts, and the kernel-tuning-cache dispatch timings whose
-    numbers are persisted and pick backends on every later run. `mlframe.utils.gpu_sync.synchronize_gpu_if_available`
-    is the fix at each of them.
+    The first run found 46 such timings: benchmark scripts, and the kernel-tuning-cache dispatch timings whose numbers are persisted and pick backends on every
+    later run. `mlframe.utils.gpu_sync.synchronize_gpu_if_available` is the fix at each of them.
     """
     from py_ci_shared.gpu_timing_sync import assert_no_unsynchronized_gpu_timings
 
@@ -394,10 +361,9 @@ _OPTIONAL_TRUTHINESS_ACCEPTED: tuple = ()  # every site now says `is not None` (
 def test_optional_numbers_are_tested_for_none():
     """`if seed:` on an `int | None` reads 0 as absent.
 
-    Two of the 32 first reported were real: `best_desired_score=0.0` never stopped the search and
-    `min_relevance_gain=0.0` switched verbose candidate logging off. The rest now say `is not None`, or state
-    explicitly that 0 means disabled. The accepted list holds the sites a wider scan found later (conditional
-    expressions), each with the reason 0 is not a value there.
+    Two of the 32 first reported were real: `best_desired_score=0.0` never stopped the search and `min_relevance_gain=0.0` switched verbose candidate logging off.
+    The rest now say `is not None`, or state explicitly that 0 means disabled. The accepted list holds the sites a wider scan found later (conditional expressions),
+    each with the reason 0 is not a value there.
     """
     from py_ci_shared.optional_truthiness import assert_optionals_test_for_none
 
@@ -692,8 +658,7 @@ _REGISTRY_REPLAY_WRITERS = {
 def test_runtime_registry_writes_have_a_replay():
     """A registry entry added at runtime must be replayed on load, or a pickled object naming it fails in another process.
 
-    An auto-discovered chain transform was registered during discovery only, so a saved composite raised
-    ``UnknownTransformError`` in a new interpreter.
+    An auto-discovered chain transform was registered during discovery only, so a saved composite raised ``UnknownTransformError`` in a new interpreter.
     """
     from py_ci_shared.runtime_registry_mutation import assert_writes_have_replay
 
@@ -841,9 +806,8 @@ _TIMEZONE_ALLOWED: dict = {
 def test_timezone_honest(monkeypatch, tmp_path):
     """Non-test code states its time frame: no naive `datetime.now()` / `datetime(...)`, elapsed time is monotonic.
 
-    Runs ruff's DTZ rules over every directory that holds Python, including ones `[tool.ruff] exclude` drops.
-    pyproject's ruff config `extend`s `$PY_CI_SHARED_DIR/configs/ruff-base.toml`; the DTZ rules are selected
-    explicitly, so when no checkout is configured an empty base stands in for it.
+    Runs ruff's DTZ rules over every directory that holds Python, including ones `[tool.ruff] exclude` drops. pyproject's ruff config `extend`s
+    `$PY_CI_SHARED_DIR/configs/ruff-base.toml`; the DTZ rules are selected explicitly, so when no checkout is configured an empty base stands in for it.
     """
     import os
 
@@ -946,10 +910,9 @@ _ALL_EXTRAS_LINE = r'mlframe\[(all)\]"\s+#\s*all runtime extras: ([\w, ]+?) \('
 def test_readme_install_block_matches_the_extras():
     """Every extras group has a README install line naming exactly its packages, and `[all]` names its groups.
 
-    Its first run found `[transformer_ann]` advertised as hnswlib while the group installs pynndescent, `[signal]`
-    advertised with antropy it does not contain, six groups missing packages, and nine groups with no line at all.
-    Aggregates (`all`, `transformer_full`, `gpu-cuda12`) are checked by member group instead; `dev` names its
-    headline tools only, the full list being pyproject's.
+    Its first run found `[transformer_ann]` advertised as hnswlib while the group installs pynndescent, `[signal]` advertised with antropy it does not contain, six
+    groups missing packages, and nine groups with no line at all. Aggregates (`all`, `transformer_full`, `gpu-cuda12`) are checked by member group instead; `dev`
+    names its headline tools only, the full list being pyproject's.
     """
     import re
 
@@ -1105,8 +1068,7 @@ def test_blocking_gate_narrowings_are_declared():
 def test_gates_run_their_tools_with_the_project_config():
     """A hook or CI step running a configured tool must pass its config, and a gate called blocking must be able to fail.
 
-    Its first run found both blocking bandit hooks running without `-c pyproject.toml`, so `[tool.bandit]` never
-    applied there.
+    Its first run found both blocking bandit hooks running without `-c pyproject.toml`, so `[tool.bandit]` never applied there.
     """
     from py_ci_shared.gate_config_honesty import assert_gates_honest
 
@@ -1137,10 +1099,9 @@ def test_marked_tests_are_selected_by_some_ci_run(marker, min_marked):
                                          addopts=_pytest_addopts(), min_marked=min_marked)
 
 
-# Every status word a tracker row in audits/ uses. Wider than the checker's default four because the rounds were
-# written weeks apart with their own words (DONE in the mrmr rounds, CLOSED per report in 2026-07-21, FIXED /
-# CONSOLIDATED in 2026-09-05, COMPLETE per cluster in 2026-08-28); mapping them onto four would change what the
-# rows say. A new word has to be added here, which is the point: a typo'd status is otherwise uncounted.
+# Every status word a tracker row in audits/ uses. Wider than the checker's default four because the rounds were written weeks apart with their own words (DONE in
+# the mrmr rounds, CLOSED per report in 2026-07-21, FIXED / CONSOLIDATED in 2026-09-05, COMPLETE per cluster in 2026-08-28); mapping them onto four would change
+# what the rows say. A new word has to be added here, which is the point: a typo'd status is otherwise uncounted.
 _TRACKER_STATUSES = (
     "OPEN", "RESOLVED", "WON'T FIX", "DEFERRED", "NOT A DEFECT", "TODO", "DONE", "FIXED", "CLOSED", "COMPLETE", "REJECTED",
     "DOC", "FUTURE", "PARTIAL", "PARTIALLY RESOLVED", "CONSOLIDATED", "NOT CONSOLIDATED", "SUPERSEDED", "CHECKED",
@@ -1160,10 +1121,9 @@ def test_audit_trackers_exist():
 def test_audit_tracker_statuses_are_countable(tracker):
     """Every tracker row that names a status names it as the first cell in the one `**WORD**` spelling.
 
-    Its first run found no tracker in that form: every status was free text in the LAST column
-    (``RESOLVED (base_seed forwarded; ...)``), so nothing could count a round. Converting them surfaced ten
-    2026-08-05 rows in a table with no header that no count had ever included, one round (2026-09-01) whose
-    tracker carried no status at all, and one (reporting 2026-09-06) with no tracker.
+    Its first run found no tracker in that form: every status was free text in the LAST column (``RESOLVED (base_seed forwarded; ...)``), so nothing could count a
+    round. Converting them surfaced ten 2026-08-05 rows in a table with no header that no count had ever included, one round (2026-09-01) whose tracker carried no
+    status at all, and one (reporting 2026-09-06) with no tracker.
     """
     from py_ci_shared.audit_round_format import assert_tracker_statuses_countable
 
@@ -1171,8 +1131,7 @@ def test_audit_tracker_statuses_are_countable(tracker):
 
 
 # Trackers carrying a `| File | Findings | <STATUS> ... |` summary over `### `<file>`` sections of rows. The older
-# rounds keep their counts in prose and per-severity headings, which this check does not parse; they were
-# recounted by hand when their rows were converted.
+# rounds keep their counts in prose and per-severity headings, which this check does not parse; they were recounted by hand when their rows were converted.
 _SUMMARISED_TRACKERS = ("audits/reporting_audit_2026-09-06/_TRACKER.md", "audits/2026-10-04/_TRACKER.md", "audits/2026-10-09/_TRACKER.md")
 
 

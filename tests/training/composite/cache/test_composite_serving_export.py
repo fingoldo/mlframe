@@ -1,9 +1,7 @@
-"""Unit + biz_value tests for the lightweight serving export
-(``mlframe.training.composite.serving``).
+"""Unit + biz_value tests for the lightweight serving export (``mlframe.training.composite.serving``).
 
 Covers: bit-identity of the rebuilt numpy-only predict vs estimator.predict for
-each covered transform, json.dumps/loads round-trip, NotImplementedError on an
-unsupported transform, and explicit clip + domain-fallback behaviour. The
+each covered transform, json.dumps/loads round-trip, NotImplementedError on an unsupported transform, and explicit clip + domain-fallback behaviour. The
 biz_value test asserts NO sklearn on the serve path AND atol-0 bit-identity.
 """
 
@@ -180,8 +178,7 @@ def test_serving_domain_fallback_applied():
     fallback = float(spec["fitted_params"]["y_train_median"])
     assert out[0] == pytest.approx(fallback)
     assert out[1] == pytest.approx(fallback)
-    # In-domain rows stay bit-identical to the full estimator (only rows 0/1
-    # were poisoned on the base; the inner raw is unchanged for the rest).
+    # In-domain rows stay bit-identical to the full estimator (only rows 0/1 were poisoned on the base; the inner raw is unchanged for the rest).
     y_full = est.predict(X)
     np.testing.assert_array_equal(out[2:], y_full[2:])
 
@@ -212,14 +209,11 @@ def test_serving_y_clip_applied():
 
 
 # ---------------------------------------------------------------------------
-# biz_value: serve path is dependency-light (no sklearn import triggered) AND
-# bit-identical at atol 0 through a json round-trip.
+# biz_value: serve path is dependency-light (no sklearn import triggered) AND bit-identical at atol 0 through a json round-trip.
 # ---------------------------------------------------------------------------
 def test_biz_val_serving_bit_identical_no_sklearn_on_serve_path():
-    """For a fitted linear_residual composite, the lightweight load_serving_spec
-    predict reproduces estimator.predict BIT-IDENTICALLY (atol 0) given the same
-    inner raw predictions, round-tripping through json -- and the serve callable
-    pulls in NO sklearn (the inverse maths is numpy-only)."""
+    """For a fitted linear_residual composite, the lightweight load_serving_spec predict reproduces estimator.predict BIT-IDENTICALLY (atol 0) given the same inner raw
+    predictions, round-tripping through json -- and the serve callable pulls in NO sklearn (the inverse maths is numpy-only)."""
     est, X, _ = _fit("linear_residual", n=1000, seed=7)
     y_full = est.predict(X)
     raw = est.estimator_.predict(X)
@@ -227,8 +221,7 @@ def test_biz_val_serving_bit_identical_no_sklearn_on_serve_path():
 
     spec = json.loads(json.dumps(export_serving_spec(est)))
 
-    # Drop sklearn from sys.modules; building + calling the serve predict must
-    # not re-import it (proves the serve path is sklearn-free).
+    # Drop sklearn from sys.modules; building + calling the serve predict must not re-import it (proves the serve path is sklearn-free).
     removed = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "sklearn" or k.startswith("sklearn.")}
     try:
         fn = load_serving_spec(spec)

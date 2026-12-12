@@ -1,16 +1,11 @@
 """Benchmark E2.2: pympler.asizeof pre-pickle check vs naive post-save sensor.
 
 User flag 2026-05-22: extra deps are fine if there's a speed win. Question:
-does pympler.asizeof(payload) before pickle let us skip the expensive
-first-dump on oversized models, saving wall-clock at the
-save_mlframe_model entry?
+does pympler.asizeof(payload) before pickle let us skip the expensive first-dump on oversized models, saving wall-clock at the save_mlframe_model entry?
 
 Hypothesis: on a 4M-row payload the lean=False dump is 100+ MB of zstd-
-compressed dill output that takes 2-5 seconds. The auto-lean retry doubles
-that wall-clock (one fat dump, then one lean dump). pympler.asizeof walks
-the object graph WITHOUT pickling so it's a cheap upfront estimate. If the
-estimate exceeds the threshold we can flip lean=True before the first
-pickle.
+compressed dill output that takes 2-5 seconds. The auto-lean retry doubles that wall-clock (one fat dump, then one lean dump). pympler.asizeof walks the object
+graph WITHOUT pickling so it's a cheap upfront estimate. If the estimate exceeds the threshold we can flip lean=True before the first pickle.
 
 Run::
 

@@ -1,11 +1,9 @@
 """Proportion (probability) confidence intervals and required sample size.
 
 From PZAD «Оценки среднего, вероятности и плотности» (Дьяконов 2020, slides 45-47):
-estimating a probability p = m/n is a mean of Bernoulli outcomes, and its estimate has
-a precision that shrinks like 1/sqrt(n). The lecture's practical question — "n=10000 is
-enough to estimate p to +/-0.01 at 99% confidence" — and the zodiac-scoring cautionary
-tale (are the between-group differences even significant at the given n?) both need a
-proportion confidence interval and a required-sample-size formula.
+estimating a probability p = m/n is a mean of Bernoulli outcomes, and its estimate has a precision that shrinks like 1/sqrt(n). The lecture's practical question
+— "n=10000 is enough to estimate p to +/-0.01 at 99% confidence" — and the zodiac-scoring cautionary tale (are the between-group differences even significant at
+the given n?) both need a proportion confidence interval and a required-sample-size formula.
 
 Provided:
 - ``wilson_interval``: the Wilson score interval (better small-n / near-0/1 coverage than Wald).

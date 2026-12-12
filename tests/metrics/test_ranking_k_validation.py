@@ -1,13 +1,11 @@
 """Regression: ranking metrics must reject k<=0 with a CLEAR ValueError.
 
 Pre-fix behaviour (the bug):
-    - ``map_at_k(k=0)`` raised an opaque ``ZeroDivisionError`` from deep in
-      the numba kernel (denom = min(k, n_rel) = 0).
+    - ``map_at_k(k=0)`` raised an opaque ``ZeroDivisionError`` from deep in the numba kernel (denom = min(k, n_rel) = 0).
     - ``ndcg_at_k(k=0)`` / ``ndcg_at_k(k=-1)`` SILENTLY returned NaN.
     - ``compute_ranking_summary(eval_at=(0,))`` SILENTLY returned NaN.
-The ``_ranking_extras`` siblings (dcg_at_k / hit_at_k / precision_at_k /
-expected_reciprocal_rank) already validate ``k>=1``; ranking.py did not.
-A bad config must raise clearly, not silently misbehave or crash opaquely.
+The ``_ranking_extras`` siblings (dcg_at_k / hit_at_k / precision_at_k / expected_reciprocal_rank) already validate ``k>=1``; ranking.py did not. A bad config
+must raise clearly, not silently misbehave or crash opaquely.
 """
 
 from __future__ import annotations

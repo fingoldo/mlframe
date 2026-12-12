@@ -36,15 +36,12 @@ def _is_numeric_column(X, name: str) -> bool:
 def _impute_nonfinite_1d(values: np.ndarray) -> "tuple[np.ndarray | None, int]":
     """Replace NaN/+-inf entries in a 1-D float array with the MEDIAN of its own finite entries.
 
-    Returns ``(imputed_array, n_imputed)``, or ``(None, n)`` if every entry is non-finite (no median
-    exists to fill with). Never mutates the input.
+    Returns ``(imputed_array, n_imputed)``, or ``(None, n)`` if every entry is non-finite (no median exists to fill with). Never mutates the input.
 
-    An init score is added directly to the booster's prediction and must be finite for EVERY row, but
-    dropping the non-finite rows would desync the init_score array from ``X``/``y`` (the quick refit
-    consumes them 1:1) -- a per-column median fill keeps the array the right length and injects a
-    neutral, no-signal value at exactly the rows the dominant feature happens to be missing on, rather
-    than losing the whole diagnostic to one NaN-heavy top feature (production features routinely carry
-    NaN as meaningful missingness, per the very models this baseline emulates).
+    An init score is added directly to the booster's prediction and must be finite for EVERY row, but dropping the non-finite rows would desync the init_score array
+    from ``X``/``y`` (the quick refit consumes them 1:1) -- a per-column median fill keeps the array the right length and injects a neutral, no-signal value at
+    exactly the rows the dominant feature happens to be missing on, rather than losing the whole diagnostic to one NaN-heavy top feature (production features
+    routinely carry NaN as meaningful missingness, per the very models this baseline emulates).
     """
     finite = np.isfinite(values)
     n_imputed = int((~finite).sum())
@@ -60,10 +57,9 @@ def _impute_nonfinite_1d(values: np.ndarray) -> "tuple[np.ndarray | None, int]":
 def _impute_nonfinite_columns(B: np.ndarray) -> "tuple[np.ndarray, np.ndarray, int]":
     """Column-wise ``_impute_nonfinite_1d`` over a 2-D ``(n_rows, n_cols)`` array.
 
-    Returns ``(imputed_B, finite_col_mask, n_imputed_total)``: a column with NO finite entries is left
-    untouched and flagged ``False`` in ``finite_col_mask`` -- the caller excludes it exactly like an
-    all-constant column already is (via ``ptp``), rather than aborting the whole combiner over one
-    unusable column while its siblings are fine.
+    Returns ``(imputed_B, finite_col_mask, n_imputed_total)``: a column with NO finite entries is left untouched and flagged ``False`` in ``finite_col_mask`` -- the
+    caller excludes it exactly like an all-constant column already is (via ``ptp``), rather than aborting the whole combiner over one unusable column while its
+    siblings are fine.
     """
     out = B.copy()
     finite_col_mask = np.ones(B.shape[1], dtype=bool)
@@ -119,8 +115,7 @@ def _combined_features_base(X: pd.DataFrame, y: np.ndarray, chosen: list, target
     # labels (audit 32-F11). With no mask it is fit on every row, as before.
     _fit_mask = np.ones(len(B), dtype=bool) if fit_rows is None else np.asarray(fit_rows, dtype=bool)
     if target_type == "binary_classification":
-        # Logistic regression -> probability scale, then converted to
-        # logit by the binary branch below.
+        # Logistic regression -> probability scale, then converted to logit by the binary branch below.
         from sklearn.linear_model import LogisticRegression
         lr = LogisticRegression(max_iter=200, C=1.0)
         lr.fit(B[_fit_mask], y[_fit_mask])
@@ -138,19 +133,16 @@ def _combined_features_base(X: pd.DataFrame, y: np.ndarray, chosen: list, target
 
 def _init_logit_from_base(base_values: np.ndarray, y: np.ndarray) -> np.ndarray:
     """Convert a binary base signal to the logit-scale ``init_score`` LightGBM expects."""
-    # Treat base_values as a probability-scale signal. Squash through
-    # sigmoid first if it's outside [0, 1] (raw feature scale), else
-    # clip to (eps, 1-eps) and take logit.
+    # Treat base_values as a probability-scale signal. Squash through sigmoid first if it's outside [0, 1] (raw feature scale), else clip to (eps, 1-eps) and take
+    # logit.
     mn, mx = float(np.min(base_values)), float(np.max(base_values))
     if mn < 0.0 or mx > 1.0:
-        # Not on probability scale; squash via sigmoid relative to the
-        # sample mean so the prior centres on the observed class balance.
+        # Not on probability scale; squash via sigmoid relative to the sample mean so the prior centres on the observed class balance.
         base_values = base_values - float(np.mean(base_values))
         # Scale so std ~= 1 (keeps logit values reasonable).
         std = float(np.std(base_values)) or 1.0
         base_values = base_values / std
-        # Centre the logit baseline on the empirical positive rate so
-        # init_score isn't biased toward 50/50.
+        # Centre the logit baseline on the empirical positive rate so init_score isn't biased toward 50/50.
         p_pos = float(np.mean(y))
         p_pos = min(max(p_pos, 1e-3), 1 - 1e-3)
         init_logit = base_values + math.log(p_pos / (1.0 - p_pos))
@@ -174,38 +166,29 @@ def _fit_init_score_baseline(
     raw_metric: float,
     target_type: str = "regression",
 ):
-    """Refit quick-LightGBM with the top-K dominant features combined via
-    OLS (regression) or logistic regression (binary) and passed via
-    ``init_score`` so the model learns the residual instead of the full
-    target. Mirrors LightGBM / XGBoost's native ``base_margin`` /
-    ``init_score`` interface -- the cheapest possible "what if I learn
-    the residual instead of the target?" baseline.
+    """Refit quick-LightGBM with the top-K dominant features combined via OLS (regression) or logistic regression (binary) and passed via ``init_score`` so the model
+    learns the residual instead of the full target. Mirrors LightGBM / XGBoost's native ``base_margin`` / ``init_score`` interface -- the cheapest possible "what if
+    I learn the residual instead of the target?" baseline.
 
     For binary classification the init_score lives in **logit space**:
-    ``init_score = logit(prior_p)`` where ``prior_p`` is the OLS-style
-    linear combination of the top-K dominant features squashed through
-    sigmoid. LightGBM treats the per-row init_score as the additive
-    logit baseline; the booster learns the residual logit and
-    ``predict_proba`` returns ``sigmoid(init_score + tree_output)``.
+    ``init_score = logit(prior_p)`` where ``prior_p`` is the OLS-style linear combination of the top-K dominant features squashed through sigmoid. LightGBM treats
+    the per-row init_score as the additive logit baseline; the booster learns the residual logit and ``predict_proba`` returns ``sigmoid(init_score +
+    tree_output)``.
 
-    Use case: CTR prediction with ``base = baseline_click_rate``, fraud
-    detection with ``base = prior_fraud_score``, any binary task with a
-    probability-scale dominant feature.
+    Use case: CTR prediction with ``base = baseline_click_rate``, fraud detection with ``base = prior_fraud_score``, any binary task with a probability-scale
+    dominant feature.
 
-    For ``init_score_top_k > 1`` the top-K features are combined via OLS
-    (regression) or LogisticRegression (binary). Falls back to top-1 if
-    the combiner is degenerate.
+    For ``init_score_top_k > 1`` the top-K features are combined via OLS (regression) or LogisticRegression (binary). Falls back to top-1 if the combiner is
+    degenerate.
     """
     from .diagnostics import InitScoreBaseline, _delta_pct
 
     top_k = max(1, min(self.config.init_score_top_k, len(ablation)))
-    # Use only features with positive ablation delta - dropping them actually
-    # hurts. Sorted ablation is already ranked; take prefix.
+    # Use only features with positive ablation delta - dropping them actually hurts. Sorted ablation is already ranked; take prefix.
     chosen = [e for e in ablation[:top_k] if e.delta_pct > 0]
-    # An init score is a value ADDED to the logit / prediction, so the feature has to be numeric. A
-    # categorical that ranks high on ablation used to reach ``.astype(np.float64)`` below and raise
-    # "could not convert string to float: 'desktop_rjp'", which the caller caught as a broad failure and
-    # reported the ENTIRE diagnostic as skipped -- ablation results included, after paying for them.
+    # An init score is a value ADDED to the logit / prediction, so the feature has to be numeric. A categorical that ranks high on ablation used to reach
+    # ``.astype(np.float64)`` below and raise "could not convert string to float: 'desktop_rjp'", which the caller caught as a broad failure and reported the ENTIRE
+    # diagnostic as skipped -- ablation results included, after paying for them.
     _non_numeric = [e.feature for e in chosen if not _is_numeric_column(X, e.feature)]
     if _non_numeric:
         logger.info(
@@ -232,9 +215,7 @@ def _fit_init_score_baseline(
                 return None
             base_values, feature_used = _combined
         except (ValueError, np.linalg.LinAlgError, RuntimeError, TypeError) as exc:
-            # OLS / LR combiner can fail on rank-deficient B or NaN-rich y;
-            # fall back to single-feature mode. KeyboardInterrupt / MemoryError
-            # still propagate.
+            # OLS / LR combiner can fail on rank-deficient B or NaN-rich y; fall back to single-feature mode. KeyboardInterrupt / MemoryError still propagate.
             logger.info(
                 "BaselineDiagnostics: init_score combiner failed (%s); " "falling back to top-1.",
                 exc,
@@ -246,14 +227,12 @@ def _fit_init_score_baseline(
             feature_used = feat
 
     if not np.all(np.isfinite(base_values)):
-        # Last-resort safety net: every raw feature input reaching this point is now NaN/inf-free
-        # (imputed above), so this can only fire from a degenerate downstream combiner result (e.g. a
-        # near-singular OLS coefficient), not from a NaN-heavy top feature.
+        # Last-resort safety net: every raw feature input reaching this point is now NaN/inf-free (imputed above), so this can only fire from a degenerate downstream
+        # combiner result (e.g. a near-singular OLS coefficient), not from a NaN-heavy top feature.
         logger.info("BaselineDiagnostics: init_score base values contain " "non-finite entries; skipping.")
         return None
 
-    # Convert to the right scale for the inner family. LightGBM's init_score
-    # for binary expects a LOGIT, not a probability.
+    # Convert to the right scale for the inner family. LightGBM's init_score for binary expects a LOGIT, not a probability.
     if target_type == "binary_classification":
         init_score_arg = _init_logit_from_base(base_values, y)
     else:
@@ -265,8 +244,7 @@ def _fit_init_score_baseline(
             metric_name, init_score=init_score_arg,
         )
     except (ValueError, RuntimeError, TypeError, IndexError) as exc:
-        # init_score path on LightGBM can fail on dtype mismatch / NaN-rich
-        # init_score / single-class y. KeyboardInterrupt / MemoryError still propagate.
+        # init_score path on LightGBM can fail on dtype mismatch / NaN-rich init_score / single-class y. KeyboardInterrupt / MemoryError still propagate.
         logger.warning(
             "BaselineDiagnostics: init_score refit failed: %s; baseline skipped.",
             exc,

@@ -1,14 +1,12 @@
 """``FeatureSubsetBaggingEnsemble``: correlation-cluster-aware feature-subset bagging.
 
 Source: 4th_home-credit-default-risk.md -- "train diverse models on subset of features and on overall big
-feature set ... trained over 200 models on different parts with different models." A comment in the same
-thread reports plain ``sklearn.utils.random.sample_without_replacement`` feature bagging gave NO gain --
-purely random feature subsets tend to either duplicate the same dominant correlated-feature-cluster signal
-across subsets (no real diversity) or split a cluster's signal so thin no single subset captures it well.
-This implementation samples PROPORTIONALLY ACROSS CORRELATION CLUSTERS instead (hierarchical clustering on
+feature set ... trained over 200 models on different parts with different models." A comment in the same thread reports plain
+``sklearn.utils.random.sample_without_replacement`` feature bagging gave NO gain -- purely random feature subsets tend to either duplicate the same dominant
+correlated-feature-cluster signal across subsets (no real diversity) or split a cluster's signal so thin no single subset captures it well. This implementation
+samples PROPORTIONALLY ACROSS CORRELATION CLUSTERS instead (hierarchical clustering on
 ``1 - |corr|``, at least one feature per cluster per subset when the subset size allows), so each subset
-genuinely covers a different slice of the feature space's independent signal directions rather than an
-arbitrary random draw.
+genuinely covers a different slice of the feature space's independent signal directions rather than an arbitrary random draw.
 """
 from __future__ import annotations
 
@@ -47,8 +45,7 @@ def correlation_cluster_feature_subsets(
     Returns
     -------
     list of list of str
-        ``n_subsets`` feature-name lists, each length ``subset_size`` (or fewer if ``subset_size`` exceeds
-        the available feature count).
+        ``n_subsets`` feature-name lists, each length ``subset_size`` (or fewer if ``subset_size`` exceeds the available feature count).
     """
     from scipy.cluster.hierarchy import fcluster, linkage
     from scipy.spatial.distance import squareform
@@ -78,11 +75,9 @@ def correlation_cluster_feature_subsets(
     subsets = []
     for _ in range(n_subsets):
         subset: List[str] = []
-        # round-robin across clusters until subset_size is reached, sampling one feature per cluster per pass.
-        # visitation ORDER is reshuffled per subset (not just the within-cluster feature order) -- otherwise,
-        # whenever subset_size < n_clusters, every subset would deterministically draw from the same fixed
-        # first-N clusters (only WHICH feature inside each cluster would vary), defeating the whole point of
-        # covering different slices of the feature space across subsets.
+        # round-robin across clusters until subset_size is reached, sampling one feature per cluster per pass. visitation ORDER is reshuffled per subset (not just the
+        # within-cluster feature order) -- otherwise, whenever subset_size < n_clusters, every subset would deterministically draw from the same fixed first-N clusters
+        # (only WHICH feature inside each cluster would vary), defeating the whole point of covering different slices of the feature space across subsets.
         cluster_order = rng.permutation(len(cluster_lists))
         cluster_pools = [list(rng.permutation(cluster_lists[i])) for i in cluster_order]
         while len(subset) < min(subset_size, n_features):
@@ -111,22 +106,17 @@ class FeatureSubsetBaggingEnsemble(RegressorMixin, BaseEstimator):
     random_state
         Seed.
     aggregation
-        ``"mean"`` (default, prior behavior -- unweighted average of sub-model predictions) or ``"weighted"``
-        (opt-in): each sub-model is weighted by its own OOF R2 on the training fold (via
-        ``sklearn.model_selection.cross_val_predict``, so the weight is honest -- never scored on rows the
-        sub-model itself was fit on), clipped at 0 (a worse-than-mean-baseline subset gets zero say, not a
-        negative vote). Wins when subsets differ genuinely in informativeness -- e.g. a feature-subset scheme
-        that can draw an almost-pure-noise cluster into some subsets while others land mostly-signal clusters
-        -- because plain averaging lets the noisy sub-models drag the pooled prediction down.
+        ``"mean"`` (default, prior behavior -- unweighted average of sub-model predictions) or ``"weighted"`` (opt-in): each sub-model is weighted by its own OOF R2 on
+        the training fold (via ``sklearn.model_selection.cross_val_predict``, so the weight is honest -- never scored on rows the sub-model itself was fit on), clipped
+        at 0 (a worse-than-mean-baseline subset gets zero say, not a negative vote). Wins when subsets differ genuinely in informativeness -- e.g. a feature-subset
+        scheme that can draw an almost-pure-noise cluster into some subsets while others land mostly-signal clusters -- because plain averaging lets the noisy
+        sub-models drag the pooled prediction down.
 
-        Not built on :func:`mlframe.models.ensembling.selection.rank_average_blend`: that primitive
-        rank-transforms scores across rows first (AUC/classification-oriented, scale-invariant by design),
-        which would discard the regressor's actual output scale here. A direct R2-weighted mean of the raw
-        regression predictions is the correct analog for this contract, so the OOF-weight computation is a
-        thin dedicated wrapper around ``cross_val_predict`` instead.
+        Not built on :func:`mlframe.models.ensembling.selection.rank_average_blend`: that primitive rank-transforms scores across rows first
+        (AUC/classification-oriented, scale-invariant by design), which would discard the regressor's actual output scale here. A direct R2-weighted mean of the raw
+        regression predictions is the correct analog for this contract, so the OOF-weight computation is a thin dedicated wrapper around ``cross_val_predict`` instead.
     weighted_cv
-        Number of folds for the per-subset OOF weighting when ``aggregation="weighted"`` (default 3, ignored
-        otherwise).
+        Number of folds for the per-subset OOF weighting when ``aggregation="weighted"`` (default 3, ignored otherwise).
     """
 
     weights_: Optional[np.ndarray]

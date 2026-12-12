@@ -2,9 +2,8 @@
 
 Iter 78 mechanism. Adversarial agent's #2 ranked.
 
-For each feature j: substitute x[j] with the conditional median of x[j] given the row's leaf in a
-depth-3 LGB tree (keeps substitution in-distribution); re-predict with baseline; record Δ_j = p_substituted - p_original.
-Emit aggregates: top-k Δ magnitudes, signed sum, L2 norm.
+For each feature j: substitute x[j] with the conditional median of x[j] given the row's leaf in a depth-3 LGB tree (keeps substitution in-distribution);
+re-predict with baseline; record Δ_j = p_substituted - p_original. Emit aggregates: top-k Δ magnitudes, signed sum, L2 norm.
 
 5 features per row.
 """

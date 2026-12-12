@@ -1,12 +1,10 @@
 """iter16: the resident-GPU twin of the maxT permutation-null pooled gain floor is selection-equivalent
 to the njit kernel it replaces.
 
-The resident cupy path (``_permutation_null_resident.pooled_gain_floor_perms_cupy``) and the host njit
-kernel (``_permutation_null._pooled_gain_floor_perms_njit``) compute the per-shuffle MAX corrected marginal
-MI from the SAME integer contingency tables; they differ only in the FP reduction order of the per-cell
-``-p*log(p)`` accumulation. This pins their per-shuffle outputs to fp64 round-off (and the 0.95-quantile
-FLOOR -- the value the caller actually uses -- to full agreement), so the downstream gain-floor selection
-is unchanged whichever path the KTC crossover picks.
+The resident cupy path (``_permutation_null_resident.pooled_gain_floor_perms_cupy``) and the host njit kernel
+(``_permutation_null._pooled_gain_floor_perms_njit``) compute the per-shuffle MAX corrected marginal MI from the SAME integer contingency tables; they differ
+only in the FP reduction order of the per-cell ``-p*log(p)`` accumulation. This pins their per-shuffle outputs to fp64 round-off (and the 0.95-quantile FLOOR --
+the value the caller actually uses -- to full agreement), so the downstream gain-floor selection is unchanged whichever path the KTC crossover picks.
 """
 
 import numpy as np
@@ -74,9 +72,8 @@ def test_resident_permnull_floor_selection_equivalent(n, ncand, nperm):
 
 
 def test_gpu_device_shuffle_gen_valid_permutations():
-    """The device argsort-keys shuffle generator (KTC-gated for big-VRAM hosts) yields, per row, a TRUE
-    permutation of the target codes (identical sorted multiset) and distinct rows -- a valid uniform null
-    born on the device and fed resident to the floor with no host gen / no (nperm,n) H2D."""
+    """The device argsort-keys shuffle generator (KTC-gated for big-VRAM hosts) yields, per row, a TRUE permutation of the target codes (identical sorted multiset) and
+    distinct rows -- a valid uniform null born on the device and fed resident to the floor with no host gen / no (nperm,n) H2D."""
     cp = pytest.importorskip("cupy")
     if _free_vram_bytes() < _MIN_FREE_VRAM_BYTES:
         pytest.skip("less than 100 MB of free VRAM for the device shuffle-gen probe")

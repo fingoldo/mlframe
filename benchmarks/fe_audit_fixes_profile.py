@@ -1,8 +1,7 @@
 """cProfile baselines for the 2026-05-14 feature_engineering audit fixes.
 
-Per project convention every new feature ships with unit + biz_value + cProfile attribution.
-Run via ``python -m mlframe.benchmarks.fe_audit_fixes_profile`` from the project root; outputs
-go to D:/Temp/fe_audit_profile_<feature>.prof and a JSON summary alongside.
+Per project convention every new feature ships with unit + biz_value + cProfile attribution. Run via ``python -m mlframe.benchmarks.fe_audit_fixes_profile``
+from the project root; outputs go to D:/Temp/fe_audit_profile_<feature>.prof and a JSON summary alongside.
 
 Covers:
 - ``rolling_moving_average`` (numerical.py) - Kahan-compensated rolling mean (fastmath OFF).
@@ -28,8 +27,7 @@ _OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _profile_one(name: str, fn: Callable[[], None], reps: int = 3) -> Dict[str, float]:
-    """Run ``fn`` once for warm-up, then ``reps`` more times under cProfile; persist .prof and return
-    the top-10 cumulative-time rows for JSON summary."""
+    """Run ``fn`` once for warm-up, then ``reps`` more times under cProfile; persist .prof and return the top-10 cumulative-time rows for JSON summary."""
     fn()  # warm-up (numba JIT happens here, NOT in the profile)
 
     profiler = cProfile.Profile()

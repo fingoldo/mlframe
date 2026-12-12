@@ -6,9 +6,8 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-# B2#33 DRY: pre-fix every test body re-importorskip'd the same (properscoring + matplotlib) pair (7 sites = 14
-# probes). Module-level skip via pytest.importorskip collects both contracts once at module import; if either dep
-# is absent the whole file deselects with a single skip reason rather than re-skipping per test.
+# B2#33 DRY: pre-fix every test body re-importorskip'd the same (properscoring + matplotlib) pair (7 sites = 14 probes). Module-level skip via pytest.importorskip
+# collects both contracts once at module import; if either dep is absent the whole file deselects with a single skip reason rather than re-skipping per test.
 pytest.importorskip("properscoring")
 pytest.importorskip("matplotlib")
 

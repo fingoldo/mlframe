@@ -1,12 +1,10 @@
 """Unit + biz_value coverage for ``mlframe.training.pipeline._event_proximity_decay_composite_fe``.
 
-The underlying trick (``event_proximity_decay_features``) already has its own biz_value test at the
-function level. This file covers the suite-wiring layer: the caller-supplied literal event-dates
-config contract, dates sourced from ``timestamps`` (NOT a train/val/test column -- the suite
-decomposes datetime columns into numeric day/month/weekday parts in an earlier phase, before this
-step's insertion point would see a raw datetime column), schema alignment, no-op gates, and
-predict-time replay (no fit-time state -- the SAME persisted event-date list is reapplied) -- plus
-one biz_value test proving the wired module recovers an event-driven spike a raw date feature can't.
+The underlying trick (``event_proximity_decay_features``) already has its own biz_value test at the function level. This file covers the suite-wiring layer: the
+caller-supplied literal event-dates config contract, dates sourced from ``timestamps`` (NOT a train/val/test column -- the suite decomposes datetime columns
+into numeric day/month/weekday parts in an earlier phase, before this step's insertion point would see a raw datetime column), schema alignment, no-op gates,
+and predict-time replay (no fit-time state -- the SAME persisted event-date list is reapplied) -- plus one biz_value test proving the wired module recovers an
+event-driven spike a raw date feature can't.
 """
 
 from __future__ import annotations
@@ -112,11 +110,9 @@ def test_replay_event_proximity_decay_composite_fe_noop_without_persisted_metada
 
 
 def test_biz_val_event_proximity_decay_composite_wiring_detects_event_spike():
-    """The label is a demand SPIKE that occurs only within a short window around known event dates
-    (a holiday calendar); a raw ordinal day-index feature carries no notion of which days are near a
-    holiday (holidays are irregularly spaced). The wired total_force feature (built from the
-    caller-supplied event-date list, sourced from timestamps) directly encodes proximity to the
-    nearest known event."""
+    """The label is a demand SPIKE that occurs only within a short window around known event dates (a holiday calendar); a raw ordinal day-index feature carries no
+    notion of which days are near a holiday (holidays are irregularly spaced). The wired total_force feature (built from the caller-supplied event-date list,
+    sourced from timestamps) directly encodes proximity to the nearest known event."""
     n = 365
     dates = pd.date_range("2024-01-01", periods=n, freq="D")
     event_dates = ["2024-02-14", "2024-07-04", "2024-11-28", "2024-12-25"]

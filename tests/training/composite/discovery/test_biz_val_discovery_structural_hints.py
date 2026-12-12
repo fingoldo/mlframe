@@ -1,24 +1,19 @@
 """Structural-affinity auto-base hints: unit + biz_value coverage.
 
 ``_auto_base`` ranks base candidates primarily by pairwise ``MI(y, x)``.  The
-structural-affinity boost (``discovery._structural_hints``) AUGMENTS that
-ranking with a bounded nudge so an UNMISTAKABLE structural base surfaces in the
-top-k even when a noisier competitor's pairwise MI lands a hair higher:
+structural-affinity boost (``discovery._structural_hints``) AUGMENTS that ranking with a bounded nudge so an UNMISTAKABLE structural base surfaces in the top-k
+even when a noisier competitor's pairwise MI lands a hair higher:
 
 * a near-affine predictor of ``y`` -> prime ``linear_residual`` base,
 * a low-cardinality integer column -> prime ``grouped`` base,
 * a monotone / timestamp column -> prime ``time`` base.
 
-The detectors are unit-tested in isolation (they fire on the structure they
-target and stay silent on noise); the boost is biz_value-tested end-to-end
-through ``_auto_base`` on synthetic data with a known dominant affine base --
-auto-detect surfaces it in the top candidates WITHOUT an explicit
+The detectors are unit-tested in isolation (they fire on the structure they target and stay silent on noise); the boost is biz_value-tested end-to-end through
+``_auto_base`` on synthetic data with a known dominant affine base -- auto-detect surfaces it in the top candidates WITHOUT an explicit
 ``dominant_features_hint``.  A pin proves the boost is a no-op (bit-identical
-MI ranking) on structureless data so enabling it by default never perturbs a
-clean ranking.
+MI ranking) on structureless data so enabling it by default never perturbs a clean ranking.
 
-cProfile / bench note: the scorer is a handful of vectorised numpy passes over
-the (small) screening matrix -- one centred-dot correlation + closed-form OLS
+cProfile / bench note: the scorer is a handful of vectorised numpy passes over the (small) screening matrix -- one centred-dot correlation + closed-form OLS
 residual ratio per column, one integer-level count, one monotone-diff sign
 check; no per-row Python loop.  On the n=2000 x 6-feature screening shape used
 here it runs in well under 1ms, negligible next to the MI sweep + the
@@ -178,12 +173,10 @@ def _synthetic_dominant_affine(n: int = 4000, seed: int = 7):
 
 
 def test_biz_val_auto_base_surfaces_dominant_affine_without_hint() -> None:
-    """The near-affine dominant base must be the auto-detected top-1 candidate
-    WITHOUT any explicit ``dominant_features_hint``.
+    """The near-affine dominant base must be the auto-detected top-1 candidate WITHOUT any explicit ``dominant_features_hint``.
 
-    This is the headline biz_value claim: a column that linearly explains
-    almost all of ``y`` is the prime ``linear_residual`` base, and auto-detect
-    surfaces it from data shape / correlation alone.
+    This is the headline biz_value claim: a column that linearly explains almost all of ``y`` is the prime ``linear_residual`` base, and auto-detect surfaces it
+    from data shape / correlation alone.
     """
     df, y = _synthetic_dominant_affine()
     n = y.shape[0]
@@ -199,8 +192,7 @@ def _synthetic_equal_mi_affine_vs_nonaffine(n: int = 8000, seed: int = 7):
 
     ``comp`` is a strictly-monotone (rank-preserving) transform of ``base``, so
     binned ``MI(y, comp)`` equals ``MI(y, base)`` EXACTLY -- a perfect tie.  But
-    only ``base`` is an *affine* predictor of ``y`` (``comp`` is the same
-    information in a non-affine shape), so ``base`` is the prime
+    only ``base`` is an *affine* predictor of ``y`` (``comp`` is the same information in a non-affine shape), so ``base`` is the prime
     ``linear_residual`` base.  ``comp`` is listed FIRST so the MI-only ranking
     (stable sort on the tie) puts ``comp`` ahead of ``base``; the structural
     boost must flip that.  ``anchor`` is a near-perfect high-MI predictor that
@@ -220,13 +212,11 @@ def test_biz_val_structural_boost_breaks_mi_tie_toward_affine_base() -> None:
 
     With the structural boost OFF, the MI-only ranking (``comp`` and ``base``
     tie EXACTLY; ``comp`` is listed first) selects ``comp`` over ``base``.  With
-    the boost ON, the affine ``base`` is promoted into the selection and
-    ``comp`` is dropped -- the boost surfaces the prime ``linear_residual``
-    base that pairwise MI alone could not distinguish from its non-affine twin.
+    the boost ON, the affine ``base`` is promoted into the selection and ``comp`` is dropped -- the boost surfaces the prime ``linear_residual`` base that pairwise
+    MI alone could not distinguish from its non-affine twin.
 
     The DELTA is the assertion: ``base`` selected ON, NOT selected OFF.  A
-    regression that removes the boost (or makes it too weak to break a tie)
-    trips this; one that makes it override real MI gaps trips the noop test.
+    regression that removes the boost (or makes it too weak to break a tie) trips this; one that makes it override real MI gaps trips the noop test.
     """
     df, y = _synthetic_equal_mi_affine_vs_nonaffine()
     n = y.shape[0]
@@ -252,14 +242,11 @@ def test_biz_val_structural_boost_breaks_mi_tie_toward_affine_base() -> None:
 
 
 def test_biz_val_boost_is_noop_on_structureless_ranking() -> None:
-    """On a frame with NO structural columns the boost is bit-identical to the
-    MI-only ranking -- enabling it by default never perturbs a clean ranking.
-    """
+    """On a frame with NO structural columns the boost is bit-identical to the MI-only ranking -- enabling it by default never perturbs a clean ranking."""
     rng = np.random.default_rng(11)
     n = 3000
     X = rng.standard_normal((n, 5))
-    # y depends on several continuous columns (none low-card / monotone /
-    # near-affine-dominant), so no detector fires.
+    # y depends on several continuous columns (none low-card / monotone / near-affine-dominant), so no detector fires.
     y = 0.5 * X[:, 0] + 0.4 * X[:, 1] + 0.3 * X[:, 2] + rng.standard_normal(n) * 1.0
     df = pd.DataFrame(X, columns=[f"f{i}" for i in range(5)])
     usable = list(df.columns)

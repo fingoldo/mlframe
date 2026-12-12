@@ -4,8 +4,7 @@ Decide which to ship as mlframe-native. Targets:
   mean_absolute_error / mean_squared_error / root_mean_squared_error /
   max_error / r2_score
 
-Decision rule: ship when numba par >= 2x faster than sklearn at N=1M
-AND result matches sklearn within fp64 noise (1e-12 atol).
+Decision rule: ship when numba par >= 2x faster than sklearn at N=1M AND result matches sklearn within fp64 noise (1e-12 atol).
 """
 
 from __future__ import annotations
@@ -89,9 +88,8 @@ def max_err_seq(y_true, y_pred):
 
 @numba.njit(**NUMBA_PARAMS, parallel=True)
 def max_err_par(y_true, y_pred):
-    """Per-thread max -- if-based max-update under prange is a race
-    that drops updates between threads (numba auto-detects only += / *=
-    as reductions, not min/max compares)."""
+    """Per-thread max -- if-based max-update under prange is a race that drops updates between threads (numba auto-detects only += / *= as reductions, not min/max
+    compares)."""
     n = len(y_true)
     nthr = numba.get_num_threads()
     per_t = np.zeros(nthr, dtype=np.float64)

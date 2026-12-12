@@ -1,9 +1,8 @@
 """A/B bench for ``_quantile_residual_assign_bins``: numpy ``searchsorted`` vs njit.
 
-The bin-assignment maps n base values into a small number (``n_bins``, ~10-20) of
-quantile bins via ``np.searchsorted(edges[1:-1], base, "right")``. With very few
-cut points the per-element binary search + the separate ``np.clip`` pass leave a
-linear-scan njit kernel room to win (single pass, branch-light, no clip temp).
+The bin-assignment maps n base values into a small number (``n_bins``, ~10-20) of quantile bins via ``np.searchsorted(edges[1:-1], base, "right")``. With very
+few cut points the per-element binary search + the separate ``np.clip`` pass leave a linear-scan njit kernel room to win (single pass, branch-light, no clip
+temp).
 
 Run: CUDA_VISIBLE_DEVICES="" python -m mlframe.training.composite.transforms._benchmarks.bench_quantile_assign_bins_searchsorted
 """
@@ -16,9 +15,8 @@ import mlframe.training.composite.transforms.nonlinear as nl
 
 
 def _reference_searchsorted(base, edges):
-    """Pre-optimization numpy reference (the OLD side of the A/B). The prod
-    function ``nl._quantile_residual_assign_bins`` now routes through the njit
-    kernel, so the OLD baseline must be reproduced here rather than read live."""
+    """Pre-optimization numpy reference (the OLD side of the A/B). The prod function ``nl._quantile_residual_assign_bins`` now routes through the njit kernel, so the
+    OLD baseline must be reproduced here rather than read live."""
     base_f = np.asarray(base, dtype=np.float64).reshape(-1)
     n_bins = edges.size - 1
     if n_bins <= 1:

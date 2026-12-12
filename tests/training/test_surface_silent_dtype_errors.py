@@ -3,15 +3,12 @@
 Two recurring silent-error sites in the training core:
 
 (A) ``_train_model_with_fallback`` previously did ``return None, None`` when
-    an estimator raised "pandas dtypes must be int, float or bool". That hid
-    an upstream feature-typing gap and surfaced downstream as an opaque
-    "model produced no predictions" failure. It must now log an ERROR (with
-    the offending dtypes) and re-raise.
+    an estimator raised "pandas dtypes must be int, float or bool". That hid an upstream feature-typing gap and surfaced downstream as an opaque "model produced no
+    predictions" failure. It must now log an ERROR (with the offending dtypes) and re-raise.
 
 (B) ``_align_xgb_cat_categories`` used a bare ``except Exception`` on per-col
-    ``.dtype`` access and silently skipped the column. The skip is now
-    narrowed to expected exceptions and logged as a WARNING so an incomplete
-    cat-alignment is visible; unexpected exceptions propagate.
+    ``.dtype`` access and silently skipped the column. The skip is now narrowed to expected exceptions and logged as a WARNING so an incomplete cat-alignment is
+    visible; unexpected exceptions propagate.
 """
 
 from __future__ import annotations
@@ -49,8 +46,7 @@ def test_dtype_error_reraises_not_silent_none(caplog):
                 train_target=target,
                 fit_params={},
             )
-    # The actionable ERROR (with offending dtypes) must have fired -- not a
-    # silent ``return None, None``.
+    # The actionable ERROR (with offending dtypes) must have fired -- not a silent ``return None, None``.
     assert any("unsupported pandas dtype" in r.getMessage() for r in caplog.records), "expected an actionable ERROR naming the unsupported dtype"
 
 
@@ -64,9 +60,7 @@ class _DtypeRaisingSeries:
 
 
 class _DfWithBadCol(pd.DataFrame):
-    """pandas DataFrame whose __getitem__ returns a dtype-raising series for
-    a sentinel column, exercising the narrowed except in the alignment loop.
-    """
+    """pandas DataFrame whose __getitem__ returns a dtype-raising series for a sentinel column, exercising the narrowed except in the alignment loop."""
 
     _bad_col = "bad"
 

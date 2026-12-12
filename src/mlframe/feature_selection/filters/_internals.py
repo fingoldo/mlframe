@@ -16,9 +16,8 @@ logger = logging.getLogger(__name__)
 from numba import njit
 from numba import NumbaDeprecationWarning, NumbaPendingDeprecationWarning
 
-# Scoped numba/discretization warnings suppressor.
-# Replaces the prior module-level filter mutation which silently poisoned
-# the process-global filter for every importer.
+# Scoped numba/discretization warnings suppressor. Replaces the prior module-level filter mutation which silently poisoned the process-global filter for every
+# importer.
 from contextlib import contextmanager as _contextmanager
 
 from mlframe.utils.warning_filters import install_filter_once
@@ -31,16 +30,14 @@ if TYPE_CHECKING:
 def suppress_numba_warnings() -> Iterator[None]:
     """Scope-local numba + discretization-internal warning suppression.
 
-    Use inside the numba-heavy entry points (kernel hot loops, hist binning)
-    rather than mutating the global filter at import time:
+    Use inside the numba-heavy entry points (kernel hot loops, hist binning) rather than mutating the global filter at import time:
 
         with suppress_numba_warnings():
             _njit_kernel(...)
     """
-    # Installed once, not snapshot-and-restored: this runs inside joblib ``backend="threading"`` workers, and
-    # ``catch_warnings`` manipulates the process-global filter list, so two overlapping blocks undo each other. Each
-    # filter below is narrow (one module, or numba's own deprecation categories), which is what makes a permanent
-    # install acceptable.
+    # Installed once, not snapshot-and-restored: this runs inside joblib ``backend="threading"`` workers, and ``catch_warnings`` manipulates the process-global filter
+    # list, so two overlapping blocks undo each other. Each filter below is narrow (one module, or numba's own deprecation categories), which is what makes a
+    # permanent install acceptable.
     install_filter_once(module=".*_discretization")
     install_filter_once(category=NumbaDeprecationWarning)
     install_filter_once(category=NumbaPendingDeprecationWarning)
@@ -68,14 +65,11 @@ _CUDA_PROBE_ATTEMPTS = 3
 def numba_cuda_can_compile() -> bool:
     """True only if numba.cuda can actually COMPILE + LAUNCH a kernel on this host.
 
-    ``numba.cuda.is_available()`` / ``pyutilz.is_cuda_available()`` report device PRESENCE,
-    not whether NVVM supports the device's compute capability. On a host with a GPU but a
-    cudatoolkit/numba mismatch the device probe returns True yet the first real kernel launch
-    raises ``NvvmSupportError`` ("No supported GPU compute capabilities found"). Gating the
-    numba.cuda backend on device-presence alone therefore crashes the dispatcher instead of
-    falling back to cupy/CPU. This probe compiles + launches a trivial kernel ONCE (result
-    cached) so callers can route around a numba.cuda stack that cannot actually run kernels.
-    cupy is gated separately (it can work even when numba.cuda's NVVM cannot)."""
+    ``numba.cuda.is_available()`` / ``pyutilz.is_cuda_available()`` report device PRESENCE, not whether NVVM supports the device's compute capability. On a host
+    with a GPU but a cudatoolkit/numba mismatch the device probe returns True yet the first real kernel launch raises ``NvvmSupportError`` ("No supported GPU
+    compute capabilities found"). Gating the numba.cuda backend on device-presence alone therefore crashes the dispatcher instead of falling back to cupy/CPU. This
+    probe compiles + launches a trivial kernel ONCE (result cached) so callers can route around a numba.cuda stack that cannot actually run kernels. cupy is gated
+    separately (it can work even when numba.cuda's NVVM cannot)."""
     if _NUMBA_CUDA_CAN_COMPILE is not None:
         return _NUMBA_CUDA_CAN_COMPILE
     with _NUMBA_CUDA_PROBE_LOCK:
@@ -92,9 +86,8 @@ def _numba_cuda_can_compile_locked() -> bool:
         if _verdict is not None:
             _NUMBA_CUDA_CAN_COMPILE = _verdict
             return _verdict
-    # Every attempt hit a transient fault. Latch False: the answer has to be STABLE for the process, because a
-    # probe that says False on one call and True on the next produces a mixed state -- one code path uploads to
-    # the device while another routes the same arrays into a CPU njit kernel, which then fails to type a
+    # Every attempt hit a transient fault. Latch False: the answer has to be STABLE for the process, because a probe that says False on one call and True on the next
+    # produces a mixed state -- one code path uploads to the device while another routes the same arrays into a CPU njit kernel, which then fails to type a
     # ``cupy.ndarray``. Retrying inside this one call is what keeps a single hiccup from costing the run.
     logger.warning(
         "numba.cuda kernel-compile probe failed %d times with transient device errors; treating the numba.cuda "
@@ -122,14 +115,12 @@ def _probe_numba_cuda_once(attempt: int) -> "bool | None":
         _cuda.synchronize()
         return int(out.copy_to_host()[0]) == 1
     except _PERMANENT_CUDA_FAULTS as e:
-        # A toolkit/compute-capability mismatch or a missing stack IS a permanent property of this host, so a
-        # definitive False is right for these -- no point retrying.
+        # A toolkit/compute-capability mismatch or a missing stack IS a permanent property of this host, so a definitive False is right for these -- no point retrying.
         logger.debug("numba.cuda kernel-compile probe failed permanently: %s: %s", type(e).__name__, e)
         return False
     except Exception as e:
-        # Anything else -- a CudaAPIError or an OOM at ``to_device`` while another process holds VRAM -- is a
-        # moment, not a fact about the host. Latching on the first one routed every numba.cuda-capable filter in
-        # the process to cupy/CPU for the rest of the run, at debug level, with no reset hook.
+        # Anything else -- a CudaAPIError or an OOM at ``to_device`` while another process holds VRAM -- is a moment, not a fact about the host. Latching on the first one
+        # routed every numba.cuda-capable filter in the process to cupy/CPU for the rest of the run, at debug level, with no reset hook.
         logger.warning(
             "numba.cuda kernel-compile probe attempt %d raised %s: %s -- treating as a transient device condition and retrying.",
             attempt + 1, type(e).__name__, e,
@@ -174,15 +165,10 @@ ENSURE_ARROW_DF_SUPPORT: bool = True
 def smart_log(x: np.ndarray) -> np.ndarray:
     """Numerically-safe ``log(x)``: additively shifts non-positive inputs. Preserves input dtype (a prior cast to float32 silently demoted double).
 
-    When ``x_min == x_max == 0`` (a column of pure zeros emerging from
-    Optuna's coefficient sweep at very small parameter magnitudes), the
-    additive shift becomes ``1e-5`` exactly, ``log(1e-5)`` is finite, no
-    warnings. But when ``x`` contains both zeros and very small positive
-    floats, ``x + (1e-5 - x_min)`` can underflow to zero in float32 and
-    trigger ``divide by zero encountered in log``. The downstream
-    consumer ``nan_to_num`` already sanitises the column; suppress the
-    bare-numpy warning emit here so the stderr stream stays clean for
-    real problems."""
+    When ``x_min == x_max == 0`` (a column of pure zeros emerging from Optuna's coefficient sweep at very small parameter magnitudes), the additive shift becomes
+    ``1e-5`` exactly, ``log(1e-5)`` is finite, no warnings. But when ``x`` contains both zeros and very small positive floats, ``x + (1e-5 - x_min)`` can underflow
+    to zero in float32 and trigger ``divide by zero encountered in log``. The downstream consumer ``nan_to_num`` already sanitises the column; suppress the
+    bare-numpy warning emit here so the stderr stream stays clean for real problems."""
     x_min = np.nanmin(x)
     with np.errstate(divide="ignore", invalid="ignore"):
         if x_min > 0:
@@ -237,18 +223,14 @@ def stable_argsort_codes(codes: np.ndarray, n_codes: int) -> np.ndarray:
 def canonical_group_token(value: object) -> str:
     """Stable per-value group/category key robust to int<->float dtype drift.
 
-    Fit and predict can see the SAME group/category values arriving in different
-    dtypes (polars int->float promotion, a pandas join upcast, a re-read CSV).
-    A bare ``str`` makes the integer ``1`` (``'1'``) and the float ``1.0``
-    (``'1.0'``) DIFFERENT keys, so a fit-on-int / predict-on-float drift misses
-    every per-group lookup and silently routes every row to the global fallback
+    Fit and predict can see the SAME group/category values arriving in different dtypes (polars int->float promotion, a pandas join upcast, a re-read CSV). A bare
+    ``str`` makes the integer ``1`` (``'1'``) and the float ``1.0`` (``'1.0'``) DIFFERENT keys, so a fit-on-int / predict-on-float drift misses every per-group
+    lookup and silently routes every row to the global fallback
     - the engineered column is then computed from the wrong (global) statistic
-    with no error. Collapse integral-valued numerics so ``1``, ``1.0``,
-    ``np.int64(1)``, ``np.double(1.0)`` all map to ``'1'``; non-integral floats
-    keep their full repr; non-numeric labels pass through ``str`` unchanged.
+    with no error. Collapse integral-valued numerics so ``1``, ``1.0``, ``np.int64(1)``, ``np.double(1.0)`` all map to ``'1'``; non-integral floats keep their full
+    repr; non-numeric labels pass through ``str`` unchanged.
 
-    Mirrors ``training.composite.transforms._canonical_group_key`` so the whole
-    framework keys per-group state identically."""
+    Mirrors ``training.composite.transforms._canonical_group_key`` so the whole framework keys per-group state identically."""
     if isinstance(value, (bool, np.bool_)):
         return str(bool(value))
     if isinstance(value, (int, np.integer)):
@@ -264,7 +246,8 @@ def canonical_group_tokens(values: np.ndarray) -> np.ndarray:
     """``np.array([canonical_group_token(v) for v in values], dtype=object)`` for a numeric / bool array, without a Python call per value.
 
     The strings are identical to the per-value function: integers and bools go through ``astype(str)``, floats through ``repr`` of the double value (a float32 is widened first, as
-    ``float(value)`` does), and finite integral floats below 9e18 through an int64 cast; integral floats of larger magnitude, which an int64 cannot hold, use the per-value function."""
+    ``float(value)`` does), and finite integral floats below 9e18 through an int64 cast; integral floats of larger magnitude, which an int64 cannot hold, use the per-value function.
+    """
     kind = values.dtype.kind
     if kind in ("i", "u", "b"):
         return cast("np.ndarray", values.astype(str).astype(object))
@@ -296,29 +279,23 @@ def categorical_group_tokens(col: pd.Series) -> np.ndarray:
 def group_key_strings(col: pd.Series) -> np.ndarray:
     """Object array of per-row canonical group keys (int<->float drift safe).
 
-    Group columns are low-cardinality, so only the distinct values are
-    canonicalised and gathered back via ``np.unique(return_inverse)`` -
-    ``canonical_group_token`` runs per-unique instead of per-row (6-10x on
-    typical group keys; identical result to the per-row map). Integral-valued
-    int and float labels collapse to the same key (``1`` and ``1.0`` -> ``'1'``)
-    so a fit-int / predict-float dtype drift still hits the per-group entry
-    instead of falling through to the global value. NaN -> ``'nan'``,
-    None -> ``'None'`` (unchanged); non-integral floats keep their repr."""
+    Group columns are low-cardinality, so only the distinct values are canonicalised and gathered back via ``np.unique(return_inverse)`` - ``canonical_group_token``
+    runs per-unique instead of per-row (6-10x on typical group keys; identical result to the per-row map). Integral-valued int and float labels collapse to the same
+    key (``1`` and ``1.0`` -> ``'1'``) so a fit-int / predict-float dtype drift still hits the per-group entry instead of falling through to the global value. NaN
+    -> ``'nan'``, None -> ``'None'`` (unchanged); non-integral floats keep their repr."""
     import pandas as pd
 
     if isinstance(col.dtype, pd.CategoricalDtype):
         return categorical_group_tokens(col)
     arr = col.to_numpy()
     if arr.dtype.kind in ("i", "u", "b"):
-        # Integral / bool: native dtype already collapses 1 and 1.0 to "1" via
-        # int casting on the other side; keep the fast per-unique str path.
+        # Integral / bool: native dtype already collapses 1 and 1.0 to "1" via int casting on the other side; keep the fast per-unique str path.
         uniq, inv = np.unique(arr, return_inverse=True)
         if arr.dtype.kind == "b":
             return cast("np.ndarray", uniq.astype(str).astype(object)[inv])
         return canonical_group_tokens(uniq)[inv]
     if arr.dtype.kind == "f":
-        # Float: canonicalise integral values to their int form so they match a
-        # fit/predict counterpart that arrived as integer dtype.
+        # Float: canonicalise integral values to their int form so they match a fit/predict counterpart that arrived as integer dtype.
         uniq, inv = np.unique(arr, return_inverse=True)
         return np.asarray(canonical_group_tokens(uniq)[inv])
     import pandas as pd
@@ -326,25 +303,18 @@ def group_key_strings(col: pd.Series) -> np.ndarray:
     if pd.api.types.infer_dtype(col, skipna=False) == "string":
         # every value is a str (no missing value, no mixed types): its canonical token is the string itself, so no per-row call is needed
         return np.asarray(col.astype(object).to_numpy())
-    # object / categorical / string: per-value canonical (handles mixed dtypes,
-    # python ints/floats embedded in object arrays, NaN sentinels via str()).
+    # object / categorical / string: per-value canonical (handles mixed dtypes, python ints/floats embedded in object arrays, NaN sentinels via str()).
     return np.asarray(col.astype(object).map(canonical_group_token).to_numpy())
 
-# Process-global cache of already-njit-compiled dispatchers, keyed by the SOURCE
-# IDENTITY of the original Python callable. ``create_unary_transformations`` /
-# ``create_binary_transformations`` are rebuilt many times per fit (FE step, recipe
-# replay, fingerprinting), and each prior call wrapped every registry entry in a FRESH
-# ``njit(func)`` - a brand-new dispatcher with an empty compile cache - so the SAME
-# signature (e.g. ``_safe_div(ndarray, ndarray)``) was re-LLVM-compiled on every rebuild.
-# On the canonical n=100k fit that redundant recompilation cost ~13s of pure llvmlite time.
-# Keying by ``__code__`` (not ``id(func)``) keeps the cache effective for the registries'
-# lambdas too: those lambda OBJECTS are recreated each call, but their underlying code
-# object is interned per source location, so structurally identical lambdas share a single
-# compiled dispatcher. Closure-bound lambdas (e.g. ``_order=order`` in the maximal preset)
-# carry distinct closure cells; we include ``__defaults__``/``__closure__`` cell ids in the
-# key so two captures with different bound constants never collide.
-# Guarded by ``_NJIT_DISPATCHER_CACHE_LOCK``: get-or-compile-or-store runs under one lock, so two registry builds in
-# threads never race on the same key. The lock is taken once per registry entry at build time, not on the dispatch path.
+# Process-global cache of already-njit-compiled dispatchers, keyed by the SOURCE IDENTITY of the original Python callable. ``create_unary_transformations`` /
+# ``create_binary_transformations`` are rebuilt many times per fit (FE step, recipe replay, fingerprinting), and each prior call wrapped every registry entry in a
+# FRESH ``njit(func)`` - a brand-new dispatcher with an empty compile cache - so the SAME signature (e.g. ``_safe_div(ndarray, ndarray)``) was re-LLVM-compiled on
+# every rebuild. On the canonical n=100k fit that redundant recompilation cost ~13s of pure llvmlite time. Keying by ``__code__`` (not ``id(func)``) keeps the
+# cache effective for the registries' lambdas too: those lambda OBJECTS are recreated each call, but their underlying code object is interned per source location,
+# so structurally identical lambdas share a single compiled dispatcher. Closure-bound lambdas (e.g. ``_order=order`` in the maximal preset) carry distinct closure
+# cells; we include ``__defaults__``/``__closure__`` cell ids in the key so two captures with different bound constants never collide. Guarded by
+# ``_NJIT_DISPATCHER_CACHE_LOCK``: get-or-compile-or-store runs under one lock, so two registry builds in threads never race on the same key. The lock is taken
+# once per registry entry at build time, not on the dispatch path.
 _NJIT_DISPATCHER_CACHE: dict = {}
 _NJIT_DISPATCHER_CACHE_LOCK = threading.Lock()
 
@@ -356,9 +326,8 @@ def _njit_cache_key(func):
     closure = getattr(func, "__closure__", None)
     cell_ids = tuple(id(c) for c in closure) if closure else ()
     key = (code, func.__defaults__, cell_ids)
-    # ``__defaults__`` carries default-arg VALUES; if one is unhashable (e.g. a numpy array bound as a
-    # default), the key can't index the dict. Return None so the caller still njit-compiles the function
-    # fresh (correct, just uncached) instead of letting a hash error drop it back to pure-Python.
+    # ``__defaults__`` carries default-arg VALUES; if one is unhashable (e.g. a numpy array bound as a default), the key can't index the dict. Return None so the
+    # caller still njit-compiles the function fresh (correct, just uncached) instead of letting a hash error drop it back to pure-Python.
     try:
         hash(key)
     except TypeError as _exc:
@@ -372,9 +341,8 @@ def njit_functions_dict(
 ) -> None:
     """Replace functions in ``dict_`` with ``@njit`` equivalents, skipping ``exceptions`` (known to fail compilation or that Numba inlines worse than CPython).
 
-    Compiled dispatchers are memoised process-wide (see ``_NJIT_DISPATCHER_CACHE``) so the
-    registry rebuilds within a single fit reuse one dispatcher per distinct source callable
-    instead of recompiling the same signature repeatedly."""
+    Compiled dispatchers are memoised process-wide (see ``_NJIT_DISPATCHER_CACHE``) so the registry rebuilds within a single fit reuse one dispatcher per distinct
+    source callable instead of recompiling the same signature repeatedly."""
     for key, func in list(dict_.items()):
         if key not in exceptions:
             if isinstance(func, np.ufunc):  # a numpy ufunc is already a compiled element-wise kernel and cannot be wrapped by njit: it stays as it is, without a warning

@@ -82,7 +82,8 @@ def warp_candidates(
     for the rank-scaled warp; the class of the 0/1 indicator with ``multiclass="ovr"``), ``scored_on`` (``"host"`` or ``"device"``).
     Columns that are constant, nominal-like (at most ``FEW_CLASSES_MAX`` distinct values) or too short are skipped.
 
-    ``device``: ``True`` / ``False`` forces the device scan (``_oof_warp_gpu``) or the host pool; ``None`` leaves it to the kernel-tuning entry. A device fault falls back to the host pool."""
+    ``device``: ``True`` / ``False`` forces the device scan (``_oof_warp_gpu``) or the host pool; ``None`` leaves it to the kernel-tuning entry. A device fault falls back to the host pool.
+    """
     from ._y_encoding import encode_y_for_classif_mi
 
     validate_multiclass_mode(multiclass)

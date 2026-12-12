@@ -1,8 +1,7 @@
 """Audit 2026-11-20 finding 26-F20: an auto-keyed share() of a buffer rewritten in place returns the new content.
 
-The auto key is the buffer's address, so an in-place overwrite kept the old segment and a second share returned stale data. The
-test shares, rewrites the buffer in place, shares again, and checks the second descriptor holds the new values while the first still
-holds the old ones.
+The auto key is the buffer's address, so an in-place overwrite kept the old segment and a second share returned stale data. The test shares, rewrites the buffer
+in place, shares again, and checks the second descriptor holds the new values while the first still holds the old ones.
 """
 
 import numpy as np

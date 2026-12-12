@@ -1,7 +1,6 @@
 """Shared micro-benchmark timing helper used by ``_benchmarks/`` scripts across sibling
 feature_selection subpackages (feature_selection/_benchmarks, feature_selection/filters/_benchmarks):
-independently duplicated across those scripts, consolidated here so a fix can't silently drift out
-of sync across copies.
+independently duplicated across those scripts, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

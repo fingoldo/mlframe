@@ -1,10 +1,9 @@
 """Empirically pick which CV scheme actually predicts out-of-time performance -- don't just follow the textbook rule.
 
-"Prefer GroupKFold for correlated rows" is good general advice, but not universally true: an AmExpert-2019
-team found plain KFold gave BETTER out-of-time results than GroupKFold for their data. Rather than picking a
-CV scheme by rule-of-thumb, this diagnostic fits a quick model under each candidate scheme and reports which
-one's CV score most closely tracks a genuine out-of-time holdout score -- the empirically correct choice for
-THIS dataset, not the textbook-default one.
+"Prefer GroupKFold for correlated rows" is good general advice, but not universally true: an AmExpert-2019 team found plain KFold gave BETTER out-of-time
+results than GroupKFold for their data. Rather than picking a CV scheme by rule-of-thumb, this diagnostic fits a quick model under each candidate scheme and
+reports which one's CV score most closely tracks a genuine out-of-time holdout score -- the empirically correct choice for THIS dataset, not the
+textbook-default one.
 """
 from __future__ import annotations
 
@@ -31,41 +30,33 @@ def compare_cv_schemes(
     X, y
         Full feature/target arrays.
     schemes
-        ``{scheme_name: cv_splits}`` -- each ``cv_splits`` is an iterable of ``(train_idx, test_idx)`` index
-        pairs (e.g. from ``KFold().split(X)``, ``GroupKFold().split(X, groups=...)``,
-        ``TimeSeriesSplit().split(X)``).
+        ``{scheme_name: cv_splits}`` -- each ``cv_splits`` is an iterable of ``(train_idx, test_idx)`` index pairs (e.g. from ``KFold().split(X)``,
+        ``GroupKFold().split(X, groups=...)``, ``TimeSeriesSplit().split(X)``).
     ooo_time_idx
-        ``(train_idx, holdout_idx)`` for a SEPARATE, genuine out-of-time holdout (e.g. the most recent chunk
-        of data, held out from all `schemes`' folds) -- the ground truth every scheme's CV score is compared
-        against.
+        ``(train_idx, holdout_idx)`` for a SEPARATE, genuine out-of-time holdout (e.g. the most recent chunk of data, held out from all `schemes`' folds) -- the ground
+        truth every scheme's CV score is compared against.
     model_factory
         Zero-arg factory returning a fresh sklearn-compatible estimator (``.fit(X, y)`` / ``.predict(X)``).
     metric_fn
         ``metric_fn(y_true, y_pred) -> float``, LOWER is better (e.g. RMSE, log-loss) -- used consistently
         for both each scheme's mean CV score and the out-of-time holdout score, so they're directly comparable.
     significance_alpha
-        Opt-in. When ``None`` (default), ``best_scheme`` is picked purely by point-estimate ``gap_to_ooo_time``
-        as before -- output is bit-identical to the pre-existing behavior. When set to a float, each OTHER
-        scheme is paired-tested (by fold index) against the point-estimate winner using
+        Opt-in. When ``None`` (default), ``best_scheme`` is picked purely by point-estimate ``gap_to_ooo_time`` as before -- output is bit-identical to the pre-existing
+        behavior. When set to a float, each OTHER scheme is paired-tested (by fold index) against the point-estimate winner using
         :func:`mlframe.evaluation.cv_delta_triage.triage_cv_delta` on their per-fold ``|fold_score -
         ooo_time_score|`` gaps (reusing the existing CV noise-band machinery rather than re-deriving a
-        significance test) -- the point-estimate winner's smaller gap must clear the fold-resampling noise
-        floor to count as a genuine win, not just a lower number. Requires every scheme in ``schemes`` to
-        produce the SAME number of folds (a paired test needs fold-to-fold correspondence); raises
-        ``ValueError`` otherwise.
+        significance test) -- the point-estimate winner's smaller gap must clear the fold-resampling noise floor to count as a genuine win, not just a lower number.
+        Requires every scheme in ``schemes`` to produce the SAME number of folds (a paired test needs fold-to-fold correspondence); raises ``ValueError`` otherwise.
 
     Returns
     -------
     dict
-        ``ooo_time_score`` (the ground-truth out-of-time score), ``scheme_scores`` (``{name: {"cv_score",
-        "gap_to_ooo_time"}}``), ``best_scheme`` (the name with the smallest mean per-fold
-        gap to ``ooo_time_score``, i.e. the most trustworthy CV proxy for this dataset; a scheme whose folds over- and undershoot can lose to one whose
-        mean score is further from the target but whose folds each sit close to it). When ``significance_alpha``
-        is given, also: ``significance`` (``{other_name: triage_cv_delta_result}`` for every non-winning
-        scheme, comparing its fold-level gap against the point-estimate winner's) and
-        ``best_scheme_significant`` (``True`` only if the point-estimate winner's gap advantage clears the
-        noise band against EVERY other scheme; ``False`` if any comparison is inconclusive, ``None`` when
-        there are fewer than 2 schemes to compare).
+        ``ooo_time_score`` (the ground-truth out-of-time score), ``scheme_scores`` (``{name: {"cv_score", "gap_to_ooo_time"}}``), ``best_scheme`` (the name with the
+        smallest mean per-fold gap to ``ooo_time_score``, i.e. the most trustworthy CV proxy for this dataset; a scheme whose folds over- and undershoot can lose to one
+        whose mean score is further from the target but whose folds each sit close to it). When ``significance_alpha`` is given, also: ``significance`` (``{other_name:
+        triage_cv_delta_result}`` for every non-winning scheme, comparing its fold-level gap against the point-estimate winner's) and ``best_scheme_significant``
+        (``True`` only if the point-estimate winner's gap advantage clears the noise band against EVERY other scheme; ``False`` if any comparison is inconclusive,
+        ``None`` when there are fewer than 2 schemes to compare).
     """
     is_frame = hasattr(X, "iloc")
 
@@ -118,10 +109,9 @@ def compare_cv_schemes(
                     candidate_fold_scores=best_gain,
                     change_source="feature_engineering",
                     alpha=significance_alpha,
-                    # The winner was SELECTED as the argmin over every scheme on these same folds, then tested
-                    # against each runner-up at the nominal alpha. Under a true null -- all schemes equally
-                    # good -- the probability that a post-hoc winner clears all of them is far above alpha, so
-                    # ``best_scheme_significant=True`` came back for pure fold noise. Correct for the family.
+                    # The winner was SELECTED as the argmin over every scheme on these same folds, then tested against each runner-up at the nominal alpha. Under a true null -- all
+                    # schemes equally good -- the probability that a post-hoc winner clears all of them is far above alpha, so ``best_scheme_significant=True`` came back for pure
+                    # fold noise. Correct for the family.
                     n_comparisons=len(other_names),
                 )
                 significance[other] = triage

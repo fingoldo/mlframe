@@ -1,9 +1,8 @@
 """Fit-time helpers (stability outer loop, multioutput, identity shortcut, resample, setstate, summary, export).
 
-Pure move from ``_mrmr_class`` into a mixin. ``fit`` itself stays on the ``MRMR`` class body; these helpers it
-calls resolve through the MRO on the concrete ``MRMR`` instance. Class attributes they read
-(``_SETSTATE_LEGACY_OVERRIDES``) and sibling classmethods (``_ctor_defaults`` / ``_effective_random_seed``)
-stay reachable via the MRO.
+Pure move from ``_mrmr_class`` into a mixin. ``fit`` itself stays on the ``MRMR`` class body; these helpers it calls resolve through the MRO on the concrete
+``MRMR`` instance. Class attributes they read (``_SETSTATE_LEGACY_OVERRIDES``) and sibling classmethods (``_ctor_defaults`` / ``_effective_random_seed``) stay
+reachable via the MRO.
 """
 
 from __future__ import annotations
@@ -35,12 +34,10 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 if TYPE_CHECKING:
     from ._mrmr_class import MRMR
 
-# Process-wide count of in-flight MRMR.fit() calls.
-# Guards the GPU circuit-breaker re-arm: unconditionally clearing the breaker at every fit() entry
-# clobbers a breaker another concurrently-running fit() legitimately tripped (poisoned CUDA context),
-# reintroducing the retry-storm the breaker exists to prevent. Re-arming only on the 0->1 transition
-# (the first fit to start after ALL prior fits finished) preserves the "one extra failed attempt per
-# fit" cost bound in the common single-threaded/sequential case while never clobbering a live breaker.
+# Process-wide count of in-flight MRMR.fit() calls. Guards the GPU circuit-breaker re-arm: unconditionally clearing the breaker at every fit() entry clobbers a
+# breaker another concurrently-running fit() legitimately tripped (poisoned CUDA context), reintroducing the retry-storm the breaker exists to prevent. Re-arming
+# only on the 0->1 transition (the first fit to start after ALL prior fits finished) preserves the "one extra failed attempt per fit" cost bound in the common
+# single-threaded/sequential case while never clobbering a live breaker.
 _ACTIVE_FIT_COUNT_LOCK = threading.Lock()
 _ACTIVE_FIT_COUNT = 0
 
@@ -48,10 +45,9 @@ _ACTIVE_FIT_COUNT = 0
 class _MRMRFitHelpersMixin:
     """Fit-time helpers for :class:`MRMR` (see module docstring).
 
-    ``get_params`` / ``fit`` resolve via the ``BaseEstimator`` / ``MRMR`` MRO; ``random_seed`` /
-    ``_effective_random_seed`` / ``get_feature_names_out`` resolve via the concrete ``MRMR`` /
-    ``_MRMRConfigMixin`` MRO. Declared here type-checking-only (not assigned/defined at runtime, so the
-    MRO's real implementations are never shadowed) so mypy resolves them on ``self``.
+    ``get_params`` / ``fit`` resolve via the ``BaseEstimator`` / ``MRMR`` MRO; ``random_seed`` / ``_effective_random_seed`` / ``get_feature_names_out`` resolve via
+    the concrete ``MRMR`` / ``_MRMRConfigMixin`` MRO. Declared here type-checking-only (not assigned/defined at runtime, so the MRO's real implementations are never
+    shadowed) so mypy resolves them on ``self``.
     """
 
     # fit-body stage methods that the concrete ``MRMR`` class defines and the moved stages call through ``self``
@@ -79,13 +75,10 @@ class _MRMRFitHelpersMixin:
             ...
 
     def _enter_active_fit_scope(self) -> None:
-        """Increment the process-wide in-flight-fit counter and re-arm the GPU circuit breakers ONLY on
-        the 0->1 transition. Pairs with ``_exit_active_fit_scope()`` in
-        the outer ``fit()`` wrapper's ``finally``. See ``_rearm_gpu_circuit_breakers`` for the rationale;
-        the fix here is that unconditionally re-arming at EVERY fit() entry (the pre-fix behavior) races
-        against a concurrently in-flight fit that legitimately tripped a breaker on a poisoned CUDA
-        context - clearing it out from under that fit reintroduces the retry-storm the breaker exists to
-        prevent. Re-arming only when no other fit is currently running preserves the single-threaded
+        """Increment the process-wide in-flight-fit counter and re-arm the GPU circuit breakers ONLY on the 0->1 transition. Pairs with ``_exit_active_fit_scope()`` in the
+        outer ``fit()`` wrapper's ``finally``. See ``_rearm_gpu_circuit_breakers`` for the rationale; the fix here is that unconditionally re-arming at EVERY fit()
+        entry (the pre-fix behavior) races against a concurrently in-flight fit that legitimately tripped a breaker on a poisoned CUDA context - clearing it out from
+        under that fit reintroduces the retry-storm the breaker exists to prevent. Re-arming only when no other fit is currently running preserves the single-threaded
         "one extra failed attempt per fit" cost bound while never clobbering a live breaker."""
         global _ACTIVE_FIT_COUNT
         with _ACTIVE_FIT_COUNT_LOCK:
@@ -105,15 +98,11 @@ class _MRMRFitHelpersMixin:
             release_fit_scoped_caches()
 
     def _rearm_gpu_circuit_breakers(self) -> None:
-        """Re-arm every process-global GPU circuit breaker in this package. Only called by
-        ``_enter_active_fit_scope()`` on the 0->1 in-flight-fit transition
-        (originally called unconditionally at every fit() entry).
-        These breakers are process-global and, once tripped by one launch fault, permanently disable GPU
-        for the rest of the process - silently degrading every LATER fit in a long-lived worker
-        (notebook, service), not just the one that hit the transient fault. Re-arming here bounds the
-        cost of a genuinely-broken GPU to one extra failed attempt per fit (the breaker still protects
-        WITHIN a fit from thousands of repeated attempts), while a transient fault (contention, a
-        momentary driver hiccup) no longer sticks forever."""
+        """Re-arm every process-global GPU circuit breaker in this package. Only called by ``_enter_active_fit_scope()`` on the 0->1 in-flight-fit transition (originally
+        called unconditionally at every fit() entry). These breakers are process-global and, once tripped by one launch fault, permanently disable GPU for the rest of
+        the process - silently degrading every LATER fit in a long-lived worker (notebook, service), not just the one that hit the transient fault. Re-arming here
+        bounds the cost of a genuinely-broken GPU to one extra failed attempt per fit (the breaker still protects WITHIN a fit from thousands of repeated attempts),
+        while a transient fault (contention, a momentary driver hiccup) no longer sticks forever."""
         try:
             reset_cmi_gpu_circuit_breaker()
         except Exception as exc:  # nosec B110 - optional GPU module; re-arm is a resilience nicety, not a hard dependency
@@ -136,10 +125,9 @@ class _MRMRFitHelpersMixin:
             logger.debug("mrmr: order1-maxt-gpu circuit-breaker re-arm skipped: %r", exc)
 
     def _check_groups_contract(self, groups) -> None:
-        """Enforce MRMR's groups-not-consumed contract (verbatim move from
-        ``fit()``). Sets ``self.groups_ignored_``; raises ``NotImplementedError`` under
-        ``strict_groups=True`` when ``groups`` is supplied but ``group_aware_mi=False``, else warns and
-        stamps ``groups_ignored_=True`` for the legacy group-naive fallback."""
+        """Enforce MRMR's groups-not-consumed contract (verbatim move from ``fit()``). Sets ``self.groups_ignored_``; raises ``NotImplementedError`` under
+        ``strict_groups=True`` when ``groups`` is supplied but ``group_aware_mi=False``, else warns and stamps ``groups_ignored_=True`` for the legacy group-naive
+        fallback."""
         self.groups_ignored_ = False
         if groups is not None and not getattr(self, "group_aware_mi", False):
             if getattr(self, "strict_groups", False):
@@ -148,8 +136,7 @@ class _MRMRFitHelpersMixin:
                     "group_aware_mi=True to consume groups via per-group I(X;Y|G) MI, set "
                     "strict_groups=False to accept the warn-only group-naive fallback, or pass groups=None."
                 )
-            # Surfaced into fit metadata (groups_ignored_) so a downstream report can flag that MI was
-            # estimated group-naively despite a group-aware split.
+            # Surfaced into fit metadata (groups_ignored_) so a downstream report can flag that MI was estimated group-naively despite a group-aware split.
             self.groups_ignored_ = True
             warnings.warn(
                 "MRMR.fit received groups but the current implementation does NOT consume them; "
@@ -161,19 +148,15 @@ class _MRMRFitHelpersMixin:
             )
 
     def _validate_and_bridge_polars_input(self, X, y):
-        """Validate a polars ``X`` input and bridge it to a zero-copy pandas view when FE will run
-        (verbatim move from ``fit()``). Returns the possibly-rebound ``(X, y)``.
+        """Validate a polars ``X`` input and bridge it to a zero-copy pandas view when FE will run (verbatim move from ``fit()``). Returns the possibly-rebound ``(X, y)``.
 
-        Independent of whether FE runs: a polars LazyFrame is auto-collected (with a warning, since that
-        materialises the frame the user kept lazy), and a polars Struct column is rejected up front (it
-        has no scalar MI interpretation; flattening is the caller's decision, not a silent one).
+        Independent of whether FE runs: a polars LazyFrame is auto-collected (with a warning, since that materialises the frame the user kept lazy), and a polars Struct
+        column is rejected up front (it has no scalar MI interpretation; flattening is the caller's decision, not a silent one).
 
-        When FE will run (``fe_max_steps>=1`` OR any ``fe_*_enable`` flag) the FE families' decision
-        bodies are pandas-native, so ``X`` bridges to an Arrow-backed ZERO-COPY pandas VIEW
-        (``get_pandas_view_of_polars_df`` - numeric/bool/string columns share the Arrow buffers; only
-        categoricals get a small codes rebuild) - no whole-frame copy at any size. This is already
-        optimal (measured: one contiguous plane beats per-column views 8.65x at equal memory; the Arrow
-        view IS that single materialisation, not an extra copy on top) - do NOT "optimise away"."""
+        When FE will run (``fe_max_steps>=1`` OR any ``fe_*_enable`` flag) the FE families' decision bodies are pandas-native, so ``X`` bridges to an Arrow-backed
+        ZERO-COPY pandas VIEW (``get_pandas_view_of_polars_df`` - numeric/bool/string columns share the Arrow buffers; only categoricals get a small codes rebuild) - no
+        whole-frame copy at any size. This is already optimal (measured: one contiguous plane beats per-column views 8.65x at equal memory; the Arrow view IS that
+        single materialisation, not an extra copy on top) - do NOT "optimise away"."""
         if str(type(X).__module__).startswith("polars"):
             if type(X).__name__ == "LazyFrame":
                 warnings.warn(
@@ -213,10 +196,8 @@ class _MRMRFitHelpersMixin:
                     if str(type(y).__module__).startswith("polars"):
                         y = y.to_pandas()
                 except Exception as _pl_exc:  # fall through to the native path on any bridge failure
-                    # 09_error_messages_ux.md: the raw internal exception repr (an AttributeError/KeyError
-                    # from get_pandas_view_of_polars_df with column-internal attribute names) is meaningless
-                    # to an end user - keep the user-facing UserWarning high-level and route the repr to
-                    # logger.warning for whoever needs to actually debug it.
+                    # 09_error_messages_ux.md: the raw internal exception repr (an AttributeError/KeyError from get_pandas_view_of_polars_df with column-internal attribute names) is
+                    # meaningless to an end user - keep the user-facing UserWarning high-level and route the repr to logger.warning for whoever needs to actually debug it.
                     logger.warning("MRMR.fit: polars->pandas FE bridge failed: %r", _pl_exc, exc_info=True)
                     warnings.warn(
                         "MRMR.fit: feature engineering was skipped for this polars input due to an internal error bridging to pandas; see logs for the underlying exception.",
@@ -225,25 +206,19 @@ class _MRMRFitHelpersMixin:
                     )
         return X, y
 
-    # opt-in stability-selection outer-loop wrapper.
-    # Routes to Faletto-Bien 2022 Cluster Stability Selection or
-    # Shah-Samworth 2013 Complementary Pairs Stability when
-    # ``stability_selection_method != 'classic'``. The classic path falls
-    # through to the legacy ``self.fit`` body.
+    # opt-in stability-selection outer-loop wrapper. Routes to Faletto-Bien 2022 Cluster Stability Selection or Shah-Samworth 2013 Complementary Pairs Stability when
+    # ``stability_selection_method != 'classic'``. The classic path falls through to the legacy ``self.fit`` body.
     def _stability_outer_fit(self, X, y, **fit_kwargs):
-        """Run the opt-in stability-selection outer loop (cluster or complementary-pairs) when configured, persisting
-        ``support_``/``stability_freq_``/``stability_info_`` and returning ``self``; returns ``None`` for the
-        ``'classic'`` method so the caller falls through to the legacy ``fit`` body."""
+        """Run the opt-in stability-selection outer loop (cluster or complementary-pairs) when configured, persisting ``support_``/``stability_freq_``/``stability_info_``
+        and returning ``self``; returns ``None`` for the ``'classic'`` method so the caller falls through to the legacy ``fit`` body."""
         method = getattr(self, "stability_selection_method", "classic")
         if method == "classic":
             return None  # fall through to legacy fit
 
-        # ``sample_weight`` is consumed at the wrapper level by ``_maybe_resample_for_sample_weight``, but that
-        # call sits AFTER this branch in ``fit`` -- so every non-classic method returned before it ran and
-        # selected on unweighted data with no warning at any level. Apply the same resampling here, once,
-        # before the bootstrap loop: each replicate then draws its rows from the weight-resampled frame and
-        # the inner selector needs no weight plumbing at all. Uniform / absent weights return the inputs
-        # unchanged, so the unweighted path stays byte-identical.
+        # ``sample_weight`` is consumed at the wrapper level by ``_maybe_resample_for_sample_weight``, but that call sits AFTER this branch in ``fit`` -- so every
+        # non-classic method returned before it ran and selected on unweighted data with no warning at any level. Apply the same resampling here, once, before the
+        # bootstrap loop: each replicate then draws its rows from the weight-resampled frame and the inner selector needs no weight plumbing at all. Uniform / absent
+        # weights return the inputs unchanged, so the unweighted path stays byte-identical.
         _sw = fit_kwargs.get("sample_weight")
         if _sw is not None:
             X, y = self._maybe_resample_for_sample_weight(X, y, _sw)
@@ -260,11 +235,9 @@ class _MRMRFitHelpersMixin:
         X_df = X if hasattr(X, "iloc") else pd.DataFrame(np.asarray(X), columns=[f"feature_{i}" for i in range(shape_of(X)[1])])  # copy-ok: the caller's array
         y_arr = (y.to_numpy() if hasattr(y, "to_numpy") else np.asarray(y)).ravel()
         feature_names = list(X_df.columns)
-        # Computed ONCE outside the bootstrap/complementary-pairs loop: every replicate previously
-        # re-ran ``self.get_params()`` (a full ~300-key
-        # dict) plus a fresh filter comprehension, even though the filtered base params are
-        # identical across all ``stability_n_bootstrap`` (default 50) replicates - only the
-        # subsampled (X_sub, y_sub) differ per replicate, not the params.
+        # Computed ONCE outside the bootstrap/complementary-pairs loop: every replicate previously re-ran ``self.get_params()`` (a full ~300-key dict) plus a fresh filter
+        # comprehension, even though the filtered base params are identical across all ``stability_n_bootstrap`` (default 50) replicates - only the subsampled (X_sub,
+        # y_sub) differ per replicate, not the params.
         _sub_base_params = {
             k: v for k, v in self.get_params().items()
             if k not in (
@@ -280,18 +253,14 @@ class _MRMRFitHelpersMixin:
 
         def _inner_selector(X_sub, y_sub):
             """Fit a fresh classic-mode sibling MRMR on a bootstrap/pair row-subset and return its selected column indices (empty array if the sub-fit produced no support)."""
-            # X_sub is a dtype-preserved frame row-subset (from .iloc) -> reset its index so it aligns with the default-indexed y_sub below; the
-            # no-frame fallback (ndarray subset) wraps as before. (Wrapping a frame via pd.DataFrame(frame) would keep its non-default index and
-            # mis-align against y_sub.)
+            # X_sub is a dtype-preserved frame row-subset (from .iloc) -> reset its index so it aligns with the default-indexed y_sub below; the no-frame fallback (ndarray
+            # subset) wraps as before. (Wrapping a frame via pd.DataFrame(frame) would keep its non-default index and mis-align against y_sub.)
             X_sub_df = X_sub.reset_index(drop=True) if hasattr(X_sub, "iloc") else pd.DataFrame(X_sub, columns=feature_names)  # copy-ok: the caller's array
             y_sub_s = pd.Series(np.asarray(y_sub), name="y")
-            # Use a fresh sibling instance with classic method to avoid
-            # recursion AND drop bootstrap-incompatible settings.
+            # Use a fresh sibling instance with classic method to avoid recursion AND drop bootstrap-incompatible settings.
             sub = type(self)(**_sub_base_params)
-            # This replicate fits a DIFFERENT row-subsample every
-            # call, so its cache key is a guaranteed future miss - skip storing it in the shared
-            # process-wide _FIT_CACHE so stability_n_bootstrap (default 50) replicates don't thrash out
-            # a legitimately-reusable entry belonging to an unrelated concurrent caller.
+            # This replicate fits a DIFFERENT row-subsample every call, so its cache key is a guaranteed future miss - skip storing it in the shared process-wide _FIT_CACHE
+            # so stability_n_bootstrap (default 50) replicates don't thrash out a legitimately-reusable entry belonging to an unrelated concurrent caller.
             sub._skip_fit_cache = True
             sub.fit(X_sub_df, y_sub_s)
             if not hasattr(sub, "support_") or sub.support_ is None:
@@ -331,12 +300,10 @@ class _MRMRFitHelpersMixin:
     def _maybe_resample_for_sample_weight(
         self, X: pd.DataFrame | np.ndarray | Any, y: pd.Series | np.ndarray | Any, sample_weight: np.ndarray | None
     ) -> tuple[Any, Any]:
-        """When ``sample_weight`` is provided AND not effectively uniform, draw n=len(X) rows with replacement
-        using probabilities w_i / sum(w). The resampled empirical bincount approximates the weighted bincount
-        (np.bincount(x, weights=w) up to MC noise), so MI relevance / redundancy estimated downstream from
-        binned joint histograms becomes weight-aware without touching info_theory / screen internals.
-        Returns (X, y) unchanged when sample_weight is None / all-equal (preserves byte-for-byte legacy path
-        and lets the FS cache reuse a single fit across uniform-weight callers)."""
+        """When ``sample_weight`` is provided AND not effectively uniform, draw n=len(X) rows with replacement using probabilities w_i / sum(w). The resampled empirical
+        bincount approximates the weighted bincount (np.bincount(x, weights=w) up to MC noise), so MI relevance / redundancy estimated downstream from binned joint
+        histograms becomes weight-aware without touching info_theory / screen internals. Returns (X, y) unchanged when sample_weight is None / all-equal (preserves
+        byte-for-byte legacy path and lets the FS cache reuse a single fit across uniform-weight callers)."""
         if sample_weight is None:
             return X, y
         # Intentional float64: user sample_weight is accumulated exactly; contract is float64
@@ -354,11 +321,9 @@ class _MRMRFitHelpersMixin:
         # Uniform -> nothing to do (preserves bit-exact legacy + cache reuse).
         if float(sw.max() - sw.min()) <= 1e-12 * max(1.0, abs(float(sw.mean()))):
             return X, y
-        # Reproducible by default: follow the module-wide convention (``int(seed or 0)`` -> None maps to a
-        # DETERMINISTIC 0, not OS entropy) so that two fits with the same (default) seed and the same
-        # sample_weight draw the SAME resample. ``_effective_random_seed`` resolves ``random_state``
-        # (canonical) or the deprecated ``random_seed`` alias. A caller wanting an independent draw
-        # passes a distinct ``random_state``.
+        # Reproducible by default: follow the module-wide convention (``int(seed or 0)`` -> None maps to a DETERMINISTIC 0, not OS entropy) so that two fits with the same
+        # (default) seed and the same sample_weight draw the SAME resample. ``_effective_random_seed`` resolves ``random_state`` (canonical) or the deprecated
+        # ``random_seed`` alias. A caller wanting an independent draw passes a distinct ``random_state``.
         rng = np.random.default_rng(int(self._effective_random_seed() or 0))
         probs = sw / total
         idx = rng.choice(n_rows, size=n_rows, replace=True, p=probs)
@@ -386,17 +351,13 @@ class _MRMRFitHelpersMixin:
     def _print_fit_summary(self) -> None:
         """Human-readable end-of-fit summary, printed to STDOUT when ``verbose>=1``.
 
-        Why ``print`` and not ``logger``: MRMR's informative ``logger.info`` calls
-        are swallowed in any script that never configures the ``logging`` module
-        (the common case), while the tqdm progress bars write straight to stderr.
-        The net effect was that a user running ``MRMR(verbose=1).fit(...)`` saw a
-        wall of progress bars and NO statement of what was selected / engineered -
-        the run looked like it did nothing even when directed FE recovered the
-        signal. This summary is the one guaranteed-visible line of truth.
+        Why ``print`` and not ``logger``: MRMR's informative ``logger.info`` calls are swallowed in any script that never configures the ``logging`` module (the common
+        case), while the tqdm progress bars write straight to stderr. The net effect was that a user running ``MRMR(verbose=1).fit(...)`` saw a wall of progress bars
+        and NO statement of what was selected / engineered - the run looked like it did nothing even when directed FE recovered the signal. This summary is the one
+        guaranteed-visible line of truth.
 
-        Pure reporting: never mutates state, never raises (a summary bug must not
-        fail a fit). Built from the already-populated ``fe_provenance_`` /
-        ``support_`` / ``get_feature_names_out`` fitted attributes.
+        Pure reporting: never mutates state, never raises (a summary bug must not fail a fit). Built from the already-populated ``fe_provenance_`` / ``support_`` /
+        ``get_feature_names_out`` fitted attributes.
         """
         try:
             if not getattr(self, "verbose", 0):
@@ -411,15 +372,12 @@ class _MRMRFitHelpersMixin:
                 disp_cols = [c for c in ("support_rank", "feature_name", "origin", "mrmr_gain") if c in prov.columns]
                 disp = prov[disp_cols]
                 if "support_rank" in disp.columns:
-                    # Show in greedy selection order (rank 0 first), not the raw
-                    # provenance-frame row order. sort_values always returns a NEW
-                    # frame, so no separate .copy() is needed on this branch.
+                    # Show in greedy selection order (rank 0 first), not the raw provenance-frame row order. sort_values always returns a NEW frame, so no separate .copy() is needed
+                    # on this branch.
                     disp = disp.sort_values("support_rank", kind="stable")
                 else:
-                    # No reordering happens on this branch, so disp_cols'
-                    # column-list selection is still possibly a pandas view of
-                    # ``prov`` - copy once here (only branch that needs it)
-                    # before the in-place mrmr_gain formatting below.
+                    # No reordering happens on this branch, so disp_cols' column-list selection is still possibly a pandas view of ``prov`` - copy once here (only branch that needs
+                    # it) before the in-place mrmr_gain formatting below.
                     disp = disp.copy()
                 if "mrmr_gain" in disp.columns:
                     disp["mrmr_gain"] = disp["mrmr_gain"].map(lambda v: f"{float(v):.4f}" if pd.notna(v) else "")
@@ -436,20 +394,13 @@ class _MRMRFitHelpersMixin:
     def export_artifacts(self) -> dict:
         """Return the in-fit reusable intermediates as a dict for downstream selectors.
 
-        Requires the estimator to have been constructed with
-        ``retain_artifacts=True`` (off by default to preserve the legacy memory
-        footprint) and to have been fitted. The returned dict carries
-        Symmetric Uncertainty + direct MI vectors against y, plus - when
-        ``retain_bins=True`` - the per-column binned arrays. Schema is defined
-        in ``_mrmr_artifacts._ARTIFACT_SCHEMA``; consumers MUST tolerate missing
-        optional keys for forward compat.
+        Requires the estimator to have been constructed with ``retain_artifacts=True`` (off by default to preserve the legacy memory footprint) and to have been fitted.
+        The returned dict carries Symmetric Uncertainty + direct MI vectors against y, plus - when ``retain_bins=True`` - the per-column binned arrays. Schema is
+        defined in ``_mrmr_artifacts._ARTIFACT_SCHEMA``; consumers MUST tolerate missing optional keys for forward compat.
 
-        The canonical consumer is ``ShapProxiedFS(precomputed=...)``: passing
-        ``mrmr.export_artifacts()`` lets that selector skip its own univariate
-        F-statistic pre-screen and rank by MRMR's SU(X_j, y) instead. The
-        selected subset is unchanged for SU-vs-F-ranking-equivalent regimes;
-        the win is wall-clock + a more cardinality-honest ranking on mixed-
-        cardinality data.
+        The canonical consumer is ``ShapProxiedFS(precomputed=...)``: passing ``mrmr.export_artifacts()`` lets that selector skip its own univariate F-statistic
+        pre-screen and rank by MRMR's SU(X_j, y) instead. The selected subset is unchanged for SU-vs-F-ranking-equivalent regimes; the win is wall-clock + a more
+        cardinality-honest ranking on mixed-cardinality data.
 
         Raises
         ------
@@ -467,12 +418,9 @@ class _MRMRFitHelpersMixin:
         check_is_fitted(self, ["support_"])
         artifacts = getattr(self, "_artifacts_", None)
         if not artifacts:
-            # retain_artifacts=True was set but the in-fit capture did not
-            # populate the dict - likely a fit() path that bypassed
-            # _fit_impl (identity shortcut, FIT_CACHE hit on a legacy
-            # cached instance, stability-selection outer loop). Surface a
-            # clear error so the caller can adjust the pipeline rather than
-            # silently consuming an empty dict.
+            # retain_artifacts=True was set but the in-fit capture did not populate the dict - likely a fit() path that bypassed _fit_impl (identity shortcut, FIT_CACHE hit
+            # on a legacy cached instance, stability-selection outer loop). Surface a clear error so the caller can adjust the pipeline rather than silently consuming an
+            # empty dict.
             raise ValueError(
                 "MRMR.export_artifacts(): retain_artifacts=True but the in-fit capture did "
                 "not populate self._artifacts_. The fit may have hit the identity-shortcut "
@@ -512,16 +460,10 @@ class _MRMRFitHelpersMixin:
         """
         n_cols = X.shape[1] if X.ndim > 1 else 1
         self.support_ = np.arange(n_cols, dtype=np.int64)
-        # 1 fix: the prior expression
-        # ``X.columns.tolist() if hasattr(X.columns, "tolist") else
-        # list(X.columns) if hasattr(X, "columns") else [...]`` was a
-        # mis-parenthesised ternary. Python parses it as
-        # ``A if B1 else (C if B2 else E)``, evaluating ``B1 =
-        # hasattr(X.columns, "tolist")`` BEFORE the outer ``B2 =
-        # hasattr(X, "columns")`` guard. The inner ``X.columns`` access
-        # raised AttributeError on ndarray X, so the identity-shortcut
-        # cache-hit path (opt-in via ``mrmr_skip_when_prior_was_identity``)
-        # crashed on every ndarray fit instead of short-circuiting.
+        # 1 fix: the prior expression ``X.columns.tolist() if hasattr(X.columns, "tolist") else list(X.columns) if hasattr(X, "columns") else [...]`` was a
+        # mis-parenthesised ternary. Python parses it as ``A if B1 else (C if B2 else E)``, evaluating ``B1 = hasattr(X.columns, "tolist")`` BEFORE the outer ``B2 =
+        # hasattr(X, "columns")`` guard. The inner ``X.columns`` access raised AttributeError on ndarray X, so the identity-shortcut cache-hit path (opt-in via
+        # ``mrmr_skip_when_prior_was_identity``) crashed on every ndarray fit instead of short-circuiting.
         if hasattr(X, "columns"):
             _cols = X.columns
             _names = _cols.tolist() if hasattr(_cols, "tolist") else list(_cols)
@@ -557,10 +499,8 @@ class _MRMRFitHelpersMixin:
         per_column_selected: dict[str, list] = {}
         _n_targets = y.shape[1] if hasattr(y, "shape") and len(getattr(y, "shape", ())) > 1 else None
         for _target_pos, (label, y_col) in enumerate(_mrmr_y_columns(y)):
-            # Confirmed not a bug - different targets can be
-            # impacted by totally different factors, so a sequential per-target sub-fit is the correct
-            # design): log which target is currently running so a long multioutput fit's progress is
-            # legible from the outside, mirroring the format other MRMR stages already log with.
+            # Confirmed not a bug - different targets can be impacted by totally different factors, so a sequential per-target sub-fit is the correct design): log which
+            # target is currently running so a long multioutput fit's progress is legible from the outside, mirroring the format other MRMR stages already log with.
             if self.verbose:
                 logger.info(
                     "MRMR multioutput: fitting target %d/%s (%r)...",
@@ -569,8 +509,7 @@ class _MRMRFitHelpersMixin:
             sub = clone(self)
             sub.multioutput_strategy = None  # the per-column sub-fit is single-target; force the legacy path so it does not recurse.
             # Same guaranteed-cache-miss reasoning as the stability-selection bootstrap replicates:
-            # each target's y_col differs, so this sub-fit's cache key never repeats - skip storing
-            # it to avoid thrashing the shared _FIT_CACHE.
+            # each target's y_col differs, so this sub-fit's cache key never repeats - skip storing it to avoid thrashing the shared _FIT_CACHE.
             sub._skip_fit_cache = True
             sub.fit(X, y_col, groups=groups, sample_weight=sample_weight, **(fit_params or {}))
             sub_names = [str(feature_names[i]) for i in np.asarray(sub.support_, dtype=np.intp)]
@@ -593,11 +532,9 @@ class _MRMRFitHelpersMixin:
         self.n_features_ = int(self.support_.size)
         self._engineered_features_ = []
         self._engineered_recipes_ = []
-        # Every per-family roster, emptied on THIS object. The engineering happened inside the per-target
-        # clones above and this path returns before the single-target body that would otherwise seed them, so
-        # without this the outer estimator came back from a successful fit with no ``*_features_`` attributes
-        # at all -- callers reading one got AttributeError, and callers reading it through a getattr default
-        # got an answer indistinguishable from "the family ran and produced nothing".
+        # Every per-family roster, emptied on THIS object. The engineering happened inside the per-target clones above and this path returns before the single-target body
+        # that would otherwise seed them, so without this the outer estimator came back from a successful fit with no ``*_features_`` attributes at all -- callers reading
+        # one got AttributeError, and callers reading it through a getattr default got an answer indistinguishable from "the family ran and produced nothing".
         seed_empty_fe_rosters(self)
         self.multioutput_supports_ = per_column_selected
         self.multioutput_strategy_ = strategy
@@ -608,11 +545,9 @@ class _MRMRFitHelpersMixin:
         self.signature = None
         # Intentional float64: stored fit sample-weight contract (float64)
         self._fit_sample_weight_ = None if sample_weight is None else np.asarray(sample_weight, dtype=np.float64)
-        # This path returns before the legacy single-fit body runs, so the standard
-        # single-target diagnostic surface (degenerate-column audit, provenance_,
-        # fe_provenance_, fe_rejection_ledger_) is otherwise never populated - these
-        # documented public attributes would simply be absent, raising AttributeError
-        # only in multi-output mode.
+        # This path returns before the legacy single-fit body runs, so the standard single-target diagnostic surface (degenerate-column audit, provenance_,
+        # fe_provenance_, fe_rejection_ledger_) is otherwise never populated - these documented public attributes would simply be absent, raising AttributeError only in
+        # multi-output mode.
         try:
             from .._mrmr_degenerate import audit_degenerate_columns
             self.degenerate_columns_ = audit_degenerate_columns(X)
@@ -641,16 +576,14 @@ class _MRMRFitHelpersMixin:
         if getattr(self, "group_aware_mi", False) and groups is not None:
             _g_arr = np.asarray(groups)
             _n_rows = X.shape[0] if hasattr(X, "shape") else len(X)
-            # 09_error_messages_ux.md: a groups-length mismatch is almost certainly a caller bug (wrong
-            # array passed, stale groups from a differently-shaped prior call), not a "gracefully degrade
-            # and move on" situation - raise instead of silently disabling group-aware MI for the fit.
+            # 09_error_messages_ux.md: a groups-length mismatch is almost certainly a caller bug (wrong array passed, stale groups from a differently-shaped prior call), not
+            # a "gracefully degrade and move on" situation - raise instead of silently disabling group-aware MI for the fit.
             if _g_arr.shape[0] != _n_rows:
                 _restore_toggles_snapshot_and_raise(ValueError(f"MRMR.fit: groups length {_g_arr.shape[0]} != X rows {_n_rows}; groups must have one entry per row of X."))
             if sample_weight is not None:
-                # 09_error_messages_ux.md: this is functionally identical to the ``groups``-ignored
-                # situation (line ~3014's ``warnings.warn(UserWarning)``) - an on-by-request feature
-                # silently disabled for the fit - so it uses the SAME guaranteed-visible channel instead
-                # of a logger.warning a plain-script user with default logging would never see.
+                # 09_error_messages_ux.md: this is functionally identical to the ``groups``-ignored situation (line ~3014's ``warnings.warn(UserWarning)``) - an on-by-request
+                # feature silently disabled for the fit - so it uses the SAME guaranteed-visible channel instead of a logger.warning a plain-script user with default logging
+                # would never see.
                 warnings.warn(
                     "MRMR.fit: group_aware_mi disabled this fit because sample_weight is non-uniform "
                     "(resampling rows would misalign them against groups). Pass sample_weight=None or "
@@ -674,8 +607,7 @@ class _MRMRFitHelpersMixin:
         from ._mrmr_class import _record_provenance  # resolved on the class module so patches of its names reach this method
         try:
             _n_rows = int(X.shape[0]) if hasattr(X, "shape") else None
-            # ``_effective_random_seed`` resolves both the canonical ``random_state`` and the
-            # deprecated ``random_seed`` alias, whichever is set.
+            # ``_effective_random_seed`` resolves both the canonical ``random_state`` and the deprecated ``random_seed`` alias, whichever is set.
             _seed_resolved = self._effective_random_seed()
             _seed_for_provenance = int(_seed_resolved) if _seed_resolved is not None else None
             _record_provenance(
@@ -727,8 +659,7 @@ class _MRMRFitHelpersMixin:
         _safe_restore(lambda: set_mi_chao_shen(_cs0), "Chao-Shen thread-local")
         _safe_restore(lambda: _set_group_mi(_gmi0), "group-aware MI thread-local")
         _safe_restore(_restore_synergy_bonuses, "RelaxMRMR/PID/CMI-perm/CPT synergy thread-locals")
-        # reset DCD thread-local and restore cluster_aggregate_enable to its constructor value
-        # (Critic2 fix: missing reset in v1 plan).
+        # reset DCD thread-local and restore cluster_aggregate_enable to its constructor value (Critic2 fix: missing reset in v1 plan).
         _safe_restore(lambda: _set_dcd_active(False), "DCD active thread-local")
         _safe_restore(lambda: setattr(self, "cluster_aggregate_enable", _orig_cluster_aggregate_enable), "cluster_aggregate_enable")
         _safe_restore(lambda: self.__dict__.pop("_pre_fit_ctor_params_snapshot_", None), "pre-fit ctor-params snapshot")
@@ -739,15 +670,13 @@ class _MRMRFitHelpersMixin:
             self.random_seed = cast(Optional[int], st._orig_random_seed)
         if st._orig_skip_content is not _UNSET:
             self.skip_retraining_on_same_content = cast(bool, st._orig_skip_content)
-        # Restore the adaptive_nbins_large_n_reg gate's in-place overwrite of
-        # binning_scheme/nbins_rule/quantization_nbins so clone()/get_params()/a subsequent .fit() on this same
-        # instance see the constructor's original values, not whatever the gate last computed.
+        # Restore the adaptive_nbins_large_n_reg gate's in-place overwrite of binning_scheme/nbins_rule/quantization_nbins so clone()/get_params()/a subsequent .fit() on
+        # this same instance see the constructor's original values, not whatever the gate last computed.
         _safe_restore(lambda: setattr(self, "binning_scheme", _orig_binning[0]), "binning_scheme (adaptive_nbins_large_n_reg gate)")
         _safe_restore(lambda: setattr(self, "nbins_rule", _orig_binning[1]), "nbins_rule (adaptive_nbins_large_n_reg gate)")
         _safe_restore(lambda: setattr(self, "quantization_nbins", _orig_quantization_nbins), "quantization_nbins (adaptive_nbins_large_n_reg gate)")
-        # restore the fast-search profile overrides (constructor-arg stability).
-        # Restore the default screen-subsample knobs to their pre-fit (constructor) values so
-        # clone / pickle / repeated-fit see unchanged constructor-arg semantics.
+        # restore the fast-search profile overrides (constructor-arg stability). Restore the default screen-subsample knobs to their pre-fit (constructor) values so clone
+        # / pickle / repeated-fit see unchanged constructor-arg semantics.
         self._fit_body_clone_pickle_repeated_fit(st._default_screen_saved)
         self._fit_body_fast_search_saved(st._fast_search_saved)
 
@@ -756,8 +685,7 @@ class _MRMRFitHelpersMixin:
             for _flag, _orig in _fe_auto_restore.items():
                 setattr(self, _flag, _orig)
 
-        # restore any fe_*_enable flags fe_auto flipped ON, so the
-        # constructor-arg semantics are stable across fits / clone / pickle.
+        # restore any fe_*_enable flags fe_auto flipped ON, so the constructor-arg semantics are stable across fits / clone / pickle.
         _safe_restore(_restore_fe_auto_flags, "fe_auto-flipped fe_*_enable flags")
         frame = getattr(self, "_pandas_frame_for_target_cleanup", None)
         names = getattr(self, "_target_names_for_cleanup", None)
@@ -766,17 +694,12 @@ class _MRMRFitHelpersMixin:
         self._target_names_for_cleanup = None
 
         def _refresh_signature_params_post_restore() -> None:
-            """Re-stamp ``self.signature``'s params component from a LIVE ``get_params()`` read taken
-            AFTER every restore above has completed (bug found while testing the re-entrancy
-            guard). ``_fit_impl`` (``_fit_impl_core.py``) already
-            does an analogous "refresh with post-fit values before storing" step so a param genuinely
-            normalised IN PLACE during the fit (e.g. RFECV's ``scoring`` resolution) still matches the
-            NEXT fit's freshly-read params - but that refresh runs BEFORE this method's OWN transient
-            overrides (cluster_aggregate_enable, fast-search profile, default-screen-subsample, ...)
-            are restored, so it captured their TRANSIENT mid-fit values, permanently breaking the
-            same-content-skip match for the common default config. This second, later refresh runs
-            after every override above is undone, so it reflects the true, stable, post-fit-and-
-            restore state - exactly what the NEXT fit's pre-override snapshot will read."""
+            """Re-stamp ``self.signature``'s params component from a LIVE ``get_params()`` read taken AFTER every restore above has completed (bug found while testing the
+            re-entrancy guard). ``_fit_impl`` (``_fit_impl_core.py``) already does an analogous "refresh with post-fit values before storing" step so a param genuinely
+            normalised IN PLACE during the fit (e.g. RFECV's ``scoring`` resolution) still matches the NEXT fit's freshly-read params - but that refresh runs BEFORE this
+            method's OWN transient overrides (cluster_aggregate_enable, fast-search profile, default-screen-subsample, ...) are restored, so it captured their TRANSIENT
+            mid-fit values, permanently breaking the same-content-skip match for the common default config. This second, later refresh runs after every override above is
+            undone, so it reflects the true, stable, post-fit-and-restore state - exactly what the NEXT fit's pre-override snapshot will read."""
             _sig = getattr(self, "signature", None)
             if _sig is None:
                 return

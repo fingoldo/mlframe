@@ -1,8 +1,7 @@
 """Pure split-arithmetic helpers carved from :func:`make_train_test_split`.
 
-Lifted out of ``splitting.py`` to keep that module under the 1k-LOC ceiling. These were nested
-closures in ``make_train_test_split``; the two closure references (``rng`` and the resolved
-``effective_val_placement``) are now explicit parameters so the functions are pure module-level.
+Lifted out of ``splitting.py`` to keep that module under the 1k-LOC ceiling. These were nested closures in ``make_train_test_split``; the two closure references
+(``rng`` and the resolved ``effective_val_placement``) are now explicit parameters so the functions are pure module-level.
 """
 from __future__ import annotations
 
@@ -33,23 +32,17 @@ def _calculate_split_sizes(total_size, target_size, shuffle, sequential_fraction
 def _perform_split(sorted_items, n_test_seq, n_test_shuf, n_val_seq, n_val_shuf, rng, effective_val_placement):
     """Perform the actual splitting on sorted items (dates or indices).
 
-    With ``effective_val_placement == "backward"`` the sequential val
-    slice is taken from the OLDEST end of ``remaining`` after the test
-    slice is removed, producing the Mazzanti layout
-    ``[val(oldest)] [train(middle)] [test(newest)]``. Forward (default)
-    takes it from the newest end of the same remainder, producing
-    ``[train(oldest)] [val(middle)] [test(newest)]``. The shuffled
-    portions are drawn from the remainder after BOTH sequential slices
-    are removed, so the shuffled-val / shuffled-test samples don't
-    overlap with the sequential blocks regardless of placement.
+    With ``effective_val_placement == "backward"`` the sequential val slice is taken from the OLDEST end of ``remaining`` after the test slice is removed, producing
+    the Mazzanti layout ``[val(oldest)] [train(middle)] [test(newest)]``. Forward (default) takes it from the newest end of the same remainder, producing
+    ``[train(oldest)] [val(middle)] [test(newest)]``. The shuffled portions are drawn from the remainder after BOTH sequential slices are removed, so the
+    shuffled-val / shuffled-test samples don't overlap with the sequential blocks regardless of placement.
     """
     remaining = sorted_items.copy()
     test_seq = val_seq = None
     test_list = []
     val_list = []
-    # Effective (post-clamp) shuffled counts, reported back to the caller so the printed
-    # "+N<unit>" detail string reflects rows actually mixed in, not the pre-clamp request --
-    # default to the requested count; overwritten below only when clamping actually occurs.
+    # Effective (post-clamp) shuffled counts, reported back to the caller so the printed "+N<unit>" detail string reflects rows actually mixed in, not the pre-clamp
+    # request -- default to the requested count; overwritten below only when clamping actually occurs.
     eff_test_shuf = n_test_shuf
     eff_val_shuf = n_val_shuf
 
@@ -70,11 +63,9 @@ def _perform_split(sorted_items, n_test_seq, n_test_shuf, n_val_seq, n_val_shuf,
             val_list.append(val_seq)
             remaining = remaining[:-n_val_seq]
 
-    # Shuffled test from remaining. rng.choice(N, k, replace=False) raises
-    # when k > N; that surfaces as a ValueError far from the cause (e.g.
-    # when the sequential test block already consumed most of the input,
-    # or test_size + val_size jointly exceed n_total). Clamp with a WARN
-    # so the caller sees the issue and the split still produces a result.
+    # Shuffled test from remaining. rng.choice(N, k, replace=False) raises when k > N; that surfaces as a ValueError far from the cause (e.g. when the sequential test
+    # block already consumed most of the input, or test_size + val_size jointly exceed n_total). Clamp with a WARN so the caller sees the issue and the split still
+    # produces a result.
     if n_test_shuf > 0:
         eff_test_shuf = min(n_test_shuf, len(remaining))
         if eff_test_shuf < n_test_shuf:
@@ -123,16 +114,14 @@ def _build_details(timestamps, idx, sequential_idx, n_shuffled, unit) -> str:
 
     Format: ``{first_date}/{last_date} +{n_shuffled}{unit}``
 
-    The ``+N<unit>`` suffix means "N extra items, sampled at random from
-    *outside* the sequential date window, mixed into this split." It lets
-    the user know at a glance that the split is not purely contiguous.
+    The ``+N<unit>`` suffix means "N extra items, sampled at random from *outside* the sequential date window, mixed into this split." It lets the user know at a
+    glance that the split is not purely contiguous.
     ``unit`` is a single letter:
       * ``Rnd`` -- ``N`` additional **randomly sampled rows** (row-based splitting)
       * ``D`` -- ``N`` additional **days** (whole-day splitting)
 
     Example: ``90_000 val rows 2014-01-20/2014-04-05 +45000Rnd`` =
-    45k val rows from outside the Jan-Apr 2014 window were shuffled in
-    on top of the sequential 45k that fell inside the window.
+    45k val rows from outside the Jan-Apr 2014 window were shuffled in on top of the sequential 45k that fell inside the window.
     """
     if sequential_idx is not None and len(sequential_idx) > 0:
         details = f"{fmt_ts(timestamps.iloc[sequential_idx].min())}/{fmt_ts(timestamps.iloc[sequential_idx].max())}"

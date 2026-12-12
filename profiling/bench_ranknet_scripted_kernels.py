@@ -1,10 +1,8 @@
 """Bench ranknet_pairwise_loss_precomputed: eager / scripted / torch.compile / paired-index (iter132).
 
-c0105 iter132 profile (200k LTR-MLP+CB) attributed 115 s self-time across
-540_000 calls of ``ranknet_pairwise_loss_precomputed`` -- 213 us/call on
-the (cuda, n=10 / ~25 pairs) per-query shape after iter112/iter115. Most
-of that is per-op Python dispatch overhead since the math is a 4-op chain
-(``scores[i] - scores[j] -> neg -> softplus -> mean``).
+c0105 iter132 profile (200k LTR-MLP+CB) attributed 115 s self-time across 540_000 calls of ``ranknet_pairwise_loss_precomputed`` -- 213 us/call on the (cuda,
+n=10 / ~25 pairs) per-query shape after iter112/iter115. Most of that is per-op Python dispatch overhead since the math is a 4-op chain (``scores[i] - scores[j]
+-> neg -> softplus -> mean``).
 
 Bench at the c0105 shape (cuda, n=10, n_pairs=25):
 
@@ -14,15 +12,12 @@ Bench at the c0105 shape (cuda, n=10, n_pairs=25):
     torch.compile(inductor): FAILED (triton-windows DLL doesn't load on this box)
 
 Shipped: torch.jit.script-compiled inner kernel + Python wrapper that
-keeps the Optional[Tensor] None-handling outside the script (TorchScript
-Optional requires explicit annotations and the wrapping check is
-effectively free per-call).
+keeps the Optional[Tensor] None-handling outside the script (TorchScript Optional requires explicit annotations and the wrapping check is effectively free
+per-call).
 
-triton-windows install attempted -- it loads as a package but the libtriton
-DLL initialisation fails with "A dynamic link library (DLL) initialization
-routine failed". Pip-uninstalled to restore torch._dynamo. Without
-Triton, the inductor backend can't compile; aot_eager only traces +
-dispatches, adding ~3x overhead with no fusion benefit.
+triton-windows install attempted -- it loads as a package but the libtriton DLL initialisation fails with "A dynamic link library (DLL) initialization routine
+failed". Pip-uninstalled to restore torch._dynamo. Without Triton, the inductor backend can't compile; aot_eager only traces + dispatches, adding ~3x overhead
+with no fusion benefit.
 
 Run: ``python profiling/bench_ranknet_scripted_kernels.py``
 """

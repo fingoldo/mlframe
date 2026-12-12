@@ -1,23 +1,19 @@
 """``gaussian_power_transform_search``: pick the power transform closest to Gaussian, unsupervised (no target).
 
-``mlframe.preprocessing.auto_transform_select.select_column_transforms`` already searches a transform zoo, but
-its selection criterion is a downstream SUPERVISED probe score (cross-validated AUC/RMSE against a target) --
-unusable before a target exists, or when the goal is purely distribution shape (e.g. feeding a linear/distance-
-based model that assumes near-Gaussian inputs, independent of any specific label). This module searches a small
-set of power/exponential transforms (identity, sqrt, log1p, Box-Cox, Yeo-Johnson) and keeps whichever minimizes
-absolute skewness -- a fast, unsupervised normality proxy (full normality tests like Shapiro-Wilk are O(n log n)
-per candidate and add little over skewness for this ranking purpose at typical feature-engineering scale).
+``mlframe.preprocessing.auto_transform_select.select_column_transforms`` already searches a transform zoo, but its selection criterion is a downstream
+SUPERVISED probe score (cross-validated AUC/RMSE against a target) -- unusable before a target exists, or when the goal is purely distribution shape (e.g.
+feeding a linear/distance-based model that assumes near-Gaussian inputs, independent of any specific label). This module searches a small set of
+power/exponential transforms (identity, sqrt, log1p, Box-Cox, Yeo-Johnson) and keeps whichever minimizes absolute skewness -- a fast, unsupervised normality
+proxy (full normality tests like Shapiro-Wilk are O(n log n) per candidate and add little over skewness for this ranking purpose at typical feature-engineering
+scale).
 
-Skew minimization is purely a shape criterion: a transform can flatten a distribution while weakening the very
-linear relationship a downstream model relies on -- e.g. a lognormal feature ``x`` fed into ``y = a*x + noise``
-has a near-perfect Pearson correlation with ``y`` on the raw scale, but ``log(x)`` (the skew-minimizing pick) can
-correlate much more weakly, since the true relationship is linear in ``x``, not in ``log(x)``. Spearman rank
-correlation can't catch this -- every candidate transform here is monotonic, so rank correlation with any target
-is invariant under all of them by construction. Passing ``y`` with ``require_target_correlation_retention`` opts
-into a Pearson-based guard: candidates that drop the linear relationship below the given fraction of the raw
-column's correlation with ``y`` are excluded from the skew-minimizing pick, falling back toward less aggressive
-transforms (``identity`` in the worst case). Omitting ``y``/the retention threshold reproduces the exact prior
-unsupervised behavior.
+Skew minimization is purely a shape criterion: a transform can flatten a distribution while weakening the very linear relationship a downstream model relies on
+-- e.g. a lognormal feature ``x`` fed into ``y = a*x + noise`` has a near-perfect Pearson correlation with ``y`` on the raw scale, but ``log(x)`` (the
+skew-minimizing pick) can correlate much more weakly, since the true relationship is linear in ``x``, not in ``log(x)``. Spearman rank correlation can't catch
+this -- every candidate transform here is monotonic, so rank correlation with any target is invariant under all of them by construction. Passing ``y`` with
+``require_target_correlation_retention`` opts into a Pearson-based guard: candidates that drop the linear relationship below the given fraction of the raw
+column's correlation with ``y`` are excluded from the skew-minimizing pick, falling back toward less aggressive transforms (``identity`` in the worst case).
+Omitting ``y``/the retention threshold reproduces the exact prior unsupervised behavior.
 """
 from __future__ import annotations
 
@@ -38,12 +34,10 @@ _CANDIDATE_TRANSFORMS = ("identity", "sqrt_signed", "log1p_signed", "boxcox", "y
 def _apply_transform(x: np.ndarray, transform_name: str, fitted_params: Optional[object] = None) -> Tuple[Optional[np.ndarray], Optional[object]]:
     """Apply the named power/variance-stabilizing transform to ``x``.
 
-    When ``fitted_params`` is ``None`` (the search phase), FITS the transform's free parameter (Box-Cox
-    lambda / Yeo-Johnson power) from ``x`` and returns it alongside the transformed array. When
-    ``fitted_params`` is given (the apply phase, reusing a value this function itself returned earlier),
-    REPLAYS that exact fitted parameter instead of refitting from ``x`` -- refitting on a different frame
-    than the one searched/selected silently applies a different function than the one whose skew/target-
-    correlation was measured.
+    When ``fitted_params`` is ``None`` (the search phase), FITS the transform's free parameter (Box-Cox lambda / Yeo-Johnson power) from ``x`` and returns it
+    alongside the transformed array. When ``fitted_params`` is given (the apply phase, reusing a value this function itself returned earlier), REPLAYS that exact
+    fitted parameter instead of refitting from ``x`` -- refitting on a different frame than the one searched/selected silently applies a different function than the
+    one whose skew/target-correlation was measured.
 
     Returns
     -------
@@ -124,20 +118,17 @@ def gaussian_power_transform_search(
         Optional target array, same length as ``df``, used only when ``require_target_correlation_retention``
         is set. Rows non-finite in either the column or ``y`` are dropped pairwise for the correlation check.
     require_target_correlation_retention
-        Opt-in guard, ``None`` by default (exact prior unsupervised behavior). When set (e.g. ``0.9``), a
-        candidate transform is only eligible for the skew-minimizing pick if its absolute Pearson correlation
-        with ``y`` is at least this fraction of the RAW column's absolute Pearson correlation with ``y`` --
-        guards against a transform that flattens skew while destroying a linear target relationship. Requires
-        ``y``. If the raw column has ~zero correlation with ``y`` (nothing to preserve), the guard is skipped.
-        If every candidate fails the guard, ``identity`` is force-kept as the fallback (it always satisfies the
-        guard by construction, since its retention ratio is 1.0).
+        Opt-in guard, ``None`` by default (exact prior unsupervised behavior). When set (e.g. ``0.9``), a candidate transform is only eligible for the skew-minimizing
+        pick if its absolute Pearson correlation with ``y`` is at least this fraction of the RAW column's absolute Pearson correlation with ``y`` -- guards against a
+        transform that flattens skew while destroying a linear target relationship. Requires ``y``. If the raw column has ~zero correlation with ``y`` (nothing to
+        preserve), the guard is skipped. If every candidate fails the guard, ``identity`` is force-kept as the fallback (it always satisfies the guard by construction,
+        since its retention ratio is 1.0).
 
     Returns
     -------
     dict
-        ``{column_name: {"best_transform": str, "best_abs_skew": float, "all_abs_skew": {transform: float},
-        ...target-guard keys present only when require_target_correlation_retention is set: "raw_target_corr",
-        "all_target_corr", "target_correlation_rejected"}}``.
+        ``{column_name: {"best_transform": str, "best_abs_skew": float, "all_abs_skew": {transform: float}, ...target-guard keys present only when
+        require_target_correlation_retention is set: "raw_target_corr", "all_target_corr", "target_correlation_rejected"}}``.
     """
     if columns is None:
         columns = [c for c in df.select_dtypes(include=[np.number]).columns]
@@ -176,13 +167,11 @@ def gaussian_power_transform_search(
         info: Dict[str, object] = {}
         eligible = abs_skews
         if require_target_correlation_retention is not None and y_arr is not None:
-            # Pairwise on the RAW column, not on the median-filled one. `finite_fill` is finite everywhere by
-            # construction, so `np.isfinite(finite_fill)` is all-True and only the target's non-finites were
-            # ever dropped -- on a column with 40% missing, 40% of the correlation's rows were a constant (the
-            # median), which mechanically attenuates the baseline toward 0. `min_required` was then computed
-            # against an artificially weak baseline, so aggressive transforms passed a retention check they
-            # should have failed. The transforms are still scored on `finite_fill`; only the BASELINE the
-            # threshold is derived from changes, and it now measures what the docstring says it measures.
+            # Pairwise on the RAW column, not on the median-filled one. `finite_fill` is finite everywhere by construction, so `np.isfinite(finite_fill)` is all-True and only
+            # the target's non-finites were ever dropped -- on a column with 40% missing, 40% of the correlation's rows were a constant (the median), which mechanically
+            # attenuates the baseline toward 0. `min_required` was then computed against an artificially weak baseline, so aggressive transforms passed a retention check they
+            # should have failed. The transforms are still scored on `finite_fill`; only the BASELINE the threshold is derived from changes, and it now measures what the
+            # docstring says it measures.
             pair_mask = np.isfinite(raw) & np.isfinite(y_arr)
             raw_target_corr = _safe_abs_pearson(raw[pair_mask], y_arr[pair_mask])
             min_required = raw_target_corr * require_target_correlation_retention
@@ -214,10 +203,9 @@ def gaussian_power_transform_search(
             "best_abs_skew": abs_skews[best_transform],
             "all_abs_skew": abs_skews,
             "best_fitted_params": fitted_params_by_name[best_transform],
-            # A transform cannot be fitted through NaN, so non-finite cells are filled with this median before
-            # fitting. It is recorded here because the apply side must replay THIS value: recomputing a median
-            # from the frame being transformed is a train/serve statistic mismatch, and at single-row inference
-            # the "median" is that row's own value.
+            # A transform cannot be fitted through NaN, so non-finite cells are filled with this median before fitting. It is recorded here because the apply side must replay
+            # THIS value: recomputing a median from the frame being transformed is a train/serve statistic mismatch, and at single-row inference the "median" is that row's
+            # own value.
             "fill_median": fill_median,
             **info,
         }
@@ -229,9 +217,8 @@ def gaussian_power_transform_search(
 def _restore_missing(values: np.ndarray, nonfinite: np.ndarray) -> np.ndarray:
     """Put NaN back where the input was non-finite.
 
-    The fill exists so a transform can be FITTED and REPLAYED through a column containing NaN; it is not an
-    imputation decision, and this function's docstring promises only "each searched column replaced by its best-
-    scoring transform". Writing the filled values into the output made missingness disappear from the frame
+    The fill exists so a transform can be FITTED and REPLAYED through a column containing NaN; it is not an imputation decision, and this function's docstring
+    promises only "each searched column replaced by its best-scoring transform". Writing the filled values into the output made missingness disappear from the frame
     without anything saying so, and left every previously-NaN row holding a transform of the training median.
     """
     out: np.ndarray = np.asarray(values, dtype=np.float64)
@@ -245,14 +232,12 @@ def _restore_missing(values: np.ndarray, nonfinite: np.ndarray) -> np.ndarray:
 def apply_gaussian_power_transform(df: pd.DataFrame, search_result: Dict[str, dict]) -> pd.DataFrame:
     """Apply the winning transform from :func:`gaussian_power_transform_search`'s result to each column.
 
-    Replays the EXACT fitted Box-Cox lambda / Yeo-Johnson power parameter ``gaussian_power_transform_search``
-    learned (via ``info["best_fitted_params"]``) rather than refitting from whatever ``df`` is passed here --
-    calling this on a different frame than the one searched on (the natural search-on-train/apply-to-val
+    Replays the EXACT fitted Box-Cox lambda / Yeo-Johnson power parameter ``gaussian_power_transform_search`` learned (via ``info["best_fitted_params"]``) rather
+    than refitting from whatever ``df`` is passed here -- calling this on a different frame than the one searched on (the natural search-on-train/apply-to-val
     workflow) now applies the SAME function that was measured and selected, not a freshly-refit one.
 
-    Returns ``df`` (shallow copy) with each searched column replaced by its best-scoring transform in place.
-    Cells that were non-finite on input come back as NaN: they are filled only so the fitted transform can be
-    replayed through them, using the median recorded at search time rather than one recomputed here.
+    Returns ``df`` (shallow copy) with each searched column replaced by its best-scoring transform in place. Cells that were non-finite on input come back as NaN:
+    they are filled only so the fitted transform can be replayed through them, using the median recorded at search time rather than one recomputed here.
     """
     out = df.copy(deep=False)
     for col, info in search_result.items():
@@ -278,12 +263,10 @@ def apply_gaussian_power_transform(df: pd.DataFrame, search_result: Dict[str, di
             finite_fill[nonfinite] = float(fill_median)
         best_transform = info["best_transform"]
         if best_transform == "boxcox":
-            # _apply_transform's positivity guard is whole-array (needed at FIT time: a single
-            # lambda must be fit over the whole column), which at REPLAY time means one stray
-            # non-positive value at inference (absent from the searched/fitted data) silently
-            # disables the transform for the ENTIRE column with no warning -- every row reverts to
-            # raw scale, not just the offending one. Replay per-row instead: transform the positive
-            # subset with the fitted lambda, leave non-positive rows at their raw value, and warn.
+            # _apply_transform's positivity guard is whole-array (needed at FIT time: a single lambda must be fit over the whole column), which at REPLAY time means one stray
+            # non-positive value at inference (absent from the searched/fitted data) silently disables the transform for the ENTIRE column with no warning -- every row
+            # reverts to raw scale, not just the offending one. Replay per-row instead: transform the positive subset with the fitted lambda, leave non-positive rows at their
+            # raw value, and warn.
             positive_mask = finite_fill > 0
             n_nonpositive = int((~positive_mask).sum())
             if n_nonpositive:

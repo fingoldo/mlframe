@@ -1,7 +1,6 @@
 """Cache-key and input-fingerprint helpers used by ``_train_one_target``.
 
-Carved out of ``_phase_train_one_target_body.py`` to keep it under the repo's
-1k-LOC-per-file limit. Both helpers are pure with respect to their explicit
+Carved out of ``_phase_train_one_target_body.py`` to keep it under the repo's 1k-LOC-per-file limit. Both helpers are pure with respect to their explicit
 arguments, aside from mutating the caller-supplied ``ctx`` cache dicts.
 """
 
@@ -29,41 +28,29 @@ def compute_model_pipeline_cache_key(
 ) -> str:
     """Build the per-(strategy, pre_pipeline, tier, kind, features) pipeline cache key.
 
-    Uses a CONTENT-based key derived from the preprocessing-requirements tuple
-    instead of ``strategy.cache_key`` (name-based), so two strategies that
-    consume identical ``imp+scaler`` pipelines share the same cache slot even
-    when their ``cache_key`` names differ (e.g. Linear vs MLP on an all-numeric
-    frame). The encoding bit is the EFFECTIVE one (``requires_encoding`` AND
-    there are cats to encode), since a strategy that only target-encodes
-    differs from a learnable-cat-embedding strategy exclusively when cat
-    columns actually exist.
+    Uses a CONTENT-based key derived from the preprocessing-requirements tuple instead of ``strategy.cache_key`` (name-based), so two strategies that consume
+    identical ``imp+scaler`` pipelines share the same cache slot even when their ``cache_key`` names differ (e.g. Linear vs MLP on an all-numeric frame). The
+    encoding bit is the EFFECTIVE one (``requires_encoding`` AND there are cats to encode), since a strategy that only target-encodes differs from a
+    learnable-cat-embedding strategy exclusively when cat columns actually exist.
     """
     _effective_enc = bool(getattr(strategy, "requires_encoding", False)) and bool(cat_features)
     _content_key = f"imp{int(getattr(strategy, 'requires_imputation', False))}" f"_scale{int(getattr(strategy, 'requires_scaling', False))}" f"_enc{int(_effective_enc)}"
-    # feature_tier = (supports_text, supports_embedding) segments the trimmed frame per
-    # text/embedding-support level. When the data carries NO text/embedding columns there is
-    # nothing to trim, so every tier yields the IDENTICAL frame -- collapse the tier to a neutral
-    # value so two strategies with matching imp+scale+enc share the slot instead of each
-    # re-running the pre_pipeline.
+    # feature_tier = (supports_text, supports_embedding) segments the trimmed frame per text/embedding-support level. When the data carries NO text/embedding columns
+    # there is nothing to trim, so every tier yields the IDENTICAL frame -- collapse the tier to a neutral value so two strategies with matching imp+scale+enc share
+    # the slot instead of each re-running the pre_pipeline.
     _effective_tier = strategy.feature_tier() if (text_features or embedding_features) else (False, False)
-    # LIVE BUG (found+fixed together): for a non-polars strategy this used to pass ``train_df=None``
-    # unconditionally ("pandas frames don't reach this branch typed-distinct enough to need the
-    # suffix, handled upstream in split_features" -- that upstream claim doesn't hold for the plain
-    # no-pre_pipeline case). With no pre_pipeline (pre_pipeline_name=None) the target discriminator
-    # inside _compute_pipeline_cache_key is ALSO gated off (by design, to preserve legitimate
-    # same-X-multi-target cache sharing -- see test_pipeline_cache_key_target_discrimination.py), so
-    # the resulting key had ZERO content discriminator at all for a plain pandas tree-model fit:
-    # confirmed live, two ENTIRELY UNRELATED train_mlframe_models_suite calls (different X shape --
-    # 11 cols vs 3 cols, different targets) both produced the identical key
-    # "lgb_tier(False, False)_kindpd_feats69dda5e0bd93b362", and PipelineCache served the first
-    # call's fitted/cached artefacts to the second, producing a Booster trained on the WRONG X that
-    # crashed at predict time with LightGBMError: "number of features in data (3) is not the same as
+    # LIVE BUG (found+fixed together): for a non-polars strategy this used to pass ``train_df=None`` unconditionally ("pandas frames don't reach this branch
+    # typed-distinct enough to need the suffix, handled upstream in split_features" -- that upstream claim doesn't hold for the plain no-pre_pipeline case). With no
+    # pre_pipeline (pre_pipeline_name=None) the target discriminator inside _compute_pipeline_cache_key is ALSO gated off (by design, to preserve legitimate
+    # same-X-multi-target cache sharing -- see test_pipeline_cache_key_target_discrimination.py), so the resulting key had ZERO content discriminator at all for a
+    # plain pandas tree-model fit:
+    # confirmed live, two ENTIRELY UNRELATED train_mlframe_models_suite calls (different X shape -- 11 cols vs 3 cols, different targets) both produced the identical
+    # key "lgb_tier(False, False)_kindpd_feats69dda5e0bd93b362", and PipelineCache served the first call's fitted/cached artefacts to the second, producing a Booster
+    # trained on the WRONG X that crashed at predict time with LightGBMError: "number of features in data (3) is not the same as
     # it was in training data (11)" (test_registered_composite_model_keys_suite.py::
-    # test_lgb_string_key_dispatch_unaffected_by_gated_outlier_registration). Falling back to the
-    # pandas train_df (already available on ctx as train_df_pd) when the strategy isn't polars-native
-    # lets _compute_pipeline_cache_key's existing, already backend-agnostic ``_dtype_suffix`` logic
-    # (_canonical_dtype_pairs_compute handles pandas via a generic hasattr(columns) path) fold a real
-    # schema fingerprint in for pandas paths too -- closing the gap without touching the
+    # test_lgb_string_key_dispatch_unaffected_by_gated_outlier_registration). Falling back to the pandas train_df (already available on ctx as train_df_pd) when the
+    # strategy isn't polars-native lets _compute_pipeline_cache_key's existing, already backend-agnostic ``_dtype_suffix`` logic (_canonical_dtype_pairs_compute
+    # handles pandas via a generic hasattr(columns) path) fold a real schema fingerprint in for pandas paths too -- closing the gap without touching the
     # pre_pipeline_name-gated target-suffix logic at all.
     _cache_key_train_df = train_df_polars if strategy.supports_polars else train_df_pd
     # The key holds no row identity: a target trained on its labelled rows only would be served the pipeline fitted on
@@ -107,9 +94,8 @@ def pre_pipeline_params_digest(pre_pipeline: Any) -> str:
             parts.append((str(name), type(est).__name__, sorted(params.items(), key=lambda kv: kv[0])))
         return hashlib.blake2b(repr(parts).encode("utf-8", errors="replace"), digest_size=8).hexdigest()
     except Exception as exc:
-        # A failed introspection must not share one constant slot across every failing pipeline. Keyed on repr(): an
-        # sklearn repr shows parameters, not identity, so two un-introspectable pipelines with equal reprs can share a
-        # slot on this fallback path (audit 38-F21, documented rather than re-keyed).
+        # A failed introspection must not share one constant slot across every failing pipeline. Keyed on repr(): an sklearn repr shows parameters, not identity, so two
+        # un-introspectable pipelines with equal reprs can share a slot on this fallback path (audit 38-F21, documented rather than re-keyed).
         logger.debug("pre_pipeline_params_digest: introspection failed, keying on the object instead: %s", exc)
         return hashlib.blake2b(repr(pre_pipeline).encode("utf-8", errors="replace"), digest_size=8).hexdigest()
 
@@ -128,12 +114,9 @@ def compute_cached_model_input_fingerprint(
 ) -> tuple[str, Any]:
     """Return ``(schema_hash, input_schema)`` for the current (strategy, tier, kind, pp_name) combo.
 
-    Cached on ``ctx._model_input_fingerprint_cache`` per (model, pre_pipeline) so
-    it's computed once outside the weight loop, where only ``sample_weight``
-    changes across iterations. The key folds ``id(train_df)`` (safe only because
-    the frame is strong-ref-pinned at this point) plus column count; on a hit,
-    the cached schema's column names are re-checked against the live frame so a
-    GC-recycled ``id`` collision can never silently replay a stale fingerprint.
+    Cached on ``ctx._model_input_fingerprint_cache`` per (model, pre_pipeline) so it's computed once outside the weight loop, where only ``sample_weight`` changes
+    across iterations. The key folds ``id(train_df)`` (safe only because the frame is strong-ref-pinned at this point) plus column count; on a hit, the cached
+    schema's column names are re-checked against the live frame so a GC-recycled ``id`` collision can never silently replay a stale fingerprint.
     """
     _fp_train_df_pre = prepared_train if polars_fastpath_active else tier_pandas["train_df"]
     _fp_train_df_id = id(_fp_train_df_pre) if _fp_train_df_pre is not None else 0

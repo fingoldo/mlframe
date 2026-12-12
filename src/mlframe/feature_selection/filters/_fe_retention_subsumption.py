@@ -1,25 +1,18 @@
 """Engineered-vs-engineered subsumption guard for retention-re-attached pure forms.
 
-The usability-aware pure-form retention pass (``_fe_pure_form_retention``) re-attaches a
-PURE single-pair engineered form (``mul(log(c),sin(d))``, ``div(sqr(a),sin(b))``) AFTER the
-post-FE engineered-vs-engineered CMI redundancy gate (``_fe_cmi_redundancy_gate``) has already
-run. The gate therefore never gets to test those re-attached forms against the engineered
-survivors that were admitted BEFORE retention. When one of those incumbents is a FUSED compound
-that already carries BOTH additive halves of the target - e.g. the canonical
-``add(neg(mul(sqr(a),reciproc(b))),neg(mul(log(c),sin(d))))`` for ``y = a**2/b + log(c)*sin(d)``
--- a re-attached pure half is fully REDUNDANT: given the full compound it carries ~0 additional
-information about ``y`` (and a linear model reads the additive term straight off the compound).
-The result is the fragmentation regression: one full compound PLUS several pure sub-fragments.
+The usability-aware pure-form retention pass (``_fe_pure_form_retention``) re-attaches a PURE single-pair engineered form (``mul(log(c),sin(d))``,
+``div(sqr(a),sin(b))``) AFTER the post-FE engineered-vs-engineered CMI redundancy gate (``_fe_cmi_redundancy_gate``) has already run. The gate therefore never
+gets to test those re-attached forms against the engineered survivors that were admitted BEFORE retention. When one of those incumbents is a FUSED compound that
+already carries BOTH additive halves of the target - e.g. the canonical ``add(neg(mul(sqr(a),reciproc(b))),neg(mul(log(c),sin(d))))`` for ``y = a**2/b +
+log(c)*sin(d)`` -- a re-attached pure half is fully REDUNDANT: given the full compound it carries ~0 additional information about ``y`` (and a linear model
+reads the additive term straight off the compound). The result is the fragmentation regression: one full compound PLUS several pure sub-fragments.
 
-This module supplies the engineered analog of the existing post-retention RAW redundancy drop
-(``_fe_raw_redundancy_drop``): before a retention candidate is committed, condition it on the
-already-admitted engineered survivors and DROP it when its information collapses given them. The
-decision reuses the SAME n-invariant debiased-excess-CMI machinery the S5 gate validated - a
-retention form is subsumed iff its conditional CMI given the incumbent survivors fails the
-within-stratum permutation floor OR its debiased conditional excess retains less than
-``RETAIN_FRAC`` of its OWN marginal debiased excess. A genuinely COMPLEMENTARY pure form (one the
-incumbents do NOT already span - the case the retention pass exists to rescue) keeps a large
-residual and is admitted; only a sub-fragment of an incumbent compound is dropped.
+This module supplies the engineered analog of the existing post-retention RAW redundancy drop (``_fe_raw_redundancy_drop``): before a retention candidate is
+committed, condition it on the already-admitted engineered survivors and DROP it when its information collapses given them. The decision reuses the SAME
+n-invariant debiased-excess-CMI machinery the S5 gate validated - a retention form is subsumed iff its conditional CMI given the incumbent survivors fails the
+within-stratum permutation floor OR its debiased conditional excess retains less than ``RETAIN_FRAC`` of its OWN marginal debiased excess. A genuinely
+COMPLEMENTARY pure form (one the incumbents do NOT already span - the case the retention pass exists to rescue) keeps a large residual and is admitted; only a
+sub-fragment of an incumbent compound is dropped.
 
 Pure (no live framework state captured) so a fitted MRMR stays picklable.
 
@@ -39,11 +32,9 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# Scale-free retention fraction (TAU), shared default with the S5 engineered gate and the raw
-# redundancy drop. A retention candidate must retain >= this fraction of its OWN marginal
-# debiased excess as CONDITIONAL excess (given the incumbent engineered survivors) to count as
-# carrying genuinely complementary information. A pure sub-fragment of a fused incumbent compound
-# collapses to ~0; a genuinely complementary pure form keeps the bulk of its marginal.
+# Scale-free retention fraction (TAU), shared default with the S5 engineered gate and the raw redundancy drop. A retention candidate must retain >= this fraction
+# of its OWN marginal debiased excess as CONDITIONAL excess (given the incumbent engineered survivors) to count as carrying genuinely complementary information. A
+# pure sub-fragment of a fused incumbent compound collapses to ~0; a genuinely complementary pure form keeps the bulk of its marginal.
 RETAIN_FRAC = 0.15
 
 _BINS = 10
@@ -209,25 +200,20 @@ def retention_form_is_subsumed(
     nbins: int = _BINS,
     seed: int = 0,
 ) -> bool:
-    """True iff the retention candidate carries NO significant information about ``y`` beyond the
-    already-admitted incumbent engineered survivors - i.e. it is a redundant sub-fragment that
-    must NOT be re-attached.
+    """True iff the retention candidate carries NO significant information about ``y`` beyond the already-admitted incumbent engineered survivors - i.e. it is a
+    redundant sub-fragment that must NOT be re-attached.
 
-    ``cand_continuous`` / ``incumbent_continuous`` are full-n continuous engineered columns
-    (binned here with the production quantile binner). With NO incumbent survivor the candidate
-    cannot be proven redundant -> returns False (retain). Any estimator failure -> False (the
-    conservative retain direction: never silently drop a form the retention pass wanted).
+    ``cand_continuous`` / ``incumbent_continuous`` are full-n continuous engineered columns (binned here with the production quantile binner). With NO incumbent
+    survivor the candidate cannot be proven redundant -> returns False (retain). Any estimator failure -> False (the conservative retain direction: never silently
+    drop a form the retention pass wanted).
 
-    The verdict is INFORMATION-THEORETIC (two debiased-CMI legs), NOT linear. A linear-usability
-    guard was considered - the retention pass exists to rescue a pure form a LINEAR model needs that
-    the MI greedy dropped for a higher-MI nonlinear cross-mix, and a partial-rank-correlation residual
-    could in principle distinguish a pure half ADDITIVELY subsumed by a clean compound (``mul(log(c),
-    sin(d))`` given ``add(a**2/b, log(c)*sin(d))`` -> DROP) from one whose only incumbents are
-    nonlinear cross-mixes (``div(neg(a),sqrt(b))`` -> KEEP). But it was REJECTED: an admitted fused
-    compound's nuisance second additive term leaks a spurious partial-linear residual for the pure
-    half, so the linear leg re-kept exactly the sub-fragments the strengthened ONE-fused-compound
-    contract requires dropping. The CMI legs alone get the F2 cross-mix case right anyway - a genuine
-    cross-mix incumbent does NOT collapse the candidate's conditional CMI, so it stays above the floor
+    The verdict is INFORMATION-THEORETIC (two debiased-CMI legs), NOT linear. A linear-usability guard was considered - the retention pass exists to rescue a pure
+    form a LINEAR model needs that the MI greedy dropped for a higher-MI nonlinear cross-mix, and a partial-rank-correlation residual could in principle distinguish
+    a pure half ADDITIVELY subsumed by a clean compound (``mul(log(c), sin(d))`` given ``add(a**2/b, log(c)*sin(d))`` -> DROP) from one whose only incumbents are
+    nonlinear cross-mixes (``div(neg(a),sqrt(b))`` -> KEEP). But it was REJECTED: an admitted fused compound's nuisance second additive term leaks a spurious
+    partial-linear residual for the pure half, so the linear leg re-kept exactly the sub-fragments the strengthened ONE-fused-compound contract requires dropping.
+    The CMI legs alone get the F2 cross-mix case right anyway - a genuine cross-mix incumbent does NOT collapse the candidate's conditional CMI, so it stays above
+    the floor
     + relative bar and is retained. ``y_continuous`` is accepted for API symmetry with the raw-
     redundancy linear leg but is not consulted; the CMI verdict stands."""
     try:
@@ -250,24 +236,20 @@ def retention_form_is_subsumed(
     if y_arr.shape[0] != n:
         return False
 
-    # SCORING SUBSAMPLE (2026-07-03). The subsumption verdict is a wide-margin two-CMI-leg DECISION (floor +
-    # relative-bar) that is selection-equivalent under a large strided subsample, while binning the candidate +
-    # every incumbent, both observed CMIs, AND the two within-stratum permutation nulls on full 1M rows made
-    # this one of the top ``_conditional_perm_null`` callers (~2s at 1M). Strided-subsample the candidate, y,
-    # and every incumbent TOGETHER (same stride -> aligned rows) above MLFRAME_RETENTION_NULL_MAX_ROWS (default
-    # 250k, 0=full-n) so the binning + observed CMI + null all decide on one consistent slice. The verdict is a
-    # bool -> no output values to keep full-n.
+    # SCORING SUBSAMPLE (2026-07-03). The subsumption verdict is a wide-margin two-CMI-leg DECISION (floor + relative-bar) that is selection-equivalent under a large
+    # strided subsample, while binning the candidate + every incumbent, both observed CMIs, AND the two within-stratum permutation nulls on full 1M rows made this one
+    # of the top ``_conditional_perm_null`` callers (~2s at 1M). Strided-subsample the candidate, y, and every incumbent TOGETHER (same stride -> aligned rows) above
+    # MLFRAME_RETENTION_NULL_MAX_ROWS (default 250k, 0=full-n) so the binning + observed CMI + null all decide on one consistent slice. The verdict is a bool -> no
+    # output values to keep full-n.
     cand, y_arr, inc, n = _subsample_retention_rows(cand, y_arr, inc, n)
 
     try:
         cand = _clean(cand)
         _inc_clean = [_clean(c) for c in inc]
-        # DEVICE-BORN candidate + support residency (default ON under strict-resident; opt-out
-        # MLFRAME_FE_GATE_RESIDENT_CANDS=0), mirroring the raw-redundancy drop. Device-bin the candidate + each
-        # incumbent ONCE (resident int64 codes = same percentile-edge partition as the host _quantile_bin) and
-        # join the support ON device, so the candidate codes + Z never re-cross H2D at the cmi_cand_x / cmi_z
-        # sites. Host copies (the D2H of the SAME partition) remain the byte-path fallback for _renumber_joint
-        # and the CPU sites. Any non-finite / cupy fault falls back to the host quantile binner.
+        # DEVICE-BORN candidate + support residency (default ON under strict-resident; opt-out MLFRAME_FE_GATE_RESIDENT_CANDS=0), mirroring the raw-redundancy drop.
+        # Device-bin the candidate + each incumbent ONCE (resident int64 codes = same percentile-edge partition as the host _quantile_bin) and join the support ON device,
+        # so the candidate codes + Z never re-cross H2D at the cmi_cand_x / cmi_z sites. Host copies (the D2H of the SAME partition) remain the byte-path fallback for
+        # _renumber_joint and the CPU sites. Any non-finite / cupy fault falls back to the host quantile binner.
         import os as _os
         _resident = False
         if _os.environ.get("MLFRAME_FE_GATE_RESIDENT_CANDS", "1").strip().lower() in ("1", "true", "on", "yes"):
@@ -292,8 +274,7 @@ def retention_form_is_subsumed(
                 cand_dev = _bin_resident(cand)
                 _inc_dev = [_bin_resident(c) for c in _inc_clean]
                 if cand_dev is not None and _inc_dev and all(d is not None for d in _inc_dev):
-                    # No host copies: the candidate / incumbent codes and their joint support are scored on the device, and the host
-                    # forms below are only built on the fallback path.
+                    # No host copies: the candidate / incumbent codes and their joint support are scored on the device, and the host forms below are only built on the fallback path.
                     z_support_dev, _zcard = _renumber_joint_gpu(*_inc_dev)
                 else:
                     cand_dev = None
@@ -307,8 +288,7 @@ def retention_form_is_subsumed(
             cand_bin = np.asarray(_quantile_bin(_to_host(cand), nbins=nbins)).astype(np.int64).ravel()
             inc_bins = [np.asarray(_quantile_bin(_to_host(c), nbins=nbins)).astype(np.int64).ravel() for c in _inc_clean]
             z_support, _zcard = _renumber_joint(*inc_bins)  # _renumber_joint returns the occupied cardinality
-        # Prefer the resident candidate codes + device-born support for the scoring (resident-input branches);
-        # host otherwise.
+        # Prefer the resident candidate codes + device-born support for the scoring (resident-input branches); host otherwise.
         _cb = cand_dev if cand_dev is not None else cand_bin
         _zc = z_support_dev if z_support_dev is not None else z_support
         # kx=nbins (candidate is nbins-binned) / kz=_zcard skip the per-call int(dx.max())/int(dz.max()) reads.
@@ -327,14 +307,11 @@ def retention_form_is_subsumed(
         logger.warning("retention_form_is_subsumed: CMI/perm-null scoring failed, treating the candidate as NOT subsumed (conservative keep): %s", e)
         return False
 
-    # SUBSUMED iff it neither clears the significance floor NOR retains a meaningful fraction of
-    # its marginal given the incumbents. Carrying genuinely new information requires BOTH legs to
-    # hold - a redundant sub-fragment of an incumbent compound fails them; a complementary form
-    # passes. ``y_continuous`` is accepted for API symmetry with the raw-redundancy linear leg but
-    # the verdict is intentionally INFORMATION-theoretic: a pure half whose information is wholly
-    # carried by an admitted fused compound is dropped even when a degenerate partial-linear test
-    # would (spuriously, via the compound's nuisance second term) read a residual - the strengthened
-    # ONE-fused-compound contract.
+    # SUBSUMED iff it neither clears the significance floor NOR retains a meaningful fraction of its marginal given the incumbents. Carrying genuinely new information
+    # requires BOTH legs to hold - a redundant sub-fragment of an incumbent compound fails them; a complementary form passes. ``y_continuous`` is accepted for API
+    # symmetry with the raw-redundancy linear leg but the verdict is intentionally INFORMATION-theoretic: a pure half whose information is wholly carried by an
+    # admitted fused compound is dropped even when a degenerate partial-linear test would (spuriously, via the compound's nuisance second term) read a residual - the
+    # strengthened ONE-fused-compound contract.
     return _verdict_is_subsumed(cmi, floor, excess, marg_excess, retain_frac, power_ceiling)
 
 

@@ -1,11 +1,9 @@
-"""TRAINING_COMPOSITE_DISCOVERY-2 regression test: _KEEP_MASK_CACHE's read path (get + move_to_end) must
-be protected by the same lock as its write/evict path, so concurrent near_collinear_keep_mask_fast calls
-from multiple threads can't corrupt the shared module-level LRU cache.
+"""TRAINING_COMPOSITE_DISCOVERY-2 regression test: _KEEP_MASK_CACHE's read path (get + move_to_end) must be protected by the same lock as its write/evict path, so
+concurrent near_collinear_keep_mask_fast calls from multiple threads can't corrupt the shared module-level LRU cache.
 
-The bug (fixed): the read path called .get() + move_to_end() unlocked, while the write/evict path
-(popitem + __setitem__) was already lock-protected -- OrderedDict.move_to_end() mutates the dict's
-internal doubly-linked list, so an unlocked reader racing a writer's popitem()/__setitem__() risks a
-KeyError or a corrupted LRU order.
+The bug (fixed): the read path called .get() + move_to_end() unlocked, while the write/evict path (popitem + __setitem__) was already lock-protected --
+OrderedDict.move_to_end() mutates the dict's internal doubly-linked list, so an unlocked reader racing a writer's popitem()/__setitem__() risks a KeyError or a
+corrupted LRU order.
 """
 
 from __future__ import annotations

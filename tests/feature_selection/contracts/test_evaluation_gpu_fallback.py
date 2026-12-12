@@ -2,13 +2,11 @@
 
 Two independent GPU-reliability gaps closed together:
 
-1. ``evaluate_candidate``'s ``use_gpu=True`` branch called ``mi_direct_gpu`` with NO exception
-   handling -- unlike every sibling GPU dispatch point in this codebase. A single CUDA fault
-   (driver hiccup, transient OOM, a context poisoned by an earlier unrelated call) crashed the
-   WHOLE ``MRMR.fit()`` instead of degrading to CPU for that one candidate.
-2. ``permutation.mi_direct``'s own internal GPU fastpath had no persistent circuit breaker: a
-   context-poisoning fault (see ``info_theory._cmi_cuda``'s own breaker for the mechanism) meant
-   every SUBSEQUENT call re-attempted the GPU and failed identically -- a retry storm.
+1. ``evaluate_candidate``'s ``use_gpu=True`` branch called ``mi_direct_gpu`` with NO exception handling -- unlike every sibling GPU dispatch point in this
+   codebase. A single CUDA fault (driver hiccup, transient OOM, a context poisoned by an earlier unrelated call) crashed the WHOLE ``MRMR.fit()`` instead of
+   degrading to CPU for that one candidate.
+2. ``permutation.mi_direct``'s own internal GPU fastpath had no persistent circuit breaker: a context-poisoning fault (see ``info_theory._cmi_cuda``'s own
+   breaker for the mechanism) meant every SUBSEQUENT call re-attempted the GPU and failed identically -- a retry storm.
 """
 
 from __future__ import annotations
@@ -79,8 +77,7 @@ def evaluate_candidate_safe_call(kwargs):
 
 def test_evaluate_candidate_gpu_success_path_unaffected(xor_factors):
     """Sanity: when the GPU call is NOT monkeypatched to fail, cupy-absent hosts still exercise the
-    real dispatch (mi_direct_gpu internally falls back to CPU when cupy is unavailable) without our
-    new try/except changing that pre-existing behavior."""
+    real dispatch (mi_direct_gpu internally falls back to CPU when cupy is unavailable) without our new try/except changing that pre-existing behavior."""
     factors_data, factors_nbins, factors_names = xor_factors
     kwargs = _make_eval_kwargs(factors_data, factors_nbins, factors_names)
     kwargs["use_gpu"] = True
@@ -96,9 +93,8 @@ def test_evaluate_candidate_gpu_success_path_unaffected(xor_factors):
 @pytest.fixture(autouse=True)
 def _reset_mi_direct_breaker(monkeypatch):
     """Reset mi direct breaker."""
-    # ``gpu_globally_disabled()`` otherwise silently overrides this file's mocked
-    # ``is_cuda_available``/``mi_direct_gpu`` whenever the ambient CI/host env carries the off-switch --
-    # see the identical fixture in test_batch_pair_mi_gpu_vram_guard.py for the full root-cause writeup.
+    # ``gpu_globally_disabled()`` otherwise silently overrides this file's mocked ``is_cuda_available``/``mi_direct_gpu`` whenever the ambient CI/host env carries the
+    # off-switch -- see the identical fixture in test_batch_pair_mi_gpu_vram_guard.py for the full root-cause writeup.
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     monkeypatch.delenv("MLFRAME_DISABLE_GPU", raising=False)
     permutation_mod.reset_mi_direct_gpu_circuit_breaker()
@@ -137,8 +133,7 @@ def test_mi_direct_gpu_fault_trips_breaker(monkeypatch):
     monkeypatch.setattr(gpu_mod, "mi_direct_gpu", _boom)
 
     assert permutation_mod._MI_DIRECT_GPU_FAILED is False
-    # npermutations>=32 + parallelism="outer" + return_null_mean=False are required to even reach the
-    # GPU fastpath gate (see mi_direct's docstring).
+    # npermutations>=32 + parallelism="outer" + return_null_mean=False are required to even reach the GPU fastpath gate (see mi_direct's docstring).
     result = permutation_mod.mi_direct(
         factors_data,
         x=(0,),

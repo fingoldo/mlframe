@@ -1,9 +1,8 @@
 """Tests for ``mlframe.preprocessing.outliers.reject_outliers`` -- an imblearn-``FunctionSampler``-shaped
 resampler that drops outlier rows before fitting a downstream estimator.
 
-Previously had zero test coverage: the default path (no ``model=`` passed) constructs an
-``imblearn.pipeline.Pipeline([SimpleImputer, IsolationForest])`` internally, fits it on ``X``, and keeps
-only the rows the fitted detector doesn't flag as an outlier (``predict(X) == 1``).
+Previously had zero test coverage: the default path (no ``model=`` passed) constructs an ``imblearn.pipeline.Pipeline([SimpleImputer, IsolationForest])``
+internally, fits it on ``X``, and keeps only the rows the fitted detector doesn't flag as an outlier (``predict(X) == 1``).
 """
 
 from __future__ import annotations

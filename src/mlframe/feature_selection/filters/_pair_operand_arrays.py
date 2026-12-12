@@ -26,7 +26,8 @@ _DENSE_BIAS_MAX_WIDTH = 3000
 class PairBiasMap(dict):
     """``{(lo, hi): bias}`` of unordered column pairs with a dense ``(W, W)`` double twin, so a batch of pairs is looked up with one gather instead of a dict probe per pair (0.35 s for 350000 pairs).
 
-    The twin is filled only by :meth:`fill`; any other mutation marks it stale and :meth:`lookup` then returns ``None`` (the caller probes the dict). An absent pair reads 0.0 in both."""
+    The twin is filled only by :meth:`fill`; any other mutation marks it stale and :meth:`lookup` then returns ``None`` (the caller probes the dict). An absent pair reads 0.0 in both.
+    """
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

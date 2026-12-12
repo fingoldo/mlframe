@@ -122,22 +122,17 @@ def _multi_col_factorize_native(categorical_df: "pd.DataFrame") -> np.ndarray:
 
     Strategy (in order of preference):
 
-    1. Pre-Categorical columns -> read ``.cat.codes`` directly (single C-level
-       attribute access, no recomputation, no GIL contention). NaN is already
-       encoded as -1 by pandas convention - matches downstream contract.
-    2. Non-Categorical object / string / bool columns -> joblib-threaded
-       ``pd.factorize`` (releases GIL on the hash-table fill, threading wins).
+    1. Pre-Categorical columns -> read ``.cat.codes`` directly (single C-level attribute access, no recomputation, no GIL contention). NaN is already encoded as -1
+       by pandas convention - matches downstream contract.
+    2. Non-Categorical object / string / bool columns -> joblib-threaded ``pd.factorize`` (releases GIL on the hash-table fill, threading wins).
     3. Single-column fallback -> sequential loop (zero overhead).
 
-    Ordering contract: distinct categories get distinct integer codes; NaN -> -1.
-    Code values themselves are NOT bit-for-bit identical to sklearn's
-    OrdinalEncoder (.cat.codes uses category-dictionary order; OrdinalEncoder
-    uses first-occurrence). For downstream MI estimation the value mapping is
-    semantically equivalent (MI is invariant under bijective relabeling).
+    Ordering contract: distinct categories get distinct integer codes; NaN -> -1. Code values themselves are NOT bit-for-bit identical to sklearn's OrdinalEncoder
+    (.cat.codes uses category-dictionary order; OrdinalEncoder uses first-occurrence). For downstream MI estimation the value mapping is semantically equivalent (MI
+    is invariant under bijective relabeling).
 
     Bench on 100-col 200k-row pre-Categorical DF (representative MRMR workload):
-    ~7x faster than the sequential pd.factorize loop AND no GIL contention
-    so callers can multi-thread on top.
+    ~7x faster than the sequential pd.factorize loop AND no GIL contention so callers can multi-thread on top.
     """
     n_rows = len(categorical_df)
     cols = list(categorical_df.columns)
@@ -149,28 +144,23 @@ def _multi_col_factorize_native(categorical_df: "pd.DataFrame") -> np.ndarray:
     for _j, _c in enumerate(cols):
         _ser = categorical_df[_c]
         if isinstance(_ser.dtype, pd.CategoricalDtype):
-            # Fast path: ``.cat.codes`` is a vectorised C-level attribute
-            # access; NaN already encoded as -1.
+            # Fast path: ``.cat.codes`` is a vectorised C-level attribute access; NaN already encoded as -1.
             out[:, _j] = _ser.cat.codes.to_numpy(dtype=_crit_np_dtype(), copy=False)
         else:
             needs_factorize.append((_j, _c))
 
     if needs_factorize:
-        # Threshold raised 1 -> 8 (7-site joblib.Parallel audit): isolated/warmed/best-of-3+
-        # measurement at the realistic column-count range for this branch (2-8 non-Categorical columns)
-        # found the joblib threading pool never clearly wins there - 2 cols -> 1.29x (but that case was
-        # already serial pre-fix, since the old threshold was ``<= 1``), 8 cols -> 0.52x (loses), 40 cols
-        # -> 0.93x (roughly even). No clean win was found across 2-8 columns, so that whole range now stays
-        # serial; the pool is still used above 8 columns where the per-thread pd.factorize work is enough
-        # to amortise joblib's dispatch overhead.
+        # Threshold raised 1 -> 8 (7-site joblib.Parallel audit): isolated/warmed/best-of-3+ measurement at the realistic column-count range for this branch (2-8
+        # non-Categorical columns) found the joblib threading pool never clearly wins there - 2 cols -> 1.29x (but that case was already serial pre-fix, since the old
+        # threshold was ``<= 1``), 8 cols -> 0.52x (loses), 40 cols -> 0.93x (roughly even). No clean win was found across 2-8 columns, so that whole range now stays
+        # serial; the pool is still used above 8 columns where the per-thread pd.factorize work is enough to amortise joblib's dispatch overhead.
         if len(needs_factorize) <= 8:
             for _j, _c in needs_factorize:
                 _codes, _ = pd.factorize(categorical_df[_c], use_na_sentinel=True)
                 out[:, _j] = _codes.astype(_crit_np_dtype())
         else:
-            # joblib threading. pd.factorize releases the GIL on the hash build,
-            # so threads parallelise. prefer='threads' avoids the pickling cost
-            # of process workers on a categorical DF view.
+            # joblib threading. pd.factorize releases the GIL on the hash build, so threads parallelise. prefer='threads' avoids the pickling cost of process workers on a
+            # categorical DF view.
             from joblib import Parallel, delayed as _delayed
 
             _results = Parallel(n_jobs=min(8, len(needs_factorize)), prefer="threads")(
@@ -184,9 +174,8 @@ def _multi_col_factorize_native(categorical_df: "pd.DataFrame") -> np.ndarray:
 def _native_kbins_quantile(vals: np.ndarray, n_bins: int) -> np.ndarray:
     """Drop-in pure-numpy replacement for sklearn KBinsDiscretizer(strategy='quantile', encode='ordinal').
 
-    Uses np.nanpercentile for edge calc + np.searchsorted for bin lookup. ~12x faster than
-    KBinsDiscretizer at n=10k single-column because we skip BaseEstimator validation +
-    sklearn's CSR-friendly hot-path scaffolding. Output shape matches sklearn's: (n, 1) double.
+    Uses np.nanpercentile for edge calc + np.searchsorted for bin lookup. ~12x faster than KBinsDiscretizer at n=10k single-column because we skip BaseEstimator
+    validation + sklearn's CSR-friendly hot-path scaffolding. Output shape matches sklearn's: (n, 1) double.
     """
     flat = np.asarray(vals, dtype=_crit_np_dtype()).reshape(-1)
     quantiles = np.linspace(0.0, 100.0, n_bins + 1)

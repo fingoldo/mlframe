@@ -1,9 +1,8 @@
 """The selection gates that decide which composite targets exist, tested one function at a time (TST-14).
 
-These functions ran only inside end-to-end ``fit`` calls whose assertions were about something else, so a scale mismatch or
-a NaN pass-through inside them had no test that could catch it. Writing these found one: the MI-gain gate compared
-``mi_gain <= eps`` and ``NaN <= eps`` is False, so an unmeasured spec was admitted and then sorted arbitrarily into the
-top-k.
+These functions ran only inside end-to-end ``fit`` calls whose assertions were about something else, so a scale mismatch or a NaN pass-through inside them had
+no test that could catch it. Writing these found one: the MI-gain gate compared ``mi_gain <= eps`` and ``NaN <= eps`` is False, so an unmeasured spec was
+admitted and then sorted arbitrarily into the top-k.
 """
 
 from __future__ import annotations

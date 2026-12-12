@@ -19,9 +19,8 @@ from typing import Any, Optional
 
 from sklearn.ensemble import IsolationForest
 
-# imblearn is optional at module import time — older installations are often
-# broken against new sklearn (parse_version moved). `reject_outliers` imports
-# it lazily so the rest of the module stays usable.
+# imblearn is optional at module import time — older installations are often broken against new sklearn (parse_version moved). `reject_outliers` imports it lazily
+# so the rest of the module stays usable.
 try:
     from imblearn import FunctionSampler  # noqa: F401
     from imblearn.pipeline import Pipeline as _ImbPipeline
@@ -52,12 +51,11 @@ def reject_outliers(
     from imblearn.pipeline import Pipeline
     pipe = Pipeline([("out", FunctionSampler(func=reject_outliers, validate=False)), ("est", clf)])
 
-    LEAKAGE WARNING: this function fits ``model`` on whatever ``X`` it is given and immediately predicts on that same
-    ``X`` (a transductive fit+predict on one array). Used the recommended way -- wrapped in an ``imblearn.FunctionSampler``
-    inside a CV ``Pipeline`` -- ``X`` is refit per fold automatically and this is safe. Called directly on a
-    train+val/test-combined array, the outlier model is instead fit using held-out rows, so which points get flagged as
-    outliers (and dropped) is influenced by data the caller intends to hold out -- fit it ONLY on the current fold's
-    train rows, never on a frame that also contains val/test rows.
+    LEAKAGE WARNING: this function fits ``model`` on whatever ``X`` it is given and immediately predicts on that same ``X`` (a transductive fit+predict on one
+    array). Used the recommended way -- wrapped in an ``imblearn.FunctionSampler`` inside a CV ``Pipeline`` -- ``X`` is refit per fold automatically and this is
+    safe. Called directly on a train+val/test-combined array, the outlier model is instead fit using held-out rows, so which points get flagged as outliers (and
+    dropped) is influenced by data the caller intends to hold out -- fit it ONLY on the current fold's train rows, never on a frame that also contains val/test
+    rows.
 
     ``random_state`` seeds the default ``IsolationForest`` (default 0, so the kept rows are reproducible run to run; pass ``None`` for a fresh draw);
     it is ignored when ``model`` is given. The default pipeline's ``SimpleImputer`` drops all-NaN columns internally, which does not affect the returned rows.

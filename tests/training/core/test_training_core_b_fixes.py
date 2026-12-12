@@ -1,15 +1,11 @@
 """Regression tests for audits/full_audit_2026-07-21/training_core_b.md findings F1, F3, F4, F5, F8.
 
-F2's specific claimed downstream breakage (multiclass simplex renorm / quantile-alpha resolution
-silently skipped due to a slug-vs-enum mismatch) does NOT reproduce: ``TargetTypes`` is a
-``StrEnum``, so the raw slug-string fallback compares equal (both ``==`` and ``hash``) to the real
-enum member, making ``_combine_probs``/``_resolve_quantile_alphas`` robust either way -- verified
-directly below rather than skipped silently. F1's fix still resolves F2's real, confirmed
-consequence (a WARN fired for every model on every disk-loaded predict call).
-F6 (sample_weight silently discarded by target-encoder FHC handlers, already WARN-logged) requires
-changes to ``feature_handling/apply.py``, owned by the separate training_feature_handling.md
-cluster -- deferred, not fixed here. F7 is a comment-only fix (no behavior to pin). F9 is an
-architecture/LOC-debt flag, not a bug (no test needed).
+F2's specific claimed downstream breakage (multiclass simplex renorm / quantile-alpha resolution silently skipped due to a slug-vs-enum mismatch) does NOT
+reproduce: ``TargetTypes`` is a ``StrEnum``, so the raw slug-string fallback compares equal (both ``==`` and ``hash``) to the real enum member, making
+``_combine_probs``/``_resolve_quantile_alphas`` robust either way -- verified directly below rather than skipped silently. F1's fix still resolves F2's real,
+confirmed consequence (a WARN fired for every model on every disk-loaded predict call). F6 (sample_weight silently discarded by target-encoder FHC handlers,
+already WARN-logged) requires changes to ``feature_handling/apply.py``, owned by the separate training_feature_handling.md cluster -- deferred, not fixed here.
+F7 is a comment-only fix (no behavior to pin). F9 is an architecture/LOC-debt flag, not a bug (no test needed).
 """
 
 from __future__ import annotations
@@ -24,13 +20,10 @@ import pandas as pd
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -98,9 +91,8 @@ def test_f1_the_target_loop_records_every_target_type_slug_on_ctx():
 
 
 def test_f2_strenum_makes_slug_string_interchangeable_with_target_type_enum():
-    """TargetTypes is a StrEnum: a plain slug-string fallback (F1's pre-fix scenario) compares equal
-    to the real enum member by BOTH == and hash, so _combine_probs's multiclass-renorm gate and
-    _resolve_quantile_alphas's membership check are robust regardless of which one they receive."""
+    """TargetTypes is a StrEnum: a plain slug-string fallback (F1's pre-fix scenario) compares equal to the real enum member by BOTH == and hash, so _combine_probs's
+    multiclass-renorm gate and _resolve_quantile_alphas's membership check are robust regardless of which one they receive."""
     from mlframe.training.configs import TargetTypes
 
     slug_string = "multiclass_classification"

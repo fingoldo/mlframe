@@ -1,9 +1,8 @@
 """biz_value test for ``feature_selection.filters.boruta_select``.
 
-The win: genuinely relevant features should be "confirmed" (repeatedly beat the max-shadow importance more
-often than chance) while pure-noise features should NOT be confirmed (win rate indistinguishable from, or
-below, 50% against their own shadow) -- the all-relevant selection guarantee Boruta provides, distinct from
-MRMR's minimal-redundant philosophy.
+The win: genuinely relevant features should be "confirmed" (repeatedly beat the max-shadow importance more often than chance) while pure-noise features should
+NOT be confirmed (win rate indistinguishable from, or below, 50% against their own shadow) -- the all-relevant selection guarantee Boruta provides, distinct
+from MRMR's minimal-redundant philosophy.
 """
 
 from __future__ import annotations

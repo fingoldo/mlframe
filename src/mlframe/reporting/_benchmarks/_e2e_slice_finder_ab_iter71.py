@@ -6,11 +6,10 @@ module object so both run in ONE process against identical inputs. Paired, warm,
 Run: python -m mlframe.reporting._benchmarks._e2e_slice_finder_ab_iter71
      python -m mlframe.reporting._benchmarks._e2e_slice_finder_ab_iter71 <pre-optimisation-commit>
 
-SELF-COMPARISON HAZARD: the OLD side is whatever ``HEAD`` currently holds. That was correct exactly once --
-while the optimisation was still uncommitted. Once it landed, ``HEAD`` IS the new code, so re-running this
-bench compares the new implementation against itself and reports ~1.00x, which reads identically to "the
-optimisation was reverted". Pass the pre-optimisation commit as argv[1] to pin the real baseline; with no
-argument the bench prints a warning saying the number it is about to produce may be new-vs-new.
+SELF-COMPARISON HAZARD: the OLD side is whatever ``HEAD`` currently holds. That was correct exactly once -- while the optimisation was still uncommitted. Once
+it landed, ``HEAD`` IS the new code, so re-running this bench compares the new implementation against itself and reports ~1.00x, which reads identically to "the
+optimisation was reverted". Pass the pre-optimisation commit as argv[1] to pin the real baseline; with no argument the bench prints a warning saying the number
+it is about to produce may be new-vs-new.
 """
 _OLD_REF_DEFAULT = "HEAD"
 from typing import Any
@@ -29,9 +28,8 @@ import mlframe.reporting.charts.slice_finder as NEW
 def _load_old(ref: str = _OLD_REF_DEFAULT):
     """Load the baseline ``slice_finder`` from git ``ref`` as a separate module object.
 
-    ``ref`` defaults to ``HEAD``, which is only a real baseline while the optimisation is uncommitted -- see
-    the module docstring. The warning below fires whenever the default is used so a stale ~1.00x result is
-    never mistaken for a regression.
+    ``ref`` defaults to ``HEAD``, which is only a real baseline while the optimisation is uncommitted -- see the module docstring. The warning below fires whenever
+    the default is used so a stale ~1.00x result is never mistaken for a regression.
     """
     if ref == "HEAD":
         print(

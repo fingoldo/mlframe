@@ -8,14 +8,12 @@ bands. Should normalized be the default?
 Both schemes attain marginal coverage >= 1-alpha by construction (finite-sample split
 conformal via ``conformal_quantile``). So marginal coverage does NOT discriminate them.
 The HONEST discriminators are:
-  * conditional coverage: max abs deviation of per-quantile-bin coverage from nominal
-    (a good interval covers EVERYWHERE, not just on average -- absolute under-covers
-    the high-variance region and over-covers the low-variance region).
+  * conditional coverage: max abs deviation of per-quantile-bin coverage from nominal (a good interval covers EVERYWHERE, not just on average -- absolute
+    under-covers the high-variance region and over-covers the low-variance region).
   * mean interval width at matched marginal coverage (efficiency / sharpness).
 
-Decision rule: normalized wins a scenario+seed if it has BOTH lower worst-bin coverage
-gap (better conditional coverage) AND not-worse mean width by >2%. Flip the default only
-if normalized wins the MAJORITY of scenario x seed cells.
+Decision rule: normalized wins a scenario+seed if it has BOTH lower worst-bin coverage gap (better conditional coverage) AND not-worse mean width by >2%. Flip
+the default only if normalized wins the MAJORITY of scenario x seed cells.
 
 Run:
   python -m mlframe.training.composite._benchmarks.bench_conformal_normalized_vs_absolute
@@ -33,9 +31,8 @@ from mlframe.training.composite.conformal import conformal_quantile
 def _sigma_hat_from_residuals(yhat_cal, abs_res_cal, yhat_eval, n_bins=20):
     """Cheap conditional-scale estimate: bin by yhat, mean |residual| per bin.
 
-    Mirrors the standard normalized-conformal recipe (Lei et al.): a residual-magnitude
-    model fit on calibration data, here a non-parametric binned mean so the bench has no
-    extra dependency on the base learner. Floored to avoid div-by-zero.
+    Mirrors the standard normalized-conformal recipe (Lei et al.): a residual-magnitude model fit on calibration data, here a non-parametric binned mean so the
+    bench has no extra dependency on the base learner. Floored to avoid div-by-zero.
     """
     edges = np.quantile(yhat_cal, np.linspace(0, 1, n_bins + 1))
     edges[0], edges[-1] = -np.inf, np.inf
@@ -66,9 +63,8 @@ def _conditional_gap(covered, scale_var, n_bins=10):
 def _make_scenario(name, n, rng):
     """Return (x_driver, yhat, y) for a heteroscedastic regression-residual setup.
 
-    We work directly in residual space: ``yhat`` is the point prediction and the noise
-    scale varies with a driver. This isolates the conformal scoring choice from any base
-    learner, which is exactly what the lever is about.
+    We work directly in residual space: ``yhat`` is the point prediction and the noise scale varies with a driver. This isolates the conformal scoring choice from
+    any base learner, which is exactly what the lever is about.
     """
     x = rng.uniform(0, 1, n)
     base = 10.0 * x

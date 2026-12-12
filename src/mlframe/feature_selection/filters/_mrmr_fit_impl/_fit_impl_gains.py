@@ -42,12 +42,10 @@ def _gains_paired_with_output(self, predictors_log) -> "np.ndarray | None":
 
 
 def _align_mrmr_gains(self) -> None:
-    """Trim/pad ``self.mrmr_gains_`` to exactly ``self.n_features_`` (the ``len(mrmr_gains_) == n_features_``
-    public contract). ``mrmr_gains_`` is the greedy log; the final feature count diverges (shorter on a
-    degenerate/redundancy/cap/UAED trim, longer when FE/retention appended features the greedy never scored).
-    Must be called as the VERY LAST fit step, after every ``n_features_`` mutation - including the group-aware
-    final demotion, which drops zero-within-group engineered recipes and lowers ``n_features_`` but does not
-    touch ``mrmr_gains_``. Idempotent (byte-identical when already aligned). Best-effort."""
+    """Trim/pad ``self.mrmr_gains_`` to exactly ``self.n_features_`` (the ``len(mrmr_gains_) == n_features_`` public contract). ``mrmr_gains_`` is the greedy log; the
+    final feature count diverges (shorter on a degenerate/redundancy/cap/UAED trim, longer when FE/retention appended features the greedy never scored). Must be
+    called as the VERY LAST fit step, after every ``n_features_`` mutation - including the group-aware final demotion, which drops zero-within-group engineered
+    recipes and lowers ``n_features_`` but does not touch ``mrmr_gains_``. Idempotent (byte-identical when already aligned). Best-effort."""
     try:
         _g = getattr(self, "mrmr_gains_", None)
         _nf_final = int(getattr(self, "n_features_", 0) or 0)
@@ -70,9 +68,8 @@ def _align_mrmr_gains(self) -> None:
 
 def _resolve_screen_shared_idx(self, data, target_indices):
     """Resolve the fit's one shared FE row draw for the screen (None at small n, meaning full-n screening)."""
-    # Resolve the fit's ONE shared row draw BEFORE the screen so the order-1 relevance sweep + FDR
-    # floor score on it (screen is the first consumer -> caches the draw -> the FE step reuses the
-    # SAME rows). None at small n -> full-n screen, unchanged.
+    # Resolve the fit's ONE shared row draw BEFORE the screen so the order-1 relevance sweep + FDR floor score on it (screen is the first consumer -> caches the draw
+    # -> the FE step reuses the SAME rows). None at small n -> full-n screen, unchanged.
     try:
         from .._fe_sufficient_summary import _get_shared_fe_subsample_idx
 

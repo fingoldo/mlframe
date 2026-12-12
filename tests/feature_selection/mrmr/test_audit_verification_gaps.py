@@ -1,8 +1,7 @@
 """Regression tests for the gaps an independent verification pass found in the mrmr audit fix wave.
 
-Each of these covers a place where the first round's fix was incomplete: a guard applied at some call sites
-but not all, a cardinality cap placed after the allocation it was meant to bound, a memo key still missing a
-live input, and the CPU/GPU parity twin that kept the bug its sibling had fixed.
+Each of these covers a place where the first round's fix was incomplete: a guard applied at some call sites but not all, a cardinality cap placed after the
+allocation it was meant to bound, a memo key still missing a live input, and the CPU/GPU parity twin that kept the bug its sibling had fixed.
 """
 
 from __future__ import annotations
@@ -119,9 +118,8 @@ def test_pairwise_modular_resident_encodes_y_like_its_cpu_twin(monkeypatch):
 
 
 def test_pair_maxt_index_gen_accepts_a_set_and_matches_combinations_order():
-    """The order-2 maxT pair enumeration must accept the SET the FE step actually passes (np.asarray cannot
-    convert one, which silently threw and disabled the noise floor on every fit) and must emit pairs in the
-    exact order itertools.combinations would, so the per-pair MM bias vector stays index-aligned."""
+    """The order-2 maxT pair enumeration must accept the SET the FE step actually passes (np.asarray cannot convert one, which silently threw and disabled the noise
+    floor on every fit) and must emit pairs in the exact order itertools.combinations would, so the per-pair MM bias vector stays index-aligned."""
     from itertools import combinations
 
     vars_set = {7, 3, 11, 2, 5}
@@ -155,11 +153,10 @@ def test_fe_step_maxt_floor_runs_on_a_real_fit(caplog):
 def test_hybrid_orth_mi_floor_cannot_exceed_the_target_entropy_ceiling():
     """A MAD-derived MI floor above ``H(y)`` is unsatisfiable and must not veto every candidate.
 
-    ``MI(X; y) <= H(y)`` is a hard bound, so a floor at or above it rejects everything rather than rejecting
-    noise. On a small candidate set (cols=["x1"], degrees=(2,3) -> 2 candidates: one signal, one dud) the MAD
-    measures the signal-to-noise SEPARATION instead of a noise band, and x5*1.4826 pushed the floor to ~2.21
-    nats against a ceiling of H(y)~0.62 -- silently disabling the whole family. The all-noise control pins
-    that dropping the degenerate floor did NOT weaken the real noise rejection.
+    ``MI(X; y) <= H(y)`` is a hard bound, so a floor at or above it rejects everything rather than rejecting noise. On a small candidate set (cols=["x1"],
+    degrees=(2,3) -> 2 candidates: one signal, one dud) the MAD measures the signal-to-noise SEPARATION instead of a noise band, and x5*1.4826 pushed the floor to
+    ~2.21 nats against a ceiling of H(y)~0.62 -- silently disabling the whole family. The all-noise control pins that dropping the degenerate floor did NOT weaken
+    the real noise rejection.
     """
     import pandas as pd
 
@@ -189,13 +186,11 @@ def test_hybrid_orth_mi_floor_cannot_exceed_the_target_entropy_ceiling():
 
 
 def test_hybrid_orth_candidates_roster_separates_never_fired_from_lost_the_greedy():
-    """``hybrid_orth_candidates_`` must record every column the hybrid-orth family produced, even when
-    selection later drops it.
+    """``hybrid_orth_candidates_`` must record every column the hybrid-orth family produced, even when selection later drops it.
 
-    ``hybrid_orth_features_`` is intersected with ``support_``, so when a sibling FE family emits an
-    equivalent column and wins the greedy the survivor roster goes empty -- indistinguishable from the stage
-    never having run. On this XOR fixture the numeric-pair family emits a sign-equivalent product and does
-    win, so the candidates roster is the only thing that shows the pair stage found ``He1_He1`` at all.
+    ``hybrid_orth_features_`` is intersected with ``support_``, so when a sibling FE family emits an equivalent column and wins the greedy the survivor roster goes
+    empty -- indistinguishable from the stage never having run. On this XOR fixture the numeric-pair family emits a sign-equivalent product and does win, so the
+    candidates roster is the only thing that shows the pair stage found ``He1_He1`` at all.
     """
     import pandas as pd
 

@@ -1,6 +1,5 @@
-"""cProfile micro-benchmark for the T-batch transforms (trailing rolling_quantile_ratio, grouped recurrent trio,
-grouped quantile/monotonic, box_cox_y, seasonal_residual, volatility_normalized_residual, asinh_residual_multi,
-linear_residual_multi_robust, nadaraya_watson_residual, gaussian_copula_residual).
+"""cProfile micro-benchmark for the T-batch transforms (trailing rolling_quantile_ratio, grouped recurrent trio, grouped quantile/monotonic, box_cox_y,
+seasonal_residual, volatility_normalized_residual, asinh_residual_multi, linear_residual_multi_robust, nadaraya_watson_residual, gaussian_copula_residual).
 
 Profiles fit + forward + inverse per transform at a representative shape and prints the per-op best-of-N wall times
 plus a cProfile top-15 for the two heaviest entries (nadaraya_watson_residual and the grouped fits).

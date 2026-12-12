@@ -17,11 +17,10 @@ logger = logging.getLogger("mlframe.feature_selection.hybrid_selector")
 
 
 def _as_pandas_view(X):
-    """Bridge a polars frame to an Arrow-backed pandas VIEW (zero-copy for numeric/bool/string columns) so HybridSelector's pandas-only glue
-    (corr_clusters on ``X.values``, ``X.iloc`` / ``X[col]`` member feeds, ``pd.concat`` augment) operates on a real pandas frame. The internal
-    members (LightGBM FI, ShapProxiedFS, BorutaShap) want pandas / ndarray anyway and would each convert independently; bridging once at the fit
-    boundary captures the real column names from the polars schema and is NOT a full materialisation (numeric columns stay zero-copy Arrow views).
-    Non-polars inputs pass through untouched."""
+    """Bridge a polars frame to an Arrow-backed pandas VIEW (zero-copy for numeric/bool/string columns) so HybridSelector's pandas-only glue (corr_clusters on
+    ``X.values``, ``X.iloc`` / ``X[col]`` member feeds, ``pd.concat`` augment) operates on a real pandas frame. The internal members (LightGBM FI, ShapProxiedFS,
+    BorutaShap) want pandas / ndarray anyway and would each convert independently; bridging once at the fit boundary captures the real column names from the polars
+    schema and is NOT a full materialisation (numeric columns stay zero-copy Arrow views). Non-polars inputs pass through untouched."""
     try:
         import polars as pl
     except ImportError as _exc:
@@ -65,19 +64,17 @@ def corr_clusters(X: pd.DataFrame, thr: float = 0.92, block_threshold: int = COR
     for the common all-singleton frame where each row has few/no above-threshold candidates (measured 3.83x on the
     p=240 mostly-singleton hybrid frame; the glue floor's single largest item, ~86% of the hybrid's own tottime).
 
-    WIDE-DATA path (p > ``block_threshold``): the full p x p ``np.corrcoef`` materializes an O(p^2) dense matrix
-    (~800 MB at p=10k) - the one uncapped super-linear-in-p hotspot among the FS paths. Above the threshold we never
-    build the dense matrix: columns are z-standardized once, then for each rep we compute ONLY its row of correlations
-    (a single 1 x p GEMV: z_i @ Z / (n-1)) and threshold that, so peak extra memory is O(n*p) for Z plus O(p) per row.
+    WIDE-DATA path (p > ``block_threshold``): the full p x p ``np.corrcoef`` materializes an O(p^2) dense matrix (~800 MB at p=10k) - the one uncapped
+    super-linear-in-p hotspot among the FS paths. Above the threshold we never build the dense matrix: columns are z-standardized once, then for each rep we compute
+    ONLY its row of correlations (a single 1 x p GEMV: z_i @ Z / (n-1)) and threshold that, so peak extra memory is O(n*p) for Z plus O(p) per row.
     The greedy is identical (it reads the same |corr| values for the same (i, j>i) pairs), so reps + members are
     set-identical to the full-matrix result (verified bit/set-identical on small frames in the test suite).
 
-    cProfile/tracemalloc (2026-06-19, dev box, n*p random frame): p=6000,n=800 -> FULL np.corrcoef path 1141 ms /
-    756 MB peak; BLOCKED path 1344 ms / 132 MB peak == 5.8x less memory at ~equal wall. The gap widens with p (the
-    full path is O(p^2): ~800 MB at p=10k before corrcoef's internal deviation-matrix copy ~doubles it -> the OOM
-    blocker), while the blocked path stays O(n*p) for Z + O(bs*p) for the slab. Small frames (p <= block_threshold)
-    keep the faster full path. (p=2000: FULL 187 ms vs BLOCKED 311 ms - the per-block matmul overhead, paid only
-    above the threshold where the memory bound matters more than the sub-second wall.)"""
+    cProfile/tracemalloc (2026-06-19, dev box, n*p random frame): p=6000,n=800 -> FULL np.corrcoef path 1141 ms / 756 MB peak; BLOCKED path 1344 ms / 132 MB peak ==
+    5.8x less memory at ~equal wall. The gap widens with p (the full path is O(p^2): ~800 MB at p=10k before corrcoef's internal deviation-matrix copy ~doubles it
+    -> the OOM blocker), while the blocked path stays O(n*p) for Z + O(bs*p) for the slab. Small frames (p <= block_threshold) keep the faster full path. (p=2000:
+    FULL 187 ms vs BLOCKED 311 ms - the per-block matmul overhead, paid only above the threshold where the memory bound matters more than the sub-second wall.)
+    """
     cols = list(X.columns)
     p = len(cols)
     if p == 1:  # single column (mirrors the C.ndim == 0 corrcoef scalar case)
@@ -100,12 +97,11 @@ def corr_clusters(X: pd.DataFrame, thr: float = 0.92, block_threshold: int = COR
             members[cols[i]] = ms
         return reps, members
 
-    # --- wide-data blocked path: standardize once, compute correlations in COLUMN BLOCKS (no dense p x p) ---
-    # Columns are z-standardized once (Z is O(n*p)); then a block of ``bs`` rep-rows is correlated against all p columns
-    # in a single (bs x p) GEMV slab (Z[:, blk].T @ Z), so peak transient memory is O(bs*p) - a small constant slab,
-    # never the full p x p. The greedy reads each rep's slab row exactly as it would the dense matrix row, so the
-    # assignment is identical to the full-matrix path. bs trades speed (bigger = fewer, larger matmuls) vs the slab's
-    # memory (bs*p*8 bytes); 512 keeps the slab modest (e.g. 512*10000*8 ~= 41 MB) while recovering near-BLAS speed.
+    # --- wide-data blocked path: standardize once, compute correlations in COLUMN BLOCKS (no dense p x p) --- Columns are z-standardized once (Z is O(n*p)); then a
+    # block of ``bs`` rep-rows is correlated against all p columns in a single (bs x p) GEMV slab (Z[:, blk].T @ Z), so peak transient memory is O(bs*p) - a small
+    # constant slab, never the full p x p. The greedy reads each rep's slab row exactly as it would the dense matrix row, so the assignment is identical to the
+    # full-matrix path. bs trades speed (bigger = fewer, larger matmuls) vs the slab's memory (bs*p*8 bytes); 512 keeps the slab modest (e.g. 512*10000*8 ~= 41 MB)
+    # while recovering near-BLAS speed.
     V = X.values
     n = V.shape[0]
     zdt = _crit_np_dtype()

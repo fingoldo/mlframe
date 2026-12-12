@@ -1,11 +1,9 @@
 """Regression tests for the F4 (caching) audit wave.
 
 Covers:
-    - PRECOMPUTE-DUMMY-STUB / PRECOMPUTE-COMPOSITE-STUB (stubs raise NotImplementedError; empty
-      bundles fall through to inline compute via the truthy gate).
+    - PRECOMPUTE-DUMMY-STUB / PRECOMPUTE-COMPOSITE-STUB (stubs raise NotImplementedError; empty bundles fall through to inline compute via the truthy gate).
     - FH-INMEMKEY-ID-RECYCLE (``FeatureCache.purge_by_df_token`` drops entries by df_token).
-    - FP-ARROW-TRIPLE-CONV (``fingerprint_df`` produces the same logical fingerprint via the
-      xxhash path; per-process LRU memoises repeated calls).
+    - FP-ARROW-TRIPLE-CONV (``fingerprint_df`` produces the same logical fingerprint via the xxhash path; per-process LRU memoises repeated calls).
     - DISC-CACHE-NULL-DTYPE (integer columns with NaN sentinels keep min/max/nuniq stats).
     - DISC-VERSION-LEAK (version tuple folds major.minor, not patch).
     - DISC-RANDOM-STATE-DBL (random_state no longer folded a second time at make_discovery_cache_key).
@@ -183,8 +181,7 @@ def test_data_signature_preserves_int_stats_with_nan_sentinel():
 
 
 def test_discovery_config_signature_clips_patch_versions(monkeypatch):
-    """Two pseudo polars versions differing only in patch must hash equal under the
-    major.minor-only fold."""
+    """Two pseudo polars versions differing only in patch must hash equal under the major.minor-only fold."""
     from mlframe.training.core import _phase_composite_discovery as mod
 
     class _DummyCfg:
@@ -244,8 +241,7 @@ def test_discovery_cache_touch_lru_uses_filelock_when_available(tmp_path):
     t2.start()
     t1.join()
     t2.join()
-    # ``_touch_lru`` now mutates the in-memory ledger and flushes to disk lazily (eviction / close),
-    # so flush before reading the on-disk file under the filelock.
+    # ``_touch_lru`` now mutates the in-memory ledger and flushes to disk lazily (eviction / close), so flush before reading the on-disk file under the filelock.
     cache.close()
     lru = cache._load_lru()
     # Subset assertion: both tags must have produced at least one entry, and the file is valid JSON.

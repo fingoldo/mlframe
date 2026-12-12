@@ -1,11 +1,10 @@
 """Regression pin for the 2026-07-03 dead-analytic-null bug.
 
-The conditional/marginal permutation-null fallback (``_fe_cmi_redundancy_null``) and the CMI redundancy gate
-both do ``from ._analytic_mi_null import _HAVE_CHI2, _chi2, _min_expected_cell, analytic_null_enabled`` under a
-bare ``except: _HAVE_CHI2 = False``. A concurrent gammaincc refactor renamed ``_chi2`` -> ``_chi2_sf`` and
-DROPPED the ``_chi2`` symbol, so that import raised ImportError, the except silently disabled the analytic
-null, and EVERY conditional/marginal null (~44 per F2 fit, ~3s) fell to the slow permutation path. These pins
-assert (1) ``_chi2`` is importable with a working ``.ppf`` and (2) the analytic path is actually LIVE end to
+The conditional/marginal permutation-null fallback (``_fe_cmi_redundancy_null``) and the CMI redundancy gate both do ``from ._analytic_mi_null import
+_HAVE_CHI2, _chi2, _min_expected_cell, analytic_null_enabled`` under a bare ``except: _HAVE_CHI2 = False``. A concurrent gammaincc refactor renamed ``_chi2`` ->
+``_chi2_sf`` and DROPPED the ``_chi2`` symbol, so that import raised ImportError, the except silently disabled the analytic null, and EVERY conditional/marginal
+null (~44 per F2 fit, ~3s) fell to the slow permutation path. These pins assert (1) ``_chi2`` is importable with a working ``.ppf`` and (2) the analytic path is
+actually LIVE end to
 end: a large, dense (non-sparse) conditional null must NOT reach the GPU permutation kernel.
 """
 
@@ -37,9 +36,8 @@ def test_consumer_import_does_not_disable_analytic():
 
 
 def test_dense_conditional_null_takes_analytic_not_perm(monkeypatch):
-    """A large, DENSE conditional null (avg rows/cell far above the sparsity floor) must resolve via the
-    analytic chi-square path and NOT invoke the GPU permutation kernel -- the direct behavioural guard that the
-    analytic fast-path is live (the bug sent every such call to permute)."""
+    """A large, DENSE conditional null (avg rows/cell far above the sparsity floor) must resolve via the analytic chi-square path and NOT invoke the GPU permutation
+    kernel -- the direct behavioural guard that the analytic fast-path is live (the bug sent every such call to permute)."""
     import mlframe.feature_selection.filters._fe_cmi_perm_null_gpu as PG
     import mlframe.feature_selection.filters._fe_cmi_redundancy_null as N
 

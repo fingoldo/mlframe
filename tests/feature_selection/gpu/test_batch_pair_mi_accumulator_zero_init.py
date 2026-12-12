@@ -3,19 +3,16 @@
 Root cause (2026-07-10 wellbore 100k-row nsys profiling): each pair-subchunk's histogram accumulator
 (``d_joint``/``d_fx``) was zeroed via ``cuda.to_device(np.zeros(shape), to=d_arr)`` -- allocating a FULL
 HOST-side zeros array the same size as the device accumulator (up to ~400MB at production shape:
-sub_n_pairs=5427, max_joint=441, n_classes_y=20) and shipping it over PCIe just to zero a buffer whose
-content is discarded immediately after. nsys's ``cuda_gpu_kern_sum``/``cuda_api_sum`` reports showed
-``_cuda_hist_kernel_factory`` at 71.8% of GPU kernel time (17 launches, 35ms-3.96s each, huge variance)
-and ``cuMemcpyDtoH_v2`` (the accumulator's later readback) at 55% of CUDA-API time (51 calls, 266ms avg,
-4.16s max) against an isolated ~1-30ms baseline -- consistent with the same WDDM VRAM-oversubscription
-paging hazard already worked around elsewhere in this module (see
-``test_batch_pair_mi_pair_subchunking.py``); the redundant zero-upload doubles transient memory pressure
-at exactly the moment (pair-subchunk allocation) most likely to trigger it.
+sub_n_pairs=5427, max_joint=441, n_classes_y=20) and shipping it over PCIe just to zero a buffer whose content is discarded immediately after. nsys's
+``cuda_gpu_kern_sum``/``cuda_api_sum`` reports showed ``_cuda_hist_kernel_factory`` at 71.8% of GPU kernel time (17 launches, 35ms-3.96s each, huge variance)
+and ``cuMemcpyDtoH_v2`` (the accumulator's later readback) at 55% of CUDA-API time (51 calls, 266ms avg, 4.16s max) against an isolated ~1-30ms baseline --
+consistent with the same WDDM VRAM-oversubscription paging hazard already worked around elsewhere in this module (see
+``test_batch_pair_mi_pair_subchunking.py``); the redundant zero-upload doubles transient memory pressure at exactly the moment (pair-subchunk allocation) most
+likely to trigger it.
 
-The fix (:func:`mlframe.feature_selection.filters.batch_pair_mi_gpu._new_zeroed_device_array`) zeroes
-device-side instead: cupy's ``cp.zeros`` (``cudaMemsetAsync``, no host transfer) when cupy is available,
-a trivial numba.cuda zero-fill kernel otherwise. Measured 60.78x faster than the host-zeros-upload
-pattern in isolation at the production shape above (254ms -> 4.18ms per accumulator pair). These tests
+The fix (:func:`mlframe.feature_selection.filters.batch_pair_mi_gpu._new_zeroed_device_array`) zeroes device-side instead: cupy's ``cp.zeros``
+(``cudaMemsetAsync``, no host transfer) when cupy is available, a trivial numba.cuda zero-fill kernel otherwise. Measured 60.78x faster than the
+host-zeros-upload pattern in isolation at the production shape above (254ms -> 4.18ms per accumulator pair). These tests
 pin: both the cupy and numba-only code paths produce a genuinely zero-filled array, and end-to-end
 results are still bit-identical to the CPU reference through both paths.
 """
@@ -58,8 +55,7 @@ def test_new_zeroed_device_array_via_cupy_is_actually_zero():
 
 @pytest.mark.skipif(not bpmg._CUDA_AVAIL, reason="numba.cuda not available on this host")
 def test_new_zeroed_device_array_numba_fallback_is_actually_zero(monkeypatch):
-    """Force the non-cupy fallback path (the zero-fill kernel) and confirm it too produces a
-    genuinely zeroed buffer, not garbage device memory."""
+    """Force the non-cupy fallback path (the zero-fill kernel) and confirm it too produces a genuinely zeroed buffer, not garbage device memory."""
     monkeypatch.setattr(bpmg, "_CUPY_AVAIL", False)
     arr = bpmg._new_zeroed_device_array((29, 13, 7), np.int64)
     host = arr.copy_to_host()

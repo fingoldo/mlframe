@@ -1,12 +1,10 @@
 """biz_value test for ``calibration.group_zero_sum_constraint.apply_group_zero_sum_constraint_multi``.
 
-Extends the single-constraint Optiver zero-sum trick to the realistic case where TWO independent groupings
-must each sum (weighted) to zero simultaneously -- e.g. a target that is zero-sum both across a time grouping
-AND across an orthogonal entity grouping (a double-centered residual, as in two-way ANOVA-style targets).
-Applying the single-constraint correction on only ONE grouping re-satisfies that grouping but re-breaks the
-other (the two partitions overlap), so this test demonstrates that concretely with numbers, then confirms the
-multi-constraint (Dykstra alternating-projection) helper converges BOTH constraints simultaneously while still
-cutting RMSE versus the raw uncorrected predictions.
+Extends the single-constraint Optiver zero-sum trick to the realistic case where TWO independent groupings must each sum (weighted) to zero simultaneously --
+e.g. a target that is zero-sum both across a time grouping AND across an orthogonal entity grouping (a double-centered residual, as in two-way ANOVA-style
+targets). Applying the single-constraint correction on only ONE grouping re-satisfies that grouping but re-breaks the other (the two partitions overlap), so
+this test demonstrates that concretely with numbers, then confirms the multi-constraint (Dykstra alternating-projection) helper converges BOTH constraints
+simultaneously while still cutting RMSE versus the raw uncorrected predictions.
 """
 
 from __future__ import annotations

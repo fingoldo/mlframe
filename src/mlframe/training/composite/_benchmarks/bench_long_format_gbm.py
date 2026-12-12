@@ -35,9 +35,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"n={n:>7,} d={d:>4} (long rows={n*d:>9,}) -> {wall * 1000:9.2f} ms  [pure long]")
 
-    # context_columns path -- broadcasts a handful of companion feature values onto every long-format row
-    # (see the module docstring's additive-target SNR-loss fix); profile it separately since it adds a
-    # per-row join/concat the pure path doesn't pay.
+    # context_columns path -- broadcasts a handful of companion feature values onto every long-format row (see the module docstring's additive-target SNR-loss fix);
+    # profile it separately since it adds a per-row join/concat the pure path doesn't pay.
     for n, d in [(500, 20), (2_000, 50), (5_000, 100)]:
         ctx_cols = [f"f{j}" for j in range(min(5, d))]
         t0 = time.perf_counter()

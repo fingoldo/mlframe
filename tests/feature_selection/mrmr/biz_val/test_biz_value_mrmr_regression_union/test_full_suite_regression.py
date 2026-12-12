@@ -2,37 +2,25 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer101.py (per audit finding test_code_quality-16).
 
-This is the VERIFICATION layer (no new prod features). It pins three
-end-of-line contracts on top of the 100 prior layers:
+This is the VERIFICATION layer (no new prod features). It pins three end-of-line contracts on top of the 100 prior layers:
 
-1. Roster discoverability: at least 100 prior ``test_biz_value_*`` modules
-   live on disk, and the ``test_biz_value_mrmr_layer<N>.py`` family is
-   contiguous over the shipped range. A silent layer drop fails here.
+1. Roster discoverability: at least 100 prior ``test_biz_value_*`` modules live on disk, and the ``test_biz_value_mrmr_layer<N>.py`` family is contiguous over
+   the shipped range. A silent layer drop fails here.
 
 2. Composite mega-fixture, ALL-ON via the two default-flip auto knobs:
-   ``fe_auto=True`` (Layer 99 meta FE-recommender) +
-   ``fe_hybrid_orth_default_scorer="auto_oracle"`` (Layer 100 scorer
-   selection). On a realistic n=3000 mixed dataset (numerics +
-   int-as-cat group + object cats + datetime + entity + NaN + heavy-tail)
-   the fit completes < 300s, ``fe_provenance_`` surfaces engineered
-   columns from >= 4 distinct origins, downstream LogReg AUC recovers the
-   planted signal (best-of-seeds >= 0.85, mean >= 0.72 -- see
-   ``test_downstream_auc_recovers_planted_signal`` for why the mean floor
-   is below 0.85: a core greedy under-selection in ``_fit_impl`` collapses
-   ~38% of seeds to a single selected feature), and no engineered name
-   collisions appear.
+   ``fe_auto=True`` (Layer 99 meta FE-recommender) + ``fe_hybrid_orth_default_scorer="auto_oracle"`` (Layer 100 scorer selection). On a realistic n=3000 mixed
+   dataset (numerics + int-as-cat group + object cats + datetime + entity + NaN + heavy-tail) the fit completes < 300s, ``fe_provenance_`` surfaces engineered
+   columns from >= 4 distinct origins, downstream LogReg AUC recovers the planted signal (best-of-seeds >= 0.85, mean >= 0.72 -- see
+   ``test_downstream_auc_recovers_planted_signal`` for why the mean floor is below 0.85: a core greedy under-selection in ``_fit_impl`` collapses ~38% of seeds to
+   a single selected feature), and no engineered name collisions appear.
 
-3. Param-Oracle co-existence: the L98 oracle (param recommend), L99 FE
-   recommender, and L100 scorer selector all share the on-disk
-   ``ParamOracleStore`` without collision -- distinct ``fn_name`` buckets,
-   each readable back independently.
+3. Param-Oracle co-existence: the L98 oracle (param recommend), L99 FE recommender, and L100 scorer selector all share the on-disk ``ParamOracleStore`` without
+   collision -- distinct ``fn_name`` buckets, each readable back independently.
 
-4. Auto-recommender sanity: on the mega-fixture the L99 rule recommender
-   turns ON grouped_agg for the group column, cat encodings for the
-   object cats, and temporal for the time+entity structure.
+4. Auto-recommender sanity: on the mega-fixture the L99 rule recommender turns ON grouped_agg for the group column, cat encodings for the object cats, and
+   temporal for the time+entity structure.
 
-NEVER xfail. A failure here means a real regression in a prior layer's
-contract and must be fixed in prod, not masked.
+NEVER xfail. A failure here means a real regression in a prior layer's contract and must be fixed in prod, not masked.
 
 2026-06-01 Layer 101.
 """
@@ -58,8 +46,7 @@ FIXED_TS = "2026-01-01T00:00:00+00:00"
 
 
 # ---------------------------------------------------------------------------
-# Isolate the on-disk Param-Oracle store so the real ~/.pyutilz store is never
-# touched and the L98/L99/L100 co-existence test starts from an empty store.
+# Isolate the on-disk Param-Oracle store so the real ~/.pyutilz store is never touched and the L98/L99/L100 co-existence test starts from an empty store.
 # ---------------------------------------------------------------------------
 
 
@@ -76,13 +63,10 @@ def _isolated_oracle_store(tmp_path, monkeypatch):
 
 
 def _build_mega(seed: int, n: int = 3000):
-    """A realistic mixed dataset exercising every FE auto-detector AND every
-    non-orth FE family that emits a distinct provenance origin.
+    """A realistic mixed dataset exercising every FE auto-detector AND every non-orth FE family that emits a distinct provenance origin.
 
-    The numeric / categorical / group / missingness structure mirrors the
-    proven Layer-79 composite (which reliably populates the
-    ``cat_num_resid`` / ``grouped_delta`` / ``mi_greedy`` / ``missing_count``
-    rosters), but the TARGET is recast as a strong additive linear + per-group
+    The numeric / categorical / group / missingness structure mirrors the proven Layer-79 composite (which reliably populates the ``cat_num_resid`` /
+    ``grouped_delta`` / ``mi_greedy`` / ``missing_count`` rosters), but the TARGET is recast as a strong additive linear + per-group
     + categorical-effect logit so a downstream LogReg clears AUC 0.85 (the
     Layer-79 XOR target was deliberately LogReg-hard).
 
@@ -95,8 +79,7 @@ def _build_mega(seed: int, n: int = 3000):
         [5, 500] auto-detect band).
       * num_with_nan (~20% NaN): missingness FE precondition.
       * num_pos_a / num_pos_b : strict-positive legs for pairwise-ratio FE.
-      * group_id (10 buckets) : int-as-cat GROUP key whose per-group mean
-        drives part of y (grouped-delta FE recovers it).
+      * group_id (10 buckets) : int-as-cat GROUP key whose per-group mean drives part of y (grouped-delta FE recovers it).
       * entity (int64, card 8): int-as-cat ENTITY key (temporal precondition).
       * ts (datetime)         : monotone time column (temporal precondition).
       * num_heavy             : heavy-tailed (Student-t) leg (orth-basis FE
@@ -107,8 +90,7 @@ def _build_mega(seed: int, n: int = 3000):
     x = {f"x{i}": rng.standard_normal(n) for i in range(1, 13)}
     X = pd.DataFrame(x)
 
-    # Categorical leg with a per-level y effect (so cat-num residual / target
-    # encodings carry real signal and survive the local-MI gate).
+    # Categorical leg with a per-level y effect (so cat-num residual / target encodings carry real signal and survive the local-MI gate).
     lvl = rng.integers(0, 5, n)
     X["cat_a"] = pd.Series(lvl.astype(str)).map(lambda v: f"a_{v}").values
     cat_eff = np.array([2.0, -1.5, 0.5, -0.5, 1.0])[lvl]
@@ -140,14 +122,12 @@ def _build_mega(seed: int, n: int = 3000):
 
 
 def _all_on_kwargs():
-    """The proven Layer-79 all-on FE config (orth-poly cross-basis family +
-    L26/L33/L34/L37/L38 non-orth families) adapted to the ``_build_mega``
-    column names, PLUS the two Layer-99 / Layer-100 default-flip auto knobs:
+    """The proven Layer-79 all-on FE config (orth-poly cross-basis family + L26/L33/L34/L37/L38 non-orth families) adapted to the ``_build_mega`` column names, PLUS
+    the two Layer-99 / Layer-100 default-flip auto knobs:
     ``fe_auto=True`` and ``fe_hybrid_orth_default_scorer="auto_oracle"``.
 
-    The non-orth families (mi_greedy / cat-num residual / missingness count /
-    grouped delta) are what populate the distinct ``fe_provenance_`` origins;
-    every orth-poly stage maps to the single ``hybrid_orth`` bucket."""
+    The non-orth families (mi_greedy / cat-num residual / missingness count / grouped delta) are what populate the distinct ``fe_provenance_`` origins; every
+    orth-poly stage maps to the single ``hybrid_orth`` bucket."""
     return dict(
         # ----- Layer 99 / Layer 100 default-flip auto knobs ------------
         fe_auto=True,
@@ -187,18 +167,16 @@ def _all_on_kwargs():
 
 
 def _make_mega_mrmr(**overrides):
-    """All-on auto MRMR mirroring the Layer-79 ``_make_mrmr`` base config (the
-    conservative interactions / no-DCD knobs that keep the fit fast) plus the
-    full ``_all_on_kwargs`` FE family set including the two auto knobs."""
+    """All-on auto MRMR mirroring the Layer-79 ``_make_mrmr`` base config (the conservative interactions / no-DCD knobs that keep the fit fast) plus the full
+    ``_all_on_kwargs`` FE family set including the two auto knobs."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     kwargs = dict(
         verbose=0,
         interactions_max_order=1,
-        # An all-on config needs an FE budget. fe_max_steps=0 is the unconditional "no feature engineering
-        # at all" contract and outranks every flag _all_on_kwargs() switches on, so the mega fixture was
-        # fitting raw-only: provenance reported zero engineered origins and the downstream AUC assertions
-        # were measuring a pipeline that had engineered nothing.
+        # An all-on config needs an FE budget. fe_max_steps=0 is the unconditional "no feature engineering at all" contract and outranks every flag _all_on_kwargs()
+        # switches on, so the mega fixture was fitting raw-only: provenance reported zero engineered origins and the downstream AUC assertions were measuring a pipeline
+        # that had engineered nothing.
         fe_max_steps=1,
         dcd_enable=False,
         cluster_aggregate_enable=False,
@@ -213,11 +191,9 @@ def _make_mega_mrmr(**overrides):
 
 
 def _to_numeric_matrix(frame) -> np.ndarray:
-    """Coerce a transform-output DataFrame to a finite float matrix for a
-    downstream LogReg. ``transform`` can surface raw categorical columns that
-    survived into ``support_`` as object / arrow-string dtype; factorize any
-    non-numeric column (``is_numeric_dtype`` catches arrow strings that the
-    plain ``dtype == object`` test misses) and zero-fill NaN / inf."""
+    """Coerce a transform-output DataFrame to a finite float matrix for a downstream LogReg. ``transform`` can surface raw categorical columns that survived into
+    ``support_`` as object / arrow-string dtype; factorize any non-numeric column (``is_numeric_dtype`` catches arrow strings that the plain ``dtype == object``
+    test misses) and zero-fill NaN / inf."""
     df = frame.copy()
     for c in df.columns:
         if not pd.api.types.is_numeric_dtype(df[c]):
@@ -227,19 +203,15 @@ def _to_numeric_matrix(frame) -> np.ndarray:
 
 
 def _clean_numeric(X) -> pd.DataFrame:
-    """Continuous-only, NaN-free numeric frame for the L100 scorer bake-off
-    (``benchmark_all_scorers`` passes columns straight into sklearn's
-    mutual_info_classif, which rejects NaN and non-numeric input). Keeps the
-    Gaussian ``x*`` legs and the strict-positive legs; drops the int-as-cat
-    keys, the datetime column, the object cats, and the NaN column."""
+    """Continuous-only, NaN-free numeric frame for the L100 scorer bake-off (``benchmark_all_scorers`` passes columns straight into sklearn's mutual_info_classif,
+    which rejects NaN and non-numeric input). Keeps the Gaussian ``x*`` legs and the strict-positive legs; drops the int-as-cat keys, the datetime column, the
+    object cats, and the NaN column."""
     keep = [c for c in X.columns if c.startswith("x") or c.startswith("num_pos")]
     return X[keep].astype(np.float64)
 
 
 def _downstream_auc(m, Xtr, Xte, ytr, yte):
-    """LogReg on the fitted selector's transform output. ``transform`` replays
-    engineered recipes as pure functions of X, so the holdout path is
-    leakage-free."""
+    """LogReg on the fitted selector's transform output. ``transform`` replays engineered recipes as pure functions of X, so the holdout path is leakage-free."""
     feat_tr = _to_numeric_matrix(m.transform(Xtr))
     feat_te = _to_numeric_matrix(m.transform(Xte))
     clf = LogisticRegression(max_iter=3000, solver="lbfgs")
@@ -269,10 +241,8 @@ class TestPriorLayerRoster:
     def test_layer_family_contiguous_through_100(self):
         """The biz_value module roster (flat + themed subpackages) holds at or above its shipped floor."""
         root = Path(__file__).parent.parent
-        # All test_layer<N>.py files were renamed to descriptive names (no layerN token left in
-        # any filename), so this no longer parses layer numbers out of filenames -- the module
-        # count below (both flat and one level into the themed subpackages) is the direct,
-        # rename-immune silent-delete guard for the family.
+        # All test_layer<N>.py files were renamed to descriptive names (no layerN token left in any filename), so this no longer parses layer numbers out of filenames --
+        # the module count below (both flat and one level into the themed subpackages) is the direct, rename-immune silent-delete guard for the family.
         module_count = len(sorted(root.glob("test_biz_value_*.py"))) + len(sorted(root.glob("test_biz_value_mrmr_*/test_*.py")))
         assert (
             module_count >= 110
@@ -316,8 +286,7 @@ class TestMegaFixtureAllOn:
         assert not dupes, f"engineered name collisions in fe_provenance_: {dupes}; two FE mechanisms emitted the same column name."
         # The transform output column names must (a) be collision-free and
         # (b) each appear in fe_provenance_. fe_provenance_ is a SUPERSET (it
-        # lists every engineered candidate, including those pruned by the
-        # greedy selection); transform returns only the support survivors.
+        # lists every engineered candidate, including those pruned by the greedy selection); transform returns only the support survivors.
         out = m.transform(X)
         out_cols = list(out.columns)
         out_dupes = {c for c in out_cols if out_cols.count(c) > 1}
@@ -327,11 +296,9 @@ class TestMegaFixtureAllOn:
 
     def test_cat_pair_autodetect_excludes_engineered_cols(self):
         """Regression: with count/frequency encoding ON and fe_auto enabling
-        the cat-pair cross, the cat-pair auto-detect must NOT pick an
-        engineered intermediate (e.g. the integer ``cat_a__count`` column) as a
-        cross member. A cross built on an engineered column cannot be replayed
-        at transform time and raised ``KeyError: 'cat_a__count'``. transform on
-        UNSEEN holdout rows must succeed and emit no engineered-column cross.
+        the cat-pair cross, the cat-pair auto-detect must NOT pick an engineered intermediate (e.g. the integer ``cat_a__count`` column) as a cross member. A cross
+        built on an engineered column cannot be replayed at transform time and raised ``KeyError: 'cat_a__count'``. transform on UNSEEN holdout rows must succeed and
+        emit no engineered-column cross.
         """
         X, y = _build_mega(seed=7, n=3000)
         Xtr, Xte, ytr, _yte = train_test_split(
@@ -358,21 +325,15 @@ class TestMegaFixtureAllOn:
                 assert not bad, f"cat-pair/triple recipe {r.name!r} crosses non-raw column {bad}; auto-detect must restrict members to raw inputs."
 
     def test_downstream_auc_recovers_planted_signal(self):
-        """Downstream LogReg on the MRMR-selected mega-fixture view must
-        recover the planted additive signal.
+        """Downstream LogReg on the MRMR-selected mega-fixture view must recover the planted additive signal.
 
-        CORE GREEDY UNDER-SELECTION -- FIXED (mrmr_audit_2026-07-22 baseline-debt
-        reconciliation): this test previously documented a genuine core-screen defect
-        where ~38% of seeds (0/3/6/9/12/15/16 of 0..20, including test-seed 42) collapsed
-        to a SINGLE selected column (transform output = 1 column, downstream AUC 0.55-0.71).
+        CORE GREEDY UNDER-SELECTION -- FIXED (mrmr_audit_2026-07-22 baseline-debt reconciliation): this test previously documented a genuine core-screen defect where
+        ~38% of seeds (0/3/6/9/12/15/16 of 0..20, including test-seed 42) collapsed to a SINGLE selected column (transform output = 1 column, downstream AUC 0.55-0.71).
         Re-verified after reconciling ``_mrmr_class.py``/``_fit_impl_core.py`` against
         upstream: EVERY previously-collapsing seed (0,3,6,9,12,15,16,42) now selects a
-        healthy multi-feature support (7-14 columns) and the mean AUC across the test's
-        three seeds is a stable 0.847 (best 0.889) across repeated fits -- both comfortably
-        above the old 0.72 catastrophic floor and close to the original 0.85 aspiration.
-        The floor is raised accordingly; see below for the remaining sub-ULP MI-tie note
-        (unrelated to the under-selection defect, and still the reason for a >= floor
-        rather than an exact-value pin).
+        healthy multi-feature support (7-14 columns) and the mean AUC across the test's three seeds is a stable 0.847 (best 0.889) across repeated fits -- both
+        comfortably above the old 0.72 catastrophic floor and close to the original 0.85 aspiration. The floor is raised accordingly; see below for the remaining
+        sub-ULP MI-tie note (unrelated to the under-selection defect, and still the reason for a >= floor rather than an exact-value pin).
         """
         aucs = []
         for s in (1, 7, 42):
@@ -388,13 +349,11 @@ class TestMegaFixtureAllOn:
             aucs.append(_downstream_auc(m, Xtr, Xte, ytr, yte))
         mean_auc = float(np.mean(aucs))
         best_auc = float(np.max(aucs))
-        # SUB-ULP MI-TIE FLOOR (confirmed 2026-07): seed-1's best univariate FE candidate sits on a sub-ULP MI tie
-        # between monotone-equivalent engineered spellings; the winner flips with the kernel-dispatch reduction order
-        # (a fresh kernel-tuning-cache dir -- as the test conftest sets per-pid -- selects a different backend), swinging
-        # seed-1 downstream AUC deterministically between 0.843 and 0.889 with the SAME pipeline and SAME planted signal.
-        # 0.843 is already a strong recovery (random = 0.50); the planted signal IS recovered in both tie outcomes. The
-        # old 0.85 boundary tested FP reduction order, not recovery, so the best-of-seeds floor is 0.83 (clears the 0.843
-        # tie side with margin) -- still far above the 0.72 catastrophic floor, so a genuine FE-family drop still trips it.
+        # SUB-ULP MI-TIE FLOOR (confirmed 2026-07): seed-1's best univariate FE candidate sits on a sub-ULP MI tie between monotone-equivalent engineered spellings; the
+        # winner flips with the kernel-dispatch reduction order (a fresh kernel-tuning-cache dir -- as the test conftest sets per-pid -- selects a different backend),
+        # swinging seed-1 downstream AUC deterministically between 0.843 and 0.889 with the SAME pipeline and SAME planted signal. 0.843 is already a strong recovery
+        # (random = 0.50); the planted signal IS recovered in both tie outcomes. The old 0.85 boundary tested FP reduction order, not recovery, so the best-of-seeds floor
+        # is 0.83 (clears the 0.843 tie side with margin) -- still far above the 0.72 catastrophic floor, so a genuine FE-family drop still trips it.
         assert best_auc >= 0.83, (
             f"best-of-seeds downstream LogReg AUC {best_auc:.4f} < 0.83 "
             f"(per-seed {[round(a, 4) for a in aucs]}); the all-on FE "
@@ -402,17 +361,14 @@ class TestMegaFixtureAllOn:
             f"even the screen-healthy ones. This is a real FE-pipeline "
             f"regression, not the known seed-specific core under-selection."
         )
-        # Mean floor 0.75, set from the measured spread across compute backends. Which backends run (GPU or CPU, parallel or
-        # serial) follows the kernel-tuning cache, and their last-bit differences flip near-ties between candidate MIs: seed 7
-        # ranged 0.607-0.725 over subsets of one machine's cache, seed 1 0.843-0.906, seed 42 0.850. An empty cache (every CI
-        # run, every pytest process under the conftest) gives a mean of 0.790, so the previous 0.80 failed there deterministically
-        # while the signal was recovered. The worst measured mean is ~0.767; 0.75 keeps a margin over it and stays above the old
-        # 0.72 catastrophic floor. The best-of-seeds 0.83 above still catches a pipeline that recovers the signal on no seed.
-        # Previously: floor raised 0.72 -> 0.80 (mrmr_audit_2026-07-22 baseline-debt reconciliation): the core
-        # greedy under-selection this floor used to tolerate is fixed (see docstring); the measured
-        # mean is a stable 0.847 across repeated fits, so 0.80 keeps a real margin (~0.047) while
-        # still catching a genuine regression (e.g. an FE family silently dropping out, or the
-        # under-selection defect reappearing) well before it could reach the old 0.72 floor.
+        # Mean floor 0.75, set from the measured spread across compute backends. Which backends run (GPU or CPU, parallel or serial) follows the kernel-tuning cache, and
+        # their last-bit differences flip near-ties between candidate MIs: seed 7 ranged 0.607-0.725 over subsets of one machine's cache, seed 1 0.843-0.906, seed 42
+        # 0.850. An empty cache (every CI run, every pytest process under the conftest) gives a mean of 0.790, so the previous 0.80 failed there deterministically while
+        # the signal was recovered. The worst measured mean is ~0.767; 0.75 keeps a margin over it and stays above the old 0.72 catastrophic floor. The best-of-seeds 0.83
+        # above still catches a pipeline that recovers the signal on no seed. Previously: floor raised 0.72 -> 0.80 (mrmr_audit_2026-07-22 baseline-debt reconciliation):
+        # the core greedy under-selection this floor used to tolerate is fixed (see docstring); the measured mean is a stable 0.847 across repeated fits, so 0.80 keeps a
+        # real margin (~0.047) while still catching a genuine regression (e.g. an FE family silently dropping out, or the under-selection defect reappearing) well before
+        # it could reach the old 0.72 floor.
         assert mean_auc >= 0.75, (
             f"mean downstream LogReg AUC {mean_auc:.4f} < 0.75 on the "
             f"mega-fixture (per-seed {[round(a, 4) for a in aucs]}); the "
@@ -430,8 +386,7 @@ class TestMegaFixtureAllOn:
 class TestParamOracleCoexistence:
     """All three Param-Oracle consumers must share the on-disk store without
     collision: L98 generic oracle, L99 MetaFERecommender, L100
-    OracleScorerSelector. Each records under a DISTINCT ``fn_name`` bucket and
-    reads its own rows back independently."""
+    OracleScorerSelector. Each records under a DISTINCT ``fn_name`` bucket and reads its own rows back independently."""
 
     def test_three_consumers_distinct_buckets(self, tmp_path):
         """L98/L99/L100 each record under a distinct fn_name bucket in the shared on-disk store."""
@@ -446,8 +401,7 @@ class TestParamOracleCoexistence:
         )
 
         X, y = _build_mega(seed=13, n=2000)
-        # One identical absolute store path for all three consumers so they
-        # provably share the same physical parquet file.
+        # One identical absolute store path for all three consumers so they provably share the same physical parquet file.
         store_path = os.path.join(str(tmp_path), "coexist.parquet")
 
         # --- L100 scorer selector populates its bucket ---
@@ -492,8 +446,7 @@ class TestParamOracleCoexistence:
         assert {SCORER_FN, fe_fn, gen_fn}.issubset(fns), f"shared store missing a consumer bucket; present fn_names={fns}"
 
     def test_generic_oracle_recommend_unaffected_by_other_buckets(self, tmp_path):
-        """L98 recommend must return its own learned param even when L99/L100
-        rows live in the same file -- proving fn_name isolation on read."""
+        """L98 recommend must return its own learned param even when L99/L100 rows live in the same file -- proving fn_name isolation on read."""
         from mlframe.utils._param_oracle import ParamOracle, default_fingerprint
         from mlframe.feature_selection.filters._oracle_scorer_select import (
             OracleScorerSelector,
@@ -548,8 +501,7 @@ class TestAutoRecommenderSanity:
         assert "fe_grouped_agg_enable" in enabled, f"int-as-cat group column 'group_id' should trigger grouped_agg; got {enabled}"
         assert {"fe_count_encoding_enable", "fe_frequency_encoding_enable"} & enabled, f"object cats should trigger cat encodings; got {enabled}"
         assert "fe_temporal_agg_enable" in enabled, f"time col + entity key should trigger temporal; got {enabled}"
-        # Static flip-safety taxonomy still surfaced alongside the data-driven
-        # recommendation.
+        # Static flip-safety taxonomy still surfaced alongside the data-driven recommendation.
         assert "fe_local_mi_gate" in rep["flip_safe"]
         assert rep["flip_risky"], "flip-risky taxonomy must still be present"
 

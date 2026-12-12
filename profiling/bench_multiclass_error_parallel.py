@@ -1,12 +1,9 @@
-"""Bench whether the per-class loop in
-``compute_probabilistic_multiclass_error`` benefits from threading.
+"""Bench whether the per-class loop in ``compute_probabilistic_multiclass_error`` benefits from threading.
 
-Each iteration calls fast_ice_only / fast_brier_score_loss / fast_aucs.
-These kernels already release the GIL (nogil=True) and the >100k-row
-ones already auto-dispatch to parallel internally.
+Each iteration calls fast_ice_only / fast_brier_score_loss / fast_aucs. These kernels already release the GIL (nogil=True) and the >100k-row ones already
+auto-dispatch to parallel internally.
 
-ThreadPoolExecutor across classes COULD let multiple class-iterations
-run concurrently, since the inner kernels release the GIL. But there's
+ThreadPoolExecutor across classes COULD let multiple class-iterations run concurrently, since the inner kernels release the GIL. But there's
 overhead: each Python class-iteration has to validate / coerce its inputs,
 and we'd need to merge K results back at the end.
 
@@ -29,9 +26,7 @@ from mlframe.metrics.core import compute_probabilistic_multiclass_error  # noqa:
 def threaded_compute(y_true, y_score, **kwargs):
     """Each class computed concurrently by the executor.
 
-    Reuses the existing single-class fast path by calling the public
-    function with a single column at a time, then weighted-aggregating
-    at the end.
+    Reuses the existing single-class fast path by calling the public function with a single column at a time, then weighted-aggregating at the end.
     """
     if y_score.ndim == 1:
         y_score = np.vstack([1 - y_score, y_score]).T
@@ -41,9 +36,8 @@ def threaded_compute(y_true, y_score, **kwargs):
         return compute_probabilistic_multiclass_error(y_true, y_score, **kwargs)
 
     def _one_class(class_id):
-        # Hack: call the full function but slicing to a single class.
-        # In practice we'd need to refactor compute_probabilistic_multiclass_error
-        # to expose its per-class kernel; this proxies the per-class cost.
+        # Hack: call the full function but slicing to a single class. In practice we'd need to refactor compute_probabilistic_multiclass_error to expose its per-class
+        # kernel; this proxies the per-class cost.
         single_score = np.vstack([1 - y_score[:, class_id], y_score[:, class_id]]).T
         return compute_probabilistic_multiclass_error(
             (y_true == class_id).astype(np.int8), single_score, **kwargs,

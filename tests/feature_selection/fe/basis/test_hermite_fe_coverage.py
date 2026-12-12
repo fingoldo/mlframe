@@ -1,10 +1,8 @@
 """Coverage-focused tests for ``mlframe.feature_selection.filters.hermite_fe``.
 
-The companion ``test_biz_val_filters_hermite_fe.py`` checks quantitative wins on
-synthetics; this file walks the surface of the module so that every basis,
-optimizer, dispatch ladder branch, and helper path is exercised at least once.
-Tests are deliberately small (n <= 300, n_trials in 10..40 where possible) so
-the file completes in well under a minute on CPU.
+The companion ``test_biz_val_filters_hermite_fe.py`` checks quantitative wins on synthetics; this file walks the surface of the module so that every basis,
+optimizer, dispatch ladder branch, and helper path is exercised at least once. Tests are deliberately small (n <= 300, n_trials in 10..40 where possible) so the
+file completes in well under a minute on CPU.
 """
 
 from __future__ import annotations
@@ -27,8 +25,7 @@ except ImportError:  # pragma: no cover
         return list(values)
 
 
-# --fast collapses the basis sweep to a single representative per axis. ``hermite``
-# is the historical default; ``fourier`` is the smallest extra-bases family.
+# --fast collapses the basis sweep to a single representative per axis. ``hermite`` is the historical default; ``fourier`` is the smallest extra-bases family.
 _POLY_BASES_FAST = fast_subset(["hermite", "legendre", "chebyshev", "laguerre"], representative="hermite")
 _EXTRA_BASES_FAST = fast_subset(["fourier", "rbf", "sigmoid", "pade"], representative="fourier")
 _DEGREES_FAST = fast_subset([1, 2, 3, 4], representative=2)

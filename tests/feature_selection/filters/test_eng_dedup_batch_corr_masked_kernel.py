@@ -1,14 +1,11 @@
-"""Wave 11 (Category 3) M4: the cross-stage engineered-column dedup in ``_fit_impl_core.py`` (~line 4700)
-called ``np.corrcoef`` one pair at a time over up to ~200 engineered columns (O(K^2)). Fixed via
-``_eng_dedup_batch_corr.one_vs_many_abs_corr_masked``: an APPEND-ONLY rank buffer (never re-copied) plus a
-boolean active mask, so a fully-finite candidate's comparisons against every fully-finite kept column batch
-in one parallel call. (A first-cut design that re-``np.vstack``ed the current kept set on every candidate
-was measured as a NET LOSS -- O(K^2 * n) memcpy, same order as the corrcoef calls it replaced -- and was
-replaced by this append-only design; see the module docstring.)
+"""Wave 11 (Category 3) M4: the cross-stage engineered-column dedup in ``_fit_impl_core.py`` (~line 4700) called ``np.corrcoef`` one pair at a time over up to ~200
+engineered columns (O(K^2)). Fixed via ``_eng_dedup_batch_corr.one_vs_many_abs_corr_masked``: an APPEND-ONLY rank buffer (never re-copied) plus a boolean active
+mask, so a fully-finite candidate's comparisons against every fully-finite kept column batch in one parallel call. (A first-cut design that re-``np.vstack``ed
+the current kept set on every candidate was measured as a NET LOSS -- O(K^2 * n) memcpy, same order as the corrcoef calls it replaced -- and was replaced by
+this append-only design; see the module docstring.)
 
-This pins the batched kernel against a brute-force one-vs-many ``np.corrcoef`` reference, and separately
-pins the full dedup ALGORITHM (old per-pair loop vs. new masked-buffer integration) via a standalone
-reproduction of both, matching the real ``_fit_impl_core.py`` block line for line.
+This pins the batched kernel against a brute-force one-vs-many ``np.corrcoef`` reference, and separately pins the full dedup ALGORITHM (old per-pair loop vs.
+new masked-buffer integration) via a standalone reproduction of both, matching the real ``_fit_impl_core.py`` block line for line.
 """
 
 from __future__ import annotations
@@ -79,11 +76,10 @@ def _eng_dedup_prefer(cand, kept, mig_set, eng_mi):
 def _old_dedup(X, eng_cols_appended, mig_set, eng_mi):
     """Frozen copy of the pre-fix O(K^2) per-pair np.corrcoef dedup loop, walked in the order production now walks.
 
-    What this reference exists to pin is the CORRELATION path: per-pair ``np.corrcoef`` against the batched masked kernel. It is not a
-    reference for the scan ORDER, which production deliberately changed: a 0.99 rank correlation is not transitive, so comparing each
-    candidate only against what is currently kept made the survivor set depend on the order the upstream families happened to append in.
-    Production now walks strongest-first so the survivor set is a function of the values instead. Holding this copy at the old emission
-    order would make the comparison below about that policy change rather than about the kernel.
+    What this reference exists to pin is the CORRELATION path: per-pair ``np.corrcoef`` against the batched masked kernel. It is not a reference for the scan ORDER,
+    which production deliberately changed: a 0.99 rank correlation is not transitive, so comparing each candidate only against what is currently kept made the
+    survivor set depend on the order the upstream families happened to append in. Production now walks strongest-first so the survivor set is a function of the
+    values instead. Holding this copy at the old emission order would make the comparison below about that policy change rather than about the kernel.
     """
     from mlframe.feature_selection.filters._mrmr_fit_impl._eng_dedup_scan import _strongest_first_order
 
@@ -142,9 +138,8 @@ def _old_dedup(X, eng_cols_appended, mig_set, eng_mi):
 def _new_dedup(X, eng_cols_appended, mig_set, eng_mi, adaptive_fourier_keep=frozenset()):
     """Call the production scan.
 
-    This used to be a local re-implementation of the ``_fit_impl_core`` block. It had already drifted: it
-    lacked the adaptive-Fourier force-keep and the duplicate-column-label collapse, so the comparison below
-    pinned the batched kernel against a policy production no longer runs.
+    This used to be a local re-implementation of the ``_fit_impl_core`` block. It had already drifted: it lacked the adaptive-Fourier force-keep and the
+    duplicate-column-label collapse, so the comparison below pinned the batched kernel against a policy production no longer runs.
     """
     from mlframe.feature_selection.filters._mrmr_fit_impl._eng_dedup_scan import scan_engineered_duplicates
 

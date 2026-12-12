@@ -1,18 +1,13 @@
 """Leaf module: shared helpers, constants and numba probe for ``mlframe.models.ensembling``.
 
-Carved out so the sibling modules (``_ensembling_score``,
-``_ensembling_process_method``, ``_ensembling_predict``,
-``_ensembling_quality_gate``) can import their shared dependencies from a
-leaf instead of from ``ensembling.py`` itself.
+Carved out so the sibling modules (``_ensembling_score``, ``_ensembling_process_method``, ``_ensembling_predict``, ``_ensembling_quality_gate``) can import
+their shared dependencies from a leaf instead of from ``ensembling.py`` itself.
 
-That dodges the ``ensembling -> sibling -> ensembling`` import-cycle that
-``tests/test_meta/test_no_import_cycles.py`` flags as a hard fail (the
-parent re-imports the sibling at the bottom; the sibling needs helpers
-defined in the parent above).
+That dodges the ``ensembling -> sibling -> ensembling`` import-cycle that ``tests/test_meta/test_no_import_cycles.py`` flags as a hard fail (the parent
+re-imports the sibling at the bottom; the sibling needs helpers defined in the parent above).
 
-Every name here is bit-for-bit identical to the pre-split definition in
-``ensembling.py``; the parent re-exports each name so historical
-``from mlframe.models.ensembling import X`` imports continue to resolve.
+Every name here is bit-for-bit identical to the pre-split definition in ``ensembling.py``; the parent re-exports each name so historical ``from
+mlframe.models.ensembling import X`` imports continue to resolve.
 """
 
 from __future__ import annotations
@@ -45,20 +40,16 @@ from mlframe.feature_engineering.numerical import compute_numaggs, get_numaggs_n
 
 SIMPLE_ENSEMBLING_METHODS: list = "arithm harm median quad qube geo".split()
 
-# Optional numba accelerator for the per-member MAE/STD reduction.
-# Compiled once at import time so the hot path never pays the JIT cost. The size dispatcher
-# (`_per_member_mae_std`) routes to the JIT version only when input is large enough to dominate
-# the call-overhead -- for typical 5-model x ~1k-row ensembles the pure-numpy path is faster.
+# Optional numba accelerator for the per-member MAE/STD reduction. Compiled once at import time so the hot path never pays the JIT cost. The size dispatcher
+# (`_per_member_mae_std`) routes to the JIT version only when input is large enough to dominate the call-overhead -- for typical 5-model x ~1k-row ensembles the
+# pure-numpy path is faster.
 try:  # pragma: no cover -- env-dependent
     import numba as _numba
 
-    # switched from the naive E[X^2]-E[X]^2
-    # variance formula to a two-pass mean+deviation form, which is
+    # switched from the naive E[X^2]-E[X]^2 variance formula to a two-pass mean+deviation form, which is
     # numerically stable for the regression-scale inputs (|d| ~ 1e3+) that
-    # the previous form lost precision on. The ``< 0`` clamp left behind
-    # in the source proved the cancellation was real. ``fastmath=False``
-    # now so reductions stay associative-stable; for K independent members
-    # the prange parallelism still gives the speedup we want.
+    # the previous form lost precision on. The ``< 0`` clamp left behind in the source proved the cancellation was real. ``fastmath=False`` now so reductions stay
+    # associative-stable; for K independent members the prange parallelism still gives the speedup we want.
     @_numba.njit(parallel=True, fastmath=False, cache=True)
     def _per_member_mae_std_njit(arr, median_preds):
         """Per-member MAE and std of |arr[k] - median_preds| via a two-pass (mean, then sum-of-squared-deviations) reduction, parallel over K members; supports both 2-D (K, N) and 3-D (K, N, C) input, the latter averaging per-column stats over C."""
@@ -89,17 +80,11 @@ try:  # pragma: no cover -- env-dependent
                 out_mae[k] = mae
                 out_std[k] = _var**0.5
         else:
-            # 3-D (K, N, C): per-COLUMN MAE & std over the N axis, then averaged
-            # across the C columns -- matches the numpy path exactly
-            # (mae_per_col / std_per_col -> mean over C). The std MUST be
-            # computed per column (anchored at that column's own mean) and only
-            # then averaged: a pooled N*C series anchored at the global mean is a
-            # DIFFERENT statistic (it folds in between-column variance), which is
-            # the ~1e-4 disagreement that previously kept 3-D off the numba path.
-            # MAE is unaffected (pooled mean == per-column-then-averaged), but it
-            # is accumulated per column here for symmetry. Two-pass per column
-            # (mean, then sum of squared deviations) keeps the same
-            # no-catastrophic-cancellation guarantee as the 2-D branch.
+            # 3-D (K, N, C): per-COLUMN MAE & std over the N axis, then averaged across the C columns -- matches the numpy path exactly (mae_per_col / std_per_col -> mean
+            # over C). The std MUST be computed per column (anchored at that column's own mean) and only then averaged: a pooled N*C series anchored at the global mean is a
+            # DIFFERENT statistic (it folds in between-column variance), which is the ~1e-4 disagreement that previously kept 3-D off the numba path. MAE is unaffected
+            # (pooled mean == per-column-then-averaged), but it is accumulated per column here for symmetry. Two-pass per column (mean, then sum of squared deviations) keeps
+            # the same no-catastrophic-cancellation guarantee as the 2-D branch.
             C = arr.shape[2]
             for k in _numba.prange(K):
                 mae_acc = 0.0
@@ -113,8 +98,7 @@ try:  # pragma: no cover -- env-dependent
                             d = -d
                         _s_diff += d
                     mae_c = _s_diff / N
-                    # Pass 2: this column's deviation sum-of-squares anchored at
-                    # its own mean (each summand non-negative -> stable).
+                    # Pass 2: this column's deviation sum-of-squares anchored at its own mean (each summand non-negative -> stable).
                     _s_dev_sq = 0.0
                     for i in range(N):
                         d = arr[k, i, c] - median_preds[i, c]
@@ -132,38 +116,27 @@ try:  # pragma: no cover -- env-dependent
 
     @_numba.njit(parallel=True, fastmath=False, cache=True)
     def _rrf_aggregate_probs_njit(preds_arr: np.ndarray, k: int) -> np.ndarray:
-        """Parallel-over-M reciprocal-rank fusion of a (M, N, K) probability
-        tensor. Each member's argsort over the N axis is independent across
-        members; ``prange`` exploits multi-core CPUs to amortise the dominant
-        O(N log N) sort cost.
+        """Parallel-over-M reciprocal-rank fusion of a (M, N, K) probability tensor. Each member's argsort over the N axis is independent across members; ``prange``
+        exploits multi-core CPUs to amortise the dominant O(N log N) sort cost.
 
-        fastmath=False because ``1.0 / (k + rank + 1)`` is exact float
-        division; fast-math reciprocal-approximations would drift the
-        per-row sums on long N.
+        fastmath=False because ``1.0 / (k + rank + 1)`` is exact float division; fast-math reciprocal-approximations would drift the per-row sums on long N.
 
         Memory: allocates a (M, N, K) float64 intermediate (M*N*K*8 bytes).
-        The dispatcher in ``_rrf_aggregate_probs`` guards via input-size
-        threshold so this kernel only fires when the allocation fits.
+        The dispatcher in ``_rrf_aggregate_probs`` guards via input-size threshold so this kernel only fires when the allocation fits.
 
-        Bench results (2026-05-19, ``mlframe._benchmarks.bench_ensemble_rrf``)
-        show 2.65x-4.06x speedup vs numpy across (M=5/10/20) x (N=10k/100k/1M)
-        x (K=2/3) on the dev host; equivalence to ~1e-16 max abs delta.
+        Bench results (2026-05-19, ``mlframe._benchmarks.bench_ensemble_rrf``) show 2.65x-4.06x speedup vs numpy across (M=5/10/20) x (N=10k/100k/1M) x (K=2/3) on the
+        dev host; equivalence to ~1e-16 max abs delta.
         """
         M, N, K = preds_arr.shape
         per_member_recip = np.zeros((M, N, K), dtype=np.float64)
         for m in _numba.prange(M):
             for k_class in range(K):
                 col_m = -preds_arr[m, :, k_class]
-                # Stable sort so equal probabilities form contiguous runs in
-                # `order`. numba's argsort supports only "quicksort"/"mergesort";
-                # mergesort is the stable one.
+                # Stable sort so equal probabilities form contiguous runs in `order`. numba's argsort supports only "quicksort"/"mergesort"; mergesort is the stable one.
                 order = np.argsort(col_m, kind="mergesort")
-                # Canonical RRF assigns TIED items EQUAL (averaged) ranks so
-                # genuine ties contribute identical reciprocal-rank mass
-                # regardless of array index. Detect tied runs of equal
-                # `col_m` value and give every member of a run the average of
-                # the 1-based positions it spans. Matches scipy
-                # rankdata(method="average") used in the numpy fallback.
+                # Canonical RRF assigns TIED items EQUAL (averaged) ranks so genuine ties contribute identical reciprocal-rank mass regardless of array index. Detect tied runs of
+                # equal `col_m` value and give every member of a run the average of the 1-based positions it spans. Matches scipy rankdata(method="average") used in the numpy
+                # fallback.
                 n_pos = 0
                 while n_pos < N:
                     j = n_pos + 1
@@ -198,11 +171,9 @@ except ImportError:  # pragma: no cover
 
 from ._combine_fallback import _finite_member_mean
 
-# Rank-fusion methods are NOT moment-based (RRF / Borda operate on rank
-# positions, not on raw values), so they live in their own bucket and are
-# not in SIMPLE_ENSEMBLING_METHODS by default. Classification flavours in
-# score_ensemble opt-in by extending the iteration list at call-site;
-# regression must skip RRF entirely (no rank notion on continuous y).
+# Rank-fusion methods are NOT moment-based (RRF / Borda operate on rank positions, not on raw values), so they live in their own bucket and are not in
+# SIMPLE_ENSEMBLING_METHODS by default. Classification flavours in score_ensemble opt-in by extending the iteration list at call-site; regression must skip RRF
+# entirely (no rank notion on continuous y).
 RANK_FUSION_METHODS: list = ["rrf", "rank_average"]
 
 _MEANS_COLS: list = "arimean,quadmean,qubmean,geomean,harmmean".split(",")
@@ -218,24 +189,19 @@ basic_features_names = get_basic_feature_names(
 # Streaming-accumulator Protocol -- Session 2
 # =============================================================================
 #
-# Pluggable interface for ensemble aggregation that consumes one (N, K)
-# probability matrix at a time, without materialising the full (M, N, K)
-# tensor. Today's `ensemble_probabilistic_predictions` uses materialised
-# `_preds_arr` (1 copy peak) -- fine up to ~M=6, N=1M, K=5 (~240MB). For
-# bigger frames (prod 9M-row), implementations of this Protocol drop the
-# peak to O(N*K) by streaming.
+# Pluggable interface for ensemble aggregation that consumes one (N, K) probability matrix at a time, without materialising the full (M, N, K) tensor. Today's
+# `ensemble_probabilistic_predictions` uses materialised `_preds_arr` (1 copy peak) -- fine up to ~M=6, N=1M, K=5 (~240MB). For bigger frames (prod 9M-row),
+# implementations of this Protocol drop the peak to O(N*K) by streaming.
 #
 # Currently provided:
-# - `_WelfordAccumulator` -- single-pass mean / variance via Welford. Used
-#   directly by future big-frame ensembling path.
+# - `_WelfordAccumulator` -- single-pass mean / variance via Welford. Used directly by future big-frame ensembling path.
 #
 # Planned:
 # - `_KahanTwoPassAccumulator` -- exact mean+var via Kahan-2pass (best precision)
 # - `_PSquaredQuantileAccumulator` -- fixed-memory streaming quantile for median
 # - `_TDigestAccumulator` -- alternative quantile sketch
 #
-# See docs/NUMERICAL_STABILITY_REPORT.md for empirical comparison of
-# Welford / Kahan / naive on 7 synthetic distributions.
+# See docs/NUMERICAL_STABILITY_REPORT.md for empirical comparison of Welford / Kahan / naive on 7 synthetic distributions.
 
 
 class StreamingAccumulator:
@@ -243,11 +209,9 @@ class StreamingAccumulator:
 
     Concrete implementations:
     - ``push(arr)``: consume one (N, K) probability matrix
-    - ``result()``: return ``dict[str, np.ndarray]`` with computed
-      statistics ('mean', 'std', 'min', 'max', 'geomean', etc.)
+    - ``result()``: return ``dict[str, np.ndarray]`` with computed statistics ('mean', 'std', 'min', 'max', 'geomean', etc.)
 
-    Memory budget: O(N*K) per accumulator instance (a few persistent
-    accumulator arrays). Independent of M (number of models in ensemble).
+    Memory budget: O(N*K) per accumulator instance (a few persistent accumulator arrays). Independent of M (number of models in ensemble).
     """
 
     def push(self, arr: np.ndarray) -> None:
@@ -265,12 +229,10 @@ class _WelfordAccumulator(StreamingAccumulator):
     Extends the classical scalar Welford to elementwise (N, K) updates.
     Memory: 4 persistent arrays of (N, K) -- mean, M2, min, max.
 
-    Numerical stability: same as scalar Welford (each delta = arr - mean
-    operates on differences of similar magnitude to var, no catastrophic
-    cancellation). Per benchmarks (docs/NUMERICAL_STABILITY_REPORT.md):
-    Welford recovers 19-37x precision on long arrays of well-conditioned
-    data; loses to Kahan-2pass on extreme cancellation cases (large mean +
-    smooth variance) -- for those use ``_KahanTwoPassAccumulator`` (TBD).
+    Numerical stability: same as scalar Welford (each delta = arr - mean operates on differences of similar magnitude to var, no catastrophic cancellation). Per
+    benchmarks (docs/NUMERICAL_STABILITY_REPORT.md):
+    Welford recovers 19-37x precision on long arrays of well-conditioned data; loses to Kahan-2pass on extreme cancellation cases (large mean + smooth variance) --
+    for those use ``_KahanTwoPassAccumulator`` (TBD).
 
     Usage::
 
@@ -324,9 +286,8 @@ class _WelfordAccumulator(StreamingAccumulator):
     def combine(a: "_WelfordAccumulator", b: "_WelfordAccumulator") -> "_WelfordAccumulator":
         """Exact merge of two Welford accumulators (Chan et al. 1979).
 
-        Enables parallelisation: split models across threads, each thread
-        builds its own Welford, then combine at the end. Result is
-        bit-identical to the single-stream version (no precision loss).
+        Enables parallelisation: split models across threads, each thread builds its own Welford, then combine at the end. Result is bit-identical to the single-stream
+        version (no precision loss).
         """
         if a.n == 0:
             return b
@@ -343,13 +304,10 @@ class _WelfordAccumulator(StreamingAccumulator):
         return out
 
 
-# Streaming median (P^2-Quantile sketch, Jain & Chlamtac 1985) intentionally
-# NOT implemented (explicit-design-decision (wave 69)). For typical
-# M=5-10 ensembling members, exact materialised median via np.nanmedian(preds, axis=0)
-# is O(1) wallclock + O(M*N*K) memory which fits the budget. P^2 wins only on
-# big-M streams (CV with 100+ folds) and a correct (N, K)-vectorised impl
-# needs a numba per-cell loop. Welford-mode median raises NotImplementedError
-# in ensemble_probabilistic_predictions_streaming as the explicit signal-to-caller.
+# Streaming median (P^2-Quantile sketch, Jain & Chlamtac 1985) intentionally NOT implemented (explicit-design-decision (wave 69)). For typical M=5-10 ensembling
+# members, exact materialised median via np.nanmedian(preds, axis=0) is O(1) wallclock + O(M*N*K) memory which fits the budget. P^2 wins only on big-M streams (CV
+# with 100+ folds) and a correct (N, K)-vectorised impl needs a numba per-cell loop. Welford-mode median raises NotImplementedError in
+# ensemble_probabilistic_predictions_streaming as the explicit signal-to-caller.
 
 # *****************************************************************************************************************************************************
 # Core ensembling functionality
@@ -359,11 +317,8 @@ class _WelfordAccumulator(StreamingAccumulator):
 def batch_numaggs(predictions: np.ndarray, get_numaggs_names_len: int, numaggs_kwds: dict, means_only: bool = True) -> np.ndarray:
     """Row-wise numeric-aggregate features for a (N, K) prediction matrix.
 
-    Builds a ``(N, get_numaggs_names_len)`` float32 feature matrix by
-    applying :func:`compute_numerical_aggregates_numba` to each row of
-    ``predictions``. Shared by the ensembling-diversity check and quality
-    gate so each member-prediction batch only pays the numba dispatch
-    once per fold.
+    Builds a ``(N, get_numaggs_names_len)`` float32 feature matrix by applying :func:`compute_numerical_aggregates_numba` to each row of ``predictions``. Shared by
+    the ensembling-diversity check and quality gate so each member-prediction batch only pays the numba dispatch once per fold.
     """
     row_features = np.empty(shape=(len(predictions), get_numaggs_names_len), dtype=np.float32)
     for i in range(len(predictions)):
@@ -390,9 +345,8 @@ def enrich_ensemble_preds_with_numaggs(
 
     if models_names is None:
         models_names = []
-    # Copy rather than mutate the caller's dict in place: a caller who passes numaggs_kwds and reuses it
-    # for other calls (or reads it afterward) would silently see directional_only/return_hurst/
-    # return_entropy keys added by this function.
+    # Copy rather than mutate the caller's dict in place: a caller who passes numaggs_kwds and reuses it for other calls (or reads it afterward) would silently see
+    # directional_only/return_hurst/ return_entropy keys added by this function.
     numaggs_kwds = dict(numaggs_kwds) if numaggs_kwds is not None else {"whiten_means": False}
 
     if predictions.shape[1] >= 10:
@@ -459,18 +413,13 @@ def enrich_ensemble_preds_with_numaggs(
 def _rrf_aggregate_probs(preds_arr: np.ndarray, k: int = 60) -> np.ndarray:
     """Per-class RRF aggregation of a stacked (M, N, K) probability tensor.
 
-    Each member's per-class column is ranked across the N rows independently
-    (descending: higher probability -> rank 1). The reciprocal-rank score
-    ``1/(k + rank)`` is summed across members. The per-row K-vector is then
-    re-normalised to sum to 1 so the output remains a proper probability
-    distribution (per-row min-max-to-sum-1 is monotone in the RRF score and
-    keeps the simplex invariant that AUC / logloss expect).
+    Each member's per-class column is ranked across the N rows independently (descending: higher probability -> rank 1). The reciprocal-rank score ``1/(k + rank)``
+    is summed across members. The per-row K-vector is then re-normalised to sum to 1 so the output remains a proper probability distribution (per-row
+    min-max-to-sum-1 is monotone in the RRF score and keeps the simplex invariant that AUC / logloss expect).
 
-    The 1-D scalar-binary case is handled implicitly: when K=1, the re-norm
-    step collapses to all-ones which is wrong for binary -- callers passing
-    a (N, 1) shape get the raw RRF score back (no normalisation), and the
-    binary path in score_ensemble drives this via the (N, 2) two-column
-    probability matrix that classifiers already emit.
+    The 1-D scalar-binary case is handled implicitly: when K=1, the re-norm step collapses to all-ones which is wrong for binary -- callers passing a (N, 1) shape
+    get the raw RRF score back (no normalisation), and the binary path in score_ensemble drives this via the (N, 2) two-column probability matrix that classifiers
+    already emit.
     """
     if preds_arr.ndim != 3:
         # Promote (M, N) -> (M, N, 1) for the scalar / 1-D path
@@ -484,14 +433,10 @@ def _rrf_aggregate_probs(preds_arr: np.ndarray, k: int = 60) -> np.ndarray:
             M, N,
         )
 
-    # Numba parallel-over-M fastpath. Bench (
-    # mlframe._benchmarks.bench_ensemble_rrf) shows 2.6-4.1x speedup across
-    # (M=5/10/20) x (N=10k/100k/1M) x (K=2/3) -- njit wins at every
-    # measured point, equivalence to ~1e-16 max abs delta. The dispatcher
-    # gates on (a) numba available, (b) float64 input, (c) the (M, N, K)
-    # intermediate fits in ~512MB so the kernel doesn't blow up RAM on
-    # extreme (M, N) combinations. K=1 binary-score path also routes
-    # through njit; the final normalisation is K>1 only inside the kernel.
+    # Numba parallel-over-M fastpath. Bench ( mlframe._benchmarks.bench_ensemble_rrf) shows 2.6-4.1x speedup across (M=5/10/20) x (N=10k/100k/1M) x (K=2/3) -- njit
+    # wins at every measured point, equivalence to ~1e-16 max abs delta. The dispatcher gates on (a) numba available, (b) float64 input, (c) the (M, N, K)
+    # intermediate fits in ~512MB so the kernel doesn't blow up RAM on extreme (M, N) combinations. K=1 binary-score path also routes through njit; the final
+    # normalisation is K>1 only inside the kernel.
     _intermediate_bytes = int(M) * int(N) * int(K) * 8
     _use_njit = (
         _HAS_NUMBA_PER_MEMBER
@@ -510,21 +455,16 @@ def _rrf_aggregate_probs(preds_arr: np.ndarray, k: int = 60) -> np.ndarray:
     for k_class in range(K):
         # (M, N) -> per-column ranks across N rows for each member, descending.
         col = preds_arr[:, :, k_class]  # (M, N)
-        # Canonical RRF assigns TIED items EQUAL (averaged) ranks so genuine
-        # ties contribute identical reciprocal-rank mass regardless of their
-        # array index. The prior argsort-of-argsort broke ties by position,
-        # injecting index-dependent fusion noise on equal probabilities. Use
-        # scipy rankdata(method="average") over the N axis. rankdata ranks
-        # ascending (1=smallest); we want 1=largest, so rank on -col. This
-        # CHANGES fused scores on ties vs. the old positional path (a
-        # correctness fix, not bit-identical).
+        # Canonical RRF assigns TIED items EQUAL (averaged) ranks so genuine ties contribute identical reciprocal-rank mass regardless of their array index. The prior
+        # argsort-of-argsort broke ties by position, injecting index-dependent fusion noise on equal probabilities. Use scipy rankdata(method="average") over the N axis.
+        # rankdata ranks ascending (1=smallest); we want 1=largest, so rank on -col. This CHANGES fused scores on ties vs. the old positional path (a correctness fix, not
+        # bit-identical).
         ranks = rankdata(-col, method="average", axis=1)  # (M, N), 1-based avg ranks
         rr = 1.0 / (k + ranks.astype(np.float64))
         aggregated[:, k_class] = rr.sum(axis=0)
 
-    # Re-normalise per-row to sum-1 when K > 1 (proper probability simplex).
-    # K == 1 (1-D binary score path) returns the raw RRF score; the wrapper
-    # call-site clip-to-[0,1] step handles bounding.
+    # Re-normalise per-row to sum-1 when K > 1 (proper probability simplex). K == 1 (1-D binary score path) returns the raw RRF score; the wrapper call-site
+    # clip-to-[0,1] step handles bounding.
     if K > 1:
         row_sums = aggregated.sum(axis=1, keepdims=True)
         # Guard against degenerate row_sum==0 (all members tied identically across all rows)
@@ -543,17 +483,12 @@ def rrf_ensemble(
 ) -> np.ndarray:
     """Reciprocal Rank Fusion ensemble of classifier probability outputs.
 
-    Scale-invariant probabilistic blend: ranks each member's per-class column
-    across the n_samples axis (descending), accumulates ``1/(k + rank)`` and
-    re-normalises rows to a probability distribution. Survives wildly
-    heterogeneous probability scales (calibrated CB ~ [0.1, 0.9], raw sigmoid
-    /100 ~ [0.005, 0.01]) where arithmetic / geometric mean would be dominated
-    by the larger-scale member.
+    Scale-invariant probabilistic blend: ranks each member's per-class column across the n_samples axis (descending), accumulates ``1/(k + rank)`` and re-normalises
+    rows to a probability distribution. Survives wildly heterogeneous probability scales (calibrated CB ~ [0.1, 0.9], raw sigmoid /100 ~ [0.005, 0.01]) where
+    arithmetic / geometric mean would be dominated by the larger-scale member.
 
-    Use this for CLASSIFICATION ensembles only (binary -> (n_samples, 2) or
-    (n_samples,) probability vectors; multiclass -> (n_samples, K)). It has
-    no rank meaning for regression (continuous y has no rank-1 vs rank-N
-    distinction in the same sense).
+    Use this for CLASSIFICATION ensembles only (binary -> (n_samples, 2) or (n_samples,) probability vectors; multiclass -> (n_samples, K)). It has no rank meaning
+    for regression (continuous y has no rank-1 vs rank-N distinction in the same sense).
 
     Parameters
     ----------
@@ -562,8 +497,7 @@ def rrf_ensemble(
         - (n_samples,) for binary positive-class probability
         - (n_samples, K) for K-class probabilities
     k : int
-        RRF damping constant; 60 is the TREC default. Smaller k emphasises
-        the top of each member's ranking; larger k flattens it.
+        RRF damping constant; 60 is the TREC default. Smaller k emphasises the top of each member's ranking; larger k flattens it.
 
     Returns
     -------
@@ -628,24 +562,19 @@ def combine_probs(
 ) -> np.ndarray:  # unused-ok: sample_weight: per-row weights cannot change a within-row blend; accepted so callers share one blend signature
     """Single canonical per-flavour ensemble math, shared by train and predict.
 
-    ``stacked`` is a (K, N, ...) tensor (already filtered to the post-gate member set).
-    The function ONLY does the per-flavour reduction + clip + NaN-fallback; it does NOT
-    run the outlier-member gate, the diversity scan, or the high-corr WARN. Those steps
-    are train-time only and live inside ``ensemble_probabilistic_predictions`` /
-    ``score_ensemble`` because they require ground-truth predictions (val / test / oof)
-    that predict-time replay does not have.
+    ``stacked`` is a (K, N, ...) tensor (already filtered to the post-gate member set). The function ONLY does the per-flavour reduction + clip + NaN-fallback; it
+    does NOT run the outlier-member gate, the diversity scan, or the high-corr WARN. Those steps are train-time only and live inside
+    ``ensemble_probabilistic_predictions`` / ``score_ensemble`` because they require ground-truth predictions (val / test / oof) that predict-time replay does not
+    have.
 
     Extracted to eliminate the previous train-vs-predict math drift (Arch-1):
-    pre-extraction the predict path reimplemented every flavour by hand, missing the
-    train-side zero-handling / clip-before-blend / NaN-fallback. Replay drift surfaced
-    when any member's preds approached 0 / 1 (harm) or had NaN rows (any). One helper,
-    one set of semantics; predict-time output now matches train-stamp within fp64 tol.
+    pre-extraction the predict path reimplemented every flavour by hand, missing the train-side zero-handling / clip-before-blend / NaN-fallback. Replay drift
+    surfaced when any member's preds approached 0 / 1 (harm) or had NaN rows (any). One helper, one set of semantics; predict-time output now matches train-stamp
+    within fp64 tol.
 
-    ``precomputed_weights`` (NNLS-derived, length M aligned with ``stacked`` axis 0) replace
-    the uniform ``1/M`` weight used by the arithm/harm/quad/qube/geo flavours. ``median`` and
-    ``rrf`` ignore the weights silently (no canonical weighted-median/weighted-rank-fusion is
-    in scope here). Validation: shape must be (M,), all entries finite and non-negative; the
-    function renormalises (warn-and-correct) if ``abs(sum(w)-1) > 1e-3``.
+    ``precomputed_weights`` (NNLS-derived, length M aligned with ``stacked`` axis 0) replace the uniform ``1/M`` weight used by the arithm/harm/quad/qube/geo
+    flavours. ``median`` and ``rrf`` ignore the weights silently (no canonical weighted-median/weighted-rank-fusion is in scope here). Validation: shape must be
+    (M,), all entries finite and non-negative; the function renormalises (warn-and-correct) if ``abs(sum(w)-1) > 1e-3``.
     """
     flav = (flavour or "").lower()
     if flav in ("", "arith", "mean"):
@@ -674,9 +603,8 @@ def combine_probs(
     non_finite_mask = ~np.isfinite(combined)
     if non_finite_mask.any():
         _arith = _finite_member_mean(stacked, weights_arr)
-        # hard-assert shape contract -- np.where broadcasts
-        # silently on shape mismatch, which would silently produce wrong-shape
-        # ensemble output if a future flavour returns a different reduce shape.
+        # hard-assert shape contract -- np.where broadcasts silently on shape mismatch, which would silently produce wrong-shape ensemble output if a future flavour
+        # returns a different reduce shape.
         if not (combined.shape == _arith.shape):
             raise AssertionError(f"ensemble combine: shape mismatch combined={combined.shape} vs arith fallback={_arith.shape}")
         combined = np.where(non_finite_mask, _arith, combined)
@@ -717,21 +645,14 @@ def _combine_stacked_by_flavour(flav, stacked, weights_arr, rrf_k):
         else:
             combined = np.mean(stacked, axis=0)
     elif flav == "median":
-        # sample_weight is a per-ROW vector (length N), not a per-MEMBER vector, so it cannot be
-        # applied to a reduction over axis=0 (the member axis, length M) -- passing it as
-        # np.quantile(..., axis=0, weights=sample_weight) is a shape/semantic mismatch (mirrors the
-        # already-fixed bug at the sibling _compute_outlier_gate call site in predict.py). This
-        # flavour's own docstring already documents "median ignores weights silently" for
-        # precomputed_weights (the member-axis weights); sample_weight is ignored here for the same
-        # reason -- there is no member axis for a per-row weight to apply to.
+        # sample_weight is a per-ROW vector (length N), not a per-MEMBER vector, so it cannot be applied to a reduction over axis=0 (the member axis, length M) -- passing
+        # it as np.quantile(..., axis=0, weights=sample_weight) is a shape/semantic mismatch (mirrors the already-fixed bug at the sibling _compute_outlier_gate call site
+        # in predict.py). This flavour's own docstring already documents "median ignores weights silently" for precomputed_weights (the member-axis weights);
+        # sample_weight is ignored here for the same reason -- there is no member axis for a per-row weight to apply to.
         #
-        # ``np.median`` over ``np.quantile(stacked, 0.5, axis=0)`` -- same
-        # rationale as the iter119 fix in ``compute_member_quality_gate``:
-        # ``np.quantile`` with q=0.5 falls back to apply_along_axis, while
-        # ``np.median`` uses numpy's dedicated C reduction. Bench at the
-        # c0056 multilabel-chain shapes (K=3, N=40k, C=3) shows 11 ms ->
-        # 7 ms (~1.5x); 2-D (K=3, N=200k): 19 ms -> 11 ms (~1.7x). Both
-        # propagate NaN identically -- the existing non_finite_mask
+        # ``np.median`` over ``np.quantile(stacked, 0.5, axis=0)`` -- same rationale as the iter119 fix in ``compute_member_quality_gate``:
+        # ``np.quantile`` with q=0.5 falls back to apply_along_axis, while ``np.median`` uses numpy's dedicated C reduction. Bench at the c0056 multilabel-chain shapes
+        # (K=3, N=40k, C=3) shows 11 ms -> 7 ms (~1.5x); 2-D (K=3, N=200k): 19 ms -> 11 ms (~1.7x). Both propagate NaN identically -- the existing non_finite_mask
         # arith-fallback further below catches any NaN cells either way.
         combined = np.median(stacked, axis=0)
     elif flav == "quad":
@@ -741,13 +662,10 @@ def _combine_stacked_by_flavour(flav, stacked, weights_arr, rrf_k):
         else:
             combined = np.sqrt(np.mean(sq, axis=0))
     elif flav == "qube":
-        # Underflow guard: for extremely-small positive probs, cbrt(mean(p^3)) can lose precision
-        # near 1e-100 because p^3 underflows below float64 min. Clip the pre-cube floor at the cube
-        # root of the smallest safe float64 (~1e-103), but per-CELL on the positive-value mask -- a
-        # global (stacked > 0).all() gate would disable the clip for the WHOLE tensor the moment any
-        # single unrelated cell is exactly 0, leaving every other tiny-positive cell unprotected.
-        # Exact-zero cells are left untouched (0**3 == 0 exactly, no underflow to guard against, and
-        # bumping them to 1e-103 would corrupt a legitimately-zero probability).
+        # Underflow guard: for extremely-small positive probs, cbrt(mean(p^3)) can lose precision near 1e-100 because p^3 underflows below float64 min. Clip the pre-cube
+        # floor at the cube root of the smallest safe float64 (~1e-103), but per-CELL on the positive-value mask -- a global (stacked > 0).all() gate would disable the
+        # clip for the WHOLE tensor the moment any single unrelated cell is exactly 0, leaving every other tiny-positive cell unprotected. Exact-zero cells are left
+        # untouched (0**3 == 0 exactly, no underflow to guard against, and bumping them to 1e-103 would corrupt a legitimately-zero probability).
         _safe = np.where(stacked > 0, np.maximum(stacked, 1e-103), stacked)
         cu = _safe * _safe * _safe
         if weights_arr is not None:

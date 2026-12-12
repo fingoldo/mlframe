@@ -1,24 +1,17 @@
 """Symmetric-Uncertainty pairwise clustering for ShapProxiedFS.
 
-Sibling module of ``_shap_proxy_cluster.py`` (Pearson-based clustering). Reuses
-the pre-binned per-column class arrays produced by MRMR's ``categorize_dataset``
-(surfaced via ``MRMR.export_artifacts()['bins']``) so two features are linked
-into the same cluster when ``SU(X_i, X_j) >= threshold``. Catches non-linear
+Sibling module of ``_shap_proxy_cluster.py`` (Pearson-based clustering). Reuses the pre-binned per-column class arrays produced by MRMR's ``categorize_dataset``
+(surfaced via ``MRMR.export_artifacts()['bins']``) so two features are linked into the same cluster when ``SU(X_i, X_j) >= threshold``. Catches non-linear
 redundancy (XOR, saddle, sinusoidal) that the Pearson backend misses because
 ``|corr|`` is near zero on those relationships even when full mutual
 information is high.
 
-The return contract mirrors ``cluster_correlated_features``: an ``np.ndarray``
-of cluster labels with shape ``(n_features,)`` indexed 0..K-1 contiguous, so
-the downstream ``build_unit_matrix`` / ``cluster_summary`` callers stay
-unchanged.
+The return contract mirrors ``cluster_correlated_features``: an ``np.ndarray`` of cluster labels with shape ``(n_features,)`` indexed 0..K-1 contiguous, so the
+downstream ``build_unit_matrix`` / ``cluster_summary`` callers stay unchanged.
 
-Reuses ``compute_su_from_classes(classes_x, freqs_x, classes_y, freqs_y)`` from
-``filters.info_theory`` (numba-cached) — same SU primitive the MRMR screen and
-DCD pairwise SU branch run. The marginal entropies (and bincount frequencies)
-are cached per column inside one ``cluster_correlated_features_su`` call so
-each column's marginal pass runs once even though the column appears in
-``n_features - 1`` pairs.
+Reuses ``compute_su_from_classes(classes_x, freqs_x, classes_y, freqs_y)`` from ``filters.info_theory`` (numba-cached) — same SU primitive the MRMR screen and
+DCD pairwise SU branch run. The marginal entropies (and bincount frequencies) are cached per column inside one ``cluster_correlated_features_su`` call so each
+column's marginal pass runs once even though the column appears in ``n_features - 1`` pairs.
 """
 
 from __future__ import annotations
@@ -55,9 +48,8 @@ def _resolve_parallel_min_features(default: int = 50) -> int:
     Below this width the per-pair work is small enough that prange thread-spawn dwarfs
     the saved CPU time. Above it, the O(f^2) pair count scales the wall and parallel pays off.
 
-    A cache-tuned override was attempted here via the non-existent ``kernel_tuning_cache.get(key,
-    default=...)`` API described in ``_shap_proxy_cluster_su_bitmap._resolve_bitmap_min_features`` -
-    removed as dead, always-``default``-returning code."""
+    A cache-tuned override was attempted here via the non-existent ``kernel_tuning_cache.get(key, default=...)`` API described in
+    ``_shap_proxy_cluster_su_bitmap._resolve_bitmap_min_features`` - removed as dead, always-``default``-returning code."""
     return default
 
 
@@ -79,8 +71,7 @@ def cluster_su_gpu_available() -> bool:
     Returns True iff ``cupy`` imports cleanly AND ``cp.cuda.runtime.getDeviceCount() > 0``
     AND a tiny float32 allocation round-trips. The result is cached for the process
     lifetime: probing is cheap on the hit path (single dict lookup) but the first call
-    pays the cupy import + nvrtc init, which we don't want to repeat across pair-loop
-    calls.
+    pays the cupy import + nvrtc init, which we don't want to repeat across pair-loop calls.
     """
     global _GPU_AVAILABLE_CACHE
     if _GPU_AVAILABLE_CACHE is not None:
@@ -91,8 +82,7 @@ def cluster_su_gpu_available() -> bool:
         if cp.cuda.runtime.getDeviceCount() <= 0:
             _GPU_AVAILABLE_CACHE = False
             return False
-        # Round-trip a tiny allocation so a half-installed cupy (DLL load OK but device
-        # alloc broken) fails the gate here, not deep inside the kernel.
+        # Round-trip a tiny allocation so a half-installed cupy (DLL load OK but device alloc broken) fails the gate here, not deep inside the kernel.
         probe = cp.zeros(4, dtype=cp.float32)
         _ = probe.sum().get()
         _GPU_AVAILABLE_CACHE = True
@@ -103,11 +93,9 @@ def cluster_su_gpu_available() -> bool:
         _GPU_AVAILABLE_CACHE = False
         return False
     except Exception as exc:
-        # The tiny allocation and its round-trip can fault because another stage or process holds the VRAM at
-        # that instant -- a moment, not a missing device. Caching it puts the whole cluster-SU pair loop on
-        # the CPU for every later fit() in this process, which is exactly the cost the cache was meant to
-        # avoid paying once. Left uncached so the next call re-probes; the sibling
-        # `_shap_proxy_prefilter.gpu_model_available` already draws this line the same way.
+        # The tiny allocation and its round-trip can fault because another stage or process holds the VRAM at that instant -- a moment, not a missing device. Caching it
+        # puts the whole cluster-SU pair loop on the CPU for every later fit() in this process, which is exactly the cost the cache was meant to avoid paying once. Left
+        # uncached so the next call re-probes; the sibling `_shap_proxy_prefilter.gpu_model_available` already draws this line the same way.
         logger.warning("cupy/CUDA probe failed transiently (%s: %s); will re-probe rather than disabling cluster-SU GPU for the process", type(exc).__name__, exc)
         return False
 
@@ -148,9 +136,8 @@ def _should_route_su_gpu(
       1. cupy + CUDA device available (``cluster_su_gpu_available()``).
       2. ``n_features >= gpu_min_features`` when given, else the measured per-host CPU-vs-GPU choice (kernel_tuning_cache
          ``shap_proxy_cluster_su_gpu``; fallback width 500 before a sweep has run).
-      3. One-hot working set ``n_features * max_n_bins * n_samples * 4`` bytes fits in
-         ``memory_safety_factor`` of free GPU memory. The 0.5 default leaves headroom for
-         the joint-matrix tensor and cuBLAS scratch.
+      3. One-hot working set ``n_features * max_n_bins * n_samples * 4`` bytes fits in ``memory_safety_factor`` of free GPU memory. The 0.5 default leaves headroom
+         for the joint-matrix tensor and cuBLAS scratch.
     """
     if not cluster_su_gpu_available():
         return False
@@ -164,15 +151,10 @@ def _should_route_su_gpu(
     elif not su_gpu_pays_off(n_features, n_samples):
         return False
     onehot_bytes = int(n_features) * int(max_n_bins) * int(n_samples) * 4
-    # the gate previously sized ONLY
-    # the float32 one-hot and ignored the DOMINANT inner working set - the
-    # einsum joint tensor (chunk, f, mb, mb) plus its float64 siblings (joint_p,
-    # px_outer, safe_outer, ratio, log_ratio). With the old hardcoded chunk=4096
-    # (>= f) that tensor was the FULL f*f*mb^2*8 bytes (~19 GB at f=2000/mb=10)
-    # while the gate only checked ~120 MB -> guaranteed OOM. The kernel now
-    # auto-shrinks the chunk to fit, but if even a SINGLE i-row's working set
-    # (~10 * f * mb^2 * 8 bytes, budgeting the float32 counts + ~5 float64
-    # temporaries) will not fit, we must route to the CPU kernel instead.
+    # the gate previously sized ONLY the float32 one-hot and ignored the DOMINANT inner working set - the einsum joint tensor (chunk, f, mb, mb) plus its float64
+    # siblings (joint_p, px_outer, safe_outer, ratio, log_ratio). With the old hardcoded chunk=4096 (>= f) that tensor was the FULL f*f*mb^2*8 bytes (~19 GB at
+    # f=2000/mb=10) while the gate only checked ~120 MB -> guaranteed OOM. The kernel now auto-shrinks the chunk to fit, but if even a SINGLE i-row's working set
+    # (~10 * f * mb^2 * 8 bytes, budgeting the float32 counts + ~5 float64 temporaries) will not fit, we must route to the CPU kernel instead.
     joint_row_bytes = 10 * int(n_features) * int(max_n_bins) * int(max_n_bins) * 8
     free_bytes = _gpu_free_memory_bytes()
     need_bytes = onehot_bytes + joint_row_bytes
@@ -194,18 +176,14 @@ def _pairwise_su_edges_gpu(
 ) -> np.ndarray:
     """GPU pairwise SU edge scan via batched one-hot @ one-hot.T joints.
 
-    Input has the same column-major layout as ``_pairwise_su_edges`` so the CPU and GPU
-    paths share ``_pack_bins_for_kernel``. The algorithm:
+    Input has the same column-major layout as ``_pairwise_su_edges`` so the CPU and GPU paths share ``_pack_bins_for_kernel``. The algorithm:
 
-      1. Build a padded one-hot tensor ``X_onehot`` of shape ``(n_features, max_nb, n_samples)``
-         float32 on GPU. Padded rows (bin id >= ``nbins[i]``) stay zero so they contribute
-         nothing to joints; constant columns are masked out before edge extraction.
-      2. For each chunk of ``i`` rows compute the joint matrix against ALL ``j > i`` via
-         ``einsum('ias,jbs->ijab', X_onehot[i_chunk], X_onehot)`` -> shape ``(chunk, f, mb, mb)``.
-         The on-device working tensor is ``chunk * f * mb^2 * 8 bytes`` (crit dtype for
-         numerically stable log) which we keep under the ``pair_chunk_size`` cap.
-      3. Compute SU per pair entry-wise: ``mi = sum_{ab} joint_ab * log(joint_ab /
-         (px_a * py_b))`` (skipping zero entries), ``su = 2*mi / (h_i + h_j)``.
+      1. Build a padded one-hot tensor ``X_onehot`` of shape ``(n_features, max_nb, n_samples)`` float32 on GPU. Padded rows (bin id >= ``nbins[i]``) stay zero so
+         they contribute nothing to joints; constant columns are masked out before edge extraction.
+      2. For each chunk of ``i`` rows compute the joint matrix against ALL ``j > i`` via ``einsum('ias,jbs->ijab', X_onehot[i_chunk], X_onehot)`` -> shape ``(chunk,
+         f, mb, mb)``. The on-device working tensor is ``chunk * f * mb^2 * 8 bytes`` (crit dtype for numerically stable log) which we keep under the ``pair_chunk_size``
+         cap.
+      3. Compute SU per pair entry-wise: ``mi = sum_{ab} joint_ab * log(joint_ab / (px_a * py_b))`` (skipping zero entries), ``su = 2*mi / (h_i + h_j)``.
       4. Return ``flags`` of shape ``(n_features, n_features)`` uint8 upper-triangle, matching
          the CPU kernel's contract so the caller's ``np.where`` extraction is unchanged.
     """
@@ -219,8 +197,7 @@ def _pairwise_su_edges_gpu(
     h_dev = cp.asarray(h_marginals, dtype=crit_float_dtype())
     constant_dev = cp.asarray(constant_mask, dtype=cp.bool_)
 
-    # One-hot tensor: positions (f, b, s) = 1 iff bins_packed[f, s] == b. Padded rows
-    # (b >= nbins[f]) stay zero - cheaper than tracking nb_i per pair on GPU.
+    # One-hot tensor: positions (f, b, s) = 1 iff bins_packed[f, s] == b. Padded rows (b >= nbins[f]) stay zero - cheaper than tracking nb_i per pair on GPU.
     onehot = cp.zeros((n_features, max_nb, n_samples), dtype=cp.float32)
     bin_axis = cp.arange(max_nb, dtype=cp.int32).reshape(1, max_nb, 1)
     onehot[:] = (bins_dev[:, None, :] == bin_axis).astype(cp.float32)
@@ -231,13 +208,9 @@ def _pairwise_su_edges_gpu(
 
     flags = cp.zeros((n_features, n_features), dtype=cp.uint8)
 
-    # auto-shrink the i-chunk so the
-    # inner (chunk, f, mb, mb) working set fits in free GPU memory. Budget
-    # ~10 * f * mb^2 * 8 bytes per i-row (float32 joint_counts + the float64
-    # joint_p/px_outer/safe_outer/ratio/log_ratio siblings). The prior hardcoded
-    # 4096 (>= f) allocated the FULL f x f x mb x mb tensor at once -> OOM on any
-    # non-trivial width (~19 GB at f=2000/mb=10 on a 4 GB card). onehot is
-    # already resident, so budget the remaining free memory for the joints.
+    # auto-shrink the i-chunk so the inner (chunk, f, mb, mb) working set fits in free GPU memory. Budget ~10 * f * mb^2 * 8 bytes per i-row (float32 joint_counts +
+    # the float64 joint_p/px_outer/safe_outer/ratio/log_ratio siblings). The prior hardcoded 4096 (>= f) allocated the FULL f x f x mb x mb tensor at once -> OOM on
+    # any non-trivial width (~19 GB at f=2000/mb=10 on a 4 GB card). onehot is already resident, so budget the remaining free memory for the joints.
     _free = _gpu_free_memory_bytes()
     _onehot_bytes = n_features * max_nb * n_samples * 4
     _bytes_per_row = max(1, 10 * n_features * max_nb * max_nb * 8)
@@ -245,17 +218,13 @@ def _pairwise_su_edges_gpu(
     _auto_chunk = max(1, _budget // _bytes_per_row)
     pair_chunk_size = max(1, min(int(pair_chunk_size), int(_auto_chunk), n_features))
 
-    # Chunked i-loop so the einsum's working tensor stays bounded. Each chunk computes
-    # the SU row for all j > i_start.
+    # Chunked i-loop so the einsum's working tensor stays bounded. Each chunk computes the SU row for all j > i_start.
     for i_start in range(0, n_features, pair_chunk_size):
         i_end = min(i_start + pair_chunk_size, n_features)
 
-        # joint[i_local, j, a, b] = sum_s onehot[i_global, a, s] * onehot[j, b, s]
-        # einsum in float32. The joint
-        # COUNTS are integer sums of 0/1 products over <= n_samples (<< 2^24),
-        # exactly representable in float32, so we avoid the prior full float64
-        # copy of the one-hot (onehot.astype(cp.float64) was an unbudgeted
-        # f*mb*n*8 allocation). Cast the integer counts up to float64 for the log.
+        # joint[i_local, j, a, b] = sum_s onehot[i_global, a, s] * onehot[j, b, s] einsum in float32. The joint COUNTS are integer sums of 0/1 products over <= n_samples
+        # (<< 2^24), exactly representable in float32, so we avoid the prior full float64 copy of the one-hot (onehot.astype(cp.float64) was an unbudgeted f*mb*n*8
+        # allocation). Cast the integer counts up to float64 for the log.
         joint_counts = cp.einsum(
             "ias,jbs->ijab",
             onehot[i_start:i_end],
@@ -263,8 +232,7 @@ def _pairwise_su_edges_gpu(
         )
         joint_p = joint_counts.astype(crit_float_dtype()) * inv_n  # (chunk, f, mb, mb)
 
-        # mi = sum_{a,b} joint_p * log(joint_p / (px_i_a * px_j_b)) over a, b
-        # We need px_outer[i_local, j, a, b] = px[i_global, a] * px[j, b].
+        # mi = sum_{a,b} joint_p * log(joint_p / (px_i_a * px_j_b)) over a, b We need px_outer[i_local, j, a, b] = px[i_global, a] * px[j, b].
         px_i = px_dev[i_start:i_end][:, None, :, None]  # (chunk, 1, mb, 1)
         px_j = px_dev[None, :, None, :]  # (1, f, 1, mb)
         px_outer = px_i * px_j  # (chunk, f, mb, mb)
@@ -278,8 +246,7 @@ def _pairwise_su_edges_gpu(
 
         h_i_chunk = h_dev[i_start:i_end][:, None]  # (chunk, 1)
         denom = h_i_chunk + h_dev[None, :]  # (chunk, f)
-        # denom == 0 happens iff BOTH columns have entropy 0 (both constant). For those
-        # pairs ``constant_mask`` already excludes them below.
+        # denom == 0 happens iff BOTH columns have entropy 0 (both constant). For those pairs ``constant_mask`` already excludes them below.
         safe_denom = cp.where(denom > 1e-12, denom, crit_float_dtype()(1.0))
         su = cp.where(denom > 1e-12, 2.0 * mi / safe_denom, crit_float_dtype()(0.0))
 
@@ -310,13 +277,10 @@ def _compute_marginals_packed(
 ) -> None:
     """Fill freqs_packed/h_marginals/constant_mask from bins_packed in one parallel sweep.
 
-    For each feature i (in prange): bincount its row of ``bins_packed`` into the
-    contiguous slice ``freqs_packed[freqs_offsets[i] : freqs_offsets[i + 1]]``, normalize
-    in place to a probability vector, compute Shannon entropy in the same pass, and
-    set ``constant_mask[i]`` from non-zero-bin cardinality. Replaces the prior
-    two-pass Python loop (``_column_marginal`` per column followed by ``_pack_bins_for_kernel``'s
-    per-column entropy Python sum) with a single parallel kernel that touches each
-    column's data exactly once.
+    For each feature i (in prange): bincount its row of ``bins_packed`` into the contiguous slice ``freqs_packed[freqs_offsets[i] : freqs_offsets[i + 1]]``,
+    normalize in place to a probability vector, compute Shannon entropy in the same pass, and set ``constant_mask[i]`` from non-zero-bin cardinality. Replaces the
+    prior two-pass Python loop (``_column_marginal`` per column followed by ``_pack_bins_for_kernel``'s per-column entropy Python sum) with a single parallel kernel
+    that touches each column's data exactly once.
     """
     n_features, n_samples = bins_packed.shape
     inv_n = 1.0 / n_samples if n_samples > 0 else 0.0
@@ -340,8 +304,7 @@ def _compute_marginals_packed(
                 h -= p * math.log(p)
                 nonzero_bins += 1
         h_marginals[i] = h
-        # constant column: only one bin id ever appears (regardless of how many
-        # padded bin slots the cardinality hint allocates).
+        # constant column: only one bin id ever appears (regardless of how many padded bin slots the cardinality hint allocates).
         constant_mask[i] = nonzero_bins <= 1
 
 
@@ -351,15 +314,12 @@ def _setup_su_kernel_inputs(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
     """Fused replacement for ``_column_marginal`` + ``_pack_bins_for_kernel``.
 
-    Single Python pass over ``arrays``: determines per-feature ``nb_i`` (max of observed
-    bin id + 1 and any user hint), writes the int32 column-major ``bins_packed`` buffer,
-    and lays out the ``freqs_offsets`` table. Then a single ``@njit(parallel=True)`` sweep
-    (``_compute_marginals_packed``) fills the marginal probability vectors + Shannon
-    entropies in one parallel pass.
+    Single Python pass over ``arrays``: determines per-feature ``nb_i`` (max of observed bin id + 1 and any user hint), writes the int32 column-major
+    ``bins_packed`` buffer, and lays out the ``freqs_offsets`` table. Then a single ``@njit(parallel=True)`` sweep (``_compute_marginals_packed``) fills the
+    marginal probability vectors + Shannon entropies in one parallel pass.
 
-    Returns ``None`` when columns have heterogeneous sample counts (the dict layout that
-    MRMR's ``categorize_dataset`` produces always shares ``n_samples`` so this is just a
-    defensive guard).
+    Returns ``None`` when columns have heterogeneous sample counts (the dict layout that MRMR's ``categorize_dataset`` produces always shares ``n_samples`` so this
+    is just a defensive guard).
     """
     if not arrays:
         return None
@@ -369,11 +329,10 @@ def _setup_su_kernel_inputs(
             return None
     n_features = len(arrays)
 
-    # Pre-determine nb_i per feature (one .max() per column). The hint overrides the observed max so the joint-counts
-    # dimension matches MRMR's view of the bin space even when a column never realises its highest bin.
-    # A column whose code space is wide (polars Categorical physical codes index a process-wide string cache, so a
-    # 10-level column can carry codes in the 100k range) is relabelled to dense 0..K-1 codes instead: empty bins add
-    # nothing to MI or entropy and the relabel is monotone, so SU is bit-identical while nb drops to the true K.
+    # Pre-determine nb_i per feature (one .max() per column). The hint overrides the observed max so the joint-counts dimension matches MRMR's view of the bin space
+    # even when a column never realises its highest bin. A column whose code space is wide (polars Categorical physical codes index a process-wide string cache, so a
+    # 10-level column can carry codes in the 100k range) is relabelled to dense 0..K-1 codes instead: empty bins add nothing to MI or entropy and the relabel is
+    # monotone, so SU is bit-identical while nb drops to the true K.
     nbins = np.empty(n_features, dtype=np.int64)
     freqs_offsets = np.empty(n_features + 1, dtype=np.int64)
     bins_packed = np.empty((n_features, n_samples), dtype=np.int32, order="C")
@@ -389,8 +348,7 @@ def _setup_su_kernel_inputs(
         else:
             hint = nbins_hints[i] if nbins_hints is not None else 0
             nb = max(observed_max, int(hint) if hint else 0)
-            # Column-major write: each feature's bin ids occupy a contiguous int32 row so the SU kernel's inner sample
-            # loop reads stride-1 strips.
+            # Column-major write: each feature's bin ids occupy a contiguous int32 row so the SU kernel's inner sample loop reads stride-1 strips.
             bins_packed[i, :] = arr.astype(np.int32, copy=False)
         nbins[i] = nb
         freqs_offsets[i] = offset
@@ -401,8 +359,7 @@ def _setup_su_kernel_inputs(
     h_marginals = np.empty(n_features, dtype=_crit_np_dtype())
     constant_mask = np.empty(n_features, dtype=np.bool_)
 
-    # Parallel sweep: bincount + normalize + entropy + constant-mask, all in one
-    # pass per column on a worker thread. Replaces the prior pair of Python loops
+    # Parallel sweep: bincount + normalize + entropy + constant-mask, all in one pass per column on a worker thread. Replaces the prior pair of Python loops
     # (np.bincount in _column_marginal + Python entropy sum in _pack_bins_for_kernel).
     _compute_marginals_packed(
         bins_packed, nbins, freqs_offsets, freqs_packed, h_marginals, constant_mask,
@@ -417,10 +374,8 @@ def _pack_bins_for_kernel(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
     """Pack per-column bin arrays + marginals into the contiguous buffers the kernel reads.
 
-    Returns ``None`` when columns have heterogeneous sample counts (the dict layout
-    that MRMR's ``categorize_dataset`` produces always shares ``n_samples`` so this
-    is just a defensive guard). Each returned array is C-contiguous and dtyped to
-    match the kernel's signature exactly so numba doesn't re-specialize per call.
+    Returns ``None`` when columns have heterogeneous sample counts (the dict layout that MRMR's ``categorize_dataset`` produces always shares ``n_samples`` so this
+    is just a defensive guard). Each returned array is C-contiguous and dtyped to match the kernel's signature exactly so numba doesn't re-specialize per call.
     """
     if not arrays:
         return None
@@ -429,11 +384,9 @@ def _pack_bins_for_kernel(
         if int(a.shape[0]) != n_samples:
             return None
     n_features = len(arrays)
-    # Column-major layout: feature i's per-sample bin ids live in row i so the
-    # kernel's inner sample loop reads two contiguous int32 strips
-    # (bins_packed[i, :] and bins_packed[j, :]) — one cache line load per ~16
-    # samples instead of one per sample under the prior (n_samples, n_features)
-    # row-major layout where the i and j columns lived on different cache lines.
+    # Column-major layout: feature i's per-sample bin ids live in row i so the kernel's inner sample loop reads two contiguous int32 strips (bins_packed[i, :] and
+    # bins_packed[j, :]) — one cache line load per ~16 samples instead of one per sample under the prior (n_samples, n_features) row-major layout where the i and j
+    # columns lived on different cache lines.
     bins_packed = np.empty((n_features, n_samples), dtype=np.int32, order="C")
     nbins = np.empty(n_features, dtype=np.int64)
     freqs_offsets = np.empty(n_features + 1, dtype=np.int64)
@@ -446,9 +399,8 @@ def _pack_bins_for_kernel(
     freqs_packed = np.empty(total_freqs, dtype=_crit_np_dtype())
     offset = 0
     for i, (classes_i, freqs_i) in enumerate(marginals):
-        # classes_i is int64 by construction in _column_marginal; downcast to the
-        # int32 packed dtype (bin ids are tiny, never overflow int32). Writing
-        # the whole row at once stays sequential in the destination buffer.
+        # classes_i is int64 by construction in _column_marginal; downcast to the int32 packed dtype (bin ids are tiny, never overflow int32). Writing the whole row at
+        # once stays sequential in the destination buffer.
         bins_packed[i, :] = classes_i.astype(np.int32, copy=False)
         nb = int(freqs_i.shape[0])
         nbins[i] = nb
@@ -471,10 +423,8 @@ def _resolve_columns(
 ) -> tuple[list[str], list[np.ndarray]]:
     """Materialise an ordered (names, bin-arrays) view of the bins dict.
 
-    ``feature_names`` pins the iteration order so the returned labels array is
-    axis-aligned with the caller's ``X_search.columns``. ``None`` falls back to
-    ``bins.keys()`` order (insertion order; only safe when the caller has not
-    re-ordered the columns since artifact export).
+    ``feature_names`` pins the iteration order so the returned labels array is axis-aligned with the caller's ``X_search.columns``. ``None`` falls back to
+    ``bins.keys()`` order (insertion order; only safe when the caller has not re-ordered the columns since artifact export).
     """
     if feature_names is None:
         names = list(bins.keys())
@@ -490,10 +440,8 @@ def _column_marginal(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return ``(classes_int64, freqs)`` ready for ``compute_su_from_classes``.
 
-    The frequency array is a probability vector (sums to 1 if ``classes.size > 0``);
-    its length matches the maximum observed bin id + 1, or ``n_bins_hint`` if that
-    is larger (keeps the joint-counts matrix dimension matching across pairs even
-    when one column happens to never realise its highest bin in this sample).
+    The frequency array is a probability vector (sums to 1 if ``classes.size > 0``); its length matches the maximum observed bin id + 1, or ``n_bins_hint`` if that
+    is larger (keeps the joint-counts matrix dimension matching across pairs even when one column happens to never realise its highest bin in this sample).
     """
     cls = np.ascontiguousarray(classes, dtype=np.int64)
     if cls.size == 0:
@@ -530,12 +478,9 @@ def _run_cpu_pairwise_su(
 ) -> np.ndarray:
     """Pick the CPU pairwise SU kernel: popcount-bitmap when its gates pass, else scalar.
 
-    Both kernels return identical ``flags`` (uint8 upper-triangle), so the caller
-    treats them interchangeably. The bitmap kernel wins at moderate width with
-    small ``n_bins`` because each per-pair sample sweep collapses to
-    ``n_bins^2 * ceil(n_samples/64)`` POPCNT-AND operations; the scalar kernel
-    stays the fallback for wide bin spaces or tiny widths where the bitmap pack
-    overhead dominates.
+    Both kernels return identical ``flags`` (uint8 upper-triangle), so the caller treats them interchangeably. The bitmap kernel wins at moderate width with small
+    ``n_bins`` because each per-pair sample sweep collapses to ``n_bins^2 * ceil(n_samples/64)`` POPCNT-AND operations; the scalar kernel stays the fallback for
+    wide bin spaces or tiny widths where the bitmap pack overhead dominates.
     """
     if use_bitmap:
         from mlframe.feature_selection.shap_proxied_fs._shap_proxy_cluster_su_bitmap import (
@@ -593,8 +538,7 @@ def _su_labels_via_kernel(
     chance_correct: bool,
 ) -> np.ndarray | None:
     """Cluster labels via the packed prange/GPU pairwise-SU kernels, or ``None`` when packing is unsafe (caller falls back to the serial scan)."""
-    # Fused builder: one Python pass over arrays + one njit(parallel=True) sweep
-    # for bincount/normalize/entropy/constant-mask. Replaces the prior two-pass
+    # Fused builder: one Python pass over arrays + one njit(parallel=True) sweep for bincount/normalize/entropy/constant-mask. Replaces the prior two-pass
     # _column_marginal + _pack_bins_for_kernel chain (both Python-level O(f) loops).
     nbins_hints: list[int] | None
     if nbins_per_feature is not None:
@@ -605,8 +549,7 @@ def _su_labels_via_kernel(
     if packed is not None:
         bins_packed, nbins, freqs_packed, freqs_offsets, h_marginals, constant_mask = packed
 
-        # GPU dispatch: ahead of the prange kernel because the GPU path wins at
-        # f >= gpu_min_features. Falls back transparently if cupy/CUDA misbehave.
+        # GPU dispatch: ahead of the prange kernel because the GPU path wins at f >= gpu_min_features. Falls back transparently if cupy/CUDA misbehave.
         gpu_route = False
         if use_gpu in ("auto", True):
             n_samples_kernel = int(bins_packed.shape[1])
@@ -673,8 +616,7 @@ def _su_labels_serial(
     ej_parts: list[int] = []
     total = 0
 
-    # Serial fallback only reached when use_kernel is False (small width) or packing
-    # was unsafe. Build marginals lazily here so the parallel path (fused builder
+    # Serial fallback only reached when use_kernel is False (small width) or packing was unsafe. Build marginals lazily here so the parallel path (fused builder
     # above) doesn't pay the per-column Python-loop cost.
     marginals: list[tuple[np.ndarray, np.ndarray]] = []
     for name, col in zip(names, arrays):
@@ -733,92 +675,62 @@ def cluster_correlated_features_su(
 ) -> np.ndarray:
     """Cluster features by single-linkage on ``SU(X_i, X_j) >= threshold``.
 
-    Mirrors ``_shap_proxy_cluster.cluster_correlated_features``'s return type
-    (``np.ndarray`` shape ``(n_features,)`` dtype int64, contiguous 0..K-1
-    cluster ids) so the downstream ``build_unit_matrix`` consumer is reused
-    verbatim.
+    Mirrors ``_shap_proxy_cluster.cluster_correlated_features``'s return type (``np.ndarray`` shape ``(n_features,)`` dtype int64, contiguous 0..K-1 cluster ids) so
+    the downstream ``build_unit_matrix`` consumer is reused verbatim.
 
     Parameters
     ----------
     bins
-        ``feature_name -> per-row int bin labels`` (e.g.
-        ``MRMR.export_artifacts()['bins']`` after ``restrict_artifacts``).
+        ``feature_name -> per-row int bin labels`` (e.g. ``MRMR.export_artifacts()['bins']`` after ``restrict_artifacts``).
     threshold
         SU cutoff in [0, 1]. Pairs with ``SU >= threshold`` are linked. The
         scale differs from Pearson ``|corr|``: SU is bounded by 1 but reaches
-        it only for deterministic relationships; mid-strong dependencies
-        cluster around SU ~0.4-0.6. The default 0.5 is calibrated to roughly
+        it only for deterministic relationships; mid-strong dependencies cluster around SU ~0.4-0.6. The default 0.5 is calibrated to roughly
         match the linking density of Pearson at ``|corr| >= 0.7``.
     feature_names
-        Ordering pin. When provided, the returned labels array indexes against
-        this ordering (typically ``X_search.columns``). ``None`` falls back to
-        ``bins.keys()``.
+        Ordering pin. When provided, the returned labels array indexes against this ordering (typically ``X_search.columns``). ``None`` falls back to ``bins.keys()``.
     nbins_per_feature
-        Optional ``feature_name -> bin count`` hint. When supplied, the
-        marginal frequency arrays use this length even if the column never
-        realises its highest bin in the sample, keeping shapes consistent
-        with the MRMR screen's view.
+        Optional ``feature_name -> bin count`` hint. When supplied, the marginal frequency arrays use this length even if the column never realises its highest bin in
+        the sample, keeping shapes consistent with the MRMR screen's view.
     edge_cap
-        Reject the clustering if more than this many above-threshold edges
-        are produced. Mirrors the Pearson backend's safeguard against
-        runaway pair density. Raises ``MemoryError`` if exceeded.
+        Reject the clustering if more than this many above-threshold edges are produced. Mirrors the Pearson backend's safeguard against runaway pair density. Raises
+        ``MemoryError`` if exceeded.
     use_parallel
-        Route the O(f^2) pair scan through the numba prange kernel
-        ``_pairwise_su_edges`` when ``n_features >= parallel_min_features``.
-        Default ``True``. The serial path is kept as the fallback (and the
-        chosen path at small widths where prange thread-spawn dominates).
+        Route the O(f^2) pair scan through the numba prange kernel ``_pairwise_su_edges`` when ``n_features >= parallel_min_features``. Default ``True``. The serial
+        path is kept as the fallback (and the chosen path at small widths where prange thread-spawn dominates).
     parallel_min_features
-        Smallest ``n_features`` at which the parallel kernel is selected.
-        ``None`` consults ``pyutilz.performance.kernel_tuning.cache`` (key
-        ``mlframe.shap_proxied_fs.cluster_su.parallel_min_features``);
-        default 50.
+        Smallest ``n_features`` at which the parallel kernel is selected. ``None`` consults ``pyutilz.performance.kernel_tuning.cache`` (key
+        ``mlframe.shap_proxied_fs.cluster_su.parallel_min_features``); default 50.
     use_gpu
-        ``"auto"`` (default), ``True``, or ``False``. When ``"auto"`` the GPU
-        path runs iff cupy + a CUDA device are present AND ``n_features``
-        exceeds ``gpu_min_features`` AND the one-hot working set fits in 50%
-        of free GPU memory. ``True`` forces the GPU path (still falls back
-        when cupy fails to import). ``False`` keeps the CPU prange kernel.
+        ``"auto"`` (default), ``True``, or ``False``. When ``"auto"`` the GPU path runs iff cupy + a CUDA device are present AND ``n_features`` exceeds
+        ``gpu_min_features`` AND the one-hot working set fits in 50% of free GPU memory. ``True`` forces the GPU path (still falls back when cupy fails to import).
+        ``False`` keeps the CPU prange kernel.
     gpu_min_features
-        Smallest ``n_features`` at which the GPU pairwise-SU kernel beats the
-        CPU prange kernel (cupy launch overhead amortises only above this
-        width). ``None`` consults ``pyutilz.performance.kernel_tuning.cache`` (key
-        ``mlframe.shap_proxied_fs.cluster_su.gpu_min_features``); default 500.
+        Smallest ``n_features`` at which the GPU pairwise-SU kernel beats the CPU prange kernel (cupy launch overhead amortises only above this width). ``None``
+        consults ``pyutilz.performance.kernel_tuning.cache`` (key ``mlframe.shap_proxied_fs.cluster_su.gpu_min_features``); default 500.
     gpu_pair_chunk_size
-        Maximum number of i-rows processed per GPU einsum batch; bounds peak
-        GPU memory at ``chunk * n_features * max_nb^2 * 8`` bytes. Default 4096.
+        Maximum number of i-rows processed per GPU einsum batch; bounds peak GPU memory at ``chunk * n_features * max_nb^2 * 8`` bytes. Default 4096.
     use_bitmap
-        Enable the popcount-bitmap pairwise kernel
-        (``_shap_proxy_cluster_su_bitmap.pairwise_su_edges_bitmap``) when
-        ``n_features >= bitmap_min_features`` AND ``max(n_bins) <= bitmap_max_n_bins``
-        AND ``n_samples`` exceeds the bitmap-amortization floor AND the bitmap
-        memory fits the 256 MB cap. The bitmap path collapses the per-pair
-        sample sweep to ``n_bins^2 * ceil(n_samples/64)`` POPCNT-AND ops with
-        hardware ``POPCNT``; default ``True``. Disable to force the scalar
-        ``_pairwise_su_edges`` kernel (legacy / debug). Routed under the CPU
-        path only - GPU path takes priority when both apply.
+        Enable the popcount-bitmap pairwise kernel (``_shap_proxy_cluster_su_bitmap.pairwise_su_edges_bitmap``) when ``n_features >= bitmap_min_features`` AND
+        ``max(n_bins) <= bitmap_max_n_bins`` AND ``n_samples`` exceeds the bitmap-amortization floor AND the bitmap memory fits the 256 MB cap. The bitmap path
+        collapses the per-pair sample sweep to ``n_bins^2 * ceil(n_samples/64)`` POPCNT-AND ops with hardware ``POPCNT``; default ``True``. Disable to force the scalar
+        ``_pairwise_su_edges`` kernel (legacy / debug). Routed under the CPU path only - GPU path takes priority when both apply.
     bitmap_min_features
-        Smallest ``n_features`` at which the bitmap kernel beats the scalar
-        prange kernel. ``None`` consults ``pyutilz.performance.kernel_tuning.cache``
-        (key ``mlframe.shap_proxied_fs.cluster_su.bitmap_min_features``);
-        default 200.
+        Smallest ``n_features`` at which the bitmap kernel beats the scalar prange kernel. ``None`` consults ``pyutilz.performance.kernel_tuning.cache`` (key
+        ``mlframe.shap_proxied_fs.cluster_su.bitmap_min_features``); default 200.
     bitmap_max_n_bins
-        Upper ``max(n_bins)`` at which the bitmap kernel still wins. Above this
-        the ``n_bins^2`` per-pair work overwhelms the 64-wide POPCNT speedup
-        and the scalar kernel is faster. ``None`` consults
-        ``pyutilz.performance.kernel_tuning.cache``
-        (key ``mlframe.shap_proxied_fs.cluster_su.bitmap_max_n_bins``);
-        default 12 (the iter73-bench crossover; ``_resolve_bitmap_max_n_bins``).
+        Upper ``max(n_bins)`` at which the bitmap kernel still wins. Above this the ``n_bins^2`` per-pair work overwhelms the 64-wide POPCNT speedup and the scalar
+        kernel is faster. ``None`` consults ``pyutilz.performance.kernel_tuning.cache`` (key ``mlframe.shap_proxied_fs.cluster_su.bitmap_max_n_bins``); default 12 (the
+        iter73-bench crossover; ``_resolve_bitmap_max_n_bins``).
 
     chance_correct
-        Default ``True``. Re-score flagged edges between high-cardinality columns against a permutation null
-        (``_shap_proxy_cluster_su_chance.veto_chance_edges``) so plug-in SU bias does not merge unrelated ID-like
-        columns; low-cardinality edges are untouched (bit-identical). ``False`` restores the raw plug-in scan.
+        Default ``True``. Re-score flagged edges between high-cardinality columns against a permutation null (``_shap_proxy_cluster_su_chance.veto_chance_edges``) so
+        plug-in SU bias does not merge unrelated ID-like columns; low-cardinality edges are untouched (bit-identical). ``False`` restores the raw plug-in scan.
 
     Returns
     -------
     labels : np.ndarray
-        ``(n_features,)`` int64. Constant columns and features with no
-        above-threshold partner become singleton clusters.
+        ``(n_features,)`` int64. Constant columns and features with no above-threshold partner become singleton clusters.
     """
     if not isinstance(bins, dict):
         raise TypeError(f"cluster_correlated_features_su: expected bins dict, got {type(bins).__name__}")
@@ -829,10 +741,8 @@ def cluster_correlated_features_su(
 
     threshold = float(threshold)
 
-    # Parallel path: when we have enough features for prange overhead to pay back,
-    # build packed buffers once and let the numba kernel run the O(f^2) loop with
-    # thread-local joint-count buffers. Falls back to the serial loop on small f
-    # or when packing isn't safe (heterogeneous n_samples per column).
+    # Parallel path: when we have enough features for prange overhead to pay back, build packed buffers once and let the numba kernel run the O(f^2) loop with
+    # thread-local joint-count buffers. Falls back to the serial loop on small f or when packing isn't safe (heterogeneous n_samples per column).
     pmin = parallel_min_features if parallel_min_features is not None else _resolve_parallel_min_features()
     use_kernel = bool(use_parallel) and f >= int(pmin)
     if use_kernel:

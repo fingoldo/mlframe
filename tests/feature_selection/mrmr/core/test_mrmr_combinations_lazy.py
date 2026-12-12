@@ -1,15 +1,12 @@
 """Regression tests for MRMR `_run_fe_step` lazy-iterator refactor.
 
-Before the fix, `_run_fe_step` did
-``all_pairs = list(combinations(numeric_vars_to_consider, 2))``
-which materialised all O(k^2) tuples eagerly (~300 MB at k=5000).
+Before the fix, `_run_fe_step` did ``all_pairs = list(combinations(numeric_vars_to_consider, 2))`` which materialised all O(k^2) tuples eagerly (~300 MB at
+k=5000).
 
 After the fix:
 - A private `_lazy_chunks(iterable, chunk_size)` helper exists.
-- The small path (<50 vars) consumes ``combinations(...)`` lazily through
-  ``tqdmu(combinations(...), total=n_pairs, ...)``.
-- The large path consumes ``combinations(...)`` through ``_lazy_chunks(...)``
-  so only ``chunk_size`` tuples live at once.
+- The small path (<50 vars) consumes ``combinations(...)`` lazily through ``tqdmu(combinations(...), total=n_pairs, ...)``.
+- The large path consumes ``combinations(...)`` through ``_lazy_chunks(...)`` so only ``chunk_size`` tuples live at once.
 """
 
 from __future__ import annotations
@@ -45,13 +42,11 @@ def test_run_fe_step_does_not_materialise_full_pair_list():
     that the iterator is consumed in chunks, never wrapped in a single ``list(...)``."""
     from mlframe.feature_selection.filters import mrmr as _mrmr_mod
 
-    # The pair-MI stage of ``_run_fe_step`` lives in the ``_mrmr_fe_step`` subpackage's
-    # ``_step_pairmi`` submodule and looks up ``combinations`` from THAT module's globals ->
-    # patch there, not on the package re-export facade (whose ``combinations`` the body never
-    # reads). The lazy ``combinations(...)`` consumption (small path: ``tqdmu(...)``; large path:
-    # ``_lazy_chunks(...)``) is the contract this probe verifies -- the batch-precompute branch
-    # builds its (a, b) id arrays via ``np.triu_indices`` (no ``combinations``), but the per-pair
-    # ``compute_pairs_mis`` path still iterates ``combinations`` lazily, which is what we observe.
+    # The pair-MI stage of ``_run_fe_step`` lives in the ``_mrmr_fe_step`` subpackage's ``_step_pairmi`` submodule and looks up ``combinations`` from THAT module's
+    # globals -> patch there, not on the package re-export facade (whose ``combinations`` the body never reads). The lazy ``combinations(...)`` consumption (small
+    # path: ``tqdmu(...)``; large path:
+    # ``_lazy_chunks(...)``) is the contract this probe verifies -- the batch-precompute branch builds its (a, b) id arrays via ``np.triu_indices`` (no
+    # ``combinations``), but the per-pair ``compute_pairs_mis`` path still iterates ``combinations`` lazily, which is what we observe.
     from mlframe.feature_selection.filters._mrmr_fe_step import _step_pairmi as _mrmr_fe_step_mod
 
     real_combinations = _mrmr_fe_step_mod.combinations
@@ -59,10 +54,8 @@ def test_run_fe_step_does_not_materialise_full_pair_list():
     class _ProbeIter:
         """Wraps the real combinations iterator and records the max-burst-without-yield.
 
-        A "burst" is a run of consecutive ``__next__`` calls. If the caller wraps the
-        probe in ``list(probe)``, all ``__next__`` happen back-to-back, producing a
-        single huge burst. If the caller chunks via ``itertools.islice``, the burst
-        length equals chunk_size."""
+        A "burst" is a run of consecutive ``__next__`` calls. If the caller wraps the probe in ``list(probe)``, all ``__next__`` happen back-to-back, producing a single
+        huge burst. If the caller chunks via ``itertools.islice``, the burst length equals chunk_size."""
 
         def __init__(self, iterable, r):
             self._real = real_combinations(iterable, r)
@@ -90,12 +83,9 @@ def test_run_fe_step_does_not_materialise_full_pair_list():
         N = 60  # >50 triggers the large (parallel) path
         n_samples = 200
         X = pd.DataFrame(rng.standard_normal((n_samples, N)), columns=[f"f{i}" for i in range(N)])
-        # Plant a clear pair signal in f0/f1 so screening keeps >=2 vars and the pair-FE
-        # ``combinations(..., 2)`` step actually iterates the probe. A pure-noise y collapses
-        # screening to a top-1 fallback (one selected var -> no pairs -> the probe never iterates).
-        # Both legs carry strong marginal relevance (so neither is dropped at screening) plus an
-        # interaction term so the PAIR is a meaningful FE candidate -- exactly what the lazy
-        # pair-FE step iterates over.
+        # Plant a clear pair signal in f0/f1 so screening keeps >=2 vars and the pair-FE ``combinations(..., 2)`` step actually iterates the probe. A pure-noise y
+        # collapses screening to a top-1 fallback (one selected var -> no pairs -> the probe never iterates). Both legs carry strong marginal relevance (so neither is
+        # dropped at screening) plus an interaction term so the PAIR is a meaningful FE candidate -- exactly what the lazy pair-FE step iterates over.
         f0 = X["f0"].to_numpy()
         f1 = X["f1"].to_numpy()
         logit = 3.0 * f0 + 3.0 * f1 + 2.0 * f0 * f1
@@ -115,20 +105,16 @@ def test_run_fe_step_does_not_materialise_full_pair_list():
     finally:
         _mrmr_fe_step_mod.combinations = real_combinations
 
-    # The probe must have been called at least once during _run_fe_step.
-    # (MRMR's screening step reduces N candidates to a smaller subset BEFORE
-    # the FE pair-MI step runs, so the number consumed depends on screening
-    # output, not on the original N. The dedicated `test_lazy_chunks_*` tests
-    # carry the schema-level assertion that the helper exists and behaves
-    # correctly; this test confirms the iterator interface is actually used.)
+    # The probe must have been called at least once during _run_fe_step. (MRMR's screening step reduces N candidates to a smaller subset BEFORE the FE pair-MI step
+    # runs, so the number consumed depends on screening output, not on the original N. The dedicated `test_lazy_chunks_*` tests carry the schema-level assertion that
+    # the helper exists and behaves correctly; this test confirms the iterator interface is actually used.)
     assert len(observed) >= 1, "combinations() was never invoked - fixture mis-wired"
     p = observed[-1]
     assert p.n_consumed > 0, "combinations() was wrapped but never iterated; pre-fix code path may still be live"
 
 
 def test_run_fe_step_output_equivalence_under_seed():
-    """Output equivalence: same seed -> same selected features. Guards against
-    accidental change in iteration order during the lazy refactor."""
+    """Output equivalence: same seed -> same selected features. Guards against accidental change in iteration order during the lazy refactor."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(7)

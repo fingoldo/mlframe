@@ -1,97 +1,72 @@
-"""Layer 71: Hilbert-Schmidt Independence Criterion (HSIC)
-kernel-based dependence ranking for hybrid orth-poly FE.
+"""Layer 71: Hilbert-Schmidt Independence Criterion (HSIC) kernel-based dependence ranking for hybrid orth-poly FE.
 
 Why this layer
 --------------
 
-Layers 21 / 65 / 66 are MI estimators; Layer 67 is the Szekely-Rizzo
-distance correlation (also distance-based). Layer 71 adds a fourth
-dependence family - the Gretton-Bousquet-Smola-Schoelkopf (2005)
-Hilbert-Schmidt Independence Criterion. HSIC measures dependence by the
-Hilbert-Schmidt norm of the cross-covariance OPERATOR between RKHS
-embeddings of ``X`` and ``Y``. With a CHARACTERISTIC kernel (the
+Layers 21 / 65 / 66 are MI estimators; Layer 67 is the Szekely-Rizzo distance correlation (also distance-based). Layer 71 adds a fourth dependence family - the
+Gretton-Bousquet-Smola-Schoelkopf (2005) Hilbert-Schmidt Independence Criterion. HSIC measures dependence by the Hilbert-Schmidt norm of the cross-covariance
+OPERATOR between RKHS embeddings of ``X`` and ``Y``. With a CHARACTERISTIC kernel (the
 Gaussian RBF) the headline guarantee holds:
 
     HSIC(X, Y) = 0  iff  X is independent of Y.
 
-This is the same universal iff-independence guarantee dCor offers, but
-arrived at via a totally different construction: rather than centred
-distance matrices, HSIC operates on centred RBF Gram matrices.
+This is the same universal iff-independence guarantee dCor offers, but arrived at via a totally different construction: rather than centred distance matrices,
+HSIC operates on centred RBF Gram matrices.
 
 HSIC vs dCor
 ------------
 
-* Both are zero iff X is independent of Y - in finite samples they
-  rank dependencies differently. dCor's distance matrices have an O(1)
-  scale (every pairwise distance contributes); RBF Gram matrices
+* Both are zero iff X is independent of Y - in finite samples they rank dependencies differently. dCor's distance matrices have an O(1) scale (every pairwise
+  distance contributes); RBF Gram matrices
   concentrate on near-neighbours through ``exp(-||xi - xj||^2 / 2 sigma^2)``
   and the bandwidth sigma picks the effective scale.
-* HSIC is bandwidth-tunable: the MEDIAN HEURISTIC sets sigma to the
-  median pairwise distance - the standard choice (Gretton 2005) - and
-  is the kernel-method analogue of dCor's parameter-free construction.
-* HSIC tends to be tighter than dCor when the signal lives at a SCALE
-  smaller than the typical pairwise distance (sharp local thresholds,
-  oscillatory dependence with high frequency); dCor tends to dominate
-  on smooth large-scale dependence.
+* HSIC is bandwidth-tunable: the MEDIAN HEURISTIC sets sigma to the median pairwise distance - the standard choice (Gretton 2005) - and is the kernel-method
+  analogue of dCor's parameter-free construction.
+* HSIC tends to be tighter than dCor when the signal lives at a SCALE smaller than the typical pairwise distance (sharp local thresholds, oscillatory dependence
+  with high frequency); dCor tends to dominate on smooth large-scale dependence.
 
-The two estimators are COMPLEMENTARY - the L68 / L69 auto/ensemble
-pools take advantage of this by letting the per-column auto-selector
-pick whichever scorer wins on a given column.
+The two estimators are COMPLEMENTARY - the L68 / L69 auto/ensemble pools take advantage of this by letting the per-column auto-selector pick whichever scorer
+wins on a given column.
 
 Bias / consistency
 ------------------
 
 We expose two estimators:
 
-* HSIC_b ("biased"): ``trace(K_x H K_y H) / (n - 1)^2`` where ``H = I -
-  ones / n`` is the centring projector. Always non-negative, O(n) bias
-  but converges to the true HSIC at rate ``1 / sqrt(n)``.
-* HSIC_u ("unbiased"): the Song / Smola 2012 U-statistic correction -
-  guaranteed unbiased but can be slightly negative on independent
-  pairs (Monte-Carlo cancellation). The cross-column ranking uses
-  ``max(HSIC_u, 0)`` so the downstream uplift gate stays well-defined.
+* HSIC_b ("biased"): ``trace(K_x H K_y H) / (n - 1)^2`` where ``H = I - ones / n`` is the centring projector. Always non-negative, O(n) bias but converges to
+  the true HSIC at rate ``1 / sqrt(n)``.
+* HSIC_u ("unbiased"): the Song / Smola 2012 U-statistic correction - guaranteed unbiased but can be slightly negative on independent pairs (Monte-Carlo
+  cancellation). The cross-column ranking uses ``max(HSIC_u, 0)`` so the downstream uplift gate stays well-defined.
 
-We default to the BIASED estimator because its variance is lower and
-the cross-column ranking does not need unbiasedness - only monotone
-sensitivity to dependence strength.
+We default to the BIASED estimator because its variance is lower and the cross-column ranking does not need unbiasedness - only monotone sensitivity to
+dependence strength.
 
 Cost / sample-size constraint
 -----------------------------
 
-HSIC is constructed from the FULL ``n x n`` Gram matrices. Naive cost
-is ``O(n^2)`` time and memory; ``n = 500`` fits in 2 MB per matrix and
-runs in under 50 ms on a modern laptop. Beyond ``n = 500`` the per-
-feature cost dominates; this module caps the working sample at
-``n_sample = 500`` via deterministic random subsampling - the HSIC
-estimator is asymptotically consistent and 500 samples are enough for
-the dependence test to discriminate signal from noise at the typical
-SNR seen by Layer 21's downstream gates. The same cost constant as
-Layer 67.
+HSIC is constructed from the FULL ``n x n`` Gram matrices. Naive cost is ``O(n^2)`` time and memory; ``n = 500`` fits in 2 MB per matrix and runs in under 50 ms
+on a modern laptop. Beyond ``n = 500`` the per-feature cost dominates; this module caps the working sample at ``n_sample = 500`` via deterministic random
+subsampling - the HSIC estimator is asymptotically consistent and 500 samples are enough for the dependence test to discriminate signal from noise at the
+typical SNR seen by Layer 21's downstream gates. The same cost constant as Layer 67.
 
 Layer 71 vs Layers 65 / 66 / 67
 -------------------------------
 
 * Layer 65 (KSG): MI estimator, distance-based, good on smooth signals.
-* Layer 66 (copula MI): MI estimator, rank-based, good on heavy-tailed
-  marginals.
-* Layer 67 (dCor): NON-MI dependence, distance-based, zero iff
-  independent on ANY relationship.
-* Layer 71 (this, HSIC): NON-MI dependence, KERNEL-based, zero iff
-  independent on ANY relationship with a CHARACTERISTIC kernel.
+* Layer 66 (copula MI): MI estimator, rank-based, good on heavy-tailed marginals.
+* Layer 67 (dCor): NON-MI dependence, distance-based, zero iff independent on ANY relationship.
+* Layer 71 (this, HSIC): NON-MI dependence, KERNEL-based, zero iff independent on ANY relationship with a CHARACTERISTIC kernel.
 
-The four are COMPLEMENTARY - a user can opt into all four and take
-the union of winners as a robust shortlist, or use the Layer 68 / 69
-auto-selector / ensemble to pick per column.
+The four are COMPLEMENTARY - a user can opt into all four and take the union of winners as a robust shortlist, or use the Layer 68 / 69 auto-selector / ensemble
+to pick per column.
 
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_univariate`` recipe - the
-SAME kind Layer 21 uses - because the engineered VALUES are bit-equal
-to Layer 21; only the SCORING (and therefore the selection) changes.
+Each emitted column is backed by an ``orth_univariate`` recipe - the SAME kind Layer 21 uses - because the engineered VALUES are bit-equal to Layer 21; only the
+SCORING (and therefore the selection) changes.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_hybrid_orth_hsic_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_hybrid_orth_hsic_enable=True``.
 """
 from __future__ import annotations
 
@@ -127,9 +102,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Below this baseline a source is treated as no-signal: the uplift ratio is
-# suppressed (it would otherwise explode) and an absolute MI floor is required
-# instead - the same guard JMIM applies (Layer 21/65+).
+# Below this baseline a source is treated as no-signal: the uplift ratio is suppressed (it would otherwise explode) and an absolute MI floor is required instead -
+# the same guard JMIM applies (Layer 21/65+).
 _BASELINE_EPS = 1e-6
 _ABS_MI_FLOOR = 1e-3
 
@@ -238,7 +212,8 @@ def _median_pairwise_distance(arr: np.ndarray) -> float:
 def _median_pairwise_distance_select(arr: np.ndarray) -> float:
     """Median of ``|arr[i] - arr[j]|`` over ``i < j``: the same multiset the dense upper-triangle gather builds, without the n x n matrix and the index arrays.
 
-    The median is selected, not sorted out: one quickselect for the middle element and, for an even count, the largest of the values left of it (all of them are at most the middle one)."""
+    The median is selected, not sorted out: one quickselect for the middle element and, for an even count, the largest of the values left of it (all of them are at most the middle one).
+    """
     n = arr.shape[0]
     vals = np.empty(n * (n - 1) // 2, dtype=arr.dtype)
     k = 0
@@ -301,18 +276,15 @@ def median_heuristic_sigma(z: np.ndarray) -> float:
     """Median pairwise-distance bandwidth (Gretton 2005).
 
     For a 1-D array ``z``, returns the median of ``|z_i - z_j|`` over
-    all upper-triangular pairs (``i < j``). When ``n <= 1`` or every
-    pairwise distance is zero (constant column), returns ``1.0`` as a
-    neutral fallback so the downstream RBF Gram matrix stays well-
-    defined (``exp(0) = 1`` on every entry; the resulting HSIC is 0,
-    which is the right "no signal" reading for a constant column).
+    all upper-triangular pairs (``i < j``). When ``n <= 1`` or every pairwise distance is zero (constant column), returns ``1.0`` as a neutral fallback so the
+    downstream RBF Gram matrix stays well-defined (``exp(0) = 1`` on every entry; the resulting HSIC is 0, which is the right "no signal" reading for a constant
+    column).
     """
     arr = np.asarray(z, dtype=np.float64).ravel()  # Intentional float64: Gram sums and bandwidths in double, a float32 cast quantises columns with a large offset
     n = arr.shape[0]
     if n < 2:
         return 1.0
-    # Use the upper triangle of the absolute-difference matrix; this is
-    # the standard median-heuristic definition (every UNORDERED pair
+    # Use the upper triangle of the absolute-difference matrix; this is the standard median-heuristic definition (every UNORDERED pair
     # contributes once - the diagonal is dropped because |z_i - z_i| = 0
     # is uninformative and would pull the median down).
     med = float(_median_pairwise_distance(np.ascontiguousarray(arr)))
@@ -324,9 +296,7 @@ def median_heuristic_sigma(z: np.ndarray) -> float:
 def _rbf_gram(z: np.ndarray, sigma: float) -> np.ndarray:
     """Gaussian RBF Gram matrix ``K_ij = exp(-||z_i - z_j||^2 / 2 sigma^2)``.
 
-    Sigma is interpreted as the BANDWIDTH (the same convention sklearn
-    and Gretton use); the variance scaling is ``2 * sigma^2`` in the
-    exponent.
+    Sigma is interpreted as the BANDWIDTH (the same convention sklearn and Gretton use); the variance scaling is ``2 * sigma^2`` in the exponent.
     """
     arr = np.asarray(z, dtype=np.float64).ravel()  # Intentional float64: Gram sums and bandwidths in double, a float32 cast quantises columns with a large offset
     diff = arr[:, None] - arr[None, :]
@@ -347,45 +317,30 @@ def hsic(
 ) -> float:
     """Hilbert-Schmidt Independence Criterion between two 1-D arrays.
 
-    HSIC(X, Y) = ``trace(K_x H K_y H) / (n - 1)^2`` (biased estimator)
-    where ``K_x`` / ``K_y`` are the Gaussian RBF Gram matrices and
-    ``H = I - ones(n, n) / n`` is the centring projector. With a
-    characteristic kernel (RBF), HSIC = 0 iff X is independent of Y
-    (Gretton-Bousquet-Smola-Schoelkopf 2005).
+    HSIC(X, Y) = ``trace(K_x H K_y H) / (n - 1)^2`` (biased estimator) where ``K_x`` / ``K_y`` are the Gaussian RBF Gram matrices and ``H = I - ones(n, n) / n`` is
+    the centring projector. With a characteristic kernel (RBF), HSIC = 0 iff X is independent of Y (Gretton-Bousquet-Smola-Schoelkopf 2005).
 
     Parameters
     ----------
     x, y : array-like (n,)
         Any numeric arrays of identical length.
     kernel : str
-        Only ``"rbf"`` is supported (the only characteristic kernel in
-        common use for HSIC ranking on 1-D signals). The parameter is
-        kept for future extension (linear / polynomial kernels are
-        non-characteristic and would lose the iff guarantee).
+        Only ``"rbf"`` is supported (the only characteristic kernel in common use for HSIC ranking on 1-D signals). The parameter is kept for future extension (linear /
+        polynomial kernels are non-characteristic and would lose the iff guarantee).
     sigma : Optional[float]
-        RBF bandwidth on ``x``. When None, the median heuristic
-        (Gretton 2005) is used: sigma = median pairwise distance of
-        the subsampled ``x``.
+        RBF bandwidth on ``x``. When None, the median heuristic (Gretton 2005) is used: sigma = median pairwise distance of the subsampled ``x``.
     sigma_y : Optional[float]
-        RBF bandwidth on ``y``. When None, the median heuristic is used
-        on the subsampled ``y``. Separate from ``sigma`` because on
-        classification targets the y-side bandwidth would otherwise
-        collapse to zero when integer classes coincide.
+        RBF bandwidth on ``y``. When None, the median heuristic is used on the subsampled ``y``. Separate from ``sigma`` because on classification targets the y-side
+        bandwidth would otherwise collapse to zero when integer classes coincide.
     n_sample : int
-        Cap on the working sample size. Naive HSIC is ``O(n^2)`` memory;
-        ``n_sample = 500`` keeps the per-pair Gram matrices at 2 MB each
-        (policy float dtype). When ``n > n_sample`` a deterministic random
-        subsample is drawn.
+        Cap on the working sample size. Naive HSIC is ``O(n^2)`` memory; ``n_sample = 500`` keeps the per-pair Gram matrices at 2 MB each (policy float dtype). When ``n
+        > n_sample`` a deterministic random subsample is drawn.
     random_state : int
-        Seed for the deterministic subsample. Ignored when
-        ``n <= n_sample``.
+        Seed for the deterministic subsample. Ignored when ``n <= n_sample``.
     estimator : {"biased", "unbiased"}
-        Choice of HSIC estimator. ``"biased"`` (default) is the
-        ``trace(K_x H K_y H) / (n - 1)^2`` plug-in - non-negative,
-        lower variance, the standard ranking estimator. ``"unbiased"``
-        is the Song / Smola 2012 U-statistic with the diagonal-dropped
-        / row-sum correction - guaranteed unbiased but can be slightly
-        negative on independent pairs due to Monte-Carlo cancellation.
+        Choice of HSIC estimator. ``"biased"`` (default) is the ``trace(K_x H K_y H) / (n - 1)^2`` plug-in - non-negative, lower variance, the standard ranking
+        estimator. ``"unbiased"`` is the Song / Smola 2012 U-statistic with the diagonal-dropped / row-sum correction - guaranteed unbiased but can be slightly negative
+        on independent pairs due to Monte-Carlo cancellation.
     """
     if kernel != "rbf":
         raise ValueError(
@@ -401,9 +356,8 @@ def hsic(
         raise ValueError(f"hsic: x has {x_arr.shape[0]} rows, y has {y_arr.shape[0]}; " f"row alignment required.")
     n_total = x_arr.shape[0]
     if n_total < 4:
-        # The unbiased estimator's denominator ``n * (n - 3)`` is
-        # undefined below n=4; biased is technically defined but the
-        # variance is too high to be useful. Return 0 (no signal).
+        # The unbiased estimator's denominator ``n * (n - 3)`` is undefined below n=4; biased is technically defined but the variance is too high to be useful. Return 0
+        # (no signal).
         return 0.0
     idx = _subsample_indices(n_total, int(n_sample), int(random_state))
     xs = x_arr[idx]
@@ -416,8 +370,7 @@ def hsic(
     K = _rbf_gram(xs, sx)
     L = _rbf_gram(ys, sy)
     if estimator == "biased":
-        # H K_y H -> centre K_y; same effect as centring K_x. Use the
-        # row / column / grand-mean explicit form (avoids forming H).
+        # H K_y H -> centre K_y; same effect as centring K_x. Use the row / column / grand-mean explicit form (avoids forming H).
         K_row = K.mean(axis=1, keepdims=True)
         K_col = K.mean(axis=0, keepdims=True)
         K_all = K.mean()
@@ -426,13 +379,11 @@ def hsic(
         L_col = L.mean(axis=0, keepdims=True)
         L_all = L.mean()
         Lc = L - L_row - L_col + L_all
-        # trace(Kc Lc) = sum_ij Kc_ij Lc_ji = sum_ij Kc_ij Lc_ij since
-        # both are symmetric.
+        # trace(Kc Lc) = sum_ij Kc_ij Lc_ji = sum_ij Kc_ij Lc_ij since both are symmetric.
         val = float(np.sum(Kc * Lc)) / float((n - 1) * (n - 1))
         if not np.isfinite(val):
             return 0.0
-        # Numerical floor: tiny negative roundoff on near-independent
-        # pairs; the biased estimator is non-negative in exact arith.
+        # Numerical floor: tiny negative roundoff on near-independent pairs; the biased estimator is non-negative in exact arith.
         if val < 0.0 and val > -1e-12:
             val = 0.0
         return val
@@ -442,8 +393,7 @@ def hsic(
     #     trace(K_tilde L_tilde)
     #     + (sum K_tilde) (sum L_tilde) / ((n-1)(n-2))
     #     - (2 / (n - 2)) sum_i (K_tilde 1)_i (L_tilde 1)_i
-    # ]
-    # where K_tilde = K with diagonal zeroed.
+    # ] where K_tilde = K with diagonal zeroed.
     K_t = K.copy()
     np.fill_diagonal(K_t, 0.0)
     L_t = L.copy()
@@ -462,17 +412,14 @@ def hsic(
 def _hsic_y_side_prep(
     y: np.ndarray, n_total: int, *, n_sample: int, random_state: int, estimator: str,
 ) -> Optional[tuple]:
-    """Compute the y-ONLY dependence primitive :func:`_hsic_batch` needs (subsample index set + the
-    y-side centred/diagonal-dropped Gram-matrix terms), factored out so a caller scoring BOTH a
-    raw-baseline batch and an engineered-matrix batch against the SAME ``(y, n_sample, random_state)``
-    can build it once and thread it into both ``_hsic_batch`` calls via the ``y_side`` param, instead of
-    each call rebuilding the identical y-side Gram matrix. Returns ``None`` on the degenerate n<4 case
-    (caller falls back to ``_hsic_batch``'s own zero-fill short-circuit).
+    """Compute the y-ONLY dependence primitive :func:`_hsic_batch` needs (subsample index set + the y-side centred/diagonal-dropped Gram-matrix terms), factored out so
+    a caller scoring BOTH a raw-baseline batch and an engineered-matrix batch against the SAME ``(y, n_sample, random_state)`` can build it once and thread it into
+    both ``_hsic_batch`` calls via the ``y_side`` param, instead of each call rebuilding the identical y-side Gram matrix. Returns ``None`` on the degenerate n<4
+    case (caller falls back to ``_hsic_batch``'s own zero-fill short-circuit).
 
-    The result depends only on the sampled targets, so it is memoised by their bytes (with the estimator and the draw parameters): the
-    fit scores many matrices against one ``y`` (18 builds of the same 500 x 500 Gram matrix, 0.4 s of host work in a 100000 x 1000 fit).
-    The memoised arrays are shared by every caller and must not be modified (they stay writeable: a read-only array is another numba type, so the
-    host kernel would compile a second specialisation).
+    The result depends only on the sampled targets, so it is memoised by their bytes (with the estimator and the draw parameters): the fit scores many matrices
+    against one ``y`` (18 builds of the same 500 x 500 Gram matrix, 0.4 s of host work in a 100000 x 1000 fit). The memoised arrays are shared by every caller and
+    must not be modified (they stay writeable: a read-only array is another numba type, so the host kernel would compile a second specialisation).
     """
     y_arr = np.asarray(y, dtype=np.float64).ravel()  # Intentional float64: Gram sums and bandwidths in double, a float32 cast quantises columns with a large offset
     if n_total < 4:
@@ -532,19 +479,13 @@ def _hsic_batch(
 ) -> np.ndarray:
     """Per-column HSIC(X[:, j]; y).
 
-    Returns shape ``(n_features,)``. Uses the SAME subsample index set
-    for every column so that HSIC values are comparable across features
-    (independent subsamples would inject variance from the sampling
-    itself into the cross-column ranking). The y-side bandwidth and
-    centred Gram matrix are computed ONCE and reused across all
-    columns - a (n_features - 1)x speedup over the naive per-column
-    implementation.
+    Returns shape ``(n_features,)``. Uses the SAME subsample index set for every column so that HSIC values are comparable across features (independent subsamples
+    would inject variance from the sampling itself into the cross-column ranking). The y-side bandwidth and centred Gram matrix are computed ONCE and reused across
+    all columns - a (n_features - 1)x speedup over the naive per-column implementation.
 
-    ``y_side``: an optional precomputed tuple from :func:`_hsic_y_side_prep` - when the
-    caller already built it (e.g. ``score_features_by_hsic_uplift`` scoring both a raw-baseline batch and
-    an engineered-matrix batch against the identical ``y``/``n_sample``/``random_state``), pass it here to
-    skip rebuilding the y-side Gram matrix a second time. ``None`` (default) preserves the exact
-    self-contained behavior - byte-identical to before this parameter existed.
+    ``y_side``: an optional precomputed tuple from :func:`_hsic_y_side_prep` - when the caller already built it (e.g. ``score_features_by_hsic_uplift`` scoring both
+    a raw-baseline batch and an engineered-matrix batch against the identical ``y``/``n_sample``/``random_state``), pass it here to skip rebuilding the y-side Gram
+    matrix a second time. ``None`` (default) preserves the exact self-contained behavior - byte-identical to before this parameter existed.
     """
     # the double cast runs on the ``n_sample`` gathered rows (``xs_rows`` / ``xs`` below), not on the whole matrix: a whole-matrix cast was 128 MB at 15000 x 1118 for the rows it read,
     # once per resample thread, and ran out of host RAM in the fit; an element casts to the same double before or after the gather
@@ -615,34 +556,25 @@ def score_features_by_hsic_uplift(
     Parameters
     ----------
     raw_X : DataFrame
-        Original source columns (used to compute the per-source baseline
-        ``HSIC(source; y)``). Positionally aligned with ``y``.
+        Original source columns (used to compute the per-source baseline ``HSIC(source; y)``). Positionally aligned with ``y``.
     engineered_X : DataFrame
-        Output of :func:`generate_univariate_basis_features`. Column
-        names must carry the ``"{source}__{basis_code}{degree}"`` suffix
-        so the baseline can be looked up by source.
+        Output of :func:`generate_univariate_basis_features`. Column names must carry the ``"{source}__{basis_code}{degree}"`` suffix so the baseline can be looked up
+        by source.
     y : array-like (n,)
-        Target. HSIC handles continuous and discrete y uniformly - the
-        RBF Gram matrix on a discrete y resolves to a class-indicator
-        block (``exp(0) = 1`` within class) which is the correct
-        kernel-method construction.
+        Target. HSIC handles continuous and discrete y uniformly - the RBF Gram matrix on a discrete y resolves to a class-indicator block (``exp(0) = 1`` within class)
+        which is the correct kernel-method construction.
     kernel : str
-        Only ``"rbf"`` (characteristic) is supported - non-characteristic
-        kernels would lose the HSIC = 0 iff independent guarantee.
+        Only ``"rbf"`` (characteristic) is supported - non-characteristic kernels would lose the HSIC = 0 iff independent guarantee.
     n_sample : int
         Cap on the working sample. See :func:`hsic`.
     random_state : int
-        Subsample seed; held constant across the per-source baseline and
-        the per-engineered-col scoring so the uplift ratio is computed
-        on the same rows.
+        Subsample seed; held constant across the per-source baseline and the per-engineered-col scoring so the uplift ratio is computed on the same rows.
 
     Returns
     -------
-    DataFrame with columns ``[engineered_col, source_col, baseline_mi,
-    engineered_mi, uplift]`` sorted by ``uplift`` descending. Column
-    names use ``baseline_mi`` / ``engineered_mi`` for downstream
-    consistency with Layers 21 / 65 / 66 / 67; the VALUES are HSIC (not
-    MI) but the ranking semantics are identical (higher = better).
+    DataFrame with columns ``[engineered_col, source_col, baseline_mi, engineered_mi, uplift]`` sorted by ``uplift`` descending. Column names use ``baseline_mi`` /
+    ``engineered_mi`` for downstream consistency with Layers 21 / 65 / 66 / 67; the VALUES are HSIC (not MI) but the ranking semantics are identical (higher =
+    better).
     """
     if kernel != "rbf":
         raise ValueError(f"score_features_by_hsic_uplift: only kernel='rbf' supported, " f"got {kernel!r}.")
@@ -659,11 +591,9 @@ def score_features_by_hsic_uplift(
             "engineered_col", "source_col", "baseline_mi",
             "engineered_mi", "uplift",
         ])
-    # f64 kept: distance/kernel-Gram stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
-    # y-side dependence primitive (median-heuristic sigma + centred/diagonal-dropped Gram matrix) depends
-    # only on (y, n_sample, random_state, estimator) - IDENTICAL for the raw-baseline batch below and the
-    # engineered-matrix batch right after it. Build it ONCE and thread it into both _hsic_batch calls
-    # instead of each independently recomputing it.
+    # f64 kept: distance/kernel-Gram stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype. y-side dependence primitive (median-heuristic
+    # sigma + centred/diagonal-dropped Gram matrix) depends only on (y, n_sample, random_state, estimator) - IDENTICAL for the raw-baseline batch below and the
+    # engineered-matrix batch right after it. Build it ONCE and thread it into both _hsic_batch calls instead of each independently recomputing it.
     _y_side = _hsic_y_side_prep(
         y_arr, len(raw_X), n_sample=int(n_sample), random_state=int(random_state), estimator=estimator,
     )
@@ -683,12 +613,9 @@ def score_features_by_hsic_uplift(
         source = source_of_engineered_name(eng_name)
         baseline = float(raw_mi_map.get(source, 0.0))
         emi = float(eng_mi[j])
-        # Near-zero baseline makes the uplift ratio explode past the gate even
-        # on a no-signal source; suppress the ratio there and let the absolute
-        # MI floor decide (mirrors the JMIM guard).
-        # See _orthogonal_ksg_mi_fe.py's matching fix for the
-        # full rationale - the fixed _ABS_MI_FLOOR=1e-3 pre-filter could hard-reject a candidate the real
-        # dynamic MAD-based abs_floor (gate 2) would have accepted. Always defer to gate 2 here.
+        # Near-zero baseline makes the uplift ratio explode past the gate even on a no-signal source; suppress the ratio there and let the absolute MI floor decide
+        # (mirrors the JMIM guard). See _orthogonal_ksg_mi_fe.py's matching fix for the full rationale - the fixed _ABS_MI_FLOOR=1e-3 pre-filter could hard-reject a
+        # candidate the real dynamic MAD-based abs_floor (gate 2) would have accepted. Always defer to gate 2 here.
         if baseline < _BASELINE_EPS:
             uplift = float("inf")
         else:
@@ -722,17 +649,13 @@ def hybrid_orth_mi_hsic_fe(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """HSIC variant of :func:`hybrid_orth_mi_fe`.
 
-    Replaces the plug-in quantile-binned MI estimator with the Gretton
-    HSIC (Gaussian-RBF kernel, median-heuristic bandwidth) and applies
-    the same two-gate selection as Layer 21: (1) uplift >= ``min_uplift``,
+    Replaces the plug-in quantile-binned MI estimator with the Gretton HSIC (Gaussian-RBF kernel, median-heuristic bandwidth) and applies the same two-gate
+    selection as Layer 21: (1) uplift >= ``min_uplift``,
     (2) engineered_mi >= ``min_abs_mi_frac * max(raw_baseline_mi)``, then
     top-K by uplift.
 
-    The kernel win: HSIC with a CHARACTERISTIC kernel inherits the same
-    iff-independence guarantee dCor provides but operates at a kernel-
-    chosen SCALE. Sharp local non-linearities (threshold rules) and
-    high-frequency oscillation are picked up cleanly when the median-
-    heuristic bandwidth resolves the relevant length scale.
+    The kernel win: HSIC with a CHARACTERISTIC kernel inherits the same iff-independence guarantee dCor provides but operates at a kernel-chosen SCALE. Sharp local
+    non-linearities (threshold rules) and high-frequency oscillation are picked up cleanly when the median-heuristic bandwidth resolves the relevant length scale.
 
     Returns
     -------
@@ -799,14 +722,10 @@ def hybrid_orth_mi_hsic_fe_with_recipes(
     random_state: int = 0,
     estimator: str = "biased",
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_hsic_fe` plus a list of
-    ``orth_univariate`` recipes - one per appended column - so that
-    ``MRMR.transform`` can recompute each engineered column on test data
-    without re-running the HSIC ranking.
+    """Same as :func:`hybrid_orth_mi_hsic_fe` plus a list of ``orth_univariate`` recipes - one per appended column - so that ``MRMR.transform`` can recompute each
+    engineered column on test data without re-running the HSIC ranking.
 
-    Recipes are byte-identical to Layer 21 because the engineered VALUES
-    are byte-identical - only the SCORING (and therefore the selection)
-    differs.
+    Recipes are byte-identical to Layer 21 because the engineered VALUES are byte-identical - only the SCORING (and therefore the selection) differs.
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column
@@ -844,17 +763,15 @@ def hybrid_orth_mi_hsic_fe_with_recipes(
                 name,
             )
             continue
-        # freeze the fit-time basis-preprocess params (mirrors the
-        # canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time
-        # source column is safe/exact - it reproduces, not refits, the fit-time params.
+        # freeze the fit-time basis-preprocess params (mirrors the canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time source column
+        # is safe/exact - it reproduces, not refits, the fit-time params.
         _pp = None
         try:
             _col_full = np.asarray(X[src].to_numpy(), dtype=np.float64)  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)
             _, _pp = _evaluate_basis_column(_col_full, chosen_basis, int(chosen_degree), return_params=True)
         except Exception as exc:
-            # Was a bare except with zero logging,
-            # silently reverting this column to the pre-B-17 refit-at-replay behaviour on any
-            # exception (including a genuine programming bug), with no diagnostic trace.
+            # Was a bare except with zero logging, silently reverting this column to the pre-B-17 refit-at-replay behaviour on any exception (including a genuine programming
+            # bug), with no diagnostic trace.
             log_throttle(logger, "orthogonal_hsic_fe.hot_loop_warning", logging.WARNING, "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r", exc)
             _pp = None
         recipes.append(build_orth_univariate_recipe(

@@ -32,31 +32,21 @@ _CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION
 
 
 def _validate_metadata_version_envelope(metadata: dict, models_path: str) -> None:
-    """Validate the version-envelope fields the WRITE side
-    has been populating but the READ side previously ignored.
+    """Validate the version-envelope fields the WRITE side has been populating but the READ side previously ignored.
 
-    Pre-fix the load path never checked
-    ``metadata["schema_version"]`` or
-    ``metadata["composite_target_env_signature"]``, so a bundle written
-    by code path A could be silently consumed by code path B that
-    interpreted the same field set differently. Worst case: composite
-    targets specs (schema_version=2 contract) interpreted by code that
-    still assumed the v1 layout, then silent wrong predictions.
+    Pre-fix the load path never checked ``metadata["schema_version"]`` or ``metadata["composite_target_env_signature"]``, so a bundle written by code path A could
+    be silently consumed by code path B that interpreted the same field set differently. Worst case: composite targets specs (schema_version=2 contract) interpreted
+    by code that still assumed the v1 layout, then silent wrong predictions.
 
     Severity policy:
-    - Missing ``schema_version`` AND no composite_target_specs ->
-      treat as legacy v1; INFO-log once, accept (back-compat).
+    - Missing ``schema_version`` AND no composite_target_specs -> treat as legacy v1; INFO-log once, accept (back-compat).
     - Missing ``schema_version`` AND composite_target_specs present ->
       raise: the bundle can't be safely loaded without the version
       stamp because the composite-spec contract changed at v2.
-    - Unsupported ``schema_version`` (not in
-      ``_SUPPORTED_SCHEMA_VERSIONS``) -> raise.
+    - Unsupported ``schema_version`` (not in ``_SUPPORTED_SCHEMA_VERSIONS``) -> raise.
     - ``schema_version`` < ``_CURRENT_SCHEMA_VERSION`` -> WARN, continue.
-    - ``composite_target_env_signature`` recorded but the live
-      ``env_signature()`` differs in major/minor lib versions -> WARN
-      with both signatures; predict proceeds (booster libraries are
-      typically forward-compatible for minor versions, but operators
-      should see the skew before chasing weird metric drift).
+    - ``composite_target_env_signature`` recorded but the live ``env_signature()`` differs in major/minor lib versions -> WARN with both signatures; predict
+      proceeds (booster libraries are typically forward-compatible for minor versions, but operators should see the skew before chasing weird metric drift).
     """
     if not isinstance(metadata, dict):
         # Some legacy bundles used a SimpleNamespace; nothing to validate.
@@ -142,10 +132,10 @@ def env_signature_drift(saved: dict, live: dict) -> list[tuple[str, Any, Any]]:
 
 
 def _polars_native_class_names() -> tuple[str, ...]:
-    """Bare class-name allowlist for the polars fastpath: CatBoost and XGBoost sklearn-API estimators (and the
-    DMatrix-reuse shim subclasses).
+    """Bare class-name allowlist for the polars fastpath: CatBoost and XGBoost sklearn-API estimators (and the DMatrix-reuse shim subclasses).
 
-    Returns bare names (not class objects) so we don't pay the import cost when the user has neither library installed and so a class-name match still works across the entire MRO -- the XGB shims (``XGBRegressorWithDMatrixReuse``, ``XGBClassifierWithDMatrixReuse``) inherit from XGBRegressor / XGBClassifier so the MRO check below catches them, but listing the shim names too keeps the heuristic explicit."""
+    Returns bare names (not class objects) so we don't pay the import cost when the user has neither library installed and so a class-name match still works across the entire MRO -- the XGB shims (``XGBRegressorWithDMatrixReuse``, ``XGBClassifierWithDMatrixReuse``) inherit from XGBRegressor / XGBClassifier so the MRO check below catches them, but listing the shim names too keeps the heuristic explicit.
+    """
     return (
         "CatBoostClassifier", "CatBoostRegressor", "CatBoostRanker",
         "XGBClassifier", "XGBRegressor", "XGBRanker",
@@ -167,7 +157,8 @@ def _is_polars_native_model(model_obj: Any) -> bool:
 def _ensure_pandas_view(df: Any, view_cache: dict) -> Any:
     """Return a pandas view of ``df``. If pandas, returned as-is. If polars, the converted view is cached so repeated calls on the same source frame pay one conversion.
 
-    The cache is keyed by ``id(df)`` but each entry also stores a weakref to the source frame. CPython recycles ``id()`` once an object is GC'd, so a transient polars frame freed mid-call can hand its address to an unrelated later frame; keying on ``id`` alone would then serve the freed frame's STALE pandas view for different data. On lookup we verify the stored weakref still resolves to the SAME live object and treat a dead/mismatched ref as a miss, so a recycled id can never return wrong data."""
+    The cache is keyed by ``id(df)`` but each entry also stores a weakref to the source frame. CPython recycles ``id()`` once an object is GC'd, so a transient polars frame freed mid-call can hand its address to an unrelated later frame; keying on ``id`` alone would then serve the freed frame's STALE pandas view for different data. On lookup we verify the stored weakref still resolves to the SAME live object and treat a dead/mismatched ref as a miss, so a recycled id can never return wrong data.
+    """
     if not isinstance(df, pl.DataFrame):
         return df
     _src_id = id(df)
@@ -184,10 +175,9 @@ def _ensure_pandas_view(df: Any, view_cache: dict) -> Any:
 def _align_frame_to_schema(frame, expected: list):
     """Drop columns the model was not fitted on and put the rest in fit-time ORDER.
 
-    Dropping the extras is not enough: LGB/XGB accept a frame carrying every required name in the wrong order and then
-    score each value against another feature's split thresholds - plausible-looking, entirely wrong predictions, no
-    exception. A replay step that appends its columns in a different order (composite FE replay, extensions
-    back-merge) is how the order diverges. Polars 1.x takes ``drop(list)`` positionally and rejects ``columns=``.
+    Dropping the extras is not enough: LGB/XGB accept a frame carrying every required name in the wrong order and then score each value against another feature's
+    split thresholds - plausible-looking, entirely wrong predictions, no exception. A replay step that appends its columns in a different order (composite FE
+    replay, extensions back-merge) is how the order diverges. Polars 1.x takes ``drop(list)`` positionally and rejects ``columns=``.
     """
     extra = [c for c in frame.columns if c not in expected]
     if extra:
@@ -198,10 +188,9 @@ def _align_frame_to_schema(frame, expected: list):
 
 
 def suite_binary_threshold(metadata: dict, per_target_probs: dict) -> float:
-    """The decision threshold for the suite-wide binary ensemble: the tuned threshold of the suite's target when there
-    is exactly one. A fixed 0.5 (with a strict ``>``) used to label the suite-wide key differently from
-    ``per_target_predictions`` beside it; a multi-target suite has no single tuned value for a cross-target blend and
-    keeps the default."""
+    """The decision threshold for the suite-wide binary ensemble: the tuned threshold of the suite's target when there is exactly one. A fixed 0.5 (with a strict
+    ``>``) used to label the suite-wide key differently from ``per_target_predictions`` beside it; a multi-target suite has no single tuned value for a cross-target
+    blend and keeps the default."""
     from .utils import DEFAULT_PROBABILITY_THRESHOLD, get_decision_threshold
 
     keys = list(per_target_probs.keys())
@@ -226,22 +215,18 @@ def _combine_probs(
 ) -> np.ndarray:
     """Combine per-model prediction probabilities using the training-time-selected ``flavour``.
 
-    Delegates to the canonical ``combine_probs`` helper in ``mlframe.models.ensembling`` to guarantee
-    byte-identical (within fp64 tolerance) replay against the train-stamped output. ``rrf_k`` defaults
-    to 60 but the caller (predict pipeline) should plumb the persisted ``metadata["rrf_k"]`` /
+    Delegates to the canonical ``combine_probs`` helper in ``mlframe.models.ensembling`` to guarantee byte-identical (within fp64 tolerance) replay against the
+    train-stamped output. ``rrf_k`` defaults to 60 but the caller (predict pipeline) should plumb the persisted ``metadata["rrf_k"]`` /
     ``metadata["ensembles_chosen_params"]`` so a non-default-k train run replays correctly.
 
-    When ``quantile_alphas`` is provided the aggregated output is treated as a quantile-regression matrix
-    ``(N, K=len(alphas))`` and ``fix_quantile_crossing`` is applied after the ensemble step -- arithmetic /
-    harmonic / quadratic aggregations can break per-row monotonicity even when each member's own quantiles
-    are monotone. Without this the SKEW-QUANTILE-ENS bug surfaced.
+    When ``quantile_alphas`` is provided the aggregated output is treated as a quantile-regression matrix ``(N, K=len(alphas))`` and ``fix_quantile_crossing`` is
+    applied after the ensemble step -- arithmetic / harmonic / quadratic aggregations can break per-row monotonicity even when each member's own quantiles are
+    monotone. Without this the SKEW-QUANTILE-ENS bug surfaced.
 
-    Arch-4: ``is_calibrated_per_model`` carries one bool per member of ``all_probs`` indicating whether
-    that model's probabilities have been post-hoc calibrated. A mix (some True, some False) produces a
-    ``logger.warning`` because blending calibrated with uncalibrated probs degrades calibration of the
-    ensemble; the function does NOT refuse (user policy: WARN, NOT REFUSE). When ``metadata`` is
-    supplied, ``metadata["ensembles_calibrated_by_target"][target_label]`` is stamped as a bool
-    reflecting "all members calibrated" (True only when every flag is True; False otherwise).
+    Arch-4: ``is_calibrated_per_model`` carries one bool per member of ``all_probs`` indicating whether that model's probabilities have been post-hoc calibrated. A
+    mix (some True, some False) produces a ``logger.warning`` because blending calibrated with uncalibrated probs degrades calibration of the ensemble; the function
+    does NOT refuse (user policy: WARN, NOT REFUSE). When ``metadata`` is supplied, ``metadata["ensembles_calibrated_by_target"][target_label]`` is stamped as a
+    bool reflecting "all members calibrated" (True only when every flag is True; False otherwise).
     """
     from mlframe.models.ensembling import combine_probs as _shared_combine_probs
 
@@ -258,23 +243,17 @@ def _combine_probs(
                 _n_cal, len(_flags),
             )
         if isinstance(metadata, dict) and _flags:
-            # The flag describes THIS blend, so it is reported per target rather than overwriting one suite-wide key on
-            # a dict the caller owns (in the in-memory path that dict is the training run's own metadata, and a predict
-            # call used to stamp its verdict back onto it).
+            # The flag describes THIS blend, so it is reported per target rather than overwriting one suite-wide key on a dict the caller owns (in the in-memory path that
+            # dict is the training run's own metadata, and a predict call used to stamp its verdict back onto it).
             _cal_key = str(target_label) if target_label else "ensemble"
             metadata.setdefault("ensembles_calibrated_by_target", {})[_cal_key] = bool(all(_flags))
 
     stacked = np.stack(all_probs)
-    # When the caller passes ``quantile_alphas`` (even an empty list) they are
-    # signalling "this is quantile-regression mode, outputs are unbounded".
-    # ``ensure_prob_limits=True`` would clip those raw quantile predictions to
-    # [0, 1] and destroy them (observed in
+    # When the caller passes ``quantile_alphas`` (even an empty list) they are signalling "this is quantile-regression mode, outputs are unbounded".
+    # ``ensure_prob_limits=True`` would clip those raw quantile predictions to [0, 1] and destroy them (observed in
     # test_combine_probs_quantile_alphas_zero_alpha_count_passes_through:
-    # member preds in the 1.0-5.0 range were all clipped to 1.0 and the
-    # "mean" flavour returned [[1, 1, 1]] instead of the actual mean
-    # [[2, 3.5, 4.5]]). Disable the clip in quantile mode; the
-    # ``ensure_prob_limits`` flag stays the source of truth in non-quantile
-    # (classification) paths.
+    # member preds in the 1.0-5.0 range were all clipped to 1.0 and the "mean" flavour returned [[1, 1, 1]] instead of the actual mean [[2, 3.5, 4.5]]). Disable the
+    # clip in quantile mode; the ``ensure_prob_limits`` flag stays the source of truth in non-quantile (classification) paths.
     _effective_ensure_prob_limits = ensure_prob_limits and (quantile_alphas is None)
     # Train-time blend weights, when the run persisted any. A length mismatch means the deployed member set is not the
     # one the weights were fitted for (a model failed to load, or the artefact predates the stamp), and silently
@@ -313,11 +292,10 @@ def _combine_probs(
                 len(quantile_alphas), combined.shape[1],
             )
 
-    # Multiclass simplex renorm: harm/geo/quad/qube blend valid per-member simplices into rows that
-    # no longer sum to 1 (geo ~0.86, harm ~0.74, quad/qube >1). ``combine_probs`` only clips to [0,1].
-    # For multiclass the (N,K>2) matrix is consumed as a probability simplex (argmax, log_loss, calibration,
-    # reporting), so rescale each row to sum 1. Gated to MULTICLASS only: binary keeps the [:,1] semantics and
-    # multilabel's per-label columns are independent (not a simplex), so neither may be renormalised.
+    # Multiclass simplex renorm: harm/geo/quad/qube blend valid per-member simplices into rows that no longer sum to 1 (geo ~0.86, harm ~0.74, quad/qube >1).
+    # ``combine_probs`` only clips to [0,1]. For multiclass the (N,K>2) matrix is consumed as a probability simplex (argmax, log_loss, calibration, reporting), so
+    # rescale each row to sum 1. Gated to MULTICLASS only: binary keeps the [:,1] semantics and multilabel's per-label columns are independent (not a simplex), so
+    # neither may be renormalised.
     _is_multiclass_tt = (
         target_type == TargetTypes.MULTICLASS_CLASSIFICATION or str(getattr(target_type, "value", target_type)) == TargetTypes.MULTICLASS_CLASSIFICATION.value
     )
@@ -330,28 +308,18 @@ def _combine_probs(
 def _coerce_cat_dtype_for_lgb_xgb(input_for_model, *, model, cat_features, enum_domains=None):
     """Cast cat_features to pandas ``category`` (or pl.Enum / pl.Categorical for polars XGB).
 
-    Extracted from the former mega-try body of the predict path.
-    Combines two adjacent ~40-line blocks (LGB + XGB) that share the same
-    "detect-model-family-by-module + iterate cat_features + cast non-category
-    to category" structure. Returns the possibly-mutated input_for_model.
+    Extracted from the former mega-try body of the predict path. Combines two adjacent ~40-line blocks (LGB + XGB) that share the same
+    "detect-model-family-by-module + iterate cat_features + cast non-category to category" structure. Returns the possibly-mutated input_for_model.
 
     Why this dance:
-      - LGB auto-detects categorical_feature from input dtype at predict and
-        compares against the fit-time spec; object / float64 cat_low triggers
-        "categorical_feature do not match". Cast to ``category`` only for LGB
-        so sklearn HGB / linear models that reject categorical dtype are not
-        broken.
-      - XGB's QuantileDMatrix builder rejects object / pl.String / pl.LargeString
-        cat cols with "Invalid columns: cat_low: object" (pandas path) or
-        "KeyError: DataType(large_string)" (polars path). Cast to pandas
-        ``category`` for the pandas path, pl.Categorical for the polars path.
-      - sklearn HGB (``categorical_features="from_dtype"``) fits its internal
-        preprocessor's categorical columns from whatever was pandas ``category``
-        dtype AT FIT TIME. If the same column arrives as object/string at predict
-        time (dtype not re-cast), ``_check_unknown`` takes the "values is numeric"
-        branch on the runtime column's dtype and calls ``xp.isnan()`` on the
-        FITTED (object-dtype) ``categories_`` array, raising ``TypeError: ufunc
-        'isnan' not supported...``. Needs the exact same category re-cast as LGB.
+      - LGB auto-detects categorical_feature from input dtype at predict and compares against the fit-time spec; object / float64 cat_low triggers
+        "categorical_feature do not match". Cast to ``category`` only for LGB so sklearn HGB / linear models that reject categorical dtype are not broken.
+      - XGB's QuantileDMatrix builder rejects object / pl.String / pl.LargeString cat cols with "Invalid columns: cat_low: object" (pandas path) or "KeyError:
+        DataType(large_string)" (polars path). Cast to pandas ``category`` for the pandas path, pl.Categorical for the polars path.
+      - sklearn HGB (``categorical_features="from_dtype"``) fits its internal preprocessor's categorical columns from whatever was pandas ``category`` dtype AT FIT
+        TIME. If the same column arrives as object/string at predict time (dtype not re-cast), ``_check_unknown`` takes the "values is numeric" branch on the runtime
+        column's dtype and calls ``xp.isnan()`` on the FITTED (object-dtype) ``categories_`` array, raising ``TypeError: ufunc 'isnan' not supported...``. Needs the
+        exact same category re-cast as LGB.
     """
     if not cat_features or not hasattr(input_for_model, "columns"):
         return input_for_model
@@ -373,9 +341,8 @@ def _cat_dtype_model_families(model) -> tuple[bool, bool, bool]:
     _is_xgb = _model_module.startswith("xgboost") or _model_module.endswith("xgb_shim") or "XGB" in _model_cls_name
     _is_hgb = "HistGradientBoosting" in _model_cls_name
     if not _is_hgb and hasattr(model, "steps"):
-        # Pipeline-wrapped estimator: mirror the LGB/XGB detection above by
-        # scanning each step's class name too, in case a caller ever wraps
-        # HGB in a Pipeline (LGB/XGB never are, in this codebase).
+        # Pipeline-wrapped estimator: mirror the LGB/XGB detection above by scanning each step's class name too, in case a caller ever wraps HGB in a Pipeline (LGB/XGB
+        # never are, in this codebase).
         _is_hgb = any("HistGradientBoosting" in type(_step).__name__ for _, _step in getattr(model, "steps", []))
     return _is_lgb, _is_xgb, _is_hgb
 
@@ -443,18 +410,16 @@ def _cast_polars_xgb_cat_cols(input_for_model, cat_features, enum_domains):
 def _is_post_hoc_calibrated_model(model_obj: Any) -> bool:
     """Detect whether ``model_obj`` is a post-hoc calibrated wrapper.
 
-    Class-name matching keeps the heavy training-module imports out of the predict path. Recognises
-    the two wrappers stamped by mlframe.training: ``_PostHocCalibratedModel`` (single-output) and
-    ``_PostHocMultiCalibratedModel`` (multi-output). Anything else is treated as uncalibrated for
-    Arch-4 mix detection.
+    Class-name matching keeps the heavy training-module imports out of the predict path. Recognises the two wrappers stamped by mlframe.training:
+    ``_PostHocCalibratedModel`` (single-output) and ``_PostHocMultiCalibratedModel`` (multi-output). Anything else is treated as uncalibrated for Arch-4 mix
+    detection.
     """
     if model_obj is None:
         return False
     _WRAPPERS = ("_PostHocCalibratedModel", "_PostHocMultiCalibratedModel")
     try:
-        # The calibrator wraps the ESTIMATOR and the bundle keeps it under ``.model`` (`entry.model = wrapped`), so
-        # the predict path was reading the bundle's own class name and answering False for every member, calibrated or
-        # not: the mixed-calibration WARN could never fire. Both levels are checked, the inner one first.
+        # The calibrator wraps the ESTIMATOR and the bundle keeps it under ``.model`` (`entry.model = wrapped`), so the predict path was reading the bundle's own class
+        # name and answering False for every member, calibrated or not: the mixed-calibration WARN could never fire. Both levels are checked, the inner one first.
         _names = [type(getattr(model_obj, "model", model_obj)).__name__, type(model_obj).__name__]
     except Exception as exc:
         log_throttle(logger, "predict._is_post_hoc_calibrated_model", logging.WARNING, "_is_post_hoc_calibrated_model: type introspection failed: %s", exc)
@@ -465,9 +430,8 @@ def _is_post_hoc_calibrated_model(model_obj: Any) -> bool:
 def _resolve_quantile_alphas(metadata: dict, target_type: Any, target_name: Any, model_obj: Any = None) -> Sequence[float] | None:
     """Resolve quantile alphas for a (target_type, target_name) pair.
 
-    Tries metadata-stored keys first; then falls back to model-object introspection
-    (CatBoost MultiQuantile / XGB ``quantile_alpha`` / sklearn ``QuantileRegressor.alphas_``).
-    Returns ``None`` when the target type isn't quantile or alphas can't be recovered.
+    Tries metadata-stored keys first; then falls back to model-object introspection (CatBoost MultiQuantile / XGB ``quantile_alpha`` / sklearn
+    ``QuantileRegressor.alphas_``). Returns ``None`` when the target type isn't quantile or alphas can't be recovered.
     """
     if target_type not in ("quantile_regression", "regression_quantile") and str(target_type) != "quantile_regression":
         return None
@@ -512,12 +476,10 @@ def _select_trained_members(
 ) -> tuple[list, list | None, list | None]:
     """Restrict a target's loaded members to the set training blended, in training's order.
 
-    Training's gates (quality, catastrophic, diversity) drop members, and predict used to re-blend every model it could
-    load for the target - including the one training removed, so the served mean was one whose metrics were never
-    measured. ``params["members"]`` is that surviving set; the persisted blend weights are aligned with it, which is why
-    the result is re-ordered to match. Returns ``(probs, calib_flags, weights)``. Legacy artefacts without the stamp,
-    or a load that is missing some of the members, keep the loaded set (the latter with a WARN) and drop the weights,
-    which cannot be mapped onto a different member set.
+    Training's gates (quality, catastrophic, diversity) drop members, and predict used to re-blend every model it could load for the target - including the one
+    training removed, so the served mean was one whose metrics were never measured. ``params["members"]`` is that surviving set; the persisted blend weights are
+    aligned with it, which is why the result is re-ordered to match. Returns ``(probs, calib_flags, weights)``. Legacy artefacts without the stamp, or a load that
+    is missing some of the members, keep the loaded set (the latter with a WARN) and drop the weights, which cannot be mapped onto a different member set.
     """
     members = params.get("members") if isinstance(params, dict) else None
     weights = params.get("blend_weights") if isinstance(params, dict) else None
@@ -543,11 +505,9 @@ def _select_trained_members(
 def _resolve_chosen_ensemble_params(metadata: dict, target_type: Any = None, target_name: Any = None) -> dict:
     """Look up persisted ensemble replay params (rrf_k, etc.) for ``(target_type, target_name)``.
 
-    C-P1-11: predict-side blend math must use the SAME rrf_k the train side recorded; pre-fix the
-    predict path hard-coded k=60 which silently drifted when a user changed it at train time.
-    ``metadata["ensembles_chosen_params"][tt][tname] = {"rrf_k": ..., "blend_weights": [...]}`` is written by the per-target
-    stamper in ``_phase_train_one_target``; this helper tolerates the absence (legacy models) and
-    returns ``{}`` -- callers should treat that as "use defaults".
+    C-P1-11: predict-side blend math must use the SAME rrf_k the train side recorded; pre-fix the predict path hard-coded k=60 which silently drifted when a user
+    changed it at train time. ``metadata["ensembles_chosen_params"][tt][tname] = {"rrf_k": ..., "blend_weights": [...]}`` is written by the per-target stamper in
+    ``_phase_train_one_target``; this helper tolerates the absence (legacy models) and returns ``{}`` -- callers should treat that as "use defaults".
     """
     _ep = metadata.get("ensembles_chosen_params") if isinstance(metadata, dict) else None
     if not isinstance(_ep, dict):
@@ -618,8 +578,7 @@ def _single_flavour_across_map(ensembles_chosen: dict) -> str | None:
             _all.append(_fam)
     _all_set = {f for f in _all if f}
     if len(_all_set) == 1:
-        # Set with cardinality 1 is deterministic, but sort-then-pick documents the intent and survives the
-        # accidental len==N>1 case if a future caller widens the guard.
+        # Set with cardinality 1 is deterministic, but sort-then-pick documents the intent and survives the accidental len==N>1 case if a future caller widens the guard.
         return str(sorted(_all_set)[0])
     return None
 
@@ -627,10 +586,8 @@ def _single_flavour_across_map(ensembles_chosen: dict) -> str | None:
 def _resolve_chosen_flavour(metadata: dict, target_type: Any = None, target_name: Any = None) -> str | None:
     """Look up the persisted chosen ensemble flavour for ``(target_type, target_name)``.
 
-    Arch-3: ``metadata['ensembles_chosen']`` is sub-keyed per ensemble family --
-    ``{"simple": {tt: {tname: flavour}}, "cross_target": {tt: {tname: flavour}}}``.
-    ``_CT_ENSEMBLE__*``-prefixed target names dispatch to the ``cross_target`` bucket; everything
-    else reads the ``simple`` bucket.
+    Arch-3: ``metadata['ensembles_chosen']`` is sub-keyed per ensemble family -- ``{"simple": {tt: {tname: flavour}}, "cross_target": {tt: {tname: flavour}}}``.
+    ``_CT_ENSEMBLE__*``-prefixed target names dispatch to the ``cross_target`` bucket; everything else reads the ``simple`` bucket.
     """
     _ec = metadata.get("ensembles_chosen") if isinstance(metadata, dict) else None
     if _ec is None:
@@ -644,19 +601,16 @@ def _resolve_chosen_flavour(metadata: dict, target_type: Any = None, target_name
     _is_ct = isinstance(target_name, str) and target_name.startswith("_CT_ENSEMBLE__")
     _bucket = _ec.get("cross_target" if _is_ct else "simple")
     if not isinstance(_bucket, dict):
-        # Legacy / flat-schema fallback: when the metadata was written before
-        # the Arch-3 ``simple`` / ``cross_target`` sub-keying landed,
+        # Legacy / flat-schema fallback: when the metadata was written before the Arch-3 ``simple`` / ``cross_target`` sub-keying landed,
         # ``ensembles_chosen`` looked like ``{target_type: {target_name:
-        # flavour}}`` directly. Detect that shape by checking whether any
-        # known TargetType-style key sits at the top level; if so, use _ec
-        # itself as the bucket so old persisted metadata still resolves.
+        # flavour}}`` directly. Detect that shape by checking whether any known TargetType-style key sits at the top level; if so, use _ec itself as the bucket so old
+        # persisted metadata still resolves.
         _bucket = _ec if _looks_like_flat_flavour_map(_ec) else None
     if _bucket is not None and target_type is not None:
         _fl = _flavour_for_target(_bucket, target_type, target_name)
         if _fl is not None:
             return _fl
-    # No (tt, tname) match in the dispatched bucket -- if the whole map has a single flavour
-    # everywhere across BOTH buckets, use it.
+    # No (tt, tname) match in the dispatched bucket -- if the whole map has a single flavour everywhere across BOTH buckets, use it.
     return _single_flavour_across_map(_ec)
 
 
@@ -733,11 +687,10 @@ def _concat_probs_dicts(
 ) -> dict[str, np.ndarray]:
     """Concatenate per-batch probability dicts along axis 0 by model_name.
 
-    A model that crashed on one batch must not poison the others, but dropping that batch's rows silently returns a
-    SHORT array under the model's name: every caller zipping it against the input frame then assigns predictions to
-    the wrong rows from the failed batch onwards. The gap is filled with NaN for the batch's own row count instead, so
-    positions stay aligned and the missing rows are visibly missing; ``batch_rows`` supplies those counts and the
-    model's name is added to ``partial`` so the caller can refuse to use it at all.
+    A model that crashed on one batch must not poison the others, but dropping that batch's rows silently returns a SHORT array under the model's name: every caller
+    zipping it against the input frame then assigns predictions to the wrong rows from the failed batch onwards. The gap is filled with NaN for the batch's own row
+    count instead, so positions stay aligned and the missing rows are visibly missing; ``batch_rows`` supplies those counts and the model's name is added to
+    ``partial`` so the caller can refuse to use it at all.
 
     Without ``batch_rows`` (an unbatched caller) the legacy skip-and-concatenate behaviour is kept.
     """
@@ -783,11 +736,10 @@ def _run_batched(
     predict_batch_rows: int,
     *args, **kwargs,
 ) -> dict[str, Any]:
-    """Iterate ``entry_fn(_slice_frame(df, start, predict_batch_rows), *args, **kwargs)`` over batches and
-    concatenate per-key arrays. Used by predict_mlframe_models_suite + predict_from_models when the caller sets
-    ``predict_batch_rows`` to bound peak RSS on multi-million-row inference. Per-model probabilities /
-    predictions / ensemble outputs are all concatenated row-wise; metadata + models_used + per_target dicts come
-    from the FIRST batch (they're row-count-invariant)."""
+    """Iterate ``entry_fn(_slice_frame(df, start, predict_batch_rows), *args, **kwargs)`` over batches and concatenate per-key arrays. Used by
+    predict_mlframe_models_suite + predict_from_models when the caller sets ``predict_batch_rows`` to bound peak RSS on multi-million-row inference. Per-model
+    probabilities / predictions / ensemble outputs are all concatenated row-wise; metadata + models_used + per_target dicts come from the FIRST batch (they're
+    row-count-invariant)."""
     n = len(df)
     if n == 0:
         return dict(entry_fn(df, *args, **kwargs))
@@ -882,8 +834,7 @@ def load_mlframe_suite(models_path: str, trusted_root: str | None = None) -> tup
     from ._metadata_loader import load_metadata_file
 
     metadata = load_metadata_file(metadata_file, _kind, "predict_from_models")
-    # Validate version envelope here too (the second predict
-    # entry point at predict_from_models had the same dead-stamp blind spot).
+    # Validate version envelope here too (the second predict entry point at predict_from_models had the same dead-stamp blind spot).
     _validate_metadata_version_envelope(metadata, models_path)
     # Auto-chain transforms live only in the training process's registry; rebuild them before any model is unpickled.
     from ._predict_composite_routing import register_spec_transforms
@@ -918,9 +869,8 @@ def load_mlframe_suite(models_path: str, trusted_root: str | None = None) -> tup
         else:
             _failed_loads.setdefault((target_type, target_name), []).append(os.path.basename(model_file))
 
-    # load_mlframe_model returns None on any failure, and those members used to vanish without a word: a caller
-    # ensembling a target believed it had five members when it had two, and the mean shifted with no record of which
-    # were gone. Report every target that lost members; a target left with NONE cannot be served at all.
+    # load_mlframe_model returns None on any failure, and those members used to vanish without a word: a caller ensembling a target believed it had five members when
+    # it had two, and the mean shifted with no record of which were gone. Report every target that lost members; a target left with NONE cannot be served at all.
     for (_tt, _tn), _names in _failed_loads.items():
         _left = len(models.get(_tt, {}).get(_tn, []))
         log_throttle(
@@ -942,9 +892,8 @@ __all__ = [
 
 
 # ----------------------------------------------------------------------
-# Sibling-module re-exports. Big predict entrypoints + pre_pipeline
-# helpers live in ``_predict_main.py`` / ``_predict_pre_pipeline.py`` so
-# this file stays below the 1k-LOC monolith threshold.
+# Sibling-module re-exports. Big predict entrypoints + pre_pipeline helpers live in ``_predict_main.py`` / ``_predict_pre_pipeline.py`` so this file stays below
+# the 1k-LOC monolith threshold.
 # ----------------------------------------------------------------------
 from ._predict_main import (
     predict_from_models, predict_mlframe_models_suite,

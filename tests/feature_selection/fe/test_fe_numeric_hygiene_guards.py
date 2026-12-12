@@ -1,12 +1,9 @@
-"""Regression tests for silent-NaN / unguarded-arithmetic fixes across the FE candidate-generation and
-recipe-replay code paths.
+"""Regression tests for silent-NaN / unguarded-arithmetic fixes across the FE candidate-generation and recipe-replay code paths.
 
-A production MRMR fit with FE enabled logged repeated ``RuntimeWarning: invalid value encountered in
-multiply`` traced to unary reciprocal/power transforms (``1/x``, ``1/x**2``, ``1/x**3``, ...) producing
-+-inf at ``x=0`` with no epsilon guard, unlike the codebase's own hardened ``_safe_div`` for the binary
-case; the +-inf then multiplies with another operand's zero to produce ``0*inf=nan``. Several sibling
-materialisation sites also lacked the ``np.errstate`` suppression + ``nan_to_num`` scrub that ~20 other
-call sites in this codebase already apply. Each test class below pins one fixed site.
+A production MRMR fit with FE enabled logged repeated ``RuntimeWarning: invalid value encountered in multiply`` traced to unary reciprocal/power transforms
+(``1/x``, ``1/x**2``, ``1/x**3``, ...) producing +-inf at ``x=0`` with no epsilon guard, unlike the codebase's own hardened ``_safe_div`` for the binary case;
+the +-inf then multiplies with another operand's zero to produce ``0*inf=nan``. Several sibling materialisation sites also lacked the ``np.errstate``
+suppression + ``nan_to_num`` scrub that ~20 other call sites in this codebase already apply. Each test class below pins one fixed site.
 """
 
 from __future__ import annotations
@@ -22,13 +19,13 @@ import pytest
 
 def _numeric_runtime_warnings(w: list) -> list:
     """The recorded RuntimeWarnings of the numeric code. cupy's ``PerformanceWarning`` (a RuntimeWarning subclass) is left out: it reports the synchronous upload
-    the pinned-staging policy (``mlframe.utils.cupy_pinned``) chooses on purpose and filters globally, a filter ``catch_warnings`` resets once any test has installed the policy."""
+    the pinned-staging policy (``mlframe.utils.cupy_pinned``) chooses on purpose and filters globally, a filter ``catch_warnings`` resets once any test has installed the policy.
+    """
     return [x for x in w if issubclass(x.category, RuntimeWarning) and not (x.category.__name__ == "PerformanceWarning" and x.category.__module__.startswith("cupy"))]
 
 
 # ---------------------------------------------------------------------------
-# Finding 1: reciprocal-power unary transforms get an epsilon floor at x=0
-# (feature_engineering.py: _safe_pow + create_unary_transformations).
+# Finding 1: reciprocal-power unary transforms get an epsilon floor at x=0 (feature_engineering.py: _safe_pow + create_unary_transformations).
 # ---------------------------------------------------------------------------
 
 
@@ -52,18 +49,15 @@ class TestSafePowEpsilonFloor:
         ut = create_unary_transformations(preset)
         out = np.asarray(ut[name](np.array([0.0])))
         assert np.all(np.isfinite(out)), f"{name} at x=0 must be finite post-fix, got {out}"
-        # Magnitude bound: the substituted value must be comparable to the codebase's normal ~1e9
-        # zero-substitution scale (_safe_div's own x/eps), not exponent-dependent. A first cut of this fix
-        # used a fixed eps=1e-9 FLOOR (then raised to the power), which gives eps**-2=1e18 / eps**-3=1e27
-        # for invsquared/invqubed -- large enough to dominate an unscaled downstream model by many orders
-        # of magnitude and traced to a real biz-value AUC regression (0.86 -> 0.54) via a compound
-        # engineered feature. 1e10 leaves headroom above the 1e9 ceiling while still catching that class.
+        # Magnitude bound: the substituted value must be comparable to the codebase's normal ~1e9 zero-substitution scale (_safe_div's own x/eps), not exponent-dependent.
+        # A first cut of this fix used a fixed eps=1e-9 FLOOR (then raised to the power), which gives eps**-2=1e18 / eps**-3=1e27 for invsquared/invqubed -- large enough
+        # to dominate an unscaled downstream model by many orders of magnitude and traced to a real biz-value AUC regression (0.86 -> 0.54) via a compound engineered
+        # feature. 1e10 leaves headroom above the 1e9 ceiling while still catching that class.
         assert abs(out[0]) <= 1e10, f"{name} at x=0 must floor to a bounded magnitude, got {out}"
 
     def test_zero_substitution_magnitude_independent_of_exponent(self):
-        """Regression pin for the traced biz-value failure: reciproc/invsquared/invqubed/invcbrt/invsqrt
-        must ALL floor a genuine x=0 to the SAME order of magnitude, not one that explodes with the
-        exponent (a fixed eps floor gives eps**-1=1e9 but eps**-2=1e18 / eps**-3=1e27)."""
+        """Regression pin for the traced biz-value failure: reciproc/invsquared/invqubed/invcbrt/invsqrt must ALL floor a genuine x=0 to the SAME order of magnitude, not
+        one that explodes with the exponent (a fixed eps floor gives eps**-1=1e9 but eps**-2=1e18 / eps**-3=1e27)."""
         from mlframe.feature_selection.filters.feature_engineering import create_unary_transformations
 
         ut = create_unary_transformations("medium")
@@ -79,25 +73,22 @@ class TestSafePowEpsilonFloor:
             ("medium", "reciproc", -1, np.array([2.0, 3.5, 10.0, -2.0, -5.5])),
             ("medium", "invsquared", -2, np.array([2.0, 3.5, 10.0, -2.0, -5.5])),
             ("medium", "invqubed", -3, np.array([2.0, 3.5, 10.0, -2.0, -5.5])),
-            # invcbrt / invsqrt: positive-only reference values -- a negative base with a fractional
-            # exponent is an unrelated, pre-existing nan domain restriction (np.power itself warns/nans
-            # on e.g. (-2.0)**-0.5), out of scope for this eps-floor-at-zero fix.
+            # invcbrt / invsqrt: positive-only reference values -- a negative base with a fractional exponent is an unrelated, pre-existing nan domain restriction (np.power
+            # itself warns/nans on e.g. (-2.0)**-0.5), out of scope for this eps-floor-at-zero fix.
             ("medium", "invcbrt", -1 / 3, np.array([2.0, 3.5, 10.0, 100.0])),
             ("medium", "invsqrt", -1 / 2, np.array([2.0, 3.5, 10.0, 100.0])),
         ],
     )
     def test_nonzero_input_unchanged_vs_pre_fix_formula(self, preset, name, exponent, x):
-        """The eps floor must only perturb the exact-zero position; every nonzero value must match the
-        pre-fix ``np.power(x, exponent)`` formula exactly, mirroring ``_safe_div``'s own no-perturbation
-        guarantee for nonzero denominators."""
+        """The eps floor must only perturb the exact-zero position; every nonzero value must match the pre-fix ``np.power(x, exponent)`` formula exactly, mirroring
+        ``_safe_div``'s own no-perturbation guarantee for nonzero denominators."""
         from mlframe.feature_selection.filters.feature_engineering import create_unary_transformations
 
         ut = create_unary_transformations(preset)
         out = np.asarray(ut[name](x))
         expected = np.power(x, exponent)
-        # ut[name] is @njit(cache=True) internally and calls np.power inside the numba-compiled body; numba's
-        # LLVM-lowered pow intrinsic is not guaranteed bit-identical to numpy's libm pow across platforms (matches
-        # on this Windows build, diverges by ~1 ULP on CI's ubuntu-latest) -- allow ~1 ULP, not exact equality.
+        # ut[name] is @njit(cache=True) internally and calls np.power inside the numba-compiled body; numba's LLVM-lowered pow intrinsic is not guaranteed bit-identical
+        # to numpy's libm pow across platforms (matches on this Windows build, diverges by ~1 ULP on CI's ubuntu-latest) -- allow ~1 ULP, not exact equality.
         np.testing.assert_allclose(out, expected, rtol=1e-14, atol=0.0)
 
     def test_reciproc_scalar_exact(self):
@@ -127,8 +118,7 @@ class TestSafePowEpsilonFloor:
 
 
 # ---------------------------------------------------------------------------
-# Finding 2: _rebuild_full_survivor_col wraps its unary/binary dispatch in np.errstate
-# and reassigns nan_to_num's return value (feature_engineering.py).
+# Finding 2: _rebuild_full_survivor_col wraps its unary/binary dispatch in np.errstate and reassigns nan_to_num's return value (feature_engineering.py).
 # ---------------------------------------------------------------------------
 
 
@@ -142,10 +132,9 @@ class TestRebuildFullSurvivorColErrstate:
             create_unary_transformations,
         )
 
-        # Negative control: the SAME arithmetic, unwrapped, DOES warn -- proves the scenario is
-        # warning-triggering in principle (plain np.multiply overflow on huge float64 operands is not
-        # njit-compiled, so it goes through numpy's C-level warning machinery). The error mode is set explicitly: it is per-thread
-        # global state, and a test that ran earlier on the same worker can leave overflow ignored, which silenced this control.
+        # Negative control: the SAME arithmetic, unwrapped, DOES warn -- proves the scenario is warning-triggering in principle (plain np.multiply overflow on huge
+        # float64 operands is not njit-compiled, so it goes through numpy's C-level warning machinery). The error mode is set explicitly: it is per-thread global state,
+        # and a test that ran earlier on the same worker can leave overflow ignored, which silenced this control.
         huge = np.full(8, 1e200)
         with warnings.catch_warnings(record=True) as w_ctrl, np.errstate(over="warn"):
             warnings.simplefilter("always")
@@ -169,8 +158,7 @@ class TestRebuildFullSurvivorColErrstate:
 
 
 # ---------------------------------------------------------------------------
-# Finding 3: _apply_unary_binary / _apply_side extends the errstate wrap to the general
-# unary call + binary dispatch (engineered_recipes/_recipe_unary_binary.py).
+# Finding 3: _apply_unary_binary / _apply_side extends the errstate wrap to the general unary call + binary dispatch (engineered_recipes/_recipe_unary_binary.py).
 # ---------------------------------------------------------------------------
 
 
@@ -208,8 +196,7 @@ class TestApplyUnaryBinaryErrstate:
 
 
 # ---------------------------------------------------------------------------
-# Finding 4: generate_pair_cross_basis_features wraps h_a * h_b in np.errstate + nan_to_num
-# (_orthogonal_univariate_fe/_orth_pair_cross_fe.py).
+# Finding 4: generate_pair_cross_basis_features wraps h_a * h_b in np.errstate + nan_to_num (_orthogonal_univariate_fe/_orth_pair_cross_fe.py).
 # ---------------------------------------------------------------------------
 
 
@@ -244,8 +231,7 @@ class TestPairCrossBasisScrub:
             assert np.all(np.isfinite(vals)), f"{col} not scrubbed: {vals}"
 
     def test_normal_range_input_produces_finite_columns(self):
-        """Non-mocked sanity check: the real basis evaluators on ordinary data never hit the guard,
-        so the fix must not perturb the common case."""
+        """Non-mocked sanity check: the real basis evaluators on ordinary data never hit the guard, so the fix must not perturb the common case."""
         from mlframe.feature_selection.filters._orthogonal_univariate_fe._orth_pair_cross_fe import (
             generate_pair_cross_basis_features,
         )
@@ -261,8 +247,7 @@ class TestPairCrossBasisScrub:
 
 
 # ---------------------------------------------------------------------------
-# Finding 5: _apply_orth_pair_cross scrubs h_a * h_b before returning
-# (engineered_recipes/_orth_basis_recipes.py).
+# Finding 5: _apply_orth_pair_cross scrubs h_a * h_b before returning (engineered_recipes/_orth_basis_recipes.py).
 # ---------------------------------------------------------------------------
 
 
@@ -296,8 +281,7 @@ class TestApplyOrthPairCrossScrub:
 
 
 # ---------------------------------------------------------------------------
-# Finding 6: _finalize_survivor_column drops the redundant nan_to_num + float64 upcast
-# (_feature_engineering_pairs/_pairs_emit.py).
+# Finding 6: _finalize_survivor_column drops the redundant nan_to_num + float64 upcast (_feature_engineering_pairs/_pairs_emit.py).
 # ---------------------------------------------------------------------------
 
 
@@ -317,9 +301,8 @@ class TestFinalizeSurvivorColumn:
         assert post_fix.dtype == np.float32
 
     def test_identical_values_float64_source(self):
-        """The recompute-fallback path's ``_safe_div`` yields float64 (not float32) -- the fix must NOT
-        truncate that precision, since forcing float32 here would be a real (if tiny) behavior change,
-        not a pure redundancy removal."""
+        """The recompute-fallback path's ``_safe_div`` yields float64 (not float32) -- the fix must NOT truncate that precision, since forcing float32 here would be a real
+        (if tiny) behavior change, not a pure redundancy removal."""
         from mlframe.feature_selection.filters._feature_engineering_pairs._pairs_emit import (
             _finalize_survivor_column,
         )
@@ -347,9 +330,8 @@ class TestFinalizeSurvivorColumn:
 
 
 # ---------------------------------------------------------------------------
-# Bonus finding A: _apply_hermite_pair wraps eval_dispatch + bin_func in np.errstate and
-# scrubs the result (engineered_recipes/_recipe_poly_cluster.py). Found by a wider-tree
-# sweep beyond the original 7 findings: this replay path had NO guard at all.
+# Bonus finding A: _apply_hermite_pair wraps eval_dispatch + bin_func in np.errstate and scrubs the result (engineered_recipes/_recipe_poly_cluster.py). Found by
+# a wider-tree sweep beyond the original 7 findings: this replay path had NO guard at all.
 # ---------------------------------------------------------------------------
 
 
@@ -391,9 +373,8 @@ class TestApplyHermitePairScrub:
 
 
 # ---------------------------------------------------------------------------
-# Bonus finding B: _apply_orth_fourier wraps the power-warp + sin/cos in np.errstate and
-# scrubs the result (engineered_recipes/_orth_basis_recipes.py). ``fourier_powers=(1,2)`` is
-# the FE default, and this replay path had no guard at all.
+# Bonus finding B: _apply_orth_fourier wraps the power-warp + sin/cos in np.errstate and scrubs the result (engineered_recipes/_orth_basis_recipes.py).
+# ``fourier_powers=(1,2)`` is the FE default, and this replay path had no guard at all.
 # ---------------------------------------------------------------------------
 
 
@@ -441,10 +422,8 @@ class TestApplyOrthFourierScrub:
 
 
 # ---------------------------------------------------------------------------
-# Bonus findings C/D: 3-way / 4-way orth basis products (fit-time generator + replay) wrap
-# the product in np.errstate + nan_to_num, mirroring the already-fixed pair-cross site.
-# Both families are constructor-default-enabled (fe_hybrid_orth_triplet_enable /
-# fe_hybrid_orth_quadruplet_enable).
+# Bonus findings C/D: 3-way / 4-way orth basis products (fit-time generator + replay) wrap the product in np.errstate + nan_to_num, mirroring the already-fixed
+# pair-cross site. Both families are constructor-default-enabled (fe_hybrid_orth_triplet_enable / fe_hybrid_orth_quadruplet_enable).
 # ---------------------------------------------------------------------------
 
 
@@ -575,11 +554,9 @@ class TestTripletQuadrupletBasisProductScrub:
 
 
 # ---------------------------------------------------------------------------
-# Bonus finding E: the ``poly_`` hermval branch in _build_operand_table wraps its call in
-# np.errstate, matching its "prewarp" / plain-unary sibling branches
-# (_feature_engineering_pairs/_pairs_setup.py). Cosmetic (the value ultimately stored is
-# always rebuilt through the already-guarded _rebuild_full_survivor_col), still a genuine
-# warning-hygiene gap during the MI search itself.
+# Bonus finding E: the ``poly_`` hermval branch in _build_operand_table wraps its call in np.errstate, matching its "prewarp" / plain-unary sibling branches
+# (_feature_engineering_pairs/_pairs_setup.py). Cosmetic (the value ultimately stored is always rebuilt through the already-guarded _rebuild_full_survivor_col),
+# still a genuine warning-hygiene gap during the MI search itself.
 # ---------------------------------------------------------------------------
 
 

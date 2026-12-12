@@ -76,9 +76,8 @@ def _normalize_matrix(matrix: np.ndarray, normalize: Optional[str]) -> np.ndarra
             denom = m.sum()
         else:
             raise ValueError(f"normalize must be one of None, 'true', 'pred', 'all'; got {normalize!r}")
-        # A zero denominator means the class has no samples at all in that direction. Substituting 1.0 turned the
-        # whole row into a confident 0.00, indistinguishable from a class the model never once predicted correctly.
-        # NaN renders blank, which is the honest reading: nothing was measured here.
+        # A zero denominator means the class has no samples at all in that direction. Substituting 1.0 turned the whole row into a confident 0.00, indistinguishable from
+        # a class the model never once predicted correctly. NaN renders blank, which is the honest reading: nothing was measured here.
         with np.errstate(invalid="ignore", divide="ignore"):
             return np.asarray(np.where(denom == 0, np.nan, m / np.where(denom == 0, 1.0, denom)))
 
@@ -123,16 +122,14 @@ def plot_confusion_matrix(
     xlabel: str = "Predicted label",
     ylabel: str = "True label",
 ) -> tuple[Any, Any]:
-    """Plot an annotated confusion-matrix heatmap -- own-implementation replacement for
-    ``sklearn.metrics.ConfusionMatrixDisplay.from_predictions``.
+    """Plot an annotated confusion-matrix heatmap -- own-implementation replacement for ``sklearn.metrics.ConfusionMatrixDisplay.from_predictions``.
 
     Parameters
     ----------
     y_true, y_pred : array-like of shape (n,)
         Ground-truth and predicted class labels (any hashable/orderable dtype; ints or strings).
     labels : sequence, optional
-        Class labels to index the matrix (order + subset). Defaults to the sorted unique union of y_true/y_pred,
-        matching ``sklearn.metrics.confusion_matrix``.
+        Class labels to index the matrix (order + subset). Defaults to the sorted unique union of y_true/y_pred, matching ``sklearn.metrics.confusion_matrix``.
     display_labels : sequence, optional
         Tick labels shown on the axes; defaults to ``labels``.
     normalize : {None, 'true', 'pred', 'all'}, optional
@@ -210,9 +207,8 @@ def plot_confusion_matrix(
     if title:
         ax.set_title(title, fontsize=10)
 
-    # Per-cell annotations: colour each label for contrast against its own cell (auto_text_color), suppressed past
-    # the readability ceiling. Raw counts print as ints even when the display matrix is normalised, matching sklearn's
-    # ConfusionMatrixDisplay which annotates the (normalised) displayed value.
+    # Per-cell annotations: colour each label for contrast against its own cell (auto_text_color), suppressed past the readability ceiling. Raw counts print as ints
+    # even when the display matrix is normalised, matching sklearn's ConfusionMatrixDisplay which annotates the (normalised) displayed value.
     if include_values and K and display.size <= _CELL_TEXT_MAX:
         finite = display[np.isfinite(display)]
         if finite.size:

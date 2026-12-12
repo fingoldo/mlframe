@@ -1,14 +1,12 @@
 """The two error diagnostics prepared the same inputs twice, then densified the same frame twice.
 
-``render_split_error_diagnostics`` and ``render_slice_finder_diagnostic`` are separate entry points that a
-report calls one after the other with the same frame, targets, task and seed. Each independently computed
-the per-row error, drew the same bounded sample from it, capped the same columns and gathered the same
-rows -- and then handed its own copy of that sub-frame to a builder that densified it. The densify alone
-was 0.29s on 100k x 200 all-numeric and 2.55s with twenty object columns.
+``render_split_error_diagnostics`` and ``render_slice_finder_diagnostic`` are separate entry points that a report calls one after the other with the same frame,
+targets, task and seed. Each independently computed the per-row error, drew the same bounded sample from it, capped the same columns and gathered the same rows
+-- and then handed its own copy of that sub-frame to a builder that densified it. The densify alone was 0.29s on 100k x 200 all-numeric and 2.55s with twenty
+object columns.
 
-Both caches are keyed on object IDENTITY, which is only sound because the entries hold weak references and
-every hit is confirmed against them: a freed object's id is reused, and an unconfirmed hit would hand one
-report's frame to another report's diagnostic.
+Both caches are keyed on object IDENTITY, which is only sound because the entries hold weak references and every hit is confirmed against them: a freed object's
+id is reused, and an unconfirmed hit would hand one report's frame to another report's diagnostic.
 """
 
 from __future__ import annotations

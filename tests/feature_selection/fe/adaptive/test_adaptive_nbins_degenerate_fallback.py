@@ -1,24 +1,18 @@
-"""Silent-degenerate-fallback audit for the closed-form adaptive-nbins strategies
-(``edges_sturges``, ``edges_freedman_diaconis``, ``edges_knuth``).
+"""Silent-degenerate-fallback audit for the closed-form adaptive-nbins strategies (``edges_sturges``, ``edges_freedman_diaconis``, ``edges_knuth``).
 
-Motivated by the Fayyad-Irani MDLP bug (``mdlp_bin_edges``): a continuous high-cardinality target
-cast to int64 overflowed an internal ``3.0**n_classes`` term to ``inf``, the split-acceptance check
-became "always false", and MDLP silently returned EMPTY edges for months -- no test caught it
-because the suite only exercised well-behaved synthetic columns. These tests hunt for the SAME bug
-class (silent empty/degenerate output under extreme-but-realistic input distributions) in the three
-closed-form binning rules, which had no dedicated edge-case coverage before this file.
+Motivated by the Fayyad-Irani MDLP bug (``mdlp_bin_edges``): a continuous high-cardinality target cast to int64 overflowed an internal ``3.0**n_classes`` term
+to ``inf``, the split-acceptance check became "always false", and MDLP silently returned EMPTY edges for months -- no test caught it because the suite only
+exercised well-behaved synthetic columns. These tests hunt for the SAME bug class (silent empty/degenerate output under extreme-but-realistic input
+distributions) in the three closed-form binning rules, which had no dedicated edge-case coverage before this file.
 
 Bug found and fixed while writing these tests (see ``discretization/_discretization_edges.py``):
-1. ``_knuth_bin_edges`` had no cap on M by distinct-value count -- a near-constant column with a
-   handful of outliers (99.995% one value) made the log-posterior increase monotonically with M
-   (empty bins are free under ties), saturating at the artificial ``m_max_cap`` (500) instead of a
-   real optimum. Fixed by capping ``M_max`` at the number of distinct values.
-2. ``_knuth_best_M``'s fused njit kernel used ``np.searchsorted(..., side='right')`` where the
-   ``np.histogram``-equivalent reference needs ``side='left'`` -- on tied/integer data (years,
-   counts, small categorical-coded integers) a value landing exactly on an interior bin edge was
-   silently assigned to the wrong bin, shifting which M the posterior search picked. The
-   long-standing "BIT-IDENTICAL to np.histogram" docstring claim was never actually true for
-   tied edge values; fixed to ``side='left'``.
+1. ``_knuth_bin_edges`` had no cap on M by distinct-value count -- a near-constant column with a handful of outliers (99.995% one value) made the log-posterior
+   increase monotonically with M (empty bins are free under ties), saturating at the artificial ``m_max_cap`` (500) instead of a real optimum. Fixed by capping
+   ``M_max`` at the number of distinct values.
+2. ``_knuth_best_M``'s fused njit kernel used ``np.searchsorted(..., side='right')`` where the ``np.histogram``-equivalent reference needs ``side='left'`` -- on
+   tied/integer data (years, counts, small categorical-coded integers) a value landing exactly on an interior bin edge was silently assigned to the wrong bin,
+   shifting which M the posterior search picked. The long-standing "BIT-IDENTICAL to np.histogram" docstring claim was never actually true for tied edge values;
+   fixed to ``side='left'``.
 """
 
 from __future__ import annotations
@@ -49,9 +43,8 @@ ALL_EDGE_FNS = {
 
 @pytest.mark.parametrize("name,fn", ALL_EDGE_FNS.items())
 def test_extreme_cardinality_continuous_target_yields_nonempty_edges(name, fn):
-    """A near-unique-per-row continuous column (years + sub-integer jitter, ~200k distinct
-    values) is exactly the shape that broke MDLP silently. All three closed-form rules must
-    still find real structure here (span is large, data isn't uniform-flat)."""
+    """A near-unique-per-row continuous column (years + sub-integer jitter, ~200k distinct values) is exactly the shape that broke MDLP silently. All three closed-form
+    rules must still find real structure here (span is large, data isn't uniform-flat)."""
     rng = np.random.default_rng(0)
     n = 50_000
     x = rng.integers(1900, 2026, size=n).astype(np.float64) + rng.random(n)
@@ -63,8 +56,7 @@ def test_extreme_cardinality_continuous_target_yields_nonempty_edges(name, fn):
 @pytest.mark.parametrize("name,fn", ALL_EDGE_FNS.items())
 def test_extreme_skew_heavy_tail_yields_nonempty_edges(name, fn):
     """Pareto(alpha=0.5): extreme right-skew / heavy tail. Must not collapse to empty edges,
-    and must not blow up to a nonsensical bin count (silent degenerate over-fit is also a
-    failure mode -- see the knuth ties bug found in this session)."""
+    and must not blow up to a nonsensical bin count (silent degenerate over-fit is also a failure mode -- see the knuth ties bug found in this session)."""
     rng = np.random.default_rng(1)
     x = rng.pareto(0.5, size=50_000)
     edges = fn(x)
@@ -82,11 +74,9 @@ def test_all_identical_values_collapse_to_k1_not_crash(name, fn):
 
 
 def test_knuth_near_constant_with_few_outliers_bounded_not_saturated():
-    """99.995% one value + 5 real outliers, 6 distinct values total. Regression fixture for the
-    knuth bug found in this session: pre-fix, edges_knuth's exhaustive posterior search saturated
-    at the artificial m_max_cap (499 edges) because empty bins are 'free' under exact ties (the
-    log-posterior increases monotonically with M with no interior maximum). Post-fix (M capped at
-    the distinct-value count) it must reflect the ~6 distinct values, not the cap."""
+    """99.995% one value + 5 real outliers, 6 distinct values total. Regression fixture for the knuth bug found in this session: pre-fix, edges_knuth's exhaustive
+    posterior search saturated at the artificial m_max_cap (499 edges) because empty bins are 'free' under exact ties (the log-posterior increases monotonically
+    with M with no interior maximum). Post-fix (M capped at the distinct-value count) it must reflect the ~6 distinct values, not the cap."""
     rng = np.random.default_rng(2)
     x = np.zeros(100_000)
     x[:5] = rng.random(5) * 1000.0
@@ -100,15 +90,11 @@ def test_knuth_near_constant_with_few_outliers_bounded_not_saturated():
 
 @pytest.mark.parametrize("name,fn", [("sturges", edges_sturges), ("freedman_diaconis", edges_freedman_diaconis)])
 def test_sturges_fd_near_constant_raw_fn_documented_contract(name, fn):
-    """Sturges / FD are closed-form UNSUPERVISED formulas driving equal-FREQUENCY quantile splits
-    at a modest bin count -- with 99.995% mass at one value, every quantile split lands on that
-    value and legitimately dedups to empty (0 inner edges = K_x=1). This is a documented
-    consequence of the formula (see ``freedman_diaconis_nbins``'s IQR=0 -> Sturges fallback), not
-    a crash/NaN-poisoning bug -- the raw function's job ends there. Production callers never use
-    these raw functions directly on such columns (see ``test_per_feature_edges_...`` below): the
-    dispatcher's low-cardinality midpoint fallback and systemic empty-edges guardrail catch this
-    exact case before/after calling into sturges/FD. This test only pins the raw contract: finite,
-    no crash, and (if non-empty) sane."""
+    """Sturges / FD are closed-form UNSUPERVISED formulas driving equal-FREQUENCY quantile splits at a modest bin count -- with 99.995% mass at one value, every
+    quantile split lands on that value and legitimately dedups to empty (0 inner edges = K_x=1). This is a documented consequence of the formula (see
+    ``freedman_diaconis_nbins``'s IQR=0 -> Sturges fallback), not a crash/NaN-poisoning bug -- the raw function's job ends there. Production callers never use these
+    raw functions directly on such columns (see ``test_per_feature_edges_...`` below): the dispatcher's low-cardinality midpoint fallback and systemic empty-edges
+    guardrail catch this exact case before/after calling into sturges/FD. This test only pins the raw contract: finite, no crash, and (if non-empty) sane."""
     rng = np.random.default_rng(2)
     x = np.zeros(100_000)
     x[:5] = rng.random(5) * 1000.0
@@ -118,13 +104,10 @@ def test_sturges_fd_near_constant_raw_fn_documented_contract(name, fn):
 
 @pytest.mark.parametrize("name,rule", [("sturges", "sturges"), ("freedman_diaconis", "freedman_diaconis"), ("knuth", "knuth")])
 def test_per_feature_edges_near_constant_dispatcher_guardrail_engages(name, rule):
-    """Integration-level check of the ACTUAL production path (``per_feature_edges``), which every
-    real caller goes through (raw ``edges_*`` functions are only called directly from benchmarks).
-    The near-constant-with-5-outliers column has 6 distinct values <= ``low_card_cap`` (32 by
-    default), so the dispatcher's low-cardinality midpoint-edge fallback (2026-05-30 Wave 9.1 fix)
-    must engage BEFORE the method-specific binner ever runs, guaranteeing non-degenerate output for
-    every strategy -- this is the systemic protection the standalone raw-function contract (see
-    above) relies on."""
+    """Integration-level check of the ACTUAL production path (``per_feature_edges``), which every real caller goes through (raw ``edges_*`` functions are only called
+    directly from benchmarks). The near-constant-with-5-outliers column has 6 distinct values <= ``low_card_cap`` (32 by default), so the dispatcher's
+    low-cardinality midpoint-edge fallback (2026-05-30 Wave 9.1 fix) must engage BEFORE the method-specific binner ever runs, guaranteeing non-degenerate output for
+    every strategy -- this is the systemic protection the standalone raw-function contract (see above) relies on."""
     rng = np.random.default_rng(2)
     x = np.zeros(100_000)
     x[:5] = rng.random(5) * 1000.0
@@ -182,9 +165,8 @@ def test_knuth_tie_heavy_integer_column_bin_count_tracks_distinct_values():
 
 
 def test_knuth_no_overflow_at_extreme_n_lgamma_terms():
-    """Knuth's posterior uses lgamma(n + M/2) -- verify no inf/NaN corruption at large N,
-    the same failure CLASS (silent inf from an internal combinatorial/log-gamma term) as the
-    MDLP ``3.0**n_classes`` overflow bug, just a different formula."""
+    """Knuth's posterior uses lgamma(n + M/2) -- verify no inf/NaN corruption at large N, the same failure CLASS (silent inf from an internal combinatorial/log-gamma
+    term) as the MDLP ``3.0**n_classes`` overflow bug, just a different formula."""
     import math
 
     for n in (10, 1_000, 1_000_000, 100_000_000):

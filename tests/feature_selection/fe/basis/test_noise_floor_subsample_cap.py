@@ -1,9 +1,8 @@
 """Regression: the noise-floor permutation null in optimise_hermite_pair runs on a STRIDED subsample (cap 30k, env
-MLFRAME_FE_NOISE_FLOOR_MAX_ROWS) of the operands instead of the full n. The permutation p95 is a coarse floor compared
-against a 1.5x ratio, so the accept/reject verdict must be SELECTION-EQUIVALENT to the full-n null on real targets. This
-pins that equivalence (the reject decision -- r is None -- matches capped vs uncapped) on a genuine-interaction target, a
-pure-noise target (rejected by the null), and a borderline-weak target; a future change that makes the cap alter which
-engineered pairs survive fails here. Cap triggers only for n>30k, so n is set above the cap."""
+MLFRAME_FE_NOISE_FLOOR_MAX_ROWS) of the operands instead of the full n. The permutation p95 is a coarse floor compared against a 1.5x ratio, so the
+accept/reject verdict must be SELECTION-EQUIVALENT to the full-n null on real targets. This pins that equivalence (the reject decision -- r is None -- matches
+capped vs uncapped) on a genuine-interaction target, a pure-noise target (rejected by the null), and a borderline-weak target; a future change that makes the
+cap alter which engineered pairs survive fails here. Cap triggers only for n>30k, so n is set above the cap."""
 
 import numpy as np
 import pytest

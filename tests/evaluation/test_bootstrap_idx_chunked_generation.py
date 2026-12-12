@@ -1,8 +1,7 @@
 """The resample index matrix must never exist whole.
 
-At the 1000 resamples this bundle is called with, an int64 ``(n_bootstrap, n)`` matrix is 8 GB at n=1M and
-56 GB at the 7M rows this package's own predict guards cite as production -- while the live working set is
-one ``chunk_size`` block, because the only consumer already walked the matrix in blocks.
+At the 1000 resamples this bundle is called with, an int64 ``(n_bootstrap, n)`` matrix is 8 GB at n=1M and 56 GB at the 7M rows this package's own predict
+guards cite as production -- while the live working set is one ``chunk_size`` block, because the only consumer already walked the matrix in blocks.
 
 Chunking is only allowed to change PEAK MEMORY. The RNG stream must be untouched, since these resamples are
 pinned bit-identical to the generic serial path for a given ``random_state``, so the tests below assert both

@@ -1,12 +1,10 @@
 """Benchmark sequential vs parallel numba kernels for mlframe metrics.
 
-For each candidate kernel from mlframe.metrics.core: write a ``_par`` variant
-that adds ``parallel=True`` + ``prange``, verify correctness, then time
-both variants across N in {10k, 100k, 1M, 10M}.
+For each candidate kernel from mlframe.metrics.core: write a ``_par`` variant that adds ``parallel=True`` + ``prange``, verify correctness, then time both
+variants across N in {10k, 100k, 1M, 10M}.
 
 Goal: identify which kernels actually win from parallelisation. numba
-``prange`` adds a thread-pool spawn cost (~40-80 us cold, ~5-10 us warm)
-that loses on sub-ms workloads but wins big on N >= 1M reductions.
+``prange`` adds a thread-pool spawn cost (~40-80 us cold, ~5-10 us warm) that loses on sub-ms workloads but wins big on N >= 1M reductions.
 
 Run::
 
@@ -145,9 +143,8 @@ def fast_calibration_binning_par(y_true: np.ndarray, y_pred: np.ndarray, nbins: 
     """Parallel histogram. Per-thread bin accumulators avoid contention.
 
     NOTE: ``pmin = min(pmin, v)`` inside ``prange`` is a RACE — numba
-    auto-detects ``+=`` as a reduction but NOT min/max. Use
-    ``np.min`` / ``np.max`` (which numba parallelises internally) and
-    keep the histogram step as the only ``prange`` loop.
+    auto-detects ``+=`` as a reduction but NOT min/max. Use ``np.min`` / ``np.max`` (which numba parallelises internally) and keep the histogram step as the only
+    ``prange`` loop.
     """
     n = len(y_true)
     if n == 0:
@@ -210,9 +207,7 @@ def compute_ece_and_brier_decomposition_par(y_true, y_pred, nbins):
     if n == 0:
         return 1.0, 1.0, 0.0, 0.0, 1.0
 
-    # Same race fix: np.min/max are parallel under parallel=True. The
-    # base_rate accumulation IS auto-detected as a sum-reduction by
-    # numba so it stays in a prange.
+    # Same race fix: np.min/max are parallel under parallel=True. The base_rate accumulation IS auto-detected as a sum-reduction by numba so it stays in a prange.
     pmin = np.min(y_pred)
     pmax = np.max(y_pred)
     span = pmax - pmin

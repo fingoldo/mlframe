@@ -1,6 +1,5 @@
-"""Wave 13 (6): _oracle_scorer_select.py's _learned_scorer re-read+re-parsed the entire on-disk oracle
-parquet history on EVERY call. Adds a (store_path, mtime)-keyed cache (_cached_read_rows) so repeated
-recommend_scorer calls between oracle writes reuse the parsed rows instead of re-reading the file.
+"""Wave 13 (6): _oracle_scorer_select.py's _learned_scorer re-read+re-parsed the entire on-disk oracle parquet history on EVERY call. Adds a (store_path,
+mtime)-keyed cache (_cached_read_rows) so repeated recommend_scorer calls between oracle writes reuse the parsed rows instead of re-reading the file.
 """
 
 from __future__ import annotations
@@ -47,8 +46,7 @@ def test_cached_read_rows_hits_cache_between_writes():
 
 
 def test_cached_read_rows_invalidates_on_write():
-    """A write (mtime change) MUST invalidate the cache -- a stale read after a benchmark_all_scorers
-    write would silently ignore the new observation."""
+    """A write (mtime change) MUST invalidate the cache -- a stale read after a benchmark_all_scorers write would silently ignore the new observation."""
     from mlframe.feature_selection.filters._oracle_scorer_select import _cached_read_rows, _ROWS_CACHE
 
     with tempfile.TemporaryDirectory() as d:
@@ -80,9 +78,8 @@ def test_cached_read_rows_invalidates_on_write():
 
 
 def test_recommend_scorer_unaffected_by_caching():
-    """recommend_scorer's return value must be identical whether _learned_scorer's rows come from the
-    cache or a fresh read -- the cache changes WHEN the file is read, never WHAT is returned for a
-    stable mtime."""
+    """recommend_scorer's return value must be identical whether _learned_scorer's rows come from the cache or a fresh read -- the cache changes WHEN the file is read,
+    never WHAT is returned for a stable mtime."""
     from mlframe.feature_selection.filters._oracle_scorer_select import _ROWS_CACHE
 
     with tempfile.TemporaryDirectory() as d:

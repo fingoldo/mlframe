@@ -1,5 +1,6 @@
 """The bit-set family gate takes columns of more than 32 bins (packed one 32-bin tile per launch): the rice and knuth rules give 34 to 60 bins at 5000 to 20000 rows, and above 32 the pair
-family gate ran on the host (about 120 s a pair at 5000 rows). The tiled pack gives the same bit sets, so the device observed MI and the pass flags equal the host gate's."""
+family gate ran on the host (about 120 s a pair at 5000 rows). The tiled pack gives the same bit sets, so the device observed MI and the pass flags equal the host gate's.
+"""
 
 from __future__ import annotations
 

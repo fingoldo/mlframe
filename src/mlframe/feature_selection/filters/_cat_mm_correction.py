@@ -1,14 +1,11 @@
 """Miller-Madow bias-correction for pair-level Interaction Information.
 
-Split out of ``cat_interactions.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-the public-looking entries so the orchestrator in
-``run_cat_interaction_step`` continues to call them via the same names.
+Split out of ``cat_interactions.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports the
+public-looking entries so the orchestrator in ``run_cat_interaction_step`` continues to call them via the same names.
 
 What lives here:
   - ``_entropy_for_mode`` (per-pair entropy with MM toggle)
-  - ``_should_apply_mm_for_pair_analytical`` / ``_should_apply_mm_for_pair``
-    (analytic + heuristic guards that decide when to flip MM on)
+  - ``_should_apply_mm_for_pair_analytical`` / ``_should_apply_mm_for_pair`` (analytic + heuristic guards that decide when to flip MM on)
   - ``_compute_pair_ii_mm`` (the MM-corrected pair-II formula)
   - ``_maybe_rerank_with_mm`` (apply MM correction + re-rank a pair list)
 """
@@ -30,9 +27,8 @@ from .info_theory.shared import weighted_class_freqs_auto as weighted_class_freq
 def _freqs_for_weights(freqs: np.ndarray, classes: np.ndarray, weights: Optional[np.ndarray]) -> np.ndarray:
     """Re-weight ``merge_vars``'s dense pruned ``freqs`` by per-row ``weights`` when given, else pass through unchanged.
 
-    binning (``merge_vars``) is weight-independent, so any already-computed
-    ``classes`` array can be re-weighted post-hoc without re-running the merge - the single primitive
-    threaded through every cat-FE downstream confirmation/rerank step below.
+    binning (``merge_vars``) is weight-independent, so any already-computed ``classes`` array can be re-weighted post-hoc without re-running the merge - the single
+    primitive threaded through every cat-FE downstream confirmation/rerank step below.
     """
     if weights is None:
         return freqs
@@ -113,13 +109,11 @@ def _compute_pair_ii_mm(
     """
     n_samples = factors_data.shape[0]
 
-    # All six entropies are computed PLUG-IN here; the Miller-Madow correction is applied ONCE as a single
-    # closed-form II bias term below, NOT per-entropy. Per-term MM (the pre-fix path) added ``(k_i-1)/(2n)`` with
-    # each term's OWN occupied bin count k_i; those six occupied counts do NOT telescope to the analytic II bias
-    # ``(a-1)(b-1)(c-1)/(2n)`` (that closed form requires the joint occupied counts to factor as products of the
-    # marginals, which sparse / heavy-tailed joints violate). The leftover non-telescoping residual could be large
-    # enough to FLIP the sign of a small II. Computing plug-in II and subtracting ONE consistent correction keeps
-    # the six terms commensurable so the bias cancels exactly as the Jakulin/Roulston derivation intends.
+    # All six entropies are computed PLUG-IN here; the Miller-Madow correction is applied ONCE as a single closed-form II bias term below, NOT per-entropy. Per-term
+    # MM (the pre-fix path) added ``(k_i-1)/(2n)`` with each term's OWN occupied bin count k_i; those six occupied counts do NOT telescope to the analytic II bias
+    # ``(a-1)(b-1)(c-1)/(2n)`` (that closed form requires the joint occupied counts to factor as products of the marginals, which sparse / heavy-tailed joints
+    # violate). The leftover non-telescoping residual could be large enough to FLIP the sign of a small II. Computing plug-in II and subtracting ONE consistent
+    # correction keeps the six terms commensurable so the bias cancels exactly as the Jakulin/Roulston derivation intends.
 
     # ---- merge X1 alone (gives H(X1)) ----
     _cls_x1, freqs_x1, _ = merge_vars(
@@ -145,8 +139,7 @@ def _compute_pair_ii_mm(
     )
     h_x1x2 = _entropy_for_mode(freqs_x1x2, n_samples, False)
 
-    # ---- merge X1, Y_idx ... (gives H(X1, Y)) ----
-    # Concatenate idx_a with target_indices into a single vars list.
+    # ---- merge X1, Y_idx ... (gives H(X1, Y)) ---- Concatenate idx_a with target_indices into a single vars list.
     vi_x1y = np.concatenate(([idx_a], target_indices)).astype(np.int64)
     _, freqs_x1y, _ = merge_vars(
         factors_data=factors_data,
@@ -177,9 +170,8 @@ def _compute_pair_ii_mm(
     ii_plugin = h_x1x2 + h_x1y + h_x2y - h_x1x2y - h_x1 - h_x2 - h_y
     if not use_mm:
         return ii_plugin
-    # Single telescoped Miller-Madow II bias on OCCUPIED marginal cardinalities (matches the occupied-k convention
-    # of info_theory.entropy_miller_madow / mi_miller_madow_correct). Plug-in II is biased UPWARD by
-    # ``(a-1)(b-1)(c-1)/(2n)`` under the independence null; subtract it once.
+    # Single telescoped Miller-Madow II bias on OCCUPIED marginal cardinalities (matches the occupied-k convention of info_theory.entropy_miller_madow /
+    # mi_miller_madow_correct). Plug-in II is biased UPWARD by ``(a-1)(b-1)(c-1)/(2n)`` under the independence null; subtract it once.
     k_a = len(freqs_x1[freqs_x1 > 0])
     k_b = len(freqs_x2[freqs_x2 > 0])
     k_y = len(freqs_y[freqs_y > 0])
@@ -295,9 +287,8 @@ def _maybe_rerank_with_mm(
     if auto_gate and not per_pair_mm.any():
         return ii_arr, selected_idx
 
-    # KT smoothing alternative to MM (set via cfg.use_kt_smoothing). Under KT every entropy is KT-smoothed and
-    # NO telescoped bias is subtracted; under MM every entropy is computed PLUG-IN (use_mm=False) and a SINGLE
-    # telescoped occupied-k bias is subtracted per pair - exactly matching the sibling _compute_pair_ii_mm.
+    # KT smoothing alternative to MM (set via cfg.use_kt_smoothing). Under KT every entropy is KT-smoothed and NO telescoped bias is subtracted; under MM every
+    # entropy is computed PLUG-IN (use_mm=False) and a SINGLE telescoped occupied-k bias is subtracted per pair - exactly matching the sibling _compute_pair_ii_mm.
     # (Previously the MM branch used MM entropies AND the telescoped subtraction, double-correcting the bias.)
     use_kt = bool(getattr(cfg, "use_kt_smoothing", False))
     freqs_y_w = _freqs_for_weights(freqs_y, classes_y, weights)
@@ -348,17 +339,15 @@ def _maybe_rerank_with_mm(
         # II = H(X1,X2) + H(X1,Y) + H(X2,Y) - H(X1,X2,Y) - H(X1) - H(X2) - H(Y)
         ii_mm = h_x1x2 + h_marginal_y_cache[idx_a] + h_marginal_y_cache[idx_b] - h_x1x2y - h_marginal_cache[idx_a] - h_marginal_cache[idx_b] - h_y_mm
         if not use_kt:
-            # Single telescoped MM II bias on occupied marginal cardinalities. The six entropy terms above are
-            # PLUG-IN (use_mm=False), so this closed-form bias is the ONLY correction - per-term occupied-k
-            # corrections did NOT telescope and could flip the sign of a small II.
+            # Single telescoped MM II bias on occupied marginal cardinalities. The six entropy terms above are PLUG-IN (use_mm=False), so this closed-form bias is the ONLY
+            # correction - per-term occupied-k corrections did NOT telescope and could flip the sign of a small II.
             k_a = k_marginal_cache[idx_a]
             k_b = k_marginal_cache[idx_b]
             if k_a > 1 and k_b > 1 and k_y_occ > 1:
                 ii_mm -= (k_a - 1) * (k_b - 1) * (k_y_occ - 1) / (2.0 * n_samples)
         ii_mm_arr[k] = ii_mm
 
-    # Re-sort selected_idx by the corrected scores. Same select_on logic
-    # as _select_top_k_pairs - we just re-rank, not re-filter.
+    # Re-sort selected_idx by the corrected scores. Same select_on logic as _select_top_k_pairs - we just re-rank, not re-filter.
     if cfg.select_on == "synergy":
         score = ii_mm_arr[selected_idx]
     elif cfg.select_on == "redundancy":

@@ -3,9 +3,8 @@
 Mirrors the user's real scenario (9M rows, 587 cols, CatBoost only, iterations=200,
 early_stopping_rounds=1000, show_perf_chart=True, show_fi=True, verbose=True).
 
-Runs at 1/10th scale (n_rows configurable) so a full train+val+test cycle completes
-in minutes and exposes where time is actually spent — particularly after training,
-during report_model_perf where the user's run hung for hours.
+Runs at 1/10th scale (n_rows configurable) so a full train+val+test cycle completes in minutes and exposes where time is actually spent — particularly after
+training, during report_model_perf where the user's run hung for hours.
 """
 import cProfile, pstats, io, logging, os, sys, gc, tempfile
 from pathlib import Path

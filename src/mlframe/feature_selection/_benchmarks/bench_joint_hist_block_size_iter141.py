@@ -4,12 +4,10 @@ Measures ``compute_joint_hist_batched_shared_cuda`` vs ``compute_joint_hist_batc
 across block_size {256, 512, 1024} for n in {1e4..1e6} and joint_size {25, 100, 400}, to find the real
 optimum on THIS GPU and compare it to the ``lookup_joint_hist`` HW-aware fallback (cc-8 -> shared/256).
 
-Finding on RTX 500 Ada (cc 8.9): the ``shared`` variant wins everywhere (global is 1.5-4x slower). The
-cc-8 fallback hardcodes block_size=256 for ALL joint sizes, but at joint_size=400 (20x20 bins) block_size=512
-is a stable 9-21% win (30/30 paired trials), and at large-n joint_size=100 too. Fixed via the KTC sweep
-(``ensure_joint_hist_tuning(force=True)``) which persists per-host regions -- no hardcoded threshold change.
-The variant choice (shared) and small-joint block_size (256) were already correct, so this is a partial
-re-calibration, not a wholesale mis-route like iter139/140.
+Finding on RTX 500 Ada (cc 8.9): the ``shared`` variant wins everywhere (global is 1.5-4x slower). The cc-8 fallback hardcodes block_size=256 for ALL joint
+sizes, but at joint_size=400 (20x20 bins) block_size=512 is a stable 9-21% win (30/30 paired trials), and at large-n joint_size=100 too. Fixed via the KTC sweep
+(``ensure_joint_hist_tuning(force=True)``) which persists per-host regions -- no hardcoded threshold change. The variant choice (shared) and small-joint
+block_size (256) were already correct, so this is a partial re-calibration, not a wholesale mis-route like iter139/140.
 
 block_size only changes grid decomposition; the int32 atomic-add joint histogram is order-independent, so all
 block sizes are BIT-IDENTICAL (verified). The win is pure per-host tuning, zero numeric change.

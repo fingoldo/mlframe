@@ -1,8 +1,7 @@
 """A rejected CatBoost polars predict names the column that changed since fit.
 
-A production predict failed with CatBoost's bare Cython "No matching signature found", fell back to pandas and left the
-log unable to say which column or dtype was rejected; no synthetic frame reproduced it. The model now remembers the
-dtypes it was fitted on and the fallback warning lists what differs.
+A production predict failed with CatBoost's bare Cython "No matching signature found", fell back to pandas and left the log unable to say which column or dtype
+was rejected; no synthetic frame reproduced it. The model now remembers the dtypes it was fitted on and the fallback warning lists what differs.
 """
 
 from __future__ import annotations

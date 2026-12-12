@@ -112,7 +112,8 @@ def pointwise_mi(codes: np.ndarray, n_codes: int, y_codes: np.ndarray, ky: int) 
     """Per-row pointwise mutual information of integer ``codes`` (in ``[0, n_codes)``) and ``y_codes`` (in ``[0, ky)``); its mean is the plug-in MI in nats.
 
     One compiled pass (counts, the table of occupied cells, the gather) without the interpreter lock; the numpy form made five full-length temporaries per call and a fit calls this about a
-    thousand times from the column pools. Same counts and the same per-cell arithmetic; the values agree with the numpy form to the last bit or two of the logarithm."""
+    thousand times from the column pools. Same counts and the same per-cell arithmetic; the values agree with the numpy form to the last bit or two of the logarithm.
+    """
     c = np.asarray(codes)
     t = np.asarray(y_codes)
     if c.ndim == 1 and c.shape == t.shape and c.dtype.kind in "iu" and t.dtype.kind in "iu" and c.size:

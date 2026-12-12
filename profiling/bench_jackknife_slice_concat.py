@@ -1,9 +1,7 @@
 """A/B bench for ``_jackknife_metric``'s mask-vs-slice-concatenate LOO gather (2026-07-31).
 
-Confirms bit-identity against the pre-optimization boolean-mask implementation and measures the
-wall-time win at the shape that surfaced the hotspot (n=2M, max_n=2000, cProfile'd via
-``profile_one_combo.py --combo c0016_cbe1b080 --rows 2000000 --save-charts``: 6.162s tottime / 2
-calls in ``_jackknife_metric``).
+Confirms bit-identity against the pre-optimization boolean-mask implementation and measures the wall-time win at the shape that surfaced the hotspot (n=2M,
+max_n=2000, cProfile'd via ``profile_one_combo.py --combo c0016_cbe1b080 --rows 2000000 --save-charts``: 6.162s tottime / 2 calls in ``_jackknife_metric``).
 
 Usage:
     python profiling/bench_jackknife_slice_concat.py

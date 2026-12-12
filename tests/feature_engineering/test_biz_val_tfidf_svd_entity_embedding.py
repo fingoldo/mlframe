@@ -1,10 +1,8 @@
 """biz_value test for ``feature_engineering.tfidf_svd_entity_embedding.tfidf_svd_entity_embedding``.
 
-The win (7th_elo-merchant-category-recommendation.md): an entity's target can depend on which RARE,
-distinctive categories it interacts with, not just raw category counts -- TF-IDF specifically down-weights
-categories common across every entity (uninformative) and up-weights rare, entity-distinguishing ones. This
-test confirms the TF-IDF+SVD embedding recovers a target driven by rare-category membership that a naive
-raw-count-based representation dilutes.
+The win (7th_elo-merchant-category-recommendation.md): an entity's target can depend on which RARE, distinctive categories it interacts with, not just raw
+category counts -- TF-IDF specifically down-weights categories common across every entity (uninformative) and up-weights rare, entity-distinguishing ones. This
+test confirms the TF-IDF+SVD embedding recovers a target driven by rare-category membership that a naive raw-count-based representation dilutes.
 """
 
 from __future__ import annotations
@@ -68,8 +66,7 @@ def test_tfidf_svd_entity_embedding_output_shape():
 
 
 def test_tfidf_svd_entity_embedding_default_output_unchanged_by_return_fitted_param():
-    # regression test: adding the opt-in `return_fitted` param must not change the default return
-    # value/type (bit-identical DataFrame) when the caller doesn't opt in.
+    # regression test: adding the opt-in `return_fitted` param must not change the default return value/type (bit-identical DataFrame) when the caller doesn't opt in.
     """Tfidf svd entity embedding default output unchanged by return fitted param."""
     rng = np.random.default_rng(2)
     df = pd.DataFrame({"entity": rng.integers(0, 30, 300), "category": rng.integers(0, 10, 300).astype(str)})
@@ -85,10 +82,9 @@ def test_tfidf_svd_entity_embedding_default_output_unchanged_by_return_fitted_pa
 
 
 def test_biz_val_tfidf_svd_oov_fraction_flags_unreliable_cold_start_entities():
-    # Fit on a training corpus of "known" categories, then embed a mix of new entities: some reuse ONLY
-    # categories seen during fit (low OOV, embedding should be meaningful/reliable), others are pure
-    # cold-start with categories never seen during fit (high OOV, embedding is a near-meaningless
-    # default-vocab-miss vector) -- the OOV-fraction diagnostic must separate the two cleanly.
+    # Fit on a training corpus of "known" categories, then embed a mix of new entities: some reuse ONLY categories seen during fit (low OOV, embedding should be
+    # meaningful/reliable), others are pure cold-start with categories never seen during fit (high OOV, embedding is a near-meaningless default-vocab-miss vector) --
+    # the OOV-fraction diagnostic must separate the two cleanly.
     """Biz val tfidf svd oov fraction flags unreliable cold start entities."""
     rng = np.random.default_rng(3)
     known_categories = [f"known{i}" for i in range(20)]
@@ -122,9 +118,8 @@ def test_biz_val_tfidf_svd_oov_fraction_flags_unreliable_cold_start_entities():
     assert mean_oov_low < 0.05, f"expected entities reusing only known categories to have near-zero OOV fraction, got {mean_oov_low:.4f}"
     assert mean_oov_high > 0.95, f"expected pure cold-start entities (all-novel categories) to have near-total OOV fraction, got {mean_oov_high:.4f}"
 
-    # the high-OOV entities' embeddings collapse to the same (near-zero-information) vector since every
-    # token is dropped by the fitted vocabulary -- confirming the diagnostic correctly flags them as
-    # carrying essentially no distinguishing signal, unlike the low-OOV group.
+    # the high-OOV entities' embeddings collapse to the same (near-zero-information) vector since every token is dropped by the fitted vocabulary -- confirming the
+    # diagnostic correctly flags them as carrying essentially no distinguishing signal, unlike the low-OOV group.
     embedding_cols = [c for c in out.columns if c.startswith("tfidf_svd_") and c != "tfidf_svd_oov_fraction"]
     high_oov_embedding_std = out.loc[high_oov_entities, embedding_cols].to_numpy().std()
     low_oov_embedding_std = out.loc[low_oov_entities, embedding_cols].to_numpy().std()

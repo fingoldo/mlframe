@@ -1,19 +1,17 @@
 """Device-born external-validation candidate materialise + discretise (Phase-1 residency).
 
-The external-validation MI sweep in ``_emit_pair_features`` builds ``out[:, e*n_ops+o] = op_o(param_a, ext_e)``
-for every (external_factor x binary_op) candidate on the HOST (``_materialise_extval_njit``, double) and then
-uploads the whole ``(n, K)`` float buffer to ``gpu_discretize_codes_host`` for binning - a bulk H2D of the
-candidate VALUES (measured ~46 MB on the F2 1M/30k STRICT-resident fit). This module builds the SAME candidate
-matrix RESIDENT on the device (double, matching the njit arithmetic op-for-op) and quantile-bins it resident,
-so ONLY ``param_a`` + the external-factor columns cross H2D (once, small), never the ``(n, K)`` matrix.
+The external-validation MI sweep in ``_emit_pair_features`` builds ``out[:, e*n_ops+o] = op_o(param_a, ext_e)`` for every (external_factor x binary_op)
+candidate on the HOST (``_materialise_extval_njit``, double) and then uploads the whole ``(n, K)`` float buffer to ``gpu_discretize_codes_host`` for binning - a
+bulk H2D of the candidate VALUES (measured ~46 MB on the F2 1M/30k STRICT-resident fit). This module builds the SAME candidate matrix RESIDENT on the device
+(double, matching the njit arithmetic op-for-op) and quantile-bins it resident, so ONLY ``param_a`` + the external-factor columns cross H2D (once, small), never
+the ``(n, K)`` matrix.
 
-SELECTION-EQUIVALENCE: the device ops are the exact double numpy bin_func semantics (see ``_extval_op_gpu``);
-NaN/inf are NOT scrubbed - they flow into the resident binner exactly as the CPU path's ``nanpercentile``
-(NaN-ignoring edges) + ``searchsorted`` (NaN/inf -> rightmost bin) handle them (``_gpu_resident_discretize_codes``
-is the same binner ``gpu_discretize_codes_host`` uses, verified bit-identical to ``discretize_2d_quantile_batch``).
-So the codes match the host path except for GPU FP reduction order in the percentile edges (~1e-15, below the
-equi-frequency binner's boundary tolerance). Any cupy/device fault returns ``None`` -> the caller keeps the exact
-host njit + upload path (correctness first; the device path is a residency optimisation, never a correctness risk).
+SELECTION-EQUIVALENCE: the device ops are the exact double numpy bin_func semantics (see ``_extval_op_gpu``); NaN/inf are NOT scrubbed - they flow into the
+resident binner exactly as the CPU path's ``nanpercentile`` (NaN-ignoring edges) + ``searchsorted`` (NaN/inf -> rightmost bin) handle them
+(``_gpu_resident_discretize_codes`` is the same binner ``gpu_discretize_codes_host`` uses, verified bit-identical to ``discretize_2d_quantile_batch``). So the
+codes match the host path except for GPU FP reduction order in the percentile edges (~1e-15, below the equi-frequency binner's boundary tolerance). Any
+cupy/device fault returns ``None`` -> the caller keeps the exact host njit + upload path (correctness first; the device path is a residency optimisation, never
+a correctness risk).
 """
 from __future__ import annotations
 
@@ -37,9 +35,8 @@ from ._oom_retry import oom_resilient, reraise_oom
 
 def _extval_op_gpu(cp, op: int, a, b):
     """One binary op on device in double, byte-faithful to ``_materialise_extval_njit`` (``_NJIT_BINARY_OP_CODES``:
-    0=mul 1=add 2=sub 3=div 4=max 5=min 6=abs_diff 7=signed 8=ratio_abs). No NaN scrub: NaN/inf propagate exactly
-    as the numpy bin_funcs produce them (the resident binner routes them to the rightmost bin, as searchsorted
-    does on the CPU)."""
+    0=mul 1=add 2=sub 3=div 4=max 5=min 6=abs_diff 7=signed 8=ratio_abs). No NaN scrub: NaN/inf propagate exactly as the numpy bin_funcs produce them (the resident
+    binner routes them to the rightmost bin, as searchsorted does on the CPU)."""
     if op == 0:  # mul
         return a * b
     if op == 1:  # add
@@ -76,7 +73,8 @@ def _resident_operands_of(param_b_list, resident_operand, dtype):
 
 def _stacked_externals(cp, param_b_list, n, dtype, resident_operand):
     """The ``(n_ext, n)`` device matrix of the external columns, or ``None`` when one has the wrong length. Every candidate of a pair step validates against the SAME external
-    columns: the matrix is built once per list of column objects (106 resident-operand lookups, each a content probe, per candidate before: 0.45 s of the binary 100000 x 100 pair search)."""
+    columns: the matrix is built once per list of column objects (106 resident-operand lookups, each a content probe, per candidate before: 0.45 s of the binary 100000 x 100 pair search).
+    """
     key = (tuple(id(pb) for pb in param_b_list), int(n), str(np.dtype(dtype)))
     with _STACKED_EXT_LOCK:  # one lock across the lookup, the build and the store: a second thread asking for the same list waits for the matrix instead of building it again
         hit = _STACKED_EXT.get(key)
@@ -129,17 +127,15 @@ def gpu_materialise_extval_codes_host(
     param_a: np.ndarray, param_b_list: Sequence[np.ndarray], op_codes: np.ndarray, nbins: int,
     *, dtype: Any = np.int8, defer_host_fill: bool = False, param_a_dev: Any = None,
 ) -> Optional[np.ndarray]:
-    """Device twin of ``_materialise_extval_njit`` + discretise. Materialises ``out[:, e*n_ops+o] =
-    op_o(param_a, param_b_list[e])`` RESIDENT in double (ext-outer/op-inner order, matching the njit column
-    layout), quantile-bins it resident, and returns the ``(n, K)`` host codes of ``dtype``. The candidate VALUES
-    never cross H2D - only ``param_a`` + the external-factor columns upload (once, small). Returns ``None`` on
-    any cupy/device fault (caller keeps the host path). ``op_codes`` are the ``_NJIT_BINARY_OP_CODES`` in
-    bin_func-registry order (the SAME array the njit kernel walks). ``defer_host_fill=True`` (the caller feeds the codes straight to the resident
-    noise gate) returns an unfilled host buffer with the device codes registered for in-place consumption instead of copying them back. ``param_a_dev`` is ``param_a`` already on the device (``param_a`` itself may then be ``None``), which skips the copy back
-    and re-upload of the survivor column."""
-    # Codes live in [0, nbins-1]; the default int8 is C signed char (-128..127) so nbins>128 wraps the top
-    # bins negative. A dtype/nbins contract violation is a programming error, not a device fault - raise it
-    # BEFORE the cupy try (which swallows to None) so it surfaces instead of masquerading as a GPU-miss.
+    """Device twin of ``_materialise_extval_njit`` + discretise. Materialises ``out[:, e*n_ops+o] = op_o(param_a, param_b_list[e])`` RESIDENT in double
+    (ext-outer/op-inner order, matching the njit column layout), quantile-bins it resident, and returns the ``(n, K)`` host codes of ``dtype``. The candidate VALUES
+    never cross H2D - only ``param_a`` + the external-factor columns upload (once, small). Returns ``None`` on any cupy/device fault (caller keeps the host path).
+    ``op_codes`` are the ``_NJIT_BINARY_OP_CODES`` in bin_func-registry order (the SAME array the njit kernel walks). ``defer_host_fill=True`` (the caller feeds the
+    codes straight to the resident noise gate) returns an unfilled host buffer with the device codes registered for in-place consumption instead of copying them
+    back. ``param_a_dev`` is ``param_a`` already on the device (``param_a`` itself may then be ``None``), which skips the copy back and re-upload of the survivor
+    column."""
+    # Codes live in [0, nbins-1]; the default int8 is C signed char (-128..127) so nbins>128 wraps the top bins negative. A dtype/nbins contract violation is a
+    # programming error, not a device fault - raise it BEFORE the cupy try (which swallows to None) so it surfaces instead of masquerading as a GPU-miss.
     _cd = np.dtype(dtype)
     if np.issubdtype(_cd, np.integer) and np.iinfo(_cd).max < int(nbins) - 1:
         raise ValueError(f"dtype {_cd} cannot represent codes up to nbins-1={int(nbins) - 1} (max={np.iinfo(_cd).max})")
@@ -168,11 +164,9 @@ def gpu_materialise_extval_codes_host(
         if n == 0 or n_ops == 0 or n_ext == 0:
             return None
         K = n_ext * n_ops
-        # Cushion-check BEFORE the (n, K) candidate matrix: without it, a device pool already pinned at its
-        # limit (e.g. by the resident-operand cache) fails this call's allocation on EVERY (base, external-
-        # factor-set) pair with the SAME OutOfMemoryError, each attempt paying cupy's own allocator work for a
-        # request that cannot succeed until something else frees VRAM (the exact pattern fixed in
-        # perm_null_residue_mis_resident). One cheap memGetInfo here skips straight to the host path.
+        # Cushion-check BEFORE the (n, K) candidate matrix: without it, a device pool already pinned at its limit (e.g. by the resident-operand cache) fails this call's
+        # allocation on EVERY (base, external-factor-set) pair with the SAME OutOfMemoryError, each attempt paying cupy's own allocator work for a request that cannot
+        # succeed until something else frees VRAM (the exact pattern fixed in perm_null_residue_mis_resident). One cheap memGetInfo here skips straight to the host path.
         from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 
         if not fe_gpu_has_vram_cushion(n * K * np.dtype(_real).itemsize):

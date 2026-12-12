@@ -1,24 +1,19 @@
 """TC07 microbench: fairness subgroup extraction -- zero-copy Arrow view vs copy.
 
-The fairness / per-subgroup metrics path needs a pandas view of a small set
-of polars columns (the subgroup keys + score). Two ways:
+The fairness / per-subgroup metrics path needs a pandas view of a small set of polars columns (the subgroup keys + score). Two ways:
 
   * VIEW -- ``get_pandas_view_of_polars_df(df)`` (split_blocks=True Arrow
     bridge: numeric/string columns become zero-copy numpy views over the
     Arrow buffers). This is the production path.
-  * COPY -- ``df.to_pandas()`` (pyarrow default: CONSOLIDATES numeric blocks
-    into fresh numpy arrays -> a full per-buffer copy).
+  * COPY -- ``df.to_pandas()`` (pyarrow default: CONSOLIDATES numeric blocks into fresh numpy arrays -> a full per-buffer copy).
 
 Verdict (committed reproducible result per CLAUDE.md REJECTED != DELETED):
-the ~14x win is ALREADY APPLIED in production -- ``get_pandas_view_of_polars_df``
-is the live path. The "reject" here is that there is nothing left to optimise
-on this path: the zero-copy bridge already beats the naive ``to_pandas()``
-copy by ~14x on a 3-col numeric subgroup, and that bridge is what the
-fairness code calls. This bench is the standing evidence.
+the ~14x win is ALREADY APPLIED in production -- ``get_pandas_view_of_polars_df`` is the live path. The "reject" here is that there is nothing left to optimise
+on this path: the zero-copy bridge already beats the naive ``to_pandas()`` copy by ~14x on a 3-col numeric subgroup, and that bridge is what the fairness code
+calls. This bench is the standing evidence.
 
-The bridge is invoked with a FRESH frame id each iteration to defeat the
-single-entry id-memo (``_PD_VIEW_LAST_CACHE``) -- otherwise the memo would
-return a cached view and report an inflated, unrepresentative speedup.
+The bridge is invoked with a FRESH frame id each iteration to defeat the single-entry id-memo (``_PD_VIEW_LAST_CACHE``) -- otherwise the memo would return a
+cached view and report an inflated, unrepresentative speedup.
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_fairness_arrow_view.py
 Output JSON -> _results/fairness_arrow_view.json
@@ -42,8 +37,7 @@ _RESULTS_DIR = Path(__file__).resolve().parent / "_results"
 def _make_subgroup_frame(n: int, seed: int = 0) -> pl.DataFrame:
     """3-col subgroup frame: 2 numeric subgroup keys + 1 float score.
 
-    All-numeric so the zero-copy split_blocks path is fully exercised (no
-    Categorical dict cast, which is the one unavoidable-copy column type).
+    All-numeric so the zero-copy split_blocks path is fully exercised (no Categorical dict cast, which is the one unavoidable-copy column type).
     """
     rng = np.random.default_rng(seed)
     return pl.DataFrame(

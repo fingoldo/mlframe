@@ -1,14 +1,11 @@
 """A/B bench: local_curvature quad-term / Hessian construction.
 
 OLD: per-row nested Python loops building the quadratic cross-terms via
-list-append + ``np.column_stack`` and scattering the Hessian with another
-nested ``for i in range(d): for j in range(i, d)`` loop.
+list-append + ``np.column_stack`` and scattering the Hessian with another nested ``for i in range(d): for j in range(i, d)`` loop.
 
 NEW: hoist the loop-invariant upper-triangular ``(i, j)`` index pairs out of
-the per-row loop; build the cross-terms with a single broadcast
-``dx[:, iu] * dx[:, ju]``, the design matrix with ``np.concatenate`` and the
-Hessian with a vectorized fancy-index scatter. Bit-identical column order and
-values (verified below) -- the lstsq inputs are unchanged.
+the per-row loop; build the cross-terms with a single broadcast ``dx[:, iu] * dx[:, ju]``, the design matrix with ``np.concatenate`` and the Hessian with a
+vectorized fancy-index scatter. Bit-identical column order and values (verified below) -- the lstsq inputs are unchanged.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python bench_local_curvature_quadterm_broadcast.py

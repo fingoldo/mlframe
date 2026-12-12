@@ -1,9 +1,8 @@
 """Wide-data scalability / guard-engagement tests for the feature-selection paths (p >= 1000).
 
-These are LIVENESS + GUARD-ENGAGEMENT tests, not accuracy tests. The rest of the FS suite caps at p=300, so the
-wide-data guards (the corr_clusters memory blocker fix in HybridSelector, RFECV's wide_data_fi_fallback, MRMR's core
-filter) had no coverage above p=300. Each test asserts that the path COMPLETES at p in {1000, 2000} (liveness is bounded by the pytest-timeout hang guard,
-not by a wall-clock assertion) and that the relevant guard actually ENGAGED.
+These are LIVENESS + GUARD-ENGAGEMENT tests, not accuracy tests. The rest of the FS suite caps at p=300, so the wide-data guards (the corr_clusters memory
+blocker fix in HybridSelector, RFECV's wide_data_fi_fallback, MRMR's core filter) had no coverage above p=300. Each test asserts that the path COMPLETES at p in
+{1000, 2000} (liveness is bounded by the pytest-timeout hang guard, not by a wall-clock assertion) and that the relevant guard actually ENGAGED.
 
 n is kept modest (1500-2500) so each test stays well under the pytest --timeout. Datasets are pure-noise-heavy with a
 small informative core: that is exactly the wide-noisy regime the guards are designed for and keeps every fit cheap.
@@ -62,21 +61,19 @@ def test_mrmr_core_filter_completes_wide(p):
 @pytest.mark.hang_guard
 @pytest.mark.parametrize("p", [1000, 2000])
 def test_rfecv_wide_data_fi_fallback_engages(p):
-    """RFECV with the default permutation importance_getter on a wide frame must FIRE the wide_data_fi_fallback
-    guard (native importance for the elimination ranking) and complete; verified via the ``_wide_data_fi_applied_``
-    attribute carrying the 'fallback_to_native' reason. The guard decision is made on the candidate count alone, so a
-    deliberately CHEAP estimator + tight runtime budget exercises the same code path without the multi-iteration RF
-    elimination cost (this is a guard-engagement + liveness test, not an accuracy / curve-quality test)."""
+    """RFECV with the default permutation importance_getter on a wide frame must FIRE the wide_data_fi_fallback guard (native importance for the elimination ranking)
+    and complete; verified via the ``_wide_data_fi_applied_`` attribute carrying the 'fallback_to_native' reason. The guard decision is made on the candidate count
+    alone, so a deliberately CHEAP estimator + tight runtime budget exercises the same code path without the multi-iteration RF elimination cost (this is a
+    guard-engagement + liveness test, not an accuracy / curve-quality test)."""
     from sklearn.tree import DecisionTreeClassifier
     from mlframe.feature_selection.wrappers.rfecv import RFECV
 
     n = 1200
     X, y = _make_wide(n, p, seed=2)
-    # RUN UNDER A REAL TIME BUDGET (max_runtime_mins), not the bare path. NB max_runtime_mins is checked BETWEEN
-    # outer-loop iterations -- it cannot preempt a single in-progress fit -- so at wide p the first full-feature
-    # iteration must itself be cheap for the budget to engage. A single DecisionTree (native feature_importances_
-    # drives the wide-data fallback ranking) keeps each iteration ~instant, so the 0.5-min budget genuinely bounds
-    # the loop. The guard fires on the candidate COUNT (> threshold), independent of estimator cost.
+    # RUN UNDER A REAL TIME BUDGET (max_runtime_mins), not the bare path. NB max_runtime_mins is checked BETWEEN outer-loop iterations -- it cannot preempt a single
+    # in-progress fit -- so at wide p the first full-feature iteration must itself be cheap for the budget to engage. A single DecisionTree (native
+    # feature_importances_ drives the wide-data fallback ranking) keeps each iteration ~instant, so the 0.5-min budget genuinely bounds the loop. The guard fires on
+    # the candidate COUNT (> threshold), independent of estimator cost.
     r = RFECV(
         estimator=DecisionTreeClassifier(max_depth=6, random_state=0),
         importance_getter="permutation",

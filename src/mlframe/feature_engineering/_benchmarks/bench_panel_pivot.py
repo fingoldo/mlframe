@@ -47,9 +47,8 @@ def _run(
 
 
 if __name__ == "__main__":
-    # use a max_lags well below max_hist here so agg_stats has truncated-away history to summarize --
-    # the earlier add_time_gaps sweep uses max_lags == max_hist (no truncation) on purpose, so agg_stats
-    # gets its own sweep below rather than reusing that loop.
+    # use a max_lags well below max_hist here so agg_stats has truncated-away history to summarize -- the earlier add_time_gaps sweep uses max_lags == max_hist (no
+    # truncation) on purpose, so agg_stats gets its own sweep below rather than reusing that loop.
     AGG_STATS = ("mean", "std", "min", "max")
 
     for n_entities, max_hist, n_value_cols, n_calls in [(2000, 13, 5, 20), (50000, 13, 5, 20), (50000, 13, 20, 20)]:

@@ -15,9 +15,8 @@ Mechanism:
 
 Why this is structurally novel:
 - Iter 66: hardest by a single LGB |residual| → can be model-specific (depth=3 finds certain rows hard).
-- Iter 68: hardest across ENSEMBLE of model classes (boosting + linear) → "truly hard" rows that NO simple
-  model class fits well. Rows that LGB depth=5 fits but Ridge doesn't (or vice versa) are filtered OUT
-  because they're "hard for only one class".
+- Iter 68: hardest across ENSEMBLE of model classes (boosting + linear) → "truly hard" rows that NO simple model class fits well. Rows that LGB depth=5 fits but
+  Ridge doesn't (or vice versa) are filtered OUT because they're "hard for only one class".
 
 The rows that survive max(z-residual across all 3) are rows the downstream boosting will likely struggle with
 regardless of which boosting it uses. Captures genuine difficulty, not model-specific artifacts.
@@ -133,13 +132,10 @@ def compute_multi_baseline_hard_row_features(
 
         pos_top = topk_within_subset(combined, pos_mask_idx, n_hard_per_side)
         neg_top = topk_within_subset(combined, neg_mask_idx, n_hard_per_side)
-        # Empty-side sentinel anchors: previously np.zeros(...) fell back to REPEATING training row
-        # index 0, n_hard_per_side times, as that side's "hardest anchors" -- an arbitrary row that
-        # could belong to the opposite class, contaminating every val row's attention weights against
-        # a phantom same-side anchor set. Instead, place the empty side's anchors far outside the
-        # standardised data manifold (softmax-negligible distance weight against any real query row)
-        # with a neutral y/combined value, so this side's aggregate columns degrade toward "no
-        # signal" instead of silently reflecting a wrong-class row's real target.
+        # Empty-side sentinel anchors: previously np.zeros(...) fell back to REPEATING training row index 0, n_hard_per_side times, as that side's "hardest anchors" -- an
+        # arbitrary row that could belong to the opposite class, contaminating every val row's attention weights against a phantom same-side anchor set. Instead, place
+        # the empty side's anchors far outside the standardised data manifold (softmax-negligible distance weight against any real query row) with a neutral y/combined
+        # value, so this side's aggregate columns degrade toward "no signal" instead of silently reflecting a wrong-class row's real target.
         _FAR = 1e4
         d = Xt_s.shape[1]
         if pos_top.size > 0 and pos_top.size < n_hard_per_side:

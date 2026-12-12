@@ -1,19 +1,15 @@
 """Regression tests for audits/full_audit_2026-07-21/x_test_suite_architecture.md findings F1-F4, F7, F8.
 
-F5 (mlflow.py has zero test coverage) and F6 (kernel_tuning_cache CLI has zero test coverage) are
-real, scoped test-gaps worth closing but are large enough (new unit-test files, not a few-line fix)
-to warrant their own dedicated pass rather than folding into this consolidated fixes file -- tracked
-as a concrete follow-up, not silently dropped. F9 (499 filler docstrings from an earlier bulk
-docstring-coverage campaign) and F10 (5 lower-confidence, individually-documented "stale build path"
-skips) are assessed: F9 would require redoing a 369-file campaign with no reported bug (a doc-quality
-nit, not a correctness gap) -- deferred; F10 is explicitly already visible/commented per-site with a
-prior diagnosis (not a fresh bug) -- left as-is, no action needed beyond the audit's own visibility
-flag. PR6/PR7 are positive-pattern/proposal notes with no reported bug -- no fix needed.
+F5 (mlflow.py has zero test coverage) and F6 (kernel_tuning_cache CLI has zero test coverage) are real, scoped test-gaps worth closing but are large enough (new
+unit-test files, not a few-line fix) to warrant their own dedicated pass rather than folding into this consolidated fixes file -- tracked as a concrete
+follow-up, not silently dropped. F9 (499 filler docstrings from an earlier bulk docstring-coverage campaign) and F10 (5 lower-confidence,
+individually-documented "stale build path" skips) are assessed: F9 would require redoing a 369-file campaign with no reported bug (a doc-quality nit, not a
+correctness gap) -- deferred; F10 is explicitly already visible/commented per-site with a prior diagnosis (not a fresh bug) -- left as-is, no action needed
+beyond the audit's own visibility flag. PR6/PR7 are positive-pattern/proposal notes with no reported bug -- no fix needed.
 
-Every check below asserts on actual runtime behaviour (exception propagation, marker/collection
-outcomes, real state transitions) rather than on ``inspect.getsource()`` string matching -- see
-X_TEST_SUITE_ARCHITECTURE-7 (this file used to be the sole getsource-based exception in this
-repo's own behavioral-tests convention; converted, no whitelist entry needed anymore).
+Every check below asserts on actual runtime behaviour (exception propagation, marker/collection outcomes, real state transitions) rather than on
+``inspect.getsource()`` string matching -- see X_TEST_SUITE_ARCHITECTURE-7 (this file used to be the sole getsource-based exception in this repo's own
+behavioral-tests convention; converted, no whitelist entry needed anymore).
 """
 
 from __future__ import annotations
@@ -27,8 +23,7 @@ import types
 import pytest
 
 # ---------------------------------------------------------------------------
-# F1/F2: the _try_import_suite skip-on-ImportError pattern no longer masks a genuine API break in
-# train_mlframe_models_suite across the 3 files that had it
+# F1/F2: the _try_import_suite skip-on-ImportError pattern no longer masks a genuine API break in train_mlframe_models_suite across the 3 files that had it
 # ---------------------------------------------------------------------------
 
 
@@ -44,9 +39,8 @@ def test_f1_f2_try_import_suite_no_longer_skips_on_import_failure(module_path):
     """F1/F2 REGRESSION: _try_import_suite must be a plain import (no defensive except/pytest.skip),
     so a genuine break in the underlying symbol raises ImportError instead of being swallowed.
 
-    Behavioural proof: replace the real ``mlframe.training.core`` module with a stub missing
-    ``train_mlframe_models_suite`` and call ``_try_import_suite()`` -- it must raise ImportError,
-    not catch it and skip.
+    Behavioural proof: replace the real ``mlframe.training.core`` module with a stub missing ``train_mlframe_models_suite`` and call ``_try_import_suite()`` -- it
+    must raise ImportError, not catch it and skip.
     """
     mod = importlib.import_module(module_path)
     fake_core = types.ModuleType("mlframe.training.core")  # deliberately missing the symbol
@@ -64,12 +58,10 @@ def test_f1_f2_try_import_suite_no_longer_skips_on_import_failure(module_path):
     ],
 )
 def test_f1_f2_no_typeerror_importerror_skip_around_suite_call(module_path, test_func_name, tmp_path):
-    """F1/F2 REGRESSION: the actual train_mlframe_models_suite() call sites must not wrap the call
-    in except (TypeError, ImportError): pytest.skip(...).
+    """F1/F2 REGRESSION: the actual train_mlframe_models_suite() call sites must not wrap the call in except (TypeError, ImportError): pytest.skip(...).
 
-    Behavioural proof: monkeypatch ``mlframe.training.core.train_mlframe_models_suite`` to raise
-    TypeError immediately (before any real training happens) and run the real test function that
-    calls it -- the TypeError must propagate out uncaught, not be swallowed into a skip.
+    Behavioural proof: monkeypatch ``mlframe.training.core.train_mlframe_models_suite`` to raise TypeError immediately (before any real training happens) and run
+    the real test function that calls it -- the TypeError must propagate out uncaught, not be swallowed into a skip.
     """
     import mlframe.training.core as core_mod
 
@@ -112,22 +104,19 @@ def test_f3_shortlist_adapter_suite_import_failure_propagates_not_skipped(monkey
 
 
 # ---------------------------------------------------------------------------
-# F4: PR2's cheap visibility guard for the empty/stale .test_durations file. Implemented as an
-# honest xfail (not a hard failure) since the actual fix requires a multi-hour scheduled CI job
-# this session cannot trigger or control -- matches this repo's own "genuine external limitation"
-# xfail carve-out rather than either silently ignoring the gap or turning the suite permanently red.
+# F4: PR2's cheap visibility guard for the empty/stale .test_durations file. Implemented as an honest xfail (not a hard failure) since the actual fix requires a
+# multi-hour scheduled CI job this session cannot trigger or control -- matches this repo's own "genuine external limitation" xfail carve-out rather than either
+# silently ignoring the gap or turning the suite permanently red.
 # ---------------------------------------------------------------------------
 
 
 def test_f4_test_durations_file_is_populated():
     """F4: .test_durations must hold real per-test timing data, not the seeded {}.
 
-    Was xfail(strict=False) while the weekly refresh job had never completed, with its own reason line
-    saying to flip it once that succeeded. It has: the file now carries timings for the whole suite. Held
-    as a hard assertion because an empty file is not cosmetic -- pytest-split silently falls back to
-    file-COUNT sharding, which is what lets one shard draw several hour-long files and run three times as
-    long as its siblings. A shard that overruns is then cancelled, and a cancelled shard never reaches the
-    session-finish hook that writes durations, so the file stays empty and the imbalance persists.
+    Was xfail(strict=False) while the weekly refresh job had never completed, with its own reason line saying to flip it once that succeeded. It has: the file now
+    carries timings for the whole suite. Held as a hard assertion because an empty file is not cosmetic -- pytest-split silently falls back to file-COUNT sharding,
+    which is what lets one shard draw several hour-long files and run three times as long as its siblings. A shard that overruns is then cancelled, and a cancelled
+    shard never reaches the session-finish hook that writes durations, so the file stays empty and the imbalance persists.
 
     The floor is deliberately well below the current count rather than pinned to it: the assertion is
     "real timings are present", and pinning the exact number would fail on every ordinary refresh.
@@ -145,16 +134,14 @@ def test_f4_test_durations_file_is_populated():
 
 
 # ---------------------------------------------------------------------------
-# F7: the 4 stopfile-callback smoke tests exercise real stop-detection behaviour, not just
-# "constructor didn't raise". Independent behavioural pin against the callback classes themselves
-# (not a copy of test_evaluation_salvage.py's own assertions) so a future weakening of THOSE tests
-# cannot silently pass this regression guard too.
+# F7: the 4 stopfile-callback smoke tests exercise real stop-detection behaviour, not just "constructor didn't raise". Independent behavioural pin against the
+# callback classes themselves (not a copy of test_evaluation_salvage.py's own assertions) so a future weakening of THOSE tests cannot silently pass this
+# regression guard too.
 # ---------------------------------------------------------------------------
 
 
 def test_f7_catboost_stopfile_callback_real_state_transition(tmp_path):
-    """F7 REGRESSION: CatBoostStopFileCallback must actually flip its return value once the
-    stop-file is planted, not just construct without raising."""
+    """F7 REGRESSION: CatBoostStopFileCallback must actually flip its return value once the stop-file is planted, not just construct without raising."""
     pytest.importorskip("catboost")
     from mlframe.training.callbacks import CatBoostStopFileCallback
 
@@ -169,8 +156,7 @@ def test_f7_catboost_stopfile_callback_real_state_transition(tmp_path):
 
 
 def test_f7_lightgbm_stopfile_callback_real_state_transition(tmp_path):
-    """F7 REGRESSION: LightGBMStopFileCallback must actually raise EarlyStopException once the
-    stop-file is planted, not just construct without raising."""
+    """F7 REGRESSION: LightGBMStopFileCallback must actually raise EarlyStopException once the stop-file is planted, not just construct without raising."""
     lgb = pytest.importorskip("lightgbm")
     from mlframe.training.callbacks import LightGBMStopFileCallback
 
@@ -190,8 +176,7 @@ def test_f7_lightgbm_stopfile_callback_real_state_transition(tmp_path):
 
 
 def test_f7_xgboost_stopfile_callback_real_state_transition(tmp_path):
-    """F7 REGRESSION: XGBoostStopFileCallback must actually flip its return value once the
-    stop-file is planted, not just construct without raising."""
+    """F7 REGRESSION: XGBoostStopFileCallback must actually flip its return value once the stop-file is planted, not just construct without raising."""
     pytest.importorskip("xgboost")
     from mlframe.training.callbacks import XGBoostStopFileCallback
 
@@ -206,8 +191,7 @@ def test_f7_xgboost_stopfile_callback_real_state_transition(tmp_path):
 
 
 def test_f7_lightning_stopfile_callback_real_state_transition(tmp_path):
-    """F7 REGRESSION: LightningStopFileCallback must actually set trainer.should_stop once the
-    stop-file is planted, not just construct without raising."""
+    """F7 REGRESSION: LightningStopFileCallback must actually set trainer.should_stop once the stop-file is planted, not just construct without raising."""
     pytest.importorskip("pytorch_lightning")
     from mlframe.training.callbacks import LightningStopFileCallback
 
@@ -236,9 +220,8 @@ def test_f7_lightning_stopfile_callback_real_state_transition(tmp_path):
 
 
 def test_f8_automl_heavy_tests_use_opt_in_marker_not_bare_skip():
-    """F8 REGRESSION: the 4 real-training AutoGluon/LAMA tests must carry the heavy_automl pytest
-    marker (not a bare @pytest.mark.skip), checked via the actual marker objects attached to the
-    test functions -- not by searching the source text for a decorator string."""
+    """F8 REGRESSION: the 4 real-training AutoGluon/LAMA tests must carry the heavy_automl pytest marker (not a bare @pytest.mark.skip), checked via the actual marker
+    objects attached to the test functions -- not by searching the source text for a decorator string."""
     import tests.training.test_automl as mod
 
     marked = []
@@ -259,9 +242,8 @@ def test_f8_automl_heavy_tests_use_opt_in_marker_not_bare_skip():
 
 def test_f8_run_heavy_automl_flag_registered():
     """F8: --run-heavy-automl must actually gate the 4 heavy_automl-marked tests, checked by
-    running pytest itself (not by grepping conftest.py's source for the flag string): without the
-    flag they are runtime-SKIPPED with the documented reason; with the flag registered as a real
-    CLI option, collection of those same tests succeeds instead of erroring on an unknown arg."""
+    running pytest itself (not by grepping conftest.py's source for the flag string): without the flag they are runtime-SKIPPED with the documented reason; with the
+    flag registered as a real CLI option, collection of those same tests succeeds instead of erroring on an unknown arg."""
     import json
     from pathlib import Path
     from types import SimpleNamespace

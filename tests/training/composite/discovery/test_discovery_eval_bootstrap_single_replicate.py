@@ -1,9 +1,8 @@
 """TRAINING_COMPOSITE_DISCOVERY-1 regression test: the bootstrap MI-gain CI must not raise an uncaught
 IndexError (crashing the whole fit() call) when mi_gain_bootstrap_n=1 and that lone replicate fails.
 
-The bug (fixed): `boot_finite.size >= bootstrap_n // 2` is trivially true (0 >= 0) even for an empty
-array when bootstrap_n <= 1, so np.percentile(boot_finite, 2.5) on an EMPTY array raised IndexError
-instead of leaving mi_gain_lcb at its no-CI point-estimate default.
+The bug (fixed): `boot_finite.size >= bootstrap_n // 2` is trivially true (0 >= 0) even for an empty array when bootstrap_n <= 1, so np.percentile(boot_finite,
+2.5) on an EMPTY array raised IndexError instead of leaving mi_gain_lcb at its no-CI point-estimate default.
 """
 
 from __future__ import annotations
@@ -52,8 +51,7 @@ def _make_unary_ctx(n=800, f=6, nbins=10, seed=11):
 
 
 def test_single_bootstrap_replicate_failure_does_not_raise_indexerror(monkeypatch):
-    """mi_gain_bootstrap_n=1 with the lone replicate forced to fail must not crash, and must fall back
-    to the point-estimate mi_gain_lcb."""
+    """mi_gain_bootstrap_n=1 with the lone replicate forced to fail must not crash, and must fall back to the point-estimate mi_gain_lcb."""
     cfg = CompositeTargetDiscoveryConfig(
         mi_nbins=10, mi_estimator="bin", mi_gain_bootstrap_n=1, min_valid_domain_frac=0.0, random_state=11,
     )
@@ -86,7 +84,6 @@ def test_single_bootstrap_replicate_failure_does_not_raise_indexerror(monkeypatc
     assert len(result) == 1
     entry = result[0]
     assert entry["bootstrap_failure_count"] == 1
-    # mi_gain_lcb must have fallen back to the point-estimate default (spec is None here since the
-    # forced MI failure also breaks the primary mi_t/mi_y computation -- the key assertion is simply
-    # that no IndexError propagated out of eval_one_transform).
+    # mi_gain_lcb must have fallen back to the point-estimate default (spec is None here since the forced MI failure also breaks the primary mi_t/mi_y computation --
+    # the key assertion is simply that no IndexError propagated out of eval_one_transform).
     assert "mi_gain_lcb" in entry

@@ -1,15 +1,10 @@
-"""Regression tests for the E8 *hasattr-trap* in ``CompositeTargetEstimator``'s
-delegated inner-model attribute accessors.
+"""Regression tests for the E8 *hasattr-trap* in ``CompositeTargetEstimator``'s delegated inner-model attribute accessors.
 
 E8 (future audit item, ``audit/composite_audit_2026_06_10/future_items.json``):
-``feature_importances_`` / ``coef_`` / ``intercept_`` / ``booster_`` used
-``getattr(inner, attr, None)``. Because the wrapper defines the property
-descriptor on the class, the property ALWAYS executed post-fit and returned
-``None`` whenever the FITTED inner genuinely lacked the attribute. That made
-``hasattr(wrapper, attr)`` report ``True`` with a ``None`` payload -- the
-inverse of sklearn semantics. Downstream consumers that gate on
-``hasattr(est, "feature_importances_")`` (``SelectFromModel``, SHAP, plotting
-helpers) then read a silent ``None`` and crash with an opaque ``TypeError``.
+``feature_importances_`` / ``coef_`` / ``intercept_`` / ``booster_`` used ``getattr(inner, attr, None)``. Because the wrapper defines the property descriptor on
+the class, the property ALWAYS executed post-fit and returned ``None`` whenever the FITTED inner genuinely lacked the attribute. That made ``hasattr(wrapper,
+attr)`` report ``True`` with a ``None`` payload -- the inverse of sklearn semantics. Downstream consumers that gate on ``hasattr(est, "feature_importances_")``
+(``SelectFromModel``, SHAP, plotting helpers) then read a silent ``None`` and crash with an opaque ``TypeError``.
 
 Post-fix contract (mirrors a real sklearn estimator):
 - pre-fit  -> ``NotFittedError`` (unchanged)
@@ -18,9 +13,8 @@ Post-fix contract (mirrors a real sklearn estimator):
                                 ``False`` (so ``getattr(est, attr, default)``
                                 returns ``default``, the consumer-safe path)
 
-These tests FAIL on the pre-fix ``getattr(..., None)`` bodies: the
-``hasattr(...) is False`` assertions trip because the old code returned ``None``
-(making ``hasattr`` ``True``).
+These tests FAIL on the pre-fix ``getattr(..., None)`` bodies: the ``hasattr(...) is False`` assertions trip because the old code returned ``None`` (making
+``hasattr`` ``True``).
 """
 
 from __future__ import annotations
@@ -71,9 +65,8 @@ def _fit_rf_wrapper(n: int = 80) -> CompositeTargetEstimator:
 
 @pytest.mark.parametrize("attr", ["feature_importances_", "booster_"])
 def test_linreg_inner_missing_attr_is_not_advertised(attr):
-    """A fitted ``LinearRegression`` inner has no ``feature_importances_`` /
-    ``booster_``; the wrapper MUST report ``hasattr == False`` (was ``True``
-    with a ``None`` value -- the trap)."""
+    """A fitted ``LinearRegression`` inner has no ``feature_importances_`` / ``booster_``; the wrapper MUST report ``hasattr == False`` (was ``True`` with a ``None``
+    value -- the trap)."""
     est = _fit_linreg_wrapper()
     assert (
         hasattr(est, attr) is False
@@ -90,10 +83,8 @@ def test_linreg_inner_missing_attr_raises_attributeerror(attr):
 
 @pytest.mark.parametrize("attr", ["feature_importances_", "booster_"])
 def test_getattr_with_default_returns_default_not_none_value(attr):
-    """The consumer-safe ``getattr(est, attr, sentinel)`` path now returns the
-    sentinel (because the property raises ``AttributeError``); pre-fix it
-    returned ``None`` regardless of the sentinel, silently corrupting the
-    fallback semantics that ``SelectFromModel`` / SHAP rely on."""
+    """The consumer-safe ``getattr(est, attr, sentinel)`` path now returns the sentinel (because the property raises ``AttributeError``); pre-fix it returned ``None``
+    regardless of the sentinel, silently corrupting the fallback semantics that ``SelectFromModel`` / SHAP rely on."""
     est = _fit_linreg_wrapper()
     sentinel = object()
     assert getattr(est, attr, sentinel) is sentinel
@@ -105,8 +96,7 @@ def test_getattr_with_default_returns_default_not_none_value(attr):
 
 
 def test_linreg_inner_present_attrs_exposed():
-    """``coef_`` / ``intercept_`` exist on a fitted ``LinearRegression`` and
-    must be advertised AND non-None (no over-correction)."""
+    """``coef_`` / ``intercept_`` exist on a fitted ``LinearRegression`` and must be advertised AND non-None (no over-correction)."""
     est = _fit_linreg_wrapper()
     assert hasattr(est, "coef_") is True
     assert est.coef_ is not None
@@ -118,8 +108,7 @@ def test_linreg_inner_present_attrs_exposed():
 
 
 def test_tree_inner_feature_importances_exposed():
-    """A fitted ``RandomForestRegressor`` inner DOES expose
-    ``feature_importances_``; the wrapper must surface it (not hide it)."""
+    """A fitted ``RandomForestRegressor`` inner DOES expose ``feature_importances_``; the wrapper must surface it (not hide it)."""
     est = _fit_rf_wrapper()
     assert hasattr(est, "feature_importances_") is True
     fi = est.feature_importances_

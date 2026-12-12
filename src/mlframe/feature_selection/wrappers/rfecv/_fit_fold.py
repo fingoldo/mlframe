@@ -22,10 +22,8 @@ from sklearn.base import clone
 
 from mlframe.config import CATBOOST_MODEL_TYPES
 from mlframe.core.helpers import has_early_stopping_support
-# compute_cb_text_processing is imported lazily at its (CatBoost-text-only) call
-# sites below: importing it eagerly pulls the whole mlframe.training.helpers
-# module, which drags xgboost + lightgbm -> dask.distributed (~2s) onto every
-# feature-selection import even though it is only needed for CatBoost text folds.
+# compute_cb_text_processing is imported lazily at its (CatBoost-text-only) call sites below: importing it eagerly pulls the whole mlframe.training.helpers
+# module, which drags xgboost + lightgbm -> dask.distributed (~2s) onto every feature-selection import even though it is only needed for CatBoost text folds.
 from mlframe.preprocessing.transforms import pack_val_set_into_fit_params
 from mlframe.estimators.baselines import get_best_dummy_score
 
@@ -40,21 +38,19 @@ from ._prescreen import _fold_universe_key
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
 
-# Folds run concurrently under joblib(prefer="threads", require="sharedmem") in _fit_outer_loop; they all
-# mutate the SAME shared containers (scores / feature_importances / fitted_estimators / dummy_scores) plus
-# self._signed_importances. Individual list.append / dict-set are GIL-atomic, but a fold does several of
-# them as a logical group; an explicit lock makes each fold's commit of its results atomic w.r.t. other
-# folds so a reader (or a concurrent committer) never observes a half-written fold.
+# Folds run concurrently under joblib(prefer="threads", require="sharedmem") in _fit_outer_loop; they all mutate the SAME shared containers (scores /
+# feature_importances / fitted_estimators / dummy_scores) plus self._signed_importances. Individual list.append / dict-set are GIL-atomic, but a fold does several
+# of them as a logical group; an explicit lock makes each fold's commit of its results atomic w.r.t. other folds so a reader (or a concurrent committer) never
+# observes a half-written fold.
 _FOLD_STATE_LOCK = threading.Lock()
 
 
 def _apply_fold_prescreen(self, train_index, current_features):
     """Restrict the searched subset to the features that survive THIS fold's train-only prescreen.
 
-    Nested prescreen: the universes are precomputed in fit, keyed by the pre-frac fold train-index bytes. A feature that
-    survived the global prescreen only via this fold's test rows is dropped here, so the fold score is honest. If the
-    mask would empty the subset, the fold keeps it unmasked rather than fit 0 features; a fold that matches no
-    universe at all is announced (``_warn_unmatched_prescreen_fold``).
+    Nested prescreen: the universes are precomputed in fit, keyed by the pre-frac fold train-index bytes. A feature that survived the global prescreen only via this
+    fold's test rows is dropped here, so the fold score is honest. If the mask would empty the subset, the fold keeps it unmasked rather than fit 0 features; a fold
+    that matches no universe at all is announced (``_warn_unmatched_prescreen_fold``).
     """
     _pfu = getattr(self, "_prescreen_fold_universes", None)
     if _pfu is None:
@@ -98,10 +94,9 @@ def _resolve_n_repeats(self) -> int:
 def _fit_accepts_sample_weight(fit_func) -> bool:
     """Whether an estimator's ``fit`` accepts ``sample_weight`` (explicit param or **kwargs).
 
-    ``inspect.signature`` was being re-introspected per estimator per fold per elimination step even
-    though the answer depends only on the estimator class. Cache on the unbound fit function so every
-    fold/step reuses one signature parse. Returns False on un-introspectable callables (matches the
-    prior try/except (TypeError, ValueError) -> skip behaviour exactly)."""
+    ``inspect.signature`` was being re-introspected per estimator per fold per elimination step even though the answer depends only on the estimator class. Cache on
+    the unbound fit function so every fold/step reuses one signature parse. Returns False on un-introspectable callables (matches the prior try/except (TypeError,
+    ValueError) -> skip behaviour exactly)."""
     try:
         sig = inspect.signature(fit_func)
     except (TypeError, ValueError) as _exc:
@@ -113,7 +108,8 @@ def _fit_accepts_sample_weight(fit_func) -> bool:
 
 def _subsample_train_index(train_index, frac, fold_seed):
     """A ``frac`` subsample of the fold's train rows in the fold's own row order: under a time-ordered CV ``train_index`` is chronological and the nested
-    early-stopping split holds out its tail, which a shuffled subsample would turn into random rows. The RNG is per fold (no shared ``self._rng``) so parallel folds do not race."""
+    early-stopping split holds out its tail, which a shuffled subsample would turn into random rows. The RNG is per fold (no shared ``self._rng``) so parallel folds do not race.
+    """
     if not frac:
         return train_index
     size = int(len(train_index) * frac)
@@ -207,12 +203,10 @@ def _split_early_stopping_val(
     if verbose > 2:
         logger.debug("Val set size=%d, val idx sum=%d", len(y_val), val_index.sum())
 
-    # If the estimator type is known, craft early-stopping fit params tailored to it.
-    # Index cat features against fit_features (the ACTUAL X_train/X_val column
-    # order = must_include_resolved + current_features), NOT current_features:
-    # otherwise must_include's prepended columns shift every index by
-    # len(must_include) and any categorical must_include column is dropped,
-    # so CatBoost treats the wrong columns as categorical.
+    # If the estimator type is known, craft early-stopping fit params tailored to it. Index cat features against fit_features (the ACTUAL X_train/X_val column order =
+    # must_include_resolved + current_features), NOT current_features:
+    # otherwise must_include's prepended columns shift every index by len(must_include) and any categorical must_include column is dropped, so CatBoost treats the
+    # wrong columns as categorical.
     temp_cat_features = [fit_features.index(var) for var in cat_features if var in fit_features] if cat_features else None
 
     temp_fit_params = pack_val_set_into_fit_params(
@@ -279,9 +273,8 @@ def _fold_slice_is_empty(
             add_fold_score(scores, nfold, np.nan)
             feature_importances[f"{searched_n}_{nfold}"] = {}
         return True
-    # Empty-TEST guard (symmetric to the empty-train guard above): the same upstream filtering can collapse the
-    # TEST slice to 0 rows on a fold, and scoring(...) on a 0-row slice then raises and ABORTS the whole
-    # sequential fit instead of skipping. Skip the fold with a NaN score, matching the train-side behaviour.
+    # Empty-TEST guard (symmetric to the empty-train guard above): the same upstream filtering can collapse the TEST slice to 0 rows on a fold, and scoring(...) on a
+    # 0-row slice then raises and ABORTS the whole sequential fit instead of skipping. Skip the fold with a NaN score, matching the train-side behaviour.
     _xt_n = X_test.shape[0] if hasattr(X_test, "shape") else None
     _yt_n = len(y_test) if y_test is not None and hasattr(y_test, "__len__") else None
     if (_xt_n is not None and _xt_n == 0) or (_yt_n is not None and _yt_n == 0):
@@ -348,9 +341,8 @@ def _fit_score_one_estimator(
     _own_params = (per_type_fit_params or {}).get(_model_type_name) if est_idx > 0 else None
     _per_est_fit_params = dict(temp_fit_params if _own_params is None else _own_params)
     if fold_train_sw is not None and "sample_weight" not in _per_est_fit_params:
-        # Key the cached signature lookup on the UNBOUND fit function (same per estimator class); the bound
-        # method object differs per fold instance and would never cache-hit. Fall back to introspecting the
-        # bound method directly if __func__ is unavailable (C-level / functools-wrapped callables).
+        # Key the cached signature lookup on the UNBOUND fit function (same per estimator class); the bound method object differs per fold instance and would never
+        # cache-hit. Fall back to introspecting the bound method directly if __func__ is unavailable (C-level / functools-wrapped callables).
         _fit_key = getattr(_fitted.fit, "__func__", _fitted.fit)
         if _fit_accepts_sample_weight(_fit_key):
             _per_est_fit_params["sample_weight"] = fold_train_sw
@@ -369,11 +361,8 @@ def _fit_score_one_estimator(
             _fitted.fit(X=X_train, y=y_train, **_per_est_fit_params)
     _score = _score_with_optional_weight(scoring, _fitted, X_test, y_test, fold_test_sw)
 
-    # FI is computed on the actual fit_features.
-    # F4/F5/F10/F11: pass through the rescale-source
-    # and aggregation knobs so coef_ uses train-side stds (not test) and
-    # multiclass collapses via max (not sum); CPI uses min_samples_leaf
-    # instead of a fixed depth cap.
+    # FI is computed on the actual fit_features. F4/F5/F10/F11: pass through the rescale-source and aggregation knobs so coef_ uses train-side stds (not test) and
+    # multiclass collapses via max (not sum); CPI uses min_samples_leaf instead of a fixed depth cap.
     _fi_full = get_feature_importances(
         model=_fitted, current_features=fit_features,
         data=X_test, reference_data=X_val, target=y_test,
@@ -385,12 +374,9 @@ def _fit_score_one_estimator(
         cpi_min_samples_leaf=int(getattr(self, "cpi_min_samples_leaf", 10)),
         # Prefer the wide-data-guard's effective n_repeats (set in RFECV.fit) over the user-facing self.n_repeats.
         n_repeats=_resolve_n_repeats(self),
-        # W3: get_feature_importances' own default (random_state=0) was never overridden here, so
-        # every permutation/CPI FI computation across every fold of every outer iteration drew
-        # from the identical RNG seed - the fold-voting ensemble's cross-fold permutation-noise
-        # component was less independent than it appeared. fold_seed is already deterministic
-        # (derived from self._rng per fold) and distinct per fold, matching the pattern the
-        # frac-subsampling local_rng above already uses.
+        # W3: get_feature_importances' own default (random_state=0) was never overridden here, so every permutation/CPI FI computation across every fold of every outer
+        # iteration drew from the identical RNG seed - the fold-voting ensemble's cross-fold permutation-noise component was less independent than it appeared. fold_seed
+        # is already deterministic (derived from self._rng per fold) and distinct per fold, matching the pattern the frac-subsampling local_rng above already uses.
         random_state=int(fold_seed),
     )
     if must_include_resolved:
@@ -402,16 +388,14 @@ def _fit_score_one_estimator(
     _est_suffix = f"_e{est_idx}" if n_estimators > 1 else ""
     # F7: key by the SEARCHED N (unmasked), not the per-fold prescreen-masked length.
     _key = f"{current_features_n if current_features_n is not None else len(current_features)}_{nfold}{_est_suffix}"
-    # F14: if THIS estimator's score on THIS fold was NaN, drop its FI from the voting pool. A failed/degenerate
-    # estimator-fold pair should not contribute to the next-subset rank vote. Keep the score in _est_scores so the across-estimator
-    # aggregation (min) still sees it (and propagates NaN to the score curve, which is the diagnostic signal). Opt-out via
-    # drop_nan_score_fi=False.
+    # F14: if THIS estimator's score on THIS fold was NaN, drop its FI from the voting pool. A failed/degenerate estimator-fold pair should not contribute to the
+    # next-subset rank vote. Keep the score in _est_scores so the across-estimator aggregation (min) still sees it (and propagates NaN to the score curve, which is
+    # the diagnostic signal). Opt-out via drop_nan_score_fi=False.
     _drop_nan_fi = getattr(self, "drop_nan_score_fi", True)
     if not (_drop_nan_fi and isinstance(_score, float) and np.isnan(_score)):
         _fi_run = (_key, _fi)
-        # Sign-harmony aggregation (importance_agg='dispatched'): also stash the SIGNED, scale-corrected
-        # coef for the linear family so the cross-fold aggregator can detect sign flips. Tree / kernel
-        # families and the legacy path skip this (None / no native coef -> no-op).
+        # Sign-harmony aggregation (importance_agg='dispatched'): also stash the SIGNED, scale-corrected coef for the linear family so the cross-fold aggregator can
+        # detect sign flips. Tree / kernel families and the legacy path skip this (None / no native coef -> no-op).
         _record_signed_linear_coef(self, _fitted, fit_features, X_train, must_include_resolved, _key)
     if keep_estimators:
         with _FOLD_STATE_LOCK:
@@ -456,11 +440,9 @@ def _append_fold_dummy_score(
         fudge = max(abs(score), 1e-3) * 9.0
         _dummy = score - fudge
     else:
-        # Computed OUTSIDE the lock (it can be slow); only the append is guarded.
-        # W5: thread the SAME fold train/test weights the real per-N scores already use, so the
-        # N=0 anchor (early-exit "dummy already beats this subset" check, cv_results_ diagnostic
-        # row) is directly comparable to the weighted real-N scores instead of an apples-to-oranges
-        # unweighted-vs-weighted comparison.
+        # Computed OUTSIDE the lock (it can be slow); only the append is guarded. W5: thread the SAME fold train/test weights the real per-N scores already use, so the
+        # N=0 anchor (early-exit "dummy already beats this subset" check, cv_results_ diagnostic row) is directly comparable to the weighted real-N scores instead of an
+        # apples-to-oranges unweighted-vs-weighted comparison.
         _dummy = get_best_dummy_score(
             estimator=estimator, X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test, scoring=scoring,
             train_sample_weight=fold_train_sw, test_sample_weight=fold_test_sw,
@@ -529,9 +511,8 @@ def _eval_fold_body(
 
     _filtered_fit_params: dict = {}
     _per_type_fit_params: Optional[dict] = {} if len(estimators_list) > 1 else None
-    # Records the early-stopping val re-split (assigned inside the block below).
-    # Stays None when no re-split runs, so the per-fold sample_weight slicing
-    # knows whether X_train was narrowed to true_train_index.
+    # Records the early-stopping val re-split (assigned inside the block below). Stays None when no re-split runs, so the per-fold sample_weight slicing knows whether
+    # X_train was narrowed to true_train_index.
     true_train_index = None
     if val_cv and has_early_stopping_support(estimator_type):
         X_train, y_train, X_val, true_train_index, temp_fit_params, _filtered_fit_params = _split_early_stopping_val(
@@ -554,12 +535,9 @@ def _eval_fold_body(
     _fold_test_sw = None
     if self._fit_sample_weight_ is not None:
         _full_train_sw = self._fit_sample_weight_[train_index]
-        # When val_cv re-split X_train down to true_train_index above, the train
-        # weights MUST follow the same re-slice - otherwise sample_weight is
-        # longer than the (narrowed) X_train and estimator.fit() raises a
-        # length-mismatch. true_train_index is None when no early-stopping val
-        # re-split ran (both indices are positional; _fit_sample_weight_ is an
-        # ndarray per _rfecv_fit_init).
+        # When val_cv re-split X_train down to true_train_index above, the train weights MUST follow the same re-slice - otherwise sample_weight is longer than the
+        # (narrowed) X_train and estimator.fit() raises a length-mismatch. true_train_index is None when no early-stopping val re-split ran (both indices are positional;
+        # _fit_sample_weight_ is an ndarray per _rfecv_fit_init).
         _fold_train_sw = _full_train_sw if true_train_index is None else _full_train_sw[true_train_index]
         _fold_test_sw = self._fit_sample_weight_[test_index]
 

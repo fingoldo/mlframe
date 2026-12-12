@@ -6,22 +6,20 @@ raw group already explains ``y`` in the tree-like, binned sense. A low-capacity 
 ``aux ~ N(0, sigma(g))`` and ``y = sigma(g) + noise`` a ridge model on the raw columns scores held-out R^2 of 0.00 and 0.86 once the
 cell-spread column is added, while a boosted-tree model scores 0.89 either way. This module measures that gap directly.
 
-The gain is the out-of-fold increase in R^2 of a linear model of the class indicators of ``y`` on the raw sources (group and agg
-values) when the candidate column is added. The acceptance bound is calibrated, not fixed. The null must keep what the candidate is: a
-function of the group's cell. Shuffling the candidate across rows destroys that and makes every aggregate of a noise column look
-useful whenever the group itself is informative (a random value per cell correlates with a target that varies by cell). The null is
-therefore the candidate with its per-cell values permuted among the cells.
+The gain is the out-of-fold increase in R^2 of a linear model of the class indicators of ``y`` on the raw sources (group and agg values) when the candidate
+column is added. The acceptance bound is calibrated, not fixed. The null must keep what the candidate is: a function of the group's cell. Shuffling the
+candidate across rows destroys that and makes every aggregate of a noise column look useful whenever the group itself is informative (a random value per cell
+correlates with a target that varies by cell). The null is therefore the candidate with its per-cell values permuted among the cells.
 
 The decision is a permutation test, not a z bound: with about ten cells the correlation of a random per-cell column is bounded by one,
 so a family-wise z of four standard deviations would lie outside what any permutation can reach and nothing would pass. The column is kept
 when the share of permutations whose gain is at least the observed one, ``(hits + 1) / (draws + 1)``, is at most ``level``. That needs about
 ``2 / level`` draws, so they are made in batches and the test stops as soon as the level can no longer be reached.
 
-The statistics of one pair (mean, std, skew, kurt of the agg column over the cells of the group) are tested together with a single-step
-max-T adjustment: every permutation of the cells is applied to all of them and a column's p-value is the share of permutations whose largest
-gain is at least its own. The caller splits ``0.05`` over the pairs (Bonferroni), so the chance of keeping any column of any pair under the null
-is at most ``0.05``. Splitting over every column instead would put the level below what a genuine column can reach: with ten cells its p-value
-is near ``1e-4`` to ``1e-3``, the resolution of the test.
+The statistics of one pair (mean, std, skew, kurt of the agg column over the cells of the group) are tested together with a single-step max-T adjustment: every
+permutation of the cells is applied to all of them and a column's p-value is the share of permutations whose largest gain is at least its own. The caller splits
+``0.05`` over the pairs (Bonferroni), so the chance of keeping any column of any pair under the null is at most ``0.05``. Splitting over every column instead
+would put the level below what a genuine column can reach: with ten cells its p-value is near ``1e-4`` to ``1e-3``, the resolution of the test.
 
 Everything that depends only on the (group, agg) pair is built once per pair: the row subsample, the folds, the base design (intercept
 and raw sources), the class indicators, the cells, the base model's per-fold errors and the per-(fold, cell) sums. A permutation then costs a
@@ -100,7 +98,8 @@ def _standardised(col: np.ndarray) -> np.ndarray:
     """``col`` centred and scaled, non-finite entries set to the mean; a constant column becomes all zeros. Double precision.
 
     One compiled pass without the interpreter lock for a float column (the numpy form, ``_standardised_numpy``, is eight array operations, each of which re-takes the lock: 2.3 ms per call
-    inside a fit against 0.3 ms alone, six calls per pair). The moments are accumulated in double precision, so the values agree with the numpy form of a float32 column to about 1e-6."""
+    inside a fit against 0.3 ms alone, six calls per pair). The moments are accumulated in double precision, so the values agree with the numpy form of a float32 column to about 1e-6.
+    """
     arr = np.asarray(col)
     if arr.ndim == 1 and arr.dtype.kind == "f":
         out = np.empty(arr.shape[0], dtype=np.float64)  # Intentional float64: design columns of the normal equations
@@ -321,12 +320,11 @@ def _sampled_rows_batch(cands: dict, rows_dev: Any) -> "dict | None":
 def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids: Any, level: float, pair_key: str) -> set:
     """Names of the candidates of ONE (group, agg) pair that improve an out-of-fold linear fit of ``y`` beyond what a random per-cell column does.
 
-    ``cands`` maps a candidate name to its numeric values or bin codes, ``X[srcs]`` are the raw group and agg columns, ``y_cls`` the
-    integer class labels, ``cell_ids`` the group column's cell of every row and ``level`` the family-wise level for this pair. The
-    statistics of one pair are tested together: every permutation of the cells is applied to all candidates, and a candidate's p-value is
-    the share of permutations whose LARGEST gain over the candidates is at least its observed gain (a single-step max-T adjustment), so
-    the chance that any candidate of a pair is kept under the null is at most ``level``. Rows are subsampled to ``_MAX_ROWS``. A candidate
-    whose gain is not above 2 standard errors over the folds, or that is constant, is dropped before the permutations.
+    ``cands`` maps a candidate name to its numeric values or bin codes, ``X[srcs]`` are the raw group and agg columns, ``y_cls`` the integer class labels,
+    ``cell_ids`` the group column's cell of every row and ``level`` the family-wise level for this pair. The statistics of one pair are tested together: every
+    permutation of the cells is applied to all candidates, and a candidate's p-value is the share of permutations whose LARGEST gain over the candidates is at least
+    its observed gain (a single-step max-T adjustment), so the chance that any candidate of a pair is kept under the null is at most ``level``. Rows are subsampled
+    to ``_MAX_ROWS``. A candidate whose gain is not above 2 standard errors over the folds, or that is constant, is dropped before the permutations.
     """
     from ._binned_agg_linear_usability_pair_gpu import observed_gains_dev, pair_device_enabled
 

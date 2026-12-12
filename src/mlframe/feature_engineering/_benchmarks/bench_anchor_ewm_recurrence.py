@@ -1,12 +1,9 @@
 """Bench CPX2: anchor EWMA O(A^2)-per-segment vs O(1)-per-step recurrence.
 
-The prior `_anchor_ewm_core` recomputed, at EVERY row, decayed sums over ALL
-anchors seen so far -> O(A) per row -> O(A^2) per segment. The new core keeps
-running accumulators (S0, Sy, Su, Suy, Suu) in last-row-centred coordinates,
-updated in O(1) per step.
+The prior `_anchor_ewm_core` recomputed, at EVERY row, decayed sums over ALL anchors seen so far -> O(A) per row -> O(A^2) per segment. The new core keeps
+running accumulators (S0, Sy, Su, Suy, Suu) in last-row-centred coordinates, updated in O(1) per step.
 
-OLD baseline is loaded from `git show HEAD:<anchor.py>` into a temp module so we
-A/B the REAL prior code, never a from-memory rewrite.
+OLD baseline is loaded from `git show HEAD:<anchor.py>` into a temp module so we A/B the REAL prior code, never a from-memory rewrite.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python src/mlframe/feature_engineering/_benchmarks/bench_anchor_ewm_recurrence.py

@@ -238,7 +238,8 @@ def family_null_max_bitsets_classes(bits: np.ndarray, n_x: np.ndarray, cls_all: 
     """:func:`family_null_max_bitsets` from the class bit sets ``cls_all`` ``(permutations, n_y, words)`` of the permuted labels, four permutations per pass over the column bitsets.
 
     The kernel is bound by reading the bitsets (every permutation streams all of them); a block of four permutations loads each bitset word once and ANDs it with the class words of all four, so the
-    memory traffic is a quarter and the per-permutation arithmetic, and so every result, is unchanged (the sums run in the same order). The last block is padded with empty permutations that are not written."""
+    memory traffic is a quarter and the per-permutation arithmetic, and so every result, is unchanged (the sums run in the same order). The last block is padded with empty permutations that are not written.
+    """
     b_count = cls_all.shape[0]
     n_y = cls_all.shape[1]
     k = bits.shape[0]
@@ -320,7 +321,8 @@ FAMILY_NULL_DIRECT_MAX_PERMS = 2  # measured: the one-permutation kernel wins at
 def family_null_max_bitsets_blocked(bits: np.ndarray, n_x: np.ndarray, y_perms: np.ndarray, n_y: int, table: np.ndarray, c_a: np.ndarray, px: np.ndarray) -> np.ndarray:
     """:func:`family_null_max_bitsets_classes` for permuted label vectors ``y_perms``: the class bit sets are packed first.
 
-    A batch of at most :data:`FAMILY_NULL_DIRECT_MAX_PERMS` permutations goes straight to :func:`family_null_max_bitsets`, which skips the class packing and is bit-equal to the blocked kernel."""
+    A batch of at most :data:`FAMILY_NULL_DIRECT_MAX_PERMS` permutations goes straight to :func:`family_null_max_bitsets`, which skips the class packing and is bit-equal to the blocked kernel.
+    """
     if y_perms.shape[0] <= FAMILY_NULL_DIRECT_MAX_PERMS:
         direct: np.ndarray = family_null_max_bitsets(bits, n_x, y_perms, n_y, table, c_a, px)
         return direct
@@ -343,7 +345,8 @@ def bitset_groups(cols: np.ndarray, n_x: np.ndarray) -> tuple[np.ndarray, np.nda
 
 def bitset_tables_and_group_iter(cols: np.ndarray, n_x: np.ndarray) -> tuple:
     """``(table, c_a, px, groups)`` as :func:`bitset_groups` returns them, with ``groups`` a generator: each column group's bit sets are built when it is asked for. A caller that hands every group
-    to the device as it arrives (``DeviceBitsets``) never holds more than one group of bit sets on the host, where the list holds the whole family's (about one and a half bytes per code)."""
+    to the device as it arrives (``DeviceBitsets``) never holds more than one group of bit sets on the host, where the list holds the whole family's (about one and a half bytes per code).
+    """
     k, n = cols.shape
     cap = int(n_x.max())
     table = xlogx_table(n)
@@ -414,7 +417,8 @@ def _sequential_sum(values: np.ndarray) -> float:
 def _mi_all_columns_counts_numpy(cols: np.ndarray, n_x: np.ndarray, y_codes: np.ndarray, n_y: int) -> np.ndarray:
     """Vectorised twin of :func:`mi_all_columns_counts` for ``NUMBA_DISABLE_JIT=1``: the same values, bit for bit.
 
-    The bin and joint counts are ``bincount`` calls (exact integers) and every sum of the kernel runs in the kernel's order (:func:`_sequential_sum`), so the float operands and their order are the kernel's."""
+    The bin and joint counts are ``bincount`` calls (exact integers) and every sum of the kernel runs in the kernel's order (:func:`_sequential_sum`), so the float operands and their order are the kernel's.
+    """
     k = cols.shape[0]
     n = y_codes.shape[0]
     table = xlogx_table(n)

@@ -124,8 +124,7 @@ def run(seeds=12, ns=(1000, 5000, 20000), nbins_grid=(5, 10, 15, 20, 30, 50), ve
         c = Counter(cell_winner.values())
         for nb, cnt in sorted(c.items()):
             print(f"  nbins={nb:3d}: wins {cnt}/{len(cell_winner)} cells")
-        # default vs best-fixed
-        # which single nbins minimises mean RMSE rank across all cells?
+        # default vs best-fixed which single nbins minimises mean RMSE rank across all cells?
         per_nb_rmse = {nb: [] for nb in nbins_grid}
         # rebuild rmse lookup
         rl = {}

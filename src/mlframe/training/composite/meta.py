@@ -2,10 +2,9 @@
 
 Motivation
 ----------
-``CompositeTargetEstimator`` transforms the target (e.g. residual / ratio / log) and inverts at predict.
-When the transform matches the data-generating process it is a large win; when the base feature is
-misspecified the transform can HURT vs a plain model on raw ``y``. You usually do not know in advance
-which regime you are in. This estimator removes the guess: it fits BOTH paths and lets the data decide.
+``CompositeTargetEstimator`` transforms the target (e.g. residual / ratio / log) and inverts at predict. When the transform matches the data-generating process
+it is a large win; when the base feature is misspecified the transform can HURT vs a plain model on raw ``y``. You usually do not know in advance which regime
+you are in. This estimator removes the guess: it fits BOTH paths and lets the data decide.
 
 How it works
 ------------
@@ -16,19 +15,16 @@ How it works
 4. Fit a small NON-NEGATIVE meta-blender (NNLS) of those two OOF columns against ``y``. The weights are
    normalised to sum to 1 when their sum is positive, so the final prediction is a convex blend.
 
-The blend recovers the composite when it dominates (composite weight ~1), the raw model when the
-transform hurts (raw weight ~1), and an honest mixture in between -- all chosen on leakage-free OOF
-signal rather than a hand-picked flag.
+The blend recovers the composite when it dominates (composite weight ~1), the raw model when the transform hurts (raw weight ~1), and an honest mixture in
+between -- all chosen on leakage-free OOF signal rather than a hand-picked flag.
 
 Leakage contract
 ----------------
-OOF predictions come from KFold clones that never train on the rows they predict, so the meta-blender
-sees only honest out-of-fold signal (mirrors the ensemble NNLS stacker's contract). The two FULL-data
-models (steps 1-2) are used ONLY at predict time, never to fit the weights.
+OOF predictions come from KFold clones that never train on the rows they predict, so the meta-blender sees only honest out-of-fold signal (mirrors the ensemble
+NNLS stacker's contract). The two FULL-data models (steps 1-2) are used ONLY at predict time, never to fit the weights.
 
 Biz_value: see ``tests/training/test_biz_val_composite_meta.py`` -- on a target where the composite
-clearly wins the blend ~= composite; on a misspecified-base target the blend falls back to raw and beats
-the standalone composite on OOS RMSE.
+clearly wins the blend ~= composite; on a misspecified-base target the blend falls back to raw and beats the standalone composite on OOS RMSE.
 """
 
 from __future__ import annotations
@@ -72,10 +68,9 @@ def _row_subset(X: Any, idx: np.ndarray) -> Any:
 def _fit_nnls_2col(oof: np.ndarray, y: np.ndarray, sample_weight: Optional[np.ndarray] = None) -> np.ndarray:
     """NNLS fit of a 2-column OOF matrix against y; returns weights summing to 1 (convex) when positive.
 
-    Reuses ``scipy.optimize.nnls``. Rows with any non-finite OOF / y are dropped before the solve so a
-    single domain-violation prediction cannot poison the weights. ``sample_weight`` (row weights, if given)
-    is applied via the standard weighted-least-squares trick -- scale each row of A and b by sqrt(weight)
-    before the NNLS solve, since NNLS itself has no native weighting. Degenerate fallbacks:
+    Reuses ``scipy.optimize.nnls``. Rows with any non-finite OOF / y are dropped before the solve so a single domain-violation prediction cannot poison the weights.
+    ``sample_weight`` (row weights, if given) is applied via the standard weighted-least-squares trick -- scale each row of A and b by sqrt(weight) before the NNLS
+    solve, since NNLS itself has no native weighting. Degenerate fallbacks:
       * no finite rows / both columns constant -> equal split [0.5, 0.5];
       * NNLS returns all-zero (both columns anti-correlated with y) -> equal split.
     """
@@ -182,9 +177,8 @@ class CompositeOrRawStacker(RegressorMixin, BaseEstimator):
         y_arr = _as_1d_y(y)
         n = y_arr.shape[0]
         if n < 2:
-            # max(2, min(self.n_splits, n)) still returns 2 for n=0 or n=1, so KFold(n_splits=2) would
-            # raise sklearn's raw internal ValueError ("Cannot have number of splits n_splits=2 greater
-            # than the number of samples") instead of a clear, class-named error naming the actual cause.
+            # max(2, min(self.n_splits, n)) still returns 2 for n=0 or n=1, so KFold(n_splits=2) would raise sklearn's raw internal ValueError ("Cannot have number of splits
+            # n_splits=2 greater than the number of samples") instead of a clear, class-named error naming the actual cause.
             raise ValueError(f"CompositeOrRawStacker.fit: need at least 2 samples for a meaningful OOF split, got {n}.")
         w_arr = np.asarray(sample_weight, dtype=np.float64) if sample_weight is not None else None
 

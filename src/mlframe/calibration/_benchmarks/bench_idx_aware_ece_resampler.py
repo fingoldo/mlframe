@@ -1,10 +1,8 @@
 """Bench (idx-aware-ece): fuse the bootstrap-ECE resample gather into the njit kernel.
 
-OLD ``_bootstrap_ece_with_indices`` did a per-resample Python-level fancy-index
-copy ``y_true[idx]`` / ``y_pred[idx]`` (two length-n int64/float64 gathers, 1000x)
-then called the ECE kernel. NEW path passes the base arrays + idx row straight to
-``_ece_score_idx_numba_serial``, which gathers inside the njit bin loop - zero
-per-resample Python slice. Bit-identical (equal-width binning is order-independent).
+OLD ``_bootstrap_ece_with_indices`` did a per-resample Python-level fancy-index copy ``y_true[idx]`` / ``y_pred[idx]`` (two length-n int64/float64 gathers,
+1000x) then called the ECE kernel. NEW path passes the base arrays + idx row straight to ``_ece_score_idx_numba_serial``, which gathers inside the njit bin
+loop - zero per-resample Python slice. Bit-identical (equal-width binning is order-independent).
 
 Run: python -m mlframe.calibration._benchmarks.bench_idx_aware_ece_resampler
 

@@ -2,37 +2,24 @@
 
 Three pieces:
 
-1. ``generate_univariate_basis_features`` - for each source column, fit the
-   per-basis preprocess (z-score for Hermite, min-max for Legendre/Chebyshev,
-   non-negative shift for Laguerre), then emit ``He_n(z)`` / ``L_n(z)`` /
-   ``T_n(z)`` / ``L^Lag_n(z)`` for n in ``degrees`` as new columns. Basis is
-   auto-routed per column via ``basis_route_by_moments`` when ``basis='auto'``.
+1. ``generate_univariate_basis_features`` - for each source column, fit the per-basis preprocess (z-score for Hermite, min-max for Legendre/Chebyshev,
+   non-negative shift for Laguerre), then emit ``He_n(z)`` / ``L_n(z)`` / ``T_n(z)`` / ``L^Lag_n(z)`` for n in ``degrees`` as new columns. Basis is auto-routed per
+   column via ``basis_route_by_moments`` when ``basis='auto'``.
 
-2. ``score_features_by_mi_uplift`` - batch-score each emitted column against
-   y via the existing ``_plugin_mi_classif_batch_njit`` path (or sklearn KSG
-   for regression-mode y). Returns ranked DataFrame with raw-column baseline,
-   emitted MI, and ``uplift = MI / baseline_MI``.
+2. ``score_features_by_mi_uplift`` - batch-score each emitted column against y via the existing ``_plugin_mi_classif_batch_njit`` path (or sklearn KSG for
+   regression-mode y). Returns ranked DataFrame with raw-column baseline, emitted MI, and ``uplift = MI / baseline_MI``.
 
-3. ``hybrid_orth_mi_fe`` - pipeline: (a) generate univariate basis features
-   for the user-selected source columns, (b) rank by MI uplift, (c) emit the
-   top-K winners. Optionally appends user-requested pairwise outer products
-   ``He_a(x_i) * He_b(x_j)`` for the strongest single-column winners.
+3. ``hybrid_orth_mi_fe`` - pipeline: (a) generate univariate basis features for the user-selected source columns, (b) rank by MI uplift, (c) emit the top-K
+   winners. Optionally appends user-requested pairwise outer products ``He_a(x_i) * He_b(x_j)`` for the strongest single-column winners.
 
 Why this lives outside of polynom_pair_fe:
 
-* polynom_pair_fe is a PAIR optimisation (learns coef_a, coef_b together via
-  CMA-ES on a 2-arg bin_func), excellent for discovering interaction signal
-  but expensive (~1000 optimisation steps per pair) and gated by
-  ``fe_smart_polynom_iters > 0``. The univariate path is O(p * max_degree)
-  evaluations + one MI ranking pass - 100-1000x cheaper - and complements
-  the pair optimiser for single-feature non-linearities (y = sign(He_2(x_i)))
-  that the pair path never explores.
+* polynom_pair_fe is a PAIR optimisation (learns coef_a, coef_b together via CMA-ES on a 2-arg bin_func), excellent for discovering interaction signal but
+  expensive (~1000 optimisation steps per pair) and gated by ``fe_smart_polynom_iters > 0``. The univariate path is O(p * max_degree) evaluations + one MI ranking
+  pass - 100-1000x cheaper - and complements the pair optimiser for single-feature non-linearities (y = sign(He_2(x_i))) that the pair path never explores.
 
-* The hybrid is the user-requested combination: orthogonal-polynomial basis
-  expansion FIRST (cheap, covers most low-degree non-linearities), MI-greedy
-  ranking SECOND (filters to the actually-useful ones). Result feeds straight
-  back into MRMR's standard relevance/redundancy gates as ordinary numeric
-  columns.
+* The hybrid is the user-requested combination: orthogonal-polynomial basis expansion FIRST (cheap, covers most low-degree non-linearities), MI-greedy ranking
+  SECOND (filters to the actually-useful ones). Result feeds straight back into MRMR's standard relevance/redundancy gates as ordinary numeric columns.
 
 ``hybrid_orth_mi_fe_with_recipes`` is the default-on production entry point (``fe_univariate_basis_enable`` defaults to ``True``; see the "UNIVARIATE-BASIS FE - DEFAULT ON" call site in
 ``_mrmr_fit_impl/_fit_impl_core.py``); the standalone ``hybrid_orth_mi_fe`` (without the ``_with_recipes`` / transform-replay machinery) is a separate, directly callable utility for use outside MRMR.fit.
@@ -109,29 +96,19 @@ def _evaluate_basis_column(
     preprocess_params: Optional[dict] = None,
     return_params: bool = False,
 ):
-    """Preprocess x to the basis domain, then evaluate the single basis function
-    of given degree via a one-hot coefficient vector. Returns shape (n,) - or
-    ``(values, params)`` when ``return_params=True``.
+    """Preprocess x to the basis domain, then evaluate the single basis function of given degree via a one-hot coefficient vector. Returns shape (n,) - or ``(values,
+    params)`` when ``return_params=True``.
 
-    The preprocess ``fit`` functions return a (z, params) tuple where z is the
-    domain-mapped values - reuse z directly rather than calling apply with the
-    untyped params dict (which can vary per basis: zscore -> mean/std; minmax
-    -> lo/hi; shift -> lo).
+    The preprocess ``fit`` functions return a (z, params) tuple where z is the domain-mapped values - reuse z directly rather than calling apply with the untyped
+    params dict (which can vary per basis: zscore -> mean/std; minmax -> lo/hi; shift -> lo).
 
-    Layer 80 - ``aux_for_fit``: optional auxiliary x values to
-    concatenate with ``x`` BEFORE the basis preprocess fits its params. Used
-    by the semi-supervised FE wrapper (``fe_semi_supervised_enable``) to
-    fit z-score / min-max / shift params on a labeled + unlabeled pool while
-    still emitting basis values only for the labeled rows. y is never read
-    here, so no leakage is introduced. When ``aux_for_fit=None`` (default)
-    the legacy bit-exact path runs.
+    Layer 80 - ``aux_for_fit``: optional auxiliary x values to concatenate with ``x`` BEFORE the basis preprocess fits its params. Used by the semi-supervised FE
+    wrapper (``fe_semi_supervised_enable``) to fit z-score / min-max / shift params on a labeled + unlabeled pool while still emitting basis values only for the
+    labeled rows. y is never read here, so no leakage is introduced. When ``aux_for_fit=None`` (default) the legacy bit-exact path runs.
 
-    2026-06-03 (audit cluster-aggregate-6) - ``preprocess_params`` / ``return_-
-    params``: persist-and-replay the fit-time preprocess. With ``preprocess_-
-    params`` set, the basis preprocess is APPLIED with the stored params instead
-    of refit on ``x`` - so a recipe replayed on drifted test data maps a given
-    row to the same engineered value as at fit. With ``return_params=True`` the
-    fit path also returns the params it computed so the caller can persist them.
+    2026-06-03 (audit cluster-aggregate-6) - ``preprocess_params`` / ``return_- params``: persist-and-replay the fit-time preprocess. With ``preprocess_- params``
+    set, the basis preprocess is APPLIED with the stored params instead of refit on ``x`` - so a recipe replayed on drifted test data maps a given row to the same
+    engineered value as at fit. With ``return_params=True`` the fit path also returns the params it computed so the caller can persist them.
     """
     # Intentional float64: the numba fit/apply kernels unify their array dtypes, so a float32 operand next to float64 params fails typing
     basis_info = _POLY_BASES[basis]
@@ -166,7 +143,8 @@ from ._orth_dedup import _dedup_collinear_source_cols
 def evaluable_bases() -> tuple:
     """The registered bases that have a cell evaluator: the four orthogonal polynomials and fourier / rbf / sigmoid / pade (``hermite_fe._nonpoly_cells``).
 
-    Before the cells existed the last four had a fit but no entry in ``polyeval_dispatch``, so every column and degree raised ``KeyError`` that the router swallowed; they are candidates now."""
+    Before the cells existed the last four had a fit but no entry in ``polyeval_dispatch``, so every column and degree raised ``KeyError`` that the router swallowed; they are candidates now.
+    """
     from mlframe.feature_selection.filters.hermite_fe.shared import NJIT_FUNCS as _NJIT_FUNCS
 
     return tuple(b for b in _POLY_BASES if b in _NJIT_FUNCS or is_nonpoly(b))
@@ -184,24 +162,18 @@ def basis_route_by_signal(
 
     Choose the basis whose best low-degree expansion is most LINEARLY usable for
     ``y`` (max ``|Pearson corr|`` over ``degrees``). The legacy
-    ``basis_route_by_moments`` picks the basis from the marginal distribution of
-    ``x`` ALONE (skew / kurtosis / spread), which mis-routes whenever the target's
-    best linearising basis is not x's distributional "home" basis: a heavy-tailed
-    or skewed x whose target is a clean polynomial is far better linearised by the
-    z-scored Hermite expansion than by the moment-preferred Chebyshev / Laguerre.
+    ``basis_route_by_moments`` picks the basis from the marginal distribution of ``x`` ALONE (skew / kurtosis / spread), which mis-routes whenever the target's best
+    linearising basis is not x's distributional "home" basis: a heavy-tailed or skewed x whose target is a clean polynomial is far better linearised by the z-scored
+    Hermite expansion than by the moment-preferred Chebyshev / Laguerre.
 
-    Bench (benchmarks/bench_basis_routing equivalent, 2026-06-03, 30 cases x 3
-    seeds): moment-routing picked the signal-best basis in only 19/30 (63%); mean
+    Bench (benchmarks/bench_basis_routing equivalent, 2026-06-03, 30 cases x 3 seeds): moment-routing picked the signal-best basis in only 19/30 (63%); mean
     |corr| gap +0.128, max +0.80. Catastrophic moment mis-routes fixed - heavy-
     tailed cubic 0.17->0.93, gamma cubic 0.43->0.92, lognormal-square 0.68->0.92.
 
     Routing by linear usability (|corr|) rather than raw MI is deliberate: MI is
-    monotone-invariant and would pick a basis whose feature is informative but NOT
-    linearly usable by the shallow downstream the FE feeds (the project's
-    MI-vs-linear-usability principle). The chosen basis is fixed into the
-    EngineeredRecipe at fit time and replayed deterministically at transform time
-    (no y needed at transform -> leakage-free). Falls back to
-    ``basis_route_by_moments`` when y is degenerate / size-mismatched / too small.
+    monotone-invariant and would pick a basis whose feature is informative but NOT linearly usable by the shallow downstream the FE feeds (the project's
+    MI-vs-linear-usability principle). The chosen basis is fixed into the EngineeredRecipe at fit time and replayed deterministically at transform time (no y needed
+    at transform -> leakage-free). Falls back to ``basis_route_by_moments`` when y is degenerate / size-mismatched / too small.
     """
     if candidate_bases is None:
         candidate_bases = evaluable_bases()
@@ -214,18 +186,16 @@ def basis_route_by_signal(
     y_centred = yv.astype(np.float64) - float(yv.astype(np.float64).mean())  # Intentional float64: Pearson sums in double precision
     y_norm = float(np.sqrt(y_centred @ y_centred))
     _route_no_aux = aux_for_fit is None or length_of(aux_for_fit) == 0
-    # MEMO SCOPE: all 4 candidate bases' preprocess fits run _detect_heavy_tail on the SAME x
-    # (the verdict depends on x's values, not the basis), so memoise it for this routing sweep -> 4 sort-based
-    # median+MAD probes collapse to 1 (byte-identical; the memo caches a deterministic boolean, id-keyed +
-    # identity-verified, cleared at scope exit). Covers both the host and the GPU-resident orth-FE routing.
+    # MEMO SCOPE: all 4 candidate bases' preprocess fits run _detect_heavy_tail on the SAME x (the verdict depends on x's values, not the basis), so memoise it for
+    # this routing sweep -> 4 sort-based median+MAD probes collapse to 1 (byte-identical; the memo caches a deterministic boolean, id-keyed + identity-verified,
+    # cleared at scope exit). Covers both the host and the GPU-resident orth-FE routing.
     from mlframe.feature_selection.filters.hermite_fe.shared import heavy_tail_memo_scope
     with heavy_tail_memo_scope():
         for basis in candidate_bases:
             bcorr = 0.0
-            # FIT-ONCE per basis: z depends on (x, basis) not degree, so fit the
-            # preprocess (incl the robust heavy-tail np.median axis) ONCE and evaluate both degrees
-            # on the cached z - byte-identical to the per-degree _evaluate_basis_column, halving the
-            # routing-probe medians (4 bases x 2 degrees = 8 fits -> 4). Aux-pool path stays per-degree.
+            # FIT-ONCE per basis: z depends on (x, basis) not degree, so fit the preprocess (incl the robust heavy-tail np.median axis) ONCE and evaluate both degrees on the
+            # cached z - byte-identical to the per-degree _evaluate_basis_column, halving the routing-probe medians (4 bases x 2 degrees = 8 fits -> 4). Aux-pool path stays
+            # per-degree.
             _zc = None
             if _route_no_aux:
                 try:
@@ -266,12 +236,9 @@ def _abs_pearson(v: np.ndarray, y_centred: np.ndarray, y_norm: float) -> float:
 def _choose_univariate_basis(x: np.ndarray, y: Optional[np.ndarray], basis: str, basis_routing: str, degrees: Sequence[int], aux_col: Optional[np.ndarray]) -> str:
     """Basis for one source column: the pinned ``basis``, or under ``'auto'`` the signal-adaptive / moment-fingerprint route."""
     if basis == "auto":
-        # signal-adaptive routing (route by which basis best
-        # LINEARISES y) beats moment-routing on both linear and tree OOS
-        # recovery (bench: corr-routing linear R^2 0.919 vs MI 0.769, tree
-        # 0.852 vs 0.829; moment-routing mis-routed 11/30 cases, catastrophic
-        # on heavy-tailed / skewed x). Requires y; falls back to moment
-        # routing when y is unavailable (standalone callers) or degenerate.
+        # signal-adaptive routing (route by which basis best LINEARISES y) beats moment-routing on both linear and tree OOS recovery (bench: corr-routing linear R^2 0.919
+        # vs MI 0.769, tree 0.852 vs 0.829; moment-routing mis-routed 11/30 cases, catastrophic on heavy-tailed / skewed x). Requires y; falls back to moment routing when
+        # y is unavailable (standalone callers) or degenerate.
         if basis_routing == "signal" and y is not None:
             return basis_route_by_signal(
                 x, np.asarray(y), degrees=degrees, aux_for_fit=aux_col,
@@ -448,38 +415,28 @@ def _generate_univariate_basis_features_impl(
     Parameters
     ----------
     X : DataFrame
-        Source frame. Only numeric columns are processed; non-numeric are
-        silently skipped.
+        Source frame. Only numeric columns are processed; non-numeric are silently skipped.
     cols : sequence of column names, optional
         Columns to expand. None = all numeric columns.
     degrees : sequence of int
-        Polynomial degrees to emit. degree=1 is the identity-after-preprocess
-        and rarely uplifts MI, so the default starts at 2.
+        Polynomial degrees to emit. degree=1 is the identity-after-preprocess and rarely uplifts MI, so the default starts at 2.
     basis : {'auto', 'hermite', 'legendre', 'chebyshev', 'laguerre'}
-        'auto' routes per column via the moment fingerprint at
-        ``basis_route_by_moments`` (skew>1.5 + one-sided -> laguerre; near-
-        Gaussian -> hermite; bounded -> chebyshev; else chebyshev).
+        'auto' routes per column via the moment fingerprint at ``basis_route_by_moments`` (skew>1.5 + one-sided -> laguerre; near-Gaussian -> hermite; bounded ->
+        chebyshev; else chebyshev).
     dedup_collinear_sources : bool, default True
         When True, drop near-duplicate source columns (Pearson |corr| >=
-        ``dedup_corr_threshold`` against an already-kept source) BEFORE
-        basis enumeration. Defaults ON because the alternative emits N
-        copies of the same basis column for N collinear sources and
-        downstream MRMR cannot distinguish them (Layer 27 incident).
+        ``dedup_corr_threshold`` against an already-kept source) BEFORE basis enumeration. Defaults ON because the alternative emits N copies of the same basis column
+        for N collinear sources and downstream MRMR cannot distinguish them (Layer 27 incident).
 
     Returns
     -------
-    DataFrame of new columns named ``"{col}__{basis_code}{degree}"`` (e.g.
-    ``"x1__He2"``, ``"x2__T3"``).
+    DataFrame of new columns named ``"{col}__{basis_code}{degree}"`` (e.g. ``"x1__He2"``, ``"x2__T3"``).
     """
     _cols_auto = cols is None
     cols = _basis_source_cols(X, cols, dedup_collinear_sources, dedup_corr_threshold)
-    # Layer 80: semi-supervised unlabeled-pool augmentation. When
-    # ``fe_semi_supervised_enable`` is active inside MRMR.fit, the wrapper
-    # pushes a {col_name -> unlabeled_values} mapping into a thread-local; the
-    # mapping is consumed HERE so the per-column basis preprocess (z-score /
-    # min-max / shift) fits on the bigger pool while engineered values are
-    # still emitted only for labeled rows. y is never inspected here, so the
-    # augmentation is leakage-free by construction.
+    # Layer 80: semi-supervised unlabeled-pool augmentation. When ``fe_semi_supervised_enable`` is active inside MRMR.fit, the wrapper pushes a {col_name ->
+    # unlabeled_values} mapping into a thread-local; the mapping is consumed HERE so the per-column basis preprocess (z-score / min-max / shift) fits on the bigger
+    # pool while engineered values are still emitted only for labeled rows. y is never inspected here, so the augmentation is leakage-free by construction.
     from .._semi_supervised_fe import get_unlabeled_pool as _get_unlabeled_pool
     _aux_pool = _get_unlabeled_pool()
     code = _BASIS_CODE
@@ -512,23 +469,18 @@ def _generate_univariate_basis_features_impl(
         # whatever was engineered so far (the core selection still produces a usable partial). No-op when no budget is set.
         if fe_deadline_passed():
             return None
-        # BUG FIX (test_layer23::test_replay_matches_fit_time_values): the fit axis must have the replay's precision (float64), NOT
-        # _crit_np_dtype()'s f32 relaxation. The basis-preprocess params computed from ``x`` here get frozen
-        # into an EngineeredRecipe and replayed at transform() time by
-        # engineered_recipes._orth_basis_recipes._eval_orth_basis_column, which unconditionally casts its
-        # column to float64 before applying them. An f32-computed fit axis drifts ~1e-6 abs / ~1e-4 rel from
-        # the f64 replay axis on ~80%+ of rows (confirmed empirically: same mean/std, different z-score
-        # arithmetic precision) - affects EVERY hybrid-orth column, independent of row-subsampling. The f32
-        # relaxation stays for the separate MI-uplift SCORING casts in ``score_features_by_mi_uplift`` (a
-        # ranking decision, not a persisted value) - only this closed-form VALUE materialisation must match
-        # replay bit-for-bit.
+        # BUG FIX (test_layer23::test_replay_matches_fit_time_values): the fit axis must have the replay's precision (float64), NOT _crit_np_dtype()'s f32 relaxation. The
+        # basis-preprocess params computed from ``x`` here get frozen into an EngineeredRecipe and replayed at transform() time by
+        # engineered_recipes._orth_basis_recipes._eval_orth_basis_column, which unconditionally casts its column to float64 before applying them. An f32-computed fit axis
+        # drifts ~1e-6 abs / ~1e-4 rel from the f64 replay axis on ~80%+ of rows (confirmed empirically: same mean/std, different z-score arithmetic precision) - affects
+        # EVERY hybrid-orth column, independent of row-subsampling. The f32 relaxation stays for the separate MI-uplift SCORING casts in ``score_features_by_mi_uplift``
+        # (a ranking decision, not a persisted value) - only this closed-form VALUE materialisation must match replay bit-for-bit.
         x = np.asarray(X[col].to_numpy(), dtype=np.float64)  # Intentional float64: fit/replay bit-identity contract (basis axis)
-        # Skip orthogonal-polynomial expansion on integer-valued low-cardinality categorical group keys: T_n / He_n of an
-        # arbitrary label code (region 0..9) is spurious - it fits the label->target mapping, floods the candidate pool, and
-        # displaces the genuinely useful grouped aggregates of that key. Continuous / high-card columns keep the expansion. The
-        # skip applies ONLY when ``cols`` was auto-detected (the default-on MRMR scan over every column): an EXPLICIT caller-
-        # provided ``cols`` is trusted as-is, because a 3-level ORDINAL integer (a binned threshold) is a legitimate basis-FE
-        # axis the caller asked for - only the auto scan over arbitrary group-key labels needs protecting.
+        # Skip orthogonal-polynomial expansion on integer-valued low-cardinality categorical group keys: T_n / He_n of an arbitrary label code (region 0..9) is spurious -
+        # it fits the label->target mapping, floods the candidate pool, and displaces the genuinely useful grouped aggregates of that key. Continuous / high-card columns
+        # keep the expansion. The skip applies ONLY when ``cols`` was auto-detected (the default-on MRMR scan over every column): an EXPLICIT caller-provided ``cols`` is
+        # trusted as-is, because a 3-level ORDINAL integer (a binned threshold) is a legitimate basis-FE axis the caller asked for - only the auto scan over arbitrary
+        # group-key labels needs protecting.
         if _cols_auto and _is_int_as_cat_axis(x):
             return {}
         finite_mask = np.isfinite(x)
@@ -541,14 +493,11 @@ def _generate_univariate_basis_features_impl(
         aux_col = None
         if _aux_pool is not None and col in _aux_pool:
             aux_col = _aux_pool[col]
-        # For auto-routing, fit the moment fingerprint on the SAME pool so
-        # train and unlabeled augmentation agree on basis selection.
-        # ONE heavy-tail memo scope per column (cProfile-driven): basis_route_by_signal already
-        # memoizes the robust heavy-tail detect over its 4-basis probe, but the FIT-ONCE build below re-detected
-        # the same np.median/MAD on the identical column OUTSIDE that scope - the dominant post-subsample
-        # np.median caller (154 -> ~77 detects on F2). Wrapping route + build in one nesting-safe scope makes the
-        # build an identity-verified cache hit on the routing detect (collision-proof: the memo returns a cached
-        # verdict only when the stored array IS x). Cleared at column exit, so no cross-column ref retention.
+        # For auto-routing, fit the moment fingerprint on the SAME pool so train and unlabeled augmentation agree on basis selection. ONE heavy-tail memo scope per column
+        # (cProfile-driven): basis_route_by_signal already memoizes the robust heavy-tail detect over its 4-basis probe, but the FIT-ONCE build below re-detected the same
+        # np.median/MAD on the identical column OUTSIDE that scope - the dominant post-subsample np.median caller (154 -> ~77 detects on F2). Wrapping route + build in
+        # one nesting-safe scope makes the build an identity-verified cache hit on the routing detect (collision-proof: the memo returns a cached verdict only when the
+        # stored array IS x). Cleared at column exit, so no cross-column ref retention.
         from mlframe.feature_selection.filters.hermite_fe.shared import heavy_tail_memo_scope
         with heavy_tail_memo_scope():
             chosen_basis = _device_basis.get(col)
@@ -557,13 +506,10 @@ def _generate_univariate_basis_features_impl(
             if chosen_basis not in _POLY_BASES:
                 log_throttle(logger, "univariate_basis_unknown_basis", logging.WARNING, "generate_univariate_basis_features: unknown basis %r for col %r; skipping", chosen_basis, col)
                 return {}
-            # FIT-ONCE-PER-COLUMN: the basis preprocess ``z`` + params depend ONLY on
-            # (x, basis), NOT on degree - the degree only swaps the one-hot coefficient. Re-fitting it
-            # inside the degrees loop recomputed the robust heavy-tail axis (np.median/MAD) once per
-            # degree, the dominant np.median caller in the post-subsample CPU tail. Fit ``z`` ONCE here
-            # and evaluate each degree via polyeval_dispatch on the cached ``z`` - BYTE-IDENTICAL to the
-            # per-degree _evaluate_basis_column (same fit_fn(x) -> same z -> same polyeval). The rare
-            # aux-pool path keeps the per-degree call (its fit concatenates the pool; left untouched).
+            # FIT-ONCE-PER-COLUMN: the basis preprocess ``z`` + params depend ONLY on (x, basis), NOT on degree - the degree only swaps the one-hot coefficient. Re-fitting it
+            # inside the degrees loop recomputed the robust heavy-tail axis (np.median/MAD) once per degree, the dominant np.median caller in the post-subsample CPU tail. Fit
+            # ``z`` ONCE here and evaluate each degree via polyeval_dispatch on the cached ``z`` - BYTE-IDENTICAL to the per-degree _evaluate_basis_column (same fit_fn(x) ->
+            # same z -> same polyeval). The rare aux-pool path keeps the per-degree call (its fit concatenates the pool; left untouched).
             _z_cached, _p_fit = _fit_basis_once(x, chosen_basis, aux_col)
         cells.update(_basis_cells_for_degrees(col, x, chosen_basis, degrees, _z_cached, _p_fit, aux_col, code))
         return cells
@@ -584,8 +530,7 @@ from ._heavy_tail_prefill import (
     _run_columns_with_heavy_tail_flags,
 )
 
-# Carved out to _orth_gpu_resident.py (monolith-split, LOC budget); re-exported here so the
-# package-facade names and all internal callers keep working.
+# Carved out to _orth_gpu_resident.py (monolith-split, LOC budget); re-exported here so the package-facade names and all internal callers keep working.
 from ._orth_gpu_resident import _raise_if_vram_insufficient, _gpu_build_and_score_univariate
 
 def score_features_by_mi_uplift(
@@ -603,19 +548,16 @@ def score_features_by_mi_uplift(
     raw_X : DataFrame
         Original source columns.
     engineered_X : DataFrame
-        Output of ``generate_univariate_basis_features``. Column names must
-        carry the ``"{source}__{basis_code}{degree}"`` suffix so the source
-        baseline can be looked up.
+        Output of ``generate_univariate_basis_features``. Column names must carry the ``"{source}__{basis_code}{degree}"`` suffix so the source baseline can be looked
+        up.
     y : array-like (n,)
-        Target. Must be discrete (binary or multiclass int codes); for
-        continuous y, bin via ``pd.qcut`` first.
+        Target. Must be discrete (binary or multiclass int codes); for continuous y, bin via ``pd.qcut`` first.
     nbins : int
         Quantile bins for column binning before MI computation.
 
     Returns
     -------
-    DataFrame with columns ``[engineered_col, source_col, baseline_mi,
-    engineered_mi, uplift]`` sorted by ``uplift`` descending.
+    DataFrame with columns ``[engineered_col, source_col, baseline_mi, engineered_mi, uplift]`` sorted by ``uplift`` descending.
     """
     from .._orthogonal_shared import coerce_y_classif
 
@@ -624,11 +566,10 @@ def score_features_by_mi_uplift(
     from .._fe_usability_signal import _crit_np_dtype
     raw_np = raw_X.to_numpy(dtype=_crit_np_dtype())  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); scale-robust MI
     register_matrix(raw_np, raw_X, raw_cols)
-    # SF1a class-B :311 collapse: the RAW baseline matrix is the fit-constant raw columns verbatim;
-    # under STRICT it already routes through the resident plug-in but re-uploads fresh at _orth_mi_backends:311.
-    # Ride the resident-operand cache so it uploads ONCE. Same percentile-edge resident estimator the host STRICT
-    # path uses -> byte-identical per-column raw MI -> byte-identical uplift baseline. None on cupy failure /
-    # non-strict -> the EXACT host scorer (byte-identical default path untouched).
+    # SF1a class-B :311 collapse: the RAW baseline matrix is the fit-constant raw columns verbatim; under STRICT it already routes through the resident plug-in but
+    # re-uploads fresh at _orth_mi_backends:311. Ride the resident-operand cache so it uploads ONCE. Same percentile-edge resident estimator the host STRICT path uses
+    # -> byte-identical per-column raw MI -> byte-identical uplift baseline. None on cupy failure / non-strict -> the EXACT host scorer (byte-identical default path
+    # untouched).
     from .._resident_raw_mi import resident_raw_baseline_mi
 
     raw_mi = resident_raw_baseline_mi(raw_np, y_arr, ("uplift_raw_baseline", tuple(raw_cols)), nbins=nbins)
@@ -636,18 +577,14 @@ def score_features_by_mi_uplift(
         raw_mi = _mi_classif_batch(raw_np, y_arr, nbins=nbins)
     raw_mi = np.asarray(raw_mi, dtype=np.float64)  # Intentional float64: raw-MI statistic input
     raw_mi_map = dict(zip(raw_cols, raw_mi.tolist()))
-    # SF1b/1c class-A/C :311 collapse: when EVERY engineered column is a poly leg (He/T/L/LL), the
-    # engineered matrix is rebuilt DEVICE-BORN from the resident raw operands and scored through the SAME resident
-    # plug-in MI (no host materialise/upload) - the uplift RATIO stays internally consistent (numerator + baseline
-    # on the SAME estimator). EXTRA-BASIS columns (spline/Fourier/chirp/wavelet) are not GPU-ported -> the helper
-    # returns None and the engineered matrix stays on the host chunked scorer (SF1c irreducible born-fresh transient).
-    # ENGINEERED-matrix MI, device-born when possible so the host matrix never uploads at _orth_mi_backends:311.
-    # ``meta`` (supplied by the EXTRA-BASIS caller) carries per-column fit params (freq/knots/lo/span/mean/std),
-    # so the extra-basis families (spline/Fourier/chirp/wavelet) rebuild ON device from the resident raw operands
-    # (SF1c all-device). Without meta (the poly-univariate caller) the poly-leg twin rebuilds from the names.
-    # Either device path returns None (STRICT off / non-poly / unrecognised basis / cupy fault) -> the exact host
-    # chunked scorer (bit-identical, bounds peak RAM). BOTH engineered + raw baseline use the SAME resident
-    # estimator so the uplift RATIO stays internally consistent.
+    # SF1b/1c class-A/C :311 collapse: when EVERY engineered column is a poly leg (He/T/L/LL), the engineered matrix is rebuilt DEVICE-BORN from the resident raw
+    # operands and scored through the SAME resident plug-in MI (no host materialise/upload) - the uplift RATIO stays internally consistent (numerator + baseline on
+    # the SAME estimator). EXTRA-BASIS columns (spline/Fourier/chirp/wavelet) are not GPU-ported -> the helper returns None and the engineered matrix stays on the
+    # host chunked scorer (SF1c irreducible born-fresh transient). ENGINEERED-matrix MI, device-born when possible so the host matrix never uploads at
+    # _orth_mi_backends:311. ``meta`` (supplied by the EXTRA-BASIS caller) carries per-column fit params (freq/knots/lo/span/mean/std), so the extra-basis families
+    # (spline/Fourier/chirp/wavelet) rebuild ON device from the resident raw operands (SF1c all-device). Without meta (the poly-univariate caller) the poly-leg twin
+    # rebuilds from the names. Either device path returns None (STRICT off / non-poly / unrecognised basis / cupy fault) -> the exact host chunked scorer
+    # (bit-identical, bounds peak RAM). BOTH engineered + raw baseline use the SAME resident estimator so the uplift RATIO stays internally consistent.
     if meta is not None:
         from ._extra_basis_resident import extra_basis_eng_mi_resident
 
@@ -663,8 +600,7 @@ def score_features_by_mi_uplift(
     rows = []
     _raw_cols_set = frozenset(raw_cols)  # O(1)-lookup fast path for _source_from_engineered_name, built ONCE
     for j, eng_name in enumerate(engineered_X.columns):
-        # D1: recover the true source via longest raw-prefix match, not a blind
-        # first-``"__"`` split (which mis-stems one-hot sources like ``"city__NY"``).
+        # D1: recover the true source via longest raw-prefix match, not a blind first-``"__"`` split (which mis-stems one-hot sources like ``"city__NY"``).
         source = _source_from_engineered_name(eng_name, _raw_cols_set)
         baseline = float(raw_mi_map.get(source, 0.0))
         emi = float(eng_mi[j])
@@ -694,8 +630,7 @@ def hybrid_orth_mi_fe(
     min_abs_mi_frac: float = 0.1,
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Hybrid pipeline: univariate orthogonal-polynomial expansion + MI-greedy
-    selection.
+    """Hybrid pipeline: univariate orthogonal-polynomial expansion + MI-greedy selection.
 
     Returns
     -------
@@ -705,9 +640,8 @@ def hybrid_orth_mi_fe(
         scores : the full ranking DataFrame (winners + rejects), useful for
             debugging which transforms uplifted vs which didn't.
 
-    The selection rule is ``uplift >= min_uplift`` then top-K by uplift. A
-    basis column with engineered_MI < its source baseline never enters the
-    output even if it makes the top-K - the uplift gate dominates.
+    The selection rule is ``uplift >= min_uplift`` then top-K by uplift. A basis column with engineered_MI < its source baseline never enters the output even if it
+    makes the top-K - the uplift gate dominates.
 
     Example
     -------
@@ -737,14 +671,11 @@ def hybrid_orth_mi_fe(
         from .._gpu_resident_fe import fe_gpu_resident_basis_mi_enabled, _cuda_present
         from .._fe_gpu_strict import fe_gpu_strict_enabled
         _p_cols = len(cols) if cols else int(X.shape[1])
-        # The GPU-resident twin
-        # (_gpu_build_and_score_univariate) never consults get_unlabeled_pool(), unlike the host builder
-        # (generate_univariate_basis_features) a few lines below, which fits each column's basis-preprocess
-        # params on the labeled+unlabeled POOL whenever fe_semi_supervised_enable=True. Silently using the
-        # GPU path in that case would freeze different (labeled-only) basis-preprocess params purely based
-        # on whether GPU residency happened to engage for this fit - no error, no test catches it. Bail to
-        # the host path (which DOES thread the aux pool through) whenever a non-empty pool is active, rather
-        # than porting the aux-pool augmentation into the GPU kernel (cheaper, zero correctness risk).
+        # The GPU-resident twin (_gpu_build_and_score_univariate) never consults get_unlabeled_pool(), unlike the host builder (generate_univariate_basis_features) a few
+        # lines below, which fits each column's basis-preprocess params on the labeled+unlabeled POOL whenever fe_semi_supervised_enable=True. Silently using the GPU path
+        # in that case would freeze different (labeled-only) basis-preprocess params purely based on whether GPU residency happened to engage for this fit - no error, no
+        # test catches it. Bail to the host path (which DOES thread the aux pool through) whenever a non-empty pool is active, rather than porting the aux-pool
+        # augmentation into the GPU kernel (cheaper, zero correctness risk).
         from .._semi_supervised_fe import get_unlabeled_pool as _get_unlabeled_pool_gate
         _aux_pool_active = bool(_get_unlabeled_pool_gate())
         if (fe_gpu_resident_basis_mi_enabled() or fe_gpu_strict_enabled(n=int(X.shape[0]), p=_p_cols)) and _cuda_present() and not _aux_pool_active:
@@ -767,15 +698,10 @@ def hybrid_orth_mi_fe(
     #        min_abs_mi_frac * max(raw_baseline_mi),    # legacy floor
     #        mean(raw_baseline_mi) + 3 * std(raw_baseline_mi),  # noise-aware floor
     #    )
-    # Layer 27 incident: on all-noise frames every raw col has
-    # MI in a tight band around the noise floor and ``0.1 * max_raw`` is
-    # itself in that band - so ANY engineered_mi clears the floor and the
-    # top-K fills with FPs. The noise-aware ``mean + 3*std`` reference is
-    # statistical: a column drawn from the same noise distribution will
-    # exceed it only on extreme tail, knocking the false-positive rate
-    # below 5% per slot. On real-signal frames the max raw_baseline_mi is
-    # multiple std above the mean, so the legacy floor dominates and
-    # selection is unchanged.
+    # Layer 27 incident: on all-noise frames every raw col has MI in a tight band around the noise floor and ``0.1 * max_raw`` is itself in that band - so ANY
+    # engineered_mi clears the floor and the top-K fills with FPs. The noise-aware ``mean + 3*std`` reference is statistical: a column drawn from the same noise
+    # distribution will exceed it only on extreme tail, knocking the false-positive rate below 5% per slot. On real-signal frames the max raw_baseline_mi is multiple
+    # std above the mean, so the legacy floor dominates and selection is unchanged.
     abs_floor = hybrid_abs_mi_floor(scores, min_abs_mi_frac, _target_entropy_nats(y))
     qualified = scores[(scores["uplift"] >= float(min_uplift)) & (scores["engineered_mi"] >= abs_floor)]
     winners = qualified.head(int(top_k))
@@ -800,13 +726,10 @@ def hybrid_orth_mi_fe(
 # Layer 23: recipe-emitting wrappers
 # ---------------------------------------------------------------------------
 #
-# The vanilla ``hybrid_orth_mi_fe`` / ``hybrid_orth_mi_pair_fe`` return a
-# DataFrame + scores. For MRMR.fit auto-wiring we ALSO need ``EngineeredRecipe``
-# objects so that ``MRMR.transform`` can replay each appended column on test
-# data deterministically (no y reference - the recipe carries only basis +
-# degree per source column). The wrappers below re-derive the per-col basis
-# the same way ``generate_univariate_basis_features`` did, build one recipe
-# per appended column, and return them alongside the existing outputs.
+# The vanilla ``hybrid_orth_mi_fe`` / ``hybrid_orth_mi_pair_fe`` return a DataFrame + scores. For MRMR.fit auto-wiring we ALSO need ``EngineeredRecipe`` objects
+# so that ``MRMR.transform`` can replay each appended column on test data deterministically (no y reference - the recipe carries only basis + degree per source
+# column). The wrappers below re-derive the per-col basis the same way ``generate_univariate_basis_features`` did, build one recipe per appended column, and
+# return them alongside the existing outputs.
 
 def hybrid_orth_mi_fe_with_recipes(
     X: pd.DataFrame,
@@ -822,21 +745,14 @@ def hybrid_orth_mi_fe_with_recipes(
     subsample_n: int = 0,
     subsample_seed: int = 42,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_fe` but additionally returns a list of
-    ``EngineeredRecipe`` objects - one per appended univariate column -
-    so that ``MRMR.transform`` can recompute each engineered column on
-    test data without re-running the MI ranking.
+    """Same as :func:`hybrid_orth_mi_fe` but additionally returns a list of ``EngineeredRecipe`` objects - one per appended univariate column - so that
+    ``MRMR.transform`` can recompute each engineered column on test data without re-running the MI ranking.
 
-    SUBSAMPLED DECISION. When ``subsample_n`` > 0 and the frame is
-    larger, the basis-selection DECISION (MI ranking / uplift gate) is made on a
-    seeded row SUBSAMPLE - the SAME pattern the pair-search FE
-    (``check_prospective_fe_pairs``) uses - and the chosen engineered columns are
-    then REBUILT at FULL n via the basis evaluator (the recipe loop already
-    recomputes each winner's full-column values to freeze its preprocess params, so
-    the OUTPUT is byte-identical to a full-data fit GIVEN the same winners). This
-    removes the ~n/subsample_n redundant rows from the (CPU-heavy) orth-FE MI sweep
-    and aligns it with the pair-search so both families decide on the same data.
-    Default 0 = legacy full-data decision (byte-for-byte unchanged).
+    SUBSAMPLED DECISION. When ``subsample_n`` > 0 and the frame is larger, the basis-selection DECISION (MI ranking / uplift gate) is made on a seeded row
+    SUBSAMPLE - the SAME pattern the pair-search FE (``check_prospective_fe_pairs``) uses - and the chosen engineered columns are then REBUILT at FULL n via the
+    basis evaluator (the recipe loop already recomputes each winner's full-column values to freeze its preprocess params, so the OUTPUT is byte-identical to a
+    full-data fit GIVEN the same winners). This removes the ~n/subsample_n redundant rows from the (CPU-heavy) orth-FE MI sweep and aligns it with the pair-search
+    so both families decide on the same data. Default 0 = legacy full-data decision (byte-for-byte unchanged).
 
     Returns
     -------
@@ -866,15 +782,12 @@ def hybrid_orth_mi_fe_with_recipes(
     # _source_from_engineered_name's O(1)-lookup fast path (was an O(R) scan repeated per appended name).
     _raw_src_cols = frozenset(_X_fit.columns)
     recipes = []
-    # When subsampling, accumulate the FULL-n engineered columns (rebuilt from full
-    # X[src] in the recipe loop below) so X_aug carries full-n output, not the
+    # When subsampling, accumulate the FULL-n engineered columns (rebuilt from full X[src] in the recipe loop below) so X_aug carries full-n output, not the
     # subsample-sized X_aug_fit.
     _full_eng_cols: dict = {}
     for name in appended:
-        # Re-derive (src, degree, basis) from the appended frame: src is the
-        # prefix before ``__``; basis/degree are encoded in the suffix. Cross-
-        # check by also routing the source column via the same auto rule we
-        # used at fit time so the recipe replays identically.
+        # Re-derive (src, degree, basis) from the appended frame: src is the prefix before ``__``; basis/degree are encoded in the suffix. Cross-check by also routing the
+        # source column via the same auto rule we used at fit time so the recipe replays identically.
         src = _source_from_engineered_name(name, _raw_src_cols)
         # suffix = everything after the recovered ``"{src}__"`` (NOT the first ``"__"``, which
         # would mis-split a one-hot source ``"city__NY__He2"`` -> src="city", suffix="NY__He2").
@@ -898,19 +811,15 @@ def hybrid_orth_mi_fe_with_recipes(
                 name,
             )
             continue
-        # BUG2 FIX: freeze the fit-time basis-preprocess params into
-        # the recipe so transform() replays byte-exactly on any row-slice. ``X`` is
-        # the FULL fit frame, and the fit path preprocessed via ``fit_fn(full_col)``,
-        # so recomputing the params from the same full column here reproduces the
-        # exact train-time axis (mean/std / lo-hi / shift). Without this, replay
-        # refits the axis from the transform slice and the z-score drifts by ~1e-3,
+        # BUG2 FIX: freeze the fit-time basis-preprocess params into the recipe so transform() replays byte-exactly on any row-slice. ``X`` is the FULL fit frame, and the
+        # fit path preprocessed via ``fit_fn(full_col)``, so recomputing the params from the same full column here reproduces the exact train-time axis (mean/std / lo-hi
+        # / shift). Without this, replay refits the axis from the transform slice and the z-score drifts by ~1e-3,
         # which the downstream quantiser turns into a |delta|=1 bin drift on a nested
         # ``a__He2`` sub-operand (the BUG2 replay-determinism regression).
         _pp = None
         try:
-            # float64 (not _crit_np_dtype()'s f32 relaxation): match the transform()-time replay axis, which
-            # _orth_basis_recipes._eval_orth_basis_column casts to float64 unconditionally - see the fit-time
-            # column-extraction fix above for the full rationale.
+            # float64 (not _crit_np_dtype()'s f32 relaxation): match the transform()-time replay axis, which _orth_basis_recipes._eval_orth_basis_column casts to float64
+            # unconditionally - see the fit-time column-extraction fix above for the full rationale.
             _col_full = np.asarray(X[src].values, dtype=np.float64)  # Intentional float64: fit/replay bit-identity contract (basis axis)
             if _do_sub and not np.isfinite(_col_full).all():
                 # the subsample was finite but the full column is not: the axis fit on it would be NaN, so the winner is dropped as the generator drops a non-finite column
@@ -922,9 +831,8 @@ def hybrid_orth_mi_fe_with_recipes(
             _vals_full, _pp = _evaluate_basis_column(
                 _col_full, chosen_basis, int(chosen_degree), return_params=True,
             )
-            # The full-column evaluation IS the full-n engineered output for this
-            # winner - reuse it (the subsampled DECISION only chose basis/degree;
-            # given that, the values equal a full-data fit, so the OUTPUT is exact).
+            # The full-column evaluation IS the full-n engineered output for this winner - reuse it (the subsampled DECISION only chose basis/degree; given that, the values
+            # equal a full-data fit, so the OUTPUT is exact).
             if _do_sub:
                 _full_eng_cols[name] = np.asarray(_vals_full)
         except Exception as e:
@@ -935,9 +843,8 @@ def hybrid_orth_mi_fe_with_recipes(
             basis=chosen_basis, degree=chosen_degree,
             preprocess_params=_pp,
         ))
-    # Build the augmented frame at FULL n. Without subsampling X_aug_fit is already
-    # full-n; with subsampling, append the full-n engineered columns rebuilt above
-    # (any winner whose full-column rebuild raised is dropped here AND has no recipe).
+    # Build the augmented frame at FULL n. Without subsampling X_aug_fit is already full-n; with subsampling, append the full-n engineered columns rebuilt above (any
+    # winner whose full-column rebuild raised is dropped here AND has no recipe).
     if _do_sub:
         if _full_eng_cols:
             X_aug = pd.concat(
@@ -978,10 +885,8 @@ if TYPE_CHECKING:
     from ..engineered_recipes import EngineeredRecipe
 
 # ---------------------------------------------------------------------------
-# Layer 56: TRI-PRODUCT cross-basis FE lives in sibling module
-# ``_orthogonal_triplet_fe`` (parent module size budget). Re-exporting here
-# would create a circular import (triplet sibling needs ``_evaluate_basis_column``
-# / ``_mi_classif_batch`` / ``_BASIS_CODE`` from THIS module at import time).
+# Layer 56: TRI-PRODUCT cross-basis FE lives in sibling module ``_orthogonal_triplet_fe`` (parent module size budget). Re-exporting here would create a circular
+# import (triplet sibling needs ``_evaluate_basis_column`` / ``_mi_classif_batch`` / ``_BASIS_CODE`` from THIS module at import time).
 # Callers import the four triplet entry points directly:
 #
 #   from mlframe.feature_selection.filters._orthogonal_triplet_fe import (

@@ -1,7 +1,6 @@
 """Inspects and cleans features to be used in ML.
 
-Works with pandas dataframe as input.
-Also works with ndarrays.
+Works with pandas dataframe as input. Also works with ndarrays.
 """
 
 from __future__ import annotations
@@ -93,9 +92,7 @@ def suggest_non_outlying_data_indices(values: np.ndarray, var: Optional[str] = N
 
     if use_quantile > 0.5:
         use_quantile = 1 - use_quantile
-    # assert -> ValueError. -O previously stripped
-    # the guard, letting use_quantile=0 / 1.0 reach nanquantile which
-    # returns +/-inf and silently propagated NaN.
+    # assert -> ValueError. -O previously stripped the guard, letting use_quantile=0 / 1.0 reach nanquantile which returns +/-inf and silently propagated NaN.
     if not (0 < use_quantile < 1.0):
         raise ValueError(f"use_quantile must be in (0, 1); got {use_quantile!r}.")
     use_quantiles = (use_quantile, 1 - use_quantile)
@@ -144,11 +141,9 @@ def fragment_df_on_ram_usage_increase(df: pd.DataFrame, prev_mem_usage: float, m
             try:
                 df_bytes = int(df.memory_usage(deep=True).sum())
             except Exception as e:
-                # Fail CLOSED. `df_bytes = 0` passed the size test below, so a probe failure -- which happens on
-                # an exotic extension dtype or an object column holding an un-sizeable payload -- sent the code
-                # straight into `df.copy()` on a frame that may be far above the guard, doubling peak RAM on
-                # exactly the huge, dtype-unusual frame the guard was written for. Skipping the defrag costs
-                # some fragmentation; the alternative costs the process.
+                # Fail CLOSED. `df_bytes = 0` passed the size test below, so a probe failure -- which happens on an exotic extension dtype or an object column holding an
+                # un-sizeable payload -- sent the code straight into `df.copy()` on a frame that may be far above the guard, doubling peak RAM on exactly the huge, dtype-unusual
+                # frame the guard was written for. Skipping the defrag costs some fragmentation; the alternative costs the process.
                 logger.warning(
                     "cleaning: memory_usage(deep=True) failed (%s: %s); skipping the defragmenting copy rather " "than risking it on a frame of unknown size.",
                     type(e).__name__,
@@ -206,8 +201,7 @@ def analyse_and_clean_features(
     Merges multiple kinds of Nan values into one? (probably it's possible only in non-numeric columns) !TODO (None,np.nan,pd.NaN)
 
     Processing of categorical or discrete vars when rarevals cleaning is enabled:
-        every category with nvals < nrows/nunique_vals/max_rarevals_imbalance becomes nan (if there is a nan cat already,
-        or if there are more than 1 such rare cats)
+        every category with nvals < nrows/nunique_vals/max_rarevals_imbalance becomes nan (if there is a nan cat already, or if there are more than 1 such rare cats)
 
     possible processing of continuous features:
     1) as is
@@ -237,25 +231,21 @@ def analyse_and_clean_features(
 
     exclude_columns usually contains Target column, to be protected from rarevals merging.
 
-    Multiprocessing support !TODO
-    Auto-fragment df if own mem usage keeps growing and system free RAM becomes scarce.
+    Multiprocessing support !TODO Auto-fragment df if own mem usage keeps growing and system free RAM becomes scarce.
 
-    LEAKAGE WARNING: ``df`` (and ``analyse_mask``) here MUST contain train-only rows. This function computes rare-category
-    merge thresholds, near-constant-column detection, continuity classification, and NaN-replacement maps
-    (``features_transforms``) directly from whatever rows it is given, then ``apply_features_cleaning`` replays those
-    learned maps onto any frame (train, val, test). There is no internal guard: passing the full train+val/test frame here
-    is a whole-dataset-statistics leak, e.g. ``analyse_and_clean_features(pd.concat([X_train, X_val, X_test]))`` lets
-    val/test rows influence which categories get merged to "rare" and which columns get dropped as constant, then those
-    same learned rules get applied back onto val/test in ``apply_features_cleaning`` -- the val/test statistics leaked
-    into the "trained" cleaning rules. Always call this on ``X_train`` (optionally masked further via ``analyse_mask``)
-    and only ever call ``apply_features_cleaning`` on val/test with the dict this function returns.
+    LEAKAGE WARNING: ``df`` (and ``analyse_mask``) here MUST contain train-only rows. This function computes rare-category merge thresholds, near-constant-column
+    detection, continuity classification, and NaN-replacement maps (``features_transforms``) directly from whatever rows it is given, then
+    ``apply_features_cleaning`` replays those learned maps onto any frame (train, val, test). There is no internal guard: passing the full train+val/test frame here
+    is a whole-dataset-statistics leak, e.g. ``analyse_and_clean_features(pd.concat([X_train, X_val, X_test]))`` lets val/test rows influence which categories get
+    merged to "rare" and which columns get dropped as constant, then those same learned rules get applied back onto val/test in ``apply_features_cleaning`` -- the
+    val/test statistics leaked into the "trained" cleaning rules. Always call this on ``X_train`` (optionally masked further via ``analyse_mask``) and only ever
+    call ``apply_features_cleaning`` on val/test with the dict this function returns.
     """
     features_transforms: Dict[str, Dict[Any, Any]] = defaultdict(dict)
-    # The dtype each column must end up in AFTER its transforms are applied. ``apply_features_cleaning`` used to
-    # re-derive this from the frame it was given, which diverges from what was learned here: a float64 column
-    # whose rare values merge to NaN is cast to ``default_float_type`` (float32) on train and left float64 on
-    # val, and an INTEGER column raises ``IntCastingNaNError`` outright, since the transform introduces NaN into
-    # a column the apply side then tries to cast back to int64. That is the default configuration.
+    # The dtype each column must end up in AFTER its transforms are applied. ``apply_features_cleaning`` used to re-derive this from the frame it was given, which
+    # diverges from what was learned here: a float64 column whose rare values merge to NaN is cast to ``default_float_type`` (float32) on train and left float64 on
+    # val, and an INTEGER column raises ``IntCastingNaNError`` outright, since the transform introduces NaN into a column the apply side then tries to cast back to
+    # int64. That is the default configuration.
     features_dtypes: Dict[str, str] = {}
 
     potentially_categorical_features: set[Any] = set()  # all discrete+all fewly-valued (e.g.,<1/1000 population ration)
@@ -306,11 +296,10 @@ def analyse_and_clean_features(
 def apply_features_cleaning(df: pd.DataFrame, features_cleaning: dict, update_data: bool = False) -> pd.DataFrame:
     """Apply learned features cleaning (learned replacements + dropping known-constant columns) and RETURN the result.
 
-    By default (``update_data=False``) the caller's ``df`` is NOT modified -- the replacements/drops are composed into a
-    NEW frame via ``assign`` + ``drop`` (which share the untouched columns, so peak RAM stays O(changed columns), not a
-    full ``df.copy()`` -- safe on 100GB+ frames). This matches the long-standing docstring contract ("MUST NOT CHANGE it")
-    and mirrors the ``update_data=`` knob of the sibling ``analyse_and_clean_features``. Pass ``update_data=True`` to mutate
-    the caller's frame in place (legacy behaviour). Always use the return value.
+    By default (``update_data=False``) the caller's ``df`` is NOT modified -- the replacements/drops are composed into a NEW frame via ``assign`` + ``drop`` (which
+    share the untouched columns, so peak RAM stays O(changed columns), not a full ``df.copy()`` -- safe on 100GB+ frames). This matches the long-standing docstring
+    contract ("MUST NOT CHANGE it") and mirrors the ``update_data=`` knob of the sibling ``analyse_and_clean_features``. Pass ``update_data=True`` to mutate the
+    caller's frame in place (legacy behaviour). Always use the return value.
 
     Novelty detection? !TODO
     """
@@ -318,9 +307,8 @@ def apply_features_cleaning(df: pd.DataFrame, features_cleaning: dict, update_da
     transforms = features_cleaning["features_transforms"]
     constant_features = [col for col in features_cleaning["constant_features"] if col in head]
 
-    # The dtype recorded at LEARN time, not the one this frame happens to carry. Deriving it from ``head``
-    # silently put train and val on different dtypes whenever a rare-value merge forced a float cast, and raised
-    # ``IntCastingNaNError`` on any integer column whose rare values merged to NaN -- the default configuration.
+    # The dtype recorded at LEARN time, not the one this frame happens to carry. Deriving it from ``head`` silently put train and val on different dtypes whenever a
+    # rare-value merge forced a float cast, and raised ``IntCastingNaNError`` on any integer column whose rare values merged to NaN -- the default configuration.
     learned_dtypes = features_cleaning.get("features_dtypes") or {}
 
     def _target_dtype(col: str) -> str:
@@ -360,16 +348,14 @@ __all__ = [
 
 def _get_nunique(vals: np.ndarray, skip_nan: bool = True, skip_vals: Optional[tuple] = None) -> int:
     """Count distinct values in ``vals``, optionally excluding NaN and up to two ``skip_vals``. Float arrays take a sort+njit-count fast path that avoids materializing the unique-value array; non-float/object arrays fall back to ``np.unique``."""
-    # Float fast path: the caller only ever uses the COUNT, never the unique values, so np.unique's
-    # unique-array materialization + the trailing ``unique_vals != val`` boolean-mask passes are pure waste.
-    # Sort once + count distinct in a single njit pass (skipping NaN + skip_vals inline). Bit-identical to the
-    # np.unique count for finite-or-NaN float input. Non-float / object paths keep the exact np.unique route.
+    # Float fast path: the caller only ever uses the COUNT, never the unique values, so np.unique's unique-array materialization + the trailing ``unique_vals != val``
+    # boolean-mask passes are pure waste. Sort once + count distinct in a single njit pass (skipping NaN + skip_vals inline). Bit-identical to the np.unique count for
+    # finite-or-NaN float input. Non-float / object paths keep the exact np.unique route.
     if skip_nan and getattr(vals, "dtype", None) is not None and vals.dtype.kind == "f":
         if skip_vals and len(skip_vals) > 2:
-            # The njit fast-path kernel takes exactly 2 skip sentinels; a 3rd+ element would be silently
-            # dropped (never excluded from the count) if we fell through anyway, diverging from the
-            # np.unique fallback path below (which supports arbitrary-length skip_vals). All current
-            # call sites pass at most 2 -- raise rather than silently miscounting if that ever changes.
+            # The njit fast-path kernel takes exactly 2 skip sentinels; a 3rd+ element would be silently dropped (never excluded from the count) if we fell through anyway,
+            # diverging from the np.unique fallback path below (which supports arbitrary-length skip_vals). All current call sites pass at most 2 -- raise rather than
+            # silently miscounting if that ever changes.
             raise ValueError(f"_get_nunique: the float fast path supports at most 2 skip_vals, got {len(skip_vals)}: {skip_vals!r}.")
         sv = np.sort(vals)
         if not skip_vals:
@@ -385,8 +371,7 @@ def _get_nunique(vals: np.ndarray, skip_nan: bool = True, skip_vals: Optional[tu
 
     unique_vals = np.unique(vals)
     if skip_nan:
-        # np.isnan raises TypeError on object/string arrays — use pd.isna which handles
-        # both numeric NaN and None/NaT uniformly.
+        # np.isnan raises TypeError on object/string arrays — use pd.isna which handles both numeric NaN and None/NaT uniformly.
         if unique_vals.dtype.kind in ("f", "c"):
             unique_vals = unique_vals[~np.isnan(unique_vals)]
         else:
@@ -402,9 +387,8 @@ def _update_sub_df_col(
 ) -> tuple:
     """Refresh ``col``'s value_counts (and nunique) for the analysed sub-frame, re-slicing ``df`` via ``analyse_mask`` first when provided. Called after a column has been narrowed to the analysis subset so the cardinality stats reflect that subset, not the full frame."""
     if analyse_mask is not None:
-        # Compute value_counts directly from df.loc[analyse_mask, col] -- a fresh Series -- instead
-        # of copying (even shallowly) the full, potentially huge sub_df just to temporarily overwrite
-        # one column before immediately reading it back out.
+        # Compute value_counts directly from df.loc[analyse_mask, col] -- a fresh Series -- instead of copying (even shallowly) the full, potentially huge sub_df just to
+        # temporarily overwrite one column before immediately reading it back out.
         col_unique_values = df.loc[analyse_mask, col].value_counts(dropna=False)
     else:
         col_unique_values = sub_df[col].value_counts(dropna=False)
@@ -431,8 +415,7 @@ def _clean_cat_and_obj_columns(
         if verbose:
             logger.info("Cleaning categorical columns...")
         for col in tqdmu(head.select_dtypes("category").columns):
-            # Apply the cleaning function once to the category *levels* and let pandas propagate
-            # via rename_categories — O(#levels) vs the old O(#rows) .apply() row-loop.
+            # Apply the cleaning function once to the category *levels* and let pandas propagate via rename_categories — O(#levels) vs the old O(#rows) .apply() row-loop.
             cat = df[col].cat
             new_levels = [cat_vars_clean_fcn(v) for v in cat.categories]
             df[col] = cat.rename_categories(new_levels)
@@ -443,10 +426,9 @@ def _clean_cat_and_obj_columns(
         if verbose:
             logger.info("Cleaning object columns...")
         for col in tqdmu(head.select_dtypes(include=["object", "string"]).columns):
-            # Dedup-aware elementwise map: a low-cardinality object column (countries / statuses / codes repeated
-            # over millions of rows) gets the clean_fcn applied once per UNIQUE value, then reindexed — bit-identical
-            # for a pure elementwise fcn, gated so the all-distinct case never regresses (see cleaning_helpers).
-            # Include "string" so pandas 2.1+ StringDtype / pyarrow-backed string columns get the clean_fcn too.
+            # Dedup-aware elementwise map: a low-cardinality object column (countries / statuses / codes repeated over millions of rows) gets the clean_fcn applied once per
+            # UNIQUE value, then reindexed — bit-identical for a pure elementwise fcn, gated so the all-distinct case never regresses (see cleaning_helpers). Include "string"
+            # so pandas 2.1+ StringDtype / pyarrow-backed string columns get the clean_fcn too.
             df[col] = map_elementwise_dedup(df[col], obj_vars_clean_fcn)
         collect()
 
@@ -471,9 +453,8 @@ def _quantile_span_and_outliers(values: Any, calculated_quantiles: Optional[np.n
     """Resolve the quantile span and count Tukey-fence outliers; returns ``(calculated_quantiles, values_in_span, n_outliers, use_quantiles)``."""
     use_quantiles = None
 
-    # `calculated_quantiles is not None`, not a truthiness check: a caller following the documented
-    # contract passes a 2-element np.ndarray, and `bool(<2-element ndarray>)` raises
-    # "the truth value of an array with more than one element is ambiguous".
+    # `calculated_quantiles is not None`, not a truthiness check: a caller following the documented contract passes a 2-element np.ndarray, and `bool(<2-element
+    # ndarray>)` raises "the truth value of an array with more than one element is ambiguous".
     if calculated_quantiles is not None or use_quantile:
 
         calculated_quantiles, tukey_fences_multiplier, use_quantiles = _resolve_quantile_cutoffs(calculated_quantiles, use_quantile, values, tukey_fences_multiplier, use_quantiles)
@@ -484,9 +465,8 @@ def _quantile_span_and_outliers(values: Any, calculated_quantiles: Optional[np.n
         lo = q0 - tukey_fences_multiplier * iqr
         hi = q1 + tukey_fences_multiplier * iqr
 
-        # Fuse the span-mask build and the two fence counts into a single pass (was: one boolean &-mask
-        # plus two separate .sum() scans). NaN compares False everywhere, so it stays out of the span and
-        # counts in neither fence — identical values_in_span and n_outliers. Float-1d only; else exact numpy.
+        # Fuse the span-mask build and the two fence counts into a single pass (was: one boolean &-mask plus two separate .sum() scans). NaN compares False everywhere, so
+        # it stays out of the span and counts in neither fence — identical values_in_span and n_outliers. Float-1d only; else exact numpy.
         if getattr(values, "dtype", None) is not None and values.dtype.kind == "f" and values.ndim == 1:
             in_span_mask, n_below, n_above = _get_span_fence_njit()(values, q0, q1, lo, hi)
             values_in_span = values[in_span_mask]
@@ -559,14 +539,12 @@ def is_variable_truly_continuous(
 ) -> tuple[bool, float]:
     """Measures evidence that a variable with numeric type is continuous, given its span and number of unique values.
 
-    mb float32 vars without fractional part, with big span and nunique<1000 must be categorical (nominal or ordinal-remapped)?
-    kind of, it's unlikely if even an integer var ranging from -2 to +2 billions on 11M rows will have only 331 unique vals, right?
-    not speaking of truly floating, with fractional digits
+    mb float32 vars without fractional part, with big span and nunique<1000 must be categorical (nominal or ordinal-remapped)? kind of, it's unlikely if even an
+    integer var ranging from -2 to +2 billions on 11M rows will have only 331 unique vals, right? not speaking of truly floating, with fractional digits
 
-    what about var such as 10001.132456,10001.3464545,10001.26344432...?
-    it can be impactful and very well floating, but will it be distinguished as numeric or not with default max_fract_digits=1?
-    Probably not: span will be very narrow (like, 1 or even 0).
-    so probably, for vars with fractional digits, need to try iteratively with increasing max_fract_digits=(1,2,.) as long as unique_fracts keeps growing.
+    what about var such as 10001.132456,10001.3464545,10001.26344432...? it can be impactful and very well floating, but will it be distinguished as numeric or not
+    with default max_fract_digits=1? Probably not: span will be very narrow (like, 1 or even 0). so probably, for vars with fractional digits, need to try
+    iteratively with increasing max_fract_digits=(1,2,.) as long as unique_fracts keeps growing.
     """
     # Bound inside the numeric / datetime branches below; the verbose log reads them under the same conditions.
     cur_fract_digits: Any = None
@@ -575,9 +553,7 @@ def is_variable_truly_continuous(
     nexpected_unique_values: Any = None
     n_outliers: Any = None
     if values is None:
-        # assert -> ValueError. Pre-fix under -O,
-        # ``values = df[variable_name].values`` would AttributeError on
-        # None far from the root cause.
+        # assert -> ValueError. Pre-fix under -O, ``values = df[variable_name].values`` would AttributeError on None far from the root cause.
         if df is None or not variable_name:
             raise ValueError(
                 "is_variable_truly_continuous: when values is None, both "

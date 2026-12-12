@@ -1,15 +1,10 @@
-"""A/B bench: legacy per-class Python loop vs batched numba kernel
-for ``compute_probabilistic_multiclass_error`` on 1M-row inputs.
+"""A/B bench: legacy per-class Python loop vs batched numba kernel for ``compute_probabilistic_multiclass_error`` on 1M-row inputs.
 
-Wave 6 fuzz aggregate attributed 23 s of wall-time to this function
-across 4 combos (60 ms / call * 392 calls). The hot path is
-``method='multicrit'`` + ``verbose=False`` which calls
-``fast_ice_only`` per class -- K Python->numba transitions per call.
+Wave 6 fuzz aggregate attributed 23 s of wall-time to this function across 4 combos (60 ms / call * 392 calls). The hot path is ``method='multicrit'`` +
+``verbose=False`` which calls ``fast_ice_only`` per class -- K Python->numba transitions per call.
 
-The new ``_batch_per_class_ice_kernel`` fuses all K classes into one
-numba.njit(parallel=True) call, processing each class in a prange
-iteration. Inner per-class logic is bit-exact equivalent of
-``fast_ice_only``.
+The new ``_batch_per_class_ice_kernel`` fuses all K classes into one numba.njit(parallel=True) call, processing each class in a prange iteration. Inner
+per-class logic is bit-exact equivalent of ``fast_ice_only``.
 
 Usage:
     python -m mlframe.profiling.bench_compute_multiclass_error

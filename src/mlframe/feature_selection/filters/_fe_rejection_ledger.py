@@ -1,20 +1,15 @@
 """Per-gate FE REJECTION LEDGER (the rejection side of the Layer-54 provenance surface).
 
-User-facing question this layer answers: "WHY was this engineered candidate dropped?".
-``_mrmr_fe_provenance.py`` records the SURVIVING FE recipes (and - via
-``_produced_recipes_`` - the produced-but-screened survivors with their origin). The
-FE pair / candidate search, however, runs every candidate through ~6 GATES and SILENTLY
-discards the ones that miss; the session has repeatedly had to hand-instrument the search
-to recover which gate killed a given candidate and by how much. This layer makes that
-self-diagnosing: for every candidate a gate kills, it records the candidate (operands +
-operator/kind), WHICH gate killed it, the observed value, the threshold, and the MARGIN
-(how far it missed), plus the FE step index.
+User-facing question this layer answers: "WHY was this engineered candidate dropped?". ``_mrmr_fe_provenance.py`` records the SURVIVING FE recipes (and - via
+``_produced_recipes_`` - the produced-but-screened survivors with their origin). The FE pair / candidate search, however, runs every candidate through ~6 GATES
+and SILENTLY discards the ones that miss; the session has repeatedly had to hand-instrument the search to recover which gate killed a given candidate and by how
+much. This layer makes that self-diagnosing: for every candidate a gate kills, it records the candidate (operands + operator/kind), WHICH gate killed it, the
+observed value, the threshold, and the MARGIN (how far it missed), plus the FE step index.
 
 DESIGN
 ------
-``fe_rejection_ledger_`` is a pandas DataFrame populated at the very end of ``fit()`` from
-the raw records appended to ``self._fe_rejection_records_`` during the FE loop. One row per
-rejected candidate-per-gate. Columns:
+``fe_rejection_ledger_`` is a pandas DataFrame populated at the very end of ``fit()`` from the raw records appended to ``self._fe_rejection_records_`` during
+the FE loop. One row per rejected candidate-per-gate. Columns:
 
 - ``candidate``    : engineered-column name / pair label the gate rejected.
 - ``operands``     : tuple-as-string of the source column names / indices.
@@ -30,23 +25,17 @@ rejected candidate-per-gate. Columns:
 
 PURE ADDITIVE
 -------------
-This layer touches NO gate decision logic. Every record is built from values the gate
-ALREADY computed at its drop site (the ratio it compared, the floor it compared against,
-the per-name diagnostics the CMI gate already returns, the per-recipe fold pass-counts the
-stability vote already counts). The ledger only RECORDS - it never recomputes an MI, a
-permutation null, or a CMI. Cost is one ``list.append`` of a small dict per rejected
-candidate.
+This layer touches NO gate decision logic. Every record is built from values the gate ALREADY computed at its drop site (the ratio it compared, the floor it
+compared against, the per-name diagnostics the CMI gate already returns, the per-recipe fold pass-counts the stability vote already counts). The ledger only
+RECORDS - it never recomputes an MI, a permutation null, or a CMI. Cost is one ``list.append`` of a small dict per rejected candidate.
 
 DEFAULT-ON, MEMORY-CAPPED
 -------------------------
-Every fitted MRMR carries ``fe_rejection_ledger_`` - there is no opt-in flag (mirrors
-``fe_provenance_``). To bound memory on pathological wide frames (hundreds of thousands of
-rejected pair candidates on very-wide-p fits) the raw record list is capped at
-``FE_REJECTION_LEDGER_CAP`` records (or ``MRMR(fe_rejection_ledger_cap=...)`` when set on the
-instance); once the cap is hit further records are dropped and a single ``_capped`` marker
-row is recorded so the truncation is never silent (per the no-silent-truncation rule). The
-default cap is 500k records (~100-200 MB worst case) so realistic fits, including very-wide-p
-ones, keep the full ledger; raise it further via the constructor param if needed.
+Every fitted MRMR carries ``fe_rejection_ledger_`` - there is no opt-in flag (mirrors ``fe_provenance_``). To bound memory on pathological wide frames (hundreds
+of thousands of rejected pair candidates on very-wide-p fits) the raw record list is capped at ``FE_REJECTION_LEDGER_CAP`` records (or
+``MRMR(fe_rejection_ledger_cap=...)`` when set on the instance); once the cap is hit further records are dropped and a single ``_capped`` marker row is recorded
+so the truncation is never silent (per the no-silent-truncation rule). The default cap is 500k records (~100-200 MB worst case) so realistic fits, including
+very-wide-p ones, keep the full ledger; raise it further via the constructor param if needed.
 """
 from __future__ import annotations
 
@@ -94,16 +83,14 @@ FE_GATE_LABELS = (
 )
 
 
-# Raw-record list memory cap (module-level fallback; override per-instance via
-# ``MRMR(fe_rejection_ledger_cap=...)``). Realistic fits stay far below this; the cap only
-# guards a pathological wide-frame fit from accumulating an unbounded ledger. When exceeded a
-# single ``ledger_capped`` marker row is recorded so the truncation is visible (never silent).
+# Raw-record list memory cap (module-level fallback; override per-instance via ``MRMR(fe_rejection_ledger_cap=...)``). Realistic fits stay far below this; the cap
+# only guards a pathological wide-frame fit from accumulating an unbounded ledger. When exceeded a single ``ledger_capped`` marker row is recorded so the
+# truncation is visible (never silent).
 FE_REJECTION_LEDGER_CAP: int = 500_000
 
 
-# Ledger DataFrame schema. ``compute_fe_rejection_ledger`` returns an empty frame with this
-# column order when there are no records, so downstream callers can ``.iterrows()`` without a
-# column-existence check (mirrors the provenance helper).
+# Ledger DataFrame schema. ``compute_fe_rejection_ledger`` returns an empty frame with this column order when there are no records, so downstream callers can
+# ``.iterrows()`` without a column-existence check (mirrors the provenance helper).
 _LEDGER_COLUMNS: tuple[str, ...] = (
     "candidate",
     "operands",
@@ -225,23 +212,19 @@ def record_fe_rejection(
 ) -> None:
     """Append ONE rejection record to ``mrmr_self._fe_rejection_records_``.
 
-    Pure-record: never recomputes anything. ``margin`` defaults to ``observed - threshold``
-    when both are finite and ``margin`` is not supplied. Memory-capped: once the list reaches
-    the effective cap (``mrmr_self.fe_rejection_ledger_cap`` if set, else module-default
-    ``FE_REJECTION_LEDGER_CAP``) a single ``ledger_capped`` marker is appended (so the cap is
-    never silent) and subsequent records are dropped. Swallows its OWN errors - an
-    instrumentation failure must never break the FE search.
+    Pure-record: never recomputes anything. ``margin`` defaults to ``observed - threshold`` when both are finite and ``margin`` is not supplied. Memory-capped: once
+    the list reaches the effective cap (``mrmr_self.fe_rejection_ledger_cap`` if set, else module-default ``FE_REJECTION_LEDGER_CAP``) a single ``ledger_capped``
+    marker is appended (so the cap is never silent) and subsequent records are dropped. Swallows its OWN errors - an instrumentation failure must never break the FE
+    search.
     """
     try:
         records = getattr(mrmr_self, "_fe_rejection_records_", None)
         if records is None:
             records = []
             mrmr_self._fe_rejection_records_ = records
-        # Configurable per-instance (``fe_rejection_ledger_cap``, default None -> module default). At
-        # very wide p (hundreds-of-thousands-of-columns use case) a fixed 50k cap is reached
-        # after tens of thousands of ALREADY-expensive candidate evaluations, losing FE debugging
-        # visibility for the rest of the fit even though each record is small (~200-400 bytes): raising
-        # the cap 10x costs low-single-digit-MB extra, cheap on any real host.
+        # Configurable per-instance (``fe_rejection_ledger_cap``, default None -> module default). At very wide p (hundreds-of-thousands-of-columns use case) a fixed 50k
+        # cap is reached after tens of thousands of ALREADY-expensive candidate evaluations, losing FE debugging visibility for the rest of the fit even though each
+        # record is small (~200-400 bytes): raising the cap 10x costs low-single-digit-MB extra, cheap on any real host.
         _cap_cfg = getattr(mrmr_self, "fe_rejection_ledger_cap", None)
         effective_cap = int(FE_REJECTION_LEDGER_CAP if _cap_cfg is None else _cap_cfg)
         n = len(records)
@@ -361,7 +344,8 @@ def last_gate_by_candidate(records: Any) -> "dict[str, str]":
 def _pair_ledger_frame_build(mrmr_self: Any, records: Any, columns: "list[str]") -> "pd.DataFrame | None":
     """:func:`_ledger_frame` for a ledger of :class:`PairRejection` rows (plus any plain row dicts, e.g. the cap marker) over plain non-negative integer positions and one shared column-name
     list, built from whole columns (one comprehension per column, each distinct text formatted from the integers directly) instead of one Python pass per record: the operand names are
-    resolved here too, so the caller's :func:`_resolve_index_columns` pass is not needed. ``None`` when the records do not fit that shape (the per-record builder runs)."""
+    resolved here too, so the caller's :func:`_resolve_index_columns` pass is not needed. ``None`` when the records do not fit that shape (the per-record builder runs).
+    """
     if not records:
         return None
     pr_idx = [i for i, r in enumerate(records) if type(r) is PairRejection]
@@ -556,11 +540,10 @@ def _render_distinct(operands: Any, row: "Callable[[Any], str]") -> "list[str]":
 def _resolve_index_columns(mrmr_self: Any, df: pd.DataFrame) -> None:
     """Add readable ``operand_names`` beside the raw positional ``operands``, in place.
 
-    The pair-level gates record positions into the FE working matrix, not names, so a row reads
-    ``(2, 3)`` and the reader has to reconstruct the column order to learn it means ``(c, d)``. Worse, a
-    position at or beyond the raw column count is an ENGINEERED column appended to the pool, which is
-    indistinguishable from a raw one by looking at the number. Both cost real debugging time, so resolve
-    what can be resolved and leave the rest visibly marked rather than silently ambiguous.
+    The pair-level gates record positions into the FE working matrix, not names, so a row reads ``(2, 3)`` and the reader has to reconstruct the column order to
+    learn it means ``(c, d)``. Worse, a position at or beyond the raw column count is an ENGINEERED column appended to the pool, which is indistinguishable from a
+    raw one by looking at the number. Both cost real debugging time, so resolve what can be resolved and leave the rest visibly marked rather than silently
+    ambiguous.
     """
     try:
         # feature_names_in_ is an ndarray after fit; ``arr or []`` raised "truth value ... ambiguous".
@@ -613,8 +596,7 @@ def pending_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
 def populate_fe_rejection_ledger(mrmr_self: Any) -> None:
     """Run ``compute_fe_rejection_ledger`` and stash the result on the estimator.
 
-    Mirrors ``populate_fe_provenance``: wrapped here so the parent module stays under its LOC
-    budget and the fallback schema is centralised. Never raises.
+    Mirrors ``populate_fe_provenance``: wrapped here so the parent module stays under its LOC budget and the fallback schema is centralised. Never raises.
     """
     try:
         if isinstance(getattr(type(mrmr_self), "fe_rejection_ledger_", None), property):
@@ -639,8 +621,7 @@ def populate_fe_rejection_ledger(mrmr_self: Any) -> None:
 def get_fe_rejection_report(mrmr_self: Any) -> str:
     """Render ``fe_rejection_ledger_`` as a single human-readable string.
 
-    Header summarises rejection counts per gate; body is the full DataFrame. Returns an
-    explanatory message (never raises) when the ledger is empty / missing.
+    Header summarises rejection counts per gate; body is the full DataFrame. Returns an explanatory message (never raises) when the ledger is empty / missing.
     """
     led = getattr(mrmr_self, "fe_rejection_ledger_", None)
     if led is None or not isinstance(led, pd.DataFrame) or led.empty:

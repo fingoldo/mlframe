@@ -1,9 +1,8 @@
 """The rank-aggregation arm: does combining several rankings beat the best one, or is that just plausible?
 
-The claim needs the components in the same leaderboard as the aggregate, which is what putting this in the
-roster buys. These tests pin the properties that make the comparison fair -- full coverage, unlike base
-scorers, an abstaining scorer that does not vote rather than voting for everything equally -- not the
-outcome, which is what the run is for.
+The claim needs the components in the same leaderboard as the aggregate, which is what putting this in the roster buys. These tests pin the properties that make
+the comparison fair -- full coverage, unlike base scorers, an abstaining scorer that does not vote rather than voting for everything equally -- not the outcome,
+which is what the run is for.
 """
 
 from __future__ import annotations

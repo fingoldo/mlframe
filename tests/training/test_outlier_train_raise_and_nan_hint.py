@@ -1,13 +1,11 @@
 """Regression pins for two outlier-detection robustness contracts in
 ``_apply_outlier_detection_global``:
 
-TC35 -- a 0-row (or near-empty) TRAIN after outlier detection is a real config error and must
-RAISE a clear actionable ValueError (mirroring the val-side min_keep guard), NOT silently floor
-to a handful of rows that then train a garbage model.
+TC35 -- a 0-row (or near-empty) TRAIN after outlier detection is a real config error and must RAISE a clear actionable ValueError (mirroring the val-side
+min_keep guard), NOT silently floor to a handful of rows that then train a garbage model.
 
-TC36 -- when NaN-bearing data reaches the detector without an imputer wrapper, the logged error
-must NAME the offending NaN columns (so the operator knows exactly which features to impute), in
-addition to naming the SimpleImputer wrapper remedy.
+TC36 -- when NaN-bearing data reaches the detector without an imputer wrapper, the logged error must NAME the offending NaN columns (so the operator knows
+exactly which features to impute), in addition to naming the SimpleImputer wrapper remedy.
 """
 
 from __future__ import annotations

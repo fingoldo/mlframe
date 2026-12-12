@@ -1,15 +1,13 @@
 """Unit + biz_value for the AR-failsafe (lag_predict) floor in honest group-OOF selection.
 
-Honest-OOF selection ranks specs by their production predict-T -> invert-to-y reconstruction RMSE on the group-disjoint
-holdout and floors them against the raw-y honest-OOF baseline. On a strong-AR sequential target that floor is WRONG: the
-model actually deployed is the ``lag_predict`` failsafe (``y_hat = y_prev``), which can be dramatically better than the
-raw-y model on the out-of-range holdout wells. A composite spec that beats the (weak) raw-y model but loses to the lag
-failsafe is worthless -- yet the raw-only floor keeps it (prod incident: ensemble 13.30 vs lag_predict 11.58 floor).
+Honest-OOF selection ranks specs by their production predict-T -> invert-to-y reconstruction RMSE on the group-disjoint holdout and floors them against the
+raw-y honest-OOF baseline. On a strong-AR sequential target that floor is WRONG: the model actually deployed is the ``lag_predict`` failsafe (``y_hat =
+y_prev``), which can be dramatically better than the raw-y model on the out-of-range holdout wells. A composite spec that beats the (weak) raw-y model but loses
+to the lag failsafe is worthless -- yet the raw-only floor keeps it (prod incident: ensemble 13.30 vs lag_predict 11.58 floor).
 
-This module pins the fix: ``honest_oof_reconstruction_rmse`` records ``self._honest_oof_lag_rmse`` (the AR-failsafe RMSE
-on the SAME holdout rows) and the selector floors against ``min(raw, lag)``. The lag column is detected by provenance
-(name ``{target}_prev`` / ``_lag_1`` / ..., the SAME probe ``_dummy_baseline_regression`` uses), NEVER by a marginal
-correlation match, so a contemporaneous near-copy of y that is not a lag is not exempted.
+This module pins the fix: ``honest_oof_reconstruction_rmse`` records ``self._honest_oof_lag_rmse`` (the AR-failsafe RMSE on the SAME holdout rows) and the
+selector floors against ``min(raw, lag)``. The lag column is detected by provenance (name ``{target}_prev`` / ``_lag_1`` / ..., the SAME probe
+``_dummy_baseline_regression`` uses), NEVER by a marginal correlation match, so a contemporaneous near-copy of y that is not a lag is not exempted.
 
 Cost: one narrow column gather + an O(n) RMSE on the already-bounded (<=30k) holdout sample, negligible next to the
 per-spec tiny-model fits honest-OOF already runs -- a trivial helper, no dispatcher / njit warranted.
@@ -42,8 +40,7 @@ _FEATS = ["x1"]
 def _ar_frame(n_groups: int = 40, per: int = 80, seed: int = 1, phi: float = 0.9, noise: float = 1.0):
     """Group-sequential AR(1) target. Each well hovers (mean-reverting) around its own level; ``y_prev`` is the exact
     causal lag so ``lag_predict`` is near-perfect (RMSE ~ noise). ``base_partial`` ~= 0.5*level (a partial level proxy):
-    a ``diff`` spec on it beats the blind raw-y model but its reconstruction on the out-of-range upper-tail wells still
-    loses badly to the lag failsafe."""
+    a ``diff`` spec on it beats the blind raw-y model but its reconstruction on the out-of-range upper-tail wells still loses badly to the lag failsafe."""
     rng = np.random.default_rng(seed)
     level = rng.uniform(0.0, 50.0, n_groups)
     groups = np.repeat(np.arange(n_groups), per)
@@ -215,9 +212,8 @@ class TestHonestOofLagFloor:
         assert spec_recon >= floor_with_lag * tol, "min(raw, lag) floor buries the spec (the fix)"
 
     def test_biz_val_full_rerank_drops_spec_only_when_lag_present(self):
-        """End-to-end through ``_tiny_model_rerank`` with the confounding structural / near-copy gates disabled so the
-        ONLY difference between the two runs is the honest-OOF floor: the ``diff`` spec is REJECTED when the lag column
-        is present (floor = lag) and RETAINED when it is absent (floor = raw)."""
+        """End-to-end through ``_tiny_model_rerank`` with the confounding structural / near-copy gates disabled so the ONLY difference between the two runs is the
+        honest-OOF floor: the ``diff`` spec is REJECTED when the lag column is present (floor = lag) and RETAINED when it is absent (floor = raw)."""
         gates_off = dict(
             structural_fragility_gate_enabled=False,
             per_bin_n_bins=0,

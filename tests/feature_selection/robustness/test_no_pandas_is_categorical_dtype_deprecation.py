@@ -1,8 +1,7 @@
 """Regression sensors: FE cat-detection helpers must not call the deprecated ``pd.api.types.is_categorical_dtype``.
 
-pandas 2.1+ emits a ``DeprecationWarning`` from that function; the helpers now use ``isinstance(dtype, pd.CategoricalDtype)``.
-Each test feeds a frame carrying a genuine ``category`` column so the categorical branch is exercised, and asserts no
-``is_categorical_dtype`` deprecation surfaces.
+pandas 2.1+ emits a ``DeprecationWarning`` from that function; the helpers now use ``isinstance(dtype, pd.CategoricalDtype)``. Each test feeds a frame carrying
+a genuine ``category`` column so the categorical branch is exercised, and asserts no ``is_categorical_dtype`` deprecation surfaces.
 """
 
 import warnings

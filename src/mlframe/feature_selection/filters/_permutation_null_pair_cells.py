@@ -19,11 +19,9 @@ from ._column_gather import gather_columns_cm
 
 @numba.njit(cache=True, nogil=True)
 def _pairwise_occupied_joint_k_njit(factors_data, pair_a, pair_b, nbins):
-    """njit twin of :func:`_pairwise_occupied_joint_k`: counts the SAME distinct joint
-    codes ``a*nbins_b + b`` per pair via a flat boolean ``seen`` buffer of length
-    ``nbins_a*nbins_b`` instead of a Python ``set``. BIT-IDENTICAL by construction (it
-    enumerates the identical code per row and counts first-occurrences). ~90-240x faster
-    than the interpreter set-per-pair loop (bench bench_pairwise_occupied_joint_k.py)."""
+    """njit twin of :func:`_pairwise_occupied_joint_k`: counts the SAME distinct joint codes ``a*nbins_b + b`` per pair via a flat boolean ``seen`` buffer of length
+    ``nbins_a*nbins_b`` instead of a Python ``set``. BIT-IDENTICAL by construction (it enumerates the identical code per row and counts first-occurrences). ~90-240x
+    faster than the interpreter set-per-pair loop (bench bench_pairwise_occupied_joint_k.py)."""
     n = factors_data.shape[0]
     n_pairs = pair_a.shape[0]
     out = np.empty(n_pairs, dtype=np.int64)
@@ -113,19 +111,15 @@ def _pairwise_occupied_joint_k_host(
     pair_b: np.ndarray,
     nbins: np.ndarray,
 ) -> np.ndarray:
-    """Per-pair OCCUPIED joint-bin count of ``(x_a, x_b)`` - the cardinality the
-    plug-in joint MI:func:`batch_pair_mi_prange` actually sees.
+    """Per-pair OCCUPIED joint-bin count of ``(x_a, x_b)`` - the cardinality the plug-in joint MI:func:`batch_pair_mi_prange` actually sees.
 
-    Permutation-INVARIANT (depends only on the X-columns, never on y), so it is
-    precomputed ONCE and reused across all shuffles. Returns an ``int64`` array of
-    length ``len(pair_a)``; entry ``k`` is ``#{distinct (a*nbins_b + b) codes}`` for
-    pair ``k``. Used to subtract the per-pair Miller-Madow MI bias term consistently
-    from BOTH the floor's per-shuffle joint MIs AND the gate's observed ``pair_mi``.
+    Permutation-INVARIANT (depends only on the X-columns, never on y), so it is precomputed ONCE and reused across all shuffles. Returns an ``int64`` array of
+    length ``len(pair_a)``; entry ``k`` is ``#{distinct (a*nbins_b + b) codes}`` for pair ``k``. Used to subtract the per-pair Miller-Madow MI bias term
+    consistently from BOTH the floor's per-shuffle joint MIs AND the gate's observed ``pair_mi``.
 
-    Delegates to the njit boolean-seen kernel (bit-identical distinct-count, ~90-240x
-    over the prior Python set-per-pair loop). Only the index/bin arrays are normalised
-    to int64; ``factors_data`` keeps its native (typically int32) dtype so a wide
-    screening matrix is NOT int64-copied (RAM rule) - numba indexes it directly."""
+    Delegates to the njit boolean-seen kernel (bit-identical distinct-count, ~90-240x over the prior Python set-per-pair loop). Only the index/bin arrays are
+    normalised to int64; ``factors_data`` keeps its native (typically int32) dtype so a wide screening matrix is NOT int64-copied (RAM rule) - numba indexes it
+    directly."""
     pa = np.ascontiguousarray(pair_a, dtype=np.int64)
     pb = np.ascontiguousarray(pair_b, dtype=np.int64)
     nb = np.ascontiguousarray(nbins, dtype=np.int64)

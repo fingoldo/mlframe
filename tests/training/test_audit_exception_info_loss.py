@@ -1,13 +1,10 @@
 """Wave 41 (2026-05-20): exception-handler info loss.
 
-Audit class: production code that caught an exception then logged a one-line
-summary via ``str(e)`` / f-strings, losing the traceback permanently so
-incident triage of a "X returned False" or "loop continued past Y" is
-impossible without reproducing the failure.
+Audit class: production code that caught an exception then logged a one-line summary via ``str(e)`` / f-strings, losing the traceback permanently so incident
+triage of a "X returned False" or "loop continued past Y" is impossible without reproducing the failure.
 
 Fix: use ``logger.exception(...)`` (auto-includes exc_info=True) or
-``logger.error/warning(..., exc_info=True)`` everywhere; ``raise X(...) from e``
-for chained exceptions.
+``logger.error/warning(..., exc_info=True)`` everywhere; ``raise X(...) from e`` for chained exceptions.
 
 16 findings, all fixed:
 
@@ -16,21 +13,14 @@ for chained exceptions.
         already used exc_info=True; this site was the asymmetric one)
 
   P2: inference/predict.py:128 (commonpath ValueError chain via `from e`)
-      training/trainer.py:706 (model-cache load fallback to retrain)
-      training/neural/flat.py:684 (metric compute)
-      training/neural/recurrent.py:1036,1213 (checkpoint -> final-epoch)
-      integrations/mlflow.py:121 (start_run final retry give-up)
+      training/trainer.py:706 (model-cache load fallback to retrain) training/neural/flat.py:684 (metric compute) training/neural/recurrent.py:1036,1213 (checkpoint
+      -> final-epoch) integrations/mlflow.py:121 (start_run final retry give-up)
 
   Low: training/automl.py:90, 220 (AutoGluon/LightAutoML import)
-       training/automl.py:139, 152, 273, 286 (AUC + FI compute fallbacks)
-       training/evaluation.py:230 (plot feature importances)
-       training/_reporting.py:815 (predict_proba fallback)
-       training/_training_loop.py:867 (get best iter)
-       training/neural/base.py:438 (example_input_array)
-       training/neural/flat.py:418 (torch.compile fallback)
-       training/pipeline.py:1226 (polars-ds import, narrowed Exception -> ImportError)
-       feature_engineering/mps.py:652 (print -> logger.exception)
-       feature_engineering/mps.py:679 (parquet read warning)
+       training/automl.py:139, 152, 273, 286 (AUC + FI compute fallbacks) training/evaluation.py:230 (plot feature importances) training/_reporting.py:815
+       (predict_proba fallback) training/_training_loop.py:867 (get best iter) training/neural/base.py:438 (example_input_array) training/neural/flat.py:418
+       (torch.compile fallback) training/pipeline.py:1226 (polars-ds import, narrowed Exception -> ImportError) feature_engineering/mps.py:652 (print ->
+       logger.exception) feature_engineering/mps.py:679 (parquet read warning)
 """
 
 from __future__ import annotations
@@ -47,9 +37,8 @@ def _read(rel: str) -> str:
     """Read."""
     _path = MLFRAME_ROOT / rel
     if not _path.exists() and _path.suffix == ".py":
-        # Monolith-split compat: the flat module became a subpackage
-        # (``X.py`` -> ``X/__init__.py`` + submodules). Read the package
-        # __init__ plus every submodule so structural source pins still match.
+        # Monolith-split compat: the flat module became a subpackage (``X.py`` -> ``X/__init__.py`` + submodules). Read the package __init__ plus every submodule so
+        # structural source pins still match.
         _pkg = _path.with_suffix("")
         _init = _pkg / "__init__.py"
         if _init.exists():
@@ -65,8 +54,7 @@ def _read(rel: str) -> str:
 def _corpus() -> "tuple[tuple[Path, str, ast.Module], ...]":
     """Every parseable module under ``mlframe/``, read and parsed once for the whole file.
 
-    Eighteen call sites ask the same question of the same tree; without this each one re-read and
-    re-parsed several hundred modules.
+    Eighteen call sites ask the same question of the same tree; without this each one re-read and re-parsed several hundred modules.
     """
     out = []
     for path in sorted(MLFRAME_ROOT.rglob("*.py")):
@@ -84,11 +72,9 @@ def _logs_message_with_traceback(message: str) -> list[str]:
 
     Returns one ``"<relpath>:<lineno> <ok|LOSES TRACEBACK>"`` entry per call site found.
 
-    Matching the exact call text pins two things the contract does not care about: which file the
-    handler currently lives in, and whether it reaches the logger directly or through a throttling
-    wrapper. Both changed under the monolith splits and the log_throttle rollout while the traceback
-    itself was preserved throughout, so this looks for the message anywhere in the tree and asks only
-    whether that call carries exception info.
+    Matching the exact call text pins two things the contract does not care about: which file the handler currently lives in, and whether it reaches the logger
+    directly or through a throttling wrapper. Both changed under the monolith splits and the log_throttle rollout while the traceback itself was preserved
+    throughout, so this looks for the message anywhere in the tree and asks only whether that call carries exception info.
     """
     out: list[str] = []
     for path, text, tree in _corpus():
@@ -118,16 +104,12 @@ def _assert_traceback_preserved(message: str) -> None:
 # ---------------------------------------------------------------------------
 # Contract sensors: every handler that logs one of these messages keeps its traceback.
 #
-# These read the parse tree, not the text. Until 2026-09-03 each of them asserted a pair of exact
-# call spellings -- the pre-fix f-string absent, the post-fix call present -- in a hand-maintained
-# concatenation of the files the handler had lived in across three monolith splits. That is three
-# things the contract does not care about (which file it is in, which logger method it reaches,
-# how the arguments are spelled) and one it does: whether exception info survives. It also meant
-# every split had to be chased through this file, and a handler deleted outright still passed the
-# "old form absent" half.
+# These read the parse tree, not the text. Until 2026-09-03 each of them asserted a pair of exact call spellings -- the pre-fix f-string absent, the post-fix call
+# present -- in a hand-maintained concatenation of the files the handler had lived in across three monolith splits. That is three things the contract does not
+# care about (which file it is in, which logger method it reaches, how the arguments are spelled) and one it does: whether exception info survives. It also meant
+# every split had to be chased through this file, and a handler deleted outright still passed the "old form absent" half.
 #
-# `_assert_traceback_preserved` asks the only question that matters, anywhere in the tree, and
-# fails if the handler disappears entirely.
+# `_assert_traceback_preserved` asks the only question that matters, anywhere in the tree, and fails if the handler disappears entirely.
 # ---------------------------------------------------------------------------
 
 
@@ -214,11 +196,9 @@ def test_mps_print_replaced_with_logger_exception() -> None:
 def test_trusted_path_rejection_chains_its_cause(tmp_path, monkeypatch) -> None:
     """A cross-drive commonpath failure must not masquerade as a plain traversal rejection.
 
-    Behavioural since 2026-09-03. This asserted that "is not inside trusted_root" appears in a
-    concatenation of two files, that one exact two-line spelling does not, and that one of three
-    `from`-clause spellings does -- none of which says the raised error actually carries a cause.
-    `commonpath` raises ValueError for "paths don't have the same drive", and losing that cause
-    turns a misconfigured trusted_root into what looks like an attempted escape.
+    Behavioural since 2026-09-03. This asserted that "is not inside trusted_root" appears in a concatenation of two files, that one exact two-line spelling does
+    not, and that one of three `from`-clause spellings does -- none of which says the raised error actually carries a cause. `commonpath` raises ValueError for
+    "paths don't have the same drive", and losing that cause turns a misconfigured trusted_root into what looks like an attempted escape.
     """
     import os
 

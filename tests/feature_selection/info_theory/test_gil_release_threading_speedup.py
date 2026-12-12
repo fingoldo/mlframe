@@ -1,22 +1,16 @@
-"""Regression test for the missing ``nogil=True`` bug in the threading-dispatched candidate-MI kernel
-chain (MRMR audit finding #5, 2026-07-10 resolution).
+"""Regression test for the missing ``nogil=True`` bug in the threading-dispatched candidate-MI kernel chain (MRMR audit finding #5, 2026-07-10 resolution).
 
-``_screen_predictors.py``'s ``workers_pool`` (``backend="threading"``, used when ``MRMR(n_workers>1)``)
-dispatches ``evaluate_candidates``, which eventually calls ``compute_mi_from_classes`` / ``shuffle_arr`` /
-``parallel_mi``. A code comment there claimed these "release the GIL, so threading gives near-process-
-pool speedup" -- but none of the three were actually decorated ``nogil=True`` (confirmed via
-``inspect``/grep), so the claim was false: threading through these kernels measured 0.84-0.94x versus a
-serial loop (WORSE than serial, pure GIL-serialized overhead) at n=30000/200 permutations/8 concurrent
-threading tasks. Adding ``nogil=True`` to ``compute_mi_from_classes``, ``compute_mi_mm_from_classes``,
-``_mm_bias``, ``shuffle_arr``, ``shuffle_arr_lcg``, ``parallel_mi``, and ``parallel_mi_with_null`` (all
-pure-numeric numpy-array kernels, no Python-object access -- safe per the same pattern already used by
-269 other ``nogil=True`` sites in this codebase, including these functions' own siblings
-``compute_su_from_classes``/``compute_relevance_score`` in the same file) measured 1.55-1.91x real
-speedup at the same shape post-fix.
+``_screen_predictors.py``'s ``workers_pool`` (``backend="threading"``, used when ``MRMR(n_workers>1)``) dispatches ``evaluate_candidates``, which eventually
+calls ``compute_mi_from_classes`` / ``shuffle_arr`` / ``parallel_mi``. A code comment there claimed these "release the GIL, so threading gives near-process-pool
+speedup" -- but none of the three were actually decorated ``nogil=True`` (confirmed via ``inspect``/grep), so the claim was false: threading through these
+kernels measured 0.84-0.94x versus a serial loop (WORSE than serial, pure GIL-serialized overhead) at n=30000/200 permutations/8 concurrent threading tasks.
+Adding ``nogil=True`` to ``compute_mi_from_classes``, ``compute_mi_mm_from_classes``, ``_mm_bias``, ``shuffle_arr``, ``shuffle_arr_lcg``, ``parallel_mi``, and
+``parallel_mi_with_null`` (all pure-numeric numpy-array kernels, no Python-object access -- safe per the same pattern already used by 269 other ``nogil=True``
+sites in this codebase, including these functions' own siblings ``compute_su_from_classes``/``compute_relevance_score`` in the same file) measured 1.55-1.91x
+real speedup at the same shape post-fix.
 
-These tests pin: (1) correctness is unchanged (nogil is a pure execution-context flag, not a behavior
-change -- same outputs before/after), (2) numba's internal RNG state is genuinely thread-safe under
-concurrent nogil execution (the specific risk nogil=True introduces for any kernel using np.random), and
+These tests pin: (1) correctness is unchanged (nogil is a pure execution-context flag, not a behavior change -- same outputs before/after), (2) numba's internal
+RNG state is genuinely thread-safe under concurrent nogil execution (the specific risk nogil=True introduces for any kernel using np.random), and
 (3) a coarse performance regression sensor so a future accidental removal of nogil=True is caught (loose
 bound -- this is a correctness/architecture pin, not a tight perf gate)."""
 
@@ -40,15 +34,11 @@ from tests.conftest import skip_under_numba_disabled_jit
 
 def test_shuffle_arr_lcg_chained_state_survives_uint64_high_bit():
     """Regression test for a SEPARATE bug this investigation's concurrency test discovered:
-    ``shuffle_arr_lcg``'s public contract promises the returned ``state`` can be threaded across
-    chained calls, but numba boxes a uint64 return as a plain Python ``int``; re-passing that bare
-    int into another njit call makes numba infer ``int64`` (a raw Python int carries no dtype),
-    which failed to unbox with ``OverflowError: int too big to convert`` as soon as the LCG state's
-    high bit set (typically within the first 1-5 calls of any seed -- confirmed independent of
-    threading/nogil: reproduces identically single-threaded). Fixed by wrapping both the input and
-    the returned value in ``np.uint64(...)`` at the Python level in a thin wrapper around the njit
-    kernel. Pins: many chained calls from a single fixed seed, no exception, every intermediate
-    array a valid permutation."""
+    ``shuffle_arr_lcg``'s public contract promises the returned ``state`` can be threaded across chained calls, but numba boxes a uint64 return as a plain Python
+    ``int``; re-passing that bare int into another njit call makes numba infer ``int64`` (a raw Python int carries no dtype), which failed to unbox with
+    ``OverflowError: int too big to convert`` as soon as the LCG state's high bit set (typically within the first 1-5 calls of any seed -- confirmed independent of
+    threading/nogil: reproduces identically single-threaded). Fixed by wrapping both the input and the returned value in ``np.uint64(...)`` at the Python level in a
+    thin wrapper around the njit kernel. Pins: many chained calls from a single fixed seed, no exception, every intermediate array a valid permutation."""
     state = np.uint64(2)  # the exact seed that triggered the bug within 1 call pre-fix
     for _ in range(3000):
         arr = np.arange(500)
@@ -96,9 +86,8 @@ def test_compute_mi_from_classes_correctness_unchanged():
 
 
 def test_shuffle_arr_thread_safety_under_concurrent_nogil_execution():
-    """The specific correctness risk nogil=True introduces: does numba's internal RNG state corrupt
-    under genuinely concurrent (GIL-released) calls from multiple OS threads? Every produced array
-    must still be a valid permutation (same multiset of values) regardless of concurrent execution."""
+    """The specific correctness risk nogil=True introduces: does numba's internal RNG state corrupt under genuinely concurrent (GIL-released) calls from multiple OS
+    threads? Every produced array must still be a valid permutation (same multiset of values) regardless of concurrent execution."""
     shuffle_arr(np.arange(10))  # warmup JIT
 
     errors = []
@@ -155,9 +144,8 @@ def test_the_mi_kernel_still_releases_the_gil():
     """The fix was ``nogil=True`` on the kernel joblib's threading backend dispatches through, and numba
     records that on the dispatcher, so it can be read rather than inferred.
 
-    A `speedup > 1.2` at `n_jobs=4` used to stand in for it. On a 2-vCPU runner four threads cannot deliver
-    1.2x whether or not the GIL is released, which is a deterministic false red; on a many-core box the
-    ratio can clear the bar through other effects with the flag gone.
+    A `speedup > 1.2` at `n_jobs=4` used to stand in for it. On a 2-vCPU runner four threads cannot deliver 1.2x whether or not the GIL is released, which is a
+    deterministic false red; on a many-core box the ratio can clear the bar through other effects with the flag gone.
     """
     from mlframe.feature_selection.filters.info_theory import compute_mi_from_classes
 
@@ -176,14 +164,11 @@ def test_the_mi_kernel_still_releases_the_gil():
 def test_threading_backend_delivers_real_speedup_not_regression():
     """Paired-trial companion to the flag check above: threading must not be SLOWER than serial.
 
-    The pre-fix pattern was 0.84-0.94x, i.e. worse than serial, and that direction survives on any core
-    count -- unlike the 1.2x floor this replaces, which needed at least two free cores to be reachable at
-    all. Trials are interleaved so a scheduling stall lands on both arms, and the verdict is the median of
-    paired ratios plus a majority of paired wins, the shape
-    ``test_shap_proxy_cluster_su_bitmap.py`` already uses.
+    The pre-fix pattern was 0.84-0.94x, i.e. worse than serial, and that direction survives on any core count -- unlike the 1.2x floor this replaces, which needed
+    at least two free cores to be reachable at all. Trials are interleaved so a scheduling stall lands on both arms, and the verdict is the median of paired ratios
+    plus a majority of paired wins, the shape ``test_shap_proxy_cluster_su_bitmap.py`` already uses.
 
-    Skipped under NUMBA_DISABLE_JIT=1: meaningless once compute_mi_from_classes isn't compiled (nogil
-    never applies, threading buys nothing).
+    Skipped under NUMBA_DISABLE_JIT=1: meaningless once compute_mi_from_classes isn't compiled (nogil never applies, threading buys nothing).
     """
     usable_cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
     if usable_cores < 4:

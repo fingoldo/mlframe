@@ -1,10 +1,9 @@
 """Round-4 idea A4-1: knockoff-FDR post-hoc cut for RFECV's madelon OVER-selection (251 features -> ~20).
 
-RFECV's CV curve is flat on noise-robust GBM, so its N-rule lands high (251/500 on madelon -> noisy). Knockoffs
-attack on a different axis: build a draw-INDEPENDENT Gaussian knockoff X_tilde for the chosen support, fit on
-[X, X_tilde], W_j = imp(real_j) - imp(knockoff_j); a pure-noise feature's W is symmetric around 0 -> dropped by
-the Barber-Candes FDR threshold. Plumbing (_knockoffs.py) exists and is UNUSED by the N-rule. Run ONCE on the
-already-chosen 251-survivor set (p=251, 2p<n so not p>n-degenerate), with a premerge collapse to reduce collinearity.
+RFECV's CV curve is flat on noise-robust GBM, so its N-rule lands high (251/500 on madelon -> noisy). Knockoffs attack on a different axis: build a
+draw-INDEPENDENT Gaussian knockoff X_tilde for the chosen support, fit on [X, X_tilde], W_j = imp(real_j) - imp(knockoff_j); a pure-noise feature's W is
+symmetric around 0 -> dropped by the Barber-Candes FDR threshold. Plumbing (_knockoffs.py) exists and is UNUSED by the N-rule. Run ONCE on the already-chosen
+251-survivor set (p=251, 2p<n so not p>n-degenerate), with a premerge collapse to reduce collinearity.
 
 FALSIFIABLE: does select_features_fdr cut 251 -> ~20-40 WITHOUT losing the all-features AUC (lgbm 0.87)?
 KILL: FDR returns [] (no threshold achieves q -> knockoffs degenerate), OR keeps >100, OR AUC drops > 0.01.

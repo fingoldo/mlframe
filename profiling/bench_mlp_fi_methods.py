@@ -1,7 +1,6 @@
 """Bench: native FI methods for PyTorch MLP regressors.
 
-Compares three approaches that can extract per-input importance from
-a trained MLP WITHOUT the sklearn permutation_importance fallback:
+Compares three approaches that can extract per-input importance from a trained MLP WITHOUT the sklearn permutation_importance fallback:
 
   A) ``permutation_importance`` (sklearn, threading backend) - baseline
      correctness + timing reference. Always available.
@@ -11,12 +10,10 @@ a trained MLP WITHOUT the sklearn permutation_importance fallback:
      into the first Linear layer (BatchNorm in front is fine because
      BN does NOT mix features; it normalises per-feature stats).
   C) Captum IntegratedGradients: per-row attribution via integrated
-     gradient along a baseline-to-input path. Optional dep (captum).
-     Aggregates absolute attribution across rows.
+     gradient along a baseline-to-input path. Optional dep (captum). Aggregates absolute attribution across rows.
 
 Metrics: wall time, agreement (Spearman) with A on the informative-
-feature ranking. Score on a synthetic task with KNOWN ground truth
-(first 10 features are informative, rest are noise).
+feature ranking. Score on a synthetic task with KNOWN ground truth (first 10 features are informative, rest are noise).
 
 Run:
     D:/ProgramData/anaconda3/python.exe profiling/bench_mlp_fi_methods.py
@@ -33,8 +30,7 @@ _RNG = np.random.default_rng(20260526)
 
 
 class _TorchMLPRegressor:
-    """Same minimal stand-in as bench_permutation_fi_nn.py -- a
-    BN + LeakyReLU + Linear stack quacking as a sklearn regressor."""
+    """Same minimal stand-in as bench_permutation_fi_nn.py -- a BN + LeakyReLU + Linear stack quacking as a sklearn regressor."""
 
     def __init__(self, n_features: int, hidden: int = 128):
         import torch
@@ -110,11 +106,8 @@ def variant_permutation(model, X, y, n_repeats: int = 3):
 def extract_first_layer_importance(net) -> np.ndarray | None:
     """Locate the first nn.Linear inside a Sequential / Module and
     return ``|W|.sum(axis=hidden)`` -- one importance score per input
-    feature. Skips leading BatchNorm / LayerNorm / Dropout layers
-    (they don't mix features so they preserve the per-input mapping).
-    Returns None when no Linear is found OR when the first Linear's
-    in_features doesn't match the expected input count (Pipeline
-    Polynomial / TargetEncoder layers ahead would break the mapping).
+    feature. Skips leading BatchNorm / LayerNorm / Dropout layers (they don't mix features so they preserve the per-input mapping). Returns None when no Linear is
+    found OR when the first Linear's in_features doesn't match the expected input count (Pipeline Polynomial / TargetEncoder layers ahead would break the mapping).
     """
     import torch.nn as nn
     if isinstance(net, nn.Sequential):

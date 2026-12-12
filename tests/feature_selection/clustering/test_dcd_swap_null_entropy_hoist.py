@@ -1,14 +1,10 @@
 """Regression: DCD swap permutation-null entropy hoist must stay bit-identical.
 
-The swap nulls (``_run_member_null`` + the aggregate null in ``_dcd_swap.py``)
-hoist the permutation-invariant ``H(Z)`` / ``H(Y,Z)`` out of the B-loop and pass
-them via ``conditional_mi(entropy_z=, entropy_yz=)``. This is bit-identical by
-construction (only the shuffled X column changes across draws). These tests pin:
+The swap nulls (``_run_member_null`` + the aggregate null in ``_dcd_swap.py``) hoist the permutation-invariant ``H(Z)`` / ``H(Y,Z)`` out of the B-loop and pass
+them via ``conditional_mi(entropy_z=, entropy_yz=)``. This is bit-identical by construction (only the shuffled X column changes across draws). These tests pin:
 
-1. ``conditional_mi`` returns the IDENTICAL value when H(Z)/H(Y,Z) are supplied
-   pre-computed vs recomputed internally (the contract the hoist relies on).
-2. The hoist matches the from-scratch recompute across many shuffles of X (the
-   exact loop-body invariant the swap nulls exploit).
+1. ``conditional_mi`` returns the IDENTICAL value when H(Z)/H(Y,Z) are supplied pre-computed vs recomputed internally (the contract the hoist relies on).
+2. The hoist matches the from-scratch recompute across many shuffles of X (the exact loop-body invariant the swap nulls exploit).
 """
 
 from __future__ import annotations
@@ -74,8 +70,7 @@ def test_conditional_mi_precomputed_entropy_bit_identical(n_z):
 
 
 def test_hoist_matches_recompute_across_shuffles():
-    """The swap-null loop invariant: across B shuffles of X, the hoisted
-    H(Z)/H(Y,Z) reproduce the same CMI sequence as the per-draw recompute."""
+    """The swap-null loop invariant: across B shuffles of X, the hoisted H(Z)/H(Y,Z) reproduce the same CMI sequence as the per-draw recompute."""
     data, nbins = _data(n=800, seed=3)
     x_col, y_col = 0, 9
     z = np.arange(1, 7, dtype=np.int64)

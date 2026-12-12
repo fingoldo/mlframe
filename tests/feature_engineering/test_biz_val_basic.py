@@ -1,9 +1,7 @@
-"""biz_val tests for ``mlframe.feature_engineering.basic`` --
-``create_date_features``.
+"""biz_val tests for ``mlframe.feature_engineering.basic`` -- ``create_date_features``.
 
 Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test":
-each test asserts a SYNTHETIC measurable WIN that locks in the
-date-feature extraction's contract. Naming:
+each test asserts a SYNTHETIC measurable WIN that locks in the date-feature extraction's contract. Naming:
 ``test_biz_val_basic_<fn>_<scenario>``.
 """
 
@@ -39,9 +37,8 @@ def _make_dated_df(n=200, seed=42):
 
 
 def test_biz_val_basic_create_date_features_extracts_components():
-    """``create_date_features(df, ['timestamp'])`` must add columns
-    encoding date components (year/month/day_of_week or similar) so
-    a downstream model can learn seasonality without raw timestamps."""
+    """``create_date_features(df, ['timestamp'])`` must add columns encoding date components (year/month/day_of_week or similar) so a downstream model can learn
+    seasonality without raw timestamps."""
     from mlframe.feature_engineering.basic import create_date_features
 
     df = _make_dated_df(n=100)
@@ -55,8 +52,7 @@ def test_biz_val_basic_create_date_features_extracts_components():
 
 
 def test_biz_val_basic_create_date_features_delete_original_default():
-    """``delete_original_cols=True`` (default) must drop the source
-    timestamp column from the output."""
+    """``delete_original_cols=True`` (default) must drop the source timestamp column from the output."""
     from mlframe.feature_engineering.basic import create_date_features
 
     df = _make_dated_df(n=100)
@@ -74,9 +70,7 @@ def test_biz_val_basic_create_date_features_keep_original_when_disabled():
 
 
 def test_biz_val_basic_create_date_features_row_count_preserved():
-    """Output frame must have same row count as input. Catches
-    regressions where date-feature extraction silently drops rows
-    on bad parsing."""
+    """Output frame must have same row count as input. Catches regressions where date-feature extraction silently drops rows on bad parsing."""
     from mlframe.feature_engineering.basic import create_date_features
 
     df = _make_dated_df(n=250, seed=7)
@@ -86,8 +80,7 @@ def test_biz_val_basic_create_date_features_row_count_preserved():
 
 @pytest.mark.parametrize("n_rows", [50, 200, 1000])
 def test_biz_val_basic_create_date_features_scales_with_size(n_rows):
-    """Date-feature extraction must work across small/medium/large
-    sizes parametrized over n_rows ∈ {50, 200, 1000}."""
+    """Date-feature extraction must work across small/medium/large sizes parametrized over n_rows ∈ {50, 200, 1000}."""
     from mlframe.feature_engineering.basic import create_date_features
 
     df = _make_dated_df(n=n_rows, seed=42)

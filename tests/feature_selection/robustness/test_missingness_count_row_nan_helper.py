@@ -1,11 +1,7 @@
-"""Regression sensor for the per-column NaN-accumulate fast path in
-``missingness_count_fit`` / ``apply_missingness_count`` (perf iter121).
+"""Regression sensor for the per-column NaN-accumulate fast path in ``missingness_count_fit`` / ``apply_missingness_count`` (perf iter121).
 
-The fit/apply count must stay bit-identical to the pandas reference
-``X.loc[:, cols].isna().sum(axis=1)`` while avoiding the slow row-wise
-``.sum(axis=1)`` reduction. The spy test pins that the helper does NOT
-route through ``DataFrame.sum`` (the pre-fix hotspot) -- a future revert to
-the row-sum path trips it.
+The fit/apply count must stay bit-identical to the pandas reference ``X.loc[:, cols].isna().sum(axis=1)`` while avoiding the slow row-wise ``.sum(axis=1)``
+reduction. The spy test pins that the helper does NOT route through ``DataFrame.sum`` (the pre-fix hotspot) -- a future revert to the row-sum path trips it.
 """
 
 from __future__ import annotations

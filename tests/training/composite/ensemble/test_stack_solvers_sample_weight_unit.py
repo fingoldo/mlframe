@@ -1,8 +1,7 @@
 """Regression sentry: stack-solver sample_weight=None matches old behaviour byte-for-byte.
 
-Ridge stack and NNLS stack must produce identical weights / intercept when sample_weight is omitted
-versus explicitly passed as None. Non-uniform weights must change the fit (and for NNLS, the row-
-scaling emulation must agree with sklearn's weighted Ridge on a non-negative problem).
+Ridge stack and NNLS stack must produce identical weights / intercept when sample_weight is omitted versus explicitly passed as None. Non-uniform weights must
+change the fit (and for NNLS, the row-scaling emulation must agree with sklearn's weighted Ridge on a non-negative problem).
 """
 
 from __future__ import annotations

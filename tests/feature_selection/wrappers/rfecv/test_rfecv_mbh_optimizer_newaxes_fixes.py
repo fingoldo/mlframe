@@ -1,14 +1,10 @@
 """Regression tests for verified bugs in ``_rfecv_mbh_optimizer._build_mbh_optimizer``.
 
-Finding [6][P2] (init_design_size, S9/S10 Wave 2): an explicit integer
-``init_design_size=5`` was silently routed through the adaptive 'auto' branch
-because the guard read ``_init_size_param == "auto" or _init_size_param == 5``.
-On a small problem (p=15 -> auto K=3) the user's explicit request for 5 anchors
-was overridden down to 3. The fix keys the adaptive branch only on the 'auto'
-sentinel (or any non-int), so explicit integers fall through to the requested K.
+Finding [6][P2] (init_design_size, S9/S10 Wave 2): an explicit integer ``init_design_size=5`` was silently routed through the adaptive 'auto' branch because the
+guard read ``_init_size_param == "auto" or _init_size_param == 5``. On a small problem (p=15 -> auto K=3) the user's explicit request for 5 anchors was
+overridden down to 3. The fix keys the adaptive branch only on the 'auto' sentinel (or any non-int), so explicit integers fall through to the requested K.
 
-These exercise the smallest callable (``_build_mbh_optimizer``) directly via a
-lightweight stand-in for ``self``; no full RFECV fit / training run.
+These exercise the smallest callable (``_build_mbh_optimizer``) directly via a lightweight stand-in for ``self``; no full RFECV fit / training run.
 """
 
 from __future__ import annotations
@@ -51,8 +47,7 @@ def _seeded_for(init_design_size, *, p, max_refits):
 def test_explicit_init_design_size_5_honored_on_small_problem():
     """init_design_size=5 must yield 5 anchors even when auto would pick 3 (p=15)."""
     seeded = _seeded_for(5, p=15, max_refits=None)
-    # Bug pre-fix: routed through 'auto' -> 10 < p <= 50 -> K=3 (3 anchors).
-    # Post-fix: explicit int 5 falls through to _K = 5.
+    # Bug pre-fix: routed through 'auto' -> 10 < p <= 50 -> K=3 (3 anchors). Post-fix: explicit int 5 falls through to _K = 5.
     assert len(seeded) == 5, f"expected 5 explicit anchors, got {seeded}"
 
 

@@ -1,15 +1,12 @@
 """Bench: mean vs median cross-member aggregation for the FLOAT (regression / quantile) ensemble.
 
-The suite-wide float-prediction ensemble in ``_predict_main_suite`` / ``_predict_main_from_models``
-aggregates per-model predictions with ``np.mean(axis=0)``. When some members are outlier folds /
-seeds (a head that overfit one fold, an unstable seed, a degenerate config that survived), the
-arithmetic mean is dragged toward the bad member; the cross-member MEDIAN is robust to a minority of
-bad members and recovers the honest target better.
+The suite-wide float-prediction ensemble in ``_predict_main_suite`` / ``_predict_main_from_models`` aggregates per-model predictions with ``np.mean(axis=0)``.
+When some members are outlier folds / seeds (a head that overfit one fold, an unstable seed, a degenerate config that survived), the arithmetic mean is dragged
+toward the bad member; the cross-member MEDIAN is robust to a minority of bad members and recovers the honest target better.
 
-This bench measures honest-holdout RMSE of mean-aggregated vs median-aggregated ensemble predictions
-across 5 synthetic regression scenarios x 3 seeds, where a configurable fraction of the K ensemble
-members are corrupted (bias / scale / heavy-tail noise) to emulate outlier folds. A FLIP to median is
-justified only on a MAJORITY win across the 15 cells.
+This bench measures honest-holdout RMSE of mean-aggregated vs median-aggregated ensemble predictions across 5 synthetic regression scenarios x 3 seeds, where a
+configurable fraction of the K ensemble members are corrupted (bias / scale / heavy-tail noise) to emulate outlier folds. A FLIP to median is justified only on
+a MAJORITY win across the 15 cells.
 
 Run::
 
@@ -28,8 +25,7 @@ _rmse: Callable[[np.ndarray, np.ndarray], float] = rmse
 
 
 def _make_members(rng: np.random.Generator, y: np.ndarray, k: int, n_bad: int, scenario: str):
-    """Build K member-prediction arrays. ``k - n_bad`` are honest noisy estimators of ``y``;
-    ``n_bad`` are corrupted outlier members (bias / scale / heavy tail)."""
+    """Build K member-prediction arrays. ``k - n_bad`` are honest noisy estimators of ``y``; ``n_bad`` are corrupted outlier members (bias / scale / heavy tail)."""
     n = y.shape[0]
     members = []
     good_noise = 0.30 * float(np.std(y))

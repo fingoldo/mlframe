@@ -27,7 +27,8 @@ def _block(n: int, m: int, dtype) -> np.ndarray:
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_moments_equal_the_host_twin(dtype, shape, geometry):
     """Mean within a few ulps of the column magnitude of the exact (``math.fsum``) mean, plus float rounding for float32 blocks whose group sums run in float; std within
-    float rounding of the double host value; min and max exactly. (numpy's own pairwise mean is up to about a hundred ulps from the exact one on these columns.)"""
+    float rounding of the double host value; min and max exactly. (numpy's own pairwise mean is up to about a hundred ulps from the exact one on these columns.)
+    """
     cp = pytest.importorskip("cupy")
     require_cuda_device()
     from mlframe.feature_selection.filters._column_moments_fused_gpu import column_moments, column_moments_host

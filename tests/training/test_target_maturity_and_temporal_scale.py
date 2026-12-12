@@ -1,10 +1,8 @@
 """Regression tests for the training-log audit 2026-09-20, sensor group.
 
-- ``SEN-01`` the temporal audit compared an ABSOLUTE segment-rate spread against a RELATIVE threshold, so any
-  regression target whose scale exceeded 0.1 was reported unstable (a production target with a 5% spread warned
-  against a 10% threshold).
-- ``SEN-03`` nothing detected a still-accruing (right-censored) target, the mechanism behind a production run's
-  negative test R2.
+- ``SEN-01`` the temporal audit compared an ABSOLUTE segment-rate spread against a RELATIVE threshold, so any regression target whose scale exceeded 0.1 was
+  reported unstable (a production target with a 5% spread warned against a 10% threshold).
+- ``SEN-03`` nothing detected a still-accruing (right-censored) target, the mechanism behind a production run's negative test R2.
 - ``SEN-04`` the dropped-thin-bin note did not say which bins were dropped, so a verdict computed over a window
   that excluded the whole evaluation period read as an all-clear.
 """
@@ -158,8 +156,7 @@ def test_temporal_audit_surfaces_censoring_and_caveats_its_recommendation():
 def test_dropped_bin_warning_names_the_bins_and_the_covered_window():
     """A thin trailing bin must be named, and the audit must state the window it actually covers.
 
-    In production five trailing bins were dropped and the surviving window ended five weeks before the test split
-    did, while the note said only "5 bin(s) dropped".
+    In production five trailing bins were dropped and the surviving window ended five weeks before the test split did, while the note said only "5 bin(s) dropped".
     """
     ts, days, rng = _timeline()
     # Thin out the newest fortnight so its bins fall under the 0.5x-median-n_obs filter.

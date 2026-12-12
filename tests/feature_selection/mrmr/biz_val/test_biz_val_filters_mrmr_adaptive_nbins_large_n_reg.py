@@ -54,13 +54,11 @@ def test_biz_val_adaptive_nbins_gate_default_on():
 
 
 def test_biz_val_adaptive_nbins_fires_on_large_n_regression():
-    """Detected regression at n>=threshold engages the campaign-winner config (binning_scheme='quantile', nbins_rule='fixed',
-    quantization_nbins=20) for THIS fit -- but (FIT_IMPL_A-1 fix, mrmr_audit_2026-07-22) the constructor-arg
-    attrs are restored to their pre-fit values afterward, exactly like every other transient fit-scoped
-    override in this class (fast-search profile, default-screen-subsample, random_seed/skip-retraining alias
-    reconciliation) -- so a clone()/get_params()/second .fit() on the same instance is not permanently and
-    silently stuck on a config the campaign data says loses at smaller n. Pre-fix this test asserted the
-    mutated, un-restored end-state as if it were permanent-by-design; that was the bug, not the contract.
+    """Detected regression at n>=threshold engages the campaign-winner config (binning_scheme='quantile', nbins_rule='fixed', quantization_nbins=20) for THIS fit --
+    but (FIT_IMPL_A-1 fix, mrmr_audit_2026-07-22) the constructor-arg attrs are restored to their pre-fit values afterward, exactly like every other transient
+    fit-scoped override in this class (fast-search profile, default-screen-subsample, random_seed/skip-retraining alias reconciliation) -- so a
+    clone()/get_params()/second .fit() on the same instance is not permanently and silently stuck on a config the campaign data says loses at smaller n. Pre-fix
+    this test asserted the mutated, un-restored end-state as if it were permanent-by-design; that was the bug, not the contract.
     """
     X, y = _reg_xy(n=60_000)
     m = _fast_mrmr()

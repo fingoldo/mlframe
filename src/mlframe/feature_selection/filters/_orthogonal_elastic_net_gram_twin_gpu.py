@@ -64,7 +64,8 @@ def _build_kernel(cp: Any, name: str) -> Any:
 def standardized_gram(X: np.ndarray, Y: np.ndarray, *, standardize: bool) -> Optional["tuple[np.ndarray, np.ndarray, float]"]:
     """``(G, Q, n)``: the centred Gram ``Z_c^T Z_c`` ``(p, p)`` and ``Z_c^T Y_c`` ``(p, k)`` as host double arrays of the scrubbed (and, with ``standardize``, z-scored) design ``Z`` and the targets ``Y`` ``(n, k)``.
 
-    A column with a standard deviation of at most 1e-12 becomes zero, as on the host. ``None`` when there is no usable device or no block of at least 1024 rows fits (the caller keeps the host path)."""
+    A column with a standard deviation of at most 1e-12 becomes zero, as on the host. ``None`` when there is no usable device or no block of at least 1024 rows fits (the caller keeps the host path).
+    """
     try:
         import cupy as cp
 

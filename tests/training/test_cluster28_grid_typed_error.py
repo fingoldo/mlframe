@@ -1,7 +1,6 @@
 """Cluster 28 regression: a failed grid variant is a typed GridVariantError (audit 2026-11-20, finding 28-F70).
 
-With stop_on_error=False a raising variant is stored as GridVariantError with its label, exception class and repr; the other variants
-keep their results.
+With stop_on_error=False a raising variant is stored as GridVariantError with its label, exception class and repr; the other variants keep their results.
 """
 
 from mlframe.training.grid import GridVariantError, run_grid

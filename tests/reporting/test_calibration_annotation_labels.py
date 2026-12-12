@@ -2,9 +2,8 @@
 
 All three were read off a real production chart:
 
-1. The header carried ``ECE=1.2%`` from the metrics layer and the line directly beneath it carried ``ECE=0.013``
-   from the chart layer -- same label, different unit, different number. They are two different estimates over two
-   different binnings, but nothing on the chart said so, so it read as a contradiction.
+1. The header carried ``ECE=1.2%`` from the metrics layer and the line directly beneath it carried ``ECE=0.013`` from the chart layer -- same label, different
+   unit, different number. They are two different estimates over two different binnings, but nothing on the chart said so, so it read as a contradiction.
 2. ``PR=..%, RE=..%, F1=..%`` sat beside ROC AUC and PR AUC. The two AUCs are threshold-free; the three beside them
    are not, and the threshold they were computed at appeared nowhere.
 3. ``miscal. significant on 15% of range`` told the reader that some of the curve is genuinely off the diagonal but
@@ -241,10 +240,9 @@ class TestALabelIsColouredForItsOwnBin:
     """An empty bin drops its label but must not shift every later label's colour onto a neighbour."""
 
     def test_a_dropped_empty_bin_does_not_shift_the_colours(self):
-        """The bug: labels were filtered for finiteness, colours were indexed by LABEL position into the
-        unfiltered arrays. One empty bin therefore coloured every subsequent label from the bin before it --
-        and the contrast decision, whose whole job is to read against the marker the text sits on, was then
-        made against the wrong marker."""
+        """The bug: labels were filtered for finiteness, colours were indexed by LABEL position into the unfiltered arrays. One empty bin therefore coloured every
+        subsequent label from the bin before it -- and the contrast decision, whose whole job is to read against the marker the text sits on, was then made against the
+        wrong marker."""
         from mlframe.reporting.charts.calibration import _inline_label_colors, build_calibration_spec
 
         fp = np.array([0.05, 0.25, 0.45, 0.65, 0.85])

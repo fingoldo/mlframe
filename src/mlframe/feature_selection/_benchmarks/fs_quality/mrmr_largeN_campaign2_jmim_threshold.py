@@ -2,13 +2,12 @@
 
 MOTIVATION (from campaign #1, mrmr_largeN_campaign.py)
 ------------------------------------------------------
-Campaign #1 found ``redundancy_aggregator='jmim'`` (Bennasar 2015) WINS downstream holdout (33/1/26 paired) yet LOSES F1
-(9/51) at large n: JMIM preserves synergy CMIM discards, so it keeps recalling genuine drivers -- but it ALSO keeps adding
-low-marginal-gain features (the correlated decoys), tanking precision. jmim was shipped as an opt-in, not a default, precisely
-because of that over-selection. This campaign tests the obvious remedy: pair jmim with a STRICTER SELECTION STOPPING FLOOR so
-the decoy tail is cut while the synergy-preserving recall is kept -- i.e. recover jmim's holdout win AT a precision that finally
-clears the default on F1 too. If a (jmim + floor) pair wins the MAJORITY of paired cells on BOTH holdout AND F1 across the
-majority of (scenario, n) groups, it is a genuine default-flip candidate; otherwise jmim stays an opt-in and we say so with data.
+Campaign #1 found ``redundancy_aggregator='jmim'`` (Bennasar 2015) WINS downstream holdout (33/1/26 paired) yet LOSES F1 (9/51) at large n: JMIM preserves
+synergy CMIM discards, so it keeps recalling genuine drivers -- but it ALSO keeps adding low-marginal-gain features (the correlated decoys), tanking precision.
+jmim was shipped as an opt-in, not a default, precisely because of that over-selection. This campaign tests the obvious remedy: pair jmim with a STRICTER
+SELECTION STOPPING FLOOR so the decoy tail is cut while the synergy-preserving recall is kept -- i.e. recover jmim's holdout win AT a precision that finally
+clears the default on F1 too. If a (jmim + floor) pair wins the MAJORITY of paired cells on BOTH holdout AND F1 across the majority of (scenario, n) groups, it
+is a genuine default-flip candidate; otherwise jmim stays an opt-in and we say so with data.
 
 THE KNOB (chosen after a calibration probe -- NOT the relevance floor)
 ----------------------------------------------------------------------

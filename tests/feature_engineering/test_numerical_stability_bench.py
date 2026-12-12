@@ -1,5 +1,4 @@
-"""Numerical stability + speed benchmarks for feature_engineering.numerical
-moment kernels.
+"""Numerical stability + speed benchmarks for feature_engineering.numerical moment kernels.
 
 Compares:
 - ``naive_mean_var_two_pass_seq``  (current pattern in compute_simple_stats_numba)
@@ -48,8 +47,7 @@ from mlframe.feature_engineering._numerical_stable import (
 
 
 def _make_distributions(seed=0):
-    """Return dict[name] -> ndarray. Sized to expose the issues without
-    blowing up wall-clock."""
+    """Return dict[name] -> ndarray. Sized to expose the issues without blowing up wall-clock."""
     rng = np.random.default_rng(seed)
     return {
         "normal_N1k": rng.standard_normal(1_000),
@@ -130,15 +128,13 @@ def test_bench_mean_var_precision():
         best = min((e_n, "naive"), (e_w, "welford"), (e_k, "kahan_2p"))
         print(f"{name:<26} {e_n:>14.3e} {e_w:>14.3e} {e_k:>14.3e} {best[1]:>10}")
 
-    # Kahan-compensated two-pass is the accuracy winner on every distribution here (exactly 0.0 relative
-    # error on four of the seven), so it is the kernel a production consumer should reach for. Pinned
-    # because the note this replaces still described that kernel as unwritten.
+    # Kahan-compensated two-pass is the accuracy winner on every distribution here (exactly 0.0 relative error on four of the seven), so it is the kernel a production
+    # consumer should reach for. Pinned because the note this replaces still described that kernel as unwritten.
     for name, (e_n, e_w, e_k) in errors.items():
         assert e_k <= e_n, f"{name}: kahan two-pass variance ({e_k:.3e}) lost to naive ({e_n:.3e})"
         assert e_k <= e_w, f"{name}: kahan two-pass variance ({e_k:.3e}) lost to Welford ({e_w:.3e})"
-    # Welford is NOT uniformly better, and pinning that stops a future "just use Welford everywhere": its
-    # running mean accumulates per-element rounding the exact two-pass mean avoids, so on a large smooth
-    # mean it is five orders WORSE than naive (measured 1.02e-10 vs 6.79e-15).
+    # Welford is NOT uniformly better, and pinning that stops a future "just use Welford everywhere": its running mean accumulates per-element rounding the exact
+    # two-pass mean avoids, so on a large smooth mean it is five orders WORSE than naive (measured 1.02e-10 vs 6.79e-15).
     e_n, e_w, _e_k = errors["large_mean_small_var"]
     assert e_w > e_n * 100, (
         f"Welford no longer loses on large_mean_small_var (welford {e_w:.3e} vs naive {e_n:.3e}); " "the counterexample this bench documents has moved"
@@ -166,9 +162,8 @@ def test_bench_moments_precision():
         errors[name] = (es_n, es_w, ek_n, ek_w)
         print(f"{name:<26} {es_n:>14.3e} {es_w:>14.3e} {ek_n:>14.3e} {ek_w:>14.3e}")
 
-    # The claim this bench exists to make: on the two cancellation-dominated distributions the Welford-Pebay
-    # accumulators recover orders of magnitude the naive raw-moment expansion loses. Measured skew error
-    # 1.19e-07 vs 3.92e-05 and 4.44e-02 vs 2.69e+00.
+    # The claim this bench exists to make: on the two cancellation-dominated distributions the Welford-Pebay accumulators recover orders of magnitude the naive
+    # raw-moment expansion loses. Measured skew error 1.19e-07 vs 3.92e-05 and 4.44e-02 vs 2.69e+00.
     for name in ("large_mean_small_var", "small_variance_1e9"):
         es_n, es_w, ek_n, ek_w = errors[name]
         assert es_w < es_n / 10.0, f"{name}: Welford skew error {es_w:.3e} no longer beats naive {es_n:.3e} by 10x"
@@ -184,8 +179,7 @@ def test_bench_kahan_sum_vs_naive():
     print("-" * 80)
     improvements: list = []
     for name, arr in distributions.items():
-        # Reference: numpy's pairwise sum (already partially compensated)
-        # is the best we can get without external high-precision lib.
+        # Reference: numpy's pairwise sum (already partially compensated) is the best we can get without external high-precision lib.
         ref_sum = float(np.sum(arr))
         # Naive Python loop
         s = 0.0
@@ -261,11 +255,10 @@ def test_bench_skew_sign_flips_on_hard():
     # Welford skew sign must match reference
     if not np.isnan(ref_skew):
         assert np.sign(w_skew) == np.sign(ref_skew) or abs(ref_skew) < 1e-3, f"Welford skew sign-flipped: ref={ref_skew}, welford={w_skew}"
-    # Measured, and the opposite of this file's framing: at 1e9 + N(0, 1e-5) the input has already lost its
-    # own precision to float64 spacing (~1e-7 at 1e9), and Welford's running mean then tracks a different
-    # series than the two-pass mean does. Welford reads skew 3.03 / kurt 12.96 against a reference
-    # 6.81 / 44.57, while naive lands on 6.81 / 44.63. Pinned so this module is not wired into a production
-    # consumer as unconditionally "the stable one": in THIS regime it is the worse of the two.
+    # Measured, and the opposite of this file's framing: at 1e9 + N(0, 1e-5) the input has already lost its own precision to float64 spacing (~1e-7 at 1e9), and
+    # Welford's running mean then tracks a different series than the two-pass mean does. Welford reads skew 3.03 / kurt 12.96 against a reference 6.81 / 44.57, while
+    # naive lands on 6.81 / 44.63. Pinned so this module is not wired into a production consumer as unconditionally "the stable one": in THIS regime it is the worse
+    # of the two.
     assert _rel_err(n_skew, ref_skew) < _rel_err(w_skew, ref_skew), (
         f"Welford now beats naive on the 1e9 catastrophic case (welford={w_skew:.6e}, naive={n_skew:.6e}, "
         f"ref={ref_skew:.6e}); the caveat this test records no longer holds"

@@ -1,35 +1,30 @@
 """Richer OOF cross-target meta-learners for ``CompositeCrossTargetEnsemble``.
 
-The default cross-target blend is NNLS (``from_nnls_stack``): a non-negative linear combination of the per-component
-predictions. That is optimal only when the best blend is itself a convex / linear function of the component columns. When
-the optimal blend is *interaction-shaped* or *non-convex* (e.g. "use component A in region R, component B elsewhere", or a
-product of two component predictions), a linear solver cannot recover it and leaves accuracy on the table.
+The default cross-target blend is NNLS (``from_nnls_stack``): a non-negative linear combination of the per-component predictions. That is optimal only when the
+best blend is itself a convex / linear function of the component columns. When the optimal blend is *interaction-shaped* or *non-convex* (e.g. "use component A
+in region R, component B elsewhere", or a product of two component predictions), a linear solver cannot recover it and leaves accuracy on the table.
 
 This module adds two alternative meta-learners that fit on the SAME leakage-free OOF prediction matrix the NNLS weights are
 derived from, and are selected via an explicit ``stacker=`` choice:
 
-- ``"ridge"`` -- Ridge regression over the OOF component matrix, with internal RidgeCV alpha selection and an optional
-  ``non_negative`` constraint (``positive=True``). Still linear; useful when components are collinear (NNLS can be unstable
-  there) and when a tiny negative coefficient genuinely helps. Reduces to a linear stack like ``from_linear_stack`` but is
-  exposed here under the unified meta-stacker API + the non-negative knob.
+- ``"ridge"`` -- Ridge regression over the OOF component matrix, with internal RidgeCV alpha selection and an optional ``non_negative`` constraint
+  (``positive=True``). Still linear; useful when components are collinear (NNLS can be unstable there) and when a tiny negative coefficient genuinely helps.
+  Reduces to a linear stack like ``from_linear_stack`` but is exposed here under the unified meta-stacker API + the non-negative knob.
 - ``"lasso"`` -- Lasso (L1) regression over the OOF component matrix, with internal LassoCV alpha selection and an optional
   ``non_negative`` constraint. Unlike Ridge's dense shrinkage, the L1 penalty drives weak/redundant components' coefficients
   to exactly zero, self-selecting a sparse sub-ensemble in one fit rather than a separate model-selection pass.
-- ``"elasticnet"`` -- ElasticNet (combined L1+L2) regression over the OOF component matrix, with internal ElasticNetCV
-  alpha/l1_ratio selection. Where Lasso tends to arbitrarily pick ONE member of a group of highly-correlated components
-  and zero the rest (unstable across resamples -- which specific member survives can flip), ElasticNet's L2 term tends to
-  keep or drop correlated groups together, giving materially more stable component selection under resampling. See the
+- ``"elasticnet"`` -- ElasticNet (combined L1+L2) regression over the OOF component matrix, with internal ElasticNetCV alpha/l1_ratio selection. Where Lasso
+  tends to arbitrarily pick ONE member of a group of highly-correlated components and zero the rest (unstable across resamples -- which specific member survives
+  can flip), ElasticNet's L2 term tends to keep or drop correlated groups together, giving materially more stable component selection under resampling. See the
   biz_value benchmark for the measured stability numbers.
 - ``"gbm"`` -- a SHALLOW ``HistGradientBoostingRegressor`` (sklearn, always available, no extra dep) fit on the OOF matrix.
   This is a non-linear meta-learner: it can represent interactions / region-switching blends that NNLS and Ridge cannot.
 
-Both attach a fitted ``_meta_model`` onto the ensemble; :meth:`CompositeCrossTargetEnsemble.predict` routes through that
-meta-model when present (and ONLY then -- when ``_meta_model`` is absent the predict path is byte-for-byte the legacy linear
-blend, so the default NNLS path stays bit-identical).
+Both attach a fitted ``_meta_model`` onto the ensemble; :meth:`CompositeCrossTargetEnsemble.predict` routes through that meta-model when present (and ONLY then
+-- when ``_meta_model`` is absent the predict path is byte-for-byte the legacy linear blend, so the default NNLS path stays bit-identical).
 
-Leakage contract: the caller MUST pass an OUT-OF-FOLD component matrix (the same one the NNLS weights consume; produced by
-``compute_oof_holdout_predictions``). This module does not and cannot verify out-of-foldness -- it mirrors the NNLS / Ridge
-weight solvers, which carry the identical contract.
+Leakage contract: the caller MUST pass an OUT-OF-FOLD component matrix (the same one the NNLS weights consume; produced by ``compute_oof_holdout_predictions``).
+This module does not and cannot verify out-of-foldness -- it mirrors the NNLS / Ridge weight solvers, which carry the identical contract.
 
 Default policy: NNLS stays the DEFAULT. The GBM / ridge stackers are opt-in via ``stacker=``. See the biz_value benchmark in
 ``tests/training/test_biz_val_composite_stackers.py``: GBM wins decisively on an interaction-shaped (region-switch / product)
@@ -164,16 +159,14 @@ def fit_lasso_meta_stacker(
 ) -> Any:
     """Fit a Lasso (L1) meta-model on the leakage-free OOF component matrix.
 
-    Unlike :func:`fit_ridge_meta_stacker`'s dense L2 shrinkage, the L1 penalty drives weak/redundant components'
-    coefficients to EXACTLY zero -- a component whose OOF predictions are consistently redundant with a stronger
-    sibling (or simply uninformative) drops out of the blend entirely rather than retaining a small non-zero weight,
-    giving a sparse, self-selecting ensemble in one fit instead of a separate model-selection pass.
+    Unlike :func:`fit_ridge_meta_stacker`'s dense L2 shrinkage, the L1 penalty drives weak/redundant components' coefficients to EXACTLY zero -- a component whose
+    OOF predictions are consistently redundant with a stronger sibling (or simply uninformative) drops out of the blend entirely rather than retaining a small
+    non-zero weight, giving a sparse, self-selecting ensemble in one fit instead of a separate model-selection pass.
 
-    ``non_negative=True`` constrains coefficients to ``>= 0`` (``Lasso(positive=True)``), for an NNLS-like sparse
-    non-negative stack. When ``lasso_alpha is None`` the alpha is chosen by ``LassoCV`` over ``lasso_alpha_grid``;
-    ``LassoCV`` does not support ``positive=`` directly through the grid search in a way that composes with sample
-    weights cleanly here, so under ``non_negative=True`` the alpha is selected by unconstrained ``LassoCV``, then a
-    final ``Lasso(positive=True, alpha=chosen)`` is fit -- the same two-step pattern as the Ridge stacker.
+    ``non_negative=True`` constrains coefficients to ``>= 0`` (``Lasso(positive=True)``), for an NNLS-like sparse non-negative stack. When ``lasso_alpha is None``
+    the alpha is chosen by ``LassoCV`` over ``lasso_alpha_grid``; ``LassoCV`` does not support ``positive=`` directly through the grid search in a way that composes
+    with sample weights cleanly here, so under ``non_negative=True`` the alpha is selected by unconstrained ``LassoCV``, then a final ``Lasso(positive=True,
+    alpha=chosen)`` is fit -- the same two-step pattern as the Ridge stacker.
 
     Returns the fitted sklearn estimator (has ``.predict`` + ``.coef_`` + ``.intercept_``).
 
@@ -213,16 +206,14 @@ def fit_elasticnet_meta_stacker(
 ) -> Any:
     """Fit an ElasticNet (combined L1+L2) meta-model on the leakage-free OOF component matrix.
 
-    Where :func:`fit_lasso_meta_stacker`'s pure L1 penalty tends to arbitrarily pick ONE member of a group of
-    highly-correlated components and zero the rest -- an unstable choice that can flip which member survives across
-    resamples -- ElasticNet adds an L2 term that tends to keep or drop correlated groups together, giving materially
-    more stable component selection while still zeroing genuinely weak/uninformative components.
+    Where :func:`fit_lasso_meta_stacker`'s pure L1 penalty tends to arbitrarily pick ONE member of a group of highly-correlated components and zero the rest -- an
+    unstable choice that can flip which member survives across resamples -- ElasticNet adds an L2 term that tends to keep or drop correlated groups together, giving
+    materially more stable component selection while still zeroing genuinely weak/uninformative components.
 
-    ``non_negative=True`` constrains coefficients to ``>= 0`` (``ElasticNet(positive=True)``). When both
-    ``elasticnet_alpha is None`` and ``elasticnet_l1_ratio is None`` both are chosen jointly by ``ElasticNetCV`` over
-    the two grids; ``ElasticNetCV`` does not support ``positive=`` in a way that composes with sample weights cleanly
-    here, so under ``non_negative=True`` alpha/l1_ratio are selected by the unconstrained CV, then a final
-    ``ElasticNet(positive=True, alpha=chosen, l1_ratio=chosen)`` is fit -- the same two-step pattern as Ridge/Lasso.
+    ``non_negative=True`` constrains coefficients to ``>= 0`` (``ElasticNet(positive=True)``). When both ``elasticnet_alpha is None`` and ``elasticnet_l1_ratio is
+    None`` both are chosen jointly by ``ElasticNetCV`` over the two grids; ``ElasticNetCV`` does not support ``positive=`` in a way that composes with sample
+    weights cleanly here, so under ``non_negative=True`` alpha/l1_ratio are selected by the unconstrained CV, then a final ``ElasticNet(positive=True, alpha=chosen,
+    l1_ratio=chosen)`` is fit -- the same two-step pattern as Ridge/Lasso.
 
     Returns the fitted sklearn estimator (has ``.predict`` + ``.coef_`` + ``.intercept_`` + ``.l1_ratio``).
 
@@ -266,11 +257,10 @@ def fit_gbm_meta_stacker(
 ) -> Any:
     """Fit a SHALLOW ``HistGradientBoostingRegressor`` meta-model on the leakage-free OOF component matrix.
 
-    The defaults are intentionally conservative for a STACKER: a small K-column design (one column per component) is prone to
-    over-fitting, so the depth is shallow (``max_depth=3``), the leaves are kept reasonably populated
-    (``min_samples_leaf=20``), and L2 + early stopping (sklearn's built-in validation-fraction early stopping) keep the model
-    from memorising the OOF rows. This is a non-linear meta-learner: it recovers interaction / region-switch blends that the
-    linear (NNLS / Ridge) stackers cannot.
+    The defaults are intentionally conservative for a STACKER: a small K-column design (one column per component) is prone to over-fitting, so the depth is shallow
+    (``max_depth=3``), the leaves are kept reasonably populated (``min_samples_leaf=20``), and L2 + early stopping (sklearn's built-in validation-fraction early
+    stopping) keep the model from memorising the OOF rows. This is a non-linear meta-learner: it recovers interaction / region-switch blends that the linear (NNLS /
+    Ridge) stackers cannot.
 
     sklearn is always available, so no extra dependency is incurred. Returns the fitted estimator (has ``.predict``).
     """
@@ -282,9 +272,8 @@ def fit_gbm_meta_stacker(
         raise ValueError(
             f"fit_gbm_meta_stacker: only {X.shape[0]} finite OOF rows; need >= {max(n_components + 2, 30)} to fit a GBM stacker without over-fitting."
         )
-    # sklearn's early-stopping carve is a random row split. With groups or a time order requested, a random carve would put
-    # same-group or future rows in the stopping set, so early stopping is turned off and the round count stays at max_iter.
-    # Forwarding the arguments and ignoring them was the audit 35-F20 defect.
+    # sklearn's early-stopping carve is a random row split. With groups or a time order requested, a random carve would put same-group or future rows in the stopping
+    # set, so early stopping is turned off and the round count stays at max_iter. Forwarding the arguments and ignoring them was the audit 35-F20 defect.
     _group_or_time_aware = group_ids is not None or bool(time_ordered)
     if _group_or_time_aware:
         logger.warning("fit_gbm_meta_stacker: group/time-aware fit requested; the GBM stacker uses a fixed max_iter (no row-random early stopping).")
@@ -330,9 +319,8 @@ def build_meta_stack_ensemble(
 ) -> Any:
     """Construct a :class:`CompositeCrossTargetEnsemble` whose blend is a fitted meta-model over the OOF component matrix.
 
-    ``stacker`` selects the meta-learner: ``"ridge"`` (optionally ``non_negative``), ``"lasso"`` (sparse, auto-zeroes
-    weak/redundant components), ``"elasticnet"`` (sparse but more stable than lasso under correlated components), or
-    ``"gbm"``. (Pass ``stacker="nnls"`` to use the legacy NNLS path via
+    ``stacker`` selects the meta-learner: ``"ridge"`` (optionally ``non_negative``), ``"lasso"`` (sparse, auto-zeroes weak/redundant components), ``"elasticnet"``
+    (sparse but more stable than lasso under correlated components), or ``"gbm"``. (Pass ``stacker="nnls"`` to use the legacy NNLS path via
     ``ensemble_cls.from_nnls_stack`` instead -- routed here for a single uniform entry point.)
 
     The returned ensemble carries a fitted ``_meta_model`` + ``_meta_stack_kind``; :meth:`predict` routes the per-component

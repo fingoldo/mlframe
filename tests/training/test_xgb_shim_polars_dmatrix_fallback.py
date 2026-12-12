@@ -1,11 +1,9 @@
 """Regression: ``_build_quantile_dmatrix`` must fall back to a pandas view of a polars ``X`` when
 the installed XGBoost's ``QuantileDMatrix`` data-proxy layer does not accept polars directly.
 
-CI caught this: XGBoost >=2.0 is the floor here, but an older 2.x resolved on py3.9 (tighter
-dependency constraints than newer Python versions) raises ``TypeError: Value type is not
-supported for data iterator:<class 'polars.dataframe.frame.DataFrame'>`` deep inside
-``QuantileDMatrix`` when handed a bare polars frame -- 13 training-suite tests failed with this
-exact error on py3.9/xgboost-2.x CI shards while passing locally on a newer XGBoost.
+CI caught this: XGBoost >=2.0 is the floor here, but an older 2.x resolved on py3.9 (tighter dependency constraints than newer Python versions) raises
+``TypeError: Value type is not supported for data iterator:<class 'polars.dataframe.frame.DataFrame'>`` deep inside ``QuantileDMatrix`` when handed a bare
+polars frame -- 13 training-suite tests failed with this exact error on py3.9/xgboost-2.x CI shards while passing locally on a newer XGBoost.
 """
 
 from __future__ import annotations
@@ -84,8 +82,7 @@ def test_build_quantile_dmatrix_converts_polars_to_pandas_when_unsupported(monke
 
 
 def test_build_quantile_dmatrix_passes_polars_through_when_supported(monkeypatch):
-    """The verified-XGBoost-3.x fast path must NOT pay the pandas-conversion cost: the raw polars
-    frame is passed straight through to QuantileDMatrix."""
+    """The verified-XGBoost-3.x fast path must NOT pay the pandas-conversion cost: the raw polars frame is passed straight through to QuantileDMatrix."""
     X = pl.DataFrame({"a": [1.0, 2.0, 3.0]})
     y = np.array([0, 1, 0])
 
@@ -107,15 +104,11 @@ def test_build_quantile_dmatrix_passes_polars_through_when_supported(monkeypatch
 
 
 def test_predict_converts_polars_to_pandas_when_unsupported(monkeypatch):
-    """Regression for the second layer of this bug: fit() converts a polars X to pandas (via
-    _build_quantile_dmatrix) on the unsupported-XGBoost path, so the Booster's stored
-    feature_names come from pandas column names -- but predict() bypasses fit() entirely and
-    calls XGBoost's own sklearn wrapper directly. Without converting X there too, predict
-    raised "ValueError: training data did not have the following fields: ..." deep inside
-    Booster._validate_features (CI: 13 training-suite tests, after the first-layer
-    _build_quantile_dmatrix fix landed, on py3.9/xgboost-2.x shards). Spies on the REAL
-    XGBClassifier.predict (not a fake) to see exactly what X type it receives, since a real
-    (newer) local XGBoost install natively accepts polars and would mask the bug otherwise."""
+    """Regression for the second layer of this bug: fit() converts a polars X to pandas (via _build_quantile_dmatrix) on the unsupported-XGBoost path, so the Booster's
+    stored feature_names come from pandas column names -- but predict() bypasses fit() entirely and calls XGBoost's own sklearn wrapper directly. Without converting
+    X there too, predict raised "ValueError: training data did not have the following fields: ..." deep inside Booster._validate_features (CI: 13 training-suite
+    tests, after the first-layer _build_quantile_dmatrix fix landed, on py3.9/xgboost-2.x shards). Spies on the REAL XGBClassifier.predict (not a fake) to see
+    exactly what X type it receives, since a real (newer) local XGBoost install natively accepts polars and would mask the bug otherwise."""
     monkeypatch.setattr(xgb_shim, "_xgb_dmatrix_accepts_polars", lambda: False)
 
     X = pl.DataFrame({"f0": [1.0, 2.0, 3.0], "f1": [4.0, 5.0, 6.0]})

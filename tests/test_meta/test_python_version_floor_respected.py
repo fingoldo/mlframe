@@ -1,9 +1,8 @@
 """Nothing in the tree may need a Python newer than the floor `pyproject.toml` advertises.
 
-Two CI failures on the 3.9 shard turned out to be different instances of one class: a walrus operator in the
-subscript of an assignment TARGET (a 3.9 syntax error, which made a whole module unimportable on a supported
-runtime) and a `__slots__` read that assumed `@dataclass(slots=True)` had applied, which on 3.9 silently
-yielded an EMPTY set and turned half the assertions around it into vacuous passes.
+Two CI failures on the 3.9 shard turned out to be different instances of one class: a walrus operator in the subscript of an assignment TARGET (a 3.9 syntax
+error, which made a whole module unimportable on a supported runtime) and a `__slots__` read that assumed `@dataclass(slots=True)` had applied, which on 3.9
+silently yielded an EMPTY set and turned half the assertions around it into vacuous passes.
 
 Both only surfaced because a shard happened to run that interpreter, and both are cheap to catch statically.
 This pins the whole class instead of waiting for the next one.
@@ -66,9 +65,8 @@ def _load_modules() -> tuple[tuple[tuple[str, ast.Module], ...], tuple[str, ...]
             except UnicodeDecodeError:
                 continue
             except FileNotFoundError:
-                # Gone between the glob and the read: test_progress_xdist_plugin_conflict writes and deletes a probe
-                # file in this directory, and under -n 4 this walk met it half-way. A file that no longer exists has
-                # no import to check.
+                # Gone between the glob and the read: test_progress_xdist_plugin_conflict writes and deletes a probe file in this directory, and under -n 4 this walk met it
+                # half-way. A file that no longer exists has no import to check.
                 continue
             modules.append((rel, tree))
     return tuple(modules), tuple(broken)
@@ -82,9 +80,8 @@ def _iter_modules():
 def _guarded_import_lines(tree: ast.Module) -> set[int]:
     """Line numbers of imports the module reaches only behind an explicit guard.
 
-    Two guard forms count, because both are correct and the tree uses both: a `try` whose handler catches
-    ImportError, and an `if sys.version_info >= (...)` branch. The version check is the better of the two --
-    it says WHICH version the fallback is for instead of inferring it from a failed import -- so a check that
+    Two guard forms count, because both are correct and the tree uses both: a `try` whose handler catches ImportError, and an `if sys.version_info >= (...)` branch.
+    The version check is the better of the two -- it says WHICH version the fallback is for instead of inferring it from a failed import -- so a check that
     recognised only the try/except form would have pushed authors toward the weaker one.
     """
     guarded: set[int] = set()

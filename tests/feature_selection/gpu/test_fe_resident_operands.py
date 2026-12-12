@@ -1,14 +1,12 @@
 """Regression: the fit-constant FE operand resident-device cache (``_fe_resident_operands``).
 
-Under ``MLFRAME_FE_GPU_STRICT`` the GPU twins re-uploaded the SAME host fit-constant operands (the label
-``y``, the conditioning support ``z``, the base feature columns) on every call. ``resident_operand`` uploads
-each ONCE per fit and returns the cached device array on subsequent calls (selection-equivalent: same data,
+Under ``MLFRAME_FE_GPU_STRICT`` the GPU twins re-uploaded the SAME host fit-constant operands (the label ``y``, the conditioning support ``z``, the base feature
+columns) on every call. ``resident_operand`` uploads each ONCE per fit and returns the cached device array on subsequent calls (selection-equivalent: same data,
 just not re-uploaded), cleared at FE-step teardown alongside the mempool free + the cmi resident cache.
 
-The load-bearing correctness invariant is the CONTENT FINGERPRINT recycled-id guard: ``id()`` is reused by the
-allocator after the parent is GC'd, so a stale buffer must never alias a same-role, same-shape operand that
-holds DIFFERENT values. These tests pin: (1) same content -> ONE upload (cache hit); (2) different content
-under the SAME role + shape -> NO alias (the second call returns the second array's values, not the first's);
+The load-bearing correctness invariant is the CONTENT FINGERPRINT recycled-id guard: ``id()`` is reused by the allocator after the parent is GC'd, so a stale
+buffer must never alias a same-role, same-shape operand that holds DIFFERENT values. These tests pin: (1) same content -> ONE upload (cache hit); (2) different
+content under the SAME role + shape -> NO alias (the second call returns the second array's values, not the first's);
 (3) clearing empties the table.
 """
 
@@ -66,9 +64,8 @@ def test_same_content_hits_uploaded_once(monkeypatch):
 def test_recycled_id_different_content_does_not_alias():
     """A same-role, same-shape operand with DIFFERENT values must NOT return the stale device buffer.
 
-    This is the recycled-id silent-correctness guard: without the content fingerprint, a second array that
-    happened to reuse the first's identity/role/shape would alias the first's stale device copy. With the
-    fingerprint it misses and re-uploads, so the returned values match the SECOND array.
+    This is the recycled-id silent-correctness guard: without the content fingerprint, a second array that happened to reuse the first's identity/role/shape would
+    alias the first's stale device copy. With the fingerprint it misses and re-uploads, so the returned values match the SECOND array.
     """
     a = np.zeros(512, dtype=np.int64)
     b = np.arange(512, dtype=np.int64)  # same role + shape + dtype, DIFFERENT values

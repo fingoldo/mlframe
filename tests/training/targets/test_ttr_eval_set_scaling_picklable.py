@@ -16,9 +16,8 @@ class TestTTRWithEvalSetScalingPickle:
         """The class lives at module level, not inside a function."""
         from mlframe.training.targets._ttr_eval_set_scaling import _TTRWithEvalSetScaling
 
-        # Module-level class: __qualname__ is just the class name, NOT
-        # "_configure_neural_params.<locals>._TTRWithEvalSetScaling" (the
-        # pre-fix qualname that broke pickle).
+        # Module-level class: __qualname__ is just the class name, NOT "_configure_neural_params.<locals>._TTRWithEvalSetScaling" (the pre-fix qualname that broke
+        # pickle).
         assert "<locals>" not in _TTRWithEvalSetScaling.__qualname__
 
     def test_unfit_instance_pickles_via_dill(self) -> None:
@@ -94,10 +93,8 @@ class TestTTRWithEvalSetScalingPickle:
                 """Set params."""
                 return self
 
-        # We want a sklearn-clone-compatible regressor; the stock Ridge works
-        # for the round-trip but won't record eval_set, so we skip it and
-        # just check that the override transforms eval_set values via
-        # _RecordingRegressor.
+        # We want a sklearn-clone-compatible regressor; the stock Ridge works for the round-trip but won't record eval_set, so we skip it and just check that the override
+        # transforms eval_set values via _RecordingRegressor.
         m = _TTRWithEvalSetScaling(
             regressor=_RecordingRegressor(),
             transformer=StandardScaler(),

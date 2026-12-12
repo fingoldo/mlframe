@@ -2,15 +2,12 @@
 
 Backlog #12. Family B (``_extra_fe_families.conditional_residual``)
 models conditional **location** - ``x_i - E[x_i | bin(x_j)]`` - but NOTHING in
-the L21-L104 catalog models conditional **scale**. A small mean-residual can be a
-huge outlier vs a TIGHT conditional spread (a fraud amount anomalous FOR that
-merchant, a latency anomalous FOR that payload size, a volatility regime). Family
-D fills that gap.
+the L21-L104 catalog models conditional **scale**. A small mean-residual can be a huge outlier vs a TIGHT conditional spread (a fraud amount anomalous FOR that
+merchant, a latency anomalous FOR that payload size, a volatility regime). Family D fills that gap.
 
 Mechanism
 ---------
-Bin ``x_j`` into ``n_bins`` quantile bins (the SAME edges Family B uses); per bin
-store BOTH the conditional mean ``mu_hat_bin`` AND the conditional std
+Bin ``x_j`` into ``n_bins`` quantile bins (the SAME edges Family B uses); per bin store BOTH the conditional mean ``mu_hat_bin`` AND the conditional std
 ``sigma_hat_bin`` of ``x_i``. Emit the conditional z-score and dispersion anomaly:
 
 * ``z   = (x_i - mu_hat_bin) / sigma_hat_bin``  (signed, scale-normalised
@@ -20,8 +17,7 @@ store BOTH the conditional mean ``mu_hat_bin`` AND the conditional std
 * ``z2  = z**2``                                (squared anomaly - emphasises
   the tails / extreme outliers).
 
-The signed ``z`` carries the SAME monotone ordering as Family B's raw residual
-(divided by a per-bin constant), so on its own it is a near-duplicate the dedup
+The signed ``z`` carries the SAME monotone ordering as Family B's raw residual (divided by a per-bin constant), so on its own it is a near-duplicate the dedup
 drops; the load-bearing emissions are ``|z|`` and ``z2``, which are NON-monotone
 folds of the residual and so carry signal a marginal / location feature cannot
 express (the dispersion-anomaly target ``y = 1[|x_i| unusually far from its
@@ -30,34 +26,26 @@ x_j-conditional spread]``).
 Why this is MI-gateable (UNLIKE the hinge / isotonic monotone reshapes)
 -----------------------------------------------------------------------
 ``|z|`` is a genuinely NON-monotone transform of ``x_i`` (it folds the residual
-about its conditional mean), so on a heteroscedastic target it carries MUTUAL
-INFORMATION the raw column and the Family-B mean-residual do NOT - it clears the
-NORMAL MI-uplift gate (the same gate Families A/B route through). This is the key
-contrast with /#14: a single relu leg / isotonic fit is MONOTONE ->
+about its conditional mean), so on a heteroscedastic target it carries MUTUAL INFORMATION the raw column and the Family-B mean-residual do NOT - it clears the
+NORMAL MI-uplift gate (the same gate Families A/B route through). This is the key contrast with /#14: a single relu leg / isotonic fit is MONOTONE ->
 MI-invariant by the data-processing inequality, so they need the
 linear-usability admission path; the dispersion ``|z|`` does NOT, it is a true
 MI gain on the right target.
 
 Self-limiting on homoscedastic data
 -----------------------------------
-When ``x_i``'s conditional spread is CONSTANT across ``x_j`` bins
-(``sigma_hat_bin ~= sigma_const``), ``z = residual / sigma_const`` is just a
+When ``x_i``'s conditional spread is CONSTANT across ``x_j`` bins (``sigma_hat_bin ~= sigma_const``), ``z = residual / sigma_const`` is just a
 SCALED copy of the Family-B mean-residual and ``|z|`` is a scaled ``|residual|``.
-The cross-stage Spearman dedup that already protects the catalog then drops the
-dispersion column as a near-duplicate of its mean-residual sibling - so on
-homoscedastic data Family D adds NOTHING (it only earns its keep where the
-conditional spread genuinely varies). Pure noise -> no dispersion column clears
-the MI-uplift gate. Both are verified in the biz-value benchmark.
+The cross-stage Spearman dedup that already protects the catalog then drops the dispersion column as a near-duplicate of its mean-residual sibling - so on
+homoscedastic data Family D adds NOTHING (it only earns its keep where the conditional spread genuinely varies). Pure noise -> no dispersion column clears the
+MI-uplift gate. Both are verified in the biz-value benchmark.
 
 Leak-safe replay
 ----------------
-The recipe (kind ``"conditional_dispersion"``) extends Family B's
-``conditional_residual`` payload with the per-bin std: it stores the ``x_j``
-quantile EDGES + the per-bin ``(mu_hat, sigma_hat)`` of ``x_i`` (NO y). Replay
-digitises ``x_j`` with the stored edges, looks up the per-bin ``(mu_hat,
-sigma_hat)``, and computes ``z = (x_i - mu_hat) / sigma_hat`` closed-form -
-reads only X, so ``transform`` is leakage-free by construction (exactly Family
-B's contract, plus the stored std).
+The recipe (kind ``"conditional_dispersion"``) extends Family B's ``conditional_residual`` payload with the per-bin std: it stores the ``x_j`` quantile EDGES +
+the per-bin ``(mu_hat, sigma_hat)`` of ``x_i`` (NO y). Replay digitises ``x_j`` with the stored edges, looks up the per-bin ``(mu_hat, sigma_hat)``, and
+computes ``z = (x_i - mu_hat) / sigma_hat`` closed-form - reads only X, so ``transform`` is leakage-free by construction (exactly Family B's contract, plus the
+stored std).
 """
 from __future__ import annotations
 
@@ -73,15 +61,11 @@ from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
-# NOTE: the binning helpers ``_digitize_with_edges`` / ``_quantile_edges`` /
-# ``_top_mi_num_cols`` live in the PARENT ``_extra_fe_families`` module, which
-# re-imports THIS sibling at its bottom (the Family-D re-export). A top-level
-# ``from ._extra_fe_families import ...`` here therefore closes an import cycle
-# (parent <-> sibling) that ``test_no_import_cycles`` flags. Import them LAZILY
-# in-body in the three consumers below (mirroring the already-lazy
-# ``generate_conditional_residual_features`` / ``engineered_name_conditional_residual``
-# imports in this module) so the parent finishes initialising before the sibling
-# resolves the names.
+# NOTE: the binning helpers ``_digitize_with_edges`` / ``_quantile_edges`` / ``_top_mi_num_cols`` live in the PARENT ``_extra_fe_families`` module, which
+# re-imports THIS sibling at its bottom (the Family-D re-export). A top-level ``from ._extra_fe_families import ...`` here therefore closes an import cycle
+# (parent <-> sibling) that ``test_no_import_cycles`` flags. Import them LAZILY in-body in the three consumers below (mirroring the already-lazy
+# ``generate_conditional_residual_features`` / ``engineered_name_conditional_residual`` imports in this module) so the parent finishes initialising before the
+# sibling resolves the names.
 
 logger = logging.getLogger(__name__)
 
@@ -94,15 +78,12 @@ __all__ = [
     "hybrid_conditional_dispersion_fe",
 ]
 
-# Dispersion-anomaly emission kinds. ``z`` (signed) is kept for completeness but
-# is a near-duplicate of the Family-B residual under dedup; ``absz`` / ``z2`` are
+# Dispersion-anomaly emission kinds. ``z`` (signed) is kept for completeness but is a near-duplicate of the Family-B residual under dedup; ``absz`` / ``z2`` are
 # the load-bearing NON-monotone folds that carry heteroscedastic signal.
 _DISPERSION_KINDS = ("z", "absz", "z2")
 
-# Floor on a per-bin std before it is usable as a divisor. A bin with < this many
-# rows, or a (near-)constant ``x_i`` within the bin, has an unreliable sigma_hat;
-# we fall back to the GLOBAL std of the (finite) residual so the z-score is still
-# scale-normalised and replay-stable rather than dividing by ~0 (which would
+# Floor on a per-bin std before it is usable as a divisor. A bin with < this many rows, or a (near-)constant ``x_i`` within the bin, has an unreliable sigma_hat;
+# we fall back to the GLOBAL std of the (finite) residual so the z-score is still scale-normalised and replay-stable rather than dividing by ~0 (which would
 # manufacture a spurious huge |z|).
 _DISPERSION_MIN_BIN_ROWS: int = 2
 _DISPERSION_SIGMA_FLOOR: float = 1e-9
@@ -110,18 +91,16 @@ _DISPERSION_SIGMA_FLOOR: float = 1e-9
 
 def engineered_name_conditional_dispersion(x_i: str, x_j: str, kind: str) -> str:
     """``(x_i - E[x_i|bin(x_j)]) / Std[x_i|bin(x_j)]`` reads as "x_i's deviation
-    from its x_j-conditional expectation, in units of its x_j-conditional
-    spread". ``kind`` in ``{z, absz, z2}`` selects signed / anomaly / squared."""
+    from its x_j-conditional expectation, in units of its x_j-conditional spread". ``kind`` in ``{z, absz, z2}`` selects signed / anomaly / squared."""
     suffix = {"z": "zscore", "absz": "absz", "z2": "z2"}.get(kind, kind)
     return f"{x_i}__{suffix}_by__{x_j}"
 
 
 @njit(cache=True, nogil=True)
 def _bin_sum_cnt_njit(xi_f, codes_f, n_bins):
-    """Per-bin sum + count in a single O(n) walk. Replaces two ``np.add.at`` scatter-adds (the tottime sink in
-    ``_per_bin_mean_std``): ``np.add.at`` runs an un-buffered Python-level ufunc reduction, ~10-50x slower than
-    a compiled loop. Accumulates in the SAME row order as ``np.add.at`` (ascending i, same per-bucket float
-    additions) so ``bin_sum``/``bin_cnt`` are BIT-IDENTICAL, not merely close."""
+    """Per-bin sum + count in a single O(n) walk. Replaces two ``np.add.at`` scatter-adds (the tottime sink in ``_per_bin_mean_std``): ``np.add.at`` runs an
+    un-buffered Python-level ufunc reduction, ~10-50x slower than a compiled loop. Accumulates in the SAME row order as ``np.add.at`` (ascending i, same per-bucket
+    float additions) so ``bin_sum``/``bin_cnt`` are BIT-IDENTICAL, not merely close."""
     # Intentional float64: numba kernel accumulator; numba cannot call the Python crit-dtype helper and the sums need exact f64.
     bin_sum = np.zeros(n_bins, dtype=np.float64)
     # Intentional float64: numba kernel accumulator; numba cannot call the Python crit-dtype helper and the sums need exact f64.
@@ -135,9 +114,8 @@ def _bin_sum_cnt_njit(xi_f, codes_f, n_bins):
 
 @njit(cache=True, nogil=True)
 def _bin_css_njit(xi_f, codes_f, bin_mean, n_bins):
-    """Per-bin centred sum of squares ``sum((x_i - bin_mean[bin])^2)`` in a single O(n) walk - the njit twin of
-    the ``np.add.at(bin_css, codes_f, centred*centred)`` pass. Same per-row op (subtract bin mean, square) in the
-    SAME ascending-i order as ``np.add.at``, so ``bin_css`` is BIT-IDENTICAL."""
+    """Per-bin centred sum of squares ``sum((x_i - bin_mean[bin])^2)`` in a single O(n) walk - the njit twin of the ``np.add.at(bin_css, codes_f, centred*centred)``
+    pass. Same per-row op (subtract bin mean, square) in the SAME ascending-i order as ``np.add.at``, so ``bin_css`` is BIT-IDENTICAL."""
     # Intentional float64: numba kernel accumulator; numba cannot call the Python crit-dtype helper and the sums need exact f64.
     bin_css = np.zeros(n_bins, dtype=np.float64)
     for i in range(xi_f.shape[0]):
@@ -189,11 +167,9 @@ def _per_bin_mean_std(
 ) -> tuple[np.ndarray, np.ndarray, float, float]:
     """Per-bin (mean, std) of the FINITE ``x_i`` values grouped by ``codes_j``.
 
-    Returns ``(bin_mean, bin_std, global_mean, global_std)``. A bin with too few
-    rows or a (near-)constant ``x_i`` gets ``global_std`` as its std (an honest
+    Returns ``(bin_mean, bin_std, global_mean, global_std)``. A bin with too few rows or a (near-)constant ``x_i`` gets ``global_std`` as its std (an honest
     scale-normaliser instead of a ~0 divisor that would fabricate a giant |z|).
-    Uses the numerically-stable two-pass mean-then-centred-SS reduction over the
-    grouped values (one ``np.add.at`` for the sum, one for the centred SS)."""
+    Uses the numerically-stable two-pass mean-then-centred-SS reduction over the grouped values (one ``np.add.at`` for the sum, one for the centred SS)."""
     finite_i, all_finite, xi_f, global_mean, global_std = col_stats if col_stats is not None else _column_finite_stats(xi)
     if xi_f.size == 0:
         z = np.zeros(n_bins_eff, dtype=_crit_np_dtype())
@@ -216,8 +192,7 @@ def _per_bin_mean_std(
         # Centred sum of squares per bin: sum((x_i - bin_mean[bin])^2). Same compiled single-pass accumulation as the
         # ``np.add.at(bin_css, codes_f, centred*centred)`` it replaces (bit-identical order + per-row op).
         bin_css = _bin_css_njit(xi_f, codes_f, np.ascontiguousarray(bin_mean, dtype=_crit_np_dtype()), int(n_bins_eff))
-    # Population std per bin (ddof=0): sqrt(CSS / count). Bins below the min-row
-    # floor or with a (near-)constant x_i fall back to the global std.
+    # Population std per bin (ddof=0): sqrt(CSS / count). Bins below the min-row floor or with a (near-)constant x_i fall back to the global std.
     with np.errstate(invalid="ignore", divide="ignore"):
         bin_std = np.sqrt(np.where(bin_cnt > 0.0, bin_css / np.maximum(bin_cnt, 1.0), 0.0))
     usable = (bin_cnt >= float(_DISPERSION_MIN_BIN_ROWS)) & (bin_std >= _DISPERSION_SIGMA_FLOOR)
@@ -238,10 +213,8 @@ def _zscore_from_bins_njit(
     bin_std: np.ndarray,
     floor: float,
 ) -> np.ndarray:
-    """Single-pass conditional z-score. Reproduces the numpy multi-pass body of
-    ``_zscore_from_bins`` (clip codes + gather mean/std + floor-std + masked
-    divide) bit-for-bit - the per-row op sequence (one subtract, one divide) is
-    identical and per-element independent, so there is no reduction-order delta."""
+    """Single-pass conditional z-score. Reproduces the numpy multi-pass body of ``_zscore_from_bins`` (clip codes + gather mean/std + floor-std + masked divide)
+    bit-for-bit - the per-row op sequence (one subtract, one divide) is identical and per-element independent, so there is no reduction-order delta."""
     n = xi.shape[0]
     nb = bin_mean.shape[0]
     # Intentional float64: numba kernel accumulator; numba cannot call the Python crit-dtype helper and the sums need exact f64.
@@ -268,16 +241,12 @@ def _zscore_from_bins(
     bin_mean: np.ndarray,
     bin_std: np.ndarray,
 ) -> np.ndarray:
-    """Closed-form conditional z-score ``(x_i - mu_hat_bin) / sigma_hat_bin``.
-    NaN ``x_i`` rows emit 0.0 (no deviation information). Std is already floored
-    to ``global_std`` in degenerate bins, so the divide is always finite.
+    """Closed-form conditional z-score ``(x_i - mu_hat_bin) / sigma_hat_bin``. NaN ``x_i`` rows emit 0.0 (no deviation information). Std is already floored to
+    ``global_std`` in degenerate bins, so the divide is always finite.
 
-    Fused into a single njit pass (``_zscore_from_bins_njit``): the prior numpy
-    body did 5 full-n passes (clip / two gathers / where-floor / isfinite / masked
-    divide). The njit loop is BIT-IDENTICAL (per-element independent float ops in
-    the same order) and ~3.5-6.2x faster at n=10k..1M - this is the top tottime
-    frame in ``generate_conditional_dispersion_features``, called once per ordered
-    (x_i, x_j) pair. Bench: ``_benchmarks/bench_dispersion_zscore_njit.py``."""
+    Fused into a single njit pass (``_zscore_from_bins_njit``): the prior numpy body did 5 full-n passes (clip / two gathers / where-floor / isfinite / masked
+    divide). The njit loop is BIT-IDENTICAL (per-element independent float ops in the same order) and ~3.5-6.2x faster at n=10k..1M - this is the top tottime frame
+    in ``generate_conditional_dispersion_features``, called once per ordered (x_i, x_j) pair. Bench: ``_benchmarks/bench_dispersion_zscore_njit.py``."""
     return np.asarray(_zscore_from_bins_njit(
         np.ascontiguousarray(xi, dtype=_crit_np_dtype()),
         np.ascontiguousarray(codes_j),
@@ -306,16 +275,12 @@ def generate_conditional_dispersion_features(
     n_bins: int = 10,
     kinds: Sequence[str] = ("absz", "z2"),
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """For every ordered pair ``(x_i, x_j)`` from ``num_cols`` emit the
-    conditional dispersion-anomaly columns selected by ``kinds`` (default the two
+    """For every ordered pair ``(x_i, x_j)`` from ``num_cols`` emit the conditional dispersion-anomaly columns selected by ``kinds`` (default the two
     NON-monotone folds ``|z|`` and ``z**2`` - the signed ``z`` is a near-
     duplicate of the Family-B mean-residual under dedup).
 
-    Returns ``(enc_df, raw_recipes)``. Each payload stores the ``x_j`` quantile
-    edges + per-bin ``(mu_hat, sigma_hat)`` of ``x_i`` (extends Family B's
-    ``bin_mean`` with ``bin_std``); replay digitises ``x_j`` with the stored edges
-    and computes ``z = (x_i - mu_hat) / sigma_hat`` closed-form (no ``y``,
-    leak-safe).
+    Returns ``(enc_df, raw_recipes)``. Each payload stores the ``x_j`` quantile edges + per-bin ``(mu_hat, sigma_hat)`` of ``x_i`` (extends Family B's ``bin_mean``
+    with ``bin_std``); replay digitises ``x_j`` with the stored edges and computes ``z = (x_i - mu_hat) / sigma_hat`` closed-form (no ``y``, leak-safe).
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"generate_conditional_dispersion_features: X must be a pandas " f"DataFrame; got {type(X).__name__}")
@@ -376,8 +341,7 @@ def generate_conditional_dispersion_features(
 
 
 def apply_conditional_dispersion(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
-    """Replay one conditional-dispersion column from the stored x_j edges +
-    per-bin ``(mu_hat, sigma_hat)``. NaN ``x_i`` rows emit 0.0. Reads only X."""
+    """Replay one conditional-dispersion column from the stored x_j edges + per-bin ``(mu_hat, sigma_hat)``. NaN ``x_i`` rows emit 0.0. Reads only X."""
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_conditional_dispersion: X_test must be a DataFrame; got " f"{type(X_test).__name__}")
     x_i = recipe["x_i"]
@@ -400,11 +364,8 @@ def build_conditional_dispersion_recipe(
     *, name: str, x_i: str, x_j: str, edges: np.ndarray, bin_mean: np.ndarray,
     bin_std: np.ndarray, global_mean: float, global_std: float, kind: str,
 ) -> "EngineeredRecipe":
-    """Frozen recipe for one NUM x NUM conditional-dispersion column. Extends the
-    Family-B ``conditional_residual`` payload with the per-bin std: stores the
-    ``x_j`` quantile edges + per-bin ``(mu_hat, sigma_hat)`` of ``x_i`` + the
-    emission ``kind``; replay reads only X (no y), so transform() is
-    leakage-free."""
+    """Frozen recipe for one NUM x NUM conditional-dispersion column. Extends the Family-B ``conditional_residual`` payload with the per-bin std: stores the ``x_j``
+    quantile edges + per-bin ``(mu_hat, sigma_hat)`` of ``x_i`` + the emission ``kind``; replay reads only X (no y), so transform() is leakage-free."""
     from .engineered_recipes import EngineeredRecipe
 
     if kind not in _DISPERSION_KINDS:
@@ -457,13 +418,11 @@ def _apply_conditional_dispersion_recipe(recipe, X) -> np.ndarray:
     )
 
 
-# Minimum MI uplift a dispersion column must show over BOTH its raw source and
-# its Family-B mean-residual sibling to be admitted. A genuine heteroscedastic
+# Minimum MI uplift a dispersion column must show over BOTH its raw source and its Family-B mean-residual sibling to be admitted. A genuine heteroscedastic
 # fixture lifts MI(|z|) tens of percent over the location features (measured
 # ~0.04-0.05 absolute on the two-bin fixture); on homoscedastic data the uplift
 # is ~0 (|z| is a scaled |residual|) so the column is dropped. 0.01 absolute MI
-# is a conservative margin: well below the genuine uplift, well above the
-# finite-sample MI noise on a null pair.
+# is a conservative margin: well below the genuine uplift, well above the finite-sample MI noise on a null pair.
 _DISPERSION_MIN_MI_UPLIFT: float = 0.01
 
 
@@ -477,15 +436,12 @@ def _dual_uplift_filter(
     n_bins: int,
     min_uplift: float = _DISPERSION_MIN_MI_UPLIFT,
 ) -> list[str]:
-    """Keep only dispersion columns whose ``MI(col; y)`` exceeds BOTH the raw
-    source ``x_i`` and the Family-B mean-residual sibling by ``min_uplift``.
+    """Keep only dispersion columns whose ``MI(col; y)`` exceeds BOTH the raw source ``x_i`` and the Family-B mean-residual sibling by ``min_uplift``.
 
     The mean-residual sibling for a dispersion column built on ``(x_i, x_j)`` is
     ``x_i - E[x_i | bin(x_j)]`` (Family B with the SAME edges). We materialise
-    those siblings once per distinct ``(x_i, x_j)`` pair in the winner set and
-    compare batched MI. Columns that do not beat the cheaper location features are
-    dropped - the self-limit that keeps homoscedastic / canonical fixtures from
-    accreting a redundant dispersion column."""
+    those siblings once per distinct ``(x_i, x_j)`` pair in the winner set and compare batched MI. Columns that do not beat the cheaper location features are
+    dropped - the self-limit that keeps homoscedastic / canonical fixtures from accreting a redundant dispersion column."""
     if not winners:
         return []
     from ._orthogonal_univariate_fe import _mi_classif_batch
@@ -585,15 +541,12 @@ def _device_born_sibling_mi(X: pd.DataFrame, y_bin, sib_names: dict, sib_recipes
     """Sibling MI from the device-resident rebuild, or None when that route does not apply."""
     # DEVICE-BORN route: under STRICT-residency the host-built sib_abs matrix is the
     # ~120 MB host->device upload at this site. Rebuild the |Family-B residual| candidate matrix ON the
-    # device from the small resident operand columns (each (x_i, x_j) sibling recipe carries x_i / x_j /
-    # edges / bin_mean - the SAME bin-code + per-bin-mean gather as the device dispersion builder, only
-    # WITHOUT the /sigma divide -> just subtract + abs), and score with the SAME resident plug-in MI the
-    # host STRICT _mi_classif_batch routes to - collapsing the matrix H2D. The transform is PURE-X /
-    # Y-INDEPENDENT (no OOF / fold / target -> no leak surface) and there is NO divide, so the bin-code /
-    # NaN-fold STRUCTURE is bit-identical AND the values match the host to the last ULP. The dual-uplift
-    # comparison is ADDITIVE on the SAME estimator (cand / raw / sibling MI all route through the resident
-    # plug-in under STRICT), so there is NO uplift-RATIO / baseline-mismatch flip. ``None`` (no cupy /
-    # non-strict / any GPU failure) -> exact host _mi_classif_batch over the host-built sib_abs.
+    # device from the small resident operand columns (each (x_i, x_j) sibling recipe carries x_i / x_j / edges / bin_mean - the SAME bin-code + per-bin-mean gather as
+    # the device dispersion builder, only WITHOUT the /sigma divide -> just subtract + abs), and score with the SAME resident plug-in MI the host STRICT
+    # _mi_classif_batch routes to - collapsing the matrix H2D. The transform is PURE-X / Y-INDEPENDENT (no OOF / fold / target -> no leak surface) and there is NO
+    # divide, so the bin-code / NaN-fold STRUCTURE is bit-identical AND the values match the host to the last ULP. The dual-uplift comparison is ADDITIVE on the SAME
+    # estimator (cand / raw / sibling MI all route through the resident plug-in under STRICT), so there is NO uplift-RATIO / baseline-mismatch flip. ``None`` (no cupy
+    # / non-strict / any GPU failure) -> exact host _mi_classif_batch over the host-built sib_abs.
     sib_pairs = list(sib_names.keys())
     try:
         from ._gpu_strict_fe import fe_gpu_device_born_dual_uplift_enabled
@@ -630,17 +583,13 @@ def hybrid_conditional_dispersion_fe(
     mi_gate_top_k: Optional[int] = None,
     reject_sink: Optional[Callable[..., None]] = None,
 ) -> tuple[pd.DataFrame, list[str], list["EngineeredRecipe"], pd.DataFrame]:
-    """End-to-end conditional-dispersion FE: bound the column set by top raw-MI
-    (cardinality bound on the O(p^2) pair pool), materialise the dispersion-
-    anomaly columns, MI-gate against the raw-baseline floor (Layer 91), keep top
-    ``top_k``.
+    """End-to-end conditional-dispersion FE: bound the column set by top raw-MI (cardinality bound on the O(p^2) pair pool), materialise the dispersion-anomaly
+    columns, MI-gate against the raw-baseline floor (Layer 91), keep top ``top_k``.
 
     The MI gate is the SELF-LIMITER: on homoscedastic data ``|z|`` is a scaled
     ``|residual|`` and clears no uplift over the raw / Family-B sibling, so it is
-    dropped; on pure noise nothing clears the floor; only a genuinely
-    heteroscedastic pair (the conditional spread varies across ``x_j`` bins)
-    survives. Returns ``(X_aug, appended, recipes, scores)``. ``y`` is consumed
-    only by the column-ranking + MI gate; recipes carry no ``y`` -> leak-safe.
+    dropped; on pure noise nothing clears the floor; only a genuinely heteroscedastic pair (the conditional spread varies across ``x_j`` bins) survives. Returns
+    ``(X_aug, appended, recipes, scores)``. ``y`` is consumed only by the column-ranking + MI gate; recipes carry no ``y`` -> leak-safe.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_conditional_dispersion_fe: X must be a pandas DataFrame; " f"got {type(X).__name__}")
@@ -669,14 +618,11 @@ def hybrid_conditional_dispersion_fe(
     if mi_gate and y is not None:
         from ._unified_fe_gate import local_mi_gate
         _gate_top_k = int(mi_gate_top_k) if mi_gate_top_k is not None and mi_gate_top_k > 0 else int(top_k)
-        # DEVICE-BORN route: under STRICT-residency the enc_df matrix is the ~288 MB host->device
-        # upload at this site. Rebuild the conditional-dispersion candidate matrix ON the device from the small
-        # resident operand columns (the recipes carry each column's x_i/x_j/edges/bin_mean/bin_std/kind) and
-        # score with the SAME resident plug-in MI - collapsing the matrix H2D. The transform is PURE-X /
-        # Y-INDEPENDENT (no OOF / fold / target -> no leak surface), so the bin-code / sigma-floor / NaN-fold /
-        # emission-fold STRUCTURE is bit-identical to the host; only the per-row f64 divide differs at ULP (the
-        # per-bin moments are the SAME host-stored recipe constants). ``None`` (no cupy / non-strict / any GPU
-        # failure) -> exact host gate.
+        # DEVICE-BORN route: under STRICT-residency the enc_df matrix is the ~288 MB host->device upload at this site. Rebuild the conditional-dispersion candidate matrix
+        # ON the device from the small resident operand columns (the recipes carry each column's x_i/x_j/edges/bin_mean/bin_std/kind) and score with the SAME resident
+        # plug-in MI - collapsing the matrix H2D. The transform is PURE-X / Y-INDEPENDENT (no OOF / fold / target -> no leak surface), so the bin-code / sigma-floor /
+        # NaN-fold / emission-fold STRUCTURE is bit-identical to the host; only the per-row f64 divide differs at ULP (the per-bin moments are the SAME host-stored recipe
+        # constants). ``None`` (no cupy / non-strict / any GPU failure) -> exact host gate.
         winners_gated: list | None = None
         try:
             from ._gpu_strict_fe import fe_gpu_device_born_dispersion_enabled
@@ -697,13 +643,11 @@ def hybrid_conditional_dispersion_fe(
             )
         else:
             winners = winners_gated
-        # DUAL-UPLIFT GATE: a dispersion column earns its keep ONLY
-        # if it carries MI BEYOND both (a) its raw source x_i and (b) its
+        # DUAL-UPLIFT GATE: a dispersion column earns its keep ONLY if it carries MI BEYOND both (a) its raw source x_i and (b) its
         # Family-B mean-residual sibling x_i - E[x_i|bin(x_j)]. On homoscedastic
         # data |z| is a scaled |residual| -> no uplift over the sibling -> dropped
-        # (self-limiting); a genuine heteroscedastic pair clears both. This is the
-        # discriminating gate the MI floor alone cannot enforce (the floor only
-        # tests "above noise", not "above the cheaper location feature").
+        # (self-limiting); a genuine heteroscedastic pair clears both. This is the discriminating gate the MI floor alone cannot enforce (the floor only tests "above
+        # noise", not "above the cheaper location feature").
         winners = _dual_uplift_filter(
             X, y, enc_df, winners, raw_recipes, n_bins=n_bins,
         )

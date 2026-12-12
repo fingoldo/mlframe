@@ -247,8 +247,7 @@ def test_knn_aggregate_excludes_self_match_when_query_is_ref() -> None:
     ref = rng.uniform(0, 10, (100, 2))
     labels = ref.sum(axis=1)
     out = knn_aggregate(ref, ref, labels, k=5, agg_fns=("mean",))
-    # Every query row is present in the ref pool at distance 0; the self-match
-    # must be excluded so the reported nearest neighbour is a genuinely different point.
+    # Every query row is present in the ref pool at distance 0; the self-match must be excluded so the reported nearest neighbour is a genuinely different point.
     assert (out["_nearest_distance"] > 0).all()
     # A self-match slipping into the mean would pull it toward that row's own label.
     assert not np.allclose(out["mean"], labels)
@@ -302,16 +301,13 @@ def test_frac_diff_d_eq_1_is_first_difference() -> None:
 
 
 def test_frac_diff_per_group_no_bleed() -> None:
-    """Cross-group rows must not bleed: group 2's first K rows should
-    have NaN even though group 1 has earlier rows in the global array.
-    """
+    """Cross-group rows must not bleed: group 2's first K rows should have NaN even though group 1 has earlier rows in the global array."""
     from mlframe.feature_engineering import frac_diff
 
     values = np.arange(20, dtype=np.float64)
     groups = np.array([1] * 10 + [2] * 10)
     fd = frac_diff(values, d=0.5, K=5, group_ids=groups)
-    # group 1: rows 0..4 NaN (no full K), rows 5..9 finite
-    # group 2: rows 10..14 NaN, rows 15..19 finite
+    # group 1: rows 0..4 NaN (no full K), rows 5..9 finite group 2: rows 10..14 NaN, rows 15..19 finite
     assert np.isnan(fd[0:5]).all()
     assert np.isfinite(fd[5:10]).all()
     assert np.isnan(fd[10:15]).all()
@@ -406,8 +402,7 @@ def test_rolling_hurst_finite_on_random_walk() -> None:
 
 
 def test_rolling_dfa_alpha_persistent_for_brownian() -> None:
-    """Brownian motion has DFA alpha ~ 1.5. Our window is small so test
-    sanity / boundedness rather than exact value."""
+    """Brownian motion has DFA alpha ~ 1.5. Our window is small so test sanity / boundedness rather than exact value."""
     from mlframe.feature_engineering import rolling_dfa_alpha
 
     rng = np.random.default_rng(0)
@@ -448,8 +443,7 @@ def _grouped_recursion_inputs(n_groups: int, rows_per_group: int, seed: int = 0)
 
 
 def test_bocpd_serial_parallel_backends_match() -> None:
-    """The prange-over-groups parallel driver must be bit-equivalent to the
-    serial driver (and both to the numpy fallback) on the same input."""
+    """The prange-over-groups parallel driver must be bit-equivalent to the serial driver (and both to the numpy fallback) on the same input."""
     import os
 
     pytest.importorskip("numba")
@@ -505,9 +499,8 @@ def test_oblr_serial_parallel_backends_match() -> None:
 
 
 def test_recursion_dispatch_routes_by_kernel_and_size() -> None:
-    """fe_bocpd (heavy per-row) goes parallel at modest group counts;
-    fe_oblr (trivial per-row) stays serial at small scale and only flips
-    parallel at higher group/sample counts. Env override always wins."""
+    """fe_bocpd (heavy per-row) goes parallel at modest group counts; fe_oblr (trivial per-row) stays serial at small scale and only flips parallel at higher
+    group/sample counts. Env override always wins."""
     import os
     from mlframe.feature_engineering._recursion_dispatch import dispatch_recursion_backend
 
@@ -547,8 +540,7 @@ def _anchor_test_frame(n_wells: int = 10, rows_per_well: int = 250, seed: int = 
 
 
 def test_anchor_numba_cores_match_python_fallback() -> None:
-    """Every anchor feature's njit core must reproduce the list-based Python
-    reference (positions, residuals, EWM weights, window gaps) exactly."""
+    """Every anchor feature's njit core must reproduce the list-based Python reference (positions, residuals, EWM weights, window gaps) exactly."""
     pytest.importorskip("numba")
     from mlframe.feature_engineering import anchor as A
 
@@ -595,10 +587,8 @@ def test_anchor_numba_cores_match_python_fallback() -> None:
 
 def test_per_group_rank_nan_does_not_poison_group() -> None:
     """Regression: scipy.rankdata's default nan_policy='propagate' turns a
-    whole group's ranks to NaN on a single missing value -- silently
-    collapsing any rank-based feature over a NaN-bearing column to an
-    all-NaN ('constant') column. per_group_rank must rank only the finite
-    entries and leave NaN positions NaN."""
+    whole group's ranks to NaN on a single missing value -- silently collapsing any rank-based feature over a NaN-bearing column to an all-NaN ('constant') column.
+    per_group_rank must rank only the finite entries and leave NaN positions NaN."""
     from mlframe.feature_engineering import per_group_rank
 
     # Two groups; each has one NaN. Finite values must still get real ranks.
@@ -615,11 +605,9 @@ def test_per_group_rank_nan_does_not_poison_group() -> None:
 
 
 def test_per_group_rank_njit_matches_scipy_all_methods() -> None:
-    """The whole-batch njit fast path must be bit-identical to a per-group
-    ``scipy.stats.rankdata`` reference across every method/pct/ascending combo,
-    including ties, NaN and inf. Pre-fix this function had no njit path; the
-    reference loop below IS the pre-fix algorithm, so a regression in the
-    kernel (wrong tie rank, wrong ordinal break, wrong pct denominator) trips here.
+    """The whole-batch njit fast path must be bit-identical to a per-group ``scipy.stats.rankdata`` reference across every method/pct/ascending combo, including ties,
+    NaN and inf. Pre-fix this function had no njit path; the reference loop below IS the pre-fix algorithm, so a regression in the kernel (wrong tie rank, wrong
+    ordinal break, wrong pct denominator) trips here.
     """
     from scipy.stats import rankdata
 
@@ -673,8 +661,7 @@ def test_per_group_rank_njit_matches_scipy_all_methods() -> None:
 
 
 def test_quantile_normalize_per_group_survives_nan_heavy_column() -> None:
-    """A column with scattered NaN across every group (e.g. raw GR with
-    ~2% missing) must yield a VARYING normalized feature, not all-NaN."""
+    """A column with scattered NaN across every group (e.g. raw GR with ~2% missing) must yield a VARYING normalized feature, not all-NaN."""
     from mlframe.feature_engineering.stationarity import quantile_normalize_per_group
 
     rng = np.random.default_rng(0)

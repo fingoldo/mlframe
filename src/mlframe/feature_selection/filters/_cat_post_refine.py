@@ -1,17 +1,13 @@
 """Post-screen refinement of cat-interaction pairs for ``cat_interactions``.
 
-Split out of ``cat_interactions.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-the public-looking entries so the orchestrator in
-``run_cat_interaction_step`` continues to call them via the same names.
+Split out of ``cat_interactions.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports the
+public-looking entries so the orchestrator in ``run_cat_interaction_step`` continues to call them via the same names.
 
 What lives here:
   - ``_bootstrap_ii_cis`` (per-pair bootstrap CIs on the II statistic)
-  - ``_anti_redundancy_rerank`` (drop pairs whose II is already explained
-    by an already-kept feature)
+  - ``_anti_redundancy_rerank`` (drop pairs whose II is already explained by an already-kept feature)
   - ``_kfold_stability_filter`` (II stability across K folds)
-  - ``_refine_kway_coordinate_ascent`` (one-pass coordinate refinement
-    of k-way memberships)
+  - ``_refine_kway_coordinate_ascent`` (one-pass coordinate refinement of k-way memberships)
 """
 from __future__ import annotations
 
@@ -24,12 +20,9 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 from .cat_fe_state import CatFEConfig
 from ._cat_kway_materialize import _build_merge_prefix_states, _merge_vars_sorted_insert
 from .info_theory import compute_mi_from_classes, compute_mi_from_classes_weighted, merge_vars
-# ``_materialize_pairs`` / ``_select_top_k_pairs`` /
-# ``resolve_min_interaction_information`` live in ``cat_interactions`` itself
-# (via the kway-materialize sibling re-export); imported lazily inside the
-# function bodies that need them so the
-# ``cat_interactions -> _cat_post_refine -> cat_interactions`` import cycle
-# stays broken.
+# ``_materialize_pairs`` / ``_select_top_k_pairs`` / ``resolve_min_interaction_information`` live in ``cat_interactions`` itself (via the kway-materialize sibling
+# re-export); imported lazily inside the function bodies that need them so the ``cat_interactions -> _cat_post_refine -> cat_interactions`` import cycle stays
+# broken.
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +50,8 @@ def _bootstrap_ii_cis(
 ) -> dict:
     """For each pair in ``selected_idx``, compute bootstrap CI on II. Returns ``{(i, j): (lower, median, upper)}`` per ``cfg.bootstrap_ci_alpha``.
 
-    ``weights``, when given, are sliced alongside each bootstrap
-    subsample and every MI term is computed via the weighted kernel - otherwise a weighted
-    search-phase ``II_obs`` would be checked for stability against an UNWEIGHTED bootstrap null.
+    ``weights``, when given, are sliced alongside each bootstrap subsample and every MI term is computed via the weighted kernel - otherwise a weighted search-phase
+    ``II_obs`` would be checked for stability against an UNWEIGHTED bootstrap null.
 
     Cost: ``n_replicates * top_k * O(n)`` - at n_replicates=20, top_k=32, n=10000 that's ~6.4M merge_vars-equivalents.
     Heavy; gated by user opt-in (``bootstrap_ci_n_replicates > 0``).
@@ -164,8 +156,7 @@ def _anti_redundancy_rerank(
 
     When ``cfg.anti_redundancy_beta == 0`` or ``selected_so_far`` is empty, this is a no-op. Returns ``(scored_arr, selected_idx_reordered)``.
 
-    ``weights``, when given, route the redundancy MI(merged; Z) through
-    the weighted kernel so the anti-redundancy correction matches the weighted search-phase II.
+    ``weights``, when given, route the redundancy MI(merged; Z) through the weighted kernel so the anti-redundancy correction matches the weighted search-phase II.
     """
     if cfg.anti_redundancy_beta <= 0 or not selected_so_far or len(selected_idx) == 0:
         return ii_arr, selected_idx
@@ -210,9 +201,8 @@ def _anti_redundancy_rerank(
                     classes_y=cls_z, freqs_y=freqs_z, dtype=dtype,
                 )
             red_terms.append(mi_to_z)
-        # mRMR-style: subtract β * mean redundancy (mean over selected Z).
-        # ``mean`` per Peng-Ding-Long 2005; max would also work but mean
-        # is the canonical mRMR formulation.
+        # mRMR-style: subtract β * mean redundancy (mean over selected Z). ``mean`` per Peng-Ding-Long 2005; max would also work but mean is the canonical mRMR
+        # formulation.
         mean_red = sum(red_terms) / len(red_terms)
         # ``redundancy`` mode prefers the MOST NEGATIVE II (ascending sort), so the penalty must push the score UP there.
         scored[k] = ii_arr[k] + beta * mean_red if cfg.select_on == "redundancy" else ii_arr[k] - beta * mean_red
@@ -252,9 +242,8 @@ def _kfold_stability_filter(
     """For each top-K survivor, recompute II on K disjoint folds; keep pairs whose II clears the floor on >= ``min_fold_prevalence * K`` folds. Returns
     ``(kept_selected_idx, per_fold_ii_dict)``. No-op (returns inputs unchanged) when ``cfg.n_folds_stability <= 0``.
 
-    ``weights``, when given, are sliced per fold and every per-fold MI
-    term uses the weighted kernel - otherwise a weighted search-phase II would be stability-checked
-    against UNWEIGHTED per-fold statistics.
+    ``weights``, when given, are sliced per fold and every per-fold MI term uses the weighted kernel - otherwise a weighted search-phase II would be
+    stability-checked against UNWEIGHTED per-fold statistics.
 
     Determinism: folds are derived from ``np.arange(n) % K`` - no shuffling, no RNG. Reproducible across runs.
     """
@@ -274,9 +263,8 @@ def _kfold_stability_filter(
     if verbose:
         logger.info("cat-FE: K-fold stability check (K=%d) over %d top-K pair(s)", K, len(selected_idx))
 
-    # ``slice_data`` and the target's fold-local merge depend only on ``f``, not on the outer survivor ``k`` -
-    # precompute once per fold and reuse across every survivor instead of re-merging Y on the same fold slice
-    # once per (k, f) pair. ``None`` marks a too-small fold (mirrors the original per-(k,f) "-inf" skip).
+    # ``slice_data`` and the target's fold-local merge depend only on ``f``, not on the outer survivor ``k`` - precompute once per fold and reuse across every
+    # survivor instead of re-merging Y on the same fold slice once per (k, f) pair. ``None`` marks a too-small fold (mirrors the original per-(k,f) "-inf" skip).
     fold_cache: dict = {}
     for f in range(K):
         mask = fold_ids == f
@@ -376,9 +364,8 @@ def _refine_kway_coordinate_ascent(
 ) -> list:
     """For each k-way result, run ``n_passes`` of coordinate-ascent: try swapping each member with each non-member; keep if joint MI improves. Returns refined kway_results.
 
-    ``weights``, when given, route every swap-candidate MI through the
-    weighted kernel so refinement doesn't drift the weighted seed away from what the weighted search
-    phase actually found."""
+    ``weights``, when given, route every swap-candidate MI through the weighted kernel so refinement doesn't drift the weighted seed away from what the weighted
+    search phase actually found."""
     if n_passes <= 0 or not kway_results:
         return kway_results
     refined: list = []
@@ -391,9 +378,8 @@ def _refine_kway_coordinate_ascent(
         for _ in range(n_passes):
             improved = False
             for pos in range(len(current)):
-                # The other k-1 members are frozen for this position's whole candidate sweep - pre-merge them
-                # once (prefix states keyed by sorted insertion point) instead of re-scanning all k raw columns
-                # for every candidate.
+                # The other k-1 members are frozen for this position's whole candidate sweep - pre-merge them once (prefix states keyed by sorted insertion point) instead of
+                # re-scanning all k raw columns for every candidate.
                 frozen_sorted = sorted(current[:pos] + current[pos + 1 :])
                 prefix_states = _build_merge_prefix_states(factors_data, frozen_sorted, nbins, dtype)
                 for cand in candidate_pool:
@@ -423,9 +409,8 @@ def _refine_kway_coordinate_ascent(
                         current_classes = new_classes
                         current_nuniq = new_nuniq
                         improved = True
-                        # An accepted swap mid-sweep changes what "frozen" (current minus position pos)
-                        # means for the REMAINING candidates at this same pos - rebuild immediately so
-                        # they splice against the just-updated members, not a stale pre-accept snapshot.
+                        # An accepted swap mid-sweep changes what "frozen" (current minus position pos) means for the REMAINING candidates at this same pos - rebuild immediately so they
+                        # splice against the just-updated members, not a stale pre-accept snapshot.
                         frozen_sorted = sorted(current[:pos] + current[pos + 1 :])
                         prefix_states = _build_merge_prefix_states(factors_data, frozen_sorted, nbins, dtype)
                         if verbose >= 2:

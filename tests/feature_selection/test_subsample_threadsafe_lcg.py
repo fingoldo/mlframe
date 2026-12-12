@@ -1,7 +1,6 @@
-"""Regression test for audit2 H1: stratified-subsample njit kernels must not touch the process-global
-np.random state (they used np.random.seed inside njit -> concurrent joblib-threading callers clobbered
-each other). The kernels now use a per-call inline LCG; assert determinism AND that the global stream
-is left untouched.
+"""Regression test for audit2 H1: stratified-subsample njit kernels must not touch the process-global np.random state (they used np.random.seed inside njit ->
+concurrent joblib-threading callers clobbered each other). The kernels now use a per-call inline LCG; assert determinism AND that the global stream is left
+untouched.
 """
 
 import numpy as np

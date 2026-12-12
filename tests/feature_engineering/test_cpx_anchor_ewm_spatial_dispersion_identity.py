@@ -1,18 +1,13 @@
 """Identity-pin regression tests for two algorithmic-complexity optimizations.
 
-CPX2 -- ``anchor.anchor_ewm_features``: O(A^2)-per-segment decayed-sum replaced
-by an O(1)-per-step EWMA recurrence (running accumulators). Output must stay
+CPX2 -- ``anchor.anchor_ewm_features``: O(A^2)-per-segment decayed-sum replaced by an O(1)-per-step EWMA recurrence (running accumulators). Output must stay
 bit-identical up to FP reduction-order (~1e-9).
 
-CPX6 -- ``spatial.knn_label_dispersion_features``: per-query np.bincount /
-np.unique Python loop replaced by dense label codes + np.add.at over an
-(n_q, k) count matrix. Output must stay bit-identical (~1e-9).
+CPX6 -- ``spatial.knn_label_dispersion_features``: per-query np.bincount / np.unique Python loop replaced by dense label codes + np.add.at over an (n_q, k)
+count matrix. Output must stay bit-identical (~1e-9).
 
-Each test pins the NEW output against an independent reference computation of
-the SAME math (not the production code), so it fails if the optimization ever
-regresses to wrong numbers. The benches in
-``src/mlframe/feature_engineering/_benchmarks/`` additionally A/B against the
-real ``git show HEAD`` baseline.
+Each test pins the NEW output against an independent reference computation of the SAME math (not the production code), so it fails if the optimization ever
+regresses to wrong numbers. The benches in ``src/mlframe/feature_engineering/_benchmarks/`` additionally A/B against the real ``git show HEAD`` baseline.
 """
 
 from __future__ import annotations

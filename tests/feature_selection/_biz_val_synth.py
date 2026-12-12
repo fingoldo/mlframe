@@ -5,10 +5,8 @@ The implementation now lives verbatim in
 ~44 existing importers under ``tests/`` keep working without an edit. Nothing here adds
 behaviour -- every name below is the same object as in the ``_synth`` module.
 
-New tests should not import from this shim. The scenario generators are slated to move
-into production (``mlframe.data.datasets``); once they land there, import them from
-production and let this shim shrink. Until then, import from
-``tests.feature_selection._synth.biz_val_synth`` directly.
+New tests should not import from this shim. The scenario generators are slated to move into production (``mlframe.data.datasets``); once they land there, import
+them from production and let this shim shrink. Until then, import from ``tests.feature_selection._synth.biz_val_synth`` directly.
 """
 
 from tests.feature_selection._synth.biz_val_synth import make_signal_plus_noise
@@ -35,11 +33,9 @@ from tests.feature_selection._synth.biz_val_synth import _logreg_auc as _logreg_
 from tests.feature_selection._synth.biz_val_synth import _quantile_bin_local as _quantile_bin_local
 from tests.feature_selection._synth.biz_val_synth import _mi_one as _mi_one
 
-# Literal list of string constants on purpose: vulture only honours ``__all__`` when it
-# parses as an ``ast.Assign`` to a list/tuple of string constants, and its ``_ignore_import``
-# exemption applies only to files literally named ``__init__.py``. Without this, every
-# re-export above would fire as an unused import at confidence 90 in the blocking
-# ``tests-lint-blocking`` vulture job.
+# Literal list of string constants on purpose: vulture only honours ``__all__`` when it parses as an ``ast.Assign`` to a list/tuple of string constants, and its
+# ``_ignore_import`` exemption applies only to files literally named ``__init__.py``. Without this, every re-export above would fire as an unused import at
+# confidence 90 in the blocking ``tests-lint-blocking`` vulture job.
 __all__ = [
     "make_signal_plus_noise",
     "make_correlated_redundant",

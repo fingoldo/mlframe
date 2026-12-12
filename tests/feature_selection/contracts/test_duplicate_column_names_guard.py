@@ -1,15 +1,12 @@
 """Duplicate column-name input-validation guards across the feature selectors.
 
-Generalises the CorrelatedFeaturesSelector duplicate-name fix: a selector that iterates columns by
-label (``X[name]``) returns a DataFrame instead of a Series on duplicate names, and the
-downstream ``.dtype`` access raises ``AttributeError`` (or the wrapped booster raises a
-cryptic error). Each selector below now either handles duplicate names cleanly
-(``pre_screen``) or surfaces a clear, actionable ``ValueError`` at fit entry (RFECV,
-BorutaShap, ShapProxiedFS, HybridSelector) -- never an uncaught low-level crash.
+Generalises the CorrelatedFeaturesSelector duplicate-name fix: a selector that iterates columns by label (``X[name]``) returns a DataFrame instead of a Series
+on duplicate names, and the downstream ``.dtype`` access raises ``AttributeError`` (or the wrapped booster raises a cryptic error). Each selector below now
+either handles duplicate names cleanly (``pre_screen``) or surfaces a clear, actionable ``ValueError`` at fit entry (RFECV, BorutaShap, ShapProxiedFS,
+HybridSelector) -- never an uncaught low-level crash.
 
-Verified pre-fix (via ``git stash`` of the prod file in this worktree): each test below
-raised ``AttributeError: 'DataFrame' object has no attribute 'dtype'`` / ``LightGBMError``
-before the guard landed.
+Verified pre-fix (via ``git stash`` of the prod file in this worktree): each test below raised ``AttributeError: 'DataFrame' object has no attribute 'dtype'`` /
+``LightGBMError`` before the guard landed.
 """
 
 from __future__ import annotations

@@ -4,11 +4,9 @@
 numba-vs-numpy backend choice through the kernel_tuning_cache.  These tests pin the
 two safety contracts that matter regardless of whether a sweep has ever run:
 
-1. **Clean fallback when the cache is unavailable** -- with pyutilz / the cache
-   monkeypatched to ``None`` the lookup must return exactly the hardcoded size gate
+1. **Clean fallback when the cache is unavailable** -- with pyutilz / the cache monkeypatched to ``None`` the lookup must return exactly the hardcoded size gate
    (numba iff both dims clear the min thresholds, numpy otherwise).
-2. **Env-var force-override wins** -- ``MLFRAME_COMPOSITE_CORR_BACKEND`` /
-   ``MLFRAME_COMPOSITE_COLLINEAR_BACKEND`` pin the backend irrespective of size and
+2. **Env-var force-override wins** -- ``MLFRAME_COMPOSITE_CORR_BACKEND`` / ``MLFRAME_COMPOSITE_COLLINEAR_BACKEND`` pin the backend irrespective of size and
    irrespective of the cache, and an unrecognised value is ignored (no silent pin).
 
 Both backends are bit-identical by construction, so this only needs to verify the
@@ -134,8 +132,7 @@ def test_cache_backend_choice_is_honoured(monkeypatch):
 
 
 def test_dispatchers_still_bit_identical_through_ktc_path(monkeypatch):
-    # End-to-end: with the cache absent the dispatchers must still produce results
-    # identical to forcing each backend via the env override (bit-identity invariant
+    # End-to-end: with the cache absent the dispatchers must still produce results identical to forcing each backend via the env override (bit-identity invariant
     # holds regardless of which backend the lookup picks).
     """Dispatchers still bit identical through ktc path."""
     monkeypatch.setattr(kd, "get_ktc_cache", lambda: None)

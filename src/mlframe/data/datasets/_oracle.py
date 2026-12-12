@@ -2,25 +2,20 @@
 
 Two quantities, and the difference between how they are computed is the whole design.
 
-**The ceiling is exact, not estimated.** Every corruption in this package is required to state how it moves
-``true_prob``, so the probability attached to a generated dataset IS the law its labels came from. The best
-achievable Brier score is then ``mean p(1-p)``, the best log-loss ``mean H(p)``, the best accuracy
-``mean max(p, 1-p)``, and the best AUC the probability that a random positive outranks a random negative
-under that law -- all expectations conditional on the realised feature matrix, with no sampling step
-anywhere. The plan's original rule (compute analytically, refuse where no closed form exists) would have
-deleted the corrupted families, which are the ones where a ceiling matters most; requiring the update
-instead keeps both the families and the exactness.
+**The ceiling is exact, not estimated.** Every corruption in this package is required to state how it moves ``true_prob``, so the probability attached to a
+generated dataset IS the law its labels came from. The best achievable Brier score is then ``mean p(1-p)``, the best log-loss ``mean H(p)``, the best accuracy
+``mean max(p, 1-p)``, and the best AUC the probability that a random positive outranks a random negative under that law -- all expectations conditional on the
+realised feature matrix, with no sampling step anywhere. The plan's original rule (compute analytically, refuse where no closed form exists) would have deleted
+the corrupted families, which are the ones where a ceiling matters most; requiring the update instead keeps both the families and the exactness.
 
-**Reference MI is an estimate and is labelled as one.** Binning a large sample is biased and variable, so
-this is ``mi_reference``, never ``true_mi``. Three things follow. An exact value is reported wherever a
-closed form exists -- with independent features and a known ``true_prob``, ``I(X_j; Y) = H(Ybar) -
+**Reference MI is an estimate and is labelled as one.** Binning a large sample is biased and variable, so this is ``mi_reference``, never ``true_mi``. Three
+things follow. An exact value is reported wherever a closed form exists -- with independent features and a known ``true_prob``, ``I(X_j; Y) = H(Ybar) -
 E_x[H(E[p|x])]``, a one-dimensional integral. Several estimators are reported alongside it, and their
 spread is the error bar. And when that spread exceeds the effect anyone would measure with it, the bundle
 says ``unreliable`` rather than handing back a number nobody can defend.
 
-The estimator families here are deliberately disjoint from the MI backends the benchmark's arms use.
-Scoring an arm's ranking against an oracle built from the arm's own estimator measures agreement with
-itself; :func:`assert_estimators_disjoint` makes that a loud failure rather than a quiet one.
+The estimator families here are deliberately disjoint from the MI backends the benchmark's arms use. Scoring an arm's ranking against an oracle built from the
+arm's own estimator measures agreement with itself; :func:`assert_estimators_disjoint` makes that a loud failure rather than a quiet one.
 """
 
 from __future__ import annotations
@@ -87,9 +82,8 @@ def exact_ceiling(true_prob: np.ndarray, metric: str = "auc") -> Ceiling:
         metric: ``"auc"``, ``"brier"``, ``"logloss"`` or ``"accuracy"``.
 
     Returns:
-        A :class:`Ceiling` with ``method="closed_form"`` and zero standard error: these are expectations
-        under a known law, not estimates from a sample, so the only uncertainty left is the label draw --
-        which is a property of the evaluation, not of the ceiling.
+        A :class:`Ceiling` with ``method="closed_form"`` and zero standard error: these are expectations under a known law, not estimates from a sample, so the only
+        uncertainty left is the label draw -- which is a property of the evaluation, not of the ceiling.
 
     Raises:
         ValueError: On an unsupported metric, or on probabilities outside [0, 1] -- both mean the caller is
@@ -234,9 +228,8 @@ def reference_mi(
             hidden tuning parameter that decides the answer on a point-mass or heavy-tailed column.
 
     Returns:
-        Column name to bundle. A bundle whose estimator spread exceeds what the benchmark measures is
-        flagged ``unreliable``, which suppresses the rank-correlation metric rather than reporting a number
-        that depends on which estimator happened to run.
+        Column name to bundle. A bundle whose estimator spread exceeds what the benchmark measures is flagged ``unreliable``, which suppresses the rank-correlation
+        metric rather than reporting a number that depends on which estimator happened to run.
     """
     out: Dict[str, MIBundle] = {}
     for name, values in columns.items():

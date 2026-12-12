@@ -1,9 +1,8 @@
 """Confidence-weighted shrinkage: pull a class/segment's predictions toward neutral when it's weakly discriminative.
 
-A multi-output/multi-segment model (e.g. one probability column per product in a recommender) can have wildly
-different discriminative power per output - some outputs cleanly separate positive from negative rows, others
-barely do better than chance. Ranking on raw probability lets a weak output's noisy scores compete on equal
-footing with a strong output's genuinely informative ones. A 2nd-place Santander-recommendation team's fix:
+A multi-output/multi-segment model (e.g. one probability column per product in a recommender) can have wildly different discriminative power per output - some
+outputs cleanly separate positive from negative rows, others barely do better than chance. Ranking on raw probability lets a weak output's noisy scores compete
+on equal footing with a strong output's genuinely informative ones. A 2nd-place Santander-recommendation team's fix:
 compute each output's OOF ``confidence = mean(prediction | positive) / mean(prediction | negative)`` (how much
 higher predictions run for true positives vs true negatives), then shrink weak-confidence outputs' predictions
 toward a neutral value before ranking - measurably improving MAP@K.
@@ -31,12 +30,10 @@ def compute_oof_confidence(
     Parameters
     ----------
     segment_ids
-        Optional, opt-in: a ``(n_samples,)`` array of per-row segment/group labels (e.g. region, cohort,
-        traffic source). When given, a single global confidence scalar can hide the fact that a model is
-        genuinely reliable for one subpopulation and unreliable for another - a global ratio averages the
-        two away. Returns ``{segment_id: confidence}`` instead, one ratio per distinct value in
-        ``segment_ids``, each computed with the exact same formula restricted to that segment's rows.
-        Omitting this (the default) is bit-identical to the pre-extension single-segment behavior.
+        Optional, opt-in: a ``(n_samples,)`` array of per-row segment/group labels (e.g. region, cohort, traffic source). When given, a single global confidence scalar
+        can hide the fact that a model is genuinely reliable for one subpopulation and unreliable for another - a global ratio averages the two away. Returns
+        ``{segment_id: confidence}`` instead, one ratio per distinct value in ``segment_ids``, each computed with the exact same formula restricted to that segment's
+        rows. Omitting this (the default) is bit-identical to the pre-extension single-segment behavior.
     """
     oof_pred = np.asarray(oof_pred, dtype=np.float64)
     oof_label = np.asarray(oof_label)
@@ -55,10 +52,9 @@ def compute_oof_confidence(
 def _single_oof_confidence(oof_pred: np.ndarray, oof_label: np.ndarray) -> float:
     """Shared, non-recursive body of :func:`compute_oof_confidence`'s single-segment computation."""
     oof_pred = np.asarray(oof_pred, dtype=np.float64)
-    # a dot-product split (dot(pred, label) for the positive sum, total-sum minus that for the negative sum)
-    # avoids materializing two boolean-mask-indexed copies of ``oof_pred`` - ~4.3x faster at n=1M, bit-
-    # identical to the mask-based computation (see bench_confidence_shrinkage.py).
-    # positives are exactly ``label == 1`` (documented semantics): labels like {1, 2} or {-1, 1} must not be summed as counts
+    # a dot-product split (dot(pred, label) for the positive sum, total-sum minus that for the negative sum) avoids materializing two boolean-mask-indexed copies of
+    # ``oof_pred`` - ~4.3x faster at n=1M, bit-identical to the mask-based computation (see bench_confidence_shrinkage.py). positives are exactly ``label == 1``
+    # (documented semantics): labels like {1, 2} or {-1, 1} must not be summed as counts
     label_f = (np.asarray(oof_label) == 1).astype(np.float64)
     n_pos = float(label_f.sum())
     n_neg = float(label_f.shape[0]) - n_pos
@@ -88,9 +84,8 @@ def apply_confidence_shrinkage(
     preds
         ``{output_name: (n_samples,) predictions}``.
     confidences
-        ``{output_name: confidence}`` from :func:`compute_oof_confidence` (or any equivalent measure where
-        higher = more discriminative, ``1.0`` = no signal). When ``segments`` is given for an output name,
-        that output's entry must instead be a ``{segment_id: confidence}`` dict (as returned by
+        ``{output_name: confidence}`` from :func:`compute_oof_confidence` (or any equivalent measure where higher = more discriminative, ``1.0`` = no signal). When
+        ``segments`` is given for an output name, that output's entry must instead be a ``{segment_id: confidence}`` dict (as returned by
         :func:`compute_oof_confidence` called with ``segment_ids``).
     neutral_value
         The value low-confidence predictions shrink toward (e.g. the overall base rate).
@@ -100,14 +95,11 @@ def apply_confidence_shrinkage(
         Confidences at or above this get full weight (``1.0``, no shrinkage); defaults to the max confidence
         actually observed across ``confidences`` (so the most-confident output present is never shrunk).
     segments
-        Optional, opt-in: ``{output_name: (n_samples,) segment_ids}``. A single global confidence scalar
-        applies the same shrinkage strength to every row of an output even when the model is reliably
-        discriminative for one subpopulation and near-random for another - over-shrinking the strong
-        segment, under-shrinking the weak one. When an output name is present here, its shrinkage weight is
-        computed per-segment (from ``confidences[name]``, a ``{segment_id: confidence}`` dict) and applied
-        row-by-row via each row's ``segment_ids`` value; rows whose segment is absent from that dict fall
-        back to ``min_confidence`` (fully shrunk), matching the existing missing-output fallback. Omitting
-        this (the default) is bit-identical to the pre-extension single-confidence-per-output behavior.
+        Optional, opt-in: ``{output_name: (n_samples,) segment_ids}``. A single global confidence scalar applies the same shrinkage strength to every row of an output
+        even when the model is reliably discriminative for one subpopulation and near-random for another - over-shrinking the strong segment, under-shrinking the weak
+        one. When an output name is present here, its shrinkage weight is computed per-segment (from ``confidences[name]``, a ``{segment_id: confidence}`` dict) and
+        applied row-by-row via each row's ``segment_ids`` value; rows whose segment is absent from that dict fall back to ``min_confidence`` (fully shrunk), matching
+        the existing missing-output fallback. Omitting this (the default) is bit-identical to the pre-extension single-confidence-per-output behavior.
 
     Returns
     -------

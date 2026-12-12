@@ -1,9 +1,8 @@
 """Unit tests for the chunked ANOVA F-statistic used by the SHAP-proxied prefilter stage-A.
 
-Parity bar: numerical match with sklearn's ``f_classif`` / ``f_regression`` to float64 tolerance
-on dense randn fixtures, since the prefilter consumes the RANKING and any non-trivial drift would
-shift the survivor set. Auxiliary tests cover the constant-column / degenerate-K sentinel,
-``resolve_batch_size`` priority order, and the psutil-missing fallback."""
+Parity bar: numerical match with sklearn's ``f_classif`` / ``f_regression`` to float64 tolerance on dense randn fixtures, since the prefilter consumes the
+RANKING and any non-trivial drift would shift the survivor set. Auxiliary tests cover the constant-column / degenerate-K sentinel, ``resolve_batch_size``
+priority order, and the psutil-missing fallback."""
 
 from __future__ import annotations
 
@@ -191,23 +190,18 @@ def test_f_classif_input_dtype_upcast(small_classif):
 
     expected, _ = f_classif(X, y)
     got = f_classif_chunked(X32, y, batch_size=8)
-    # f32 inputs: chunked stays in f32 to mirror sklearn's check_X_y dtype contract;
-    # the diff vs sklearn-on-f64 is the float32 SST cancellation, ~3e-6 here.
+    # f32 inputs: chunked stays in f32 to mirror sklearn's check_X_y dtype contract; the diff vs sklearn-on-f64 is the float32 SST cancellation, ~3e-6 here.
     np.testing.assert_allclose(got, expected, rtol=1e-4, atol=1e-6)
 
 
 def test_f_classif_float32_input_matches_sklearn_float32():
-    """Regression for the test_biz_value_cached_f_scores_avoid_recomputation drift: when the
-    caller hands us a float32 X, the chunked path must bit-match sklearn's float32 output
-    so the cached F-scores can be substituted for a fresh ``f_classif(X.values, y)`` call.
-    Pre-iter39 the chunked path silently upcast to float64 and diverged ~4e-4 from sklearn's
-    float32 result, breaking the downstream cache-hit contract.
+    """Regression for the test_biz_value_cached_f_scores_avoid_recomputation drift: when the caller hands us a float32 X, the chunked path must bit-match sklearn's
+    float32 output so the cached F-scores can be substituted for a fresh ``f_classif(X.values, y)`` call. Pre-iter39 the chunked path silently upcast to float64 and
+    diverged ~4e-4 from sklearn's float32 result, breaking the downstream cache-hit contract.
 
-    ``stable=False`` is required here and is not a weakening of the test: byte-identical float32 parity with
-    sklearn and a cancellation-free SST are mutually exclusive, because sklearn itself forms
-    ``total_sumsq - correction``. The stable path is the default because a large-offset column's F is otherwise
-    fabricated (see ``test_f_classif_stable_path_survives_a_large_offset_column``); this test pins the escape
-    hatch the cache-substitution contract needs."""
+    ``stable=False`` is required here and is not a weakening of the test: byte-identical float32 parity with sklearn and a cancellation-free SST are mutually
+    exclusive, because sklearn itself forms ``total_sumsq - correction``. The stable path is the default because a large-offset column's F is otherwise fabricated
+    (see ``test_f_classif_stable_path_survives_a_large_offset_column``); this test pins the escape hatch the cache-substitution contract needs."""
     from sklearn.feature_selection import f_classif
 
     rng = np.random.default_rng(11)
@@ -227,9 +221,8 @@ def test_f_classif_float32_input_matches_sklearn_float32():
 
 
 def test_f_classif_float64_input_matches_sklearn_float64():
-    """Companion to test_f_classif_float32_input_matches_sklearn_float32: float64 path must
-    also bit-match (this was the iter37 invariant — chunked is supposed to be sklearn-parity
-    at the input dtype, not silently more accurate)."""
+    """Companion to test_f_classif_float32_input_matches_sklearn_float32: float64 path must also bit-match (this was the iter37 invariant — chunked is supposed to be
+    sklearn-parity at the input dtype, not silently more accurate)."""
     from sklearn.feature_selection import f_classif
 
     rng = np.random.default_rng(13)
@@ -299,10 +292,8 @@ def test_f_classif_gemm_constant_column_sentinel_parity():
 
 
 def test_f_classif_gemm_auto_disabled_at_float32():
-    """GEMM is auto-disabled when X is float32 to preserve sklearn's float32-parity contract
-    (sgemm reorders sums vs sklearn's safe_sqr.sum, drifting ~4e-4). use_gemm=True must
-    therefore reduce to the legacy K-loop path, producing bit-identical output to
-    use_gemm=False.
+    """GEMM is auto-disabled when X is float32 to preserve sklearn's float32-parity contract (sgemm reorders sums vs sklearn's safe_sqr.sum, drifting ~4e-4).
+    use_gemm=True must therefore reduce to the legacy K-loop path, producing bit-identical output to use_gemm=False.
 
     Pinned on the ``stable=False`` path, which is where that float32 dtype contract lives -- the stable path
     accumulates in float64 by design, so GEMM stays enabled there."""
@@ -328,9 +319,8 @@ def test_f_classif_gemm_default_is_on():
 def test_f_classif_stable_path_survives_a_large_offset_column():
     """A large offset with a real but small within-class difference: the raw-sum SST is pure cancellation noise.
 
-    An epoch-timestamp-scale column (~1.7e9) whose two classes differ by a few units has a true SST many orders
-    below `total_sumsq - correction`'s noise floor, so the raw form produced a meaningless F -- and the
-    `f64 < 0.0` clamp then sent a genuinely discriminative column to -inf, ranking it WORST in the pool. The
+    An epoch-timestamp-scale column (~1.7e9) whose two classes differ by a few units has a true SST many orders below `total_sumsq - correction`'s noise floor, so
+    the raw form produced a meaningless F -- and the `f64 < 0.0` clamp then sent a genuinely discriminative column to -inf, ranking it WORST in the pool. The
     `cancel_floor` and `min == max` guards only catch CONSTANT columns, so this one cleared both.
     """
     rng = np.random.default_rng(3)

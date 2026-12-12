@@ -1,10 +1,8 @@
-"""iter96 cProfile harness: composite-target discovery on a REGRESSION target at 1M rows,
-VARIED CONFIG to escape the iter91-95 saturated default.
+"""iter96 cProfile harness: composite-target discovery on a REGRESSION target at 1M rows, VARIED CONFIG to escape the iter91-95 saturated default.
 
 DIFFERS from the saturated default (``bench_iter91_regression_discovery_1m.py``) on:
-  - ``mi_estimator='knn'`` (Kraskov kNN MI -- completely different code from the binned path
-    that iters 76/91-94 mined; routes through the ``_mi_to_target`` knn branch + ``_auto_base``
-    knn branch + ``_eval`` per-spec MI on the kNN estimator).
+  - ``mi_estimator='knn'`` (Kraskov kNN MI -- completely different code from the binned path that iters 76/91-94 mined; routes through the ``_mi_to_target`` knn
+    branch + ``_auto_base`` knn branch + ``_eval`` per-spec MI on the kNN estimator).
   - ``screening='mi'`` (MI-only -- removes the LightGBM tiny-model Phase B that made the default
     path ~73% external-LightGBM-bound, so the mlframe-own MI screening frames dominate instead).
   - heavier feature mix (50 numeric + 4 low-card categoricals) + more candidate bases
@@ -36,8 +34,7 @@ from ._bench_discovery_shared import run_discovery_fit as _run_discovery_fit
 
 
 def synth_regression(n: int, seed: int = 0):
-    """Heavier regression mix: ~50 numeric features (incl. an AR-style lag base and
-    correlated siblings) + 4 low-cardinality categorical (integer-coded) features."""
+    """Heavier regression mix: ~50 numeric features (incl. an AR-style lag base and correlated siblings) + 4 low-cardinality categorical (integer-coded) features."""
     rng = np.random.default_rng(seed)
     cols = {}
     base = rng.normal(0.0, 1.0, n).cumsum() / np.sqrt(n)

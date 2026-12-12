@@ -6,8 +6,7 @@ computed a second time), `a0`, `dev`, `z`, `z**3`, `z**4`, `filled` and `inds` -
 two boolean masks and six float64 temporaries of the full frame live at once, with no size cap anywhere. On the
 100GB frames this project sizes for, the result is an OOM inside a helper that returns eight numbers.
 
-The statistics now come from a bounded, deterministic row sample. `n` and `p` still report the TRUE shape,
-because they are part of the fingerprint's identity.
+The statistics now come from a bounded, deterministic row sample. `n` and `p` still report the TRUE shape, because they are part of the fingerprint's identity.
 """
 
 from __future__ import annotations

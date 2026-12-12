@@ -5,9 +5,8 @@ Behavioural-only: never asserts source text. Covers:
   - faulthandler.is_enabled() flips True after first call
   - SetErrorMode is invoked on win32 with the WER-suppress flag
 
-Uses real platform branches (no monkeypatching of sys.platform) and
-restores the prior ErrorMode mask in a finalizer to keep the suite
-process clean for sibling tests.
+Uses real platform branches (no monkeypatching of sys.platform) and restores the prior ErrorMode mask in a finalizer to keep the suite process clean for sibling
+tests.
 """
 
 from __future__ import annotations
@@ -45,8 +44,7 @@ def test_enable_returns_true_and_is_idempotent(reset_enabled):
 @pytest.mark.fast
 def test_enable_turns_on_faulthandler(reset_enabled):
     """faulthandler.is_enabled() must be True after enable_crash_reporting()."""
-    # If a sibling test already enabled it, disable first to verify the
-    # *call* is what flips it - not pre-existing state.
+    # If a sibling test already enabled it, disable first to verify the *call* is what flips it - not pre-existing state.
     if faulthandler.is_enabled():
         faulthandler.disable()
     assert not faulthandler.is_enabled()

@@ -1,10 +1,8 @@
 """Regression: ``apply_target_encoding`` integer/bool fast path is bit-identical
 to the generic ``_column_to_str`` + ``pd.Series.map`` path.
 
-The fast path canonicalises + resolves the TE lookup once per DISTINCT integer
-value (then gathers via the ``np.unique`` inverse), skipping the length-n object
-token array the old code materialised purely to feed ``.map``. These pins fail if
-the fast-path gating or the canonical-token contract ever diverges from the
+The fast path canonicalises + resolves the TE lookup once per DISTINCT integer value (then gathers via the ``np.unique`` inverse), skipping the length-n object
+token array the old code materialised purely to feed ``.map``. These pins fail if the fast-path gating or the canonical-token contract ever diverges from the
 generic path. Object/mixed columns must keep taking the (unchanged) generic path.
 """
 
@@ -48,8 +46,7 @@ def test_bool_fastpath_matches_generic():
     n = 10_000
     arr = rng.integers(0, 2, size=n).astype(bool)
     X = pd.DataFrame({"flag": arr})
-    # canonical_group_token(np.bool_(True)) -> "True"; only "True" in lookup,
-    # "False" falls back to global_mean.
+    # canonical_group_token(np.bool_(True)) -> "True"; only "True" in lookup, "False" falls back to global_mean.
     lookup = {"True": 0.8}
     gm = 0.2
     got = apply_target_encoding(X, "flag", {"lookup": lookup, "global_mean": gm})

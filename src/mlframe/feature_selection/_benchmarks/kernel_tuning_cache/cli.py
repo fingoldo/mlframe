@@ -3,8 +3,7 @@
 Inspect / refresh / clear the per-host kernel-tuning cache. Useful for:
 
 * checking which sweep ran on this machine and when;
-* invalidating the cache after a CUDA driver bump if the auto-staleness
-  check ``provenance_changed`` missed it;
+* invalidating the cache after a CUDA driver bump if the auto-staleness check ``provenance_changed`` missed it;
 * forcing a re-sweep on demand without writing a one-off script.
 
 Subcommands::
@@ -31,9 +30,8 @@ Subcommands::
 
 All refresh-* skip a kernel already validly cached for this host; pass --force to re-benchmark.
 
-The cache lives at ``pyutilz.performance.kernel_tuning.cache.cache_path()``
-(``~/.pyutilz/kernel_tuning/{hw_fingerprint}.json`` by default; override
-with ``$PYUTILZ_KERNEL_CACHE_DIR``).
+The cache lives at ``pyutilz.performance.kernel_tuning.cache.cache_path()`` (``~/.pyutilz/kernel_tuning/{hw_fingerprint}.json`` by default; override with
+``$PYUTILZ_KERNEL_CACHE_DIR``).
 """
 from __future__ import annotations
 
@@ -77,9 +75,7 @@ def _cmd_clear(args) -> int:
         print(f"# no cache to clear at {path}", file=sys.stderr)
         return 1
     if not args.yes:
-        # E1 fix (Critic 2): refuse to block on non-TTY stdin (piped
-        # invocation in a CI). Force the operator to pass --yes for
-        # non-interactive runs.
+        # E1 fix (Critic 2): refuse to block on non-TTY stdin (piped invocation in a CI). Force the operator to pass --yes for non-interactive runs.
         if not sys.stdin.isatty():
             print(
                 "# refusing: non-TTY stdin, pass --yes to confirm",
@@ -101,16 +97,12 @@ def _cmd_clear(args) -> int:
 
 
 def _refresh_generic(kernel_label: str, ensure_fn, force: bool = False) -> int:
-    """Shared wrapper used by every refresh-X subcommand. Returns 0 when
-    ``ensure_fn(force=force)`` returns at least one region; 1 otherwise.
+    """Shared wrapper used by every refresh-X subcommand. Returns 0 when ``ensure_fn(force=force)`` returns at least one region; 1 otherwise.
 
-    ``force=False`` (the default): the sweep is SKIPPED when a valid result is
-    already cached for this host -- ``ensure_fn`` returns the cached regions
-    without re-benchmarking. ``force=True`` re-runs the sweep unconditionally.
-    Sweeps that genuinely can't run on the live HW (e.g.
-    hnswlib not installed) return [] -- that's a successful no-op for
-    the API surface but a non-success exit for the operator, so the CLI
-    still reports rc=1. ``refresh-all`` folds these into its rollup."""
+    ``force=False`` (the default): the sweep is SKIPPED when a valid result is already cached for this host -- ``ensure_fn`` returns the cached regions without
+    re-benchmarking. ``force=True`` re-runs the sweep unconditionally. Sweeps that genuinely can't run on the live HW (e.g. hnswlib not installed) return [] --
+    that's a successful no-op for the API surface but a non-success exit for the operator, so the CLI still reports rc=1. ``refresh-all`` folds these into its
+    rollup."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     regions = ensure_fn(force=force)
     if not regions:
@@ -125,14 +117,11 @@ def _refresh_generic(kernel_label: str, ensure_fn, force: bool = False) -> int:
 
 def _refresh_via_new_registry(kernel_label: str, force: bool = False) -> int:
     """A kernel that has been MIGRATED to ``pyutilz.performance.kernel_tuning``:
-    tune it through the new registry (writes the correct backend_choice schema +
-    code_version) instead of the superseded legacy sweep, so the two writers do
-    not collide on the same cache key (the legacy sweep wrote regions without a
-    backend_choice / code_version, which silently shadowed the new dispatcher).
+    tune it through the new registry (writes the correct backend_choice schema + code_version) instead of the superseded legacy sweep, so the two writers do not
+    collide on the same cache key (the legacy sweep wrote regions without a backend_choice / code_version, which silently shadowed the new dispatcher).
 
-    ``force=False`` (default) passes ``skip_existing=True`` to ``tune_spec`` so a
-    kernel whose CURRENT code_version is already cached for this host is NOT
-    re-swept; ``force=True`` evicts and re-sweeps unconditionally."""
+    ``force=False`` (default) passes ``skip_existing=True`` to ``tune_spec`` so a kernel whose CURRENT code_version is already cached for this host is NOT re-swept;
+    ``force=True`` evicts and re-sweeps unconditionally."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     from pyutilz.performance.kernel_tuning import discover_tuners, get_registry, tune_spec
 
@@ -258,9 +247,8 @@ def _cmd_refresh_fe_gpu_binning(args) -> int:
 def _cmd_refresh_all(args) -> int:
     """Re-tune every registered kernel sweep. Saves ~10-30s per kernel.
 
-    Each sweep's exit code is folded into a single return value: 0 if all
-    succeeded, 1 if any failed (the others still ran + persisted on their
-    own merit, so partial success is not a no-op).
+    Each sweep's exit code is folded into a single return value: 0 if all succeeded, 1 if any failed (the others still ran + persisted on their own merit, so
+    partial success is not a no-op).
     """
     rcs = [
         _cmd_refresh(args),
@@ -288,9 +276,8 @@ def main(argv=None) -> int:
         description="Inspect / refresh / clear the per-host kernel-tuning cache.",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
-    # Shared --force flag for every refresh-* command. DEFAULT False: a sweep is skipped when a valid
-    # result is already cached for this host (kernels migrated to the new registry skip by code_version;
-    # legacy ensure_* skip when regions are present). --force re-benchmarks unconditionally.
+    # Shared --force flag for every refresh-* command. DEFAULT False: a sweep is skipped when a valid result is already cached for this host (kernels migrated to the
+    # new registry skip by code_version; legacy ensure_* skip when regions are present). --force re-benchmarks unconditionally.
     _force = argparse.ArgumentParser(add_help=False)
     _force.add_argument(
         "--force", action="store_true",

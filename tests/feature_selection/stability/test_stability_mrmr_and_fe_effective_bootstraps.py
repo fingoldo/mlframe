@@ -1,8 +1,6 @@
-"""Regression tests for mrmr_audit_2026-07-20 B-14/B-15: one degenerate bootstrap subsample used to
-crash the WHOLE stability sweep in both ``StabilityMRMR`` (stability.py) and ``stability_select_fe``
-(_stability_fe.py), unlike their sibling ``_stability_cluster.py`` implementations (which already
-exclude failed draws and divide frequencies by the effective/successful count -- see
-``test_stability_cluster_effective_bootstraps.py``). Both now mirror that pattern.
+"""Regression tests for mrmr_audit_2026-07-20 B-14/B-15: one degenerate bootstrap subsample used to crash the WHOLE stability sweep in both ``StabilityMRMR``
+(stability.py) and ``stability_select_fe`` (_stability_fe.py), unlike their sibling ``_stability_cluster.py`` implementations (which already exclude failed
+draws and divide frequencies by the effective/successful count -- see ``test_stability_cluster_effective_bootstraps.py``). Both now mirror that pattern.
 """
 
 from __future__ import annotations
@@ -14,9 +12,8 @@ from sklearn.base import BaseEstimator
 
 
 class _FlakyEstimator(BaseEstimator):
-    """A tiny sklearn-clone-compatible selector whose .fit() raises on every Nth call, always
-    selecting feature 0 on success -- mirrors the injected-failure pattern used for
-    _stability_cluster.py's sibling regression test."""
+    """A tiny sklearn-clone-compatible selector whose .fit() raises on every Nth call, always selecting feature 0 on success -- mirrors the injected-failure pattern
+    used for _stability_cluster.py's sibling regression test."""
 
     def __init__(self, fail_every: int = 2):
         self.fail_every = fail_every
@@ -70,9 +67,8 @@ class TestStabilityMRMRSurvivesFailedBootstrap:
         assert 0 in m.support_
 
     def test_all_bootstraps_failing_raises_not_silently_succeeds(self):
-        """When EVERY bootstrap fails (the input is fundamentally too small/degenerate, not just
-        unlucky), .fit() must raise a clear RuntimeError -- not silently return a meaningless
-        all-zero-frequency result. Partial failures (tested above) are tolerated; total failure is not."""
+        """When EVERY bootstrap fails (the input is fundamentally too small/degenerate, not just unlucky), .fit() must raise a clear RuntimeError -- not silently return a
+        meaningless all-zero-frequency result. Partial failures (tested above) are tolerated; total failure is not."""
         from mlframe.feature_selection.filters.stability import StabilityMRMR
 
         _FlakyEstimator._calls = 0
@@ -86,8 +82,7 @@ class TestStabilitySelectFeSurvivesFailedBootstrap:
     """B-15: stability_select_fe's _run_bootstraps must not crash when one MRMR sub-fit fails."""
 
     def test_run_bootstraps_excludes_failed_and_continues(self, monkeypatch):
-        """Monkeypatch the resolved MRMR class so every 3rd bootstrap's .fit() raises; _run_bootstraps
-        must return only the successful bootstraps' results, not crash."""
+        """Monkeypatch the resolved MRMR class so every 3rd bootstrap's .fit() raises; _run_bootstraps must return only the successful bootstraps' results, not crash."""
         from mlframe.feature_selection.filters import _stability_fe as mod
 
         calls = {"n": 0}

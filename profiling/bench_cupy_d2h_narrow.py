@@ -1,11 +1,9 @@
 """Isolated microbench (Q2b): narrow the count-matrix D2H from int64 -> int32.
 
-batch_mi_with_noise_gate_cupy D2Hs the (P1, total_size) int64 joint-count matrix
-(``cp.asnumpy(tile_counts)``) -- the top GPU cost after OPT-D (~16% of scene wall,
-the 1050 Ti is PCIe-bound). The per-cell count is bounded by n (rows) so it always
-fits int32 for any realistic n (< 2^31). Casting to int32 on-device before the D2H
-HALVES the transferred bytes and is BYTE-IDENTICAL downstream: _mi_from_counts_cpu
-reads the counts as integers (fx += jc; jc * inv_n) and n << 2^31 so no value changes.
+batch_mi_with_noise_gate_cupy D2Hs the (P1, total_size) int64 joint-count matrix (``cp.asnumpy(tile_counts)``) -- the top GPU cost after OPT-D (~16% of scene
+wall, the 1050 Ti is PCIe-bound). The per-cell count is bounded by n (rows) so it always fits int32 for any realistic n (< 2^31). Casting to int32 on-device
+before the D2H HALVES the transferred bytes and is BYTE-IDENTICAL downstream: _mi_from_counts_cpu reads the counts as integers (fx += jc; jc * inv_n) and n <<
+2^31 so no value changes.
 
 This bench compares: D2H int64 (current) vs on-device cast-to-int32 + D2H int32,
 on the (P1, total_size) shapes the scene gate produces. Run ONE python at a time.

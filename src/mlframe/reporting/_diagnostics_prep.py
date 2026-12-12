@@ -1,17 +1,14 @@
 """The row/column preparation both error diagnostics do, done once per run instead of twice.
 
-``render_split_error_diagnostics`` and ``render_slice_finder_diagnostic`` are separate entry points that a
-report calls one after the other with the SAME frame, targets, task and seed. Each independently computed
-the per-row error, drew the same bounded worst-error-preserving sample from it (same seed, so the same
-indices), capped the same columns and gathered the same rows -- and then handed its own copy of that
-sub-frame to a builder that densified it. The densify alone was measured at 0.29 s on 100k x 200
-all-numeric and 2.55 s with twenty object columns, so doing it twice cost 0.6-5.1 s per run.
+``render_split_error_diagnostics`` and ``render_slice_finder_diagnostic`` are separate entry points that a report calls one after the other with the SAME frame,
+targets, task and seed. Each independently computed the per-row error, drew the same bounded worst-error-preserving sample from it (same seed, so the same
+indices), capped the same columns and gathered the same rows -- and then handed its own copy of that sub-frame to a builder that densified it. The densify alone
+was measured at 0.29 s on 100k x 200 all-numeric and 2.55 s with twenty object columns, so doing it twice cost 0.6-5.1 s per run.
 
-The prep is memoised on the IDENTITY of its inputs rather than their content: hashing a 100 GB frame to
-avoid a 2.5 s densify would be absurd. Identity alone is unsound -- a freed object's id is reused -- so each
-entry holds WEAK references and a hit is confirmed against them; weak, not strong, because pinning the
-caller's frame is exactly what this package's memory rules forbid. The prep result also carries a DenseFeatureMatrix holder over the sub-frame, so
-both callers share one densify without a second identity-keyed cache (20-F15).
+The prep is memoised on the IDENTITY of its inputs rather than their content: hashing a 100 GB frame to avoid a 2.5 s densify would be absurd. Identity alone is
+unsound -- a freed object's id is reused -- so each entry holds WEAK references and a hit is confirmed against them; weak, not strong, because pinning the
+caller's frame is exactly what this package's memory rules forbid. The prep result also carries a DenseFeatureMatrix holder over the sub-frame, so both callers
+share one densify without a second identity-keyed cache (20-F15).
 """
 
 from __future__ import annotations

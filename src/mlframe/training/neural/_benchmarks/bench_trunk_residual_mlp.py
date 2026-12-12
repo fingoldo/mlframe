@@ -19,9 +19,8 @@ def _run_fit(n: int, n_features: int, n_blocks: int, n_epochs: int) -> None:
 
 
 def _run_seed_ensemble(n: int, n_features: int, n_blocks: int, n_epochs: int, n_seeds: int) -> None:
-    """Profile the opt-in seed-ensemble path (fit_seed_ensemble + predict_std + variance curve) -- ``n_seeds``
-    sequential fits dominate wall time here (each an independent full-batch training loop); the point is to
-    confirm the diagnostic-curve bookkeeping around them stays negligible in comparison.
+    """Profile the opt-in seed-ensemble path (fit_seed_ensemble + predict_std + variance curve) -- ``n_seeds`` sequential fits dominate wall time here (each an
+    independent full-batch training loop); the point is to confirm the diagnostic-curve bookkeeping around them stays negligible in comparison.
     """
     X, y = _make_data(n, n_features)
     model = TrunkResidualMLPRegressor(trunk_dim=12, n_blocks=n_blocks, n_epochs=n_epochs, random_state=0)

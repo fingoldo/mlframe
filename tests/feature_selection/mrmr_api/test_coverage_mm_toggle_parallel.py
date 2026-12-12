@@ -1,17 +1,13 @@
 """Regression (A2, re-framed 2026-07-20): the Miller-Madow mi_correction toggle must be active
 during candidate evaluation regardless of ``n_workers``.
 
-Originally this pinned that the toggle reaches the joblib threading workers spawned by
-``score_candidates``'s ``evaluate_candidates`` dispatch (threading.local does not cross into
-worker threads, so the worker had to re-publish the six Wave-8 toggles -- mi_miller_madow was
-once omitted, leaving MM a silent no-op there). That worker pool was permanently retired
-2026-07-19 (``_confirm_predictor.py``'s ``_EVALUATE_CANDIDATES_POOL_ENABLED = False`` -- an
-isolated/warmed A/B found it never wins over the serial fallback at realistic candidate counts),
-so ``_evaluate_candidates_inner`` is no longer reachable via any worker thread; every candidate
-now evaluates on the main thread through ``evaluate_candidate`` (singular), where
-threading.local naturally applies with no forwarding needed. The regression this test guards
-against is therefore now structurally impossible to reintroduce via that path, but the toggle
-correctness itself is still worth pinning against a real ``n_workers>1`` fit.
+Originally this pinned that the toggle reaches the joblib threading workers spawned by ``score_candidates``'s ``evaluate_candidates`` dispatch (threading.local
+does not cross into worker threads, so the worker had to re-publish the six Wave-8 toggles -- mi_miller_madow was once omitted, leaving MM a silent no-op
+there). That worker pool was permanently retired 2026-07-19 (``_confirm_predictor.py``'s ``_EVALUATE_CANDIDATES_POOL_ENABLED = False`` -- an isolated/warmed A/B
+found it never wins over the serial fallback at realistic candidate counts), so ``_evaluate_candidates_inner`` is no longer reachable via any worker thread;
+every candidate now evaluates on the main thread through ``evaluate_candidate`` (singular), where threading.local naturally applies with no forwarding needed.
+The regression this test guards against is therefore now structurally impossible to reintroduce via that path, but the toggle correctness itself is still worth
+pinning against a real ``n_workers>1`` fit.
 """
 
 from __future__ import annotations

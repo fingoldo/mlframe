@@ -1,9 +1,7 @@
 """Uniform adapters over the four mlframe selectors + cascade/ensemble combinators.
 
-Every adapter exposes .fit(X,y) and .transform(X) returning a pandas DataFrame with
-ASCII-safe column names (RFECV mis-handles numpy input; LightGBM rejects names with
-parentheses/commas, which MRMR feature-engineering produces). Cascades chain fitted
-adapters; ensembles union/intersect two raw selected sets.
+Every adapter exposes .fit(X,y) and .transform(X) returning a pandas DataFrame with ASCII-safe column names (RFECV mis-handles numpy input; LightGBM rejects
+names with parentheses/commas, which MRMR feature-engineering produces). Cascades chain fitted adapters; ensembles union/intersect two raw selected sets.
 """
 from __future__ import annotations
 from typing import Any
@@ -99,12 +97,10 @@ class BorutaSel:
 
 class RFECVSel:
     def __init__(self, kind: str, survivor_fe: bool = False):
-        # kind "lgbm_perm": LightGBM estimator but OOF-permutation importance for elimination instead of impurity;
-        # measured +0.029 mean lgbm AUC over impurity across 3 seeds (positive every seed), at ~4-5x fit cost.
-        # survivor_fe (round-3 R3-1): after selection, CV-gate pairwise products/squares of the top survivors and
-        # append the ones that lift 3-fold CV AUC > 1 SE. Recovers a pure-interaction term when BOTH operands survive
-        # elimination (measured +0.015 mean AUC; forms the true inf_a*inf_b). Partial: marginal elimination can drop
-        # one operand first, so it cannot match pre-elimination FE (mrmr_fe). Replays the products at transform.
+        # kind "lgbm_perm": LightGBM estimator but OOF-permutation importance for elimination instead of impurity; measured +0.029 mean lgbm AUC over impurity across 3
+        # seeds (positive every seed), at ~4-5x fit cost. survivor_fe (round-3 R3-1): after selection, CV-gate pairwise products/squares of the top survivors and append
+        # the ones that lift 3-fold CV AUC > 1 SE. Recovers a pure-interaction term when BOTH operands survive elimination (measured +0.015 mean AUC; forms the true
+        # inf_a*inf_b). Partial: marginal elimination can drop one operand first, so it cannot match pre-elimination FE (mrmr_fe). Replays the products at transform.
         self.kind = kind; self.survivor_fe = survivor_fe
         self.name = f"rfecv_{kind}" + ("_fe" if survivor_fe else "")
         self._importance_getter = "permutation" if kind.endswith("_perm") else "auto"
@@ -165,17 +161,15 @@ class RFECVSel:
 class ShapSel:
     name = "shap_proxied"
     def __init__(self, su_seeded_interactions: bool = False):
-        # su_seeded_interactions (A4-4): flip the IN-CLASS opt-in SNR-gated sparse-interaction path.
-        # When True the selector runs its OWN pairwise-SU synergy screen + SNR gate internally (no
-        # externally-seeded product columns), so the bench can compare the prototype seeding against
-        # the production in-class path. Default False preserves the legacy additive selector.
+        # su_seeded_interactions (A4-4): flip the IN-CLASS opt-in SNR-gated sparse-interaction path. When True the selector runs its OWN pairwise-SU synergy screen + SNR
+        # gate internally (no externally-seeded product columns), so the bench can compare the prototype seeding against the production in-class path. Default False
+        # preserves the legacy additive selector.
         self.su_seeded_interactions = bool(su_seeded_interactions)
     def fit(self, X, y):
         from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
         p = X.shape[1]
-        # within_cluster_refine=True + parsimony_tol=0.005: the measured optimum on this bed (beats refine=False in
-        # 4/6 cells, +~0.6pt downstream LGBM AUC, ~half the features). The old refine=False workaround was for the
-        # loose 0.02 tol, now fixed at the class default. See ShapProxiedFS docstring for the calibration.
+        # within_cluster_refine=True + parsimony_tol=0.005: the measured optimum on this bed (beats refine=False in 4/6 cells, +~0.6pt downstream LGBM AUC, ~half the
+        # features). The old refine=False workaround was for the loose 0.02 tol, now fixed at the class default. See ShapProxiedFS docstring for the calibration.
         self.s_ = ShapProxiedFS(
             classification=True, n_splits=3, top_n=20, min_features=8,
             prefilter_top=min(40, p), prefilter_n_estimators=60,
@@ -213,10 +207,9 @@ def _minority_class_count(y: np.ndarray) -> int:
 
 
 class ReliefFSel:
-    """ReliefF ranker (skrebate) as a selector. ReliefF scores features by local
-    near-hit/near-miss separation; we keep features with POSITIVE weight (irrelevant
-    features get <=0 weight under Relief), an adaptive, parameter-light cut. Falls back
-    to top-max(8, sqrt(F)) if none are positive. Pure ranker -> no engineered columns.
+    """ReliefF ranker (skrebate) as a selector. ReliefF scores features by local near-hit/near-miss separation; we keep features with POSITIVE weight (irrelevant
+    features get <=0 weight under Relief), an adaptive, parameter-light cut. Falls back to top-max(8, sqrt(F)) if none are positive. Pure ranker -> no engineered
+    columns.
 
     Rows are subsampled to <=RELIEFF_ROW_CAP for the fit only (ReliefF is O(n^2*F));
     the selected column set is then applied to the full frame. n_neighbors small for speed.

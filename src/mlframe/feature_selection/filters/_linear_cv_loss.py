@@ -58,7 +58,8 @@ def cv_loss_columns_device(columns: "list[np.ndarray]", y: np.ndarray, classific
     ``None`` when the batched route does not apply (regression, more than two classes, no usable device, a fold with one class, a fit that does not converge) and the columns are scored one by one.
 
     The fit is the scaled L2 logistic fit of :func:`_direct_cv_loss` (inverse strength 1, intercept unpenalised) run by ``logistic_cv_newton``: one block per column, the train standardization, the Newton
-    iteration to the step tolerance 1e-9 and the validation log-loss all inside the kernel, one launch a fold (about 30 small fits of 100000 rows each took 0.2 s through the host pool)."""
+    iteration to the step tolerance 1e-9 and the validation log-loss all inside the kernel, one launch a fold (about 30 small fits of 100000 rows each took 0.2 s through the host pool).
+    """
     if not classification or not columns:
         return None
     try:

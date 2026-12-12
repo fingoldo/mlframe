@@ -251,7 +251,8 @@ def hybrid_row_stat_fe(
 ) -> "tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]":
     """Search the row statistics, keep at most ``top_k`` finalists whose held-out MI beats the best raw column significantly (see the module docstring).
 
-    Returns ``(X_aug, appended, recipes, enc_df)``; ``y`` only steers the search and the acceptance, recipes carry the standardisation and the statistic, never ``y``."""
+    Returns ``(X_aug, appended, recipes, enc_df)``; ``y`` only steers the search and the acceptance, recipes carry the standardisation and the statistic, never ``y``.
+    """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_row_stat_fe: X must be a pandas DataFrame; got {type(X).__name__}")
     empty: tuple[pd.DataFrame, list, list, pd.DataFrame] = (X, [], [], pd.DataFrame())

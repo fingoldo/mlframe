@@ -1,9 +1,7 @@
 """Reporting + naming + fairness + container configs for ``mlframe.training.configs``.
 
-Split out from ``configs.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every class is re-exported from
-``configs`` so existing ``from mlframe.training.configs import ReportingConfig``
-(and the other moved names) imports continue to resolve.
+Split out from ``configs.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every class is re-exported from
+``configs`` so existing ``from mlframe.training.configs import ReportingConfig`` (and the other moved names) imports continue to resolve.
 
 What lives here:
   - ``ReportingConfig`` (calibration / training-performance report appearance)
@@ -20,28 +18,22 @@ from typing import ClassVar
 from pydantic import Field, field_validator, model_validator
 
 from ._configs_base import BaseConfig
-# ``ReportingConfig.feature_importance_config`` is typed as
-# ``Optional[FeatureImportanceConfig]``; the latter lives in
-# ``_training_runtime_configs.py``.
+# ``ReportingConfig.feature_importance_config`` is typed as ``Optional[FeatureImportanceConfig]``; the latter lives in ``_training_runtime_configs.py``.
 from ._training_runtime_configs import FeatureImportanceConfig
-# ``training.diagnostics`` is leaf (does not import configs), so importing the
-# opt-in learning-curve config here introduces no cycle.
+# ``training.diagnostics`` is leaf (does not import configs), so importing the opt-in learning-curve config here introduces no cycle.
 from .diagnostics import LearningCurveConfig
 from ._inert_fields import InertFieldsWarningMixin
 from .calibration_params.configs import ConfidenceShrinkageConfig
 from mlframe._conformal_constants import DEFAULT_CONFORMAL_ALPHAS
 
-# Title-metrics token grammar - mirrors metrics.TITLE_METRIC_TOKENS but kept
-# duplicated here to avoid importing from metrics.py at config-class
-# definition time (import-cost concern, plus configs is a foundational
-# module). Keep these two sets in sync; the validator in ReportingConfig
-# falls back gracefully if a new token is added in metrics.py without here.
+# Title-metrics token grammar - mirrors metrics.TITLE_METRIC_TOKENS but kept duplicated here to avoid importing from metrics.py at config-class definition time
+# (import-cost concern, plus configs is a foundational module). Keep these two sets in sync; the validator in ReportingConfig falls back gracefully if a new token
+# is added in metrics.py without here.
 _REPORTING_ALLOWED_TITLE_TOKENS: FrozenSet[str] = frozenset({
     "ICE", "BR", "BR_DECOMP", "ECE", "CMAEW",
     "COV", "LL", "ROC_AUC", "PR_AUC", "DENS",
-    # (binary classification title tokens).
-    # Gini deliberately NOT a token: =2*AUC-1, redundant with ROC_AUC for
-    # chart-title use; available in metrics dict as "Gini" anyway.
+    # (binary classification title tokens). Gini deliberately NOT a token: =2*AUC-1, redundant with ROC_AUC for chart-title use; available in metrics dict as "Gini"
+    # anyway.
     "KS", "MCC", "BSS",
     # PR/RE/F1 at the 0.5 threshold, and at the F1-optimal threshold tuned on val.
     "PRF", "PRF_TUNED",
@@ -52,43 +44,33 @@ class ReportingConfig(BaseConfig):
     """Look of the calibration / training performance report.
 
     Scope: report appearance + per-metric title composition + histogram
-    subplot toggles. Filesystem paths live on ``OutputConfig``;
-    feature-importance plot parameters live on ``FeatureImportanceConfig``
-    (referenced via ``feature_importance_config``).
+    subplot toggles. Filesystem paths live on ``OutputConfig``; feature-importance plot parameters live on ``FeatureImportanceConfig`` (referenced via
+    ``feature_importance_config``).
 
-    Title-metric composition is an ordered string template
-    ``title_metrics_template``. The grammar is validated at config
-    construction time so an invalid template fails before training
-    starts, not mid-figure.
+    Title-metric composition is an ordered string template ``title_metrics_template``. The grammar is validated at config construction time so an invalid template
+    fails before training starts, not mid-figure.
 
     Token grammar (closed set, case-insensitive on input):
       - ``ICE``: integral calibration error
       - ``BR``: Brier loss (bare)
-      - ``BR_DECOMP``: Brier with REL/RES/UNC decomposition parenthetical
-        (mutually exclusive with ``BR``)
+      - ``BR_DECOMP``: Brier with REL/RES/UNC decomposition parenthetical (mutually exclusive with ``BR``)
       - ``ECE``: standard expected calibration error
       - ``CMAEW``: mlframe-native power-weighted calibration MAE
       - ``COV``: bin coverage
       - ``LL``: log loss
-      - ``ROC_AUC``: ROC AUC (with grouped variant in brackets when
-        group_ids supplied)
+      - ``ROC_AUC``: ROC AUC (with grouped variant in brackets when group_ids supplied)
       - ``PR_AUC``: PR AUC (followed by PR/RE/F1 trailing)
       - ``DENS``: bin density [max;min]
 
-    Tokens render in the order given. Whitespace-separated. Duplicates
-    rejected. Unknown tokens rejected. Empty string is legal (title gets
-    only the user-supplied prefix).
+    Tokens render in the order given. Whitespace-separated. Duplicates rejected. Unknown tokens rejected. Empty string is legal (title gets only the user-supplied
+    prefix).
 
-    Histogram subplot (``show_prob_histogram``, default False) draws a
-    predicted-probability histogram under the reliability scatter, sharing
-    the X axis. It is off by default because bubble area and the inline
-    label already state each bin's population, so the panel spends a third
-    of the figure restating it. Y-scale defaults to linear; override via
+    Histogram subplot (``show_prob_histogram``, default False) draws a predicted-probability histogram under the reliability scatter, sharing the X axis. It is off
+    by default because bubble area and the inline label already state each bin's population, so the panel spends a third of the figure restating it. Y-scale
+    defaults to linear; override via
     ``prob_histogram_yscale="log" | "auto"`` (``"auto"`` picks log when
-    ``max(hits)/max(min(hits),1) > 100``). Inline per-bin population
-    text labels next to scatter points are independently controlled by
-    ``show_inline_population_labels`` so users can keep both, drop both, or
-    keep only one.
+    ``max(hits)/max(min(hits),1) > 100``). Inline per-bin population text labels next to scatter points are independently controlled by
+    ``show_inline_population_labels`` so users can keep both, drop both, or keep only one.
     """
 
     # Floats not ints: every chart layer downstream (FigureSpec.figsize) already takes
@@ -101,55 +83,42 @@ class ReportingConfig(BaseConfig):
     display_sample_size: int = 0
     show_feature_names: bool = False
 
-    # Per-split metric computation gates (lifted from the trainer-internal
-    # TrainingControlConfig so suite users can disable train-set metrics for
-    # speed, or enable them for overfit diagnostics). Defaults match the
-    # historical trainer-internal hardcoded defaults.
+    # Per-split metric computation gates (lifted from the trainer-internal TrainingControlConfig so suite users can disable train-set metrics for speed, or enable
+    # them for overfit diagnostics). Defaults match the historical trainer-internal hardcoded defaults.
     compute_trainset_metrics: bool = False
     compute_valset_metrics: bool = True
     compute_testset_metrics: bool = True
 
-    # Custom ICE / RICE metric callables (signature: (y_true, y_score) -> float).
-    # When None, the trainer falls back to the mlframe-native ICE built from
+    # Custom ICE / RICE metric callables (signature: (y_true, y_score) -> float). When None, the trainer falls back to the mlframe-native ICE built from
     # compute_probabilistic_multiclass_error.
     custom_ice_metric: Optional[Callable] = None
     custom_rice_metric: Optional[Callable] = None
 
-    # Histogram subplot - independent toggles for the histogram itself and
-    # for the inline population annotations on the scatter plot.
+    # Histogram subplot - independent toggles for the histogram itself and for the inline population annotations on the scatter plot.
     show_prob_histogram: bool = False
-    # Linear, not "auto". The auto rule flipped to log whenever the population skew exceeded 100x, which on a
-    # rare-event target is always -- and a log axis whose only labelled tick reads "10^2" states a scale and no
-    # values. "auto" is still available for a caller who wants the old behaviour.
+    # Linear, not "auto". The auto rule flipped to log whenever the population skew exceeded 100x, which on a rare-event target is always -- and a log axis whose only
+    # labelled tick reads "10^2" states a scale and no values. "auto" is still available for a caller who wants the old behaviour.
     prob_histogram_yscale: Literal["auto", "log", "linear"] = "linear"
     show_inline_population_labels: bool = True
 
-    # Title-metrics template. Validator parses + populates title_metrics_tokens.
-    # added KS / MCC / BSS to the default per user
-    # preference - the most informative single-number summaries beyond
-    # the calibration / AUC family. Gini is available as a token but
-    # not in default (it's algebraically derivable from ROC_AUC).
-    # ``BR`` rather than ``BR_DECOMP``: the decomposition renders as ``BR=20.5%(RL0.0%+U23.8%-RS3.2%)``, the
-    # longest token in the headline and the one a reader cannot decode without knowing the Murphy identity.
+    # Title-metrics template. Validator parses + populates title_metrics_tokens. added KS / MCC / BSS to the default per user preference - the most informative
+    # single-number summaries beyond the calibration / AUC family. Gini is available as a token but not in default (it's algebraically derivable from ROC_AUC). ``BR``
+    # rather than ``BR_DECOMP``: the decomposition renders as ``BR=20.5%(RL0.0%+U23.8%-RS3.2%)``, the longest token in the headline and the one a reader cannot decode
+    # without knowing the Murphy identity.
     title_metrics_template: str = "ICE BR ECE CMAEW LL ROC_AUC PR_AUC KS MCC BSS PRF PRF_TUNED"
-    # Populated by the model_validator after title_metrics_template is validated.
-    # Stored as a tuple so downstream hot-path code (fast_calibration_report)
-    # never has to re-parse the string. Do not set directly - it is overwritten
-    # at construction.
+    # Populated by the model_validator after title_metrics_template is validated. Stored as a tuple so downstream hot-path code (fast_calibration_report) never has to
+    # re-parse the string. Do not set directly - it is overwritten at construction.
     title_metrics_tokens: Tuple[str, ...] = ()
 
-    # token-based regression chart title. Default keeps
-    # the historical 4 tokens (MAE/RMSE/MaxError/R2) and adds RMSLE,
-    # Spearman, MBE per user feedback. Empty tokens (e.g. RMSLE on a
-    # signed target) gracefully render as empty fragments.
+    # token-based regression chart title. Default keeps the historical 4 tokens (MAE/RMSE/MaxError/R2) and adds RMSLE, Spearman, MBE per user feedback. Empty tokens
+    # (e.g. RMSLE on a signed target) gracefully render as empty fragments.
     regression_title_metrics_tokens: Tuple[str, ...] = (
         "MAE", "RMSE", "MaxError", "R2",
         "RMSLE", "Spearman", "MBE",
     )
 
-    # MASE seasonality (Hyndman & Koehler 2006): the lag of the seasonal-naive forecast whose train MAE scales MASE.
-    # The suite computes that scale on the train target (row order) at this lag and stamps it next to the metric.
-    # Common values: 1 (simple naive), 7 (daily->weekly), 12 (monthly->yearly), 24 (hourly->daily).
+    # MASE seasonality (Hyndman & Koehler 2006): the lag of the seasonal-naive forecast whose train MAE scales MASE. The suite computes that scale on the train target
+    # (row order) at this lag and stamps it next to the metric. Common values: 1 (simple naive), 7 (daily->weekly), 12 (monthly->yearly), 24 (hourly->daily).
     mase_seasonality: int = Field(default=1, ge=1)
 
     # backend x output-format DSL. See ``mlframe.reporting.output.parse_plot_output_dsl`` for grammar.
@@ -157,32 +126,28 @@ class ReportingConfig(BaseConfig):
     # Default keeps interactive plotly HTML (for sharing / jupyter) + matplotlib PNG (10-20x faster, no Chromium). Routing PNG export through kaleido spends 12-15s per figure on a Chromium ``page.reload()``; on a 4-model x VAL+TEST x N-ensemble suite this ballooned to MINUTES of pure chart-export wall-time. Users who need plotly PNG explicitly set ``"plotly[html,png]"``.
     plot_outputs: str = "plotly[html] + matplotlib[png]"
 
-    # Per-format output subfolders. With the default ``plot_outputs`` every figure is written twice -- an interactive
-    # HTML and a static PNG -- into ONE directory, so a multi-model suite leaves hundreds of files of two kinds
-    # interleaved and "give me the PNGs" becomes a manual filter. True (default) writes each format into its own
-    # subfolder of the report directory (``png/...png``, ``html/...html``); the file NAMES are unchanged, so a caller
-    # that knows the flat name finds the file by prepending the format directory. False restores the flat layout.
+    # Per-format output subfolders. With the default ``plot_outputs`` every figure is written twice -- an interactive HTML and a static PNG -- into ONE directory, so
+    # a multi-model suite leaves hundreds of files of two kinds interleaved and "give me the PNGs" becomes a manual filter. True (default) writes each format into its
+    # own subfolder of the report directory (``png/...png``, ``html/...html``); the file NAMES are unchanged, so a caller that knows the flat name finds the file by
+    # prepending the format directory. False restores the flat layout.
     plot_format_subfolders: bool = True
 
-    # Render and save the report artifacts (figures, the combined HTML index) on background workers while the next model trains.
-    # ``"auto"`` (default) turns it on when charts are saved under a data_dir and the machine has >= 3 physical cores, and keeps
-    # it off in an interactive session (inline display must stay in order); True/False force it. The numeric metrics, the
-    # logged report and everything the training flow reads back stay synchronous; every queued artifact is finished (or reported
-    # as failed, by name, in a WARNING and ``metadata["async_render"]``) before the suite returns.
+    # Render and save the report artifacts (figures, the combined HTML index) on background workers while the next model trains. ``"auto"`` (default) turns it on when
+    # charts are saved under a data_dir and the machine has >= 3 physical cores, and keeps it off in an interactive session (inline display must stay in order);
+    # True/False force it. The numeric metrics, the logged report and everything the training flow reads back stay synchronous; every queued artifact is finished (or
+    # reported as failed, by name, in a WARNING and ``metadata["async_render"]``) before the suite returns.
     async_render: Union[bool, Literal["auto"]] = "auto"
-    # "thread": workers share the process and overlap GIL-releasing native training (GBDT fit/predict) and I/O, with no copies.
-    # "process": spawned workers with big arrays handed over through shared memory; real parallelism for drawing, at the cost
-    # of a worker start and a one-time copy of each array into shared memory.
+    # "thread": workers share the process and overlap GIL-releasing native training (GBDT fit/predict) and I/O, with no copies. "process": spawned workers with big
+    # arrays handed over through shared memory; real parallelism for drawing, at the cost of a worker start and a one-time copy of each array into shared memory.
     async_render_backend: Literal["thread", "process"] = "thread"
     # None = a quarter of the physical cores, at least one, so training keeps the rest.
     async_render_workers: Optional[int] = Field(default=None, ge=1)
     # Submitting blocks while the bytes referenced by queued renders exceed this, bounding memory if workers fall behind.
     async_render_max_pending_mb: float = Field(default=512.0, gt=0)
 
-    # Colormap for the reliability diagram's bubbles (and the bin-population panel when it is enabled). The library
-    # default is the diverging ``RdYlBu``, which suits the signed calibration gap the bubbles are coloured by: red
-    # over-confident, pale calibrated, blue under-confident. ``None`` keeps that default; any matplotlib colormap
-    # name overrides it for the run, so a report can be matched to a house palette without editing the chart.
+    # Colormap for the reliability diagram's bubbles (and the bin-population panel when it is enabled). The library default is the diverging ``RdYlBu``, which suits
+    # the signed calibration gap the bubbles are coloured by: red over-confident, pale calibrated, blue under-confident. ``None`` keeps that default; any matplotlib
+    # colormap name overrides it for the run, so a report can be matched to a house palette without editing the chart.
     calibration_colormap: Optional[str] = None
 
     # Opt-out for jupyter inline plot display.
@@ -232,12 +197,10 @@ class ReportingConfig(BaseConfig):
     quantile_panels: str = (
         "RELIABILITY COVERAGE PINBALL_BY_ALPHA INTERVAL_BAND WIDTH_DIST PIT_HIST " "QUANTILE_RELIABILITY PINBALL_DECOMP QUANTILE_CROSSING FAN_CHART"
     )
-    # None (default) renders the regression report as THREE separate figures via
-    # ``compose_regression_report_figures`` -- "{plot_file}_predictions"/"_residuals"/"_res_dist_and_acf" -- each
-    # answering one question (is the fit good / where do the errors live / are the residuals well-behaved
-    # noise) instead of every diagnostic sharing one combined grid. Set an explicit space-separated token
-    # string (see ``ALLOWED_REGRESSION_PANEL_TOKENS`` in ``mlframe.reporting.charts.regression``) to opt back
-    # into the legacy single-figure behaviour with exactly that panel set, in one file.
+    # None (default) renders the regression report as THREE separate figures via ``compose_regression_report_figures`` --
+    # "{plot_file}_predictions"/"_residuals"/"_res_dist_and_acf" -- each answering one question (is the fit good / where do the errors live / are the residuals
+    # well-behaved noise) instead of every diagnostic sharing one combined grid. Set an explicit space-separated token string (see ``ALLOWED_REGRESSION_PANEL_TOKENS``
+    # in ``mlframe.reporting.charts.regression``) to opt back into the legacy single-figure behaviour with exactly that panel set, in one file.
     regression_panels: Optional[str] = None
 
     # Calibration binning strategy for the reliability diagram + ECE bins. ``"auto"`` (default) picks quantile (equal-population) bins under a rare-event base rate where uniform bins collapse to <=2 populated bins, uniform otherwise. ``"uniform"`` / ``"quantile"`` force one strategy.
@@ -254,10 +217,9 @@ class ReportingConfig(BaseConfig):
     # Row cap for the regression pred-vs-actual scatter (extremes-preserving subsample keeps the worst-error points). 5000 is dense enough to read the residual structure while bounding render cost; raise for finer detail, lower for faster figures.
     regression_scatter_sample_size: int = 5000
 
-    # Standalone post-fit diagnostics wired into the per-(model, split) report path. All are cheap (reuse the
-    # already-computed preds / errors / importances on a bounded subsample) so they default ON; each can be disabled
-    # individually for hot loops. The ones whose summed cost dominated a production run (PDP/ICE, SHAP, slice finder, and the
-    # per-(model, split) model card / risk-coverage) are opt-in, as are non-tree SHAP and the learning curve.
+    # Standalone post-fit diagnostics wired into the per-(model, split) report path. All are cheap (reuse the already-computed preds / errors / importances on a
+    # bounded subsample) so they default ON; each can be disabled individually for hot loops. The ones whose summed cost dominated a production run (PDP/ICE, SHAP,
+    # slice finder, and the per-(model, split) model card / risk-coverage) are opt-in, as are non-tree SHAP and the learning curve.
     #
     # PDP/ICE for the top feature-importance features when a fitted model + feature frame are present. Rows are
     # subsampled to ``pdp_sample`` before any predict, so cost is ``pdp_grid`` predicts independent of n -- but each predict is
@@ -272,36 +234,28 @@ class ReportingConfig(BaseConfig):
     # Friedman-Popescu H-statistic heatmap: pairwise interaction strength over the top features. Cost is C(k,2) 2-D PDP
     # surfaces (grid^2 predicts each; k capped at ``interaction_strength_max_features``), so total time scales with the
     # model's predict latency -- unpredictable from data size alone. Default-ON but gated by a per-predict TIME probe:
-    # the render measures one predict on the sample, projects the full C(k,2)*grid^2 cost, and skips (logged) when the
-    # projection exceeds ``interaction_strength_max_seconds``. So it auto-runs for small-k / fast-predict models and
-    # self-skips for slow ones instead of forcing every user to opt in.
+    # the render measures one predict on the sample, projects the full C(k,2)*grid^2 cost, and skips (logged) when the projection exceeds
+    # ``interaction_strength_max_seconds``. So it auto-runs for small-k / fast-predict models and self-skips for slow ones instead of forcing every user to opt in.
     interaction_strength_charts: bool = True
     interaction_strength_max_features: int = 8
-    # Wall-clock budget for the post-fit diagnostics block AS A WHOLE, checked between diagnostics.
-    # Without it only one member carried a cap, so a run skipped that one for being projected at 20s and then
-    # spent six and a half minutes on the uncapped rest -- longer than the model fit it was describing.
-    # 0 disables the budget and renders everything regardless of cost.
-    # Which models get the expensive model-explanation diagnostics (SHAP, PDP/ICE, slice finder,
-    # interaction strength). "best" renders them for the primary model only; ensemble variants keep their
-    # metric and calibration panels, which is what actually distinguishes them. "all" restores rendering
-    # them for every model -- a production run drew five identical SHAP surfaces for five aggregations of
-    # two members correlated at 0.996.
+    # Wall-clock budget for the post-fit diagnostics block AS A WHOLE, checked between diagnostics. Without it only one member carried a cap, so a run skipped that
+    # one for being projected at 20s and then spent six and a half minutes on the uncapped rest -- longer than the model fit it was describing. 0 disables the budget
+    # and renders everything regardless of cost. Which models get the expensive model-explanation diagnostics (SHAP, PDP/ICE, slice finder, interaction strength).
+    # "best" renders them for the primary model only; ensemble variants keep their metric and calibration panels, which is what actually distinguishes them. "all"
+    # restores rendering them for every model -- a production run drew five identical SHAP surfaces for five aggregations of two members correlated at 0.996.
     heavy_diagnostics_for: Literal["best", "all"] = "best"  # a typo used to fall back to "best" with only a log line
 
     diagnostics_max_seconds: float = 300.0
 
-    # Restrict individual post-fit diagnostics to some splits: ``{"decile_table": ("test",), "interaction_strength": ("test",)}`` runs
-    # those two on the test split only (val is the early-stopping split, so its numbers are optimistic and the test report is the one
-    # read). A diagnostic with no entry runs on every split, so ``None`` (default) changes nothing. The skip is recorded under
-    # ``charts["skipped"]`` with this knob named as the reason.
+    # Restrict individual post-fit diagnostics to some splits: ``{"decile_table": ("test",), "interaction_strength": ("test",)}`` runs those two on the test split
+    # only (val is the early-stopping split, so its numbers are optimistic and the test report is the one read). A diagnostic with no entry runs on every split, so
+    # ``None`` (default) changes nothing. The skip is recorded under ``charts["skipped"]`` with this knob named as the reason.
     diagnostic_splits: Optional[Dict[str, Tuple[str, ...]]] = None
 
-    # Cost of one false positive vs one false negative, e.g. ``{"fp": 1.0, "fn": 12.0}``. Only the RATIO matters.
-    # Every crisp classification metric in the report describes a decision rule at 0.5 -- a default nobody chose,
-    # and a poor one at a 2.6% base rate. With costs given, the honest-diagnostics threshold block selects the
-    # cost-minimising threshold on OOF and reports it beside the 0.5 rule; without them it falls back to F1 and
-    # says so, because F1 silently prices the two mistakes equally. The block REPORTS only: the predictions the
-    # rest of the suite scores are untouched either way.
+    # Cost of one false positive vs one false negative, e.g. ``{"fp": 1.0, "fn": 12.0}``. Only the RATIO matters. Every crisp classification metric in the report
+    # describes a decision rule at 0.5 -- a default nobody chose, and a poor one at a 2.6% base rate. With costs given, the honest-diagnostics threshold block selects
+    # the cost-minimising threshold on OOF and reports it beside the 0.5 rule; without them it falls back to F1 and says so, because F1 silently prices the two
+    # mistakes equally. The block REPORTS only: the predictions the rest of the suite scores are untouched either way.
     decision_costs: Optional[dict] = None
 
     interaction_strength_max_seconds: float = 20.0
@@ -325,11 +279,9 @@ class ReportingConfig(BaseConfig):
     # Multi-dim weak-slice search on the precomputed per-row error (no model calls); finds the worst feature-value regions.
     # The feature-combination enumeration costs ~3s per model on wide frames (586s over 213 calls in production). OPT-IN: set True.
     slice_finder: bool = False
-    # Skip the EXPENSIVE post-fit diagnostics (slice_finder combo-enumeration, PDP/ICE, SHAP panels)
-    # when a regression model's predictions have COLLAPSED to ~constant (pred_std << target_std AND
-    # R^2 < 0). A collapsed model carries no signal to slice/explain, and those panels otherwise burn
-    # minutes of Chromium/kaleido + enumeration per collapsed (composite) target. Cheap tabular
-    # diagnostics still run. Default ON; set False to always render every panel.
+    # Skip the EXPENSIVE post-fit diagnostics (slice_finder combo-enumeration, PDP/ICE, SHAP panels) when a regression model's predictions have COLLAPSED to ~constant
+    # (pred_std << target_std AND R^2 < 0). A collapsed model carries no signal to slice/explain, and those panels otherwise burn minutes of Chromium/kaleido +
+    # enumeration per collapsed (composite) target. Cheap tabular diagnostics still run. Default ON; set False to always render every panel.
     skip_expensive_diagnostics_on_collapse: bool = True
     # Decision-curve net-benefit analysis for binary targets (needs only y_true + positive-class score).
     decision_curve: bool = True
@@ -337,17 +289,14 @@ class ReportingConfig(BaseConfig):
     calibration_drift: bool = True
     # Target ACF/PACF when the split carries timestamps (serial-dependence diagnostic on the target series).
     target_acf: bool = True
-    # Adversarial-validation panel (train-vs-test/val "will my CV transfer?" check): trains its own LightGBM
-    # classifier(s) on the full feature frame, so cost scales with column count independent of the fitted
-    # model's own cost -- measured ~275s (163s classifier fit + panel render) on a 549-column / 100k-row frame,
-    # dwarfing a 20-iteration CatBoost fit's own ~5s. Unlike every other diagnostic in this file it had no
-    # opt-out until this flag was added -- it always fired whenever train+test/val frames were available.
-    # Default ON (unchanged behavior for existing callers); set False for wide-frame hot loops / integration
-    # tests that don't need the drift read.
+    # Adversarial-validation panel (train-vs-test/val "will my CV transfer?" check): trains its own LightGBM classifier(s) on the full feature frame, so cost scales
+    # with column count independent of the fitted model's own cost -- measured ~275s (163s classifier fit + panel render) on a 549-column / 100k-row frame, dwarfing a
+    # 20-iteration CatBoost fit's own ~5s. Unlike every other diagnostic in this file it had no opt-out until this flag was added -- it always fired whenever
+    # train+test/val frames were available. Default ON (unchanged behavior for existing callers); set False for wide-frame hot loops / integration tests that don't
+    # need the drift read.
     adversarial_validation: bool = True
-    # SHAP beeswarm + top-K dependence. For TREE models it uses the exact TreeExplainer (cost scales with the explained-row
-    # cap not n); for NON-tree models the slow KernelExplainer path stays OFF unless ``shap_allow_kernel``. ~11s per model
-    # in production (2366s over 213 calls), so OPT-IN: set True.
+    # SHAP beeswarm + top-K dependence. For TREE models it uses the exact TreeExplainer (cost scales with the explained-row cap not n); for NON-tree models the slow
+    # KernelExplainer path stays OFF unless ``shap_allow_kernel``. ~11s per model in production (2366s over 213 calls), so OPT-IN: set True.
     shap_panels: bool = False
     shap_max_rows: int = 20000
     shap_top_k: int = 6
@@ -382,9 +331,8 @@ class ReportingConfig(BaseConfig):
     calibration_by_feature_charts: bool = True
     # 2D calibration-ECE heatmap for binary targets: quantile-bin the TOP-2-importance features into a grid and show per-cell |mean(score)-mean(true)| on an RdYlGn_r heatmap, surfacing a LOCALIZED miscalibration pocket at a joint corner (high f0 AND high f1) that the pooled / 1D per-feature views average away. Headline = worst-cell ECE + its (f_x bin, f_y bin) location. Default-ON when charts saved AND a feature frame is present; a no-op otherwise.
     calibration_heatmap_2d_charts: bool = True
-    # Opt-in learning curve (holdout score vs train size). ``None`` / ``enabled=False`` skips it: it is K full refits
-    # by construction, the documented cost-gated exception to "cheap diagnostics default on". Set
-    # ``LearningCurveConfig(enabled=True)`` (optionally ``warm_start=True`` / ``time_budget_s=...``) to turn it on.
+    # Opt-in learning curve (holdout score vs train size). ``None`` / ``enabled=False`` skips it: it is K full refits by construction, the documented cost-gated
+    # exception to "cheap diagnostics default on". Set ``LearningCurveConfig(enabled=True)`` (optionally ``warm_start=True`` / ``time_budget_s=...``) to turn it on.
     learning_curve: Optional[LearningCurveConfig] = None
 
     @field_validator("title_metrics_template")
@@ -406,10 +354,8 @@ class ReportingConfig(BaseConfig):
     @classmethod
     def _validate_plot_outputs(cls, v: str) -> str:
         """Validate ``plot_outputs`` at construction time by parsing it with the real DSL parser (raises on malformed/unsupported/duplicate clauses)."""
-        # Defer to the DSL parser; it raises ValueError on any malformed
-        # / unsupported / duplicate clause. We don't store the parsed
-        # spec on the config -- callers re-parse at render time (cheap;
-        # parser is regex-based and runs once per chart).
+        # Defer to the DSL parser; it raises ValueError on any malformed / unsupported / duplicate clause. We don't store the parsed spec on the config -- callers
+        # re-parse at render time (cheap; parser is regex-based and runs once per chart).
         from mlframe.reporting.output import parse_plot_output_dsl
         parse_plot_output_dsl(v)
         return v
@@ -422,16 +368,12 @@ class ReportingConfig(BaseConfig):
     def _validate_panel_template(cls, v: Optional[str], info) -> Optional[str]:
         """Validate a ``*_panels`` field's tokens against that report type's ALLOWED_*_PANEL_TOKENS set, reject unknown tokens and duplicates."""
         if v is None:
-            # Only regression_panels can be None (its default -- see that field's docstring: None means
-            # "render the new 3-figure split", not "no panels"). Every other *_panels field stays a plain
-            # str, so this branch is a no-op for them.
+            # Only regression_panels can be None (its default -- see that field's docstring: None means "render the new 3-figure split", not "no panels"). Every other
+            # *_panels field stays a plain str, so this branch is a no-op for them.
             return v
-        # Source the allowed token sets from the chart modules' own
-        # ALLOWED_*_PANEL_TOKENS frozensets (the single source of truth that
-        # the composers also key off), so any new builder token is valid here
-        # without a duplicated literal that can drift. Imported lazily: this
-        # validator runs at config CONSTRUCTION, not module import, so there
-        # is no import cycle with the reporting layer.
+        # Source the allowed token sets from the chart modules' own ALLOWED_*_PANEL_TOKENS frozensets (the single source of truth that the composers also key off), so any
+        # new builder token is valid here without a duplicated literal that can drift. Imported lazily: this validator runs at config CONSTRUCTION, not module import, so
+        # there is no import cycle with the reporting layer.
         from mlframe.reporting.charts import (
             ALLOWED_BINARY_PANEL_TOKENS,
             ALLOWED_LTR_PANEL_TOKENS,
@@ -462,25 +404,17 @@ class ReportingConfig(BaseConfig):
     @field_validator("feature_importance_config", mode="before")
     @classmethod
     def _coerce_feature_importance_config(cls, v):
-        """Accept ``FeatureImportanceConfig`` instances even when the Python
-        class identity has diverged.
+        """Accept ``FeatureImportanceConfig`` instances even when the Python class identity has diverged.
 
-        Pydantic v2's ``model_type`` validator strictly checks
-        ``type(instance) is FeatureImportanceConfig``. Two practical scenarios
-        break that without any code bug on either side:
-          1) ``%autoreload 2`` in a Jupyter session re-imports ``configs.py``
-             after a code edit -- new ``FeatureImportanceConfig`` class is
-             defined, but ``trainer.py`` (already imported earlier) still
-             references the OLD class and instantiates from it.
-          2) Two separate working copies of mlframe sit on ``sys.path`` (e.g.
-             a recovery checkout + the canonical one) and import resolution
-             picks one for ``configs`` and the other for ``trainer``.
+        Pydantic v2's ``model_type`` validator strictly checks ``type(instance) is FeatureImportanceConfig``. Two practical scenarios break that without any code bug on
+        either side:
+          1) ``%autoreload 2`` in a Jupyter session re-imports ``configs.py`` after a code edit -- new ``FeatureImportanceConfig`` class is defined, but ``trainer.py``
+             (already imported earlier) still references the OLD class and instantiates from it.
+          2) Two separate working copies of mlframe sit on ``sys.path`` (e.g. a recovery checkout + the canonical one) and import resolution picks one for ``configs`` and
+             the other for ``trainer``.
 
-        Both produce ``input_value=FeatureImportanceConfig(...),
-        input_type=FeatureImportanceConfig`` errors that are confusing
-        because the names match. Round-tripping through ``model_dump()``
-        rebuilds the instance against THIS module's class identity and
-        recovers transparently. Same-class instances pass through.
+        Both produce ``input_value=FeatureImportanceConfig(...), input_type=FeatureImportanceConfig`` errors that are confusing because the names match. Round-tripping
+        through ``model_dump()`` rebuilds the instance against THIS module's class identity and recovers transparently. Same-class instances pass through.
         """
         if v is None:
             return None
@@ -489,8 +423,7 @@ class ReportingConfig(BaseConfig):
         # Stale-class shim: anything pydantic-shaped with the right name.
         if hasattr(v, "model_dump") and type(v).__name__ == "FeatureImportanceConfig":
             return FeatureImportanceConfig(**v.model_dump())
-        # Dicts pass through normal pydantic validation (handled by the
-        # default validator after this one returns a dict).
+        # Dicts pass through normal pydantic validation (handled by the default validator after this one returns a dict).
         return v
 
     @model_validator(mode="after")
@@ -540,9 +473,8 @@ class ConfidenceAnalysisConfig(BaseConfig):
 class ConformalConfig(BaseConfig):
     """Conformal prediction intervals (regression) / sets (classification) stamped into ``metadata["conformal"]``.
 
-    Default ON: pure added output (distribution-free uncertainty + achieved test coverage); never changes the
-    point prediction. Regression uses the disjoint calib slice (split-conformal, marginal >=1-alpha) or OOF
-    residuals (CV+, >=1-2alpha). Classification builds prediction sets from the calib probs.
+    Default ON: pure added output (distribution-free uncertainty + achieved test coverage); never changes the point prediction. Regression uses the disjoint calib
+    slice (split-conformal, marginal >=1-alpha) or OOF residuals (CV+, >=1-2alpha). Classification builds prediction sets from the calib probs.
 
     Parameters
     ----------
@@ -554,8 +486,7 @@ class ConformalConfig(BaseConfig):
         Regression nonconformity score. ``normalized`` scales the band by a conditional residual-scale model
         (restores conditional coverage on heteroscedastic targets); ``absolute`` is constant-width.
     classification_mode : {"sets_lac", "sets_aps", "off"}
-        Classification conformal-set score: LAC (smallest sets, default), APS (better conditional coverage,
-        larger sets), or off (skip classification).
+        Classification conformal-set score: LAC (smallest sets, default), APS (better conditional coverage, larger sets), or off (skip classification).
     """
 
     enabled: bool = True
@@ -565,8 +496,7 @@ class ConformalConfig(BaseConfig):
     def _validate_alphas(self) -> "ConformalConfig":
         """Miscoverage levels must be a non-empty, strictly increasing set inside (0, 1), as for QuantileRegressionConfig.
 
-        0.0 asks for an infinite interval and 1.0 for an empty one; unsorted or duplicated levels produced intervals
-        that did not nest.
+        0.0 asks for an infinite interval and 1.0 for an empty one; unsorted or duplicated levels produced intervals that did not nest.
         """
         a = list(self.alphas)
         if not a or any(not (0.0 < x < 1.0) for x in a) or a != sorted(a) or len(set(a)) != len(a):
@@ -579,9 +509,8 @@ class ConformalConfig(BaseConfig):
 class RegressionCalibrationConfig(BaseConfig):
     """Opt-in monotone point recalibration ``g(yhat)~=E[y|yhat]`` for regression models.
 
-    Corrects shrinkage (ridge / early-stopped GBM / tree averaging compress the tails) without changing
-    ranking. Fit on the disjoint calib slice and applied ONLY when an honest 2-fold-within-calib RMSE gain
-    beats ``min_gain``. Default OFF (``point="off"``).
+    Corrects shrinkage (ridge / early-stopped GBM / tree averaging compress the tails) without changing ranking. Fit on the disjoint calib slice and applied ONLY
+    when an honest 2-fold-within-calib RMSE gain beats ``min_gain``. Default OFF (``point="off"``).
 
     Parameters
     ----------
@@ -594,16 +523,12 @@ class RegressionCalibrationConfig(BaseConfig):
     point: Literal["off", "isotonic", "linear"] = "off"
     min_gain: float = 0.0
 
-    # Opt-in final prediction-shrinkage step: after point recalibration, run
-    # ``mlframe.calibration.confidence_shrinkage.compute_oof_confidence`` on each regression target's OOF
-    # preds/target to get a discriminative-power ratio, then ``apply_confidence_shrinkage`` to pull the
-    # test/val predictions of weakly-discriminative targets toward a neutral value before they ship.
-    # Meaningful mainly for multi-target/multi-output suites where per-target confidence genuinely varies;
-    # a no-op on a single-target run other than shrinking that one target toward neutral if its OOF
-    # confidence is low. Default ON: pulling weakly-discriminative targets toward neutral before
-    # they ship is a strict safety improvement (it only ever moves a low-confidence target's predictions
-    # closer to neutral, never degrades a genuinely discriminative one), so it is enabled unconditionally
-    # rather than requiring every caller to opt in explicitly.
+    # Opt-in final prediction-shrinkage step: after point recalibration, run ``mlframe.calibration.confidence_shrinkage.compute_oof_confidence`` on each regression
+    # target's OOF preds/target to get a discriminative-power ratio, then ``apply_confidence_shrinkage`` to pull the test/val predictions of weakly-discriminative
+    # targets toward a neutral value before they ship. Meaningful mainly for multi-target/multi-output suites where per-target confidence genuinely varies; a no-op on
+    # a single-target run other than shrinking that one target toward neutral if its OOF confidence is low. Default ON: pulling weakly-discriminative targets toward
+    # neutral before they ship is a strict safety improvement (it only ever moves a low-confidence target's predictions closer to neutral, never degrades a genuinely
+    # discriminative one), so it is enabled unconditionally rather than requiring every caller to opt in explicitly.
     apply_confidence_shrinkage: bool = True
     # Arguments of ``compute_oof_confidence`` / ``apply_confidence_shrinkage`` (``neutral_value``, ``min_confidence``, ``max_confidence``, ``segment_ids``, ...): a ``ConfidenceShrinkageConfig`` or a dict of its fields; an unknown name raises here.
     confidence_shrinkage_kwargs: Optional[ConfidenceShrinkageConfig] = None

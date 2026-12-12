@@ -1,8 +1,7 @@
 """Prediction must re-code categorical columns against the training domain, not against the scoring frame's own values.
 
-With ``astype("category")`` alone, ``['a', 'c']`` codes ``c`` as 1 while ``['a', 'b', 'c']`` codes it as 2, so a model
-fitted on the latter reads the scoring frame's ``c`` as its ``b``. Passing the training ``category_domains`` to
-``get_models_raw_predictions`` keeps the codes aligned.
+With ``astype("category")`` alone, ``['a', 'c']`` codes ``c`` as 1 while ``['a', 'b', 'c']`` codes it as 2, so a model fitted on the latter reads the scoring
+frame's ``c`` as its ``b``. Passing the training ``category_domains`` to ``get_models_raw_predictions`` keeps the codes aligned.
 """
 
 import numpy as np
@@ -43,8 +42,7 @@ def test_predict_without_domain_keeps_scoring_frame_codes():
     model = _CodeRecorder()
     get_models_raw_predictions({"m": model}, scoring, allow_unvalidatable_models=True)
 
-    # Without the training domain the scoring frame's own categories are used: 'c' -> 1, the code a model
-    # trained on ['a', 'b', 'c'] would read as 'b'.
+    # Without the training domain the scoring frame's own categories are used: 'c' -> 1, the code a model trained on ['a', 'b', 'c'] would read as 'b'.
     assert model.seen_codes.tolist() == [0, 1]
 
 

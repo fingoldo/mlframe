@@ -1,15 +1,12 @@
 """The worm plot's shape verdict was inoperative: every non-normal residual read as "light tails".
 
-Its HEAVY-TAILS branch required `_rt > 0 and _lt < 0`, a combination no real departure produces. Standardising
-by the sample sd -- which the outliers themselves inflate -- pulls BOTH tails of a heavy-tailed sample inside the
-normal quantiles, giving `_rt < 0, _lt > 0`. Measured on six known distributions at n=300k, every non-normal one
-fell through to the final `else`: a Student-t(3) with excess kurtosis +52 and a lognormal with skew +5.5 were
-both reported as light-tailed, in a default-on panel whose whole purpose is to tell an operator whether the
-RMSE and prediction-interval assumptions hold.
+Its HEAVY-TAILS branch required `_rt > 0 and _lt < 0`, a combination no real departure produces. Standardising by the sample sd -- which the outliers themselves
+inflate -- pulls BOTH tails of a heavy-tailed sample inside the normal quantiles, giving `_rt < 0, _lt > 0`. Measured on six known distributions at n=300k,
+every non-normal one fell through to the final `else`: a Student-t(3) with excess kurtosis +52 and a lognormal with skew +5.5 were both reported as
+light-tailed, in a default-on panel whose whole purpose is to tell an operator whether the RMSE and prediction-interval assumptions hold.
 
-The two tail medians also cannot separate heavy from light by themselves: uniform residuals (excess kurtosis
--1.2) give the same signs as t(8) (+1.4) and a larger magnitude. They separate ASYMMETRY cleanly, so they now
-decide skew, and excess kurtosis decides the tails.
+The two tail medians also cannot separate heavy from light by themselves: uniform residuals (excess kurtosis -1.2) give the same signs as t(8) (+1.4) and a
+larger magnitude. They separate ASYMMETRY cleanly, so they now decide skew, and excess kurtosis decides the tails.
 
 This file is a truth table over distributions whose shape is known by construction.
 """

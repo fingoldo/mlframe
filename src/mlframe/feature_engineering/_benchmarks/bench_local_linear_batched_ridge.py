@@ -1,14 +1,12 @@
 """Bench: local_linear per-row sklearn Ridge().fit/predict loop vs a single batched numpy normal-equations solve.
 
-local_linear (compute_local_linear_attention) computes, per anchor row, a ridge regression on its top-k ANN
-neighbours and emits [intercept, d slopes, r2]. The original hot loop instantiates a fresh sklearn ``Ridge``
-object per row and calls ``.fit`` + ``.predict`` -- N_anchor Python-level sklearn dispatches, each solving a
-tiny (k x d) problem dominated by object/overhead cost rather than the linear algebra.
+local_linear (compute_local_linear_attention) computes, per anchor row, a ridge regression on its top-k ANN neighbours and emits [intercept, d slopes, r2]. The
+original hot loop instantiates a fresh sklearn ``Ridge`` object per row and calls ``.fit`` + ``.predict`` -- N_anchor Python-level sklearn dispatches, each
+solving a tiny (k x d) problem dominated by object/overhead cost rather than the linear algebra.
 
-The batched path gathers all rows' neighbour blocks into (N, k, d) / (N, k) tensors and solves the centred
-normal equations (X_c^T X_c + alpha I) beta = X_c^T y_c for ALL rows in one ``np.linalg.solve`` batch, with the
-intercept and r2 computed vectorised. Mathematically identical to sklearn Ridge(fit_intercept=True) up to
-float32 reduction order (~1e-7, i.e. float32 ULP; the outputs are cast to float32 anyway).
+The batched path gathers all rows' neighbour blocks into (N, k, d) / (N, k) tensors and solves the centred normal equations (X_c^T X_c + alpha I) beta = X_c^T
+y_c for ALL rows in one ``np.linalg.solve`` batch, with the intercept and r2 computed vectorised. Mathematically identical to sklearn Ridge(fit_intercept=True)
+up to float32 reduction order (~1e-7, i.e. float32 ULP; the outputs are cast to float32 anyway).
 
 ANN search (build_hnsw_index/query_topk) is loop-invariant w.r.t. this change: both paths consume the SAME
 topk_ids, so the bench feeds identical neighbour blocks to OLD and NEW and times only the regression loop.

@@ -1,14 +1,11 @@
-"""cProfile audit of ``optimise_hermite_pair`` -- find hotspots in the
-multi-basis polynomial FE module.
+"""cProfile audit of ``optimise_hermite_pair`` -- find hotspots in the multi-basis polynomial FE module.
 
 Run::
 
     python -m mlframe.feature_selection._benchmarks.profile_hermite_fe
 
-Outputs cProfile stats sorted by cumulative time. Calibrates against
-cProfile attribution overhead (per ``feedback_profile_new_features``):
-runs both with and without the profiler enabled and reports the
-profiler-induced overhead so we know which numbers are real.
+Outputs cProfile stats sorted by cumulative time. Calibrates against cProfile attribution overhead (per ``feedback_profile_new_features``):
+runs both with and without the profiler enabled and reports the profiler-induced overhead so we know which numbers are real.
 """
 from __future__ import annotations
 

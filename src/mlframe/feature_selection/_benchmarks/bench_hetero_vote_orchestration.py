@@ -2,9 +2,8 @@
 
 Run: ``PYTHONPATH=src CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 python -m mlframe.feature_selection._benchmarks.bench_hetero_vote_orchestration``
 
-WHAT THIS PROFILES: the SELECTOR-ORCHESTRATION around the panel/shadow loop -- NOT the sklearn estimator
-fits (RandomForest/Ridge/KNN .fit) nor sklearn permutation_importance, which are sklearn-bound and out of
-scope. The orchestration seams under audit (hetero_vote.py):
+WHAT THIS PROFILES: the SELECTOR-ORCHESTRATION around the panel/shadow loop -- NOT the sklearn estimator fits (RandomForest/Ridge/KNN .fit) nor sklearn
+permutation_importance, which are sklearn-bound and out of scope. The orchestration seams under audit (hetero_vote.py):
   - line 122  shadow build: ``np.column_stack([rng.permutation(Xv[:, j]) for j in range(P)])`` -- a Python
               loop over P columns, run once PER (model x trial) = n_models * n_shadow_trials times.
   - line 123  ``np.hstack([Xv, shadow])`` -- rebuilds the full [X|shadow] matrix every (model x trial).
@@ -12,23 +11,20 @@ scope. The orchestration seams under audit (hetero_vote.py):
   - line 39   ``np.asarray(y)[idx]`` inside _importance (perm-importance fallback only; the default panel
               has feature_importances_/coef_ so this rarely fires).
 
-KEY OBSERVATION (line 122): the shadow for model m, trial t is ``column_stack([rng.permutation(Xv[:,j]) ...])``
-with ``rng = default_rng(random_state + tr)``. The seed depends ONLY on ``tr``, NOT on the model. So model A
-trial t and model B trial t draw the *identical* shadow matrix from scratch. With n_models=3 and n_trials=3
-the same n_trials shadow matrices are rebuilt n_models times each -- (n_models-1)/n_models = 2/3 of the shadow
-construction work is redundant recomputation of a loop-invariant. Hoisting shadow build out of the panel loop
-(precompute the n_trials shadows once, reuse across all models) removes that redundancy BIT-IDENTICALLY (same
-seed -> same permutation -> same array), with the win scaling as n_models.
+KEY OBSERVATION (line 122): the shadow for model m, trial t is ``column_stack([rng.permutation(Xv[:,j]) ...])`` with ``rng = default_rng(random_state + tr)``.
+The seed depends ONLY on ``tr``, NOT on the model. So model A trial t and model B trial t draw the *identical* shadow matrix from scratch. With n_models=3 and
+n_trials=3 the same n_trials shadow matrices are rebuilt n_models times each -- (n_models-1)/n_models = 2/3 of the shadow construction work is redundant
+recomputation of a loop-invariant. Hoisting shadow build out of the panel loop (precompute the n_trials shadows once, reuse across all models) removes that
+redundancy BIT-IDENTICALLY (same seed -> same permutation -> same array), with the win scaling as n_models.
 
 REPRESENTATIVE SHAPE (per task brief): regression panel, n~2000, p~20, 3-model panel, modest n_perm_repeats.
 A small shape (n=500, p=10) is also profiled to confirm the orchestration share holds at small n.
 
 MEASURED VERDICT (2026-06-11): RESOLVED -- shadow-build hoist shipped, bit-identical.
   Profile (n=2000, p=20, 3 trials): total wall ~32s, of which ~27.4s (86%) is the KNN distance reduction
-  inside sklearn permutation_importance (the default panel's distance member has neither feature_importances_
-  nor coef_, so it takes the perm-importance fallback). ``heterogeneous_relevance_vote`` orchestration tottime
-  is 0.033s; the shadow build / hstack / vote-aggregation calls do not appear in the top-28 by tottime (they
-  are <0.1% of wall here, dominated by the sklearn KNN kernel which is OUT OF SCOPE).
+  inside sklearn permutation_importance (the default panel's distance member has neither feature_importances_ nor coef_, so it takes the perm-importance
+  fallback). ``heterogeneous_relevance_vote`` orchestration tottime is 0.033s; the shadow build / hstack / vote-aggregation calls do not appear in the top-28 by
+  tottime (they are <0.1% of wall here, dominated by the sklearn KNN kernel which is OUT OF SCOPE).
   Orchestration audit findings (tottime / callcount):
     1. shadow construction (line 122 + hstack 123) -- redundant LOOP-INVARIANT recompute: n_models * n_trials
        builds where n_trials distinct shadows suffice (seed depends only on tr). 2/3 of the work was redundant.
@@ -40,10 +36,9 @@ MEASURED VERDICT (2026-06-11): RESOLVED -- shadow-build hoist shipped, bit-ident
        <1ms standalone, attribution noise. NOT optimized (already a single vectorized reduction).
     3. _importance np.asarray(y)[idx] (line 39) -- only fires on the perm-importance fallback member; yv is
        already an ndarray so np.asarray is a no-op view; the [idx] gather is required (subsample). NOT a hotspot.
-  End-to-end the hoist is a tiny fraction of wall on the DEFAULT panel (KNN-bound), but it is genuine redundant
-  work removed, bit-identical by construction, the code is cleaner (invariant computed once), and the win scales
-  with n_models AND grows when the panel members are cheap (all tree/linear, no KNN) -- exactly the case where
-  orchestration dominates. Shipped per the small-clean-win + loop-invariant-hoist standards.
+  End-to-end the hoist is a tiny fraction of wall on the DEFAULT panel (KNN-bound), but it is genuine redundant work removed, bit-identical by construction, the
+  code is cleaner (invariant computed once), and the win scales with n_models AND grows when the panel members are cheap (all tree/linear, no KNN) -- exactly the
+  case where orchestration dominates. Shipped per the small-clean-win + loop-invariant-hoist standards.
 """
 from __future__ import annotations
 

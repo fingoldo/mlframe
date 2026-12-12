@@ -1,11 +1,9 @@
 """``drop_near_noise_univariate_auc``: cheap univariate-AUC prescreen before MRMR/DCD.
 
 Source: 4th_santander-customer-transaction-prediction.md - "I removed some vars from train which predictions
-by long model had AUC near .5 (before grouping)." A feature whose OWN univariate AUC sits at chance carries
-essentially no linear/monotone signal about the target in isolation - dropping it before the expensive
-MRMR/DCD redundancy-aware search is a cheap first-pass filter for independent-feature datasets (won't catch a
-feature that's only informative in COMBINATION with others, which is exactly what MRMR itself is for; this
-is a pre-filter, not a replacement).
+by long model had AUC near .5 (before grouping)." A feature whose OWN univariate AUC sits at chance carries essentially no linear/monotone signal about the
+target in isolation - dropping it before the expensive MRMR/DCD redundancy-aware search is a cheap first-pass filter for independent-feature datasets (won't
+catch a feature that's only informative in COMBINATION with others, which is exactly what MRMR itself is for; this is a pre-filter, not a replacement).
 
 Reuses ``preprocessing.align_feature_direction.batch_univariate_auc`` (the same vectorized rank-based AUC
 computation added for the feature-direction-alignment entry) rather than reimplementing per-column AUC.
@@ -74,23 +72,18 @@ def drop_near_noise_univariate_auc(
     tolerance
         A column is flagged when ``abs(auc - 0.5) <= tolerance``.
     n_bootstrap
-        Opt-in resampling-stability mode. When ``None`` (default), behavior is the original single-pass
-        AUC check computed once over the full ``df``. When set to a positive int, the AUC is instead
-        recomputed on ``n_bootstrap`` row subsamples (without replacement, size ``bootstrap_frac * n_rows``
-        each) and a column is flagged only when its ENTIRE ``bootstrap_percentile_band`` percentile range
-        of per-resample AUCs stays within ``tolerance`` of 0.5. This guards against a single unlucky
-        sample making a genuinely weak-but-real feature (whose true AUC is just outside ``tolerance``)
-        look like pure noise by chance - the single-pass check has no way to distinguish "AUC is near
-        0.5 because there's no signal" from "AUC is near 0.5 because this particular sample happened to
-        land there".
+        Opt-in resampling-stability mode. When ``None`` (default), behavior is the original single-pass AUC check computed once over the full ``df``. When set to a
+        positive int, the AUC is instead recomputed on ``n_bootstrap`` row subsamples (without replacement, size ``bootstrap_frac * n_rows`` each) and a column is
+        flagged only when its ENTIRE ``bootstrap_percentile_band`` percentile range of per-resample AUCs stays within ``tolerance`` of 0.5. This guards against a single
+        unlucky sample making a genuinely weak-but-real feature (whose true AUC is just outside ``tolerance``) look like pure noise by chance - the single-pass check
+        has no way to distinguish "AUC is near 0.5 because there's no signal" from "AUC is near 0.5 because this particular sample happened to land there".
     bootstrap_frac
         Fraction of rows sampled per resample (only used when ``n_bootstrap`` is set).
     bootstrap_percentile_band
         ``(low, high)`` percentiles (0-100) of the per-resample AUC distribution that must both fall
         within ``tolerance`` of 0.5 for a column to be flagged (only used when ``n_bootstrap`` is set).
     random_state
-        Seed for the bootstrap row sampling (only used when ``n_bootstrap`` is set); ``None`` uses
-        nondeterministic sampling.
+        Seed for the bootstrap row sampling (only used when ``n_bootstrap`` is set); ``None`` uses nondeterministic sampling.
 
     Returns
     -------

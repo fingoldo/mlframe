@@ -1,8 +1,7 @@
 """Regression tests for audits/full_audit_2026-07-21/reporting_charts.md findings F1-F8.
 
-PR1-PR3 (test-coverage additions and the shared row-finite helper) are exercised implicitly by
-F1/F2's own tests below. PR4 (perf watch-note, no actionable finding) and PR5 (docs-only, follows
-from F6) need no dedicated test.
+PR1-PR3 (test-coverage additions and the shared row-finite helper) are exercised implicitly by F1/F2's own tests below. PR4 (perf watch-note, no actionable
+finding) and PR5 (docs-only, follows from F6) need no dedicated test.
 """
 
 from __future__ import annotations
@@ -112,12 +111,10 @@ def test_f2_quantile_crossing_panel_ignores_nan_row():
 def test_f3_top_split_features_logs_warning_on_fit_failure(caplog):
     """Falling back to the weaker ranking must be announced, not silent.
 
-    The trigger changed with the ranker. This used to inject an ``inf`` so ``DecisionTreeRegressor.fit``
-    would raise; the split-gain ranker that replaced the tree filters non-finite values per column and
-    simply ranks, so an inf no longer causes a fallback at all -- which is an improvement, not a
-    regression. What still has to hold is the contract this test was written for: when the primary ranker
-    produces NO usable ranking, the degraded surrogate must say so. A constant error column is that case --
-    no split of any feature separates anything, so every gain is zero.
+    The trigger changed with the ranker. This used to inject an ``inf`` so ``DecisionTreeRegressor.fit`` would raise; the split-gain ranker that replaced the tree
+    filters non-finite values per column and simply ranks, so an inf no longer causes a fallback at all -- which is an improvement, not a regression. What still has
+    to hold is the contract this test was written for: when the primary ranker produces NO usable ranking, the degraded surrogate must say so. A constant error
+    column is that case -- no split of any feature separates anything, so every gain is zero.
     """
     import logging
 
@@ -138,9 +135,8 @@ def test_f3_top_split_features_logs_warning_on_fit_failure(caplog):
 def test_an_infinite_feature_value_no_longer_degrades_the_ranking(caplog):
     """The behaviour change the test above documents, pinned so it is not lost by accident.
 
-    The tree raised on a non-finite cell and the whole ranking dropped to the median-split surrogate. The
-    split-gain ranker masks non-finite values per column, so one bad cell costs that column's bad rows
-    rather than every column's ranking.
+    The tree raised on a non-finite cell and the whole ranking dropped to the median-split surrogate. The split-gain ranker masks non-finite values per column, so
+    one bad cell costs that column's bad rows rather than every column's ranking.
     """
     import logging
 
@@ -161,9 +157,8 @@ def test_reporting_b5_surrogate_ranking_survives_nan_column_via_fallback():
     """REPORTING_B-5: _top_split_features's sklearn-unavailable surrogate median-split ranking must not
     silently zero out a genuinely discriminating column's importance just because it contains NaN values.
 
-    Old bug: np.median (not np.nanmedian) on a NaN-containing column returns NaN, making BOTH comparison
-    masks (> med, <= med) all-False (any comparison against NaN is False) -- hi/lo came back empty and
-    the column's importance stayed 0.0 regardless of how discriminating it genuinely was on non-missing rows.
+    Old bug: np.median (not np.nanmedian) on a NaN-containing column returns NaN, making BOTH comparison masks (> med, <= med) all-False (any comparison against NaN
+    is False) -- hi/lo came back empty and the column's importance stayed 0.0 regardless of how discriminating it genuinely was on non-missing rows.
     """
     from mlframe.reporting.charts.error_analysis import _top_split_features
 
@@ -239,9 +234,8 @@ def test_f4_fairness_calibration_compute_raises_on_length_mismatch():
 def test_f5_corr_heatmap_panel_refuses_mismatched_model_lengths():
     """Mismatched row counts must not be silently truncated -- but the refusal stays inside its own panel.
 
-    Refusing to correlate is right: truncating would pair unrelated rows. Raising was not, because this panel is
-    one of three in a shared figure and the exception took the ROC overlay and leaderboard down with it. Every
-    sibling panel degrades to an annotation, and this one now does too -- the message is unchanged.
+    Refusing to correlate is right: truncating would pair unrelated rows. Raising was not, because this panel is one of three in a shared figure and the exception
+    took the ROC overlay and leaderboard down with it. Every sibling panel degrades to an annotation, and this one now does too -- the message is unchanged.
     """
     from mlframe.reporting.charts.model_comparison import _corr_heatmap_panel
     from mlframe.reporting.spec import AnnotationPanelSpec

@@ -62,18 +62,13 @@ def _rebuild_full_survivor_col(
 ) -> np.ndarray:
     """Rebuild a survivor column at full n from raw X by re-applying its unary + binary transforms.
 
-    Used by every survivor-packing path (fast / fallback / subsample) so a single
-    code path produces the full-n output the caller (mrmr.py) expects regardless
-    of how the MI sweep was scratched. Cost: 2 unary + 1 binary ufunc per
-    survivor; with len(this_pair_features) <= fe_max_pair_features this is
-    bounded to ~K calls per pair, trivial vs the MI sweep work.
+    Used by every survivor-packing path (fast / fallback / subsample) so a single code path produces the full-n output the caller (mrmr.py) expects regardless of
+    how the MI sweep was scratched. Cost: 2 unary + 1 binary ufunc per survivor; with len(this_pair_features) <= fe_max_pair_features this is bounded to ~K calls
+    per pair, trivial vs the MI sweep work.
 
-    ENGINEERED-OPERAND SUPPORT (subsample path): at FE step k>1 an operand index can
-    point at a column appended by a prior step - NOT a raw position in
-    ``original_cols``. Such operands are resolved by name from the full-n continuous
-    store ``engineered_operand_values[cols[var_idx]]`` (preferred, lossless) or, as a
-    fallback, by name from ``X_full``. Mirrors ``_extval_raw_col`` so the subsample
-    survivor-rebuild matches the MI-sweep operand semantics; pre-fix this raised
+    ENGINEERED-OPERAND SUPPORT (subsample path): at FE step k>1 an operand index can point at a column appended by a prior step - NOT a raw position in
+    ``original_cols``. Such operands are resolved by name from the full-n continuous store ``engineered_operand_values[cols[var_idx]]`` (preferred, lossless) or, as
+    a fallback, by name from ``X_full``. Mirrors ``_extval_raw_col`` so the subsample survivor-rebuild matches the MI-sweep operand semantics; pre-fix this raised
     ``KeyError`` on engineered operands when ``fe_check_pairs_subsample_n`` was active.
     """
     transformations_pair, bin_func_name, _i = config
@@ -87,8 +82,7 @@ def _rebuild_full_survivor_col(
             if isinstance(X_full, pd.DataFrame):
                 return X_full.iloc[:, original_cols[var_idx]].values
             return X_full[:, original_cols[var_idx]].to_numpy()
-        # Engineered operand (not a raw position): resolve by name, preferring the
-        # full-n continuous store over the (discretised, lossy) augmented-frame column.
+        # Engineered operand (not a raw position): resolve by name, preferring the full-n continuous store over the (discretised, lossy) augmented-frame column.
         _name = cols[var_idx] if (cols is not None and 0 <= var_idx < len(cols)) else None
         if _name is not None:
             _cv = _eng_vals.get(_name)
@@ -98,20 +92,16 @@ def _rebuild_full_survivor_col(
                 return X_full[_name].to_numpy()
             if hasattr(X_full, "columns") and _name in getattr(X_full, "columns", []):
                 return X_full[_name].to_numpy()
-        # No raw position and no resolvable engineered column: surface the original
-        # KeyError so the failure is explicit rather than silently fabricating data.
+        # No raw position and no resolvable engineered column: surface the original KeyError so the failure is explicit rather than silently fabricating data.
         return X_full.iloc[:, original_cols[var_idx]].values if isinstance(X_full, pd.DataFrame) else X_full[:, original_cols[var_idx]].to_numpy()
 
     vals_a = _numba_float(_operand_full_vals(var_a_idx))
     vals_b = _numba_float(_operand_full_vals(var_b_idx))
-    # ``poly_*`` unary keys hold hermval coefficient arrays, not callables;
-    # check_prospective_fe_pairs handles them via the same hermval(c=tr_func) path.
-    # ``prewarp`` is the per-operand learned pseudo-unary: its fitted
-    # spec lives in ``prewarp_spec_by_var`` and replays closed-form from x alone.
+    # ``poly_*`` unary keys hold hermval coefficient arrays, not callables; check_prospective_fe_pairs handles them via the same hermval(c=tr_func) path. ``prewarp``
+    # is the per-operand learned pseudo-unary: its fitted spec lives in ``prewarp_spec_by_var`` and replays closed-form from x alone.
     _pw = prewarp_spec_by_var or {}
-    # ``gate_med`` is the per-operand median-gate pseudo-unary: its
-    # only fitted state is one TRAIN-median float in ``gate_med_median_by_var``;
-    # replays closed-form as ``(x > stored_median).astype(float)`` from x alone.
+    # ``gate_med`` is the per-operand median-gate pseudo-unary: its only fitted state is one TRAIN-median float in ``gate_med_median_by_var``; replays closed-form as
+    # ``(x > stored_median).astype(float)`` from x alone.
     _gm = gate_med_median_by_var or {}
 
     def _apply_unary(name, var_idx, vals):
@@ -126,10 +116,9 @@ def _rebuild_full_survivor_col(
             return hermval(vals, c=unary_transformations[name])
         return unary_transformations[name](vals)
 
-    # Unguarded reciprocal/power unaries or an extreme binary combination can still overflow / hit
-    # invalid ops (e.g. mul against a near-zero-floored reciproc); suppress the resulting numpy
-    # RuntimeWarnings (matching every sibling FE-materialise site, e.g. ``_score_one_pair`` in _pairs_score.py) since the
-    # nan_to_num scrub right below already sanitises the output regardless.
+    # Unguarded reciprocal/power unaries or an extreme binary combination can still overflow / hit invalid ops (e.g. mul against a near-zero-floored reciproc);
+    # suppress the resulting numpy RuntimeWarnings (matching every sibling FE-materialise site, e.g. ``_score_one_pair`` in _pairs_score.py) since the nan_to_num
+    # scrub right below already sanitises the output regardless.
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         param_a = _apply_unary(unary_a_name, var_a_idx, vals_a)
         param_b = _apply_unary(unary_b_name, var_b_idx, vals_b)
@@ -200,12 +189,9 @@ def compute_pairs_mis(
     fe_min_pair_mi_prevalence: float,
 ) -> dict:
     """Compute (or reuse from cache) confidence-permutation-tested MI for every candidate pair, dropping pairs below the prevalence/relevance floor."""
-    # Live progress: on the single-thread path ``all_pairs`` is the "getting pairs MIs"
-    # tqdm bar itself, so we surface the running top single feature by its (already-
-    # computed) marginal MI with y, plus the strongest pair MI, in the bar postfix.
-    # ``set_postfix`` exists only on the tqdm object, not on the plain chunk lists handed
-    # to the parallel workers - guard via ``hasattr``. Pure display: the MIs shown are
-    # exactly the ones we cache, no extra compute.
+    # Live progress: on the single-thread path ``all_pairs`` is the "getting pairs MIs" tqdm bar itself, so we surface the running top single feature by its
+    # (already-computed) marginal MI with y, plus the strongest pair MI, in the bar postfix. ``set_postfix`` exists only on the tqdm object, not on the plain chunk
+    # lists handed to the parallel workers - guard via ``hasattr``. Pure display: the MIs shown are exactly the ones we cache, no extra compute.
     _bar = all_pairs if hasattr(all_pairs, "set_postfix") else None
     _top_var, _top_var_mi = None, -1.0
     _top_pair, _top_pair_mi = None, -1.0
@@ -232,10 +218,9 @@ def compute_pairs_mis(
                     except (TypeError, ValueError):
                         pass
 
-        # Canonicalize to a sorted tuple at the point of insertion -
-        # ``all_pairs`` is built from candidate-pool set iteration whose order is not guaranteed ascending once
-        # it mixes small and large ints, so without this the same logical pair could land as two divergent
-        # cached_MIs entries, (a,b) and (b,a), doubling MI computation and downstream scoring bookkeeping.
+        # Canonicalize to a sorted tuple at the point of insertion - ``all_pairs`` is built from candidate-pool set iteration whose order is not guaranteed ascending once
+        # it mixes small and large ints, so without this the same logical pair could land as two divergent cached_MIs entries, (a,b) and (b,a), doubling MI computation
+        # and downstream scoring bookkeeping.
         raw_vars_pair = tuple(sorted(raw_vars_pair))
         # ensure that pair as a whole has computed its MI with target
         if raw_vars_pair not in cached_confident_MIs and raw_vars_pair not in cached_MIs:
@@ -422,13 +407,9 @@ _KNOWN_BINARY_PRESETS = ("minimal", "medium", "maximal")
 def _resolve_preset(preset: str | None) -> str:
     """Canonicalise a preset name to one of {minimal, medium, maximal}.
 
-    ``rich`` / ``full`` are treated as aliases for ``maximal`` (the richest
-    tier) so callers using the historical loose vocabulary still get a
-    well-defined registry. ``None`` (and the empty string) mean "use the
-    default tier" and resolve to ``medium`` - callers pass ``None`` to opt
-    into the standard preset without naming it. Any other value raises
-    ValueError so a typo (``minimal``) surfaces loudly rather than silently
-    aliasing to ``medium``.
+    ``rich`` / ``full`` are treated as aliases for ``maximal`` (the richest tier) so callers using the historical loose vocabulary still get a well-defined
+    registry. ``None`` (and the empty string) mean "use the default tier" and resolve to ``medium`` - callers pass ``None`` to opt into the standard preset without
+    naming it. Any other value raises ValueError so a typo (``minimal``) surfaces loudly rather than silently aliasing to ``medium``.
     """
     if preset is None:
         return "medium"
@@ -446,23 +427,19 @@ def _resolve_preset(preset: str | None) -> str:
 
 @njit(cache=True, nogil=True)
 def _safe_pow(x, exponent):
-    """Element-wise ``x**exponent`` for the reciprocal/negative-power unary transforms (``reciproc``,
-    ``invsquared``, ``invqubed``, ``invcbrt``, ``invsqrt``) that is EXACT for every nonzero ``x`` and finite
-    (never +-inf) when ``x`` is exactly zero. A genuine ``x=0`` previously produced ``x**-1 = +-inf``, which
-    then propagated through a downstream binary op as ``0*inf=nan`` once multiplied with another operand's
-    zero - the RuntimeWarning class a real MRMR fit hit repeatedly.
+    """Element-wise ``x**exponent`` for the reciprocal/negative-power unary transforms (``reciproc``, ``invsquared``, ``invqubed``, ``invcbrt``, ``invsqrt``) that is
+    EXACT for every nonzero ``x`` and finite (never +-inf) when ``x`` is exactly zero. A genuine ``x=0`` previously produced ``x**-1 = +-inf``, which then
+    propagated through a downstream binary op as ``0*inf=nan`` once multiplied with another operand's zero - the RuntimeWarning class a real MRMR fit hit
+    repeatedly.
 
-    Unlike a fixed-eps floor (``x=eps`` then ``eps**exponent``), the substituted x==0 output is set to a
-    FIXED ceiling directly, independent of ``exponent``. A fixed eps=1e-9 floor would give
-    ``eps**-1=1e9`` for ``reciproc`` but ``eps**-2=1e18`` / ``eps**-3=1e27`` for ``invsquared``/``invqubed``
+    Unlike a fixed-eps floor (``x=eps`` then ``eps**exponent``), the substituted x==0 output is set to a FIXED ceiling directly, independent of ``exponent``. A
+    fixed eps=1e-9 floor would give ``eps**-1=1e9`` for ``reciproc`` but ``eps**-2=1e18`` / ``eps**-3=1e27`` for ``invsquared``/``invqubed``
     - values so far outside the codebase's normal ~1e9 zero-substitution scale (``_safe_div``'s own
-    ``x/eps``) that a compound engineered feature containing one can dominate an unscaled downstream
-    model's fit by many orders of magnitude, silently destroying its use of every OTHER (informative)
-    engineered column. A real MRMR biz-value regression (holdout AUC 0.86 -> 0.54) was traced to exactly
+    ``x/eps``) that a compound engineered feature containing one can dominate an unscaled downstream model's fit by many orders of magnitude, silently destroying
+    its use of every OTHER (informative) engineered column. A real MRMR biz-value regression (holdout AUC 0.86 -> 0.54) was traced to exactly
     this: an ``invsquared`` operand at a genuine zero floored to 1e18 and got selected into a compound.
-    Decorated ``@njit`` directly (self-contained: only numpy ops) so the registry lambdas that bind a
-    per-transform exponent and are ALSO njit-wrapped by ``njit_functions_dict`` can call this as a
-    dispatcher-to-dispatcher call."""
+    Decorated ``@njit`` directly (self-contained: only numpy ops) so the registry lambdas that bind a per-transform exponent and are ALSO njit-wrapped by
+    ``njit_functions_dict`` can call this as a dispatcher-to-dispatcher call."""
     ceiling = 1e9
     x = np.asarray(x, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     is_zero = x == 0.0
@@ -479,7 +456,8 @@ def create_unary_transformations(preset: str = "minimal") -> dict[str, Callable[
     """The ``{name: callable}`` unary-transform registry of the given preset (``minimal``/``medium``/``maximal``, monotone supersets).
 
     The registry is built once per preset and process, and every call returns a fresh dict over the SAME callables. Building it wraps new lambdas in ``njit`` each time, so a fresh registry
-    meant fresh numba dispatchers whose first call on each argument type loads (or compiles) the kernel again: about 13 of those loads, 0.24 s, in every fit that used the usability pool."""
+    meant fresh numba dispatchers whose first call on each argument type loads (or compiles) the kernel again: about 13 of those loads, 0.24 s, in every fit that used the usability pool.
+    """
     key = ("unary", _resolve_preset(preset))
     with _REGISTRY_CACHE_LOCK:
         built = _REGISTRY_CACHE.get(key)
@@ -503,19 +481,14 @@ def _build_unary_transformations(preset: str):
     #   medium - minimal + exp, reciprocal/inverse powers, cbrt, rint.
     #   maximal - medium + trig/hyperbolic/special families (below).
     preset = _resolve_preset(preset)
-    # NJIT-WRAPPING: `njit_functions_dict` below can only wrap a PLAIN PYTHON FUNCTION -
-    # a bare numpy ufunc (e.g. `np.cos`) fails at decoration (`TypeError: The decorated object is not a
-    # function`), so registering one directly leaves it un-jitted forever (the failure is silently
-    # swallowed). A `lambda x: np.cos(x)` wrapper compiles fine (numba lowers most numpy ufunc calls
-    # inside a jitted body as intrinsics). Benchmarked every bare-ufunc entry at n in {1e3, 3e4, 1e5}
-    # (`_benchmarks/bench_unary_transform_njit_wrap.py`) before converting: only entries with a clear,
-    # consistent win (>=1.02x, several far higher) were switched to a wrapping lambda - `sign` (numpy's
-    # float64 sign has an unexpectedly slow path, ~18x), `tanh` (~1.8-2.7x), `neg`/`rint`/`cbrt`/`arccos`/
-    # `arctan`/`cosh`/`arcsinh` (~1.02-1.13x). `abs`/`sin`/`exp`/`cos`/`tan`/`sinh`/`arcsin`/`arccosh`/
-    # `arctanh` measured FLAT-TO-REGRESSING (0.6-0.99x, numpy's already-vectorized C loop wins) and stay
-    # bare numpy - bench-attempt-rejected, kept as the measured-correct default. `erf`/`gammaln` (scipy
-    # special) fail njit compilation entirely (`Unknown attribute 'erf' of type Module(scipy.special)`,
-    # no numba-scipy extension installed) and must stay bare regardless of speed. All conversions verified
+    # NJIT-WRAPPING: `njit_functions_dict` below can only wrap a PLAIN PYTHON FUNCTION - a bare numpy ufunc (e.g. `np.cos`) fails at decoration (`TypeError: The
+    # decorated object is not a function`), so registering one directly leaves it un-jitted forever (the failure is silently swallowed). A `lambda x: np.cos(x)`
+    # wrapper compiles fine (numba lowers most numpy ufunc calls inside a jitted body as intrinsics). Benchmarked every bare-ufunc entry at n in {1e3, 3e4, 1e5}
+    # (`_benchmarks/bench_unary_transform_njit_wrap.py`) before converting: only entries with a clear, consistent win (>=1.02x, several far higher) were switched to a
+    # wrapping lambda - `sign` (numpy's float64 sign has an unexpectedly slow path, ~18x), `tanh` (~1.8-2.7x), `neg`/`rint`/`cbrt`/`arccos`/ `arctan`/`cosh`/`arcsinh`
+    # (~1.02-1.13x). `abs`/`sin`/`exp`/`cos`/`tan`/`sinh`/`arcsin`/`arccosh`/ `arctanh` measured FLAT-TO-REGRESSING (0.6-0.99x, numpy's already-vectorized C loop
+    # wins) and stay bare numpy - bench-attempt-rejected, kept as the measured-correct default. `erf`/`gammaln` (scipy special) fail njit compilation entirely
+    # (`Unknown attribute 'erf' of type Module(scipy.special)`, no numba-scipy extension installed) and must stay bare regardless of speed. All conversions verified
     # bit-identical or ~1 ULP FP-reorder (`cbrt`/`tanh`; max abs diff ~4e-16/~1e-16 on a 200k-row fuzz).
     unary_transformations = {
         # simplest
@@ -536,12 +509,9 @@ def _build_unary_transformations(preset: str):
         unary_transformations.update(
             {
                 "sign": lambda x: np.sign(x),
-                # outliers removal
-                # Rounding
+                # outliers removal Rounding
                 "rint": lambda x: np.rint(x),
-                # np.modf Return the fractional and integral parts of an array, element-wise.
-                # clip
-                # powers
+                # np.modf Return the fractional and integral parts of an array, element-wise. clip powers
                 "qubed": lambda x: np.power(x, 3),
                 "invsquared": lambda x: _safe_pow(x, -2),
                 "invqubed": lambda x: _safe_pow(x, -3),
@@ -556,12 +526,8 @@ def _build_unary_transformations(preset: str):
     if preset == "maximal":
         unary_transformations.update(
             {
-                # math an
-                # GPU-DISABLED(restore): cross-row np.gradient has no row-blocked GPU form (
-                # full-GPU residency build). Uncomment with the matching _gpu_resident_fe._FULL_UNARY entries.
-                # "grad1": np.gradient,
-                # "grad2": lambda x: np.gradient(x, edge_order=2),
-                # trigonometric
+                # math an GPU-DISABLED(restore): cross-row np.gradient has no row-blocked GPU form ( full-GPU residency build). Uncomment with the matching
+                # _gpu_resident_fe._FULL_UNARY entries. "grad1": np.gradient, "grad2": lambda x: np.gradient(x, edge_order=2), trigonometric
                 "sinc": np.sinc,
                 "cos": np.cos,
                 "tan": np.tan,
@@ -577,11 +543,9 @@ def _build_unary_transformations(preset: str):
                 "arcsinh": lambda x: np.arcsinh(x),
                 "arccosh": np.arccosh,
                 "arctanh": np.arctanh,
-                # special
-                #'psi':sp.psi, polygamma(0,x) is same as psi
+                # special 'psi':sp.psi, polygamma(0,x) is same as psi
                 "erf": sp.erf,
-                # GPU-DISABLED(restore): no cupyx.scipy.special.dawsn (full-GPU residency build).
-                # "dawsn": sp.dawsn,
+                # GPU-DISABLED(restore): no cupyx.scipy.special.dawsn (full-GPU residency build). "dawsn": sp.dawsn,
                 "gammaln": sp.gammaln,
                 #'spherical_jn':sp.spherical_jn
             }
@@ -616,29 +580,19 @@ def _safe_div_1d(x, y):
 
 
 def _safe_div(x, y):
-    """Element-wise division that is EXACT for every nonzero denominator and
-    finite (never +-inf) when the denominator is exactly zero. Required so the
-    binary registry can express genuine ratio targets (e.g. a**2/b) directly
-    rather than only via reciproc-then-multiply, which loses a representative on
-    tight unary presets.
+    """Element-wise division that is EXACT for every nonzero denominator and finite (never +-inf) when the denominator is exactly zero. Required so the binary registry
+    can express genuine ratio targets (e.g. a**2/b) directly rather than only via reciproc-then-multiply, which loses a representative on tight unary presets.
 
-    HEAVY-TAIL FIX: the prior form ``x / (y + sign(y)*eps + eps)``
-    perturbed EVERY positive denominator by ``2*eps`` (and, asymmetrically, left
-    negative ones exact). On a heavy-tailed ratio target the perturbation is
-    negligible for ordinary ``y`` but reaches ~``2*eps/y`` relative error as
-    ``y -> 0`` - e.g. ``b=1e-6`` gives a 0.2% error on ``a**2/b``, and on a
-    target whose magnitude is dominated by that single small-``b`` point a linear
-    downstream's MAE is inflated by ~0.05 (measured on ``y=0.2*a**2/b``: replayed
-    feature -> 0.10 test MAE vs 0.05 with the exact ratio). Dividing exactly
-    wherever ``y != 0`` removes the perturbation entirely; the ``eps`` floor only
-    ever substitutes for an exact-zero denominator (which the downstream
-    ``nan_to_num`` scrub would otherwise map through +-inf)."""
-    # NOTE: this is njit-compiled via the binary-op registry, so it must stay numba-nopython
-    # compatible. A ``np.array(y, dtype=...)`` + ``np.putmask`` rewrite (bench-attempt-rejected
-    # ) was ~22% faster in PURE PYTHON but (a) numba rejects ``np.array`` on a READONLY
-    # input array and does not support ``np.putmask``, breaking compilation -> ``div`` silently
-    # unavailable in the FE sweep, and (b) the Python-level allocation saving is irrelevant once
-    # njit-compiled. ``np.asarray`` + ``np.where`` compile cleanly; keep them.
+    HEAVY-TAIL FIX: the prior form ``x / (y + sign(y)*eps + eps)`` perturbed EVERY positive denominator by ``2*eps`` (and, asymmetrically, left negative ones
+    exact). On a heavy-tailed ratio target the perturbation is negligible for ordinary ``y`` but reaches ~``2*eps/y`` relative error as ``y -> 0`` - e.g. ``b=1e-6``
+    gives a 0.2% error on ``a**2/b``, and on a target whose magnitude is dominated by that single small-``b`` point a linear downstream's MAE is inflated by ~0.05
+    (measured on ``y=0.2*a**2/b``: replayed feature -> 0.10 test MAE vs 0.05 with the exact ratio). Dividing exactly wherever ``y != 0`` removes the perturbation
+    entirely; the ``eps`` floor only ever substitutes for an exact-zero denominator (which the downstream ``nan_to_num`` scrub would otherwise map through
+    +-inf)."""
+    # NOTE: this is njit-compiled via the binary-op registry, so it must stay numba-nopython compatible. A ``np.array(y, dtype=...)`` + ``np.putmask`` rewrite
+    # (bench-attempt-rejected ) was ~22% faster in PURE PYTHON but (a) numba rejects ``np.array`` on a READONLY input array and does not support ``np.putmask``,
+    # breaking compilation -> ``div`` silently unavailable in the FE sweep, and (b) the Python-level allocation saving is irrelevant once njit-compiled.
+    # ``np.asarray`` + ``np.where`` compile cleanly; keep them.
     x = np.asarray(x)
     y = np.asarray(y)
     if x.ndim == 1 and y.ndim == 1 and x.shape[0] == y.shape[0]:
@@ -710,20 +664,13 @@ def _build_binary_transformations(preset: str):
                 # "agm": sp.agm,  # Compute the arithmetic-geometric mean of a and b.
                 # Rational routines
                 #'lcm':np.lcm, # requires int arguments #  ufunc 'lcm' did not contain a loop with signature matching types (<class 'numpy.dtype[float32]'>, <class 'numpy.dtype[float32]'>) -> None
-                #'gcd':np.gcd, # requires int arguments
-                #'mod':np.remainder, # requires int arguments
-                # Powers
+                # 'gcd':np.gcd, # requires int arguments 'mod':np.remainder, # requires int arguments Powers
                 "pow": np.power,  # non-symmetrical! may required dtype=complex for arbitrary numbers
-                # Logarithms
-                # GPU-DISABLED(restore): np.emath.logn (complex base) - real GPU form is
-                # log(y-ymin+0.1)/log(x-xmin+0.1) (full-GPU residency build).
+                # Logarithms GPU-DISABLED(restore): np.emath.logn (complex base) - real GPU form is log(y-ymin+0.1)/log(x-xmin+0.1) (full-GPU residency build).
                 # "logn": lambda x, y: np.emath.logn(x - np.min(x) + 0.1, y - np.min(y) + 0.1),  # non-symmetrical!
-                # DSP
-                # 'convolve':np.convolve, # symmetrical wrt args. scipy.signal.fftconvolve should be faster? SLOW?
-                # Linalg
+                # DSP 'convolve':np.convolve, # symmetrical wrt args. scipy.signal.fftconvolve should be faster? SLOW? Linalg
                 "heaviside": np.heaviside,  # non-symmetrical!
-                #'cross':np.cross, # symmetrical # incompatible dimensions for cross product (dimension must be 2 or 3)
-                # Comparison
+                # 'cross':np.cross, # symmetrical # incompatible dimensions for cross product (dimension must be 2 or 3) Comparison
                 "greater": lambda x, y: np.greater(x, y).astype(int),
                 "less": lambda x, y: np.less(x, y).astype(int),
                 "equal": lambda x, y: np.equal(x, y).astype(int),
@@ -740,8 +687,7 @@ def _build_binary_transformations(preset: str):
 
 
 # ----------------------------------------------------------------------
-# Sibling-module re-export. The 505-LOC ``check_prospective_fe_pairs``
-# body lives in ``_feature_engineering_pairs.py`` so this file stays
-# below the 1k-LOC monolith threshold.
+# Sibling-module re-export. The 505-LOC ``check_prospective_fe_pairs`` body lives in ``_feature_engineering_pairs.py`` so this file stays below the 1k-LOC
+# monolith threshold.
 # ----------------------------------------------------------------------
 from ._feature_engineering_pairs import check_prospective_fe_pairs  # noqa: F401

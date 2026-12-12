@@ -1,8 +1,6 @@
-"""Shared eval-mode ``predict`` for the ``training/neural`` torch MLP regressor wrappers
-(``TrunkResidualMLPRegressor``, ``FieldGroupedMLPRegressor``): both wrap a fitted
-``self.model_`` and were independently duplicating the identical eval/no_grad/forward
-body, consolidated here so a fix can't silently drift out of sync across copies. Bind as
-``predict = mlp_predict`` in the class body.
+"""Shared eval-mode ``predict`` for the ``training/neural`` torch MLP regressor wrappers (``TrunkResidualMLPRegressor``, ``FieldGroupedMLPRegressor``): both wrap a
+fitted ``self.model_`` and were independently duplicating the identical eval/no_grad/forward body, consolidated here so a fix can't silently drift out of sync
+across copies. Bind as ``predict = mlp_predict`` in the class body.
 """
 from __future__ import annotations
 

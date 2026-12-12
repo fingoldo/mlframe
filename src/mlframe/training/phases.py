@@ -1,9 +1,7 @@
 """Structured phase timing for train_mlframe_models_suite.
 
-The ``phase(name, **context)`` context manager logs a START/DONE pair with
-duration and records the timing in a process-local registry. At the end of a
-training suite, :func:`format_phase_summary` produces a ranked table of where
-the wall-clock time actually went.
+The ``phase(name, **context)`` context manager logs a START/DONE pair with duration and records the timing in a process-local registry. At the end of a training
+suite, :func:`format_phase_summary` produces a ranked table of where the wall-clock time actually went.
 
 Usage
 -----
@@ -12,17 +10,13 @@ Usage
 >>> with phase("predict_proba", model="cb", split="test", n_rows=900_000):
 ...     probs = [0.5] * 10  # stands in for model.predict_proba(df)
 >>> print(format_phase_summary())
-phase...total...calls...
-predict_proba...1...
+phase...total...calls... predict_proba...1...
 
 Design notes
 ------------
-- Logging goes through a module-level logger at INFO. A nested phase keeps its
-  own START/DONE — useful because nested overlap is additive in the registry.
-- Exceptions are re-raised; the DONE line still prints so a crashing phase
-  still gets a duration (marked ``DONE (raised ...)``).
-- Thread-safe via a lock on the registry; cheap enough for the suite's call
-  rate (~dozens to hundreds of phases per run).
+- Logging goes through a module-level logger at INFO. A nested phase keeps its own START/DONE — useful because nested overlap is additive in the registry.
+- Exceptions are re-raised; the DONE line still prints so a crashing phase still gets a duration (marked ``DONE (raised ...)``).
+- Thread-safe via a lock on the registry; cheap enough for the suite's call rate (~dozens to hundreds of phases per run).
 """
 from __future__ import annotations
 
@@ -46,11 +40,8 @@ class _PhaseRegistry:
         self._lock = threading.Lock()
         self._totals: dict[str, float] = {}
         self._counts: dict[str, int] = {}
-        # Per-phase cumulative RAM delta (GB).
-        # Phase-level RAM growth surfaces leaks that the per-call ``Done.
-        # RAM usage: NGB`` line can't show -- e.g. "compute_split_metrics
-        # +1.2GB across 32 calls" tells the operator which phase to
-        # investigate when total RSS climbs unexpectedly.
+        # Per-phase cumulative RAM delta (GB). Phase-level RAM growth surfaces leaks that the per-call ``Done. RAM usage: NGB`` line can't show -- e.g.
+        # "compute_split_metrics +1.2GB across 32 calls" tells the operator which phase to investigate when total RSS climbs unexpectedly.
         self._ram_deltas_gb: dict[str, float] = {}
 
     def record(self, name: str, seconds: float, ram_delta_gb: float = 0.0) -> None:
@@ -62,8 +53,7 @@ class _PhaseRegistry:
                 self._ram_deltas_gb[name] = self._ram_deltas_gb.get(name, 0.0) + ram_delta_gb
 
     def snapshot(self) -> list[tuple[str, float, int]]:
-        """Return ``(name, total_seconds, call_count)`` tuples for every recorded phase, sorted
-        by total duration descending so the biggest time sinks come first."""
+        """Return ``(name, total_seconds, call_count)`` tuples for every recorded phase, sorted by total duration descending so the biggest time sinks come first."""
         with self._lock:
             return sorted(
                 ((n, self._totals[n], self._counts[n]) for n in self._totals),
@@ -71,8 +61,7 @@ class _PhaseRegistry:
             )
 
     def ram_delta_snapshot(self) -> dict[str, float]:
-        """Per-phase cumulative RAM delta in GB. Sorted by absolute
-        magnitude to surface biggest leaks/releases first."""
+        """Per-phase cumulative RAM delta in GB. Sorted by absolute magnitude to surface biggest leaks/releases first."""
         with self._lock:
             return dict(sorted(
                 self._ram_deltas_gb.items(),
@@ -100,9 +89,8 @@ class _PhaseRegistry:
 _registry = _PhaseRegistry()
 
 
-# Wall-clock start of the current suite, stamped when the registry is reset. The phase shares need a real
-# denominator: dividing by the largest phase made that phase 100% by construction and let the printed
-# shares sum past 250%.
+# Wall-clock start of the current suite, stamped when the registry is reset. The phase shares need a real denominator: dividing by the largest phase made that
+# phase 100% by construction and let the printed shares sum past 250%.
 _REGISTRY_STARTED_AT: float = _timer()
 
 
@@ -120,9 +108,8 @@ def registry_elapsed() -> float:
 
 
 def record_phase(name: str, seconds: float, ram_delta_gb: float = 0.0) -> None:
-    """Manually add a timing without using the context manager (e.g. to backfill
-    an already-measured duration). ``ram_delta_gb`` optional; not all callers
-    have a RAM measurement available."""
+    """Manually add a timing without using the context manager (e.g. to backfill an already-measured duration). ``ram_delta_gb`` optional; not all callers have a RAM
+    measurement available."""
     _registry.record(name, seconds, ram_delta_gb=ram_delta_gb)
 
 
@@ -133,9 +120,8 @@ _PHASE_STACK = threading.local()
 def active_phase() -> str:
     """Innermost phase currently open on this thread, or ``""`` outside any phase.
 
-    Exists so unrelated instrumentation can say WHICH suite step provoked it. A production log showed five
-    two-minute LightGBM dataset builds with nothing around them naming the step that ordered them, which left
-    an operator unable to tell wanted work from a runaway loop.
+    Exists so unrelated instrumentation can say WHICH suite step provoked it. A production log showed five two-minute LightGBM dataset builds with nothing around
+    them naming the step that ordered them, which left an operator unable to tell wanted work from a runaway loop.
     """
     stack = getattr(_PHASE_STACK, "names", None)
     return stack[-1] if stack else ""
@@ -190,9 +176,8 @@ def phase_ram_snapshot() -> dict[str, float]:
 def _try_get_rss_gb() -> float:
     """Best-effort current process memory in GB, on the same measure every other user-facing line uses.
 
-    Raw ``memory_info().rss`` is the WORKING SET on Windows, which ``clean_ram()`` deliberately evicts -- so a
-    phase that cleans reported a large negative delta (-6.47GB for process_model in one production run) that
-    said nothing about memory the process actually released.
+    Raw ``memory_info().rss`` is the WORKING SET on Windows, which ``clean_ram()`` deliberately evicts -- so a phase that cleans reported a large negative delta
+    (-6.47GB for process_model in one production run) that said nothing about memory the process actually released.
     """
     try:
         from ._ram_helpers import get_reported_memory_gb
@@ -207,9 +192,8 @@ def _try_get_rss_gb() -> float:
 def format_phase_summary(top: int = 30) -> str:
     """Format the top-N phases by accumulated wall-clock time into a table.
 
-    Adds a ``net RSS`` column when the registry has captured per-phase
-    RSS deltas (auto-populated by the ``phase()`` ctx
-    manager). Phases where the delta is exactly 0.0 (no measurement, or
+    Adds a ``net RSS`` column when the registry has captured per-phase RSS deltas (auto-populated by the ``phase()`` ctx manager). Phases where the delta is exactly
+    0.0 (no measurement, or
     truly zero net change) render as ``     `` (blank) so the column
     only highlights phases that moved RSS.
     """
@@ -218,9 +202,8 @@ def format_phase_summary(top: int = 30) -> str:
         return "[phases] no timings recorded"
     ram_deltas = _registry.ram_delta_snapshot()
     name_w = max(len("phase"), max(len(n) for n, _, _ in rows))
-    # The column is the measured memory at the phase's exit minus its entry, so a phase that allocates 40GB and
-    # frees 75GB reports -35GB: a NET figure covering everything the phase contained, not "this phase used
-    # -35GB". The header NAMES the quantity because it differs by platform -- private commit on Windows, RSS
+    # The column is the measured memory at the phase's exit minus its entry, so a phase that allocates 40GB and frees 75GB reports -35GB: a NET figure covering
+    # everything the phase contained, not "this phase used -35GB". The header NAMES the quantity because it differs by platform -- private commit on Windows, RSS
     # elsewhere -- and an unlabelled "RAM" column invites comparing it against a number that measures the other.
     from ._ram_helpers import memory_measure_name
 
@@ -236,9 +219,8 @@ def format_phase_summary(top: int = 30) -> str:
         else:
             ram_str = "        "
         lines.append(f"{name.ljust(name_w)}  {total:8.2f}s  {count:6d}  {avg:7.3f}s{ram_str}")
-    # Phases NEST, so a child's seconds sit inside its parent's too and the column does not sum to the run. Without
-    # saying so the table invites exactly that addition -- totting up process_model, compute_split_metrics and
-    # model.fit gives more than the wall time, which reads as broken timings rather than as nesting.
+    # Phases NEST, so a child's seconds sit inside its parent's too and the column does not sum to the run. Without saying so the table invites exactly that addition
+    # -- totting up process_model, compute_split_metrics and model.fit gives more than the wall time, which reads as broken timings rather than as nesting.
     lines.append(sep)
     lines.append("phases nest: a child's time is also counted in its parent, so this column does not sum to the run")
     return "\n".join(lines)
@@ -247,15 +229,10 @@ def format_phase_summary(top: int = 30) -> str:
 def _format_ctx(context: dict[str, Any], max_val_len: int = 120) -> str:
     """Format phase-context kwargs for log output with value truncation.
 
-    Truncation rationale: callers may pass large objects as context
-    kwargs, e.g. ``phase("fit", eval_set=huge_list)``
-    or a debugger accidentally passing a 10k-row DataFrame. Without
-    truncation the log line grows to MB+ per phase START/DONE pair,
-    which blows past log rotation, breaks structured log aggregation
-    (newline injection), and wastes disk on no useful signal. Only the
-    *value* side is truncated; the key stays intact so the line is
-    still greppable by field name. Truncation uses ``repr`` so quotes/
-    commas don't get interpreted as separators downstream.
+    Truncation rationale: callers may pass large objects as context kwargs, e.g. ``phase("fit", eval_set=huge_list)`` or a debugger accidentally passing a 10k-row
+    DataFrame. Without truncation the log line grows to MB+ per phase START/DONE pair, which blows past log rotation, breaks structured log aggregation (newline
+    injection), and wastes disk on no useful signal. Only the *value* side is truncated; the key stays intact so the line is still greppable by field name.
+    Truncation uses ``repr`` so quotes/ commas don't get interpreted as separators downstream.
     """
     if not context:
         return ""
@@ -277,19 +254,13 @@ def phase(name: str, level: int = logging.DEBUG, **context: Any) -> Iterator[Non
     Parameters
     ----------
     name:
-        Phase label used as the registry key. Keep it stable across calls so
-        repeated invocations aggregate.
+        Phase label used as the registry key. Keep it stable across calls so repeated invocations aggregate.
     level:
-        Logging level for the START/DONE lines. Default is now ``DEBUG`` so
-        the START/DONE pair doesn't duplicate higher-signal INFO lines
-        emitted from the callers themselves (e.g. core.py's
-        "X done — shape, elapsed"). Set to ``INFO`` explicitly when the
-        phase has no caller-side log counterpart. Exception paths
-        (``RAISED ...``) are always logged at WARNING so failures stay
-        visible even with the default verbosity.
+        Logging level for the START/DONE lines. Default is now ``DEBUG`` so the START/DONE pair doesn't duplicate higher-signal INFO lines emitted from the callers
+        themselves (e.g. core.py's "X done — shape, elapsed"). Set to ``INFO`` explicitly when the phase has no caller-side log counterpart. Exception paths (``RAISED
+        ...``) are always logged at WARNING so failures stay visible even with the default verbosity.
     **context:
-        Optional key=value metadata appended to the log lines (model name,
-        split name, row count, etc.). Not included in the registry key.
+        Optional key=value metadata appended to the log lines (model name, split name, row count, etc.). Not included in the registry key.
     """
     ctx_str = _format_ctx(context)
     _names = getattr(_PHASE_STACK, "names", None)
@@ -304,9 +275,7 @@ def phase(name: str, level: int = logging.DEBUG, **context: Any) -> Iterator[Non
     logger.log(level, f"[phase] {name} START {ctx_str}".rstrip())
     _breadcrumb(f"> {name} {ctx_str}".rstrip())
     t0 = _timer()
-    # Bracket each phase with RSS sample so the registry accumulates a
-    # RAM-delta column. psutil-optional; if
-    # missing or transiently fails, we simply skip the delta.
+    # Bracket each phase with RSS sample so the registry accumulates a RAM-delta column. psutil-optional; if missing or transiently fails, we simply skip the delta.
     rss_pre_gb = _try_get_rss_gb()
     raised: BaseException | None = None
     try:
@@ -323,8 +292,7 @@ def phase(name: str, level: int = logging.DEBUG, **context: Any) -> Iterator[Non
         rss_post_gb = _try_get_rss_gb()
         ram_delta = (rss_post_gb - rss_pre_gb) if (rss_pre_gb > 0 and rss_post_gb > 0) else 0.0
         _registry.record(name, dt, ram_delta_gb=ram_delta)
-        # Render +/-XXX MB on the DONE line only when the change is
-        # >=50MB; otherwise the lines spam without information.
+        # Render +/-XXX MB on the DONE line only when the change is >=50MB; otherwise the lines spam without information.
         ram_str = f" delta_RAM={ram_delta*1024:+.0f}MB" if abs(ram_delta) >= 0.05 else ""
         _breadcrumb(f"< {name} {dt:.2f}s" + (f" RAISED {type(raised).__name__}" if raised is not None else ""))
         if raised is not None:

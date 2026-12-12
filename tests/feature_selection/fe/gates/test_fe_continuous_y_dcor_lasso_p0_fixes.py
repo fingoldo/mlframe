@@ -1,9 +1,7 @@
 """Regression tests for three confirmed P0 feature-selection bugs.
 
-1. Continuous-y MI/CMI gate in the temporal / grouped aggregation FE no longer
-   int-truncates y (0.7 -> 0) before binning; it quantile-bins continuous y.
-2. distance-correlation scoring guards a non-finite denominator so an all-NaN
-   column scores 0 rather than escaping a NaN into the ranking / sort.
+1. Continuous-y MI/CMI gate in the temporal / grouped aggregation FE no longer int-truncates y (0.7 -> 0) before binning; it quantile-bins continuous y.
+2. distance-correlation scoring guards a non-finite denominator so an all-NaN column scores 0 rather than escaping a NaN into the ranking / sort.
 3. Lasso |coef| scoring binarises multiclass y one-vs-rest instead of
    regressing on the raw ordinal class integers.
 """
@@ -25,10 +23,8 @@ def _continuous_y_temporal_frame(n_entities=40, per=12, seed=0):
         for t in range(per):
             val = base + 0.01 * t + 0.001 * rng.standard_normal()
             rows.append({"entity": e, "time": t, "v": val})
-            # Continuous target in [0, 1): int8/int64 truncation collapses it to a
-            # SINGLE class (all zeros) -> MI gate sees no signal. The expanding mean
-            # of v tracks `base`, which is exactly y here, so a correct quantile-bin
-            # gate must keep at least one engineered column.
+            # Continuous target in [0, 1): int8/int64 truncation collapses it to a SINGLE class (all zeros) -> MI gate sees no signal. The expanding mean of v tracks `base`,
+            # which is exactly y here, so a correct quantile-bin gate must keep at least one engineered column.
             ys.append(base)
     X = pd.DataFrame(rows)
     y = np.asarray(ys, dtype=np.float64)
@@ -124,11 +120,9 @@ def test_lasso_multiclass_not_driven_by_spurious_ordinal():
     cls = rng.integers(0, 3, size=n)  # 3 classes, label integers meaningless
 
     # `signal` is high iff class == 1 (a NON-monotone relationship in class id):
-    # regressing on raw ordinal {0,1,2} sees class 1 as the "middle" value and
-    # largely cancels its linear effect, so the spurious column `ordinal_noise`
+    # regressing on raw ordinal {0,1,2} sees class 1 as the "middle" value and largely cancels its linear effect, so the spurious column `ordinal_noise`
     # (linear in the raw class integer) wins the |coef| ranking. One-vs-rest
-    # binarisation recovers `signal` as the driver. raw_X holds only unrelated
-    # baseline-lookup sources so the engineered columns are the sole carriers.
+    # binarisation recovers `signal` as the driver. raw_X holds only unrelated baseline-lookup sources so the engineered columns are the sole carriers.
     signal = (cls == 1).astype(np.float64) + 0.05 * rng.standard_normal(n)
     ordinal_noise = cls.astype(np.float64) + 0.05 * rng.standard_normal(n)
     raw_X = pd.DataFrame({"u0": rng.standard_normal(n), "u1": rng.standard_normal(n)})
@@ -153,8 +147,7 @@ def test_ksg_gpu_cpu_parity_on_discrete_ties():
 
     rng = np.random.default_rng(7)
     n = 4000
-    # discrete y (ties) + continuous x with signal -> exercises the tie-jitter
-    # path that the GPU previously skipped.
+    # discrete y (ties) + continuous x with signal -> exercises the tie-jitter path that the GPU previously skipped.
     x = rng.standard_normal(n)
     y = (x > 0).astype(np.float64) + 0.3 * rng.standard_normal(n)
     y = np.round(y).astype(np.float64)

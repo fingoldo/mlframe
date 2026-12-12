@@ -44,7 +44,8 @@ def nan_sign(xp: Any, x: Any) -> Any:
 
 def zero_ceiling_power(xp: Any, x: Any, p: float) -> Any:
     """``x ** p`` for the negative-power unaries (``reciproc``, ``invsquared``, ``invqubed``, ``invcbrt``, ``invsqrt``) with ``ZERO_CEILING`` at an exact zero, as the host
-    registry's ``_safe_pow`` gives (an infinity there turns into NaN once a binary op multiplies it by another zero); every nonzero element is ``small_power`` of it."""
+    registry's ``_safe_pow`` gives (an infinity there turns into NaN once a binary op multiplies it by another zero); every nonzero element is ``small_power`` of it.
+    """
     zero = x == 0
     one = xp.asarray(1, dtype=x.dtype)
     r = small_power(xp, xp.where(zero, one, x), p)

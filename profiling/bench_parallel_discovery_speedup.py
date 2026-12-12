@@ -1,13 +1,10 @@
 """HIGH#6 2026-05-18: measure ``discovery_n_jobs`` parallel speedup.
 
-The T1#1 commit shipped real parallel composite-candidate evaluation and
-the README claimed "5-10x speedup via joblib threading". That was
-inherited from the original placeholder docstring and never measured.
+The T1#1 commit shipped real parallel composite-candidate evaluation and the README claimed "5-10x speedup via joblib threading". That was inherited from the
+original placeholder docstring and never measured.
 
-This benchmark times CompositeTargetDiscovery.fit at n_jobs=1, 2, 4, 8
-on a representative workload (3 bases x 10 transforms x synthetic
-n=8000 rows) and reports the actual speedup. The README claim is
-qualified to match the measurement.
+This benchmark times CompositeTargetDiscovery.fit at n_jobs=1, 2, 4, 8 on a representative workload (3 bases x 10 transforms x synthetic n=8000 rows) and
+reports the actual speedup. The README claim is qualified to match the measurement.
 
 Run: python profiling/bench_parallel_discovery_speedup.py
 """

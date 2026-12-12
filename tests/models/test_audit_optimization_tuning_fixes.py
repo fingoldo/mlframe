@@ -1,9 +1,8 @@
 """Regression tests for the models_estimators audit (2026-07-09): MBHOptimizer RNG/timestamp fixes + tuning.py surrogate drift.
 
 Covers:
-  F3 -- MBHOptimizer.submit_evaluations falsy-zero ``start_ts`` check.
-  F4 -- MBHOptimizer RNG threading (_rng / _stdlib_rng independence from draw order).
-  F5 -- tuning.py justify_estimator caching the CV mean instead of the refit model's own held-out score.
+  F3 -- MBHOptimizer.submit_evaluations falsy-zero ``start_ts`` check. F4 -- MBHOptimizer RNG threading (_rng / _stdlib_rng independence from draw order). F5 --
+  tuning.py justify_estimator caching the CV mean instead of the refit model's own held-out score.
 """
 
 from __future__ import annotations
@@ -47,11 +46,9 @@ def test_submit_evaluations_handles_zero_start_ts():
 def test_rng_seeding_independent_of_intermediate_rng_draws():
     """Regression test for audit F4: _stdlib_rng's seed must not depend on how many draws _rng makes first.
 
-    Before the fix, ``_stdlib_rng`` was seeded from a value drawn OUT OF ``_rng`` mid-construction, so any extra
-    ``_rng`` consumption elsewhere in ``__init__`` (a very plausible future edit) silently changed every
-    ``_stdlib_rng.random()`` decision for all later runs at the same ``random_state``. With independent
-    SeedSequence children, consuming ``_rng`` before constructing the optimizer must not perturb the derived
-    stdlib seed.
+    Before the fix, ``_stdlib_rng`` was seeded from a value drawn OUT OF ``_rng`` mid-construction, so any extra ``_rng`` consumption elsewhere in ``__init__`` (a
+    very plausible future edit) silently changed every ``_stdlib_rng.random()`` decision for all later runs at the same ``random_state``. With independent
+    SeedSequence children, consuming ``_rng`` before constructing the optimizer must not perturb the derived stdlib seed.
     """
     seed = 12345
 
@@ -83,11 +80,10 @@ def test_optimizer_stdlib_rng_reproducible_for_same_random_state():
 def test_justify_estimator_expected_score_is_refit_held_out_score_not_cv_mean():
     """Regression test for audit F5: expected_score must reflect the actual refit model's quality.
 
-    Before the fix, ``expected_score`` was always the k-fold CV mean, computed on DIFFERENT folds than the
-    single random train/eval split the CatBoost refit was early-stopped against -- callers cached and reused
-    this CV number as a gate on the refit model's quality with no re-validation against its own held-out score.
-    Patch ``check_scoring`` to return a scorer with a KNOWN, fixed value distinct from the CV mean, and verify
-    the returned ``expected_score`` is that refit-time value, not whatever ``cross_validate`` computed.
+    Before the fix, ``expected_score`` was always the k-fold CV mean, computed on DIFFERENT folds than the single random train/eval split the CatBoost refit was
+    early-stopped against -- callers cached and reused this CV number as a gate on the refit model's quality with no re-validation against its own held-out score.
+    Patch ``check_scoring`` to return a scorer with a KNOWN, fixed value distinct from the CV mean, and verify the returned ``expected_score`` is that refit-time
+    value, not whatever ``cross_validate`` computed.
     """
     from catboost import CatBoostRegressor
     import mlframe.models.tuning as tuning_mod
@@ -103,9 +99,8 @@ def test_justify_estimator_expected_score_is_refit_held_out_score_not_cv_mean():
         """Helper: Fake check scoring."""
         return lambda est, X_test, y_test: _SENTINEL_REFIT_SCORE
 
-    # justify_estimator (and its own check_scoring binding) actually live in tuning_rules.py --
-    # tuning.py is a thin re-export facade (see that module's docstring), so patching
-    # tuning_mod.check_scoring alone would not affect the real call site.
+    # justify_estimator (and its own check_scoring binding) actually live in tuning_rules.py -- tuning.py is a thin re-export facade (see that module's docstring), so
+    # patching tuning_mod.check_scoring alone would not affect the real call site.
     orig_check_scoring = tuning_rules_mod.check_scoring
     tuning_rules_mod.check_scoring = _fake_check_scoring
     try:

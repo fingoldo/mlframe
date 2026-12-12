@@ -1,9 +1,8 @@
 """Bench: non-finite cell count in transformer/_utils.validate_numeric_input.
 
 OLD: int(np.count_nonzero(~np.isfinite(X))) -- allocates TWO full N*d temporaries
-(the isfinite bool array AND its bitwise-inverse) just to count bad cells, then
-walks the array twice. NEW: a numba njit fused single-pass counter (no temporary,
-size-dispatched serial vs prange).
+(the isfinite bool array AND its bitwise-inverse) just to count bad cells, then walks the array twice. NEW: a numba njit fused single-pass counter (no
+temporary, size-dispatched serial vs prange).
 
 validate_numeric_input runs on EVERY transformer FE call over the FULL X (which can
 be 100+ GB), so removing the two N*d bool temporaries matters for both speed and peak RAM.

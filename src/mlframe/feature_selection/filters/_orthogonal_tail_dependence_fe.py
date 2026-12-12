@@ -1,30 +1,24 @@
-"""Layer 73: upper/lower tail-dependence coefficient scorer
-for the auto-scorer pool - a dedicated co-exceedance statistic, distinct from the Layer 66
-copula-MI scorer's FULL-distribution average.
+"""Layer 73: upper/lower tail-dependence coefficient scorer for the auto-scorer pool - a dedicated co-exceedance statistic, distinct from the Layer 66 copula-MI
+scorer's FULL-distribution average.
 
 From extreme-value / copula theory (Longin & Solnik 2001; McNeil, Frey & Embrechts 2005), the upper
 tail-dependence coefficient::
 
     lambda_U = lim_{q->1} P(Y > F_Y^{-1}(q) | X > F_X^{-1}(q))
 
-measures how often ``X`` and ``Y`` are BOTH in their extreme tails simultaneously, estimated
-empirically as the co-exceedance rate at a fixed high quantile threshold ``q`` divided by
-``(1 - q)`` (symmetrically, ``lambda_L`` at the lower tail via ``1 - q``).
+measures how often ``X`` and ``Y`` are BOTH in their extreme tails simultaneously, estimated empirically as the co-exceedance rate at a fixed high quantile
+threshold ``q`` divided by ``(1 - q)`` (symmetrically, ``lambda_L`` at the lower tail via ``1 - q``).
 
-Why this catches a shape the catalog misses: the Layer 66 copula-MI scorer computes MI on the FULL
-rank-uniformized joint distribution - an AVERAGE dependence measure over the whole ``[0,1]^2``
-unit square. On a target where two columns are co-dependent ONLY in their joint extreme tail and
-essentially independent in the bulk (a Gumbel-copula-like structure - financial contagion,
-extreme-weather co-occurrence, catastrophic-failure data), the bulk's near-independence DILUTES the
-average copula-MI toward a middling, easy-to-miss value, while this dedicated statistic isolates
-exactly the co-exceedance signal that matters for a target like ``y = 1{catastrophic joint extreme
-event}``. This reuses the SAME rank-uniformization the copula-MI family already computes - a
-different summary of the same transformed data, not a duplicate.
+Why this catches a shape the catalog misses: the Layer 66 copula-MI scorer computes MI on the FULL rank-uniformized joint distribution - an AVERAGE dependence
+measure over the whole ``[0,1]^2`` unit square. On a target where two columns are co-dependent ONLY in their joint extreme tail and essentially independent in
+the bulk (a Gumbel-copula-like structure - financial contagion, extreme-weather co-occurrence, catastrophic-failure data), the bulk's near-independence DILUTES
+the average copula-MI toward a middling, easy-to-miss value, while this dedicated statistic isolates exactly the co-exceedance signal that matters for a target
+like ``y = 1{catastrophic joint extreme event}``. This reuses the SAME rank-uniformization the copula-MI family already computes - a different summary of the
+same transformed data, not a duplicate.
 
-The raw co-exceedance rate is floored against a permutation-null co-exceedance rate (independently
-shuffling ``v``) to distinguish genuine tail dependence from finite-sample chance co-exceedance at
-small ``n * (1 - q)`` - with few points in the tail, a handful of coincidental co-exceedances can
-otherwise look like strong dependence.
+The raw co-exceedance rate is floored against a permutation-null co-exceedance rate (independently shuffling ``v``) to distinguish genuine tail dependence from
+finite-sample chance co-exceedance at small ``n * (1 - q)`` - with few points in the tail, a handful of coincidental co-exceedances can otherwise look like
+strong dependence.
 """
 
 from __future__ import annotations
@@ -139,14 +133,12 @@ def tail_dependence_score(
     q : float
         Quantile threshold defining the tail (0.95 = top/bottom 5%).
     tail : {"upper", "lower"}
-        ``"upper"``: co-exceedance rate of BOTH series above their ``q``-quantile, divided by
-        ``1 - q`` (Longin-Solnik ``lambda_U``). ``"lower"``: co-exceedance rate of BOTH series
-        below their ``1-q``-quantile, divided by ``1 - q`` (``lambda_L``).
+        ``"upper"``: co-exceedance rate of BOTH series above their ``q``-quantile, divided by ``1 - q`` (Longin-Solnik ``lambda_U``). ``"lower"``: co-exceedance rate of
+        BOTH series below their ``1-q``-quantile, divided by ``1 - q`` (``lambda_L``).
     n_perm : int
-        Switch for the chance co-exceedance floor: ``n_perm <= 0`` turns the floor off, any positive value turns it on.
-        No shuffle is drawn; the floor is the closed-form expectation of the shuffled co-exceedance rate. It is
-        subtracted from the raw rate (clamped at 0) so a genuinely independent pair reads ~0, not a spurious
-        positive value from the raw rate's own finite-sample bias.
+        Switch for the chance co-exceedance floor: ``n_perm <= 0`` turns the floor off, any positive value turns it on. No shuffle is drawn; the floor is the
+        closed-form expectation of the shuffled co-exceedance rate. It is subtracted from the raw rate (clamped at 0) so a genuinely independent pair reads ~0, not a
+        spurious positive value from the raw rate's own finite-sample bias.
     random_state : int
         Unused (kept for call-site compatibility): the floor is deterministic.
 

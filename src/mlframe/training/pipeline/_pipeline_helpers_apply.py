@@ -1,15 +1,12 @@
 """Pipeline application helpers extracted from ``trainer.py``.
 
-Pre-pipeline transforms (SimpleImputer, StandardScaler, feature
-selectors) with caching, passthrough-column handling, and
-identity-equivalent detection.
+Pre-pipeline transforms (SimpleImputer, StandardScaler, feature selectors) with caching, passthrough-column handling, and identity-equivalent detection.
 
 Key functions:
 - ``_apply_pre_pipeline_transforms`` — fit/transform train+val
 - ``_prepare_test_split`` — transform test_df through fitted pipeline
 - ``_passthrough_cols_fit_transform`` — hide passthrough cols, run fn, reattach
-- Pipeline cache: structural-identity short-circuit for identical
-  pre_pipelines across models (saves ~46s per duplicate fit)
+- Pipeline cache: structural-identity short-circuit for identical pre_pipelines across models (saves ~46s per duplicate fit)
 """
 
 from __future__ import annotations
@@ -34,9 +31,8 @@ from ..utils import log_ram_usage
 logger = logging.getLogger(__name__)
 
 
-# Parent helpers used by the moved bodies (defined before the parent's bottom re-export, so this top-level import is cycle-safe).
-# _PRE_PIPELINE_CACHE* / _approx_entry_bytes etc. come through _pipeline_helpers's own canonical
-# re-export of _pipeline_cache.py -- imported once there, not duplicated here.
+# Parent helpers used by the moved bodies (defined before the parent's bottom re-export, so this top-level import is cycle-safe). _PRE_PIPELINE_CACHE* /
+# _approx_entry_bytes etc. come through _pipeline_helpers's own canonical re-export of _pipeline_cache.py -- imported once there, not duplicated here.
 from ._pipeline_selector_log import log_selector_retention
 from ._pipeline_cache import (
     _pre_pipeline_cache_get,
@@ -55,13 +51,10 @@ from ._pipeline_fit_state import (
 
 def _stamp_identity_equivalent(pre_pipeline: Any, _input_cols: Optional[list], train_df: Any) -> None:
     """Stamp ``_mlframe_identity_equivalent`` on ``pre_pipeline``: output columns equal the input columns and no value-transforming step exists."""
-    # Identity-equivalent = column set unchanged AND no value-transforming
-    # steps (ce/imp/scaler/transform). Column-list-equality alone gave a
-    # false positive for LinearModelStrategy's encoder+imputer+scaler chain:
-    # those steps preserve column names while remapping string cats to
-    # numeric, so the suite skipped pre_pipeline.transform on test_df and
-    # LogisticRegression got raw string cats at predict time (TypeError in
-    # safe_sparse_dot, surfaced by fuzz_regression_sensors).
+    # Identity-equivalent = column set unchanged AND no value-transforming steps (ce/imp/scaler/transform). Column-list-equality alone gave a false positive for
+    # LinearModelStrategy's encoder+imputer+scaler chain:
+    # those steps preserve column names while remapping string cats to numeric, so the suite skipped pre_pipeline.transform on test_df and LogisticRegression got raw
+    # string cats at predict time (TypeError in safe_sparse_dot, surfaced by fuzz_regression_sensors).
     if _input_cols is not None and hasattr(train_df, "columns"):
         _output_cols = list(train_df.columns)
         _cols_same = _input_cols == _output_cols
@@ -126,9 +119,7 @@ def _apply_pre_pipeline_transforms(
         cache_max: Override for the pipeline cache's entry-count cap; ``None`` uses the module
             default.
         groups: optional grouping array for grouped-CV-aware selectors (RFECV with
-            GroupKFold(), grouped MRMR). Threaded into ``fit_transform`` /
-            ``fit_transform_resample`` when the underlying transformer accepts it
-            (fix audit row FS-P1-1).
+            GroupKFold(), grouped MRMR). Threaded into ``fit_transform`` / ``fit_transform_resample`` when the underlying transformer accepts it (fix audit row FS-P1-1).
         sample_weight: Optional per-row sample weights, forwarded to selector fit calls and folded
             into the pipeline cache key.
 
@@ -140,22 +131,16 @@ def _apply_pre_pipeline_transforms(
         # Duplicate-pipeline skip: capture input column names BEFORE transform so we can detect identity-equivalent pipelines (selected all columns, created
         # none). Set on the pre_pipeline instance so the suite loop in core/main.py can skip redundant branches.
         _input_cols = list(train_df.columns) if hasattr(train_df, "columns") else None
-        # Row count BEFORE transform. The pre_pipeline slot is row-PRESERVING (selects columns /
-        # engineers features, never rows). A resampler here breaks that: this driver returns only
-        # (train_df, val_df), so train_target + sample_weight stay at the original row count while
-        # train_df grows/shrinks, silently desyncing X from y at model fit (guard at the return).
+        # Row count BEFORE transform. The pre_pipeline slot is row-PRESERVING (selects columns / engineers features, never rows). A resampler here breaks that: this
+        # driver returns only (train_df, val_df), so train_target + sample_weight stay at the original row count while train_df grows/shrinks, silently desyncing X from y
+        # at model fit (guard at the return).
         _input_n_rows = train_df.shape[0] if hasattr(train_df, "shape") and len(getattr(train_df, "shape", ())) >= 1 else None
-        # Structurally-identical-pipeline cache. When the
-        # PER-TARGET loop runs Linear then MLP back-to-back, both build
-        # ``SimpleImputer + StandardScaler``; without this short-circuit we
-        # re-fit the identical arithmetic on the same train_df (~46s linear
+        # Structurally-identical-pipeline cache. When the PER-TARGET loop runs Linear then MLP back-to-back, both build ``SimpleImputer + StandardScaler``; without this
+        # short-circuit we re-fit the identical arithmetic on the same train_df (~46s linear
         # + ~18s mlp on a 4M-row prod log). Only fires on the fresh
-        # fit-transform path (the other branches are already cheap).
-        # Capture the INPUT content fingerprints BEFORE any rebind so the cache
-        # populate path keys on the original (caller-owned) df contents. The
-        # populate path computes the key from the SAME inputs so a cache miss
-        # followed by a populate is guaranteed to land in the slot the next
-        # lookup will read from.
+        # fit-transform path (the other branches are already cheap). Capture the INPUT content fingerprints BEFORE any rebind so the cache populate path keys on the
+        # original (caller-owned) df contents. The populate path computes the key from the SAME inputs so a cache miss followed by a populate is guaranteed to land in the
+        # slot the next lookup will read from.
         _cache_key_entry = _pre_pipeline_cache_key(
             train_df,
             val_df,
@@ -201,26 +186,19 @@ def _apply_pre_pipeline_transforms(
 
         _stamp_identity_equivalent(pre_pipeline, _input_cols, train_df)
 
-        # Stamp the fitted pre_pipeline onto model itself (mirrors the _mlframe_identity_equivalent
-        # bookkeeping attr above) so the direct-net FI paths (Captum, the CUDA-batched permutation
-        # kernel) -- which receive only `model`, several call layers away from here -- can later replay
-        # pre_pipeline.transform(raw_df) to get the net's actual numeric input instead of the raw
-        # caller-supplied frame with un-encoded categoricals. model and pre_pipeline are SIBLING objects
-        # (the net is fit on pre_pipeline's OUTPUT, pre_pipeline is never embedded inside model), so
-        # there is no other way to reach this transform from model alone. See
+        # Stamp the fitted pre_pipeline onto model itself (mirrors the _mlframe_identity_equivalent bookkeeping attr above) so the direct-net FI paths (Captum, the
+        # CUDA-batched permutation kernel) -- which receive only `model`, several call layers away from here -- can later replay pre_pipeline.transform(raw_df) to get the
+        # net's actual numeric input instead of the raw caller-supplied frame with un-encoded categoricals. model and pre_pipeline are SIBLING objects (the net is fit on
+        # pre_pipeline's OUTPUT, pre_pipeline is never embedded inside model), so there is no other way to reach this transform from model alone. See
         # mlframe.training._feature_importances._net_input_frame.
         try:
             model._mlframe_pre_pipeline = pre_pipeline
         except Exception as e:  # nosec B110 - optional/best-effort path, rationale documented
             logger.debug("could not stamp _mlframe_pre_pipeline on non-writable model: %s", e)
 
-        # Validate the pre_pipeline output against what the model expects.
-        # A mis-shaped pre_pipeline output (e.g. a custom step that drops a
-        # column the fitted model needs) otherwise surfaces as an opaque
-        # sklearn/booster error far from the cause ("X has N features, but ...
-        # is expecting M" deep inside .predict). Raise an actionable error here
-        # naming the missing/extra columns. Only validate when the model's
-        # expected feature names are KNOWN (model already fitted, e.g. a reused
+        # Validate the pre_pipeline output against what the model expects. A mis-shaped pre_pipeline output (e.g. a custom step that drops a column the fitted model
+        # needs) otherwise surfaces as an opaque sklearn/booster error far from the cause ("X has N features, but ... is expecting M" deep inside .predict). Raise an
+        # actionable error here naming the missing/extra columns. Only validate when the model's expected feature names are KNOWN (model already fitted, e.g. a reused
         # round); on the first fit they're unknown -- skip to avoid over-validation.
         _validate_pre_pipeline_output_against_model(model, pre_pipeline, train_df)
 
@@ -291,8 +269,7 @@ def _apply_pre_pipeline_p_step1_skip_pre_pipeline(
             logger.info("Skipping pre_pipeline fit/transform (using cached DFs)")
         return train_df, val_df
     if skip_preprocessing:
-        # Only run feature selector, skip preprocessing steps (scaler/imputer/encoder)
-        # This is used when polars-ds pipeline already applied scaling/imputation
+        # Only run feature selector, skip preprocessing steps (scaler/imputer/encoder) This is used when polars-ds pipeline already applied scaling/imputation
         return _run_selector_only(verbose, pre_pipeline, train_df, selector_passthrough_cols, train_target, groups, sample_weight, _input_cols, val_df)
     if _is_fitted(pre_pipeline):
         return _apply_fitted_pipeline(verbose, pre_pipeline, train_df, selector_passthrough_cols, train_target, groups, sample_weight, val_df)
@@ -324,14 +301,9 @@ def _refit_through(transformer, train_df, selector_passthrough_cols, target, gro
 def _selector_transform_or_refit(feature_selector, verbose, train_df, selector_passthrough_cols, train_target, groups, sample_weight):
     """Transform ``train_df`` with an already-fitted selector, falling back to ``fit_transform`` when its fit state turns out stale.
 
-    Fit-state mismatch fallback (iter-347 family): _is_fitted
-    uses sklearn's check_is_fitted heuristic which can
-    report True on a partially-state-transferred clone whose
-    selector-specific attrs (BorutaShap.selected_features_,
-    MRMR.support_) were not copied across. If transform then
-    raises NotFittedError or AttributeError, retry via
-    fit_transform so the suite recovers instead of dropping
-    the model.
+    Fit-state mismatch fallback (iter-347 family): _is_fitted uses sklearn's check_is_fitted heuristic which can report True on a partially-state-transferred clone
+    whose selector-specific attrs (BorutaShap.selected_features_, MRMR.support_) were not copied across. If transform then raises NotFittedError or AttributeError,
+    retry via fit_transform so the suite recovers instead of dropping the model.
     """
     try:
         return _passthrough_cols_fit_transform(
@@ -390,13 +362,9 @@ def _apply_fitted_pipeline(verbose, pre_pipeline, train_df, selector_passthrough
         except (ValueError, TypeError):
             pass
     # Fit-state mismatch fallback (iter-365 family, sibling of iter-347):
-    # ``_is_fitted`` may return True on a partially-state-transferred
-    # pipeline whose inner step (BorutaShap.selected_features_,
-    # MRMR.support_) lacks the selector-private attribute the
-    # ``transform`` reads. Catch NotFittedError / AttributeError
-    # and recover via fit_transform so the suite doesn't drop the
-    # model. Identical logic to the ``skip_preprocessing`` branch
-    # above; both code paths reach the same failure mode.
+    # ``_is_fitted`` may return True on a partially-state-transferred pipeline whose inner step (BorutaShap.selected_features_, MRMR.support_) lacks the
+    # selector-private attribute the ``transform`` reads. Catch NotFittedError / AttributeError and recover via fit_transform so the suite doesn't drop the model.
+    # Identical logic to the ``skip_preprocessing`` branch above; both code paths reach the same failure mode.
     try:
         train_df = _transform_through(pre_pipeline, train_df, selector_passthrough_cols)
     except (NotFittedError, AttributeError, ValueError) as _pipeline_state_exc:
@@ -418,16 +386,9 @@ def _apply_fitted_pipeline(verbose, pre_pipeline, train_df, selector_passthrough
     if val_df is not None:
         if verbose:
             logger.info("Transforming val_df via pre_pipeline...")
-        # The historical 0-row val skip has been removed.
-        # The original empty-val window came from outlier
-        # detection rejecting almost every val row; that's now
-        # guarded at the source by the val-side ``min_keep``
-        # floor + class-balance pre-check in
-        # ``core._apply_outlier_detection_global``. If a 0-row
-        # val still arrives here it's an upstream bug -- letting
-        # SimpleImputer raise ``Found array with 0 sample(s)``
-        # surfaces it immediately instead of training a model
-        # we can't evaluate.
+        # The historical 0-row val skip has been removed. The original empty-val window came from outlier detection rejecting almost every val row; that's now guarded at
+        # the source by the val-side ``min_keep`` floor + class-balance pre-check in ``core._apply_outlier_detection_global``. If a 0-row val still arrives here it's an
+        # upstream bug -- letting SimpleImputer raise ``Found array with 0 sample(s)`` surfaces it immediately instead of training a model we can't evaluate.
         val_df = _transform_through(pre_pipeline, val_df, selector_passthrough_cols)
         if verbose:
             log_ram_usage()
@@ -438,10 +399,8 @@ def _fit_and_apply_pipeline(verbose, pre_pipeline, train_df, selector_passthroug
     """Fit the pipeline on the train frame, then transform the val frame with it (an empty train result gets an empty val result)."""
     if verbose:
         logger.info("Fitting & transforming train_df via pre_pipeline %s...", pre_pipeline)
-    # Supervised encoders (category_encoders
-    # TargetEncoder, polars-ds supervised steps) reject 2-D y. Collapse
-    # multilabel targets to "any positive label" for the encoder fit
-    # only -- actual model still trains on the full (N, K) target.
+    # Supervised encoders (category_encoders TargetEncoder, polars-ds supervised steps) reject 2-D y. Collapse multilabel targets to "any positive label" for the
+    # encoder fit only -- actual model still trains on the full (N, K) target.
     _enc_target = _multilabel_target_to_1d_for_supervised_encoders(train_target)
     train_df = _refit_through(pre_pipeline, train_df, selector_passthrough_cols, _enc_target, groups, sample_weight)
     # Emitted at INFO regardless of verbose so every selector's kept/dropped counts and dropped names are visible in default logs.
@@ -450,13 +409,9 @@ def _fit_and_apply_pipeline(verbose, pre_pipeline, train_df, selector_passthroug
         log_ram_usage()
     if val_df is None:
         return train_df, val_df
-    # 0-feature short-circuit: when MRMR/RFECV selects no features,
-    # _passthrough_cols_fit_transform catches Pipeline's "need at least one
-    # array" ValueError and returns an empty (N, 0) frame -- BUT the Pipeline
-    # is left half-fitted (selector fitted, imputer/scaler not). Running
-    # pre_pipeline.transform on val_df then raises NotFittedError. Mirror the
-    # empty-frame return on val_df so trainer.py's 0-feature guard can fire
-    # cleanly. (Covered by test_mrmr_no_impact_classification
+    # 0-feature short-circuit: when MRMR/RFECV selects no features, _passthrough_cols_fit_transform catches Pipeline's "need at least one array" ValueError and
+    # returns an empty (N, 0) frame -- BUT the Pipeline is left half-fitted (selector fitted, imputer/scaler not). Running pre_pipeline.transform on val_df then
+    # raises NotFittedError. Mirror the empty-frame return on val_df so trainer.py's 0-feature guard can fire cleanly. (Covered by test_mrmr_no_impact_classification
     # which uses min_relevance_gain=10.0 to force 0 features.)
     _train_is_empty = hasattr(train_df, "shape") and len(train_df.shape) == 2 and train_df.shape[1] == 0
     if _train_is_empty:
@@ -471,8 +426,7 @@ def _fit_and_apply_pipeline(verbose, pre_pipeline, train_df, selector_passthroug
         return train_df, val_df
     if verbose:
         logger.info("Transforming val_df via pre_pipeline %s...", pre_pipeline)
-    # The historical 0-row val skip has been removed --
-    # see fit-transform branch comment for rationale.
+    # The historical 0-row val skip has been removed -- see fit-transform branch comment for rationale.
     val_df = _transform_through(pre_pipeline, val_df, selector_passthrough_cols)
     if verbose:
         log_ram_usage()
@@ -487,16 +441,11 @@ def _apply_pre_pipeline_p_step2_maybe_clean_ram(
     if verbose:
         shape_str = f"{train_df.shape[0]:_}x{train_df.shape[1]}" if hasattr(train_df, "shape") else ""
         logger.info("  pre_pipeline done -- train: %s, %.1fs", shape_str, timer() - t0_pre)
-    # Populate the LRU cache so the next sklearn-non-native
-    # model in this per-target iteration (typically MLP
-    # after Linear) gets a cache hit on the same train_df + the
-    # same structural pipeline. Guarded: only stash when we
-    # actually went through the fit-transform branch (the others
-    # didn't have anything new to cache anyway).
+    # Populate the LRU cache so the next sklearn-non-native model in this per-target iteration (typically MLP after Linear) gets a cache hit on the same train_df +
+    # the same structural pipeline. Guarded: only stash when we actually went through the fit-transform branch (the others didn't have anything new to cache anyway).
     if not skip_pre_pipeline_transform and not skip_preprocessing:
-        # Reuse the entry-time key so a populate after a miss is guaranteed to land in the slot the next lookup will read from.
-        # Store the now-fitted pre_pipeline alongside (train_df, val_df); future cache hits
-        # transfer fit state to the caller's cloned instance so test_df.transform works.
+        # Reuse the entry-time key so a populate after a miss is guaranteed to land in the slot the next lookup will read from. Store the now-fitted pre_pipeline
+        # alongside (train_df, val_df); future cache hits transfer fit state to the caller's cloned instance so test_df.transform works.
         try:
             _pre_pipeline_cache_set(train_df, val_df, pre_pipeline, train_df, val_df, cache_max=cache_max, key=_cache_key_entry)
         except Exception as _cache_err:
@@ -509,11 +458,9 @@ def _apply_pre_pipeline_p_step2_maybe_clean_ram(
 def _validate_pre_pipeline_output_against_model(model, pre_pipeline, train_df) -> None:
     """Raise an actionable error if the pre_pipeline output can't feed the model.
 
-    Checks (a) the output is non-empty, and (b) -- when the model's expected
-    feature names are known from a prior fit -- that the output column set
-    matches, naming the missing/extra columns and the pre_pipeline step. Silent
-    no-op when the expected names are unknown (first fit) so we don't reject a
-    legitimate first-fit shape.
+    Checks (a) the output is non-empty, and (b) -- when the model's expected feature names are known from a prior fit -- that the output column set matches, naming
+    the missing/extra columns and the pre_pipeline step. Silent no-op when the expected names are unknown (first fit) so we don't reject a legitimate first-fit
+    shape.
     """
     if train_df is None or not hasattr(train_df, "columns"):
         return
@@ -521,8 +468,7 @@ def _validate_pre_pipeline_output_against_model(model, pre_pipeline, train_df) -
 
     # Non-empty check (always actionable: a 0-column frame can never feed a model).
     if len(output_cols) == 0:
-        # 0-feature selector output is a distinct, already-handled scenario
-        # (trainer.py's 0-feature guard); don't intercept it here.
+        # 0-feature selector output is a distinct, already-handled scenario (trainer.py's 0-feature guard); don't intercept it here.
         return
 
     expected = getattr(model, "feature_names_in_", None)
@@ -555,8 +501,7 @@ def _validate_pre_pipeline_output_against_model(model, pre_pipeline, train_df) -
 def _apply_pre_pipeline_restore_cached(cache_hit, pre_pipeline, verbose, t0_pre) -> tuple:
     """Serve a pre_pipeline fit-transform from the structural cache.
 
-    Copies the cached fitted state onto the caller's unfitted ``pre_pipeline`` so predict-time transforms work,
-    then returns the cached ``(train_df, val_df)``.
+    Copies the cached fitted state onto the caller's unfitted ``pre_pipeline`` so predict-time transforms work, then returns the cached ``(train_df, val_df)``.
     """
     _cache_entry = cache_hit
     # Older entries hold a 2-tuple; new entries hold (train, val, fitted_pipeline).
@@ -565,22 +510,15 @@ def _apply_pre_pipeline_restore_cached(cache_hit, pre_pipeline, verbose, t0_pre)
     else:
         train_df_cached, val_df_cached = _cache_entry
         fitted_cached = None
-    # Transfer fit state from cached pipeline so the caller's (cloned, unfitted) instance
-    # can transform test_df at predict time. Without this, _prepare_test_split called
-    # pre_pipeline.transform on an unfitted Pipeline and raised NotFittedError (surfaced
-    # by test_train_mixed_linear_and_lgb after value-transforming pipelines
+    # Transfer fit state from cached pipeline so the caller's (cloned, unfitted) instance can transform test_df at predict time. Without this, _prepare_test_split
+    # called pre_pipeline.transform on an unfitted Pipeline and raised NotFittedError (surfaced by test_train_mixed_linear_and_lgb after value-transforming pipelines
     # stopped being marked identity-equivalent).
     if fitted_cached is not None:
         try:
-            # Audit D P1-8: a shallow ``__dict__.update`` shares mutable
-            # state between the cached pipeline and pre_pipeline -- any per-call mutation
-            # (e.g. ``set_params`` on a wrapper, or a transformer that lazily mutates
-            # ``self.fitted_state_``) silently corrupts the cached copy because both
-            # instances point to the SAME dict entries. Shallow-copy the dict and copy
-            # the fitted attributes; downstream sklearn transforms only read fitted
-            # attributes, not mutate them, so a shallow attribute-copy is enough.
-            # ``copy.copy`` per-attribute is cheaper than ``copy.deepcopy`` (which
-            # duplicates trained model weights -- ranges in GB for tree ensembles).
+            # Audit D P1-8: a shallow ``__dict__.update`` shares mutable state between the cached pipeline and pre_pipeline -- any per-call mutation (e.g. ``set_params`` on a
+            # wrapper, or a transformer that lazily mutates ``self.fitted_state_``) silently corrupts the cached copy because both instances point to the SAME dict entries.
+            # Shallow-copy the dict and copy the fitted attributes; downstream sklearn transforms only read fitted attributes, not mutate them, so a shallow attribute-copy is
+            # enough. ``copy.copy`` per-attribute is cheaper than ``copy.deepcopy`` (which duplicates trained model weights -- ranges in GB for tree ensembles).
             import copy as _cp
 
             for _k, _v in fitted_cached.__dict__.items():
@@ -588,16 +526,13 @@ def _apply_pre_pipeline_restore_cached(cache_hit, pre_pipeline, verbose, t0_pre)
                     pre_pipeline.__dict__[_k] = _cp.copy(_v)
                 except Exception as e:  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
                     logger.debug("shallow-copy of attribute %r failed, keeping original reference: %s", _k, e)
-                    # Defensive: a non-copyable attribute (e.g. file handle wrapper)
-                    # falls back to the original reference. Logged at debug because the
-                    # standard sklearn fitted attributes are all copyable.
+                    # Defensive: a non-copyable attribute (e.g. file handle wrapper) falls back to the original reference. Logged at debug because the standard sklearn fitted
+                    # attributes are all copyable.
                     pre_pipeline.__dict__[_k] = _v
         except (AttributeError, TypeError) as _state_err:
-            # Whole-transfer failure (e.g. ``fitted_cached`` has no ``__dict__`` -- a
-            # ``__slots__``-only object). Unlike the per-attribute fallback above, this
-            # leaves ``pre_pipeline`` with NO fitted state, so the caller's predict-time
-            # ``transform`` will raise NotFittedError. Surface at WARNING -- a real
-            # incomplete state transfer must not be hidden at debug level.
+            # Whole-transfer failure (e.g. ``fitted_cached`` has no ``__dict__`` -- a ``__slots__``-only object). Unlike the per-attribute fallback above, this leaves
+            # ``pre_pipeline`` with NO fitted state, so the caller's predict-time ``transform`` will raise NotFittedError. Surface at WARNING -- a real incomplete state
+            # transfer must not be hidden at debug level.
             logger.warning(
                 "pre_pipeline cache state transfer FAILED (%s: %s); pre_pipeline left "
                 "without fitted state -- predict-time transform may raise NotFittedError",

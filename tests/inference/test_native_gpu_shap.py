@@ -1,10 +1,9 @@
 """Correctness test for ``inference.native_gpu_shap.native_xgboost_gpu_shap_contribs``.
 
-NOT a biz_value/speedup test: a proper warm + best-of-N A/B (see the module's own docstring) found this path is
-NOT faster than ``shap.Explainer`` for a GPU-fit XGBoost model (~1.04x, noise-level) -- ``shap.Explainer``
-already delegates to the model's own GPU-accelerated contribution path internally, so there was nothing to
-bypass. This is kept as a correctness pin only (bit-identical values), matching the module's own "rejected as a
-speedup, kept as a documented negative + functional alternative" framing.
+NOT a biz_value/speedup test: a proper warm + best-of-N A/B (see the module's own docstring) found this path is NOT faster than ``shap.Explainer`` for a GPU-fit
+XGBoost model (~1.04x, noise-level) -- ``shap.Explainer`` already delegates to the model's own GPU-accelerated contribution path internally, so there was
+nothing to bypass. This is kept as a correctness pin only (bit-identical values), matching the module's own "rejected as a speedup, kept as a documented
+negative + functional alternative" framing.
 """
 
 from __future__ import annotations
@@ -103,9 +102,8 @@ def test_native_xgboost_gpu_shap_contribs_returns_none_when_unavailable():
 def test_native_gpu_shap_additivity_holds_on_gpu():
     """SHAP additivity: sum(contribs) + base_value == raw model margin output.
 
-    A GPU/CPU numerical divergence in TreeSHAP would silently break this property without moving the values far
-    enough to fail a loose ``allclose`` pin elsewhere -- check it explicitly against the booster's own margin
-    output, independent of any comparison to ``shap.Explainer``.
+    A GPU/CPU numerical divergence in TreeSHAP would silently break this property without moving the values far enough to fail a loose ``allclose`` pin elsewhere --
+    check it explicitly against the booster's own margin output, independent of any comparison to ``shap.Explainer``.
     """
     from mlframe.inference.native_gpu_shap import native_xgboost_gpu_shap_contribs
 
@@ -123,13 +121,10 @@ def test_native_gpu_shap_additivity_holds_on_gpu():
 def test_shap_explainer_additivity_holds_on_cpu():
     """Same additivity property, CPU path, as the other half of the GPU-vs-CPU pin.
 
-    ``shap.TreeExplainer`` (not the auto-detecting ``shap.Explainer``): a raw XGBClassifier is not
-    directly callable, and the generic ``shap.Explainer(model)`` entry point's tree-model
-    auto-detection failed on at least one CI leg ("The passed model is not callable and cannot be
-    analyzed directly with the given masker!", not reproducible locally) -- apparently version-
-    sensitive across the shap/xgboost combinations the CI matrix resolves. ``TreeExplainer`` is the
-    explicit, version-stable entry point for exactly this model class and needs no masker/auto-detect
-    step at all."""
+    ``shap.TreeExplainer`` (not the auto-detecting ``shap.Explainer``): a raw XGBClassifier is not directly callable, and the generic ``shap.Explainer(model)``
+    entry point's tree-model auto-detection failed on at least one CI leg ("The passed model is not callable and cannot be analyzed directly with the given
+    masker!", not reproducible locally) -- apparently version-sensitive across the shap/xgboost combinations the CI matrix resolves. ``TreeExplainer`` is the
+    explicit, version-stable entry point for exactly this model class and needs no masker/auto-detect step at all."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import _maybe_patch_shap_xgb_base_score
 
     X, y = _make_data(n=5000, f=15, seed=5)

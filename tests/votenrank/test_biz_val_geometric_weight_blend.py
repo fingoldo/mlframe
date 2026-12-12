@@ -1,12 +1,10 @@
 """biz_value test for ``votenrank.geometric_weight_blend``.
 
-The win: when two probability-forecasting models each observe a DIFFERENT, conditionally-independent slice
-of evidence (a classic "combine independent expert opinions" setup), the mathematically correct combiner
-multiplies the models' ODDS (equivalently, sums their LOGITS) -- an arithmetic mean of raw probabilities is a
-well-known suboptimal combiner here (it systematically under-confidently blends toward 0.5 relative to what
-the combined evidence actually supports). A geometric mean of probabilities with fitted per-model exponents
-approximates the log-odds-summing combiner far better, giving materially lower log-loss than the best
-achievable arithmetic-mean blend.
+The win: when two probability-forecasting models each observe a DIFFERENT, conditionally-independent slice of evidence (a classic "combine independent expert
+opinions" setup), the mathematically correct combiner multiplies the models' ODDS (equivalently, sums their LOGITS) -- an arithmetic mean of raw probabilities
+is a well-known suboptimal combiner here (it systematically under-confidently blends toward 0.5 relative to what the combined evidence actually supports). A
+geometric mean of probabilities with fitted per-model exponents approximates the log-odds-summing combiner far better, giving materially lower log-loss than the
+best achievable arithmetic-mean blend.
 """
 
 from __future__ import annotations
@@ -74,10 +72,9 @@ def test_geometric_weight_blend_empty_pool_raises():
 
 
 def _make_near_zero_glitch_dataset(n: int, seed: int):
-    """Otherwise-good models, but one model occasionally emits a near-zero glitch probability on a row where
-    the true label is 1 -- a sensor dropout / model-specific outlier, not evidence the row is actually
-    negative. A pure geometric mean collapses the whole product on those rows; a hybrid alpha blend should
-    recover a sane prediction closer to what the other (still-good) models say.
+    """Otherwise-good models, but one model occasionally emits a near-zero glitch probability on a row where the true label is 1 -- a sensor dropout / model-specific
+    outlier, not evidence the row is actually negative. A pure geometric mean collapses the whole product on those rows; a hybrid alpha blend should recover a sane
+    prediction closer to what the other (still-good) models say.
     """
     rng = np.random.default_rng(seed)
     z = rng.normal(size=n)
@@ -89,10 +86,9 @@ def _make_near_zero_glitch_dataset(n: int, seed: int):
     p1 = _sigmoid(0.4 * z + rng.normal(scale=2.5, size=n))
     p2 = _sigmoid(0.4 * z + rng.normal(scale=2.5, size=n))
 
-    # Model 3 is by far the strongest individual predictor (near-noiseless on the true logit), so the
-    # optimizer must give it a large exponent to minimize loss, but it glitches to ~1e-6 on a random 5% of
-    # positive rows (e.g. sensor dropout) -- downweighting it globally to dodge the glitch would throw away
-    # real signal on the other 95% of rows, which is exactly the trap a pure geometric mean falls into.
+    # Model 3 is by far the strongest individual predictor (near-noiseless on the true logit), so the optimizer must give it a large exponent to minimize loss, but it
+    # glitches to ~1e-6 on a random 5% of positive rows (e.g. sensor dropout) -- downweighting it globally to dodge the glitch would throw away real signal on the
+    # other 95% of rows, which is exactly the trap a pure geometric mean falls into.
     p3 = _sigmoid(4.0 * z + rng.normal(scale=0.2, size=n))
     glitch_mask = (rng.uniform(size=n) < 0.05) & (y == 1)
     p3 = np.where(glitch_mask, 1e-6, p3)

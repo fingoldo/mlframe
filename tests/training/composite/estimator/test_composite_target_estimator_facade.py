@@ -39,12 +39,10 @@ def test_predict_method_identity(parent_module, siblings):
     """Predict method identity."""
     cls = parent_module.CompositeTargetEstimator
     p = siblings["predict"]
-    # ``_predict_unclipped`` is a private helper, still class-attr bound to the
-    # carved sibling (identity preserved -- no IDE-discoverability requirement).
+    # ``_predict_unclipped`` is a private helper, still class-attr bound to the carved sibling (identity preserved -- no IDE-discoverability requirement).
     assert cls._predict_unclipped is p._predict_unclipped
-    # DX15: ``predict_pre_clip`` is now an in-body delegating stub (discoverable
-    # to mypy / IDE / help()), so it is intentionally NOT identical to the carved
-    # sibling -- it is declared on the class body and routes THROUGH the sibling.
+    # DX15: ``predict_pre_clip`` is now an in-body delegating stub (discoverable to mypy / IDE / help()), so it is intentionally NOT identical to the carved sibling
+    # -- it is declared on the class body and routes THROUGH the sibling.
     assert "predict_pre_clip" in vars(cls), "predict_pre_clip must be declared on the class body"
     assert cls.predict_pre_clip is not p.predict_pre_clip
     assert callable(cls.predict_pre_clip)
@@ -93,8 +91,7 @@ def test_predict_stubs_delegate_to_sibling(parent_module, siblings):
 
 def test_update_method_delegates_to_sibling(parent_module, siblings):
     """DX15: ``update`` / ``get_buffer_state`` are now in-body delegating stubs
-    (discoverable on the class body), so they are intentionally NOT identical to
-    the carved sibling functions; they route THROUGH them. Assert the stubs are
+    (discoverable on the class body), so they are intentionally NOT identical to the carved sibling functions; they route THROUGH them. Assert the stubs are
     declared on the class body and that calling ``update`` reaches the sibling.
     """
     cls = parent_module.CompositeTargetEstimator
@@ -142,13 +139,10 @@ def test_utils_require_fitted_identity(parent_module, siblings):
     """Utils require fitted identity."""
     cls = parent_module.CompositeTargetEstimator
     util = siblings["utils"]
-    # ``_require_fitted`` / ``_require_inner_attr`` are private helpers, still
-    # class-attr bound to the carved sibling (identity preserved).
+    # ``_require_fitted`` / ``_require_inner_attr`` are private helpers, still class-attr bound to the carved sibling (identity preserved).
     assert cls._require_fitted is util._require_fitted
     assert cls._require_inner_attr is util._require_inner_attr
-    # DX15: ``get_booster`` is now an in-body delegating stub (discoverable on
-    # the class body), so it is NOT identical to the carved sibling -- it routes
-    # THROUGH it.
+    # DX15: ``get_booster`` is now an in-body delegating stub (discoverable on the class body), so it is NOT identical to the carved sibling -- it routes THROUGH it.
     assert "get_booster" in vars(cls), "get_booster must be declared on the class body"
     assert cls.get_booster is not util.get_booster
     assert callable(cls.get_booster)

@@ -1,20 +1,13 @@
-"""Meta-test — every BaseModel-typed field on a config class (a *sub-config*
-field) must demonstrably reach the trainer / pipeline that should consume it.
+"""Meta-test — every BaseModel-typed field on a config class (a *sub-config* field) must demonstrably reach the trainer / pipeline that should consume it.
 
 Catches the failure mode encountered in the audit-2026-04-28 sweep:
-``TrainingConfig`` declared ``linear_config: LinearModelConfig`` and
-``behavior: TrainingBehaviorConfig`` as sub-configs, but ``train_and_evaluate
-_model`` accepted standalone parameters named ``linear_model_config`` and
-``behavior_config`` instead — so any TrainingConfig.linear_config / .behavior
-the user populated was silently discarded. The orphaned fields were
-*structurally* unused even though their CLASS name appeared elsewhere in
-the corpus (because the trainer used the SAME class but a different field
-name).
+``TrainingConfig`` declared ``linear_config: LinearModelConfig`` and ``behavior: TrainingBehaviorConfig`` as sub-configs, but ``train_and_evaluate _model``
+accepted standalone parameters named ``linear_model_config`` and ``behavior_config`` instead — so any TrainingConfig.linear_config / .behavior the user
+populated was silently discarded. The orphaned fields were *structurally* unused even though their CLASS name appeared elsewhere in the corpus (because the
+trainer used the SAME class but a different field name).
 
-The test enumerates every sub-config field on every parent config and asserts
-that the literal field name (``cfg.linear_config``, ``cfg.behavior``) appears
-in the production corpus — NOT just the underlying class name. A class can be
-instantiated freely; only the *field-on-parent-config* path is policed here.
+The test enumerates every sub-config field on every parent config and asserts that the literal field name (``cfg.linear_config``, ``cfg.behavior``) appears in
+the production corpus — NOT just the underlying class name. A class can be instantiated freely; only the *field-on-parent-config* path is policed here.
 """
 
 from __future__ import annotations
@@ -30,12 +23,10 @@ from mlframe.training import configs as configs_module
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
-# Hard whitelist for sub-config fields known to be consumed via routes the
-# bare-name grep can't see. Cite consumer location.
+# Hard whitelist for sub-config fields known to be consumed via routes the bare-name grep can't see. Cite consumer location.
 _KNOWN_INDIRECT_SUBCONFIGS: dict[str, str] = {}
 
-# User-deferred, mirrors the same list in test_config_field_consumption.py
-# but scoped to sub-config fields so the failure message is targeted.
+# User-deferred, mirrors the same list in test_config_field_consumption.py but scoped to sub-config fields so the failure message is targeted.
 _USER_DEFERRED_SUBCONFIGS: dict[str, str] = {}
 
 
@@ -57,8 +48,7 @@ def _consumer_corpus() -> str:
 def _is_basemodel_field(cls: type[BaseModel], field_name: str) -> bool:
     """Does this field's annotation resolve to a BaseModel subclass?
 
-    Looks through ``Optional[...]`` / ``Union[...]`` wrappers — many
-    sub-config fields are typed as ``Optional[LinearModelConfig]``.
+    Looks through ``Optional[...]`` / ``Union[...]`` wrappers — many sub-config fields are typed as ``Optional[LinearModelConfig]``.
     """
     field_info = cls.model_fields[field_name]
     annotation = field_info.annotation
@@ -98,9 +88,8 @@ def _subconfig_fields() -> list[tuple[type[BaseModel], str]]:
 
 
 def _is_threaded(field_name: str, corpus: str) -> bool:
-    """A sub-config field is threaded if its bare name appears as an
-    attribute access (``cfg.field_name``) OR a kwarg pass-through
-    (``field_name=...``) somewhere in production code.
+    """A sub-config field is threaded if its bare name appears as an attribute access (``cfg.field_name``) OR a kwarg pass-through (``field_name=...``) somewhere in
+    production code.
     """
     return f".{field_name}" in corpus or f"{field_name}=" in corpus
 

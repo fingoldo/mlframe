@@ -23,8 +23,7 @@ from mlframe.training.composite import conformal as conf
 
 
 class _Stub:
-    """Minimal CompositeTargetEstimator-like object: calibrate_conformal_mondrian
-    reads only ``estimator_`` (presence check) and ``predict``."""
+    """Minimal CompositeTargetEstimator-like object: calibrate_conformal_mondrian reads only ``estimator_`` (presence check) and ``predict``."""
 
     def __init__(self, y_pred):
         self.estimator_ = object()

@@ -1,9 +1,8 @@
 """Shared-memory hand-off of ndarrays between processes: a pool on the owner side, read-only zero-copy views on the worker side.
 
-``SharedArrayPool.share`` copies an array into a ``multiprocessing.shared_memory`` segment once per key and returns a picklable
-``SharedArrayDescriptor`` (name, shape, dtype); ``attach_array`` maps that descriptor in another process as a read-only ndarray view
-over the same pages, ``detach_array`` drops the mapping. Segment names carry the owner's pid (``mlframe_rq_<pid>_...``) so a leak is
-attributable, and the pool unlinks everything on ``close``.
+``SharedArrayPool.share`` copies an array into a ``multiprocessing.shared_memory`` segment once per key and returns a picklable ``SharedArrayDescriptor`` (name,
+shape, dtype); ``attach_array`` maps that descriptor in another process as a read-only ndarray view over the same pages, ``detach_array`` drops the mapping.
+Segment names carry the owner's pid (``mlframe_rq_<pid>_...``) so a leak is attributable, and the pool unlinks everything on ``close``.
 """
 
 from __future__ import annotations
@@ -45,10 +44,9 @@ class _Entry:
 class SharedArrayPool:
     """Owner-side registry of shared-memory segments holding read-only copies of ndarrays.
 
-    ``share`` copies an array into a segment exactly once per key; repeated calls with the same key (or, by default, the
-    same buffer address + shape + strides + dtype) return the existing segment and bump its reference count, so one
-    (model, split) prediction vector submitted to a dozen tasks is stored once. ``release`` drops a reference and unlinks
-    the segment at zero. ``close`` unlinks everything that is left.
+    ``share`` copies an array into a segment exactly once per key; repeated calls with the same key (or, by default, the same buffer address + shape + strides +
+    dtype) return the existing segment and bump its reference count, so one (model, split) prediction vector submitted to a dozen tasks is stored once. ``release``
+    drops a reference and unlinks the segment at zero. ``close`` unlinks everything that is left.
     """
 
     def __init__(self) -> None:
@@ -79,9 +77,8 @@ class SharedArrayPool:
                 raise RuntimeError("SharedArrayPool is closed")
             hit = self._entries.get(ckey)
             if hit is not None and key is None and hit.desc.shape == a.shape and hit.desc.dtype == a.dtype.str:
-                # An auto-keyed hit is only the same data while the caller has not rewritten the buffer: the key is an address, so an
-                # in-place overwrite keeps it. Compare the content; on a change, give the new content its own segment and key, so a task
-                # still pending on the old segment keeps reading its snapshot (audit 26-F20).
+                # An auto-keyed hit is only the same data while the caller has not rewritten the buffer: the key is an address, so an in-place overwrite keeps it. Compare the
+                # content; on a change, give the new content its own segment and key, so a task still pending on the old segment keeps reading its snapshot (audit 26-F20).
                 stored: np.ndarray = np.ndarray(hit.desc.shape, dtype=np.dtype(hit.desc.dtype), buffer=hit.shm.buf)
                 if np.array_equal(stored, a):
                     hit.refs += 1
@@ -181,9 +178,8 @@ def attach_array(desc: SharedArrayDescriptor) -> np.ndarray:
     with _ATTACH_LOCK:
         hit = _ATTACHED.get(desc.name)
         if hit is None:
-            # Workers are spawned children of the owner, so they share the owner's resource tracker: the attach registers the
-            # same name (a set, no duplicate) and the owner's unlink unregisters it. Unregistering here would make that
-            # unlink raise KeyError inside the tracker at exit.
+            # Workers are spawned children of the owner, so they share the owner's resource tracker: the attach registers the same name (a set, no duplicate) and the owner's
+            # unlink unregisters it. Unregistering here would make that unlink raise KeyError inside the tracker at exit.
             shm = shared_memory.SharedMemory(name=desc.name)
             _ATTACHED[desc.name] = (shm, 1)
         else:

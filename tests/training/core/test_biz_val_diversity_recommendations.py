@@ -1,13 +1,10 @@
 """Unit + biz_value coverage for ``core._diversity_recommendations.compute_diversity_recommendations``.
 
-Wires ``votenrank.correlation_diversity_ablation.recommend_diversity_additions`` into the suite's
-per-target ensembling step as a default-ON diagnostic (wave 2, batch I). Previously had zero
-dedicated test coverage. This function is a thin pure-Python adapter (no model fitting, no GPU) --
-tested directly against ``SimpleNamespace``-mocked "ensemble members" carrying the same
-``oof_preds``/``oof_probs``/``oof_target``/``metrics``/``model`` attribute shape the real suite
-stamps onto its fitted models, per ``2026-07-13``'s OOF-wiring fix
-(``src/mlframe/training/core/DEFAULTS_CHANGELOG.md``) that made ``oof_target`` actually reach these
-entries for regression targets.
+Wires ``votenrank.correlation_diversity_ablation.recommend_diversity_additions`` into the suite's per-target ensembling step as a default-ON diagnostic (wave 2,
+batch I). Previously had zero dedicated test coverage. This function is a thin pure-Python adapter (no model fitting, no GPU) -- tested directly against
+``SimpleNamespace``-mocked "ensemble members" carrying the same ``oof_preds``/``oof_probs``/``oof_target``/``metrics``/``model`` attribute shape the real suite
+stamps onto its fitted models, per ``2026-07-13``'s OOF-wiring fix (``src/mlframe/training/core/DEFAULTS_CHANGELOG.md``) that made ``oof_target`` actually reach
+these entries for regression targets.
 """
 
 from __future__ import annotations
@@ -34,11 +31,9 @@ def _member(name, oof_preds, rmse):
 def _regression_pool(seed=1, n=4000, n_models=6, diverse_noise=0.6):
     """A pool where half the models are tight/correlated and half are diverse-but-weaker.
 
-    Noise ratio (0.3 tight vs 0.6 diverse -- 2x, not the much wider gap
-    ``bench_correlation_diversity_ablation.py``'s own bench uses purely for timing) is tuned so the
-    diverse half's blend contribution is measurably positive: too weak a diverse group (much wider
-    noise gap) drags the blend down instead of helping it, correctly yielding an empty shortlist --
-    confirmed directly against ``recommend_diversity_additions`` before picking this ratio.
+    Noise ratio (0.3 tight vs 0.6 diverse -- 2x, not the much wider gap ``bench_correlation_diversity_ablation.py``'s own bench uses purely for timing) is tuned so
+    the diverse half's blend contribution is measurably positive: too weak a diverse group (much wider noise gap) drags the blend down instead of helping it,
+    correctly yielding an empty shortlist -- confirmed directly against ``recommend_diversity_additions`` before picking this ratio.
     """
     rng = np.random.default_rng(seed)
     y_true = rng.normal(size=n)

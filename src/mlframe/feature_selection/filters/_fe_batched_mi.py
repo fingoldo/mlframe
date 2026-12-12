@@ -1,20 +1,17 @@
 """Batched born-on-device MI / CMI for the FE candidate pool (replatform step 3, 2026-06-25).
 
 WIRED (this docstring was stale): ``batched_cmi_gpu`` /
-``batched_quantile_bin_gpu`` / ``cmi_device_argmax`` ARE imported and called from
-``_mi_greedy_cmi_fe.py``'s ``greedy_cmi_fe_construct``, production-reachable via
-``MRMR.fit(fe_mi_greedy_cmi_enable=True)`` whenever ``_cmi_gpu_enabled()`` is true
-(``MLFRAME_CMI_GPU=1`` or STRICT-GPU). Originally built as a parallel/gated module so the batched device
-CMI could be built + parity-validated against the per-call CPU path
-(``_mi_greedy_cmi_fe._cmi_from_binned``) without touching the primary path before wiring.
+``batched_quantile_bin_gpu`` / ``cmi_device_argmax`` ARE imported and called from ``_mi_greedy_cmi_fe.py``'s ``greedy_cmi_fe_construct``, production-reachable
+via ``MRMR.fit(fe_mi_greedy_cmi_enable=True)`` whenever ``_cmi_gpu_enabled()`` is true (``MLFRAME_CMI_GPU=1`` or STRICT-GPU). Originally built as a
+parallel/gated module so the batched device CMI could be built + parity-validated against the per-call CPU path (``_mi_greedy_cmi_fe._cmi_from_binned``) without
+touching the primary path before wiring.
 
 The per-call cp.unique CMI ports (cmi_from_binned / fixed_yz) are launch-bound: nsys measured 118k kernel
 launches + 5.8k H2D in one F2 1M fit because CMI is called per-candidate-per-permutation, each a separate
 cp.unique (5-10 cub launches) + H2D. ``batched_cmi_gpu`` scores CMI(x_k; y | z) for EVERY candidate column
-in ONE workload: the y/z-only terms (H(Z), H(Y,Z)) are computed once, then TWO cp.bincount passes over the
-flat (k, cx, c*) joint index give H(X_k,Z) and H(X_k,Y,Z) for all k at once -> no per-candidate launch,
-one H2D of the (n,K) candidate code matrix. Same Miller-Madow plug-in CMI as the CPU path; partition-based
--> value-order codes are fine -> selection-equivalent (fp reduction order ~1e-15).
+in ONE workload: the y/z-only terms (H(Z), H(Y,Z)) are computed once, then TWO cp.bincount passes over the flat (k, cx, c*) joint index give H(X_k,Z) and
+H(X_k,Y,Z) for all k at once -> no per-candidate launch, one H2D of the (n,K) candidate code matrix. Same Miller-Madow plug-in CMI as the CPU path;
+partition-based -> value-order codes are fine -> selection-equivalent (fp reduction order ~1e-15).
 
 The family, one contract unit (``fe_gpu_coverage_inventory.CARVED_FAMILIES``): this module (the entry points and the plug-in MI kernels), ``_fe_batched_mi_cmi`` (the CMI driver) with
 ``_fe_batched_mi_cmi_hist`` (row entropies, joint histograms) and ``_fe_batched_mi_cmi_lut`` (the log table of the entropy kernels), ``_fe_batched_mi_guards`` (code-range guards),
@@ -48,10 +45,9 @@ from ._kernel_types import render
 # MI(col_k; y) for EVERY column of an (n,K) int code matrix, replacing the cupy chain bincount + reshape
 # + sum(axis) x2 + where + log + multiply + sum (~7 cuLaunchKernel) with a single kernel launch (also via
 # cuLaunchKernel -> a genuine COUNT reduction, not a driver/runtime counter shift). One block per column:
-# the column's (Kx, Ky) joint histogram lives in shared int32 (counts <= n < 2^31); threads stride rows
-# and atomicAdd; then a single-thread reduction computes the plug-in MI from the small joint table. The
-# math is identical to ``batched_binned_mi_gpu`` (plain plug-in MI, no MM bias) -> selection-equivalent
-# (fp reduction order ~1e-15). Used only when the shared tile (Kx*Ky int32) fits; else the cupy path.
+# the column's (Kx, Ky) joint histogram lives in shared int32 (counts <= n < 2^31); threads stride rows and atomicAdd; then a single-thread reduction computes the
+# plug-in MI from the small joint table. The math is identical to ``batched_binned_mi_gpu`` (plain plug-in MI, no MM bias) -> selection-equivalent (fp reduction
+# order ~1e-15). Used only when the shared tile (Kx*Ky int32) fits; else the cupy path.
 _MI_FROM_CODES_SRC = render(r"""
 // coalescing-ok: measured reject (tracker GPU11-45, GPU11-47): the flat grid-stride rewrite ran at 0.44x and the column-major int16 variant at 0.52x; the blocks stream the same rows in lockstep so the strided reads are served from L2, and the limiter is the shared histogram atomics every variant pays
 extern "C" __global__
@@ -97,12 +93,11 @@ void mi_from_codes(const long long* __restrict__ codes,   // (n, K) row-major in
     }
 }
 """)
-# TILED mi_from_codes (coalesced, no transpose). One block owns a group of G columns of the row-major (n,K)
-# code matrix: the flat loop over rows x G reads codes[i*K + c0 + j] with consecutive threads on consecutive j, so a
-# warp's loads are one contiguous run of the row instead of a K-element stride. Each column keeps its own
-# (Kx, Ky) histogram in shared memory. G is capped so the G histograms fit the shared tile cap. G=8 chosen from a
-# sweep of 4/8/16/32 (G=32 gives 4 blocks at K=100 and leaves the card idle); the public call with this path measured
-# 2.20 vs 2.91 ms at 100000x100 and 6.55 vs 19.20 ms at 30000x930 (bench_mi_from_codes_tiled.py, interleaved).
+# TILED mi_from_codes (coalesced, no transpose). One block owns a group of G columns of the row-major (n,K) code matrix: the flat loop over rows x G reads
+# codes[i*K + c0 + j] with consecutive threads on consecutive j, so a warp's loads are one contiguous run of the row instead of a K-element stride. Each column
+# keeps its own (Kx, Ky) histogram in shared memory. G is capped so the G histograms fit the shared tile cap. G=8 chosen from a sweep of 4/8/16/32 (G=32 gives 4
+# blocks at K=100 and leaves the card idle); the public call with this path measured 2.20 vs 2.91 ms at 100000x100 and 6.55 vs 19.20 ms at 30000x930
+# (bench_mi_from_codes_tiled.py, interleaved).
 _MI_FROM_CODES_TILE_SRC = render(r"""
 extern "C" __global__
 void mi_from_codes_tile(const {CT}* __restrict__ codes,  // (n, K) row-major int codes in [0,Kx); one byte per code when the binner wrote bytes
@@ -173,12 +168,10 @@ def _get_mi_from_codes_tile_kernel(byte_codes: bool = False):
         return kern
 
 
-# FUSED VALUES->BIN->HIST->MI RawKernel (mega-fusion). For an (n,K) FLOAT matrix + per-column
-# interior quantile edges, ONE launch bins each value in-kernel (binary-search upper_bound == cp.searchsorted
-# side='right') AND builds the joint histogram AND computes plug-in MI - replacing the separate
-# _searchsorted_codes kernel + the (n,K) int code array + binned_mi_from_codes_gpu. One block per column,
-# shared (nbins*Ky) int hist. Bin codes equal _searchsorted_codes bit-for-bit (same f64 edges, same
-# side='right') -> selection-equivalent. edges: (nbins-1, K) row-major (interior); X: (n,K) row-major.
+# FUSED VALUES->BIN->HIST->MI RawKernel (mega-fusion). For an (n,K) FLOAT matrix + per-column interior quantile edges, ONE launch bins each value in-kernel
+# (binary-search upper_bound == cp.searchsorted side='right') AND builds the joint histogram AND computes plug-in MI - replacing the separate _searchsorted_codes
+# kernel + the (n,K) int code array + binned_mi_from_codes_gpu. One block per column, shared (nbins*Ky) int hist. Bin codes equal _searchsorted_codes bit-for-bit
+# (same f64 edges, same side='right') -> selection-equivalent. edges: (nbins-1, K) row-major (interior); X: (n,K) row-major.
 _MI_FROM_VALUES_TEMPLATE = r"""
 #define EDGE_CACHE 256
 extern "C" __global__
@@ -281,17 +274,13 @@ void mi_from_counts_col(const int* __restrict__ gcounts, const int K, const int 
 _MI_FROM_VALUES_KERNEL = None
 _MI_SPLIT_KERNELS = None
 
-# f32-X twin of the values->bin->hist->MI module (dtype-churn kill,, nsys-driven). The opt-in
-# f32 binning path (keep_dtype / relax_binning) holds the (n,K) candidate matrix in float32 to feed the
-# f32 radix-select edges, but ``binned_mi_from_values_gpu`` re-UPCAST that whole matrix to f64
-# (X.astype(f64)) before this kernel AND transposed it in f64 (transpose_f64) - pure churn: the f32->f64
-# downcast+upcast round-trip (nsys F2 1M STRICT: 562 cupy_copy__float32_float64 + 199 transpose_f64). The
-# ONLY use of X inside the kernel is ``double v = Xc[i]`` (a widening float->double promotion) fed to the
-# edge comparison; the f64 path stored exactly ``(double)f32`` there, so reading the value as f32 and
-# promoting per-element yields the IDENTICAL f64 -> the bin codes and plug-in MI are BIT-IDENTICAL. The
-# EDGES stay ``const double*`` (the interp emits f64; kept f64 so the comparison is byte-for-byte the f64
-# path's). Only X's storage/transpose dtype changes: the (n,K) upcast is gone and the transpose runs in
-# f32 (transpose_f32, half the bytes). Everything else (histogram int32, MI f64 math) is unchanged.
+# f32-X twin of the values->bin->hist->MI module (dtype-churn kill,, nsys-driven). The opt-in f32 binning path (keep_dtype / relax_binning) holds the (n,K)
+# candidate matrix in float32 to feed the f32 radix-select edges, but ``binned_mi_from_values_gpu`` re-UPCAST that whole matrix to f64 (X.astype(f64)) before this
+# kernel AND transposed it in f64 (transpose_f64) - pure churn: the f32->f64 downcast+upcast round-trip (nsys F2 1M STRICT: 562 cupy_copy__float32_float64 + 199
+# transpose_f64). The ONLY use of X inside the kernel is ``double v = Xc[i]`` (a widening float->double promotion) fed to the edge comparison; the f64 path stored
+# exactly ``(double)f32`` there, so reading the value as f32 and promoting per-element yields the IDENTICAL f64 -> the bin codes and plug-in MI are BIT-IDENTICAL.
+# The EDGES stay ``const double*`` (the interp emits f64; kept f64 so the comparison is byte-for-byte the f64 path's). Only X's storage/transpose dtype changes:
+# the (n,K) upcast is gone and the transpose runs in f32 (transpose_f32, half the bytes). Everything else (histogram int32, MI f64 math) is unchanged.
 _MI_FROM_VALUES_SRC = render(_MI_FROM_VALUES_TEMPLATE, real=np.float64)  # Intentional float64: the MI accumulators of these kernels are double
 # float32 twin: X and the edges are float32 (the caller passes each double edge rounded UP to float32): for a float32 value x, ``edge <= (double)x`` holds exactly when
 # ``ceil_f32(edge) <= x``, so the binary search runs in float32 (double compares are 1/32 rate on the target cards) and the codes are the same.
@@ -304,13 +293,11 @@ _MI_FROM_VALUES_F32_SRC = (
 _MI_FROM_VALUES_F32_KERNEL = None
 _MI_SPLIT_F32_KERNELS = None
 
-# FUSED VALUES->BIN->HIST->MILLER-MADOW-MI. Same one-block-per-column fused bin+joint-hist as
-# mi_from_values, but emits the Miller-Madow-corrected MARGINAL MI matching _usability_njit_pool's
-# _marginal_mi_njit / _gpu_marginal_mi: mi = H(x)+H(y)-H(x,y) + (kx_occ + k_y - kxy - 1)/(2n), clamped >=0 (Miller-Madow: the added term is the negative of the plug-in bias).
-# h_y / k_y are the shared (fit-constant) target entropy + class count, passed in (computed once). This is the
-# sync-free, batched, MM-correct kernel the resident pair-combo MI table needs (replaces the per-row
-# cp.bincount + .max() sync loop in _gpu_marginal_mi). Selection-equivalent to the njit table (plug-in
-# entropies in fp64; reduction-order ~1e-15).
+# FUSED VALUES->BIN->HIST->MILLER-MADOW-MI. Same one-block-per-column fused bin+joint-hist as mi_from_values, but emits the Miller-Madow-corrected MARGINAL MI
+# matching _usability_njit_pool's _marginal_mi_njit / _gpu_marginal_mi: mi = H(x)+H(y)-H(x,y) + (kx_occ + k_y - kxy - 1)/(2n), clamped >=0 (Miller-Madow: the
+# added term is the negative of the plug-in bias). h_y / k_y are the shared (fit-constant) target entropy + class count, passed in (computed once). This is the
+# sync-free, batched, MM-correct kernel the resident pair-combo MI table needs (replaces the per-row cp.bincount + .max() sync loop in _gpu_marginal_mi).
+# Selection-equivalent to the njit table (plug-in entropies in fp64; reduction-order ~1e-15).
 from ._fe_batched_mi_mm_values import (  # noqa: F401  -- carved: the Miller-Madow MI from raw values
     _MI_FROM_CODES_MAX_SHARED,
     _get_dedup_edges_kernel,
@@ -351,8 +338,7 @@ def _get_mi_from_values_kernel():
 
 
 def _get_mi_split_kernels(cp):
-    """Lazy-compile + cache the SPLIT-N (``mi_hist_split`` + ``mi_from_counts_col``) kernel pair used when
-    one-block-per-column would starve the SMs for narrow K."""
+    """Lazy-compile + cache the SPLIT-N (``mi_hist_split`` + ``mi_from_counts_col``) kernel pair used when one-block-per-column would starve the SMs for narrow K."""
     global _MI_SPLIT_KERNELS
     if _MI_SPLIT_KERNELS is None:
         mod = cp.RawModule(code=_MI_FROM_VALUES_SRC)
@@ -407,16 +393,15 @@ def binned_mi_from_values_gpu(
 
     ``return_device``: return the ``(K,)`` MI vector on the device (no read) for a caller that scores several blocks and reads them together.
 
-    ``x_cm``: the ``(K, n)`` C-order column-major copy of ``x_vals`` when the caller already has one (the radix edge select needs the same buffer), so the matrix is not transposed a second time."""
+    ``x_cm``: the ``(K, n)`` C-order column-major copy of ``x_vals`` when the caller already has one (the radix edge select needs the same buffer), so the matrix is not transposed a second time.
+    """
     import cupy as cp
 
-    # DTYPE-CHURN KILL: keep an f32 candidate matrix at f32 through the transpose + kernel
-    # (feed the f32-X kernel twin, edges stay f64) instead of upcasting the whole (n,K) matrix back to f64.
-    # The f32 X is fed to the SELECTION callers' f32 radix-edge path; re-upcasting it here undid that (nsys
-    # F2 1M STRICT: 562 cupy_copy__float32_float64 + 199 transpose_f64). BIT-IDENTICAL: the kernel's only use
-    # of X is ``double v = Xc[i]`` (widening float->double promotion == the exact f64 the f64 path stored via
-    # X.astype(f64)); edges kept f64 so the comparison is byte-for-byte the f64 path's. Non-f32 input upcasts
-    # to f64 as before (the generic contract). The transpose runs in f32 (transpose_f32, half the bytes).
+    # DTYPE-CHURN KILL: keep an f32 candidate matrix at f32 through the transpose + kernel (feed the f32-X kernel twin, edges stay f64) instead of upcasting the whole
+    # (n,K) matrix back to f64. The f32 X is fed to the SELECTION callers' f32 radix-edge path; re-upcasting it here undid that (nsys F2 1M STRICT: 562
+    # cupy_copy__float32_float64 + 199 transpose_f64). BIT-IDENTICAL: the kernel's only use of X is ``double v = Xc[i]`` (widening float->double promotion == the
+    # exact f64 the f64 path stored via X.astype(f64)); edges kept f64 so the comparison is byte-for-byte the f64 path's. Non-f32 input upcasts to f64 as before (the
+    # generic contract). The transpose runs in f32 (transpose_f32, half the bytes).
     if x_vals is None:
         # column-major only: the (K, n) block is all there is, the row-major matrix never exists
         _is_f32 = x_cm.dtype == cp.float32
@@ -441,11 +426,10 @@ def binned_mi_from_values_gpu(
         raise ValueError("binned_mi_from_values_gpu: interior_edges shape %r does not cover (nbins-1=%d, K=%d)" % (tuple(E.shape), int(nbins) - 1, K))
     _assert_codes_in_range(yv, Ky, "binned_mi_from_values_gpu y codes", codes_trusted)
     mi_out = cp.empty(K, dtype=cp.float64)  # Intentional float64: GPU MI output accumulator
-    # COLUMN-MAJOR X for a COALESCED load (nvprof: the row-major X[i*K+c] scan was gld_efficiency
-    # 28.9% - strided by K). One coalesced tiled transpose to (K,n) feeds both the single + split kernels,
-    # which now index X[c*n+i] (consecutive threads -> consecutive addresses). The kernels' bin codes/MI are
-    # unchanged (same values, just a different read layout). Falls back to the row-major contiguous copy if the
-    # transpose can't apply (the kernels then need row-major - but _transpose_to_cm only returns (K,n) here).
+    # COLUMN-MAJOR X for a COALESCED load (nvprof: the row-major X[i*K+c] scan was gld_efficiency 28.9% - strided by K). One coalesced tiled transpose to (K,n) feeds
+    # both the single + split kernels, which now index X[c*n+i] (consecutive threads -> consecutive addresses). The kernels' bin codes/MI are unchanged (same values,
+    # just a different read layout). Falls back to the row-major contiguous copy if the transpose can't apply (the kernels then need row-major - but _transpose_to_cm
+    # only returns (K,n) here).
     from ._gpu_resident_select import _transpose_to_cm
     if x_vals is None:
         Xc = x_cm if x_cm.dtype == (cp.float32 if _is_f32 else cp.float64) and x_cm.flags.c_contiguous else cp.ascontiguousarray(x_cm, dtype=cp.float32 if _is_f32 else cp.float64)  # Intentional float64: GPU MI operand; kernel contract is float64
@@ -454,12 +438,10 @@ def binned_mi_from_values_gpu(
     else:
         Xc = _transpose_to_cm(cp.ascontiguousarray(Xd))  # (K, n) C-order == column-major over the (n,K) matrix
     _inv = np.float64(1.0 / float(max(1, n)))  # Intentional float64: MI normalisation scalar (float64)
-    # SPLIT-N when one-block-per-column can't fill the SMs (narrow K, big n): 60/66 of these launches were
-    # K<=32 blocks on a 6-SM card (nsys) -> segment the n rows across S blocks/column into a merged
-    # global histogram, then a per-column MI pass. Same codes + plug-in MI -> selection-equivalent. The
-    # single-vs-split crossover is HW-specific (SM count); consult the per-host kernel_tuning_cache instead of
-    # the HW-overfit K<48/n>=262144 magic constants, which stay as the measurement-backed fallback + the
-    # MLFRAME_FE_MI_SPLIT env override. Either leg is selection-equivalent, so a cache miss is safe.
+    # SPLIT-N when one-block-per-column can't fill the SMs (narrow K, big n): 60/66 of these launches were K<=32 blocks on a 6-SM card (nsys) -> segment the n rows
+    # across S blocks/column into a merged global histogram, then a per-column MI pass. Same codes + plug-in MI -> selection-equivalent. The single-vs-split crossover
+    # is HW-specific (SM count); consult the per-host kernel_tuning_cache instead of the HW-overfit K<48/n>=262144 magic constants, which stay as the
+    # measurement-backed fallback + the MLFRAME_FE_MI_SPLIT env override. Either leg is selection-equivalent, so a cache miss is safe.
     try:
         from .._benchmarks.kernel_tuning_cache.dispatch import lookup_fe_mi_split_backend
         _use_split = lookup_fe_mi_split_backend(n, K) == "split"
@@ -493,9 +475,8 @@ _MI_FROM_CODES_KERNEL = None  # module-level singleton (lazy-compiled; never on 
 #       consecutive t hit 32 DIFFERENT columns' histograms = one cache line per thread, serialized L2 atomics;
 #   (b) this int16-cast + tiled-transpose + contiguous-column variant (kept, opt-in MLFRAME_MI_FROM_CODES_V2=1):
 #       7.49ms (0.52x) - the cast+transpose passes cost more than the strided reads they remove.
-# Root cause of the ncu false lead: the per-column blocks stream the same rows nearly in lockstep, so the
-# "excessive" L1 wavefronts are served from L2 (no DRAM amplification); the real limiter is the shared-memory
-# histogram atomics, which every variant pays identically. The row-major one-kernel form is the measured
+# Root cause of the ncu false lead: the per-column blocks stream the same rows nearly in lockstep, so the "excessive" L1 wavefronts are served from L2 (no DRAM
+# amplification); the real limiter is the shared-memory histogram atomics, which every variant pays identically. The row-major one-kernel form is the measured
 # optimum; v2 stays as a runnable option for future hardware where L2 no longer absorbs the broadcast.
 _MI_FROM_CODES_V2_SRC = render(r"""
 extern "C" __global__
@@ -550,10 +531,9 @@ def _get_mi_from_codes_v2_kernels():
         try:
             _MI_FROM_CODES_V2_KERNELS = cp.RawKernel(_MI_FROM_CODES_V2_SRC, "mi_from_codes_cm_i16")
         except Exception as exc:
-            # Latch only a PERMANENT compile failure. A syntax or arch problem will fail identically every time
-            # and latching saves repeated compile attempts; a transient nvrtc/DLL fault -- a mode this repo
-            # documents elsewhere -- is indistinguishable here, and latching it cost the fused path for the whole
-            # run on a debug line. Warn, and leave the sentinel unset so the next call retries the compile.
+            # Latch only a PERMANENT compile failure. A syntax or arch problem will fail identically every time and latching saves repeated compile attempts; a transient
+            # nvrtc/DLL fault -- a mode this repo documents elsewhere -- is indistinguishable here, and latching it cost the fused path for the whole run on a debug line.
+            # Warn, and leave the sentinel unset so the next call retries the compile.
             log_throttle(
                 logger,
                 "mi_from_codes_v2_compile_failed",
@@ -579,22 +559,18 @@ def _get_mi_from_codes_kernel():
 def binned_mi_from_codes_gpu(code_cols: Any, y_codes: Any, kx_per_col: Any = None, ky: int = 0, codes_trusted: bool = False, as_device: bool = False) -> Any:
     """Plug-in MI(col_k; y) for EVERY column of ``code_cols`` (n,K) in ONE fused RawKernel launch.
 
-    Drop-in for ``_wavelet_basis_fe_batched.batched_binned_mi_gpu`` (same plain plug-in MI, no MM bias).
-    Falls back to that cupy path when the (Kx*Ky) shared tile would exceed the shared-memory cap. Returns
-    a host (K,) double array by default (``as_device=False``, unchanged contract for existing callers).
-    Accepts a host ndarray or a resident cupy code matrix.
+    Drop-in for ``_wavelet_basis_fe_batched.batched_binned_mi_gpu`` (same plain plug-in MI, no MM bias). Falls back to that cupy path when the (Kx*Ky) shared tile
+    would exceed the shared-memory cap. Returns a host (K,) double array by default (``as_device=False``, unchanged contract for existing callers). Accepts a host
+    ndarray or a resident cupy code matrix.
 
-    ``as_device=True`` (2026-07-20, GPU-residency pass): skip the ``cp.asnumpy`` sync and return the
-    cupy device array directly. For a caller doing several of these calls back-to-back per generation
-    (e.g. one per candidate binary-function in ``_cupy_polynom_optimizer``'s search loop) and only
-    needing the host values ONCE at the end (to pick a winner), forcing a device->host sync on every
-    individual call was measured (nsys, wellbore 100k GPU-strict trace) to multiply
-    cudaStreamSynchronize/cudaMemcpyAsync call counts well beyond what the algorithm needs - letting
-    the caller batch its own single sync at the point it actually needs host values removes that.
+    ``as_device=True`` (2026-07-20, GPU-residency pass): skip the ``cp.asnumpy`` sync and return the cupy device array directly. For a caller doing several of these
+    calls back-to-back per generation (e.g. one per candidate binary-function in ``_cupy_polynom_optimizer``'s search loop) and only needing the host values ONCE at
+    the end (to pick a winner), forcing a device->host sync on every individual call was measured (nsys, wellbore 100k GPU-strict trace) to multiply
+    cudaStreamSynchronize/cudaMemcpyAsync call counts well beyond what the algorithm needs - letting the caller batch its own single sync at the point it actually
+    needs host values removes that.
 
-    ``codes_trusted`` (default False): the kernel uses each code directly as a shared-tile offset
-    (``sh[c*Ky + y]``), so a negative/out-of-range code is an illegal-memory-access crash. The range guard
-    screens it (raise ValueError) unless the caller passes binner-produced 0-based codes (then skipped, free)."""
+    ``codes_trusted`` (default False): the kernel uses each code directly as a shared-tile offset (``sh[c*Ky + y]``), so a negative/out-of-range code is an
+    illegal-memory-access crash. The range guard screens it (raise ValueError) unless the caller passes binner-produced 0-based codes (then skipped, free)."""
     import cupy as cp
 
     C = code_cols if isinstance(code_cols, cp.ndarray) else cp.asarray(np.ascontiguousarray(code_cols).astype(np.int64))
@@ -662,14 +638,12 @@ from ._fe_batched_qbin import _get_qbin_coder_kernel, batched_quantile_bin_gpu  
 
 
 def cmi_device_argmax(mi_d: Any) -> tuple[int, float]:
-    """First-max argmax of a RESIDENT (K,) cupy CMI vector, returning ONLY ``(int best_idx, float best_val)``
-    via one tiny scalar D2H - NOT the (K,) vector.
+    """First-max argmax of a RESIDENT (K,) cupy CMI vector, returning ONLY ``(int best_idx, float best_val)`` via one tiny scalar D2H - NOT the (K,) vector.
 
-    Tiebreak matches ``np.argmax`` (LOWEST index among ties): ``cp.argmax`` already returns the first
-    occurrence of the maximum on a contiguous 1-D array, and that value is byte-identical to the host vector
-    the kernel would have produced (same buffer), so ``np.argmax(mi_d.get())`` and this agree exactly. We pull
-    the scalar index (int64, 8 B) and gather its value (double, 8 B) - two sub-``BULK_BYTES`` D2Hs - instead
-    of D2H-ing the whole (K,) vector and arg-maxing on the host."""
+    Tiebreak matches ``np.argmax`` (LOWEST index among ties): ``cp.argmax`` already returns the first occurrence of the maximum on a contiguous 1-D array, and that
+    value is byte-identical to the host vector the kernel would have produced (same buffer), so ``np.argmax(mi_d.get())`` and this agree exactly. We pull the scalar
+    index (int64, 8 B) and gather its value (double, 8 B) - two sub-``BULK_BYTES`` D2Hs - instead of D2H-ing the whole (K,) vector and arg-maxing on the host.
+    """
     import cupy as cp
 
     if mi_d.size == 0:
@@ -715,43 +689,35 @@ def _batched_cmi_gpu_once(x_cols: Any, y: np.ndarray, z: Any = None, return_card
 
     ``kz``: the caller-known level count of ``z`` (codes in ``[0, kz)``); with ``ky`` it replaces the three ``.max()`` reads of the conditional path (the y, z and joint (y, z) widths) by arithmetic.
 
-    ``x_cols`` (n,K) int codes - a host ndarray OR an already-resident cupy array (born-on-device codes
-    from ``batched_quantile_bin_gpu``, no code H2D); ``y`` (n,) int codes (host OR resident cupy - the
-    FIT-CONSTANT label, uploaded ONCE via the resident-operand cache when host); ``z`` (n,) int codes or None
-    (marginal MI; host OR resident cupy - the ROUND-CONSTANT conditioning support, also resident-cached).
-    Returns a host (K,) double array. Matches ``_mi_greedy_cmi_fe._cmi_from_binned`` per column
-    (selection-equivalent).
+    ``x_cols`` (n,K) int codes - a host ndarray OR an already-resident cupy array (born-on-device codes from ``batched_quantile_bin_gpu``, no code H2D); ``y`` (n,)
+    int codes (host OR resident cupy - the FIT-CONSTANT label, uploaded ONCE via the resident-operand cache when host); ``z`` (n,) int codes or None (marginal MI;
+    host OR resident cupy - the ROUND-CONSTANT conditioning support, also resident-cached). Returns a host (K,) double array. Matches
+    ``_mi_greedy_cmi_fe._cmi_from_binned`` per column (selection-equivalent).
 
-    ``return_device`` (default False -> byte-identical to today's ``cp.asnumpy`` return): keep the (K,)
-    double ``mi`` RESIDENT and return the cupy device array instead of D2H-ing the whole vector. The greedy
-    loop then takes the argmax on-device (:func:`cmi_device_argmax`) so only the 2 winning scalars cross back
-    rather than the (K,) vector. With ``return_cards`` the card arrays are likewise returned resident.
+    ``return_device`` (default False -> byte-identical to today's ``cp.asnumpy`` return): keep the (K,) double ``mi`` RESIDENT and return the cupy device array
+    instead of D2H-ing the whole vector. The greedy loop then takes the argmax on-device (:func:`cmi_device_argmax`) so only the 2 winning scalars cross back rather
+    than the (K,) vector. With ``return_cards`` the card arrays are likewise returned resident.
 
-    ``return_cards`` (conditional path only): also return the occupied-cell cardinalities the analytic
-    CMI-null df needs - ``(cmi[K], k_z, k_xz[K], k_yz, k_xyz[K])`` - computed in the SAME workload (they
-    are already produced internally by ``_rows_entropy_and_k`` + the shared y/z terms). Lets the gate score
-    the analytic floor/df of ALL round candidates from ONE call instead of a per-candidate
-    ``joint_cardinalities_cupy``. The cell counts equal the per-candidate path's (same occupied-cell
-    definition) -> df bit-identical.
+    ``return_cards`` (conditional path only): also return the occupied-cell cardinalities the analytic CMI-null df needs - ``(cmi[K], k_z, k_xz[K], k_yz,
+    k_xyz[K])`` - computed in the SAME workload (they are already produced internally by ``_rows_entropy_and_k`` + the shared y/z terms). Lets the gate score the
+    analytic floor/df of ALL round candidates from ONE call instead of a per-candidate ``joint_cardinalities_cupy``. The cell counts equal the per-candidate path's
+    (same occupied-cell definition) -> df bit-identical.
     """
     import cupy as cp
     from ._fe_resident_operands import resident_operand
 
     X = _device_code_matrix(cp, x_cols)
     n = int(X.shape[0])
-    # y is FIT-CONSTANT: when host, route through the resident-operand cache so it uploads ONCE per fit (keyed
-    # on role + shape + content fingerprint) instead of one H2D per candidate batch; when already resident
-    # (caller kept a born-on-device y), use as-is (no copy).
+    # y is FIT-CONSTANT: when host, route through the resident-operand cache so it uploads ONCE per fit (keyed on role + shape + content fingerprint) instead of one
+    # H2D per candidate batch; when already resident (caller kept a born-on-device y), use as-is (no copy).
     dy = _device_label_codes(cp, y, n)
     nf = float(max(1, n))
     inv_n = 1.0 / nf
-    # ``kx`` / ``ky`` (scalar-sync kill): the histogram WIDTH upper bound. The codes are 0-based
-    # equi-frequency bins in [0, nbins-1] and the labels in [0, n_classes-1], so the caller knows the width
-    # (nbins / n_classes) - pass it to SKIP the ``int(X.max())`` / ``int(dy.max())`` blocking device syncs (each
-    # drains the GPU queue ~ms; the kernel-timeline gap analysis put ~4,900 such scalar D2H as the dominant
-    # remaining GPU-idle source). A width >= the true occupied max is SELECTION-IDENTICAL: the extra trailing
-    # bins are always empty -> 0 count -> 0 entropy contribution, and the occupied-cell df (k_x) is counted
-    # separately (nnz), unchanged. kx/ky<=0 -> the original .max() sync (unknown-cardinality callers).
+    # ``kx`` / ``ky`` (scalar-sync kill): the histogram WIDTH upper bound. The codes are 0-based equi-frequency bins in [0, nbins-1] and the labels in [0,
+    # n_classes-1], so the caller knows the width (nbins / n_classes) - pass it to SKIP the ``int(X.max())`` / ``int(dy.max())`` blocking device syncs (each drains
+    # the GPU queue ~ms; the kernel-timeline gap analysis put ~4,900 such scalar D2H as the dominant remaining GPU-idle source). A width >= the true occupied max is
+    # SELECTION-IDENTICAL: the extra trailing bins are always empty -> 0 count -> 0 entropy contribution, and the occupied-cell df (k_x) is counted separately (nnz),
+    # unchanged. kx/ky<=0 -> the original .max() sync (unknown-cardinality callers).
     Kx = int(kx) if kx and kx > 0 else (int(X.max()) + 1 if X.size else 1)
     _assert_codes_in_range(X, Kx, "batched_cmi_gpu X codes", codes_trusted)
 
@@ -771,13 +737,11 @@ def _batched_cmi_gpu_once(x_cols: Any, y: np.ndarray, z: Any = None, return_card
             return mi
         return cp.asnumpy(mi)
 
-    # z is ROUND-CONSTANT: when host, resident-cache it (one H2D per round, reused across candidate batches);
-    # when already resident, use as-is. The shape+content fingerprint distinguishes successive rounds' z.
-    # ``precomp_yz`` (perm-null chunk hoist): the column-invariant y/z terms
-    # ``(dz, Kz, h_z, k_z, yz, Kyz, h_yz, k_yz)`` computed by a PRIOR call over the SAME (y, z). The perm-null's
-    # VRAM-chunked driver calls this per perm-chunk (down to 1 perm/chunk at the gate's huge joints), and each
-    # chunk re-derived the identical z entropies + yz key + the .max() syncs - up to ~25 recomputes per null.
-    # The SAME values are reused verbatim -> bit-identical CMI; None (all other callers) is unchanged.
+    # z is ROUND-CONSTANT: when host, resident-cache it (one H2D per round, reused across candidate batches); when already resident, use as-is. The shape+content
+    # fingerprint distinguishes successive rounds' z. ``precomp_yz`` (perm-null chunk hoist): the column-invariant y/z terms ``(dz, Kz, h_z, k_z, yz, Kyz, h_yz,
+    # k_yz)`` computed by a PRIOR call over the SAME (y, z). The perm-null's VRAM-chunked driver calls this per perm-chunk (down to 1 perm/chunk at the gate's huge
+    # joints), and each chunk re-derived the identical z entropies + yz key + the .max() syncs - up to ~25 recomputes per null. The SAME values are reused verbatim ->
+    # bit-identical CMI; None (all other callers) is unchanged.
     if precomp_yz is not None:
         dz, Kz, h_z, k_z, yz, Kyz, h_yz, k_yz = precomp_yz
     else:
@@ -799,11 +763,10 @@ def _batched_cmi_gpu_once(x_cols: Any, y: np.ndarray, z: Any = None, return_card
         Kyz = Ky_cond * Kz if (kz and kz > 0 and ky and ky > 0) else int(yz.max()) + 1  # known widths: the (y, z) code is below Ky * Kz, the empty tail adds no entropy
         h_yz, k_yz = joint_entropy_gpu([yz], [Kyz], inv_n)
 
-    # H(x_k, z) for all k. LAUNCH-FUSION: ONE block/column kernel (shared hist + tree-reduce) collapses the
-    # atomicAdd-count + reduce into a single launch (drops the (K, Kx*Kz) f64 intermediate); falls back to the
-    # two-launch count+reduce (in-kernel flat key k*(Kx*Kz)+x*Kz+z) when the per-column hist won't fit shared.
-    # ``precomp_xz`` (h, k): the (x, z) joint entropy and occupied-cell count shared by every column, for columns that are within-stratum shuffles of one candidate (the permutation null): a
-    # shuffle inside the strata of z leaves the (x, z) joint unchanged, so one count serves all of them.
+    # H(x_k, z) for all k. LAUNCH-FUSION: ONE block/column kernel (shared hist + tree-reduce) collapses the atomicAdd-count + reduce into a single launch (drops the
+    # (K, Kx*Kz) f64 intermediate); falls back to the two-launch count+reduce (in-kernel flat key k*(Kx*Kz)+x*Kz+z) when the per-column hist won't fit shared.
+    # ``precomp_xz`` (h, k): the (x, z) joint entropy and occupied-cell count shared by every column, for columns that are within-stratum shuffles of one candidate
+    # (the permutation null): a shuffle inside the strata of z leaves the (x, z) joint unchanged, so one count serves all of them.
     if precomp_xz is not None:
         h_xz = cp.full(X.shape[1], float(precomp_xz[0]), dtype=cp.float64)  # Intentional float64: entropy terms of the MI statistic
         k_xz = cp.full(X.shape[1], int(precomp_xz[1]), dtype=cp.int64)
@@ -835,9 +798,8 @@ def _batched_cmi_gpu_once(x_cols: Any, y: np.ndarray, z: Any = None, return_card
     return cp.asnumpy(cmi_d)
 
 
-# Back-compat re-exports: the batched CMI count/entropy kernel infrastructure was carved into
-# ``_fe_batched_mi_cmi`` (carve-wave). Importers use ``from ._fe_batched_mi import X``;
-# keep every previously-public name resolving through the parent.
+# Back-compat re-exports: the batched CMI count/entropy kernel infrastructure was carved into ``_fe_batched_mi_cmi`` (carve-wave). Importers use ``from
+# ._fe_batched_mi import X``; keep every previously-public name resolving through the parent.
 from ._fe_batched_mi_cmi import (  # noqa: F401
     _rows_entropy_and_k,
     _batched_joint_counts2,

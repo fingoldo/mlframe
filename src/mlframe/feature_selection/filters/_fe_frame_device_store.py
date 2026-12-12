@@ -65,7 +65,8 @@ def _enabled() -> bool:
 @oom_resilient
 def frame_fits(n_rows: int, n_cols: int, itemsize: int = 4) -> bool:
     """Whether a frame of ``n_rows`` x ``n_cols`` cells is served by the store: always with ``MLFRAME_FE_FRAME_STORE=1``, never with ``0``, and by default when the frame fits the store's budget
-    (with its margin, in the memory the card has free beyond the cushion and the next dispatch's headroom), so that the stored columns do not push each other out and the stage pools keep their room."""
+    (with its margin, in the memory the card has free beyond the cushion and the next dispatch's headroom), so that the stored columns do not push each other out and the stage pools keep their room.
+    """
     mode = _mode()
     if mode != "auto":
         return mode == "on"
@@ -169,7 +170,8 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
     ``tags`` (one hashable per column, e.g. ``(rows signature, column name)``) key the columns by what they ARE instead of where their memory sits: the frames of the stages of a fit are copies of one
     subsample, each with a memory of its own, and a tagged column is found again in any of them (the 257-point probe still has to agree).
 
-    ``lookup_only`` takes the columns the store holds and uploads nothing: ``None`` unless every column is stored (a caller whose columns may be copies that nothing else reads must not fill the store with them)."""
+    ``lookup_only`` takes the columns the store holds and uploads nothing: ``None`` unless every column is stored (a caller whose columns may be copies that nothing else reads must not fill the store with them).
+    """
     if not _enabled():
         return None
     try:

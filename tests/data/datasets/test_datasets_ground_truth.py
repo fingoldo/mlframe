@@ -160,9 +160,8 @@ def test_expensive_truth_is_not_computed_in_the_constructor():
 def test_the_ceiling_refuses_a_record_that_carries_no_law():
     """The oracle computes it from `true_prob`; without one there is nothing to compute it FROM.
 
-    This used to assert `NotImplementedError` -- the accessor was a declared stub. Now that the oracle
-    exists, the contract worth pinning is the refusal: a ceiling estimated from labels is a sample statistic
-    wearing the name of an achievable bound, and returning one would be worse than raising.
+    This used to assert `NotImplementedError` -- the accessor was a declared stub. Now that the oracle exists, the contract worth pinning is the refusal: a ceiling
+    estimated from labels is a sample statistic wearing the name of an achievable bound, and returning one would be worse than raising.
     """
     with pytest.raises(ValueError, match="no true_prob"):
         _truth().ceiling("auc")

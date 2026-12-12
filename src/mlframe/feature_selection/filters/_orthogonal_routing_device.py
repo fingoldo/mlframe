@@ -99,7 +99,8 @@ def _finite_filled(X: Any, col: str, dt: Any) -> np.ndarray:
 
 def _pretransform_block_on_device(cp: Any, X: Any, block_cols: Sequence[str], transform_variants: tuple, dt: Any) -> "tuple[Any, list] | None":
     """``((n, K) device matrix, entries)`` of the non-constant pre-transformed variants of the columns, made by one fused launch from the source columns (uploaded once, not once per variant);
-    ``None`` when a variant is outside the kernel or the criterion dtype is not float32. The entries are ``(column, pre-transform, None)`` in the host enumeration order."""
+    ``None`` when a variant is outside the kernel or the criterion dtype is not float32. The entries are ``(column, pre-transform, None)`` in the host enumeration order.
+    """
     from ._orth_pretransform_twin_gpu import PRETRANSFORM_CODE, orth_pretransform_dev, orth_pretransform_row_std
 
     if np.dtype(dt) != np.float32 or any(pt not in PRETRANSFORM_CODE for pt in transform_variants):

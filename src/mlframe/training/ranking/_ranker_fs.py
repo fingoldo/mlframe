@@ -1,19 +1,16 @@
 """Feature selection for the LTR ranker suite, driven by the common ``FeatureSelectionConfig``.
 
-The ranker suite is a separate dispatch path, so it does not go through the main per-target FS loop. ``use_mrmr_fs``
-/ ``rfecv_models`` / ``use_boruta_shap`` are honoured here so LTR uses the same FS settings as every other target
-type -- no LTR-specific FS config.
+The ranker suite is a separate dispatch path, so it does not go through the main per-target FS loop. ``use_mrmr_fs`` / ``rfecv_models`` / ``use_boruta_shap``
+are honoured here so LTR uses the same FS settings as every other target type -- no LTR-specific FS config.
 
-GROUP-AWARE relevance is the DEFAULT for the MRMR path on LTR (this is the whole point of LtR FS): relevance is a
-PER-QUERY notion, so pooled (pointwise) MI(feature, relevance) is misleading -- a feature that merely encodes the
-QUERY (constant within a query, varying across queries) gets high pooled MI yet carries ZERO within-query ranking
-signal. The group-aware MRMR ranks features by MI(feature, relevance) computed WITHIN each query and averaged
-(size-weighted), and removes redundancy via the standard feature-feature SU matrix (target-independent, so pooling
-is correct there). Falls back to the pooled registry MRMR only when no query groups are available.
+GROUP-AWARE relevance is the DEFAULT for the MRMR path on LTR (this is the whole point of LtR FS): relevance is a PER-QUERY notion, so pooled (pointwise)
+MI(feature, relevance) is misleading -- a feature that merely encodes the QUERY (constant within a query, varying across queries) gets high pooled MI yet
+carries ZERO within-query ranking signal. The group-aware MRMR ranks features by MI(feature, relevance) computed WITHIN each query and averaged (size-weighted),
+and removes redundancy via the standard feature-feature SU matrix (target-independent, so pooling is correct there). Falls back to the pooled registry MRMR only
+when no query groups are available.
 
-RFECV / BorutaShap remain available via the common config; RFECV is made query-aware by passing ``groups`` to its
-GroupKFold CV. Core MRMR / RFECV / MI procedures are NOT modified -- only constructed, fit, and (for the group-aware
-path) re-orchestrated from public helpers.
+RFECV / BorutaShap remain available via the common config; RFECV is made query-aware by passing ``groups`` to its GroupKFold CV. Core MRMR / RFECV / MI
+procedures are NOT modified -- only constructed, fit, and (for the group-aware path) re-orchestrated from public helpers.
 """
 
 from __future__ import annotations
@@ -43,13 +40,11 @@ def _to_pandas_features(X) -> pd.DataFrame:
 
 @numba.njit(cache=True)
 def _mi_from_edges(x: np.ndarray, y: np.ndarray, xe: np.ndarray, ye: np.ndarray) -> float:
-    """Plug-in MI (nats) given precomputed unique quantile edges ``xe``/``ye`` (both size >= 2).
-    ``x``/``y`` are the finite-filtered samples. Since the edges are precomputed by the caller
-    (np.quantile, batched), this kernel has NO quantile inside -- so it is fully njit-able without
-    the edge-divergence risk that blocked a full ``_binned_mi`` njit. The per-element bin is the
-    exact ``np.searchsorted(edges[1:-1], v, side='right')`` clip (count of inner edges <= v), so the
-    joint histogram is bit-identical; only the entropy reduction order differs (~1e-15, selection-
-    safe). Collapses ~5 numpy dispatches/call into one njit call: 17x on the ~25-row LTR groups."""
+    """Plug-in MI (nats) given precomputed unique quantile edges ``xe``/``ye`` (both size >= 2). ``x``/``y`` are the finite-filtered samples. Since the edges are
+    precomputed by the caller (np.quantile, batched), this kernel has NO quantile inside -- so it is fully njit-able without the edge-divergence risk that blocked a
+    full ``_binned_mi`` njit. The per-element bin is the exact ``np.searchsorted(edges[1:-1], v, side='right')`` clip (count of inner edges <= v), so the joint
+    histogram is bit-identical; only the entropy reduction order differs (~1e-15, selection-safe). Collapses ~5 numpy dispatches/call into one njit call: 17x on the
+    ~25-row LTR groups."""
     nx = xe.shape[0] - 1
     ny = ye.shape[0] - 1
     joint = np.zeros((nx, ny), dtype=np.float64)
@@ -147,13 +142,11 @@ def _column_mi_from_qa(block, j, y_g, qa, ye):
 def _group_features_mi_njit(block, y_g, qa, ye, col_fin, out_mi):
     """Fused per-group MI over ALL finite feature columns in ONE njit(parallel) dispatch.
 
-    Replaces the Python ``for j in range(ncols)`` loop that called ``_mi_from_edges`` (plus a per-column
-    ``np.unique(qa[:, j])`` + ``np.ptp``) once per (group, feature) -- at 300k that Python/numpy glue was
-    the top self-time cost. Each finite column's x-edges are deduped INLINE from the (already monotone)
-    ``qa[:, j]`` -- bit-identical to ``np.unique`` on sorted input (strictly-greater keep). Non-finite
-    columns (``col_fin[j]`` False) are left 0.0 for the Python ``_binned_mi`` fallback. ``ye`` is the
-    shared, precomputed unique y-edges. Output ``out_mi[j]`` matches ``_mi_from_edges`` bit-for-bit
-    (same searchsorted binning + joint histogram + entropy)."""
+    Replaces the Python ``for j in range(ncols)`` loop that called ``_mi_from_edges`` (plus a per-column ``np.unique(qa[:, j])`` + ``np.ptp``) once per (group,
+    feature) -- at 300k that Python/numpy glue was the top self-time cost. Each finite column's x-edges are deduped INLINE from the (already monotone) ``qa[:, j]``
+    -- bit-identical to ``np.unique`` on sorted input (strictly-greater keep). Non-finite columns (``col_fin[j]`` False) are left 0.0 for the Python ``_binned_mi``
+    fallback. ``ye`` is the shared, precomputed unique y-edges. Output ``out_mi[j]`` matches ``_mi_from_edges`` bit-for-bit (same searchsorted binning + joint
+    histogram + entropy)."""
     ncols = block.shape[1]
     for j in numba.prange(ncols):
         out_mi[j] = 0.0
@@ -172,15 +165,11 @@ def _binned_mi(x: np.ndarray, y: np.ndarray, bins: int = 8) -> float:
     x, y = x[fin], y[fin]
     if np.ptp(x) == 0.0 or np.ptp(y) == 0.0:
         return 0.0
-    # Hot path: called n_features * n_groups times (cProfile: np.quantile dominates the
-    # full group_aware_relevance wall via per-call dispatch on tiny ~25-row query groups).
-    # The all-finite group fast path in group_aware_relevance batches the per-column x-edges
-    # into ONE np.quantile(axis=0) + hoists ye once/group; this per-pair form is the exact
-    # fallback for groups with any non-finite value (the finite mask is JOINT per (x, y)).
-    # bench-attempt-rejected (2026-06-23): np.add.at -> np.bincount joint histogram was
-    # 0.98x (SLOWER) on the real small-group mix; a full @njit _binned_mi diverges ~1e-16
-    # from np.quantile on tie edges -> selection-altering. See
-    # _benchmarks/bench_binned_mi_group_relevance.py.
+    # Hot path: called n_features * n_groups times (cProfile: np.quantile dominates the full group_aware_relevance wall via per-call dispatch on tiny ~25-row query
+    # groups). The all-finite group fast path in group_aware_relevance batches the per-column x-edges into ONE np.quantile(axis=0) + hoists ye once/group; this
+    # per-pair form is the exact fallback for groups with any non-finite value (the finite mask is JOINT per (x, y)). bench-attempt-rejected (2026-06-23): np.add.at
+    # -> np.bincount joint histogram was 0.98x (SLOWER) on the real small-group mix; a full @njit _binned_mi diverges ~1e-16 from np.quantile on tie edges ->
+    # selection-altering. See _benchmarks/bench_binned_mi_group_relevance.py.
     xe = np.unique(np.quantile(x, np.linspace(0, 1, bins + 1)))
     ye = np.unique(np.quantile(y, np.linspace(0, 1, bins + 1)))
     if xe.size < 2 or ye.size < 2:
@@ -190,10 +179,9 @@ def _binned_mi(x: np.ndarray, y: np.ndarray, bins: int = 8) -> float:
 
 @numba.njit(cache=True)
 def _quantile_linear_from_sorted(sorted_vals: np.ndarray, probs: np.ndarray) -> np.ndarray:
-    """Linear-interpolation quantile (numpy's default ``method="linear"``) from an ascending-sorted 1-D array.
-    NOT bit-identical to ``np.quantile`` (verified empirically: ~4e-16, 1 ULP, on ~23% of random small arrays --
-    numpy's internal op ordering differs from this scalar loop) -- selection-equivalent per CLAUDE.md's FE/MRMR
-    exception, not bit-identical MI."""
+    """Linear-interpolation quantile (numpy's default ``method="linear"``) from an ascending-sorted 1-D array. NOT bit-identical to ``np.quantile`` (verified
+    empirically: ~4e-16, 1 ULP, on ~23% of random small arrays -- numpy's internal op ordering differs from this scalar loop) -- selection-equivalent per
+    CLAUDE.md's FE/MRMR exception, not bit-identical MI."""
     n = sorted_vals.shape[0]
     m = probs.shape[0]
     out = np.empty(m, dtype=np.float64)
@@ -327,14 +315,11 @@ def _group_relevance_one_group_add(block: np.ndarray, y_g: np.ndarray, probs: np
 def _group_aware_relevance_fused_njit(arr_s: np.ndarray, y_s: np.ndarray, starts: np.ndarray, stops: np.ndarray, probs: np.ndarray, n_chunks: int) -> np.ndarray:
     """Fused, chunk-parallel port of ``group_aware_relevance``'s per-group Python loop.
 
-    Eliminates the per-group Python/numpy dispatch (np.quantile / np.unique / np.ptp / boolean-mask
-    slicing) that dominated the function's self-time at large group counts -- measured at n=2M/162k
-    LTR queries: 236.7s self-time in the Python loop, of which np.quantile alone cost 109.5s cumtime
-    across 324k dispatches (cProfile, profiling/profile_ltr_2m.pstats). Each chunk of groups
-    accumulates into its own row of ``chunk_acc`` (no cross-thread races); the final chunk-sum and the
-    per-group quantile edges (hand-rolled linear interpolation, not ``np.quantile`` itself) reorder /
-    slightly diverge from the original computation (~1e-13, see ``_quantile_linear_from_sorted``) --
-    selection-equivalence, the accepted bar for this FE/MRMR path per CLAUDE.md, not bit-identical MI."""
+    Eliminates the per-group Python/numpy dispatch (np.quantile / np.unique / np.ptp / boolean-mask slicing) that dominated the function's self-time at large group
+    counts -- measured at n=2M/162k LTR queries: 236.7s self-time in the Python loop, of which np.quantile alone cost 109.5s cumtime across 324k dispatches
+    (cProfile, profiling/profile_ltr_2m.pstats). Each chunk of groups accumulates into its own row of ``chunk_acc`` (no cross-thread races); the final chunk-sum and
+    the per-group quantile edges (hand-rolled linear interpolation, not ``np.quantile`` itself) reorder / slightly diverge from the original computation (~1e-13,
+    see ``_quantile_linear_from_sorted``) -- selection-equivalence, the accepted bar for this FE/MRMR path per CLAUDE.md, not bit-identical MI."""
     n_groups = starts.shape[0]
     ncols = arr_s.shape[1]
     chunk_acc = np.zeros((n_chunks, ncols), dtype=np.float64)
@@ -363,9 +348,8 @@ def group_aware_relevance(cols: list, arr: np.ndarray, y: np.ndarray, groups: np
     (no within-query ranking power) even if its pooled MI is high. Self-contained; does not call the core MI."""
     out: dict = {}
     groups = np.asarray(groups)
-    # Sort rows by group ONCE so each query is a contiguous block, then hand the whole per-group loop to
-    # ONE fused, chunk-parallel njit call (_group_aware_relevance_fused_njit) instead of dispatching
-    # np.quantile/np.unique/np.ptp from Python once per query (see that function's docstring for the
+    # Sort rows by group ONCE so each query is a contiguous block, then hand the whole per-group loop to ONE fused, chunk-parallel njit call
+    # (_group_aware_relevance_fused_njit) instead of dispatching np.quantile/np.unique/np.ptp from Python once per query (see that function's docstring for the
     # measured cost this replaces).
     order = np.argsort(groups, kind="mergesort")
     gs = groups[order]
@@ -395,18 +379,15 @@ def greedy_select_indices(rel: np.ndarray, red: np.ndarray, eff_floor: float, ca
     """The mRMR greedy loop: pick the strongest eligible feature, then repeatedly the best relevance-minus-
     redundancy candidate until the cap or until no candidate scores above zero.
 
-    Module-level so a test can execute THIS loop. The identity test that guards the vectorisation used to
-    define a reference greedy, an incremental greedy and a vectorised greedy locally and assert the three
-    against each other, importing none of them -- so changing `scores[best_i] <= 0.0` to `< 0.0`, dropping
-    the below-floor mask, or dividing by `ns + 1` left it green while the shipped loop selected differently.
+    Module-level so a test can execute THIS loop. The identity test that guards the vectorisation used to define a reference greedy, an incremental greedy and a
+    vectorised greedy locally and assert the three against each other, importing none of them -- so changing `scores[best_i] <= 0.0` to `< 0.0`, dropping the
+    below-floor mask, or dividing by `ns + 1` left it green while the shipped loop selected differently.
 
-    Incremental redundancy: ``red_sum[i] = sum(red[i, s] for s in selected)`` is maintained vectorised (one
-    ``red_sum += red[:, best_i]`` per selection) instead of recomputing ``np.mean([red[i, s] for s in
-    selected])`` for every candidate every iteration. Same summation order (selection order), so
-    ``red_sum[i] / len(selected)`` is bit-identical to the per-iteration mean. The per-candidate argmax scan
-    is vectorised too -- one ``rel - w*(red_sum/ns)`` pass with below-floor and already-selected masked to
-    -inf, and ``np.argmax``, which returns the FIRST maximum and so matches the strict ``>`` first-wins
-    tie-break of the Python loop. Measured 3.8-6.9x at 200-1500 features.
+    Incremental redundancy: ``red_sum[i] = sum(red[i, s] for s in selected)`` is maintained vectorised (one ``red_sum += red[:, best_i]`` per selection) instead of
+    recomputing ``np.mean([red[i, s] for s in selected])`` for every candidate every iteration. Same summation order (selection order), so ``red_sum[i] /
+    len(selected)`` is bit-identical to the per-iteration mean. The per-candidate argmax scan is vectorised too -- one ``rel - w*(red_sum/ns)`` pass with
+    below-floor and already-selected masked to -inf, and ``np.argmax``, which returns the FIRST maximum and so matches the strict ``>`` first-wins tie-break of the
+    Python loop. Measured 3.8-6.9x at 200-1500 features.
     """
     n = rel.shape[0]
     eligible = np.where(rel > eff_floor)[0]
@@ -496,12 +477,10 @@ def select_ltr_features(
 ) -> Optional[list]:
     """Select feature columns for the LTR rankers using the common ``FeatureSelectionConfig``.
 
-    MRMR (``use_mrmr_fs``) uses the GROUP-AWARE per-query relevance path by default when ``groups`` is available
-    (pooled MI is misleading for ranking); it falls back to the pooled registry MRMR only without groups. RFECV
-    (``rfecv_models``) and BorutaShap (``use_boruta_shap``) are built via the main suite's ``_build_pre_pipelines``
-    (target-type-aware) and fit on ``(X, relevance)``; RFECV receives ``groups`` for query-aware GroupKFold CV.
-    Returns the UNION of selected columns, or ``None`` when no FS is enabled. Never raises (a failing selector is
-    skipped with a warning).
+    MRMR (``use_mrmr_fs``) uses the GROUP-AWARE per-query relevance path by default when ``groups`` is available (pooled MI is misleading for ranking); it falls
+    back to the pooled registry MRMR only without groups. RFECV (``rfecv_models``) and BorutaShap (``use_boruta_shap``) are built via the main suite's
+    ``_build_pre_pipelines`` (target-type-aware) and fit on ``(X, relevance)``; RFECV receives ``groups`` for query-aware GroupKFold CV. Returns the UNION of
+    selected columns, or ``None`` when no FS is enabled. Never raises (a failing selector is skipped with a warning).
     """
     fsc = feature_selection_config
     if fsc is None:

@@ -1,8 +1,7 @@
 """The predict-time env-signature check warns on major/minor drift only (INT-19, PMT-27c).
 
-``env_signature()`` records full versions, and the check compared the dicts whole, so a ``pandas 2.2.2 -> 2.2.3`` or a
-Python security release fired the drift warning on every predict call. The documented policy - and the only difference
-that says the models were built against another library - is major/minor.
+``env_signature()`` records full versions, and the check compared the dicts whole, so a ``pandas 2.2.2 -> 2.2.3`` or a Python security release fired the drift
+warning on every predict call. The documented policy - and the only difference that says the models were built against another library - is major/minor.
 """
 
 from __future__ import annotations

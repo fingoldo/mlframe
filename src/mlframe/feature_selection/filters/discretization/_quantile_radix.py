@@ -1,10 +1,9 @@
 """Radix-selected quantile edges for float32 columns (the FE buffer dtype).
 
 :func:`_kernels._quantile_edges_2d_njit` picks the two order statistics each quantile interpolates between with ``multiselect_inplace``.
-For the 2000 x 7668 float32 chunk the kernel spends ~50-90 us per column there, which is slower than a plain LSD radix sort of the
-column (4 passes of 8 bits over an order-preserving uint32 key, ~40 us). A full sort yields the same order-statistic values, so the edges
-are identical; the only difference that can appear is the sign of an exact zero (-0.0 vs +0.0 compare equal, so the bins they define are
-identical). Input must be NaN-free, as for the multiselect kernel.
+For the 2000 x 7668 float32 chunk the kernel spends ~50-90 us per column there, which is slower than a plain LSD radix sort of the column (4 passes of 8 bits
+over an order-preserving uint32 key, ~40 us). A full sort yields the same order-statistic values, so the edges are identical; the only difference that can
+appear is the sign of an exact zero (-0.0 vs +0.0 compare equal, so the bins they define are identical). Input must be NaN-free, as for the multiselect kernel.
 """
 
 from __future__ import annotations

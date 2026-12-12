@@ -2,15 +2,12 @@
 
 Pre-fix at train_eval.py:222 the code did
     model_columns = list(model.columns) if not isinstance(model.columns, list) else model.columns
-which raises ``TypeError: iteration over a 0-d array`` whenever
-``model.columns`` is a 0-d numpy scalar (single-column edge case). This
-surfaced on c0030_beb1dc9b @200k regression where the MLP path
-constructed model.columns as a 0-d scalar; the suite aborted 376s into
-the fit, losing all prior work in that suite call.
+which raises ``TypeError: iteration over a 0-d array`` whenever ``model.columns`` is a 0-d numpy scalar (single-column edge case). This surfaced on
+c0030_beb1dc9b @200k regression where the MLP path constructed model.columns as a 0-d scalar; the suite aborted 376s into the fit, losing all prior work in that
+suite call.
 
-The fix preserves the list / pd.Index / 1-d-ndarray paths unchanged and
-adds an explicit ``np.ndarray AND ndim == 0`` branch that unwraps via
-``.item()`` before the equality check.
+The fix preserves the list / pd.Index / 1-d-ndarray paths unchanged and adds an explicit ``np.ndarray AND ndim == 0`` branch that unwraps via ``.item()`` before
+the equality check.
 """
 
 from __future__ import annotations
@@ -80,8 +77,7 @@ def test_optimize_for_storage_pandas_index_columns_match_sets_none():
 
 
 def test_optimize_for_storage_metadata_columns_none_no_op():
-    """When metadata_columns is None, the columns attr is left untouched
-    regardless of its shape -- the cleanup path is gated."""
+    """When metadata_columns is None, the columns attr is left untouched regardless of its shape -- the cleanup path is gated."""
     from mlframe.training.train_eval import optimize_model_for_storage
     from mlframe.training.configs import TargetTypes
 

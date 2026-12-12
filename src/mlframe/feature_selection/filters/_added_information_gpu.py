@@ -144,7 +144,8 @@ def g_statistics_gpu(cands: np.ndarray, bcs: np.ndarray, s: np.ndarray, bs: int,
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 def g_statistics_multi_gpu(cands: np.ndarray, bcs: np.ndarray, sidx: np.ndarray, s_mat: np.ndarray, bsa: np.ndarray, t: np.ndarray, by: int) -> np.ndarray:
     """``G`` per row of ``cands`` (dense candidate codes ``(k, n)``, ``bcs[j]`` levels in row ``j``) against the source ``sidx[j]`` of the stacked dense sources ``s_mat`` (``(n_sources, n)``, ``bsa[i]`` levels
-    in source ``i``) and the target ``t`` (``by`` levels): the candidates of several sources in one launch per block, one read. NaN for a row over the table limit, as :func:`g_statistics_gpu`."""
+    in source ``i``) and the target ``t`` (``by`` levels): the candidates of several sources in one launch per block, one read. NaN for a row over the table limit, as :func:`g_statistics_gpu`.
+    """
     import cupy as cp
 
     from ._device_blocks import first_block, run_column_blocks
@@ -253,7 +254,8 @@ def added_device_chosen(n: int, k: int, *, operands: object = None) -> bool:
 
 def added_information_p_multi(groups: "list[tuple[list[np.ndarray], np.ndarray, Any]]", y: np.ndarray, *, y_dense: Any = None) -> "list[list[float]]":
     """``added_information_p_many`` for several sources at once: ``groups`` is ``[(candidates, source, source_dense), ...]``, the result one list of p-values per group. On the device the candidates of every
-    source go through ONE launch per block and one read (:func:`g_statistics_multi_gpu`); without a usable device, or for a single group, each group is scored as ``added_information_p_many`` does."""
+    source go through ONE launch per block and one read (:func:`g_statistics_multi_gpu`); without a usable device, or for a single group, each group is scored as ``added_information_p_many`` does.
+    """
     from ._added_information_gate import _MIN_EXPECTED_CELL, _dense_codes
     from ._analytic_mi_null import _chi2_sf
 

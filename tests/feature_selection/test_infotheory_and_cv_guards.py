@@ -1,8 +1,7 @@
 """Regression (wave6 P2): overflow/domain/empty guards surfaced by the numerical-stability audit.
 
-- batch_pair/triple_mi_prange: the joint-cardinality OOM cap was tested AFTER forming nb_a*nb_b(*nb_c) in int64,
-  which wraps silently on billion-scale cardinalities and defeats the cap. The cap is now tested via division
-  BEFORE multiplying (pathological pairs return MI=0.0, no allocation).
+- batch_pair/triple_mi_prange: the joint-cardinality OOM cap was tested AFTER forming nb_a*nb_b(*nb_c) in int64, which wraps silently on billion-scale
+  cardinalities and defeats the cap. The cap is now tested via division BEFORE multiplying (pathological pairs return MI=0.0, no allocation).
 - _bayesian_blocks_bin_edges: math.log(73.53 * p0 * ...) raised a domain error on the public p0<=0; now validated.
 - merge_vars: freqs / len(factors_data) divided by zero on an empty frame; now returns an empty freq vector.
 - RFECV _resolve_cv_and_val_cv: groups + a temporal signal silently chose GroupKFold (no time ordering); now warns.

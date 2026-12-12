@@ -1,5 +1,4 @@
-"""Tests for Gaussian knockoffs (Barber & Candes 2015) and the
-multi-estimator min-score-aggregation fix."""
+"""Tests for Gaussian knockoffs (Barber & Candes 2015) and the multi-estimator min-score-aggregation fix."""
 
 from __future__ import annotations
 
@@ -31,19 +30,16 @@ class TestK1_KnockoffsSanity:
         assert X_tilde.shape == X.shape
 
     def test_self_correlation_low(self):
-        """Knockoff X_tilde_j should NOT correlate strongly with X_j; that's
-        the whole point - the knockoff is independent of y given X_{-j}."""
+        """Knockoff X_tilde_j should NOT correlate strongly with X_j; that's the whole point - the knockoff is independent of y given X_{-j}."""
         rng = np.random.default_rng(0)
         X = rng.standard_normal((400, 8))
         X_tilde = make_gaussian_knockoffs(X, random_state=42)
         diag_corrs = [abs(np.corrcoef(X[:, j], X_tilde[:, j])[0, 1]) for j in range(X.shape[1])]
-        # For iid normal X with equicorrelated knockoffs, expected self-corr
-        # is 1 - s ~ 0. We allow some slack for finite-sample noise.
+        # For iid normal X with equicorrelated knockoffs, expected self-corr is 1 - s ~ 0. We allow some slack for finite-sample noise.
         assert max(diag_corrs) < 0.30, f"Knockoff self-correlations too high: {diag_corrs}. Knockoff should be ~independent of original."
 
     def test_cross_correlation_structure_preserved(self):
-        """Cross correlations between X_j and X_tilde_k (j != k) should be
-        close to corr(X_j, X_k) - the knockoff preserves marginal structure."""
+        """Cross correlations between X_j and X_tilde_k (j != k) should be close to corr(X_j, X_k) - the knockoff preserves marginal structure."""
         rng = np.random.default_rng(0)
         # Build correlated X: X_2 = 0.7 X_0 + noise
         n = 500
@@ -144,13 +140,9 @@ class TestK2_KnockoffImportance:
 class TestK3_MultiEstimatorMinAggregation:
     """Groups tests covering TestK3_MultiEstimatorMinAggregation."""
     def test_min_aggregation_uses_worst_case_score(self):
-        """Verify the score-aggregation fix: when one estimator scores 0.9
-        and another 0.7 on the same fold, min returns 0.7 (worst-case).
-        Pre-fix, mean returned 0.8, letting the strong estimator hide the
-        weak one's signal. This test exercises the per-fold aggregation
-        directly; the impact on selection quality depends on the problem
-        and is benchmarked separately in
-        ``mlframe/feature_selection/_benchmarks/bench_pr4_methods.py``.
+        """Verify the score-aggregation fix: when one estimator scores 0.9 and another 0.7 on the same fold, min returns 0.7 (worst-case). Pre-fix, mean returned 0.8,
+        letting the strong estimator hide the weak one's signal. This test exercises the per-fold aggregation directly; the impact on selection quality depends on the
+        problem and is benchmarked separately in ``mlframe/feature_selection/_benchmarks/bench_pr4_methods.py``.
         """
         # Use a problem where 2 features clearly aren't enough:
         # noisy class_sep + redundant features force MBH to need more.
@@ -175,9 +167,8 @@ class TestK3_MultiEstimatorMinAggregation:
             random_state=0,
         )
         rfecv.fit(Xdf, y)
-        # Loose lower bound: as long as we don't collapse to a degenerate
-        # 1-2 feature solution. Stronger guarantees come from the
-        # stability+multi combo path which sidesteps MBH search entirely.
+        # Loose lower bound: as long as we don't collapse to a degenerate 1-2 feature solution. Stronger guarantees come from the stability+multi combo path which
+        # sidesteps MBH search entirely.
         assert rfecv.n_features_ >= 3, (
             f"Multi-estimator MBH collapsed to {rfecv.n_features_} features. "
             f"Min-aggregation alone doesn't fix the underlying MBH "
@@ -193,11 +184,8 @@ class TestK4_PlateauRule:
     """Groups tests covering TestK4_PlateauRule."""
     def test_one_se_max_recovers_informative_features_on_plateau(self):
         """C3 (Wave 1, 2026-05-28): the audit found 'auto' = 'one_se_max'
-        for multi-estimator was INVERTED logic - multi-estimator path uses
-        min(scores) across estimators -> WIDER 1-SE band -> one_se_max
-        OVER-SELECTS more. New default = 'argmax' for everyone; users who
-        want plateau-resistant large-N pass 'one_se_max' explicitly. This
-        test now verifies one_se_max explicitly when requested.
+        for multi-estimator was INVERTED logic - multi-estimator path uses min(scores) across estimators -> WIDER 1-SE band -> one_se_max OVER-SELECTS more. New default
+        = 'argmax' for everyone; users who want plateau-resistant large-N pass 'one_se_max' explicitly. This test now verifies one_se_max explicitly when requested.
         """
         Xdf, y, _ = make_sklearn_classification_df(
             n_samples=600,
@@ -221,23 +209,17 @@ class TestK4_PlateauRule:
             n_features_selection_rule="one_se_max",  # explicit, no auto magic
         )
         rfecv.fit(Xdf, y)
-        # Behavioural contract: explicit 'one_se_max' must pick N within the
-        # 1-SE band of the best mean. We verify by recomputing the band.
-        # Recall floor: must beat the pre-fix 0.25 baseline (2 features
-        # picked, both informative by luck). Actual recall is data +
-        # sklearn-version dependent: with class_sep=2.0 the cv_std
-        # collapses, the 1-SE band shrinks to the best-mean N, and
-        # one_se_max picks argmax. Observed across sklearn 1.4-1.6:
-        # recall in [0.375, 1.0] depending on which N the per-fold scores
-        # settled on. The behavioural contract that matters is "strictly
-        # better than the pre-fix 0.25"; pin to >0.25.
+        # Behavioural contract: explicit 'one_se_max' must pick N within the 1-SE band of the best mean. We verify by recomputing the band. Recall floor: must beat the
+        # pre-fix 0.25 baseline (2 features picked, both informative by luck). Actual recall is data + sklearn-version dependent: with class_sep=2.0 the cv_std collapses,
+        # the 1-SE band shrinks to the best-mean N, and one_se_max picks argmax. Observed across sklearn 1.4-1.6:
+        # recall in [0.375, 1.0] depending on which N the per-fold scores settled on. The behavioural contract that matters is "strictly better than the pre-fix 0.25";
+        # pin to >0.25.
         names = set(rfecv.get_feature_names_out())
         recall = sum(1 for f in [f"f{i}" for i in range(8)] if f in names) / 8
         assert recall > 0.25, f"Multi-estimator recall regressed below the pre-fix 0.25 floor (got {recall})"
 
     def test_explicit_argmax_preserves_legacy_behaviour(self):
-        """When user explicitly opts into 'argmax', they get the legacy
-        plateau-vulnerable behaviour."""
+        """When user explicitly opts into 'argmax', they get the legacy plateau-vulnerable behaviour."""
         Xdf, y, _ = make_sklearn_classification_df(
             n_samples=300,
             n_features=10,
@@ -259,8 +241,7 @@ class TestK4_PlateauRule:
         assert rfecv.n_features_ >= 1
 
     def test_one_se_min_picks_smallest_in_band(self):
-        """one_se_min should pick the SMALLEST N in the SE band (parsimonious,
-        sklearn-canonical 1-SE rule)."""
+        """one_se_min should pick the SMALLEST N in the SE band (parsimonious, sklearn-canonical 1-SE rule)."""
         Xdf, y, _ = make_sklearn_classification_df(
             n_samples=400,
             n_features=15,
@@ -270,8 +251,7 @@ class TestK4_PlateauRule:
             class_sep=2.0,
             seed=0,
         )
-        # Compare one_se_min vs one_se_max on the same fitted state -
-        # one_se_min should be <= one_se_max.
+        # Compare one_se_min vs one_se_max on the same fitted state - one_se_min should be <= one_se_max.
         rfecv_min = RFECV(
             estimator=LogisticRegression(max_iter=200, random_state=0),
             cv=3,
@@ -293,8 +273,7 @@ class TestK4_PlateauRule:
         assert rfecv_min.n_features_ <= rfecv_max.n_features_, f"one_se_min ({rfecv_min.n_features_}) should pick <= than one_se_max ({rfecv_max.n_features_})."
 
     def test_unknown_rule_raises(self):
-        # PR-6: validation moved to __init__ (eager) instead of select_optimal_nfeatures_
-        # so a bad config aborts at construction time, not after a long fit.
+        # PR-6: validation moved to __init__ (eager) instead of select_optimal_nfeatures_ so a bad config aborts at construction time, not after a long fit.
         """Unknown rule raises."""
         with pytest.raises(ValueError, match="n_features_selection_rule"):
             RFECV(

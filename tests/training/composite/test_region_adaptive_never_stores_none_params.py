@@ -1,10 +1,8 @@
 """Regression: region-adaptive fit must NEVER store ``None`` region params.
 
-When every candidate in a region scores ``-inf`` (degenerate region: e.g. all OOF scoring
-folds fail), ``score > best_score`` is ``-inf > -inf == False``, so the pre-fix code left
-``best_params`` at its ``None`` seed and stored it. At predict time the region's
-``forward`` / ``inverse`` calls ``transform.forward(y, base, None)`` -> ``TypeError``.
-The fix seeds ``best_params`` from a guaranteed full-region ``linear_residual`` fit.
+When every candidate in a region scores ``-inf`` (degenerate region: e.g. all OOF scoring folds fail), ``score > best_score`` is ``-inf > -inf == False``, so
+the pre-fix code left ``best_params`` at its ``None`` seed and stored it. At predict time the region's ``forward`` / ``inverse`` calls ``transform.forward(y,
+base, None)`` -> ``TypeError``. The fix seeds ``best_params`` from a guaranteed full-region ``linear_residual`` fit.
 """
 
 import numpy as np

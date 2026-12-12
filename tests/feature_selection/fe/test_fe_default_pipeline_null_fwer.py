@@ -2,38 +2,25 @@
 
 Two gaps the per-mechanism FE suite never closes:
 
-(a) ``gaps_fe_masking-01`` -- there is no all-noise end-to-end sensor on the
-    SHIPPED-DEFAULT ``MRMR()`` pipeline. ``test_biz_value_mrmr_quality_metrics``
-    fits a near-default MRMR on a pure-noise frame but at n=800, asserts only the
-    catastrophic ceiling ``n_selected < 10`` (escapes via the fallback path), and
-    never inspects ``_engineered_recipes_``. The joint family-wise error rate of
-    the multi-family ``fe_max_steps=2`` default -- including whether it MANUFACTURES
-    engineered features out of pure noise -- is untested. This file fits plain
-    ``MRMR(verbose=0, random_state=seed)`` (NO other kwargs: the point is the default
-    users actually get) on a pure-noise frame with a few low-card int columns to
-    wake the cat / count-freq paths, for both a binary-clf and a continuous-reg
-    target, and pins a calibrated per-seed ceiling on ``len(get_feature_names_out())``
-    AND on ``len(_engineered_recipes_)``. A measured residual FWER -- the default
-    reg-target pipeline manufacturing a Haar-wavelet recipe from a pure-noise column
-    -- is pinned as a strict-False xfail carrying the measured rate, so a future
-    tightening flips it to xpass and a regression that worsens it still fails the
-    ceiling.
+(a) ``gaps_fe_masking-01`` -- there is no all-noise end-to-end sensor on the SHIPPED-DEFAULT ``MRMR()`` pipeline. ``test_biz_value_mrmr_quality_metrics`` fits a
+    near-default MRMR on a pure-noise frame but at n=800, asserts only the catastrophic ceiling ``n_selected < 10`` (escapes via the fallback path), and never
+    inspects ``_engineered_recipes_``. The joint family-wise error rate of the multi-family ``fe_max_steps=2`` default -- including whether it MANUFACTURES
+    engineered features out of pure noise -- is untested. This file fits plain ``MRMR(verbose=0, random_state=seed)`` (NO other kwargs: the point is the default
+    users actually get) on a pure-noise frame with a few low-card int columns to wake the cat / count-freq paths, for both a binary-clf and a continuous-reg target,
+    and pins a calibrated per-seed ceiling on ``len(get_feature_names_out())`` AND on ``len(_engineered_recipes_)``. A measured residual FWER -- the default
+    reg-target pipeline manufacturing a Haar-wavelet recipe from a pure-noise column -- is pinned as a strict-False xfail carrying the measured rate, so a future
+    tightening flips it to xpass and a regression that worsens it still fails the ceiling.
 
-(b) ``param_axes-05`` -- every all-FE-on kitchen-sink / state-of-the-union contract
-    (layers 35, 64, 70, 101) pins ``dcd_enable=False, cluster_aggregate_enable=False,
-    build_friend_graph=False``, so the production-default redundancy mechanisms
-    (``dcd_enable=True``, ``cluster_aggregate_enable=True`` since 2026-05-30) are NEVER
-    validated end-to-end with FE on. This file takes a kitchen-sink FE-on config but
-    leaves dcd / cluster_aggregate at their constructor defaults (ON), pins the
-    resulting downstream AUC against its own measured floor, AND asserts the
-    prod-default selection is within a few hundredths of the isolated-redundancy
-    (dcd/cluster OFF) run -- so a future change where DCD pruning or cluster-aggregate
-    swallows an engineered column a downstream model depends on is caught.
+(b) ``param_axes-05`` -- every all-FE-on kitchen-sink / state-of-the-union contract (layers 35, 64, 70, 101) pins ``dcd_enable=False,
+    cluster_aggregate_enable=False, build_friend_graph=False``, so the production-default redundancy mechanisms (``dcd_enable=True``,
+    ``cluster_aggregate_enable=True`` since 2026-05-30) are NEVER validated end-to-end with FE on. This file takes a kitchen-sink FE-on config but leaves dcd /
+    cluster_aggregate at their constructor defaults (ON), pins the resulting downstream AUC against its own measured floor, AND asserts the prod-default selection
+    is within a few hundredths of the isolated-redundancy (dcd/cluster OFF) run -- so a future change where DCD pruning or cluster-aggregate swallows an engineered
+    column a downstream model depends on is caught.
 
 Calibration (measured once, CPU, store-python 3.14):
-  (a) clf null n=2500/p=10 (13 cols), seeds 0..7: max nsel=2, neng=0 every seed.
-      reg null same config: max nsel=5 (seed=3), neng=1 on 1/12 seeds (Haar wavelet
-      on noise col n1 -- the pinned residual FWER). fast rep n=1200/p=6: nsel=1, neng=0.
+  (a) clf null n=2500/p=10 (13 cols), seeds 0..7: max nsel=2, neng=0 every seed. reg null same config: max nsel=5 (seed=3), neng=1 on 1/12 seeds (Haar wavelet on
+      noise col n1 -- the pinned residual FWER). fast rep n=1200/p=6: nsel=1, neng=0.
   (b) signal+FE n=2000: AUC_default == AUC_isolated to 1e-4 at seeds 42 (0.8835) and
       7 (0.8634); identical feature counts. Floors set ~0.05 below the measured min.
 """
@@ -55,12 +42,10 @@ from tests.feature_selection.conftest import is_fast_mode
 
 
 def _build_null_frame(n: int, p: int, seed: int):
-    """Pure-noise frame: ``p`` standard-normal columns + 3 low-card int columns
-    (to wake the categorical / count-frequency FE paths) and two random targets.
+    """Pure-noise frame: ``p`` standard-normal columns + 3 low-card int columns (to wake the categorical / count-frequency FE paths) and two random targets.
 
-    The binary ``y_clf`` is drawn BEFORE the continuous ``y_reg`` so the reg
-    target consumes the post-clf RNG state -- this exact draw order is what the
-    pinned residual-FWER seed (seed=3, reg) was calibrated on.
+    The binary ``y_clf`` is drawn BEFORE the continuous ``y_reg`` so the reg target consumes the post-clf RNG state -- this exact draw order is what the pinned
+    residual-FWER seed (seed=3, reg) was calibrated on.
     """
     rng = np.random.default_rng(int(seed))
     cols = {f"n{i}": rng.standard_normal(n) for i in range(p)}
@@ -73,8 +58,7 @@ def _build_null_frame(n: int, p: int, seed: int):
 
 
 def _fit_default(X, y, seed: int):
-    """Fit MRMR with the SHIPPED defaults only (verbose + seed). No FE / redundancy
-    kwargs -- the whole point is the config a user gets from a bare ``MRMR()``."""
+    """Fit MRMR with the SHIPPED defaults only (verbose + seed). No FE / redundancy kwargs -- the whole point is the config a user gets from a bare ``MRMR()``."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     with warnings.catch_warnings():
@@ -93,10 +77,8 @@ def _n_engineered(sel) -> int:
 
 
 def _build_signal_fe_frame(seed: int = 42, n: int = 2000):
-    """Signal + FE-amenable fixture for part (b): a linear term, a quadratic term,
-    a periodic term, and a skewed low-card categorical whose log-count drives y --
-    so the MI-greedy unary/binary, orth-hermite, and count/frequency FE families all
-    have genuine work. Four pure-noise columns round it out.
+    """Signal + FE-amenable fixture for part (b): a linear term, a quadratic term, a periodic term, and a skewed low-card categorical whose log-count drives y -- so
+    the MI-greedy unary/binary, orth-hermite, and count/frequency FE families all have genuine work. Four pure-noise columns round it out.
     """
     rng = np.random.default_rng(int(seed))
     x_num1 = rng.standard_normal(n)
@@ -130,10 +112,8 @@ def _build_signal_fe_frame(seed: int = 42, n: int = 2000):
 
 
 def _all_fe_kwargs():
-    """Kitchen-sink FE-on config. Deliberately does NOT pin dcd_enable /
-    cluster_aggregate_enable / build_friend_graph -- those keep their constructor
-    defaults (dcd ON, cluster_aggregate ON, friend_graph OFF) so the all-FE x
-    prod-default-redundancy interaction is exercised."""
+    """Kitchen-sink FE-on config. Deliberately does NOT pin dcd_enable / cluster_aggregate_enable / build_friend_graph -- those keep their constructor defaults (dcd
+    ON, cluster_aggregate ON, friend_graph OFF) so the all-FE x prod-default-redundancy interaction is exercised."""
     return dict(
         fe_mi_greedy_enable=True,
         fe_mi_greedy_top_k=6,
@@ -151,8 +131,7 @@ def _all_fe_kwargs():
 
 
 def _holdout_auc(sel, X_tr, y_tr, X_ho, y_ho) -> float:
-    """Downstream LogisticRegression holdout AUC on the selected (numeric) columns.
-    Non-numeric survivors (raw categorical object cols) are dropped -- the same
+    """Downstream LogisticRegression holdout AUC on the selected (numeric) columns. Non-numeric survivors (raw categorical object cols) are dropped -- the same
     no-FE-baseline convention the layer kitchen-sink contracts use."""
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import roc_auc_score
@@ -165,11 +144,9 @@ def _holdout_auc(sel, X_tr, y_tr, X_ho, y_ho) -> float:
     return float(roc_auc_score(y_ho, lr.predict_proba(b)[:, 1]))
 
 
-# Calibration constants (measured once, see module docstring).
-# Per-seed ceiling on selected features from a pure-noise frame: a catastrophic-FWER
-# sensor. Measured max across calibration was 5/13 (reg seed=3) and 6/15 (n=4000);
-# half the total-column count passes everywhere yet fails the "all noise surfaces"
-# regression. Computed per-frame from the real column count.
+# Calibration constants (measured once, see module docstring). Per-seed ceiling on selected features from a pure-noise frame: a catastrophic-FWER sensor. Measured
+# max across calibration was 5/13 (reg seed=3) and 6/15 (n=4000); half the total-column count passes everywhere yet fails the "all noise surfaces" regression.
+# Computed per-frame from the real column count.
 _NOISE_SELECT_FRACTION_CEIL = 0.5
 
 
@@ -187,15 +164,11 @@ def _null_fwer_seeds_slow():
 @pytest.mark.parametrize("seed", _null_fwer_seeds_slow())
 @pytest.mark.parametrize("target", ["clf", "reg"])
 def test_default_pipeline_null_selection_is_bounded(seed, target):
-    """SHIPPED-DEFAULT MRMR on a pure-noise frame must not surface more than a
-    calibrated fraction of the columns -- the joint family-wise false-positive rate
-    the per-mechanism noise tests all assume but none provides end-to-end.
+    """SHIPPED-DEFAULT MRMR on a pure-noise frame must not surface more than a calibrated fraction of the columns -- the joint family-wise false-positive rate the
+    per-mechanism noise tests all assume but none provides end-to-end.
 
-    Bounded ceiling (passing sensor): ``nsel <= ceil(0.5 * total_cols)``. A
-    regression that admits every noise column trips this. Engineered-recipe
-    manufacturing from pure noise is asserted separately (clf strict-zero here;
-    the measured reg residual is the xfail below) so the two failure modes stay
-    distinguishable.
+    Bounded ceiling (passing sensor): ``nsel <= ceil(0.5 * total_cols)``. A regression that admits every noise column trips this. Engineered-recipe manufacturing
+    from pure noise is asserted separately (clf strict-zero here; the measured reg residual is the xfail below) so the two failure modes stay distinguishable.
     """
     n, p = 2500, 10
     X, y_clf, y_reg = _build_null_frame(n, p, seed)
@@ -212,9 +185,8 @@ def test_default_pipeline_null_selection_is_bounded(seed, target):
     )
 
     if target == "clf":
-        # Calibration: the binary-clf default never manufactures an engineered
-        # recipe from pure noise across seeds 0..7. (The reg target's measured
-        # residual is pinned in the xfail test below.)
+        # Calibration: the binary-clf default never manufactures an engineered recipe from pure noise across seeds 0..7. (The reg target's measured residual is pinned in
+        # the xfail test below.)
         neng = _n_engineered(sel)
         assert neng == 0, (
             f"default null FWER: clf seed={seed} manufactured {neng} engineered "
@@ -224,8 +196,7 @@ def test_default_pipeline_null_selection_is_bounded(seed, target):
 
 
 def test_default_pipeline_null_selection_is_bounded_fast():
-    """Fast representative of the null-FWER sensor: a single seed at a smaller
-    frame so every fast-mode invocation still exercises the default all-noise path.
+    """Fast representative of the null-FWER sensor: a single seed at a smaller frame so every fast-mode invocation still exercises the default all-noise path.
     Measured: nsel=1, neng=0 at n=1200/p=6."""
     seed = 0
     n, p = (1200, 6) if is_fast_mode() else (2500, 10)
@@ -241,14 +212,10 @@ def test_default_pipeline_null_selection_is_bounded_fast():
 
 @pytest.mark.slow
 def test_default_pipeline_null_manufactures_no_engineered_recipe_from_noise():
-    """The shipped default should NEVER synthesize an engineered feature from a
-    frame that is pure noise -- doing so is a family-wise false positive at the FE
-    layer.
+    """The shipped default should NEVER synthesize an engineered feature from a frame that is pure noise -- doing so is a family-wise false positive at the FE layer.
 
-    This was previously xfail(strict=False): the reg target at seed=3 manufactured a
-    residual recipe from a pure-noise column. The 2026-06-22 binagg redundancy-gate
-    tightening (robust mean+2*std permutation-null ceiling, replacing the unstable
-    raw max-of-15) collapses that residual to zero, so the contract is now a hard
+    This was previously xfail(strict=False): the reg target at seed=3 manufactured a residual recipe from a pure-noise column. The 2026-06-22 binagg redundancy-gate
+    tightening (robust mean+2*std permutation-null ceiling, replacing the unstable raw max-of-15) collapses that residual to zero, so the contract is now a hard
     assertion. A regression that re-admits a noise recipe trips it directly."""
     n, p, seed = 2500, 10, 3
     X, _y_clf, y_reg = _build_null_frame(n, p, seed)
@@ -269,8 +236,7 @@ def _split(df, y, n_tr_frac: float = 0.7):
     return (df.iloc[:n_tr], y.iloc[:n_tr], df.iloc[n_tr:], y.iloc[n_tr:])
 
 
-# Measured all-FE-on prod-default holdout AUC: 0.8835 (seed 42), 0.8634 (seed 7).
-# Floor ~0.05 below the measured minimum; within-band tolerance vs the isolated
+# Measured all-FE-on prod-default holdout AUC: 0.8835 (seed 42), 0.8634 (seed 7). Floor ~0.05 below the measured minimum; within-band tolerance vs the isolated
 # (dcd/cluster OFF) run -- measured delta was exactly 0.0000 at both seeds.
 _ALL_FE_PRODDEFAULT_AUC_FLOOR = 0.81
 _ALL_FE_VS_ISOLATED_BAND = 0.03
@@ -279,15 +245,11 @@ _ALL_FE_VS_ISOLATED_BAND = 0.03
 @pytest.mark.slow
 @pytest.mark.parametrize("seed", [42, 7])
 def test_all_fe_on_prod_default_redundancy_holds_auc(seed):
-    """Kitchen-sink FE-on MRMR with the PRODUCTION-DEFAULT redundancy mechanisms
-    (dcd_enable / cluster_aggregate_enable left at their ON constructor defaults)
-    must clear a downstream-AUC floor AND stay within a few hundredths of the
-    isolated-redundancy (dcd/cluster OFF) run.
+    """Kitchen-sink FE-on MRMR with the PRODUCTION-DEFAULT redundancy mechanisms (dcd_enable / cluster_aggregate_enable left at their ON constructor defaults) must
+    clear a downstream-AUC floor AND stay within a few hundredths of the isolated-redundancy (dcd/cluster OFF) run.
 
-    The within-band check is the param_axes-05 sensor: if DCD pruning or
-    cluster-aggregate swallows an engineered column the downstream model depends on,
-    the prod-default AUC drops below the isolated AUC by more than the band and the
-    test fails -- the interaction the all-FE kitchen-sink layers (35/64/70/101) never
+    The within-band check is the param_axes-05 sensor: if DCD pruning or cluster-aggregate swallows an engineered column the downstream model depends on, the
+    prod-default AUC drops below the isolated AUC by more than the band and the test fails -- the interaction the all-FE kitchen-sink layers (35/64/70/101) never
     witness because they pin both mechanisms off.
     """
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -322,8 +284,7 @@ def test_all_fe_on_prod_default_redundancy_holds_auc(seed):
 
 
 def test_all_fe_on_prod_default_redundancy_holds_auc_fast():
-    """Fast representative of part (b): one seed, smaller n, so fast-mode still
-    exercises the all-FE x prod-default-redundancy path end-to-end."""
+    """Fast representative of part (b): one seed, smaller n, so fast-mode still exercises the all-FE x prod-default-redundancy path end-to-end."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     seed = 42

@@ -1,9 +1,8 @@
 """Bench: share the per-row bin-histogram between entropy + top2_mode_gap in predictor_disagreement_features.
 
 OLD: predictor_consensus_entropy and predictor_top2_mode_gap each independently recomputed the IDENTICAL
-equal-width binning + njit scatter-histogram (lo/hi/span/clip/_row_bin_histogram_njit) -- the heavy part of
-both. NEW: the builder computes the counts ONCE via _bin_counts and feeds both _entropy_from_counts /
-_top2_gap_from_counts. Bit-identical by construction (same binning math, evaluated once).
+equal-width binning + njit scatter-histogram (lo/hi/span/clip/_row_bin_histogram_njit) -- the heavy part of both. NEW: the builder computes the counts ONCE via
+_bin_counts and feeds both _entropy_from_counts / _top2_gap_from_counts. Bit-identical by construction (same binning math, evaluated once).
 
 Run:  python bench_ensemble_disagreement_shared_binning.py
 The OLD side is loaded from git (HEAD baseline) into a temp module so the A/B compares two real artifacts.
@@ -32,8 +31,7 @@ from mlframe.feature_engineering import ensemble_features as ef_new
 def _load_old_module() -> types.ModuleType:
     """Load the HEAD version of ensemble_features.py as a standalone module for the A/B baseline.
 
-    Written to a real temp .py file because numba ``cache=True`` needs a file locator (it cannot
-    cache a function compiled from a synthetic ``exec`` source string).
+    Written to a real temp .py file because numba ``cache=True`` needs a file locator (it cannot cache a function compiled from a synthetic ``exec`` source string).
     """
     rel = "src/mlframe/feature_engineering/ensemble_features.py"
     repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))

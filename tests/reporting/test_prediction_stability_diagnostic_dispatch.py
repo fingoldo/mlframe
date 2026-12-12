@@ -1,12 +1,10 @@
 """Regression: ``render_prediction_stability_diagnostic`` must not crash when ``member_test_preds`` and
 ``test_target`` have different row counts.
 
-They come from different upstream slices (e.g. an ensemble-scoring pass over more rows than the target was
-subsampled to). The old alignment only ever shrank ``y_true`` down to ``member_preds``'s row count
-(``yt[:mp.shape[0]]``), so a y_true SHORTER than member_preds left them mismatched and
-``compose_prediction_stability_figure``'s ``abs_error = yt - res.ensemble_mean`` raised a raw
-``ValueError: operands could not be broadcast together with shapes (500,) (1500,)`` instead of degrading cleanly.
-Surfaced by profiling/bug_hunt_fuzz_chains.py.
+They come from different upstream slices (e.g. an ensemble-scoring pass over more rows than the target was subsampled to). The old alignment only ever shrank
+``y_true`` down to ``member_preds``'s row count (``yt[:mp.shape[0]]``), so a y_true SHORTER than member_preds left them mismatched and
+``compose_prediction_stability_figure``'s ``abs_error = yt - res.ensemble_mean`` raised a raw ``ValueError: operands could not be broadcast together with shapes
+(500,) (1500,)`` instead of degrading cleanly. Surfaced by profiling/bug_hunt_fuzz_chains.py.
 """
 
 from __future__ import annotations

@@ -1,17 +1,13 @@
 """Generic randomizer for config fields a named FuzzCombo axis does not already drive.
 
-Hand-authoring a dedicated ``*_cfg`` axis for every one of the ~250 bool / bounded-numeric / Literal /
-Enum fields across the training config surface does not scale (``CompositeTargetDiscoveryConfig`` alone
-has 179 fields). Those simple scalar types have a value space fully derivable from the field's own
-annotation and pydantic constraints, with no domain knowledge needed -- so :func:`randomize_scalar_fields`
-flips/resamples every one of them that a combo axis left at its default, seeded off the combo so runs stay
-reproducible.
+Hand-authoring a dedicated ``*_cfg`` axis for every one of the ~250 bool / bounded-numeric / Literal / Enum fields across the training config surface does not
+scale (``CompositeTargetDiscoveryConfig`` alone has 179 fields). Those simple scalar types have a value space fully derivable from the field's own annotation
+and pydantic constraints, with no domain knowledge needed -- so :func:`randomize_scalar_fields` flips/resamples every one of them that a combo axis left at its
+default, seeded off the combo so runs stay reproducible.
 
-Deliberately conservative about what it touches: a column name, file path, callable or nested sub-config
-has a value space this module cannot know is even valid (a random string is not a real "lever" test of a
-``time_column`` field -- it just trips an unrelated "column not found" error, testing nothing). Those stay
-untouched here; see ``test_fuzz_config_field_coverage.py`` for the explicit, named list of fields this
-leaves uncovered and why.
+Deliberately conservative about what it touches: a column name, file path, callable or nested sub-config has a value space this module cannot know is even valid
+(a random string is not a real "lever" test of a ``time_column`` field -- it just trips an unrelated "column not found" error, testing nothing). Those stay
+untouched here; see ``test_fuzz_config_field_coverage.py`` for the explicit, named list of fields this leaves uncovered and why.
 """
 
 from __future__ import annotations
@@ -104,10 +100,9 @@ def GENERICALLY_FUZZABLE_SHAPE(annotation: Any) -> bool:
 
 
 def randomize_scalar_fields(model: BaseModel, rng: np.random.Generator, skip: frozenset = DEFAULT_SKIP_FIELDS) -> BaseModel:
-    """Return a copy of ``model`` with every bool / bounded-numeric / Literal / Enum field that is NOT already
-    explicitly set (``model_fields_set`` -- i.e. not already driven by a real combo axis) and not in ``skip``
-    resampled to a value seeded from ``rng``. Fields of any other shape (str, ``Any``, sequences, dicts,
-    callables, nested models) pass through unchanged -- see the module docstring for why."""
+    """Return a copy of ``model`` with every bool / bounded-numeric / Literal / Enum field that is NOT already explicitly set (``model_fields_set`` -- i.e. not already
+    driven by a real combo axis) and not in ``skip`` resampled to a value seeded from ``rng``. Fields of any other shape (str, ``Any``, sequences, dicts, callables,
+    nested models) pass through unchanged -- see the module docstring for why."""
     updates: dict[str, Any] = {}
     for name, info in type(model).model_fields.items():
         if name in skip or name in model.model_fields_set:

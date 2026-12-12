@@ -1,8 +1,7 @@
 """Regression tests for audits/full_audit_2026-07-21/feature_selection_nonmrmr.md (F1-F10 + PR1/PR2).
 
-F4, F5, F6, F10 are docs/comment-only fixes (docstring corrections, a chained-assignment .copy() hardening
-with no behavior change); pinned here as lightweight content checks so they can't silently re-drift, not
-as full behavioral regression tests. PR5 (hetero_vote registry.py + training-suite wiring) is a "consider"
+F4, F5, F6, F10 are docs/comment-only fixes (docstring corrections, a chained-assignment .copy() hardening with no behavior change); pinned here as lightweight
+content checks so they can't silently re-drift, not as full behavioral regression tests. PR5 (hetero_vote registry.py + training-suite wiring) is a "consider"
 proposal explicitly deferred -- F7's actual finding (missing top-level re-export) is fixed and tested below.
 """
 
@@ -126,15 +125,11 @@ def test_f3_cv_none_fold_assignment_varies_with_random_state():
         pass
 
     for seed in (1, 2):
-        # Directly capture the CV splitter's fold assignment (not the bandit's subset draws) by calling the
-        # core with n_epochs=0-equivalent: instead, inspect the cv object the core builds internally by
-        # monkeypatching KFold to record its random_state.
-        # NOTE: `import mlframe.feature_selection.stochastic_bandit_selection as sbs_mod` would NOT give the
-        # module here -- the package's __init__.py does `from .stochastic_bandit_selection import
-        # stochastic_bandit_selection`, which rebinds the `stochastic_bandit_selection` ATTRIBUTE on the
-        # `mlframe.feature_selection` package object to the FUNCTION; `import a.b.c as x` resolves via
-        # attribute access (`x = a.b.c`), so it would silently pick up the function instead of the module.
-        # Go through sys.modules directly to sidestep that entirely.
+        # Directly capture the CV splitter's fold assignment (not the bandit's subset draws) by calling the core with n_epochs=0-equivalent: instead, inspect the cv
+        # object the core builds internally by monkeypatching KFold to record its random_state. NOTE: `import mlframe.feature_selection.stochastic_bandit_selection as
+        # sbs_mod` would NOT give the module here -- the package's __init__.py does `from .stochastic_bandit_selection import stochastic_bandit_selection`, which rebinds
+        # the `stochastic_bandit_selection` ATTRIBUTE on the `mlframe.feature_selection` package object to the FUNCTION; `import a.b.c as x` resolves via attribute access
+        # (`x = a.b.c`), so it would silently pick up the function instead of the module. Go through sys.modules directly to sidestep that entirely.
         import sys
 
         sbs_mod = sys.modules["mlframe.feature_selection.stochastic_bandit_selection"]
@@ -143,10 +138,9 @@ def test_f3_cv_none_fold_assignment_varies_with_random_state():
 
         def spy_kfold(*args, **kwargs):
             """Records each KFold construction's random_state, then delegates to the real KFold."""
-            # seen_random_states / real_kfold are rebound each loop iteration, but spy_kfold is installed,
-            # called synchronously inside the same iteration's _stochastic_bandit_selection_core() call, and
-            # restored in the finally: block below before the next iteration starts -- never stored/deferred
-            # across iterations, so the late-binding closure hazard B023 warns about cannot occur here.
+            # seen_random_states / real_kfold are rebound each loop iteration, but spy_kfold is installed, called synchronously inside the same iteration's
+            # _stochastic_bandit_selection_core() call, and restored in the finally: block below before the next iteration starts -- never stored/deferred across iterations,
+            # so the late-binding closure hazard B023 warns about cannot occur here.
             seen_random_states.append(kwargs.get("random_state"))  # noqa: B023
             return real_kfold(*args, **kwargs)  # noqa: B023
 
@@ -314,8 +308,7 @@ def test_f6_cascade_select_stability_docstring_matches_real_default():
 
 def test_f10_io_plot_uses_explicit_copy():
     """F10: BorutaShap.plot's internal `data["index"] = data.index` mutation (right after slicing
-    `self.history_x.iloc[1:]`) must not leak back into `self.history_x` -- it would without the
-    explicit `.copy()`, since `.iloc[1:]` can return a view."""
+    `self.history_x.iloc[1:]`) must not leak back into `self.history_x` -- it would without the explicit `.copy()`, since `.iloc[1:]` can return a view."""
     from mlframe.feature_selection.boruta_shap import BorutaShap
 
     bs = BorutaShap(verbose=False)

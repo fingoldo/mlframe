@@ -1,17 +1,14 @@
 """Deterministic write-extent regression for the ``dedup_njit_edges`` CUDA kernel.
 
-The kernel (``_fe_batched_mi._DEDUP_EDGES_SRC``) emits up to ``ne = nbins-1`` distinct interior edges into
-``out[0:w, c]`` and then APPENDS the ``cmax`` row at write index ``w`` BEFORE the ``w -= 1`` decrement. For an
-all-distinct continuous column ``w`` reaches ``ne`` after the loop, so the ``cmax`` append writes ``out[ne*K+c]``
--- index ``ne``, one row past an ``(ne, K)`` buffer. In a pooled fit that stray 8-byte write lands on the
-adjacent ``ne_k`` allocation, corrupting a length to a garbage-huge int -> the length-aware MI kernel then
-binary-searches with a multi-billion bound -> a multi-terabyte OOB read -> ``cudaErrorIllegalAddress`` ->
-CUDA-context corruption. The caller therefore sizes ``Ec`` as ``(ne+1, K)``.
+The kernel (``_fe_batched_mi._DEDUP_EDGES_SRC``) emits up to ``ne = nbins-1`` distinct interior edges into ``out[0:w, c]`` and then APPENDS the ``cmax`` row at
+write index ``w`` BEFORE the ``w -= 1`` decrement. For an all-distinct continuous column ``w`` reaches ``ne`` after the loop, so the ``cmax`` append writes
+``out[ne*K+c]`` -- index ``ne``, one row past an ``(ne, K)`` buffer. In a pooled fit that stray 8-byte write lands on the adjacent ``ne_k`` allocation,
+corrupting a length to a garbage-huge int -> the length-aware MI kernel then binary-searches with a multi-billion bound -> a multi-terabyte OOB read ->
+``cudaErrorIllegalAddress`` -> CUDA-context corruption. The caller therefore sizes ``Ec`` as ``(ne+1, K)``.
 
-This test pins the kernel's WRITE EXTENT directly (no reliance on mempool layout, unlike a corruption-repro
-which CUDA arena-rounding masks): run the kernel into a sentinel-filled ``(ne+2, K)`` buffer and assert it
-writes exactly through row ``ne`` (the ``cmax`` row) and NEVER row ``ne+1``. A buffer of ``(ne, K)`` would thus
-overflow; ``(ne+1, K)`` is the minimum safe size."""
+This test pins the kernel's WRITE EXTENT directly (no reliance on mempool layout, unlike a corruption-repro which CUDA arena-rounding masks): run the kernel
+into a sentinel-filled ``(ne+2, K)`` buffer and assert it writes exactly through row ``ne`` (the ``cmax`` row) and NEVER row ``ne+1``. A buffer of ``(ne, K)``
+would thus overflow; ``(ne+1, K)`` is the minimum safe size."""
 
 from __future__ import annotations
 
@@ -60,8 +57,7 @@ def test_dedup_edges_writes_exactly_ne_plus_one_rows():
     cp.cuda.Stream.null.synchronize()
 
     out_h = cp.asnumpy(out)
-    # Row ne (the cmax append) IS written for every column -> the kernel touches index ne -> an (ne, K)
-    # buffer would overflow; (ne+1, K) is required.
+    # Row ne (the cmax append) IS written for every column -> the kernel touches index ne -> an (ne, K) buffer would overflow; (ne+1, K) is required.
     assert np.all(out_h[ne, :] == float(ne + 1)), "cmax row at index ne must be written (proves ne+1 needed)"
     # Row ne+1 is NEVER written -> the kernel never exceeds index ne, so (ne+1, K) is also SUFFICIENT.
     assert np.all(out_h[ne + 1, :] == SENT), "kernel must not write past row ne"

@@ -1,15 +1,12 @@
 """Why the 5-signal/15-noise ranking benchmark loses downstream AUC, and which knob causes it.
 
-Reproduces the fixture from
-``tests/feature_selection/mrmr/biz_val/test_biz_value_mrmr_quality_metrics.py::TestRankingQuality
+Reproduces the fixture from ``tests/feature_selection/mrmr/biz_val/test_biz_value_mrmr_quality_metrics.py::TestRankingQuality
 ::test_top_k_precision_5_signals_15_noise`` and measures downstream 5-fold ROC-AUC for five arms.
 
-The result (see ``audits/full_audit_2026-09-01/known_complications.md``) is that the loss is NOT caused by
-engineering composite features. It is caused by ``fe_drop_redundant_raw_operands`` dropping the raw operand
-columns afterwards: with FE still fully on and only that rule disabled, the selection recovers the
-five-raw-signal baseline exactly. A mixture like ``add(add(neg(sig0),neg(sig1)),add(neg(sig2),neg(sig4)))``
-preserves the sum and destroys the individual contributions, which is what a downstream linear model needs
-when the signals carry different coefficients.
+The result (see ``audits/full_audit_2026-09-01/known_complications.md``) is that the loss is NOT caused by engineering composite features. It is caused by
+``fe_drop_redundant_raw_operands`` dropping the raw operand columns afterwards: with FE still fully on and only that rule disabled, the selection recovers the
+five-raw-signal baseline exactly. A mixture like ``add(add(neg(sig0),neg(sig1)),add(neg(sig2),neg(sig4)))`` preserves the sum and destroys the individual
+contributions, which is what a downstream linear model needs when the signals carry different coefficients.
 
 Run: ``python benchmarks/mrmr_fe_operand_drop_diagnostic.py``
 """

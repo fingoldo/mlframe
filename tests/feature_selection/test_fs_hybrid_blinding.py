@@ -1,8 +1,7 @@
 """Tests for blind aggregation.
 
-The mechanism is only worth having if it actually hides what it claims to: a mapping that is alphabetical,
-or stable across runs, or leaks the author's arm through an unblinded field, provides the appearance of a
-control and none of the substance.
+The mechanism is only worth having if it actually hides what it claims to: a mapping that is alphabetical, or stable across runs, or leaks the author's arm
+through an unblinded field, provides the appearance of a control and none of the substance.
 """
 
 from __future__ import annotations

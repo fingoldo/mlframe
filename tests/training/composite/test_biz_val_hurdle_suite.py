@@ -3,10 +3,9 @@
 A run with one zero-inflated amount (``charge``: ~70% exact zeros, lognormal magnitude on the event rows), one ordinary
 regression target and one binary target. The suite must train the hurdle for ``charge`` only.
 
-Against the plain LightGBM regressor the user asked for, measured on the test split over seeds 0/1/2: the hurdle ranks
-rows better every time (Spearman +0.018 / +0.064 / +0.068), never predicts a negative amount while the plain model did
-on two seeds (minimum -177 and -12, which also leaves RMSLE undefined), and is level on RMSE (within 1.5% either way).
-MAE ranged from level to 20% better and is not asserted. The claim is therefore "a better-ranked, valid candidate at no
+Against the plain LightGBM regressor the user asked for, measured on the test split over seeds 0/1/2: the hurdle ranks rows better every time (Spearman +0.018 /
++0.064 / +0.068), never predicts a negative amount while the plain model did on two seeds (minimum -177 and -12, which also leaves RMSLE undefined), and is
+level on RMSE (within 1.5% either way). MAE ranged from level to 20% better and is not asserted. The claim is therefore "a better-ranked, valid candidate at no
 RMSE cost", not "wins every metric".
 """
 

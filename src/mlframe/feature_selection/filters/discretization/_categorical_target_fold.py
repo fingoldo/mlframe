@@ -144,7 +144,8 @@ def _single_level_g(counts: np.ndarray, base: np.ndarray) -> np.ndarray:
 
 def fold_column_by_target(col: np.ndarray, y_codes: np.ndarray, max_cardinality: int) -> np.ndarray:
     """The column ``col`` (float codes, ``-1`` for a missing level) with its levels merged by the target: levels the class mix cannot tell apart share a code, the codes are dense from 0 in order of group size,
-    a missing value stays ``-1``. ``y_codes`` holds the class of each row (``-1`` rows are not counted). The column is returned unchanged when the target has fewer than two classes or no level is merged."""
+    a missing value stays ``-1``. ``y_codes`` holds the class of each row (``-1`` rows are not counted). The column is returned unchanged when the target has fewer than two classes or no level is merged.
+    """
     mask = col >= 0
     levels = col[mask].astype(np.int64)
     if levels.size == 0:

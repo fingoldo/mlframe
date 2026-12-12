@@ -1,19 +1,15 @@
 """Regression tests for two ``ShapProxiedFS`` defects surfaced by the Phase-0 FS benchmark.
 
-Defect 1: ``shap_proxy_report_['mean_abs_shap']`` was never written by ANY module in
-``shap_proxied_fs``, so ``registry._report_extract_shap_proxied_fs`` always returned
-``scores=None`` and the benchmark's ShapProxiedFS arm had to declare ``score_kind='none'``
+Defect 1: ``shap_proxy_report_['mean_abs_shap']`` was never written by ANY module in ``shap_proxied_fs``, so ``registry._report_extract_shap_proxied_fs`` always
+returned ``scores=None`` and the benchmark's ShapProxiedFS arm had to declare ``score_kind='none'``
 (no matched-K row, no ranking metric). The selector now persists the per-feature mean |SHAP|
-its subset search ranks by, plus a ``mean_abs_shap_coverage`` block stating exactly how much
-of the input frame the map spans.
+its subset search ranks by, plus a ``mean_abs_shap_coverage`` block stating exactly how much of the input frame the map spans.
 
-Defect 2: ``min_features`` is an ORIGINAL-feature-space floor but the subset search enumerates
-PROXY columns (correlated-feature clustering units, post-prescreen). On a frame whose columns all
-collapse into ONE unit (the real ``hill-valley`` bed does exactly this: 100 columns, one unit),
-``min_card=3`` over a 1-column proxy makes every cardinality illegal and the search returns zero
-candidates, an unsatisfiable constraint rather than an honest "found no signal". The floor is now
-clamped to the proxy width, and the genuinely-empty case raises the distinct
-``ShapProxiedNoCandidatesError`` so a caller can tell "found nothing" from "crashed".
+Defect 2: ``min_features`` is an ORIGINAL-feature-space floor but the subset search enumerates PROXY columns (correlated-feature clustering units,
+post-prescreen). On a frame whose columns all collapse into ONE unit (the real ``hill-valley`` bed does exactly this: 100 columns, one unit), ``min_card=3``
+over a 1-column proxy makes every cardinality illegal and the search returns zero candidates, an unsatisfiable constraint rather than an honest "found no
+signal". The floor is now clamped to the proxy width, and the genuinely-empty case raises the distinct ``ShapProxiedNoCandidatesError`` so a caller can tell
+"found nothing" from "crashed".
 """
 
 from __future__ import annotations
@@ -29,9 +25,8 @@ from mlframe.feature_selection.shap_proxied_fs._shap_proxied_resolvers import (
 def _collapsing_frame(n_rows: int = 400, n_cols: int = 12, seed: int = 0):
     """Build a frame whose columns are near-perfectly correlated, so clustering collapses them to one unit.
 
-    Mirrors the hill-valley regime that produced the empty-candidate crash: a single latent driver
-    plus tiny per-column jitter, so the correlated-feature clustering step folds every column into a
-    single proxy unit while the target stays learnable from that unit.
+    Mirrors the hill-valley regime that produced the empty-candidate crash: a single latent driver plus tiny per-column jitter, so the correlated-feature clustering
+    step folds every column into a single proxy unit while the target stays learnable from that unit.
     """
     rng = np.random.default_rng(seed)
     latent = rng.normal(size=n_rows)
@@ -92,8 +87,7 @@ pytest.importorskip("xgboost")
 def test_mean_abs_shap_is_persisted_and_readable_by_the_registry():
     """The selector writes ``mean_abs_shap`` and the registry extractor turns it into non-None ``scores``.
 
-    Pre-fix signature: the key is absent from ``shap_proxy_report_`` entirely and
-    ``_report_extract_shap_proxied_fs`` returns ``scores=None``.
+    Pre-fix signature: the key is absent from ``shap_proxy_report_`` entirely and ``_report_extract_shap_proxied_fs`` returns ``scores=None``.
     """
     from mlframe.feature_selection.registry import _report_extract_shap_proxied_fs
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
@@ -125,10 +119,9 @@ def test_mean_abs_shap_is_persisted_and_readable_by_the_registry():
 def test_min_features_wider_than_proxy_does_not_raise_no_candidate_subsets():
     """A ``min_features`` floor the proxy width cannot satisfy must degrade, not empty the candidate list.
 
-    Deterministic stand-in for the hill-valley regime: there the 100 columns collapse to ONE clustering
-    unit so ``min_features=3`` becomes unsatisfiable; here the floor exceeds the frame width outright, so
-    the same unsatisfiable-constraint branch is hit without depending on how aggressively clustering
-    happens to collapse a correlated frame.
+    Deterministic stand-in for the hill-valley regime: there the 100 columns collapse to ONE clustering unit so ``min_features=3`` becomes unsatisfiable; here the
+    floor exceeds the frame width outright, so the same unsatisfiable-constraint branch is hit without depending on how aggressively clustering happens to collapse
+    a correlated frame.
 
     Pre-fix signature: ``RuntimeError: ShapProxiedFS: search produced no candidate subsets.``
     """

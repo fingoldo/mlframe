@@ -1,17 +1,13 @@
 """Regression: a transient (non-ImportError) failure in ``_select_mi_backend``'s trial import must NOT
 permanently downgrade the process to the sklearn reference loop.
 
-BUG FOUND AND FIXED (2026-08-02, incidental to a profiling cycle): ``_select_mi_backend`` caches its
-numba-vs-sklearn decision once per process into the module-level ``_MI_BACKEND`` -- a bare
-``except Exception`` around the trial import treated ANY exception (including a transient device/driver
-fault surfaced while importing ``hermite_fe``, which probes CUDA availability at import time) as "numba
-genuinely unavailable", permanently downgrading the whole process to ``_mi_classif_batch_sklearn`` (the
-~100x-slower reference loop) for its entire lifetime. Confirmed live via a 2M-row cProfile (combo
-``c0094_5637be0a``) that caught this fallback costing 161.8s cumtime / 19 calls on a heavily
-GPU-contended run, while a clean process resolves ``_MI_BACKEND`` to ``"numba"`` correctly. Only a
-genuine ``ImportError`` (numba dispatcher truly absent, e.g. a stripped-down install) should trigger the
-sklearn fallback; any other exception is unrelated to whether the CPU njit path works and must not
-downgrade the decision.
+BUG FOUND AND FIXED (2026-08-02, incidental to a profiling cycle): ``_select_mi_backend`` caches its numba-vs-sklearn decision once per process into the
+module-level ``_MI_BACKEND`` -- a bare ``except Exception`` around the trial import treated ANY exception (including a transient device/driver fault surfaced
+while importing ``hermite_fe``, which probes CUDA availability at import time) as "numba genuinely unavailable", permanently downgrading the whole process to
+``_mi_classif_batch_sklearn`` (the ~100x-slower reference loop) for its entire lifetime. Confirmed live via a 2M-row cProfile (combo ``c0094_5637be0a``) that
+caught this fallback costing 161.8s cumtime / 19 calls on a heavily GPU-contended run, while a clean process resolves ``_MI_BACKEND`` to ``"numba"`` correctly.
+Only a genuine ``ImportError`` (numba dispatcher truly absent, e.g. a stripped-down install) should trigger the sklearn fallback; any other exception is
+unrelated to whether the CPU njit path works and must not downgrade the decision.
 """
 
 from __future__ import annotations

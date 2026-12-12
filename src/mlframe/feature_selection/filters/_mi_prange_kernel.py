@@ -1,9 +1,8 @@
 """Inner-loop permutation-test njit kernel (serial + prange-parallel) + its per-host dispatch.
 
 Split out from ``permutation.py`` to keep that file below the 1k-line monolith threshold (CLAUDE.md:
-"Monolith split via re-export"). Behaviour preserved bit-for-bit; every moved symbol is re-exported from
-``permutation`` so existing ``from .permutation import parallel_mi_prange`` (and the other moved names)
-imports continue to work.
+"Monolith split via re-export"). Behaviour preserved bit-for-bit; every moved symbol is re-exported from ``permutation`` so existing ``from .permutation import
+parallel_mi_prange`` (and the other moved names) imports continue to work.
 """
 from __future__ import annotations
 
@@ -92,14 +91,11 @@ def _parallel_mi_prange_serial(
 ) -> tuple:
     """Serial twin of :func:`parallel_mi_prange` -- identical body, ``range`` instead of ``prange``.
 
-    ``parallel=True`` pays a fixed per-call thread-pool dispatch cost that a small ``n * npermutations``
-    budget (a Fisher-Yates shuffle + one MI evaluation per permutation) cannot amortize. Unlike the
-    trivial elementwise kernels this codebase's other njit(parallel=True) fixes targeted, EACH iteration
-    here does real O(n) work, so the crossover depends on both ``n`` and ``npermutations`` together, not
-    either alone -- see ``_mi_prange_dispatch``'s threshold for the measured n*npermutations crossover.
-    Each iteration owns a private ``classes_y`` copy and a per-iteration LCG seeded purely from
-    ``(base_seed, i)`` (independent of iteration order/thread), so output is bit-identical to the
-    parallel kernel regardless of which one runs."""
+    ``parallel=True`` pays a fixed per-call thread-pool dispatch cost that a small ``n * npermutations`` budget (a Fisher-Yates shuffle + one MI evaluation per
+    permutation) cannot amortize. Unlike the trivial elementwise kernels this codebase's other njit(parallel=True) fixes targeted, EACH iteration here does real
+    O(n) work, so the crossover depends on both ``n`` and ``npermutations`` together, not either alone -- see ``_mi_prange_dispatch``'s threshold for the measured
+    n*npermutations crossover. Each iteration owns a private ``classes_y`` copy and a per-iteration LCG seeded purely from ``(base_seed, i)`` (independent of
+    iteration order/thread), so output is bit-identical to the parallel kernel regardless of which one runs."""
     if npermutations == 0:
         return 0, 0
 
@@ -126,13 +122,11 @@ def _parallel_mi_prange_serial(
     return int(nfailed_arr.sum()), npermutations
 
 
-# Per-host serial/parallel crossover via the canonical kernel_tuning_cache (NO hardcoded threshold --
-# feedback_use_kernel_tuning_cache_for_gpu / feedback_fastest_default_with_dispatch). Dev-box measurement
-# (same-process A/B, warm, best-of-30) found n*npermutations<=15000 always a parallel LOSS (1.4x-8.6x
-# slower) and n*npermutations>=60000 always a parallel WIN (1.35-4x faster) -- the fallback threshold
-# below (used only pre-sweep / on tuner failure) is deliberately close to the loss side for that reason,
-# but the REAL per-host decision comes from the tuner's measured sweep.
-# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
+# Per-host serial/parallel crossover via the canonical kernel_tuning_cache (NO hardcoded threshold -- feedback_use_kernel_tuning_cache_for_gpu /
+# feedback_fastest_default_with_dispatch). Dev-box measurement (same-process A/B, warm, best-of-30) found n*npermutations<=15000 always a parallel LOSS (1.4x-8.6x
+# slower) and n*npermutations>=60000 always a parallel WIN (1.35-4x faster) -- the fallback threshold below (used only pre-sweep / on tuner failure) is
+# deliberately close to the loss side for that reason, but the REAL per-host decision comes from the tuner's measured sweep. literal-set-ok: row grid of this
+# kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _MI_PRANGE_SWEEP_N = [500, 15_000, 200_000]
 _MI_PRANGE_SWEEP_NPERM = [10, 100]
 _MI_PRANGE_SALT = 1
@@ -217,18 +211,14 @@ def _mi_prange_host_dispatch(
     use_mm: bool = False,
     use_cs: bool = False,
 ) -> tuple[int, int]:
-    """Dispatch to the serial or parallel ``parallel_mi_prange`` variant via the per-host
-    kernel_tuning_cache (``_MI_PRANGE_PARALLELISM_SPEC``). Bit-identical output either way (see
-    ``_parallel_mi_prange_serial``'s docstring).
+    """Dispatch to the serial or parallel ``parallel_mi_prange`` variant via the per-host kernel_tuning_cache (``_MI_PRANGE_PARALLELISM_SPEC``). Bit-identical output
+    either way (see ``_parallel_mi_prange_serial``'s docstring).
 
-    ``parallel_mi_prange`` is a numba ``parallel=True`` kernel reached via joblib-threaded fan-outs
-    (``check_prospective_fe_pairs``'s per-pair ``Parallel``) as well as ``ThreadPoolExecutor`` ones --
-    numba's default threading layer aborts the process on macOS when two threads enter a ``parallel=True``
-    kernel at once (CI: ``Fatal Python error: Aborted`` inside this exact call,
-    audits/ci_review_2026-09-08/_TRACKER.md X6). Guarded here, the shared entry point every ``mi_direct``
-    caller dispatches through, per ``mlframe._numba_parallel_guard``'s own guidance to hold the lock at a
-    shared dispatcher rather than every caller. The serial variant needs no guard, but is cheap to cover
-    too rather than branch the lock on which variant got chosen.
+    ``parallel_mi_prange`` is a numba ``parallel=True`` kernel reached via joblib-threaded fan-outs (``check_prospective_fe_pairs``'s per-pair ``Parallel``) as well
+    as ``ThreadPoolExecutor`` ones -- numba's default threading layer aborts the process on macOS when two threads enter a ``parallel=True`` kernel at once (CI:
+    ``Fatal Python error: Aborted`` inside this exact call, audits/ci_review_2026-09-08/_TRACKER.md X6). Guarded here, the shared entry point every ``mi_direct``
+    caller dispatches through, per ``mlframe._numba_parallel_guard``'s own guidance to hold the lock at a shared dispatcher rather than every caller. The serial
+    variant needs no guard, but is cheap to cover too rather than branch the lock on which variant got chosen.
     """
     from mlframe._numba_parallel_guard import parallel_kernel_entry
 

@@ -2,9 +2,8 @@
 
 Two wastes, both on the DEFAULT one-shot path (``n_iterations=1``):
 
-* ``X_train[cols].to_numpy(dtype=np.float64)`` -- never required, since positional column selection (the
-  only thing the peel-back loop needs) is ``.iloc[:, cols]`` on a frame. The forced upcast doubles a
-  float32 frame, and ``np.concatenate`` then copies the doubled result again.
+* ``X_train[cols].to_numpy(dtype=np.float64)`` -- never required, since positional column selection (the only thing the peel-back loop needs) is ``.iloc[:,
+  cols]`` on a frame. The forced upcast doubles a float32 frame, and ``np.concatenate`` then copies the doubled result again.
 * ``train_full[:, active_cols]`` with ``active_cols`` still the full range -- an identity selection that
   nonetheless allocates and copies the whole matrix (~1.3 GB / ~2.3 s on the 2.45M x 68 production frame).
 
@@ -57,10 +56,9 @@ def _capture_fitter_inputs(X_train, X_test, **kwargs):
 def test_pandas_input_is_never_materialised_as_a_float64_ndarray():
     """A pandas frame must reach the fitter as a frame, in its original dtype.
 
-    The prior ``X_train[cols].to_numpy(dtype=np.float64)`` was not needed for anything -- positional column
-    selection, the only thing the peel-back loop requires, is ``.iloc[:, cols]`` on a frame -- and the
-    forced float64 upcast doubles a float32 frame before ``np.concatenate`` copies the doubled result
-    again. Asserting dtype preservation, not just shape: a shape check passes on the upcasting path too.
+    The prior ``X_train[cols].to_numpy(dtype=np.float64)`` was not needed for anything -- positional column selection, the only thing the peel-back loop requires,
+    is ``.iloc[:, cols]`` on a frame -- and the forced float64 upcast doubles a float32 frame before ``np.concatenate`` copies the doubled result again. Asserting
+    dtype preservation, not just shape: a shape check passes on the upcasting path too.
     """
     X_train, X_test = _shifted_train_test()
     X_train = X_train.astype(np.float32)
@@ -76,9 +74,8 @@ def test_pandas_input_is_never_materialised_as_a_float64_ndarray():
 def test_identity_column_selection_does_not_copy_the_matrix():
     """The one-shot path must hand the fitter the original object, not an identity-selected duplicate.
 
-    ``active_cols`` starts as the full range, so the selection is the identity -- yet both
-    ``arr[:, cols]`` and ``frame.iloc[:, cols]`` still build a full copy. Asserting object identity with
-    the frame the builder derived: a shape-only assertion passes equally on the copying path.
+    ``active_cols`` starts as the full range, so the selection is the identity -- yet both ``arr[:, cols]`` and ``frame.iloc[:, cols]`` still build a full copy.
+    Asserting object identity with the frame the builder derived: a shape-only assertion passes equally on the copying path.
     """
     X_train, X_test = _shifted_train_test()
     captured = _capture_fitter_inputs(X_train, X_test)

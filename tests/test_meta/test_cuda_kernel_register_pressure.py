@@ -1,17 +1,14 @@
 """Register-pressure ratchet for fused RawKernels that expose a ``kernel(cp, real) -> CompiledFunction`` factory.
 
-CUDA.md (section 3, `choose-launch-configuration`) says to take the register count from ``ptxas -v`` or the profiler, never
-from a hand estimate, and that a local load or store (a spill) costs 30 to 800 cycles depending on which cache level
-answers it. cupy's compiled ``RawKernel``/``RawModule`` functions report this directly: ``num_regs`` and
-``local_size_bytes`` are read off the cubin, which is the ``ptxas -v`` number without needing the compiler's text
-output. This test compiles every kernel in the registry below for every dtype it supports and asserts there is no
-spill (``local_size_bytes == 0``), skipping the whole module honestly when no CUDA device is present rather than
-asserting on host-only numbers.
+CUDA.md (section 3, `choose-launch-configuration`) says to take the register count from ``ptxas -v`` or the profiler, never from a hand estimate, and that a
+local load or store (a spill) costs 30 to 800 cycles depending on which cache level answers it. cupy's compiled ``RawKernel``/``RawModule`` functions report
+this directly: ``num_regs`` and ``local_size_bytes`` are read off the cubin, which is the ``ptxas -v`` number without needing the compiler's text output. This
+test compiles every kernel in the registry below for every dtype it supports and asserts there is no spill (``local_size_bytes == 0``), skipping the whole
+module honestly when no CUDA device is present rather than asserting on host-only numbers.
 
-The registry starts with the kernels this session wrote or touched; CUDA.md kernels are added here as they are
-written or revisited, the same incremental-ratchet shape as ``_fe_gpu_contract.json``. A kernel enters
-``_SPILL_EXEMPT`` only with the reason a spill is accepted for it (e.g. a kernel with too many live values to avoid
-one even after trying), never silently.
+The registry starts with the kernels this session wrote or touched; CUDA.md kernels are added here as they are written or revisited, the same
+incremental-ratchet shape as ``_fe_gpu_contract.json``. A kernel enters ``_SPILL_EXEMPT`` only with the reason a spill is accepted for it (e.g. a kernel with
+too many live values to avoid one even after trying), never silently.
 """
 
 from __future__ import annotations

@@ -1,15 +1,11 @@
 """Iter95 prefilter_n_estimators sweep at C3.
 
-Sweep of ``ShapProxiedFS(prefilter_n_estimators=...)`` over {100, 50, 25} at C3
-(width=10000, n_rows=10000, n_informative=20, n_redundant=20, snr=8.0, seed=0).
+Sweep of ``ShapProxiedFS(prefilter_n_estimators=...)`` over {100, 50, 25} at C3 (width=10000, n_rows=10000, n_informative=20, n_redundant=20, snr=8.0, seed=0).
 
-The prefilter stage fits a cloned ranking booster on the full-width search frame and ranks
-features by ``feature_importances_``; the top-``prefilter_top`` survive into the heavy pipeline.
-The prefilter is a pure rank-consumer: only the ORDER of importance matters, not absolute
-loss numbers. Importance rankings stabilise well below the default 300 trees, and the
-``min(current, cap)`` clamp can only ever LOWER the budget. Gate (combined iter90 + iter94
-lessons): chosen subset BIT-IDENTICAL across all three OR same recall AND chosen-subset
-honest_loss within +-5%; prefilter wall measurably faster at the smallest value tested.
+The prefilter stage fits a cloned ranking booster on the full-width search frame and ranks features by ``feature_importances_``; the top-``prefilter_top``
+survive into the heavy pipeline. The prefilter is a pure rank-consumer: only the ORDER of importance matters, not absolute loss numbers. Importance rankings
+stabilise well below the default 300 trees, and the ``min(current, cap)`` clamp can only ever LOWER the budget. Gate (combined iter90 + iter94 lessons): chosen
+subset BIT-IDENTICAL across all three OR same recall AND chosen-subset honest_loss within +-5%; prefilter wall measurably faster at the smallest value tested.
 
 Run::
 
@@ -50,9 +46,8 @@ def run_one(value, cfg, X, y, roles):
     report = sel.shap_proxy_report_
     rv = report.get("revalidation", {}) or {}
     ranked = rv.get("ranked", []) or []
-    # Chosen-subset honest_loss is the FIRST ranked entry after the stable-score sort
-    # AND the winner_full_loss patch (when cap is set). When ranking is empty (no revalidation),
-    # this stays None and the gate falls back to chosen-subset identity.
+    # Chosen-subset honest_loss is the FIRST ranked entry after the stable-score sort AND the winner_full_loss patch (when cap is set). When ranking is empty (no
+    # revalidation), this stays None and the gate falls back to chosen-subset identity.
     chosen_honest_loss = None
     if ranked:
         chosen_honest_loss = ranked[0].get("honest_loss")

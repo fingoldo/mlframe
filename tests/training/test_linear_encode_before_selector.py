@@ -1,9 +1,8 @@
 """Regression: a feature-selector pre-step on a requires_encoding strategy must run AFTER cat-encoding.
 
-Fuzz surfaced ``ValueError: could not convert string to float: 'C'`` on the linear leg: ``build_pipeline`` placed the
-feature selector (RFECV / RFE / MRMR) FIRST and the CatBoostEncoder AFTER it, so the selector's internal numeric
-estimator (LinearRegression) saw raw string categoricals and crashed. The encoder must precede the selector for
-strategies that declare ``requires_encoding=True``.
+Fuzz surfaced ``ValueError: could not convert string to float: 'C'`` on the linear leg: ``build_pipeline`` placed the feature selector (RFECV / RFE / MRMR)
+FIRST and the CatBoostEncoder AFTER it, so the selector's internal numeric estimator (LinearRegression) saw raw string categoricals and crashed. The encoder
+must precede the selector for strategies that declare ``requires_encoding=True``.
 """
 
 import numpy as np
@@ -47,12 +46,10 @@ def test_linear_pipeline_encodes_before_feature_selector():
     step_names = [s[0] for s in pipe.steps]
     assert "ce" in step_names and "pre" in step_names
     assert step_names.index("ce") < step_names.index("pre"), f"encoder must precede selector: {step_names}"
-    # The fit must NOT raise "could not convert string to float".
-    # category_encoders >= 2.6 ships __sklearn_tags__ that calls super().__sklearn_tags__(); on certain
-    # category_encoders/sklearn combos (Python 3.9 ubuntu CI runner) the MRO super() target lacks that
-    # method and CatBoostEncoder.fit raises AttributeError: 'super' object has no attribute
-    # '__sklearn_tags__' deep inside sklearn's tag-resolution machinery (upstream incompat, not anything
-    # mlframe owns -- see the identical guard in test_fe_audit_fixes.py).
+    # The fit must NOT raise "could not convert string to float". category_encoders >= 2.6 ships __sklearn_tags__ that calls super().__sklearn_tags__(); on certain
+    # category_encoders/sklearn combos (Python 3.9 ubuntu CI runner) the MRO super() target lacks that method and CatBoostEncoder.fit raises AttributeError: 'super'
+    # object has no attribute '__sklearn_tags__' deep inside sklearn's tag-resolution machinery (upstream incompat, not anything mlframe owns -- see the identical
+    # guard in test_fe_audit_fixes.py).
     skip_if_catboost_encoder_tags_broken()
     pipe.fit(X, y)
 

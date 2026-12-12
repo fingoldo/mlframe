@@ -1,9 +1,8 @@
 """The ensemble-of-scorers FE layer's absolute floor on frames where most raw sources carry signal.
 
-Its noise floor used to include a median + 3.5 MAD band over the raw baselines. That band assumes noise is the majority of the raw
-sources; on a frame with three signal sources and two noise sources the median raw is a signal, the band rose above every engineered
-score (1.28 and 1.91 against a best of 1.05), and the layer emitted nothing on every seed. The floor is now estimated on the engineered
-scores, where noise stays the majority.
+Its noise floor used to include a median + 3.5 MAD band over the raw baselines. That band assumes noise is the majority of the raw sources; on a frame with
+three signal sources and two noise sources the median raw is a signal, the band rose above every engineered score (1.28 and 1.91 against a best of 1.05), and
+the layer emitted nothing on every seed. The floor is now estimated on the engineered scores, where noise stays the majority.
 """
 
 from __future__ import annotations

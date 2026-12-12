@@ -1,9 +1,7 @@
 """M7: base-margin residual classification (CompositeClassificationEstimator).
 
-The composite anchors a GBDT on a cheap base model's log-odds (init_score /
-base_margin / baseline) so it learns only the RESIDUAL log-odds. Biz_value: on a
-target whose signal is a dominant LINEAR driver + a nonlinear (XOR) residual the
-linear base cannot see, the composite beats the base alone and matches a plain
+The composite anchors a GBDT on a cheap base model's log-odds (init_score / base_margin / baseline) so it learns only the RESIDUAL log-odds. Biz_value: on a
+target whose signal is a dominant LINEAR driver + a nonlinear (XOR) residual the linear base cannot see, the composite beats the base alone and matches a plain
 GBDT that must re-derive everything.
 """
 
@@ -76,18 +74,15 @@ class TestM7Contract:
             base_estimator=lgb.LGBMClassifier(n_estimators=80, verbose=-1),
             base_margin_column="base_logit",
         ).fit(X, y)
-        # The inner must have been fit WITHOUT the margin column. The composite's own
-        # ``n_features_in_`` follows the sklearn convention (== the full X passed to fit,
-        # margin column included -- it is plumbing, not a learned dim), so the contract is
-        # asserted on the INNER estimator, which sees X with the margin column dropped.
+        # The inner must have been fit WITHOUT the margin column. The composite's own ``n_features_in_`` follows the sklearn convention (== the full X passed to fit,
+        # margin column included -- it is plumbing, not a learned dim), so the contract is asserted on the INNER estimator, which sees X with the margin column dropped.
         assert est.estimator_.n_features_in_ == X.shape[1] - 1
         assert est.n_features_in_ == X.shape[1]
         auc = roc_auc_score(y, est.predict_proba(X)[:, 1])
         assert auc > 0.85
 
     def test_multiclass_is_supported(self) -> None:
-        # Multiclass is now first-class (softmax over (n, K) base + residual
-        # margins); a 3-class target fits and predicts in-range.
+        # Multiclass is now first-class (softmax over (n, K) base + residual margins); a 3-class target fits and predicts in-range.
         """Multiclass is supported."""
         X, _ = _xor_residual_data(n=900)
         y3 = np.tile([0, 1, 2], len(X) // 3 + 1)[: len(X)]

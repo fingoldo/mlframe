@@ -1,10 +1,9 @@
 """Real-dataset noise-injection VALUE proofs for the FS selector family (bizvalue_value_proofs-09).
 
-Every pre-existing real-data FS contract in the suite is tolerance-shaped (best-of-N within 0.02 of the all-features
-baseline -- layer83/29) or an absolute floor (rc2_undersampled); none demonstrates a selector ADDING value on real data.
-Raw sklearn datasets are nearly noiseless, so a win is structurally impossible as-is. This file applies the standard,
-honest showcase recipe: take a REAL dataset and AUGMENT it with realistic-marginal noise, which creates genuine
-headroom that selection can recover.
+Every pre-existing real-data FS contract in the suite is tolerance-shaped (best-of-N within 0.02 of the all-features baseline -- layer83/29) or an absolute
+floor (rc2_undersampled); none demonstrates a selector ADDING value on real data. Raw sklearn datasets are nearly noiseless, so a win is structurally impossible
+as-is. This file applies the standard, honest showcase recipe: take a REAL dataset and AUGMENT it with realistic-marginal noise, which creates genuine headroom
+that selection can recover.
 
 Datasets (both offline-safe, already used by layer83): ``load_breast_cancer`` (binary) + ``load_diabetes`` (regression).
 Augmentation per dataset:
@@ -14,22 +13,18 @@ Augmentation per dataset:
     for these (they reference the same signal a kept real column carries).
 
 Three legs per (selector, dataset) pair, both seeds {0,1} must pass (majority of 2 == both):
-  (a) VALUE: downstream 5-fold AUC/R2 on the SELECTED set >= the all-(augmented)-features score for an UNREGULARIZED
-      downstream model (``LogisticRegression(C=1e6)`` / ``LinearRegression``) + a per-pair floor. An unregularized model
-      cannot ignore the injected noise (it has no L2 to shrink the junk coefficients), so dropping noise is a real win.
-      Same headroom trick as ``test_wrappers_biz_value.py::test_score_lift_vs_all_features``.
-  (b) HONESTY: a HistGBM downstream is asserted within-epsilon only (>= all-features - eps). Boostings self-regularize,
-      so they are barely hurt by the noise; claiming a tree WIN on real data would be a fake (per the FE-transformer
-      file's own finding). The regression epsilon is wider than the binary one because R2 has far larger fold variance
-      than AUC and a compact 2-feature selection genuinely cedes some R2 to a tree that sees every column.
-  (c) NOISE REJECTION: >= 80% of injected permuted-noise columns dropped; REAL-column recall >= a per-selector floor.
-      MRMR and the ShapProxied OOF path return a COMPACT, de-duplicated minimal-sufficient set (they keep the 5-6
-      strongest real predictors and route the rest away), so their honest recall floor is far below 50% -- forcing 50%
-      there would contradict the selectors' design. Broad-keeping selectors (BorutaShap, capped-RFECV) clear 50%.
+  (a) VALUE: downstream 5-fold AUC/R2 on the SELECTED set >= the all-(augmented)-features score for an UNREGULARIZED downstream model
+      (``LogisticRegression(C=1e6)`` / ``LinearRegression``) + a per-pair floor. An unregularized model cannot ignore the injected noise (it has no L2 to shrink the
+      junk coefficients), so dropping noise is a real win. Same headroom trick as ``test_wrappers_biz_value.py::test_score_lift_vs_all_features``.
+  (b) HONESTY: a HistGBM downstream is asserted within-epsilon only (>= all-features - eps). Boostings self-regularize, so they are barely hurt by the noise;
+      claiming a tree WIN on real data would be a fake (per the FE-transformer file's own finding). The regression epsilon is wider than the binary one because R2 has
+      far larger fold variance than AUC and a compact 2-feature selection genuinely cedes some R2 to a tree that sees every column.
+  (c) NOISE REJECTION: >= 80% of injected permuted-noise columns dropped; REAL-column recall >= a per-selector floor. MRMR and the ShapProxied OOF path return a
+      COMPACT, de-duplicated minimal-sufficient set (they keep the 5-6 strongest real predictors and route the rest away), so their honest recall floor is far below
+      50% -- forcing 50% there would contradict the selectors' design. Broad-keeping selectors (BorutaShap, capped-RFECV) clear 50%.
 
-All floors below were calibrated from a measured dev run (CPU, store-python 3.14, CUDA off) and set 5-15% below the
-WORSE of the two seeds. Measured table is in the per-case docstrings; the calibration harness lives at
-``audit/fs_tests_audit_2026_06_10/_calib_real_data_noise.py``.
+All floors below were calibrated from a measured dev run (CPU, store-python 3.14, CUDA off) and set 5-15% below the WORSE of the two seeds. Measured table is in
+the per-case docstrings; the calibration harness lives at ``audit/fs_tests_audit_2026_06_10/_calib_real_data_noise.py``.
 
 BorutaShap is intentionally NOT run on diabetes: SHAP + RandomForestRegressor over ~90 augmented columns measured ~57s
 per fit, over the project's ~55s per-test budget. It runs on breast_cancer only (~5-8s).

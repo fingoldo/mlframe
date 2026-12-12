@@ -1,9 +1,7 @@
-"""Dispatch-threshold boundary + scalar length-extreme coverage for
-``mlframe.metrics.rank_correlation``.
+"""Dispatch-threshold boundary + scalar length-extreme coverage for ``mlframe.metrics.rank_correlation``.
 
-The existing ``test_rank_correlation`` file checks value-equivalence across paths. This file pins the
-exact numpy<->numba crossover: with the threshold set to 100, rows < 100 must take the numpy path
-(numba kernel untouched) and rows >= 100 must take the numba path -- verified by spying on the
+The existing ``test_rank_correlation`` file checks value-equivalence across paths. This file pins the exact numpy<->numba crossover: with the threshold set to
+100, rows < 100 must take the numpy path (numba kernel untouched) and rows >= 100 must take the numba path -- verified by spying on the
 ``spearmanr_batched_numba`` entry point. Also covers the scalar dispatcher at length extremes (0, 1, 2).
 """
 

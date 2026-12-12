@@ -1,17 +1,13 @@
 """Regression: ``CompositeQuantileEstimator`` quantile labels must stay correct
 under a monotone-DECREASING transform inverse (``reciprocal_residual``).
 
-``reciprocal_residual`` maps ``y = 1/(T + 1/base)``, which DECREASES in T, so the
-head trained for the tau-quantile of T produces the (1-tau)-quantile of y. Before
-the fit-time decreasing-inverse detection + complementary-head re-labelling, the
-raw columns (``enforce_non_crossing=False``) were silently SWAPPED: the column
-labelled tau=0.1 carried the 0.9 y-quantile and vice versa. The non-crossing sort
-papered over it in the default path but any consumer of the raw columns, or any
-caller diagnosing the crossing rate, read mislabelled quantiles.
+``reciprocal_residual`` maps ``y = 1/(T + 1/base)``, which DECREASES in T, so the head trained for the tau-quantile of T produces the (1-tau)-quantile of y.
+Before the fit-time decreasing-inverse detection + complementary-head re-labelling, the raw columns (``enforce_non_crossing=False``) were silently SWAPPED: the
+column labelled tau=0.1 carried the 0.9 y-quantile and vice versa. The non-crossing sort papered over it in the default path but any consumer of the raw
+columns, or any caller diagnosing the crossing rate, read mislabelled quantiles.
 
-The pre-fix code (no ``_inverse_decreasing_`` flag, direct head lookup) FAILS the
-swap assertion below; the post-fix code serves each column from the complementary
-head so labels are correct in BOTH sort modes.
+The pre-fix code (no ``_inverse_decreasing_`` flag, direct head lookup) FAILS the swap assertion below; the post-fix code serves each column from the
+complementary head so labels are correct in BOTH sort modes.
 """
 
 from __future__ import annotations
@@ -54,8 +50,7 @@ def test_reciprocal_inverse_detected_decreasing():
 def test_reciprocal_quantile_labels_not_swapped(enforce_non_crossing):
     """The tau=0.1 column must cover ~10% of y and tau=0.9 ~90%, in BOTH modes.
 
-    Pre-fix (no complementary-head re-labelling) the raw-mode (``False``) columns
-    are swapped, so the 0.1 column covers ~90% -> this assertion fails.
+    Pre-fix (no complementary-head re-labelling) the raw-mode (``False``) columns are swapped, so the 0.1 column covers ~90% -> this assertion fails.
     """
     X, y = _make_reciprocal_data()
     est = CompositeQuantileEstimator(
@@ -79,8 +74,7 @@ def test_reciprocal_quantile_labels_not_swapped(enforce_non_crossing):
 
 
 def test_reciprocal_raw_columns_ascending_in_value():
-    """With the fix, even raw (unsorted) columns are ascending in value per row,
-    because complementary-head re-labelling already orders them correctly."""
+    """With the fix, even raw (unsorted) columns are ascending in value per row, because complementary-head re-labelling already orders them correctly."""
     X, y = _make_reciprocal_data()
     est = CompositeQuantileEstimator(
         base_estimator=_inner(),

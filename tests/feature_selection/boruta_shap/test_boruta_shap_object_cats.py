@@ -1,23 +1,17 @@
 """Regression: ``BorutaShap.fit`` must auto-ordinal-encode object /
-pandas-Categorical columns before the internal surrogate fit so LGB /
-XGB / RandomForest don't choke on raw cat strings.
+pandas-Categorical columns before the internal surrogate fit so LGB / XGB / RandomForest don't choke on raw cat strings.
 
-Pre-fix path (fuzz iter-179 family, e.g. iter-237 / iter-239 / iter-308 /
-iter-314 / iter-332 / iter-334):
+Pre-fix path (fuzz iter-179 family, e.g. iter-237 / iter-239 / iter-308 / iter-314 / iter-332 / iter-334):
 - Suite config sets ``boruta_shap=True``.
-- The main cat-encoder runs on the polars-pre frame (or is configured for
-  ``cat_enc=ordinal`` but bypassed for polars-fastpath models). BorutaShap
-  is appended to ``pre_pipelines`` (``_setup_helpers.py:428``) and receives
-  a pandas frame whose cat columns are still ``object`` dtype.
+- The main cat-encoder runs on the polars-pre frame (or is configured for ``cat_enc=ordinal`` but bypassed for polars-fastpath models). BorutaShap is appended
+  to ``pre_pipelines`` (``_setup_helpers.py:428``) and receives a pandas frame whose cat columns are still ``object`` dtype.
 - ``Train_model`` calls ``self.model.fit(X, y)`` (line 289 non-CB branch);
   LGBMRegressor raises ``ValueError: could not convert string to float:
   'A'`` and the entire BorutaShap selection branch is dropped.
 
-Post-fix: ``BorutaShap.fit`` ordinal-encodes object / Categorical cols on
-``self.X`` (the internal copy) so the surrogate fit + downstream SHAP
-explainer see numeric values. ``transform`` still subsets the
-CALLER-supplied frame by column NAME, so the encoding is private to the
-internal selection path and never leaks into downstream model inputs.
+Post-fix: ``BorutaShap.fit`` ordinal-encodes object / Categorical cols on ``self.X`` (the internal copy) so the surrogate fit + downstream SHAP explainer see
+numeric values. ``transform`` still subsets the CALLER-supplied frame by column NAME, so the encoding is private to the internal selection path and never leaks
+into downstream model inputs.
 """
 
 from __future__ import annotations
@@ -66,9 +60,7 @@ def test_boruta_shap_encodes_object_cats_before_surrogate_fit():
 
 
 def test_boruta_shap_transform_returns_caller_frame_unmodified():
-    """Internal encoding must NOT leak: ``transform`` returns columns
-    sliced out of the CALLER-supplied frame, preserving the original
-    dtype (object string)."""
+    """Internal encoding must NOT leak: ``transform`` returns columns sliced out of the CALLER-supplied frame, preserving the original dtype (object string)."""
     from lightgbm import LGBMRegressor
     from mlframe.feature_selection.boruta_shap import BorutaShap
 

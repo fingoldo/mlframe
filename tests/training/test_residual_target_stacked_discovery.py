@@ -80,8 +80,7 @@ class TestFitStackedOnResidualBizVal:
             train_idx=np.arange(int(0.8 * n)),
             n_oof_folds=3,
         )
-        # Non-regression: residual-stacked must find at least as many specs as plain pass-1.
-        # plain pass-1 would have found something on this clean signal.
+        # Non-regression: residual-stacked must find at least as many specs as plain pass-1. plain pass-1 would have found something on this clean signal.
         assert len(disc.specs_) >= 1
         # If any pass-2 specs were attached, they MUST carry the residual annotation.
         for spec in disc.specs_:

@@ -1,8 +1,7 @@
 """The kernel-tuning CLI must NOT re-benchmark kernels already validly cached for this host by default.
 
-``refresh-all`` (and every ``refresh-*``) defaults to skip-existing; only ``--force`` re-runs the sweep.
-Previously every refresh-* hard-coded ``force=True``, so ``refresh-all`` re-swept everything (minutes of
-GPU thrash) even when a valid per-host result was already cached.
+``refresh-all`` (and every ``refresh-*``) defaults to skip-existing; only ``--force`` re-runs the sweep. Previously every refresh-* hard-coded ``force=True``,
+so ``refresh-all`` re-swept everything (minutes of GPU thrash) even when a valid per-host result was already cached.
 """
 
 from __future__ import annotations
@@ -82,8 +81,7 @@ class TestForceFlagDefault:
 
 
 class TestRefreshGenericSkipsCache:
-    """_refresh_generic must pass the operator's force through to ensure_fn (so force=False -> the
-    ensure_* returns cached regions WITHOUT re-sweeping)."""
+    """_refresh_generic must pass the operator's force through to ensure_fn (so force=False -> the ensure_* returns cached regions WITHOUT re-sweeping)."""
 
     def test_force_false_forwarded(self):
         """Force false forwarded."""

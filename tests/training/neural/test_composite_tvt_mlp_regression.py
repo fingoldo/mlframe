@@ -1,15 +1,10 @@
 """Regression test for the TVT-Identity-MLP collapse cascade.
 
-Production TVT run, 2026-05-22 (4M rows, 25 features, group-aware
-split on 771 wells, Identity-activation MLP downstream): MLP collapsed
-to R^2=-326 on test while Ridge nailed R^2=1.00 on the same data.
-Root cause: Identity-MLP extrapolates linearly into unseen groups,
-and the composite-discovery default gates were filtering out the
-only composite (pure-lag residualisation ``y - alpha*lag_y``) that
-would have bounded the MLP's prediction range to ~residual_noise.
+Production TVT run, 2026-05-22 (4M rows, 25 features, group-aware split on 771 wells, Identity-activation MLP downstream): MLP collapsed to R^2=-326 on test
+while Ridge nailed R^2=1.00 on the same data. Root cause: Identity-MLP extrapolates linearly into unseen groups, and the composite-discovery default gates were
+filtering out the only composite (pure-lag residualisation ``y - alpha*lag_y``) that would have bounded the MLP's prediction range to ~residual_noise.
 
-Six defaults were flipped to let pure-lag composites survive to the
-per-target training phase:
+Six defaults were flipped to let pure-lag composites survive to the per-target training phase:
 
 * ``composite_skip_when_raw_dominates_ratio: 0.03 -> 0.0``
 * ``composite_skip_when_ablation_delta_pct: 500.0 -> 0.0``
@@ -18,21 +13,14 @@ per-target training phase:
 * ``require_beats_raw_baseline: True -> False``
 * ``per_bin_n_bins: 5 -> 0``
 
-This test synthesises a strict AR(1) regime (the simplest stand-in for
-the TVT regression target) and verifies the discovery yields a
-pure-lag composite end-to-end with DEFAULTS ONLY (no gate overrides).
-Reverting any of the six defaults could individually or jointly
-re-introduce the production MLP-collapse failure on TVT-shaped data;
-the per-default unit-assertion tests in
-``test_composite_skip_when_raw_dominates.py`` complement this
-integration-level check.
+This test synthesises a strict AR(1) regime (the simplest stand-in for the TVT regression target) and verifies the discovery yields a pure-lag composite
+end-to-end with DEFAULTS ONLY (no gate overrides). Reverting any of the six defaults could individually or jointly re-introduce the production MLP-collapse
+failure on TVT-shaped data; the per-default unit-assertion tests in ``test_composite_skip_when_raw_dominates.py`` complement this integration-level check.
 
 Why a single end-to-end test instead of per-gate inversion tests:
-the gate-trigger conditions on synthetic data don't fully reproduce
-the production TVT mechanic (which involves a 25-feature pipeline,
-LGBM-proxy folds on real heavy-tail residuals, and per-bin variance
-collapse). The per-default unit tests in the sibling file already
-lock the constants; this test locks the joint behaviour.
+the gate-trigger conditions on synthetic data don't fully reproduce the production TVT mechanic (which involves a 25-feature pipeline, LGBM-proxy folds on real
+heavy-tail residuals, and per-bin variance collapse). The per-default unit tests in the sibling file already lock the constants; this test locks the joint
+behaviour.
 """
 
 from __future__ import annotations
@@ -47,11 +35,8 @@ from mlframe.training.configs import CompositeTargetDiscoveryConfig
 def _tvt_like_synthetic(n: int = 2000, seed: int = 0):
     """Build (df, target_col, feature_cols, train_idx).
 
-    AR(1) target with autocorr ~ 0.999 (matches TVT lag1_corr=1.0000
-    per-group), plus a noisy "global feature" loosely correlated
-    with y and a pure-noise feature. The lag feature DOMINATES the
-    raw model -- exactly the regime where pure-lag residualisation
-    is the right move for downstream models with unbounded outputs.
+    AR(1) target with autocorr ~ 0.999 (matches TVT lag1_corr=1.0000 per-group), plus a noisy "global feature" loosely correlated with y and a pure-noise feature.
+    The lag feature DOMINATES the raw model -- exactly the regime where pure-lag residualisation is the right move for downstream models with unbounded outputs.
     """
     rng = np.random.default_rng(seed)
     y = np.zeros(n, dtype=np.float64)
@@ -75,8 +60,7 @@ def _tvt_like_synthetic(n: int = 2000, seed: int = 0):
 
 
 def _has_pure_lag_spec(disc) -> bool:
-    """True iff at least one spec uses ``lag_y`` as base AND
-    a residualisation transform (no Y-only unary transform)."""
+    """True iff at least one spec uses ``lag_y`` as base AND a residualisation transform (no Y-only unary transform)."""
     pure_lag_transforms = {
         "linear_residual",
         "monotonic_residual",
@@ -93,16 +77,11 @@ def _has_pure_lag_spec(disc) -> bool:
 
 
 class TestTVTPureLagSurvivesDefaults:
-    """Load-bearing end-to-end test. Runs the FULL discovery pipeline
-    (including Phase B tiny-rerank) on AR(1) synthetic data with
-    DEFAULT GATE THRESHOLDS. The six default flips applied 2026-05-22
-    must collectively let the pure-lag composite reach the final
-    ``specs_`` list."""
+    """Load-bearing end-to-end test. Runs the FULL discovery pipeline (including Phase B tiny-rerank) on AR(1) synthetic data with DEFAULT GATE THRESHOLDS. The six
+    default flips applied 2026-05-22 must collectively let the pure-lag composite reach the final ``specs_`` list."""
 
     def test_six_post_fix_defaults_are_in_place(self) -> None:
-        """Snapshot the six gate defaults so a silent revert of any
-        single one trips the assertion before the integration test
-        below has to run."""
+        """Snapshot the six gate defaults so a silent revert of any single one trips the assertion before the integration test below has to run."""
         cfg = CompositeTargetDiscoveryConfig()
         assert cfg.composite_skip_when_raw_dominates_ratio == 0.0
         assert cfg.composite_skip_when_ablation_delta_pct == 0.0
@@ -146,14 +125,10 @@ class TestTVTPureLagSurvivesDefaults:
         )
 
     def test_pure_lag_spec_has_bounded_residual_target(self) -> None:
-        """Beyond surviving discovery, the pure-lag composite's residual
-        target must actually be small-variance (the whole point of the
-        composite is to limit MLP extrapolation damage). The Identity-
-        MLP's predictions in T-space are bounded to a tiny range, so
-        even worst-case extrapolation on inverse-transform y_hat =
-        T_hat + alpha*lag_y stays close to alpha*lag_y, which is the
-        AR(1) prediction baseline. Confirms the composite delivers the
-        invariant that motivated the fix."""
+        """Beyond surviving discovery, the pure-lag composite's residual target must actually be small-variance (the whole point of the composite is to limit MLP
+        extrapolation damage). The Identity-MLP's predictions in T-space are bounded to a tiny range, so even worst-case extrapolation on inverse-transform y_hat =
+        T_hat + alpha*lag_y stays close to alpha*lag_y, which is the AR(1) prediction baseline. Confirms the composite delivers the invariant that motivated the fix.
+        """
         df, tgt, feats, train_idx = _tvt_like_synthetic()
         cfg = CompositeTargetDiscoveryConfig(
             enabled=True,
@@ -177,11 +152,8 @@ class TestTVTPureLagSurvivesDefaults:
             s for s in disc.specs_ if getattr(s, "base_column", None) == "lag_y" and getattr(s, "transform_name", None) in {"linear_residual", "diff"}
         ]
         assert pure_lag_specs, f"Expected pure-lag spec in specs_={[s.name for s in disc.specs_]}"
-        # The residual T = y - alpha*lag_y on AR(1) noise=1.0 data has
-        # std ~ 1.0 (matches the AR innovation std). y itself has std
-        # ~ 30 (free-drift AR1). The composite should compress target
-        # variance by at least 10x; pick a conservative 5x guard so
-        # tiny-MI-screening noise doesn't trip the test.
+        # The residual T = y - alpha*lag_y on AR(1) noise=1.0 data has std ~ 1.0 (matches the AR innovation std). y itself has std ~ 30 (free-drift AR1). The composite
+        # should compress target variance by at least 10x; pick a conservative 5x guard so tiny-MI-screening noise doesn't trip the test.
         y_full = df["y"].to_numpy()
         from mlframe.training.composite.transforms import get_transform
 

@@ -70,8 +70,7 @@ def test_size_grid_is_strictly_increasing():
 
 
 def test_holdout_is_disjoint_from_every_train_subset():
-    # Reproduce the internal split with the same seed, then assert no holdout row index is reachable from the
-    # pool the sizes index into.
+    # Reproduce the internal split with the same seed, then assert no holdout row index is reachable from the pool the sizes index into.
     """Holdout is disjoint from every train subset."""
     n = 400
     X, y = _linear_reg(n)
@@ -200,10 +199,9 @@ def test_panel_is_pure_data_figurespec():
     assert len(fig.panels) == 1
     panel = fig.panels[0][0]
     assert isinstance(panel, LinePanelSpec)
-    # "fit-subset", not "train": this curve is computed once per REPORTED split, so on a test report both
-    # series are scores on disjoint subsets of the TEST rows and calling either one "train score" named a
-    # split it never touched. `source_split` stamps the actual source into the label when the caller supplies
-    # one; omitted here, so the bare form.
+    # "fit-subset", not "train": this curve is computed once per REPORTED split, so on a test report both series are scores on disjoint subsets of the TEST rows and
+    # calling either one "train score" named a split it never touched. `source_split` stamps the actual source into the label when the caller supplies one; omitted
+    # here, so the bare form.
     assert panel.series_labels == ("fit-subset score", "held-out score")
 
     stamped = learning_curve_panel(res, source_split="test").panels[0][0]
@@ -312,9 +310,8 @@ def test_biz_val_learning_curve_slope_distinguishes_starved_from_saturated():
 def test_cprofile_sweep_cost_scales_with_total_fit_work():
     """Profile the sweep at a moderate shape and assert wall scales ~linearly in total-fit-work (= K fits).
 
-    Cost is K independent fits; that is the whole reason the diagnostic is opt-in. We profile the serial path so
-    fit time is attributable (the parallel path divides this wall by the worker count). We also assert the
-    measured wall for K sizes is within a generous multiple of K single full-pool fits -- catching a regression
+    Cost is K independent fits; that is the whole reason the diagnostic is opt-in. We profile the serial path so fit time is attributable (the parallel path divides
+    this wall by the worker count). We also assert the measured wall for K sizes is within a generous multiple of K single full-pool fits -- catching a regression
     that, say, secretly re-fits every size on the WHOLE pool (which would make every size cost the max).
     """
     X, y = _linear_reg(4000, seed=3)

@@ -62,10 +62,9 @@ def test_transform_routes_through_vectorised_not_full_per_row(monkeypatch):
 def test_float_canonical_tokens_uses_hash_factorize_not_sort(monkeypatch):
     """Float categorical token mapping must use hash-based pd.factorize, never sort-based np.unique.
 
-    np.unique(return_inverse=True) argsorts the full array (O(n log n)) purely to derive the inverse codes,
-    which dominated _categorical_to_string_array at 10M (~3.7s of 4.9s). factorize(sort=False) is hash-based O(n)
-    and bit-identical because tokens are computed per unique value then gathered (unique ORDER is irrelevant).
-    A spy on np.unique catches a revert to the sort path.
+    np.unique(return_inverse=True) argsorts the full array (O(n log n)) purely to derive the inverse codes, which dominated _categorical_to_string_array at 10M
+    (~3.7s of 4.9s). factorize(sort=False) is hash-based O(n) and bit-identical because tokens are computed per unique value then gathered (unique ORDER is
+    irrelevant). A spy on np.unique catches a revert to the sort path.
     """
     import mlframe.training.feature_handling.target_encoders as te
 

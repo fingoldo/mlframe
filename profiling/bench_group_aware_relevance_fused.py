@@ -1,10 +1,9 @@
 """A/B bench for the fused, chunk-parallel njit rewrite of ``group_aware_relevance``'s per-group loop.
 
-cProfile on the 2M-row LTR combo showed 236.7s self-time in the Python per-group loop, of which
-np.quantile alone cost 109.5s cumtime across 324k dispatches (162k query groups x 2 calls/group) --
-see profiling/profile_ltr_2m.pstats. This bench validates selection-equivalence against the pre-fusion
-per-group Python/numpy reference and measures the real wall-clock win at LTR-realistic group counts and
-sizes (small groups, ~10-30 rows/query -- the case that made per-group Python dispatch the bottleneck).
+cProfile on the 2M-row LTR combo showed 236.7s self-time in the Python per-group loop, of which np.quantile alone cost 109.5s cumtime across 324k dispatches
+(162k query groups x 2 calls/group) -- see profiling/profile_ltr_2m.pstats. This bench validates selection-equivalence against the pre-fusion per-group
+Python/numpy reference and measures the real wall-clock win at LTR-realistic group counts and sizes (small groups, ~10-30 rows/query -- the case that made
+per-group Python dispatch the bottleneck).
 """
 
 import time

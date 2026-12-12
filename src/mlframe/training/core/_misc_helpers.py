@@ -21,10 +21,9 @@ logger = logging.getLogger(__name__)
 def _ensure_logging_visible(level: int = logging.INFO) -> None:
     """Make mlframe's progress logs visible, without touching an embedding application's logging setup.
 
-    Earlier versions rewrote the ROOT logger: every root handler's formatter was replaced with mlframe's asctime text
-    format and the root level was lowered. An application that had configured a structured/JSON root handler lost it
-    for the rest of the process, and its log ingestion broke in a way that pointed at the application rather than at
-    mlframe.
+    Earlier versions rewrote the ROOT logger: every root handler's formatter was replaced with mlframe's asctime text format and the root level was lowered. An
+    application that had configured a structured/JSON root handler lost it for the rest of the process, and its log ingestion broke in a way that pointed at the
+    application rather than at mlframe.
 
     So: when the root already has handlers, the application owns output, and the only change made is to this package's
     own logger level, so its records are not filtered out before reaching those handlers. When the root has no
@@ -68,9 +67,8 @@ def _entry_metric(entry, split: str, name: str) -> float:
         v = inner.get(name)
         if isinstance(v, (int, float)):
             return float(v)
-        # Class-indexed: {1: {...}} for binary, {0: {...}, 1: {...}, ...} for multiclass. The positive class is
-        # the reported one for binary; for multiclass take the first class that carries the metric, which
-        # matches what the per-class report prints.
+        # Class-indexed: {1: {...}} for binary, {0: {...}, 1: {...}, ...} for multiclass. The positive class is the reported one for binary; for multiclass take the first
+        # class that carries the metric, which matches what the per-class report prints.
         _int_keys = sorted(k for k in inner if isinstance(k, int))
         if set(_int_keys) == {0, 1}:
             _int_keys = [1, 0]  # binary: the positive class (1) first, as the comment says (37-F49)
@@ -149,11 +147,8 @@ def _augment_with_dropped_high_card_cols(
             return frame
         if isinstance(frame, pl.DataFrame):
             return frame.with_columns([pl.Series(c, v) for c, v in extras.items()])
-        # Add all extras as ONE block via concat instead of per-column
-        # assign/insert: the latter triggers pandas' "highly fragmented"
-        # PerformanceWarning on wide frames (each insert grows the block
-        # count). drop colliding names first to preserve assign's
-        # overwrite semantics. Fresh frame -> source is not mutated.
+        # Add all extras as ONE block via concat instead of per-column assign/insert: the latter triggers pandas' "highly fragmented" PerformanceWarning on wide frames
+        # (each insert grows the block count). drop colliding names first to preserve assign's overwrite semantics. Fresh frame -> source is not mutated.
         extra_df = pd.DataFrame(extras, index=frame.index)
         dup = [c for c in extra_df.columns if c in frame.columns]
         if dup:
@@ -182,10 +177,9 @@ def _build_full_column_from_splits(
 
     Returns a float64 ndarray of length ``n_total``; rows not covered by any split keep NaN.
 
-    An empty ``col_name`` is the base-free sentinel a unary spec carries (``discovery._fit._UNARY_BASE_SENTINEL``),
-    not a missing column: those transforms ignore the base argument entirely. It returns the same all-NaN placeholder
-    their ``forward`` / ``domain_check`` accept, without scanning three frames for a column that was never meant to
-    exist and without the "cannot be trained" warning, which is true of a base a spec needs and does not have.
+    An empty ``col_name`` is the base-free sentinel a unary spec carries (``discovery._fit._UNARY_BASE_SENTINEL``), not a missing column: those transforms ignore
+    the base argument entirely. It returns the same all-NaN placeholder their ``forward`` / ``domain_check`` accept, without scanning three frames for a column that
+    was never meant to exist and without the "cannot be trained" warning, which is true of a base a spec needs and does not have.
     """
     import numpy as _np
     out = _np.full(n_total, _np.nan, dtype=_np.float64)
@@ -306,10 +300,9 @@ def _detect_dataset_reuse_capabilities() -> dict[str, bool]:
 def _raise_if_a_model_reads_a_missing_column(missing_cols, metadata: dict) -> None:
     """Fail when a column absent from the serving frame appears in some model's own recorded input schema.
 
-    Such a column is read directly: on a model with no fitted feature names, which reaches a positional predict, its
-    absence shifts every later feature into the wrong slot and the run returns plausible numbers. A WARN was the only
-    signal. Columns the PIPELINE creates are post-pipeline names, absent from the serving frame by construction, and
-    never intersect the missing set.
+    Such a column is read directly: on a model with no fitted feature names, which reaches a positional predict, its absence shifts every later feature into the
+    wrong slot and the run returns plausible numbers. A WARN was the only signal. Columns the PIPELINE creates are post-pipeline names, absent from the serving
+    frame by construction, and never intersect the missing set.
     """
     needed_by = {
         name: sorted(m for m, rec in (metadata.get("model_schemas") or {}).items() if any(e.get("name") == name for e in (rec.get("input_schema") or [])))
@@ -335,32 +328,25 @@ def _validate_input_columns_against_metadata(
     Missing cat/text/embedding features raise ValueError (cannot be safely dropped), as does a column some model reads directly (see ``_raise_if_a_model_reads_a_missing_column``); other missing columns WARN + proceed;
     extra columns are dropped (logged when verbose). Returns the possibly-filtered df.
 
-    Key resolution order (post-fix SKEW-COL-ORDER): prefers the explicit ``metadata["raw_input_columns"]``
-    (set by ``_phase_fit_pipeline`` before transform), falls back to legacy ``metadata["input_columns"]``
-    (the same content under the old alias), and finally to ``metadata["columns"]`` (post-pipeline; back-
-    compat for models trained before the explicit-key fix landed). The raw-input schema is the right
-    anchor for predict-time validation: pipelines may rename/add columns (one-hot expansion, dim_reducer
-    output, TF-IDF), so validating against post-pipeline names drops every raw user column as "extra".
+    Key resolution order (post-fix SKEW-COL-ORDER): prefers the explicit ``metadata["raw_input_columns"]`` (set by ``_phase_fit_pipeline`` before transform), falls
+    back to legacy ``metadata["input_columns"]`` (the same content under the old alias), and finally to ``metadata["columns"]`` (post-pipeline; back-compat for
+    models trained before the explicit-key fix landed). The raw-input schema is the right anchor for predict-time validation: pipelines may rename/add columns
+    (one-hot expansion, dim_reducer output, TF-IDF), so validating against post-pipeline names drops every raw user column as "extra".
     """
     columns = metadata.get("raw_input_columns") or metadata.get("input_columns") or metadata.get("columns", [])
     if not columns:
         return df
 
-    # Augment the allowlist with columns produced by the suite-owned datetime decomposition (metadata["datetime_methods"] = {src_col: {method: dtype_name,
-    # ...}}). The raw-input snapshot is taken BEFORE the suite runs ``create_date_features``, so the derived ``<src>_<method>`` columns look "extra" to a strict
-    # set-diff and get dropped here -- which then breaks the trained pipeline that expects them. The replay step has already added them to ``df`` by the time we
-    # reach this validator; treating them as allowed is the correct invariant. FTE-owned datetime expansions (``ftextractor_emitted_columns``) similarly need to
-    # count.
+    # Augment the allowlist with columns produced by the suite-owned datetime decomposition (metadata["datetime_methods"] = {src_col: {method: dtype_name, ...}}). The
+    # raw-input snapshot is taken BEFORE the suite runs ``create_date_features``, so the derived ``<src>_<method>`` columns look "extra" to a strict set-diff and get
+    # dropped here -- which then breaks the trained pipeline that expects them. The replay step has already added them to ``df`` by the time we reach this validator;
+    # treating them as allowed is the correct invariant. FTE-owned datetime expansions (``ftextractor_emitted_columns``) similarly need to count.
     _allowed = list(columns)
     _dt_methods_map = metadata.get("datetime_methods") or {}
-    # ``create_date_features`` at training time also emits cyclical companions
-    # for each source column when ``add_cyclical=True`` (its default; the suite-side
-    # fit-pipeline call relies on the default). The metadata only records the
-    # configured integer accessors (year/month/day/...), so the allowlist must
-    # additionally include ``<src>_<period>_sin`` / ``<src>_<period>_cos`` for
-    # each period in ``_DEFAULT_CYCLICAL_PERIODS`` so the validator does not
-    # mis-classify them as "extra" and drop them. Predict-time replay also runs
-    # with default ``add_cyclical=True`` so the columns are present in the frame.
+    # ``create_date_features`` at training time also emits cyclical companions for each source column when ``add_cyclical=True`` (its default; the suite-side
+    # fit-pipeline call relies on the default). The metadata only records the configured integer accessors (year/month/day/...), so the allowlist must additionally
+    # include ``<src>_<period>_sin`` / ``<src>_<period>_cos`` for each period in ``_DEFAULT_CYCLICAL_PERIODS`` so the validator does not mis-classify them as "extra"
+    # and drop them. Predict-time replay also runs with default ``add_cyclical=True`` so the columns are present in the frame.
     from mlframe.feature_engineering.shared import DEFAULT_CYCLICAL_PERIODS as _DEFAULT_CYCLICAL_PERIODS
     _cyclical_period_names = [_p for _p, _ in _DEFAULT_CYCLICAL_PERIODS]
     for _src, _methods in _dt_methods_map.items():
@@ -374,15 +360,10 @@ def _validate_input_columns_against_metadata(
     for _emitted_list in _fte_emitted.values():
         if isinstance(_emitted_list, (list, tuple, set)):
             _allowed.extend(_emitted_list)
-    # Dedupe while preserving order. ``raw_input_columns`` / ``input_columns``
-    # already contain the FTE-emitted + suite-decomposed derived columns
-    # (they snapshot the post-pipeline schema); appending the same names
-    # again from ``datetime_methods`` / ``ftextractor_emitted_columns``
-    # produced duplicate entries. Downstream ``df[filter_existing(df,
-    # columns)]`` then selected the SAME column twice and polars rejected
-    # the result with ``DuplicateError: column with name 'ts_month' has
-    # more than one occurrence``. dict.fromkeys preserves first-seen
-    # order (Python 3.7+) which matches the snapshot's column layout.
+    # Dedupe while preserving order. ``raw_input_columns`` / ``input_columns`` already contain the FTE-emitted + suite-decomposed derived columns (they snapshot the
+    # post-pipeline schema); appending the same names again from ``datetime_methods`` / ``ftextractor_emitted_columns`` produced duplicate entries. Downstream
+    # ``df[filter_existing(df, columns)]`` then selected the SAME column twice and polars rejected the result with ``DuplicateError: column with name 'ts_month' has
+    # more than one occurrence``. dict.fromkeys preserves first-seen order (Python 3.7+) which matches the snapshot's column layout.
     columns = list(dict.fromkeys(_allowed))
 
     missing_cols = set(columns) - set(df.columns)
@@ -407,23 +388,20 @@ def _validate_input_columns_against_metadata(
             sorted(missing_cols),
         )
 
-    # Canonicalise column ORDER to the trained schema, not just on the extra-columns path. sklearn-API
-    # estimators raise on a same-names-different-order frame (they validate feature_names_in_ order, never
-    # silently reorder), and positional consumers (raw boosters, numpy ``.values`` paths) would mis-map a
-    # reordered frame. ``df[filter_existing(...)]`` is a name-based view-select on both flavours (no whole-
-    # frame copy), so reordering a benignly-permuted serving frame is cheap and prevents an all-models-fail.
-    # Correction (audit 37-F12): on pandas ``df[list]`` DOES copy the frame, so this reorder costs one full copy
-    # per predict call, and only when the columns are extra or out of order (the branch below).
+    # Canonicalise column ORDER to the trained schema, not just on the extra-columns path. sklearn-API estimators raise on a same-names-different-order frame (they
+    # validate feature_names_in_ order, never silently reorder), and positional consumers (raw boosters, numpy ``.values`` paths) would mis-map a reordered frame.
+    # ``df[filter_existing(...)]`` is a name-based view-select on both flavours (no whole-frame copy), so reordering a benignly-permuted serving frame is cheap and
+    # prevents an all-models-fail. Correction (audit 37-F12): on pandas ``df[list]`` DOES copy the frame, so this reorder costs one full copy per predict call, and
+    # only when the columns are extra or out of order (the branch below).
     kept_in_schema_order = filter_existing(df, columns)
     if extra_cols and verbose:
         logger.info("Dropping extra columns: %s", sorted(extra_cols))
     if extra_cols or list(df.columns) != kept_in_schema_order:
         df = df[kept_in_schema_order]
 
-    # Per-model input-schema diff: HARD-FAIL on changes that silently corrupt predictions
-    # (removed cat/text/embedding cols, role changes, dtype family changes for non-numeric roles);
-    # SOFT-WARN on benign differences the pipeline casts transparently (float32<->float64, etc.).
-    # Silent pass on old metadata files predating model_schemas.
+    # Per-model input-schema diff: HARD-FAIL on changes that silently corrupt predictions (removed cat/text/embedding cols, role changes, dtype family changes for
+    # non-numeric roles); SOFT-WARN on benign differences the pipeline casts transparently (float32<->float64, etc.). Silent pass on old metadata files predating
+    # model_schemas.
     model_schemas = metadata.get("model_schemas")
     _validate_against_model_schemas(model_schemas, df, metadata)
 
@@ -478,9 +456,8 @@ def _validate_against_model_schemas(model_schemas, df, metadata):
             if expected_hash == live_hash:
                 continue
             expected_idx = {entry["name"]: entry for entry in expected_schema}
-            # Trained snapshot is POST-pipeline; live snapshot is PRE-pipeline. For cat/text/embedding columns
-            # role/dtype is user-declared and stable, so family changes there are critical (silent label-encoding/vocab drift).
-            # For numeric-role columns the pipeline casts internally, so family changes are expected -> soft-warn.
+            # Trained snapshot is POST-pipeline; live snapshot is PRE-pipeline. For cat/text/embedding columns role/dtype is user-declared and stable, so family changes there
+            # are critical (silent label-encoding/vocab drift). For numeric-role columns the pipeline casts internally, so family changes are expected -> soft-warn.
             critical_removed, family_changes, role_changes, soft_width_changes, soft_family_changes = _classify_schema_drift(expected_idx, live_schema_idx)
             hard_fail = bool(critical_removed or family_changes or role_changes)
             if hard_fail:
@@ -589,13 +566,10 @@ def _build_tier_dfs(
 def _split_preds_probs(arr, target_type=None):
     """Split a raw model output into ``(preds, probs)``.
 
-    A 2-D output is class probabilities ONLY for a classification target. Several other target types are also
-    ``(N, K)``: quantile regression predicts K conditional quantiles, multi-target regression K independent
-    continuous targets. Treating those as probabilities took an argmax over quantiles as if it were a class
-    index and handed the matrix downstream as ``probs``; ``report_model_perf`` infers the task from
-    ``probs is not None`` when it has no model to ask, so the whole report was routed through the
-    classification path and died indexing the matrix by a target value
-    (``IndexError: index 3 is out of bounds for axis 1 with size 3``).
+    A 2-D output is class probabilities ONLY for a classification target. Several other target types are also ``(N, K)``: quantile regression predicts K conditional
+    quantiles, multi-target regression K independent continuous targets. Treating those as probabilities took an argmax over quantiles as if it were a class index
+    and handed the matrix downstream as ``probs``; ``report_model_perf`` infers the task from ``probs is not None`` when it has no model to ask, so the whole report
+    was routed through the classification path and died indexing the matrix by a target value (``IndexError: index 3 is out of bounds for axis 1 with size 3``).
 
     ``target_type`` may be a ``TargetTypes`` member or its string value; when omitted the old shape-only
     behaviour applies, for callers that genuinely only ever pass classification output.
@@ -666,14 +640,12 @@ def _compute_neural_max_time(non_neural_train_times):
 
 
 def _prep_polars_df(_df, strategy, cat_features, category_map):
-    """Strategy-driven polars preparation wrapper that lives here (not in core.main) so the
-    per-target trainer can import it without re-entering the main module - main imports
-    _train_one_target, so referencing _prep_polars_df from there would form an import cycle."""
+    """Strategy-driven polars preparation wrapper that lives here (not in core.main) so the per-target trainer can import it without re-entering the main module - main
+    imports _train_one_target, so referencing _prep_polars_df from there would form an import cycle."""
     if _df is None:
         return None
-    # Passed unconditionally now that the base declares it: the two-arity branch existed only because a
-    # strategy inheriting the base implementation raised TypeError on the keyword, which made the call site
-    # responsible for knowing which concrete strategy it held.
+    # Passed unconditionally now that the base declares it: the two-arity branch existed only because a strategy inheriting the base implementation raised TypeError
+    # on the keyword, which made the call site responsible for knowing which concrete strategy it held.
     return strategy.prepare_polars_dataframe(_df, cat_features, category_map=category_map)
 
 
@@ -683,15 +655,12 @@ _CTX_STRICT = env_flag("MLFRAME_CTX_STRICT")
 def _bulk_setattr_to_ctx(ctx, names: tuple[str, ...], values: dict) -> None:
     """Bulk-assign each name from ``values`` onto ``ctx``. Raises KeyError on missing name.
 
-    Used by core/main.py to mirror local variables onto the suite TrainingContext during
-    the phase->ctx migration. Fails loudly when a slot name is missing from ``values`` so
-    partial-migration bugs (like the prior ``train_df_pandas_pre`` slot miss) surface at
-    call time instead of as ``AttributeError: 'NoneType' has no attribute 'foo'`` later.
+    Used by core/main.py to mirror local variables onto the suite TrainingContext during the phase->ctx migration. Fails loudly when a slot name is missing from
+    ``values`` so partial-migration bugs (like the prior ``train_df_pandas_pre`` slot miss) surface at call time instead of as ``AttributeError: 'NoneType' has no
+    attribute 'foo'`` later.
 
-    Under ``MLFRAME_CTX_STRICT=1`` each migrated slot is identity-checked against its local
-    after the copy, so a future slot-miss (slot name typo, stale dataclass) surfaces here
-    rather than as a silent stale-value downstream. Identity-only (no value compare / hash)
-    keeps the check safe on 100+GB frames.
+    Under ``MLFRAME_CTX_STRICT=1`` each migrated slot is identity-checked against its local after the copy, so a future slot-miss (slot name typo, stale dataclass)
+    surfaces here rather than as a silent stale-value downstream. Identity-only (no value compare / hash) keeps the check safe on 100+GB frames.
     """
     missing = [n for n in names if n not in values]
     if missing:

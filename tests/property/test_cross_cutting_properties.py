@@ -1,9 +1,7 @@
 """Cross-cutting property / regression tests spanning metrics, calibration, core and utils.
 
-These pin invariants that every affected public API must satisfy regardless of the
-concrete inputs, plus a handful of exact-contract sensors (silent-sentinel returns,
-pickle round-trips, NaN-safe argmax). They complement the per-module tests by asserting
-the SHARED guarantees the audit's cross-cutting list calls out:
+These pin invariants that every affected public API must satisfy regardless of the concrete inputs, plus a handful of exact-contract sensors (silent-sentinel
+returns, pickle round-trips, NaN-safe argmax). They complement the per-module tests by asserting the SHARED guarantees the audit's cross-cutting list calls out:
 
 - probabilistic metrics (Brier, empirical coverage) stay in [0, 1];
 - pinball loss is symmetric in (y, q) at alpha=0.5 and equals half the MAE there;
@@ -45,9 +43,8 @@ from mlframe.calibration.post import BinaryPostCalibrator
 from mlframe.calibration.policy import CalibrationConfig
 from sklearn.isotonic import IsotonicRegression
 
-# Warm the numba kernels once at import so the first ``@given`` example does not pay the JIT
-# compile inside a timed hypothesis example. Deadline is disabled on the property tests anyway,
-# but this keeps the whole file's wall-time predictable. Failures here are non-fatal.
+# Warm the numba kernels once at import so the first ``@given`` example does not pay the JIT compile inside a timed hypothesis example. Deadline is disabled on
+# the property tests anyway, but this keeps the whole file's wall-time predictable. Failures here are non-fatal.
 try:  # pragma: no cover - warmup only
     _wy = np.array([0, 1, 0, 1], dtype=np.int64)
     _wp = np.array([0.1, 0.9, 0.2, 0.8], dtype=np.float64)
@@ -123,8 +120,7 @@ def test_brier_score_stays_in_unit_interval(data):
 @_PROP_SETTINGS
 @given(data=_y_lo_width(), alpha_miscov=st.floats(0.02, 0.98, allow_nan=False))
 def test_coverage_in_unit_interval_and_winkler_geq_width(data, alpha_miscov):
-    """Empirical coverage is a fraction in [0,1]; Winkler score >= mean interval width
-    because the miscoverage penalty is pointwise non-negative."""
+    """Empirical coverage is a fraction in [0,1]; Winkler score >= mean interval width because the miscoverage penalty is pointwise non-negative."""
     y, lo, hi = data
     cov = coverage(y, lo, hi)
     assert 0.0 <= cov <= 1.0, f"coverage {cov} outside [0,1]"
@@ -155,8 +151,7 @@ def test_pinball_symmetry_and_half_mae_at_alpha_half(data):
 @_PROP_SETTINGS
 @given(data=_y_and_quantile_preds(), alpha=st.floats(0.01, 0.99, allow_nan=False))
 def test_pinball_nonneg_and_per_alpha_matches_scalar(data, alpha):
-    """Pinball loss is non-negative for any alpha in (0,1), and the fused per-alpha API
-    agrees column-for-column with the scalar wrapper."""
+    """Pinball loss is non-negative for any alpha in (0,1), and the fused per-alpha API agrees column-for-column with the scalar wrapper."""
     y, preds, alphas = data
     assert pinball_loss(y, preds[:, 0], alpha) >= -1e-12
     per = pinball_loss_per_alpha(y, preds, alphas)
@@ -235,8 +230,7 @@ def test_argmax_classes_safe_all_nan_row_uses_fallback_class():
     ],
 )
 def test_brier_returns_exact_nan_on_bad_probs(bad_prob):
-    """fast_brier_score_loss pins its documented sentinel: exactly NaN on out-of-[0,1] / NaN probs,
-    rather than squaring garbage into a plausible-looking score."""
+    """fast_brier_score_loss pins its documented sentinel: exactly NaN on out-of-[0,1] / NaN probs, rather than squaring garbage into a plausible-looking score."""
     y = np.array([0, 1, 1], dtype=np.int64)
     val = fast_brier_score_loss(y, bad_prob)
     assert isinstance(val, float) and np.isnan(val)

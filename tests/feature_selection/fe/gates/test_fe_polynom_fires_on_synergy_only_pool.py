@@ -1,15 +1,10 @@
-"""Regression guard for the smart-polynom search firing on an interaction-only
-target (2026-06-03 wave-9 follow-up; pins the fix for default_filtering.py:165).
+"""Regression guard for the smart-polynom search firing on an interaction-only target (2026-06-03 wave-9 follow-up; pins the fix for default_filtering.py:165).
 
-On a pure-interaction target (each operand marginally ~0 MI, the PAIR strong)
-marginal screening keeps 0-1 features, so every prospective FE pair carries a
-synergy-bootstrap operand. The smart-polynom optimiser excludes speculative
-synergy pairs (so Optuna can't fit a high-MI cell to a noise-operand pair) --
-but when the selected pool is too small to form ANY non-synergy pair, that
-exclusion withheld EVERY pair and the polynom search never fired (0 hermite
-features), even though the interaction signal is genuine. The fix applies the
-exclusion only when it leaves a non-empty pool. This test asserts the polynom
-search produces a hermite_pair recipe in that regime (pre-fix: 0).
+On a pure-interaction target (each operand marginally ~0 MI, the PAIR strong) marginal screening keeps 0-1 features, so every prospective FE pair carries a
+synergy-bootstrap operand. The smart-polynom optimiser excludes speculative synergy pairs (so Optuna can't fit a high-MI cell to a noise-operand pair) -- but
+when the selected pool is too small to form ANY non-synergy pair, that exclusion withheld EVERY pair and the polynom search never fired (0 hermite features),
+even though the interaction signal is genuine. The fix applies the exclusion only when it leaves a non-empty pool. This test asserts the polynom search produces
+a hermite_pair recipe in that regime (pre-fix: 0).
 """
 
 from __future__ import annotations

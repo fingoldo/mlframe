@@ -2,11 +2,10 @@
 
 Target under test
 -----------------
-``src/mlframe/feature_selection/filters/_fe_pure_form_retention.py`` :: ``retain_usable_pure_forms``,
-wired into ``_fit_impl_core.py`` (search "USABILITY-AWARE PURE-FORM RETENTION"). It runs on every
-fit with a continuous target and ``fe_max_steps>0``: builds a usability candidate pool of pure
-single-pair engineered forms, runs a CV-MAE linear forward-selection greedy, and APPENDS any pure
-single-pair form whose pair is not already covered by a pure (<=2-operand) selected feature.
+``src/mlframe/feature_selection/filters/_fe_pure_form_retention.py`` :: ``retain_usable_pure_forms``, wired into ``_fit_impl_core.py`` (search "USABILITY-AWARE
+PURE-FORM RETENTION"). It runs on every fit with a continuous target and ``fe_max_steps>0``: builds a usability candidate pool of pure single-pair engineered
+forms, runs a CV-MAE linear forward-selection greedy, and APPENDS any pure single-pair form whose pair is not already covered by a pure (<=2-operand) selected
+feature.
 
 These tests try to BREAK it on:
   1. over-firing on a pure-additive-linear y (no genuine pair interaction)
@@ -45,10 +44,9 @@ def _fit(df, y, seed=0, verbose=0):
 def _retained_pair_recipes(fs):
     """Return list of (name, frozenset(src_names)) for every PURE (<=2 operand) engineered recipe.
 
-    Retention only ever appends pure single-pair forms, so these are the candidates for
-    'was this added by retention'. We cannot perfectly attribute every recipe to retention vs the
-    MI-greedy FE without instrumentation, so the wrong-pair / over-fire pins below use a direct
-    call to retain_usable_pure_forms on a controlled mrmr stub instead (see _direct_retention)."""
+    Retention only ever appends pure single-pair forms, so these are the candidates for 'was this added by retention'. We cannot perfectly attribute every recipe to
+    retention vs the MI-greedy FE without instrumentation, so the wrong-pair / over-fire pins below use a direct call to retain_usable_pure_forms on a controlled
+    mrmr stub instead (see _direct_retention)."""
     out = []
     for r in getattr(fs, "_engineered_recipes_", []) or []:
         src = tuple(getattr(r, "src_names", ()) or ())
@@ -90,9 +88,8 @@ def _build_single_pair(n=3000, seed=0):
 
 
 def _direct_retention(df, y, seed=0):
-    """Run retain_usable_pure_forms directly on a stub mrmr that has NO pre-existing recipes, so the
-    returned list is EXACTLY what retention proposes to add (no FE-greedy contamination). y is fed as
-    the continuous target, mimicking _fe_prewarp_y_continuous_ at the call site."""
+    """Run retain_usable_pure_forms directly on a stub mrmr that has NO pre-existing recipes, so the returned list is EXACTLY what retention proposes to add (no
+    FE-greedy contamination). y is fed as the continuous target, mimicking _fe_prewarp_y_continuous_ at the call site."""
     from mlframe.feature_selection.filters._fe_pure_form_retention import retain_usable_pure_forms
 
     class _Stub:
@@ -111,9 +108,8 @@ def _direct_retention(df, y, seed=0):
 
 
 def test_no_retention_on_pure_additive_linear():
-    """y = 2*x1 + 3*x2 has NO pair interaction. The CV-MAE linear greedy gates retention: a pure
-    pair form (e.g. mul(x1,x2)) cannot lower the linear CV-MAE below the raw x1,x2 baseline because
-    the target is already exactly linear in the raw operands. Retention must propose NOTHING."""
+    """y = 2*x1 + 3*x2 has NO pair interaction. The CV-MAE linear greedy gates retention: a pure pair form (e.g. mul(x1,x2)) cannot lower the linear CV-MAE below the
+    raw x1,x2 baseline because the target is already exactly linear in the raw operands. Retention must propose NOTHING."""
     df, y = _build_additive_linear()
     added = _direct_retention(df, y, seed=0)
     names = [nm for _, nm in added]
@@ -129,8 +125,7 @@ def test_no_retention_on_pure_additive_linear():
 
 
 def test_retention_deterministic_same_seed():
-    """retain_usable_pure_forms subsamples rows with a seeded rng and runs CV. Same (X,y,seed) must
-    yield byte-identical proposed names+pairs across two calls."""
+    """retain_usable_pure_forms subsamples rows with a seeded rng and runs CV. Same (X,y,seed) must yield byte-identical proposed names+pairs across two calls."""
     df, y = _build_case2()
     a = _direct_retention(df, y, seed=0)
     b = _direct_retention(df, y, seed=0)
@@ -140,8 +135,7 @@ def test_retention_deterministic_same_seed():
 
 
 def test_full_fit_deterministic_feature_names():
-    """End-to-end: two MRMR fits with the same (X,y,seed) must give identical get_feature_names_out
-    (retention included)."""
+    """End-to-end: two MRMR fits with the same (X,y,seed) must give identical get_feature_names_out (retention included)."""
     df, y = _build_case2()
     n1 = list(_fit(df, y, seed=0).get_feature_names_out())
     n2 = list(_fit(df, y, seed=0).get_feature_names_out())
@@ -158,10 +152,9 @@ def test_every_engineered_recipe_replays_finite_on_fresh_data():
     same columns: the engineered column must be present in transform output and finite."""
     df, y = _build_case2(seed=0)
     fs = _fit(df, y, seed=0)
-    # NB: contract is over _engineered_recipes_ (the REPLAYABLE forms transform() emits), NOT the
-    # broader _engineered_features_ log -- recipeless higher-order engineered features are
-    # intentionally NOT in transform output (see _fit_impl_core n_engineered_out comment). Retained
-    # pure forms are always recipes, so this set covers them.
+    # NB: contract is over _engineered_recipes_ (the REPLAYABLE forms transform() emits), NOT the broader _engineered_features_ log -- recipeless higher-order
+    # engineered features are intentionally NOT in transform output (see _fit_impl_core n_engineered_out comment). Retained pure forms are always recipes, so this set
+    # covers them.
     eng_names = [getattr(r, "name", None) for r in (getattr(fs, "_engineered_recipes_", []) or [])]
     eng_names = [n for n in eng_names if n is not None]
     assert eng_names, "no engineered recipes synthesized on this dataset"
@@ -210,10 +203,9 @@ def test_no_retention_of_pure_noise_pair():
 
 
 def test_no_cross_term_operand_mixing_on_case2():
-    """CASE2 genuine pairs are (a,b) and (c,d). Any retained PURE pair form must use a within-term
-    pair, NOT a cross-term mix like (a,d) / (b,c) / (a,c) / (b,d): those operands belong to
-    different additive terms and carry NO joint interaction. The CV-MAE gate is supposed to reject
-    them. This pin asserts retention does not append a cross-term operand pair."""
+    """CASE2 genuine pairs are (a,b) and (c,d). Any retained PURE pair form must use a within-term pair, NOT a cross-term mix like (a,d) / (b,c) / (a,c) / (b,d): those
+    operands belong to different additive terms and carry NO joint interaction. The CV-MAE gate is supposed to reject them. This pin asserts retention does not
+    append a cross-term operand pair."""
     df, y = _build_case2()
     added = _direct_retention(df, y, seed=0)
     legit = {frozenset({"a", "b"}), frozenset({"c", "d"})}
@@ -249,8 +241,7 @@ def test_n_features_equals_support_plus_recipes():
 
 
 def test_retention_respects_max_added_cap():
-    """retain_usable_pure_forms caps additions at max_added (default 4). Even on a rich pool it must
-    never propose more than that, and never a duplicate name."""
+    """retain_usable_pure_forms caps additions at max_added (default 4). Even on a rich pool it must never propose more than that, and never a duplicate name."""
     df, y = _build_case2()
     added = _direct_retention(df, y, seed=0)
     names = [nm for _, nm in added]

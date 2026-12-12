@@ -1,9 +1,7 @@
 """GPU backend for the batched FE-candidate MI + permutation noise-gate kernel.
 
-Twin of the CPU njit ``batch_mi_with_noise_gate`` (``info_theory.py``), modeled
-EXACTLY on ``batch_pair_mi_gpu.py``: two GPU joint-histogram backends (cupy +
-numba.cuda), a per-host backend chooser via ``get_or_tune``, a measurement-backed
-fallback heuristic, a real CPU-vs-GPU sweep tuner, an availability-guarded
+Twin of the CPU njit ``batch_mi_with_noise_gate`` (``info_theory.py``), modeled EXACTLY on ``batch_pair_mi_gpu.py``: two GPU joint-histogram backends (cupy +
+numba.cuda), a per-host backend chooser via ``get_or_tune``, a measurement-backed fallback heuristic, a real CPU-vs-GPU sweep tuner, an availability-guarded
 dispatcher, and a ``@kernel_tuner`` registration.
 
 STREAMING: the resident gate allocates one ``(P, total_size)`` counts buffer for every candidate column; when it does not fit the free-VRAM cushion the candidate columns go through the
@@ -13,26 +11,19 @@ MI), and the bit-set backend (``_batch_mi_noise_gate_bits``) runs its columns in
 
 BIT-IDENTITY (non-negotiable - FE recovery is pinned)
 ------------------------------------------------------
-The noise-gate rejection is a float comparison (``mi_perm >= original_mi``), so a
-GPU MI that drifts by a single ULP would flip borderline rejections and change
+The noise-gate rejection is a float comparison (``mi_perm >= original_mi``), so a GPU MI that drifts by a single ULP would flip borderline rejections and change
 which engineered features MRMR keeps. To stay bit-identical we split the work:
 
-  1. The ``npermutations`` y-shuffles run on the CPU with the IDENTICAL LCG /
-     Fisher-Yates stream the CPU kernel uses (``base_seed*2654435761 + (i+1)``
-     then the PCG step). Only 3 small shuffles by default - cheap.
-  2. The GPU computes the INTEGER joint histograms (deterministic counting, hence
-     bit-exact) for all ``K`` candidate columns against the original ``y`` AND
+  1. The ``npermutations`` y-shuffles run on the CPU with the IDENTICAL LCG / Fisher-Yates stream the CPU kernel uses (``base_seed*2654435761 + (i+1)`` then the
+     PCG step). Only 3 small shuffles by default - cheap.
+  2. The GPU computes the INTEGER joint histograms (deterministic counting, hence bit-exact) for all ``K`` candidate columns against the original ``y`` AND
      against each shuffled ``y``.
-  3. The MI / entropy is computed FROM those integer counts on the CPU via the
-     SAME accumulation order as the CPU kernel's ``_relevance_from_dense``
-     (``for i in K_x: for j in K_y`` over ascending bin codes, skipping empty
-     bins). Empty (pruned) bins contribute exactly 0 to both the MI sum and the
-     H(X) sum, so computing from the FULL (non-densified) ``nbins_k`` counts is
-     numerically identical to the CPU kernel's dense path.
+  3. The MI / entropy is computed FROM those integer counts on the CPU via the SAME accumulation order as the CPU kernel's ``_relevance_from_dense`` (``for i in
+     K_x: for j in K_y`` over ascending bin codes, skipping empty bins). Empty (pruned) bins contribute exactly 0 to both the MI sum and the H(X) sum, so computing
+     from the FULL (non-densified) ``nbins_k`` counts is numerically identical to the CPU kernel's dense path.
   4. The identical rejection rule is applied.
 
-The only GPU work is the O(n*K) counting; the entropy + comparison stay on the
-bit-exact CPU path. ``_mi_from_counts_cpu`` is a tiny njit reduction that
+The only GPU work is the O(n*K) counting; the entropy + comparison stay on the bit-exact CPU path. ``_mi_from_counts_cpu`` is a tiny njit reduction that
 reproduces ``_relevance_from_dense`` exactly given the integer counts.
 """
 
@@ -54,9 +45,8 @@ logger = logging.getLogger(__name__)
 # CPU reference kernel (the required win + always-correct fallback).
 from .info_theory import batch_mi_with_noise_gate as _cpu_batch_mi_with_noise_gate
 
-# Compute kernels (GPU dep probes, cupy/cuda kernel factories + their compile helpers,
-# and the bit-exact CPU njit reducers) live in the sibling module; carved out to keep
-# this module under the 1k-LOC ceiling. Re-exported below so every import path resolves.
+# Compute kernels (GPU dep probes, cupy/cuda kernel factories + their compile helpers, and the bit-exact CPU njit reducers) live in the sibling module; carved out
+# to keep this module under the 1k-LOC ceiling. Re-exported below so every import path resolves.
 from ._batch_mi_noise_gate_fused import fused_gate_mi
 from ._batch_mi_noise_gate_gpu_helpers import column_major_codes, launch_hist_and_reduce, resident_codes_on_device, tiled_permutation_counts
 from ._batch_mi_noise_gate_ktc import gate_from_mi_auto
@@ -78,8 +68,7 @@ from ._batch_mi_noise_gate_kernels import (
     _cuda_shared_mem_per_block,
 )
 
-# Lazy-compiled kernel caches (the factories above build on first use; the public
-# functions assign into these via ``global``).
+# Lazy-compiled kernel caches (the factories above build on first use; the public functions assign into these via ``global``).
 _CUDA_MI_KERNEL: "object | None" = None
 
 
@@ -112,22 +101,17 @@ def batch_mi_with_noise_gate_cupy(
 ) -> np.ndarray:
     """GPU-RESIDENT CuPy twin of ``batch_mi_with_noise_gate``. BIT-IDENTICAL.
 
-    Collapses the v1 kernel's O(npermutations) tiny H2D/D2H round-trips to O(1)
-    transfers per batch (the win on small consumer GPUs + modest PCIe, where v1
-    was transfer/sync-bound - ~83% wall-time at ~18% GPU-util on a GTX 1050 Ti):
+    Collapses the v1 kernel's O(npermutations) tiny H2D/D2H round-trips to O(1) transfers per batch (the win on small consumer GPUs + modest PCIe, where v1 was
+    transfer/sync-bound - ~83% wall-time at ~18% GPU-util on a GTX 1050 Ti):
 
-      1. ONE H2D up front: ``disc_2d`` (as ``d_base``), the original target codes,
-         and the FULL ``(npermutations, n)`` shuffle matrix built on the host with
-         the IDENTICAL LCG (``_build_shuffle_matrix``).
-      2. ALL permutations' joint histograms are computed ON THE DEVICE, tiled over
-         the permutation axis to fit a queried free-memory budget (so the 1050 Ti's
-         4GB never OOMs). Each tile bincounts ``(rows_in_tile)`` flattened indices.
-      3. ONE D2H per batch: the stacked integer count matrix
-         ``(npermutations+1, total_size)`` int64 - a single length-``(P+1)*total``
-         copy, NOT a per-permutation count matrix.
+      1. ONE H2D up front: ``disc_2d`` (as ``d_base``), the original target codes, and the FULL ``(npermutations, n)`` shuffle matrix built on the host with the
+         IDENTICAL LCG (``_build_shuffle_matrix``).
+      2. ALL permutations' joint histograms are computed ON THE DEVICE, tiled over the permutation axis to fit a queried free-memory budget (so the 1050 Ti's 4GB
+         never OOMs). Each tile bincounts ``(rows_in_tile)`` flattened indices.
+      3. ONE D2H per batch: the stacked integer count matrix ``(npermutations+1, total_size)`` int64 - a single length-``(P+1)*total`` copy, NOT a per-permutation
+         count matrix.
 
-    The MI / SU is then reduced from those INTEGER counts on the bit-exact CPU path
-    (``_mi_from_counts_cpu``), so the result is identical to v1 AND to the CPU njit
+    The MI / SU is then reduced from those INTEGER counts on the bit-exact CPU path (``_mi_from_counts_cpu``), so the result is identical to v1 AND to the CPU njit
     kernel. Raises ``RuntimeError`` if cupy is unavailable.
     """
     if not cupy_available():
@@ -148,13 +132,10 @@ def batch_mi_with_noise_gate_cupy(
     offsets[1:] = np.cumsum(per_col_size)
     total_size = int(offsets[K])
 
-    # PER-CELL INDEX dtype: d_base / d_idx values are bounded by ``total_size - 1`` (= the
-    # sum of ``nbins_k * K_y``), which for any realistic FE batch is << 2^31, so int32 HALVES these
-    # (n, K) / (rows, n*K) device buffers vs the old int64 - the (100k, 4096) base is 1.5 GiB int32 vs
-    # the 3 GiB int64 that OOM'd the 4GB GPU. GATED: int64 is retained when ``total_size`` could exceed
-    # int32 (pathological nbins*K_y), so this is BIT-IDENTICAL - the bincount indices are the same
-    # integer values, only the store width narrows. (Distinct from the rejected COUNTS-D2H narrowing
-    # below: that narrows the OUTPUT counts; this narrows the INDEX buffers.)
+    # PER-CELL INDEX dtype: d_base / d_idx values are bounded by ``total_size - 1`` (= the sum of ``nbins_k * K_y``), which for any realistic FE batch is << 2^31, so
+    # int32 HALVES these (n, K) / (rows, n*K) device buffers vs the old int64 - the (100k, 4096) base is 1.5 GiB int32 vs the 3 GiB int64 that OOM'd the 4GB GPU.
+    # GATED: int64 is retained when ``total_size`` could exceed int32 (pathological nbins*K_y), so this is BIT-IDENTICAL - the bincount indices are the same integer
+    # values, only the store width narrows. (Distinct from the rejected COUNTS-D2H narrowing below: that narrows the OUTPUT counts; this narrows the INDEX buffers.)
     _INT32_MAX = 2_147_483_647
     idx_dtype = cp.int32 if total_size <= _INT32_MAX else cp.int64
 
@@ -166,11 +147,9 @@ def batch_mi_with_noise_gate_cupy(
     nperm = int(npermutations) if npermutations and npermutations > 0 else 0
     P1 = nperm + 1  # number of y-vectors = nperm + 1
 
-    # RESIDENT shuffle matrix: row 0 = original y, rows 1.. = the nperm shuffles - built +
-    # uploaded ONCE per (target, seed, nperm) and reused across a fit's cupy dispatches, mirroring the
-    # numba.cuda resident gate's ``_resident_y_all_device`` cache (this path previously had NO cache analog
-    # and rebuilt + re-H2D'd this (P1, n) matrix on every one of a fit's ~30 dispatches). See
-    # ``_resident_y_all_device_for_cupy``.
+    # RESIDENT shuffle matrix: row 0 = original y, rows 1.. = the nperm shuffles - built + uploaded ONCE per (target, seed, nperm) and reused across a fit's cupy
+    # dispatches, mirroring the numba.cuda resident gate's ``_resident_y_all_device`` cache (this path previously had NO cache analog and rebuilt + re-H2D'd this (P1,
+    # n) matrix on every one of a fit's ~30 dispatches). See ``_resident_y_all_device_for_cupy``.
     d_y_all_resident = _resident_y_all_device_for_cupy(classes_y, classes_y_safe, base_seed, nperm, n, P1)
     d_y_all = d_y_all_resident.astype(idx_dtype)  # (P1, n) - y codes < K_y, fit idx_dtype (always a fresh cast, never aliases the cached int32 buffer)
 
@@ -187,12 +166,10 @@ def batch_mi_with_noise_gate_cupy(
     if nperm <= 0:
         return gate_from_mi_auto(original_mi, [], 0, min_nonzero_confidence)
 
-    # bench-attempt-rejected (2026-06-07): a fused ``if nfailed[k] >= max_failed: continue``
-    # early-exit over this host perm reduction (skip doomed columns' remaining
-    # _mi_from_counts_cpu) is BYTE-IDENTICAL but gave NO scene wall win (595.75s without
-    # -> 641/650s with, 2 runs, idle box): small default npermutations rarely triggers the
-    # cutoff while the per-(perm,col) branch costs more than it saves. Keep the simple
-    # full-reduction + _gate_from_mi. Re-evaluate only under high-npermutations workloads.
+    # bench-attempt-rejected (2026-06-07): a fused ``if nfailed[k] >= max_failed: continue`` early-exit over this host perm reduction (skip doomed columns' remaining
+    # _mi_from_counts_cpu) is BYTE-IDENTICAL but gave NO scene wall win (595.75s without -> 641/650s with, 2 runs, idle box): small default npermutations rarely
+    # triggers the cutoff while the per-(perm,col) branch costs more than it saves. Keep the simple full-reduction + _gate_from_mi. Re-evaluate only under
+    # high-npermutations workloads.
     perm_mis = []
     for i in range(nperm):
         mp = _mi_columns_from_counts_cpu(np.ascontiguousarray(counts_all[i + 1]), _col_off, nbins_arr, K_y, freqs_y, n, use_su, original_mi)
@@ -213,34 +190,26 @@ _CUDA_HIST_KERNEL_BATCHED_SHARED: "object | None" = None
 _CUDA_HIST_KERNEL_BATCHED_SHARED_CM: "object | None" = None
 _CUDA_HIST_KERNEL_BATCHED: "object | None" = None
 
-# Device shuffled-y matrix cache: y_all = [classes_y; nperm Fisher-Yates shuffles] is
-# DETERMINISTIC from (classes_y, classes_y_safe, base_seed, nperm) - and the target is identical across
-# ALL ~30 noise-gate dispatches of a fit, so this (P, n) int32 matrix was rebuilt (njit) AND re-uploaded
-# (H2D, ~14MB total) every dispatch. Cache the device matrix by WEAKREF IDENTITY of classes_y + the
-# scalar key: built+uploaded once per fit, reused thereafter. Bit-identical (same shuffle stream).
-# Per-key device cache (was a single slot, which two concurrent noise-gate dispatches with different targets
-# clobbered: dispatch B's d_y overwrote A's, so A read B's shuffled-y matrix). Keyed on
-# (id(classes_y), base_seed, nperm, n, P) with a co-validating weakref so an id-recycle onto a different
-# target array can never false-hit. Bounded FIFO so distinct targets across a long fit don't grow it.
+# Device shuffled-y matrix cache: y_all = [classes_y; nperm Fisher-Yates shuffles] is DETERMINISTIC from (classes_y, classes_y_safe, base_seed, nperm) - and the
+# target is identical across ALL ~30 noise-gate dispatches of a fit, so this (P, n) int32 matrix was rebuilt (njit) AND re-uploaded (H2D, ~14MB total) every
+# dispatch. Cache the device matrix by WEAKREF IDENTITY of classes_y + the scalar key: built+uploaded once per fit, reused thereafter. Bit-identical (same shuffle
+# stream). Per-key device cache (was a single slot, which two concurrent noise-gate dispatches with different targets clobbered: dispatch B's d_y overwrote A's,
+# so A read B's shuffled-y matrix). Keyed on (id(classes_y), base_seed, nperm, n, P) with a co-validating weakref so an id-recycle onto a different target array
+# can never false-hit. Bounded FIFO so distinct targets across a long fit don't grow it.
 _DY_DEVICE_CACHE: "OrderedDict[tuple, tuple]" = OrderedDict()  # key -> (weakref(classes_y), d_y)
 _DY_DEVICE_CACHE_MAX = 8
-# The get -> move_to_end -> popitem LRU sequence below is
-# NOT atomic under the GIL's per-bytecode-op granularity; two MRMR.fit() calls racing in different
-# threads of the same process (not itself forbidden anywhere in this module) could violate the
-# _DY_DEVICE_CACHE_MAX eviction discipline. The returned device array itself was always race-safe
-# (every hit re-validates ref() is classes_y before use), so this is a memory-growth guard, not a
-# correctness fix.
+# The get -> move_to_end -> popitem LRU sequence below is NOT atomic under the GIL's per-bytecode-op granularity; two MRMR.fit() calls racing in different threads
+# of the same process (not itself forbidden anywhere in this module) could violate the _DY_DEVICE_CACHE_MAX eviction discipline. The returned device array itself
+# was always race-safe (every hit re-validates ref() is classes_y before use), so this is a memory-growth guard, not a correctness fix.
 _DY_DEVICE_CACHE_LOCK = threading.Lock()
 
 
 def _histgate_upload(host_arr: np.ndarray, role: str, dtype: Any) -> Any:
-    """Upload a host operand for the numba.cuda histgate kernels, content-cached via
-    ``resident_operand`` when cupy is installed alongside numba.cuda - a numba.cuda kernel accepts a
-    cupy device array directly (CUDA Array Interface; confirmed no host round-trip), so this is a
-    drop-in for ``_nb_cuda.to_device`` that additionally dedups fit-constant operands (``freqs_y`` /
-    the per-column ``offsets`` / ``nbins``) re-uploaded under a different role elsewhere (the cupy
-    backend, other resident-operand FE consumers). Falls back to a plain ``_nb_cuda.to_device`` when
-    cupy is absent (a numba.cuda-only host) so that combination is never regressed."""
+    """Upload a host operand for the numba.cuda histgate kernels, content-cached via ``resident_operand`` when cupy is installed alongside numba.cuda - a numba.cuda
+    kernel accepts a cupy device array directly (CUDA Array Interface; confirmed no host round-trip), so this is a drop-in for ``_nb_cuda.to_device`` that
+    additionally dedups fit-constant operands (``freqs_y`` / the per-column ``offsets`` / ``nbins``) re-uploaded under a different role elsewhere (the cupy backend,
+    other resident-operand FE consumers). Falls back to a plain ``_nb_cuda.to_device`` when cupy is absent (a numba.cuda-only host) so that combination is never
+    regressed."""
     if cupy_available():
         from ._fe_resident_operands import resident_operand
 
@@ -266,10 +235,9 @@ def _resident_y_all_device(classes_y, classes_y_safe, base_seed, nperm, n, P):
     y_all = np.empty((P, n), dtype=np.int32)
     y_all[0, :] = np.asarray(classes_y, dtype=np.int32)
     if nperm > 0:
-        # `_build_shuffle_matrix` is `@njit(parallel=True)` and both residency helpers are reachable
-        # from `check_prospective_fe_pairs`, which runs a thread pool. Two threads inside one prange
-        # region aborts the process on macOS. Held here rather than at the dispatcher so the
-        # serialisation covers the kernel call and not the surrounding GPU work.
+        # `_build_shuffle_matrix` is `@njit(parallel=True)` and both residency helpers are reachable from `check_prospective_fe_pairs`, which runs a thread pool. Two
+        # threads inside one prange region aborts the process on macOS. Held here rather than at the dispatcher so the serialisation covers the kernel call and not the
+        # surrounding GPU work.
         with parallel_kernel_entry():
             y_all[1:, :] = _build_shuffle_matrix(np.asarray(classes_y_safe), np.uint64(base_seed), nperm).astype(np.int32)
     d_y = _nb_cuda.to_device(np.ascontiguousarray(y_all))
@@ -285,9 +253,8 @@ def _resident_y_all_device(classes_y, classes_y_safe, base_seed, nperm, n, P):
     return d_y
 
 
-# CUPY-NATIVE twin of ``_DY_DEVICE_CACHE``, used only when numba.cuda is unavailable on this
-# host (cupy-only): mirrors the SAME (id+weakref(classes_y), base_seed, nperm, n, P) key + LRU discipline,
-# built via ``cp.asarray`` instead of ``_nb_cuda.to_device``.
+# CUPY-NATIVE twin of ``_DY_DEVICE_CACHE``, used only when numba.cuda is unavailable on this host (cupy-only): mirrors the SAME (id+weakref(classes_y), base_seed,
+# nperm, n, P) key + LRU discipline, built via ``cp.asarray`` instead of ``_nb_cuda.to_device``.
 _DY_DEVICE_CACHE_CUPY: "OrderedDict[tuple, tuple]" = OrderedDict()  # key -> (weakref(classes_y), d_y)
 _DY_DEVICE_CACHE_CUPY_MAX = 8
 _DY_DEVICE_CACHE_CUPY_LOCK = threading.Lock()  # - see _DY_DEVICE_CACHE_LOCK's note
@@ -312,10 +279,9 @@ def _resident_y_all_device_cupy(classes_y, classes_y_safe, base_seed, nperm, n, 
     y_all = np.empty((P, n), dtype=np.int32)
     y_all[0, :] = np.asarray(classes_y, dtype=np.int32)
     if nperm > 0:
-        # `_build_shuffle_matrix` is `@njit(parallel=True)` and both residency helpers are reachable
-        # from `check_prospective_fe_pairs`, which runs a thread pool. Two threads inside one prange
-        # region aborts the process on macOS. Held here rather than at the dispatcher so the
-        # serialisation covers the kernel call and not the surrounding GPU work.
+        # `_build_shuffle_matrix` is `@njit(parallel=True)` and both residency helpers are reachable from `check_prospective_fe_pairs`, which runs a thread pool. Two
+        # threads inside one prange region aborts the process on macOS. Held here rather than at the dispatcher so the serialisation covers the kernel call and not the
+        # surrounding GPU work.
         with parallel_kernel_entry():
             y_all[1:, :] = _build_shuffle_matrix(np.asarray(classes_y_safe), np.uint64(base_seed), nperm).astype(np.int32)
     d_y = cp.asarray(np.ascontiguousarray(y_all))
@@ -334,13 +300,11 @@ def _resident_y_all_device_cupy(classes_y, classes_y_safe, base_seed, nperm, n, 
 def _resident_y_all_device_for_cupy(classes_y, classes_y_safe, base_seed, nperm, n, P):
     """Return a (P, n) int32 CUPY device array of [orig y; nperm shuffles] for ``batch_mi_with_noise_gate_cupy``.
 
-    When numba.cuda is ALSO available, this reuses ``_resident_y_all_device``'s cache via a ZERO-COPY
-    ``cp.asarray`` view (confirmed: cupy wraps a foreign CUDA-Array-Interface buffer by device pointer, no
-    copy - ``cp_view.data.ptr == numba_device_array.__cuda_array_interface__['data'][0]``) instead of a
-    second independent upload, so a cuda dispatch followed by a cupy dispatch on the SAME target (or
-    vice versa) shares the identical device buffer - true cross-backend dedup, not just a same-backend
-    cache. Falls back to the cupy-native ``_resident_y_all_device_cupy`` when numba.cuda is unavailable
-    (a cupy-only host), so that combination still gets the per-fit reuse win."""
+    When numba.cuda is ALSO available, this reuses ``_resident_y_all_device``'s cache via a ZERO-COPY ``cp.asarray`` view (confirmed: cupy wraps a foreign
+    CUDA-Array-Interface buffer by device pointer, no copy - ``cp_view.data.ptr == numba_device_array.__cuda_array_interface__['data'][0]``) instead of a second
+    independent upload, so a cuda dispatch followed by a cupy dispatch on the SAME target (or vice versa) shares the identical device buffer - true cross-backend
+    dedup, not just a same-backend cache. Falls back to the cupy-native ``_resident_y_all_device_cupy`` when numba.cuda is unavailable (a cupy-only host), so that
+    combination still gets the per-fit reuse win."""
     if cuda_available():
         return cupy().asarray(_resident_y_all_device(classes_y, classes_y_safe, base_seed, nperm, n, P))
     return _resident_y_all_device_cupy(classes_y, classes_y_safe, base_seed, nperm, n, P)
@@ -350,15 +314,12 @@ def _batch_mi_noise_gate_su_delegate(
     disc_2d, factors_nbins, classes_y, classes_y_safe, freqs_y, npermutations, base_seed, min_nonzero_confidence, use_su, dtype, threads_per_block
 ) -> np.ndarray:
     """SU-entropy noise gate: delegates to the CPU-entropy cuda twin, handing it the cached device shuffle matrix."""
-    # SU (Symmetric Uncertainty) has no on-device entropy form, so this delegates to the CPU-entropy
-    # ``batch_mi_with_noise_gate_cuda`` twin - but that twin's per-permutation loop used to rebuild
-    # (CPU Fisher-Yates) AND re-upload (H2D) the shuffled-y codes from scratch on every one of the
-    # ~30 noise-gate dispatches of a fit, even though the target/seed/nperm are fit-constant and the
-    # SAME (P, n) shuffle matrix is exactly what ``_resident_y_all_device`` already builds+caches for
-    # the non-SU resident path. Build/fetch that cached device matrix here and hand it through
-    # (``d_y_all_resident``) so the SU delegate slices its rows directly instead of re-shuffling +
-    # re-uploading - BIT-IDENTICAL (same LCG stream; a device-array row slice returns the exact bytes
-    # ``_fisher_yates_shuffle`` + ``to_device`` produced, confirmed no host round-trip).
+    # SU (Symmetric Uncertainty) has no on-device entropy form, so this delegates to the CPU-entropy ``batch_mi_with_noise_gate_cuda`` twin - but that twin's
+    # per-permutation loop used to rebuild (CPU Fisher-Yates) AND re-upload (H2D) the shuffled-y codes from scratch on every one of the ~30 noise-gate dispatches of a
+    # fit, even though the target/seed/nperm are fit-constant and the SAME (P, n) shuffle matrix is exactly what ``_resident_y_all_device`` already builds+caches for
+    # the non-SU resident path. Build/fetch that cached device matrix here and hand it through (``d_y_all_resident``) so the SU delegate slices its rows directly
+    # instead of re-shuffling + re-uploading - BIT-IDENTICAL (same LCG stream; a device-array row slice returns the exact bytes ``_fisher_yates_shuffle`` +
+    # ``to_device`` produced, confirmed no host round-trip).
     _n_su = int(disc_2d.shape[0])
     _nperm_su = int(npermutations) if npermutations and npermutations > 0 else 0
     _d_y_all_su = None
@@ -474,19 +435,16 @@ def batch_mi_with_noise_gate_cuda_resident(
     threads_per_block: "int | None" = None,
     d_disc_resident: cupy.ndarray | None = None,
 ) -> np.ndarray | None:
-    """FULL-GPU-RESIDENT noise gate: batched histogram (all perms, one launch) -> GPU MI kernel -> only
-    the (P, K) MI matrix D2H -> host gate decision. The entire permutation noise gate runs on the device
-    from resident counts (no per-perm counts D2H, no CPU entropy). Selection-equivalent to
-    ``batch_mi_with_noise_gate_cuda`` (same perm gate; GPU MI reproduces the CPU reduction order to fp
-    round-off). ``use_su`` has no GPU entropy form here -> delegates to the CPU-entropy cuda path.
+    """FULL-GPU-RESIDENT noise gate: batched histogram (all perms, one launch) -> GPU MI kernel -> only the (P, K) MI matrix D2H -> host gate decision. The entire
+    permutation noise gate runs on the device from resident counts (no per-perm counts D2H, no CPU entropy). Selection-equivalent to
+    ``batch_mi_with_noise_gate_cuda`` (same perm gate; GPU MI reproduces the CPU reduction order to fp round-off). ``use_su`` has no GPU entropy form here ->
+    delegates to the CPU-entropy cuda path.
 
-    RESIDENT-CODES HANDOFF (2026-06-21, gated): ``d_disc_resident`` - when the FE chunk binned the codes
-    ON the GPU and kept them resident - is the (n, K) DEVICE codes array (cupy or numba-cuda; consumed via
-    the CUDA Array Interface). Passing it lets the histogram kernel read the codes IN PLACE, skipping the
-    H2D re-upload of ``disc_2d`` (the codes were produced on the GPU, so re-uploading them is a pointless
-    round-trip). It MUST hold the SAME integer codes as ``disc_2d`` (the producer keeps the exact bytes it
-    D2H'd) -> counts, MI and the gate decision are BIT-IDENTICAL to the host-codes path. ``None`` (the
-    default, and any narrow-dtype mismatch) keeps the H2D-from-host path unchanged."""
+    RESIDENT-CODES HANDOFF (2026-06-21, gated): ``d_disc_resident`` - when the FE chunk binned the codes ON the GPU and kept them resident - is the (n, K) DEVICE
+    codes array (cupy or numba-cuda; consumed via the CUDA Array Interface). Passing it lets the histogram kernel read the codes IN PLACE, skipping the H2D
+    re-upload of ``disc_2d`` (the codes were produced on the GPU, so re-uploading them is a pointless round-trip). It MUST hold the SAME integer codes as
+    ``disc_2d`` (the producer keeps the exact bytes it D2H'd) -> counts, MI and the gate decision are BIT-IDENTICAL to the host-codes path. ``None`` (the default,
+    and any narrow-dtype mismatch) keeps the H2D-from-host path unchanged."""
     global _CUDA_SU_KERNEL
     if use_su:
         # Symmetric uncertainty runs from the same resident counts as MI, through its own reduction kernel; the host-entropy delegate stays the fallback
@@ -506,18 +464,15 @@ def batch_mi_with_noise_gate_cuda_resident(
     if K == 0 or n == 0:
         return fe_mi
 
-    # OOB SCREEN (FIX2): the batched-hist kernels use raw codes DIRECTLY as a flat shared-mem
-    # / counts offset (``cx * K_y + cy`` - _batch_mi_noise_gate_kernels.py:428/482) sized from
-    # nbins_col[k] and K_y. A -1 sentinel or a code >= its cardinality indexes outside the histogram ->
-    # cudaErrorIllegalAddress (a hard GPU crash). Screen the HOST codes here (cheap min/max) so an
-    # upstream OOB surfaces as a clear ValueError. Skipped when the codes are resident (binner-produced,
-    # already on-device): re-syncing them would defeat the resident-handoff and they are dense by contract.
+    # OOB SCREEN (FIX2): the batched-hist kernels use raw codes DIRECTLY as a flat shared-mem / counts offset (``cx * K_y + cy`` -
+    # _batch_mi_noise_gate_kernels.py:428/482) sized from nbins_col[k] and K_y. A -1 sentinel or a code >= its cardinality indexes outside the histogram ->
+    # cudaErrorIllegalAddress (a hard GPU crash). Screen the HOST codes here (cheap min/max) so an upstream OOB surfaces as a clear ValueError. Skipped when the codes
+    # are resident (binner-produced, already on-device): re-syncing them would defeat the resident-handoff and they are dense by contract.
     _bin_range_for_host_discrete(d_disc_resident, disc_2d, factors_nbins, classes_y, freqs_y)
-    # Lever C: HW-aware + KTC-tuned threads/block for the batched-hist launch (default 128 left
-    # the SM ~1/16 occupied; the row-loop parallelises across threads). When the caller did not pin a count
-    # (threads_per_block is None) look the per-host tuned count up from the kernel_tuning_cache (candidate set
-    # derived from device occupancy); falls back to 128 on any failure. Block size NEVER changes the integer
-    # counts -> MI + gate decision bit-identical. The KTC probe passes an explicit count (skips the lookup).
+    # Lever C: HW-aware + KTC-tuned threads/block for the batched-hist launch (default 128 left the SM ~1/16 occupied; the row-loop parallelises across threads). When
+    # the caller did not pin a count (threads_per_block is None) look the per-host tuned count up from the kernel_tuning_cache (candidate set derived from device
+    # occupancy); falls back to 128 on any failure. Block size NEVER changes the integer counts -> MI + gate decision bit-identical. The KTC probe passes an explicit
+    # count (skips the lookup).
     threads_per_block = _resolve_gate_threads(n, threads_per_block)
     K_y = int(freqs_y.shape[0])
     nbins_arr = np.asarray(factors_nbins, dtype=np.int64)
@@ -562,9 +517,8 @@ def batch_mi_with_noise_gate_cuda_resident(
     d_y = _resident_y_all_device(classes_y, classes_y_safe, base_seed, nperm, n, P)
 
     d_disc = resident_codes_on_device(d_disc_resident, disc_2d, n, K)
-    # offsets/nbins/freqs_y ARE fit-constant (the target's class table + the per-column bin-count layout
-    # recur across a fit's dispatches) - route through the content-keyed resident cache instead of a
-    # fresh to_device every call (see _histgate_upload).
+    # offsets/nbins/freqs_y ARE fit-constant (the target's class table + the per-column bin-count layout recur across a fit's dispatches) - route through the
+    # content-keyed resident cache instead of a fresh to_device every call (see _histgate_upload).
     d_off = _histgate_upload(offsets[:K], "histgate_off", np.int64)
     d_nb = _histgate_upload(nbins_arr, "histgate_nb", np.int32)
     # Intentional float64: device buffer the numba CUDA kernel reads or writes in double
@@ -583,9 +537,8 @@ def batch_mi_with_noise_gate_cuda_resident(
     # Intentional float64: device buffer the numba CUDA kernel reads or writes in double
     d_out = _nb_cuda.device_array((P, K), dtype=np.float64)
 
-    # Shared-mem privatized hist when the per-column histogram (max nb_k * K_y int32) fits the device
-    # shared budget (kills the global-atomic contention the metrics exposed); else the global-atomic
-    # kernel (any-cardinality fallback). Bit-identical either way.
+    # Shared-mem privatized hist when the per-column histogram (max nb_k * K_y int32) fits the device shared budget (kills the global-atomic contention the metrics
+    # exposed); else the global-atomic kernel (any-cardinality fallback). Bit-identical either way.
     _max_hist = int(nbins_arr.max()) * K_y if K > 0 else 0
     _sh_bytes = _max_hist * 4
     _sh_budget = _cuda_shared_mem_per_block()
@@ -625,19 +578,14 @@ def batch_mi_with_noise_gate_cuda(
 ) -> np.ndarray:
     """numba.cuda GPU twin of ``batch_mi_with_noise_gate``. BIT-IDENTICAL.
 
-    GPU work: a global-atomic joint-histogram kernel (one block per column) over
-    the original y and each CPU-shuffled y. MI reduced from the integer counts on
-    the CPU via ``_mi_from_counts_cpu`` (bit-exact). Raises ``RuntimeError`` if
-    numba.cuda is unavailable.
+    GPU work: a global-atomic joint-histogram kernel (one block per column) over the original y and each CPU-shuffled y. MI reduced from the integer counts on the
+    CPU via ``_mi_from_counts_cpu`` (bit-exact). Raises ``RuntimeError`` if numba.cuda is unavailable.
 
-    ``d_y_all_resident`` - an optional cached (P, n) int32 device matrix (row 0 = original ``classes_y``,
-    rows 1.. = the ``nperm`` Fisher-Yates shuffles), typically ``_resident_y_all_device``'s return value.
-    When given, each per-target pass slices the matching row directly (a device view, no host round-trip)
-    INSTEAD OF rebuilding the shuffle on the CPU and re-uploading it - the SU delegate in
-    ``batch_mi_with_noise_gate_cuda_resident`` passes this so the fit-constant shuffle stream is uploaded
-    ONCE per fit instead of once per dispatch. Row slicing returns the exact bytes the CPU
-    shuffle+``to_device`` path would have produced (same LCG stream), so this is bit-identical; ``None``
-    (the default) keeps the original per-call CPU-shuffle + H2D path unchanged.
+    ``d_y_all_resident`` - an optional cached (P, n) int32 device matrix (row 0 = original ``classes_y``, rows 1.. = the ``nperm`` Fisher-Yates shuffles), typically
+    ``_resident_y_all_device``'s return value. When given, each per-target pass slices the matching row directly (a device view, no host round-trip) INSTEAD OF
+    rebuilding the shuffle on the CPU and re-uploading it - the SU delegate in ``batch_mi_with_noise_gate_cuda_resident`` passes this so the fit-constant shuffle
+    stream is uploaded ONCE per fit instead of once per dispatch. Row slicing returns the exact bytes the CPU shuffle+``to_device`` path would have produced (same
+    LCG stream), so this is bit-identical; ``None`` (the default) keeps the original per-call CPU-shuffle + H2D path unchanged.
     """
     global _CUDA_HIST_KERNEL
     if not cuda_available():
@@ -662,17 +610,15 @@ def batch_mi_with_noise_gate_cuda(
     offsets[1:] = np.cumsum(per_col_size)
     total_size = int(offsets[K])
 
-    # disc_2d is the FE-candidate matrix - varies per dispatch (a different candidate-column chunk each
-    # time), so it is NOT fit-constant and is left as a plain per-call upload (see the twin resident
-    # function's identical reasoning for its own d_disc fallback).
+    # disc_2d is the FE-candidate matrix - varies per dispatch (a different candidate-column chunk each time), so it is NOT fit-constant and is left as a plain
+    # per-call upload (see the twin resident function's identical reasoning for its own d_disc fallback).
     d_disc = _nb_cuda.to_device(np.ascontiguousarray(disc_2d, dtype=np.int32))
     # offsets/nbins ARE fit-constant across a fit's dispatches -> content-keyed resident cache.
     d_off = _histgate_upload(offsets[:K], "histgate_off", np.int64)
     d_nb = _histgate_upload(nbins_arr, "histgate_nb", np.int32)
 
-    # One block per column; for tiny K the grid is small (low-occupancy) - the
-    # cupy backend is preferred at the realistic large-batch sizes where GPU wins,
-    # so silence the cosmetic NumbaPerformanceWarning here.
+    # One block per column; for tiny K the grid is small (low-occupancy) - the cupy backend is preferred at the realistic large-batch sizes where GPU wins, so silence
+    # the cosmetic NumbaPerformanceWarning here.
     from mlframe.utils.warning_filters import silenced_once as _silenced_once
 
     try:
@@ -706,11 +652,9 @@ def batch_mi_with_noise_gate_cuda(
         return gate_from_mi_auto(original_mi, [], 0, min_nonzero_confidence)
 
     cy_safe = np.asarray(classes_y_safe)
-    # bench-attempt-rejected (2026-06-07): perm-reduction early-exit (see cupy-v2 path) -
-    # BYTE-IDENTICAL but no scene wall win; keep full reduction + _gate_from_mi.
-    # The per-column MI reduction is batched into one njit call per permutation
-    # (_mi_columns_from_counts_cpu) - skips columns where original_mi<=0 exactly as the
-    # old inner loop did; bit-identical, kills the 224k per-call dispatch overhead.
+    # bench-attempt-rejected (2026-06-07): perm-reduction early-exit (see cupy-v2 path) - BYTE-IDENTICAL but no scene wall win; keep full reduction + _gate_from_mi.
+    # The per-column MI reduction is batched into one njit call per permutation (_mi_columns_from_counts_cpu) - skips columns where original_mi<=0 exactly as the old
+    # inner loop did; bit-identical, kills the 224k per-call dispatch overhead.
     perm_mis = []
     for i in range(npermutations):
         if d_y_all_resident is not None:
@@ -724,9 +668,8 @@ def batch_mi_with_noise_gate_cuda(
     return gate_from_mi_auto(original_mi, perm_mis, npermutations, min_nonzero_confidence)
 
 
-# Backend chooser + tuner (mirrors batch_pair_mi_gpu.py). Sweep grid, code-version, and the
-# get_or_tune dispatch decision live in the sibling module; carved out to keep this file under
-# the 1k-LOC ceiling. Re-exported below so every import path resolves.
+# Backend chooser + tuner (mirrors batch_pair_mi_gpu.py). Sweep grid, code-version, and the get_or_tune dispatch decision live in the sibling module; carved out
+# to keep this file under the 1k-LOC ceiling. Re-exported below so every import path resolves.
 from ._batch_mi_noise_gate_tuning import (
     _BMING_SWEEP_N_ROWS,
     _BMING_SWEEP_N_COLS,
@@ -752,26 +695,22 @@ def dispatch_batch_mi_with_noise_gate_gpu(
     dtype: type = np.int32,
     force_backend: str | None = None,
 ) -> tuple[np.ndarray, str] | None:
-    """Run the chosen GPU backend, returning ``(fe_mi, backend_name)`` or ``None``
-    when GPU is unavailable / not chosen (so the caller falls back to the CPU
-    kernel). Mirrors ``dispatch_batch_pair_mi``'s force_backend + availability
-    guards. The CPU kernel is NOT run here - the caller owns the CPU path.
+    """Run the chosen GPU backend, returning ``(fe_mi, backend_name)`` or ``None`` when GPU is unavailable / not chosen (so the caller falls back to the CPU kernel).
+    Mirrors ``dispatch_batch_pair_mi``'s force_backend + availability guards. The CPU kernel is NOT run here - the caller owns the CPU path.
     """
     from ._gpu_policy import gpu_globally_disabled
 
     if gpu_globally_disabled():
-        # This dispatcher never had its own
-        # MLFRAME_DISABLE_GPU/CUDA_VISIBLE_DEVICES self-check, unlike its dispatch_batch_pair_mi and
-        # dispatch_friend_graph_stats siblings - it relied entirely on its caller checking first.
+        # This dispatcher never had its own MLFRAME_DISABLE_GPU/CUDA_VISIBLE_DEVICES self-check, unlike its dispatch_batch_pair_mi and dispatch_friend_graph_stats
+        # siblings - it relied entirely on its caller checking first.
         return None
 
     n = int(disc_2d.shape[0])
     K = int(disc_2d.shape[1])
 
-    # ABSOLUTE cushion guard: on a near-full / SHARED card return None so the caller runs the CPU
-    # kernel, BEFORE the per-tile relative ``free_b * 0.35`` budget below (computed only after the pool may have
-    # already eaten the device). The dominant device buffer is the (rows, n*K) int index array; estimate one
-    # y-row's worth as the cushion's bytes_needed. Pure ADD - tightens, never loosens; permissive without cupy.
+    # ABSOLUTE cushion guard: on a near-full / SHARED card return None so the caller runs the CPU kernel, BEFORE the per-tile relative ``free_b * 0.35`` budget below
+    # (computed only after the pool may have already eaten the device). The dominant device buffer is the (rows, n*K) int index array; estimate one y-row's worth as
+    # the cushion's bytes_needed. Pure ADD - tightens, never loosens; permissive without cupy.
     try:
         from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 
@@ -858,9 +797,8 @@ def dispatch_batch_mi_with_noise_gate_gpu(
                 "cuda",
             )
         except Exception as e:
-            # numba's CudaAPIError/CudaDriverError derive
-            # directly from Exception, not RuntimeError - broaden to match the already-fixed
-            # dispatch_batch_pair_mi sibling so a genuine CUDA driver fault can't escape uncaught.
+            # numba's CudaAPIError/CudaDriverError derive directly from Exception, not RuntimeError - broaden to match the already-fixed dispatch_batch_pair_mi sibling so a
+            # genuine CUDA driver fault can't escape uncaught.
             log_throttle(
                 logger, "batch_mi_noise_gate_cuda_failed", logging.WARNING,
                 "batch_mi_noise_gate cuda backend failed (%s: %s); falling back to the CPU kernel", type(e).__name__, e,
@@ -869,8 +807,7 @@ def dispatch_batch_mi_with_noise_gate_gpu(
     return None  # CPU region (or GPU failed) -> caller runs the CPU kernel
 
 
-# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels
-# discover + batch-tune batch_mi_noise_gate. GPU-capable (cuda/cupy backends).
+# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels discover + batch-tune batch_mi_noise_gate. GPU-capable (cuda/cupy backends).
 try:
     from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 

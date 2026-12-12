@@ -19,12 +19,10 @@ def _bin_with_train_edges(
     test_vals: np.ndarray,
     nbins: int,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Quantile-bin train_vals at ``nbins`` equi-frequency cuts; apply the
-    SAME cut edges to test_vals (np.searchsorted with right=False).
+    """Quantile-bin train_vals at ``nbins`` equi-frequency cuts; apply the SAME cut edges to test_vals (np.searchsorted with right=False).
 
-    Returns ``(train_bins, test_bins)`` as int64 arrays. Edges fitted on
-    train only -> no leakage from test rows into the binning step.
-    Constant columns (only 1 unique edge) collapse to bin 0 everywhere.
+    Returns ``(train_bins, test_bins)`` as int64 arrays. Edges fitted on train only -> no leakage from test rows into the binning step. Constant columns (only 1
+    unique edge) collapse to bin 0 everywhere.
     """
     train = np.ascontiguousarray(train_vals, dtype=np.float64)  # Intentional float64: train operand for the three-gate MI statistic
     test = np.ascontiguousarray(test_vals, dtype=np.float64)  # Intentional float64: test operand for the three-gate MI statistic
@@ -56,19 +54,13 @@ def _bin_with_train_edges_batched(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Batched-across-columns equivalent of :func:`_bin_with_train_edges`.
 
-    For a single fold, fit equi-frequency quantile edges on the TRAIN rows of
-    ALL columns at once via one ``np.quantile(train_arr, qs, axis=0)`` call,
-    then apply those train-fitted edges (per-column ``np.searchsorted``) to both
-    the train and test rows of every column. The edges depend ONLY on the train
-    rows - test rows never influence a cut boundary - so this is the SAME
-    leakage-free K-fold OOF binning the scalar per-column path produces, just
-    vectorised across columns (one quantile partition for the batch instead of
-    ``p`` separate calls).
+    For a single fold, fit equi-frequency quantile edges on the TRAIN rows of ALL columns at once via one ``np.quantile(train_arr, qs, axis=0)`` call, then apply
+    those train-fitted edges (per-column ``np.searchsorted``) to both the train and test rows of every column. The edges depend ONLY on the train rows - test rows
+    never influence a cut boundary - so this is the SAME leakage-free K-fold OOF binning the scalar per-column path produces, just vectorised across columns (one
+    quantile partition for the batch instead of ``p`` separate calls).
 
-    Bit-identical to looping :func:`_bin_with_train_edges` over columns: the inner
-    quantile cuts ``qs = linspace(0, 1, nbins+1)[1:-1]``, the per-column
-    ``np.unique`` edge dedup, and the ``side='right'`` searchsorted convention all
-    match exactly, including the degenerate empty-edges (constant column -> bin 0)
+    Bit-identical to looping :func:`_bin_with_train_edges` over columns: the inner quantile cuts ``qs = linspace(0, 1, nbins+1)[1:-1]``, the per-column
+    ``np.unique`` edge dedup, and the ``side='right'`` searchsorted convention all match exactly, including the degenerate empty-edges (constant column -> bin 0)
     and empty-quantile (nbins<=1) cases.
 
     Parameters
@@ -86,9 +78,8 @@ def _bin_with_train_edges_batched(
     qs = np.linspace(0.0, 1.0, int(nbins) + 1)[1:-1]
     if qs.size == 0 or n_train == 0 or p == 0:
         return train_bins, test_bins
-    # One batched quantile partition for all columns -> (qs.size, p). This is the
-    # whole point: amortise the partition-based selector across columns instead of
-    # p separate np.quantile calls, while keeping the edges train-row-only.
+    # One batched quantile partition for all columns -> (qs.size, p). This is the whole point: amortise the partition-based selector across columns instead of p
+    # separate np.quantile calls, while keeping the edges train-row-only.
     with np.errstate(invalid="ignore"):
         edges_all = np.quantile(train, qs, axis=0)  # shape (qs.size, p)
     # a column with a NaN in the TEST block goes through the scalar path too: searchsorted would put NaN in the top bin, the scalar path gives it its own bin
@@ -106,19 +97,16 @@ def _bin_with_train_edges_batched(
 
 
 def _quantile_bin_batched(mat: np.ndarray, nbins: int, dtype: "np.dtype | type" = np.int64) -> np.ndarray:
-    """Column-batched equivalent of ``_mi_greedy_cmi_fe._quantile_bin``: one ``np.quantile(mat, qs,
-    axis=0)`` call over every ALL-FINITE column instead of ``p`` separate per-column ``np.quantile``
-    calls (the O(n log n) partition-select cost ``_quantile_bin`` pays once per column).
+    """Column-batched equivalent of ``_mi_greedy_cmi_fe._quantile_bin``: one ``np.quantile(mat, qs, axis=0)`` call over every ALL-FINITE column instead of ``p``
+    separate per-column ``np.quantile`` calls (the O(n log n) partition-select cost ``_quantile_bin`` pays once per column).
 
-    Bit-identical to looping ``_quantile_bin`` over columns (verified empirically over 500 randomized
-    trials incl. skewed/tied/constant/NaN-bearing columns): same ``qs = linspace(0, 1, nbins + 1)``
-    INCLUDING the 0th/100th percentile, same per-column ``np.unique`` dedup, same ``edges[1:-1]`` trim,
-    same ``<=2``-edge degenerate handling, same ``side='right'`` searchsorted convention.
+    Bit-identical to looping ``_quantile_bin`` over columns (verified empirically over 500 randomized trials incl. skewed/tied/constant/NaN-bearing columns): same
+    ``qs = linspace(0, 1, nbins + 1)`` INCLUDING the 0th/100th percentile, same per-column ``np.unique`` dedup, same ``edges[1:-1]`` trim, same ``<=2``-edge
+    degenerate handling, same ``side='right'`` searchsorted convention.
 
-    NOT the same algorithm as :func:`_bin_with_train_edges_batched` (which computes ONLY the inner
-    ``linspace(0, 1, nbins + 1)[1:-1]`` percentiles directly, never the 0th/100th) - that convention
-    silently diverges from ``_quantile_bin`` whenever a middle percentile collides with the true min/max
-    (measured ~40% mismatch rate on tied/skewed synthetic columns), so it is deliberately NOT reused here.
+    NOT the same algorithm as :func:`_bin_with_train_edges_batched` (which computes ONLY the inner ``linspace(0, 1, nbins + 1)[1:-1]`` percentiles directly, never
+    the 0th/100th) - that convention silently diverges from ``_quantile_bin`` whenever a middle percentile collides with the true min/max (measured ~40% mismatch
+    rate on tied/skewed synthetic columns), so it is deliberately NOT reused here.
 
     Columns containing any non-finite value fall back to the scalar ``_quantile_bin`` per column
     (mirrors that function's own finite-mask branch, not worth vectorizing for the rare partial-NaN case).
@@ -162,28 +150,23 @@ def _cmi_gate_scores(
 ) -> dict[str, float]:
     """``CMI(eng_col; y | support_joint)`` for every engineered column.
 
-    Mirrors the Layer 60 marginal-MI / CMI computation path: bin every
-    column with quantile cuts, build the support joint via dense
-    renumbering, then call the shared Miller-Madow-corrected CMI helper.
+    Mirrors the Layer 60 marginal-MI / CMI computation path: bin every column with quantile cuts, build the support joint via dense renumbering, then call the
+    shared Miller-Madow-corrected CMI helper.
 
     Notes
     -----
-    * When ``current_support`` is empty, returns ``{}`` - caller must
-      skip Gate 3 in that case. We deliberately do NOT collapse to
-      marginal MI here because the marginal MI is ALREADY the basis of
-      Gate 1; calling it again would double-count.
-    * When ``y_int`` has < 2 unique classes, CMI is ill-defined; we
-      return zero for every engineered column (the gate will admit
-      nothing, which is the safe default).
+    * When ``current_support`` is empty, returns ``{}`` - caller must skip Gate 3 in that case. We deliberately do NOT collapse to marginal MI here because the
+      marginal MI is ALREADY the basis of Gate 1; calling it again would double-count.
+    * When ``y_int`` has < 2 unique classes, CMI is ill-defined; we return zero for every engineered column (the gate will admit nothing, which is the safe
+      default).
     """
     if current_support.empty or current_support.shape[1] == 0:
         return {}
     if np.unique(y_int).size < 2:
         return {c: 0.0 for c in engineered_X.columns}
-    # Build the support joint key. Batched via _quantile_bin_batched - one np.quantile call
-    # per matrix instead of one per column; bit-identical to the scalar _quantile_bin loop (see that
-    # function's docstring for the verified-equivalence note).
-    # float32 support columns stay float32 (the same values, coded on the device like the engineered block below); anything else is widened as before
+    # Build the support joint key. Batched via _quantile_bin_batched - one np.quantile call per matrix instead of one per column; bit-identical to the scalar
+    # _quantile_bin loop (see that function's docstring for the verified-equivalence note). float32 support columns stay float32 (the same values, coded on the device
+    # like the engineered block below); anything else is widened as before
     sup_f32 = all(dt == np.float32 for dt in current_support.dtypes)
     sup_mat = current_support.to_numpy(
         # Intentional float64: quantile binning and CMI read the columns in double, as the host three-gate scorer

@@ -1,9 +1,7 @@
 """Regression: the pipeline JSON-roundtrip disk cache must key on a stable content hash.
 
-Pre-fix the key was builtin ``hash(_js)``, which is salted per process by PYTHONHASHSEED,
-so every fresh process missed the on-disk verdict 100% of the time -- defeating the disk
-cache entirely. The key must be a pure function of the JSON content, identical across runs
-with different hash seeds.
+Pre-fix the key was builtin ``hash(_js)``, which is salted per process by PYTHONHASHSEED, so every fresh process missed the on-disk verdict 100% of the time --
+defeating the disk cache entirely. The key must be a pure function of the JSON content, identical across runs with different hash seeds.
 """
 
 from __future__ import annotations

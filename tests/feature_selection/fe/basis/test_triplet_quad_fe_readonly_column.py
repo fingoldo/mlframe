@@ -1,14 +1,11 @@
 """Regression: triplet/quadruplet cross-basis FE must not crash on a read-only input column.
 
-``generate_triplet_cross_basis_features`` / ``generate_quadruplet_cross_basis_features`` pulled each leg via
-``np.asarray(X[col].to_numpy(), dtype=_dt)``, which is a NO-OP (no copy) when the source column already has
-dtype ``_dt`` -- e.g. a zero-copy Arrow-backed pandas view, or a frozen MRMR-fit-cache array reused via
-``fe_append_columns`` from an earlier FE stage. The subsequent in-place ``np.copyto(x, ...)`` NaN-repair then
-raised ``ValueError: assignment destination is read-only`` on any such column containing a NaN/Inf, degrading
-the WHOLE triplet/quadruplet stage (the surrounding try/except in ``_mrmr_fit_impl`` swallows it and logs
-"continuing without triplet-FE columns"). Fixed by switching to ``np.array(..., dtype=_dt)`` (always copies),
-matching the sibling pair-cross (``_orth_pair_cross_fe.py``) and GPU-resident (``_gpu_resident_cross_basis.py``)
-generators, which already used this pattern.
+``generate_triplet_cross_basis_features`` / ``generate_quadruplet_cross_basis_features`` pulled each leg via ``np.asarray(X[col].to_numpy(), dtype=_dt)``, which
+is a NO-OP (no copy) when the source column already has dtype ``_dt`` -- e.g. a zero-copy Arrow-backed pandas view, or a frozen MRMR-fit-cache array reused via
+``fe_append_columns`` from an earlier FE stage. The subsequent in-place ``np.copyto(x, ...)`` NaN-repair then raised ``ValueError: assignment destination is
+read-only`` on any such column containing a NaN/Inf, degrading the WHOLE triplet/quadruplet stage (the surrounding try/except in ``_mrmr_fit_impl`` swallows it
+and logs "continuing without triplet-FE columns"). Fixed by switching to ``np.array(..., dtype=_dt)`` (always copies), matching the sibling pair-cross
+(``_orth_pair_cross_fe.py``) and GPU-resident (``_gpu_resident_cross_basis.py``) generators, which already used this pattern.
 
 Surfaced by profiling/bug_hunt_fuzz_chains.py on a ``cats=1, input=polars_utf8, mrmr=True`` combo.
 """

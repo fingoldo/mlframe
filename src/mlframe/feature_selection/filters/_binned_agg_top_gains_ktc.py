@@ -1,5 +1,6 @@
 """Kernel-tuning entry of the permutation loop of ``linear_usability_keeps`` (per draw, the max over the candidates of the mean fold gain under the draw's argsort of uniform cell keys):
-numpy host loop against the device twin ``top_gains_dev``, swept in every placement. The key is the number of draws; the pair state of the sweep is fixed (seeded) and cached."""
+numpy host loop against the device twin ``top_gains_dev``, swept in every placement. The key is the number of draws; the pair state of the sweep is fixed (seeded) and cached.
+"""
 
 from __future__ import annotations
 

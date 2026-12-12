@@ -1,29 +1,20 @@
-"""Wave-19 follow-up sensor: .meta.json sidecar pattern reused at the
-three remaining persistence boundaries flagged by the audit.
+"""Wave-19 follow-up sensor: .meta.json sidecar pattern reused at the three remaining persistence boundaries flagged by the audit.
 
-Original wave-19 P0 #1 (49d68ab) added the sidecar to save_mlframe_model
-in training/io.py. This sensor pins three additional integrations:
+Original wave-19 P0 #1 (49d68ab) added the sidecar to save_mlframe_model in training/io.py. This sensor pins three additional integrations:
 
-1. P0 #3 -- training/ranker_suite.py write loop: per-flavor booster
-   joblib.dump now triggers _write_save_meta_sidecar so CB/LGB/XGB
-   minor-upgrade skew gets a WARN log at load instead of a cryptic
-   AttributeError deep in predict().
+1. P0 #3 -- training/ranker_suite.py write loop: per-flavor booster joblib.dump now triggers _write_save_meta_sidecar so CB/LGB/XGB minor-upgrade skew gets a
+   WARN log at load instead of a cryptic AttributeError deep in predict().
 
 2. P1 -- calibration/post.py per-calibrator joblib.dump now writes a
    sidecar. _PerClassIsotonicCalibrator / _PostHocMultiCalibratedModel
-   carry attributes (n_classes, is_exclusive, _target_type) whose
-   semantics could shift across mlframe versions.
+   carry attributes (n_classes, is_exclusive, _target_type) whose semantics could shift across mlframe versions.
 
-3. P1 -- inference/predict.py read_trained_models calls
-   validate_load_meta_sidecar before joblib.load so the operator sees
-   library-version drift instead of chasing a downstream crash.
+3. P1 -- inference/predict.py read_trained_models calls validate_load_meta_sidecar before joblib.load so the operator sees library-version drift instead of
+   chasing a downstream crash.
 
-All three sites are source-level guards: a behavioural fixture would
-require full ranker / calibrator / inference fixtures which already
-exist in their own dedicated test files; what we pin HERE is the
-contract that the sidecar helper is wired in at each call site.
-Failure mode: future refactor removes the wire-up, this sensor names
-the boundary that lost its version check.
+All three sites are source-level guards: a behavioural fixture would require full ranker / calibrator / inference fixtures which already exist in their own
+dedicated test files; what we pin HERE is the contract that the sidecar helper is wired in at each call site. Failure mode: future refactor removes the wire-up,
+this sensor names the boundary that lost its version check.
 """
 
 from __future__ import annotations
@@ -125,8 +116,7 @@ def test_inference_read_trained_models_validates_sidecar(tmp_path, caplog):
 
 
 def test_sidecar_helpers_remain_importable_from_io():
-    """The reusable sidecar helpers MUST stay public in training/io for
-    callers (ranker_suite / calibrator / inference predict) to use them."""
+    """The reusable sidecar helpers MUST stay public in training/io for callers (ranker_suite / calibrator / inference predict) to use them."""
     from mlframe.training.io import (
         _write_save_meta_sidecar,
         validate_load_meta_sidecar,
@@ -135,8 +125,7 @@ def test_sidecar_helpers_remain_importable_from_io():
         _collect_lib_versions,
     )
 
-    # These are private-but-shared (single-underscore prefix) helpers; we
-    # rely on the contract that the public + adjacent callers use them.
+    # These are private-but-shared (single-underscore prefix) helpers; we rely on the contract that the public + adjacent callers use them.
     assert callable(_write_save_meta_sidecar)
     assert callable(validate_load_meta_sidecar)
     assert callable(load_save_meta_sidecar)

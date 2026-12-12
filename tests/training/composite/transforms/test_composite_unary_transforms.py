@@ -119,9 +119,8 @@ class TestYeoJohnsonY:
 
     @pytest.mark.parametrize("n", [500, 60_000])  # numpy path and numba path of the inverse
     def test_inner_prediction_past_asymptote_stays_in_train_range(self, n) -> None:
-        """For lambda < 0 the inverse has an asymptote at t = -1/lambda. An inner prediction past it used to hit the base
-        floor and come back as ~1e6 (lambda=-2), turning one row into a y-scale RMSE of thousands. It must now stay
-        inside the y range the transform was fitted on."""
+        """For lambda < 0 the inverse has an asymptote at t = -1/lambda. An inner prediction past it used to hit the base floor and come back as ~1e6 (lambda=-2), turning
+        one row into a y-scale RMSE of thousands. It must now stay inside the y range the transform was fitted on."""
         rng = np.random.default_rng(6)
         y = np.where(rng.random(n) < 0.8, 0.0, rng.lognormal(mean=2.0, sigma=2.0, size=n))
         params = yeo_johnson_y_fit(y)

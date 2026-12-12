@@ -1,19 +1,16 @@
 """Permuted-y NOISE-FLOOR feature-count selection for RFECV-style over-selection.
 
-On a noise-robust GBM the CV-vs-N curve is FLAT, so RFECV's band N-rules (one_se_max/min) land high and keep noise
-(measured: RFECV keeps 251/500 on madelon ~ all-features). Knockoff-FDR degenerates on correlated probes. This module
-implements a DIFFERENT mechanism that cuts the over-selection: compare the REAL per-N CV curve to a PERMUTED-y
-reference curve (same top-N feature sets, y shuffled). The PLATEAU rule stops at the smallest N past which the real
-curve's REMAINING climb is within the shuffled-y noise envelope - i.e. everything beyond N* is indistinguishable
-from noise.
+On a noise-robust GBM the CV-vs-N curve is FLAT, so RFECV's band N-rules (one_se_max/min) land high and keep noise (measured: RFECV keeps 251/500 on madelon ~
+all-features). Knockoff-FDR degenerates on correlated probes. This module implements a DIFFERENT mechanism that cuts the over-selection: compare the REAL per-N
+CV curve to a PERMUTED-y reference curve (same top-N feature sets, y shuffled). The PLATEAU rule stops at the smallest N past which the real curve's REMAINING
+climb is within the shuffled-y noise envelope - i.e. everything beyond N* is indistinguishable from noise.
 
 MEASURED (2026-06-04, post-hoc cut on a LightGBM-gain ranking): madelon 251 -> N*=8..16 (modal 12 over n_perm/seed),
-downstream lgbm 0.9135 (N=8) / 0.940 (N=12) vs all-features 0.872 and RFECV-251 0.868 (knn 0.61->0.91 as the noise
-probes uncurse the distance metric); synth guard N*=20 keeps base_recall 0.875 at AUC -0.007 (within noise) -> does
-NOT over-cut a real-signal curve. The 95th-percentile envelope needs n_perm large enough that the quantile is an interior order statistic
-(default 50; n_perm=3 makes it the MAX of 3 draws -> seed-unstable, anti-conservative floor). It is a POST-HOC cut on a feature
-RANKING + the data (not wired into RFECV's fit-time N-rule, which has no access to X/y at the dispatch stage and whose
-default config times out on wide frames); call it on a fitted model's importance ranking or any valid FI ordering.
+downstream lgbm 0.9135 (N=8) / 0.940 (N=12) vs all-features 0.872 and RFECV-251 0.868 (knn 0.61->0.91 as the noise probes uncurse the distance metric); synth
+guard N*=20 keeps base_recall 0.875 at AUC -0.007 (within noise) -> does NOT over-cut a real-signal curve. The 95th-percentile envelope needs n_perm large
+enough that the quantile is an interior order statistic (default 50; n_perm=3 makes it the MAX of 3 draws -> seed-unstable, anti-conservative floor). It is a
+POST-HOC cut on a feature RANKING + the data (not wired into RFECV's fit-time N-rule, which has no access to X/y at the dispatch stage and whose default config
+times out on wide frames); call it on a fitted model's importance ranking or any valid FI ordering.
 
 The task (binary / multiclass / continuous) is inferred from y: binary -> roc_auc, multiclass -> one-vs-rest macro AUC,
 continuous -> R^2; classification uses StratifiedKFold, regression KFold. A stratified class with fewer members than the
@@ -37,10 +34,9 @@ logger = logging.getLogger(__name__)
 def noise_floor_plateau(n_grid: Sequence[int], real_curve: np.ndarray, perm_curves: np.ndarray, pct: float = 95.0) -> tuple[int, int, np.ndarray, np.ndarray]:
     """Smallest N past which the real curve's REMAINING climb is within the permuted-y noise envelope.
 
-    For each grid index i, ask whether ANY larger j adds real gain (real[j]-real[i]) exceeding the ``pct`` percentile
-    of the permuted incremental gain (perm[:,j]-perm[:,i]) over that same span. N* is the smallest N for which NO
-    larger j clears - the parsimonious analogue of RFECV's 'plateau' rule referenced to a permuted-y noise floor
-    instead of a fixed 1-SE band, so on a flat (noise-robust-GBM) real curve it stops where signal genuinely flattens.
+    For each grid index i, ask whether ANY larger j adds real gain (real[j]-real[i]) exceeding the ``pct`` percentile of the permuted incremental gain
+    (perm[:,j]-perm[:,i]) over that same span. N* is the smallest N for which NO larger j clears - the parsimonious analogue of RFECV's 'plateau' rule referenced to
+    a permuted-y noise floor instead of a fixed 1-SE band, so on a flat (noise-robust-GBM) real curve it stops where signal genuinely flattens.
 
     Parameters
     ----------
@@ -221,8 +217,7 @@ def select_features_noise_floor(estimator_factory: Callable, X: pd.DataFrame | n
         n_perm makes the envelope a high-variance sample maximum and the floor seed-unstable / anti-conservative.
     pct : noise-envelope percentile.
     stop_rule : ``"band"`` (default) cuts at the smallest N within the permuted-null spread of the real best score
-        (:func:`noise_floor_band`). ``"plateau"`` is the earlier increment rule (:func:`noise_floor_plateau`), kept for callers
-        that depend on it.
+        (:func:`noise_floor_band`). ``"plateau"`` is the earlier increment rule (:func:`noise_floor_plateau`), kept for callers that depend on it.
     rerank : ``"permutation"`` (default) re-ranks the features with a model fitted on each shuffled y (on at most 20,000 rows) so the null
         curve carries the same selection-on-the-labels optimism as the real ranking (B-F3). ``"none"`` reuses the real ranking for every
         shuffle: only valid for a ranking NOT fitted on the same rows, otherwise the null is uncalibrated and anti-conservative.
@@ -258,11 +253,10 @@ def select_features_noise_floor(estimator_factory: Callable, X: pd.DataFrame | n
         raise ValueError(f"select_features_noise_floor: stop_rule must be 'band' or 'plateau', got {stop_rule!r}")
     if rerank not in ("permutation", "none"):
         raise ValueError(f"select_features_noise_floor: rerank must be 'permutation' or 'none', got {rerank!r}")
-    # The envelope at each grid point is the ``pct`` percentile of ``n_perm`` permuted incremental gains. With a tiny
-    # n_perm the percentile is a high-variance extreme order statistic (n_perm=3 makes the 95th pct literally the MAX of
-    # 3 draws), so the floor jumps around with the seed and is anti-conservative. n_perm must be large enough that the
-    # ``pct`` percentile is an interpolated interior order statistic: require at least ceil(100/(100-pct)) draws so the
-    # requested quantile is not the sample maximum (e.g. >=20 for pct=95), and recommend >=50 for a stable estimate.
+    # The envelope at each grid point is the ``pct`` percentile of ``n_perm`` permuted incremental gains. With a tiny n_perm the percentile is a high-variance extreme
+    # order statistic (n_perm=3 makes the 95th pct literally the MAX of 3 draws), so the floor jumps around with the seed and is anti-conservative. n_perm must be
+    # large enough that the ``pct`` percentile is an interpolated interior order statistic: require at least ceil(100/(100-pct)) draws so the requested quantile is
+    # not the sample maximum (e.g. >=20 for pct=95), and recommend >=50 for a stable estimate.
     min_perm = math.ceil(100.0 / max(100.0 - pct, 1e-9))
     if n_perm < min_perm:
         logger.warning(

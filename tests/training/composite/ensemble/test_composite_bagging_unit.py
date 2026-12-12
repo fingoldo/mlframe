@@ -1,8 +1,7 @@
 """Unit tests for ``BaggedCompositeEstimator`` (composite/bagging.py).
 
 Cover: member count after fit, predict shape, predict_std non-negativity +
-exact-zero on identical members, sklearn clone, and determinism under a fixed
-seed.
+exact-zero on identical members, sklearn clone, and determinism under a fixed seed.
 """
 
 from __future__ import annotations
@@ -66,8 +65,7 @@ def test_predict_shape_and_std_nonneg():
 
 
 def test_std_zero_for_identical_members():
-    # Deterministic linear inner + no bootstrap + no seed variation -> every
-    # member is identical -> spread is exactly 0.
+    # Deterministic linear inner + no bootstrap + no seed variation -> every member is identical -> spread is exactly 0.
     """Std zero for identical members."""
     X, y = _make_composite_data()
     proto = CompositeTargetEstimator(

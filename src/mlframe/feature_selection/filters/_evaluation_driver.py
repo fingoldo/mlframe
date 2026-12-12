@@ -1,10 +1,8 @@
 """Per-thread candidate-evaluation driver carved out of ``evaluation.py`` (Tier E).
 
-Holds the workload orchestration cluster: the batched-GPU conditional-MI cache pre-fill helpers
-(``_gpu_cmi_prefill_enabled`` / ``_prefill_cond_MIs_gpu``) and the thread-worker entry points
-(``evaluate_candidates`` -> ``_evaluate_candidates_inner``) that loop over a workload and call
-``evaluate_candidate`` / ``handle_best_candidate`` (which remain in ``evaluation.py`` and are
-imported below). Re-exported from ``evaluation.py`` so every import path still resolves.
+Holds the workload orchestration cluster: the batched-GPU conditional-MI cache pre-fill helpers (``_gpu_cmi_prefill_enabled`` / ``_prefill_cond_MIs_gpu``) and
+the thread-worker entry points (``evaluate_candidates`` -> ``_evaluate_candidates_inner``) that loop over a workload and call ``evaluate_candidate`` /
+``handle_best_candidate`` (which remain in ``evaluation.py`` and are imported below). Re-exported from ``evaluation.py`` so every import path still resolves.
 
 See ``screen.py`` for the screening orchestrator that calls these functions.
 """
@@ -33,10 +31,9 @@ from .info_theory import (
     get_group_mi, set_group_mi,
 )
 
-# Helpers + the module-level JMIM cache stats deque live in the parent ``evaluation.py``. These are
-# imported LAZILY inside ``_evaluate_candidates_inner`` (see ``# lazy: avoids import cycle`` there)
-# rather than at module top, so the static module-level import graph has no ``_evaluation_driver ->
-# evaluation -> _evaluation_driver`` cycle while runtime behaviour is identical.
+# Helpers + the module-level JMIM cache stats deque live in the parent ``evaluation.py``. These are imported LAZILY inside ``_evaluate_candidates_inner`` (see ``#
+# lazy: avoids import cycle`` there) rather than at module top, so the static module-level import graph has no ``_evaluation_driver -> evaluation ->
+# _evaluation_driver`` cycle while runtime behaviour is identical.
 
 logger = logging.getLogger(__name__)
 
@@ -44,9 +41,8 @@ logger = logging.getLogger(__name__)
 def _gpu_cmi_prefill_enabled() -> bool:
     """Env kill-switch for the batched-GPU conditional-MI cache pre-fill (default ON).
 
-    ``MLFRAME_MRMR_GPU_CMI=0`` forces the legacy scalar CPU path (no pre-fill); any other
-    value (or unset) leaves the dispatcher in charge of CPU-vs-GPU routing. Read at call time
-    (not import) so tests can toggle it per-run via the environment / monkeypatch.
+    ``MLFRAME_MRMR_GPU_CMI=0`` forces the legacy scalar CPU path (no pre-fill); any other value (or unset) leaves the dispatcher in charge of CPU-vs-GPU routing.
+    Read at call time (not import) so tests can toggle it per-run via the environment / monkeypatch.
     """
     return _os.environ.get("MLFRAME_MRMR_GPU_CMI", "1") != "0"
 
@@ -65,35 +61,28 @@ def _prefill_cond_MIs_gpu(
     force=None,
 ):
     """Pre-populate ``cached_cond_MIs`` with batched-GPU ``I(X; Y | Z)`` so the ``@njit``
-    ``evaluate_gain`` redundancy loop hits the cache instead of running the serial scalar
-    ``conditional_mi`` (info_theory._entropy_kernels) per candidate.
+    ``evaluate_gain`` redundancy loop hits the cache instead of running the serial scalar ``conditional_mi`` (info_theory._entropy_kernels) per candidate.
 
     SCOPE — applies ONLY to the plain-CMI Fleuret branch that ``evaluate_gain`` actually takes:
 
       * ``mrmr_relevance_algo == 'fleuret'`` (the only branch keyed by ``arr2str(X)+'|'+arr2str(Z)``)
       * NOT ``use_su`` and NOT ``use_jmim`` (those branches skip the cache entirely)
-      * ``max_veteranes_interactions_order == 1`` - the batched kernel conditions on a SINGLE var
-        ``Z=[z]``; order >= 2 mixes multi-element ``Z`` the kernel does not cover, so it is left
-        on the exact scalar path (selection unchanged)
-      * ``selected_vars`` non-empty AND ``not use_simple_mode`` - otherwise the conditional branch
-        is never reached
+      * ``max_veteranes_interactions_order == 1`` - the batched kernel conditions on a SINGLE var ``Z=[z]``; order >= 2 mixes multi-element ``Z`` the kernel does not
+        cover, so it is left on the exact scalar path (selection unchanged)
+      * ``selected_vars`` non-empty AND ``not use_simple_mode`` - otherwise the conditional branch is never reached
       * single-var (order-1) candidates only (``len(X) == 1``)
 
-    For every selected var ``Z=[z]`` it calls the dispatch ONCE over all order-1 candidates and
-    writes the RAW CMI (the ``nexisting`` exponent is applied at READ time in ``evaluate_gain``;
-    do NOT pre-apply). Key format replicates ``evaluate_gain`` EXACTLY via the same ``@njit``
-    ``arr2str`` - a mismatch would silently disable the cache.
+    For every selected var ``Z=[z]`` it calls the dispatch ONCE over all order-1 candidates and writes the RAW CMI (the ``nexisting`` exponent is applied at READ
+    time in ``evaluate_gain``; do NOT pre-apply). Key format replicates ``evaluate_gain`` EXACTLY via the same ``@njit`` ``arr2str`` - a mismatch would silently
+    disable the cache.
 
-    SELECTION-EQUIVALENCE (not bit-identical): the GPU CMI reduces the four entropies from the joint
-    counts on-device (``_cmi_cuda._entropy_from_counts_axis``), parity ~1e-9 to the CPU scalar
-    ``conditional_mi`` (a different double precision reduction order over the nonzero bins). This is the SAME
-    parity bound the rest of the GPU MI path carries and is treated identically: a ranking flip needs two
-    candidates whose Fleuret gains sit within ~1e-9 - a pathological near-tie. Crucially the prefill is
-    ALL-OR-NOTHING per round: if ANY candidate is multi-element it returns 0 and the WHOLE round stays on
-    the exact scalar CPU path (see the ``len(X) != 1`` guard), and within a round it writes every order-1
-    ``(cand, z)`` CMI, so the candidates compared against each other use a CONSISTENT backend rather than a
-    GPU/CPU mix. A bit-exact alternative (D2H the integer counts + CPU-reduce) would defeat the entire
-    point of the batched kernel for a ~1e-9 P2 near-tie, so it is intentionally not taken.
+    SELECTION-EQUIVALENCE (not bit-identical): the GPU CMI reduces the four entropies from the joint counts on-device (``_cmi_cuda._entropy_from_counts_axis``),
+    parity ~1e-9 to the CPU scalar ``conditional_mi`` (a different double precision reduction order over the nonzero bins). This is the SAME parity bound the rest
+    of the GPU MI path carries and is treated identically: a ranking flip needs two candidates whose Fleuret gains sit within ~1e-9 - a pathological near-tie.
+    Crucially the prefill is ALL-OR-NOTHING per round: if ANY candidate is multi-element it returns 0 and the WHOLE round stays on the exact scalar CPU path (see
+    the ``len(X) != 1`` guard), and within a round it writes every order-1 ``(cand, z)`` CMI, so the candidates compared against each other use a CONSISTENT backend
+    rather than a GPU/CPU mix. A bit-exact alternative (D2H the integer counts + CPU-reduce) would defeat the entire point of the batched kernel for a ~1e-9 P2
+    near-tie, so it is intentionally not taken.
 
     Routing is delegated to ``conditional_mi_batched_dispatch`` (size/HW gate via the
     kernel_tuning_cache; GPU only when beneficial+available). ANY failure falls back silently:
@@ -109,8 +98,7 @@ def _prefill_cond_MIs_gpu(
         return 0
     if int(max_veteranes_interactions_order) != 1:
         return 0
-    # SU / JMIM branches bypass the cache -> a pre-fill would be dead weight (and SU is a different
-    # quantity). Read the thread-locals the kernel respects.
+    # SU / JMIM branches bypass the cache -> a pre-fill would be dead weight (and SU is a different quantity). Read the thread-locals the kernel respects.
     if use_su_normalization() or use_jmim_aggregator():
         return 0
 
@@ -133,32 +121,25 @@ def _prefill_cond_MIs_gpu(
         # Candidate-key strings are z-independent - build them once, reuse across every z below.
         cand_keys = [arr2str(np.asarray([ci], dtype=np.int64)) for ci in cand_indices]
 
-        # Shadow the numba typed-dict's keys in a plain Python set for this call's membership checks
-        # (cProfile, wellbore fit: numba.typed.typeddict.__contains__ cost 40.5s / 1.6M calls,
-        # ~1613570 of them from the missing_pos scan below - EVERY (candidate, z) membership check crosses
-        # the Python<->numba boundary individually. A python 'x in str_key' against a numba typed Dict pays
-        # real per-call marshaling overhead: measured ~25us/check vs ~0.2us against a plain python set/dict,
-        # ~120x. One bulk `set(cached_cond_MIs.keys())` per call (cost scales with dict SIZE, done once)
-        # replaces N_missing_checks cross-boundary lookups (cost scales with candidates x selected_vars,
-        # done every round) - a clear net win once check-count exceeds dict-size, which happens quickly as
-        # selected_vars grows across rounds. Read-only snapshot; the real numba dict below is still the one
-        # ``evaluate_gain`` reads from and the one every write (here + evaluation.py's scalar-path cache
-        # fill) targets, so no staleness risk - a key written by that OTHER path after this snapshot is
-        # simply treated as "missing" here too (re-dispatched, then overwritten with the same value at
-        # write time - redundant work, never a correctness bug: the CMI value is a pure function of
-        # (cand, z), not of which path filled it first).
+        # Shadow the numba typed-dict's keys in a plain Python set for this call's membership checks (cProfile, wellbore fit: numba.typed.typeddict.__contains__ cost
+        # 40.5s / 1.6M calls, ~1613570 of them from the missing_pos scan below - EVERY (candidate, z) membership check crosses the Python<->numba boundary individually. A
+        # python 'x in str_key' against a numba typed Dict pays real per-call marshaling overhead: measured ~25us/check vs ~0.2us against a plain python set/dict, ~120x.
+        # One bulk `set(cached_cond_MIs.keys())` per call (cost scales with dict SIZE, done once) replaces N_missing_checks cross-boundary lookups (cost scales with
+        # candidates x selected_vars, done every round) - a clear net win once check-count exceeds dict-size, which happens quickly as selected_vars grows across rounds.
+        # Read-only snapshot; the real numba dict below is still the one ``evaluate_gain`` reads from and the one every write (here + evaluation.py's scalar-path cache
+        # fill) targets, so no staleness risk - a key written by that OTHER path after this snapshot is simply treated as "missing" here too (re-dispatched, then
+        # overwritten with the same value at write time - redundant work, never a correctness bug: the CMI value is a pure function of (cand, z), not of which path filled
+        # it first).
         cached_keys_shadow = set(typed_keys(cached_cond_MIs))
         n_written = 0
         for z in selected_vars:
             z_idx = int(z)
             z_key_arr = np.asarray([z_idx], dtype=np.int32)
             z_str = arr2str(z_key_arr)
-            # Dispatch ONLY the (cand, z) pairs missing from the cache. The greedy loop calls this
-            # prefill EVERY round with the full selected_vars list, but each round adds just ONE new z -
-            # every (surviving-candidate, older-z) CMI was already computed and cached in a prior round,
-            # and the old code recomputed the ENTIRE (candidates x z) matrix per round only to discard
-            # the already-cached values at write time (measured on the wellbore-100k profile: 4375
-            # dispatches / ~500s of _cpu_cmi_loop, the single largest FE-phase hotspot, mostly redundant).
+            # Dispatch ONLY the (cand, z) pairs missing from the cache. The greedy loop calls this prefill EVERY round with the full selected_vars list, but each round adds
+            # just ONE new z - every (surviving-candidate, older-z) CMI was already computed and cached in a prior round, and the old code recomputed the ENTIRE (candidates x
+            # z) matrix per round only to discard the already-cached values at write time (measured on the wellbore-100k profile: 4375 dispatches / ~500s of _cpu_cmi_loop,
+            # the single largest FE-phase hotspot, mostly redundant).
             missing_pos = [j for j, ck in enumerate(cand_keys) if (ck + "|" + z_str) not in cached_keys_shadow]
             if not missing_pos:
                 continue
@@ -211,14 +192,10 @@ def evaluate_candidates(
     verbose: int = 1,
     ndigits: int = 5,
     use_simple_mode: bool = True,
-    # The SU/JMIM/BUR thread-locals MUST be re-published
-    # into the worker thread. ``threading.local`` does NOT propagate across
-    # joblib workers (even with backend='threading', new threads in the
-    # pool have their own local namespace), so reads from inside the worker
-    # would silently see the default ``False`` / ``0.0`` even though the
-    # main thread set them. Snapshot the main-thread values in
-    # ``_confirm_predictor`` and forward as explicit kwargs; the worker
-    # republishes them at entry and resets in finally.
+    # The SU/JMIM/BUR thread-locals MUST be re-published into the worker thread. ``threading.local`` does NOT propagate across joblib workers (even with
+    # backend='threading', new threads in the pool have their own local namespace), so reads from inside the worker would silently see the default ``False`` / ``0.0``
+    # even though the main thread set them. Snapshot the main-thread values in ``_confirm_predictor`` and forward as explicit kwargs; the worker republishes them at
+    # entry and resets in finally.
     use_su: bool = False,
     use_jmim: bool = False,
     bur_lambda: float = 0.0,
@@ -231,13 +208,10 @@ def evaluate_candidates(
     random_seed: Optional[int] = None,
 ) -> tuple:
     """Thread-worker entry point: re-publish the ``threading.local`` toggles (SU/JMIM/Bur-lambda/relax-mrmr/PID/CMI-perm/CPT/Miller-Madow/group-MI) into this worker thread, run ``_evaluate_candidates_inner`` over the workload, then restore the prior thread-local values in ``finally`` so a reused worker doesn't leak this call's settings into the next dispatch."""
-    # Worker-thread re-publish of the SU/JMIM/BUR toggles. The
-    # try/finally guarantees we don't pollute the worker thread's locals
-    # if the same worker is re-used for a subsequent dispatch with
-    # different settings. mi_miller_madow is forwarded alongside the other six:
-    # threading.local does not cross into joblib workers, so without it the
-    # mi_correction='miller_madow' bias-correction was a silent no-op in the
-    # parallel greedy loop (mi_or_su / the class-MI kernels consult this toggle).
+    # Worker-thread re-publish of the SU/JMIM/BUR toggles. The try/finally guarantees we don't pollute the worker thread's locals if the same worker is re-used for a
+    # subsequent dispatch with different settings. mi_miller_madow is forwarded alongside the other six:
+    # threading.local does not cross into joblib workers, so without it the mi_correction='miller_madow' bias-correction was a silent no-op in the parallel greedy
+    # loop (mi_or_su / the class-MI kernels consult this toggle).
     _prev_su = use_su_normalization()
     _prev_jmim = use_jmim_aggregator()
     _prev_bur = get_bur_lambda()
@@ -348,10 +322,9 @@ def _seed_numba_caches(entropy_cache: Any, cached_cond_MIs: Any, cached_jmim_MIs
     entropy_cache_dict = typed_dict_from(entropy_cache)
     cached_cond_MIs_dict = typed_dict_from(cached_cond_MIs)
 
-    # JMIM joint-MI cache, built the SAME way as cached_cond_MIs (numba typed
-    # dict seeded from the optional python dict the caller threads through; merged back to a
-    # plain python dict at the return boundary so nothing non-picklable escapes onto an
-    # instance). Keyed on arr2str({X} u Z); only the JMIM branch of evaluate_gain touches it.
+    # JMIM joint-MI cache, built the SAME way as cached_cond_MIs (numba typed dict seeded from the optional python dict the caller threads through; merged back to a
+    # plain python dict at the return boundary so nothing non-picklable escapes onto an instance). Keyed on arr2str({X} u Z); only the JMIM branch of evaluate_gain
+    # touches it.
     cached_jmim_MIs_dict = typed_dict_from(cached_jmim_MIs)
     # 1-element int64 hit counter, mutated in place by the @njit evaluate_gain on every
     # JMIM cache read-hit (an array, since @njit cannot mutate a python scalar by ref).
@@ -372,8 +345,7 @@ def _evaluate_candidates_inner(
     random_seed=None,
 ) -> tuple:
     """Score every candidate in ``workload`` (serial loop over ``evaluate_candidate``), tracking the running best gain/candidate and updating ``partial_gains``/the MI caches in place."""
-    # lazy: parent-defined helpers + cache deque, imported here to avoid the
-    # _evaluation_driver <-> evaluation module-level import cycle.
+    # lazy: parent-defined helpers + cache deque, imported here to avoid the _evaluation_driver <-> evaluation module-level import cycle.
     from .evaluation import evaluate_candidate, handle_best_candidate, _JMIM_CACHE_STATS
 
     best_gain = -LARGE_CONST
@@ -384,10 +356,9 @@ def _evaluate_candidates_inner(
 
     # Batched-GPU conditional-MI cache pre-fill (default ON; env kill-switch MLFRAME_MRMR_GPU_CMI=0).
     # Realises the GPU win: pre-populate the LOCAL numba cond-MI dict with batched I(X; Y | Z) so the
-    # @njit evaluate_gain loop hits the cache and skips the serial scalar conditional_mi. Writing into
-    # the per-call numba dict (NOT the shared python ``cached_cond_MIs``, which several threading
-    # workers alias) avoids a "dict changed size during iteration" race. Bit-parity kernel => selection
-    # unchanged; any failure / non-eligible regime is a silent no-op (scalar path).
+    # @njit evaluate_gain loop hits the cache and skips the serial scalar conditional_mi. Writing into the per-call numba dict (NOT the shared python
+    # ``cached_cond_MIs``, which several threading workers alias) avoids a "dict changed size during iteration" race. Bit-parity kernel => selection unchanged; any
+    # failure / non-eligible regime is a silent no-op (scalar path).
     _prefill_cond_MIs_gpu(
         workload=workload,
         y=y,
@@ -403,13 +374,10 @@ def _evaluate_candidates_inner(
 
     classes_y_safe = classes_y.copy() if classes_y is not None else None
 
-    # RelaxMRMR: y_col/k_y and every already-selected column's materialize_var
-    # result depend only on (y, factors_data, factors_nbins, dtype, selected_vars), none of which
-    # change across this workload's per-candidate loop - selected_vars is a fixed list threaded
-    # through unmutated (see the loop below). Hoist the SAME condition evaluate_candidate gates the
-    # RelaxMRMR block on and compute once per greedy iteration instead of once per candidate. Gated
-    # behind relaxmrmr_alpha>0 (default OFF); any failure here falls through to per-candidate
-    # recomputation inside evaluate_candidate (its own precomputed-args check no-ops to None).
+    # RelaxMRMR: y_col/k_y and every already-selected column's materialize_var result depend only on (y, factors_data, factors_nbins, dtype, selected_vars), none of
+    # which change across this workload's per-candidate loop - selected_vars is a fixed list threaded through unmutated (see the loop below). Hoist the SAME condition
+    # evaluate_candidate gates the RelaxMRMR block on and compute once per greedy iteration instead of once per candidate. Gated behind relaxmrmr_alpha>0 (default
+    # OFF); any failure here falls through to per-candidate recomputation inside evaluate_candidate (its own precomputed-args check no-ops to None).
     _relax_y_col, _relax_k_y, _relax_sel_cols, _relax_sel_nbins = _hoist_round_shared_columns(
         selected_vars=selected_vars, y=y, factors_data=factors_data, factors_nbins=factors_nbins, dtype=dtype,
         use_simple_mode=use_simple_mode, mrmr_relevance_algo=mrmr_relevance_algo,
@@ -473,22 +441,15 @@ def _evaluate_candidates_inner(
 
     entropy_cache = typed_to_dict(entropy_cache_dict)
     cached_cond_MIs = typed_to_dict(cached_cond_MIs_dict)
-    # Convert the JMIM typed dict back to a plain python dict at the
-    # boundary (mirrors cached_cond_MIs) so nothing non-picklable can leak onto an
-    # instance. The cache is currently per-call (not threaded through the driver's
-    # 7-tuple return, which other modules unpack positionally), so it is discarded
-    # here - its only effect is within-call memoisation of repeated {X} u Z keys.
-    # The final size is published to the module-level stats deque purely for
-    # observability (the parity test reads it to PROVE the cache populated/hit).
-    # bench (n=4000 p=40 order-2 JMIM): cache delivers ~117k HITS over ~1.26M
-    # entries -> real cross-round reuse; selection byte-identical (test_jmim_cache_parity).
-    # WALL-TIME A/B (3 seeds, distinct frames per arm to dodge the re-fit content cache, cache ON vs a
-    # forced-miss kill path): 183.2s on vs 190.0s off => ~1.04x (-6.8s, ~4%) - a real but MODEST wall win,
-    # since the avoided mi() calls are a small slice of the full JMIM fit (discretize / relevance / FE /
-    # stability-vote dominate). Net: keep it (positive + harmless at order 1), but it is not a headline lever.
-    # At interactions_max_order==1 the (current_gain, last_checked_k) resume already evaluates
-    # each (X, Z) once across the whole fit, so the cache populates but never HITS (n=6000
-    # p=150: ~456k entries, 0 hits) - harmless, kept for the order>=2 win.
+    # Convert the JMIM typed dict back to a plain python dict at the boundary (mirrors cached_cond_MIs) so nothing non-picklable can leak onto an instance. The cache
+    # is currently per-call (not threaded through the driver's 7-tuple return, which other modules unpack positionally), so it is discarded here - its only effect is
+    # within-call memoisation of repeated {X} u Z keys. The final size is published to the module-level stats deque purely for observability (the parity test reads it
+    # to PROVE the cache populated/hit). bench (n=4000 p=40 order-2 JMIM): cache delivers ~117k HITS over ~1.26M entries -> real cross-round reuse; selection
+    # byte-identical (test_jmim_cache_parity). WALL-TIME A/B (3 seeds, distinct frames per arm to dodge the re-fit content cache, cache ON vs a forced-miss kill
+    # path): 183.2s on vs 190.0s off => ~1.04x (-6.8s, ~4%) - a real but MODEST wall win, since the avoided mi() calls are a small slice of the full JMIM fit
+    # (discretize / relevance / FE / stability-vote dominate). Net: keep it (positive + harmless at order 1), but it is not a headline lever. At
+    # interactions_max_order==1 the (current_gain, last_checked_k) resume already evaluates each (X, Z) once across the whole fit, so the cache populates but never
+    # HITS (n=6000 p=150: ~456k entries, 0 hits) - harmless, kept for the order>=2 win.
     cached_jmim_MIs = typed_to_dict(cached_jmim_MIs_dict)
     if use_jmim_aggregator():
         _JMIM_CACHE_STATS.append({"size": len(cached_jmim_MIs), "hits": int(jmim_hit_counter[0])})
@@ -496,36 +457,27 @@ def _evaluate_candidates_inner(
     return best_gain, best_candidate, partial_gains, expected_gains, cached_MIs, cached_cond_MIs, entropy_cache
 
 
-# find_best_partial_gain carved out of
-# evaluation.py (which had crept to 1011 LOC, over the repo's enforced hard 1000-LOC CI gate) into this
-# already-established sibling. Re-exported from evaluation.py so every import path still resolves.
+# find_best_partial_gain carved out of evaluation.py (which had crept to 1011 LOC, over the repo's enforced hard 1000-LOC CI gate) into this already-established
+# sibling. Re-exported from evaluation.py so every import path still resolves.
 def find_best_partial_gain(
     partial_gains: dict, failed_candidates: set, added_candidates: set, candidates: list, selected_vars: list, skip_indices: tuple = (),
     dcd_state: "DCDState | None" = None,
 ) -> "tuple[float, Any]":
     """Find the highest-scoring already-evaluated-but-not-yet-confirmed candidate in ``partial_gains`` (used to redirect the confirmation loop to the next-best option when the current top candidate fails confirmation), excluding failed/added/skip_indices candidates and any candidate DCD has since pruned."""
-    # a DCD-pruned candidate must NOT be returned as a
-    # redirect target. ``partial_gains`` persists across the confirmation
-    # ``while`` retries within one interactions-order; when DCD prunes a
-    # candidate AFTER it was scored (``discover_cluster_members`` sets
-    # ``pool_pruned_mask`` once a same-cluster member is selected), the
-    # candidate is skipped from RE-scoring (``should_skip_candidate``) but its
-    # now-STALE high partial gain stays in the dict. Pre-fix
-    # ``find_best_partial_gain`` had no view of the prune mask, so it kept
-    # returning that pruned candidate's stale gain as "the best other option",
-    # the confirmation loop redirected to it forever (it can never be confirmed
+    # a DCD-pruned candidate must NOT be returned as a redirect target. ``partial_gains`` persists across the confirmation ``while`` retries within one
+    # interactions-order; when DCD prunes a candidate AFTER it was scored (``discover_cluster_members`` sets ``pool_pruned_mask`` once a same-cluster member is
+    # selected), the candidate is skipped from RE-scoring (``should_skip_candidate``) but its now-STALE high partial gain stays in the dict. Pre-fix
+    # ``find_best_partial_gain`` had no view of the prune mask, so it kept returning that pruned candidate's stale gain as "the best other option", the confirmation
+    # loop redirected to it forever (it can never be confirmed
     # - it is skipped), and the genuinely-good candidate that DID confirm was
-    # never committed -> the screen stopped early and dropped real signal
-    # (sensor-mesh: 6 features -> 2, -4% downstream AUC). Skipping pruned
-    # candidates here closes the redirect loop. ``None`` dcd_state is the
-    # legacy/bit-stable path (no DCD).
+    # never committed -> the screen stopped early and dropped real signal (sensor-mesh: 6 features -> 2, -4% downstream AUC). Skipping pruned candidates here closes
+    # the redirect loop. ``None`` dcd_state is the legacy/bit-stable path (no DCD).
     _should_be_pruned: Any = None
     if dcd_state is not None:
         try:
             from ._dynamic_cluster_discovery import should_be_pruned as _should_be_pruned
         except Exception as exc:
-            # Log so a genuine import-time bug is not
-            # indistinguishable from "DCD not configured".
+            # Log so a genuine import-time bug is not indistinguishable from "DCD not configured".
             logger.warning("mrmr: importing should_be_pruned failed; DCD pruning disabled for this call: %r", exc, exc_info=True)
             _should_be_pruned = None
     best_partial_gain = -LARGE_CONST

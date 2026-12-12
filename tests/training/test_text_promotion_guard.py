@@ -1,31 +1,21 @@
-"""Round 12 sensors for the ``min_non_null_for_text_promotion`` guard +
-defensive ``Dictionary size is 0`` fallback.
+"""Round 12 sensors for the ``min_non_null_for_text_promotion`` guard + defensive ``Dictionary size is 0`` fallback.
 
 Observed 2026-04-19 in prod (commit 3dbce00):
 
     catboost/private/libs/feature_estimator/text_feature_estimators.cpp:89:
-    Dictionary size is 0, check out data or try to decrease
-    occurrence_lower_bound parameter
+    Dictionary size is 0, check out data or try to decrease occurrence_lower_bound parameter
 
-Root cause: two columns (``_raw_countries`` n_unique=2196, ``job_post_source``
-n_unique=71) were auto-promoted from cat_features to text_features
-because their ``n_unique > threshold=50``. But they had >99.9% nulls
-(only a handful of non-null strings total). CatBoost's TF-IDF vocabulary
-builder then filtered out everything via ``occurrence_lower_bound`` and
-raised on the empty dictionary.
+Root cause: two columns (``_raw_countries`` n_unique=2196, ``job_post_source`` n_unique=71) were auto-promoted from cat_features to text_features because their
+``n_unique > threshold=50``. But they had >99.9% nulls (only a handful of non-null strings total). CatBoost's TF-IDF vocabulary builder then filtered out
+everything via ``occurrence_lower_bound`` and raised on the empty dictionary.
 
 Two-layer fix:
 
-1. Proactive (``_auto_detect_feature_types``): add
-   ``min_non_null_for_text_promotion`` guard (default 100). A column
-   passes the n_unique threshold but has too few non-null rows → stay
-   as cat_feature instead of being promoted. Log the skipped set at
-   WARN level so the operator sees what happened.
+1. Proactive (``_auto_detect_feature_types``): add ``min_non_null_for_text_promotion`` guard (default 100). A column passes the n_unique threshold but has too
+   few non-null rows → stay as cat_feature instead of being promoted. Log the skipped set at WARN level so the operator sees what happened.
 
-2. Defensive (``_train_model_with_fallback``): catch CatBoost's
-   ``Dictionary size is 0`` error, drop ``text_features`` from
-   ``fit_params``, retry. Last-line safety net for edge cases where
-   the proactive guard is bypassed.
+2. Defensive (``_train_model_with_fallback``): catch CatBoost's ``Dictionary size is 0`` error, drop ``text_features`` from ``fit_params``, retry. Last-line
+   safety net for edge cases where the proactive guard is bypassed.
 """
 
 from __future__ import annotations
@@ -45,15 +35,11 @@ from mlframe.training.core import _auto_detect_feature_types
 
 
 class TestMinNonNullTextPromotionGuard:
-    """High-unique but sparse-non-null columns must NOT be promoted to
-    text_features — they'd crash CatBoost's vocabulary builder."""
+    """High-unique but sparse-non-null columns must NOT be promoted to text_features — they'd crash CatBoost's vocabulary builder."""
 
     def _build_df_polars(self, n: int, non_null_count: int, each_unique_occurs: int = 1):
-        """Build a pl.DataFrame with one string column. Every non-null
-        value occurs exactly ``each_unique_occurs`` times, so
-        ``n_unique_non_null == non_null_count / each_unique_occurs``
-        (which guarantees the n_unique value we need for the promotion
-        threshold).
+        """Build a pl.DataFrame with one string column. Every non-null value occurs exactly ``each_unique_occurs`` times, so ``n_unique_non_null == non_null_count /
+        each_unique_occurs`` (which guarantees the n_unique value we need for the promotion threshold).
 
         Rest of the ``n`` rows are null.
         """
@@ -72,8 +58,7 @@ class TestMinNonNullTextPromotionGuard:
         )
 
     def test_sparse_fraction_not_promoted(self):
-        """Prod-shape: n=100_000, 60 unique each once = 60 non-null
-        rows (0.06% fraction, below default 1% floor). Guard blocks:
+        """Prod-shape: n=100_000, 60 unique each once = 60 non-null rows (0.06% fraction, below default 1% floor). Guard blocks:
         column stays as cat_feature."""
         np.random.seed(42)
         df = self._build_df_polars(n=100_000, non_null_count=60, each_unique_occurs=1)
@@ -87,8 +72,7 @@ class TestMinNonNullTextPromotionGuard:
         ), "n_unique=60>50 but non_null_fraction=0.06%<1% floor — must stay as cat_feature to avoid CatBoost 'Dictionary size is 0'"
 
     def test_dense_fraction_still_promoted(self):
-        """Same n_unique (60) but 60% non-null fraction — well above
-        the 1% floor, promotion proceeds."""
+        """Same n_unique (60) but 60% non-null fraction — well above the 1% floor, promotion proceeds."""
         np.random.seed(42)
         # 60 uniques × 10 repeats each = 600 non-null / 1000 total = 60%
         df = self._build_df_polars(n=1000, non_null_count=600, each_unique_occurs=10)
@@ -100,11 +84,8 @@ class TestMinNonNullTextPromotionGuard:
         assert "sparse_text" in text
 
     def test_tiny_df_not_blocked_by_fraction(self):
-        """The fraction guard scales with dataset size: a 50-row DF
-        with 60 unique — wait that can't happen; use a 50-row DF with
-        50 non-null (fraction 100%) and n_unique > threshold. Tiny
-        DFs don't trip the guard spuriously — critical for small test
-        datasets in the rest of the test suite."""
+        """The fraction guard scales with dataset size: a 50-row DF with 60 unique — wait that can't happen; use a 50-row DF with 50 non-null (fraction 100%) and n_unique
+        > threshold. Tiny DFs don't trip the guard spuriously — critical for small test datasets in the rest of the test suite."""
         np.random.seed(42)
         # 50 unique values each once in a 50-row df — fraction 100%
         df = self._build_df_polars(n=50, non_null_count=50, each_unique_occurs=1)
@@ -116,9 +97,7 @@ class TestMinNonNullTextPromotionGuard:
         assert "sparse_text" in text, "tiny DF with 100% non-null fraction must still promote — the guard is relative, not absolute"
 
     def test_warn_on_skipped_column(self, caplog):
-        """When the guard blocks promotion, a WARN fires naming the
-        column and its non-null count/total — operator gets actionable
-        info."""
+        """When the guard blocks promotion, a WARN fires naming the column and its non-null count/total — operator gets actionable info."""
         np.random.seed(42)
         df = self._build_df_polars(n=100_000, non_null_count=60, each_unique_occurs=1)
         cfg = FeatureTypesConfig(
@@ -147,9 +126,7 @@ class TestMinNonNullTextPromotionGuard:
         assert "sparse" not in text
 
     def test_boundary_at_default_fraction(self):
-        """Default min_non_null_fraction_for_text_promotion=0.01 (1%).
-        Below 1% → blocked; at 1% → promoted. On 10_000 rows that's
-        99 blocked vs 100 passed."""
+        """Default min_non_null_fraction_for_text_promotion=0.01 (1%). Below 1% → blocked; at 1% → promoted. On 10_000 rows that's 99 blocked vs 100 passed."""
         np.random.seed(42)
         cfg = FeatureTypesConfig(
             auto_detect_feature_types=True,
@@ -161,18 +138,15 @@ class TestMinNonNullTextPromotionGuard:
         text_below, _, _ = _auto_detect_feature_types(df_just_below, cfg, cat_features=["sparse_text"])
         assert "sparse_text" not in text_below
 
-        # 100 non-null / 10_000 = 1.0% → promote (absolute threshold
-        # from round(10_000 * 0.01) = 100; guard is non_null < 100 → block,
-        # so 100 is the boundary pass)
+        # 100 non-null / 10_000 = 1.0% → promote (absolute threshold from round(10_000 * 0.01) = 100; guard is non_null < 100 → block, so 100 is the boundary pass)
         df_just_above = self._build_df_polars(n=10_000, non_null_count=100, each_unique_occurs=1)
         text_above, _, _ = _auto_detect_feature_types(df_just_above, cfg, cat_features=["sparse_text"])
         assert "sparse_text" in text_above
 
 
 class TestEnumNeverPromotedToText:
-    """A pl.Enum column is a CLOSED, already-encoded nominal categorical (fixed category set at schema
-    time) -- never free text. Promoting one to text_features leaks its physical integer code (not the
-    decoded string label) into CatBoost's text-feature Pool construction, which then rejects it: "Invalid
+    """A pl.Enum column is a CLOSED, already-encoded nominal categorical (fixed category set at schema time) -- never free text. Promoting one to text_features leaks
+    its physical integer code (not the decoded string label) into CatBoost's text-feature Pool construction, which then rejects it: "Invalid
     type for text_feature[...] : text_features must have string type". Caught live via a fuzz combo with a
     high-cardinality polars Enum column and no honor_user_dtype override (its False default used to leave
     Enum eligible for text-auto-promotion, contradicting this module's own "pl.Enum stays nominal" docstring).
@@ -199,11 +173,9 @@ class TestEnumNeverPromotedToText:
 
 
 class TestNonStringCategoryNeverPromotedToText:
-    """A pandas 'category' dtype's categories can hold ANY value type (bool/int/float), unlike polars
-    Categorical/Enum which are always string-backed. Promoting a non-string-categories column to
-    text_features leaks its raw category value (e.g. a literal ``1``) into CatBoost's text-feature Pool
-    construction, which then rejects it: "text_features must have string type". Caught live via a fuzz
-    combo with a non-string-categories 'category' column (input=pandas).
+    """A pandas 'category' dtype's categories can hold ANY value type (bool/int/float), unlike polars Categorical/Enum which are always string-backed. Promoting a
+    non-string-categories column to text_features leaks its raw category value (e.g. a literal ``1``) into CatBoost's text-feature Pool construction, which then
+    rejects it: "text_features must have string type". Caught live via a fuzz combo with a non-string-categories 'category' column (input=pandas).
     """
 
     def test_high_cardinality_int_category_column_not_promoted(self):

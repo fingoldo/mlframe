@@ -8,8 +8,7 @@ Covers:
   * SELF-GATING: floor==0 / disabled is a structural no-op (every pair kept).
 
 biz_value: on a 3-pair pool {synergistic, additive cross-mix, redundant} the routing keeps ONLY the genuine
-synergy and demotes the additive cross-mix surrogate the user's weak-F2 hit -- a strictly cleaner candidate set
-than the ratio gate (which admits all three).
+synergy and demotes the additive cross-mix surrogate the user's weak-F2 hit -- a strictly cleaner candidate set than the ratio gate (which admits all three).
 """
 
 from __future__ import annotations

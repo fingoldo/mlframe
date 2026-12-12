@@ -14,13 +14,10 @@ logger = logging.getLogger(__name__)
 def _rfecv_rank_vector(model: Any, names: Sequence[str], selected: Sequence[str]) -> np.ndarray:
     """Rank vector for an mlframe RFECV, tolerating the three shapes its ``ranking_`` actually takes.
 
-    The class docstring promises sklearn's contract -- an integer array where ``ranking_[i]`` is the i-th
-    feature's rank and every survivor is 1 -- but the attribute is set from
-    ``_rank_features_by_importance``, which returns an ordered list of feature NAMES, and on the ordinary
-    (p < n) path it is not set at all. Reading it blindly as float raised
-    ``could not convert string to float: 'f453'`` on every wide bed. All three shapes are handled here
-    rather than in a guard at the call site, because the shape depends on which internal branch the fit
-    took and is not knowable in advance.
+    The class docstring promises sklearn's contract -- an integer array where ``ranking_[i]`` is the i-th feature's rank and every survivor is 1 -- but the
+    attribute is set from ``_rank_features_by_importance``, which returns an ordered list of feature NAMES, and on the ordinary (p < n) path it is not set at all.
+    Reading it blindly as float raised ``could not convert string to float: 'f453'`` on every wide bed. All three shapes are handled here rather than in a guard at
+    the call site, because the shape depends on which internal branch the fit took and is not knowable in advance.
 
     Args:
         model: A fitted RFECV.
@@ -31,11 +28,10 @@ def _rfecv_rank_vector(model: Any, names: Sequence[str], selected: Sequence[str]
         A float rank vector aligned to ``names``, lower meaning better, never containing NaN.
     """
 
-    # The consensus order first, when the fit produced one. `ranking_` assigns rank 1 to EVERY survivor,
-    # so on a bed where RFECV keeps most of the columns it is a single enormous tie group and the cut that
-    # follows is decided by the tie-break rather than by the selector -- which is exactly the artefact that
-    # made an earlier version of the atlas report a perfect parity result. The consensus ranking is a
-    # strict order over all the features, computed by the fit and previously discarded.
+    # The consensus order first, when the fit produced one. `ranking_` assigns rank 1 to EVERY survivor, so on a bed where RFECV keeps most of the columns it is a
+    # single enormous tie group and the cut that follows is decided by the tie-break rather than by the selector -- which is exactly the artefact that made an earlier
+    # version of the atlas report a perfect parity result. The consensus ranking is a strict order over all the features, computed by the fit and previously
+    # discarded.
     consensus = getattr(model, "consensus_ranking_", None)
     if consensus:
         order = {str(nm): pos for pos, nm in enumerate(consensus)}
@@ -63,10 +59,9 @@ def _rfecv_rank_vector(model: Any, names: Sequence[str], selected: Sequence[str]
 def _rfecv_internal_optimum(model: Any) -> Tuple[Optional[float], Optional[str]]:
     """Return ``(the CV score RFECV chose on, the name of the metric it is in)``.
 
-    Both halves are needed and the second is the load-bearing one. With ``scoring=None`` this RFECV scores
-    on ``probabilistic_multiclass_error`` (lower is better), not on the AUC the benchmark reports, so
-    differencing the two would produce a number that is a unit mismatch wearing the costume of optimism.
-    The metric travels with the score and the winner's-curse table refuses to subtract across a mismatch.
+    Both halves are needed and the second is the load-bearing one. With ``scoring=None`` this RFECV scores on ``probabilistic_multiclass_error`` (lower is better),
+    not on the AUC the benchmark reports, so differencing the two would produce a number that is a unit mismatch wearing the costume of optimism. The metric travels
+    with the score and the winner's-curse table refuses to subtract across a mismatch.
     """
     results = getattr(model, "cv_results_", None)
     chosen = getattr(model, "n_features_", None)

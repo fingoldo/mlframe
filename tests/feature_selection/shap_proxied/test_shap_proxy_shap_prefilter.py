@@ -1,10 +1,8 @@
 """Unit + biz_value tests for the iter31 SHAP-pre-prefilter cap.
 
-The lever tightens the effective ``prefilter_top`` passed to ``prefilter_columns`` to a SHAP-aware
-cap ``max(brute_force_max_features * safety_factor, shap_prefilter_min_features)`` so the existing
-prefilter booster already produces a search-budget-sized cohort (no second booster fit). Unit tests
-pin the resolver math + selector wiring; biz_value confirms the recovery floor + e2e speedup on a
-regime-aligned synthetic.
+The lever tightens the effective ``prefilter_top`` passed to ``prefilter_columns`` to a SHAP-aware cap ``max(brute_force_max_features * safety_factor,
+shap_prefilter_min_features)`` so the existing prefilter booster already produces a search-budget-sized cohort (no second booster fit). Unit tests pin the
+resolver math + selector wiring; biz_value confirms the recovery floor + e2e speedup on a regime-aligned synthetic.
 """
 
 from __future__ import annotations
@@ -19,15 +17,12 @@ from tests.conftest import perf_time_budget
 
 pytest.importorskip("xgboost")
 
-# The three large-regime (n_samples=5000, up to 10000 features) biz_value tests below run a full
-# ShapProxiedFS.fit 2-4x each (warmup + per-seed comparisons); their @pytest.mark.timeout budget is
-# evaluated once at collection time, so widen it under detected host contention up front rather than
-# inside the test body (an absolute wall-clock timeout, unlike perf_time_budget's usual in-test
-# ``elapsed <= budget`` use). Reproduced live: this file's largest test measured 566s (0.9x of a
-# nominal 900s budget) on an ALREADY-contended local box (18 concurrent python processes) and timed
-# out outright on a more heavily loaded run of the exact same test/seed -- not a hang (confirmed via
-# a clean rerun), just legitimately slow work that has no slack left once anything else is competing
-# for the same cores.
+# The three large-regime (n_samples=5000, up to 10000 features) biz_value tests below run a full ShapProxiedFS.fit 2-4x each (warmup + per-seed comparisons);
+# their @pytest.mark.timeout budget is evaluated once at collection time, so widen it under detected host contention up front rather than inside the test body (an
+# absolute wall-clock timeout, unlike perf_time_budget's usual in-test ``elapsed <= budget`` use). Reproduced live: this file's largest test measured 566s (0.9x
+# of a nominal 900s budget) on an ALREADY-contended local box (18 concurrent python processes) and timed out outright on a more heavily loaded run of the exact
+# same test/seed -- not a hang (confirmed via a clean rerun), just legitimately slow work that has no slack left once anything else is competing for the same
+# cores.
 _LIVE_REGIME_TIMEOUT_S = int(perf_time_budget(900, contention_factor=2.0))
 
 
@@ -101,10 +96,8 @@ def test_selector_records_shap_prefilter_block_when_enabled():
     rep = sel.shap_proxy_report_
     assert "shap_prefilter" in rep
     sp = rep["shap_prefilter"]
-    # iter56 raised the default ``brute_force_max_features`` from 22 to 28
-    # (shap_proxied_fs.py:292). The formula stays
-    # ``max(brute_force_max_features * safety_factor=4, min_features=40)``;
-    # the new default lands at 112.
+    # iter56 raised the default ``brute_force_max_features`` from 22 to 28 (shap_proxied_fs.py:292). The formula stays ``max(brute_force_max_features *
+    # safety_factor=4, min_features=40)``; the new default lands at 112.
     assert sp["requested_top"] == 112  # default: max(28 * 4, 40) = 112
     assert sp["effective_prefilter_top"] == 112  # min(200, 112) = 112
     assert sp["user_prefilter_top"] == 200
@@ -113,8 +106,7 @@ def test_selector_records_shap_prefilter_block_when_enabled():
 
 
 def test_selector_disabled_keeps_user_prefilter_top():
-    """``shap_prefilter_enabled=False`` restores the legacy behaviour: the selector passes
-    ``self.prefilter_top`` to ``prefilter_columns`` unchanged."""
+    """``shap_prefilter_enabled=False`` restores the legacy behaviour: the selector passes ``self.prefilter_top`` to ``prefilter_columns`` unchanged."""
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     X, y = _tiny_regime()
@@ -139,8 +131,7 @@ def test_selector_disabled_keeps_user_prefilter_top():
     assert "shap_prefilter" not in rep
     # prefilter ran with the user's prefilter_top (200) -> kept up to 200 columns.
     assert rep["prefilter"]["kept"] <= 200
-    # The tightened path would have kept <= 88; absence of the cap means we keep more.
-    # On the tiny 300-col regime the prefilter narrows to user's prefilter_top=200.
+    # The tightened path would have kept <= 88; absence of the cap means we keep more. On the tiny 300-col regime the prefilter narrows to user's prefilter_top=200.
     assert rep["prefilter"]["kept"] == 200
 
 
@@ -174,8 +165,7 @@ def test_selector_shap_prefilter_top_override_dominates_factor_floor():
 
 
 def test_selector_never_expands_user_prefilter_top():
-    """When the user picked a tight ``prefilter_top`` smaller than the derived SHAP-aware cap,
-    the lever must not loosen it."""
+    """When the user picked a tight ``prefilter_top`` smaller than the derived SHAP-aware cap, the lever must not loosen it."""
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     X, y = _tiny_regime()
@@ -205,14 +195,11 @@ def test_selector_never_expands_user_prefilter_top():
 @pytest.mark.slow
 @pytest.mark.timeout(_LIVE_REGIME_TIMEOUT_S)
 def test_shap_prefilter_preserves_informative_recall_synthetic():
-    """The cheap-importance pass MUST keep all planted informatives at safety_factor=4 (88-col cap)
-    on a regime where signal is well above the noise floor. Pins the heuristic against a regime with
-    known informatives so a future tightening doesn't silently drop signal.
+    """The cheap-importance pass MUST keep all planted informatives at safety_factor=4 (88-col cap) on a regime where signal is well above the noise floor. Pins the
+    heuristic against a regime with known informatives so a future tightening doesn't silently drop signal.
 
-    n_samples=5000 follows the make_regime_dataset docstring caveat: at n<=2000 the weakest
-    informatives (coef ~0.4) can lose to random spurious noise correlations finite-sample variance
-    regardless of the lever -- the >=5000 floor isolates the LEVER's impact on recall from the
-    synthetic's noise-pool artifact."""
+    n_samples=5000 follows the make_regime_dataset docstring caveat: at n<=2000 the weakest informatives (coef ~0.4) can lose to random spurious noise correlations
+    finite-sample variance regardless of the lever -- the >=5000 floor isolates the LEVER's impact on recall from the synthetic's noise-pool artifact."""
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
@@ -245,9 +232,8 @@ def test_shap_prefilter_preserves_informative_recall_synthetic():
 @pytest.mark.slow
 @pytest.mark.timeout(_LIVE_REGIME_TIMEOUT_S)
 def test_biz_val_shap_prefilter_e2e_speedup_at_live_regime():
-    """Biz-value: at the live wide regime (width=1000, n_rows=5000, n_inf=12, snr=8) the new lever
-    must shorten the e2e wall by >= 10% vs the disabled baseline AND preserve 12/12 informative
-    recall, on seeds 0 AND 1. Pin protects the iter31 win against regression."""
+    """Biz-value: at the live wide regime (width=1000, n_rows=5000, n_inf=12, snr=8) the new lever must shorten the e2e wall by >= 10% vs the disabled baseline AND
+    preserve 12/12 informative recall, on seeds 0 AND 1. Pin protects the iter31 win against regression."""
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
@@ -290,10 +276,9 @@ def test_biz_val_shap_prefilter_e2e_speedup_at_live_regime():
         # >=11/12 to absorb single-informative recall jitter; the lever must not regress vs baseline.
         assert r_base >= 11, f"baseline recall regressed: {r_base}/12 at seed={seed}"
         assert r_new >= r_base, f"new recall regressed vs baseline: base={r_base}/12 new={r_new}/12 at seed={seed}"
-        # NOTE: the wall-clock speedup (measured 10-29% on dev HW) is intentionally NOT asserted here.
-        # Under parallel test execution (-n N) the two ``run(...)`` fits contend with sibling workers
-        # for cores, which inverts the wall-clock comparison non-deterministically despite the lever
-        # doing strictly LESS work. The recall/correctness assertions above carry the biz-value intent.
+        # NOTE: the wall-clock speedup (measured 10-29% on dev HW) is intentionally NOT asserted here. Under parallel test execution (-n N) the two ``run(...)`` fits
+        # contend with sibling workers for cores, which inverts the wall-clock comparison non-deterministically despite the lever doing strictly LESS work. The
+        # recall/correctness assertions above carry the biz-value intent.
         assert t_new > 0 and t_base > 0  # smoke: both fits completed
 
 
@@ -302,8 +287,7 @@ def test_resolve_shap_aware_stage1_keep_tightens_to_cushion_floor():
     """Resolve shap aware stage1 keep tightens to cushion floor."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_shap_prefilter import resolve_shap_aware_stage1_keep
 
-    # effective_prefilter_top=88, cushion=8 -> 88*8=704 ; floor=200 ; default=2000
-    # -> max(200, 704, 88) = 704 ; min(2000, 704) = 704
+    # effective_prefilter_top=88, cushion=8 -> 88*8=704 ; floor=200 ; default=2000 -> max(200, 704, 88) = 704 ; min(2000, 704) = 704
     assert resolve_shap_aware_stage1_keep(effective_prefilter_top=88, stage1_cushion=8, stage1_floor=200, default_stage1_keep=2000) == 704
 
 
@@ -339,9 +323,8 @@ def test_resolve_shap_aware_stage1_keep_none_eff_top_returns_default():
 
 
 def test_shap_aware_stage1_cushion_default_is_two():
-    """Iter76 calibrated the default cushion from 8 -> 2 (C1/C2/C3 sweep: prefilter wall 3.0-4.0x
-    faster, e2e 1.42-1.58x faster, recall preserved or +1). Lock the default so a future bump back
-    to 8 surfaces in CI rather than silently regressing the wide-data prefilter wall.
+    """Iter76 calibrated the default cushion from 8 -> 2 (C1/C2/C3 sweep: prefilter wall 3.0-4.0x faster, e2e 1.42-1.58x faster, recall preserved or +1). Lock the
+    default so a future bump back to 8 surfaces in CI rather than silently regressing the wide-data prefilter wall.
     """
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
@@ -392,8 +375,7 @@ def test_selector_records_stage1_keep_tightened_when_lever_active():
 
 
 def test_selector_user_pinned_stage1_keep_overrides_lever():
-    """A user who explicitly pins ``prefilter_stage1_keep`` must see their value pass through
-    unchanged -- the lever is a default-only tightening."""
+    """A user who explicitly pins ``prefilter_stage1_keep`` must see their value pass through unchanged -- the lever is a default-only tightening."""
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
@@ -417,8 +399,7 @@ def test_selector_user_pinned_stage1_keep_overrides_lever():
         verbose=False,
     )
     sel.fit(X, y)
-    # User-pinned stage1_keep wins: the lever's tighten-fields are absent from the shap_prefilter
-    # sub-block (no rewrite happened).
+    # User-pinned stage1_keep wins: the lever's tighten-fields are absent from the shap_prefilter sub-block (no rewrite happened).
     sp = sel.shap_proxy_report_["shap_prefilter"]
     assert "stage1_keep_tightened" not in sp
 
@@ -454,10 +435,9 @@ def test_selector_lever_disabled_uses_default_stage1_keep():
 @pytest.mark.slow
 @pytest.mark.timeout(_LIVE_REGIME_TIMEOUT_S)
 def test_biz_val_shap_aware_stage1_keep_e2e_speedup_at_target_regime():
-    """Biz-value: at the iter33 target regime (width=10000, n_rows=5000, n_inf=20, snr=8) the lever
-    must shorten the e2e wall AND preserve >= n_informative-2 / n_informative recall on seed 0.
-    Validates against C2 from the iter33 scaling sweep (width 10000 is the user's actual target;
-    iter1-31 already saturated the 1000-feature live regime)."""
+    """Biz-value: at the iter33 target regime (width=10000, n_rows=5000, n_inf=20, snr=8) the lever must shorten the e2e wall AND preserve >= n_informative-2 /
+    n_informative recall on seed 0. Validates against C2 from the iter33 scaling sweep (width 10000 is the user's actual target; iter1-31 already saturated the
+    1000-feature live regime)."""
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
@@ -496,18 +476,14 @@ def test_biz_val_shap_aware_stage1_keep_e2e_speedup_at_target_regime():
 
     t_base, r_base = run(False, 0)
     t_new, r_new = run(True, 0)
-    # Recall sanity floor: baseline must clear 10/20 (well above random 0/20 floor). The synthetic
-    # noise pool at width=10000 / n_rows=5000 prevents reliable >=18/20 recall (the weakest
-    # informatives sit at coef ~0.4 and lose to spurious noise correlations -- see
-    # ``make_regime_dataset`` finite-sample caveat). Iter33 scaling sweep at this regime: baseline
-    # recall 16/20 / lever 17/20.
+    # Recall sanity floor: baseline must clear 10/20 (well above random 0/20 floor). The synthetic noise pool at width=10000 / n_rows=5000 prevents reliable >=18/20
+    # recall (the weakest informatives sit at coef ~0.4 and lose to spurious noise correlations -- see ``make_regime_dataset`` finite-sample caveat). Iter33 scaling
+    # sweep at this regime: baseline recall 16/20 / lever 17/20.
     assert r_base >= 10, f"baseline recall too low for biz_value comparison: {r_base}/20"
     # Recall must not regress by more than 1 informative vs baseline.
     assert r_new >= r_base - 1, f"new recall dropped vs baseline: base={r_base}/20 new={r_new}/20"
-    # NOTE: the wall-clock speedup (measured 27-29% on dev HW) is intentionally NOT asserted here.
-    # Under parallel test execution (-n N) the two ``run(...)`` fits contend with sibling workers for
-    # cores, which inverts the wall-clock comparison non-deterministically (observed base=30s new=48s
-    # despite the lever doing strictly LESS work -- stage B over 224 cols vs the baseline's 2000). The
-    # lever's structural speedup is pinned by ``test_resolve_shap_aware_stage1_keep_*`` (the keep budget
-    # tightens) and by the stage-B kept-count; recall correctness above carries the biz-value intent.
+    # NOTE: the wall-clock speedup (measured 27-29% on dev HW) is intentionally NOT asserted here. Under parallel test execution (-n N) the two ``run(...)`` fits
+    # contend with sibling workers for cores, which inverts the wall-clock comparison non-deterministically (observed base=30s new=48s despite the lever doing
+    # strictly LESS work -- stage B over 224 cols vs the baseline's 2000). The lever's structural speedup is pinned by ``test_resolve_shap_aware_stage1_keep_*`` (the
+    # keep budget tightens) and by the stage-B kept-count; recall correctness above carries the biz-value intent.
     assert t_new > 0 and t_base > 0  # smoke: both fits completed

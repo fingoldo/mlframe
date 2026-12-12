@@ -1,9 +1,8 @@
 """One FigureSpec must not read as two documents.
 
-Caption size, panel-title size and the caption wrap budget were declared separately in each renderer and
-had drifted: captions at 7pt on matplotlib and 9pt on plotly, panel titles at 10 vs 11 under a comment
-claiming they matched. Worse, plotly measured its caption wrap against 10pt while drawing at 9 and reused
-the narrower SUPTITLE budget for the wider caption band, so a caption could overrun its reserved strip.
+Caption size, panel-title size and the caption wrap budget were declared separately in each renderer and had drifted: captions at 7pt on matplotlib and 9pt on
+plotly, panel titles at 10 vs 11 under a comment claiming they matched. Worse, plotly measured its caption wrap against 10pt while drawing at 9 and reused the
+narrower SUPTITLE budget for the wider caption band, so a caption could overrun its reserved strip.
 """
 
 from __future__ import annotations

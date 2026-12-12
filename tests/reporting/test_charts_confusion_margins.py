@@ -189,9 +189,9 @@ class TestRender:
 class TestBizValue:
     """Groups tests for: TestBizValue."""
     def test_biz_val_confusion_margins_reflects_imbalance_and_overprediction(self):
-        """On a 60/20/13/7 imbalanced target with a majority-biased model, the support margin must reflect the
-        injected prevalence (dominant-class support ratio >> 1, matching the ~0.6 prevalence within tolerance) AND
-        the predicted-volume margin must reveal majority over-prediction (class-0 volume > its true support)."""
+        """On a 60/20/13/7 imbalanced target with a majority-biased model, the support margin must reflect the injected prevalence (dominant-class support ratio >> 1,
+        matching the ~0.6 prevalence within tolerance) AND the predicted-volume margin must reveal majority over-prediction (class-0 volume > its true support).
+        """
         n, K = 8000, 4
         prevalence = [0.6, 0.2, 0.13, 0.07]
         y, p, c = _imbalanced(n, K, prevalence, majority_bias=1.2, seed=7)
@@ -238,11 +238,10 @@ class TestBizValue:
 def test_the_margins_cost_no_extra_full_n_pass(monkeypatch):
     """The panel's claim is that both margins are row/col sums of the K x K matrix, not new passes over n.
 
-    That is a call-count question, and this asks it directly: exactly one `np.bincount` over the n-length
-    code array (the tally CONFUSION already pays), and the margins equal what a separate bincount of y_true
-    and y_pred would have produced. The previous form asserted `elapsed < 5.0` around a cProfile-enabled
-    region -- a number tied to one host, inflated by a profiler whose overhead tracks call count, and just
-    as green if a per-class Python loop were added on a box fast enough to absorb it.
+    That is a call-count question, and this asks it directly: exactly one `np.bincount` over the n-length code array (the tally CONFUSION already pays), and the
+    margins equal what a separate bincount of y_true and y_pred would have produced. The previous form asserted `elapsed < 5.0` around a cProfile-enabled region --
+    a number tied to one host, inflated by a profiler whose overhead tracks call count, and just as green if a per-class Python loop were added on a box fast enough
+    to absorb it.
     """
     from mlframe.reporting.charts import _multiclass_confusion as mc
 

@@ -2,12 +2,10 @@
 
 The contract:
 - ``checkpoint_path=None`` (default): no behavior change, no file IO
-- ``checkpoint_path=path``: state is pickled atomically after every outer
-  iter; subsequent fit() with matching signature resumes from that state
+- ``checkpoint_path=path``: state is pickled atomically after every outer iter; subsequent fit() with matching signature resumes from that state
 - Mismatched signature -> warning + start fresh
 - Corrupt or version-mismatched file -> warning + start fresh
-- Atomic write (tmpfile + os.replace): a crash mid-write does NOT corrupt
-  the previous valid checkpoint
+- Atomic write (tmpfile + os.replace): a crash mid-write does NOT corrupt the previous valid checkpoint
 """
 
 from __future__ import annotations
@@ -97,19 +95,16 @@ class TestCheckpointSave:
             "optimizer",
         ):
             assert required_key in state, f"missing key {required_key!r} in checkpoint"
-        # nsteps must equal number of fully-completed outer iters (==max_refits
-        # when fit didn't early-stop on max_noimproving_iters / time / etc.)
+        # nsteps must equal number of fully-completed outer iters (==max_refits when fit didn't early-stop on max_noimproving_iters / time / etc.)
         assert state["nsteps"] >= 1
         # signature mirrors fit()'s computation:
-        # ``(X_shape, y_shape, feature_names, y_hash, X_hash, params_signature, extras)`` -- the (X, y) hashes
-        # identify the exact data fit on (not just shapes), the params-signature invalidates the checkpoint on a
-        # config change, and the trailing extras hash sample_weight / groups / timestamps. Older shapes are gone.
+        # ``(X_shape, y_shape, feature_names, y_hash, X_hash, params_signature, extras)`` -- the (X, y) hashes identify the exact data fit on (not just shapes), the
+        # params-signature invalidates the checkpoint on a config change, and the trailing extras hash sample_weight / groups / timestamps. Older shapes are gone.
         assert isinstance(state["signature"], tuple) and len(state["signature"]) == 7
 
     def test_checkpoint_file_size_excludes_estimators(self, small_problem, tmp_path):
-        """fitted_estimators is intentionally NOT pickled to keep file small.
-        Sanity-check by confirming the loaded dict has no 'estimators' /
-        'fitted_estimators' key carrying the heavy ensemble objects."""
+        """fitted_estimators is intentionally NOT pickled to keep file small. Sanity-check by confirming the loaded dict has no 'estimators' / 'fitted_estimators' key
+        carrying the heavy ensemble objects."""
         X, y = small_problem
         ckpt = tmp_path / "rfecv.pkl"
         sel = _make_selector(checkpoint_path=str(ckpt), max_refits=4)
@@ -126,9 +121,8 @@ class TestCheckpointSave:
 class TestCheckpointLoad:
     """Groups tests covering TestCheckpointLoad."""
     def test_signature_match_resumes_state(self, small_problem, tmp_path):
-        """fit-then-fit-with-checkpoint should resume from the saved state.
-        On the second fit (with skip_retraining_on_same_shape=False to force
-        re-fit), the checkpoint must be loaded and trajectory continues."""
+        """fit-then-fit-with-checkpoint should resume from the saved state. On the second fit (with skip_retraining_on_same_shape=False to force re-fit), the checkpoint
+        must be loaded and trajectory continues."""
         X, y = small_problem
         ckpt = tmp_path / "rfecv.pkl"
         sel = _make_selector(checkpoint_path=str(ckpt), max_refits=4)
@@ -145,14 +139,12 @@ class TestCheckpointLoad:
             skip_retraining_on_same_shape=False,
         )
         sel2.fit(X, y)
-        # After resumed fit: checkpoint nsteps must have advanced past
-        # the saved-state's nsteps
+        # After resumed fit: checkpoint nsteps must have advanced past the saved-state's nsteps
         second_nsteps = pickle.loads(ckpt.read_bytes())["nsteps"]  # nosec B301 -- round-trip of a locally-created, trusted object
         assert second_nsteps > first_nsteps, f"resume failed to advance: first={first_nsteps}, second={second_nsteps}"
 
     def test_signature_mismatch_starts_fresh(self, small_problem, tmp_path):
-        """Same checkpoint file, different X shape -> must NOT load state.
-        The 2nd fit should produce a sensible support_ for its own X."""
+        """Same checkpoint file, different X shape -> must NOT load state. The 2nd fit should produce a sensible support_ for its own X."""
         X, y = small_problem
         ckpt = tmp_path / "rfecv.pkl"
         sel = _make_selector(checkpoint_path=str(ckpt), max_refits=4)
@@ -194,18 +186,14 @@ class TestCheckpointLoad:
 class TestCheckpointAtomicity:
     """Groups tests covering TestCheckpointAtomicity."""
     def test_non_writeable_target_raises_inside_save_only(self, small_problem, tmp_path):
-        """Direct unit test of _save_checkpoint atomicity: write to a path
-        inside a non-existent dir must fail cleanly without leaving stray
-        tempfiles in cwd."""
+        """Direct unit test of _save_checkpoint atomicity: write to a path inside a non-existent dir must fail cleanly without leaving stray tempfiles in cwd."""
         sel = _make_selector(checkpoint_path=str(tmp_path / "subdir" / "ckpt.pkl"))
         # Subdir doesn't exist - _save_checkpoint creates it; this must work.
         sel._save_checkpoint({"version": 1, "signature": ((1, 1), (1,), ("__ndarray__", 1)), "nsteps": 0})
         assert (tmp_path / "subdir" / "ckpt.pkl").exists()
 
     def test_existing_checkpoint_not_corrupted_by_failed_save(self, tmp_path):
-        """If pickle.dump raises (e.g. unpicklable object inside state),
-        the existing valid checkpoint at the target path must remain intact.
-        """
+        """If pickle.dump raises (e.g. unpicklable object inside state), the existing valid checkpoint at the target path must remain intact."""
         target = tmp_path / "rfecv.pkl"
         # Pre-populate target with a valid checkpoint
         sel = _make_selector(checkpoint_path=str(target))
@@ -241,8 +229,7 @@ class TestCheckpointAtomicity:
 class TestCheckpointEndToEnd:
     """Groups tests covering TestCheckpointEndToEnd."""
     def test_resumed_fit_produces_valid_outputs(self, small_problem, tmp_path):
-        """After resume, all standard sklearn-style attributes must be
-        populated as if no checkpoint existed."""
+        """After resume, all standard sklearn-style attributes must be populated as if no checkpoint existed."""
         X, y = small_problem
         ckpt = tmp_path / "rfecv.pkl"
         # First run: short budget
@@ -265,6 +252,5 @@ class TestCheckpointEndToEnd:
         assert sel2.n_features_ == int(sel2.support_.sum())
         assert sel2.n_features_ >= 1
         assert sel2.n_features_in_ == X.shape[1]
-        # cv_results_ trajectory must contain at least the union of
-        # 1st-run and 2nd-run iters (resume preserves prior data).
+        # cv_results_ trajectory must contain at least the union of 1st-run and 2nd-run iters (resume preserves prior data).
         assert len(sel2.cv_results_["nfeatures"]) >= len(sel1.cv_results_["nfeatures"])

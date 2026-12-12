@@ -1,9 +1,8 @@
 """Strict sub-configs of ``FeatureSelectionConfig``: one per selector, plus the suite-level pre-screen and cluster-reduce groups.
 
-Each selector config extends the model generated from its constructor's signature (``mrmr.py``, ``rfecv.py``, ...), so every
-constructor parameter is a typed field and an unknown name, a wrong type or an out-of-range enum value raises when the config is
-created. ``to_kwargs`` returns ONLY the fields the caller set: the suite keeps its own defaults for everything else (for example the
-shallow-merged MRMR defaults), exactly as when the kwargs were a dict.
+Each selector config extends the model generated from its constructor's signature (``mrmr.py``, ``rfecv.py``, ...), so every constructor parameter is a typed
+field and an unknown name, a wrong type or an out-of-range enum value raises when the config is created. ``to_kwargs`` returns ONLY the fields the caller set:
+the suite keeps its own defaults for everything else (for example the shallow-merged MRMR defaults), exactly as when the kwargs were a dict.
 
 The generated modules never import the selector classes, so importing this module costs only pydantic's model build.
 """

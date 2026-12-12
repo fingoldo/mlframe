@@ -1,9 +1,7 @@
-"""Wave 11 (Category 3) H3: ``monotonic_deviation_stability_filter`` (``_monotonic_stability.py``) called
-``scipy.stats.spearmanr`` once per (subsample, feature) cell -- default 30 x 500 = ~15,000 calls per
-invocation. Rewritten to batch the rank transform + Pearson-on-ranks across all features sharing one
-subsample's row mask via ``_spearman_corr_batch``. Pins the new batched path against the original
-per-column ``_spearman_corr`` loop (kept in the module, unused by the public function) across randomized
-configs including NaN, constant columns, and the segment-conditional path.
+"""Wave 11 (Category 3) H3: ``monotonic_deviation_stability_filter`` (``_monotonic_stability.py``) called ``scipy.stats.spearmanr`` once per (subsample, feature)
+cell -- default 30 x 500 = ~15,000 calls per invocation. Rewritten to batch the rank transform + Pearson-on-ranks across all features sharing one subsample's
+row mask via ``_spearman_corr_batch``. Pins the new batched path against the original per-column ``_spearman_corr`` loop (kept in the module, unused by the
+public function) across randomized configs including NaN, constant columns, and the segment-conditional path.
 """
 
 from __future__ import annotations

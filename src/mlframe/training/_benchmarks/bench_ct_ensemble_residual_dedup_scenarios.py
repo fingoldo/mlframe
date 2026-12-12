@@ -4,9 +4,8 @@ Extends ``bench_ct_ensemble_residual_dedup`` (which tests ONLY the NNLS-stack + 
 two more scenarios so the default-flip decision rests on more than a single regime:
 
 - ``nnls_dup``: NNLS stack, several near-duplicates of the strongest member (the original bench's case).
-- ``mean_dup``: uniform-weight (``mean`` strategy) ensemble, same redundant pool. Uniform averaging is where redundant
-  members SHOULD hurt most -- a redundant cluster of size d gets d/K of the average weight regardless of merit, so
-  dedup has the clearest mechanical reason to win here.
+- ``mean_dup``: uniform-weight (``mean`` strategy) ensemble, same redundant pool. Uniform averaging is where redundant members SHOULD hurt most -- a redundant
+  cluster of size d gets d/K of the average weight regardless of merit, so dedup has the clearest mechanical reason to win here.
 - ``nnls_tight``: NNLS stack with MORE + TIGHTER duplicates (jitter 0.005, n_dup=8) -- stress the redundancy.
 
 Decision rule (project policy): flip ``ct_ensemble_dedup_enabled`` ON only if dedup wins (lower test RMSE) on the

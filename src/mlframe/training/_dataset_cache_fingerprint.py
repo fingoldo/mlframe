@@ -1,44 +1,30 @@
 """Shared content fingerprint for booster dataset caches.
 
-Background. ``xgb_shim``, ``lgb_shim``, ``_cb_pool`` (val cache) and
-``_cb_pool_build`` (train cache) all maintained a per-instance cache of
-the booster-native dataset object (``QuantileDMatrix`` / ``Dataset`` /
-``Pool``) keyed by ``id(X) + columns + shape + cat_features``. The
+Background. ``xgb_shim``, ``lgb_shim``, ``_cb_pool`` (val cache) and ``_cb_pool_build`` (train cache) all maintained a per-instance cache of the booster-native
+dataset object (``QuantileDMatrix`` / ``Dataset`` / ``Pool``) keyed by ``id(X) + columns + shape + cat_features``. The
 ``id(X)`` component made the cache effectively useless across:
 
-* ``sklearn.clone()`` (composite-ensemble OOF refit produces fresh
-  shim instances with empty caches anyway, but the cache key would
-  ALSO differ because frame ids change),
-* ``train_X.iloc[idx].reset_index(drop=True)`` (every call returns a
-  fresh pandas object; ids never match across rounds),
-* cross-target reuse of the same underlying X (per-target loop slices
-  produce fresh frames; the suite-level pipeline-cache hits but the
-  shim cache misses).
+* ``sklearn.clone()`` (composite-ensemble OOF refit produces fresh shim instances with empty caches anyway, but the cache key would ALSO differ because frame
+  ids change),
+* ``train_X.iloc[idx].reset_index(drop=True)`` (every call returns a fresh pandas object; ids never match across rounds),
+* cross-target reuse of the same underlying X (per-target loop slices produce fresh frames; the suite-level pipeline-cache hits but the shim cache misses).
 
-Observed in prod: ~20 s of QuantileDMatrix rebuild per
-target × 4 targets = ~80 s wasted in one ensemble run alone, plus
-hidden cross-target CB Pool / LGB Dataset rebuilds.
+Observed in prod: ~20 s of QuantileDMatrix rebuild per target × 4 targets = ~80 s wasted in one ensemble run alone, plus hidden cross-target CB Pool / LGB
+Dataset rebuilds.
 
 This module exposes a single ``compute_signature(X)`` that:
 
 1. Reads ``columns``, ``shape``, ``dtypes`` (cheap, O(n_cols)).
-2. Hashes an evenly-strided row sample (count scales with ``sqrt(n_rows)``,
-   capped at 64) of X to disambiguate genuinely different content with
-   identical column/shape signatures (eg. two ``.iloc`` slices into the
-   same logical X carry identical shapes -- the row-sample distinguishes
-   them when they cover different index ranges). A fixed 3-row sample
-   (first/middle/last) previously collided whenever two structurally-
-   similar-but-content-different frames happened to agree at exactly
-   those 3 positions -- realistic in the composite-target-discovery /
-   ensemble-refit regime this cache targets, where many near-identical
+2. Hashes an evenly-strided row sample (count scales with ``sqrt(n_rows)``, capped at 64) of X to disambiguate genuinely different content with identical
+   column/shape signatures (eg. two ``.iloc`` slices into the same logical X carry identical shapes -- the row-sample distinguishes them when they cover different
+   index ranges). A fixed 3-row sample (first/middle/last) previously collided whenever two structurally-similar-but-content-different frames happened to agree at
+   exactly those 3 positions -- realistic in the composite-target-discovery / ensemble-refit regime this cache targets, where many near-identical
    row-wise-extension frames share a base X.
 3. Returns a hashable tuple usable as a dict key.
 
-The fingerprint stays sub-linear in n_rows (capped at 64 sampled rows
-regardless of frame size): a 4M-row × 25-col frame still hashes in
-microseconds. Near-perfect cache hit on identical logical data
-(different Python ids); much lower collision odds on actually-different
-content than the old fixed-3-row scheme.
+The fingerprint stays sub-linear in n_rows (capped at 64 sampled rows regardless of frame size): a 4M-row × 25-col frame still hashes in microseconds.
+Near-perfect cache hit on identical logical data (different Python ids); much lower collision odds on actually-different content than the old fixed-3-row
+scheme.
 """
 from __future__ import annotations
 
@@ -62,18 +48,15 @@ def compute_signature(X: Any, *, extra: tuple = (), exact_numeric: bool = False)
     Parameters
     ----------
     X
-        DataFrame-like (pandas, polars) or ndarray. Anything supporting
-        ``columns`` / ``shape`` / row indexing is handled; unknown types
-        fall back to ``(type_name, repr_hash)``.
+        DataFrame-like (pandas, polars) or ndarray. Anything supporting ``columns`` / ``shape`` / row indexing is handled; unknown types fall back to ``(type_name,
+        repr_hash)``.
     extra
-        Additional tuple to fold into the key (eg. ``cat_features``,
-        ``text_features``). Always positional so callers can compose
-        without changing the key when ``extra`` is omitted.
+        Additional tuple to fold into the key (eg. ``cat_features``, ``text_features``). Always positional so callers can compose without changing the key when
+        ``extra`` is omitted.
     exact_numeric
-        Also fold an exact digest of every numeric column's raw bytes into the content hash, so a change to any single
-        numeric value changes the key (the sampled rows alone miss a change between sampled positions). Costs one
-        pass over the numeric data (about 0.6 s for 2M rows x 40 float64 columns); non-numeric columns stay sampled.
-        Off by default. Writer and reader of one cache must ask for the same mode.
+        Also fold an exact digest of every numeric column's raw bytes into the content hash, so a change to any single numeric value changes the key (the sampled rows
+        alone miss a change between sampled positions). Costs one pass over the numeric data (about 0.6 s for 2M rows x 40 float64 columns); non-numeric columns stay
+        sampled. Off by default. Writer and reader of one cache must ask for the same mode.
 
     The content hash is element ``CONTENT_HASH_AT`` of the returned tuple; key prefixes that must say something about
     content are ``sig[:CONTENT_KEY_LEN]``, not ``sig[:4]`` (which stops before the content hash).
@@ -84,15 +67,13 @@ def compute_signature(X: Any, *, extra: tuple = (), exact_numeric: bool = False)
     n_cols = int(shape[1]) if shape and len(shape) > 1 and shape[1] is not None else None
     content_hash: object = _row_sample_hash(X, n_rows)
     if content_hash is None:
-        # The row sample could not be hashed, so this key would say nothing about CONTENT: two different frames of the
-        # same columns and shape would share it and one would be served the other's cached dataset. A fresh sentinel
-        # makes the key match nothing - a cache miss, which is the safe answer to "cannot tell".
+        # The row sample could not be hashed, so this key would say nothing about CONTENT: two different frames of the same columns and shape would share it and one would
+        # be served the other's cached dataset. A fresh sentinel makes the key match nothing - a cache miss, which is the safe answer to "cannot tell".
         content_hash = ("unhashable", object())
     elif exact_numeric:
         content_hash = (content_hash, _exact_numeric_digest(X))
-    # dtypes, as step 1 of the module docstring always said: a tier transition that recasts the same columns
-    # float64 -> float32 (or int -> category) otherwise produces an identical key, and the booster caches hand back
-    # a dataset built from the old dtypes.
+    # dtypes, as step 1 of the module docstring always said: a tier transition that recasts the same columns float64 -> float32 (or int -> category) otherwise
+    # produces an identical key, and the booster caches hand back a dataset built from the old dtypes.
     return (cols, n_rows, n_cols, _dtype_signature(X), content_hash, extra)
 
 
@@ -141,13 +122,9 @@ def _dtype_signature(X: Any):
 
 
 def _canonicalise_row(row_values: Any) -> tuple:
-    """Coerce a row of values to a canonical, container-agnostic
-    Python tuple. Same logical values from pandas vs polars vs numpy
-    MUST produce equal output; otherwise the module-level cache
-    misses across the booster shims even though X is the same logical
-    frame (observed in prod: pl-vs-pd dtype-handling asymmetry
-    silently invalidated the XGB DMatrix cache across composite
-    targets, costing ~60 s per ensemble run).
+    """Coerce a row of values to a canonical, container-agnostic Python tuple. Same logical values from pandas vs polars vs numpy MUST produce equal output; otherwise
+    the module-level cache misses across the booster shims even though X is the same logical frame (observed in prod: pl-vs-pd dtype-handling asymmetry silently
+    invalidated the XGB DMatrix cache across composite targets, costing ~60 s per ensemble run).
     """
     out: list = []
     for v in row_values:
@@ -176,14 +153,12 @@ def _canonicalise_row(row_values: Any) -> tuple:
 
 
 def _sample_indices(n_rows: int) -> tuple:
-    """Evenly-strided row indices covering ``[0, n_rows-1]``, count scaling with
-    ``sqrt(n_rows)`` (min 3, capped at :data:`_MAX_SAMPLE_ROWS`) so the fingerprint stays
+    """Evenly-strided row indices covering ``[0, n_rows-1]``, count scaling with ``sqrt(n_rows)`` (min 3, capped at :data:`_MAX_SAMPLE_ROWS`) so the fingerprint stays
     sub-linear while sampling far more of the frame than a fixed first/middle/last triple."""
     n_samples = min(_MAX_SAMPLE_ROWS, max(3, int(math.sqrt(n_rows))))
     if n_samples >= n_rows:
         return tuple(range(n_rows))
-    # round(i * (n_rows-1) / (n_samples-1)) evenly spans [0, n_rows-1]; dict.fromkeys
-    # dedupes any indices that round to the same position while preserving order.
+    # round(i * (n_rows-1) / (n_samples-1)) evenly spans [0, n_rows-1]; dict.fromkeys dedupes any indices that round to the same position while preserving order.
     return tuple(dict.fromkeys(round(i * (n_rows - 1) / (n_samples - 1)) for i in range(n_samples)))
 
 
@@ -243,25 +218,17 @@ def _ndarray_row_samples(arr: np.ndarray, indices: tuple, n_rows: int) -> list:
 def _row_sample_hash(X: Any, n_rows: int | None) -> int | None:
     """Hash an evenly-strided row sample of ``X`` (see :func:`_sample_indices`).
 
-    Returns ``None`` when sampling fails (unknown DataFrame variant,
-    no rows, hashable-row coercion failure). A None hash collapses to
-    the column/shape-only key, which is still safer than ``id(X)``
-    because at least content-different frames with identical shapes
-    don't collide.
+    Returns ``None`` when sampling fails (unknown DataFrame variant, no rows, hashable-row coercion failure). A None hash collapses to the column/shape-only key,
+    which is still safer than ``id(X)`` because at least content-different frames with identical shapes don't collide.
 
-    Critical invariant: pandas and polars containers carrying
-    LOGICALLY-EQUAL data must produce IDENTICAL hashes -- every branch
-    feeds rows through :func:`_canonicalise_row` so dtype carriage
-    (numpy scalar vs Python float, pl.Categorical vs pd.category) is
-    stripped before hashing.
+    Critical invariant: pandas and polars containers carrying LOGICALLY-EQUAL data must produce IDENTICAL hashes -- every branch feeds rows through
+    :func:`_canonicalise_row` so dtype carriage (numpy scalar vs Python float, pl.Categorical vs pd.category) is stripped before hashing.
     """
     if n_rows is None or n_rows < 1:
         return None
     indices = _sample_indices(n_rows)
-    # Polars fast path FIRST: many polars frames also expose ``iloc``
-    # via newer compat layers, but we want the O(n_cols) ``row()`` call
-    # not the n_rows-materialising ``iloc``. Detect polars by the
-    # (.row, .slice) method pair, which pandas does not expose.
+    # Polars fast path FIRST: many polars frames also expose ``iloc`` via newer compat layers, but we want the O(n_cols) ``row()`` call not the n_rows-materialising
+    # ``iloc``. Detect polars by the (.row, .slice) method pair, which pandas does not expose.
     if hasattr(X, "row") and hasattr(X, "slice") and callable(getattr(X, "row", None)):
         return _hash_sampled_rows(lambda: _polars_row_samples(X, indices, n_rows), "polars .row()")
     if hasattr(X, "iloc"):

@@ -1,15 +1,12 @@
 """Caruana greedy ensemble selection and rank-average blending over a base-model prediction matrix.
 
-Two prediction-matrix primitives from Dyakonov's ensembling lecture that the rest of the ensembling package
-does not yet cover:
+Two prediction-matrix primitives from Dyakonov's ensembling lecture that the rest of the ensembling package does not yet cover:
 
 - :func:`caruana_greedy_selection` -- Caruana et al. (2004) "Ensemble Selection from Libraries of Models":
-  greedy FORWARD selection WITH REPLACEMENT. Starting from an empty (or top-k warm-started) bag, repeatedly
-  add the single base model whose inclusion most improves the ensemble mean on a held-out metric. Because a
-  model may be added many times, the bag encodes an integer WEIGHTING -- a metric-optimal convex blend found
-  by hill-climbing, not by a linear solver. Unlike the NNLS / Ridge / GBM meta-stackers already in the package
-  (which minimise squared error on the OOF matrix), Caruana optimises the ACTUAL competition metric (AUC,
-  log-loss, RMSE, ...) directly, so it wins when the target metric is not squared error.
+  greedy FORWARD selection WITH REPLACEMENT. Starting from an empty (or top-k warm-started) bag, repeatedly add the single base model whose inclusion most
+  improves the ensemble mean on a held-out metric. Because a model may be added many times, the bag encodes an integer WEIGHTING -- a metric-optimal convex blend
+  found by hill-climbing, not by a linear solver. Unlike the NNLS / Ridge / GBM meta-stackers already in the package (which minimise squared error on the OOF
+  matrix), Caruana optimises the ACTUAL competition metric (AUC, log-loss, RMSE, ...) directly, so it wins when the target metric is not squared error.
 
 - :func:`rank_average_blend` -- Dyakonov's ``a(x) = mean_i rank(b_i(x))``: average each model's per-row
   rank-transformed score, then (optionally) rescale to [0, 1]. Rank-averaging is scale-invariant and
@@ -19,20 +16,17 @@ does not yet cover:
 
 Also :func:`greedy_backward_ensemble_elimination` (prune the full uniform-mean bag down) and
 :func:`stepwise_ensemble_selection` (alternate forward-add / backward-remove passes, the bidirectional/stepwise
-selection pattern applied to ensemble members instead of features -- escapes local optima that pure forward
-selection cannot reach, since it can revisit and drop an earlier pick once later members change the bag's
-composition).
+selection pattern applied to ensemble members instead of features -- escapes local optima that pure forward selection cannot reach, since it can revisit and
+drop an earlier pick once later members change the bag's composition).
 
-All consume a stacked ``(M, N)`` or ``(M, N, K)`` prediction matrix (M models, N rows, optional K classes),
-mirroring the ``combine_probs`` / ``rrf_ensemble`` shape contract. Leakage: for HONEST weights the caller must
-pass an OUT-OF-FOLD prediction matrix + the matching y (same contract as the NNLS stacker); the module cannot
-verify out-of-foldness.
+All consume a stacked ``(M, N)`` or ``(M, N, K)`` prediction matrix (M models, N rows, optional K classes), mirroring the ``combine_probs`` / ``rrf_ensemble``
+shape contract. Leakage: for HONEST weights the caller must pass an OUT-OF-FOLD prediction matrix + the matching y (same contract as the NNLS stacker); the
+module cannot verify out-of-foldness.
 
 Profile (cProfile, M=20, N=100k, max_picks=100): ~2.9s, of which ~2.1s is inside ``fast_roc_auc`` (561 metric
-evaluations = M x picks) -- the metric is the cost, not our loop. The greedy walk already updates a running SUM
-(``running_sum + arr[i]``) so each candidate re-scores an incremental blend rather than re-summing the whole bag;
-the residual Python overhead (~0.27s) is negligible next to the metric. No actionable speedup in this module; the
-AUC kernel is already at its numpy-argsort floor (see ``_core_auc_brier.fast_roc_auc`` bench notes).
+evaluations = M x picks) -- the metric is the cost, not our loop. The greedy walk already updates a running SUM (``running_sum + arr[i]``) so each candidate
+re-scores an incremental blend rather than re-summing the whole bag; the residual Python overhead (~0.27s) is negligible next to the metric. No actionable
+speedup in this module; the AUC kernel is already at its numpy-argsort floor (see ``_core_auc_brier.fast_roc_auc`` bench notes).
 """
 
 from __future__ import annotations
@@ -55,10 +49,9 @@ def _rank_transform(scores: np.ndarray, *, axis: int = -1, normalise: bool = Tru
     """Average-rank transform along ``axis`` (ties share the mean rank); optionally rescale ranks to [0, 1].
 
     Profiled (300k fuzz loop, new-feature pass): the cost is the per-model argsort inside ``scipy.stats.rankdata``
-    (O(M*N log N)), which is the algorithmic floor -- 366-611ms at M=4-6/N=300k. A tie-free fast path (ordinal ranks
-    scattered from a single argsort, reused for the adjacent-tie check, scipy fallback on ties) gave only ~14% on the
-    tie-free continuous-probability case and adds real complexity for a function called ONCE per ensemble target, so it
-    was not shipped -- scipy's tie-aware rankdata stays. No actionable speedup that justifies the complexity here.
+    (O(M*N log N)), which is the algorithmic floor -- 366-611ms at M=4-6/N=300k. A tie-free fast path (ordinal ranks scattered from a single argsort, reused for the
+    adjacent-tie check, scipy fallback on ties) gave only ~14% on the tie-free continuous-probability case and adds real complexity for a function called ONCE per
+    ensemble target, so it was not shipped -- scipy's tie-aware rankdata stays. No actionable speedup that justifies the complexity here.
     """
     ranks = rankdata(scores, method="average", axis=axis).astype(np.float64)
     if not normalise:
@@ -76,10 +69,9 @@ def rank_average_blend(
 ) -> np.ndarray:
     """Rank-average blend of a stacked prediction matrix (Dyakonov ``mean_i rank(b_i(x))``).
 
-    ``stacked`` is ``(M, N)`` (M models, N rows -- binary positive-class score) or ``(M, N, K)`` (K-class
-    scores). Each model's scores are rank-transformed ACROSS ROWS (the N axis) independently, then averaged
-    across models. Ranks are scale-invariant, so heterogeneously-scaled members blend fairly -- the property
-    that makes rank-averaging a classic AUC-oriented ensemble.
+    ``stacked`` is ``(M, N)`` (M models, N rows -- binary positive-class score) or ``(M, N, K)`` (K-class scores). Each model's scores are rank-transformed ACROSS
+    ROWS (the N axis) independently, then averaged across models. Ranks are scale-invariant, so heterogeneously-scaled members blend fairly -- the property that
+    makes rank-averaging a classic AUC-oriented ensemble.
 
     Parameters
     ----------
@@ -141,16 +133,14 @@ def _score_blend(
                 y = np.asarray(y)[_keep]
         # fast_roc_auc wants the positive-class score. For (N, K) take class-1 column (binary convention).
         score = blend[:, 1] if blend.ndim == 2 and blend.shape[1] >= 2 else np.ravel(blend)
-        # Binarised against the LARGER label, not merely cast. The kernel accumulates ``tps += y_true[i]``, so it
-        # requires strictly 0/1: on a {1,2} or {-1,+1} encoding ``astype(np.int64)`` changes the dtype and leaves
-        # the encoding, every AUC comes back NaN, and because ``nan > best`` is always False the greedy walk
-        # below never accepts a candidate and silently degenerates to whichever model index came first.
+        # Binarised against the LARGER label, not merely cast. The kernel accumulates ``tps += y_true[i]``, so it requires strictly 0/1: on a {1,2} or {-1,+1} encoding
+        # ``astype(np.int64)`` changes the dtype and leaves the encoding, every AUC comes back NaN, and because ``nan > best`` is always False the greedy walk below never
+        # accepts a candidate and silently degenerates to whichever model index came first.
         labels = np.asarray(y)
         classes = np.unique(labels[np.isfinite(labels)] if labels.dtype.kind == "f" else labels)
         if classes.size > 2 and blend.ndim == 2 and blend.shape[1] == classes.size:
-            # Multiclass: macro one-vs-rest AUC over every class column. Scoring class 1 alone judged a 5-class blend
-            # purely on how it separates class 1, so a member excellent on the other four classes was never picked,
-            # and the weights learned that way were applied to all five columns.
+            # Multiclass: macro one-vs-rest AUC over every class column. Scoring class 1 alone judged a 5-class blend purely on how it separates class 1, so a member
+            # excellent on the other four classes was never picked, and the weights learned that way were applied to all five columns.
             aucs = [fast_roc_auc((labels == c).astype(np.int64), np.ascontiguousarray(blend[:, k], dtype=np.float64)) for k, c in enumerate(classes)]
             finite = [a for a in aucs if np.isfinite(a)]
             return float(np.mean(finite)) if finite else float("nan")
@@ -175,10 +165,9 @@ class CaruanaSelectionResult:
     order : list[int]
         Model indices in the order they were added to the bag.
     score : float
-        The selection objective at the chosen bag (direction per ``greater_is_better``), measured on the SAME rows the
-        greedy walk optimised. It is the maximum of a search, so it is optimistically biased - with many members and
-        picks, visibly - and is not an honest estimate of the ensemble's performance; score the weights on rows the
-        selection did not see for that.
+        The selection objective at the chosen bag (direction per ``greater_is_better``), measured on the SAME rows the greedy walk optimised. It is the maximum of a
+        search, so it is optimistically biased - with many members and picks, visibly - and is not an honest estimate of the ensemble's performance; score the weights
+        on rows the selection did not see for that.
     n_picks : int
         Total number of greedy additions (bag size).
     """
@@ -214,9 +203,8 @@ def caruana_greedy_selection(
 ) -> CaruanaSelectionResult:
     """Caruana greedy forward ensemble selection with replacement over a held-out prediction matrix.
 
-    Repeatedly adds the base model whose inclusion most improves the running ensemble MEAN on ``metric``.
-    Because a model can be re-picked, the resulting bag is an integer-weighted convex blend that hill-climbs
-    the ACTUAL metric (AUC by default), unlike the squared-error NNLS/Ridge meta-stackers.
+    Repeatedly adds the base model whose inclusion most improves the running ensemble MEAN on ``metric``. Because a model can be re-picked, the resulting bag is an
+    integer-weighted convex blend that hill-climbs the ACTUAL metric (AUC by default), unlike the squared-error NNLS/Ridge meta-stackers.
 
     Parameters
     ----------
@@ -225,17 +213,15 @@ def caruana_greedy_selection(
     y : np.ndarray
         Length-N ground truth aligned to the row axis.
     metric : callable, optional
-        ``metric(y_true, blend) -> float``. Default ``None`` uses ROC-AUC on the positive-class score.
-        Provide e.g. ``lambda yt, p: -log_loss(yt, p)`` with ``greater_is_better=True``, or pass the loss
-        directly with ``greater_is_better=False``.
+        ``metric(y_true, blend) -> float``. Default ``None`` uses ROC-AUC on the positive-class score. Provide e.g. ``lambda yt, p: -log_loss(yt, p)`` with
+        ``greater_is_better=True``, or pass the loss directly with ``greater_is_better=False``.
     greater_is_better : bool
         Whether higher ``metric`` is better (default True; set False for a loss like RMSE / log-loss).
     max_picks : int
         Maximum greedy additions (bag size). Each pick is one model; more picks = finer weighting.
     init_top_k : int
-        Warm-start the bag with the ``init_top_k`` single BEST models (Caruana's "sorted ensemble
-        initialisation"), which reduces the risk of the greedy walk overfitting to one lucky model. 0 = start
-        empty (pure greedy).
+        Warm-start the bag with the ``init_top_k`` single BEST models (Caruana's "sorted ensemble initialisation"), which reduces the risk of the greedy walk
+        overfitting to one lucky model. 0 = start empty (pure greedy).
     with_replacement : bool
         Allow re-picking an already-selected model (Caruana's default; gives integer weights). When False,
         each model is used at most once (a plain forward feature-style selection).
@@ -262,14 +248,12 @@ def caruana_greedy_selection(
 
     sign = 1.0 if greater_is_better else -1.0
 
-    # Profiled (300k fuzz loop, new-feature pass): the greedy walk is dominated by the per-candidate ROC-AUC scoring,
-    # which fast_roc_auc already routes to the GPU argsort (measured FASTER than the CPU-njit AUC even with the per-call
-    # host transfer -- forcing CPU was a REJECT: 82ms vs 128ms at M=4/N=60k). Micro-opts explored + rejected: (a) a
-    # reused blend scratch buffer (in-place add/divide) was a wash-to-slightly-slower (76->80ms) since the GPU AUC
-    # dominates the per-candidate allocation; (b) scoring the raw running SUM and skipping the /bag_size mean-division
-    # (AUC is scale-invariant) gave ~7.5% but is only SELECTION-equivalent -- division rounding shifts the reported AUC
-    # ~1e-6 on tied scores, so it is not bit-identical. No actionable bit-identical speedup; keep the exact form.
-    # Per-model single scores (used for warm start + to seed the "best so far").
+    # Profiled (300k fuzz loop, new-feature pass): the greedy walk is dominated by the per-candidate ROC-AUC scoring, which fast_roc_auc already routes to the GPU
+    # argsort (measured FASTER than the CPU-njit AUC even with the per-call host transfer -- forcing CPU was a REJECT: 82ms vs 128ms at M=4/N=60k). Micro-opts
+    # explored + rejected: (a) a reused blend scratch buffer (in-place add/divide) was a wash-to-slightly-slower (76->80ms) since the GPU AUC dominates the
+    # per-candidate allocation; (b) scoring the raw running SUM and skipping the /bag_size mean-division (AUC is scale-invariant) gave ~7.5% but is only
+    # SELECTION-equivalent -- division rounding shifts the reported AUC ~1e-6 on tied scores, so it is not bit-identical. No actionable bit-identical speedup; keep
+    # the exact form. Per-model single scores (used for warm start + to seed the "best so far").
     single_scores = np.array([_score_blend(arr[i], yv, metric) for i in range(m)], dtype=np.float64)
     ranked_models = np.argsort(-sign * single_scores)  # best-first
 
@@ -387,9 +371,8 @@ def _greedy_backward_elimination_core(
     kept = list(range(m))
     removed_order: list[int] = []
     # Running SUM of the currently-kept models (mirrors caruana_greedy_selection's incremental-sum trick):
-    # re-summing arr[candidate] from scratch for every one of the ~M candidates per round (each a fresh fancy-
-    # index copy + O(bag_size) reduction) was the dominant cost (0.75s tottime of 1.1s total at M=30/N=100k,
-    # cProfile). Removing model idx from the bag is just running_sum - arr[idx], O(N) instead of O(bag_size * N).
+    # re-summing arr[candidate] from scratch for every one of the ~M candidates per round (each a fresh fancy-index copy + O(bag_size) reduction) was the dominant
+    # cost (0.75s tottime of 1.1s total at M=30/N=100k, cProfile). Removing model idx from the bag is just running_sum - arr[idx], O(N) instead of O(bag_size * N).
     running_sum = arr[kept].sum(axis=0)
     bag_size = len(kept)
     best_score = _score_blend(running_sum / bag_size, yv, metric)
@@ -435,37 +418,30 @@ def greedy_backward_ensemble_elimination(
     """Greedy backward elimination over ENSEMBLE MEMBERS (not features): start with the full uniform-mean bag,
     repeatedly drop whichever remaining model's removal most improves (or least hurts) the held-out metric.
 
-    Complements :func:`caruana_greedy_selection`'s forward-build direction: backward elimination explores a
-    different search trajectory (prune down from "everyone votes" rather than build up from "nobody votes"),
-    which can land on a different local optimum, and directly answers "which of my N candidate models are
-    actively hurting the blend" rather than "which K models would I pick from scratch". Unlike
+    Complements :func:`caruana_greedy_selection`'s forward-build direction: backward elimination explores a different search trajectory (prune down from "everyone
+    votes" rather than build up from "nobody votes"), which can land on a different local optimum, and directly answers "which of my N candidate models are actively
+    hurting the blend" rather than "which K models would I pick from scratch". Unlike
     :mod:`feature_selection.greedy_backward_elimination` (which operates on DataFrame columns and re-fits an
     estimator per candidate), this operates on the MODEL axis of a stored/OOF prediction matrix -- no refitting,
     just re-scoring a uniform-mean blend, mirroring ``caruana_greedy_selection``'s stored-prediction contract.
 
-    A single-seed run scores every candidate removal against ONE fixed OOF prediction matrix, so its removal
-    decisions inherit that matrix's own CV-seed noise: re-run the same base models under a DIFFERENT CV
-    ``random_state`` and the resulting OOF predictions (hence the borderline model's measured contribution) can
-    shift enough to flip the keep/remove call for a model whose true quality sits near the decision boundary
-    -- exactly the instability this package's tracker notes flag elsewhere ("average of few runs, otherwise
-    process might fall apart because of randomness"). ``extra_stacked`` (opt-in, default ``None`` = old exact
-    behavior) lets the caller supply additional OOF prediction matrices from OTHER independently-seeded CV
-    reruns (same models, same rows, same ``y``, different fold-assignment noise); the walk is repeated once per
-    matrix (``stacked`` plus each of ``extra_stacked``) and a model is only removed if a STRICT MAJORITY of the
-    repeats voted to remove it. This is proven -- not merely bootstrap-resampling ``stacked``'s own rows, which
-    was tried and measured to NOT reduce decision error against a population-level ground truth (a fixed
-    finite sample's bootstrap replicates cluster around that SAME sample's noisy point estimate, so majority-
-    voting over them does not converge closer to the truth); only genuinely independent per-seed OOF matrices
-    do, because each one carries an independent realization of the CV-refit noise (see the biz_value test
-    ``test_biz_val_backward_elimination_extra_stacked_more_stable_and_accurate_than_single_seed`` for the
+    A single-seed run scores every candidate removal against ONE fixed OOF prediction matrix, so its removal decisions inherit that matrix's own CV-seed noise:
+    re-run the same base models under a DIFFERENT CV ``random_state`` and the resulting OOF predictions (hence the borderline model's measured contribution) can
+    shift enough to flip the keep/remove call for a model whose true quality sits near the decision boundary -- exactly the instability this package's tracker notes
+    flag elsewhere ("average of few runs, otherwise process might fall apart because of randomness"). ``extra_stacked`` (opt-in, default ``None`` = old exact
+    behavior) lets the caller supply additional OOF prediction matrices from OTHER independently-seeded CV reruns (same models, same rows, same ``y``, different
+    fold-assignment noise); the walk is repeated once per matrix (``stacked`` plus each of ``extra_stacked``) and a model is only removed if a STRICT MAJORITY of
+    the repeats voted to remove it. This is proven -- not merely bootstrap-resampling ``stacked``'s own rows, which was tried and measured to NOT reduce decision
+    error against a population-level ground truth (a fixed finite sample's bootstrap replicates cluster around that SAME sample's noisy point estimate, so
+    majority-voting over them does not converge closer to the truth); only genuinely independent per-seed OOF matrices do, because each one carries an independent
+    realization of the CV-refit noise (see the biz_value test ``test_biz_val_backward_elimination_extra_stacked_more_stable_and_accurate_than_single_seed`` for the
     measured before/after accuracy).
 
     Parameters
     ----------
     stacked : np.ndarray
-        ``(M, N)`` or ``(M, N, K)`` held-out (ideally OUT-OF-FOLD) model x row [x class] prediction tensor.
-        Used both as the first majority-vote repeat AND as the matrix the final returned ``score``/``predict``
-        are computed against.
+        ``(M, N)`` or ``(M, N, K)`` held-out (ideally OUT-OF-FOLD) model x row [x class] prediction tensor. Used both as the first majority-vote repeat AND as the
+        matrix the final returned ``score``/``predict`` are computed against.
     y : np.ndarray
         Length-N ground truth aligned to the row axis (shared by ``stacked`` and every matrix in ``extra_stacked``).
     metric : callable, optional
@@ -478,11 +454,9 @@ def greedy_backward_ensemble_elimination(
         Minimum improvement required to keep eliminating; a removal must beat the current best score by more
         than ``tol`` (removals that just tie are not applied) or the walk stops.
     extra_stacked : sequence of np.ndarray, optional
-        Additional independently-seeded OOF prediction matrices, each shaped exactly like ``stacked`` (same M,
-        N[, K], same row order, same ``y``) -- e.g. the same base models refit under different CV
-        ``random_state`` values. Default ``None``/empty = the original single-run behavior, BIT-IDENTICAL to
-        before this parameter existed. When non-empty, seed-averaging is enabled: total repeats =
-        ``1 + len(extra_stacked)``.
+        Additional independently-seeded OOF prediction matrices, each shaped exactly like ``stacked`` (same M, N[, K], same row order, same ``y``) -- e.g. the same base
+        models refit under different CV ``random_state`` values. Default ``None``/empty = the original single-run behavior, BIT-IDENTICAL to before this parameter
+        existed. When non-empty, seed-averaging is enabled: total repeats = ``1 + len(extra_stacked)``.
 
     Returns
     -------
@@ -620,15 +594,13 @@ def stepwise_ensemble_selection(
     Classic stepwise/bidirectional selection (as used for FEATURE selection) applied to ensemble members: after
     each forward step adds the single best-improving model to the bag (uniform mean, same candidate rule as
     :func:`caruana_greedy_selection`), a backward pass is attempted over the CURRENT bag to see whether dropping
-    some earlier-added member now improves the held-out score, given the bag's current composition. The member
-    just added in this round is excluded from that round's backward pass so the walk cannot immediately undo its
-    own forward step (which would oscillate add/remove of the same model forever).
+    some earlier-added member now improves the held-out score, given the bag's current composition. The member just added in this round is excluded from that
+    round's backward pass so the walk cannot immediately undo its own forward step (which would oscillate add/remove of the same model forever).
 
-    This escapes local optima that pure forward selection (:func:`caruana_greedy_selection` with
-    ``with_replacement=False``) cannot reach: forward selection might pick model A first because it looks best
-    alone, and every subsequent add still strictly improves the running bag (so forward never stops early) --
-    but once B and C are both present, the bag may score higher WITHOUT A. Pure forward selection can never
-    revisit that choice once A is in the bag; stepwise's interleaved backward pass can drop it.
+    This escapes local optima that pure forward selection (:func:`caruana_greedy_selection` with ``with_replacement=False``) cannot reach: forward selection might
+    pick model A first because it looks best alone, and every subsequent add still strictly improves the running bag (so forward never stops early) -- but once B
+    and C are both present, the bag may score higher WITHOUT A. Pure forward selection can never revisit that choice once A is in the bag; stepwise's interleaved
+    backward pass can drop it.
 
     Reuses the running-sum trick from :func:`greedy_backward_ensemble_elimination`: the bag's summed predictions
     are maintained incrementally (``running_sum += arr[added]`` / ``running_sum -= arr[removed]``), so every
@@ -647,17 +619,14 @@ def stepwise_ensemble_selection(
     max_picks : int
         Maximum forward additions across the whole walk (bag size ceiling, mirrors ``caruana_greedy_selection``).
     max_rounds : int
-        Maximum forward-then-backward rounds; each round is at most one add followed by at most one remove, so
-        this also caps the total number of removals. Guards against pathological oscillation even though the
-        same-round re-removal guard already makes infinite oscillation impossible.
+        Maximum forward-then-backward rounds; each round is at most one add followed by at most one remove, so this also caps the total number of removals. Guards
+        against pathological oscillation even though the same-round re-removal guard already makes infinite oscillation impossible.
     with_replacement : bool
         Allow re-adding a model that is not currently in the bag after having been removed earlier (default
         False: once a model is removed it stays out, matching plain feature-style stepwise selection). When
-        True, any model not CURRENTLY in the bag -- including one removed in an earlier round -- is a forward
-        candidate again.
+        True, any model not CURRENTLY in the bag -- including one removed in an earlier round -- is a forward candidate again.
     tol : float
-        Minimum improvement required to take a step (add or remove); a step must beat the current best score by
-        more than ``tol`` or that direction is skipped.
+        Minimum improvement required to take a step (add or remove); a step must beat the current best score by more than ``tol`` or that direction is skipped.
     min_models : int
         Never remove below this many surviving models.
 

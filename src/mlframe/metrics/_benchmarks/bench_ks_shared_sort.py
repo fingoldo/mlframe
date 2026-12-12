@@ -1,33 +1,24 @@
 """Microbench: can ks_statistic SHARE the AUC score-descending argsort?
 
-``ks_statistic`` does its own ascending ``np.argsort(ys)`` then walks the
-class-conditional CDFs. The AUC path (``_argsort_desc_for_metrics`` ->
-``np.argsort(y_score)[::-1]``) computes a DESCENDING order over the same
-scores. The lead asks: feed ONE sort to both (KS asc == reverse of AUC
-desc) and save a sort per class.
+``ks_statistic`` does its own ascending ``np.argsort(ys)`` then walks the class-conditional CDFs. The AUC path (``_argsort_desc_for_metrics`` ->
+``np.argsort(y_score)[::-1]``) computes a DESCENDING order over the same scores. The lead asks: feed ONE sort to both (KS asc == reverse of AUC desc) and save a
+sort per class.
 
 This bench measures:
   1. KS's own argsort vs the total ks_statistic cost (is the sort the bulk?).
-  2. A KS kernel fed a reversed-view of the AUC descending order vs the
-     native ascending sort (bit-identity + speed).
-  3. The architectural reality: in the report path AUC is computed by the
-     BATCHED ``compute_batch_aucs`` (all K cols, possibly GPU) which does
-     NOT return its per-column order array -- so there is nothing to share
-     without restructuring the batched/GPU kernels.
+  2. A KS kernel fed a reversed-view of the AUC descending order vs the native ascending sort (bit-identity + speed).
+  3. The architectural reality: in the report path AUC is computed by the BATCHED ``compute_batch_aucs`` (all K cols, possibly GPU) which does NOT return its
+     per-column order array -- so there is nothing to share without restructuring the batched/GPU kernels.
 
 Run: python -m mlframe.metrics._benchmarks.bench_ks_shared_sort
 
 REJECT (measured): sharing IS bit-identical (KS via reversed AUC-descending
-order == native ascending, identical=True at n=10k/100k/500k) and the sort
-IS the bulk of ks_statistic (55-125%). BUT not implementable as a micro-
+order == native ascending, identical=True at n=10k/100k/500k) and the sort IS the bulk of ks_statistic (55-125%). BUT not implementable as a micro-
 change: in the report the AUC sort lives inside the BATCHED, GPU-capable
-compute_batch_aucs, which returns only scalar (roc, pr) per column and never
-materializes the per-column order. Threading a (N, K) int64 order matrix
-from the batched/GPU AUC kernels back into the per-class KS calls is a
-cross-module restructure that also ADDS an 8*N*K allocation -- unacceptable
-on a 100GB-frame codebase to save one O(N log N) sort/class. ks_statistic's
-own argsort cannot share with anything in the standalone call (numpy-C-bound,
-extras-block entanglement). Keeps its independent sort.
+compute_batch_aucs, which returns only scalar (roc, pr) per column and never materializes the per-column order. Threading a (N, K) int64 order matrix from the
+batched/GPU AUC kernels back into the per-class KS calls is a cross-module restructure that also ADDS an 8*N*K allocation -- unacceptable on a 100GB-frame
+codebase to save one O(N log N) sort/class. ks_statistic's own argsort cannot share with anything in the standalone call (numpy-C-bound, extras-block
+entanglement). Keeps its independent sort.
 """
 from __future__ import annotations
 
@@ -42,9 +33,8 @@ from mlframe.metrics.classification._classification_extras import (
 
 
 def ks_via_desc_reverse(y_true: np.ndarray, y_score: np.ndarray) -> float:
-    """Feed the KS kernel an ascending order obtained by REVERSING a
-    descending argsort (the order the AUC path produces). Tests whether a
-    shared AUC-desc sort can drive KS bit-identically."""
+    """Feed the KS kernel an ascending order obtained by REVERSING a descending argsort (the order the AUC path produces). Tests whether a shared AUC-desc sort can
+    drive KS bit-identically."""
     yt = np.asarray(y_true).astype(np.int64, copy=False)
     ys = np.asarray(y_score, dtype=np.float64)
     if yt.shape[0] == 0:

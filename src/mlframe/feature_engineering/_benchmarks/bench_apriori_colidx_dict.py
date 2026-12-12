@@ -1,15 +1,11 @@
 """Bench: apriori_itemsets lift-scoring + top-K column-index lookup.
 
 Hotspot (apriori_itemsets.py _process): for every frequent itemset the OLD code
-called ``col_names.index(it)`` — an O(M) linear scan through the ``d*n_bins``
-column-name list — per item, both in the lift loop (every frequent itemset) and
-again in the top-K emit loop. With M = d*n_bins column names and F frequent
-itemsets of length up to ``max_len``, that is O(F * max_len * M) python-level
-string comparisons, all of which a single ``{name: idx}`` dict built once turns
-into O(F * max_len) O(1) lookups. Bit-identical by construction (same indices).
+called ``col_names.index(it)`` — an O(M) linear scan through the ``d*n_bins`` column-name list — per item, both in the lift loop (every frequent itemset) and
+again in the top-K emit loop. With M = d*n_bins column names and F frequent itemsets of length up to ``max_len``, that is O(F * max_len * M) python-level string
+comparisons, all of which a single ``{name: idx}`` dict built once turns into O(F * max_len) O(1) lookups. Bit-identical by construction (same indices).
 
-This isolates ONLY the index-resolution work (list.index vs dict) at a realistic
-(F, M) drawn from a real fpgrowth run, best-of-N, warm.
+This isolates ONLY the index-resolution work (list.index vs dict) at a realistic (F, M) drawn from a real fpgrowth run, best-of-N, warm.
 
 Run:
     python -m mlframe.feature_engineering._benchmarks.bench_apriori_colidx_dict
@@ -51,9 +47,8 @@ def _new_resolve(col_names, itemsets):
 
 
 def main():
-    # Realistic mammography-ish FE shape: d=30 features, 5 bins -> M=150 col names.
-    # fpgrowth at min_support=0.05/max_len=3 on rare-positive data routinely
-    # yields hundreds of frequent itemsets.
+    # Realistic mammography-ish FE shape: d=30 features, 5 bins -> M=150 col names. fpgrowth at min_support=0.05/max_len=3 on rare-positive data routinely yields
+    # hundreds of frequent itemsets.
     for d, n_bins, F, max_len in [(30, 5, 200, 3), (60, 5, 800, 3), (100, 5, 2000, 3)]:
         col_names, itemsets = _make_realistic_itemsets(d, n_bins, F, max_len)
         # identity gate

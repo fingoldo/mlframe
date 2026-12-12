@@ -2,15 +2,12 @@
 
 Two quantitative contracts on correlated-target synthetics:
 
-1. Shared-trunk MultiRMSE (one CatBoost ensemble emitting (N, K)) must not regress on macro test RMSE
-   versus K independent single-target CatBoost regressors. The shared trunk's value on synthetic data is
-   parity-at-a-fraction-of-the-cost (one ensemble vs K), not a reliable RMSE lift -- a seed-stable
-   RMSE-lift floor could not be established on synthetic correlated targets (the gap is within +/-1% across
-   seeds), so this asserts the no-regression contract.
+1. Shared-trunk MultiRMSE (one CatBoost ensemble emitting (N, K)) must not regress on macro test RMSE versus K independent single-target CatBoost regressors.
+   The shared trunk's value on synthetic data is parity-at-a-fraction-of-the-cost (one ensemble vs K), not a reliable RMSE lift -- a seed-stable RMSE-lift floor
+   could not be established on synthetic correlated targets (the gap is within +/-1% across seeds), so this asserts the no-regression contract.
 
-2. The NNLS per-column ensemble (the ``strategy='nnls'`` default when val data is present) must beat the
-   best single member by a wide margin when the component models are complementary per target column.
-   Measured min lift ~6.6% across 8 seeds; floor set at 4%.
+2. The NNLS per-column ensemble (the ``strategy='nnls'`` default when val data is present) must beat the best single member by a wide margin when the component
+   models are complementary per target column. Measured min lift ~6.6% across 8 seeds; floor set at 4%.
 """
 
 from __future__ import annotations
@@ -60,9 +57,8 @@ def test_biz_val_mtr_shared_trunk_matches_independent(seed):
     X_te, y_te = _make_shared_latent(800, 8, 3, seed + 1000)
 
     kw = CatBoostStrategy().get_multi_target_objective_kwargs()
-    # `eval_metric` and `custom_metric` move with the loss: the clone these kwargs land on already carries a
-    # single-output `eval_metric="RMSE"` and the regressor default `custom_metric` ("RMSE", "MAPE") from
-    # `_cb_sklearn_clone`, and CatBoost refuses either beside MultiRMSE at fit time.
+    # `eval_metric` and `custom_metric` move with the loss: the clone these kwargs land on already carries a single-output `eval_metric="RMSE"` and the regressor
+    # default `custom_metric` ("RMSE", "MAPE") from `_cb_sklearn_clone`, and CatBoost refuses either beside MultiRMSE at fit time.
     assert kw == {"loss_function": "MultiRMSE", "eval_metric": "MultiRMSE", "custom_metric": ("MultiRMSE",)}
     shared = catboost.CatBoostRegressor(iterations=120, learning_rate=0.1, depth=4, verbose=False, **kw)
     shared.fit(X_tr, y_tr)

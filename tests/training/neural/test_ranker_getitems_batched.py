@@ -1,18 +1,13 @@
-"""Regression + biz_value tests for the __getitems__ + passthrough-collate
-fast path in mlframe.training.neural.ranker._RankerDataset.
+"""Regression + biz_value tests for the __getitems__ + passthrough-collate fast path in mlframe.training.neural.ranker._RankerDataset.
 
-Profile of the 200k-row LTR fuzz combo c0024 attributed 1.69s tottime / 180000
-calls to ``_RankerDataset.__getitem__`` (per-row tensor indexing driven by
-DataLoader's ``[dataset[i] for i in indices]`` fetch loop). __getitems__
-collapses 11 single-row slices per query batch into one batched index;
-combined with a passthrough collate_fn the DataLoader skips default_collate's
-redundant per-row stack pass.
+Profile of the 200k-row LTR fuzz combo c0024 attributed 1.69s tottime / 180000 calls to ``_RankerDataset.__getitem__`` (per-row tensor indexing driven by
+DataLoader's ``[dataset[i] for i in indices]`` fetch loop). __getitems__ collapses 11 single-row slices per query batch into one batched index; combined with a
+passthrough collate_fn the DataLoader skips default_collate's redundant per-row stack pass.
 
 This test pins:
   (1) __getitem__ and __getitems__ produce equivalent batches
   (2) the passthrough collate correctly unwraps the singleton list
-  (3) the passthrough collate falls back to default_collate for the legacy
-      per-row __getitem__ output (so older PyTorch keeps working)
+  (3) the passthrough collate falls back to default_collate for the legacy per-row __getitem__ output (so older PyTorch keeps working)
   (4) biz_value: batched + passthrough is ≥2x faster than per-row + default
 """
 
@@ -62,17 +57,14 @@ def test_passthrough_collate_unwraps_batched_singleton():
     indices = list(range(11))
     batched = ds.__getitems__(indices)
     bx, by = _ranker_passthrough_collate(batched)
-    # Shape must be (B, F) / (B,), NOT (1, B, F) / (1, B) -- the default
-    # collate's per-row stack would have introduced an unwanted leading 1.
+    # Shape must be (B, F) / (B,), NOT (1, B, F) / (1, B) -- the default collate's per-row stack would have introduced an unwanted leading 1.
     assert bx.shape == (11, 8), f"unexpected bx shape: {bx.shape}"
     assert by.shape == (11,), f"unexpected by shape: {by.shape}"
 
 
 def test_passthrough_collate_fallback_for_legacy_per_row():
-    """If a caller still feeds a list of (x, y) tuples (legacy per-row path),
-    the collate must fall back to default_collate -- preserves backwards
-    compatibility with PyTorch < 1.13 or custom callers that bypass
-    __getitems__."""
+    """If a caller still feeds a list of (x, y) tuples (legacy per-row path), the collate must fall back to default_collate -- preserves backwards compatibility with
+    PyTorch < 1.13 or custom callers that bypass __getitems__."""
     rng = np.random.default_rng(20260520)
     X = rng.random((100, 8), dtype=np.float32)
     y = rng.random(100, dtype=np.float32)

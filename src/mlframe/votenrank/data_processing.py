@@ -1,9 +1,8 @@
 """Raw-leaderboard cleanup for the GLUE / SuperGLUE / VALUE benchmark tables consumed by ``votenrank``.
 
-Each ``preprocess_*`` function normalizes a differently-shaped scraped leaderboard CSV (dedupe
-duplicate model names, drop metadata columns, split "x/y" composite scores into separate metric
-columns) into a uniform ``(scores_df, metric_weights)`` pair ready for the leaderboard aggregation
-methods in :mod:`mlframe.votenrank.leaderboard`.
+Each ``preprocess_*`` function normalizes a differently-shaped scraped leaderboard CSV (dedupe duplicate model names, drop metadata columns, split "x/y"
+composite scores into separate metric columns) into a uniform ``(scores_df, metric_weights)`` pair ready for the leaderboard aggregation methods in
+:mod:`mlframe.votenrank.leaderboard`.
 """
 from __future__ import annotations
 
@@ -14,9 +13,8 @@ import numpy as np
 def preprocess_glue(glue: pd.DataFrame, head: int | None = None) -> tuple[pd.DataFrame, dict[str, float]]:
     """Clean a scraped GLUE leaderboard table into ``(scores, metric_weights)``.
 
-    Deduplicates repeated model names, drops metadata columns, splits the "x/y" composite MRPC/
-    STS-B/QQP scores into separate ``_n1``/``_n2`` columns (each weighted 0.5 so the pair counts as
-    one metric), and zeroes the diagnostic AX column's weight.
+    Deduplicates repeated model names, drops metadata columns, splits the "x/y" composite MRPC/ STS-B/QQP scores into separate ``_n1``/``_n2`` columns (each
+    weighted 0.5 so the pair counts as one metric), and zeroes the diagnostic AX column's weight.
     """
     glue = glue.copy()  # the dedup below rewrites the Model column; the caller's frame must keep its names (audit 29-F23)
     for model, count in glue["Model"].value_counts().items():
@@ -87,9 +85,8 @@ def preprocess_sglue(sglue: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, float
 def preprocess_value(value: pd.DataFrame) -> pd.DataFrame:
     """Clean a scraped VALUE leaderboard table into a model x metric score frame.
 
-    Drops the aggregate Mean-Rank/Meta-Ave columns and relabels the row index to the fixed
-    7-model VALUE leaderboard roster (Human + 6 submitted systems), matching the source table's
-    row order.
+    Drops the aggregate Mean-Rank/Meta-Ave columns and relabels the row index to the fixed 7-model VALUE leaderboard roster (Human + 6 submitted systems), matching
+    the source table's row order.
     """
     _expected_roster = [
         "Human",
@@ -100,9 +97,8 @@ def preprocess_value(value: pd.DataFrame) -> pd.DataFrame:
         "HERO 3",
         "HERO 4",
     ]
-    # The hardcoded roster below assumes the source table's row order never changes; verify it
-    # against the real "Model" column BEFORE overwriting, so a re-scrape with a different row order
-    # (new submission inserted mid-table, site re-sorts by score) raises instead of silently mislabeling.
+    # The hardcoded roster below assumes the source table's row order never changes; verify it against the real "Model" column BEFORE overwriting, so a re-scrape with
+    # a different row order (new submission inserted mid-table, site re-sorts by score) raises instead of silently mislabeling.
     actual_roster = value["Model"].tolist()
     if actual_roster != _expected_roster:
         raise ValueError(

@@ -58,7 +58,8 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
     numpy gives them), or ``None`` when the device cannot take the matrix (not float32, a non-finite value, no device, no room).
 
     ``fused`` (a dict with the host int8 matrix ``"codes"`` (n, k) and the boolean ``"done"`` (k,)) asks for the codes of the plain columns (more than ``low_card_cap`` distinct values, distinct quantiles: their edges are the
-    ones made here) while the block is still on the device: the frame then goes up once for the edges and the codes. ``done[j]`` is set where ``codes[:, j]`` was written."""
+    ones made here) while the block is still on the device: the frame then goes up once for the edges and the codes. ``done[j]`` is set where ``codes[:, j]`` was written.
+    """
     try:
         import cupy as cp
 

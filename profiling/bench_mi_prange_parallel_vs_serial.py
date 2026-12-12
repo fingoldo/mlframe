@@ -2,12 +2,10 @@
 ``_parallel_mi_prange_serial``, and the ``_MI_PRANGE_PARALLEL_MIN_WORK`` threshold in ``_mi_prange_dispatch``.
 
 Finding (2026-08-23): ``parallel_mi_prange``'s existing bench (``bench_permutation_njit_prange_vs_joblib.py``)
-only validated parallel-vs-serial at npermutations=500 (large); the actual DEFAULT npermutations=10 was
-never checked. Unlike this session's other three njit(parallel=True)-over-a-small-dimension fixes (ICE
-kernel, Haar leg, minmax replay), EACH permutation iteration here does real O(n) work (a Fisher-Yates
-shuffle + one MI evaluation), so the crossover genuinely depends on BOTH n and npermutations together
-(their product, "total work"), not a single dimension in isolation. Measured here (same-process A/B,
-warm, best-of-30):
+only validated parallel-vs-serial at npermutations=500 (large); the actual DEFAULT npermutations=10 was never checked. Unlike this session's other three
+njit(parallel=True)-over-a-small-dimension fixes (ICE kernel, Haar leg, minmax replay), EACH permutation iteration here does real O(n) work (a Fisher-Yates
+shuffle + one MI evaluation), so the crossover genuinely depends on BOTH n and npermutations together (their product, "total work"), not a single dimension in
+isolation. Measured here (same-process A/B, warm, best-of-30):
 
     n=    600 nperm= 10 (work=    6,000): parallel/serial 8.60x SLOWER
     n=    600 nperm= 25 (work=   15,000): parallel/serial 1.40x SLOWER
@@ -15,14 +13,11 @@ warm, best-of-30):
     n=    600 nperm=100 (work=   60,000): parallel/serial 0.74x (1.35x FASTER)
     n=  15000 nperm= 10 (work=  150,000): parallel/serial 0.43x (2.3x FASTER)
     n=  15000 nperm=100 (work=1,500,000): parallel/serial 0.33x (3.0x FASTER)
-    n= 100000 nperm= 10 (work=1,000,000): parallel/serial 0.49x (2.0x FASTER)
-    n= 100000 nperm=500 (work=50,000,000): parallel/serial 0.25x (4.0x FASTER)
+    n= 100000 nperm= 10 (work=1,000,000): parallel/serial 0.49x (2.0x FASTER) n= 100000 nperm=500 (work=50,000,000): parallel/serial 0.25x (4.0x FASTER)
 
-Dispatch is via the per-host kernel_tuning_cache (``_MI_PRANGE_PARALLELISM_SPEC``, no hardcoded
-threshold) -- ``_mi_prange_fallback_choice`` (used pre-sweep / on tuner failure) routes at
-n*npermutations=30_000, in the dead zone between the confirmed-loss region (work<=15,000) and the
-confirmed-win region (work>=60,000), biased toward the serial side per this session's established
-asymmetric-risk reasoning.
+Dispatch is via the per-host kernel_tuning_cache (``_MI_PRANGE_PARALLELISM_SPEC``, no hardcoded threshold) -- ``_mi_prange_fallback_choice`` (used pre-sweep /
+on tuner failure) routes at n*npermutations=30_000, in the dead zone between the confirmed-loss region (work<=15,000) and the confirmed-win region
+(work>=60,000), biased toward the serial side per this session's established asymmetric-risk reasoning.
 
 Run: ``python profiling/bench_mi_prange_parallel_vs_serial.py``
 """

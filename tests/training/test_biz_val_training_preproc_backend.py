@@ -1,16 +1,13 @@
 """biz_value coverage for decision-influencing PreprocessingBackendConfig knobs.
 
 Covers the fields that change the produced transform / engineered set:
-  - ``robust_q_low`` / ``robust_q_high`` -- the robust-scaler quantile spread,
-    which bounds outlier magnitude in the scaled output (wide default spread
-    divides by a large IQR and shrinks outlier rows; a tight IQR explodes them).
-  - ``polynomial_max_features`` -- the auto-tune cap that flips interaction_only,
-    then decrements degree, then skips, so the engineered column count stays
-    under the cap.
+  - ``robust_q_low`` / ``robust_q_high`` -- the robust-scaler quantile spread, which bounds outlier magnitude in the scaled output (wide default spread divides by
+    a large IQR and shrinks outlier rows; a tight IQR explodes them).
+  - ``polynomial_max_features`` -- the auto-tune cap that flips interaction_only, then decrements degree, then skips, so the engineered column count stays under
+    the cap.
 
-Quantitative floors are set well below the measured deltas (deterministic, no
-seed variation in the magnitudes asserted) so a regression that silently
-ignores either knob trips the test.
+Quantitative floors are set well below the measured deltas (deterministic, no seed variation in the magnitudes asserted) so a regression that silently ignores
+either knob trips the test.
 """
 
 from __future__ import annotations
@@ -42,11 +39,9 @@ def _robust_scaled_max_abs(x: np.ndarray, q_low: float, q_high: float) -> float:
 
 
 def test_biz_val_backend_robust_quantile_spread_bounds_outliers():
-    """Wide robust quantiles (0.01/0.99, the default) divide by a large IQR that
-    spans the outliers, so the scaled magnitude of a heavy-outlier feature stays
-    O(1); a tight IQR (0.25/0.75) excludes the outliers from the spread and the
-    same rows explode by orders of magnitude. The knob therefore directly
-    decides how much a few outlier rows dominate a downstream linear model.
+    """Wide robust quantiles (0.01/0.99, the default) divide by a large IQR that spans the outliers, so the scaled magnitude of a heavy-outlier feature stays O(1); a
+    tight IQR (0.25/0.75) excludes the outliers from the spread and the same rows explode by orders of magnitude. The knob therefore directly decides how much a few
+    outlier rows dominate a downstream linear model.
 
     Measured: tight max|z|~743 vs wide max|z|~3.6 -> ratio ~200x. Floor 20x.
     """
@@ -66,10 +61,8 @@ def test_biz_val_backend_robust_quantile_spread_bounds_outliers():
 
 
 def test_biz_val_backend_polynomial_max_features_caps_engineered_set():
-    """``polynomial_max_features`` auto-tunes the degree-3 full expansion down
-    until the projected column count fits the cap (flip interaction_only ->
-    decrement degree -> skip). With 20 inputs the uncapped degree-3 set is 1770
-    columns; cap=200 must auto-tune to a strictly smaller set under the cap.
+    """``polynomial_max_features`` auto-tunes the degree-3 full expansion down until the projected column count fits the cap (flip interaction_only -> decrement degree
+    -> skip). With 20 inputs the uncapped degree-3 set is 1770 columns; cap=200 must auto-tune to a strictly smaller set under the cap.
 
     Measured: uncapped 1770 cols (deg=3) vs cap=200 -> 20 cols (deg=1, io=True).
     """

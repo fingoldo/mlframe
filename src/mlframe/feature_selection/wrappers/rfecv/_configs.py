@@ -1,20 +1,16 @@
 """Grouped pydantic configs for ``RFECV``.
 
-The ``RFECV.__init__`` accumulated ~50 flat parameters after the early
-audit (correctness fixes, search-strategy knobs, FI semantics, robustness
-hardening, literature extensions). This module groups the implementation
-knobs into three focused configs following the canonical mlframe pattern
-established by ``mlframe.training._feature_selection_config.FeatureSelectionConfig``:
+The ``RFECV.__init__`` accumulated ~50 flat parameters after the early audit (correctness fixes, search-strategy knobs, FI semantics, robustness hardening,
+literature extensions). This module groups the implementation knobs into three focused configs following the canonical mlframe pattern established by
+``mlframe.training._feature_selection_config.FeatureSelectionConfig``:
 
     - SearchConfig       : MBH surrogate / acquisition / convergence / init design
     - FIConfig           : feature-importance aggregation + voting + coef rescale + CPI
     - RobustnessConfig   : input validation + leakage + edge-case knobs
 
-The configs are ADDITIVE: ``RFECV.__init__`` continues to accept every flat
-parameter for back-compat with the existing test suite + suite-level callers.
-When a config object is passed, its non-default fields OVERRIDE the matching
-flat kwarg. Set ``ConfigDict(extra="allow")`` per the project convention so
-new knobs can land without breaking serialised configs.
+The configs are ADDITIVE: ``RFECV.__init__`` continues to accept every flat parameter for back-compat with the existing test suite + suite-level callers. When a
+config object is passed, its non-default fields OVERRIDE the matching flat kwarg. Set ``ConfigDict(extra="allow")`` per the project convention so new knobs can
+land without breaking serialised configs.
 """
 from __future__ import annotations
 
@@ -31,17 +27,14 @@ except ImportError:
 if _PYDANTIC_AVAILABLE:
 
     class _RFECVBaseConfig(BaseModel):
-        """Base for the RFECV grouped configs. Pydantic v2 with ``extra='allow'``
-        so a typo doesn't kill an experiment but unknown kwargs surface in logs.
-        """
+        """Base for the RFECV grouped configs. Pydantic v2 with ``extra='allow'`` so a typo doesn't kill an experiment but unknown kwargs surface in logs."""
 
         model_config = ConfigDict(extra="allow", arbitrary_types_allowed=True)
 
     class SearchConfig(_RFECVBaseConfig):
         """MBH surrogate + acquisition + convergence + init-design knobs.
 
-        Groups Wave-2 (S1-S10) parameters + a few historical search-loop knobs.
-        Field defaults MUST match RFECV.__init__ flat defaults; the parity test
+        Groups Wave-2 (S1-S10) parameters + a few historical search-loop knobs. Field defaults MUST match RFECV.__init__ flat defaults; the parity test
         ``tests/feature_selection/wrappers/rfecv/test_rfecv_config_default_parity.py`` asserts this invariant.
         """
 
@@ -105,11 +98,9 @@ if _PYDANTIC_AVAILABLE:
         """
 
         # Voting + aggregation
-        # W4: default must match RFECV.__init__'s flat default (VotesAggregation.Borda) per this
-        # module's own stated invariant, or auto_tune's override-detection
-        # (getattr(self, k) == getattr(SearchConfig(), k)) silently treats every un-overridden user
-        # as having explicitly overridden this field. "Borda" (not None) - VotesAggregation is a
-        # str Enum, so VotesAggregation.Borda == "Borda" holds without importing the enum here.
+        # W4: default must match RFECV.__init__'s flat default (VotesAggregation.Borda) per this module's own stated invariant, or auto_tune's override-detection
+        # (getattr(self, k) == getattr(SearchConfig(), k)) silently treats every un-overridden user as having explicitly overridden this field. "Borda" (not None) -
+        # VotesAggregation is a str Enum, so VotesAggregation.Borda == "Borda" holds without importing the enum here.
         votes_aggregation_method: Any = "Borda"  # VotesAggregation enum; left untyped to avoid circular import
         use_all_fi_runs: bool = True
         use_last_fi_run_only: bool = False
@@ -126,13 +117,11 @@ if _PYDANTIC_AVAILABLE:
         cpi_min_samples_leaf: int = 10
         n_repeats: int = 5  # repeats for 'permutation'/'conditional_permutation' importance (surfaced for tuning)
 
-        # Wide-data perm-FI cost guard. Permutation / conditional-permutation importance rescore the model
-        # O(p * n_repeats) times PER FOLD, so on wide frames a single RFECV iteration can exceed the whole runtime budget
-        # (measured: madelon p=500, n_repeats=5 -> ~208s/iter > the 180s budget -> only 2-3 iters complete -> a 3-point CV
-        # curve -> one_se_min lands at the over-selection N). When ``wide_data_fi_fallback`` is True (NEW default) and the
-        # search universe exceeds ``wide_data_fi_threshold`` features, RFECV falls back to the estimator's native (gain /
-        # impurity) importance for the elimination ranking so the outer loop can build a REAL multi-point curve in budget;
-        # ``wide_data_fi_n_repeats`` caps n_repeats just below the threshold to soften the cliff. Set the flag False to keep
+        # Wide-data perm-FI cost guard. Permutation / conditional-permutation importance rescore the model O(p * n_repeats) times PER FOLD, so on wide frames a single
+        # RFECV iteration can exceed the whole runtime budget (measured: madelon p=500, n_repeats=5 -> ~208s/iter > the 180s budget -> only 2-3 iters complete -> a
+        # 3-point CV curve -> one_se_min lands at the over-selection N). When ``wide_data_fi_fallback`` is True (NEW default) and the search universe exceeds
+        # ``wide_data_fi_threshold`` features, RFECV falls back to the estimator's native (gain / impurity) importance for the elimination ranking so the outer loop can
+        # build a REAL multi-point curve in budget; ``wide_data_fi_n_repeats`` caps n_repeats just below the threshold to soften the cliff. Set the flag False to keep
         # exact permutation FI regardless of p (and a generous max_runtime_mins).
         wide_data_fi_fallback: bool = True
         wide_data_fi_threshold: int = 200
@@ -228,8 +217,7 @@ if _PYDANTIC_AVAILABLE:
             return v
 
 else:
-    # Pydantic missing in some constrained environments (e.g. micro-Python images).
-    # Provide no-op stubs so ``isinstance(..., SearchConfig)`` checks at the RFECV
+    # Pydantic missing in some constrained environments (e.g. micro-Python images). Provide no-op stubs so ``isinstance(..., SearchConfig)`` checks at the RFECV
     # __init__ don't crash; users on those environments stick with flat kwargs.
 
     class SearchConfig:  # type: ignore[no-redef]

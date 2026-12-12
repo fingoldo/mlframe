@@ -1,18 +1,13 @@
 """A/B bench for the prange-parallel MDLP permutation-null kernel (2026-07-31).
 
-``_permutation_null_gain_njit`` (called from ``_split_significant`` at every MDLP tree node
-reaching the permutation fallback) was the #1 mlframe hotspot by tottime in a multiclass 2M-row
-cProfile (62.8s tottime / 3176 calls, ``profile_one_combo.py --combo c0021_f0cef153 --rows
-2000000``) -- the module's own docstring already names this "20-80x permutation-fallback cost" as
-the confirmed driver and flags a batched-parallel rewrite as the unimplemented next step.
+``_permutation_null_gain_njit`` (called from ``_split_significant`` at every MDLP tree node reaching the permutation fallback) was the #1 mlframe hotspot by
+tottime in a multiclass 2M-row cProfile (62.8s tottime / 3176 calls, ``profile_one_combo.py --combo c0021_f0cef153 --rows 2000000``) -- the module's own
+docstring already names this "20-80x permutation-fallback cost" as the confirmed driver and flags a batched-parallel rewrite as the unimplemented next step.
 
-Parallelising the ``n_permutations`` loop via ``numba.prange`` changes the exact RNG draw sequence
-(each permutation now seeds independently as ``seed + p`` instead of one continuous stream) -- NOT
-bit-identical to the old sequential kernel, but still a valid uniformly-random permutation per
-draw, so the null distribution -- and every accept/reject decision downstream -- is
-SELECTION-EQUIVALENT. This bench confirms (a) the accept-rate on pure-noise and real-signal
-synthetic scenarios matches within Monte-Carlo noise across many seeds, and (b) the real wall-time
-win, at a representative node shape.
+Parallelising the ``n_permutations`` loop via ``numba.prange`` changes the exact RNG draw sequence (each permutation now seeds independently as ``seed + p``
+instead of one continuous stream) -- NOT bit-identical to the old sequential kernel, but still a valid uniformly-random permutation per draw, so the null
+distribution -- and every accept/reject decision downstream -- is SELECTION-EQUIVALENT. This bench confirms (a) the accept-rate on pure-noise and real-signal
+synthetic scenarios matches within Monte-Carlo noise across many seeds, and (b) the real wall-time win, at a representative node shape.
 
 Usage:
     python profiling/bench_mdlp_permutation_null_parallel.py

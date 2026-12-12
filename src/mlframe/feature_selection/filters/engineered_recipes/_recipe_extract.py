@@ -1,10 +1,8 @@
 """Column extraction + int-coercion helpers shared by the recipe replay paths.
 
-``_extract_column`` pulls one column from a pandas / polars / structured-ndarray
-``X`` as a 1-D ndarray without a full-frame copy; ``_coerce_to_int_with_nan_handling``
-maps test-time values to int64 for factorize / target-encoding lookups, honouring
-the recipe's ``unknown_strategy``. Both are pure (numpy + optional pandas/polars),
-so this submodule imports nothing from a sibling.
+``_extract_column`` pulls one column from a pandas / polars / structured-ndarray ``X`` as a 1-D ndarray without a full-frame copy;
+``_coerce_to_int_with_nan_handling`` maps test-time values to int64 for factorize / target-encoding lookups, honouring the recipe's ``unknown_strategy``. Both
+are pure (numpy + optional pandas/polars), so this submodule imports nothing from a sibling.
 """
 
 from __future__ import annotations
@@ -33,12 +31,10 @@ except ImportError:  # pragma: no cover
 def _extract_column(X: Any, name: str, col_cache: "dict[str, np.ndarray] | None" = None) -> np.ndarray:
     """Pull a single column from X by name as a 1-D ndarray, no full-frame copy. Supports pandas / polars DataFrame and numpy structured arrays.
 
-    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()``/``predict()`` call.
-    When supplied, a column already pulled for an earlier recipe in the same call is returned BY REFERENCE
-    instead of re-extracted - the win is real for polars (``.to_numpy()`` always copies) and pandas
-    categorical/object columns (also copy); plain numeric pandas is already near-zero-copy via ``.to_numpy()``
-    so the cache there mainly just skips the repeat call. ``None`` (default) preserves the always-extract
-    behaviour of every caller not yet threading a shared cache through (backward compatible)."""
+    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()``/``predict()`` call. When supplied, a column already pulled for an
+    earlier recipe in the same call is returned BY REFERENCE instead of re-extracted - the win is real for polars (``.to_numpy()`` always copies) and pandas
+    categorical/object columns (also copy); plain numeric pandas is already near-zero-copy via ``.to_numpy()`` so the cache there mainly just skips the repeat call.
+    ``None`` (default) preserves the always-extract behaviour of every caller not yet threading a shared cache through (backward compatible)."""
     if col_cache is not None:
         _cached = col_cache.get(name)
         if _cached is not None:
@@ -82,42 +78,28 @@ def _typed_key(value: Any) -> str:
 
 
 def build_category_code_map(values: Any, block_has_nan: bool | None = None) -> dict:
-    """Build the fit-time ``raw_value -> integer_code`` mapping for a categorical
-    source column so a ``factorize`` / ``target_encoding`` recipe can reproduce
-    the SAME codes at transform time.
+    """Build the fit-time ``raw_value -> integer_code`` mapping for a categorical source column so a ``factorize`` / ``target_encoding`` recipe can reproduce the SAME
+    codes at transform time.
 
-    Reproduces ``categorize_dataset`` / ``_multi_col_factorize_native`` EXACTLY,
-    including the NaN +1 shift:
+    Reproduces ``categorize_dataset`` / ``_multi_col_factorize_native`` EXACTLY, including the NaN +1 shift:
 
-    * base codes: Categorical -> ``.cat.codes`` (category-dictionary order);
-      object / string / bool -> ``pd.factorize(use_na_sentinel=True)`` (first-
-      appearance order on the TRAINING data). NaN gets the sentinel ``-1``.
-    * NaN shift: when the training column had ANY NaN, ``categorize_dataset``
-      shifts every code by ``+1`` so the ``-1`` NaN sentinel becomes ``0`` and
-      real categories become ``1..K``. The map mirrors this: with NaN present,
-      real-category codes are ``base + 1`` and the NaN bin maps to ``0`` (stored
-      under ``_NAN_CODE_KEY`` so the replay can route NaN cells there); without
-      NaN, codes are the un-shifted base (``0..K-1``).
+    * base codes: Categorical -> ``.cat.codes`` (category-dictionary order); object / string / bool -> ``pd.factorize(use_na_sentinel=True)`` (first-appearance
+      order on the TRAINING data). NaN gets the sentinel ``-1``.
+    * NaN shift: when the training column had ANY NaN, ``categorize_dataset`` shifts every code by ``+1`` so the ``-1`` NaN sentinel becomes ``0`` and real
+      categories become ``1..K``. The map mirrors this: with NaN present, real-category codes are ``base + 1`` and the NaN bin maps to ``0`` (stored under
+      ``_NAN_CODE_KEY`` so the replay can route NaN cells there); without NaN, codes are the un-shifted base (``0..K-1``).
 
-    ``block_has_nan``: ``categorize_dataset`` factorises ALL categorical columns
-    as ONE 2-D block and applies the ``+1`` shift to the WHOLE block when ANY
-    column in that block has a NaN (``_discretization_dataset.py`` :
-    ``_has_nan = (new_vals < 0).any()`` over the full block ->
-    ``new_vals = new_vals + 1``). So a NaN-FREE categorical paired with a
-    NaN-bearing categorical ALSO gets its codes shifted ``+1`` at fit time. A
-    per-column ``has_nan`` would say "NaN-free -> unshifted" and produce
-    off-by-one codes at transform - a silent train/serve skew for the
-    ``factorize(cat_nanfree__cat_withnan)`` recipe. Pass ``block_has_nan=True``
-    (computed once over the full categorical block at the stamping site) to apply
-    the shift even for a NaN-free column: its real categories become ``base + 1``,
-    but NO ``_NAN_CODE_KEY`` is added because that column owns no NaN cell and
-    never receives code ``0``. ``block_has_nan=False`` forces the unshifted base.
-    ``None`` (default) keeps the legacy per-column behaviour, which is correct
-    only for a single-column block.
+    ``block_has_nan``: ``categorize_dataset`` factorises ALL categorical columns as ONE 2-D block and applies the ``+1`` shift to the WHOLE block when ANY column in
+    that block has a NaN (``_discretization_dataset.py`` :
+    ``_has_nan = (new_vals < 0).any()`` over the full block -> ``new_vals = new_vals + 1``). So a NaN-FREE categorical paired with a NaN-bearing categorical ALSO
+    gets its codes shifted ``+1`` at fit time. A per-column ``has_nan`` would say "NaN-free -> unshifted" and produce off-by-one codes at transform - a silent
+    train/serve skew for the ``factorize(cat_nanfree__cat_withnan)`` recipe. Pass ``block_has_nan=True`` (computed once over the full categorical block at the
+    stamping site) to apply the shift even for a NaN-free column: its real categories become ``base + 1``, but NO ``_NAN_CODE_KEY`` is added because that column
+    owns no NaN cell and never receives code ``0``. ``block_has_nan=False`` forces the unshifted base. ``None`` (default) keeps the legacy per-column behaviour,
+    which is correct only for a single-column block.
 
-    Returns a plain ``{str(value): int(code)}`` dict (JSON / pickle friendly),
-    optionally with the ``_NAN_CODE_KEY`` entry. Returns ``{}`` for numeric
-    columns (already integer-coded; no map needed)."""
+    Returns a plain ``{str(value): int(code)}`` dict (JSON / pickle friendly), optionally with the ``_NAN_CODE_KEY`` entry. Returns ``{}`` for numeric columns
+    (already integer-coded; no map needed)."""
     if pd is None:
         return {}
     ser = values if isinstance(values, pd.Series) else pd.Series(values)
@@ -144,7 +126,8 @@ def fold_adjusted_code_map(cat_map: dict, values: Any, fitted_codes: Any) -> dic
     the fit used, while the map holds the factorisation's codes, so a replayed raw value in a folded level got a code the fit never used for it (train / serve skew, tracker AUD23-08).
 
     ``values`` is the training column and ``fitted_codes`` the codes ``categorize_dataset`` gave it. The map is returned unchanged when its replay of every training value already equals the fitted codes, or when
-    the fitted code is not a function of the raw value or the replayed code does not determine the fitted one (nothing safe to compose); otherwise every entry ``raw -> base`` becomes ``raw -> fold[base]``."""
+    the fitted code is not a function of the raw value or the replayed code does not determine the fitted one (nothing safe to compose); otherwise every entry ``raw -> base`` becomes ``raw -> fold[base]``.
+    """
     if not cat_map or pd is None:
         return cat_map
     ser = values if isinstance(values, pd.Series) else pd.Series(values)
@@ -168,10 +151,8 @@ def fold_adjusted_code_map(cat_map: dict, values: Any, fitted_codes: Any) -> dic
 
 def _shifted_code_map(base: dict, col_has_nan: bool, block_has_nan: bool | None) -> dict:
     """The code map with the block-level ``+1`` NaN shift applied (see :func:`build_category_code_map`)."""
-    # Whether the +1 shift applies is a BLOCK property in ``categorize_dataset``
-    # (shifts the whole block if ANY categorical column has a NaN), not a
-    # per-column one. When the caller knows the block-level answer, honour it;
-    # otherwise fall back to this column's own NaN presence (single-column block).
+    # Whether the +1 shift applies is a BLOCK property in ``categorize_dataset`` (shifts the whole block if ANY categorical column has a NaN), not a per-column one.
+    # When the caller knows the block-level answer, honour it; otherwise fall back to this column's own NaN presence (single-column block).
     apply_shift = col_has_nan if block_has_nan is None else bool(block_has_nan)
     if apply_shift:
         # ``categorize_dataset`` shifts -1 (NaN) -> 0 and real categories +1 when any NaN present in the block.
@@ -185,13 +166,10 @@ def _shifted_code_map(base: dict, col_has_nan: bool, block_has_nan: bool | None)
 
 def _codes_from_cat_map(vals: np.ndarray, cat_code_map: dict, n_bins: int, recipe_name: str, col_name: str, unknown_strategy: str) -> np.ndarray:
     """Map categorical or string test values to the fit-time integer codes through the stored code map; NaN and unseen values resolve per ``unknown_strategy``."""
-    # NaN cells route to the dedicated NaN code (``categorize_dataset`` shifts NaN -> 0 when the
-    # training column had any NaN); absent that key (training column was NaN-free) a transform-time
-    # NaN is genuinely unseen and resolves via ``unknown_strategy``.
-    # bench-attempt-rejected (2026-07-05): a pandas ``.map``-vectorised replacement of this loop measured only
-    # 1.11x @300k (bit-identical, 1200-case A/B) - str(_v) + dict.get on OBJECT arrays stays Python-per-element
-    # even through pandas, so vectorising it buys almost nothing while complicating this correctness-critical
-    # (serving-time recipe replay) path. Kept as the clear loop.
+    # NaN cells route to the dedicated NaN code (``categorize_dataset`` shifts NaN -> 0 when the training column had any NaN); absent that key (training column was
+    # NaN-free) a transform-time NaN is genuinely unseen and resolves via ``unknown_strategy``. bench-attempt-rejected (2026-07-05): a pandas ``.map``-vectorised
+    # replacement of this loop measured only 1.11x @300k (bit-identical, 1200-case A/B) - str(_v) + dict.get on OBJECT arrays stays Python-per-element even through
+    # pandas, so vectorising it buys almost nothing while complicating this correctness-critical (serving-time recipe replay) path. Kept as the clear loop.
     _nan_code = cat_code_map.get(_NAN_CODE_KEY)
     _typed = _TYPED_KEYS_FLAG in cat_code_map
     out = np.empty(len(vals), dtype=np.int64)
@@ -233,13 +211,10 @@ def _coerce_to_int_with_nan_handling(
     - reproducing identical codes with no train/serve skew. Takes precedence over the int-cast / ``cat_code_map``
     paths. Non-finite values resolve via ``unknown_strategy`` (``raise`` -> error; else clip to the top bin).
 
-    ``cat_code_map``: the fit-time ``str(value) -> code`` table built by
-    ``build_category_code_map``. When the source column is categorical / string,
-    raw values are looked up here so transform reproduces the SAME integer codes
-    the fit-time discretiser assigned. Without it, string sources silently
-    coerced to all-zero codes (every cell -> the same wrong lookup cell), which
-    destroyed cat-interaction features at serving time. Unseen values resolve via
-    ``unknown_strategy`` (sentinel bin ``n_bins - 1`` for clip/sentinel)."""
+    ``cat_code_map``: the fit-time ``str(value) -> code`` table built by ``build_category_code_map``. When the source column is categorical / string, raw values are
+    looked up here so transform reproduces the SAME integer codes the fit-time discretiser assigned. Without it, string sources silently coerced to all-zero codes
+    (every cell -> the same wrong lookup cell), which destroyed cat-interaction features at serving time. Unseen values resolve via ``unknown_strategy`` (sentinel
+    bin ``n_bins - 1`` for clip/sentinel)."""
     # Numeric source binned at fit via stored quantile edges (include_numeric): reproduce the SAME codes.
     if bin_edges is not None and len(bin_edges) > 0:
         v = np.asarray(vals, dtype=_crit_np_dtype())
@@ -254,12 +229,10 @@ def _coerce_to_int_with_nan_handling(
         if nan_mask.any():
             codes[nan_mask] = n_bins - 1  # clip non-finite to the top bin
         return np.clip(codes, 0, n_bins - 1)
-    # Categorical / string source: replay via the stored fit-time code map so
-    # transform reproduces the EXACT codes (category-order for Categorical,
-    # first-appearance order for object via pd.factorize). Numeric columns skip
-    # this branch (cat_code_map is empty / None for them).
-    # The map exists only for Categorical / object / string / bool sources (``build_category_code_map`` returns {} for numeric ones), so a non-empty map means the
-    # fit used category codes even when ``to_numpy()`` hands back the category VALUES as an integer or float array (a Categorical of ints): those values are not codes.
+    # Categorical / string source: replay via the stored fit-time code map so transform reproduces the EXACT codes (category-order for Categorical, first-appearance
+    # order for object via pd.factorize). Numeric columns skip this branch (cat_code_map is empty / None for them). The map exists only for Categorical / object /
+    # string / bool sources (``build_category_code_map`` returns {} for numeric ones), so a non-empty map means the fit used category codes even when ``to_numpy()``
+    # hands back the category VALUES as an integer or float array (a Categorical of ints): those values are not codes.
     if cat_code_map:
         return _codes_from_cat_map(vals, cat_code_map, n_bins, recipe_name, col_name, unknown_strategy)
     if np.issubdtype(vals.dtype, np.floating):
@@ -277,9 +250,8 @@ def _coerce_to_int_with_nan_handling(
             # fit time) resolves it. The clip path in ``_apply_factorize`` handles the rest.
             vals = vals.copy()
             vals[nan_mask] = n_bins - 1
-        # Round to nearest before the int cast: a raw-integer ordinal source can arrive as float at replay (int->float
-        # round-trip - a NaN elsewhere promoted the column, a Parquet reload), and a bare astype(int64) truncates
-        # toward zero (a fit-time code 3 that round-trips to 2.9999 would become 2), mismatching the fit assignment.
+        # Round to nearest before the int cast: a raw-integer ordinal source can arrive as float at replay (int->float round-trip - a NaN elsewhere promoted the column, a
+        # Parquet reload), and a bare astype(int64) truncates toward zero (a fit-time code 3 that round-trips to 2.9999 would become 2), mismatching the fit assignment.
         return np.asarray(np.rint(vals).astype(np.int64, copy=False))
     if np.issubdtype(vals.dtype, np.integer):
         return vals.astype(np.int64, copy=False)

@@ -1,10 +1,9 @@
 """Nearest-past-value ("as-of") join: match each row to its most recent historical analog by group keys.
 
-A common feature-engineering need is "what was this entity's most recent known value of feature X as of this
-row's timestamp" -- naively implemented via a per-row/per-group lookup loop, this is O(n^2) or worse. Both
-polars and pandas provide a native as-of join (``join_asof``/``merge_asof``) that does this in a single
-sorted-merge pass; this module is a thin, dataframe-agnostic wrapper so callers don't have to special-case
-polars vs pandas call conventions, and defaults to the faster polars path when the library is available.
+A common feature-engineering need is "what was this entity's most recent known value of feature X as of this row's timestamp" -- naively implemented via a
+per-row/per-group lookup loop, this is O(n^2) or worse. Both polars and pandas provide a native as-of join (``join_asof``/``merge_asof``) that does this in a
+single sorted-merge pass; this module is a thin, dataframe-agnostic wrapper so callers don't have to special-case polars vs pandas call conventions, and
+defaults to the faster polars path when the library is available.
 """
 from __future__ import annotations
 
@@ -36,9 +35,8 @@ def _nearest_past_join_single_tier(
 
         left_sorted = left_pl.sort(on)
         right_sorted = right_pl.sort(on)
-        # both frames are sorted globally by ``on`` above, which implies per-``by``-group sortedness (a
-        # subsequence of a sorted sequence is sorted) -- polars can't verify that cheaply itself when ``by``
-        # groups are present and warns regardless; check_sortedness=False silences the false-positive warning.
+        # both frames are sorted globally by ``on`` above, which implies per-``by``-group sortedness (a subsequence of a sorted sequence is sorted) -- polars can't verify
+        # that cheaply itself when ``by`` groups are present and warns regardless; check_sortedness=False silences the false-positive warning.
         joined = left_sorted.join_asof(right_sorted, on=on, by=by_list or None, strategy="backward", check_sortedness=False)
         joined = joined.sort("_row_idx").drop("_row_idx")
         result_pd = joined.to_pandas()
@@ -98,9 +96,8 @@ def nearest_past_join(
     right_df
         Historical rows to match against; must contain ``on`` and every column in ``by``.
     on
-        The ordering column (e.g. a timestamp/period id) both frames are matched on -- for each ``left_df``
-        row, the LATEST ``right_df`` row within the same ``by`` group with ``right_df[on] <= left_df[on]`` is
-        selected (backward as-of match; no future leakage).
+        The ordering column (e.g. a timestamp/period id) both frames are matched on -- for each ``left_df`` row, the LATEST ``right_df`` row within the same ``by``
+        group with ``right_df[on] <= left_df[on]`` is selected (backward as-of match; no future leakage).
     by
         Grouping key columns (e.g. entity id) that must match exactly; ``None`` matches across the whole
         frame with no grouping. This is the first (finest) tier when ``fallback_by_chain`` is given.
@@ -109,25 +106,20 @@ def nearest_past_join(
     suffix
         Appended to attached column names that collide with an existing ``left_df`` column.
     fallback_by_chain
-        Opt-in multi-key fallback chain (default ``None`` -- disabled, single fixed-key behavior, output
-        bit-identical to omitting this param). When given, each element is a coarser ``by``-key schema
-        (``None`` or ``[]`` for a global, keyless nearest-past match) tried in order for rows that remain
-        unmatched -- or matched against a group with fewer than ``min_group_size`` historical rows ("too
-        sparse") -- after the previous tier. A typical chain narrows a fine key (e.g. time-of-day+weekday)
-        down to a coarser one (time-of-day only) and finally to no key at all, so every row gets the best
-        available analog instead of ``NaN`` whenever the finest key happens to be too sparse for it.
+        Opt-in multi-key fallback chain (default ``None`` -- disabled, single fixed-key behavior, output bit-identical to omitting this param). When given, each element
+        is a coarser ``by``-key schema (``None`` or ``[]`` for a global, keyless nearest-past match) tried in order for rows that remain unmatched -- or matched against
+        a group with fewer than ``min_group_size`` historical rows ("too sparse") -- after the previous tier. A typical chain narrows a fine key (e.g.
+        time-of-day+weekday) down to a coarser one (time-of-day only) and finally to no key at all, so every row gets the best available analog instead of ``NaN``
+        whenever the finest key happens to be too sparse for it.
     min_group_size
-        Minimum number of historical ``right_df`` rows in a row's ``by``-key group (of the tier actually
-        used) for a tier's match to be accepted as non-sparse; only consulted when ``fallback_by_chain`` is
-        given. Groups smaller than this are treated as unmatched at that tier even if a nearest-past value
-        was found, and the row falls through to the next, coarser tier.
+        Minimum number of historical ``right_df`` rows in a row's ``by``-key group (of the tier actually used) for a tier's match to be accepted as non-sparse; only
+        consulted when ``fallback_by_chain`` is given. Groups smaller than this are treated as unmatched at that tier even if a nearest-past value was found, and the
+        row falls through to the next, coarser tier.
     tier_col
-        If given (only meaningful together with ``fallback_by_chain``), the name of an added integer column
-        recording which tier matched each row: 0 for ``by`` itself, 1.. for ``fallback_by_chain`` entries in
-        order, -1 if no tier produced a match at all. Each ``right_value_cols`` entry is retried independently
-        per row across tiers (one column matching at a fine tier does not stop a still-null sibling column
-        from being retried at a coarser one), so this records the LAST (coarsest) tier that resolved ANY of
-        that row's columns, not necessarily every column's own tier.
+        If given (only meaningful together with ``fallback_by_chain``), the name of an added integer column recording which tier matched each row: 0 for ``by`` itself,
+        1.. for ``fallback_by_chain`` entries in order, -1 if no tier produced a match at all. Each ``right_value_cols`` entry is retried independently per row across
+        tiers (one column matching at a fine tier does not stop a still-null sibling column from being retried at a coarser one), so this records the LAST (coarsest)
+        tier that resolved ANY of that row's columns, not necessarily every column's own tier.
 
     Returns
     -------
@@ -145,10 +137,8 @@ def nearest_past_join(
 
     tiers: List[List[str]] = [by_list] + [list(tier) if tier else [] for tier in fallback_by_chain]
 
-    # A fallback tier's key columns must not overlap right_value_cols (resolved once, from by, above) --
-    # a tier introducing a key column that's also a value column would build a duplicate-column frame in
-    # _nearest_past_join_single_tier and raise a confusing pandas error deep in the tier loop instead of
-    # a clear one here.
+    # A fallback tier's key columns must not overlap right_value_cols (resolved once, from by, above) -- a tier introducing a key column that's also a value column
+    # would build a duplicate-column frame in _nearest_past_join_single_tier and raise a confusing pandas error deep in the tier loop instead of a clear one here.
     value_cols_set = set(right_value_cols)
     for tier_idx, tier_by_list in enumerate(tiers):
         overlap = value_cols_set.intersection(tier_by_list)
@@ -164,10 +154,9 @@ def nearest_past_join(
     out = left_df_r.copy()
     attached_names = [f"{col}{suffix}" if col in out.columns else col for col in right_value_cols]
     for new_name, src_col in zip(attached_names, right_value_cols):
-        # NaN in a numeric column, not `pd.NA` in an object one. Seeding with pd.NA gave every attached column
-        # object dtype holding a mix of pd.NA and Python floats, so `np.isnan` raised, `.to_numpy(np.float64)`
-        # and polars conversion either raised or silently coerced, and the dtype changed purely by enabling the
-        # fallback chain -- the single-tier `merge_asof` path returns proper float columns for the same inputs.
+        # NaN in a numeric column, not `pd.NA` in an object one. Seeding with pd.NA gave every attached column object dtype holding a mix of pd.NA and Python floats, so
+        # `np.isnan` raised, `.to_numpy(np.float64)` and polars conversion either raised or silently coerced, and the dtype changed purely by enabling the fallback chain
+        # -- the single-tier `merge_asof` path returns proper float columns for the same inputs.
         src_dtype = right_df[src_col].dtype
         if pd.api.types.is_float_dtype(src_dtype):
             seed_dtype: Any = src_dtype
@@ -179,9 +168,8 @@ def nearest_past_join(
             seed_dtype = src_dtype
         out[new_name] = pd.Series(np.nan, index=out.index, dtype=seed_dtype)
     matched_tier = pd.Series(-1, index=out.index, dtype="int64")
-    # Per-(row, column) outstanding mask -- a row must keep retrying at coarser tiers for whichever of its
-    # OWN attached columns are still null, not get dropped from retry entirely the moment ANY ONE column
-    # matches (the matched right-row can be non-null in one right_value_col and null in another).
+    # Per-(row, column) outstanding mask -- a row must keep retrying at coarser tiers for whichever of its OWN attached columns are still null, not get dropped from
+    # retry entirely the moment ANY ONE column matches (the matched right-row can be non-null in one right_value_col and null in another).
     still_needed = pd.DataFrame(True, index=out.index, columns=attached_names)
 
     for tier_idx, tier_by_list in enumerate(tiers):
@@ -192,9 +180,8 @@ def nearest_past_join(
         candidate = _nearest_past_join_single_tier(left_df_r.loc[unresolved_idx].reset_index(drop=True), right_df, on, tier_by_list, right_value_cols, suffix)
         candidate.index = unresolved_idx
 
-        # a group with fewer than ``min_group_size`` historical rows counts as "too sparse" even when a
-        # nearest-past value technically exists, so its rows still fall through to the next, coarser tier.
-        # vectorized via merge (not a per-row dict/tuple lookup, which dominates wall time on large inputs).
+        # a group with fewer than ``min_group_size`` historical rows counts as "too sparse" even when a nearest-past value technically exists, so its rows still fall
+        # through to the next, coarser tier. vectorized via merge (not a per-row dict/tuple lookup, which dominates wall time on large inputs).
         row_group_sizes = _historical_group_sizes(left_df_r.loc[unresolved_idx], right_df, on, tier_by_list)
 
         sparse = row_group_sizes < min_group_size

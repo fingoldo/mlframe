@@ -1,25 +1,17 @@
 """Bench: int64 vs int32 joint-count accumulator in ``compute_mi_from_classes``.
 
-Backs the B3 fix (promote the joint-count accumulator to int64 so a cell count
-that reaches ``n`` cannot wrap above ~2.1e9 rows). The counts live in a small
-``(K_x, K_y)`` array, so int64 is expected to be free vs int32 on the common
-no-overflow path. This bench confirms:
+Backs the B3 fix (promote the joint-count accumulator to int64 so a cell count that reaches ``n`` cannot wrap above ~2.1e9 rows). The counts live in a small
+``(K_x, K_y)`` array, so int64 is expected to be free vs int32 on the common no-overflow path. This bench confirms:
 
-1. **No measurable regression** -- warm-numba, best-of-N wall of the int64 kernel
-   (the shipped ``compute_mi_from_classes``) vs an int32-accumulator twin compiled
-   here, on a realistic ``(n, K_x, K_y)`` shape.
-2. **Bit-identical MI** on a case with no overflow -- the int64 promotion only
-   prevents wrap; it must not change a single result bit.
+1. **No measurable regression** -- warm-numba, best-of-N wall of the int64 kernel (the shipped ``compute_mi_from_classes``) vs an int32-accumulator twin
+   compiled here, on a realistic ``(n, K_x, K_y)`` shape.
+2. **Bit-identical MI** on a case with no overflow -- the int64 promotion only prevents wrap; it must not change a single result bit.
 
 Verdict (best-of-N + batched paired wall A/B): MI bit-identical at every shape;
-no structural regression. The accumulator is a tiny ``(K_x, K_y)`` array whose
-dtype is in cache regardless, while the dominant cost is the length-``n``
-histogram-fill, which is dtype-independent -- at the min-of-blocks (the
-noise-resistant statistic) int64 ties or beats int32 (e.g. n=50k: int64 0.095ms
-vs int32 0.098ms). Sub-millisecond medians swing a few percent in either
-direction purely from scheduler jitter on a contended box. Conclusion:
-unconditional int64 is correct (no n-gating needed) -- the wrap-safety win is
-free on the common path.
+no structural regression. The accumulator is a tiny ``(K_x, K_y)`` array whose dtype is in cache regardless, while the dominant cost is the length-``n``
+histogram-fill, which is dtype-independent -- at the min-of-blocks (the noise-resistant statistic) int64 ties or beats int32 (e.g. n=50k: int64 0.095ms vs int32
+0.098ms). Sub-millisecond medians swing a few percent in either direction purely from scheduler jitter on a contended box. Conclusion:
+unconditional int64 is correct (no n-gating needed) -- the wrap-safety win is free on the common path.
 
 Run::
 
@@ -40,9 +32,8 @@ from mlframe.feature_selection.filters.info_theory import compute_mi_from_classe
 def _mi_int32_accumulator(classes_x, freqs_x, classes_y, freqs_y):
     """int32-accumulator twin of ``compute_mi_from_classes`` (the PRE-B3 width).
 
-    Identical arithmetic, only the joint-count array dtype differs -- the A/B
-    baseline for the no-regression claim. Unsafe above ~2.1e9 single-cell counts;
-    used only on the no-overflow bench shape.
+    Identical arithmetic, only the joint-count array dtype differs -- the A/B baseline for the no-regression claim. Unsafe above ~2.1e9 single-cell counts; used
+    only on the no-overflow bench shape.
     """
     n = len(classes_x)
     K_x = len(freqs_x)

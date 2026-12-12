@@ -36,8 +36,7 @@ from mlframe.feature_selection.filters import _orthogonal_total_correlation_fe a
 # --------------------------------------------------------------------------- #
 def _near_zero_baseline_frames():
     """A constant source column -> baseline MI/|coef| ~= 0. The engineered
-    column carries a faint amount of structure but no real signal. Pre-fix the
-    uplift = emi / (baseline + 1e-12) ratio explodes to ~1e9 and passes the gate."""
+    column carries a faint amount of structure but no real signal. Pre-fix the uplift = emi / (baseline + 1e-12) ratio explodes to ~1e9 and passes the gate."""
     rng = np.random.default_rng(0)
     n = 400
     raw_X = pd.DataFrame({"a": np.ones(n)})  # constant -> zero baseline
@@ -49,14 +48,12 @@ def _near_zero_baseline_frames():
 def test_ksg_near_zero_baseline_uplift_not_exploded(monkeypatch):
     """Ksg near zero baseline uplift not exploded."""
     raw_X, eng, y = _near_zero_baseline_frames()
-    # Force a genuinely near-zero baseline (KSG's noise floor would otherwise
-    # estimate a constant source above eps) and a small engineered MI.
+    # Force a genuinely near-zero baseline (KSG's noise floor would otherwise estimate a constant source above eps) and a small engineered MI.
     monkeypatch.setattr(ksg, "_ksg_mi_batch", lambda X, *a, **k: np.full(X.shape[1], 1e-10))
     df = ksg.score_features_by_ksg_mi_uplift(raw_X, eng, y)
     up = float(df["uplift"].iloc[0])
-    # Pre-fix this divided 1e-10 / (1e-10 + 1e-12) -> ~0.99 OR a huge ratio when
-    # emi >> baseline; either way the +1e-12 path produces a finite ratio that
-    # can pass the gate. Post-fix the near-zero baseline suppresses the ratio.
+    # Pre-fix this divided 1e-10 / (1e-10 + 1e-12) -> ~0.99 OR a huge ratio when emi >> baseline; either way the +1e-12 path produces a finite ratio that can pass the
+    # gate. Post-fix the near-zero baseline suppresses the ratio.
     assert up == float("inf"), up
 
 
@@ -93,8 +90,7 @@ def test_lasso_near_zero_baseline_uplift_not_exploded(monkeypatch):
 
 
 def test_adaptive_degree_near_zero_baseline_does_not_pass_gate():
-    # A constant source column produces an engineered column with no real
-    # signal; pre-fix the exploded uplift cleared min_uplift and emitted it.
+    # A constant source column produces an engineered column with no real signal; pre-fix the exploded uplift cleared min_uplift and emitted it.
     """Adaptive degree near zero baseline does not pass gate."""
     rng = np.random.default_rng(1)
     n = 400
@@ -107,10 +103,8 @@ def test_adaptive_degree_near_zero_baseline_does_not_pass_gate():
         degree_range=(2, 3),
         min_uplift=1.05,
     )
-    # No engineered column off the constant source should survive via an
-    # exploded uplift. A constant column carries no signal at any degree, so the
-    # gate rejects every candidate: the emptiness IS the contract, stated here so
-    # the per-entry check below cannot pass by simply having nothing to check.
+    # No engineered column off the constant source should survive via an exploded uplift. A constant column carries no signal at any degree, so the gate rejects every
+    # candidate: the emptiness IS the contract, stated here so the per-entry check below cannot pass by simply having nothing to check.
     assert list(mlmeta.values()) == [], f"constant source 'a' must emit no engineered column, got {sorted(mlmeta)}"
     for info in mlmeta.values():
         assert info["uplift"] != float("inf") or info["engineered_mi"] >= adeg._ABS_MI_FLOOR
@@ -129,8 +123,7 @@ def test_adaptive_degree_near_zero_baseline_does_not_pass_gate():
     ],
 )
 def test_coerce_y_does_not_truncate_float_labels(coerce):
-    # Two distinct float labels inside [0, 1) collapse to class 0 under
-    # plain .astype(int64) -- destroying a binary signal entirely.
+    # Two distinct float labels inside [0, 1) collapse to class 0 under plain .astype(int64) -- destroying a binary signal entirely.
     """Coerce y does not truncate float labels."""
     y = np.array([0.2, 0.8, 0.2, 0.8, 0.2, 0.8], dtype=np.float64)
     out = coerce(y)
@@ -140,8 +133,7 @@ def test_coerce_y_does_not_truncate_float_labels(coerce):
 
 
 def test_coerce_y_continuous_signal_preserved_for_mi():
-    # A continuous-y signal correlated with x must remain detectable: pre-fix
-    # all y in [0, 1) -> single class 0 -> MI(x; y) == 0.
+    # A continuous-y signal correlated with x must remain detectable: pre-fix all y in [0, 1) -> single class 0 -> MI(x; y) == 0.
     """Coerce y continuous signal preserved for mi."""
     rng = np.random.default_rng(2)
     n = 300
@@ -155,11 +147,9 @@ def test_coerce_y_continuous_signal_preserved_for_mi():
 # Bug 3: NaN guard before rankdata / subsample                                 #
 # --------------------------------------------------------------------------- #
 def test_copula_mi_nan_rows_dropped_not_ranked():
-    # The fix must DROP non-finite rows, not feed them to rankdata (which would
-    # assign NaN the largest rank -> a valid high uniform bin masquerading as
-    # real signal). Proof: copula_mi on the NaN-injected array must equal
-    # copula_mi on the explicitly-dropped subset. Pre-fix the NaN rows are
-    # ranked and included, so the two values differ.
+    # The fix must DROP non-finite rows, not feed them to rankdata (which would assign NaN the largest rank -> a valid high uniform bin masquerading as real signal).
+    # Proof: copula_mi on the NaN-injected array must equal copula_mi on the explicitly-dropped subset. Pre-fix the NaN rows are ranked and included, so the two
+    # values differ.
     """Copula mi nan rows dropped not ranked."""
     rng = np.random.default_rng(3)
     n = 500
@@ -205,11 +195,9 @@ def test_dcor_nan_guard():
 # Bug 4: int64 Horner overflow in _factorize_pack                              #
 # --------------------------------------------------------------------------- #
 def _overflow_cols():
-    """Two columns whose Horner radix (cmax0 = 2**63) overflows int64: the
-    distinct source rows (0, 2, 2**63-1) map their col0 contribution 2 * 2**63
-    to a wrapped 0, colliding with the col0 == 0 row. Pre-fix the silent wrap
-    merges distinct rows (corrupting the joint count multiset); post-fix the
-    radix-product guard falls back to a sort-based renumber that cannot overflow."""
+    """Two columns whose Horner radix (cmax0 = 2**63) overflows int64: the distinct source rows (0, 2, 2**63-1) map their col0 contribution 2 * 2**63 to a wrapped 0,
+    colliding with the col0 == 0 row. Pre-fix the silent wrap merges distinct rows (corrupting the joint count multiset); post-fix the radix-product guard falls
+    back to a sort-based renumber that cannot overflow."""
     big = (1 << 63) - 1
     col0 = np.array([0, 2, big], dtype=np.int64)  # cmax0 = 2**63
     col1 = np.array([5, 5, 5], dtype=np.int64)
@@ -233,8 +221,7 @@ def test_tc_factorize_pack_overflow_no_silent_collision():
 
 
 def test_factorize_pack_matches_reference_on_small_input():
-    # The overflow fallback must produce the same count multiset as the
-    # Horner path on a small (non-overflowing) input.
+    # The overflow fallback must produce the same count multiset as the Horner path on a small (non-overflowing) input.
     """Factorize pack matches reference on small input."""
     a = np.array([0, 1, 0, 1, 2], dtype=np.int64)
     b = np.array([0, 0, 1, 1, 0], dtype=np.int64)
@@ -253,9 +240,8 @@ def test_meta_scorer_propagates_programming_error():
     X = pd.DataFrame({"a": rng.normal(size=n), "b": rng.normal(size=n)})
     y = (rng.random(n) > 0.5).astype(np.int64)
 
-    # A genuine programming error inside the inter_x_max_corr path
-    # (AttributeError, not a numeric error) must propagate, not be coerced to
-    # 0.0. That branch calls ``np.corrcoef`` (via ``_abs_pearson_matrix``) with no inner nan-catch.
+    # A genuine programming error inside the inter_x_max_corr path (AttributeError, not a numeric error) must propagate, not be coerced to 0.0. That branch calls
+    # ``np.corrcoef`` (via ``_abs_pearson_matrix``) with no inner nan-catch.
     orig = np.corrcoef
 
     def _broken_corr(self, *a, **k):
@@ -288,9 +274,8 @@ def test_elasticnet_non_convergence_logged(caplog):
     """Elasticnet non convergence logged."""
     pytest.importorskip("sklearn")
     rng = np.random.default_rng(8)
-    # A pathological, heavily collinear design with near-zero regularization
-    # does not converge even at max_iter=5000; pre-fix the blanket
-    # simplefilter("ignore") swallowed the ConvergenceWarning silently.
+    # A pathological, heavily collinear design with near-zero regularization does not converge even at max_iter=5000; pre-fix the blanket simplefilter("ignore")
+    # swallowed the ConvergenceWarning silently.
     n, p = 80, 200
     base = rng.normal(size=(n, 5))
     X = np.column_stack([base[:, i % 5] + 1e-4 * rng.normal(size=n) for i in range(p)])

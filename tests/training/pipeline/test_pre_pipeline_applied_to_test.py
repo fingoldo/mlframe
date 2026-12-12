@@ -53,8 +53,7 @@ def test_pipeline_predict_handles_nan():
 
 
 def test_raw_linear_raises_on_nan():
-    """Raw LinearRegression (no imputer) must raise ValueError on NaN input.
-    This is the error our NaN guard catches."""
+    """Raw LinearRegression (no imputer) must raise ValueError on NaN input. This is the error our NaN guard catches."""
     rng = np.random.default_rng(0)
     X_train = pd.DataFrame(rng.normal(size=(100, 3)), columns=list("xyz"))
     y_train = rng.normal(size=100)
@@ -68,14 +67,12 @@ def test_raw_linear_raises_on_nan():
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# 3. Integration: _prepare_test_split MUST transform test_df through the
-#    fitted pre_pipeline regardless of skip_pre_pipeline_transform flag.
+# 3. Integration: _prepare_test_split MUST transform test_df through the fitted pre_pipeline regardless of skip_pre_pipeline_transform flag.
 # ═══════════════════════════════════════════════════════════════════════════
 
 
 def test_prepare_test_split_transforms_even_when_skip_flag_is_true():
-    """Simulate the cache-hit path: pre_pipeline is fitted on train,
-    skip_pre_pipeline_transform=True (from cached_dfs), but test_df MUST
+    """Simulate the cache-hit path: pre_pipeline is fitted on train, skip_pre_pipeline_transform=True (from cached_dfs), but test_df MUST
     still be transformed.  Without this, NaN reaches LinearRegression."""
     from mlframe.training.pipeline._pipeline_helpers import (
         _prepare_test_split,
@@ -240,11 +237,9 @@ def test_mlp_predict_returns_nan_silently_on_nan_input():
 
     preds = mlp.predict(X_test)
     has_nan = not np.all(np.isfinite(preds))
-    # This ~100-line test ended in an `if has_nan: pass`, so after fitting a full Lightning MLP inside a
-    # TransformedTargetRegressor it asserted NOTHING -- both branches were no-ops. The property it demonstrates
-    # is the reason the pre_pipeline must be applied to test_df before predict: an MLP given a NaN input emits a
-    # NaN prediction SILENTLY, with no ValueError for a caller to catch, so a guard that only watches for
-    # exceptions cannot see it.
+    # This ~100-line test ended in an `if has_nan: pass`, so after fitting a full Lightning MLP inside a TransformedTargetRegressor it asserted NOTHING -- both
+    # branches were no-ops. The property it demonstrates is the reason the pre_pipeline must be applied to test_df before predict: an MLP given a NaN input emits a
+    # NaN prediction SILENTLY, with no ValueError for a caller to catch, so a guard that only watches for exceptions cannot see it.
     assert has_nan, (
         "an MLP predicting on an input containing NaN returned all-finite predictions. If sklearn or Lightning "
         "has started raising or imputing here, the pre_pipeline-before-predict rationale this test documents "

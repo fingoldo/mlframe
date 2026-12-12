@@ -5,18 +5,14 @@ Targets the production failure mode: a target ``y`` that has both
 (b) high-MI-but-low-residual-signal features (spatial coordinates with
 global trend).
 
-Pairwise ``MI(y, x)`` ranking can prefer the spatial coords because
-their pairwise MI happens to be larger on the screening sample, even
-though their predictive contribution (measured by ablation) is small.
-The ablation hint captures the right signal directly.
+Pairwise ``MI(y, x)`` ranking can prefer the spatial coords because their pairwise MI happens to be larger on the screening sample, even though their predictive
+contribution (measured by ablation) is small. The ablation hint captures the right signal directly.
 
 Metrics
 -------
-- ``base_choice_correctness``: did auto-base put the dominant lag in
-  the top-1 slot? Binary per run.
-- ``final_oof_rmse``: end-to-end OOF RMSE on a held-out test split,
-  comparing the model trained on the *first* discovered composite
-  (with hint) vs without hint vs raw-y baseline. Lower is better.
+- ``base_choice_correctness``: did auto-base put the dominant lag in the top-1 slot? Binary per run.
+- ``final_oof_rmse``: end-to-end OOF RMSE on a held-out test split, comparing the model trained on the *first* discovered composite (with hint) vs without hint
+  vs raw-y baseline. Lower is better.
 
 Usage::
 
@@ -51,15 +47,11 @@ def make_lag_dominant_with_spatial_distractors(
 ) -> Tuple[pd.DataFrame, str, List[str], str]:
     """The production failure analogue.
 
-    y = AR(1) lag dominant + small spatial trend + noise.
-    Spatial coords X, Y, Z have moderate pairwise MI(y, x) due to the
-    trend but contribute negligibly to RMSE on ablation.
-    y_prev (lag-1) is the *true* dominant feature: dropping it
-    multiplies RMSE by ~5x.
+    y = AR(1) lag dominant + small spatial trend + noise. Spatial coords X, Y, Z have moderate pairwise MI(y, x) due to the trend but contribute negligibly to RMSE
+    on ablation. y_prev (lag-1) is the *true* dominant feature: dropping it multiplies RMSE by ~5x.
     """
     rng = np.random.default_rng(seed)
-    # Spatial structure: y has a smooth trend over (X, Y, Z) coords
-    # with moderate dependency. Pairwise MI(y, X) ~ 1.5 due to trend.
+    # Spatial structure: y has a smooth trend over (X, Y, Z) coords with moderate dependency. Pairwise MI(y, X) ~ 1.5 due to trend.
     X = rng.uniform(-2, 2, size=n)
     Y = rng.uniform(-2, 2, size=n)
     Z = rng.uniform(-2, 2, size=n)
@@ -88,18 +80,15 @@ def make_lag_dominant_with_spatial_distractors(
 def make_multibase_with_distractor(
     n: int = 4000, seed: int = 0,
 ) -> Tuple[pd.DataFrame, str, List[str], str]:
-    """Two contender bases: linear-residual-friendly ``base_a``
-    (clean linear contribution) vs ``distractor`` (high non-linear
-    MI with y but contributes nothing to a linear fit). Truth is
-    base_a; auto-base by MI may rank distractor higher.
+    """Two contender bases: linear-residual-friendly ``base_a`` (clean linear contribution) vs ``distractor`` (high non-linear MI with y but contributes nothing to a
+    linear fit). Truth is base_a; auto-base by MI may rank distractor higher.
     """
     rng = np.random.default_rng(seed)
     base_a = rng.normal(size=n)
     distractor = rng.uniform(-3, 3, size=n)
     f1 = rng.normal(size=n)
     f2 = rng.normal(size=n)
-    # y depends linearly on base_a + small structural f1/f2 + non-
-    # linear bond to distractor (raises MI but contributes ~0 in RMSE).
+    # y depends linearly on base_a + small structural f1/f2 + non-linear bond to distractor (raises MI but contributes ~0 in RMSE).
     y = (1.0 * base_a + 0.3 * f1 - 0.2 * f2
          + 0.4 * np.sin(distractor * 4)
          + rng.normal(scale=0.05))
@@ -113,13 +102,9 @@ def make_multibase_with_distractor(
 def make_heavy_tail_unstable_mi(
     n: int = 4000, seed: int = 0,
 ) -> Tuple[pd.DataFrame, str, List[str], str]:
-    """Heavy-tail y where pairwise MI estimation on the screening
-    sample is unstable. The TRUE dominant base is ``base_clean``
-    (small linear contribution, no tail interaction), but tail rows
-    contain a misleading non-linear bond between ``base_misleading``
-    and y that inflates pairwise MI when sampling lands on those
-    rows. MI ranking flips between bases run-to-run; ablation is
-    stable because it uses the full dataset.
+    """Heavy-tail y where pairwise MI estimation on the screening sample is unstable. The TRUE dominant base is ``base_clean`` (small linear contribution, no tail
+    interaction), but tail rows contain a misleading non-linear bond between ``base_misleading`` and y that inflates pairwise MI when sampling lands on those rows.
+    MI ranking flips between bases run-to-run; ablation is stable because it uses the full dataset.
     """
     rng = np.random.default_rng(seed)
     base_clean = rng.normal(size=n)
@@ -131,8 +116,7 @@ def make_heavy_tail_unstable_mi(
     f2 = rng.normal(size=n)
     y_clean = (1.5 * base_clean + 0.4 * f1 - 0.3 * f2
                + rng.normal(scale=0.1, size=n))
-    # Tail-row bonus that inflates MI(y, base_misleading) on the
-    # screening sample if tail rows happen to be over-represented.
+    # Tail-row bonus that inflates MI(y, base_misleading) on the screening sample if tail rows happen to be over-represented.
     y = y_clean.copy()
     y[tail_mask] += 50.0 * np.sin(base_misleading[tail_mask] * 6)
     df = pd.DataFrame({
@@ -164,18 +148,14 @@ def _run_with_config(
     *, hint: List[str] | None,
     seed: int,
 ) -> Dict:
-    """Run discovery with / without hint, fit a tiny model on the
-    top-1 composite, return OOF RMSE on test_idx + chosen base."""
+    """Run discovery with / without hint, fit a tiny model on the top-1 composite, return OOF RMSE on test_idx + chosen base."""
     from mlframe.training.composite import (
         CompositeTargetDiscovery,
         get_transform,
     )
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
-    # Small ``mi_sample_n`` is the regime where pairwise MI
-    # estimation is noisiest and the hint matters most. Production
-    # 4M-row runs use mi_sample_n=200_000 (1-5% sample); the synthetic
-    # benchmark mirrors that ratio (~10% of n) plus a small-sample
-    # variant in scenario "heavy_tail_unstable_mi" to expose noise.
+    # Small ``mi_sample_n`` is the regime where pairwise MI estimation is noisiest and the hint matters most. Production 4M-row runs use mi_sample_n=200_000 (1-5%
+    # sample); the synthetic benchmark mirrors that ratio (~10% of n) plus a small-sample variant in scenario "heavy_tail_unstable_mi" to expose noise.
     cfg_kwargs = dict(
         enabled=True, screening="hybrid",
         mi_sample_n=400,
@@ -207,8 +187,7 @@ def _run_with_config(
     spec = disc.specs_[0]
     transform = get_transform(spec.transform_name)
 
-    # Train a final small LGBM on the chosen composite over train_idx,
-    # measure RMSE on test_idx.
+    # Train a final small LGBM on the chosen composite over train_idx, measure RMSE on test_idx.
     from lightgbm import LGBMRegressor
     base_train = df[spec.base_column].to_numpy()[train_idx]
     base_test = df[spec.base_column].to_numpy()[test_idx]
@@ -272,9 +251,8 @@ def _ablation_top_k(
     df: pd.DataFrame, target_col: str, feature_cols: List[str],
     train_idx: np.ndarray, k: int = 3, seed: int = 0,
 ) -> List[str]:
-    """Quick ablation: train baseline on all features, then drop one
-    at a time and measure RMSE delta on a held-out slice. Return
-    top-K by delta_pct (proxy for BaselineDiagnostics ablation)."""
+    """Quick ablation: train baseline on all features, then drop one at a time and measure RMSE delta on a held-out slice. Return top-K by delta_pct (proxy for
+    BaselineDiagnostics ablation)."""
     from lightgbm import LGBMRegressor
     rng = np.random.default_rng(seed)
     perm = rng.permutation(train_idx.size)

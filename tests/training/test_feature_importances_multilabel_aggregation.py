@@ -1,22 +1,15 @@
 """Regression tests for MultiOutputClassifier / MultiOutputRegressor native FI aggregation.
 
-Pre-fix: ``get_model_feature_importances`` unwrapped Pipeline / TTR / single-estimator
-chains but did NOT handle ``MultiOutputClassifier`` (which has ``estimators_`` — plural —
-as a fitted list, not ``estimator_``). For multilabel CB / XGB / LGB combos this
-forced the expensive ``permutation_importance`` fallback even though every per-label
-child estimator carried a native ``feature_importances_``. The c0008 profile (2026-05-28,
-multilabel cb+hgb @200k) attributed 35.8s cumtime / 26 calls to
-``_permutation_feature_importances``; the CB-multilabel branches were the avoidable
-ones.
+Pre-fix: ``get_model_feature_importances`` unwrapped Pipeline / TTR / single-estimator chains but did NOT handle ``MultiOutputClassifier`` (which has
+``estimators_`` — plural — as a fitted list, not ``estimator_``). For multilabel CB / XGB / LGB combos this forced the expensive ``permutation_importance``
+fallback even though every per-label child estimator carried a native ``feature_importances_``. The c0008 profile (2026-05-28, multilabel cb+hgb @200k)
+attributed 35.8s cumtime / 26 calls to ``_permutation_feature_importances``; the CB-multilabel branches were the avoidable ones.
 
-Bench-verified speedup on synthetic n=5000 / n_feats=30 / n_labels=13: CB-multilabel
-5.5ms via aggregation vs 9133ms via permutation = 1655x.
+Bench-verified speedup on synthetic n=5000 / n_feats=30 / n_labels=13: CB-multilabel 5.5ms via aggregation vs 9133ms via permutation = 1655x.
 
 These tests pin:
-  (1) MultiOutputClassifier(CatBoost) hits the new aggregation path (cheap, no
-      permutation fallback).
-  (2) MultiOutputClassifier(HGB) still falls through to permutation_importance because
-      HGB does NOT expose feature_importances_ at any sklearn version (the child
+  (1) MultiOutputClassifier(CatBoost) hits the new aggregation path (cheap, no permutation fallback).
+  (2) MultiOutputClassifier(HGB) still falls through to permutation_importance because HGB does NOT expose feature_importances_ at any sklearn version (the child
       lookup returns False).
   (3) MultiOutputRegressor with a coef_-bearing child uses the new aggregation path.
   (4) Length-mismatch / heterogeneous-shape children skip aggregation (defensive).
@@ -53,32 +46,27 @@ def test_multilabel_catboost_uses_aggregation_path():
     fi = get_model_feature_importances(model, cols, X=X, y=y)
     assert fi is not None
     assert fi.shape == (len(cols),)
-    # The mean-aggregation of CB native FI is non-negative and sums to a
-    # finite value -- never NaN or inf.
+    # The mean-aggregation of CB native FI is non-negative and sums to a finite value -- never NaN or inf.
     assert np.all(np.isfinite(fi))
     assert np.all(fi >= 0.0), "CB feature_importances_ is non-negative; mean should be too"
 
 
 def test_multilabel_hgb_falls_through_to_permutation():
-    """HGB has no feature_importances_ at any sklearn version -- aggregation path
-    skips (per_child empties + breaks), then the permutation fallback runs.
-    This pins that the new aggregation branch does NOT swallow HGB-multilabel into
-    a None return (regression for the early implementation that returned None on
-    per_child empty)."""
+    """HGB has no feature_importances_ at any sklearn version -- aggregation path skips (per_child empties + breaks), then the permutation fallback runs. This pins
+    that the new aggregation branch does NOT swallow HGB-multilabel into a None return (regression for the early implementation that returned None on per_child
+    empty)."""
     X, y, cols = _make_multilabel_data(n=200, n_feats=5, n_labels=2)  # small for speed
     model = MultiOutputClassifier(HistGradientBoostingClassifier(max_iter=10))
     model.fit(X, y)
     fi = get_model_feature_importances(model, cols, X=X, y=y)
-    # Permutation fallback returns a non-None array; the multilabel scorer
-    # path is exercised. Just pin shape + finiteness.
+    # Permutation fallback returns a non-None array; the multilabel scorer path is exercised. Just pin shape + finiteness.
     assert fi is not None
     assert fi.shape == (len(cols),)
     assert np.all(np.isfinite(fi))
 
 
 def test_multilabel_regressor_with_coef_aggregation_path():
-    """MultiOutputRegressor(Ridge) has per-child coef_ -- aggregation should use
-    the coef branch (signed, 1-D)."""
+    """MultiOutputRegressor(Ridge) has per-child coef_ -- aggregation should use the coef branch (signed, 1-D)."""
     rng = np.random.default_rng(7)
     X = rng.standard_normal((200, 6))
     y = rng.standard_normal((200, 3))
@@ -93,8 +81,7 @@ def test_multilabel_regressor_with_coef_aggregation_path():
 
 
 def test_multilabel_aggregation_matches_manual_mean_across_children():
-    """The aggregated FI equals the np.mean of per-child feature_importances_
-    (not a hash / not zeroed). Pins the formula."""
+    """The aggregated FI equals the np.mean of per-child feature_importances_ (not a hash / not zeroed). Pins the formula."""
     X, y, cols = _make_multilabel_data(n_labels=4, seed=20260528)
     model = MultiOutputClassifier(catboost.CatBoostClassifier(iterations=10, verbose=False))
     model.fit(X, y)
@@ -112,8 +99,7 @@ def test_multilabel_aggregation_matches_manual_mean_across_children():
 
 def test_multilabel_empty_estimators_skips_aggregation():
     """Defensive: a model whose .estimators_ is empty list (e.g. failed-fit) does
-    NOT enter the aggregation path and falls through to the standard
-    non-native handling."""
+    NOT enter the aggregation path and falls through to the standard non-native handling."""
     from types import SimpleNamespace
 
     fake = SimpleNamespace()
@@ -124,19 +110,14 @@ def test_multilabel_empty_estimators_skips_aggregation():
 
 
 def test_multilabel_hgb_uses_per_child_permutation_not_wrapper():
-    """iter577 follow-up: when MultiOutput children lack native FI (HGB),
-    the aggregator now runs ``_permutation_feature_importances`` PER CHILD
-    with the 1-D ``y[:, j]`` slice, not on the wrapper with 2-D y.
+    """iter577 follow-up: when MultiOutput children lack native FI (HGB), the aggregator now runs ``_permutation_feature_importances`` PER CHILD with the 1-D ``y[:,
+    j]`` slice, not on the wrapper with 2-D y.
 
-    This pins (a) the per-child permutation path fires; (b) each call
-    receives a 1-D y (the label slice); (c) the wrapper-level fallback
-    path at the bottom of ``get_model_feature_importances`` does NOT
-    fire (the if-condition guards against double-work).
+    This pins (a) the per-child permutation path fires; (b) each call receives a 1-D y (the label slice); (c) the wrapper-level fallback path at the bottom of
+    ``get_model_feature_importances`` does NOT fire (the if-condition guards against double-work).
 
-    Pre-iter577 the entire branch fell through to a single wrapper-level
-    ``_permutation_feature_importances(model, X, y_2d)`` call, which
-    eats sklearn's MultiOutputClassifier.score path overhead and
-    cannot benefit from per-label parallelism downstream.
+    Pre-iter577 the entire branch fell through to a single wrapper-level ``_permutation_feature_importances(model, X, y_2d)`` call, which eats sklearn's
+    MultiOutputClassifier.score path overhead and cannot benefit from per-label parallelism downstream.
     """
     from unittest.mock import patch
     from mlframe.training import _feature_importances as fi_mod
@@ -182,9 +163,8 @@ def test_multilabel_hgb_uses_per_child_permutation_not_wrapper():
 
 
 def test_standalone_estimator_still_uses_direct_feature_importances():
-    """Pin that single-output CB still goes through the direct
-    feature_importances_ branch -- the new MultiOutputClassifier branch must
-    not steal estimators that already expose the attribute directly."""
+    """Pin that single-output CB still goes through the direct feature_importances_ branch -- the new MultiOutputClassifier branch must not steal estimators that
+    already expose the attribute directly."""
     rng = np.random.default_rng(0)
     X = rng.standard_normal((200, 5))
     y = (rng.random(200) > 0.5).astype(int)

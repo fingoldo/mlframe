@@ -1,8 +1,7 @@
-"""Wave 11 (Category 3) M10: ``_cat_interactions_step.py``'s candidate-pair-index enumeration was a
-pure-Python nested loop (~125K iterations at p~500) building the cardinality-budget-filtered pair list one
-comparison at a time. Rewritten via ``np.triu_indices`` + a vectorized boolean mask, including the
-int32-overflow guard (kept explicit int64 arithmetic so a wide-cardinality product cannot silently wrap
-before the guard sees it). Pins the vectorized enumeration against a frozen copy of the pre-fix nested loop.
+"""Wave 11 (Category 3) M10: ``_cat_interactions_step.py``'s candidate-pair-index enumeration was a pure-Python nested loop (~125K iterations at p~500) building
+the cardinality-budget-filtered pair list one comparison at a time. Rewritten via ``np.triu_indices`` + a vectorized boolean mask, including the int32-overflow
+guard (kept explicit int64 arithmetic so a wide-cardinality product cannot silently wrap before the guard sees it). Pins the vectorized enumeration against a
+frozen copy of the pre-fix nested loop.
 """
 
 from __future__ import annotations
@@ -28,9 +27,8 @@ def _old_enum(candidate_idxs_arr, nbins, max_combined):
     return np.asarray(pairs_a_list, dtype=np.int64), np.asarray(pairs_b_list, dtype=np.int64)
 
 
-# The production enumeration itself, not a copy of it. This file used to define `_new_enum` as a hand-copy
-# of the inline block in `_cat_interactions_step` and import nothing from the package, so two local copies
-# were compared to each other and production never ran: dropping the `< 2**31` mask or the int64 cast left
+# The production enumeration itself, not a copy of it. This file used to define `_new_enum` as a hand-copy of the inline block in `_cat_interactions_step` and
+# import nothing from the package, so two local copies were compared to each other and production never ran: dropping the `< 2**31` mask or the int64 cast left
 # both tests here green while a 46341x46341 pair was admitted and overflowed downstream int32 arithmetic.
 from mlframe.feature_selection.filters._cat_interactions_step import enumerate_candidate_pairs as _new_enum
 
@@ -52,9 +50,8 @@ def test_pair_enum_matches_reference_across_random_configs():
 
 
 def test_pair_enum_int32_overflow_guard_rejects_wide_cardinality_pair():
-    """A pair whose cardinality PRODUCT exceeds 2**31, but where a naive int32 multiply would silently
-    WRAP to something under the guard's threshold, must still be rejected on both paths -- proves the
-    vectorized path's explicit int64 cast is load-bearing, not cosmetic."""
+    """A pair whose cardinality PRODUCT exceeds 2**31, but where a naive int32 multiply would silently WRAP to something under the guard's threshold, must still be
+    rejected on both paths -- proves the vectorized path's explicit int64 cast is load-bearing, not cosmetic."""
     candidate_idxs_arr = np.array([0, 1], dtype=np.int64)
     nbins = np.array([46341, 46341], dtype=np.int64)  # 46341**2 = 2147488281 > 2**31 (2147483648)
     max_combined = 10_000_000_000  # budget itself would NOT reject it -- only the overflow guard should

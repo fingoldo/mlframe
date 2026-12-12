@@ -165,7 +165,8 @@ def _strict_null_max_batched(
 ) -> "np.ndarray | None":
     """The per-permutation maxima of :func:`_null_max_strict_gpu` from one launch per block of permutations (``_null_max_perm_gpu``, the kernel of the binned
     numeric-aggregate null): the candidates are binned once with the edges the per-permutation calls cache, and every permutation is counted from them. Same edges,
-    counts and MI; ``keep_dtype`` goes to the binning as the per-permutation calls pass it (the streamed path keeps float32). ``None`` when that path does not apply (``MLFRAME_STRICT_NULL_BATCHED=0``, too many classes, a device fault): the caller loops."""
+    counts and MI; ``keep_dtype`` goes to the binning as the per-permutation calls pass it (the streamed path keeps float32). ``None`` when that path does not apply (``MLFRAME_STRICT_NULL_BATCHED=0``, too many classes, a device fault): the caller loops.
+    """
     import os
 
     if os.environ.get("MLFRAME_STRICT_NULL_BATCHED", "1").strip() == "0" or not permutations:
@@ -193,7 +194,8 @@ def _strict_null_max_batched(
 
 def _null_max_strict_gpu(X: np.ndarray, y: np.ndarray, permutations: "list[np.ndarray]", nbins: int) -> "np.ndarray | None":
     """The STRICT-residency twin of ``_mi_classif_batch``: the candidate matrix is uploaded once and its bin edges are computed once (``candidate_cache``), every permutation then only
-    re-bins nothing and counts. ``None`` when STRICT is off for this shape, cupy is absent or a device fault occurs, so the caller runs the repeated per-permutation calls."""
+    re-bins nothing and counts. ``None`` when STRICT is off for this shape, cupy is absent or a device fault occurs, so the caller runs the repeated per-permutation calls.
+    """
     from . import _orth_mi_backends as be
     from .._fe_gpu_strict import fe_gpu_strict_enabled
 
@@ -259,7 +261,8 @@ def _null_max_rank_mixed(X: np.ndarray, y: np.ndarray, permutations: "list[np.nd
 
     ``_mi_classif_batch`` scores the finite columns of each block in one batch and every column with a missing value on its own, on the finite rows of that column. Here each block's finite columns are
     rank-binned once and each permutation only counts; the columns with a missing value are scored through ``fallback`` (the genuine batch MI) on their own, so each value is the one the repeated calls give.
-    The maximum over a permutation is the maximum over the blocks and both groups. Only one block's codes are held at a time, the memory bound that routed the matrix to column blocks."""
+    The maximum over a permutation is the maximum over the blocks and both groups. Only one block's codes are held at a time, the memory bound that routed the matrix to column blocks.
+    """
     from mlframe._numba_parallel_guard import parallel_kernel_entry
     from . import _orth_mi_backends as be
     from .._fe_usability_signal import _crit_np_dtype

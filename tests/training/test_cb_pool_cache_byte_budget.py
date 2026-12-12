@@ -1,10 +1,8 @@
 """The CatBoost Pool caches must be bounded in bytes, not only in entries.
 
-`_CB_POOL_CACHE` (train) and `_CB_VAL_POOL_CACHE` (val) each retained up to 16 quantised `Pool` objects
-under an entry cap alone. A Pool owns the whole dataset at roughly one byte per (row, feature) cell, so on
-the 7M-row frames `_predict_guards` cites for its 50-70s rebuild, 500 features put a single Pool near
-3.5 GB and the cap at ~56 GB per cache -- in a module-level dict that outlives every fit, with the two caps
-independent of each other.
+`_CB_POOL_CACHE` (train) and `_CB_VAL_POOL_CACHE` (val) each retained up to 16 quantised `Pool` objects under an entry cap alone. A Pool owns the whole dataset
+at roughly one byte per (row, feature) cell, so on the 7M-row frames `_predict_guards` cites for its 50-70s rebuild, 500 features put a single Pool near 3.5 GB
+and the cap at ~56 GB per cache -- in a module-level dict that outlives every fit, with the two caps independent of each other.
 
 These tests drive the budget helper with stand-in Pools that report a shape, so no CatBoost build is needed
 to exercise the arithmetic that decides what is retained.

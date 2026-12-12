@@ -1,9 +1,6 @@
-"""``screen_predictors`` carved out of
-``mlframe.feature_selection.filters.screen``.
+"""``screen_predictors`` carved out of ``mlframe.feature_selection.filters.screen``.
 
-Re-imported at the parent's module bottom so historical
-``from mlframe.feature_selection.filters.screen import screen_predictors``
-resolves transparently.
+Re-imported at the parent's module bottom so historical ``from mlframe.feature_selection.filters.screen import screen_predictors`` resolves transparently.
 """
 
 from __future__ import annotations
@@ -36,13 +33,11 @@ from types import SimpleNamespace as _SimpleNamespace
 
 logger = logging.getLogger(__name__)
 
-# The typed.Dict(unicode->float64) warm-up used to run HERE, at import. That made every process which merely imports
-# this module transitively - each loky FE worker, and anything importing mlframe.preprocessing or mlframe.reporting -
-# pay it without ever calling ``screen_predictors``: measured 36.4 s per worker to import
-# ``filters.polynom_pair_fe`` in four workers, against 19.x s with MLFRAME_SKIP_NUMBA_WARMUP=1, and loky respawns
-# workers after its idle timeout. It now runs on the first ``screen_predictors`` call instead, where it is actually
-# needed; the per-process saving for a screening process is unchanged (the warm-up is idempotent and still happens
-# before any fit work). Opt out with MLFRAME_SKIP_NUMBA_WARMUP=1. See _numba_warmup for the full rationale.
+# The typed.Dict(unicode->float64) warm-up used to run HERE, at import. That made every process which merely imports this module transitively - each loky FE
+# worker, and anything importing mlframe.preprocessing or mlframe.reporting - pay it without ever calling ``screen_predictors``: measured 36.4 s per worker to
+# import ``filters.polynom_pair_fe`` in four workers, against 19.x s with MLFRAME_SKIP_NUMBA_WARMUP=1, and loky respawns workers after its idle timeout. It now
+# runs on the first ``screen_predictors`` call instead, where it is actually needed; the per-process saving for a screening process is unchanged (the warm-up is
+# idempotent and still happens before any fit work). Opt out with MLFRAME_SKIP_NUMBA_WARMUP=1. See _numba_warmup for the full rationale.
 
 
 # The interaction-order enumeration step lives in the sibling module (module size limit), re-exported here.
@@ -51,11 +46,9 @@ from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
 
 def _pool_warmup_noop(i):
-    """Module-level no-op handed to the joblib pool so worker spawn cost is paid before
-    the screening loop starts. Must be module-level (not a closure) so the ``loky`` backend
-    can pickle it. Mirrors ``screen._pool_warmup_noop``; defined here too because the warmup
-    call lives in this module's ``screen_predictors`` (pre-2026-05 this reference was an
-    unbound ``NameError`` on the ``n_workers>1`` path)."""
+    """Module-level no-op handed to the joblib pool so worker spawn cost is paid before the screening loop starts. Must be module-level (not a closure) so the ``loky``
+    backend can pickle it. Mirrors ``screen._pool_warmup_noop``; defined here too because the warmup call lives in this module's ``screen_predictors`` (pre-2026-05
+    this reference was an unbound ``NameError`` on the ``n_workers>1`` path)."""
     return None
 
 
@@ -66,78 +59,56 @@ def _init_screen_caches(seed_caches):
     else:
         cached_MIs = dict()
         cached_confident_MIs = dict()
-        # PERF NOTE (profiled 2026-07): constructing the first numba typed.Dict
-        # (unicode->float64) in a process JIT-compiles the whole typed-dict method
-        # suite - ~5s of LLVM codegen (27% of a cold F2 fit wall), recurring per
-        # process and NOT numba-disk-cacheable. That machinery is now warmed
-        # synchronously at import (warmup_typed_dict, above), moving the ~5s off
-        # every fit's critical path (fit 42.9s -> 37.9s; import +5.2s). A background
-        # daemon-thread warm-up was tried and rejected first: numba's global compile
-        # lock serialises it against the fit's own njit compilation and this
-        # host-serial pipeline has no concurrent GPU work to overlap it with.
-        # The warm-up only SHIFTS the cost (per-process, amortises to zero across
-        # fits in a long-running process); ELIMINATING it would need replacing the
-        # unicode-keyed caches below with a 128-bit-hash (UniTuple int64) key - a
-        # ~7-file core rewrite gated on the selection-equivalence contract, deferred
-        # as poor ROI (saves ~5s, already zero for multi-fit processes).
+        # PERF NOTE (profiled 2026-07): constructing the first numba typed.Dict (unicode->float64) in a process JIT-compiles the whole typed-dict method suite - ~5s of
+        # LLVM codegen (27% of a cold F2 fit wall), recurring per process and NOT numba-disk-cacheable. That machinery is now warmed synchronously at import
+        # (warmup_typed_dict, above), moving the ~5s off every fit's critical path (fit 42.9s -> 37.9s; import +5.2s). A background daemon-thread warm-up was tried and
+        # rejected first: numba's global compile lock serialises it against the fit's own njit compilation and this host-serial pipeline has no concurrent GPU work to
+        # overlap it with. The warm-up only SHIFTS the cost (per-process, amortises to zero across fits in a long-running process); ELIMINATING it would need replacing
+        # the unicode-keyed caches below with a 128-bit-hash (UniTuple int64) key - a ~7-file core rewrite gated on the selection-equivalence contract, deferred as poor
+        # ROI (saves ~5s, already zero for multi-fit processes).
         entropy_cache = new_unicode_f64_dict()
         cached_cond_MIs = new_unicode_f64_dict()
     return entropy_cache, cached_MIs, cached_confident_MIs, cached_cond_MIs
 
 
-# ``classes_y_safe`` is OVERLOADED across two consumers with INCOMPATIBLE
-# array-backend requirements, so we keep a CPU numpy buffer ALWAYS and a
-# separate CuPy device buffer only when GPU is on:
+# ``classes_y_safe`` is OVERLOADED across two consumers with INCOMPATIBLE array-backend requirements, so we keep a CPU numpy buffer ALWAYS and a separate CuPy
+# device buffer only when GPU is on:
 #   * the FE step (returned ``classes_y_safe`` -> check_prospective_fe_pairs
 #     -> the batched MI noise-gate) runs njit kernels (CPU fallback AND the
 #     bit-identical GPU twin, which does ``np.asarray(classes_y_safe)`` +
 #     a numba Fisher-Yates shuffle) -> it REQUIRES a numpy host array.
 #   * the confirm / baseline-eval GPU branches (``mi_direct_gpu``) want the
 #     pre-warmed CuPy DEVICE buffer to skip the H2D copy.
-# Pre-the GPU branch reassigned the single ``classes_y_safe``
-# local to a CuPy array and returned THAT to the FE step, so any
-# ``MRMR(use_gpu=True)`` fit that reached the FE pair-search crashed with
-# ``TypingError: Cannot determine Numba type of <class 'cupy.ndarray'>``
-# (or ``np.asarray`` on a cupy array raising in the subsample path). Now the
-# numpy buffer survives for the return; the device buffer only goes to ctx.
+# Pre-the GPU branch reassigned the single ``classes_y_safe`` local to a CuPy array and returned THAT to the FE step, so any ``MRMR(use_gpu=True)`` fit that
+# reached the FE pair-search crashed with ``TypingError: Cannot determine Numba type of <class 'cupy.ndarray'>`` (or ``np.asarray`` on a cupy array raising in the
+# subsample path). Now the numpy buffer survives for the return; the device buffer only goes to ctx.
 #
-# RESOLVED (7-site joblib.Parallel audit - follow-up to the
-# UNRESOLVED note this comment used to carry): the "releases the GIL" claim below was never
-# actually confirmed for THIS call path, and the isolated/warmed/best-of-3+ A/B settles it in the
-# other direction. Measured at ``evaluate_candidates``'s realistic scales: m=10 candidates ->
-# 0.03x (SLOWER than serial), m=320 (wellbore-scale) -> 0.72-0.73x, m=820/n_workers=8 -> 0.81x -
-# this ``Parallel(backend="threading")`` pool NEVER wins over serial at any tested scale, confirming
-# the pool is GIL-bound at the dispatch boundary exactly as suspected (evaluate_candidates
-# eventually calls njit kernels that DO release the GIL, but the per-call joblib dispatch/aggregation
-# overhead dominates at these candidate counts). The pool is therefore never constructed here anymore
+# RESOLVED (7-site joblib.Parallel audit - follow-up to the UNRESOLVED note this comment used to carry): the "releases the GIL" claim below was never actually
+# confirmed for THIS call path, and the isolated/warmed/best-of-3+ A/B settles it in the other direction. Measured at ``evaluate_candidates``'s realistic scales:
+# m=10 candidates -> 0.03x (SLOWER than serial), m=320 (wellbore-scale) -> 0.72-0.73x, m=820/n_workers=8 -> 0.81x - this ``Parallel(backend="threading")`` pool
+# NEVER wins over serial at any tested scale, confirming the pool is GIL-bound at the dispatch boundary exactly as suspected (evaluate_candidates eventually calls
+# njit kernels that DO release the GIL, but the per-call joblib dispatch/aggregation overhead dominates at these candidate counts). The pool is therefore never
+# constructed here anymore
 # - ``evaluate_candidates`` always runs on the serial fast path in ``confirm_one_predictor``/
-# ``_confirm_predictor.py``. ``n_workers`` is kept as an accepted parameter (other call sites, e.g.
-# the Fleuret conditional-confirmation gate, still branch on it) but no longer causes a pool to be
-# built here; ``seed_workers_pool`` is likewise accepted-but-unused for this purpose.
+# ``_confirm_predictor.py``. ``n_workers`` is kept as an accepted parameter (other call sites, e.g. the Fleuret conditional-confirmation gate, still branch on it)
+# but no longer causes a pool to be built here; ``seed_workers_pool`` is likewise accepted-but-unused for this purpose.
 def _resident_screen_targets(use_gpu, classes_y, freqs_y, classes_y_safe):
     """Return ``(classes_y_safe, freqs_y_safe)`` for the screen: a shuffle-safe resident device copy of the target codes on GPU, else the host arrays."""
     if use_gpu:
-        # RESIDENT UPLOAD: ``screen_predictors`` runs 3-10 rounds per fit with an IDENTICAL
-        # ``classes_y``/``freqs_y`` across rounds (the target never changes mid-fit; ``seed_maxt_floor_cache``
-        # / ``seed_workers_pool`` above already thread other round-carried state through this same call, so
-        # the pattern for reusing state across rounds is established) - resident_operand needs no caller-side
-        # plumbing beyond this call site since it self-caches by content, unlike those explicit seed_* kwargs.
+        # RESIDENT UPLOAD: ``screen_predictors`` runs 3-10 rounds per fit with an IDENTICAL ``classes_y``/``freqs_y`` across rounds (the target never changes mid-fit;
+        # ``seed_maxt_floor_cache`` / ``seed_workers_pool`` above already thread other round-carried state through this same call, so the pattern for reusing state across
+        # rounds is established) - resident_operand needs no caller-side plumbing beyond this call site since it self-caches by content, unlike those explicit seed_*
+        # kwargs.
         #
-        # ``.copy()`` on ``classes_y_safe`` is NOT optional: ``ctx.classes_y_safe`` reaches
-        # ``gpu.py:mi_direct_gpu``'s pre-warmed-buffer path, which SHUFFLES it IN PLACE
-        # (``classes_y_safe[:] = classes_y_safe[cp.argsort(...)]``) once per permutation, for every
-        # candidate confirmed this round. Pre-fix that was harmless - ``classes_y_safe`` was a fresh
-        # disposable ``cp.asarray`` built new every ``screen_predictors()`` call, never read by anyone
-        # else. Handing the RESIDENT (shared, content-keyed, cross-call, cross-file) buffer straight into
-        # that mutator would let one candidate's permutation shuffle permanently corrupt the row-order
-        # every OTHER resident-cache consumer of the same target content relies on (e.g.
-        # ``_gpu_batched.py``'s ``classes_y_gpu``, which assumes its rows stay aligned with
-        # ``classes_x_gpu``) - a real cross-file aliasing regression this exact copy is NOT theoretical
-        # (it was live: 4 GPU/CPU selection-equivalence tests hit it before this ``.copy()`` was added).
-        # ``.copy()`` is a cheap device-to-device memcpy (not a host re-upload), so the H2D-avoidance win
-        # from ``resident_operand`` is preserved; only the shuffle-safety copy is paid, once per round.
-        # ``freqs_y_safe`` is never mutated in place anywhere in this package (verified by grep), so it is
-        # shared directly with no copy.
+        # ``.copy()`` on ``classes_y_safe`` is NOT optional: ``ctx.classes_y_safe`` reaches ``gpu.py:mi_direct_gpu``'s pre-warmed-buffer path, which SHUFFLES it IN PLACE
+        # (``classes_y_safe[:] = classes_y_safe[cp.argsort(...)]``) once per permutation, for every candidate confirmed this round. Pre-fix that was harmless -
+        # ``classes_y_safe`` was a fresh disposable ``cp.asarray`` built new every ``screen_predictors()`` call, never read by anyone else. Handing the RESIDENT (shared,
+        # content-keyed, cross-call, cross-file) buffer straight into that mutator would let one candidate's permutation shuffle permanently corrupt the row-order every
+        # OTHER resident-cache consumer of the same target content relies on (e.g. ``_gpu_batched.py``'s ``classes_y_gpu``, which assumes its rows stay aligned with
+        # ``classes_x_gpu``) - a real cross-file aliasing regression this exact copy is NOT theoretical (it was live: 4 GPU/CPU selection-equivalence tests hit it before
+        # this ``.copy()`` was added). ``.copy()`` is a cheap device-to-device memcpy (not a host re-upload), so the H2D-avoidance win from ``resident_operand`` is
+        # preserved; only the shuffle-safety copy is paid, once per round. ``freqs_y_safe`` is never mutated in place anywhere in this package (verified by grep), so it
+        # is shared directly with no copy.
         from ._fe_resident_operands import resident_operand
 
         classes_y_safe = resident_operand(classes_y, "screen_classes_y", dtype=np.int32).copy()  # device buffer for ctx -> mi_direct_gpu
@@ -151,33 +122,22 @@ def _resident_screen_targets(use_gpu, classes_y, freqs_y, classes_y_safe):
 def _seed_screen_rngs(st: _SimpleNamespace, random_seed: int | None, use_gpu: bool) -> None:
     """Capture fresh restore seeds on ``st`` and seed numba (and cupy when ``use_gpu``) for the duration of the screen; no-op when ``random_seed`` is None."""
     if random_seed is not None:
-        # Capture a fresh entropy-derived seed to restore numba/cupy with on
-        # finally; mathematically equivalent (from the consumer's view) to
-        # "the seed they would have had if no inner seed call had fired".
-        # _fresh_seed masks the draw to 32 bits: a raw 64-bit draw is >= 2**63 about half the time, which numba's int64 seed argument
-        # rejects (and numpy's legacy seeding under NUMBA_DISABLE_JIT=1 rejects anything >= 2**32); the restore below swallows that
-        # into a debug log, so the stream would silently stay where this screen left it.
+        # Capture a fresh entropy-derived seed to restore numba/cupy with on finally; mathematically equivalent (from the consumer's view) to "the seed they would have
+        # had if no inner seed call had fired". _fresh_seed masks the draw to 32 bits: a raw 64-bit draw is >= 2**63 about half the time, which numba's int64 seed
+        # argument rejects (and numpy's legacy seeding under NUMBA_DISABLE_JIT=1 rejects anything >= 2**32); the restore below swallows that into a debug log, so the
+        # stream would silently stay where this screen left it.
         from mlframe.utils.shared import fresh_seed as _fresh_seed
 
         st._numba_restore_seed = _fresh_seed()
-        # Only capture cupy restore-seed when GPU path is actually requested.
-        # Otherwise the finally block below would import cupy purely to
-        # "restore" a seed that was never set, triggering cupy's Windows
-        # DLL-load _diagnose_import_error recursion on hosts where cupy
-        # is installed but its CUDA stack is broken (cuTENSOR/cuBLAS
-        # missing) - that recursion blows the C stack in batch pytest
-        # contexts and tears down the test runner.
+        # Only capture cupy restore-seed when GPU path is actually requested. Otherwise the finally block below would import cupy purely to "restore" a seed that was
+        # never set, triggering cupy's Windows DLL-load _diagnose_import_error recursion on hosts where cupy is installed but its CUDA stack is broken (cuTENSOR/cuBLAS
+        # missing) - that recursion blows the C stack in batch pytest contexts and tears down the test runner.
         if use_gpu:
             st._cp_restore_seed = _fresh_seed()
         set_numba_random_seed(random_seed)
-        # The prior
-        # ``try: cp.random.seed(random_seed); except NameError: pass``
-        # always swallowed NameError because ``cp`` is only imported
-        # inside ``if use_gpu:`` ~80 lines down. So the documented
-        # "seed it (numpy + numba + cupy) for the screening duration"
-        # was a dead path - CuPy RNG was NEVER seeded, breaking GPU
-        # reproducibility. Import cupy here when seeding is requested
-        # (regardless of use_gpu) so the seed call actually fires.
+        # The prior ``try: cp.random.seed(random_seed); except NameError: pass`` always swallowed NameError because ``cp`` is only imported inside ``if use_gpu:`` ~80
+        # lines down. So the documented "seed it (numpy + numba + cupy) for the screening duration" was a dead path - CuPy RNG was NEVER seeded, breaking GPU
+        # reproducibility. Import cupy here when seeding is requested (regardless of use_gpu) so the seed call actually fires.
         if use_gpu:
             try:
                 import cupy as cp
@@ -185,19 +145,16 @@ def _seed_screen_rngs(st: _SimpleNamespace, random_seed: int | None, use_gpu: bo
                 cp.random.seed(random_seed)
             except Exception as e:  # nosec B110 - non-trivial body
                 logger.debug("cupy RNG seeding failed: %s", e)
-                # CuPy absent -> CPU fallback below. Also tolerate the legacy global cuRAND host generator
-                # failing to init (CURAND_STATUS_INITIALIZATION_FAILED on some driver/lib combos): seeding
-                # it is best-effort reproducibility and the GPU kernels use the modern Generator API anyway,
-                # so a seed failure must not crash the whole screen.
+                # CuPy absent -> CPU fallback below. Also tolerate the legacy global cuRAND host generator failing to init (CURAND_STATUS_INITIALIZATION_FAILED on some driver/lib
+                # combos): seeding it is best-effort reproducibility and the GPU kernels use the modern Generator API anyway, so a seed failure must not crash the whole screen.
                 pass
 
 
 def _init_jmim_cache() -> tuple:
     """Return the JMIM joint-MI cache (typed dict) and its int64 hit counter.
 
-    Built once per fit alongside ``cached_cond_MIs`` so it persists across greedy rounds (the {X} u Z multiset key recurs as selected_vars
-    grows). The plain int64 array counts cache HITS for observability. Both are forwarded through ScreenContext to evaluate_candidate; never
-    pickled onto the instance.
+    Built once per fit alongside ``cached_cond_MIs`` so it persists across greedy rounds (the {X} u Z multiset key recurs as selected_vars grows). The plain int64
+    array counts cache HITS for observability. Both are forwarded through ScreenContext to evaluate_candidate; never pickled onto the instance.
     """
     cached_jmim_MIs = new_unicode_f64_dict()
     return cached_jmim_MIs, np.zeros(1, dtype=np.int64)
@@ -299,30 +256,22 @@ def _influencing_vars(cached_confident_MIs: dict) -> set:
     return any_influencing
 
 
-# Notes on the locals of ``screen_predictors`` (patience flag, cache seeding, DCD state, subsample, data_copy aliasing, ScreenContext), in code order.
-# True if inner confirmation loop hit ``max_consec_unconfirmed`` patience at least once. Surfaced at function exit so callers can distinguish "gave up confirming"
-# from "natural gain threshold reached".
-# Seed from the PRIOR screen round's caches when supplied (see seed_caches in the parameter notes) instead of always starting empty - a cache key's value
-# is a deterministic function of the (stable, append-only) data, so reuse across rounds is exact, not approximate.
-# Dynamic Cluster Discovery state construction.
-# Built only when ``dcd_config`` is provided AND ``enable=True``. The
-# state lives on the screen-local namespace (NOT thread-local) so the
-# joblib parallel-backend path remains safe per Critic1/F fix.
-# DCD state construction (config parsing + make_dcd_state call + fallback-on-error)
-# lives in ``build_dcd_state`` (``_screen_predictors_gate.py``).
-# SCREEN SUBSAMPLE ("score on the shared rows"): slice the working factors/targets to the fit's
-# one shared draw so the relevance sweep + maxT FDR floor below run on ~30k rows (consistent with
-# the candidates they gate; no full-n permutation work). ``_screen_full_factors`` keeps the full
-# array so the RETURNED encodings are recomputed at full n (row-aligned for the FE pipeline).
-# Mutate-and-restore instead of a whole-matrix copy: ``data_copy`` aliases ``factors_data`` and the Fleuret permutation njit
-# (``get_fleuret_criteria_confidence``) saves+restores ONLY the few columns it shuffles (x u y, ~O(n) each), so peak extra RAM is
+# Notes on the locals of ``screen_predictors`` (patience flag, cache seeding, DCD state, subsample, data_copy aliasing, ScreenContext), in code order. True if
+# inner confirmation loop hit ``max_consec_unconfirmed`` patience at least once. Surfaced at function exit so callers can distinguish "gave up confirming" from
+# "natural gain threshold reached". Seed from the PRIOR screen round's caches when supplied (see seed_caches in the parameter notes) instead of always starting
+# empty - a cache key's value is a deterministic function of the (stable, append-only) data, so reuse across rounds is exact, not approximate. Dynamic Cluster
+# Discovery state construction. Built only when ``dcd_config`` is provided AND ``enable=True``. The state lives on the screen-local namespace (NOT thread-local)
+# so the joblib parallel-backend path remains safe per Critic1/F fix. DCD state construction (config parsing + make_dcd_state call + fallback-on-error) lives in
+# ``build_dcd_state`` (``_screen_predictors_gate.py``). SCREEN SUBSAMPLE ("score on the shared rows"): slice the working factors/targets to the fit's one shared
+# draw so the relevance sweep + maxT FDR floor below run on ~30k rows (consistent with the candidates they gate; no full-n permutation work).
+# ``_screen_full_factors`` keeps the full array so the RETURNED encodings are recomputed at full n (row-aligned for the FE pipeline). Mutate-and-restore instead
+# of a whole-matrix copy: ``data_copy`` aliases ``factors_data`` and the Fleuret permutation njit (``get_fleuret_criteria_confidence``) saves+restores ONLY the
+# few columns it shuffles (x u y, ~O(n) each), so peak extra RAM is
 # O((|x|+|y|)*n) not O(p*n). Frames here can be 100+ GB; the per-screen-call full copy doubled peak RAM. The parallel confirm path
-# already copies per-worker, so it never mutated this buffer - the serial path now matches that pristine-start semantics.
-# Shared confirmation context. Static fields + the four MI caches are set once; per-interactions-order fields
-# (``candidates`` / ``partial_gains`` / ``added_candidates`` / ``failed_candidates`` / ``interactions_order`` /
-# ``num_possible_candidates``) are refreshed at the top of each order below. ``selected_vars`` /
-# ``selected_interactions_vars`` are the same list objects throughout (appended to, never reassigned), so the
-# confirmation primitives always see the up-to-date selection.
+# already copies per-worker, so it never mutated this buffer - the serial path now matches that pristine-start semantics. Shared confirmation context. Static
+# fields + the four MI caches are set once; per-interactions-order fields (``candidates`` / ``partial_gains`` / ``added_candidates`` / ``failed_candidates`` /
+# ``interactions_order`` / ``num_possible_candidates``) are refreshed at the top of each order below. ``selected_vars`` / ``selected_interactions_vars`` are the
+# same list objects throughout (appended to, never reassigned), so the confirmation primitives always see the up-to-date selection.
 @fe_timed("stage:screen_predictors")
 @set_doc(SCREEN_PREDICTORS_DOC)
 def screen_predictors(
@@ -404,9 +353,8 @@ def screen_predictors(
             reduce_gain_on_subelement_chosen=reduce_gain_on_subelement_chosen,
             max_veteranes_interactions_order=max_veteranes_interactions_order, only_unknown_interactions=only_unknown_interactions,
             use_gpu=use_gpu, use_simple_mode=use_simple_mode, extra_x_shuffling=extra_x_shuffling, engineered_lineage=engineered_lineage,
-            # — directed-FE tie-break inputs. Normalize the raw-name
-            # collection to a set for O(1) membership; ``None`` stays ``None`` so
-            # the confirm primitive falls back to the syntactic heuristic.
+            # — directed-FE tie-break inputs. Normalize the raw-name collection to a set for O(1) membership; ``None`` stays ``None`` so the confirm primitive falls back to
+            # the syntactic heuristic.
             raw_feature_names=(set(raw_feature_names) if raw_feature_names is not None else None),
             prefer_engineered_rel_eps=float(prefer_engineered_rel_eps or 0.0),
             dcd_state=dcd_state,  # forward DCD state into confirm context
@@ -448,25 +396,20 @@ def screen_predictors(
         _log_screen_termination(ctx, selected_vars, patience_triggered, max_consec_unconfirmed)
         any_influencing = _influencing_vars(cached_confident_MIs)
 
-        # When the screen SCORED on a subsample, recompute the RETURNED target encodings at FULL n: the
-        # downstream FE pipeline consumes classes_y / classes_y_safe_host / freqs_y row-aligned to the
-        # full data (the subsample only bounded the screen's relevance sweep + maxT floor cost).
+        # When the screen SCORED on a subsample, recompute the RETURNED target encodings at FULL n: the downstream FE pipeline consumes classes_y / classes_y_safe_host /
+        # freqs_y row-aligned to the full data (the subsample only bounded the screen's relevance sweep + maxT floor cost).
         if _screen_full_factors is not None:
             classes_y, freqs_y, _ = merge_vars(factors_data=_screen_full_factors, vars_indices=y, var_is_nominal=None, factors_nbins=factors_nbins, dtype=dtype)
             classes_y_safe_host = classes_y.copy()
-        # Return the CPU numpy ``classes_y_safe_host`` (NOT the CuPy device buffer that
-        # ``ctx`` holds for ``mi_direct_gpu``): the caller threads this into the FE step's
-        # njit MI noise-gate, which cannot accept a cupy array. ``classes_y_safe_host`` is
-        # defined unconditionally above; on the CPU path it IS ``classes_y_safe``.
+        # Return the CPU numpy ``classes_y_safe_host`` (NOT the CuPy device buffer that ``ctx`` holds for ``mi_direct_gpu``): the caller threads this into the FE step's
+        # njit MI noise-gate, which cannot accept a cupy array. ``classes_y_safe_host`` is defined unconditionally above; on the CPU path it IS ``classes_y_safe``.
         return (
             selected_vars, predictors, any_influencing, entropy_cache, cached_MIs, cached_confident_MIs, cached_cond_MIs,
             classes_y, classes_y_safe_host, freqs_y, dcd_state, workers_pool,
         )
     finally:
-        # numpy global state is no longer mutated by this function (a local
-        # Generator is used instead), so there is nothing to restore for numpy.
-        # Still restore numba + cupy (the prior comment block
-        # acknowledged the leak; this closes it with a fresh-entropy reseed).
+        # numpy global state is no longer mutated by this function (a local Generator is used instead), so there is nothing to restore for numpy. Still restore numba +
+        # cupy (the prior comment block acknowledged the leak; this closes it with a fresh-entropy reseed).
         _screen_predictors_step3_acknowledged_leak_closes(st)
 
 
@@ -479,10 +422,8 @@ def _screen_predictors_step3_acknowledged_leak_closes(st):
             logger.debug("suppressed: %s", e)
             pass
     if st._cp_restore_seed is not None:
-        # Mirror the
-        # entry-block fix. ``cp`` only exists in this scope when
-        # use_gpu was True AND CuPy was actually importable; import
-        # defensively here so the restore call really fires.
+        # Mirror the entry-block fix. ``cp`` only exists in this scope when use_gpu was True AND CuPy was actually importable; import defensively here so the restore call
+        # really fires.
         try:
             import cupy as cp
 
@@ -508,18 +449,15 @@ def _screen_predictors_step1_block(
     warmup_typed_dict()  # idempotent, once per process; see the note next to the import
     if parallel_kwargs is None:
         # backend="threading" mirrors the mrmr.py default flip (iter-371 fix):
-        # joblib ThreadPoolExecutor in-process shares the data arrays zero-copy
-        # so the screen pass no longer triples RAM via per-worker memmap copies
-        # under Windows paging pressure. Numba kernels release the GIL so the
-        # threadpool genuinely parallelises on CPU cores.
+        # joblib ThreadPoolExecutor in-process shares the data arrays zero-copy so the screen pass no longer triples RAM via per-worker memmap copies under Windows paging
+        # pressure. Numba kernels release the GIL so the threadpool genuinely parallelises on CPU cores.
         parallel_kwargs = dict(max_nbytes=MAX_JOBLIB_NBYTES, backend="threading")
 
     if max_confirmation_cand_nbins is None:
         max_confirmation_cand_nbins = MAX_CONFIRMATION_CAND_NBINS
 
-    # Converted the "Input checks" block of 7 asserts
-    # to explicit ValueError. Under -O all of these stripped and bad user
-    # input slipped into the MRMR loop with cryptic failure modes.
+    # Converted the "Input checks" block of 7 asserts to explicit ValueError. Under -O all of these stripped and bad user input slipped into the MRMR loop with
+    # cryptic failure modes.
     if mrmr_relevance_algo not in ("fleuret", "pld"):
         raise ValueError(f"mrmr_relevance_algo must be 'fleuret' or 'pld'; got {mrmr_relevance_algo!r}.")
     if mrmr_redundancy_algo not in ("fleuret", "pld_max", "pld_mean"):
@@ -544,14 +482,10 @@ def _screen_predictors_step1_block(
     if factors_data.shape[1] != len(factors_nbins):
         raise ValueError(f"factors_data.shape[1]={factors_data.shape[1]} must equal " f"len(factors_nbins)={len(factors_nbins)}.")
 
-    # Two bugs collapsed into one
-    # input-validation block.
-    # (a) ``factors_names=None`` (the documented default) crashed at
-    #     ``len(None)`` before reaching the auto-name branch.
-    # (b) The auto-name fallback generated ``len(factors_data)`` (=n_rows)
-    #     names instead of ``factors_data.shape[1]`` (=n_cols) - immediate
-    #     downstream length-mismatch raise for any caller actually hitting
-    #     the empty-list branch.
+    # Two bugs collapsed into one input-validation block.
+    # (a) ``factors_names=None`` (the documented default) crashed at ``len(None)`` before reaching the auto-name branch.
+    # (b) The auto-name fallback generated ``len(factors_data)`` (=n_rows) names instead of ``factors_data.shape[1]`` (=n_cols) - immediate downstream length-mismatch
+    #     raise for any caller actually hitting the empty-list branch.
     if factors_names is None or len(factors_names) == 0:
         factors_names = ["F" + str(i) for i in range(factors_data.shape[1])]
     else:
@@ -592,8 +526,7 @@ def _screen_predictors_step2_initialize_factor_indices(factors_to_use, st, facto
                         logger.info("Using only %d predefined factors: %s", len(factors_names_to_use), factors_names_to_use)
         else:
 
-            # Assert -> RuntimeError. If true, MRMR
-            # would loop on self-target - silent correctness bug under -O.
+            # Assert -> RuntimeError. If true, MRMR would loop on self-target - silent correctness bug under -O.
             if set(y).issubset(set(st.x)):
                 raise RuntimeError(
                     "MRMR invariant violated: target index set is a subset of "
@@ -609,20 +542,13 @@ def _screen_predictors_step2_initialize_factor_indices(factors_to_use, st, facto
     st.start_time = timer()
     st.run_out_of_time = False
 
-    # RNG hygiene. numpy: the modern screening / permutation / fleuret kernels
-    # each thread ``random_seed`` explicitly (inline-LCG Fisher-Yates, or their
-    # own local ``default_rng``), so we no longer seed or snapshot the
-    # process-global MT19937 state here - the prior ``np.random.seed`` mutated
-    # a process-wide generator (racy under threads/joblib workers and a hidden
-    # side effect on the caller's state). Instead we build a LOCAL Generator
-    # from ``random_seed`` for any numpy-side draw; the caller's global
-    # ``np.random`` state is left untouched. All current downstream numpy draws
-    # are threaded via ``random_seed`` into their own local Generators / LCG, so
-    # no direct global-numpy draw remains on this path.
+    # RNG hygiene. numpy: the modern screening / permutation / fleuret kernels each thread ``random_seed`` explicitly (inline-LCG Fisher-Yates, or their own local
+    # ``default_rng``), so we no longer seed or snapshot the process-global MT19937 state here - the prior ``np.random.seed`` mutated a process-wide generator (racy
+    # under threads/joblib workers and a hidden side effect on the caller's state). Instead we build a LOCAL Generator from ``random_seed`` for any numpy-side draw;
+    # the caller's global ``np.random`` state is left untouched. All current downstream numpy draws are threaded via ``random_seed`` into their own local Generators /
+    # LCG, so no direct global-numpy draw remains on this path.
     #
-    # numba/cupy: these expose no portable Generator threading for the njit
-    # kernels, so their global seeds are still set for the screening duration
-    # and restored in ``finally`` with a fresh-entropy reseed, which
-    # is byte-indistinguishable to any downstream consumer.
+    # numba/cupy: these expose no portable Generator threading for the njit kernels, so their global seeds are still set for the screening duration and restored in
+    # ``finally`` with a fresh-entropy reseed, which is byte-indistinguishable to any downstream consumer.
     st._numba_restore_seed = None
     st._cp_restore_seed = None

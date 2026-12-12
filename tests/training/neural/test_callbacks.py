@@ -351,10 +351,8 @@ class TestBestEpochModelCheckpoint:
     def test_initialization_logs_message(self, mock_logger):
         """Test that initialization logs a message.
 
-        ``BestEpochModelCheckpoint`` was carved out of ``base.py`` into
-        sibling ``_base_callbacks.py`` (each module owns its own logger),
-        so patch the sibling's logger -- patching base.py's no longer
-        intercepts the init-time log line.
+        ``BestEpochModelCheckpoint`` was carved out of ``base.py`` into sibling ``_base_callbacks.py`` (each module owns its own logger), so patch the sibling's logger
+        -- patching base.py's no longer intercepts the init-time log line.
         """
         BestEpochModelCheckpoint(monitor="val_loss", mode="min", dirpath="checkpoints", filename="best")
 
@@ -430,8 +428,7 @@ class TestBestEpochModelCheckpoint:
 
         mock_module = Mock()
 
-        # See test_initialization_logs_message: BestEpochModelCheckpoint lives
-        # in sibling _base_callbacks.py post-carve; patch that module's logger.
+        # See test_initialization_logs_message: BestEpochModelCheckpoint lives in sibling _base_callbacks.py post-carve; patch that module's logger.
         with patch("mlframe.training.neural._base_callbacks.logger.warning") as mock_warn:
             callback.on_validation_end(mock_trainer, mock_module)
 

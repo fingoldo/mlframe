@@ -1,8 +1,7 @@
 """The composite value report must build when the suite has no group key.
 
-The MoE phase passes ``group_ids=None`` for a non-grouped suite - the default - and ``pd.factorize(np.asarray(None))``
-raised "len() of unsized object", so the report was dropped with a warning on every such run. ``None`` now means one
-group covering every row.
+The MoE phase passes ``group_ids=None`` for a non-grouped suite - the default - and ``pd.factorize(np.asarray(None))`` raised "len() of unsized object", so the
+report was dropped with a warning on every such run. ``None`` now means one group covering every row.
 """
 
 from __future__ import annotations

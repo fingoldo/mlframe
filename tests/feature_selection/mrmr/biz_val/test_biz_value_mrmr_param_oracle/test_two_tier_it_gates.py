@@ -1,14 +1,11 @@
 """Layer 91 biz_value: TWO-TIER IT GATES on the four recipe-emitting FE
 
-Consolidated verbatim from test_biz_value_mrmr_layer91.py (per audit finding test_code_quality-16).
-mechanisms (L33 target-encoding, L34 count/freq/cat-num, L37 missingness,
-L38 ratio/grouped-delta/lagged-diff).
+Consolidated verbatim from test_biz_value_mrmr_layer91.py (per audit finding test_code_quality-16). mechanisms (L33 target-encoding, L34 count/freq/cat-num, L37
+missingness, L38 ratio/grouped-delta/lagged-diff).
 
-Tier 1 (local MI floor) bounds each mechanism's combinatorial pool by dropping
-candidate columns whose marginal MI(col; y) is below the RAW-baseline noise
-floor and keeping top-K. Tier 2 (unified second-pass CMI gate) runs ONE greedy
-CMI selection over ALL engineered columns conditioned on the running support,
-catching CROSS-mechanism redundancy a per-mechanism gate cannot see.
+Tier 1 (local MI floor) bounds each mechanism's combinatorial pool by dropping candidate columns whose marginal MI(col; y) is below the RAW-baseline noise floor
+and keeping top-K. Tier 2 (unified second-pass CMI gate) runs ONE greedy CMI selection over ALL engineered columns conditioned on the running support, catching
+CROSS-mechanism redundancy a per-mechanism gate cannot see.
 
 Coverage:
 * Tier 1 bounds pool: 50 cat cols -> <= K count-encoded columns (vs 50).
@@ -46,10 +43,8 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _build_many_cat_signal(seed: int, n: int = 4000, n_noise_cats: int = 50):
-    """One genuinely predictive categorical (its COUNT drives y), plus
-    ``n_noise_cats`` independent random categoricals whose count carries no
-    signal. The Tier-1 floor should drop the ~50 noise count-encodings and keep
-    the predictive one (or at most top-K)."""
+    """One genuinely predictive categorical (its COUNT drives y), plus ``n_noise_cats`` independent random categoricals whose count carries no signal. The Tier-1 floor
+    should drop the ~50 noise count-encodings and keep the predictive one (or at most top-K)."""
     rng = np.random.default_rng(seed)
     # Predictive cat: a Zipf-like distribution; P(y=1) sigmoid in log(count).
     heavy = [f"P_HEAVY_{i}" for i in range(8)]
@@ -66,8 +61,7 @@ def _build_many_cat_signal(seed: int, n: int = 4000, n_noise_cats: int = 50):
     y = (rng.random(n) < p).astype(int)
 
     data = {"pred_cat": pred_cat}
-    # Noise cats: each has cardinality in [5, 500] so auto-detect picks it,
-    # but the count of each random level is unrelated to y.
+    # Noise cats: each has cardinality in [5, 500] so auto-detect picks it, but the count of each random level is unrelated to y.
     for j in range(n_noise_cats):
         card = rng.integers(8, 60)
         levels = np.array([f"N{j}_{k:03d}" for k in range(card)])
@@ -77,10 +71,8 @@ def _build_many_cat_signal(seed: int, n: int = 4000, n_noise_cats: int = 50):
 
 
 def _build_bounded_many_cat_signal(seed: int, n: int = 3000, n_noise_cats: int = 40):
-    """Same shape as ``_build_many_cat_signal`` but every categorical's
-    cardinality is bounded well under the raw cat-FE high-card ceiling
-    (sqrt(n)*2), so the augmented frame can be fed into MRMR.fit. The COUNT
-    signal lives in the per-level frequency spread of ``pred_cat``."""
+    """Same shape as ``_build_many_cat_signal`` but every categorical's cardinality is bounded well under the raw cat-FE high-card ceiling (sqrt(n)*2), so the
+    augmented frame can be fed into MRMR.fit. The COUNT signal lives in the per-level frequency spread of ``pred_cat``."""
     rng = np.random.default_rng(seed)
     levels = np.array([f"P{k:02d}" for k in range(30)])
     w = np.geomspace(400.0, 5.0, 30)
@@ -107,8 +99,7 @@ class TestTier1BoundsPool:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_count_encoding_pool_bounded(self, seed: int):
-        """Without the gate, count-encoding emits 1 column per cat (51 here).
-        With the gate (top_k=5), the surviving pool is <= 5."""
+        """Without the gate, count-encoding emits 1 column per cat (51 here). With the gate (top_k=5), the surviving pool is <= 5."""
         from mlframe.feature_selection.filters._count_freq_interaction_fe import (
             count_encode_with_recipes,
         )
@@ -171,14 +162,10 @@ class TestTier1BoundsPool:
 
 
 def _build_two_cat_redundant(seed: int, n: int = 3000):
-    """Two predictive cats. count(cat_a) and freq(cat_a) are an affine
-    transform of each other (identical bin pattern). count(cat_b) is
-    independently informative.
+    """Two predictive cats. count(cat_a) and freq(cat_a) are an affine transform of each other (identical bin pattern). count(cat_b) is independently informative.
 
-    Cardinality is kept under the raw cat-FE high-card ceiling (sqrt(n)*2) so
-    these fixtures can be fed straight into MRMR.fit without tripping the
-    cat-interactions guard -- the count/freq SIGNAL only needs a spread of
-    per-level frequencies, not a long singleton tail."""
+    Cardinality is kept under the raw cat-FE high-card ceiling (sqrt(n)*2) so these fixtures can be fed straight into MRMR.fit without tripping the cat-interactions
+    guard -- the count/freq SIGNAL only needs a spread of per-level frequencies, not a long singleton tail."""
     rng = np.random.default_rng(seed)
 
     def _spread_cat(prefix, n_levels=30):
@@ -206,8 +193,7 @@ class TestTier2CrossMechanism:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_drops_redundant_count_vs_freq(self, seed: int):
-        """count(cat_a) and freq(cat_a) are identical up to affine scaling ->
-        identical equi-frequency bins -> the second pass keeps only ONE."""
+        """count(cat_a) and freq(cat_a) are identical up to affine scaling -> identical equi-frequency bins -> the second pass keeps only ONE."""
         from mlframe.feature_selection.filters._count_freq_interaction_fe import (
             count_encode_fit,
             frequency_encode_fit,
@@ -232,8 +218,7 @@ class TestTier2CrossMechanism:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_keeps_complementary_count_a_and_b(self, seed: int):
-        """count(cat_a) and count(cat_b) are both independently informative ->
-        both kept."""
+        """count(cat_a) and count(cat_b) are both independently informative -> both kept."""
         from mlframe.feature_selection.filters._count_freq_interaction_fe import (
             count_encode_fit,
         )
@@ -266,15 +251,10 @@ class TestMRMRIntegration:
     @pytest.mark.parametrize("seed", (1, 7))
     def test_local_gate_bounds_count_encoding_features(self, seed: int, monkeypatch):
         """The local MI gate shrinks the in-fit count-encoding candidate pool and the pred_cat signal still survives selection."""
-        # The gate bounds the engineered candidate POOL the count-encoding stage
-        # hands to the MRMR screen (51 cats -> <= top_k columns). It does NOT
-        # bound the post-selection ``count_encoding_features_`` ROSTER: this
-        # fixture has exactly ONE predictive cat (``pred_cat``), so the MRMR
-        # relevance screen drops every noise count-encoding regardless of the
-        # gate -- the roster is 1 with the gate ON or OFF, masking the gate's
-        # effect. Observe the gate where it actually operates: capture the
-        # appended pool size from the genuine in-fit ``count_encode_with_recipes``
-        # call so the shrink (off == one-per-cat vs on <= top_k) is visible.
+        # The gate bounds the engineered candidate POOL the count-encoding stage hands to the MRMR screen (51 cats -> <= top_k columns). It does NOT bound the
+        # post-selection ``count_encoding_features_`` ROSTER: this fixture has exactly ONE predictive cat (``pred_cat``), so the MRMR relevance screen drops every noise
+        # count-encoding regardless of the gate -- the roster is 1 with the gate ON or OFF, masking the gate's effect. Observe the gate where it actually operates:
+        # capture the appended pool size from the genuine in-fit ``count_encode_with_recipes`` call so the shrink (off == one-per-cat vs on <= top_k) is visible.
         import mlframe.feature_selection.filters._count_freq_interaction_fe as _cfi
 
         X, y = _build_bounded_many_cat_signal(seed, n=3000, n_noise_cats=40)
@@ -313,18 +293,16 @@ class TestMRMRIntegration:
         n_on = _pool["on"]
         assert n_off > n_on, f"seed={seed}: local gate did not shrink the count pool (off={n_off}, on={n_on})"
         assert n_on <= 5
-        # The count-driven signal lives in pred_cat's level frequencies. Count-encoding (MI ~0.12) is ~0.97
-        # correlated with pred_cat's target-encoding (MI ~0.124), so the stronger TE sibling wins selection and
-        # the redundant count-encoding is correctly pruned. The discriminating contract is that the count signal
-        # is RECOVERED via some pred_cat-derived encoding (count or TE), not the specific count column.
+        # The count-driven signal lives in pred_cat's level frequencies. Count-encoding (MI ~0.12) is ~0.97 correlated with pred_cat's target-encoding (MI ~0.124), so the
+        # stronger TE sibling wins selection and the redundant count-encoding is correctly pruned. The discriminating contract is that the count signal is RECOVERED via
+        # some pred_cat-derived encoding (count or TE), not the specific count column.
         picks = list(m_on.get_feature_names_out())
         assert any(
             str(p).startswith("pred_cat") and str(p) != "pred_cat" for p in picks
         ), f"seed={seed}: count-driven pred_cat signal not recovered by any engineered encoding; picks={picks}"
 
     def test_unified_gate_drops_count_or_freq(self):
-        """With BOTH count and freq encoding enabled on the same cats, the
-        Tier-2 gate prunes the redundant sibling end-to-end inside MRMR.fit."""
+        """With BOTH count and freq encoding enabled on the same cats, the Tier-2 gate prunes the redundant sibling end-to-end inside MRMR.fit."""
         X, y = _build_two_cat_redundant(seed=1)
         m = _make_mrmr(
             fe_count_encoding_enable=True,
@@ -336,8 +314,7 @@ class TestMRMRIntegration:
         )
         m.fit(X, y)
         eng = list(m.count_encoding_features_) + list(m.frequency_encoding_features_)
-        # For each cat, count and freq are redundant; at most one of the
-        # {count,freq} pair per cat survives the Tier-2 gate.
+        # For each cat, count and freq are redundant; at most one of the {count,freq} pair per cat survives the Tier-2 gate.
         for cat in ("cat_a", "cat_b"):
             pair = [f"{cat}__count", f"{cat}__freq"]
             present = [c for c in pair if c in eng]
@@ -354,22 +331,17 @@ class TestDefaultDisabledByteIdentical:
 
     def test_gates_default_off(self):
         """fe_local_mi_gate defaults True and fe_unified_second_pass_gate defaults False."""
-        # 2026-06-01 Layer 97 — ``fe_local_mi_gate`` default flipped to True.
-        # It is a pure corrective (drops only sub-noise engineered columns,
-        # keeps top-k) and a strict no-op unless an L33/L34/L37/L38 FE
-        # mechanism is also enabled, so enabling by default cannot reduce
-        # accuracy. ``fe_unified_second_pass_gate`` stays opt-in (it is a real
-        # CMI pass with a min_gain cost that CAN drop columns).
+        # 2026-06-01 Layer 97 — ``fe_local_mi_gate`` default flipped to True. It is a pure corrective (drops only sub-noise engineered columns, keeps top-k) and a strict
+        # no-op unless an L33/L34/L37/L38 FE mechanism is also enabled, so enabling by default cannot reduce accuracy. ``fe_unified_second_pass_gate`` stays opt-in (it is
+        # a real CMI pass with a min_gain cost that CAN drop columns).
         m = _make_mrmr()
         assert m.fe_local_mi_gate is True
         assert m.fe_unified_second_pass_gate is False
 
     def test_transform_identical_with_gates_off_vs_master(self):
-        """With both gates OFF (the default), enabling count-encoding produces
-        the SAME selected columns whether or not the Layer-91 knobs exist --
-        i.e. the gate knobs are no-ops when their masters are False."""
-        # Low-cardinality cats (<= sqrt(n)*2) so the raw cat-FE high-card guard
-        # doesn't trip -- this test isolates the Layer-91 byte-identity claim.
+        """With both gates OFF (the default), enabling count-encoding produces the SAME selected columns whether or not the Layer-91 knobs exist -- i.e. the gate knobs are
+        no-ops when their masters are False."""
+        # Low-cardinality cats (<= sqrt(n)*2) so the raw cat-FE high-card guard doesn't trip -- this test isolates the Layer-91 byte-identity claim.
         rng = np.random.default_rng(7)
         n = 2500
         levels = np.array([f"L{k:02d}" for k in range(20)])
@@ -390,9 +362,8 @@ class TestDefaultDisabledByteIdentical:
         Xtr, Xho = X.iloc[:1800].reset_index(drop=True), X.iloc[1800:].reset_index(drop=True)
         ytr = y.iloc[:1800].reset_index(drop=True)
 
-        # 2026-06-01 Layer 97 — both instances pin the gate OFF explicitly so
-        # this test isolates the "gate knobs are no-ops when OFF" byte-identity
-        # claim (the ctor default for fe_local_mi_gate is now True).
+        # 2026-06-01 Layer 97 — both instances pin the gate OFF explicitly so this test isolates the "gate knobs are no-ops when OFF" byte-identity claim (the ctor
+        # default for fe_local_mi_gate is now True).
         m1 = _make_mrmr(
             fe_count_encoding_enable=True,
             fe_count_encoding_cols=("pred_cat",),

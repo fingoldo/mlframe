@@ -1,15 +1,12 @@
 """Meta-test: a ``*_CACHE`` in a module that HAS a lock must not be mutated by a function that never takes it.
 
-``test_no_unlocked_module_cache`` deliberately exempts any module that constructs a ``Lock``/``RLock``
-anywhere, and says so: "a module with a real lock is exempt even if the lock's coverage is imperfect (that's
-a finer-grained bug a human still has to judge)". That exemption is exactly where the bug class survives.
-Once a module grows a lock, the next cache added to it looks protected and reviews as protected, while the
-new mutation site takes no lock at all - the "locked elsewhere, unlocked here" shape. It is strictly harder
-to spot by eye than the zero-locking case, because the file greps as lock-aware.
+``test_no_unlocked_module_cache`` deliberately exempts any module that constructs a ``Lock``/``RLock`` anywhere, and says so: "a module with a real lock is
+exempt even if the lock's coverage is imperfect (that's a finer-grained bug a human still has to judge)". That exemption is exactly where the bug class
+survives. Once a module grows a lock, the next cache added to it looks protected and reviews as protected, while the new mutation site takes no lock at all -
+the "locked elsewhere, unlocked here" shape. It is strictly harder to spot by eye than the zero-locking case, because the file greps as lock-aware.
 
-Detection is a per-FUNCTION version of the same coarse proxy: for each module-level dict-like ``*_CACHE`` in
-a module that constructs a lock, flag every function that MUTATES that cache (``C[k] = v``, ``del C[k]``,
-``C.pop/clear/setdefault/update/popitem``) without a ``with`` statement anywhere in its body.
+Detection is a per-FUNCTION version of the same coarse proxy: for each module-level dict-like ``*_CACHE`` in a module that constructs a lock, flag every
+function that MUTATES that cache (``C[k] = v``, ``del C[k]``, ``C.pop/clear/setdefault/update/popitem``) without a ``with`` statement anywhere in its body.
 
 Deliberately coarse in the safe direction, so it stays a reviewable signal rather than noise:
   * any ``with`` block counts, not specifically the right lock - proving the *right* lock is held over the
@@ -172,8 +169,7 @@ def test_detector_is_not_blind():
     # ``aliased`` is the shape that hid _DEFERRED_HOST_FILL: not a *_CACHE name, and mutated through a local alias.
     assert found == {("unguarded", "_X_CACHE"), ("unguarded_pop", "_X_CACHE"), ("aliased", "_PENDING")}, found
 
-    # A module with no lock at all belongs to the SIBLING test; this one must stay silent on it, so the
-    # two baselines never double-report the same site.
+    # A module with no lock at all belongs to the SIBLING test; this one must stay silent on it, so the two baselines never double-report the same site.
     assert _offending_in_tree(ast.parse(_BLIND_CHECK_NO_LOCK)) == set()
 
 

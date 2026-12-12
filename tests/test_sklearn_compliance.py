@@ -131,8 +131,7 @@ def fitted_rfecv():
 
 @pytest.mark.sklearn_matrix
 def test_rfecv_support_is_a_boolean_mask(fitted_rfecv):
-    """``support_`` must be a boolean mask of length ``n_features_in_`` -- the shape every sklearn-shaped caller
-    indexes columns with."""
+    """``support_`` must be a boolean mask of length ``n_features_in_`` -- the shape every sklearn-shaped caller indexes columns with."""
     support = np.asarray(fitted_rfecv.support_)
     assert support.dtype == bool, f"support_ must be a boolean mask, got dtype {support.dtype}"
     assert support.shape == (fitted_rfecv.n_features_in_,), f"support_ must have length n_features_in_, got {support.shape}"
@@ -175,9 +174,8 @@ def test_rfecv_get_support_and_transform_agree(fitted_rfecv):
 def test_rfecv_get_feature_names_out_are_input_names(fitted_rfecv):
     """``get_feature_names_out()`` must return the SELECTED input names, in ``feature_names_in_`` order.
 
-    Divergence note: mlframe's RFECV is a pure SELECTOR -- unlike the cluster-medoid wrapper that can sit above it,
-    it never engineers columns of its own, so the plain sklearn contract (every emitted name exists in
-    ``feature_names_in_``) is the honest one here and is asserted as such.
+    Divergence note: mlframe's RFECV is a pure SELECTOR -- unlike the cluster-medoid wrapper that can sit above it, it never engineers columns of its own, so the
+    plain sklearn contract (every emitted name exists in ``feature_names_in_``) is the honest one here and is asserted as such.
     """
     names_out = list(fitted_rfecv.get_feature_names_out())
     names_in = [str(c) for c in fitted_rfecv.feature_names_in_]

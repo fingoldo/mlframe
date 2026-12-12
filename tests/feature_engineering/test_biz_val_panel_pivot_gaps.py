@@ -1,10 +1,9 @@
 """biz_value test for ``pivot_time_indexed_panel(..., add_time_gaps=True)``.
 
-Entities have IRREGULAR (non-uniformly-spaced) observation timing. The target depends on how RECENT in
-real elapsed time -- not lag-rank -- ``lag_2`` was: a big jump if the gap to "now" is small, near zero if
-stale. Two entities can land on the same ``x_lag_2`` VALUE while one observed it yesterday and the other
-six months ago; the lag-rank-only pivot has no column that can distinguish them, so a GBDT trained on it
-can only see the row-position rank, not the elapsed time. The gap column supplies exactly that signal.
+Entities have IRREGULAR (non-uniformly-spaced) observation timing. The target depends on how RECENT in real elapsed time -- not lag-rank -- ``lag_2`` was: a big
+jump if the gap to "now" is small, near zero if stale. Two entities can land on the same ``x_lag_2`` VALUE while one observed it yesterday and the other six
+months ago; the lag-rank-only pivot has no column that can distinguish them, so a GBDT trained on it can only see the row-position rank, not the elapsed time.
+The gap column supplies exactly that signal.
 """
 
 from __future__ import annotations

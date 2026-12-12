@@ -1,19 +1,16 @@
 """qual-9 bench: DeLong closed-form AUC standard-error / CI vs bootstrap-of-AUC.
 
 Lever: a single-sample ROC-AUC uncertainty estimate. mlframe shipped the PAIRED DeLong test
-(``delong_test``) but no single-sample AUC SE / CI -- the de-facto path was bootstrapping
-``roc_auc_score`` (qual-5 BCa). This bench adds ``auc_variance`` / ``auc_ci`` and asks which estimate
-is closer to the KNOWN ground truth.
+(``delong_test``) but no single-sample AUC SE / CI -- the de-facto path was bootstrapping ``roc_auc_score`` (qual-5 BCa). This bench adds ``auc_variance`` /
+``auc_ci`` and asks which estimate is closer to the KNOWN ground truth.
 
-Ground truth: the TRUE standard error of the AUC estimator is the standard deviation of the AUC computed
-on repeated INDEPENDENT test draws from the same generative model. We estimate it by Monte-Carlo over
-``N_TRUTH`` fresh draws per scenario (the gold SD). For each of ``N_SEEDS`` separate single test sets we
+Ground truth: the TRUE standard error of the AUC estimator is the standard deviation of the AUC computed on repeated INDEPENDENT test draws from the same
+generative model. We estimate it by Monte-Carlo over ``N_TRUTH`` fresh draws per scenario (the gold SD). For each of ``N_SEEDS`` separate single test sets we
 then compute (a) the DeLong closed-form SE and (b) the bootstrap SD of AUC, and score each by
 ``|SE_estimate - SD_truth|``. We ALSO score empirical CI coverage of a nominal-95% interval over many
 trials per cell.
 
-Scenarios sweep the regimes where bootstrap-of-AUC is known to struggle: small n and AUC near the 1.0
-ceiling (left-skewed, capped sampling distribution). Run:
+Scenarios sweep the regimes where bootstrap-of-AUC is known to struggle: small n and AUC near the 1.0 ceiling (left-skewed, capped sampling distribution). Run:
 
     python -m mlframe.evaluation._benchmarks.bench_auc_ci_delong_vs_bootstrap
 """

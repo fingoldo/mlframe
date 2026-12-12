@@ -190,7 +190,8 @@ def _sources_per_block(cp, n_rows: int, per_source: int, source_bytes: int = _BY
 def _candidate_blocks(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[float]) -> Any:
     """Blocks of the modular candidate values on the device: yields ``(first row, holder)`` with ``holder`` a one-element list holding the ``(candidates of a block of source columns, n)`` float32 device
     matrix, in the order of ``modular_candidate_block`` (per source column and period: ``mod``, ``sin``, ``cos``). The consumer pops the matrix out of the holder, so the generator does not keep it
-    alive while the consumer works on the codes made from it. The host blocks of source columns are prepared on a second thread while the device handles the current one."""
+    alive while the consumer works on the codes made from it. The host blocks of source columns are prepared on a second thread while the device handles the current one.
+    """
     import cupy as cp
 
     n = len(X)
@@ -286,7 +287,8 @@ def modular_family_codes_gpu(
 
 def modular_family_code_blocks_device(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[float], n_bins: int, family_elements: Optional[int] = None) -> "Optional[Any]":
     """Generator of ``(codes, nx)`` blocks of the modular candidates of ``cols``, the codes left on the device: ``codes`` the ``(candidates, n)`` int8 device matrix, ``nx`` the host level counts. Together
-    the blocks are the rows of :func:`modular_family_codes_gpu`'s ``codes`` in its order. ``None`` when the device pool does not apply (a generator that fails midway raises)."""
+    the blocks are the rows of :func:`modular_family_codes_gpu`'s ``codes`` in its order. ``None`` when the device pool does not apply (a generator that fails midway raises).
+    """
     from ._periodic_fe import _numeric_cols
 
     cols = list(_numeric_cols(X, cols))

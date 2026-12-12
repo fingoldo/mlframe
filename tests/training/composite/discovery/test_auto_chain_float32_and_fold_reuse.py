@@ -1,9 +1,8 @@
 """Auto-chain must keep a float32 block as float32 and stop re-slicing each fold's rows per candidate.
 
-Every base upcast its tiny-sample matrix to float64 in parallel threads, and each of the roughly twelve candidates
-fancy-index-copied both fold slices although the shared-fold LightGBM cache needs the train rows only on its first call.
-LightGBM bins its input and float32 -> float64 is exact, so the block now stays float32 for LightGBM; a built fold hands
-back its holdout slice and takes no train slice. Every CV score, chain and MI gain is unchanged.
+Every base upcast its tiny-sample matrix to float64 in parallel threads, and each of the roughly twelve candidates fancy-index-copied both fold slices although
+the shared-fold LightGBM cache needs the train rows only on its first call. LightGBM bins its input and float32 -> float64 is exact, so the block now stays
+float32 for LightGBM; a built fold hands back its holdout slice and takes no train slice. Every CV score, chain and MI gain is unchanged.
 """
 
 from __future__ import annotations

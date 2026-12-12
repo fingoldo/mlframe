@@ -109,9 +109,8 @@ def _replay_pending_scores(st, pending, scores, fe_print_best_mis_only, verbose,
         if fe_mi > st.best_mi:
             st.best_mi = fe_mi
             st.best_config = config
-        # Track best-with-prewarp vs best-without so the alternative
-        # uplift gate below can decide whether the prewarp earned its
-        # place (``_uses_pw`` hoisted above the bin_func loop).
+        # Track best-with-prewarp vs best-without so the alternative uplift gate below can decide whether the prewarp earned its place (``_uses_pw`` hoisted above the
+        # bin_func loop).
         if _uses_pw:
             if fe_mi > st.best_prewarp_mi:
                 st.best_prewarp_mi = fe_mi
@@ -354,17 +353,15 @@ def _record_pair_candidate(
     # needs every configuration of the pair to test the winner against the maximum over all of them.
     st.__dict__.setdefault("var_pairs_codes", {})[config] = np.asarray(discretized_transformed_values).reshape(-1, 1)
     if need_recompute_map:
-        # Map i -> (a_key, b_key, bin_func_name) for downstream
-        # rebuild; bin_func is looked up via the original dict.
+        # Map i -> (a_key, b_key, bin_func_name) for downstream rebuild; bin_func is looked up via the original dict.
         assert config_by_i is not None
         config_by_i[st.i] = (transformations_pair[0], transformations_pair[1], bin_func_name)
 
     if fe_mi > st.best_mi:
         st.best_mi = fe_mi
         st.best_config = config
-    # Track best-with-prewarp vs best-without so the alternative
-    # uplift gate below can decide whether the prewarp earned its
-    # place (``uses_pw`` hoisted above the bin_func loop).
+    # Track best-with-prewarp vs best-without so the alternative uplift gate below can decide whether the prewarp earned its place (``uses_pw`` hoisted above the
+    # bin_func loop).
     if uses_pw:
         if fe_mi > st.best_prewarp_mi:
             st.best_prewarp_mi = fe_mi
@@ -409,10 +406,9 @@ def _score_one_pair_step3_step2_transformations_pair_st(
     """Step 2 of _score_one_pair_step3_resolve_col_treat: lines starting at ``for transformations_pair in st.combs:``.
 
     The candidates' MI is scored in blocks through the batched noise gate (one call per block, bit-identical to one ``mi_direct`` call per candidate: see
-    ``test_pair_candidates_batched_mi_equals_per_candidate``) and the per-candidate tracking is replayed in the original order. This path runs when the
-    shared candidate buffer does not fit the free-RAM budget; without the batching it made one ``mi_direct`` call per candidate (about 1200 per pair),
-    which is 50 to 100 times slower than the buffered path for a saving of a few hundred MB. Without ``batch_mi_with_noise_gate`` the scoring falls back to
-    the per-candidate calls.
+    ``test_pair_candidates_batched_mi_equals_per_candidate``) and the per-candidate tracking is replayed in the original order. This path runs when the shared
+    candidate buffer does not fit the free-RAM budget; without the batching it made one ``mi_direct`` call per candidate (about 1200 per pair), which is 50 to 100
+    times slower than the buffered path for a saving of a few hundred MB. Without ``batch_mi_with_noise_gate`` the scoring falls back to the per-candidate calls.
     """
     if _takes_blocked_recompute(st, final_transformed_vals, quantization_method, batch_mi_with_noise_gate):
         _score_recompute_blocked(
@@ -429,21 +425,15 @@ def _score_one_pair_step3_step2_transformations_pair_st(
         param_a = operand_column(transformed_vars, vars_transformations[transformations_pair[0]])
         param_b = operand_column(transformed_vars, vars_transformations[transformations_pair[1]])
 
-        # A config "uses prewarp" iff either operand's unary name is the
-        # pseudo-unary. Invariant across the bin_func loop -> compute once.
+        # A config "uses prewarp" iff either operand's unary name is the pseudo-unary. Invariant across the bin_func loop -> compute once.
         _uses_pw = transformations_pair[0][1] == _PREWARP_UNARY or transformations_pair[1][1] == _PREWARP_UNARY
 
-        # ``bin_func`` produces NaN/+-inf on extreme Optuna-picked params
-        # (overflow in mul/exp, divide-by-zero in log); the downstream
-        # nan_to_num + MI gate already sanitise, so the bare numpy
-        # RuntimeWarnings carry zero diagnostic value. Suppress them for the
-        # whole binary-transform sweep: entering np.errstate per inner
-        # iteration cost ~6.8us/iter (measured ~490ms over 72k iters),
-        # dwarfing the bin_func work itself; one context per pair-comb
-        # removes that. numba kernels (discretize/mi_direct) ignore errstate
-        # and nan_to_num emits nothing, so the wider scope is value-identical.
-        # RECOMPUTE PATH (L-24): the per-column quantile binning of this pair's candidates runs as ONE batch over the pair's
-        # columns (bit-identical to the per-column discretize_array, parallel over columns), instead of one np.quantile per candidate.
+        # ``bin_func`` produces NaN/+-inf on extreme Optuna-picked params (overflow in mul/exp, divide-by-zero in log); the downstream nan_to_num + MI gate already
+        # sanitise, so the bare numpy RuntimeWarnings carry zero diagnostic value. Suppress them for the whole binary-transform sweep: entering np.errstate per inner
+        # iteration cost ~6.8us/iter (measured ~490ms over 72k iters), dwarfing the bin_func work itself; one context per pair-comb removes that. numba kernels
+        # (discretize/mi_direct) ignore errstate and nan_to_num emits nothing, so the wider scope is value-identical. RECOMPUTE PATH (L-24): the per-column quantile
+        # binning of this pair's candidates runs as ONE batch over the pair's columns (bit-identical to the per-column discretize_array, parallel over columns), instead
+        # of one np.quantile per candidate.
         _pair_codes = _maybe_pair_batch_codes(_need_recompute_map, binary_transformations, param_a, param_b, quantization_nbins, quantization_dtype, st)
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             for bin_func_name, bin_func in binary_transformations.items():
@@ -454,10 +444,8 @@ def _score_one_pair_step3_step2_transformations_pair_st(
                         final_transformed_vals[:, st.i] = bin_func(param_a, param_b)
                         _col_view = final_transformed_vals[:, st.i]
                     else:
-                        # Recompute fallback: write into the shared 1D scratch.
-                        # bin_func returns a fresh ndarray; copy into the scratch
-                        # so downstream nan_to_num + discretize see contiguous
-                        # data. Avoids accumulating one alloc per inner iter.
+                        # Recompute fallback: write into the shared 1D scratch. bin_func returns a fresh ndarray; copy into the scratch so downstream nan_to_num + discretize see
+                        # contiguous data. Avoids accumulating one alloc per inner iter.
                         assert st._col_buf_1d is not None  # recompute fallback only reached when _need_recompute_map allocated it
                         st._col_buf_1d[:] = bin_func(param_a, param_b)
                         _col_view = st._col_buf_1d
@@ -470,12 +458,8 @@ def _score_one_pair_step3_step2_transformations_pair_st(
                 else:
                     scrub_nonfinite(_col_view)
 
-                    # ``times_spent`` is shared across mrmr.py's
-                    # parallel threading dispatch. Accumulate this pair's
-                    # per-bin_func timings in a thread-LOCAL dict and merge them
-                    # under ``_TIMES_SPENT_LOCK`` once per pair (below); the old
-                    # per-inner-iteration lock was a serialization point on the
-                    # hot path. Totals are identical.
+                    # ``times_spent`` is shared across mrmr.py's parallel threading dispatch. Accumulate this pair's per-bin_func timings in a thread-LOCAL dict and merge them under
+                    # ``_TIMES_SPENT_LOCK`` once per pair (below); the old per-inner-iteration lock was a serialization point on the hot path. Totals are identical.
                     st._local_times[bin_func_name] = st._local_times.get(bin_func_name, 0.0) + (timer() - start)
 
                     if _pair_codes is not None and bin_func_name in _pair_codes:

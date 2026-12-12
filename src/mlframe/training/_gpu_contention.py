@@ -6,14 +6,12 @@ rate for two hours and was cut off by the time budget. The same fit on CPU takes
 
 :func:`gpu_busy_reason` looks at the card as it is right now, just before a target's models are configured:
 
-* the memory other processes hold (our own process's cupy pools and previous CatBoost buffers are reusable, so they
-  do not count when the driver reports per-process memory; when it does not, as under Windows WDDM, all used memory
-  counts), against what the data needs;
+* the memory other processes hold (our own process's cupy pools and previous CatBoost buffers are reusable, so they do not count when the driver reports
+  per-process memory; when it does not, as under Windows WDDM, all used memory counts), against what the data needs;
 * the utilisation, which at this point is not ours (no fit of ours is running), against ``MLFRAME_GPU_BUSY_UTIL_PCT``.
 
-The decision is taken per target, so it goes both ways: a target configured while the card is busy trains on CPU, the
-next one configured after the other job finished trains on GPU again. ``MLFRAME_GPU_CONTENTION_CPU_FALLBACK=0``
-turns the check off.
+The decision is taken per target, so it goes both ways: a target configured while the card is busy trains on CPU, the next one configured after the other job
+finished trains on GPU again. ``MLFRAME_GPU_CONTENTION_CPU_FALLBACK=0`` turns the check off.
 """
 
 from __future__ import annotations
@@ -48,8 +46,7 @@ def gpu_busy_reason(snapshot: Optional[dict], required_gb: float, *, device_inde
                     util_threshold_pct: Optional[float] = None) -> Optional[str]:
     """Why the GPU should not be used for the next fit, or None when it is free enough (or cannot be read).
 
-    ``required_gb`` is the memory the fit needs on the card. An unreadable snapshot is not evidence of contention: the
-    existing decision stands.
+    ``required_gb`` is the memory the fit needs on the card. An unreadable snapshot is not evidence of contention: the existing decision stands.
     """
     if not snapshot:
         return None

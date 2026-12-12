@@ -1,9 +1,8 @@
 """Stability selection must measure importance on rows the bootstrap estimator did NOT fit on.
 
-It computed permutation importance on the same subsample it had just fitted, although `importance_getter='auto'` is
-documented as held-out and the CV-fold path passes a held-out split. A tree ensemble memorises a high-cardinality
-ID-like column on each subsample; permuting it on those same rows destroys the memorised mapping, so its importance is
-large in every bootstrap, `selection_freq` reaches 1.0 and pure noise enters `support_`.
+It computed permutation importance on the same subsample it had just fitted, although `importance_getter='auto'` is documented as held-out and the CV-fold path
+passes a held-out split. A tree ensemble memorises a high-cardinality ID-like column on each subsample; permuting it on those same rows destroys the memorised
+mapping, so its importance is large in every bootstrap, `selection_freq` reaches 1.0 and pure noise enters `support_`.
 """
 
 from __future__ import annotations

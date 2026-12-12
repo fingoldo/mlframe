@@ -1,17 +1,14 @@
 """biz_value + unit tests for the Mahalanobis joint density anomaly feature (mrmr_audit_2026-07-20
 fe_expansion.md "Multivariate Mahalanobis / Gaussian-copula joint density anomaly score").
 
-Validates ``mahalanobis_density_feature`` (``_mahalanobis_density_fe``): a p-way joint-outlier
-score that catches a row far in the FULL correlated joint distribution while every individual
-column sits comfortably within its own marginal range.
+Validates ``mahalanobis_density_feature`` (``_mahalanobis_density_fe``): a p-way joint-outlier score that catches a row far in the FULL correlated joint
+distribution while every individual column sits comfortably within its own marginal range.
 
 Contracts pinned
 -----------------
-* ``TestTypicalRowsScoreLow``: rows drawn from the fitted distribution itself score a modest
-  Mahalanobis distance (no false-positive inflation).
-* ``TestBizValueJointOutlierInvisibleToMarginals`` (biz_value): a row constructed to be jointly
-  atypical (breaks the correlation structure) but marginally ordinary (each column within its own
-  1st-99th percentile range) scores a materially higher Mahalanobis distance than typical rows.
+* ``TestTypicalRowsScoreLow``: rows drawn from the fitted distribution itself score a modest Mahalanobis distance (no false-positive inflation).
+* ``TestBizValueJointOutlierInvisibleToMarginals`` (biz_value): a row constructed to be jointly atypical (breaks the correlation structure) but marginally
+  ordinary (each column within its own 1st-99th percentile range) scores a materially higher Mahalanobis distance than typical rows.
 * Degenerate inputs (n_fit <= p, non-finite input) return NaN, never raise.
 """
 
@@ -33,9 +30,8 @@ class TestTypicalRowsScoreLow:
         X = rng.multivariate_normal(np.zeros(p), cov, size=n)
         d = mahalanobis_density_feature(X)
         assert np.isfinite(d).all()
-        # A chi-square(p) reference: median Mahalanobis^2 for a well-specified Gaussian should be
-        # near the chi-square(p) median (~p for large p); a generous band avoids over-fitting to
-        # exact asymptotics while still catching a badly broken implementation.
+        # A chi-square(p) reference: median Mahalanobis^2 for a well-specified Gaussian should be near the chi-square(p) median (~p for large p); a generous band avoids
+        # over-fitting to exact asymptotics while still catching a badly broken implementation.
         median_d2 = float(np.median(d**2))
         assert 0.4 * p < median_d2 < 2.0 * p, f"median Mahalanobis^2 ({median_d2:.2f}) should be roughly on the chi-square(p={p}) scale"
 
@@ -45,19 +41,15 @@ class TestBizValueJointOutlierInvisibleToMarginals:
     own marginal range must score a materially higher Mahalanobis distance than typical rows."""
 
     def test_joint_outlier_scores_higher_than_marginal_range_suggests(self):
-        """A row breaking the joint correlation structure but marginally ordinary must score a
-        materially higher Mahalanobis distance than the typical-row median."""
+        """A row breaking the joint correlation structure but marginally ordinary must score a materially higher Mahalanobis distance than the typical-row median."""
         rng = np.random.default_rng(1)
         n, p = 4000, 8
-        # Strongly positively correlated columns (a shared latent factor): typical rows have all
-        # columns moving TOGETHER.
+        # Strongly positively correlated columns (a shared latent factor): typical rows have all columns moving TOGETHER.
         latent = rng.standard_normal(n)
         X = np.column_stack([latent + 0.2 * rng.standard_normal(n) for _ in range(p)])
 
-        # A row where HALF the columns are at their high end and half at their low end -- each
-        # value individually falls well within the marginal [1st, 99th] percentile range of its own
-        # column, but the JOINT combination (half high, half low) never occurs under the strong
-        # positive-correlation structure.
+        # A row where HALF the columns are at their high end and half at their low end -- each value individually falls well within the marginal [1st, 99th] percentile
+        # range of its own column, but the JOINT combination (half high, half low) never occurs under the strong positive-correlation structure.
         outlier_row = np.array([np.percentile(X[:, j], 90 if j < p // 2 else 10) for j in range(p)])
         for j in range(p):
             lo, hi = np.percentile(X[:, j], [1, 99])

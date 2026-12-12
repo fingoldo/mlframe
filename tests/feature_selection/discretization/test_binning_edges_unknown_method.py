@@ -1,9 +1,8 @@
 """Regression: ``get_binning_edges`` must raise on an unknown ``method``.
 
-Pre-fix the njit kernel handled only "uniform"/"quantile"; any other method fell through leaving
-``bin_edges`` unbound -> ``UnboundLocalError`` at the return. The fix adds an explicit ``else: raise
-ValueError(...)`` so a mistyped / unsupported method fails loudly instead of with a confusing
-UnboundLocalError (or, under numba, a lowering error).
+Pre-fix the njit kernel handled only "uniform"/"quantile"; any other method fell through leaving ``bin_edges`` unbound -> ``UnboundLocalError`` at the return.
+The fix adds an explicit ``else: raise ValueError(...)`` so a mistyped / unsupported method fails loudly instead of with a confusing UnboundLocalError (or,
+under numba, a lowering error).
 """
 
 import numpy as np

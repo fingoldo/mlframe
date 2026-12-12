@@ -1,17 +1,12 @@
-"""CPX12b regression: leakage-preserving batched train-edge binning in the
-three-gate OOF MI scorer.
+"""CPX12b regression: leakage-preserving batched train-edge binning in the three-gate OOF MI scorer.
 
 Pins two invariants of _bin_with_train_edges_batched / _fold_test_bins:
 
-1. IDENTITY -- the batched-across-columns binner is bit-identical to the prior
-   per-column _bin_with_train_edges loop, including on low-cardinality / tied
-   columns where quantile edges are fragile. This guards both the full OOF MI
-   vector and the raw bin codes.
+1. IDENTITY -- the batched-across-columns binner is bit-identical to the prior per-column _bin_with_train_edges loop, including on low-cardinality / tied
+   columns where quantile edges are fragile. This guards both the full OOF MI vector and the raw bin codes.
 
-2. LEAKAGE-FREE -- the bin edges depend ONLY on the train rows. Perturbing the
-   TEST rows (while leaving train rows untouched) must NOT change a single train
-   bin code. This is the property that makes the K-fold OOF estimate honest, and
-   it is the exact reason the full-frame batched siblings could not be reused.
+2. LEAKAGE-FREE -- the bin edges depend ONLY on the train rows. Perturbing the TEST rows (while leaving train rows untouched) must NOT change a single train bin
+   code. This is the property that makes the K-fold OOF estimate honest, and it is the exact reason the full-frame batched siblings could not be reused.
 """
 
 from __future__ import annotations
@@ -32,8 +27,7 @@ def _make_arr(n, p, seed):
     """Make arr."""
     rng = np.random.default_rng(seed)
     arr = rng.standard_normal((n, p))
-    # Fragile binning cases: a 3-level low-cardinality column, a binary column,
-    # and a constant column (all collapse / dedup edges).
+    # Fragile binning cases: a 3-level low-cardinality column, a binary column, and a constant column (all collapse / dedup edges).
     arr[:, 0] = rng.integers(0, 3, size=n).astype(np.float64)
     arr[:, 1] = (rng.standard_normal(n) > 0).astype(np.float64)
     arr[:, 2] = 7.0
@@ -92,8 +86,7 @@ def test_oof_mi_identical_across_batch_gate(monkeypatch):
 def test_train_edges_do_not_leak_test_rows():
     """LEAKAGE SENSOR: changing test rows must not move a single train bin code.
 
-    If the batched binner ever quantiled the whole (train+test) column, the train
-    bins would shift when test values change. They must not.
+    If the batched binner ever quantiled the whole (train+test) column, the train bins would shift when test values change. They must not.
     """
     arr = _make_arr(700, 10, seed=4)
     rng = np.random.default_rng(11)

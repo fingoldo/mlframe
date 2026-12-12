@@ -81,9 +81,8 @@ def test_abs_pearson_drops_nonfinite_rows_exactly():
 
 
 def test_abs_pearson_reassoc_delta_is_selection_safe():
-    """The reassoc-fastmath reduction reorders the sums, so the result differs from a strict left-to-right numpy
-    reference by at most a few ULP (~1e-13) -- far below every usability gate margin (min_corr 0.6; the
-    tail-concentration gap is ~0.99 vs ~0.06). Pins that the divergence stays in the selection-safe band."""
+    """The reassoc-fastmath reduction reorders the sums, so the result differs from a strict left-to-right numpy reference by at most a few ULP (~1e-13) -- far below
+    every usability gate margin (min_corr 0.6; the tail-concentration gap is ~0.99 vs ~0.06). Pins that the divergence stays in the selection-safe band."""
     rng = np.random.default_rng(7)
     for n in (600, 5000, 30000):
         y = rng.standard_normal(n).astype(np.float32)
@@ -92,11 +91,9 @@ def test_abs_pearson_reassoc_delta_is_selection_safe():
 
 
 def test_abs_pearson_fast_matches_abs_pearson_bit_identical():
-    """``_abs_pearson_fast`` (the internal no-check path ``usability_form_corrs`` uses, 2026-07-11 perf fix) must
-    return EXACTLY what ``abs_pearson`` returns for any input already meeting its documented precondition
-    (1-D, C-contiguous, same float32-or-float64 dtype on both sides) -- it skips ``abs_pearson``'s
-    asarray/dtype-branch/ascontiguousarray checks entirely, so any divergence would mean those checks were
-    silently doing real work, not just validation."""
+    """``_abs_pearson_fast`` (the internal no-check path ``usability_form_corrs`` uses, 2026-07-11 perf fix) must return EXACTLY what ``abs_pearson`` returns for any
+    input already meeting its documented precondition (1-D, C-contiguous, same float32-or-float64 dtype on both sides) -- it skips ``abs_pearson``'s
+    asarray/dtype-branch/ascontiguousarray checks entirely, so any divergence would mean those checks were silently doing real work, not just validation."""
     rng = np.random.default_rng(11)
     for dtype in (np.float32, np.float64):
         for n in (5, 600, 5000, 30000):
@@ -115,11 +112,10 @@ def test_abs_pearson_fast_matches_abs_pearson_bit_identical():
 
 
 def test_abs_pearson_fast_produced_by_elementwise_numpy_ops_is_always_contiguous_same_dtype():
-    """Pins the PRECONDITION ``usability_form_corrs`` relies on: every form it feeds to ``_abs_pearson_fast`` is
-    the result of an elementwise numpy op on already-ravelled, same-dtype operands. If numpy ever stopped
-    guaranteeing contiguous+dtype-preserving output for these op shapes, ``_abs_pearson_fast`` would silently
-    receive non-contiguous or mixed-dtype input (undefined behavior for the raw njit kernel) with no error --
-    this test would catch that regression before it reached production."""
+    """Pins the PRECONDITION ``usability_form_corrs`` relies on: every form it feeds to ``_abs_pearson_fast`` is the result of an elementwise numpy op on
+    already-ravelled, same-dtype operands. If numpy ever stopped guaranteeing contiguous+dtype-preserving output for these op shapes, ``_abs_pearson_fast`` would
+    silently receive non-contiguous or mixed-dtype input (undefined behavior for the raw njit kernel) with no error -- this test would catch that regression before
+    it reached production."""
     for dtype in (np.float32, np.float64):
         x0 = np.asarray(np.arange(1000), dtype=dtype).ravel()
         x1 = np.asarray(np.arange(1000, 2000), dtype=dtype).ravel()
@@ -130,9 +126,8 @@ def test_abs_pearson_fast_produced_by_elementwise_numpy_ops_is_always_contiguous
 
 
 def test_usability_form_corrs_unchanged_by_fast_path_switch():
-    """End-to-end contract: switching ``usability_form_corrs``'s internal ``abs_pearson`` calls to
-    ``_abs_pearson_fast`` must not change its output at all (bit-identical, since both paths call the SAME
-    njit kernel with the SAME already-clean arrays -- the fast path only skips redundant re-validation)."""
+    """End-to-end contract: switching ``usability_form_corrs``'s internal ``abs_pearson`` calls to ``_abs_pearson_fast`` must not change its output at all
+    (bit-identical, since both paths call the SAME njit kernel with the SAME already-clean arrays -- the fast path only skips redundant re-validation)."""
     from mlframe.feature_selection.filters._fe_usability_signal import usability_form_corrs
 
     rng = np.random.default_rng(5)
@@ -148,9 +143,8 @@ def test_usability_form_corrs_unchanged_by_fast_path_switch():
 
 
 def test_single_operand_usability_corr_matches_max_of_operand_and_square():
-    """_single_operand_usability_corr(y, x) must equal max(abs_pearson(y_sub, x_sub), abs_pearson(y_sub,
-    x_sub**2)) over the SAME subsample usability_form_corrs would apply -- the whole point of this helper is
-    that it's a drop-in piece of that computation, not an approximation of it."""
+    """_single_operand_usability_corr(y, x) must equal max(abs_pearson(y_sub, x_sub), abs_pearson(y_sub, x_sub**2)) over the SAME subsample usability_form_corrs would
+    apply -- the whole point of this helper is that it's a drop-in piece of that computation, not an approximation of it."""
     rng = np.random.default_rng(21)
     n = 4000
     y = rng.standard_normal(n)

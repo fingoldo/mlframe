@@ -56,24 +56,18 @@ def _present_classes(y: np.ndarray) -> np.ndarray:
 def _dedupe_xy(x: np.ndarray, y_i: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
     """Collapse exact-duplicate ``(x, y)`` rows to one occurrence each (first-seen order preserved).
 
-    BUG FOUND AND FIXED (2026-07-19, duplicate-row robustness probe): exact duplicate rows inflate
-    the raw row count both the analytic chi-square null (``df/(2N)`` bias floor, ``2*N*MI`` G-stat)
-    and the permutation-fallback null use as ``N``/the shuffle size, WITHOUT adding independent
-    evidence - but that alone is not the mechanism that broke on pure-noise data at this node
-    scale (n well under the analytic-null floor, so the permutation fallback ran). The real
+    BUG FOUND AND FIXED (2026-07-19, duplicate-row robustness probe): exact duplicate rows inflate the raw row count both the analytic chi-square null (``df/(2N)``
+    bias floor, ``2*N*MI`` G-stat) and the permutation-fallback null use as ``N``/the shuffle size, WITHOUT adding independent evidence - but that alone is not the
+    mechanism that broke on pure-noise data at this node scale (n well under the analytic-null floor, so the permutation fallback ran). The real
     mechanism: after sorting by ``x``, a duplicated row sits immediately adjacent to its twin with
-    an IDENTICAL ``y`` by construction, which the observed best-gain scan exploits as a genuine
-    (if spurious, injection-only) zero-within-cluster-variance boundary. A permutation null built by
-    shuffling ``y`` across all rows (duplicates included) breaks that exact adjacency pairing in
-    every null draw, so the null never reproduces the artifact the observed statistic benefits from
+    an IDENTICAL ``y`` by construction, which the observed best-gain scan exploits as a genuine (if spurious, injection-only) zero-within-cluster-variance boundary.
+    A permutation null built by shuffling ``y`` across all rows (duplicates included) breaks that exact adjacency pairing in every null draw, so the null never
+    reproduces the artifact the observed statistic benefits from
     - the observed gain then clears an otherwise-valid significance test almost every time.
-    Measured on 2000 iid noise rows (x, y independent): 0% duplication -> 1 bin (correct); 10% ->
-    6 bins; 50% -> 110 bins; 90% -> 139 bins. Deduplicating ``(x, y)`` pairs once, before the
-    recursion starts, removes the artifact at the source (re-verified: 1 bin at every duplication
-    rate above) without touching the significance-test machinery itself - a genuinely-informative
-    duplicate observation (real sensor re-reads, resampled rows) collapses to the same single
-    unique ``(x, y)`` pair a first-occurrence-only sample would have produced, so this is lossless
-    for the recursion's actual inputs, not a tolerance loosening.
+    Measured on 2000 iid noise rows (x, y independent): 0% duplication -> 1 bin (correct); 10% -> 6 bins; 50% -> 110 bins; 90% -> 139 bins. Deduplicating ``(x, y)``
+    pairs once, before the recursion starts, removes the artifact at the source (re-verified: 1 bin at every duplication rate above) without touching the
+    significance-test machinery itself - a genuinely-informative duplicate observation (real sensor re-reads, resampled rows) collapses to the same single unique
+    ``(x, y)`` pair a first-occurrence-only sample would have produced, so this is lossless for the recursion's actual inputs, not a tolerance loosening.
     """
     from ._mdlp_gpu_presort import supplied_dedupe
 

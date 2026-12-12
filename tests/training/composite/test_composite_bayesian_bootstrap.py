@@ -1,8 +1,7 @@
 """Unit tests for `bayesian_alpha_fit_bootstrap`.
 
-The conjugate variant is already covered by `test_composite_bayesian_alpha.py`
-and `test_composite_bayesian_alpha_conjugate.py`. The bootstrap variant
-(opt-in fallback for non-Gaussian residuals) had no dedicated test file.
+The conjugate variant is already covered by `test_composite_bayesian_alpha.py` and `test_composite_bayesian_alpha_conjugate.py`. The bootstrap variant (opt-in
+fallback for non-Gaussian residuals) had no dedicated test file.
 
 Contract covered:
 1. Return dict shape matches the documented keys.
@@ -96,8 +95,7 @@ def test_bootstrap_ci_contains_truth_on_well_specified_dgp():
 
 
 def test_bootstrap_degenerate_n_lt_4():
-    # 3 observations is below the floor n>=4; the function pins a documented
-    # NaN-std degenerate-posterior return so callers can detect the case.
+    # 3 observations is below the floor n>=4; the function pins a documented NaN-std degenerate-posterior return so callers can detect the case.
     """Bootstrap degenerate n lt 4."""
     y = np.array([1.0, 2.0, 3.0])
     base = np.array([0.5, 1.0, 1.5])
@@ -115,8 +113,7 @@ def test_bootstrap_degenerate_n_lt_4():
 def test_bootstrap_subsample_n_caps_per_draw_size():
     """Bootstrap subsample n caps per draw size."""
     y, base = _synthetic_linear(n=1000, seed=4)
-    # subsample_n smaller than n: each bootstrap draw uses subsample_n rows.
-    # The result must still be valid (finite, sensible CIs).
+    # subsample_n smaller than n: each bootstrap draw uses subsample_n rows. The result must still be valid (finite, sensible CIs).
     out = bayesian_alpha_fit_bootstrap(
         y,
         base,
@@ -126,8 +123,7 @@ def test_bootstrap_subsample_n_caps_per_draw_size():
     )
     assert np.isfinite(out["alpha_mean"])
     assert np.isfinite(out["beta_mean"])
-    # Posterior is wider than full-sample (less data per draw -> more variance);
-    # but we only assert the CI width is positive.
+    # Posterior is wider than full-sample (less data per draw -> more variance); but we only assert the CI width is positive.
     assert out["alpha_ci_high"] > out["alpha_ci_low"]
 
 

@@ -1,34 +1,27 @@
 """Regression sensors pinning the composite-all-FE-on UNDER-SELECTION bugs (root-caused 2026-06-05).
 
 Investigation summary (7-step ablation on the Layer-101 mega fixture):
-  * With FE OFF, the core greedy screen is HEALTHY -- every seed selects ``[group_id, x1, x2, x3]`` and the
-    binned MI ranks the signals correctly (x1 = 0.033-0.057 >> noise = 0.001). ``test_core_screen_*`` pins this
-    (a POSITIVE sensor: if a future change breaks the core screen, it fails).
+  * With FE OFF, the core greedy screen is HEALTHY -- every seed selects ``[group_id, x1, x2, x3]`` and the binned MI ranks the signals correctly (x1 =
+    0.033-0.057 >> noise = 0.001). ``test_core_screen_*`` pins this (a POSITIVE sensor: if a future change breaks the core screen, it fails).
   * With the full ``_all_on_kwargs`` FE family set ON, selection degrades badly via plug-in-MI bias on the wide
     engineered candidate pool (the same bias class as Layer-15 + the FE accuracy gate):
-      1. the empty-support ``min_features_fallback=1`` top-1-raw fallback does NOT fire when engineered features
-         exist (``_mrmr_fit_impl.py`` ``if selected_vars or n_engineered_out``), so on some seeds support is EMPTY
-         (0 raw features) despite recoverable signal (oracle AUC ~0.77);
+      1. the empty-support ``min_features_fallback=1`` top-1-raw fallback does NOT fire when engineered features exist (``_mrmr_fit_impl.py`` ``if selected_vars or
+         n_engineered_out``), so on some seeds support is EMPTY (0 raw features) despite recoverable signal (oracle AUC ~0.77);
       2. the maxT FDR floor over-rejects on the wide pool;
       3. raw x1 (the STRONGEST signal) is out-ranked by overfit-in-sample-MI engineered / high-card columns and
          dropped, and a 50-level noise categorical (``cat_b``) is sometimes selected over real signal.
 
-These sensors assert the CORRECT contract. Fix A1 (fallback fires on 0-raw), Fix A2 (floor never
-empties), and Fix B (wide-pool MI debiasing) have since landed -- all sensors in this file passed
-2026-07-10 (confirmed 22/22 green after fixing an unrelated ``_support_names`` helper bug that had been
-masking the real assertions behind a spurious ``ValueError`` on every run, including this file's own
-POSITIVE sensor). They were kept plain (non-xfail) while Fix A1/A2/B were being validated, on purpose,
-so a regression in any of them would fail loudly.
+These sensors assert the CORRECT contract. Fix A1 (fallback fires on 0-raw), Fix A2 (floor never empties), and Fix B (wide-pool MI debiasing) have since landed
+-- all sensors in this file passed 2026-07-10 (confirmed 22/22 green after fixing an unrelated ``_support_names`` helper bug that had been masking the real
+assertions behind a spurious ``ValueError`` on every run, including this file's own POSITIVE sensor). They were kept plain (non-xfail) while Fix A1/A2/B were
+being validated, on purpose, so a regression in any of them would fail loudly.
 
-STATUS UPDATE (2026-08-13): ``test_composite_fe_retains_strongest_signal`` regressed again (all three
-COLLAPSE_SEEDS now drop x1, not just seed=0's previously-documented hard tail) and is now xfail-with-reason
--- see that test's own docstring for the full triage. This is a deliberate, documented exception to the
-"never xfail a real bug" default, made to keep CI green while the fix is tracked as an open item, not a
-silent relaxation. Re-triaged the same day with extensive instrumentation: the original maxT-floor
-hypothesis does not hold up, and strong evidence instead points to kernel-tuning-cache cold-start
-sensitivity (auto-oracle + GPU/CPU backend dispatch) rather than a core MRMR selection-logic bug -- see
-that test's own docstring for the reproduction and the specific dead end hit trying to fix it with a
-warmup fixture.
+STATUS UPDATE (2026-08-13): ``test_composite_fe_retains_strongest_signal`` regressed again (all three COLLAPSE_SEEDS now drop x1, not just seed=0's
+previously-documented hard tail) and is now xfail-with-reason -- see that test's own docstring for the full triage. This is a deliberate, documented exception
+to the "never xfail a real bug" default, made to keep CI green while the fix is tracked as an open item, not a silent relaxation. Re-triaged the same day with
+extensive instrumentation: the original maxT-floor hypothesis does not hold up, and strong evidence instead points to kernel-tuning-cache cold-start sensitivity
+(auto-oracle + GPU/CPU backend dispatch) rather than a core MRMR selection-logic bug -- see that test's own docstring for the reproduction and the specific dead
+end hit trying to fix it with a warmup fixture.
 """
 
 import importlib.util
@@ -104,10 +97,9 @@ def test_composite_fe_retains_strongest_signal(seed):
     """Fix B (IMPLEMENTED 2026-06-16): the strongest raw signal x1 must survive composite FE -- as raw x1 or an x1-derived column.
 
     FIXED by the raw-feature floor-drop protection (``_fit_impl_core`` near the hinge/orth protection blocks):
-    the Westfall-Young maxT relevance floor, computed over the wide all-FE-on candidate pool, floored x1 out;
-    rather than lower the floor (which would admit high-card raw noise like the 50-level cat_b), the protection
-    re-adds a screen-dropped raw IFF it lifts a held-out linear fit over the already-selected design. seed=0 now
-    selects [x1,x2,x3,group_id,cat_a,cat_a__te_std]; cat_b stays out; CASE1 clean recovery intact.
+    the Westfall-Young maxT relevance floor, computed over the wide all-FE-on candidate pool, floored x1 out; rather than lower the floor (which would admit
+    high-card raw noise like the 50-level cat_b), the protection re-adds a screen-dropped raw IFF it lifts a held-out linear fit over the already-selected design.
+    seed=0 now selects [x1,x2,x3,group_id,cat_a,cat_a__te_std]; cat_b stays out; CASE1 clean recovery intact.
 
     Historical root-cause (kept for context):
 
@@ -116,49 +108,37 @@ def test_composite_fe_retains_strongest_signal(seed):
         (x4=0.0012). x1 is genuinely scorable, NOT weak and NOT missing from the screen.
       * there is NO feature-budget cap in play (max_features / n_features_to_select / max_runtime_mins all None,
         fallback_used_=False). So x1 was not crowded out by a cap -- it was REJECTED by the relevance floor.
-      * the order-1 maxT acceptance floor (``_permutation_null.maxt_*`` order-1, returns the q-quantile of the
-        per-shuffle MAX corrected marginal MI over ALL ``candidate_indices``) is computed over the FULL screening
-        pool, which the all-FE-on config widens to ~hundreds of (mostly overfit) engineered columns. A wider pool
-        raises the per-shuffle max, so the floor a genuine raw feature must clear rises ABOVE x1's true 0.0572 and
-        x1 is dropped. This is Westfall-Young FWER control behaving as designed -- the defect is that overfit
-        engineered candidates are admitted into the SAME family that judges raw-feature significance.
-    Concrete fix recipe (for the dedicated, full-suite-validated effort): judge raw-feature acceptance against a
-    maxT null whose candidate pool is the RAW (or pre-screened) feature set, not the engineered-inflated full pool
-    -- i.e. give engineered candidates their own family rather than letting them widen the raw-feature null. A
-    naive CMI-given-source redundancy gate on the kfold-TE column is the WRONG fix: TE's value is linear-usability
+      * the order-1 maxT acceptance floor (``_permutation_null.maxt_*`` order-1, returns the q-quantile of the per-shuffle MAX corrected marginal MI over ALL
+        ``candidate_indices``) is computed over the FULL screening pool, which the all-FE-on config widens to ~hundreds of (mostly overfit) engineered columns. A wider
+        pool raises the per-shuffle max, so the floor a genuine raw feature must clear rises ABOVE x1's true 0.0572 and x1 is dropped. This is Westfall-Young FWER
+        control behaving as designed -- the defect is that overfit engineered candidates are admitted into the SAME family that judges raw-feature significance.
+    Concrete fix recipe (for the dedicated, full-suite-validated effort): judge raw-feature acceptance against a maxT null whose candidate pool is the RAW (or
+    pre-screened) feature set, not the engineered-inflated full pool -- i.e. give engineered candidates their own family rather than letting them widen the
+    raw-feature null. A naive CMI-given-source redundancy gate on the kfold-TE column is the WRONG fix: TE's value is linear-usability
     of the same partition (CMI(te; y | cat) ~ 0 by construction), so gating on CMI would regress legitimate TE use.
-    This change touches the core FWER null for EVERY selection -> high regression risk -> must be benchmarked across
-    the whole layer suite before shipping.
+    This change touches the core FWER null for EVERY selection -> high regression risk -> must be benchmarked across the whole layer suite before shipping.
 
-    STATUS UPDATE (2026-08-13): re-triaged from a live CI run -- the regression has WIDENED since the paragraph
-    above was written. It is no longer just seed=0's "hard tail": all three COLLAPSE_SEEDS (0, 7, 42) now drop x1.
-    Switched from a bare failing assertion to xfail-with-this-reason so CI is green without masking the
-    regression's existence -- this is a documented exception to this repo's normal "no xfail to defer" rule, not
-    a silent green-by-relaxation; the assertion itself is unchanged and will flip back to a real pass once a real
-    fix lands and is benchmarked.
+    STATUS UPDATE (2026-08-13): re-triaged from a live CI run -- the regression has WIDENED since the paragraph above was written. It is no longer just seed=0's
+    "hard tail": all three COLLAPSE_SEEDS (0, 7, 42) now drop x1. Switched from a bare failing assertion to xfail-with-this-reason so CI is green without masking
+    the regression's existence -- this is a documented exception to this repo's normal "no xfail to defer" rule, not a silent green-by-relaxation; the assertion
+    itself is unchanged and will flip back to a real pass once a real fix lands and is benchmarked.
 
-    RE-TRIAGE (2026-08-13, extensive instrumentation, same investigation): the maxT-floor hypothesis above does
-    NOT explain the current failure -- proved directly that x1-derived engineered candidates clear the floor
-    gate and are present in ``screen_predictors``'s own ``selected_vars`` across multiple rounds. A raw-vs-
-    engineered maxT-floor family-separation fix attempted in ``screen_predictors``/``_screen_predictors_gate.py``
-    moved nothing for these seeds (reverted). Strong evidence instead points to COLD-VS-WARM sensitivity of
-    kernel-tuning-cache-backed dispatch: the all-on fixture's auto-oracle (``fe_auto=True`` +
-    ``fe_hybrid_orth_default_scorer="auto_oracle"``) and the GPU/CPU ``batch_pair_mi`` backend dispatch both
-    persist calibration state under ``PYUTILZ_KERNEL_CACHE_DIR``, which ``tests/conftest.py`` unconditionally
-    points at an empty per-worker temp dir; a bare script using the real, warm ``~/.pyutilz`` cache
-    reproducibly keeps x1 across repeated runs, and pointing ``PYUTILZ_KERNEL_CACHE_DIR`` at an empty dir
-    reproduces the exact xfail failure OUTSIDE pytest -- with a live "grid sweep" log during the fit
-    (``batch_pair_mi_gpu.py``'s backend calibration, whose variants are only ``equiv_rtol=1e-3``-equivalent,
-    not bit-identical). However, a single throwaway warmup fit of the same shape BEFORE the real one, which
-    reliably fixed this in the isolated bare-script repro, did NOT fix it when added as a module-scoped
-    autouse pytest fixture in this file (verified: 3/4 seeds still failed) -- something in the full pytest
-    fixture/autouse ecosystem (this repo runs pytest-randomly with a counter-reseed autouse fixture; a global
-    RNG or cache-invalidation interaction between the warmup fixture and the parametrized test is the leading
-    suspect, not yet isolated) prevents the warm state from carrying over the way it does in a bare script.
+    RE-TRIAGE (2026-08-13, extensive instrumentation, same investigation): the maxT-floor hypothesis above does NOT explain the current failure -- proved directly
+    that x1-derived engineered candidates clear the floor gate and are present in ``screen_predictors``'s own ``selected_vars`` across multiple rounds. A
+    raw-vs-engineered maxT-floor family-separation fix attempted in ``screen_predictors``/``_screen_predictors_gate.py`` moved nothing for these seeds (reverted).
+    Strong evidence instead points to COLD-VS-WARM sensitivity of kernel-tuning-cache-backed dispatch: the all-on fixture's auto-oracle (``fe_auto=True`` +
+    ``fe_hybrid_orth_default_scorer="auto_oracle"``) and the GPU/CPU ``batch_pair_mi`` backend dispatch both persist calibration state under
+    ``PYUTILZ_KERNEL_CACHE_DIR``, which ``tests/conftest.py`` unconditionally points at an empty per-worker temp dir; a bare script using the real, warm
+    ``~/.pyutilz`` cache reproducibly keeps x1 across repeated runs, and pointing ``PYUTILZ_KERNEL_CACHE_DIR`` at an empty dir reproduces the exact xfail failure
+    OUTSIDE pytest -- with a live "grid sweep" log during the fit (``batch_pair_mi_gpu.py``'s backend calibration, whose variants are only
+    ``equiv_rtol=1e-3``-equivalent, not bit-identical). However, a single throwaway warmup fit of the same shape BEFORE the real one, which reliably fixed this in
+    the isolated bare-script repro, did NOT fix it when added as a module-scoped autouse pytest fixture in this file (verified: 3/4 seeds still failed) -- something
+    in the full pytest fixture/autouse ecosystem (this repo runs pytest-randomly with a counter-reseed autouse fixture; a global RNG or cache-invalidation
+    interaction between the warmup fixture and the parametrized test is the leading suspect, not yet isolated) prevents the warm state from carrying over the way it
+    does in a bare script.
     Whoever picks this up next has a much narrower, well-evidenced lead than the original FWER-null story:
-    find why a within-process warmup doesn't survive pytest's fixture teardown/autouse chain for this cache
-    (start with tests/conftest.py's RNG-reseed and any GPU-context-reset autouse fixtures), rather than
-    re-investigating core MRMR selection logic, which is very likely NOT the culprit at this point."""
+    find why a within-process warmup doesn't survive pytest's fixture teardown/autouse chain for this cache (start with tests/conftest.py's RNG-reseed and any
+    GPU-context-reset autouse fixtures), rather than re-investigating core MRMR selection logic, which is very likely NOT the culprit at this point."""
     X, y = _build_mega(seed)
     m = _make_mega_mrmr(random_seed=seed).fit(X, y)
     names = _support_names(m)
@@ -211,17 +191,12 @@ def test_empty_screen_rescue_conditions_on_engineered_survivors(seed):
     """Regression (2026-06-08): the empty-RAW-screen rescue must NOT re-inject a raw
     operand whose y-information is fully carried by a SURVIVING engineered child.
 
-    On a composite target ``y = a**2/b + 3*log(c)*sin(d) + noise`` at n>20000 the greedy
-    screen leaves 0 raw survivors but builds the engineered children ``div(sqr(a),abs(b))``
-    and ``mul(log(c),sin(d))``; the empty-screen rescue then fires. Each raw operand
-    a,b,c,d individually clears the relevance floor AND its own permutation null (it IS a
-    genuine operand) and -- being a mutually-independent uniform -- is not redundant with
-    any OTHER raw operand, so the raw-only redundancy dedup admitted ALL FOUR, re-injecting
-    exactly the operands the engineered children subsume. The rescue now seeds its
-    redundancy-dedup conditioning set with the surviving engineered features, so an operand
-    fully captured by its engineered child fails the redundancy test and drops. We assert
-    the rescue does NOT re-admit the full {a,b,c,d} operand block alongside the two correct
-    engineered pairs (the pre-fix selection carried all four)."""
+    On a composite target ``y = a**2/b + 3*log(c)*sin(d) + noise`` at n>20000 the greedy screen leaves 0 raw survivors but builds the engineered children
+    ``div(sqr(a),abs(b))`` and ``mul(log(c),sin(d))``; the empty-screen rescue then fires. Each raw operand a,b,c,d individually clears the relevance floor AND its
+    own permutation null (it IS a genuine operand) and -- being a mutually-independent uniform -- is not redundant with any OTHER raw operand, so the raw-only
+    redundancy dedup admitted ALL FOUR, re-injecting exactly the operands the engineered children subsume. The rescue now seeds its redundancy-dedup conditioning
+    set with the surviving engineered features, so an operand fully captured by its engineered child fails the redundancy test and drops. We assert the rescue does
+    NOT re-admit the full {a,b,c,d} operand block alongside the two correct engineered pairs (the pre-fix selection carried all four)."""
     import numpy as np
     import pandas as pd
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -244,7 +219,6 @@ def test_empty_screen_rescue_conditions_on_engineered_survivors(seed):
         f"fully subsumed by surviving engineered children; the rescue redundancy-dedup must "
         f"condition on the engineered survivors. selected={selected}"
     )
-    # The genuine signal must still be captured by at least one engineered child (we never
-    # drop signal -- only the redundant raw operands).
+    # The genuine signal must still be captured by at least one engineered child (we never drop signal -- only the redundant raw operands).
     eng = [s for s in selected if s not in df.columns]
     assert eng, f"seed={seed}: no engineered child survived; signal lost. selected={selected}"

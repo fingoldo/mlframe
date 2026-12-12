@@ -1,17 +1,14 @@
 """Supervised composite-FE steps fitted once per target, not once per suite.
 
-Two suite-level steps learn from labels: categorical auto-group concat (groups picked by MI with y) and two-step target
-encoding (a per-entity lookup of y). Fitted once, they saw the first target only, so in a multi-target suite every other
-target's models consumed features built from another target's labels. With more than one target each step is fitted
-per target instead:
+Two suite-level steps learn from labels: categorical auto-group concat (groups picked by MI with y) and two-step target encoding (a per-entity lookup of y).
+Fitted once, they saw the first target only, so in a multi-target suite every other target's models consumed features built from another target's labels. With
+more than one target each step is fitted per target instead:
 
-* fit: every target gets its own scratch metadata; the columns its fit adds are renamed with a ``__target_<type>_<name>``
-  suffix so targets never collide, and the per-target state plus the rename map land in
-  ``metadata["supervised_composite_fe_per_target"]``;
+* fit: every target gets its own scratch metadata; the columns its fit adds are renamed with a ``__target_<type>_<name>`` suffix so targets never collide, and
+  the per-target state plus the rename map land in ``metadata["supervised_composite_fe_per_target"]``;
 * train: ``target_scoped_frames`` hides the other targets' columns from one target's models (frames and cat_features on
   the context), restoring the full frames afterwards;
-* predict: ``replay_per_target_supervised_fe`` replays each target's state and applies its renames; each model then keeps
-  the columns it was fitted on.
+* predict: ``replay_per_target_supervised_fe`` replays each target's state and applies its renames; each model then keeps the columns it was fitted on.
 
 A single-target suite keeps the one-fit path and its column names unchanged.
 """
@@ -100,9 +97,8 @@ def apply_per_target_supervised_fe(
     per_target: Dict[str, dict] = {}
     base = (train_df, val_df, test_df)
     added: Tuple[List[Any], List[Any], List[Any]] = ([], [], [])
-    # Hoisted out of the per-target loop below: ``train_idx`` is a function parameter that never changes across
-    # targets, so recasting it with ``np.asarray`` once per misaligned target repeated the same conversion for
-    # nothing.
+    # Hoisted out of the per-target loop below: ``train_idx`` is a function parameter that never changes across targets, so recasting it with ``np.asarray`` once per
+    # misaligned target repeated the same conversion for nothing.
     _idx_all = None if train_idx is None else np.asarray(train_idx)
     for t, name, y in targets:
         y_train = y

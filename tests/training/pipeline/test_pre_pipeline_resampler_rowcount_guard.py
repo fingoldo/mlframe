@@ -1,18 +1,12 @@
 """Regression: a row-CHANGING pre_pipeline (imblearn resampler) must be rejected.
 
-The feature-selection / pre_pipeline slot is row-PRESERVING. The driver
-(``_apply_pre_pipeline_transforms``) returns only ``(train_df, val_df)`` -- it
-cannot propagate a resampled target / sample_weight. So a SMOTE /
-RandomOverSampler / RandomUnderSampler / FunctionSampler wired into a
-``custom_pre_pipeline`` silently grows/shrinks ``train_df`` while
-``train_target`` stays at the original length, misaligning X and y at model fit
-(silent-wrong output, or an opaque backend crash, or -- with passthrough cols --
-an opaque pandas index-shape error).
+The feature-selection / pre_pipeline slot is row-PRESERVING. The driver (``_apply_pre_pipeline_transforms``) returns only ``(train_df, val_df)`` -- it cannot
+propagate a resampled target / sample_weight. So a SMOTE / RandomOverSampler / RandomUnderSampler / FunctionSampler wired into a ``custom_pre_pipeline``
+silently grows/shrinks ``train_df`` while ``train_target`` stays at the original length, misaligning X and y at model fit (silent-wrong output, or an opaque
+backend crash, or -- with passthrough cols -- an opaque pandas index-shape error).
 
-Pre-fix: no row-count check; the no-passthrough path returned a 16-row train_df
-against a 10-row target (DESYNC), and the passthrough path raised an opaque
-``Shape of passed values is (16, 2), indices imply (10, 2)``. Post-fix: both
-paths raise a clear ValueError naming the row-count change and the supported
+Pre-fix: no row-count check; the no-passthrough path returned a 16-row train_df against a 10-row target (DESYNC), and the passthrough path raised an opaque
+``Shape of passed values is (16, 2), indices imply (10, 2)``. Post-fix: both paths raise a clear ValueError naming the row-count change and the supported
 model-level imbalance knobs.
 """
 

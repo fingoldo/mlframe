@@ -1,10 +1,9 @@
 """Selection-gate and Dynamic Cluster Discovery (DCD) state construction, carved out of
 ``screen_predictors`` (``_screen_predictors.py``) to keep that file under the 1k-line gate.
 
-Both helpers are pure w.r.t. the caller's loop state: ``build_dcd_state`` reads only its
-explicit arguments and returns a fresh state (or ``None``); ``compute_selection_gate`` reads
-only its explicit arguments and returns the accept/reject decision plus the MM-corrected gain
-used for the relative-floor comparison on the NEXT candidate. Neither mutates caller locals.
+Both helpers are pure w.r.t. the caller's loop state: ``build_dcd_state`` reads only its explicit arguments and returns a fresh state (or ``None``);
+``compute_selection_gate`` reads only its explicit arguments and returns the accept/reject decision plus the MM-corrected gain used for the relative-floor
+comparison on the NEXT candidate. Neither mutates caller locals.
 """
 
 from __future__ import annotations
@@ -25,8 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def _single_int(y) -> int:
-    """Defensive fallback for a caller passing a bare int despite the Sequence[int] signature
-    (: factors out 3 verbatim-repeated inline copies)."""
+    """Defensive fallback for a caller passing a bare int despite the Sequence[int] signature (: factors out 3 verbatim-repeated inline copies)."""
     return int(y[0]) if hasattr(y, "__len__") else int(y)
 
 
@@ -60,17 +58,14 @@ def build_dcd_state(
     existing_dcd_state: DCDState | None,
     verbose: int,
 ) -> DCDState | None:
-    """Construct the Dynamic Cluster Discovery state from ``dcd_config``, or return
-    ``None`` when DCD is not requested / config is missing / init fails (fallback to legacy
-    path - DCD is an opt-in accelerator, never a hard requirement for screening to proceed)."""
+    """Construct the Dynamic Cluster Discovery state from ``dcd_config``, or return ``None`` when DCD is not requested / config is missing / init fails (fallback to
+    legacy path - DCD is an opt-in accelerator, never a hard requirement for screening to proceed)."""
     if dcd_config is None or not dcd_config.get("enable", False):
         return None
     try:
         from ._dynamic_cluster_discovery import make_dcd_state
 
-        # Layer 47: tau_cluster passes through as-is so
-        # the literal ``'auto'`` sentinel reaches make_dcd_state's
-        # calibration branch. Numeric values are float()-coerced.
+        # Layer 47: tau_cluster passes through as-is so the literal ``'auto'`` sentinel reaches make_dcd_state's calibration branch. Numeric values are float()-coerced.
         _raw_tau = dcd_config.get("tau_cluster", 0.7)
         _tau_arg = _raw_tau if isinstance(_raw_tau, str) else float(_raw_tau)
         return make_dcd_state(
@@ -130,25 +125,19 @@ def compute_selection_gate(
 ) -> tuple[bool, float]:
     """Decide whether ``best_candidate`` clears the abs/relative/maxT-FDR gain floors.
 
-    Returns ``(passes_gate, best_gain_for_gate)`` where ``best_gain_for_gate`` is the
-    Miller-Madow-corrected gain (order-1 candidates only; unchanged for joints) the caller
-    stores alongside the accepted predictor for future relative-floor comparisons.
+    Returns ``(passes_gate, best_gain_for_gate)`` where ``best_gain_for_gate`` is the Miller-Madow-corrected gain (order-1 candidates only; unchanged for joints)
+    the caller stores alongside the accepted predictor for future relative-floor comparisons.
     """
     _abs_floor = min_relevance_gain if interactions_order == 1 else min_relevance_gain ** (1 / (interactions_order + 1))
-    # Miller-Madow: subtract finite-sample bias from gain at gate. For
-    # joint candidates (k-way interactions) use product-of-bin-counts as effective
-    # cardinality. Bias = (nbins_x_eff - 1) * (nbins_y - 1) / (2*n). The same
-    # correction is applied to the first-selected feature's stored gain so the
-    # relative-floor comparison is consistent across cardinalities.
+    # Miller-Madow: subtract finite-sample bias from gain at gate. For joint candidates (k-way interactions) use product-of-bin-counts as effective cardinality. Bias
+    # = (nbins_x_eff - 1) * (nbins_y - 1) / (2*n). The same correction is applied to the first-selected feature's stored gain so the relative-floor comparison is
+    # consistent across cardinalities.
     _best_gain_for_gate = float(best_gain)
     # MM gate only applies to single-feature candidates (interactions_order=1).
     # For joint candidates (order >= 2) the bias (|joint_X|-1)*(|Y|-1)/(2n) grows
-    # multiplicatively in component nbins (product), which over-corrects: a 39 x 39
-    # joint at n=1500 carries bias 0.51 nats - enough to kill the XOR-product
-    # synergy signal even when the joint MI is genuinely informative. The pre-
-    # screen filter (cells > 0.5*n) already refuses high-cardinality SINGLE
-    # columns before they're combined, so joints with all-safe components are
-    # implicitly bounded; explicit MM correction on joints is double-counting.
+    # multiplicatively in component nbins (product), which over-corrects: a 39 x 39 joint at n=1500 carries bias 0.51 nats - enough to kill the XOR-product synergy
+    # signal even when the joint MI is genuinely informative. The pre-screen filter (cells > 0.5*n) already refuses high-cardinality SINGLE columns before they're
+    # combined, so joints with all-safe components are implicitly bounded; explicit MM correction on joints is double-counting.
     if cardinality_bias_correction and best_candidate is not None and interactions_order == 1:
         _n_samples_for_mm = int(factors_data.shape[0])
         _y_idx = _single_int(y)
@@ -162,17 +151,12 @@ def compute_selection_gate(
         except (TypeError, ValueError):
             # best_candidate isn't iterable / contains non-int: the gate then compares the raw gain, so say so
             logger.warning("screen_predictors gate: Miller-Madow bias not computed for candidate %r; the gate uses the uncorrected gain", best_candidate, exc_info=True)
-    # diminishing-returns floor: from the SECOND selected feature onward,
-    # require corrected best_gain >= MAX(corrected gain over already-selected) *
-    # min_relevance_gain_relative_to_first. Using MAX (not just first) is critical when
-    # the first-picked feature has a cardinality-inflated raw MI that the Miller-Madow
-    # correction collapses (Layer 10 seed=101: user_id raw 0.328 -> corrected 0.088,
-    # num_signal_1 raw 0.187 -> corrected 0.185; the corrected MAX over the running
-    # set is num_signal_1's 0.185, so the floor at 5% is 0.009 - high enough to exclude
-    # both the cardinality-biased user_id residual AND any trailing noise). The absolute
-    # floor catches "no signal at all"; the relative floor catches "trailing noise that
-    # statistically clears the absolute floor but is 100x smaller than the strongest
-    # already-selected signal". 0.0 disables.
+    # diminishing-returns floor: from the SECOND selected feature onward, require corrected best_gain >= MAX(corrected gain over already-selected) *
+    # min_relevance_gain_relative_to_first. Using MAX (not just first) is critical when the first-picked feature has a cardinality-inflated raw MI that the
+    # Miller-Madow correction collapses (Layer 10 seed=101: user_id raw 0.328 -> corrected 0.088, num_signal_1 raw 0.187 -> corrected 0.185; the corrected MAX over
+    # the running set is num_signal_1's 0.185, so the floor at 5% is 0.009 - high enough to exclude both the cardinality-biased user_id residual AND any trailing
+    # noise). The absolute floor catches "no signal at all"; the relative floor catches "trailing noise that statistically clears the absolute floor but is 100x
+    # smaller than the strongest already-selected signal". 0.0 disables.
     _rel_floor = 0.0
     if min_relevance_gain_relative_to_first and selected_vars and predictors:
         _max_corrected_gain = 0.0
@@ -193,22 +177,13 @@ def compute_selection_gate(
                 _max_corrected_gain = _g_corr
         if _max_corrected_gain > 0.0:
             _rel_floor = _max_corrected_gain * float(min_relevance_gain_relative_to_first)
-    # maxT permutation-null floor (order-1 single candidates
-    # only). CRITICAL: compare the candidate's corrected MARGINAL MI -
-    # the exact statistic the null is built on - NOT the Fleuret
-    # conditional gain ``_best_gain_for_gate``. Once the genuine signals
-    # are selected, the conditional gain of a noise column is dominated by
-    # conditioning-bias on the sparse high-dim joint (3 selected x 14-bin
-    # features => ~2700 cells at n=1500): the noise's conditional gain
-    # inflates to ~2x its marginal MI and clears the abs/rel floors, which
-    # is exactly the embedding noise-cloud hijack. The marginal MI carries
-    # no such conditioning bias, so flooring it at the maxT chance ceiling
-    # cleanly separates the genuine signals (marginal >> floor) from the
-    # noise dims (marginal < floor). ``cached_MIs[X]`` is the direct
-    # marginal I(X;Y) computed during candidate scoring (no extra cost).
-    # The floor is 0.0 for narrow pools (< ``screen_fdr_min_features``), so
-    # this is a no-op on the tabular suite; higher-order joints are
-    # untouched (they keep their own ``_abs_floor``).
+    # maxT permutation-null floor (order-1 single candidates only). CRITICAL: compare the candidate's corrected MARGINAL MI - the exact statistic the null is built
+    # on - NOT the Fleuret conditional gain ``_best_gain_for_gate``. Once the genuine signals are selected, the conditional gain of a noise column is dominated by
+    # conditioning-bias on the sparse high-dim joint (3 selected x 14-bin features => ~2700 cells at n=1500): the noise's conditional gain inflates to ~2x its
+    # marginal MI and clears the abs/rel floors, which is exactly the embedding noise-cloud hijack. The marginal MI carries no such conditioning bias, so flooring it
+    # at the maxT chance ceiling cleanly separates the genuine signals (marginal >> floor) from the noise dims (marginal < floor). ``cached_MIs[X]`` is the direct
+    # marginal I(X;Y) computed during candidate scoring (no extra cost). The floor is 0.0 for narrow pools (< ``screen_fdr_min_features``), so this is a no-op on the
+    # tabular suite; higher-order joints are untouched (they keep their own ``_abs_floor``).
     _fdr_floor_eff = fdr_gain_floor if interactions_order == 1 else 0.0
     _fdr_pass = True
     if _fdr_floor_eff > 0.0 and best_candidate is not None and len(best_candidate) == 1:

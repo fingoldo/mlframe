@@ -55,13 +55,10 @@ def test_smoke_parse_catboost_devices_explicit():
 
 
 def test_get_training_configs_runs_for_multiclass(parent_module):
-    """iter361 regression: the carve into _helpers_training_configs.py
-    dropped the ``from ._classif_helpers import _classif_objective_kwargs``
-    import. Binary / regression / LTR combos sidestepped the bug because the
-    ``if _resolved_tt.is_classification and not _resolved_tt.is_binary:``
-    block is skipped; any multiclass / multilabel combo crashed at fit time
-    with ``NameError: name '_classif_objective_kwargs' is not defined``.
-    Reproduced on fuzz combo c0023 (multiclass cb+linear+xgb)."""
+    """iter361 regression: the carve into _helpers_training_configs.py dropped the ``from ._classif_helpers import _classif_objective_kwargs`` import. Binary /
+    regression / LTR combos sidestepped the bug because the ``if _resolved_tt.is_classification and not _resolved_tt.is_binary:`` block is skipped; any multiclass /
+    multilabel combo crashed at fit time with ``NameError: name '_classif_objective_kwargs' is not defined``. Reproduced on fuzz combo c0023 (multiclass
+    cb+linear+xgb)."""
     from mlframe.training.configs import TargetTypes
 
     cfg = parent_module.get_training_configs(

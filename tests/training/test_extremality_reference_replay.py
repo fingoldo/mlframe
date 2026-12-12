@@ -1,9 +1,8 @@
 """The fitted extremality reference must survive into predict, or a served row scores 0.0 on every column.
 
-`row_extreme_topN_score` is default-ON and, with `row_wise_extreme_columns_fit_reference=True` (also the default), the
-train path ranks each value against a reference fitted on train. That reference was a local variable: the replay config
-carried only the enabled/k knobs, so `_apply_row_wise_extensions` re-ranked inside the serving batch - and a single row
-is its own median, giving `abs(0.5 - 0.5) * 2 = 0.0` for every column however extreme the row actually is.
+`row_extreme_topN_score` is default-ON and, with `row_wise_extreme_columns_fit_reference=True` (also the default), the train path ranks each value against a
+reference fitted on train. That reference was a local variable: the replay config carried only the enabled/k knobs, so `_apply_row_wise_extensions` re-ranked
+inside the serving batch - and a single row is its own median, giving `abs(0.5 - 0.5) * 2 = 0.0` for every column however extreme the row actually is.
 """
 
 from __future__ import annotations

@@ -1,14 +1,11 @@
 """Regression tests for three hot-path hygiene fixes in _helpers_importance.
 
-* ``get_feature_importances`` must return cleanly (no NameError) when importances are non-numeric and
-  the NaN-detection ``np.asarray(..., dtype=float)`` raises ``(TypeError, ValueError)``. Pre-fix that
-  except branch left ``res_arr`` unassigned -- a latent NameError -- and silently skipped the skip-log.
-  The fix initialises ``res_arr = None`` and logs a debug skip.
-* ``select_appropriate_feature_importances`` must NOT ``print`` from the freshest-FI path (a stray
-  ``print`` in a hot library path); it now logs at debug level.
-* ``get_actual_features_ranking`` must return ``[]``, not crash, when ``feature_importances`` is empty
-  (no CV fold ever produced FI, e.g. every fold was skipped by ``min_train_size``) -- pre-fix this
-  built a zero-weight ``Leaderboard`` and raised ``ValueError``.
+* ``get_feature_importances`` must return cleanly (no NameError) when importances are non-numeric and the NaN-detection ``np.asarray(..., dtype=float)`` raises
+  ``(TypeError, ValueError)``. Pre-fix that except branch left ``res_arr`` unassigned -- a latent NameError -- and silently skipped the skip-log. The fix
+  initialises ``res_arr = None`` and logs a debug skip.
+* ``select_appropriate_feature_importances`` must NOT ``print`` from the freshest-FI path (a stray ``print`` in a hot library path); it now logs at debug level.
+* ``get_actual_features_ranking`` must return ``[]``, not crash, when ``feature_importances`` is empty (no CV fold ever produced FI, e.g. every fold was skipped
+  by ``min_train_size``) -- pre-fix this built a zero-weight ``Leaderboard`` and raised ``ValueError``.
 """
 
 from __future__ import annotations
@@ -58,8 +55,7 @@ def test_freshest_fi_path_does_not_print(capsys):
 
 
 def test_empty_feature_importances_returns_empty_ranking_not_crash():
-    """No FI runs at all (e.g. every CV fold was skipped) must return [], not raise building a
-    zero-weight Leaderboard."""
+    """No FI runs at all (e.g. every CV fold was skipped) must return [], not raise building a zero-weight Leaderboard."""
     ranks = get_actual_features_ranking(
         feature_importances={},
         votes_aggregation_method=VotesAggregation.Borda,

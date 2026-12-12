@@ -93,9 +93,8 @@ SCENARIOS = {
 
 def _run_one(train_df, holdout_df, regression, es_rounds, seed, workdir, sc_name="sc"):
     fte = _make_fte(regression)
-    # mname MUST be unique per (scenario, regression, seed, es): the workdir is shared across all
-    # cells, and scenarios have different feature counts (p=16/18/20/40), so a name that omits the
-    # scenario/mode collides model dirs -> predict loads a model trained on a different feature space.
+    # mname MUST be unique per (scenario, regression, seed, es): the workdir is shared across all cells, and scenarios have different feature counts (p=16/18/20/40),
+    # so a name that omits the scenario/mode collides model dirs -> predict loads a model trained on a different feature space.
     mname = f"{sc_name}_{'reg' if regression else 'clf'}_es{es_rounds}_s{seed}"
     data_dir = os.path.join(workdir, mname)
     train_mlframe_models_suite(

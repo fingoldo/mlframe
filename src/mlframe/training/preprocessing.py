@@ -68,18 +68,13 @@ def _process_special_values(
             cs.numeric().is_nan().sum().name.prefix("nans_"),
             cs.numeric().is_infinite().sum().name.prefix("infs_"),
         )
-        # Only inf is rewritten -> NaN so the downstream imputer sees a real
-        # missing marker. Restrict to float columns: integer columns cannot
-        # hold inf, and polars raises (or silently no-ops depending on
-        # version) when ``.replace([inf, -inf], nan)`` is targeted at integer
-        # dtypes because ``nan`` is not representable as an integer.
+        # Only inf is rewritten -> NaN so the downstream imputer sees a real missing marker. Restrict to float columns: integer columns cannot hold inf, and polars raises
+        # (or silently no-ops depending on version) when ``.replace([inf, -inf], nan)`` is targeted at integer dtypes because ``nan`` is not representable as an integer.
         df = df.with_columns(cs.float().replace([float("inf"), float("-inf")], float("nan")))
         if verbose and diag.height > 0:
             row = diag.row(0)
             parts = []
-            # ``row`` is a tuple of scalar counts (one per numeric column per
-            # kind); tuples have no ``.max()``. Use the builtin ``max`` on
-            # the slice, and only when non-empty.
+            # ``row`` is a tuple of scalar counts (one per numeric column per kind); tuples have no ``.max()``. Use the builtin ``max`` on the slice, and only when non-empty.
             for kind, vals in [
                 ("null", row[: len(row) // 3]),
                 ("NaN", row[len(row) // 3 : 2 * len(row) // 3]),
@@ -97,10 +92,8 @@ def _process_special_values(
             if verbose:
                 num_view = df[num_cols]
                 null_count = int(num_view.isna().sum().sum())
-                # _pandas_float_like_columns covers both legacy np.float and pandas nullable
-                # extension Float dtypes; the prior select_dtypes(include="floating") silently
-                # MISSED pd.Float32Dtype / Float64Dtype columns and inf in them slipped past
-                # the diagnostic + the scrub below, then crashed XGB/HGB downstream.
+                # _pandas_float_like_columns covers both legacy np.float and pandas nullable extension Float dtypes; the prior select_dtypes(include="floating") silently MISSED
+                # pd.Float32Dtype / Float64Dtype columns and inf in them slipped past the diagnostic + the scrub below, then crashed XGB/HGB downstream.
                 _float_cols = _pandas_float_like_columns(df)
                 if _float_cols:
                     # to_numpy(na_value=nan) so nullable Float arrays survive the np.isinf call.
@@ -125,29 +118,23 @@ def _process_special_values(
     return df
 
 
-# Backward-compat alias - some callers still import the old fused name.
-# Kept as a thin pass-through so existing imports don't break; the
-# canonical name above drops the misleading "_fused" suffix.
+# Backward-compat alias - some callers still import the old fused name. Kept as a thin pass-through so existing imports don't break; the canonical name above
+# drops the misleading "_fused" suffix.
 _process_special_values_fused = _process_special_values
 
 
 def _pandas_float_like_columns(df) -> list:
     """Return the names of every "float-like" column in a pandas DataFrame.
 
-    Includes BOTH the legacy numpy float dtypes (``float32`` / ``float64``,
-    selected by ``select_dtypes(include="floating")``) AND the pandas nullable
-    extension Float dtypes (``Float32Dtype`` / ``Float64Dtype``), which the
-    bare ``"floating"`` selector silently SKIPS because they're
-    ``ExtensionDtype`` not legacy ``np.floating``.
+    Includes BOTH the legacy numpy float dtypes (``float32`` / ``float64``, selected by ``select_dtypes(include="floating")``) AND the pandas nullable extension
+    Float dtypes (``Float32Dtype`` / ``Float64Dtype``), which the bare ``"floating"`` selector silently SKIPS because they're ``ExtensionDtype`` not legacy
+    ``np.floating``.
 
-    Pre-fix shape (commits before 2026-05-20 resource wave): callers that
-    used ``df.select_dtypes(include="floating")`` to identify columns for
-    inf-scrubbing or inf-detection missed pandas nullable Float columns;
-    inf values passed through silently and crashed XGB / HGB deep in C++
-    with no log line pointing back to the unscrubbed column.
+    Pre-fix shape (commits before 2026-05-20 resource wave): callers that used ``df.select_dtypes(include="floating")`` to identify columns for inf-scrubbing or
+    inf-detection missed pandas nullable Float columns; inf values passed through silently and crashed XGB / HGB deep in C++ with no log line pointing back to the
+    unscrubbed column.
 
-    Mirrors polars ``cs.float()`` which already covers both regular and
-    extension polars float dtypes uniformly.
+    Mirrors polars ``cs.float()`` which already covers both regular and extension polars float dtypes uniformly.
     """
     import pandas as _pd
     cols: list = []
@@ -160,13 +147,10 @@ def _pandas_float_like_columns(df) -> list:
 
 
 def _frame_contains_inf(df) -> bool:
-    """Cheap O(numeric_cols * n_rows) scan that returns True iff ``df``
-    contains any ``+inf`` / ``-inf`` in a numeric column.
+    """Cheap O(numeric_cols * n_rows) scan that returns True iff ``df`` contains any ``+inf`` / ``-inf`` in a numeric column.
 
-    Used by the ``fix_infinities=False`` path in ``preprocess_dataframe``
-    to fail loud (auto-fix + ERROR log) when the user opted out of
-    inf-handling but the data actually contains inf — better than an
-    opaque XGB / HGB crash deep in C++.
+    Used by the ``fix_infinities=False`` path in ``preprocess_dataframe`` to fail loud (auto-fix + ERROR log) when the user opted out of inf-handling but the data
+    actually contains inf — better than an opaque XGB / HGB crash deep in C++.
     """
     try:
         if isinstance(df, pl.DataFrame):
@@ -176,11 +160,9 @@ def _frame_contains_inf(df) -> bool:
                 if df[name].is_infinite().any():
                     return True
             return False
-        # pandas: previously used select_dtypes(include=["floating"]) which silently
-        # MISSED pandas nullable Float (Float32Dtype / Float64Dtype) -- inf in those
-        # columns would slip past the fix_infinities=False loud-fail check too, and
-        # then crash XGB/HGB downstream with no log line. Route through the
-        # _pandas_float_like_columns helper that covers both legacy and extension floats.
+        # pandas: previously used select_dtypes(include=["floating"]) which silently MISSED pandas nullable Float (Float32Dtype / Float64Dtype) -- inf in those columns
+        # would slip past the fix_infinities=False loud-fail check too, and then crash XGB/HGB downstream with no log line. Route through the _pandas_float_like_columns
+        # helper that covers both legacy and extension floats.
         try:
             _float_cols = _pandas_float_like_columns(df)
         except (AttributeError, TypeError) as _exc:
@@ -195,12 +177,8 @@ def _frame_contains_inf(df) -> bool:
             # na_value=nan so pandas nullable Float dtypes don't fall through to object dtype.
             return bool(np.isinf(num.to_numpy(dtype=np.float64, na_value=np.nan)).any())
         except (TypeError, ValueError) as _e_inner:
-            # Specific failure here (e.g. nullable Float64Dtype that
-            # to_numpy can't coerce): WARN-log + treat as "unknown"
-            # rather than False, then let the caller's fix_infinities
-            # branch decide. Returning False silently here would tell
-            # the caller "no infs detected" and XGB/HGB would crash
-            # later with no upstream signal.
+            # Specific failure here (e.g. nullable Float64Dtype that to_numpy can't coerce): WARN-log + treat as "unknown" rather than False, then let the caller's
+            # fix_infinities branch decide. Returning False silently here would tell the caller "no infs detected" and XGB/HGB would crash later with no upstream signal.
             import logging as _logging
             _logging.getLogger(__name__).warning(
                 "_has_any_infinity: numpy conversion failed (%s); cannot "
@@ -210,9 +188,8 @@ def _frame_contains_inf(df) -> bool:
             )
             return True
     except Exception as _e_outer:
-        # Outer failure (e.g. df doesn't support .schema or _pandas_float_like_columns
-        # helper itself broke). Pre-fix returned False silently which let infs reach
-        # the booster. Same conservative branch: assume infs MAY be present.
+        # Outer failure (e.g. df doesn't support .schema or _pandas_float_like_columns helper itself broke). Pre-fix returned False silently which let infs reach the
+        # booster. Same conservative branch: assume infs MAY be present.
         import logging as _logging
         _logging.getLogger(__name__).warning(
             "_has_any_infinity: detection failed entirely (%s); returning True "
@@ -245,9 +222,8 @@ def _load_parquet_source(path: str, config: PreprocessingConfig, verbose: int) -
         if verbose:
             logger.info("Loading %s columns...", len(config.columns))
 
-    # Use read_parquet if columns/n_rows specified (scan_parquet has a narrower kwarg surface
-    # and does not accept `parallel="columns"` or `columns=`). Otherwise scan lazily and let
-    # Polars collect once downstream - keeps memory low for wide files.
+    # Use read_parquet if columns/n_rows specified (scan_parquet has a narrower kwarg surface and does not accept `parallel="columns"` or `columns=`). Otherwise scan
+    # lazily and let Polars collect once downstream - keeps memory low for wide files.
     if config.columns or config.n_rows:
         return pl.read_parquet(path, **load_params)
     # scan_parquet rejects `parallel="columns"` (only valid on eager read_parquet).
@@ -280,16 +256,13 @@ def load_and_prepare_dataframe(
         verbose: Verbosity level
 
     Returns:
-        Polars DataFrame (loaded-from-path or already-polars input), or the
-        caller's pandas DataFrame unchanged (see Notes).
+        Polars DataFrame (loaded-from-path or already-polars input), or the caller's pandas DataFrame unchanged (see Notes).
 
     Notes:
-        - File loading (path input) and the n_rows/tail/streaming-collect logic below are
-          Polars-only, for efficiency. An already-in-memory pandas DataFrame is passed through
-          AS-IS -- ``train_mlframe_models_suite``'s public ``df`` parameter documents pandas as a
-          supported input, and converting it here would silently double peak RAM on a large frame
-          (frame-type conversions are the caller's responsibility, not this loader's -- see
-          ``preprocess_dataframe``, which already accepts + handles both formats natively).
+        - File loading (path input) and the n_rows/tail/streaming-collect logic below are Polars-only, for efficiency. An already-in-memory pandas DataFrame is passed
+          through AS-IS -- ``train_mlframe_models_suite``'s public ``df`` parameter documents pandas as a supported input, and converting it here would silently double
+          peak RAM on a large frame (frame-type conversions are the caller's responsibility, not this loader's -- see ``preprocess_dataframe``, which already accepts +
+          handles both formats natively).
         - Column dropping happens AFTER features_and_targets_extractor.transform() in core.py
           (columns might be needed by features_and_targets_extractor or created by it)
         - If both n_rows and tail are set, tail is applied AFTER n_rows. So n_rows=1000
@@ -305,11 +278,9 @@ def load_and_prepare_dataframe(
     if isinstance(_df, str):
         _df = _load_parquet_source(_df, config, verbose)
 
-    # Apply tail if specified (after loading). For a LazyFrame produced by scan_parquet,
-    # collect via the streaming engine so the OS only ever needs (tail_size + per-batch buffer)
-    # rows in memory rather than the whole file (fix for audit B-P0-7: scan_parquet -> tail ->
-    # plain .collect() can OOM on a 100GB file even when tail=10k because slice-pushdown does
-    # not always reach the parquet reader; streaming guarantees a bounded working set).
+    # Apply tail if specified (after loading). For a LazyFrame produced by scan_parquet, collect via the streaming engine so the OS only ever needs (tail_size +
+    # per-batch buffer) rows in memory rather than the whole file (fix for audit B-P0-7: scan_parquet -> tail -> plain .collect() can OOM on a 100GB file even when
+    # tail=10k because slice-pushdown does not always reach the parquet reader; streaming guarantees a bounded working set).
     if config.tail:
         if verbose:
             logger.info("Taking last %s rows...", config.tail)
@@ -328,17 +299,12 @@ def load_and_prepare_dataframe(
 def _normalise_string_dtypes(df, verbose):
     """Recast pandas StringDtype columns to object so downstream dtype checks keep working; the caller frame is not mutated."""
     if isinstance(df, pd.DataFrame):
-        # Pandas allows duplicate column names; ``df[c]`` for a duplicate-named
-        # ``c`` returns a DataFrame (not a Series) which has no ``.dtype``.
-        # Walk dtypes positionally instead so the column-by-name lookup never
-        # fires on duplicates - the dedicated dup-column raise downstream
-        # handles surfacing the real error to the caller.
-        # is_string_dtype (not isinstance(_dt, pd.StringDtype)): some pandas versions/configs infer a
-        # DIFFERENT numpy-backed "str" dtype by default for plain-string columns (not an instance of
-        # the nullable pd.StringDtype class), which the narrower isinstance check silently missed --
-        # is_string_dtype is pandas' own general-purpose test and covers both. Excludes plain object
-        # dtype explicitly since those columns are already what this loop normalises TO (a no-op that
-        # would otherwise re-astype every object-dtype string column for nothing).
+        # Pandas allows duplicate column names; ``df[c]`` for a duplicate-named ``c`` returns a DataFrame (not a Series) which has no ``.dtype``. Walk dtypes positionally
+        # instead so the column-by-name lookup never fires on duplicates - the dedicated dup-column raise downstream handles surfacing the real error to the caller.
+        # is_string_dtype (not isinstance(_dt, pd.StringDtype)): some pandas versions/configs infer a DIFFERENT numpy-backed "str" dtype by default for plain-string
+        # columns (not an instance of the nullable pd.StringDtype class), which the narrower isinstance check silently missed -- is_string_dtype is pandas' own
+        # general-purpose test and covers both. Excludes plain object dtype explicitly since those columns are already what this loop normalises TO (a no-op that would
+        # otherwise re-astype every object-dtype string column for nothing).
         _string_cols = [c for c, _dt in zip(df.columns, df.dtypes) if pd.api.types.is_string_dtype(_dt) and not pd.api.types.is_object_dtype(_dt)]
         if _string_cols:
             # Shallow copy: only StringDtype columns are recast below; deep-copying a 100+ GB frame to normalise a few columns OOMs. ``deep=False`` shares untouched buffers, caller frame unmutated.
@@ -380,14 +346,10 @@ def _batched_scan_pass(df, verbose, _do_remove_const, _do_fix_inf):
                 len(scan["inf_counts"]), sum(scan["inf_counts"].values()),
                 sorted(scan["inf_counts"]),
             )
-        # NaN (not 0.0): a hardcoded fill value pre-split biases the post-split imputer's
-        # learned mean/median toward the sentinel, exactly the bias the module docstring
-        # explains and the fillna_value branch below already avoids (matches its own
-        # cs.float().replace([...], float("nan")) pattern).
+        # NaN (not 0.0): a hardcoded fill value pre-split biases the post-split imputer's learned mean/median toward the sentinel, exactly the bias the module docstring
+        # explains and the fillna_value branch below already avoids (matches its own cs.float().replace([...], float("nan")) pattern).
         df = df.with_columns(_cs.float().replace([float("inf"), float("-inf")], float("nan")))
-    # Float32 cast is the only remaining work; the fillna_value=None
-    # branch is unreachable in the batched fastpath since _do_fix_inf
-    # gates on fillna_value is None.
+    # Float32 cast is the only remaining work; the fillna_value=None branch is unreachable in the batched fastpath since _do_fix_inf gates on fillna_value is None.
     return df
 
 
@@ -409,39 +371,28 @@ def preprocess_dataframe(
     """
     original_shape = df.shape
 
-    # Normalise pandas StringDtype -> object so downstream dtype checks
-    # (`dtype == object`, `is_object_dtype`) keep working. pandas 2.2+ may
-    # back string columns with pyarrow / nullable StringDtype by default;
-    # mlframe code paths that gate on object-dtype (auto-detect feature
-    # types, baseline diagnostics, LGB/XGB cat conversion, pre-screen)
-    # then silently skip those columns and the model fits crash with
-    # ``pandas dtypes must be int, float or bool, got cat_a: str``
-    # (observed on S: in test_each_ensemble_method_writes_its_own_perfplot).
-    # Treat StringDtype as legacy object; the explicit cat-handling path
-    # converts to ``category`` downstream when appropriate.
+    # Normalise pandas StringDtype -> object so downstream dtype checks (`dtype == object`, `is_object_dtype`) keep working. pandas 2.2+ may back string columns with
+    # pyarrow / nullable StringDtype by default; mlframe code paths that gate on object-dtype (auto-detect feature types, baseline diagnostics, LGB/XGB cat
+    # conversion, pre-screen) then silently skip those columns and the model fits crash with ``pandas dtypes must be int, float or bool, got cat_a: str`` (observed on
+    # S: in test_each_ensemble_method_writes_its_own_perfplot). Treat StringDtype as legacy object; the explicit cat-handling path converts to ``category`` downstream
+    # when appropriate.
     df = _normalise_string_dtypes(df, verbose)
 
-    # iter291: batched-scan fastpath for polars frames.
-    # ``remove_constant_columns`` + ``process_infinities`` legacy chain
-    # walks the frame THREE times (constant-numeric, constant-nonnumeric,
-    # infinite-count) via three sequential ``df.select(...)`` calls. On
-    # wide post-pipeline polars frames (200k x 1000+ cols after polynomial
+    # iter291: batched-scan fastpath for polars frames. ``remove_constant_columns`` + ``process_infinities`` legacy chain walks the frame THREE times
+    # (constant-numeric, constant-nonnumeric, infinite-count) via three sequential ``df.select(...)`` calls. On wide post-pipeline polars frames (200k x 1000+ cols
+    # after polynomial
     # + RFF) c0140 iter291 attributed 60.7s cumulative to those three
-    # passes. Bundle the three aggregations into one ``df.select(...)``
-    # so polars' query planner can fuse the data sweep; ~1.15x on
-    # synthetic 205-col frames and proportionally more on real wide
-    # post-pipeline shapes where per-scan constant overhead dominates.
+    # passes. Bundle the three aggregations into one ``df.select(...)`` so polars' query planner can fuse the data sweep; ~1.15x on synthetic 205-col frames and
+    # proportionally more on real wide post-pipeline shapes where per-scan constant overhead dominates.
     #
-    # Bypassed when ``MLFRAME_DISABLE_BATCHED_PREPROCESS_SCAN=1`` so the
-    # original three-pass path is restored for forensic A/B benchmarks.
+    # Bypassed when ``MLFRAME_DISABLE_BATCHED_PREPROCESS_SCAN=1`` so the original three-pass path is restored for forensic A/B benchmarks.
     _do_remove_const = bool(getattr(config, "remove_constant_columns", True))
     _do_fix_inf = bool(config.fix_infinities) and config.fillna_value is None
     _use_batched = isinstance(df, pl.DataFrame) and (_do_remove_const or _do_fix_inf) and os.environ.get("MLFRAME_DISABLE_BATCHED_PREPROCESS_SCAN") != "1"
     if _use_batched:
         df = _batched_scan_pass(df, verbose, _do_remove_const, _do_fix_inf)
     else:
-        # Legacy 3-pass path (pandas, or batched fastpath disabled).
-        # Remove constant columns (: gated on config flag; default True).
+        # Legacy 3-pass path (pandas, or batched fastpath disabled). Remove constant columns (: gated on config flag; default True).
         if _do_remove_const:
             df = remove_constant_columns(df, verbose=verbose)
 
@@ -475,12 +426,9 @@ def preprocess_dataframe(
 def _positional_take(obj, idx):
     """Positional row selection for pandas / polars / numpy.
 
-    ``train_idx``/``val_idx``/``test_idx`` are POSITIONAL integer arrays (the
-    splitter and ``create_split_dataframes`` consume them via ``.iloc`` / polars
-    ``[]``). A bare ``pandas_series[idx]`` is LABEL-based, so on a non-RangeIndex
-    frame it either raises or silently selects the WRONG rows -- saving split
-    artifacts that are misaligned with the rows the model trained on. Use
-    ``.iloc`` for pandas; polars/numpy ``[]`` is already positional.
+    ``train_idx``/``val_idx``/``test_idx`` are POSITIONAL integer arrays (the splitter and ``create_split_dataframes`` consume them via ``.iloc`` / polars ``[]``).
+    A bare ``pandas_series[idx]`` is LABEL-based, so on a non-RangeIndex frame it either raises or silently selects the WRONG rows -- saving split artifacts that
+    are misaligned with the rows the model trained on. Use ``.iloc`` for pandas; polars/numpy ``[]`` is already positional.
     """
     if isinstance(obj, (pd.Series, pd.DataFrame)):
         return obj.iloc[idx]

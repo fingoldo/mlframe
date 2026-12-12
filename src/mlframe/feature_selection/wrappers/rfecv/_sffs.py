@@ -64,9 +64,8 @@ def _sffs_swap_pass(
     evaluated_scores_std: dict, verbose: int, ndigits: int,
     X_estimator=None, col_pos=None,
 ) -> None:
-    """Replace each of the K worst-FI kept features with each of the K best-FI dropped features and accept any swap that improves the
-    CV score. Mutates selected_features_per_nfeatures / evaluated_scores_* in place. Cost: O(K) extra CV evaluations executed via
-    sklearn.model_selection.cross_val_score.
+    """Replace each of the K worst-FI kept features with each of the K best-FI dropped features and accept any swap that improves the CV score. Mutates
+    selected_features_per_nfeatures / evaluated_scores_* in place. Cost: O(K) extra CV evaluations executed via sklearn.model_selection.cross_val_score.
     """
     from sklearn.model_selection import cross_val_score
 
@@ -77,27 +76,20 @@ def _sffs_swap_pass(
 
     fi_mean = _mean_importance(feature_importances)
 
-    # Worst K kept (features with no FI history get 0).
-    # Add feature name as deterministic tiebreaker -
-    # many features tie at fi_mean=0 (no FI history); without the tiebreak,
-    # which feature wins the swap depends on Python set/list iteration
-    # order, silently flipping selection across runs.
+    # Worst K kept (features with no FI history get 0). Add feature name as deterministic tiebreaker - many features tie at fi_mean=0 (no FI history); without the
+    # tiebreak, which feature wins the swap depends on Python set/list iteration order, silently flipping selection across runs.
     kept_sorted = sorted(best_set, key=lambda f: (fi_mean.get(f, 0.0), str(f)))
     swap_out = kept_sorted[:K]
     # Best K dropped.
     not_in_set = [f for f in original_features if f not in set(best_set)]
-    # For the reverse-desc side, negate score then ascend alphabetically
-    # so the deterministic tiebreaker is uniform-direction.
+    # For the reverse-desc side, negate score then ascend alphabetically so the deterministic tiebreaker is uniform-direction.
     not_sorted = sorted(not_in_set, key=lambda f: (-fi_mean.get(f, 0.0), str(f)))
     swap_in = not_sorted[:K]
 
-    # W6: thread the caller's sample_weight into the swap pass's own cross_val_score calls, matching
-    # the main CV-elimination path's weighting - was previously always unweighted with no disclosure
-    # (the existing docstring/call-site comment only names fit_params/val_cv/early-stopping as skipped,
-    # sample_weight is a distinct code path). sklearn 1.8's cross_val_score only accepts the
-    # metadata-routing `params=` kwarg (the old `fit_params=` was removed), and with
-    # enable_metadata_routing at its default False, params={"sample_weight": full_length_array} still
-    # auto-slices per CV fold exactly like the old fit_params did.
+    # W6: thread the caller's sample_weight into the swap pass's own cross_val_score calls, matching the main CV-elimination path's weighting - was previously always
+    # unweighted with no disclosure (the existing docstring/call-site comment only names fit_params/val_cv/early-stopping as skipped, sample_weight is a distinct code
+    # path). sklearn 1.8's cross_val_score only accepts the metadata-routing `params=` kwarg (the old `fit_params=` was removed), and with enable_metadata_routing at
+    # its default False, params={"sample_weight": full_length_array} still auto-slices per CV fold exactly like the old fit_params did.
     _sw = getattr(self, "_fit_sample_weight_", None)
     _cv_score_kwargs: dict = {}
     _groups = getattr(self, "_fit_groups_", None)
@@ -116,9 +108,8 @@ def _sffs_swap_pass(
         _fit_cols = list(_pins) + trial_set
         try:
             if X_estimator is not None and col_pos is not None:
-                # All-numeric fast path: feed the estimator numpy column-subsets by integer position so
-                # cross_val_score's inner fits/predicts skip the per-call pandas reconversion. float64
-                # mirror -> bit-identical to ``X[trial_set]`` for the all-numeric case.
+                # All-numeric fast path: feed the estimator numpy column-subsets by integer position so cross_val_score's inner fits/predicts skip the per-call pandas
+                # reconversion. float64 mirror -> bit-identical to ``X[trial_set]`` for the all-numeric case.
                 pos = [col_pos[f] for f in _fit_cols]
                 trial_X = X_estimator[:, pos]
             elif isinstance(X, pd.DataFrame):

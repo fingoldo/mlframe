@@ -1,9 +1,8 @@
 """Feeding a prior run's composite specs back in must train those targets, not just record them.
 
-The documented reuse path (``bundle.composite_target_specs = prior_run_metadata["composite_target_specs"]``) skipped the
-discovery phase and seeded ``metadata`` only. Nothing then built the composite target columns, so ``target_by_type``
-never gained an entry and the run trained no composite target at all: the fast path silently discarded the feature it
-exists to speed up. The specs are now replayed through discovery, the same way a cache hit is.
+The documented reuse path (``bundle.composite_target_specs = prior_run_metadata["composite_target_specs"]``) skipped the discovery phase and seeded ``metadata``
+only. Nothing then built the composite target columns, so ``target_by_type`` never gained an entry and the run trained no composite target at all: the fast path
+silently discarded the feature it exists to speed up. The specs are now replayed through discovery, the same way a cache hit is.
 """
 
 from __future__ import annotations

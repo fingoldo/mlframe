@@ -1,10 +1,8 @@
 """Regression sensors for the 2026-06-10 audit's adjusted (P1->P2) items.
 
-- A3: seed-invariant CV splitters (TimeSeriesSplit / GroupKFold) make every
-  multi-seed repeat an exact duplicate; the wrapper must collapse to ONE
-  honest measurement (per_seed length 1) instead of N identical fits.
-- P3: per-base mi_y derived by excluding one column from the precomputed
-  per-feature MI vector must be bit-identical to re-MI'ing x_remaining.
+- A3: seed-invariant CV splitters (TimeSeriesSplit / GroupKFold) make every multi-seed repeat an exact duplicate; the wrapper must collapse to ONE honest
+  measurement (per_seed length 1) instead of N identical fits.
+- P3: per-base mi_y derived by excluding one column from the precomputed per-feature MI vector must be bit-identical to re-MI'ing x_remaining.
 - A2: the Wilcoxon power threshold (1/2^n <= alpha) is computed correctly.
 """
 
@@ -103,8 +101,7 @@ class TestWilcoxonPowerThreshold:
     """Groups tests covering wilcoxon power threshold."""
     def test_min_seeds_formula(self) -> None:
         """A2: the minimum seed count for a one-sided Wilcoxon to reach
-        p<=alpha is ceil(log2(1/alpha)); at alpha=0.05 that is 5 (so the
-        default n_seed_repeats=3 cannot pass and must be skipped)."""
+        p<=alpha is ceil(log2(1/alpha)); at alpha=0.05 that is 5 (so the default n_seed_repeats=3 cannot pass and must be skipped)."""
         for alpha, expected in [(0.05, 5), (0.0625, 4), (0.01, 7)]:
             min_seeds = math.ceil(math.log2(1.0 / alpha))
             assert min_seeds == expected

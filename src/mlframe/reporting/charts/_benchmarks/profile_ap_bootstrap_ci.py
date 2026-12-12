@@ -3,11 +3,10 @@
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_ap_bootstrap_ci``
 
 AP has no closed-form variance (unlike ROC-AUC's DeLong), so the CI is a row bootstrap. The cost is bounded two ways:
-the rows are subsampled to ``_AP_BOOTSTRAP_ROW_CAP`` (default 50k) before the draw, and the per-resample AP reuses a
-single shared descending sort -- each of B resamples is one ``np.bincount`` scatter + two ``cumsum`` over m rows. At
-n=1e6 (subsampled to 50k), B=500 default, this stays sub-second (~0.83s here); the dominant line is the per-B
-bincount/cumsum loop, then the shared argsort. Dropping the per-resample concat+diff to a precision-weighted dot
-product halved the loop cost.
+the rows are subsampled to ``_AP_BOOTSTRAP_ROW_CAP`` (default 50k) before the draw, and the per-resample AP reuses a single shared descending sort -- each of B
+resamples is one ``np.bincount`` scatter + two ``cumsum`` over m rows. At n=1e6 (subsampled to 50k), B=500 default, this stays sub-second (~0.83s here); the
+dominant line is the per-B bincount/cumsum loop, then the shared argsort. Dropping the per-resample concat+diff to a precision-weighted dot product halved the
+loop cost.
 """
 
 import cProfile

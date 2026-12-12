@@ -1,9 +1,8 @@
 """One BayesianGaussianMixture fit-and-sample, shared by the two BGMM oversampling transformers.
 
-``bgmm_multiscale`` and ``bgmm_virtual`` each carried their own ``_fit_bgmm_and_sample``. Compared on the
-parse tree, the two bodies were identical apart from the log label -- so they were numerically the same
-function, and a change to the prior, ``reg_covar``, ``max_iter`` or the bootstrap fallback would have
-reached whichever module the author happened to open.
+``bgmm_multiscale`` and ``bgmm_virtual`` each carried their own ``_fit_bgmm_and_sample``. Compared on the parse tree, the two bodies were identical apart from
+the log label -- so they were numerically the same function, and a change to the prior, ``reg_covar``, ``max_iter`` or the bootstrap fallback would have reached
+whichever module the author happened to open.
 """
 
 from __future__ import annotations
@@ -21,9 +20,8 @@ logger = logging.getLogger(__name__)
 def fit_bgmm_and_sample(X_minority: np.ndarray, n_synthetic: int, n_components: int, seed: int, *, caller: str, return_source: bool = False) -> Any:
     """Fit a BayesianGaussianMixture on the minority rows and draw ``n_synthetic`` virtual samples.
 
-    Bootstraps instead when there are too few minority rows to fit ``n_components``, and again if the fit
-    itself raises -- a mixture that will not converge must degrade to resampling rather than fail the
-    transform. ``caller`` only names the module in that fallback's log line.
+    Bootstraps instead when there are too few minority rows to fit ``n_components``, and again if the fit itself raises -- a mixture that will not converge must
+    degrade to resampling rather than fail the transform. ``caller`` only names the module in that fallback's log line.
 
     With ``return_source=True`` the result is ``(samples, source)`` where ``source`` is ``"bgmm"`` for a real mixture sample and ``"bootstrap"``
     for a resample, so a caller can tell them apart (audit 08-F4). The default keeps the array-only return.

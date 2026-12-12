@@ -1,15 +1,10 @@
 """Regression test for the 2026-05-27 PI warning spam on ensembles.
 
-The TVT regression log showed 6 warnings (one per ensemble flavour) of
-form:
-  permutation_importance failed (The 'estimator' parameter of
-  permutation_importance must be an object implementing 'fit'.
-  Got None instead.); skipping FI.
+The TVT regression log showed 6 warnings (one per ensemble flavour) of form:
+  permutation_importance failed (The 'estimator' parameter of permutation_importance must be an object implementing 'fit'. Got None instead.); skipping FI.
 
-Ensembles (EnsARITHM / HARM / MEDIAN / QUAD / QUBE / GEO) arrive at the
-PI helper with model=None because the per-member voting logic does not
-expose a sklearn-style estimator surface. The fix: short-circuit with
-a DEBUG note (not WARN) when model is None, so the log stays clean.
+Ensembles (EnsARITHM / HARM / MEDIAN / QUAD / QUBE / GEO) arrive at the PI helper with model=None because the per-member voting logic does not expose a
+sklearn-style estimator surface. The fix: short-circuit with a DEBUG note (not WARN) when model is None, so the log stays clean.
 """
 
 from __future__ import annotations
@@ -36,17 +31,13 @@ def test_permutation_fi_silent_skip_when_model_is_none(caplog) -> None:
 
 
 def test_permutation_fi_still_warns_on_genuine_failure(caplog) -> None:
-    """When model IS supplied but the underlying call fails, the helper
-    still emits WARN (regression guard so the silent-skip doesn't
-    swallow real bugs).
-    """
+    """When model IS supplied but the underlying call fails, the helper still emits WARN (regression guard so the silent-skip doesn't swallow real bugs)."""
     from mlframe.training._feature_importances import (
         _permutation_feature_importances,
     )
 
     class _BrokenEstimator:
-        # Has fit + predict so sklearn passes the surface check, but
-        # predict raises so permutation_importance fails internally.
+        # Has fit + predict so sklearn passes the surface check, but predict raises so permutation_importance fails internally.
         """Groups tests covering broken estimator."""
         def fit(self, X, y):
             """Fit."""
@@ -61,12 +52,10 @@ def test_permutation_fi_still_warns_on_genuine_failure(caplog) -> None:
     with caplog.at_level(logging.WARNING, logger="mlframe.training._feature_importances"):
         _permutation_feature_importances(_BrokenEstimator(), X, y)
 
-    # The caplog fixture was entered and never read, so this test asserted NOTHING -- which is the exact
-    # opposite of its purpose: it exists so the `model is None` short-circuit cannot regress into a blanket
-    # silent skip on ALL failures, and "either behaviour is acceptable" admits precisely that regression.
+    # The caplog fixture was entered and never read, so this test asserted NOTHING -- which is the exact opposite of its purpose: it exists so the `model is None`
+    # short-circuit cannot regress into a blanket silent skip on ALL failures, and "either behaviour is acceptable" admits precisely that regression.
     #
-    # A genuine estimator failure must be AUDIBLE. Its sibling above asserts the None-model path stays silent;
-    # this one asserts the broken-model path does not.
+    # A genuine estimator failure must be AUDIBLE. Its sibling above asserts the None-model path stays silent; this one asserts the broken-model path does not.
     warning_msgs = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert warning_msgs, (
         "a genuinely broken estimator produced no WARNING. The None-model short-circuit has widened into a "
@@ -105,8 +94,8 @@ def test_permutation_fi_return_std_yields_dispersion() -> None:
 def test_get_model_feature_importances_return_std_for_permutation_model() -> None:
     """get_model_feature_importances(return_std=True) surfaces the permutation std.
 
-    KNeighborsRegressor has neither feature_importances_ nor coef_, so it routes
-    through the permutation fallback; the std must reach the caller for the chart."""
+    KNeighborsRegressor has neither feature_importances_ nor coef_, so it routes through the permutation fallback; the std must reach the caller for the chart.
+    """
     from sklearn.neighbors import KNeighborsRegressor
 
     from mlframe.training._feature_importances import get_model_feature_importances

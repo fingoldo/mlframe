@@ -1,9 +1,7 @@
 """Sensor: ``run_honest_diagnostics`` populates all 4 artefact buckets.
 
-Builds a minimal synthetic ctx + model-entries map, exercises the aggregator,
-and asserts ``metadata["honest_diagnostics"]`` carries the four top-level
-keys (``bootstrap_ci``, ``drift_psi``, ``calibration``, ``provenance``) plus
-a non-empty per-target bootstrap CI block.
+Builds a minimal synthetic ctx + model-entries map, exercises the aggregator, and asserts ``metadata["honest_diagnostics"]`` carries the four top-level keys
+(``bootstrap_ci``, ``drift_psi``, ``calibration``, ``provenance``) plus a non-empty per-target bootstrap CI block.
 """
 
 from __future__ import annotations
@@ -119,10 +117,8 @@ def test_run_honest_diagnostics_calibration_block_emits_plot_when_reports_dir_pr
 
 
 def test_calibration_block_skips_instead_of_mispairing_oof_probs_with_test_target():
-    """TRAINING_LOOSE_C-5 / X_ML_CORRECTNESS_META-1 (2026-08-05 audit): when oof_target is absent,
-    _calibration_block must skip cleanly, not fall back to positionally pairing oof_probs
-    (train-row order) with test_target (a disjoint row set) -- a meaningless diagnostic that used
-    to report status="ok" on garbage data."""
+    """TRAINING_LOOSE_C-5 / X_ML_CORRECTNESS_META-1 (2026-08-05 audit): when oof_target is absent, _calibration_block must skip cleanly, not fall back to positionally
+    pairing oof_probs (train-row order) with test_target (a disjoint row set) -- a meaningless diagnostic that used to report status="ok" on garbage data."""
     from mlframe.training.honest_diagnostics import _calibration_block
 
     rng = np.random.default_rng(4)

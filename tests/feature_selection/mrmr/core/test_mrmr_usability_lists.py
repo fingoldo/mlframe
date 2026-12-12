@@ -1,11 +1,9 @@
 """MRMR usability-aware multi-list post-pass -- end-to-end wiring pin.
 
-See ``_usability_lists.py`` + ``_usability_aware_selection.py`` + the design doc. MRMR's pure-MI
-``support_`` on the F2 target selects raw ``c`` and ``d`` plus ``a**2/b`` but NOT a ``c*d``
-interaction, so a linear model on it sits at ~0.096 test MAE. With ``usability_aware_lists=True``
-the fit ALSO produces ``support_linear_`` (a replayable list with a genuine ``(c,d)`` interaction
-form); a linear model on the replayed ``transform_usability(X, 'linear')`` space reaches ~the
-``f/5`` floor. The pure-MI ``support_`` is byte-identical whether the pass is on or off.
+See ``_usability_lists.py`` + ``_usability_aware_selection.py`` + the design doc. MRMR's pure-MI ``support_`` on the F2 target selects raw ``c`` and ``d`` plus
+``a**2/b`` but NOT a ``c*d`` interaction, so a linear model on it sits at ~0.096 test MAE. With ``usability_aware_lists=True`` the fit ALSO produces
+``support_linear_`` (a replayable list with a genuine ``(c,d)`` interaction form); a linear model on the replayed ``transform_usability(X, 'linear')`` space
+reaches ~the ``f/5`` floor. The pure-MI ``support_`` is byte-identical whether the pass is on or off.
 """
 
 from __future__ import annotations

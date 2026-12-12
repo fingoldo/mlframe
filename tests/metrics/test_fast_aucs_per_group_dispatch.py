@@ -1,11 +1,9 @@
 """Regression: public ``fast_aucs_per_group`` routes to the presort twin and stays
 AUC-identical on valid groups.
 
-CPX-P0-1: the public entry used to do O(n*G) ``group_ids == g`` masking + a per-group
-argsort. It now dispatches to ``fast_aucs_per_group_optimized`` (presort + numba
-boundary-walk). For every VALID group (>=2 samples, both classes present) the
-(roc_auc, pr_auc) must be bit-identical between the two paths. Degenerate groups are
-allowed to differ (the dispatch corrects the prior silent ``(0.0, 0.0)`` to NaN).
+CPX-P0-1: the public entry used to do O(n*G) ``group_ids == g`` masking + a per-group argsort. It now dispatches to ``fast_aucs_per_group_optimized`` (presort +
+numba boundary-walk). For every VALID group (>=2 samples, both classes present) the (roc_auc, pr_auc) must be bit-identical between the two paths. Degenerate
+groups are allowed to differ (the dispatch corrects the prior silent ``(0.0, 0.0)`` to NaN).
 """
 
 from __future__ import annotations

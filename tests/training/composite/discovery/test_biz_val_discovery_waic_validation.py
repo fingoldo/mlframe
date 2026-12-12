@@ -2,9 +2,8 @@
 
 The ``transform_waic_validation_enabled`` flag folds an out-of-fold information-criterion score into the tiny-model
 rerank: within a relative-RMSE noise band, the transform whose tiny-CV residuals generalise better (higher WAIC) is
-ranked above an overfit competitor that tiny-CV RMSE alone cannot separate. These tests pin (a) the wiring -- the score
-map is populated only when the flag is on -- and (b) the discrimination -- a genuinely-generalising transform earns a
-higher WAIC than a deliberately-overfit one on the same screen sample.
+ranked above an overfit competitor that tiny-CV RMSE alone cannot separate. These tests pin (a) the wiring -- the score map is populated only when the flag is
+on -- and (b) the discrimination -- a genuinely-generalising transform earns a higher WAIC than a deliberately-overfit one on the same screen sample.
 """
 
 from __future__ import annotations

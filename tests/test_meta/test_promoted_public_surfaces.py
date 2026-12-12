@@ -1,8 +1,7 @@
 """The CS-3 promotions must stay reachable from their owning packages' public surfaces.
 
-Each symbol below was previously only importable from a private module (or as a private name), forcing
-``mlframe.benchmarking`` into a cross-package underscore import that
-``test_no_underscore_imports_cross_package.py`` forbids.
+Each symbol below was previously only importable from a private module (or as a private name), forcing ``mlframe.benchmarking`` into a cross-package underscore
+import that ``test_no_underscore_imports_cross_package.py`` forbids.
 """
 
 from __future__ import annotations
@@ -17,12 +16,10 @@ CASES = [
     ("mlframe.core.set_similarity", "kuncheva"),
     ("mlframe.training", "stratified_split"),
     ("mlframe.training", "stratified_split_3way"),
-    # ``benjamini_hochberg_reject`` / ``benjamini_yekutieli_reject`` were listed here too, and the package
-    # then WITHDREW both re-exports on purpose: they were promoted for a consumer that does not exist yet
-    # (the benchmark's FDR leg), and a re-export nothing imports is exactly what the unused-import gates
-    # flag. Every caller today reaches them through ``_eval_stats`` from inside the same package, which is
-    # not the cross-package underscore import this gate exists to prevent. Re-add both lines when the arm
-    # that needs them lands -- the promotion itself is one line in ``discovery/__init__.py``.
+    # ``benjamini_hochberg_reject`` / ``benjamini_yekutieli_reject`` were listed here too, and the package then WITHDREW both re-exports on purpose: they were
+    # promoted for a consumer that does not exist yet (the benchmark's FDR leg), and a re-export nothing imports is exactly what the unused-import gates flag. Every
+    # caller today reaches them through ``_eval_stats`` from inside the same package, which is not the cross-package underscore import this gate exists to prevent.
+    # Re-add both lines when the arm that needs them lands -- the promotion itself is one line in ``discovery/__init__.py``.
     ("mlframe.training.composite.discovery", "bootstrap_gain_p_value"),
 ]
 

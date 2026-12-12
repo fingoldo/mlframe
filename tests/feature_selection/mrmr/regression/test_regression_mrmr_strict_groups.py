@@ -1,14 +1,11 @@
 """Regression sensor for S30 / A1#4: MRMR ``strict_groups`` toggle.
 
-Pre-fix: MRMR.fit accepted ``groups=`` but silently ignored them (warn-only),
-which masked cross-group leakage in MI estimation on panel / session data.
+Pre-fix: MRMR.fit accepted ``groups=`` but silently ignored them (warn-only), which masked cross-group leakage in MI estimation on panel / session data.
 
 Fix: ``strict_groups: bool`` constructor knob. When True, passing ``groups``
-raises NotImplementedError with a clear message; when False, the original
-UserWarning fires. Code-quality audit finding #20 (2026-07-17) flipped the
-default True -> matching ``sample_weight``, which is ALWAYS consumed rather
-than silently dropped; ``strict_groups=False`` remains available as an
-explicit opt-out for the legacy warn-only group-naive fallback.
+raises NotImplementedError with a clear message; when False, the original UserWarning fires. Code-quality audit finding #20 (2026-07-17) flipped the default
+True -> matching ``sample_weight``, which is ALWAYS consumed rather than silently dropped; ``strict_groups=False`` remains available as an explicit opt-out for
+the legacy warn-only group-naive fallback.
 """
 
 from __future__ import annotations
@@ -67,10 +64,9 @@ def test_mrmr_strict_groups_no_op_when_groups_none():
 
 
 def test_mrmr_strict_groups_setstate_default():
-    """Legacy pickle without strict_groups attribute resurfaces with the current ctor default (True) --
-    strict_groups is not in _SETSTATE_LEGACY_OVERRIDES, so the corrective default flip (finding #20)
-    applies uniformly, including to resurrected legacy pickles (per project convention: a bug-fix
-    default flip is not kept at the old wrong value 'for compatibility')."""
+    """Legacy pickle without strict_groups attribute resurfaces with the current ctor default (True) -- strict_groups is not in _SETSTATE_LEGACY_OVERRIDES, so the
+    corrective default flip (finding #20) applies uniformly, including to resurrected legacy pickles (per project convention: a bug-fix default flip is not kept at
+    the old wrong value 'for compatibility')."""
     sel = MRMR()
     state = sel.__getstate__() if hasattr(sel, "__getstate__") else dict(sel.__dict__)
     state.pop("strict_groups", None)

@@ -1,21 +1,17 @@
 """Meta-test: no new module-level mutable cache dict under ``src/mlframe/**`` is defined in a file that
 never takes a ``threading.Lock``/``RLock`` anywhere -- the exact shape of a recurring concurrency bug.
 
-mrmr_audit_2026-07-22 meta-test proposal #1: this session alone fixed the identical bug class 3+
-times independently (USABILITY_A-11/12 ``_fit_constant_memmap`` cache in ``_joblib_safe.py``,
-X_EDGE_CASES_BEST_PRACTICES-1 ``resident_operand`` cache in ``_fe_resident_operands.py``,
-X_EDGE_CASES_BEST_PRACTICES-4 the GPU-strict audit monkeypatch state in ``_gpu_strict_fe/_audit.py``) --
-a module-level ``dict``/``OrderedDict`` cache mutated by a function that can run under joblib
-``backend="threading"`` (a genuinely-supported concurrent-``.fit()`` pattern in this codebase) with no
-lock at all, or a lock covering only part of the get-or-compute-or-evict sequence.
+mrmr_audit_2026-07-22 meta-test proposal #1: this session alone fixed the identical bug class 3+ times independently (USABILITY_A-11/12 ``_fit_constant_memmap``
+cache in ``_joblib_safe.py``, X_EDGE_CASES_BEST_PRACTICES-1 ``resident_operand`` cache in ``_fe_resident_operands.py``, X_EDGE_CASES_BEST_PRACTICES-4 the
+GPU-strict audit monkeypatch state in ``_gpu_strict_fe/_audit.py``) -- a module-level ``dict``/``OrderedDict`` cache mutated by a function that can run under
+joblib ``backend="threading"`` (a genuinely-supported concurrent-``.fit()`` pattern in this codebase) with no lock at all, or a lock covering only part of the
+get-or-compute-or-evict sequence.
 
 Detection (necessarily a coarse proxy, not a full race-detector): flag any module that (a) defines a
-module-level dict/OrderedDict-typed name ending in ``_CACHE`` (the codebase's own consistent naming
-convention for these), AND (b) never constructs a ``threading.Lock()``/``threading.RLock()`` anywhere in
-the same file. A module with a real lock is exempt even if the lock's coverage is imperfect (that's a
-finer-grained bug a human still has to judge) -- this only catches the "zero locking machinery exists at
-all" case, which is exactly the shape every one of the 3 recurrences above started as. Snapshot-style
-(baseline-diff), matching the established ``test_no_bare_except.py`` idiom.
+module-level dict/OrderedDict-typed name ending in ``_CACHE`` (the codebase's own consistent naming convention for these), AND (b) never constructs a
+``threading.Lock()``/``threading.RLock()`` anywhere in the same file. A module with a real lock is exempt even if the lock's coverage is imperfect (that's a
+finer-grained bug a human still has to judge) -- this only catches the "zero locking machinery exists at all" case, which is exactly the shape every one of the
+3 recurrences above started as. Snapshot-style (baseline-diff), matching the established ``test_no_bare_except.py`` idiom.
 """
 
 from __future__ import annotations
@@ -82,8 +78,7 @@ def _candidate_files() -> list[Path]:
 
 
 def _build_offending_set() -> set[str]:
-    """``{relpath:lineno}`` for every module-level ``*_CACHE`` dict defined in a file with no
-    ``Lock()``/``RLock()`` construction anywhere."""
+    """``{relpath:lineno}`` for every module-level ``*_CACHE`` dict defined in a file with no ``Lock()``/``RLock()`` construction anywhere."""
     out: set[str] = set()
     for py in _candidate_files():
         if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
@@ -114,15 +109,12 @@ def test_unlocked_cache_detector_catches_a_lockless_module_and_passes_a_locked_o
 
 
 def test_no_new_unlocked_module_level_cache():
-    """No new module-level ``*_CACHE`` dict in a file with zero ``threading.Lock``/``RLock``
-    construction, beyond the frozen baseline.
+    """No new module-level ``*_CACHE`` dict in a file with zero ``threading.Lock``/``RLock`` construction, beyond the frozen baseline.
 
-    A dict-cache mutated inside a function reachable from joblib ``backend='threading'`` concurrent
-    ``.fit()`` calls with NO lock anywhere in the module is a real race (lost updates, or -- worse on
-    Windows -- a double-unlink/double-close on a cached filesystem/device resource). This is a coarse
-    proxy (it cannot prove the cache is actually reachable concurrently, nor that a lock elsewhere in
-    the call chain doesn't already cover it) -- new hits should be reviewed, not blindly "fixed" by
-    slapping a lock on a cache that's provably single-threaded.
+    A dict-cache mutated inside a function reachable from joblib ``backend='threading'`` concurrent ``.fit()`` calls with NO lock anywhere in the module is a real
+    race (lost updates, or -- worse on Windows -- a double-unlink/double-close on a cached filesystem/device resource). This is a coarse proxy (it cannot prove the
+    cache is actually reachable concurrently, nor that a lock elsewhere in the call chain doesn't already cover it) -- new hits should be reviewed, not blindly
+    "fixed" by slapping a lock on a cache that's provably single-threaded.
     """
     if _refresh_requested() or not _BASELINE_PATH.exists():
         _BASELINE_PATH.write_text(orjson.dumps(sorted(_build_offending_set()), option=orjson.OPT_INDENT_2).decode("utf-8"), encoding="utf-8")

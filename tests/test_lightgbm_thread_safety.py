@@ -1,8 +1,7 @@
 """LightGBM's native entry points run one host thread at a time, process-wide.
 
-A production kernel died three times out of three with a heap corruption while composite discovery trained LightGBM
-from 16 threads. Locally the threaded discovery crashed 3 of 9 fresh processes -- one thread in Booster.__init__, one in
-update, one in predict -- and 0 of 12 with these entry points serialised.
+A production kernel died three times out of three with a heap corruption while composite discovery trained LightGBM from 16 threads. Locally the threaded
+discovery crashed 3 of 9 fresh processes -- one thread in Booster.__init__, one in update, one in predict -- and 0 of 12 with these entry points serialised.
 """
 
 from __future__ import annotations

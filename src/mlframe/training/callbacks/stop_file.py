@@ -1,15 +1,12 @@
 """Stop-file driven training callbacks for major ML libraries.
 
-The `stop_file(fpath)` factory returns a zero-arg predicate that becomes True
-as soon as a file at `fpath` exists on disk — a cheap cooperative-shutdown
+The `stop_file(fpath)` factory returns a zero-arg predicate that becomes True as soon as a file at `fpath` exists on disk — a cheap cooperative-shutdown
 mechanism used across long-running training jobs.
 
-Each framework-specific callback is a thin shim that checks this predicate on
-every iteration and triggers that framework's early-stopping hook.
+Each framework-specific callback is a thin shim that checks this predicate on every iteration and triggers that framework's early-stopping hook.
 
-Library imports are guarded: the module imports cleanly even when the target
-library is not installed; instantiating the corresponding class will then
-raise ImportError with a helpful message.
+Library imports are guarded: the module imports cleanly even when the target library is not installed; instantiating the corresponding class will then raise
+ImportError with a helpful message.
 """
 
 from __future__ import annotations
@@ -131,10 +128,8 @@ else:  # pragma: no cover
 # PyTorch Lightning
 # ----------------------------------------------------------------------------------------------------------------------------
 
-# Detect Lightning via find_spec only — importing the package eagerly drags in
-# torch DLLs at module load, which is expensive and (on Windows under memory
-# pressure) can trip the paging-file-too-small OSError during test collection
-# in every unrelated test that transitively imports this module.
+# Detect Lightning via find_spec only — importing the package eagerly drags in torch DLLs at module load, which is expensive and (on Windows under memory
+# pressure) can trip the paging-file-too-small OSError during test collection in every unrelated test that transitively imports this module.
 
 try:
     _HAS_LIGHTNING = module_available("pytorch_lightning")

@@ -1,10 +1,9 @@
 """Discovery hot loops must not read C-order matrices by column, re-copy the feature matrix, or pay the GIL per resample.
 
-Each rule is a shape that measured slow in the discovery screen: a row-major matrix read column by column inside a loop
-(every column a strided gather), the whole feature matrix upcast to float64 again for every base or spec, and a Python loop
-that calls an ``@njit`` kernel once per permutation with a fresh RNG draw (the per-resample loop stays GIL-bound; the draws
-belong up front and the loop inside one kernel). Existing hits are recorded in ``_discovery_layout_baseline.json`` and may
-only shrink.
+Each rule is a shape that measured slow in the discovery screen: a row-major matrix read column by column inside a loop (every column a strided gather), the
+whole feature matrix upcast to float64 again for every base or spec, and a Python loop that calls an ``@njit`` kernel once per permutation with a fresh RNG draw
+(the per-resample loop stays GIL-bound; the draws belong up front and the loop inside one kernel). Existing hits are recorded in
+``_discovery_layout_baseline.json`` and may only shrink.
 """
 
 from __future__ import annotations

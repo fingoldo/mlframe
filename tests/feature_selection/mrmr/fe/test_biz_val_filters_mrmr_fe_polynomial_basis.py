@@ -5,10 +5,9 @@ reconstructs a separable non-monotone inner ``y = P(a) * Q(b)``. The four wired 
 chebyshev / hermite / legendre / laguerre) span the same degree<=d polynomial space, so each should reconstruct a
 low-degree separable inner that the elementary unary/binary search structurally cannot represent.
 
-The existing pre-distortion suite parametrises only ``["chebyshev", "hermite"]``; this file pins the remaining wired
-choices ``legendre`` and ``laguerre`` (laguerre is the documented basis for skewed-positive inputs) so a regression that
-breaks a basis's build/eval/warm-start is caught by the FAILED recovery, not just by an interface check. Each basis is
-asserted to recover a separable cubic*quadratic inner AND to strictly beat the elementary unary/binary search (which
+The existing pre-distortion suite parametrises only ``["chebyshev", "hermite"]``; this file pins the remaining wired choices ``legendre`` and ``laguerre``
+(laguerre is the documented basis for skewed-positive inputs) so a regression that breaks a basis's build/eval/warm-start is caught by the FAILED recovery, not
+just by an interface check. Each basis is asserted to recover a separable cubic*quadratic inner AND to strictly beat the elementary unary/binary search (which
 cannot represent the non-monotone inner) on the same fixture -- the DELTA is the win, per the biz_value contract.
 """
 

@@ -80,10 +80,9 @@ def compute_prediction_stability(
 ) -> PredictionStabilityResult:
     """Per-row member-disagreement: std + IQR across members, the ensemble mean, and an agreement summary.
 
-    ``member_preds`` is ``(n_rows, n_members)``. Reductions are vectorized over ``axis=1`` (O(n*M), no Python loops);
-    NaN members are ignored per row via ``nanstd`` / ``nanmean`` / ``nanpercentile``. With M<2 spread is undefined, so
-    the dispersion arrays are zero-filled and ``n_members`` records the degeneracy for the composer to annotate.
-    ``low_spread_threshold`` defaults to the median per-row std -- ``agreement`` is then the fraction of rows below it.
+    ``member_preds`` is ``(n_rows, n_members)``. Reductions are vectorized over ``axis=1`` (O(n*M), no Python loops); NaN members are ignored per row via ``nanstd``
+    / ``nanmean`` / ``nanpercentile``. With M<2 spread is undefined, so the dispersion arrays are zero-filled and ``n_members`` records the degeneracy for the
+    composer to annotate. ``low_spread_threshold`` defaults to the median per-row std -- ``agreement`` is then the fraction of rows below it.
     """
     mat = _as_member_matrix(member_preds)
     n_rows, n_members = mat.shape
@@ -119,10 +118,9 @@ def compute_prediction_stability(
     finite = spread_std[np.isfinite(spread_std)]
     mean_spread = float(finite.mean()) if finite.size else 0.0
     if low_spread_threshold is None:
-        # The median of the spread makes "fraction below threshold" 0.5 by construction, whatever the ensemble does,
-        # so it cannot distinguish a tight ensemble from a wildly disagreeing one. Anchor instead to the SCALE OF THE
-        # PREDICTIONS, which is external to the spread sample: a member disagreement under 5% of the spread of what is
-        # being predicted is small in the only units a reader can interpret.
+        # The median of the spread makes "fraction below threshold" 0.5 by construction, whatever the ensemble does, so it cannot distinguish a tight ensemble from a
+        # wildly disagreeing one. Anchor instead to the SCALE OF THE PREDICTIONS, which is external to the spread sample: a member disagreement under 5% of the spread of
+        # what is being predicted is small in the only units a reader can interpret.
         em = np.asarray(ensemble_mean, dtype=np.float64).ravel()
         em = em[np.isfinite(em)]
         if em.size > 1:

@@ -2,10 +2,9 @@
 
 Run: python -m mlframe.feature_selection.shap_proxied_fs._benchmarks.profile_faith_interactions
 
-Measures ``faith_shap_order2``/``faith_interaction_top_n`` wall vs ``n_coalitions`` at proxy widths
-{28, 112} (plan section 4 step 4's grid); the regression solve is tiny -- the loop cost is
-``n_coalitions * O(n_samples)`` subset_loss reductions via the memoised ``_Evaluator``. Target: <=2s
-at n_samples=3000, width 112, 2048 coalitions.
+Measures ``faith_shap_order2``/``faith_interaction_top_n`` wall vs ``n_coalitions`` at proxy widths {28, 112} (plan section 4 step 4's grid); the regression
+solve is tiny -- the loop cost is ``n_coalitions * O(n_samples)`` subset_loss reductions via the memoised ``_Evaluator``. Target: <=2s at n_samples=3000, width
+112, 2048 coalitions.
 """
 
 from __future__ import annotations

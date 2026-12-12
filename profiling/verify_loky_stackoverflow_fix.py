@@ -1,16 +1,13 @@
 """Verify the Windows loky stack-overflow fix for numba JIT cache load.
 
 Background: ``joblib.Parallel(backend="loky")`` workers on Windows have
-the OS-default 1MB main-thread stack. Numba's first JIT-cache load
-calls ``llvmlite.binding.executionengine.finalize_object`` which uses
-~2-3MB of stack and crashes the worker.
+the OS-default 1MB main-thread stack. Numba's first JIT-cache load calls ``llvmlite.binding.executionengine.finalize_object`` which uses ~2-3MB of stack and
+crashes the worker.
 
-Fix lives in ``_joblib_safe.run_in_big_stack_thread`` -- runs the body
-in a thread with 8MB stack (Windows only; pass-through on Linux).
+Fix lives in ``_joblib_safe.run_in_big_stack_thread`` -- runs the body in a thread with 8MB stack (Windows only; pass-through on Linux).
 
-This script exercises ``optimise_hermite_pair`` in loky workers via
-the fix wrapper. PASS criterion: all tasks return a finite MI value
-(no worker crash, no NaN).
+This script exercises ``optimise_hermite_pair`` in loky workers via the fix wrapper. PASS criterion: all tasks return a finite MI value (no worker crash, no
+NaN).
 
 Run::
 
@@ -36,9 +33,8 @@ _REPO = _HERE.parent
 if str(_REPO / "src") not in sys.path:
     sys.path.insert(0, str(_REPO / "src"))
 
-# Direct-module import bypasses mlframe.feature_selection.__init__ which
-# pulls scipy.stats (broken in this env -- "error return without exception
-# set" on import). Path is stable; only the package init is poisoned.
+# Direct-module import bypasses mlframe.feature_selection.__init__ which pulls scipy.stats (broken in this env -- "error return without exception set" on import).
+# Path is stable; only the package init is poisoned.
 _pair_mod = importlib.import_module(
     "mlframe.feature_selection.filters._hermite_fe_optimise_pair"
 )

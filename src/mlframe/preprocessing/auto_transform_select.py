@@ -5,9 +5,8 @@ against the target for each candidate transform (identity, log1p, RankGauss, and
 :func:`mlframe.preprocessing.scalers.make_all_scalers`) and keep whichever transform gives the best
 cross-validated univariate score -- an automated alternative to guessing which scaling a given column needs.
 
-An opt-in ``multivariate_probe`` mode extends the same candidate-transform loop with a small nonlinear probe
-fit on the transformed column plus a few correlated context columns (and their pairwise product with the
-transformed column). This catches columns whose signal is purely an INTERACTION with another feature --
+An opt-in ``multivariate_probe`` mode extends the same candidate-transform loop with a small nonlinear probe fit on the transformed column plus a few correlated
+context columns (and their pairwise product with the transformed column). This catches columns whose signal is purely an INTERACTION with another feature --
 invisible to any univariate probe, which sees only chance-level AUC/RMSE regardless of transform choice.
 """
 from __future__ import annotations
@@ -33,9 +32,8 @@ class _Probe(Protocol):
         """Return the probe model's predicted class probabilities for ``X``."""
         ...
 
-# ``feature_selection.filters`` is imported lazily at its two use sites below: at module scope it made
-# ``import mlframe.preprocessing`` pull in the whole filters stack (measured ~20 s, most of it the numba typed-dict
-# warm-up and cupy) for callers that never rank-gauss anything.
+# ``feature_selection.filters`` is imported lazily at its two use sites below: at module scope it made ``import mlframe.preprocessing`` pull in the whole filters
+# stack (measured ~20 s, most of it the numba typed-dict warm-up and cupy) for callers that never rank-gauss anything.
 from mlframe.preprocessing.scalers import make_all_scalers
 import logging
 
@@ -50,10 +48,9 @@ def _candidate_transforms() -> List[str]:
 def _fill_nonfinite_from_train(x: np.ndarray, train_idx: np.ndarray) -> np.ndarray:
     """Return a copy of ``x`` with non-finite cells filled by the median of the TRAIN slice only.
 
-    The median is a fit statistic exactly like a scaler's mean: computing it over the whole column before the
-    CV split leaks each test fold's own values into its "held-out" score, which is the leak
-    ``_fit_transform_fold`` was written to prevent one line further down. Fitting the transform per fold while
-    imputing from the full column left the door open at the step before it.
+    The median is a fit statistic exactly like a scaler's mean: computing it over the whole column before the CV split leaks each test fold's own values into its
+    "held-out" score, which is the leak ``_fit_transform_fold`` was written to prevent one line further down. Fitting the transform per fold while imputing from the
+    full column left the door open at the step before it.
     """
     out: np.ndarray = np.asarray(x, dtype=np.float64).copy()
     finite = np.isfinite(out)
@@ -67,12 +64,10 @@ def _fit_transform_fold(x: np.ndarray, transform_name: str, train_idx: np.ndarra
     """Fit ``transform_name`` on ``x[train_idx]`` ONLY, then apply it to both ``x[train_idx]`` and
     ``x[test_idx]``. Returns ``None`` if the transform fails to fit on the train slice.
 
-    Every candidate transform except identity/log1p_signed carries fit statistics (a scaler's
-    mean/std/min-max, RankGauss's sorted fit values) derived from whatever data it is fit on;
-    fitting on the FULL column (train+test) before a CV split leaks the test fold's own
-    statistics into the "held-out" score, optimistically biasing it. Fitting per-fold on the
-    train slice only, then replaying onto the test slice, matches standard CV preprocessing
-    practice (fit on train, transform train and test).
+    Every candidate transform except identity/log1p_signed carries fit statistics (a scaler's mean/std/min-max, RankGauss's sorted fit values) derived from whatever
+    data it is fit on; fitting on the FULL column (train+test) before a CV split leaks the test fold's own statistics into the "held-out" score, optimistically
+    biasing it. Fitting per-fold on the train slice only, then replaying onto the test slice, matches standard CV preprocessing practice (fit on train, transform
+    train and test).
     """
     x_train, x_test = x[train_idx], x[test_idx]
     if transform_name == "identity":
@@ -107,9 +102,8 @@ def _fit_transform_fold(x: np.ndarray, transform_name: str, train_idx: np.ndarra
 def _top_correlated_context_columns(df: pd.DataFrame, col: str, pool: List[str], n_context_features: int, rows: Optional[np.ndarray] = None) -> List[str]:
     """Rank ``pool`` columns by |Pearson r| against ``col`` and keep the top ``n_context_features``.
 
-    ``rows`` restricts the ranking to those positions - a fold's TRAIN rows. Ranking over the whole frame let each
-    held-out fold's own rows decide which context columns its score was built from, so a column correlated with
-    ``col`` only inside that fold was picked for it and inflated its "held-out" score.
+    ``rows`` restricts the ranking to those positions - a fold's TRAIN rows. Ranking over the whole frame let each held-out fold's own rows decide which context
+    columns its score was built from, so a column correlated with ``col`` only inside that fold was picked for it and inflated its "held-out" score.
     """
     if rows is not None:
         df = df.iloc[rows]
@@ -136,10 +130,9 @@ def _top_correlated_context_columns(df: pd.DataFrame, col: str, pool: List[str],
 def _classification_probe_score(model, y_test: np.ndarray, proba: np.ndarray) -> float:
     """Held-out score of a classification probe, higher is better, for any number of classes.
 
-    The probe used to score ``predict_proba(...)[:, 1]`` whatever the target: on a 4-class ``y`` that compared the
-    labels against class 1's probability alone, and each column's "best transform" was chosen on a meaningless number.
-    Binary keeps its ROC AUC; with more classes it is the one-vs-rest macro AUC over the classes the model knows, or,
-    when a test fold lacks a class and that AUC is undefined, the negative log-loss, which is always defined.
+    The probe used to score ``predict_proba(...)[:, 1]`` whatever the target: on a 4-class ``y`` that compared the labels against class 1's probability alone, and
+    each column's "best transform" was chosen on a meaningless number. Binary keeps its ROC AUC; with more classes it is the one-vs-rest macro AUC over the classes
+    the model knows, or, when a test fold lacks a class and that AUC is undefined, the negative log-loss, which is always defined.
     """
     from sklearn.metrics import log_loss, roc_auc_score
 
@@ -170,10 +163,8 @@ def _score_transform_over_folds(
     """Mean cross-validated probe score of one transform on one column; ``None`` when the transform fails or yields non-finite values."""
     fold_scores = []
     for fold_i, (train_idx, test_idx) in enumerate(fold_indices):
-        # Fit the transform on THIS FOLD'S train rows only, then apply it to both train
-        # and test -- fitting on the full column (train+test) before splitting would leak
-        # the test fold's own statistics into its "held-out" score.
-        # Imputed per fold, from this fold's train rows only -- see ``_fill_nonfinite_from_train``.
+        # Fit the transform on THIS FOLD'S train rows only, then apply it to both train and test -- fitting on the full column (train+test) before splitting would leak
+        # the test fold's own statistics into its "held-out" score. Imputed per fold, from this fold's train rows only -- see ``_fill_nonfinite_from_train``.
         col_filled = _fill_nonfinite_from_train(raw, train_idx)
         fitted = _fit_transform_fold(col_filled, transform_name, train_idx, test_idx)
         if fitted is None:
@@ -258,42 +249,35 @@ def select_column_transforms(
     columns
         Columns to audit; defaults to all numeric columns.
     probe_model_fn
-        Zero-arg factory returning a fresh sklearn-compatible estimator (must expose
-        ``predict_proba`` for ``task="classification"`` or ``predict`` for ``task="regression"``); defaults
-        to a small ``LogisticRegression``/``Ridge``.
+        Zero-arg factory returning a fresh sklearn-compatible estimator (must expose ``predict_proba`` for ``task="classification"`` or ``predict`` for
+        ``task="regression"``); defaults to a small ``LogisticRegression``/``Ridge``.
     n_splits
         CV folds for the probe score.
     candidate_transforms
-        Transform names to try; defaults to identity, log1p (sign-preserving), RankGauss, and the sklearn
-        scaler zoo (`mlframe.preprocessing.scalers.make_all_scalers`).
+        Transform names to try; defaults to identity, log1p (sign-preserving), RankGauss, and the sklearn scaler zoo (`mlframe.preprocessing.scalers.make_all_scalers`).
     task
         ``"classification"`` (scored by ROC AUC) or ``"regression"`` (scored by negative RMSE, higher-better).
     multivariate_probe
-        Opt-in (default ``False``, univariate-only, output bit-identical to omitting these params). When
-        ``True``, each candidate transform is scored by fitting ``multivariate_probe_model_fn`` on the
-        transformed column plus its top-``n_context_features`` correlated context columns plus their
-        pairwise product with the transformed column, instead of the plain 1-feature univariate probe. This
-        catches transforms whose value is an interaction effect with another column, invisible to any
-        univariate probe (which would score every transform at chance level).
+        Opt-in (default ``False``, univariate-only, output bit-identical to omitting these params). When ``True``, each candidate transform is scored by fitting
+        ``multivariate_probe_model_fn`` on the transformed column plus its top-``n_context_features`` correlated context columns plus their pairwise product with the
+        transformed column, instead of the plain 1-feature univariate probe. This catches transforms whose value is an interaction effect with another column, invisible
+        to any univariate probe (which would score every transform at chance level).
     context_columns
-        Pool of columns eligible as multivariate context; defaults to all other numeric columns in ``df``.
-        Ignored when ``multivariate_probe`` is ``False``.
+        Pool of columns eligible as multivariate context; defaults to all other numeric columns in ``df``. Ignored when ``multivariate_probe`` is ``False``.
     n_context_features
         How many top-|correlation| columns from ``context_columns`` to use as context per audited column.
         Ignored when ``multivariate_probe`` is ``False``.
     multivariate_probe_model_fn
-        Zero-arg factory for the multivariate probe; defaults to a small
-        ``HistGradientBoostingClassifier``/``HistGradientBoostingRegressor``. Ignored when
+        Zero-arg factory for the multivariate probe; defaults to a small ``HistGradientBoostingClassifier``/``HistGradientBoostingRegressor``. Ignored when
         ``multivariate_probe`` is ``False``.
 
     Returns
     -------
     dict
-        ``{column_name: {"best_transform": str, "best_score": float, "all_scores": {transform: score}}}``.
-        The ``"probe_mode"`` (``"multivariate"``) and ``"context_columns"`` keys are added ONLY when
-        ``multivariate_probe=True`` -- the default (univariate) path omits them entirely, keeping its output
-        dict bit-identical to before this option existed. A caller that wants a uniform schema regardless of
-        mode should read them via ``.get("probe_mode", "univariate")`` / ``.get("context_columns", [])``.
+        ``{column_name: {"best_transform": str, "best_score": float, "all_scores": {transform: score}}}``. The ``"probe_mode"`` (``"multivariate"``) and
+        ``"context_columns"`` keys are added ONLY when ``multivariate_probe=True`` -- the default (univariate) path omits them entirely, keeping its output dict
+        bit-identical to before this option existed. A caller that wants a uniform schema regardless of mode should read them via ``.get("probe_mode", "univariate")`` /
+        ``.get("context_columns", [])``.
     """
     if columns is None:
         columns = [c for c in df.select_dtypes(include=[np.number]).columns]

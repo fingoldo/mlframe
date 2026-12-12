@@ -1,6 +1,5 @@
-"""Shared LightGBM focal-loss custom objective (Lin et al. 2017) for the ``multi_aux_ensemble.py`` /
-``focal_lgb.py`` transformer family: independently duplicated across those modules, consolidated here
-so a fix can't silently drift out of sync across copies.
+"""Shared LightGBM focal-loss custom objective (Lin et al. 2017) for the ``multi_aux_ensemble.py`` / ``focal_lgb.py`` transformer family: independently duplicated
+across those modules, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 
@@ -17,8 +16,7 @@ def make_focal_objective(gamma: float = 2.0) -> Callable[[np.ndarray, Any], "tup
 
         Derived via the chain rule through ``pt = y*p + (1-y)*(1-p)`` (an affine function of
         ``p = sigmoid(z)``, so ``dpt/dp = s := 2*y - 1`` and ``dp/dz = p*(1-p)``):
-        ``FL(pt) = -(1-pt)**gamma * log(pt)``, ``A := dFL/dpt``, ``App := d2FL/dpt2``,
-        ``grad = A * s * p*(1-p)``, ``hess = App * (p*(1-p))**2 + s*A*p*(1-p)*(1-2*p)``.
+        ``FL(pt) = -(1-pt)**gamma * log(pt)``, ``A := dFL/dpt``, ``App := d2FL/dpt2``, ``grad = A * s * p*(1-p)``, ``hess = App * (p*(1-p))**2 + s*A*p*(1-p)*(1-2*p)``.
         Verified against a sympy symbolic/finite-difference ground truth (max diff ~5e-14).
         """
         labels = train_data.get_label()

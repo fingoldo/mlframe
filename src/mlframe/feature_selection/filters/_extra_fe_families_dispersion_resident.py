@@ -1,48 +1,42 @@
 """DEVICE-BORN conditional-DISPERSION FE candidate builder + resident MI gate.
 
-The Tier-1 ``local_mi_gate`` of the conditional-dispersion FE family (Family D,
-``_extra_fe_families_dispersion.py:563``) scores the ``enc_df`` matrix - one column per ordered
-``(x_i, x_j)`` pair x emission kind - by ``MI(col; y)``. Under ``MLFRAME_FE_GPU_STRICT`` that scoring
-routes through the resident plug-in MI, but the ``enc_df`` matrix is built ENTIRELY ON THE HOST in
+The Tier-1 ``local_mi_gate`` of the conditional-dispersion FE family (Family D, ``_extra_fe_families_dispersion.py:563``) scores the ``enc_df`` matrix - one
+column per ordered ``(x_i, x_j)`` pair x emission kind - by ``MI(col; y)``. Under ``MLFRAME_FE_GPU_STRICT`` that scoring routes through the resident plug-in MI,
+but the ``enc_df`` matrix is built ENTIRELY ON THE HOST in
 ``generate_conditional_dispersion_features`` and then ``cp.asarray``-uploaded (H2D instrumentation:
 ~288 MB single-site H2D of a 300k STRICT F2 fit, attributed to ``_extra_fe_families_dispersion.py:563``).
 
 Unlike the binned-aggregate family, the dispersion transform is PURE-X and Y-INDEPENDENT (no OOF / fold /
 target) - so there is NO leak surface and the device reconstruction is structurally simpler than binagg:
-per (x_i, x_j) the only inputs are TWO raw columns (x_i, x_j), the stored ``x_j`` quantile edges, and the
-per-bin ``(mu_hat, sigma_hat)`` of x_i. All small + resident-cacheable, so the WHOLE (n, K) candidate
-matrix can be built on the device from those operands, collapsing the matrix upload to just the operand
+per (x_i, x_j) the only inputs are TWO raw columns (x_i, x_j), the stored ``x_j`` quantile edges, and the per-bin ``(mu_hat, sigma_hat)`` of x_i. All small +
+resident-cacheable, so the WHOLE (n, K) candidate matrix can be built on the device from those operands, collapsing the matrix upload to just the operand
 columns (uploaded once per fit via the resident-operand cache).
 
-This mirrors the committed device-born pattern of ``_binned_numeric_agg_resident`` /
-``_resident_candidate_mi.gate_grid_mi_resident`` (build the candidate block on the device from resident
-operands; score with the SAME percentile-edge resident plug-in MI
-``_plugin_mi_classif_batch_cuda_resident`` the host STRICT path already uses - NO estimator switch).
+This mirrors the committed device-born pattern of ``_binned_numeric_agg_resident`` / ``_resident_candidate_mi.gate_grid_mi_resident`` (build the candidate block
+on the device from resident operands; score with the SAME percentile-edge resident plug-in MI ``_plugin_mi_classif_batch_cuda_resident`` the host STRICT path
+already uses - NO estimator switch).
 
 BIT-IDENTICAL STRUCTURE (pure-X, no fold)
 -----------------------------------------
 The device reconstruction reproduces the host EXACTLY:
 
-* bin codes: the SAME stored ``edges`` (from the recipe) via ``searchsorted(edges[1:-1], xj, 'right')`` on
-  the device, then ``clip(0, n_bins-1)`` and NaN ``x_j`` rows forced to bin 0 - the EXACT
-  ``_digitize_with_edges`` body (interior edges, side='right', NaN->0), so the integer codes match the host
+* bin codes: the SAME stored ``edges`` (from the recipe) via ``searchsorted(edges[1:-1], xj, 'right')`` on the device, then ``clip(0, n_bins-1)`` and NaN
+  ``x_j`` rows forced to bin 0 - the EXACT ``_digitize_with_edges`` body (interior edges, side='right', NaN->0), so the integer codes match the host
   ``np.searchsorted`` bit-for-bit (same f64 edges, same side, same clip, same NaN fill).
 * z-score: the SAME stored per-bin ``(bin_mean, bin_std)`` gathered by code; ``s = bin_std[code]``, then
   ``s = 1.0`` where ``s < sigma_floor`` (the EXACT ``_zscore_from_bins_njit`` floor), ``z = (x_i - mu)/s``,
   NaN ``x_i`` rows -> 0.0 - byte-identical per-row op sequence (subtract + divide, per-element independent).
 * fold (|z| / z^2): the SAME ``_emit_kind`` map applied on the device.
 
-ULP NOTE: the per-bin ``(mu_hat, sigma_hat)`` themselves are NOT recomputed on the device - they are the
-SAME host-stored recipe constants (computed once at fit by ``_per_bin_mean_std``). So the ONLY arithmetic on
-the device is the per-row gather + subtract + divide + fold, which is per-element independent f64 and matches
-the host njit loop to the last ULP (no reduction-order delta). The codes / floor / NaN-fold / fallback
-STRUCTURE is bit-exact; the emitted column values agree to ~1e-10 (f64 divide ULP). The parity test asserts
+ULP NOTE: the per-bin ``(mu_hat, sigma_hat)`` themselves are NOT recomputed on the device - they are the SAME host-stored recipe constants (computed once at fit
+by ``_per_bin_mean_std``). So the ONLY arithmetic on the device is the per-row gather + subtract + divide + fold, which is per-element independent f64 and
+matches the host njit loop to the last ULP (no reduction-order delta). The codes / floor / NaN-fold / fallback STRUCTURE is bit-exact; the emitted column values
+agree to ~1e-10 (f64 divide ULP). The parity test asserts
 both: device enc columns == host within ~1e-10 AND the code / fold / NaN-fallback structure is identical.
 
 GATE: engages ONLY under ``fe_gpu_device_born_dispersion_enabled`` (DEFAULT ON under
-``fe_gpu_strict_resident_enabled``, opt-out ``MLFRAME_FE_GPU_DEVICE_BORN_DISPERSION=0``). On ANY cupy error /
-no cupy / non-strict it returns ``None`` and the caller takes the EXACT host ``local_mi_gate`` (byte-identical
-default path untouched). NEVER ``free_all_blocks`` (mempool teardown owns that).
+``fe_gpu_strict_resident_enabled``, opt-out ``MLFRAME_FE_GPU_DEVICE_BORN_DISPERSION=0``). On ANY cupy error / no cupy / non-strict it returns ``None`` and the
+caller takes the EXACT host ``local_mi_gate`` (byte-identical default path untouched). NEVER ``free_all_blocks`` (mempool teardown owns that).
 """
 
 from __future__ import annotations
@@ -240,7 +234,8 @@ def _stage_columns(cp: Any, X: pd.DataFrame, col_specs: Sequence[dict], table_ke
     """The device operands of a candidate block: ``(out, xi_all, codes_all, mean_tab, std_tab, xi_idx, code_idx, tab_idx, mode)`` for ``col_specs``.
 
     Each distinct raw column is uploaded once through the resident-operand cache (``("disp_xi", x_i)``), every distinct x_j is binned from its stored edges in one ``disp_bin_codes`` launch, and the per-pair (mean, sigma)
-    tables, small host constants, go up as one padded matrix. ``table_keys`` is ``("bin_mean", "bin_std")`` for the dispersion block and ``("bin_mean", None)`` for the residual block (modes 3)."""
+    tables, small host constants, go up as one padded matrix. ``table_keys`` is ``("bin_mean", "bin_std")`` for the dispersion block and ``("bin_mean", None)`` for the residual block (modes 3).
+    """
     from ._fe_resident_operands import resident_operand
 
     n = len(X)
@@ -327,7 +322,8 @@ def build_residual_abs_matrix_gpu(cp: Any, X: pd.DataFrame, col_specs: Sequence[
 
     ``col_specs`` is a list of per-output dicts ``{x_i, x_j, edges, bin_mean}`` (the Family-B recipe fields). Returns an (n, K) cupy matrix whose columns are ``|residual|`` (the (K, n) block when
     ``column_major``), structurally bit-identical to the host (same x_j bin codes via the SAME stored edges, same per-bin mean gather, same NaN ``x_i`` -> 0.0 fold); there is no divide, so the values
-    match the host to the last ULP. The bin codes and ``x_i`` reuse the ``("disp_xj", x_j)`` / ``("disp_edges", x_j)`` / ``("disp_xi", x_i)`` resident operands of the dispersion builder."""
+    match the host to the last ULP. The bin codes and ``x_i`` reuse the ``("disp_xj", x_j)`` / ``("disp_edges", x_j)`` / ``("disp_xi", x_i)`` resident operands of the dispersion builder.
+    """
     n = len(X)
     dt = crit_float_dtype()
     if not len(col_specs):
@@ -462,12 +458,11 @@ def dual_uplift_sibling_mi_resident(
     """DEVICE-BORN MI of the Family-B mean-residual SIBLING matrix ``|x_i - E[x_i|bin(x_j)]|`` for the
     conditional-dispersion DUAL-UPLIFT filter.
 
-    Builds the ``sib_abs`` matrix ON the device from the SMALL resident operand columns (collapsing the
-    ~120 MB host matrix upload at ``_extra_fe_families_dispersion.py:489``) and scores per-column MI with the
-    SAME percentile-edge resident plug-in MI ``_plugin_mi_classif_batch_cuda_resident`` the host STRICT
-    ``_mi_classif_batch`` routes to (NO estimator switch). Returns a host (K,) double precision MI array in ``col_specs``
-    order, OR ``None`` on any cupy failure / no-cupy so the caller falls back to the exact host
-    ``_mi_classif_batch`` over the host-built ``sib_abs`` (byte-identical default path untouched)."""
+    Builds the ``sib_abs`` matrix ON the device from the SMALL resident operand columns (collapsing the ~120 MB host matrix upload at
+    ``_extra_fe_families_dispersion.py:489``) and scores per-column MI with the SAME percentile-edge resident plug-in MI ``_plugin_mi_classif_batch_cuda_resident``
+    the host STRICT ``_mi_classif_batch`` routes to (NO estimator switch). Returns a host (K,) double precision MI array in ``col_specs`` order, OR ``None`` on any
+    cupy failure / no-cupy so the caller falls back to the exact host ``_mi_classif_batch`` over the host-built ``sib_abs`` (byte-identical default path
+    untouched)."""
     try:
         import cupy as cp
     except ImportError as e:
@@ -496,16 +491,13 @@ def local_mi_gate_dispersion_resident(
 ) -> Optional[list]:
     """DEVICE-BORN resident twin of ``_unified_fe_gate.local_mi_gate`` for the conditional-dispersion family.
 
-    Builds the ``enc_df`` matrix ON the device from the SMALL resident operand columns (collapsing the
-    ~288 MB host matrix upload at ``_extra_fe_families_dispersion.py:563``) and scores per-column MI with the
-    SAME percentile-edge resident plug-in MI ``_plugin_mi_classif_batch_cuda_resident`` the host STRICT path
-    uses (NO estimator switch). Returns the survivor column-name list (descending MI), IDENTICAL contract to
-    ``local_mi_gate``, OR ``None`` on any cupy failure / no-cupy / non-strict so the caller falls back to the
-    exact host gate (byte-identical default path untouched).
+    Builds the ``enc_df`` matrix ON the device from the SMALL resident operand columns (collapsing the ~288 MB host matrix upload at
+    ``_extra_fe_families_dispersion.py:563``) and scores per-column MI with the SAME percentile-edge resident plug-in MI ``_plugin_mi_classif_batch_cuda_resident``
+    the host STRICT path uses (NO estimator switch). Returns the survivor column-name list (descending MI), IDENTICAL contract to ``local_mi_gate``, OR ``None`` on
+    any cupy failure / no-cupy / non-strict so the caller falls back to the exact host gate (byte-identical default path untouched).
 
-    The MI noise FLOOR is computed on the host exactly as ``local_mi_gate`` does (``raw_mi_noise_floor`` over
-    raw_X) - that path is the small raw matrix already routed through STRICT ``_mi_classif_batch`` and is NOT
-    the collapsed upload; reproducing it host-side keeps the floor (and thus the keep/drop decision)
+    The MI noise FLOOR is computed on the host exactly as ``local_mi_gate`` does (``raw_mi_noise_floor`` over raw_X) - that path is the small raw matrix already
+    routed through STRICT ``_mi_classif_batch`` and is NOT the collapsed upload; reproducing it host-side keeps the floor (and thus the keep/drop decision)
     identical."""
     try:
         import cupy as cp
@@ -519,8 +511,7 @@ def local_mi_gate_dispersion_resident(
     cand_cols = [c for c in enc_df.columns if pd.api.types.is_numeric_dtype(enc_df[c])]
     if not cand_cols:
         return []
-    # Every emitted enc column MUST have a recipe carrying its operand basis; if any is missing fall back to the
-    # host gate (we cannot reconstruct it device-born).
+    # Every emitted enc column MUST have a recipe carrying its operand basis; if any is missing fall back to the host gate (we cannot reconstruct it device-born).
     col_specs = []
     for c in cand_cols:
         r = recipes.get(c) if isinstance(recipes, dict) else None

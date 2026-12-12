@@ -2,25 +2,21 @@
 
 Three requirements pull in different directions and this module is where they meet.
 
-**Processes, not threads.** The kernels underneath these arms are already `njit(parallel=True)`, so
-threading them gives roughly nothing measured (about 1.0x at four threads, 1.5x at sixteen) while adding
-contention inside each kernel. Four worker processes with four threads each is the shape this machine's
-own measurements support, and the thread count is set in the worker's initializer BEFORE numpy is
-imported, because every BLAS reads its environment once at import and ignores later changes.
+**Processes, not threads.** The kernels underneath these arms are already `njit(parallel=True)`, so threading them gives roughly nothing measured (about 1.0x at
+four threads, 1.5x at sixteen) while adding contention inside each kernel. Four worker processes with four threads each is the shape this machine's own
+measurements support, and the thread count is set in the worker's initializer BEFORE numpy is imported, because every BLAS reads its environment once at import
+and ignores later changes.
 
-**A timeout has to be enforceable.** `Future.cancel()` does nothing to a task that has already started,
-and `Pool.terminate()` kills every worker rather than the one that hung -- discarding the work every other
-worker had in flight. So each slot is its own single-worker executor: a slot that exceeds its budget is
+**A timeout has to be enforceable.** `Future.cancel()` does nothing to a task that has already started, and `Pool.terminate()` kills every worker rather than
+the one that hung -- discarding the work every other worker had in flight. So each slot is its own single-worker executor: a slot that exceeds its budget is
 shut down, its process killed, and a fresh slot put in its place, while the other slots keep running.
 
-**A killed cell is data.** It writes a record with `status="timeout"` exactly as a crashed cell writes
-`status="crashed"`. A grid where the hardest scenarios kill the weakest arms, and where those cells then
-simply vanish, is the textbook shape of survivorship bias -- the arms that fail most would come out of the
+**A killed cell is data.** It writes a record with `status="timeout"` exactly as a crashed cell writes `status="crashed"`. A grid where the hardest scenarios
+kill the weakest arms, and where those cells then simply vanish, is the textbook shape of survivorship bias -- the arms that fail most would come out of the
 aggregate looking best.
 
-The pool is deliberately small and explicit rather than general. It does not need a work-stealing
-scheduler or a shared memory manager; it needs to run a few thousand independent cells, none of which
-communicates with another, and to survive the ones that do not come back.
+The pool is deliberately small and explicit rather than general. It does not need a work-stealing scheduler or a shared memory manager; it needs to run a few
+thousand independent cells, none of which communicates with another, and to survive the ones that do not come back.
 """
 
 from __future__ import annotations
@@ -62,9 +58,8 @@ _THREAD_VARS: Tuple[str, ...] = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL
 def resolve_workers(default: int = WORKERS) -> int:
     """Return the worker count, honouring the environment override.
 
-    A value that is not a positive integer is ignored WITH a warning rather than silently accepted: a
-    typo'd override that fell through to one worker would make a nightly run take four times as long and
-    nothing would say why.
+    A value that is not a positive integer is ignored WITH a warning rather than silently accepted: a typo'd override that fell through to one worker would make a
+    nightly run take four times as long and nothing would say why.
     """
     raw = os.environ.get(WORKERS_ENV_VAR)
     if raw is None:
@@ -86,11 +81,9 @@ def worker_initializer(threads: int = THREADS_PER_WORKER, cpu_only: bool = True,
     Args:
         threads: Threads each numerical library may use inside this worker.
         cpu_only: Hide the GPU from this worker. CPU workers must not touch it: several of them contending
-            for one device is slower than any of them alone, and the GPU cells run in their own serial
-            queue for exactly that reason.
+            for one device is slower than any of them alone, and the GPU cells run in their own serial queue for exactly that reason.
         prewarm: Compile the hot numba kernels here. The parent compiles them first, so this is a cache
-            HIT rather than a compile -- concurrent writes to the numba cache files are a known race, and
-            the parent going first is what makes the workers' warm-up safe.
+            HIT rather than a compile -- concurrent writes to the numba cache files are a known race, and the parent going first is what makes the workers' warm-up safe.
     """
     for name in _THREAD_VARS:
         os.environ[name] = str(int(threads))
@@ -104,14 +97,12 @@ def worker_initializer(threads: int = THREADS_PER_WORKER, cpu_only: bool = True,
 def prewarm_kernels() -> bool:
     """Compile the numba kernels the arms use, returning whether the warm-up completed.
 
-    Run in the PARENT before any worker starts, and again inside each worker where it is a cache hit.
-    Concurrent first-compiles race on the ``.nbi``/``.nbc`` cache files -- a race this repository's own
-    test suite already skips tests over under xdist -- so the ordering is the point, not the warm-up.
+    Run in the PARENT before any worker starts, and again inside each worker where it is a cache hit. Concurrent first-compiles race on the ``.nbi``/``.nbc`` cache
+    files -- a race this repository's own test suite already skips tests over under xdist -- so the ordering is the point, not the warm-up.
 
     Returns:
-        True when the warm-up ran to completion. A failure is logged and reported, never swallowed: a
-        silent failure here means every worker pays a first-compile inside its first timed cell, and that
-        cell's cost is then mostly the compiler's.
+        True when the warm-up ran to completion. A failure is logged and reported, never swallowed: a silent failure here means every worker pays a first-compile inside
+        its first timed cell, and that cell's cost is then mostly the compiler's.
     """
     try:
         import numpy as np
@@ -184,10 +175,9 @@ class _Slot:
     def _spawn(self) -> ProcessPoolExecutor:
         """Start a fresh single-worker executor and WAIT for it to finish coming up.
 
-        Waiting here is the whole point. A worker's cold start imports numpy, sklearn and the numba
-        subgraph, which takes tens of seconds; without this, that time lands inside the first cell the slot
-        runs and the per-cell budget is spent before the cell begins. Measured: with a five-second budget,
-        every cell in a freshly spawned pool was killed as a timeout, including ones that return instantly.
+        Waiting here is the whole point. A worker's cold start imports numpy, sklearn and the numba subgraph, which takes tens of seconds; without this, that time lands
+        inside the first cell the slot runs and the per-cell budget is spent before the cell begins. Measured: with a five-second budget, every cell in a freshly
+        spawned pool was killed as a timeout, including ones that return instantly.
 
         The warm-up also makes the initializer's numba prewarm happen off the clock, which is what it was
         for: the parent compiles first, the worker hits the cache, and neither cost lands in a timing.
@@ -236,10 +226,9 @@ class _Slot:
 class CellPool:
     """A small fixed pool that runs independent cells and enforces a per-cell wall-clock budget.
 
-    Two queues, not one. The CPU slots run in parallel with the GPU hidden from them; the GPU slots are a
-    SERIAL queue of one, because several processes contending for a single device is measurably slower
-    than any one of them alone -- and worse, it makes each one's timing a function of what the others
-    happened to be doing, which is the one thing a cost axis cannot survive.
+    Two queues, not one. The CPU slots run in parallel with the GPU hidden from them; the GPU slots are a SERIAL queue of one, because several processes contending
+    for a single device is measurably slower than any one of them alone -- and worse, it makes each one's timing a function of what the others happened to be doing,
+    which is the one thing a cost axis cannot survive.
     """
 
     def __init__(
@@ -253,12 +242,10 @@ class CellPool:
     ) -> None:
         self.timeout_s = float(timeout_s)
         self.heartbeat_s = float(heartbeat_s)
-        # Compiled here, once, before any worker exists. The workers then hit a warm cache instead of
-        # racing each other to write it.
+        # Compiled here, once, before any worker exists. The workers then hit a warm cache instead of racing each other to write it.
         self.prewarmed = prewarm_kernels()
         self.slots: List[_Slot] = [_Slot(threads, cpu_only) for _ in range(max(1, resolve_workers() if workers is None else int(workers)))]
-        # One at most, and only when asked for. A second GPU slot would not be a second queue; it would be
-        # the same device, contended.
+        # One at most, and only when asked for. A second GPU slot would not be a second queue; it would be the same device, contended.
         self.gpu_slots: List[_Slot] = [_Slot(threads, cpu_only=False) for _ in range(min(1, max(0, int(gpu_workers))))]
 
     def _harvest(self, slot: _Slot, block: bool) -> Optional[PoolOutcome]:

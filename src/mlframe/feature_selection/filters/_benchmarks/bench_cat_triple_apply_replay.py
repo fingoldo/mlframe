@@ -1,13 +1,10 @@
 """Microbench: vectorized factorize-gather replay for ``apply_cat_triple_cross``
 vs the prior per-row ``mapping.get((a, b, c))`` Python loop.
 
-``apply_cat_triple_cross`` is the transform-time replay of a cat x cat x cat
-triple cross (Layer 94). The prior code looped over every test row doing a
-Python dict lookup on a freshly-built ``(val_a, val_b, val_c)`` tuple -- O(n)
-interpreted-Python work + n tuple allocations + n dict probes. The vectorized
-path factorizes the three columns (O(n) hashtable, no sort), packs a joint key,
-resolves the lookup ONCE per distinct cell, and gathers -- so the Python work
-is O(distinct cells) not O(n). Bit-identical to the per-row loop.
+``apply_cat_triple_cross`` is the transform-time replay of a cat x cat x cat triple cross (Layer 94). The prior code looped over every test row doing a Python
+dict lookup on a freshly-built ``(val_a, val_b, val_c)`` tuple -- O(n) interpreted-Python work + n tuple allocations + n dict probes. The vectorized path
+factorizes the three columns (O(n) hashtable, no sort), packs a joint key, resolves the lookup ONCE per distinct cell, and gathers -- so the Python work is
+O(distinct cells) not O(n). Bit-identical to the per-row loop.
 
 Run:
   CUDA_VISIBLE_DEVICES="" PYTHONPATH=<worktree>/src python bench_cat_triple_apply_replay.py

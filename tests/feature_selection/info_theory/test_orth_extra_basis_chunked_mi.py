@@ -1,8 +1,7 @@
 """Pin for the chunked engineered-MI scoring in score_features_by_mi_uplift (loop iter 2026-06-19).
 
-Materialising the full engineered matrix as one float64 array OOM'd at scale (measured (16000,20000) float64
-= 2.38 GiB). MI is per-column, so scoring in column BLOCKS must be BIT-IDENTICAL to the all-at-once call --
-this test pins that on a frame WIDER than the 1024-col chunk boundary so the chunked path is exercised.
+Materialising the full engineered matrix as one float64 array OOM'd at scale (measured (16000,20000) float64 = 2.38 GiB). MI is per-column, so scoring in column
+BLOCKS must be BIT-IDENTICAL to the all-at-once call -- this test pins that on a frame WIDER than the 1024-col chunk boundary so the chunked path is exercised.
 """
 
 from __future__ import annotations

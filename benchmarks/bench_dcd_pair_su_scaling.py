@@ -1,24 +1,18 @@
 """DCD pre-implementation gate: SU pair scaling bench (Wave 9 §8).
 
-Measures the cost of pairwise SU computation on already-binned MRMR data
-matrices at production scales. The DCD plan claims a 0.7x wall-time win
-vs the legacy post-hoc cluster_aggregate; this bench is the GATE that
-decides whether to proceed with the ~570 LOC DCD impl or pivot to the
-~80 LOC Tier-1 Pearson-replacement only patch.
+Measures the cost of pairwise SU computation on already-binned MRMR data matrices at production scales. The DCD plan claims a 0.7x wall-time win vs the legacy
+post-hoc cluster_aggregate; this bench is the GATE that decides whether to proceed with the ~570 LOC DCD impl or pivot to the ~80 LOC Tier-1 Pearson-replacement
+only patch.
 
 Pass criterion (per plan v2 §8):
     extrapolated DCD wall-time at p=10000 <= 0.7x legacy post-hoc
 
-If FAILS: pivot to Tier-1 (replace Pearson in _discover_clusters with SU,
-keep post-hoc architecture intact).
+If FAILS: pivot to Tier-1 (replace Pearson in _discover_clusters with SU, keep post-hoc architecture intact).
 
 Measurement protocol:
-    1. Synthesise binned integer matrices at (N, p) = (5000, 100), (5000, 1000),
-       (5000, 10000).
-    2. Time the FULL O(p^2) pairwise SU matrix via symmetric_uncertainty (this
-       is what legacy post-hoc cluster_aggregate effectively costs).
-    3. Time DCD's expected access pattern: K greedy picks * (p - already-pruned)
-       SU calls, with an LRU-bounded cache.
+    1. Synthesise binned integer matrices at (N, p) = (5000, 100), (5000, 1000), (5000, 10000).
+    2. Time the FULL O(p^2) pairwise SU matrix via symmetric_uncertainty (this is what legacy post-hoc cluster_aggregate effectively costs).
+    3. Time DCD's expected access pattern: K greedy picks * (p - already-pruned) SU calls, with an LRU-bounded cache.
     4. Project both to wall-time at p=10000; compute ratio.
 
 Run::
@@ -63,8 +57,7 @@ def make_binned_matrix(n: int, p: int, n_bins: int = 10, n_clusters: int = 5,
     rng = np.random.default_rng(int(seed))
     data = rng.integers(0, n_bins, size=(n, p)).astype(np.int32)
 
-    # Inject collinear clusters: copy anchor with mild bin-noise to first
-    # n_clusters anchors.
+    # Inject collinear clusters: copy anchor with mild bin-noise to first n_clusters anchors.
     cluster_groups = {}
     for c_i, anchor in enumerate(range(n_clusters)):
         members = []
@@ -91,9 +84,7 @@ def make_binned_matrix(n: int, p: int, n_bins: int = 10, n_clusters: int = 5,
 
 
 def _su_pair(factors_data, a: int, b: int, factors_nbins) -> float:
-    """SU(X_a, X_b) wrapper using the vetted signature
-    ``symmetric_uncertainty(factors_data, x: ndarray, y: ndarray, factors_nbins)``.
-    """
+    """SU(X_a, X_b) wrapper using the vetted signature ``symmetric_uncertainty(factors_data, x: ndarray, y: ndarray, factors_nbins)``."""
     return float(symmetric_uncertainty(
         factors_data,
         np.array([a], dtype=np.int64),
@@ -106,8 +97,7 @@ def measure_full_pairwise(factors_data, factors_nbins, max_pairs: Optional[int] 
                            ) -> tuple[float, int]:
     """Cost A: full O(p^2) pairwise SU matrix (the legacy post-hoc upper bound).
 
-    On p=10000 the full p*(p-1)/2 ~ 50M pairs are infeasible to measure.
-    Caps at ``max_pairs`` and returns extrapolation.
+    On p=10000 the full p*(p-1)/2 ~ 50M pairs are infeasible to measure. Caps at ``max_pairs`` and returns extrapolation.
     """
     p = factors_data.shape[1]
     total_pairs = p * (p - 1) // 2
@@ -138,9 +128,8 @@ def measure_dcd_access(factors_data, factors_nbins,
                         cache_max: int = 50_000) -> tuple[float, dict]:
     """Cost B: DCD's expected access pattern.
 
-    For each of ``n_selected`` greedy picks, compute SU(pool_member, anchor)
-    over a shrinking pool. The pool shrinks by avg_cluster_size members per
-    pick (DCD's pruning effect). LRU-bounded cache amortises repeated lookups.
+    For each of ``n_selected`` greedy picks, compute SU(pool_member, anchor) over a shrinking pool. The pool shrinks by avg_cluster_size members per pick (DCD's
+    pruning effect). LRU-bounded cache amortises repeated lookups.
 
     Returns (elapsed_seconds, stats_dict).
     """
@@ -178,8 +167,7 @@ def measure_dcd_access(factors_data, factors_nbins,
             n_su_calls += 1
             if su > 0.7:  # DCD's tau_cluster default
                 prune_set.add(c)
-        # Shrink pool by avg_cluster_size or actual prune_set, whichever is smaller.
-        # (DCD's actual behaviour is to prune by SU threshold; we approximate.)
+        # Shrink pool by avg_cluster_size or actual prune_set, whichever is smaller. (DCD's actual behaviour is to prune by SU threshold; we approximate.)
         n_prune = min(len(prune_set), int(avg_cluster_size))
         for c in list(prune_set)[:n_prune]:
             pool.discard(c)

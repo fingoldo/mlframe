@@ -2,9 +2,8 @@
 ``_batch_per_class_ice_kernel_serial``, and the ``_ice_kernel_dispatch`` threshold they're wired behind.
 
 Finding (2026-08-23): ``@numba.njit(parallel=True)`` with ``prange`` over K (number of classes) is
-the wrong axis for the real calling pattern -- K is almost always 1-10 in production (binary=1,
-multiclass rarely wide), so the fixed per-call thread-pool dispatch overhead (~10-40ms, independent
-of trip count) never amortizes against K alone. It amortizes against the TOTAL work N*K instead.
+the wrong axis for the real calling pattern -- K is almost always 1-10 in production (binary=1, multiclass rarely wide), so the fixed per-call thread-pool
+dispatch overhead (~10-40ms, independent of trip count) never amortizes against K alone. It amortizes against the TOTAL work N*K instead.
 Measured here (same-process A/B, warm, best-of-20-200):
 
     N=       569 K=1: parallel/serial ~955x SLOWER
@@ -20,12 +19,10 @@ Measured here (same-process A/B, warm, best-of-20-200):
     N= 5_000_000 K=8: parallel/serial   ~0.26x (3.8x FASTER)
     N= 2_000_000 K=20: parallel/serial  ~0.18x (5.5x FASTER)
 
-Dispatch is via the per-host kernel_tuning_cache (``_ICE_KERNEL_PARALLELISM_SPEC``, no hardcoded
-threshold) -- ``_ice_kernel_fallback_choice`` (used pre-sweep / on tuner failure) routes at
-N*K=2_000_000, in the dead zone between the confirmed-loss region (N*K<=500k) and the confirmed-win
-region (N*K~=4M), biased toward the serial side since the downside is asymmetric: an unnecessary
-serial call at N*K~=1-2M costs a few ms, an unnecessary parallel call at small N*K costs 10-955x per
-the ratios above.
+Dispatch is via the per-host kernel_tuning_cache (``_ICE_KERNEL_PARALLELISM_SPEC``, no hardcoded threshold) -- ``_ice_kernel_fallback_choice`` (used pre-sweep /
+on tuner failure) routes at N*K=2_000_000, in the dead zone between the confirmed-loss region (N*K<=500k) and the confirmed-win region (N*K~=4M), biased toward
+the serial side since the downside is asymmetric: an unnecessary serial call at N*K~=1-2M costs a few ms, an unnecessary parallel call at small N*K costs
+10-955x per the ratios above.
 
 Run: ``python profiling/bench_ice_kernel_parallel_vs_serial.py``
 """
@@ -76,8 +73,7 @@ def _bench(n: int, k: int, n_calls: int = 20) -> None:
 
 
 def _check_bit_identity() -> None:
-    """Exhaustive-ish bit-identity sweep: serial vs parallel must agree exactly (same per-class
-    computation regardless of which thread runs it)."""
+    """Exhaustive-ish bit-identity sweep: serial vs parallel must agree exactly (same per-class computation regardless of which thread runs it)."""
     max_seen = 0.0
     for n in (1, 2, 50, 500, 5000):
         for k in (1, 2, 3, 5, 10):

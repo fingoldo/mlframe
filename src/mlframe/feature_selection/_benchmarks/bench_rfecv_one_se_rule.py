@@ -11,10 +11,9 @@ Verdict (this machine, seeds 0-5, CatBoost downstream): default stays 'auto' -> 
   one_se_max: OOS AUC mean 0.9779 (std 0.0117), n_features mean 34.8
   one_se_min: OOS AUC mean 0.9762 (std 0.0137), n_features mean 21.2
   one_se_min beats one_se_max on 3/6 seeds (a TIE, not a majority).
-one_se_min is much more parsimonious (~40% fewer features at -0.0018 AUC) but does NOT win OOS on the majority
-of seeds, so it is not promoted to the default. The resolved rule is now surfaced via RFECV.resolved_n_features_rule_
-so a report can show which rule actually fired. Pin n_features_selection_rule='one_se_min' when parsimony matters
-more than the last 0.002 of recall-side AUC.
+one_se_min is much more parsimonious (~40% fewer features at -0.0018 AUC) but does NOT win OOS on the majority of seeds, so it is not promoted to the default.
+The resolved rule is now surfaced via RFECV.resolved_n_features_rule_ so a report can show which rule actually fired. Pin n_features_selection_rule='one_se_min'
+when parsimony matters more than the last 0.002 of recall-side AUC.
 
 Superseded for the band-width question by wrappers/rfecv/_benchmarks/bench_rfecv_one_se_rule.py (multi-dataset; the default is now the SE band).
 """

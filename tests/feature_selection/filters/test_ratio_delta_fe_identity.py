@@ -1,10 +1,8 @@
 """CPX4 identity regression for _ratio_delta_fe.py optimizations.
 
 Pins that:
-  * the hoisted per-column to_numpy() pairwise ratio/log-ratio loop produces
-    bit-identical features + accepted-pair lists; and
-  * the vectorized _map_group_keys gather (grouped_delta_features /
-    apply_grouped_delta) is bit-identical to the per-row dict.get listcomp.
+  * the hoisted per-column to_numpy() pairwise ratio/log-ratio loop produces bit-identical features + accepted-pair lists; and
+  * the vectorized _map_group_keys gather (grouped_delta_features / apply_grouped_delta) is bit-identical to the per-row dict.get listcomp.
 """
 
 import numpy as np
@@ -31,17 +29,14 @@ def test_map_group_keys_matches_per_row_loop():
 
 
 def test_map_group_keys_handles_read_only_to_numpy_output(monkeypatch):
-    """Some pandas versions return a read-only view from Series.to_numpy() when the requested
-    dtype already matches the mapped Series' dtype (a no-op astype short-circuit); _map_group_keys
-    must still be able to fill absent-key rows rather than raising 'assignment destination is
-    read-only'. Forces that condition directly (real pandas locally returns a writable array, so
-    this simulates the CI-only failure mode instead of relying on a specific pandas version)."""
+    """Some pandas versions return a read-only view from Series.to_numpy() when the requested dtype already matches the mapped Series' dtype (a no-op astype
+    short-circuit); _map_group_keys must still be able to fill absent-key rows rather than raising 'assignment destination is read-only'. Forces that condition
+    directly (real pandas locally returns a writable array, so this simulates the CI-only failure mode instead of relying on a specific pandas version)."""
     real_to_numpy = pd.Series.to_numpy
 
     def _readonly_to_numpy(self, *args, **kwargs):
-        """Delegate to the real to_numpy; freeze the result UNLESS the caller asked for copy=True
-        (mirroring the real pandas short-circuit: a fresh copy is always writable, only the
-        no-copy/no-op-astype path can hand back a frozen view)."""
+        """Delegate to the real to_numpy; freeze the result UNLESS the caller asked for copy=True (mirroring the real pandas short-circuit: a fresh copy is always
+        writable, only the no-copy/no-op-astype path can hand back a frozen view)."""
         arr = real_to_numpy(self, *args, **kwargs)
         if kwargs.get("copy") is not True:
             arr = np.array(arr, copy=True)

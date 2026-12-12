@@ -26,8 +26,7 @@ def _is_plain_number(value: str) -> bool:
 def neutralise_cell(value: Any) -> Any:
     """Return ``value`` unchanged unless it is a string that starts like a formula, in which case prefix a single quote.
 
-    A plain number with a leading sign (``-3.5``, ``+2``) is not a formula and is left alone, so numeric-looking object-column
-    values are not changed (29-F32).
+    A plain number with a leading sign (``-3.5``, ``+2``) is not a formula and is left alone, so numeric-looking object-column values are not changed (29-F32).
     """
     if isinstance(value, str) and value.startswith(_FORMULA_STARTS) and not _is_plain_number(value):
         return "'" + value

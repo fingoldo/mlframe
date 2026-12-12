@@ -1,11 +1,10 @@
 """Microbench: the pre-pickle ``pympler.asizeof`` size precheck in ``save_mlframe_model``.
 
-Lead from iter143: ``asizeof`` walks the whole in-memory object graph to decide the eager/lean flip.
-The precheck comment claims ``asizeof=0.5ms vs save=160ms at N=5M``; that figure was for a SimpleNamespace
-holding a few big ndarrays (shallow graph, where asizeof is genuinely fast). This bench measures asizeof on
-a DEEP object graph (a fitted sklearn RandomForest holds thousands of Tree objects + per-node arrays) -- the
-worst case, since asizeof's cost is O(number of distinct python objects), not O(bytes). The eager/lean flip
-only runs on SimpleNamespace payloads, so we wrap the model in a SimpleNamespace as the real caller does.
+Lead from iter143: ``asizeof`` walks the whole in-memory object graph to decide the eager/lean flip. The precheck comment claims ``asizeof=0.5ms vs save=160ms
+at N=5M``; that figure was for a SimpleNamespace holding a few big ndarrays (shallow graph, where asizeof is genuinely fast). This bench measures asizeof on a
+DEEP object graph (a fitted sklearn RandomForest holds thousands of Tree objects + per-node arrays) -- the worst case, since asizeof's cost is O(number of
+distinct python objects), not O(bytes). The eager/lean flip only runs on SimpleNamespace payloads, so we wrap the model in a SimpleNamespace as the real caller
+does.
 
 Run: python -m mlframe.training._benchmarks.bench_save_asizeof_precheck
 """

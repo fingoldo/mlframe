@@ -1,18 +1,12 @@
 """PID XOR synergy bench.
 
-Quantifies the Williams-Beer + Ince I_ccs PID decomposition on the
-canonical synergistic gate: ``y = x1 XOR x2``. Expected theoretical
-decomposition under H0=full XOR:
+Quantifies the Williams-Beer + Ince I_ccs PID decomposition on the canonical synergistic gate: ``y = x1 XOR x2``. Expected theoretical decomposition under
+H0=full XOR:
 
-    Unique(X1; Y) = 0
-    Unique(X2; Y) = 0
-    Redundant(X1, X2; Y) = 0
-    Synergistic(X1, X2; Y) = H(Y) = ln(2) = 0.693 nats
+    Unique(X1; Y) = 0 Unique(X2; Y) = 0 Redundant(X1, X2; Y) = 0 Synergistic(X1, X2; Y) = H(Y) = ln(2) = 0.693 nats
 
-Then noises the input gradually and tracks how synergy decays vs how a
-naive MRMR / plug-in MI would score the same features. Establishes the
-PID synergy threshold above which features should bypass the redundancy
-gate.
+Then noises the input gradually and tracks how synergy decays vs how a naive MRMR / plug-in MI would score the same features. Establishes the PID synergy
+threshold above which features should bypass the redundancy gate.
 
 Reference: Ince, R. (2017), "Measuring Multivariate Redundant Information
 with Pointwise Common Change in Surprisal", Entropy 19(7):318.

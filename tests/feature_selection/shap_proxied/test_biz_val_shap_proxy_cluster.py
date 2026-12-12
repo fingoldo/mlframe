@@ -1,15 +1,12 @@
 """biz_val: cluster-aware ShapProxiedFS on WIDE data (the tens-of-thousands-of-features goal, scaled
-down for CI). With many more features than the exhaustive budget, the cluster-collapse + importance
-pre-screen + exhaustive-approx + within-cluster-refine path must still recover the informative latent
-factors, reject noise, and beat a same-size random subset - at a fraction of exhaustive-honest cost.
+down for CI). With many more features than the exhaustive budget, the cluster-collapse + importance pre-screen + exhaustive-approx + within-cluster-refine path
+must still recover the informative latent factors, reject noise, and beat a same-size random subset - at a fraction of exhaustive-honest cost.
 
 Synthetic: 4 informative latent factors, each reflected in 5 correlated columns (20 informative),
-plus correlated + independent noise clusters (~60 noise columns) -> ~80 features, well above the
-cluster_auto_threshold so clustering engages.
+plus correlated + independent noise clusters (~60 noise columns) -> ~80 features, well above the cluster_auto_threshold so clustering engages.
 
-Measured dev run (seed=0): all 4 latent factors recovered, 0 noise selected, trust spearman ~0.85+,
-proxy at-least-ties SHAP-importance-top-k, chosen honest loss << random-baseline. Floors carry
-headroom for seed variation.
+Measured dev run (seed=0): all 4 latent factors recovered, 0 noise selected, trust spearman ~0.85+, proxy at-least-ties SHAP-importance-top-k, chosen honest
+loss << random-baseline. Floors carry headroom for seed variation.
 """
 
 from __future__ import annotations
@@ -54,8 +51,7 @@ def test_biz_val_cluster_aware_recovers_latent_factors_on_wide_data():
 
     # iter75: SU is the default clustering backend but this test's threshold-tuned n_multi_clusters
     # contract was written for Pearson |corr|; pin the Pearson backend explicitly to keep this
-    # biz_val test scoped to the Pearson clustering behaviour. The SU-default conservation contract
-    # lives in test_shap_proxy_cluster_su_default_backend.py.
+    # biz_val test scoped to the Pearson clustering behaviour. The SU-default conservation contract lives in test_shap_proxy_cluster_su_default_backend.py.
     sel = ShapProxiedFS(
         classification=True,
         metric="brier",
@@ -81,9 +77,8 @@ def test_biz_val_cluster_aware_recovers_latent_factors_on_wide_data():
     factors = {c.split("_")[1] for c in selected if c.startswith("inf_z")}
     assert len(factors) >= 3, f"recovered only factors {factors}; selected={selected}"
 
-    # Discrimination: few noise columns admitted out of ~60 (measured 3 at seed=0 -> ~95% rejection;
-    # floor 5 leaves headroom for spurious correlated-noise clusters at non-fixed seeds while still
-    # catching an "admits everything" regression).
+    # Discrimination: few noise columns admitted out of ~60 (measured 3 at seed=0 -> ~95% rejection; floor 5 leaves headroom for spurious correlated-noise clusters at
+    # non-fixed seeds while still catching an "admits everything" regression).
     noise_kept = [c for c in selected if c.startswith(("noise", "cnoise"))]
     assert len(noise_kept) <= 5, f"too many noise columns ({len(noise_kept)}): {noise_kept}"
 
@@ -99,9 +94,8 @@ def test_biz_val_cluster_aware_recovers_latent_factors_on_wide_data():
 
 @pytest.mark.slow
 def test_biz_val_prefilter_handles_wide_data_and_maps_back_to_original():
-    """Native-importance pre-filter cuts width before the expensive SHAP, recovers the informative
-    features, and exposes support_/selected_features_ in ORIGINAL column space (mapped back through
-    the pre-filter)."""
+    """Native-importance pre-filter cuts width before the expensive SHAP, recovers the informative features, and exposes support_/selected_features_ in ORIGINAL column
+    space (mapped back through the pre-filter)."""
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     rng = np.random.default_rng(0)
@@ -126,9 +120,8 @@ def test_biz_val_prefilter_handles_wide_data_and_maps_back_to_original():
     )
     sel.fit(X, y)
     rep = sel.shap_proxy_report_
-    # 150 features < the auto-fast width -> the smart default keeps the faithful full-booster "model".
-    # Subset check (not equality): the prefilter report carries optional bookkeeping keys
-    # (e.g. n_estimators_cap from iter10, stage1_kept/stage1_of from iter12) that we don't pin here.
+    # 150 features < the auto-fast width -> the smart default keeps the faithful full-booster "model". Subset check (not equality): the prefilter report carries
+    # optional bookkeeping keys (e.g. n_estimators_cap from iter10, stage1_kept/stage1_of from iter12) that we don't pin here.
     pref = rep["prefilter"]
     assert pref["method"] == "model" and pref["kept"] == 25 and pref["of"] == 150, pref
     # sklearn contract is in ORIGINAL space.
@@ -175,9 +168,8 @@ def test_biz_val_cluster_compacts_redundant_members():
 @pytest.mark.slow
 def test_biz_val_iter11_refine_faster_than_legacy_with_preserved_recovery():
     """biz_value (iter11): the permutation-importance + batch-drop refine must (a) compact the redundant
-    member union as effectively as the legacy O(k) per-trial-fit greedy AND (b) recover the latent
-    factors as well. Speed is verified at the unit level (cache events) -- a strict cap on honest
-    retrains; recovery is verified at the end-to-end level (factor count preserved).
+    member union as effectively as the legacy O(k) per-trial-fit greedy AND (b) recover the latent factors as well. Speed is verified at the unit level (cache
+    events) -- a strict cap on honest retrains; recovery is verified at the end-to-end level (factor count preserved).
 
     We measure on the SAME synthetic the cluster biz_val uses (4 informative latent factors with 5
     redundant reflections each) so the speedup test runs in CI time."""
@@ -215,9 +207,8 @@ def test_biz_val_iter11_refine_faster_than_legacy_with_preserved_recovery():
 
     # Compaction: at LEAST half the redundant union is dropped (matches the legacy compaction bar).
     assert len(refined) <= 0.85 * len(chosen_union), f"iter11 refine kept {len(refined)}/{len(chosen_union)}; not enough compaction"
-    # Honest retrains stay well below the legacy O(k^2) bound. With k=30 the legacy upper bound is
-    # ~900 cache events; iter11 finishes in well under 60 because each round is one ranking pass
-    # (outside cache) + O(log k) batched retrains.
+    # Honest retrains stay well below the legacy O(k^2) bound. With k=30 the legacy upper bound is ~900 cache events; iter11 finishes in well under 60 because each
+    # round is one ranking pass (outside cache) + O(log k) batched retrains.
     assert fits <= 60, f"iter11 refine ran {fits} honest retrains; expected far fewer than O(k^2)"
     # At least 1 informative latent factor's representative survives.
     surviving_inf = sum(1 for c in refined if c < 20)
@@ -228,11 +219,10 @@ def test_biz_val_iter11_refine_faster_than_legacy_with_preserved_recovery():
 @pytest.mark.timeout(perf_time_budget(900))
 def test_biz_val_two_stage_prefilter_recovery_matches_single_stage_at_6k():
     """biz_value (iter12): on a wide-data (6k features, 3k rows) main-effect synthetic, the new
-    ``two_stage`` prefilter recovers planted informatives at least as well as the single-stage
-    ``"model"`` path (1-feature slack for sample-noise) and prints stage A/B timings so the funnel
-    win is visible. Measured on dev HW the single-stage all-columns booster takes ~44s and two_stage
-    drops to ~9s with the same 12/12 recovery (4.8x speedup); we don't pin the timings here, only the
-    recovery contract. Width is held at 6k (not 10k) so a single run fits the slow-bucket budget."""
+    ``two_stage`` prefilter recovers planted informatives at least as well as the single-stage ``"model"`` path (1-feature slack for sample-noise) and prints stage
+    A/B timings so the funnel win is visible. Measured on dev HW the single-stage all-columns booster takes ~44s and two_stage drops to ~9s with the same 12/12
+    recovery (4.8x speedup); we don't pin the timings here, only the recovery contract. Width is held at 6k (not 10k) so a single run fits the slow-bucket
+    budget."""
     import time as _time
 
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator

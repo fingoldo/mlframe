@@ -2,11 +2,10 @@
 
 Same "recent event, plain aggregate misses it" pattern as the sibling max/min biz_value test, applied to
 dispersion: an entity whose volatility REGIME changed recently (was calm, then a burst of high-variance
-observations in the last few rows) has the same overall/global std as a calm-throughout entity, once the
-burst is a small fraction of the whole history -- a plain per-entity std averages over the entire history and
-is blind to WHEN the volatility happened. Recency-weighted std, by concentrating weight on the newest rows,
-should surface the regime change and separate "recently turned volatile" entities from "calm throughout" ones,
-while plain std (== recency-weighted std at the identity poly param=0) stays near chance.
+observations in the last few rows) has the same overall/global std as a calm-throughout entity, once the burst is a small fraction of the whole history -- a
+plain per-entity std averages over the entire history and is blind to WHEN the volatility happened. Recency-weighted std, by concentrating weight on the newest
+rows, should surface the regime change and separate "recently turned volatile" entities from "calm throughout" ones, while plain std (== recency-weighted std at
+the identity poly param=0) stays near chance.
 """
 
 from __future__ import annotations
@@ -18,9 +17,8 @@ from mlframe.feature_engineering.recency_aggregation import per_group_recency_we
 
 
 def _make_recent_volatility_regime_change_data(n_entities: int, n_hist: int, n_recent_burst: int, sigma_calm: float, sigma_burst: float, seed: int):
-    """Every entity gets exactly one volatility burst of the same magnitude somewhere in its history --
-    only its POSITION (recent vs old) differs by label -- so the two classes have identical GLOBAL variance
-    by construction and a plain std is uninformative; only recency-weighting can tell them apart.
+    """Every entity gets exactly one volatility burst of the same magnitude somewhere in its history -- only its POSITION (recent vs old) differs by label -- so the
+    two classes have identical GLOBAL variance by construction and a plain std is uninformative; only recency-weighting can tell them apart.
     """
     rng = np.random.default_rng(seed)
     group_ids = np.repeat(np.arange(n_entities), n_hist)

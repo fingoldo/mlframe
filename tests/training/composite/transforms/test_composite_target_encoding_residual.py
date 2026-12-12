@@ -1,17 +1,14 @@
-"""Tests for ``target_encoding_residual`` -- high-cardinality categorical
-target-encoding residual transform.
+"""Tests for ``target_encoding_residual`` -- high-cardinality categorical target-encoding residual transform.
 
 Coverage:
 - fit requires the ``groups`` (category) array; raises without it.
-- Empirical-Bayes smoothing: a singleton category shrinks toward the global
-  mean; a well-populated one keeps (near) its own raw mean.
+- Empirical-Bayes smoothing: a singleton category shrinks toward the global mean; a well-populated one keeps (near) its own raw mean.
 - Round-trip ``y -> T -> y'`` (rtol=1e-7).
 - Unseen category at predict falls back to the global mean (finite output).
 - domain_check: finite-y gate at fit; all-True at predict (y=None).
 - Registry: registered with ``requires_groups=True`` / ``requires_base=False``.
-- biz_value: on a target driven by a 50-level high-cardinality categorical +
-  noise, the target-encoding residual + a linear model beats raw-y linear by a
-  clear RMSE margin, and an unseen-category predict stays finite.
+- biz_value: on a target driven by a 50-level high-cardinality categorical + noise, the target-encoding residual + a linear model beats raw-y linear by a clear
+  RMSE margin, and an unseen-category predict stays finite.
 """
 
 from __future__ import annotations
@@ -77,8 +74,7 @@ class TestFit:
         assert p["global_mean"] == pytest.approx(8.5)
 
     def test_singleton_category_shrinks_toward_global(self) -> None:
-        """A tiny (singleton) category must be pulled toward the global mean by
-        the smoothing prior; a well-populated category stays near its own mean."""
+        """A tiny (singleton) category must be pulled toward the global mean by the smoothing prior; a well-populated category stays near its own mean."""
         rng = np.random.default_rng(1)
         # Big category 'A': 1000 rows around 0.0; singleton 'Z': one extreme row.
         y_big = rng.normal(loc=0.0, scale=1.0, size=1000)
@@ -89,8 +85,7 @@ class TestFit:
         global_mean = p["global_mean"]
         enc_z = p["encoding"]["Z"]
         enc_a = p["encoding"]["A"]
-        # Singleton 'Z' raw mean is 100 but smoothed = (100 + 20*gm)/(1+20),
-        # i.e. heavily pulled toward the global mean (far below 100).
+        # Singleton 'Z' raw mean is 100 but smoothed = (100 + 20*gm)/(1+20), i.e. heavily pulled toward the global mean (far below 100).
         assert enc_z < 0.5 * 100.0, "singleton must be shrunk toward global mean"
         assert abs(enc_z - global_mean) < abs(100.0 - global_mean), "singleton encoding must be closer to global mean than its raw mean"
         # Big category 'A' (1000 rows) barely shrinks -> stays near its own mean.
@@ -187,22 +182,16 @@ class TestRegistry:
 
 class TestBizValueTargetEncodingBeatsRawLinear:
     """DGP: y = category_effect(cat) + 2.0*x + noise, where ``cat`` is a 50-level
-    high-cardinality categorical whose per-level effect is a large random offset.
-    A plain linear model on raw y cannot encode the 50 category offsets from a
-    single numeric ``x`` feature (the category column is non-numeric and dropped),
-    so it pays the full category-effect variance as error. Removing the per-
-    category level via the target-encoding residual lets the SAME linear model
-    fit the clean ``2.0*x + noise`` residual -> a clear RMSE win.
+    high-cardinality categorical whose per-level effect is a large random offset. A plain linear model on raw y cannot encode the 50 category offsets from a single
+    numeric ``x`` feature (the category column is non-numeric and dropped), so it pays the full category-effect variance as error. Removing the per-category level
+    via the target-encoding residual lets the SAME linear model fit the clean ``2.0*x + noise`` residual -> a clear RMSE win.
 
-    Measured win (seed 0): raw-y linear RMSE ~9.9, composite RMSE ~1.0 (~9.5x).
-    Floor pinned conservatively at 3x below the measured ratio.
+    Measured win (seed 0): raw-y linear RMSE ~9.9, composite RMSE ~1.0 (~9.5x). Floor pinned conservatively at 3x below the measured ratio.
     """
 
     def _make_high_card_dgp(self, n: int = 4000, n_levels: int = 50, seed: int = 0):
-        # The per-category effect is a FIXED property of the DGP shared across
-        # train/test (drawn from a dedicated fixed seed), so a category's level
-        # learned at fit transfers to the same category at predict. Only x / cat
-        # assignment / noise vary with ``seed`` (the train vs test split).
+        # The per-category effect is a FIXED property of the DGP shared across train/test (drawn from a dedicated fixed seed), so a category's level learned at fit
+        # transfers to the same category at predict. Only x / cat assignment / noise vary with ``seed`` (the train vs test split).
         """Make high card dgp."""
         eff_rng = np.random.default_rng(20260611)
         level_effect = eff_rng.normal(loc=0.0, scale=10.0, size=n_levels)
@@ -228,8 +217,7 @@ class TestBizValueTargetEncodingBeatsRawLinear:
         base_lr.fit(df_tr[["x"]].to_numpy(), y_tr)
         rmse_raw = self._rmse(base_lr.predict(df_te[["x"]].to_numpy()), y_te)
 
-        # Composite: target-encoding residual removes the per-category level,
-        # the inner linear model fits the clean 2*x + noise residual.
+        # Composite: target-encoding residual removes the per-category level, the inner linear model fits the clean 2*x + noise residual.
         est = CompositeTargetEstimator(
             base_estimator=LinearRegression(),
             transform_name="target_encoding_residual",

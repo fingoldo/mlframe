@@ -144,7 +144,8 @@ def _table_terms(tab: np.ndarray, m: int, px: np.ndarray, py: np.ndarray) -> tup
 def _null_njit(row_m, col_m, n, n_perm, seed, min_rows, lf, debias):
     """The stratified CMI of ``n_perm`` random within-stratum permutation tables (permutation ``p`` seeded ``seed + p``); with ``debias`` the Miller-Madow corrected CMI clamped at zero.
 
-    A stratum's contribution is added right after its table is drawn (the plug-in sum in stratum order, as ``_cmi_from_counts`` adds them), so no ``(strata, x, y)`` array exists."""
+    A stratum's contribution is added right after its table is drawn (the plug-in sum in stratum order, as ``_cmi_from_counts`` adds them), so no ``(strata, x, y)`` array exists.
+    """
     n_s, n_x = row_m.shape
     n_y = col_m.shape[1]
     out = np.zeros(n_perm, dtype=np.float64)  # Intentional float64: statistic vector (null values), exact permutation ties

@@ -2,26 +2,19 @@
 
 WHY THIS LAYER
 --------------
-The MRMR / Hybrid public surface carries dozens of ``fe_*`` knobs, a Layer-54
-survivor provenance surface (``fe_provenance_``), a per-gate rejection ledger
-(``fe_rejection_ledger_``), and a Layer-99 meta-FE recommender -- but NO single
-human-readable accessor narrating "why these features / what did FE build /
-which gate dropped what / which knob would I turn". ``explain_selection()``
-assembles those existing artifacts into a one-screen narrative.
+The MRMR / Hybrid public surface carries dozens of ``fe_*`` knobs, a Layer-54 survivor provenance surface (``fe_provenance_``), a per-gate rejection ledger
+(``fe_rejection_ledger_``), and a Layer-99 meta-FE recommender -- but NO single human-readable accessor narrating "why these features / what did FE build /
+which gate dropped what / which knob would I turn". ``explain_selection()`` assembles those existing artifacts into a one-screen narrative.
 
-PURE ADDITIVE, FIT-ONLY, DEFAULT-ON. It's a method you call; no flag, no
-decision-logic change, zero accuracy risk.
+PURE ADDITIVE, FIT-ONLY, DEFAULT-ON. It's a method you call; no flag, no decision-logic change, zero accuracy risk.
 
 CONTRACTS PINNED
 ----------------
-* C1: on the canonical y = a**2/b + log(c)*sin(d) fixture (FE on), the report
-  NAMES (a) surviving engineered recipe kinds, (b) the BINDING rejection gate +
-  a margin band, (c) the recommender's chosen fe_* flags -- all in < 1 screen.
-* C2: a domain user can answer "why / what / what-would-I-turn" from the string
-  alone (readability: it contains the survivor section, the binding gate line,
-  the recommender line and the actionable hint).
-* C3: graceful degradation -- FE disabled -> empty-but-valid report (no crash,
-  still names the survivors, says no rejections); classification fixture ditto.
+* C1: on the canonical y = a**2/b + log(c)*sin(d) fixture (FE on), the report NAMES (a) surviving engineered recipe kinds, (b) the BINDING rejection gate + a
+  margin band, (c) the recommender's chosen fe_* flags -- all in < 1 screen.
+* C2: a domain user can answer "why / what / what-would-I-turn" from the string alone (readability: it contains the survivor section, the binding gate line, the
+  recommender line and the actionable hint).
+* C3: graceful degradation -- FE disabled -> empty-but-valid report (no crash, still names the survivors, says no rejections); classification fixture ditto.
 * C4: never raises; length is capped under one screen.
 """
 
@@ -54,9 +47,8 @@ def _mrmr(**overrides):
 
 
 def _canonical_frame(n: int = 800, seed: int = 7):
-    """The canonical y = a**2/b + log(c)*sin(d) fixture: a non-linear function of
-    four continuous inputs plus noise columns. Drives the synergy / hybrid-orth FE
-    search so survivors get engineered recipes AND the gates reject many candidates."""
+    """The canonical y = a**2/b + log(c)*sin(d) fixture: a non-linear function of four continuous inputs plus noise columns. Drives the synergy / hybrid-orth FE search
+    so survivors get engineered recipes AND the gates reject many candidates."""
     rng = np.random.default_rng(int(seed))
     a = rng.standard_normal(n)
     b = rng.uniform(0.5, 2.5, n)  # bounded away from 0
@@ -117,8 +109,7 @@ def test_explain_selection_names_recipes_binding_gate_and_flags():
 
 def test_canonical_report_surfaces_real_recipe_and_gate_with_margin():
     """biz_value: when FE actually builds + a gate actually binds, the report must
-    surface a GENUINE engineered recipe kind AND the binding gate with a numeric
-    margin band -- the readability payload a user needs."""
+    surface a GENUINE engineered recipe kind AND the binding gate with a numeric margin band -- the readability payload a user needs."""
     X, y = _canonical_frame()
     est = _fe_on()
     est.fit(X, y)
@@ -153,10 +144,9 @@ def test_explain_selection_graceful_with_fe_disabled():
     report = est.explain_selection()
     assert isinstance(report, str) and report
     low = report.lower()
-    # Graceful report: it names survivors and carries a COHERENT rejections section -- either "none" (when the
-    # gates dropped nothing) or a rejection summary. (fe_max_steps=0 turns off the iterative pair search, but the
-    # default-on discrete/basis operator families still run via the operator-only path, so candidates may be
-    # gated -- the report must describe that outcome either way.)
+    # Graceful report: it names survivors and carries a COHERENT rejections section -- either "none" (when the gates dropped nothing) or a rejection summary.
+    # (fe_max_steps=0 turns off the iterative pair search, but the default-on discrete/basis operator families still run via the operator-only path, so candidates may
+    # be gated -- the report must describe that outcome either way.)
     assert "surviving features" in low
     assert "no fe candidate was dropped" in low or "rejections: none" in low or "candidates dropped" in low or "binding gate" in low, report
     assert "fe recommender" in low

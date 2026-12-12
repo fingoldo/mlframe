@@ -1,21 +1,17 @@
 """Training-curve panels: train vs validation metric over boosting iterations.
 
-``compose_training_curve_figure`` turns the generic per-metric history extracted from a
-fitted gradient-booster (lgb ``evals_result_`` / xgb ``evals_result()`` /
-catboost ``get_evals_result()``) into a FigureSpec with one LinePanelSpec per metric:
-train and validation curves vs iteration, the early-stopping iteration marked with a
-vline, and the post-ES iterations shaded. Train/val divergence after the ES point is the
-overfitting signal the panel exists to expose.
+``compose_training_curve_figure`` turns the generic per-metric history extracted from a fitted gradient-booster (lgb ``evals_result_`` / xgb ``evals_result()``
+/ catboost ``get_evals_result()``) into a FigureSpec with one LinePanelSpec per metric:
+train and validation curves vs iteration, the early-stopping iteration marked with a vline, and the post-ES iterations shaded. Train/val divergence after the ES
+point is the overfitting signal the panel exists to expose.
 
 History shape (backend-agnostic)::
 
     {metric_name: {"train": [...], "val": [...]}}
 
-Each split list is the per-iteration metric. ``train`` / ``val`` are the only recognised
-split keys (case-insensitive aliases ``valid`` / ``validation`` / ``test`` map to ``val``);
-a metric may carry either or both. The integrator normalises a raw ``evals_result_`` into
-this shape before calling -- the composer only consumes the normalised dict so it is
-trivially testable on synthetic histories.
+Each split list is the per-iteration metric. ``train`` / ``val`` are the only recognised split keys (case-insensitive aliases ``valid`` / ``validation`` /
+``test`` map to ``val``); a metric may carry either or both. The integrator normalises a raw ``evals_result_`` into this shape before calling -- the composer
+only consumes the normalised dict so it is trivially testable on synthetic histories.
 """
 
 from __future__ import annotations
@@ -56,8 +52,7 @@ def normalize_history(
                 canon = "val"
             else:
                 continue
-            # First alias wins: a booster never emits two train-like keys for one metric, and
-            # silently overwriting would hide a caller bug rather than surface it.
+            # First alias wins: a booster never emits two train-like keys for one metric, and silently overwriting would hide a caller bug rather than surface it.
             if canon in norm:
                 continue
             arr = np.asarray(series, dtype=np.float64).ravel()
@@ -79,12 +74,11 @@ _HIGHER_IS_BETTER_METRICS = frozenset({"auc", "roc_auc", "aucpr", "pr_auc", "ave
 def _sampled_positions(length: int, n_iter: int, metric_period: Optional[int]) -> Optional[np.ndarray]:
     """Iteration positions of a series the booster recorded only every ``metric_period`` iterations, else None.
 
-    CatBoost with ``metric_period=k`` logs the learn metric at iterations 0, k, 2k, ... (plus, in some versions, the
-    final one), while the validation metric is logged EVERY iteration (early stopping needs it), so the two arrays have
-    different lengths. The positions are returned only when ``length`` matches that grid exactly, with or without the
-    final iteration; a series that is short for another reason (an eval set that genuinely stopped early) returns None
-    and must not be stretched. A production CatBoost chart (metric_period=5, 259 iterations) drew the train curve
-    ending at iteration 51 because its 52 points lacked the final iteration and only the 53-point grid was accepted.
+    CatBoost with ``metric_period=k`` logs the learn metric at iterations 0, k, 2k, ... (plus, in some versions, the final one), while the validation metric is
+    logged EVERY iteration (early stopping needs it), so the two arrays have different lengths. The positions are returned only when ``length`` matches that grid
+    exactly, with or without the final iteration; a series that is short for another reason (an eval set that genuinely stopped early) returns None and must not be
+    stretched. A production CatBoost chart (metric_period=5, 259 iterations) drew the train curve ending at iteration 51 because its 52 points lacked the final
+    iteration and only the 53-point grid was accepted.
     """
     if length < 2 or n_iter < 2:
         return None
@@ -140,10 +134,9 @@ def _metric_panel(
         n_iter = max(n_iter, splits["val"].shape[0])
 
     x = np.arange(n_iter, dtype=np.float64)
-    # Shared x requires every series to span n_iter. A series recorded every ``metric_period`` iterations is placed at
-    # its real iterations and interpolated onto the grid; plotting it against its array index instead squashed it
-    # k-fold (the CatBoost train curve "ended" at iteration ~n/5) and paired train[i] with val[i] from different
-    # iterations in the gap numbers. A series that genuinely stopped early is right-padded with NaN (renders as a gap).
+    # Shared x requires every series to span n_iter. A series recorded every ``metric_period`` iterations is placed at its real iterations and interpolated onto the
+    # grid; plotting it against its array index instead squashed it k-fold (the CatBoost train curve "ended" at iteration ~n/5) and paired train[i] with val[i] from
+    # different iterations in the gap numbers. A series that genuinely stopped early is right-padded with NaN (renders as a gap).
     if any(s.shape[0] != n_iter for s in series):
         _aligned = []
         for s in series:
@@ -224,12 +217,10 @@ def compose_training_curve_figure(
 
     Inputs:
     - ``history``: ``{metric_name: {"train": [...], "val": [...]}}`` (aliases tolerated).
-    - ``es_iteration``: the early-stopping iteration; marked with a vline + post-ES shading on
-      every panel. ``None`` (no early stopping) draws plain curves. Out-of-range values are
-      ignored gracefully (no marker) rather than raising.
+    - ``es_iteration``: the early-stopping iteration; marked with a vline + post-ES shading on every panel. ``None`` (no early stopping) draws plain curves.
+      Out-of-range values are ignored gracefully (no marker) rather than raising.
     - ``metrics``: optional explicit ordering / subset of metric names; default = history order.
-    - ``metric_period``: the booster's metric-logging period; a series logged every k-th iteration is placed at its
-      real iterations instead of its array index.
+    - ``metric_period``: the booster's metric-logging period; a series logged every k-th iteration is placed at its real iterations instead of its array index.
     """
     norm = normalize_history(history)
     if not norm:

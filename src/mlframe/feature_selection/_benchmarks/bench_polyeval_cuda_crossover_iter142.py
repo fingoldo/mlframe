@@ -1,14 +1,12 @@
 """iter142 microbench: polyeval_dispatch njit / njit_par / cuda crossover on the running host.
 
-Measures the three polyeval backends (``_NJIT_FUNCS`` single-thread Horner, ``_NJIT_PAR_FUNCS`` prange,
-``_polyeval_cuda`` RawKernel incl. H2D+D2H) across n in {1e4, 3e4, 1e5, 5e5, 1e6} for the hermite basis,
-to find the real njit_par->cuda crossover on THIS GPU and compare it to the source-default ``_CUDA_THRESHOLD``
+Measures the three polyeval backends (``_NJIT_FUNCS`` single-thread Horner, ``_NJIT_PAR_FUNCS`` prange, ``_polyeval_cuda`` RawKernel incl. H2D+D2H) across n in
+{1e4, 3e4, 1e5, 5e5, 1e6} for the hermite basis, to find the real njit_par->cuda crossover on THIS GPU and compare it to the source-default ``_CUDA_THRESHOLD``
 (500000, derived on an old GTX 1050 Ti and DEFERRED because cupy was broken on the dev box at the time).
 
-The cuda path includes the full host<->device round trip, so it is the honest end-to-end cost the dispatcher
-pays. All three backends are bit-identical up to FP reduction-order (Horner is the same recurrence; prange and
-the per-thread cuda kernel both evaluate the identical Horner polynomial per element with no cross-element
-reduction), so any crossover change is a pure routing recalibration with zero numeric impact.
+The cuda path includes the full host<->device round trip, so it is the honest end-to-end cost the dispatcher pays. All three backends are bit-identical up to FP
+reduction-order (Horner is the same recurrence; prange and the per-thread cuda kernel both evaluate the identical Horner polynomial per element with no
+cross-element reduction), so any crossover change is a pure routing recalibration with zero numeric impact.
 
 Run in its own subprocess so a native cupy crash cannot take down the calling session.
 

@@ -1,7 +1,6 @@
 """Renderer-agnostic helpers shared by the matplotlib and plotly renderers.
 
-Both renderers thin heatmap tick labels the same way and need the same
-finite value-range over a matrix for cell-text color resolution; the single
+Both renderers thin heatmap tick labels the same way and need the same finite value-range over a matrix for cell-text color resolution; the single
 implementation lives here so the two backends can't drift.
 """
 from __future__ import annotations
@@ -21,9 +20,8 @@ _HEATMAP_MAX_TICKS = 8
 # Renderer-level safety nets for a spec carrying raw large-n data. Builders are expected to pre-sample /
 # pre-bin, but a renderer is public API and must not embed n values into an output file.
 #
-# These three were declared INDEPENDENTLY in both renderers with identical values. Two copies of a number
-# whose whole purpose is that both backends behave the same is a drift waiting to happen: changing one and
-# not the other yields two different charts from one spec, and nothing anywhere would flag it. Single
+# These three were declared INDEPENDENTLY in both renderers with identical values. Two copies of a number whose whole purpose is that both backends behave the
+# same is a drift waiting to happen: changing one and not the other yields two different charts from one spec, and nothing anywhere would flag it. Single
 # definition here; both backends import it.
 _SCATTER_MAX_POINTS = 50_000
 _HIST_PREBIN_THRESHOLD = 50_000
@@ -31,14 +29,12 @@ _HEATMAP_CELL_TEXT_MAX = 400
 # Cap for ONE bar-category label. Both backends rotate these labels already, so the cap is a safety valve
 # against a pathological generated name (a 200-char column) blowing out the axis, not routine shortening.
 _BAR_LABEL_MAXLEN = 60
-# matplotlib's default figure dpi. ``FigureSpec.figsize`` is in matplotlib inches, so both backends must use
-# the same px-per-inch or one spec yields two differently-sized figures -- and anything that converts a plotly
-# pixel extent back to inches (the heatmap tick budget) has to use the same number.
+# matplotlib's default figure dpi. ``FigureSpec.figsize`` is in matplotlib inches, so both backends must use the same px-per-inch or one spec yields two
+# differently-sized figures -- and anything that converts a plotly pixel extent back to inches (the heatmap tick budget) has to use the same number.
 PX_PER_INCH = 100
-# How many node labels a network panel may print. Edges are already capped; the LABELS never were, so a
-# friend graph at its default 200 nodes printed 200 names of ~35 chars over each other in the middle of the
-# panel -- at 120 nodes it is already an unreadable mat. The kept names are the biggest nodes, because
-# node_size carries the importance the graph is drawn to show; the rest keep their marker and their hover.
+# How many node labels a network panel may print. Edges are already capped; the LABELS never were, so a friend graph at its default 200 nodes printed 200 names of
+# ~35 chars over each other in the middle of the panel -- at 120 nodes it is already an unreadable mat. The kept names are the biggest nodes, because node_size
+# carries the importance the graph is drawn to show; the rest keep their marker and their hover.
 _NETWORK_MAX_LABELS = 25
 
 
@@ -83,13 +79,11 @@ def network_label_indices(node_size: np.ndarray, max_labels: int = _NETWORK_MAX_
 def plotly_axis_suffix(fig: Any, row: int, col: int, n_cols: int) -> str:
     """Axis-number suffix for the subplot at 1-based ``(row, col)``: ``""`` for the first, else ``"4"`` etc.
 
-    Read from ``fig._grid_ref``, which records the axes plotly ACTUALLY allocated, rather than computed as
-    ``(row - 1) * n_cols + col``. That arithmetic assumes every grid cell got an axis, but the renderer
-    deliberately passes ``None`` in ``specs`` for empty cells, so plotly allocates nothing there and the
-    numbering of every later cell shifts: on ``panels = ((line_a, None), (line_b, heat))`` the arithmetic yields
-    4 for ``line_b``, writing its hovertemplate under a key no trace is bound to and putting ``heat``'s lookups
-    off by one. ``_axis_ref`` feeds ``scaleanchor``, so an ``equal_aspect`` scatter in a grid with a hole would
-    square itself against the wrong axis.
+    Read from ``fig._grid_ref``, which records the axes plotly ACTUALLY allocated, rather than computed as ``(row - 1) * n_cols + col``. That arithmetic assumes
+    every grid cell got an axis, but the renderer deliberately passes ``None`` in ``specs`` for empty cells, so plotly allocates nothing there and the numbering of
+    every later cell shifts: on ``panels = ((line_a, None), (line_b, heat))`` the arithmetic yields 4 for ``line_b``, writing its hovertemplate under a key no trace
+    is bound to and putting ``heat``'s lookups off by one. ``_axis_ref`` feeds ``scaleanchor``, so an ``equal_aspect`` scatter in a grid with a hole would square
+    itself against the wrong axis.
 
     Falls back to the arithmetic when the grid is unreadable, which is what every caller did before.
     """
@@ -103,26 +97,22 @@ def plotly_axis_suffix(fig: Any, row: int, col: int, n_cols: int) -> str:
 
 
 def truncate_bar_label(label: Any, maxlen: Optional[int] = None, keep_tail: int = 0) -> str:
-    """Shorten one bar-category label to ``maxlen`` chars (``_BAR_LABEL_MAXLEN`` when ``None`` -- a
-    builder whose combo labels genuinely need more room, e.g. a multi-feature slice description, passes
-    its own wider budget via ``BarPanelSpec.label_maxlen`` rather than everyone sharing one constant).
+    """Shorten one bar-category label to ``maxlen`` chars (``_BAR_LABEL_MAXLEN`` when ``None`` -- a builder whose combo labels genuinely need more room, e.g. a
+    multi-feature slice description, passes its own wider budget via ``BarPanelSpec.label_maxlen`` rather than everyone sharing one constant).
 
-    ``keep_tail`` > 0 switches to a MIDDLE ellipsis, preserving that many trailing characters: for a label
-    whose builder appended a payload the panel title refers to, cutting the tail throws away the part the
-    reader was told to look for.
+    ``keep_tail`` > 0 switches to a MIDDLE ellipsis, preserving that many trailing characters: for a label whose builder appended a payload the panel title refers
+    to, cutting the tail throws away the part the reader was told to look for.
 
-    Single definition on purpose: both renderers need byte-identical label text or the same spec yields two
-    differently-labelled charts, and two copies of a truncation rule is exactly the drift this module exists
-    to prevent (see the shared threshold constants above).
+    Single definition on purpose: both renderers need byte-identical label text or the same spec yields two differently-labelled charts, and two copies of a
+    truncation rule is exactly the drift this module exists to prevent (see the shared threshold constants above).
     """
     maxlen = maxlen if maxlen is not None else _BAR_LABEL_MAXLEN
     s = str(label)
     if len(s) <= maxlen:
         return s
     if keep_tail > 0:
-        # Middle ellipsis. Some builders append the payload their own panel title promises the label carries
-        # -- slice_finder's "(n=12_345, 2.31x)", category_discriminability's "(n=248, p=0.35)" -- and a
-        # head-preserving cut deletes exactly that, leaving the chart documenting a field it does not render.
+        # Middle ellipsis. Some builders append the payload their own panel title promises the label carries -- slice_finder's "(n=12_345, 2.31x)",
+        # category_discriminability's "(n=248, p=0.35)" -- and a head-preserving cut deletes exactly that, leaving the chart documenting a field it does not render.
         # Keeping both ends costs the middle of a long generated name, which is the least identifying part.
         head = max(1, maxlen - keep_tail - 3)
         return s[:head] + "..." + s[-keep_tail:]
@@ -139,10 +129,9 @@ _TICK_LABEL_LEADING = 1.7
 def rotated_tick_pitch_in(fontsize: float, rotation_deg: float) -> float:
     """Spacing along the axis that keeps ROTATED tick labels from touching.
 
-    Rotated labels are parallel lines, so two of them clear each other only when the gap MEASURED
-    PERPENDICULAR to their own direction is a full line height -- which makes the spacing needed along the
-    axis grow as ``1 / sin(theta)``. Budgeting a rotated axis at the unrotated line height instead put
-    thirty ``8.77e+03``-style labels under a seven-inch heatmap, each one overlapping its neighbour.
+    Rotated labels are parallel lines, so two of them clear each other only when the gap MEASURED PERPENDICULAR to their own direction is a full line height --
+    which makes the spacing needed along the axis grow as ``1 / sin(theta)``. Budgeting a rotated axis at the unrotated line height instead put thirty
+    ``8.77e+03``-style labels under a seven-inch heatmap, each one overlapping its neighbour.
     """
     line_h_in = float(fontsize) * _TICK_LABEL_LEADING / 72.0
     theta = math.radians(min(abs(float(rotation_deg)), 90.0))
@@ -158,14 +147,11 @@ def non_colliding_label_indices(
 ) -> list:
     """Which of a set of point labels can be drawn without any two of them overlapping.
 
-    Capping the COUNT of labels is not the same as making them readable: on a graph whose nodes collapse
-    into one region, the surviving labels land on top of each other and print as a smudge. This walks the
-    labels in ``priority`` order (highest first, then input order) and keeps one only when its box clears
-    every box already kept, so what is drawn is always legible -- fewer labels on a crowded panel, all of
-    them on a sparse one.
+    Capping the COUNT of labels is not the same as making them readable: on a graph whose nodes collapse into one region, the surviving labels land on top of each
+    other and print as a smudge. This walks the labels in ``priority`` order (highest first, then input order) and keeps one only when its box clears every box
+    already kept, so what is drawn is always legible -- fewer labels on a crowded panel, all of them on a sparse one.
 
-    Boxes are measured in DATA units, from the panel's own extent, so the same call works for either
-    backend and for any axis scale the caller has already resolved.
+    Boxes are measured in DATA units, from the panel's own extent, so the same call works for either backend and for any axis scale the caller has already resolved.
     """
     xs_a = np.asarray(xs, dtype=float).ravel()
     ys_a = np.asarray(ys, dtype=float).ravel()
@@ -197,10 +183,9 @@ def non_colliding_label_indices(
 def stagger_label_rows(xs: Any, texts: Any, *, fontsize: float, x_span: float, width_in: float, max_rows: int = 3) -> list:
     """Which stacked row each label should sit in so that no two on the same row touch.
 
-    Alternating by INDEX keeps a pair of neighbours apart and does nothing for three change points a few
-    pixels apart -- rows 0, 1, 0 puts the first and third back on top of each other. Walking the labels in
-    x order and giving each the lowest row whose current occupant it clears handles any number of them,
-    and falls back to the alternating behaviour once ``max_rows`` is exhausted.
+    Alternating by INDEX keeps a pair of neighbours apart and does nothing for three change points a few pixels apart -- rows 0, 1, 0 puts the first and third back
+    on top of each other. Walking the labels in x order and giving each the lowest row whose current occupant it clears handles any number of them, and falls back
+    to the alternating behaviour once ``max_rows`` is exhausted.
     """
     xs_a = np.asarray(xs, dtype=float).ravel()
     labels = [str(t) for t in texts]
@@ -228,10 +213,9 @@ def stagger_label_rows(xs: Any, texts: Any, *, fontsize: float, x_span: float, w
 def log_axis_dropped_note(heights: Any, yscale: str) -> Optional[str]:
     """A note naming how many bars a log axis cannot show, or ``None`` when it can show them all.
 
-    ``log(0)`` is undefined, so an empty bin on a log-scaled histogram is not drawn small -- it is not drawn
-    at all, and neither backend says so. On a long-tailed column that is most of the axis: a 30-bin
-    histogram of a tight cluster plus one far outlier loses 24 bars, and the reader sees six with nothing
-    indicating the gaps between them are empty rather than unplotted.
+    ``log(0)`` is undefined, so an empty bin on a log-scaled histogram is not drawn small -- it is not drawn at all, and neither backend says so. On a long-tailed
+    column that is most of the axis: a 30-bin histogram of a tight cluster plus one far outlier loses 24 bars, and the reader sees six with nothing indicating the
+    gaps between them are empty rather than unplotted.
     """
     if yscale != "log":
         return None
@@ -255,11 +239,9 @@ def label_width_pitch_in(labels: Any, fontsize: float) -> float:
 def ticks_that_fit(extent_in: Optional[float], n: int, *, floor: int = _HEATMAP_MAX_TICKS, pitch_in: float = _TICK_LABEL_PITCH_IN) -> int:
     """How many tick labels fit along an axis ``extent_in`` inches long, never fewer than ``floor``.
 
-    A fixed cap is wrong in both directions. A drift heatmap deliberately GROWS its figure with the feature
-    count -- 40 rows over 14 inches -- and then named 8 of them, wasting the height it just bought and leaving
-    the reader unable to tell which feature a row is. A small panel, meanwhile, cannot hold 8 rotated names.
-    Deriving the count from the axis's real extent tracks both, and the floor keeps the old behaviour whenever
-    the extent is unknown or tiny.
+    A fixed cap is wrong in both directions. A drift heatmap deliberately GROWS its figure with the feature count -- 40 rows over 14 inches -- and then named 8 of
+    them, wasting the height it just bought and leaving the reader unable to tell which feature a row is. A small panel, meanwhile, cannot hold 8 rotated names.
+    Deriving the count from the axis's real extent tracks both, and the floor keeps the old behaviour whenever the extent is unknown or tiny.
 
     ``pitch_in`` defaults to one stacked line height, which is what a vertical axis of horizontal labels
     needs. A rotated axis needs more room per label: pass ``rotated_tick_pitch_in(...)``.
@@ -294,13 +276,11 @@ def heatmap_value_to_index(lo: float, hi: float, n_bins: int) -> Callable[[float
 
     Both renderers draw the y=x reference and the robust trend line in BIN-INDEX space while
     ``robust_fit_endpoints`` returns VALUE space, so both need this map. It lives here because they diverged:
-    the plotly side rounded AND clamped the result to a category label, which MOVES an extrapolated endpoint to
-    the axis edge and therefore changes the drawn segment's SLOPE -- defeating the panel's stated purpose, which
-    is to make a systematic slope bias visible. matplotlib applied the affine map alone and let the axis limits
-    clip the segment, which keeps the slope of the visible portion correct.
+    the plotly side rounded AND clamped the result to a category label, which MOVES an extrapolated endpoint to the axis edge and therefore changes the drawn
+    segment's SLOPE -- defeating the panel's stated purpose, which is to make a systematic slope bias visible. matplotlib applied the affine map alone and let the
+    axis limits clip the segment, which keeps the slope of the visible portion correct.
 
-    The map is deliberately NOT clamped: a caller that needs clipping sets axis limits, which clips the drawn
-    line without moving its endpoints.
+    The map is deliberately NOT clamped: a caller that needs clipping sets axis limits, which clips the drawn line without moving its endpoints.
     """
     span = float(hi) - float(lo)
     scale = (float(n_bins) - 1.0) / span if span > 0 else 0.0
@@ -315,10 +295,9 @@ def heatmap_value_to_index(lo: float, hi: float, n_bins: int) -> Callable[[float
 def histogram_bar_extent(bin_centers: Any, width: Any) -> Tuple[Optional[float], Optional[float]]:
     """``(left_edge_of_first_bar, right_edge_of_last_bar)`` for a pre-binned bar panel.
 
-    ``width`` is a scalar for evenly-spaced bins and a per-bar array for uneven ones, so halving it wholesale
-    raises on the array case -- which is how a per-bar width first reached production as a ``TypeError`` from a
-    plotly worker rather than as a wrong-looking chart. Both backends anchor their Normal-overlay grid on this
-    pair and both got it wrong the same way, so the arithmetic lives here once.
+    ``width`` is a scalar for evenly-spaced bins and a per-bar array for uneven ones, so halving it wholesale raises on the array case -- which is how a per-bar
+    width first reached production as a ``TypeError`` from a plotly worker rather than as a wrong-looking chart. Both backends anchor their Normal-overlay grid on
+    this pair and both got it wrong the same way, so the arithmetic lives here once.
     """
     centres = np.asarray(bin_centers)
     if centres.size == 0:
@@ -332,9 +311,8 @@ def histogram_bar_extent(bin_centers: Any, width: Any) -> Tuple[Optional[float],
 def select_per_point(value: Any, mask: np.ndarray, n: int) -> Any:
     """Narrow ``value`` to ``mask`` when it is a per-point array of length ``n``; return it untouched otherwise.
 
-    Splitting a scatter into two traces (filled observations, hollow weak ones) has to carry every per-point
-    field along -- sizes, colours -- while leaving the scalar style fields alone. Both backends need exactly
-    this test, and getting it wrong is silent: a size array that is not narrowed either raises or, worse,
+    Splitting a scatter into two traces (filled observations, hollow weak ones) has to carry every per-point field along -- sizes, colours -- while leaving the
+    scalar style fields alone. Both backends need exactly this test, and getting it wrong is silent: a size array that is not narrowed either raises or, worse,
     pairs each point with another point's size.
     """
     if isinstance(value, np.ndarray) and len(value) == n:
@@ -345,9 +323,8 @@ def select_per_point(value: Any, mask: np.ndarray, n: int) -> Any:
 def low_evidence_mask(indices: Any, n: int) -> np.ndarray:
     """Boolean mask over ``n`` points marking those a builder flagged as resting on too little data.
 
-    Shared so the two backends cannot disagree about WHICH points are unreadable: a bin drawn hollow in the PNG
-    and solid in the interactive HTML is one chart contradicting itself. Out-of-range indices are dropped rather
-    than raising, because this only controls emphasis.
+    Shared so the two backends cannot disagree about WHICH points are unreadable: a bin drawn hollow in the PNG and solid in the interactive HTML is one chart
+    contradicting itself. Out-of-range indices are dropped rather than raising, because this only controls emphasis.
     """
     mask = np.zeros(max(int(n), 0), dtype=bool)
     if indices is None or mask.size == 0:
@@ -384,9 +361,8 @@ def _per_series_flags(flag, n: int):
 _PANEL_TITLE_WRAP_CHARS = 46
 _TITLE_REF_WIDTH_IN = 6.0
 
-# Typography both renderers draw with. Sizes used to be declared per backend and had drifted -- captions at
-# 7pt on one and 9pt on the other, panel titles at 10 vs 11 -- so one FigureSpec read as two documents. A
-# wrap budget must also be measured at the size actually drawn: plotly wrapped its caption against 10pt and
+# Typography both renderers draw with. Sizes used to be declared per backend and had drifted -- captions at 7pt on one and 9pt on the other, panel titles at 10 vs
+# 11 -- so one FigureSpec read as two documents. A wrap budget must also be measured at the size actually drawn: plotly wrapped its caption against 10pt and
 # rendered it at 9, and reused the narrower SUPTITLE budget for the wider caption band.
 PANEL_TITLE_FONTSIZE = 10
 SUPTITLE_WRAP_CHARS = 90
@@ -394,11 +370,9 @@ CAPTION_FONTSIZE = 7
 CAPTION_WRAP_CHARS = 110
 
 
-# Per-fontsize character-advance tables. One table serves every string at that size, so the font is touched
-# once per size per process rather than once per line. Guarded because ``render_and_save`` renders its backends
-# CONCURRENTLY in a thread pool, and both call in here: without the lock two threads racing on the same new size
-# each build their own table (matplotlib's font machinery is not reentrant, and the wasted build is the benign
-# half of the problem).
+# Per-fontsize character-advance tables. One table serves every string at that size, so the font is touched once per size per process rather than once per line.
+# Guarded because ``render_and_save`` renders its backends CONCURRENTLY in a thread pool, and both call in here: without the lock two threads racing on the same
+# new size each build their own table (matplotlib's font machinery is not reentrant, and the wasted build is the benign half of the problem).
 _CHAR_ADVANCE_CACHE: dict = {}
 _CHAR_ADVANCE_LOCK = threading.Lock()
 # Left+right breathing room reserved when fitting text to the figure width, in inches.
@@ -410,10 +384,9 @@ def _char_advances(fontsize: float) -> dict:
 
     This replaced measuring each candidate LINE with ``matplotlib.textpath.TextPath``, which rasterises glyph
     outlines: at ~8 ms a call, greedily wrapping one 40-word headline cost **4.2 seconds**, and a suite rendering
-    hundreds of charts hit the renderer's 60 s per-figure timeout. Advances are what a font actually lays text
-    out with, the table is 95 entries built in ~14 ms per size, and summing it is ~10 us per line -- validated
-    against matplotlib's own ``get_text_width_height_descent`` to within 0.11% on realistic titles, which is far
-    inside the margin already reserved at each side of the figure.
+    hundreds of charts hit the renderer's 60 s per-figure timeout. Advances are what a font actually lays text out with, the table is 95 entries built in ~14 ms per
+    size, and summing it is ~10 us per line -- validated against matplotlib's own ``get_text_width_height_descent`` to within 0.11% on realistic titles, which is
+    far inside the margin already reserved at each side of the figure.
     """
     from matplotlib import font_manager, ft2font
 
@@ -422,9 +395,8 @@ def _char_advances(fontsize: float) -> dict:
         under_lock: "dict | None" = _CHAR_ADVANCE_CACHE.get(fontsize)
         if under_lock is not None:
             return under_lock
-        # The STORE happens here, under the lock that guards it, rather than inside the builder. A builder that
-        # writes a cache while its CALLER holds the lock is the "locked elsewhere, unlocked here" shape: the
-        # module greps as lock-aware, so a later caller that forgets the lock still reads as correct.
+        # The STORE happens here, under the lock that guards it, rather than inside the builder. A builder that writes a cache while its CALLER holds the lock is the
+        # "locked elsewhere, unlocked here" shape: the module greps as lock-aware, so a later caller that forgets the lock still reads as correct.
         table = _build_char_advances(fontsize, font_manager, ft2font)
         _CHAR_ADVANCE_CACHE[fontsize] = table
         return table
@@ -452,10 +424,9 @@ def _build_char_advances(fontsize: float, font_manager: Any, ft2font: Any) -> di
 def measured_text_width_pt(text: str, fontsize: float) -> float:
     """Width of ``text`` in points, measured on the ACTIVE font rather than counted in characters.
 
-    A character budget is a guess about the font: proportional faces put ``i`` and ``W`` an order of
-    magnitude apart, so one constant is simultaneously too generous for a title full of capitals and far too
-    stingy for a run of digits and punctuation -- which is exactly what a metrics headline is. Summing real
-    advances removes the guess without paying for glyph outlines.
+    A character budget is a guess about the font: proportional faces put ``i`` and ``W`` an order of magnitude apart, so one constant is simultaneously too generous
+    for a title full of capitals and far too stingy for a run of digits and punctuation -- which is exactly what a metrics headline is. Summing real advances
+    removes the guess without paying for glyph outlines.
     """
     table = _char_advances(fontsize)
     default = table["\x00default"]
@@ -465,9 +436,8 @@ def measured_text_width_pt(text: str, fontsize: float) -> float:
 def _split_overlong_word(word: str, fontsize: float, budget_pt: float) -> list[str]:
     """Break one token that is wider than the whole line into measured pieces.
 
-    A generated column name, a file path or a serialised param dict carries no spaces, so a space-only wrapper
-    leaves it whole and it runs straight out of the panel. The cut point is found by bisection on the MEASURED
-    prefix width -- about log2(len) measurements rather than one per character.
+    A generated column name, a file path or a serialised param dict carries no spaces, so a space-only wrapper leaves it whole and it runs straight out of the
+    panel. The cut point is found by bisection on the MEASURED prefix width -- about log2(len) measurements rather than one per character.
     """
     pieces: list[str] = []
     rest = word
@@ -489,14 +459,12 @@ def _split_overlong_word(word: str, fontsize: float, budget_pt: float) -> list[s
 def wrap_text_to_width(text: Any, *, fontsize: float, width_in: float, fallback_chars: int = 90, break_long_words: bool = False) -> list[str]:
     """Wrap ``text`` to the real width of a ``width_in``-inch figure, measuring the font instead of counting characters.
 
-    The fixed character budgets this replaces (90 for a suptitle, 110 for a caption) were calibrated once and
-    then applied at every figure width and font size, so a wide figure folded its headline into a narrow
-    ragged column with a third of the width unused -- the text was being broken by an assumption, not by the
-    edge of the canvas.
+    The fixed character budgets this replaces (90 for a suptitle, 110 for a caption) were calibrated once and then applied at every figure width and font size, so a
+    wide figure folded its headline into a narrow ragged column with a third of the width unused -- the text was being broken by an assumption, not by the edge of
+    the canvas.
 
-    An explicit line break in the text is honoured: each segment is wrapped independently, so a deliberate
-    break survives. Any measurement failure falls back to the character budget: this only controls text
-    layout and must never raise.
+    An explicit line break in the text is honoured: each segment is wrapped independently, so a deliberate break survives. Any measurement failure falls back to the
+    character budget: this only controls text layout and must never raise.
     """
     lines_in = str(text).splitlines()
     if not lines_in:
@@ -532,9 +500,8 @@ def wrap_text_to_width(text: Any, *, fontsize: float, width_in: float, fallback_
 def panel_title_wrap_chars(figsize: Any, cols: int = 1) -> int:
     """Chars-per-line budget for a panel title, scaled to that panel's actual width.
 
-    ``figsize`` is the whole figure's (width, height) in inches; ``cols`` the grid's column count, so the
-    per-panel width is ``figsize[0] / cols``. Returns the calibration constant unchanged for a panel of the
-    reference width, and grows/shrinks proportionally either side of it. A non-subscriptable / malformed
+    ``figsize`` is the whole figure's (width, height) in inches; ``cols`` the grid's column count, so the per-panel width is ``figsize[0] / cols``. Returns the
+    calibration constant unchanged for a panel of the reference width, and grows/shrinks proportionally either side of it. A non-subscriptable / malformed
     ``figsize`` falls back to the reference width rather than raising -- this only controls text layout.
     """
     try:
@@ -548,16 +515,13 @@ def panel_title_wrap_chars(figsize: Any, cols: int = 1) -> int:
 def wrap_annotation_text(text: Any, panel_width_in: float, fontsize: float) -> str:
     """Wrap free-text panel content to the panel's own character budget, breaking over-long tokens.
 
-    Neither backend wraps this correctly on its own. matplotlib's ``wrap=True`` measures against the FIGURE box, not
-    the axes -- for centred text it allows ``2 * min(dist_to_fig_left, dist_to_fig_right)``, measured at 643.8 px
-    inside a 532.9 px panel, 21% too wide -- and it only ever breaks at spaces, so a single long token
-    (``DummyClassifier(strategy=prior)``, a file path, a metric dict) is never broken at all and runs straight into
-    the neighbouring panel. plotly does not wrap free text whatsoever, and paints annotations ABOVE traces, so the
-    overflow lands visually on top of whatever sits beside it.
+    Neither backend wraps this correctly on its own. matplotlib's ``wrap=True`` measures against the FIGURE box, not the axes -- for centred text it allows ``2 *
+    min(dist_to_fig_left, dist_to_fig_right)``, measured at 643.8 px inside a 532.9 px panel, 21% too wide -- and it only ever breaks at spaces, so a single long
+    token (``DummyClassifier(strategy=prior)``, a file path, a metric dict) is never broken at all and runs straight into the neighbouring panel. plotly does not
+    wrap free text whatsoever, and paints annotations ABOVE traces, so the overflow lands visually on top of whatever sits beside it.
 
-    The line is now bounded by MEASURED glyph widths rather than by an assumed ~0.6 em average advance. That
-    assumption is wrong in both directions on the text this actually wraps: a metric dict is mostly digits and
-    punctuation (narrower, so the panel went under-filled) while a class name in CamelCase is mostly capitals
+    The line is now bounded by MEASURED glyph widths rather than by an assumed ~0.6 em average advance. That assumption is wrong in both directions on the text this
+    actually wraps: a metric dict is mostly digits and punctuation (narrower, so the panel went under-filled) while a class name in CamelCase is mostly capitals
     (wider, so it still overflowed the panel the budget was supposed to protect).
     """
     usable_in = max(float(panel_width_in) * 0.92, 0.5)  # leave a small margin inside the panel
@@ -574,9 +538,8 @@ def wrap_annotation_text(text: Any, panel_width_in: float, fontsize: float) -> s
 def wrap_title_lines(text: Any, width: int) -> list[str]:
     """Wrap ``text`` to ``width`` chars/line, wrapping each ``\n``-delimited segment INDEPENDENTLY.
 
-    Preserving explicit breaks matters: ``textwrap.wrap`` treats a newline as ordinary whitespace, so
-    feeding it a title that already carries deliberate breaks silently collapses and re-flows them. Callers
-    build these titles with intentional structure (e.g. one line per metric family), which must survive.
+    Preserving explicit breaks matters: ``textwrap.wrap`` treats a newline as ordinary whitespace, so feeding it a title that already carries deliberate breaks
+    silently collapses and re-flows them. Callers build these titles with intentional structure (e.g. one line per metric family), which must survive.
     """
     import textwrap
 
@@ -590,27 +553,20 @@ def wrap_title_lines(text: Any, width: int) -> list[str]:
 def epoch_ns_ticks(x_values: Any, n_ticks: int = 6) -> tuple[np.ndarray, list[str]] | tuple[None, None]:
     """``(tickvals, ticktext)`` rendering an epoch-NANOSECOND x axis as human-readable dates.
 
-    Spec builders that plot a metric against time hand the renderers ``int64`` nanoseconds (a numeric x is
-    what lets vspans / regime shading share the same coordinate space) and set ``x_is_time`` to say "these
-    are timestamps". Before this helper existed, ``x_is_time`` only ROTATED the tick labels -- nothing ever
-    converted the numbers back -- so a time axis rendered as ``1.62e18 ... 1.78e18``, which carries no
-    usable information for a reader.
+    Spec builders that plot a metric against time hand the renderers ``int64`` nanoseconds (a numeric x is what lets vspans / regime shading share the same
+    coordinate space) and set ``x_is_time`` to say "these are timestamps". Before this helper existed, ``x_is_time`` only ROTATED the tick labels -- nothing ever
+    converted the numbers back -- so a time axis rendered as ``1.62e18 ... 1.78e18``, which carries no usable information for a reader.
 
-    Returns ``(None, None)`` when there is nothing to format, so callers leave the axis untouched. That
-    includes the case where x is ALREADY datetime-like: ``x_is_time`` marks both representations (builders
-    may pass real ``datetime`` objects instead of epoch integers), and both renderers format genuine
-    datetime axes natively -- only the numeric-epoch form needs help.
+    Returns ``(None, None)`` when there is nothing to format, so callers leave the axis untouched. That includes the case where x is ALREADY datetime-like:
+    ``x_is_time`` marks both representations (builders may pass real ``datetime`` objects instead of epoch integers), and both renderers format genuine datetime
+    axes natively -- only the numeric-epoch form needs help.
     """
-    # A genuine numpy datetime64 array must be rejected BEFORE the float64 cast below: unlike a python
-    # datetime object (which raises TypeError on a direct float() cast, caught below), numpy happily
-    # reinterprets datetime64[ns]'s underlying int64 as a float64 nanosecond count with NO exception --
-    # so this branch used to silently "succeed" on real datetime64 x-arrays, computing tickvals in
-    # epoch-NANOSECOND units (~1e18) while matplotlib's native date axis for that SAME data plots in its
-    # own days-since-epoch unit (~2e4). ax.set_xticks(tickvals) then force-expanded the axis to include
-    # those ~1e18 tick positions, squashing 100% of the real (small-unit) data into a hairline sliver at
-    # one edge -- observed live on the temporal-audit chart (23 weekly bins spanning 5 months rendered as
-    # a single crushed column). Confirmed directly: np.asarray(datetime64_array, dtype=np.float64) raises
-    # neither TypeError nor ValueError.
+    # A genuine numpy datetime64 array must be rejected BEFORE the float64 cast below: unlike a python datetime object (which raises TypeError on a direct float()
+    # cast, caught below), numpy happily reinterprets datetime64[ns]'s underlying int64 as a float64 nanosecond count with NO exception -- so this branch used to
+    # silently "succeed" on real datetime64 x-arrays, computing tickvals in epoch-NANOSECOND units (~1e18) while matplotlib's native date axis for that SAME data
+    # plots in its own days-since-epoch unit (~2e4). ax.set_xticks(tickvals) then force-expanded the axis to include those ~1e18 tick positions, squashing 100% of the
+    # real (small-unit) data into a hairline sliver at one edge -- observed live on the temporal-audit chart (23 weekly bins spanning 5 months rendered as a single
+    # crushed column). Confirmed directly: np.asarray(datetime64_array, dtype=np.float64) raises neither TypeError nor ValueError.
     _pre = np.asarray(x_values)
     if np.issubdtype(_pre.dtype, np.datetime64):
         return None, None

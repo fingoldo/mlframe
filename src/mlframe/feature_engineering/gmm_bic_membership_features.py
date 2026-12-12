@@ -1,15 +1,13 @@
 """``gmm_bic_membership_features``: BIC-selected GMM cluster-membership-probability features.
 
 Source: 8th_instant-gratification.md -- "I used GMM with 4 and 6 components as additional features... I
-chose those parameters based on BIC." A general, label-free unsupervised featurizer: fit a
-``GaussianMixture`` over a range of candidate component counts, pick the count minimizing BIC (the standard
-model-complexity-penalized selection criterion, avoiding an arbitrary/overfit component count), and emit
-each row's per-component posterior membership probability as a new feature block -- a density-based view of
-the feature space complementary to distance/neighbor-based featurizers.
+chose those parameters based on BIC." A general, label-free unsupervised featurizer: fit a ``GaussianMixture`` over a range of candidate component counts, pick
+the count minimizing BIC (the standard model-complexity-penalized selection criterion, avoiding an arbitrary/overfit component count), and emit each row's
+per-component posterior membership probability as a new feature block -- a density-based view of the feature space complementary to distance/neighbor-based
+featurizers.
 
-``new_df`` (opt-in) lets the GMM be fit once on ``df`` and then applied to held-out/new data, with a
-train-vs-new average-log-likelihood shift diagnostic attached via ``out.attrs["gmm_shift_diagnostics"]`` --
-without it, GMM membership probabilities on out-of-distribution rows silently degrade into noise with no
+``new_df`` (opt-in) lets the GMM be fit once on ``df`` and then applied to held-out/new data, with a train-vs-new average-log-likelihood shift diagnostic
+attached via ``out.attrs["gmm_shift_diagnostics"]`` -- without it, GMM membership probabilities on out-of-distribution rows silently degrade into noise with no
 signal that anything went wrong.
 """
 from __future__ import annotations
@@ -44,17 +42,14 @@ def gmm_bic_membership_features(
     column_prefix
         Output column-name prefix.
     new_df
-        Opt-in: held-out/new data to score with the ``df``-fitted GMM instead of ``df`` itself (e.g. a
-        test/prod batch). When given, the returned membership columns describe ``new_df`` rows, and
-        ``out.attrs["gmm_shift_diagnostics"]`` is populated with a train-vs-new average-log-likelihood
-        comparison (``train_avg_loglik``, ``new_avg_loglik``, ``shift_zscore``,
-        ``distribution_shift_detected``) so silently-unreliable membership probabilities under covariate
-        shift are surfaced rather than passed through unflagged. When ``None`` (default), behavior is
-        unchanged from before this parameter existed: fit and transform ``df`` itself, no diagnostics.
+        Opt-in: held-out/new data to score with the ``df``-fitted GMM instead of ``df`` itself (e.g. a test/prod batch). When given, the returned membership columns
+        describe ``new_df`` rows, and ``out.attrs["gmm_shift_diagnostics"]`` is populated with a train-vs-new average-log-likelihood comparison (``train_avg_loglik``,
+        ``new_avg_loglik``, ``shift_zscore``, ``distribution_shift_detected``) so silently-unreliable membership probabilities under covariate shift are surfaced rather
+        than passed through unflagged. When ``None`` (default), behavior is unchanged from before this parameter existed: fit and transform ``df`` itself, no
+        diagnostics.
     shift_zscore_threshold
-        Only used when ``new_df`` is given. The z-score (train-vs-new avg-log-likelihood gap, normalized
-        by the standard error of the training per-row log-likelihoods) above which
-        ``distribution_shift_detected`` is flagged ``True``.
+        Only used when ``new_df`` is given. The z-score (train-vs-new avg-log-likelihood gap, normalized by the standard error of the training per-row log-likelihoods)
+        above which ``distribution_shift_detected`` is flagged ``True``.
 
     Returns
     -------
@@ -105,9 +100,8 @@ def gmm_bic_membership_features(
         "train_avg_loglik": train_avg_loglik,
         "new_avg_loglik": new_avg_loglik,
         "shift_zscore": float(shift_zscore),
-        # abs(): a HIGHER new_avg_loglik (e.g. new data collapsing near one component) is just as much a
-        # distribution shift as a lower one -- the original one-directional `shift_zscore > threshold`
-        # only ever fired on a likelihood DROP, silently missing the opposite-direction shift.
+        # abs(): a HIGHER new_avg_loglik (e.g. new data collapsing near one component) is just as much a distribution shift as a lower one -- the original one-directional
+        # `shift_zscore > threshold` only ever fired on a likelihood DROP, silently missing the opposite-direction shift.
         "distribution_shift_detected": bool(abs(shift_zscore) > shift_zscore_threshold),
     }
     result.attrs["gmm_shift_diagnostics"] = diagnostics

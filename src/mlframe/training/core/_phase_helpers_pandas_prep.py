@@ -11,11 +11,9 @@ import polars as pl
 
 logger = logging.getLogger(__name__)
 
-# CACHE-P1-7: cat-heavy frames inflate roughly 1.4-1.6x when going
-# polars->pandas (string columns gain per-row object overhead, category
-# columns lose dictionary compression). Apply a 1.5x safety factor when
-# the pre-conversion size is the pandas-sizing input; downstream GPU /
-# RAM heuristics over-allocate slightly rather than starving allocators.
+# CACHE-P1-7: cat-heavy frames inflate roughly 1.4-1.6x when going polars->pandas (string columns gain per-row object overhead, category columns lose dictionary
+# compression). Apply a 1.5x safety factor when the pre-conversion size is the pandas-sizing input; downstream GPU / RAM heuristics over-allocate slightly rather
+# than starving allocators.
 _CAT_SIZE_SAFETY_FACTOR = 1.5
 
 
@@ -50,21 +48,17 @@ def _resolve_defer_pandas_conv(
     has_rfecv: bool,
 ) -> tuple[bool, bool]:
     """Return ``(defer_pandas_conv, pipeline_state_lives_in_pandas)``."""
-    # The earlier disjunction ``all_models_polars_native OR _has_non_native_mlframe_strategy`` was always True
-    # given ``was_polars_input`` (the second disjunct collapses to ``was_polars_input AND NOT first``), so
-    # the whole conjunction reduces to the three real gates: had a polars input, no recurrent model, no RFECV.
-    # ``polars_pipeline_applied`` captures whether a polars-aware pipeline actually fitted on the polars frame;
-    # when False the downstream pipeline state lives only in pandas representation, so the lazy-pandas fastpath
-    # cannot keep frames as polars without losing that state.
+    # The earlier disjunction ``all_models_polars_native OR _has_non_native_mlframe_strategy`` was always True given ``was_polars_input`` (the second disjunct
+    # collapses to ``was_polars_input AND NOT first``), so the whole conjunction reduces to the three real gates: had a polars input, no recurrent model, no RFECV.
+    # ``polars_pipeline_applied`` captures whether a polars-aware pipeline actually fitted on the polars frame; when False the downstream pipeline state lives only in
+    # pandas representation, so the lazy-pandas fastpath cannot keep frames as polars without losing that state.
     #
-    # But "not applied" and "not requested" are different things, and conflating them cost a production run a
-    # multi-GB conversion for nothing: a caller asking for no encoder, no scaler and no imputer has NO pipeline
-    # state in either representation, so there is nothing for pandas to carry and the polars frames can stay.
-    # That configuration is the normal one for a CatBoost-only run, which needs none of those transforms.
+    # But "not applied" and "not requested" are different things, and conflating them cost a production run a multi-GB conversion for nothing: a caller asking for no
+    # encoder, no scaler and no imputer has NO pipeline state in either representation, so there is nothing for pandas to carry and the polars frames can stay. That
+    # configuration is the normal one for a CatBoost-only run, which needs none of those transforms.
     #
-    # Deferring needs BOTH halves though. ``polars_pipeline_applied`` used to imply "some model reads polars"
-    # on its own, so relaxing the first half alone started deferring for an XGB-only run -- whose models cannot
-    # read a polars frame, so each fit converted its own copy, and the cross-clone DMatrix cache (keyed on the
+    # Deferring needs BOTH halves though. ``polars_pipeline_applied`` used to imply "some model reads polars" on its own, so relaxing the first half alone started
+    # deferring for an XGB-only run -- whose models cannot read a polars frame, so each fit converted its own copy, and the cross-clone DMatrix cache (keyed on the
     # frame signature) missed on every weight schema. Ask about the models explicitly instead of inferring it.
     _pipeline_state_lives_in_pandas = pipeline_stages_requested and not polars_pipeline_applied
     _needs_pandas_frames = bool(_pipeline_state_lives_in_pandas or not all_models_polars_native)
@@ -101,13 +95,10 @@ def _log_conversion_reasons(
     strategies_for: Callable[[list[str]], list],
 ) -> None:
     """Log why the polars->pandas conversion is needed (verbose only)."""
-    # These must mirror the ``defer_pandas_conv`` gate above TERM FOR TERM. They previously did
-    # not: the gate gives up deferral when ``polars_pipeline_applied`` is False, but that term was
-    # missing from the list, while ``all_models_polars_native`` -- which the gate never consults --
-    # was in it. So the one genuinely common case (a caller passing
-    # PreprocessingBackendConfig(prefer_polarsds=False), which leaves the polars-ds pipeline
-    # unapplied) matched no listed reason and printed "unknown", leaving a multi-GB conversion with
-    # no stated cause.
+    # These must mirror the ``defer_pandas_conv`` gate above TERM FOR TERM. They previously did not: the gate gives up deferral when ``polars_pipeline_applied`` is
+    # False, but that term was missing from the list, while ``all_models_polars_native`` -- which the gate never consults -- was in it. So the one genuinely common
+    # case (a caller passing PreprocessingBackendConfig(prefer_polarsds=False), which leaves the polars-ds pipeline unapplied) matched no listed reason and printed
+    # "unknown", leaving a multi-GB conversion with no stated cause.
     reasons = []
     if not was_polars_input:
         reasons.append("input is not a Polars DataFrame")
@@ -140,16 +131,12 @@ def _cache_pandas_frame_sizes(
 ) -> tuple[float | None, float | None]:
     """Fill in missing train/val byte sizes with a shallow ``memory_usage`` scan; keep sizes already estimated from polars."""
     # Sizing for downstream GPU / RAM heuristics. Two-tier strategy:
-    # 1. If ``was_polars_input`` already populated ``train_df_size_bytes_cached`` via
-    #    ``estimated_size()`` + cat-heavy inflation, KEEP that value.
-    #    On a 4M-row x 25-col object-heavy frame ``memory_usage(deep=True)`` scans every cell
-    #    and takes ~17.6s (); the polars estimate plus the 1.5x cat-heavy
-    #    factor is accurate enough for GPU-sizing heuristics that already over-allocate.
-    # 2. Otherwise fall back to ``memory_usage(deep=False)`` -- shallow scan returns in <1ms
-    #    by reading buffer-block sizes per column. The object-dtype undercount that
-    #    ``deep=True`` was guarding against (5GB vs 0.72GB on the test fixture) is acceptable
-    #    given how much wall-time the deep scan costs; downstream consumers can request the
-    #    exact value via a follow-up ``deep=True`` call if needed (none currently do).
+    # 1. If ``was_polars_input`` already populated ``train_df_size_bytes_cached`` via ``estimated_size()`` + cat-heavy inflation, KEEP that value. On a 4M-row x
+    #    25-col object-heavy frame ``memory_usage(deep=True)`` scans every cell and takes ~17.6s (); the polars estimate plus the 1.5x cat-heavy factor is accurate
+    #    enough for GPU-sizing heuristics that already over-allocate.
+    # 2. Otherwise fall back to ``memory_usage(deep=False)`` -- shallow scan returns in <1ms by reading buffer-block sizes per column. The object-dtype undercount
+    #    that ``deep=True`` was guarding against (5GB vs 0.72GB on the test fixture) is acceptable given how much wall-time the deep scan costs; downstream consumers can
+    #    request the exact value via a follow-up ``deep=True`` call if needed (none currently do).
     _t0_memsize = timer()
     try:
         if isinstance(train_df_pd, pd.DataFrame) and train_df_size_bytes_cached is None:

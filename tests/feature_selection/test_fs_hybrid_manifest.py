@@ -1,9 +1,8 @@
 """Behavioural tests for the run manifest and the checks a report runs against it.
 
-The manifest exists so a reader does not have to take the run's discipline on trust, which means the checks
-have to fire on the specific ways a resumable, author-run benchmark drifts: extra seeds appearing after the
-first tables were read, an arm or scenario that was never declared, a pre-registration edited afterwards.
-Each of those has a test that fails if the check is removed.
+The manifest exists so a reader does not have to take the run's discipline on trust, which means the checks have to fire on the specific ways a resumable,
+author-run benchmark drifts: extra seeds appearing after the first tables were read, an arm or scenario that was never declared, a pre-registration edited
+afterwards. Each of those has a test that fails if the check is removed.
 """
 
 from __future__ import annotations

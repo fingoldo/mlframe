@@ -36,9 +36,8 @@ def main() -> None:
     rng = np.random.default_rng(0)
     n_groups = 200_000  # ~50 rows/group
     gids = rng.integers(0, n_groups, size=n).astype(np.int64)
-    # Deliberately low-cardinality values so groups carry many tied rows -- this is the
-    # exact shape where plain method="ordinal" gives an uninformative arbitrary tie split
-    # and tiebreak_values earns its keep.
+    # Deliberately low-cardinality values so groups carry many tied rows -- this is the exact shape where plain method="ordinal" gives an uninformative arbitrary tie
+    # split and tiebreak_values earns its keep.
     vals = rng.integers(0, 5, size=n).astype(np.float64)
     tiebreak = rng.standard_normal(n)
     # warm
@@ -49,9 +48,8 @@ def main() -> None:
     _profile_one(per_group_rank, vals, gids, "average", None, "per_group_rank(method=average)", n_groups)
     _profile_one(per_group_rank, vals, gids, "ordinal", None, "per_group_rank(method=ordinal)", n_groups)
     _profile_one(per_group_rank, vals, gids, "ordinal", tiebreak, "per_group_rank(method=ordinal, tiebreak_values=...)", n_groups)
-    # causal: the Fenwick-tree expanding-window path (leak-safe online-scoring variant) --
-    # same shape (low-cardinality values -> many ties per group) so its tie-averaging cost
-    # is visible; low group count avoids Fenwick tree rebuild overhead swamping the profile.
+    # causal: the Fenwick-tree expanding-window path (leak-safe online-scoring variant) -- same shape (low-cardinality values -> many ties per group) so its
+    # tie-averaging cost is visible; low group count avoids Fenwick tree rebuild overhead swamping the profile.
     _profile_one(per_group_rank, vals, gids, "average", None, "per_group_rank(method=average, causal=True)", n_groups, causal=True)
 
 

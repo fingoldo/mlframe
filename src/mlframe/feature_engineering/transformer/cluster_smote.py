@@ -110,11 +110,9 @@ def compute_cluster_smote_features(
             Xq_s = Xq
         Xt_pos, Xt_neg = class_or_quantile_slice(Xt_s, y_t, task, q_high)
         if Xt_pos.shape[0] < 2 or Xt_neg.shape[0] < 2:
-            # Degenerate fold: not enough rows to run cluster-SMOTE. A raw 0.0 distance reads as
-            # "identical to the positive manifold" -- the worst possible value semantically, and
-            # inconsistent with _kth_nearest_dists' OWN 1e6 ("very far") sentinel for an empty
-            # subset just below. Emit what that sentinel would produce for BOTH sides: 1e6 distance
-            # columns, and log_gap = log(1e6) - log(1e6) = 0.0 ("no discriminating signal").
+            # Degenerate fold: not enough rows to run cluster-SMOTE. A raw 0.0 distance reads as "identical to the positive manifold" -- the worst possible value
+            # semantically, and inconsistent with _kth_nearest_dists' OWN 1e6 ("very far") sentinel for an empty subset just below. Emit what that sentinel would produce for
+            # BOTH sides: 1e6 distance columns, and log_gap = log(1e6) - log(1e6) = 0.0 ("no discriminating signal").
             n_k = len(_K_SCALES)
             return far_pos_loggap_columns(Xq_s.shape[0], n_k)
         n_synthetic = max(50, int(Xt_pos.shape[0] * oversample))

@@ -1,20 +1,17 @@
 """NaN-in-X handling for ``RFECV.fit``, mirroring MRMR's native-NaN contract.
 
-Ordinary tabular data carries NaN, and the sklearn linear cores that drive RFECV by default
-(``LogisticRegression`` / ``Ridge``) raise ``ValueError: Input X contains NaN`` from ``validate_data``.
-MRMR ingests NaN natively (separate-bin MI + the Layer-37 ``is_missing__{col}`` emitter); RFECV used to
-hard-crash. ``nan_in_X_policy`` closes that gap with a graceful default:
+Ordinary tabular data carries NaN, and the sklearn linear cores that drive RFECV by default (``LogisticRegression`` / ``Ridge``) raise ``ValueError: Input X
+contains NaN`` from ``validate_data``. MRMR ingests NaN natively (separate-bin MI + the Layer-37 ``is_missing__{col}`` emitter); RFECV used to hard-crash.
+``nan_in_X_policy`` closes that gap with a graceful default:
 
-* ``"impute"`` (default): median-impute NaN per column at fit entry so the linear core no longer crashes.
-  When the core estimator NATIVELY tolerates NaN (HistGradientBoosting / CatBoost / LightGBM / XGBoost),
-  imputation is skipped and NaN passes through untouched. Optionally emits ``is_missing__{col}`` indicator
-  columns (``nan_indicator_cols=``) so an MNAR signal carried by the missingness pattern stays capturable,
-  matching MRMR's Layer-37 path (which is itself opt-in, so the indicators here default OFF for parity).
+* ``"impute"`` (default): median-impute NaN per column at fit entry so the linear core no longer crashes. When the core estimator NATIVELY tolerates NaN
+  (HistGradientBoosting / CatBoost / LightGBM / XGBoost), imputation is skipped and NaN passes through untouched. Optionally emits ``is_missing__{col}`` indicator
+  columns (``nan_indicator_cols=``) so an MNAR signal carried by the missingness pattern stays capturable, matching MRMR's Layer-37 path (which is itself opt-in,
+  so the indicators here default OFF for parity).
 * ``"raise"``: preserve the strict legacy crash (benchmarks / replay).
 
-RAM-safety: the median-impute mutates a LOCAL working frame that RFECV already owns (the sanitised copy
-produced by ``_sanitize_X_inputs``), never the caller's frame. On a NaN-free frame the impute path is a
-no-op (the per-column NaN scan short-circuits), so non-NaN selection is byte-identical to before.
+RAM-safety: the median-impute mutates a LOCAL working frame that RFECV already owns (the sanitised copy produced by ``_sanitize_X_inputs``), never the caller's
+frame. On a NaN-free frame the impute path is a no-op (the per-column NaN scan short-circuits), so non-NaN selection is byte-identical to before.
 """
 from __future__ import annotations
 
@@ -70,10 +67,9 @@ def _object_array_has_nan(arr: np.ndarray) -> bool:
 def _estimator_tolerates_nan(estimator) -> bool:
     """True iff ``estimator`` can be fit on X containing NaN without raising.
 
-    Detection order: the sklearn ``__sklearn_tags__().input_tags.allow_nan`` flag (canonical for sklearn
-    estimators), then a known-name allowlist for third-party boosters that handle NaN but may not expose
-    the tag. A Pipeline delegates to its final step. On any introspection failure, return False so the
-    safe (impute) path runs.
+    Detection order: the sklearn ``__sklearn_tags__().input_tags.allow_nan`` flag (canonical for sklearn estimators), then a known-name allowlist for third-party
+    boosters that handle NaN but may not expose the tag. A Pipeline delegates to its final step. On any introspection failure, return False so the safe (impute)
+    path runs.
     """
     if estimator is None:
         return False
@@ -98,8 +94,7 @@ def _estimator_tolerates_nan(estimator) -> bool:
 def _any_core_tolerates_nan(self) -> bool:
     """True iff EVERY configured core estimator tolerates NaN (so we can safely skip imputation).
 
-    Conservative on the multi-estimator path: if any one core would crash on NaN, we impute for all of
-    them (a single shared working frame feeds every fold fit).
+    Conservative on the multi-estimator path: if any one core would crash on NaN, we impute for all of them (a single shared working frame feeds every fold fit).
     """
     estimators = list(self.estimators) if getattr(self, "estimators", None) else ([self.estimator] if getattr(self, "estimator", None) is not None else [])
     if not estimators:
@@ -133,8 +128,7 @@ def _impute_frame(X, nan_cols, indicator_cols, verbose):
             X[c] = col.fillna(med)
         else:
             # Non-numeric (object / string / category, e.g. a Decimal or Timestamp column):
-            # a numeric median is meaningless and ``to_numpy(dtype=float, ...)`` raises. Fall
-            # back to mode-imputation so the graceful-impute contract holds for every dtype.
+            # a numeric median is meaningless and ``to_numpy(dtype=float, ...)`` raises. Fall back to mode-imputation so the graceful-impute contract holds for every dtype.
             non_null = col.dropna()
             if non_null.empty:
                 continue
@@ -175,9 +169,8 @@ def _impute_array(X, indicator_cols, verbose):
 def apply_nan_in_X_policy(self, X: Union[pd.DataFrame, np.ndarray]) -> Union[pd.DataFrame, np.ndarray]:
     """Resolve ``nan_in_X_policy`` against the (sanitised) working frame ``X``; return the possibly-modified X.
 
-    Only acts when X actually contains NaN - a NaN-free frame returns unchanged (byte-identical selection).
-    ndarray X is handled too (median-impute in place on the local copy; indicators are pandas-only and skipped
-    with a warning for raw ndarray input, since they need column names).
+    Only acts when X actually contains NaN - a NaN-free frame returns unchanged (byte-identical selection). ndarray X is handled too (median-impute in place on the
+    local copy; indicators are pandas-only and skipped with a warning for raw ndarray input, since they need column names).
     """
     policy = getattr(self, "nan_in_X_policy", "impute")
     if policy not in ("impute", "raise"):

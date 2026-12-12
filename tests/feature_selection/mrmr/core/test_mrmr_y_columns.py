@@ -1,10 +1,8 @@
 """Unit coverage for ``mrmr/_mrmr_class_shared.py``'s ``_mrmr_y_columns``.
 
-X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this tiny leaf module (shared between
-``_mrmr_class.py`` and its fit-helpers mixin to break their import cycle) had zero test references
-anywhere in the suite. Its methods ARE exercised transitively through multioutput ``MRMR.fit()`` e2e
-tests, but the module itself was never targeted directly -- this pins its 3 input-shape branches
-(pandas DataFrame, polars DataFrame, plain 2D ndarray) in isolation.
+X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this tiny leaf module (shared between ``_mrmr_class.py`` and its fit-helpers mixin to break their import
+cycle) had zero test references anywhere in the suite. Its methods ARE exercised transitively through multioutput ``MRMR.fit()`` e2e tests, but the module
+itself was never targeted directly -- this pins its 3 input-shape branches (pandas DataFrame, polars DataFrame, plain 2D ndarray) in isolation.
 """
 
 from __future__ import annotations
@@ -25,8 +23,7 @@ def test_pandas_dataframe_yields_column_name_and_values():
 
 
 def test_polars_dataframe_yields_column_name_and_values():
-    """A polars DataFrame yields (column name, values) pairs, detected by module/class name (no
-    hard polars import dependency in the shared module itself)."""
+    """A polars DataFrame yields (column name, values) pairs, detected by module/class name (no hard polars import dependency in the shared module itself)."""
     pl = __import__("polars")
     y = pl.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
     result = list(_mrmr_y_columns(y))

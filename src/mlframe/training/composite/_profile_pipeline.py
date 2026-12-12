@@ -1,25 +1,18 @@
-"""cProfile harness for the composite-target pipeline + the world-class
-extensions (discovery time-aware screen, conformal / CQR intervals, base-margin
+"""cProfile harness for the composite-target pipeline + the world-class extensions (discovery time-aware screen, conformal / CQR intervals, base-margin
 classification). Run as:
 
     python -m mlframe.training.composite._profile_pipeline [n]
 
-Prints the top cumulative-time hotspots per stage so a maintainer can re-profile
-after a change. Per CLAUDE.md: cProfile inflates pandas/sklearn deep-stack call
-timings ~10-13x vs standalone wall-time -- treat sub-millisecond wall hotspots as
-attribution noise, not real cost.
+Prints the top cumulative-time hotspots per stage so a maintainer can re-profile after a change. Per CLAUDE.md: cProfile inflates pandas/sklearn deep-stack call
+timings ~10-13x vs standalone wall-time -- treat sub-millisecond wall hotspots as attribution noise, not real cost.
 
 Findings (n=15k, 2026-06-11) -- no actionable speedup in the new code:
-  * conformal calibrate + interval (incl. CQR): ~0.007s total; the radius
-    quantile + band arithmetic are sub-millisecond. NOT a hotspot.
-  * base-margin classification: ~1.75s, of which ~1.67s is the inner LightGBM
-    fit (``_fit_inner_with_init_score``); the wrapper's margin add + softmax are
+  * conformal calibrate + interval (incl. CQR): ~0.007s total; the radius quantile + band arithmetic are sub-millisecond. NOT a hotspot.
+  * base-margin classification: ~1.75s, of which ~1.67s is the inner LightGBM fit (``_fit_inner_with_init_score``); the wrapper's margin add + softmax are
     negligible. NOT a wrapper hotspot.
   * regression fit+predict: ~0.006s; predict / _predict_unclipped sub-ms.
-  * discovery.fit: ~3.45s, entirely the (already perf-mature) MI-screen + tiny
-    rerank, not the M6 time-ordering add (a single argsort).
-The cost lives in the underlying model fits, as designed; the composite layer is
-thin. Re-run after any change to the predict / inverse / conformal hot path.
+  * discovery.fit: ~3.45s, entirely the (already perf-mature) MI-screen + tiny rerank, not the M6 time-ordering add (a single argsort).
+The cost lives in the underlying model fits, as designed; the composite layer is thin. Re-run after any change to the predict / inverse / conformal hot path.
 """
 from __future__ import annotations
 

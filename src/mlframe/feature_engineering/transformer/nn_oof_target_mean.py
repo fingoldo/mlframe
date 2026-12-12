@@ -1,13 +1,11 @@
 """NN target-mean in OOF embedding space: Home Credit 1st-place winning idea.
 
-Iter 71 mechanism. From Kaggle Home Credit Default Risk 1st-place solution, where
-`neighbors_target_mean_500` was the SINGLE highest-importance feature.
+Iter 71 mechanism. From Kaggle Home Credit Default Risk 1st-place solution, where `neighbors_target_mean_500` was the SINGLE highest-importance feature.
 
 Mechanism:
 1. Fit 3 baselines on train fold: LGB depth=3, LGB depth=5, Ridge/LogReg.
-2. Build a 3D embedding per row: (p_lgbd3, p_lgbd5, p_linear). The baselines act as a learned
-   nonlinear projection from raw X to a 3D y-aware space; rows close in this embedding have
-   similar predicted y under multiple model classes → genuinely similar targets.
+2. Build a 3D embedding per row: (p_lgbd3, p_lgbd5, p_linear). The baselines act as a learned nonlinear projection from raw X to a 3D y-aware space; rows close
+   in this embedding have similar predicted y under multiple model classes → genuinely similar targets.
 3. For each query row, find top-K nearest training rows in the 3D embedding for K ∈ {50, 200, 500}.
 4. Emit per-K stats:
    - mean(y) over K neighbors
@@ -18,15 +16,13 @@ Mechanism:
 Why this is structurally different from iter 60-70:
 - Iter 60-68 use baseline residuals → anchor-routing in raw X-space.
 - Iter 69 uses baseline predictions DIRECTLY (8 disagreement statistics).
-- Iter 71 uses baseline predictions as EMBEDDING for kNN target-encoding → captures local neighborhood
-  of target manifold, not just point disagreement.
+- Iter 71 uses baseline predictions as EMBEDDING for kNN target-encoding → captures local neighborhood of target manifold, not just point disagreement.
 
 Local-mean smoothing in y-aware embedding space = the canonical "stacked target encoding" trick.
 
 Leakage discipline:
-- Mode A (X_query=None): per outer fold, fit 3 baselines on train_idx → predict embedding for train_idx
-  rows. For each val_idx row, find K nearest train_idx rows in embedding → emit stats over their y. No
-  val_idx row sees its own y or its embedding via in-sample baseline.
+- Mode A (X_query=None): per outer fold, fit 3 baselines on train_idx → predict embedding for train_idx rows. For each val_idx row, find K nearest train_idx
+  rows in embedding → emit stats over their y. No val_idx row sees its own y or its embedding via in-sample baseline.
 - Mode B (X_query given): fit on full X_train → embed both X_train (NN index) and X_query (queries).
   For each X_query row, find K nearest X_train rows → emit stats over X_train y.
 

@@ -1,11 +1,9 @@
 """biz_value test for ``votenrank.adversarial_stochastic_blend``.
 
-The win: when train is dominated by one region (A) and test is dominated by a DIFFERENT region (B), an
-ordinary blend-weight fit on the full train set is dominated by region A rows and favors whichever model is
-best in region A -- even if that model is poor in region B, where the actual test set lives. Weighting the
-Monte-Carlo resamples by adversarial-validation test-likeness (over-sampling the sparse-in-train,
-common-in-test region B rows) should shift the fitted blend weights toward the model that's actually good in
-region B, giving materially better held-out test performance than the naive full-train-unweighted fit.
+The win: when train is dominated by one region (A) and test is dominated by a DIFFERENT region (B), an ordinary blend-weight fit on the full train set is
+dominated by region A rows and favors whichever model is best in region A -- even if that model is poor in region B, where the actual test set lives. Weighting
+the Monte-Carlo resamples by adversarial-validation test-likeness (over-sampling the sparse-in-train, common-in-test region B rows) should shift the fitted
+blend weights toward the model that's actually good in region B, giving materially better held-out test performance than the naive full-train-unweighted fit.
 """
 
 from __future__ import annotations
@@ -138,19 +136,15 @@ def test_biz_val_adversarial_stochastic_blend_convergence_diagnostic_genuine_dri
     assert result["fallback_applied"] is False
     assert result["stability_score"] > 0.5, f"expected a high stability score under genuine drift, got {result['stability_score']:.4f}"
     assert result["convergence_curve"].shape == (100,)
-    # The expanding-window CV is NOT monotonically decreasing in practice: the first few entries are an
-    # artifact of too few MC draws (the naive E[X^2]-E[X]^2 estimator sits at its exact 0.0 floor before the
-    # window has enough samples), and after that burn-in it settles onto a noisy plateau rather than trending
-    # further down -- measured on this fixture, indices 20-99 sit at a roughly flat ~6e-6..1e-5 band. The real
-    # convergence signal is that the curve STABILIZES (bounded relative spread late) rather than that it keeps
-    # decreasing forever.
+    # The expanding-window CV is NOT monotonically decreasing in practice: the first few entries are an artifact of too few MC draws (the naive E[X^2]-E[X]^2
+    # estimator sits at its exact 0.0 floor before the window has enough samples), and after that burn-in it settles onto a noisy plateau rather than trending further
+    # down -- measured on this fixture, indices 20-99 sit at a roughly flat ~6e-6..1e-5 band. The real convergence signal is that the curve STABILIZES (bounded
+    # relative spread late) rather than that it keeps decreasing forever.
     stable_region = result["convergence_curve"][20:]
-    # Stated as `spread <= mean` rather than `spread / mean < 1.0`. The two agree wherever the mean is
-    # positive, but the ratio is 0/0 exactly when the blend converges PERFECTLY -- every iteration producing
-    # identical weights makes the centred deviations exactly zero, so the whole curve is 0.0. That is the
-    # best possible outcome for this diagnostic, and the ratio form turned it into `relative_spread=nan`,
-    # failing the assertion on the one result it should most clearly accept (seen on the CI 3.9 shard,
-    # where the optimiser lands on identical weights while 3.14 leaves a ~1e-5 band).
+    # Stated as `spread <= mean` rather than `spread / mean < 1.0`. The two agree wherever the mean is positive, but the ratio is 0/0 exactly when the blend converges
+    # PERFECTLY -- every iteration producing identical weights makes the centred deviations exactly zero, so the whole curve is 0.0. That is the best possible outcome
+    # for this diagnostic, and the ratio form turned it into `relative_spread=nan`, failing the assertion on the one result it should most clearly accept (seen on the
+    # CI 3.9 shard, where the optimiser lands on identical weights while 3.14 leaves a ~1e-5 band).
     spread = float(stable_region.max() - stable_region.min())
     mean = float(stable_region.mean())
     assert spread <= mean, f"expected the convergence curve to stabilize after burn-in, got spread={spread:.3e} against mean={mean:.3e}"

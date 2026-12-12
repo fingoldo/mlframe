@@ -80,9 +80,8 @@ def test_mi_correction_knob_activates_and_resets_thread_local(monkeypatch):
         seen.append(bool(active))
         return real_set(active)
 
-    # ``_mrmr_class.py`` does ``from ..info_theory import set_mi_miller_madow`` at module scope,
-    # binding the name INTO its own namespace -- patching the dispatch module or the facade
-    # re-export doesn't touch that local binding, so the spy must patch it directly here.
+    # ``_mrmr_class.py`` does ``from ..info_theory import set_mi_miller_madow`` at module scope, binding the name INTO its own namespace -- patching the dispatch
+    # module or the facade re-export doesn't touch that local binding, so the spy must patch it directly here.
     monkeypatch.setattr(mc, "set_mi_miller_madow", _spy)
 
     rng = np.random.default_rng(7)

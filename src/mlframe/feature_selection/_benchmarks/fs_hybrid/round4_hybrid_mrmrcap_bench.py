@@ -1,9 +1,8 @@
 """Round-4: does raising the hybrid's MRMR-member synergy cap lift the HYBRID on hard_synth?
 
-Agent-B finding: raising MRMR's fe_synergy_screen_max_features lifts STANDALONE MRMR on hard_synth (220 cols >
-default cap 60, so the default SKIPS the synergy bootstrap) 0.7576 -> 0.8030. Question: given the hybrid already
-has the tree member (which adds co-occurrence products), is the MRMR-member synergy bootstrap additive or redundant?
-Test hybrid(mrmr_synergy_cap=None=default) vs hybrid(mrmr_synergy_cap=250), 3 seeds, hard_synth + synth + madelon.
+Agent-B finding: raising MRMR's fe_synergy_screen_max_features lifts STANDALONE MRMR on hard_synth (220 cols > default cap 60, so the default SKIPS the synergy
+bootstrap) 0.7576 -> 0.8030. Question: given the hybrid already has the tree member (which adds co-occurrence products), is the MRMR-member synergy bootstrap
+additive or redundant? Test hybrid(mrmr_synergy_cap=None=default) vs hybrid(mrmr_synergy_cap=250), 3 seeds, hard_synth + synth + madelon.
 PASS: hard_synth >= +0.01 mean AND synth/madelon within +/-0.005.
 """
 from __future__ import annotations

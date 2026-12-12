@@ -1,16 +1,13 @@
 """Sample-weighted twin of the batched per-class ICE kernel.
 
-A weighted fit (fairness / inverse-frequency / recency weights) early-stopped on an ICE that counted every row once, so the
-metric deciding when to stop described a different sample from the loss being minimised. This kernel takes a per-row
-weight vector and weights every component the same way: Brier is the weighted mean squared error, a calibration bin's
-mass, mean prediction and observed frequency are weight sums, and ROC / PR AUC accumulate weighted true and false
-positives (the trapezoid and step sums of sklearn's ``sample_weight`` form). Coverage still counts bins that hold at least
-one row.
+A weighted fit (fairness / inverse-frequency / recency weights) early-stopped on an ICE that counted every row once, so the metric deciding when to stop
+described a different sample from the loss being minimised. This kernel takes a per-row weight vector and weights every component the same way: Brier is the
+weighted mean squared error, a calibration bin's mass, mean prediction and observed frequency are weight sums, and ROC / PR AUC accumulate weighted true and
+false positives (the trapezoid and step sums of sklearn's ``sample_weight`` form). Coverage still counts bins that hold at least one row.
 
-The caller supplies each row's bin (``bin_index``), so the uniform and the equal-mass strategies share one kernel.
-With every weight equal to 1 and uniform bins it returns exactly what ``_batch_per_class_ice_kernel_serial`` returns (pinned by
-``tests/metrics/test_ice_weighted_kernel.py``); the unweighted kernels stay as they are and remain the path for
-unweighted calls.
+The caller supplies each row's bin (``bin_index``), so the uniform and the equal-mass strategies share one kernel. With every weight equal to 1 and uniform bins
+it returns exactly what ``_batch_per_class_ice_kernel_serial`` returns (pinned by ``tests/metrics/test_ice_weighted_kernel.py``); the unweighted kernels stay as
+they are and remain the path for unweighted calls.
 """
 
 from __future__ import annotations

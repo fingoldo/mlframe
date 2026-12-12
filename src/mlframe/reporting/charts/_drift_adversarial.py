@@ -1,10 +1,8 @@
 """Adversarial-validation drift detection: can a classifier tell the two frames apart?
 
-Carved out of ``drift.py``, which had grown to 11 lines short of the house 1000-LOC backstop. The three drift
-families in that module answer the same question by different means and share almost nothing: PSI compares
-marginal distributions bin by bin, the residual/CUSUM panels look for drift over TIME within one frame, and this
-one fits an actual model to separate frame A from frame B. Only the frame-column plumbing is common, and it stays
-in the parent.
+Carved out of ``drift.py``, which had grown to 11 lines short of the house 1000-LOC backstop. The three drift families in that module answer the same question
+by different means and share almost nothing: PSI compares marginal distributions bin by bin, the residual/CUSUM panels look for drift over TIME within one
+frame, and this one fits an actual model to separate frame A from frame B. Only the frame-column plumbing is common, and it stays in the parent.
 
 An adversarial AUC near 0.5 means the frames are exchangeable; well above it means a model trained on A is being
 evaluated on a different population, and the per-feature importances name which columns give it away.
@@ -42,11 +40,10 @@ def adversarial_auc(
 ) -> Tuple[float, np.ndarray, np.ndarray, np.ndarray, Tuple[str, ...]]:
     """Train a LightGBM classifier to separate side-A (label 0) from side-B (label 1) on a shuffled union.
 
-    Returns ``(auc, fpr, tpr, importances, names)`` where ``auc`` is the cross-validated out-of-fold ROC AUC
-    (the honest "can a model tell the two sets apart" estimate -- in-sample AUC overstates separability), ``fpr/tpr``
-    are the OOF ROC-curve points, and ``importances`` are the model's gain importances aligned to ``names``. Each side
-    is subsampled to ``max_rows_per_side`` first so a 1M-row union stays cheap. AUC ~0.5 => same distribution;
-    AUC >> 0.5 => the sets are distinguishable (CV will not transfer / covariate shift present).
+    Returns ``(auc, fpr, tpr, importances, names)`` where ``auc`` is the cross-validated out-of-fold ROC AUC (the honest "can a model tell the two sets apart"
+    estimate -- in-sample AUC overstates separability), ``fpr/tpr`` are the OOF ROC-curve points, and ``importances`` are the model's gain importances aligned to
+    ``names``. Each side is subsampled to ``max_rows_per_side`` first so a 1M-row union stays cheap. AUC ~0.5 => same distribution; AUC >> 0.5 => the sets are
+    distinguishable (CV will not transfer / covariate shift present).
     """
     import lightgbm as lgb
     import pandas as pd
@@ -65,12 +62,10 @@ def adversarial_auc(
     ib = _subsample_rows(nb, max_rows_per_side, seed + 1)
 
     def _encode_pair(ca, cb):
-        """Return (a, b) as 1-D float64 arrays, or ``None`` to skip a non-scalar column. Numeric columns pass through;
-        string / categorical / object columns are label-encoded against the A+B union so the same category maps to the
-        same code on both sides (categorical drift -- a level present only in one side -- is a real adversarial signal,
-        not a reason to crash). NaN / None map to the -1 sentinel, which LightGBM treats as missing. Non-scalar columns
-        (embedding ``List(...)`` columns materialised as object arrays of Python lists / ndarrays) are skipped: they
-        have no single scalar value to feed the separating classifier."""
+        """Return (a, b) as 1-D float64 arrays, or ``None`` to skip a non-scalar column. Numeric columns pass through; string / categorical / object columns are
+        label-encoded against the A+B union so the same category maps to the same code on both sides (categorical drift -- a level present only in one side -- is a real
+        adversarial signal, not a reason to crash). NaN / None map to the -1 sentinel, which LightGBM treats as missing. Non-scalar columns (embedding ``List(...)``
+        columns materialised as object arrays of Python lists / ndarrays) are skipped: they have no single scalar value to feed the separating classifier."""
         a = np.asarray(ca)
         b = np.asarray(cb)
         if a.ndim > 1 or b.ndim > 1:
@@ -98,20 +93,17 @@ def adversarial_auc(
     Xa = np.column_stack([e[0][ia] for e in _enc]) if _enc else np.empty((len(ia), 0))
     Xb = np.column_stack([e[1][ib] for e in _enc]) if _enc else np.empty((len(ib), 0))
     X_arr = np.vstack([Xa, Xb])
-    # A NAMED frame, not the bare array: fitted on numpy, LightGBM invents "Column_0..N" for itself and
-    # sklearn then warns "X does not have valid feature names" on every fold predict -- several lines of
-    # noise per diagnostic. The real names are already resolved here, and a single-dtype frame wraps the
-    # array without copying it, so this also makes the importances below named rather than positional.
+    # A NAMED frame, not the bare array: fitted on numpy, LightGBM invents "Column_0..N" for itself and sklearn then warns "X does not have valid feature names" on
+    # every fold predict -- several lines of noise per diagnostic. The real names are already resolved here, and a single-dtype frame wraps the array without copying
+    # it, so this also makes the importances below named rather than positional.
     X = pd.DataFrame(X_arr, columns=list(names)) if len(names) else X_arr
     y = np.concatenate([np.zeros(len(ia), dtype=np.int64), np.ones(len(ib), dtype=np.int64)])
 
-    # n_jobs=1, not -1: this diagnostic classifier is cheap (small subsampled X/y, serial cross_val_predict
-    # with no outer parallelism to feed) and never benefited from claiming every core -- under any
-    # concurrent-worker environment (CI xdist shards, several dev-box sessions at once) an unbounded LightGBM
-    # thread pool here causes severe CPU oversubscription, which can block the native LGBM_BoosterUpdateOneIter
-    # call indefinitely. pytest-timeout's thread-based method can't preempt a blocked native call -- it marks
-    # the test "timed out" for reporting but the OS thread keeps running, hanging the worker until an external
-    # job-level cap kills it (see ci.yml's own "native-call hang" hypothesis; this pins the exact call site).
+    # n_jobs=1, not -1: this diagnostic classifier is cheap (small subsampled X/y, serial cross_val_predict with no outer parallelism to feed) and never benefited
+    # from claiming every core -- under any concurrent-worker environment (CI xdist shards, several dev-box sessions at once) an unbounded LightGBM thread pool here
+    # causes severe CPU oversubscription, which can block the native LGBM_BoosterUpdateOneIter call indefinitely. pytest-timeout's thread-based method can't preempt a
+    # blocked native call -- it marks the test "timed out" for reporting but the OS thread keeps running, hanging the worker until an external job-level cap kills it
+    # (see ci.yml's own "native-call hang" hypothesis; this pins the exact call site).
     params: dict = dict(n_estimators=ADV_N_ESTIMATORS, num_leaves=31, learning_rate=0.05, subsample=0.8,
                   colsample_bytree=0.8, n_jobs=1, random_state=seed, verbosity=-1, importance_type="gain")
     if lgbm_params:
@@ -147,10 +139,9 @@ def adversarial_validation(
 ) -> FigureSpec:
     """Adversarial-validation panel: "will my CV transfer?".
 
-    Trains a LightGBM classifier to separate train (label 0) from test (label 1) -- and, when ``val_frame`` is given,
-    train-vs-val too -- on a shuffled union, reports the out-of-fold ROC + AUC, and ranks the top-``top_features``
-    drifting features by classifier importance. AUC ~0.5 means train and test are indistinguishable (CV estimates
-    transfer); AUC well above ~0.6-0.7 means the sets differ and the top-importance features are the drift drivers.
+    Trains a LightGBM classifier to separate train (label 0) from test (label 1) -- and, when ``val_frame`` is given, train-vs-val too -- on a shuffled union,
+    reports the out-of-fold ROC + AUC, and ranks the top-``top_features`` drifting features by classifier importance. AUC ~0.5 means train and test are
+    indistinguishable (CV estimates transfer); AUC well above ~0.6-0.7 means the sets differ and the top-importance features are the drift drivers.
 
     Returns a 2-panel FigureSpec: left a ROC LinePanelSpec (train-vs-test, plus train-vs-val when supplied, + the
     chance diagonal, AUCs in the title), right a BarPanelSpec of the top drifting features (train-vs-test importances).
@@ -200,9 +191,8 @@ def adversarial_validation(
     # Each ROC curve has its own fpr grid (different per train-vs-test / train-vs-val pair); LinePanelSpec carries a
     # tuple of per-series x arrays so every curve keeps its native vertices instead of being resampled onto a shared grid.
     series_x = [np.asarray(fx, dtype=np.float64) for fx in series_x]
-    # A fixed AUC >= 0.6 bar ignores how many rows produced the AUC. Under the null (identical distributions) the
-    # AUC's standard error is sqrt((n_a + n_b + 1) / (12 * n_a * n_b)), so on a few hundred rows per side an AUC of
-    # 0.60 is ordinary noise while on 200k rows per side 0.52 is a real, reproducible shift.
+    # A fixed AUC >= 0.6 bar ignores how many rows produced the AUC. Under the null (identical distributions) the AUC's standard error is sqrt((n_a + n_b + 1) / (12 *
+    # n_a * n_b)), so on a few hundred rows per side an AUC of 0.60 is ordinary noise while on 200k rows per side 0.52 is a real, reproducible shift.
     _n_a = min(_frame_rows(train_frame), max_rows_per_side)
     _n_b = min(_frame_rows(test_frame), max_rows_per_side)
     adv_bar = 0.5 + _adversarial_auc_bar(_n_a, _n_b)

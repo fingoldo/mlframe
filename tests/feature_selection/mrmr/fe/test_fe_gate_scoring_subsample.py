@@ -1,11 +1,9 @@
 """Pin for the 2026-07-03 CMI-redundancy-gate scoring row-cap (``MLFRAME_FE_GATE_MAX_ROWS``).
 
-The conditional-MI redundancy gate only DECIDES which engineered candidates are redundant (drop) vs carry
-private y-information (keep). That admit/drop decision is selection-equivalent under a large strided
-subsample, so ``materialise_and_finalise_fe_candidates`` bins the candidates + scores the O(M^2) greedy CMI
-on a strided subsample above the cap. These pins assert (1) the gate actually receives the reduced row count
-under the cap, (2) the env opt-out (=0) restores full-n, and (3) the SAME candidates are dropped either way
-(selection-equivalence, not byte-identity).
+The conditional-MI redundancy gate only DECIDES which engineered candidates are redundant (drop) vs carry private y-information (keep). That admit/drop decision
+is selection-equivalent under a large strided subsample, so ``materialise_and_finalise_fe_candidates`` bins the candidates + scores the O(M^2) greedy CMI on a
+strided subsample above the cap. These pins assert (1) the gate actually receives the reduced row count under the cap, (2) the env opt-out (=0) restores full-n,
+and (3) the SAME candidates are dropped either way (selection-equivalence, not byte-identity).
 """
 
 from __future__ import annotations
@@ -95,10 +93,9 @@ def test_gate_stride_formula(n, max_rows, expect_stride):
 
 @pytest.mark.slow
 def test_fe_gate_scoring_subsample_caps_rows():
-    """The gate's candidate pool only widens enough to fire at large n, so this pin runs a single full-scale
-    fit and asserts that with the cap set below n the gate sees <= cap rows. The env opt-out (=0 -> full-n)
-    is pinned by ``test_gate_stride_formula``; selection-EQUIVALENCE of the capped decision is covered by the
-    F2 5-profile suite (which runs the same gate at 1M under the default cap)."""
+    """The gate's candidate pool only widens enough to fire at large n, so this pin runs a single full-scale fit and asserts that with the cap set below n the gate
+    sees <= cap rows. The env opt-out (=0 -> full-n) is pinned by ``test_gate_stride_formula``; selection-EQUIVALENCE of the capped decision is covered by the F2
+    5-profile suite (which runs the same gate at 1M under the default cap)."""
     n = 1_000_000
     cap = 250_000
     rows_capped, _ = _fit_capture(cap, n=n)

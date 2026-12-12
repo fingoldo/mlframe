@@ -45,6 +45,5 @@ def test_w12b_composite_discovery_smoke_fit_runs():
     df = pd.DataFrame({"base": base, "noise": rng.normal(size=n), "y": y})
     train_idx = np.arange(n)
     disc.fit(df, "y", ["base", "noise"], train_idx)
-    # Smoke: discovery ran without raising, populated specs_ (may be empty
-    # if no transforms beat the eps gates on this fixture).
+    # Smoke: discovery ran without raising, populated specs_ (may be empty if no transforms beat the eps gates on this fixture).
     assert hasattr(disc, "specs_")

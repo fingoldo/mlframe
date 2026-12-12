@@ -1,8 +1,7 @@
 """Learning-to-Rank quality-visualisation panels.
 
-Each panel builder takes ``(y_true, y_score, group_ids)`` (1-D arrays
-of length N; per-row relevance, per-row predicted score, per-row
-query identifier) and returns one ``PanelSpec``.
+Each panel builder takes ``(y_true, y_score, group_ids)`` (1-D arrays of length N; per-row relevance, per-row predicted score, per-row query identifier) and
+returns one ``PanelSpec``.
 
 Token catalogue (all 7):
 - ``NDCG_K``         — NDCG@k curve for k=1..max_per_query
@@ -19,11 +18,9 @@ Token catalogue (all 7):
                        (line: x = bucketed query size, y = % queries
                        where the top-scored doc is the true top doc)
 
-Heavy per-query work runs through the batched numba kernels in
-``mlframe.metrics.ranking`` over the sorted-groups layout; panel builders
-share that layout (and the per-query NDCG@10 vector) through the
-``shared`` cache that ``compose_ltr_figure`` threads through one figure
-build, so the group sort and kernels run once per figure, not per panel.
+Heavy per-query work runs through the batched numba kernels in ``mlframe.metrics.ranking`` over the sorted-groups layout; panel builders share that layout (and
+the per-query NDCG@10 vector) through the ``shared`` cache that ``compose_ltr_figure`` threads through one figure build, so the group sort and kernels run once
+per figure, not per panel.
 """
 
 from __future__ import annotations
@@ -61,8 +58,7 @@ def _sorted_layout(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Group-sorted layout ``(sorted_y_true, sorted_y_score, group_starts, group_sizes)``.
 
-    Cached in ``shared`` (one dict per figure build) so the O(N log N)
-    group sort + float64 conversion run once per figure, not per panel.
+    Cached in ``shared`` (one dict per figure build) so the O(N log N) group sort + float64 conversion run once per figure, not per panel.
     """
     if shared is not None and "layout" in shared:
         return cast(Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray], shared["layout"])
@@ -81,8 +77,7 @@ def _sorted_layout(
 def _per_query_ndcg10(
     y_true, y_score, group_ids, shared: Optional[dict] = None,
 ) -> np.ndarray:
-    """Per-query NDCG@10 vector (NaN for degenerate queries), shared by
-    NDCG_DIST and NDCG_BY_QSIZE so the kernel runs once per figure."""
+    """Per-query NDCG@10 vector (NaN for degenerate queries), shared by NDCG_DIST and NDCG_BY_QSIZE so the kernel runs once per figure."""
     if shared is not None and "ndcg10" in shared:
         return np.asarray(shared["ndcg10"])
     from mlframe.metrics.shared import per_query_ndcg_kernel as _per_query_ndcg_kernel
@@ -109,14 +104,12 @@ def bootstrap_ndcg_ci(
 ) -> Tuple[float, float, float]:
     """Bootstrap percentile CI for the mean per-query NDCG, resampling QUERIES (the independent unit).
 
-    Returns ``(mean, lower, upper)`` of the per-query NDCG over the ``1-alpha`` percentile bootstrap. Resampling is the
-    correct unit here -- queries, not rows -- because rows within a query are dependent. Fully vectorised: one
-    ``(n_boot, n_eff)`` integer gather of resampled query indices, ``mean(axis=1)``, then two percentiles; no python
-    bootstrap loop. ``n_eff`` is capped at ``_BOOTSTRAP_QUERY_CAP`` so a huge query count does not need a
-    ``(n_boot, 1e6)`` gather. Resampling only ``n_eff`` of ``nq`` queries estimates the standard error of a MEAN OF
-    n_eff, which is ``sqrt(nq / n_eff)`` times too wide -- at nq = 1e6 that is a 4.5x overstated interval, and the
-    old docstring's claim that the cap "preserves" the narrowing was simply wrong. The half-width is therefore
-    rescaled by ``sqrt(n_eff / nq)`` back onto the full query count. NaN-bracket when no valid query.
+    Returns ``(mean, lower, upper)`` of the per-query NDCG over the ``1-alpha`` percentile bootstrap. Resampling is the correct unit here -- queries, not rows --
+    because rows within a query are dependent. Fully vectorised: one ``(n_boot, n_eff)`` integer gather of resampled query indices, ``mean(axis=1)``, then two
+    percentiles; no python bootstrap loop. ``n_eff`` is capped at ``_BOOTSTRAP_QUERY_CAP`` so a huge query count does not need a ``(n_boot, 1e6)`` gather.
+    Resampling only ``n_eff`` of ``nq`` queries estimates the standard error of a MEAN OF n_eff, which is ``sqrt(nq / n_eff)`` times too wide -- at nq = 1e6 that is
+    a 4.5x overstated interval, and the old docstring's claim that the cap "preserves" the narrowing was simply wrong. The half-width is therefore rescaled by
+    ``sqrt(n_eff / nq)`` back onto the full query count. NaN-bracket when no valid query.
     """
     vals = np.asarray(per_query_ndcg, dtype=np.float64)
     vals = vals[~np.isnan(vals)]
@@ -146,8 +139,7 @@ def bootstrap_ndcg_ci(
 def _ndcg_k_panel(y_true, y_score, group_ids, shared: Optional[dict] = None) -> PanelSpec:
     """Mean NDCG@k across queries, k=1..max_per_query.
 
-    One batched kernel pass with ``eval_ks=1..max_k`` replaces the prior
-    50 independent full ``ndcg_at_k`` calls (each re-sorting all groups).
+    One batched kernel pass with ``eval_ks=1..max_k`` replaces the prior 50 independent full ``ndcg_at_k`` calls (each re-sorting all groups).
     """
     from mlframe.metrics.shared import summary_batched_kernel as _summary_batched_kernel
 
@@ -175,8 +167,7 @@ def _ndcg_k_panel(y_true, y_score, group_ids, shared: Optional[dict] = None) -> 
 def _ndcg_dist_panel(y_true, y_score, group_ids, shared: Optional[dict] = None) -> PanelSpec:
     """Per-query NDCG@10 (or full-query) distribution as a single violin.
 
-    Tail at low NDCG = query types where the model is failing.
-    Singleton queries are skipped (their NDCG is trivially 1.0 / NaN).
+    Tail at low NDCG = query types where the model is failing. Singleton queries are skipped (their NDCG is trivially 1.0 / NaN).
     """
     _, _, _, sizes = _sorted_layout(y_true, y_score, group_ids, shared)
     ndcg10 = _per_query_ndcg10(y_true, y_score, group_ids, shared)
@@ -226,9 +217,8 @@ def _ndcg_by_qsize_panel(y_true, y_score, group_ids, shared: Optional[dict] = No
     err_lo: List[float] = []
     err_hi: List[float] = []
     hover: List[str] = []
-    # Grouped once rather than one full-length mask per bin. Bins run to ~log2(max query size), so this is a
-    # handful of extra passes rather than dozens, but it is the same O(n * groups)-for-an-O(n)-answer idiom
-    # the split and multiclass paths carry, and it moves with them.
+    # Grouped once rather than one full-length mask per bin. Bins run to ~log2(max query size), so this is a handful of extra passes rather than dozens, but it is the
+    # same O(n * groups)-for-an-O(n)-answer idiom the split and multiclass paths carry, and it moves with them.
     from ._grouping import group_indices_by_label
 
     _order, _bounds, _bins = group_indices_by_label(bin_idx)
@@ -237,9 +227,8 @@ def _ndcg_by_qsize_panel(y_true, y_score, group_ids, shared: Optional[dict] = No
         rows = _order[_bounds[_j] : _bounds[_j + 1]]
         lo_sz, hi_sz = int(2**b), int(2 ** (b + 1)) - 1
         label = f"{lo_sz}" if lo_sz == hi_sz else f"{lo_sz}-{hi_sz}"
-        # Per-bin bootstrap-over-queries 95% CI: a wide bracket on a sparse bin flags its mean is not yet pinned down.
-        # It rides the error bars rather than the tick label: as text it made every category ~24 chars, which at
-        # xtick_rotation ran out of the panel and printed over the panel below. An interval is a visual channel.
+        # Per-bin bootstrap-over-queries 95% CI: a wide bracket on a sparse bin flags its mean is not yet pinned down. It rides the error bars rather than the tick label:
+        # as text it made every category ~24 chars, which at xtick_rotation ran out of the panel and printed over the panel below. An interval is a visual channel.
         bmean, blo, bhi = bootstrap_ndcg_ci(vals_v[rows])
         categories.append(label)
         means.append(bmean)
@@ -286,8 +275,7 @@ def _lift_panel(y_true, y_score, group_ids, shared: Optional[dict] = None) -> Li
 def _mrr_dist_panel(y_true, y_score, group_ids, shared: Optional[dict] = None) -> PanelSpec:
     """Per-query reciprocal rank distribution.
 
-    For each query, reciprocal of the 1-indexed rank of the first relevant doc in the score-sorted order; queries with no relevant doc
-    contribute 0.
+    For each query, reciprocal of the 1-indexed rank of the first relevant doc in the score-sorted order; queries with no relevant doc contribute 0.
     """
     from mlframe.metrics.shared import per_query_mrr_kernel as _per_query_mrr_kernel
 
@@ -295,9 +283,8 @@ def _mrr_dist_panel(y_true, y_score, group_ids, shared: Optional[dict] = None) -
 
     sorted_y_true, sorted_y_score, group_starts, _ = _sorted_layout(y_true, y_score, group_ids, shared)
     rrs_raw = _per_query_mrr_kernel(sorted_y_true, sorted_y_score, group_starts)
-    # The kernel returns NaN for a query with NO relevant document. Mapping that to 0.0 conflated "the ranker buried
-    # the answer" with "there was no answer to find", and silently dragged MRR down in proportion to how many such
-    # queries the evaluation set happened to contain.
+    # The kernel returns NaN for a query with NO relevant document. Mapping that to 0.0 conflated "the ranker buried the answer" with "there was no answer to find",
+    # and silently dragged MRR down in proportion to how many such queries the evaluation set happened to contain.
     undefined = int(np.isnan(rrs_raw).sum())
     rrs = rrs_raw[~np.isnan(rrs_raw)]
     if rrs.size == 0:
@@ -323,22 +310,15 @@ def _mrr_dist_panel(y_true, y_score, group_ids, shared: Optional[dict] = None) -
 def _score_by_rel_panel(y_true, y_score, group_ids, shared: Optional[dict] = None) -> PanelSpec:
     """Predicted-score distribution per relevance grade.
 
-    Well-separated violins = ranker correctly orders grades. Heavily
-    overlapping = ranker is confused (or grades are noisy).
+    Well-separated violins = ranker correctly orders grades. Heavily overlapping = ranker is confused (or grades are noisy).
 
-    Continuous-relevance handling: when relevance grades have many
-    unique values (continuous regression-style scores leaking into
-    LTR, or fine-grained graded relevance > 12 levels), the panel
-    BINS the relevance into quartile buckets (Q1..Q4) rather than
-    rendering one violin per unique value. Without this, an LTR call
-    with continuous relevance produces 50+ overlapping x-tick labels
-    that make the chart unreadable.
+    Continuous-relevance handling: when relevance grades have many unique values (continuous regression-style scores leaking into LTR, or fine-grained graded
+    relevance > 12 levels), the panel BINS the relevance into quartile buckets (Q1..Q4) rather than rendering one violin per unique value. Without this, an LTR call
+    with continuous relevance produces 50+ overlapping x-tick labels that make the chart unreadable.
 
     Sampling: each group passes through ``subsample_for_density``
-    (cap=5000) before ``violinplot``'s ``gaussian_kde``. On 1M-row LTR
-    each Q1-Q4 quartile holds ~250k scores and would otherwise spend
-    seconds per chart in KDE. Group labels still carry the full
-    pre-sampling counts.
+    (cap=5000) before ``violinplot``'s ``gaussian_kde``. On 1M-row LTR each Q1-Q4 quartile holds ~250k scores and would otherwise spend seconds per chart in KDE.
+    Group labels still carry the full pre-sampling counts.
     """
     from ._sampling import subsample_for_density
     y_true_arr = np.asarray(y_true)
@@ -460,10 +440,9 @@ def _top1_by_qsize_panel(y_true, y_score, group_ids, shared: Optional[dict] = No
     For each query-size bucket, the fraction of queries whose top-scored document also holds the highest relevance
     in that query. Reveals whether the model degrades on tiny or huge queries.
 
-    Two things this used to get wrong. It rebuilt the query grouping with its own full sort instead of reading the
-    shared one every other panel uses; and it drew a LINE against fabricated bucket MIDPOINTS (``16+`` became 21),
-    so the x axis carried invented positions and the line interpolated between buckets that have no meaningful
-    distance between them. A bar over the bucket labels states exactly what was measured.
+    Two things this used to get wrong. It rebuilt the query grouping with its own full sort instead of reading the shared one every other panel uses; and it drew a
+    LINE against fabricated bucket MIDPOINTS (``16+`` became 21), so the x axis carried invented positions and the line interpolated between buckets that have no
+    meaningful distance between them. A bar over the bucket labels states exactly what was measured.
     """
     sorted_y_true, sorted_y_score, group_starts, sizes = _sorted_layout(y_true, y_score, group_ids, shared)
     buckets = [(2, 3), (4, 5), (6, 8), (9, 15), (16, 10**9)]
@@ -504,9 +483,8 @@ _TOKEN_BUILDERS: Dict[str, Callable] = {
 
 ALLOWED_LTR_PANEL_TOKENS = frozenset(_TOKEN_BUILDERS)
 
-# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The
-# figure-level caption used to describe the DEFAULT template, so a caller asking for a narrower mix read about
-# panels that were not on their figure.
+# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The figure-level caption used to describe the DEFAULT
+# template, so a caller asking for a narrower mix read about panels that were not on their figure.
 _TOKEN_CAPTIONS: Dict[str, str] = {
     "NDCG_K": ("NDCG@k discounts a relevant document by its rank, so improvements at the top of a list count for more than the same move deeper down."),
     "NDCG_DIST": (
@@ -538,9 +516,7 @@ def compose_ltr_figure(
     """Build an LTR quality FigureSpec from a panel template.
 
     Inputs: 1-D arrays of length N (per-row relevance, predicted score,
-    query id). At least one query with >=2 docs and graded relevance is
-    required; degenerate queries (singleton or single-grade) are
-    skipped per-panel.
+    query id). At least one query with >=2 docs and graded relevance is required; degenerate queries (singleton or single-grade) are skipped per-panel.
     """
     y_true = np.asarray(y_true)
     y_score = np.asarray(y_score, dtype=np.float64)

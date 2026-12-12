@@ -1,40 +1,31 @@
 """Panel / longitudinal composite -- remove the per-entity fixed effect, model within-entity dynamics.
 
-Repeated-measures data (``entity x time``: customers across months, sensors across cycles,
-stores across days) carries two very different kinds of signal:
+Repeated-measures data (``entity x time``: customers across months, sensors across cycles, stores across days) carries two very different kinds of signal:
 
-    * the BETWEEN-entity level -- the entity's own baseline (a high-spending customer, a
-      hot sensor, a flagship store). A model that also receives the entity id can spend
-      most of its capacity simply memorising these per-entity offsets.
+    * the BETWEEN-entity level -- the entity's own baseline (a high-spending customer, a hot sensor, a flagship store). A model that also receives the entity id can
+      spend most of its capacity simply memorising these per-entity offsets.
     * the WITHIN-entity dynamics -- how the target moves around that entity's own baseline
       as the features move. This is usually the actually-interesting, transferable signal.
 
-``CompositePanelEstimator`` is the panel analogue of the grouped residual composite. It
-applies the econometric *within transformation* (a.k.a. fixed-effects / demeaning): it
-subtracts each entity's own mean target, fits the inner composite on the demeaned signal
-``y_within = y - entity_mean(y)``, and at predict adds the entity mean back. The inner
-therefore never wastes capacity re-learning the entity level the id already explains; it
-focuses entirely on within-entity dynamics.
+``CompositePanelEstimator`` is the panel analogue of the grouped residual composite. It applies the econometric *within transformation* (a.k.a. fixed-effects /
+demeaning): it subtracts each entity's own mean target, fits the inner composite on the demeaned signal ``y_within = y - entity_mean(y)``, and at predict adds
+the entity mean back. The inner therefore never wastes capacity re-learning the entity level the id already explains; it focuses entirely on within-entity
+dynamics.
 
-Train-only / held-out discipline (CLAUDE.md): the per-entity means, the shrinkage toward
-the global mean, and the global mean itself are ALL computed on the fit data only. At
-predict the stored means are looked up -- no target is touched. An entity unseen at fit
-falls back to the global mean, so predictions stay finite for new entities.
+Train-only / held-out discipline (CLAUDE.md): the per-entity means, the shrinkage toward the global mean, and the global mean itself are ALL computed on the fit
+data only. At predict the stored means are looked up -- no target is touched. An entity unseen at fit falls back to the global mean, so predictions stay finite
+for new entities.
 
 Shrinkage: a small entity (few fit rows) has a noisy sample mean. We shrink it toward the
-global mean with the classic empirical-Bayes weight ``n / (n + alpha)`` -- an entity with
-many rows keeps its own mean; an entity with one row is pulled most of the way to global.
-This prevents the within transform from over-fitting per-entity noise into the offset.
+global mean with the classic empirical-Bayes weight ``n / (n + alpha)`` -- an entity with many rows keeps its own mean; an entity with one row is pulled most of
+the way to global. This prevents the within transform from over-fitting per-entity noise into the offset.
 
-sklearn-compatible (fit / predict / get_params / clone). The entity id is supplied either
-as a column name inside ``X`` (``entity_column=``) or as a separate ``entity_id=`` array to
-``fit`` / ``predict``. The inner estimator is passed by config (never a closure), so clone /
-pickle stay clean. The entity column, when present in ``X``, is dropped from the matrix the
-inner sees -- otherwise the inner could re-absorb the entity level we just demeaned out.
+sklearn-compatible (fit / predict / get_params / clone). The entity id is supplied either as a column name inside ``X`` (``entity_column=``) or as a separate
+``entity_id=`` array to ``fit`` / ``predict``. The inner estimator is passed by config (never a closure), so clone / pickle stay clean. The entity column, when
+present in ``X``, is dropped from the matrix the inner sees -- otherwise the inner could re-absorb the entity level we just demeaned out.
 
-Out of scope: time-varying entity effects (random-slopes), cross-sectional dependence, and
-serial-correlation-robust inference -- this estimator targets the standard one-way
-fixed-effects decomposition of an additive continuous ``y``.
+Out of scope: time-varying entity effects (random-slopes), cross-sectional dependence, and serial-correlation-robust inference -- this estimator targets the
+standard one-way fixed-effects decomposition of an additive continuous ``y``.
 """
 from __future__ import annotations
 
@@ -55,9 +46,8 @@ from ._composite_utils import is_polars_df_logged as _is_polars_df
 def _extract_entity(X: Any, entity_column: str) -> np.ndarray:
     """Pull the entity-id column from X (pandas / polars) as a 1-D object ndarray.
 
-    Narrow one-column read only -- never copies the whole frame. Ids are kept as objects so
-    int / str / categorical entity labels all hash uniformly. Raises ``KeyError`` with an
-    actionable message if the column was dropped (e.g. by feature selection).
+    Narrow one-column read only -- never copies the whole frame. Ids are kept as objects so int / str / categorical entity labels all hash uniformly. Raises
+    ``KeyError`` with an actionable message if the column was dropped (e.g. by feature selection).
     """
     if _is_polars_df(X):
         if entity_column not in X.columns:
@@ -105,25 +95,20 @@ class CompositePanelEstimator(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     inner_estimator : sklearn regressor
-        Models the within-entity signal ``y - entity_mean(y)`` on the (entity-dropped) X.
-        Passed by config; cloned at fit, never captured as a closure.
+        Models the within-entity signal ``y - entity_mean(y)`` on the (entity-dropped) X. Passed by config; cloned at fit, never captured as a closure.
     entity_column : str, optional
-        Name of the entity-id column inside ``X``. Pulled with a narrow one-column read and
-        dropped from the inner's feature matrix. Mutually-usable with ``entity_id=``; if both
-        are given the explicit ``entity_id=`` array wins.
+        Name of the entity-id column inside ``X``. Pulled with a narrow one-column read and dropped from the inner's feature matrix. Mutually-usable with
+        ``entity_id=``; if both are given the explicit ``entity_id=`` array wins.
     shrinkage_alpha : float, default 10.0
-        Empirical-Bayes shrinkage strength. An entity with ``n`` fit rows uses offset
-        ``w * entity_mean + (1 - w) * global_mean`` with ``w = n / (n + alpha)``. ``alpha=0``
-        disables shrinkage (raw per-entity means); larger ``alpha`` pulls small entities
-        harder toward the global mean. Must be >= 0.
+        Empirical-Bayes shrinkage strength. An entity with ``n`` fit rows uses offset ``w * entity_mean + (1 - w) * global_mean`` with ``w = n / (n + alpha)``.
+        ``alpha=0`` disables shrinkage (raw per-entity means); larger ``alpha`` pulls small entities harder toward the global mean. Must be >= 0.
 
     Attributes (post-fit)
     ---------------------
     global_mean_ : float
         Train-only global mean of y; the fallback offset for entities unseen at fit.
     entity_offsets_ : dict
-        Map ``entity_id -> shrunken offset`` (train-only). Looked up at predict; never the
-        raw target.
+        Map ``entity_id -> shrunken offset`` (train-only). Looked up at predict; never the raw target.
     entity_counts_ : dict
         Map ``entity_id -> fit row count`` (diagnostics; drives the shrinkage weight).
     inner_ : fitted inner estimator on the demeaned target.
@@ -143,19 +128,17 @@ class CompositePanelEstimator(RegressorMixin, BaseEstimator):
     def _compute_offsets(self, ids: np.ndarray, y: np.ndarray) -> None:
         """Train-only per-entity shrunken offsets toward the global mean.
 
-        ``offset(e) = w_e * mean_e + (1 - w_e) * global``, ``w_e = n_e / (n_e + alpha)``.
-        Computed in one vectorised groupby pass over the fit data -- no target leakage at
-        predict because only these reduced offsets are stored, never the rows themselves.
+        ``offset(e) = w_e * mean_e + (1 - w_e) * global``, ``w_e = n_e / (n_e + alpha)``. Computed in one vectorised groupby pass over the fit data -- no target leakage
+        at predict because only these reduced offsets are stored, never the rows themselves.
         """
         alpha = float(self.shrinkage_alpha)
         if alpha < 0:
             raise ValueError(f"CompositePanelEstimator: shrinkage_alpha must be >= 0; got {alpha}.")
         y_arr = np.asarray(y, dtype=np.float64)
         global_mean = float(y_arr.mean())
-        # Genuine vectorised groupby: np.unique(return_inverse=True) assigns each row a compact integer
-        # group code in one pass, then np.bincount reduces sums/counts per code -- a plain Python
-        # for-loop with dict accumulation (the prior form) is materially slower on the million-row panel
-        # data this estimator targets, regardless of entity cardinality.
+        # Genuine vectorised groupby: np.unique(return_inverse=True) assigns each row a compact integer group code in one pass, then np.bincount reduces sums/counts per
+        # code -- a plain Python for-loop with dict accumulation (the prior form) is materially slower on the million-row panel data this estimator targets, regardless of
+        # entity cardinality.
         uniq, codes = np.unique(np.asarray(ids), return_inverse=True)
         n_groups = uniq.shape[0]
         sums_arr = np.bincount(codes, weights=y_arr, minlength=n_groups)

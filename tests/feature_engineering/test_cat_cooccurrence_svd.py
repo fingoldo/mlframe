@@ -1,7 +1,6 @@
 """Tests for the SVD co-occurrence categorical embedding (Dyakonov's code_factor).
 
-Imports the submodule DIRECTLY (not via the package facade) per project test
-convention.
+Imports the submodule DIRECTLY (not via the package facade) per project test convention.
 """
 
 from __future__ import annotations
@@ -146,8 +145,7 @@ def test_nan_forms_its_own_category():
 
 
 def test_int_float_dtype_drift_resolves_same_category():
-    # Distinct partner profiles so codes are non-zero (raw normalize also works,
-    # but ca with real association is the default path we want to exercise).
+    # Distinct partner profiles so codes are non-zero (raw normalize also works, but ca with real association is the default path we want to exercise).
     """Int float dtype drift resolves same category."""
     X_fit = pd.DataFrame(
         {
@@ -266,20 +264,17 @@ def test_with_recipes_appends_and_skips_self_pairs():
 
 
 # ---------------------------------------------------------------------------
-# biz_value: the co-occurrence SVD embedding recovers latent structure that
-# predicts y, LEAKAGE-FREE (never touches y), and beats arbitrary label
-# encoding for a linear model on HELD-OUT rows.
+# biz_value: the co-occurrence SVD embedding recovers latent structure that predicts y, LEAKAGE-FREE (never touches y), and beats arbitrary label encoding for a
+# linear model on HELD-OUT rows.
 # ---------------------------------------------------------------------------
 
 
 def _latent_group_cooccur_bed(seed_data: int):
     """A latent group drives y AND the co-occurrence of two categoricals.
 
-    ``k`` source categories belong to one of two latent groups. Group-1 cats
-    co-occur mostly with partner set {5..9}, group-0 cats with {0..4}. y depends
-    ONLY on the latent group (plus noise); the raw src label has NO ordering
-    relationship to the group. The co-occurrence embedding is the ONLY way a
-    1-D-per-category encoding can recover the group without touching y.
+    ``k`` source categories belong to one of two latent groups. Group-1 cats co-occur mostly with partner set {5..9}, group-0 cats with {0..4}. y depends ONLY on
+    the latent group (plus noise); the raw src label has NO ordering relationship to the group. The co-occurrence embedding is the ONLY way a 1-D-per-category
+    encoding can recover the group without touching y.
     """
     rng = np.random.default_rng(seed_data)
     n = 2000
@@ -335,12 +330,10 @@ def _holdout_auc_of_embedding(X, y, normalize, n_components):
 
 
 def test_biz_val_cooccur_svd_beats_label_encoding_on_holdout():
-    """The leakage-free CA co-occurrence embedding recovers the latent group and
-    beats arbitrary label encoding on a held-out split -- with NO y reference.
+    """The leakage-free CA co-occurrence embedding recovers the latent group and beats arbitrary label encoding on a held-out split -- with NO y reference.
 
     Measured (CA, n_components=1, seed 7): embedding AUC ~0.80 vs label AUC ~0.55.
-    Floor set ~7% below the measured embedding AUC and clearly above the label
-    baseline (delta floor 0.15, measured ~0.25).
+    Floor set ~7% below the measured embedding AUC and clearly above the label baseline (delta floor 0.15, measured ~0.25).
     """
     X, y = _latent_group_cooccur_bed(7)
     auc_svd, auc_lab = _holdout_auc_of_embedding(X, y, normalize="ca", n_components=1)
@@ -349,9 +342,8 @@ def test_biz_val_cooccur_svd_beats_label_encoding_on_holdout():
 
 
 def test_biz_val_ca_default_beats_raw_leading_vector():
-    """The CA default surfaces the association axis in the LEADING component,
-    where the raw count-matrix SVD's leading vector is swamped by the marginal-
-    frequency size effect.
+    """The CA default surfaces the association axis in the LEADING component, where the raw count-matrix SVD's leading vector is swamped by the marginal-frequency size
+    effect.
 
     Measured (mean over 6 seeds, n_components=1): CA holdout AUC ~0.79, raw ~0.72.
     Floor: CA beats raw by >=0.04 on the mean (measured ~0.07).

@@ -1,10 +1,8 @@
 """Regression + perf-sentinel tests for the pre-sort bootstrap AUC resampler.
 
-``make_bootstrap_auc_resampler`` pre-argsorts the base score vector ONCE and
-builds each resample's descending order in O(n) (counting-gather over base
-ranks) instead of a fresh O(n log n) argsort per resample. The win is gated on
-all-distinct (tie-free) base scores: bit-identical there, exact-argsort fallback
-on tied/discrete base scores (where np.argsort's positional tie-break differs).
+``make_bootstrap_auc_resampler`` pre-argsorts the base score vector ONCE and builds each resample's descending order in O(n) (counting-gather over base ranks)
+instead of a fresh O(n log n) argsort per resample. The win is gated on all-distinct (tie-free) base scores: bit-identical there, exact-argsort fallback on
+tied/discrete base scores (where np.argsort's positional tie-break differs).
 """
 
 from __future__ import annotations
@@ -54,9 +52,8 @@ def test_presort_point_estimate_matches_full_data():
 
 
 def test_presort_falls_back_exact_on_tied_discrete_scores():
-    """GATED-OUT: tied/discrete base scores route to the exact argsort path, so
-    the resampler still matches fast_roc_auc_unstable byte-for-byte (the factory
-    returns the exact fallback closure; it must NOT use the counting path here)."""
+    """GATED-OUT: tied/discrete base scores route to the exact argsort path, so the resampler still matches fast_roc_auc_unstable byte-for-byte (the factory returns
+    the exact fallback closure; it must NOT use the counting path here)."""
     rng = np.random.default_rng(13)
     n = 4000
     # low-cardinality (heavily tied) scores: binned to 8 distinct values
@@ -72,8 +69,7 @@ def test_presort_falls_back_exact_on_tied_discrete_scores():
 
 
 def test_presort_two_value_scores_route_to_exact():
-    """Extreme tie case (binary 0/1 scores) must use the exact fallback path and
-    stay equal to the reference -- guards the gate against an always-fast slip."""
+    """Extreme tie case (binary 0/1 scores) must use the exact fallback path and stay equal to the reference -- guards the gate against an always-fast slip."""
     rng = np.random.default_rng(17)
     n = 2000
     y_score = (rng.random(n) < 0.5).astype(np.float64)
@@ -86,10 +82,8 @@ def test_presort_two_value_scores_route_to_exact():
 
 @skip_under_numba_disabled_jit
 def test_perf_sentinel_presort_beats_argsort():
-    """Perf sentinel: the O(n) counting-gather resampler must beat the per-
-    resample argsort on the 1000-bootstrap loop. Measured 1.6x-4.4x across
-    n=5k..200k (see _benchmarks/bench_bootstrap_auc_presort.py); assert a
-    conservative >=1.2x floor to catch a regression without flaking on noise."""
+    """Perf sentinel: the O(n) counting-gather resampler must beat the per-resample argsort on the 1000-bootstrap loop. Measured 1.6x-4.4x across n=5k..200k (see
+    _benchmarks/bench_bootstrap_auc_presort.py); assert a conservative >=1.2x floor to catch a regression without flaking on noise."""
     rng = np.random.default_rng(3)
     n = 20000
     n_boot = 300
@@ -101,9 +95,8 @@ def test_perf_sentinel_presort_beats_argsort():
     make_bootstrap_auc_resampler(y_true, y_score)(idxs[0])
     fast_roc_auc_unstable(y_true[idxs[0]], y_score[idxs[0]])
 
-    # process_time (this process's own CPU time), not perf_counter (wall-clock): a before/after
-    # speed-ratio test comparing two SERIAL in-process runs must not invert when an unrelated
-    # concurrent job on the same shared CI runner preempts one run but not the other.
+    # process_time (this process's own CPU time), not perf_counter (wall-clock): a before/after speed-ratio test comparing two SERIAL in-process runs must not invert
+    # when an unrelated concurrent job on the same shared CI runner preempts one run but not the other.
     t0 = time.process_time()
     for idx in idxs:
         _ref(y_true, y_score, idx)
@@ -122,8 +115,7 @@ def test_perf_sentinel_presort_beats_argsort():
 
 
 def test_fused_kernel_bit_identical_to_exact_on_tie_free():
-    """Fused single-pass kernel == fast_roc_auc_unstable(y[idx], score[idx]) on
-    tie-free base, byte-for-byte (maxdiff 0.0). Pins the gated-in fast path."""
+    """Fused single-pass kernel == fast_roc_auc_unstable(y[idx], score[idx]) on tie-free base, byte-for-byte (maxdiff 0.0). Pins the gated-in fast path."""
     from mlframe.metrics._core_auc_brier import _fused_resample_auc
 
     rng = np.random.default_rng(101)
@@ -157,9 +149,8 @@ def test_fused_resampler_matches_exact_single_class_nan():
 
 
 def test_bootstrap_metrics_skips_preslice_when_all_idx_aware():
-    """MED lead: when every active metric is idx-aware, bootstrap_metrics must
-    skip the yt/yp pre-slice yet still produce the SAME samples as when a non-
-    idx-aware metric forces the slice. Bit-identity across the gate boundary."""
+    """MED lead: when every active metric is idx-aware, bootstrap_metrics must skip the yt/yp pre-slice yet still produce the SAME samples as when a non-idx-aware
+    metric forces the slice. Bit-identity across the gate boundary."""
     from mlframe.evaluation.bootstrap import bootstrap_metrics
     from mlframe.metrics._core_auc_brier import (
         make_bootstrap_auc_resampler,
@@ -180,8 +171,7 @@ def test_bootstrap_metrics_skips_preslice_when_all_idx_aware():
         random_state=9,
         metric_fns_idx={"roc_auc": make_bootstrap_auc_resampler(y_true, y_score)},
     )
-    # add a non-idx-aware metric -> forces the slice; idx sequence identical for
-    # the same seed, so the idx-aware roc_auc samples must be byte-identical.
+    # add a non-idx-aware metric -> forces the slice; idx sequence identical for the same seed, so the idx-aware roc_auc samples must be byte-identical.
     r2 = bootstrap_metrics(
         y_true,
         y_score,
@@ -197,10 +187,8 @@ def test_bootstrap_metrics_skips_preslice_when_all_idx_aware():
 
 @skip_under_numba_disabled_jit
 def test_perf_sentinel_fused_beats_prior_resampler():
-    """Perf sentinel for the fused kernel vs the prior 4-pass resampler shape.
-    Compares the fused fast path to the exact per-resample argsort path (the
-    pre-fused floor); fused must win clearly. Measured 1.7x-2.2x@50k-200k;
-    assert >=1.3x to catch regression without flaking."""
+    """Perf sentinel for the fused kernel vs the prior 4-pass resampler shape. Compares the fused fast path to the exact per-resample argsort path (the pre-fused
+    floor); fused must win clearly. Measured 1.7x-2.2x@50k-200k; assert >=1.3x to catch regression without flaking."""
     from mlframe.metrics._core_auc_brier import make_bootstrap_auc_resampler
 
     rng = np.random.default_rng(31)
@@ -228,9 +216,8 @@ def test_perf_sentinel_fused_beats_prior_resampler():
 
 
 def test_batch_parallel_bit_identical_to_serial_per_resample_loop():
-    """``bootstrap_auc_distribution_parallel`` (one prange-parallel njit call over the whole bootstrap
-    distribution) must produce byte-for-byte the same AUC samples as calling
-    ``make_bootstrap_auc_resampler``'s resampler once per resample with the identical RNG draw sequence."""
+    """``bootstrap_auc_distribution_parallel`` (one prange-parallel njit call over the whole bootstrap distribution) must produce byte-for-byte the same AUC samples as
+    calling ``make_bootstrap_auc_resampler``'s resampler once per resample with the identical RNG draw sequence."""
     from mlframe.metrics._core_auc_brier import bootstrap_auc_distribution_parallel
 
     n = 20_000
@@ -265,26 +252,22 @@ def test_batch_parallel_returns_none_on_tied_base_scores():
 
 @pytest.mark.flaky(reruns=4, reruns_delay=2, only_rerun=["AssertionError"])
 def test_batch_parallel_faster_than_serial_loop():
-    """Perf sentinel: the prange-parallel batch kernel must beat the serial per-resample loop by a wide
-    margin on this multi-core box. Measured 4.1x-4.2x@500k-2M/1000-200 resamples on a 16-physical-core
-    dev box, and 1.89x at this test's own smaller settings (100k rows / 300 resamples, 22 logical cores,
+    """Perf sentinel: the prange-parallel batch kernel must beat the serial per-resample loop by a wide margin on this multi-core box. Measured
+    4.1x-4.2x@500k-2M/1000-200 resamples on a 16-physical-core dev box, and 1.89x at this test's own smaller settings (100k rows / 300 resamples, 22 logical cores,
     quiet box) -- the contract is healthy on hardware that can actually express it.
 
-    prange parallelism is fundamentally core-count-bound, so the floor is gated on the core count of the
-    box doing the measuring. A SHARED CI runner doing this little work per resample can legitimately lose
-    to the launch overhead of the parallel dispatch path itself, which looks identical to "reverted to
-    serial" (both land near 1.0x) and cannot be told apart there at all.
+    prange parallelism is fundamentally core-count-bound, so the floor is gated on the core count of the box doing the measuring. A SHARED CI runner doing this
+    little work per resample can legitimately lose to the launch overhead of the parallel dispatch path itself, which looks identical to "reverted to serial" (both
+    land near 1.0x) and cannot be told apart there at all.
 
     The gate boundary was originally ">2 cores", written when GitHub's standard runner was 2 vCPU. Those
     runners are now 4 vCPU, which silently moved every CI leg back onto the STRICT floor and broke it:
-    1.00x / 1.01x / 1.02x observed at cpu_count=4 across all 5 attempts of a reruns=4 flaky mark, i.e. a
-    sustained shift, not transient noise -- exactly the regime the lenient floor exists for. The boundary
-    is therefore keyed to the core count where the speedup signal is actually measurable (>=8) rather than
-    to a specific runner generation, so the next runner bump does not silently re-break it.
+    1.00x / 1.01x / 1.02x observed at cpu_count=4 across all 5 attempts of a reruns=4 flaky mark, i.e. a sustained shift, not transient noise -- exactly the regime
+    the lenient floor exists for. The boundary is therefore keyed to the core count where the speedup signal is actually measurable (>=8) rather than to a specific
+    runner generation, so the next runner bump does not silently re-break it.
 
-    Below that, the lenient near-1.0 floor still catches a REAL revert-to-serial-and-add-overhead
-    regression, which shows a speedup measurably BELOW 1.0 rather than just close to it. The dev box's
-    multi-x number is the real regression-catching signal; the small-runner leg is a floor, not a target."""
+    Below that, the lenient near-1.0 floor still catches a REAL revert-to-serial-and-add-overhead regression, which shows a speedup measurably BELOW 1.0 rather than
+    just close to it. The dev box's multi-x number is the real regression-catching signal; the small-runner leg is a floor, not a target."""
     from mlframe.metrics._core_auc_brier import bootstrap_auc_distribution_parallel
 
     n = 100_000
@@ -313,10 +296,9 @@ def test_batch_parallel_faster_than_serial_loop():
         bootstrap_auc_distribution_parallel(y_true, y_score, n_bootstrap=n_bootstrap, random_state=7, chunk_size=100)
         return time.perf_counter() - t0
 
-    # best-of-3 (min) per side, not single-shot: on CI's shared 2-vCPU runner a lone pass can land its
-    # window during a contention spike on one side only (measured speedup dropping to 0.85x on one run,
-    # well below the already-loosened 1.15x floor); taking the min across repeats filters that transient
-    # noise while a genuine regression (kernel silently reverting to serial) still loses on every repeat.
+    # best-of-3 (min) per side, not single-shot: on CI's shared 2-vCPU runner a lone pass can land its window during a contention spike on one side only (measured
+    # speedup dropping to 0.85x on one run, well below the already-loosened 1.15x floor); taking the min across repeats filters that transient noise while a genuine
+    # regression (kernel silently reverting to serial) still loses on every repeat.
     t_serial = min(_serial() for _ in range(3))
     t_parallel = min(_parallel() for _ in range(3))
 

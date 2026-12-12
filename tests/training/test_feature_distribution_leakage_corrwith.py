@@ -1,17 +1,12 @@
-"""Regression test for the vectorised leakage detector in
-``analyze_feature_distribution`` (iter114, 2026-05-21).
+"""Regression test for the vectorised leakage detector in ``analyze_feature_distribution`` (iter114, 2026-05-21).
 
-The pre-iter114 leakage detector was an O(F) loop calling ``np.corrcoef``
-per column (~145 ms on the c0139 fuzz shape, 200k rows / 15 numeric cols).
-A naive vectorised replacement that mean-imputed NaN cells in features
-diluted the correlation enough to drop legitimate leakage below the 0.99
-threshold on columns with sparse NaN -- a real correctness regression.
+The pre-iter114 leakage detector was an O(F) loop calling ``np.corrcoef`` per column (~145 ms on the c0139 fuzz shape, 200k rows / 15 numeric cols). A naive
+vectorised replacement that mean-imputed NaN cells in features diluted the correlation enough to drop legitimate leakage below the 0.99 threshold on columns
+with sparse NaN -- a real correctness regression.
 
-The shipped version uses ``pandas.DataFrame.corrwith`` which handles per-
-column NaN with pairwise-complete-obs semantics (bit-exact with the old
-per-column loop) AND vectorises the C-level reduction across columns (~65
-ms on the same shape). These tests pin the correctness properties so a
-future "let's just impute the NaN" refactor fails fast.
+The shipped version uses ``pandas.DataFrame.corrwith`` which handles per-column NaN with pairwise-complete-obs semantics (bit-exact with the old per-column
+loop) AND vectorises the C-level reduction across columns (~65 ms on the same shape). These tests pin the correctness properties so a future "let's just impute
+the NaN" refactor fails fast.
 """
 
 from __future__ import annotations
@@ -42,8 +37,7 @@ def test_strong_leakage_is_detected():
 
 
 def test_leakage_survives_10pct_nan_in_feature():
-    """Naive mean-imputation would dilute corr below 0.99 here; corrwith uses
-    pairwise complete obs so the 900 finite rows carry the correlation."""
+    """Naive mean-imputation would dilute corr below 0.99 here; corrwith uses pairwise complete obs so the 900 finite rows carry the correlation."""
     rng = np.random.default_rng(0)
     n = 1000
     y = rng.standard_normal(n)

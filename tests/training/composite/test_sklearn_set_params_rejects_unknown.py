@@ -1,6 +1,5 @@
-"""TRAINING_COMPOSITE_CORE_A-8 (2026-08-05 audit): ``sklearn_set_params`` must reject an unrecognized
-parameter name with a ``ValueError``, matching sklearn's own ``BaseEstimator.set_params`` contract --
-not silently accept and apply any keyword via a bare ``setattr`` loop, which swallows a typo'd kwarg.
+"""TRAINING_COMPOSITE_CORE_A-8 (2026-08-05 audit): ``sklearn_set_params`` must reject an unrecognized parameter name with a ``ValueError``, matching sklearn's own
+``BaseEstimator.set_params`` contract -- not silently accept and apply any keyword via a bare ``setattr`` loop, which swallows a typo'd kwarg.
 """
 
 from __future__ import annotations

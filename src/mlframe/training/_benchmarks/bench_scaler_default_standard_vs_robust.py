@@ -1,40 +1,27 @@
 """Isolated bench: numeric-scaling default standard vs robust.
 
 Lever: ``PreprocessingBackendConfig.scaler_name`` (default "standard").
-Production path: the default flows through ``create_polarsds_pipeline`` ->
-``_apply_safe_scaler`` (training/pipeline/__init__.py:703), the shared
-preprocessing pipeline every scale-sensitive model consumes in the suite path.
+Production path: the default flows through ``create_polarsds_pipeline`` -> ``_apply_safe_scaler`` (training/pipeline/__init__.py:703), the shared preprocessing
+pipeline every scale-sensitive model consumes in the suite path.
 
 Question: on feature matrices that carry heavy outliers / heavy tails (the
-realistic raw-tabular case), does StandardScaler (center by mean, scale by
-std -- BOTH statistics are dragged by the tail) or RobustScaler (center by
-median, scale by IQR -- breakdown-resistant) give the honest-holdout winner
-downstream for SCALE-SENSITIVE models (linear / SVM)? Tree models ignore any
-monotone per-column scaling, so the scaler default only moves the needle for
-linear/kernel/neural learners -- those are what this bench scores.
+realistic raw-tabular case), does StandardScaler (center by mean, scale by std -- BOTH statistics are dragged by the tail) or RobustScaler (center by median,
+scale by IQR -- breakdown-resistant) give the honest-holdout winner downstream for SCALE-SENSITIVE models (linear / SVM)? Tree models ignore any monotone
+per-column scaling, so the scaler default only moves the needle for linear/kernel/neural learners -- those are what this bench scores.
 
-A StandardScaler column with a 5% multiplicative-spike contamination has its
-std inflated by the spikes, so the informative bulk gets squashed into a tiny
-range and the regulariser (L2) then over-penalises the real signal; RobustScaler's
-IQR ignores the spikes, preserving the bulk's dynamic range.
+A StandardScaler column with a 5% multiplicative-spike contamination has its std inflated by the spikes, so the informative bulk gets squashed into a tiny range
+and the regulariser (L2) then over-penalises the real signal; RobustScaler's IQR ignores the spikes, preserving the bulk's dynamic range.
 
 Methodology: 5 synthetic scenarios x >=5 seeds. Each builds a train + an honest
-holdout split, runs the REAL pipeline for each scaler, fits a downstream
-scale-sensitive model (LogisticRegression / Ridge), and scores the honest
-holdout. Majority-of-cells win decides; a flip needs a clear robust majority
-WITHOUT a material regression on the clean (no-outlier) scenario.
+holdout split, runs the REAL pipeline for each scaler, fits a downstream scale-sensitive model (LogisticRegression / Ridge), and scores the honest holdout.
+Majority-of-cells win decides; a flip needs a clear robust majority WITHOUT a material regression on the clean (no-outlier) scenario.
 
 VERDICT (qual-20, 2026-06-15): KEEP standard. Across 5 scenarios x 5 seeds the
-robust scaler shows NO scenario-majority win and only ~1e-3-magnitude deltas
-either way (robust 8 / standard 12 / tie 5 of 25). Root cause: once every column
-is individually normalised, a single global L2 regulariser (LogisticRegression /
-Ridge) absorbs the std-vs-IQR scale-family difference -- the honest-holdout AUC/R2
-is near-invariant to the choice. The spike contamination sits in the data BOTH
-scalers see; robust's IQR only marginally re-shapes the per-column dynamic range.
-The clean Gaussian + lognormal scenarios actively (if barely) favour standard.
-A flip needs a scenario-majority robust win WITHOUT a clean-data regression; this
-bench produces neither, so ``scaler_name="standard"`` stays the most-accurate
-default. Re-run this bench to re-test on different hardware / data.
+robust scaler shows NO scenario-majority win and only ~1e-3-magnitude deltas either way (robust 8 / standard 12 / tie 5 of 25). Root cause: once every column is
+individually normalised, a single global L2 regulariser (LogisticRegression / Ridge) absorbs the std-vs-IQR scale-family difference -- the honest-holdout AUC/R2
+is near-invariant to the choice. The spike contamination sits in the data BOTH scalers see; robust's IQR only marginally re-shapes the per-column dynamic range.
+The clean Gaussian + lognormal scenarios actively (if barely) favour standard. A flip needs a scenario-majority robust win WITHOUT a clean-data regression; this
+bench produces neither, so ``scaler_name="standard"`` stays the most-accurate default. Re-run this bench to re-test on different hardware / data.
 
 Run: python -m mlframe.training._benchmarks.bench_scaler_default_standard_vs_robust
 """
@@ -59,8 +46,7 @@ from mlframe.training.pipeline import create_polarsds_pipeline
 def _make_scenario(name, rng, n=3000, p=8):
     """Return (X, y, task) with an outlier / heavy-tail structure where present."""
     if name == "spike_contam_binary":
-        # Heterogeneous per-column scales (so per-column scaling MATTERS under one
-        # global L2 regulariser) + 5% additive spikes that inflate std but not IQR.
+        # Heterogeneous per-column scales (so per-column scaling MATTERS under one global L2 regulariser) + 5% additive spikes that inflate std but not IQR.
         col_scale = rng.uniform(0.3, 8.0, p)
         X = rng.normal(0, 1, size=(n, p)) * col_scale
         beta = rng.normal(0, 1, p) / col_scale

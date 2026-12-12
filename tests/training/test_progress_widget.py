@@ -1,8 +1,7 @@
 """Tests for the live training-progress widget and its wiring into UniversalCallback.
 
-The widget is opt-in and notebook-only, so the two things that most need pinning are (a) it is a genuine
-no-op everywhere else -- it must never be able to slow or break a headless fit -- and (b) when it IS on, the
-star marks the right extreme of the right curve, since that is the one number an operator reads off it.
+The widget is opt-in and notebook-only, so the two things that most need pinning are (a) it is a genuine no-op everywhere else -- it must never be able to slow
+or break a headless fit -- and (b) when it IS on, the star marks the right extreme of the right curve, since that is the one number an operator reads off it.
 """
 
 from unittest.mock import patch
@@ -17,10 +16,9 @@ from mlframe.training.callbacks.progress_widget import _dataset_color, in_notebo
 def _figurewidget_available() -> bool:
     """Whether this plotly build can actually CONSTRUCT a FigureWidget.
 
-    plotly >= 6 moved FigureWidget behind ``anywidget`` and raises only at construction time, so an
-    environment can import plotly fine and still be unable to render this widget. The production code
-    probes the same way (see ``TrainingProgressWidget._resolve_enabled``) and self-disables; the tests that
-    exercise the drawing path have nothing to assert there, so they skip.
+    plotly >= 6 moved FigureWidget behind ``anywidget`` and raises only at construction time, so an environment can import plotly fine and still be unable to render
+    this widget. The production code probes the same way (see ``TrainingProgressWidget._resolve_enabled``) and self-disables; the tests that exercise the drawing
+    path have nothing to assert there, so they skip.
     """
     try:
         import plotly.graph_objects as go
@@ -258,9 +256,8 @@ class TestStopButton:
     def test_stop_goes_through_the_callbacks_existing_stop_flag(self):
         """The widget must not get its own path into the training loop.
 
-        Needs a genuinely ENABLED widget: the callback discards a self-disabled one at construction, which
-        is the whole point of that design, so there is no stop_flag composition to assert without one. The
-        button behaviour itself is covered by the tests above, which do not need a live figure.
+        Needs a genuinely ENABLED widget: the callback discards a self-disabled one at construction, which is the whole point of that design, so there is no stop_flag
+        composition to assert without one. The button behaviour itself is covered by the tests above, which do not need a live figure.
         """
         with _notebook():
             w = TrainingProgressWidget()
@@ -331,9 +328,8 @@ class TestRefreshCostDoesNotScaleWithHistory:
     def test_plotly_receives_numpy_not_python_lists(self):
         """This is the whole optimisation: plotly validates a list element-by-element, numpy in C.
 
-        Measured on a 3-split x 2-metric history: handing plotly Python lists cost 331.41 ms per refresh at
-        10k points (80.9M Python calls, `to_scalar_or_list` fired once per element); numpy arrays cost 1.20 ms
-        (80.2K calls). A single `list` slipping back in silently restores the 276x.
+        Measured on a 3-split x 2-metric history: handing plotly Python lists cost 331.41 ms per refresh at 10k points (80.9M Python calls, `to_scalar_or_list` fired
+        once per element); numpy arrays cost 1.20 ms (80.2K calls). A single `list` slipping back in silently restores the 276x.
         """
         with _notebook(), _no_display():
             w = TrainingProgressWidget(refresh_secs=0.0)

@@ -1,9 +1,7 @@
 """UCB1 bandit-driven pair-confirmation for ``cat_interactions``.
 
-Split out of ``cat_interactions.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-``_confirm_pairs_bandit_ucb1`` so the orchestrator in
-``run_cat_interaction_step`` continues to call it via the same name.
+Split out of ``cat_interactions.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
+``_confirm_pairs_bandit_ucb1`` so the orchestrator in ``run_cat_interaction_step`` continues to call it via the same name.
 """
 from __future__ import annotations
 
@@ -17,9 +15,8 @@ from mlframe.utils.log_throttle import log_throttle
 
 from .cat_fe_state import CatFEConfig
 from .info_theory import merge_vars
-# The bandit per-arm pull pipes through the same shuffle + FWER helpers as
-# the bulk permutation confirm path; importing them eagerly here is safe
-# (no cycle: bandit -> permutation, permutation does not import bandit).
+# The bandit per-arm pull pipes through the same shuffle + FWER helpers as the bulk permutation confirm path; importing them eagerly here is safe (no cycle:
+# bandit -> permutation, permutation does not import bandit).
 from ._cat_confirm_permutation import (
     _shuffle_and_compute_three_mis,
     _bulk_shuffle_and_compute_three_mis,
@@ -47,15 +44,10 @@ def _build_pair_cache(factors_data: np.ndarray, pairs_a: np.ndarray, pairs_b: np
     """Merge results ``(cls_pair, fq_pair, cls_x1, fq_x1, cls_x2, fq_x2)`` for every surviving pair, with the single-variable merges memoised."""
     pair_cache: list = []  # cached merge results per survivor
 
-    # The single-variable merge of feature ``idx`` depends only on
-    # ``factors_data[:, idx]`` + ``nbins[idx]`` (default current_nclasses=1,
-    # fresh final_classes), so it is identical for every pair that contains
-    # ``idx``. Features recur across the selected pairs, so memoising the
-    # single-var merge by feature index removes the redundant recomputation
-    # (previously 2 single-var merges per pair -> one per UNIQUE feature). The
-    # cached (classes, freqs) arrays are read-only downstream (the shuffle
-    # mutates only a copy of classes_y, never classes_x1/x2), so sharing one
-    # array across pairs is safe. Bit-identical: same merge_vars output, memoised.
+    # The single-variable merge of feature ``idx`` depends only on ``factors_data[:, idx]`` + ``nbins[idx]`` (default current_nclasses=1, fresh final_classes), so it
+    # is identical for every pair that contains ``idx``. Features recur across the selected pairs, so memoising the single-var merge by feature index removes the
+    # redundant recomputation (previously 2 single-var merges per pair -> one per UNIQUE feature). The cached (classes, freqs) arrays are read-only downstream (the
+    # shuffle mutates only a copy of classes_y, never classes_x1/x2), so sharing one array across pairs is safe. Bit-identical: same merge_vars output, memoised.
     _single_merge_cache: dict = {}
     _single_merge = make_single_merge(factors_data, nbins, dtype, _single_merge_cache)
 
@@ -81,8 +73,7 @@ def _phase1_bulk_allocate(
     for j, k in enumerate(selected_idx):
         ii_obs = float(ii_arr[k])
         cls_pair, fq_pair, cls_x1, fq_x1, cls_x2, fq_x2 = pair_cache[j]
-        # Per-pair base seed so different pairs see different permutation
-        # sequences (deterministic given the fixed _phase1_base_seed).
+        # Per-pair base seed so different pairs see different permutation sequences (deterministic given the fixed _phase1_base_seed).
         _base_seed = _phase1_base_seed + np.uint64(j * min_perms) * np.uint64(0x9E3779B1)
         ip_arr, ix1_arr, ix2_arr = _bulk_shuffle_and_compute_three_mis(
             cls_pair, fq_pair, cls_x1, fq_x1, cls_x2, fq_x2,
@@ -165,9 +156,8 @@ def _confirm_pairs_bandit_ucb1(
 
     ``weights`` is accepted for interface parity with the fixed-budget permutation path
      but the bulk shuffle kernels this bandit allocator calls
-    (``_shuffle_and_compute_three_mis`` / ``_bulk_shuffle_and_compute_three_mis``) have no weighted
-    variant yet - a non-None ``weights`` logs a one-time warning and the allocation proceeds
-    UNWEIGHTED. Weighting the bandit's bulk kernels is a separate, larger follow-up.
+    (``_shuffle_and_compute_three_mis`` / ``_bulk_shuffle_and_compute_three_mis``) have no weighted variant yet - a non-None ``weights`` logs a one-time warning and
+    the allocation proceeds UNWEIGHTED. Weighting the bandit's bulk kernels is a separate, larger follow-up.
     """
     n_perms_total = cfg.full_npermutations
     if n_perms_total <= 0 or len(selected_idx) == 0:
@@ -205,12 +195,9 @@ def _confirm_pairs_bandit_ucb1(
             nfailed[j] += 1
         nshuf[j] += 1
 
-    # Phase 1: initial allocation to every survivor. Bulk-shuffle ``min_perms``
-    # permutations per pair via ``_bulk_shuffle_and_compute_three_mis`` (prange
-    # over independent shuffles, each with its own LCG state + local Y buffer);
-    # ~6x faster on 8 cores vs the serial _step_pair loop on n=200k, K=10/5/5/3
-    # (bench). Phase 2 still uses _step_pair because UCB1 needs the
-    # latest result to pick the next allocation.
+    # Phase 1: initial allocation to every survivor. Bulk-shuffle ``min_perms`` permutations per pair via ``_bulk_shuffle_and_compute_three_mis`` (prange over
+    # independent shuffles, each with its own LCG state + local Y buffer); ~6x faster on 8 cores vs the serial _step_pair loop on n=200k, K=10/5/5/3 (bench). Phase 2
+    # still uses _step_pair because UCB1 needs the latest result to pick the next allocation.
     _phase1_base_seed = np.uint64(0xC0FFEE)
     _phase1_bulk_allocate(selected_idx, ii_arr, pair_cache, classes_y, freqs_y, min_perms, dtype, nfailed, nshuf, _phase1_base_seed)
 
@@ -224,13 +211,10 @@ def _confirm_pairs_bandit_ucb1(
             used, total_budget - used,
         )
 
-    # Phase 2 burst size: take K shuffles for the UCB1-selected pair via the
-    # parallel-prange bulk kernel (iter11) rather than 1 shuffle per loop. The
-    # MOST AMBIGUOUS pair stays the most ambiguous until its CI narrows, so
-    # committing K consecutive shuffles to it before re-checking UCB1 costs
-    # almost no fidelity and gives ~Kx speedup on the bulk vs serial path
-    # (iter11 bench: 6.03x on n_perms=8, n=200k, 8-core box). The burst is
-    # capped to remaining budget so we never overshoot total_budget.
+    # Phase 2 burst size: take K shuffles for the UCB1-selected pair via the parallel-prange bulk kernel (iter11) rather than 1 shuffle per loop. The MOST AMBIGUOUS
+    # pair stays the most ambiguous until its CI narrows, so committing K consecutive shuffles to it before re-checking UCB1 costs almost no fidelity and gives ~Kx
+    # speedup on the bulk vs serial path (iter11 bench: 6.03x on n_perms=8, n=200k, 8-core box). The burst is capped to remaining budget so we never overshoot
+    # total_budget.
     _PHASE2_BURST = 8
     _burst_seed_base = np.uint64(0xDEADBEEF)
     _burst_counter = 0
@@ -238,11 +222,9 @@ def _confirm_pairs_bandit_ucb1(
     from ._fe_deadline import fe_deadline_passed, warn_deadline_truncation
 
     while used < total_budget:
-        # Optional-enrichment wall-clock budget: stop the adaptive UCB1 allocation once MRMR.fit's
-        # deadline passes; every pair keeps whatever nfailed/nshuf it accumulated so far (the algorithm
-        # already treats a partial shuffle count as valid evidence, same as an early-converged pair via
-        # active_mask). No-op without a budget (mirrors the orth-univariate/pair-cross/extra-basis
-        # generators' internal deadline check).
+        # Optional-enrichment wall-clock budget: stop the adaptive UCB1 allocation once MRMR.fit's deadline passes; every pair keeps whatever nfailed/nshuf it accumulated
+        # so far (the algorithm already treats a partial shuffle count as valid evidence, same as an early-converged pair via active_mask). No-op without a budget
+        # (mirrors the orth-univariate/pair-cross/extra-basis generators' internal deadline check).
         if fe_deadline_passed():
             warn_deadline_truncation("cat_confirm_bandit", total_budget - used, total_budget)  # the pairs keep the shuffle counts they had: their p-values rest on fewer permutations
             break
@@ -253,12 +235,10 @@ def _confirm_pairs_bandit_ucb1(
 
         k = selected_idx[best_j]
         ii_obs = float(ii_arr[k])
-        # Burst: how many shuffles to allocate to best_j in one bulk call.
-        # Bounded by remaining budget AND the configured burst cap.
+        # Burst: how many shuffles to allocate to best_j in one bulk call. Bounded by remaining budget AND the configured burst cap.
         _burst = min(_PHASE2_BURST, total_budget - used)
         if _burst <= 1:
-            # Last-shuffle case: fall through to the cheap sequential path
-            # (the bulk kernel's njit-dispatch overhead isn't worth it for n=1).
+            # Last-shuffle case: fall through to the cheap sequential path (the bulk kernel's njit-dispatch overhead isn't worth it for n=1).
             _step_pair(best_j, ii_obs)
             used += 1
         else:

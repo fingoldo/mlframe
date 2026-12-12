@@ -4,8 +4,7 @@ Mirrors the honest-diagnostics binary-classification bootstrap-CI call:
 stratified resample, metric_fns={brier, log_loss} (slice-based), metric_fns_idx=
 {roc_auc} (index-aware), per_row_fns + jackknife_fns for the fast BCa jackknife.
 
-Times the 3-metric ``bootstrap_metrics`` fallback AND the fused ``bootstrap_auc_brier_ll_ece_batch`` path (4 metrics incl. ECE)
-that production tries first.
+Times the 3-metric ``bootstrap_metrics`` fallback AND the fused ``bootstrap_auc_brier_ll_ece_batch`` path (4 metrics incl. ECE) that production tries first.
 
 Measures the FULL bootstrap_metrics wall (best-of-N median) at n in {200k, 1M}.
 Run:  python -m mlframe.evaluation._benchmarks.bench_bootstrap_metrics_driver

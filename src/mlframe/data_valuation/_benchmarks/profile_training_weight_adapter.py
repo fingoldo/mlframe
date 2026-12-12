@@ -1,7 +1,5 @@
-"""cProfile + wall-clock harness for ``training_sample_weight_from_valuation`` -- the scalability
-concern is whether the ``max_valued_rows`` cap actually keeps wall-clock roughly FLAT as ``n_train``
-grows past it (linear ``propagate_subsample_values`` cost, not the quadratic ``knn_shapley`` cost it
-would pay uncapped).
+"""cProfile + wall-clock harness for ``training_sample_weight_from_valuation`` -- the scalability concern is whether the ``max_valued_rows`` cap actually keeps
+wall-clock roughly FLAT as ``n_train`` grows past it (linear ``propagate_subsample_values`` cost, not the quadratic ``knn_shapley`` cost it would pay uncapped).
 
 Run: python -m mlframe.data_valuation._benchmarks.profile_training_weight_adapter
 

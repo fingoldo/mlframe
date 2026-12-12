@@ -23,8 +23,7 @@ def _fit_signature(self, y, X, groups=None):
     )
 
     _y_hash_for_sig = _full_y_content_hash(y)
-    # Fold column-name tuple so two same-shape frames with different column orders / names don't
-    # share a fast-path slot.
+    # Fold column-name tuple so two same-shape frames with different column orders / names don't share a fast-path slot.
     _x_cols_sig = None
     if hasattr(X, "columns"):
         try:
@@ -33,42 +32,27 @@ def _fit_signature(self, y, X, groups=None):
             log_throttle(logger, "mrmr_fit_cache.columns_signature", logging.WARNING,
                          "mrmr: columns-signature hash failed; fit-skip signature omits column names: %r", exc, exc_info=True)
             _x_cols_sig = None
-    # Fold X content hash into
-    # the shortcut signature. Pre-fix the signature was
-    # ``(X.shape, y.shape, y_hash, x_cols)`` - X CONTENT was absent.
-    # Refitting the same MRMR instance on a different-content X with
-    # identical shape + column names + y silently replayed the prior
-    # fit, returning stale ``support_``. Affects sklearn CV with
-    # clone=False, partial_fit-style retraining loops, and rolling-
-    # window online retraining where shape+column-names+y are
-    # constant. The companion ``_FIT_CACHE`` path below already folded
-    # ``_full_x_content_hash`` - asymmetric guarantees between the two
-    # cache layers. Fold X content hash here so both layers agree.
+    # Fold X content hash into the shortcut signature. Pre-fix the signature was ``(X.shape, y.shape, y_hash, x_cols)`` - X CONTENT was absent. Refitting the same
+    # MRMR instance on a different-content X with identical shape + column names + y silently replayed the prior fit, returning stale ``support_``. Affects sklearn CV
+    # with clone=False, partial_fit-style retraining loops, and rolling-window online retraining where shape+column-names+y are constant. The companion ``_FIT_CACHE``
+    # path below already folded ``_full_x_content_hash`` - asymmetric guarantees between the two cache layers. Fold X content hash here so both layers agree.
     _x_hash_for_sig = _full_x_content_hash(X, fresh=True)  # first call of the fit: never trust a digest memoised by an earlier fit of this frame object
-    # Fold the selector's OWN parameter signature into the in-object skip signature.
-    # Pre-fix the signature was ``(X.shape, y.shape, y_hash, x_hash, x_cols)`` - SELECTOR PARAMS were
-    # absent: refitting the same MRMR instance with changed settings (via ``set_params`` or direct
-    # attribute assignment, e.g. ``selector.n_features_to_select = 3``) on identical data silently
-    # replayed the prior fit, returning a selection computed under the OLD params. Same asymmetric-
-    # guarantees bug class as the X-content fix above: the process-wide ``_FIT_CACHE``
-    # below already folds ``_hashable_params_signature`` while this layer did not. ``get_params``
-    # introspects ``__init__`` arg names and reads CURRENT attribute values at fit time, so params
-    # changed after a previous fit are captured on the next ``fit`` call. ``deep=True`` additionally
-    # expands nested ``get_params``-bearing objects (``param__subparam``) so in-place mutation of a
-    # nested estimator/config also invalidates the skip. On any ``get_params`` failure we fall back
-    # to a per-call unique token (identity equality) => never matches => conservative full refit.
+    # Fold the selector's OWN parameter signature into the in-object skip signature. Pre-fix the signature was ``(X.shape, y.shape, y_hash, x_hash, x_cols)`` -
+    # SELECTOR PARAMS were absent: refitting the same MRMR instance with changed settings (via ``set_params`` or direct attribute assignment, e.g.
+    # ``selector.n_features_to_select = 3``) on identical data silently replayed the prior fit, returning a selection computed under the OLD params. Same
+    # asymmetric-guarantees bug class as the X-content fix above: the process-wide ``_FIT_CACHE`` below already folds ``_hashable_params_signature`` while this layer
+    # did not. ``get_params`` introspects ``__init__`` arg names and reads CURRENT attribute values at fit time, so params changed after a previous fit are captured
+    # on the next ``fit`` call. ``deep=True`` additionally expands nested ``get_params``-bearing objects (``param__subparam``) so in-place mutation of a nested
+    # estimator/config also invalidates the skip. On any ``get_params`` failure we fall back to a per-call unique token (identity equality) => never matches =>
+    # conservative full refit.
     #
-    # PRE-OVERRIDE snapshot preferred (bug fix, 05_concurrency_and_statistics.md, found while testing
-    # ): ``fit``'s outer wrapper (``_fit_body`` in ``_mrmr_class.py``) applies several
-    # TRANSIENT mid-fit overrides (cluster_aggregate_enable, fast-search profile knobs, default-screen-
-    # subsample, ...) to ctor-param-named attributes BEFORE calling into ``_fit_impl`` here, then
-    # restores them in its ``finally``. Reading ``self.get_params()`` fresh AT THIS POINT would capture
-    # those TRANSIENT values instead of the stable, user-visible ctor state, permanently breaking the
-    # same-content-skip signature match on every SUBSEQUENT identical fit() for any config where an
-    # override actually fires (e.g. the DEFAULT ``cluster_aggregate_enable=True``) - the stored
-    # signature would never again match a freshly (post-restore) computed one. ``_pre_fit_ctor_params_
-    # snapshot_`` is captured once, pre-override, at the very top of ``_fit_body``; fall back to a live
-    # read only if it's absent (a caller invoking ``_fit_impl`` directly, bypassing the wrapper).
+    # PRE-OVERRIDE snapshot preferred (bug fix, 05_concurrency_and_statistics.md, found while testing ): ``fit``'s outer wrapper (``_fit_body`` in ``_mrmr_class.py``)
+    # applies several TRANSIENT mid-fit overrides (cluster_aggregate_enable, fast-search profile knobs, default-screen-subsample, ...) to ctor-param-named attributes
+    # BEFORE calling into ``_fit_impl`` here, then restores them in its ``finally``. Reading ``self.get_params()`` fresh AT THIS POINT would capture those TRANSIENT
+    # values instead of the stable, user-visible ctor state, permanently breaking the same-content-skip signature match on every SUBSEQUENT identical fit() for any
+    # config where an override actually fires (e.g. the DEFAULT ``cluster_aggregate_enable=True``) - the stored signature would never again match a freshly
+    # (post-restore) computed one. ``_pre_fit_ctor_params_ snapshot_`` is captured once, pre-override, at the very top of ``_fit_body``; fall back to a live read only
+    # if it's absent (a caller invoking ``_fit_impl`` directly, bypassing the wrapper).
     _self_params_sig: Any
     try:
         _pre_fit_snapshot = getattr(self, "_pre_fit_ctor_params_snapshot_", None)
@@ -109,9 +93,8 @@ def _fit_cache_key(self, X, y, _y_hash_for_sig, groups):
         # Reuse _y_hash_for_sig computed above; recomputing on 1M-row y costs ~0.5ms per fit and was paid twice pre-fix (A1#15).
         _y_full_hash = _y_hash_for_sig
         _x_full_hash = _full_x_content_hash(X)
-        # Under group_aware_mi the relevance MI depends on the GROUP assignment, so two fits on the SAME X/y with
-        # DIFFERENT groups must NOT replay one another. Fold a groups content signature into the key (only when
-        # group-aware, so the group-naive path stays byte-identical). group_aware_mi itself is already in _params_sig.
+        # Under group_aware_mi the relevance MI depends on the GROUP assignment, so two fits on the SAME X/y with DIFFERENT groups must NOT replay one another. Fold a
+        # groups content signature into the key (only when group-aware, so the group-naive path stays byte-identical). group_aware_mi itself is already in _params_sig.
         _groups_sig = None
         if groups is not None:
             _groups_sig = _content_array_signature(np.asarray(groups))
@@ -142,11 +125,10 @@ def _same_inputs_skip(self, signature, x_hash):
 def _replay_from_fit_cache(self, cache_key):
     """Replay a prior fit's state from ``MRMR._FIT_CACHE`` on a key hit; True when replayed.
 
-    After sklearn.base.clone() the cloned MRMR has no fitted state so the in-object signature shortcut never fires; this
-    process-wide cache catches it. The replay READ of the cached instance's attributes stays inside the SAME locked
-    critical section as the lookup: if the cached instance is itself concurrently being re-fit (a shared estimator in a
-    service), an unlocked replay could read a torn mix of reset and fitted attributes. Locking the lookup+replay span makes
-    the replay see a consistent snapshot either fully before or fully after the concurrent fit's own (also locked) writes.
+    After sklearn.base.clone() the cloned MRMR has no fitted state so the in-object signature shortcut never fires; this process-wide cache catches it. The replay
+    READ of the cached instance's attributes stays inside the SAME locked critical section as the lookup: if the cached instance is itself concurrently being re-fit
+    (a shared estimator in a service), an unlocked replay could read a torn mix of reset and fitted attributes. Locking the lookup+replay span makes the replay see
+    a consistent snapshot either fully before or fully after the concurrent fit's own (also locked) writes.
     """
     from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_core import _MRMR_FIT_CACHE_LOCK
     from mlframe.feature_selection.filters.mrmr import MRMR

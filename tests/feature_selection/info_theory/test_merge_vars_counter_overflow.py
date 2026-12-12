@@ -1,34 +1,24 @@
-"""Wave 9.1 loop-iter-21 regression: ``merge_vars`` per-bin counter
-MUST NOT wrap on the caller's ``dtype``.
+"""Wave 9.1 loop-iter-21 regression: ``merge_vars`` per-bin counter MUST NOT wrap on the caller's ``dtype``.
 
-Pre-fix at ``info_theory.py:55, 65``: ``freqs`` and ``lookup_table``
-were allocated with ``dtype=dtype`` (default int32, caller-overridable).
-The bin counter ``freqs[newclass] += 1`` then SILENTLY wrapped when
-any bin's sample count exceeded the dtype's positive range. Live
+Pre-fix at ``info_theory.py:55, 65``: ``freqs`` and ``lookup_table`` were allocated with ``dtype=dtype`` (default int32, caller-overridable). The bin counter
+``freqs[newclass] += 1`` then SILENTLY wrapped when any bin's sample count exceeded the dtype's positive range. Live
 demonstration with ``dtype=int8`` and a 200-sample single-bin input::
 
     freqs_norm = [-0.28]   (expected [1.0])
     freqs_norm * n = [-56] (expected [200])
 
-Same defect lurked at ``dtype=int32`` for any bin holding > 2^31
-samples - a real risk at production scale (n >= 2 billion is rare but
-not impossible in streaming joint-bin scenarios, and dominant-class
-bins on multi-var joints concentrate samples quickly).
+Same defect lurked at ``dtype=int32`` for any bin holding > 2^31 samples - a real risk at production scale (n >= 2 billion is rare but not impossible in
+streaming joint-bin scenarios, and dominant-class bins on multi-var joints concentrate samples quickly).
 
 Effect: corrupted per-class freqs propagate through ``entropy()`` and
-``conditional_mi()`` -> wrong MI scores throughout MRMR ranking. The
-downstream ``freqs[freqs > 0]`` filter at info_theory.py:80 also drops
-the wrapped-to-negative bins outright, silently zeroing entropy on
-the affected slice.
+``conditional_mi()`` -> wrong MI scores throughout MRMR ranking. The downstream ``freqs[freqs > 0]`` filter at info_theory.py:80 also drops the
+wrapped-to-negative bins outright, silently zeroing entropy on the affected slice.
 
 Severity: P0 silent. Default ``dtype=int32`` is latent at typical n.
-Any caller passing ``dtype=int8`` or ``int16`` (e.g. memory-constrained
-batched joint computations) trips it at trivially small n.
+Any caller passing ``dtype=int8`` or ``int16`` (e.g. memory-constrained batched joint computations) trips it at trivially small n.
 
-Fix at info_theory.py:55, 65: allocate ``freqs`` and ``lookup_table``
-with ``dtype=np.int64`` unconditionally. The bin counter is bounded by
-``n_samples`` regardless of class-encoding dtype, so int64 is the safe
-universal choice with negligible memory overhead.
+Fix at info_theory.py:55, 65: allocate ``freqs`` and ``lookup_table`` with ``dtype=np.int64`` unconditionally. The bin counter is bounded by ``n_samples``
+regardless of class-encoding dtype, so int64 is the safe universal choice with negligible memory overhead.
 """
 
 from __future__ import annotations
@@ -38,9 +28,7 @@ import pytest
 
 
 def test_merge_vars_int8_dtype_no_wraparound():
-    """200 samples in a single bin under dtype=int8 must give freq=1.0,
-    not -0.28 (which is 200 mod 128 negated and normalised).
-    """
+    """200 samples in a single bin under dtype=int8 must give freq=1.0, not -0.28 (which is 200 mod 128 negated and normalised)."""
     from mlframe.feature_selection.filters.info_theory import merge_vars
 
     n = 200
@@ -59,9 +47,7 @@ def test_merge_vars_int8_dtype_no_wraparound():
 
 @pytest.mark.parametrize("counter_dtype", [np.int8, np.int16, np.int32])
 def test_merge_vars_counter_dtype_independence(counter_dtype):
-    """The output ``freqs / n`` MUST equal the true relative frequency
-    regardless of which dtype the caller supplied for the workspace.
-    """
+    """The output ``freqs / n`` MUST equal the true relative frequency regardless of which dtype the caller supplied for the workspace."""
     from mlframe.feature_selection.filters.info_theory import merge_vars
 
     rng = np.random.default_rng(0)
@@ -82,9 +68,7 @@ def test_merge_vars_counter_dtype_independence(counter_dtype):
 
 
 def test_merge_vars_joint_two_vars_correct():
-    """Negative control: joint of two 4-bin variables on 10k samples
-    must produce a valid 16-class joint summing to 1.
-    """
+    """Negative control: joint of two 4-bin variables on 10k samples must produce a valid 16-class joint summing to 1."""
     from mlframe.feature_selection.filters.info_theory import merge_vars
 
     rng = np.random.default_rng(0)

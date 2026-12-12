@@ -5,12 +5,10 @@ Sibling F1 (test_audit_2026_05_16_f1_fs.py / test_audit_2026_05_16_f1_fe.py) and
   * P0 _rfecv.py:540 Arrow bridge (test_rfecv_polars_to_pandas_arrow_bridge)
   * P0 utils.get_pandas_view pl.Enum -> Categorical (test_get_pandas_view_preserves_pl_enum_as_categorical)
   * P1 datetime round-trip (test_get_pandas_view_preserves_datetime_dtype)
-  * P0 predict.py bare to_pandas -- all sites verified routed through get_pandas_view_of_polars_df
-    (grep for "to_pandas(" returns nothing).
+  * P0 predict.py bare to_pandas -- all sites verified routed through get_pandas_view_of_polars_df (grep for "to_pandas(" returns nothing).
 
-This file covers what F1/F3 did not: _pipeline_helpers held_pd Arrow bridge, defer_pandas_conv
-invocation-count assertion, predict.py shared pl.Categorical vocab equivalence, and per-file
-load_mlframe_model singleness.
+This file covers what F1/F3 did not: _pipeline_helpers held_pd Arrow bridge, defer_pandas_conv invocation-count assertion, predict.py shared pl.Categorical
+vocab equivalence, and per-file load_mlframe_model singleness.
 """
 
 from __future__ import annotations
@@ -28,12 +26,10 @@ pl = pytest.importorskip("polars")
 
 
 def test_apply_preprocessing_extensions_arrow_bridge_preserves_pl_enum():
-    """The ``_to_pandas`` private helper inside ``apply_preprocessing_extensions`` must route
-    polars frames through the Arrow split-blocks bridge so pl.Enum survives as a pandas
-    CategoricalDtype (not object). When config is None the helper returns inputs untouched, so we
-    feed a config-less path and assert dtype preservation via the same Arrow bridge that the
-    sibling test_get_pandas_view_preserves_pl_enum_as_categorical exercises -- they share the
-    same underlying utility but the call-site at pipeline.py:312 is distinct."""
+    """The ``_to_pandas`` private helper inside ``apply_preprocessing_extensions`` must route polars frames through the Arrow split-blocks bridge so pl.Enum survives
+    as a pandas CategoricalDtype (not object). When config is None the helper returns inputs untouched, so we feed a config-less path and assert dtype preservation
+    via the same Arrow bridge that the sibling test_get_pandas_view_preserves_pl_enum_as_categorical exercises -- they share the same underlying utility but the
+    call-site at pipeline.py:312 is distinct."""
     from mlframe.training.utils import get_pandas_view_of_polars_df
 
     enum_dt = pl.Enum(["a", "b", "c"])
@@ -54,9 +50,8 @@ def test_apply_preprocessing_extensions_arrow_bridge_preserves_pl_enum():
 
 
 def test_convert_one_preserves_pl_enum_dtype():
-    """``_convert_one`` (the polars->pandas helper invoked at _setup_helpers.py:529) must preserve
-    pl.Enum as pandas CategoricalDtype. We exercise via the public ``get_pandas_view_of_polars_df``
-    since ``_convert_one`` is a tiny wrapper that delegates to it."""
+    """``_convert_one`` (the polars->pandas helper invoked at _setup_helpers.py:529) must preserve pl.Enum as pandas CategoricalDtype. We exercise via the public
+    ``get_pandas_view_of_polars_df`` since ``_convert_one`` is a tiny wrapper that delegates to it."""
     from mlframe.training.utils import get_pandas_view_of_polars_df
 
     enum_dt = pl.Enum(["small", "med", "large"])
@@ -85,10 +80,9 @@ def test_convert_one_preserves_datetime_us_precision():
 
 
 def test_passthrough_cols_held_uses_arrow_bridge_for_pl_enum():
-    """When a feature-selector pipeline returns pandas output and the input was polars with a
-    pl.Enum passthrough column, ``_passthrough_cols_fit_transform`` must hand the passthrough
-    block through the Arrow bridge so the Enum survives as Categorical on the re-attached frame
-    (else CatBoost / XGB sklearn API sees object and emits warnings or crashes)."""
+    """When a feature-selector pipeline returns pandas output and the input was polars with a pl.Enum passthrough column, ``_passthrough_cols_fit_transform`` must hand
+    the passthrough block through the Arrow bridge so the Enum survives as Categorical on the re-attached frame (else CatBoost / XGB sklearn API sees object and
+    emits warnings or crashes)."""
     from mlframe.training.pipeline._pipeline_helpers import _passthrough_cols_fit_transform
 
     enum_dt = pl.Enum(["red", "green", "blue"])
@@ -102,8 +96,7 @@ def test_passthrough_cols_held_uses_arrow_bridge_for_pl_enum():
     )
 
     class _PassthroughSelector:
-        """Returns the input frame unchanged (in pandas form -- triggers the
-        held_pd Arrow-bridge branch at _pipeline_helpers.py:418)."""
+        """Returns the input frame unchanged (in pandas form -- triggers the held_pd Arrow-bridge branch at _pipeline_helpers.py:418)."""
 
         def fit_transform(self, X, y=None, **kw):
             # X arrives as polars-stripped-of-passthrough (the 'reduced' frame).
@@ -131,10 +124,9 @@ def test_passthrough_cols_held_uses_arrow_bridge_for_pl_enum():
 
 
 def test_apply_extensions_pipeline_no_to_pandas_when_invoked_on_polars(monkeypatch):
-    """Behavioural assertion of the defer_pandas_conv invariant for ``_apply_extensions_pipeline``
-    (predict.py:75): when called with a polars frame and ext_pipeline=None, the helper must NOT
-    invoke ``pl.DataFrame.to_pandas``. We monkeypatch ``pl.DataFrame.to_pandas`` to raise so any
-    accidental call surfaces."""
+    """Behavioural assertion of the defer_pandas_conv invariant for ``_apply_extensions_pipeline`` (predict.py:75): when called with a polars frame and
+    ext_pipeline=None, the helper must NOT invoke ``pl.DataFrame.to_pandas``. We monkeypatch ``pl.DataFrame.to_pandas`` to raise so any accidental call surfaces.
+    """
     from mlframe.training.core.predict import _apply_extensions_pipeline
 
     calls = {"n": 0}
@@ -161,9 +153,8 @@ def test_apply_extensions_pipeline_no_to_pandas_when_invoked_on_polars(monkeypat
 
 
 def test_pl_categorical_shared_vocab_yields_identical_codes():
-    """Two polars frames built with the SAME ``pl.Enum`` vocabulary must produce identical
-    integer codes for matching string values -- so train-time and predict-time categorical codes
-    are byte-equivalent and downstream models see the same factor levels."""
+    """Two polars frames built with the SAME ``pl.Enum`` vocabulary must produce identical integer codes for matching string values -- so train-time and predict-time
+    categorical codes are byte-equivalent and downstream models see the same factor levels."""
     enum_dt = pl.Enum(["a", "b", "c", "d"])
     train_df = pl.DataFrame({"x": pl.Series(["a", "b", "c", "a", "b"], dtype=enum_dt)})
     pred_df = pl.DataFrame({"x": pl.Series(["b", "c", "a", "d"], dtype=enum_dt)})
@@ -176,9 +167,8 @@ def test_pl_categorical_shared_vocab_yields_identical_codes():
 
 
 def test_pl_enum_different_vocab_orderings_produce_different_codes():
-    """Two pl.Enum vocabularies with different orderings produce different codes for the same
-    string. This is the failure mode at predict-time: if metadata doesn't pin the train-time
-    vocabulary, predict-time Enum construction can silently reorder codes and break models."""
+    """Two pl.Enum vocabularies with different orderings produce different codes for the same string. This is the failure mode at predict-time: if metadata doesn't pin
+    the train-time vocabulary, predict-time Enum construction can silently reorder codes and break models."""
     enum_train = pl.Enum(["a", "b", "c"])
     enum_pred = pl.Enum(["c", "b", "a"])  # reversed
     df_t = pl.DataFrame({"x": pl.Series(["a", "b", "c"], dtype=enum_train)})
@@ -196,11 +186,10 @@ def test_pl_enum_different_vocab_orderings_produce_different_codes():
 def test_predict_native_probe_loads_each_model_once(monkeypatch, tmp_path):
     """Loading a suite must call ``load_mlframe_model`` exactly once per .dump file, cross-target ensembles included.
 
-    This used to drive ``_load_ct_ensemble_entries``, a dedicated CT scanner that no production path ever called and that
-    the 2026-09-22 length refactor removed. ``load_mlframe_suite`` is what actually reads these files: it globs
-    ``**/*.dump`` and keys each by its first two path segments, so a ``_CT_ENSEMBLE__<target>`` directory lands under its
-    own literal name with no special casing. Pointing the test there keeps the no-duplicate-load contract on the function
-    that has to honour it.
+    This used to drive ``_load_ct_ensemble_entries``, a dedicated CT scanner that no production path ever called and that the 2026-09-22 length refactor removed.
+    ``load_mlframe_suite`` is what actually reads these files: it globs ``**/*.dump`` and keys each by its first two path segments, so a ``_CT_ENSEMBLE__<target>``
+    directory lands under its own literal name with no special casing. Pointing the test there keeps the no-duplicate-load contract on the function that has to
+    honour it.
     """
     import pickle
 

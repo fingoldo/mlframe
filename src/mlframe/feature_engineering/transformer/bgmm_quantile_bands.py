@@ -105,9 +105,8 @@ def compute_bgmm_quantile_bands_features(
     or 2 × 4 = 8 columns for binary.
 
     Defaults (2026-05-18 update): ``n_components=2``, ``max_iter=50`` — was (3, 200) which
-    spent 4x more EM time per band for ~0.05pp accuracy loss on validated regression
-    records. Override to higher values if working with multi-modal X distributions per band
-    where the extra component captures real structure.
+    spent 4x more EM time per band for ~0.05pp accuracy loss on validated regression records. Override to higher values if working with multi-modal X distributions
+    per band where the extra component captures real structure.
     """
     seed = require_seed(seed)
     try_patch_sklearn()

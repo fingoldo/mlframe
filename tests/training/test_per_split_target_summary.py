@@ -1,21 +1,15 @@
-"""Tests for the per-split target-rate summary in select_target +
-_append_split_rate_suffix.
+"""Tests for the per-split target-rate summary in select_target + _append_split_rate_suffix.
 
-Pre-Session-7 the model_name carried a single ``BT=74%`` summary
-computed on the FULL target (train + val + test combined). That
-masked split-specific drift in forward-mode runs — operators could
-not tell from a chart header whether train/val/test rates diverged.
+Pre-Session-7 the model_name carried a single ``BT=74%`` summary computed on the FULL target (train + val + test combined). That masked split-specific drift in
+forward-mode runs — operators could not tell from a chart header whether train/val/test rates diverged.
 
 Session 7 changes:
-- ``select_target`` stamps ONLY the train rate as
-  ``BTTR=`` / ``MTTR=`` / ``MLTR=`` (TR for "train").
-- ``_append_split_rate_suffix`` (in trainer.py) splices the matching
-  val/test rate INLINE via regex so chart titles read e.g.
-  ``BTTR/BTV=74%/86%`` (val) and ``BTTR/BTTS=74%/83%`` (test).
+- ``select_target`` stamps ONLY the train rate as ``BTTR=`` / ``MTTR=`` / ``MLTR=`` (TR for "train").
+- ``_append_split_rate_suffix`` (in trainer.py) splices the matching val/test rate INLINE via regex so chart titles read e.g. ``BTTR/BTV=74%/86%`` (val) and
+  ``BTTR/BTTS=74%/83%`` (test).
 
-The user's specific format request (Session 7 batch 8): BTTR/BTV=X1%/X2%
-(val side), BTTR/BTTS=X1%/X3% (test side) — one BTTR with two values
-for train/split, not two separate metrics.
+The user's specific format request (Session 7 batch 8): BTTR/BTV=X1%/X2% (val side), BTTR/BTTS=X1%/X3% (test side) — one BTTR with two values for train/split,
+not two separate metrics.
 """
 
 from __future__ import annotations
@@ -55,9 +49,7 @@ def test_binary_test_appends_BTTS():
 
 
 def test_binary_user_production_pattern():
-    """Mirrors the production log: train 74%, val 86%, test 83%.
-    Chart title for val → BTTR/BTV=74%/86%. For test → BTTR/BTTS=74%/83%.
-    """
+    """Mirrors the production log: train 74%, val 86%, test 83%. Chart title for val → BTTR/BTV=74%/86%. For test → BTTR/BTTS=74%/83%."""
     rng = np.random.default_rng(0)
     val_y = (rng.uniform(size=10_000) < 0.86).astype(np.int8)
     test_y = (rng.uniform(size=10_000) < 0.83).astype(np.int8)
@@ -83,8 +75,7 @@ def test_binary_user_production_pattern():
 
 
 def test_binary_train_split_no_append():
-    """Train split's metrics call passes split_name='train' — no append
-    (BTTR= is already on the model_name from select_target)."""
+    """Train split's metrics call passes split_name='train' — no append (BTTR= is already on the model_name from select_target)."""
     target = np.array([0, 1, 1, 0])
     out = _append_split_rate_suffix(
         "cb_run BTTR=74%",
@@ -169,9 +160,8 @@ def test_multilabel_test_appends_MLTS():
 
 
 def test_legacy_BT_tag_passthrough():
-    """When model_name carries the legacy BT= tag (no train indices were
-    available at select_target time), the appender doesn't try to add a
-    split-specific suffix — the legacy callers are non-suite paths."""
+    """When model_name carries the legacy BT= tag (no train indices were available at select_target time), the appender doesn't try to add a split-specific suffix —
+    the legacy callers are non-suite paths."""
     target = np.array([0, 1, 1])
     out = _append_split_rate_suffix(
         "cb_run BT=74%",

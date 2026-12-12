@@ -1,9 +1,8 @@
 """What a cached model was trained on, so a rerun with different hyperparameters or data does not reuse it.
 
-The suite's model cache is a ``.dump`` per model name, reloaded whenever it exists. It checked the feature schema and a
-composite spec's digest, but not the estimator's hyperparameters, the targets, the row selection or the sample weights: a
-rerun into the same directory with a new learning rate, a new label column or a new split silently served the old model.
-The fingerprint digests those inputs; it is stamped on the dump when it is saved and compared when it is loaded.
+The suite's model cache is a ``.dump`` per model name, reloaded whenever it exists. It checked the feature schema and a composite spec's digest, but not the
+estimator's hyperparameters, the targets, the row selection or the sample weights: a rerun into the same directory with a new learning rate, a new label column
+or a new split silently served the old model. The fingerprint digests those inputs; it is stamped on the dump when it is saved and compared when it is loaded.
 """
 
 from __future__ import annotations

@@ -1,10 +1,8 @@
-"""Simple composite transforms carved out of
-``mlframe.training.composite_transforms``: diff, additive_residual,
-median_residual, y_quantile_clip, ratio, rolling_quantile_ratio.
+"""Simple composite transforms carved out of ``mlframe.training.composite_transforms``: diff, additive_residual, median_residual, y_quantile_clip, ratio,
+rolling_quantile_ratio.
 
-Bound back into the parent's namespace via re-export at the parent's
-module bottom so historical
-``from mlframe.training.composite_transforms import _diff_fit`` resolves.
+Bound back into the parent's namespace via re-export at the parent's module bottom so historical ``from mlframe.training.composite_transforms import _diff_fit``
+resolves.
 """
 from __future__ import annotations
 
@@ -89,11 +87,8 @@ _diff_domain: Callable[[Optional[np.ndarray], np.ndarray], np.ndarray] = residua
 
 
 # ----------------------------------------------------------------------
-# additive_residual: T = y - base - beta (alpha=1.0 fixed, beta learned).
-# Strict-AR-1 sweet spot between ``diff`` (no offset) and
-# ``linear_residual`` (alpha+beta both learned). Pure additive
-# inverse: y = T + base + beta. Distinct from ``diff`` when the
-# (y, base) relationship has a non-zero level shift.
+# additive_residual: T = y - base - beta (alpha=1.0 fixed, beta learned). Strict-AR-1 sweet spot between ``diff`` (no offset) and ``linear_residual`` (alpha+beta
+# both learned). Pure additive inverse: y = T + base + beta. Distinct from ``diff`` when the (y, base) relationship has a non-zero level shift.
 # ----------------------------------------------------------------------
 def _additive_residual_fit(
     y: np.ndarray, base: np.ndarray, _finite_mask: np.ndarray | None = None,
@@ -128,12 +123,9 @@ _additive_residual_domain: Callable[[Optional[np.ndarray], np.ndarray], np.ndarr
 
 # ----------------------------------------------------------------------
 # median_residual: T = y - median(y | bin(base)). Non-parametric
-# bin-conditional residual; no fitted alpha/beta, no PCHIP spline.
-# Pure additive inverse y = T + median_bin[base], MLP-friendly because
-# the inverse is a constant lookup per row instead of a nonlinear
-# function. Distinct from ``quantile_residual`` (which divides by IQR
-# and reintroduces nonlinear inverse scaling) and ``monotonic_residual``
-# (which fits a PCHIP -- nonlinear inverse).
+# bin-conditional residual; no fitted alpha/beta, no PCHIP spline. Pure additive inverse y = T + median_bin[base], MLP-friendly because the inverse is a constant
+# lookup per row instead of a nonlinear function. Distinct from ``quantile_residual`` (which divides by IQR and reintroduces nonlinear inverse scaling) and
+# ``monotonic_residual`` (which fits a PCHIP -- nonlinear inverse).
 # ----------------------------------------------------------------------
 _MEDIAN_RESIDUAL_N_BINS: int = 20
 
@@ -190,9 +182,8 @@ def _median_residual_fit(
     y_f = y[finite].astype(np.float64)
     b_f = base[finite].astype(np.float64)
     n_bins = bins_for_rows(int(_MEDIAN_RESIDUAL_N_BINS), b_f.size)
-    # A discrete base with <= n_bins values gets one bin per value (a binary base used to collapse to ONE bin, i.e. the
-    # global median). Only a base whose ties merge MORE distinct values than bins formed loses granularity; that is
-    # logged (not ``warnings.warn``, which bypassed the run log and printed a source line to stderr).
+    # A discrete base with <= n_bins values gets one bin per value (a binary base used to collapse to ONE bin, i.e. the global median). Only a base whose ties merge
+    # MORE distinct values than bins formed loses granularity; that is logged (not ``warnings.warn``, which bypassed the run log and printed a source line to stderr).
     bin_edges = quantile_bin_edges(b_f, n_bins)
     if bin_edges.size - 1 < n_bins and np.unique(b_f).size > bin_edges.size - 1:
         log_throttle(
@@ -241,13 +232,9 @@ _median_residual_domain: Callable[[Optional[np.ndarray], np.ndarray], np.ndarray
 
 
 # ----------------------------------------------------------------------
-# y_quantile_clip: T = clip(y, q_lo, q_hi). Unary y-only transform
-# (requires_base=False) that limits the target range to [q_lo, q_hi]
-# at fit time. Inverse is the identity (no un-clip possible since
-# clipping is lossy on extremes). Used as a limit-damage transform
-# for neural / linear downstream models that might extrapolate
-# wildly outside train-y range; downstream model's predictions
-# stay bounded by the clipped y_train range.
+# y_quantile_clip: T = clip(y, q_lo, q_hi). Unary y-only transform (requires_base=False) that limits the target range to [q_lo, q_hi] at fit time. Inverse is the
+# identity (no un-clip possible since clipping is lossy on extremes). Used as a limit-damage transform for neural / linear downstream models that might
+# extrapolate wildly outside train-y range; downstream model's predictions stay bounded by the clipped y_train range.
 # ----------------------------------------------------------------------
 _Y_QUANTILE_CLIP_LO: float = 0.005
 _Y_QUANTILE_CLIP_HI: float = 0.995
@@ -396,8 +383,7 @@ def _rqr_rolling_median(base_f: np.ndarray, k: int, mode: str) -> np.ndarray:
     """Route to the trailing or centred rolling median per the fitted ``mode``."""
     if mode == "trailing":
         return _rolling_median_trailing(base_f, k)
-    # Lazy import: ``_rolling_median`` lives in the nonlinear sibling, which
-    # imports the parent at top, so a top-level import would cycle.
+    # Lazy import: ``_rolling_median`` lives in the nonlinear sibling, which imports the parent at top, so a top-level import would cycle.
     from .nonlinear import _rolling_median
     return _rolling_median(base_f, k)
 

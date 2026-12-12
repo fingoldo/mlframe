@@ -3,9 +3,8 @@
 Decides whether ``proxy_mode="interaction"`` (or the gt_08 ``proxy_mode="auto"`` gate) should be the
 default for ShapProxiedFS's subset proxy. Fits the selector machinery DIRECTLY on synthetic frames
 (no full train_mlframe_models_suite -- that native-segfaults under contention via the cupy probe):
-build the OOF main-effect SHAP ``phi`` + the TreeSHAP interaction tensor ``Phi`` from one xgboost
-model, run the additive search AND the interaction proxy, then HONEST-holdout score each selected
-subset by refitting a fresh model on a disjoint test split. The ``auto`` arm additionally fits the
+build the OOF main-effect SHAP ``phi`` + the TreeSHAP interaction tensor ``Phi`` from one xgboost model, run the additive search AND the interaction proxy, then
+HONEST-holdout score each selected subset by refitting a fresh model on a disjoint test split. The ``auto`` arm additionally fits the
 FULL ``ShapProxiedFS`` end-to-end (proxy_mode="additive" vs "auto") to pin the gt_08 flip criteria:
 auto matches/beats interaction on XOR beds, stays selected_features_-IDENTICAL to additive on
 additive/additive-redundant beds (``n_kept==0``), and the su_seeded screen overhead stays small.
@@ -13,8 +12,7 @@ additive/additive-redundant beds (``n_kept==0``), and the su_seeded screen overh
 HONEST metric = held-out AUC (clf) of a model refit on the selected subset (the model never saw test).
 
 Beds (6 x 3 seeds): interaction-heavy (XOR pairs, multiplicative) AND additive-only (no regression
-where interactions are absent). FLIP the default only on a MAJORITY win (esp. interaction beds) that
-REPLICATES across seeds AND does not regress additive beds.
+where interactions are absent). FLIP the default only on a MAJORITY win (esp. interaction beds) that REPLICATES across seeds AND does not regress additive beds.
 
 Run:
   CUDA_VISIBLE_DEVICES="" MLFRAME_NO_CUDA_AUTOCONFIG=1 MLFRAME_KEEP_BROKEN_CUPY=1 \
@@ -134,9 +132,8 @@ def run():
     beds = ["xor_distract", "xor2", "mult", "mixed", "additive4", "additive_redundant"]
     seeds = [0, 1, 2]
     n, p_noise = 1500, 30
-    # Tight cardinality cap so the proxy must RANK-PRUNE (the regime where the additive proxy's
-    # blindness to non-additive pairs actually changes the pick); larger caps let additive recover both
-    # operands anyway (verified: no delta at max_card=6).
+    # Tight cardinality cap so the proxy must RANK-PRUNE (the regime where the additive proxy's blindness to non-additive pairs actually changes the pick); larger
+    # caps let additive recover both operands anyway (verified: no delta at max_card=6).
     cap = 2
     rows = []
     for bed in beds:

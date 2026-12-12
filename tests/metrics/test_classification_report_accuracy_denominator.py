@@ -1,6 +1,5 @@
-"""METRICS-11 (2026-08-05 audit): ``fast_classification_report``'s ``accuracy`` must divide by
-``supports.sum()`` (in-range true labels only), matching ``weighted_averages``'s denominator -- not
-``len(y_true)``, which over-counts out-of-range true labels that never contribute a hit.
+"""METRICS-11 (2026-08-05 audit): ``fast_classification_report``'s ``accuracy`` must divide by ``supports.sum()`` (in-range true labels only), matching
+``weighted_averages``'s denominator -- not ``len(y_true)``, which over-counts out-of-range true labels that never contribute a hit.
 """
 
 from __future__ import annotations

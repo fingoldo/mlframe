@@ -1,20 +1,14 @@
 """Bench: parallelise the order-1 maxT permutation-null kernel over the K shuffles.
 
-``_pooled_gain_floor_perms_njit`` (the order-1 Westfall-Young maxT floor in
-``_permutation_null.py``) is a single-thread ``@numba.njit`` that loops over K
-(default 200) independent target shuffles, rescoring the whole order-1 candidate
-pool per shuffle. The shuffle loop is embarrassingly parallel: each iteration k
-writes only ``maxes[k]`` and reads shared read-only inputs, so a
-``parallel=True`` + ``prange`` over k (with a per-thread ``counts`` scratch) is
-bit-identical (each shuffle's FP entropy reduction order is unchanged) and scales
-with cores.
+``_pooled_gain_floor_perms_njit`` (the order-1 Westfall-Young maxT floor in ``_permutation_null.py``) is a single-thread ``@numba.njit`` that loops over K
+(default 200) independent target shuffles, rescoring the whole order-1 candidate pool per shuffle. The shuffle loop is embarrassingly parallel: each iteration k
+writes only ``maxes[k]`` and reads shared read-only inputs, so a ``parallel=True`` + ``prange`` over k (with a per-thread ``counts`` scratch) is bit-identical
+(each shuffle's FP entropy reduction order is unchanged) and scales with cores.
 
-OLD = current single-thread njit (HEAD).
-NEW = prange-over-nperm twin.
+OLD = current single-thread njit (HEAD). NEW = prange-over-nperm twin.
 
-Realistic shapes: the order-1 floor fires on WIDE pools (>= screen_fdr_min_features
-= 30 candidates), K=200 default, n in {10k, 100k}. Wide-pool embedding/TF-IDF
-screens are exactly the p>>sqrt(n) regime this floor targets.
+Realistic shapes: the order-1 floor fires on WIDE pools (>= screen_fdr_min_features = 30 candidates), K=200 default, n in {10k, 100k}. Wide-pool
+embedding/TF-IDF screens are exactly the p>>sqrt(n) regime this floor targets.
 
 Run: CUDA_VISIBLE_DEVICES="" python .../bench_pooled_gain_floor_perms_prange.py
 """

@@ -1,19 +1,15 @@
-"""FE_ROOT_A-5 (2026-08-05 audit): add_anchor_extrapolation_features -- the anchor module's flagship,
-most-used function -- had no numba-accelerated path, unlike its four siblings (anchor_residual_rmse_features,
-anchor_quadratic_extrapolation_features, anchor_ewm_features, anchor_density_features), which were all
+"""FE_ROOT_A-5 (2026-08-05 audit): add_anchor_extrapolation_features -- the anchor module's flagship, most-used function -- had no numba-accelerated path, unlike
+its four siblings (anchor_residual_rmse_features, anchor_quadratic_extrapolation_features, anchor_ewm_features, anchor_density_features), which were all
 explicitly converted from Python list append/pop to preallocated-buffer njit cores.
 
-Added ``_anchor_extrap_core`` (njit, mirrors the other four cores' pattern) plus a dispatch wrapper
-(``_anchor_features_for_segment_dispatch``) that routes to it when numba is available, falling back to the
-original ``_anchor_features_for_segment`` (now the documented numba-unavailable fallback) otherwise.
+Added ``_anchor_extrap_core`` (njit, mirrors the other four cores' pattern) plus a dispatch wrapper (``_anchor_features_for_segment_dispatch``) that routes to
+it when numba is available, falling back to the original ``_anchor_features_for_segment`` (now the documented numba-unavailable fallback) otherwise.
 
-These tests pin the njit core's output against the original pure-Python per-segment walk across varied
-scenarios (sparse/dense anchors, K_slope edge cases, NaN-poisoned labels, single/no anchors, grouped
-input). ``rows_since``/``last_anchor_value`` are plain row copies -- exact equality. The slope/extrapolation
-outputs involve a floating-point reduction (OLS sums), and the njit core runs under the module's
-``_ANCHOR_FASTMATH`` (reassoc/contract/arcp/afn) like its four siblings -- so, mirroring
-``test_cpx_anchor_ewm_spatial_dispersion_identity.py``'s own convention for this exact fastmath set, those
-are compared with ``atol=1e-9`` rather than exact equality.
+These tests pin the njit core's output against the original pure-Python per-segment walk across varied scenarios (sparse/dense anchors, K_slope edge cases,
+NaN-poisoned labels, single/no anchors, grouped input). ``rows_since``/``last_anchor_value`` are plain row copies -- exact equality. The slope/extrapolation
+outputs involve a floating-point reduction (OLS sums), and the njit core runs under the module's ``_ANCHOR_FASTMATH`` (reassoc/contract/arcp/afn) like its four
+siblings -- so, mirroring ``test_cpx_anchor_ewm_spatial_dispersion_identity.py``'s own convention for this exact fastmath set, those are compared with
+``atol=1e-9`` rather than exact equality.
 """
 
 from __future__ import annotations

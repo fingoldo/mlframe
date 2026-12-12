@@ -1,9 +1,8 @@
 """A grouping column must not be called a leak because its MINIMUM over many groups is small.
 
-The scan flagged on `min(group variance) / overall variance < 0.1` with no adjustment for how many groups were
-searched - `n_groups` was computed and reported but never entered the decision. With 4000 groups of five rows and a
-pure-noise target, one group reaches a ratio of 0.02 by chance alone, and the report called it "a de facto leak ...
-suspiciously more deterministic than chance".
+The scan flagged on `min(group variance) / overall variance < 0.1` with no adjustment for how many groups were searched - `n_groups` was computed and reported
+but never entered the decision. With 4000 groups of five rows and a pure-noise target, one group reaches a ratio of 0.02 by chance alone, and the report called
+it "a de facto leak ... suspiciously more deterministic than chance".
 """
 
 from __future__ import annotations

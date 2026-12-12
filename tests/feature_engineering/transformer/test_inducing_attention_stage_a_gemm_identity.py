@@ -2,13 +2,11 @@
 
 ``_stage_a_anchor_to_train`` and ``_stage_b_query_to_anchor`` were switched from the
 ``((A[:, None, :] - B[None, :, :]) ** 2).sum(axis=-1)`` broadcast cube to the ``||a||^2 - 2 a.b + ||b||^2``
-GEMM form in ``_squared_dists`` (12-35x faster; see
-``feature_engineering/_benchmarks/bench_inducing_attention_stage_a_gemm.py``). Stage A's cube is (M, N, d)
+GEMM form in ``_squared_dists`` (12-35x faster; see ``feature_engineering/_benchmarks/bench_inducing_attention_stage_a_gemm.py``). Stage A's cube is (M, N, d)
 with N the full train-fold size, so the saving is large.
 
-The change is FP-reduction-order equivalent (selection-safe for the downstream softmax attention features).
-This pins the GEMM distance to fp64 truth, the softmax built on it to the broadcast reference, and asserts a
-deliberately-wrong GEMM (dropped 2.0 cross-term factor) is caught.
+The change is FP-reduction-order equivalent (selection-safe for the downstream softmax attention features). This pins the GEMM distance to fp64 truth, the
+softmax built on it to the broadcast reference, and asserts a deliberately-wrong GEMM (dropped 2.0 cross-term factor) is caught.
 """
 
 from __future__ import annotations

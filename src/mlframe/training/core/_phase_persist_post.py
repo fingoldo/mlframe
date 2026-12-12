@@ -1,11 +1,10 @@
 """Persist what composite post-processing changed, after it ran.
 
-``finalize_suite`` saves the metadata and the ``_CT_ENSEMBLE__*`` entries, but composite post-processing runs after it and
-creates or replaces the objects that ship: every composite-target entry's ``.model`` becomes a ``CompositeTargetEstimator``
-(the per-model ``.dump`` written by ``process_model`` holds the bare T-scale inner), the cross-target ensemble and its MoE
-gate are built, and the y-scale metrics, verdicts and value reports are stamped into metadata. This step re-saves each
-changed per-model dump, persists the CT-ensemble entries and rewrites the metadata, so a suite loaded from disk serves the
-same models and carries the same metadata as the in-memory result.
+``finalize_suite`` saves the metadata and the ``_CT_ENSEMBLE__*`` entries, but composite post-processing runs after it and creates or replaces the objects that
+ship: every composite-target entry's ``.model`` becomes a ``CompositeTargetEstimator`` (the per-model ``.dump`` written by ``process_model`` holds the bare
+T-scale inner), the cross-target ensemble and its MoE gate are built, and the y-scale metrics, verdicts and value reports are stamped into metadata. This step
+re-saves each changed per-model dump, persists the CT-ensemble entries and rewrites the metadata, so a suite loaded from disk serves the same models and carries
+the same metadata as the in-memory result.
 """
 from __future__ import annotations
 

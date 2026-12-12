@@ -43,9 +43,8 @@ if __name__ == "__main__":
             wall = time.perf_counter() - t0
             print(f"[{label:>13}] n_samples={n_samples:>6} n_models={n_models:>3} -> {wall * 1000:9.2f} ms")
 
-    # The recommender wraps diversity_ablation_report's own O(n_models * n_samples) cost with a cheap
-    # filter+sort over the (small, already-flagged) candidate list -- profiled separately to confirm the
-    # ranking step itself never becomes the bottleneck as n_models grows.
+    # The recommender wraps diversity_ablation_report's own O(n_models * n_samples) cost with a cheap filter+sort over the (small, already-flagged) candidate list --
+    # profiled separately to confirm the ranking step itself never becomes the bottleneck as n_models grows.
     for n_samples, n_models in [(2000, 10), (20000, 10), (20000, 50)]:
         t0 = time.perf_counter()
         _run_recommend(n_samples, n_models, top_k=5)
@@ -55,9 +54,8 @@ if __name__ == "__main__":
     with profile_block(20, header="plain path cProfile:"):
         _run(20000, 50, use_greedy_search=False)
 
-    # The greedy search's cost is dominated by re-evaluating loss_fn once per (remaining candidate, step) --
-    # O(n_flagged^2) calls in the worst case (no early stop) vs the plain path's O(n_flagged) -- profile it
-    # separately so its own hotspot (loss_fn re-evaluation, not the pairwise-correlation setup) is visible.
+    # The greedy search's cost is dominated by re-evaluating loss_fn once per (remaining candidate, step) -- O(n_flagged^2) calls in the worst case (no early stop) vs
+    # the plain path's O(n_flagged) -- profile it separately so its own hotspot (loss_fn re-evaluation, not the pairwise-correlation setup) is visible.
     with profile_block(20, header="greedy_search path cProfile:"):
         _run(20000, 50, use_greedy_search=True)
 

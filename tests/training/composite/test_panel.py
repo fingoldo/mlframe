@@ -121,15 +121,12 @@ def test_missing_entity_column_raises():
 
 
 def test_biz_val_panel_beats_pooled_on_fixed_effect_panel():
-    """Panel composite beats a pooled tree regressor on OOS RMSE when variance is mostly the
-    entity fixed effect + a small within-entity effect.
+    """Panel composite beats a pooled tree regressor on OOS RMSE when variance is mostly the entity fixed effect + a small within-entity effect.
 
-    A flexible pooled learner (GBDT that sees the entity id as a feature) must spend its
-    finite capacity splitting on the entity id to recover per-entity offsets, and at limited
-    depth it cannot perfectly memorise hundreds of levels -- so its within-entity signal is
-    polluted by FE-recovery error. The panel composite demeans the entity level analytically
-    (with shrinkage, train-only) so the SAME inner can devote all its capacity to the within
-    signal. Measured improvement well over 25%; floor set conservatively at 10%.
+    A flexible pooled learner (GBDT that sees the entity id as a feature) must spend its finite capacity splitting on the entity id to recover per-entity offsets,
+    and at limited depth it cannot perfectly memorise hundreds of levels -- so its within-entity signal is polluted by FE-recovery error. The panel composite
+    demeans the entity level analytically (with shrinkage, train-only) so the SAME inner can devote all its capacity to the within signal. Measured improvement well
+    over 25%; floor set conservatively at 10%.
     """
     from sklearn.ensemble import HistGradientBoostingRegressor
 

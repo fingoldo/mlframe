@@ -1,14 +1,11 @@
 """biz_value test for ``votenrank.rank_splice.segment_rank_splice``.
 
-The win (2nd_amex-default-prediction.md): a specialist model's predictions for a segment can have an
-arbitrarily different score CALIBRATION/SCALE than the main model. Directly substituting the specialist's raw
-scores into the segment corrupts the GLOBAL ranking (the segment's rows may all jump to the top or bottom of
-the overall distribution regardless of their true relative quality, if the specialist's scale happens to sit
-outside the main model's segment range). Rank-splicing keeps every segment row's value from the exact
-multiset the main model already assigned there (segment's aggregate position in the global distribution is
-untouched) while still using the specialist's better within-segment ordering knowledge -- giving a
-materially better GLOBAL AUC than naive raw-score substitution when the specialist is miscalibrated but has
-genuine ordering signal.
+The win (2nd_amex-default-prediction.md): a specialist model's predictions for a segment can have an arbitrarily different score CALIBRATION/SCALE than the main
+model. Directly substituting the specialist's raw scores into the segment corrupts the GLOBAL ranking (the segment's rows may all jump to the top or bottom of
+the overall distribution regardless of their true relative quality, if the specialist's scale happens to sit outside the main model's segment range).
+Rank-splicing keeps every segment row's value from the exact multiset the main model already assigned there (segment's aggregate position in the global
+distribution is untouched) while still using the specialist's better within-segment ordering knowledge -- giving a materially better GLOBAL AUC than naive
+raw-score substitution when the specialist is miscalibrated but has genuine ordering signal.
 """
 
 from __future__ import annotations
@@ -75,9 +72,8 @@ def test_segment_rank_splice_preserves_segment_value_multiset():
 
     result = segment_rank_splice(main_scores, specialist_scores, segment_mask)
     np.testing.assert_allclose(np.sort(result[segment_mask]), np.sort(main_scores[segment_mask]))
-    # Segment rows are [0, 2, 4] with main values [1.0, 3.0, 2.0] (sorted: [1.0, 2.0, 3.0]) and specialist
-    # scores [0.1, 0.9, 0.5] (within-segment rank order: row0=rank0, row4=rank1, row2=rank2) -- so row0 gets
-    # the smallest sorted value (1.0), row4 the middle (2.0), row2 the largest (3.0).
+    # Segment rows are [0, 2, 4] with main values [1.0, 3.0, 2.0] (sorted: [1.0, 2.0, 3.0]) and specialist scores [0.1, 0.9, 0.5] (within-segment rank order:
+    # row0=rank0, row4=rank1, row2=rank2) -- so row0 gets the smallest sorted value (1.0), row4 the middle (2.0), row2 the largest (3.0).
     np.testing.assert_allclose(result[[0, 4, 2]], [1.0, 2.0, 3.0])
 
 
@@ -85,10 +81,9 @@ def _make_dual_noisy_segment_dataset(n_segment: int, seed: int):
     """Builds seeded synthetic test data; returns ``(main_scores_segment, specialist_scores, y_segment)``."""
     rng = np.random.default_rng(seed)
     y_segment = rng.integers(0, 2, n_segment)
-    # Both the main model and the specialist have genuine but individually-noisy signal on this segment --
-    # neither one alone is a strong ranker, but their rank ESTIMATES are independently noisy around the same
-    # true order, so averaging the two rank positions should reduce variance (an ensembling effect) versus
-    # trusting either one alone.
+    # Both the main model and the specialist have genuine but individually-noisy signal on this segment -- neither one alone is a strong ranker, but their rank
+    # ESTIMATES are independently noisy around the same true order, so averaging the two rank positions should reduce variance (an ensembling effect) versus trusting
+    # either one alone.
     main_scores_segment = y_segment.astype(np.float64) + rng.normal(scale=1.8, size=n_segment)
     specialist_scores = y_segment.astype(np.float64) + rng.normal(scale=1.8, size=n_segment)
     return main_scores_segment, specialist_scores, y_segment

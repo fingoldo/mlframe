@@ -1,11 +1,9 @@
-"""FE_TRANSFORMER_A-2 related finding (2026-08-05 audit): ``fisher_weighted_residual.py``'s ``_process``
-computed ``resid_train`` from the full-fit model's IN-SAMPLE predictions (``p_train = model.predict(Xt_s)``),
-the same in-sample leakage class already fixed for the sibling ``bidir_residual_band.py``. This
-``resid_train`` sets the quantile-band thresholds for the weighted-residual banding, so understated
-in-sample residuals bias which train rows define each band. Fixed by computing ``resid_train`` from a
-separate inner-KFold(3) OOF pass (``_oof_train_predictions``), while keeping the FULL-fit model for the
-genuinely-held-out query path and the Fisher-gradient probe (mirrors ``sign_residual_baseline.py``'s
-pattern of separating the query-path model from the train-side-statistic OOF pass).
+"""FE_TRANSFORMER_A-2 related finding (2026-08-05 audit): ``fisher_weighted_residual.py``'s ``_process`` computed ``resid_train`` from the full-fit model's
+IN-SAMPLE predictions (``p_train = model.predict(Xt_s)``), the same in-sample leakage class already fixed for the sibling ``bidir_residual_band.py``. This
+``resid_train`` sets the quantile-band thresholds for the weighted-residual banding, so understated in-sample residuals bias which train rows define each band.
+Fixed by computing ``resid_train`` from a separate inner-KFold(3) OOF pass (``_oof_train_predictions``), while keeping the FULL-fit model for the
+genuinely-held-out query path and the Fisher-gradient probe (mirrors ``sign_residual_baseline.py``'s pattern of separating the query-path model from the
+train-side-statistic OOF pass).
 """
 
 from __future__ import annotations

@@ -1,13 +1,11 @@
 """Tests for calibration binning corrections + strategies.
 
 Covers:
-- INV-3: reliability x-positions are the mean predicted probability per bin,
-  not the wrong-width bin centre.
+- INV-3: reliability x-positions are the mean predicted probability per bin, not the wrong-width bin centre.
 - INV-21: strategy = uniform / quantile / auto (auto -> quantile for rare events)
   + biz_value: on a tightly-concentrated rare-event synthetic, quantile yields
   >= 5 non-empty bins vs <= 2 for uniform.
-- INV-8: non-finite probabilities are dropped before binning (no OOB write under
-  numba) and the dropped count is logged.
+- INV-8: non-finite probabilities are dropped before binning (no OOB write under numba) and the dropped count is logged.
 - INV-22: Wilson binomial CI half-width on a known n / p.
 """
 
@@ -24,12 +22,10 @@ from mlframe.metrics.calibration._calibration_plot import (
 )
 
 
-# --------------------------------------------------------------------------- #
-# INV-3: mean predicted prob per bin (not bin centre)
+# --------------------------------------------------------------------------- # INV-3: mean predicted prob per bin (not bin centre)
 # --------------------------------------------------------------------------- #
 def _reference_uniform_binning(y_true, y_pred, nbins):
-    """Plain-python reference: assign each sample to a uniform bin, return
-    (mean_pred, observed_freq, count) per non-empty bin in ascending bin order."""
+    """Plain-python reference: assign each sample to a uniform bin, return (mean_pred, observed_freq, count) per non-empty bin in ascending bin order."""
     y_true = np.asarray(y_true, dtype=np.float64)
     y_pred = np.asarray(y_pred, dtype=np.float64)
     lo, hi = y_pred.min(), y_pred.max()
@@ -52,8 +48,7 @@ def _reference_uniform_binning(y_true, y_pred, nbins):
 
 
 def test_freqs_predicted_is_bin_mean_not_centre():
-    """freqs_predicted equals the per-bin mean predicted probability, matching a
-    plain-python reference -- NOT the wrong-width bin centre."""
+    """freqs_predicted equals the per-bin mean predicted probability, matching a plain-python reference -- NOT the wrong-width bin centre."""
     y_true = np.array([0, 0, 1, 1, 1, 1], dtype=np.int64)
     y_pred = np.array([0.02, 0.06, 0.91, 0.93, 0.95, 0.97], dtype=np.float64)
     fp, ft, hits = fast_calibration_binning(y_true, y_pred, nbins=10)
@@ -61,8 +56,7 @@ def test_freqs_predicted_is_bin_mean_not_centre():
     np.testing.assert_allclose(fp, ref_mean, rtol=1e-9, atol=1e-9)
     np.testing.assert_allclose(ft, ref_freq, rtol=1e-9, atol=1e-9)
     np.testing.assert_array_equal(hits, ref_cnt)
-    # The lowest bin holds {0.02, 0.06}; its x is their mean (0.04), not a bin
-    # centre near 0.045/0.05 from the wrong-width formula.
+    # The lowest bin holds {0.02, 0.06}; its x is their mean (0.04), not a bin centre near 0.045/0.05 from the wrong-width formula.
     assert fp[0] == pytest.approx(0.04, abs=1e-9)
     # Every reported x lies within the global prediction support.
     assert fp.min() >= y_pred.min() - 1e-9
@@ -82,8 +76,7 @@ def test_freqs_predicted_within_observed_support_random():
     assert hits.sum() == n
 
 
-# --------------------------------------------------------------------------- #
-# INV-21: strategy dispatcher + biz_value
+# --------------------------------------------------------------------------- # INV-21: strategy dispatcher + biz_value
 # --------------------------------------------------------------------------- #
 def _rare_event_synthetic(seed: int = 7, n: int = 20000):
     """Helper: Rare event synthetic."""
@@ -150,8 +143,7 @@ def test_quantile_bins_equal_population():
     assert hits.max() / hits.min() < 3.0
 
 
-# --------------------------------------------------------------------------- #
-# INV-8: NaN guard
+# --------------------------------------------------------------------------- # INV-8: NaN guard
 # --------------------------------------------------------------------------- #
 def test_nan_probs_dropped_before_binning(caplog):
     """Nan probs dropped before binning."""
@@ -188,16 +180,14 @@ def test_all_nan_probs_returns_degenerate_report(caplog):
     assert any("all probabilities were non-finite" in r.message for r in caplog.records)
 
 
-# --------------------------------------------------------------------------- #
-# INV-22: Wilson CI half-width
+# --------------------------------------------------------------------------- # INV-22: Wilson CI half-width
 # --------------------------------------------------------------------------- #
 def test_wilson_ci_known_value():
     """Wilson 95% CI for p_hat=0.5, n=100 has a known half-width.
 
     center = (0.5 + z^2/200) / (1 + z^2/100)
     half   = z*sqrt(0.25/100 + z^2/40000) / (1 + z^2/100)
-    With z=1.959964: center=0.5, half ~= 0.0980 (the canonical Wilson(0.5,100)
-    interval is approximately [0.4020, 0.5980])."""
+    With z=1.959964: center=0.5, half ~= 0.0980 (the canonical Wilson(0.5,100) interval is approximately [0.4020, 0.5980])."""
     from mlframe.reporting.charts.calibration import wilson_ci
 
     lower, upper = wilson_ci(np.array([0.5]), np.array([100]))
@@ -207,8 +197,7 @@ def test_wilson_ci_known_value():
     half = z * np.sqrt(0.25 / 100.0 + z * z / 40000.0) / denom
     assert lower[0] == pytest.approx(center - half, abs=1e-9)
     assert upper[0] == pytest.approx(center + half, abs=1e-9)
-    # Sanity vs the textbook Wilson(0.5, 100) interval ~= [0.4038, 0.5962]
-    # (symmetric about 0.5 at p_hat=0.5; half-width ~= 0.0962).
+    # Sanity vs the textbook Wilson(0.5, 100) interval ~= [0.4038, 0.5962] (symmetric about 0.5 at p_hat=0.5; half-width ~= 0.0962).
     assert lower[0] == pytest.approx(0.40383, abs=1e-3)
     assert upper[0] == pytest.approx(0.59617, abs=1e-3)
     assert (upper[0] - lower[0]) == pytest.approx(0.19234, abs=1e-3)

@@ -1,15 +1,12 @@
 """Identity-pin for the borderline_smote SMOTE-synthesize vectorization.
 
-``_smote_synthesize_from`` originally drew (src, nbr, alpha) per iteration AND wrote one
-interpolated output row per iteration inside the Python loop. The optimization keeps the
-per-iteration PCG64 draw order intact (so the synthetic cloud is unchanged) but hoists the
-gather + convex-interpolation out into a single vectorized pass (~35% faster on the synthesize
-step; see ``feature_engineering/_benchmarks/bench_borderline_smote_synthesize_vectorized.py``).
+``_smote_synthesize_from`` originally drew (src, nbr, alpha) per iteration AND wrote one interpolated output row per iteration inside the Python loop. The
+optimization keeps the per-iteration PCG64 draw order intact (so the synthetic cloud is unchanged) but hoists the gather + convex-interpolation out into a
+single vectorized pass (~35% faster on the synthesize step; see ``feature_engineering/_benchmarks/bench_borderline_smote_synthesize_vectorized.py``).
 
-The draw order is load-bearing: ``np.random.default_rng`` interleaves the src-int / nbr-int /
-alpha-float draws, so batching them would silently change WHICH neighbours interpolate and break
-selection downstream. This test pins bit-identity against a self-contained reference re-implementing
-the OLD row-loop, including the ``cand.size == 0`` no-draw branch.
+The draw order is load-bearing: ``np.random.default_rng`` interleaves the src-int / nbr-int / alpha-float draws, so batching them would silently change WHICH
+neighbours interpolate and break selection downstream. This test pins bit-identity against a self-contained reference re-implementing the OLD row-loop,
+including the ``cand.size == 0`` no-draw branch.
 """
 
 from __future__ import annotations

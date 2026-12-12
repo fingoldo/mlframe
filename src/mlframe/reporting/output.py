@@ -1,8 +1,7 @@
 """Plot-output DSL: ``"plotly[html,png] + matplotlib[pdf]"``.
 
-The DSL describes one or more (backend, formats) pairs separated by ``+``.
-Each backend clause is ``<backend>[<fmt1>,<fmt2>,...]``. Whitespace is
-tolerated everywhere.
+The DSL describes one or more (backend, formats) pairs separated by ``+``. Each backend clause is ``<backend>[<fmt1>,<fmt2>,...]``. Whitespace is tolerated
+everywhere.
 
 Examples:
     "plotly[html]"                       -- single backend, single format
@@ -12,8 +11,7 @@ Examples:
 
 Validation:
 - Backend is one of {"matplotlib", "plotly"} (room for "bokeh" later)
-- Per-backend format allowlist (matplotlib can't write html, plotly can't
-  write jpeg, etc.)
+- Per-backend format allowlist (matplotlib can't write html, plotly can't write jpeg, etc.)
 - No duplicate backends in one DSL
 - No duplicate formats within one backend
 """
@@ -24,8 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, List, Tuple
 
-# Per-backend allowed output formats.
-# matplotlib: ``Figure.savefig`` -> static raster + vector
+# Per-backend allowed output formats. matplotlib: ``Figure.savefig`` -> static raster + vector
 # plotly: write_html (interactive) + write_image (kaleido) + to_json
 BACKEND_FORMATS: Dict[str, FrozenSet[str]] = {
     "matplotlib": frozenset({"png", "pdf", "svg", "jpg", "jpeg"}),
@@ -71,9 +68,8 @@ def parse_plot_output_dsl(s: str) -> PlotOutputSpec:
         raise ValueError("plot_outputs DSL is empty")
 
     raw = s
-    # Split on '+' (allowing whitespace around it). Keep order so callers
-    # can rely on (matplotlib first, so matplotlib is primary) when both are requested.
-    # str.split plus strip is what the old '+' regex did, without its quadratic scan of whitespace runs (RDS2-2).
+    # Split on '+' (allowing whitespace around it). Keep order so callers can rely on (matplotlib first, so matplotlib is primary) when both are requested. str.split
+    # plus strip is what the old '+' regex did, without its quadratic scan of whitespace runs (RDS2-2).
     clauses = [c.strip() for c in s.split("+") if c.strip()]
     if not clauses:
         raise ValueError(f"plot_outputs DSL has no clauses: {s!r}")

@@ -1,10 +1,8 @@
 """Dynamic Cluster Discovery (DCD).
 
-Organic in-greedy-loop cluster discovery for MRMR. After each feature
-acceptance, the Pool is pruned by ``SU(x, just_selected) > tau_cluster``
-using ONLY MI-based distances (no Pearson — captures non-linear deps).
-When a cluster accumulates ``cluster_size_threshold`` members, the raw
-anchor can be swapped with a PC1 aggregate if the conditional relevance
+Organic in-greedy-loop cluster discovery for MRMR. After each feature acceptance, the Pool is pruned by ``SU(x, just_selected) > tau_cluster`` using ONLY
+MI-based distances (no Pearson — captures non-linear deps). When a cluster accumulates ``cluster_size_threshold`` members, the raw anchor can be swapped with a
+PC1 aggregate if the conditional relevance
 ``I(rep ; y | Selected − anchor) > anchor's * (1 + swap_gain_threshold)``.
 
 Plan v2 (post-2-critic-review) addresses:
@@ -42,9 +40,8 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 
 logger = logging.getLogger(__name__)
 
-# Hard ceiling for the auto-scaled pairwise_cache_max (see make_dcd_state). Bounds the cache at a
-# realistic p (DCD runs on the post-SIS-screen pool, at most a few thousand columns at extreme p) to a
-# safe, bounded memory footprint regardless of how large p_initial happens to be.
+# Hard ceiling for the auto-scaled pairwise_cache_max (see make_dcd_state). Bounds the cache at a realistic p (DCD runs on the post-SIS-screen pool, at most a few
+# thousand columns at extreme p) to a safe, bounded memory footprint regardless of how large p_initial happens to be.
 _DCD_PAIRWISE_CACHE_HARD_CAP = 2_000_000
 
 
@@ -59,12 +56,9 @@ _DCD_STATE = _threading.local()
 def use_dcd() -> bool:
     """Read-only check for the DCD thread-local activation flag.
 
-    Set by ``MRMR.fit`` when ``dcd_enable=True``; read at the
-    ``screen_predictors`` integration point to gate the ``if use_dcd():``
-    branch. DCD STATE itself (the DCDState dataclass) is passed via
-    ``screen_predictors`` kwargs — NOT through thread-local — so the
-    joblib parallel-backend path serialises DCDState via pickling rather
-    than relying on shared per-thread state.
+    Set by ``MRMR.fit`` when ``dcd_enable=True``; read at the ``screen_predictors`` integration point to gate the ``if use_dcd():`` branch. DCD STATE itself (the
+    DCDState dataclass) is passed via ``screen_predictors`` kwargs — NOT through thread-local — so the joblib parallel-backend path serialises DCDState via pickling
+    rather than relying on shared per-thread state.
     """
     return bool(getattr(_DCD_STATE, "active", False))
 
@@ -81,14 +75,10 @@ def set_dcd_active(active: bool) -> None:
 
 @dataclass
 class SwapDecision:
-    """Outcome of ``evaluate_swap_candidate`` — atomic information needed to
-    perform a commit_swap if accepted.
+    """Outcome of ``evaluate_swap_candidate`` — atomic information needed to perform a commit_swap if accepted.
 
-    Layer 45 adds the ``branch`` discriminator and the
-    ``member_col_idx`` / ``member_relevance`` payload so commit_swap can
-    take the cheap member-swap path (no new column) when a cluster
-    member out-CMIs both the anchor and the candidate aggregate. Three
-    branches:
+    Layer 45 adds the ``branch`` discriminator and the ``member_col_idx`` / ``member_relevance`` payload so commit_swap can take the cheap member-swap path (no new
+    column) when a cluster member out-CMIs both the anchor and the candidate aggregate. Three branches:
       - ``"none"`` — anchor stays; no swap fires
       - ``"member"`` — anchor replaced by a cluster member (no aggregate built)
       - ``"aggregate"`` — anchor replaced by the candidate aggregate (existing behaviour)
@@ -105,9 +95,8 @@ class SwapDecision:
     branch: str = "none"
     member_col_idx: int = -1
     member_relevance: float = 0.0
-    # The standardized+sign-aligned continuous aggregate (pre-binning) evaluate_swap_candidate already
-    # built to score this candidate; commit_swap reuses it verbatim for the recipe's fit-time bin edges
-    # instead of re-deriving M/Z from X_raw + the recipe's stored mean/std/signs. Aggregate branch only.
+    # The standardized+sign-aligned continuous aggregate (pre-binning) evaluate_swap_candidate already built to score this candidate; commit_swap reuses it verbatim
+    # for the recipe's fit-time bin edges instead of re-deriving M/Z from X_raw + the recipe's stored mean/std/signs. Aggregate branch only.
     rep_continuous: Optional[np.ndarray] = None
     # Bin count REQUESTED from ``_binarize_aggregate`` at fit time (0 = unknown); the recipe's replay edges are built from it, not from the realised code count.
     rep_n_bins: int = 0
@@ -117,35 +106,24 @@ class SwapDecision:
 class DCDState:
     """All DCD bookkeeping for a single MRMR.fit invocation.
 
-    The state lives on ``ScreenContext.dcd`` and is mutated in-place by the
-    discover / swap functions. Subscribers (``should_skip_candidate``,
-    ``dcd_summary``, downstream FE step) consult it read-only.
+    The state lives on ``ScreenContext.dcd`` and is mutated in-place by the discover / swap functions. Subscribers (``should_skip_candidate``, ``dcd_summary``,
+    downstream FE step) consult it read-only.
     """
     # - core cluster bookkeeping -
     cluster_anchors: dict = field(default_factory=dict)  # anchor_idx -> set[member_col]
     member_to_anchor: dict = field(default_factory=dict)  # member_col -> anchor_idx
     pairwise_su_cache: "OrderedDict" = field(default_factory=OrderedDict)  # (min,max) -> SU
-    # iter587: per-column marginal-entropy cache for the SU / VI branches of
-    # pair_su. Pre-fix, every pair_su(a, b) call recomputed H(X_a) and
-    # H(X_b) via merge_vars + entropy - 3 merge_vars per call when only
-    # the joint H(X_a, X_b) is genuinely unique per (a, b). For 30 features
-    # pairwise = 435 pairs and each feature appears in 29 pairs, so each
-    # marginal entropy gets recomputed 29x. The c0066 @100k profile
-    # attributed 0.58 s tottime / 243 calls (~2.4 ms each) to
-    # ``symmetric_uncertainty``; ~2/3 of that is the redundant marginal
-    # merge_vars + entropy. Caching by column index drops the dominant
-    # share to a single lookup per (a, b).
+    # iter587: per-column marginal-entropy cache for the SU / VI branches of pair_su. Pre-fix, every pair_su(a, b) call recomputed H(X_a) and H(X_b) via merge_vars +
+    # entropy - 3 merge_vars per call when only the joint H(X_a, X_b) is genuinely unique per (a, b). For 30 features pairwise = 435 pairs and each feature appears in
+    # 29 pairs, so each marginal entropy gets recomputed 29x. The c0066 @100k profile attributed 0.58 s tottime / 243 calls (~2.4 ms each) to
+    # ``symmetric_uncertainty``; ~2/3 of that is the redundant marginal merge_vars + entropy. Caching by column index drops the dominant share to a single lookup per
+    # (a, b).
     column_entropy_cache: dict = field(default_factory=dict)  # int -> float
-    # iter589: cached fn_arr (int64 view of factors_nbins) + 2-element
-    # pair-index scratch buffer. Pre-fix, every pair_su(a, b) call
-    # allocated ``np.array([a, b], dtype=np.int64)`` for the joint
-    # merge_vars argument AND re-ran ``np.asarray(fn, dtype=np.int64)``.
-    # Both are no-ops when ``fn`` is already int64 (typical) but pay the
-    # numpy dispatch cost (~1-3 us each) every call. Reusing a single
-    # 2-element ``int64`` buffer and a cached ``fn_arr`` saves a few us
-    # per call - 1.02x on the all-pairs bench; small but bit-equivalent
-    # and aligns with the W6 audit's drift-discipline that says cheap
-    # cleanups landing alongside a measurable hotspot stay.
+    # iter589: cached fn_arr (int64 view of factors_nbins) + 2-element pair-index scratch buffer. Pre-fix, every pair_su(a, b) call allocated ``np.array([a, b],
+    # dtype=np.int64)`` for the joint merge_vars argument AND re-ran ``np.asarray(fn, dtype=np.int64)``. Both are no-ops when ``fn`` is already int64 (typical) but
+    # pay the numpy dispatch cost (~1-3 us each) every call. Reusing a single 2-element ``int64`` buffer and a cached ``fn_arr`` saves a few us per call - 1.02x on
+    # the all-pairs bench; small but bit-equivalent and aligns with the W6 audit's drift-discipline that says cheap cleanups landing alongside a measurable hotspot
+    # stay.
     _fn_arr_cached: Optional[np.ndarray] = None
     _pair_idx_buf: Optional[np.ndarray] = None
     pool_pruned_mask: Optional[np.ndarray] = None  # bool[p_initial]; True == pruned
@@ -157,15 +135,10 @@ class DCDState:
     # - tunables (forwarded from MRMR ctor) -
     tau_cluster: float = 0.7
     distance: str = "su"
-    # Layer 42: default held at 4 (members beyond anchor) pending
-    # the post-swap aggregate -> _engineered_recipes_ wiring. Lowering to 2
-    # actually triggers the PC1 swap on the 3-feature redundancy cluster
-    # (anchor + 2 dups, the production-canonical pattern), but commit_swap
-    # is currently called with engineered_recipes=None at
-    # _screen_predictors.py L718 so the new aggregate column is silently
-    # dropped from the final ``support_`` / ``get_feature_names_out``.
-    # Until the recipe-propagation hookup lands, threshold=2 net-shrinks
-    # ``support_`` on real data. Opt in via the MRMR kwarg.
+    # Layer 42: default held at 4 (members beyond anchor) pending the post-swap aggregate -> _engineered_recipes_ wiring. Lowering to 2 actually triggers the PC1 swap
+    # on the 3-feature redundancy cluster (anchor + 2 dups, the production-canonical pattern), but commit_swap is currently called with engineered_recipes=None at
+    # _screen_predictors.py L718 so the new aggregate column is silently dropped from the final ``support_`` / ``get_feature_names_out``. Until the recipe-propagation
+    # hookup lands, threshold=2 net-shrinks ``support_`` on real data. Opt in via the MRMR kwarg.
     cluster_size_threshold: int = 4
     swap_gain_threshold: float = 0.05
     swap_method: str = "pca_pc1"
@@ -173,15 +146,10 @@ class DCDState:
     min_cluster_size: int = 2
     max_cluster_size: int = 12
     swap_alpha: float = 0.05  # permutation-null p-value threshold for swap accept
-    # the swap permutation
-    # null needs its OWN draw count, decoupled from the screening-confidence
-    # ``full_npermutations`` (MRMR default 3). At B=3 the smallest attainable
-    # p-value is (0+1)/(3+1)=0.25, so ``perm_p_value < swap_alpha`` (0.05) was
-    # arithmetically impossible and EVERY swap (aggregate + member) was silently
-    # rejected - the whole supervised swap subsystem was dead on the default
-    # path. 199 gives a min-p of 1/200=0.005, comfortably resolving alpha=0.05;
-    # ``evaluate_swap_candidate`` also auto-raises it to ceil(1/swap_alpha) as a
-    # backstop so the null can never be structurally un-rejectable.
+    # the swap permutation null needs its OWN draw count, decoupled from the screening-confidence ``full_npermutations`` (MRMR default 3). At B=3 the smallest
+    # attainable p-value is (0+1)/(3+1)=0.25, so ``perm_p_value < swap_alpha`` (0.05) was arithmetically impossible and EVERY swap (aggregate + member) was silently
+    # rejected - the whole supervised swap subsystem was dead on the default path. 199 gives a min-p of 1/200=0.005, comfortably resolving alpha=0.05;
+    # ``evaluate_swap_candidate`` also auto-raises it to ceil(1/swap_alpha) as a backstop so the null can never be structurally un-rejectable.
     swap_npermutations: int = 199
     # Monotone-warp linear-usability tie-break. A strictly-monotone warp g=exp(4f) of an informative f is rank-identical to f, so binned MI(g;y)==MI(f;y) and the redundancy gate keeps EXACTLY
     # ONE of {f, g}; the survivor is otherwise decided by column order alone. f and g are equivalent for trees but f is strictly more linearly-usable. When ON, at the cluster-pruning point, if a
@@ -207,12 +175,9 @@ class DCDState:
     _perm_seed: int = 0
     # - coexistence policy -
     suppress_legacy_postoc: bool = True
-    # Layer 47: tau-auto calibration diagnostics. None when the
-    # caller passed a numeric ``tau_cluster``; populated by ``make_dcd_state``
-    # when ``tau_cluster='auto'`` to expose the bimodality detection result
-    # (mode, valley_su, sampled scores, mean/std) so users can audit the
-    # selection. Surfaced on ``MRMR.dcd_["tau_calibration"]`` via
-    # ``dcd_summary``.
+    # Layer 47: tau-auto calibration diagnostics. None when the caller passed a numeric ``tau_cluster``; populated by ``make_dcd_state`` when ``tau_cluster='auto'``
+    # to expose the bimodality detection result (mode, valley_su, sampled scores, mean/std) so users can audit the selection. Surfaced on
+    # ``MRMR.dcd_["tau_calibration"]`` via ``dcd_summary``.
     tau_calibration: Optional[dict] = None
 
     def cache_evict_lru(self) -> None:
@@ -229,10 +194,8 @@ class DCDState:
 # =============================================================================
 # Layer 47: auto-tau calibration via small SU sweep on the data
 # =============================================================================
-# Implementation lives in the sibling module ``_dcd_tau_auto`` (LOC budget).
-# Re-exported here so the parent's ``__all__`` and downstream import paths
-# (``from ._dynamic_cluster_discovery import _calibrate_tau_auto``) continue
-# to work unchanged.
+# Implementation lives in the sibling module ``_dcd_tau_auto`` (LOC budget). Re-exported here so the parent's ``__all__`` and downstream import paths (``from
+# ._dynamic_cluster_discovery import _calibrate_tau_auto``) continue to work unchanged.
 from .._dcd_tau_auto import (
     _calibrate_tau_auto,
     _detect_valley_between_modes,
@@ -243,31 +206,20 @@ from .._dcd_tau_auto import (
     _DCD_AUTO_TAU_MAX,
 )
 
-# Layer 51: batched pairwise-SU dispatcher. Sibling module
-# keeps the parent under the LOC budget; re-exported here so the
-# downstream import path
-# ``from ._dynamic_cluster_discovery import pair_su_batch`` continues
-# to work alongside ``pair_su``.
+# Layer 51: batched pairwise-SU dispatcher. Sibling module keeps the parent under the LOC budget; re-exported here so the downstream import path ``from
+# ._dynamic_cluster_discovery import pair_su_batch`` continues to work alongside ``pair_su``.
 from .._dcd_pair_su_batch import pair_su_batch
 
 
 def _carry_forward_dcd_bookkeeping(state: "DCDState", existing_state: "DCDState", p_new: int) -> None:
-    """Copy the cluster bookkeeping from a prior screen pass into a freshly
-    built ``state`` whose matrix has ``p_new`` columns (>= the prior width).
+    """Copy the cluster bookkeeping from a prior screen pass into a freshly built ``state`` whose matrix has ``p_new`` columns (>= the prior width).
 
-    Structures keyed by stable column indices are carried: the anchor→members
-    graph, the member→anchor map, the swap_log, the SU counters AND the
-    pairwise-SU / per-column-entropy caches. The pruned-mask is right-padded so
-    the newly appended FE / aggregate columns start un-pruned while every prior
-    prune is preserved. Carrying the SU/entropy caches is SAFE because raw
-    column indices are stable across passes and any aggregate column the prior
-    pass created is adopted back into the rescreen matrix at the SAME index with
-    the same data — so cached SU(a,b) / H(X_a) values stay bit-correct. It is
-    also REQUIRED: ``dcd_summary`` builds ``cluster_diagnostics`` by looking up
-    each cluster's pairwise SU in ``pairwise_su_cache``; a carried cluster whose
-    SU pairs were computed in the prior pass would report ``n_pairs_evaluated=0``
-    / ``min_pair_su=None`` if the cache were dropped, breaking the
-    diagnostics-consistent-with-tau invariant.
+    Structures keyed by stable column indices are carried: the anchor→members graph, the member→anchor map, the swap_log, the SU counters AND the pairwise-SU /
+    per-column-entropy caches. The pruned-mask is right-padded so the newly appended FE / aggregate columns start un-pruned while every prior prune is preserved.
+    Carrying the SU/entropy caches is SAFE because raw column indices are stable across passes and any aggregate column the prior pass created is adopted back into
+    the rescreen matrix at the SAME index with the same data — so cached SU(a,b) / H(X_a) values stay bit-correct. It is also REQUIRED: ``dcd_summary`` builds
+    ``cluster_diagnostics`` by looking up each cluster's pairwise SU in ``pairwise_su_cache``; a carried cluster whose SU pairs were computed in the prior pass
+    would report ``n_pairs_evaluated=0`` / ``min_pair_su=None`` if the cache were dropped, breaking the diagnostics-consistent-with-tau invariant.
     """
     try:
         prev_mask = existing_state.pool_pruned_mask
@@ -290,8 +242,7 @@ def _carry_forward_dcd_bookkeeping(state: "DCDState", existing_state: "DCDState"
         prev_ent = getattr(existing_state, "column_entropy_cache", None)
         if prev_ent:
             state.column_entropy_cache.update(prev_ent)
-        # Preserve the rolling permutation seed so re-screen swap nulls do not
-        # reuse the prior pass's exact draws.
+        # Preserve the rolling permutation seed so re-screen swap nulls do not reuse the prior pass's exact draws.
         _ps = getattr(existing_state, "_perm_seed", None)
         if _ps is not None:
             state._perm_seed = int(_ps)
@@ -313,29 +264,19 @@ def make_dcd_state(
     existing_state: Optional["DCDState"] = None,
     **dcd_config,
 ) -> DCDState:
-    """Construct a DCDState. ``dcd_config`` accepts: ``tau_cluster``,
-    ``distance``, ``cluster_size_threshold``, ``swap_gain_threshold``,
-    ``swap_method``, ``pairwise_cache_max``, ``min_cluster_size``,
-    ``max_cluster_size``, ``suppress_legacy_postoc``.
+    """Construct a DCDState. ``dcd_config`` accepts: ``tau_cluster``, ``distance``, ``cluster_size_threshold``, ``swap_gain_threshold``, ``swap_method``,
+    ``pairwise_cache_max``, ``min_cluster_size``, ``max_cluster_size``, ``suppress_legacy_postoc``.
 
-    ``tau_cluster`` is routed through ``kernel_tuning_cache``
-    when the constructor value matches the dev-machine default 0.7 — lets
-    per-host calibration override the dev constant without code edits.
-    Pass an explicit non-0.7 value to bypass the cache lookup.
+    ``tau_cluster`` is routed through ``kernel_tuning_cache`` when the constructor value matches the dev-machine default 0.7 — lets per-host calibration override
+    the dev constant without code edits. Pass an explicit non-0.7 value to bypass the cache lookup.
 
-    ``existing_state``: when MRMR.fit re-screens after feature engineering
-    (the confirm-rescreen loop), the matrix only GROWS — raw column indices
-    are stable and FE/aggregate columns are appended. Building a fresh
+    ``existing_state``: when MRMR.fit re-screens after feature engineering (the confirm-rescreen loop), the matrix only GROWS — raw column indices are stable and
+    FE/aggregate columns are appended. Building a fresh
     DCDState each pass discards the cluster discovery from the prior pass:
-    the dup cluster that screen-1 found (anchor + members pruned) is lost,
-    so the published ``dcd_["cluster_anchors"]`` / ``n_pruned`` / ``swap_log``
-    reflect only the final pass — which on a 3-dup fixture clusters nothing
-    (the FE column selected on the rescreen is not SU-redundant with the raw
-    dups). Threading the prior state forward CARRIES the anchor graph,
-    member→anchor map, pool-pruned mask (extended to the new width), swap_log
-    and SU counters so the summary accumulates across passes. Raw indices are
-    preserved verbatim; only the pruned-mask is right-padded with ``False``
-    for the newly appended columns.
+    the dup cluster that screen-1 found (anchor + members pruned) is lost, so the published ``dcd_["cluster_anchors"]`` / ``n_pruned`` / ``swap_log`` reflect only
+    the final pass — which on a 3-dup fixture clusters nothing (the FE column selected on the rescreen is not SU-redundant with the raw dups). Threading the prior
+    state forward CARRIES the anchor graph, member→anchor map, pool-pruned mask (extended to the new width), swap_log and SU counters so the summary accumulates
+    across passes. Raw indices are preserved verbatim; only the pruned-mask is right-padded with ``False`` for the newly appended columns.
     """
     p_initial = int(factors_data.shape[1]) if factors_data is not None else 0
     state = DCDState(
@@ -364,26 +305,19 @@ def make_dcd_state(
     ):
         if key in dcd_config:
             setattr(state, key, dcd_config[key])
-    # Scale pairwise_cache_max with the column count. The fixed 50_000 default is
-    # smaller than C(p,2) once p exceeds ~317, so a wide-but-not-huge column pool (e.g. p=423,
-    # C(423,2)=89_253) can thrash the LRU cache (evict-then-recompute the same pairwise SU repeatedly).
-    # This only RAISES the cap - an explicit user override above the formula's value is never lowered.
-    # A hard ceiling still applies at extreme p (the SIS front-gate bounds p to a few thousand survivors
-    # before DCD ever runs on very-wide-p fits, so C(p,2) here is realistically in the low millions, not
-    # the billions an unbounded p would imply): at ~100-200 bytes/entry in a Python dict, 2M entries is
-    # a bounded ~200-400MB, safe on any real host.
+    # Scale pairwise_cache_max with the column count. The fixed 50_000 default is smaller than C(p,2) once p exceeds ~317, so a wide-but-not-huge column pool (e.g.
+    # p=423, C(423,2)=89_253) can thrash the LRU cache (evict-then-recompute the same pairwise SU repeatedly). This only RAISES the cap - an explicit user override
+    # above the formula's value is never lowered. A hard ceiling still applies at extreme p (the SIS front-gate bounds p to a few thousand survivors before DCD ever
+    # runs on very-wide-p fits, so C(p,2) here is realistically in the low millions, not the billions an unbounded p would imply): at ~100-200 bytes/entry in a Python
+    # dict, 2M entries is a bounded ~200-400MB, safe on any real host.
     if p_initial > 1:
         _pairwise_cap_formula = min((p_initial * (p_initial - 1)) // 2, _DCD_PAIRWISE_CACHE_HARD_CAP)
         if int(state.pairwise_cache_max) < _pairwise_cap_formula:
             state.pairwise_cache_max = _pairwise_cap_formula
-    # Layer 47: ``tau_cluster='auto'`` calibration. When the
-    # caller passes the sentinel string ``'auto'``, run a small SU sweep
-    # over random feature pairs on the actual factors_data, detect a valley
-    # between the two modes of the SU distribution, and set tau to that
-    # valley. Falls back to ``_DCD_AUTO_TAU_FALLBACK`` (0.7) when the
-    # distribution is unimodal - no clear clusters to pick a valley from.
-    # The diagnostics are recorded on ``state.tau_calibration`` and surfaced
-    # via ``dcd_summary``.
+    # Layer 47: ``tau_cluster='auto'`` calibration. When the caller passes the sentinel string ``'auto'``, run a small SU sweep over random feature pairs on the
+    # actual factors_data, detect a valley between the two modes of the SU distribution, and set tau to that valley. Falls back to ``_DCD_AUTO_TAU_FALLBACK`` (0.7)
+    # when the distribution is unimodal - no clear clusters to pick a valley from. The diagnostics are recorded on ``state.tau_calibration`` and surfaced via
+    # ``dcd_summary``.
     n_pairs = int(dcd_config.get("tau_calibration_n_pairs", _DCD_AUTO_TAU_DEFAULT_N_PAIRS))
     seed = int(dcd_config.get("tau_calibration_seed", 0))
     tau_val = state.tau_cluster
@@ -524,17 +458,14 @@ def discover_cluster_members(
     factors_nbins=None,
     selected_vars: Optional[list] = None,
 ) -> set:
-    """For each candidate in ``candidate_pool``, compute SU(c, just_selected).
-    If above ``tau_cluster`` and cluster not at ``max_cluster_size``, mark
+    """For each candidate in ``candidate_pool``, compute SU(c, just_selected). If above ``tau_cluster`` and cluster not at ``max_cluster_size``, mark
     ``pool_pruned_mask[c] = True`` and add ``c`` to ``cluster_anchors[anchor]``.
 
-    Does NOT mutate the caller's candidate list (Critic1/B-1 fix). The
-    ``should_be_pruned`` check in ``_confirm_predictor.should_skip_candidate``
-    is what stops pruned candidates from being re-scored.
+    Does NOT mutate the caller's candidate list (Critic1/B-1 fix). The ``should_be_pruned`` check in ``_confirm_predictor.should_skip_candidate`` is what stops
+    pruned candidates from being re-scored.
 
-    ``just_selected`` can be an int (interactions_order=1) or a tuple of
-    ints (higher-order); in the tuple case we use the FIRST component as
-    the anchor — DCD's cluster semantics are single-anchor.
+    ``just_selected`` can be an int (interactions_order=1) or a tuple of ints (higher-order); in the tuple case we use the FIRST component as the anchor — DCD's
+    cluster semantics are single-anchor.
 
     Returns the set of newly added member column indices.
     """
@@ -543,16 +474,10 @@ def discover_cluster_members(
     anchor = _resolve_anchor(just_selected)
     if anchor is None:
         return set()
-    # Refuse to anchor on a
-    # column that was already swap-pruned. Pre-fix
-    # ``state.cluster_anchors.setdefault(anchor, set())`` resurrected a
-    # dead anchor as an empty entry, then the discover loop added
-    # arbitrary candidates as its "members" - inflating
-    # ``MRMR.dcd_["n_anchors"]`` and silently corrupting the published
-    # anchor->member graph. ``_screen_predictors._dcd_discover`` only
-    # passes freshly-selected ``var`` indices in the live path so this
-    # was latent, but the function is in ``__all__`` and the docstring
-    # promises set-default semantics - so direct API users tripped it.
+    # Refuse to anchor on a column that was already swap-pruned. Pre-fix ``state.cluster_anchors.setdefault(anchor, set())`` resurrected a dead anchor as an empty
+    # entry, then the discover loop added arbitrary candidates as its "members" - inflating ``MRMR.dcd_["n_anchors"]`` and silently corrupting the published
+    # anchor->member graph. ``_screen_predictors._dcd_discover`` only passes freshly-selected ``var`` indices in the live path so this was latent, but the function is
+    # in ``__all__`` and the docstring promises set-default semantics - so direct API users tripped it.
     n_cols = state.pool_pruned_mask.shape[0]
     if 0 <= anchor < n_cols and bool(state.pool_pruned_mask[anchor]):
         return set()
@@ -562,9 +487,8 @@ def discover_cluster_members(
         return set()
     anchors = state.cluster_anchors.setdefault(anchor, set())
     newly_added: set = set()
-    # Anchor-only cache for the warp tie-break below: ``_a_raw`` (the anchor's raw column) and
-    # ``_lin_a`` (its linear-usability score) depend only on ``anchor``, which is fixed across every
-    # candidate in this loop unless a displacement re-anchors the cluster (see ``anchor = c_int`` below)
+    # Anchor-only cache for the warp tie-break below: ``_a_raw`` (the anchor's raw column) and ``_lin_a`` (its linear-usability score) depend only on ``anchor``,
+    # which is fixed across every candidate in this loop unless a displacement re-anchors the cluster (see ``anchor = c_int`` below)
     # - so both are computed once per anchor instead of once per SU-redundant candidate that reaches
     # the tie-break. ``_lin_a_ready`` (not "is None") marks "computed" so a real ``_linear_usability``
     # result of None (a degenerate anchor column) is still cached rather than retried every candidate.
@@ -572,18 +496,11 @@ def discover_cluster_members(
     _a_raw: Optional[np.ndarray] = None
     _lin_a: Optional[float] = None
     _lin_a_ready = False
-    # Batch-warm the pairwise-SU cache for every statically-eligible
-    # candidate against ``anchor`` in ONE prange-over-pairs joint-entropy
-    # pass, then let the loop below read those values as cache hits. The
-    # loop body (filters, max_cluster_size break, warp-tiebreak anchor
-    # displacement, all mutations) is UNCHANGED: pair_su returns the exact
-    # cached float on a hit, so selection is byte-identical; a mid-loop
-    # anchor swap simply misses and recomputes fresh. The K candidates all
-    # share the anchor column, so the batch amortises one thread-spawn
-    # across all K (5-8.5x vs the serial per-pair joint; bench
-    # bench_pair_su_batch_over_pairs, maxdiff 0.0). Only the su-distance
-    # path is batched (the kernel computes SU joints); other distances
-    # fall through to the untouched per-pair loop.
+    # Batch-warm the pairwise-SU cache for every statically-eligible candidate against ``anchor`` in ONE prange-over-pairs joint-entropy pass, then let the loop below
+    # read those values as cache hits. The loop body (filters, max_cluster_size break, warp-tiebreak anchor displacement, all mutations) is UNCHANGED: pair_su returns
+    # the exact cached float on a hit, so selection is byte-identical; a mid-loop anchor swap simply misses and recomputes fresh. The K candidates all share the
+    # anchor column, so the batch amortises one thread-spawn across all K (5-8.5x vs the serial per-pair joint; bench bench_pair_su_batch_over_pairs, maxdiff 0.0).
+    # Only the su-distance path is batched (the kernel computes SU joints); other distances fall through to the untouched per-pair loop.
     _su_distance_members(state, _tgt_set, candidate_pool, anchor, n_cols, factors_data, factors_nbins, entropy_cache)
     for c in candidate_pool:
         c_int = _eligible_candidate(c, anchor, state, _tgt_set, n_cols)
@@ -679,25 +596,17 @@ def reattach_raw_representative_after_aggregate_swap(
     aggregate_idx: int,
     selected_vars: list,
 ) -> int:
-    """After an AGGREGATE swap, ensure the collapsed cluster keeps ONE raw
-    column in ``selected_vars`` (and hence in the raw ``support_``).
+    """After an AGGREGATE swap, ensure the collapsed cluster keeps ONE raw column in ``selected_vars`` (and hence in the raw ``support_``).
 
-    The denoised aggregate is an engineered column that surfaces only via
-    ``get_feature_names_out`` / ``transform`` — it can never live in the raw
-    integer ``support_`` (which indexes ``feature_names_in_``). When the
-    swapped anchor was the cluster's ONLY selected raw column, replacing it
-    with the aggregate index erases the cluster's latent from ``support_``
+    The denoised aggregate is an engineered column that surfaces only via ``get_feature_names_out`` / ``transform`` — it can never live in the raw integer
+    ``support_`` (which indexes ``feature_names_in_``). When the swapped anchor was the cluster's ONLY selected raw column, replacing it with the aggregate index
+    erases the cluster's latent from ``support_``
     entirely: a consumer that inspects ``support_`` (e.g. the embedding
-    cross-terms contract) sees the latent as completely dropped even though
-    its denoised aggregate survives in the transform output. This re-attaches
-    the cluster's best raw member as the single raw representative so the
-    latent is visible in BOTH views, at the cost of exactly one raw column per
-    orphaned cluster (no net growth over the redundant raw block the aggregate
-    replaced — the other members stay pruned).
+    cross-terms contract) sees the latent as completely dropped even though its denoised aggregate survives in the transform output. This re-attaches the cluster's
+    best raw member as the single raw representative so the latent is visible in BOTH views, at the cost of exactly one raw column per orphaned cluster (no net
+    growth over the redundant raw block the aggregate replaced — the other members stay pruned).
 
-    Returns the re-attached raw column index, or -1 when no re-attach was
-    needed (a raw cluster sibling is already selected) or possible (empty
-    cluster).
+    Returns the re-attached raw column index, or -1 when no re-attach was needed (a raw cluster sibling is already selected) or possible (empty cluster).
     """
     if state is None:
         return -1
@@ -708,8 +617,7 @@ def reattach_raw_representative_after_aggregate_swap(
     # A raw sibling already represents the cluster -> nothing to do.
     if any(int(m) in sel for m in members):
         return -1
-    # Pick the member with the highest marginal relevance to the target as the
-    # cluster's raw stand-in; fall back to the smallest index for determinism.
+    # Pick the member with the highest marginal relevance to the target as the cluster's raw stand-in; fall back to the smallest index for determinism.
     target = state.target_indices if state.target_indices is not None and state.target_indices.size > 0 else None
     best_idx = -1
     best_rel = float("-inf")
@@ -734,8 +642,7 @@ def reattach_raw_representative_after_aggregate_swap(
             best_idx = -1
     if best_idx < 0:
         best_idx = min(int(m) for m in members)
-    # Un-prune so the raw stand-in is a legitimate selected column, and record
-    # it in selected_vars right after the aggregate.
+    # Un-prune so the raw stand-in is a legitimate selected column, and record it in selected_vars right after the aggregate.
     assert state.pool_pruned_mask is not None, "DCD requires a populated DCDState.pool_pruned_mask"
     if 0 <= best_idx < state.pool_pruned_mask.shape[0]:
         state.pool_pruned_mask[best_idx] = False
@@ -745,9 +652,8 @@ def reattach_raw_representative_after_aggregate_swap(
             selected_vars.insert(pos + 1, best_idx)
         except ValueError:
             selected_vars.append(best_idx)
-    # Drop the re-attached member from the aggregate's membership set so the
-    # cluster bookkeeping does not double-count it as both a pruned member and
-    # the visible representative.
+    # Drop the re-attached member from the aggregate's membership set so the cluster bookkeeping does not double-count it as both a pruned member and the visible
+    # representative.
     members.discard(best_idx)
     state.member_to_anchor.pop(best_idx, None)
     return best_idx
@@ -759,41 +665,28 @@ def reattach_raw_representative_after_aggregate_swap(
 
 
 def dcd_summary(state: Optional[DCDState]) -> Optional[dict]:
-    """Return a JSON-serialisable summary of the DCD run for ``MRMR.dcd_``
-    artifact. Returns None when ``state is None`` (DCD disabled).
+    """Return a JSON-serialisable summary of the DCD run for ``MRMR.dcd_`` artifact. Returns None when ``state is None`` (DCD disabled).
 
-    Layer 41: in addition to the integer-indexed ``cluster_anchors`` map
-    (anchor_col_idx -> sorted_member_col_idx_list), the summary now exposes
-    a parallel ``cluster_anchors_names`` map (anchor_col_name -> sorted
-    member_col_name list) AND per-cluster diagnostics (``cluster_diagnostics``:
-    ``size``, ``min_pair_su``, ``mean_pair_su``, ``max_pair_su`` over the
-    anchor+member set). The integer map stays so legacy consumers keep
-    working; the name map makes the summary self-describing without forcing
-    callers to remember the column ordering at fit time.
+    Layer 41: in addition to the integer-indexed ``cluster_anchors`` map (anchor_col_idx -> sorted_member_col_idx_list), the summary now exposes a parallel
+    ``cluster_anchors_names`` map (anchor_col_name -> sorted member_col_name list) AND per-cluster diagnostics (``cluster_diagnostics``:
+    ``size``, ``min_pair_su``, ``mean_pair_su``, ``max_pair_su`` over the anchor+member set). The integer map stays so legacy consumers keep working; the name map
+    makes the summary self-describing without forcing callers to remember the column ordering at fit time.
     """
     if state is None:
         return None
     n_pruned = int(state.pool_pruned_mask.sum()) if state.pool_pruned_mask is not None else 0
     cols = list(getattr(state, "cols", []) or [])
     n_cols = len(cols)
-    # Integer-indexed map. Only REAL clusters (>= 1 member) are reported: an
-    # anchor with an empty member set is a column that was selected but had no
-    # SU-redundant sibling — it is not a cluster, and reporting it pollutes
-    # ``cluster_members_`` / the L48 hierarchy with singleton noise. This also
-    # keeps the count stable across the confirm-rescreen: each pass may select
-    # different (e.g. engineered) columns that each open an empty anchor entry,
-    # and accumulating those empties across passes (now that prior-pass cluster
-    # bookkeeping is carried forward) would otherwise inflate ``n_anchors``.
-    # ``cluster_diagnostics`` already restricts itself to >= 2-member clusters,
-    # so dropping empties here makes the three views mutually consistent.
+    # Integer-indexed map. Only REAL clusters (>= 1 member) are reported: an anchor with an empty member set is a column that was selected but had no SU-redundant
+    # sibling — it is not a cluster, and reporting it pollutes ``cluster_members_`` / the L48 hierarchy with singleton noise. This also keeps the count stable across
+    # the confirm-rescreen: each pass may select different (e.g. engineered) columns that each open an empty anchor entry, and accumulating those empties across
+    # passes (now that prior-pass cluster bookkeeping is carried forward) would otherwise inflate ``n_anchors``. ``cluster_diagnostics`` already restricts itself to
+    # >= 2-member clusters, so dropping empties here makes the three views mutually consistent.
     int_anchors = {int(k): sorted(int(v) for v in vs) for k, vs in state.cluster_anchors.items() if vs}
 
-    # Layer 41: name-indexed map. Resolve each integer col index against
-    # ``state.cols`` (which is kept up-to-date through commit_swap, so
-    # post-swap aggregate names like ``_dcd_pc1_*`` resolve naturally).
-    # Falls back to ``f"col_{idx}"`` when the index is out of bounds for
-    # the captured cols list (defensive: should not happen on normal fits
-    # but guards against malformed states from partial swaps).
+    # Layer 41: name-indexed map. Resolve each integer col index against ``state.cols`` (which is kept up-to-date through commit_swap, so post-swap aggregate names
+    # like ``_dcd_pc1_*`` resolve naturally). Falls back to ``f"col_{idx}"`` when the index is out of bounds for the captured cols list (defensive: should not happen
+    # on normal fits but guards against malformed states from partial swaps).
     def _name(idx: int) -> str:
         """Column name for ``idx``, or a synthetic placeholder when the index is outside the captured cols list."""
         i = int(idx)
@@ -803,23 +696,18 @@ def dcd_summary(state: Optional[DCDState]) -> Optional[dict]:
     name_anchors: dict = {}
     for anchor_idx, member_idx_list in int_anchors.items():
         name_anchors[_name(anchor_idx)] = [_name(m) for m in member_idx_list]
-    # Layer 41: per-cluster diagnostics. The minimum within-cluster SU is the
-    # most useful single number for judging whether ``tau_cluster`` is set
-    # too high (min_pair_su near tau means borderline) or too low
+    # Layer 41: per-cluster diagnostics. The minimum within-cluster SU is the most useful single number for judging whether ``tau_cluster`` is set too high
+    # (min_pair_su near tau means borderline) or too low
     # (min_pair_su well below tau means false-positive cluster). Cheap:
-    # all pair-SU values were already computed during cluster discovery
-    # and live in ``state.pairwise_su_cache`` — we just look them up.
+    # all pair-SU values were already computed during cluster discovery and live in ``state.pairwise_su_cache`` — we just look them up.
     cluster_diagnostics: dict = {}
     su_cache = state.pairwise_su_cache
     for anchor_idx, member_idx_list in int_anchors.items():
         members_all = [int(anchor_idx)] + [int(m) for m in member_idx_list]
         size = len(members_all)
-        # Pairwise SU among ALL members of the cluster (anchor + members).
-        # Pull from cache; missing entries are skipped (cluster discovery
-        # only computes SU(member, anchor), so anchor-pair entries are
-        # always present, but member-member pairs may be absent - that's
-        # fine, the min/mean/max are over what's available, which always
-        # includes at least the anchor-member SU values).
+        # Pairwise SU among ALL members of the cluster (anchor + members). Pull from cache; missing entries are skipped (cluster discovery only computes SU(member,
+        # anchor), so anchor-pair entries are always present, but member-member pairs may be absent - that's fine, the min/mean/max are over what's available, which
+        # always includes at least the anchor-member SU values).
         pair_sus: list = []
         for i in range(size):
             for j in range(i + 1, size):
@@ -845,8 +733,7 @@ def dcd_summary(state: Optional[DCDState]) -> Optional[dict]:
                 "n_pairs_evaluated": 0,
             }
     return {
-        # Count only REAL clusters (>= 1 member); empty singleton anchors are
-        # excluded above and must not inflate the reported anchor count.
+        # Count only REAL clusters (>= 1 member); empty singleton anchors are excluded above and must not inflate the reported anchor count.
         "n_anchors": len(int_anchors),
         "n_pruned": n_pruned,
         "n_swaps": len(state.swap_log),
@@ -861,8 +748,7 @@ def dcd_summary(state: Optional[DCDState]) -> Optional[dict]:
         "cluster_anchors_names": name_anchors,
         "cluster_diagnostics": cluster_diagnostics,
         "tau_cluster": float(state.tau_cluster),
-        # Layer 47: auto-tau calibration diagnostics. None when
-        # the user passed a numeric tau (calibration didn't run).
+        # Layer 47: auto-tau calibration diagnostics. None when the user passed a numeric tau (calibration didn't run).
         "tau_calibration": getattr(state, "tau_calibration", None),
     }
 
@@ -883,8 +769,7 @@ __all__ = [
     "reattach_raw_representative_after_aggregate_swap",
     "dcd_summary",
     "use_dcd", "set_dcd_active",
-    # Layer 47: tau-auto calibration helpers (exported for
-    # white-box testing + downstream tooling).
+    # Layer 47: tau-auto calibration helpers (exported for white-box testing + downstream tooling).
     "_calibrate_tau_auto", "_detect_valley_between_modes",
     "_DCD_DEFAULT_TAU", "_DCD_AUTO_TAU_DEFAULT_N_PAIRS", "_DCD_AUTO_TAU_FALLBACK",
     "_DCD_AUTO_TAU_MIN", "_DCD_AUTO_TAU_MAX",

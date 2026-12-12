@@ -97,11 +97,9 @@ def bench_e7_combinations_vs_triu(p: int = 1500):
 def _tonumeric_fast_path(df: pd.DataFrame) -> np.ndarray:
     """The 'new' E8 path: asarray(float) + in-place NaN->0.
 
-    np.asarray(df, dtype=float) can return a VIEW into df's own backing buffer for a
-    homogeneous-dtype frame; the in-place NaN scrub below would then mutate df itself, so every
-    call after the first would see no NaNs left to scrub -- a benchmark timing this in a loop
-    would measure an increasingly no-op path instead of the real per-call cost. np.array(...)
-    forces a copy, matching what the 'old' path (apply/fillna) always produces.
+    np.asarray(df, dtype=float) can return a VIEW into df's own backing buffer for a homogeneous-dtype frame; the in-place NaN scrub below would then mutate df
+    itself, so every call after the first would see no NaNs left to scrub -- a benchmark timing this in a loop would measure an increasingly no-op path instead of
+    the real per-call cost. np.array(...) forces a copy, matching what the 'old' path (apply/fillna) always produces.
     """
     a = np.array(df, dtype=float)
     if np.isnan(a).any():

@@ -3,9 +3,8 @@
 Run: ``CUDA_VISIBLE_DEVICES="" python -m mlframe.training.composite._benchmarks.bench_winkler``
 
 Shape: 1M rows / 500 groups. Warms the njit kernels first (cache=True), then profiles the mean score, the
-per-group score, and the summary. The mean unweighted score delegates to the already-optimized
-``mlframe.metrics.quantile.winkler_score`` njit kernel; the weighted / per-group / per-row paths are fused
-njit sweeps here. ``pd.factorize`` of the group ids is the only O(n) non-kernel cost. See the module docstring
+per-group score, and the summary. The mean unweighted score delegates to the already-optimized ``mlframe.metrics.quantile.winkler_score`` njit kernel; the
+weighted / per-group / per-row paths are fused njit sweeps here. ``pd.factorize`` of the group ids is the only O(n) non-kernel cost. See the module docstring
 for the verdict.
 """
 from __future__ import annotations

@@ -2,11 +2,10 @@
 
 The trust_guard stage fits ``n_anchors`` booster instances; per-anchor tree count is the wall driver.
 
-The default was 100 -> 25 (commit 846ea4ef9, iter94), justified by an identical-subset sweep at C3
-(width 10000). On a 2000-column regime (n=2000, 20 informative, 20 redundant, snr 8, seed 0) the 25-tree
-default selects 22 features, including a noise column (``noise140``), while the 100-tree control selects
-15 informative/redundant features. That is an accuracy loss, so the default is restored to 100 and the
-speed loss is accepted. Trustworthy stays True at both values.
+The default was 100 -> 25 (commit 846ea4ef9, iter94), justified by an identical-subset sweep at C3 (width 10000). On a 2000-column regime (n=2000, 20
+informative, 20 redundant, snr 8, seed 0) the 25-tree default selects 22 features, including a noise column (``noise140``), while the 100-tree control selects
+15 informative/redundant features. That is an accuracy loss, so the default is restored to 100 and the speed loss is accepted. Trustworthy stays True at both
+values.
 
 Two tests:
   * unit: the constructor default is 100 (sklearn-clone friendly; no hidden migration).
@@ -38,9 +37,8 @@ pytest.importorskip("xgboost")
 @pytest.mark.slow
 @pytest.mark.timeout(perf_time_budget(900))
 def test_biz_val_trust_guard_n_estimators_default_preserves_trust_and_subset():
-    """At the new default (25), trust_guard must remain trustworthy AND select the same subset that
-    the 100-tree control selects on a C3-tier regime. Rank-only consumer of anchor losses means the
-    cap should not perturb the gating signal at this regime.
+    """At the new default (25), trust_guard must remain trustworthy AND select the same subset that the 100-tree control selects on a C3-tier regime. Rank-only
+    consumer of anchor losses means the cap should not perturb the gating signal at this regime.
     """
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS

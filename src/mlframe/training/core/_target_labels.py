@@ -21,8 +21,7 @@ logger = logging.getLogger(__name__)
 def label_mask(values: Any) -> Optional[np.ndarray]:
     """Rows of ``values`` that carry a label, or ``None`` when every row does (the common case costs one pass).
 
-    A missing label is a null, a NaN or ``None``. For a 2-D target (multilabel, multi-output regression) a row counts
-    as labelled only when every column is.
+    A missing label is a null, a NaN or ``None``. For a 2-D target (multilabel, multi-output regression) a row counts as labelled only when every column is.
     """
     if values is None:
         return None
@@ -39,8 +38,7 @@ def label_mask(values: Any) -> Optional[np.ndarray]:
 
 
 def labelled_unique(values: Any) -> np.ndarray:
-    """Distinct labels of a target, missing ones excluded. ``np.unique`` counts NaN as a class of its own, so a target
-    with {0, NaN} looked like two classes."""
+    """Distinct labels of a target, missing ones excluded. ``np.unique`` counts NaN as a class of its own, so a target with {0, NaN} looked like two classes."""
     arr = np.asarray(values)
     missing = pd.isna(arr)
     return cast("np.ndarray", np.unique(arr[~missing]) if missing.any() else np.unique(arr))

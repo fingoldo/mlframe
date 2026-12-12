@@ -1,10 +1,9 @@
 """biz_value test for ``pivot_time_indexed_panel(..., agg_stats=...)``.
 
-Entities have history much LONGER than ``max_lags``. The target depends on the per-entity mean level of the
-OLDER statements that fall past the lag cutoff -- the most recent ``max_lags`` values are pure noise centered
-at zero, uncorrelated with that mean level. A raw lag-only pivot truncates the older statements away entirely,
-so it has no column that can recover the signal; ``agg_stats`` adds trailing summary columns computed over
-exactly the truncated-away rows, which should let a GBDT recover it.
+Entities have history much LONGER than ``max_lags``. The target depends on the per-entity mean level of the OLDER statements that fall past the lag cutoff --
+the most recent ``max_lags`` values are pure noise centered at zero, uncorrelated with that mean level. A raw lag-only pivot truncates the older statements away
+entirely, so it has no column that can recover the signal; ``agg_stats`` adds trailing summary columns computed over exactly the truncated-away rows, which
+should let a GBDT recover it.
 """
 
 from __future__ import annotations

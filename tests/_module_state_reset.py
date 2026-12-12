@@ -1,10 +1,8 @@
 """Per-test snapshot and restore of module-level mutable state that production code fills from functions.
 
-The autouse fixture ``_reset_module_state`` (imported into ``tests/conftest.py``) records the contents of every
-name in ``_MODULE_STATE`` before a test and restores it afterwards: containers are restored in place (same object,
-same contents), other values are rebound. Names are listed here so a process-lifetime cache cannot leak one test's
-entries into the next. Benchmark scripts are only read when already imported, so importing them never runs their
-bodies.
+The autouse fixture ``_reset_module_state`` (imported into ``tests/conftest.py``) records the contents of every name in ``_MODULE_STATE`` before a test and
+restores it afterwards: containers are restored in place (same object, same contents), other values are rebound. Names are listed here so a process-lifetime
+cache cannot leak one test's entries into the next. Benchmark scripts are only read when already imported, so importing them never runs their bodies.
 """
 
 from __future__ import annotations
@@ -120,9 +118,8 @@ _MODULE_STATE = (
 def _loaded(dotted: str) -> Any:
     """The module when it is already imported, else None.
 
-    Importing every listed module at the first test cost ~40 s of session start-up (the neural and training stacks), most of
-    it for tests that never touch that state. A module imported later by a test has its state created inside the test, so
-    it is not snapshotted and not restored.
+    Importing every listed module at the first test cost ~40 s of session start-up (the neural and training stacks), most of it for tests that never touch that
+    state. A module imported later by a test has its state created inside the test, so it is not snapshotted and not restored.
     """
     return sys.modules.get(dotted)
 

@@ -1,29 +1,20 @@
 """Layer 48: hierarchical post-hoc clustering for DCD.
 
-DCD is greedy: each feature joins exactly ONE cluster (the first anchor
-whose pair SU passes ``tau_cluster``). Genuine data is often
+DCD is greedy: each feature joins exactly ONE cluster (the first anchor whose pair SU passes ``tau_cluster``). Genuine data is often
 hierarchical: ``temp_sensor_1`` very-closely tracks ``temp_sensor_2``
-(sub-cluster), and both moderately track ``humidity_sensor_1``
-(super-cluster). The greedy single-anchor rule cannot surface the
-super-cluster.
+(sub-cluster), and both moderately track ``humidity_sensor_1`` (super-cluster). The greedy single-anchor rule cannot surface the super-cluster.
 
-Layer 48 is a read-only POST-FIT analyser. It walks the anchors that
-DCD already discovered (``MRMR.dcd_["cluster_anchors_names"]``),
-computes pair SU between every pair of level-N anchors via the same
-``pair_su`` codepath the live DCD uses, and merges anchors whose
-pairwise SU exceeds ``super_tau`` into level-(N+1) super-clusters via
-connected-components. The recursion repeats up to ``max_levels``.
+Layer 48 is a read-only POST-FIT analyser. It walks the anchors that DCD already discovered (``MRMR.dcd_["cluster_anchors_names"]``), computes pair SU between
+every pair of level-N anchors via the same ``pair_su`` codepath the live DCD uses, and merges anchors whose pairwise SU exceeds ``super_tau`` into level-(N+1)
+super-clusters via connected-components. The recursion repeats up to ``max_levels``.
 
-The output is a level-keyed dict mapping each super-anchor (the
-SU medoid of its component: the anchor with the highest mean within-component SU) to the
-list of level-N anchors that merged into it:
+The output is a level-keyed dict mapping each super-anchor (the SU medoid of its component: the anchor with the highest mean within-component SU) to the list of
+level-N anchors that merged into it:
 
     {1: {"temp_sensor_1": ["temp_sensor_2", "humidity_sensor_1"]},
      2: ...}
 
-NO DCD logic changes. The original anchor->member map (level 0) stays
-exactly as the greedy pass produced it; Layer 48 only ADDS a
-super-structure on top.
+NO DCD logic changes. The original anchor->member map (level 0) stays exactly as the greedy pass produced it; Layer 48 only ADDS a super-structure on top.
 
 Determinism: the analyser is a pure function of
 ``(dcd_summary, X, super_tau, max_levels)`` - no RNG, no thread-locals.
@@ -48,13 +39,10 @@ logger = logging.getLogger(__name__)
 
 
 def _component_medoid(comp: list, pair_sus: dict) -> Any:
-    """Pick the cluster representative (super-anchor) as the medoid: the member
-    maximising mean within-component SU to the other members, using the
-    already-computed ``pair_sus`` dict (keys ordered as (a, b) in the original
-    anchor order, so we look up both orderings). Deterministic alphabetical
-    tie-break. Audit hierarchy-stability-12: the prior ``comp[0]`` picked the
-    lexicographically smallest name, so the cluster label carried no statistical
-    meaning. (Mirrors the medoid convention in correlated_features / _cluster_aggregate.)
+    """Pick the cluster representative (super-anchor) as the medoid: the member maximising mean within-component SU to the other members, using the already-computed
+    ``pair_sus`` dict (keys ordered as (a, b) in the original anchor order, so we look up both orderings). Deterministic alphabetical tie-break. Audit
+    hierarchy-stability-12: the prior ``comp[0]`` picked the lexicographically smallest name, so the cluster label carried no statistical meaning. (Mirrors the
+    medoid convention in correlated_features / _cluster_aggregate.)
     """
     if len(comp) <= 2:
         return sorted(comp)[0]
@@ -80,24 +68,20 @@ def _component_medoid(comp: list, pair_sus: dict) -> Any:
     return best_member if best_member is not None else sorted(comp)[0]
 
 
-# Default super-cluster threshold. Lower than the typical Layer-47 / DCD
-# ``tau_cluster=0.7`` because the SU between two cluster ANCHORS is by
-# construction lower than the within-cluster SU (the anchors were
-# selected as representatives of distinct greedy clusters; otherwise
-# they would have merged at level 0). 0.5 is the calibrated mid-range
-# that surfaces "moderate" cross-cluster ties without re-merging the
-# whole feature space into a single super-cluster.
+# Default super-cluster threshold. Lower than the typical Layer-47 / DCD ``tau_cluster=0.7`` because the SU between two cluster ANCHORS is by construction lower
+# than the within-cluster SU (the anchors were selected as representatives of distinct greedy clusters; otherwise they would have merged at level 0). 0.5 is the
+# calibrated mid-range that surfaces "moderate" cross-cluster ties without re-merging the whole feature space into a single super-cluster.
 _DEFAULT_SUPER_TAU = 0.5
-# Recursion depth cap. 3 levels covers leaves -> sub-clusters ->
-# super-clusters -> meta-clusters; deeper structures past 3 are rare in
-# tabular ML and the depth cap protects against pathological inputs.
+# Recursion depth cap. 3 levels covers leaves -> sub-clusters -> super-clusters -> meta-clusters; deeper structures past 3 are rare in tabular ML and the depth
+# cap protects against pathological inputs.
 _DEFAULT_MAX_LEVELS = 3
 
 
 def _su_codes_of_finite_columns(columns: list, n_bins: int) -> list:
     """``(int32 codes, bin count)`` for every all-finite column of ``columns`` (``None`` for the others), binned together in parallel blocks.
 
-    The rule is the quantiser's own: ``np.unique`` of the ``n_bins + 1`` quantile edges, fewer than three distinct edges -> one class, else ``searchsorted(edges[1:-1], x, "right")``."""
+    The rule is the quantiser's own: ``np.unique`` of the ``n_bins + 1`` quantile edges, fewer than three distinct edges -> one class, else ``searchsorted(edges[1:-1], x, "right")``.
+    """
     from .discretization import quantile_bin_block_fast as quantile_bin_block
 
     out: list = [None] * len(columns)
@@ -190,9 +174,8 @@ def _su_codes_device(X_dev, n_bins: int) -> tuple:
 
 
 def _quantize_for_su(X, only: "set[str] | None" = None) -> tuple:
-    """Quantize a DataFrame / ndarray into integer bin codes the same
-    way the L47 calibration test does, so the resulting ``factors_data``
-    is consumable by ``pair_su`` with ``distance='su'``.
+    """Quantize a DataFrame / ndarray into integer bin codes the same way the L47 calibration test does, so the resulting ``factors_data`` is consumable by ``pair_su``
+    with ``distance='su'``.
 
     Returns ``(factors_data, factors_nbins, col_names)``.
 
@@ -263,10 +246,8 @@ def _su_device_enabled(n: int, p: int) -> bool:
 
 
 def _resolve_anchor_indices(anchor_names: list, name_to_idx: dict) -> dict:
-    """Map each anchor name to its column index in the quantised matrix.
-    Anchors that don't resolve (engineered ``_dcd_pc1_*`` aggregates not
-    present in ``X``) are dropped: hierarchy is built only over anchors
-    we can actually score.
+    """Map each anchor name to its column index in the quantised matrix. Anchors that don't resolve (engineered ``_dcd_pc1_*`` aggregates not present in ``X``) are
+    dropped: hierarchy is built only over anchors we can actually score.
     """
     resolved: dict = {}
     for name in anchor_names:
@@ -293,18 +274,15 @@ def _components_from_pair_sus(
     pair_sus: dict,
     super_tau: float,
 ) -> list:
-    """Connected-components over the graph
-    ``{anchors} x {pair_sus[(a,b)] > super_tau}``.
+    """Connected-components over the graph ``{anchors} x {pair_sus[(a,b)] > super_tau}``.
 
-    Returns a list of sorted-by-name anchor lists, one per component.
-    Anchors with no super-tau edges form singleton components.
+    Returns a list of sorted-by-name anchor lists, one per component. Anchors with no super-tau edges form singleton components.
     """
     parent: dict = {a: a for a in anchor_names}
 
     def find(x: str) -> str:
         """Union-find root lookup with iterative path compression."""
-        # Iterative path compression - stays pickle/clone-safe (no closures
-        # captured in stored data).
+        # Iterative path compression - stays pickle/clone-safe (no closures captured in stored data).
         root = x
         while parent[root] != root:
             root = parent[root]
@@ -340,10 +318,8 @@ def _level_pair_sus(resolved: dict, resolved_names: list, cal_state: Any, pair_s
     """Pairwise SU of the resolved anchors at one hierarchy level (batched, falling back to per-pair); returns ``(pair_sus, n_failed_pairs)``."""
     n_failed_pairs = 0
     pair_sus: dict = {}
-    # Layer 51: batched pairwise-SU dispatch. The (a, b) name pairs
-    # are mapped to their resolved column indices in one pass; the
-    # batch call pre-warms per-column entropies for every anchor
-    # column once instead of paying the marginal cost per pair.
+    # Layer 51: batched pairwise-SU dispatch. The (a, b) name pairs are mapped to their resolved column indices in one pass; the batch call pre-warms per-column
+    # entropies for every anchor column once instead of paying the marginal cost per pair.
     index_pairs: list = []
     name_pairs: list = []
     for i in range(len(resolved_names)):
@@ -398,23 +374,16 @@ def build_cluster_hierarchy(
     Parameters
     ----------
     dcd_summary
-        The ``MRMR.dcd_`` dict produced by Layer 41+. Must carry
-        ``cluster_anchors_names`` (anchor_name -> sorted member_name list).
-        ``None`` / missing keys / empty maps -> returns ``{}``.
+        The ``MRMR.dcd_`` dict produced by Layer 41+. Must carry ``cluster_anchors_names`` (anchor_name -> sorted member_name list). ``None`` / missing keys / empty
+        maps -> returns ``{}``.
     X
-        The raw feature matrix (DataFrame or ndarray) used at fit time.
-        Required to compute SU between anchors - the analyser does not
-        peek into DCD state.
+        The raw feature matrix (DataFrame or ndarray) used at fit time. Required to compute SU between anchors - the analyser does not peek into DCD state.
     super_tau
-        Pairwise-SU threshold for merging two level-N anchors into a
-        level-(N+1) super-cluster. Default 0.5; higher = stricter (fewer
-        merges).
+        Pairwise-SU threshold for merging two level-N anchors into a level-(N+1) super-cluster. Default 0.5; higher = stricter (fewer merges).
     max_levels
         Recursion depth cap. Default 3.
     distance
-        Distance metric forwarded to ``pair_su``. ``"su"`` matches the
-        live DCD default; ``"auto"`` / ``"vi"`` are accepted for parity
-        with Layer 46.
+        Distance metric forwarded to ``pair_su``. ``"su"`` matches the live DCD default; ``"auto"`` / ``"vi"`` are accepted for parity with Layer 46.
 
     Returns
     -------
@@ -449,10 +418,8 @@ def build_cluster_hierarchy(
     name_to_idx = {str(c): i for i, c in enumerate(col_names)}
     # Lazy-import to break the circular dependency with the parent module.
     from ._dynamic_cluster_discovery import DCDState, pair_su
-    # Layer 51: batched pairwise-SU dispatch for the
-    # anchors-cross-anchors O(K^2) sweep at every hierarchy level.
-    # Bit-equivalent to looped pair_su; pre-warms the per-column
-    # entropy cache for all anchor columns in one sibling-column pass.
+    # Layer 51: batched pairwise-SU dispatch for the anchors-cross-anchors O(K^2) sweep at every hierarchy level. Bit-equivalent to looped pair_su; pre-warms the
+    # per-column entropy cache for all anchor columns in one sibling-column pass.
     from ._dcd_pair_su_batch import pair_su_batch
 
     cal_state = DCDState(
@@ -465,20 +432,16 @@ def build_cluster_hierarchy(
     )
 
     hierarchy: dict = {}
-    # count SU-dispatch failures so a
-    # systematic error stops masquerading as "clusters stabilised". A pair that
-    # errors is left out of ``pair_sus`` (no edge, no vote -> never merges), so a
-    # silent failure would hide genuine super-structure.
+    # count SU-dispatch failures so a systematic error stops masquerading as "clusters stabilised". A pair that errors is left out of ``pair_sus`` (no edge, no vote
+    # -> never merges), so a silent failure would hide genuine super-structure.
     n_failed_pairs = 0
     max_levels_eff = max(1, int(max_levels))
     for level in range(1, max_levels_eff + 1):
         if len(level_anchors) < 2:
             break
         resolved = _resolve_anchor_indices(level_anchors, name_to_idx)
-        # Anchors not present in X are silently dropped from level-N
-        # consideration (engineered post-swap aggregates can't be scored
-        # against the raw matrix). If fewer than 2 anchors resolve, no
-        # super-structure can form at this level - stop.
+        # Anchors not present in X are silently dropped from level-N consideration (engineered post-swap aggregates can't be scored against the raw matrix). If fewer than
+        # 2 anchors resolve, no super-structure can form at this level - stop.
         if len(resolved) < 2:
             break
         resolved_names = sorted(resolved.keys())
@@ -487,17 +450,14 @@ def build_cluster_hierarchy(
         components = _components_from_pair_sus(
             resolved_names, pair_sus, super_tau,
         )
-        # Keep only non-trivial components (size >= 2) for the level map.
-        # Singletons stay implicit: an anchor not present in any level-N
-        # value list means it didn't merge with anything at this level.
+        # Keep only non-trivial components (size >= 2) for the level map. Singletons stay implicit: an anchor not present in any level-N value list means it didn't merge
+        # with anything at this level.
         level_dict: dict = {}
         for comp in components:
             if len(comp) < 2:
                 continue
-            # pick the cluster
-            # representative as the medoid (most-central anchor by mean
-            # within-component SU) instead of the lexicographically smallest
-            # name, so the super-anchor label carries statistical meaning.
+            # pick the cluster representative as the medoid (most-central anchor by mean within-component SU) instead of the lexicographically smallest name, so the
+            # super-anchor label carries statistical meaning.
             super_anchor = _component_medoid(comp, pair_sus)
             sub_anchors = [a for a in comp if a != super_anchor]
             level_dict[super_anchor] = sub_anchors
@@ -505,16 +465,12 @@ def build_cluster_hierarchy(
             # No merges at this level - the hierarchy has stabilised.
             break
         hierarchy[int(level)] = level_dict
-        # Prepare next level: super-anchors of this level become the
-        # candidates for level+1. Anchors not merged at this level drop
-        # out (they have no super-partner to test against).
+        # Prepare next level: super-anchors of this level become the candidates for level+1. Anchors not merged at this level drop out (they have no super-partner to test
+        # against).
         next_level_anchors = sorted(level_dict.keys())
         if len(next_level_anchors) == len(level_anchors):
-            # Degenerate cycle guard: if the next level has as many
-            # candidates as the current one, no merging actually
-            # happened (every component was size 1 except trivially) -
-            # already guarded above by ``not level_dict``, but the cycle
-            # check is cheap insurance against pathological inputs.
+            # Degenerate cycle guard: if the next level has as many candidates as the current one, no merging actually happened (every component was size 1 except
+            # trivially) - already guarded above by ``not level_dict``, but the cycle check is cheap insurance against pathological inputs.
             break
         level_anchors = next_level_anchors
     if n_failed_pairs:

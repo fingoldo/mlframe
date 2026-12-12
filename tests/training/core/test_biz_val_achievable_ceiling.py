@@ -1,9 +1,8 @@
 """Unit + biz_value for the MEASURED achievable-ceiling composite-discovery precheck (``core/_achievable_ceiling.py``).
 
 The precheck replaces the crude ``lag1_autocorr >= 0.99`` heuristic with a MEASUREMENT on a bounded group-disjoint holdout:
-raw-y tiny-model RMSE, lag_predict RMSE, and an OPTIMISTIC achievable-composite RMSE (best linear-residual base). When
-even the optimistic composite cannot beat ``min(raw, lag)`` by a margin AND the failsafe already carries the target, the
-verdict is SKIP.
+raw-y tiny-model RMSE, lag_predict RMSE, and an OPTIMISTIC achievable-composite RMSE (best linear-residual base). When even the optimistic composite cannot beat
+``min(raw, lag)`` by a margin AND the failsafe already carries the target, the verdict is SKIP.
 
 Core pins:
 * the ceiling measurement returns finite RMSEs + a well-formed verdict dict;
@@ -218,8 +217,7 @@ class TestAchievableCeilingConfigWiring:
         assert v is None, "composite_achievable_ceiling_precheck=False must disable the measured precheck"
 
     def test_precheck_margin_is_configurable(self):
-        """A punishing margin (99%) forces a SKIP even on a target the default margin would PROCEED, proving the
-        margin flows from config into the decision."""
+        """A punishing margin (99%) forces a SKIP even on a target the default margin would PROCEED, proving the margin flows from config into the decision."""
         df, g, y = _composable_frame()
         cfg = CompositeTargetDiscoveryConfig(
             enabled=True,

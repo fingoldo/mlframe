@@ -2,8 +2,7 @@
 
 Iter 72 mechanism. Geometric/topological agent's top pick from 3-agent synthesis.
 
-Structurally orthogonal to all 71 existing mechanisms — uses ONLY input X (no baseline needed),
-captures the geometry of the input distribution itself.
+Structurally orthogonal to all 71 existing mechanisms — uses ONLY input X (no baseline needed), captures the geometry of the input distribution itself.
 
 Mechanism:
 1. For each row x, estimate local density p̂(x) via the k-th nearest neighbor distance:
@@ -23,13 +22,10 @@ Why this is structurally novel vs iter 60-71:
 - Iter 71 uses NN-target-mean in baseline-prediction embedding space.
 - Iter 72 uses ONLY X — no y, no baseline. Pure input-distribution geometry.
 
-The signal: rows in low-density pockets are atypical — for rare-positive binary like mammography
-(1.3% positive), positive instances cluster in low-density pockets of X-space. Density gradient
-direction points OUT of these pockets, providing a "how far from typical?" feature the boosting
-can split on.
+The signal: rows in low-density pockets are atypical — for rare-positive binary like mammography (1.3% positive), positive instances cluster in low-density
+pockets of X-space. Density gradient direction points OUT of these pockets, providing a "how far from typical?" feature the boosting can split on.
 
-Leakage discipline: per fold, density estimated only from train_idx rows; query gets density via
-their distance to train_idx neighbors. No y used at any stage.
+Leakage discipline: per fold, density estimated only from train_idx rows; query gets density via their distance to train_idx neighbors. No y used at any stage.
 
 Cost: kNN build O(N log N) + per-row gradient O(K). Sub-second per fold.
 """
@@ -94,11 +90,9 @@ def compute_local_density_gradient_features(
         d = Xt_s.shape[1]
         k_eff = min(k_neighbors, Xt_s.shape[0] - 1)
         if k_eff < 1:
-            # A single-row (or empty) train fold leaves k_eff <= 0: the k-th-neighbour distance is
-            # ill-defined (there is no other row to measure to), and the downstream q_dists[:, k_eff - 1]
-            # negative-index lookup would silently wrap to an unrelated column instead of raising,
-            # producing a numerically-extreme, uninformative log_density with no warning. Return neutral
-            # (all-zero) features instead.
+            # A single-row (or empty) train fold leaves k_eff <= 0: the k-th-neighbour distance is ill-defined (there is no other row to measure to), and the downstream
+            # q_dists[:, k_eff - 1] negative-index lookup would silently wrap to an unrelated column instead of raising, producing a numerically-extreme, uninformative
+            # log_density with no warning. Return neutral (all-zero) features instead.
             logger.warning(
                 "local_density_gradient: train fold has %d row(s), too few for any neighbour " "(k_eff=%d); returning zero features for this fold.",
                 Xt_s.shape[0],
@@ -117,10 +111,9 @@ def compute_local_density_gradient_features(
 
         # Now compute query features
         q_dists, q_idx = nn.kneighbors(Xq_s)  # (n_q, k_eff + 1)
-        # For query rows, drop the self-match if Xq is part of Xt (only happens in Mode A val fold which isn't part of train_idx)
-        # Conservative: use neighbors[:, :k_eff] which are the k nearest (still includes possible self if Xq == Xt rows)
-        # Since Mode A query is val_idx and we built NN on train_idx, val rows are NOT in the NN graph → no self-match.
-        # Use neighbors[:, :k_eff] uniformly.
+        # For query rows, drop the self-match if Xq is part of Xt (only happens in Mode A val fold which isn't part of train_idx) Conservative: use neighbors[:, :k_eff]
+        # which are the k nearest (still includes possible self if Xq == Xt rows) Since Mode A query is val_idx and we built NN on train_idx, val rows are NOT in the NN
+        # graph → no self-match. Use neighbors[:, :k_eff] uniformly.
         q_dist_to_kth = np.maximum(q_dists[:, k_eff - 1].astype(np.float32), np.float32(1e-9))
         log_density_query = (-d * np.log(q_dist_to_kth)).astype(np.float32)
 

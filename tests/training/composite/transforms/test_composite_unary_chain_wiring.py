@@ -106,6 +106,5 @@ class TestChainWrapper:
         assert preds.shape == y.shape
         assert np.all(np.isfinite(preds))
         mae = float(np.mean(np.abs(preds - y)))
-        # Chain composite should give bounded MAE on the production-shape synthetic
-        # (Ridge inner on a linear+laplace target).
+        # Chain composite should give bounded MAE on the production-shape synthetic (Ridge inner on a linear+laplace target).
         assert mae < float(np.std(y)) * 1.5, f"chain {transform_name} MAE={mae:.3f} > 1.5 * std(y)={float(np.std(y)) * 1.5:.3f}"

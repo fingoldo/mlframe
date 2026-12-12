@@ -1,9 +1,8 @@
 """Every composite env switch reads the same vocabulary, and the kill switch keeps the caller's other settings (INT-16).
 
-The switches were parsed three ways: ``not os.environ.get(NAME)`` (any non-empty value counted as on, so
-``MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS=0`` kept the charts), ``lower() in {"1","true","yes"}`` (``on`` did not disable
-anything) and an ad-hoc tuple. They all go through ``env_flag`` now. The kill switch also used to rebuild the discovery
-config from ``{"enabled": False}``, discarding every other field the caller had set.
+The switches were parsed three ways: ``not os.environ.get(NAME)`` (any non-empty value counted as on, so ``MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS=0`` kept the
+charts), ``lower() in {"1","true","yes"}`` (``on`` did not disable anything) and an ad-hoc tuple. They all go through ``env_flag`` now. The kill switch also
+used to rebuild the discovery config from ``{"enabled": False}``, discarding every other field the caller had set.
 """
 
 from __future__ import annotations

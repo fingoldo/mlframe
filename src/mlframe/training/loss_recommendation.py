@@ -11,14 +11,10 @@ Wiring: callers thread the returned per-backend loss name into the model factory
 
 Thresholds. The cutoffs come from the empirical excess-kurtosis ladder verified in ``regression_residual_audit.py`` and 2026-05-26 production observation on a +42.67-kurt addres composite:
 - ``excess_kurt < 1.5`` -> near-Gaussian, keep RMSE (default).
-- ``excess_kurt in [1.5, 20]`` -> heavy tails (Laplace, Student-t,
-  contaminated). Huber where supported (LightGBM ``huber``, CatBoost
-  ``Huber:delta=1.345``); XGBoost falls back to ``reg:pseudohubererror``.
-- ``excess_kurt > 20`` -> extreme-kurt: Huber itself collapses
-  (``delta * sign(r)`` approx 0 when most rows have r ~ 0; booster
-  ES at iter=0/1). Revert to RMSE so training proceeds; the
-  ``_maybe_refit_on_degenerate_best_iter`` safety net handles
-  residual edge cases below this threshold.
+- ``excess_kurt in [1.5, 20]`` -> heavy tails (Laplace, Student-t, contaminated). Huber where supported (LightGBM ``huber``, CatBoost ``Huber:delta=1.345``);
+  XGBoost falls back to ``reg:pseudohubererror``.
+- ``excess_kurt > 20`` -> extreme-kurt: Huber itself collapses (``delta * sign(r)`` approx 0 when most rows have r ~ 0; booster ES at iter=0/1). Revert to RMSE
+  so training proceeds; the ``_maybe_refit_on_degenerate_best_iter`` safety net handles residual edge cases below this threshold.
 
 Note: the previous (1.5, 10] MAE band was collapsed into the single Huber band. Pure L1 / MAE was triggering the "MAE-gradient-is-noise" pathology on heavy-kurtosis residuals (kurt=6.37 -> CB es_best_iter=1, LGB es_best_iter=5) -- the constant-magnitude sign-gradient stops the boosting iteration almost immediately. Huber retains a useful gradient on small residuals AND attenuates outlier influence within the moderate-heavy range. The 2026-05-26 extreme-kurt band is the upper bound where Huber's gradient itself disappears. Operators who explicitly want the Laplace MLE call with ``target_quantile=0.5``.
 
@@ -104,10 +100,8 @@ def _safe_moments(y: np.ndarray) -> tuple[int, float, float, float]:
     std = float(np.sqrt(var))
     if var <= 0.0:
         return n, mean, 0.0, 0.0
-    # Population excess kurtosis: E[(x-mu)^4] / sigma^4 - 3.
-    # c2 * c2 over centered ** 4 avoids np.power's general dispatch
-    # (~3x faster at n=50k..5M; same antipattern as iter138 fixed in
-    # _target_distribution_analyzer._excess_kurtosis).
+    # Population excess kurtosis: E[(x-mu)^4] / sigma^4 - 3. c2 * c2 over centered ** 4 avoids np.power's general dispatch (~3x faster at n=50k..5M; same antipattern
+    # as iter138 fixed in _target_distribution_analyzer._excess_kurtosis).
     m4 = float((c2 * c2).mean())
     excess_kurt = m4 / (var * var) - 3.0
     return n, mean, std, excess_kurt
@@ -116,9 +110,8 @@ def _safe_moments(y: np.ndarray) -> tuple[int, float, float, float]:
 def _robust_residual_scale(y_target: Any) -> tuple[float, float]:
     """``(mad, scale)`` of the finite values: the MAD, or a non-zero stand-in when the MAD is zero.
 
-    A target with more than half its rows on one value (a capped or defaulted column: 400 in 55% of hours_to_hire) has a
-    MAD of 0 while its std is in the hundreds. The mean absolute deviation from the median is then the scale, and the std
-    when that is zero too; 0.0 only for a constant or empty target.
+    A target with more than half its rows on one value (a capped or defaulted column: 400 in 55% of hours_to_hire) has a MAD of 0 while its std is in the hundreds.
+    The mean absolute deviation from the median is then the scale, and the std when that is zero too; 0.0 only for a constant or empty target.
     """
     try:
         arr = np.asarray(y_target, dtype=np.float64).reshape(-1)
@@ -162,11 +155,8 @@ def recommend_boosting_regression_loss(
     y_target : 1-D array-like
         The target distribution the inner boosting will FIT (raw ``y`` for raw-target, residual ``T`` for composite-target). NaN / Inf values are ignored.
     target_quantile : float in (0, 1), optional
-        When supplied, OVERRIDES the kurt-based heuristic and returns a
-        quantile loss configured at this alpha for all three backends.
-        Use for asymmetric-cost regression (e.g. user prefers
-        under-prediction over over-prediction): ``alpha=0.7`` puts 70%
-        of the penalty weight on over-prediction.
+        When supplied, OVERRIDES the kurt-based heuristic and returns a quantile loss configured at this alpha for all three backends. Use for asymmetric-cost
+        regression (e.g. user prefers under-prediction over over-prediction): ``alpha=0.7`` puts 70% of the penalty weight on over-prediction.
 
     Returns
     -------
@@ -175,10 +165,8 @@ def recommend_boosting_regression_loss(
     """
     n_finite, _, _, excess_kurt = _safe_moments(np.asarray(y_target))
 
-    # Quantile-loss override: when caller specifies an asymmetric cost,
-    # ignore the kurt-based heuristic. Quantile loss IS robust to heavy
-    # tails (it's a quantile estimator, not a mean estimator) so the
-    # heavy-tail switch would be redundant.
+    # Quantile-loss override: when caller specifies an asymmetric cost, ignore the kurt-based heuristic. Quantile loss IS robust to heavy tails (it's a quantile
+    # estimator, not a mean estimator) so the heavy-tail switch would be redundant.
     if target_quantile is not None:
         alpha = float(target_quantile)
         if not (0.0 < alpha < 1.0):
@@ -206,11 +194,8 @@ def recommend_boosting_regression_loss(
             "excess_kurt": excess_kurt,
             "n_finite": n_finite,
         }
-    # Above _EXCESS_KURT_HUBER_FAILS even Huber collapses (gradient
-    # delta*sign(r) approx 0 on a near-zero residual distribution with
-    # heavy tail; CB / LGB / XGB ES at iter=0). Recommend RMSE
-    # directly so we skip the doomed Huber fit + refit cycle instead
-    # of letting ``_maybe_refit_on_degenerate_best_iter`` clean up.
+    # Above _EXCESS_KURT_HUBER_FAILS even Huber collapses (gradient delta*sign(r) approx 0 on a near-zero residual distribution with heavy tail; CB / LGB / XGB ES at
+    # iter=0). Recommend RMSE directly so we skip the doomed Huber fit + refit cycle instead of letting ``_maybe_refit_on_degenerate_best_iter`` clean up.
     if excess_kurt > _EXCESS_KURT_HUBER_FAILS:
         return {
             "cb": "RMSE",
@@ -231,43 +216,30 @@ def recommend_boosting_regression_loss(
         }
     if excess_kurt > _EXCESS_KURT_HEAVY:
         _extreme = excess_kurt > _EXCESS_KURT_EXTREME
-        # MAD-calibrated Huber slope. The canon 1.345 is robust-stats
-        # tuned to MAD UNITS (~0.67*sigma for a Normal sample). LGB
-        # ``huber`` (``alpha``) is a RAW-unit threshold as well, so it
-        # gets the same scaled value below. XGB ``reg:pseudohubererror`` takes
-        # ``huber_slope`` in RAW residual units; defaulting to 1.0 on a
-        # T-scale residual with std~13 (observed in a heavy-residual composite)
-        # means slope < 10% of std -> pseudo-Huber is quadratic over
-        # essentially every realistic residual -> tree splits chase
+        # MAD-calibrated Huber slope. The canon 1.345 is robust-stats tuned to MAD UNITS (~0.67*sigma for a Normal sample). LGB ``huber`` (``alpha``) is a RAW-unit
+        # threshold as well, so it gets the same scaled value below. XGB ``reg:pseudohubererror`` takes ``huber_slope`` in RAW residual units; defaulting to 1.0 on a
+        # T-scale residual with std~13 (observed in a heavy-residual composite) means slope < 10% of std -> pseudo-Huber is quadratic over essentially every realistic
+        # residual -> tree splits chase
         # heavy-tail outliers -> pred range blows from |T|<=50 to +340.
         # Scale to MAD(target) so XGB matches LGB/CB regimes.
         mad, scale = _robust_residual_scale(y_target)
         xgb_huber_slope = huber_delta_for_scale(scale)
-        # CB: switch overfit detector from Iter (constant-magnitude
-        # gradient stops ES at iter=1 on small-residual composite
-        # targets) to IncToDec with a small p-value so tiny absolute
-        # improvements still count as progress.
-        # NOTE: CB canonizes ``od_wait`` and ``early_stopping_rounds``
-        # into the SAME parameter group and raises CatBoostError when
-        # both are passed. The base CB params already set
-        # ``early_stopping_rounds`` (from helpers.CB_GENERAL_PARAMS), so
-        # we use that key here -- semantically equivalent to od_wait,
-        # no collision. Pre-fix this dict set ``od_wait`` directly and
-        # blew up with "only one of the parameters od_wait,
+        # CB: switch overfit detector from Iter (constant-magnitude gradient stops ES at iter=1 on small-residual composite targets) to IncToDec with a small p-value so
+        # tiny absolute improvements still count as progress. NOTE: CB canonizes ``od_wait`` and ``early_stopping_rounds`` into the SAME parameter group and raises
+        # CatBoostError when both are passed. The base CB params already set ``early_stopping_rounds`` (from helpers.CB_GENERAL_PARAMS), so we use that key here --
+        # semantically equivalent to od_wait, no collision. Pre-fix this dict set ``od_wait`` directly and blew up with "only one of the parameters od_wait,
         # early_stopping_rounds should be initialized" on every CB fit.
         cb_extra = {
             "od_type": "IncToDec",
             "od_pval": 1e-5,
             "early_stopping_rounds": 100,
         }
-        # LightGBM's huber ``alpha`` (default 0.9) is the transition point in RAW residual units, not MAD units: on a
-        # target with std ~40 the default 0.9 made the loss L1-like with a tiny constant gradient, so a 100-round LGB
-        # fit barely moved off the median (pred_std 0.6 vs true signal std ~4, held-out RMSE ~4x the RMSE-objective
-        # fit). Use the same MAD-calibrated threshold as XGB's huber_slope.
+        # LightGBM's huber ``alpha`` (default 0.9) is the transition point in RAW residual units, not MAD units: on a target with std ~40 the default 0.9 made the loss
+        # L1-like with a tiny constant gradient, so a 100-round LGB fit barely moved off the median (pred_std 0.6 vs true signal std ~4, held-out RMSE ~4x the
+        # RMSE-objective fit). Use the same MAD-calibrated threshold as XGB's huber_slope.
         _huber_delta = float(f"{xgb_huber_slope:.6g}")
         return {
-            # CatBoost's delta is a raw-unit threshold too: a fixed 1.345 on a target with std 165 made Huber L1-like and the
-            # fit stopped at iteration 2.
+            # CatBoost's delta is a raw-unit threshold too: a fixed 1.345 on a target with std 165 made Huber L1-like and the fit stopped at iteration 2.
             "cb": f"Huber:delta={_huber_delta:.6g}",
             "lgb": "huber",
             "lgb_extra_params": {"alpha": _huber_delta},

@@ -10,27 +10,21 @@ from typing import Any, Optional
 import numpy as np
 from numba import njit, prange
 
-# NOTE: Three parallel MI kernel implementations (grok / chatgpt / deepseek)
-# are intentional and load-bearing by design. They are used for cross-
-# validation of MI estimates across different summation orders to catch
-# numerical drift under @njit(fastmath=True). DO NOT delete or unify them.
-# The runtime benchmark in feature_selection.general picks the fastest
-# at import time but all three must remain callable for correctness tests.
+# NOTE: Three parallel MI kernel implementations (grok / chatgpt / deepseek) are intentional and load-bearing by design. They are used for cross-validation of MI
+# estimates across different summation orders to catch numerical drift under @njit(fastmath=True). DO NOT delete or unify them. The runtime benchmark in
+# feature_selection.general picks the fastest at import time but all three must remain callable for correctness tests.
 #
 # INPUT CONTRACT (load-bearing, fastmath relies on it): every kernel here assumes the data is ALREADY binned to finite, non-negative integer codes in [0, n_bins-1]
 # and uses them directly as histogram offsets. fastmath=True additionally tells LLVM the inputs are finite, so a NaN/inf or out-of-range code is undefined behaviour
 # (out-of-bounds write), not a handled case. The chatgpt path validates the [0,127] int8 range before its cast; the grok/deepseek paths do NOT - callers feeding those
 # kernels MUST pre-bin to int8 themselves. A constant column collapses to a single histogram bin and correctly yields MI=0; empty data (n_samples==0) is guarded per-kernel.
 #
-# cache=False (deliberately, on every kernel here): CI recurrently failed test_mi_kernels_agree_cross_implementation
-# with a real cross-kernel numerical divergence (0.0017 absolute / 44% relative on a deterministic fixed-seed
-# fixture) that never reproduced locally. The failing job logs show "Cache hit for restore-key" (a
-# restore-keys PREFIX fallback, not an exact primary-key hit) immediately before the failure -- the same
-# confirmed root cause as evaluation.py's evaluate_gain fix: NUMBA_CACHE_DIR was restored from a different
-# source-tree state than the checked-out one, and numba's own per-function cache invalidation evidently
-# isn't 100% reliable for these kernels under that fallback. These kernels also become the LIVE production
-# MI backend (the fastest of the three is picked at import time), so disk-cache staleness here has real
-# production risk, not just a diagnostic-test annoyance.
+# cache=False (deliberately, on every kernel here): CI recurrently failed test_mi_kernels_agree_cross_implementation with a real cross-kernel numerical divergence
+# (0.0017 absolute / 44% relative on a deterministic fixed-seed fixture) that never reproduced locally. The failing job logs show "Cache hit for restore-key" (a
+# restore-keys PREFIX fallback, not an exact primary-key hit) immediately before the failure -- the same confirmed root cause as evaluation.py's evaluate_gain
+# fix: NUMBA_CACHE_DIR was restored from a different source-tree state than the checked-out one, and numba's own per-function cache invalidation evidently isn't
+# 100% reliable for these kernels under that fallback. These kernels also become the LIVE production MI backend (the fastest of the three is picked at import
+# time), so disk-cache staleness here has real production risk, not just a diagnostic-test annoyance.
 
 USE_FASTMATH: bool = True
 
@@ -48,9 +42,8 @@ def grok_compute_joint_hist(a: np.ndarray, b: np.ndarray, n_bins: int, dtype: ty
     return hist
 
 
-# Superseded by grok_mutual_information; retained on the
-# tests/test_meta/test_dead_helpers.py allowlist as a historical reference
-# point for the kernel-evolution audit trail. Not called from production paths.
+# Superseded by grok_mutual_information; retained on the tests/test_meta/test_dead_helpers.py allowlist as a historical reference point for the kernel-evolution
+# audit trail. Not called from production paths.
 @njit(fastmath=USE_FASTMATH, cache=False)
 def grok_mutual_information_old(a: np.ndarray, b: np.ndarray, n_bins: int = 15, hist_dtype: type = np.int64) -> float:
     """Plug-in MI from a joint histogram via the naive per-cell probability ratio (superseded by ``grok_mutual_information``'s log-space form)."""
@@ -89,11 +82,10 @@ def grok_mutual_information(a: np.ndarray, b: np.ndarray, inv_n_samples: float, 
 def _validate_bin_codes(data: np.ndarray, fn_name: str, n_bins: Optional[int] = None) -> np.ndarray:
     """Ensure bin codes fit the int8 kernel range [0, 127] and the ``n_bins`` histogram before the int8 cast.
 
-    The njit kernels index joint/marginal histograms with these codes under boundscheck=off, so a value
-    >127 (or <0) silently writes to the wrong cell after an int8 wraparound, and a code >= ``n_bins`` writes past the
-    ``(n_bins, n_bins)`` histogram. Validate BEFORE the cast (int8 input included: a negative int8 code is just as
-    out of range) and return a C-contiguous int8 view; honest failure beats silent corruption. Shared across grok / chatgpt /
-    deepseek so the same bad input raises consistently regardless of which kernel runs.
+    The njit kernels index joint/marginal histograms with these codes under boundscheck=off, so a value >127 (or <0) silently writes to the wrong cell after an int8
+    wraparound, and a code >= ``n_bins`` writes past the ``(n_bins, n_bins)`` histogram. Validate BEFORE the cast (int8 input included: a negative int8 code is just
+    as out of range) and return a C-contiguous int8 view; honest failure beats silent corruption. Shared across grok / chatgpt / deepseek so the same bad input
+    raises consistently regardless of which kernel runs.
     """
     data = np.asarray(data)
     _d_min, _d_max = (int(data.min()), int(data.max())) if data.size else (0, 0)
@@ -125,8 +117,7 @@ def _grok_compute_mutual_information_kernel(
     K = len(target_indices)
     mi_results = np.zeros((K, n_columns), dtype=out_dtype)
 
-    # n_samples==0 (empty data) divides by zero in the njit
-    # kernel below; early-return zero-MI matching the no-information answer.
+    # n_samples==0 (empty data) divides by zero in the njit kernel below; early-return zero-MI matching the no-information answer.
     if n_samples == 0:
         return mi_results
 

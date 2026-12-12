@@ -2,17 +2,13 @@
 
 Pins the contract established by the 2026-06-01 FE fix:
 
-* EVERY preset {minimal, medium, maximal} has >1 unary AND >1 binary member
-  (an identity-only "minimal" silently crippled MRMR pair FE).
-* tiers grow monotonically: minimal subset of medium subset of maximal, for
-  both unary and binary registries.
-* div + sub are present in the binary MINIMAL preset (division was
-  previously only reachable as reciproc-then-multiply, and subtraction was
-  absent from every tier).
+* EVERY preset {minimal, medium, maximal} has >1 unary AND >1 binary member (an identity-only "minimal" silently crippled MRMR pair FE).
+* tiers grow monotonically: minimal subset of medium subset of maximal, for both unary and binary registries.
+* div + sub are present in the binary MINIMAL preset (division was previously only reachable as reciproc-then-multiply, and subtraction was absent from every
+  tier).
 * "rich"/"full" aliases resolve to "maximal"; unknown presets raise ValueError.
-* every transform in every preset is callable on a sample array without
-  crashing (and njit-compiles where the pipeline expects it, i.e. it does not
-  raise when invoked).
+* every transform in every preset is callable on a sample array without crashing (and njit-compiles where the pipeline expects it, i.e. it does not raise when
+  invoked).
 """
 
 from __future__ import annotations
@@ -60,8 +56,7 @@ def test_binary_tiers_monotonically_grow():
 
 
 def test_unary_minimal_has_sqr():
-    # ``sqr`` (the x**2 op, renamed from ``squared`` 2026-06-01) is the building
-    # block for a**2/b targets and MUST be in the minimal unary preset.
+    # ``sqr`` (the x**2 op, renamed from ``squared`` 2026-06-01) is the building block for a**2/b targets and MUST be in the minimal unary preset.
     """Unary minimal has sqr."""
     u = create_unary_transformations("minimal")
     assert "sqr" in u, "unary minimal missing 'sqr'"

@@ -1,10 +1,6 @@
-"""Wave 100 (2026-05-21): split _phase_composite_post.py (1157 lines)
-into _phase_composite_post.py (now 773 lines) + new
-_phase_composite_wrapping.py (419 lines).
+"""Wave 100 (2026-05-21): split _phase_composite_post.py (1157 lines) into _phase_composite_post.py (now 773 lines) + new _phase_composite_wrapping.py (419 lines).
 
-Moved to the sibling file: ``_run_composite_target_wrapping`` (the
-~390-line function that wraps fitted T-scale models in
-``CompositeTargetEstimator``).
+Moved to the sibling file: ``_run_composite_target_wrapping`` (the ~390-line function that wraps fitted T-scale models in ``CompositeTargetEstimator``).
 
 Original re-exports the symbol so existing imports continue to work.
 """

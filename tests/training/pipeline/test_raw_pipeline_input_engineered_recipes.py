@@ -1,13 +1,11 @@
 """Regression: ``_test_df_is_raw_pipeline_input`` must count a selector's ENGINEERED recipe columns,
 not just its base ``support_`` subset, when judging whether a frame is already-transformed.
 
-Pre-fix (fuzz c0018/c0111), the selector-output-width discriminator computed ``len(_out_cols)`` from
-``support_`` alone (the selected BASE columns), ignoring any feature-engineering recipes the selector
-also appended (MRMR fits both a base subset AND FE recipes). A cache-hit test_df already at its true
-output width (base-selected + engineered) then compared wider than the under-counted base-only width,
-was misjudged as "still raw", and got double-transformed through the pipeline fit for the RAW input
-width -- category_encoders' "Unexpected input dimension" (MRMR selected 2 base + 4 engineered = 6
-actual output cols; the support_-only count of 2 made 6 > 2 look raw).
+Pre-fix (fuzz c0018/c0111), the selector-output-width discriminator computed ``len(_out_cols)`` from ``support_`` alone (the selected BASE columns), ignoring
+any feature-engineering recipes the selector also appended (MRMR fits both a base subset AND FE recipes). A cache-hit test_df already at its true output width
+(base-selected + engineered) then compared wider than the under-counted base-only width, was misjudged as "still raw", and got double-transformed through the
+pipeline fit for the RAW input width -- category_encoders' "Unexpected input dimension" (MRMR selected 2 base + 4 engineered = 6 actual output cols; the
+support_-only count of 2 made 6 > 2 look raw).
 """
 
 from __future__ import annotations

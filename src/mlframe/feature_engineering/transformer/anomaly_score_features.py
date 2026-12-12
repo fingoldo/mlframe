@@ -3,14 +3,12 @@
 Pivot away from iter69-mechanism family (which fully fails on rare-positive binary, mammography
 1.3% pos: 4 orthogonal interventions iter111-114 all negative on CB AUC).
 
-Anomaly-detection signal source: rare-positive rows are by definition statistically unusual.
-IsolationForest assigns an anomaly score (high = more anomalous) per row using random tree
-partitioning. The score is computed PURELY ON X (no labels), so it generalises across regimes
-and doesn't suffer from "tiny positive class per fold" problems that broke iter69 baselines.
+Anomaly-detection signal source: rare-positive rows are by definition statistically unusual. IsolationForest assigns an anomaly score (high = more anomalous)
+per row using random tree partitioning. The score is computed PURELY ON X (no labels), so it generalises across regimes and doesn't suffer from "tiny positive
+class per fold" problems that broke iter69 baselines.
 
 Mechanism:
-1. Per fold, fit two IsolationForest models on training X (both with different seeds for
-   ensemble disagreement; n_estimators=100, contamination='auto').
+1. Per fold, fit two IsolationForest models on training X (both with different seeds for ensemble disagreement; n_estimators=100, contamination='auto').
 2. Per query row, output:
    - anomaly_score_1, anomaly_score_2 (raw scores from each forest)
    - mean and std (disagreement) of the two scores
@@ -18,9 +16,8 @@ Mechanism:
 
 5 features per row. Pure-X mechanism — no labels touched.
 
-Task-agnostic by design: same features regardless of binary / regression. Useful as additive
-component to iter69 on regression too (anomaly score might capture outlier-y rows boostings
-miss); useful AS a primary signal on rare-positive binary (where iter69 fails).
+Task-agnostic by design: same features regardless of binary / regression. Useful as additive component to iter69 on regression too (anomaly score might capture
+outlier-y rows boostings miss); useful AS a primary signal on rare-positive binary (where iter69 fails).
 
 Leakage discipline:
 - Mode A (X_query=None): per-fold fit on train_idx; predict on val_idx.
@@ -56,10 +53,9 @@ def _fit_anomaly_predict(Xt: np.ndarray, Xq: np.ndarray, seed: int) -> np.ndarra
 
     mean = ((s1 + s2) / 2.0).astype(np.float32)
     std = (np.abs(s1 - s2) / 2.0).astype(np.float32)  # |diff|/2 = std of 2 values
-    # global_mean_train only needs a representative estimate of the training-set score distribution, not an
-    # exhaustive rescore of every train row -- score a max_samples-sized subsample (the same sample size
-    # each tree was already fit on) instead of the full Xt, cutting this from O(n_train) to O(max_samples)
-    # per model per fold.
+    # global_mean_train only needs a representative estimate of the training-set score distribution, not an exhaustive rescore of every train row -- score a
+    # max_samples-sized subsample (the same sample size each tree was already fit on) instead of the full Xt, cutting this from O(n_train) to O(max_samples) per model
+    # per fold.
     if Xt.shape[0] > max_samples:
         sub_idx = np.random.default_rng(int(seed) + 97).choice(Xt.shape[0], size=max_samples, replace=False)
         X_sub = Xt[sub_idx]

@@ -1,7 +1,6 @@
 """Cluster 13 regression: BorutaShap.Train_model retries without verbose only for a verbose-keyword rejection (audit 2026-11-20, finding 13-F17).
 
-A TypeError raised inside fit used to trigger the retry and be hidden. Now only a TypeError naming 'verbose' is retried; any other
-TypeError propagates.
+A TypeError raised inside fit used to trigger the retry and be hidden. Now only a TypeError naming 'verbose' is retried; any other TypeError propagates.
 """
 
 import numpy as np

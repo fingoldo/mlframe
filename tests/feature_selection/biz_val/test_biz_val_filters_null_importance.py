@@ -1,10 +1,9 @@
 """biz_value + unit tests for ``feature_selection.filters.null_importance_filter``.
 
-The win: on a synthetic mix of 5 genuinely informative features and 30 pure-noise features, a raw
-(unfiltered) importance-based selector keeps essentially ALL noise features (every feature a tree can split
-on gets SOME nonzero importance), while ``null_importance_filter`` correctly rejects the large majority of
-them (each noise feature's real importance rarely clears the 95th percentile of its own null distribution,
-by the definition of a percentile test) while retaining every genuinely informative feature.
+The win: on a synthetic mix of 5 genuinely informative features and 30 pure-noise features, a raw (unfiltered) importance-based selector keeps essentially ALL
+noise features (every feature a tree can split on gets SOME nonzero importance), while ``null_importance_filter`` correctly rejects the large majority of them
+(each noise feature's real importance rarely clears the 95th percentile of its own null distribution, by the definition of a percentile test) while retaining
+every genuinely informative feature.
 """
 
 from __future__ import annotations
@@ -80,10 +79,9 @@ def test_biz_val_null_importance_filter_rejects_far_more_noise_than_raw_positive
 
 
 def test_biz_val_null_importance_filter_margin_score_ranks_by_true_signal_strength():
-    # 3 tiers of genuinely informative features with clearly different signal strength, plus pure noise.
-    # keep_mask alone can't distinguish a barely-clearing-the-bar feature from a towering one -- both are
-    # just True/kept. margin_score should recover the true strong > medium > weak ordering, which the raw
-    # real_importance alone is noisier at doing near the decision boundary (weak signal vs strongest noise).
+    # 3 tiers of genuinely informative features with clearly different signal strength, plus pure noise. keep_mask alone can't distinguish a barely-clearing-the-bar
+    # feature from a towering one -- both are just True/kept. margin_score should recover the true strong > medium > weak ordering, which the raw real_importance
+    # alone is noisier at doing near the decision boundary (weak signal vs strongest noise).
     """Biz val null importance filter margin score ranks by true signal strength."""
     rng = np.random.default_rng(123)
     n = 2500

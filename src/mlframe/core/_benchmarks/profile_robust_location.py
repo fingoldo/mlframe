@@ -3,9 +3,8 @@
 Run:  python -m mlframe.core._benchmarks.profile_robust_location [--parallel]
 ``--parallel`` also times the serial IRLS against the prange variant and fails if their results differ.
 
-robust_mean_mestimator is O(iters * n); geometric_median is O(iters * n * d). Both are njit.
-This harness times them across n to decide whether a prange variant is warranted (per the
-kernel ladder's skip clause). cProfile mis-attributes njit body time to the caller; use the wall numbers.
+robust_mean_mestimator is O(iters * n); geometric_median is O(iters * n * d). Both are njit. This harness times them across n to decide whether a prange variant
+is warranted (per the kernel ladder's skip clause). cProfile mis-attributes njit body time to the caller; use the wall numbers.
 """
 
 from __future__ import annotations

@@ -1,10 +1,9 @@
 """Expensive discovery primitives stay within their call budget.
 
-Each defect here was a primitive called far more often than the work needed: the screen feature matrix rebuilt by every
-gate, one correlation build per base context instead of per target, a LightGBM Dataset per (spec, seed, fold) over at most
-a handful of distinct fold matrices, a data signature computed on every fit. The IDEAL count is the budget; today's excess
-is recorded in ``_composite_call_budget_baseline.json`` with a note, may only go down, and any other primitive over its
-ideal fails.
+Each defect here was a primitive called far more often than the work needed: the screen feature matrix rebuilt by every gate, one correlation build per base
+context instead of per target, a LightGBM Dataset per (spec, seed, fold) over at most a handful of distinct fold matrices, a data signature computed on every
+fit. The IDEAL count is the budget; today's excess is recorded in ``_composite_call_budget_baseline.json`` with a note, may only go down, and any other
+primitive over its ideal fails.
 """
 
 from __future__ import annotations

@@ -11,8 +11,7 @@ from mlframe.training.composite import predict_quantile_ensemble
 class _MultiQuantileMember:
     """Test double: emits a fixed multi-quantile matrix for any X.
 
-    Each member is parametrised by ``preds`` of shape ``(n_samples, n_quantiles)``
-    and the ``quantiles`` it claims to support. Per-call returns one column of
+    Each member is parametrised by ``preds`` of shape ``(n_samples, n_quantiles)`` and the ``quantiles`` it claims to support. Per-call returns one column of
     ``preds`` keyed by the matching alpha.
     """
 

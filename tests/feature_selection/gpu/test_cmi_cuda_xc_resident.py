@@ -1,11 +1,9 @@
 """XC RESIDENT MATRIX cache (2026-07-12): ``factors_data`` uploaded ONCE per fit, candidate columns
 GATHERED on-device instead of re-sliced-and-re-uploaded from the host every greedy round.
 
-Mirrors ``tests/feature_selection/filters/test_cmi_forder_view.py``'s template (the sibling cache for
-the SAME ``factors_data`` object in this same module): one-copy-per-fit reuse, the weakref identity
-guard against a recycled id, the disabled-A/B toggle, and bit-identical dispatch output. Adds a test
-for the NEW one-time whole-matrix OOB guard (``_assert_codes_in_range_2d_per_column``) that replaces
-the old per-round Xc-subset check.
+Mirrors ``tests/feature_selection/filters/test_cmi_forder_view.py``'s template (the sibling cache for the SAME ``factors_data`` object in this same module):
+one-copy-per-fit reuse, the weakref identity guard against a recycled id, the disabled-A/B toggle, and bit-identical dispatch output. Adds a test for the NEW
+one-time whole-matrix OOB guard (``_assert_codes_in_range_2d_per_column``) that replaces the old per-round Xc-subset check.
 """
 
 from __future__ import annotations
@@ -145,8 +143,7 @@ def test_oob_guard_fires_once_for_whole_matrix():
 
 @_gpu_only
 def test_disabled_ab_switch_skips_cache():
-    """MLFRAME_CMI_XC_RESIDENT=0 must upload fresh every call (A/B baseline reproduction), never
-    populating the resident cache."""
+    """MLFRAME_CMI_XC_RESIDENT=0 must upload fresh every call (A/B baseline reproduction), never populating the resident cache."""
     import os
 
     import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
@@ -162,8 +159,7 @@ def test_disabled_ab_switch_skips_cache():
 
 @_gpu_only
 def test_lru_bound_evicts_coldest_entry():
-    """More than _FACTORS_DEVICE_MAX_ENTRIES distinct factors_data objects must evict the coldest,
-    never grow the cache unboundedly (VRAM safety)."""
+    """More than _FACTORS_DEVICE_MAX_ENTRIES distinct factors_data objects must evict the coldest, never grow the cache unboundedly (VRAM safety)."""
     import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
 
     mats = [_matrix(seed=100 + i, n=500, p=10)[0] for i in range(cm._FACTORS_DEVICE_MAX_ENTRIES + 2)]

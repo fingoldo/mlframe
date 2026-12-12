@@ -1,9 +1,8 @@
 """Bench: within-bin shuffle in generate_similar_probs_by_ranking.
 
-SHIPPED path (``old_shuffle``): per bin np.unique + full-array np.where scan -> O(n_bins*N); production keeps it because the vectorised
-boolean scans beat the alternatives at every tested cell.
-REJECTED alternatives (``new_shuffle``, ``new_shuffle_contig``): single argsort-by-bin + contiguous-slice walk (same draw order per bin as
-np.unique -> bit-identical shuffled output) but slower. Bins use the production formula ``(ranks - 1) * n_bins // n``.
+SHIPPED path (``old_shuffle``): per bin np.unique + full-array np.where scan -> O(n_bins*N); production keeps it because the vectorised boolean scans beat the
+alternatives at every tested cell. REJECTED alternatives (``new_shuffle``, ``new_shuffle_contig``): single argsort-by-bin + contiguous-slice walk (same draw
+order per bin as np.unique -> bit-identical shuffled output) but slower. Bins use the production formula ``(ranks - 1) * n_bins // n``.
 """
 from typing import Any
 import time

@@ -39,11 +39,9 @@ def _small_n_highcard_dataset(n=300, seed=1):
 
 
 def test_regression_neighbor_unique_target_cached_mis_equivalence():
-    """Wave 13 finding 4a: ``neighbor_unique_target`` now accepts ``cached_MIs`` so a reciprocal
-    ``I((X_i,X_j);Y)`` is computed once and reused when both ends are visited. Equivalence: the
-    cached-path detail must equal the uncached-path detail bit-for-bit (same underlying mi() call,
-    just memoized); call-count: with the cache shared across two calls covering the same pair from
-    both sides, the joint MI for that pair is computed at most once."""
+    """Wave 13 finding 4a: ``neighbor_unique_target`` now accepts ``cached_MIs`` so a reciprocal ``I((X_i,X_j);Y)`` is computed once and reused when both ends are
+    visited. Equivalence: the cached-path detail must equal the uncached-path detail bit-for-bit (same underlying mi() call, just memoized); call-count: with the
+    cache shared across two calls covering the same pair from both sides, the joint MI for that pair is computed at most once."""
     rng = np.random.default_rng(7)
     n = 80
     x = rng.integers(0, 2, n).astype(np.int32)
@@ -59,8 +57,7 @@ def test_regression_neighbor_unique_target_cached_mis_equivalence():
     total_i_uncached, detail_i_uncached = neighbor_unique_target(data, 0, [1], target, rel_i=rel_i, factors_nbins=nbins)
     total_j_uncached, detail_j_uncached = neighbor_unique_target(data, 1, [0], target, rel_i=rel_j, factors_nbins=nbins)
 
-    # Cached path: shared dict across both sides, plus a counting wrapper on the underlying mi() call
-    # to prove the second side is a cache hit, not a recompute.
+    # Cached path: shared dict across both sides, plus a counting wrapper on the underlying mi() call to prove the second side is a cache hit, not a recompute.
     from mlframe.feature_selection.filters import friend_graph as fg
 
     orig_mi = fg.mi
@@ -92,10 +89,9 @@ def test_regression_neighbor_unique_target_cached_mis_equivalence():
 
 
 def test_regression_build_friend_graph_klass_unchanged_with_mi_cache():
-    """Wave 13 findings 4a/4b: wiring the shared joint-MI cache + the detail-by-j index into
-    ``build_friend_graph``'s suspect loop must not change any node's classification, weighted degree,
-    or neighbors_unique_target versus the pre-fix per-side-recompute / linear-scan behaviour --
-    selection-equivalence pinned against the existing F3 fixture."""
+    """Wave 13 findings 4a/4b: wiring the shared joint-MI cache + the detail-by-j index into ``build_friend_graph``'s suspect loop must not change any node's
+    classification, weighted degree, or neighbors_unique_target versus the pre-fix per-side-recompute / linear-scan behaviour -- selection-equivalence pinned
+    against the existing F3 fixture."""
     data, nbins, target, names, sel = _small_n_highcard_dataset()
     g = build_friend_graph(
         sel,

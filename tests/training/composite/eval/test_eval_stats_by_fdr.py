@@ -1,9 +1,7 @@
 """Regression tests for the Benjamini-Yekutieli arbitrary-dependence FDR control.
 
-The candidate bootstrap p-values are correlated (shared base columns + resample
-structure), so the family control must use BY, not BH. BY applies a harmonic
-``c(m)`` penalty making its rejection threshold strictly stricter than BH for
-m >= 2 -- that stricter behaviour is what these tests pin.
+The candidate bootstrap p-values are correlated (shared base columns + resample structure), so the family control must use BY, not BH. BY applies a harmonic
+``c(m)`` penalty making its rejection threshold strictly stricter than BH for m >= 2 -- that stricter behaviour is what these tests pin.
 """
 
 from __future__ import annotations
@@ -32,9 +30,8 @@ def test_by_threshold_strictly_stricter_than_bh():
 
 
 def test_by_harmonic_penalty_value():
-    # With m=4 finite p-values, c(m) = 1 + 1/2 + 1/3 + 1/4 ~= 2.0833.
-    # rank-1 BH threshold = alpha/m = 0.025; rank-1 BY threshold = alpha/(m*c(m)) ~= 0.012.
-    # A p of 0.02 sits BETWEEN them: BH rejects it, BY (stricter under dependence) does NOT.
+    # With m=4 finite p-values, c(m) = 1 + 1/2 + 1/3 + 1/4 ~= 2.0833. rank-1 BH threshold = alpha/m = 0.025; rank-1 BY threshold = alpha/(m*c(m)) ~= 0.012. A p of
+    # 0.02 sits BETWEEN them: BH rejects it, BY (stricter under dependence) does NOT.
     """By harmonic penalty value."""
     p = np.array([0.02, 0.5, 0.6, 0.7])
     alpha = 0.10

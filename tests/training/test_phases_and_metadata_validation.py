@@ -1,18 +1,13 @@
 """Round 7 sensors for two proactive-probe findings:
 
-1. ``training/phases.py::_format_ctx`` used a bare f-string
-   ``f"{k}={v}"`` without value truncation. A caller passing a large
-   object as a phase context kwarg (e.g. a full DataFrame via
-   ``phase("fit", eval_set=val_df)``) blew up the resulting log line to
-   MB+ — breaking log rotation and structured-log aggregation (newlines
-   in ``repr``). Now truncated to 120 chars per value.
+1. ``training/phases.py::_format_ctx`` used a bare f-string ``f"{k}={v}"`` without value truncation. A caller passing a large object as a phase context kwarg
+   (e.g. a full DataFrame via ``phase("fit", eval_set=val_df)``) blew up the resulting log line to MB+ — breaking log rotation and structured-log aggregation
+   (newlines in ``repr``). Now truncated to 120 chars per value.
 
 2. ``training/core.py::_validate_input_columns_against_metadata``
    (extracted 2026-04-19 from inline logic in ``predict_mlframe_models_suite``):
-   previously only WARN'd on missing columns and proceeded. If the
-   missing column was a load-bearing feature (cat/text/embedding),
-   the pipeline silently ran on a shape-mismatched frame and either
-   crashed opaquely inside sklearn or produced garbage predictions.
+   previously only WARN'd on missing columns and proceeded. If the missing column was a load-bearing feature (cat/text/embedding), the pipeline silently ran on a
+   shape-mismatched frame and either crashed opaquely inside sklearn or produced garbage predictions.
    Now: critical missing → ``ValueError``; non-critical missing → WARN.
 """
 
@@ -46,9 +41,8 @@ class TestFormatCtxTruncation:
         assert "a=1" in out and "c=2" in out
 
     def test_long_string_value_truncated(self):
-        """A 5000-char string value must not grow the log line past
-        ~120 chars (truncation cap). Pre-fix would let 5000 chars
-        through, and on a wide phase context that hit MB+."""
+        """A 5000-char string value must not grow the log line past ~120 chars (truncation cap). Pre-fix would let 5000 chars through, and on a wide phase context that hit
+        MB+."""
         from mlframe.training.phases import _format_ctx
 
         huge = "x" * 5000
@@ -61,9 +55,8 @@ class TestFormatCtxTruncation:
         assert len(val_portion) <= 120
 
     def test_huge_list_repr_truncated(self):
-        """The classic trigger: someone passes a list/array as a
-        context kwarg. ``str(list(10_000 items))`` is ~120k chars.
-        Truncation caps it so one log line doesn't drown a screen."""
+        """The classic trigger: someone passes a list/array as a context kwarg. ``str(list(10_000 items))`` is ~120k chars. Truncation caps it so one log line doesn't
+        drown a screen."""
         from mlframe.training.phases import _format_ctx
 
         out = _format_ctx({"eval_set": list(range(10_000))})
@@ -136,11 +129,8 @@ class TestValidateInputColumnsAgainstMetadata:
         assert "unused_extra" not in out.columns
 
     def test_missing_cat_feature_raises(self, minimal_metadata):
-        """The critical path: 'cat_x' is declared as cat_feature in
-        metadata. If input is missing it, the pipeline+model cannot
-        run correctly. Pre-fix: silent WARN + shape-mismatch crash
-        later inside sklearn. Post-fix: loud ValueError naming the
-        column."""
+        """The critical path: 'cat_x' is declared as cat_feature in metadata. If input is missing it, the pipeline+model cannot run correctly. Pre-fix: silent WARN +
+        shape-mismatch crash later inside sklearn. Post-fix: loud ValueError naming the column."""
         from mlframe.training.core import _validate_input_columns_against_metadata
 
         df = pd.DataFrame({"a": [1, 2], "b": [3, 4], "text_y": ["x", "y"]})
@@ -156,9 +146,7 @@ class TestValidateInputColumnsAgainstMetadata:
             _validate_input_columns_against_metadata(df, minimal_metadata)
 
     def test_missing_non_critical_only_warns(self, minimal_metadata, caplog):
-        """If only a 'b' column (plain numeric, not cat/text/embedding)
-        is missing, WARN but proceed — some callers drop reconstructable
-        derived columns intentionally."""
+        """If only a 'b' column (plain numeric, not cat/text/embedding) is missing, WARN but proceed — some callers drop reconstructable derived columns intentionally."""
         from mlframe.training.core import _validate_input_columns_against_metadata
 
         df = pd.DataFrame(
@@ -176,8 +164,7 @@ class TestValidateInputColumnsAgainstMetadata:
 
     def test_error_message_lists_all_critical_missing(self, minimal_metadata):
         """Diagnostic: all missing critical columns should be named,
-        not just the first one. Operator fixing the upstream extraction
-        needs the full list."""
+        not just the first one. Operator fixing the upstream extraction needs the full list."""
         from mlframe.training.core import _validate_input_columns_against_metadata
 
         df = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
@@ -197,8 +184,7 @@ class TestValidateInputColumnsAgainstMetadata:
         assert list(out.columns) == ["a", "b"]
 
     def test_embedding_feature_missing_also_raises(self):
-        """The critical-features check must cover embedding_features
-        too, not just cat+text."""
+        """The critical-features check must cover embedding_features too, not just cat+text."""
         from mlframe.training.core import _validate_input_columns_against_metadata
 
         meta = {

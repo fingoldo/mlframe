@@ -1,20 +1,17 @@
 """Isolated bench: decision-threshold tuning OBJECTIVE for binary hard labels.
 
 Lever: ``TrainingBehaviorConfig.tune_decision_threshold_metric`` default ("f1" vs
-"balanced_accuracy" vs Youden-J). ``tune_decision_threshold`` sweeps a grid and
-maximises the chosen objective on a val/OOF split; the recovered threshold is then
-applied on a fresh test split. The honest question: which objective, tuned on val,
-yields the best test-split BALANCED ACCURACY (the imbalance-robust hard-label metric
-the tuning exists to recover) across imbalance regimes -- and how close does each get
-to the population Bayes-optimal balanced-accuracy threshold?
+"balanced_accuracy" vs Youden-J). ``tune_decision_threshold`` sweeps a grid and maximises the chosen objective on a val/OOF split; the recovered threshold is
+then applied on a fresh test split. The honest question: which objective, tuned on val, yields the best test-split BALANCED ACCURACY (the imbalance-robust
+hard-label metric the tuning exists to recover) across imbalance regimes -- and how close does each get to the population Bayes-optimal balanced-accuracy
+threshold?
 
 Run:
     python src/mlframe/training/_benchmarks/bench_threshold_objective.py
 
 HONEST metric: test-split balanced accuracy (model never tuned on it) + |thr - thr*|
-where thr* is the population balanced-accuracy-optimal threshold on a large oracle pool.
-Decision flips the default ONLY if a challenger wins the MAJORITY of scenario x seed
-cells on test balanced accuracy. Otherwise KEEP + record the reject verdict here.
+where thr* is the population balanced-accuracy-optimal threshold on a large oracle pool. Decision flips the default ONLY if a challenger wins the MAJORITY of
+scenario x seed cells on test balanced accuracy. Otherwise KEEP + record the reject verdict here.
 """
 
 from __future__ import annotations
@@ -66,10 +63,8 @@ def _youden_threshold(y: np.ndarray, p: np.ndarray, default: float = 0.5) -> flo
 def _gen(rng: np.random.Generator, n: int, pos_rate: float, sep: float, hetero: float):
     """Heteroscedastic 1D-score synthetic with a known calibrated P(y=1).
 
-    Latent score s; positives shifted by ``sep``; class-conditional std scaled by
-    ``hetero`` for the positive class (heteroscedastic). ``p`` is the TRUE posterior
-    from the two Gaussians (so 0.5 on p is Bayes-optimal for accuracy, but NOT for
-    balanced accuracy under imbalance -- that is the whole point of tuning).
+    Latent score s; positives shifted by ``sep``; class-conditional std scaled by ``hetero`` for the positive class (heteroscedastic). ``p`` is the TRUE posterior
+    from the two Gaussians (so 0.5 on p is Bayes-optimal for accuracy, but NOT for balanced accuracy under imbalance -- that is the whole point of tuning).
     """
     npos = max(1, round(n * pos_rate))
     nneg = n - npos

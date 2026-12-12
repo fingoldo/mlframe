@@ -162,7 +162,8 @@ _LOCK = threading.Lock()
 
 def _pack_module(cp: Any, cap: int, n_y: int, c_type: str, b0: int = 0, capt: "int | None" = None) -> Any:
     """The compiled packing kernels for ``cap`` bins, ``n_y`` classes and one code type, built once per process. ``b0`` / ``capt``: the tile of bins ``b0 .. b0 + capt`` one launch
-    packs (the bit sets of a thread are registers, so a column of more than ``PACK_TILE_BINS`` bins is packed in tiles; the default packs all ``cap`` bins at once)."""
+    packs (the bit sets of a thread are registers, so a column of more than ``PACK_TILE_BINS`` bins is packed in tiles; the default packs all ``cap`` bins at once).
+    """
     capt = int(cap) if capt is None else int(capt)
     key = (cap, n_y, c_type, int(b0), capt)
     with _LOCK:

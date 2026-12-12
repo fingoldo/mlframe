@@ -1,30 +1,23 @@
 """Every field of the training config surface should have a corresponding fuzz axis.
 
-The fuzz combo system exists to exercise the real training config surface, not just a hand-picked
-subset of it. A config field nobody ever randomises silently stays at its library default across the
-entire fuzz suite -- any bug that only shows up when that field is flipped (``remove_constant_columns=
-False``, ``skip_categorical_encoding=True``, a non-default ``category_encoder``, ...) will never be
-caught by fuzzing, no matter how many combos run.
+The fuzz combo system exists to exercise the real training config surface, not just a hand-picked subset of it. A config field nobody ever randomises silently
+stays at its library default across the entire fuzz suite -- any bug that only shows up when that field is flipped (``remove_constant_columns= False``,
+``skip_categorical_encoding=True``, a non-default ``category_encoder``, ...) will never be caught by fuzzing, no matter how many combos run.
 
 Two coverage mechanisms, checked together:
 
-1. **Named axes** -- a ``FuzzCombo`` field whose exact name appears (whole word) in the fuzz harness's
-   own source: ``tests/training/_fuzz_combo/*.py``, ``tests/training/_fuzz_suite_helpers.py``,
-   ``tests/training/fuzz/test_fuzz_suite.py``, ``tests/training/run_fuzz_10k.py``,
-   ``profiling/profile_one_combo.py``.
-2. **Generic randomization** -- :func:`tests.training._fuzz_combo.field_randomizer.randomize_scalar_fields`
-   resamples every bool / bounded-numeric / Literal / Enum field a named axis left at its default,
-   opt-in via ``MLFRAME_FUZZ_RANDOMIZE_ALL_FIELDS`` (see ``_fuzz_suite_helpers.py`` /
-   ``profile_one_combo.py`` / ``builders.py`` for the wiring). A field counts as covered this way only
-   when its OWN config class is actually wired through that mechanism (``_RANDOMIZER_WIRED_CLASSES``
-   below) -- ``ModelHyperparamsConfig`` additionally round-trips through its own model via
-   ``_randomize_hyperparams_dict`` (its builder returns a plain dict, not a model instance).
+1. **Named axes** -- a ``FuzzCombo`` field whose exact name appears (whole word) in the fuzz harness's own source: ``tests/training/_fuzz_combo/*.py``,
+   ``tests/training/_fuzz_suite_helpers.py``, ``tests/training/fuzz/test_fuzz_suite.py``, ``tests/training/run_fuzz_10k.py``, ``profiling/profile_one_combo.py``.
+2. **Generic randomization** -- :func:`tests.training._fuzz_combo.field_randomizer.randomize_scalar_fields` resamples every bool / bounded-numeric / Literal /
+   Enum field a named axis left at its default, opt-in via ``MLFRAME_FUZZ_RANDOMIZE_ALL_FIELDS`` (see ``_fuzz_suite_helpers.py`` / ``profile_one_combo.py`` /
+   ``builders.py`` for the wiring). A field counts as covered this way only when its OWN config class is actually wired through that mechanism
+   (``_RANDOMIZER_WIRED_CLASSES`` below) -- ``ModelHyperparamsConfig`` additionally round-trips through its own model via ``_randomize_hyperparams_dict`` (its
+   builder returns a plain dict, not a model instance).
 
-What's left after both mechanisms (see ``_NOT_GENERICALLY_FUZZABLE`` below) is a short, reviewed,
-per-field-reasoned list -- not an accepted debt pile. Closing one of these needs real domain work (a
-frame-derived column name, a structured dict payload, a validator-constrained string whose allowed set
-isn't visible in the type annotation), not a mechanical re-run of this test. The remaining count may
-only shrink; a new entry needs the same kind of reason the existing ones have, not a bare name.
+What's left after both mechanisms (see ``_NOT_GENERICALLY_FUZZABLE`` below) is a short, reviewed, per-field-reasoned list -- not an accepted debt pile. Closing
+one of these needs real domain work (a frame-derived column name, a structured dict payload, a validator-constrained string whose allowed set isn't visible in
+the type annotation), not a mechanical re-run of this test. The remaining count may only shrink; a new entry needs the same kind of reason the existing ones
+have, not a bare name.
 """
 
 from __future__ import annotations
@@ -189,8 +182,7 @@ def test_the_scan_flags_an_uncovered_field_and_honours_both_coverage_mechanisms(
 
 
 def test_every_semantic_field_is_a_real_wired_config_field():
-    """A semantic generator registered under a misspelled field or class, or for a class whose construction site never runs it, would close a
-    gap on paper only."""
+    """A semantic generator registered under a misspelled field or class, or for a class whose construction site never runs it, would close a gap on paper only."""
     real = {f"{c}.{f}" for c, cls in _CONFIG_CLASSES.items() for f in cls.model_fields}
     assert SEMANTIC_FIELDS <= real, f"semantic generators name non-existent fields: {sorted(SEMANTIC_FIELDS - real)}"
     unwired = sorted(k for k in SEMANTIC_FIELDS if k.split(".", 1)[0] not in _SEMANTIC_WIRED_CLASSES)

@@ -1,9 +1,8 @@
 """Regression test for FH target-encoder cache collision.
 
-Pre-fix ``_apply_target_encoder`` always built ``InMemoryKey(..., train_idx_token=0, ...)`` with the
-literal ``0``. A multi-target suite using ``target_mean`` / ``woe`` encoders for two different y's
-hit the same cache slot for the same (df_token, column, params) -- so target-2's encoder lookup
-returned target-1's fitted encoder + OOF, silently leaking target-1's signal.
+Pre-fix ``_apply_target_encoder`` always built ``InMemoryKey(..., train_idx_token=0, ...)`` with the literal ``0``. A multi-target suite using ``target_mean`` /
+``woe`` encoders for two different y's hit the same cache slot for the same (df_token, column, params) -- so target-2's encoder lookup returned target-1's
+fitted encoder + OOF, silently leaking target-1's signal.
 
 Post-fix ``train_idx_token`` is a blake2b-derived 63-bit fingerprint of the y content. Distinct
 targets produce distinct keys; the cache holds two entries; encoders / OOF diverge.

@@ -20,8 +20,7 @@ from ._y_encoding import encode_y_for_classif_mi
 
 logger = logging.getLogger(__name__)
 
-# Minimum per-group sample size to fit a trustworthy within-group quantile /
-# supervised bin; smaller groups fall back to the pooled global edges.
+# Minimum per-group sample size to fit a trustworthy within-group quantile / supervised bin; smaller groups fall back to the pooled global edges.
 _MIN_GROUP_SIZE = 8
 
 
@@ -34,9 +33,8 @@ def engineered_name_target_aware_bin(num_col: str, group_col: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _fit_group_edges(vals: np.ndarray, yv: np.ndarray, n_bins: int) -> np.ndarray:
-    """Supervised MDLP edges for one group's ``(vals, yv)``; falls back to
-    fixed quantile edges when MDLP returns no split (degenerate / weak signal).
-    Returns INNER edges (no -inf / +inf sentinels).
+    """Supervised MDLP edges for one group's ``(vals, yv)``; falls back to fixed quantile edges when MDLP returns no split (degenerate / weak signal). Returns INNER
+    edges (no -inf / +inf sentinels).
     """
     from ._adaptive_nbins import edges_fayyad_irani
 
@@ -67,22 +65,18 @@ def generate_target_aware_group_bins(
     n_folds: int = 5,
     random_state: int = 0,
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """Per-group supervised bin index that maximises ``I(bin; y)`` within each
-    group, assigned OOF (K-fold) to be leak-safe.
+    """Per-group supervised bin index that maximises ``I(bin; y)`` within each group, assigned OOF (K-fold) to be leak-safe.
 
     For each (group, num) pair:
 
     1. Round-robin K-fold assignment over a shuffled index (Layer 33 pattern).
-    2. For each fold ``f``: fit per-group MDLP edges on rows in folds ``!= f``;
-       assign the bin index for fold-``f`` rows via ``searchsorted`` on their
-       group's edges. The bin a row lands in never saw its own ``y``.
-    3. Refit per-group edges on ALL rows for the persisted recipe (test-time
-       replay), storing one inner-edge array per group + a pooled global
-       fallback for unseen groups.
+    2. For each fold ``f``: fit per-group MDLP edges on rows in folds ``!= f``; assign the bin index for fold-``f`` rows via ``searchsorted`` on their group's
+       edges. The bin a row lands in never saw its own ``y``.
+    3. Refit per-group edges on ALL rows for the persisted recipe (test-time replay), storing one inner-edge array per group + a pooled global fallback for unseen
+       groups.
 
-    Returns ``(enc_df, raw_recipes)``. The OOF bin index is the engineered
-    column (leak-safe for in-fold MI scoring); the recipe carries the all-rows
-    refit edges so test replay is a pure function of X.
+    Returns ``(enc_df, raw_recipes)``. The OOF bin index is the engineered column (leak-safe for in-fold MI scoring); the recipe carries the all-rows refit edges so
+    test replay is a pure function of X.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"generate_target_aware_group_bins: X must be a pandas DataFrame; " f"got {type(X).__name__}")
@@ -116,28 +110,22 @@ def generate_target_aware_group_bins(
             finite_all = x[np.isfinite(x)]
             global_edges = _fit_group_edges(finite_all, y_arr[np.isfinite(x)], n_bins) if finite_all.size else np.array([], dtype=_crit_np_dtype())
 
-            # ---- OOF bin assignment for leak-safe MI scoring ----
-            # bench-attempt-FUTURE: capping the n_folds x n_groups MDLP refits below
-            # (e.g. refit only groups above a higher min-count, route the rest to global_edges)
-            # changes OOF bin edges => NOT identity-safe and NOT selection-equivalent. _benchmarks/
-            # bench_grouped_quantile_fe.py measured 100% of qualifying groups (n=100k, n_groups
-            # 50/100/200) having per-group MDLP edges that DIFFER from the pooled global edges, so
-            # any group rerouted to the global fallback gets a different searchsorted bin index for
-            # every one of its rows => different oof_bin values => different MI(bin;y) => possibly
-            # different downstream feature selection. Per-group divergence from global IS the whole
-            # point of target-aware bins (within-group signal global edges miss), so the cap cannot
-            # be made identity-preserving. Uncapped cost is bounded (0.36-0.48s @ n=100k here); revisit
-            # only for pathologically high group counts, and then with a SIZE/COUNT gate, never a blanket cap.
+            # ---- OOF bin assignment for leak-safe MI scoring ---- bench-attempt-FUTURE: capping the n_folds x n_groups MDLP refits below (e.g. refit only groups above a
+            # higher min-count, route the rest to global_edges) changes OOF bin edges => NOT identity-safe and NOT selection-equivalent. _benchmarks/
+            # bench_grouped_quantile_fe.py measured 100% of qualifying groups (n=100k, n_groups 50/100/200) having per-group MDLP edges that DIFFER from the pooled global
+            # edges, so any group rerouted to the global fallback gets a different searchsorted bin index for every one of its rows => different oof_bin values => different
+            # MI(bin;y) => possibly different downstream feature selection. Per-group divergence from global IS the whole point of target-aware bins (within-group signal
+            # global edges miss), so the cap cannot be made identity-preserving. Uncapped cost is bounded (0.36-0.48s @ n=100k here); revisit only for pathologically high
+            # group counts, and then with a SIZE/COUNT gate, never a blanket cap.
             oof_bin = np.zeros(n, dtype=_crit_np_dtype())
             for f in range(n_folds):
                 train_mask = _fold_masks[f]
                 test_mask = _fold_test_masks[f]
                 if not train_mask.any() or not test_mask.any():
                     continue
-                # Small-group fallback edges must be fit on this fold's TRAIN rows only. Using the all-rows
-                # ``global_edges`` (fit on every row INCLUDING the scored fold) let the fold's own y shape the cut
-                # points that then bin it - a y-leak into the OOF MI score that can float a pure-noise tiny-group bin
-                # above the gate. The persisted recipe below still uses all-rows edges (serving is out-of-sample).
+                # Small-group fallback edges must be fit on this fold's TRAIN rows only. Using the all-rows ``global_edges`` (fit on every row INCLUDING the scored fold) let the
+                # fold's own y shape the cut points that then bin it - a y-leak into the OOF MI score that can float a pure-noise tiny-group bin above the gate. The persisted
+                # recipe below still uses all-rows edges (serving is out-of-sample).
                 _tr_finite = train_mask & np.isfinite(x)
                 fold_global_edges = _fit_group_edges(x[_tr_finite], y_arr[_tr_finite], n_bins) if _tr_finite.any() else global_edges
                 for rows in group_rows.values():
@@ -178,10 +166,8 @@ def generate_target_aware_group_bins(
     return enc_df, raw_recipes
 
 def apply_target_aware_group_bin(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
-    """Replay a target-aware group bin position from the stored per-group edges,
-    reading only ``X_test``. Each row maps its value through ``searchsorted`` on
-    its group's stored edges, divided by the number of edges (position 0..1 inside the
-    group's own cells); unseen groups use the pooled global edges.
+    """Replay a target-aware group bin position from the stored per-group edges, reading only ``X_test``. Each row maps its value through ``searchsorted`` on its
+    group's stored edges, divided by the number of edges (position 0..1 inside the group's own cells); unseen groups use the pooled global edges.
     """
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_target_aware_group_bin: X_test must be a DataFrame; got " f"{type(X_test).__name__}")

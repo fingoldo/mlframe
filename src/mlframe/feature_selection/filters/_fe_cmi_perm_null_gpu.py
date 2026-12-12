@@ -1,46 +1,36 @@
 """GPU-RESIDENT conditional/marginal permutation null for the CMI redundancy gate (carved 2026-06-28).
 
-The within-stratum permutation null in ``_fe_cmi_redundancy_gate._conditional_perm_null`` is the dominant
-un-ported residency gap on the GPU-strict F2 path (measured ~10.1s / 44 calls on F2 STRICT 300k): it runs the
-25-shuffle argsort+gather and the per-perm plug-in CMI on CPU numpy whenever the analytic chi-square null does
-NOT engage (sparse contingency cells / n below the analytic floor). The analytic fast-path already covers the
-dense-cell large-n case; this module ports the EXACT PERMUTATION fallback to cupy so the codes stay resident on
-device and only the bounded scalar ``(floor, null_mean)`` returns to the host.
+The within-stratum permutation null in ``_fe_cmi_redundancy_gate._conditional_perm_null`` is the dominant un-ported residency gap on the GPU-strict F2 path
+(measured ~10.1s / 44 calls on F2 STRICT 300k): it runs the 25-shuffle argsort+gather and the per-perm plug-in CMI on CPU numpy whenever the analytic chi-square
+null does NOT engage (sparse contingency cells / n below the analytic floor). The analytic fast-path already covers the dense-cell large-n case; this module
+ports the EXACT PERMUTATION fallback to cupy so the codes stay resident on device and only the bounded scalar ``(floor, null_mean)`` returns to the host.
 
 Design (mirrors the CPU path's vectorised within-stratum shuffle exactly):
   * Candidate / target / support CODE arrays are moved to the device ONCE and held resident.
-  * The within-stratum uniform permutation is the SAME single-key argsort the CPU path uses: a dense stratum
-    rank ``z_rank`` (integer, 0,1,2,... over the sorted support blocks) plus a uniform key in [0,1) keeps every
-    row's sort key in the half-open band ``[rank, rank+1)``, so ``argsort`` orders strictly by stratum then by
-    random key within each block - an independent uniform permutation inside every stratum. The keys are drawn
-    on the DEVICE (``cupy.random.RandomState``) so there is no per-perm host->device key copy.
-  * All ``nperm`` shuffled candidate columns are built into one ``(n, nperm)`` device matrix and scored in ONE
-    ``batched_cmi_gpu`` workload (the existing GPU joint-entropy / CMI kernels), reusing the same Miller-Madow
-    plug-in CMI the observed value uses.
+  * The within-stratum uniform permutation is the SAME single-key argsort the CPU path uses: a dense stratum rank ``z_rank`` (integer, 0,1,2,... over the sorted
+    support blocks) plus a uniform key in [0,1) keeps every row's sort key in the half-open band ``[rank, rank+1)``, so ``argsort`` orders strictly by stratum then
+    by random key within each block - an independent uniform permutation inside every stratum. The keys are drawn on the DEVICE (``cupy.random.RandomState``) so
+    there is no per-perm host->device key copy.
+  * All ``nperm`` shuffled candidate columns are built into one ``(n, nperm)`` device matrix and scored in ONE ``batched_cmi_gpu`` workload (the existing GPU
+    joint-entropy / CMI kernels), reusing the same Miller-Madow plug-in CMI the observed value uses.
   * The quantile (floor) and mean (bias estimate) of the permuted CMI distribution are reduced ON DEVICE; only
     the two resulting double precision scalars cross back to the host.
 
-Correctness bar: SELECTION-EQUIVALENCE, not byte-identical. The permutation null is a RANDOM null; a device RNG
-seeded from the SAME ``(seed, salt)`` the CPU path uses makes the draw reproducible across runs, and the floor /
-null-mean are statistical estimates whose gate decision (CMI vs floor admission, the debiased-excess rel-bar)
-matches the CPU path on F2. The device RNG draw sequence is NOT bit-identical to numpy's, so individual null
-values differ at the noise scale, but the 0.95 quantile and the mean over 25 draws agree to within the gate's
-razor tolerance and the F2 selection is unchanged.
+Correctness bar: SELECTION-EQUIVALENCE, not byte-identical. The permutation null is a RANDOM null; a device RNG seeded from the SAME ``(seed, salt)`` the CPU
+path uses makes the draw reproducible across runs, and the floor / null-mean are statistical estimates whose gate decision (CMI vs floor admission, the
+debiased-excess rel-bar) matches the CPU path on F2. The device RNG draw sequence is NOT bit-identical to numpy's, so individual null values differ at the noise
+scale, but the 0.95 quantile and the mean over 25 draws agree to within the gate's razor tolerance and the F2 selection is unchanged.
 
-NEVER call ``cp.get_default_memory_pool().free_all_blocks()`` here - it nukes the resident pool (+47s regression
-measured previously). The CPU path remains the default and the rare-GPU-failure fallback (the caller wraps this
-in try/except -> CPU, debug-logged).
+NEVER call ``cp.get_default_memory_pool().free_all_blocks()`` here - it nukes the resident pool (+47s regression measured previously). The CPU path remains the
+default and the rare-GPU-failure fallback (the caller wraps this in try/except -> CPU, debug-logged).
 
-bench note (2026-06-28, CORRECTED): an earlier A/B reported this port +8s on F2 STRICT 300k and it was wrongly
-filed bench-rejected. That A/B ran on a GPU SHARED with a concurrent job - the walls were contention-inflated
-(55-72s where the quiet-box fit is ~35s) and the cProfile cumtime delta (9.89->12.33s) was the async-CUDA
-attribution artifact (the tottime actually DROPPED 0.424->0.240s). A synchronized micro-bench at the true perm-
-null shapes settles it: over 44 calls the device path beats the CPU loop at every size EVEN with per-call H2D -
-n=3000 GPU-host-input 0.20s vs CPU 0.67s; n=8000 0.24s vs 0.92s; n=15000 0.35s vs 1.18s - and pre-resident is
-faster again (0.17/0.21/0.29s). A clean full-fit flag-on vs flag-off A/B is within run-to-run noise (no +8s).
-So the port is a WIN, not a regression; it is now DEFAULT ON under STRICT (opt-out MLFRAME_FE_CMI_PERM_NULL_GPU=0).
-NEVER call free_all_blocks() here (it nukes the resident pool, +47s measured previously). The CPU path remains
-the rare-GPU-failure fallback (the caller wraps this in try/except -> CPU, debug-logged).
+bench note (2026-06-28, CORRECTED): an earlier A/B reported this port +8s on F2 STRICT 300k and it was wrongly filed bench-rejected. That A/B ran on a GPU
+SHARED with a concurrent job - the walls were contention-inflated (55-72s where the quiet-box fit is ~35s) and the cProfile cumtime delta (9.89->12.33s) was the
+async-CUDA attribution artifact (the tottime actually DROPPED 0.424->0.240s). A synchronized micro-bench at the true perm-null shapes settles it: over 44 calls
+the device path beats the CPU loop at every size EVEN with per-call H2D - n=3000 GPU-host-input 0.20s vs CPU 0.67s; n=8000 0.24s vs 0.92s; n=15000 0.35s vs
+1.18s - and pre-resident is faster again (0.17/0.21/0.29s). A clean full-fit flag-on vs flag-off A/B is within run-to-run noise (no +8s). So the port is a WIN,
+not a regression; it is now DEFAULT ON under STRICT (opt-out MLFRAME_FE_CMI_PERM_NULL_GPU=0). NEVER call free_all_blocks() here (it nukes the resident pool,
++47s measured previously). The CPU path remains the rare-GPU-failure fallback (the caller wraps this in try/except -> CPU, debug-logged).
 
 Host twin and choice (2026-11-16): the host null is no longer the O(n) row-shuffle loop. ``_cmi_strata_tables_njit.StratifiedNull(debias=True)`` draws each stratum's (x, y) table directly (a multivariate
 hypergeometric with the stratum's margins) and reads the same Miller-Madow CMI, so a permutation costs O(strata x levels): 200 permutations at 50000 rows 0.43 s -> 3 ms, 200000 rows 2.1 s -> 16 ms, the same
@@ -69,12 +59,10 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 def _floor_mean_from_nulls_dev(cp, nulls_dev, quantile: float) -> tuple[float, float]:
     """Reduce a RESIDENT null-CMI vector to ``(floor, null_mean)`` fully on-device, one D2H for the pair.
 
-    Implements the module's documented design (the quantile + mean are reduced ON DEVICE; only the two scalars
-    cross back) which the earlier code violated by ``np.quantile`` on a host-copied array. Uses a manual sort +
-    linear interpolation quantile (numpy's default method) rather than ``cp.quantile``, which - like
-    ``cp.percentile`` - does an internal host index read that would resync. ``quantile`` is a host float, so the
-    interpolation position/indices are host-computed; only ``nulls_dev[lo]/[hi]`` and the mean are device reads,
-    stacked into a single D2H. The null vector itself never leaves the device."""
+    Implements the module's documented design (the quantile + mean are reduced ON DEVICE; only the two scalars cross back) which the earlier code violated by
+    ``np.quantile`` on a host-copied array. Uses a manual sort + linear interpolation quantile (numpy's default method) rather than ``cp.quantile``, which - like
+    ``cp.percentile`` - does an internal host index read that would resync. ``quantile`` is a host float, so the interpolation position/indices are host-computed;
+    only ``nulls_dev[lo]/[hi]`` and the mean are device reads, stacked into a single D2H. The null vector itself never leaves the device."""
     m = int(nulls_dev.size)
     if m == 0:
         return 0.0, 0.0
@@ -97,12 +85,10 @@ def perm_null_gpu_resident_enabled() -> bool:
     Requires the resident FE path (``fe_gpu_strict_resident_enabled`` -> MLFRAME_FE_GPU_STRICT +
     MLFRAME_FE_GPU_STRICT_RESIDENT); ``MLFRAME_FE_CMI_PERM_NULL_GPU=0`` is the explicit opt-out.
 
-    DEFAULT ON under the resident path; ``MLFRAME_FE_CMI_PERM_NULL_GPU=0`` is the explicit opt-out. The
-    original +8s regression that motivated a separate opt-in was a CONTENTION artifact (the wall A/B ran on a
-    GPU shared with another job); a synchronized micro-bench at the real perm-null shapes (n=3-15k, nperm=25,
-    44 calls) shows the device path is 3-4x faster than the CPU loop EVEN with per-call H2D (GPU-host-input
-    0.20-0.35s vs CPU 0.67-1.18s) and faster still pre-resident, and a clean full-fit A/B shows it within
-    noise of the host-key path (no +8s). See the corrected module bench note."""
+    DEFAULT ON under the resident path; ``MLFRAME_FE_CMI_PERM_NULL_GPU=0`` is the explicit opt-out. The original +8s regression that motivated a separate opt-in was
+    a CONTENTION artifact (the wall A/B ran on a GPU shared with another job); a synchronized micro-bench at the real perm-null shapes (n=3-15k, nperm=25, 44 calls)
+    shows the device path is 3-4x faster than the CPU loop EVEN with per-call H2D (GPU-host-input 0.20-0.35s vs CPU 0.67-1.18s) and faster still pre-resident, and a
+    clean full-fit A/B shows it within noise of the host-key path (no +8s). See the corrected module bench note."""
     if os.environ.get("MLFRAME_FE_CMI_PERM_NULL_GPU", "1").strip().lower() not in ("1", "true", "on", "yes"):
         return False
     try:
@@ -120,10 +106,8 @@ def _sparse_perm_null(
 ) -> Optional[tuple[float, float]]:
     """Sparse sort/run-length CMI null over the z-sorted domain; ``None`` when the dense joint is small enough or the sparse path failed."""
     try:
-        # `isinstance(y_h, cp.ndarray)` can never be True -
-        # y_h is unconditionally built via np.ascontiguousarray at this function's call site, always a
-        # host numpy array. Removed the dead resident-y branch it guarded (misleading: implied a
-        # resident-y fast path that does not exist).
+        # `isinstance(y_h, cp.ndarray)` can never be True - y_h is unconditionally built via np.ascontiguousarray at this function's call site, always a host numpy array.
+        # Removed the dead resident-y branch it guarded (misleading: implied a resident-y fast path that does not exist).
         from ._fe_resident_operands import resident_operand
 
         dyd = resident_operand(np.ascontiguousarray(y_h, dtype=np.int64).ravel(), "cmi_y", dtype=np.int64)
@@ -395,13 +379,10 @@ def _marginal_null_floor_mean(cp, rs, dev_seed: int, dx, y_h: np.ndarray, n: int
     """MARGINAL (seed-step) null: free within-column shuffles of the device codes, returning the (floor, mean) pair."""
     from ._fe_batched_mi import batched_cmi_gpu
 
-    # MARGINAL null (seed step): free within-column shuffle -> null MARGINAL MI(x_perm; y). Draw an (n, nperm)
-    # key matrix on device and argsort each column -> nperm independent free permutations, all resident.
-    # INT32 keys (nsys-driven): cub radix-sorts int32 in HALF the passes of f64 (the argsort was
-    # the dominant per-call cost, micro-bench 305ms at n=1M nperm=25). A 32-bit random key ties within a
-    # column with probability ~C(n,2)/2^32; a tie sorts in stable index order - a microscopically
-    # non-uniform but valid permutation (this is a NULL estimate; selection-equivalent, same bar as the
-    # device-RNG stream itself).
+    # MARGINAL null (seed step): free within-column shuffle -> null MARGINAL MI(x_perm; y). Draw an (n, nperm) key matrix on device and argsort each column -> nperm
+    # independent free permutations, all resident. INT32 keys (nsys-driven): cub radix-sorts int32 in HALF the passes of f64 (the argsort was the dominant per-call
+    # cost, micro-bench 305ms at n=1M nperm=25). A 32-bit random key ties within a column with probability ~C(n,2)/2^32; a tie sorts in stable index order - a
+    # microscopically non-uniform but valid permutation (this is a NULL estimate; selection-equivalent, same bar as the device-RNG stream itself).
     perm = _marginal_permutations(cp, rs, dev_seed, n, nperm)  # (n, nperm) free permutations
     Xp_d = dx[perm]  # (n, nperm) shuffled candidate columns
     nulls_dev = batched_cmi_gpu(Xp_d, y_h, None, return_device=True)  # null CMI vector stays RESIDENT
@@ -424,30 +405,23 @@ def _conditional_perm_null_device(
     cp: Any, rs: Any, dx: Any, y_h: np.ndarray, z_i: Any, order: Any, z_rank: Any, n: int, nperm: int, quantile: float, kx_known: int, ky_known: int, kz_known: int, host_validated: bool
 ) -> tuple[float, float]:
     """The within-stratum (conditional) half of :func:`conditional_perm_null_gpu`: the candidate ``dx`` shuffled inside the strata of ``z_i`` on the device and the null CMI of every permutation, as ``(floor, null_mean)``."""
-    # CONDITIONAL null: within-stratum uniform shuffle via the single-key argsort (z_rank + key), SAME as CPU.
-    # order / z_rank are per-support derivations (argsort + stratum-rank). Measured DISTINCT across the gate's
-    # perm-null calls (the conditioning support grows as features are selected), so they are NOT resident-cached
-    # (caching them would only pin per-call VRAM with no reuse); a fresh transient upload, freed below.
-    # RESIDENT-SUPPORT: a device-born z_support (the CMI-redundancy gate's ``_renumber_joint_gpu`` of the
-    # resident candidate codes) is handed in AS a cupy array -> derive the stratum grouping (``order``) and dense
-    # stratum rank ON device so the support codes / order / z_rank never cross H2D (the ``cmi_z`` upload + the
-    # ``permnull_cand_x`` order/z_rank uploads). ``cp.argsort(z)`` groups rows by stratum with a DIFFERENT
-    # tie-order than the host ``np.argsort(kind='stable')``, but this GPU-resident null is ALREADY selection-
-    # equivalent (its shuffle keys are device-RNG, not numpy's), and any valid stratum grouping yields the same
-    # conditional null in distribution -> the floor/mean agree within the gate's razor tolerance. Host z_i keeps
-    # the passed-in host order/z_rank (byte path unchanged).
+    # CONDITIONAL null: within-stratum uniform shuffle via the single-key argsort (z_rank + key), SAME as CPU. order / z_rank are per-support derivations (argsort +
+    # stratum-rank). Measured DISTINCT across the gate's perm-null calls (the conditioning support grows as features are selected), so they are NOT resident-cached
+    # (caching them would only pin per-call VRAM with no reuse); a fresh transient upload, freed below. RESIDENT-SUPPORT: a device-born z_support (the CMI-redundancy
+    # gate's ``_renumber_joint_gpu`` of the resident candidate codes) is handed in AS a cupy array -> derive the stratum grouping (``order``) and dense stratum rank
+    # ON device so the support codes / order / z_rank never cross H2D (the ``cmi_z`` upload + the ``permnull_cand_x`` order/z_rank uploads). ``cp.argsort(z)`` groups
+    # rows by stratum with a DIFFERENT tie-order than the host ``np.argsort(kind='stable')``, but this GPU-resident null is ALREADY selection-equivalent (its shuffle
+    # keys are device-RNG, not numpy's), and any valid stratum grouping yields the same conditional null in distribution -> the floor/mean agree within the gate's
+    # razor tolerance. Host z_i keeps the passed-in host order/z_rank (byte path unchanged).
     z_for_cmi, order_d, z_rank_d = _stratum_layout(cp, z_i, order, z_rank, n)
     x_sorted_d = dx[order_d]  # x reordered into contiguous stratum blocks
 
-    # WITHIN-STRATUM shuffle keys. INT32 RANK-PACK fast path (nsys-driven): the argsort of the
-    # combined (z_rank + key) matrix was the dominant per-call cost (micro-bench 305ms of ~880ms at n=1M,
-    # nperm=25) because cub radix-sorts f64 in 8 byte-passes. Pack the stratum rank into the HIGH bits of an
-    # int32 and the random key into the remaining LOW bits - blocks still never overlap (rank dominates), the
-    # low bits give an independent uniform draw per row - and radix-sort int32 in HALF the passes (~2x). Ties
-    # (two rows drawing the same low bits within one stratum, ~2^-rand_bits per pair) sort in stable index
-    # order: a microscopically non-uniform but valid permutation - the same selection-equivalence bar as the
-    # device RNG stream itself. Falls back to the exact f64 (rank + uniform) sum when the occupied stratum
-    # count leaves fewer than 12 random bits (never at the gate's shapes).
+    # WITHIN-STRATUM shuffle keys. INT32 RANK-PACK fast path (nsys-driven): the argsort of the combined (z_rank + key) matrix was the dominant per-call cost
+    # (micro-bench 305ms of ~880ms at n=1M, nperm=25) because cub radix-sorts f64 in 8 byte-passes. Pack the stratum rank into the HIGH bits of an int32 and the
+    # random key into the remaining LOW bits - blocks still never overlap (rank dominates), the low bits give an independent uniform draw per row - and radix-sort
+    # int32 in HALF the passes (~2x). Ties (two rows drawing the same low bits within one stratum, ~2^-rand_bits per pair) sort in stable index order: a
+    # microscopically non-uniform but valid permutation - the same selection-equivalence bar as the device RNG stream itself. Falls back to the exact f64 (rank +
+    # uniform) sum when the occupied stratum count leaves fewer than 12 random bits (never at the gate's shapes).
     _nrank = int(z_rank_d[-1, 0]) + 1  # dense ranks are monotone over the sorted rows
     if not _perm_null_sparse_enabled():
         flat_xp = _flat_within_stratum_shuffle(cp, rs, x_sorted_d, z_rank_d, nperm, kx_known, _nrank)
@@ -467,15 +441,12 @@ def _conditional_perm_null_device(
             return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
     within = _within_stratum_orders(cp, rs, z_rank_d, n, nperm, _nrank)
 
-    # SPARSE sort/run-length CMI (design-agent + nsys): at the raw-redundancy gate the conditioning
-    # support is near-continuous (Kz ~ 1e5 -> Kx*Kyz multi-million), so the dense (chunk, Kx*Kyz) joint of the
-    # chunked scorer is multi-GB - the chunk collapses to ~1 perm and the ~nperm dense passes serialize (the
-    # gate's 14.7s). The plug-in CMI needs only OCCUPIED-cell counts, and in the z-SORTED domain (order_d /
-    # z_rank already built above) each permuted column's occupied (x,z) / (x,y,z) cells are the RUNS of a
-    # composite int64 key - one batched cp.sort(axis=0) over ALL perms, O(n*nperm) memory, ZERO chunking.
-    # Same occupied-cell definition -> same partition counts; fp order differs ~1e-15 (selection-equivalent).
-    # Engaged only when the dense joint would exceed the sparse working set (huge-joint predicate); the dense
-    # atomic path (faster at small joints) is otherwise unchanged. Opt-out MLFRAME_FE_CMI_PERM_NULL_SPARSE=0.
+    # SPARSE sort/run-length CMI (design-agent + nsys): at the raw-redundancy gate the conditioning support is near-continuous (Kz ~ 1e5 -> Kx*Kyz multi-million), so
+    # the dense (chunk, Kx*Kyz) joint of the chunked scorer is multi-GB - the chunk collapses to ~1 perm and the ~nperm dense passes serialize (the gate's 14.7s). The
+    # plug-in CMI needs only OCCUPIED-cell counts, and in the z-SORTED domain (order_d / z_rank already built above) each permuted column's occupied (x,z) / (x,y,z)
+    # cells are the RUNS of a composite int64 key - one batched cp.sort(axis=0) over ALL perms, O(n*nperm) memory, ZERO chunking. Same occupied-cell definition ->
+    # same partition counts; fp order differs ~1e-15 (selection-equivalent). Engaged only when the dense joint would exceed the sparse working set (huge-joint
+    # predicate); the dense atomic path (faster at small joints) is otherwise unchanged. Opt-out MLFRAME_FE_CMI_PERM_NULL_SPARSE=0.
     if _perm_null_sparse_enabled():
         _sparse = _sparse_perm_null(cp, y_h, dx, n, nperm, _nrank, z_rank_d, order_d, x_sorted_d, within, quantile)
         if _sparse is not None:
@@ -517,8 +488,7 @@ def conditional_perm_null_gpu(
     * ``seed``/``salt`` - folded into the device ``RandomState`` so each candidate draws an INDEPENDENT,
                       REPRODUCIBLE stream (same ``(seed, salt)`` the CPU path mixes via ``SeedSequence``).
 
-    Returns ``(floor, null_mean)`` (host double precision scalars). Raises on ANY cupy error so the caller falls back to
-    the exact CPU permutation loop.
+    Returns ``(floor, null_mean)`` (host double precision scalars). Raises on ANY cupy error so the caller falls back to the exact CPU permutation loop.
     """
     import cupy as cp
 
@@ -531,12 +501,10 @@ def conditional_perm_null_gpu(
     dev_seed = _device_seed(seed, salt)
     rs = _DeviceRng(cp, dev_seed)
 
-    # x is held resident on device; y/z stay host (``batched_cmi_gpu`` consumes the (n,nperm) candidate matrix
-    # on device but reads y/z as host ndarrays - it does its own H2D for them, once per call, not per perm).
-    # RESIDENT-INPUT fast path (device-born candidate-code foundation): the CMI-redundancy gate device-bins each
-    # candidate ONCE (``_quantile_bin_gpu_resident``) and hands the ALREADY-RESIDENT int64 codes here - use them
-    # as-is so the candidate never re-crosses H2D at the ``permnull_cand_x`` site (and ``np.asarray`` on a cupy
-    # array would raise, so the host path below must NOT run for a device input). A host candidate takes the
+    # x is held resident on device; y/z stay host (``batched_cmi_gpu`` consumes the (n,nperm) candidate matrix on device but reads y/z as host ndarrays - it does its
+    # own H2D for them, once per call, not per perm). RESIDENT-INPUT fast path (device-born candidate-code foundation): the CMI-redundancy gate device-bins each
+    # candidate ONCE (``_quantile_bin_gpu_resident``) and hands the ALREADY-RESIDENT int64 codes here - use them as-is so the candidate never re-crosses H2D at the
+    # ``permnull_cand_x`` site (and ``np.asarray`` on a cupy array would raise, so the host path below must NOT run for a device input). A host candidate takes the
     # content-keyed cache path (uploaded once per fit; the cache hits the copy the per-candidate CMI scorer made).
     dx = x.astype(cp.int64, copy=False).ravel() if isinstance(x, cp.ndarray) else None
     if dx is None:
@@ -560,11 +528,10 @@ def conditional_perm_null_gpu(
 
 
 def _sparse_batched_entropy_k(cp, keys2d, inv_n: float):
-    """Plug-in entropy + occupied-cell count of EVERY column of the (n, nperm) int64 ``keys2d`` via
-    sort/run-length - O(n) memory per column, NO dense (Kx*Kyz) histogram. The occupied cells of a column
-    are the RUNS of equal keys after a per-column sort; a run's length is the cell count. Returns
-    ``(h[nperm] f64, k[nperm] i64)`` device vectors. Same occupied-cell definition as the dense bincount
-    path -> identical partition counts; only the fp summation order differs (~1e-15)."""
+    """Plug-in entropy + occupied-cell count of EVERY column of the (n, nperm) int64 ``keys2d`` via sort/run-length - O(n) memory per column, NO dense (Kx*Kyz)
+    histogram. The occupied cells of a column are the RUNS of equal keys after a per-column sort; a run's length is the cell count. Returns ``(h[nperm] f64,
+    k[nperm] i64)`` device vectors. Same occupied-cell definition as the dense bincount path -> identical partition counts; only the fp summation order differs
+    (~1e-15)."""
     n, m = int(keys2d.shape[0]), int(keys2d.shape[1])
     # One sort per column laid out as a row, the runs of equal keys found from a start flag per element (``flatnonzero`` and ``diff``): the running maximum this used (``maximum.accumulate``) is not
     # implemented by cupy 13.6.
@@ -584,11 +551,10 @@ def _sparse_batched_entropy_k(cp, keys2d, inv_n: float):
 
 
 def _perm_null_sparse_enabled() -> bool:
-    """bench-attempt-rejected as DEFAULT (2026-07-02, GTX 1050 Ti): the sparse sort/run-length null (below)
-    measured F2 1M/30k wall 49.10s vs 45.82s for the dense chunked path WITH the precomp_yz hoist - the
-    batched (n, nperm) int64 sorts move ~10 passes of 200 MB each, more traffic than the hoisted dense
-    joint at this card's bandwidth. Selection-equivalent and OOM-free, so it stays available (opt-in
-    MLFRAME_FE_CMI_PERM_NULL_SPARSE=1) for cards/joints where the dense path cannot fit at all."""
+    """bench-attempt-rejected as DEFAULT (2026-07-02, GTX 1050 Ti): the sparse sort/run-length null (below) measured F2 1M/30k wall 49.10s vs 45.82s for the dense
+    chunked path WITH the precomp_yz hoist - the batched (n, nperm) int64 sorts move ~10 passes of 200 MB each, more traffic than the hoisted dense joint at this
+    card's bandwidth. Selection-equivalent and OOM-free, so it stays available (opt-in MLFRAME_FE_CMI_PERM_NULL_SPARSE=1) for cards/joints where the dense path
+    cannot fit at all."""
     return os.environ.get("MLFRAME_FE_CMI_PERM_NULL_SPARSE", "0").strip().lower() in ("1", "true", "on", "yes")
 
 
@@ -596,38 +562,32 @@ def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = Fa
     """CMI(perm_col; y | z) for every column of the RESIDENT (n, nperm) permutation matrix ``Xp_d``, chunking
     the perms so each ``batched_cmi_gpu`` call's dense joint fits free VRAM.
 
-    ``batched_cmi_gpu``'s conditional path densifies a ``(nperm, Kx*Kyz)`` joint-count histogram (Kyz = the
-    occupied (y,z) cells). At the FULL-n redundancy-gate calls the conditioning support is near-continuous
-    (Kz ~ 1e5 -> Kyz multi-million), so the whole-batch joint is multi-GB (measured 7-11 GB at nperm=25) and
-    OOMs a small card - which is exactly why the resident null used to raise OOM and the gate fell back to the
-    800 MB host-key path + the per-perm CPU loop (the residency leak). Each perm's CMI is INDEPENDENT of how
-    many perms share a batched call, so splitting the perms into VRAM-sized chunks yields the SAME null values
-    while keeping the null fully resident (device RNG, no per-perm candidate or key H2D). Adaptive: on OOM the
-    chunk halves and retries, down to a single perm (only then re-raising, so the caller's CPU fallback still
-    covers a genuinely-too-large single joint).
+    ``batched_cmi_gpu``'s conditional path densifies a ``(nperm, Kx*Kyz)`` joint-count histogram (Kyz = the occupied (y,z) cells). At the FULL-n redundancy-gate
+    calls the conditioning support is near-continuous (Kz ~ 1e5 -> Kyz multi-million), so the whole-batch joint is multi-GB (measured 7-11 GB at nperm=25) and OOMs
+    a small card - which is exactly why the resident null used to raise OOM and the gate fell back to the 800 MB host-key path + the per-perm CPU loop (the
+    residency leak). Each perm's CMI is INDEPENDENT of how many perms share a batched call, so splitting the perms into VRAM-sized chunks yields the SAME null
+    values while keeping the null fully resident (device RNG, no per-perm candidate or key H2D). Adaptive: on OOM the chunk halves and retries, down to a single
+    perm (only then re-raising, so the caller's CPU fallback still covers a genuinely-too-large single joint).
 
     ``kx`` / ``ky`` / ``kz`` (0 = unknown, read from the device) are the level counts the caller already knows from host codes; with all three the null reads nothing back from the device before its CMI.
-    ``host_validated``: the caller range-checked the host codes (non-negative, below those counts), so the chunks run as trusted and the device range guard is skipped."""
+    ``host_validated``: the caller range-checked the host codes (non-negative, below those counts), so the chunks run as trusted and the device range guard is skipped.
+    """
     import cupy as cp
 
     from ._fe_batched_mi import batched_cmi_gpu
 
     nperm = int(Xp_d.shape[1])
-    # dense joint width per perm = Kx * Kyz; size the chunk from free VRAM (host-cheap cardinalities). The
-    # permutation does not change x's value set, so Xp_d.max() == the unpermuted candidate's max. ``z`` is the
-    # conditioning support: a RESIDENT cupy array (device-born support -> no cmi_z H2D; cardinalities computed on
-    # device) or a host ndarray (legacy path). ``batched_cmi_gpu`` accepts either z form directly.
+    # dense joint width per perm = Kx * Kyz; size the chunk from free VRAM (host-cheap cardinalities). The permutation does not change x's value set, so Xp_d.max() ==
+    # the unpermuted candidate's max. ``z`` is the conditioning support: a RESIDENT cupy array (device-born support -> no cmi_z H2D; cardinalities computed on device)
+    # or a host ndarray (legacy path). ``batched_cmi_gpu`` accepts either z form directly.
     Kx = int(kx) if kx and kx > 0 else ((int(Xp_d.max()) + 1) if Xp_d.size else 1)
-    # Build the column-invariant y/z terms ONCE for the WHOLE null and thread them into every chunk call via
-    # batched_cmi_gpu(precomp_yz=...) - the chunked driver used to re-derive the identical z entropies +
-    # yz key (fused 1M-row entropy launches + .max() syncs) INSIDE batched_cmi_gpu on every perm chunk (down
-    # to 1 perm/chunk at the gate's huge joints => up to ~nperm recomputes per null). Same values -> the CMI
-    # is bit-identical; only the redundant recomputation is gone.
+    # Build the column-invariant y/z terms ONCE for the WHOLE null and thread them into every chunk call via batched_cmi_gpu(precomp_yz=...) - the chunked driver used
+    # to re-derive the identical z entropies + yz key (fused 1M-row entropy launches + .max() syncs) INSIDE batched_cmi_gpu on every perm chunk (down to 1 perm/chunk
+    # at the gate's huge joints => up to ~nperm recomputes per null). Same values -> the CMI is bit-identical; only the redundant recomputation is gone.
     from ._fe_batched_mi import joint_entropy_gpu
     from ._fe_resident_operands import resident_operand
 
-    # `isinstance(y_h, cp.ndarray)` can never be True - y_h is
-    # unconditionally a host numpy array at every production call site. Removed the dead resident-y branch.
+    # `isinstance(y_h, cp.ndarray)` can never be True - y_h is unconditionally a host numpy array at every production call site. Removed the dead resident-y branch.
     _dy = resident_operand(np.ascontiguousarray(y_h, dtype=np.int64).ravel(), "cmi_y", dtype=np.int64)
     if isinstance(z, cp.ndarray):
         _dz = z.astype(cp.int64, copy=False).ravel()

@@ -1,37 +1,24 @@
-"""Empirical validation that the sklearn -> mlframe MLP override translation
-produces equivalent behaviour on the torch-backed MLPTorchModel.
+"""Empirical validation that the sklearn -> mlframe MLP override translation produces equivalent behaviour on the torch-backed MLPTorchModel.
 
-The bench stack (``bench_mlp_robustness_sweep*``) measured on sklearn
-``MLPRegressor``. The wire-in applies the translated override to mlframe's
-torch-Lightning backed ``MLPTorchModel`` via the nested ``mlp_kwargs``
-shape. The bug we caught BEFORE this validation script existed:
-``generate_mlp`` rejects ``nlayers < 1``, so the prior translator mapping
-``identity -> nlayers=0`` would have crashed at construction. The fixed
-translator uses ``activation_function=torch.nn.Identity`` plus
-``dropout_prob=0`` to encode the same "linear collapse" behaviour.
+The bench stack (``bench_mlp_robustness_sweep*``) measured on sklearn ``MLPRegressor``. The wire-in applies the translated override to mlframe's torch-Lightning
+backed ``MLPTorchModel`` via the nested ``mlp_kwargs`` shape. The bug we caught BEFORE this validation script existed:
+``generate_mlp`` rejects ``nlayers < 1``, so the prior translator mapping ``identity -> nlayers=0`` would have crashed at construction. The fixed translator
+uses ``activation_function=torch.nn.Identity`` plus ``dropout_prob=0`` to encode the same "linear collapse" behaviour.
 
-This bench answers: with the fixed translator, does a TORCH-built MLP
-that consumed the translated override actually behave the same as the
-sklearn MLP that produced the empirical winner? If yes the wire-in is
-safe to ship; if no the empirical grounding doesn't carry across
-backends and we need a torch-specific sweep.
+This bench answers: with the fixed translator, does a TORCH-built MLP that consumed the translated override actually behave the same as the sklearn MLP that
+produced the empirical winner? If yes the wire-in is safe to ship; if no the empirical grounding doesn't carry across backends and we need a torch-specific
+sweep.
 
 Methodology
 -----------
-- Same linear DGP as the regression sweep
-  (``y = alphas . x + noise``, ALPHAS=[10, 0.1, 0.1, 0.1, 0.1]).
+- Same linear DGP as the regression sweep (``y = alphas . x + noise``, ALPHAS=[10, 0.1, 0.1, 0.1, 0.1]).
 - Same drift_z=10 on dominant feature for the test set.
 - For each of 10 seeds:
-    - Train sklearn ``MLPRegressor`` with ``{alpha=1e-4, hidden=(32,16),
-      activation='identity'}``.
-    - Build a torch MLP via ``mlframe.training.neural.flat.generate_mlp``
-      with the TRANSLATED override (Identity activation, nlayers=2,
-      first_layer_num_neurons=32, min_layer_neurons=16, dropout=0).
-      Fit it via a minimal SGD/Adam loop (no Lightning wrapper -- this
-      is a backend-equivalence check, not a full-suite test).
+    - Train sklearn ``MLPRegressor`` with ``{alpha=1e-4, hidden=(32,16), activation='identity'}``.
+    - Build a torch MLP via ``mlframe.training.neural.flat.generate_mlp`` with the TRANSLATED override (Identity activation, nlayers=2, first_layer_num_neurons=32,
+      min_layer_neurons=16, dropout=0). Fit it via a minimal SGD/Adam loop (no Lightning wrapper -- this is a backend-equivalence check, not a full-suite test).
     - Compare predictions on the drifted test set via R^2 + RMSE.
-- Verdict: if torch_RMSE - sklearn_RMSE is within ~5% of sklearn_RMSE
-  across all seeds, the translation preserves behaviour. Otherwise flag.
+- Verdict: if torch_RMSE - sklearn_RMSE is within ~5% of sklearn_RMSE across all seeds, the translation preserves behaviour. Otherwise flag.
 
 Output
 ------
@@ -115,18 +102,15 @@ def _fit_sklearn_mlp(X_train, y_train, X_test, y_test, random_state):
 
 
 def _fit_torch_mlp(X_train, y_train, X_test, y_test, random_state, mlp_kwargs):
-    """Build a torch MLP via mlframe.training.neural.flat.generate_mlp using
-    the TRANSLATED override and fit it via a minimal Adam loop. This bypasses
-    the Lightning + DataModule pipeline to keep the validation focused on the
-    network behaviour: did the translation produce a linear-collapse MLP, and
-    if so does it behave like sklearn's identity activation?"""
+    """Build a torch MLP via mlframe.training.neural.flat.generate_mlp using the TRANSLATED override and fit it via a minimal Adam loop. This bypasses the Lightning +
+    DataModule pipeline to keep the validation focused on the network behaviour: did the translation produce a linear-collapse MLP, and if so does it behave like
+    sklearn's identity activation?"""
     import torch
     from mlframe.training.neural.flat import generate_mlp
 
     torch.manual_seed(random_state)
     network_params = dict(mlp_kwargs["network_params"])
-    # generate_mlp requires num_features + num_classes positional args.
-    # Strip the keys it doesn't accept (none currently from the translator).
+    # generate_mlp requires num_features + num_classes positional args. Strip the keys it doesn't accept (none currently from the translator).
     network_params.pop("use_layernorm", None)  # default False -- pass through
     use_ln = mlp_kwargs["network_params"].get("use_layernorm", False)
     # Don't pass keys the translator never produces; pass exactly the ones it does.

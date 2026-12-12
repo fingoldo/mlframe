@@ -1,15 +1,13 @@
 """Restore of the process-wide reporting/evaluation overrides a training suite flips for its duration.
 
-``setup_configuration`` flips three thread/process-wide flags (residual-audit reporting, inline plot display, and
-per-format plot subfolders, plus the matplotlib/plotly style overrides) so that code far below the suite -- inside ``render_and_save``, inside the evaluation
-helpers -- sees the suite's configuration without every call site threading it through. The prior values are
-snapshotted into ``ctx.artifacts`` and restored here.
+``setup_configuration`` flips three thread/process-wide flags (residual-audit reporting, inline plot display, and per-format plot subfolders, plus the
+matplotlib/plotly style overrides) so that code far below the suite -- inside ``render_and_save``, inside the evaluation helpers -- sees the suite's
+configuration without every call site threading it through. The prior values are snapshotted into ``ctx.artifacts`` and restored here.
 
-The restore has to be reachable from BOTH the normal finalize step and a ``finally`` at the suite boundary: a suite
-that raises never reaches finalize, and the flag would then stay flipped for every later caller ON THAT THREAD --
-in a test process, for every later test. That is the same defect class the FE deadline had (its documented
-``clear_fe_deadline`` had no call site at all), and it surfaced the same way: unrelated later tests failing on a
-setting nobody in them chose. Popping the keys makes the call idempotent, so running it twice is harmless.
+The restore has to be reachable from BOTH the normal finalize step and a ``finally`` at the suite boundary: a suite that raises never reaches finalize, and the
+flag would then stay flipped for every later caller ON THAT THREAD -- in a test process, for every later test. That is the same defect class the FE deadline had
+(its documented ``clear_fe_deadline`` had no call site at all), and it surfaced the same way: unrelated later tests failing on a setting nobody in them chose.
+Popping the keys makes the call idempotent, so running it twice is harmless.
 """
 
 from __future__ import annotations
@@ -26,10 +24,9 @@ SNAPSHOT_PREFIX = "_process_flag_prior_"
 def capture_process_flag_snapshot(ctx: Any) -> Dict[str, Any]:
     """Lift the restore snapshot OUT of ``ctx.artifacts`` and into a dict the caller owns.
 
-    ``setup_configuration`` stashes the prior flag values in ``ctx.artifacts``, but a later phase rebuilds that
-    dict wholesale (``_phase_helpers.py`` assigns ``ctx.artifacts = artifacts`` from its own local), which threw
-    the snapshot away -- so ``finalize_suite`` found nothing to restore and every suite run left the three
-    process-wide flags flipped on its thread for good. Traced by printing the keys the restore actually received:
+    ``setup_configuration`` stashes the prior flag values in ``ctx.artifacts``, but a later phase rebuilds that dict wholesale (``_phase_helpers.py`` assigns
+    ``ctx.artifacts = artifacts`` from its own local), which threw the snapshot away -- so ``finalize_suite`` found nothing to restore and every suite run left the
+    three process-wide flags flipped on its thread for good. Traced by printing the keys the restore actually received:
     ``restore called, keys=[]`` on a run whose setup had just reported ``prior=None set=True``.
 
     Taking a copy at the suite boundary makes the restore independent of what any phase does to that bag. The

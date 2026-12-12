@@ -1,10 +1,8 @@
 """Microbench: batched coarse-basis build vs the per-freq Python loop.
 
-``_detect_fourier_freqs_for_col`` builds the coarse sin/cos basis once per column
-via a Python loop over the grid (each iter: np.sin(ang), np.cos(ang), two means,
-two SS). The grid is ~16-22 fixed frequencies. Batching the angle into one outer
-product + a single matrix sin/cos eval keeps the SAME per-freq numerics (centered
-arrays + SS) but pays one big sin/cos C call instead of m small ones.
+``_detect_fourier_freqs_for_col`` builds the coarse sin/cos basis once per column via a Python loop over the grid (each iter: np.sin(ang), np.cos(ang), two
+means, two SS). The grid is ~16-22 fixed frequencies. Batching the angle into one outer product + a single matrix sin/cos eval keeps the SAME per-freq numerics
+(centered arrays + SS) but pays one big sin/cos C call instead of m small ones.
 
 Run: PYTHONPATH=src python profiling/bench_coarse_basis_batched.py
 """

@@ -1,32 +1,23 @@
-"""Wave 9.1 loop-iter-45 regression: ``EngineeredRecipe.__eq__`` MUST
-be NaN-aware and must not raise on nested containers.
+"""Wave 9.1 loop-iter-45 regression: ``EngineeredRecipe.__eq__`` MUST be NaN-aware and must not raise on nested containers.
 
 Pre-fix at ``engineered_recipes.py:42, 45``:
 
-1. ``np.array_equal(va, vb)`` returns False on NaN-containing arrays
-   because NaN != NaN. Persisted recipes whose lookups / diagnostics
-   contained NaN (factorize / target_encoding lookups,
-   cluster_aggregate's ``pca_var_ratio`` when PCA degenerates) failed
-   pickle round-trip equality and ``sklearn.clone`` == fitted checks.
+1. ``np.array_equal(va, vb)`` returns False on NaN-containing arrays because NaN != NaN. Persisted recipes whose lookups / diagnostics contained NaN (factorize
+   / target_encoding lookups, cluster_aggregate's ``pca_var_ratio`` when PCA degenerates) failed pickle round-trip equality and ``sklearn.clone`` == fitted checks.
 
-2. Scalar ``float('nan')`` in extra hit the else branch, where ``va !=
-   vb`` is True for nan vs nan, breaking deepcopy/pickle round-trip
-   equality on that path too.
+2. Scalar ``float('nan')`` in extra hit the else branch, where ``va != vb`` is True for nan vs nan, breaking deepcopy/pickle round-trip equality on that path
+   too.
 
-3. Nested list-of-arrays in extra raised ``ValueError: truth value
-   ambiguous`` from ``va != vb`` instead of returning bool - leaking
-   an exception out of ``__eq__``.
+3. Nested list-of-arrays in extra raised ``ValueError: truth value ambiguous`` from ``va != vb`` instead of returning bool - leaking an exception out of
+   ``__eq__``.
 
 Severity: P1. Persisted MRMR with engineered recipes failing
-round-trip equality breaks ``clone(fitted) == fitted`` and dedup
-logic that relies on ``__eq__``.
+round-trip equality breaks ``clone(fitted) == fitted`` and dedup logic that relies on ``__eq__``.
 
 Fix at engineered_recipes.py:32 (~20 LOC):
-- ``np.array_equal(va, vb, equal_nan=True)`` for arrays (with
-  fallback for older numpy).
+- ``np.array_equal(va, vb, equal_nan=True)`` for arrays (with fallback for older numpy).
 - Both-NaN scalar floats -> equal.
-- ``ValueError`` from ambiguous truth-value -> return False
-  conservatively rather than raising.
+- ``ValueError`` from ambiguous truth-value -> return False conservatively rather than raising.
 """
 
 from __future__ import annotations
@@ -38,9 +29,7 @@ import numpy as np
 
 
 def test_pickle_roundtrip_with_nan_in_ndarray_extra():
-    """Persisted recipe with NaN-containing array extra must equal
-    itself after pickle round-trip.
-    """
+    """Persisted recipe with NaN-containing array extra must equal itself after pickle round-trip."""
     from mlframe.feature_selection.filters.engineered_recipes import EngineeredRecipe
 
     r = EngineeredRecipe(
@@ -53,9 +42,7 @@ def test_pickle_roundtrip_with_nan_in_ndarray_extra():
 
 
 def test_deepcopy_with_scalar_nan_extra():
-    """Recipe with scalar ``float('nan')`` in extra must equal itself
-    after deepcopy.
-    """
+    """Recipe with scalar ``float('nan')`` in extra must equal itself after deepcopy."""
     from mlframe.feature_selection.filters.engineered_recipes import EngineeredRecipe
 
     r = EngineeredRecipe(
@@ -74,9 +61,7 @@ def test_deepcopy_with_scalar_nan_extra():
 
 
 def test_eq_does_not_raise_on_nested_list_of_arrays():
-    """List-of-arrays in extra must NOT raise ``ValueError: truth
-    value ambiguous`` from inside __eq__ - return bool instead.
-    """
+    """List-of-arrays in extra must NOT raise ``ValueError: truth value ambiguous`` from inside __eq__ - return bool instead."""
     from mlframe.feature_selection.filters.engineered_recipes import EngineeredRecipe
 
     r = EngineeredRecipe(

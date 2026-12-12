@@ -1,7 +1,6 @@
-"""``train_postcalibrators``, carved out of ``post.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix,
-mrmr_audit_2026-07-22) to clear the repo's enforced hard 1000-LOC CI gate (that file was 1005 lines).
-Behaviour preserved bit-for-bit; ``post.py`` re-exports this function so every existing
-``from mlframe.calibration.post import train_postcalibrators`` import keeps working unchanged.
+"""``train_postcalibrators``, carved out of ``post.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix, mrmr_audit_2026-07-22) to clear the repo's enforced hard 1000-LOC CI gate
+(that file was 1005 lines). Behaviour preserved bit-for-bit; ``post.py`` re-exports this function so every existing ``from mlframe.calibration.post import
+train_postcalibrators`` import keeps working unchanged.
 """
 from __future__ import annotations
 
@@ -63,11 +62,9 @@ def _save_calibrators(test_calibrators: dict, final_models_dir: str, _resolved_m
         ens_name = f"ens_{_resolved_method}"
         calib_fpath = join(final_models_dir, f"{ens_name}_postcalibrator_{slugify(calib_name)}.dump")
         _publish_calibrator(calibrator, calib_fpath)
-        # Write the .meta.json sidecar so calibrator-loaders surface mlframe-version drift. Calibrator classes
-        # (_PerClassIsotonicCalibrator / _PostHocMultiCalibratedModel) carry
-        # attributes (n_classes, is_exclusive, _target_type) whose semantics
-        # could shift across mlframe versions; predict-time uses getattr
-        # blindly.
+        # Write the .meta.json sidecar so calibrator-loaders surface mlframe-version drift. Calibrator classes (_PerClassIsotonicCalibrator /
+        # _PostHocMultiCalibratedModel) carry attributes (n_classes, is_exclusive, _target_type) whose semantics could shift across mlframe versions; predict-time uses
+        # getattr blindly.
         try:
             from mlframe.training.shared import write_save_meta_sidecar as _wsms
             _wsms(calib_fpath, durable=False)
@@ -117,38 +114,31 @@ def train_postcalibrators(
 ) -> dict:
     """Fit postcalibrators on a DISJOINT calibration split.
 
-    Calibrators MUST be fit on a calibration split that is disjoint from BOTH the training set
-    (where the models were trained) AND the honest test/holdout set (used for honest evaluation
-    of calibrated metrics).
+    Calibrators MUST be fit on a calibration split that is disjoint from BOTH the training set (where the models were trained) AND the honest test/holdout set (used
+    for honest evaluation of calibrated metrics).
 
     Required parameters (callers MUST supply BOTH):
-      - ``calib_probs_per_model``: an iterable of per-model probability arrays aligned to a
-        dedicated calibration split. Row i across every member must refer to the SAME row of
-        ``calib_target``. This function will NOT fall back to ``model.test_probs``: using the
-        honest test set to fit calibrators converts every later test-set calibration metric
-        into an in-sample read-out.
+      - ``calib_probs_per_model``: an iterable of per-model probability arrays aligned to a dedicated calibration split. Row i across every member must refer to the
+        SAME row of ``calib_target``. This function will NOT fall back to ``model.test_probs``: using the honest test set to fit calibrators converts every later
+        test-set calibration metric into an in-sample read-out.
       - ``calib_target``: the target vector aligned to ``calib_probs_per_model``.
 
     The function asserts that ``calib_target`` is NOT identical to any model's ``.test_target``
     (no silent same-set fallback), and refuses if either parameter is missing.
 
-    ``ensembling_method`` defaults to the suite-chosen flavour from
-    ``metadata["ensembles_chosen"]`` (per target). Pass an explicit string to override; pass
+    ``ensembling_method`` defaults to the suite-chosen flavour from ``metadata["ensembles_chosen"]`` (per target). Pass an explicit string to override; pass
     ``None`` and supply ``metadata`` to inherit the suite winner.
 
-    ``sample_weight``, when given, is a per-row weight vector aligned to ``calib_target``, forwarded to
-    ``compare_postcalibrators`` (see that function's docstring for exactly which wrapped calibrators honor
-    it). ``None`` (default) preserves the pre-existing fully-unweighted calibration fitting.
+    ``sample_weight``, when given, is a per-row weight vector aligned to ``calib_target``, forwarded to ``compare_postcalibrators`` (see that function's docstring
+    for exactly which wrapped calibrators honor it). ``None`` (default) preserves the pre-existing fully-unweighted calibration fitting.
 
     Returns
     -------
     dict
-        ``{"calibrators": {name: fitted_calibrator, ...}, "metrics": {name: calib_set_metrics, ...},
-        "failed_calibrators": {name: repr(exception), ...}}``. ``metrics`` is the
-        ``compare_postcalibrators`` comparison table on the calib set (evaluated on inner-CV held-out
-        rows by default - see ``compare_postcalibrators``'s ``selection`` parameter - so it is no
-        longer the same rows used to fit the winning calibrator); also logged at INFO level.
-        ``failed_calibrators`` lists any candidate that raised during fit/predict and was excluded.
+        ``{"calibrators": {name: fitted_calibrator, ...}, "metrics": {name: calib_set_metrics, ...}, "failed_calibrators": {name: repr(exception), ...}}``. ``metrics``
+        is the ``compare_postcalibrators`` comparison table on the calib set (evaluated on inner-CV held-out rows by default - see ``compare_postcalibrators``'s
+        ``selection`` parameter - so it is no longer the same rows used to fit the winning calibrator); also logged at INFO level. ``failed_calibrators`` lists any
+        candidate that raised during fit/predict and was excluded.
     """
     from .post import compare_postcalibrators
 
@@ -165,23 +155,18 @@ def train_postcalibrators(
             "suite caller and pass it positionally."
         )
 
-    # Refuse silent same-set reuse: if ``calib_target``/``calib_probs_per_model`` overlap substantially
-    # with any model's ``.test_target``/``.test_probs`` we raise. This is the defence against the
-    # historical "test == calib" bug - the caller may not realise they have shared the slot. Beyond
-    # the original exact-array-equality check (order-and-shape identical), this also catches: the same
-    # rows reshuffled (different order), a strict subset/superset of the same rows (different shape),
-    # row-ID/index overlap when an index is available, and probability-row reuse even when the target
-    # vectors themselves were reshuffled/relabelled independently.
+    # Refuse silent same-set reuse: if ``calib_target``/``calib_probs_per_model`` overlap substantially with any model's ``.test_target``/``.test_probs`` we raise.
+    # This is the defence against the historical "test == calib" bug - the caller may not realise they have shared the slot. Beyond the original exact-array-equality
+    # check (order-and-shape identical), this also catches: the same rows reshuffled (different order), a strict subset/superset of the same rows (different shape),
+    # row-ID/index overlap when an index is available, and probability-row reuse even when the target vectors themselves were reshuffled/relabelled independently.
     OVERLAP_RAISE_THRESHOLD = 0.9
     OVERLAP_WARN_THRESHOLD = 0.3
     _calib_target_np = np.asarray(calib_target)
     _calib_index = calib_target.index if hasattr(calib_target, "index") else None
     _guard_calib_test_overlap(models, _calib_target_np, _calib_index, OVERLAP_RAISE_THRESHOLD, OVERLAP_WARN_THRESHOLD, calib_probs_per_model)
 
-    # Resolve the ensemble flavour. Priority: explicit arg >
-    # metadata["ensembles_chosen"]["simple"][tt][tname] > "harm" fallback.
-    # Arch-3: ensembles_chosen is sub-keyed per family; calibrators always run on the simple
-    # per-target ensemble bucket (cross-target ensembles have their own calibration story).
+    # Resolve the ensemble flavour. Priority: explicit arg > metadata["ensembles_chosen"]["simple"][tt][tname] > "harm" fallback. Arch-3: ensembles_chosen is
+    # sub-keyed per family; calibrators always run on the simple per-target ensemble bucket (cross-target ensembles have their own calibration story).
     _resolved_method = _resolve_ensembling_method(ensembling_method, metadata, task_type, target_name)
 
     _calib_arrays = _validated_calib_arrays(calib_probs_per_model, _calib_target_np)
@@ -238,10 +223,9 @@ def train_postcalibrators(
 
     _save_calibrators(test_calibrators, final_models_dir, _resolved_method)
 
-    # Return the fitted calibrator objects, the calib-set comparison metrics that picked them, and any
-    # calibrator names that failed to fit/predict - so a caller can see WHICH calibrator won on
-    # calib-set metrics, by how much, and which candidates (if any) did not make it into either dict.
-    # No in-repo caller currently unpacks this return value directly (checked), so widening the shape is safe here.
+    # Return the fitted calibrator objects, the calib-set comparison metrics that picked them, and any calibrator names that failed to fit/predict - so a caller can
+    # see WHICH calibrator won on calib-set metrics, by how much, and which candidates (if any) did not make it into either dict. No in-repo caller currently unpacks
+    # this return value directly (checked), so widening the shape is safe here.
     return {"calibrators": test_calibrators, "metrics": calib_test_metrics, "failed_calibrators": failed_calibrators}
 
 
@@ -260,10 +244,9 @@ def _check_target_identity(_name: Any, _tt_np: Any, _calib_target_np: Any) -> No
                 "honest holdout split (in-sample calibration read-out). Use a "
                 "dedicated calibration split disjoint from test."
             )
-        # Same shape, not equal in order - check whether it's the SAME multiset of values just
-        # reshuffled (the exact-equality check above is blind to row order).
-        # Only meaningful when the values identify rows: a binary or low-cardinality target has the same sorted vector for any two
-        # splits with the same class counts, which is a common legitimate layout, not a reshuffle.
+        # Same shape, not equal in order - check whether it's the SAME multiset of values just reshuffled (the exact-equality check above is blind to row order). Only
+        # meaningful when the values identify rows: a binary or low-cardinality target has the same sorted vector for any two splits with the same class counts, which is
+        # a common legitimate layout, not a reshuffle.
         if np.unique(_tt_np).size > 0.5 * _tt_np.size and np.array_equal(np.sort(_tt_np, axis=None), np.sort(_calib_target_np, axis=None)):
             raise _CalibTestOverlapError(
                 "train_postcalibrators: calib_target has the SAME multiset of values as model "
@@ -325,10 +308,8 @@ def _check_probs_overlap(_name: Any, _m: Any, calib_probs_per_model: Any, OVERLA
     """Cross-check the given calib probability arrays (this model's own, when positionally aligned) against the model's test_probs by row value."""
     from mlframe.calibration.post import _values_overlap_fraction
 
-    # Probability-row overlap: cross-checks calib_probs_per_model against model.test_probs directly
-    # (not just the target vector), which the pre-fix guard never did at all - a caller who
-    # reshuffled/relabelled y for the calib call while reusing model.test_probs would slip through
-    # every target-only check above.
+    # Probability-row overlap: cross-checks calib_probs_per_model against model.test_probs directly (not just the target vector), which the pre-fix guard never did at
+    # all - a caller who reshuffled/relabelled y for the calib call while reusing model.test_probs would slip through every target-only check above.
     _test_probs = getattr(_m, "test_probs", None)
     if _test_probs is None or not calib_probs_per_model:
         return

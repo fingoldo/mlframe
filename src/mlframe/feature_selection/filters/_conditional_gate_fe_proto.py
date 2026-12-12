@@ -6,9 +6,8 @@ over the best shipped operator, specific - negative lift on smooth / noise / ord
 
 * GATE - a REGIME SWITCH ``c > tau ? a : b`` (select) and a MASKED interaction ``1[c>tau] * a`` (mask): two raw features
   routed / masked by a THIRD feature's data-dependent threshold. The shipped ``conditional_residual`` is ``a - E[a|bin(c)]``
-  (a *residual*, not a value-selecting switch); the hinge basis is UNIVARIATE (one column's kink), it cannot route between
-  two columns; a raw product ``a*c`` is a smooth bilinear surface, not a hard switch. So on a true regime target the gate MI
-  (0.69) dwarfs the best existing op (0.14, the raw product).
+  (a *residual*, not a value-selecting switch); the hinge basis is UNIVARIATE (one column's kink), it cannot route between two columns; a raw product ``a*c`` is a
+  smooth bilinear surface, not a hard switch. So on a true regime target the gate MI (0.69) dwarfs the best existing op (0.14, the raw product).
 
 * ARGMAX - ``argmax_row(a, b, c)`` = which column is the row maximum (an ordinal/comparison pattern). A tree gets the pairwise
   comparisons for free, but the MI / linear path sees only marginal columns + pairwise diffs; no single shipped column equals
@@ -17,10 +16,9 @@ over the best shipped operator, specific - negative lift on smooth / noise / ord
 REJECTED sibling (kept here as the measured negative - ``concordance3`` in the bench): the concordance-count #{a>b, b>c, a>c}
 is FULLY captured by an existing pairwise diff (``diff_a_c``) - +0.000 lift. Not an operator gap; do NOT add a detector.
 
-Design mirrors ``_pairwise_modular_fe`` (cheap-first scan + dual gate). For the GATE the threshold ``tau`` is found by a coarse
-quantile scan over the gating column; for ARGMAX there is no parameter (one column per integer-eligible/continuous triple).
-Replay is a pure function of X (no y), so transform() is leak-free by construction - the recipe would store only
-``{a, b, gate_col, tau, mode}`` (gate) or the source triple (argmax).
+Design mirrors ``_pairwise_modular_fe`` (cheap-first scan + dual gate). For the GATE the threshold ``tau`` is found by a coarse quantile scan over the gating
+column; for ARGMAX there is no parameter (one column per integer-eligible/continuous triple). Replay is a pure function of X (no y), so transform() is leak-free
+by construction - the recipe would store only ``{a, b, gate_col, tau, mode}`` (gate) or the source triple (argmax).
 
 Cost: each candidate is one vectorised numpy op + the shipped ``_mi`` kernel; the gate adds a small (~17-point) quantile scan
 over tau. cProfile (n=2000) -> ~99% of wall is ``_mi`` (the shipped binned-MI kernel), the gate arithmetic ~1%; a prod wiring
@@ -157,9 +155,8 @@ def scan_row_argmax(
     rng_seed: int = 0,
     max_triples: int = 40,
 ) -> list[dict]:
-    """Cheap-first scan for row-argmax structure over column triples. Emit a hit per triple whose argmax-code MI beats the best
-    member's raw MI by ``min_margin`` AND a permutation-null band. Pairs are skipped (a 2-col argmax == sign of the diff, already
-    on the diff list); triples are the smallest genuinely-new arity."""
+    """Cheap-first scan for row-argmax structure over column triples. Emit a hit per triple whose argmax-code MI beats the best member's raw MI by ``min_margin`` AND a
+    permutation-null band. Pairs are skipped (a 2-col argmax == sign of the diff, already on the diff list); triples are the smallest genuinely-new arity."""
     from itertools import combinations
 
     arrs = {cn: np.asarray(X[cn], dtype=_crit_np_dtype()) for cn in cols}

@@ -5,11 +5,10 @@
 
 Measured (warm, this dev box, 2026-06-13):
 * ISOLATED njit(parallel) build IS a win: select 1.84x@533 / 1.71x@1667 / 2.18x@5000 / 1.28x@12000; mask 1.60-2.46x. Bit-identical.
-* But END-TO-END inside ``cheap_conditional_gate_scan`` the njit path is 0.89-0.90x (SLOWER): the build is only ~0.4s of the
-  ~4s scan; the parallel kernel's per-candidate spawn + core contention with the MI prange (``_gate_grid_mi``) over 648
-  candidates swamps the per-call saving. Single-thread njit is slower even in isolation at n=12000 (890us vs 765us numpy --
-  numpy's vectorised ``np.where`` over a contiguous column is memory-bandwidth-bound at the floor). A numpy broadcast build
-  (``cv[:,None]>taus[None,:]``) regresses 0.65x@n12000 (the (n,17) bool temporary blows the cache).
+* But END-TO-END inside ``cheap_conditional_gate_scan`` the njit path is 0.89-0.90x (SLOWER): the build is only ~0.4s of the ~4s scan; the parallel kernel's
+  per-candidate spawn + core contention with the MI prange (``_gate_grid_mi``) over 648 candidates swamps the per-call saving. Single-thread njit is slower even
+  in isolation at n=12000 (890us vs 765us numpy -- numpy's vectorised ``np.where`` over a contiguous column is memory-bandwidth-bound at the floor). A numpy
+  broadcast build (``cv[:,None]>taus[None,:]``) regresses 0.65x@n12000 (the (n,17) bool temporary blows the cache).
 
 So the numpy per-tau loop stays in prod. Re-test = re-run this bench. The kernels are kept here (not in prod) per REJECTED != DELETED.
 

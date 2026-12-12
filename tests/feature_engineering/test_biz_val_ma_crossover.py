@@ -1,9 +1,8 @@
 """biz_value test for ``feature_engineering.ma_crossover.ma_crossover_features``.
 
 Source: av_top3_rampaging_datahulk_minihack2017.md -- MA-difference and sign-comparison ("1, 0, -1") features
-summed into a composite crossover score, a MACD-style technical-analysis pattern. A raw non-stationary price
-series carries almost no trend-DIRECTION signal on its own (its level is dominated by the random-walk
-component, not the current regime), while the MA-crossover vote_sum should cleanly separate uptrend vs
+summed into a composite crossover score, a MACD-style technical-analysis pattern. A raw non-stationary price series carries almost no trend-DIRECTION signal on
+its own (its level is dominated by the random-walk component, not the current regime), while the MA-crossover vote_sum should cleanly separate uptrend vs
 downtrend regimes.
 """
 

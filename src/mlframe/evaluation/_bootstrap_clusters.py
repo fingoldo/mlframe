@@ -77,9 +77,8 @@ def bootstrap_metrics_clustered(
 ) -> dict[str, dict[str, Any]]:
     """Percentile CIs for several metrics under cluster (``groups``) or moving-block (``block_length``) resampling.
 
-    Exactly one of ``groups`` / ``block_length`` selects the scheme; ``groups`` wins when both are given. Returns
-    ``{name: {"point", "lo", "hi", "samples", "resampling"}}`` or ``{name: {"error": str}}`` when a metric fails on the
-    full sample or on every resample. Rows must be in time order for the block scheme.
+    Exactly one of ``groups`` / ``block_length`` selects the scheme; ``groups`` wins when both are given. Returns ``{name: {"point", "lo", "hi", "samples",
+    "resampling"}}`` or ``{name: {"error": str}}`` when a metric fails on the full sample or on every resample. Rows must be in time order for the block scheme.
     """
     y_true = np.asarray(y_true)
     y_pred = np.asarray(y_pred)

@@ -1,7 +1,6 @@
-"""TRAINING_COMPOSITE_CORE_B-5 regression test: _isotonic_envelopes must guard/warn on a large number of
-unique calibration scores, since _ivap_saddle_njit is self-documented O(g^2) with no separability
-shortcut -- a caller calibrating on a large, mostly-continuous-score split (g approaching n_cal) could
-otherwise hit tens of billions of inner-loop iterations with no warning at all.
+"""TRAINING_COMPOSITE_CORE_B-5 regression test: _isotonic_envelopes must guard/warn on a large number of unique calibration scores, since _ivap_saddle_njit is
+self-documented O(g^2) with no separability shortcut -- a caller calibrating on a large, mostly-continuous-score split (g approaching n_cal) could otherwise hit
+tens of billions of inner-loop iterations with no warning at all.
 """
 
 from __future__ import annotations

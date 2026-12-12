@@ -2,15 +2,12 @@
 
 Three patterns every real-world prod tabular ML pipeline uses:
 
-* Ratio features: ``debt / income``, ``click / impression``, ``value / cost``.
-  Either the ratio or its log-ratio is the natural signal; the raw pair
-  rarely is.
+* Ratio features: ``debt / income``, ``click / impression``, ``value / cost``. Either the ratio or its log-ratio is the natural signal; the raw pair rarely is.
 * Grouped statistics: per-row deviation from a per-group baseline
   (``x - mean(x | g)``) and per-row z-score within group
   (``x / std(x | g)``). Captures "above/below average for this segment"
   patterns that no marginal feature can express.
-* Lag-style differences: ``x_t - x_{t-1}`` (and longer lags), the time-series
-  delta. The raw level often carries far less information than the change.
+* Lag-style differences: ``x_t - x_{t-1}`` (and longer lags), the time-series delta. The raw level often carries far less information than the change.
 
 DESIGN: all three are CLOSED-FORM functions of X at replay. The fit-time
 state is small:
@@ -105,29 +102,22 @@ def _map_group_keys(
 ) -> np.ndarray:
     """Map each row key through ``lookup`` (str-keyed), unseen -> ``global_value``.
 
-    Bit-identical to the per-row ``[lookup.get(str(k), global) for k in keys]``
-    listcomp it replaces, but resolves the mapping with pandas' HASH-based
-    ``Series.map`` instead of a Python per-row loop. The group keys arrive as an
-    object-string array (from ``group_key_strings``); a sort-based
-    ``np.unique`` gather is ~7x SLOWER on object strings than the per-row loop
-    (it sorts n strings), so we hash-join here - ~2x faster than the loop at
-    n=200k (microbench). The ``str()`` is a no-op on the already-string keys
-    (kept for parity with callers that pass raw labels).
+    Bit-identical to the per-row ``[lookup.get(str(k), global) for k in keys]`` listcomp it replaces, but resolves the mapping with pandas' HASH-based
+    ``Series.map`` instead of a Python per-row loop. The group keys arrive as an object-string array (from ``group_key_strings``); a sort-based ``np.unique`` gather
+    is ~7x SLOWER on object strings than the per-row loop (it sorts n strings), so we hash-join here - ~2x faster than the loop at n=200k (microbench). The
+    ``str()`` is a no-op on the already-string keys (kept for parity with callers that pass raw labels).
 
-    Unseen keys -> ``global_value``; a key PRESENT with a NaN stored value keeps
-    that NaN (matching ``dict.get``), so we fill only the genuinely-absent rows
-    rather than blanket ``fillna`` (which would also overwrite present-NaN).
+    Unseen keys -> ``global_value``; a key PRESENT with a NaN stored value keeps that NaN (matching ``dict.get``), so we fill only the genuinely-absent rows rather
+    than blanket ``fillna`` (which would also overwrite present-NaN).
     """
     keys = np.asarray(keys)
-    # Keys arrive as object strings from group_key_strings; only cast the rare
-    # non-string carrier (str(k) is a no-op on already-string keys, matching the
-    # original per-row str()).
+    # Keys arrive as object strings from group_key_strings; only cast the rare non-string carrier (str(k) is a no-op on already-string keys, matching the original
+    # per-row str()).
     if keys.dtype != object:
         keys = keys.astype(str)
     s = pd.Series(keys, copy=False)
-    # copy=True: some pandas versions return a read-only view from to_numpy() when the
-    # requested dtype already matches the mapped Series' dtype (no-op astype short-circuit),
-    # which then raises "assignment destination is read-only" on the absent-key fill below.
+    # copy=True: some pandas versions return a read-only view from to_numpy() when the requested dtype already matches the mapped Series' dtype (no-op astype
+    # short-circuit), which then raises "assignment destination is read-only" on the absent-key fill below.
     out = s.map(lookup).to_numpy(dtype=_crit_np_dtype() if dtype is None else dtype, copy=True)
     absent = ~s.isin(lookup.keys()).to_numpy()
     if absent.any():
@@ -139,9 +129,8 @@ def _map_group_keys(
 # ---------------------------------------------------------------------------
 
 def _safe_div(a: np.ndarray, b: np.ndarray, eps: float) -> np.ndarray:
-    """Sign-preserving safe division: ``a / b`` with the denominator floored
-    in absolute value at ``eps`` so the output never blows up to inf/nan even
-    when ``b`` contains zero / very small values.
+    """Sign-preserving safe division: ``a / b`` with the denominator floored in absolute value at ``eps`` so the output never blows up to inf/nan even when ``b``
+    contains zero / very small values.
     """
     a = np.asarray(a, dtype=_crit_np_dtype())
     b = np.asarray(b, dtype=_crit_np_dtype())
@@ -156,8 +145,7 @@ def pairwise_ratio_features(
     eps: float = 1e-9,
     redundancy_corr_threshold: float = 0.99,
 ) -> tuple[pd.DataFrame, list[tuple[str, str]]]:
-    """Emit ``ratio__{a}__{b}`` for every ordered (a, b) pair from ``cols``
-    whose absolute Pearson correlation with BOTH ``a`` and ``b`` is below
+    """Emit ``ratio__{a}__{b}`` for every ordered (a, b) pair from ``cols`` whose absolute Pearson correlation with BOTH ``a`` and ``b`` is below
     ``redundancy_corr_threshold`` (default 0.99).
 
     Returns
@@ -191,9 +179,7 @@ def pairwise_log_ratio_features(
 ) -> tuple[pd.DataFrame, list[tuple[str, str]]]:
     """Emit ``log_ratio__{a}__{b} = log1p(|a|+eps) - log1p(|b|+eps)`` for
     every ordered pair (a, b) from ``cols``. The ``log1p(|.|)`` form handles
-    negative values gracefully (collapses sign to magnitude) at the cost of
-    losing sign information; use ``pairwise_ratio_features`` when sign
-    matters.
+    negative values gracefully (collapses sign to magnitude) at the cost of losing sign information; use ``pairwise_ratio_features`` when sign matters.
     """
     if len(X) == 0:
         raise ValueError("pairwise_log_ratio_features: X is empty")
@@ -248,8 +234,7 @@ def grouped_delta_features(
     * ``grouped_zscore_{num_col}__{group_col}`` = (x - mean(x | group))
                                                   / std(x | group)
 
-    Both use TRAIN per-group statistics at replay; unseen groups at test
-    time fall back to the train global mean / std.
+    Both use TRAIN per-group statistics at replay; unseen groups at test time fall back to the train global mean / std.
     """
     if len(X) == 0:
         raise ValueError("grouped_delta_features: X is empty")
@@ -262,9 +247,8 @@ def grouped_delta_features(
     g = pd.Series(group_key_strings(X[group_col]), index=X.index)
     encoded: dict[str, np.ndarray] = {}
     recipes: dict[str, dict] = {}
-    # The grouper (hash of the group key) depends only on group_col, not num_col: build ONE frame holding every
-    # num_col's crit-dtype values alongside "_g" and group it ONCE, instead of rebuilding a fresh 2-column temp
-    # frame + re-hashing the identical "_g" key on every num_col iteration (num_cols is uncapped by the caller).
+    # The grouper (hash of the group key) depends only on group_col, not num_col: build ONE frame holding every num_col's crit-dtype values alongside "_g" and group
+    # it ONCE, instead of rebuilding a fresh 2-column temp frame + re-hashing the identical "_g" key on every num_col iteration (num_cols is uncapped by the caller).
     x_by_col = {c: np.asarray(X[c].to_numpy(), dtype=np.float64) for c in num_cols}  # Intentional float64: the deviation from a group mean / the lag difference is a subtraction of nearly equal numbers, float32 operands lose it for a column with a large offset
     df_aux = pd.DataFrame({"_g": g.values, **x_by_col}, copy=False)
     gb = df_aux.groupby("_g")
@@ -326,9 +310,8 @@ def apply_grouped_delta(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
     lookup_mean = dict(recipe["lookup_mean"])
     lookup_std = dict(recipe["lookup_std"])
     global_mean = float(recipe["global_mean"])
-    # `or 1.0` would silently rewrite ANY falsy stored value, not just a genuine zero-std guard case
-    # (fit-time already stores global_std as strictly > 0 -- see the mirrored `> 0.0 else 1.0` guard
-    # where the recipe is built); an explicit comparison keeps the same zero-std fallback without that trap.
+    # `or 1.0` would silently rewrite ANY falsy stored value, not just a genuine zero-std guard case (fit-time already stores global_std as strictly > 0 -- see the
+    # mirrored `> 0.0 else 1.0` guard where the recipe is built); an explicit comparison keeps the same zero-std fallback without that trap.
     _global_std_raw = float(recipe["global_std"])
     global_std = _global_std_raw if _global_std_raw > 0.0 else 1.0
     if group_col not in X_test.columns or num_col not in X_test.columns:
@@ -360,23 +343,18 @@ def lagged_diff_features(
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
     """Emit ``lagged_diff_{value_col}__period{p}`` for each (value_col, p).
 
-    The frame is sorted by ``time_col`` (stable mergesort) before the lag is
-    computed; the output is reordered back to the input row order so the
-    appended columns line up with X row-by-row.
+    The frame is sorted by ``time_col`` (stable mergesort) before the lag is computed; the output is reordered back to the input row order so the appended columns
+    line up with X row-by-row.
 
-    Recipes store ``{time_col, value_col, period, entity_cols}``; replay reproduces the
-    sort + lag from X alone (no fit-time state needed - the operation is
-    a pure function of the test frame).
+    Recipes store ``{time_col, value_col, period, entity_cols}``; replay reproduces the sort + lag from X alone (no fit-time state needed - the operation is a pure
+    function of the test frame).
 
-    ``entity_cols``: optional per-entity scoping,
-    mirroring ``_temporal_agg_fe.generate_lag_features``'s entity-scoped design. Without it (the default,
-    unchanged behaviour), the diff is computed on the GLOBAL time-sorted order - on a panel/multi-entity
-    dataset this can silently compute a cross-entity diff wherever the global time-sort places one entity's
-    row immediately after a different entity's row. When given, the frame is sorted by ``(entity_key,
-    time_col)`` instead, and a lag whose ``period``-back neighbour in the sorted order belongs to a
-    DIFFERENT entity is zeroed (the same "no cross-boundary lag" contract ``generate_lag_features``'s
-    per-entity ring buffer enforces), so single-series callers are byte-for-byte unaffected while panel
-    callers get correct per-entity lags.
+    ``entity_cols``: optional per-entity scoping, mirroring ``_temporal_agg_fe.generate_lag_features``'s entity-scoped design. Without it (the default, unchanged
+    behaviour), the diff is computed on the GLOBAL time-sorted order - on a panel/multi-entity dataset this can silently compute a cross-entity diff wherever the
+    global time-sort places one entity's row immediately after a different entity's row. When given, the frame is sorted by ``(entity_key, time_col)`` instead, and
+    a lag whose ``period``-back neighbour in the sorted order belongs to a DIFFERENT entity is zeroed (the same "no cross-boundary lag" contract
+    ``generate_lag_features``'s per-entity ring buffer enforces), so single-series callers are byte-for-byte unaffected while panel callers get correct per-entity
+    lags.
     """
     if len(X) == 0:
         raise ValueError("lagged_diff_features: X is empty")
@@ -452,7 +430,8 @@ def _numeric_time(values: np.ndarray) -> "tuple[np.ndarray, str]":
 
 def lag_history(time_sorted: np.ndarray, kind: str, x_sorted: np.ndarray, entity_sorted: "np.ndarray | None", period: int) -> "dict | None":
     """The last ``period`` observations of every entity (of the whole series without entities) of a fit frame already sorted by (entity, time), the time as numbers of ``kind`` (see ``_numeric_time``): ``{"kind", "keys", "times", "values"}`` with plain lists, or
-    ``None`` when the time column is not numeric / datetime or there are more than ``_LAG_HISTORY_MAX_ENTITIES`` entities. A replay frame that starts after these observations takes its first lags from them."""
+    ``None`` when the time column is not numeric / datetime or there are more than ``_LAG_HISTORY_MAX_ENTITIES`` entities. A replay frame that starts after these observations takes its first lags from them.
+    """
     n = len(x_sorted)
     if n == 0:
         return None
@@ -501,10 +480,9 @@ def _with_history(time_vals: np.ndarray, x: np.ndarray, entity_key: "np.ndarray 
 
 
 def apply_lagged_diff(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
-    """Replay a fitted lagged-diff recipe on new data: resort ``X_test`` by ``time_col`` (or ``(entity_cols,
-    time_col)`` when the recipe carries ``entity_cols``),
-    compute the ``period``-step diff (zeroed across an entity boundary when entity-scoped), then unsort
-    back to input row order (pure function of X_test alone, no fit-time state needed)."""
+    """Replay a fitted lagged-diff recipe on new data: resort ``X_test`` by ``time_col`` (or ``(entity_cols, time_col)`` when the recipe carries ``entity_cols``),
+    compute the ``period``-step diff (zeroed across an entity boundary when entity-scoped), then unsort back to input row order (pure function of X_test alone, no
+    fit-time state needed)."""
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_lagged_diff: X_test must be a DataFrame; got " f"{type(X_test).__name__}")
     time_col = recipe["time_col"]
@@ -557,10 +535,8 @@ def apply_lagged_diff(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 def _gate_ratio_pairs(enc_df, accepted, name_fn, y, raw_X, mi_gate, mi_gate_top_k, reject_sink=None):
-    """Tier-1 local MI floor over an ordered-pair ratio pool. Returns the
-    pruned ``(enc_df, accepted)`` keeping only pairs whose engineered column
-    clears the raw-baseline noise floor (top-K by MI). No-op when ``mi_gate``
-    is False or ``y`` is None."""
+    """Tier-1 local MI floor over an ordered-pair ratio pool. Returns the pruned ``(enc_df, accepted)`` keeping only pairs whose engineered column clears the
+    raw-baseline noise floor (top-K by MI). No-op when ``mi_gate`` is False or ``y`` is None."""
     if not mi_gate or y is None or enc_df is None or enc_df.empty:
         return enc_df, accepted
     from ._unified_fe_gate import local_mi_gate
@@ -585,9 +561,7 @@ def pairwise_ratio_with_recipes(
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe]]:
     """Append ratio columns to X and emit one recipe per accepted pair.
 
-    ``mi_gate=True`` (with ``y``) applies the Tier-1 local MI floor (Layer 91)
-    over the O(p^2) ordered-pair ratio pool - the most explosion-prone L38
-    emitter.
+    ``mi_gate=True`` (with ``y``) applies the Tier-1 local MI floor (Layer 91) over the O(p^2) ordered-pair ratio pool - the most explosion-prone L38 emitter.
     """
     from .engineered_recipes import build_pairwise_ratio_recipe
 
@@ -669,8 +643,7 @@ def grouped_delta_with_recipes(
     y: Optional[np.ndarray] = None,
     reject_sink: Optional[Callable[..., None]] = None,
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe]]:
-    """Append grouped-delta + grouped-zscore columns and emit one recipe per
-    engineered column.
+    """Append grouped-delta + grouped-zscore columns and emit one recipe per engineered column.
 
     ``mi_gate=True`` (with ``y``) applies the Tier-1 local MI floor (Layer 91)
     over the 2*|num_cols| grouped-stat pool.

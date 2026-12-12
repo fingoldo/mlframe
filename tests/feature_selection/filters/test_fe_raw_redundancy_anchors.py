@@ -1,8 +1,6 @@
-"""Direct unit coverage for ``_fe_raw_redundancy_anchors.build_raw_redundancy_anchors``
-(mrmr_audit_2026-07-20 test_coverage.md #4) -- a 347-line function previously only exercised
-transitively via ``drop_redundant_raw_operands`` in the biz_value/adversarial test suites. Pins
-the four explicit early-return guards directly, plus the happy-path anchor/consumer/marginal
-context construction."""
+"""Direct unit coverage for ``_fe_raw_redundancy_anchors.build_raw_redundancy_anchors`` (mrmr_audit_2026-07-20 test_coverage.md #4) -- a 347-line function
+previously only exercised transitively via ``drop_redundant_raw_operands`` in the biz_value/adversarial test suites. Pins the four explicit early-return guards
+directly, plus the happy-path anchor/consumer/marginal context construction."""
 
 from __future__ import annotations
 
@@ -41,8 +39,7 @@ def _base_kwargs(n=200, seed=0):
 
 
 class TestEarlyReturnGuards:
-    """Each of the four explicit degenerate short-circuits must fire (and only those) rather than
-    proceeding into the anchor/consumer-map build."""
+    """Each of the four explicit degenerate short-circuits must fire (and only those) rather than proceeding into the anchor/consumer-map build."""
 
     def test_no_engineered_survivor_returns_early(self):
         """``sel`` contains only raw columns -- no engineered anchor exists to score raws against."""
@@ -59,16 +56,14 @@ class TestEarlyReturnGuards:
         assert ctx.early_return == ([2], [])
 
     def test_no_replayable_anchor_returns_early(self):
-        """``replayable_eng_names`` excludes the only engineered survivor -- it will not exist at
-        transform-time, so it can't anchor any raw's redundancy verdict."""
+        """``replayable_eng_names`` excludes the only engineered survivor -- it will not exist at transform-time, so it can't anchor any raw's redundancy verdict."""
         kw = _base_kwargs()
         kw["replayable_eng_names"] = set()
         ctx = build_raw_redundancy_anchors(**kw)
         assert ctx.early_return == ([0, 1, 2], [])
 
     def test_no_consumer_map_returns_early(self):
-        """The engineered column's name references no token from ``raw_name_set`` -- no raw is
-        actually a consumed operand of any surviving engineered feature."""
+        """The engineered column's name references no token from ``raw_name_set`` -- no raw is actually a consumed operand of any surviving engineered feature."""
         kw = _base_kwargs()
         kw["cols"] = ["a", "b", "unrelated_feature"]
         ctx = build_raw_redundancy_anchors(**kw)
@@ -104,8 +99,7 @@ class TestHappyPathContext:
         assert len(first) == 3 and all(np.isfinite(v) for v in first)
 
     def test_raw_is_signal_bearing_detects_the_true_predictor(self):
-        """Raw 'a' drives the target (y = a > 4); it should register as signal-bearing, while a raw
-        that consumes no relationship with y at all (constant) should not."""
+        """Raw 'a' drives the target (y = a > 4); it should register as signal-bearing, while a raw that consumes no relationship with y at all (constant) should not."""
         ctx = build_raw_redundancy_anchors(**_base_kwargs())
         assert ctx.raw_is_signal_bearing("a") is True
 
@@ -115,8 +109,7 @@ class TestHappyPathContext:
         assert ctx.raw_marginal("not_a_real_column") == (0.0, 0.0, 0.0)
 
     def test_raw_codes_and_raw_dev_agree_when_residency_is_off(self):
-        """With ``gate_resident=False``, ``raw_dev`` must return ``None`` (no device residency
-        requested) while ``raw_codes`` still returns the host int64 codes."""
+        """With ``gate_resident=False``, ``raw_dev`` must return ``None`` (no device residency requested) while ``raw_codes`` still returns the host int64 codes."""
         ctx = build_raw_redundancy_anchors(**_base_kwargs())
         codes = ctx.raw_codes("a", 0)
         dev = ctx.raw_dev("a", 0)
@@ -124,8 +117,7 @@ class TestHappyPathContext:
         assert dev is None
 
     def test_join_dev_returns_none_without_resident_codes(self):
-        """``join_dev`` must degrade to ``None`` (host-side join) when no operand carries a resident
-        device twin, rather than raising on a missing GPU/cupy dependency."""
+        """``join_dev`` must degrade to ``None`` (host-side join) when no operand carries a resident device twin, rather than raising on a missing GPU/cupy dependency."""
         ctx = build_raw_redundancy_anchors(**_base_kwargs())
         assert ctx.join_dev(None, None) is None
         assert ctx.join_dev() is None

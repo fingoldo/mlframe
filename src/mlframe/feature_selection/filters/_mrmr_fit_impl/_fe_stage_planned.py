@@ -115,7 +115,8 @@ def run_planned_lanes(
 ) -> "list[Any] | None":
     """The results of ``lanes`` (in lane order) run on the plan of ``specs``, or ``None`` when no plan could be made (nothing ran).
 
-    A lane is called with a stand-in estimator and must keep its own state (the callers fold it in their fixed order). ``report`` receives the plan and the realized times."""
+    A lane is called with a stand-in estimator and must keep its own state (the callers fold it in their fixed order). ``report`` receives the plan and the realized times.
+    """
     names = [s.name for s in specs]
     if len(lanes) != len(specs) or len(set(names)) != len(names):
         raise ValueError("one spec with a distinct name per lane")

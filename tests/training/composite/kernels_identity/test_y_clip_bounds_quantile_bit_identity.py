@@ -1,14 +1,11 @@
 """`_y_train_clip_bounds` must be bit-identical to the two-call form it replaced -- measured on the function.
 
-The single `np.quantile(finite, (0.001, 0.999))` call does one sort instead of two, and the claim attached
-to it is bit-identity, not approximation. The test that carried that claim did not check it: it declared a
-`_reference_bounds` helper nothing ever called, and then compared `np.quantile(y, 0.001)` against
-`np.quantile(y, (0.001, 0.999))[0]` -- a numpy-versus-numpy identity that holds whatever production does.
-It imported `_y_train_clip_bounds` and never called it, so changing the probability pair, reverting to two
-separate calls, or dropping the `isfinite` filter all left it green.
+The single `np.quantile(finite, (0.001, 0.999))` call does one sort instead of two, and the claim attached to it is bit-identity, not approximation. The test
+that carried that claim did not check it: it declared a `_reference_bounds` helper nothing ever called, and then compared `np.quantile(y, 0.001)` against
+`np.quantile(y, (0.001, 0.999))[0]` -- a numpy-versus-numpy identity that holds whatever production does. It imported `_y_train_clip_bounds` and never called
+it, so changing the probability pair, reverting to two separate calls, or dropping the `isfinite` filter all left it green.
 
-The NaN filter and the degenerate-span branch had no coverage at all: the one test that did reach
-production used all-finite, non-constant input.
+The NaN filter and the degenerate-span branch had no coverage at all: the one test that did reach production used all-finite, non-constant input.
 """
 
 from __future__ import annotations
@@ -86,8 +83,7 @@ def test_the_envelope_is_asymmetric_in_the_documented_direction():
 def test_one_sort_is_not_slower_than_two():
     """The perf sentinel now times the function rather than two local lambdas.
 
-    A generous bound: this is guarding against an accidental revert to two sorts, not measuring a speedup,
-    and the machine may be loaded.
+    A generous bound: this is guarding against an accidental revert to two sorts, not measuring a speedup, and the machine may be loaded.
     """
     rng = np.random.default_rng(0)
     y = rng.standard_normal(200_000).astype(np.float64)

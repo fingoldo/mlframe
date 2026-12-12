@@ -1,11 +1,9 @@
 """Bench: feature-importance permutation strategies for a NN regressor.
 
 Three variants on the same task:
-  A) sklearn permutation_importance, n_jobs=1 (current default).
-  B) sklearn permutation_importance, n_jobs=-1 (joblib loky workers).
-  C) custom batched-permutation kernel -- single process, ONE predict
-     call per feature with n_repeats × n_rows rows stacked, where each
-     n_rows slice has column j shuffled by a distinct permutation.
+  A) sklearn permutation_importance, n_jobs=1 (current default). B) sklearn permutation_importance, n_jobs=-1 (joblib loky workers). C) custom batched-permutation
+  kernel -- single process, ONE predict
+     call per feature with n_repeats × n_rows rows stacked, where each n_rows slice has column j shuffled by a distinct permutation.
 
 Metrics: wall time, peak-process RSS delta, FI agreement (correlation
 to variant A so we know B/C compute the same thing modulo noise).
@@ -28,9 +26,8 @@ _RNG = np.random.default_rng(20260526)
 
 
 # --------------------------------------------------------------------------
-# Fixture: tiny PyTorch MLP that quacks like a sklearn regressor + a
-# realistic-shape synthetic regression task. Avoids the full Lightning
-# stack so the bench measures the FI loop overhead, not the trainer.
+# Fixture: tiny PyTorch MLP that quacks like a sklearn regressor + a realistic-shape synthetic regression task. Avoids the full Lightning stack so the bench
+# measures the FI loop overhead, not the trainer.
 # --------------------------------------------------------------------------
 
 class _TorchMLPRegressor:
@@ -72,9 +69,7 @@ class _TorchMLPRegressor:
         self.net.eval()
         with torch.no_grad():
             X_t = torch.as_tensor(np.asarray(X), dtype=torch.float32)
-            # Batch huge tensors so a 200x5k forward pass doesn't blow
-            # CPU cache; this mirrors what a real Lightning predict
-            # loop would do (predict_batch_size resolver, etc).
+            # Batch huge tensors so a 200x5k forward pass doesn't blow CPU cache; this mirrors what a real Lightning predict loop would do (predict_batch_size resolver, etc).
             BATCH = 8192
             outs = []
             for i in range(0, X_t.shape[0], BATCH):
@@ -127,19 +122,13 @@ def variant_sklearn(model, X, y, *, n_repeats: int, n_jobs: int, seed: int = 0):
 def variant_batched(model, X, y, *, n_repeats: int, seed: int = 0):
     """One predict call per feature, with n_repeats stacked permutations.
 
-    Memory per call: n_repeats × n_rows × n_features × dtype_size. For
-    5k × 200 × 5 × 4B = 20 MB -- harmless. The big win is replacing
-    n_features × n_repeats predict invocations with n_features (each
-    batched n_repeats × larger). PyTorch forward time scales sub-
-    linearly with batch size (constant per-call overhead), so wall
-    time drops near-linearly in n_repeats.
+    Memory per call: n_repeats × n_rows × n_features × dtype_size. For 5k × 200 × 5 × 4B = 20 MB -- harmless. The big win is replacing n_features × n_repeats
+    predict invocations with n_features (each batched n_repeats × larger). PyTorch forward time scales sub-linearly with batch size (constant per-call overhead), so
+    wall time drops near-linearly in n_repeats.
 
     Invariant: at the start of every j-iteration the batched buffer
-    holds the ORIGINAL X tiled n_repeats times. We permute column j
-    only, predict, then restore column j to the original values before
-    moving to j+1. Prior versions reset only column j between
-    iterations and leaked permuted columns 0..j-1 forward, producing
-    "all-features shuffled" scores instead of single-feature
+    holds the ORIGINAL X tiled n_repeats times. We permute column j only, predict, then restore column j to the original values before moving to j+1. Prior versions
+    reset only column j between iterations and leaked permuted columns 0..j-1 forward, producing "all-features shuffled" scores instead of single-feature
     importances.
     """
     from sklearn.metrics import r2_score
@@ -152,8 +141,7 @@ def variant_batched(model, X, y, *, n_repeats: int, seed: int = 0):
     baseline_score = r2_score(y, baseline_pred)
     importances = np.zeros(n_features, dtype=np.float64)
 
-    # Pristine tiled buffer; column j gets temporarily permuted then
-    # restored each iteration.
+    # Pristine tiled buffer; column j gets temporarily permuted then restored each iteration.
     batched_X = np.tile(X, (n_repeats, 1))
     y_tiled = np.tile(y, n_repeats)
 
@@ -192,19 +180,15 @@ def _agreement(a: np.ndarray, b: np.ndarray) -> float:
 def variant_multi_feature_batched(model, X, y, *, n_repeats: int, chunk_size: int = 16, seed: int = 0):
     """Multi-feature batched: K features in one predict call.
 
-    Builds a giant (K * n_repeats * n_rows, n_features) batch where
-    for each (feature j in the chunk, repeat r) slot, only column j
-    is permuted (others left intact). One predict call yields scores
-    for K features × n_repeats permutations at once.
+    Builds a giant (K * n_repeats * n_rows, n_features) batch where for each (feature j in the chunk, repeat r) slot, only column j is permuted (others left
+    intact). One predict call yields scores for K features × n_repeats permutations at once.
 
     Memory per call: K * n_repeats * n_rows * n_features * dtype.
     K=16, n_repeats=5, n_rows=5000, n_features=200, float32:
       16 * 5 * 5000 * 200 * 4 = 320 MB -- bounded by chunk_size.
 
-    Wins over single-feature batched: 1/K fewer predict invocations
-    -> further amortises per-call overhead. Wins biggest when
-    per-call overhead is large relative to per-row matmul cost
-    (small models, GPU launch overhead, distributed batches).
+    Wins over single-feature batched: 1/K fewer predict invocations -> further amortises per-call overhead. Wins biggest when per-call overhead is large relative to
+    per-row matmul cost (small models, GPU launch overhead, distributed batches).
     """
     from sklearn.metrics import r2_score
     rng = np.random.default_rng(seed)
@@ -219,8 +203,7 @@ def variant_multi_feature_batched(model, X, y, *, n_repeats: int, chunk_size: in
     for chunk_start in range(0, n_features, chunk_size):
         chunk_end = min(chunk_start + chunk_size, n_features)
         k = chunk_end - chunk_start
-        # Build (k * n_repeats, n_rows, n_features). Each (j, r) slot
-        # has column (chunk_start + j) permuted with a fresh permutation.
+        # Build (k * n_repeats, n_rows, n_features). Each (j, r) slot has column (chunk_start + j) permuted with a fresh permutation.
         batched_X = np.tile(X, (k * n_repeats, 1))
         for slot, j in enumerate(range(chunk_start, chunk_end)):
             for r in range(n_repeats):
@@ -242,11 +225,9 @@ def variant_multi_feature_batched(model, X, y, *, n_repeats: int, chunk_size: in
 def variant_thread_pool(model, X, y, *, n_repeats: int, seed: int = 0):
     """Custom permutation loop with joblib threading backend.
 
-    PyTorch's matmul / conv ops release the GIL in their C++ kernels,
-    so a thread pool runs N predicts truly in parallel WITHOUT pickling
-    the model or X (no IPC overhead). Whether this wins depends on the
-    BLAS configuration -- MKL / OpenBLAS already saturate cores on a
-    single forward pass, so per-feature threading may not stack on top.
+    PyTorch's matmul / conv ops release the GIL in their C++ kernels, so a thread pool runs N predicts truly in parallel WITHOUT pickling the model or X (no IPC
+    overhead). Whether this wins depends on the BLAS configuration -- MKL / OpenBLAS already saturate cores on a single forward pass, so per-feature threading may
+    not stack on top.
     """
     from joblib import Parallel, delayed
     from sklearn.metrics import r2_score
@@ -281,11 +262,9 @@ def variant_thread_pool(model, X, y, *, n_repeats: int, seed: int = 0):
 
 
 def variant_cuda_batched(model, X, y, *, n_repeats: int, chunk_size: int = 16, seed: int = 0):
-    """GPU torch variant: model.net on CUDA, batched permutation
-    indices on GPU, single H2D for X, all forward passes on device.
+    """GPU torch variant: model.net on CUDA, batched permutation indices on GPU, single H2D for X, all forward passes on device.
 
-    Requires the model to expose ``.net`` (the torch.nn.Module) and
-    for cuda to be available. Skipped otherwise.
+    Requires the model to expose ``.net`` (the torch.nn.Module) and for cuda to be available. Skipped otherwise.
     """
     import torch
     if not torch.cuda.is_available():
@@ -385,15 +364,11 @@ def _run_scenario(n_rows: int, n_features: int, n_repeats: int, *, do_njobs: boo
 
 
 def main():
-    # Production-shape scenario: TVT-like 206 features, 5k test rows.
-    # ``do_njobs=False``: variant B (sklearn n_jobs=-1) was already
-    # benched + rejected (3-4x slower on Windows due to torch DLL
-    # pickling per worker + paging-file overflow under concurrent
-    # joblib load). Skipping here so the new C/D/E/F comparison runs.
+    # Production-shape scenario: TVT-like 206 features, 5k test rows. ``do_njobs=False``: variant B (sklearn n_jobs=-1) was already benched + rejected (3-4x slower on
+    # Windows due to torch DLL pickling per worker + paging-file overflow under concurrent joblib load). Skipping here so the new C/D/E/F comparison runs.
     _run_scenario(n_rows=5000, n_features=200, n_repeats=5, do_njobs=False)
 
-    # n_repeats sweep -- the larger n_repeats, the more per-call
-    # overhead the batched variant amortises.
+    # n_repeats sweep -- the larger n_repeats, the more per-call overhead the batched variant amortises.
     for nr in (3, 10, 20):
         _run_scenario(n_rows=5000, n_features=200, n_repeats=nr)
 

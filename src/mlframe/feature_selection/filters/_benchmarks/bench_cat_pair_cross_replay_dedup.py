@@ -7,14 +7,10 @@ Context
 -------
 ``apply_cat_pair_cross`` (replay) currently does:
     np.array([_value_for_pair(cats_i[r], cats_j[r]) for r in range(n)], ...)
-i.e. an INDEXED per-row loop (``cats_i[r]`` / ``cats_j[r]`` are numpy
-__getitem__ calls, each boxing a Python object). A prior 2026-06-02 attempt at
-a factorize-fold DEDUP was 0.9x (3 hashing passes). This bench instead tests a
-pure micro-rewrite of the SAME per-row loop that removes the two per-row numpy
-__getitem__ boxings by iterating with ``zip(cats_i.tolist(), cats_j.tolist())``
--- ``.tolist()`` boxes the whole object array to Python objects in ONE C pass,
-then ``zip`` yields already-boxed Python objects (no per-row numpy indexing).
-Bit-identical by construction (same values, same order, same dict.get).
+i.e. an INDEXED per-row loop (``cats_i[r]`` / ``cats_j[r]`` are numpy __getitem__ calls, each boxing a Python object). A prior 2026-06-02 attempt at a
+factorize-fold DEDUP was 0.9x (3 hashing passes). This bench instead tests a pure micro-rewrite of the SAME per-row loop that removes the two per-row numpy
+__getitem__ boxings by iterating with ``zip(cats_i.tolist(), cats_j.tolist())`` -- ``.tolist()`` boxes the whole object array to Python objects in ONE C pass,
+then ``zip`` yields already-boxed Python objects (no per-row numpy indexing). Bit-identical by construction (same values, same order, same dict.get).
 """
 from __future__ import annotations
 
@@ -40,8 +36,7 @@ def old_replay(cats_i, cats_j, mapping, sentinel):
 
 
 def new_replay(cats_i, cats_j, mapping, sentinel):
-    # ``.tolist()`` boxes each object array to a Python list in ONE C pass; the
-    # zip then yields pre-boxed Python objects -- no per-row numpy __getitem__.
+    # ``.tolist()`` boxes each object array to a Python list in ONE C pass; the zip then yields pre-boxed Python objects -- no per-row numpy __getitem__.
     get = mapping.get
     return np.array(
         [float(get((si, sj), sentinel)) for si, sj in zip(cats_i.tolist(), cats_j.tolist())],

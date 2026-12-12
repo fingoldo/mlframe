@@ -1,8 +1,7 @@
 """Measurement-backed backend selection for ``odds_ratio_combine`` via ``kernel_tuning_cache``.
 
-Per the project's "integrate with kernel_tuning_cache, do NOT hardcode" rule: the choice between
-njit-single-thread / njit-parallel / cupy-GPU for ``odds_ratio_combine`` genuinely depends on both input
-shape AND host hardware (measured on this dev box, 2026-07-03):
+Per the project's "integrate with kernel_tuning_cache, do NOT hardcode" rule: the choice between njit-single-thread / njit-parallel / cupy-GPU for
+``odds_ratio_combine`` genuinely depends on both input shape AND host hardware (measured on this dev box, 2026-07-03):
 
     n=1,000    k=10: njit_single wins  (0.02ms  vs njit_par 0.09ms vs gpu_resident 0.39ms)
     n=100,000  k=20: gpu wins          (5.23ms  vs njit_par 8.38ms vs njit_single 48.3ms)
@@ -12,23 +11,19 @@ The cupy figures above were taken with the input already on the device and are k
 the kernel itself costs. They are NOT the numbers the tuner now produces: production calls this with a host
 array, so the tuner times the upload and the download too, and the cupy column is correspondingly slower.
 
-None of the three backends dominates uniformly, and the crossovers depend on the host's CPU core count / GPU
-model — exactly the scenario ``pyutilz.performance.kernel_tuning.cache.KernelTuningCache`` exists for. This
-module routes the choice through that cache, with a real (not placeholder) tuner that measures all
-available backends at the ACTUAL call shape on first use. The sweep runs via ``async_sweep=True`` so it
-NEVER blocks the caller's hot path: the first call at a new shape gets the size-threshold fallback
-immediately while the sweep measures in a background thread and persists the winner for subsequent calls
-(this process and every future process on this host).
+None of the three backends dominates uniformly, and the crossovers depend on the host's CPU core count / GPU model — exactly the scenario
+``pyutilz.performance.kernel_tuning.cache.KernelTuningCache`` exists for. This module routes the choice through that cache, with a real (not placeholder) tuner
+that measures all available backends at the ACTUAL call shape on first use. The sweep runs via ``async_sweep=True`` so it NEVER blocks the caller's hot path:
+the first call at a new shape gets the size-threshold fallback immediately while the sweep measures in a background thread and persists the winner for
+subsequent calls (this process and every future process on this host).
 
 Env override: ``MLFRAME_ODDS_COMBINE_BACKEND=njit_single|njit_parallel|cupy``.
 
-This module does NOT also check ``MLFRAME_DISABLE_GPU`` - that convention (``feature_selection.filters.
-_gpu_policy.gpu_globally_disabled``) is used exclusively via relative imports from within
-``feature_selection/filters/**`` (verified by grep: every call site lives there), so it is a
-package-internal convention for that subsystem, not a repo-wide contract. A caller who wants CPU-only
-odds-ratio combination uses this module's own ``MLFRAME_ODDS_COMBINE_BACKEND`` override, or the CUDA
-runtime's own ``CUDA_VISIBLE_DEVICES=""`` (already respected implicitly, since a cupy call simply fails
-and falls back to CPU when no device is visible).
+This module does NOT also check ``MLFRAME_DISABLE_GPU`` - that convention (``feature_selection.filters. _gpu_policy.gpu_globally_disabled``) is used exclusively
+via relative imports from within ``feature_selection/filters/**`` (verified by grep: every call site lives there), so it is a package-internal convention for
+that subsystem, not a repo-wide contract. A caller who wants CPU-only odds-ratio combination uses this module's own ``MLFRAME_ODDS_COMBINE_BACKEND`` override,
+or the CUDA runtime's own ``CUDA_VISIBLE_DEVICES=""`` (already respected implicitly, since a cupy call simply fails and falls back to CPU when no device is
+visible).
 """
 from __future__ import annotations
 
@@ -84,12 +79,10 @@ def _make_tuner(n: int, k: int) -> Callable[[], list[dict]]:
 
             def _gpu_call() -> object:
                 """Run one end-to-end odds-ratio-combine pass, host array in and host array out."""
-                # The upload and the download are INSIDE the timed region because production's
-                # ``_odds_combine_cupy`` is a host-array-in, host-array-out call: it pays cp.asarray on entry and
-                # cp.asnumpy on exit every time. Hoisting the transfer out measures a GPU-resident workload the
-                # production path never runs, and the persisted crossover then over-selects cupy. The sibling
-                # votenrank/_confidence_gated_blend_ktc_dispatch.py already times it this way. cp.asnumpy is a
-                # blocking copy, so it synchronises the stream on its own -- no explicit synchronize needed.
+                # The upload and the download are INSIDE the timed region because production's ``_odds_combine_cupy`` is a host-array-in, host-array-out call: it pays cp.asarray
+                # on entry and cp.asnumpy on exit every time. Hoisting the transfer out measures a GPU-resident workload the production path never runs, and the persisted
+                # crossover then over-selects cupy. The sibling votenrank/_confidence_gated_blend_ktc_dispatch.py already times it this way. cp.asnumpy is a blocking copy, so it
+                # synchronises the stream on its own -- no explicit synchronize needed.
                 p_gpu = cp.asarray(p)
                 p_c = cp.clip(p_gpu, 1e-7, 1.0 - 1e-7)
                 logits = cp.log(p_c / (1.0 - p_c))

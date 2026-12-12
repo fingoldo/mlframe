@@ -1,46 +1,35 @@
 """Layer 77: QUADRUPLET cross-basis FE.
 
-Extends the Layer 22 pair-cross-basis path and the Layer 56 triplet path
-to FOUR legs: ``basis_a(x_i) * basis_b(x_j) * basis_c(x_k) * basis_d(x_l)``.
+Extends the Layer 22 pair-cross-basis path and the Layer 56 triplet path to FOUR legs: ``basis_a(x_i) * basis_b(x_j) * basis_c(x_k) * basis_d(x_l)``.
 
 Why quadruplets matter
 ----------------------
 
-The pair path (Layer 22) captures bilinear interactions. The triplet
-path (Layer 56) captures ``y = sign(x_i * x_j * x_k)`` (3-way XOR /
-volume targets). Layer 77 reaches the next tier:
+The pair path (Layer 22) captures bilinear interactions. The triplet path (Layer 56) captures ``y = sign(x_i * x_j * x_k)`` (3-way XOR / volume targets). Layer
+77 reaches the next tier:
 
-* 4-way XOR ``y = sign(x_1 * x_2 * x_3 * x_4)`` - every triplet
-  marginal MI is zero by symmetry (the 4th leg randomises balanced),
-  so the Layer 56 triplet stage cannot find it. Only the cell
-  ``He_1*He_1*He_1*He_1`` carries signal.
+* 4-way XOR ``y = sign(x_1 * x_2 * x_3 * x_4)`` - every triplet marginal MI is zero by symmetry (the 4th leg randomises balanced), so the Layer 56 triplet stage
+  cannot find it. Only the cell ``He_1*He_1*He_1*He_1`` carries signal.
 
-* Real-world ``revenue = price * qty * count * discount`` style
-  decompositions where each leg is centred and the multiplicative
-  structure surfaces only at the 4-way order.
+* Real-world ``revenue = price * qty * count * discount`` style decompositions where each leg is centred and the multiplicative structure surfaces only at the
+  4-way order.
 
 Cost guard
 ----------
 
 Quadruplet enumeration is O(p^4 * deg^4). Two safety knobs:
 
-1. ``seed_count`` (caller-level): rank source columns by univariate MI,
-   keep top-N, enumerate quadruplets only from that subset. At
-   seed_count=4 we get C(4,4)=1 quadruplet * deg^4 cells. At
-   seed_count=5 we get C(5,4)=5 * deg^4 cells. Bounded regardless of
-   input width.
+1. ``seed_count`` (caller-level): rank source columns by univariate MI, keep top-N, enumerate quadruplets only from that subset. At seed_count=4 we get C(4,4)=1
+   quadruplet * deg^4 cells. At seed_count=5 we get C(5,4)=5 * deg^4 cells. Bounded regardless of input width.
 
-2. Default ``max_degree=1`` in the MRMR ctor wiring. ``He_1^4`` IS the
-   dominant 4-way interaction signal for every multiplicative 4-way
-   target the literature pins; max_degree>=2 multiplies cell count by
-   16 for marginal MI lift on synthetic 4-way XOR / volume targets.
+2. Default ``max_degree=1`` in the MRMR ctor wiring. ``He_1^4`` IS the dominant 4-way interaction signal for every multiplicative 4-way target the literature
+   pins; max_degree>=2 multiplies cell count by 16 for marginal MI lift on synthetic 4-way XOR / volume targets.
 
 Recipe parity
 -------------
 
-Each appended quadruplet column is backed by an ``orth_quadruplet_cross``
-``EngineeredRecipe`` so ``MRMR.transform`` replays it deterministically
-from the source columns alone (no y reference).
+Each appended quadruplet column is backed by an ``orth_quadruplet_cross`` ``EngineeredRecipe`` so ``MRMR.transform`` replays it deterministically from the
+source columns alone (no y reference).
 """
 
 from __future__ import annotations
@@ -96,9 +85,8 @@ def _quadruplet_eng_col_name(
 ) -> str:
     """Stable naming: ``"{col_i}*{col_j}*{col_k}*{col_l}__He{a}_He{b}_He{c}_He{d}"``.
 
-    Mirrors the Layer 22 pair / Layer 56 triplet naming convention with
-    a fourth leg. Per-leg basis round-trips via the recipe's ``extra``
-    dict, not the name (the name uses leg-1's basis code for stability).
+    Mirrors the Layer 22 pair / Layer 56 triplet naming convention with a fourth leg. Per-leg basis round-trips via the recipe's ``extra`` dict, not the name (the
+    name uses leg-1's basis code for stability).
     """
     return leg_eng_col_name((col_i, col_j, col_k, col_l), _BASIS_CODE.get(basis, basis), (deg_a, deg_b, deg_c, deg_d))
 
@@ -209,30 +197,22 @@ def generate_quadruplet_cross_basis_features(
     basis: str = "auto",
     min_degree: int = 1,
 ) -> pd.DataFrame:
-    """For each (col_i, col_j, col_k, col_l) quadruplet and each
-    (deg_a, deg_b, deg_c, deg_d) in [min_degree..max_degree]^4, emit
-    ``basis_a(x_i) * basis_b(x_j) * basis_c(x_k) * basis_d(x_l)`` as a
-    new column.
+    """For each (col_i, col_j, col_k, col_l) quadruplet and each (deg_a, deg_b, deg_c, deg_d) in [min_degree..max_degree]^4, emit ``basis_a(x_i) * basis_b(x_j) *
+    basis_c(x_k) * basis_d(x_l)`` as a new column.
 
     Parameters
     ----------
     X : DataFrame
         Source frame. All four legs of every quadruplet must be numeric.
     quadruplets : sequence of (col_i, col_j, col_k, col_l)
-        Column quadruplets to expand. Multiplication is commutative;
-        pass each unordered quadruplet once. Self-aliased quadruplets
-        (any two legs equal) are skipped.
+        Column quadruplets to expand. Multiplication is commutative; pass each unordered quadruplet once. Self-aliased quadruplets (any two legs equal) are skipped.
     max_degree : int
-        Maximum degree per leg. Default 1: ``He_1^4`` captures every
-        multiplicative 4-way target (4-way XOR, volume). max_degree=2
-        emits 2^4=16 cells per quadruplet; rarely worth the combinatorial
-        blowup on synthetic targets, may help on curved 4-way manifolds.
+        Maximum degree per leg. Default 1: ``He_1^4`` captures every multiplicative 4-way target (4-way XOR, volume). max_degree=2 emits 2^4=16 cells per quadruplet;
+        rarely worth the combinatorial blowup on synthetic targets, may help on curved 4-way manifolds.
     basis : {'auto', 'hermite', 'legendre', 'chebyshev', 'laguerre'}
         Routed per-column via ``basis_route_by_moments`` when ``'auto'``.
     min_degree : int
-        Minimum degree per leg. Default 1 - degree 0 produces a leg
-        equal to the constant, collapsing the quadruplet to a triplet
-        which is already covered by Layer 56.
+        Minimum degree per leg. Default 1 - degree 0 produces a leg equal to the constant, collapsing the quadruplet to a triplet which is already covered by Layer 56.
 
     Returns
     -------
@@ -268,12 +248,11 @@ def generate_quadruplet_cross_basis_features(
         if not (fe_column_is_numeric(X, col_i) and fe_column_is_numeric(X, col_j) and fe_column_is_numeric(X, col_k) and fe_column_is_numeric(X, col_l)):
             continue
         _dt = np.float64  # Intentional float64: the recipe replay applies the frozen params at float64, so the fit-time values are built on the same axis
-        # np.array (copy=True): X[col].to_numpy() can alias the DataFrame's backing block - e.g. a
-        # zero-copy Arrow-backed view or a frozen MRMR-fit-cache array reused via fe_append_columns from
-        # an earlier stage - and the np.copyto NaN-fill below would then either mutate the CALLER's X or
-        # raise "assignment destination is read-only" on a genuinely read-only block. A fresh copy (matching
-        # the sibling pair-cross / GPU-resident generators' established pattern) keeps the fill local and safe.
-        # a column recurs in many quadruplets: its filled copy and its routed basis are made once per call (the copy is never written after the fill, and the route depends on the column only)
+        # np.array (copy=True): X[col].to_numpy() can alias the DataFrame's backing block - e.g. a zero-copy Arrow-backed view or a frozen MRMR-fit-cache array reused via
+        # fe_append_columns from an earlier stage - and the np.copyto NaN-fill below would then either mutate the CALLER's X or raise "assignment destination is
+        # read-only" on a genuinely read-only block. A fresh copy (matching the sibling pair-cross / GPU-resident generators' established pattern) keeps the fill local
+        # and safe. a column recurs in many quadruplets: its filled copy and its routed basis are made once per call (the copy is never written after the fill, and the
+        # route depends on the column only)
         x_i, basis_i = _leg_column(leg_cache, X, col_i, _dt, basis)
         x_j, basis_j = _leg_column(leg_cache, X, col_j, _dt, basis)
         x_k, basis_k = _leg_column(leg_cache, X, col_k, _dt, basis)
@@ -294,9 +273,8 @@ def generate_quadruplet_cross_basis_features(
                 col_l,
             )
             continue
-        # A 4-way basis product is even more overflow-prone than the pair-cross 2-way product; suppress
-        # the resulting numpy RuntimeWarnings and scrub the product below rather than leaving a
-        # non-finite value to surface as a silent NaN downstream (mirrors generate_pair_cross_basis_features).
+        # A 4-way basis product is even more overflow-prone than the pair-cross 2-way product; suppress the resulting numpy RuntimeWarnings and scrub the product below
+        # rather than leaving a non-finite value to surface as a silent NaN downstream (mirrors generate_pair_cross_basis_features).
         _emit_quadruplet_products(
             out_cols,
             cache,
@@ -335,9 +313,8 @@ _QUADRUPLET_SCORE_EMPTY_COLS = [
 
 
 def _quadruplet_device_col_specs(eng_columns, raw_cols):
-    """Per-column device leg specs aligned 1:1 with ``eng_columns`` for the quadruplet family (4 legs),
-    recovering ``(col, degree)`` per leg from each ``"{i}*{j}*{k}*{l}__{a}_{b}_{c}_{d}"`` name. ``None`` if ANY
-    column does not resolve to exactly four legs."""
+    """Per-column device leg specs aligned 1:1 with ``eng_columns`` for the quadruplet family (4 legs), recovering ``(col, degree)`` per leg from each
+    ``"{i}*{j}*{k}*{l}__{a}_{b}_{c}_{d}"`` name. ``None`` if ANY column does not resolve to exactly four legs."""
     from ._orthogonal_univariate_fe._gpu_resident_cross_basis import _parse_code_deg
 
     specs = []
@@ -370,17 +347,13 @@ def score_quadruplet_cross_basis_by_mi_uplift(
     nbins: int = 10,
     basis: str = "auto",
 ) -> pd.DataFrame:
-    """Score each quadruplet-cross-basis column by MI uplift vs the BEST
-    of the four raw source columns.
+    """Score each quadruplet-cross-basis column by MI uplift vs the BEST of the four raw source columns.
 
-    Mirrors ``score_triplet_cross_basis_by_mi_uplift`` with a fourth leg.
-    Baseline is ``max(MI(x_i;y), MI(x_j;y), MI(x_k;y), MI(x_l;y))`` - a
-    real 4-way interaction must beat the BEST individual leg, not just
-    the worst, to count as genuine 4-way signal.
+    Mirrors ``score_triplet_cross_basis_by_mi_uplift`` with a fourth leg. Baseline is ``max(MI(x_i;y), MI(x_j;y), MI(x_k;y), MI(x_l;y))`` - a real 4-way interaction
+    must beat the BEST individual leg, not just the worst, to count as genuine 4-way signal.
 
-    ``basis`` mirrors the ``generate_quadruplet_cross_basis_features`` call that produced ``engineered_X`` so the
-    DEVICE-BORN STRICT-resident scorer re-routes each leg to the SAME basis the host generator used. Unused on
-    the host default path.
+    ``basis`` mirrors the ``generate_quadruplet_cross_basis_features`` call that produced ``engineered_X`` so the DEVICE-BORN STRICT-resident scorer re-routes each
+    leg to the SAME basis the host generator used. Unused on the host default path.
     """
     from ._fe_usability_signal import _crit_np_dtype
 
@@ -416,8 +389,7 @@ def score_quadruplet_cross_basis_by_mi_uplift(
         head = eng_name.rsplit("__", 1)[0] if "__" in eng_name else eng_name
         legs = head.split("*")
         if len(legs) != 4:
-            # Not a quadruplet column - skip (triplet/pair/univariate output
-            # mistakenly routed through this scorer would land here).
+            # Not a quadruplet column - skip (triplet/pair/univariate output mistakenly routed through this scorer would land here).
             continue
         col_i, col_j, col_k, col_l = legs
         baseline_i = float(raw_mi_map.get(col_i, 0.0))
@@ -466,11 +438,9 @@ def _quadruplet_null_engineered_mi_floor(
 ) -> float:
     """Permutation-null floor on the best quadruplet engineered MI.
 
-    The sigma-based noise floor needs a pool of candidates to estimate the spread of the null; with the
-    default ``top_quadruplet_seed_k=4`` the pool is a single product, so that floor degenerates to zero and
-    only the uplift and fraction-of-max gates remain, which a pure-noise product clears by chance. Shuffling
-    the target and taking the ``quantile`` of the per-permutation maxima gives the chance ceiling a winner
-    must exceed, independent of the pool size.
+    The sigma-based noise floor needs a pool of candidates to estimate the spread of the null; with the default ``top_quadruplet_seed_k=4`` the pool is a single
+    product, so that floor degenerates to zero and only the uplift and fraction-of-max gates remain, which a pure-noise product clears by chance. Shuffling the
+    target and taking the ``quantile`` of the per-permutation maxima gives the chance ceiling a winner must exceed, independent of the pool size.
     """
     rng = np.random.default_rng(
         _QUADRUPLET_NULL_SEED
@@ -522,10 +492,9 @@ def _quadruplet_seed_sources(X: pd.DataFrame, y: np.ndarray, cols: Optional[Sequ
         return []
     if cols is not None:
         return list(raw_cols_all[: int(seed_k)])
-    # Stage 1 (hybrid_orth_mi_fe) already ran a full raw-column MI batch internally and surfaced it per-source in
-    # uni_scores["baseline_mi"] (same y coercion, same raw-column universe when cols=None) - reuse it instead of a second full
-    # _mi_classif_batch pass; only recompute for a raw column uni_scores doesn't cover (skipped source: all-NaN / int-as-cat /
-    # dedup'd), so the ranking stays exactly selection-equivalent to the old always-recompute path.
+    # Stage 1 (hybrid_orth_mi_fe) already ran a full raw-column MI batch internally and surfaced it per-source in uni_scores["baseline_mi"] (same y coercion, same
+    # raw-column universe when cols=None) - reuse it instead of a second full _mi_classif_batch pass; only recompute for a raw column uni_scores doesn't cover
+    # (skipped source: all-NaN / int-as-cat / dedup'd), so the ranking stays exactly selection-equivalent to the old always-recompute path.
     _baseline_map: dict = {}
     if not uni_scores.empty:
         _baseline_map = uni_scores.groupby("source_col")["baseline_mi"].first().to_dict()
@@ -535,8 +504,7 @@ def _quadruplet_seed_sources(X: pd.DataFrame, y: np.ndarray, cols: Optional[Sequ
 
         y_arr = coerce_y_classif(y)
         _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-        # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a
-        # scope, shares this residual MI batch with sibling opt-in layers.
+        # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a scope, shares this residual MI batch with sibling opt-in layers.
         _baseline_map.update(cached_raw_mi_baseline(_missing, X[_missing].to_numpy(dtype=_dt), y_arr, nbins=nbins))
     raw_mi_arr = np.array([float(_baseline_map.get(c, 0.0)) for c in raw_cols_all])
     order = np.argsort(-raw_mi_arr, kind="stable")  # plug-in MI is quantised, so ties are real: break them by position, reproducibly
@@ -588,34 +556,25 @@ def hybrid_orth_mi_quadruplet_fe(
     quadruplet_null_n_perm: int = _QUADRUPLET_NULL_N_PERM,
     quadruplet_null_quantile: float = _QUADRUPLET_NULL_QUANTILE,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Two-stage hybrid: (1) univariate orthogonal-poly FE + MI-greedy,
-    then (2) cross-basis QUADRUPLET FE on the top-N raw source columns,
-    also MI-greedy.
+    """Two-stage hybrid: (1) univariate orthogonal-poly FE + MI-greedy, then (2) cross-basis QUADRUPLET FE on the top-N raw source columns, also MI-greedy.
 
-    Stage 1 reuses ``hybrid_orth_mi_fe`` (Layer 21). The quadruplet stage
-    enumerates ALL ordered-by-name C(N, 4) quadruplets over the seed pool.
+    Stage 1 reuses ``hybrid_orth_mi_fe`` (Layer 21). The quadruplet stage enumerates ALL ordered-by-name C(N, 4) quadruplets over the seed pool.
 
     Cost: enumerating quadruplets over full input would be O(p^4); the
-    seed_k cap turns it into O(seed_k^4) regardless of input width.
-    Default ``top_quadruplet_seed_k=4`` -> 1 quadruplet * 1 cell (deg 1)
-    = 1 candidate - bounded.
+    seed_k cap turns it into O(seed_k^4) regardless of input width. Default ``top_quadruplet_seed_k=4`` -> 1 quadruplet * 1 cell (deg 1) = 1 candidate - bounded.
 
     Parameters
     ----------
     X, y, cols, degrees, basis, top_k, min_uplift, min_abs_mi_frac, nbins
         Forwarded to the univariate ``hybrid_orth_mi_fe`` stage.
     quadruplet_max_degree : int
-        Max degree per leg in the quadruplet stage. Default 1 emits
-        exactly one cell per quadruplet (``He_1^4``).
+        Max degree per leg in the quadruplet stage. Default 1 emits exactly one cell per quadruplet (``He_1^4``).
     top_quadruplet_count : int
         How many quadruplet winners to append after the univariate winners.
     top_quadruplet_seed_k : int
-        How many top raw source columns to pull into the quadruplet seed
-        pool. With N=4 we enumerate C(4,4)=1; with N=5, C(5,4)=5.
+        How many top raw source columns to pull into the quadruplet seed pool. With N=4 we enumerate C(4,4)=1; with N=5, C(5,4)=5.
     quadruplet_min_uplift, quadruplet_min_abs_mi_frac : float
-        Two-gate thresholds for the quadruplet stage. Same semantics as
-        the univariate gates, compared against the BEST individual leg
-        MI as the baseline.
+        Two-gate thresholds for the quadruplet stage. Same semantics as the univariate gates, compared against the BEST individual leg MI as the baseline.
 
     Returns
     -------
@@ -724,9 +683,8 @@ def _quadruplet_cross_recipe(X: pd.DataFrame, name: str, legs: list, basis: str)
         )
         return None
     col_i, col_j, col_k, col_l = legs
-    # Value-construction (recovers the basis preprocess params for recipe replay): always
-    # double precision, matching the fresh-path's own dtype (see generate_quadruplet_cross_basis_features).
-    # Intentional float64: value construction is always f64 by design (matches the fresh-path dtype)
+    # Value-construction (recovers the basis preprocess params for recipe replay): always double precision, matching the fresh-path's own dtype (see
+    # generate_quadruplet_cross_basis_features). Intentional float64: value construction is always f64 by design (matches the fresh-path dtype)
     x_i, x_j, x_k, x_l = (_filled_f64(X[c]) for c in (col_i, col_j, col_k, col_l))
     if basis == "auto":
         try:
@@ -842,10 +800,8 @@ def hybrid_orth_mi_quadruplet_fe_with_recipes(
     quadruplet_min_abs_mi_frac: float = 0.1,
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_quadruplet_fe` but additionally returns
-    a flat list of recipes (univariate + quadruplet, in append order) so
-    that ``MRMR.transform`` can replay each engineered column from X
-    alone (no y).
+    """Same as :func:`hybrid_orth_mi_quadruplet_fe` but additionally returns a flat list of recipes (univariate + quadruplet, in append order) so that
+    ``MRMR.transform`` can replay each engineered column from X alone (no y).
     """
     X_aug, uni_scores, quad_scores = hybrid_orth_mi_quadruplet_fe(
         X,

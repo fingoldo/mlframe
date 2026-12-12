@@ -1,10 +1,9 @@
 """biz_value test for ``calibration.smoothed_override.apply_smoothed_override``.
 
-The win (4th_mechanisms-of-action-moa-prediction.md, Theo Viel): a confident-override rule is usually right
-but OCCASIONALLY wrong (a mislabeled ground truth, a stale lookup, an edge case). A hard override (a=1.0)
-gets the common "rule is right" case perfectly but is catastrophically wrong whenever the rule itself is
-wrong (the model's own prediction is discarded entirely). A convex blend (a=0.9) captures nearly all the
-benefit on the common case while bounding the damage when the rule is wrong -- net lower overall error.
+The win (4th_mechanisms-of-action-moa-prediction.md, Theo Viel): a confident-override rule is usually right but OCCASIONALLY wrong (a mislabeled ground truth, a
+stale lookup, an edge case). A hard override (a=1.0) gets the common "rule is right" case perfectly but is catastrophically wrong whenever the rule itself is
+wrong (the model's own prediction is discarded entirely). A convex blend (a=0.9) captures nearly all the benefit on the common case while bounding the damage
+when the rule is wrong -- net lower overall error.
 """
 
 from __future__ import annotations

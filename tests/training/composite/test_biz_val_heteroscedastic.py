@@ -1,9 +1,8 @@
 """Unit + biz_value + cProfile tests for HeteroscedasticCompositeEstimator.
 
 Covers: fit/predict shapes, positive predictive std, ~nominal interval coverage on a homoscedastic synthetic,
-params/clone roundtrip, degenerate (constant y, tiny n), the importorskipped ngboost path, and the biz_value
-contract -- per-row std correlates with the true local noise scale on a heteroscedastic synthetic AND a
-constant-width interval is beaten (lower Winkler) by the heteroscedastic one.
+params/clone roundtrip, degenerate (constant y, tiny n), the importorskipped ngboost path, and the biz_value contract -- per-row std correlates with the true
+local noise scale on a heteroscedastic synthetic AND a constant-width interval is beaten (lower Winkler) by the heteroscedastic one.
 """
 
 from __future__ import annotations

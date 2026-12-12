@@ -1,26 +1,20 @@
 """Layer 88 biz_value: per-group histogram + quantile FE with target-aware edges.
 
-NVIDIA cuDF Kaggle-Grandmaster technique #2 (companion to the Layer 87 grouped
-multi-stat aggregator). Where Layer 87 broadcasts a per-group scalar moment,
+NVIDIA cuDF Kaggle-Grandmaster technique #2 (companion to the Layer 87 grouped multi-stat aggregator). Where Layer 87 broadcasts a per-group scalar moment,
 Layer 88 captures the DISTRIBUTIONAL position of a row within its group:
 
 * percentile-rank-within-group -- empirical CDF position P(X <= x | group).
 * per-group IQR / p90-p10 spread.
-* target-aware per-group supervised bin index (OOF-fit MDLP edges that
-  maximise I(bin; y); leak-safe via K-fold OOF, edges refit on all rows for
-  the persisted recipe).
+* target-aware per-group supervised bin index (OOF-fit MDLP edges that maximise I(bin; y); leak-safe via K-fold OOF, edges refit on all rows for the persisted
+  recipe).
 
 Contracts pinned (real numbers, Bayes-feasible fixtures, never xfail):
 
-* Bimodal-per-group signal: y depends on which mode within the group x falls
-  in; percentile-rank-within-group captures it; raw x carries near-zero MI.
-* Quantile cache leak-safe: per-group edges identical across train/val/test
-  runs (hash check on the persisted recipe payload).
-* Target-aware bins beat fixed: target-aware per-group bin index >= fixed
-  quantile-rank bin in MI vs y.
+* Bimodal-per-group signal: y depends on which mode within the group x falls in; percentile-rank-within-group captures it; raw x carries near-zero MI.
+* Quantile cache leak-safe: per-group edges identical across train/val/test runs (hash check on the persisted recipe payload).
+* Target-aware bins beat fixed: target-aware per-group bin index >= fixed quantile-rank bin in MI vs y.
 * AUC lift on the bimodal-per-group fixture >= +0.05.
-* No y-leak: transform(X) is identical whether or not y is shuffled at fit;
-  recipe replay reads only X.
+* No y-leak: transform(X) is identical whether or not y is shuffled at fit; recipe replay reads only X.
 * Default disabled byte-identical.
 * Pickle / clone round-trips the recipes.
 
@@ -56,25 +50,21 @@ SEEDS = (1, 7, 13, 42, 101)
 
 
 def _build_bimodal_per_group(seed: int, n: int = 8000):
-    """Bimodal-WITHIN-group signal. Each group's x is a 2-component mixture
-    (a low mode and a high mode). y = which mode the row sits in. The two
-    modes' ABSOLUTE locations vary per group and overlap across groups, so the
-    raw global x is near-uninformative; only the within-group distributional
-    position (percentile-rank) separates the modes.
+    """Bimodal-WITHIN-group signal. Each group's x is a 2-component mixture (a low mode and a high mode). y = which mode the row sits in. The two modes' ABSOLUTE
+    locations vary per group and overlap across groups, so the raw global x is near-uninformative; only the within-group distributional position (percentile-rank)
+    separates the modes.
     """
     rng = np.random.default_rng(int(seed))
     n_groups = 10
     region = rng.integers(0, n_groups, n)
-    # Per-group base location (wide spread so groups overlap globally) and a
-    # per-group gap between the two modes.
+    # Per-group base location (wide spread so groups overlap globally) and a per-group gap between the two modes.
     base = rng.uniform(-10.0, 10.0, n_groups)
     gap = rng.uniform(2.0, 4.0, n_groups)
     spread = rng.uniform(0.4, 0.8, n_groups)  # within-mode std << gap
     mode = (rng.random(n) > 0.5).astype(int)  # 0 = low mode, 1 = high mode
     centre = base[region] + mode * gap[region]
     x = centre + spread[region] * rng.standard_normal(n)
-    # y is the mode (small label noise). Raw x can't tell modes apart because
-    # group base locations overlap; the within-group rank can.
+    # y is the mode (small label noise). Raw x can't tell modes apart because group base locations overlap; the within-group rank can.
     y = (mode + (rng.random(n) < 0.03) * (1 - 2 * mode)).astype(int)
     X = pd.DataFrame(
         {
@@ -88,9 +78,7 @@ def _build_bimodal_per_group(seed: int, n: int = 8000):
 
 
 def _build_within_group_rank(seed: int, n: int = 8000):
-    """y depends monotonically on the within-group percentile of x; group
-    location / scale vary widely so raw x is weak.
-    """
+    """y depends monotonically on the within-group percentile of x; group location / scale vary widely so raw x is weak."""
     rng = np.random.default_rng(int(seed))
     n_groups = 10
     region = rng.integers(0, n_groups, n)
@@ -149,9 +137,8 @@ class TestBimodalPerGroupSignal:
 
 
 def _hash_payload(recipe) -> str:
-    """Stable hash of a recipe's stored numeric payload (group edges / sorted
-    arrays + globals). Sorted JSON keys for determinism (memory: JSON hash must
-    sort keys)."""
+    """Stable hash of a recipe's stored numeric payload (group edges / sorted arrays + globals). Sorted JSON keys for determinism (memory: JSON hash must sort
+    keys)."""
     extra = dict(recipe.extra)
     payload = {
         k: v
@@ -171,10 +158,8 @@ def _hash_payload(recipe) -> str:
             "num_col",
         )
     }
-    # orjson always sorts keys deterministically via OPT_SORT_KEYS; ``default=float``
-    # coerces numpy / pandas scalars to plain float for the JSON encoder. Returns
-    # bytes (no .encode() needed). orjson is the project convention -- the
-    # test_no_stdlib_json_in_tests meta-linter enforces it.
+    # orjson always sorts keys deterministically via OPT_SORT_KEYS; ``default=float`` coerces numpy / pandas scalars to plain float for the JSON encoder. Returns
+    # bytes (no .encode() needed). orjson is the project convention -- the test_no_stdlib_json_in_tests meta-linter enforces it.
     blob = orjson.dumps(payload, option=orjson.OPT_SORT_KEYS, default=float)
     return hashlib.sha256(blob).hexdigest()
 
@@ -189,8 +174,7 @@ class TestQuantileCacheLeakSafe:
         )
 
         X, _y = _build_within_group_rank(7)
-        # Fitting the per-group quantile edges twice on the SAME train rows must
-        # reproduce byte-identical payloads (no RNG in the quantile path).
+        # Fitting the per-group quantile edges twice on the SAME train rows must reproduce byte-identical payloads (no RNG in the quantile path).
         _enc1, raw1 = generate_grouped_quantile_features(X, ["region"], ["x"])
         _enc2, raw2 = generate_grouped_quantile_features(X, ["region"], ["x"])
         from mlframe.feature_selection.filters.engineered_recipes import (
@@ -203,9 +187,7 @@ class TestQuantileCacheLeakSafe:
             assert _hash_payload(r1) == _hash_payload(r2), f"per-group quantile edges for {name!r} are non-deterministic across fits -- cache is not leak-safe."
 
     def test_replay_on_disjoint_split_uses_train_edges(self):
-        """Edges fit on TRAIN must NOT change when applied to a val/test split
-        -- the recipe payload is frozen at fit and replay reads only X.
-        """
+        """Edges fit on TRAIN must NOT change when applied to a val/test split -- the recipe payload is frozen at fit and replay reads only X."""
         from mlframe.feature_selection.filters._grouped_quantile_fe import (
             generate_grouped_quantile_features,
         )
@@ -233,9 +215,8 @@ class TestQuantileCacheLeakSafe:
 
 def _fixed_within_group_quantile_bins(X, group_col, num_col, n_bins):
     """Baseline: fixed equal-frequency (quantile) bin index WITHIN each group,
-    at the same ``n_bins`` budget as the target-aware binner. This is the fair
-    apples-to-apples comparator -- both use the same number of per-group bins;
-    only the EDGE PLACEMENT differs (fixed quantile vs supervised I(bin; y)).
+    at the same ``n_bins`` budget as the target-aware binner. This is the fair apples-to-apples comparator -- both use the same number of per-group bins; only the
+    EDGE PLACEMENT differs (fixed quantile vs supervised I(bin; y)).
     """
     g = X[group_col].astype(object).map(str).to_numpy()
     x = np.asarray(X[num_col].to_numpy(), dtype=np.float64)
@@ -255,9 +236,8 @@ class TestTargetAwareBeatsFixed:
     """Target-aware supervised per-group bins match or beat fixed equal-frequency bins in MI vs y."""
 
     def test_target_aware_bin_ge_fixed_quantile_bin_mi(self):
-        """Target-aware supervised per-group bins (edges chosen to maximise
-        I(bin; y)) must match or beat fixed equal-frequency per-group bins at
-        the SAME bin budget in MI vs y -- the IT enhancement's whole point.
+        """Target-aware supervised per-group bins (edges chosen to maximise I(bin; y)) must match or beat fixed equal-frequency per-group bins at the SAME bin budget in MI
+        vs y -- the IT enhancement's whole point.
         """
         from mlframe.feature_selection.filters._grouped_quantile_fe import (
             generate_target_aware_group_bins,
@@ -283,8 +263,7 @@ class TestTargetAwareBeatsFixed:
             sc = score_grouped_quantile_by_mi_uplift(X, enc, y)
             tab_mi = float(sc[sc["engineered_col"] == tab_name]["mi"].iloc[0])
             fixed_mi = float(sc[sc["engineered_col"] == "fixed"]["mi"].iloc[0])
-            # Supervised edges should never lose to fixed quantile edges by more
-            # than estimator noise; on this fixture they win outright.
+            # Supervised edges should never lose to fixed quantile edges by more than estimator noise; on this fixture they win outright.
             if tab_mi >= fixed_mi - 0.005:
                 wins += 1
         assert wins >= 4, (
@@ -399,8 +378,7 @@ class TestNoYLeak:
 
         X, _y = _build_bimodal_per_group(42)
         _enc_a, raw_a = generate_grouped_quantile_features(X, ["region"], ["x"])
-        # generate_grouped_quantile_features never sees y; payloads are a pure
-        # function of X regardless of any y the caller might hold.
+        # generate_grouped_quantile_features never sees y; payloads are a pure function of X regardless of any y the caller might hold.
         _enc_b, raw_b = generate_grouped_quantile_features(X, ["region"], ["x"])
         for name in raw_a:
             ra = build_grouped_quantile_recipe(name=name, **raw_a[name])

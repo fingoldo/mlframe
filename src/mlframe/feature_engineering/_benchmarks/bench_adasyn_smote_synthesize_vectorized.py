@@ -1,10 +1,9 @@
 """Bench: adasyn_smote._adasyn_synthesize row-loop vs draw-then-vectorise gather+lerp.
 
-``_adasyn_synthesize`` pre-draws the weighted ``src_indices`` (one ``rng.choice`` before the loop), then per
-iteration draws the in-cluster neighbour (``rng.integers``) and the convex weight (``rng.random``) AND writes one
-interpolated output row. The per-row numpy fancy-index + lerp dominates the loop. The (nbr, alpha) draws must stay
-in the exact interleaved per-iteration order to keep the PCG64 stream (hence the synthetic cloud) bit-identical, so
-only the gather + convex interpolation is hoisted out of the loop.
+``_adasyn_synthesize`` pre-draws the weighted ``src_indices`` (one ``rng.choice`` before the loop), then per iteration draws the in-cluster neighbour
+(``rng.integers``) and the convex weight (``rng.random``) AND writes one interpolated output row. The per-row numpy fancy-index + lerp dominates the loop. The
+(nbr, alpha) draws must stay in the exact interleaved per-iteration order to keep the PCG64 stream (hence the synthetic cloud) bit-identical, so only the
+gather + convex interpolation is hoisted out of the loop.
 
 Measured (py3.14.3, n_min=500, d=30, k_smote=5, n_syn=5000, best-of-15):
   OLD (row loop)            ~100.1 ms

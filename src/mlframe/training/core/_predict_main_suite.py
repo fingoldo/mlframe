@@ -1,7 +1,4 @@
-"""``predict_mlframe_models_suite`` carved out of
-``mlframe.training.core._predict_main`` for the sub-split that
-brings _predict_main below 1k LOC.
-"""
+"""``predict_mlframe_models_suite`` carved out of ``mlframe.training.core._predict_main`` for the sub-split that brings _predict_main below 1k LOC."""
 from __future__ import annotations
 
 import glob
@@ -39,10 +36,9 @@ from ._predict_main_from_models import _apply_extensions_pipeline_if_any
 
 
 def _resolve_float_ensemble_flavour(metadata: Any) -> str:
-    """Flavour for the float (regression / quantile) member aggregation. Defaults to ``"mean"`` (legacy raw
-    average -- optimal when folds are clean). ``"robust"`` (MAD-gated mean) is available via a stamped
-    metadata key for outlier-fold protection, but is NOT the default: at small K the 3.5-MAD gate over-fires
-    on normal fold spread and costs ~6% RMSE in the clean regime, so robustness is opt-in per the bench."""
+    """Flavour for the float (regression / quantile) member aggregation. Defaults to ``"mean"`` (legacy raw average -- optimal when folds are clean). ``"robust"``
+    (MAD-gated mean) is available via a stamped metadata key for outlier-fold protection, but is NOT the default: at small K the 3.5-MAD gate over-fires on normal
+    fold spread and costs ~6% RMSE in the clean regime, so robustness is opt-in per the bench."""
     if isinstance(metadata, dict):
         flavour = metadata.get("float_ensemble_flavour")
         if isinstance(flavour, str) and flavour:
@@ -85,14 +81,10 @@ def _load_suite_metadata(models_path: str, trusted_root: str | None, verbose: in
     from ._metadata_loader import load_metadata_file
 
     metadata = load_metadata_file(metadata_file, loader_kind, "predict_mlframe_models_suite")
-    # validate the schema_version + composite_target_env_signature
-    # fields that the WRITE side has populated since 2026-02 (see
-    # _phase_config_setup.py:312 + _phase_helpers.py:253). The READ side never
-    # checked them, so an artifact written by code path A could be silently
-    # consumed by code path B that interprets the same field-set differently.
-    # Validation is WARN-only on minor skew (lib versions, schema_version 1
-    # vs 2) and HARD-FAIL on missing schema_version when the bundle claims
-    # composite targets (those require schema_version >= 2 semantics).
+    # validate the schema_version + composite_target_env_signature fields that the WRITE side has populated since 2026-02 (see _phase_config_setup.py:312 +
+    # _phase_helpers.py:253). The READ side never checked them, so an artifact written by code path A could be silently consumed by code path B that interprets the
+    # same field-set differently. Validation is WARN-only on minor skew (lib versions, schema_version 1 vs 2) and HARD-FAIL on missing schema_version when the bundle
+    # claims composite targets (those require schema_version >= 2 semantics).
     _validate_metadata_version_envelope(metadata, models_path)
     # Auto-chain transforms live only in the training process's registry; rebuild them before any model is unpickled.
     register_spec_transforms(metadata)
@@ -178,8 +170,7 @@ def predict_mlframe_models_suite(
     """
     Generate predictions using a trained mlframe models suite.
 
-    Loads the trained suite from disk and applies all required transformations
-    to raw input data before generating predictions.
+    Loads the trained suite from disk and applies all required transformations to raw input data before generating predictions.
 
     Args:
         df: Input DataFrame (raw data, same format as training input)
@@ -189,8 +180,7 @@ def predict_mlframe_models_suite(
         return_probabilities: If True, return probabilities; if False, return class predictions
         verbose: Verbosity level
         trusted_root: Directory the loaded metadata file must resolve within (path-traversal
-            guard), forwarded to ``load_mlframe_suite``. Defaults to ``models_path``'s own
-            absolute path when omitted.
+            guard), forwarded to ``load_mlframe_suite``. Defaults to ``models_path``'s own absolute path when omitted.
         predict_batch_rows: When set and ``df`` exceeds this many rows, predict in row-chunks of this size (bounds peak memory on very large frames).
         auxiliary_events_df: Fresh auxiliary events table for ``latent_interaction_svd`` replay -- see :func:`predict_from_models`.
         _preloaded_metadata: Internal: a metadata dict already loaded for ``models_path`` (avoids reading the suite twice); not public contract.
@@ -274,16 +264,14 @@ def predict_mlframe_models_suite(
     if _row_wise_cfg is not None:
         df = _apply_row_wise_extensions(df, _row_wise_cfg, verbose=verbose)
 
-    # Extensions pipeline replay (PySR / TF-IDF / polynomial / scaler / KBins / RBF / PCA). MUST run AFTER the
-    # main pipeline (same order as training in ``_phase_fit_pipeline`` -> ``apply_preprocessing_extensions``)
-    # and BEFORE the per-model column subset, otherwise models trained with ``preprocessing_extensions`` see
-    # raw columns at predict and produce garbage.
+    # Extensions pipeline replay (PySR / TF-IDF / polynomial / scaler / KBins / RBF / PCA). MUST run AFTER the main pipeline (same order as training in
+    # ``_phase_fit_pipeline`` -> ``apply_preprocessing_extensions``) and BEFORE the per-model column subset, otherwise models trained with
+    # ``preprocessing_extensions`` see raw columns at predict and produce garbage.
     df = _apply_extensions_pipeline_if_any(extensions_pipeline, verbose, df)
 
-    # Storing the post-extensions frame in the returned dict pins a multi-GB frame in caller's reference graph
-    # even when they don't read it. The legacy callers that DO read it relied on the key existing, so we keep
-    # the slot but consider making it opt-out via the predict_batch_rows-style param if RSS pressure is
-    # measured (deferred to a future PR; no measured speedup as long as caller drops the dict promptly).
+    # Storing the post-extensions frame in the returned dict pins a multi-GB frame in caller's reference graph even when they don't read it. The legacy callers that
+    # DO read it relied on the key existing, so we keep the slot but consider making it opt-out via the predict_batch_rows-style param if RSS pressure is measured
+    # (deferred to a future PR; no measured speedup as long as caller drops the dict promptly).
     results["input_df"] = df
 
     if verbose:
@@ -301,9 +289,8 @@ def predict_mlframe_models_suite(
     per_target_probs: dict[tuple[Any, Any], list[np.ndarray]] = {}
     per_target_member_names: dict[tuple[Any, Any], list[str]] = {}
     per_target_preds: dict[tuple[Any, Any], list[np.ndarray]] = {}
-    # One disk-loaded model per target, so the ensemble replay can introspect the inner estimator for
-    # quantile alphas (parity with the in-memory predict_from_models path) -- without it, disk-loaded
-    # quantile bundles skipped fix_quantile_crossing and emitted crossed quantiles.
+    # One disk-loaded model per target, so the ensemble replay can introspect the inner estimator for quantile alphas (parity with the in-memory predict_from_models
+    # path) -- without it, disk-loaded quantile bundles skipped fix_quantile_crossing and emitted crossed quantiles.
     _predict_mlframe_mo_quantile_bundles_skipped_fix(metadata, model_files, models_path, verbose, _loaded_models_cache, df, df_pre_pipeline, _pandas_view_cache, results, all_preds, per_target_preds, pipeline, return_probabilities, all_probs, per_target_probs, per_target_member_names)
 
     return results
@@ -316,17 +303,15 @@ def _predict_mlframe_mo_quantile_bundles_skipped_fix(metadata, model_files, mode
     from mlframe.training.core.predict import _ensure_pandas_view, _is_post_hoc_calibrated_model
 
     per_target_sample_model: dict[tuple[Any, Any], Any] = {}
-    # Arch-4: per-member calibration flags so _combine_probs can WARN on mixed ensembles. One bool
-    # per probability array, aligned with the prob accumulators above.
+    # Arch-4: per-member calibration flags so _combine_probs can WARN on mixed ensembles. One bool per probability array, aligned with the prob accumulators above.
     all_calib_flags: list[bool] = []
     per_target_calib_flags: dict[tuple[Any, Any], list[bool]] = {}
     _slug_to_tt = metadata.get("slug_to_original_target_type", {}) or {}
     _slug_to_tn = metadata.get("slug_to_original_target_name", {}) or {}
 
-    # One schema-hashed basename (e.g. ``lgb__sch_<hash>``) is reused by every target the same model was trained on
-    # (raw target + each composite target), so keying results by basename made later targets silently overwrite
-    # earlier ones and ``results["predictions"]`` held ONE arbitrary target's output. Colliding basenames are keyed
-    # by their path under ``models_path`` instead; unique basenames keep the plain name.
+    # One schema-hashed basename (e.g. ``lgb__sch_<hash>``) is reused by every target the same model was trained on (raw target + each composite target), so keying
+    # results by basename made later targets silently overwrite earlier ones and ``results["predictions"]`` held ONE arbitrary target's output. Colliding basenames
+    # are keyed by their path under ``models_path`` instead; unique basenames keep the plain name.
     _basename_counts: dict[str, int] = {}
     for _mf in model_files:
         _bn = os.path.basename(_mf).replace(".dump", "")
@@ -338,10 +323,9 @@ def _predict_mlframe_mo_quantile_bundles_skipped_fix(metadata, model_files, mode
         if _basename_counts.get(model_name, 0) > 1:
             model_name = os.path.relpath(model_file, models_path).replace(".dump", "").replace(os.sep, "/")
 
-        # Recover (target_type, target_name) from the on-disk layout (mirrors load_mlframe_suite); used to key
-        # per-target flavour replay below. Resolution to RAW target_type/target_name is the contract: keys leaking
-        # back to slugs would diverge from predict_from_models (which iterates models[tt][tn] directly with the
-        # raw tuple); we surface a WARN when the slug map is incomplete so the leak is visible.
+        # Recover (target_type, target_name) from the on-disk layout (mirrors load_mlframe_suite); used to key per-target flavour replay below. Resolution to RAW
+        # target_type/target_name is the contract: keys leaking back to slugs would diverge from predict_from_models (which iterates models[tt][tn] directly with the raw
+        # tuple); we surface a WARN when the slug map is incomplete so the leak is visible.
         _rel = os.path.relpath(model_file, models_path)
         _parts = _rel.split(os.sep)
         _tn, _tt = _predict_mlframe_mo_raw_tuple_surface_warn(_parts, _slug_to_tt, _slug_to_tn)
@@ -373,10 +357,8 @@ def _predict_mlframe_mo_quantile_bundles_skipped_fix(metadata, model_files, mode
             )
 
             if return_probabilities and hasattr(model, "predict_proba"):
-                # Route through _predict_with_fallback so the same predict-time guards used at training (CB val Pool
-                # cache reuse, LGBM polars auto-convert, NaN safety net, CB polars dispatch-miss fallback) apply
-                # uniformly at inference. Direct model.predict_proba bypassed the CB pool cache -- 50-70s/predict on
-                # 7M rows.
+                # Route through _predict_with_fallback so the same predict-time guards used at training (CB val Pool cache reuse, LGBM polars auto-convert, NaN safety net, CB
+                # polars dispatch-miss fallback) apply uniformly at inference. Direct model.predict_proba bypassed the CB pool cache -- 50-70s/predict on 7M rows.
                 probs = _predict_proba_polars_retry(model, _primary_for_model, verbose, _pandas_view_cache)
                 results["probabilities"][model_name] = probs
                 all_probs.append(probs)
@@ -387,10 +369,9 @@ def _predict_mlframe_mo_quantile_bundles_skipped_fix(metadata, model_files, mode
                 all_calib_flags.append(_is_cal)
                 per_target_calib_flags.setdefault((_tt, _tn), []).append(_is_cal)
 
-                # Shape-aware decision rule: 1-D = sigmoid threshold; (N,2) = threshold class-1;
-                # (N,K>2) = argmax. Multilabel cannot be inferred from shape; caller must hold that contract.
-                # Binary threshold is the per-target tuned value stamped into metadata (val/OOF-tuned,
-                # never test); falls back to 0.5 when no tuned threshold is present.
+                # Shape-aware decision rule: 1-D = sigmoid threshold; (N,2) = threshold class-1; (N,K>2) = argmax. Multilabel cannot be inferred from shape; caller must hold that
+                # contract. Binary threshold is the per-target tuned value stamped into metadata (val/OOF-tuned, never test); falls back to 0.5 when no tuned threshold is
+                # present.
                 _bin_thr = member_decision_threshold(metadata, _tt, _tn, getattr(model_obj, "model_name", None) or model_name)
                 preds = _predict_mlframe_mo_never_test_falls_back(probs, _bin_thr, model_name)
                 results["predictions"][model_name] = preds
@@ -411,10 +392,9 @@ def _predict_mlframe_mo_quantile_bundles_skipped_fix(metadata, model_files, mode
         except KeyboardInterrupt:
             raise
         except Exception as e:  # one model's KeyError/TypeError/AttributeError must not abort the disk predict (parity with predict_from_models, audit 48-F7)
-            # Surface the FULL traceback in addition to the one-line message; the prior log dropped the stack
-            # trace and operators couldn't tell whether the failure was load-time (corrupt .dump on disk) or
-            # predict-time (input schema mismatch / dispatch miss). exc_info=True keeps the warn-and-continue
-            # semantics but adds the diagnostic.
+            # Surface the FULL traceback in addition to the one-line message; the prior log dropped the stack trace and operators couldn't tell whether the failure was
+            # load-time (corrupt .dump on disk) or predict-time (input schema mismatch / dispatch miss). exc_info=True keeps the warn-and-continue semantics but adds the
+            # diagnostic.
             log_throttle(
                 logger, "predict_suite_load_predict_error", logging.ERROR,
                 "Error loading/predicting with model %s: %s", model_file, e,
@@ -456,10 +436,8 @@ def _prepare_suite_model_input(
     # in ``_phase_train_one_target`` so two non-native models hit the cache after the first conversion).
     if isinstance(input_for_model, pl.DataFrame) and not _is_polars_native_model(model_obj):
         input_for_model = _ensure_pandas_view(input_for_model, _pandas_view_cache)
-    # Shared with predict_from_models: text/embedding passthrough stash + feature-subset
-    # fallback + the value-transform re-raise safety net (a FITTED value-transforming
-    # pre_pipeline that fails to transform must drop the model, not silently serve it
-    # un-transformed columns).
+    # Shared with predict_from_models: text/embedding passthrough stash + feature-subset fallback + the value-transform re-raise safety net (a FITTED
+    # value-transforming pre_pipeline that fails to transform must drop the model, not silently serve it un-transformed columns).
     input_for_model = _apply_pre_pipeline_with_passthrough(
         input_for_model,
         model=model,
@@ -474,14 +452,11 @@ def _prepare_suite_model_input(
 
     input_for_model = _coerce_cat_dtypes_from_metadata(input_for_model, model, metadata)
 
-    # Subset + reorder to the model's own expected feature schema. Without this, a model
-    # trained on a NARROWER feature set than what reaches this point (e.g. a
-    # fairness_features-tracking column like "group" that the training pipeline routes
-    # into fairness reporting but never adds to the actual model's feature matrix) still
-    # carries that extra column here, and CatBoost's positional Pool auto-detection from a
-    # bare DataFrame then misreads a later numeric feature's slot as that extra column --
-    # "Cannot convert 'A' to float" with no indication the real cause is an unsubset frame.
-    # Mirrors predict_from_models's equivalent step in _predict_main_from_models.py.
+    # Subset + reorder to the model's own expected feature schema. Without this, a model trained on a NARROWER feature set than what reaches this point (e.g. a
+    # fairness_features-tracking column like "group" that the training pipeline routes into fairness reporting but never adds to the actual model's feature matrix)
+    # still carries that extra column here, and CatBoost's positional Pool auto-detection from a bare DataFrame then misreads a later numeric feature's slot as that
+    # extra column -- "Cannot convert 'A' to float" with no indication the real cause is an unsubset frame. Mirrors predict_from_models's equivalent step in
+    # _predict_main_from_models.py.
     _expected = None
     if hasattr(model_obj, "pre_pipeline") and model_obj.pre_pipeline is not None:
         _expected = getattr(model_obj.pre_pipeline, "feature_names_in_", None)
@@ -490,8 +465,7 @@ def _prepare_suite_model_input(
     if _expected is None:
         _expected = getattr(model, "feature_names_", None)
     input_for_model = _predict_mlframe_mo_expected_none_hasattr_input(_expected, input_for_model)
-    # A genuine schema mismatch (expected column absent entirely) is left for the
-    # model's own predict call to raise on -- this step only removes/reorders EXTRA
+    # A genuine schema mismatch (expected column absent entirely) is left for the model's own predict call to raise on -- this step only removes/reorders EXTRA
     # columns, it never invents a missing one.
     return input_for_model
 
@@ -569,10 +543,8 @@ def _predict_mlframe_mo_never_test_falls_back(probs, _bin_thr, model_name):
         if probs.shape[1] == 2:
             preds = (probs[:, 1] >= _bin_thr).astype(int)
         else:
-            # nan-safe argmax. Pre-fix np.argmax
-            # on a NaN-bearing proba row silently classified
-            # as class 0 -> confusion matrix + per-class
-            # P/R/F1 wrong with no upstream signal.
+            # nan-safe argmax. Pre-fix np.argmax on a NaN-bearing proba row silently classified as class 0 -> confusion matrix + per-class P/R/F1 wrong with no upstream
+            # signal.
             from mlframe.utils.nan_safe import argmax_classes_safe
             preds = argmax_classes_safe(
                 probs, context=f"predict.{model_name}",
@@ -637,9 +609,8 @@ def _ensemble_one_target(results, metadata, _tt_k, _tn_k, _probs_list, per_targe
         if _combined.shape[1] == 2:
             _t_preds = (_combined[:, 1] >= _ens_thr).astype(int)
         else:
-            # NaN-safe argmax: _combine_probs (RRF / geomean / harmonic) can emit
-            # NaN when a member row was NaN; plain np.argmax silently routes the
-            # row to class 0 and poisons the downstream confusion matrix.
+            # NaN-safe argmax: _combine_probs (RRF / geomean / harmonic) can emit NaN when a member row was NaN; plain np.argmax silently routes the row to class 0 and
+            # poisons the downstream confusion matrix.
             from mlframe.utils.nan_safe import argmax_classes_safe
             _t_preds = argmax_classes_safe(
                 _combined, context=f"predict_mlframe_models_suite.per_target.{_key}",
@@ -656,10 +627,9 @@ def _predict_mlframe_mo_len_all_probs(all_probs, verbose, results, per_target_pr
         if verbose:
             logger.info("Computing ensemble predictions...")
 
-        # Per-target chosen flavour replay (Fix 3). For each (tt, tname) that contributed >=1 model run we combine
-        # using the flavour persisted at finalize time, exposing the result under ``per_target_probabilities``.
-        # For quantile_regression targets we ALSO apply fix_quantile_crossing post-aggregation so consumers never
-        # see crossings the ensemble step introduced.
+        # Per-target chosen flavour replay (Fix 3). For each (tt, tname) that contributed >=1 model run we combine using the flavour persisted at finalize time, exposing
+        # the result under ``per_target_probabilities``. For quantile_regression targets we ALSO apply fix_quantile_crossing post-aggregation so consumers never see
+        # crossings the ensemble step introduced.
         results.setdefault("per_target_probabilities", {})
         results.setdefault("per_target_predictions", {})
         for (_tt_k, _tn_k), _probs_list in per_target_probs.items():
@@ -671,16 +641,10 @@ def _predict_mlframe_mo_len_all_probs(all_probs, verbose, results, per_target_pr
         _apply_suite_ensemble(all_probs, all_calib_flags, metadata, per_target_probs, results)
 
     elif len(all_preds) > 1:
-        # Ensemble fallback when no probabilities exist. Dispatch by
-        # prediction dtype: float -> arithmetic mean (regression /
-        # quantile heads); int -> scipy.stats.mode majority voting
-        # (classification predict() without predict_proba). Pre-fix the
-        # branch unconditionally called stats.mode on the stacked preds,
-        # which (a) returns statistically meaningless output for
-        # continuous regression predictions (mode of 2 float arrays
-        # picks the first by tie-break ~always) and (b) was 50-80x
-        # slower than np.mean on 1M-row inputs (0.72s vs 0.01s --
-        # surfaced by the 1M regression x lgb predict profile).
+        # Ensemble fallback when no probabilities exist. Dispatch by prediction dtype: float -> arithmetic mean (regression / quantile heads); int -> scipy.stats.mode
+        # majority voting (classification predict() without predict_proba). Pre-fix the branch unconditionally called stats.mode on the stacked preds, which (a) returns
+        # statistically meaningless output for continuous regression predictions (mode of 2 float arrays picks the first by tie-break ~always) and (b) was 50-80x slower
+        # than np.mean on 1M-row inputs (0.72s vs 0.01s -- surfaced by the 1M regression x lgb predict profile).
         from mlframe.training.core._predict_composite_routing import has_single_original_target
 
         if not has_single_original_target(per_target_preds, metadata):
@@ -718,9 +682,8 @@ def _predict_mlframe_mo_len_all_probs(all_probs, verbose, results, per_target_pr
 def _resolve_model_files(models_path: str, model_names) -> list:
     """Every ``.dump`` under ``models_path``, or just those named in ``model_names``.
 
-    An explicit filter that matches nothing is a caller error and raises, naming what is available. Falling back to
-    every model served a different, unrequested prediction (the full-suite ensemble in place of one champion) on a WARN
-    that a production log filter drops.
+    An explicit filter that matches nothing is a caller error and raises, naming what is available. Falling back to every model served a different, unrequested
+    prediction (the full-suite ensemble in place of one champion) on a WARN that a production log filter drops.
     """
     all_files = glob.glob(join(models_path, "**", "*.dump"), recursive=True)
     if not model_names:
@@ -756,9 +719,8 @@ def _raise_if_every_model_failed(results: dict, n_attempted: int, errors: list, 
 def _coerce_cat_dtypes_from_metadata(frame, model, metadata):
     """LGB/XGB categorical dtype coercion with the train-time Enum domains, exactly as the in-memory entry point does.
 
-    Served from disk without it, LightGBM received a cat column as float64/object instead of pandas ``category``: its
-    predict-time categorical auto-detection disagreed with the booster's fit-time spec, and unseen categories were not
-    mapped through the train-time domain, so the codes shifted.
+    Served from disk without it, LightGBM received a cat column as float64/object instead of pandas ``category``: its predict-time categorical auto-detection
+    disagreed with the booster's fit-time spec, and unseen categories were not mapped through the train-time domain, so the codes shifted.
     """
     from .predict import _coerce_cat_dtype_for_lgb_xgb
 
@@ -768,10 +730,9 @@ def _coerce_cat_dtypes_from_metadata(frame, model, metadata):
 
 
 def _sanitize_after_pipeline(df):
-    """The GBM-safe column rename training applies right after the suite pipeline transform, and ``predict_from_models``
-    applies too. The pipeline can emit engineered names with JSON-structural characters (``mul(log(f2),sin(f3))``);
-    served from disk without the rename, CatBoost raised "should be feature with name ... (found ...)", the per-model
-    handler swallowed it, and the model silently left the ensemble."""
+    """The GBM-safe column rename training applies right after the suite pipeline transform, and ``predict_from_models`` applies too. The pipeline can emit engineered
+    names with JSON-structural characters (``mul(log(f2),sin(f3))``); served from disk without the rename, CatBoost raised "should be feature with name ... (found
+    ...)", the per-model handler swallowed it, and the model silently left the ensemble."""
     from .._feature_name_sanitize import sanitize_frame_columns
 
     return sanitize_frame_columns(df)

@@ -1,9 +1,8 @@
 """A composite target stays missing where its raw target is missing.
 
-Composite discovery applied the train-fitted transform to every row and filled every non-finite T with the train
-median. Rows whose raw label was missing (y is NaN, so T is NaN) got that median too: a made-up composite label that
-the per-target loop then trained and scored on. The fill is meant only for rows where y exists but the base column
-violates the transform's domain.
+Composite discovery applied the train-fitted transform to every row and filled every non-finite T with the train median. Rows whose raw label was missing (y is
+NaN, so T is NaN) got that median too: a made-up composite label that the per-target loop then trained and scored on. The fill is meant only for rows where y
+exists but the base column violates the transform's domain.
 """
 
 from __future__ import annotations

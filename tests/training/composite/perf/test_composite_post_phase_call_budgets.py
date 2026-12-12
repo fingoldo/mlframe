@@ -1,9 +1,8 @@
 """The composite post-phases predict each wrapped model on each split, and transform each frame, a bounded number of times.
 
-The wrap pass, the per-model hook, the value report and the MoE gate each re-predicted the same wrapper on the same split,
-and pre-pipelines were re-applied to frames they had already transformed. One suite run is counted here: y-scale predicts
-per (wrapper, split) and ``pre_pipeline.transform`` calls per (pipeline, frame). The ideal is the budget; today's excess
-sits in ``_composite_call_budget_baseline.json`` with a note and may only go down.
+The wrap pass, the per-model hook, the value report and the MoE gate each re-predicted the same wrapper on the same split, and pre-pipelines were re-applied to
+frames they had already transformed. One suite run is counted here: y-scale predicts per (wrapper, split) and ``pre_pipeline.transform`` calls per (pipeline,
+frame). The ideal is the budget; today's excess sits in ``_composite_call_budget_baseline.json`` with a note and may only go down.
 """
 
 from __future__ import annotations

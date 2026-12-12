@@ -1,9 +1,8 @@
 """Which selector constructors get a generated strict-parameter model, and how their enum-like parameters are constrained.
 
 Each ``SelectorSpec`` names a selector class; ``_generate`` renders ``<key>.py`` next to this file from that class's signature with
-``pyutilz.dev.signature_models``, so the config models cannot drift from the constructors (``tests/training/test_fs_params_in_sync.py``
-fails when they do). Enum-like parameters are constrained with the selectors' OWN accepted-value tuples, imported here, so the allowed
-values have one source.
+``pyutilz.dev.signature_models``, so the config models cannot drift from the constructors (``tests/training/test_fs_params_in_sync.py`` fails when they do).
+Enum-like parameters are constrained with the selectors' OWN accepted-value tuples, imported here, so the allowed values have one source.
 
 This module is only imported by the generator and the sync test: the generated modules do not import the selectors, so building a
 ``FeatureSelectionConfig`` stays cheap.

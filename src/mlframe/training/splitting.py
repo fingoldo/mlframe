@@ -65,80 +65,59 @@ def make_train_test_split(
         shuffle_val: If True and val_sequential_fraction is None, fully shuffle validation set.
         shuffle_test: If True and test_sequential_fraction is None, fully shuffle test set.
         val_sequential_fraction: Fraction of validation set that should be sequential (0.0-1.0).
-            If None and shuffle_val=True: fully shuffled.
-            If None and shuffle_val=False: fully sequential.
+            If None and shuffle_val=True: fully shuffled. If None and shuffle_val=False: fully sequential.
         test_sequential_fraction: Fraction of test set that should be sequential (0.0-1.0).
-            If None and shuffle_test=True: fully shuffled.
-            If None and shuffle_test=False: fully sequential.
+            If None and shuffle_test=True: fully shuffled. If None and shuffle_test=False: fully sequential.
         trainset_aging_limit: If set, keep only the most recent fraction of training data.
             Must be between 0 and 1.
         timestamps: Series of timestamps for time-based splitting.
         wholeday_splitting: If True and timestamps provided, split by whole days.
         random_seed: Random seed for reproducibility.
         val_placement: Temporal placement of val relative to train/test.
-            - "forward" (default): ``[train] [val] [test]`` -- val immediately
-              precedes test on the timeline (conventional time-series split).
-            - "backward": ``[val] [train] [test]`` -- val precedes train
-              ("First test then train", Mazzanti 2024). Chosen when you want
-              val-metric to approximate deployment-time performance under
+            - "forward" (default): ``[train] [val] [test]`` -- val immediately precedes test on the timeline (conventional time-series split).
+            - "backward": ``[val] [train] [test]`` -- val precedes train ("First test then train", Mazzanti 2024). Chosen when you want val-metric to approximate
+              deployment-time performance under
               drift: forward's val->train gap is ~0 while train->prod gap is
-              large, so val overstates prod; backward mirrors the gaps so
-              val-metric is sampled from the same drift-distance regime as
-              deployment. Only meaningful when ``timestamps`` is provided
-              -- without time axis, placement is ill-defined and this
-              argument is ignored (caller gets a plain sklearn shuffle
-              split). Also a no-op when ``val_size`` is 0.
+              large, so val overstates prod; backward mirrors the gaps so val-metric is sampled from the same drift-distance regime as deployment. Only meaningful when
+              ``timestamps`` is provided -- without time axis, placement is ill-defined and this argument is ignored (caller gets a plain sklearn shuffle split). Also a no-op
+              when ``val_size`` is 0.
 
         stratify_y: Optional class labels to stratify the split on (forwarded to sklearn's
             ``train_test_split`` on the no-timestamps path; ignored on the timestamp-based paths).
         groups: Optional group labels so a group never straddles the train/val/test boundary
             (whole groups move together, same as ``calib_size``'s group-aware carve).
         calib_size: Fraction of the WHOLE dataset to carve as a disjoint calibration slice
-            from the TRAIN portion only (never val/test). The base model is fit on the
-            returned (shrunk) train_idx, so it never sees calib rows -- the calibrator can
-            then be fit on calib leakage-free. Group-aware (whole groups move to calib) and
-            time-ordered (oldest train rows) when applicable. None/0 -> no carve.
+            from the TRAIN portion only (never val/test). The base model is fit on the returned (shrunk) train_idx, so it never sees calib rows -- the calibrator can then
+            be fit on calib leakage-free. Group-aware (whole groups move to calib) and time-ordered (oldest train rows) when applicable. None/0 -> no carve.
         return_calib: When True, the return tuple is extended with (calib_idx, calib_details).
 
     Returns:
-        Tuple of (train_idx, val_idx, test_idx, train_details, val_details, test_details)
-        where *_idx are sorted numpy arrays of indices and *_details are description strings.
-        When ``return_calib=True``, two extra elements are appended: (calib_idx, calib_details).
+        Tuple of (train_idx, val_idx, test_idx, train_details, val_details, test_details) where *_idx are sorted numpy arrays of indices and *_details are description
+        strings. When ``return_calib=True``, two extra elements are appended: (calib_idx, calib_details).
     """
     # Local RNG -- never mutate global numpy random state (policy).
     rng = np.random.default_rng(random_seed)
     # Derive a 32-bit int seed for sklearn splitters that need an integer seed.
     sklearn_seed = int(rng.integers(0, 2**32 - 1)) if random_seed is not None else None
 
-    # Input validation (proactive probe pass).
-    # Previously negative ``val_size``/``test_size`` silently produced
-    # empty splits; ``trainset_aging_limit=0`` silently no-op'd despite
-    # the non-zero-only validator below contradicting that behaviour.
+    # Input validation (proactive probe pass). Previously negative ``val_size``/``test_size`` silently produced empty splits; ``trainset_aging_limit=0`` silently
+    # no-op'd despite the non-zero-only validator below contradicting that behaviour.
     from mlframe.training._splitting_validation import _validate_split_arguments
     _validate_split_arguments(test_size, val_size, trainset_aging_limit, val_placement)
 
-    # Session 7 batch 7: normalise ``timestamps`` to pd.Series
-    # at function entry. Several downstream branches use ``timestamps.iloc``
-    # / ``.dt`` accessors that only work on pandas Series. Callers may
-    # pass either a Series (FTE.transform on pandas df) or a numpy
-    # datetime64 ndarray (FTE.transform on polars df -> ``.to_numpy()``)
-    # or a plain Python list. Coerce once so the rest of the function
-    # has a stable contract.
+    # Session 7 batch 7: normalise ``timestamps`` to pd.Series at function entry. Several downstream branches use ``timestamps.iloc`` / ``.dt`` accessors that only
+    # work on pandas Series. Callers may pass either a Series (FTE.transform on pandas df) or a numpy datetime64 ndarray (FTE.transform on polars df ->
+    # ``.to_numpy()``) or a plain Python list. Coerce once so the rest of the function has a stable contract.
     if timestamps is not None and not isinstance(timestamps, pd.Series):
         timestamps = pd.Series(timestamps)
 
-    # explicit log: surface group-aware splitting status so the
-    # operator sees at a glance whether GroupShuffleSplit is in effect.
-    # Pre-fix this was implicit ("if groups is not None: ..."). Users with
-    # ``SimpleFeaturesAndTargetsExtractor(group_field=...)`` could not tell
-    # from the log whether the group_field propagated through to the
-    # splitter.
+    # explicit log: surface group-aware splitting status so the operator sees at a glance whether GroupShuffleSplit is in effect. Pre-fix this was implicit ("if
+    # groups is not None: ..."). Users with ``SimpleFeaturesAndTargetsExtractor(group_field=...)`` could not tell from the log whether the group_field propagated
+    # through to the splitter.
     _make_train_test_sp_splitter(groups)
 
-    # Backward placement is time-axis-specific. Without timestamps there is
-    # no "before/after" to place val relative to train, so we silently fall
-    # back to forward -- the sklearn-shuffle path below doesn't order rows
-    # by time anyway. ``val_size=0`` makes placement moot too.
+    # Backward placement is time-axis-specific. Without timestamps there is no "before/after" to place val relative to train, so we silently fall back to forward --
+    # the sklearn-shuffle path below doesn't order rows by time anyway. ``val_size=0`` makes placement moot too.
     _effective_val_placement = val_placement
     if timestamps is None or val_size == 0:
         _effective_val_placement = "forward"
@@ -146,30 +125,21 @@ def make_train_test_split(
     # Implied-temporal-layout INFO: when caller supplied timestamps AND default val_placement="forward" (a quiet default that assumes iid-friendly target), surface the resulting val/train/test ranges + the val->train gap + estimated train->prod gap so the time-series user can see at a glance how their split lays out. Cheap one-time log; never auto-flips the default.
     _make_train_test_sp_implied_temporal_layout_info(timestamps, val_placement, _effective_val_placement, val_size, test_size)
 
-    # Diagnostic: surface the effective placement at INFO so a user who
-    # passed ``val_placement="backward"`` but sees a forward-style split
-    # in the log can immediately confirm whether (a) the value reached
-    # this function at all (config wiring), (b) it was downgraded to
-    # forward by the no-timestamps / val_size=0 fallback above, or
+    # Diagnostic: surface the effective placement at INFO so a user who passed ``val_placement="backward"`` but sees a forward-style split in the log can immediately
+    # confirm whether (a) the value reached this function at all (config wiring), (b) it was downgraded to forward by the no-timestamps / val_size=0 fallback above,
+    # or
     # (c) the placement is honoured but the layout still looks
-    # forward-ish for some other reason. Caller-attributed log so the
-    # line shows up next to the existing "{N} train rows ... val rows
-    # ..." summary at the bottom.
+    # forward-ish for some other reason. Caller-attributed log so the line shows up next to the existing "{N} train rows ... val rows ..." summary at the bottom.
     _make_train_test_sp_summary_bottom(val_placement, _effective_val_placement, groups, timestamps, val_size)
 
     if _effective_val_placement == "backward" and trainset_aging_limit is not None:
-        # Aging trims the OLDEST train rows -- which in backward layout are
-        # the ones closest to the (earlier) val block. Trimming them
-        # widens the val->train gap silently, defeating the "gap mirror"
-        # whole point of the Mazzanti split. Refuse explicitly rather
-        # than produce a subtly wrong split.
+        # Aging trims the OLDEST train rows -- which in backward layout are the ones closest to the (earlier) val block. Trimming them widens the val->train gap silently,
+        # defeating the "gap mirror" whole point of the Mazzanti split. Refuse explicitly rather than produce a subtly wrong split.
         #
-        # This raise only guards genuine backward placement; it relies on the downgrade-to-forward fallback a few
-        # lines above (the "no timestamps / val_size=0" branch that rewrites _effective_val_placement to "forward")
-        # having already run. Removing either guard alone reopens a silent temporal-honesty-loss path: without the
-        # downgrade, a no-timestamp caller could reach "backward" semantics that were never actually honoured;
-        # without this raise, a genuine backward split combined with aging would silently widen the val-to-train
-        # gap. Keep both checks together if this function is ever refactored.
+        # This raise only guards genuine backward placement; it relies on the downgrade-to-forward fallback a few lines above (the "no timestamps / val_size=0" branch
+        # that rewrites _effective_val_placement to "forward") having already run. Removing either guard alone reopens a silent temporal-honesty-loss path: without the
+        # downgrade, a no-timestamp caller could reach "backward" semantics that were never actually honoured; without this raise, a genuine backward split combined with
+        # aging would silently widen the val-to-train gap. Keep both checks together if this function is ever refactored.
         raise ValueError(
             "val_placement='backward' is incompatible with "
             "trainset_aging_limit -- aging removes the oldest train rows, "
@@ -189,20 +159,12 @@ def _make_train_test_sp_wholeday_splitting_timestamps_none(wholeday_splitting, t
     train_idx: Any = None
     test_idx: Any = None
     if wholeday_splitting and timestamps is not None:
-        # `.dt.floor('D')` is vectorized over datetime64 and stays in datetime dtype
-        # (unlike `.dt.date` which yields a Python-object Series -- much slower for isin).
-        # ``pd.to_datetime`` on a numpy datetime64 ndarray returns a
-        # ``DatetimeIndex`` (no ``.dt`` accessor); on a pandas Series it returns
-        # a Series (has ``.dt``). FTE.transform may pass either shape -- wrap
-        # in pd.Series first so ``.dt.floor`` works uniformly.
-        # Numeric ts (epoch-seconds int64) can't be ``pd.to_datetime``'d
-        # without a unit hint and isn't a meaningful date axis for the
-        # wholeday-splitter; route those to the row-based path. Surfaced by
-        # iter-48 300k seed=7 cb-regression where a fuzz-axis combo passed
-        # int64 ts AND wholeday_splitting=True; pd.to_datetime then
-        # collapsed every row into the 1970-01-01 epoch single date and
-        # the splitter produced empty val/test, leading to
-        # ``CatBoostError: Input data must have at least one feature``.
+        # `.dt.floor('D')` is vectorized over datetime64 and stays in datetime dtype (unlike `.dt.date` which yields a Python-object Series -- much slower for isin).
+        # ``pd.to_datetime`` on a numpy datetime64 ndarray returns a ``DatetimeIndex`` (no ``.dt`` accessor); on a pandas Series it returns a Series (has ``.dt``).
+        # FTE.transform may pass either shape -- wrap in pd.Series first so ``.dt.floor`` works uniformly. Numeric ts (epoch-seconds int64) can't be ``pd.to_datetime``'d
+        # without a unit hint and isn't a meaningful date axis for the wholeday-splitter; route those to the row-based path. Surfaced by iter-48 300k seed=7 cb-regression
+        # where a fuzz-axis combo passed int64 ts AND wholeday_splitting=True; pd.to_datetime then collapsed every row into the 1970-01-01 epoch single date and the
+        # splitter produced empty val/test, leading to ``CatBoostError: Input data must have at least one feature``.
         _ts_series = pd.Series(timestamps)
         _kind = getattr(_ts_series.dtype, "kind", None)
         if _kind in {"i", "u", "f"}:
@@ -219,15 +181,12 @@ def _make_train_test_sp_wholeday_splitting_timestamps_none(wholeday_splitting, t
             dates = pd.to_datetime(_ts_series).dt.floor("D")
             unique_dates = dates.unique()
             n_total_days = len(unique_dates)
-            # Iter-48 guard: predict the actual val/test day counts
-            # ``_calculate_split_sizes`` would produce (floor on int(n *
-            # frac)) and fall back to row-based if any REQUESTED non-zero
-            # split would come out as 0 days. Examples that trigger:
+            # Iter-48 guard: predict the actual val/test day counts ``_calculate_split_sizes`` would produce (floor on int(n * frac)) and fall back to row-based if any
+            # REQUESTED non-zero split would come out as 0 days. Examples that trigger:
             #   - n_days=1, any val_size>0 or test_size>0 (collapses)
             #   - n_days=3, val_size=0.34, test_size=0.34
             #     -> int(3*0.34)=1 test, then int(2*0.34)=0 val (empty)
-            # Empty val/test then crash downstream model.fit
-            # (CatBoost: "Input data must have at least one feature").
+            # Empty val/test then crash downstream model.fit (CatBoost: "Input data must have at least one feature").
             _predicted_n_test = int(n_total_days * test_size)
             _predicted_n_val = int(
                 (n_total_days - _predicted_n_test) * val_size,
@@ -267,26 +226,18 @@ def _make_train_test_sp_wholeday_splitting_timestamps_none(wholeday_splitting, t
         from mlframe.training._splitting_rowbased import _split_row_based_without_timestamps
         test_details, test_idx, train_details, train_idx, val_details, val_idx = _split_row_based_without_timestamps(df, groups, stratify_y, timestamps, test_size, val_size, sklearn_seed, shuffle_test, val_idx, shuffle_val, trainset_aging_limit)
 
-    # Group-spans-cutoff resolution for time-based splits.
-    # When ``groups`` is supplied alongside ``timestamps`` (typical LTR
-    # scenario where queries are time-stamped), a query may straddle a
-    # train->val or val->test cutoff. Default behaviour:
-    # assign the WHOLE spanning group to the LATER side -- preserves
-    # temporal ordering, so train never sees rows from a query that
-    # leaked into val/test. Emit a single INFO summarising how many
-    # groups were reassigned. The row-based path with ``groups`` already
-    # uses GroupShuffleSplit so groups stay together by construction --
-    # this block only matters when timestamps drive the split AND groups
-    # are also supplied.
+    # Group-spans-cutoff resolution for time-based splits. When ``groups`` is supplied alongside ``timestamps`` (typical LTR scenario where queries are time-stamped),
+    # a query may straddle a train->val or val->test cutoff. Default behaviour:
+    # assign the WHOLE spanning group to the LATER side -- preserves temporal ordering, so train never sees rows from a query that leaked into val/test. Emit a single
+    # INFO summarising how many groups were reassigned. The row-based path with ``groups`` already uses GroupShuffleSplit so groups stay together by construction --
+    # this block only matters when timestamps drive the split AND groups are also supplied.
     test_idx, train_idx, val_idx = _make_train_test_sp_also_supplied(groups, timestamps, train_idx, val_idx, test_idx, df)
 
     from mlframe.training._splitting_validation import _assert_nonempty_splits
     _assert_nonempty_splits(test_size, train_idx, df, wholeday_splitting, timestamps, val_size, trainset_aging_limit, val_idx, val_sequential_fraction, test_idx, test_sequential_fraction)
 
-    # Calibration carve: take a disjoint slice from train ONLY, after all
-    # train/val/test + group-spanning resolution, so it inherits the same
-    # group-integrity / temporal-ordering guarantees. Base model is fit on the
-    # shrunk train_idx -> calib rows are leakage-free for the calibrator.
+    # Calibration carve: take a disjoint slice from train ONLY, after all train/val/test + group-spanning resolution, so it inherits the same group-integrity /
+    # temporal-ordering guarantees. Base model is fit on the shrunk train_idx -> calib rows are leakage-free for the calibrator.
     calib_idx = np.array([], dtype=train_idx.dtype)
     calib_details = ""
     _calib = calib_size if calib_size is not None else 0.0
@@ -379,12 +330,9 @@ def _make_train_test_sp_implied_temporal_layout_info(timestamps, val_placement, 
 def _make_train_test_sp_summary_bottom(val_placement, _effective_val_placement, groups, timestamps, val_size):
     """Block of make_train_test_split starting at ``if val_placement != _effective_val_placement:``."""
     if val_placement != _effective_val_placement:
-        # Caller asked for temporal honesty (newest data -> val) but no timestamps were
-        # supplied or val_size=0 forced fallback. INFO-level: downgrade is the explicit
-        # fallback for the no-timestamp case, not a configuration error. If group_field
-        # was supplied, GroupShuffleSplit still keeps each group entirely on ONE side
-        # (no per-row group leakage); only the temporal ORDERING of which groups go
-        # where is lost.
+        # Caller asked for temporal honesty (newest data -> val) but no timestamps were supplied or val_size=0 forced fallback. INFO-level: downgrade is the explicit
+        # fallback for the no-timestamp case, not a configuration error. If group_field was supplied, GroupShuffleSplit still keeps each group entirely on ONE side (no
+        # per-row group leakage); only the temporal ORDERING of which groups go where is lost.
         if groups is not None:
             try:
                 _ng = int(np.unique(np.asarray(groups)).shape[0])
@@ -458,24 +406,16 @@ def _make_train_test_sp_groupshufflesplit_groups_precedence_warn(_strat_groups_a
             except ImportError:
                 _multilabel_group_strat = False
             if not _multilabel_group_strat:
-                # iterative-stratification absent: rather than drop ALL
-                # stratification (the pre-fix behaviour silently degraded to
-                # GroupShuffleSplit, losing every label's balance), derive a
-                # single 1-D composite class id from the K label columns and
-                # route through sklearn StratifiedGroupKFold. This preserves
-                # the JOINT label-combination balance across splits while
-                # keeping whole groups together. Gated on the derived
-                # cardinality being small enough for StratifiedGroupKFold
-                # (>=2 distinct ids, each appearing on >=2 groups); otherwise
-                # fall back to plain GroupShuffleSplit and WARN that multilabel
-                # proportions are not enforced.
+                # iterative-stratification absent: rather than drop ALL stratification (the pre-fix behaviour silently degraded to GroupShuffleSplit, losing every label's
+                # balance), derive a single 1-D composite class id from the K label columns and route through sklearn StratifiedGroupKFold. This preserves the JOINT
+                # label-combination balance across splits while keeping whole groups together. Gated on the derived cardinality being small enough for StratifiedGroupKFold (>=2
+                # distinct ids, each appearing on >=2 groups); otherwise fall back to plain GroupShuffleSplit and WARN that multilabel proportions are not enforced.
                 _derived_ok = False
                 try:
                     _, _derived_ids = np.unique(_strat_arr, axis=0, return_inverse=True)
                     _derived_ids = np.asarray(_derived_ids).ravel()
                     _du = np.unique(_derived_ids)
-                    # Per-class group counts: StratifiedGroupKFold needs each
-                    # class spread over enough groups to place it in every fold.
+                    # Per-class group counts: StratifiedGroupKFold needs each class spread over enough groups to place it in every fold.
                     _grp_arr = np.asarray(groups)
                     _min_groups_per_class = min(int(np.unique(_grp_arr[_derived_ids == _c]).shape[0]) for _c in _du) if len(_du) else 0
                     if 2 <= len(_du) <= 200 and _min_groups_per_class >= 2:
@@ -549,12 +489,8 @@ def _make_train_test_sp_multilabel_single_greedy_way(_ml_3way_done, _stratify_ac
         )
     elif test_size > 0:
         if _groups_arr is not None and _strat_groups_active and _stratify_active is not None and _stratify_active.ndim == 1:
-            # Both constraints simultaneously: stratify by target
-            # bucket / class AND keep whole groups together. sklearn
-            # ``StratifiedGroupKFold`` requires n_splits >= 2; we
-            # derive n_splits from the requested test_size and take
-            # the first fold as test (groups + class proportions
-            # preserved by construction).
+            # Both constraints simultaneously: stratify by target bucket / class AND keep whole groups together. sklearn ``StratifiedGroupKFold`` requires n_splits >= 2; we
+            # derive n_splits from the requested test_size and take the first fold as test (groups + class proportions preserved by construction).
             from sklearn.model_selection import StratifiedGroupKFold
             _n_splits_test = max(2, round(1.0 / max(test_size, 1e-9)))
             sgkf = StratifiedGroupKFold(
@@ -571,9 +507,8 @@ def _make_train_test_sp_multilabel_single_greedy_way(_ml_3way_done, _stratify_ac
                 n_splits=1, test_size=test_size, random_state=sklearn_seed,
             )
             train_idx, test_idx = next(gss_test.split(all_idx, groups=_groups_arr))
-            # GroupShuffleSplit returns positions into all_idx, but here
-            # all_idx == np.arange(len(df)) so they coincide -- normalise
-            # to int arrays for consistency with downstream sort.
+            # GroupShuffleSplit returns positions into all_idx, but here all_idx == np.arange(len(df)) so they coincide -- normalise to int arrays for consistency with
+            # downstream sort.
             train_idx = np.asarray(train_idx, dtype=np.intp)
             test_idx = np.asarray(test_idx, dtype=np.intp)
         elif _stratify_active is not None:
@@ -597,9 +532,7 @@ def _make_train_test_sp_ml_way_done(_ml_3way_done, val_size, _groups_arr, _strat
         pass
     elif val_size > 0:
         if _groups_arr is not None and _strat_groups_active and _stratify_active is not None and _stratify_active.ndim == 1:
-            # Same StratifiedGroupKFold strategy as the test split,
-            # restricted to the post-test train rows. val_size is
-            # interpreted as a fraction of the REMAINING train pool
+            # Same StratifiedGroupKFold strategy as the test split, restricted to the post-test train rows. val_size is interpreted as a fraction of the REMAINING train pool
             # (matching the existing GroupShuffleSplit semantics).
             from sklearn.model_selection import StratifiedGroupKFold
             _n_splits_val = max(2, round(1.0 / max(val_size, 1e-9)))
@@ -679,11 +612,8 @@ def _make_train_test_sp_also_supplied(groups, timestamps, train_idx, val_idx, te
 
         n_reassigned = 0
         if train_val_overlap or train_test_overlap or val_test_overlap:
-            # Build the reassignment plan. A group spanning train+test goes
-            # entirely to test (the latest split wins -- matches user
-            # preference of "assign to later side"). A group spanning
-            # train+val goes to val. A group spanning val+test goes to
-            # test. Combined train+val+test -> test.
+            # Build the reassignment plan. A group spanning train+test goes entirely to test (the latest split wins -- matches user preference of "assign to later side"). A
+            # group spanning train+val goes to val. A group spanning val+test goes to test. Combined train+val+test -> test.
             promote_to_val = train_val_overlap - train_test_overlap
             promote_to_test = train_test_overlap | val_test_overlap
 
@@ -693,8 +623,7 @@ def _make_train_test_sp_also_supplied(groups, timestamps, train_idx, val_idx, te
                 _to_val_mask = np.isin(row_group, list(promote_to_val)) if promote_to_val else np.zeros(len(df), dtype=bool)
                 _to_test_mask = np.isin(row_group, list(promote_to_test)) if promote_to_test else np.zeros(len(df), dtype=bool)
 
-                # Drop reassigned-row positions from train_idx and val_idx,
-                # then add them to the destination split.
+                # Drop reassigned-row positions from train_idx and val_idx, then add them to the destination split.
                 _new_train_mask = np.zeros(len(df), dtype=bool)
                 _new_train_mask[train_idx] = True
                 _new_train_mask &= ~(_to_val_mask | _to_test_mask)
@@ -708,10 +637,8 @@ def _make_train_test_sp_also_supplied(groups, timestamps, train_idx, val_idx, te
                 _new_test_mask[test_idx] = True
                 _new_test_mask |= _to_test_mask
 
-                # Verify partition invariants before commit. Using raise (not
-                # assert) so the check survives `python -O` / `PYTHONOPTIMIZE=1`
-                # which strips bare asserts - a partition bug would then
-                # silently corrupt the split rather than fail loud.
+                # Verify partition invariants before commit. Using raise (not assert) so the check survives `python -O` / `PYTHONOPTIMIZE=1` which strips bare asserts - a
+                # partition bug would then silently corrupt the split rather than fail loud.
                 if (_new_train_mask & _new_val_mask).any():
                     raise RuntimeError("Group-spanning cutoff resolution: train and val masks overlap after promote")
                 if (_new_train_mask & _new_test_mask).any():
@@ -724,11 +651,8 @@ def _make_train_test_sp_also_supplied(groups, timestamps, train_idx, val_idx, te
                 val_idx = np.flatnonzero(_new_val_mask).astype(np.intp)
                 test_idx = np.flatnonzero(_new_test_mask).astype(np.intp)
 
-                # Bucket the promote_to_test set by origin for the operator
-                # message: groups that previously spanned train+test go from
-                # the train side, while groups spanning val+test only leave
-                # val. ``train_test_overlap`` and ``val_test_overlap`` can
-                # intersect (3-way span) - count those as ``train+val->test``.
+                # Bucket the promote_to_test set by origin for the operator message: groups that previously spanned train+test go from the train side, while groups spanning
+                # val+test only leave val. ``train_test_overlap`` and ``val_test_overlap`` can intersect (3-way span) - count those as ``train+val->test``.
                 _three_way = train_test_overlap & val_test_overlap
                 _train_only_to_test = train_test_overlap - val_test_overlap
                 _val_only_to_test = val_test_overlap - train_test_overlap

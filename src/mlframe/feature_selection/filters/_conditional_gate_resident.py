@@ -18,12 +18,11 @@ logger = logging.getLogger("mlframe.feature_selection.filters._conditional_gate_
 
 @oom_resilient
 def _gate_cands_resident() -> bool:
-    """Whether the SCORED gate / row-argmax candidate float is uploaded ONCE and its resident cupy handle threaded
-    through the marginal MI + the 12-perm null - so the candidate never re-crosses H2D at the ``_mi_classif_batch``
-    :318 upload site (measured: 80 MB/x10 from ``cheap_row_argmax_scan``, 3 MB/x12 from ``_perm_null_hi`` on a 1M
-    STRICT-resident F2 fit). Default ON under ``fe_gpu_strict_resident_enabled`` + ``_cmi_gpu_enabled`` (the same
-    predicate pair the CMI-gate / raw-redundancy candidate residency uses); opt-out ``MLFRAME_FE_GATE_RESIDENT_CANDS=0``.
-    Any import fault -> off (the exact host upload path runs)."""
+    """Whether the SCORED gate / row-argmax candidate float is uploaded ONCE and its resident cupy handle threaded through the marginal MI + the 12-perm null - so the
+    candidate never re-crosses H2D at the ``_mi_classif_batch`` :318 upload site (measured: 80 MB/x10 from ``cheap_row_argmax_scan``, 3 MB/x12 from
+    ``_perm_null_hi`` on a 1M STRICT-resident F2 fit). Default ON under ``fe_gpu_strict_resident_enabled`` + ``_cmi_gpu_enabled`` (the same predicate pair the
+    CMI-gate / raw-redundancy candidate residency uses); opt-out ``MLFRAME_FE_GATE_RESIDENT_CANDS=0``. Any import fault -> off (the exact host upload path runs).
+    """
     if os.environ.get("MLFRAME_FE_GATE_RESIDENT_CANDS", "1").strip().lower() not in ("1", "true", "on", "yes"):
         return False
     try:
@@ -37,11 +36,10 @@ def _gate_cands_resident() -> bool:
         return False
 
 def _resident_cand(feat: np.ndarray, role):
-    """Upload a SCORED candidate float column ONCE and return its RESIDENT cupy handle (content-keyed via
-    ``resident_operand`` under ``role``), so ``_mi`` / ``_perm_null_hi`` read it device-side instead of re-uploading
-    the same host float at every MI kernel call. Returns the ORIGINAL host array unchanged when residency is off, on a
-    non-finite column (the resident percentile-edge binner needs an all-finite operand -> host path preserves the CPU
-    NaN handling), or on ANY cupy fault -> the host MI path runs (selection-identical, no work hidden)."""
+    """Upload a SCORED candidate float column ONCE and return its RESIDENT cupy handle (content-keyed via ``resident_operand`` under ``role``), so ``_mi`` /
+    ``_perm_null_hi`` read it device-side instead of re-uploading the same host float at every MI kernel call. Returns the ORIGINAL host array unchanged when
+    residency is off, on a non-finite column (the resident percentile-edge binner needs an all-finite operand -> host path preserves the CPU NaN handling), or on
+    ANY cupy fault -> the host MI path runs (selection-identical, no work hidden)."""
     if not _gate_cands_resident():
         return feat
     host = np.ascontiguousarray(np.asarray(feat, dtype=_crit_np_dtype())).ravel()
@@ -65,9 +63,8 @@ def _argmax_host(columns):
     return np.argmax(np.stack(cols, axis=1), axis=1).astype(_crit_np_dtype())
 
 def _argmax_resident(arrs, tri):
-    """DEVICE-BORN the row-argmax candidate ``argmax_k(operand_k)`` from the RESIDENT operand columns, returning
-    the resident double index column, or ``None`` when residency is off / any operand is non-finite / cupy faults
-    (the caller then takes the host ``np.argmax`` + one-shot resident upload).
+    """DEVICE-BORN the row-argmax candidate ``argmax_k(operand_k)`` from the RESIDENT operand columns, returning the resident double index column, or ``None`` when
+    residency is off / any operand is non-finite / cupy faults (the caller then takes the host ``np.argmax`` + one-shot resident upload).
 
     ``cp.argmax`` returns the FIRST occurrence of the max along the axis - identical to ``np.argmax`` - and the
     operand floats are byte-identical to the host columns, so the argmax INDEX codes are selection-identical. The

@@ -1,9 +1,8 @@
 """biz_value tests: recency-weighted per-entity aggregation beats the flat mean on a drifting panel.
 
-The lecture's premise: "more recent data about a client matters more than stale data". On a panel where
-each entity's value DRIFTS over time, a recency-weighted historical mean predicts the entity's NEXT value
-with lower error than the flat mean. These tests pin that measurable win so a regression in the weighting
-(e.g. weights silently uniform) fails the assertion instead of a shape check.
+The lecture's premise: "more recent data about a client matters more than stale data". On a panel where each entity's value DRIFTS over time, a recency-weighted
+historical mean predicts the entity's NEXT value with lower error than the flat mean. These tests pin that measurable win so a regression in the weighting (e.g.
+weights silently uniform) fails the assertion instead of a shape check.
 """
 
 from __future__ import annotations

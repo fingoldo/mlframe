@@ -1,9 +1,8 @@
 """Regression: per-split chart filenames must not start with an underscore (INV-54).
 
-``_setup_model_directories`` returns a chart ``plot_file`` ending in ``os.sep``; the
-per-split metrics path then appended the split name. The old ``f"{plot_file}_{split}"``
-idiom produced ``<dir>/_val_perfplot.png`` (underscore-prefixed basename, sorts oddly).
-The fix uses ``os.path.join(plot_file, split)`` -> ``<dir>/val_perfplot.png``.
+``_setup_model_directories`` returns a chart ``plot_file`` ending in ``os.sep``; the per-split metrics path then appended the split name. The old
+``f"{plot_file}_{split}"`` idiom produced ``<dir>/_val_perfplot.png`` (underscore-prefixed basename, sorts oddly). The fix uses ``os.path.join(plot_file,
+split)`` -> ``<dir>/val_perfplot.png``.
 """
 
 from __future__ import annotations

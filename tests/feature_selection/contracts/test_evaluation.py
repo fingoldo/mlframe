@@ -390,9 +390,8 @@ def test_evaluate_candidate_cached_confident_short_circuits(xor_factors):
     """Evaluate candidate cached confident short circuits."""
     factors_data, factors_nbins, factors_names = xor_factors
     kwargs = _make_eval_kwargs(factors_data, factors_nbins, factors_names)
-    # ``cached_confident_MIs`` stores ``(bootstrapped_gain, confidence)`` tuples
-    # (the producer is ``confirm_candidate`` -- see _confirm_predictor.py:410).
-    # The short-circuit unpacks the tuple and returns ``bootstrapped_gain``.
+    # ``cached_confident_MIs`` stores ``(bootstrapped_gain, confidence)`` tuples (the producer is ``confirm_candidate`` -- see _confirm_predictor.py:410). The
+    # short-circuit unpacks the tuple and returns ``bootstrapped_gain``.
     sentinel_gain = 1.2345
     kwargs["cached_confident_MIs"] = {(0,): (sentinel_gain, 0.95)}
     # selected_vars empty => current_gain == direct_gain == sentinel_gain.
@@ -536,10 +535,9 @@ def test_biz_evaluate_xor_synergy_beats_marginal(xor_factors):
 def test_biz_a_second_evaluation_reads_the_cache_instead_of_recomputing(xor_factors):
     """A second evaluate_candidate call on the same X must read cached_MIs rather than re-running mi_direct.
 
-    Proved by poisoning the cached entry between the two calls: if the second call recomputed, it would
-    ignore the poison and return the true gain. A 2x wall-clock floor stood in for this, on timings the
-    test's own docstring calls "tiny and noisy" -- one scheduling stall on the hot arm inverts it, and it
-    is silent about WHY a call was fast.
+    Proved by poisoning the cached entry between the two calls: if the second call recomputed, it would ignore the poison and return the true gain. A 2x wall-clock
+    floor stood in for this, on timings the test's own docstring calls "tiny and noisy" -- one scheduling stall on the hot arm inverts it, and it is silent about
+    WHY a call was fast.
     """
     factors_data, factors_nbins, factors_names = xor_factors
 

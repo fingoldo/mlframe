@@ -1,24 +1,20 @@
 """DEVICE-BORN extra-basis MI-uplift engineered scorer (SF1c :311 collapse, 2026-07-01).
 
-``score_features_by_mi_uplift`` scores each engineered column by MI uplift vs its raw source. For the
-EXTRA-BASIS families (spline / Fourier / chirp / wavelet) the host-materialised ``engineered_X`` matrix was
-Uploaded whole at ``_orth_mi_backends.py's `_mi_classif_batch` host-input `cp.asarray` upload site (dropped the exact line number, which had already gone stale)`` (the poly-leg twin ``_uplift_univariate_resident`` handled only
-He/T/L/LL). This module rebuilds the WHOLE extra-basis engineered matrix ON the device from the small resident
-raw operand columns + the per-column fit ``meta`` (the exact frequencies / knots / lo/span the host baked in),
-and scores it through the SAME percentile-edge resident plug-in MI - so nothing crosses H2D and the uplift
-RATIO stays internally consistent (engineered + raw baseline on the same estimator).
+``score_features_by_mi_uplift`` scores each engineered column by MI uplift vs its raw source. For the EXTRA-BASIS families (spline / Fourier / chirp / wavelet)
+the host-materialised ``engineered_X`` matrix was Uploaded whole at ``_orth_mi_backends.py's `_mi_classif_batch` host-input `cp.asarray` upload site (dropped
+the exact line number, which had already gone stale)`` (the poly-leg twin ``_uplift_univariate_resident`` handled only He/T/L/LL). This module rebuilds the
+WHOLE extra-basis engineered matrix ON the device from the small resident raw operand columns + the per-column fit ``meta`` (the exact frequencies / knots /
+lo/span the host baked in), and scores it through the SAME percentile-edge resident plug-in MI - so nothing crosses H2D and the uplift RATIO stays internally
+consistent (engineered + raw baseline on the same estimator).
 
-ALL-DEVICE (no per-column host routing): every extra-basis family the generator can emit is ported here -
-Fourier (linear ``power`` argument), chirp (``arg="quadratic"`` axis ``u = sign(z)*z^2``), Haar wavelet (the
-shipped device leg ``_wavelet_basis_fe_batched._dyadic_haar_leg_gpu``), and the cubic B-spline (Cox-de Boor).
-If ANY column carries a basis this module does not recognise, or on any cupy fault, it returns ``None`` and the
-caller keeps the WHOLE matrix on the exact host scorer (byte-identical default path untouched - the safety
-fallback, not a routine per-column split).
+ALL-DEVICE (no per-column host routing): every extra-basis family the generator can emit is ported here - Fourier (linear ``power`` argument), chirp
+(``arg="quadratic"`` axis ``u = sign(z)*z^2``), Haar wavelet (the shipped device leg ``_wavelet_basis_fe_batched._dyadic_haar_leg_gpu``), and the cubic B-spline
+(Cox-de Boor). If ANY column carries a basis this module does not recognise, or on any cupy fault, it returns ``None`` and the caller keeps the WHOLE matrix on
+the exact host scorer (byte-identical default path untouched - the safety fallback, not a routine per-column split).
 
-BIT-EQUIVALENCE: each device column reproduces the host formula verbatim (same lo/span/mean/std/freq/power/knots
-from ``meta``, same axis + clip), differing only in FP reduction order (~1e-15) -> the binned-MI partition is
-selection-identical. The device single-basis Cox-de Boor equals the host de-Boor span algorithm's B-spline
-value on each point's support (Cox-de Boor is basis-unique); outside the support both are 0.
+BIT-EQUIVALENCE: each device column reproduces the host formula verbatim (same lo/span/mean/std/freq/power/knots from ``meta``, same axis + clip), differing
+only in FP reduction order (~1e-15) -> the binned-MI partition is selection-identical. The device single-basis Cox-de Boor equals the host de-Boor span
+algorithm's B-spline value on each point's support (Cox-de Boor is basis-unique); outside the support both are 0.
 
 GATE: ``fe_gpu_device_born_extra_basis_enabled`` (DEFAULT ON under STRICT-residency, opt-out
 ``MLFRAME_FE_GPU_DEVICE_BORN_EXTRA_BASIS=0``). NEVER ``free_all_blocks``.
@@ -77,13 +73,11 @@ def _fourier_col_gpu(cp, xg, m: dict):
 def _bspline_col_gpu(cp, z_g, knots: np.ndarray, idx: int, degree: int = 3):
     """Device twin of ``engineered_recipes._orth_basis_recipes._bspline_basis_values`` for basis ``idx``.
 
-    Vectorised single-basis Cox-de Boor recursion over all points: ``B_{i,0}(z) = 1[knots[i] <= z < knots[i+1]]``
-    then ``B_{i,p} = (z-k_i)/(k_{i+p}-k_i) B_{i,p-1} + (k_{i+p+1}-z)/(k_{i+p+1}-k_{i+1}) B_{i+1,p-1}`` with the
-    host's zero-denominator guard (``denom <= 1e-12 -> term 0``). The host clips the eval point into
-    ``[knots[degree]+1e-12, knots[nk-degree-1]-1e-12]`` before the de-Boor span algorithm - replicated by the
-    same clip here (cp.clip lower/upper match the host's ``zi <= knots[degree]`` / ``zi >= knots[nk-degree-1]``
-    branches). B_{idx,degree} is 0 outside its support ``[knots[idx], knots[idx+degree+1])`` - exactly the host's
-    ``rel not in [0, degree] -> 0``."""
+    Vectorised single-basis Cox-de Boor recursion over all points: ``B_{i,0}(z) = 1[knots[i] <= z < knots[i+1]]`` then ``B_{i,p} = (z-k_i)/(k_{i+p}-k_i) B_{i,p-1} +
+    (k_{i+p+1}-z)/(k_{i+p+1}-k_{i+1}) B_{i+1,p-1}`` with the host's zero-denominator guard (``denom <= 1e-12 -> term 0``). The host clips the eval point into
+    ``[knots[degree]+1e-12, knots[nk-degree-1]-1e-12]`` before the de-Boor span algorithm - replicated by the same clip here (cp.clip lower/upper match the host's
+    ``zi <= knots[degree]`` / ``zi >= knots[nk-degree-1]`` branches). B_{idx,degree} is 0 outside its support ``[knots[idx], knots[idx+degree+1])`` - exactly the
+    host's ``rel not in [0, degree] -> 0``."""
     knots = np.asarray(knots, dtype=_crit_np_dtype())
     nk = int(knots.shape[0])
     lo_c = float(knots[degree]) + 1e-12
@@ -250,9 +244,8 @@ def _one_extra_column(cp, m: dict, name: str, xg, pos: int, fourier_block, fouri
 def _build_extra_basis_matrix_gpu(cp, raw_X: pd.DataFrame, names, meta: dict, column_major: bool = False):
     """Build the (n, K) device engineered matrix for ``names`` from the resident raw operands + ``meta``.
 
-    Raises ``ValueError`` on any unrecognised basis so the caller falls back to the whole-matrix host scorer.
-    The raw source column rides the resident-operand cache under the SAME ``("xbasis_op", src)`` role the poly /
-    cross-basis device builders use, so each distinct source column uploads ONCE per fit and is shared."""
+    Raises ``ValueError`` on any unrecognised basis so the caller falls back to the whole-matrix host scorer. The raw source column rides the resident-operand cache
+    under the SAME ``("xbasis_op", src)`` role the poly / cross-basis device builders use, so each distinct source column uploads ONCE per fit and is shared."""
     from .._fe_usability_signal import _crit_np_dtype
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); hoisted so _dt is bound on every branch
     from .._fe_resident_operands import resident_operand, resident_operands
@@ -417,10 +410,9 @@ def extra_basis_eng_mi_resident(
 ) -> Optional[np.ndarray]:
     """DEVICE-BORN twin of ``mi_classif_batch_chunked(engineered_X)`` for the EXTRA-BASIS uplift scorer.
 
-    Rebuilds the WHOLE extra-basis engineered matrix on the device from the resident raw operands + ``meta`` and
-    scores it through the resident plug-in MI. Returns the (K,) host double precision MI array in ``engineered_X.columns``
-    order, OR ``None`` (STRICT-residency off / no cupy / any unrecognised basis / any cupy fault) -> the caller
-    keeps the WHOLE matrix on the exact host scorer (byte-identical)."""
+    Rebuilds the WHOLE extra-basis engineered matrix on the device from the resident raw operands + ``meta`` and scores it through the resident plug-in MI. Returns
+    the (K,) host double precision MI array in ``engineered_X.columns`` order, OR ``None`` (STRICT-residency off / no cupy / any unrecognised basis / any cupy
+    fault) -> the caller keeps the WHOLE matrix on the exact host scorer (byte-identical)."""
     try:
         from .._gpu_strict_fe import fe_gpu_device_born_extra_basis_enabled
 

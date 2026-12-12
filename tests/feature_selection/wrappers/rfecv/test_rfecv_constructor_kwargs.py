@@ -1,8 +1,7 @@
 """Sensor tests for A-Arch-003: RFECV leakage / mbh thresholds applied via set_params, not raw setattr.
 
-The suite previously called ``setattr(_rfecv_instance, "leakage_corr_threshold", ...)`` directly,
-bypassing any property-setter side effects. The fix routes through sklearn's ``set_params`` which
-validates the parameter name against ``get_params`` and fires any setter side effects.
+The suite previously called ``setattr(_rfecv_instance, "leakage_corr_threshold", ...)`` directly, bypassing any property-setter side effects. The fix routes
+through sklearn's ``set_params`` which validates the parameter name against ``get_params`` and fires any setter side effects.
 """
 
 from __future__ import annotations
@@ -76,11 +75,9 @@ def test_setattr_fallback_for_non_sklearn_instances():
 
 
 def test_sample_weight_marker_still_stamped_via_setattr():
-    """Per user constraint: the suite-internal ``_mlframe_use_sample_weights_in_fs_`` marker stays as setattr
-    (never routed through set_params). It is stamped on the OUTER object that enters ``pre_pipelines`` -- with
-    cluster-reduce default-ON that is the CorrelatedFeaturesSelector wrapper, which is exactly what the downstream
-    ``_selector_kind`` / weight-aware fit driver reads it off. The pre-cluster-wrap shape (marker on the bare
-    inner instance) was the stale proxy."""
+    """Per user constraint: the suite-internal ``_mlframe_use_sample_weights_in_fs_`` marker stays as setattr (never routed through set_params). It is stamped on the
+    OUTER object that enters ``pre_pipelines`` -- with cluster-reduce default-ON that is the CorrelatedFeaturesSelector wrapper, which is exactly what the
+    downstream ``_selector_kind`` / weight-aware fit driver reads it off. The pre-cluster-wrap shape (marker on the bare inner instance) was the stale proxy."""
     inst = _FakeRFECVWithSetParams()
     pre_pipelines, _ = _build_pre_pipelines(
         use_ordinary_models=False,

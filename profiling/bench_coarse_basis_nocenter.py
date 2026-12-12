@@ -1,10 +1,9 @@
 """Microbench: coarse-basis precompute build in _detect_fourier_freqs_for_col without the mean-subtract temporaries.
 
-The grid loop's numerator ``basis_centered @ yc`` is identity-equal to ``basis_raw @ yc`` because ``yc`` sums to zero (the
-``mean*sum(yc)`` cross-term vanishes), and the centered sum-of-squares is ``raw@raw - sum(raw)**2/n``. So the build can store the
-RAW sin/cos arrays plus their centered SS and skip the two length-n ``s - s.mean()`` / ``c - c.mean()`` temporaries per grid freq.
-Same no-alloc identity already shipped in ``_corr_sq_centered`` (see profiling/bench_corr_sq_noalloc.py); selection is bit-identical
-to <1e-12 on the periodogram power.
+The grid loop's numerator ``basis_centered @ yc`` is identity-equal to ``basis_raw @ yc`` because ``yc`` sums to zero (the ``mean*sum(yc)`` cross-term
+vanishes), and the centered sum-of-squares is ``raw@raw - sum(raw)**2/n``. So the build can store the RAW sin/cos arrays plus their centered SS and skip the two
+length-n ``s - s.mean()`` / ``c - c.mean()`` temporaries per grid freq. Same no-alloc identity already shipped in ``_corr_sq_centered`` (see
+profiling/bench_corr_sq_noalloc.py); selection is bit-identical to <1e-12 on the periodogram power.
 
 Run: PYTHONPATH=src python profiling/bench_coarse_basis_nocenter.py
 """

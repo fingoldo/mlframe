@@ -1,9 +1,8 @@
 """Numba specification of the honest supervised null for the plain 'mdlp' binning strategy.
 
-Built once per fit from the same frame and target the production categorisation uses. Columns with 1 < distinct values <= 32 are binned
-midpoint-wise without the target (their observed codes are exact under permutation); the rest are supervised and are re-binned by the njit
-chain on every permuted target. The target is encoded with the production ``_encode_mdlp_target`` (permutation-invariant), and the
-target-free collapse fallbacks are precomputed per column.
+Built once per fit from the same frame and target the production categorisation uses. Columns with 1 < distinct values <= 32 are binned midpoint-wise without
+the target (their observed codes are exact under permutation); the rest are supervised and are re-binned by the njit chain on every permuted target. The target
+is encoded with the production ``_encode_mdlp_target`` (permutation-invariant), and the target-free collapse fallbacks are precomputed per column.
 """
 
 from __future__ import annotations
@@ -93,7 +92,8 @@ def _float32_exact_flags(X: pd.DataFrame, cols: Sequence[str], nan_by_col: "dict
 
 def _scan_column(X: pd.DataFrame, c: str) -> tuple:
     """How the spec reads column ``c`` of ``X``: ``("absent",)`` (not in the frame), ``("categorical",)`` (not numeric), ``("clean",)`` (float32 in value and finite: served from the frame as it is),
-    ``("filled", values, nan mask)`` (NaN or double precision: the median-filled double column) or ``("unusable",)`` (an infinity, or only NaN: the spec cannot be built)."""
+    ``("filled", values, nan mask)`` (NaN or double precision: the median-filled double column) or ``("unusable",)`` (an infinity, or only NaN: the spec cannot be built).
+    """
     if c not in X.columns:
         return ("absent",)
     col = X[c]
@@ -126,7 +126,8 @@ def _median_filled_column(col: pd.Series) -> "tuple[np.ndarray, np.ndarray] | No
 def _scan_columns(X: pd.DataFrame, cols: Sequence[str]) -> "list[tuple] | None":
     """The scan of every column of ``cols`` (see :func:`_scan_column`), in column order; ``None`` when a column is unusable.
 
-    Each column is read, checked and (when it has NaN) filled on its own, so the columns are scanned on the edge-jobs pool (a lazy engineered column is replayed there too)."""
+    Each column is read, checked and (when it has NaN) filled on its own, so the columns are scanned on the edge-jobs pool (a lazy engineered column is replayed there too).
+    """
     from concurrent.futures import ThreadPoolExecutor
 
     from ._adaptive_nbins import _resolve_edge_jobs

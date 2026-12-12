@@ -6,13 +6,10 @@ Validates the user-facing contract:
     mrmr.fit(X_train, y_train)
     out = mrmr.transform(X_test)
 
-After fit, ``mrmr._cat_fe_state_`` is populated, ``mrmr._engineered_recipes_``
-contains any selected cat-FE recipes (``kind="factorize"``), and
-``transform`` on disjoint test data returns engineered columns alongside
-the base-feature columns.
+After fit, ``mrmr._cat_fe_state_`` is populated, ``mrmr._engineered_recipes_`` contains any selected cat-FE recipes (``kind="factorize"``), and ``transform`` on
+disjoint test data returns engineered columns alongside the base-feature columns.
 
-Tests use a canonical XOR fixture where the ``(x1, x2)`` pair carries
-all the signal -- the cat-FE step MUST surface it.
+Tests use a canonical XOR fixture where the ``(x1, x2)`` pair carries all the signal -- the cat-FE step MUST surface it.
 """
 
 from __future__ import annotations
@@ -31,8 +28,7 @@ from mlframe.feature_selection.filters import (
 
 @pytest.fixture
 def xor_train_test():
-    """``y = x1 XOR x2`` with 6 noise cat columns. Train and test are
-    disjoint draws from the same generative process."""
+    """``y = x1 XOR x2`` with 6 noise cat columns. Train and test are disjoint draws from the same generative process."""
     rng = np.random.default_rng(7)
     n_train, n_test = 1500, 400
 
@@ -59,11 +55,8 @@ def xor_train_test():
 
 
 class TestDefaultEnabled:
-    """2026-05-11: ``MRMR()`` now activates cat-FE by default per
-    mlframe rule "Accuracy / performance over legacy". The stored
-    attribute on a freshly-constructed MRMR remains ``None`` (used as
-    sentinel for "default config"), but fit() interprets None as
-    ``CatFEConfig()`` which has ``enable=True``."""
+    """2026-05-11: ``MRMR()`` now activates cat-FE by default per mlframe rule "Accuracy / performance over legacy". The stored attribute on a freshly-constructed MRMR
+    remains ``None`` (used as sentinel for "default config"), but fit() interprets None as ``CatFEConfig()`` which has ``enable=True``."""
 
     def test_default_constructor_stores_none_as_sentinel(self):
         """Default constructor stores none as sentinel."""
@@ -73,13 +66,10 @@ class TestDefaultEnabled:
 
     @pytest.mark.fast
     def test_default_fit_activates_cat_fe(self, xor_train_test):
-        """Fit on XOR data with default constructor activates cat-FE
-        and produces engineered recipes."""
+        """Fit on XOR data with default constructor activates cat-FE and produces engineered recipes."""
         df_tr, y_tr, _, _ = xor_train_test
-        # Pass explicit CatFEConfig with fp=0 to skip the permutation
-        # CI convergence check (which is separately tested in
-        # cat_interactions.py). The II ranking alone is sufficient
-        # to surface XOR pairs on this canonical target.
+        # Pass explicit CatFEConfig with fp=0 to skip the permutation CI convergence check (which is separately tested in cat_interactions.py). The II ranking alone is
+        # sufficient to surface XOR pairs on this canonical target.
         mrmr = MRMR(
             full_npermutations=2,
             baseline_npermutations=2,
@@ -102,11 +92,10 @@ class TestDefaultEnabled:
     def test_explicit_disable_restores_legacy(self, xor_train_test):
         """To get legacy CAT-FE behaviour explicitly: cat_fe_config=CatFEConfig(enable=False).
 
-        This pins that CAT-FE is the disabled subsystem -- ``_cat_fe_state_`` stays None and NO cat-FE
-        -originated recipe (target encoding / merged categorical interaction) is emitted. It deliberately
-        does NOT assert a globally-empty ``_engineered_recipes_``: other FE subsystems (integer-lattice,
-        pairwise-modular, ...) ship default-ON behind their own flags and legitimately emit recipes here;
-        coupling this test to the full default-ON FE set made it break whenever any new generator landed.
+        This pins that CAT-FE is the disabled subsystem -- ``_cat_fe_state_`` stays None and NO cat-FE -originated recipe (target encoding / merged categorical
+        interaction) is emitted. It deliberately does NOT assert a globally-empty ``_engineered_recipes_``: other FE subsystems (integer-lattice, pairwise-modular, ...)
+        ship default-ON behind their own flags and legitimately emit recipes here; coupling this test to the full default-ON FE set made it break whenever any new
+        generator landed.
         """
         df_tr, y_tr, _, _ = xor_train_test
         mrmr = MRMR(
@@ -203,9 +192,8 @@ class TestCatFEEnabled:
                 assert name in out.columns, f"Engineered recipe '{name}' missing from transform output"
 
     def test_transform_engineered_col_values_match_replay(self, xor_train_test):
-        """The engineered column values on test data must match what a
-        manual recipe replay produces -- proves the lookup table is
-        actually being applied (not just passed through)."""
+        """The engineered column values on test data must match what a manual recipe replay produces -- proves the lookup table is actually being applied (not just passed
+        through)."""
         df_tr, y_tr, df_te, _ = xor_train_test
         mrmr = MRMR(
             full_npermutations=2,
@@ -236,15 +224,10 @@ class TestCatFEEnabled:
         # Manually replay the recipe and compare against transform output
         from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 
-        # Cat-FE consumes the post-categorize_dataset ordinal-encoded data;
-        # but transform replay uses raw test X. The recipe lookup table
-        # was built from training data's ordinal encoding -- on test data
-        # we need the same encoding. ``categorize_dataset`` is deterministic
-        # given the same training categories, so OrdinalEncoder fitted on
-        # train and applied to test produces the right ordinal codes
-        # (assuming test categories ⊆ train categories).
-        # For this test we use small finite categorical values 0/1/2/3 that
-        # are present in both train and test, so the test mostly works.
+        # Cat-FE consumes the post-categorize_dataset ordinal-encoded data; but transform replay uses raw test X. The recipe lookup table was built from training data's
+        # ordinal encoding -- on test data we need the same encoding. ``categorize_dataset`` is deterministic given the same training categories, so OrdinalEncoder fitted
+        # on train and applied to test produces the right ordinal codes (assuming test categories ⊆ train categories). For this test we use small finite categorical
+        # values 0/1/2/3 that are present in both train and test, so the test mostly works.
         replayed = apply_recipe(recipe, df_te)
         assert replayed.shape == (len(df_te),)
         # Sanity: all values are valid post-prune class IDs
@@ -260,9 +243,7 @@ class TestCatFEEnabled:
 class TestCatFEPickleBC:
     """Groups tests covering TestCatFEPickleBC."""
     def test_legacy_pickle_without_cat_fe_state_loads(self):
-        """An MRMR pickle from before cat-FE existed should resurface
-        with ``cat_fe_config=None`` and ``_cat_fe_state_=None``
-        injected by ``__setstate__``."""
+        """An MRMR pickle from before cat-FE existed should resurface with ``cat_fe_config=None`` and ``_cat_fe_state_=None`` injected by ``__setstate__``."""
         import pickle  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data
 
         rng = np.random.default_rng(0)

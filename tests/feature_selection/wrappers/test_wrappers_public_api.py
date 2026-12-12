@@ -4,12 +4,9 @@ These tests lock the import surface so a future refactor (removing an entry from
 ``__all__``, accidentally killing a ``# noqa: F401`` re-export, renaming a public
 class) breaks loudly instead of silently shipping with a broken import contract.
 
-Motivated by the 2026-05-14 cleanup which removed 4 dead imports from
-``_rfecv.py`` (``random``, ``warnings``, ``Enum``, ``Leaderboard``) - this test
-suite catches the inverse: someone removing an import that is NOT dead and IS
-actually re-exported. Grep across the in-repo codebase did not find external
-callers of the ``_rfecv``-path re-exports, but downstream consumers outside the
-repo may depend on them.
+Motivated by the 2026-05-14 cleanup which removed 4 dead imports from ``_rfecv.py`` (``random``, ``warnings``, ``Enum``, ``Leaderboard``) - this test suite
+catches the inverse: someone removing an import that is NOT dead and IS actually re-exported. Grep across the in-repo codebase did not find external callers of
+the ``_rfecv``-path re-exports, but downstream consumers outside the repo may depend on them.
 """
 
 from __future__ import annotations
@@ -55,17 +52,14 @@ class TestPublicAPI:
             assert hasattr(pkg, name), f"public API missing {name!r}"
 
     def test_all_matches_documented_set(self):
-        """``__all__`` must match the documented set so ``from pkg import *`` callers
-        get exactly the expected names."""
+        """``__all__`` must match the documented set so ``from pkg import *`` callers get exactly the expected names."""
         import mlframe.feature_selection.wrappers as pkg
 
         assert set(pkg.__all__) == set(PUBLIC_NAMES), f"__all__ drift: pkg.__all__={set(pkg.__all__)}, expected={set(PUBLIC_NAMES)}"
 
     @pytest.mark.parametrize("name", PUBLIC_NAMES)
     def test_each_name_is_importable_via_from(self, name):
-        """Each public name must be reachable through a ``from pkg import name``
-        statement, not just via attribute access. Locks the binding in
-        ``__init__.py``."""
+        """Each public name must be reachable through a ``from pkg import name`` statement, not just via attribute access. Locks the binding in ``__init__.py``."""
         mod = __import__("mlframe.feature_selection.wrappers", fromlist=[name])
         assert hasattr(mod, name), f"from mlframe.feature_selection.wrappers import {name} would fail"
 
@@ -131,13 +125,10 @@ class TestPublicAPITypes:
 
 class TestRfecvSubmoduleReExports:
     """The ``# noqa: F401`` directives in ``_rfecv.py`` declare that these names
-    are kept as re-exports for downstream callers that import them via the
-    ``_rfecv`` submodule path. Grep across the in-repo codebase did not find
-    callers, but the directives signal a stability contract for external
-    consumers; lock the contract here.
+    are kept as re-exports for downstream callers that import them via the ``_rfecv`` submodule path. Grep across the in-repo codebase did not find callers, but the
+    directives signal a stability contract for external consumers; lock the contract here.
 
-    If a future refactor strips one of these imports, this test fires before the
-    silent break reaches downstream.
+    If a future refactor strips one of these imports, this test fires before the silent break reaches downstream.
     """
 
     @pytest.mark.parametrize(

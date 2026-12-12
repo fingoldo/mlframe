@@ -1,8 +1,7 @@
 """The screening feature matrix must be gathered from the frame once per fit, not once by auto-base and again by fit.
 
-Auto-base draws the same screening sample and gathers the same columns before ``fit`` does, so every auto-base fit
-paid two full gathers over the frame. ``fit`` now reuses auto-base's matrix when the frame, the columns and the rows
-match (permuting for a time key), and the resulting specs are unchanged.
+Auto-base draws the same screening sample and gathers the same columns before ``fit`` does, so every auto-base fit paid two full gathers over the frame. ``fit``
+now reuses auto-base's matrix when the frame, the columns and the rows match (permuting for a time key), and the resulting specs are unchanged.
 """
 
 from __future__ import annotations

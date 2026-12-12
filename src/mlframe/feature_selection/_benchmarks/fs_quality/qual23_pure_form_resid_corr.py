@@ -1,9 +1,8 @@
 """qual-23 bench: min_resid_corr floor in retain_usable_pure_forms (FE pure-form retention).
 
 LEVER: the relevance floor `min_resid_corr` in `_adds_nonlinear_value` gates whether a non-separable JOINT engineered
-pair form (residual after the additive single-operand basis) is admitted to the linearly-usable retention. The legacy
-floor 0.08 rejects a WEAK-but-genuine joint term whose residual-vs-y correlation lands in [0.05, 0.08); lowering it to
-0.05 recovers that pure form so a linear downstream can use it.
+pair form (residual after the additive single-operand basis) is admitted to the linearly-usable retention. The legacy floor 0.08 rejects a WEAK-but-genuine
+joint term whose residual-vs-y correlation lands in [0.05, 0.08); lowering it to 0.05 recovers that pure form so a linear downstream can use it.
 
 Method (fit-cap honest): fit MRMR ONCE per (scenario, seed); then call retain_usable_pure_forms on the SAME fitted state
 with min_resid_corr=0.08 (OLD) and =0.05 (NEW). Metric = downstream HONEST OOF R^2 of a linear model on
@@ -17,12 +16,11 @@ import logging
 import os
 import sys
 
-# Scoped to a standalone run, not module import time: these process-wide side effects (CUDA hidden from numba,
-# cupy permanently poisoned for the rest of THIS process) must happen BEFORE the numba/scipy imports below for a
-# standalone run's own segfault guard to work, but must not leak into another process that happens to import this
-# file (pyutilz's kernel-tuning registry walks every _benchmarks module looking for @kernel_tuner-decorated
-# functions - found live, when a sibling script's same pattern broke a kernel-tuning-cache refresh
-# that needed real cupy for unrelated kernels). __name__ is already set correctly here, before any other import.
+# Scoped to a standalone run, not module import time: these process-wide side effects (CUDA hidden from numba, cupy permanently poisoned for the rest of THIS
+# process) must happen BEFORE the numba/scipy imports below for a standalone run's own segfault guard to work, but must not leak into another process that happens
+# to import this file (pyutilz's kernel-tuning registry walks every _benchmarks module looking for @kernel_tuner-decorated functions - found live, when a sibling
+# script's same pattern broke a kernel-tuning-cache refresh that needed real cupy for unrelated kernels). __name__ is already set correctly here, before any other
+# import.
 if __name__ == "__main__":
     os.environ.setdefault("MLFRAME_SKIP_NUMBA_PREWARM", "1")
     os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")

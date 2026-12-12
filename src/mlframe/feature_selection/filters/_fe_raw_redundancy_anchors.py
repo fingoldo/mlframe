@@ -1,14 +1,10 @@
 """Anchor-building phase of ``drop_redundant_raw_operands`` (``_fe_raw_redundancy_drop.py``).
 
-Carved out to keep the parent module under the 1k LOC ceiling. Holds everything the per-raw
-DPI-trap / redundancy verdict loop needs BEFORE it can score a single raw operand: the
-raw-consumer index, the equi-frequency target/engineered binning (with optional GPU-resident
-device twins), the per-raw marginal-signal cache/tests, the "which engineered survivors are true
-multi-source combinations" (DPI-trap) classification, and the BUG1 nested clean-sub-expression
-conditioning anchors. Returns a ``SimpleNamespace`` bundling both the resolved data AND the
-closures (``_raw_codes`` / ``_raw_dev`` / ``_raw_marginal`` / ...) the caller's per-raw loop still
-needs to call, since the residency cache + binning caches they close over are private to this
-build phase.
+Carved out to keep the parent module under the 1k LOC ceiling. Holds everything the per-raw DPI-trap / redundancy verdict loop needs BEFORE it can score a
+single raw operand: the raw-consumer index, the equi-frequency target/engineered binning (with optional GPU-resident device twins), the per-raw marginal-signal
+cache/tests, the "which engineered survivors are true multi-source combinations" (DPI-trap) classification, and the BUG1 nested clean-sub-expression
+conditioning anchors. Returns a ``SimpleNamespace`` bundling both the resolved data AND the closures (``_raw_codes`` / ``_raw_dev`` / ``_raw_marginal`` / ...)
+the caller's per-raw loop still needs to call, since the residency cache + binning caches they close over are private to this build phase.
 """
 
 from __future__ import annotations
@@ -30,8 +26,7 @@ from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# Split an engineered name into identifier tokens (``div(sqr(a),abs(b))`` ->
-# {div, sqr, a, abs, b}); the raw operands are the tokens that are raw columns.
+# Split an engineered name into identifier tokens (``div(sqr(a),abs(b))`` -> {div, sqr, a, abs, b}); the raw operands are the tokens that are raw columns.
 _TOKEN_SPLIT = re.compile(r"[^A-Za-z0-9_]+")
 
 # Equi-frequency bins for raw / engineered / target columns (mirrors ``_BINS`` in the parent module).
@@ -61,9 +56,8 @@ def build_raw_redundancy_anchors(
 ) -> SimpleNamespace:
     """Build the anchor/consumer/binning context ``drop_redundant_raw_operands`` scores each raw against.
 
-    Returns a namespace with ``early_return`` set to ``(sel, [])`` when the degenerate/guard paths short-circuit
-    (no engineered or raw survivors, no replayable anchor, no consumer map) - the caller must check it first and
-    return immediately when non-``None``. Otherwise every field the per-raw loop needs is populated.
+    Returns a namespace with ``early_return`` set to ``(sel, [])`` when the degenerate/guard paths short-circuit (no engineered or raw survivors, no replayable
+    anchor, no consumer map) - the caller must check it first and return immediately when non-``None``. Otherwise every field the per-raw loop needs is populated.
     """
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers below)
     _gate_resident = gate_resident
@@ -71,10 +65,9 @@ def build_raw_redundancy_anchors(
     _dev_from_cont = _build_raw_redundancy_step1_def_dev_cont(_gate_resident)
 
     def _dev_from_codes(_codes) -> Any:
-        """RESIDENT int64 codes for an ALREADY-BINNED host int column (the lossy ``data`` screening codes),
-        uploaded ONCE and kept resident so the scored candidate's device sites read it without re-crossing
-        H2D. Routed through the content-keyed resident cache (``cmi_cand_x``), so the SAME content the gate /
-        anchor already uploaded HITS that copy. ``None`` when residency is off or cupy faults."""
+        """RESIDENT int64 codes for an ALREADY-BINNED host int column (the lossy ``data`` screening codes), uploaded ONCE and kept resident so the scored candidate's
+        device sites read it without re-crossing H2D. Routed through the content-keyed resident cache (``cmi_cand_x``), so the SAME content the gate / anchor already
+        uploaded HITS that copy. ``None`` when residency is off or cupy faults."""
         if not _gate_resident:
             return None
         try:
@@ -92,9 +85,8 @@ def build_raw_redundancy_anchors(
     if not st.eng_idx or not st.raw_sel_idx:
         return SimpleNamespace(early_return=(sel, []))
 
-    # REPLAYABLE-ANCHOR GUARD: restrict the engineered subsumer/anchor set to survivors that will
-    # actually survive into the fitted ``transform()`` output (see the parent module docstring for the full
-    # nested-engineered-anchor rationale).
+    # REPLAYABLE-ANCHOR GUARD: restrict the engineered subsumer/anchor set to survivors that will actually survive into the fitted ``transform()`` output (see the
+    # parent module docstring for the full nested-engineered-anchor rationale).
     if replayable_eng_names is not None:
         _replayable = set(replayable_eng_names)
         st.eng_idx = [i for i in st.eng_idx if cols[i] in _replayable]
@@ -176,9 +168,8 @@ def build_raw_redundancy_anchors(
 def _build_raw_redundancy_step1_def_dev_cont(_gate_resident):
     """Step 1 of build_raw_redundancy_anchors: lines starting at ``def _dev_from_cont(_vals, _eng_card_local: int) -> Any:``."""
     def _dev_from_cont(_vals, _eng_card_local: int) -> Any:
-        """RESIDENT int64 codes from CONTINUOUS values via the device equi-frequency binner (identical
-        partition to ``_quantile_bin``), or ``None`` when residency is off / the column is non-finite / cupy
-        faults - the caller then keeps the host ``_quantile_bin`` codes."""
+        """RESIDENT int64 codes from CONTINUOUS values via the device equi-frequency binner (identical partition to ``_quantile_bin``), or ``None`` when residency is off /
+        the column is non-finite / cupy faults - the caller then keeps the host ``_quantile_bin`` codes."""
         if not _gate_resident:
             return None
         try:
@@ -221,9 +212,8 @@ def _build_raw_redundancy_step2_def_raw_codes(_raw_codes_cache, data, raw_X, _en
     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin
 
     def _raw_codes(_rname, _ridx):
-        """Cached binned codes for raw column ``_ridx`` at the fair-comparison resolution (up-resolved from
-        continuous values to ``_eng_card`` only when the fit codes in ``data`` are coarser, never finer - see
-        the 2026-06-15 compromise note in the parent module). Also populates the parallel resident-code cache."""
+        """Cached binned codes for raw column ``_ridx`` at the fair-comparison resolution (up-resolved from continuous values to ``_eng_card`` only when the fit codes in
+        ``data`` are coarser, never finer - see the 2026-06-15 compromise note in the parent module). Also populates the parallel resident-code cache."""
         if _ridx in _raw_codes_cache:
             return _raw_codes_cache[_ridx]
         _fit = np.asarray(data[:, _ridx]).astype(np.int64).ravel()
@@ -281,8 +271,7 @@ def _build_raw_redundancy_step2_def_raw_codes(_raw_codes_cache, data, raw_X, _en
 def _build_raw_redundancy_step3_def_raw_marginal(_raw_marg_cache, cols, _raw_codes, _raw_dev, y_arr, seed):
     """Step 3 of build_raw_redundancy_anchors: lines starting at ``def _raw_marginal(_rname: str) -> tuple:``."""
     def _raw_marginal(_rname: str) -> tuple:
-        """Cached ``(cmi, floor, debiased_excess)`` for the raw's UNCONDITIONAL relationship with ``y`` (see the
-        parent module docstring's DPI-TRAP GUARD section)."""
+        """Cached ``(cmi, floor, debiased_excess)`` for the raw's UNCONDITIONAL relationship with ``y`` (see the parent module docstring's DPI-TRAP GUARD section)."""
         if _rname in _raw_marg_cache:
             return _raw_marg_cache[_rname]  # type: ignore[no-any-return]  # read from the untyped state namespace / cache the stage helpers share
         try:
@@ -414,11 +403,9 @@ def _record_clean_subexpression(_rn, ei, _subtree, _sub_parents, cols, raw_X, _e
     else:
         _clean_subexpr_bin[(_rn, ei)] = _quantile_bin(_cvals_clean, nbins=_eng_card)
         _clean_subexpr_bin_dev[(_rn, ei)] = None
-    # LEAF-PAIR marker: the clean sub-expression is a DIRECT elementary form (no further
-    # nested-parent composite of its own) over EXACTLY {rname, one other raw} - the tightest
-    # possible subsumption evidence (e.g. ``mul(log(c),sin(d))``, not a further composite that
-    # merely CONTAINS rname alongside other structure). See ``_LEAF_PAIR_RETAIN_FRAC`` at the
-    # call site for why this class gets a stricter self-retention bar.
+    # LEAF-PAIR marker: the clean sub-expression is a DIRECT elementary form (no further nested-parent composite of its own) over EXACTLY {rname, one other raw} - the
+    # tightest possible subsumption evidence (e.g. ``mul(log(c),sin(d))``, not a further composite that merely CONTAINS rname alongside other structure). See
+    # ``_LEAF_PAIR_RETAIN_FRAC`` at the call site for why this class gets a stricter self-retention bar.
     _extra = getattr(_best_sub, "extra", None) or {}
     _is_leaf = _extra.get("nested_parent_a") is None and _extra.get("nested_parent_b") is None
     _clean_subexpr_leaf_pair[(_rn, ei)] = bool(_is_leaf and len(_sub_parents[_best_name]) == 2)
@@ -457,13 +444,10 @@ def _build_raw_redundan_recipes_raw_none(_recipes, raw_X, eng_idx, cols, raw_nam
             # per ``ei`` (56980 calls / 0.97s tottime on a 99401x~519 wellbore-shaped profile), reused across
             # every ``_rn`` below via a plain dict lookup. Selection-identical (same values, just computed once).
             _sub_parents = {_sname: _subexpr_signal_parents(_sub) for _sname, _sub in _subtree.items()}
-            # This loop used to iterate the CALLER'S
-            # FULL raw input-feature-name set (P in the tens of thousands on a wide production frame), not
-            # just the raw names actually referenced by this ei's sub-expressions - an O(P) trivial-but-
-            # non-zero pass (a set-membership + length check per raw name per sub-expression) for a decision
-            # the recipe already narrows to 2-4 relevant raw names. Iterate only the (bounded) union of
-            # actually-referenced parents instead; bit-identical result (excluded raw names never had a
-            # candidate anyway, since `_rn in _sp` would always be False for them).
+            # This loop used to iterate the CALLER'S FULL raw input-feature-name set (P in the tens of thousands on a wide production frame), not just the raw names actually
+            # referenced by this ei's sub-expressions - an O(P) trivial-but-non-zero pass (a set-membership + length check per raw name per sub-expression) for a decision the
+            # recipe already narrows to 2-4 relevant raw names. Iterate only the (bounded) union of actually-referenced parents instead; bit-identical result (excluded raw
+            # names never had a candidate anyway, since `_rn in _sp` would always be False for them).
             _all_relevant_raws = set().union(*_sub_parents.values()) if _sub_parents else set()
             for _rn in _all_relevant_raws:
                 _record_clean_subexpression(

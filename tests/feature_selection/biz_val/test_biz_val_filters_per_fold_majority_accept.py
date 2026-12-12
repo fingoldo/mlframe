@@ -1,9 +1,8 @@
 """biz_value test for ``feature_selection.filters.per_fold_majority_accept`` / ``seed_averaged_fold_scores``.
 
-The win: a feature that happens to help ONE fold a lot (by chance) while slightly hurting the rest can still
-show a POSITIVE aggregate mean CV delta -- aggregate-only acceptance would wrongly keep it. The per-fold-
-majority criterion correctly rejects it (since it only improves a minority of folds), while still accepting
-a genuine improvement that helps most folds.
+The win: a feature that happens to help ONE fold a lot (by chance) while slightly hurting the rest can still show a POSITIVE aggregate mean CV delta --
+aggregate-only acceptance would wrongly keep it. The per-fold-majority criterion correctly rejects it (since it only improves a minority of folds), while still
+accepting a genuine improvement that helps most folds.
 """
 
 from __future__ import annotations
@@ -60,9 +59,8 @@ def test_per_fold_majority_accept_shape_mismatch_raises():
 
 
 def test_biz_val_per_fold_majority_agreement_score_distinguishes_borderline_from_strong_majority():
-    """The binary ``accept`` flag treats a bare 3/5 majority and a clean 5/5 sweep identically (both True at
-    the default ``min_fraction=0.6``) -- it can't tell a caller how MUCH to trust the decision. The opt-in
-    continuous ``agreement_score`` (Wilson lower bound) must separate them clearly, so a stricter caller can
+    """The binary ``accept`` flag treats a bare 3/5 majority and a clean 5/5 sweep identically (both True at the default ``min_fraction=0.6``) -- it can't tell a
+    caller how MUCH to trust the decision. The opt-in continuous ``agreement_score`` (Wilson lower bound) must separate them clearly, so a stricter caller can
     reject the borderline case without touching the binary vote.
     """
     baseline = [0.80, 0.81, 0.79, 0.80, 0.82]

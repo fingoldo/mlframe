@@ -1,21 +1,18 @@
-"""Cycle-12 provenance origin-labeling: hinge / change-point + sibling
-engineered families must carry their TRUE recipe kind in ``fe_provenance_``
-rather than falling through to ``engineered_unknown``.
+"""Cycle-12 provenance origin-labeling: hinge / change-point + sibling engineered families must carry their TRUE recipe kind in ``fe_provenance_`` rather than
+falling through to ``engineered_unknown``.
 
 ROOT CAUSE FIXED HERE
 ---------------------
-The hinge generator (``_hinge_basis_fe.build_hinge_basis_recipe``) DOES stamp
-``kind="hinge_basis"`` at creation, but ``_mrmr_fe_provenance._RECIPE_KIND_TO_ORIGIN``
-had no branch for it (nor for ~20 other real recipe kinds), so the provenance
-classifier mapped them to ``engineered_unknown``. This is a pure labeling fix:
+The hinge generator (``_hinge_basis_fe.build_hinge_basis_recipe``) DOES stamp ``kind="hinge_basis"`` at creation, but
+``_mrmr_fe_provenance._RECIPE_KIND_TO_ORIGIN`` had no branch for it (nor for ~20 other real recipe kinds), so the provenance classifier mapped them to
+``engineered_unknown``. This is a pure labeling fix:
 selection is byte-identical.
 
 TRIAD
 -----
 * unit: a hinge recipe carries its kind through ``_origin_from_recipe``.
-* biz_value: explain_selection / fe_provenance_ on the canonical
-  ``y = a**2/b + log(c)*sin(d)`` fixture reports 0 ``engineered_unknown`` where
-  hinge legs exist, and selection stays byte-identical.
+* biz_value: explain_selection / fe_provenance_ on the canonical ``y = a**2/b + log(c)*sin(d)`` fixture reports 0 ``engineered_unknown`` where hinge legs exist,
+  and selection stays byte-identical.
 """
 
 from __future__ import annotations
@@ -47,9 +44,8 @@ def test_hinge_recipe_kind_maps_to_hinge_basis_origin():
 
 
 def test_no_real_recipe_kind_falls_to_engineered_unknown():
-    """Every recipe ``kind=`` literal emitted by an engineered-recipe builder
-    (except the intentional ``factorize``) must have an origin mapping -- guards
-    against a new FE family silently regressing to ``engineered_unknown``."""
+    """Every recipe ``kind=`` literal emitted by an engineered-recipe builder (except the intentional ``factorize``) must have an origin mapping -- guards against a
+    new FE family silently regressing to ``engineered_unknown``."""
     from mlframe.feature_selection.filters import _mrmr_fe_provenance as prov
 
     # kinds intentionally left as engineered_unknown (documented in the map).

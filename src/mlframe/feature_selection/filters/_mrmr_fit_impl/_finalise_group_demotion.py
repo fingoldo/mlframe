@@ -45,10 +45,9 @@ def _demote_group_leaks_final(self, cols, classes_y, data, nbins, X, verbose):
                             int(np.asarray(data[:, int(_cidx)]).max()) + 1, _g_n_bins_y_f, min_rows=_gmr_f, size_weighted=_gsw_f,
                         )[1]
                 else:
-                    # Retention-only recipe (usability-aware retention re-attaches it from its OWN
-                    # recompute, bypassing ``cols``/``data`` entirely - see the comment above). Replay
-                    # the SAME recompute + discretise the retention pass itself uses, then group-block
-                    # directly (a single already-discretised column needs no ``merge_vars`` combination).
+                    # Retention-only recipe (usability-aware retention re-attaches it from its OWN recompute, bypassing ``cols``/``data`` entirely - see the comment above). Replay
+                    # the SAME recompute + discretise the retention pass itself uses, then group-block directly (a single already-discretised column needs no ``merge_vars``
+                    # combination).
                     try:
                         from mlframe.feature_selection.filters.engineered_recipes.shared import apply_recipe as _apply_recipe_final
                         from mlframe.feature_selection.filters.discretization import discretize_array as _discretize_array_final

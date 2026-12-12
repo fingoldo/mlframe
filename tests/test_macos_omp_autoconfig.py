@@ -1,9 +1,8 @@
 """``mlframe._autoconfigure_macos_omp_threads`` sets OMP_NUM_THREADS/KMP_DUPLICATE_LIB_OK
 on darwin only, never overrides an explicit operator setting, and honours its opt-out.
 
-See audits/ci_review_2026-09-08/_TRACKER.md, X5: LightGBM's own n_jobs=1 does not gate
-every internal OpenMP call site on macOS (round 9 confirmed the crash still reproduced),
-so the real OS env var has to be set as early as possible -- at ``import mlframe`` time.
+See audits/ci_review_2026-09-08/_TRACKER.md, X5: LightGBM's own n_jobs=1 does not gate every internal OpenMP call site on macOS (round 9 confirmed the crash
+still reproduced), so the real OS env var has to be set as early as possible -- at ``import mlframe`` time.
 """
 
 from __future__ import annotations

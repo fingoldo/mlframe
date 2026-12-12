@@ -1,9 +1,8 @@
 """Numerical-equivalence test for ``batch_pair_usability_corr_gpu``'s CPU and CUDA backends vs the
 existing ``_fe_usability_signal.abs_pearson``/``usability_form_corrs`` reference.
 
-Both the njit_parallel and CUDA backends must reproduce ``_abs_pearson_njit``'s exact two-pass
-mean-then-center reduction for every one of the 9 candidate forms, including its documented degenerate
-cases (a near-constant column, NaN/inf rows). The CUDA test auto-skips when CUDA is unavailable.
+Both the njit_parallel and CUDA backends must reproduce ``_abs_pearson_njit``'s exact two-pass mean-then-center reduction for every one of the 9 candidate
+forms, including its documented degenerate cases (a near-constant column, NaN/inf rows). The CUDA test auto-skips when CUDA is unavailable.
 """
 
 from __future__ import annotations
@@ -90,9 +89,8 @@ def test_cpu_backend_matches_abs_pearson_reference_all_forms():
 
 def test_dispatcher_preserves_caller_dtype_instead_of_forcing_float64():
     """Regression: dispatch_batch_pair_usability_corr used to force-upcast y/operand_matrix to float64
-    regardless of the caller's dtype, silently discarding a caller's careful _crit_np_dtype() pre-cast
-    (see _step_pairs_rank.py's dominant-pair prescan) and doubling the memory footprint for no reliable
-    precision gain. The CPU backend must now accept float32 arrays as float32."""
+    regardless of the caller's dtype, silently discarding a caller's careful _crit_np_dtype() pre-cast (see _step_pairs_rank.py's dominant-pair prescan) and
+    doubling the memory footprint for no reliable precision gain. The CPU backend must now accept float32 arrays as float32."""
     n, n_operands, n_pairs = 500, 4, 6
     y64, operand64, pair_a, pair_b = _build_pairs(n_operands, n_pairs, n, seed=7)
     y32 = y64.astype(np.float32)
@@ -100,20 +98,17 @@ def test_dispatcher_preserves_caller_dtype_instead_of_forcing_float64():
 
     result32 = batch_pair_usability_corr_njit_parallel(y32, operand32, pair_a, pair_b, ALL_FORM_IDS)
     result64 = batch_pair_usability_corr_njit_parallel(y64, operand64, pair_a, pair_b, ALL_FORM_IDS)
-    # NOT bit-identical: _abs_pearson_form_reduction promotes each element to float64 before arithmetic
-    # (matching abs_pearson's own per-element promotion), but a float32-STORED value has already lost
-    # precision relative to its float64 counterpart before that promotion ever runs -- measured max
-    # relative difference ~3.3e-6 on this fixture, consistent with the project's established relaxed-
-    # float32 tolerance (see _fe_usability_signal.py's _crit_np_dtype() convention).
+    # NOT bit-identical: _abs_pearson_form_reduction promotes each element to float64 before arithmetic (matching abs_pearson's own per-element promotion), but a
+    # float32-STORED value has already lost precision relative to its float64 counterpart before that promotion ever runs -- measured max relative difference ~3.3e-6
+    # on this fixture, consistent with the project's established relaxed-float32 tolerance (see _fe_usability_signal.py's _crit_np_dtype() convention).
     np.testing.assert_allclose(result32, result64, rtol=1e-5, atol=1e-6)
 
     dispatched32, backend = dispatch_batch_pair_usability_corr(y32, operand32, pair_a, pair_b, form_ids=ALL_FORM_IDS, force_backend="cpu")
     assert backend == "cpu"
     np.testing.assert_array_equal(dispatched32, result32.astype(crit_float_dtype()))
 
-    # The dtype-preservation itself: pre-fix, the dispatcher unconditionally re-cast y/operand_matrix to
-    # float64 before calling the njit backend, discarding the caller's float32 -- assert on the ACTUAL
-    # array dtype the njit backend receives, not just the (dtype-invariant) numeric result.
+    # The dtype-preservation itself: pre-fix, the dispatcher unconditionally re-cast y/operand_matrix to float64 before calling the njit backend, discarding the
+    # caller's float32 -- assert on the ACTUAL array dtype the njit backend receives, not just the (dtype-invariant) numeric result.
     import mlframe.feature_selection.filters.batch_pair_usability_corr_gpu as _mod
 
     seen_dtypes = {}
@@ -133,13 +128,11 @@ def test_dispatcher_preserves_caller_dtype_instead_of_forcing_float64():
 
 
 def test_cpu_backend_matches_reference_with_nan_rows():
-    """NaN/inf rows (e.g. from a ratio form's floored denominator) must be dropped identically to the
-    scalar abs_pearson reference -- not just on all-finite data."""
+    """NaN/inf rows (e.g. from a ratio form's floored denominator) must be dropped identically to the scalar abs_pearson reference -- not just on all-finite data."""
     n = 3000
     rng = np.random.default_rng(3)
     y, operand_matrix, pair_a, pair_b = _build_pairs(4, 6, n, seed=3)
-    # Poison some rows of operand 0 with near-zero values (triggers the eps-floor -> NaN in ratio forms)
-    # and operand 1 with actual NaN/inf.
+    # Poison some rows of operand 0 with near-zero values (triggers the eps-floor -> NaN in ratio forms) and operand 1 with actual NaN/inf.
     operand_matrix[0, rng.choice(n, 50, replace=False)] = 0.0
     operand_matrix[1, rng.choice(n, 30, replace=False)] = np.nan
     operand_matrix[1, rng.choice(n, 20, replace=False)] = np.inf
@@ -155,9 +148,8 @@ def test_cpu_backend_matches_reference_with_nan_rows():
 
 
 def test_degenerate_near_constant_column_returns_zero_not_cancellation_artifact():
-    """The exact adversarial case _abs_pearson_njit's docstring documents: a near-constant column (std/mean
-    below the CV floor) must return ~0.0 -- NOT a spurious nonzero from catastrophic cancellation. This is
-    the numerical property that ruled out a naive one-pass GPU reduction during design."""
+    """The exact adversarial case _abs_pearson_njit's docstring documents: a near-constant column (std/mean below the CV floor) must return ~0.0 -- NOT a spurious
+    nonzero from catastrophic cancellation. This is the numerical property that ruled out a naive one-pass GPU reduction during design."""
     n = 1000
     x_const = (1.0 + np.linspace(0, 1e-15, n)).astype(np.float64)
     rng = np.random.default_rng(9)
@@ -249,9 +241,8 @@ def test_dispatcher_cuda_force_matches_cpu_result():
 @pytest.mark.gpu
 @pytest.mark.skipif(not _CUDA_AVAIL, reason="CUDA not available on this host")
 def test_cuda_warp_backend_matches_cpu_backend():
-    """2026-07-17: warp-coalesced CUDA variant (one WARP per (pair, form), strided reads across the warp
-    instead of one thread doing a full serial pass over its own row) -- must reproduce the CPU reference
-    to the same FP-reorder tolerance the existing thread-per-item CUDA backend is held to."""
+    """2026-07-17: warp-coalesced CUDA variant (one WARP per (pair, form), strided reads across the warp instead of one thread doing a full serial pass over its own
+    row) -- must reproduce the CPU reference to the same FP-reorder tolerance the existing thread-per-item CUDA backend is held to."""
     n, n_operands, n_pairs = 4000, 10, 25
     y, operand_matrix, pair_a, pair_b = _build_pairs(n_operands, n_pairs, n, seed=11)
 
@@ -283,9 +274,8 @@ def test_cuda_warp_backend_degenerate_case_matches_cpu():
 @pytest.mark.gpu
 @pytest.mark.skipif(not _CUDA_AVAIL, reason="CUDA not available on this host")
 def test_cuda_warp_backend_non_multiple_of_warp_size_row_count():
-    """n_rows not a multiple of 32 (the warp size) must still visit every row exactly once across the
-    strided per-lane partition -- a boundary this backend's loop structure (unlike the thread-per-item
-    kernel) introduces that the other backends don't need to guard."""
+    """n_rows not a multiple of 32 (the warp size) must still visit every row exactly once across the strided per-lane partition -- a boundary this backend's loop
+    structure (unlike the thread-per-item kernel) introduces that the other backends don't need to guard."""
     for n in (1, 5, 31, 33, 97, 12345):
         rng = np.random.default_rng(n)
         y = rng.standard_normal(n)
@@ -317,9 +307,8 @@ def test_dispatcher_cuda_warp_force_matches_cpu_result():
 
 
 def _outlier_ratio_fixture(seed=7, n=6000, w_tail=0.055):
-    """SAME construction as the adversarial fixture in
-    test_score_prospective_pairs_usability_admission_nondominant.py: a balanced (non-tail-concentrated,
-    dominant) pair and an outlier-driven ratio (tail-concentrated, non-dominant) pair sharing one target."""
+    """SAME construction as the adversarial fixture in test_score_prospective_pairs_usability_admission_nondominant.py: a balanced (non-tail-concentrated, dominant)
+    pair and an outlier-driven ratio (tail-concentrated, non-dominant) pair sharing one target."""
     rng = np.random.default_rng(seed)
     a_dom = rng.standard_normal(n)
     b_dom = rng.standard_normal(n)

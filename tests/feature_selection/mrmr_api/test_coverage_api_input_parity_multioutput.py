@@ -2,13 +2,11 @@
 
 Two gaps addressed:
 
-1. Input parity: a fit on pandas DataFrame, polars DataFrame, and a bare ndarray of the
-   SAME underlying values + same seed must select the SAME features (by position). The
-   selector core promises format-independence; nothing pinned it at the public-API level.
+1. Input parity: a fit on pandas DataFrame, polars DataFrame, and a bare ndarray of the SAME underlying values + same seed must select the SAME features (by
+   position). The selector core promises format-independence; nothing pinned it at the public-API level.
 
-2. Multioutput path: ``multioutput_strategy`` in {'union','intersect'} drives the
-   per-column sub-fit aggregation (sets ``multioutput_strategy_`` + ``multioutput_supports_``),
-   while 'joint'/None treat a 2D y as a single joint target (legacy single-target path).
+2. Multioutput path: ``multioutput_strategy`` in {'union','intersect'} drives the per-column sub-fit aggregation (sets ``multioutput_strategy_`` +
+   ``multioutput_supports_``), while 'joint'/None treat a 2D y as a single joint target (legacy single-target path).
 """
 
 from __future__ import annotations
@@ -66,8 +64,7 @@ def test_pandas_polars_names_out_agree():
     m_pd = _fast().fit(pd.DataFrame(X, columns=_COLS), y)
     MRMR._FIT_CACHE.clear()
     m_pl = _fast().fit(polars.DataFrame(X, schema=_COLS), y)
-    # Compare the RAW selected names (engineered names may differ if FE differs; the raw
-    # selection is what parity guarantees).
+    # Compare the RAW selected names (engineered names may differ if FE differs; the raw selection is what parity guarantees).
     raw_pd = [n for n in m_pd.get_feature_names_out() if "(" not in str(n)]
     raw_pl = [n for n in m_pl.get_feature_names_out() if "(" not in str(n)]
     assert raw_pd == raw_pl

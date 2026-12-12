@@ -2,22 +2,16 @@
 state so a reused instance doesn't leak state from suite call N into N+1.
 
 Pre-fix shape (cross-suite metadata corruption wave P0 #1 + #2):
-- columns_to_drop is a set initialised once at __init__. build_targets does
-  ``self.columns_to_drop.add(col)`` for every target column. A caller pattern
-  ``fte = SimpleFeaturesAndTargetsExtractor(...); for fold in folds: ...``
-  carried N-1's target columns into call N -- if a target from call 1 was a
-  FEATURE column in call 2 (different target_name), it silently dropped from
-  features in call 2.
+- columns_to_drop is a set initialised once at __init__. build_targets does ``self.columns_to_drop.add(col)`` for every target column. A caller pattern ``fte =
+  SimpleFeaturesAndTargetsExtractor(...); for fold in folds: ...`` carried N-1's target columns into call N -- if a target from call 1 was a FEATURE column in
+  call 2 (different target_name), it silently dropped from features in call 2.
 
-- ftextractor_emitted_columns is a dict initialised once. add_features does
-  ``self.ftextractor_emitted_columns[self.ts_field] = derived`` on every call.
-  If the caller swaps ts_field between suite calls, stale entries from the
-  previous ts_field persist into the next call's metadata, leaking through to
-  predict-side ``skip these source columns`` decisions.
+- ftextractor_emitted_columns is a dict initialised once. add_features does ``self.ftextractor_emitted_columns[self.ts_field] = derived`` on every call. If the
+  caller swaps ts_field between suite calls, stale entries from the previous ts_field persist into the next call's metadata, leaking through to predict-side
+  ``skip these source columns`` decisions.
 
-Post-fix: transform() resets both at entry. The user-supplied initial
-columns_to_drop is captured in a snapshot on first transform() entry and re-applied
-each call so caller-supplied drops persist while build_targets's per-call adds don't.
+Post-fix: transform() resets both at entry. The user-supplied initial columns_to_drop is captured in a snapshot on first transform() entry and re-applied each
+call so caller-supplied drops persist while build_targets's per-call adds don't.
 """
 
 from __future__ import annotations
@@ -53,8 +47,7 @@ def test_columns_to_drop_reset_between_transform_calls():
     _ = fte.transform(df)
     assert "y_a" in fte.columns_to_drop
 
-    # Reconfigure for a different target. (Plain attr-set is the public-API pattern
-    # the agent finding cites; the FTE doesn't expose a setter for these.)
+    # Reconfigure for a different target. (Plain attr-set is the public-API pattern the agent finding cites; the FTE doesn't expose a setter for these.)
     fte.classification_targets = ["y_b"]
     _ = fte.transform(df)
     # columns_to_drop now must reflect ONLY this call's target, not the prior y_a.
@@ -63,8 +56,7 @@ def test_columns_to_drop_reset_between_transform_calls():
 
 
 def test_columns_to_drop_initial_user_supplied_preserved():
-    """A user-supplied columns_to_drop must persist across transform() calls
-    (it's the caller's intent, not per-call state)."""
+    """A user-supplied columns_to_drop must persist across transform() calls (it's the caller's intent, not per-call state)."""
     fte = SimpleFeaturesAndTargetsExtractor(
         classification_targets=["y_a"],
         columns_to_drop={"x0"},  # user wants x0 always dropped

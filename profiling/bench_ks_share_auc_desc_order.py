@@ -1,10 +1,8 @@
 """Bench: fast_calibration_report shares the AUC descending argsort with KS.
 
-Before this change fast_calibration_report argsorted the SAME y_pred array twice
-per call -- once descending inside fast_aucs_per_group_optimized (for AUC), once
-ascending inside ks_statistic. KS now reuses the AUC order (reversed); bit-identical
-because the KS kernel folds tied scores into a single CDF jump so within-tie order
-of the order array never affects the statistic.
+Before this change fast_calibration_report argsorted the SAME y_pred array twice per call -- once descending inside fast_aucs_per_group_optimized (for AUC),
+once ascending inside ks_statistic. KS now reuses the AUC order (reversed); bit-identical because the KS kernel folds tied scores into a single CDF jump so
+within-tie order of the order array never affects the statistic.
 
 Measured (py3.14 store, NUMBA_DISABLE_CUDA=1, n=100k, warm, best-of-5 x 200 iters):
   CPU-sort path (MLFRAME_METRICS_ARGSORT_GPU_MIN_N=999999999):

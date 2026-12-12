@@ -1,12 +1,10 @@
 """Verify setup_configuration plumbs the caller's feature_handling_config onto ctx.
 
-Pre-fix behaviour: setup_configuration validated the kwarg but never stamped it onto the returned TrainingContext,
-so the Wave-3 _maybe_run_feature_handling_apply consumer in _phase_train_one_target read None and the FH plan was
-silently skipped on every suite invocation.
+Pre-fix behaviour: setup_configuration validated the kwarg but never stamped it onto the returned TrainingContext, so the Wave-3
+_maybe_run_feature_handling_apply consumer in _phase_train_one_target read None and the FH plan was silently skipped on every suite invocation.
 
-Post-fix: the supplied config lands on ctx.artifacts["feature_handling_config"] (TrainingContext is slots=True with
-no dedicated slot, so artifacts is the only in-scope storage path; the consumer needs a separate follow-up to read
-from artifacts).
+Post-fix: the supplied config lands on ctx.artifacts["feature_handling_config"] (TrainingContext is slots=True with no dedicated slot, so artifacts is the only
+in-scope storage path; the consumer needs a separate follow-up to read from artifacts).
 """
 
 from __future__ import annotations

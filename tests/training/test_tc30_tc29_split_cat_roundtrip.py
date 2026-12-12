@@ -1,6 +1,4 @@
-"""Regression tests for TC30 (splitter empty-val raise) and TC29
-(polars<->pandas categorical category-list alignment on roundtrip).
-"""
+"""Regression tests for TC30 (splitter empty-val raise) and TC29 (polars<->pandas categorical category-list alignment on roundtrip)."""
 
 import pandas as pd
 import polars as pl
@@ -17,8 +15,7 @@ from mlframe.training._eval_helpers import _align_xgb_cat_categories
 
 
 def test_tc30_sequential_empty_val_raises():
-    """val_size floored to 0 rows in the timestamp/sequential path must raise
-    a ValueError naming the offending config (pre-fix: silent empty val)."""
+    """val_size floored to 0 rows in the timestamp/sequential path must raise a ValueError naming the offending config (pre-fix: silent empty val)."""
     n = 20
     df = pd.DataFrame({"a": range(n)})
     ts = pd.Series(pd.date_range("2024-01-01", periods=n, freq="h"))
@@ -105,8 +102,7 @@ def test_tc29_roundtrip_diverges_without_alignment():
 
 
 def test_tc29_alignment_makes_codes_agree():
-    """After _align_xgb_cat_categories the train+val category lists are the
-    union, so the same string has the same code in train and val."""
+    """After _align_xgb_cat_categories the train+val category lists are the union, so the same string has the same code in train and val."""
     train = get_pandas_view_of_polars_df(pl.DataFrame({"k": ["a", "b", "c", "a"]}).with_columns(pl.col("k").cast(pl.Categorical)))
     val = get_pandas_view_of_polars_df(pl.DataFrame({"k": ["b", "c", "d", "b"]}).with_columns(pl.col("k").cast(pl.Categorical)))
     train2, val2, _ = _align_xgb_cat_categories("CatBoostClassifier", train, val_df=val, test_df=None)
@@ -119,9 +115,8 @@ def test_tc29_alignment_makes_codes_agree():
 
 
 def test_tc29_test_categories_excluded_from_union():
-    """TRAINING_LOOSE_A-2: a category present ONLY in test must NOT be folded into the train/val union --
-    the union is deliberately train+val ONLY (leak-safe); a test-only category surfaces as NaN under
-    pandas' Categorical semantics rather than being silently absorbed into the fit-time cat universe."""
+    """TRAINING_LOOSE_A-2: a category present ONLY in test must NOT be folded into the train/val union -- the union is deliberately train+val ONLY (leak-safe); a
+    test-only category surfaces as NaN under pandas' Categorical semantics rather than being silently absorbed into the fit-time cat universe."""
     train = get_pandas_view_of_polars_df(pl.DataFrame({"k": ["a", "b", "c", "a"]}).with_columns(pl.col("k").cast(pl.Categorical)))
     val = get_pandas_view_of_polars_df(pl.DataFrame({"k": ["b", "c", "a", "b"]}).with_columns(pl.col("k").cast(pl.Categorical)))
     test = get_pandas_view_of_polars_df(pl.DataFrame({"k": ["z", "a", "z", "b"]}).with_columns(pl.col("k").cast(pl.Categorical)))
@@ -139,18 +134,14 @@ def test_tc29_test_categories_excluded_from_union():
 
 def test_get_pandas_view_of_polars_df_memo_no_stale_cross_call_category():
     """Regression: ``get_pandas_view_of_polars_df``'s single-entry memo (keyed on id()+shape+columns)
-    once cached the WRONG object's id -- the Categorical->Enum remap rebinds its internal ``df`` local
-    to a short-lived intermediate before the memo-populate code runs, so the cached key never matched
-    a genuine same-frame repeat call, AND (worse) that intermediate's refcount hits zero and its address
-    gets freed almost immediately once the function returns. CPython's small-object allocator commonly
-    reuses a just-freed address for the very next similarly-sized allocation, so a LATER, unrelated call's
-    brand-new small polars frame (same column name/shape -- realistic across many small test fixtures
-    that all use a column named "k") can land at that exact freed address and false-hit the memo,
-    silently returning a stale pandas view carrying a PRIOR call's categories. Exactly this flaked
-    test_tc29_test_categories_excluded_from_union on CI with a 'd' category that belongs only to
-    this file's earlier test_tc29_alignment_makes_codes_agree fixture. Simulates the same call pattern
-    (a 'd'-bearing frame, then unrelated 'a'/'b'/'c'-only frames) across repeated GC cycles to catch a
-    regression even when a given run doesn't happen to reuse the exact freed address."""
+    once cached the WRONG object's id -- the Categorical->Enum remap rebinds its internal ``df`` local to a short-lived intermediate before the memo-populate code
+    runs, so the cached key never matched a genuine same-frame repeat call, AND (worse) that intermediate's refcount hits zero and its address gets freed almost
+    immediately once the function returns. CPython's small-object allocator commonly reuses a just-freed address for the very next similarly-sized allocation, so a
+    LATER, unrelated call's brand-new small polars frame (same column name/shape -- realistic across many small test fixtures that all use a column named "k") can
+    land at that exact freed address and false-hit the memo, silently returning a stale pandas view carrying a PRIOR call's categories. Exactly this flaked
+    test_tc29_test_categories_excluded_from_union on CI with a 'd' category that belongs only to this file's earlier test_tc29_alignment_makes_codes_agree fixture.
+    Simulates the same call pattern (a 'd'-bearing frame, then unrelated 'a'/'b'/'c'-only frames) across repeated GC cycles to catch a regression even when a given
+    run doesn't happen to reuse the exact freed address."""
     import gc
 
     def _run_d_bearing_call():

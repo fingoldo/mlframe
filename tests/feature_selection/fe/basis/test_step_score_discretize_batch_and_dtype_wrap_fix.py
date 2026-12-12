@@ -1,14 +1,11 @@
-"""Wave 11 (Category 3) M5: ``_step_score.py``'s per-admitted-form discretize loop called
-``discretize_array`` once per column instead of the batched ``discretize_2d_quantile_batch`` already the
-default one layer up (``_pairs_score.py``/``_pairs_emit.py``). Fixed for the ``quantization_method ==
-"quantile"`` case (gated exactly like the sibling call sites); the ``uniform``-method fallback loop is kept
-but its buffer dtype is now pre-widened via ``_safe_code_dtype`` -- the pre-fix code preallocated the
-buffer at the raw (possibly too-narrow) ``quantization_dtype`` and let ``discretize_array``'s own widened
-return value get silently downcast back on assignment, wrapping codes negative for ``n_bins > 127`` under a
-narrow ``quantization_dtype``. This test pins (1) ``discretize_2d_quantile_batch`` bit-identity against the
-per-column ``discretize_array(method='quantile')`` loop it replaces (already claimed by that function's own
-docstring; pinned here as the actual call-site contract), and (2) the dtype-wrap regression: fails before
-the ``_safe_code_dtype`` pre-widen fix, passes after.
+"""Wave 11 (Category 3) M5: ``_step_score.py``'s per-admitted-form discretize loop called ``discretize_array`` once per column instead of the batched
+``discretize_2d_quantile_batch`` already the default one layer up (``_pairs_score.py``/``_pairs_emit.py``). Fixed for the ``quantization_method == "quantile"``
+case (gated exactly like the sibling call sites); the ``uniform``-method fallback loop is kept but its buffer dtype is now pre-widened via ``_safe_code_dtype``
+-- the pre-fix code preallocated the buffer at the raw (possibly too-narrow) ``quantization_dtype`` and let ``discretize_array``'s own widened return value get
+silently downcast back on assignment, wrapping codes negative for ``n_bins > 127`` under a narrow ``quantization_dtype``. This test pins (1)
+``discretize_2d_quantile_batch`` bit-identity against the per-column ``discretize_array(method='quantile')`` loop it replaces (already claimed by that
+function's own docstring; pinned here as the actual call-site contract), and (2) the dtype-wrap regression: fails before the ``_safe_code_dtype`` pre-widen fix,
+passes after.
 """
 
 from __future__ import annotations
@@ -38,9 +35,8 @@ def test_discretize_2d_quantile_batch_matches_per_column_discretize_array():
 
 def test_quantization_dtype_narrower_than_nbins_does_not_wrap_negative():
     """Regression: pre-fix, a preallocated buffer at the raw ``quantization_dtype`` (e.g. int8) silently
-    downcast a properly-widened ``discretize_array`` output back to int8 on assignment, wrapping codes
-    negative for ``n_bins > 127``. Reproduces the OLD buggy pattern directly (temporarily, to prove the
-    failure signature) then confirms the fixed (pre-widened) pattern is correct."""
+    downcast a properly-widened ``discretize_array`` output back to int8 on assignment, wrapping codes negative for ``n_bins > 127``. Reproduces the OLD buggy
+    pattern directly (temporarily, to prove the failure signature) then confirms the fixed (pre-widened) pattern is correct."""
     rng = np.random.default_rng(1)
     n = 2000
     n_bins = 200  # > 127 -> _safe_code_dtype must widen past int8

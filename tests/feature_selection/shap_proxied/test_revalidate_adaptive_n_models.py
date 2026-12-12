@@ -4,8 +4,7 @@ Verifies that:
   * a clearly-separable planted-feature regime converges after 2 model rounds
     (``n_models_run == 2`` with ``n_revalidation_models=3``) and recovers the planted subset;
   * with ``n_models=1`` (calibration paths) the knob is a no-op;
-  * the ``baseline['ucb']['n_models_run']`` surface is populated and the ceiling
-    (``n_models_configured``) is reported;
+  * the ``baseline['ucb']['n_models_run']`` surface is populated and the ceiling (``n_models_configured``) is reported;
   * the legacy (``adaptive_n_models=False``) path runs the full ceiling regardless.
 """
 
@@ -21,9 +20,8 @@ from sklearn.linear_model import LinearRegression
 def planted_strong():
     """Linear regression with three near-noise-free informative features.
 
-    Linear separability + 1200 rows gives a near-deterministic argmin -> the parsimony winner is
-    {x0, x1, x2} regardless of seed. Round-0 winner == round-1 winner, so the adaptive loop should
-    exit after the second model round.
+    Linear separability + 1200 rows gives a near-deterministic argmin -> the parsimony winner is {x0, x1, x2} regardless of seed. Round-0 winner == round-1 winner,
+    so the adaptive loop should exit after the second model round.
     """
     rng = np.random.default_rng(0)
     n, f = 1200, 8
@@ -120,10 +118,8 @@ def test_adaptive_off_runs_full_ceiling(planted_strong):
     )
     ucb_info = baseline["ucb"]
     assert ucb_info["adaptive_n_models"] is False
-    # n_models_run is reported as 1 in legacy mode (one combined dispatch) -- the IMPORTANT
-    # invariant is "all configured seeds were executed", which we verify by inspecting the
-    # ranked output (each candidate's honest_std uses 3-seed sample std unless lambda_stab=0
-    # masks the std contribution).
+    # n_models_run is reported as 1 in legacy mode (one combined dispatch) -- the IMPORTANT invariant is "all configured seeds were executed", which we verify by
+    # inspecting the ranked output (each candidate's honest_std uses 3-seed sample std unless lambda_stab=0 masks the std contribution).
     assert ucb_info["n_models_configured"] == 3
 
 
@@ -164,6 +160,5 @@ def test_winner_matches_legacy_when_full_ceiling_runs(planted_strong):
         n_jobs=1,
         adaptive_n_models=False,
     )
-    # Same winner because the planted regime has only one stable choice; verifies the adaptive
-    # exit does NOT introduce drift in clear-separation regimes.
+    # Same winner because the planted regime has only one stable choice; verifies the adaptive exit does NOT introduce drift in clear-separation regimes.
     assert set(best_adapt) == set(best_legacy) == {0, 1, 2}

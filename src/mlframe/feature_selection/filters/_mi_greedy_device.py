@@ -181,7 +181,8 @@ def _selection_view(mi: np.ndarray) -> np.ndarray:
     """What the greedy step takes from a scoring pass (see ``_ktc_fallback.selection_view``): how many candidates were kept, and which are among the best ``_SWEEP_TOP``.
 
     The two paths bin differently (device edge selection on float32 candidates against the host's arithmetic), so their MI values differ by the size of a few rows crossing a bin edge
-    (2e-6 on a value of 2.5e-3 at 100000 rows) while the candidates they rank at the top, which is all the selection reads, agree; comparing that view needs no slack tolerance."""
+    (2e-6 on a value of 2.5e-3 at 100000 rows) while the candidates they rank at the top, which is all the selection reads, agree; comparing that view needs no slack tolerance.
+    """
     return selection_view(mi, top=_SWEEP_TOP, tie_band=_SWEEP_NEAR_TIE)
 
 

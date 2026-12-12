@@ -1,14 +1,9 @@
-"""Wave 96 (2026-05-21): split feature_engineering/timeseries.py
-(1132 lines) into timeseries.py (now 893 lines) + new
-_timeseries_emit.py (280 lines).
+"""Wave 96 (2026-05-21): split feature_engineering/timeseries.py (1132 lines) into timeseries.py (now 893 lines) + new _timeseries_emit.py (280 lines).
 
-Moved to the sibling file: the 11 ``_emit_*`` per-transform helpers
-(groupby block, categorical counts, raw numaggs, differences, ratios,
-wavelets, weighted, ewma, rolling, nonlinear, robust, counts_regexp).
+Moved to the sibling file: the 11 ``_emit_*`` per-transform helpers (groupby block, categorical counts, raw numaggs, differences, ratios, wavelets, weighted,
+ewma, rolling, nonlinear, robust, counts_regexp).
 
-Original re-exports them so existing
-``from mlframe.feature_engineering.timeseries import _emit_robust``
-imports continue to work.
+Original re-exports them so existing ``from mlframe.feature_engineering.timeseries import _emit_robust`` imports continue to work.
 """
 
 from __future__ import annotations
@@ -102,8 +97,7 @@ def test_emit_module_owns_the_moved_symbols() -> None:
 
 
 def test_emit_differences_round_trip() -> None:
-    """Functional smoke: feed a tiny array through _emit_differences and verify
-    row_features / features_names get extended."""
+    """Functional smoke: feed a tiny array through _emit_differences and verify row_features / features_names get extended."""
     import numpy as np
     from mlframe.feature_engineering.timeseries import _emit_differences
 

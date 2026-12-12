@@ -1,7 +1,6 @@
 """Edge-case coverage for ``mlframe.calibration.policy._ece_score``.
 
-Covers empty / all-NaN / mixed-NaN probabilities, boundary probabilities (0/1),
-single-class labels (raises), rare-1pct imbalance, float32 input, and the 2D
+Covers empty / all-NaN / mixed-NaN probabilities, boundary probabilities (0/1), single-class labels (raises), rare-1pct imbalance, float32 input, and the 2D
 probability-matrix dispatch (positive-class column selection).
 """
 
@@ -47,8 +46,7 @@ def test_ece_boundary_probs_perfectly_calibrated_is_zero():
 
 
 def test_ece_single_class_labels_raise():
-    # The per-bin accuracy mean(y in bin) is only valid for a 2-class label set; a single
-    # distinct finite label has no valid binary encoding -> explicit ValueError.
+    # The per-bin accuracy mean(y in bin) is only valid for a 2-class label set; a single distinct finite label has no valid binary encoding -> explicit ValueError.
     """Ece single class labels raise."""
     with pytest.raises(ValueError, match="2 distinct"):
         _ece_score(np.zeros(4), np.array([0.1, 0.2, 0.3, 0.4]))
@@ -87,8 +85,7 @@ def test_ece_float32_input_finite():
 
 
 def test_ece_2d_prob_matrix_uses_positive_column():
-    # A 2D (n, 2) matrix must be reduced to its positive-class column p[:, 1], matching the
-    # 1D call on that column exactly.
+    # A 2D (n, 2) matrix must be reduced to its positive-class column p[:, 1], matching the 1D call on that column exactly.
     """Ece 2d prob matrix uses positive column."""
     rng = np.random.default_rng(1)
     y = (rng.random(150) > 0.5).astype(np.int64)

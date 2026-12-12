@@ -1,13 +1,11 @@
 """Sklearn-coverage gap tests (2026-05-28).
 
-After Wave 1-5 audit, an agent enumerated 25 distinct edge-case categories
-that sklearn's `test_rfe.py` covers but mlframe's wrappers test suite did
-NOT. This file adds a regression test per category. Tests fall into 5
+After Wave 1-5 audit, an agent enumerated 25 distinct edge-case categories that sklearn's `test_rfe.py` covers but mlframe's wrappers test suite did NOT. This
+file adds a regression test per category. Tests fall into 5
 groups: input types, CV-edge, estimator-edge, transformer contract, other.
 
-Each test asserts the concrete supported behaviour (real fit + n_features_
-survivor count, or a specific ``pytest.raises`` for deliberately-rejected
-inputs) so a genuine regression fails loudly.
+Each test asserts the concrete supported behaviour (real fit + n_features_ survivor count, or a specific ``pytest.raises`` for deliberately-rejected inputs) so
+a genuine regression fails loudly.
 """
 
 from __future__ import annotations
@@ -64,9 +62,8 @@ class TestInputTypes:
         assert rfecv.n_features_ >= 1
 
     def test_sparse_X_dense_over_2gb_refused(self):
-        """The boundary densify is RAM-guarded: a sparse matrix whose DENSE form would exceed 2 GB is refused with a
-        clear NotImplementedError rather than silently doubling host memory (project RAM rule). An empty (0-nnz) huge-
-        shape matrix exercises the guard without allocating anything."""
+        """The boundary densify is RAM-guarded: a sparse matrix whose DENSE form would exceed 2 GB is refused with a clear NotImplementedError rather than silently
+        doubling host memory (project RAM rule). An empty (0-nnz) huge-shape matrix exercises the guard without allocating anything."""
         from scipy.sparse import csr_matrix
 
         X_huge = csr_matrix((20000, 20000))  # dense = 20000*20000*8 = 3.2 GB > 2 GB, but 0 nnz so nothing allocated
@@ -86,8 +83,7 @@ class TestInputTypes:
     def test_nan_in_X_passthrough_to_tree_estimator(self):
         """sklearn test_rfe_allow_nan_inf_in_x(cv=5): NaN OK when estimator allows.
 
-        mlframe uses importance_getter='auto' which falls back to feature_importances_
-        / coef_. HistGradientBoosting has neither, so route via permutation importance.
+        mlframe uses importance_getter='auto' which falls back to feature_importances_ / coef_. HistGradientBoosting has neither, so route via permutation importance.
         """
         from sklearn.ensemble import HistGradientBoostingClassifier
 
@@ -116,9 +112,7 @@ class TestInputTypes:
             rfecv.fit(X, y)
 
     def test_pipeline_with_nans_and_imputer(self):
-        """sklearn test_pipeline_with_nans (gh-21743). RFECV with a Pipeline that
-        contains SimpleImputer must propagate NaN to the imputer step.
-        """
+        """sklearn test_pipeline_with_nans (gh-21743). RFECV with a Pipeline that contains SimpleImputer must propagate NaN to the imputer step."""
         rng = np.random.default_rng(0)
         X = rng.normal(size=(150, 6))
         X[5, 0] = np.nan
@@ -190,8 +184,7 @@ class TestCVEdge:
 
 
 class TestEstimatorEdge:
-    """sklearn covers: PLS, TransformedTargetRegressor, Pipeline+dotted importance_getter,
-    min_features warning, importance_getter validation."""
+    """sklearn covers: PLS, TransformedTargetRegressor, Pipeline+dotted importance_getter, min_features warning, importance_getter validation."""
 
     def test_pls_regression_smoke(self):
         """sklearn test_rfe_pls: PLSRegression has 2D coef_ shape (gh-12410)."""
@@ -293,8 +286,7 @@ class TestTransformerContract:
     def test_verbose_emits_logs(self, caplog):
         """sklearn test_rfecv_verbose_output: verbose=1 must produce some output.
 
-        mlframe routes via the project logger (no stdout/stderr writes for verbose), so we check
-        caplog (mlframe's chosen output channel) rather than capsys.
+        mlframe routes via the project logger (no stdout/stderr writes for verbose), so we check caplog (mlframe's chosen output channel) rather than capsys.
         """
         X, y = make_classification(n_samples=100, n_features=6, n_informative=3, random_state=0)
         rfecv = RFECV(estimator=LogisticRegression(max_iter=200), cv=3, max_refits=3, verbose=1, random_state=0)
@@ -348,8 +340,7 @@ class TestTransformerContract:
 
 
 class TestOtherContract:
-    """sklearn covers: classifier-tag stratified-CV, sample_weight doubling-equivalence,
-    fit_params passthrough, AttributeError chain on missing decision_function."""
+    """sklearn covers: classifier-tag stratified-CV, sample_weight doubling-equivalence, fit_params passthrough, AttributeError chain on missing decision_function."""
 
     def test_is_classifier_passes_through(self):
         """sklearn test_rfe_estimator_tags: RFECV wrapped around a classifier reports as classifier."""
@@ -363,8 +354,7 @@ class TestOtherContract:
 
     def test_stratified_cv_auto_for_classifier(self):
         """sklearn: cross_val_score(rfecv_classifier, ...) hits StratifiedKFold automatically.
-        mlframe builds StratifiedKFold internally when cv is an int and estimator is a classifier.
-        Verify by inspecting cv_ after fit.
+        mlframe builds StratifiedKFold internally when cv is an int and estimator is a classifier. Verify by inspecting cv_ after fit.
         """
         X, y = make_classification(n_samples=150, n_features=6, n_informative=3, random_state=0)
         rfecv = RFECV(estimator=LogisticRegression(max_iter=200), cv=3, max_refits=2, random_state=0)
@@ -374,12 +364,11 @@ class TestOtherContract:
     def test_uniform_sample_weight_acts_as_the_estimators_own_rescaling(self):
         """sklearn test_rfe_with_sample_weight, adapted to a cross-validated selector.
 
-        sklearn compares weight 2 with duplicated rows on plain RFE. Under CV that is not an equivalence: every duplicated row
-        lands in both a train fold and a validation fold, so the validation score is measured partly on training rows, and the
-        duplicated fit selected 2 features where the weighted one selected 6. What does hold: LogisticRegression multiplies its
-        loss by the weights and leaves the penalty alone, so a uniform weight w is exactly C scaled by w. RFECV must therefore
-        select with weight w what it selects unweighted around C=w; if it dropped the weights it would select the C=1 set,
-        which differs at w=7.5 on this fixture.
+        sklearn compares weight 2 with duplicated rows on plain RFE. Under CV that is not an equivalence: every duplicated row lands in both a train fold and a
+        validation fold, so the validation score is measured partly on training rows, and the duplicated fit selected 2 features where the weighted one selected 6. What
+        does hold: LogisticRegression multiplies its loss by the weights and leaves the penalty alone, so a uniform weight w is exactly C scaled by w. RFECV must
+        therefore select with weight w what it selects unweighted around C=w; if it dropped the weights it would select the C=1 set, which differs at w=7.5 on this
+        fixture.
         """
         rng = np.random.default_rng(0)
         n, p = 120, 6

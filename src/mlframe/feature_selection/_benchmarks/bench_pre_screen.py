@@ -6,20 +6,16 @@ Run:
 TARGET: ``compute_unsupervised_drops`` -- the unsupervised pre-screen (constant /
 near-constant / high-null column drops). Train-only fit.
 
-REPRESENTATIVE FIXTURE: wide frame n=5000, p=200 with constant cols, high-null cols,
-a few exact-duplicate columns. Both polars and pandas backends profiled.
+REPRESENTATIVE FIXTURE: wide frame n=5000, p=200 with constant cols, high-null cols, a few exact-duplicate columns. Both polars and pandas backends profiled.
 
 NOTE ON THE TASK PROMPT'S HYPOTHESIS (O(p^2) duplicate scan):
-    The current pre_screen.py does NOT perform any duplicate-column detection. It is a
-    single O(p) loop computing per-column null_count + var. There is no O(p^2) pairwise
-    compare to collapse. The "hash-the-column-bytes" win does not apply -- nothing to fix
-    there. This harness profiles what the function ACTUALLY does and reports the real
-    mlframe-side hotspot ranking (see VERDICT in module docstring footer after running).
+    The current pre_screen.py does NOT perform any duplicate-column detection. It is a single O(p) loop computing per-column null_count + var. There is no O(p^2)
+    pairwise compare to collapse. The "hash-the-column-bytes" win does not apply -- nothing to fix there. This harness profiles what the function ACTUALLY does and
+    reports the real mlframe-side hotspot ranking (see VERDICT in module docstring footer after running).
 
 VERDICT (measured 2026-06-12, store py3.14, CPU):
-    RESOLVED. Top mlframe-side hotspot in the PANDAS branch is the per-column null count
-    ``col.isna().sum()`` -- it allocates a fresh boolean Series and dispatches through pandas
-    nanops/sanitize_array per column (cProfile: 40600 Series.__init__ + 40600 _isna_array for
+    RESOLVED. Top mlframe-side hotspot in the PANDAS branch is the per-column null count ``col.isna().sum()`` -- it allocates a fresh boolean Series and dispatches
+    through pandas nanops/sanitize_array per column (cProfile: 40600 Series.__init__ + 40600 _isna_array for
     203 cols x 200 runs). Replaced with a bit-identical fast path:
         - numpy float dtype -> ``np.isnan(col.to_numpy()).sum()`` (no Series alloc, ~6x: 61us->11us/col)
         - numpy int/bool dtype -> 0 (those dtypes cannot hold a null; no data touched)
@@ -28,8 +24,7 @@ VERDICT (measured 2026-06-12, store py3.14, CPU):
     var() is LEFT UNCHANGED: pandas ``col.var()`` (bottleneck nanvar) is already faster than
     ``np.nanvar`` AND differs from it at ~1e-15, which is not bit-identical near the 1e-24 cutoff.
 
-    Drop-column SET is bit-identical on 2 fixed-seed fixtures (wide-with-exact-dups + mixed-dtype
-    near-constant). Microbench (warm, multi-run, 2 sizes):
+    Drop-column SET is bit-identical on 2 fixed-seed fixtures (wide-with-exact-dups + mixed-dtype near-constant). Microbench (warm, multi-run, 2 sizes):
         n=5000  p=203:  19.3 ms -> 6.8 ms  (2.8x)
         n=20000 p=403:  66.2 ms -> 36.8 ms (1.8x; large-n is var-dominated, untouched -> smaller gain)
     Polars branch already 1.3 ms (var() in Rust); not a hotspot, untouched.

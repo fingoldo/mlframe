@@ -1,7 +1,6 @@
 """The trunk-residual and multitask regressors record the fitted width and refuse a different one at predict.
 
-A narrower input used to reach the network and fail with a torch shape error, or with an index error, instead of a clear message (audit API3-7
-and API3-8).
+A narrower input used to reach the network and fail with a torch shape error, or with an index error, instead of a clear message (audit API3-7 and API3-8).
 """
 
 from __future__ import annotations

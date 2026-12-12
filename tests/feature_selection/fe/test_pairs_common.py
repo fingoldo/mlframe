@@ -1,10 +1,8 @@
 """Unit coverage for ``_feature_engineering_pairs/_pairs_common.py``'s shared module-scope state.
 
-X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this tiny leaf module (the shared logger +
-``times_spent`` accumulator lock for the FE pair-search submodules) had zero test references anywhere
-in the suite. Pins the two properties that matter: the lock is a genuine mutual-exclusion lock shared
-by identity across every importer (not a fresh lock per import), and the logger resolves to the
-documented dotted name.
+X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this tiny leaf module (the shared logger + ``times_spent`` accumulator lock for the FE pair-search
+submodules) had zero test references anywhere in the suite. Pins the two properties that matter: the lock is a genuine mutual-exclusion lock shared by identity
+across every importer (not a fresh lock per import), and the logger resolves to the documented dotted name.
 """
 
 from __future__ import annotations
@@ -26,9 +24,8 @@ def test_module_logger_has_documented_name():
 
 
 def test_times_spent_lock_is_a_real_mutex():
-    """``_TIMES_SPENT_LOCK`` actually serializes: a second acquire from another thread blocks until
-    the first releases (this is the whole reason it exists -- see the module's own Wave 27 note about
-    non-atomic float += across threads)."""
+    """``_TIMES_SPENT_LOCK`` actually serializes: a second acquire from another thread blocks until the first releases (this is the whole reason it exists -- see the
+    module's own Wave 27 note about non-atomic float += across threads)."""
     acquired_second = threading.Event()
     released_first = threading.Event()
     holder_has_lock = threading.Event()

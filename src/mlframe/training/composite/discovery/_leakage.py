@@ -1,34 +1,26 @@
 """Base-column target-leakage detection for composite-target discovery (train-only).
 
-A composite *base* that is a near-deterministic function of the CURRENT target ``y``
--- ``base == y``, ``base == y + tiny_noise``, ``base == monotone(y)``, or ``base == y``
-at the SAME time step (not a genuine lag) -- yields a trivially-perfect-but-useless
-composite that collapses in production (the base simply *is* the answer). Such a base
-must be rejected before discovery spends compute on it.
+A composite *base* that is a near-deterministic function of the CURRENT target ``y`` -- ``base == y``, ``base == y + tiny_noise``, ``base == monotone(y)``, or
+``base == y`` at the SAME time step (not a genuine lag) -- yields a trivially-perfect-but-useless composite that collapses in production (the base simply *is*
+the answer). Such a base must be rejected before discovery spends compute on it.
 
 :func:`detect_base_target_leakage` screens one (y, base) pair with cheap signals:
 
 * **Near-perfect rank correlation** ``|spearman(y, base)| ~ 1.0`` -- base orders the
   rows exactly like the target (catches any monotone re-encoding, not just linear).
-* **Near-zero residual after a monotone fit** -- the base explains essentially ALL of
-  the target's variance once a monotone (rank-isotonic) relation is allowed, so what
-  is left over is noise, not a real lagged signal component.
+* **Near-zero residual after a monotone fit** -- the base explains essentially ALL of the target's variance once a monotone (rank-isotonic) relation is allowed,
+  so what is left over is noise, not a real lagged signal component.
 
-These two together are leakage. A *legitimate strong lag* (e.g. yesterday's value of
-the same series) is correlated and may even rank-correlate highly, but it is **shifted
-in time** -- its near-identity is with ``y`` at a DIFFERENT time index, and against the
-current ``y`` it leaves a non-trivial residual. The optional ``time_ordering`` check
-distinguishes same-time near-identity (leakage) from a true shift (legitimate): if the
-base aligns far better with a time-shifted ``y`` than with the current ``y``, it is a
-lag, not leakage.
+These two together are leakage. A *legitimate strong lag* (e.g. yesterday's value of the same series) is correlated and may even rank-correlate highly, but it
+is **shifted in time** -- its near-identity is with ``y`` at a DIFFERENT time index, and against the current ``y`` it leaves a non-trivial residual. The
+optional ``time_ordering`` check distinguishes same-time near-identity (leakage) from a true shift (legitimate): if the base aligns far better with a
+time-shifted ``y`` than with the current ``y``, it is a lag, not leakage.
 
 Returns ``{"is_leaky", "score", "reason"}``. :func:`screen_base_pool` batch-screens a
 candidate-base pool and returns the per-candidate verdicts plus the leak-free subset.
 
-Train-only: this runs on the discovery training rows; no held-out / calibration rows
-are touched. Cheap O(n log n) per pair (one argsort-based rank + a sort for the
-monotone residual); negligible vs the model fits discovery would otherwise spend on a
-leaky base.
+Train-only: this runs on the discovery training rows; no held-out / calibration rows are touched. Cheap O(n log n) per pair (one argsort-based rank + a sort for
+the monotone residual); negligible vs the model fits discovery would otherwise spend on a leaky base.
 """
 from __future__ import annotations
 
@@ -38,19 +30,15 @@ import numpy as np
 
 from ._njit_shared import njit_or_passthrough as _njit
 
-# Default decision thresholds. A base is leaky when its absolute Spearman vs the current
-# target is at/above _LEAK_SPEARMAN AND the monotone-fit residual fraction is at/below
-# _LEAK_RESIDUAL (base explains essentially all of y). Both must hold: high rank-corr
-# alone is a merely-strong feature; only high rank-corr WITH a vanishing residual is
-# the trivially-perfect "base IS the target" pattern.
+# Default decision thresholds. A base is leaky when its absolute Spearman vs the current target is at/above _LEAK_SPEARMAN AND the monotone-fit residual fraction
+# is at/below _LEAK_RESIDUAL (base explains essentially all of y). Both must hold: high rank-corr alone is a merely-strong feature; only high rank-corr WITH a
+# vanishing residual is the trivially-perfect "base IS the target" pattern.
 _LEAK_SPEARMAN: float = 0.999
 _LEAK_RESIDUAL: float = 1e-3
 
-# A time-shift is judged a genuine lag (NOT leakage) when shifting y by some small lag
-# improves the alignment markedly over the same-time alignment: the same-time residual
-# fraction must exceed the best-shifted residual fraction by at least this margin. A
-# true lag-1 base hugs a shifted y (tiny shifted residual) yet leaves a real same-time
-# residual; a leaky same-time base is already perfect at shift 0, so no shift helps.
+# A time-shift is judged a genuine lag (NOT leakage) when shifting y by some small lag improves the alignment markedly over the same-time alignment: the same-time
+# residual fraction must exceed the best-shifted residual fraction by at least this margin. A true lag-1 base hugs a shifted y (tiny shifted residual) yet leaves
+# a real same-time residual; a leaky same-time base is already perfect at shift 0, so no shift helps.
 _LAG_RESIDUAL_MARGIN: float = 0.05
 _MAX_LAG_PROBE: int = 5
 
@@ -108,12 +96,9 @@ def _abs_spearman(y: np.ndarray, base: np.ndarray) -> float:
 def _monotone_residual_frac(y: np.ndarray, base: np.ndarray) -> float:
     """Residual variance fraction of y after the best MONOTONE map of base -> y.
 
-    Sorts y by base order and reads off the rank-aligned prediction (a non-parametric
-    monotone fit -- isotonic in spirit, using the rank-sorted target as the fitted
-    surface). Returns ``var(y - yhat) / var(y)`` in ``[0, 1]``: ~0 means base explains
-    essentially ALL of y's order (a re-encoding of the target); ~1 means it explains
-    nothing. Captures any monotone relation (linear, log, squared-on-positives, ...),
-    not just linear, so ``base == y**3`` reads as fully explanatory.
+    Sorts y by base order and reads off the rank-aligned prediction (a non-parametric monotone fit -- isotonic in spirit, using the rank-sorted target as the fitted
+    surface). Returns ``var(y - yhat) / var(y)`` in ``[0, 1]``: ~0 means base explains essentially ALL of y's order (a re-encoding of the target); ~1 means it
+    explains nothing. Captures any monotone relation (linear, log, squared-on-positives, ...), not just linear, so ``base == y**3`` reads as fully explanatory.
     """
     n = y.shape[0]
     if n < 2:
@@ -121,8 +106,7 @@ def _monotone_residual_frac(y: np.ndarray, base: np.ndarray) -> float:
     var_y = float(np.var(y))
     if var_y <= 0.0:
         return 0.0  # constant y is trivially explained
-    # Order rows by base; the monotone prediction for each row is the SORTED-by-base
-    # target value at the same rank position (best monotone-increasing surface). For a
+    # Order rows by base; the monotone prediction for each row is the SORTED-by-base target value at the same rank position (best monotone-increasing surface). For a
     # decreasing relation we also try the reversed sort and take the better fit.
     order = np.argsort(base, kind="mergesort")
     y_sorted = y[order]
@@ -138,9 +122,8 @@ def _monotone_residual_frac(y: np.ndarray, base: np.ndarray) -> float:
 def _isotonic_pava_impl(y_sorted: np.ndarray) -> np.ndarray:
     """Pool-Adjacent-Violators isotonic (non-decreasing) fit of an already-ordered y.
 
-    Standard O(n) PAVA: merge adjacent blocks that violate monotonicity, weighting by
-    block size. Gives the least-squares monotone-increasing surface, so a perfectly
-    monotone base yields a residual of exactly 0.
+    Standard O(n) PAVA: merge adjacent blocks that violate monotonicity, weighting by block size. Gives the least-squares monotone-increasing surface, so a
+    perfectly monotone base yields a residual of exactly 0.
     """
     n = y_sorted.shape[0]
     vals = np.empty(n, dtype=np.float64)
@@ -170,10 +153,9 @@ _isotonic_pava = _njit(_isotonic_pava_impl)
 def _looks_like_lag(y: np.ndarray, base: np.ndarray, *, max_lag: int) -> bool:
     """True when base aligns markedly better with a TIME-SHIFTED y than with current y.
 
-    Probes small forward shifts of y (base[i] predicting y[i-k]); if the best shifted
-    monotone residual undercuts the same-time residual by more than _LAG_RESIDUAL_MARGIN,
-    the base's near-identity is with a PAST/FUTURE y -- a genuine lag, not same-time
-    leakage. Requires ``time_ordering`` to be meaningful (rows already time-sorted).
+    Probes small forward shifts of y (base[i] predicting y[i-k]); if the best shifted monotone residual undercuts the same-time residual by more than
+    _LAG_RESIDUAL_MARGIN, the base's near-identity is with a PAST/FUTURE y -- a genuine lag, not same-time leakage. Requires ``time_ordering`` to be meaningful
+    (rows already time-sorted).
     """
     n = y.shape[0]
     same_time = _monotone_residual_frac(y, base)
@@ -202,8 +184,7 @@ def detect_base_target_leakage(
     y, base : 1-D arrays of equal length (train rows only). Non-finite rows in either
         are dropped pairwise before scoring.
     time_ordering : optional 1-D array giving the row time order. When provided, rows
-        are sorted by it and a small lag-probe distinguishes a genuine time-shifted lag
-        (NOT leaky) from a same-time near-identity (leaky). Pass the timestamp / index
+        are sorted by it and a small lag-probe distinguishes a genuine time-shifted lag (NOT leaky) from a same-time near-identity (leaky). Pass the timestamp / index
         column the discovery already knows; omit for cross-sectional (non-temporal) data.
     spearman_threshold, residual_threshold : decision cutoffs (see module docstring).
     max_lag_probe : number of forward shifts to probe in the lag check.
@@ -243,8 +224,7 @@ def detect_base_target_leakage(
             "reason": f"not near-identity (|spearman|={sp:.4f}, residual={resid:.4g})",
         }
 
-    # High rank-corr AND vanishing residual: same-time near-identity UNLESS the optional
-    # time check shows the near-identity is with a SHIFTED y (a real lag).
+    # High rank-corr AND vanishing residual: same-time near-identity UNLESS the optional time check shows the near-identity is with a SHIFTED y (a real lag).
     if time_ordering is not None and _looks_like_lag(yf, bf, max_lag=max_lag_probe):
         return {
             "is_leaky": False,

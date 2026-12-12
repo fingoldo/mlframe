@@ -23,17 +23,13 @@ Why this is structurally new vs iter 57/58:
 
 Captures "boosting's blind spots" as features the boosting can then use to localise its own mistakes.
 
-Leakage discipline: LGB fit + bands + centroids + y-stats all computed per fold from train-fold rows only.
-Predictions on TRAIN rows come from an inner-KFold(3) OOF pass, not the in-sample fit-then-predict this
-module used until 2026-08-05: the original "intentional -- measure residual under the LGB hypothesis
-class, not forecast unseen test residuals" framing was directly contradicted by every later sibling in
-this family (bidir_residual_band.py, decision_region_depth.py, sign_residual_baseline.py,
-multi_temp_cbhr.py, class_balanced_hard_row.py, multi_baseline_hard_row.py, disagreement_band.py), which
-all treat the identical fit-then-predict-on-same-rows pattern as a bug: an in-sample residual is small
-almost by construction (the model just memorized that row's label), which systematically understates
-"fitting difficulty" and biases which rows land in the hard (Q5) band. Since every downstream copy of
-this pattern was fixed, this root (iter 60) is fixed the same way for consistency. Per-fold reuse still
-ensures no test-row label leaks into band assignment.
+Leakage discipline: LGB fit + bands + centroids + y-stats all computed per fold from train-fold rows only. Predictions on TRAIN rows come from an inner-KFold(3)
+OOF pass, not the in-sample fit-then-predict this module used until 2026-08-05: the original "intentional -- measure residual under the LGB hypothesis class,
+not forecast unseen test residuals" framing was directly contradicted by every later sibling in this family (bidir_residual_band.py, decision_region_depth.py,
+sign_residual_baseline.py, multi_temp_cbhr.py, class_balanced_hard_row.py, multi_baseline_hard_row.py, disagreement_band.py), which all treat the identical
+fit-then-predict-on-same-rows pattern as a bug: an in-sample residual is small almost by construction (the model just memorized that row's label), which
+systematically understates "fitting difficulty" and biases which rows land in the hard (Q5) band. Since every downstream copy of this pattern was fixed, this
+root (iter 60) is fixed the same way for consistency. Per-fold reuse still ensures no test-row label leaks into band assignment.
 
 Cost: 50-iter LGB ~50ms per fold + standard band softmax. Sub-second per fold.
 """
@@ -112,9 +108,8 @@ def compute_residual_band_attention_features(
             else:
                 masks.append((residuals > quantiles[b]) & (residuals <= quantiles[b + 1]))
 
-        # Global fallback for a band that ends up empty (tied residual values collapsing a quantile
-        # boundary) -- a phantom band left at 0.0 would otherwise sit near the origin in standardised
-        # space and receive a spurious near-zero-distance softmax weight instead of a neutral one.
+        # Global fallback for a band that ends up empty (tied residual values collapsing a quantile boundary) -- a phantom band left at 0.0 would otherwise sit near the
+        # origin in standardised space and receive a spurious near-zero-distance softmax weight instead of a neutral one.
         global_centroid = Xt_s.mean(axis=0)
         global_y_mean = float(y_t.mean())
         global_y_std = float(y_t.std()) + 1e-9

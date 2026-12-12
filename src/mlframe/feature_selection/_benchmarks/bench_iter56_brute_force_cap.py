@@ -1,17 +1,13 @@
 """Iter56 A/B: raised brute_force_max_features 22 -> 28 + n_sub gate 2M -> 80M.
 
-Quality + speed bench at C3 and a low-SNR hard regime. At default ``max_features=None`` (the bench
-config) the n_sub gate routes n<=26 to brute force and n in {27, 28} to beam (2^27 = 134M > 80M
-gate, 2^28 = 268M > 80M gate). So the cap28 arm here measures BEAM over a 28-column prescreen
-pool, not brute force at n=28; the wall-clock and recall gains come from beam having a wider
-candidate pool, not from exhaustive search at n=28. Brute force at n=28 only fires when the
-caller ALSO pins ``max_features<=12`` (see ``_resolve_optimizer`` docstring + module-level comment
-on ``_DEFAULT_BRUTE_FORCE_MAX_FEATURES`` in shap_proxied_fs.py).
+Quality + speed bench at C3 and a low-SNR hard regime. At default ``max_features=None`` (the bench config) the n_sub gate routes n<=26 to brute force and n in
+{27, 28} to beam (2^27 = 134M > 80M gate, 2^28 = 268M > 80M gate). So the cap28 arm here measures BEAM over a 28-column prescreen pool, not brute force at n=28;
+the wall-clock and recall gains come from beam having a wider candidate pool, not from exhaustive search at n=28. Brute force at n=28 only fires when the caller
+ALSO pins ``max_features<=12`` (see ``_resolve_optimizer`` docstring + module-level comment on ``_DEFAULT_BRUTE_FORCE_MAX_FEATURES`` in shap_proxied_fs.py).
 
-The bench is still informative: it measures the user-visible effect of raising
-``brute_force_max_features`` from 22 to 28 on the default ``max_features=None`` workload
-(prescreen-pool widening, beam over wider pool at n=27,28). Pin ``max_features=12`` and re-run if
-you want to measure the actual brute-force-at-n=28 path.
+The bench is still informative: it measures the user-visible effect of raising ``brute_force_max_features`` from 22 to 28 on the default ``max_features=None``
+workload (prescreen-pool widening, beam over wider pool at n=27,28). Pin ``max_features=12`` and re-run if you want to measure the actual brute-force-at-n=28
+path.
 
 Run::
 

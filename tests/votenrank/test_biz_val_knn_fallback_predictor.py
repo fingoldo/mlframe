@@ -1,12 +1,10 @@
-"""biz_value test for ``votenrank.knn_fallback_predictor.KNNFallbackPredictor``, composed with the existing
-``confidence_gated_blend``.
+"""biz_value test for ``votenrank.knn_fallback_predictor.KNNFallbackPredictor``, composed with the existing ``confidence_gated_blend``.
 
-The win (3rd_mechanisms-of-action-moa-prediction.md): a primary (linear) model has a "blind spot" region with
-a genuinely nonlinear local decision boundary it can't represent, while a k-NN target-average recovers strong
-local signal there simply by averaging nearby labeled neighbors -- no global model assumption needed. This
-test confirms the composition ``KNNFallbackPredictor`` + ``confidence_gated_blend`` beats the primary model
-alone specifically ON the blind-spot region, validating the source's own "similar known-label" fallback
-pattern using mlframe's existing blend-gating plumbing plus this session's new predictor wrapper.
+The win (3rd_mechanisms-of-action-moa-prediction.md): a primary (linear) model has a "blind spot" region with a genuinely nonlinear local decision boundary it
+can't represent, while a k-NN target-average recovers strong local signal there simply by averaging nearby labeled neighbors -- no global model assumption
+needed. This test confirms the composition ``KNNFallbackPredictor`` + ``confidence_gated_blend`` beats the primary model alone specifically ON the blind-spot
+region, validating the source's own "similar known-label" fallback pattern using mlframe's existing blend-gating plumbing plus this session's new predictor
+wrapper.
 """
 
 from __future__ import annotations
@@ -78,13 +76,11 @@ def test_knn_fallback_predictor_confidence_high_when_dense_low_when_sparse():
 
 
 def _make_coldstart_dataset(n: int, seed: int, dense_frac: float, label_noise: float):
-    """Globally linearly separable EXCEPT inside a densely-sampled central "cold-start" patch (many similar
-    labeled neighbors packed close together -- e.g. a popular product/user segment with lots of history) with
-    a local XOR-style checkerboard pattern no linear model can represent. Uniform label noise everywhere
-    degrades a pure kNN average's GLOBAL accuracy (each neighborhood mixes in some flipped labels) while a
-    linear main model smooths noise out via its global fit -- except inside the patch, where the main model's
-    structural blind spot dominates and the kNN's dense, locally-consistent neighborhood still averages out
-    the noise well. So each predictor is best in a different region, and neither is uniformly best."""
+    """Globally linearly separable EXCEPT inside a densely-sampled central "cold-start" patch (many similar labeled neighbors packed close together -- e.g. a popular
+    product/user segment with lots of history) with a local XOR-style checkerboard pattern no linear model can represent. Uniform label noise everywhere degrades a
+    pure kNN average's GLOBAL accuracy (each neighborhood mixes in some flipped labels) while a linear main model smooths noise out via its global fit -- except
+    inside the patch, where the main model's structural blind spot dominates and the kNN's dense, locally-consistent neighborhood still averages out the noise well.
+    So each predictor is best in a different region, and neither is uniformly best."""
     rng = np.random.default_rng(seed)
     n_dense = int(n * dense_frac)
     X_dense = rng.uniform(-1, 1, size=(n_dense, 2))

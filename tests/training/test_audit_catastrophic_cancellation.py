@@ -37,10 +37,8 @@ import pytest
 
 
 def test_per_member_std_precision_on_large_mean_small_spread():
-    """Construct a (K=2, N=1M) array where MAE is ~1000 and spread is ~0.001
-    -- the regime where the pre-fix `E[X^2]-E[X]^2` formula loses precision.
-    Assert post-fix std matches a numpy ddof=0 ground truth within 1e-10
-    relative (pre-fix would be ~1e-3)."""
+    """Construct a (K=2, N=1M) array where MAE is ~1000 and spread is ~0.001 -- the regime where the pre-fix `E[X^2]-E[X]^2` formula loses precision. Assert post-fix
+    std matches a numpy ddof=0 ground truth within 1e-10 relative (pre-fix would be ~1e-3)."""
     from mlframe.models.ensembling import (
         _per_member_mae_std_njit,
         _HAS_NUMBA_PER_MEMBER,
@@ -103,18 +101,15 @@ def test_per_member_std_constant_input_is_exactly_zero_not_negative():
 
 
 def test_cont_entropy_is_actually_shannon_not_count_scaled():
-    """Pre-fix ``cont_entropy`` returned raw-count-scaled values
-    (~10_000 nats on 10k samples). Post-fix returns proper Shannon
-    entropy in nats, bounded by log(n_bins) for any reasonable bin
-    choice."""
+    """Pre-fix ``cont_entropy`` returned raw-count-scaled values (~10_000 nats on 10k samples). Post-fix returns proper Shannon entropy in nats, bounded by log(n_bins)
+    for any reasonable bin choice."""
     from mlframe.feature_engineering.numerical import cont_entropy
 
     rng = np.random.default_rng(123)
     arr_uniform = rng.uniform(0, 1, size=10000)
     ent = cont_entropy(arr_uniform)
-    # Scott's rule picks ~30-60 bins for uniform [0,1] @ n=10k; uniform
-    # over those bins has entropy log(n_bins) <= log(100) ≈ 4.6 nats.
-    # Pre-fix this value was orders of magnitude larger.
+    # Scott's rule picks ~30-60 bins for uniform [0,1] @ n=10k; uniform over those bins has entropy log(n_bins) <= log(100) ≈ 4.6 nats. Pre-fix this value was orders
+    # of magnitude larger.
     assert 0.5 < ent < 6.0, (
         f"Wave 25 BONUS regression: cont_entropy(uniform) returned "
         f"{ent:.3f} nats, outside the expected Shannon range. Pre-fix "
@@ -124,11 +119,8 @@ def test_cont_entropy_is_actually_shannon_not_count_scaled():
 
 
 def test_cont_entropy_concentrated_lower_than_log_n_bins():
-    """For a very-concentrated distribution most bins are empty -> the
-    nonzero-prob mass is concentrated in few bins -> entropy is bounded
-    by log(N_nonzero). Just assert finiteness + non-negativity here;
-    the precise value depends on Scott's-rule bin-count which itself
-    depends on input std."""
+    """For a very-concentrated distribution most bins are empty -> the nonzero-prob mass is concentrated in few bins -> entropy is bounded by log(N_nonzero). Just
+    assert finiteness + non-negativity here; the precise value depends on Scott's-rule bin-count which itself depends on input std."""
     from mlframe.feature_engineering.numerical import cont_entropy
 
     rng = np.random.default_rng(123)
@@ -147,9 +139,8 @@ def test_cont_entropy_empty_returns_nan():
 
 
 def test_cont_entropy_is_sample_size_invariant_not_count_scaled():
-    """Proper Shannon entropy (on normalised probabilities) is ~invariant to sample size for the
-    same distribution; the pre-fix count-scaled formula grew roughly linearly with n. Drawing the
-    same uniform at 10x the sample size must NOT 10x the entropy."""
+    """Proper Shannon entropy (on normalised probabilities) is ~invariant to sample size for the same distribution; the pre-fix count-scaled formula grew roughly
+    linearly with n. Drawing the same uniform at 10x the sample size must NOT 10x the entropy."""
     from mlframe.feature_engineering.numerical import cont_entropy
 
     rng = np.random.default_rng(123)

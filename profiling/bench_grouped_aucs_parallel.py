@@ -1,15 +1,9 @@
-"""Bench whether parallelising the outer per-group loop in
-``compute_grouped_group_aucs`` is worthwhile.
+"""Bench whether parallelising the outer per-group loop in ``compute_grouped_group_aucs`` is worthwhile.
 
-The current impl is sequential numba: builds a typed Dict, scans the
-sorted-by-group array, computes AUC per group via
-``fast_numba_aucs_simple``. Each group is independent, so prange across
-groups should win when (a) many valid groups, (b) groups are large
-enough that per-iteration work amortises the per-thread spawn.
+The current impl is sequential numba: builds a typed Dict, scans the sorted-by-group array, computes AUC per group via ``fast_numba_aucs_simple``. Each group is
+independent, so prange across groups should win when (a) many valid groups, (b) groups are large enough that per-iteration work amortises the per-thread spawn.
 
-Decision rule: ship a _par variant if speedup >= 2x at production-typical
-shapes (~22k valid groups after the Fix-5 NaN filter, ~5-50 samples per
-group).
+Decision rule: ship a _par variant if speedup >= 2x at production-typical shapes (~22k valid groups after the Fix-5 NaN filter, ~5-50 samples per group).
 """
 
 from __future__ import annotations
@@ -40,8 +34,7 @@ def _grouped_group_aucs_par_arrays(
     out_rocs: np.ndarray,
     out_prs: np.ndarray,
 ):
-    """Parallel inner loop. Caller pre-computes group boundaries and
-    output arrays. Each thread writes to its own slot — no contention."""
+    """Parallel inner loop. Caller pre-computes group boundaries and output arrays. Each thread writes to its own slot — no contention."""
     n_groups = len(boundaries) - 1
     for g in prange(n_groups):
         s = boundaries[g]
@@ -60,8 +53,7 @@ def _grouped_group_aucs_par_arrays(
 
 
 def _build_boundaries(sorted_group_ids: np.ndarray) -> np.ndarray:
-    """Return boundaries[i:i+1] = (start, end) indices for each group.
-    O(N) sequential pass."""
+    """Return boundaries[i:i+1] = (start, end) indices for each group. O(N) sequential pass."""
     n = len(sorted_group_ids)
     if n == 0:
         return np.array([0], dtype=np.int64)
@@ -94,8 +86,7 @@ def parallel_grouped_group_aucs(
 def make_data(n_groups, samples_per_group, rng):
     """Build sorted (group_ids, y_true, y_score) arrays.
 
-    Each group has ~samples_per_group rows (Poisson-distributed for
-    realism), random binary labels with ~50% positive rate.
+    Each group has ~samples_per_group rows (Poisson-distributed for realism), random binary labels with ~50% positive rate.
     """
     sizes = rng.poisson(samples_per_group, n_groups)
     sizes = np.maximum(sizes, 1)  # >= 1 each

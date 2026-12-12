@@ -869,10 +869,9 @@ def family_pass_batches(
 ) -> list:
     """Family-wise pass flags for several batches of candidate codes that form ONE family (e.g. every configuration of one pair).
 
-    ``batches`` is a list of rows x K_b integer code matrices. The null is the maximum MI over the WHOLE family under the same label permutations,
-    so a batch cannot pass merely because it was tested on its own. All columns of the family are scored in one kernel call per block of
-    permutations. Returns one bool per batch at ``alpha``: batches far from the null are decided by the chi-square triage, the rest by the
-    exact permutation test (see :func:`_family_flags`).
+    ``batches`` is a list of rows x K_b integer code matrices. The null is the maximum MI over the WHOLE family under the same label permutations, so a batch cannot
+    pass merely because it was tested on its own. All columns of the family are scored in one kernel call per block of permutations. Returns one bool per batch at
+    ``alpha``: batches far from the null are decided by the chi-square triage, the rest by the exact permutation test (see :func:`_family_flags`).
 
     Early rejection: when every undecided batch's best observed MI is at or below the median of the first ``FAMILY_PROBE_BLOCK`` null
     maxima, the remaining permutations are skipped and those batches are rejected.

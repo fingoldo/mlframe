@@ -49,9 +49,8 @@ def _shrunk_covariance(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         return X.mean(axis=0) if X.shape[0] > 0 else np.zeros(d, dtype=np.float32), np.eye(d, dtype=np.float32)
     lw = LedoitWolf().fit(np.asarray(X, dtype=np.float64))  # the estimator squares its inputs: float32 overflows to NaN beyond ~1e10
     mean = X.mean(axis=0, dtype=np.float64).astype(np.float32)
-    # pinv tolerates near-singular Ledoit-Wolf covariance without raising; a
-    # merely ill-conditioned (not exactly singular) cov would slip past an
-    # inv()+LinAlgError guard and yield exploded / non-finite distances.
+    # pinv tolerates near-singular Ledoit-Wolf covariance without raising; a merely ill-conditioned (not exactly singular) cov would slip past an inv()+LinAlgError
+    # guard and yield exploded / non-finite distances.
     inv_cov = np.linalg.pinv(lw.covariance_).astype(np.float32)
     return mean, inv_cov
 
@@ -59,12 +58,9 @@ def _shrunk_covariance(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def _mahalanobis(X: np.ndarray, mean: np.ndarray, inv_cov: np.ndarray) -> np.ndarray:
     """Per-row Mahalanobis distance squared.
 
-    Computed as ``((diff @ inv_cov) * diff).sum(axis=1)`` rather than the naive
-    3-operand ``einsum("ij,jk,ik->i", ...)``: the matmul routes the O(n*d^2) work
-    through optimized BLAS GEMM (3.7-11.6x faster across n in {4k,20k,100k} x
-    d in {6,15,30}; bench_mahalanobis_quadform.py) and accumulates in higher
-    precision (max rel err vs fp64 truth 3.2e-7 vs einsum's 2.4e-6), so the
-    result is FP-reduction-order equivalent (selection-safe), not a regression.
+    Computed as ``((diff @ inv_cov) * diff).sum(axis=1)`` rather than the naive 3-operand ``einsum("ij,jk,ik->i", ...)``: the matmul routes the O(n*d^2) work
+    through optimized BLAS GEMM (3.7-11.6x faster across n in {4k,20k,100k} x d in {6,15,30}; bench_mahalanobis_quadform.py) and accumulates in higher precision
+    (max rel err vs fp64 truth 3.2e-7 vs einsum's 2.4e-6), so the result is FP-reduction-order equivalent (selection-safe), not a regression.
     """
     diff = X - mean
     return np.asarray((np.matmul(diff, inv_cov) * diff).sum(axis=1).astype(np.float32))
@@ -85,8 +81,7 @@ def compute_class_mahalanobis_features(
 
     Output: 3 columns per row — ``{prefix}_m_pos``, ``{prefix}_m_neg``, ``{prefix}_m_gap``.
 
-    Mode A: per-class μ and Σ refit per fold on train-fold rows.
-    Mode B: per-class μ and Σ fit once on full X_train.
+    Mode A: per-class μ and Σ refit per fold on train-fold rows. Mode B: per-class μ and Σ fit once on full X_train.
     """
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)
@@ -109,11 +104,9 @@ def compute_class_mahalanobis_features(
         pos_mask = y_t > 0.5
         neg_mask = ~pos_mask
         if pos_mask.sum() < 2 or neg_mask.sum() < 2:
-            # Degenerate fold: 0.0 for m_pos/m_neg reads as "sits exactly at the class centroid" --
-            # the worst possible value semantically. 1e6 ("very far"), matching the same
-            # empty-subset sentinel convention used package-wide (_knn_helper.py, cluster_smote.py,
-            # etc.); m_gap = 1e6 - 1e6 = 0.0 ("no discriminating signal"), same pattern as the
-            # sibling distance-based files in this cluster.
+            # Degenerate fold: 0.0 for m_pos/m_neg reads as "sits exactly at the class centroid" -- the worst possible value semantically. 1e6 ("very far"), matching the same
+            # empty-subset sentinel convention used package-wide (_knn_helper.py, cluster_smote.py, etc.); m_gap = 1e6 - 1e6 = 0.0 ("no discriminating signal"), same pattern
+            # as the sibling distance-based files in this cluster.
             n_q = Xq_s.shape[0]
             far = np.full(n_q, 1e6, dtype=np.float32)
             return far, far, np.zeros(n_q, dtype=np.float32)

@@ -156,7 +156,8 @@ def _matrix_kernel(cp: Any, real: str) -> Any:
 def candidate_matrix_dev(src: Any, ia: Any, ib: Any, code: Any, real: str = "float") -> Any:
     """``(K, n)`` device array of the candidates: row ``k`` is the form ``code[k]`` (``FORM_CODE`` / ``UNARY_CODE``) of the rows ``src[ia[k]]`` (and ``src[ib[k]]`` for a binary form, ``ib[k]`` unused otherwise).
 
-    ``src`` is the ``(P, n)`` C-contiguous device matrix of the source columns in the criterion dtype ``real``; ``ia`` / ``ib`` / ``code`` are ``(K,)`` int32 host or device vectors."""
+    ``src`` is the ``(P, n)`` C-contiguous device matrix of the source columns in the criterion dtype ``real``; ``ia`` / ``ib`` / ``code`` are ``(K,)`` int32 host or device vectors.
+    """
     import cupy as cp
 
     # Intentional float64: the ``double`` module evaluates the forms in double precision, as the host does

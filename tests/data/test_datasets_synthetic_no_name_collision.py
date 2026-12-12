@@ -1,8 +1,7 @@
 """Meta-test: the two star-imported submodules of `mlframe.data` must not export a common name.
 
-`mlframe/data/__init__.py` runs `from ... import *` over `datasets` and then `synthetic`, so on any
-name collision the second import silently wins and `mlframe.data.<name>` resolves to the wrong object.
-`pyutilz.dev.code_audit`'s `uncurated_star_export` check skips absolute imports, so nothing else catches it.
+`mlframe/data/__init__.py` runs `from ... import *` over `datasets` and then `synthetic`, so on any name collision the second import silently wins and
+`mlframe.data.<name>` resolves to the wrong object. `pyutilz.dev.code_audit`'s `uncurated_star_export` check skips absolute imports, so nothing else catches it.
 """
 
 from __future__ import annotations
@@ -33,11 +32,9 @@ def test_datasets_and_synthetic_star_surfaces_do_not_collide():
 def test_datasets_declares_a_literal_all():
     """vulture only honours a literal list/tuple of string constants; anything else flags the re-exports as unused.
 
-    The legacy loader names must remain exported, because callers import them from here. This deliberately does
-    NOT pin the exact set: an earlier version did, and that turned a guard about SHAPE into a snapshot of
-    CONTENT, so the package could not gain a public name without editing a test that has no opinion on which
-    names exist. What this file is actually for -- literal form, and no collision with `synthetic` -- is
-    unaffected by the surface growing.
+    The legacy loader names must remain exported, because callers import them from here. This deliberately does NOT pin the exact set: an earlier version did, and
+    that turned a guard about SHAPE into a snapshot of CONTENT, so the package could not gain a public name without editing a test that has no opinion on which
+    names exist. What this file is actually for -- literal form, and no collision with `synthetic` -- is unaffected by the surface growing.
     """
 
     assert isinstance(datasets.__all__, list)
@@ -49,9 +46,8 @@ def test_datasets_declares_a_literal_all():
 def test_data_package_exports_no_module_objects():
     """The public surface must be API only.
 
-    Deriving `__all__` from `globals()` republishes whatever the star-imported submodules happened to import
-    (`np`, `pd`, `stats`, `njit`, ...) plus this package's own `annotations`, which is how the collision above
-    became possible in the first place: the shadowed names were all third-party module objects.
+    Deriving `__all__` from `globals()` republishes whatever the star-imported submodules happened to import (`np`, `pd`, `stats`, `njit`, ...) plus this package's
+    own `annotations`, which is how the collision above became possible in the first place: the shadowed names were all third-party module objects.
     """
 
     exported_modules = sorted(name for name in data.__all__ if isinstance(getattr(data, name), ModuleType))

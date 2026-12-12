@@ -1,15 +1,13 @@
 """Unit gate for the parallel-njit maxT shuffle generator (large-n lever, 2026-06-24).
 
-``_permutation_null._gen_target_shuffles_par_njit`` thread-parallelises the maxT floor's per-shuffle
-Fisher-Yates across permutations -- the dominant LARGE-N cost of the order-1 floor (~88% of its wall at
-n>=600k; floor-direct A/B 3.5s -> 1.3s, 2.7x). Each row is seeded ONLY by ``base_seed + k`` (not thread
-id), so the matrix is reproducible, thread-count-independent, and every row is a true uniform permutation.
+``_permutation_null._gen_target_shuffles_par_njit`` thread-parallelises the maxT floor's per-shuffle Fisher-Yates across permutations -- the dominant LARGE-N
+cost of the order-1 floor (~88% of its wall at n>=600k; floor-direct A/B 3.5s -> 1.3s, 2.7x). Each row is seeded ONLY by ``base_seed + k`` (not thread id), so
+the matrix is reproducible, thread-count-independent, and every row is a true uniform permutation.
 
-The dispatcher (``_generate_target_shuffles``) routes between the legacy sequential numpy stream and the
-parallel njit by a per-host KTC crossover; ``MLFRAME_FDR_SHUFFLEGEN`` forces a backend (A/B + escape hatch).
-The numba stream is a DIFFERENT-but-valid uniform draw sequence, so the floor it yields is statistically
-equivalent (validated selection-identical on the canonical biz_value suite), and remains DETERMINISTIC for a
-fixed seed (the contract ``test_pooled_gain_floor_perms_prange_identity.test_public_floor_*`` already pins).
+The dispatcher (``_generate_target_shuffles``) routes between the legacy sequential numpy stream and the parallel njit by a per-host KTC crossover;
+``MLFRAME_FDR_SHUFFLEGEN`` forces a backend (A/B + escape hatch). The numba stream is a DIFFERENT-but-valid uniform draw sequence, so the floor it yields is
+statistically equivalent (validated selection-identical on the canonical biz_value suite), and remains DETERMINISTIC for a fixed seed (the contract
+``test_pooled_gain_floor_perms_prange_identity.test_public_floor_*`` already pins).
 """
 
 from __future__ import annotations

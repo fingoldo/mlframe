@@ -1,21 +1,16 @@
-"""Meta-test: no module/function docstring in the MRMR filters package falsely claims a mechanism is
-NOT wired into ``MRMR.fit`` by default / is opt-in-only, when the corresponding ``fe_*_enable``
-constructor parameter's actual default is ``True``.
+"""Meta-test: no module/function docstring in the MRMR filters package falsely claims a mechanism is NOT wired into ``MRMR.fit`` by default / is opt-in-only, when
+the corresponding ``fe_*_enable`` constructor parameter's actual default is ``True``.
 
-mrmr_audit_2026-07-22 meta-test proposal #4: this exact stale-docstring pattern recurred 6+ times
-(GPU_INFRA_C-5, GPU_INFRA_C-6, MI_GREEDY_RECIPES-6, ORTH_BASIS_A-5, USABILITY_A / usability_b cross-refs,
-X_EFFICIENCY_ARCHITECTURE-4) and in one case (X_EFFICIENCY_ARCHITECTURE-4,
-``_orthogonal_univariate_fe/__init__.py``) plausibly caused an entire 13-file/5542-LOC subpackage to be
-skipped by every one of 26 independent audit-cluster agents in the SAME wave, because a docstring
-confidently declaring "opt-in only, not production" is exactly the signal that makes an auditor
-reasonably deprioritize claiming that file as in-scope.
+mrmr_audit_2026-07-22 meta-test proposal #4: this exact stale-docstring pattern recurred 6+ times (GPU_INFRA_C-5, GPU_INFRA_C-6, MI_GREEDY_RECIPES-6,
+ORTH_BASIS_A-5, USABILITY_A / usability_b cross-refs, X_EFFICIENCY_ARCHITECTURE-4) and in one case (X_EFFICIENCY_ARCHITECTURE-4,
+``_orthogonal_univariate_fe/__init__.py``) plausibly caused an entire 13-file/5542-LOC subpackage to be skipped by every one of 26 independent audit-cluster
+agents in the SAME wave, because a docstring confidently declaring "opt-in only, not production" is exactly the signal that makes an auditor reasonably
+deprioritize claiming that file as in-scope.
 
 Detection: regex-scan every module/function docstring in ``src/mlframe/feature_selection/filters/**``
-for a "not wired" / "opt-in only" style phrase; for each hit, look up ``MRMR.__init__``'s corresponding
-``fe_<family>_enable``-style constructor parameter (matched by the family-name overlap between the
-docstring's own module/function name and the parameter name) and flag it only when that parameter's
-own AST default literal is ``True``. Snapshot-style (baseline-diff), matching the established
-``test_no_bare_except.py`` idiom.
+for a "not wired" / "opt-in only" style phrase; for each hit, look up ``MRMR.__init__``'s corresponding ``fe_<family>_enable``-style constructor parameter
+(matched by the family-name overlap between the docstring's own module/function name and the parameter name) and flag it only when that parameter's own AST
+default literal is ``True``. Snapshot-style (baseline-diff), matching the established ``test_no_bare_except.py`` idiom.
 """
 from __future__ import annotations
 
@@ -76,10 +71,9 @@ def _true_default_enable_params() -> set[str]:
 
 
 def _docstring_family_tokens(text: str) -> set[str]:
-    """Cheap tokenization of a docstring's own words that could name an ``fe_<family>_enable`` flag --
-    used only to narrow which true-default params are plausibly the SAME mechanism being described,
-    not to prove it (a human still resolves the final call; false positives are expected and reviewed
-    via the baseline diff, not auto-suppressed)."""
+    """Cheap tokenization of a docstring's own words that could name an ``fe_<family>_enable`` flag -- used only to narrow which true-default params are plausibly the
+    SAME mechanism being described, not to prove it (a human still resolves the final call; false positives are expected and reviewed via the baseline diff, not
+    auto-suppressed)."""
     return set(re.findall(r"[a-z][a-z0-9_]{2,}", text.lower()))
 
 
@@ -146,8 +140,7 @@ def test_stale_docstring_detector_catches_a_not_wired_claim_and_passes_accurate_
 
 
 def test_no_new_stale_not_wired_docstrings():
-    """No new module/function docstring under ``filters/`` claims a default-on mechanism is opt-in/not
-    wired into ``MRMR.fit``, beyond the frozen baseline."""
+    """No new module/function docstring under ``filters/`` claims a default-on mechanism is opt-in/not wired into ``MRMR.fit``, beyond the frozen baseline."""
     if _refresh_requested() or not _BASELINE_PATH.exists():
         _BASELINE_PATH.write_text(orjson.dumps(sorted(_build_offending_set()), option=orjson.OPT_INDENT_2).decode("utf-8"), encoding="utf-8")
         pytest.skip(f"stale-not-wired-docstring baseline refreshed at {_BASELINE_PATH.name}")

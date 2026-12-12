@@ -1,27 +1,21 @@
 """Automatic causal base-column engineering for composite-target discovery.
 
-Composite-target discovery needs *base* columns: predictors a composite is built on
-top of (``y ~ f(base) + residual``). For TEMPORAL targets the most valuable bases are
-mechanical -- a lag of the target, a trailing rolling statistic of the target, a
-first-difference -- yet today the user must hand-supply them. :func:`engineer_temporal_bases`
-constructs that family automatically from a time-ordered frame.
+Composite-target discovery needs *base* columns: predictors a composite is built on top of (``y ~ f(base) + residual``). For TEMPORAL targets the most valuable
+bases are mechanical -- a lag of the target, a trailing rolling statistic of the target, a first-difference -- yet today the user must hand-supply them.
+:func:`engineer_temporal_bases` constructs that family automatically from a time-ordered frame.
 
-CARDINAL RULE -- strict causality (no leakage): every engineered base at row ``i`` uses
-ONLY rows whose time is strictly earlier than ``t_i``. The current target value (shift 0)
-and any future value never enter a base. Concretely:
+CARDINAL RULE -- strict causality (no leakage): every engineered base at row ``i`` uses ONLY rows whose time is strictly earlier than ``t_i``. The current
+target value (shift 0) and any future value never enter a base. Concretely:
 
 * ``lag_k``        : ``y`` shifted forward by ``k >= 1`` (row ``i`` sees ``y[i-k]``).
-* ``rolling_mean`` /
-  ``rolling_median``: trailing window over ``y[i-w .. i-1]`` -- the window EXCLUDES row
-                     ``i`` (it is computed on ``y`` shifted by 1 first, so it can never
-                     read the current or any future target).
+* ``rolling_mean`` / ``rolling_median``: trailing window over ``y[i-w .. i-1]`` -- the window EXCLUDES row
+                     ``i`` (it is computed on ``y`` shifted by 1 first, so it can never read the current or any future target).
 * ``diff``         : ``y[i-1] - y[i-2]`` (a lag-1 first difference; both operands are
                      strictly past, again never the current row).
 
-The head rows that lack enough history are ``NaN`` (a lag-1 column's first row, a
-window-``w`` column's first ``w`` rows). Downstream screening already masks non-finite
-rows pairwise, so the NaN head is the correct, honest encoding of "no causal history yet"
--- never back-filled (back-fill would smear a later value into an earlier row = leakage).
+The head rows that lack enough history are ``NaN`` (a lag-1 column's first row, a window-``w`` column's first ``w`` rows). Downstream screening already masks
+non-finite rows pairwise, so the NaN head is the correct, honest encoding of "no causal history yet" -- never back-filled (back-fill would smear a later value
+into an earlier row = leakage).
 
 Because every base is shift ``>= 1``, none is a same-time re-encoding of ``y``, so
 :func:`mlframe.training.composite.discovery._leakage.detect_base_target_leakage` does NOT
@@ -44,9 +38,8 @@ from ._njit_shared import njit_or_passthrough as _njit
 
 
 def _causal_rolling_mean_impl(y_sorted: np.ndarray, window: int) -> np.ndarray:
-    """Trailing mean over ``y[i-window .. i-1]`` via an O(n) running-window sum (add the entering
-    element, drop the one leaving the window) instead of an O(n*window) per-row ``.mean()`` rescan.
-    Mirrors ``_grouped_causal_bases.py::_grouped_trailing_impl``'s single-series case."""
+    """Trailing mean over ``y[i-window .. i-1]`` via an O(n) running-window sum (add the entering element, drop the one leaving the window) instead of an O(n*window)
+    per-row ``.mean()`` rescan. Mirrors ``_grouped_causal_bases.py::_grouped_trailing_impl``'s single-series case."""
     n = y_sorted.shape[0]
     out = np.full(n, np.nan, dtype=np.float64)
     win_sum = 0.0
@@ -66,18 +59,15 @@ def _causal_rolling_mean_impl(y_sorted: np.ndarray, window: int) -> np.ndarray:
 
 
 def _causal_rolling_median_impl(y_sorted: np.ndarray, window: int) -> np.ndarray:
-    """Trailing median over ``y[i-window .. i-1]``. Same O(n*window) algorithm as the plain-Python
-    version, just JIT-compiled -- a true O(1)-amortized sliding-window median needs a balanced-heap
-    structure numba can't easily express; this keeps the numerics identical while cutting the
-    per-window Python/np.median call overhead.
+    """Trailing median over ``y[i-window .. i-1]``. Same O(n*window) algorithm as the plain-Python version, just JIT-compiled -- a true O(1)-amortized sliding-window
+    median needs a balanced-heap structure numba can't easily express; this keeps the numerics identical while cutting the per-window Python/np.median call
+    overhead.
 
-    Computes the median via ``np.sort`` + explicit even/odd midpoint averaging instead of calling
-    ``np.median`` directly: numba's nopython support for ``np.median`` on a sliced array varies across
-    numba versions (a materially newer wheel resolved on some CI legs raises a TypingError, "Use of
-    unsupported NumPy function 'numpy.median'", not reproducible on this dev box's numba). ``np.sort``
-    has universal nopython support, so this sidesteps the version-dependent gap entirely rather than
-    depending on which numba wheel happens to be installed. Same sort-then-average-the-two-middle-
-    elements definition ``np.median`` itself uses, so the output is unchanged."""
+    Computes the median via ``np.sort`` + explicit even/odd midpoint averaging instead of calling ``np.median`` directly: numba's nopython support for ``np.median``
+    on a sliced array varies across numba versions (a materially newer wheel resolved on some CI legs raises a TypingError, "Use of unsupported NumPy function
+    'numpy.median'", not reproducible on this dev box's numba). ``np.sort`` has universal nopython support, so this sidesteps the version-dependent gap entirely
+    rather than depending on which numba wheel happens to be installed. Same sort-then-average-the-two-middle-elements definition ``np.median`` itself uses, so the
+    output is unchanged."""
     n = y_sorted.shape[0]
     out = np.full(n, np.nan, dtype=np.float64)
     for i in range(window, n):
@@ -133,9 +123,8 @@ def _causal_lag(y_sorted: np.ndarray, k: int) -> np.ndarray:
 def _causal_rolling(y_sorted: np.ndarray, window: int, *, median: bool) -> np.ndarray:
     """Trailing rolling mean/median over the ``window`` rows STRICTLY BEFORE each row.
 
-    The statistic at row ``i`` is over ``y[i-window .. i-1]`` (current row excluded). The
-    first ``window`` rows are NaN (insufficient strictly-past history). Computed on the
-    shift-1 series so the current target can never enter the window -- causal by construction.
+    The statistic at row ``i`` is over ``y[i-window .. i-1]`` (current row excluded). The first ``window`` rows are NaN (insufficient strictly-past history).
+    Computed on the shift-1 series so the current target can never enter the window -- causal by construction.
     """
     n = y_sorted.shape[0]
     if window < 1:
@@ -172,10 +161,8 @@ def engineer_temporal_bases(
 ) -> dict[str, np.ndarray]:
     """Build a family of STRICTLY CAUSAL temporal base columns from the target series.
 
-    The frame is sorted by ``time_column`` (stable), the engineered bases are computed in
-    that order, then mapped BACK to the frame's original row order so each returned ndarray
-    aligns positionally with ``df`` (the caller can hand them straight to discovery / leakage
-    screening without re-sorting).
+    The frame is sorted by ``time_column`` (stable), the engineered bases are computed in that order, then mapped BACK to the frame's original row order so each
+    returned ndarray aligns positionally with ``df`` (the caller can hand them straight to discovery / leakage screening without re-sorting).
 
     Parameters
     ----------
@@ -192,9 +179,8 @@ def engineer_temporal_bases(
 
     Returns
     -------
-    dict ``{engineered_base_name -> ndarray}`` in original-frame row order. Names are
-    ``"<target>_lag<k>"``, ``"<target>_rollmean<w>"``, ``"<target>_rollmedian<w>"``,
-    ``"<target>_diff1"``. Head rows lacking causal history are ``NaN``.
+    dict ``{engineered_base_name -> ndarray}`` in original-frame row order. Names are ``"<target>_lag<k>"``, ``"<target>_rollmean<w>"``,
+    ``"<target>_rollmedian<w>"``, ``"<target>_diff1"``. Head rows lacking causal history are ``NaN``.
 
     Raises
     ------
@@ -248,9 +234,8 @@ def add_engineered_bases_to_pool(
 ) -> dict[str, np.ndarray]:
     """Merge auto-engineered bases into a candidate-base pool (no frame copy).
 
-    Thin convenience wrapper: builds the engineered bases and returns a NEW dict combining ``pool`` (if any) with them.
-    User-supplied entries in ``pool`` win on a name clash (never silently overwritten). The result is ready to pass to
-    ``screen_base_pool`` / discovery as candidate bases.
+    Thin convenience wrapper: builds the engineered bases and returns a NEW dict combining ``pool`` (if any) with them. User-supplied entries in ``pool`` win on a
+    name clash (never silently overwritten). The result is ready to pass to ``screen_base_pool`` / discovery as candidate bases.
 
     When ``group_field`` is given the bases are the STRICTLY-CAUSAL PER-GROUP family from
     :func:`_grouped_causal_bases.engineer_grouped_causal_bases` (``lags``, ``trailing_windows``, ``ops``, ``first_fill``

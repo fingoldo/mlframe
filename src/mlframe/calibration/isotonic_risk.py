@@ -1,20 +1,16 @@
 """Cheap overfit-risk flag for isotonic-regression calibration, complementary to full nested-CV selection.
 
-Isotonic regression fits a free-form monotone step function, so its in-sample calibration error can be
-driven arbitrarily close to zero simply by adding more breakpoints — the exact failure mode the Elo Merchant
-7th-place team hit ("Isotonic regression give me 0.005~0.006 boost both on cv and lb but pb score become
-worse... Isotonic regression overfit both on cv and lb"). ``policy.pick_best_calibrator`` already offers a
-full nested-CV selection safeguard (fit on a fold, score on a disjoint fold) for choosing AMONG calibrators;
-this module adds a much cheaper, isotonic-specific RED FLAG that needs no extra CV split: count how many
-distinct step segments the fit uses relative to the sample size. A step function with a breakpoint every few
-samples is fitting noise, not a genuine monotone relationship, regardless of how good its in-sample ECE looks.
+Isotonic regression fits a free-form monotone step function, so its in-sample calibration error can be driven arbitrarily close to zero simply by adding more
+breakpoints — the exact failure mode the Elo Merchant 7th-place team hit ("Isotonic regression give me 0.005~0.006 boost both on cv and lb but pb score become
+worse... Isotonic regression overfit both on cv and lb"). ``policy.pick_best_calibrator`` already offers a full nested-CV selection safeguard (fit on a fold,
+score on a disjoint fold) for choosing AMONG calibrators; this module adds a much cheaper, isotonic-specific RED FLAG that needs no extra CV split: count how
+many distinct step segments the fit uses relative to the sample size. A step function with a breakpoint every few samples is fitting noise, not a genuine
+monotone relationship, regardless of how good its in-sample ECE looks.
 
-``remediate=True`` closes the loop from diagnostic to corrective action: when the flag trips, a Platt
-(logistic) fit is trained alongside isotonic and a blended predictor is returned that weights isotonic vs.
-Platt per-query by LOCAL sample density around that probability value — sparse segments (few training points
-nearby, where isotonic is provably overfitting) fall back toward the smooth, low-variance Platt fit; dense
-segments keep trusting isotonic's more flexible shape. This is opt-in and changes nothing about the existing
-diagnostic-only return keys/values when omitted.
+``remediate=True`` closes the loop from diagnostic to corrective action: when the flag trips, a Platt (logistic) fit is trained alongside isotonic and a blended
+predictor is returned that weights isotonic vs. Platt per-query by LOCAL sample density around that probability value — sparse segments (few training points
+nearby, where isotonic is provably overfitting) fall back toward the smooth, low-variance Platt fit; dense segments keep trusting isotonic's more flexible
+shape. This is opt-in and changes nothing about the existing diagnostic-only return keys/values when omitted.
 """
 from __future__ import annotations
 
@@ -34,11 +30,10 @@ def _make_blended_predict(
 ) -> Callable[[np.ndarray], np.ndarray]:
     """Build a closure that blends isotonic and Platt predictions, weighted by local training density.
 
-    For each query point ``x``, ``local_count`` is the number of training ``calib_p`` values within
-    ``density_window`` of ``x`` (found via searchsorted on the pre-sorted training array — O(log n) per
-    query). The isotonic weight is ``clip(local_count / min_local_points, 0, 1)``: a query landing in a
-    segment with at least ``min_local_points`` nearby training samples trusts isotonic fully; a query in a
-    sparse segment blends toward Platt in proportion to how starved of local data it is.
+    For each query point ``x``, ``local_count`` is the number of training ``calib_p`` values within ``density_window`` of ``x`` (found via searchsorted on the
+    pre-sorted training array — O(log n) per query). The isotonic weight is ``clip(local_count / min_local_points, 0, 1)``: a query landing in a segment with at
+    least ``min_local_points`` nearby training samples trusts isotonic fully; a query in a sparse segment blends toward Platt in proportion to how starved of local
+    data it is.
     """
 
     def _predict(query_p: np.ndarray) -> np.ndarray:
@@ -73,16 +68,13 @@ def isotonic_overfit_risk(
     calib_y
         ``(n,)`` binary outcomes aligned to ``calib_p``.
     segment_ratio_threshold
-        A fit is flagged when ``n_segments / n`` exceeds this. ``n_segments`` counts the distinct constant
-        pieces of the fitted step function (i.e. how many times the fitted value changes when walking the
-        calibration points in sorted-``calib_p`` order) — a genuine monotone relationship in real data
-        needs far fewer breakpoints than one sample per few points; a high ratio means the fit is tracking
-        individual points' noise rather than a smooth underlying trend.
+        A fit is flagged when ``n_segments / n`` exceeds this. ``n_segments`` counts the distinct constant pieces of the fitted step function (i.e. how many times the
+        fitted value changes when walking the calibration points in sorted-``calib_p`` order) — a genuine monotone relationship in real data needs far fewer breakpoints
+        than one sample per few points; a high ratio means the fit is tracking individual points' noise rather than a smooth underlying trend.
     remediate
-        Opt-in. When ``True`` AND the fit is flagged, also fits a Platt (logistic) calibrator and returns
-        a ``predict`` closure blending isotonic with Platt, weighted by local segment density — the
-        corrective counterpart to the diagnostic flag. Default ``False`` reproduces the original
-        diagnostic-only behavior exactly (no extra fitting work, no new non-``None`` keys populated).
+        Opt-in. When ``True`` AND the fit is flagged, also fits a Platt (logistic) calibrator and returns a ``predict`` closure blending isotonic with Platt, weighted
+        by local segment density — the corrective counterpart to the diagnostic flag. Default ``False`` reproduces the original diagnostic-only behavior exactly (no
+        extra fitting work, no new non-``None`` keys populated).
     density_window
         Half-width, in probability units, of the local-density window used to compute the isotonic-vs-Platt
         blend weight when ``remediate=True``. Only used when remediation actually fires.
@@ -90,12 +82,10 @@ def isotonic_overfit_risk(
     Returns
     -------
     dict
-        ``{"n_samples", "n_segments", "segment_ratio", "flagged", "isotonic_fit", "remediated",
-        "platt_fit", "predict"}``. ``isotonic_fit`` is the fitted ``sklearn.isotonic.IsotonicRegression``
-        instance (reusable by the caller; refitting it would be wasted work). ``remediated`` is ``True``
-        only when ``remediate=True`` AND ``flagged`` is ``True``; otherwise ``platt_fit``/``predict`` stay
-        ``None`` and callers should keep using ``isotonic_fit`` directly, exactly as before this parameter
-        existed.
+        ``{"n_samples", "n_segments", "segment_ratio", "flagged", "isotonic_fit", "remediated", "platt_fit", "predict"}``. ``isotonic_fit`` is the fitted
+        ``sklearn.isotonic.IsotonicRegression`` instance (reusable by the caller; refitting it would be wasted work). ``remediated`` is ``True`` only when
+        ``remediate=True`` AND ``flagged`` is ``True``; otherwise ``platt_fit``/``predict`` stay ``None`` and callers should keep using ``isotonic_fit`` directly,
+        exactly as before this parameter existed.
     """
     p = np.asarray(calib_p, dtype=np.float64).ravel()
     y = np.asarray(calib_y, dtype=np.float64).ravel()

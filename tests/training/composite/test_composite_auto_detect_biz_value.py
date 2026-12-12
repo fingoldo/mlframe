@@ -6,10 +6,8 @@ Three public detectors:
   - ``detect_group_column_candidates``
   - ``detect_cat_columns``
 
-Per the U3 audit finding and project memory ``project_mlframe_int_as_cat_detector``,
-the group-detector thresholds (``min_unique=3, max_unique=500``) are calibrated for
-``linear_residual_grouped``. The biz_value test below pins those calibration points
-so a future tweak that breaks the contract is caught.
+Per the U3 audit finding and project memory ``project_mlframe_int_as_cat_detector``, the group-detector thresholds (``min_unique=3, max_unique=500``) are
+calibrated for ``linear_residual_grouped``. The biz_value test below pins those calibration points so a future tweak that breaks the contract is caught.
 """
 
 from __future__ import annotations
@@ -212,9 +210,8 @@ def test_group_detect_single_value_column():
 
 
 def test_group_detect_polars_pandas_parity_explicit_candidates():
-    """With ``candidate_columns`` passed explicitly (bypassing the default-column-pick
-    heuristics that differ between pandas and polars per memory ``int_as_cat_detector``),
-    the detector must give the same answer on the same gid column."""
+    """With ``candidate_columns`` passed explicitly (bypassing the default-column-pick heuristics that differ between pandas and polars per memory
+    ``int_as_cat_detector``), the detector must give the same answer on the same gid column."""
     rng = np.random.default_rng(7)
     group_ids = np.tile(np.arange(50, dtype=np.int64), 30)
     rng.shuffle(group_ids)
@@ -279,11 +276,9 @@ def test_cat_detect_unsupported_raises():
 
 
 # ----------------------------------------------------------------------------
-# A24 (2026-06-11): info_bonus must be UNIMODAL, not monotone-increasing.
-# The pre-fix bonus n_unique/(log1p(n_unique)+1) rose without bound, so an
-# ID-like high-cardinality int column outranked a clean moderate-cardinality
-# categorical whenever coverage was comparable -- "ID-like int columns rank
-# first", the exact defect A24 reports.
+# A24 (2026-06-11): info_bonus must be UNIMODAL, not monotone-increasing. The pre-fix bonus n_unique/(log1p(n_unique)+1) rose without bound, so an ID-like
+# high-cardinality int column outranked a clean moderate-cardinality categorical whenever coverage was comparable -- "ID-like int columns rank first", the exact
+# defect A24 reports.
 # ----------------------------------------------------------------------------
 
 
@@ -291,9 +286,8 @@ def _build_equal_coverage_cat_columns(n_total: int = 200_000):
     """Build two int columns with IDENTICAL top-10 coverage but different
     cardinality: a clean 25-level categorical and an ID-like 400-level column.
 
-    Top-10 levels carry 60% of rows in BOTH columns, so ``coverage_top10`` is
-    equal and the detector's ranking is decided ENTIRELY by ``info_bonus``.
-    Every level holds >= the default 20 samples, so both clear the gates.
+    Top-10 levels carry 60% of rows in BOTH columns, so ``coverage_top10`` is equal and the detector's ranking is decided ENTIRELY by ``info_bonus``. Every level
+    holds >= the default 20 samples, so both clear the gates.
     """
 
     def realise(n_tail_levels: int, hot_frac: float = 0.60):
@@ -315,8 +309,7 @@ def _build_equal_coverage_cat_columns(n_total: int = 200_000):
 
 
 def test_cat_detect_info_bonus_is_unimodal():
-    """The cardinality bonus must peak in the 10-100 'sweet spot' and decay
-    beyond it. The pre-fix monotone shape fails ``bonus(40) > bonus(500)``."""
+    """The cardinality bonus must peak in the 10-100 'sweet spot' and decay beyond it. The pre-fix monotone shape fails ``bonus(40) > bonus(500)``."""
     from mlframe.training.composite.discovery.auto_detect import _cat_info_bonus
 
     peak = 40.0
@@ -333,8 +326,7 @@ def test_cat_detect_info_bonus_is_unimodal():
 
 def test_cat_detect_clean_categorical_outranks_id_like_at_equal_coverage():
     """biz_value (A24): with top-10 coverage held EQUAL, a clean 25-category
-    column MUST outrank an ID-like 400-level column. The pre-fix monotone
-    bonus inverted this (id_like score 34.3 vs clean 3.5)."""
+    column MUST outrank an ID-like 400-level column. The pre-fix monotone bonus inverted this (id_like score 34.3 vs clean 3.5)."""
     df = _build_equal_coverage_cat_columns()
     out = dict(detect_cat_columns(df, max_unique=1000))
     assert "clean_cat" in out and "id_like" in out
@@ -348,10 +340,8 @@ def test_cat_detect_clean_categorical_outranks_id_like_at_equal_coverage():
 
 
 def test_cat_detect_regression_pre_fix_monotone_bonus_inverts_ranking():
-    """Regression pin (A24): the OLD monotone bonus n/(log1p(n)+1) -- applied
-    to the SAME detected (n_unique, coverage_top10) -- ranks the ID-like column
-    FIRST. This test FAILS on the pre-fix logic and documents why the fix is
-    needed; the new unimodal bonus reverses the verdict."""
+    """Regression pin (A24): the OLD monotone bonus n/(log1p(n)+1) -- applied to the SAME detected (n_unique, coverage_top10) -- ranks the ID-like column FIRST. This
+    test FAILS on the pre-fix logic and documents why the fix is needed; the new unimodal bonus reverses the verdict."""
     df = _build_equal_coverage_cat_columns()
     out = dict(detect_cat_columns(df, max_unique=1000))
     clean, idlike = out["clean_cat"], out["id_like"]
@@ -369,8 +359,7 @@ def test_cat_detect_regression_pre_fix_monotone_bonus_inverts_ranking():
 
 
 def test_cat_detect_sweet_spot_peak_is_tunable():
-    """The peak is configurable: shifting it moves which cardinality scores
-    highest, so a dataset with very granular categoricals can be returned."""
+    """The peak is configurable: shifting it moves which cardinality scores highest, so a dataset with very granular categoricals can be returned."""
     from mlframe.training.composite.discovery.auto_detect import _cat_info_bonus
 
     # With a high peak, a 200-level column beats a 20-level column...
@@ -380,8 +369,7 @@ def test_cat_detect_sweet_spot_peak_is_tunable():
 
 
 # ----------------------------------------------------------------------------
-# Regression: an object column holding one ndarray per row (embeddings) must
-# be SKIPPED, not crash the whole scan (fuzz c0050/c0058/c0114).
+# Regression: an object column holding one ndarray per row (embeddings) must be SKIPPED, not crash the whole scan (fuzz c0050/c0058/c0114).
 # ----------------------------------------------------------------------------
 
 

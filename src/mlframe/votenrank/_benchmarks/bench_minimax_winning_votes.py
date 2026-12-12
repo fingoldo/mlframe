@@ -1,7 +1,6 @@
 """Bench: minimax_ranking(score_type="winning_votes") redundant pass removal.
 
-OLD code computed ((ranks < ranks.loc[model]) * weights).sum(axis=1) TWICE per
-model (once for `models_scores`, once inside the `does_win` comparison's LHS).
+OLD code computed ((ranks < ranks.loc[model]) * weights).sum(axis=1) TWICE per model (once for `models_scores`, once inside the `does_win` comparison's LHS).
 NEW code computes the "less" weighted sum once and reuses it for both.
 
 Run:
@@ -19,11 +18,9 @@ def _old_minimax(ranks, weights, models):
         models_scores = ((ranks < ranks.loc[model]) * weights).sum(axis=1)
         does_win = ((ranks < ranks.loc[model]) * weights).sum(axis=1) > ((ranks > ranks.loc[model]) * weights).sum(axis=1)
         models_scores = models_scores * does_win
-        # Production's empty-opponents guard (leaderboard/_rules.py): a 1-model leaderboard has no
-        # opponents, .max() on the empty Series is NaN, and NaN never equals itself -- so
-        # minimax_election's `ranking == ranking.max()` returns an EMPTY winner list for the one
-        # trivially-correct model. Both frozen copies here lacked it, so `assert a.equals(b)` compared two
-        # pre-fix implementations and the reported speedup was measured against code that no longer ships.
+        # Production's empty-opponents guard (leaderboard/_rules.py): a 1-model leaderboard has no opponents, .max() on the empty Series is NaN, and NaN never equals
+        # itself -- so minimax_election's `ranking == ranking.max()` returns an EMPTY winner list for the one trivially-correct model. Both frozen copies here lacked it,
+        # so `assert a.equals(b)` compared two pre-fix implementations and the reported speedup was measured against code that no longer ships.
         opponents = models_scores.drop(model)
         out.append(opponents.max() if not opponents.empty else 0.0)
     return (-pd.Series(data=out, index=pd.Series(models, name="Name"))).sort_values(ascending=False)

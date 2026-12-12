@@ -1,22 +1,19 @@
 """Per-instance SHAP attribution for the TOP-K worst (most-confident-wrong) predictions.
 
-Global SHAP (beeswarm / dependence / interactions) explains the model in aggregate; it cannot answer
-"WHY was THIS costly case predicted the way it was". This panel ranks instances by error severity, picks
-the K most-confident-wrong, and renders a per-instance signed-SHAP attribution so a reviewer sees which
-features drove each expensive error.
+Global SHAP (beeswarm / dependence / interactions) explains the model in aggregate; it cannot answer "WHY was THIS costly case predicted the way it was". This
+panel ranks instances by error severity, picks the K most-confident-wrong, and renders a per-instance signed-SHAP attribution so a reviewer sees which features
+drove each expensive error.
 
-Compute gate (``is_tree_model``): only tree / GBDT models qualify -- ``shap.TreeExplainer`` is exact and
-fast (cost scales with tree size + the K explained rows, not n). Non-tree models would need the per-row
-KernelExplainer, far too slow for a niche panel, so they are SKIPPED with an annotation (no fallback).
+Compute gate (``is_tree_model``): only tree / GBDT models qualify -- ``shap.TreeExplainer`` is exact and fast (cost scales with tree size + the K explained
+rows, not n). Non-tree models would need the per-row KernelExplainer, far too slow for a niche panel, so they are SKIPPED with an annotation (no fallback).
 
 Error severity:
 * binary (a 1-D score in [0,1]): confidence-wrong magnitude ``|y_true - y_score|`` -- a confident-wrong
   positive (true=0, score~1) or negative (true=1, score~0) sits at the top; ties broken by raw |residual|.
 * otherwise (regression / generic score): raw ``|y_true - y_score|``.
 
-The explainer is built ONCE on a bounded background sample (``max_explain_rows`` cap) and SHAP values are
-computed ONCE for the K worst rows; one horizontal signed-SHAP bar per instance, annotated with the
-predicted prob, the true label, and the top contributing features.
+The explainer is built ONCE on a bounded background sample (``max_explain_rows`` cap) and SHAP values are computed ONCE for the K worst rows; one horizontal
+signed-SHAP bar per instance, annotated with the predicted prob, the true label, and the top contributing features.
 """
 
 from __future__ import annotations
@@ -60,10 +57,9 @@ _TOP_FEATURES_PER_INSTANCE: int = 8
 class ShapPerInstanceResult:
     """Outcome of :func:`shap_worst_errors_explanation`.
 
-    ``figure`` is the small-multiples figure, already CLOSED on return (the render's ``finally`` closes every figure it opened, so
-    it is for inspection only; add a report from ``paths``, not from ``figure``) (21-F26). ``paths`` are files written.
-    ``worst_idx`` are the original-row indices of the explained instances (worst error first).
-    ``severities`` parallels ``worst_idx``. ``contributions`` is a list of (feature_name, signed_shap)
+    ``figure`` is the small-multiples figure, already CLOSED on return (the render's ``finally`` closes every figure it opened, so it is for inspection only; add a
+    report from ``paths``, not from ``figure``) (21-F26). ``paths`` are files written. ``worst_idx`` are the original-row indices of the explained instances (worst
+    error first). ``severities`` parallels ``worst_idx``. ``contributions`` is a list of (feature_name, signed_shap)
     lists per instance (sorted by |shap| desc). ``skipped`` is a reason string when nothing ran.
     """
 
@@ -125,10 +121,9 @@ def shap_worst_errors_explanation(
     """Per-instance SHAP attribution for the K most-confident-wrong predictions (tree models only).
 
     Ranks rows by error severity (binary: ``|y_true - y_score|``; else raw |residual|), takes the K
-    worst, builds ONE ``shap.TreeExplainer`` on a background capped to ``max_explain_rows``, computes
-    SHAP values ONCE for the K rows, and draws a small-multiples of signed-SHAP horizontal bars (one per
-    instance, annotated with predicted prob / true label / top drivers). Non-tree models are SKIPPED
-    (per-row KernelExplainer is too slow); a perfectly-separated input (no errors) is annotated.
+    worst, builds ONE ``shap.TreeExplainer`` on a background capped to ``max_explain_rows``, computes SHAP values ONCE for the K rows, and draws a small-multiples
+    of signed-SHAP horizontal bars (one per instance, annotated with predicted prob / true label / top drivers). Non-tree models are SKIPPED (per-row
+    KernelExplainer is too slow); a perfectly-separated input (no errors) is annotated.
 
     Returns a :class:`ShapPerInstanceResult`; degenerate / skipped input returns ``skipped`` set.
     """
@@ -156,9 +151,8 @@ def shap_worst_errors_explanation(
 
     severity = _error_severity(yt, ys)
     binary = _is_binary_score(yt, ys)
-    # A row with a missing label or score has NO severity, and `argsort(...)[::-1]` puts NaN FIRST -- so the
-    # "most-confident-wrong" panel led with rows carrying no label information at all, and the binary title then
-    # raised on `int(nan)`. Rank only rows whose severity is defined, and say how many were set aside.
+    # A row with a missing label or score has NO severity, and `argsort(...)[::-1]` puts NaN FIRST -- so the "most-confident-wrong" panel led with rows carrying no
+    # label information at all, and the binary title then raised on `int(nan)`. Rank only rows whose severity is defined, and say how many were set aside.
     finite_sev = np.isfinite(severity)
     n_dropped = int((~finite_sev).sum())
     if not finite_sev.any():

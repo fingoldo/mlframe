@@ -1,8 +1,7 @@
 """Commit pressure is reported at WARNING while a run can still be stopped.
 
-A production run logged "commit limit 344.1 GB (avail 1.0)" at INFO among a dozen other INFO lines, started anyway and
-died 27 minutes later. The same kernel held 204.8 GB of private commit against 0.8 GB resident, which no code in the
-run could release.
+A production run logged "commit limit 344.1 GB (avail 1.0)" at INFO among a dozen other INFO lines, started anyway and died 27 minutes later. The same kernel
+held 204.8 GB of private commit against 0.8 GB resident, which no code in the run could release.
 """
 
 from __future__ import annotations

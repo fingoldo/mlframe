@@ -73,8 +73,7 @@ def test_winobias_pipeline_per_side_accuracy():
 def test_import_fairness_computation_module():
     """Module imports cleanly and exposes its public callables.
 
-    Heavy deps (transformers, torch) gated behind importorskip so CI without GPU/HF
-    stack still passes.
+    Heavy deps (transformers, torch) gated behind importorskip so CI without GPU/HF stack still passes.
     """
     pytest.importorskip("transformers")
     pytest.importorskip("torch")

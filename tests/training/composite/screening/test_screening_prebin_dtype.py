@@ -1,21 +1,16 @@
-"""P15 regression: narrow prebin bin-code dtype to int16 (gated nbins<182,
-else int32) while keeping MI bit-identical via an int64 upcast of the
-``combo = x_idx*nbins + y_idx`` index inside ``_mi_from_binned_pair``.
+"""P15 regression: narrow prebin bin-code dtype to int16 (gated nbins<182, else int32) while keeping MI bit-identical via an int64 upcast of the ``combo =
+x_idx*nbins + y_idx`` index inside ``_mi_from_binned_pair``.
 
 Audit: audit/composite_audit_2026_06_10/future_items.json id=P15.
 File under test: src/mlframe/training/composite/discovery/screening.py.
 
 The three things pinned here, any of which a regression would trip:
 
-1. ``_prebin_feature_columns`` returns int16 codes for ``nbins < 182`` and
-   int32 for ``nbins >= 182`` (the boundary where ``nbins**2 - 1`` would
-   exceed int16-max), with the -1 non-finite sentinel preserved.
-2. The integer bin-CODE values are unchanged vs the legacy int64 prebin
-   (so the only thing that changed is storage width, not semantics).
-3. ``_mi_from_binned_pair`` / ``_mi_to_target_prebinned`` MI is BIT-IDENTICAL
-   to the legacy int64-code path across nbins -- including the
-   overflow-boundary nbins (182, 200, 300) where an un-upcast int16 combo
-   would wrap negative and corrupt the joint-count histogram.
+1. ``_prebin_feature_columns`` returns int16 codes for ``nbins < 182`` and int32 for ``nbins >= 182`` (the boundary where ``nbins**2 - 1`` would exceed
+   int16-max), with the -1 non-finite sentinel preserved.
+2. The integer bin-CODE values are unchanged vs the legacy int64 prebin (so the only thing that changed is storage width, not semantics).
+3. ``_mi_from_binned_pair`` / ``_mi_to_target_prebinned`` MI is BIT-IDENTICAL to the legacy int64-code path across nbins -- including the overflow-boundary
+   nbins (182, 200, 300) where an un-upcast int16 combo would wrap negative and corrupt the joint-count histogram.
 """
 
 from __future__ import annotations
@@ -61,8 +56,7 @@ def _make_matrix(n: int = 4000, k: int = 6, *, with_nan: bool, seed: int = 7):
     if with_nan:
         fm[rng.random((n, k)) < 0.05] = np.nan
     y = (fm[:, 0] * 0.7 + rng.standard_normal(n).astype(np.float32) * 0.3).astype(np.float32)
-    # y must be finite for the prebinned MI target; impute the few NaN it
-    # inherited from column 0.
+    # y must be finite for the prebinned MI target; impute the few NaN it inherited from column 0.
     y = np.where(np.isfinite(y), y, 0.0).astype(np.float32)
     return fm, y
 
@@ -99,9 +93,7 @@ def test_prebin_dtype_and_codes_match_legacy(nbins: int, with_nan: bool) -> None
 @pytest.mark.parametrize("nbins", _NBINS_GRID)
 @pytest.mark.parametrize("with_nan", [False, True])
 def test_mi_bit_identical_to_int64_prebin(nbins: int, with_nan: bool) -> None:
-    """MI through the narrowed-dtype prebin == MI through the int64 prebin,
-    exactly (max abs diff 0.0), across every nbins incl. the >=182 overflow
-    boundary."""
+    """MI through the narrowed-dtype prebin == MI through the int64 prebin, exactly (max abs diff 0.0), across every nbins incl. the >=182 overflow boundary."""
     fm, y = _make_matrix(with_nan=with_nan)
     pb_new = _prebin_feature_columns(fm, nbins=nbins)
     pb_ref = _ref_prebin_int64(fm, nbins=nbins)
@@ -112,15 +104,11 @@ def test_mi_bit_identical_to_int64_prebin(nbins: int, with_nan: bool) -> None:
 
 @pytest.mark.parametrize("nbins", [182, 200, 300, 1000])
 def test_int16_combo_upcast_no_overflow(nbins: int) -> None:
-    """At nbins>=182 the flattened index nbins**2-1 exceeds int16-max; the
-    in-kernel int64 upcast must keep the joint-count index correct even when
-    the caller passes int16 codes (which an un-upcast ``x_idx*nbins`` would
-    wrap negative -> a corrupt / crashing bincount). MI must equal the
-    int64-codes computation exactly."""
+    """At nbins>=182 the flattened index nbins**2-1 exceeds int16-max; the in-kernel int64 upcast must keep the joint-count index correct even when the caller passes
+    int16 codes (which an un-upcast ``x_idx*nbins`` would wrap negative -> a corrupt / crashing bincount). MI must equal the int64-codes computation exactly."""
     rng = np.random.default_rng(11)
     n = 5 * nbins + 500
-    # Spread codes across the full 0..nbins-1 range so the worst-case
-    # (nbins-1, nbins-1) cell is exercised.
+    # Spread codes across the full 0..nbins-1 range so the worst-case (nbins-1, nbins-1) cell is exercised.
     xi = rng.integers(0, nbins, size=n)
     yi = rng.integers(0, nbins, size=n)
     # Force the worst-case corner to appear.
@@ -135,8 +123,7 @@ def test_int16_combo_upcast_no_overflow(nbins: int) -> None:
     mi_codes = _mi_from_binned_pair(xi_codes, yi_codes, nbins=nbins)
     mi_int64 = _mi_from_binned_pair(xi.astype(np.int64), yi.astype(np.int64), nbins=nbins)
     assert mi_codes == mi_int64
-    # And the result is a sane, finite, non-negative MI (not a wrapped-index
-    # artefact).
+    # And the result is a sane, finite, non-negative MI (not a wrapped-index artefact).
     assert np.isfinite(mi_codes) and mi_codes >= 0.0
 
 

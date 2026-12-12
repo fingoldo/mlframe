@@ -1,8 +1,7 @@
 """A fallback taken after a failed probe or fit is logged at WARNING, not DEBUG.
 
-Each test forces the failure on the path that the fail-open gate flags, and asserts the substitution is visible at
-WARNING (the level the gate requires). At DEBUG the same record is dropped by the default logging configuration, so
-the substitution is silent; these tests fail on that version.
+Each test forces the failure on the path that the fail-open gate flags, and asserts the substitution is visible at WARNING (the level the gate requires). At
+DEBUG the same record is dropped by the default logging configuration, so the substitution is silent; these tests fail on that version.
 """
 
 from __future__ import annotations

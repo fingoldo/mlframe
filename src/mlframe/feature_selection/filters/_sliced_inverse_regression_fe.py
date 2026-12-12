@@ -4,18 +4,14 @@ fe_expansion.md "Sliced Inverse Regression (SIR) oblique-direction projection fe
 Li (1991, "Sliced Inverse Regression for Dimension Reduction"): slice ``y`` into ``H`` bins,
 compute the per-slice mean of ``X``, form the between-slice-mean covariance matrix
 ``M = Cov(E[X | slice])``, then solve the generalized eigenproblem ``Sigma^{-1} M v = lambda v``
-(``Sigma`` = overall covariance of ``X``); the top eigenvector(s) ``v`` give the LINEAR COMBINATION
-direction(s) ``w.x`` along which ``y`` varies most - an effective dimension-reduction direction,
-not restricted to any 2 or 3 named columns.
+(``Sigma`` = overall covariance of ``X``); the top eigenvector(s) ``v`` give the LINEAR COMBINATION direction(s) ``w.x`` along which ``y`` varies most - an
+effective dimension-reduction direction, not restricted to any 2 or 3 named columns.
 
-Why this catches a shape the catalog misses: ``y = 1{0.6*x1 + 0.5*x2 + 0.4*x3 + 0.3*x4 + 0.4*x5 >
-c}`` - a genuinely OBLIQUE (rotated) threshold spread thinly across 5 correlated columns, where
-EVERY individual weight is too small for that column's marginal MI to clear the screening floor,
-and no pairwise/triplet/quadruplet product of any 2-4 of the 5 columns reconstructs the linear
-combination (axis-aligned bases multiplied together cannot represent a rotated hyperplane
-economically). SIR recovers the direction ``w = (0.6, 0.5, 0.4, 0.3, 0.4)`` directly as a single
-new feature ``w.x``, after which the existing argmax/gate/threshold machinery (or a plain MI
-screen) picks it up trivially.
+Why this catches a shape the catalog misses: ``y = 1{0.6*x1 + 0.5*x2 + 0.4*x3 + 0.3*x4 + 0.4*x5 > c}`` - a genuinely OBLIQUE (rotated) threshold spread thinly
+across 5 correlated columns, where EVERY individual weight is too small for that column's marginal MI to clear the screening floor, and no
+pairwise/triplet/quadruplet product of any 2-4 of the 5 columns reconstructs the linear combination (axis-aligned bases multiplied together cannot represent a
+rotated hyperplane economically). SIR recovers the direction ``w = (0.6, 0.5, 0.4, 0.3, 0.4)`` directly as a single new feature ``w.x``, after which the
+existing argmax/gate/threshold machinery (or a plain MI screen) picks it up trivially.
 """
 
 from __future__ import annotations
@@ -135,32 +131,25 @@ def sir_direction_features(
     n_slices: int = 10,
     n_directions: int = 2,
 ) -> np.ndarray:
-    """Sliced Inverse Regression projection features: the top ``n_directions`` SIR eigenvectors'
-    projections of ``X``, as new ``(n, n_directions)`` columns.
+    """Sliced Inverse Regression projection features: the top ``n_directions`` SIR eigenvectors' projections of ``X``, as new ``(n, n_directions)`` columns.
 
     Parameters
     ----------
     X : (n, p) array
-        Candidate numeric columns to jointly project (correlated columns are exactly where SIR's
-        oblique direction beats any per-column or product-of-per-column basis).
+        Candidate numeric columns to jointly project (correlated columns are exactly where SIR's oblique direction beats any per-column or product-of-per-column basis).
     y : (n,) array
-        Continuous or discrete target; sliced into ``n_slices`` equi-frequency bins (reusing the
-        existing ``_quantile_bin`` helper) regardless of whether it is a classification or
-        regression target - SIR's own construction only needs a slicing, not a native
-        classification/regression distinction.
+        Continuous or discrete target; sliced into ``n_slices`` equi-frequency bins (reusing the existing ``_quantile_bin`` helper) regardless of whether it is a
+        classification or regression target - SIR's own construction only needs a slicing, not a native classification/regression distinction.
     n_slices : int
-        Number of equi-frequency slices of ``y``. Li (1991)'s own guidance: more slices resolve
-        finer structure but each slice needs enough rows for a stable per-slice mean; the default
-        10 is the standard textbook choice.
+        Number of equi-frequency slices of ``y``. Li (1991)'s own guidance: more slices resolve finer structure but each slice needs enough rows for a stable per-slice
+        mean; the default 10 is the standard textbook choice.
     n_directions : int
         Number of top eigenvector directions to project onto and return as columns.
 
     Returns
     -------
-    (n, n_directions) double array of projections ``X @ v_1, ..., X @ v_{n_directions}``.
-    Degenerate input (n < 2, p < 1, fewer than 2 realized slices, or a singular/near-singular
-    ``Sigma``) returns an ``(n, 0)`` array rather than raising - callers treat zero emitted
-    directions as "nothing to add".
+    (n, n_directions) double array of projections ``X @ v_1, ..., X @ v_{n_directions}``. Degenerate input (n < 2, p < 1, fewer than 2 realized slices, or a
+    singular/near-singular ``Sigma``) returns an ``(n, 0)`` array rather than raising - callers treat zero emitted directions as "nothing to add".
     """
     X = np.asarray(X, dtype=_crit_np_dtype())
     if X.ndim == 1:
@@ -190,11 +179,9 @@ def engineered_name_sir_direction(cols: Sequence[str], idx: int) -> str:
 def generate_sir_direction_features(
     X: "pd.DataFrame", cols: Sequence[str], y: np.ndarray, *, n_slices: int = 10, n_directions: int = 2
 ) -> "tuple[pd.DataFrame, dict]":
-    """Fit SIR over ``cols``: compute+freeze the between-slice-mean eigendirections ``v`` and the
-    centering ``x_mean`` (both pure functions of X/y, frozen once at fit time), emit
-    ``n_directions`` named projection columns. Returns ``(enc_df, payload)`` where ``payload``
-    carries the frozen ``x_mean``/``v`` arrays needed for leak-safe replay (``y`` itself is NOT
-    stored - only its already-baked-in effect on the frozen direction vectors)."""
+    """Fit SIR over ``cols``: compute+freeze the between-slice-mean eigendirections ``v`` and the centering ``x_mean`` (both pure functions of X/y, frozen once at fit
+    time), emit ``n_directions`` named projection columns. Returns ``(enc_df, payload)`` where ``payload`` carries the frozen ``x_mean``/``v`` arrays needed for
+    leak-safe replay (``y`` itself is NOT stored - only its already-baked-in effect on the frozen direction vectors)."""
     cols = [c for c in cols if c in X.columns]
     if len(cols) < 1:
         return pd.DataFrame(index=X.index), {}
@@ -233,9 +220,8 @@ def apply_sir_direction(X_test: "pd.DataFrame", payload: dict) -> "pd.DataFrame"
 
 
 def build_sir_direction_recipe(*, name: str, idx: int, cols: Sequence[str], x_mean: np.ndarray, v: np.ndarray) -> "EngineeredRecipe":
-    """Frozen recipe for one SIR projection-direction column. Stores the centering ``x_mean`` +
-    the single direction vector ``v[:, idx]``; replay reads only X, so transform() is
-    leakage-free (the recipe never stores ``y``, only its already-baked-in effect on ``v``)."""
+    """Frozen recipe for one SIR projection-direction column. Stores the centering ``x_mean`` + the single direction vector ``v[:, idx]``; replay reads only X, so
+    transform() is leakage-free (the recipe never stores ``y``, only its already-baked-in effect on ``v``)."""
     from .engineered_recipes import EngineeredRecipe
 
     return EngineeredRecipe(
@@ -270,7 +256,8 @@ def _beats_additive_fit(X: "pd.DataFrame", y: np.ndarray, enc_df: "pd.DataFrame"
 
     A direction is worth a column only when it expresses structure no sum of per-column terms of its sources can: a blend that merely re-states an additive law (``a**2 + 0.3*c`` seen through ``a`` and ``c``)
     takes the greedy's first pick on its marginal MI and leaves its own sources without conditional gain, so the raw columns that carry the law are lost. The two columns are scored by the same estimator on the
-    same rows, both fitted in sample (the direction is fitted on y by SIR, the additive model by least squares), so no extra threshold is involved. A fit that cannot be formed keeps the direction."""
+    same rows, both fitted in sample (the direction is fitted on y by SIR, the additive model by least squares), so no extra threshold is involved. A fit that cannot be formed keeps the direction.
+    """
     from ._orthogonal_univariate_fe import _mi_classif_batch
     from ._target_transform_ll import _design
     from ._unified_fe_gate import _coerce_y_classes
@@ -321,15 +308,12 @@ def hybrid_sir_direction_fe(
     random_state: int = 0,
     reject_sink: Optional[Callable[..., None]] = None,
 ) -> "tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]":  # unused-ok: random_state: deterministic hybrid, uniform signature
-    """End-to-end SIR oblique-direction block: bound the column pool by top raw-MI (the family's
-    whole point is a joint OBLIQUE linear combination over many correlated columns, so the pool is
-    capped, not combinatorially enumerated), fit the top ``n_directions`` SIR eigendirections over
-    the bounded column set, MI-gate the emitted direction columns against the raw baseline, keep
-    the top ``top_k``.
+    """End-to-end SIR oblique-direction block: bound the column pool by top raw-MI (the family's whole point is a joint OBLIQUE linear combination over many correlated
+    columns, so the pool is capped, not combinatorially enumerated), fit the top ``n_directions`` SIR eigendirections over the bounded column set, MI-gate the
+    emitted direction columns against the raw baseline, keep the top ``top_k``.
 
-    Returns ``(X_aug, appended, recipes, enc_df)``. ``y`` is consumed only by the column-pool
-    ranking + the SIR fit itself + the MI gate; recipes carry the frozen ``x_mean``/direction
-    vector, never ``y``.
+    Returns ``(X_aug, appended, recipes, enc_df)``. ``y`` is consumed only by the column-pool ranking + the SIR fit itself + the MI gate; recipes carry the frozen
+    ``x_mean``/direction vector, never ``y``.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_sir_direction_fe: X must be a pandas DataFrame; got {type(X).__name__}")

@@ -1,7 +1,6 @@
-"""Tests for ``mlframe.feature_selection.filters._grouped_coerce_shared`` -- shared recipe-replay coercion
-helpers for the grouped-aggregate FE family (_grouped_agg_fe, _grouped_quantile_fe, _ratio_delta_fe),
-consolidated specifically to prevent independently-duplicated copies from drifting apart. Previously had
-zero test coverage.
+"""Tests for ``mlframe.feature_selection.filters._grouped_coerce_shared`` -- shared recipe-replay coercion helpers for the grouped-aggregate FE family
+(_grouped_agg_fe, _grouped_quantile_fe, _ratio_delta_fe), consolidated specifically to prevent independently-duplicated copies from drifting apart. Previously
+had zero test coverage.
 """
 
 from __future__ import annotations
@@ -52,16 +51,14 @@ class TestBroadcastLookup:
         np.testing.assert_array_equal(out, [10.0, 20.0, 10.0, 0.0])
 
     def test_nan_and_inf_lookup_values_are_replaced_with_global(self):
-        """A lookup value that happens to be NaN/inf must be replaced with the global fallback, not
-        propagated -- the function's own nan_to_num call at the end."""
+        """A lookup value that happens to be NaN/inf must be replaced with the global fallback, not propagated -- the function's own nan_to_num call at the end."""
         g_keys = np.array(["a", "b", "c"])
         lookup = {"a": float("nan"), "b": float("inf"), "c": float("-inf")}
         out = broadcast_lookup(g_keys, lookup, glob=7.0)
         np.testing.assert_array_equal(out, [7.0, 7.0, 7.0])
 
     def test_mixed_type_keys_fall_back_to_per_row_path(self):
-        """Object-dtype keys that np.unique can't sort (mixed int/str) must still resolve correctly via
-        the except-branch per-row fallback, not raise."""
+        """Object-dtype keys that np.unique can't sort (mixed int/str) must still resolve correctly via the except-branch per-row fallback, not raise."""
         g_keys = np.array(["a", 1, "b", 1], dtype=object)
         lookup = {"a": 1.0, "1": 2.0, "b": 3.0}
         out = broadcast_lookup(g_keys, lookup, glob=-1.0)
@@ -164,8 +161,7 @@ class TestCoerceXForGrouped:
         np.testing.assert_array_equal(out["n"].to_numpy(), [10.0, 20.0])
 
     def test_unsupported_type_raises_type_error_naming_the_recipe(self):
-        """An unrecognized input type must raise TypeError naming both the columns and the recipe --
-        useful for debugging a broken transform-time call site."""
+        """An unrecognized input type must raise TypeError naming both the columns and the recipe -- useful for debugging a broken transform-time call site."""
         with pytest.raises(TypeError, match="recipe_x"):
             coerce_X_for_grouped([1, 2, 3], "g", "n", "recipe_x")
 

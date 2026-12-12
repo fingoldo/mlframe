@@ -1,9 +1,8 @@
 """biz_value test for ``votenrank.confidence_gated_blend``.
 
-The win: an auxiliary rule-based model that is very accurate on a narrow high-confidence slice of rows but
-uninformative (noise) elsewhere should improve overall log-loss when blended in ONLY on that confident slice,
-while a naive fixed-weight blend applied everywhere dilutes the main ensemble with noise on the rest of the
-data and ends up worse than the gated version (and can even be worse than not blending at all).
+The win: an auxiliary rule-based model that is very accurate on a narrow high-confidence slice of rows but uninformative (noise) elsewhere should improve
+overall log-loss when blended in ONLY on that confident slice, while a naive fixed-weight blend applied everywhere dilutes the main ensemble with noise on the
+rest of the data and ends up worse than the gated version (and can even be worse than not blending at all).
 """
 
 from __future__ import annotations
@@ -82,11 +81,9 @@ def test_confidence_gated_blend_invalid_weight_raises():
 def _make_miscalibrated_gate_data(seed: int):
     """Two auxiliary-model regions with the raw confidence score backwards vs. true reliability.
 
-    Region A: raw confidence is HIGH (0.85) but the auxiliary model is actually pure noise there (accurate
-    only ~50% of the time, a coin flip). Region B: raw confidence is only MODERATE (0.55) but the auxiliary
-    model is actually very reliable there (accurate ~97% of the time).
-    A hard threshold on the raw score (e.g. >= 0.6) gates the blend exactly backwards: it trusts region A
-    (should not) and distrusts region B (should trust). An isotonic calibrator fit on held-out
+    Region A: raw confidence is HIGH (0.85) but the auxiliary model is actually pure noise there (accurate only ~50% of the time, a coin flip). Region B: raw
+    confidence is only MODERATE (0.55) but the auxiliary model is actually very reliable there (accurate ~97% of the time). A hard threshold on the raw score (e.g.
+    >= 0.6) gates the blend exactly backwards: it trusts region A (should not) and distrusts region B (should trust). An isotonic calibrator fit on held-out
     (confidence, reliability) pairs learns the true (inverted) relationship and gates correctly.
     """
     rng = np.random.default_rng(seed)
@@ -149,9 +146,8 @@ def test_biz_val_confidence_gated_blend_per_sample_gate_calibration_beats_raw_co
 
 
 def test_confidence_gated_blend_calibration_reuse_of_blended_rows_warns(caplog):
-    """VOTENRANK-11: passing the SAME confidence array as both auxiliary_confidence and
-    calibration_confidence (the common accidental-reuse mistake, leaking test-set reliability into the
-    gate) must emit a warning."""
+    """VOTENRANK-11: passing the SAME confidence array as both auxiliary_confidence and calibration_confidence (the common accidental-reuse mistake, leaking test-set
+    reliability into the gate) must emit a warning."""
     import logging
 
     y, ensemble_pred, auxiliary_pred, raw_confidence, _region_b = _make_miscalibrated_gate_data(seed=1)

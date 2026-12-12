@@ -1,7 +1,6 @@
 """Test files are named after what they cover, not after the audit wave that produced them.
 
-`py_ci_shared.audit_wave_filenames` holds the shared patterns; git history keeps the process metadata a
-name like `test_wave97_*` would otherwise carry.
+`py_ci_shared.audit_wave_filenames` holds the shared patterns; git history keeps the process metadata a name like `test_wave97_*` would otherwise carry.
 """
 
 from __future__ import annotations

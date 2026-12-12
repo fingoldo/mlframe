@@ -1,12 +1,10 @@
 """biz_value test for ``votenrank.SimilarityBlendEnsemble``.
 
-The win: an in-distribution specialist (trained only on a dense "seen" region A) and an out-of-distribution
-specialist (trained only on a distant "unseen-like" region B) each generalize badly to the OTHER region. A
-fixed 50/50 blend averages a good and a catastrophically wrong prediction everywhere, which is only
-marginally better than either specialist alone. Weighting the blend per-row by k-NN similarity to the
-training set (high weight on the in-distribution model near A, low weight far away near B) should recover
-close to each specialist's own accuracy in its own region -- mirroring the MoA 5th place's
-seen/unseen-drug similarity-blended validation-scheme technique.
+The win: an in-distribution specialist (trained only on a dense "seen" region A) and an out-of-distribution specialist (trained only on a distant "unseen-like"
+region B) each generalize badly to the OTHER region. A fixed 50/50 blend averages a good and a catastrophically wrong prediction everywhere, which is only
+marginally better than either specialist alone. Weighting the blend per-row by k-NN similarity to the training set (high weight on the in-distribution model
+near A, low weight far away near B) should recover close to each specialist's own accuracy in its own region -- mirroring the MoA 5th place's seen/unseen-drug
+similarity-blended validation-scheme technique.
 """
 
 from __future__ import annotations
@@ -186,17 +184,15 @@ def test_similarity_blend_n_specialist_weights_sum_to_one_and_default_path_uncha
 
 
 def test_region_similarity_weights_degenerate_row_falls_back_to_uniform_not_zero():
-    """VOTENRANK-4: a query row whose similarity to every region underflows exp(...) to exactly 0.0
-    must fall back to a uniform blend, not silently return an all-zero row (breaking the documented
-    "rows summing to 1" invariant).
+    """VOTENRANK-4: a query row whose similarity to every region underflows exp(...) to exactly 0.0 must fall back to a uniform blend, not silently return an all-zero
+    row (breaking the documented "rows summing to 1" invariant).
     """
     rng = np.random.default_rng(6)
     n_regions = 3
     region_X_train = [rng.normal(loc=0.0, scale=0.1, size=(20, 2)) for _ in range(n_regions)]
     region_y_train = [rng.normal(size=20) for _ in range(n_regions)]
     region_estimators = [LinearRegression() for _ in range(n_regions)]
-    # A tiny similarity_scale makes exp(-mean_dist/scale) underflow to exactly 0.0 for any query row
-    # even moderately far from every region's tight training cluster.
+    # A tiny similarity_scale makes exp(-mean_dist/scale) underflow to exactly 0.0 for any query row even moderately far from every region's tight training cluster.
     blend_n = SimilarityBlendEnsemble(
         in_dist_estimator=LinearRegression(), out_dist_estimator=LinearRegression(), k=5, similarity_scale=1e-3, region_estimators=region_estimators
     )

@@ -1,13 +1,10 @@
 """Tests for ``groups`` parameter on ``make_train_test_split``.
 
 Two paths covered:
-- **Row-based fallback (no timestamps)**: GroupShuffleSplit ensures no
-  group is torn across train/val/test boundaries.
-- **Time-based**: when timestamps + groups both supplied, groups that
-  span a cutoff get reassigned to the LATER split with WARN.
+- **Row-based fallback (no timestamps)**: GroupShuffleSplit ensures no group is torn across train/val/test boundaries.
+- **Time-based**: when timestamps + groups both supplied, groups that span a cutoff get reassigned to the LATER split with WARN.
 
-Mutual-exclusion guard: ``stratify_y`` and ``groups`` cannot coexist
-in the row-based path (no group-stratified splitter is wired).
+Mutual-exclusion guard: ``stratify_y`` and ``groups`` cannot coexist in the row-based path (no group-stratified splitter is wired).
 """
 
 from __future__ import annotations
@@ -54,8 +51,7 @@ class TestGroupShuffleSplit:
         assert len(train_g) + len(val_g) + len(test_g) == 100
 
     def test_split_sizes_approx_match_request(self, synthetic_grouped_frame):
-        """test=20% / val=10% of GROUPS (not rows); but rows ratio
-        approx matches because all groups are equal-sized."""
+        """test=20% / val=10% of GROUPS (not rows); but rows ratio approx matches because all groups are equal-sized."""
         df, groups = synthetic_grouped_frame
         _train_idx, val_idx, test_idx, *_ = make_train_test_split(
             df,
@@ -87,20 +83,15 @@ class TestGroupShuffleSplit:
 
 
 class TestStratifyGroupsCombined:
-    """2026-05-26: ``stratify_y`` + ``groups`` are NO LONGER mutually
-    exclusive. ``make_train_test_split`` routes the combination
-    through sklearn's ``StratifiedGroupKFold`` (sklearn >=1.0) so both
-    invariants are honoured -- whole groups stay in one split AND the
-    1-D class / bucket distribution is preserved across splits. The
-    pre-2026-05-26 contract raised ValueError("mutually exclusive");
-    the new contract returns a valid split. Bucket-proportion
-    assertions live in ``test_group_stratified_split.py``."""
+    """2026-05-26: ``stratify_y`` + ``groups`` are NO LONGER mutually exclusive. ``make_train_test_split`` routes the combination through sklearn's
+    ``StratifiedGroupKFold`` (sklearn >=1.0) so both invariants are honoured -- whole groups stay in one split AND the 1-D class / bucket distribution is preserved
+    across splits. The pre-2026-05-26 contract raised ValueError("mutually exclusive"); the new contract returns a valid split. Bucket-proportion assertions live in
+    ``test_group_stratified_split.py``."""
 
     def test_both_provided_returns_valid_split(self, synthetic_grouped_frame):
         """Both provided returns valid split."""
         df, groups = synthetic_grouped_frame
-        # Stratifiable binary target correlated with group id so the
-        # splitter has real work to do.
+        # Stratifiable binary target correlated with group id so the splitter has real work to do.
         y = ((np.asarray(groups) % 4) == 0).astype(np.int64)
         train_idx, val_idx, test_idx, *_ = make_train_test_split(
             df,
@@ -134,8 +125,7 @@ class TestGroupsLengthValidation:
 
 
 class TestTimeBasedGroupSpanning:
-    """Time-based path: groups that span a train/val/test cutoff get
-    reassigned to the LATER split with WARN."""
+    """Time-based path: groups that span a train/val/test cutoff get reassigned to the LATER split with WARN."""
 
     def test_no_spanning_when_groups_align_with_time(self):
         """Groups that don't straddle cutoffs need no reassignment."""
@@ -144,8 +134,7 @@ class TestTimeBasedGroupSpanning:
         n = n_groups * n_per
         df = pd.DataFrame({"x": np.arange(n, dtype=float)})
         groups = np.repeat(np.arange(n_groups), n_per)
-        # Each group's rows sit on consecutive timestamps -> no group spans
-        # any time boundary.
+        # Each group's rows sit on consecutive timestamps -> no group spans any time boundary.
         ts = pd.Series(pd.date_range("2024-01-01", periods=n, freq="1h"))
         train_idx, val_idx, test_idx, *_ = make_train_test_split(
             df,
@@ -164,21 +153,16 @@ class TestTimeBasedGroupSpanning:
         assert not (val_g & test_g)
 
     def test_spanning_group_reassigned_to_later_split(self, caplog):
-        """Construct a scenario where a group's rows straddle the train→test
-        cutoff. The group must end up entirely in test; WARN logged."""
-        # 30 rows: groups [0,0,0, 1,1,1, ..., 9,9,9]. Manually arrange
-        # timestamps so group 7 straddles the boundary at row 21 (70%).
+        """Construct a scenario where a group's rows straddle the train→test cutoff. The group must end up entirely in test; WARN logged."""
+        # 30 rows: groups [0,0,0, 1,1,1, ..., 9,9,9]. Manually arrange timestamps so group 7 straddles the boundary at row 21 (70%).
         n_groups = 10
         n_per = 3
         n = n_groups * n_per
         df = pd.DataFrame({"x": np.arange(n, dtype=float)})
         groups = np.repeat(np.arange(n_groups), n_per)
         ts = pd.Series(pd.date_range("2024-01-01", periods=n, freq="1h"))
-        # Force group 7's rows around the boundary by assigning very early
-        # timestamps to half its rows -- they'll fall into train -- and
-        # later timestamps to the other half (will fall into test).
-        # Simpler: shuffle so a group has a wide timespan.
-        # Re-assign group 5's rows to timestamps 0, 15, 25 (spans entire range)
+        # Force group 7's rows around the boundary by assigning very early timestamps to half its rows -- they'll fall into train -- and later timestamps to the other
+        # half (will fall into test). Simpler: shuffle so a group has a wide timespan. Re-assign group 5's rows to timestamps 0, 15, 25 (spans entire range)
         ts.iloc[15] = ts.iloc[0]
         ts.iloc[16] = ts.iloc[5]
         ts.iloc[17] = ts.iloc[28]  # row 17 way late -> different split
@@ -192,8 +176,7 @@ class TestTimeBasedGroupSpanning:
                 wholeday_splitting=False,
                 random_seed=42,
             )
-        # Either no spanning happened (depending on random arrangement) OR the
-        # WARN fired. Critical invariant: no group is torn across splits.
+        # Either no spanning happened (depending on random arrangement) OR the WARN fired. Critical invariant: no group is torn across splits.
         train_g = set(groups[train_idx].tolist())
         val_g = set(groups[val_idx].tolist())
         test_g = set(groups[test_idx].tolist())
@@ -215,6 +198,5 @@ class TestBackwardCompatGroupsNone:
             groups=None,
             random_seed=42,
         )
-        # No constraint asserted on group integrity (we explicitly didn't
-        # pass groups). Just verify shapes are reasonable.
+        # No constraint asserted on group integrity (we explicitly didn't pass groups). Just verify shapes are reasonable.
         assert len(train_idx) + len(val_idx) + len(test_idx) == len(df)

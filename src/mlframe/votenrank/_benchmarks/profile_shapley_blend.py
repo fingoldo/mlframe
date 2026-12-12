@@ -2,9 +2,8 @@
 
 Run: python -m mlframe.votenrank._benchmarks.profile_shapley_blend
 
-Measures wall at (n_models, n_rows) in {(7, 4000), (20, 50000)} (plan section 5's grid), with and
-without ``score_subsample``, to show the subsample knob actually bounds the AUC-sort cost at large
-n_rows.
+Measures wall at (n_models, n_rows) in {(7, 4000), (20, 50000)} (plan section 5's grid), with and without ``score_subsample``, to show the subsample knob
+actually bounds the AUC-sort cost at large n_rows.
 """
 
 from __future__ import annotations

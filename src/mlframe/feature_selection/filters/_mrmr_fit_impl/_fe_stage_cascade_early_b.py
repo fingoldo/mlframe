@@ -1,15 +1,12 @@
-"""Sibling of ``_fit_impl_core.py`` (part of the sub-split that brings the parent below
-the project's 1k-LOC module-size gate).
+"""Sibling of ``_fit_impl_core.py`` (part of the sub-split that brings the parent below the project's 1k-LOC module-size gate).
 
-Holds ``_fe_stage_cascade_early_b``: k-fold target encoding (Layer 33), count/frequency/cat-num-interaction encoding (Layer 34), missingness-aware FE (Layer 37), cross-feature ratio/grouped-delta/lagged-diff FE (Layer 38). Every FE family stage here reads the (possibly
-already-augmented) ``X`` and appends its own winning engineered columns via
-``fe_append_columns``/``fe_extract_columns`` -- mirrors the ``_hybrid_orth_family_variants``
-siblings' own ``X``-in-``X``-out contract, confirmed the same way (grepping every
-``X = fe_append_columns(X, ...)`` reassignment in range).
+Holds ``_fe_stage_cascade_early_b``: k-fold target encoding (Layer 33), count/frequency/cat-num-interaction encoding (Layer 34), missingness-aware FE (Layer
+37), cross-feature ratio/grouped-delta/lagged-diff FE (Layer 38). Every FE family stage here reads the (possibly already-augmented) ``X`` and appends its own
+winning engineered columns via ``fe_append_columns``/``fe_extract_columns`` -- mirrors the ``_hybrid_orth_family_variants`` siblings' own ``X``-in-``X``-out
+contract, confirmed the same way (grepping every ``X = fe_append_columns(X, ...)`` reassignment in range).
 
-``_fit_entry_nan_mask`` is threaded in explicitly: a dict the parent builds BEFORE this
-section (at fit-body setup) that the missingness-aware family (Layer 37) reads -- confirmed
-via ``pyutilz.dev.freevar_analysis`` never reassigned here, only read, so no return needed.
+``_fit_entry_nan_mask`` is threaded in explicitly: a dict the parent builds BEFORE this section (at fit-body setup) that the missingness-aware family (Layer 37)
+reads -- confirmed via ``pyutilz.dev.freevar_analysis`` never reassigned here, only read, so no return needed.
 """
 
 from __future__ import annotations
@@ -44,18 +41,12 @@ def _fe_stage_cascade_early_b(
 ):
     """Run the k-fold target encoding (Layer 33), count/frequency/cat-num-interaction encoding (Layer 34), missingness-aware FE (Layer 37), cross-feature ratio/grouped-delta/lagged-diff FE (Layer 38) FE family stage(s) and return the (possibly column-augmented) ``X``.
 
-    See the module docstring for the full section this carves out. All ``_*_pre_recipes`` dicts are
-    caller-owned and mutated in place (never reassigned here -- confirmed via a systematic
-    reassignment-vs-mutation check), so no return is needed for them.
+    See the module docstring for the full section this carves out. All ``_*_pre_recipes`` dicts are caller-owned and mutated in place (never reassigned here --
+    confirmed via a systematic reassignment-vs-mutation check), so no return is needed for them.
     """
-    # Layer 33 — K-fold target encoding for raw categorical
-    # columns. Runs after hybrid + MI-greedy because TE is the standard
-    # prod pattern for cardinality > 5 categoricals that the other two
-    # stages do not touch. Recipes (kind ``kfold_target_encoded``) carry
-    # only the full-data per-category lookup - no y at replay time.
-    # Engineered columns route through ``hybrid_orth_features_`` so the
-    # end-of-fit remap treats them as engineered features (same routing
-    # as Layer 23 / 26 / 32).
+    # Layer 33 — K-fold target encoding for raw categorical columns. Runs after hybrid + MI-greedy because TE is the standard prod pattern for cardinality > 5
+    # categoricals that the other two stages do not touch. Recipes (kind ``kfold_target_encoded``) carry only the full-data per-category lookup - no y at replay time.
+    # Engineered columns route through ``hybrid_orth_features_`` so the end-of-fit remap treats them as engineered features (same routing as Layer 23 / 26 / 32).
     X_acc = X  # step-input contract: X is never rebound here; stages read it and their new columns are merged into X_acc
     self.kfold_te_features_ = []
     if _fe_family_on("fe_kfold_te_enable", False):
@@ -67,23 +58,19 @@ def _fe_stage_cascade_early_b(
             )
 
             _te_cols_cfg = tuple(getattr(self, "fe_kfold_te_cols", ()) or ())
-            # Explicit empty tuple -> auto-detect; explicit names -> use
-            # exactly those (after intersecting with X.columns).
+            # Explicit empty tuple -> auto-detect; explicit names -> use exactly those (after intersecting with X.columns).
             _te_cols = list(_te_cols_cfg) if _te_cols_cfg else None
             if _te_cols is not None:
                 _hybrid_appended = set(self.hybrid_orth_features_ or [])
                 _mig_appended_set = set(self.mi_greedy_features_ or [])
                 _te_cols = [c for c in _te_cols if c in X.columns and c not in _hybrid_appended and c not in _mig_appended_set]
             _y_for_te = _y_np
-            # TE works for both binary classification and regression as-
-            # is (mean of {0,1} = P(y=1); mean of continuous = mean).
-            # Cast bool / object to float to avoid type errors inside
-            # the mean computation.
+            # TE works for both binary classification and regression as-is (mean of {0,1} = P(y=1); mean of continuous = mean). Cast bool / object to float to avoid type
+            # errors inside the mean computation.
             _y_for_te = np.asarray(_y_for_te, dtype=_crit_np_dtype()).ravel()
             _X_before_te_cols = list(X.columns)
-            # W6 follow-up: record this family's unified local-MI abs-MAD
-            # floor kills into the FE rejection ledger (pure-record; the
-            # kept set is unchanged so selection is byte-identical).
+            # W6 follow-up: record this family's unified local-MI abs-MAD floor kills into the FE rejection ledger (pure-record; the kept set is unchanged so selection is
+            # byte-identical).
             from .._fe_rejection_ledger import record_fe_rejection as _record_fe_rejection
             _te_step = int(getattr(self, "_fe_steps_executed_", -1))
 
@@ -101,24 +88,18 @@ def _fe_stage_cascade_early_b(
                 mi_gate=bool(getattr(self, "fe_local_mi_gate", False)),
                 mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
                 reject_sink=_te_reject_sink,
-                # Multi-stat target encoding: beyond the per-cell mean(y), also emit std / skew / kurt of y per
-                # category when requested. Helps when the category MODULATES a raw feature (heteroscedastic /
-                # varying-slope): +0.04..+0.09 OOS R^2 in those regimes (bench_multistat_cell_encoding). Default
-                # ("mean",) is byte-identical to the prior single-stat behaviour.
+                # Multi-stat target encoding: beyond the per-cell mean(y), also emit std / skew / kurt of y per category when requested. Helps when the category MODULATES a raw
+                # feature (heteroscedastic / varying-slope): +0.04..+0.09 OOS R^2 in those regimes (bench_multistat_cell_encoding). Default ("mean",) is byte-identical to the
+                # prior single-stat behaviour.
                 stats=tuple(getattr(self, "fe_kfold_te_stats", ("mean",)) or ("mean",)),
             )
-            # Guard against silent overlap with prior stages: the
-            # ``{col}__te`` suffix is dedicated to this stage so the
-            # collision pre-condition would require a user-supplied
-            # source column literally named ``{src}__te``. Drop any
-            # accidental name collision rather than overwrite.
+            # Guard against silent overlap with prior stages: the ``{col}__te`` suffix is dedicated to this stage so the collision pre-condition would require a user-supplied
+            # source column literally named ``{src}__te``. Drop any accidental name collision rather than overwrite.
             _te_appended = [c for c in _te_appended if c not in _X_before_te_cols]
             if _te_appended:
                 X_acc = fe_append_columns(X_acc, fe_extract_columns(X_te, _te_appended))
                 self.kfold_te_features_ = list(_te_appended)
-                # Route through hybrid_orth_features_ so the end-of-fit
-                # remap routes by-name selected items into
-                # _engineered_recipes_ (Layer 23 routing path).
+                # Route through hybrid_orth_features_ so the end-of-fit remap routes by-name selected items into _engineered_recipes_ (Layer 23 routing path).
                 self.hybrid_orth_features_ = list(self.hybrid_orth_features_ or []) + list(_te_appended)
                 for _r in _te_recipes:
                     if _r.name in _te_appended:
@@ -140,17 +121,14 @@ def _fe_stage_cascade_early_b(
 
             record_family_failure(self, "kfold_te", _te_exc)
 
-    # GROUPED AGGREGATION OVER QUANTILE-BINNED NUMERIC CELLS. Appends leak-safe per-cell
-    # mean/std/skew/kurt of numeric columns grouped by quantile-binned cells of other numerics. Runs in the
-    # pre-FE region (before categorize_dataset) so the appended columns enter screening like any numeric, and
-    # routes recipes through hybrid_orth_features_ so a selected binagg column lands in _engineered_recipes_.
+    # GROUPED AGGREGATION OVER QUANTILE-BINNED NUMERIC CELLS. Appends leak-safe per-cell mean/std/skew/kurt of numeric columns grouped by quantile-binned cells of
+    # other numerics. Runs in the pre-FE region (before categorize_dataset) so the appended columns enter screening like any numeric, and routes recipes through
+    # hybrid_orth_features_ so a selected binagg column lands in _engineered_recipes_.
     X_acc = _fe_merge_new_columns(X_acc, _stage_binned_numeric_agg(self, _fe_family_on, X, _y_np, _binned_agg_pre_recipes, verbose), X)
 
-    # Layer 34 — COUNT + FREQUENCY ENCODING + CAT x NUM
-    # INTERACTION (target-mean residual). Three independent master switches;
-    # each appends its own engineered columns AND emits one recipe per col.
-    # Recipes route through ``hybrid_orth_features_`` so the end-of-fit
-    # remap (Layer 23 pattern) routes them into ``_engineered_recipes_``.
+    # Layer 34 — COUNT + FREQUENCY ENCODING + CAT x NUM INTERACTION (target-mean residual). Three independent master switches; each appends its own engineered columns
+    # AND emits one recipe per col. Recipes route through ``hybrid_orth_features_`` so the end-of-fit remap (Layer 23 pattern) routes them into
+    # ``_engineered_recipes_``.
     self.count_encoding_features_ = []
     X_acc = _fe_stage_cascade_early_b_part1(
         self, _fe_family_on, X, _y_np, X_acc, _count_enc_pre_recipes, verbose, _freq_enc_pre_recipes, _cat_num_pre_recipes, _fit_entry_nan_mask,
@@ -187,9 +165,7 @@ def _fe_stage_cascade_early_b_part1(
             from .._target_encoding_fe import auto_detect_te_cols
             from .._fe_rejection_ledger import record_fe_rejection as _record_fe_rejection
 
-            # W6 follow-up: shared sink for the count/freq/cat-num family's
-            # unified local-MI abs-MAD floor kills (pure-record; selection
-            # byte-identical).
+            # W6 follow-up: shared sink for the count/freq/cat-num family's unified local-MI abs-MAD floor kills (pure-record; selection byte-identical).
             _l34_step = int(getattr(self, "_fe_steps_executed_", -1))
 
             def _l34_reject_sink(**_kw):
@@ -251,27 +227,19 @@ def _fe_stage_cascade_early_b_part1(
             # ----- Cat x Num interaction (OOF residual) ------------------
             X_acc = _fe_merge_new_columns(X_acc, _stage_cat_num_interaction(self, _fe_family_on, X, _y_np, _l34_reject_sink, _cat_num_pre_recipes, verbose), X)
 
-    # Layer 37 — MISSINGNESS-AWARE FE. Three independent master
-    # switches (indicator / count / pattern); each appends its own engineered
-    # columns AND emits one recipe per column. Recipes route through
-    # ``hybrid_orth_features_`` so the end-of-fit remap (Layer 23 pattern)
-    # routes them into ``_engineered_recipes_``.
+    # Layer 37 — MISSINGNESS-AWARE FE. Three independent master switches (indicator / count / pattern); each appends its own engineered columns AND emits one recipe
+    # per column. Recipes route through ``hybrid_orth_features_`` so the end-of-fit remap (Layer 23 pattern) routes them into ``_engineered_recipes_``.
     self.missingness_indicator_features_ = []
     self.missingness_count_features_ = []
     self.missingness_pattern_features_ = []
-    # Unlike every other fe_*_enable family, missingness indicator/count/pattern are not a FE SEARCH step
-    # consuming the fe_max_steps budget - each is a deterministic, explicit-opt-in-only static derivation
-    # from the input's own NaN structure (no candidate scan, no round-trip cost the budget was meant to
-    # bound). Deliberately checked directly (not via _fe_family_on, which requires fe_max_steps>0) so
-    # ``fe_max_steps=0`` + an explicit fe_missingness_*_enable=True still emits the requested column(s) -
-    # exactly the "disable the FE search but keep this one explicit static feature" contract callers rely on.
+    # Unlike every other fe_*_enable family, missingness indicator/count/pattern are not a FE SEARCH step consuming the fe_max_steps budget - each is a deterministic,
+    # explicit-opt-in-only static derivation from the input's own NaN structure (no candidate scan, no round-trip cost the budget was meant to bound). Deliberately
+    # checked directly (not via _fe_family_on, which requires fe_max_steps>0) so ``fe_max_steps=0`` + an explicit fe_missingness_*_enable=True still emits the
+    # requested column(s) - exactly the "disable the FE search but keep this one explicit static feature" contract callers rely on.
     X_acc = _fe_merge_new_columns(X_acc, _stage_missingness_family(self, X, _fit_entry_nan_mask, _y_np, _raw_input_cols_pre_fe, _miss_ind_pre_recipes, verbose, _miss_cnt_pre_recipes, _miss_pat_pre_recipes), X)
 
-    # Layer 38 — CROSS-FEATURE RATIO + GROUPED-DELTA + LAGGED-DIFF.
-    # Four independent master switches (ratio / log_ratio / grouped_delta /
-    # lagged_diff); each appends its engineered columns AND emits one recipe
-    # per column. Routing piggybacks on hybrid_orth_features_ (same Layer 23
-    # remap pattern used by Layers 33/34/37).
+    # Layer 38 — CROSS-FEATURE RATIO + GROUPED-DELTA + LAGGED-DIFF. Four independent master switches (ratio / log_ratio / grouped_delta / lagged_diff); each appends
+    # its engineered columns AND emits one recipe per column. Routing piggybacks on hybrid_orth_features_ (same Layer 23 remap pattern used by Layers 33/34/37).
     self.pairwise_ratio_features_ = []
     self.pairwise_log_ratio_features_ = []
     self.grouped_delta_features_ = []
@@ -288,17 +256,13 @@ def _fe_stage_cascade_early_b_part1(
     self.integer_lattice_features_ = []
     self.row_argmax_features_ = []
     self.conditional_gate_features_ = []
-    # RAW SOURCE OPERANDS of the selected gate_mask / row_argmax features (their recipe src_names).
-    # The FE pair step re-classifies these from synergy-bootstrap to REGULARLY-selected operands so
-    # the elementary pair over a gate's raw sources competes on the LENIENT prevalence bar instead of
-    # being demoted to the stricter synergy bar (a high-MI gate built FROM a raw col evicts that col
-    # from selected_vars, so its clean elementary pair would otherwise be suppressed).
+    # RAW SOURCE OPERANDS of the selected gate_mask / row_argmax features (their recipe src_names). The FE pair step re-classifies these from synergy-bootstrap to
+    # REGULARLY-selected operands so the elementary pair over a gate's raw sources competes on the LENIENT prevalence bar instead of being demoted to the stricter
+    # synergy bar (a high-MI gate built FROM a raw col evicts that col from selected_vars, so its clean elementary pair would otherwise be suppressed).
     self._gate_raw_operands_ = set()
-    # Per-gate-column -> set of its RAW source variables (recipe ``src_names``). The FE step uses this to
-    # resolve the raw-variable coverage of a gate-operand COMPOSITE (whose gate operand buries its raw
-    # vars inside the column name) so it can drop a composite whose entire raw coverage is already provided
-    # by clean non-gate engineered survivors (CASE1) while keeping one that adds genuinely new (c,d)
-    # coverage no clean form expresses (CASE2). Empty when no gate fired.
+    # Per-gate-column -> set of its RAW source variables (recipe ``src_names``). The FE step uses this to resolve the raw-variable coverage of a gate-operand
+    # COMPOSITE (whose gate operand buries its raw vars inside the column name) so it can drop a composite whose entire raw coverage is already provided by clean
+    # non-gate engineered survivors (CASE1) while keeping one that adds genuinely new (c,d) coverage no clean form expresses (CASE2). Empty when no gate fired.
     self._gate_col_src_vars_ = {}
     self.group_distance_features_ = []
     return X_acc
@@ -350,8 +314,7 @@ def _stage_missingness_family(self, X, _fit_entry_nan_mask, _y_np, _raw_input_co
                     _f[_c] = _v
                 return _f
 
-            # W6 follow-up: missingness-indicator family's unified local-MI
-            # abs-MAD floor kills (pure-record; selection byte-identical).
+            # W6 follow-up: missingness-indicator family's unified local-MI abs-MAD floor kills (pure-record; selection byte-identical).
             _l37_step = int(getattr(self, "_fe_steps_executed_", -1))
 
             def _l37_reject_sink(**_kw):
@@ -528,9 +491,8 @@ def _stage_pairwise_ratio_family(self, _fe_family_on, X, _y_np, _ratio_pre_recip
         or _fe_family_on("fe_grouped_delta_enable", False)
         or _fe_family_on("fe_lagged_diff_enable", False)
     ):
-        # grouped_delta / lagged_diff are cross-row (group / time ordered) and ratio / log-ratio rank their mi_gate on the
-        # full frame, none wired for closed-form subsample-replay - so this block needs the full frame: gate the materialisation
-        # on size and skip a > ~2 GiB polars frame (CLAUDE.md eager rule).
+        # grouped_delta / lagged_diff are cross-row (group / time ordered) and ratio / log-ratio rank their mi_gate on the full frame, none wired for closed-form
+        # subsample-replay - so this block needs the full frame: gate the materialisation on size and skip a > ~2 GiB polars frame (CLAUDE.md eager rule).
         if fe_polars_exceeds(X):
             warnings.warn(
                 "MRMR: Layer 38 FE (ratio/log-ratio/grouped-delta/lagged-diff) enabled but X is a large polars frame "
@@ -544,9 +506,8 @@ def _stage_pairwise_ratio_family(self, _fe_family_on, X, _y_np, _ratio_pre_recip
             _y_for_l38 = _y_np
             from .._fe_rejection_ledger import record_fe_rejection as _record_fe_rejection
 
-            # W6 follow-up: shared sink for the ratio/log-ratio/grouped-delta/
-            # lagged-diff family's unified local-MI abs-MAD floor kills
-            # (pure-record; selection byte-identical).
+            # W6 follow-up: shared sink for the ratio/log-ratio/grouped-delta/ lagged-diff family's unified local-MI abs-MAD floor kills (pure-record; selection
+            # byte-identical).
             _l38_step = int(getattr(self, "_fe_steps_executed_", -1))
 
             def _l38_reject_sink(**_kw):

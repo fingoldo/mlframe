@@ -1,11 +1,9 @@
 """Regression: per_group_rolling_reduce must not crash when a group's length falls short of window_K.
 
-FE_ROOT_A-2 (2026-08-05 audit): the sum/mean branch already had a partial-prefix fallback for rows with
-fewer than ``window_K`` observations available (an expanding window from the group's own start), but the
-std/var/median/min/max branch called ``sliding_window_view(seg, window_K)`` unconditionally -- which
-raises ``ValueError: window shape cannot be larger than input array shape`` whenever a group's length
-falls in ``[min_periods, window_K)``. Fixed by mirroring the sum/mean branch's expanding-window fallback
-for these five ops too.
+FE_ROOT_A-2 (2026-08-05 audit): the sum/mean branch already had a partial-prefix fallback for rows with fewer than ``window_K`` observations available (an
+expanding window from the group's own start), but the std/var/median/min/max branch called ``sliding_window_view(seg, window_K)`` unconditionally -- which
+raises ``ValueError: window shape cannot be larger than input array shape`` whenever a group's length falls in ``[min_periods, window_K)``. Fixed by mirroring
+the sum/mean branch's expanding-window fallback for these five ops too.
 """
 
 from __future__ import annotations
@@ -56,8 +54,7 @@ def test_short_group_below_window_k_does_not_crash(op):
 
 @pytest.mark.parametrize("op", ["std", "var", "median", "min", "max"])
 def test_all_groups_shorter_than_window_k(op):
-    """Every group in the input is shorter than window_K: must not crash, all rows below min_periods
-    stay fill_value, the rest are expanding-window reductions."""
+    """Every group in the input is shorter than window_K: must not crash, all rows below min_periods stay fill_value, the rest are expanding-window reductions."""
     values = np.array([5.0, 2.0, 4.0, 1.0], dtype=np.float64)
     group_ids = np.array([0, 0, 1, 1])
     window_K = 10

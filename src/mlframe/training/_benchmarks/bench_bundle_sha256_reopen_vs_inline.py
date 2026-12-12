@@ -8,9 +8,8 @@ What this bench measures, warm + multi-iter, across bundle sizes (incl. a 30MB+ 
   A) reopen_and_hash  -- the shipped path: open(bundle, 'rb') + chunked f.read -> sha256 (cold + page-cached).
   B) inline_hash  -- sha256.update over the SAME compressed-bytes buffer already in RAM (no reopen).
 
-Both produce the identical digest BY CONSTRUCTION (same bytes), so this is a pure wall comparison -- the
-question is only whether skipping the reopen-read is a measurable win that justifies entangling the
-writer/durability path (the writer would have to tee bytes through the hash as it streams to the fd).
+Both produce the identical digest BY CONSTRUCTION (same bytes), so this is a pure wall comparison -- the question is only whether skipping the reopen-read is a
+measurable win that justifies entangling the writer/durability path (the writer would have to tee bytes through the hash as it streams to the fd).
 
 Run:
     python -m mlframe.training._benchmarks.bench_bundle_sha256_reopen_vs_inline

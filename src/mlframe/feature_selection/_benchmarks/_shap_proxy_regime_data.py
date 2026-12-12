@@ -1,23 +1,18 @@
 """Parametric synthetic-data generator for mapping WHERE ShapProxiedFS shines (Batch C foundation).
 
 Builds the target from explicitly separable components so each regime axis is swept independently:
-informative count, redundancy (correlated copies) and its strength, interaction order/strength,
-SNR, class balance, nonlinearity. Ground-truth feature roles are returned so a benchmark can compute
-regret-against-oracle (informatives + one representative per redundancy cluster), not just relative
-metrics. Used by the where-it-shines sweep and the self-improvement loop's benchmarks.
+informative count, redundancy (correlated copies) and its strength, interaction order/strength, SNR, class balance, nonlinearity. Ground-truth feature roles are
+returned so a benchmark can compute regret-against-oracle (informatives + one representative per redundancy cluster), not just relative metrics. Used by the
+where-it-shines sweep and the self-improvement loop's benchmarks.
 
 Caveat (finite-sample noise-pool effect, iter23 recall investigation 2026-05-28):
-Informative coefficients are ``np.linspace(1.0, 0.4, n_informative)`` -- the weakest informatives
-sit near coef ~0.4. With ``n_samples`` modest (~2000) and ``n_noise`` large (e.g. ~7000), random
-spurious correlations in the noise pool can empirically match or exceed the weakest informatives'
-signal-to-noise ratio in any given sample, even at SNR=5.0. Width=7000 / n_rows=2000 / seed sweep
-shows NON-DETERMINISTIC drop of weaker informatives (e.g. seed=0 drops inf4+inf6, seed=1 drops
-inf5, seed=2 drops inf1+inf5+inf6); the dropped set is not coef-monotone (seed=2 dropped inf1 with
-coef 0.91 while inf7 with coef 0.4 survived). This is a synthetic-data finite-sample limitation,
-NOT a ShapProxiedFS pipeline bias. To benchmark recall at width>=5000 honestly, raise ``n_samples``
-(>=5000 recommended) or use ``snr>=8`` so the informatives stay separable from random noise-pool
-correlations. Recall comparisons at fixed ``n_samples=2000`` across widths 3k -> 7k mix algorithm
-behaviour with synthetic-data variance.
+Informative coefficients are ``np.linspace(1.0, 0.4, n_informative)`` -- the weakest informatives sit near coef ~0.4. With ``n_samples`` modest (~2000) and
+``n_noise`` large (e.g. ~7000), random spurious correlations in the noise pool can empirically match or exceed the weakest informatives' signal-to-noise ratio
+in any given sample, even at SNR=5.0. Width=7000 / n_rows=2000 / seed sweep shows NON-DETERMINISTIC drop of weaker informatives (e.g. seed=0 drops inf4+inf6,
+seed=1 drops inf5, seed=2 drops inf1+inf5+inf6); the dropped set is not coef-monotone (seed=2 dropped inf1 with coef 0.91 while inf7 with coef 0.4 survived).
+This is a synthetic-data finite-sample limitation, NOT a ShapProxiedFS pipeline bias. To benchmark recall at width>=5000 honestly, raise ``n_samples`` (>=5000
+recommended) or use ``snr>=8`` so the informatives stay separable from random noise-pool correlations. Recall comparisons at fixed ``n_samples=2000`` across
+widths 3k -> 7k mix algorithm behaviour with synthetic-data variance.
 """
 
 from __future__ import annotations
@@ -62,17 +57,13 @@ def make_regime_dataset(
         adj = (g(Z[:, interacting]) * coefs[interacting]).sum(axis=1)
         f_signal = f_signal - (1.0 - interaction_strength) * adj
 
-    # Pre-allocate the full feature matrix and fill role blocks in place.
-    # The wide noise pool at large widths (e.g. C4: 10k rows x 19960 noise cols)
-    # made the prior `[Z, R, N]` + `column_stack` path peak above ~3 GiB; that triggered
-    # OOM on dev boxes sharing memory with Postgres / Memory Compression. Chunked noise fill
-    # caps the transient overhead at one chunk's worth.
+    # Pre-allocate the full feature matrix and fill role blocks in place. The wide noise pool at large widths (e.g. C4: 10k rows x 19960 noise cols) made the prior
+    # `[Z, R, N]` + `column_stack` path peak above ~3 GiB; that triggered OOM on dev boxes sharing memory with Postgres / Memory Compression. Chunked noise fill caps
+    # the transient overhead at one chunk's worth.
     #
-    # float32 halves the buffer (10000 x 20000 x 4 = 800 MiB vs 1.5 GiB) and
-    # cuts the downstream pd.DataFrame block-manager copy in half too; the
-    # synthetic-data contract only cares about std()~=1 within 5pp tolerance,
-    # which is well above float32 precision. (Pre-fix C4 peak was ~4.3 GiB
-    # with float64; float32 + DataFrame(copy=False) drops it under the 2.5 GiB cap.)
+    # float32 halves the buffer (10000 x 20000 x 4 = 800 MiB vs 1.5 GiB) and cuts the downstream pd.DataFrame block-manager copy in half too; the synthetic-data
+    # contract only cares about std()~=1 within 5pp tolerance, which is well above float32 precision. (Pre-fix C4 peak was ~4.3 GiB with float64; float32 +
+    # DataFrame(copy=False) drops it under the 2.5 GiB cap.)
     total_cols = n_informative + n_redundant + n_noise
     X = np.empty((n_samples, total_cols), dtype=np.float32)
     X[:, :n_informative] = Z.astype(np.float32, copy=False)
@@ -89,8 +80,7 @@ def make_regime_dataset(
 
     noise_start = n_informative + n_redundant
     if n_noise:
-        # Stream noise into X in column-block chunks to bound peak transient allocation.
-        # Chunk size targets ~32 MiB per scratch buffer regardless of n_samples / n_noise.
+        # Stream noise into X in column-block chunks to bound peak transient allocation. Chunk size targets ~32 MiB per scratch buffer regardless of n_samples / n_noise.
         target_chunk_bytes = 32 * 1024 * 1024
         bytes_per_col = n_samples * 4  # float32
         chunk_cols = max(1, min(n_noise, target_chunk_bytes // max(bytes_per_col, 1)))
@@ -117,15 +107,12 @@ def make_regime_dataset(
         p = 1.0 / (1.0 + np.exp(-(logits - thr)))
         y = (rng.random(n_samples) < p).astype(int)
 
-    # ``pd.DataFrame(X, columns=...)`` in pandas 2.x copies the backing buffer by
-    # default, which doubles peak RSS for the wide-noise C4 regime (10k x 20k =
-    # 1.5 GiB; the copy pushes peak above 4 GiB and trips the OOM sensor).
-    # ``copy=False`` keeps the DataFrame as a zero-copy view of ``X``; the
-    # caller treats the return as read-only so the shared buffer is safe.
+    # ``pd.DataFrame(X, columns=...)`` in pandas 2.x copies the backing buffer by default, which doubles peak RSS for the wide-noise C4 regime (10k x 20k = 1.5 GiB;
+    # the copy pushes peak above 4 GiB and trips the OOM sensor). ``copy=False`` keeps the DataFrame as a zero-copy view of ``X``; the caller treats the return as
+    # read-only so the shared buffer is safe.
     return pd.DataFrame(X, columns=names, copy=False), y, roles
 
 
 def oracle_subset(roles: dict) -> list[str]:
-    """The honest-best attainable subset: all informatives + one representative per redundancy source.
-    (For benchmark regret-against-oracle.)"""
+    """The honest-best attainable subset: all informatives + one representative per redundancy source. (For benchmark regret-against-oracle.)"""
     return [name for name, role in roles.items() if role == "informative"]

@@ -1,8 +1,7 @@
 """Unit tests for clustered-feature aggregation (denoised cluster representative).
 
 Covers: aggregator weight derivation, recipe build/replay round-trip + train/test parity,
-sign-alignment, the supervised gate, and the MRMR-level augment/replace/disabled/clone/no-mutation
-contracts.
+sign-alignment, the supervised gate, and the MRMR-level augment/replace/disabled/clone/no-mutation contracts.
 """
 
 from __future__ import annotations
@@ -39,10 +38,8 @@ _MRMR_KW = dict(
     random_seed=42,
     use_simple_mode=False,
     cluster_aggregate_corr_threshold=0.5,
-    # Wave 9.1 (mrmr.py:1294) suppresses the post-hoc cluster_aggregate FE step
-    # when ``dcd_enable=True`` (the new default) AND ``dcd_postoc_compose`` is
-    # the default False, to avoid double-aggregation. These tests focus on the
-    # cluster_aggregate path itself, so disable DCD or let the two compose.
+    # Wave 9.1 (mrmr.py:1294) suppresses the post-hoc cluster_aggregate FE step when ``dcd_enable=True`` (the new default) AND ``dcd_postoc_compose`` is the default
+    # False, to avoid double-aggregation. These tests focus on the cluster_aggregate path itself, so disable DCD or let the two compose.
     dcd_enable=False,
     fe_sir_direction_enable=False,
     fe_additive_fusion_enable=False,
@@ -87,12 +84,10 @@ def test_sign_alignment_flips_anticorrelated_member():
 
 
 def test_sign_alignment_matches_corrcoef_reference_incl_constant_column():
-    """The vectorised sign step must produce the SAME ``signs`` as the per-column
-    np.corrcoef reference, including the edge that decides the optimisation's
+    """The vectorised sign step must produce the SAME ``signs`` as the per-column np.corrcoef reference, including the edge that decides the optimisation's
     correctness: a CONSTANT (zero-variance) member. corrcoef returns NaN there
-    (not finite -> the reference leaves sign +1); the vectorised form gets a
-    zero covariance numerator -> sign +1. Both must agree, and a positively
-    correlated member must keep +1."""
+    (not finite -> the reference leaves sign +1); the vectorised form gets a zero covariance numerator -> sign +1. Both must agree, and a positively correlated
+    member must keep +1."""
     from mlframe.feature_selection.filters._cluster_aggregate import _standardize_align
 
     rng = np.random.default_rng(7)
@@ -147,9 +142,8 @@ def test_recipe_roundtrip_and_parity(method):
     c1 = apply_recipe(r, X)
     c2 = apply_recipe(r, X)
     assert np.array_equal(c1, c2)  # deterministic
-    # Replay uses STORED TRAIN stats (not test-refit): the recipe carries the train mean/std verbatim,
-    # and replay on a disjoint frame returns the right length. (Quantile binning is monotone-invariant,
-    # so a binned-output diff cannot probe stat usage; assert the stored stats instead.)
+    # Replay uses STORED TRAIN stats (not test-refit): the recipe carries the train mean/std verbatim, and replay on a disjoint frame returns the right length.
+    # (Quantile binning is monotone-invariant, so a binned-output diff cannot probe stat usage; assert the stored stats instead.)
     assert np.allclose(np.asarray(r.extra["member_mean"]), M.mean(axis=0))
     assert np.allclose(np.asarray(r.extra["member_std"]), M.std(axis=0))
     ct = apply_recipe(r, X.iloc[:500])
@@ -181,8 +175,7 @@ def test_recipe_extra_pickle_eq_roundtrip():
 
 
 def test_gate_rejects_when_no_mi_gain():
-    """When the 'cluster' is actually independent noise (no shared latent), the aggregate cannot beat
-    the best member's MI -> gate rejects -> no recipe."""
+    """When the 'cluster' is actually independent noise (no shared latent), the aggregate cannot beat the best member's MI -> gate rejects -> no recipe."""
     from mlframe.feature_selection.filters._cluster_aggregate import run_cluster_aggregate_step
     from mlframe.feature_selection.filters.discretization import discretize_array
 
@@ -220,16 +213,13 @@ def test_gate_rejects_when_no_mi_gain():
 
 
 def test_fit_binned_column_matches_binned_apply_recipe_replay():
-    """The orchestration's direct-bin fast path (bin the already-computed continuous aggregate with
-    the fit-time quantile edges, skipping the full ``apply_recipe`` member re-extract/re-standardize/
-    re-combine round trip) must reproduce the fit-time MI column EXACTLY for every accepted aggregate.
+    """The orchestration's direct-bin fast path (bin the already-computed continuous aggregate with the fit-time quantile edges, skipping the full ``apply_recipe``
+    member re-extract/re-standardize/ re-combine round trip) must reproduce the fit-time MI column EXACTLY for every accepted aggregate.
 
-    Since 2026-06-12 ``apply_recipe`` (the transform-time replay) returns the CONTINUOUS aggregate
-    (magnitude needed by downstream linear models -- see ``_recipe_poly_cluster._apply_cluster_aggregate``),
-    so the invariant is now: BINNING the continuous replay with the recipe's FROZEN fit-time edges
-    reproduces the fast-path fit code bit-for-bit. That still catches the real failure modes this test
-    guards -- a "just call apply_recipe again" regression, or any FP-order drift between the fit-time
-    aggregate and the replay aggregate -- because either would change the binned codes."""
+    Since 2026-06-12 ``apply_recipe`` (the transform-time replay) returns the CONTINUOUS aggregate (magnitude needed by downstream linear models -- see
+    ``_recipe_poly_cluster._apply_cluster_aggregate``), so the invariant is now: BINNING the continuous replay with the recipe's FROZEN fit-time edges reproduces
+    the fast-path fit code bit-for-bit. That still catches the real failure modes this test guards -- a "just call apply_recipe again" regression, or any FP-order
+    drift between the fit-time aggregate and the replay aggregate -- because either would change the binned codes."""
     from mlframe.feature_selection.filters._cluster_aggregate import run_cluster_aggregate_step
     from mlframe.feature_selection.filters.discretization import discretize_array
     from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
@@ -315,10 +305,8 @@ def test_mrmr_replace_substitutes_members():
 
 def test_replace_members_not_resurrected_by_raw_retention():
     """Regression: the 2026-06-03 raw-retention block re-adds screening-confirmed
-    raw features the post-FE re-selection dropped, UNLESS a sole-parent engineered
-    child substitutes them. A cluster aggregate is a MULTI-parent substitute, so
-    raw-retention did not recognise it and resurrected the very ``refl*`` members
-    that 'replace' mode had just folded into the aggregate. Pin that the members
+    raw features the post-FE re-selection dropped, UNLESS a sole-parent engineered child substitutes them. A cluster aggregate is a MULTI-parent substitute, so
+    raw-retention did not recognise it and resurrected the very ``refl*`` members that 'replace' mode had just folded into the aggregate. Pin that the members
     flagged in ``_cluster_aggregate_removals_`` stay OUT of the support."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -350,8 +338,7 @@ def test_enabled_by_default():
 
     assert MRMR().get_params()["cluster_aggregate_enable"] is True
     X, y, _z = _reflection_frame(seed=7)
-    # dcd_enable=False so DCD doesn't auto-suppress the post-hoc cluster
-    # aggregate FE step (mrmr.py:1294); the gate fires the OLD default.
+    # dcd_enable=False so DCD doesn't auto-suppress the post-hoc cluster aggregate FE step (mrmr.py:1294); the gate fires the OLD default.
     s = MRMR(verbose=0, random_state=42, use_simple_mode=False, cluster_aggregate_corr_threshold=0.5, dcd_enable=False, fe_sir_direction_enable=False, fe_additive_fusion_enable=False).fit(X.iloc[:2000], y.iloc[:2000])
     assert any("clusteragg" in c for c in s.get_feature_names_out())
     # The fitted summary is populated for meta_info.
@@ -398,8 +385,7 @@ def test_each_method_builds_aggregate_recovering_latent(method):
 
 def test_cluster_aggregate_feeds_further_fe_step(monkeypatch):
     """PROOF that a cluster aggregate built in FE step 1 is a first-class feature available to FE step 2:
-    spy on _run_fe_step and assert the aggregate column (created inside step 1) is present in the
-    `cols` and `selected_vars` handed to the step-2 call."""
+    spy on _run_fe_step and assert the aggregate column (created inside step 1) is present in the `cols` and `selected_vars` handed to the step-2 call."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     calls = []

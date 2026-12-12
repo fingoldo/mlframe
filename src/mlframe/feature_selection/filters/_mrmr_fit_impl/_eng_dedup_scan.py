@@ -1,9 +1,8 @@
 """Cross-stage near-duplicate scan over the engineered columns appended in one MRMR round.
 
-Lifted out of ``_fit_impl_core._fit_impl``'s body so it can be called rather than re-typed: the identity
-test that pins the batched masked-correlation kernel against a per-pair reference kept its own copy of this
-scan, which drifted out of date (it lacked the adaptive-Fourier force-keep and the duplicate-label collapse)
-and so compared the kernel against a policy production no longer runs.
+Lifted out of ``_fit_impl_core._fit_impl``'s body so it can be called rather than re-typed: the identity test that pins the batched masked-correlation kernel
+against a per-pair reference kept its own copy of this scan, which drifted out of date (it lacked the adaptive-Fourier force-keep and the duplicate-label
+collapse) and so compared the kernel against a policy production no longer runs.
 """
 from __future__ import annotations
 
@@ -59,10 +58,9 @@ def _strongest_first_order(cols: list[str], _eng_dedup_prefer: Callable[[str, st
 class _RankRowBuffer:
     """An append-only matrix of per-column rank rows, with each row's mean and centred sum-of-squares cached as it lands.
 
-    Carved out of ``scan_engineered_duplicates`` to keep it under its length ceiling. The buffer is append-only, so a row's moments are
-    constants of that row: caching them on append replaces two extra passes over every row on every later comparison. Growth is doubling,
-    bounded by a hard cap derived from the byte budget, and ``store`` reports exhaustion rather than raising so the caller can fall back
-    to the unbatched comparison for the rest of the scan.
+    Carved out of ``scan_engineered_duplicates`` to keep it under its length ceiling. The buffer is append-only, so a row's moments are constants of that row:
+    caching them on append replaces two extra passes over every row on every later comparison. Growth is doubling, bounded by a hard cap derived from the byte
+    budget, and ``store`` reports exhaustion rather than raising so the caller can fall back to the unbatched comparison for the rest of the scan.
 
     Parameters
     ----------
@@ -145,7 +143,8 @@ def _pre_rank_columns(X: pd.DataFrame, scan_order: list, fourier_keep: set) -> "
 
 def _precompute_rank_table(X: pd.DataFrame, scan_order: list, fourier_keep: set) -> "tuple[np.ndarray | None, dict]":
     """``(table, position)``: the |Spearman rho| of every pair of the pre-ranked candidates (``_eng_dedup_rank_table_gpu``) and each one's row in it; ``(None, {})`` when fewer than
-    two qualify. The scan reads a pair of two such columns from the table instead of correlating the candidate with every kept rank row, a host pass of ``kept x n`` per candidate."""
+    two qualify. The scan reads a pair of two such columns from the table instead of correlating the candidate with every kept rank row, a host pass of ``kept x n`` per candidate.
+    """
     names, arrays = _pre_rank_columns(X, scan_order, fourier_keep)
     if not names:
         return None, {}
@@ -173,29 +172,22 @@ def scan_engineered_duplicates(
     _eng_keep: list[str] = []
     _eng_drop: set[str] = set()
     _eng_arrs: dict[str, np.ndarray] = {}
-    # Cache each column's FULL-column average ranks. When a (candidate, kept) pair is jointly finite
-    # over ALL rows (the common no-NaN engineered case) the masked-subset ranks equal these full ranks,
-    # so we reuse them instead of re-sorting both columns per pair - removing the O(K^2) rank-sorts the
-    # dedup did (only the O(K^2) corrcoef remains). Bit-identical: same arrays -> same average ranks.
+    # Cache each column's FULL-column average ranks. When a (candidate, kept) pair is jointly finite over ALL rows (the common no-NaN engineered case) the
+    # masked-subset ranks equal these full ranks, so we reuse them instead of re-sorting both columns per pair - removing the O(K^2) rank-sorts the dedup did (only
+    # the O(K^2) corrcoef remains). Bit-identical: same arrays -> same average ranks.
     _eng_ranks: dict[str, np.ndarray] = {}
-    # Per-column full-finiteness (zero NaN), cached alongside the ranks: the fast-path condition below
-    # (``_mask.all()``) can only ever be True when BOTH sides are fully finite, so a fully-finite
-    # candidate's O(K) kept-column comparisons can be BATCHED in one parallel call (see
-    # ``_eng_dedup_batch_corr.one_vs_many_abs_corr_masked``) instead of K separate ``np.corrcoef``
-    # calls - only for the subset of kept columns that are themselves fully finite (and hence carry a
-    # buffer row); a NaN-containing kept/candidate pair keeps the original per-pair masked path.
+    # Per-column full-finiteness (zero NaN), cached alongside the ranks: the fast-path condition below (``_mask.all()``) can only ever be True when BOTH sides are
+    # fully finite, so a fully-finite candidate's O(K) kept-column comparisons can be BATCHED in one parallel call (see
+    # ``_eng_dedup_batch_corr.one_vs_many_abs_corr_masked``) instead of K separate ``np.corrcoef`` calls - only for the subset of kept columns that are themselves
+    # fully finite (and hence carry a buffer row); a NaN-containing kept/candidate pair keeps the original per-pair masked path.
     # APPEND-ONLY rank buffer (2026-07-13, bench-attempt-rejected note in _eng_dedup_batch_corr.py):
-    # a naive per-candidate ``np.vstack`` of the CURRENT kept ranks re-copies O(K) rows on EVERY
-    # candidate (O(K^2 * n) total memcpy, the SAME order as the corrcoef calls it replaces - measured
-    # a NET LOSS). This buffer is written ONCE per fully-finite column (when first admitted) and never
-    # copied again; the kernel takes a zero-copy VIEW of it plus a boolean "still live" mask.
-    # The buffer is allocated LAZILY and grown geometrically, bounded by ``_RANK_BUF_MAX_BYTES``. It used to be a
-    # K x n float64 ``np.empty`` at function entry, sized by the TOTAL appended-column count before any column was
-    # inspected: 3.2 GB at the ~200-column / n=2M case this module cites, 160 GB at n=100M -- and on Windows
-    # ``np.empty`` commits pages against the paging file (the documented WinError 1455 failure). Rows are only ever
-    # written for fully-finite ADMITTED columns, so most of that allocation was never touched. A column that cannot
-    # fit under the budget just gets no buffer row, and the per-pair path below already compares every kept column
-    # without one -- so keep/drop is unchanged, only the batching coverage shrinks.
+    # a naive per-candidate ``np.vstack`` of the CURRENT kept ranks re-copies O(K) rows on EVERY candidate (O(K^2 * n) total memcpy, the SAME order as the corrcoef
+    # calls it replaces - measured a NET LOSS). This buffer is written ONCE per fully-finite column (when first admitted) and never copied again; the kernel takes a
+    # zero-copy VIEW of it plus a boolean "still live" mask. The buffer is allocated LAZILY and grown geometrically, bounded by ``_RANK_BUF_MAX_BYTES``. It used to be
+    # a K x n float64 ``np.empty`` at function entry, sized by the TOTAL appended-column count before any column was inspected: 3.2 GB at the ~200-column / n=2M case
+    # this module cites, 160 GB at n=100M -- and on Windows ``np.empty`` commits pages against the paging file (the documented WinError 1455 failure). Rows are only
+    # ever written for fully-finite ADMITTED columns, so most of that allocation was never touched. A column that cannot fit under the budget just gets no buffer row,
+    # and the per-pair path below already compares every kept column without one -- so keep/drop is unchanged, only the batching coverage shrinks.
     _eng_row_of: dict[str, int] = {}
     _n_rows = len(X)
     _rank_rows = _RankRowBuffer(
@@ -211,17 +203,12 @@ def scan_engineered_duplicates(
         if _c in _eng_drop:
             continue
         if _c in _adaptive_fourier_keep:
-            # Force-keep adaptive Fourier columns; record their array so
-            # later candidates can still be deduped AGAINST them.
+            # Force-keep adaptive Fourier columns; record their array so later candidates can still be deduped AGAINST them.
             _eng_keep.append(_c)
             _eng_arrs[_c] = np.asarray(_column_1d(X, _c).to_numpy(), dtype=_crit_np_dtype())
             continue
-        # Defense in depth: if X carries duplicate column labels (a
-        # caller-side data-quality issue we don't want to silently
-        # mask but can't crash on either), ``X[_c]`` returns a
-        # DataFrame; collapse to the first column so rank/corrcoef
-        # downstream see a 1-D array and the cross-stage dedup
-        # still runs.
+        # Defense in depth: if X carries duplicate column labels (a caller-side data-quality issue we don't want to silently mask but can't crash on either), ``X[_c]``
+        # returns a DataFrame; collapse to the first column so rank/corrcoef downstream see a 1-D array and the cross-stage dedup still runs.
         _arr_c = np.asarray(_column_1d(X, _c).to_numpy(), dtype=_crit_np_dtype())
         _fin_c = np.isfinite(_arr_c)
         _eng_fully_finite[_c] = bool(_fin_c.all())
@@ -229,14 +216,11 @@ def scan_engineered_duplicates(
             _eng_keep.append(_c)
             _eng_arrs[_c] = _arr_c
             continue
-        # Rank-correlate (Spearman) rather than Pearson: MRMR's plug-in
-        # MI scorer quantile-bins each column before computing MI, so
-        # two engineered columns related by ANY monotone reshape (square
+        # Rank-correlate (Spearman) rather than Pearson: MRMR's plug-in MI scorer quantile-bins each column before computing MI, so two engineered columns related by ANY
+        # monotone reshape (square
         # vs |x| vs log|x|) project to identical bin sequences and carry
-        # identical information about y. Pearson at 0.999 catches only
-        # the perfect linear case (e.g. x^2 vs x^2-1); Spearman at 0.99
-        # catches the full monotone-equivalent family that MRMR's
-        # downstream gate cannot distinguish.
+        # identical information about y. Pearson at 0.999 catches only the perfect linear case (e.g. x^2 vs x^2-1); Spearman at 0.99 catches the full monotone-equivalent
+        # family that MRMR's downstream gate cannot distinguish.
         _colliding_kept: list[str] = []
         _fast_kept_set: set = set()
         # a pre-ranked candidate reads its pairs with every pre-ranked kept column from the |Spearman| table
@@ -248,12 +232,10 @@ def scan_engineered_duplicates(
         if _eng_fully_finite[_c] and (_i_c is None or any(_eng_fully_finite.get(_k, False) and _k not in _fast_kept_set for _k in _eng_keep)):
             _ranks_c = _full_ranks(_arr_c)
             _eng_ranks[_c] = _ranks_c
-        # BATCHED FAST PATH: the ``_mask.all()`` fast-path condition below can only ever
-        # be True when BOTH the candidate and the kept column are fully finite - so when the candidate
-        # itself is fully finite, every currently-kept column that is ALSO fully finite (and hence
-        # already has a row in the append-only rank buffer) can be compared in ONE batched+parallel
-        # call instead of one ``np.corrcoef`` call per kept column. Kept columns with any NaN (rare
-        # per this loop's own comment) fall through to the unchanged per-pair path below, unaffected.
+        # BATCHED FAST PATH: the ``_mask.all()`` fast-path condition below can only ever be True when BOTH the candidate and the kept column are fully finite - so when
+        # the candidate itself is fully finite, every currently-kept column that is ALSO fully finite (and hence already has a row in the append-only rank buffer) can be
+        # compared in ONE batched+parallel call instead of one ``np.corrcoef`` call per kept column. Kept columns with any NaN (rare per this loop's own comment) fall
+        # through to the unchanged per-pair path below, unaffected.
         if _i_c is None and _eng_fully_finite[_c] and _arr_c.shape[0] >= 8 and _rank_rows.used > 0 and _rank_rows.matrix is not None:
             _active_mask = np.zeros(_rank_rows.used, dtype=np.bool_)
             _row_to_kc: dict[int, str] = {}
@@ -377,8 +359,7 @@ def _pair_collisions(_colliding_kept, _eng_keep, _fast_kept_set, _arr_c, _fin_c,
         _a, _b = _arr_c, _arr_k  # fully finite pair: the whole columns (the mask is all True)
         if _a.std() <= _REL_TOL * float(np.abs(_a).max()) or _b.std() <= _REL_TOL * float(np.abs(_b).max()):
             continue
-        # No-NaN fast path: masked subset == full column, so reuse the cached full-column ranks
-        # (identical values) instead of re-sorting both columns for this pair.
+        # No-NaN fast path: masked subset == full column, so reuse the cached full-column ranks (identical values) instead of re-sorting both columns for this pair.
         if _ranks_c is None:
             # the caller ranks the candidate up front only for kept columns it knows to be fully finite; a kept column without that record (an adaptive-Fourier keep) can be finite too
             _ranks_c = _full_ranks(_arr_c)

@@ -1,13 +1,10 @@
 """Domain-specific chart builders that produce ``FigureSpec`` instances.
 
-Each chart's ``build_*_spec(...)`` function is pure data prep -- the
-returned spec renders identically on either backend via
+Each chart's ``build_*_spec(...)`` function is pure data prep -- the returned spec renders identically on either backend via
 ``mlframe.reporting.renderers.render_and_save(spec, output, base_path)``.
 
-Existing chart functions in ``mlframe.metrics.core`` /
-``mlframe.training.targets.regression_residual_audit`` /
-``mlframe.training.targets.target_temporal_audit`` are kept as back-compat
-wrappers that internally delegate to these builders + render via the
+Existing chart functions in ``mlframe.metrics.core`` / ``mlframe.training.targets.regression_residual_audit`` /
+``mlframe.training.targets.target_temporal_audit`` are kept as back-compat wrappers that internally delegate to these builders + render via the
 ``ReportingConfig.plot_outputs`` DSL.
 """
 

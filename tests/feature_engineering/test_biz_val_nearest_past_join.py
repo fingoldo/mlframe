@@ -1,9 +1,8 @@
 """biz_value test for ``feature_engineering.nearest_past_join``.
 
-The win: attaching each row's nearest-PAST known value of a slowly-drifting per-entity signal (via the as-of
-join) gives a materially better predictive feature than having no time-varying signal at all (a global-mean
-baseline) -- and the join must respect the no-future-leakage backward-match contract (only past rows are
-eligible), which is verified directly.
+The win: attaching each row's nearest-PAST known value of a slowly-drifting per-entity signal (via the as-of join) gives a materially better predictive feature
+than having no time-varying signal at all (a global-mean baseline) -- and the join must respect the no-future-leakage backward-match contract (only past rows
+are eligible), which is verified directly.
 """
 
 from __future__ import annotations
@@ -81,10 +80,9 @@ def test_nearest_past_join_preserves_row_count_and_order():
 
 
 def _make_sparse_key_dataset(rng: np.random.Generator, n_entities: int = 150):
-    """Each entity's history covers only 6 of 28 possible (time-of-day, weekday) combos -- a query row's
-    exact combo is usually unseen for that entity (finest key too sparse), but its time-of-day alone is
-    almost always covered (coarser key resolves it), and every entity always has SOME history (global
-    tier is the last resort, rarely needed here).
+    """Each entity's history covers only 6 of 28 possible (time-of-day, weekday) combos -- a query row's exact combo is usually unseen for that entity (finest key too
+    sparse), but its time-of-day alone is almost always covered (coarser key resolves it), and every entity always has SOME history (global tier is the last resort,
+    rarely needed here).
     """
     history_rows = []
     query_rows = []
@@ -137,9 +135,8 @@ def test_biz_val_nearest_past_join_fallback_chain_recovers_sparse_key_matches():
 
 
 def test_nearest_past_join_fallback_tier_key_overlapping_value_col_raises_clear_error():
-    """FE_ROOT_B-18: a fallback tier's 'by' key columns must not overlap right_value_cols (resolved once,
-    outside the tier loop) -- previously this would build a duplicate-column frame deep inside
-    _nearest_past_join_single_tier and raise a confusing pandas error instead of a clear one upfront."""
+    """FE_ROOT_B-18: a fallback tier's 'by' key columns must not overlap right_value_cols (resolved once, outside the tier loop) -- previously this would build a
+    duplicate-column frame deep inside _nearest_past_join_single_tier and raise a confusing pandas error instead of a clear one upfront."""
     rng = np.random.default_rng(2)
     history_df, query_df = _make_sparse_key_dataset(rng)
     try:

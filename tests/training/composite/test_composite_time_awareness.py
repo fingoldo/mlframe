@@ -1,12 +1,9 @@
 """Regression + biz_value for the time/group-awareness FUTURE batch.
 
-- M6: an explicit ``time_ordering`` sorts the MI-screening sample into a
-  forward-walk so the tiny-model CV is TimeSeriesSplit, not shuffled K-fold
-  (the canonical non-monotone lag(y) base never tripped the old monotonicity
-  heuristic). Verified via the ``_screen_time_ordered_`` flag + sorted sample.
-- A29: the zero-base forward-stepwise baseline is the CV-RMSE of the
-  train-fold-mean predictor, not the full-sample std (which understated the
-  no-base error under TSS on trending y, inflating the first base's gain).
+- M6: an explicit ``time_ordering`` sorts the MI-screening sample into a forward-walk so the tiny-model CV is TimeSeriesSplit, not shuffled K-fold (the
+  canonical non-monotone lag(y) base never tripped the old monotonicity heuristic). Verified via the ``_screen_time_ordered_`` flag + sorted sample.
+- A29: the zero-base forward-stepwise baseline is the CV-RMSE of the train-fold-mean predictor, not the full-sample std (which understated the no-base error
+  under TSS on trending y, inflating the first base's gain).
 - A19: forward_stepwise is group-aware (GroupKFold) when groups are supplied.
 """
 
@@ -64,9 +61,8 @@ class TestM6TimeOrdering:
     def test_every_rerank_fold_trains_on_the_past_of_its_validation_rows(self) -> None:
         """The tiny-rerank CV is the forward walk it claims to be, in time rather than in row position.
 
-        The frame is shuffled, so a split over row positions puts future rows in a fold's train half. This spies on the
-        rows each rerank call scores and checks every fold against their timestamps; asserting the
-        ``_screen_time_ordered_`` flag certified nothing, because the flag was the only thing the sort set.
+        The frame is shuffled, so a split over row positions puts future rows in a fold's train half. This spies on the rows each rerank call scores and checks every
+        fold against their timestamps; asserting the ``_screen_time_ordered_`` flag certified nothing, because the flag was the only thing the sort set.
         """
         from sklearn.model_selection import TimeSeriesSplit
 
@@ -111,8 +107,7 @@ class TestM6TimeOrdering:
 
         assert seen_rows, "the tiny rerank never ran, so nothing was checked"
         assert folds, "no TimeSeriesSplit fold was taken, so the forward-walk claim went unchecked"
-        # The rerank sample is handed over already ordered by the caller's time key, which is what makes a
-        # position-based forward split a time-based one.
+        # The rerank sample is handed over already ordered by the caller's time key, which is what makes a position-based forward split a time-based one.
         sample_ts = np.asarray(disc._rerank_sample_time_)
         assert sample_ts.size, "the rerank recorded no time key for its sample"
         assert np.all(np.diff(sample_ts) >= 0), "the rerank sample is not in time order, so its forward split walks row positions"
@@ -122,9 +117,8 @@ class TestM6TimeOrdering:
     def test_the_drift_halves_are_the_time_halves(self) -> None:
         """The alpha-drift gate compares an earlier half against a later one, not the first half of the row order.
 
-        On a shuffled frame the two halves of the row order are random samples of the whole period, so the Chow-style
-        z-score tests nothing temporal. With the time key applied, every timestamp in the first half precedes every
-        timestamp in the second.
+        On a shuffled frame the two halves of the row order are random samples of the whole period, so the Chow-style z-score tests nothing temporal. With the time key
+        applied, every timestamp in the first half precedes every timestamp in the second.
         """
         from mlframe.training.composite.discovery._fit_temporal import order_rows_by_time
 
@@ -188,10 +182,8 @@ class TestG1MonotoneBaseWithGroupsNoFalseWarning:
 class TestA29ZeroBaseSentinel:
     """Groups tests covering a29 zero base sentinel."""
     def test_trending_y_zero_base_baseline_exceeds_fold_mean_naive_std(self) -> None:
-        """On strongly trending y the train-fold-mean predictor (forward walk)
-        has a LARGER CV error than the full-sample std, so the zero-base
-        baseline must be >= std(y) -- the old std(y) sentinel understated it
-        and inflated the first base's gain."""
+        """On strongly trending y the train-fold-mean predictor (forward walk) has a LARGER CV error than the full-sample std, so the zero-base baseline must be >= std(y)
+        -- the old std(y) sentinel understated it and inflated the first base's gain."""
         n = 3000
         t = np.linspace(0.0, 10.0, n)
         y = 5.0 * t + np.random.default_rng(0).normal(0.0, 0.5, size=n)

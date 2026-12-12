@@ -1,9 +1,8 @@
 """Tests for the SHAP feature-PAIR interaction summary (reporting/charts/shap_interactions.py).
 
 Ships: unit tests (top-pairs/heatmap structure, non-tree gate skip, <2-feature edge, no figure leak),
-a biz_value test (y driven by an f0*f1 interaction -> the (f0,f1) pair ranks #1, materially above
-non-interacting pairs), and a cProfile pass at the 2000-row cap documenting the wall (interaction
-values are O(F^2) per row -- the cap is the cost lever).
+a biz_value test (y driven by an f0*f1 interaction -> the (f0,f1) pair ranks #1, materially above non-interacting pairs), and a cProfile pass at the 2000-row
+cap documenting the wall (interaction values are O(F^2) per row -- the cap is the cost lever).
 
 shap is a project dep but guarded via importorskip so a shap-less CI env skips rather than errors.
 """
@@ -111,23 +110,18 @@ def test_cprofile_bounded_at_cap():
     finally:
         pr.disable()
     stats = pstats.Stats(pr)
-    # Look up shap_interaction_summary's own frame directly by name instead of dumping only the top-5
-    # cumulative frames and substring-matching that truncated text: whether this frame lands in the top
-    # 5 depends on how much overhead competing frames (shap's TreeExplainer, matplotlib, sklearn tree-fit
-    # internals) accrue relative to it, which shifts across the shap/matplotlib versions CI's py3.9-3.13
-    # matrix independently resolves -- a rank-fragile assertion, not a presence/cost one.
+    # Look up shap_interaction_summary's own frame directly by name instead of dumping only the top-5 cumulative frames and substring-matching that truncated text:
+    # whether this frame lands in the top 5 depends on how much overhead competing frames (shap's TreeExplainer, matplotlib, sklearn tree-fit internals) accrue
+    # relative to it, which shifts across the shap/matplotlib versions CI's py3.9-3.13 matrix independently resolves -- a rank-fragile assertion, not a presence/cost
+    # one.
     matches = [key for key in stats.stats if key[2] == "shap_interaction_summary"]
     if not matches:
-        # CI-only (unreproducible locally on py3.14, observed on at least py3.13): cProfile
-        # sometimes drops the OUTERMOST profiled frame's own entry while every callee it invokes
-        # still shows up correctly with real cumtime (confirmed via this same failure's own dump
-        # of stats.stats -- every function shap_interaction_summary calls is present, just not
-        # shap_interaction_summary itself). Not a bug in the function (it plainly ran -- its
-        # callees prove that) or in this test's intent (bounding the profiled cost), just a
-        # profiler-implementation quirk on some CPython/cProfile version combination. Fall back to
-        # a callee that's ALWAYS reached unconditionally near the top of the function body -- its
-        # presence with real cumtime is equally strong evidence the function executed and was
-        # profiled, without depending on the flaky top-frame recording behavior.
+        # CI-only (unreproducible locally on py3.14, observed on at least py3.13): cProfile sometimes drops the OUTERMOST profiled frame's own entry while every callee it
+        # invokes still shows up correctly with real cumtime (confirmed via this same failure's own dump of stats.stats -- every function shap_interaction_summary calls
+        # is present, just not shap_interaction_summary itself). Not a bug in the function (it plainly ran -- its callees prove that) or in this test's intent (bounding
+        # the profiled cost), just a profiler-implementation quirk on some CPython/cProfile version combination. Fall back to a callee that's ALWAYS reached
+        # unconditionally near the top of the function body -- its presence with real cumtime is equally strong evidence the function executed and was profiled, without
+        # depending on the flaky top-frame recording behavior.
         matches = [key for key in stats.stats if key[2] == "_as_frame_and_names"]
     assert matches, f"neither shap_interaction_summary nor its _as_frame_and_names callee are in the profile: {sorted(stats.stats.keys())[:20]}"
     _cc, _nc, _tt, cumtime, _callers = stats.stats[matches[0]]

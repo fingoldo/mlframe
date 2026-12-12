@@ -1,8 +1,6 @@
-"""Regression tests for MEDIUM findings of the 2026-05-17 audit
-(feature_handling/ scope, wave 3).
+"""Regression tests for MEDIUM findings of the 2026-05-17 audit (feature_handling/ scope, wave 3).
 
-Each test pins a specific bug surfaced by the audit. Tests must fail
-on pre-fix code and pass on post-fix.
+Each test pins a specific bug surfaced by the audit. Tests must fail on pre-fix code and pass on post-fix.
 """
 
 from __future__ import annotations
@@ -20,10 +18,8 @@ import pytest
 
 
 def test_m_fh_01_secret_field_no_false_positive_on_tokenizer() -> None:
-    """Pre-fix substring matching flagged ``tokenizer``, ``monkey``, ``author``,
-    ``keychain`` as secret-bearing because the patterns ``token`` / ``key`` /
-    ``auth`` appeared as substrings. Post-fix uses whole-token matching after
-    splitting on non-alphanumerics so only true secret-bearing names trigger.
+    """Pre-fix substring matching flagged ``tokenizer``, ``monkey``, ``author``, ``keychain`` as secret-bearing because the patterns ``token`` / ``key`` / ``auth``
+    appeared as substrings. Post-fix uses whole-token matching after splitting on non-alphanumerics so only true secret-bearing names trigger.
     """
     from mlframe.training.feature_handling.providers import _is_secret_field
 
@@ -51,10 +47,8 @@ def test_m_fh_01_secret_field_no_false_positive_on_tokenizer() -> None:
 
 
 def test_m_fh_02_scrub_recursive_into_nested_dicts() -> None:
-    """Pre-fix ``_scrub_dict`` only walked the top-level params dict, so a
-    secret stored under ``params['headers']['Authorization']`` leaked through
-    ``model_dump`` / ``__repr__``. Post-fix recurses into nested dicts AND
-    lists of dicts."""
+    """Pre-fix ``_scrub_dict`` only walked the top-level params dict, so a secret stored under ``params['headers']['Authorization']`` leaked through ``model_dump`` /
+    ``__repr__``. Post-fix recurses into nested dicts AND lists of dicts."""
     from mlframe.training.feature_handling.providers import EmbeddingProvider
 
     p = EmbeddingProvider(
@@ -82,9 +76,8 @@ def test_m_fh_02_scrub_recursive_into_nested_dicts() -> None:
 
 
 def test_m_fh_02_signature_stable_across_nested_secret_change() -> None:
-    """The signature property hashes scrubbed params; a swapped nested secret
-    must not change the cache signature (matches the documented R2-6 invariant
-    for top-level secrets)."""
+    """The signature property hashes scrubbed params; a swapped nested secret must not change the cache signature (matches the documented R2-6 invariant for top-level
+    secrets)."""
     from mlframe.training.feature_handling.providers import EmbeddingProvider
 
     p1 = EmbeddingProvider(
@@ -106,9 +99,8 @@ def test_m_fh_02_signature_stable_across_nested_secret_change() -> None:
 
 
 def test_m_fh_03_from_uri_url_decodes_model_name() -> None:
-    """Pre-fix the model name kept literal ``%2F`` / ``%20`` because we never
-    invoked ``urllib.parse.unquote`` on it. Post-fix the stored model field is
-    the decoded form."""
+    """Pre-fix the model name kept literal ``%2F`` / ``%20`` because we never invoked ``urllib.parse.unquote`` on it. Post-fix the stored model field is the decoded
+    form."""
     from mlframe.training.feature_handling.providers import EmbeddingProvider
 
     p = EmbeddingProvider.from_uri("hf://BAAI%2Fbge-small-en-v1.5")
@@ -125,13 +117,10 @@ def test_m_fh_03_from_uri_url_decodes_model_name() -> None:
 
 
 def test_m_fh_04_evict_to_caps_fast_path_under_entry_cap() -> None:
-    """Pre-fix ``_evict_to_caps`` did ``os.listdir`` + per-entry ``stat`` on
-    every write even when no eviction was needed. Post-fix short-circuits
-    when the sidecar entry count is already at-or-below ``max_entries`` and
-    ``max_size_mb`` is unset.
+    """Pre-fix ``_evict_to_caps`` did ``os.listdir`` + per-entry ``stat`` on every write even when no eviction was needed. Post-fix short-circuits when the sidecar
+    entry count is already at-or-below ``max_entries`` and ``max_size_mb`` is unset.
 
-    We patch ``os.listdir`` to count calls; with the fast path active on
-    writes well under the cap, ``listdir`` should not fire during evict.
+    We patch ``os.listdir`` to count calls; with the fast path active on writes well under the cap, ``listdir`` should not fire during evict.
     """
     from mlframe.training.feature_handling import cache_backend as cb_mod
 
@@ -141,8 +130,7 @@ def test_m_fh_04_evict_to_caps_fast_path_under_entry_cap() -> None:
         for i in range(5):
             backend.write(f"k{i}", b"x" * 8)
 
-        # Count listdir calls inside _evict_to_caps. We patch the module's
-        # os.listdir reference for the duration of the next write.
+        # Count listdir calls inside _evict_to_caps. We patch the module's os.listdir reference for the duration of the next write.
         calls = {"n": 0}
         orig_listdir = cb_mod.os.listdir
 
@@ -157,9 +145,8 @@ def test_m_fh_04_evict_to_caps_fast_path_under_entry_cap() -> None:
         finally:
             cb_mod.os.listdir = orig_listdir
 
-        # Fast-path means _evict_to_caps does not invoke listdir when the
-        # entry count is well under the cap. ``list_keys`` would also call
-        # listdir, but the write path does not.
+        # Fast-path means _evict_to_caps does not invoke listdir when the entry count is well under the cap. ``list_keys`` would also call listdir, but the write path
+        # does not.
         assert calls["n"] == 0, f"_evict_to_caps invoked os.listdir under the cap; expected fast-path. calls={calls['n']}"
 
 
@@ -197,9 +184,8 @@ def test_m_fh_04_eviction_still_works_when_over_cap(monkeypatch) -> None:
 
 
 def test_m_fh_05_fp_cache_key_includes_column_signature() -> None:
-    """Pre-fix key was ``(id(df), n_cols)``; two frames with the same column
-    count but different schemas could collide under id-recycling. Post-fix
-    the key triples in the column-name tuple hash."""
+    """Pre-fix key was ``(id(df), n_cols)``; two frames with the same column count but different schemas could collide under id-recycling. Post-fix the key triples in
+    the column-name tuple hash."""
     from mlframe.training.feature_handling import fingerprint as fp_mod
 
     # Synthetic stand-in objects so we can control id() exactly.
@@ -223,11 +209,8 @@ def test_m_fh_05_fp_cache_key_includes_column_signature() -> None:
     )
     fp_mod._fp_cache_put(a, fp, n_sample=len(a))
 
-    # If b's id collided with a's (which can happen after `del a` in real
-    # code), the pre-fix key (id, n_cols) would return a stale hit.
-    # Post-fix the column-name digest prevents that.
-    # We can't easily force id collisions, but we can verify the key
-    # function returns different tuples for same-id-same-len-different-cols.
+    # If b's id collided with a's (which can happen after `del a` in real code), the pre-fix key (id, n_cols) would return a stale hit. Post-fix the column-name
+    # digest prevents that. We can't easily force id collisions, but we can verify the key function returns different tuples for same-id-same-len-different-cols.
     key_a = fp_mod._fp_cache_key(a, n_sample=len(a))
     key_b = fp_mod._fp_cache_key(b, n_sample=len(b))
     assert key_a is not None
@@ -241,11 +224,9 @@ def test_m_fh_05_fp_cache_key_includes_column_signature() -> None:
 
 
 def test_m_fh_06_fit_transform_does_not_swallow_unrelated_typeerror() -> None:
-    """Pre-fix the blanket ``except (AttributeError, TypeError)`` in
-    ``CustomHandler.fit_transform`` swallowed any TypeError raised inside the
-    underlying transformer, silently demoting to fit+transform and re-running
-    the broken call. Post-fix only the y-signature-mismatch TypeError is
-    caught; other TypeErrors propagate so the operator sees the real bug.
+    """Pre-fix the blanket ``except (AttributeError, TypeError)`` in ``CustomHandler.fit_transform`` swallowed any TypeError raised inside the underlying transformer,
+    silently demoting to fit+transform and re-running the broken call. Post-fix only the y-signature-mismatch TypeError is caught; other TypeErrors propagate so the
+    operator sees the real bug.
     """
     from mlframe.training.feature_handling.custom_handler import CustomHandler
     from mlframe.training.feature_handling.handlers import CustomParams
@@ -314,11 +295,8 @@ def test_m_fh_06_fit_transform_still_falls_back_on_signature_mismatch() -> None:
 
 
 def test_m_fh_07_column_to_string_list_covers_full_range() -> None:
-    """Pre-fix the integer-step formula ``step = max(1, n // max_sample)``
-    silently truncated to the head of the column when ``n`` was between
-    ``max_sample`` and ``2 * max_sample`` (e.g. n=15_000, step=1, took the
-    first 10_000). Post-fix ``np.linspace`` spreads the sample over [0, n-1]
-    so the last row is always reachable.
+    """Pre-fix the integer-step formula ``step = max(1, n // max_sample)`` silently truncated to the head of the column when ``n`` was between ``max_sample`` and ``2 *
+    max_sample`` (e.g. n=15_000, step=1, took the first 10_000). Post-fix ``np.linspace`` spreads the sample over [0, n-1] so the last row is always reachable.
     """
     pl = pytest.importorskip("polars")
     from mlframe.training.feature_handling.text_detection import _column_to_string_list
@@ -340,11 +318,8 @@ def test_m_fh_07_column_to_string_list_covers_full_range() -> None:
 
 
 def test_m_fh_08_prewarm_dedupes_under_concurrent_callers() -> None:
-    """Pre-fix the future cache lookup, submit, and store were three separate
-    steps with no lock - two threads hitting a fresh signature could each
-    submit a load job (which on a GPU doubles the VRAM peak). Post-fix the
-    triple is under ``_REGISTRY_LOCK``; only one Future per signature is
-    submitted.
+    """Pre-fix the future cache lookup, submit, and store were three separate steps with no lock - two threads hitting a fresh signature could each submit a load job
+    (which on a GPU doubles the VRAM peak). Post-fix the triple is under ``_REGISTRY_LOCK``; only one Future per signature is submitted.
     """
     from mlframe.training.feature_handling import registry as reg_mod
 

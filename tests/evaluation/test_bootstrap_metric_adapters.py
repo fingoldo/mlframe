@@ -1,10 +1,8 @@
-"""Tests for ``mlframe.evaluation._bootstrap_metric_adapters`` -- shared Brier/log-loss adapters
-consolidated specifically to prevent two independent copies (training.honest_diagnostics and its bench
-harness) from silently drifting apart. Previously had zero direct test coverage.
+"""Tests for ``mlframe.evaluation._bootstrap_metric_adapters`` -- shared Brier/log-loss adapters consolidated specifically to prevent two independent copies
+(training.honest_diagnostics and its bench harness) from silently drifting apart. Previously had zero direct test coverage.
 
-The per-row variants (``ll_per_row``/``brier_per_row``) exist to feed a closed-form O(n) BCa jackknife --
-their defining contract is that their MEAN equals the aggregate ``log_loss``/``brier`` these same adapters
-compute, since the jackknife derivation depends on that equivalence.
+The per-row variants (``ll_per_row``/``brier_per_row``) exist to feed a closed-form O(n) BCa jackknife -- their defining contract is that their MEAN equals the
+aggregate ``log_loss``/``brier`` these same adapters compute, since the jackknife derivation depends on that equivalence.
 """
 
 from __future__ import annotations

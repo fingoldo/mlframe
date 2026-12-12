@@ -1,48 +1,33 @@
 """Layer 83 biz_value: 10-MECHANISM x 7-DATASET SHOWDOWN.
 
-Layer 29 pinned 5 sklearn toy datasets vs. ONE hybrid orth-poly knob
-(``fe_hybrid_orth_enable``, default ``plug_in`` scorer). Layers 65..74
-shipped alternative selection mechanisms (KSG, copula, dCor, HSIC, JMIM,
-TC, CMIM). Layers 81/82 shipped parametric pre-selection (Lasso,
-ElasticNet). Each was independently validated on synthetic fixtures.
+Layer 29 pinned 5 sklearn toy datasets vs. ONE hybrid orth-poly knob (``fe_hybrid_orth_enable``, default ``plug_in`` scorer). Layers 65..74 shipped alternative
+selection mechanisms (KSG, copula, dCor, HSIC, JMIM, TC, CMIM). Layers 81/82 shipped parametric pre-selection (Lasso, ElasticNet). Each was independently
+validated on synthetic fixtures.
 
-Layer 83 closes the loop on REAL data: rerun L29's 5 datasets PLUS 2 new
-ones (load_digits, fetch_california_housing) and BENCHMARK every dataset
-against every selection mechanism in {plug_in, ksg, copula, dcor, hsic,
-jmim, tc, cmim, lasso, elasticnet}. The hybrid orth-poly FE pipeline is
-always on; the only moving piece per cell is which scorer / pre-selector
-gates the engineered columns.
+Layer 83 closes the loop on REAL data: rerun L29's 5 datasets PLUS 2 new ones (load_digits, fetch_california_housing) and BENCHMARK every dataset against every
+selection mechanism in {plug_in, ksg, copula, dcor, hsic, jmim, tc, cmim, lasso, elasticnet}. The hybrid orth-poly FE pipeline is always on; the only moving
+piece per cell is which scorer / pre-selector gates the engineered columns.
 
 Contracts pinned
 ----------------
 
-* TestMechanismOnEveryDataset: every (dataset, mechanism) cell completes
-  fit + transform + downstream sklearn score without raising. The full
-  7x10=70 matrix is materialised in a session-scoped fixture so all
-  contracts read from the same numbers.
+* TestMechanismOnEveryDataset: every (dataset, mechanism) cell completes fit + transform + downstream sklearn score without raising. The full 7x10=70 matrix is
+  materialised in a session-scoped fixture so all contracts read from the same numbers.
 
-* TestPerDatasetAtLeastOneMechanismMatchesBaseline: for every dataset,
-  the BEST of the 10 mechanism scores must >= baseline_score - tolerance.
-  This is the "the toolkit is at least useful" contract: across the 10
-  mechanisms there must exist at least one that does not regress.
+* TestPerDatasetAtLeastOneMechanismMatchesBaseline: for every dataset, the BEST of the 10 mechanism scores must >= baseline_score - tolerance. This is the "the
+  toolkit is at least useful" contract: across the 10 mechanisms there must exist at least one that does not regress.
 
-* TestPerDatasetBestMechanismDocumented: the per-dataset best-mechanism
-  is recorded via ``_get_best_mechanism(dataset_name)`` so future layers
-  can compare the leaderboard for regressions in either direction.
+* TestPerDatasetBestMechanismDocumented: the per-dataset best-mechanism is recorded via ``_get_best_mechanism(dataset_name)`` so future layers can compare the
+  leaderboard for regressions in either direction.
 
-* TestLinearDatasetMechanismTieBand: on linear-friendly datasets
-  (breast_cancer, iris, wine, diabetes) at least 5 mechanisms tie within
-  0.02 of the best-mechanism score. Sanity: when the signal is linear,
-  every reasonable dependence scorer should rank the same engineered
-  columns first.
+* TestLinearDatasetMechanismTieBand: on linear-friendly datasets (breast_cancer, iris, wine, diabetes) at least 5 mechanisms tie within 0.02 of the
+  best-mechanism score. Sanity: when the signal is linear, every reasonable dependence scorer should rank the same engineered columns first.
 
-* TestRosterAtLeast82PriorLayers: at least 82 prior layer test modules
-  exist on disk (L6..L82 = 77 files counted under tests/feature_selection
+* TestRosterAtLeast82PriorLayers: at least 82 prior layer test modules exist on disk (L6..L82 = 77 files counted under tests/feature_selection
   + the implicit L1..L5 missing from disk). Discoverability gate.
 
-* TestCombinedAllOnSmoke: enable EVERY hybrid_orth* + scorer flag in MRMR
-  and fit on the largest dataset under 300s without engineered-name
-  collisions in transform().
+* TestCombinedAllOnSmoke: enable EVERY hybrid_orth* + scorer flag in MRMR and fit on the largest dataset under 300s without engineered-name collisions in
+  transform().
 
 NEVER xfail.
 
@@ -75,11 +60,9 @@ from sklearn.preprocessing import StandardScaler
 
 warnings.filterwarnings("ignore")
 
-# 70-cell (7 dataset x 10 mechanism) real-data benchmark, materialised once in a module-scoped
-# fixture -- a single cell alone (real fetch_california_housing rows against a nonparametric
-# mechanism such as KSG/HSIC/copula) can exceed 900s even on a quiet host, let alone all 70 under
-# CI's tightened --timeout=300. Never fit under CI's default matrix; excluded like the rest of this
-# codebase's other real-data benchmark suites via `-m "not slow"`.
+# 70-cell (7 dataset x 10 mechanism) real-data benchmark, materialised once in a module-scoped fixture -- a single cell alone (real fetch_california_housing rows
+# against a nonparametric mechanism such as KSG/HSIC/copula) can exceed 900s even on a quiet host, let alone all 70 under CI's tightened --timeout=300. Never fit
+# under CI's default matrix; excluded like the rest of this codebase's other real-data benchmark suites via `-m "not slow"`.
 pytestmark = pytest.mark.slow
 
 
@@ -95,9 +78,8 @@ R2_TOLERANCE = 0.05
 # FE-quality failure -- see TestPerDatasetAtLeastOneMechanismMatchesBaseline). 0.05 clears the inherent single-feature-vs-four-
 # feature iris gap (0.026) with margin while still tripping a genuine engineered-noise crash (which regresses by >= 0.10).
 CATASTROPHIC_TOLERANCE = 0.05
-# Tie-band: how many mechanisms must finish within this of the best on
-# linear datasets. Wider than ACC_TOLERANCE because some scorers (e.g.
-# HSIC, dCor) are stochastic via sampling.
+# Tie-band: how many mechanisms must finish within this of the best on linear datasets. Wider than ACC_TOLERANCE because some scorers (e.g. HSIC, dCor) are
+# stochastic via sampling.
 LINEAR_TIE_BAND = 0.02
 LINEAR_TIE_BAND_R2 = 0.05
 LINEAR_TIE_MIN_COUNT = 5
@@ -128,13 +110,10 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _mechanism_kwargs(mechanism: str) -> dict:
-    """Return the ctor overrides that enable ONE selection mechanism on
-    top of the always-on hybrid orth-poly base.
+    """Return the ctor overrides that enable ONE selection mechanism on top of the always-on hybrid orth-poly base.
 
-    ``plug_in`` is the default base scorer: hybrid orth on, no alternate
-    mechanism flag. The other 9 each flip exactly one ``_enable``
-    flag. The hybrid orth knob is always on so the engineered columns
-    exist for the alternate scorer to rank.
+    ``plug_in`` is the default base scorer: hybrid orth on, no alternate mechanism flag. The other 9 each flip exactly one ``_enable`` flag. The hybrid orth knob is
+    always on so the engineered columns exist for the alternate scorer to rank.
     """
     base = dict(
         fe_hybrid_orth_enable=True,
@@ -205,22 +184,17 @@ def _load_make_classification():
 
 
 def _load_digits():
-    """10-class image dataset (n=1797, p=64). Subsample to 600 rows for
-    cell runtime budget; the relative ranking across mechanisms stays
-    intact on the subsample.
-    """
+    """10-class image dataset (n=1797, p=64). Subsample to 600 rows for cell runtime budget; the relative ranking across mechanisms stays intact on the subsample."""
     d = load_digits(as_frame=True)
     X = d.data.iloc[:600].reset_index(drop=True)
     y = d.target.iloc[:600].reset_index(drop=True)
-    # Drop zero-variance columns (always-black image corners) to avoid
-    # MRMR refusing every engineered candidate downstream.
+    # Drop zero-variance columns (always-black image corners) to avoid MRMR refusing every engineered candidate downstream.
     keep = [c for c in X.columns if X[c].nunique() > 1]
     return X[keep], y, "classification"
 
 
 def _load_california_housing():
-    """High-n regression (n=20640, p=8). Subsample to 1500 rows for
-    cell runtime budget while keeping enough samples for stable holdout
+    """High-n regression (n=20640, p=8). Subsample to 1500 rows for cell runtime budget while keeping enough samples for stable holdout
     R^2.
     """
     c = fetch_california_housing(as_frame=True)
@@ -274,18 +248,13 @@ def _score(X_tr, y_tr, X_te, y_te, *, task: str) -> float:
 
 
 def _baseline_score(X, y, *, task: str) -> float:
-    """Score with the raw input X (no MRMR / no hybrid). This is the
-    "do nothing" reference each mechanism must come within tolerance of.
-    """
+    """Score with the raw input X (no MRMR / no hybrid). This is the "do nothing" reference each mechanism must come within tolerance of."""
     X_tr, X_te, y_tr, y_te = _split(X, y, task=task)
     return _score(X_tr, y_tr, X_te, y_te, task=task)
 
 
 def _mechanism_score(X, y, *, task: str, mechanism: str) -> tuple[float, int, float]:
-    """Fit MRMR with the given mechanism on the train half, transform
-    train + holdout, fit downstream sklearn estimator, return
-    (score, support_size, fit_seconds).
-    """
+    """Fit MRMR with the given mechanism on the train half, transform train + holdout, fit downstream sklearn estimator, return (score, support_size, fit_seconds)."""
     X_tr, X_te, y_tr, y_te = _split(X, y, task=task)
     m = _make_mrmr(**_mechanism_kwargs(mechanism))
     t0 = time.perf_counter()
@@ -307,8 +276,7 @@ def _mechanism_score(X, y, *, task: str, mechanism: str) -> tuple[float, int, fl
 @pytest.fixture(scope="module")
 def matrix():
     """Return ``{dataset: {'task': str, 'baseline': float, 'mech': {mech:
-    {'score': float, 'size': int, 'dt': float}}}}`` populated by running
-    each cell exactly once.
+    {'score': float, 'size': int, 'dt': float}}}}`` populated by running each cell exactly once.
     """
     out: dict = {}
     for ds_name, loader in DATASET_LOADERS.items():
@@ -380,17 +348,14 @@ class TestPerDatasetAtLeastOneMechanismMatchesBaseline:
           (>= half of n_raw). Here the engineered columns compete on equal footing, so a regression beyond ``tol`` would be a real
           FE-quality failure (engineered noise displacing genuine signal). The tight ``tol`` (0.02 acc / 0.05 R^2) applies.
 
-        * Selection-budget-limited regime -- MRMR's redundancy screen legitimately collapses the support to FAR fewer features
-          than the all-features baseline uses (< half of n_raw). The gap to the all-features baseline is then a property of the
-          SELECTION BUDGET, not of FE quality: no choice of mechanism re-ranks engineered columns into a support that is held to
-          one feature. The canonical case is iris (n=150, 4 highly-correlated clean features): every one of the 10 mechanisms
-          selects the single highest-MI feature ``petal width`` (MI 0.9187 vs petal length 0.9005 -- a near-tie the in-sample
-          plug-in MI resolves toward width) and scores 0.9474, exactly 0.026 below the 4-feature baseline 0.9737. petal length
-          ALONE would have scored 1.0, but on n=150 the MI-winner is not the holdout-winner -- a high-variance selection artefact
-          on a tiny dataset, not engineered noise. FE cannot close a single-feature-vs-four-feature gap, so the contract here is
-          the weaker (but still falsifiable) "no CATASTROPHIC regression": the best mechanism must stay within
-          ``CATASTROPHIC_TOLERANCE`` of the baseline. A genuine FE-quality failure -- engineered noise crashing the score -- still
-          trips this wider bar.
+        * Selection-budget-limited regime -- MRMR's redundancy screen legitimately collapses the support to FAR fewer features than the all-features baseline uses (<
+          half of n_raw). The gap to the all-features baseline is then a property of the SELECTION BUDGET, not of FE quality: no choice of mechanism re-ranks engineered
+          columns into a support that is held to one feature. The canonical case is iris (n=150, 4 highly-correlated clean features): every one of the 10 mechanisms
+          selects the single highest-MI feature ``petal width`` (MI 0.9187 vs petal length 0.9005 -- a near-tie the in-sample plug-in MI resolves toward width) and scores
+          0.9474, exactly 0.026 below the 4-feature baseline 0.9737. petal length ALONE would have scored 1.0, but on n=150 the MI-winner is not the holdout-winner -- a
+          high-variance selection artefact on a tiny dataset, not engineered noise. FE cannot close a single-feature-vs-four-feature gap, so the contract here is the
+          weaker (but still falsifiable) "no CATASTROPHIC regression": the best mechanism must stay within ``CATASTROPHIC_TOLERANCE`` of the baseline. A genuine
+          FE-quality failure -- engineered noise crashing the score -- still trips this wider bar.
         """
         regressions: list[str] = []
         for ds, payload in matrix.items():
@@ -426,9 +391,7 @@ class TestPerDatasetAtLeastOneMechanismMatchesBaseline:
 
 
 def _get_best_mechanism(matrix: dict, dataset_name: str) -> str:
-    """Return the per-dataset best-scoring mechanism. Ties broken by the
-    MECHANISMS roster order (deterministic).
-    """
+    """Return the per-dataset best-scoring mechanism. Ties broken by the MECHANISMS roster order (deterministic)."""
     cells = matrix[dataset_name]["mech"]
     best_mech = None
     best_score = float("-inf")
@@ -453,8 +416,7 @@ class TestPerDatasetBestMechanismDocumented:
 
     def test_best_mechanism_score_geq_median(self, matrix):
         """Sanity: the documented best per-dataset must be >= the median
-        across the 10 mechanisms (catches a future regression where the
-        winner accidentally becomes a bottom-half scorer).
+        across the 10 mechanisms (catches a future regression where the winner accidentally becomes a bottom-half scorer).
         """
         below_median: list[str] = []
         for ds in DATASET_LOADERS:
@@ -480,18 +442,12 @@ class TestLinearDatasetMechanismTieBand:
         self,
         matrix,
     ):
-        """On the linear-friendly datasets there exists a cluster of at
-        least ``LINEAR_TIE_MIN_COUNT`` mechanisms within
-        ``LINEAR_TIE_BAND`` of each other. Sanity that the 10 mechanisms
-        aren't producing wildly divergent rankings when the signal is
-        linear / additive.
+        """On the linear-friendly datasets there exists a cluster of at least ``LINEAR_TIE_MIN_COUNT`` mechanisms within ``LINEAR_TIE_BAND`` of each other. Sanity that the
+        10 mechanisms aren't producing wildly divergent rankings when the signal is linear / additive.
 
-        Clustering is "any anchor mechanism whose score window
-        ``[s, s+band]`` contains >= 5 mechanisms" -- it does NOT require
-        the cluster to include the per-dataset BEST score, because the
-        winning mechanism can occasionally pull ahead of the pack (e.g.
-        on iris, jmim/tc/cmim hit 1.0 while 7 others tie at 0.9737; the
-        7-strong tied cluster is the sanity signal).
+        Clustering is "any anchor mechanism whose score window ``[s, s+band]`` contains >= 5 mechanisms" -- it does NOT require the cluster to include the per-dataset
+        BEST score, because the winning mechanism can occasionally pull ahead of the pack (e.g. on iris, jmim/tc/cmim hit 1.0 while 7 others tie at 0.9737; the 7-strong
+        tied cluster is the sanity signal).
         """
         violations: list[str] = []
         for ds in LINEAR_DATASETS:
@@ -526,20 +482,17 @@ class TestRosterAtLeast82PriorLayers:
         # The layer modules + themed subpackages live under tests/feature_selection/mrmr/biz_val/ after
         # the test-tree restructure; anchor on that dir (not the old flat feature_selection root).
         root = next(p for p in Path(__file__).parents if p.name == "biz_val")
-        # Silent-delete floor: the biz_value test-module roster on disk (flat + themed-subpackage
-        # submodules, some consolidated under non-layerN names) must not shrink below the shipped
-        # floor; a glob count is the direct guard, independent of docstring provenance markers.
-        # All test_layer<N>.py files were renamed to descriptive names (no layerN token left in any
-        # filename), so this no longer parses layer numbers out of filenames -- the module count is
-        # both the floor guard and the highest-layer proxy (module count only grows over time).
+        # Silent-delete floor: the biz_value test-module roster on disk (flat + themed-subpackage submodules, some consolidated under non-layerN names) must not shrink
+        # below the shipped floor; a glob count is the direct guard, independent of docstring provenance markers. All test_layer<N>.py files were renamed to descriptive
+        # names (no layerN token left in any filename), so this no longer parses layer numbers out of filenames -- the module count is both the floor guard and the
+        # highest-layer proxy (module count only grows over time).
         module_count = len(sorted(root.glob("test_biz_value_*.py"))) + len(sorted(root.glob("test_biz_value_mrmr_*/test_*.py")))
         assert module_count >= 110, f"biz_value test-module roster shrank to {module_count} (floor 110)."
 
     def test_layer29_module_present_for_baseline_reference(self):
         """Layer 29's baseline reference module is present, flat or relocated."""
-        # The layer modules + themed subpackages live under tests/feature_selection/mrmr/biz_val/ after
-        # the test-tree restructure; anchor on that dir (not the old flat feature_selection root).
-        # Import the reference module rather than checking a path: an import proves the module loads, a path check passes for a broken module.
+        # The layer modules + themed subpackages live under tests/feature_selection/mrmr/biz_val/ after the test-tree restructure; anchor on that dir (not the old flat
+        # feature_selection root). Import the reference module rather than checking a path: an import proves the module loads, a path check passes for a broken module.
         import importlib
 
         root = next(p for p in Path(__file__).parents if p.name == "biz_val")
@@ -579,9 +532,8 @@ class TestCombinedAllOnSmoke:
 
     @pytest.mark.hang_guard
     def test_combined_all_on_fit_and_transform_complete_on_largest_dataset(self):
-        """The largest L83 dataset is ``digits`` (subsampled to 600x64).
-        With every mechanism flag on, fit + transform must complete and keep at least one column.
-        Runtime is bounded by the ``hang_guard`` marker, not by a wall-clock assertion.
+        """The largest L83 dataset is ``digits`` (subsampled to 600x64). With every mechanism flag on, fit + transform must complete and keep at least one column. Runtime
+        is bounded by the ``hang_guard`` marker, not by a wall-clock assertion.
         """
         X, y, _task = _load_digits()
         m = _make_mrmr(**_all_mechanisms_on_kwargs())
@@ -591,11 +543,8 @@ class TestCombinedAllOnSmoke:
         assert Xt.shape[1] > 0, "combined all-on transform produced 0 columns; FE-compose dropped every candidate"
 
     def test_combined_all_on_no_engineered_name_collisions(self):
-        """When every scorer flag is on, the FE-compose stage must NOT
-        produce duplicate column names in the transformed frame. Name
-        collisions would mean two different recipes mapped to the same
-        ``engineered_col`` label, which would silently lose information
-        downstream.
+        """When every scorer flag is on, the FE-compose stage must NOT produce duplicate column names in the transformed frame. Name collisions would mean two different
+        recipes mapped to the same ``engineered_col`` label, which would silently lose information downstream.
         """
         X, y, _task = _load_make_classification()
         # Subsample for runtime.
@@ -620,10 +569,8 @@ class TestMatrixProvenance:
     # the 70-cell showdown matrix runs about 70 full fits and exceeds the default 900 s
     @pytest.mark.timeout(3600)
     def test_print_matrix(self, matrix, capsys):
-        """Emit the full 7x10 matrix to stdout so the Layer 83 report can
-        cite verbatim numbers. The assertions only check that every cell
-        is finite (delegated to Contract 1); this test exists to surface
-        the numbers themselves.
+        """Emit the full 7x10 matrix to stdout so the Layer 83 report can cite verbatim numbers. The assertions only check that every cell is finite (delegated to Contract
+        1); this test exists to surface the numbers themselves.
         """
         lines = []
         # Header.

@@ -1,20 +1,16 @@
 """KTC crossover for the maxT permutation-null SHUFFLE-GENERATION backend (large-n lever, 2026-06-24).
 
-The order-1 maxT floor (``_permutation_null.pooled_permutation_null_gain_floor``) pre-generates ``nperm``
-full-length target shuffles before its histogram+MI kernel runs. Profiling the F2 fit on a GTX 1050 Ti box
-showed this GENERATION - not the GPU/njit kernel - is the dominant LARGE-N cost: the sequential numpy
-``rng.shuffle`` loop scales O(nperm * n) and measured ~2.2s at n=600k / nperm=200 versus only ~0.29s for the
-njit histogram kernel it feeds (~88% of the floor wall, the single biggest large-n-specific reducible cost).
+The order-1 maxT floor (``_permutation_null.pooled_permutation_null_gain_floor``) pre-generates ``nperm`` full-length target shuffles before its histogram+MI
+kernel runs. Profiling the F2 fit on a GTX 1050 Ti box showed this GENERATION - not the GPU/njit kernel - is the dominant LARGE-N cost: the sequential numpy
+``rng.shuffle`` loop scales O(nperm * n) and measured ~2.2s at n=600k / nperm=200 versus only ~0.29s for the njit histogram kernel it feeds (~88% of the floor
+wall, the single biggest large-n-specific reducible cost).
 
-The K shuffles are mutually independent, so ``_permutation_null._gen_target_shuffles_par_njit`` parallelises
-the Fisher-Yates across permutations (per-row seed -> thread-count-independent, reproducible). Bench (8
-threads): 2.69s -> 1.00s at n=600k (2.7x), beating even the best GPU argsort-keys gen (1.4s chunked) with no
-GPU contention / OOM on a small card. The numba stream is a DIFFERENT (but valid uniform) draw sequence than
-numpy's, so the resulting floor is statistically equivalent but NOT byte-identical - per
-``feedback_use_kernel_tuning_cache_for_gpu`` / ``feedback_fastest_default_with_dispatch`` the engage/skip
-decision is NOT a hardcoded threshold: a ``kernel_tuner`` sweeps both backends over an (n, nperm) grid and
-records, per region, which is faster. The numba path engages ONLY where MEASURED faster (large n); otherwise
-the floor stays on the exact sequential numpy stream - which keeps the small-n canonical/F2 suite (N<=100k)
+The K shuffles are mutually independent, so ``_permutation_null._gen_target_shuffles_par_njit`` parallelises the Fisher-Yates across permutations (per-row seed
+-> thread-count-independent, reproducible). Bench (8 threads): 2.69s -> 1.00s at n=600k (2.7x), beating even the best GPU argsort-keys gen (1.4s chunked) with
+no GPU contention / OOM on a small card. The numba stream is a DIFFERENT (but valid uniform) draw sequence than numpy's, so the resulting floor is statistically
+equivalent but NOT byte-identical - per ``feedback_use_kernel_tuning_cache_for_gpu`` / ``feedback_fastest_default_with_dispatch`` the engage/skip decision is
+NOT a hardcoded threshold: a ``kernel_tuner`` sweeps both backends over an (n, nperm) grid and records, per region, which is faster. The numba path engages ONLY
+where MEASURED faster (large n); otherwise the floor stays on the exact sequential numpy stream - which keeps the small-n canonical/F2 suite (N<=100k)
 byte-stable in selection (the crossover sits well above those sizes, so they never take the numba branch).
 
 Equivalence: the two backends produce DIFFERENT permutations but each row is a true permutation of the same
@@ -33,9 +29,8 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-# (n, nperm) grid. n spans the small canonical sizes (where numpy wins / the suite must stay byte-stable) up
-# to the large-n regime where the parallel Fisher-Yates amortises its JIT + thread fan-out. nperm spans the
-# legacy 25 and the default 200. Default fallback keeps the legacy numpy stream (numba is opt-in-by-measure).
+# (n, nperm) grid. n spans the small canonical sizes (where numpy wins / the suite must stay byte-stable) up to the large-n regime where the parallel Fisher-Yates
+# amortises its JIT + thread fan-out. nperm spans the legacy 25 and the default 200. Default fallback keeps the legacy numpy stream (numba is opt-in-by-measure).
 _SHUFFLEGEN_SWEEP_N = [50_000, 100_000, 300_000, 600_000]
 _SHUFFLEGEN_SWEEP_NPERM = [25, 200]
 _SHUFFLEGEN_SALT = 1
@@ -44,9 +39,8 @@ _SHUFFLEGEN_SALT = 1
 def shufflegen_use_numba(n: int, nperm: int) -> bool:
     """Per-host engage decision for the parallel-njit shuffle generator, from the kernel_tuning_cache.
 
-    Returns ``True`` (use the parallel Fisher-Yates) only on a measured-faster cache hit; ``False`` on a miss /
-    no-numba / lookup failure (caller stays on the exact sequential numpy stream). Each axis snaps to the
-    nearest swept bucket."""
+    Returns ``True`` (use the parallel Fisher-Yates) only on a measured-faster cache hit; ``False`` on a miss / no-numba / lookup failure (caller stays on the exact
+    sequential numpy stream). Each axis snaps to the nearest swept bucket."""
     import os as _os
     _force = _os.environ.get("MLFRAME_FDR_SHUFFLEGEN", "")  # "numba" / "numpy" force (A/B + escape hatch)
     if _force == "numba":
@@ -94,9 +88,8 @@ def _shufflegen_numba(y, nperm):
 
 
 def _shufflegen_gpu(y, nperm):
-    """Device argsort-keys gen brought back to host for the sweep's permutation-invariant equivalence check.
-    Raises (caught by the sweep -> marked unavailable/slow) on a card without the VRAM for the (nperm, n)
-    key+order buffers, so a small-VRAM host never selects it."""
+    """Device argsort-keys gen brought back to host for the sweep's permutation-invariant equivalence check. Raises (caught by the sweep -> marked unavailable/slow) on
+    a card without the VRAM for the (nperm, n) key+order buffers, so a small-VRAM host never selects it."""
     import cupy as cp
 
     from ._permutation_null_resident import gen_target_shuffles_cupy
@@ -114,9 +107,8 @@ def shufflegen_use_gpu(n: int, nperm: int, *, operands: object = None) -> bool:
     uses the host gen). ``MLFRAME_FDR_SHUFFLEGEN=gpu`` forces it for an A/B."""
     import os as _os
 
-    # The global GPU opt-out outranks the tuning cache, STRICT mode, and even the explicit
-    # MLFRAME_FDR_SHUFFLEGEN=gpu force - matching the convention the other GPU entry points follow, where a
-    # run that declared "no GPU" wins over any narrower request to use one.
+    # The global GPU opt-out outranks the tuning cache, STRICT mode, and even the explicit MLFRAME_FDR_SHUFFLEGEN=gpu force - matching the convention the other GPU
+    # entry points follow, where a run that declared "no GPU" wins over any narrower request to use one.
     from ._gpu_policy import gpu_globally_disabled
 
     if gpu_globally_disabled():
@@ -126,12 +118,10 @@ def shufflegen_use_gpu(n: int, nperm: int, *, operands: object = None) -> bool:
         return True
     if _force in ("numba", "numpy"):
         return False
-    # STRICT GPU-RESIDENT (no KTC on this path): the residency contract is 100% device data+kernels, wall-loss
-    # on a weak card ACCEPTED. ``permnull_use_resident`` already forces the resident floor under STRICT; the
-    # shuffle-gen must match or the (nperm,n) y_perms matrix is host-generated then uploaded (a bulk H2D that
-    # violates residency). The device argsort-keys gen yields a statistically-equivalent uniform null (each row
-    # a true permutation) -> selection-equivalent (not byte-identical); the resident gen self-guards to a host
-    # fallback if VRAM is short, so this never crashes. Verified F2 selection unchanged.
+    # STRICT GPU-RESIDENT (no KTC on this path): the residency contract is 100% device data+kernels, wall-loss on a weak card ACCEPTED. ``permnull_use_resident``
+    # already forces the resident floor under STRICT; the shuffle-gen must match or the (nperm,n) y_perms matrix is host-generated then uploaded (a bulk H2D that
+    # violates residency). The device argsort-keys gen yields a statistically-equivalent uniform null (each row a true permutation) -> selection-equivalent (not
+    # byte-identical); the resident gen self-guards to a host fallback if VRAM is short, so this never crashes. Verified F2 selection unchanged.
     try:
         from ._fe_gpu_strict import fe_gpu_strict_enabled
         if fe_gpu_strict_enabled(n=int(n)):
@@ -150,9 +140,8 @@ def shufflegen_use_gpu(n: int, nperm: int, *, operands: object = None) -> bool:
 
 
 def _run_shufflegen_sweep() -> list:
-    """Time the sequential numpy stream vs the parallel njit Fisher-Yates across the (n, nperm) grid; faster
-    EQUIVALENT wins per region. Both yield true uniform permutations, so the per-row sorted multiset is
-    IDENTICAL between backends -> equivalence holds exactly and the sweep ranks by WALL."""
+    """Time the sequential numpy stream vs the parallel njit Fisher-Yates across the (n, nperm) grid; faster EQUIVALENT wins per region. Both yield true uniform
+    permutations, so the per-row sorted multiset is IDENTICAL between backends -> equivalence holds exactly and the sweep ranks by WALL."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     variants = {"numpy": _shufflegen_numpy, "numba": _shufflegen_numba, "gpu": _shufflegen_gpu}

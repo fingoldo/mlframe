@@ -1,7 +1,6 @@
 """Comprehensive integration tests for Polars+Enum prod-like flows.
 
-The 2026-04-22 LGB 'HOURLY' crash slipped past 1780 existing tests because
-none of them combined:
+The 2026-04-22 LGB 'HOURLY' crash slipped past 1780 existing tests because none of them combined:
     * Polars input
     * pl.Enum cat_features
     * full train_mlframe_models_suite pipeline
@@ -31,9 +30,8 @@ This file plugs the hole with a parametrized integration matrix:
     * second run of identical config loads cached model (no retrain)
     * second run with different cat layout invalidates cache (schema hash)
 
-Tests are deliberately small (n=600-800) so the entire file completes in
-~5-10 minutes locally while still exercising every code path that can
-silently degrade Polars dtypes to numpy.
+Tests are deliberately small (n=600-800) so the entire file completes in ~5-10 minutes locally while still exercising every code path that can silently degrade
+Polars dtypes to numpy.
 """
 
 import logging
@@ -56,9 +54,8 @@ logger = logging.getLogger(__name__)
 def _lean_output_config(tmp_path) -> OutputConfig:
     """OutputConfig with chart rendering + the one cross-validated-classifier diagnostic disabled.
 
-    None of this file's tests read chart output or a diagnostics-registry entry -- only the
-    returned model dict's structure. Same fix class already validated on test_bizvalue_imbalance_grid.py
-    / test_bizvalue_calibration_ensemble.py / test_pzad_ensemble_knobs_e2e.py this session.
+    None of this file's tests read chart output or a diagnostics-registry entry -- only the returned model dict's structure. Same fix class already validated on
+    test_bizvalue_imbalance_grid.py / test_bizvalue_calibration_ensemble.py / test_pzad_ensemble_knobs_e2e.py this session.
     """
     return OutputConfig(
         data_dir=str(tmp_path),
@@ -132,8 +129,7 @@ def _polars_frame_with_nulls(n: int = 800, seed: int = 1) -> pl.DataFrame:
 
 
 def _polars_frame_with_high_card_text(n: int = 800, seed: int = 2) -> pl.DataFrame:
-    """Has a high-cardinality string column (n_unique > 300) that the
-    use_text_features=False auto-drop path should remove."""
+    """Has a high-cardinality string column (n_unique > 300) that the use_text_features=False auto-drop path should remove."""
     rng = np.random.default_rng(seed)
     skills_pool = [f"skill_{i:04d}" for i in range(500)]
     return pl.DataFrame(
@@ -155,9 +151,8 @@ def _polars_frame_with_high_card_text(n: int = 800, seed: int = 2) -> pl.DataFra
 def _common_init_params():
     """Returns a PreprocessingConfig the suite consumes via preprocessing_config kwarg.
 
-    Pre-2026-04-27 this returned a dict for the deleted init_common_params
-    pass-through; now returns a typed PreprocessingConfig. Callers also pass
-    ``verbose=0`` separately as a top-level kwarg.
+    Pre-2026-04-27 this returned a dict for the deleted init_common_params pass-through; now returns a typed PreprocessingConfig. Callers also pass ``verbose=0``
+    separately as a top-level kwarg.
     """
     from mlframe.training.configs import PreprocessingConfig
 
@@ -172,10 +167,8 @@ def _config_for_model(model_name: str, iterations: int = 5) -> dict:
     elif model_name == "xgb":
         cfg["xgb_kwargs"] = {"device": "cpu", "verbosity": 0}
     elif model_name == "cb":
-        # Per-test unique ``train_dir`` so concurrent xdist workers don't
-        # collide on the default ``catboost_info/catboost_training.json``
-        # log file (Windows os.remove raises PermissionError on the shared
-        # path mid-fit when a sibling worker is still writing).
+        # Per-test unique ``train_dir`` so concurrent xdist workers don't collide on the default ``catboost_info/catboost_training.json`` log file (Windows os.remove
+        # raises PermissionError on the shared path mid-fit when a sibling worker is still writing).
         import os
         import tempfile
 
@@ -235,8 +228,7 @@ def _run_suite(
 
 @pytest.mark.parametrize("model_name", fast_subset(["cb", "xgb", "lgb", "hgb"], representative="lgb"))
 def test_single_model_basic_polars_enum(model_name, tmp_path):
-    """Each tree model trains on a Polars frame with pl.Enum cat columns
-    without ValueError 'could not convert string to float'."""
+    """Each tree model trains on a Polars frame with pl.Enum cat columns without ValueError 'could not convert string to float'."""
     pytest.importorskip({"cb": "catboost", "xgb": "xgboost", "lgb": "lightgbm", "hgb": "sklearn"}[model_name])
     df = _basic_polars_frame(n=600)
     models, _ = _run_suite(df, mlframe_models=[model_name], tmp_path=tmp_path, run_label=f"basic_{model_name}")
@@ -245,8 +237,7 @@ def test_single_model_basic_polars_enum(model_name, tmp_path):
 
 @pytest.mark.parametrize("model_name", fast_subset(["cb", "xgb", "lgb"], representative="lgb"))
 def test_single_model_polars_with_nulls_in_cats(model_name, tmp_path):
-    """Nullable categoricals are common in real data. The fill_null('__MISSING__')
-    pre-fit step in mlframe must keep cat columns trainable for each model."""
+    """Nullable categoricals are common in real data. The fill_null('__MISSING__') pre-fit step in mlframe must keep cat columns trainable for each model."""
     pytest.importorskip({"cb": "catboost", "xgb": "xgboost", "lgb": "lightgbm"}[model_name])
     df = _polars_frame_with_nulls(n=600)
     models, _ = _run_suite(df, mlframe_models=[model_name], tmp_path=tmp_path, run_label=f"nulls_{model_name}")
@@ -255,10 +246,8 @@ def test_single_model_polars_with_nulls_in_cats(model_name, tmp_path):
 
 @pytest.mark.parametrize("model_name", fast_subset(["xgb", "lgb"], representative="lgb"))
 def test_single_model_polars_with_high_card_text_default(model_name, tmp_path):
-    """High-cardinality text-like column (n_unique > 300). XGB/LGB drop it
-    via the auto-promotion path; CB would route it to text_features but on
-    synthetic small data its TF-IDF estimator raises 'Dictionary size is 0'
-    (unrelated upstream CB sparsity issue), so CB is excluded from this test."""
+    """High-cardinality text-like column (n_unique > 300). XGB/LGB drop it via the auto-promotion path; CB would route it to text_features but on synthetic small data
+    its TF-IDF estimator raises 'Dictionary size is 0' (unrelated upstream CB sparsity issue), so CB is excluded from this test."""
     pytest.importorskip({"xgb": "xgboost", "lgb": "lightgbm"}[model_name])
     df = _polars_frame_with_high_card_text(n=700)
     models, _ = _run_suite(df, mlframe_models=[model_name], tmp_path=tmp_path, run_label=f"highcard_{model_name}")
@@ -283,9 +272,8 @@ def test_single_model_polars_with_high_card_text_default(model_name, tmp_path):
     ),
 )
 def test_multi_model_suite_polars_enum(model_combo, tmp_path):
-    """Train multiple tree models in one suite call on the same Polars frame.
-    Lazy pandas conversion fires for non-Polars-native models AFTER Polars-native
-    ones run — this is exactly the prod path and was the LGB crash trigger."""
+    """Train multiple tree models in one suite call on the same Polars frame. Lazy pandas conversion fires for non-Polars-native models AFTER Polars-native ones run —
+    this is exactly the prod path and was the LGB crash trigger."""
     for m in model_combo:
         pytest.importorskip({"cb": "catboost", "xgb": "xgboost", "lgb": "lightgbm"}[m])
 
@@ -301,9 +289,8 @@ def test_multi_model_suite_polars_enum(model_combo, tmp_path):
 
 @pytest.mark.parametrize("model_name", fast_subset(["cb", "lgb"], representative="lgb"))
 def test_multi_target_classification_then_regression(model_name, tmp_path):
-    """Run the suite for a binary target, then for a continuous target,
-    on the same feature matrix. Tests target_name swap doesn't leak
-    schema-hash collisions or cached-model misload."""
+    """Run the suite for a binary target, then for a continuous target, on the same feature matrix. Tests target_name swap doesn't leak schema-hash collisions or
+    cached-model misload."""
     pytest.importorskip({"cb": "catboost", "lgb": "lightgbm"}[model_name])
     df_clf = _basic_polars_frame(n=500)
     rng = np.random.default_rng(42)
@@ -352,10 +339,8 @@ def test_multi_target_classification_then_regression(model_name, tmp_path):
     ),
 )
 def test_polars_to_pandas_dtype_preservation(dtype_setup):
-    """get_pandas_view_of_polars_df must preserve dtype-narrow numeric columns
-    (Float32, Int8, Int16, Bool) without widening to Float64. Dtype widening
-    silently doubles RAM on 9M-row frames and was previously suspected as
-    part of the 35-min stall."""
+    """get_pandas_view_of_polars_df must preserve dtype-narrow numeric columns (Float32, Int8, Int16, Bool) without widening to Float64. Dtype widening silently
+    doubles RAM on 9M-row frames and was previously suspected as part of the 35-min stall."""
     from mlframe.training.utils import get_pandas_view_of_polars_df
 
     n = 100
@@ -382,15 +367,10 @@ def test_polars_to_pandas_dtype_preservation(dtype_setup):
 # Mother-of-all-combos: native + non-native + linear + neural in one suite
 # ===========================================================================
 #
-# Answers the user's "how does mlframe decide between native cat handling
-# vs separate encoder" question: there's a `skip_categorical_encoding: bool`
-# flag on PreprocessingConfig (configs.py:271). train_mlframe_models_suite
-# AUTO-SETS it to True when ALL requested models declare supports_polars +
-# handle categoricals natively (CB/XGB/HGB/LGB-via-bridge). If the suite
-# includes a linear or neural model, the flag stays False → CatBoostEncoder
-# runs and the encoded pandas frame is fed to those models. Tree models
-# that DON'T need encoding still get the pre-encoder Polars fastpath
-# separately (strategy.supports_polars gate).
+# Answers the user's "how does mlframe decide between native cat handling vs separate encoder" question: there's a `skip_categorical_encoding: bool` flag on
+# PreprocessingConfig (configs.py:271). train_mlframe_models_suite AUTO-SETS it to True when ALL requested models declare supports_polars + handle categoricals
+# natively (CB/XGB/HGB/LGB-via-bridge). If the suite includes a linear or neural model, the flag stays False → CatBoostEncoder runs and the encoded pandas frame
+# is fed to those models. Tree models that DON'T need encoding still get the pre-encoder Polars fastpath separately (strategy.supports_polars gate).
 #
 # This test exercises exactly that split-brain behaviour.
 
@@ -410,10 +390,8 @@ def _run_combo(models, needs_encoder, tmp_path, label):
 
     df = _basic_polars_frame(n=600)
 
-    # If a non-native-cat model is in the suite (linear / neural), supply a
-    # category encoder so those models receive numeric features. Tree models
-    # still take the Polars fastpath separately (their strategy.supports_polars
-    # gates around the encoder). This mirrors the prod config.
+    # If a non-native-cat model is in the suite (linear / neural), supply a category encoder so those models receive numeric features. Tree models still take the
+    # Polars fastpath separately (their strategy.supports_polars gates around the encoder). This mirrors the prod config.
     if needs_encoder:
         import category_encoders as ce
         from sklearn.preprocessing import StandardScaler
@@ -435,11 +413,9 @@ def _run_combo(models, needs_encoder, tmp_path, label):
     from mlframe.training.core import train_mlframe_models_suite
 
     fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=False)
-    # category_encoders >= 2.6 ships __sklearn_tags__ that calls super().__sklearn_tags__(); on certain
-    # category_encoders/sklearn combos (Python 3.9 ubuntu CI runner) the MRO super() target lacks that
-    # method and CatBoostEncoder.fit raises AttributeError: 'super' object has no attribute
-    # '__sklearn_tags__' (upstream incompat, not anything mlframe owns -- see the identical guard in
-    # test_fe_audit_fixes.py). Only the needs_encoder=True combos route through CatBoostEncoder.
+    # category_encoders >= 2.6 ships __sklearn_tags__ that calls super().__sklearn_tags__(); on certain category_encoders/sklearn combos (Python 3.9 ubuntu CI runner)
+    # the MRO super() target lacks that method and CatBoostEncoder.fit raises AttributeError: 'super' object has no attribute '__sklearn_tags__' (upstream incompat,
+    # not anything mlframe owns -- see the identical guard in test_fe_audit_fixes.py). Only the needs_encoder=True combos route through CatBoostEncoder.
     skip_if_catboost_encoder_tags_broken()
     trained, _ = train_mlframe_models_suite(
         df=df,
@@ -469,9 +445,8 @@ def _assert_one_fitted_classifier_per_model(trained, models):
 
 
 def test_polars_full_combo_tree_only(tmp_path):
-    """Polars+Enum frame × all three tree models. Tree-only suite triggers
-    auto-set of skip_categorical_encoding=True (all models handle cats
-    natively), no encoder fires."""
+    """Polars+Enum frame × all three tree models. Tree-only suite triggers auto-set of skip_categorical_encoding=True (all models handle cats natively), no encoder
+    fires."""
     models = ["cb", "xgb", "lgb"]
     trained = _run_combo(models, needs_encoder=False, tmp_path=tmp_path, label="tree_only")
     _assert_one_fitted_classifier_per_model(trained, models)
@@ -481,17 +456,12 @@ def test_polars_full_combo_with_linear(tmp_path):
     """Polars+Enum frame × tree models + linear in one suite call.
 
     Fixed 2026-04-22 (Fix 11 in jolly-wishing-deer plan):
-    ``polars_pipeline_applied`` at core.py:3085 is now computed per-strategy
-    rather than OR-accumulated globally:
+    ``polars_pipeline_applied`` at core.py:3085 is now computed per-strategy rather than OR-accumulated globally:
         polars_pipeline_applied=(
-            polars_pipeline_applied
-            and strategy.supports_polars
-            and not strategy.requires_encoding
+            polars_pipeline_applied and strategy.supports_polars and not strategy.requires_encoding
         )
-    Linear (supports_polars=False, requires_encoding=True) therefore always
-    gets skip_preprocessing=False, and its CatBoostEncoder+scaler+imputer
-    pipeline actually runs. LogReg receives numeric features instead of raw
-    pd.Categorical — no more 'HOURLY' crash."""
+    Linear (supports_polars=False, requires_encoding=True) therefore always gets skip_preprocessing=False, and its CatBoostEncoder+scaler+imputer pipeline actually
+    runs. LogReg receives numeric features instead of raw pd.Categorical — no more 'HOURLY' crash."""
     models = ["cb", "xgb", "lgb", "linear"]
     trained = _run_combo(models, needs_encoder=True, tmp_path=tmp_path, label="tree_plus_linear")
     _assert_one_fitted_classifier_per_model(trained, models)
@@ -499,9 +469,8 @@ def test_polars_full_combo_with_linear(tmp_path):
 
 @pytest.mark.parametrize("model_name", fast_subset(["cb", "xgb", "lgb"], representative="lgb"))
 def test_polars_multi_weight_schemas(model_name, tmp_path):
-    """Multiple weight schemas on the same Polars frame. Exercises the
-    inner weight loop without rebuilding Pool/DMatrix/Dataset (Fix 9.3
-    reuse path for CB; XGB/LGB still rebuild pending upstream RFCs)."""
+    """Multiple weight schemas on the same Polars frame. Exercises the inner weight loop without rebuilding Pool/DMatrix/Dataset (Fix 9.3 reuse path for CB; XGB/LGB
+    still rebuild pending upstream RFCs)."""
     pytest.importorskip({"cb": "catboost", "xgb": "xgboost", "lgb": "lightgbm"}[model_name])
 
     from mlframe.training.core import train_mlframe_models_suite
@@ -557,9 +526,8 @@ class _MultiTargetExtractor:
 
     target_by_type structure expected by train_mlframe_models_suite:
         {TargetType: {target_name: target_values, ...}, ...}
-    Passing both BINARY_CLASSIFICATION and REGRESSION keys exercises the
-    target_type outer loop in the suite; passing multiple names under one
-    key exercises the target (inner) loop.
+    Passing both BINARY_CLASSIFICATION and REGRESSION keys exercises the target_type outer loop in the suite; passing multiple names under one key exercises the
+    target (inner) loop.
     """
 
     def __init__(self, target_specs):
@@ -588,8 +556,7 @@ class _MultiTargetExtractor:
 
 @pytest.mark.parametrize("model_name", fast_subset(["cb", "xgb", "lgb"], representative="lgb"))
 def test_polars_multi_target_same_type(model_name, tmp_path):
-    """Two binary-classification targets on the same Polars+Enum frame in one
-    suite call. Exercises the inner target loop without target-type switch."""
+    """Two binary-classification targets on the same Polars+Enum frame in one suite call. Exercises the inner target loop without target-type switch."""
     pytest.importorskip({"cb": "catboost", "xgb": "xgboost", "lgb": "lightgbm"}[model_name])
 
     from mlframe.training.core import train_mlframe_models_suite
@@ -630,9 +597,8 @@ def test_polars_multi_target_same_type(model_name, tmp_path):
 
 @pytest.mark.parametrize("model_name", fast_subset(["cb", "xgb", "lgb"], representative="lgb"))
 def test_polars_multi_target_types_clf_and_reg(model_name, tmp_path):
-    """One binary-classification + one regression target on the same
-    Polars+Enum frame. Exercises the outer target_type loop — CB/XGB/LGB
-    must accept the Polars frame for BOTH target types without crashing."""
+    """One binary-classification + one regression target on the same Polars+Enum frame. Exercises the outer target_type loop — CB/XGB/LGB must accept the Polars frame
+    for BOTH target types without crashing."""
     pytest.importorskip({"cb": "catboost", "xgb": "xgboost", "lgb": "lightgbm"}[model_name])
 
     from mlframe.training.core import train_mlframe_models_suite
@@ -675,9 +641,8 @@ def test_polars_multi_target_types_clf_and_reg(model_name, tmp_path):
 
 @pytest.mark.parametrize("model_name", fast_subset(["cb", "xgb", "lgb"], representative="lgb"))
 def test_polars_enum_with_mrmr_feature_selection(model_name, tmp_path):
-    """MRMR runs as pre_pipeline before model.fit. Polars+Enum cats must
-    survive the MRMR.transform call (which selects a subset of columns) and
-    reach the tree model in a trainable state."""
+    """MRMR runs as pre_pipeline before model.fit. Polars+Enum cats must survive the MRMR.transform call (which selects a subset of columns) and reach the tree model
+    in a trainable state."""
     pytest.importorskip({"cb": "catboost", "xgb": "xgboost", "lgb": "lightgbm"}[model_name])
 
     from mlframe.training.core import train_mlframe_models_suite
@@ -714,8 +679,7 @@ def test_polars_kitchen_sink_all_trees_mrmr_multi_target_types(tmp_path):
         * MRMR feature selector as pre_pipeline
         * Binary classification + regression targets in one suite call
         * All three tree models: cb + xgb + lgb
-    Must complete without crash on the Polars→pandas→LGB path AND with
-    the feature selector in the middle."""
+    Must complete without crash on the Polars→pandas→LGB path AND with the feature selector in the middle."""
     for m in ("cb", "xgb", "lgb"):
         pytest.importorskip({"cb": "catboost", "xgb": "xgboost", "lgb": "lightgbm"}[m])
 
@@ -736,8 +700,7 @@ def test_polars_kitchen_sink_all_trees_mrmr_multi_target_types(tmp_path):
     cfg: dict = {}
     for m in ("cb", "xgb", "lgb"):
         # ``|=`` (not ``.update(...)``) -- the FE-budget-conflict meta-check flags any
-        # ``dict.update(call())`` inside a function that also pins fe_max_steps=0
-        # elsewhere (it can't see that THIS merge is model hyperparams, not FE flags).
+        # ``dict.update(call())`` inside a function that also pins fe_max_steps=0 elsewhere (it can't see that THIS merge is model hyperparams, not FE flags).
         cfg |= _config_for_model(m)
 
     trained, _ = train_mlframe_models_suite(
@@ -766,12 +729,10 @@ def test_polars_kitchen_sink_all_trees_mrmr_multi_target_types(tmp_path):
 
 
 def test_diagnostic_pre_fit_log_emitted_for_lgb(tmp_path, caplog):
-    """The [pre-fit] diagnostic log must fire for every model.fit so future
-    prod failures are auto-explained by the type+dtypes of train_df."""
+    """The [pre-fit] diagnostic log must fire for every model.fit so future prod failures are auto-explained by the type+dtypes of train_df."""
     pytest.importorskip("lightgbm")
     df = _basic_polars_frame(n=400)
-    # The [pre-fit] line is emitted by mlframe.training._training_loop, a
-    # sibling of mlframe.training.trainer; capture from their shared parent.
+    # The [pre-fit] line is emitted by mlframe.training._training_loop, a sibling of mlframe.training.trainer; capture from their shared parent.
     with caplog.at_level(logging.INFO, logger="mlframe.training"):
         _run_suite(df, mlframe_models=["lgb"], tmp_path=tmp_path, run_label="diag_lgb")
     pre_fit_lines = [r.message for r in caplog.records if "[pre-fit]" in r.message]

@@ -1,7 +1,6 @@
 """Bench for _copula_mi_batch y-rank hoist (CPX11).
 
-The docstring promised "uniformise y ONCE" but the per-column loop re-ranked
-y_arr (O(n log n)) on every all-finite column. Hoisting v_full above the loop
+The docstring promised "uniformise y ONCE" but the per-column loop re-ranked y_arr (O(n log n)) on every all-finite column. Hoisting v_full above the loop
 removes that. Bit-identical scores. Run: python this.py
 """
 from __future__ import annotations

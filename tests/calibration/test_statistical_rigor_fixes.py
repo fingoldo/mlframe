@@ -1,12 +1,10 @@
 """Regression tests for the calibration statistical-rigor fixes.
 
 Covers:
-  1. ``_ece_score`` validates + normalises non-{0,1} labels ({-1,+1}, {1,2}) instead of
-     silently computing a wrong per-bin accuracy.
+  1. ``_ece_score`` validates + normalises non-{0,1} labels ({-1,+1}, {1,2}) instead of silently computing a wrong per-bin accuracy.
   2. ``_stratified_inner_folds`` raises on >2 classes instead of a global (un-stratified) shuffle.
   3. ``_heldout_ece_ci`` uses a Student-t quantile -> wider interval than the old normal z at k=5.
-  7. ``generate_probs_from_outcomes`` is deterministic per random_state under concurrent threads
-     (per-call Generator, no njit-global RNG race).
+  7. ``generate_probs_from_outcomes`` is deterministic per random_state under concurrent threads (per-call Generator, no njit-global RNG race).
   8. ``_build_resample_indices`` raises MemoryError above the RAM ceiling, not below.
 """
 
@@ -127,9 +125,8 @@ def test_generate_probs_deterministic_under_threads():
     outcomes = (np.arange(500) % 2).astype(np.int64)
     ref = generate_probs_from_outcomes(outcomes, random_state=7)
 
-    # Fire many concurrent calls with the SAME seed AND interleave a DIFFERENT seed.
-    # A process/njit-global RNG seed inside the kernel would let concurrent seed=9 calls
-    # clobber the seed=7 stream -> non-deterministic ref reproduction.
+    # Fire many concurrent calls with the SAME seed AND interleave a DIFFERENT seed. A process/njit-global RNG seed inside the kernel would let concurrent seed=9
+    # calls clobber the seed=7 stream -> non-deterministic ref reproduction.
     def _same():
         """Returns ``generate_probs_from_outcomes(outcomes, random_state=7)``."""
         return generate_probs_from_outcomes(outcomes, random_state=7)

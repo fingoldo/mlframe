@@ -14,21 +14,16 @@ The top-level ``mlframe`` namespace intentionally exports ONLY ``__version__`` a
     from mlframe.models.ensembling import score_ensemble
     from mlframe.evaluation.bootstrap import bootstrap_metric, delong_test
 
-Reaching into double-underscore private submodules (``mlframe.training.core._*``,
-``mlframe.feature_selection.wrappers._*``) is reserved for sibling-module use; tests
-and out-of-tree consumers are expected to use the public subpackage surface. The
-underscore convention is enforced by the meta-test ``tests/test_meta/
+Reaching into double-underscore private submodules (``mlframe.training.core._*``, ``mlframe.feature_selection.wrappers._*``) is reserved for sibling-module use;
+tests and out-of-tree consumers are expected to use the public subpackage surface. The underscore convention is enforced by the meta-test ``tests/test_meta/
 test_no_underscore_imports_cross_package.py``.
 
-Why deep-import rather than top-level re-export: the codebase carries ~1k entry-point
-symbols spread across 15 subpackages. Re-exporting every one through ``mlframe.*``
-would (a) bloat ``mlframe`` import time by eagerly resolving every subpackage,
+Why deep-import rather than top-level re-export: the codebase carries ~1k entry-point symbols spread across 15 subpackages. Re-exporting every one through
+``mlframe.*`` would (a) bloat ``mlframe`` import time by eagerly resolving every subpackage,
 (b) introduce circular-import risk between subpackages that already coordinate via
-``training/__init__.py``-style lazy ``__getattr__`` dispatch, and (c) duplicate the
-authoritative ``__all__`` lists already maintained at the subpackage level. The CI
-smoke step (``.github/workflows/ci.yml`` ``build.smoke``) confirms the deep-import
-pattern works on a built wheel by importing ``mlframe.training``, ``mlframe.metrics.core``,
-``mlframe.models.ensembling``, and ``mlframe.calibration.policy`` directly.
+``training/__init__.py``-style lazy ``__getattr__`` dispatch, and (c) duplicate the authoritative ``__all__`` lists already maintained at the subpackage level.
+The CI smoke step (``.github/workflows/ci.yml`` ``build.smoke``) confirms the deep-import pattern works on a built wheel by importing ``mlframe.training``,
+``mlframe.metrics.core``, ``mlframe.models.ensembling``, and ``mlframe.calibration.policy`` directly.
 """
 
 from __future__ import annotations
@@ -39,25 +34,17 @@ import threading
 def _autoconfigure_macos_omp_threads() -> None:
     """Set ``OMP_NUM_THREADS=1`` / ``KMP_DUPLICATE_LIB_OK=TRUE`` on macOS, as early as possible.
 
-    LightGBM's Dataset construction crashes on macOS CI inside libomp.dylib itself
-    (``EXC_BAD_ACCESS`` in ``__kmp_suspend_initialize_thread``, see
-    ``audits/ci_review_2026-09-08/_TRACKER.md``, X5) -- confirmed a libomp bug, not
-    LightGBM's or mlframe's own code, and confirmed NOT fixed by pinning an older
+    LightGBM's Dataset construction crashes on macOS CI inside libomp.dylib itself (``EXC_BAD_ACCESS`` in ``__kmp_suspend_initialize_thread``, see
+    ``audits/ci_review_2026-09-08/_TRACKER.md``, X5) -- confirmed a libomp bug, not LightGBM's or mlframe's own code, and confirmed NOT fixed by pinning an older
     libomp build, NOR by LightGBM's own ``num_threads``/``n_jobs`` config (round 9:
-    the crash still reproduced with the estimator's own ``n_jobs=1``, because some of
-    LightGBM's internal sampling call sites read the process-wide OpenMP thread count
-    rather than the just-configured value). Setting the real OS env var closes that
-    gap regardless of which internal path reads it -- but only if it lands before
-    libomp's runtime resolves its thread count on the FIRST parallel-region entry
-    anywhere in the process (lazy, not at library load), which is why this runs
-    unconditionally at ``import mlframe`` time rather than being deferred like the
-    GPU-runtime routines below: it is cheap (two ``setdefault`` calls, no probing, no
-    subprocess, no third-party import) and its value collapses to a no-op if
-    ``import mlframe`` happens to run after some other library already opened a
-    parallel region first.
+    the crash still reproduced with the estimator's own ``n_jobs=1``, because some of LightGBM's internal sampling call sites read the process-wide OpenMP thread
+    count rather than the just-configured value). Setting the real OS env var closes that gap regardless of which internal path reads it -- but only if it lands
+    before libomp's runtime resolves its thread count on the FIRST parallel-region entry anywhere in the process (lazy, not at library load), which is why this runs
+    unconditionally at ``import mlframe`` time rather than being deferred like the GPU-runtime routines below: it is cheap (two ``setdefault`` calls, no probing, no
+    subprocess, no third-party import) and its value collapses to a no-op if ``import mlframe`` happens to run after some other library already opened a parallel
+    region first.
 
-    ``setdefault`` so an operator who has explicitly set either var is not overridden.
-    Opt-out: ``MLFRAME_NO_MACOS_OMP_AUTOCONFIG=1`` (e.g. to test whether a newer
+    ``setdefault`` so an operator who has explicitly set either var is not overridden. Opt-out: ``MLFRAME_NO_MACOS_OMP_AUTOCONFIG=1`` (e.g. to test whether a newer
     libomp/LightGBM release has actually fixed the crash upstream).
     """
     import sys
@@ -83,16 +70,13 @@ _lightgbm_compat.install()
 def _autoconfigure_cuda_home() -> None:
     """Point CUDA_HOME/CUDA_PATH at the pip-installed nvidia NVVM when nothing else has.
 
-    numba.cuda needs ``CUDA_HOME``/``CUDA_PATH`` to locate ``nvvm`` + ``libdevice``. On a host that
-    has the ``nvidia-cuda-nvcc`` pip wheel (which bundles a working NVVM) but no system CUDA toolkit
-    and no CUDA env var, numba silently reports ``cuda.is_available() == False`` and every GPU kernel
-    falls back to CPU even though the GPU + driver + cupy all work. This sets the env var to the pip
-    NVVM so the GPU path is used out of the box.
+    numba.cuda needs ``CUDA_HOME``/``CUDA_PATH`` to locate ``nvvm`` + ``libdevice``. On a host that has the ``nvidia-cuda-nvcc`` pip wheel (which bundles a working
+    NVVM) but no system CUDA toolkit and no CUDA env var, numba silently reports ``cuda.is_available() == False`` and every GPU kernel falls back to CPU even though
+    the GPU + driver + cupy all work. This sets the env var to the pip NVVM so the GPU path is used out of the box.
 
-    Safety -- never override a real install: skips entirely if CUDA_HOME / CUDA_PATH (or any versioned
-    ``CUDA_PATH_V*`` that the NVIDIA system installer sets) is already present, so a machine with a
-    proper CUDA toolkit is left untouched. Cheap filesystem probe only (no numba/cupy import); never
-    raises. Opt-out: ``MLFRAME_NO_CUDA_AUTOCONFIG=1``.
+    Safety -- never override a real install: skips entirely if CUDA_HOME / CUDA_PATH (or any versioned ``CUDA_PATH_V*`` that the NVIDIA system installer sets) is
+    already present, so a machine with a proper CUDA toolkit is left untouched. Cheap filesystem probe only (no numba/cupy import); never raises. Opt-out:
+    ``MLFRAME_NO_CUDA_AUTOCONFIG=1``.
     """
     import logging
     import os
@@ -123,11 +107,10 @@ def _autoconfigure_cuda_home() -> None:
                 return p
         return None
 
-    # Repair an INCOMPLETE CUDA_PATH/CUDA_HOME: a prior auto-config (or a pip-only setup) may have pointed
-    # it at the nvidia-cuda-nvcc wheel, which bundles nvvm+libdevice but NOT cudart. numba's CUDA_HOME-
-    # anchored loader then fails to find cudart -> get_supported_ccs() returns () -> every kernel raises
-    # NvvmSupportError "No supported GPU compute capabilities found". If a complete system toolkit is
-    # present, redirect to it so kernels actually compile (not just is_available()==True).
+    # Repair an INCOMPLETE CUDA_PATH/CUDA_HOME: a prior auto-config (or a pip-only setup) may have pointed it at the nvidia-cuda-nvcc wheel, which bundles
+    # nvvm+libdevice but NOT cudart. numba's CUDA_HOME-anchored loader then fails to find cudart -> get_supported_ccs() returns () -> every kernel raises
+    # NvvmSupportError "No supported GPU compute capabilities found". If a complete system toolkit is present, redirect to it so kernels actually compile (not just
+    # is_available()==True).
     _cur = os.environ.get("CUDA_HOME")
     if not _cur:
         _cur = os.environ.get("CUDA_PATH")
@@ -251,23 +234,17 @@ lets a caller/report distinguish "cupy absent" from "cupy present but broken".""
 def _disable_broken_cupy() -> None:
     """Guard against the cupy softlink-recursion bug on broken CUDA installs.
 
-    On a host where cupy imports cleanly but its NVRTC / cublas DLLs are
-    mismatched or renamed (observed 2026-05-20 on S: after the user renamed
-    cublas64_11.dll to unblock torch), the first cupy reduction kernel
-    triggers an internal ``cupy_backends.cuda._softlink.SoftLink.__init__``
-    that re-enters its own exception handler and overflows the stack with
-    ``RecursionError: maximum recursion depth exceeded``. This propagates
-    past most ``except Exception`` blocks too late to recover, and the
-    error is non-deterministically interleaved by xdist workers.
+    On a host where cupy imports cleanly but its NVRTC / cublas DLLs are mismatched or renamed (observed 2026-05-20 on S: after the user renamed cublas64_11.dll to
+    unblock torch), the first cupy reduction kernel triggers an internal ``cupy_backends.cuda._softlink.SoftLink.__init__`` that re-enters its own exception handler
+    and overflows the stack with ``RecursionError: maximum recursion depth exceeded``. This propagates past most ``except Exception`` blocks too late to recover,
+    and the error is non-deterministically interleaved by xdist workers.
 
     Strategy: probe once at mlframe import. If the probe fails for ANY
     reason (ImportError, RecursionError, CUDARuntimeError, ...), poison
-    ``sys.modules['cupy']`` so every subsequent ``import cupy as cp`` in
-    mlframe (22 call sites) raises ``ImportError`` and the existing
-    ``except ImportError`` fallback paths route to CPU.
+    ``sys.modules['cupy']`` so every subsequent ``import cupy as cp`` in mlframe (22 call sites) raises ``ImportError`` and the existing ``except ImportError``
+    fallback paths route to CPU.
 
-    Opt-out: set ``MLFRAME_KEEP_BROKEN_CUPY=1`` to skip this guard (for
-    debugging cupy itself).
+    Opt-out: set ``MLFRAME_KEEP_BROKEN_CUPY=1`` to skip this guard (for debugging cupy itself).
     """
     import os
     from mlframe.utils.env_flags import env_flag
@@ -281,12 +258,9 @@ def _disable_broken_cupy() -> None:
         logger.debug("_disable_broken_cupy fell back to its default after %s", type(_exc).__name__)
         return
     except Exception as _imp_exc:
-        # cupy IS installed but its native deps fail to load (e.g. a broken
-        # CUDA toolkit where ``cublasLt64_*.dll`` raises an OSError/RuntimeError
-        # at import via the pathfinder loader, NOT an ImportError). Treat this
-        # exactly like the failed-probe path below: poison the import so every
-        # later ``import cupy`` returns None instead of re-raising the DLL
-        # error and taking down the whole process at ``import mlframe`` time.
+        # cupy IS installed but its native deps fail to load (e.g. a broken CUDA toolkit where ``cublasLt64_*.dll`` raises an OSError/RuntimeError at import via the
+        # pathfinder loader, NOT an ImportError). Treat this exactly like the failed-probe path below: poison the import so every later ``import cupy`` returns None
+        # instead of re-raising the DLL error and taking down the whole process at ``import mlframe`` time.
         import logging
         import sys as _sys_imp
         logging.getLogger(__name__).warning(
@@ -309,18 +283,13 @@ def _disable_broken_cupy() -> None:
             type(exc).__name__, exc,
         )
         gpu_disable_errors.append(f"cupy NVRTC probe failed: {type(exc).__name__}: {exc}")
-        # Poison the import: ``sys.modules["cupy"] = None`` makes every subsequent ``import cupy``
-        # raise ``ImportError`` immediately. CPython's import machinery treats a ``None`` entry as
-        # a negative-cache marker -- documented behaviour since Python 2.x, still maintained in 3.12+
-        # and 3.13. The data-model deprecation note about "non-module objects in sys.modules" applies
-        # to arbitrary objects, not the explicit ``None`` sentinel; the CPython ``_find_and_load``
-        # path checks for ``None`` BEFORE the module-type assertion (see ``Lib/importlib/_bootstrap.py``
-        # in 3.12 / 3.13 source: ``if spec is _NEEDS_LOADING and name in sys.modules: ... if module is
-        # None: raise ImportError(...)``). mlframe's 22 GPU call sites already handle ``ImportError`` as
-        # a CPU fallback signal, so the ``None`` poisoning is the cheapest primitive available --
-        # cheaper than installing a ``_SoftBan`` proxy module that would intercept attribute access
-        # (the cost of which would be paid on every ``cupy.<thing>`` reference even where the caller
-        # already wrapped in ``try / except ImportError``).
+        # Poison the import: ``sys.modules["cupy"] = None`` makes every subsequent ``import cupy`` raise ``ImportError`` immediately. CPython's import machinery treats a
+        # ``None`` entry as a negative-cache marker -- documented behaviour since Python 2.x, still maintained in 3.12+ and 3.13. The data-model deprecation note about
+        # "non-module objects in sys.modules" applies to arbitrary objects, not the explicit ``None`` sentinel; the CPython ``_find_and_load`` path checks for ``None``
+        # BEFORE the module-type assertion (see ``Lib/importlib/_bootstrap.py`` in 3.12 / 3.13 source: ``if spec is _NEEDS_LOADING and name in sys.modules: ... if module
+        # is None: raise ImportError(...)``). mlframe's 22 GPU call sites already handle ``ImportError`` as a CPU fallback signal, so the ``None`` poisoning is the
+        # cheapest primitive available -- cheaper than installing a ``_SoftBan`` proxy module that would intercept attribute access (the cost of which would be paid on
+        # every ``cupy.<thing>`` reference even where the caller already wrapped in ``try / except ImportError``).
         sys.modules["cupy"] = None  # type: ignore[assignment]
 
 
@@ -328,43 +297,32 @@ def _patch_colorama_reinit_storm() -> None:
     """Make ``colorama.init()`` idempotent to stop a per-warning win32-API storm.
 
     Root cause (found via cProfile on a wellbore-100k GPU-strict MRMR fit, 2026-07-17):
-    ``numba.cuda``'s dispatcher constructs a ``NumbaPerformanceWarning`` on EVERY kernel launch whose
-    grid has fewer than 128 blocks (``numba/cuda/dispatcher.py``'s launch-configuration check) -- an
-    expected, frequent occurrence across mlframe's many small-grid resident GPU kernels (one warp per
-    reduction, one thread per tiny candidate batch, etc.), not a bug to "fix" by padding grids. Building
-    that warning's message goes through ``numba.core.errors.HighlightColorScheme._markup``, which opens
-    a **fresh** ``colorama.ColorShell()`` (``numba/core/errors.py``) on every call; ``ColorShell.__init__``
-    unconditionally calls ``colorama.init()``, which unconditionally re-wraps ``sys.stdout``/``sys.stderr``
-    and re-probes the Windows console API (``colorama.win32.winapi_test`` / ``_winapi_test``) -- colorama
-    itself has NO guard against re-wrapping an already-wrapped stream. Measured: ~50,000 warning
-    constructions in one fit, ~7.6s cumulative just in the colorama re-init path (confirmed via
-    ``pstats.Stats.print_callers`` tracing ``winapi_test`` -> ``ansitowin32.__init__`` -> ``initialise.init``
-    -> ``numba.core.errors.NumbaWarning.__init__``, all ~50k deep). Filtering the warning via
-    ``warnings.simplefilter("ignore", NumbaPerformanceWarning)`` (the pattern already used in a few mlframe
-    GPU modules) does NOT fix this: the expensive object is constructed as a plain Python expression
-    BEFORE ``warnings.warn()`` is even called, so the filter can only suppress the eventual print, not the
-    construction cost that already ran.
+    ``numba.cuda``'s dispatcher constructs a ``NumbaPerformanceWarning`` on EVERY kernel launch whose grid has fewer than 128 blocks (``numba/cuda/dispatcher.py``'s
+    launch-configuration check) -- an expected, frequent occurrence across mlframe's many small-grid resident GPU kernels (one warp per reduction, one thread per
+    tiny candidate batch, etc.), not a bug to "fix" by padding grids. Building that warning's message goes through
+    ``numba.core.errors.HighlightColorScheme._markup``, which opens a **fresh** ``colorama.ColorShell()`` (``numba/core/errors.py``) on every call;
+    ``ColorShell.__init__`` unconditionally calls ``colorama.init()``, which unconditionally re-wraps ``sys.stdout``/``sys.stderr`` and re-probes the Windows
+    console API (``colorama.win32.winapi_test`` / ``_winapi_test``) -- colorama itself has NO guard against re-wrapping an already-wrapped stream. Measured: ~50,000
+    warning constructions in one fit, ~7.6s cumulative just in the colorama re-init path (confirmed via ``pstats.Stats.print_callers`` tracing ``winapi_test`` ->
+    ``ansitowin32.__init__`` -> ``initialise.init`` -> ``numba.core.errors.NumbaWarning.__init__``, all ~50k deep). Filtering the warning via
+    ``warnings.simplefilter("ignore", NumbaPerformanceWarning)`` (the pattern already used in a few mlframe GPU modules) does NOT fix this: the expensive object is
+    constructed as a plain Python expression BEFORE ``warnings.warn()`` is even called, so the filter can only suppress the eventual print, not the construction
+    cost that already ran.
 
     Fix: wrap ``colorama.initialise.init`` so only the FIRST call with a given (autoreset, convert, strip,
-    wrap) argument signature runs colorama's real logic; every later call with that same signature is a
-    no-op. Terminal capabilities do not change mid-process, so re-probing them on every warning is pure
-    waste -- the first call still runs colorama's real logic (correct colorized output is unaffected).
-    Tried tracking ``id(sys.stdout)`` as the "already wrapped" signal first: rejected, because colorama's
-    OWN ``init()`` reassigns ``sys.stdout`` to a FRESH wrapper object on every call (nesting a new
-    ``StreamWrapper`` around whatever ``sys.stdout`` currently is) -- so the very act of running the
-    real init changes the signal that decision was trying to read, and an id-based check placed either
-    before or after the real call can never observe two consecutive calls as "the same". A plain per-
-    signature call-once guard sidesteps that self-defeating dependency entirely.
+    wrap) argument signature runs colorama's real logic; every later call with that same signature is a no-op. Terminal capabilities do not change mid-process, so
+    re-probing them on every warning is pure waste -- the first call still runs colorama's real logic (correct colorized output is unaffected). Tried tracking
+    ``id(sys.stdout)`` as the "already wrapped" signal first: rejected, because colorama's OWN ``init()`` reassigns ``sys.stdout`` to a FRESH wrapper object on
+    every call (nesting a new ``StreamWrapper`` around whatever ``sys.stdout`` currently is) -- so the very act of running the real init changes the signal that
+    decision was trying to read, and an id-based check placed either before or after the real call can never observe two consecutive calls as "the same". A plain
+    per-signature call-once guard sidesteps that self-defeating dependency entirely.
 
-    Patched in TWO places, both required: ``colorama.initialise.init`` itself (for any caller that does
-    ``import colorama.initialise; colorama.initialise.init()`` / ``colorama.init()``), AND
-    ``numba.core.errors.init`` -- ``numba/core/errors.py`` does ``from colorama import init, ...`` at
-    MODULE LOAD TIME, which binds its OWN independent name to the ORIGINAL function object; rebinding
-    ``colorama.initialise.init`` afterwards does NOT change what ``numba.core.errors.ColorShell.__init__``
-    calls (confirmed via cProfile: patching only ``colorama.initialise.init`` showed zero change --
-    ``numba.core.errors.init`` must be rebound directly, the actual call site). Best-effort: any failure
-    (colorama/numba absent, a future version restructuring these modules) leaves behavior untouched.
-    Opt-out: ``MLFRAME_KEEP_COLORAMA_REINIT=1``."""
+    Patched in TWO places, both required: ``colorama.initialise.init`` itself (for any caller that does ``import colorama.initialise; colorama.initialise.init()`` /
+    ``colorama.init()``), AND ``numba.core.errors.init`` -- ``numba/core/errors.py`` does ``from colorama import init, ...`` at MODULE LOAD TIME, which binds its
+    OWN independent name to the ORIGINAL function object; rebinding ``colorama.initialise.init`` afterwards does NOT change what
+    ``numba.core.errors.ColorShell.__init__`` calls (confirmed via cProfile: patching only ``colorama.initialise.init`` showed zero change --
+    ``numba.core.errors.init`` must be rebound directly, the actual call site). Best-effort: any failure (colorama/numba absent, a future version restructuring
+    these modules) leaves behavior untouched. Opt-out: ``MLFRAME_KEEP_COLORAMA_REINIT=1``."""
     import logging
     import os
     from mlframe.utils.env_flags import env_flag
@@ -417,13 +375,11 @@ _gpu_runtime_configured = False
 def _ensure_gpu_runtime_configured() -> None:
     """Run the CUDA env autoconfig + broken-cupy guard + colorama-reinit patch once, on first GPU-path use.
 
-    These routines mutate ``os.environ`` (CUDA_HOME/CUDA_PATH), import cupy + run a CUDA reduction kernel,
-    and monkeypatch ``colorama.initialise.init``. Doing that at ``import mlframe`` time is hostile to the
-    majority of users who never touch a GPU path: it probes the GPU and rewrites their environment on every
-    import. All three are therefore deferred to the first time a GPU dispatcher asks ``is_cuda_available()``
-    (see the wrapper installed below), so a plain ``import mlframe`` neither mutates the environment nor
-    imports cupy nor touches colorama. The opt-out env vars (MLFRAME_NO_CUDA_AUTOCONFIG /
-    MLFRAME_KEEP_BROKEN_CUPY / MLFRAME_KEEP_COLORAMA_REINIT) are still honoured inside each routine.
+    These routines mutate ``os.environ`` (CUDA_HOME/CUDA_PATH), import cupy + run a CUDA reduction kernel, and monkeypatch ``colorama.initialise.init``. Doing that
+    at ``import mlframe`` time is hostile to the majority of users who never touch a GPU path: it probes the GPU and rewrites their environment on every import. All
+    three are therefore deferred to the first time a GPU dispatcher asks ``is_cuda_available()`` (see the wrapper installed below), so a plain ``import mlframe``
+    neither mutates the environment nor imports cupy nor touches colorama. The opt-out env vars (MLFRAME_NO_CUDA_AUTOCONFIG / MLFRAME_KEEP_BROKEN_CUPY /
+    MLFRAME_KEEP_COLORAMA_REINIT) are still honoured inside each routine.
     """
     global _gpu_runtime_configured
     if _gpu_runtime_configured:
@@ -437,9 +393,8 @@ def _ensure_gpu_runtime_configured() -> None:
 def _install_gpu_runtime_lazy_trigger() -> None:
     """Wrap ``pyutilz.system.gpu_dispatch.is_cuda_available`` so the GPU runtime is configured on first probe.
 
-    Every mlframe GPU dispatcher routes its CUDA-availability check through this single pyutilz function, so
-    wrapping it is the one deferral point that covers all GPU paths without importing cupy at ``import mlframe``
-    time. The wrap is a pure reference swap -- it touches neither ``os.environ`` nor cupy until a GPU path
+    Every mlframe GPU dispatcher routes its CUDA-availability check through this single pyutilz function, so wrapping it is the one deferral point that covers all
+    GPU paths without importing cupy at ``import mlframe`` time. The wrap is a pure reference swap -- it touches neither ``os.environ`` nor cupy until a GPU path
     actually calls it. If pyutilz is unavailable for any reason, GPU autoconfig simply stays deferred.
     """
     import logging
@@ -462,12 +417,10 @@ def _install_gpu_runtime_lazy_trigger() -> None:
         return _orig(*args, **kwargs)
 
     _is_cuda_available._mlframe_gpu_runtime_wrapped = True  # type: ignore[attr-defined]
-    # The attribute is declared as an `lru_cache_wrapper[bool]`; a functools.wraps'd delegate cannot be spelled
-    # as that type, and replacing it is the whole point of this lazy trigger. Assigned through an Any-typed
-    # alias because whether the direct assignment is an error at all depends on the installed pyutilz: with
+    # The attribute is declared as an `lru_cache_wrapper[bool]`; a functools.wraps'd delegate cannot be spelled as that type, and replacing it is the whole point of
+    # this lazy trigger. Assigned through an Any-typed alias because whether the direct assignment is an error at all depends on the installed pyutilz: with
     # `warn_unused_ignores` on, a `type: ignore[assignment]` is required against a build that carries the
-    # annotation and reported as unused against one that does not, so no spelling of the direct assignment
-    # type-checks in both environments.
+    # annotation and reported as unused against one that does not, so no spelling of the direct assignment type-checks in both environments.
     _gd_any: Any = _gd
     _gd_any.is_cuda_available = _is_cuda_available
 
@@ -543,11 +496,9 @@ __all__ = [
 ]
 
 
-# Headline training symbols resolved lazily so ``import mlframe;
-# mlframe.train_mlframe_models_suite`` works WITHOUT eagerly importing the heavy
-# training stack at package load. Each entry points at the deepest module that
-# defines the symbol so resolution pulls in the minimum surface. Mirrors the lazy
-# ``__getattr__`` pattern in ``mlframe.training.__init__``.
+# Headline training symbols resolved lazily so ``import mlframe; mlframe.train_mlframe_models_suite`` works WITHOUT eagerly importing the heavy training stack at
+# package load. Each entry points at the deepest module that defines the symbol so resolution pulls in the minimum surface. Mirrors the lazy ``__getattr__``
+# pattern in ``mlframe.training.__init__``.
 _LAZY_TOPLEVEL = {
     "train_mlframe_models_suite": ("mlframe.training.core._main_train_suite", "train_mlframe_models_suite"),
     "SimpleFeaturesAndTargetsExtractor": ("mlframe.training.extractors._extractors_simple", "SimpleFeaturesAndTargetsExtractor"),

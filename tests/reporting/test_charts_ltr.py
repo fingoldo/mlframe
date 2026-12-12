@@ -1,8 +1,6 @@
 """Tests for ``mlframe.reporting.charts.ltr``.
 
-Covers all 6 panel tokens (NDCG_K / NDCG_DIST / LIFT / MRR_DIST /
-SCORE_BY_REL / TOP1_BY_QSIZE) + composer + token routing +
-matplotlib + plotly render smoke.
+Covers all 6 panel tokens (NDCG_K / NDCG_DIST / LIFT / MRR_DIST / SCORE_BY_REL / TOP1_BY_QSIZE) + composer + token routing + matplotlib + plotly render smoke.
 """
 
 from __future__ import annotations
@@ -31,8 +29,7 @@ from mlframe.reporting.spec import (
 def synth_ltr():
     """50 queries × variable size (3..15 docs) with graded relevance 0..3.
 
-    Predicted score correlates with relevance + noise so the ranker is
-    non-trivial but imperfect.
+    Predicted score correlates with relevance + noise so the ranker is non-trivial but imperfect.
     """
     rng = np.random.default_rng(42)
     y_true: list = []
@@ -157,9 +154,8 @@ class TestPanelTypes:
     def test_top1_by_qsize_returns_categorical_bars(self, synth_ltr_large):
         """A BAR over the bucket labels, not a line against fabricated midpoints.
 
-        REPORTING_CHARTS_B-40: the line was drawn against invented x positions (the ``16+`` bucket became 21) and
-        interpolated between buckets that have no meaningful distance between them. Only POPULATED buckets are
-        shown now, each label carrying its own query count.
+        REPORTING_CHARTS_B-40: the line was drawn against invented x positions (the ``16+`` bucket became 21) and interpolated between buckets that have no meaningful
+        distance between them. Only POPULATED buckets are shown now, each label carrying its own query count.
         """
         y, s, g = synth_ltr_large
         spec = compose_ltr_figure(y, s, g, panels_template="TOP1_BY_QSIZE")

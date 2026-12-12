@@ -1,5 +1,6 @@
 """Kernel-tuning entry of the dedup scan's |Spearman| table (``_eng_dedup_rank_table_gpu``): the host ranks and BLAS product against the device ranks and product, swept in
-every placement. The sweep input is the batch as an ``(n, k)`` matrix (the row count is its first axis, the key); ``rank_abs_corr_table_auto`` takes the list of columns."""
+every placement. The sweep input is the batch as an ``(n, k)`` matrix (the row count is its first axis, the key); ``rank_abs_corr_table_auto`` takes the list of columns.
+"""
 
 from __future__ import annotations
 

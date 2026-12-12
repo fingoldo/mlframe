@@ -1,9 +1,8 @@
 """Large-K overlay auto-switch for multiclass / multilabel quality figures.
 
-Past the per-class/label overlay threshold the ROC / PR / reliability panels render only the worst-by-AUC classes plus a
-macro-average instead of all K spaghetti curves -- both a speed win (fewer sklearn fits) and a readability win. These tests
-pin the behaviour: worst-class selection picks the genuinely hard classes, the macro-avg is present, and K <= threshold is
-unchanged (every class still renders).
+Past the per-class/label overlay threshold the ROC / PR / reliability panels render only the worst-by-AUC classes plus a macro-average instead of all K
+spaghetti curves -- both a speed win (fewer sklearn fits) and a readability win. These tests pin the behaviour: worst-class selection picks the genuinely hard
+classes, the macro-avg is present, and K <= threshold is unchanged (every class still renders).
 """
 
 from __future__ import annotations
@@ -106,10 +105,9 @@ def test_multiclass_largeK_selects_genuinely_worst_classes():
 def test_multiclass_macro_present_on_all_overlay_panels():
     """Every top-N overlay carries an aggregate series summarising the classes it had to drop.
 
-    The reliability overlay's aggregate is now a SUPPORT-WEIGHTED pool, not an unweighted macro average over
-    per-class rates -- averaging rates let a 3-row bin count as much as a 300k-row one, while the per-bin counts
-    needed to pool correctly were computed and discarded two lines earlier. The contract this test exists for is
-    "an aggregate series is present", not which estimator it uses, so it accepts either name.
+    The reliability overlay's aggregate is now a SUPPORT-WEIGHTED pool, not an unweighted macro average over per-class rates -- averaging rates let a 3-row bin
+    count as much as a 300k-row one, while the per-bin counts needed to pool correctly were computed and discarded two lines earlier. The contract this test exists
+    for is "an aggregate series is present", not which estimator it uses, so it accepts either name.
     """
     y, proba, classes = _multiclass_with_hard_classes()
     fig = compose_multiclass_figure(y, proba, classes, panels_template="ROC PR_CURVES CALIB_GRID", overlay_max_classes=12, overlay_top_n=8)

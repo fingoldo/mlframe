@@ -1,10 +1,9 @@
 #!/usr/bin/env python
 """Generate ``docs/ENVIRONMENT_VARIABLES.md``: every environment variable read anywhere in ``src/mlframe/``.
 
-The scan is ``py_ci_shared.readme_env_var_parity.find_env_var_reads``, the same one the parity meta-test uses, so the
-inventory and the check cannot disagree. It sees literal names, names bound to a module-level string constant
-(``_ENV_VAR = "MLFRAME_..."``) and reads through the package's own helpers (``READER_FUNCS``); the constant-bound
-names were missing from the hand-run inventory this replaces, among them the switches that turn safety mechanisms off.
+The scan is ``py_ci_shared.readme_env_var_parity.find_env_var_reads``, the same one the parity meta-test uses, so the inventory and the check cannot disagree.
+It sees literal names, names bound to a module-level string constant (``_ENV_VAR = "MLFRAME_..."``) and reads through the package's own helpers
+(``READER_FUNCS``); the constant-bound names were missing from the hand-run inventory this replaces, among them the switches that turn safety mechanisms off.
 
 Run to regenerate:
   python scripts/gen_environment_variables_doc.py

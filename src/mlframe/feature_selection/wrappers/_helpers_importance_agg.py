@@ -1,14 +1,11 @@
 """Estimator-type-aware cross-fold importance aggregation for the RFECV wrapper.
 
-The legacy cross-fold aggregator (``get_actual_features_ranking`` in
-``_helpers_importance.py``) builds a feature x run table and votes (Borda / mean /
+The legacy cross-fold aggregator (``get_actual_features_ranking`` in ``_helpers_importance.py``) builds a feature x run table and votes (Borda / mean /
 ...). That naive mean+vote has two known failure modes:
 
-  * TREE / GBM gain importance is noisy fold-to-fold; a feature with a high raw
-    mean but huge cross-fold variance is less trustworthy than a steadily-modest
+  * TREE / GBM gain importance is noisy fold-to-fold; a feature with a high raw mean but huge cross-fold variance is less trustworthy than a steadily-modest
     feature, yet the mean ranks it higher.
-  * LINEAR ``coef_`` is already abs'd before voting, so a feature whose sign
-    FLIPS across folds (positive in 3, negative in 2 -> genuinely unstable) is
+  * LINEAR ``coef_`` is already abs'd before voting, so a feature whose sign FLIPS across folds (positive in 3, negative in 2 -> genuinely unstable) is
     indistinguishable from a consistently-signed one of equal magnitude.
 
 This module adds a family-aware dispatcher (``importance_agg="dispatched"``):
@@ -17,11 +14,9 @@ This module adds a family-aware dispatcher (``importance_agg="dispatched"``):
              coefficient of variation -> ``mean / (1 + cv)`` (cv = std/|mean|).
              High fold-to-fold variance -> ranked lower than its raw mean.
   * linear : SIGN-HARMONY. Average the SIGNED coef across folds then take the
-             magnitude, multiplied by the sign-agreement fraction
-             (max(frac_pos, frac_neg)). A sign-flipping feature is demoted.
+             magnitude, multiplied by the sign-agreement fraction (max(frac_pos, frac_neg)). A sign-flipping feature is demoted.
   * kernel : no native importance -> defer to the legacy vote (permutation path
-             already produced non-negative importances; nothing family-specific
-             to add).
+             already produced non-negative importances; nothing family-specific to add).
 
 The legacy path stays the default until benched-and-won (REJECTED != DELETED):
 ``importance_agg="legacy"`` keeps the historical vote.
@@ -40,9 +35,8 @@ from ._enums import VotesAggregation
 
 logger = logging.getLogger(__name__)
 
-# Estimator class-name fragments mapped to family. Checked against type(est).__name__
-# (after unwrapping Pipelines / TransformedTargetRegressor). Order: linear first so a
-# "LogisticRegression" doesn't match a stray "Regress" tree token, etc.
+# Estimator class-name fragments mapped to family. Checked against type(est).__name__ (after unwrapping Pipelines / TransformedTargetRegressor). Order: linear
+# first so a "LogisticRegression" doesn't match a stray "Regress" tree token, etc.
 _LINEAR_TOKENS = (
     "LinearRegression", "LogisticRegression", "Ridge", "Lasso", "ElasticNet",
     "SGDClassifier", "SGDRegressor", "LinearSVC", "LinearSVR", "Perceptron",
@@ -80,10 +74,8 @@ def unwrap_estimator(m: object, extra_attrs: tuple = ()) -> object:
 def detect_estimator_family(estimator: object) -> str:
     """Return 'tree' / 'linear' / 'kernel' for an estimator.
 
-    Unwraps Pipeline / TransformedTargetRegressor / wrappers, then matches the
-    inner class name against known tokens. Falls back to attribute sniffing
-    (coef_ -> linear, feature_importances_ -> tree) and finally 'kernel' for
-    SVMs / kNN / anything without a native importance attribute.
+    Unwraps Pipeline / TransformedTargetRegressor / wrappers, then matches the inner class name against known tokens. Falls back to attribute sniffing (coef_ ->
+    linear, feature_importances_ -> tree) and finally 'kernel' for SVMs / kNN / anything without a native importance attribute.
     """
     m = unwrap_estimator(estimator, extra_attrs=("base_estimator",))
     name = type(m).__name__
@@ -110,10 +102,8 @@ def get_signed_linear_coef(
 ) -> Union[dict, None]:
     """Extract SIGNED, scale-corrected linear coef for sign-harmony aggregation.
 
-    Mirrors the coef_ branch of ``get_feature_importances`` (multiclass collapse +
-    train-std scaling) but PRESERVES the sign, so the cross-fold aggregator can
-    detect sign flips. Returns dict[feature -> signed_coef] or None if the model
-    has no usable ``coef_`` (e.g. a tree slipped through family detection).
+    Mirrors the coef_ branch of ``get_feature_importances`` (multiclass collapse + train-std scaling) but PRESERVES the sign, so the cross-fold aggregator can
+    detect sign flips. Returns dict[feature -> signed_coef] or None if the model has no usable ``coef_`` (e.g. a tree slipped through family detection).
 
     Multiclass collapse keeps the sign of the dominant-magnitude class
     ('max' -> coef of the argmax-|coef| class; 'sum' -> signed sum across classes).
@@ -161,14 +151,12 @@ def aggregate_tree(feature_importances: dict, k_cv: float = 1.0, eps: float = 1e
 
     score = mean / (1 + k_cv * cv), cv = std / (|mean| + eps).
 
-    A feature whose gain is steady across folds keeps (almost) its full mean; one
-    whose gain swings wildly fold-to-fold (cv high) is discounted toward 0. Single
+    A feature whose gain is steady across folds keeps (almost) its full mean; one whose gain swings wildly fold-to-fold (cv high) is discounted toward 0. Single
     -fold features (1 run) get cv=0 -> raw mean (no information to penalise).
 
-    ``run_weights`` (W2): optional ``dict[run_key -> weight]`` (e.g. ``fi_decay_rate``'s exponential
-    recency weights) - when given, the mean/std become weighted (per-row, over that row's finite
-    columns only, so a feature missing from some runs still normalises correctly). ``None`` (the
-    default) is bit-identical to the pre-W2 unweighted form.
+    ``run_weights`` (W2): optional ``dict[run_key -> weight]`` (e.g. ``fi_decay_rate``'s exponential recency weights) - when given, the mean/std become weighted
+    (per-row, over that row's finite columns only, so a feature missing from some runs still normalises correctly). ``None`` (the default) is bit-identical to the
+    pre-W2 unweighted form.
     """
     table = _table_from_runs(feature_importances)
     if table.empty:
@@ -196,17 +184,14 @@ def aggregate_linear(signed_importances: dict, eps: float = 1e-12, run_weights: 
     """Sign-harmony aggregation of SIGNED linear coef across folds.
 
     score = |mean(signed_coef)| * sign_agreement,
-    sign_agreement = max(frac_positive, frac_negative) over the runs where the
-    coef is non-zero (zeros are sign-neutral and excluded from the agreement
-    fraction but still pull the signed mean toward 0).
+    sign_agreement = max(frac_positive, frac_negative) over the runs where the coef is non-zero (zeros are sign-neutral and excluded from the agreement fraction but
+    still pull the signed mean toward 0).
 
-    A feature positive in 3 folds and negative in 2 has agreement 0.6 and a
-    signed mean near 0 -> demoted hard vs a consistently-positive feature
-    (agreement 1.0, full magnitude).
+    A feature positive in 3 folds and negative in 2 has agreement 0.6 and a signed mean near 0 -> demoted hard vs a consistently-positive feature (agreement 1.0,
+    full magnitude).
 
-    ``run_weights`` (W2): optional ``dict[run_key -> weight]`` - both the signed mean and the
-    sign-agreement fraction become weighted (by count of contributing runs). ``None`` (the default)
-    is bit-identical to the pre-W2 unweighted form.
+    ``run_weights`` (W2): optional ``dict[run_key -> weight]`` - both the signed mean and the sign-agreement fraction become weighted (by count of contributing
+    runs). ``None`` (the default) is bit-identical to the pre-W2 unweighted form.
     """
     table = _table_from_runs(signed_importances)
     if table.empty:
@@ -245,16 +230,12 @@ def aggregate_linear(signed_importances: dict, eps: float = 1e-12, run_weights: 
 def aggregate_stability(feature_importances: dict, cut_k: int, eps: float = 1e-12) -> dict:
     """Stability-aware elimination score: mean importance * fold-selection-frequency.
 
-    For each run (CV fold) the features are ranked by that fold's importance; a feature's
-    ``fold_selection_frequency`` is the fraction of runs in which it lands in the top ``cut_k``
-    (i.e. would survive an elimination keeping ``cut_k`` features in that fold alone). The
-    elimination score is ``mean_importance * frequency``.
+    For each run (CV fold) the features are ranked by that fold's importance; a feature's ``fold_selection_frequency`` is the fraction of runs in which it lands in
+    the top ``cut_k`` (i.e. would survive an elimination keeping ``cut_k`` features in that fold alone). The elimination score is ``mean_importance * frequency``.
 
-    This protects a steadily-mid-rank feature (in the top-k of every fold) from being evicted
-    in favour of a high-mean-but-high-variance feature that spiked in one fold (top-k in 1 fold
-    of 5 -> frequency 0.2 -> score cut by 0.2). Differs from importance_agg='dispatched' tree
-    discounting, which penalises VALUE coefficient-of-variation; this penalises RANK volatility
-    around the elimination cut, a discrete "did it make the cut" signal rather than a value CV.
+    This protects a steadily-mid-rank feature (in the top-k of every fold) from being evicted in favour of a high-mean-but-high-variance feature that spiked in one
+    fold (top-k in 1 fold of 5 -> frequency 0.2 -> score cut by 0.2). Differs from importance_agg='dispatched' tree discounting, which penalises VALUE
+    coefficient-of-variation; this penalises RANK volatility around the elimination cut, a discrete "did it make the cut" signal rather than a value CV.
 
     Single-run features get frequency 1.0 (in-or-out of the only fold's top-k decides 1.0 vs 0.0).
     """
@@ -264,9 +245,8 @@ def aggregate_stability(feature_importances: dict, cut_k: int, eps: float = 1e-1
     means = table.mean(axis=1, skipna=True).fillna(0.0)
     k = max(1, int(cut_k))
     n_runs = table.shape[1]
-    # Per-run survival indicator: rank each column descending, feature in top-k -> 1.
-    # rank(ascending=False) gives 1=highest; <= k means it survives the cut in that fold.
-    # NaN entries (feature absent in that run) never count as surviving.
+    # Per-run survival indicator: rank each column descending, feature in top-k -> 1. rank(ascending=False) gives 1=highest; <= k means it survives the cut in that
+    # fold. NaN entries (feature absent in that run) never count as surviving.
     ranks = table.rank(axis=0, ascending=False, method="min", na_option="bottom")
     survived = (ranks <= k) & table.notna()
     freq = survived.sum(axis=1) / float(max(1, n_runs))
@@ -288,21 +268,18 @@ def aggregate_importances_dispatched(
 ) -> list:
     """Estimator-type-aware cross-fold importance ranking.
 
-    Returns a list of feature keys ordered best (most important) first, matching
-    the contract of ``get_actual_features_ranking``.
+    Returns a list of feature keys ordered best (most important) first, matching the contract of ``get_actual_features_ranking``.
 
     family:
         'tree'   -> variance-down-weighted mean (aggregate_tree).
         'linear' -> sign-harmony on signed_importances (aggregate_linear); if
-                    signed_importances is missing/empty, falls back to the legacy
-                    vote (we cannot recover sign from abs'd values).
+                    signed_importances is missing/empty, falls back to the legacy vote (we cannot recover sign from abs'd values).
         'kernel' / other -> legacy vote.
     """
     from ._helpers_importance import _impute_ragged_fi_table, get_actual_features_ranking
 
-    # Complete the ragged per-run tables with the same policy the legacy path applies, before the family aggregator reads them. The
-    # dispatcher used to pass fi_missing_policy only to the ranking helper, so a feature absent from some runs was ranked on its
-    # present runs alone (a tie with a full-coverage feature).
+    # Complete the ragged per-run tables with the same policy the legacy path applies, before the family aggregator reads them. The dispatcher used to pass
+    # fi_missing_policy only to the ranking helper, so a feature absent from some runs was ranked on its present runs alone (a tie with a full-coverage feature).
     def _impute_runs(importances, signed=False):
         """Return the per-run dicts with their ragged gaps completed by ``fi_missing_policy`` (signed tables keep NaN, handled by aggregate_linear)."""
         if signed:

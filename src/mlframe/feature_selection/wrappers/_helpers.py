@@ -15,16 +15,14 @@ from ._enums import OptimumSearch, VotesAggregation
 logger = logging.getLogger(__name__)
 
 
-# Class-name fragments for estimators that already use native multi-threading.
-# Parallelising CV folds on top of these over-subscribes cores: one outer
-# joblib worker per fold * N inner threads per fit = N x core_count > cores.
+# Class-name fragments for estimators that already use native multi-threading. Parallelising CV folds on top of these over-subscribes cores: one outer joblib
+# worker per fold * N inner threads per fit = N x core_count > cores.
 _MULTITHREADED_ESTIMATOR_PATTERNS = (
     "CatBoost", "LGBM", "LightGBM", "XGB", "XGBoost",
     "RandomForest", "ExtraTrees", "GradientBoosting", "HistGradientBoosting",
 )
 
-# Thread-count constructor params recognised on common multi-threaded estimators.
-# Used only when force_parallel=True to pin each fold's clone to single thread.
+# Thread-count constructor params recognised on common multi-threaded estimators. Used only when force_parallel=True to pin each fold's clone to single thread.
 _THREAD_PARAMS = ("thread_count", "n_jobs", "n_threads", "nthread", "num_threads")
 
 
@@ -38,12 +36,9 @@ def _pin_threads_to_one(estimator: object) -> None:
     """Best-effort: set every known thread-count param to 1 on ``estimator``.
 
     E14: an earlier version also
-    SET ``os.environ['OMP_NUM_THREADS']='1'`` here, but that leaked process-
-    global single-threading into subsequent tests / fits that DID want
-    multi-thread (LightGBM's histogram path changed split selection on
-    pinned vs unpinned threads, breaking ``test_basic_regression`` for
-    LGBMRegressor). Callers that need full OMP-pinning MUST wrap with
-    their own try/finally; this function only touches estimator params.
+    SET ``os.environ['OMP_NUM_THREADS']='1'`` here, but that leaked process-global single-threading into subsequent tests / fits that DID want multi-thread
+    (LightGBM's histogram path changed split selection on pinned vs unpinned threads, breaking ``test_basic_regression`` for LGBMRegressor). Callers that need full
+    OMP-pinning MUST wrap with their own try/finally; this function only touches estimator params.
     """
     if not hasattr(estimator, "set_params"):
         return
@@ -94,13 +89,11 @@ def split_into_train_test(
     """Split X & y according to indices & dtypes. Handles pd.DataFrame, np.ndarray, and polars.
 
     perf: when ``X_estimator`` (a contiguous numpy matrix mirroring the all-numeric DataFrame
-    ``X`` column-for-column) and ``col_pos`` (name -> integer column position) are supplied, the X-side
-    train/test slabs are taken from the NUMPY matrix by integer position instead of from the pandas frame.
-    This feeds the inner estimator numpy directly so it skips the per-fit/per-predict ``_data_from_pandas``
-    reconversion + the per-column dtype-validation storm (the RFECV fit hotspot on LightGBM). The y-side
-    slicing is unchanged. The numpy matrix is double (bit-identical to pandas for the all-numeric case;
-    float32 would alter LightGBM splits), so the selection is unaffected. Only the X-DataFrame branch
-    consults ``X_estimator``; the polars / ndarray branches are untouched.
+    ``X`` column-for-column) and ``col_pos`` (name -> integer column position) are supplied, the X-side train/test slabs are taken from the NUMPY matrix by integer
+    position instead of from the pandas frame. This feeds the inner estimator numpy directly so it skips the per-fit/per-predict ``_data_from_pandas``
+    reconversion + the per-column dtype-validation storm (the RFECV fit hotspot on LightGBM). The y-side slicing is unchanged. The numpy matrix is double
+    (bit-identical to pandas for the all-numeric case; float32 would alter LightGBM splits), so the selection is unaffected. Only the X-DataFrame branch consults
+    ``X_estimator``; the polars / ndarray branches are untouched.
     """
     _require_nonempty_features(features_indices)
 
@@ -131,10 +124,8 @@ def split_into_train_test(
         return X_train, y_train, X_test, y_test
 
     if isinstance(X, pd.DataFrame):
-        # ``X.iloc[np.ix_(rows, cols)]`` selects both axes in one shot. The chained
-        # ``X.iloc[rows].iloc[:, cols]`` form materialises the full row-slab BEFORE
-        # column selection - on wide tables (200k rows x 10k cols) that's ~16 GB
-        # of intermediate write when only the K-feature subset (~8 GB) is needed.
+        # ``X.iloc[np.ix_(rows, cols)]`` selects both axes in one shot. The chained ``X.iloc[rows].iloc[:, cols]`` form materialises the full row-slab BEFORE column
+        # selection - on wide tables (200k rows x 10k cols) that's ~16 GB of intermediate write when only the K-feature subset (~8 GB) is needed.
         if features_indices is None:
             X_train = X.iloc[train_index, :]
             X_test = X.iloc[test_index, :]
@@ -181,16 +172,14 @@ def split_into_train_test(
             X_train = X[train_index, :]
             X_test = X[test_index, :]
         else:
-            # ``features_indices`` may arrive as an object-dtype array of Python ints (e.g. built via
-            # ``np.asarray(fit_features, dtype=object)`` upstream) - np.ix_ requires an integer/bool dtype,
-            # so coerce explicitly rather than relying on np.asarray to infer it from an object array.
+            # ``features_indices`` may arrive as an object-dtype array of Python ints (e.g. built via ``np.asarray(fit_features, dtype=object)`` upstream) - np.ix_ requires
+            # an integer/bool dtype, so coerce explicitly rather than relying on np.asarray to infer it from an object array.
             fi_raw = np.asarray(features_indices)
             fi = fi_raw.astype(np.intp) if fi_raw.dtype == object else fi_raw
             X_train = X[np.ix_(np.asarray(train_index), fi)]
             X_test = X[np.ix_(np.asarray(test_index), fi)]
-        # train_index/test_index are POSITIONAL (KFold.split output). A pandas y reaching this
-        # ndarray-X branch (mixed ndarray X + pandas y) must be sliced positionally via .iloc;
-        # raw ``y[idx]`` on a Series with a non-RangeIndex resolves as a label lookup -> KeyError.
+        # train_index/test_index are POSITIONAL (KFold.split output). A pandas y reaching this ndarray-X branch (mixed ndarray X + pandas y) must be sliced positionally
+        # via .iloc; raw ``y[idx]`` on a Series with a non-RangeIndex resolves as a label lookup -> KeyError.
         y_train, y_test = _take_rows(y, train_index), _take_rows(y, test_index)
 
     return X_train, y_train, X_test, y_test
@@ -200,8 +189,7 @@ def store_averaged_cv_scores(pos: int, scores: list, evaluated_scores_mean: dict
     """Compute (mean, std, final_score) and store at ``pos`` ONLY if the new score
     beats any existing score at the same key. Returns (mean, std, final_score, was_stored).
 
-    Gating on best-so-far avoids silently downgrading the curve and the cached
-    selected_features when MBH re-explores the same nfeatures-count with a worse subset.
+    Gating on best-so-far avoids silently downgrading the curve and the cached selected_features when MBH re-explores the same nfeatures-count with a worse subset.
     """
     scores_arr = np.array(scores)
     n_nan = int(np.isnan(scores_arr).sum()) if scores_arr.size else 0
@@ -343,8 +331,7 @@ def get_next_features_subset(
     dichotomic_step: str = "midpoint",
     elimination_rule: str = "importance",
 ) -> list:
-    """Generate the next 'next_nfeatures_to_check' candidate to evaluate.
-    Combines FIs from prior runs into ranks via voting, returns the top-N."""
+    """Generate the next 'next_nfeatures_to_check' candidate to evaluate. Combines FIs from prior runs into ranks via voting, returns the top-N."""
     if nsteps == 0:
         return original_features
 
@@ -382,11 +369,9 @@ def get_next_features_subset(
     # where ``age_K`` is the number of fresher runs that exist. So a 30-iter-old vote weighs (1-0.05)^30 = 0.21 vs the latest vote = 1.0
     # when rate=0.05. Default 0.0 keeps the legacy equal-weight voting. Recommended 0.02-0.1 for long runs (>=30 iters).
     _run_weights = _fi_run_weights(fi_decay_rate, fi_run_order, fi_to_consider)
-    # elimination_rule='stability' (opt-in): rank for elimination by mean_importance discounted
-    # by cross-fold selection-frequency at the elimination cut, protecting steady-mid-rank features
-    # from one-fold-noise eviction. Operates on the RAW per-fold table independently of importance_agg
-    # (no double-count: dispatched discounts value-CV in the ranking, stability discounts rank-volatility
-    # around the cut). Falls through to the legacy/dispatched path when fewer than 2 runs are available.
+    # elimination_rule='stability' (opt-in): rank for elimination by mean_importance discounted by cross-fold selection-frequency at the elimination cut, protecting
+    # steady-mid-rank features from one-fold-noise eviction. Operates on the RAW per-fold table independently of importance_agg (no double-count: dispatched discounts
+    # value-CV in the ranking, stability discounts rank-volatility around the cut). Falls through to the legacy/dispatched path when fewer than 2 runs are available.
     if elimination_rule == "stability" and len(fi_to_consider) >= 2:
         from ._helpers_importance_agg import aggregate_stability
         _stab = aggregate_stability(fi_to_consider, cut_k=next_nfeatures_to_check)
@@ -412,9 +397,8 @@ def get_next_features_subset(
 def _curve_is_flat_near_best(evaluated_scores_mean: dict, best_n: int) -> bool:
     """True when the score curve around ``best_n`` is flat (relative slope tiny).
 
-    Compares the best score against the nearest evaluated neighbours on each side;
-    a flat verdict means a big stride is safe because nearby N's score ~the same,
-    so the optimum is not in the immediate neighbourhood we already mapped.
+    Compares the best score against the nearest evaluated neighbours on each side; a flat verdict means a big stride is safe because nearby N's score ~the same, so
+    the optimum is not in the immediate neighbourhood we already mapped.
     """
     if len(evaluated_scores_mean) < 2:
         return True
@@ -504,15 +488,13 @@ def _suggest_dichotomic(remaining: list, evaluated_scores_mean: dict, n_total: i
 def _suggest_scipy_local(remaining: list, evaluated_scores_mean: dict, n_total: int, epsilon: float = 0.0, rng: Any = None, step=None) -> Union[int, None]:
     """S5: retained as a thin alias for ExhaustiveDichotomic.
 
-    The previous implementation built a piecewise-linear interpolant over evaluated points and ran scipy's ``minimize_scalar`` on it.
-    The argmax of a piecewise-linear function is ALWAYS one of its breakpoints (= ``xs`` = already-evaluated N's), so the scipy
-    optimiser collapses to "nearest unevaluated N to an already-evaluated one" - exactly what dichotomic returns, at the cost of a
-    scipy import + roundtrip. We now delegate to dichotomic with optional epsilon kick; users keep the OptimumSearch.ScipyLocal enum
-    value to avoid silent API breakage in pickled configs.
+    The previous implementation built a piecewise-linear interpolant over evaluated points and ran scipy's ``minimize_scalar`` on it. The argmax of a
+    piecewise-linear function is ALWAYS one of its breakpoints (= ``xs`` = already-evaluated N's), so the scipy optimiser collapses to "nearest unevaluated N to an
+    already-evaluated one" - exactly what dichotomic returns, at the cost of a scipy import + roundtrip. We now delegate to dichotomic with optional epsilon kick;
+    users keep the OptimumSearch.ScipyLocal enum value to avoid silent API breakage in pickled configs.
     """
-    # `step` FORWARDED. Without it `dichotomic_step` was silently ignored under OptimumSearch.ScipyLocal /
-    # ScipyGlobal and the adaptive "auto" schedule always ran -- so a caller who set the shipped default
-    # "midpoint" got a different search than the one they configured, with nothing to indicate it.
+    # `step` FORWARDED. Without it `dichotomic_step` was silently ignored under OptimumSearch.ScipyLocal / ScipyGlobal and the adaptive "auto" schedule always ran --
+    # so a caller who set the shipped default "midpoint" got a different search than the one they configured, with nothing to indicate it.
     return _suggest_dichotomic(remaining, evaluated_scores_mean, n_total, epsilon=epsilon, rng=rng, step=step)
 
 
@@ -522,10 +504,8 @@ def _suggest_scipy_local(remaining: list, evaluated_scores_mean: dict, n_total: 
 _suggest_scipy_global = _suggest_scipy_local
 
 # ----------------------------------------------------------------------
-# Sibling-module re-exports. Knockoff helpers live in _knockoffs.py
-# (carved out to keep this file under 1k LOC). Legacy callers
-# importing make_gaussian_knockoffs / select_features_fdr /
-# knockoff_importance from this module keep working.
+# Sibling-module re-exports. Knockoff helpers live in _knockoffs.py (carved out to keep this file under 1k LOC). Legacy callers importing make_gaussian_knockoffs
+# / select_features_fdr / knockoff_importance from this module keep working.
 # ----------------------------------------------------------------------
 from ._knockoffs import (  # noqa: F401
     make_gaussian_knockoffs,

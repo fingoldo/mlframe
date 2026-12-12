@@ -94,9 +94,8 @@ def compute_bgmm_virtual_features(
             Xq_s = Xq
         Xt_pos, Xt_neg = class_or_quantile_slice(Xt_s, y_t, task, q_high)
         if Xt_pos.shape[0] < 2 or Xt_neg.shape[0] < 2:
-            # Degenerate fold: same sentinel-consistency fix as cluster_smote.py's sibling case --
-            # 1e6 ("very far") for pos-distance columns instead of a misleading 0.0 ("identical to
-            # positive manifold"), 0.0 for log_gap columns (log(1e6)-log(1e6)=0, "no signal").
+            # Degenerate fold: same sentinel-consistency fix as cluster_smote.py's sibling case -- 1e6 ("very far") for pos-distance columns instead of a misleading 0.0
+            # ("identical to positive manifold"), 0.0 for log_gap columns (log(1e6)-log(1e6)=0, "no signal").
             n_k = len(_K_SCALES)
             return far_pos_loggap_columns(Xq_s.shape[0], n_k)
         # Cap n_components by available data.

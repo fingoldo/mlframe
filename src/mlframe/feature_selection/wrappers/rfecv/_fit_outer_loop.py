@@ -180,14 +180,10 @@ def run_outer_loop_iteration(
 
     _fold_args = _materialize_fold_args(self, cv, X, y, groups)
 
-    # F9: snapshot FI keys BEFORE the fold loop so we
-    # can roll the just-added runs back if store_averaged_cv_scores rejects
-    # the new subset at this N as worse than the previously-stored one.
-    # Without rollback, the loser-subset's FI runs remain in
-    # ``state.feature_importances`` forever and contaminate voting - a
-    # contemporary RFECV vote sums a mix of winning-subset and
-    # losing-subset importances at the same N, biasing the next subset pick.
-    # Opt-out via self.keep_loser_subset_fi (default False = new behaviour).
+    # F9: snapshot FI keys BEFORE the fold loop so we can roll the just-added runs back if store_averaged_cv_scores rejects the new subset at this N as worse than the
+    # previously-stored one. Without rollback, the loser-subset's FI runs remain in ``state.feature_importances`` forever and contaminate voting - a contemporary
+    # RFECV vote sums a mix of winning-subset and losing-subset importances at the same N, biasing the next subset pick. Opt-out via self.keep_loser_subset_fi
+    # (default False = new behaviour).
     _fi_keys_before = set(state.feature_importances.keys())
     # 32-F6: a revisit of the same N overwrites the SAME "{N}_{fold}[_e{i}]" keys, so also snapshot their previous values for restore on rejection.
     _fi_prefix = f"{len(current_features)}_"
@@ -302,10 +298,8 @@ def _outer_loop_should_stop(
     if _stop_without_progress(self, state, max_noimproving_iters, n_original, max_refits, max_runtime_mins, timer() - start_time, verbose):
         return True
 
-    # S7: tolerance-based convergence. ``n_noimproving_iters``
-    # resets on ANY new-best even when the improvement is CV noise (e.g. 1e-6
-    # bump). On noisy scoring the counter rarely hits max_noimproving_iters
-    # and budget is spent grinding the plateau. tol+tol_window break-condition:
+    # S7: tolerance-based convergence. ``n_noimproving_iters`` resets on ANY new-best even when the improvement is CV noise (e.g. 1e-6 bump). On noisy scoring the
+    # counter rarely hits max_noimproving_iters and budget is spent grinding the plateau. tol+tol_window break-condition:
     # "stop when max(last K scores) - min(last K) < tol * |best_score|".
     # Default tol=None disables the check (legacy behaviour).
     _tol = effective_knob(self, "convergence_tol")
@@ -344,12 +338,10 @@ def _materialize_fold_args(self: Any, cv: Any, X: Any, y: Any, groups: Any) -> l
 
 def _pin_estimator_threads_once(estimator: Any, pin_threads_to_one: Callable[..., Any]) -> None:
     """Pin the shared outer estimator to one inner thread before the folds are dispatched."""
-    # Pin ONCE, before dispatch -- not from inside the per-fold closure. joblib's threaded folds would
-    # otherwise all call pin_threads_to_one(estimator) concurrently on the single shared outer estimator;
-    # today every thread writes the identical value so it happens to be harmless, but that's an unguarded
-    # concurrent-mutation pattern with no lock, fragile to any future change that makes the pinned value
-    # fold-dependent. The closure clones the estimator inside its body so we can't reach in; clone()
-    # preserves params so each fold's clone inherits thread_count=1 / n_jobs=1 from this single pin.
+    # Pin ONCE, before dispatch -- not from inside the per-fold closure. joblib's threaded folds would otherwise all call pin_threads_to_one(estimator) concurrently
+    # on the single shared outer estimator; today every thread writes the identical value so it happens to be harmless, but that's an unguarded concurrent-mutation
+    # pattern with no lock, fragile to any future change that makes the pinned value fold-dependent. The closure clones the estimator inside its body so we can't
+    # reach in; clone() preserves params so each fold's clone inherits thread_count=1 / n_jobs=1 from this single pin.
     pin_threads_to_one(estimator)
 
 
@@ -360,8 +352,7 @@ def _commit_winning_subset(self, was_stored, current_features, state, scores, _f
         # Per-fold scores for cv_results_["splitK_test_score"] schema.
         state.per_fold_scores[len(current_features)] = list(scores)
     else:
-        # F9 rollback: this iter's FI got added to state.feature_importances inside
-        # _eval_fold_body; if the subset lost the gate it must not poison voting.
+        # F9 rollback: this iter's FI got added to state.feature_importances inside _eval_fold_body; if the subset lost the gate it must not poison voting.
         if not getattr(self, "keep_loser_subset_fi", False):
             _new_fi_keys = set(state.feature_importances.keys()) - _fi_keys_before
             for _k in _new_fi_keys:
@@ -457,10 +448,9 @@ def _store_dummy_baseline_scores(self, state, verbose, ndigits, top_predictors_s
                 "Baseline with 0 features, score=%s +/- %s ~ %s",
                 f"{scores_mean:.{ndigits}f}", f"{scores_std:.{ndigits}f}", f"{final_score:.{ndigits}f}",
             )
-        # The N=0 dummy is submitted to the MBH surrogate by default (``submit_dummy_to_optimizer=True``). On imbalanced accuracy/F1 the
-        # prior-strategy DummyClassifier scores close to the model and anchors the surrogate's score-vs-N curve at the steep (0, dummy)
-        # point, steering the optimizer toward small N. Set ``submit_dummy_to_optimizer=False`` to keep the dummy in cv_results_ for
-        # reporting only, without influencing acquisition.
+        # The N=0 dummy is submitted to the MBH surrogate by default (``submit_dummy_to_optimizer=True``). On imbalanced accuracy/F1 the prior-strategy DummyClassifier
+        # scores close to the model and anchors the surrogate's score-vs-N curve at the steep (0, dummy) point, steering the optimizer toward small N. Set
+        # ``submit_dummy_to_optimizer=False`` to keep the dummy in cv_results_ for reporting only, without influencing acquisition.
         if top_predictors_search_method == OptimumSearch.ModelBasedHeuristic and effective_knob(self, "submit_dummy_to_optimizer", False):
             state.Optimizer.submit_evaluations(candidates=[0], evaluations=[final_score], durations=[None])
 
@@ -468,18 +458,11 @@ def _store_dummy_baseline_scores(self, state, verbose, ndigits, top_predictors_s
 def _align_mbh_optimizer_target(self, top_predictors_search_method, scores_mean, final_score, state, current_features, verbose, ndigits, scores_std):
     """Align the model-based-heuristic optimizer target with the one-SE rule."""
     if top_predictors_search_method == OptimumSearch.ModelBasedHeuristic:
-        # S8: align optimizer target with the 1-SE
-        # rule semantics in select_optimal_nfeatures_, which threshold on
-        # RAW cv_mean_perf. The optimizer used to maximise
+        # S8: align optimizer target with the 1-SE rule semantics in select_optimal_nfeatures_, which threshold on RAW cv_mean_perf. The optimizer used to maximise
         # final_score = mean*w_mean - std*w_std - feature_cost*N
-        # (a UCB-of-noise scalar). Post-processing then picked 1-SE on
-        # the raw mean -> two criteria that can disagree, especially when
-        # the user keeps default std_perf_weight=0.1 and feature_cost=0.0
-        # but switches the rule.
-        # Default: optimizer maximises ``scores_mean`` (consistent with
-        # both 'argmax' (after multiplying by mean_perf_weight=1 default)
-        # and 'one_se_*' (raw mean threshold)). Opt-out via
-        # ``optimizer_target='final_score'`` (legacy).
+        # (a UCB-of-noise scalar). Post-processing then picked 1-SE on the raw mean -> two criteria that can disagree, especially when the user keeps default
+        # std_perf_weight=0.1 and feature_cost=0.0 but switches the rule. Default: optimizer maximises ``scores_mean`` (consistent with both 'argmax' (after multiplying
+        # by mean_perf_weight=1 default) and 'one_se_*' (raw mean threshold)). Opt-out via ``optimizer_target='final_score'`` (legacy).
         _target_name = getattr(self, "optimizer_target", "mean")
         if _target_name == "mean":
             _target_value = scores_mean

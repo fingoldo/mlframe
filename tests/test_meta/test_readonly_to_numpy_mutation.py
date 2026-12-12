@@ -1,21 +1,16 @@
-"""Meta-test: flag ``np.fill_diagonal(X, ...)``-style in-place mutation of an array that came
-straight from ``<pandas obj>.to_numpy()`` with no ``copy=True``.
+"""Meta-test: flag ``np.fill_diagonal(X, ...)``-style in-place mutation of an array that came straight from ``<pandas obj>.to_numpy()`` with no ``copy=True``.
 
-Root cause (2026-07-31, real bug): ``pandas.DataFrame.to_numpy()`` can return a read-only view
-of the frame's backing storage under Copy-on-Write (default from pandas 3.0, opt-in in 2.x) --
-``_shap_proxy_preflight.py``'s ``dataset_diagnostics`` fed exactly such a view straight into
-``np.fill_diagonal(C, 0.0)`` and crashed with ``ValueError: underlying array is read-only`` on a
-CoW-enabled pandas install, while passing silently on this dev machine's non-CoW pandas -- an
+Root cause (2026-07-31, real bug): ``pandas.DataFrame.to_numpy()`` can return a read-only view of the frame's backing storage under Copy-on-Write (default from
+pandas 3.0, opt-in in 2.x) -- ``_shap_proxy_preflight.py``'s ``dataset_diagnostics`` fed exactly such a view straight into ``np.fill_diagonal(C, 0.0)`` and
+crashed with ``ValueError: underlying array is read-only`` on a CoW-enabled pandas install, while passing silently on this dev machine's non-CoW pandas -- an
 environment-dependent failure invisible without the exact same pandas config.
 
-This walks each function body and flags any local name assigned from a ``.to_numpy()`` call with
-no ``copy=True`` keyword that is later passed as the first positional argument to
-``np.fill_diagonal`` (or any other in-place-mutating numpy call using the same first-arg-is-target
+This walks each function body and flags any local name assigned from a ``.to_numpy()`` call with no ``copy=True`` keyword that is later passed as the first
+positional argument to ``np.fill_diagonal`` (or any other in-place-mutating numpy call using the same first-arg-is-target
 convention: ``np.fill_diagonal``/``np.copyto``) within the SAME function -- the array must be
 copied first (``.to_numpy(copy=True)`` or ``np.array(..., copy=True)``).
 
-Snapshot-style baseline like the sibling meta-tests in this directory: new violations fail unless
-added to the baseline.
+Snapshot-style baseline like the sibling meta-tests in this directory: new violations fail unless added to the baseline.
 """
 
 from __future__ import annotations

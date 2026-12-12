@@ -1,10 +1,8 @@
 """Bench: elimination_rule='stability' vs 'importance' (legacy + importance_agg='dispatched').
 
-SPECULATIVE innovation -- stability-aware elimination. Per-iteration, RFECV eliminates the
-lowest-aggregated-importance feature(s). 'stability' instead ranks for elimination by
-mean_importance * fold_selection_frequency (fraction of folds where the feature lands in the
-top-N cut), protecting a steady-mid-rank true feature from one-fold-noise eviction by a
-high-mean-but-high-variance noise feature that spiked in one fold.
+SPECULATIVE innovation -- stability-aware elimination. Per-iteration, RFECV eliminates the lowest-aggregated-importance feature(s). 'stability' instead ranks
+for elimination by mean_importance * fold_selection_frequency (fraction of folds where the feature lands in the top-N cut), protecting a steady-mid-rank true
+feature from one-fold-noise eviction by a high-mean-but-high-variance noise feature that spiked in one fold.
 
 This is RELATED to importance_agg='dispatched' (which discounts tree value-CV in the RANKING).
 We bench BOTH against 'importance' to see whether stability adds value ON TOP of dispatched.

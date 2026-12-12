@@ -1,22 +1,17 @@
-"""Regression tests for the kernel_tuning_cache dispatch helpers in
-``_benchmarks/kernel_tuning_cache/dispatch.py`` (P2 audit findings).
+"""Regression tests for the kernel_tuning_cache dispatch helpers in ``_benchmarks/kernel_tuning_cache/dispatch.py`` (P2 audit findings).
 
-``lookup_joint_hist`` / ``lookup_mi_classif_backend`` / ``lookup_fe_mi_split_backend`` used to route
-their DEFAULT (``run_auto_tune=False``, the only path anything in mlframe actually exercises today)
-through ``cache.get_or_tune(...)`` with a no-op tuner (``lambda: []``). Since ``run_auto_tune`` is never
-``True`` in production, every cache miss on every host went through get_or_tune's full env-check +
-stale-check + guard + ``_run_tuner(...)`` path, which unconditionally logs a misleading INFO "sweep
-starting" banner for a sweep that measures nothing. The fix routes the default path through a PURE
-``cache.lookup()`` (mirroring ``dispatch.lookup_pairwise_corr_backend`` / the sibling
-``training/composite/discovery/_ktc_dispatch._lookup_backend``'s deferred-sweep branch), keeping
-``get_or_tune`` only for the explicit ``run_auto_tune=True`` (offline CLI) branch -- which now also
-carries ``async_sweep=True`` so a future real tuner can never block a live fit synchronously.
+``lookup_joint_hist`` / ``lookup_mi_classif_backend`` / ``lookup_fe_mi_split_backend`` used to route their DEFAULT (``run_auto_tune=False``, the only path
+anything in mlframe actually exercises today) through ``cache.get_or_tune(...)`` with a no-op tuner (``lambda: []``). Since ``run_auto_tune`` is never ``True``
+in production, every cache miss on every host went through get_or_tune's full env-check + stale-check + guard + ``_run_tuner(...)`` path, which unconditionally
+logs a misleading INFO "sweep starting" banner for a sweep that measures nothing. The fix routes the default path through a PURE ``cache.lookup()`` (mirroring
+``dispatch.lookup_pairwise_corr_backend`` / the sibling ``training/composite/discovery/_ktc_dispatch._lookup_backend``'s deferred-sweep branch), keeping
+``get_or_tune`` only for the explicit ``run_auto_tune=True`` (offline CLI) branch -- which now also carries ``async_sweep=True`` so a future real tuner can
+never block a live fit synchronously.
 
 Also pins the fix for an incidental bug found while implementing the above:
-``lookup_pairwise_corr_backend`` called ``cache.lookup(kernel, dims={"p": p, "n": n})``, but
-``KernelTuningCache.lookup`` takes ``**dims`` (individual kwargs), not a ``dims=`` parameter -- so the
-region matcher saw one dim literally named ``"dims"`` (never present as a region constraint key) and
-treated EVERY region as unconstrained, always returning the first region regardless of the actual (p, n).
+``lookup_pairwise_corr_backend`` called ``cache.lookup(kernel, dims={"p": p, "n": n})``, but ``KernelTuningCache.lookup`` takes ``**dims`` (individual kwargs),
+not a ``dims=`` parameter -- so the region matcher saw one dim literally named ``"dims"`` (never present as a region constraint key) and treated EVERY region as
+unconstrained, always returning the first region regardless of the actual (p, n).
 """
 
 from __future__ import annotations
@@ -28,10 +23,9 @@ import pytest
 
 @pytest.fixture
 def _fresh_dispatch_cache(tmp_path, monkeypatch):
-    """Isolated per-host cache dir + reset BOTH kernel_tuning_cache singletons (pyutilz's process-wide
-    ``load_or_create()`` instance and mlframe's own ``filters._kernel_tuning`` singleton, which
-    ``dispatch._get_cache()`` actually routes through) so this test's dispatch calls see a genuinely
-    cold cache, unaffected by guards another test in the same session may have tripped."""
+    """Isolated per-host cache dir + reset BOTH kernel_tuning_cache singletons (pyutilz's process-wide ``load_or_create()`` instance and mlframe's own
+    ``filters._kernel_tuning`` singleton, which ``dispatch._get_cache()`` actually routes through) so this test's dispatch calls see a genuinely cold cache,
+    unaffected by guards another test in the same session may have tripped."""
     from pyutilz.performance.kernel_tuning import cache as ktc
     from mlframe.feature_selection.filters import _kernel_tuning as _kt
 
@@ -47,10 +41,9 @@ def _fresh_dispatch_cache(tmp_path, monkeypatch):
 
 
 def _no_sweep_disable(monkeypatch):
-    """tests/conftest.py sets PYUTILZ_KERNEL_DISABLE_SWEEP=1 session-wide so cache-dependent dispatch
-    tests never trigger a real sweep; that gate ALSO suppresses the misleading sweep-starting log this
-    module pins (get_or_tune skips ``_run_tuner`` entirely when sweeps are disabled), so unset it to
-    exercise the real production sweep-dispatch path."""
+    """tests/conftest.py sets PYUTILZ_KERNEL_DISABLE_SWEEP=1 session-wide so cache-dependent dispatch tests never trigger a real sweep; that gate ALSO suppresses the
+    misleading sweep-starting log this module pins (get_or_tune skips ``_run_tuner`` entirely when sweeps are disabled), so unset it to exercise the real production
+    sweep-dispatch path."""
     monkeypatch.delenv("PYUTILZ_KERNEL_DISABLE_SWEEP", raising=False)
 
 
@@ -95,9 +88,8 @@ def test_lookup_fe_mi_split_backend_default_never_logs_sweep_starting(_fresh_dis
 
 
 def test_run_auto_tune_true_passes_async_sweep(_fresh_dispatch_cache, monkeypatch):
-    """The remaining ``run_auto_tune=True`` (offline CLI) branch must pass ``async_sweep=True`` to
-    ``get_or_tune``, matching ``TunerSpec.choose()``'s FIT-TIME contract: a real sweep must never block
-    a live fit synchronously."""
+    """The remaining ``run_auto_tune=True`` (offline CLI) branch must pass ``async_sweep=True`` to ``get_or_tune``, matching ``TunerSpec.choose()``'s FIT-TIME
+    contract: a real sweep must never block a live fit synchronously."""
     from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
     from mlframe.feature_selection._benchmarks.kernel_tuning_cache import dispatch
 

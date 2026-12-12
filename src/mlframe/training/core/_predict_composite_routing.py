@@ -1,10 +1,9 @@
 """Predict-entry-point routing for composite-target wrappers.
 
-A ``CompositeTargetEstimator`` built by the suite reads its base column(s) from the suite-stage frame (after the shared
-pipeline, row-wise and extension steps: the stage discovery fit the transform on) and applies its own inner pipeline to the
-same frame for the inner model. The predict entry points must therefore hand it that stage frame untouched, never the
-per-model subset / pre_pipeline output they build for raw models (the base would arrive z-scored) nor the pre-pipeline input
-(the inner would miss the row-wise columns it was trained with).
+A ``CompositeTargetEstimator`` built by the suite reads its base column(s) from the suite-stage frame (after the shared pipeline, row-wise and extension steps:
+the stage discovery fit the transform on) and applies its own inner pipeline to the same frame for the inner model. The predict entry points must therefore hand
+it that stage frame untouched, never the per-model subset / pre_pipeline output they build for raw models (the base would arrive z-scored) nor the pre-pipeline
+input (the inner would miss the row-wise columns it was trained with).
 """
 from __future__ import annotations
 
@@ -60,9 +59,8 @@ def composite_stage_frame(model: Any, df: Any, df_pre_pipeline: Any, to_pandas: 
 def composite_predict(model: Any, model_obj: Any, df: Any, df_pre_pipeline: Any, to_pandas: Callable[[Any], Any]) -> Any:
     """Predict with a composite wrapper from the suite-stage frame.
 
-    A wrapper that does not carry its inner's pipeline (built before the suite stamped it, or by a caller of
-    ``from_fitted_inner``) still needs the inner fed through the entry's fitted ``pre_pipeline``, so that stage is computed here
-    and passed as ``inner_X`` while the base stays on the raw frame.
+    A wrapper that does not carry its inner's pipeline (built before the suite stamped it, or by a caller of ``from_fitted_inner``) still needs the inner fed
+    through the entry's fitted ``pre_pipeline``, so that stage is computed here and passed as ``inner_X`` while the base stays on the raw frame.
     """
     import numpy as np
 
@@ -151,8 +149,7 @@ def original_target_of(metadata: Any, target_type: Any, target_name: Any) -> Any
 def per_original_target_float_ensembles(per_target_preds: dict, metadata: Any, combine: Callable[[Any], Any]) -> dict[str, Any]:
     """Combine float predictions per ``(target_type, original target)``.
 
-    Composite-target and CT-ensemble models predict their original target on its own y scale, so they pool with it and never
-    with a different target.
+    Composite-target and CT-ensemble models predict their original target on its own y scale, so they pool with it and never with a different target.
     """
     import numpy as np
 

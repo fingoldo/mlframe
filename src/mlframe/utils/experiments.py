@@ -17,8 +17,7 @@ _ALLOWED_ROUTE_FIELDS = frozenset({
 def _validate_and_join_fields(fields: Union[str, Sequence[str]], allowed: frozenset) -> str:
     """Validate ``fields`` against an allowlist and return a comma-joined SQL fragment.
 
-    Accepts either a comma-separated string or a Sequence of column names.
-    Raises ValueError on any unknown/unsafe field.
+    Accepts either a comma-separated string or a Sequence of column names. Raises ValueError on any unknown/unsafe field.
     """
     if isinstance(fields, str):
         parts = [f.strip() for f in fields.split(",") if f.strip()]
@@ -33,9 +32,8 @@ def _validate_and_join_fields(fields: Union[str, Sequence[str]], allowed: frozen
 
 
 def create_experiment(product_id: str, variants: list) -> None:
-    """STUB / no-op. Experiment creation is not implemented; this function intentionally does nothing and
-    returns None. It exists as an extension point for a future persistence backend. Callers must not rely
-    on any experiment being created or stored."""
+    """STUB / no-op. Experiment creation is not implemented; this function intentionally does nothing and returns None. It exists as an extension point for a future
+    persistence backend. Callers must not rely on any experiment being created or stored."""
     # A stub that stored nothing and returned None, so a caller got no error and no experiment (audit 29-F24). Refuse explicitly.
     raise NotImplementedError("create_experiment is not implemented; nothing is stored. Use the experiment backend when it exists.")
 

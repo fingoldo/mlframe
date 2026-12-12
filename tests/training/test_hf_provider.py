@@ -1,14 +1,12 @@
 """
 End-to-end integration tests for :class:`HuggingFaceProvider` (phase B).
 
-Uses ``hf-internal-testing/tiny-random-BertModel`` (tiny random weights, ships a
-fast tokenizer.json) -- so CI can pull it fast AND it loads under transformers>=5.
-Skipped automatically if ``transformers`` / ``torch`` are missing.
+Uses ``hf-internal-testing/tiny-random-BertModel`` (tiny random weights, ships a fast tokenizer.json) -- so CI can pull it fast AND it loads under
+transformers>=5. Skipped automatically if ``transformers`` / ``torch`` are missing.
 
 Coverage:
   * ``acquire`` / ``release`` lifecycle.
-  * ``transform`` returns ``[N, hidden_size]`` ndarray with right
-    dtype.
+  * ``transform`` returns ``[N, hidden_size]`` ndarray with right dtype.
   * Empty / null / non-string input handled (round-3 T8).
   * Unicode (Cyrillic / emoji / RTL) round-trip (round-3 T9).
   * E5-family auto-prefix detection (round-3 U-R2-8).
@@ -16,8 +14,7 @@ Coverage:
   * ``trust_remote_code=False`` is the default.
 
 NOTE: HF model is downloaded on first run; subsequent runs read
-from ``~/.cache/huggingface``. CI cold-cache will take ~30s on
-the first download.
+from ``~/.cache/huggingface``. CI cold-cache will take ~30s on the first download.
 """
 
 from __future__ import annotations
@@ -34,9 +31,8 @@ pytest.importorskip("torch")
 from mlframe.training.feature_handling import EmbeddingProvider, shutdown_all
 from mlframe.training.feature_handling.hf_provider import HuggingFaceProvider
 
-# Cheapest-possible HF encoder for CI speed. ``hf-internal-testing/tiny-random-BertModel`` ships a
-# fast tokenizer.json (so it loads under transformers>=5, which can no longer build prajjwal1/bert-tiny's
-# slow-only tokenizer) and tiny random weights -- enough for the provider lifecycle/shape/embedding tests.
+# Cheapest-possible HF encoder for CI speed. ``hf-internal-testing/tiny-random-BertModel`` ships a fast tokenizer.json (so it loads under transformers>=5, which
+# can no longer build prajjwal1/bert-tiny's slow-only tokenizer) and tiny random weights -- enough for the provider lifecycle/shape/embedding tests.
 TINY_MODEL = "hf-internal-testing/tiny-random-BertModel"
 # hidden_size of TINY_MODEL (was 128 for prajjwal1/bert-tiny); the provider's embedding_dim == this.
 EMBED_DIM = 32
@@ -51,8 +47,7 @@ def _shutdown_after():
 
 @pytest.fixture(scope="module")
 def loaded_provider():
-    """Module-scope so the model is downloaded + loaded once for all
-    tests in this file."""
+    """Module-scope so the model is downloaded + loaded once for all tests in this file."""
     cfg = EmbeddingProvider(
         kind="huggingface",
         model=TINY_MODEL,
@@ -129,8 +124,7 @@ class TestEdgeInputs:
         """Empty strings dont crash."""
         out = loaded_provider.transform(["", "", "ok"])
         assert out.shape == (3, EMBED_DIM)
-        # All-empty rows should still produce valid embeddings (the
-        # tokenizer encodes them as just CLS+SEP).
+        # All-empty rows should still produce valid embeddings (the tokenizer encodes them as just CLS+SEP).
         assert not np.any(np.isnan(out))
 
     def test_none_in_input_coerced_to_empty(self, loaded_provider):
@@ -180,9 +174,7 @@ class TestPoolVariants:
 class TestTrustRemoteCode:
     """Groups tests covering trust remote code."""
     def test_trust_remote_code_default_false(self, loaded_provider):
-        # Round-3 S4: default must be False (require explicit opt-in).
-        # We can verify the param wasn't smuggled in -- the loaded
-        # tokenizer is the standard one.
+        # Round-3 S4: default must be False (require explicit opt-in). We can verify the param wasn't smuggled in -- the loaded tokenizer is the standard one.
         """Trust remote code default false."""
         params = loaded_provider._cfg.params
         assert params.get("trust_remote_code", False) is False
@@ -208,8 +200,7 @@ class TestTrustRemoteCode:
 
 
 # =====================================================================
-# 6. E5 auto-prefix detection (no real e5 model loaded; structural
-#    test via the helper)
+# 6. E5 auto-prefix detection (no real e5 model loaded; structural test via the helper)
 # =====================================================================
 
 

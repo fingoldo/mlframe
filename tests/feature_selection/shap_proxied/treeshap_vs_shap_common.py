@@ -60,7 +60,8 @@ def xgb_ref64(model, X):
     """Official shap C++ float64 path-dependent kernel on an XGBoost model.
 
     ``shap.TreeExplainer(xgb_model)`` delegates to xgboost's native float32 ``pred_contribs`` (about 1e-6 off a double-precision TreeSHAP), so the exact reference feeds shap the same trees as a plain dict
-    parsed independently through ``trees_to_dataframe`` (xgboost routes ``x < split``, shap ``x <= threshold``: the threshold is moved one float32 down). Returns phi (n, f)."""
+    parsed independently through ``trees_to_dataframe`` (xgboost routes ``x < split``, shap ``x <= threshold``: the threshold is moved one float32 down). Returns phi (n, f).
+    """
     ex = _xgb_dict_explainer(model)
     return np.asarray(ex.shap_values(np.asarray(X, dtype=np.float64), check_additivity=False), dtype=np.float64)
 

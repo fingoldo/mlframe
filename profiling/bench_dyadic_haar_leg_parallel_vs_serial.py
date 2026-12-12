@@ -2,10 +2,9 @@
 ``_dyadic_haar_leg_njit_serial``, and the ``_HAAR_LEG_PARALLEL_MIN_N`` threshold in ``_dyadic_haar_leg``.
 
 Finding (2026-08-23): the njit-fused Haar-leg builder (``_dyadic_haar_leg_njit``, added 2026-08-03 as a
-genuine win over the original 4-pass numpy form) was ``@njit(parallel=True)`` with ``prange`` over ROWS.
-A 3-way compare-and-write is too trivial per-element to amortize numba's fixed per-call thread-pool
-dispatch cost at any n this codebase's FE search realistically reaches. Measured here (same-process A/B,
-warm, best-of-30-200):
+genuine win over the original 4-pass numpy form) was ``@njit(parallel=True)`` with ``prange`` over ROWS. A 3-way compare-and-write is too trivial per-element to
+amortize numba's fixed per-call thread-pool dispatch cost at any n this codebase's FE search realistically reaches. Measured here (same-process A/B, warm,
+best-of-30-200):
 
     n=       600: parallel/serial ~12681x SLOWER
     n=     1_500: parallel/serial ~10693x SLOWER
@@ -16,11 +15,9 @@ warm, best-of-30-200):
     n=20_000_000: parallel/serial   ~1.2x SLOWER (near breakeven)
     n=50_000_000: parallel/serial   ~0.75x (1.33x FASTER)
 
-Dispatch is via the per-host kernel_tuning_cache (``_HAAR_LEG_PARALLELISM_SPEC``, no hardcoded
-threshold) -- ``_haar_leg_fallback_choice`` (used pre-sweep / on tuner failure) routes at
-n=20_000_000, the near-breakeven point, biased toward the serial side: an unnecessary serial call at
-n~20-50M costs at most tens of ms, an unnecessary parallel call below it costs up to 12681x per the
-ratios above.
+Dispatch is via the per-host kernel_tuning_cache (``_HAAR_LEG_PARALLELISM_SPEC``, no hardcoded threshold) -- ``_haar_leg_fallback_choice`` (used pre-sweep / on
+tuner failure) routes at n=20_000_000, the near-breakeven point, biased toward the serial side: an unnecessary serial call at n~20-50M costs at most tens of ms,
+an unnecessary parallel call below it costs up to 12681x per the ratios above.
 
 Run: ``python profiling/bench_dyadic_haar_leg_parallel_vs_serial.py``
 """

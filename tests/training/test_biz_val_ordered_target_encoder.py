@@ -1,10 +1,8 @@
 """biz_value test for ``training.feature_handling.ordered_target_encode``.
 
-The win: on a synthetic where the category has ZERO true relationship to the target (pure noise, many rare
-categories), a naive full-data mean encoding (using each row's OWN label as part of its own encoding) shows a
-spurious, artificially high AUC purely from self-leakage. The ordered (row-level expanding, prior-rows-only)
-encoding correctly avoids this and stays near chance -- the honest result, matching CatBoost's motivation for
-ordered target statistics.
+The win: on a synthetic where the category has ZERO true relationship to the target (pure noise, many rare categories), a naive full-data mean encoding (using
+each row's OWN label as part of its own encoding) shows a spurious, artificially high AUC purely from self-leakage. The ordered (row-level expanding,
+prior-rows-only) encoding correctly avoids this and stays near chance -- the honest result, matching CatBoost's motivation for ordered target statistics.
 """
 
 from __future__ import annotations

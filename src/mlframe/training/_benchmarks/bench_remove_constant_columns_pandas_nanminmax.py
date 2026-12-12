@@ -1,13 +1,10 @@
 """Bench: pandas constant-numeric-column detection in ``remove_constant_columns``.
 
-OLD path (pre 2026-06-23): per-column ``Series.min() == Series.max()`` (two pandas
-reductions, each with per-call dispatch + nan-masking overhead) followed by a THIRD
-``Series.isna().all()`` scan for the all-NaN case.
+OLD path (pre 2026-06-23): per-column ``Series.min() == Series.max()`` (two pandas reductions, each with per-call dispatch + nan-masking overhead) followed by a
+THIRD ``Series.isna().all()`` scan for the all-NaN case.
 
-NEW path: one numpy ``nanmin``/``nanmax`` pass over the raw ndarray per column;
-``nanmin == nanmax`` catches constants, ``(nanmin is NaN and nanmax is NaN)`` catches
-all-NaN columns -- folding the separate ``isna().all()`` pass into the same two
-reductions. Bit-identical drop set (see
+NEW path: one numpy ``nanmin``/``nanmax`` pass over the raw ndarray per column; ``nanmin == nanmax`` catches constants, ``(nanmin is NaN and nanmax is NaN)``
+catches all-NaN columns -- folding the separate ``isna().all()`` pass into the same two reductions. Bit-identical drop set (see
 tests/training/test_remove_constant_columns_parity.py::
 test_fused_numeric_constant_detection_matches_old_reference).
 

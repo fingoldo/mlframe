@@ -1,9 +1,8 @@
 """Which calibration-step callables get a generated strict-parameter model.
 
-``ThresholdOptimizerParams`` / ``IsotonicRiskParams`` / ``ConfidenceShrinkageParams`` are rendered from the signatures of
-``optimize_decision_threshold`` / ``isotonic_overfit_risk`` / ``apply_confidence_shrinkage`` with ``pyutilz.dev.signature_models``, so the
-``*_kwargs`` the finalize phase forwards cannot drift from what those functions accept (``tests/training/test_calibration_params_in_sync.py``).
-The data arguments the finalize phase supplies itself are excluded.
+``ThresholdOptimizerParams`` / ``IsotonicRiskParams`` / ``ConfidenceShrinkageParams`` are rendered from the signatures of ``optimize_decision_threshold`` /
+``isotonic_overfit_risk`` / ``apply_confidence_shrinkage`` with ``pyutilz.dev.signature_models``, so the ``*_kwargs`` the finalize phase forwards cannot drift
+from what those functions accept (``tests/training/test_calibration_params_in_sync.py``). The data arguments the finalize phase supplies itself are excluded.
 """
 
 from __future__ import annotations

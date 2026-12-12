@@ -1,8 +1,7 @@
 """Regression (MRMR critique S-F2): under redundancy_aggregator='jmim' candidates are SCORED by the JMIM joint-MI
-criterion, but the fleuret confirmation path called evaluate_gain WITHOUT use_jmim -> it confirmed JMIM picks against
-the CMIM conditional-MI null (statistic mismatch). use_jmim is now threaded through the confidence chain
-(get_fleuret_criteria_confidence_parallel -> parallel_fleuret -> get_fleuret_criteria_confidence -> evaluate_gain),
-mirroring use_su/use_mm, so the confirmation uses the same statistic as the scoring.
+criterion, but the fleuret confirmation path called evaluate_gain WITHOUT use_jmim -> it confirmed JMIM picks against the CMIM conditional-MI null (statistic
+mismatch). use_jmim is now threaded through the confidence chain (get_fleuret_criteria_confidence_parallel -> parallel_fleuret ->
+get_fleuret_criteria_confidence -> evaluate_gain), mirroring use_su/use_mm, so the confirmation uses the same statistic as the scoring.
 """
 
 import inspect

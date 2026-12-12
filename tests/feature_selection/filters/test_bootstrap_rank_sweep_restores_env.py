@@ -1,7 +1,6 @@
 """The bootstrap-rank tuning sweep puts back the device override a user set, instead of removing it.
 
-The sweep forces the device path while it times both walks. It used to pop the variable on exit, so a user's ``=0`` was gone for the rest of the
-process.
+The sweep forces the device path while it times both walks. It used to pop the variable on exit, so a user's ``=0`` was gone for the rest of the process.
 """
 
 from __future__ import annotations

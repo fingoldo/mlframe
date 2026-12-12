@@ -48,10 +48,9 @@ def _make_ctx(train, use_groups=False, group_field=None, protected_group=True):
     ctx.cat_features = None
     ctx.text_features = None
     ctx.embedding_features = None
-    # The real TrainingContext is a slots=True dataclass with no `group_id_col` attribute at all -- the
-    # pre-screen addresses the group column through the `group_ids_raw` Series' own `.name`, which is the
-    # only place that name exists at this point. Setting `group_id_col` on a SimpleNamespace modelled a
-    # context shape production never had, so this stub asserted protection the real code could not perform.
+    # The real TrainingContext is a slots=True dataclass with no `group_id_col` attribute at all -- the pre-screen addresses the group column through the
+    # `group_ids_raw` Series' own `.name`, which is the only place that name exists at this point. Setting `group_id_col` on a SimpleNamespace modelled a context
+    # shape production never had, so this stub asserted protection the real code could not perform.
     ctx.group_ids_raw = pd.Series(train[group_field], name=group_field) if (use_groups and protected_group and group_field) else None
     ctx.group_ids = None
     ctx.timestamps = None
@@ -152,10 +151,9 @@ def test_a1_03_mrmr_explicit_seed_wins_over_split_seed():
 
 def test_a1_01_group_split_leaves_mrmr_strict_groups_off_by_default():
     """A group-aware split does NOT force ``strict_groups=True`` on MRMR (documented, deliberate:
-    MRMR's MI estimator is group-naive, so forcing the hard NotImplementedError-on-mismatch would
-    abort the whole suite over a group-naive RANKING honesty caveat -- disproportionate; MRMR already
-    surfaces this via a UserWarning + ``groups_ignored_`` on fit). An operator wanting the hard stop
-    opts in explicitly via ``mrmr_kwargs={"strict_groups": True}``, covered by the sibling test below."""
+    MRMR's MI estimator is group-naive, so forcing the hard NotImplementedError-on-mismatch would abort the whole suite over a group-naive RANKING honesty caveat --
+    disproportionate; MRMR already surfaces this via a UserWarning + ``groups_ignored_`` on fit). An operator wanting the hard stop opts in explicitly via
+    ``mrmr_kwargs={"strict_groups": True}``, covered by the sibling test below."""
     from mlframe.training.core._setup_helpers_pre_pipelines import _build_pre_pipelines
 
     pps, _names = _build_pre_pipelines(

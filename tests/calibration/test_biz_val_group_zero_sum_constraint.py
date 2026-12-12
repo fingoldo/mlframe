@@ -1,11 +1,10 @@
 """biz_value test for ``calibration.group_zero_sum_constraint.apply_group_zero_sum_constraint``.
 
 Source: 9th_optiver-trading-at-the-close.md -- predictions subtracted their `groupby(date_id,
-seconds_in_bucket)` weighted mean so the weighted sum is exactly zero within each group, matching a known
-property of the (cross-sectional, relative) target. When a model's per-group bias drifts around the true
-zero-sum constraint, re-centering each group's predictions to satisfy the KNOWN constraint removes that drift
-entirely -- this test confirms it materially reduces RMSE versus the raw (uncorrected) predictions, and that
-the corrected predictions satisfy the constraint exactly.
+seconds_in_bucket)` weighted mean so the weighted sum is exactly zero within each group, matching a known property of the (cross-sectional, relative) target.
+When a model's per-group bias drifts around the true zero-sum constraint, re-centering each group's predictions to satisfy the KNOWN constraint removes that
+drift entirely -- this test confirms it materially reduces RMSE versus the raw (uncorrected) predictions, and that the corrected predictions satisfy the
+constraint exactly.
 """
 
 from __future__ import annotations

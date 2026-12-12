@@ -1,10 +1,9 @@
 """Wave-2 predict-path parity meta-test: in-memory predict and disk-round-trip predict agree.
 
-Trains a deliberately mixed suite (polars input + ``preprocessing_extensions`` enabled + multiple base models),
-captures predictions via ``predict_from_models`` (in-memory), then re-runs predict against the SAME data via the
-restored loader path and verifies the per-target probabilities + ensemble probabilities match. Pre-Wave-2 the
-ensemble combine ignored chosen flavours, the extensions stack was silently dropped, and CT_ENSEMBLE entries
-never persisted -- any of these would surface here as a mismatch.
+Trains a deliberately mixed suite (polars input + ``preprocessing_extensions`` enabled + multiple base models), captures predictions via ``predict_from_models``
+(in-memory), then re-runs predict against the SAME data via the restored loader path and verifies the per-target probabilities + ensemble probabilities match.
+Pre-Wave-2 the ensemble combine ignored chosen flavours, the extensions stack was silently dropped, and CT_ENSEMBLE entries never persisted -- any of these
+would surface here as a mismatch.
 
 The on-disk save path is currently broken on the Windows zstandard build in this environment (``flush of closed
 file`` on multi-threaded compression), so the test patches ``save_mlframe_model`` to a single-threaded variant.
@@ -65,9 +64,8 @@ def _build_polars_frame(n: int = 1_500, seed: int = 0) -> pl.DataFrame:
 
 
 def test_in_memory_predict_matches_chosen_flavour_when_metadata_stamped():
-    """Train -> predict in memory. With a per-target flavour stamped into metadata the per-target probability
-    matches ``_combine_probs`` of the contributing models' outputs; without the flavour stamp the suite-wide
-    ensemble falls back to arithmetic mean. Either way both calls must produce identical output for identical
+    """Train -> predict in memory. With a per-target flavour stamped into metadata the per-target probability matches ``_combine_probs`` of the contributing models'
+    outputs; without the flavour stamp the suite-wide ensemble falls back to arithmetic mean. Either way both calls must produce identical output for identical
     inputs, exercising the fastpath + extensions replay + flavour selection in one go."""
     pytest.importorskip("lightgbm")
     df = _build_polars_frame()
@@ -119,9 +117,8 @@ def test_in_memory_predict_matches_chosen_flavour_when_metadata_stamped():
 
 
 def test_in_memory_and_disk_predict_agree_on_simple_suite(tmp_path):
-    """Train an LGB-only suite (polars-native fastpath off, but ``preprocessing_extensions`` exercised) and verify
-    the in-memory predict matches the disk-load predict. This is the round-trip parity gate: the disk path must
-    rehydrate the same pipeline + extensions_pipeline + metadata that the in-memory path uses."""
+    """Train an LGB-only suite (polars-native fastpath off, but ``preprocessing_extensions`` exercised) and verify the in-memory predict matches the disk-load predict.
+    This is the round-trip parity gate: the disk path must rehydrate the same pipeline + extensions_pipeline + metadata that the in-memory path uses."""
     pytest.importorskip("lightgbm")
     df = _build_polars_frame()
     fte = SimpleFeaturesAndTargetsExtractor(regression_targets=["y"])
@@ -136,8 +133,7 @@ def test_in_memory_and_disk_predict_agree_on_simple_suite(tmp_path):
     tmp = str(tmp_path)
     with patch("mlframe.training.train_eval.save_mlframe_model", side_effect=_save_threads_zero):
         with patch("mlframe.training.io.atomic_write_bytes", side_effect=_atomic_write_bytes_threads_zero):
-            # The atomic_write_bytes shim above also bypasses the Windows flush-of-closed-file path on the
-            # metadata save (zstd stream_writer + outer f.flush race).
+            # The atomic_write_bytes shim above also bypasses the Windows flush-of-closed-file path on the metadata save (zstd stream_writer + outer f.flush race).
             models, metadata = train_mlframe_models_suite(
                 df=df,
                 target_name="y",
@@ -163,11 +159,10 @@ def test_in_memory_and_disk_predict_agree_on_simple_suite(tmp_path):
         verbose=0,
     )
 
-    # Disk predict via the load_mlframe_suite + predict_from_models pairing (predict_mlframe_models_suite also
-    # reads from disk but takes the same code path; the in-memory variant after load is the most apples-to-
-    # apples comparison). Under the single-threaded zstd shim the multi-threaded ``flush of closed file`` race
-    # cannot occur, so the disk artefacts MUST exist -- a missing file is a real save/load regression, not a
-    # platform quirk. We ``pytest.fail`` (not skip) so a dropped metadata / dump file is caught where it runs.
+    # Disk predict via the load_mlframe_suite + predict_from_models pairing (predict_mlframe_models_suite also reads from disk but takes the same code path; the
+    # in-memory variant after load is the most apples-to-apples comparison). Under the single-threaded zstd shim the multi-threaded ``flush of closed file`` race
+    # cannot occur, so the disk artefacts MUST exist -- a missing file is a real save/load regression, not a platform quirk. We ``pytest.fail`` (not skip) so a
+    # dropped metadata / dump file is caught where it runs.
     models_path = os.path.join(tmp, "models", "y", "round_trip_disk")
     if not os.path.exists(os.path.join(models_path, "metadata.pkl.zst")) and not os.path.exists(os.path.join(models_path, "metadata.pkl")):
         pytest.fail(
@@ -192,9 +187,8 @@ def test_in_memory_and_disk_predict_agree_on_simple_suite(tmp_path):
 
     assert results_disk["models_used"], "disk predict produced no models"
 
-    # Parity check: ensemble predictions must agree to float precision. Per-model predict numerics can drift
-    # marginally across save / load (CB / XGB / LGB serialisation may lose some bits) so an absolute tolerance
-    # of 1e-4 absorbs the round-trip jitter while still catching the silent-drop bugs the fix addresses.
+    # Parity check: ensemble predictions must agree to float precision. Per-model predict numerics can drift marginally across save / load (CB / XGB / LGB
+    # serialisation may lose some bits) so an absolute tolerance of 1e-4 absorbs the round-trip jitter while still catching the silent-drop bugs the fix addresses.
     np.testing.assert_allclose(
         results_in_memory["ensemble_predictions"],
         results_disk["ensemble_predictions"],
@@ -277,9 +271,8 @@ def test_in_memory_and_disk_predict_agree_on_multiclass(tmp_path):
 
 
 def test_in_memory_and_disk_predict_agree_on_multilabel(tmp_path):
-    """Multilabel (3 labels) per-label probabilities + per-label ensemble matrix round-trip
-    in-memory -> disk to float precision. The ensemble combine now runs on the canonicalized
-    (N, K) per-label matrix, so ensemble_probabilities is populated (one P(label=1) col per label)."""
+    """Multilabel (3 labels) per-label probabilities + per-label ensemble matrix round-trip in-memory -> disk to float precision. The ensemble combine now runs on the
+    canonicalized (N, K) per-label matrix, so ensemble_probabilities is populated (one P(label=1) col per label)."""
     pytest.importorskip("lightgbm")
     from mlframe.training.configs import TargetTypes
     from mlframe.training.core.predict import load_mlframe_suite

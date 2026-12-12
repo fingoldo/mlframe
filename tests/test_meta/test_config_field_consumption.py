@@ -1,16 +1,13 @@
-"""Meta-test — every Pydantic config field defined in
-``mlframe/training/configs.py`` must be referenced by at least one
-production-side consumer (anything in ``mlframe/`` outside ``tests/``).
+"""Meta-test — every Pydantic config field defined in ``mlframe/training/configs.py`` must be referenced by at least one production-side consumer (anything in
+``mlframe/`` outside ``tests/``).
 
-Catches the failure mode where a Field is added to a config model but never
-threaded into the trainer / strategy / pipeline that should consume it.
+Catches the failure mode where a Field is added to a config model but never threaded into the trainer / strategy / pipeline that should consume it.
 Symptoms: silent no-op flag, "I configured X=True but nothing changed"
 debugging sessions, dead config bloat that obscures the real surface area.
 
 Static check, no fixtures, no DB. Runs in <1 s on the full configs.py.
 
-Ported from glossum-backend's ``tests/test_storage/test_loaded_fields_used.py``
-(originally for ``enrichment_loader`` return-dict keys; the ML analogue is
+Ported from glossum-backend's ``tests/test_storage/test_loaded_fields_used.py`` (originally for ``enrichment_loader`` return-dict keys; the ML analogue is
 Pydantic field consumption).
 """
 
@@ -28,16 +25,13 @@ from pydantic import BaseModel
 import mlframe
 from mlframe.training import configs as configs_module
 
-# Derive package root from the imported package itself — the mlframe repo is a
-# flat-layout package (files live directly at the repo root, not under a nested
-# ``mlframe/mlframe/`` directory), so a path computed via ``parents[N]`` from
-# this test file would point at a non-existent dir and silently load an empty
-# corpus, making every field look "unused".
+# Derive package root from the imported package itself — the mlframe repo is a flat-layout package (files live directly at the repo root, not under a nested
+# ``mlframe/mlframe/`` directory), so a path computed via ``parents[N]`` from this test file would point at a non-existent dir and silently load an empty corpus,
+# making every field look "unused".
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
 
-# Field names defined on Pydantic's BaseModel itself or on our ``BaseConfig``
-# helper that don't represent user-facing config (validators, model_config).
+# Field names defined on Pydantic's BaseModel itself or on our ``BaseConfig`` helper that don't represent user-facing config (validators, model_config).
 _PYDANTIC_INTERNAL = {
     "model_config",
     "model_fields",
@@ -46,26 +40,21 @@ _PYDANTIC_INTERNAL = {
     "model_fields_set",
 }
 
-# Hard whitelist — fields known to be consumed by indirect routes a static
-# grep can't see (e.g. via ``getattr(cfg, name)`` in a loop, exposed as a
-# CLI flag elsewhere). Each entry MUST cite the consumer location.
-# Keep this list small and audited; entries grow technical debt.
+# Hard whitelist — fields known to be consumed by indirect routes a static grep can't see (e.g. via ``getattr(cfg, name)`` in a loop, exposed as a CLI flag
+# elsewhere). Each entry MUST cite the consumer location. Keep this list small and audited; entries grow technical debt.
 _KNOWN_INDIRECT_CONSUMERS: dict[str, str] = {
     # Example shape (uncomment / extend as needed):
     # "TrainingControlConfig.experimental_flag": "consumed by getattr loop in trainer.py:NNN",
 }
 
-# Fields the maintainer has surfaced and explicitly chose to defer cleanup on
-# (suspected dead but kept around pending decision). Treated like
-# ``_KNOWN_INDIRECT_CONSUMERS`` for test-pass purposes; separated only so the
-# technical debt stays visible at file scope. Drain to zero over time.
-# When wiring or deleting one of these, remove the corresponding line here.
+# Fields the maintainer has surfaced and explicitly chose to defer cleanup on (suspected dead but kept around pending decision). Treated like
+# ``_KNOWN_INDIRECT_CONSUMERS`` for test-pass purposes; separated only so the technical debt stays visible at file scope. Drain to zero over time. When wiring or
+# deleting one of these, remove the corresponding line here.
 _USER_DEFERRED_DEAD: dict[str, str] = {
     "FairnessConfig.protected_attributes": "duplicate of behavior_config.fairness_features (core.py:1545)",
     "FairnessConfig.fairness_metrics": "name collides with metrics.compute_fairness_metrics function",
-    # 2026-05-15 — new entries surfaced after the src/ migration; same pattern
-    # as the shadowed-by-kwarg cluster above, kept as deferred-dead until the
-    # responsible subsystem author rewires.
+    # 2026-05-15 — new entries surfaced after the src/ migration; same pattern as the shadowed-by-kwarg cluster above, kept as deferred-dead until the responsible
+    # subsystem author rewires.
     "AutoMLConfig.automl_show_fi": "shadowed by FeatureSelectionConfig.show_fi; AutoML branch reads the latter",
     "EnsemblingConfig.accumulator": "accumulator strategy knob — single-strategy hardcoded in current build",
     "PreprocessingBackendConfig.fallback_to_sklearn": "auto-fallback already implicit in pipeline.py:_apply_polars_ds; flag never read",
@@ -111,8 +100,7 @@ def _consumer_corpus() -> str:
     """
     chunks: list[str] = []
     for py in MLFRAME_DIR.rglob("*.py"):
-        # Skip the configs module itself (a field referenced only inside its
-        # own class definition is still "unused").
+        # Skip the configs module itself (a field referenced only inside its own class definition is still "unused").
         if py.resolve() == Path(configs_module.__file__).resolve():
             continue
         if "test" in py.parts or "__pycache__" in py.parts:
@@ -125,8 +113,7 @@ def _consumer_corpus() -> str:
 
 
 def _class_to_var_candidates(cls_name: str) -> set[str]:
-    """Heuristic snake-case names a Pydantic instance of ``cls_name`` is
-    likely to be bound to in calling code.
+    """Heuristic snake-case names a Pydantic instance of ``cls_name`` is likely to be bound to in calling code.
 
     Matches the common patterns we observed in mlframe:
       ``TrainingBehaviorConfig`` → ``training_behavior_config`` |
@@ -147,26 +134,17 @@ def _class_to_var_candidates(cls_name: str) -> set[str]:
 
 
 def _class_is_dumped(cls: type[BaseModel], corpus: str) -> bool:
-    """True if any plausibly-named instance variable of this class has
-    ``.model_dump(`` called on it in the corpus.
+    """True if any plausibly-named instance variable of this class has ``.model_dump(`` called on it in the corpus.
 
-    When code does ``**cfg.model_dump()`` or
-    ``other_dict.update(cfg.model_dump())``, every public field flows
-    out as a kwarg / dict key — so a static grep on the bare field name
-    would miss the indirect consumer. This detector exempts the whole
-    class from the "unused" check in those cases.
+    When code does ``**cfg.model_dump()`` or ``other_dict.update(cfg.model_dump())``, every public field flows out as a kwarg / dict key — so a static grep on the
+    bare field name would miss the indirect consumer. This detector exempts the whole class from the "unused" check in those cases.
 
-    Heuristic only: snake-cased class-name variants must appear immediately
-    before ``.model_dump(``. Brittle if callers name their variable in
-    creative ways; ``_KNOWN_INDIRECT_CONSUMERS`` is the explicit-whitelist
-    escape hatch.
+    Heuristic only: snake-cased class-name variants must appear immediately before ``.model_dump(``. Brittle if callers name their variable in creative ways;
+    ``_KNOWN_INDIRECT_CONSUMERS`` is the explicit-whitelist escape hatch.
 
-    Plain substring check, not ``\b``-anchored regex: measured 89x faster on the
-    ~26MB corpus (75s -> 0.85s dominated this test's wall time) with no behaviour
-    loss in the direction that matters -- the only candidates that gain a match
-    without the word-boundary anchor make a class MORE likely to be treated as
-    dumped (fewer fields flagged unused), the same lenient-by-design direction
-    the rest of this heuristic already accepts.
+    Plain substring check, not ``\b``-anchored regex: measured 89x faster on the ~26MB corpus (75s -> 0.85s dominated this test's wall time) with no behaviour loss
+    in the direction that matters -- the only candidates that gain a match without the word-boundary anchor make a class MORE likely to be treated as dumped (fewer
+    fields flagged unused), the same lenient-by-design direction the rest of this heuristic already accepts.
     """
     candidates = _class_to_var_candidates(cls.__name__)
     return any(f"{c}.model_dump(" in corpus for c in candidates)
@@ -209,17 +187,14 @@ def _is_referenced(field_name: str, corpus: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Self-tests for the heuristic itself — these guard against the harness
-# silently degrading (e.g. path bug → empty corpus → 0 false negatives, every
-# field is "consumed" because no field can be found) and the heuristic-pattern
-# set rotting out from under us.
+# Self-tests for the heuristic itself — these guard against the harness silently degrading (e.g. path bug → empty corpus → 0 false negatives, every field is
+# "consumed" because no field can be found) and the heuristic-pattern set rotting out from under us.
 # ---------------------------------------------------------------------------
 
 
 def test_consumer_corpus_is_substantial():
-    """Self-test: ``_consumer_corpus`` must load enough source for the audit
-    to be meaningful. Below the floor either the package layout changed
-    (path needs updating) or large directories are being silently skipped.
+    """Self-test: ``_consumer_corpus`` must load enough source for the audit to be meaningful. Below the floor either the package layout changed (path needs updating)
+    or large directories are being silently skipped.
     """
     corpus = _consumer_corpus()
     floor_bytes = 100_000
@@ -232,10 +207,8 @@ def test_consumer_corpus_is_substantial():
 
 
 def test_known_consumed_fields_actually_grep():
-    """Self-test: a field every reader knows is heavily consumed (e.g.
-    ``DataConfig.target``) MUST be found by ``_is_referenced``. If it
-    isn't, ``_is_referenced`` regressed and the test will gloss over real
-    bugs as "consumed" by accident.
+    """Self-test: a field every reader knows is heavily consumed (e.g. ``DataConfig.target``) MUST be found by ``_is_referenced``. If it isn't, ``_is_referenced``
+    regressed and the test will gloss over real bugs as "consumed" by accident.
     """
     corpus = _consumer_corpus()
     canaries = ("target", "verbose", "random_state")
@@ -249,9 +222,8 @@ def test_every_config_field_has_a_consumer():
     classes = _all_config_classes()
     assert classes, "no BaseConfig subclasses found in mlframe.training.configs"
 
-    # Pre-compute, once per class, whether the class is splatted via
-    # ``cfg.model_dump()`` somewhere — every field of such a class flows
-    # through implicitly even if its bare name doesn't appear elsewhere.
+    # Pre-compute, once per class, whether the class is splatted via ``cfg.model_dump()`` somewhere — every field of such a class flows through implicitly even if its
+    # bare name doesn't appear elsewhere.
     splatted_classes = {cls for cls in classes if _class_is_dumped(cls, corpus)}
 
     unused: list[str] = []
@@ -268,8 +240,7 @@ def test_every_config_field_has_a_consumer():
                 continue
             checked += 1
             if is_splatted:
-                # Class is dumped to a dict somewhere — fields are
-                # auto-consumed via the splat. Don't penalize.
+                # Class is dumped to a dict somewhere — fields are auto-consumed via the splat. Don't penalize.
                 continue
             if not _is_referenced(field_name, corpus):
                 unused.append(qualified)
@@ -294,8 +265,7 @@ def test_every_config_field_has_a_consumer():
 
 # Fields whose validation reads the rest of the config: the full constructor call that sets them legally.
 _DEFERRED_DEAD_PROBES: dict[str, dict] = {
-    # The key set is validated against RFECV's signature, and kwargs without models are refused outright.
-    # Each pair has to be drawn from the configured alphas.
+    # The key set is validated against RFECV's signature, and kwargs without models are refused outright. Each pair has to be drawn from the configured alphas.
     "QuantileRegressionConfig.coverage_pairs": {"coverage_pairs": ((0.1, 0.5),)},
 }
 

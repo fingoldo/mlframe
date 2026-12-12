@@ -1,11 +1,9 @@
 """A/B bench + quality validation for the njit port of ``iterstrat.ml_stratifiers.IterativeStratification``.
 
-Ties are broken by an independent RNG stream (see the module docstring for why that's the accepted bar
-here), so per-sample fold assignment is NOT expected to match the reference. What must match is
-STRATIFICATION QUALITY: each fold's realised size and per-label positive-rate should track the requested
-``r`` fractions as closely as the reference achieves (both are the same greedy algorithm, just breaking
-ties differently). Validates that across many random multilabel datasets, then measures the real
-wall-clock win at LTR-scale n.
+Ties are broken by an independent RNG stream (see the module docstring for why that's the accepted bar here), so per-sample fold assignment is NOT expected to
+match the reference. What must match is STRATIFICATION QUALITY: each fold's realised size and per-label positive-rate should track the requested ``r`` fractions
+as closely as the reference achieves (both are the same greedy algorithm, just breaking ties differently). Validates that across many random multilabel
+datasets, then measures the real wall-clock win at LTR-scale n.
 """
 
 import time

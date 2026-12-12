@@ -58,9 +58,8 @@ def compute_boosted_attention(
 ) -> pl.DataFrame:
     """Multi-layer attention with residual target at each layer.
 
-    Layer i target = residual after subtracting all previous layers' OOF y_mean output.
-    ``learning_rate`` (default 1.0) scales each layer's contribution before subtraction — analogous to GBDT learning rate. Set lower (e.g. 0.5) for smoother
-    convergence; default 1.0 makes each layer fully consume its residual.
+    Layer i target = residual after subtracting all previous layers' OOF y_mean output. ``learning_rate`` (default 1.0) scales each layer's contribution before
+    subtraction — analogous to GBDT learning rate. Set lower (e.g. 0.5) for smoother convergence; default 1.0 makes each layer fully consume its residual.
 
     Returns: polars DataFrame, shape ``(N, n_boost_layers * n_heads)`` if return_all_layers else ``(N, n_heads)``. Mode A returns OOF features for X_train;
     Mode B returns features for X_query (built with full-train banks).

@@ -20,8 +20,7 @@ def log_loss(yy: np.ndarray, pp: np.ndarray) -> float:
 
 
 def ll_per_row(yy: np.ndarray, pp: np.ndarray) -> np.ndarray:
-    """Per-row cross-entropy contribution, used by the BCa jackknife's O(n) exact-algebraic
-    leave-one-out formula for log-loss."""
+    """Per-row cross-entropy contribution, used by the BCa jackknife's O(n) exact-algebraic leave-one-out formula for log-loss."""
     pp = np.asarray(pp)
     if not np.issubdtype(pp.dtype, np.floating):
         pp = pp.astype(np.float64)
@@ -31,7 +30,6 @@ def ll_per_row(yy: np.ndarray, pp: np.ndarray) -> np.ndarray:
 
 
 def brier_per_row(yy: np.ndarray, pp: np.ndarray) -> np.ndarray:
-    """Per-row squared-error contribution, used by the BCa jackknife's O(n) exact-algebraic
-    leave-one-out formula for Brier score."""
+    """Per-row squared-error contribution, used by the BCa jackknife's O(n) exact-algebraic leave-one-out formula for Brier score."""
     _d = np.asarray(pp, dtype=np.float64) - np.asarray(yy, dtype=np.float64)
     return _d * _d

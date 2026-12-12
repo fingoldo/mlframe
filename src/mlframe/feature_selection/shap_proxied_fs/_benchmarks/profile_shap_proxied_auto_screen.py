@@ -2,9 +2,8 @@
 
 Run: python -m mlframe.feature_selection.shap_proxied_fs._benchmarks.profile_shap_proxied_auto_screen
 
-Measures the su_seeded synergy-screen cost that "auto" ALWAYS pays (even when the SNR gate finds
-nothing) against a plain "additive" fit that never runs it, at widths {2000, 10000}. Acceptance
-(plan gt_08 section 3.2 step 4): screen overhead <=3% of e2e wall. CPU-only.
+Measures the su_seeded synergy-screen cost that "auto" ALWAYS pays (even when the SNR gate finds nothing) against a plain "additive" fit that never runs it, at
+widths {2000, 10000}. Acceptance (plan gt_08 section 3.2 step 4): screen overhead <=3% of e2e wall. CPU-only.
 """
 from __future__ import annotations
 

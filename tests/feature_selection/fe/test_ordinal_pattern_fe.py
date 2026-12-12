@@ -1,31 +1,22 @@
-"""Bandt-Pompe ordinal-pattern K-fold target encoding, wired into MRMR.fit() (mrmr_audit_2026-07-20
-fe_expansion.md).
+"""Bandt-Pompe ordinal-pattern K-fold target encoding, wired into MRMR.fit() (mrmr_audit_2026-07-20 fe_expansion.md).
 
-For a K-tuple of raw numeric columns, compute the row's rank-permutation id (Lehmer-code
-``perm_id`` in ``0..K!-1``) and K-fold-OOF target-encode it directly -- a single FUSED recipe. The
-intermediate ``perm_id`` categorical is never exposed as its own selectable DataFrame column
-(the codebase's 1-deep replay cannot order a nested perm_id -> TE dependency), so both fit and
-replay recompute ``perm_id`` fresh from the raw K source columns.
+For a K-tuple of raw numeric columns, compute the row's rank-permutation id (Lehmer-code ``perm_id`` in ``0..K!-1``) and K-fold-OOF target-encode it directly --
+a single FUSED recipe. The intermediate ``perm_id`` categorical is never exposed as its own selectable DataFrame column (the codebase's 1-deep replay cannot
+order a nested perm_id -> TE dependency), so both fit and replay recompute ``perm_id`` fresh from the raw K source columns.
 
 Contracts pinned (never xfail):
 
 UNIT
-* the fitted TE lookup values match a closed-form Micci-Barreca shrinkage recompute given the
-  stored ``perm_id``/``y`` pairing;
-* recipe replay (``apply_recipe``) reads only X, recomputing ``perm_id`` fresh and looking up the
-  frozen full-data TE table -- differs from the OOF training column by construction (expected: the
-  training column is leave-fold-out, the replay lookup is fit on ALL rows), but is deterministic
-  and pickle-stable;
+* the fitted TE lookup values match a closed-form Micci-Barreca shrinkage recompute given the stored ``perm_id``/``y`` pairing;
+* recipe replay (``apply_recipe``) reads only X, recomputing ``perm_id`` fresh and looking up the frozen full-data TE table -- differs from the OOF training
+  column by construction (expected: the training column is leave-fold-out, the replay lookup is fit on ALL rows), but is deterministic and pickle-stable;
 * recipe pickle round-trips exactly.
 
 BIZ_VALUE
-* the audit's own scenario ``y = 1{x1>x2>x3}`` (a pure ordering event): the ordinal-pattern-TE
-  feature must separate the target far better (MI) than any single raw column or the naive
-  row-argmax competitor;
-* homogeneous / permutation-independent control (rows' relative order carries no signal): the MI
-  gate must not admit spurious columns;
-* canonical pair-FE fixture with the flag OFF (its shipped default): support_ is unaffected by the
-  module even being importable.
+* the audit's own scenario ``y = 1{x1>x2>x3}`` (a pure ordering event): the ordinal-pattern-TE feature must separate the target far better (MI) than any single
+  raw column or the naive row-argmax competitor;
+* homogeneous / permutation-independent control (rows' relative order carries no signal): the MI gate must not admit spurious columns;
+* canonical pair-FE fixture with the flag OFF (its shipped default): support_ is unaffected by the module even being importable.
 
 E2E
 * ``MRMR(fe_ordinal_pattern_enable=True)`` on the ordering fixture appends an ``opat__`` column,
@@ -85,8 +76,7 @@ class TestOrdinalPatternUnit:
     """Direct unit coverage: closed-form TE match, replay determinism, pickle round-trip."""
 
     def test_te_lookup_matches_closed_form_shrinkage(self):
-        """The recipe's frozen ``lookup`` must equal a Micci-Barreca shrinkage recompute of
-        ``y`` grouped by the fresh (y-free) ``perm_id`` recompute."""
+        """The recipe's frozen ``lookup`` must equal a Micci-Barreca shrinkage recompute of ``y`` grouped by the fresh (y-free) ``perm_id`` recompute."""
         X, y = _ordering_fixture()
         col_tuples = [("x1", "x2", "x3")]
         enc, raw = generate_ordinal_pattern_te_features(X, col_tuples, y, n_folds=5, smoothing=10.0, random_state=0)
@@ -104,8 +94,7 @@ class TestOrdinalPatternUnit:
             assert abs(te_val - expected) < 1e-9, f"perm_id={pid}: TE lookup {te_val} != closed-form {expected}"
 
     def test_replay_reads_only_x_and_is_deterministic(self):
-        """apply_recipe (dispatch) must recompute perm_id fresh from X alone (no y anywhere in the
-        payload) and be exactly reproducible across repeated calls."""
+        """apply_recipe (dispatch) must recompute perm_id fresh from X alone (no y anywhere in the payload) and be exactly reproducible across repeated calls."""
         X, y = _ordering_fixture()
         col_tuples = [("x1", "x2", "x3")]
         _enc, raw = generate_ordinal_pattern_te_features(X, col_tuples, y, n_folds=5)
@@ -138,10 +127,8 @@ class TestOrdinalPatternBizValue:
     """The operator must earn its keep: strong on the ordering fixture, self-limiting elsewhere."""
 
     def test_ordering_fixture_beats_raw_columns_and_argmax(self):
-        """On y = 1{x1>x2>x3}, the ordinal-pattern-TE feature's MI must strictly beat every raw
-        column's own MI and the row-argmax competitor's MI -- the audit's exact claim that the
-        full rank-permutation carries strictly more signal than any single-column or single-extremum
-        summary."""
+        """On y = 1{x1>x2>x3}, the ordinal-pattern-TE feature's MI must strictly beat every raw column's own MI and the row-argmax competitor's MI -- the audit's exact
+        claim that the full rank-permutation carries strictly more signal than any single-column or single-extremum summary."""
         from mlframe.feature_selection.filters._conditional_gate_fe import apply_row_argmax
 
         X, y = _ordering_fixture()
@@ -159,9 +146,8 @@ class TestOrdinalPatternBizValue:
         assert mi_opat > mi_amax, f"ordinal-pattern-TE MI ({mi_opat:.4f}) should beat row-argmax's MI ({mi_amax:.4f})"
 
     def test_permutation_independent_control_is_self_limiting(self):
-        """When the target is independent of the columns' relative ordering (only their marginal
-        sum matters), the hybrid pipeline's MI gate must not admit spurious ordinal-pattern-TE
-        columns beyond genuine noise-floor variation."""
+        """When the target is independent of the columns' relative ordering (only their marginal sum matters), the hybrid pipeline's MI gate must not admit spurious
+        ordinal-pattern-TE columns beyond genuine noise-floor variation."""
         rng = np.random.default_rng(5)
         n = 4000
         x1 = rng.standard_normal(n)
@@ -200,8 +186,7 @@ class TestOrdinalPatternE2E:
     """End-to-end: MRMR.fit() with the flag enabled appends the feature and replays it correctly."""
 
     def test_enabled_flag_appends_feature_and_replays_on_holdout(self):
-        """Enabling the flag must append at least one ordinal_pattern_features_ column, and
-        transform() on held-out rows must replay (not refit) it."""
+        """Enabling the flag must append at least one ordinal_pattern_features_ column, and transform() on held-out rows must replay (not refit) it."""
         X, y = _ordering_fixture(seed=1, n=3000)
         X_train, X_test = X.iloc[:2000].reset_index(drop=True), X.iloc[2000:].reset_index(drop=True)
         y_train = y[:2000]

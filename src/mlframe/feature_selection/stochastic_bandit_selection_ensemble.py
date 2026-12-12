@@ -1,15 +1,12 @@
 """Opt-in multi-seed ensemble/union mode for ``stochastic_bandit_selection``.
 
-A single bandit run's "top_feats" lock-in pool depends on the RNG seed: which weak-but-real features
-cross ``lock_in_threshold`` before the epoch budget runs out is itself a stochastic outcome. Running
-several independent seeds and unioning their locked-in pools recovers a more complete feature set than any
-one seed, and the per-seed agreement (what fraction of seeds selected each feature) is a direct stability
-diagnostic - a feature selected by 9/10 seeds is a trustworthy signal, one selected by 1/10 is noise that
-a single-seed run got lucky (or unlucky) with.
+A single bandit run's "top_feats" lock-in pool depends on the RNG seed: which weak-but-real features cross ``lock_in_threshold`` before the epoch budget runs
+out is itself a stochastic outcome. Running several independent seeds and unioning their locked-in pools recovers a more complete feature set than any one seed,
+and the per-seed agreement (what fraction of seeds selected each feature) is a direct stability diagnostic - a feature selected by 9/10 seeds is a trustworthy
+signal, one selected by 1/10 is noise that a single-seed run got lucky (or unlucky) with.
 
-This module is purely additive: it reuses the single-seed core loop from ``stochastic_bandit_selection``
-unmodified, so the original ``stochastic_bandit_selection`` public function and its return value are
-bit-identical to before this module existed.
+This module is purely additive: it reuses the single-seed core loop from ``stochastic_bandit_selection`` unmodified, so the original
+``stochastic_bandit_selection`` public function and its return value are bit-identical to before this module existed.
 """
 from __future__ import annotations
 
@@ -77,18 +74,15 @@ def stochastic_bandit_selection_ensemble(
     Returns
     -------
     EnsembleSelectionResult
-        ``union_top_feats`` is the recall-maximizing union of per-seed selections; ``stability`` maps each
-        selected feature to the fraction of seeds that selected it, a direct measure of how much a single
-        run's outcome should be trusted.
+        ``union_top_feats`` is the recall-maximizing union of per-seed selections; ``stability`` maps each selected feature to the fraction of seeds that selected it, a
+        direct measure of how much a single run's outcome should be trusted.
     """
     if len(seeds) < 1:
         raise ValueError("seeds must contain at least one random seed")
     if len(seeds) < 2:
-        # A single seed is still allowed (e.g. a caller deliberately comparing single-seed vs ensemble
-        # recall, as tests/feature_selection/test_biz_val_stochastic_bandit_selection.py does), but
-        # `stability` then trivially reports 1.0 for every selected feature - not the meaningful
-        # cross-seed diagnostic this docstring promises. Warn rather than raise so that legitimate
-        # single-seed use is not broken.
+        # A single seed is still allowed (e.g. a caller deliberately comparing single-seed vs ensemble recall, as
+        # tests/feature_selection/test_biz_val_stochastic_bandit_selection.py does), but `stability` then trivially reports 1.0 for every selected feature - not the
+        # meaningful cross-seed diagnostic this docstring promises. Warn rather than raise so that legitimate single-seed use is not broken.
         logger.warning(
             "stochastic_bandit_selection_ensemble: only %d seed(s) supplied; stability will trivially be "
             "1.0 for every selected feature. At least 2 seeds are needed for a meaningful diagnostic.",

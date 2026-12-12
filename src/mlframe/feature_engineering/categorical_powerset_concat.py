@@ -1,25 +1,20 @@
 """``categorical_powerset_concat``: composite categorical features for every non-empty subset of a key set.
 
 Source: MLFRAME_IDEAS_production.md -- "Auto-generated combinatorial features across all subsets of
-categorical keys (2^n - 1 style)": given categorical key columns [A, B, C], generate a string-concat
-composite column for EVERY non-empty subset (A, B, C, A+B, A+C, B+C, A+B+C), not just pairwise interactions
--- ``feature_selection.filters.cat_interactions`` already covers statistically-gated pairwise-then-greedy-
-k-way interaction mining, a deliberately pruned search; this is the complementary exhaustive-enumeration
-utility for a small key set where the caller wants every combination fed to frequency/count encoding, not a
-relevance-filtered subset. Reuses ``concat_categorical_group`` per subset rather than reimplementing the
+categorical keys (2^n - 1 style)": given categorical key columns [A, B, C], generate a string-concat composite column for EVERY non-empty subset (A, B, C, A+B,
+A+C, B+C, A+B+C), not just pairwise interactions -- ``feature_selection.filters.cat_interactions`` already covers statistically-gated pairwise-then-greedy-k-way
+interaction mining, a deliberately pruned search; this is the complementary exhaustive-enumeration utility for a small key set where the caller wants every
+combination fed to frequency/count encoding, not a relevance-filtered subset. Reuses ``concat_categorical_group`` per subset rather than reimplementing the
 string-join.
 
 Extension: ``prune_against_target`` -- with many keys, most of the 2^n - 1 composites are noise (the idea's
-own critique: "adds bloat and downstream selection burden"). When a target is supplied, each generated
-composite (order >= 2) is scored and dropped if it fails a threshold, rather than materializing every subset
-unconditionally. The scoring reuses two EXISTING primitives rather than a new statistical test:
-``training.feature_handling.ordered_target_encoder.ordered_target_encode_batch`` (leak-free expanding
-target-mean encoding, smoothed toward the global prior so a high-cardinality noise composite with few rows
-per level doesn't spuriously separate the target; the batch variant shares one sort/prior pass across every
-composite column instead of repeating it per column) turns the composite's arbitrary string levels into a
-numeric score,
-then ``feature_selection.drop_near_noise_univariate_auc`` (the existing near-chance-AUC prescreen) flags
-composites whose encoded-score AUC sits within ``min_score`` of chance.
+own critique: "adds bloat and downstream selection burden"). When a target is supplied, each generated composite (order >= 2) is scored and dropped if it fails
+a threshold, rather than materializing every subset unconditionally. The scoring reuses two EXISTING primitives rather than a new statistical test:
+``training.feature_handling.ordered_target_encoder.ordered_target_encode_batch`` (leak-free expanding target-mean encoding, smoothed toward the global prior so
+a high-cardinality noise composite with few rows per level doesn't spuriously separate the target; the batch variant shares one sort/prior pass across every
+composite column instead of repeating it per column) turns the composite's arbitrary string levels into a numeric score, then
+``feature_selection.drop_near_noise_univariate_auc`` (the existing near-chance-AUC prescreen) flags composites whose encoded-score AUC sits within ``min_score``
+of chance.
 """
 from __future__ import annotations
 
@@ -54,19 +49,16 @@ def categorical_powerset_concat(
     separator
         Joiner between each column's value within a subset, forwarded to ``concat_categorical_group``.
     max_order
-        Cap subset size (e.g. ``max_order=2`` limits to pairwise combos only); ``None`` uses the full
-        powerset up to ``len(columns)``. Guards against the 2^n blowup for large key sets -- with n=10 keys
-        the full powerset is 1023 columns, so callers with many keys should pass an explicit cap.
+        Cap subset size (e.g. ``max_order=2`` limits to pairwise combos only); ``None`` uses the full powerset up to ``len(columns)``. Guards against the 2^n blowup for
+        large key sets -- with n=10 keys the full powerset is 1023 columns, so callers with many keys should pass an explicit cap.
     prune_against_target
-        Optional ``(y, min_score)``. When supplied, every generated composite (order >= 2) is target-encoded
-        (leak-free, smoothed) and scored by univariate AUC; a composite is DROPPED when its encoded-score AUC
-        sits within ``min_score`` of chance (``abs(auc - 0.5) <= min_score``), i.e. ``min_score`` is the
+        Optional ``(y, min_score)``. When supplied, every generated composite (order >= 2) is target-encoded (leak-free, smoothed) and scored by univariate AUC; a
+        composite is DROPPED when its encoded-score AUC sits within ``min_score`` of chance (``abs(auc - 0.5) <= min_score``), i.e. ``min_score`` is the
         minimum ``|AUC - 0.5|`` a composite must clear to be kept. ``None`` (default) keeps every composite,
         matching the original unconditional behaviour. Single-column pass-throughs are never pruned.
     prune_smoothing
-        Forwarded as ``smoothing`` to :func:`ordered_target_encode_batch` for the pruning score only -- higher
-        values pull small/rare composite levels toward the global target prior, avoiding a spuriously
-        separable in-sample encoding for high-cardinality noise composites.
+        Forwarded as ``smoothing`` to :func:`ordered_target_encode_batch` for the pruning score only -- higher values pull small/rare composite levels toward the global
+        target prior, avoiding a spuriously separable in-sample encoding for high-cardinality noise composites.
 
     Returns
     -------

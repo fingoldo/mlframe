@@ -1,16 +1,13 @@
 """Regression: save_mlframe_model used to fail with "cannot pickle
-'ConfigModuleInstance' object" when the payload contained a torch.compile'd
-nn.Module (PyTorch 2.x + Lightning leaves a non-picklable closure inside
-the OptimizedModule wrapper).
+'ConfigModuleInstance' object" when the payload contained a torch.compile'd nn.Module (PyTorch 2.x + Lightning leaves a non-picklable closure inside the
+OptimizedModule wrapper).
 
 Pre-fix repro from a real run (90-minute MLP fit lost on save):
     ERROR mlframe.training.io: Could not save model to file ...mlp__sch_*.dump:
     cannot pickle 'ConfigModuleInstance' object
 
-Fix walks the payload before dill.dump, temp-swaps any ``_orig_mod``-bearing
-attribute (the marker torch.compile leaves on its wrapper) with the underlying
-un-compiled module, dumps, then restores so the caller keeps the optimized
-graph after save returns.
+Fix walks the payload before dill.dump, temp-swaps any ``_orig_mod``-bearing attribute (the marker torch.compile leaves on its wrapper) with the underlying
+un-compiled module, dumps, then restores so the caller keeps the optimized graph after save returns.
 """
 
 from __future__ import annotations
@@ -25,8 +22,7 @@ nn = pytest.importorskip("torch.nn")
 
 @pytest.mark.fast
 def test_save_unwraps_torch_compile_wrapper_for_pickle(tmp_path, monkeypatch):
-    """A SimpleNamespace whose .model.network is torch.compile'd must save
-    successfully (was raising TypeError: cannot pickle ConfigModuleInstance)."""
+    """A SimpleNamespace whose .model.network is torch.compile'd must save successfully (was raising TypeError: cannot pickle ConfigModuleInstance)."""
     from mlframe.training.io import save_mlframe_model
 
     class _Net(nn.Module):
@@ -42,10 +38,9 @@ def test_save_unwraps_torch_compile_wrapper_for_pickle(tmp_path, monkeypatch):
     inner = _Net()
 
     class _FakeOptimizedModule:
-        """Mimics torch.compile's OptimizedModule wrapper (the ``_orig_mod`` attribute is all
-        save_mlframe_model's unwrap logic duck-types on -- see _io_save.py's ``getattr(_v, "_orig_mod", None)``)
-        without paying torch.compile's real Dynamo/Inductor JIT-warmup cost (~100s+ on a cold cache),
-        which this test has no need to trigger since it never calls the compiled module."""
+        """Mimics torch.compile's OptimizedModule wrapper (the ``_orig_mod`` attribute is all save_mlframe_model's unwrap logic duck-types on -- see _io_save.py's
+        ``getattr(_v, "_orig_mod", None)``) without paying torch.compile's real Dynamo/Inductor JIT-warmup cost (~100s+ on a cold cache), which this test has no need to
+        trigger since it never calls the compiled module."""
 
         def __init__(self, orig_mod):
             self._orig_mod = orig_mod
@@ -69,8 +64,7 @@ def test_save_unwraps_torch_compile_wrapper_for_pickle(tmp_path, monkeypatch):
     assert out.exists(), "save should produce a non-empty file"
     assert out.stat().st_size > 0
 
-    # Original payload's compile wrapper restored after save (so subsequent
-    # predict() keeps the optimized graph).
+    # Original payload's compile wrapper restored after save (so subsequent predict() keeps the optimized graph).
     assert payload.model.network is compiled, "After save, the caller's payload must keep the compiled wrapper (not be left swapped with _orig_mod)."
 
 

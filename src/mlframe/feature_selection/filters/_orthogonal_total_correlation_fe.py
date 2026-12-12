@@ -1,68 +1,48 @@
-"""Layer 73: Total Correlation (Watanabe 1960) multivariate-
-redundancy ranking for hybrid orth-poly FE.
+"""Layer 73: Total Correlation (Watanabe 1960) multivariate-redundancy ranking for hybrid orth-poly FE.
 
 Why this layer
 --------------
 
-Layers 21 / 65 / 66 / 67 / 71 rank each engineered column by its MARGINAL
-dependence with the target; Layer 72 (JMIM) ranks by the WORST-CASE pairwise
-joint MI with the already-selected support. Both criteria are still
-PAIRWISE in their redundancy book-keeping: JMIM evaluates a separate joint
-MI against each selected column and takes the min. Higher-order
-redundancy - the case where three or more columns are PAIRWISE
-near-independent but JOINTLY redundant (the canonical example is the XOR
-parity ``x_3 = x_1 XOR x_2``) - is invisible to a pairwise scorer.
+Layers 21 / 65 / 66 / 67 / 71 rank each engineered column by its MARGINAL dependence with the target; Layer 72 (JMIM) ranks by the WORST-CASE pairwise joint MI
+with the already-selected support. Both criteria are still PAIRWISE in their redundancy book-keeping: JMIM evaluates a separate joint MI against each selected
+column and takes the min. Higher-order redundancy - the case where three or more columns are PAIRWISE near-independent but JOINTLY redundant (the canonical
+example is the XOR parity ``x_3 = x_1 XOR x_2``) - is invisible to a pairwise scorer.
 
-Total Correlation closes that hole. For a column set ``Z = (Z_1, ..., Z_d)``
-TC is
+Total Correlation closes that hole. For a column set ``Z = (Z_1, ..., Z_d)`` TC is
 
     TC(Z) = sum_i H(Z_i) - H(Z_1, ..., Z_d)
 
-(Watanabe, S. (1960). "Information theoretical analysis of multivariate
-correlation." *IBM Journal of Research and Development* 4(1):66-82). TC
-generalises mutual information from 2 variables to arbitrarily many: it is
-the total amount of information SHARED among the variables in ``Z``, and
-collapses to ``I(X; Y)`` when ``d = 2``. Critically, TC of an XOR triple
-``(x_1, x_2, x_3=x_1 XOR x_2)`` is POSITIVE because the joint entropy
-``H(Z_1, Z_2, Z_3)`` is one bit less than ``sum H(Z_i)`` even though
-``I(Z_i; Z_j) = 0`` for every pair - the higher-order redundancy that
-pairwise MI misses entirely.
+(Watanabe, S. (1960). "Information theoretical analysis of multivariate correlation." *IBM Journal of Research and Development* 4(1):66-82). TC generalises
+mutual information from 2 variables to arbitrarily many: it is the total amount of information SHARED among the variables in ``Z``, and collapses to ``I(X; Y)``
+when ``d = 2``. Critically, TC of an XOR triple ``(x_1, x_2, x_3=x_1 XOR x_2)`` is POSITIVE because the joint entropy ``H(Z_1, Z_2, Z_3)`` is one bit less than
+``sum H(Z_i)`` even though ``I(Z_i; Z_j) = 0`` for every pair - the higher-order redundancy that pairwise MI misses entirely.
 
 Score for FE ranking
 --------------------
 
-For each engineered candidate ``c`` we compute the TC UPLIFT when ``c`` is
-added to the current support union ``y``:
+For each engineered candidate ``c`` we compute the TC UPLIFT when ``c`` is added to the current support union ``y``:
 
     score(c) = TC([support, c, y]) - TC([support, y])
 
-Higher = ``c`` adds GENUINE new information (the joint entropy grows more
-than the per-column entropy sum implies redundancy). Lower / negative =
-``c`` is jointly redundant with the support given ``y``. A column that is
-marginally informative with ``y`` but JOINTLY redundant with the support
-posts a low / negative delta_tc - the property pairwise MI cannot see.
+Higher = ``c`` adds GENUINE new information (the joint entropy grows more than the per-column entropy sum implies redundancy). Lower / negative = ``c`` is
+jointly redundant with the support given ``y``. A column that is marginally informative with ``y`` but JOINTLY redundant with the support posts a low / negative
+delta_tc - the property pairwise MI cannot see.
 
 TC vs JMIM (Layer 72)
 ---------------------
 
-* JMIM ``min_j I((X_k, X_j); Y)`` is a TWO-variable joint MI (candidate
-  paired with ONE support member at a time). It catches pairwise
-  redundancy but not higher-order: on XOR ``(x_1, x_2, x_3=x_1 XOR x_2)``
-  every PAIRWISE joint MI is zero, so JMIM scores ``x_3`` the same as a
-  pure-noise column even though jointly ``x_3`` is fully determined.
-* TC delta is a ``d+2``-variable joint MI (candidate + all of support +
-  y). It catches all-order redundancy at the cost of an exponentially-
-  sized joint histogram - mitigated by the dense-renumber trick
-  ``_renumber_joint`` borrowed from Layer 60: the cartesian space
-  ``prod_j K_j`` never materialises; only the ``<= n`` occupied joint
-  cells are tracked.
+* JMIM ``min_j I((X_k, X_j); Y)`` is a TWO-variable joint MI (candidate paired with ONE support member at a time). It catches pairwise redundancy but not
+  higher-order: on XOR ``(x_1, x_2, x_3=x_1 XOR x_2)`` every PAIRWISE joint MI is zero, so JMIM scores ``x_3`` the same as a pure-noise column even though jointly
+  ``x_3`` is fully determined.
+* TC delta is a ``d+2``-variable joint MI (candidate + all of support + y). It catches all-order redundancy at the cost of an exponentially-sized joint
+  histogram - mitigated by the dense-renumber trick ``_renumber_joint`` borrowed from Layer 60: the cartesian space ``prod_j K_j`` never materialises; only the
+  ``<= n`` occupied joint cells are tracked.
 
 Cost
 ----
 
-TC of a ``d``-variable set with equi-frequency binning and the dense-
-renumber trick is ``O(n * d)`` time and ``O(n)`` memory for the joint
-histogram (one ``np.unique`` per fold). Each ranking pass over ``p``
+TC of a ``d``-variable set with equi-frequency binning and the dense-renumber trick is ``O(n * d)`` time and ``O(n)`` memory for the joint histogram (one
+``np.unique`` per fold). Each ranking pass over ``p``
 engineered candidates is ``O(p * n * |support|)``. Calibration: ``n =
 2000``, ``p = 50``, ``|support| = 5`` - about 500k joint-renumber ops,
 sub-second on a modern laptop.
@@ -70,12 +50,10 @@ sub-second on a modern laptop.
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_univariate`` recipe - the
-SAME kind Layer 21 uses - because the engineered VALUES are bit-equal
-to Layer 21; only the SCORING (and therefore the selection) changes.
+Each emitted column is backed by an ``orth_univariate`` recipe - the SAME kind Layer 21 uses - because the engineered VALUES are bit-equal to Layer 21; only the
+SCORING (and therefore the selection) changes.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_hybrid_orth_tc_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_hybrid_orth_tc_enable=True``.
 """
 from __future__ import annotations
 
@@ -136,18 +114,12 @@ def _entropy_from_classes(classes: np.ndarray) -> float:
 def _factorize_pack(*cols: np.ndarray) -> np.ndarray:
     """Layer 86: Horner-packed int64 dedup via ``pd.factorize``.
 
-    Mirrors the Layer 84 CMIM optimization (see
-    ``_orthogonal_cmim_fe._factorize_pack``): packs each int64 column
-    into a single int64 key via running multiplication by per-column
-    ``max+1``, then ``pd.factorize(sort=False)`` (a hash-based dedup,
-    ~3x faster than ``np.unique``-chained ``_renumber_joint`` at
-    n=1000+ on multi-fold joins).
+    Mirrors the Layer 84 CMIM optimization (see ``_orthogonal_cmim_fe._factorize_pack``): packs each int64 column into a single int64 key via running multiplication
+    by per-column ``max+1``, then ``pd.factorize(sort=False)`` (a hash-based dedup, ~3x faster than ``np.unique``-chained ``_renumber_joint`` at n=1000+ on
+    multi-fold joins).
 
-    Resulting class ids may be PERMUTED relative to ``_renumber_joint``
-    but the count multiset is identical, and ``_entropy_from_classes``
-    (via ``np.bincount``) is invariant under class-id permutation, so
-    any plug-in entropy / TC built from these codes is bit-equal (up
-    to float summation order) to the canonical path.
+    Resulting class ids may be PERMUTED relative to ``_renumber_joint`` but the count multiset is identical, and ``_entropy_from_classes`` (via ``np.bincount``) is
+    invariant under class-id permutation, so any plug-in entropy / TC built from these codes is bit-equal (up to float summation order) to the canonical path.
     """
     if not cols:
         return np.zeros(0, dtype=np.int64)
@@ -157,10 +129,8 @@ def _factorize_pack(*cols: np.ndarray) -> np.ndarray:
     for c in cols:
         c64 = np.asarray(c, dtype=np.int64)
         cmax = int(c64.max()) + 1 if c64.size else 1
-        # Horner pack. Normally safe at our bin counts, but a high-cardinality
-        # column (cmax ~= n) can push ``radix * cmax`` past int64 max, silently
-        # wrapping the key and corrupting the joint count multiset. Detect and
-        # fall back to a sort-based row renumber that cannot overflow.
+        # Horner pack. Normally safe at our bin counts, but a high-cardinality column (cmax ~= n) can push ``radix * cmax`` past int64 max, silently wrapping the key and
+        # corrupting the joint count multiset. Detect and fall back to a sort-based row renumber that cannot overflow.
         if radix > _INT64_MAX // max(cmax, 1):
             stacked = stack_columns([np.asarray(cc, dtype=np.int64) for cc in cols])
             _, inv = np.unique(stacked, axis=0, return_inverse=True)
@@ -173,9 +143,7 @@ def _factorize_pack(*cols: np.ndarray) -> np.ndarray:
 def _bin_dataframe_batched(
     df: pd.DataFrame, nbins: int,
 ) -> list[np.ndarray]:
-    """Quantile-bin every column of ``df`` via the batched fast path
-    when possible; fall back to per-column ``_quantile_bin`` for mixed
-    finite / NaN data.
+    """Quantile-bin every column of ``df`` via the batched fast path when possible; fall back to per-column ``_quantile_bin`` for mixed finite / NaN data.
 
     Returns a list of dense bin arrays (one per column; uint8 when ``nbins`` <= 255, else int64).
     """
@@ -218,25 +186,17 @@ def total_correlation(
     Parameters
     ----------
     cols_2d_arr : np.ndarray, shape (n, d)
-        Real-valued columns. Each column is binned independently via
-        ``_quantile_bin`` (same equi-frequency binning Layers 21 / 65 / 66
-        / 67 / 71 / 72 use) so TC numbers are directly comparable across
-        the scorer family. Integer-class arrays are accepted as-is via
-        the ``np.searchsorted`` path of ``_quantile_bin`` (which is a no-
-        op on already-dense integer codes after the quantile pass).
+        Real-valued columns. Each column is binned independently via ``_quantile_bin`` (same equi-frequency binning Layers 21 / 65 / 66 / 67 / 71 / 72 use) so TC
+        numbers are directly comparable across the scorer family. Integer-class arrays are accepted as-is via the ``np.searchsorted`` path of ``_quantile_bin`` (which
+        is a no-op on already-dense integer codes after the quantile pass).
     n_bins : int
-        Bins per column. Default 10 matches the rest of the orth-poly
-        scorer family.
+        Bins per column. Default 10 matches the rest of the orth-poly scorer family.
 
     Returns
     -------
     float
-        Plug-in TC in nats. Always non-negative for d >= 2 in the
-        asymptotic limit; the finite-sample plug-in estimate can drift
-        slightly negative on near-independent low-n data - callers
-        comparing TC values across candidate sets should treat
-        differences below the per-sample noise floor (~ 0.01 nat at
-        n=2000, d=4) as ties.
+        Plug-in TC in nats. Always non-negative for d >= 2 in the asymptotic limit; the finite-sample plug-in estimate can drift slightly negative on near-independent
+        low-n data - callers comparing TC values across candidate sets should treat differences below the per-sample noise floor (~ 0.01 nat at n=2000, d=4) as ties.
     """
     arr = np.asarray(cols_2d_arr)
     if arr.ndim == 1:
@@ -252,8 +212,7 @@ def total_correlation(
         col = arr[:, j]
         if np.issubdtype(col.dtype, np.integer):
             b = col.astype(np.int64)
-            # Densify the integer codes so the bincount path doesn't
-            # allocate a sparse counts array.
+            # Densify the integer codes so the bincount path doesn't allocate a sparse counts array.
             _, inverse = np.unique(b, return_inverse=True)
             b = inverse.astype(np.int64)
         else:
@@ -274,10 +233,8 @@ def _build_support_bins(
 ) -> tuple[list[np.ndarray], float]:
     """Quantile-bin the current support DataFrame; return (bins, sum_marginal_H).
 
-    Falls back to an empty support when ``current_support`` is None /
-    empty / misaligned with ``raw_X`` (the natural "first-round"
-    behaviour - no extra TC contribution from the empty support, so the
-    score reduces to the candidate's own TC contribution with y).
+    Falls back to an empty support when ``current_support`` is None / empty / misaligned with ``raw_X`` (the natural "first-round" behaviour - no extra TC
+    contribution from the empty support, so the score reduces to the candidate's own TC contribution with y).
     """
     if current_support is None or not isinstance(current_support, pd.DataFrame) or current_support.shape[1] == 0:
         return [], 0.0
@@ -303,9 +260,8 @@ def _tc_new_info(
 ) -> float:
     """Conditional new information ``I(c; y | S)`` of one binned candidate, from the TC increment minus its redundancy with the joint support."""
     cand_H = _entropy_from_classes(cand_bin)
-    # Build joint(S, c, y) via hash-dedup over the pre-computed
-    # invariant (S, y) joint - one factorize_pack call instead of
-    # the (len(sup_bins)+1)-fold _renumber_joint chain.
+    # Build joint(S, c, y) via hash-dedup over the pre-computed invariant (S, y) joint - one factorize_pack call instead of the (len(sup_bins)+1)-fold _renumber_joint
+    # chain.
     if joint_sy_invariant is not None:
         joint_after = _factorize_pack(joint_sy_invariant, cand_bin)
     else:
@@ -316,10 +272,8 @@ def _tc_new_info(
     # Raw TC increment (Watanabe). delta_tc decomposes EXACTLY as
     #     delta_tc = I(c ; (S, y))
     #             = I(c ; S) + I(c ; y | S)
-    # so the "TC grew" includes BOTH the new-info-with-y term AND
-    # the candidate-support-redundancy term. A near-copy of an
-    # already-selected support col scores high purely from the
-    # ``I(c; S)`` redundancy contribution - the OPPOSITE of "new
+    # so the "TC grew" includes BOTH the new-info-with-y term AND the candidate-support-redundancy term. A near-copy of an already-selected support col scores high
+    # purely from the ``I(c; S)`` redundancy contribution - the OPPOSITE of "new
     # info". We rank by the conditional ``I(c; y | S)`` term,
     # obtained by subtracting ``I(c; joint_S)`` from delta_tc.
     if joint_s_invariant is not None:
@@ -356,16 +310,10 @@ def _tc_new_info_device(eng_bins: list, y_bin: np.ndarray, joint_s_invariant: Op
 
 def _support_joint_invariants(sup_bins: list, sup_sum_H: float, y_bin: np.ndarray, y_H: float) -> tuple:
     """Candidate-independent support-side quantities: ``(joint_s, joint_sy, H_S, tc_before)`` (joints are None without a support)."""
-    # Layer 86 optimization: pre-compute the support-side joints ONCE.
-    # ``_renumber_joint(*sup_bins)`` and ``_renumber_joint(*sup_bins,
-    # y_bin)`` are INVARIANT across the p_eng candidates - chaining
-    # them per-candidate (the pre-opt path) re-did ``len(sup_bins) + 1``
-    # ``np.unique`` calls each loop iter. We hoist them outside the
-    # loop AND switch the per-candidate fold from sort-based
-    # ``_renumber_joint`` to hash-based ``_factorize_pack``: each
-    # candidate's joint_after = factorize_pack(joint_Sy, cand) and
-    # joint_cS = factorize_pack(joint_S, cand) - two hash-dedup ops
-    # vs. (len(sup_bins) + 2) chained np.unique folds. Bit-equivalent
+    # Layer 86 optimization: pre-compute the support-side joints ONCE. ``_renumber_joint(*sup_bins)`` and ``_renumber_joint(*sup_bins, y_bin)`` are INVARIANT across
+    # the p_eng candidates - chaining them per-candidate (the pre-opt path) re-did ``len(sup_bins) + 1`` ``np.unique`` calls each loop iter. We hoist them outside the
+    # loop AND switch the per-candidate fold from sort-based ``_renumber_joint`` to hash-based ``_factorize_pack``: each candidate's joint_after =
+    # factorize_pack(joint_Sy, cand) and joint_cS = factorize_pack(joint_S, cand) - two hash-dedup ops vs. (len(sup_bins) + 2) chained np.unique folds. Bit-equivalent
     # (entropy invariant under class-id permutation).
     if sup_bins:
         joint_s_invariant, _ = _renumber_joint(*sup_bins)
@@ -398,53 +346,37 @@ def score_features_by_tc_uplift(
         delta_tc     = tc_after - tc_before                  # = I(c; (S, y))
         score(c)     = delta_tc - I(c ; joint_S)             # = I(c; y | S)
 
-    The raw TC increment ``delta_tc`` is the mutual information of the
-    candidate with the joint ``(support, y)`` - it decomposes exactly
+    The raw TC increment ``delta_tc`` is the mutual information of the candidate with the joint ``(support, y)`` - it decomposes exactly
     as ``I(c; S) + I(c; y | S)``. Ranking by ``delta_tc`` itself would
-    REWARD candidates that overlap with the support (the redundancy
-    term), which is the opposite of what we want. We strip the ``I(c;
+    REWARD candidates that overlap with the support (the redundancy term), which is the opposite of what we want. We strip the ``I(c;
     joint_S)`` redundancy term and rank by the conditional ``I(c; y |
-    S)`` - the genuinely-new information the candidate carries about
-    ``y`` GIVEN the support.
+    S)`` - the genuinely-new information the candidate carries about ``y`` GIVEN the support.
 
-    The ``joint_S`` conditioning is what makes this score TC-flavoured
-    (and distinct from Layer 60's bin-renumbered CMI): the support
-    contribution to TC is the FULL JOINT entropy of S, not a sum of
-    pairwise terms, so the higher-order redundancy of an XOR-style
-    support triple is captured. Higher score = more new info about y
+    The ``joint_S`` conditioning is what makes this score TC-flavoured (and distinct from Layer 60's bin-renumbered CMI): the support contribution to TC is the FULL
+    JOINT entropy of S, not a sum of pairwise terms, so the higher-order redundancy of an XOR-style support triple is captured. Higher score = more new info about y
     that the support does not already carry.
 
     Parameters
     ----------
     raw_X : DataFrame
-        Source columns. Used to look up the per-source baseline marginal
-        MI ``MI(source; y)`` so the returned ``baseline_mi`` column is
-        comparable to the rest of the Layer-21 family.
+        Source columns. Used to look up the per-source baseline marginal MI ``MI(source; y)`` so the returned ``baseline_mi`` column is comparable to the rest of the
+        Layer-21 family.
     engineered_X : DataFrame
-        Output of :func:`generate_univariate_basis_features`. Column
-        names must carry the ``"{source}__{basis_code}{degree}"`` suffix
-        so the per-source baseline can be looked up.
+        Output of :func:`generate_univariate_basis_features`. Column names must carry the ``"{source}__{basis_code}{degree}"`` suffix so the per-source baseline can be
+        looked up.
     y : array-like (n,)
-        Discrete target (binary or multiclass int codes). Continuous y
-        must be binned upstream.
+        Discrete target (binary or multiclass int codes). Continuous y must be binned upstream.
     current_support : Optional[DataFrame]
-        Reference set ``S`` whose joint with ``c`` and ``y`` defines
-        ``tc_after``. When None / empty, ``S`` is empty and the score
-        becomes ``TC([c, y]) = I(c; y)`` - equivalent to marginal MI
-        for the first-round case (so callers without an explicit
-        support get a sensible ordering on cold start).
+        Reference set ``S`` whose joint with ``c`` and ``y`` defines ``tc_after``. When None / empty, ``S`` is empty and the score becomes ``TC([c, y]) = I(c; y)`` -
+        equivalent to marginal MI for the first-round case (so callers without an explicit support get a sensible ordering on cold start).
     n_bins : int
         Equi-frequency bins per column. Default 10.
 
     Returns
     -------
-    DataFrame with columns ``[engineered_col, source_col, baseline_mi,
-    engineered_mi, uplift]`` sorted by ``engineered_mi`` (the raw
-    ``delta_tc``) descending. ``baseline_mi`` is the per-source marginal
-    MI with y (consistency with Layers 21 / 65 / 66 / 67 / 71 / 72);
-    ``engineered_mi`` is the ``delta_tc`` itself; ``uplift = delta_tc /
-    (baseline_mi + eps)`` is kept for callers that gate on the relative
-    floor.
+    DataFrame with columns ``[engineered_col, source_col, baseline_mi, engineered_mi, uplift]`` sorted by ``engineered_mi`` (the raw ``delta_tc``) descending.
+    ``baseline_mi`` is the per-source marginal MI with y (consistency with Layers 21 / 65 / 66 / 67 / 71 / 72); ``engineered_mi`` is the ``delta_tc`` itself;
+    ``uplift = delta_tc / (baseline_mi + eps)`` is kept for callers that gate on the relative floor.
     """
     if len(raw_X) != len(engineered_X):
         raise ValueError(
@@ -462,10 +394,9 @@ def score_features_by_tc_uplift(
     y_int = coerce_y_classif(y)
     from ._fe_usability_signal import _crit_np_dtype
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-    # Fit-scoped memo (cached_raw_mi_baseline): a no-op passthrough outside an active
-    # orth_scoring_memo_scope(), so this stays byte-for-byte the same _mi_classif_batch call by default;
-    # inside a scope it lets sibling opt-in layers (routing / adaptive-degree / cluster-basis / diff-basis
-    # / adaptive-arity) share this raw MI(x; y) batch instead of each recomputing it.
+    # Fit-scoped memo (cached_raw_mi_baseline): a no-op passthrough outside an active orth_scoring_memo_scope(), so this stays byte-for-byte the same
+    # _mi_classif_batch call by default; inside a scope it lets sibling opt-in layers (routing / adaptive-degree / cluster-basis / diff-basis / adaptive-arity) share
+    # this raw MI(x; y) batch instead of each recomputing it.
     raw_mi_map = cached_raw_mi_baseline(list(raw_X.columns), raw_X.to_numpy(dtype=_dt), y_int, nbins=int(n_bins))
 
     # y bin support: equi-frequency-bin discrete y by dense renumbering.
@@ -500,10 +431,8 @@ def score_features_by_tc_uplift(
         })
     df = pd.DataFrame(rows)
     if not df.empty:
-        # Rank by raw delta_tc - the per-source baseline uplift would
-        # explode on near-zero-MI sources, the same pathology Layer 72
-        # documents for JMIM. Bennasar-style: trust the joint-info score
-        # itself.
+        # Rank by raw delta_tc - the per-source baseline uplift would explode on near-zero-MI sources, the same pathology Layer 72 documents for JMIM. Bennasar-style:
+        # trust the joint-info score itself.
         df = df.sort_values(
             "engineered_mi", ascending=False,
         ).reset_index(drop=True)
@@ -524,24 +453,16 @@ def hybrid_orth_mi_tc_fe(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Total-Correlation variant of :func:`hybrid_orth_mi_fe`.
 
-    Replaces the plug-in marginal MI estimator with the Watanabe 1960
-    total-correlation uplift criterion: each engineered candidate's
-    contribution to the joint shared information of ``[support, c, y]``
-    is measured against the support's TC alone, and the top-K winners
-    by ``delta_tc`` are appended.
+    Replaces the plug-in marginal MI estimator with the Watanabe 1960 total-correlation uplift criterion: each engineered candidate's contribution to the joint
+    shared information of ``[support, c, y]`` is measured against the support's TC alone, and the top-K winners by ``delta_tc`` are appended.
 
     Parameters
     ----------
     current_support : Optional[DataFrame]
-        Reference set ``S`` for the TC computation. When None, the
-        score collapses to the marginal MI of each candidate with y
-        (the cold-start case).
+        Reference set ``S`` for the TC computation. When None, the score collapses to the marginal MI of each candidate with y (the cold-start case).
     cols / degrees / basis / top_k / min_uplift / min_abs_mi_frac :
-        see :func:`hybrid_orth_mi_fe`. The ``min_uplift`` ratio gate is
-        preserved at the input for cross-layer kwargs parity but is not
-        the primary admission criterion under TC semantics (a candidate
-        with near-zero baseline_mi would post an exploding ratio); the
-        absolute floor ``min_abs_mi_frac * max(delta_tc)`` dominates.
+        see :func:`hybrid_orth_mi_fe`. The ``min_uplift`` ratio gate is preserved at the input for cross-layer kwargs parity but is not the primary admission criterion
+        under TC semantics (a candidate with near-zero baseline_mi would post an exploding ratio); the absolute floor ``min_abs_mi_frac * max(delta_tc)`` dominates.
     n_bins : int
         Equi-frequency bins per column (default 10).
 
@@ -592,14 +513,10 @@ def hybrid_orth_mi_tc_fe_with_recipes(
     min_abs_mi_frac: float = 0.05,
     n_bins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_tc_fe` plus a list of
-    ``orth_univariate`` recipes - one per appended column - so
-    ``MRMR.transform`` can recompute each engineered column on test
-    data without re-running the TC ranking.
+    """Same as :func:`hybrid_orth_mi_tc_fe` plus a list of ``orth_univariate`` recipes - one per appended column - so ``MRMR.transform`` can recompute each engineered
+    column on test data without re-running the TC ranking.
 
-    Recipes are byte-identical to Layer 21 because the engineered
-    VALUES are byte-identical - only the SCORING (and therefore the
-    selection) differs.
+    Recipes are byte-identical to Layer 21 because the engineered VALUES are byte-identical - only the SCORING (and therefore the selection) differs.
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column
@@ -642,9 +559,8 @@ def hybrid_orth_mi_tc_fe_with_recipes(
             _col_full = np.asarray(X[src].to_numpy(), dtype=np.float64)  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)
             _, _pp = _evaluate_basis_column(_col_full, chosen_basis, int(chosen_degree), return_params=True)
         except Exception as exc:
-            # Was a bare except with zero logging,
-            # silently reverting this column to the pre-B-17 refit-at-replay behaviour on any
-            # exception (including a genuine programming bug), with no diagnostic trace.
+            # Was a bare except with zero logging, silently reverting this column to the pre-B-17 refit-at-replay behaviour on any exception (including a genuine programming
+            # bug), with no diagnostic trace.
             log_throttle(logger, "orthogonal_total_correlation_fe.hot_loop_warning", logging.WARNING, "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r", exc)
             _pp = None
         recipes.append(build_orth_univariate_recipe(

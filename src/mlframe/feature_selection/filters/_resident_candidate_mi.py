@@ -4,17 +4,14 @@ The #1 mlframe CPU-compute kernel in the F2 MRMR fit is ``_plugin_mi_classif_bat
 ~2.94s of a 34.7s warm F2 100k fit, 157 calls), reached via ``_orth_mi_backends._mi_classif_batch`` from the
 conditional-gate FE (``best_existing_op_mi`` / ``_gate_grid_mi``), the pairwise-modular FE, and the unified
 FE gate. Its candidate matrices are built on the HOST with numpy (``u*v``, ``u-v``, ``u/(|v|+eps)``, ``u+v``,
-``column_stack``, ``stack.max/min/sum``) - the candidates were NEVER on the GPU, so unlike the FE-PAIR MI path
-(already end-to-end resident) there was no device handoff to extend. This module ports that candidate
-GENERATION to cupy and feeds the ALREADY-RESIDENT plug-in MI (``_plugin_mi_classif_batch_cuda_resident`` in
-``_hermite_fe_mi``) with NO host round-trip - the candidate columns are built, binned, and MI-scored entirely
-on the device.
+``column_stack``, ``stack.max/min/sum``) - the candidates were NEVER on the GPU, so unlike the FE-PAIR MI path (already end-to-end resident) there was no device
+handoff to extend. This module ports that candidate GENERATION to cupy and feeds the ALREADY-RESIDENT plug-in MI (``_plugin_mi_classif_batch_cuda_resident`` in
+``_hermite_fe_mi``) with NO host round-trip - the candidate columns are built, binned, and MI-scored entirely on the device.
 
 PER-OP COVERAGE: every operator ``best_existing_op_mi`` uses has a bit-identical cupy twin -
 ``u*v`` / ``u-v`` / ``u+v`` / ``u/(|v|+eps)`` (elementwise, IEEE-identical to numpy), and the
-``stack.max/min/sum(axis=1)`` row reductions (cupy reductions match numpy to fp64 round-off). There is NO
-scipy.special / transcendental op in this path, so the WHOLE candidate set ports; a future op with no
-bit-identical GPU twin would stay on the per-op CPU fallback.
+``stack.max/min/sum(axis=1)`` row reductions (cupy reductions match numpy to fp64 round-off). There is NO scipy.special / transcendental op in this path, so the
+WHOLE candidate set ports; a future op with no bit-identical GPU twin would stay on the per-op CPU fallback.
 
 GATE: this resident path engages ONLY where a per-host KTC crossover (sibling ``_resident_candidate_mi_ktc``,
 keyed on (n, k)) has MEASURED it faster than the host njit batch-MI. On the dev GTX 1050 Ti the F2 calls are
@@ -22,9 +19,8 @@ overwhelmingly sub-crossover (k<=18 dominate; the resident GPU MI crossover is ~
 keeps small-k on CPU here (correct) and selects the resident path for large-k / stronger GPUs / larger p.
 
 EQUIVALENCE: the resident MI uses percentile-edge equi-frequency binning (vs the njit rank-based binning),
-selection-equivalent (not bit-identical at ties) - the SAME approved trade the FE-PAIR resident path already
-ships (Spearman 1.0, argmax match; MRMR selection-equivalence tests pass). On a no-cupy / CPU-only host the
-gate returns ``None`` and the caller stays on the exact njit path - byte-for-byte unchanged.
+selection-equivalent (not bit-identical at ties) - the SAME approved trade the FE-PAIR resident path already ships (Spearman 1.0, argmax match; MRMR
+selection-equivalence tests pass). On a no-cupy / CPU-only host the gate returns ``None`` and the caller stays on the exact njit path - byte-for-byte unchanged.
 """
 from __future__ import annotations
 
@@ -239,7 +235,8 @@ def _build_best_existing_op_candidates_gpu_cm(cols_arr_gpu: list, cp, out_dtype=
     """:func:`_build_best_existing_op_candidates_gpu` as a ``(k, n)`` column-major block (candidate ``c`` is row ``c``; same columns in the same order, same values).
 
     ``out_dtype=float32`` stores each value rounded to float32 (what casting the finished double block gives), saving the cast pass and the double-width buffer.
-    ``out``: a contiguous ``(k, n)`` device slice of the buffer's element type to fill in place (the many-set caller hands row slices of one joined block, so no concatenate copy follows)."""
+    ``out``: a contiguous ``(k, n)`` device slice of the buffer's element type to fill in place (the many-set caller hands row slices of one joined block, so no concatenate copy follows).
+    """
     m = len(cols_arr_gpu)
     buf_t = crit_float_dtype() if out_dtype is None else out_dtype
     try:
@@ -289,18 +286,15 @@ def _build_best_existing_op_candidates_gpu(cols_arr_gpu: list, cp):
 
     Mirrors the host numpy generation in ``_conditional_gate_fe.best_existing_op_mi`` op-for-op (raw columns
     + pairwise product / diff / ratio / sum + row max / min + full row sum when >=3 operands). Returns an
-    (n, k) cupy double matrix - NO host transfer. Column ORDER is identical to the host path so the
-    per-column MI maps 1:1.
+    (n, k) cupy double matrix - NO host transfer. Column ORDER is identical to the host path so the per-column MI maps 1:1.
 
     FUSED (launch-reduction): one op-table RawKernel builds ALL candidate columns (raw + 4 pairwise ops +
     row max/min/sum) in ONE launch instead of ~4*pairs + reductions cupy elementwise ops. Same f64 ops in
     the same column order -> bit-identical; falls back to the cupy build on any kernel error.
 
-    bench-attempt-rejected (2026-06-26): host-stacking the operand columns (np.column_stack + one H2D) to drop
-    the device cp.stack launch was selection-IDENTICAL by construction (same f64 matrix) yet flipped
-    test_gpu_cpu_mi_selection_equivalence[reg_mixed] - the host column_stack of the operand views does not
-    reproduce the exact device cp.stack byte layout/order this razor-edge case depends on. Kept the device
-    cp.stack."""
+    bench-attempt-rejected (2026-06-26): host-stacking the operand columns (np.column_stack + one H2D) to drop the device cp.stack launch was selection-IDENTICAL by
+    construction (same f64 matrix) yet flipped test_gpu_cpu_mi_selection_equivalence[reg_mixed] - the host column_stack of the operand views does not reproduce the
+    exact device cp.stack byte layout/order this razor-edge case depends on. Kept the device cp.stack."""
     m = len(cols_arr_gpu)
     try:
         n = int(cols_arr_gpu[0].shape[0])
@@ -341,17 +335,14 @@ def best_existing_op_mi_resident(
     *, y_gpu: object = None, y_min: int | None = None, n_classes: int | None = None,
     rank_binning: bool = False,
 ) -> Optional[float]:
-    """Resident-GPU twin of ``_conditional_gate_fe.best_existing_op_mi``: build the candidate columns on the
-    device + score MI via the resident plug-in kernel, NO host round-trip. Returns the max MI (float), or
-    ``None`` if cupy is unavailable / the build fails (caller then takes the exact njit path).
+    """Resident-GPU twin of ``_conditional_gate_fe.best_existing_op_mi``: build the candidate columns on the device + score MI via the resident plug-in kernel, NO host
+    round-trip. Returns the max MI (float), or ``None`` if cupy is unavailable / the build fails (caller then takes the exact njit path).
 
-    ``y_gpu`` / ``y_min`` / ``n_classes`` may be passed pre-computed (y is a fit-constant) to skip the
-    per-call label H2D + min/max reduction.
+    ``y_gpu`` / ``y_min`` / ``n_classes`` may be passed pre-computed (y is a fit-constant) to skip the per-call label H2D + min/max reduction.
 
-    ``rank_binning`` (default False): when True, score the candidates with the RANK (argsort equi-frequency)
-    resident kernel instead of the percentile-EDGE one, so the gate's resident baseline MI byte-matches the
-    CPU njit rank MI on tied operator outputs (the gate's heavily-tied gate_mask). Returns ``None`` if the
-    rank kernel is unavailable so the caller falls back to the edge path / host njit."""
+    ``rank_binning`` (default False): when True, score the candidates with the RANK (argsort equi-frequency) resident kernel instead of the percentile-EDGE one, so
+    the gate's resident baseline MI byte-matches the CPU njit rank MI on tied operator outputs (the gate's heavily-tied gate_mask). Returns ``None`` if the rank
+    kernel is unavailable so the caller falls back to the edge path / host njit."""
     try:
         import cupy as cp
     except ImportError as e:
@@ -361,21 +352,18 @@ def best_existing_op_mi_resident(
         from ._hermite_fe_mi import _plugin_mi_classif_batch_cuda_resident
 
         names = list(names)
-        # The base operand columns in ``arrs`` are FIT-CONSTANTS re-uploaded on every gate call (H2D
-        # instrumentation: this listcomp 80x / 140 MB on a 250k F2 strict fit). Read them from a resident
-        # device cache keyed on the parent-array identity + content fingerprint so each is uploaded ONCE per
-        # fit (selection-equivalent: same f64 values, just not re-uploaded). The candidate MATRIX built from
-        # them below is device-born + transient and is NOT cached.
+        # The base operand columns in ``arrs`` are FIT-CONSTANTS re-uploaded on every gate call (H2D instrumentation: this listcomp 80x / 140 MB on a 250k F2 strict fit).
+        # Read them from a resident device cache keyed on the parent-array identity + content fingerprint so each is uploaded ONCE per fit (selection-equivalent: same f64
+        # values, just not re-uploaded). The candidate MATRIX built from them below is device-born + transient and is NOT cached.
         from ._fe_resident_operands import resident_operand
         cols_arr_gpu = [resident_operand(arrs[c], ("op", c), dtype=crit_float_dtype()) for c in names]
         # column-major block unless the rank-binning kernel (which takes the (n, k) matrix) is asked for
         from ._hermite_fe_mi import relaxed_candidate_dtype
 
         _cdt = relaxed_candidate_dtype(cp)
-        # Cushion-check BEFORE the (n, k) / (k, n) candidate matrix: without it, a device pool already pinned
-        # at its limit fails this call's allocation on EVERY gate call with the SAME OutOfMemoryError (the
-        # GPU11-13/14 pattern). k mirrors the two build functions' own formula (m base columns + 4 ops per
-        # pair + row max/min + an optional row sum).
+        # Cushion-check BEFORE the (n, k) / (k, n) candidate matrix: without it, a device pool already pinned at its limit fails this call's allocation on EVERY gate call
+        # with the SAME OutOfMemoryError (the GPU11-13/14 pattern). k mirrors the two build functions' own formula (m base columns + 4 ops per pair + row max/min + an
+        # optional row sum).
         from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 
         _m = len(cols_arr_gpu)
@@ -502,7 +490,8 @@ def _tau_grid_kernel(cp, mode: str, out_ctype: str):
 def _tau_grid_block(cp, mode: str, ctup: tuple, cols: tuple, taus_g, out_ctype: str, out):
     """The tau-grid block of one combo built from its resident operands, op for op like the host grid; ``None`` for an unknown mode.
 
-    Column-major (``out`` given): the kernel writes the ``(k, n)`` rows straight into ``out``. Row-major: a new ``(n, k)`` double precision block (the layout the rank-binning kernel takes)."""
+    Column-major (``out`` given): the kernel writes the ``(k, n)`` rows straight into ``out``. Row-major: a new ``(n, k)`` double precision block (the layout the rank-binning kernel takes).
+    """
     from ._fe_resident_operands import resident_operand
 
     if mode == "mask":
@@ -547,29 +536,24 @@ def gate_grid_mi_resident(
     """Resident-GPU twin of ``_conditional_gate_fe._gate_grid_mi`` that builds the tau-grid candidate columns
     ON THE DEVICE (no host-built matrix uploaded) and scores per-column MI with the resident plug-in kernel.
 
-    DEVICE-BORN TAU-GRID: the host gate-grid path materialises an ``(n, sum_k)`` double matrix on
-    the HOST then ``cp.asarray``-uploads it at ``_orth_mi_backends.py:311`` - the dominant H2D of a GPU-strict
-    F2 fit (~2.8 GB / 65% on a 300k fit). Here each combo's tau-grid block is built directly on the device from
-    the RESIDENT operand columns (uploaded once per fit via the operand cache), so ONLY the small operand
-    columns cross H2D, never the (much larger) candidate matrix.
+    DEVICE-BORN TAU-GRID: the host gate-grid path materialises an ``(n, sum_k)`` double matrix on the HOST then ``cp.asarray``-uploads it at
+    ``_orth_mi_backends.py:311`` - the dominant H2D of a GPU-strict F2 fit (~2.8 GB / 65% on a 300k fit). Here each combo's tau-grid block is built directly on the
+    device from the RESIDENT operand columns (uploaded once per fit via the operand cache), so ONLY the small operand columns cross H2D, never the (much larger)
+    candidate matrix.
 
     ``specs`` is a list of per-combo build descriptors, each one of:
         ("mask",   ctup, (cv_arr, av_arr),        taus)  -> column j = (cv > taus[j]) * av
         ("select", ctup, (cv_arr, av_arr, bv_arr), taus) -> column j = where(cv > taus[j], av, bv)
-    where ``cv_arr`` / ``av_arr`` / ``bv_arr`` are HOST double operand columns and ``ctup`` is the operand
-    column-name tuple ((a, c) for mask = operands (cv=c, av=a); (a, b, c) for select = operands (cv=c, av=a,
-    bv=b)) used as the STABLE resident-operand cache key so each recurring column uploads ONCE per fit (not once
-    per spec). ``taus`` is a host 1-D double array of thresholds. The returned (sum_k,) host MI vector
-    concatenates each combo's per-tau MIs in spec order - IDENTICAL layout to the host ``_gate_grid_mi`` of the
-    concatenated blocks, so the caller's per-combo argmax slicing is unchanged.
+    where ``cv_arr`` / ``av_arr`` / ``bv_arr`` are HOST double operand columns and ``ctup`` is the operand column-name tuple ((a, c) for mask = operands (cv=c,
+    av=a); (a, b, c) for select = operands (cv=c, av=a, bv=b)) used as the STABLE resident-operand cache key so each recurring column uploads ONCE per fit (not once
+    per spec). ``taus`` is a host 1-D double array of thresholds. The returned (sum_k,) host MI vector concatenates each combo's per-tau MIs in spec order -
+    IDENTICAL layout to the host ``_gate_grid_mi`` of the concatenated blocks, so the caller's per-combo argmax slicing is unchanged.
 
-    ESTIMATOR CONSISTENCY: ``rank_binning`` is threaded through verbatim so the resident batch bins with the
-    SAME estimator (RANK vs percentile-EDGE) the per-triple / host path would have used - no EDGE<->RANK switch
-    that could shift selection (the reg_mixed failure mode). Each column is binned INDEPENDENTLY, so the MI is
+    ESTIMATOR CONSISTENCY: ``rank_binning`` is threaded through verbatim so the resident batch bins with the SAME estimator (RANK vs percentile-EDGE) the per-triple
+    / host path would have used - no EDGE<->RANK switch that could shift selection (the reg_mixed failure mode). Each column is binned INDEPENDENTLY, so the MI is
     per-column bit-identical to the host estimator's per-column MI.
 
-    Returns the host (sum_k,) double MI vector, or ``None`` on any cupy failure / no-cupy (caller falls back to
-    the exact host ``_gate_grid_mi``)."""
+    Returns the host (sum_k,) double MI vector, or ``None`` on any cupy failure / no-cupy (caller falls back to the exact host ``_gate_grid_mi``)."""
     try:
         import cupy as cp
     except ImportError as e:

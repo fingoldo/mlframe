@@ -1,9 +1,7 @@
 """``train_and_evaluate_model`` carved out of ``mlframe.training.trainer``.
 
-Bound back into the parent's namespace via re-export at the parent's
-module bottom so historical
-``from mlframe.training.trainer import train_and_evaluate_model``
-resolves transparently.
+Bound back into the parent's namespace via re-export at the parent's module bottom so historical ``from mlframe.training.trainer import
+train_and_evaluate_model`` resolves transparently.
 """
 from __future__ import annotations
 
@@ -192,10 +190,9 @@ def _tae_thread_booster_knobs(st: SimpleNamespace, control: TrainingControlConfi
         st.callback_params.setdefault("monotonic_decline_patience", st._mono_patience_cfg)
     st.fit_params = _train_and_evaluate_into_non_booster_fits(st.model_category, st.fit_params, st._mono_patience_cfg)
 
-    # Thread the live training-performance surfaces to the boosters' shared UniversalCallback. Same behavior-config plumbing as monotonic_decline_patience
-    # above. These only choose how the per-iteration trajectory is SURFACED
-    # while the fit runs -- the trajectory itself is recorded on the callback either way and harvested into the run
-    # metadata, so turning the log line off costs no information.
+    # Thread the live training-performance surfaces to the boosters' shared UniversalCallback. Same behavior-config plumbing as monotonic_decline_patience above.
+    # These only choose how the per-iteration trajectory is SURFACED while the fit runs -- the trajectory itself is recorded on the callback either way and harvested
+    # into the run metadata, so turning the log line off costs no information.
     #   live_trainperf_plot   -> progress_widget          (default True; a hard no-op outside a notebook)
     #   live_trainperf_report -> report_progress_to_log   (default False; the periodic "iter=..., best=..." line)
     _train_and_evaluate_m_step1_live_trainperf_report(st, control)
@@ -319,16 +316,13 @@ def _tae_run_pre_pipeline(st: SimpleNamespace, model: object, train_df: Any, cur
         test_df=st.test_df,
     )
 
-    # Thread group_ids into the pre_pipeline fit so RFECV(cv=GroupKFold())
-    # and grouped MRMR receive the same sample-grouping signal the suite-level
-    # callers already pass into trainer.fit. Only forwarded on train+val sample
-    # range (no test). fix audit row FS-P1-1.
-    # The prior value is None at this point; passing None directly replaces the reset-then-read pair (28-F50).
+    # Thread group_ids into the pre_pipeline fit so RFECV(cv=GroupKFold()) and grouped MRMR receive the same sample-grouping signal the suite-level callers already
+    # pass into trainer.fit. Only forwarded on train+val sample range (no test). fix audit row FS-P1-1. The prior value is None at this point; passing None directly
+    # replaces the reset-then-read pair (28-F50).
     st._pre_pipeline_groups = _train_and_evaluate_range_no_test_fix(st.group_ids, st.train_idx, train_df, None)
 
-    # Extract train-subset sample_weight BEFORE FS runs so weight-aware MRMR / RFECV (when stamped with the
-    # _mlframe_use_sample_weights_in_fs_ marker by _build_pre_pipelines) can receive it via fit_params.
-    # _setup_sample_weight runs AFTER FS at L730 and writes to the model's fit_params dict; the FS-side
+    # Extract train-subset sample_weight BEFORE FS runs so weight-aware MRMR / RFECV (when stamped with the _mlframe_use_sample_weights_in_fs_ marker by
+    # _build_pre_pipelines) can receive it via fit_params. _setup_sample_weight runs AFTER FS at L730 and writes to the model's fit_params dict; the FS-side
     # forwarding happens through _apply_pre_pipeline_transforms -> _passthrough_cols_fit_transform.
     st._pre_pipeline_sample_weight = None
     st._pre_pipeline_sample_weight = _train_and_evaluate_forwarding_happens_through_apply(st.sample_weight, st.train_idx, st._pre_pipeline_sample_weight)
@@ -347,27 +341,20 @@ def _tae_run_pre_pipeline(st: SimpleNamespace, model: object, train_df: Any, cur
         selector_passthrough_cols=(list(st.fit_params.get("text_features") or []) + list(st.fit_params.get("embedding_features") or [])) or None,
         groups=st._pre_pipeline_groups,
         sample_weight=st._pre_pipeline_sample_weight,
-        # This was the ONLY caller of ``_apply_pre_pipeline_transforms`` and never passed
-        # ``target_name``, so it silently defaulted to None on every call. The process-wide
-        # ``_PRE_PIPELINE_CACHE``'s content fingerprint alone then wrongly matched two DIFFERENT
-        # targets/runs whose train/val frames happened to be byte-identical (e.g. two suite calls
-        # built from the same RNG seed, or two composite-discovered targets sharing the same base
-        # X), and replayed one target's fitted pre_pipeline (feature_names_in_ from ITS row-wise-
-        # extension columns) onto the other's test_df -- surfaced live as sklearn's "Feature names
-        # should match those that were passed during fit" inside a composite-target-discovery
-        # suite call. ``naming.model_name`` is just the model TYPE ("linear"), identical across
-        # every target using that model, so it cannot discriminate here -- ``cur_target_name`` (the
-        # actual target being trained) is the real discriminator the cache key's own docstring
-        # describes.
+        # This was the ONLY caller of ``_apply_pre_pipeline_transforms`` and never passed ``target_name``, so it silently defaulted to None on every call. The
+        # process-wide ``_PRE_PIPELINE_CACHE``'s content fingerprint alone then wrongly matched two DIFFERENT targets/runs whose train/val frames happened to be
+        # byte-identical (e.g. two suite calls built from the same RNG seed, or two composite-discovered targets sharing the same base X), and replayed one target's
+        # fitted pre_pipeline (feature_names_in_ from ITS row-wise-extension columns) onto the other's test_df -- surfaced live as sklearn's "Feature names should match
+        # those that were passed during fit" inside a composite-target-discovery suite call. ``naming.model_name`` is just the model TYPE ("linear"), identical across
+        # every target using that model, so it cannot discriminate here -- ``cur_target_name`` (the actual target being trained) is the real discriminator the cache key's
+        # own docstring describes.
         target_name=cur_target_name,
     )
 
-    # The pre-pipeline may add engineered interaction columns whose names embed
-    # JSON-structural characters (e.g. ``mul(log(f2),sin(f3))``); LightGBM/XGBoost
-    # reject those at fit time. Rename the model-facing labels via a pure
-    # deterministic map -- train/val here and test below map identically, so fit
-    # and predict stay consistent. No-op when every name is already clean.
-    # A custom pre_pipeline may return a bare ndarray (no ``.columns``); the sanitizer already passes those through unchanged.
+    # The pre-pipeline may add engineered interaction columns whose names embed JSON-structural characters (e.g. ``mul(log(f2),sin(f3))``); LightGBM/XGBoost reject
+    # those at fit time. Rename the model-facing labels via a pure deterministic map -- train/val here and test below map identically, so fit and predict stay
+    # consistent. No-op when every name is already clean. A custom pre_pipeline may return a bare ndarray (no ``.columns``); the sanitizer already passes those
+    # through unchanged.
     _cols_attr = getattr(train_df, "columns", None)
     _pre_sanitize_columns = list(_cols_attr) if _cols_attr is not None else []
     train_df = _sanitize_frame_columns(train_df)
@@ -433,11 +420,9 @@ def _tae_prefit_prepare(st: SimpleNamespace, model: object, train_df: Any, model
     if isinstance(st.train_target, pl.Series):
         st.train_target = st.train_target.to_numpy()
 
-    # Detect classification vs regression from the model type
-    # name suffix (covers all four GBM backends + sklearn linear
+    # Detect classification vs regression from the model type name suffix (covers all four GBM backends + sklearn linear
     # + MultiOutputClassifier + ClassifierChain). Used by
-    # ``_validate_target_values`` to flag single-class collapse
-    # before the per-backend C++ crash.
+    # ``_validate_target_values`` to flag single-class collapse before the per-backend C++ crash.
     _is_clf = "Classifier" in st.model_type_name or st.model_type_name in ("ClassifierChain", "_ChainEnsemble")
     _validate_target_values(st.train_target, "train", is_classification=_is_clf)
     if st.val_target is not None:
@@ -501,11 +486,9 @@ def _tae_post_pipeline_checks(st: SimpleNamespace, model: Any, train_df: Any, co
 
     if model is not None and st.fit_params:
         # Two-phase coupling with FS (FS runs at the _apply_pre_pipeline_transforms call upstream):
-        # FS may drop columns from ``train_df``, so the ``cat_features`` declared in ``fit_params``
-        # can now reference columns that no longer exist. ``_filter_categorical_features`` reconciles
-        # the cat list against the post-FS frame; reordering this block relative to the FS call
-        # would silently feed CatBoost/LightGBM stale cat_features and trigger
-        # "feature_name not found" at fit time.
+        # FS may drop columns from ``train_df``, so the ``cat_features`` declared in ``fit_params`` can now reference columns that no longer exist.
+        # ``_filter_categorical_features`` reconciles the cat list against the post-FS frame; reordering this block relative to the FS call would silently feed
+        # CatBoost/LightGBM stale cat_features and trigger "feature_name not found" at fit time.
         _filter_categorical_features(st.fit_params, train_df, val_df=st.val_df, test_df=st.test_df)
     return model
 
@@ -547,11 +530,10 @@ def _tae_fit_and_oof(
 
             model_name = _update_model_name_after_training(model_name, len(train_df), st.train_details, st.best_iter)
 
-            # K-fold OOF predictions for level-1 stacking. The in-sample ``train_preds`` (computed by ``_compute_split_metrics``
-            # below for the "train" split) leak: every row was seen by the model during fit, so a meta-learner trained on those
-            # predictions learns the residual structure of the in-sample fit, not the generalisation behaviour. OOF preds
-            # produced by holding each row out via K-fold CV are the canonical replacement. Attached to the model object so
-            # ``score_ensemble`` can pick them up at level-1 aggregation time without changing the public return signature.
+            # K-fold OOF predictions for level-1 stacking. The in-sample ``train_preds`` (computed by ``_compute_split_metrics`` below for the "train" split) leak: every row
+            # was seen by the model during fit, so a meta-learner trained on those predictions learns the residual structure of the in-sample fit, not the generalisation
+            # behaviour. OOF preds produced by holding each row out via K-fold CV are the canonical replacement. Attached to the model object so ``score_ensemble`` can pick
+            # them up at level-1 aggregation time without changing the public return signature.
             _train_and_evaluate_score_ensemble_can_pick(oof_n_splits, st.just_evaluate, st.model_type_name, st.train_target, model, train_df, oof_random_seed, st.group_ids, st.train_idx, oof_has_time, st._pre_pipeline_sample_weight, st.timestamps, st.fit_params, pre_pipeline=st.pre_pipeline)
     return model, train_df, model_name, False
 
@@ -621,18 +603,15 @@ def train_and_evaluate_model(
     into the i.i.d. shuffled-KFold OOF path (replaces the historical hardcoded 42 so the OOF surface varies with the
     run seed for variance/stability analysis).
 
-    ``oof_n_splits=0`` (default, changed from 5 in fuzz iter#195) opts the K-fold OOF prediction
-    pass OUT by default. The pass runs ``cross_val_predict`` with K refits of the model and at
-    1M rows on a single HGB/LGB classifier this costs ~60-120 s -- pure waste when the suite is
-    not running ``score_ensemble`` (use_mlframe_ensembles=False) or any level-1 stacker
+    ``oof_n_splits=0`` (default, changed from 5 in fuzz iter#195) opts the K-fold OOF prediction pass OUT by default. The pass runs ``cross_val_predict`` with K
+    refits of the model and at 1M rows on a single HGB/LGB classifier this costs ~60-120 s -- pure waste when the suite is not running ``score_ensemble``
+    (use_mlframe_ensembles=False) or any level-1 stacker
     (max_ensembling_level=1). The downstream consumers tolerate missing OOF:
-      - ``score_ensemble`` at ``max_ensembling_level=1`` falls back to in-sample train preds for
-        single-level aggregation (ensembling.py:1097-1098); only ``max_ensembling_level>=2``
-        requires OOF and raises a clear error when missing (ensembling.py:1524).
+      - ``score_ensemble`` at ``max_ensembling_level=1`` falls back to in-sample train preds for single-level aggregation (ensembling.py:1097-1098); only
+        ``max_ensembling_level>=2`` requires OOF and raises a clear error when missing (ensembling.py:1524).
       - ``post_calibrate_model`` accepts a separate ``calib_probs`` argument or a caller-reserved
         calibration slice; the OOF-probs path is opt-in ("preferred", evaluation.py:393/430).
-    Callers that need OOF (level-1 stacking or OOF-preferred calibration) MUST pass
-    ``oof_n_splits>=2`` explicitly.
+    Callers that need OOF (level-1 stacking or OOF-preferred calibration) MUST pass ``oof_n_splits>=2`` explicitly.
 
     Parameters
     ----------
@@ -659,18 +638,15 @@ def train_and_evaluate_model(
     trainset_features_stats : dict, optional
         Pre-computed feature statistics from training set.
     cur_target_name : str, optional
-        The actual target this call is training (original or a composite-discovered derived
-        target). Threaded into the process-wide pre-pipeline cache key so two different targets
-        sharing the same model type never replay each other's fitted pre_pipeline -- surfaced live
-        as sklearn's "Feature names should match those that were passed during fit" inside a
-        composite-target-discovery suite call, where two targets with byte-identical structurally
-        equivalent pipelines but different row-wise-extension column sets could collide.
+        The actual target this call is training (original or a composite-discovered derived target). Threaded into the process-wide pre-pipeline cache key so two
+        different targets sharing the same model type never replay each other's fitted pre_pipeline -- surfaced live as sklearn's "Feature names should match those that
+        were passed during fit" inside a composite-target-discovery suite call, where two targets with byte-identical structurally equivalent pipelines but different
+        row-wise-extension column sets could collide.
 
     Returns
     -------
     tuple
-        (result_namespace, train_df, val_df, test_df) where result_namespace contains
-        model, predictions, metrics, and other training artifacts.
+        (result_namespace, train_df, val_df, test_df) where result_namespace contains model, predictions, metrics, and other training artifacts.
     """
     # Lazy import of parent-resident helpers: ``.trainer`` re-imports this sibling at its bottom, so a top-level ``from .trainer
     # import ...`` would create a hard cycle the meta-test flags.
@@ -733,24 +709,16 @@ def _train_and_evaluate_m_step1_live_trainperf_report(st, control):
 
 def _tae_common_metrics_params(st: SimpleNamespace, reporting: ReportingConfig, model: Any, model_name: str, data: DataConfig) -> dict[str, Any]:
     """Build the keyword arguments shared by every split's ``_compute_split_metrics`` call."""
-    # Compute train-target envelope stats ONCE per (model, target) and
-    # forward to every split's metrics call so the prediction-envelope
-    # clip (in ``report_regression_model_perf``) gets the TRAIN bound
-    # rather than falling back to the per-split eval bound (which is
-    # a defensive net but not the conceptually correct domain).
-    # ``train_target`` here is the y-scale target for this model;
-    # for composite-target estimators (CompositeTargetEstimator) the
-    # inner T-scale bound is computed by the wrapper itself, the
-    # outer y-scale report sees y_train and gets the right bound.
+    # Compute train-target envelope stats ONCE per (model, target) and forward to every split's metrics call so the prediction-envelope clip (in
+    # ``report_regression_model_perf``) gets the TRAIN bound rather than falling back to the per-split eval bound (which is a defensive net but not the conceptually
+    # correct domain). ``train_target`` here is the y-scale target for this model; for composite-target estimators (CompositeTargetEstimator) the inner T-scale bound
+    # is computed by the wrapper itself, the outer y-scale report sees y_train and gets the right bound.
     _y_train_envelope_stats = _train_envelope_stats(st.train_target, reporting.mase_seasonality)
 
     return dict(
         train_positive_label=_train_positive_label(st.train_target),
-        # ReportingConfig is forwarded so report_regression_model_perf
-        # can read overrides like regression_title_metrics_tokens; before
-        # this wiring the function referenced ``reporting_config`` as a
-        # free variable and the custom config was silently ignored
-        # (the try/except just fell back to defaults via NameError).
+        # ReportingConfig is forwarded so report_regression_model_perf can read overrides like regression_title_metrics_tokens; before this wiring the function referenced
+        # ``reporting_config`` as a free variable and the custom config was silently ignored (the try/except just fell back to defaults via NameError).
         reporting_config=reporting,
         model=model,
         model_type_name=st.model_type_name,
@@ -780,17 +748,13 @@ def _tae_common_metrics_params(st: SimpleNamespace, reporting: ReportingConfig, 
         ltr_panels=st.ltr_panels,
         quantile_panels=st.quantile_panels,
         quantile_alphas=st.quantile_alphas,
-        # Authoritative target_type — gates auto_dispatch's
-        # render_multi_target_panels so regression+group_ids doesn't
-        # incorrectly render LTR/multilabel/multiclass panels.
+        # Authoritative target_type — gates auto_dispatch's render_multi_target_panels so regression+group_ids doesn't incorrectly render LTR/multilabel/multiclass
+        # panels.
         target_type=getattr(data, "target_type", None),
-        # Forwarded to ``report_regression_model_perf`` so the
-        # prediction-envelope clip uses the TRAIN bound. None for
-        # classification / degenerate train targets; the reporter
-        # auto-falls back to the per-split eval envelope in that case.
+        # Forwarded to ``report_regression_model_perf`` so the prediction-envelope clip uses the TRAIN bound. None for classification / degenerate train targets; the
+        # reporter auto-falls back to the per-split eval envelope in that case.
         y_train_envelope_stats=_y_train_envelope_stats,
-        # Full-length row timestamps; _compute_split_metrics slices per
-        # split idx to gate the residual-vs-time / metric-over-time panels.
+        # Full-length row timestamps; _compute_split_metrics slices per split idx to gate the residual-vs-time / metric-over-time panels.
         split_timestamps=st.timestamps,
     )
 
@@ -853,17 +817,15 @@ def _train_and_evaluate_m_step2_st_compute_trainset(st, reporting, model, model_
                 selector_passthrough_cols=(list(st.fit_params.get("text_features") or []) + list(st.fit_params.get("embedding_features") or [])) or None,
             )
             # Same engineered-name sanitization as the train/val frames above:
-            # the test frame is transformed here by the same fitted pipeline, so
-            # the pure map reproduces the identical label rename and predict
-            # matches the model's fitted feature names.
+            # the test frame is transformed here by the same fitted pipeline, so the pure map reproduces the identical label rename and predict matches the model's fitted
+            # feature names.
             st.test_df = _sanitize_frame_columns(st.test_df)
             if st.test_df is not None:
                 st._orig_test_df = st.test_df
 
-        # Parallelize val and test metric computation -- numba kernels release GIL,
-        # Agg matplotlib is thread-safe. Pure-Python parts still block, but the
-        # heavy cumtime (binning, AUC, calibration plot save) runs concurrently.
-        # Concurrent ThreadPoolExecutor was tried but matplotlib figure creation from concurrent threads races on pyplot's shared state even with Agg backend, producing "Argument must be an image or collection" errors in calibration plots. Sequential path is correct.
+        # Parallelize val and test metric computation -- numba kernels release GIL, Agg matplotlib is thread-safe. Pure-Python parts still block, but the heavy cumtime
+        # (binning, AUC, calibration plot save) runs concurrently. Concurrent ThreadPoolExecutor was tried but matplotlib figure creation from concurrent threads races on
+        # pyplot's shared state even with Agg backend, producing "Argument must be an image or collection" errors in calibration plots. Sequential path is correct.
         with phase("compute_split_metrics", split="val"):
             val_res = _run_val_split_metrics(_val_cfg, st.metrics_out, has_test, common_metrics_params)
         with phase("compute_split_metrics", split="test"):
@@ -877,9 +839,8 @@ def _train_and_evaluate_m_step2_st_compute_trainset(st, reporting, model, model_
         if test_res is not None:
             st.test_preds, st.test_probs, st.columns = test_res
 
-        # Same test_idx-slicing convention as `_pre_pipeline_sample_weight` above (train_idx-sliced),
-        # so the confidence-analysis diagnostic reflects the same weighted objective the real model
-        # was trained on instead of silently reverting to unweighted.
+        # Same test_idx-slicing convention as `_pre_pipeline_sample_weight` above (train_idx-sliced), so the confidence-analysis diagnostic reflects the same weighted
+        # objective the real model was trained on instead of silently reverting to unweighted.
         _test_sample_weight = None
         _test_sample_weight = _train_and_evaluate_was_trained_instead_silently(st.sample_weight, st.test_idx, _test_sample_weight)
 

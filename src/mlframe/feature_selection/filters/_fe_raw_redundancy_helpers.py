@@ -2,8 +2,7 @@
 
 Pure relocation out of ``_fe_raw_redundancy_drop`` to keep that module under the 1000-LOC
 ceiling: the standalone probe / keep-rule helper functions plus the module constants they
-reference. The main module re-exports every name defined here, so external
-``from ..._fe_raw_redundancy_drop import <name>`` importers keep resolving and
+reference. The main module re-exports every name defined here, so external ``from ..._fe_raw_redundancy_drop import <name>`` importers keep resolving and
 ``drop_redundant_raw_operands`` still calls these helpers by their bare names.
 """
 from __future__ import annotations
@@ -22,57 +21,42 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 
 logger = logging.getLogger(__name__)
 
-# Row cap for the raw-operand redundancy CMI + conditional-permutation null. The perm-null is an
-# EXPLICITLY RANDOM null estimate (selection-equivalence, not byte-identical), and the CMI gate already
-# subsamples (30k). On the FINAL raw-drop the observed CMI + the ~25-perm within-stratum null run on the
-# full n (1M) - the single largest per-call redundancy hotspot. Estimating both on a strided subsample
-# (all of cand / y / z together, so the returned cmi/floor/excess stay MUTUALLY consistent and every
-# drop comparison is self-consistent) keeps the decision selection-equivalent while the null cost drops
-# ~n/cap. Env-tunable; 0 -> full-n (strict). 100k default: the perm-null floor's precision
-# scales ~1/sqrt(n * nperm), so at 100k x ~25 perms it is already far past the CLT plateau - 250k -> 100k
-# is accuracy-NEUTRAL (not a speed/accuracy trade), and validated selection-equivalent on the adversarial
-# user-case-a multi-seed retention pin + the F2 5-profile goal. Measured drop_redundant ~4.1s -> ~3.0s.
-# tune-attempt-rejected (2026-07-03): 60k passed the SAME suite but buys only ~0.2s while adding ~29% per-draw
-# floor noise (SE ~1/sqrt(n)) on the tightest-margin adversarial retention decision - not worth eroding that
-# safety margin for 0.7%. 100k is the accurate-default floor here.
+# Row cap for the raw-operand redundancy CMI + conditional-permutation null. The perm-null is an EXPLICITLY RANDOM null estimate (selection-equivalence, not
+# byte-identical), and the CMI gate already subsamples (30k). On the FINAL raw-drop the observed CMI + the ~25-perm within-stratum null run on the full n (1M) -
+# the single largest per-call redundancy hotspot. Estimating both on a strided subsample (all of cand / y / z together, so the returned cmi/floor/excess stay
+# MUTUALLY consistent and every drop comparison is self-consistent) keeps the decision selection-equivalent while the null cost drops ~n/cap. Env-tunable; 0 ->
+# full-n (strict). 100k default: the perm-null floor's precision scales ~1/sqrt(n * nperm), so at 100k x ~25 perms it is already far past the CLT plateau - 250k
+# -> 100k is accuracy-NEUTRAL (not a speed/accuracy trade), and validated selection-equivalent on the adversarial user-case-a multi-seed retention pin + the F2
+# 5-profile goal. Measured drop_redundant ~4.1s -> ~3.0s. tune-attempt-rejected (2026-07-03): 60k passed the SAME suite but buys only ~0.2s while adding ~29%
+# per-draw floor noise (SE ~1/sqrt(n)) on the tightest-margin adversarial retention decision - not worth eroding that safety margin for 0.7%. 100k is the
+# accurate-default floor here.
 try:
     _CMI_NULL_MAX_ROWS = int(os.environ.get("MLFRAME_CMI_NULL_MAX_ROWS", "100000"))
 except (ValueError, TypeError):
     _CMI_NULL_MAX_ROWS = 100000
 
 
-# GATE / BINAGG / ARGMAX pseudo-child name prefixes. The default-ON
-# conditional-gate (``gate_mask__a__b__t...`` / ``gate_select__...``), binned-
+# GATE / BINAGG / ARGMAX pseudo-child name prefixes. The default-ON conditional-gate (``gate_mask__a__b__t...`` / ``gate_select__...``), binned-
 # numeric-agg (``binagg_skew(c|qbin(a))``) and row-argmax (``argmax__a__b``)
-# families build engineered children that are THRESHOLD / BINNING re-mixes of a raw
-# operand. A re-mix of ``a`` (e.g. ``1[a>median]`` or a ``qbin(a)``-strata aggregate)
-# PARTIALLY tracks a genuine private LINEAR term ``10*a``, so when a raw's
-# conditional excess is computed GIVEN such a pseudo-child its residual collapses
-# below the self-retention bar and the raw is WRONGLY judged redundant (the
-# raw-self-signal-masking trap - the same lesson the DPI-trap consumer filter
-# encodes for self-transforms). These pseudo-children are therefore EXCLUDED from
-# the set of consuming children a raw is conditioned against for the keep/drop
-# verdict; only GENUINE elementary composites (ratio / product / poly), which can
-# actually SUBSUME the raw, are kept in the conditioning set. Prefix-detected so the
-# exclusion is byte-identical to the prior behaviour when no such child exists.
+# families build engineered children that are THRESHOLD / BINNING re-mixes of a raw operand. A re-mix of ``a`` (e.g. ``1[a>median]`` or a ``qbin(a)``-strata
+# aggregate) PARTIALLY tracks a genuine private LINEAR term ``10*a``, so when a raw's conditional excess is computed GIVEN such a pseudo-child its residual
+# collapses below the self-retention bar and the raw is WRONGLY judged redundant (the raw-self-signal-masking trap - the same lesson the DPI-trap consumer filter
+# encodes for self-transforms). These pseudo-children are therefore EXCLUDED from the set of consuming children a raw is conditioned against for the keep/drop
+# verdict; only GENUINE elementary composites (ratio / product / poly), which can actually SUBSUME the raw, are kept in the conditioning set. Prefix-detected so
+# the exclusion is byte-identical to the prior behaviour when no such child exists.
 _PSEUDO_CHILD_PREFIXES = ("gate_", "binagg_", "argmax__")
 
-# SELF-RETENTION fraction (keep leg A). The raw must retain >= this
-# fraction of its OWN marginal debiased excess as CONDITIONAL excess (given the
-# combination child) to count as a significant independent residual. A genuine
-# private LINEAR term keeps ~6-11% of its marginal given the interaction product;
-# a fully-subsumed ``a**2/b`` ratio operand keeps ~0.3-2%. 0.05 sits between with
-# >=2x margin on both sides across the validated genuine/subsumed cells.
+# SELF-RETENTION fraction (keep leg A). The raw must retain >= this fraction of its OWN marginal debiased excess as CONDITIONAL excess (given the combination
+# child) to count as a significant independent residual. A genuine private LINEAR term keeps ~6-11% of its marginal given the interaction product; a
+# fully-subsumed ``a**2/b`` ratio operand keeps ~0.3-2%. 0.05 sits between with >=2x margin on both sides across the validated genuine/subsumed cells.
 RAW_SELF_RETAIN_FRAC = 0.05
 
 _MIN_ROWS = 500
 
 
 def _is_pseudo_remix_child(name: str) -> bool:
-    """True iff the engineered name is a conditional-gate / binned-numeric-agg /
-    row-argmax pseudo-child - a threshold/binning re-mix that can MASK (not
-    subsume) a raw operand's genuine private signal and so must NOT condition the
-    raw's redundancy verdict. Detected by the canonical name prefix family."""
+    """True iff the engineered name is a conditional-gate / binned-numeric-agg / row-argmax pseudo-child - a threshold/binning re-mix that can MASK (not subsume) a raw
+    operand's genuine private signal and so must NOT condition the raw's redundancy verdict. Detected by the canonical name prefix family."""
     nm = name or ""
     return any(nm.startswith(p) for p in _PSEUDO_CHILD_PREFIXES)
 
@@ -97,18 +81,13 @@ def raw_retains_signal_given_genuine_children(
 ) -> bool:
     """KEEP-rule probe reused by the PSEUDO-CHILD MASKED-RAW RESCUE.
 
-    Returns True iff the raw carries a SIGNIFICANT INDEPENDENT RESIDUAL given ONLY
-    its GENUINE (non-pseudo) consuming engineered children: its conditional CMI
-    clears the within-stratum permutation floor AND its debiased conditional excess
-    retains >= ``self_retain_frac`` of its OWN marginal debiased excess. This is the
-    exact keep-rule ``drop_redundant_raw_operands`` applies, factored out so the
-    masked-raw rescue can decide whether the greedy screen's drop of the raw was a
-    genuine subsumption or merely a gate/binagg/argmax pseudo-child MASKING the raw's
-    private signal (a re-mix is selected first and DPI-collapses the raw's relevance).
-    A genuine private LINEAR term keeps ~50% given its true ratio child; a fully-
-    subsumed ``a**2/b`` operand keeps ~0.6% - the 0.05 bar separates them with >8x
-    margin (measured user fixture, n=40000). With NO genuine child (the conditioning
-    set is empty) it returns True (cannot prove subsumption -> retention stands).
+    Returns True iff the raw carries a SIGNIFICANT INDEPENDENT RESIDUAL given ONLY its GENUINE (non-pseudo) consuming engineered children: its conditional CMI
+    clears the within-stratum permutation floor AND its debiased conditional excess retains >= ``self_retain_frac`` of its OWN marginal debiased excess. This is the
+    exact keep-rule ``drop_redundant_raw_operands`` applies, factored out so the masked-raw rescue can decide whether the greedy screen's drop of the raw was a
+    genuine subsumption or merely a gate/binagg/argmax pseudo-child MASKING the raw's private signal (a re-mix is selected first and DPI-collapses the raw's
+    relevance). A genuine private LINEAR term keeps ~50% given its true ratio child; a fully-subsumed ``a**2/b`` operand keeps ~0.6% - the 0.05 bar separates them
+    with >8x margin (measured user fixture, n=40000). With NO genuine child (the conditioning set is empty) it returns True (cannot prove subsumption -> retention
+    stands).
 
     ``raw_bin`` / ``genuine_child_bins`` may be ``None`` when ``raw_bin_dev`` / ``genuine_child_bins_dev`` carry the codes on the device: the host copies
     are then only fetched on the rare branches that need them (a failed device join, the linear-usability leg), instead of being copied back for every call."""
@@ -119,13 +98,11 @@ def raw_retains_signal_given_genuine_children(
     _n_children = len(_gc) if _gc else len(_gcd)
     rb = None if raw_bin is None else np.asarray(raw_bin).astype(np.int64).ravel()
     yb = np.asarray(y_bin).astype(np.int64).ravel()
-    # DEVICE-BORN candidate residency (same contract as ``drop_redundant_raw_operands``; opt-out
-    # MLFRAME_FE_GATE_RESIDENT_CANDS=0). The raw ``rb`` is scored (marginal + conditional) but never
-    # ``_renumber_joint``-ed here (the children build ``z_support``), so upload it ONCE as resident int64 codes
-    # and thread that handle into both ``_excess_and_floor`` calls - the candidate never re-crosses H2D at the
-    # ``cmi_cand_x`` / ``card_cand_x`` / ``permnull_cand_x`` sites. Host codes on any fault / when off.
-    # Prefer an ALREADY-RESIDENT raw candidate code handed in (the caller device-binned it) so the raw never
-    # re-crosses H2D; else upload once via the content-keyed cache.
+    # DEVICE-BORN candidate residency (same contract as ``drop_redundant_raw_operands``; opt-out MLFRAME_FE_GATE_RESIDENT_CANDS=0). The raw ``rb`` is scored
+    # (marginal + conditional) but never ``_renumber_joint``-ed here (the children build ``z_support``), so upload it ONCE as resident int64 codes and thread that
+    # handle into both ``_excess_and_floor`` calls - the candidate never re-crosses H2D at the ``cmi_cand_x`` / ``card_cand_x`` / ``permnull_cand_x`` sites. Host
+    # codes on any fault / when off. Prefer an ALREADY-RESIDENT raw candidate code handed in (the caller device-binned it) so the raw never re-crosses H2D; else
+    # upload once via the content-keyed cache.
     _rb_cand = raw_bin_dev if raw_bin_dev is not None else rb
     import os as _os
     if rb is not None and raw_bin_dev is None and _os.environ.get("MLFRAME_FE_GATE_RESIDENT_CANDS", "1").strip().lower() in ("1", "true", "on", "yes"):
@@ -145,9 +122,8 @@ def raw_retains_signal_given_genuine_children(
     _, _, marg_excess = _excess_and_floor(_rb_cand, yb, None, seed=seed, kx=_rb_kx)
     if not _n_children:
         return True  # no genuine subsumer survives -> the raw cannot be proven redundant
-    # DEVICE-BORN conditioning support when the caller hands resident child codes: join them on device
-    # (``_renumber_joint_gpu``, same partition -> selection-identical) so the support never crosses H2D (cmi_z +
-    # perm-null order/z_rank). None if any child lacks a resident twin -> host z scored.
+    # DEVICE-BORN conditioning support when the caller hands resident child codes: join them on device (``_renumber_joint_gpu``, same partition ->
+    # selection-identical) so the support never crosses H2D (cmi_z + perm-null order/z_rank). None if any child lacks a resident twin -> host z scored.
     z_support_dev = None
     _zcard = 0  # occupied cardinality of the conditioning support (from whichever join runs) -> kz, no device read
     if genuine_child_bins_dev is not None:
@@ -158,10 +134,9 @@ def raw_retains_signal_given_genuine_children(
             except Exception as e:
                 logger.warning("_renumber_joint_gpu failed, falling back to the host join: %s", e)
                 z_support_dev = None
-    # HOST join only when the device join is unavailable: _excess_and_floor explicitly supports
-    # ``z_support=None`` with a resident ``z_support_dev`` (its perm-null / analytic legs D2H the device form
-    # only if a genuine host consumer is reached), and the host multi-column ``_renumber_joint`` is a full-n
-    # unique SORT per gate call - a measurable host sink that was paid even when the device join was used.
+    # HOST join only when the device join is unavailable: _excess_and_floor explicitly supports ``z_support=None`` with a resident ``z_support_dev`` (its perm-null /
+    # analytic legs D2H the device form only if a genuine host consumer is reached), and the host multi-column ``_renumber_joint`` is a full-n unique SORT per gate
+    # call - a measurable host sink that was paid even when the device join was used.
     z_support = None
     if z_support_dev is None:
         if not _gc:
@@ -170,10 +145,9 @@ def raw_retains_signal_given_genuine_children(
     cmi, floor, excess = _excess_and_floor(_rb_cand, yb, z_support, seed=seed, z_support_dev=z_support_dev, kx=_rb_kx, kz=int(_zcard))
     if (cmi > floor) and (excess >= self_retain_frac * max(0.0, marg_excess)):
         return True
-    # LINEAR-USABILITY leg (variant-3): a linearly-usable raw whose conditional CMI collapsed
-    # under an excellent NONLINEAR child is still wanted in SIMPLE mode (robust raw set). Gated
-    # off in full FE mode where a subsumed monotone operand - statistically indistinguishable
-    # from a genuine linear term - must still drop (I4b). See the drop-sweep twin leg.
+    # LINEAR-USABILITY leg (variant-3): a linearly-usable raw whose conditional CMI collapsed under an excellent NONLINEAR child is still wanted in SIMPLE mode
+    # (robust raw set). Gated off in full FE mode where a subsumed monotone operand - statistically indistinguishable from a genuine linear term - must still drop
+    # (I4b). See the drop-sweep twin leg.
     if not allow_linear_usability:
         return False
     if rb is None:
@@ -184,20 +158,14 @@ def raw_retains_signal_given_genuine_children(
 
 
 def _recipe_subexprs(recipe) -> dict:
-    """Walk an ``EngineeredRecipe``'s nested-parent operand tree and return a map
-    ``{sub_recipe_name -> sub_recipe}`` of EVERY node in the tree (the recipe
-    itself plus every nested-engineered parent at any depth).
+    """Walk an ``EngineeredRecipe``'s nested-parent operand tree and return a map ``{sub_recipe_name -> sub_recipe}`` of EVERY node in the tree (the recipe itself plus
+    every nested-engineered parent at any depth).
 
-    NESTED-OPERAND CONSUMER DETECTION (BUG1, 2026-06-12). A step-k composite like
-    ``add(div(log(c),reciproc(d)),abs(div(sqr(a),abs(b))))`` carries its operand
-    structure as ``EngineeredRecipe`` objects in ``extra['nested_parent_a/b']``
-    (the dataclass tree, NOT the str() name). The redundancy verdict must be able
-    to condition a raw operand on the CLEAN a-containing sub-expression
-    ``div(sqr(a),abs(b))`` = a**2/b (which isolates the raw's full capture), not
-    only on the WHOLE fused composite (which mixes a**2/b with log(c)*sin(d) and so
-    leaves the raw a spurious residual -> wrongly KEPT). This recovers the
-    sub-expressions so each can be replayed to its own continuous values and used
-    as a clean conditioning anchor."""
+    NESTED-OPERAND CONSUMER DETECTION (BUG1, 2026-06-12). A step-k composite like ``add(div(log(c),reciproc(d)),abs(div(sqr(a),abs(b))))`` carries its operand
+    structure as ``EngineeredRecipe`` objects in ``extra['nested_parent_a/b']`` (the dataclass tree, NOT the str() name). The redundancy verdict must be able to
+    condition a raw operand on the CLEAN a-containing sub-expression ``div(sqr(a),abs(b))`` = a**2/b (which isolates the raw's full capture), not only on the WHOLE
+    fused composite (which mixes a**2/b with log(c)*sin(d) and so leaves the raw a spurious residual -> wrongly KEPT). This recovers the sub-expressions so each can
+    be replayed to its own continuous values and used as a clean conditioning anchor."""
     out: dict = {}
     if recipe is None:
         return out
@@ -222,10 +190,8 @@ def _recipe_subexprs(recipe) -> dict:
 def _subexpr_continuous(recipe, raw_X) -> Optional[np.ndarray]:
     """Replay one (sub-)recipe to its CONTINUOUS values from the raw frame.
 
-    Uses the production ``apply_recipe`` with quantization stripped so the
-    sub-expression is reconstructed on continuous values exactly as at fit time.
-    Returns ``None`` on any replay failure (the caller then falls back to the
-    fused-composite continuous values - the conservative KEEP direction)."""
+    Uses the production ``apply_recipe`` with quantization stripped so the sub-expression is reconstructed on continuous values exactly as at fit time. Returns
+    ``None`` on any replay failure (the caller then falls back to the fused-composite continuous values - the conservative KEEP direction)."""
     if recipe is None or raw_X is None:
         return None
     try:
@@ -244,21 +210,17 @@ def _subexpr_continuous(recipe, raw_X) -> Optional[np.ndarray]:
 
 def _excess_and_floor(cand_bin, y_bin, z_support, *, seed=0, z_support_dev=None, kx=0, kz=0):
     """Return ``(cmi, floor, excess)`` for ``CMI(cand; y | z_support)`` using the
-    S5 conditional-permutation null (within-stratum shuffle reproduces the same
-    finite-sample bias, so ``excess = max(0, cmi - null_mean)`` is n-invariant).
+    S5 conditional-permutation null (within-stratum shuffle reproduces the same finite-sample bias, so ``excess = max(0, cmi - null_mean)`` is n-invariant).
     ``z_support=None`` -> marginal MI / free-shuffle null (used for the anchor).
 
-    ``z_support_dev`` (optional): a DEVICE-BORN conditioning support (``_renumber_joint_gpu`` of the resident
-    conditioning codes). When supplied it is scored RESIDENT - the CMI reads it via ``_cmi_from_binned_cupy``'s
-    resident-z branch and the perm-null derives order/z_rank on device - so the support never crosses H2D (the
-    ``cmi_z`` + order/z_rank uploads). The host ``z_support`` stays the byte-path fallback (and NULL if the
-    caller only has the device form)."""
+    ``z_support_dev`` (optional): a DEVICE-BORN conditioning support (``_renumber_joint_gpu`` of the resident conditioning codes). When supplied it is scored
+    RESIDENT - the CMI reads it via ``_cmi_from_binned_cupy``'s resident-z branch and the perm-null derives order/z_rank on device - so the support never crosses
+    H2D (the ``cmi_z`` + order/z_rank uploads). The host ``z_support`` stays the byte-path fallback (and NULL if the caller only has the device form)."""
     from ._mi_greedy_cmi_fe import _cmi_from_binned
     from ._fe_cmi_redundancy_gate import _conditional_perm_null
 
-    # Strided-subsample cand / y / z TOGETHER (same rows) so the observed CMI and the perm-null are estimated
-    # on the same reduced sample -> the returned (cmi, floor, excess) stay mutually consistent and every drop
-    # comparison (cmi>floor, excess>0, cross-candidate relative bar) is self-consistent. See _CMI_NULL_MAX_ROWS.
+    # Strided-subsample cand / y / z TOGETHER (same rows) so the observed CMI and the perm-null are estimated on the same reduced sample -> the returned (cmi, floor,
+    # excess) stay mutually consistent and every drop comparison (cmi>floor, excess>0, cross-candidate relative bar) is self-consistent. See _CMI_NULL_MAX_ROWS.
     _n_full = int(cand_bin.shape[0])
     if _CMI_NULL_MAX_ROWS > 0 and _n_full > _CMI_NULL_MAX_ROWS:
         _st = int(_n_full // _CMI_NULL_MAX_ROWS)
@@ -271,22 +233,18 @@ def _excess_and_floor(cand_bin, y_bin, z_support, *, seed=0, z_support_dev=None,
     # z handed to the resident CMI scorer: the device-born support when available, else the host support.
     _z_scored = z_support_dev if z_support_dev is not None else z_support
 
-    # bench-attempt-rejected (2026-06-26): computing cmi + the analytic-null df cards from ONE
-    # batched_cmi_gpu(return_cards) call (to skip the perm-null's joint_cardinalities via precomp_cards)
-    # REGRESSED F2 STRICT (1849 -> 1917, +68). batched_cmi_gpu builds the full shared y/z workload (zc, yzc
-    # histograms) which only amortises across MANY candidate columns; for the SINGLE candidate here it is
-    # heavier (~11 launches) than _cmi_from_binned (~5) + joint_cardinalities (~4) separately. This path is
-    # genuinely per-raw with VARYING conditioning z (base / full-composite / sibling), so it is not
-    # batchable with the fixed-y/z primitives - keep the per-call _cmi_from_binned.
+    # bench-attempt-rejected (2026-06-26): computing cmi + the analytic-null df cards from ONE batched_cmi_gpu(return_cards) call (to skip the perm-null's
+    # joint_cardinalities via precomp_cards) REGRESSED F2 STRICT (1849 -> 1917, +68). batched_cmi_gpu builds the full shared y/z workload (zc, yzc histograms) which
+    # only amortises across MANY candidate columns; for the SINGLE candidate here it is heavier (~11 launches) than _cmi_from_binned (~5) + joint_cardinalities (~4)
+    # separately. This path is genuinely per-raw with VARYING conditioning z (base / full-composite / sibling), so it is not batchable with the fixed-y/z primitives -
+    # keep the per-call _cmi_from_binned.
     if z_support is None and z_support_dev is None:
         cmi = float(_cmi_from_binned(cand_bin, y_bin, None, kx=kx))
         floor, null_mean = _conditional_perm_null(cand_bin, y_bin, None, seed=seed)
     else:
-        # CONDITIONAL: the observed CMI call already computes the four occupied-cell cards
-        # (k_z, k_xz, k_yz, k_xyz) as a byproduct of its fused entropy+nnz pass; hand them to the analytic
-        # null via precomp_cards so it skips recomputing the IDENTICAL four joints (joint_cardinalities on
-        # GPU / renumber+entropy on CPU). Same occupied-cell definition -> bit-identical df -> selection-
-        # identical; removes ~4 histograms per conditional raw on the redundancy gate (both backends).
+        # CONDITIONAL: the observed CMI call already computes the four occupied-cell cards (k_z, k_xz, k_yz, k_xyz) as a byproduct of its fused entropy+nnz pass; hand
+        # them to the analytic null via precomp_cards so it skips recomputing the IDENTICAL four joints (joint_cardinalities on GPU / renumber+entropy on CPU). Same
+        # occupied-cell definition -> bit-identical df -> selection-identical; removes ~4 histograms per conditional raw on the redundancy gate (both backends).
         # ``_z_scored`` is the device-born support when available (resident -> no cmi_z H2D) else the host one.
         cmi_v, _cards = _cmi_from_binned(cand_bin, y_bin, _z_scored, return_cards=True, kx=kx, kz=kz)
         cmi = float(cmi_v)
@@ -294,19 +252,15 @@ def _excess_and_floor(cand_bin, y_bin, z_support, *, seed=0, z_support_dev=None,
     return cmi, floor, max(0.0, cmi - null_mean)
 
 
-# Minimum absolute partial linear correlation for the linear-usability keep-leg: a
-# safety floor below the permutation null so a vanishing real residual (a truly
-# subsumed operand / pure noise) is never kept even when the perm floor shrinks at
-# large n. Tuned so a dominant linear term (s0 in ``y=2*s0-1.3*s1+0.8*s2``) clears it
-# with wide margin while an ``a**2/b`` ratio operand (≈0 linear residual) does not.
+# Minimum absolute partial linear correlation for the linear-usability keep-leg: a safety floor below the permutation null so a vanishing real residual (a truly
+# subsumed operand / pure noise) is never kept even when the perm floor shrinks at large n. Tuned so a dominant linear term (s0 in ``y=2*s0-1.3*s1+0.8*s2``)
+# clears it with wide margin while an ``a**2/b`` ratio operand (≈0 linear residual) does not.
 _LINEAR_RESIDUAL_MIN_PCORR = 0.02
 
 
 def _rank_transform(a: np.ndarray) -> np.ndarray:
-    """Average-rank transform (ties averaged) -> Spearman building block. Maps any
-    MONOTONE relationship (linear / exp / log / ordinal) to a linear one, so the
-    partial-correlation usability test handles a log-linked count target or an ordinal
-    target the same as a plain linear one, while a non-monotone subsumed operand
+    """Average-rank transform (ties averaged) -> Spearman building block. Maps any MONOTONE relationship (linear / exp / log / ordinal) to a linear one, so the
+    partial-correlation usability test handles a log-linked count target or an ordinal target the same as a plain linear one, while a non-monotone subsumed operand
     (``a`` in even ``a**2/b``) stays ~uncorrelated."""
     a = np.asarray(a, dtype=_crit_np_dtype()).ravel()
     # average tied ranks so duplicate bin codes do not bias the correlation.
@@ -344,21 +298,15 @@ def raw_retains_linear_signal_given_children(
 ) -> bool:
     """LINEAR-USABILITY keep-leg (variant-3, 2026-06-20).
 
-    KEEP a raw whose conditional CMI given its engineered children has collapsed but
-    which still carries SIGNIFICANT PRIVATE LINEAR signal toward ``y`` the children do
-    not LINEARLY reproduce. An MI-only verdict cannot tell a dominant linear term
-    info-subsumed by an excellent NONLINEAR predictor (``s0`` captured by
-    ``sub(log(s1),cbrt(add(s0,log(s2))))``) from a genuinely subsumed ratio operand
-    (``a`` in ``a**2/b``): both have ~0 conditional excess. Linear usability separates
-    them - a nonlinear child is not a linear equivalent of the raw, so ``s0`` retains
-    a large partial linear correlation with ``y`` after the children are regressed out,
-    while ``a``'s linear residual is ~0 (the ratio child IS ``y`` linearly).
+    KEEP a raw whose conditional CMI given its engineered children has collapsed but which still carries SIGNIFICANT PRIVATE LINEAR signal toward ``y`` the children
+    do not LINEARLY reproduce. An MI-only verdict cannot tell a dominant linear term info-subsumed by an excellent NONLINEAR predictor (``s0`` captured by
+    ``sub(log(s1),cbrt(add(s0,log(s2))))``) from a genuinely subsumed ratio operand (``a`` in ``a**2/b``): both have ~0 conditional excess. Linear usability
+    separates them - a nonlinear child is not a linear equivalent of the raw, so ``s0`` retains a large partial linear correlation with ``y`` after the children are
+    regressed out, while ``a``'s linear residual is ~0 (the ratio child IS ``y`` linearly).
 
-    Returns True iff the partial linear correlation ``corr(raw_resid, y_resid)`` (raw &
-    y each residualized on the child design) exceeds BOTH a permutation null floor
-    (n-invariant: shuffling the raw residual reproduces the spurious-correlation scale)
-    AND ``min_pcorr`` (a finite-sample safety floor). No children -> not applicable
-    (the caller's no-subsumer path handles that) -> returns False."""
+    Returns True iff the partial linear correlation ``corr(raw_resid, y_resid)`` (raw & y each residualized on the child design) exceeds BOTH a permutation null
+    floor (n-invariant: shuffling the raw residual reproduces the spurious-correlation scale) AND ``min_pcorr`` (a finite-sample safety floor). No children -> not
+    applicable (the caller's no-subsumer path handles that) -> returns False."""
     _cv = [np.asarray(c, dtype=_crit_np_dtype()).ravel() for c in child_vals_list if c is not None]
     if not _cv:
         return False
@@ -369,9 +317,8 @@ def raw_retains_linear_signal_given_children(
         return False
     rv = np.nan_to_num(rv, nan=0.0, posinf=0.0, neginf=0.0)
     yv = np.nan_to_num(yv, nan=0.0, posinf=0.0, neginf=0.0)
-    # Rank-transform every series -> the partial correlation becomes a partial SPEARMAN,
-    # so a monotone-nonlinear target (log-linked count, ordinal) is recovered like a
-    # linear one while a non-monotone subsumed operand stays uncorrelated.
+    # Rank-transform every series -> the partial correlation becomes a partial SPEARMAN, so a monotone-nonlinear target (log-linked count, ordinal) is recovered like
+    # a linear one while a non-monotone subsumed operand stays uncorrelated.
     rv = _rank_transform(rv)
     yv = _rank_transform(yv)
     design = stack_columns([_rank_transform(np.nan_to_num(c, nan=0.0, posinf=0.0, neginf=0.0)) for c in _cv])
@@ -386,12 +333,9 @@ def raw_retains_linear_signal_given_children(
     if not np.isfinite(pcorr) or abs(pcorr) < min_pcorr:
         return False
     # Permutation null: shuffle the raw residual; the 95th-percentile |corr| is the
-    # n-invariant spurious-correlation floor the real partial corr must clear.
-    # corr(perm, ry) reduces to (perm @ (ry-mean(ry))) / (n*std(rx)*std(ry)): perm is a
-    # reordering of rx so its mean/std are loop-invariant, and ry is fixed - only the
-    # cross dot product varies. Hoisting the centred target + constant denominator out
-    # of the loop replaces np.corrcoef's per-iteration 2x2 rebuild with one dot product
-    # (bit-identical to corrcoef up to FP reduction order, ~1e-17).
+    # n-invariant spurious-correlation floor the real partial corr must clear. corr(perm, ry) reduces to (perm @ (ry-mean(ry))) / (n*std(rx)*std(ry)): perm is a
+    # reordering of rx so its mean/std are loop-invariant, and ry is fixed - only the cross dot product varies. Hoisting the centred target + constant denominator out
+    # of the loop replaces np.corrcoef's per-iteration 2x2 rebuild with one dot product (bit-identical to corrcoef up to FP reduction order, ~1e-17).
     rng = np.random.default_rng(seed)
     ryc = ry - ry.mean()
     denom = n * float(np.std(rx)) * float(np.std(ry))
@@ -411,8 +355,7 @@ def raw_is_tail_concentrated_subsumed(
     min_corr: float = 0.85,
     rank_frac: float = 0.7,
 ) -> bool:
-    """TAIL-CONCENTRATION continuous-subsumption probe, shared by every raw-operand
-    keep/drop site (the post-fit ``drop_redundant_raw_operands`` sweep AND the C2
+    """TAIL-CONCENTRATION continuous-subsumption probe, shared by every raw-operand keep/drop site (the post-fit ``drop_redundant_raw_operands`` sweep AND the C2
     additive-fusion's own raw-subsumption check).
 
     Under heavy outliers a ratio operand (``a`` inside ``div(sqr(a),abs(b))``) can be
@@ -424,8 +367,7 @@ def raw_is_tail_concentrated_subsumed(
     survivor's continuous ``|corr(y)|`` is HIGH (``>= min_corr``), the raw is linearly
     WEAKER than that survivor (adds no linear signal it lacks), AND the raw's own RANK
     association with ``y`` has COLLAPSED relative to its linear ``|corr|`` (``rank <=
-    rank_frac * linear`` - the tail-concentration signature). False (not proven
-    subsumed - the caller's own verdict stands) on any degenerate input or when the
+    rank_frac * linear`` - the tail-concentration signature). False (not proven subsumed - the caller's own verdict stands) on any degenerate input or when the
     signature does not fire; best-effort, never raises."""
     from ._fe_usability_signal import _crit_np_dtype
     from ._fe_usability_signal_ktc import abs_pearson_auto as _abs_pearson
@@ -454,7 +396,8 @@ def raw_is_tail_concentrated_subsumed(
 
 def _heldout_ridge_r2(columns: "Sequence[np.ndarray]", y: np.ndarray, frac: float = 0.7) -> Optional[float]:
     """Held-out StandardScaler+Ridge R^2 of a list of 1-D columns - the SAME linear probe the I4b downstream no-harm contract measures with (first ``frac`` rows train, remainder score; no shuffle, matching the
-    endtoend uplift split). The columns are read in row chunks: the dense design is never formed. ``None`` on any degenerate / estimator fault (with a warning for a fault), so the caller leaves its decision unchanged."""
+    endtoend uplift split). The columns are read in row chunks: the dense design is never formed. ``None`` on any degenerate / estimator fault (with a warning for a fault), so the caller leaves its decision unchanged.
+    """
     try:
         from ._streaming_ridge_probe import heldout_ridge_r2_of_columns
     except ImportError as e:

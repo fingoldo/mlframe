@@ -1,15 +1,11 @@
 """Sensor: PySR equation predict failures must NOT leave train_df with a column
-that val_df / test_df don't have (schema drift would crash downstream fit with a
-cryptic feature-count mismatch).
+that val_df / test_df don't have (schema drift would crash downstream fit with a cryptic feature-count mismatch).
 
-Pre-fix: the per-equation loop in _apply_pysr_fe wrapped train+val+test column
-assignments in one ``try ... except Exception: continue``. If predict succeeded
-on train but raised on val, train_df kept ``pysr__<hash>__<seed>``, val_df
-didn't, and ``new_cols`` never appended the column -- downstream code thought
-the column was absent yet train_df.columns contained it.
+Pre-fix: the per-equation loop in _apply_pysr_fe wrapped train+val+test column assignments in one ``try ... except Exception: continue``. If predict succeeded
+on train but raised on val, train_df kept ``pysr__<hash>__<seed>``, val_df didn't, and ``new_cols`` never appended the column -- downstream code thought the
+column was absent yet train_df.columns contained it.
 
-Post-fix: any predict failure rolls back the column from EVERY frame where it
-was already written, logs a warning, and continues to the next equation.
+Post-fix: any predict failure rolls back the column from EVERY frame where it was already written, logs a warning, and continues to the next equation.
 """
 
 from __future__ import annotations

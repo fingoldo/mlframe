@@ -1,8 +1,7 @@
 """Regression: _compute_split_metrics must skip a 0-feature frame instead of crashing in the model backend.
 
-Fuzz combo c0012 (regression, hgb+xgb, MRMR + xgb_rfecv) had feature selection remove every feature, leaving a
-0-column test frame. The eval path still called model.predict on it, which crashed with
-``IndexError: list index out of range`` deep in xgboost building a DMatrix from 0 columns. The skip now also fires on a
+Fuzz combo c0012 (regression, hgb+xgb, MRMR + xgb_rfecv) had feature selection remove every feature, leaving a 0-column test frame. The eval path still called
+model.predict on it, which crashed with ``IndexError: list index out of range`` deep in xgboost building a DMatrix from 0 columns. The skip now also fires on a
 non-None model when the feature frame has 0 columns (nothing to predict from).
 """
 

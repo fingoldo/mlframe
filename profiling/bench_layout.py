@@ -1,18 +1,14 @@
-"""A/B bench: constrained_layout vs tight_layout vs no-layout on
-a 6-panel multiclass figure (CONFUSION + PR_F1 + ROC + CALIB_GRID +
-PROB_DIST + TOP_K_ACC), the panel template c0134 reports use.
+"""A/B bench: constrained_layout vs tight_layout vs no-layout on a 6-panel multiclass figure (CONFUSION + PR_F1 + ROC + CALIB_GRID + PROB_DIST + TOP_K_ACC), the
+panel template c0134 reports use.
 
-Drove the 2026-05-11 ``FigureSpec.constrained_layout`` default flip
-from True -> False after the 1M-row fuzz profile (c0134:
-lgb-multiclass + 2 weight schemas + ensembles) attributed 75 s of
-wall-time across 112 panel-figure constrained_layout calls.
+Drove the 2026-05-11 ``FigureSpec.constrained_layout`` default flip from True -> False after the 1M-row fuzz profile (c0134:
+lgb-multiclass + 2 weight schemas + ensembles) attributed 75 s of wall-time across 112 panel-figure constrained_layout calls.
 
 Usage:
     python -m mlframe.profiling.bench_layout
 
-Reports wall mean / std over 5 repeats per layout option AND saves
-four PNGs to ``D:/Temp/layout_ab_*.png`` so the operator can eyeball
-the visual diff between layout engines on a representative figure.
+Reports wall mean / std over 5 repeats per layout option AND saves four PNGs to ``D:/Temp/layout_ab_*.png`` so the operator can eyeball the visual diff between
+layout engines on a representative figure.
 """
 import time
 import statistics
@@ -103,11 +99,9 @@ def bench(layout, label, n_repeat=5):
 
 
 def make_fig_with_adjust():
-    """layout=None + explicit subplots_adjust tuned for our typical
-    grid (2 rows x 3 cols, 18x8 figsize, 1 colorbar)."""
+    """layout=None + explicit subplots_adjust tuned for our typical grid (2 rows x 3 cols, 18x8 figsize, 1 colorbar)."""
     fig = make_fig(None)
-    # Margins tuned for an 18x8 figure with 1-2 line suptitle + 2-line
-    # subplot titles, leaving room for legends + xtick rotation.
+    # Margins tuned for an 18x8 figure with 1-2 line suptitle + 2-line subplot titles, leaving room for legends + xtick rotation.
     fig.subplots_adjust(
         left=0.05, right=0.97, top=0.92, bottom=0.10,
         wspace=0.25, hspace=0.40,

@@ -4,10 +4,9 @@ Plain R^2 on the fitting sample is upward-biased: it never decreases when predic
 true explained variance whenever the predictor count ``p`` is non-trivial relative to ``n``. Adjusted R^2 (Wherry /
 Ezekiel) penalises by model degrees of freedom: ``1 - (1 - R^2) * (n - 1) / (n - p - 1)``.
 
-Ground truth: ``y = x0 + noise`` with x0 ~ N(0,1) and noise ~ N(0,1) gives Var(signal)=1, Var(y)=2, so the TRUE
-population R^2 of the x0-only model is exactly 0.5. We then fit an OLS on x0 PLUS (p-1) pure-noise predictors. The
-extra predictors contribute nothing in the population, so the honest goodness-of-fit stays 0.5 -- but plain training
-R^2 inflates with each junk feature. We measure absolute error to the true 0.5 and tally which estimator is closer.
+Ground truth: ``y = x0 + noise`` with x0 ~ N(0,1) and noise ~ N(0,1) gives Var(signal)=1, Var(y)=2, so the TRUE population R^2 of the x0-only model is exactly
+0.5. We then fit an OLS on x0 PLUS (p-1) pure-noise predictors. The extra predictors contribute nothing in the population, so the honest goodness-of-fit stays
+0.5 -- but plain training R^2 inflates with each junk feature. We measure absolute error to the true 0.5 and tally which estimator is closer.
 
 Verdict (run on this machine, 7 seeds):
 - p/n >= 0.1 (the regime adjusted R^2 exists for): adjusted wins 27/35 cells, mean |estimate-true| 0.159 -> 0.109.

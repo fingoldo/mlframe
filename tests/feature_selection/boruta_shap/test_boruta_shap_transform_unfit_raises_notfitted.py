@@ -1,21 +1,15 @@
 """Regression: ``BorutaShap.transform`` must raise the canonical sklearn
-``NotFittedError`` instead of a bare ``AttributeError`` when invoked on
-an un-fitted instance.
+``NotFittedError`` instead of a bare ``AttributeError`` when invoked on an un-fitted instance.
 
-Pre-fix path (fuzz iter-347, axes cb+lgb regression boruta_shap=True
-weight=recency_only):
-- The per-weight pre_pipeline path can hand a cloned (un-fitted)
-  BorutaShap to ``transform`` directly (cache-hit / state-transfer code
-  in ``_pipeline_helpers.py`` does not always replicate ``selected_features_``).
-- ``transform`` accessed ``self.selected_features_`` and raised
-  ``AttributeError: 'BorutaShap' object has no attribute 'selected_features_'``.
+Pre-fix path (fuzz iter-347, axes cb+lgb regression boruta_shap=True weight=recency_only):
+- The per-weight pre_pipeline path can hand a cloned (un-fitted) BorutaShap to ``transform`` directly (cache-hit / state-transfer code in
+  ``_pipeline_helpers.py`` does not always replicate ``selected_features_``).
+- ``transform`` accessed ``self.selected_features_`` and raised ``AttributeError: 'BorutaShap' object has no attribute 'selected_features_'``.
 - The whole pre_pipeline_fit_transform branch lost the model (status:
   AttributeError after 0.00s).
 
-Post-fix: ``transform`` checks ``hasattr(self, 'selected_features_')`` and
-raises ``NotFittedError`` so the caller's check_is_fitted-aware fallback
-(the iter-59 recovery branch in predict.py and ``_pipeline_helpers._is_fitted``)
-can react consistently.
+Post-fix: ``transform`` checks ``hasattr(self, 'selected_features_')`` and raises ``NotFittedError`` so the caller's check_is_fitted-aware fallback (the iter-59
+recovery branch in predict.py and ``_pipeline_helpers._is_fitted``) can react consistently.
 """
 
 from __future__ import annotations
@@ -65,10 +59,8 @@ def test_transform_after_fit_works_normally():
 
 
 def test_transform_attribute_error_is_replaced_by_notfittederror():
-    """Behavioural pin: the bare AttributeError that pre-fix surfaced in
-    fuzz iter-347 must NOT come back. NotFittedError is sklearn's
-    canonical signal; downstream callers (check_is_fitted-based gates,
-    pre_pipeline NotFittedError-aware fallbacks) rely on it."""
+    """Behavioural pin: the bare AttributeError that pre-fix surfaced in fuzz iter-347 must NOT come back. NotFittedError is sklearn's canonical signal; downstream
+    callers (check_is_fitted-based gates, pre_pipeline NotFittedError-aware fallbacks) rely on it."""
     from sklearn.exceptions import NotFittedError
     from mlframe.feature_selection.boruta_shap import BorutaShap
 

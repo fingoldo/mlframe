@@ -1,13 +1,9 @@
-"""CPX24 identity gate: the LOO mask-flip + single-partition percentile
-optimizations in evaluation/bootstrap.py must leave confidence intervals
-BIT-IDENTICAL to the pre-optimization code for a fixed seed.
+"""CPX24 identity gate: the LOO mask-flip + single-partition percentile optimizations in evaluation/bootstrap.py must leave confidence intervals BIT-IDENTICAL to
+the pre-optimization code for a fixed seed.
 
-The two optimizations are pure post-processing of the bootstrap draws (no RNG
-consumed differently), so CIs are exactly ``==``, not merely close. These tests
-reconstruct the OLD reductions inline and assert exact equality against the
-shipped module, and additionally pin the public ``bootstrap_metric`` /
-``bootstrap_metrics`` outputs against frozen reference values so a future
-regression that perturbs the RNG draw sequence trips immediately.
+The two optimizations are pure post-processing of the bootstrap draws (no RNG consumed differently), so CIs are exactly ``==``, not merely close. These tests
+reconstruct the OLD reductions inline and assert exact equality against the shipped module, and additionally pin the public ``bootstrap_metric`` /
+``bootstrap_metrics`` outputs against frozen reference values so a future regression that perturbs the RNG draw sequence trips immediately.
 """
 
 from __future__ import annotations
@@ -78,9 +74,8 @@ def test_cpx24_bootstrap_metric_ci_reproducible():
 
 
 def test_cpx24_bootstrap_metric_bca_uses_jackknife_idx_path():
-    """Drive method='bca' so the optimized _jackknife_metric_idx LOO and the
-    _ci_from_samples BCa percentile path both execute, and the CI stays finite/
-    ordered (the BCa final cut uses the new _pct_pair single-partition call)."""
+    """Drive method='bca' so the optimized _jackknife_metric_idx LOO and the _ci_from_samples BCa percentile path both execute, and the CI stays finite/ ordered (the
+    BCa final cut uses the new _pct_pair single-partition call)."""
     rng = np.random.default_rng(11)
     n = 300
     full_scores = rng.standard_normal(n)

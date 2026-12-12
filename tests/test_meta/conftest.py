@@ -1,16 +1,11 @@
 """Conftest for tests/test_meta/ - register --refresh-* baseline flags.
 
-Several meta-tests in this directory implement a "snapshot" pattern: they
-compare current state against a frozen baseline file and fail when net
-new offenders are introduced. Each such test exposes a CLI flag like
-``--refresh-foo-baseline`` which (a) overwrites the baseline file from
-current state and (b) makes the test pass that same run.
+Several meta-tests in this directory implement a "snapshot" pattern: they compare current state against a frozen baseline file and fail when net new offenders
+are introduced. Each such test exposes a CLI flag like ``--refresh-foo-baseline`` which (a) overwrites the baseline file from current state and (b) makes the
+test pass that same run.
 
-Each individual test probes ``sys.argv`` to detect its own flag, but
-pytest itself (in --strict-config mode) refuses unknown CLI args before
-they reach test code. Register all the refresh flags here as no-op
-options so pytest accepts them on the command line; the tests then read
-them from sys.argv as before.
+Each individual test probes ``sys.argv`` to detect its own flag, but pytest itself (in --strict-config mode) refuses unknown CLI args before they reach test
+code. Register all the refresh flags here as no-op options so pytest accepts them on the command line; the tests then read them from sys.argv as before.
 """
 
 from __future__ import annotations
@@ -23,10 +18,9 @@ import pytest
 
 from tests.test_meta import _memory_governor as governor
 
-# Every meta-test scans the same few thousand source files, each with its own ``ast.parse`` and ``ast.walk`` of the whole module.
-# Parsing a given file's text once and walking each tree once for the whole run serves all of them, including the shared
-# py_ci_shared / pyutilz scanners that call ``ast.parse`` themselves. Only module-sized sources are shared; the small snippets
-# detector tests parse stay private, so a test that rewrites its own tree never touches a shared one.
+# Every meta-test scans the same few thousand source files, each with its own ``ast.parse`` and ``ast.walk`` of the whole module. Parsing a given file's text once
+# and walking each tree once for the whole run serves all of them, including the shared py_ci_shared / pyutilz scanners that call ``ast.parse`` themselves. Only
+# module-sized sources are shared; the small snippets detector tests parse stay private, so a test that rewrites its own tree never touches a shared one.
 _SHARE_MIN_CHARS = 2000
 _real_parse = ast.parse
 _real_walk = ast.walk
@@ -131,9 +125,8 @@ _REFRESH_FLAGS = [
 def pytest_addoption(parser):
     """Register every ``--refresh-*-baseline`` flag as a no-op boolean toggle."""
     for flag in _REFRESH_FLAGS:
-        # action=store_true so each flag is a boolean toggle; default off.
-        # The tests themselves check sys.argv for the literal flag string,
-        # so we don't need to expose the parsed value via a fixture.
+        # action=store_true so each flag is a boolean toggle; default off. The tests themselves check sys.argv for the literal flag string, so we don't need to expose the
+        # parsed value via a fixture.
         try:
             parser.addoption(flag, action="store_true", default=False, help=f"meta-test snapshot refresh: {flag}")
         except ValueError:

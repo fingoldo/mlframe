@@ -1,7 +1,6 @@
 """cProfile benchmark for the COMPETITION-ONLY clip_probabilities_for_logloss.
 
-Not for production use — profiles a Kaggle-only log-loss metric-gaming utility
-(mlframe.competition). Run directly: `python bench_logloss_clip.py`.
+Not for production use — profiles a Kaggle-only log-loss metric-gaming utility (mlframe.competition). Run directly: `python bench_logloss_clip.py`.
 """
 
 from __future__ import annotations

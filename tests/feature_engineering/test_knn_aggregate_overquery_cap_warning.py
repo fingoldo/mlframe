@@ -1,6 +1,5 @@
-"""FE_ROOT_B-20: knn_aggregate's group-filter overquery is capped heuristically at k*4+1. When a query's
-own-group density exceeds this cap, its aggregates silently degrade to partial-k/NaN with no signal that
-the CAP (not genuine data sparsity) is the cause. A warning must fire naming the affected row count.
+"""FE_ROOT_B-20: knn_aggregate's group-filter overquery is capped heuristically at k*4+1. When a query's own-group density exceeds this cap, its aggregates
+silently degrade to partial-k/NaN with no signal that the CAP (not genuine data sparsity) is the cause. A warning must fire naming the affected row count.
 """
 
 from __future__ import annotations
@@ -13,9 +12,8 @@ from mlframe.feature_engineering.spatial import knn_aggregate
 
 
 def test_knn_aggregate_warns_when_overquery_cap_exhausted_by_dense_same_group(caplog):
-    """A ref pool where one group has far more than k*4+1 members clustered near a query row of that
-    same group must trigger the overquery-cap warning, since same-group filtering can exhaust the whole
-    q_k candidate window before finding k different-group neighbours."""
+    """A ref pool where one group has far more than k*4+1 members clustered near a query row of that same group must trigger the overquery-cap warning, since
+    same-group filtering can exhaust the whole q_k candidate window before finding k different-group neighbours."""
     rng = np.random.default_rng(0)
     k = 3
     n_dense_same_group = 50  # >> k*4+1=13, all tightly clustered near the query point

@@ -1,12 +1,9 @@
 """Microbench: `np.array(list(dict.values()))` vs `np.fromiter(dict.values(), ...)`.
 
-Driven by the user observation 2026-05-20 that the metrics/core.py
-per-group outlier-detection block did the list-materialization first
-then np.array, when np.fromiter consumes the dict_values view
-directly.
+Driven by the user observation 2026-05-20 that the metrics/core.py per-group outlier-detection block did the list-materialization first then np.array, when
+np.fromiter consumes the dict_values view directly.
 
-Result on the host that produced this bench (cpython 3.11.5,
-numpy 2.x, Windows 10, ran 2026-05-20):
+Result on the host that produced this bench (cpython 3.11.5, numpy 2.x, Windows 10, ran 2026-05-20):
 
     size    list+np.array    np.fromiter    speedup
     ----------------------------------------------------
@@ -16,11 +13,8 @@ numpy 2.x, Windows 10, ran 2026-05-20):
      10000        469.72us      220.68us     2.13x
     100000       4802.37us     2165.49us     2.22x
 
-Consistent ~2x speedup at the realistic operating point of
-``evaluate_metrics_per_factor`` (n_groups typically 50-2000).
-Small (n=10) sees no meaningful difference because Python loop
-overhead dominates either approach. Memory footprint is the
-additional win at every size: list materialization allocates two
+Consistent ~2x speedup at the realistic operating point of ``evaluate_metrics_per_factor`` (n_groups typically 50-2000). Small (n=10) sees no meaningful
+difference because Python loop overhead dominates either approach. Memory footprint is the additional win at every size: list materialization allocates two
 buffers (Python list + ndarray), fromiter just one.
 """
 from __future__ import annotations

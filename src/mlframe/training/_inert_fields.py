@@ -1,9 +1,8 @@
 """A config field that is accepted but read by nothing says so when someone sets it.
 
-A knob only exists to change something. When the wiring behind it was never finished, or moved to another field, the
-config still validates the value, still shows it in a repr and still round-trips it through a saved bundle, so the user
-has every reason to believe it took effect. The composite config already warned for its two such fields; this is the same
-mechanism for every other one, declared next to the class rather than in a test's ledger.
+A knob only exists to change something. When the wiring behind it was never finished, or moved to another field, the config still validates the value, still
+shows it in a repr and still round-trips it through a saved bundle, so the user has every reason to believe it took effect. The composite config already warned
+for its two such fields; this is the same mechanism for every other one, declared next to the class rather than in a test's ledger.
 """
 
 from __future__ import annotations

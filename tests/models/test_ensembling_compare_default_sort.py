@@ -1,9 +1,8 @@
 """Regression for compare_ensembles default sort metric.
 
-Default lineage: test.* -> val.* -> oof.*. The latest move (Fix 3) flipped the default from val to OOF because val
-is already burned for early-stopping; picking an ensemble flavour on val double-dips that surface. OOF (the
-cross_val_predict held-out signal stamped by the trainer) is the only train-side metric never seen at fit and
-never used for ES.
+Default lineage: test.* -> val.* -> oof.*. The latest move (Fix 3) flipped the default from val to OOF because val is already burned for early-stopping; picking
+an ensemble flavour on val double-dips that surface. OOF (the cross_val_predict held-out signal stamped by the trainer) is the only train-side metric never seen
+at fit and never used for ES.
 
 Both test.* and val.* overrides emit warnings: test.* via logger.warning, val.* via warnings.warn(UserWarning) so
 the message shows up even when the logger is silenced.

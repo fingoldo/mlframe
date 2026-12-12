@@ -1,8 +1,7 @@
 """Unit tests for the RAM-relative polars->pandas view cache budget resolver.
 
-The budget gates whether a large transformed-feature view is REUSED across the per-target loop (10
-composite targets -> one conversion) vs evicted-and-recomputed each target. It is configurable by
-TYPE x SIZE so it scales with the host instead of a fixed 2 GB cap that self-evicts a 10 GB view.
+The budget gates whether a large transformed-feature view is REUSED across the per-target loop (10 composite targets -> one conversion) vs
+evicted-and-recomputed each target. It is configurable by TYPE x SIZE so it scales with the host instead of a fixed 2 GB cap that self-evicts a 10 GB view.
 """
 
 from __future__ import annotations

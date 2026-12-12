@@ -1,9 +1,8 @@
 """Unit + biz_value tests for the bootstrap confidence band around the smoothed isotonic reliability curve.
 
-The point Wilson CIs answer "is THIS bin's deviation real" per bin; the band answers "is the curve's deviation from
-the perfect-fit diagonal statistically real overall". biz_value asserts the significant-fraction (share of the score
-range where the band excludes the diagonal) cleanly separates a perfectly-calibrated synthetic from a clearly
-miscalibrated one, and that the band narrows as n grows.
+The point Wilson CIs answer "is THIS bin's deviation real" per bin; the band answers "is the curve's deviation from the perfect-fit diagonal statistically real
+overall". biz_value asserts the significant-fraction (share of the score range where the band excludes the diagonal) cleanly separates a perfectly-calibrated
+synthetic from a clearly miscalibrated one, and that the band narrows as n grows.
 """
 
 from __future__ import annotations
@@ -117,10 +116,9 @@ class TestBootstrapBandUnit:
 class TestBootstrapBandBizValue:
     """Groups tests for: TestBootstrapBandBizValue."""
     def test_biz_val_significant_fraction_separates_calibrated_from_miscalibrated(self):
-        """On a perfectly-calibrated synthetic the band contains the diagonal almost everywhere (significant-fraction
-        ~0); on a clearly over-confident synthetic the band excludes the diagonal over most of the range. Measured at
-        n=40000: calibrated ~0.07 vs miscalibrated ~0.91. Floors set with margin so a regression that breaks the band
-        (e.g. collapses to a flat line, or drops the diagonal-exclusion test) trips the assertion."""
+        """On a perfectly-calibrated synthetic the band contains the diagonal almost everywhere (significant-fraction ~0); on a clearly over-confident synthetic the band
+        excludes the diagonal over most of the range. Measured at n=40000: calibrated ~0.07 vs miscalibrated ~0.91. Floors set with margin so a regression that breaks
+        the band (e.g. collapses to a flat line, or drops the diagonal-exclusion test) trips the assertion."""
         yc, sc = _gen(40000, miscalibrated=False)
         ym, sm = _gen(40000, miscalibrated=True)
         sig_cal = bootstrap_reliability_band(sc, yc)[3]
@@ -130,9 +128,8 @@ class TestBootstrapBandBizValue:
         assert sig_mis - sig_cal > 0.30, f"the two must cleanly separate; got cal={sig_cal:.3f} mis={sig_mis:.3f}"
 
     def test_biz_val_band_narrows_with_n(self):
-        """The bootstrap band is sampling-uncertainty driven, so it must narrow as n grows (more data -> tighter CI on
-        the calibration map). Measured mean width: n=2000 ~0.13 vs n=40000 ~0.045. Assert the large-n band is clearly
-        narrower so a regression that decouples width from n trips."""
+        """The bootstrap band is sampling-uncertainty driven, so it must narrow as n grows (more data -> tighter CI on the calibration map). Measured mean width: n=2000
+        ~0.13 vs n=40000 ~0.045. Assert the large-n band is clearly narrower so a regression that decouples width from n trips."""
         ys, ss = _gen(2000, miscalibrated=True)
         yl, sl = _gen(40000, miscalibrated=True)
         _, lo_s, hi_s, _ = bootstrap_reliability_band(ss, ys)
@@ -168,20 +165,18 @@ def test_cprofile_band_bounded():
         pr.disable()
     st = pstats.Stats(pr, stream=io.StringIO())
     st.sort_stats("cumulative")
-    # The cost is the B=150 inherent isotonic refits at the 50k row cap (~18ms each) -- irreducible, not a slow path.
-    # This wall ceiling is a COARSE "did not regress into an O(n^2) / recompute slow path" sensor (a real regression is
-    # 10x+, not a fraction over), and is hardware-relative: a slower single-core dev box measures ~2.7-3.1s under
-    # cProfile overhead while the original bound was calibrated on faster CI. Keep the ceiling well above the measured
-    # quiet-box range so it catches a genuine blow-up without flaking on slower hardware.
+    # The cost is the B=150 inherent isotonic refits at the 50k row cap (~18ms each) -- irreducible, not a slow path. This wall ceiling is a COARSE "did not regress
+    # into an O(n^2) / recompute slow path" sensor (a real regression is 10x+, not a fraction over), and is hardware-relative: a slower single-core dev box measures
+    # ~2.7-3.1s under cProfile overhead while the original bound was calibrated on faster CI. Keep the ceiling well above the measured quiet-box range so it catches a
+    # genuine blow-up without flaking on slower hardware.
     assert dt < 5.0, f"band took {dt:.2f}s at the 50k cap; a non-regressed band is ~1.5-3s, a slow-path regression is 10x+"
 
 
 def test_band_distinct_score_fast_path_matches_estimator():
-    """The distinct-score fast path (one-time sort + per-resample sample_weight via bincount) must be bit-identical to
-    the per-resample IsotonicRegression.fit fallback. Regression sensor: forcing the fallback (by inducing tied scores)
-    and comparing against the distinct-score run on the SAME latent curve must agree within isotonic sampling noise,
-    and the two internal code paths must return identical structure. Directly asserts the fast path fires on distinct
-    continuous scores and produces a finite significant_fraction."""
+    """The distinct-score fast path (one-time sort + per-resample sample_weight via bincount) must be bit-identical to the per-resample IsotonicRegression.fit
+    fallback. Regression sensor: forcing the fallback (by inducing tied scores) and comparing against the distinct-score run on the SAME latent curve must agree
+    within isotonic sampling noise, and the two internal code paths must return identical structure. Directly asserts the fast path fires on distinct continuous
+    scores and produces a finite significant_fraction."""
     rng = np.random.default_rng(11)
     n = 8000
     s = rng.uniform(0.0, 1.0, n)  # continuous -> all distinct -> fast path

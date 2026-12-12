@@ -1,26 +1,20 @@
 """Usability-aware retention of PURE single-pair engineered forms (default post-FE pass).
 
-The post-FE greedy ranks engineered candidates by conditional MI. On an ADDITIVE target whose terms
-share operands - e.g. F2 ``y = a**2/b + log(c)*sin(d)`` - a single CROSS-MIX feature built from one
-operand of EACH term (``sub(invcbrt(add(reciproc(c),invsquared(d))), log(div(sqr(a),neg(b))))``) has
-higher marginal/joint MI than either pure pair form (it informs about BOTH additive components), so the
-greedy keeps the cross-mix and drops the pure ``a**2/b`` and ``log(c)*sin(d)`` forms as conditionally
-redundant. That is the rational MAX-MI pick for a TREE model - but a LINEAR model cannot use the lossy
-cross-mix the way it can use the clean pure forms (the cross-mix is a monotone-warped blend, not the
-additive term the linear objective needs). The pure form is then absent from ``get_feature_names_out``
-even though it is the genuinely useful feature for the deployed linear/additive model.
+The post-FE greedy ranks engineered candidates by conditional MI. On an ADDITIVE target whose terms share operands - e.g. F2 ``y = a**2/b + log(c)*sin(d)`` - a
+single CROSS-MIX feature built from one operand of EACH term (``sub(invcbrt(add(reciproc(c),invsquared(d))), log(div(sqr(a),neg(b))))``) has higher
+marginal/joint MI than either pure pair form (it informs about BOTH additive components), so the greedy keeps the cross-mix and drops the pure ``a**2/b`` and
+``log(c)*sin(d)`` forms as conditionally redundant. That is the rational MAX-MI pick for a TREE model - but a LINEAR model cannot use the lossy cross-mix the
+way it can use the clean pure forms (the cross-mix is a monotone-warped blend, not the additive term the linear objective needs). The pure form is then absent
+from ``get_feature_names_out`` even though it is the genuinely useful feature for the deployed linear/additive model.
 
-This pass RE-ATTACHES a pure single-pair engineered form whenever a CROSS-VALIDATED LINEAR wrapper
-(``usability_greedy``) confirms it lowers the linear CV-MAE on top of the current selection AND the
-pair is NOT already represented by a pure (<=2-operand) selected feature. The recovered form is a
-replayable :class:`EngineeredRecipe` appended to ``_engineered_recipes_`` - it rides the existing
-engineered-output path (``transform`` replays it; ``get_feature_names_out`` lists it) and never touches
-``support_`` or the screening matrix. It is purely ADDITIVE: nothing the MI greedy chose is removed, so
-a tree pipeline keeps its features and only gains the pure forms a linear model needs.
+This pass RE-ATTACHES a pure single-pair engineered form whenever a CROSS-VALIDATED LINEAR wrapper (``usability_greedy``) confirms it lowers the linear CV-MAE
+on top of the current selection AND the pair is NOT already represented by a pure (<=2-operand) selected feature. The recovered form is a replayable
+:class:`EngineeredRecipe` appended to ``_engineered_recipes_`` - it rides the existing engineered-output path (``transform`` replays it;
+``get_feature_names_out`` lists it) and never touches ``support_`` or the screening matrix. It is purely ADDITIVE: nothing the MI greedy chose is removed, so a
+tree pipeline keeps its features and only gains the pure forms a linear model needs.
 
-The CV-MAE gate is the firing discriminator: on a dataset where the pure form adds no linear value
-(its operands carry no joint interaction, or the MI selection already holds the pure form) the greedy
-does not pick it and the pass is a no-op - so the default selection stays byte-identical there.
+The CV-MAE gate is the firing discriminator: on a dataset where the pure form adds no linear value (its operands carry no joint interaction, or the MI selection
+already holds the pure form) the greedy does not pick it and the pass is a no-op - so the default selection stays byte-identical there.
 
 
 Backends and memory (2026-11-16): the pass scores on a row block of at most ``max_rows`` rows (the CV scoring subsample) over at most ``max_base_features`` base columns, so its working set is bounded by those caps and not by
@@ -60,10 +54,9 @@ _OPERAND_TOKEN_RE = re.compile(r"[^0-9A-Za-z_]+")
 def _base_trim_select(mrmr, X, base_names, k):
     """Pick ``k`` base features: half by marginal MI with the target, the rest by standard deviation.
 
-    MI alone pushed the additive-term operands out of the linear base (the usability test then lost them); std alone let
-    noise columns (std 1.0) and proxies (std about 0.8) fill the base ahead of binary operands (std 0.5), so a proxy of an
-    operand passed the usability test without its operand in the base. The MI half keeps the strong operands in; the std
-    half keeps the linear-term operands in. Ties break by name. Falls back to std only when no MI cache is available.
+    MI alone pushed the additive-term operands out of the linear base (the usability test then lost them); std alone let noise columns (std 1.0) and proxies (std
+    about 0.8) fill the base ahead of binary operands (std 0.5), so a proxy of an operand passed the usability test without its operand in the base. The MI half
+    keeps the strong operands in; the std half keeps the linear-term operands in. Ties break by name. Falls back to std only when no MI cache is available.
     """
     k = int(k)
     if len(base_names) <= k:
@@ -98,11 +91,9 @@ def _retention_prep(
     """Shared numeric-dtype ``base_names`` filter + std-based trim-to-``max_base_features`` + seeded
     row-subsample-to-``max_rows`` for :func:`retain_usable_pure_forms` and :func:`retain_usable_raw_columns`.
 
-    Both callers run this SAME prep independently on the SAME ``(X, y_cont)`` from the identical call
-    site (same ``seed`` -> the identical row draw ``_idx``), so ``X.iloc[_idx]`` was being copied twice
-    per fit. Call once at the shared call site and pass the result into both functions via their
-    ``_prep`` kwarg; each function still recomputes internally when ``_prep`` is None (standalone /
-    test call), so the public API and behavior of each is unchanged when called alone.
+    Both callers run this SAME prep independently on the SAME ``(X, y_cont)`` from the identical call site (same ``seed`` -> the identical row draw ``_idx``), so
+    ``X.iloc[_idx]`` was being copied twice per fit. Call once at the shared call site and pass the result into both functions via their ``_prep`` kwarg; each
+    function still recomputes internally when ``_prep`` is None (standalone / test call), so the public API and behavior of each is unchanged when called alone.
     """
     import pandas as pd
 
@@ -142,14 +133,11 @@ _INSAMPLE_GATE_MIN_ROWS_PER_COL = 10  # in-sample gate scores need at least this
 
 def _raws_already_explain_y(X: Any, y_cont: np.ndarray, base_names: list, is_clf: bool, seed: int) -> bool:
     """Cheap gate: ``True`` when a linear / logistic fit on the raw bases already explains the target, so no trapped nonlinear pair form can help."""
-    # CHEAP LINEAR-FIT GATE: the trap conditions above are NECESSARY but not sufficient -
-    # ``trap_b`` (no pure pair form present) is true on almost every regression fit, including ones whose
-    # y is simply ADDITIVE-LINEAR in the raws (no interaction to recover at all). The expensive pool build
-    # (O(pairs x unary^2 x binary) MI evals - ~88% of fit time when it fires) must therefore ALSO be
-    # gated on evidence that a nonlinear pair interaction even EXISTS: fit a plain linear model on the raw
-    # bases and skip when it already explains y well (high R^2 -> the linear downstream is already served
-    # by the raws, no pure form can help). a**2/b / log(c)*sin(d) / a*b leave large linear residual (low
-    # R^2) -> proceed; y = sum(raws) + noise fits ~0.98 -> skip. One cheap fit vs a 200s pool build.
+    # CHEAP LINEAR-FIT GATE: the trap conditions above are NECESSARY but not sufficient - ``trap_b`` (no pure pair form present) is true on almost every regression
+    # fit, including ones whose y is simply ADDITIVE-LINEAR in the raws (no interaction to recover at all). The expensive pool build (O(pairs x unary^2 x binary) MI
+    # evals - ~88% of fit time when it fires) must therefore ALSO be gated on evidence that a nonlinear pair interaction even EXISTS: fit a plain linear model on the
+    # raw bases and skip when it already explains y well (high R^2 -> the linear downstream is already served by the raws, no pure form can help). a**2/b /
+    # log(c)*sin(d) / a*b leave large linear residual (low R^2) -> proceed; y = sum(raws) + noise fits ~0.98 -> skip. One cheap fit vs a 200s pool build.
     try:
         from ._linear_probes import ScaledLogistic, ScaledOLS, cross_val_r2
 
@@ -166,10 +154,9 @@ def _raws_already_explain_y(X: Any, y_cont: np.ndarray, base_names: list, is_clf
         # an in-sample score is inflated once the column count nears the row count (pure noise clears 0.92 at p ~ 0.95 n), which would silently skip the pass
         _wide = _Xg.shape[1] * _INSAMPLE_GATE_MIN_ROWS_PER_COL > _Xg.shape[0]
         if is_clf:
-            # CLASSIFICATION analogue: fit a logistic model on the raw bases and skip when the raws
-            # already linearly SEPARATE the classes well (held-in AUC>=0.92 binary / accuracy>=0.92
-            # multiclass) - no trapped nonlinear interaction a pure form could recover. A polynomial /
-            # interaction target leaves the raw-only logistic AUC well below 0.92 -> proceed.
+            # CLASSIFICATION analogue: fit a logistic model on the raw bases and skip when the raws already linearly SEPARATE the classes well (held-in AUC>=0.92 binary /
+            # accuracy>=0.92 multiclass) - no trapped nonlinear interaction a pure form could recover. A polynomial / interaction target leaves the raw-only logistic AUC well
+            # below 0.92 -> proceed.
             from mlframe.metrics.core import fast_roc_auc as _auc
 
             _ycodes_g = np.unique(_yg, return_inverse=True)[1]
@@ -223,9 +210,8 @@ def _abscorr(u, v):
 
 def _single_operand_basis(x):
     """Build a small additive nonlinear basis (square/cube/signed-sqrt/signed-log1p/reciprocal) for a single standardized operand, spanning separable single-variable nonlinearities so a genuinely joint (non-separable) form can be told apart from a sum of per-operand transforms."""
-    # any SEPARABLE function f(a)+g(b) lives in the span of [basis(a)] + [basis(b)], so a cross-pair form that merely sums two single-operand
-    # nonlinearities (a**3 + sqrt(d)) is reconstructed here with ~0 residual, while a genuine
-    # NON-separable joint form (a**2/b is a ratio, log(c)*sin(d) a product) is not.
+    # any SEPARABLE function f(a)+g(b) lives in the span of [basis(a)] + [basis(b)], so a cross-pair form that merely sums two single-operand nonlinearities (a**3 +
+    # sqrt(d)) is reconstructed here with ~0 residual, while a genuine NON-separable joint form (a**2/b is a ratio, log(c)*sin(d) a product) is not.
     xs = standardise_auto(x)
     cols = [xs, xs * xs, xs * xs * xs, np.sign(xs) * np.sqrt(np.abs(xs)), np.sign(xs) * np.log1p(np.abs(xs)), 1.0 / (np.abs(xs) + 1.0)]
     return cols
@@ -235,18 +221,14 @@ def _build_form_pool(mrmr: Any, X_fit: Any, _yv: np.ndarray, base_names: list, i
     """Build the usability candidate pool over the base operands (joint-MI-ranked pairs, wider per-pair cap for classification)."""
     from ._usability_aware_selection import build_usability_candidate_pool
 
-    # max_per_pair: 3 for REGRESSION (the genuine joint form is the top-joint-MI form for its pair, so
-    # top-3 reliably keeps it). For CLASSIFICATION the binned-MI ranking favours high-MI quadratic-WARP
-    # forms whose joint residual is IRRELEVANT to the class indicator, burying the genuinely usable
-    # ratio/product form (e.g. on y=sign(0.7*x0^2-0.5*x1^2+0.3*x0*x1) the relevant div(abs(x0),sqrt(x1))
+    # max_per_pair: 3 for REGRESSION (the genuine joint form is the top-joint-MI form for its pair, so top-3 reliably keeps it). For CLASSIFICATION the binned-MI
+    # ranking favours high-MI quadratic-WARP forms whose joint residual is IRRELEVANT to the class indicator, burying the genuinely usable ratio/product form (e.g. on
+    # y=sign(0.7*x0^2-0.5*x1^2+0.3*x0*x1) the relevant div(abs(x0),sqrt(x1))
     # - class-indicator corr ~0.47 - only survives the per-pair cap at >=8). Widen the cap to 8 so the
-    # downstream non-separability + class-relevance filter has the genuine form to keep; the filter
-    # discards the rest, so the extra replay cost is bounded.
+    # downstream non-separability + class-relevance filter has the genuine form to keep; the filter discards the rest, so the extra replay cost is bounded.
     _max_per_pair = 8 if is_clf else 3
-    # An explicit ``min_relevance_gain_mode='absolute'`` floor is a verbatim caller contract that every
-    # selection path honours; this pool is built outside the screen, so it applies the floor itself.
-    # The default relative mode keeps the pool's own 0.02 floor (retention exists to rescue forms the
-    # relative screen under-ranks).
+    # An explicit ``min_relevance_gain_mode='absolute'`` floor is a verbatim caller contract that every selection path honours; this pool is built outside the screen,
+    # so it applies the floor itself. The default relative mode keeps the pool's own 0.02 floor (retention exists to rescue forms the relative screen under-ranks).
     _pool_mi_floor = 0.02
     _pool_mi_floor = _retain_usable_pure_relative_screen_under_ranks(mrmr, _pool_mi_floor)
     pool = build_usability_candidate_pool(
@@ -263,24 +245,20 @@ def _build_form_pool(mrmr: Any, X_fit: Any, _yv: np.ndarray, base_names: list, i
 
 def _pure_form_trap_present(existing: Any, base_names: list, is_clf: bool, _clf_form_relevant: Any) -> bool:
     """Cheap trap pre-check: ``True`` when a cross-mix recipe exists or no pure pair form is present (>=2 raw numeric bases), i.e. a pure form may be trapped."""
-    # CHEAP TRAP PRE-CHECK: the whole point of this pass is to rescue a pure single-pair
-    # form the MI greedy TRAPPED - either inside a high-MI CROSS-MIX (>2 distinct operands) or in
-    # separate raw operands on a single-step fit that never produced the pure pair form. If NEITHER
-    # trap is plausibly present, no pure form can be trapped and the (expensive) pool build + CV greedy
-    # cannot recover anything, so return [] BEFORE paying that cost. This makes the pass zero-cost and
-    # side-effect-free on the vast majority of fits (no cross-mix and a pure pair already engineered),
-    # which is what was shifting survivor sets / adding per-fit cost on unrelated fits.
+    # CHEAP TRAP PRE-CHECK: the whole point of this pass is to rescue a pure single-pair form the MI greedy TRAPPED - either inside a high-MI CROSS-MIX (>2 distinct
+    # operands) or in separate raw operands on a single-step fit that never produced the pure pair form. If NEITHER trap is plausibly present, no pure form can be
+    # trapped and the (expensive) pool build + CV greedy cannot recover anything, so return [] BEFORE paying that cost. This makes the pass zero-cost and
+    # side-effect-free on the vast majority of fits (no cross-mix and a pure pair already engineered), which is what was shifting survivor sets / adding per-fit cost
+    # on unrelated fits.
     #   (a) a CROSS-MIX recipe exists: an engineered entry whose src_names has >2 DISTINCT names - the
     #       blend that traps pure pairs; OR
     #   (b) NO pure (<=2-operand) pair engineered form already survives (with >=2 raw numeric bases) -
     #       the greedy either picked raw operands instead of the pure pair form (MS_three_tier
     #       ``y = 5*a*b``) or a multi-step composite subsumed and dropped it (the user's F2
     #       ``a**2/b + log(c)*sin(d)``).
-    # Count DISTINCT RAW OPERANDS, not src_names ENTRIES: on a MULTI-step fit a recipe's ``src_names``
-    # are themselves COMPOSITE expression strings (e.g. ``mul(exp(a),sqr(c))``), so a true 4-raw
-    # cross-mix ``div(sqr(add(invcbrt(b),prewarp(d))),invsqrt(mul(exp(a),sqr(c))))`` has only TWO
-    # src_names entries and would be mis-counted as a pure PAIR. Resolve each src token down to the
-    # raw bases it references (intersect its name tokens with the input feature set) so the
+    # Count DISTINCT RAW OPERANDS, not src_names ENTRIES: on a MULTI-step fit a recipe's ``src_names`` are themselves COMPOSITE expression strings (e.g.
+    # ``mul(exp(a),sqr(c))``), so a true 4-raw cross-mix ``div(sqr(add(invcbrt(b),prewarp(d))),invsqrt(mul(exp(a),sqr(c))))`` has only TWO src_names entries and would
+    # be mis-counted as a pure PAIR. Resolve each src token down to the raw bases it references (intersect its name tokens with the input feature set) so the
     # cross-mix-vs-pure-pair classification is over genuine raw-operand arity.
     _raw_base_set = set(base_names)
 
@@ -290,30 +268,25 @@ def _pure_form_trap_present(existing: Any, base_names: list, is_clf: bool, _clf_
     has_pure_pair = False
     has_cross_mix, has_pure_pair = _retain_usable_pure_existing_2(existing, _raw_operands, is_clf, _clf_form_relevant, has_cross_mix, has_pure_pair)
     # (b) NO pure (<=2-operand) pair engineered form already survives, yet >=2 raw numeric bases exist.
-    # The MI greedy then either picked raw operands instead of the pure pair form (single-step
-    # ``y = 5*a*b`` MS_three_tier case) OR - on a MULTI-step fit - built a higher-order composite that
-    # subsumed the pure pair and dropped it (the user's F2 ``a**2/b + log(c)*sin(d)``: the 2nd FE step
-    # fuses a cross-mix and the post-FE greedy drops the pure ``a**2/b`` parent). Either way the pure
-    # pair is trapped and recoverable, so the (multi-step) restriction the earlier draft placed on
-    # fe_max_steps==1 was too narrow - it suppressed the F2 recovery this pass exists for. Gate only on
-    # "a pure pair form is not already present", independent of step count.
+    # The MI greedy then either picked raw operands instead of the pure pair form (single-step ``y = 5*a*b`` MS_three_tier case) OR - on a MULTI-step fit - built a
+    # higher-order composite that subsumed the pure pair and dropped it (the user's F2 ``a**2/b + log(c)*sin(d)``: the 2nd FE step fuses a cross-mix and the post-FE
+    # greedy drops the pure ``a**2/b`` parent). Either way the pure pair is trapped and recoverable, so the (multi-step) restriction the earlier draft placed on
+    # fe_max_steps==1 was too narrow - it suppressed the F2 recovery this pass exists for. Gate only on "a pure pair form is not already present", independent of step
+    # count.
     trap_b = len(base_names) >= 2 and not has_pure_pair
     return has_cross_mix or trap_b
 
 
 def _existing_form_coverage(mrmr: Any, X: Any, is_clf: bool, _clf_classes: Any, _y_codes: Any) -> tuple:
     """Existing engineered recipes and the operand pairs they already cover; returns ``(existing, covered_pairs, clf_form_relevant)``."""
-    # Operand-pairs already covered by a PURE (<=2-operand) selected engineered form: those are
-    # not trapped, so do not duplicate them. Cross-mix forms (>2 operands) do NOT count - they
-    # are exactly what traps the pair.
+    # Operand-pairs already covered by a PURE (<=2-operand) selected engineered form: those are not trapped, so do not duplicate them. Cross-mix forms (>2 operands)
+    # do NOT count - they are exactly what traps the pair.
     existing = getattr(mrmr, "_engineered_recipes_", None) or []
 
-    # CLASSIFICATION lossy-form detection: the bug this pass fixes for classification is
-    # that the MI greedy keeps a LOSSY pure pair form (e.g. div(invqubed(x0),invqubed(x1)) on the
-    # polynomial-interaction target) that a logistic model cannot use, while the genuinely usable form
-    # (div(abs(x0),sqrt(x1)), class-indicator corr ~0.47) is absent. A lossy existing form sets
-    # has_pure_pair / covered_pairs and would wrongly suppress recovery. So for classification a pair
-    # counts as COVERED only if its best existing pure-pair form is actually class-relevant (replayed
+    # CLASSIFICATION lossy-form detection: the bug this pass fixes for classification is that the MI greedy keeps a LOSSY pure pair form (e.g.
+    # div(invqubed(x0),invqubed(x1)) on the polynomial-interaction target) that a logistic model cannot use, while the genuinely usable form (div(abs(x0),sqrt(x1)),
+    # class-indicator corr ~0.47) is absent. A lossy existing form sets has_pure_pair / covered_pairs and would wrongly suppress recovery. So for classification a
+    # pair counts as COVERED only if its best existing pure-pair form is actually class-relevant (replayed
     # value's |point-biserial corr with the class indicator| >= this floor); a lossy form leaves the
     # pair recoverable. Regression keeps presence-only coverage (byte-identical).
     _CLF_COVER_CORR = 0.20
@@ -329,12 +302,10 @@ def _detect_pure_form_task(y_cont: np.ndarray) -> tuple:
     """Classification-vs-regression detection for the cast target; returns ``(is_clf, y_codes, clf_classes)`` (codes / classes are ``None`` for regression)."""
     from ._fe_accuracy_gate import infer_classification
 
-    # TASK DETECTION: the call-site passes ``_fe_prewarp_y_continuous_`` (any 1D numeric y
-    # cast to float64), so a CLASSIFICATION target arrives here as its float-cast integer labels.
-    # ``infer_classification`` distinguishes a low-cardinality discrete label vector from a genuine
-    # continuous regression target. For classification the LINEAR downstream is a LOGISTIC model and the
-    # gates below switch to a class-indicator (point-biserial) relevance test + a CV-logloss greedy;
-    # the regression path stays byte-identical (is_clf=False).
+    # TASK DETECTION: the call-site passes ``_fe_prewarp_y_continuous_`` (any 1D numeric y cast to float64), so a CLASSIFICATION target arrives here as its float-cast
+    # integer labels. ``infer_classification`` distinguishes a low-cardinality discrete label vector from a genuine continuous regression target. For classification
+    # the LINEAR downstream is a LOGISTIC model and the gates below switch to a class-indicator (point-biserial) relevance test + a CV-logloss greedy; the regression
+    # path stays byte-identical (is_clf=False).
     is_clf = bool(infer_classification(y_cont))
     _y_codes: Any = None
     _clf_classes: Any = None
@@ -346,22 +317,16 @@ def _detect_pure_form_task(y_cont: np.ndarray) -> tuple:
 def _make_nonlinear_value_gate(min_resid_frac: float, min_resid_corr: float, _f64: Any, _scrub: Any, X_fit: Any, _nrows: int, is_clf: bool, _rel_y: Any) -> Any:
     """Build the per-candidate non-separability gate: the form must be genuinely nonlinear in its raw operands and that nonlinearity relevant to the target."""
     # NONLINEAR-RESIDUAL-VS-Y GATE. The CV-MAE greedy alone over-fires (adversarial-found):
-    # it admits a linear SUM like add(x1,x2) - a linear model ALREADY builds it from the raw operands -
-    # and CROSS-PAIR / noise-operand forms that lower MAE on a fold by chance. The retention's whole
-    # point is the NONLINEAR interaction a linear model cannot build from the raws (a**2/b,
-    # log(c)*sin(d)). Discriminator that avoids the other-additive-term variance confound (a global
-    # CV-MAE-over-raws comparison is dominated by the UNEXPLAINED term's variance, so a genuine form's
-    # relative gain can fall below any fixed threshold): regress the FORM on its two raw operands, take
-    # the RESIDUAL (the part the raws cannot linearly reproduce), and require BOTH (a) the residual is
-    # non-negligible (the form is genuinely nonlinear in its raws - rejects add(x1,x2), whose residual
-    # ~0) AND (b) that residual correlates with y (the nonlinearity is RELEVANT - rejects a cross-pair
-    # / noise form whose nonlinear part is unrelated to the target). a**2/b: large residual, correlated
-    # with y -> kept; both holes -> rejected.
-    # Cache the (nm_a, nm_b) additive-basis design matrix, ALREADY StandardScaler-transformed, keyed
-    # by the unordered operand pair: it depends only on (xa, xb), not on the per-candidate form
-    # values, yet _adds_nonlinear_value is called once per CANDIDATE and up to 8/3 candidates can
-    # share the same pair - rebuilding + refitting the scaler from scratch each time was pure waste.
-    # Only the OLS leg (which fits the candidate-specific target) still runs per candidate.
+    # it admits a linear SUM like add(x1,x2) - a linear model ALREADY builds it from the raw operands - and CROSS-PAIR / noise-operand forms that lower MAE on a fold
+    # by chance. The retention's whole point is the NONLINEAR interaction a linear model cannot build from the raws (a**2/b, log(c)*sin(d)). Discriminator that avoids
+    # the other-additive-term variance confound (a global CV-MAE-over-raws comparison is dominated by the UNEXPLAINED term's variance, so a genuine form's relative
+    # gain can fall below any fixed threshold): regress the FORM on its two raw operands, take the RESIDUAL (the part the raws cannot linearly reproduce), and require
+    # BOTH (a) the residual is non-negligible (the form is genuinely nonlinear in its raws - rejects add(x1,x2), whose residual ~0) AND (b) that residual correlates
+    # with y (the nonlinearity is RELEVANT - rejects a cross-pair / noise form whose nonlinear part is unrelated to the target). a**2/b: large residual, correlated
+    # with y -> kept; both holes -> rejected. Cache the (nm_a, nm_b) additive-basis design matrix, ALREADY StandardScaler-transformed, keyed by the unordered operand
+    # pair: it depends only on (xa, xb), not on the per-candidate form values, yet _adds_nonlinear_value is called once per CANDIDATE and up to 8/3 candidates can
+    # share the same pair - rebuilding + refitting the scaler from scratch each time was pure waste. Only the OLS leg (which fits the candidate-specific target) still
+    # runs per candidate.
     _basis_cache: "dict[frozenset, np.ndarray]" = {}
 
     # min_resid_frac / min_resid_corr are exposed as tunable kwargs (default 0.10 / 0.08). bench-attempt-rejected: lowering
@@ -392,26 +357,20 @@ def retain_usable_pure_forms(
     verbose: int = 0,
     _prep: "dict[str, Any] | None" = None,
 ) -> list:  # unused-ok: verbose: stage signature shared with the other retention passes; diagnostics go through logger levels
-    """Return ``[(recipe, name), ...]`` of PURE single-pair engineered forms to ADD to
-    ``mrmr._engineered_recipes_`` so a linearly-usable pair interaction the MI greedy left trapped
-    inside a cross-mix (or only as separate raw operands) is recovered.
+    """Return ``[(recipe, name), ...]`` of PURE single-pair engineered forms to ADD to ``mrmr._engineered_recipes_`` so a linearly-usable pair interaction the MI
+    greedy left trapped inside a cross-mix (or only as separate raw operands) is recovered.
 
-    Gated and best-effort: any failure (no continuous target, degenerate pool, non-numeric frame)
-    returns ``[]`` and never disturbs the fit. ``max_added`` caps the blast radius; ``w`` leans the
-    usability pre-rank toward linear usability; the COMMIT decision is always the CV-MAE improvement
-    inside :func:`usability_greedy`.
+    Gated and best-effort: any failure (no continuous target, degenerate pool, non-numeric frame) returns ``[]`` and never disturbs the fit. ``max_added`` caps the
+    blast radius; ``w`` leans the usability pre-rank toward linear usability; the COMMIT decision is always the CV-MAE improvement inside :func:`usability_greedy`.
 
-    bench-attempt-rejected (FE-wall /loop, 2026-06-22): F2 100k warm-fit cProfile (cprof seed=7) attributes
-    this function 4.72s cumtime, of which 4.56s is ``build_usability_candidate_pool`` (the pair pool +
-    replay-verify), 0.31s ``_adds_nonlinear_value`` (per-candidate sklearn residual fit), 0.06s
-    ``usability_greedy``. The pool itself is dominated by ALREADY-njit'd parallel kernels
-    (``_pair_combo_mi_njit_table_parallel`` ~1.0s, ``_combine_factorize_njit`` ~0.87s) plus first-touch
-    numba JIT compilation in the replay-verify path - no Python-loop / O(n^2) hotspot remains here. The only
-    measurable Python overheads are below the 0.5% ship floor on this SELECTION-CRITICAL stage and were NOT
+    bench-attempt-rejected (FE-wall /loop, 2026-06-22): F2 100k warm-fit cProfile (cprof seed=7) attributes this function 4.72s cumtime, of which 4.56s is
+    ``build_usability_candidate_pool`` (the pair pool + replay-verify), 0.31s ``_adds_nonlinear_value`` (per-candidate sklearn residual fit), 0.06s
+    ``usability_greedy``. The pool itself is dominated by ALREADY-njit'd parallel kernels (``_pair_combo_mi_njit_table_parallel`` ~1.0s, ``_combine_factorize_njit``
+    ~0.87s) plus first-touch numba JIT compilation in the replay-verify path - no Python-loop / O(n^2) hotspot remains here. The only measurable Python overheads
+    are below the 0.5% ship floor on this SELECTION-CRITICAL stage and were NOT
     shipped: registry rebuilds (``create_unary/binary_transformations`` total 0.06s/fit across 69 calls -
-    dispatchers already process-cached via ``_NJIT_DISPATCHER_CACHE``, so lru_cache-by-preset saves only the
-    dict churn), and the double quantile-bin of the ~5 base columns when ``rank_pairs_by_joint_mi=True``
-    (~1.5ms/fit). Next wall lever is the kernel/JIT itself, not this CPU glue."""
+    dispatchers already process-cached via ``_NJIT_DISPATCHER_CACHE``, so lru_cache-by-preset saves only the dict churn), and the double quantile-bin of the ~5 base
+    columns when ``rank_pairs_by_joint_mi=True`` (~1.5ms/fit). Next wall lever is the kernel/JIT itself, not this CPU glue."""
     if y_cont is None:
         return []
     try:
@@ -441,14 +400,11 @@ def retain_usable_pure_forms(
         if _raws_already_explain_y(X, y_cont, base_names, is_clf, seed):
             return []
 
-        # Scope wide frames: keep the highest-variance base operands so the O(pairs) pool stays bounded
-        # (the usability pool itself also caps pairs, but trimming here bounds its input). ROW SUBSAMPLE
-        # for the pool build + CV greedy: recovering WHICH pure pair forms are linearly usable is a
-        # representative-sample question, and the chosen form is a replayable recipe whose quantile edges
-        # from a subsample track the full-column edges closely. Bounds the O(pool*folds) CV cost so the
-        # retention does not blow the per-fit budget at large n. Shared with ``retain_usable_raw_columns``
-        # via ``_prep`` (same seed -> same draw) when the call site precomputes it; falls back to the
-        # identical inline computation for a standalone call (e.g. unit tests).
+        # Scope wide frames: keep the highest-variance base operands so the O(pairs) pool stays bounded (the usability pool itself also caps pairs, but trimming here
+        # bounds its input). ROW SUBSAMPLE for the pool build + CV greedy: recovering WHICH pure pair forms are linearly usable is a representative-sample question, and
+        # the chosen form is a replayable recipe whose quantile edges from a subsample track the full-column edges closely. Bounds the O(pool*folds) CV cost so the
+        # retention does not blow the per-fit budget at large n. Shared with ``retain_usable_raw_columns`` via ``_prep`` (same seed -> same draw) when the call site
+        # precomputes it; falls back to the identical inline computation for a standalone call (e.g. unit tests).
         X_fit, base_names, y_fit = _retain_usable_pure_identical_inline_computation_standalone(
             _prep, max_base_features, X, y_cont, max_rows, seed, mrmr, is_clf, base_names
         )
@@ -461,39 +417,29 @@ def retain_usable_pure_forms(
 
         _yv = _scrub(np.asarray(y_fit, dtype=_crit_np_dtype()))
         _nrows = _yv.shape[0]
-        # RELEVANCE TARGET for the non-separability gate's part (b). For REGRESSION this is the continuous y.
-        # For CLASSIFICATION the analogue is the class-indicator (point-biserial correlation): a binary y
-        # uses the {0,1} positive-class indicator; a multiclass y uses the one-vs-rest indicator of its
-        # majority class. ``_abscorr(resid, _rel_y)`` then measures whether the form's joint nonlinearity is
-        # RELEVANT to class membership.
+        # RELEVANCE TARGET for the non-separability gate's part (b). For REGRESSION this is the continuous y. For CLASSIFICATION the analogue is the class-indicator
+        # (point-biserial correlation): a binary y uses the {0,1} positive-class indicator; a multiclass y uses the one-vs-rest indicator of its majority class.
+        # ``_abscorr(resid, _rel_y)`` then measures whether the form's joint nonlinearity is RELEVANT to class membership.
         _rel_y = _retain_usable_pure_relevant_class_membership(is_clf, _yv)
         _adds_nonlinear_value = _make_nonlinear_value_gate(min_resid_frac, min_resid_corr, _f64, _scrub, X_fit, _nrows, is_clf, _rel_y)
 
-        # Build the candidate pool, then FILTER pair forms by the non-separability gate BEFORE the greedy.
-        # The CV-MAE greedy, given the raw pool, prefers a SEPARABLE cross-pair form (it absorbs the CV
-        # gain first), so a post-greedy gate would reject the cross-pair and leave nothing - the genuine
-        # JOINT form was never selected. Filtering the pool to non-separable joint forms first makes the
-        # greedy optimise CV-MAE over GENUINE interactions only, so it picks a**2/b / g/k / log(c)*sin(d).
-        # max_per_pair=3 (not 8): the pool replay-VERIFIES a recipe for every kept form (apply_recipe ~0.35s
-        # each - the dominant retention cost), but the non-separability filter below discards most of them,
-        # so building+verifying 8/pair was wasted work. The genuine joint form is the top-joint-MI form for
-        # its pair, so top-3 reliably keeps it (verified: F2 / I5 / MS still recover). max_pairs stays high -
-        # a pure-synergy pair (c,d) has ~0 marginal and ranks LOW, so trimming pairs would drop it.
-        # SMART-SEARCH: rank pairs by MM-corrected JOINT MI and enumerate only the top max_pairs (=10).
-        # The per-pair unary^2*binary enumeration is the ~100s core; joint-MI ranking surfaces the genuine
-        # synergy pairs (a,b)/(c,d) - highest joint MI - into the top few while the noise pairs (joint MI
-        # ~0) drop out, so a SMALL max_pairs runs fast without losing a genuine pair (top-K is robust where
-        # an absolute joint-MI floor mis-prunes a genuine pair whose MM-debited value is small). Measured:
+        # Build the candidate pool, then FILTER pair forms by the non-separability gate BEFORE the greedy. The CV-MAE greedy, given the raw pool, prefers a SEPARABLE
+        # cross-pair form (it absorbs the CV gain first), so a post-greedy gate would reject the cross-pair and leave nothing - the genuine JOINT form was never selected.
+        # Filtering the pool to non-separable joint forms first makes the greedy optimise CV-MAE over GENUINE interactions only, so it picks a**2/b / g/k / log(c)*sin(d).
+        # max_per_pair=3 (not 8): the pool replay-VERIFIES a recipe for every kept form (apply_recipe ~0.35s each - the dominant retention cost), but the non-separability
+        # filter below discards most of them, so building+verifying 8/pair was wasted work. The genuine joint form is the top-joint-MI form for its pair, so top-3
+        # reliably keeps it (verified: F2 / I5 / MS still recover). max_pairs stays high - a pure-synergy pair (c,d) has ~0 marginal and ranks LOW, so trimming pairs
+        # would drop it. SMART-SEARCH: rank pairs by MM-corrected JOINT MI and enumerate only the top max_pairs (=10). The per-pair unary^2*binary enumeration is the
+        # ~100s core; joint-MI ranking surfaces the genuine synergy pairs (a,b)/(c,d) - highest joint MI - into the top few while the noise pairs (joint MI ~0) drop out,
+        # so a SMALL max_pairs runs fast without losing a genuine pair (top-K is robust where an absolute joint-MI floor mis-prunes a genuine pair whose MM-debited value
+        # is small). Measured:
         # structured n=10000 fit 193s -> ~71s, recovery intact.
         pool = _build_form_pool(mrmr, X_fit, _yv, base_names, is_clf)
-        # GPU-RESIDENT non-separability filter (MLFRAME_FE_GPU_STRICT + ..._RESIDENT, default OFF). The
-        # per-candidate ``_adds_nonlinear_value`` gate (each call re-uploads the form column + both raw
-        # operand columns and pulls the (n,) residual back - ~3P bulk H2D + P bulk D2H over the pool) is
-        # replaced under the resident flag by ONE batched call that uploads the candidate value matrix +
-        # every distinct raw operand column ONCE and pulls back only the bounded per-candidate scalars the
-        # gate compares. REGRESSION only (the classification relevance gate is a different discriminator);
-        # any cupy/device/import error or flag-off -> ``_resid_verdicts`` stays None and the loop runs the
-        # exact per-candidate CPU/sklearn ``_adds_nonlinear_value`` (default byte-identical).
+        # GPU-RESIDENT non-separability filter (MLFRAME_FE_GPU_STRICT + ..._RESIDENT, default OFF). The per-candidate ``_adds_nonlinear_value`` gate (each call re-uploads
+        # the form column + both raw operand columns and pulls the (n,) residual back - ~3P bulk H2D + P bulk D2H over the pool) is replaced under the resident flag by
+        # ONE batched call that uploads the candidate value matrix + every distinct raw operand column ONCE and pulls back only the bounded per-candidate scalars the gate
+        # compares. REGRESSION only (the classification relevance gate is a different discriminator); any cupy/device/import error or flag-off -> ``_resid_verdicts``
+        # stays None and the loop runs the exact per-candidate CPU/sklearn ``_adds_nonlinear_value`` (default byte-identical).
         _resid_verdicts = None
         _resid_verdicts = _retain_usable_pure_exact_per_candidate_cpu(
             is_clf, pool, base_names, _scrub, X_fit, _rel_y, min_resid_frac, min_resid_corr, _resid_verdicts
@@ -606,12 +552,10 @@ def _retain_usable_pure_f_step4_bench_benchmarks_fs(
             f_std = float(np.std(fv))
             if f_std <= 1e-12:
                 return False
-            # residual of the form after the ADDITIVE single-operand basis of BOTH operands: the part
-            # that is genuinely a JOINT (non-separable) interaction of the two operands.
-            # GATED GPU PATH (MLFRAME_FE_GPU_USABILITY, default OFF): compute the additive-basis
-            # residual on cupy (the SAME 6-fn basis, mean-centered OLS == StandardScaler+LinReg). Any
-            # cupy/device error -> the exact sklearn CPU path. The relevance gate below (_abscorr) is
-            # ULP-sensitive, so this is enabled only on a host the gate-on pytest verified.
+            # residual of the form after the ADDITIVE single-operand basis of BOTH operands: the part that is genuinely a JOINT (non-separable) interaction of the two
+            # operands. GATED GPU PATH (MLFRAME_FE_GPU_USABILITY, default OFF): compute the additive-basis residual on cupy (the SAME 6-fn basis, mean-centered OLS ==
+            # StandardScaler+LinReg). Any cupy/device error -> the exact sklearn CPU path. The relevance gate below (_abscorr) is ULP-sensitive, so this is enabled only on a
+            # host the gate-on pytest verified.
             resid = None
             if _gpu_usability_on():
                 try:
@@ -634,20 +578,15 @@ def _retain_usable_pure_f_step4_bench_benchmarks_fs(
                 # residual through a solve per form; the span of the pair's basis is computed once)
                 fc = fv - fv.mean()
                 resid = fc - basis @ (basis.T @ fc)
-            # (a) the form must be genuinely NON-separable in its operands (rejects a linear sum AND a
-            #     separable cross-pair sum-of-single-operand-nonlinearities).
+            # (a) the form must be genuinely NON-separable in its operands (rejects a linear sum AND a separable cross-pair sum-of-single-operand-nonlinearities).
             if float(np.std(resid)) < min_resid_frac * f_std:
                 return False
             if is_clf:
-                # (b') CLASSIFICATION: the relevance of a usable form to the CLASS indicator can live in
-                # the separable PART (e.g. div(abs(x0),sqrt(x1)) on the quadratic target has whole-form
-                # point-biserial ~0.47 but a non-separable-residual corr of only ~0.05). Gating on the
-                # residual corr (the regression discriminator) therefore starves the greedy of the
-                # genuinely usable form. Use the WHOLE-form point-biserial corr with the class indicator
-                # for relevance instead - a noise-pair form is ~0 here and still rejected, while the
-                # CV-logloss greedy is the final commit gate that rejects anything that does not
-                # generalise. Part (a) non-separability still rejects a trivial linear sum a logistic
-                # model already builds from the raws.
+                # (b') CLASSIFICATION: the relevance of a usable form to the CLASS indicator can live in the separable PART (e.g. div(abs(x0),sqrt(x1)) on the quadratic target
+                # has whole-form point-biserial ~0.47 but a non-separable-residual corr of only ~0.05). Gating on the residual corr (the regression discriminator) therefore
+                # starves the greedy of the genuinely usable form. Use the WHOLE-form point-biserial corr with the class indicator for relevance instead - a noise-pair form is ~0
+                # here and still rejected, while the CV-logloss greedy is the final commit gate that rejects anything that does not generalise. Part (a) non-separability still
+                # rejects a trivial linear sum a logistic model already builds from the raws.
                 return _abscorr(fv, _rel_y) >= min_resid_corr
             # (b) that joint structure must be RELEVANT to y (rejects a non-separable but useless form).
             return _abscorr(resid, _rel_y) >= min_resid_corr
@@ -711,9 +650,8 @@ def _retain_usable_pure_identical_inline_computation_standalone(_prep, max_base_
         n_rows = len(X)
         if n_rows > max_rows:
             _rng = np.random.default_rng(int(seed))
-            # R1: stratify the pool/CV row subsample on the target when the MRMR knob resolves ON
-            # (per-class for classification, y-quantile for regression) so a rare class / target tail
-            # is not dropped from the linear-usability recovery. Default-OFF path is byte-identical.
+            # R1: stratify the pool/CV row subsample on the target when the MRMR knob resolves ON (per-class for classification, y-quantile for regression) so a rare class /
+            # target tail is not dropped from the linear-usability recovery. Default-OFF path is byte-identical.
             from mlframe.feature_selection.filters._fe_subsample import _resolve_fe_subsample_stratify, stratified_subsample_idx
 
             if _resolve_fe_subsample_stratify(getattr(mrmr, "fe_subsample_stratify", None), y_cont, is_clf=is_clf):
@@ -867,23 +805,18 @@ def retain_usable_raw_columns(
 
     WHY THIS EXISTS (companion to :func:`retain_usable_pure_forms`)
     --------------------------------------------------------------
-    MRMR's Fleuret objective ranks raws by BINNED MI, which systematically UNDER-values a raw that is
-    linearly useful but whose marginal-MI estimate is small - e.g. the operands ``g``/``k`` of a WEAK
-    additive ratio term ``+ g/k`` in ``y = w*a**2/b + g/k + log(c)*sin(d)``: their binned MI is ~0.01-0.02
-    (below the relevance floor) yet their linear correlation with y is ~0.15-0.24 and a tree recovers the
-    ratio from them. The MI greedy drops both, the pure-form retention cannot rescue the pair (the clean
-    ``g/k`` engineered form is a pool-generation lottery - on some subsamples only monotone-warped variants
-    survive, whose joint residual is no longer linearly aligned with y), and the existing marginal-MI raw
-    re-attach also skips them (their MI is below the floor AND they are not operands of a surviving recipe).
-    The FE feature space then LOSES the g/k signal -> a downstream model scores BELOW raw-only (BUG3's
-    "FE harmful" mode; the I5 ratio_plus_trig case).
+    MRMR's Fleuret objective ranks raws by BINNED MI, which systematically UNDER-values a raw that is linearly useful but whose marginal-MI estimate is small - e.g.
+    the operands ``g``/``k`` of a WEAK additive ratio term ``+ g/k`` in ``y = w*a**2/b + g/k + log(c)*sin(d)``: their binned MI is ~0.01-0.02 (below the relevance
+    floor) yet their linear correlation with y is ~0.15-0.24 and a tree recovers the ratio from them. The MI greedy drops both, the pure-form retention cannot
+    rescue the pair (the clean ``g/k`` engineered form is a pool-generation lottery - on some subsamples only monotone-warped variants survive, whose joint residual
+    is no longer linearly aligned with y), and the existing marginal-MI raw re-attach also skips them (their MI is below the floor AND they are not operands of a
+    surviving recipe). The FE feature space then LOSES the g/k signal -> a downstream model scores BELOW raw-only (BUG3's "FE harmful" mode; the I5 ratio_plus_trig
+    case).
 
-    The discriminator is the SAME CV-MAE forward-selection wrapper :func:`usability_greedy` the module
-    already trusts, run over the RAW PASSTHROUGH candidates only: a raw with genuine linear signal lowers
-    the K-fold CV-MAE on a MAJORITY of folds, while a pure-noise raw (``e``) does not improve the average
-    CV-MAE and is rejected. Measured 2026-06-18: on the I5 case the greedy picks ``[a,c,b,g,k]`` (recovers
-    g,k, drops noise e and the interaction-only d); on the adversarial datasets it picks only the genuine
-    signal raws and rejects every noise operand (additive-linear: x3 dropped; case2: e dropped; single-pair:
+    The discriminator is the SAME CV-MAE forward-selection wrapper :func:`usability_greedy` the module already trusts, run over the RAW PASSTHROUGH candidates only:
+    a raw with genuine linear signal lowers the K-fold CV-MAE on a MAJORITY of folds, while a pure-noise raw (``e``) does not improve the average CV-MAE and is
+    rejected. Measured 2026-06-18: on the I5 case the greedy picks ``[a,c,b,g,k]`` (recovers g,k, drops noise e and the interaction-only d); on the adversarial
+    datasets it picks only the genuine signal raws and rejects every noise operand (additive-linear: x3 dropped; case2: e dropped; single-pair:
     c,d dropped). Returns ONLY raws NOT already in ``support_``; never touches engineered recipes.
     Best-effort: any failure returns ``[]`` and never disturbs the fit.
     """
@@ -921,9 +854,8 @@ def retain_usable_raw_columns(
             n_rows = len(X)
             if n_rows > max_rows:
                 _rng = np.random.default_rng(int(seed))
-                # R1: stratify the raw-passthrough row subsample on the target when the MRMR knob resolves
-                # ON. is_clf is detected locally (this probe otherwise treats y as continuous). Default-OFF
-                # path is byte-identical to the legacy uniform draw.
+                # R1: stratify the raw-passthrough row subsample on the target when the MRMR knob resolves ON. is_clf is detected locally (this probe otherwise treats y as
+                # continuous). Default-OFF path is byte-identical to the legacy uniform draw.
                 from ._fe_accuracy_gate import infer_classification
                 from ._fe_subsample import _resolve_fe_subsample_stratify, stratified_subsample_idx
 
@@ -942,10 +874,9 @@ def retain_usable_raw_columns(
         )
 
         _yv = _scrub(np.asarray(y_fit, dtype=_crit_np_dtype()))
-        # max_pairs=0 -> the pool builds ONLY the raw passthrough candidates and skips the expensive
-        # unary x unary x binary pair-form enumeration entirely. This pass uses raws only (below), so
-        # building pair forms just to discard them was pure waste - it ran the full FE pool on every
-        # continuous-y fit, blowing per-fit budgets. Raws-only keeps the linear-usability probe cheap.
+        # max_pairs=0 -> the pool builds ONLY the raw passthrough candidates and skips the expensive unary x unary x binary pair-form enumeration entirely. This pass uses
+        # raws only (below), so building pair forms just to discard them was pure waste - it ran the full FE pool on every continuous-y fit, blowing per-fit budgets.
+        # Raws-only keeps the linear-usability probe cheap.
         pool = build_usability_candidate_pool(
             X_fit,
             _yv,
@@ -953,9 +884,8 @@ def retain_usable_raw_columns(
             max_pairs=0,
             max_per_pair=8,
         )
-        # RAW PASSTHROUGHS ONLY: the CV-MAE greedy over the raw columns is the linear-usability probe that
-        # MI is blind to. Engineered pair forms are handled by retain_usable_pure_forms; mixing them in
-        # here would let the greedy spend its budget on a composite instead of surfacing the under-ranked raw.
+        # RAW PASSTHROUGHS ONLY: the CV-MAE greedy over the raw columns is the linear-usability probe that MI is blind to. Engineered pair forms are handled by
+        # retain_usable_pure_forms; mixing them in here would let the greedy spend its budget on a composite instead of surfacing the under-ranked raw.
         raws = [c for c in pool if getattr(c, "recipe", None) is None]
         if len(raws) < 2:
             return []

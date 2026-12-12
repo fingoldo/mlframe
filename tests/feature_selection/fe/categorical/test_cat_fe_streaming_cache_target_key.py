@@ -1,12 +1,9 @@
 """Regression: the cat-FE streaming marginal-MI cache must key on the TARGET.
 
-The cached value is ``MI(X; Y)``. ``_column_signature`` captures only X's
-bincount, so before the fix two fits with an identical X distribution but a
-different / relabelled Y collided and the stale cached MI was reused -- the
-column was then mis-pruned by ``marginal_floor``. The fix folds a content
-signature of the (discretized) target into the cache and refuses reuse when it
-changes. These tests exercise the real ``_restore_cached_marginal_mis`` /
-``_target_signature`` helpers.
+The cached value is ``MI(X; Y)``. ``_column_signature`` captures only X's bincount, so before the fix two fits with an identical X distribution but a different
+/ relabelled Y collided and the stale cached MI was reused -- the column was then mis-pruned by ``marginal_floor``. The fix folds a content signature of the
+(discretized) target into the cache and refuses reuse when it changes. These tests exercise the real ``_restore_cached_marginal_mis`` / ``_target_signature``
+helpers.
 """
 
 from __future__ import annotations
@@ -33,8 +30,7 @@ def _build_cache(X: np.ndarray, y: np.ndarray, cached_mi: float) -> dict:
 def test_changed_target_invalidates_cached_marginal_mi():
     """Same X distribution, different Y -> stale MI must NOT be reused.
 
-    Pre-fix this returned ``reusable=True`` and served the cached MI=0.0,
-    silently dropping a column that perfectly predicts the new target.
+    Pre-fix this returned ``reusable=True`` and served the cached MI=0.0, silently dropping a column that perfectly predicts the new target.
     """
     X = np.array([0, 1] * 50, dtype=np.int64)
     fd = X.reshape(-1, 1)

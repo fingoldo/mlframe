@@ -1,14 +1,10 @@
 """Per-column scorer AUTO-SELECTION for hybrid orth-poly FE.
 
-Runs all dependence scorers (plug-in / KSG / copula / dCor / HSIC) on every
-engineered column under a small bootstrap budget and picks the per-column
-scorer with the highest lower confidence bound (``mean - 1.96 * std``), using
-its score for cross-column ranking + selection. The per-column dispatch
-matches each engineered column to its best estimator without requiring the
-user to specify which family of signal they expect.
+Runs all dependence scorers (plug-in / KSG / copula / dCor / HSIC) on every engineered column under a small bootstrap budget and picks the per-column scorer
+with the highest lower confidence bound (``mean - 1.96 * std``), using its score for cross-column ranking + selection. The per-column dispatch matches each
+engineered column to its best estimator without requiring the user to specify which family of signal they expect.
 
-The ensemble-of-scorers rank-fusion path lives in the parent module
-``_orthogonal_scorer_auto_fe`` and reuses the ``_score_*`` scorers here.
+The ensemble-of-scorers rank-fusion path lives in the parent module ``_orthogonal_scorer_auto_fe`` and reuses the ``_score_*`` scorers here.
 """
 from __future__ import annotations
 
@@ -47,21 +43,17 @@ __all__ = [
     "hybrid_orth_mi_auto_scorer_fe_with_recipes",
 ]
 
-# Canonical scorer identifiers used in the auto-selection table. HSIC joined
-# the pool as kernel-based dependence with the same iff-independence guarantee
-# dCor offers but at a bandwidth-tuned length scale - complementary to dCor on
-# sharp local non-linearities and high-frequency oscillation. Adding HSIC is
-# back-compat: callers that pinned the legacy 4-tuple via
-# ``fe_hybrid_orth_ensemble_scorers`` keep the old behaviour; the auto pool
-# picks HSIC when its bootstrap LCB dominates the other four.
+# Canonical scorer identifiers used in the auto-selection table. HSIC joined the pool as kernel-based dependence with the same iff-independence guarantee dCor
+# offers but at a bandwidth-tuned length scale - complementary to dCor on sharp local non-linearities and high-frequency oscillation. Adding HSIC is back-compat:
+# callers that pinned the legacy 4-tuple via ``fe_hybrid_orth_ensemble_scorers`` keep the old behaviour; the auto pool picks HSIC when its bootstrap LCB dominates
+# the other four.
 SCORER_NAMES = ("plug_in", "ksg", "copula", "dcor", "hsic", "xi", "tail_dep")
 
 def _score_plug_in(x: np.ndarray, y: np.ndarray, *, nbins: int = 10) -> float:
     """Plug-in quantile-binned MI(x; y) - the Layer 21 scorer.
 
-    Routes through ``_mi_classif_batch`` on a single column. Returns 0.0
-    on degenerate inputs (constant column / empty y); this is the same
-    convention the Layer 21 batch path uses.
+    Routes through ``_mi_classif_batch`` on a single column. Returns 0.0 on degenerate inputs (constant column / empty y); this is the same convention the Layer 21
+    batch path uses.
     """
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
@@ -72,14 +64,11 @@ def _score_plug_in(x: np.ndarray, y: np.ndarray, *, nbins: int = 10) -> float:
         return 0.0
     y_arr = np.asarray(y).ravel()
     if not np.issubdtype(y_arr.dtype, np.integer):
-        # Was a bare `y_arr.astype(np.int64)` - TRUNCATES,
-        # does not densify - the exact B-18 bug class, reintroduced because this function was carved into
-        # this sibling file BEFORE the later fix pass for that class, which patched the parent
-        # module but never followed the split here. A fractional low-cardinality y (e.g. [0.1, 0.2, ...])
-        # perfectly separated by x truncates to all-0.0 -> MI=0.0 instead of the correct densified MI.
-        # _mi_classif_batch's sklearn fallback handles float y via class binning; the numba dispatch needs
-        # int64 y. Densify via np.unique(return_inverse=True) if all unique values fit (small-cardinality
-        # classif target), matching every sibling scorer file's _coerce_y_int64 convention.
+        # Was a bare `y_arr.astype(np.int64)` - TRUNCATES, does not densify - the exact B-18 bug class, reintroduced because this function was carved into this sibling
+        # file BEFORE the later fix pass for that class, which patched the parent module but never followed the split here. A fractional low-cardinality y (e.g. [0.1,
+        # 0.2, ...]) perfectly separated by x truncates to all-0.0 -> MI=0.0 instead of the correct densified MI. _mi_classif_batch's sklearn fallback handles float y via
+        # class binning; the numba dispatch needs int64 y. Densify via np.unique(return_inverse=True) if all unique values fit (small-cardinality classif target),
+        # matching every sibling scorer file's _coerce_y_int64 convention.
         uniq = np.unique(y_arr[np.isfinite(y_arr)] if y_arr.dtype.kind in "fc" else y_arr)
         if uniq.size <= 32:
             _, y_arr = np.unique(y_arr, return_inverse=True)
@@ -92,8 +81,7 @@ def _score_plug_in(x: np.ndarray, y: np.ndarray, *, nbins: int = 10) -> float:
 def _score_ksg(x: np.ndarray, y: np.ndarray, *, n_neighbors: int = 3, random_state: int = 0) -> float:
     """KSG / k-NN MI(x; y) - Layer 65's Kraskov estimator.
 
-    Delegates to the ``_ksg_mi_batch`` helper in the Layer 65 module so
-    the discrete-vs-continuous y routing stays consistent.
+    Delegates to the ``_ksg_mi_batch`` helper in the Layer 65 module so the discrete-vs-continuous y routing stays consistent.
     """
     from ._orthogonal_ksg_mi_fe import _ksg_mi_batch
 
@@ -134,9 +122,8 @@ def _score_hsic(x: np.ndarray, y: np.ndarray, *, n_sample: int = 500, random_sta
     ))
 
 def _score_xi(x: np.ndarray, y: np.ndarray, *, random_state: int = 0) -> float:
-    """Chatterjee's Xi rank correlation - Layer 72's sort-then-walk dependence measure, distinct
-    from every distance/kernel/binning scorer above (catches high-frequency oscillatory signal a
-    fixed-scale scorer averages away)."""
+    """Chatterjee's Xi rank correlation - Layer 72's sort-then-walk dependence measure, distinct from every distance/kernel/binning scorer above (catches
+    high-frequency oscillatory signal a fixed-scale scorer averages away)."""
     from ._orthogonal_xi_fe import xi_correlation
 
     return float(xi_correlation(
@@ -144,11 +131,9 @@ def _score_xi(x: np.ndarray, y: np.ndarray, *, random_state: int = 0) -> float:
     ))
 
 def _score_tail_dep(x: np.ndarray, y: np.ndarray, *, q: float = 0.95, n_perm: int = 50, random_state: int = 0) -> float:
-    """Tail-dependence coefficient - Layer 73's co-exceedance-rate scorer, distinct from every
-    scorer above (catches a column co-dependent with y ONLY in their joint extreme tail, diluted
-    to a middling value by the full-distribution copula-MI average). Takes the max of the upper
-    and lower tail-dependence coefficients since the extreme co-movement's sign is not known a
-    priori."""
+    """Tail-dependence coefficient - Layer 73's co-exceedance-rate scorer, distinct from every scorer above (catches a column co-dependent with y ONLY in their joint
+    extreme tail, diluted to a middling value by the full-distribution copula-MI average). Takes the max of the upper and lower tail-dependence coefficients since
+    the extreme co-movement's sign is not known a priori."""
     from ._orthogonal_tail_dependence_fe import tail_dependence_score
 
     x_arr = np.asarray(x).ravel()
@@ -178,11 +163,8 @@ def _dispatch_scorer(name, x_vec, y_vec, seed, *, nbins, n_neighbors, copula_n_b
 def _compute_lcb(values: np.ndarray) -> float:
     """LCB = mean - 1.96 * std (95 % lower confidence bound).
 
-    Returns the mean alone when only one sample is available (std is
-    undefined). Floored at 0.0 because every backing scorer is a
-    non-negative dependence measure - a negative LCB only means the
-    bootstrap variance dominates the mean, in which case 0 is the
-    right "no detectable signal" reading.
+    Returns the mean alone when only one sample is available (std is undefined). Floored at 0.0 because every backing scorer is a non-negative dependence measure -
+    a negative LCB only means the bootstrap variance dominates the mean, in which case 0 is the right "no detectable signal" reading.
     """
     arr = np.asarray(values, dtype=_crit_np_dtype()).ravel()
     if arr.size == 0:
@@ -190,8 +172,7 @@ def _compute_lcb(values: np.ndarray) -> float:
     if arr.size == 1:
         return max(0.0, float(arr[0]))
     mean = float(np.mean(arr))
-    # Use ddof=1 (sample std) so the LCB is unbiased for the bootstrap
-    # variance estimate, matching Layer 62's bootstrap-LCB convention.
+    # Use ddof=1 (sample std) so the LCB is unbiased for the bootstrap variance estimate, matching Layer 62's bootstrap-LCB convention.
     std = float(np.std(arr, ddof=1))
     return max(0.0, mean - 1.96 * std)
 
@@ -214,22 +195,16 @@ def _bootstrap_subsample_indices(
 ) -> list:
     """Build ``n_boot`` deterministic row-index sets for the bootstrap.
 
-    Each set is a uniform random subsample WITHOUT replacement of size
-    ``max(50, n // 2)`` - subsampling-without-replacement is the
-    "m-out-of-n bootstrap" (Politis & Romano 1994) and is the standard
-    choice for variance estimation when the underlying scorer is itself
-    biased on small samples (KSG / dCor both are).
+    Each set is a uniform random subsample WITHOUT replacement of size ``max(50, n // 2)`` - subsampling-without-replacement is the "m-out-of-n bootstrap" (Politis
+    & Romano 1994) and is the standard choice for variance estimation when the underlying scorer is itself biased on small samples (KSG / dCor both are).
 
-    Returns a list of length ``n_boot`` of 1-D ``np.ndarray[int64]`` row
-    indices; deterministic given ``random_state`` so the LCB table
-    replays bit-equal.
+    Returns a list of length ``n_boot`` of 1-D ``np.ndarray[int64]`` row indices; deterministic given ``random_state`` so the LCB table replays bit-equal.
     """
     rng = np.random.default_rng(int(random_state))
     sub_n = max(50, n // 2)
     if sub_n >= n:
-        # Tiny-fixture fallback: the bootstrap collapses to ``n_boot``
-        # identical full-population draws - LCB equals the mean, which
-        # is still a valid (if conservative) ordering criterion.
+        # Tiny-fixture fallback: the bootstrap collapses to ``n_boot`` identical full-population draws - LCB equals the mean, which is still a valid (if conservative)
+        # ordering criterion.
         return [np.arange(n, dtype=np.int64) for _ in range(int(n_boot))]
     out = []
     for _ in range(int(n_boot)):
@@ -281,7 +256,8 @@ def _bootstrap_lcb_per_scorer(x_full: np.ndarray, y_arr: np.ndarray, boot_idx: l
 def _device_block(block: np.ndarray) -> "object | None":
     """The resample's columns as one ``(k, n)`` block on the device, built once for every scorer that takes a resident block (xi, copula MI, tail dependence), or ``None`` when none of them is routed to the device for this row count.
 
-    The ``(n, k)`` block is uploaded as it is and transposed on the device by the coalesced tiled kernel: transposing it on the host cost 14 ms at 30000 rows and 134 ms at 100000 for each scorer that did it."""
+    The ``(n, k)`` block is uploaded as it is and transposed on the device by the coalesced tiled kernel: transposing it on the host cost 14 ms at 30000 rows and 134 ms at 100000 for each scorer that did it.
+    """
     if block.dtype != np.float32 or not np.isfinite(block).all():
         return None
     if not _device_block_wanted(int(block.shape[0])):
@@ -539,7 +515,8 @@ _BOOTSTRAP_BLOCK_BYTES = 64 * 1024 * 1024
 
 def _batched_bootstrap_values_in_column_blocks(columns: list, y_arr: np.ndarray, boot_idx: list, random_state: int, hyper: dict, tags: "list | None" = None) -> "dict | None":
     """:func:`_batched_bootstrap_values` over column blocks sized by ``_BOOTSTRAP_BLOCK_BYTES``: the scorers are column-separable (each column's value depends on that column, the resample and its seed
-    only), so the blocks laid side by side are the values of one call, and the host and the device never hold more than one block of each resample (a 1000-column frame of a million rows was a 4 GB block)."""
+    only), so the blocks laid side by side are the values of one call, and the host and the device never hold more than one block of each resample (a 1000-column frame of a million rows was a 4 GB block).
+    """
     if not columns:
         return None
     itemsize = int(np.dtype(_crit_np_dtype()).itemsize)
@@ -603,18 +580,11 @@ def _bootstrap_lcb_tables(columns: list, y_arr: np.ndarray, boot_idx: list, rand
 
 def _per_scorer_headroom_scales(source_lcb: dict, raw_cols: list) -> tuple:
     """Per-scorer ``(max, scale)`` dicts over the raw source columns' LCBs, used to normalise engineered LCBs."""
-    # Per-scorer normalisation constant: each scorer is on a different
-    # natural scale (plug-in MI in nats, KSG MI in nats but with k-NN
-    # bias correction, copula MI in nats on rank-uniform pairs, dCor on
-    # [0, 1]). Comparing raw LCBs across scorers systematically favours
-    # whichever scorer has the larger natural support (dCor's [0, 1]
-    # dominates plug-in MI capped near H(Y)). We normalise each scorer's
-    # LCB by the MAX LCB it achieves on the raw_X source columns under
-    # the same bootstrap - this is the per-scorer "headroom" against
-    # the strongest raw signal available, which is the right ratio to
-    # compare cross-scorer. Equivalent to asking "how close did this
-    # scorer get to the strongest raw-signal LCB it could possibly hit"
-    # rather than "which scorer's natural support is largest".
+    # Per-scorer normalisation constant: each scorer is on a different natural scale (plug-in MI in nats, KSG MI in nats but with k-NN bias correction, copula MI in
+    # nats on rank-uniform pairs, dCor on [0, 1]). Comparing raw LCBs across scorers systematically favours whichever scorer has the larger natural support (dCor's
+    # [0, 1] dominates plug-in MI capped near H(Y)). We normalise each scorer's LCB by the MAX LCB it achieves on the raw_X source columns under the same bootstrap -
+    # this is the per-scorer "headroom" against the strongest raw signal available, which is the right ratio to compare cross-scorer. Equivalent to asking "how close
+    # did this scorer get to the strongest raw-signal LCB it could possibly hit" rather than "which scorer's natural support is largest".
     per_scorer_max = {}
     for s in SCORER_NAMES:
         max_s = max(
@@ -656,37 +626,28 @@ def select_best_scorer_per_column(
         * LCB(s, E) = ``mean - 1.96 * std`` over the bootstrap.
     * Best scorer for ``E`` = ``argmax_s LCB(s, E)``.
     * Best LCB for ``E`` = the chosen scorer's LCB.
-    * Uplift for ``E`` = ``LCB(E) / LCB(source(E))`` under the SAME
-      best-scorer choice (so the uplift is comparable across scorers -
-      see Layer 62 for the bootstrap-LCB justification).
+    * Uplift for ``E`` = ``LCB(E) / LCB(source(E))`` under the SAME best-scorer choice (so the uplift is comparable across scorers - see Layer 62 for the
+      bootstrap-LCB justification).
 
     Parameters
     ----------
     raw_X : DataFrame
-        Original source columns (used to compute the per-source baseline
-        under each scorer). Positionally aligned with ``y``.
+        Original source columns (used to compute the per-source baseline under each scorer). Positionally aligned with ``y``.
     engineered_X : DataFrame
-        Output of :func:`generate_univariate_basis_features`. Column
-        names must carry the ``"{source}__{basis_code}{degree}"`` suffix
-        so the baseline can be looked up by source.
+        Output of :func:`generate_univariate_basis_features`. Column names must carry the ``"{source}__{basis_code}{degree}"`` suffix so the baseline can be looked up
+        by source.
     y : array-like (n,)
-        Target. Discrete or continuous - each scorer handles its own
-        routing.
+        Target. Discrete or continuous - each scorer handles its own routing.
     n_boot : int
-        Number of bootstrap (m-out-of-n) subsamples per scorer per
-        column. Five is the recommended floor: smaller and the variance
-        estimate is too noisy for the LCB to discriminate scorers;
-        larger and the cost climbs ~linearly without proportionate
-        accuracy gain at typical SNR.
+        Number of bootstrap (m-out-of-n) subsamples per scorer per column. Five is the recommended floor: smaller and the variance estimate is too noisy for the LCB to
+        discriminate scorers; larger and the cost climbs ~linearly without proportionate accuracy gain at typical SNR.
     random_state : int
         Deterministic bootstrap seed.
 
     Returns
     -------
-    DataFrame with one row per engineered column and columns
-    ``[engineered_col, source_col, best_scorer, lcb, baseline_lcb,
-    uplift, lcb_per_scorer]``. ``lcb_per_scorer`` is a dict mapping each
-    scorer name to its LCB on the engineered column (useful for diagnostics
+    DataFrame with one row per engineered column and columns ``[engineered_col, source_col, best_scorer, lcb, baseline_lcb, uplift, lcb_per_scorer]``.
+    ``lcb_per_scorer`` is a dict mapping each scorer name to its LCB on the engineered column (useful for diagnostics
     + downstream cross-scorer audit).
     """
     if len(raw_X) != len(engineered_X):
@@ -711,8 +672,7 @@ def select_best_scorer_per_column(
     _scorer_call = bound_scorer_dispatch(nbins=nbins, n_neighbors=n_neighbors, copula_n_bins=copula_n_bins, dcor_n_sample=dcor_n_sample)
 
     _batch_hyper = {"nbins": nbins, "n_neighbors": n_neighbors, "copula_n_bins": copula_n_bins, "dcor_n_sample": dcor_n_sample, "n_jobs": n_jobs}
-    # Per-source baseline: { source_col: { scorer: lcb } }. Computed
-    # ONCE per source - many engineered columns share the same source.
+    # Per-source baseline: { source_col: { scorer: lcb } }. Computed ONCE per source - many engineered columns share the same source.
     from ._fe_frame_device_store import frame_tags
 
     source_tables = _bootstrap_lcb_tables([raw_X[src].to_numpy(dtype=_crit_np_dtype()) for src in raw_cols], y_arr, boot_idx, random_state, _scorer_call, n_jobs, _batch_hyper, frame_tags(raw_X, raw_cols))  # the frame store holds the raw columns of the fit: a resample is cut from them on the device
@@ -767,18 +727,13 @@ def score_features_by_auto_scorer_uplift(
 ) -> pd.DataFrame:
     """Score engineered columns under the per-column best-scorer choice.
 
-    Thin alias of :func:`select_best_scorer_per_column` that re-emits the
-    table under the column names downstream gates expect: the LCB +
-    uplift columns are renamed to ``engineered_mi`` / ``baseline_mi``
-    so Layer 21 / 65 / 66 / 67 reuse the same selection helpers.
-    The values are dependence-measure LCBs (not MI in nats), but the
-    ranking semantics are identical (higher = better).
+    Thin alias of :func:`select_best_scorer_per_column` that re-emits the table under the column names downstream gates expect: the LCB + uplift columns are renamed
+    to ``engineered_mi`` / ``baseline_mi`` so Layer 21 / 65 / 66 / 67 reuse the same selection helpers. The values are dependence-measure LCBs (not MI in nats), but
+    the ranking semantics are identical (higher = better).
 
     Returns
     -------
-    DataFrame with columns ``[engineered_col, source_col, baseline_mi,
-    engineered_mi, uplift, best_scorer, lcb_per_scorer]`` sorted by
-    ``uplift`` descending.
+    DataFrame with columns ``[engineered_col, source_col, baseline_mi, engineered_mi, uplift, best_scorer, lcb_per_scorer]`` sorted by ``uplift`` descending.
     """
     raw_table = select_best_scorer_per_column(
         raw_X, engineered_X, y,
@@ -854,16 +809,13 @@ def hybrid_orth_mi_auto_scorer_fe(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Auto-scorer variant of :func:`hybrid_orth_mi_fe`.
 
-    Generates the orth-poly basis expansion, runs the per-column AUTO-
-    scorer selection (bootstrap LCB across {plug-in, KSG, copula, dCor}),
-    then applies the same two-gate selection as Layer 21 / 65 / 66 / 67:
+    Generates the orth-poly basis expansion, runs the per-column AUTO-scorer selection (bootstrap LCB across {plug-in, KSG, copula, dCor}), then applies the same
+    two-gate selection as Layer 21 / 65 / 66 / 67:
     (1) uplift >= ``min_uplift``, (2) engineered_mi >=
-    ``min_abs_mi_frac * max(raw_baseline_mi)`` plus the MAD-noise floor,
-    then top-K by uplift.
+    ``min_abs_mi_frac * max(raw_baseline_mi)`` plus the MAD-noise floor, then top-K by uplift.
 
-    The auto-scorer win: heterogeneous frames (some smooth columns, some
-    heavy-tailed, some non-monotone) get the RIGHT scorer per column
-    without the user having to know which signal family lives where.
+    The auto-scorer win: heterogeneous frames (some smooth columns, some heavy-tailed, some non-monotone) get the RIGHT scorer per column without the user having to
+    know which signal family lives where.
 
     Returns
     -------
@@ -893,11 +845,10 @@ def hybrid_orth_mi_auto_scorer_fe(
     )
     if scores.empty:
         return X, scores
-    # Two-gate selection identical to Layers 65 / 66 / 67 for cross-layer parity. Every row is scored by ITS column's chosen scorer, and the
-    # scorers' scales differ (KSG MI in nats, dCor in [0, 1], HSIC near 0.05), so the absolute floors are taken within each scorer's rows, the
-    # same-scale comparison a single-scorer layer makes. One pooled floor over mixed scales rejected every candidate of a small pool (a dCor of
-    # 0.25 lifts the MAD floor over an HSIC of 0.04): a 3-column frame with a squared signal emitted nothing under basis='auto', and under
-    # basis='hermite' lost the true x1__He2 to the floor its own x1__He3 dCor raised.
+    # Two-gate selection identical to Layers 65 / 66 / 67 for cross-layer parity. Every row is scored by ITS column's chosen scorer, and the scorers' scales differ
+    # (KSG MI in nats, dCor in [0, 1], HSIC near 0.05), so the absolute floors are taken within each scorer's rows, the same-scale comparison a single-scorer layer
+    # makes. One pooled floor over mixed scales rejected every candidate of a small pool (a dCor of 0.25 lifts the MAD floor over an HSIC of 0.04): a 3-column frame
+    # with a squared signal emitted nothing under basis='auto', and under basis='hermite' lost the true x1__He2 to the floor its own x1__He3 dCor raised.
     abs_floor = pd.Series(0.0, index=scores.index)
     for rows in scores.groupby("best_scorer", dropna=False).groups.values():
         abs_floor.loc[rows] = _abs_mi_floor(scores.loc[rows, "baseline_mi"].to_numpy(), scores.loc[rows, "engineered_mi"].to_numpy(), float(min_abs_mi_frac))
@@ -925,14 +876,10 @@ def hybrid_orth_mi_auto_scorer_fe_with_recipes(
     copula_n_bins: int = 20,
     dcor_n_sample: int = 500,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_auto_scorer_fe` plus a list of
-    ``orth_univariate`` recipes - one per appended column - so
-    ``MRMR.transform`` can recompute each engineered column on test data
-    without re-running the auto-scorer selection.
+    """Same as :func:`hybrid_orth_mi_auto_scorer_fe` plus a list of ``orth_univariate`` recipes - one per appended column - so ``MRMR.transform`` can recompute each
+    engineered column on test data without re-running the auto-scorer selection.
 
-    Recipes are byte-identical to Layer 21 because the engineered VALUES
-    are byte-identical - only the SCORING (and therefore the selection)
-    differs.
+    Recipes are byte-identical to Layer 21 because the engineered VALUES are byte-identical - only the SCORING (and therefore the selection) differs.
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column
@@ -971,10 +918,8 @@ def hybrid_orth_mi_auto_scorer_fe_with_recipes(
                 name,
             )
             continue
-        # Freeze the fit-time basis-preprocess params
-        # (the B-17 fix, applied to the parent module's ensemble builder but never followed into this
-        # carved-out sibling) so MRMR.transform() on a row-sliced/distribution-shifted test frame replays
-        # the fit-time z-score/min-max axis instead of silently refitting it.
+        # Freeze the fit-time basis-preprocess params (the B-17 fix, applied to the parent module's ensemble builder but never followed into this carved-out sibling) so
+        # MRMR.transform() on a row-sliced/distribution-shifted test frame replays the fit-time z-score/min-max axis instead of silently refitting it.
         _pp = None
         try:
             _col_full = np.asarray(X[src].to_numpy(), dtype=np.float64)  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)

@@ -2,11 +2,9 @@
 
 SHAP attribution on a full model divides credit among all features jointly; when a few strong
 features explain most of the target, genuinely-predictive weak features receive small mean|phi| not
-because they carry no signal but because the strong features absorb the shared credit. This module
-runs a SECOND SHAP pass on pass-1's residuals - the strong features' signal is already explained
-away there, so weak features become the dominant explanators of what remains and earn full credit
-(boosting's insight applied to attribution rather than prediction). Carved out of
-``_shap_proxied_fit.py`` to keep it under the 1k LOC ceiling.
+because they carry no signal but because the strong features absorb the shared credit. This module runs a SECOND SHAP pass on pass-1's residuals - the strong
+features' signal is already explained away there, so weak features become the dominant explanators of what remains and earn full credit (boosting's insight
+applied to attribution rather than prediction). Carved out of ``_shap_proxied_fit.py`` to keep it under the 1k LOC ceiling.
 """
 
 from __future__ import annotations
@@ -45,11 +43,9 @@ def compute_residual_target(phi: np.ndarray, base: np.ndarray, y_phi: np.ndarray
     pass) because it's exactly the full-coalition proxy margin pass 1 already computed.
 
     Classification: the pseudo-residual of logistic loss ``y - sigmoid(margin)``. ``margin_pred =
-    base + phi.sum(axis=1)`` is already log-odds (TreeSHAP on a binary xgboost classifier attributes
-    margin space, and ``base`` is the margin base value), but a discrete ``{0,1}`` label has no
-    finite log-odds target - so instead of an ``inverse-sigmoid(clip(y))`` infinity-handling hack,
-    this uses the standard boosting gradient-of-logloss residual: bounded, continuous, exactly what
-    a boosting step would fit next.
+    base + phi.sum(axis=1)`` is already log-odds (TreeSHAP on a binary xgboost classifier attributes margin space, and ``base`` is the margin base value), but a
+    discrete ``{0,1}`` label has no finite log-odds target - so instead of an ``inverse-sigmoid(clip(y))`` infinity-handling hack, this uses the standard boosting
+    gradient-of-logloss residual: bounded, continuous, exactly what a boosting step would fit next.
     """
     margin_pred = np.asarray(base, dtype=np.float64) + phi.sum(axis=1)  # Intentional float64: SHAP residual statistic compared at full precision against the honest loss
     y_arr = np.asarray(y_phi, dtype=np.float64)  # Intentional float64: SHAP residual statistic compared at full precision against the honest loss
@@ -60,11 +56,10 @@ def compute_residual_target(phi: np.ndarray, base: np.ndarray, y_phi: np.ndarray
 
 def gate_by_residual_magnitude(consistent: np.ndarray, importance2: np.ndarray) -> float:
     """Clear in place every ``consistent`` column whose pass-2 mean|phi2| is not above the family-wise noise ceiling; returns the ceiling."""
-    # Family-wise magnitude gate (Bonferroni-style, no tuned constant). The fold-rank gate alone is NOT
-    # a noise test: the 3 OOF folds train on overlapping data so a noise column's fold ranks are strongly
-    # correlated, and measured on p=3000 pure-strong / mixed beds 49 columns cleared a 3*top_k pool in all
-    # folds with pass 2 explaining NO residual variance (std after >= std before). A column must also exceed
-    # the largest value expected from n_cols noise draws at family-wise alpha=0.05, median + sqrt(2 ln(n/alpha)) * 1.4826 * MAD of
+    # Family-wise magnitude gate (Bonferroni-style, no tuned constant). The fold-rank gate alone is NOT a noise test: the 3 OOF folds train on overlapping data so a
+    # noise column's fold ranks are strongly correlated, and measured on p=3000 pure-strong / mixed beds 49 columns cleared a 3*top_k pool in all folds with pass 2
+    # explaining NO residual variance (std after >= std before). A column must also exceed the largest value expected from n_cols noise draws at family-wise
+    # alpha=0.05, median + sqrt(2 ln(n/alpha)) * 1.4826 * MAD of
     # mean|phi2| (alpha=1 alone, i.e. sqrt(2 ln n), still let one noise column through on 2 of 3 pure-strong seeds).
     magnitude_floor = residual_magnitude_floor(importance2)
     consistent &= importance2 > magnitude_floor
@@ -116,10 +111,9 @@ def _residual_regression_template(self: Any) -> Any:
     """Build the regression booster template pass 2 fits on the continuous residual target."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
 
-    # Pass 2 ALWAYS runs as a REGRESSION booster on continuous residuals, regardless of the outer
-    # task: a classifier fit on a continuous pseudo-residual target would misinterpret it as discrete
-    # labels. When the caller supplied a custom classifier, derive an xgboost regressor with the same
-    # tree budget rather than attempt a generic classifier->regressor clone.
+    # Pass 2 ALWAYS runs as a REGRESSION booster on continuous residuals, regardless of the outer task: a classifier fit on a continuous pseudo-residual target would
+    # misinterpret it as discrete labels. When the caller supplied a custom classifier, derive an xgboost regressor with the same tree budget rather than attempt a
+    # generic classifier->regressor clone.
     if self.model is not None:
         _n_est_raw = getattr(self.model, "n_estimators", None)
         n_est = int(_n_est_raw) if _n_est_raw is not None else 300
@@ -174,20 +168,16 @@ def run_residual_pass(
 ) -> tuple:
     """Second SHAP pass on pass-1's residual; returns ``(rescue_proxy_idx, blend_importance, protected_working_cols)``.
 
-    MUST be called on the PRE-prescreen ``phi``/``X_proxy`` (rescue only helps if it can save a
-    column the prescreen would otherwise cut - computing it post-prescreen would be too late for
-    the cut it is meant to rescue from). ``unit_to_members`` entries at this point are WORKING-space
-    column positions - the same space ``within_cluster_refine``'s ``member_cols``/``protected_cols``
-    consume - so ``protected_working_cols`` needs no further remapping downstream.
+    MUST be called on the PRE-prescreen ``phi``/``X_proxy`` (rescue only helps if it can save a column the prescreen would otherwise cut - computing it
+    post-prescreen would be too late for the cut it is meant to rescue from). ``unit_to_members`` entries at this point are WORKING-space column positions - the
+    same space ``within_cluster_refine``'s ``member_cols``/``protected_cols`` consume - so ``protected_working_cols`` needs no further remapping downstream.
 
     ``rescue_proxy_idx`` (``residual_merge="rescue"``): top ``residual_top_k`` proxy columns by
     mean|phi2|, to be unioned into the prescreen keep-set as a fourth member (alongside top-K,
     noise-floor rescue, and su_seeded rescue).
 
-    ``blend_importance`` (``residual_merge="blend"``): ``phi1_importance + residual_lambda *
-    phi2_importance_aligned`` (full ``n_proxy``-length vector, zero contribution from excluded
-    columns) for the prescreen's RANKING order only - the search/coalition proxy always consumes
-    raw phi1, never this blended vector.
+    ``blend_importance`` (``residual_merge="blend"``): ``phi1_importance + residual_lambda * phi2_importance_aligned`` (full ``n_proxy``-length vector, zero
+    contribution from excluded columns) for the prescreen's RANKING order only - the search/coalition proxy always consumes raw phi1, never this blended vector.
     """
     n_passes = _validate_residual_params(self)
     rescue_proxy_idx: set = set()

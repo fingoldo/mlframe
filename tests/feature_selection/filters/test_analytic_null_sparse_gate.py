@@ -1,7 +1,6 @@
 """Regression: the analytic batched FE noise gate must only trust the G-test tail to REJECT where
-the chi-square asymptotic is valid. On a sparse / high-cardinality contingency table
-(analytic_null_applicable False) the analytic p is unreliable, so a genuine-signal candidate must be
-KEPT, not zeroed. Pre-fix the gate ran the chi-square unconditionally and could reject on an invalid test.
+the chi-square asymptotic is valid. On a sparse / high-cardinality contingency table (analytic_null_applicable False) the analytic p is unreliable, so a
+genuine-signal candidate must be KEPT, not zeroed. Pre-fix the gate ran the chi-square unconditionally and could reject on an invalid test.
 """
 
 from __future__ import annotations
@@ -29,8 +28,7 @@ def test_sparse_high_cardinality_candidate_not_rejected():
 
 
 def test_dense_table_still_rejects_pure_noise():
-    """Where the asymptotic IS valid (large n past the min-n floor, low cardinality), a ~zero-MI
-    candidate is still rejected."""
+    """Where the asymptotic IS valid (large n past the min-n floor, low cardinality), a ~zero-MI candidate is still rejected."""
     n = 60000
     rng = np.random.default_rng(1)
     disc = rng.integers(0, 4, size=(n, 1)).astype(np.int64)

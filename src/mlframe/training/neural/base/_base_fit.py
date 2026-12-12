@@ -1,9 +1,7 @@
 """Fit mixin carved out of ``neural.base``.
 
-``_FitMixin`` holds the single cohesive training run (``_fit_common``) plus
-the ``fit`` / ``partial_fit`` wrappers. It operates purely on ``self`` so the
-estimator mixes it in unchanged. Live trainer/accelerator objects set here are
-dropped on pickle by the estimator's ``__getstate__`` (see ``base``).
+``_FitMixin`` holds the single cohesive training run (``_fit_common``) plus the ``fit`` / ``partial_fit`` wrappers. It operates purely on ``self`` so the
+estimator mixes it in unchanged. Live trainer/accelerator objects set here are dropped on pickle by the estimator's ``__getstate__`` (see ``base``).
 """
 from __future__ import annotations
 
@@ -35,9 +33,8 @@ def _eval_set_or_empty(fit_params: dict) -> Any:
 class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
     """Common fit / partial_fit training run for the estimator.
 
-    The fit-time categorical / embedding-text feature-prep methods
-    (``_encode_emb_text_fit`` / ``_factorize_cats_fit`` / ``_apply_cat_codes``)
-    live in :class:`._base_fit_prep._FitPrepMixin`, inherited here.
+    The fit-time categorical / embedding-text feature-prep methods (``_encode_emb_text_fit`` / ``_factorize_cats_fit`` / ``_apply_cat_codes``) live in
+    :class:`._base_fit_prep._FitPrepMixin`, inherited here.
     """
 
     def _fit_common(
@@ -74,15 +71,10 @@ class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
 
         _is_multilabel_target, _local_dm_params = self._fit_step_dm_params(y)
 
-        # Single-label classifier label encoding. sklearn convention is that
-        # ``y`` can be any hashable (strings, non-dense ints, booleans);
-        # CrossEntropyLoss + ``labels_dtype=int64`` require ``{0..K-1}``
-        # integer indices. Without this encoding, ``fit`` crashed with
-        # ``IndexError: Target N is out of bounds`` for any y whose value set
-        # is not exactly ``{0..K-1}`` (e.g. ``{10, 20}`` or ``{"low","high"}``;
-        # F-19 in the mlp audit). Build the bidirectional encoder
-        # once and stash on ``self`` so ``predict`` can ``inverse_transform``
-        # at inference time (F-01).
+        # Single-label classifier label encoding. sklearn convention is that ``y`` can be any hashable (strings, non-dense ints, booleans); CrossEntropyLoss +
+        # ``labels_dtype=int64`` require ``{0..K-1}`` integer indices. Without this encoding, ``fit`` crashed with ``IndexError: Target N is out of bounds`` for any y
+        # whose value set is not exactly ``{0..K-1}`` (e.g. ``{10, 20}`` or ``{"low","high"}``; F-19 in the mlp audit). Build the bidirectional encoder once and stash on
+        # ``self`` so ``predict`` can ``inverse_transform`` at inference time (F-01).
         _classifier_single_label = isinstance(self, ClassifierMixin) and not _is_multilabel_target
         eval_set, y = self._fit_common_inference_time(_classifier_single_label, is_partial_fit, classes, y, eval_set, _local_dm_params)
 
@@ -97,9 +89,8 @@ class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
             val_sample_weight=eval_sample_weight,
             **_local_dm_params,
         )
-        # Stash for predict-time reuse so we don't re-instantiate (and trigger the
-        # "No datamodule found from training. Creating temporary datamodule for
-        # prediction." misleading warning at every predict call).
+        # Stash for predict-time reuse so we don't re-instantiate (and trigger the "No datamodule found from training. Creating temporary datamodule for prediction."
+        # misleading warning at every predict call).
         self.prediction_datamodule = dm
 
         num_classes = self._fit_step_num_classes(y, is_partial_fit, classes, _is_multilabel_target)
@@ -126,18 +117,14 @@ class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
 
         from ._cuda_fallback import run_with_cuda_cpu_fallback
 
-        # Use the ORIGINALLY-REQUESTED accelerator (``_requested``, captured above BEFORE the
-        # ``safe_accelerator`` downgrade), not ``trainer_params["accelerator"]`` (already overwritten
-        # with the resolved value at "trainer_params["accelerator"] = _resolved" above). On a host
-        # where the CUDA probe legitimately failed, ``_resolved`` is "cpu" -- reading THAT here made
-        # ``is_cuda_runtime_error`` see accelerator="cpu" and refuse to recognize a CUDA-fingerprinted
-        # failure as fallback-worthy, so it re-raised instead of retrying: exactly on the broken/absent-
-        # CUDA hosts this fallback exists to protect. ``_requested`` still reflects what the caller
-        # actually asked for (e.g. a test simulating a CUDA failure via ``trainer_params={"accelerator":
+        # Use the ORIGINALLY-REQUESTED accelerator (``_requested``, captured above BEFORE the ``safe_accelerator`` downgrade), not ``trainer_params["accelerator"]``
+        # (already overwritten with the resolved value at "trainer_params["accelerator"] = _resolved" above). On a host where the CUDA probe legitimately failed,
+        # ``_resolved`` is "cpu" -- reading THAT here made ``is_cuda_runtime_error`` see accelerator="cpu" and refuse to recognize a CUDA-fingerprinted failure as
+        # fallback-worthy, so it re-raised instead of retrying: exactly on the broken/absent-CUDA hosts this fallback exists to protect. ``_requested`` still reflects
+        # what the caller actually asked for (e.g. a test simulating a CUDA failure via ``trainer_params={"accelerator":
         # "cuda"}"``), which is what the gate is meant to test against.
         _fit_accelerator = str(_requested)
-        # suppress_lightning_workers_warning() was defined + documented as "wrap the trainer.fit()/
-        # predict() invocations" but never actually called anywhere.
+        # suppress_lightning_workers_warning() was defined + documented as "wrap the trainer.fit()/ predict() invocations" but never actually called anywhere.
         with suppress_lightning_workers_warning():
             _, trainer = run_with_cuda_cpu_fallback(
                 action="fit",
@@ -148,32 +135,22 @@ class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
                 build_cpu_trainer=lambda: L.Trainer(**{**trainer_params, "accelerator": "cpu", "devices": 1}, callbacks=callbacks),
             )
 
-        # Expose per-epoch train/val history (booster ``evals_result_`` shape) + the best epoch so the
-        # reporting layer's training-curve chart picks it up with no neural-specific code (it already
-        # consumes ``evals_result_``/``best_iteration_`` for lgb/xgb/cb).
+        # Expose per-epoch train/val history (booster ``evals_result_`` shape) + the best epoch so the reporting layer's training-curve chart picks it up with no
+        # neural-specific code (it already consumes ``evals_result_``/``best_iteration_`` for lgb/xgb/cb).
         self._fit_common_consumes_evals_result_best(trainer)
         self._fit_common_callback_trainer_callbacks_type(trainer)
 
-        # Extract best epoch from model (set by checkpoint callback, DDP-safe). Prefer model.best_epoch over callback.best_epoch
-        # for distributed training compatibility.
+        # Extract best epoch from model (set by checkpoint callback, DDP-safe). Prefer model.best_epoch over callback.best_epoch for distributed training compatibility.
         self._fit_common_distributed_training_compatibility(trainer)
 
         # Clean up to avoid pickle issues and free memory
         self.trainer = None
 
-        # Free the train/val tensors held by the cached datamodule
-        # WITHOUT dropping the datamodule shell itself. The full
-        # train+val feature / label / sample_weight tensors were the
-        # actual save() bloat (1788 MB on disk for a 4M x 323 float32
-        # frame, per a TVT regression log) -- the shell (~few KB
-        # of config + class refs) is fine to pickle. Keeping the shell
-        # lets predict() reuse the configured pre-pipeline /
-        # batch_size / dataloader_params without rebuilding the
-        # datamodule from scratch, AND silences the spurious "No
-        # datamodule found from training" WARNING that fired on every
-        # predict-after-fit when we used to NULL the whole reference.
-        # Opt out via env MLFRAME_KEEP_PREDICTION_DATAMODULE=1 for
-        # operators relying on the prior whole-stash behaviour.
+        # Free the train/val tensors held by the cached datamodule WITHOUT dropping the datamodule shell itself. The full train+val feature / label / sample_weight
+        # tensors were the actual save() bloat (1788 MB on disk for a 4M x 323 float32 frame, per a TVT regression log) -- the shell (~few KB of config + class refs) is
+        # fine to pickle. Keeping the shell lets predict() reuse the configured pre-pipeline / batch_size / dataloader_params without rebuilding the datamodule from
+        # scratch, AND silences the spurious "No datamodule found from training" WARNING that fired on every predict-after-fit when we used to NULL the whole reference.
+        # Opt out via env MLFRAME_KEEP_PREDICTION_DATAMODULE=1 for operators relying on the prior whole-stash behaviour.
         self._fit_common_operators_relying_prior_whole()
 
         return self

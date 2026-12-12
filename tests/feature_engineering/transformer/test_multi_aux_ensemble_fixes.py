@@ -1,9 +1,7 @@
-"""FE_TRANSFORMER_B-2 (2026-08-05 audit): the documented "quantile-loss LightGBM (L1-regularized, at
-median)" third aux model for regression was never implemented. ``_fit_aux_lgb``'s ``focal=True`` branch
-only special-cased ``task == "binary"``, so for ``task == "regression"`` execution fell through into the
-SAME vanilla ``LGBMRegressor`` config the non-focal aux model already uses (identical hyperparameters/
-objective, differing only by ``random_state``) -- silently weakening the ``proba_std``/``proba_range``
-cross-model-disagreement signal that is this module's entire stated purpose.
+"""FE_TRANSFORMER_B-2 (2026-08-05 audit): the documented "quantile-loss LightGBM (L1-regularized, at median)" third aux model for regression was never implemented.
+``_fit_aux_lgb``'s ``focal=True`` branch only special-cased ``task == "binary"``, so for ``task == "regression"`` execution fell through into the SAME vanilla
+``LGBMRegressor`` config the non-focal aux model already uses (identical hyperparameters/ objective, differing only by ``random_state``) -- silently weakening
+the ``proba_std``/``proba_range`` cross-model-disagreement signal that is this module's entire stated purpose.
 """
 
 from __future__ import annotations
@@ -14,8 +12,7 @@ from mlframe.feature_engineering.transformer.multi_aux_ensemble import _fit_aux_
 
 
 def test_fit_aux_lgb_regression_focal_uses_quantile_median_not_duplicate():
-    """The regression focal aux model must be configured with quantile loss at the median, distinct from
-    the vanilla aux model's default squared-error loss."""
+    """The regression focal aux model must be configured with quantile loss at the median, distinct from the vanilla aux model's default squared-error loss."""
     rng = np.random.default_rng(0)
     X = rng.normal(size=(300, 4)).astype(np.float32)
     y = (X[:, 0] * 2.0 + rng.normal(scale=0.1, size=300)).astype(np.float32)
@@ -33,15 +30,13 @@ def test_fit_aux_lgb_regression_focal_uses_quantile_median_not_duplicate():
 
 
 def test_fit_aux_lgb_regression_focal_is_more_robust_to_outliers_than_vanilla():
-    """Functional check, not just config: quantile-at-median loss must pull predictions LESS toward
-    injected large outliers than squared-error loss does -- the actual behavioral difference the fix is
-    supposed to buy, not merely a different objective string."""
+    """Functional check, not just config: quantile-at-median loss must pull predictions LESS toward injected large outliers than squared-error loss does -- the actual
+    behavioral difference the fix is supposed to buy, not merely a different objective string."""
     rng = np.random.default_rng(1)
     n = 400
     X = rng.normal(size=(n, 3)).astype(np.float32)
     y = (X[:, 0] * 1.5 + rng.normal(scale=0.1, size=n)).astype(np.float32)
-    # Inject a handful of extreme-outlier rows: squared-error loss is pulled hard toward them, quantile
-    # (median) loss is much more robust.
+    # Inject a handful of extreme-outlier rows: squared-error loss is pulled hard toward them, quantile (median) loss is much more robust.
     outlier_idx = rng.choice(n, size=15, replace=False)
     y[outlier_idx] += rng.choice([-1, 1], size=15) * rng.uniform(50, 100, size=15).astype(np.float32)
 

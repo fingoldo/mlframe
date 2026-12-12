@@ -1,8 +1,7 @@
 """Regression: ewma_residual njit recurrence is bit-identical to the prior Python loop.
 
-Pins that the njit EWMA kernel produces exactly the same float64 output as the
-original scalar Python loop (``ewma[i] = alpha*x[i] + (1-alpha)*ewma[i-1]``) across
-scalar, multi-half-life, grouped, NaN-containing, and ``adjust=True`` paths.
+Pins that the njit EWMA kernel produces exactly the same float64 output as the original scalar Python loop (``ewma[i] = alpha*x[i] + (1-alpha)*ewma[i-1]``)
+across scalar, multi-half-life, grouped, NaN-containing, and ``adjust=True`` paths.
 """
 
 from __future__ import annotations

@@ -1,12 +1,10 @@
 """biz_value test for ``preprocessing.unseen_category_imputer.UnseenCategoryImputer``.
 
 Source: 9th_home-credit-default-risk.md -- "Replace categories not found in train... replace all of these
-with things previously encountered. Test set has no XNA genders..." A downstream target/frequency encoder
-falls back to the GLOBAL mean for a category it never saw at train time (a sentinel-bucket outcome, since the
-sentinel itself has no train-side target statistic). Mapping the unseen value to the train MODE category
-instead gives it that category's real target statistic, which is a much better proxy whenever the unseen
-category is close in behavior to the dominant train category (a realistic real-world case: a rare/typo
-variant of a common category) -- this test confirms mode-replacement beats naive global-mean fallback on such
+with things previously encountered. Test set has no XNA genders..." A downstream target/frequency encoder falls back to the GLOBAL mean for a category it never
+saw at train time (a sentinel-bucket outcome, since the sentinel itself has no train-side target statistic). Mapping the unseen value to the train MODE category
+instead gives it that category's real target statistic, which is a much better proxy whenever the unseen category is close in behavior to the dominant train
+category (a realistic real-world case: a rare/typo variant of a common category) -- this test confirms mode-replacement beats naive global-mean fallback on such
 a synthetic.
 """
 
@@ -130,10 +128,9 @@ def test_unseen_category_imputer_default_transform_unaffected_by_fallback_stats_
 
 
 def test_biz_val_unseen_category_imputer_fallback_stats_flags_drifted_column():
-    # Production blind spot: silent fallback gives no visibility into HOW OFTEN a column's unseen-value
-    # rate is elevated. A rising fallback rate on a column signals category drift (schema change, new
-    # category rollout, upstream bug) worth investigating -- this test proves the opt-in tracker actually
-    # separates a drifted column from a stable one by a wide, alertable margin.
+    # Production blind spot: silent fallback gives no visibility into HOW OFTEN a column's unseen-value rate is elevated. A rising fallback rate on a column signals
+    # category drift (schema change, new category rollout, upstream bug) worth investigating -- this test proves the opt-in tracker actually separates a drifted
+    # column from a stable one by a wide, alertable margin.
     """Unseen category imputer fallback stats flags drifted column."""
     rng = np.random.default_rng(11)
     n = 2000

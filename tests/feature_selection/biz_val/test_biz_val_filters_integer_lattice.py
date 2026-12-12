@@ -1,9 +1,8 @@
 """biz_value + integration tests for PAIRWISE INTEGER-LATTICE FE wired into MRMR.
 
-The detector recovers a target that is a function of a hidden COMMON DIVISOR (gcd(a,b) -- shared factor), its dual
-lcm(a,b), or a bit-level co-occurrence (a & b) of integer columns -- structure smooth/arithmetic/modular ops cannot
-express (gcd is number-theoretic, non-smooth, non-monotone). XOR is excluded as redundant with the modular operator.
-Wired into MRMR behind ``fe_integer_lattice_enable`` (default ON, wide-frame validated) with a column-count budget guard.
+The detector recovers a target that is a function of a hidden COMMON DIVISOR (gcd(a,b) -- shared factor), its dual lcm(a,b), or a bit-level co-occurrence (a &
+b) of integer columns -- structure smooth/arithmetic/modular ops cannot express (gcd is number-theoretic, non-smooth, non-monotone). XOR is excluded as
+redundant with the modular operator. Wired into MRMR behind ``fe_integer_lattice_enable`` (default ON, wide-frame validated) with a column-count budget guard.
 
 Contracts pinned (measured, never xfail):
 

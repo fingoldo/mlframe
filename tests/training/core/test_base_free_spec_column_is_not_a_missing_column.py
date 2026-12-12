@@ -1,9 +1,8 @@
 """A unary spec's empty base column is not a missing column.
 
-A production run logged "column '' is in none of the train/val/test frames; returning all-NaN. A composite target built
-on it cannot be trained." right after composite discovery shipped a ``yqclip`` spec, which is base-free by construction
-and trained fine. The warning is true of a base a spec needs and does not have, so it must not fire for a spec that
-never had one -- otherwise the real case is lost among the false ones.
+A production run logged "column '' is in none of the train/val/test frames; returning all-NaN. A composite target built on it cannot be trained." right after
+composite discovery shipped a ``yqclip`` spec, which is base-free by construction and trained fine. The warning is true of a base a spec needs and does not
+have, so it must not fire for a spec that never had one -- otherwise the real case is lost among the false ones.
 """
 
 from __future__ import annotations

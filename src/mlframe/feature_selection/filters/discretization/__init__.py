@@ -26,11 +26,9 @@ from numba import get_num_threads, njit, prange
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.utils.env_flags import env_float, env_int
 
-# Sklearn / astropy removed from categorize_1d_array hot path.
-# Pure-numpy + numba kernels are ~10x faster than KBinsDiscretizer / OrdinalEncoder
-# (single-threaded estimator-API overhead) and ~12x faster than astropy.histogram
-# for the supported bin schemes. The legacy methods 'astropy' and 'discretizer'
-# still resolve via thin compat shims below.
+# Sklearn / astropy removed from categorize_1d_array hot path. Pure-numpy + numba kernels are ~10x faster than KBinsDiscretizer / OrdinalEncoder (single-threaded
+# estimator-API overhead) and ~12x faster than astropy.histogram for the supported bin schemes. The legacy methods 'astropy' and 'discretizer' still resolve via
+# thin compat shims below.
 from ._code_dtype import _safe_code_dtype  # re-exported from the facade
 from ._discretize_2d_cuda_attempt import try_discretize_2d_cuda
 
@@ -68,37 +66,23 @@ logger = logging.getLogger(__name__)
 def _handle_missing(arr: np.ndarray, *, strategy: str = "fillna_zero", nan_mask: Optional[np.ndarray] = None) -> np.ndarray:
     """Apply the configured NaN handling strategy.
 
-    ``"fillna_zero"`` (legacy pandas behaviour): replace NaN with 0.0. Biases
-    MI by mixing NaN rows into bin-0 with true-zero values; kept only for
-    reproducibility of pre-2026-05-15 runs.
-    ``"separate_bin"``: pass-through here; ``categorize_dataset`` handles the
-    post-discretize bin-assignment so NaN rows land in a dedicated max+1 bin
-    per column, making MI estimators see them as an honest category.
-    ``"raise"``: refuse a column with NaN.
-    ``"propagate"``: alias of ``"separate_bin"`` since the
-    iter-11 fix. Previously documented as "leave NaN in place" but
-    that silently merged NaN rows into the column's TOP real bin via
-    ``np.searchsorted`` (NaN -> ej.size = max real code), destroying
-    any missingness-as-signal. Now median-fills here and the caller
-    re-routes NaN positions to the dedicated NaN bin
-    (iter-11 fix: propagate used to return the NaN-bearing array unchanged,
-    silently merging NaN rows with the highest-value real category -
-    verified a NaN-is-the-signal column dropped from MI=0.69 nats under
-    separate_bin to MI=0.38 under the old propagate).
+    ``"fillna_zero"`` (legacy pandas behaviour): replace NaN with 0.0. Biases MI by mixing NaN rows into bin-0 with true-zero values; kept only for reproducibility
+    of pre-2026-05-15 runs. ``"separate_bin"``: pass-through here; ``categorize_dataset`` handles the post-discretize bin-assignment so NaN rows land in a dedicated
+    max+1 bin per column, making MI estimators see them as an honest category. ``"raise"``: refuse a column with NaN. ``"propagate"``: alias of ``"separate_bin"``
+    since the iter-11 fix. Previously documented as "leave NaN in place" but that silently merged NaN rows into the column's TOP real bin via ``np.searchsorted``
+    (NaN -> ej.size = max real code), destroying any missingness-as-signal. Now median-fills here and the caller re-routes NaN positions to the dedicated NaN bin
+    (iter-11 fix: propagate used to return the NaN-bearing array unchanged, silently merging NaN rows with the highest-value real category - verified a
+    NaN-is-the-signal column dropped from MI=0.69 nats under separate_bin to MI=0.38 under the old propagate).
 
-    ``nan_mask``: optional precomputed ``np.isnan(arr)`` boolean mask (same shape as ``arr``).
-    ``categorize_dataset`` already computes this mask once (it needs it separately for the post-discretize
-    NaN-bin re-routing), so passing it here avoids re-scanning the whole ``arr`` for NaN a second time on
-    top of the ``np.nanmedian`` scan below. ``None`` (default) falls back to computing the mask internally,
-    for any caller that does not have one on hand. Private - external callers should use the public
-    ``discretize_*`` family.
+    ``nan_mask``: optional precomputed ``np.isnan(arr)`` boolean mask (same shape as ``arr``). ``categorize_dataset`` already computes this mask once (it needs it
+    separately for the post-discretize NaN-bin re-routing), so passing it here avoids re-scanning the whole ``arr`` for NaN a second time on top of the
+    ``np.nanmedian`` scan below. ``None`` (default) falls back to computing the mask internally, for any caller that does not have one on hand. Private - external
+    callers should use the public ``discretize_*`` family.
 
-    Mutates ``arr`` in place (returns the same object) for the ``separate_bin``/``propagate`` fill when
-    ``arr`` is writable. A polars single-numeric-column selection can hand back a genuine zero-copy,
-    READ-ONLY view onto the DataFrame's Arrow buffer (verified empirically: ``df.select([one_col]).to_numpy()``
-    is non-writeable; multi-column selections always materialise a fresh writable buffer since interleaving
-    columns into one 2-D array cannot be zero-copy) - mutating that in place would corrupt the caller's
-    live data. Falls back to the legacy allocating ``np.where`` fill in that case.
+    Mutates ``arr`` in place (returns the same object) for the ``separate_bin``/``propagate`` fill when ``arr`` is writable. A polars single-numeric-column
+    selection can hand back a genuine zero-copy, READ-ONLY view onto the DataFrame's Arrow buffer (verified empirically: ``df.select([one_col]).to_numpy()`` is
+    non-writeable; multi-column selections always materialise a fresh writable buffer since interleaving columns into one 2-D array cannot be zero-copy) - mutating
+    that in place would corrupt the caller's live data. Falls back to the legacy allocating ``np.where`` fill in that case.
     """
     _mask = nan_mask if nan_mask is not None else np.isnan(arr)
     if not _mask.any():
@@ -106,22 +90,18 @@ def _handle_missing(arr: np.ndarray, *, strategy: str = "fillna_zero", nan_mask:
     if strategy == "fillna_zero":
         return np.where(_mask, 0.0, arr)
     if strategy in ("separate_bin", "propagate"):
-        # The actual bin re-routing happens in categorize_dataset after discretization. Here we replace
-        # NaN with column median so np.percentile produces clean bin edges; the original NaN positions
-        # are preserved via the caller's nan-mask and overwritten back to max_bin+1 there.
-        # nanmedian emits RuntimeWarning("All-NaN slice encountered") on all-NaN columns, but the
-        # np.where below handles that case explicitly by falling back to 0.0; suppress the noise to
-        # keep test output clean.
-        # Only a column that holds a NaN is filled, so only its median is used: the median of a frame with a handful of NaN columns used to be taken over every column (``nanmedian`` along
-        # axis 0 loops over the columns in Python), and a target-permutation null repeats that for every permutation.
+        # The actual bin re-routing happens in categorize_dataset after discretization. Here we replace NaN with column median so np.percentile produces clean bin edges;
+        # the original NaN positions are preserved via the caller's nan-mask and overwritten back to max_bin+1 there. nanmedian emits RuntimeWarning("All-NaN slice
+        # encountered") on all-NaN columns, but the np.where below handles that case explicitly by falling back to 0.0; suppress the noise to keep test output clean. Only
+        # a column that holds a NaN is filled, so only its median is used: the median of a frame with a handful of NaN columns used to be taken over every column
+        # (``nanmedian`` along axis 0 loops over the columns in Python), and a target-permutation null repeats that for every permutation.
         nan_cols = np.flatnonzero(_mask.any(axis=0))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             nan_col_medians = np.nanmedian(arr[:, nan_cols], axis=0)
         col_medians = np.zeros(arr.shape[1], dtype=nan_col_medians.dtype)  # the dtype ``nanmedian`` gives, so the fill keeps the dtype of ``arr``
         col_medians[nan_cols] = nan_col_medians
-        # Empty / all-NaN columns: median is NaN; fall back to 0.0 for the
-        # discretize edges (the column will be all-NaN-bin anyway).
+        # Empty / all-NaN columns: median is NaN; fall back to 0.0 for the discretize edges (the column will be all-NaN-bin anyway).
         col_medians = np.where(np.isnan(col_medians), 0.0, col_medians)
         if arr.flags.writeable:
             # In-place broadcast-fill at the NaN positions - avoids the full-size np.where allocation
@@ -178,11 +158,9 @@ def _histogram_encode_1d(vals, method, bins):
     if method == "numpy":
         bin_edges = np.histogram_bin_edges(vals, bins=bins if bins is not None else "auto")
     elif method == "astropy":
-        # Astropy removed from the install graph. The legacy 'astropy'
-        # method used Bayesian-blocks / Knuth-rule binning; both have native numba
-        # implementations elsewhere in the project (see filters/supervised_binning.py).
-        # Until callers migrate, downgrade to numpy's histogram_bin_edges with bin
-        # count derived from the legacy 'bins' arg.
+        # Astropy removed from the install graph. The legacy 'astropy' method used Bayesian-blocks / Knuth-rule binning; both have native numba implementations elsewhere
+        # in the project (see filters/supervised_binning.py). Until callers migrate, downgrade to numpy's histogram_bin_edges with bin count derived from the legacy
+        # 'bins' arg.
         _bins_for_numpy = bins if isinstance(bins, (int, np.integer)) else "auto"
         bin_edges = np.histogram_bin_edges(vals, bins=_bins_for_numpy)
         logger.info(
@@ -190,9 +168,8 @@ def _histogram_encode_1d(vals, method, bins):
             _bins_for_numpy,
         )
     else:
-        # pre-fix, an unknown method (typo / "quantile" / "kmeans")
-        # left bin_edges undefined and the next line raised UnboundLocalError. Raise
-        # honestly with the offender so callers see a typed contract failure.
+        # pre-fix, an unknown method (typo / "quantile" / "kmeans") left bin_edges undefined and the next line raised UnboundLocalError. Raise honestly with the offender
+        # so callers see a typed contract failure.
         raise ValueError(f"categorize_1d_array: unknown method={method!r}; expected one of " "'discretizer', 'numpy', 'astropy'.")
 
     if bin_edges[0] <= vals.min():
@@ -213,21 +190,15 @@ def categorize_1d_array(
 ) -> np.ndarray:
     """Per-column ordinal encoder used by ad-hoc external pipelines. Inside MRMR proper we use ``categorize_dataset`` below.
 
-    ``astropy_sample_size`` is unused: the astropy-backed binning method it configured was removed (see the
-    ``strategy`` removal note below for the sibling 'uniform'/'kmeans' cleanup); kept in the signature only
-    for back-compat with external callers passing it positionally or as a keyword.
+    ``astropy_sample_size`` is unused: the astropy-backed binning method it configured was removed (see the ``strategy`` removal note below for the sibling
+    'uniform'/'kmeans' cleanup); kept in the signature only for back-compat with external callers passing it positionally or as a keyword.
 
-    ``nan_filler=0.0`` default mixes NaN rows with real-0 rows
-    into bin-0, biasing MI estimation. New callers should pass ``nan_filler=None``
-    to raise honestly on NaN input, or use a sentinel that cannot collide with real
-    data (``np.nan_to_num(vals, nan=vals.min()-1)`` upstream). Default kept as 0.0
-    for back-compat - a WARN is emitted when NaNs are actually filled.
+    ``nan_filler=0.0`` default mixes NaN rows with real-0 rows into bin-0, biasing MI estimation. New callers should pass ``nan_filler=None`` to raise honestly on
+    NaN input, or use a sentinel that cannot collide with real data (``np.nan_to_num(vals, nan=vals.min()-1)`` upstream). Default kept as 0.0 for back-compat - a
+    WARN is emitted when NaNs are actually filled.
     """
-    # Drop sklearn OrdinalEncoder; the legacy code path created a
-    # NEW estimator on every call (and never reused it), so the only contract
-    # consumed was fit_transform's ordinal-encoding behaviour. The native
-    # ``_native_ordinal_encode_2d`` shim above gives identical output bit-for-bit
-    # at ~6x lower wall-clock.
+    # Drop sklearn OrdinalEncoder; the legacy code path created a NEW estimator on every call (and never reused it), so the only contract consumed was fit_transform's
+    # ordinal-encoding behaviour. The native ``_native_ordinal_encode_2d`` shim above gives identical output bit-for-bit at ~6x lower wall-clock.
     if vals.dtype.name != "category" and np.issubdtype(vals.dtype, np.bool_):
         vals = vals.astype(np.int8)
 
@@ -271,8 +242,7 @@ def categorize_1d_array(
     else:
         new_vals = _native_ordinal_encode_2d(vals)
 
-    # auto-promote dtype to avoid silent wraparound on
-    # high-cardinality columns; matches categorize_dataset's promotion ladder.
+    # auto-promote dtype to avoid silent wraparound on high-cardinality columns; matches categorize_dataset's promotion ladder.
     out = new_vals.ravel()
     out_max = int(out.max()) if out.size else 0
     if out_max > np.iinfo(dtype).max:
@@ -302,12 +272,9 @@ def categorize_1d_array(
 @njit(cache=True, nogil=True)
 def digitize(arr: np.ndarray, bins: np.ndarray, dtype: type = np.int32) -> np.ndarray:
     """Linear-scan bin-code assignment: the index of the first ``bin_edge >= val``, clamped to the top bin above the last edge."""
-    # Values above the last edge (e.g. a transform-time row exceeding the
-    # fit-time max) must clamp to the top bin. Pre-fix the inner break never
-    # fired for ``val > bins[-1]``, leaving ``res[i]`` at its uninitialised
-    # ``np.empty`` value -> garbage codes (run-to-run nondeterministic). The
-    # sibling ``quantize_search`` correctly routes out-of-range high values
-    # to the top bin; match that contract here.
+    # Values above the last edge (e.g. a transform-time row exceeding the fit-time max) must clamp to the top bin. Pre-fix the inner break never fired for ``val >
+    # bins[-1]``, leaving ``res[i]`` at its uninitialised ``np.empty`` value -> garbage codes (run-to-run nondeterministic). The sibling ``quantize_search`` correctly
+    # routes out-of-range high values to the top bin; match that contract here.
     n_bins = len(bins)
     last = n_bins - 1
     res: np.ndarray = np.empty(len(arr), dtype=dtype)
@@ -331,44 +298,32 @@ def quantize_dig(arr: np.ndarray, bins: np.ndarray) -> np.ndarray:
 
 @njit(cache=True, nogil=True)
 def quantize_search(arr: np.ndarray, bins: np.ndarray) -> np.ndarray:
-    """Bin-code assignment via ``np.searchsorted`` on the interior bin edges - faster than ``quantize_dig``
-    for sorted, dense inputs. NOT bit-equivalent on-edge:
-    ``digitize(..., right=True)`` and ``searchsorted(..., side="right")`` disagree at an exact edge value
-    (digitize's right=True excludes the left boundary of each bin; searchsorted's side="right" includes it),
-    so a value sitting exactly on a bin edge can land in a different bin between the two. This is the
-    function actually used everywhere live; ``quantize_dig`` has zero non-warmup callers."""
+    """Bin-code assignment via ``np.searchsorted`` on the interior bin edges - faster than ``quantize_dig`` for sorted, dense inputs. NOT bit-equivalent on-edge:
+    ``digitize(..., right=True)`` and ``searchsorted(..., side="right")`` disagree at an exact edge value (digitize's right=True excludes the left boundary of each
+    bin; searchsorted's side="right" includes it), so a value sitting exactly on a bin edge can land in a different bin between the two. This is the function
+    actually used everywhere live; ``quantize_dig`` has zero non-warmup callers."""
     return np.searchsorted(bins[1:-1], arr, side="right")
 
 
 @njit(cache=True, nogil=True)
 def discretize_uniform(arr: np.ndarray, n_bins: int, min_value: Optional[float] = None, max_value: Optional[float] = None, dtype: type = np.int8) -> np.ndarray:
     """Equal-width binning of ``arr`` into ``n_bins`` over ``[min_value, max_value]`` (or the array's own range when unset)."""
-    # The divisor was
-    # ``(max - min + min/2)`` instead of the canonical ``(max - min)``.
-    # That formula silently miscoded any positive-shifted input -
-    # ``linspace(1000, 1100)`` into 10 bins collapsed to just bins
-    # {0: 600, 1: 400} instead of 10 evenly populated bins. On purely
-    # negative ranges the divisor went to zero (div-by-zero RuntimeWarning,
-    # everything -> bin 0) or even negative (sign flip). The bug poisoned
-    # every downstream MI / SU / MRMR score whenever ``method="uniform"``
-    # was used on prices / distances / counts / epoch timestamps / any
-    # mean-nonzero feature. Sibling CUDA path at discretization.py:850
-    # had the same defect by design (per the now-obsolete bit-comparability
-    # comment) - fixed together.
+    # The divisor was ``(max - min + min/2)`` instead of the canonical ``(max - min)``. That formula silently miscoded any positive-shifted input - ``linspace(1000,
+    # 1100)`` into 10 bins collapsed to just bins {0: 600, 1: 400} instead of 10 evenly populated bins. On purely negative ranges the divisor went to zero
+    # (div-by-zero RuntimeWarning, everything -> bin 0) or even negative (sign flip). The bug poisoned every downstream MI / SU / MRMR score whenever
+    # ``method="uniform"`` was used on prices / distances / counts / epoch timestamps / any mean-nonzero feature. Sibling CUDA path at discretization.py:850 had the
+    # same defect by design (per the now-obsolete bit-comparability comment) - fixed together.
     if min_value is None or max_value is None:
         min_value, max_value = arrayMinMax(arr)
     n = arr.shape[0]
     out: np.ndarray = np.empty(n, dtype=dtype)
-    # Dedicated NaN bin code (one past the top real code n_bins-1), matching the
-    # categorize_dataset / quantile-path convention so NaN rows do NOT collide with real
-    # bin 0 and never produce a garbage cast. ``np.clip(NaN, ...)`` is a no-op on NaN, so
-    # without this gate the subsequent ``.astype(int8)`` casts NaN to a garbage code
-    # (RuntimeWarning: invalid value encountered in cast) and silently poisons MI/SU/MRMR.
+    # Dedicated NaN bin code (one past the top real code n_bins-1), matching the categorize_dataset / quantile-path convention so NaN rows do NOT collide with real
+    # bin 0 and never produce a garbage cast. ``np.clip(NaN, ...)`` is a no-op on NaN, so without this gate the subsequent ``.astype(int8)`` casts NaN to a garbage
+    # code (RuntimeWarning: invalid value encountered in cast) and silently poisons MI/SU/MRMR.
     nan_code = n_bins
     _rng = max_value - min_value
     if not (_rng > 0):
-        # Constant column OR all-NaN min/max (max-min is NaN -> _rng>0 is False): real rows
-        # -> bin 0 (honest single-bin), NaN rows -> the dedicated NaN bin.
+        # Constant column OR all-NaN min/max (max-min is NaN -> _rng>0 is False): real rows -> bin 0 (honest single-bin), NaN rows -> the dedicated NaN bin.
         for i in range(n):
             v = arr[i]
             out[i] = nan_code if v != v else 0
@@ -380,12 +335,10 @@ def discretize_uniform(arr: np.ndarray, n_bins: int, min_value: Optional[float] 
         if v != v:  # NaN: route to the dedicated bin, never the affine map / cast
             out[i] = nan_code
             continue
-        # Affine map then clip in the float domain BEFORE the (possibly narrow) cast: casting
-        # first lets codes > dtype-max wrap negative (int8 modulo), and a later clip then maps
-        # those wrapped negatives to bin 0 - silently collapsing the high-value region.
-        # A denormal-tiny range makes rev_bin_width overflow to inf, so (v-min)*inf is NaN at v==min
-        # (0*inf). NaN passes both ``< 0`` and ``> hi`` (comparisons are False on NaN) and would cast to a
-        # garbage code - route it to bin 0 (the value sits at the column floor) alongside the negatives.
+        # Affine map then clip in the float domain BEFORE the (possibly narrow) cast: casting first lets codes > dtype-max wrap negative (int8 modulo), and a later clip
+        # then maps those wrapped negatives to bin 0 - silently collapsing the high-value region. A denormal-tiny range makes rev_bin_width overflow to inf, so
+        # (v-min)*inf is NaN at v==min (0*inf). NaN passes both ``< 0`` and ``> hi`` (comparisons are False on NaN) and would cast to a garbage code - route it to bin 0
+        # (the value sits at the column floor) alongside the negatives.
         c = (v - min_value) * rev_bin_width
         if c != c or c < 0:
             c = 0.0
@@ -399,11 +352,10 @@ def discretize_uniform(arr: np.ndarray, n_bins: int, min_value: Optional[float] 
 def discretize_uniform_parallel(arr: np.ndarray, n_bins: int, min_value: float, max_value: float, dtype: type = np.int8) -> np.ndarray:
     """Column-prange twin of ``discretize_uniform`` for large single-column arrays.
 
-    Byte-identical to ``discretize_uniform`` (same affine map + clip-before-cast in float domain), only the elementwise
-    clip+cast is split across cores via ``prange``. 17.9x at n=10M / 47.9x at n=1M over the serial scan, bit-identical
-    (the map is per-element independent, no reduction). The Python ``discretize_array`` uniform path size-gates to this
-    above ``_UNIFORM_PAR_THRESHOLD``; below it the serial kernel wins (prange spawn overhead). ``min_value``/``max_value``
-    are required here (the size-gating caller has already resolved them, avoiding a separate serial ``arrayMinMax`` scan).
+    Byte-identical to ``discretize_uniform`` (same affine map + clip-before-cast in float domain), only the elementwise clip+cast is split across cores via
+    ``prange``. 17.9x at n=10M / 47.9x at n=1M over the serial scan, bit-identical (the map is per-element independent, no reduction). The Python
+    ``discretize_array`` uniform path size-gates to this above ``_UNIFORM_PAR_THRESHOLD``; below it the serial kernel wins (prange spawn overhead).
+    ``min_value``/``max_value`` are required here (the size-gating caller has already resolved them, avoiding a separate serial ``arrayMinMax`` scan).
     """
     n = arr.shape[0]
     out: np.ndarray = np.empty(n, dtype=dtype)
@@ -456,56 +408,43 @@ def discretize_array(
     dtype = _safe_code_dtype(n_bins, dtype, reserve_nan_slot=(method == "uniform"))  # widen so n_bins>128 codes don't wrap negative
     arr = np.asarray(arr)
     if arr.size == 0:
-        # Empty input: the uniform sibling already returns an empty array; the
-        # quantile path used to raise an opaque IndexError from
-        # ``np.nanpercentile([])`` slicing. Return an empty result for both so
-        # siblings agree on the degenerate-input contract.
+        # Empty input: the uniform sibling already returns an empty array; the quantile path used to raise an opaque IndexError from ``np.nanpercentile([])`` slicing.
+        # Return an empty result for both so siblings agree on the degenerate-input contract.
         return np.empty(0, dtype=dtype)
     if method == "uniform":
-        # Size-gate the elementwise affine+clip+cast: the serial njit scan is single-threaded, but it is a real O(n)
-        # cost that a column-prange twin parallelises bit-identically (17.9x @10M). Below the crossover the serial
-        # kernel wins (prange spawn overhead), so only large arrays route to the parallel twin.
+        # Size-gate the elementwise affine+clip+cast: the serial njit scan is single-threaded, but it is a real O(n) cost that a column-prange twin parallelises
+        # bit-identically (17.9x @10M). Below the crossover the serial kernel wins (prange spawn overhead), so only large arrays route to the parallel twin.
         if arr.shape[0] >= _UNIFORM_PAR_THRESHOLD:
             if min_value is None or max_value is None:
                 min_value, max_value = arrayMinMax(arr)
-            # Guarded because this dispatcher is reached from inside thread pools -- the FE pair sweep's
-            # double-buffered chunk pipeline runs a producer thread while the main thread scores, and both
-            # paths land here. Two threads inside one prange region aborts the process on macOS; see
-            # mlframe._numba_parallel_guard. One call site for the whole package, so guarding it here
-            # covers every caller rather than each of them separately.
+            # Guarded because this dispatcher is reached from inside thread pools -- the FE pair sweep's double-buffered chunk pipeline runs a producer thread while the main
+            # thread scores, and both paths land here. Two threads inside one prange region aborts the process on macOS; see mlframe._numba_parallel_guard. One call site for
+            # the whole package, so guarding it here covers every caller rather than each of them separately.
             with parallel_kernel_entry():
                 return np.asarray(discretize_uniform_parallel(arr, n_bins, float(min_value), float(max_value), dtype=dtype))
         return np.asarray(discretize_uniform(arr=arr, n_bins=n_bins, min_value=min_value, max_value=max_value, dtype=dtype))
-    # quantile path - raw numpy.
-    # nanpercentile so NaN-bearing columns don't collapse to a
-    # constant via the all-NaN bin_edges trap. Same finding as the ``edges``
+    # quantile path - raw numpy. nanpercentile so NaN-bearing columns don't collapse to a constant via the all-NaN bin_edges trap. Same finding as the ``edges``
     # helper above.
     quantiles = np.linspace(0, 100, n_bins + 1)
     # bench-attempt-rejected (2026-06-14): routing the NaN-free 1-D case to np.percentile (skipping
     # nanpercentile's nan-mask) to mirror the 2-D batch win. Microbench at n=100k float32 x 2000 calls:
-    # 9.74s vs 9.68s nanpercentile - a WASH (the O(n) np.isfinite(arr).all() guard offsets the saved
-    # nan-mask on the 1-D path; the 2-D win came from amortising dispatch over many columns, absent here).
-    # Kept nanpercentile: equal speed, simpler, and NaN-correct without a guard.
+    # 9.74s vs 9.68s nanpercentile - a WASH (the O(n) np.isfinite(arr).all() guard offsets the saved nan-mask on the 1-D path; the 2-D win came from amortising
+    # dispatch over many columns, absent here). Kept nanpercentile: equal speed, simpler, and NaN-correct without a guard.
     #
-    # bench-attempt-rejected (2026-06-24): a FUSED 1-D njit kernel ``_quantile_codes_1d_njit``
-    # (kept in _kernels.py for reuse/re-bench on other HW) that partitions the column ONCE at the
-    # lerp's read indices (the same one-partition technique that WON in the 2-D ``_quantile_edges_2d_njit``)
-    # and assigns codes via an inline binary search, replacing BOTH ``nanpercentile`` and ``searchsorted``.
-    # BIT-IDENTICAL on a NaN-free array (verified across float32/64 x {2..300} bins x uniform/ties/heavy/const).
-    # But it is a NET LOSS for the SINGLE-COLUMN 1-D case: microbench (NaN-free float32, 200 reps)
+    # bench-attempt-rejected (2026-06-24): a FUSED 1-D njit kernel ``_quantile_codes_1d_njit`` (kept in _kernels.py for reuse/re-bench on other HW) that partitions
+    # the column ONCE at the lerp's read indices (the same one-partition technique that WON in the 2-D ``_quantile_edges_2d_njit``) and assigns codes via an inline
+    # binary search, replacing BOTH ``nanpercentile`` and ``searchsorted``. BIT-IDENTICAL on a NaN-free array (verified across float32/64 x {2..300} bins x
+    # uniform/ties/heavy/const). But it is a NET LOSS for the SINGLE-COLUMN 1-D case: microbench (NaN-free float32, 200 reps)
     #   n=10k/nb=10 0.74x, n=10k/nb=20 0.70x, n=100k/nb=10 0.67x, n=100k/nb=20 0.58x.
-    # The 2-D batch win came from amortising dispatch over MANY columns + a column ``prange``; a single
-    # serial 1-D column has neither, and numpy's vectorised C ``partition`` beats a numba scalar
-    # partition-copy + python-free-but-scalar binary-search loop. Confirms the older
-    # np.percentile-swap rejection: the 1-D quantile path is numpy-optimal as-is. Reverted to numpy.
+    # The 2-D batch win came from amortising dispatch over MANY columns + a column ``prange``; a single serial 1-D column has neither, and numpy's vectorised C
+    # ``partition`` beats a numba scalar partition-copy + python-free-but-scalar binary-search loop. Confirms the older np.percentile-swap rejection: the 1-D quantile
+    # path is numpy-optimal as-is. Reverted to numpy.
     bins_edges = np.nanpercentile(arr, quantiles)
     return np.searchsorted(bins_edges[1:-1], arr, side="right").astype(dtype)
 
 
-# The 2-D quantile-edge + searchsorted njit kernels were carved into the sibling
-# _kernels.py (LOC-budget sibling re-export). They are imported here so
-# discretize_2d_quantile_batch below keeps calling them, and re-exported at the
-# bottom of this module so the package public/private import surface is unchanged
+# The 2-D quantile-edge + searchsorted njit kernels were carved into the sibling _kernels.py (LOC-budget sibling re-export). They are imported here so
+# discretize_2d_quantile_batch below keeps calling them, and re-exported at the bottom of this module so the package public/private import surface is unchanged
 # (e.g. from ...discretization import _quantile_edges_2d_njit still resolves).
 from ._kernels import (
     _count_le_2d_njit,
@@ -538,9 +477,8 @@ def _finite_quantile_edges_host(arr2d: np.ndarray, quantiles: np.ndarray) -> np.
         # Intentional float64: quantile edges in double, as np.percentile returns them
         edge_matrix[...] = np.percentile(arr2d, quantiles, axis=0).astype(np.float64)
     elif n_cols > 0 and n_rows > 0:
-        # Order-statistic indices the kernel's lerp actually reads (lo / lo+1 per
-        # quantile, with the n-1 endpoint clamp). Partitioning at exactly these is O(n)
-        # vs the full O(n log n) sort and bit-identical at the read indices.
+        # Order-statistic indices the kernel's lerp actually reads (lo / lo+1 per quantile, with the n-1 endpoint clamp). Partitioning at exactly these is O(n) vs the
+        # full O(n log n) sort and bit-identical at the read indices.
         _vidx = (quantiles / 100.0) * (n_rows - 1)
         _lo = np.floor(_vidx).astype(np.int64)
         _kths_set = set()
@@ -576,54 +514,40 @@ def discretize_2d_quantile_batch(arr2d: np.ndarray, n_bins: int = 10, dtype: typ
     Why this is bit-identical to calling ``discretize_array(method='quantile')`` column-by-column (the
     FE-pair-search hot path):
       * Quantile grid: ``np.linspace(0, 100, n_bins+1)`` - the identical grid the 1-D path uses.
-      * Edges: ``np.percentile(arr2d, q, axis=0)`` partitions EACH COLUMN independently with the SAME
-        linear-interpolation estimator as the 1-D path, so ``edges[:, j]`` equals the 1-D edge vector exactly.
-        The 1-D path uses ``np.nanpercentile``; on a column WITHOUT NaN ``np.percentile == np.nanpercentile``
-        bit-for-bit (verified across random + tie-heavy + constant-column frames). The FE caller always passes
-        a post-``nan_to_num`` (NaN/inf-free) buffer, so the fast ``np.percentile`` path is exact there. If ANY
-        NaN is present we fall back to ``np.nanpercentile(axis=0)`` (still bit-identical to the per-column 1-D
+      * Edges: ``np.percentile(arr2d, q, axis=0)`` partitions EACH COLUMN independently with the SAME linear-interpolation estimator as the 1-D path, so ``edges[:,
+        j]`` equals the 1-D edge vector exactly. The 1-D path uses ``np.nanpercentile``; on a column WITHOUT NaN ``np.percentile == np.nanpercentile`` bit-for-bit
+        (verified across random + tie-heavy + constant-column frames). The FE caller always passes a post-``nan_to_num`` (NaN/inf-free) buffer, so the fast
+        ``np.percentile`` path is exact there. If ANY NaN is present we fall back to ``np.nanpercentile(axis=0)`` (still bit-identical to the per-column 1-D
         ``nanpercentile``, just slower) - so the helper stays correct for any caller.
       * Codes: ``np.searchsorted(edges[1:-1, j], arr2d[:, j], side='right')`` is the identical call the 1-D path
         makes; only the edges argument is sliced out of the 2-D edge matrix (same double values).
-      * dtype: NO cast is applied to ``arr2d`` - it is consumed at its native dtype (the FE buffer is float32).
-        ``np.percentile``/``np.nanpercentile`` upcast internally to double for a float32 input regardless of
-        1-D vs 2-D, so the double edges match; ``searchsorted(f64_edges, float32_col)`` is value-identical.
+      * dtype: NO cast is applied to ``arr2d`` - it is consumed at its native dtype (the FE buffer is float32). ``np.percentile``/``np.nanpercentile`` upcast
+        internally to double for a float32 input regardless of 1-D vs 2-D, so the double edges match; ``searchsorted(f64_edges, float32_col)`` is value-identical.
 
-    Performance note: ``np.nanpercentile(axis=0)`` routes through ``apply_along_axis`` (a
-    Python-level per-column loop) and gives NO dispatch amortisation - it is as slow as (or slower than) the
-    per-column loop. ``np.percentile(axis=0)`` uses the fully vectorised C partition path (no per-column python
-    loop) and is ~3-13x faster on the FE buffer shapes (e.g. n=400 x 300 cols: 3.8ms vs 48ms loop). That fast
-    vectorised partition - only legal because the FE buffer is NaN-free - is the actual win; the NaN guard keeps
-    it bit-identical for the general case. ``searchsorted`` stays per-column (each column's sliced edge vector
-    differs); that loop is cheap relative to the eliminated per-column ``percentile`` + ``linspace`` dispatch.
+    Performance note: ``np.nanpercentile(axis=0)`` routes through ``apply_along_axis`` (a Python-level per-column loop) and gives NO dispatch amortisation - it is
+    as slow as (or slower than) the per-column loop. ``np.percentile(axis=0)`` uses the fully vectorised C partition path (no per-column python loop) and is ~3-13x
+    faster on the FE buffer shapes (e.g. n=400 x 300 cols: 3.8ms vs 48ms loop). That fast vectorised partition - only legal because the FE buffer is NaN-free - is
+    the actual win; the NaN guard keeps it bit-identical for the general case. ``searchsorted`` stays per-column (each column's sliced edge vector differs); that
+    loop is cheap relative to the eliminated per-column ``percentile`` + ``linspace`` dispatch.
     """
     dtype = _safe_code_dtype(n_bins, dtype)  # widen so n_bins>128 codes don't wrap negative
     n_rows, n_cols = arr2d.shape
     quantiles = np.linspace(0, 100, n_bins + 1)
-    # bench-attempt-rejected (2026-06-07): FUSING searchsorted INTO the quantile sort
-    # (Q1, top ceiling on the ~21% discretize hotspot). The only fusion that reuses the
-    # per-column sort is ARGSORT (sorted->orig index) + an edge-pointer walk that SCATTERS
-    # codes to ``out[orig]``. That scatter is random-access (cache-hostile) and replaces the
-    # current cache-friendly column-strided binary search. Isolated bench on scene FE buffer
-    # shapes (parallel kernels): 300 cols/f32 1.27x (only win, tiny K), 300/f64 0.78x,
-    # 1000 cols 0.49x, 4000 cols 0.04x (28x REGRESSION at the K=4000-8000 the FE buffer
-    # actually uses - the scatter blows the LLC). The existing 2-pass (parallel edges-sort
+    # bench-attempt-rejected (2026-06-07): FUSING searchsorted INTO the quantile sort (Q1, top ceiling on the ~21% discretize hotspot). The only fusion that reuses
+    # the per-column sort is ARGSORT (sorted->orig index) + an edge-pointer walk that SCATTERS codes to ``out[orig]``. That scatter is random-access (cache-hostile)
+    # and replaces the current cache-friendly column-strided binary search. Isolated bench on scene FE buffer shapes (parallel kernels): 300 cols/f32 1.27x (only win,
+    # tiny K), 300/f64 0.78x, 1000 cols 0.49x, 4000 cols 0.04x (28x REGRESSION at the K=4000-8000 the FE buffer actually uses - the scatter blows the LLC). The
+    # existing 2-pass (parallel edges-sort
     # + parallel searchsorted, the latter only 26-34% of full) is already optimal; do not
-    # re-attempt argsort-fusion. (proto D:/Temp/q1_fused_proto.py)
-    # Fast path: NaN-free buffer -> ``_quantile_edges_2d_njit`` (sort each column ONCE,
-    # read all quantiles) is BIT-IDENTICAL to ``np.percentile(axis=0, method='linear')``
-    # (verified across float32/64, ties, constant columns) and removes the numpy
-    # ``ndarray.partition`` hotspot - the FE sweep's single dominant numpy cost
-    # (scene 1500x299 cProfile: 114.5s / 20% of fit in ``partition``, re-partitioning the
-    # whole buffer once per quantile). NaN path keeps ``np.nanpercentile`` (the njit kernel
-    # does not NaN-handle; callers that pass NaN are rare and stay correct + bit-identical).
-    # ``assume_finite``: the caller already scrubbed NaN/inf out of ``arr2d`` (e.g. the FE-chunk
-    # path does ``np.nan_to_num(buf, copy=False)`` on the line immediately before this call), so the
-    # per-call ``np.isnan(arr2d).any()`` scan - a full O(n_rows*n_cols) pass plus a full bool-array
-    # allocation, run on every one of 1000+ discretise calls in a wide FE sweep - is pure wasted work
-    # whose result is always False. Skipping it goes straight to the fast ``_quantile_edges_2d_njit``
-    # branch; BIT-IDENTICAL by construction on a NaN-free buffer (the scan would pick exactly that branch).
-    # Leave the default False so any caller that has NOT scrubbed keeps the safe NaN-aware path.
+    # re-attempt argsort-fusion. (proto D:/Temp/q1_fused_proto.py) Fast path: NaN-free buffer -> ``_quantile_edges_2d_njit`` (sort each column ONCE, read all
+    # quantiles) is BIT-IDENTICAL to ``np.percentile(axis=0, method='linear')`` (verified across float32/64, ties, constant columns) and removes the numpy
+    # ``ndarray.partition`` hotspot - the FE sweep's single dominant numpy cost (scene 1500x299 cProfile: 114.5s / 20% of fit in ``partition``, re-partitioning the
+    # whole buffer once per quantile). NaN path keeps ``np.nanpercentile`` (the njit kernel does not NaN-handle; callers that pass NaN are rare and stay correct +
+    # bit-identical). ``assume_finite``: the caller already scrubbed NaN/inf out of ``arr2d`` (e.g. the FE-chunk path does ``np.nan_to_num(buf, copy=False)`` on the
+    # line immediately before this call), so the per-call ``np.isnan(arr2d).any()`` scan - a full O(n_rows*n_cols) pass plus a full bool-array allocation, run on
+    # every one of 1000+ discretise calls in a wide FE sweep - is pure wasted work whose result is always False. Skipping it goes straight to the fast
+    # ``_quantile_edges_2d_njit`` branch; BIT-IDENTICAL by construction on a NaN-free buffer (the scan would pick exactly that branch). Leave the default False so any
+    # caller that has NOT scrubbed keeps the safe NaN-aware path.
     nan_cols = None if assume_finite else np.flatnonzero(np.isnan(arr2d).any(axis=0))
     if nan_cols is not None and nan_cols.size:
         # only the columns that hold a NaN take the slow ``np.nanpercentile``; the others go through the sort kernels (per column the two give the same edges)
@@ -636,41 +560,29 @@ def discretize_2d_quantile_batch(arr2d: np.ndarray, n_bins: int = 10, dtype: typ
     else:
         edges = _finite_quantile_edges(arr2d, quantiles)
     out: np.ndarray = np.empty((n_rows, n_cols), dtype=dtype)
-    # njit per-column searchsorted (bit-identical to the numpy loop, incl. NaN
-    # -> rightmost bin; see ``_searchsorted_2d_right_njit``). ``edges`` is float64 from
-    # percentile and is small ((n_bins-1) x n_cols) so we make it C-contiguous float64.
-    # ``arr2d`` is passed at its NATIVE dtype (do NOT upcast to float64): the FE buffer is
-    # float32 and full-width (n_rows x n_cols, often >1e8 cells on a wide pool), so a
-    # ``np.ascontiguousarray(arr2d, dtype=np.float64)`` would DOUBLE it into a multi-GB
-    # float64 copy and OOM - the regression that crashed MRMR.fit on the wide canonical
-    # fixture (20000 x ~19000 cols -> 2.9 GiB float64 alloc). The kernel's per-element
-    # ``arr2d[r,j] < edges_inner[mid,j]`` promotes a float32 value to float64 against the
-    # float64 edge in numba, EXACTLY matching numpy's ``searchsorted(float64_edges,
-    # float32_col)`` (which finds the float64 common dtype and compares there) - so the
-    # codes are byte-identical to both the float64-copy path and the per-column 1-D path.
-    # ``np.ascontiguousarray(arr2d)`` (no dtype) is a no-op view when arr2d is already
-    # C-contiguous (the common FE case incl. column-slices ``buf[:, :k]``); a genuinely
-    # non-contiguous input copies at the native float32 width, still half the float64 cost.
-    # bench-attempt-rejected (2026-06-07): F-CONTIGUOUS buffers (Q4) so the kernels'
-    # ``for j(cols): for r(rows): arr2d[r,j]`` inner r-loop is unit-stride instead of
-    # column-strided. Bit-identical (layout-only) but a NET LOSS at the real FE width:
+    # njit per-column searchsorted (bit-identical to the numpy loop, incl. NaN -> rightmost bin; see ``_searchsorted_2d_right_njit``). ``edges`` is float64 from
+    # percentile and is small ((n_bins-1) x n_cols) so we make it C-contiguous float64. ``arr2d`` is passed at its NATIVE dtype (do NOT upcast to float64): the FE
+    # buffer is float32 and full-width (n_rows x n_cols, often >1e8 cells on a wide pool), so a ``np.ascontiguousarray(arr2d, dtype=np.float64)`` would DOUBLE it into
+    # a multi-GB float64 copy and OOM - the regression that crashed MRMR.fit on the wide canonical fixture (20000 x ~19000 cols -> 2.9 GiB float64 alloc). The
+    # kernel's per-element ``arr2d[r,j] < edges_inner[mid,j]`` promotes a float32 value to float64 against the float64 edge in numba, EXACTLY matching numpy's
+    # ``searchsorted(float64_edges, float32_col)`` (which finds the float64 common dtype and compares there) - so the codes are byte-identical to both the
+    # float64-copy path and the per-column 1-D path. ``np.ascontiguousarray(arr2d)`` (no dtype) is a no-op view when arr2d is already C-contiguous (the common FE case
+    # incl. column-slices ``buf[:, :k]``); a genuinely non-contiguous input copies at the native float32 width, still half the float64 cost. bench-attempt-rejected
+    # (2026-06-07): F-CONTIGUOUS buffers (Q4) so the kernels' ``for j(cols): for r(rows): arr2d[r,j]`` inner r-loop is unit-stride instead of column-strided.
+    # Bit-identical (layout-only) but a NET LOSS at the real FE width:
     # ``np.asfortranarray(arr2d)`` copies the whole (n x K) buffer, and that copy costs
     # more than the cache win once K is large. Bench (scene FE shapes, copy included):
     #   300 cols/f32 1.30-1.46x (only win, tiny K); 1000 cols 0.76-0.91x; 4000 cols 0.80-0.88x.
-    # The edges kernel already copies each column into a contiguous scratch (so it gains
-    # nothing from F-layout); only searchsorted reads strided, and enabling that via a
-    # full-buffer transpose-copy regresses. Keep C-contiguous. (proto D:/Temp/q4_fcontig_proto.py)
+    # The edges kernel already copies each column into a contiguous scratch (so it gains nothing from F-layout); only searchsorted reads strided, and enabling that
+    # via a full-buffer transpose-copy regresses. Keep C-contiguous. (proto D:/Temp/q4_fcontig_proto.py)
     if n_cols > 0 and n_rows > 0:
         edges_inner = np.ascontiguousarray(edges[1:-1], dtype=np.float64)  # Intentional float64: percentile bin edges compared against the native-dtype column at full precision
         arr_c = np.ascontiguousarray(arr2d)
-        # OPT-A: on the SERIAL-MAIN-THREAD FE path the searchsorted kernel
-        # runs single-threaded on one core while the rest sit idle (the serial kernel is
-        # ``nogil`` not ``parallel`` to avoid deadlocking the joblib threading layer on the
-        # >=50000-row path - but that path is NOT active here). ``parallel=True`` selects the
-        # byte-identical column-prange twin so the per-column binary searches spread across
-        # cores. The caller (check_prospective_fe_pairs) passes ``parallel=True`` ONLY when it
-        # knows it is on the main-thread/no-joblib branch (threaded down from _mrmr_fe_step's
-        # ``len(X) < 50000`` dispatch); the joblib path keeps the serial kernel (parallel=False).
+        # OPT-A: on the SERIAL-MAIN-THREAD FE path the searchsorted kernel runs single-threaded on one core while the rest sit idle (the serial kernel is ``nogil`` not
+        # ``parallel`` to avoid deadlocking the joblib threading layer on the >=50000-row path - but that path is NOT active here). ``parallel=True`` selects the
+        # byte-identical column-prange twin so the per-column binary searches spread across cores. The caller (check_prospective_fe_pairs) passes ``parallel=True`` ONLY
+        # when it knows it is on the main-thread/no-joblib branch (threaded down from _mrmr_fe_step's ``len(X) < 50000`` dispatch); the joblib path keeps the serial
+        # kernel (parallel=False).
         _use_count = edges_inner.shape[0] <= _COUNT_LE_MAX_EDGES and bool(np.isfinite(edges_inner).all())
         if numba_config.DISABLE_JIT:
             # NUMBA_DISABLE_JIT=1: one searchsorted per column is the same right-side count the njit kernels compute, without the per-element Python loop.
@@ -707,11 +619,9 @@ def _discretize_array_impl(
     return np.asarray(quantize_search(arr, bins_edges).astype(dtype))
 
 
-# cache=True persists the parallel-fused artefact alongside the serial @njit kernels above.
-# Pre-fix iter-366: the only cache=False kernel in this module re-paid ~7.9s LLVM compile
-# (18% of a 43.5s 1M cb+MRMR train) on every fresh process. Caching reduces second-run
-# fit time by the full compile budget; the parallel=True specialisation caches per CPU
-# arch the same way the serial variants already did.
+# cache=True persists the parallel-fused artefact alongside the serial @njit kernels above. Pre-fix iter-366: the only cache=False kernel in this module re-paid
+# ~7.9s LLVM compile (18% of a 43.5s 1M cb+MRMR train) on every fresh process. Caching reduces second-run fit time by the full compile budget; the parallel=True
+# specialisation caches per CPU arch the same way the serial variants already did.
 @njit(parallel=True, cache=True, nogil=True)
 def _discretize_2d_array_njit(
     arr: np.ndarray,
@@ -736,21 +646,17 @@ def _discretize_2d_array_njit(
     return res
 
 
-# Size threshold for CUDA dispatch: below this the per-launch CUDA overhead
-# (~50 ms H2D + first-call kernel JIT amortised across the session) dominates
-# the prange wall. Measured on GTX 1050 Ti: at n_rows * n_cols = 500_000 the
-# CUDA path is ~5x faster than warm CPU prange; below 100_000 cells CPU wins.
+# Size threshold for CUDA dispatch: below this the per-launch CUDA overhead (~50 ms H2D + first-call kernel JIT amortised across the session) dominates the prange
+# wall. Measured on GTX 1050 Ti: at n_rows * n_cols = 500_000 the CUDA path is ~5x faster than warm CPU prange; below 100_000 cells CPU wins.
 _DISCRETIZE_2D_CUDA_MIN_CELLS = 500_000
-# Spans the ~500k crossover; capped at 2M (the catch-all extrapolates beyond) to
-# keep the one-time cold-start sweep cheap - discretize is a hot dispatch.
+# Spans the ~500k crossover; capped at 2M (the catch-all extrapolates beyond) to keep the one-time cold-start sweep cheap - discretize is a hot dispatch.
 # literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _DISCRETIZE_SWEEP_CELLS = [50_000, 200_000, 500_000, 2_000_000, 8_000_000, 32_000_000]
 _DISCRETIZE_SALT = 2  # 2: the device backend is the radix column-block discretiser for float32 frames, swept up to 32 million cells of a wide float32 frame
 
 
 def _make_discretize_inputs(dims: dict):
-    """A 2-D double frame of ~``n_cells`` cells (fixed 8 columns) - the operand
-    discretize_2d_array bins per column."""
+    """A 2-D double frame of ~``n_cells`` cells (fixed 8 columns) - the operand discretize_2d_array bins per column."""
     rng = np.random.default_rng(0)
     cells = int(dims["n_cells"])
     cols = 8 if cells <= 2_000_000 else 300  # the fit's frames are wide float32 ones: the large cells are such a frame
@@ -759,10 +665,9 @@ def _make_discretize_inputs(dims: dict):
 
 
 def _run_discretize_sweep() -> list:
-    """Full n_cells grid sweep -> backend_choice regions: cpu (njit prange) vs cuda
-    (cupy), fastest EQUIVALENT per band. quantile method, no min/max (the cuda path
-    computes its own percentiles). Inputs host-resident -> no residency axis. The
-    cupy + cpu percentile binning use the same algorithm, so the int8 bins match."""
+    """Full n_cells grid sweep -> backend_choice regions: cpu (njit prange) vs cuda (cupy), fastest EQUIVALENT per band. quantile method, no min/max (the cuda path
+    computes its own percentiles). Inputs host-resident -> no residency axis. The cupy + cpu percentile binning use the same algorithm, so the int8 bins match.
+    """
     from .._gpu_policy import cuda_available_for_run
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
@@ -800,8 +705,7 @@ def _run_discretize_sweep() -> list:
 
 
 def _discretize_fallback_choice(n_cells: int) -> str:
-    """Pre-sweep heuristic (the spec's dynamic fallback callable): cuda above the
-    hand-tuned 500k-cell breakeven, else cpu."""
+    """Pre-sweep heuristic (the spec's dynamic fallback callable): cuda above the hand-tuned 500k-cell breakeven, else cpu."""
     return "cuda" if int(n_cells) >= _DISCRETIZE_2D_CUDA_MIN_CELLS else "cpu"
 
 
@@ -819,31 +723,22 @@ def discretize_2d_array(
 
     Dispatcher that picks the fastest backend per call:
 
-    * **CUDA / CuPy** (``discretize_2d_array_cuda``) - wins at ``n_rows *
-      n_cols >= 500_000`` when CUDA is available AND ``method="quantile"``
-      AND ``min_values is None`` AND ``max_values is None`` (the GPU path
-      computes its own per-column percentiles via ``cp.percentile``).
-    * **CPU prange** (``_discretize_2d_array_njit``) - the fallback;
-      always available, optimal at small frames.
+    * **CUDA / CuPy** (``discretize_2d_array_cuda``) - wins at ``n_rows * n_cols >= 500_000`` when CUDA is available AND ``method="quantile"`` AND ``min_values is
+      None`` AND ``max_values is None`` (the GPU path computes its own per-column percentiles via ``cp.percentile``).
+    * **CPU prange** (``_discretize_2d_array_njit``) - the fallback; always available, optimal at small frames.
 
-    Use ``prefer_gpu=False`` to force the CPU prange path - the tests
-    that compare GPU-vs-CPU walls rely on this knob (mirrors the
-    ``mi_direct(..., prefer_gpu=False)`` API added in commit 7319f11).
+    Use ``prefer_gpu=False`` to force the CPU prange path - the tests that compare GPU-vs-CPU walls rely on this knob (mirrors the ``mi_direct(...,
+    prefer_gpu=False)`` API added in commit 7319f11).
 
-    Per ``feedback_fastest_default_with_dispatch``: the public name
-    routes to the fastest backend by default; manual backend selection
-    is only for tests + benches.
+    Per ``feedback_fastest_default_with_dispatch``: the public name routes to the fastest backend by default; manual backend selection is only for tests + benches.
     """
     dtype = _safe_code_dtype(n_bins, dtype, reserve_nan_slot=(method == "uniform"))  # widen so n_bins>128 codes don't wrap negative
-    # CUDA-eligibility: per-host backend_choice (cpu/cuda) from the kernel tuning
-    # cache via get_or_tune (the hand-tuned 500k breakeven is the fallback), so the
-    # dispatcher adapts to faster GPUs without code edits. _discretize_backend_choice
-    # uses the module-singleton cache + is lru_cached, so it does NOT re-trigger
+    # CUDA-eligibility: per-host backend_choice (cpu/cuda) from the kernel tuning cache via get_or_tune (the hand-tuned 500k breakeven is the fallback), so the
+    # dispatcher adapts to faster GPUs without code edits. _discretize_backend_choice uses the module-singleton cache + is lru_cached, so it does NOT re-trigger
     # _build_provenance (nvidia-smi ~48ms) per call.
     #
-    # Uniform method gained a CUDA path (single-pass vectorised
-    # arithmetic + RawKernel searchsorted). Both methods route to GPU when
-    # min_values/max_values are absent (the CUDA uniform path computes col_min/max).
+    # Uniform method gained a CUDA path (single-pass vectorised arithmetic + RawKernel searchsorted). Both methods route to GPU when min_values/max_values are absent
+    # (the CUDA uniform path computes col_min/max).
     if (
         prefer_gpu
         and method in ("quantile", "uniform")
@@ -877,8 +772,7 @@ from ._discretization_cuda import (
     _discretize_quantile_rawkernel,
 )
 
-# Register with the kernel-tuner registry so retune_all / mlframe-tune-kernels
-# discover + batch-tune discretize_2d_array (GPU-capable; cpu njit vs cuda cupy).
+# Register with the kernel-tuner registry so retune_all / mlframe-tune-kernels discover + batch-tune discretize_2d_array (GPU-capable; cpu njit vs cuda cupy).
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 
 _DISCRETIZE_SPEC = kernel_tuner(

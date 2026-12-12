@@ -1,9 +1,8 @@
 """``time_ordering`` must reach the splits that claim to be forward-walks.
 
-The MI screen sorts its own sample by time and sets a flag. Consumers then read that flag and switch to a
-``TimeSeriesSplit`` or a first-half/second-half comparison -- but the tiny rerank draws its OWN sample and the drift gate
-slices the caller's ``train_idx`` by position, so both walked row order while reporting themselves as time-aware.
-Leakage protection was therefore absent exactly when the caller asked for it: a frame whose row order differs from time.
+The MI screen sorts its own sample by time and sets a flag. Consumers then read that flag and switch to a ``TimeSeriesSplit`` or a first-half/second-half
+comparison -- but the tiny rerank draws its OWN sample and the drift gate slices the caller's ``train_idx`` by position, so both walked row order while
+reporting themselves as time-aware. Leakage protection was therefore absent exactly when the caller asked for it: a frame whose row order differs from time.
 """
 
 from __future__ import annotations

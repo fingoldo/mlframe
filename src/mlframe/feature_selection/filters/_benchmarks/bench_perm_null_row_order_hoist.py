@@ -2,17 +2,13 @@
 
 Two bit-identical hoists (row-order invariance of the histogram-plug-in CMI/MI):
 
-1. CONDITIONAL loop -- the OLD code allocated a fresh ``np.empty_like(x)`` and SCATTERED
-   ``x_perm[order] = x_sorted[within]`` every permutation, only to hand ``x_perm`` (original
-   row order, paired with original-order ``y_i``/``z_i``) to ``cmi_from_binned_fixed_yz``.
-   Permuting ``y_i``/``z_i`` by ``order`` ONCE (hoisted) lets the loop pass ``x_sorted[within]``
-   (sorted row order) DIRECTLY: the multiset of ``(x,y,z)`` rows is identical, so the joint
-   histograms -- hence the CMI -- are bit-identical, and the per-perm ``empty_like`` alloc +
-   scatter write are eliminated.
+1. CONDITIONAL loop -- the OLD code allocated a fresh ``np.empty_like(x)`` and SCATTERED ``x_perm[order] = x_sorted[within]`` every permutation, only to hand
+   ``x_perm`` (original row order, paired with original-order ``y_i``/``z_i``) to ``cmi_from_binned_fixed_yz``. Permuting ``y_i``/``z_i`` by ``order`` ONCE
+   (hoisted) lets the loop pass ``x_sorted[within]`` (sorted row order) DIRECTLY: the multiset of ``(x,y,z)`` rows is identical, so the joint histograms -- hence
+   the CMI -- are bit-identical, and the per-perm ``empty_like`` alloc + scatter write are eliminated.
 
-2. MARGINAL loop -- the OLD code called ``_cmi_from_binned(x_perm, y, None)`` every permutation,
-   which re-bins ``y`` + recomputes ``H(Y)`` each time. ``precompute_marginal_y_terms`` +
-   ``marginal_mi_binned_fixed_y`` (already in the repo) hoist the y-only block once.
+2. MARGINAL loop -- the OLD code called ``_cmi_from_binned(x_perm, y, None)`` every permutation, which re-bins ``y`` + recomputes ``H(Y)`` each time.
+   ``precompute_marginal_y_terms`` + ``marginal_mi_binned_fixed_y`` (already in the repo) hoist the y-only block once.
 
 Run:  python -m mlframe.feature_selection.filters._benchmarks.bench_perm_null_row_order_hoist
 """

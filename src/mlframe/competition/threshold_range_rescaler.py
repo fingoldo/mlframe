@@ -1,25 +1,17 @@
 """COMPETITION/EXPLORATORY-ONLY utility. NOT for production use.
 
-Implements the "threshold-based manual post-hoc probability correction" trick
-documented in ``MLFRAME_IDEAS_competitions.md`` (source: 4th place,
-home-credit-default-risk — "if you correct your prediction for revolving loan
-that is over 0.4 by 0.8, it will boost your auc").
+Implements the "threshold-based manual post-hoc probability correction" trick documented in ``MLFRAME_IDEAS_competitions.md`` (source: 4th place,
+home-credit-default-risk — "if you correct your prediction for revolving loan that is over 0.4 by 0.8, it will boost your auc").
 
-``ThresholdRangeRescaler`` formalizes that ad hoc manual guess into an
-auto-searched grid over ``(subgroup, threshold, multiplier)`` combinations,
-each scored by K-fold cross-validated AUC (or any user-supplied metric) on the
-corrected predictions, keeping only the combination(s) that improve CV score
-over doing nothing.
+``ThresholdRangeRescaler`` formalizes that ad hoc manual guess into an auto-searched grid over ``(subgroup, threshold, multiplier)`` combinations, each scored
+by K-fold cross-validated AUC (or any user-supplied metric) on the corrected predictions, keeping only the combination(s) that improve CV score over doing
+nothing.
 
-**This is exactly the "magic number" CV-overfitting hack the tracker entry
-itself warns about.** Grid-searching a multiplicative correction directly
-against a CV metric on the very predictions being corrected can trivially
-latch onto CV noise rather than a genuine systematic miscalibration,
-especially with many subgroup/threshold/multiplier combinations and few CV
-folds. It is appropriate only for Kaggle-style leaderboard chasing where the
-CV split approximates the leaderboard split; it has no place in a production
-calibration pipeline. Never import this module from production mlframe code
-paths and never wire it into any default pipeline.
+**This is exactly the "magic number" CV-overfitting hack the tracker entry itself warns about.** Grid-searching a multiplicative correction directly against a
+CV metric on the very predictions being corrected can trivially latch onto CV noise rather than a genuine systematic miscalibration, especially with many
+subgroup/threshold/multiplier combinations and few CV folds. It is appropriate only for Kaggle-style leaderboard chasing where the CV split approximates the
+leaderboard split; it has no place in a production calibration pipeline. Never import this module from production mlframe code paths and never wire it into any
+default pipeline.
 """
 
 from __future__ import annotations
@@ -36,10 +28,9 @@ from sklearn.model_selection import StratifiedKFold
 class ThresholdCorrection:
     """A single fitted ``(subgroup, threshold, multiplier)`` correction rule.
 
-    ``fold_scores`` (one entry per CV fold that had both classes present) lets a caller additionally
-    gate acceptance on variance across folds -- e.g. reject a correction whose mean gain is driven by
-    one lucky fold -- further hardening the "only accept improvements that generalize across the CV
-    split" intent ``min_improvement`` already partially serves on its own.
+    ``fold_scores`` (one entry per CV fold that had both classes present) lets a caller additionally gate acceptance on variance across folds -- e.g. reject a
+    correction whose mean gain is driven by one lucky fold -- further hardening the "only accept improvements that generalize across the CV split" intent
+    ``min_improvement`` already partially serves on its own.
     """
 
     subgroup: str
@@ -63,37 +54,28 @@ class ThresholdRangeRescaler:
     """COMPETITION-ONLY. Not for production use.
 
     Fits a small, greedily-built set of piecewise multiplicative corrections:
-    for predictions belonging to a given covariate-defined ``subgroup`` (a
-    boolean mask) and exceeding a given ``threshold``, multiply the prediction
-    by a ``multiplier``. Both the subgroup, the threshold and the multiplier
-    are chosen by grid search maximizing a cross-validated metric (AUC by
-    default).
+    for predictions belonging to a given covariate-defined ``subgroup`` (a boolean mask) and exceeding a given ``threshold``, multiply the prediction by a
+    ``multiplier``. Both the subgroup, the threshold and the multiplier are chosen by grid search maximizing a cross-validated metric (AUC by default).
 
-    See the module docstring for why this is a CV-overfitting-prone hack
-    rather than a principled calibration method — use only for competition
-    leaderboard chasing, never in production.
+    See the module docstring for why this is a CV-overfitting-prone hack rather than a principled calibration method — use only for competition leaderboard chasing,
+    never in production.
 
     Parameters
     ----------
     thresholds:
-        Grid of prediction thresholds to try (a correction applies to
-        ``preds > threshold`` within the subgroup).
+        Grid of prediction thresholds to try (a correction applies to ``preds > threshold`` within the subgroup).
     multipliers:
-        Grid of multiplicative correction factors to try. Include ``1.0`` so
-        "no correction" is always a candidate — this is what keeps the honest
-        no-signal case a no-op instead of always forcing some multiplier.
+        Grid of multiplicative correction factors to try. Include ``1.0`` so "no correction" is always a candidate — this is what keeps the honest no-signal case a
+        no-op instead of always forcing some multiplier.
     n_splits:
         Number of CV folds used to score each candidate correction.
     max_corrections:
-        Maximum number of corrections to greedily stack (each round searches
-        the grid again on the residual of previously applied corrections).
-        The source idea describes "a small set" of corrections, not one.
+        Maximum number of corrections to greedily stack (each round searches the grid again on the residual of previously applied corrections). The source idea
+        describes "a small set" of corrections, not one.
     min_improvement:
-        Minimum absolute CV-score improvement required to accept a candidate
-        correction; stops the greedy search once no candidate clears the bar.
+        Minimum absolute CV-score improvement required to accept a candidate correction; stops the greedy search once no candidate clears the bar.
     metric_fn:
-        Callable ``(y_true, y_score) -> float`` to maximize. Defaults to
-        ``roc_auc_score``.
+        Callable ``(y_true, y_score) -> float`` to maximize. Defaults to ``roc_auc_score``.
     random_state:
         Seed for the ``StratifiedKFold`` shuffle.
 
@@ -133,15 +115,12 @@ class ThresholdRangeRescaler:
     def _cv_score(self, preds: np.ndarray, y: np.ndarray, fold_test_indices: list[np.ndarray]) -> tuple[float, list[float]]:
         """Return ``(mean_score, per_fold_scores)`` across the GIVEN CV fold test indices, skipping folds missing a class.
 
-        ``fold_test_indices`` is computed ONCE by the caller (see ``fit``), not re-split on every call: the
-        StratifiedKFold partition depends only on ``y`` and ``self.random_state``, both constant across an
-        entire ``fit()`` call, so re-instantiating and re-splitting per grid-search candidate (hundreds to
-        thousands of calls for a realistic subgroup x threshold x multiplier grid) recomputed the identical
-        partition from scratch every time.
+        ``fold_test_indices`` is computed ONCE by the caller (see ``fit``), not re-split on every call: the StratifiedKFold partition depends only on ``y`` and
+        ``self.random_state``, both constant across an entire ``fit()`` call, so re-instantiating and re-splitting per grid-search candidate (hundreds to thousands of
+        calls for a realistic subgroup x threshold x multiplier grid) recomputed the identical partition from scratch every time.
 
-        ``per_fold_scores`` is exposed (see ``ThresholdCorrection.fold_scores``) so a caller can
-        additionally gate acceptance on variance across folds, e.g. reject a candidate whose mean gain
-        is driven by one lucky fold -- ``min_improvement`` alone only checks the mean.
+        ``per_fold_scores`` is exposed (see ``ThresholdCorrection.fold_scores``) so a caller can additionally gate acceptance on variance across folds, e.g. reject a
+        candidate whose mean gain is driven by one lucky fold -- ``min_improvement`` alone only checks the mean.
         """
         fold_scores = []
         for test_idx in fold_test_indices:
@@ -168,10 +147,8 @@ class ThresholdRangeRescaler:
         y:
             1-D array of binary ground-truth labels, same length as ``preds``.
         subgroups:
-            Mapping of subgroup name -> boolean mask (same length as
-            ``preds``) defining covariate-based subpopulations to search
-            corrections over (e.g. ``{"revolving_loan": df["loan_type"] ==
-            "revolving"}``).
+            Mapping of subgroup name -> boolean mask (same length as ``preds``) defining covariate-based subpopulations to search corrections over (e.g.
+            ``{"revolving_loan": df["loan_type"] == "revolving"}``).
         """
         preds_arr = np.asarray(preds, dtype=np.float64)
         y_arr = np.asarray(y, dtype=np.int64)
@@ -186,9 +163,8 @@ class ThresholdRangeRescaler:
             if mask_arr.shape[0] != preds_arr.shape[0]:
                 raise ValueError(f"subgroup mask {name!r} length does not match preds")
 
-        # The fold partition depends only on `y_arr`/`self.random_state` (StratifiedKFold.split's `X`
-        # argument is only used for its length), both fixed for this whole `fit()` call -- compute it
-        # once and reuse it across every grid-search candidate instead of re-splitting per candidate.
+        # The fold partition depends only on `y_arr`/`self.random_state` (StratifiedKFold.split's `X` argument is only used for its length), both fixed for this whole
+        # `fit()` call -- compute it once and reuse it across every grid-search candidate instead of re-splitting per candidate.
         skf = StratifiedKFold(n_splits=self.n_splits, shuffle=True, random_state=self.random_state)
         fold_test_indices = [test_idx for _, test_idx in skf.split(preds_arr, y_arr)]
 

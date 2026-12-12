@@ -1,8 +1,7 @@
 """Discovery cProfile of the CatBoost + categorical-heavy + MULTILABEL train path.
 
 Goal: surface NEW mlframe-side optimization leads on a code path the numeric-LGB
-``profile_training_core_hotpath`` harness never touches: CatBoost on a frame with
-several string/category columns + some numeric, in a MULTILABEL target config
+``profile_training_core_hotpath`` harness never touches: CatBoost on a frame with several string/category columns + some numeric, in a MULTILABEL target config
 (``target`` = pandas object column of K-int lists). This exercises:
   - native CB categorical-feature resolution + Pool build (skip_categorical_encoding),
   - the CB ``text_processing`` occurrence_lower_bound calibration (compute_cb_text_processing),
@@ -12,12 +11,9 @@ several string/category columns + some numeric, in a MULTILABEL target config
 Shapes: small ~2k + production-ish ~50k rows, CPU-only, few CB iterations so the
 whole run finishes well under 3 min.
 
-cProfile attribution caveat (calibrate before trusting a hotspot): cProfile inflates
-deep pandas/sklearn/polars call stacks ~10-13x vs a standalone wall microbench. A
-function flagged hot by cumulative time may be pure attribution noise -- ALWAYS
-confirm a lead with an isolated wall-time microbench before declaring it optimizable.
-Only mlframe-side (or pyutilz, which IS ours) hotspots count; external catboost /
-sklearn C code is not ours.
+cProfile attribution caveat (calibrate before trusting a hotspot): cProfile inflates deep pandas/sklearn/polars call stacks ~10-13x vs a standalone wall
+microbench. A function flagged hot by cumulative time may be pure attribution noise -- ALWAYS confirm a lead with an isolated wall-time microbench before
+declaring it optimizable. Only mlframe-side (or pyutilz, which IS ours) hotspots count; external catboost / sklearn C code is not ours.
 
 Run (CPU-only):
     CUDA_VISIBLE_DEVICES="" python -m mlframe.training._benchmarks.profile_cb_multilabel_cat
@@ -45,8 +41,7 @@ import numpy as np
 # Force CPU-only BEFORE any heavy import that might init CUDA.
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
-# Native DLL-load-order guard (mirrors profile_training_core_hotpath): pre-import
-# the pipeline module so conflicting native runtimes load in the safe order first.
+# Native DLL-load-order guard (mirrors profile_training_core_hotpath): pre-import the pipeline module so conflicting native runtimes load in the safe order first.
 import mlframe.training.pipeline as _pipeline_preimport  # noqa: F401
 
 _RESULTS_DIR = Path(__file__).resolve().parent / "_results"
@@ -56,11 +51,9 @@ _TESTS_DIR = _REPO_ROOT / "tests" / "training"
 
 
 def _make_cat_heavy_multilabel_frame(n_rows: int, *, n_labels: int = 4, seed: int = 0):
-    """pandas frame: several string/category cols + some numeric + a multilabel
-    ``target`` object column (each cell a list of K ints).
+    """pandas frame: several string/category cols + some numeric + a multilabel ``target`` object column (each cell a list of K ints).
 
-    The labels are learnable from the numeric + (encoded) cat columns so CB has
-    real signal and the eval_set / metrics path runs on non-degenerate scores.
+    The labels are learnable from the numeric + (encoded) cat columns so CB has real signal and the eval_set / metrics path runs on non-degenerate scores.
     """
     import pandas as pd
 
@@ -71,8 +64,7 @@ def _make_cat_heavy_multilabel_frame(n_rows: int, *, n_labels: int = 4, seed: in
     f2 = rng.normal(size=n_rows).astype("float32")
     data: dict = {"f0": f0, "f1": f1, "f2": f2}
 
-    # String-categorical block (the cat-heavy axis): low / mid / high card +
-    # one pandas category-dtype column, so cat resolution + Pool build are stressed.
+    # String-categorical block (the cat-heavy axis): low / mid / high card + one pandas category-dtype column, so cat resolution + Pool build are stressed.
     lvl5 = np.array(["A", "B", "C", "D", "E"], dtype=object)
     data["cat_low"] = lvl5[rng.integers(0, 5, n_rows)]
     lvl50 = np.array([f"M{j:02d}" for j in range(50)], dtype=object)

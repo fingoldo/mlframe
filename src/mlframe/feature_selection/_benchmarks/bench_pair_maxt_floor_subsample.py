@@ -1,15 +1,12 @@
 """Bench: row-subsample the order-2 Westfall-Young maxT pair-MI floor.
 
-The order-2 maxT floor (``pooled_pair_permutation_null_joint_mi_floor``) is a
-q=0.95 QUANTILE of the per-shuffle MAX joint-MI over the O(p^2) candidate-pair
-pool, computed on the 30k screen subsample x K perms. It is a COARSE noise
-threshold (the noise-floor-cap regime). This bench measures computing the floor
-on a ROW-SUBSAMPLE of ``data`` (5k/10k/15k) vs full 30k:
+The order-2 maxT floor (``pooled_pair_permutation_null_joint_mi_floor``) is a q=0.95 QUANTILE of the per-shuffle MAX joint-MI over the O(p^2) candidate-pair
+pool, computed on the 30k screen subsample x K perms. It is a COARSE noise threshold (the noise-floor-cap regime). This bench measures computing the floor on a
+ROW-SUBSAMPLE of ``data`` (5k/10k/15k) vs full 30k:
 
   1. Speedup of the floor compute.
-  2. SELECTION-equivalence: with observed pair-MI scored at FULL n (fixed),
-     does the SAME set of pairs pass ``pair_mi >= floor`` under the subsampled
-     floor as under the full-30k floor?
+  2. SELECTION-equivalence: with observed pair-MI scored at FULL n (fixed), does the SAME set of pairs pass ``pair_mi >= floor`` under the subsampled floor as
+     under the full-30k floor?
 
 Run:  python -m mlframe.feature_selection._benchmarks.bench_pair_maxt_floor_subsample
 """
@@ -27,8 +24,7 @@ from mlframe.feature_selection.filters.info_theory._batch_kernels import (
 
 
 def make_screen_data(n, p, nbins_val, n_signal_pairs, seed):
-    """Synthetic ordinal screening matrix: p noise columns + a few synergistic
-    (XOR-like) pairs whose JOINT MI clears any reasonable floor."""
+    """Synthetic ordinal screening matrix: p noise columns + a few synergistic (XOR-like) pairs whose JOINT MI clears any reasonable floor."""
     rng = np.random.default_rng(seed)
     ky = nbins_val
     data = rng.integers(0, nbins_val, size=(n, p)).astype(np.int64)
@@ -78,8 +74,7 @@ def main():
     n_pairs = len(pa)
     print(f"shape: n={N_FULL} p={P} n_pairs={n_pairs} K={K} q={Q} nbins={NBINS}")
 
-    # Observed pair-MI at FULL n -- this is what the real gate compares to the floor.
-    # Warm numba.
+    # Observed pair-MI at FULL n -- this is what the real gate compares to the floor. Warm numba.
     _ = batch_pair_mi_prange(data[:64], pa, pb, nbins, classes_y[:64], freqs_y)
     obs_mi = batch_pair_mi_prange(data, pa, pb, nbins, classes_y, freqs_y)
 

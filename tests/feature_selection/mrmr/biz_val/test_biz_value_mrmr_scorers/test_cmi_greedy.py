@@ -1,35 +1,27 @@
 """Layer 60 biz_value: CMI-GREEDY FE CONSTRUCTOR INSIDE MRMR.fit().
 
-Validates the 4 new ``fe_mi_greedy_cmi_*`` MRMR constructor parameters and
-the new ``_mi_greedy_cmi_fe`` module (sibling to Layer 26's marginal-MI
-greedy ``_mi_greedy_fe``). Layer 26 ranks candidate transforms by
-marginal ``MI(candidate; y)``, which selects DUPLICATES when multiple
-transforms encode the same signal (e.g. ``square(x)`` AND ``abs(x)`` AND
+Validates the 4 new ``fe_mi_greedy_cmi_*`` MRMR constructor parameters and the new ``_mi_greedy_cmi_fe`` module (sibling to Layer 26's marginal-MI greedy
+``_mi_greedy_fe``). Layer 26 ranks candidate transforms by marginal ``MI(candidate; y)``, which selects DUPLICATES when multiple transforms encode the same
+signal (e.g. ``square(x)`` AND ``abs(x)`` AND
 ``log_abs(x)`` are all monotone in ``|x|`` on ``y=sign(x^2-1)``; Layer 26
 picks all three and Spearman dedup drops two post-hoc). Layer 60 ranks by
 CONDITIONAL ``MI(candidate; y | currently-selected-support)`` -- once one
-of the family is in the support, the others' CMI collapses near zero and
-they are never picked.
+of the family is in the support, the others' CMI collapses near zero and they are never picked.
 
 Contracts pinned
 ----------------
 
-* ``TestDefaultDisabledByteIdentical``: default
-  ``fe_mi_greedy_cmi_enable=False`` leaves the engineered-column path
-  identical to a pre-Layer-60 fit (no CMI columns leak in).
+* ``TestDefaultDisabledByteIdentical``: default ``fe_mi_greedy_cmi_enable=False`` leaves the engineered-column path identical to a pre-Layer-60 fit (no CMI
+  columns leak in).
 
-* ``TestNoDuplicateSignal``: on ``y=sign(x^2-1)``, CMI-greedy picks ONE
-  of the family {``square``, ``abs``, ``sqrt_abs``, ``log_abs``} per
+* ``TestNoDuplicateSignal``: on ``y=sign(x^2-1)``, CMI-greedy picks ONE of the family {``square``, ``abs``, ``sqrt_abs``, ``log_abs``} per
   source col -- NOT all of them. Specifically: the count of |x|-monotone
   transforms appended is <= 1.
 
-* ``TestComplementarySignalsRecovered``: on ``y=f(x1)+g(x2)`` where f and
-  g are different non-linearities on different source cols, CMI greedy
-  picks at least ONE transform per signal source (covers x1 AND x2),
-  not all transforms on the same source.
+* ``TestComplementarySignalsRecovered``: on ``y=f(x1)+g(x2)`` where f and g are different non-linearities on different source cols, CMI greedy picks at least
+  ONE transform per signal source (covers x1 AND x2), not all transforms on the same source.
 
-* ``TestAucParityVsMarginalMIGreedy``: end-to-end LogReg AUC on
-  ``y=sign(x^2-1)`` matches Layer 26 (since both pipelines capture the
+* ``TestAucParityVsMarginalMIGreedy``: end-to-end LogReg AUC on ``y=sign(x^2-1)`` matches Layer 26 (since both pipelines capture the
   same |x|-family signal via at least one of its members). CMI parity
   to within +/- 0.05 AUC.
 
@@ -37,9 +29,7 @@ Contracts pinned
   |mi_greedy_features_| under marginal-MI-greedy on the duplicate-signal
   case (cleaner support is the whole point of CMI ranking).
 
-* ``TestPickleAndClone``: sklearn ``clone`` and ``pickle`` preserve the
-  4 new ctor params and the appended CMI recipes (transform output
-  matches pre-pickle).
+* ``TestPickleAndClone``: sklearn ``clone`` and ``pickle`` preserve the 4 new ctor params and the appended CMI recipes (transform output matches pre-pickle).
 
 NEVER xfail. NEVER mask bugs via runtime workarounds.
 
@@ -80,12 +70,10 @@ def _make_mrmr(**overrides):
         random_seed=0,
         # Isolate the mi_greedy_cmi path under test from the default-on
         # univariate-basis FE: the latter recovers the same |x|-family / square
-        # signal first (e.g. ``x__He2``), so mi_greedy_cmi -- correctly doing its
-        # job of collapsing duplicate signal -- would NOT re-pick the redundant
+        # signal first (e.g. ``x__He2``), so mi_greedy_cmi -- correctly doing its job of collapsing duplicate signal -- would NOT re-pick the redundant
         # |x| unary, which is the behaviour these contracts assert. Disabling it
-        # keeps these tests a clean unit test of CMI-greedy ranking (the product
-        # combined behaviour, basis-recovers + greedy-dedups, is exercised by the
-        # univariate-basis FE tests).
+        # keeps these tests a clean unit test of CMI-greedy ranking (the product combined behaviour, basis-recovers + greedy-dedups, is exercised by the univariate-basis
+        # FE tests).
         fe_univariate_basis_enable=False,
         # The default-on modular family also describes this square signal (periodic residues of x) and its columns are appended first, so
         # the CMI-greedy stage correctly finds nothing left to add; isolate it for the same reason as the basis FE above.
@@ -123,8 +111,7 @@ def _build_linear(seed: int, n: int = 1200):
 
 def _build_square_signal(seed: int, n: int = 2000):
     """``y = sign(x^2 - 1)`` -- ``|x|``-family of transforms (square, abs,
-    sqrt_abs, log_abs) all carry the SAME signal. Marginal-MI greedy picks
-    several; CMI greedy must pick at most ONE per source.
+    sqrt_abs, log_abs) all carry the SAME signal. Marginal-MI greedy picks several; CMI greedy must pick at most ONE per source.
     """
     rng = np.random.default_rng(seed)
     x = rng.standard_normal(n)
@@ -142,9 +129,8 @@ def _build_square_signal(seed: int, n: int = 2000):
 
 def _build_complementary_signals(seed: int, n: int = 2500):
     """``y`` depends on BOTH ``x1^2`` AND ``log(|x2|+1)`` -- two distinct
-    sources, two distinct non-linearities, no overlap. CMI greedy should
-    recover at least ONE transform per source (so the union of source_cols
-    across the appended winners covers {x1, x2}).
+    sources, two distinct non-linearities, no overlap. CMI greedy should recover at least ONE transform per source (so the union of source_cols across the appended
+    winners covers {x1, x2}).
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n) * 1.2
@@ -164,8 +150,7 @@ def _build_complementary_signals(seed: int, n: int = 2500):
     return X, pd.Series(y, name="y")
 
 
-# Helper: extract the source col of a unary engineered name "fn(col)".
-# Helper: extract the source col of a unary engineered name "fn(col)".
+# Helper: extract the source col of a unary engineered name "fn(col)". Helper: extract the source col of a unary engineered name "fn(col)".
 def _unary_source(name: str) -> str:
     """Extract the source column name from a unary engineered-column identifier like fn(col)."""
     if name.endswith(")") and "(" in name:
@@ -215,13 +200,10 @@ class TestNoDuplicateSignal:
     @pytest.mark.parametrize("seed", SEEDS)
     def test_at_most_one_x2_family_member(self, seed):
         """On ``y=sign(x^2-1)`` the |x|-family {square, abs, sqrt_abs,
-        log_abs} all carry the same signal. CMI greedy must pick AT MOST
-        ONE of them per source -- duplicate-signal collapse is the whole
-        point.
+        log_abs} all carry the same signal. CMI greedy must pick AT MOST ONE of them per source -- duplicate-signal collapse is the whole point.
 
-        For comparison: under marginal-MI greedy (Layer 26), at least
-        2 of the 4 are typically picked (verified by the parallel
-        ``TestSquareSignalRecovered`` in the Layer 26 biz_value module).
+        For comparison: under marginal-MI greedy (Layer 26), at least 2 of the 4 are typically picked (verified by the parallel ``TestSquareSignalRecovered`` in the
+        Layer 26 biz_value module).
         """
         X, y = _build_square_signal(seed)
         m = _make_mrmr(
@@ -256,28 +238,21 @@ class TestComplementarySignalsRecovered:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_covers_both_source_cols(self, seed):
-        """``y`` depends on BOTH x1 (via square) AND x2 (via log_abs). The
-        CMI-greedy CONSTRUCTOR must append at least one transform whose
-        source set hits {x1} and at least one whose source set hits {x2}.
+        """``y`` depends on BOTH x1 (via square) AND x2 (via log_abs). The CMI-greedy CONSTRUCTOR must append at least one transform whose source set hits {x1} and at
+        least one whose source set hits {x2}.
 
-        This is a contract on the constructor's DISCOVERY, scored directly
-        on its appended recipes -- NOT on what survives MRMR's final screen.
+        This is a contract on the constructor's DISCOVERY, scored directly on its appended recipes -- NOT on what survives MRMR's final screen.
         Rationale: the x1 signal is PURELY conditional -- ``MI(x1; y) ~= 0``
         and ``MI(square(x1); y) ~= 0`` too (the |x1|>1 indicator only
-        contributes through the XOR with x2). The CMI-greedy constructor is
-        precisely the stage that recovers it: once an x2 transform seats,
+        contributes through the XOR with x2). The CMI-greedy constructor is precisely the stage that recovers it: once an x2 transform seats,
         ``CMI(f(x1); y | x2) ~= 0.65``, so an x1 transform is appended. That
-        the constructor surfaces both legs is the headline value Layer 60
-        adds and is rock-stable across seeds.
+        the constructor surfaces both legs is the headline value Layer 60 adds and is rock-stable across seeds.
 
-        Whether the x1 leg then SURVIVES into ``support_`` is a separate,
-        high-variance concern owned by the downstream MRMR conditional-MI
-        screen (and, when the raw ``x1`` column is an equally-informative
-        substitute -- 10-bin quantization of raw x1 also separates the tails,
+        Whether the x1 leg then SURVIVES into ``support_`` is a separate, high-variance concern owned by the downstream MRMR conditional-MI screen (and, when the raw
+        ``x1`` column is an equally-informative substitute -- 10-bin quantization of raw x1 also separates the tails,
         ``CMI(x1; y | x2) ~= 0.64`` -- the screen correctly drops the
-        redundant engineered twin). Asserting the x1 leg survives the screen
-        would pin the screen's seed-dependent tie-breaks, not the constructor
-        contract, so we score the constructor output directly.
+        redundant engineered twin). Asserting the x1 leg survives the screen would pin the screen's seed-dependent tie-breaks, not the constructor contract, so we score
+        the constructor output directly.
         """
         X, y = _build_complementary_signals(seed)
         yv = y.to_numpy().astype(np.int64)
@@ -316,9 +291,8 @@ class TestAucParityVsMarginalMIGreedy:
     @pytest.mark.parametrize("seed", (1, 13))
     def test_logreg_auc_within_tolerance(self, seed):
         """Both pipelines should recover the |x|-family signal (Layer 26
-        picks multiple members, Layer 60 picks one). Downstream LogReg AUC
-        should be comparable -- the second + third members of the family
-        are nearly co-linear with the first and add nothing to LogReg.
+        picks multiple members, Layer 60 picks one). Downstream LogReg AUC should be comparable -- the second + third members of the family are nearly co-linear with
+        the first and add nothing to LogReg.
         """
         X, y = _build_square_signal(seed)
         n_train = 1400
@@ -374,8 +348,7 @@ class TestFewerColsInSupport:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_cmi_appends_no_more_than_marginal(self, seed):
-        """On the duplicate-signal target, CMI greedy must append <= as
-        many engineered columns as marginal-MI greedy (the whole point is
+        """On the duplicate-signal target, CMI greedy must append <= as many engineered columns as marginal-MI greedy (the whole point is
         that the second + third members of the |x|-family are suppressed).
         """
         X, y = _build_square_signal(seed)

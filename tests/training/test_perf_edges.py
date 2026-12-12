@@ -30,9 +30,7 @@ PYEXE = sys.executable
 
 
 def _subprocess_env_with_pythonpath() -> dict:
-    """Inject the mlframe ``src/`` directory into PYTHONPATH so a fresh
-    subprocess can import the project when it is not installed system-wide
-    (the dev layout)."""
+    """Inject the mlframe ``src/`` directory into PYTHONPATH so a fresh subprocess can import the project when it is not installed system-wide (the dev layout)."""
     import mlframe as _mf
 
     src_root = str(Path(_mf.__file__).resolve().parent.parent)
@@ -166,10 +164,8 @@ def test_numba_nogil_releases_gil():
     """nogil=True: 2 threads running a heavy @njit should scale near-linearly.
 
     Note (2026-04-22): when the full test suite runs in parallel or on a
-    loaded CPU, the `solo` baseline can be inflated by other workers and
-    the parallel scaling check goes flaky. Guard with a baseline floor +
-    a few-iteration median so a single jittery sample doesn't fail the
-    suite. Pure-isolation runs still see scaling well below 1.7×.
+    loaded CPU, the `solo` baseline can be inflated by other workers and the parallel scaling check goes flaky. Guard with a baseline floor + a few-iteration median
+    so a single jittery sample doesn't fail the suite. Pure-isolation runs still see scaling well below 1.7×.
     """
     from numba import njit
     from mlframe.metrics.core import NUMBA_NJIT_PARAMS
@@ -197,8 +193,7 @@ def test_numba_nogil_releases_gil():
     while _wall(N) < 0.05 and N < 2_000_000_000:
         N *= 4
 
-    # Take the best-of-3 for both solo and parallel to suppress one-shot
-    # CPU-contention spikes from other test workers.
+    # Take the best-of-3 for both solo and parallel to suppress one-shot CPU-contention spikes from other test workers.
     def _time_solo():
         """Time solo."""
         t0 = time.perf_counter()
@@ -217,14 +212,10 @@ def test_numba_nogil_releases_gil():
 
     assert solo >= 0.005, f"solo={solo * 1000:.1f}ms too small for a stable ratio check"
 
-    # Perfect scaling = 1.0x solo; GIL-bound = 2.0x solo. CI / shared-runner
-    # contention plus pytest-xdist sibling-worker noise (the parent test
-    # process is running alongside up to N-1 other workers fighting for the
-    # same physical cores) routinely lands the ratio in the 1.7-2.3 band
-    # even on properly nogil-released kernels (observed 2.31 on a Windows
-    # workstation 2026-05-27). Tighten the threshold ONLY for the
-    # uncontended local case; under CI / parallel-pytest contention, fall
-    # back to a "not GIL-bound" floor (< 2.5x = at least SOME concurrency).
+    # Perfect scaling = 1.0x solo; GIL-bound = 2.0x solo. CI / shared-runner contention plus pytest-xdist sibling-worker noise (the parent test process is running
+    # alongside up to N-1 other workers fighting for the same physical cores) routinely lands the ratio in the 1.7-2.3 band even on properly nogil-released kernels
+    # (observed 2.31 on a Windows workstation 2026-05-27). Tighten the threshold ONLY for the uncontended local case; under CI / parallel-pytest contention, fall back
+    # to a "not GIL-bound" floor (< 2.5x = at least SOME concurrency).
     import os as _os
 
     _contended = bool(_os.environ.get("CI") or _os.environ.get("GITHUB_ACTIONS") or _os.environ.get("PYTEST_XDIST_WORKER"))
@@ -317,8 +308,7 @@ def test_verbose_bool_true_no_showcase_but_logs(caplog, capsys):
     captured = capsys.readouterr()
     # show_processed_data prints "Processed data:" to stdout — must NOT appear
     assert "Processed data:" not in captured.out
-    # show_raw_data now routes through the module logger (not bare print),
-    # so the banner appears in caplog records, not in captured stdout.
+    # show_raw_data now routes through the module logger (not bare print), so the banner appears in caplog records, not in captured stdout.
     assert any("Raw data:" in r.message for r in caplog.records), "show_raw_data must emit a 'Raw data:' log record"
 
 

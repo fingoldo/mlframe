@@ -1,8 +1,7 @@
 """Regression tests for DiscoveryCache wiring (P0 ship-or-strip -> ship).
 
 Validates:
-- The discovery config signature embeds library versions so a mocked
-  ``mlframe.__version__`` bump invalidates the cache.
+- The discovery config signature embeds library versions so a mocked ``mlframe.__version__`` bump invalidates the cache.
 - Two consecutive lookups with identical inputs return the cached payload.
 - The signature is deterministic across repeated calls (sort_keys JSON).
 """

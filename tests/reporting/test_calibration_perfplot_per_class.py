@@ -1,12 +1,10 @@
 """Regression + wiring tests for the per-class calibration plot path.
 
 Covers:
-- INV-1: per-class reliability PNGs must NOT overwrite one another (a bare
-  ``_perfplot.png`` was reused inside the per-class loop, so only the last
-  class survived). A 3-class report must leave 3 distinct files on disk.
-- INV-2: ``report_probabilistic_model_perf(plot_outputs=...)`` must route the
-  reliability diagram through the DSL (build_calibration_spec) so plotly HTML
-  is produced, not just matplotlib PNG.
+- INV-1: per-class reliability PNGs must NOT overwrite one another (a bare ``_perfplot.png`` was reused inside the per-class loop, so only the last class
+  survived). A 3-class report must leave 3 distinct files on disk.
+- INV-2: ``report_probabilistic_model_perf(plot_outputs=...)`` must route the reliability diagram through the DSL (build_calibration_spec) so plotly HTML is
+  produced, not just matplotlib PNG.
 """
 
 from __future__ import annotations

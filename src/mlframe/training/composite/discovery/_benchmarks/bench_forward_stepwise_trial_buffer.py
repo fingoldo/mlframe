@@ -1,16 +1,14 @@
 """Allocation-reduction bench: preallocated trial buffer vs per-trial ``np.column_stack`` in ``forward_stepwise_multi_base``.
 
-The greedy forward-stepwise selector evaluates ``len(available)`` candidate bases per round, each time fitting an OLS on
-a ``(n, K+1)`` design matrix. The legacy code rebuilt that whole matrix with ``np.column_stack`` on EVERY trial, so the
-K kept-prefix columns were re-copied for every candidate (``O(available * n * K)`` wasted copies per round). The current
-code stacks the kept-prefix into one reused ``(n, K+1)`` buffer ONCE per round and overwrites only the last (candidate)
-column per trial. The matrix handed to OLS is byte-identical -- this is pure allocation reduction, not a numeric change.
+The greedy forward-stepwise selector evaluates ``len(available)`` candidate bases per round, each time fitting an OLS on a ``(n, K+1)`` design matrix. The
+legacy code rebuilt that whole matrix with ``np.column_stack`` on EVERY trial, so the K kept-prefix columns were re-copied for every candidate (``O(available *
+n * K)`` wasted copies per round). The current code stacks the kept-prefix into one reused ``(n, K+1)`` buffer ONCE per round and overwrites only the last
+(candidate) column per trial. The matrix handed to OLS is byte-identical -- this is pure allocation reduction, not a numeric change.
 
-This bench times the two paths head-to-head at the PUBLIC API via the ``_legacy_per_trial_stack`` A/B knob (True = legacy
-``column_stack`` per trial; False = buffer reuse), over ``n in {2k, 20k, 100k}`` x ``K in {2, 3, 5}`` kept-prefix sizes,
-with a fixed 25-candidate pool. Each cell is warmed once then timed over multiple reps (min-of-reps reported to suppress
-GC / scheduler noise). ``min_marginal_rmse_gain=-inf`` + ``paired_fold_selection=False`` force every round to run to
-``max_k`` so the full matrix-construction work is exercised; ``time_aware=False`` uses a plain shuffled KFold.
+This bench times the two paths head-to-head at the PUBLIC API via the ``_legacy_per_trial_stack`` A/B knob (True = legacy ``column_stack`` per trial; False =
+buffer reuse), over ``n in {2k, 20k, 100k}`` x ``K in {2, 3, 5}`` kept-prefix sizes, with a fixed 25-candidate pool. Each cell is warmed once then timed over
+multiple reps (min-of-reps reported to suppress GC / scheduler noise). ``min_marginal_rmse_gain=-inf`` + ``paired_fold_selection=False`` force every round to
+run to ``max_k`` so the full matrix-construction work is exercised; ``time_aware=False`` uses a plain shuffled KFold.
 
 MEASURED (this contended Windows host, py3.14, min-of-reps; ISOLATED = ``--isolated``, design-matrix assembly only,
 25 candidates x one round at prefix width K -- the OPTIMIZATION TARGET, OLS stripped):
@@ -25,13 +23,12 @@ MEASURED (this contended Windows host, py3.14, min-of-reps; ISOLATED = ``--isola
 The isolated matrix-construction win is large and scales with both n and K (the buffer write is one column copy vs a full
 K+1-column stack per trial): 2.7x at n=2k up to 6-11x at n=100k.
 
-FULL end-to-end wall (default mode, incl. OLS ``lstsq``/``svd`` + RMSE ufunc reductions, forced to max_k) is dominated by
-the OLS and is NOISY on this contended host -- measured cells ranged ~0.88x-1.75x with no stable per-cell trend, because
-the matrix build is a small fraction of each fit. That noisy end-to-end delta is NOT a rejection: the change is pure
-allocation reduction (it removes ``O(available * n * K)`` redundant column copies + the per-trial matrix allocation per
-round) and is BIT-IDENTICAL by construction. measured isolated 2.7x->8x (n=2k->100k), end-to-end ~1x +/- noise on this
-contended box -- KEPT AS ALLOCATION REDUCTION (cheaper GC pressure / peak churn, larger benefit on wider prefixes and an
-uncontended box; see the pinned bit-identity regression test that both paths select identically).
+FULL end-to-end wall (default mode, incl. OLS ``lstsq``/``svd`` + RMSE ufunc reductions, forced to max_k) is dominated by the OLS and is NOISY on this contended
+host -- measured cells ranged ~0.88x-1.75x with no stable per-cell trend, because the matrix build is a small fraction of each fit. That noisy end-to-end delta
+is NOT a rejection: the change is pure allocation reduction (it removes ``O(available * n * K)`` redundant column copies + the per-trial matrix allocation per
+round) and is BIT-IDENTICAL by construction. measured isolated 2.7x->8x (n=2k->100k), end-to-end ~1x +/- noise on this contended box -- KEPT AS ALLOCATION
+REDUCTION (cheaper GC pressure / peak churn, larger benefit on wider prefixes and an uncontended box; see the pinned bit-identity regression test that both
+paths select identically).
 
 Usage::
 
@@ -100,9 +97,8 @@ def _time_full(y, cols, seed_names, *, legacy: bool, max_k: int, reps: int) -> f
 def _time_isolated(n: int, k: int, n_candidates: int, *, reps: int) -> tuple[float, float]:
     """Strip OLS: time ONLY the per-trial design-matrix assembly for one round (K kept + 1 candidate).
 
-    Legacy = ``np.column_stack([kept0..keptK-1, cand])`` per candidate.
-    Buffer = stack kept-prefix once into ``(n, K+1)`` then overwrite the last column per candidate.
-    Returns ``(legacy_ms, buffer_ms)`` (min-of-reps)."""
+    Legacy = ``np.column_stack([kept0..keptK-1, cand])`` per candidate. Buffer = stack kept-prefix once into ``(n, K+1)`` then overwrite the last column per
+    candidate. Returns ``(legacy_ms, buffer_ms)`` (min-of-reps)."""
     rng = np.random.default_rng(1)
     kept_cols = [rng.normal(size=n).astype(np.float64) for _ in range(k)]
     cand_cols = [rng.normal(size=n).astype(np.float64) for _ in range(n_candidates)]

@@ -4,11 +4,10 @@ Source: PLAsTiCC Astronomical Classification 1st place -- "used Gaussian process
 lightcurves... trained a GP on each object using a Matern Kernel with fixed length scale in one dimension
 and variable in another... measured 200 features on the raw data and GP predictions."
 
-Reuses ``sklearn.gaussian_process.GaussianProcessRegressor`` (Matern kernel) rather than implementing GP
-regression from scratch. The GP's own POSTERIOR STANDARD DEVIATION at each query point is the "confidence
-from local data density" companion feature the idea's own critique calls out as the more transferable half
-of the pattern -- no separate distance/density feature needs deriving: a GP's posterior variance is
-principled, low near observed points and growing in sparse/extrapolated regions BY CONSTRUCTION.
+Reuses ``sklearn.gaussian_process.GaussianProcessRegressor`` (Matern kernel) rather than implementing GP regression from scratch. The GP's own POSTERIOR
+STANDARD DEVIATION at each query point is the "confidence from local data density" companion feature the idea's own critique calls out as the more transferable
+half of the pattern -- no separate distance/density feature needs deriving: a GP's posterior variance is principled, low near observed points and growing in
+sparse/extrapolated regions BY CONSTRUCTION.
 """
 from __future__ import annotations
 
@@ -44,9 +43,8 @@ def _fit_predict_gp(
 def _loo_cv_mse(t_arr: np.ndarray, y_arr: np.ndarray, length_scale: float, nu: float, alpha: float, normalize_y: bool) -> float:
     """Leave-one-out mean squared prediction error for a single candidate ``length_scale`` on this curve.
 
-    Used to pick (or weight) among a small pool of fixed length scales per-entity -- cheap because per-object
-    observation counts are small (single digits to low tens) in the irregular-lightcurve use case this module
-    targets, so an O(n^2) LOO loop over GP fits is not a bottleneck relative to the final full-data fit.
+    Used to pick (or weight) among a small pool of fixed length scales per-entity -- cheap because per-object observation counts are small (single digits to low
+    tens) in the irregular-lightcurve use case this module targets, so an O(n^2) LOO loop over GP fits is not a bottleneck relative to the final full-data fit.
     """
     n = len(y_arr)
     if n < 3:
@@ -80,48 +78,38 @@ def gp_smooth_irregular_series(
     t, y
         Observed (irregularly-sampled) time points and values, ``(n_obs,)``.
     t_query
-        Query time points to evaluate the fitted GP at, ``(n_query,)`` -- can include points between/beyond
-        observed ``t`` (interpolation/extrapolation).
+        Query time points to evaluate the fitted GP at, ``(n_query,)`` -- can include points between/beyond observed ``t`` (interpolation/extrapolation).
     length_scale
         Matern kernel length scale (smoothness of the fitted curve). Ignored when ``length_scales`` is given.
     nu
-        Matern kernel smoothness parameter (1.5 is once-differentiable, matching typical noisy real-world
-        curves; the source used a fixed length scale in one dimension, variable in another -- this single-
-        channel primitive is the per-dimension building block, called once per channel for multi-channel
-        series).
+        Matern kernel smoothness parameter (1.5 is once-differentiable, matching typical noisy real-world curves; the source used a fixed length scale in one dimension,
+        variable in another -- this single-channel primitive is the per-dimension building block, called once per channel for multi-channel series).
     alpha
         Observation noise variance added to the kernel diagonal.
     normalize_y
         Standardize ``y`` before fitting (recommended for GPR numerical stability).
     optimize_hyperparameters
-        If False (default, matching the source's "FIXED length scale" choice), ``length_scale`` is used
-        as-is with no re-optimization -- sklearn's default marginal-likelihood optimizer tends to shrink the
-        length scale toward near-zero on sparse/noisy per-object curves (overfitting through the noise
-        instead of smoothing it, measured to actively HURT downstream signal quality; see the module's
-        biz_value test). Set True to let sklearn's L-BFGS-B optimizer refine ``length_scale`` per curve
-        instead. Ignored when ``length_scales`` is given (ensemble candidates are always fit with a fixed
-        scale -- the whole point is to sidestep the optimizer's overfitting failure mode by trying a few
-        FIXED scales instead of one).
+        If False (default, matching the source's "FIXED length scale" choice), ``length_scale`` is used as-is with no re-optimization -- sklearn's default
+        marginal-likelihood optimizer tends to shrink the length scale toward near-zero on sparse/noisy per-object curves (overfitting through the noise instead of
+        smoothing it, measured to actively HURT downstream signal quality; see the module's biz_value test). Set True to let sklearn's L-BFGS-B optimizer refine
+        ``length_scale`` per curve instead. Ignored when ``length_scales`` is given (ensemble candidates are always fit with a fixed scale -- the whole point is to
+        sidestep the optimizer's overfitting failure mode by trying a few FIXED scales instead of one).
     length_scales
-        Opt-in multi-length-scale ensemble: a pool of 2-3 fixed candidate length scales (e.g.
-        ``[0.5, 2.0, 8.0]``) spanning fast- to slow-varying curves. ``None`` (default) preserves the
-        original single-``length_scale`` behavior bit-for-bit. When given, each candidate is scored per-curve
-        by leave-one-out CV MSE on the observed points, then combined per ``ensemble_mode`` -- this replaces
-        the single documented compromise (one fixed scale for every object in the pool, underfitting
-        fast-varying objects and oversmoothing slow-varying ones) with a per-object data-driven choice, at
-        the cost of ``O(len(length_scales) * n_obs)`` extra GP fits for the LOO scoring.
+        Opt-in multi-length-scale ensemble: a pool of 2-3 fixed candidate length scales (e.g. ``[0.5, 2.0, 8.0]``) spanning fast- to slow-varying curves. ``None``
+        (default) preserves the original single-``length_scale`` behavior bit-for-bit. When given, each candidate is scored per-curve by leave-one-out CV MSE on the
+        observed points, then combined per ``ensemble_mode`` -- this replaces the single documented compromise (one fixed scale for every object in the pool,
+        underfitting fast-varying objects and oversmoothing slow-varying ones) with a per-object data-driven choice, at the cost of ``O(len(length_scales) * n_obs)``
+        extra GP fits for the LOO scoring.
     ensemble_mode
-        ``"cv_best"`` (default when ``length_scales`` is given): fit the final GP on ALL observations using
-        the single candidate with lowest LOO MSE. ``"cv_blend"``: fit the final GP at every candidate and
-        blend their ``(mean, std)`` predictions with weights ``exp(-err / mean(err))`` over the LOO errors (a
-        soft, deliberately gentle preference for low-error candidates, not a sharp softmin) -- smoother than a hard pick when two candidates are near-tied.
+        ``"cv_best"`` (default when ``length_scales`` is given): fit the final GP on ALL observations using the single candidate with lowest LOO MSE. ``"cv_blend"``:
+        fit the final GP at every candidate and blend their ``(mean, std)`` predictions with weights ``exp(-err / mean(err))`` over the LOO errors (a soft, deliberately
+        gentle preference for low-error candidates, not a sharp softmin) -- smoother than a hard pick when two candidates are near-tied.
 
     Returns
     -------
     tuple
-        ``(mean, std)``, each ``(n_query,)`` -- ``std`` is the GP posterior standard deviation, the
-        "confidence"/observation-density companion feature: LOW near observed points, growing in
-        sparse/extrapolated regions.
+        ``(mean, std)``, each ``(n_query,)`` -- ``std`` is the GP posterior standard deviation, the "confidence"/observation-density companion feature: LOW near
+        observed points, growing in sparse/extrapolated regions.
     """
     t_arr = np.asarray(t, dtype=np.float64).reshape(-1, 1)
     y_arr = np.asarray(y, dtype=np.float64)
@@ -180,13 +168,11 @@ def compute_gp_smoothed_features(
     df
         Long-format observations: one row per ``(entity_col, time_col, value_col)`` reading.
     entity_col
-        Column identifying which object/entity/channel each observation belongs to (one GP fit per unique
-        value).
+        Column identifying which object/entity/channel each observation belongs to (one GP fit per unique value).
     time_col, value_col
         The irregular observation times and values.
     query_times
-        Fixed, shared query grid every entity's GP is evaluated at (produces a REGULAR, entity-comparable
-        feature matrix from irregular raw sampling).
+        Fixed, shared query grid every entity's GP is evaluated at (produces a REGULAR, entity-comparable feature matrix from irregular raw sampling).
     length_scales, ensemble_mode
         Opt-in multi-length-scale ensemble, passed straight through to ``gp_smooth_irregular_series`` and
         applied independently per entity (each entity picks/blends its own best-fitting scale from the same
@@ -202,9 +188,8 @@ def compute_gp_smoothed_features(
     query_arr = np.asarray(query_times, dtype=np.float64)
     entities = pd.unique(df[entity_col].dropna())  # groupby below drops null keys; a NaN entity here raised KeyError
 
-    # A per-entity boolean-mask filter (df[df[entity_col] == entity]) rescans the FULL frame for every one
-    # of n_entities entities -- O(n_entities * n_rows). A single groupby call is O(n_rows) (hash-based),
-    # matching the fix already applied to SegmentedModelFactory's identical pattern earlier this session.
+    # A per-entity boolean-mask filter (df[df[entity_col] == entity]) rescans the FULL frame for every one of n_entities entities -- O(n_entities * n_rows). A single
+    # groupby call is O(n_rows) (hash-based), matching the fix already applied to SegmentedModelFactory's identical pattern earlier this session.
     grouped = {entity: sub for entity, sub in df.groupby(entity_col, sort=False)}
 
     mean_rows = np.zeros((len(entities), len(query_arr)), dtype=np.float64)

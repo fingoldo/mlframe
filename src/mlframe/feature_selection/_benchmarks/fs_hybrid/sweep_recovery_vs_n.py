@@ -1,19 +1,15 @@
 """Where does a binned estimator overtake a t-statistic? The crossing point, not a point estimate.
 
-The atlas carries one claim about sample size: on ``linear_gaussian_lowdim_n200`` a t-statistic beats a
-binned mutual-information estimate, because binning throws away most of what little data there is. That
-claim rests on ONE sample size, and a ranking at one hand-picked point is a choice made by whoever picked
-the point -- the same objection this suite raises against choosing a signal-to-noise ratio instead of
-calibrating to a ceiling.
+The atlas carries one claim about sample size: on ``linear_gaussian_lowdim_n200`` a t-statistic beats a binned mutual-information estimate, because binning
+throws away most of what little data there is. That claim rests on ONE sample size, and a ranking at one hand-picked point is a choice made by whoever picked
+the point -- the same objection this suite raises against choosing a signal-to-noise ratio instead of calibrating to a ceiling.
 
-A curve fixes it. Run the same bed, the same arms and the same seeds at a grid of row counts and report
-where the two families cross. The crossing point is a finding that transfers: "below roughly this many
-rows per informative column, prefer the parametric statistic" is advice a reader can act on, while "MI
-lost at n=200" is a fact about one cell.
+A curve fixes it. Run the same bed, the same arms and the same seeds at a grid of row counts and report where the two families cross. The crossing point is a
+finding that transfers: "below roughly this many rows per informative column, prefer the parametric statistic" is advice a reader can act on, while "MI lost at
+n=200" is a fact about one cell.
 
-Everything except ``n`` is held fixed. Same structure, same coefficients, same calibrated ceiling, same
-seeds, same arms -- so a difference along the curve is a difference in sample size and in nothing else.
-The bed is rebuilt at each size rather than subsampled, because subsampling a calibrated bed changes its
+Everything except ``n`` is held fixed. Same structure, same coefficients, same calibrated ceiling, same seeds, same arms -- so a difference along the curve is a
+difference in sample size and in nothing else. The bed is rebuilt at each size rather than subsampled, because subsampling a calibrated bed changes its
 achievable ceiling and the curve would then confound difficulty with size.
 
     python -m mlframe.feature_selection._benchmarks.fs_hybrid.sweep_recovery_vs_n --seeds 10
@@ -128,9 +124,8 @@ def _family_curve(rows: Sequence[Dict[str, Any]], arms: Sequence[str]) -> Dict[i
 def crossing_points(rows: Sequence[Dict[str, Any]]) -> Optional[Tuple[int, int]]:
     """Return the row-count bracket where the binned family overtakes the parametric one, if it does.
 
-    Reported as a BRACKET rather than an interpolated point. The curve is measured on a coarse geometric
-    grid and interpolating between two measured sizes would invent a precision the design does not have --
-    the same objection this suite raises against every other point estimate it declines to make.
+    Reported as a BRACKET rather than an interpolated point. The curve is measured on a coarse geometric grid and interpolating between two measured sizes would
+    invent a precision the design does not have -- the same objection this suite raises against every other point estimate it declines to make.
     """
     binned = _family_curve(rows, BINNED_ARMS)
     parametric = _family_curve(rows, PARAMETRIC_ARMS)

@@ -3,16 +3,11 @@
 Workflow:
 1. ``enumerate_combos`` to get the deterministic 150-combo space.
 2. Sample K combos at random (different seed per invocation).
-3. For each: bump ``n_rows`` to a profiling target (~100k-300k rows
-   so the suite touches enough data for hotspots to surface), build
-   the frame via ``build_frame_for_combo``, and run
-   ``train_mlframe_models_suite`` under ``cProfile``.
-4. Print the top-N hotspots (cumulative time) per combo + an
-   aggregated cross-combo top-N (sum of cumtime across combos that
-   touched the function).
+3. For each: bump ``n_rows`` to a profiling target (~100k-300k rows so the suite touches enough data for hotspots to surface), build the frame via
+   ``build_frame_for_combo``, and run ``train_mlframe_models_suite`` under ``cProfile``.
+4. Print the top-N hotspots (cumulative time) per combo + an aggregated cross-combo top-N (sum of cumtime across combos that touched the function).
 
-Caller can loop this script externally; the script itself runs ONE
-batch of K combos and exits.
+Caller can loop this script externally; the script itself runs ONE batch of K combos and exits.
 
 Usage:
     python profiling/profile_fuzz_chains.py
@@ -38,20 +33,17 @@ import time
 import traceback
 from typing import Any, Optional
 
-# Force unbuffered stdout so progress is visible when run in
-# background / piped through tee. Mirrors the project's
-# ``feedback_pytest_unbuffered`` rule -- never run a long Python job
-# blind to its progress.
+# Force unbuffered stdout so progress is visible when run in background / piped through tee. Mirrors the project's ``feedback_pytest_unbuffered`` rule -- never
+# run a long Python job blind to its progress.
 if hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(line_buffering=True)
     except Exception:
         pass
 
-# A fuzz combo's Unicode category value (e.g. accented / Cyrillic text under input=polars_utf8) can end up inside a
-# caught exception's message; printing it on a cp1251 Windows console then raises UnicodeEncodeError, killing the
-# whole profiling run on an otherwise-handled error. errors="replace" makes any unprintable character a "?" instead
-# of crashing the harness.
+# A fuzz combo's Unicode category value (e.g. accented / Cyrillic text under input=polars_utf8) can end up inside a caught exception's message; printing it on a
+# cp1251 Windows console then raises UnicodeEncodeError, killing the whole profiling run on an otherwise-handled error. errors="replace" makes any unprintable
+# character a "?" instead of crashing the harness.
 if hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(errors="replace")
@@ -68,8 +60,7 @@ logging.basicConfig(level=logging.WARNING)
 for noisy in ("sklearn", "lightgbm", "xgboost", "catboost", "matplotlib"):
     logging.getLogger(noisy).setLevel(logging.WARNING)
 
-# 2026-05-08: force matplotlib Agg in the profiler so we measure
-# mlframe-side cost, not Qt-backend probe overhead.
+# 2026-05-08: force matplotlib Agg in the profiler so we measure mlframe-side cost, not Qt-backend probe overhead.
 import matplotlib  # noqa: E402
 matplotlib.use("Agg", force=False)
 
@@ -85,11 +76,10 @@ from mlframe.training.configs import TargetTypes, OutputConfig, FeatureSelection
 
 
 def _fs_config_from_combo(combo):
-    """Build a FeatureSelectionConfig that threads the combo's MRMR + FE-engineering axes, so the profile exercises the
-    actual feature-selection / feature-engineering kernels (MI candidate scoring, polynomial / Hermite eval, k-way
-    interactions) -- NOT just the always-on reporting/bootstrap layer. n_jobs=1 keeps the FE kernels in the MAIN process
-    so cProfile attributes them (n_jobs=-1 fans out to joblib workers invisible to the profiler); max_runtime_mins caps
-    a runaway FE search. Returns None when the combo does not use MRMR (no FS overhead added)."""
+    """Build a FeatureSelectionConfig that threads the combo's MRMR + FE-engineering axes, so the profile exercises the actual feature-selection / feature-engineering
+    kernels (MI candidate scoring, polynomial / Hermite eval, k-way interactions) -- NOT just the always-on reporting/bootstrap layer. n_jobs=1 keeps the FE kernels
+    in the MAIN process so cProfile attributes them (n_jobs=-1 fans out to joblib workers invisible to the profiler); max_runtime_mins caps a runaway FE search.
+    Returns None when the combo does not use MRMR (no FS overhead added)."""
     if not getattr(combo, "use_mrmr_fs", False):
         return None
     _g = lambda name, d=None: getattr(combo, name, d)
@@ -133,12 +123,9 @@ def _build_fte_from_combo(
 
     ``target_col`` is the authoritative column name returned by
     ``build_frame_for_combo``. It also disambiguates multi_target_regression:
-    that path emits a 2-D ``target`` column only when every model natively
-    handles a 2-D continuous target, else it downgrades the frame to a 1-D
-    ``target_reg`` column (see frame_builder ``_NATIVE_MTR_MODELS``). A
-    downgraded MTR combo is REGRESSION at the data level, so we mirror the
-    pytest suite's disambiguation instead of a fixed target-type map that
-    KeyErrors on MTR.
+    that path emits a 2-D ``target`` column only when every model natively handles a 2-D continuous target, else it downgrades the frame to a 1-D ``target_reg``
+    column (see frame_builder ``_NATIVE_MTR_MODELS``). A downgraded MTR combo is REGRESSION at the data level, so we mirror the pytest suite's disambiguation
+    instead of a fixed target-type map that KeyErrors on MTR.
     """
     _effective_target_type = combo.target_type
     if combo.target_type == "multi_target_regression" and target_col != "target":
@@ -165,12 +152,10 @@ def _profile_one_combo(
     combo: FuzzCombo, top: int = 20, save_dir: Optional[str] = None,
     save_charts: bool = True,
 ) -> Optional[pstats.Stats]:
-    """Run one combo under cProfile + print top hotspots. Returns the
-    pstats object so an outer aggregator can sum across combos.
+    """Run one combo under cProfile + print top hotspots. Returns the pstats object so an outer aggregator can sum across combos.
 
-    ``save_charts=False`` skips the matplotlib/plotly diagnostic-panel
-    rendering (which otherwise dominates ~90% of the wall at 300k), so the
-    training / feature-selection / metric code paths surface as the hotspots.
+    ``save_charts=False`` skips the matplotlib/plotly diagnostic-panel rendering (which otherwise dominates ~90% of the wall at 300k), so the training /
+    feature-selection / metric code paths surface as the hotspots.
     """
     print(
         f"\n{'='*80}\n"
@@ -207,9 +192,8 @@ def _profile_one_combo(
                 output_config=OutputConfig(data_dir=tmpdir, models_dir="models", save_charts=save_charts),
                 feature_selection_config=_fs_config_from_combo(combo),
                 use_mlframe_ensembles=combo.use_ensembles,
-                # Thread the combo's ensembling axes so the profiler exercises the same Caruana-weights / rank_average
-                # blend paths the pytest fuzz suite does (mirrors _fuzz_suite_helpers._configs_for_combo); canon-collapsed
-                # to OFF when ensembles are disabled, so this is a no-op for non-ensemble combos.
+                # Thread the combo's ensembling axes so the profiler exercises the same Caruana-weights / rank_average blend paths the pytest fuzz suite does (mirrors
+                # _fuzz_suite_helpers._configs_for_combo); canon-collapsed to OFF when ensembles are disabled, so this is a no-op for non-ensemble combos.
                 behavior_config={
                     "prefer_gpu_configs": False,
                     "use_caruana_weights_in_ensemble": bool(
@@ -320,13 +304,9 @@ def main():
     rng = random.Random(args.seed)
     if args.prefer_models:
         prefer = set(m.strip() for m in args.prefer_models.split(",") if m.strip())
-        # SUBSET filter: all combo models must be in the whitelist. The
-        # previous semantics (intersection only) let MLP-bearing combos
-        # through whenever they also had cb/lgb/xgb -- and the
-        # MLP+CUDA path on Windows can fault with an access violation
-        # mid-fit, killing the whole profile process before any combo
-        # completes. The whitelist behaviour is closer to what the flag
-        # name suggests anyway.
+        # SUBSET filter: all combo models must be in the whitelist. The previous semantics (intersection only) let MLP-bearing combos through whenever they also had
+        # cb/lgb/xgb -- and the MLP+CUDA path on Windows can fault with an access violation mid-fit, killing the whole profile process before any combo completes. The
+        # whitelist behaviour is closer to what the flag name suggests anyway.
         combos = [c for c in combos if set(c.models).issubset(prefer)]
     rng.shuffle(combos)
     sample = combos[: args.combos]

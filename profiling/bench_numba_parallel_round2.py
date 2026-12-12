@@ -1,7 +1,6 @@
 """Round-2 bench: candidates not covered by bench_numba_parallel.py.
 
-Targets the remaining numba kernels in mlframe.metrics.core that show up in
-suite reports / charts but weren't parallelised in commit 1f84017:
+Targets the remaining numba kernels in mlframe.metrics.core that show up in suite reports / charts but weren't parallelised in commit 1f84017:
 
 - cb_logits_to_probs_binary: element-wise sigmoid (CB postproc)
 - cb_logits_to_probs_multiclass: row-wise softmax (CB postproc)
@@ -10,9 +9,8 @@ suite reports / charts but weren't parallelised in commit 1f84017:
 - format_classification_report: count loop (similar to PRF1)
 - compute_grouped_group_aucs: per-group AUC scan; outer loop over groups
 
-Decision rule: ship a `_par` variant only if speedup >= 2x at the size
-where the kernel is actually called in production (typically N=200k for
-single-call kernels, fewer for multi-call kernels).
+Decision rule: ship a `_par` variant only if speedup >= 2x at the size where the kernel is actually called in production (typically N=200k for single-call
+kernels, fewer for multi-call kernels).
 """
 
 from __future__ import annotations
@@ -77,10 +75,8 @@ def cb_logits_to_probs_multiclass_par(logits_list):
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _max_abs_pct_error_par(y_true, y_pred):
-    """Per-thread max accumulator avoids the race that the simple
-    ``if err > max_err: max_err = err`` form has under prange (numba
-    only auto-recognises ``+=`` / ``*=`` as reductions, not ``if``-based
-    max-update; that pattern can drop max updates between threads).
+    """Per-thread max accumulator avoids the race that the simple ``if err > max_err: max_err = err`` form has under prange (numba only auto-recognises ``+=`` / ``*=``
+    as reductions, not ``if``-based max-update; that pattern can drop max updates between threads).
 
     Solution: per-thread max array, final reduction outside the prange.
     """
@@ -105,8 +101,7 @@ def _max_abs_pct_error_par(y_true, y_pred):
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def probability_separation_score_par(y_true, y_prob, class_label=1, std_weight=0.5):
-    """Masked mean + std. Uses two prange passes (one for mean, one for
-    std-deviation accumulation since std depends on mean)."""
+    """Masked mean + std. Uses two prange passes (one for mean, one for std-deviation accumulation since std depends on mean)."""
     n = len(y_true)
     if n == 0:
         return np.nan
@@ -139,12 +134,9 @@ def probability_separation_score_par(y_true, y_prob, class_label=1, std_weight=0
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _grouped_group_aucs_par_outer(sorted_group_ids, sorted_y_true, sorted_y_score):
-    """Parallelise the OUTER per-group loop. Each group's AUC is a
-    self-contained sequential scan, so groups are independent. Use
-    a typed Dict for the result. NOTE: this kernel is benchmark-only --
-    the production ``compute_grouped_group_aucs`` returns a numba
-    typed Dict that we'd need to handle carefully if shipping. Keeping
-    bench-only here to gauge speedup before deciding."""
+    """Parallelise the OUTER per-group loop. Each group's AUC is a self-contained sequential scan, so groups are independent. Use a typed Dict for the result. NOTE:
+    this kernel is benchmark-only -- the production ``compute_grouped_group_aucs`` returns a numba typed Dict that we'd need to handle carefully if shipping.
+    Keeping bench-only here to gauge speedup before deciding."""
     n = len(sorted_group_ids)
     if n == 0:
         return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.float64), np.zeros(0, dtype=np.float64)
@@ -164,8 +156,7 @@ def _grouped_group_aucs_par_outer(sorted_group_ids, sorted_y_true, sorted_y_scor
         s = boundaries[g]
         e = boundaries[g + 1]
         group_ids_out[g] = sorted_group_ids[s]
-        # Per-group AUC: same alg as fast_numba_aucs_simple inline.
-        # Sort by score desc within group.
+        # Per-group AUC: same alg as fast_numba_aucs_simple inline. Sort by score desc within group.
         gy = sorted_y_true[s:e]
         gp = sorted_y_score[s:e]
         # numba handles np.argsort inside prange; we need contiguous slices.
@@ -261,11 +252,8 @@ def main():
     ap.add_argument("--quick", action="store_true")
     args = ap.parse_args()
 
-    # 10M sizes drive OOM on cb_logits_to_probs_*_par when verifying max_err
-    # because the seq baseline allocates (10M, 2) probs and the par
-    # variant another (10M, 2) -- 320 MiB total before subtraction. Cap
-    # sweep at 1M for the round-2 set; that's already 5x the production
-    # multiclass-prediction size we'd hit.
+    # 10M sizes drive OOM on cb_logits_to_probs_*_par when verifying max_err because the seq baseline allocates (10M, 2) probs and the par variant another (10M, 2) --
+    # 320 MiB total before subtraction. Cap sweep at 1M for the round-2 set; that's already 5x the production multiclass-prediction size we'd hit.
     sizes = [10_000, 100_000, 1_000_000] if not args.quick else [10_000, 100_000]
     print(f"numba: {numba.__version__}, num_threads = {numba.get_num_threads()}")
 

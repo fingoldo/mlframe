@@ -1,18 +1,15 @@
 """Every declared ``EngineeredRecipe`` kind must have a replay branch in the dispatcher.
 
-The dispatcher is a linear ``if recipe.kind == ...`` chain ending in ``raise ValueError("Unknown recipe
-kind")``. Adding a new FE family means touching two places - the ``kind`` Literal and the chain - and
-nothing tied them together, so six families shipped with a generator and a working ``_apply_*_recipe``
-adapter that the chain never called: ``conditional_quantile_rank``, ``ordinal_pattern_te``,
-``random_fourier``, ``sir_direction``, ``lof_score``, ``mahalanobis_density``.
+The dispatcher is a linear ``if recipe.kind == ...`` chain ending in ``raise ValueError("Unknown recipe kind")``. Adding a new FE family means touching two
+places - the ``kind`` Literal and the chain - and nothing tied them together, so six families shipped with a generator and a working ``_apply_*_recipe`` adapter
+that the chain never called: ``conditional_quantile_rank``, ``ordinal_pattern_te``, ``random_fourier``, ``sir_direction``, ``lof_score``,
+``mahalanobis_density``.
 
-The failure mode is the worst shape available: ``fit`` succeeds and reports the engineered columns, then
-``transform`` on new data raises. Any caller that fits and predicts in one process on one frame never sees
-it; a saved selector reloaded against fresh data dies.
+The failure mode is the worst shape available: ``fit`` succeeds and reports the engineered columns, then ``transform`` on new data raises. Any caller that fits
+and predicts in one process on one frame never sees it; a saved selector reloaded against fresh data dies.
 
-Checked behaviourally rather than by grepping the chain for kind strings: a stub recipe of each kind is
-pushed through the real dispatcher, and the only banned outcome is the unknown-kind ValueError. Every other
-exception is fine and expected - the stub carries no payload, so a wired branch fails deep inside its own
+Checked behaviourally rather than by grepping the chain for kind strings: a stub recipe of each kind is pushed through the real dispatcher, and the only banned
+outcome is the unknown-kind ValueError. Every other exception is fine and expected - the stub carries no payload, so a wired branch fails deep inside its own
 replay helper, which is exactly the evidence that the branch exists.
 """
 

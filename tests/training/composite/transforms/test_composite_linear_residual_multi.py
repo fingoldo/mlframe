@@ -1,20 +1,14 @@
 """Tests for ``linear_residual_multi`` transform (R10c extension #1).
 
 Coverage:
-- Round-trip ``y -> T -> y'`` on (n, K=2) and (n, K=3) base matrices
-  (deterministic correctness; rtol=1e-7).
-- Forward selection sanity: K=1 (degenerate) yields the same fit as
-  the single-base ``linear_residual`` transform.
-- Sample-weight propagation: weighted fit matches the unweighted fit
-  when all weights are 1.
-- Condition-number gate: near-collinear bases (cond > 30) trigger the
-  collinear_fallback path with zero-alpha + train-mean intercept.
+- Round-trip ``y -> T -> y'`` on (n, K=2) and (n, K=3) base matrices (deterministic correctness; rtol=1e-7).
+- Forward selection sanity: K=1 (degenerate) yields the same fit as the single-base ``linear_residual`` transform.
+- Sample-weight propagation: weighted fit matches the unweighted fit when all weights are 1.
+- Condition-number gate: near-collinear bases (cond > 30) trigger the collinear_fallback path with zero-alpha + train-mean intercept.
 - Domain check: rejects rows where any base column is non-finite.
-- Biz_value: on a synthetic 2-base regression DGP where the second
-  base carries orthogonal structural signal, ``linear_residual_multi``
-  produces a target (residual) that has STRICTLY lower variance and
-  STRICTLY lower MI(T, base_1) + MI(T, base_2) than the single-base
-  ``linear_residual`` on the dominant base alone.
+- Biz_value: on a synthetic 2-base regression DGP where the second base carries orthogonal structural signal, ``linear_residual_multi`` produces a target
+  (residual) that has STRICTLY lower variance and STRICTLY lower MI(T, base_1) + MI(T, base_2) than the single-base ``linear_residual`` on the dominant base
+  alone.
 """
 
 from __future__ import annotations
@@ -33,9 +27,8 @@ from mlframe.training.composite.transforms import _linear_residual_multi_fit, _l
 class TestRoundTrip:
     """Groups tests covering round trip."""
     def test_k1_matches_single_base_linear_residual(self) -> None:
-        """K=1 multi-base must be numerically identical to single-base
-        ``linear_residual``. This is the 'no regression' lock for
-        legacy paths that opt into the new transform."""
+        """K=1 multi-base must be numerically identical to single-base ``linear_residual``. This is the 'no regression' lock for legacy paths that opt into the new
+        transform."""
         rng = np.random.default_rng(0)
         n = 200
         base = rng.normal(loc=10.0, scale=2.0, size=n)
@@ -102,8 +95,7 @@ class TestRoundTrip:
 class TestFitContract:
     """Groups tests covering fit contract."""
     def test_recovers_true_coefficients_on_clean_data(self) -> None:
-        """When the DGP is exactly the linear combination + small noise,
-        fitted alphas should be close to the true ones."""
+        """When the DGP is exactly the linear combination + small noise, fitted alphas should be close to the true ones."""
         rng = np.random.default_rng(42)
         n = 5000  # large n -> tight estimate
         b1 = rng.normal(loc=10.0, scale=2.0, size=n)
@@ -132,8 +124,7 @@ class TestFitContract:
         assert abs(p_uw["beta"] - p_w["beta"]) < 1e-9
 
     def test_sample_weight_zero_falls_back_to_mean(self) -> None:
-        """All-zero weights => insufficient info => fallback to train
-        mean intercept + zero alphas."""
+        """All-zero weights => insufficient info => fallback to train mean intercept + zero alphas."""
         rng = np.random.default_rng(8)
         n = 100
         base = np.column_stack([rng.normal(size=n), rng.normal(size=n)])
@@ -144,8 +135,7 @@ class TestFitContract:
         assert p["collinear_fallback"] is True
 
     def test_collinear_fallback_when_bases_near_identical(self) -> None:
-        """Two near-identical bases (cond >> 30) must trigger fallback
-        rather than producing exploded alphas."""
+        """Two near-identical bases (cond >> 30) must trigger fallback rather than producing exploded alphas."""
         rng = np.random.default_rng(9)
         n = 200
         b1 = rng.normal(loc=10.0, scale=2.0, size=n)
@@ -237,14 +227,11 @@ class TestForwardInverseValidation:
 
 
 class TestBizValueMultiBaseBeatsSingle:
-    """Multi-base linear_residual must produce a residual T that is
-    MORE predictable from the remaining features than single-base when
-    a second base carries orthogonal structural signal.
+    """Multi-base linear_residual must produce a residual T that is MORE predictable from the remaining features than single-base when a second base carries orthogonal
+    structural signal.
 
     Metric: variance of T (lower=better, removes more structural
-    variance from y) AND correlation of T with the second base
-    (should drop close to zero after multi-base; remains substantial
-    after single-base).
+    variance from y) AND correlation of T with the second base (should drop close to zero after multi-base; remains substantial after single-base).
     """
 
     def _make_two_base_dgp(
@@ -270,9 +257,8 @@ class TestBizValueMultiBaseBeatsSingle:
         T_single = single.forward(y, b1, p_single)
         p_multi = multi.fit(y, np.column_stack([b1, b2]))
         T_multi = multi.forward(y, np.column_stack([b1, b2]), p_multi)
-        # Single-base residual still carries the b2 component (variance
-        # ~ Var(0.5*b2 + eps) = 0.5^2 * 9 + 0.09 ~= 2.34).
-        # Multi-base residual is just epsilon (variance ~= 0.09).
+        # Single-base residual still carries the b2 component (variance ~ Var(0.5*b2 + eps) = 0.5^2 * 9 + 0.09 ~= 2.34). Multi-base residual is just epsilon (variance ~=
+        # 0.09).
         var_single = float(np.var(T_single))
         var_multi = float(np.var(T_multi))
         assert (
@@ -290,8 +276,7 @@ class TestBizValueMultiBaseBeatsSingle:
         T_single = single.forward(y, b1, p_single)
         p_multi = multi.fit(y, np.column_stack([b1, b2]))
         T_multi = multi.forward(y, np.column_stack([b1, b2]), p_multi)
-        # Single-base residual must still correlate strongly with b2
-        # (the structural variance multi-base would have removed).
+        # Single-base residual must still correlate strongly with b2 (the structural variance multi-base would have removed).
         corr_single = abs(float(np.corrcoef(T_single, b2)[0, 1]))
         corr_multi = abs(float(np.corrcoef(T_multi, b2)[0, 1]))
         assert corr_single > 0.5, f"sanity check: single-base residual must still carry b2 signal; got |corr|={corr_single:.3f}"
@@ -318,9 +303,7 @@ lgb = pytest.importorskip("lightgbm")
 
 
 class TestCompositeTargetEstimatorMultiBase:
-    """``CompositeTargetEstimator`` fit/predict round-trip with
-    ``transform_name='linear_residual_multi'`` and the new
-    ``base_columns`` constructor argument."""
+    """``CompositeTargetEstimator`` fit/predict round-trip with ``transform_name='linear_residual_multi'`` and the new ``base_columns`` constructor argument."""
 
     def _make_dataset(self, n: int = 800, seed: int = 0) -> tuple:
         """Make dataset."""
@@ -364,18 +347,14 @@ class TestCompositeTargetEstimatorMultiBase:
         preds = wrap.predict(test_X)
         assert preds.shape == (len(test_X),)
         assert np.all(np.isfinite(preds))
-        # Predictions in y-scale; RMSE should be a small fraction of
-        # train-y std (DGP noise is 0.3 + 0.2*x_other unmodelled by the
-        # transform but partially captured by inner; expect RMSE < 1.0
-        # on data with std ~ 3-5).
+        # Predictions in y-scale; RMSE should be a small fraction of train-y std (DGP noise is 0.3 + 0.2*x_other unmodelled by the transform but partially captured by
+        # inner; expect RMSE < 1.0 on data with std ~ 3-5).
         rmse = float(np.sqrt(np.mean((preds - test_y) ** 2)))
         train_std = float(np.std(train_y))
         assert rmse < train_std * 0.5, f"multi-base wrapper RMSE {rmse:.3f} should be << train-y std {train_std:.3f}"
 
     def test_backcompat_base_column_singleton_path(self) -> None:
-        """Passing legacy ``base_column='b1'`` (single string) with
-        ``linear_residual_multi`` works: wrapper resolves it to a
-        one-element tuple internally."""
+        """Passing legacy ``base_column='b1'`` (single string) with ``linear_residual_multi`` works: wrapper resolves it to a one-element tuple internally."""
         from mlframe.training.composite import CompositeTargetEstimator
 
         df, y = self._make_dataset(n=400)
@@ -411,8 +390,7 @@ class TestCompositeTargetEstimatorMultiBase:
 
     def test_multi_base_beats_single_base_on_two_factor_dgp(self) -> None:
         """Biz_value: multi-base wrapper should produce lower test
-        RMSE than single-base on the same DGP where b2 carries
-        independent structural signal."""
+        RMSE than single-base on the same DGP where b2 carries independent structural signal."""
         from mlframe.training.composite import CompositeTargetEstimator
 
         df, y = self._make_dataset(n=1200)

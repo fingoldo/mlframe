@@ -1,10 +1,9 @@
 """Synthetic interaction bases: a base column named ``<a>__<op>__<b>`` computed from its two parent columns.
 
-Interaction discovery finds products (and sums, differences) of two features whose MI with the target beats both parents,
-and discovery screens them as bases like any other column. The column does not exist in the user's frames, so every reader
-of a base by name resolves such a name here: when the frame has no column of that name but has both parents, the values are
-recomputed from them - at training, in the suite's target build, at predict time in a fresh process and in serving - with
-the same arithmetic the discovery used. A frame that does hold a column of that name always wins.
+Interaction discovery finds products (and sums, differences) of two features whose MI with the target beats both parents, and discovery screens them as bases
+like any other column. The column does not exist in the user's frames, so every reader of a base by name resolves such a name here: when the frame has no column
+of that name but has both parents, the values are recomputed from them - at training, in the suite's target build, at predict time in a fresh process and in
+serving - with the same arithmetic the discovery used. A frame that does hold a column of that name always wins.
 
 Only ``mul`` / ``add`` / ``sub`` are resolvable: they are pure functions of the two parents. ``div`` needs a divisor floor
 fitted on the train rows, so a ``div`` interaction stays a reported candidate and is not turned into a base.
@@ -30,8 +29,7 @@ def _columns(frame: Any) -> list:
 def parse_synthetic(name: str, columns: Any) -> Optional[tuple[str, str, str]]:
     """``(parent_a, op, parent_b)`` when ``name`` is ``<a>__<op>__<b>`` with both parents among ``columns``, else None.
 
-    Parent names may themselves contain ``__``: every split point is tried, and the one whose two sides are both columns
-    is taken.
+    Parent names may themselves contain ``__``: every split point is tried, and the one whose two sides are both columns is taken.
     """
     cols = set(map(str, columns))
     for op in SPECABLE_OPS:

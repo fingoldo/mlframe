@@ -2,10 +2,9 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_fan_chart``
 
-FAN_CHART collapses the n-row forecast into ``_FAN_TIME_BUCKETS`` (400) equal-population horizon
-buckets via bincount-based per-quantile means -- one O(n) pass per quantile column, no per-row python
-loop. At n=1e6 / K=5 the whole panel is dominated by those K+2 bincount passes over n; there is no sort
-and no length-n array retained in the returned spec (only the 400-bucket aggregates). Sub-second at 1e6.
+FAN_CHART collapses the n-row forecast into ``_FAN_TIME_BUCKETS`` (400) equal-population horizon buckets via bincount-based per-quantile means -- one O(n) pass
+per quantile column, no per-row python loop. At n=1e6 / K=5 the whole panel is dominated by those K+2 bincount passes over n; there is no sort and no length-n
+array retained in the returned spec (only the 400-bucket aggregates). Sub-second at 1e6.
 
 Conclusion (see numbers printed below): the cost is K+2 vectorised bincount reductions over n. No
 actionable speedup -- bincount is the right aggregate primitive and the work is already O(n) with a

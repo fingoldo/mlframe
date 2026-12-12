@@ -1,23 +1,18 @@
 """From columns to the latent score that drives the target: additive terms, interactions, gates.
 
-The link is where a scenario states what kind of dependence it is testing, and the kinds are genuinely
-different problems rather than degrees of one:
+The link is where a scenario states what kind of dependence it is testing, and the kinds are genuinely different problems rather than degrees of one:
 
-* ``linear`` and ``logistic`` -- every operand is visible marginally, which is the easy case every method
-  handles and the one where a benchmark learns nothing.
-* ``parity`` -- the operands have ZERO marginal mutual information with the target by construction and only
-  become informative jointly, so any marginally greedy ranking is blind to them. This is the case that
-  separates methods, and it is the case a multiplicative "interaction" does NOT produce: ``x * y`` leaves
-  both operands marginally informative, which is how two builders in this repository ended up named after
-  parity while testing nothing of the sort.
+* ``linear`` and ``logistic`` -- every operand is visible marginally, which is the easy case every method handles and the one where a benchmark learns nothing.
+* ``parity`` -- the operands have ZERO marginal mutual information with the target by construction and only become informative jointly, so any marginally greedy
+  ranking is blind to them. This is the case that separates methods, and it is the case a multiplicative "interaction" does NOT produce: ``x * y`` leaves both
+  operands marginally informative, which is how two builders in this repository ended up named after parity while testing nothing of the sort.
 * ``threshold`` and the regional gate -- an effect that exists on part of the input space and nowhere else.
   A global summary statistic averages it away, which is a failure mode invisible in every global metric.
 
-Heteroscedasticity lives here rather than in the noise layer on purpose. Making the noise scale depend on a
-feature changes how much of the target that feature explains WHERE, so it belongs with the structure that
-decides the score, not with the corruption applied to labels afterwards. The features driving the variance
-are recorded, because a column that only affects the variance is informative in a way that a mean-based
-importance measure cannot see -- a real failure mode, and one this generator can state as truth.
+Heteroscedasticity lives here rather than in the noise layer on purpose. Making the noise scale depend on a feature changes how much of the target that feature
+explains WHERE, so it belongs with the structure that decides the score, not with the corruption applied to labels afterwards. The features driving the variance
+are recorded, because a column that only affects the variance is informative in a way that a mean-based importance measure cannot see -- a real failure mode,
+and one this generator can state as truth.
 """
 
 from __future__ import annotations
@@ -38,9 +33,8 @@ __all__ = ["gate_mask", "parity_term", "tail_gate_term", "additive_score", "basi
 def gate_mask(gate: GateSpec, columns: Mapping[str, np.ndarray]) -> np.ndarray:
     """Return the boolean mask of rows inside a gate's region.
 
-    A gate is stated either as an explicit interval or as a fraction of the column's own distribution; the
-    fraction form is what keeps a region the same SIZE across marginal families, so a regional effect on a
-    lognormal column covers the same share of rows as on a normal one.
+    A gate is stated either as an explicit interval or as a fraction of the column's own distribution; the fraction form is what keeps a region the same SIZE across
+    marginal families, so a regional effect on a lognormal column covers the same share of rows as on a normal one.
 
     Args:
         gate: The region declaration.
@@ -66,9 +60,8 @@ def gate_mask(gate: GateSpec, columns: Mapping[str, np.ndarray]) -> np.ndarray:
 def parity_term(operands: Sequence[np.ndarray]) -> np.ndarray:
     """Return the parity of the operands' signs, as ``-1``/``+1``.
 
-    Every operand is marginally independent of the result when the operands are symmetric around zero: the
-    parity flips with equal probability whichever side of zero a single operand falls on. That is the whole
-    point, and it is what a product term fails to deliver.
+    Every operand is marginally independent of the result when the operands are symmetric around zero: the parity flips with equal probability whichever side of
+    zero a single operand falls on. That is the whole point, and it is what a product term fails to deliver.
     """
     bits = np.ones(operands[0].shape[0], dtype=np.float64)
     for values in operands:
@@ -102,17 +95,14 @@ def additive_score(coefficients: Mapping[str, float], columns: Mapping[str, np.n
 def tail_gate_term(operands: Sequence[np.ndarray], quantile: float, direction: str = "both") -> np.ndarray:
     """Return 1 where every operand sits in the SAME tail, else 0; ``direction`` picks which tails count.
 
-    Symmetric on purpose, and the first version of this was not. Firing only on the joint UPPER tail makes
-    each operand marginally informative: being high is necessary for the gate, so a column's own upper decile
-    carries a much elevated rate and a plain correlation finds it immediately (measured: +0.51). That bed
-    claimed to isolate joint-tail structure and instead handed every univariate filter a strong marginal
-    signal.
+    Symmetric on purpose, and the first version of this was not. Firing only on the joint UPPER tail makes each operand marginally informative: being high is
+    necessary for the gate, so a column's own upper decile carries a much elevated rate and a plain correlation finds it immediately (measured: +0.51). That bed
+    claimed to isolate joint-tail structure and instead handed every univariate filter a strong marginal signal.
 
-    Requiring both tails cancels the marginal effect by construction -- being extreme in either direction is
-    equally uninformative on its own (measured: +0.01) -- so what remains is genuinely joint. It does NOT
-    make the columns invisible to a binned estimator: with ten equal-mass bins a column still carries about a
-    third of the gate's own mutual information, because the extreme bins are enriched even after the
-    directions cancel. Attenuated, not blind, and the bed is described that way.
+    Requiring both tails cancels the marginal effect by construction -- being extreme in either direction is equally uninformative on its own (measured: +0.01) --
+    so what remains is genuinely joint. It does NOT make the columns invisible to a binned estimator: with ten equal-mass bins a column still carries about a third
+    of the gate's own mutual information, because the extreme bins are enriched even after the directions cancel. Attenuated, not blind, and the bed is described
+    that way.
     """
     if direction not in ("both", "lower", "upper"):
         raise ValueError(f"unsupported tail gate direction {direction!r}; expected 'both', 'lower' or 'upper'")
@@ -158,8 +148,7 @@ def basis_term_value(term: "BasisTerm", columns: Mapping[str, np.ndarray], rng: 
         term: The declared term.
         columns: Realised columns, which must contain every column the term names.
         rng: Stream for the one kind that needs a draw, ``group_effect``. Required for it, because a
-            per-level effect drawn from an unnamed generator would differ between two runs of the same
-            spec and the bed would stop being reproducible.
+            per-level effect drawn from an unnamed generator would differ between two runs of the same spec and the bed would stop being reproducible.
 
     Returns:
         The weighted values, one per row.
@@ -167,8 +156,7 @@ def basis_term_value(term: "BasisTerm", columns: Mapping[str, np.ndarray], rng: 
     Raises:
         KeyError: If the term names a column the dataset does not have.
         ValueError: If the kind is not one this function implements, which means a spec was extended and
-            this dispatch was not -- a silent zero term would leave the bed looking like its own control;
-            or if ``group_effect`` is asked for without a stream to draw from.
+            this dispatch was not -- a silent zero term would leave the bed looking like its own control; or if ``group_effect`` is asked for without a stream to draw from.
     """
     operands = []
     for name in term.columns:
@@ -203,13 +191,11 @@ def basis_term_value(term: "BasisTerm", columns: Mapping[str, np.ndarray], rng: 
     if term.kind in _FRIEDMAN_KINDS:
         return _friedman_term_value(term.kind, operands, weight)
     if term.kind == "ratio":
-        # Floored rather than clipped to a tiny epsilon: a denominator near zero otherwise produces one
-        # enormous row that sets the scale of the whole score, and the bed then measures outlier handling
-        # instead of the ratio structure it claims to test.
+        # Floored rather than clipped to a tiny epsilon: a denominator near zero otherwise produces one enormous row that sets the scale of the whole score, and the bed
+        # then measures outlier handling instead of the ratio structure it claims to test.
         floor = float(term.params.get("floor", 0.1))
         denominator = np.where(np.abs(operands[1]) < floor, np.sign(operands[1]) * floor + (operands[1] == 0.0) * floor, operands[1])
-        # A numerator power turns the ratio into the published a**2 / b without a separate kind; the default of 1.0 is the
-        # identity, so no existing bed's values move.
+        # A numerator power turns the ratio into the published a**2 / b without a separate kind; the default of 1.0 is the identity, so no existing bed's values move.
         power = float(term.params.get("power", 1.0))
         numerator = operands[0] if power == 1.0 else np.power(operands[0], power)
         return np.asarray(weight * (numerator / denominator), dtype=np.float64)
@@ -235,10 +221,9 @@ def interaction_score(
 ) -> np.ndarray:
     """Return the contribution of the interaction terms under one link kind.
 
-    Under ``parity`` the term is the sign parity of its operands; under ``tail_gate`` it fires only where
-    every operand is in the same tail (with the default ``tail_direction="both"``: all upper or all lower; see :func:`tail_gate_term`); under every other kind it is their product. The distinctions are
-    deliberate and are the difference between a bed that tests synergy blindness, one that tests tail
-    blindness, and one that only looks like it does either.
+    Under ``parity`` the term is the sign parity of its operands; under ``tail_gate`` it fires only where every operand is in the same tail (with the default
+    ``tail_direction="both"``: all upper or all lower; see :func:`tail_gate_term`); under every other kind it is their product. The distinctions are deliberate and
+    are the difference between a bed that tests synergy blindness, one that tests tail blindness, and one that only looks like it does either.
     """
     score = np.zeros(n, dtype=np.float64)
     effective = list(weights) if weights else [1.0] * len(interactions)
@@ -267,9 +252,8 @@ def link_score(
 ) -> np.ndarray:
     """Return the latent score, before any target-specific transformation.
 
-    ``scale_override`` exists for the ceiling calibration, which bisects on the scale: the calibrator needs
-    to evaluate the same score at many scales without rebuilding the spec, and rebuilding it would redraw
-    the data and make the bisection non-monotone for a reason unrelated to difficulty.
+    ``scale_override`` exists for the ceiling calibration, which bisects on the scale: the calibrator needs to evaluate the same score at many scales without
+    rebuilding the spec, and rebuilding it would redraw the data and make the bisection non-monotone for a reason unrelated to difficulty.
 
     Args:
         link: The link declaration.
@@ -292,8 +276,7 @@ def link_score(
 
     if link.region is not None:
         # A regional effect is present inside its region and absent outside it, rather than merely weaker:
-        # a scaled-down global effect is still visible to a global statistic, which is the failure mode
-        # this construction exists to avoid.
+        # a scaled-down global effect is still visible to a global statistic, which is the failure mode this construction exists to avoid.
         score = np.where(gate_mask(link.region, columns), score, 0.0)
 
     if scale_override is not None:
@@ -315,17 +298,15 @@ def apply_heteroscedasticity(
 ) -> Tuple[np.ndarray, Dict[str, float]]:
     """Attenuate the score by a noise scale that depends on the named columns, and report which columns drove it.
 
-    The noise is integrated out rather than drawn: the returned score is the one whose sigmoid equals the
-    marginal probability ``E[sigmoid(score + sd * eps)]`` (probit approximation), so ``true_prob`` and the
-    Bayes ceilings are attainable from the columns.
+    The noise is integrated out rather than drawn: the returned score is the one whose sigmoid equals the marginal probability ``E[sigmoid(score + sd * eps)]``
+    (probit approximation), so ``true_prob`` and the Bayes ceilings are attainable from the columns.
 
     The noise standard deviation is ``base_sd * exp(sum_j w_j * x_j / 2)``, i.e. log-linear in the drivers,
     which keeps it positive without a clip and makes the effect multiplicative in the natural way.
 
-    A column appearing here and nowhere else in the link is informative about the target's UNCERTAINTY and
-    not about its mean. Every mean-based importance measure -- correlation, a tree's split gain on the
-    mean, a linear coefficient -- is blind to it, and calling it a noise column would be false. The drivers
-    are returned so the truth record can say what they are.
+    A column appearing here and nowhere else in the link is informative about the target's UNCERTAINTY and not about its mean. Every mean-based importance measure
+    -- correlation, a tree's split gain on the mean, a linear coefficient -- is blind to it, and calling it a noise column would be false. The drivers are returned
+    so the truth record can say what they are.
 
     Args:
         score: The latent score to perturb.

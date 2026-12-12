@@ -1,11 +1,9 @@
 """Settles the n_workers=1-vs-parallel dispute from the 2026-07-09 MRMR audit with a real A/B measurement.
 
-Two independent audit passes disagreed on whether ``n_workers=1`` (the MRMR class default) is a footgun
-(the whole greedy candidate-confirmation loop in ``screen_predictors`` runs single-threaded regardless of
-``n_jobs``) or the already-benchmarked "fast path" (an in-repo comment at
-``mrmr/_mrmr_class.py:2820-2823`` claims prior measurement found threading overhead/contention made it
-slower). Neither side had a committed benchmark. This one settles it with a real, paired, interleaved A/B
-(per the project's A/B methodology: warm, best-of-N, paired/interleaved, selection-identity gate).
+Two independent audit passes disagreed on whether ``n_workers=1`` (the MRMR class default) is a footgun (the whole greedy candidate-confirmation loop in
+``screen_predictors`` runs single-threaded regardless of ``n_jobs``) or the already-benchmarked "fast path" (an in-repo comment at
+``mrmr/_mrmr_class.py:2820-2823`` claims prior measurement found threading overhead/contention made it slower). Neither side had a committed benchmark. This one
+settles it with a real, paired, interleaved A/B (per the project's A/B methodology: warm, best-of-N, paired/interleaved, selection-identity gate).
 
 Isolates the screen/confirm loop specifically: FE is disabled (``fe_max_steps=0``) so the measurement is
 not confounded by feature-engineering wall-time, which dwarfs the screen loop at this row count anyway.

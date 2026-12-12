@@ -1,22 +1,15 @@
 """Tests for the binary-relevance pair-index short-circuit.
 
-For binary relevance (rel in {0, 1}), the pair set {(i, j) : rel[i] > rel[j]}
-is exactly the Cartesian product of positive-rel indices x negative-rel indices.
-The short-circuit replaces the (N, N) bool-mask + torch.where path with an
-O(N + n_pairs) build via repeat_interleave + repeat.
+For binary relevance (rel in {0, 1}), the pair set {(i, j) : rel[i] > rel[j]} is exactly the Cartesian product of positive-rel indices x negative-rel indices.
+The short-circuit replaces the (N, N) bool-mask + torch.where path with an O(N + n_pairs) build via repeat_interleave + repeat.
 
 These tests pin:
-  (1) _binary_pair_indices returns torch.where-equivalent pair tensors for
-      binary rel (bit-identical, same row-major ordering).
+  (1) _binary_pair_indices returns torch.where-equivalent pair tensors for binary rel (bit-identical, same row-major ordering).
   (2) Returns None for ordinal / multi-grade rel so callers fall back.
-  (3) Empty-pair sentinel (all-pos or all-neg) returns matching empty
-      tensors with correct dtype + device.
-  (4) ranknet_pairwise_loss large-N path (N > _RANKNET_PAIR_CACHE_MAX_N)
-      with binary rel produces the same scalar loss as the torch.where path.
-  (5) install_pair_index_cache with a large binary-rel query slice attaches
-      identical (i_idx, j_idx) tensors as the torch.where path would.
-  (6) Small-N path (N < _BINARY_PAIR_SHORTCUT_MIN_N) still hits the
-      original torch.where branch -> no regression for typical fuzz N=10.
+  (3) Empty-pair sentinel (all-pos or all-neg) returns matching empty tensors with correct dtype + device.
+  (4) ranknet_pairwise_loss large-N path (N > _RANKNET_PAIR_CACHE_MAX_N) with binary rel produces the same scalar loss as the torch.where path.
+  (5) install_pair_index_cache with a large binary-rel query slice attaches identical (i_idx, j_idx) tensors as the torch.where path would.
+  (6) Small-N path (N < _BINARY_PAIR_SHORTCUT_MIN_N) still hits the original torch.where branch -> no regression for typical fuzz N=10.
 """
 
 from __future__ import annotations
@@ -45,9 +38,8 @@ def test_binary_pair_indices_matches_torch_where_on_binary_rel():
         ai, aj = actual
         ei, ej = expected
         assert ai.numel() == ei.numel(), f"pair count mismatch at N={n}"
-        # torch.where emits row-major (i outer, j inner) and the helper
-        # also produces row-major via pos.repeat_interleave(n_neg) outer +
-        # neg.repeat(n_pos) inner -- bit-identical sequence.
+        # torch.where emits row-major (i outer, j inner) and the helper also produces row-major via pos.repeat_interleave(n_neg) outer + neg.repeat(n_pos) inner --
+        # bit-identical sequence.
         assert torch.equal(ai, ei), f"i_idx order mismatch at N={n}"
         assert torch.equal(aj, ej), f"j_idx order mismatch at N={n}"
 
@@ -143,9 +135,8 @@ def test_install_pair_index_cache_large_query_binary_matches_torch_where():
 
 
 def test_install_pair_index_cache_small_query_uses_torch_where_path():
-    """Small queries (N < _BINARY_PAIR_SHORTCUT_MIN_N) must produce identical
-    output to the original torch.where path -- pins no regression for typical
-    fuzz N=10-15 queries."""
+    """Small queries (N < _BINARY_PAIR_SHORTCUT_MIN_N) must produce identical output to the original torch.where path -- pins no regression for typical fuzz N=10-15
+    queries."""
     pytest.importorskip("pytorch_lightning")
     from mlframe.training.neural.ranker import _RankerDataset, GroupBatchSampler
 
@@ -180,8 +171,7 @@ def test_install_pair_index_cache_small_query_uses_torch_where_path():
 
 
 def test_ranknet_loss_large_n_ordinal_falls_back():
-    """Large-N ordinal (multi-grade) rel must still use torch.where path
-    and produce the same loss as before this change."""
+    """Large-N ordinal (multi-grade) rel must still use torch.where path and produce the same loss as before this change."""
     from mlframe.training.neural._ranker_losses import (
         _RANKNET_PAIR_CACHE_MAX_N,
         ranknet_pairwise_loss,

@@ -5,16 +5,14 @@ Scope: the BOOTSTRAP LOOP + the Nogueira/inclusion-frequency aggregation -- NOT 
 
 What this measures
 ------------------
-``StabilityMRMR(estimator=MRMR(verbose=0), n_bootstraps=5, sample_fraction=0.7)`` fit on a small
-n~800 p~15 binary-target frame. We sort cProfile by cumulative AND tottime, top ~28, and isolate the
-mlframe-side ORCHESTRATION rows (stability.py own code) from the inner MRMR-fit + MI-kernel attribution.
+``StabilityMRMR(estimator=MRMR(verbose=0), n_bootstraps=5, sample_fraction=0.7)`` fit on a small n~800 p~15 binary-target frame. We sort cProfile by cumulative
+AND tottime, top ~28, and isolate the mlframe-side ORCHESTRATION rows (stability.py own code) from the inner MRMR-fit + MI-kernel attribution.
 
 Orchestration hotspots inspected (the productive seam per the task framing)
 --------------------------------------------------------------------------
 Per-bootstrap resample build (``_one_bootstrap``):
-  * ``X.iloc[idx]`` / ``y.iloc[idx]`` -- a fancy-index COPY of the subsample handed to the estimator
-    clone. This copy is genuinely consumed by ``est.fit`` (the estimator needs its own row subset),
-    so it is NOT discarded work -- an iloc view is impossible (fancy index, non-contiguous rows).
+  * ``X.iloc[idx]`` / ``y.iloc[idx]`` -- a fancy-index COPY of the subsample handed to the estimator clone. This copy is genuinely consumed by ``est.fit`` (the
+    estimator needs its own row subset), so it is NOT discarded work -- an iloc view is impossible (fancy index, non-contiguous rows).
   * ``clone(self.estimator)`` -- a fresh deep param copy each bootstrap; required (sklearn contract,
     each fit must not see prior fitted state). Cheap relative to the fit.
 Train-invariants (computed ONCE before the loop, correctly):
@@ -28,23 +26,19 @@ VERDICT: no actionable orchestration speedup -- the wall is genuinely the inner 
 ------------------------------------------------------------------------------------------------------
 Measured n=800 p=15 n_bootstraps=5 (warm fit, store py3.14, GPU disabled):
 
-  * Full profiled fit: ~14.3 s. The ONLY stability.py rows are ``_one_bootstrap`` (cumtime 14.347,
-    tottime 0.001) and ``fit`` (cumtime 9.439, tottime 0.001) -- both ~zero tottime; 100% of the wall
-    is inside the off-limits ``MRMR.fit`` (``_fit_impl`` -> ``_run_fe_step`` -> numba JIT + MI/cupy
-    kernels). The orchestration is invisible in tottime.
-  * Per-bootstrap orchestration cost, isolated (NO fit): ``X.iloc[idx]`` + ``y.iloc[idx]`` copy = 186 us,
-    ``clone(self.estimator)`` = 2415 us, total ~2.9 ms. One inner ``MRMR.fit`` is ~2.6 s -- so the
-    entire per-bootstrap orchestration is ~0.1% of one bootstrap's wall. The iloc copy is a genuine
-    fancy-index gather (non-contiguous rows -> a view is impossible) and is CONSUMED by ``est.fit``
-    (not discarded), so there is no pruned-output fast path to win. ``clone`` is required by the
-    sklearn contract (each fit must not see prior fitted state) and is 0.09% of the bootstrap.
+  * Full profiled fit: ~14.3 s. The ONLY stability.py rows are ``_one_bootstrap`` (cumtime 14.347, tottime 0.001) and ``fit`` (cumtime 9.439, tottime 0.001) --
+    both ~zero tottime; 100% of the wall is inside the off-limits ``MRMR.fit`` (``_fit_impl`` -> ``_run_fe_step`` -> numba JIT + MI/cupy kernels). The orchestration
+    is invisible in tottime.
+  * Per-bootstrap orchestration cost, isolated (NO fit): ``X.iloc[idx]`` + ``y.iloc[idx]`` copy = 186 us, ``clone(self.estimator)`` = 2415 us, total ~2.9 ms. One
+    inner ``MRMR.fit`` is ~2.6 s -- so the entire per-bootstrap orchestration is ~0.1% of one bootstrap's wall. The iloc copy is a genuine fancy-index gather
+    (non-contiguous rows -> a view is impossible) and is CONSUMED by ``est.fit`` (not discarded), so there is no pruned-output fast path to win. ``clone`` is
+    required by the sklearn contract (each fit must not see prior fitted state) and is 0.09% of the bootstrap.
   * Post-loop aggregation (counts scatter + probs + ``np.where``): ~15 us, but it runs ONCE per fit
     (not per bootstrap), so it is sub-0.0001% of the wall -- attribution noise, never re-flag.
 
-No train-invariant is recomputed in the loop (``n_samples`` / ``n_features`` / ``sub_size`` / ``seeds``
-are all hoisted before it; ``counts`` is allocated once after it). Nothing is rebuilt per iteration
-that a view/buffer would save, and nothing is discarded. Orchestration is TIGHT; the only lever is the
-inner MRMR fit, which is off-limits. No code change shipped (selection therefore trivially BIT-IDENTICAL).
+No train-invariant is recomputed in the loop (``n_samples`` / ``n_features`` / ``sub_size`` / ``seeds`` are all hoisted before it; ``counts`` is allocated once
+after it). Nothing is rebuilt per iteration that a view/buffer would save, and nothing is discarded. Orchestration is TIGHT; the only lever is the inner MRMR
+fit, which is off-limits. No code change shipped (selection therefore trivially BIT-IDENTICAL).
 
 Run::
 

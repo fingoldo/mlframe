@@ -1,20 +1,14 @@
-"""Sensor / regression tests for the MLP extreme-AR + group-aware
-protection shipped 2026-05-26.
+"""Sensor / regression tests for the MLP extreme-AR + group-aware protection shipped 2026-05-26.
 
 Two protections, two test classes:
 
-1. **Skip-by-default**: ``TrainingBehaviorConfig.mlp_extreme_ar_group_aware_skip``
-   default flipped from False to True. The Identity-MLP / LeakyReLU-MLP
-   failure mode on extreme-AR (lag1_corr >= 0.99) + group-aware splits
-   produces R²<-200 reliably across prod incidents (2026-05-22, -24, -26).
-   The skip avoids ~3 min train + 126 MB checkpoint waste; the ensemble's
-   dummy-floor gate drops the bad MLP from the blend anyway.
+1. **Skip-by-default**: ``TrainingBehaviorConfig.mlp_extreme_ar_group_aware_skip`` default flipped from False to True. The Identity-MLP / LeakyReLU-MLP failure
+   mode on extreme-AR (lag1_corr >= 0.99) + group-aware splits produces R²<-200 reliably across prod incidents (2026-05-22, -24, -26). The skip avoids ~3 min
+   train + 126 MB checkpoint waste; the ensemble's dummy-floor gate drops the bad MLP from the blend anyway.
 
-2. **Defensive y-clip**: ``_TTRWithEvalSetScaling.predict`` clips
-   inverse-transformed predictions to ``[y_train_min - 3*std,
-   y_train_max + 3*std]``. Catches the failure mode when the operator
-   opts out of #1 (or runs an MLP outside the suite gate). Bounds the
-   damage to "wrong by a few sigma" instead of "wrong by 1000 sigma".
+2. **Defensive y-clip**: ``_TTRWithEvalSetScaling.predict`` clips inverse-transformed predictions to ``[y_train_min - 3*std, y_train_max + 3*std]``. Catches the
+   failure mode when the operator opts out of #1 (or runs an MLP outside the suite gate). Bounds the damage to "wrong by a few sigma" instead of "wrong by 1000
+   sigma".
 """
 
 from __future__ import annotations
@@ -26,11 +20,8 @@ import pytest
 class TestMlpExtremeArSkipDefault:
     """Groups tests covering mlp extreme ar skip default."""
     def test_default_is_False(self) -> None:
-        """Default OFF: turning MLP off is not the fix. Damage is bounded
-        by the TTR predict clip + ensemble dummy-floor gate. User has
-        asked the framework to make MLP actually work on extreme-AR +
-        group-aware regimes (substantive fix paths in the comment), not
-        silently skip."""
+        """Default OFF: turning MLP off is not the fix. Damage is bounded by the TTR predict clip + ensemble dummy-floor gate. User has asked the framework to make MLP
+        actually work on extreme-AR + group-aware regimes (substantive fix paths in the comment), not silently skip."""
         from mlframe.training._model_configs import TrainingBehaviorConfig
 
         cfg = TrainingBehaviorConfig()
@@ -38,8 +29,7 @@ class TestMlpExtremeArSkipDefault:
         assert cfg.mlp_extreme_ar_threshold == pytest.approx(0.99)
 
     def test_can_opt_in(self) -> None:
-        """The knob still exists and accepts opt-in for users who
-        explicitly want to skip the MLP fit (e.g. tight time budget)."""
+        """The knob still exists and accepts opt-in for users who explicitly want to skip the MLP fit (e.g. tight time budget)."""
         from mlframe.training._model_configs import TrainingBehaviorConfig
 
         cfg = TrainingBehaviorConfig(mlp_extreme_ar_group_aware_skip=True)
@@ -61,8 +51,7 @@ class TestTtrPredictClip:
         from mlframe.training.targets._ttr_eval_set_scaling import _TTRWithEvalSetScaling
 
         class _MockRegressor:
-            """sklearn-compat: scaled-space identity on the first feature.
-            Used to inject controllable T_hat predictions."""
+            """sklearn-compat: scaled-space identity on the first feature. Used to inject controllable T_hat predictions."""
 
             def __init__(self):
                 self._t_hat_to_return: np.ndarray | None = None
@@ -107,24 +96,19 @@ class TestTtrPredictClip:
         assert ttr._y_train_clip_high_ > y_train.max()
 
     def test_clip_fires_on_blow_up_predictions(self) -> None:
-        """Inject T_hat = 100 sigma (way past 3 sigma envelope). After
-        inverse_transform + clip, predictions land at the train-envelope
-        boundary, not at the raw 100-sigma value."""
+        """Inject T_hat = 100 sigma (way past 3 sigma envelope). After inverse_transform + clip, predictions land at the train-envelope boundary, not at the raw 100-sigma
+        value."""
         y_train = np.linspace(10500, 12800, 1000).astype(np.float64)
         ttr, X_train = self._fit_ttr(y_train)
-        # In scaled space, mean=0, std=1 (StandardScaler). Inject T_hat=100
-        # which after inverse_transform = 100 * std + mean. With y_train
-        # std ~ 660 and mean ~ 11650, raw prediction would be ~ 11650 +
-        # 66000 = 77650. Clipping caps at y_max + 3 * std ~ 12800 + 1980
-        # = 14780.
+        # In scaled space, mean=0, std=1 (StandardScaler). Inject T_hat=100 which after inverse_transform = 100 * std + mean. With y_train std ~ 660 and mean ~ 11650, raw
+        # prediction would be ~ 11650 + 66000 = 77650. Clipping caps at y_max + 3 * std ~ 12800 + 1980 = 14780.
         n_pred = 50
         ttr.regressor_._t_hat_to_return = np.full(n_pred, 100.0)
         X_pred = X_train[:n_pred]
         preds = ttr.predict(X_pred)
         # Should NOT contain the un-clipped ~77650 value.
         assert preds.max() < ttr._y_train_clip_high_ + 1e-6
-        # And the clip should leave preds near (not exactly at because
-        # multiple clipped points all stack at the boundary) the high bound.
+        # And the clip should leave preds near (not exactly at because multiple clipped points all stack at the boundary) the high bound.
         assert preds.max() == pytest.approx(ttr._y_train_clip_high_, abs=1.0)
 
     def test_clip_noop_on_in_distribution_predictions(self) -> None:
@@ -134,14 +118,12 @@ class TestTtrPredictClip:
         ttr.regressor_._t_hat_to_return = np.zeros(50)  # mean of scaled = 0
         X_pred = X_train[:50]
         preds = ttr.predict(X_pred)
-        # 0 in scaled space ~ y_mean ~ 11650 in y-space; well within
-        # [10500-3*std, 12800+3*std].
+        # 0 in scaled space ~ y_mean ~ 11650 in y-space; well within [10500-3*std, 12800+3*std].
         assert preds.min() > ttr._y_train_clip_low_
         assert preds.max() < ttr._y_train_clip_high_
 
     def test_clip_disable_env_var(self, monkeypatch) -> None:
-        """Setting MLFRAME_TTR_DISABLE_PREDICT_CLIP=1 disables the clip
-        (for benchmarking the failure mode)."""
+        """Setting MLFRAME_TTR_DISABLE_PREDICT_CLIP=1 disables the clip (for benchmarking the failure mode)."""
         monkeypatch.setenv("MLFRAME_TTR_DISABLE_PREDICT_CLIP", "1")
         y_train = np.linspace(10500, 12800, 1000).astype(np.float64)
         ttr, X_train = self._fit_ttr(y_train)
@@ -152,8 +134,7 @@ class TestTtrPredictClip:
 
 
 class TestSourceIntegrity:
-    """Behavioural sensors so refactors that drop the protection get
-    caught early."""
+    """Behavioural sensors so refactors that drop the protection get caught early."""
 
     def test_model_configs_has_skip_default_False(self) -> None:
         """Model configs has skip default false."""
@@ -197,8 +178,7 @@ class TestSourceIntegrity:
         assert ttr._y_train_clip_low_ < ttr._y_train_clip_high_
 
     def test_ttr_predict_clip_disable_env_var_is_honored(self, monkeypatch) -> None:
-        """The MLFRAME_TTR_DISABLE_PREDICT_CLIP escape hatch must actually
-        change predict behaviour (proves the env var is wired, not just present)."""
+        """The MLFRAME_TTR_DISABLE_PREDICT_CLIP escape hatch must actually change predict behaviour (proves the env var is wired, not just present)."""
         from sklearn.preprocessing import StandardScaler
         from mlframe.training.targets._ttr_eval_set_scaling import _TTRWithEvalSetScaling
 
@@ -255,8 +235,7 @@ class TestMlpOutputActivationKnob:
         assert "output_activation" in sig.parameters
         assert "output_activation_scale" in sig.parameters
         assert "output_activation_center" in sig.parameters
-        # Default must stay 'linear' for back-compat with every existing
-        # generate_mlp caller (suite, ranker, fuzz combos).
+        # Default must stay 'linear' for back-compat with every existing generate_mlp caller (suite, ranker, fuzz combos).
         assert sig.parameters["output_activation"].default == "linear"
 
     def test_default_linear_omits_bounded_head(self) -> None:
@@ -327,8 +306,7 @@ class TestMlpOutputActivationBoundedBehavior:
         # Last module should be the bounded head.
         last = list(model.modules())[-1]
         assert isinstance(last, _BoundedTanhOutput)
-        # Inject extreme-magnitude input (well past anything realistic);
-        # the bounded head should clamp to [5, 15] regardless.
+        # Inject extreme-magnitude input (well past anything realistic); the bounded head should clamp to [5, 15] regardless.
         rng = np.random.default_rng(42)
         X = torch.tensor(rng.normal(0, 1000, (32, 4)).astype(np.float32))
         with torch.no_grad():
@@ -364,11 +342,9 @@ class TestMlpOutputActivationBoundedBehavior:
         assert any(isinstance(m, _BoundedTanhOutput) for m in model.modules())
 
     def test_bounded_head_forward_and_grad_equal_separate_op_reference(self) -> None:
-        """The device-guarded ``addcmul`` fast path (used on CUDA) must produce
-        the SAME forward output and the SAME input gradient as the plain
-        ``tanh(x) * scale + center`` reference. Runs on every available device
-        (CPU always; CUDA when present) so the fusion can never silently change
-        the bounded head's numerics or break autograd's tanh gradient."""
+        """The device-guarded ``addcmul`` fast path (used on CUDA) must produce the SAME forward output and the SAME input gradient as the plain ``tanh(x) * scale +
+        center`` reference. Runs on every available device (CPU always; CUDA when present) so the fusion can never silently change the bounded head's numerics or break
+        autograd's tanh gradient."""
         import torch
         from mlframe.training.neural.flat import _BoundedTanhOutput
 
@@ -558,8 +534,7 @@ class TestMlpWeightDecayBumpKnob:
 
 class TestMlpWeightDecayBumpBehavior:
     """Behaviour: the bump helper actually finds the inner estimator,
-    mutates its optimizer_kwargs, AND swaps Adam -> AdamW (Adam ignores
-    weight_decay)."""
+    mutates its optimizer_kwargs, AND swaps Adam -> AdamW (Adam ignores weight_decay)."""
 
     def _build_mock_inner_estimator(self):
         """Mock object that mimics PytorchLightningEstimator's attrs."""
@@ -655,8 +630,7 @@ class TestMlpWeightDecayBumpBehavior:
 
 
 class TestMlpOutputActivationApplier:
-    """Fix 1 applier: sets ``network_params['output_activation']`` on
-    the inner estimator, respecting prior explicit user overrides."""
+    """Fix 1 applier: sets ``network_params['output_activation']`` on the inner estimator, respecting prior explicit user overrides."""
 
     def test_applier_sets_tanh_train_range(self):
         """Applier sets tanh train range."""
@@ -691,8 +665,7 @@ class TestMlpOutputActivationApplier:
 
 
 class TestPhaseBodySourceIntegrity:
-    """Sensors that the per-group drop + weight_decay bump + output-activation
-    helpers are present and callable in ``_phase_train_one_target_body``."""
+    """Sensors that the per-group drop + weight_decay bump + output-activation helpers are present and callable in ``_phase_train_one_target_body``."""
 
     def test_phase_body_wires_per_group_drop(self) -> None:
         """Phase body wires per group drop."""

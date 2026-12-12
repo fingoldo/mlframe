@@ -2,9 +2,8 @@
 
 Run: ``python -m mlframe.training.composite._benchmarks.bench_rerank_backends [n_jobs] [sample_n]``
 
-Processes are the default for a parallel rerank because the threaded one took a production kernel down three times out
-of three with a heap corruption. This prices that choice: worker start-up and the memory-mapped hand-off of the screen
-matrix against the per-spec LightGBM fits they wrap.
+Processes are the default for a parallel rerank because the threaded one took a production kernel down three times out of three with a heap corruption. This
+prices that choice: worker start-up and the memory-mapped hand-off of the screen matrix against the per-spec LightGBM fits they wrap.
 
 Verdict (4 physical cores, sample_n=20000, 12 specs x 1 family): serial 32.4 s, threads 20.1 s (with LightGBM's native
 calls serialised, see ``mlframe._lightgbm_thread_safety``), processes 27.6 s on the first fit -- worker start-up and imports

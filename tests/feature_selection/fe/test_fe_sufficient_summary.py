@@ -2,18 +2,14 @@
 
 The user's "compare-to-theoretical-max" idea via a DPI residual test:
 ``r = y - E_hat[y|selected]`` (cheap ridge of y on the SMALL selected set); STOP the FE
-search iff ``MI(r; x_j) <= the maxT permutation null`` for EVERY raw AND the residual is
-small relative to y (``Var(r)/Var(y) <= guard``). By the Data-Processing Inequality any
-future engineered candidate is a function of the raws, so it cannot carry more MI with the
-residual than the raws do -> a residual that is pure noise w.r.t. the observables certifies
-the selection reached ``I(observables; y)`` (the theoretical max) and the remaining search
-is provably pointless.
+search iff ``MI(r; x_j) <= the maxT permutation null`` for EVERY raw AND the residual is small relative to y (``Var(r)/Var(y) <= guard``). By the
+Data-Processing Inequality any future engineered candidate is a function of the raws, so it cannot carry more MI with the residual than the raws do -> a
+residual that is pure noise w.r.t. the observables certifies the selection reached ``I(observables; y)`` (the theoretical max) and the remaining search is
+provably pointless.
 
-These tests drive the PURE helper ``sufficient_summary_reached`` directly (deterministic,
-fast, single-process, small-n) so the positive / negative / adversarial MATRIX is pinned
-WITHOUT the RNG-sensitivity of a full end-to-end FE recipe selection. The end-to-end
-wall-cut + selection-byte-identity is covered in the biz_value sibling
-(``test_biz_value_mrmr_sufficient_summary.py``).
+These tests drive the PURE helper ``sufficient_summary_reached`` directly (deterministic, fast, single-process, small-n) so the positive / negative /
+adversarial MATRIX is pinned WITHOUT the RNG-sensitivity of a full end-to-end FE recipe selection. The end-to-end wall-cut + selection-byte-identity is covered
+in the biz_value sibling (``test_biz_value_mrmr_sufficient_summary.py``).
 """
 
 from __future__ import annotations
@@ -64,9 +60,8 @@ def _call(data, y_cont, target_col_idx, selected_cols_idx, selected_continuous, 
 # =====================================================================================
 def test_positive_a_f1_ideal_composite_stops():
     """(a) F1 ``y = a**2/b + f/5 + log(c)*sin(d)``: once the IDEAL composites are
-    selected (the two engineered terms), the residual is exactly the irreducible ``f/5``
-    noise -- f is UNOBSERVED, so every observed raw sits at the maxT null and the variance
-    guard passes -> STOP."""
+    selected (the two engineered terms), the residual is exactly the irreducible ``f/5`` noise -- f is UNOBSERVED, so every observed raw sits at the maxT null and
+    the variance guard passes -> STOP."""
     rng = np.random.default_rng(SEED)
     a = rng.uniform(1, 5, N)
     b = rng.uniform(1, 5, N)
@@ -88,8 +83,7 @@ def test_positive_a_f1_ideal_composite_stops():
 
 def test_positive_b_stops_only_after_BOTH_a_and_b_selected():
     """(b) ``y = a + b + noise``: the stop must fire ONLY after BOTH a and b are selected,
-    NOT after a alone. This is the key case that kills the 1-D-top design: the residual is
-    tested against the FULL selected set."""
+    NOT after a alone. This is the key case that kills the 1-D-top design: the residual is tested against the FULL selected set."""
     rng = np.random.default_rng(SEED)
     a = rng.normal(size=N)
     b = rng.normal(size=N)
@@ -113,8 +107,7 @@ def test_positive_b_stops_only_after_BOTH_a_and_b_selected():
 # =====================================================================================
 def test_negative_c_pure_noise_target_guard_blocks():
     """(c) PURE-NOISE target: every raw legitimately sits at the maxT null (no signal to
-    find), so the maxT test ALONE would pass -- the H(y)-relative variance guard
-    (Var(r)/Var(y) ~ 1.0, nothing explained) is what prevents the false stop."""
+    find), so the maxT test ALONE would pass -- the H(y)-relative variance guard (Var(r)/Var(y) ~ 1.0, nothing explained) is what prevents the false stop."""
     rng = np.random.default_rng(SEED)
     a = rng.normal(size=N)
     b = rng.normal(size=N)
@@ -129,12 +122,10 @@ def test_negative_c_pure_noise_target_guard_blocks():
 
 def test_negative_d_second_independent_signal_not_found_blocks():
     """(d) A genuine SECOND independent signal not yet found: ``y = a + 3*g`` with g a raw
-    NOT yet selected. The residual against {a} still carries g's full signal -> do NOT stop
-    (the search must continue to find g). g is the DOMINANT term, so the residual is large
-    relative to y and the variance guard blocks first (the cheap-first ordering -- we don't
-    pay for permutations when the residual is obviously not pure noise). The weak-leftover /
-    nonlinear-leftover cases (g)/(i) below exercise the maxT-blocking path where the guard
-    passes but a raw still beats the null."""
+    NOT yet selected. The residual against {a} still carries g's full signal -> do NOT stop (the search must continue to find g). g is the DOMINANT term, so the
+    residual is large relative to y and the variance guard blocks first (the cheap-first ordering -- we don't pay for permutations when the residual is obviously
+    not pure noise). The weak-leftover / nonlinear-leftover cases (g)/(i) below exercise the maxT-blocking path where the guard passes but a raw still beats the
+    null."""
     rng = np.random.default_rng(SEED)
     a = rng.normal(size=N)
     g = rng.normal(size=N)
@@ -153,8 +144,8 @@ def test_negative_d_second_independent_signal_not_found_blocks():
 # =====================================================================================
 def test_adversarial_e_collinear_selected_ridge_not_fooled():
     """(e) Redundant / COLLINEAR selected features: the ridge fit must not be fooled by
-    collinearity (no blow-up of the normal equations). ``y = s + noise`` with two
-    near-duplicate selected columns of s -> the ridge still recovers s and STOPS."""
+    collinearity (no blow-up of the normal equations). ``y = s + noise`` with two near-duplicate selected columns of s -> the ridge still recovers s and STOPS.
+    """
     rng = np.random.default_rng(SEED)
     a = rng.normal(size=N)
     b = rng.normal(size=N)
@@ -172,11 +163,9 @@ def test_adversarial_e_collinear_selected_ridge_not_fooled():
 
 def test_adversarial_f_feature_looks_complete_alone_but_isnt():
     """(f) A feature that LOOKS complete alone but isn't (multi-term signal). ``y = a +
-    0.4*a*b`` selected on {a}: a appears in BOTH terms so the linear fit on a explains the
-    bulk of y (the guard alone would NOT block), but the residual ``0.4*a*b`` is still
-    explained by b via MI -> the maxT test must catch b and BLOCK the stop. The interaction
-    coefficient is tuned so the residual passes the variance guard, FORCING the maxT path to
-    do the blocking (the case that pins MI-detection of a partially-captured feature)."""
+    0.4*a*b`` selected on {a}: a appears in BOTH terms so the linear fit on a explains the bulk of y (the guard alone would NOT block), but the residual ``0.4*a*b``
+    is still explained by b via MI -> the maxT test must catch b and BLOCK the stop. The interaction coefficient is tuned so the residual passes the variance guard,
+    FORCING the maxT path to do the blocking (the case that pins MI-detection of a partially-captured feature)."""
     rng = np.random.default_rng(SEED)
     a = rng.uniform(-2, 2, N)
     b = rng.uniform(-2, 2, N)
@@ -186,9 +175,8 @@ def test_adversarial_f_feature_looks_complete_alone_but_isnt():
     cols = ["a", "b", "e", "y"]
     v = _call(data, y, 3, [0], {"a": a}, [0, 1, 2], cols)
     assert not v.reached, v.reason
-    # The residual is small enough to clear the variance guard, so the maxT MI test is what
-    # blocks -- and it identifies an OPERAND of the unexplained ``a*b`` interaction (a or b;
-    # the interaction residual carries MI with both, never the pure-noise e).
+    # The residual is small enough to clear the variance guard, so the maxT MI test is what blocks -- and it identifies an OPERAND of the unexplained ``a*b``
+    # interaction (a or b; the interaction residual carries MI with both, never the pure-noise e).
     assert v.residual_entropy_frac <= 0.25, v.residual_entropy_frac
     assert v.blocking_raw in (0, 1), (v.blocking_raw, v.per_raw_mi)
     assert v.max_raw_mi > v.maxt_floor, (v.max_raw_mi, v.maxt_floor)
@@ -214,13 +202,10 @@ def test_adversarial_g_weak_third_term_not_noise_blocks():
 
 def test_adversarial_h_heteroscedastic_residual_blocks_via_mi():
     """(h) Heteroscedastic residual: ``y = a + b + s(a)*eps`` where the noise SCALE depends
-    on a (a is a raw, also selected for the mean). After selecting {a, b} the residual's
-    MEAN is captured (variance guard passes -- the residual is SMALL relative to y), but the
-    residual's *spread* still tracks a, so the equi-frequency MI test ``MI(r; a)`` detects
-    that a predicts which residual BIN -> the maxT test BLOCKS the stop. This pins that the
-    MI-on-residual test catches a heteroscedastic (variance-only) leftover, NOT just a
-    location leftover -- it does not falsely declare sufficiency when an observable still
-    carries information about the residual's distribution."""
+    on a (a is a raw, also selected for the mean). After selecting {a, b} the residual's MEAN is captured (variance guard passes -- the residual is SMALL relative
+    to y), but the residual's *spread* still tracks a, so the equi-frequency MI test ``MI(r; a)`` detects that a predicts which residual BIN -> the maxT test BLOCKS
+    the stop. This pins that the MI-on-residual test catches a heteroscedastic (variance-only) leftover, NOT just a location leftover -- it does not falsely declare
+    sufficiency when an observable still carries information about the residual's distribution."""
     rng = np.random.default_rng(SEED)
     a = rng.uniform(0, 1, N)
     b = rng.normal(size=N)
@@ -239,27 +224,23 @@ def test_adversarial_h_heteroscedastic_residual_blocks_via_mi():
 
 def test_adversarial_i_nonlinear_leftover_linear_underfits_MI_still_catches():
     """(i) NONLINEAR leftover the linear E_hat UNDERFITS -> the MI(r; raws) test must STILL
-    catch it. ``y = a + 2*sin(5*b)``: a linear fit on {a, b} CANNOT represent ``sin(5*b)``
-    (corr(b, sin 5b) ~ 0), so the linear residual still carries the full sin(5b) signal.
-    The variance guard would be borderline, but the KEY assertion is that b's MI with the
-    residual beats its maxT null -> do NOT stop. This is the explicit verification that an
-    MI-based residual test (not a linear score) catches nonlinear leftovers."""
+    catch it. ``y = a + 2*sin(5*b)``: a linear fit on {a, b} CANNOT represent ``sin(5*b)`` (corr(b, sin 5b) ~ 0), so the linear residual still carries the full
+    sin(5b) signal. The variance guard would be borderline, but the KEY assertion is that b's MI with the residual beats its maxT null -> do NOT stop. This is the
+    explicit verification that an MI-based residual test (not a linear score) catches nonlinear leftovers."""
     rng = np.random.default_rng(SEED)
     a = rng.normal(size=N)
     b = rng.uniform(-np.pi, np.pi, N)
     e = rng.normal(size=N)
-    # Big linear-a signal + SMALL nonlinear-b leftover: a dominates the variance, so after
-    # the linear fit on {a, b} captures the a term, the residual (the small sin(5b)) is
-    # below the variance guard -- yet sin(5b) is fully explained by b via MI (corr(b,sin 5b)
-    # ~ 0, so the LINEAR fit never touched it). The maxT MI test must STILL catch b.
+    # Big linear-a signal + SMALL nonlinear-b leftover: a dominates the variance, so after the linear fit on {a, b} captures the a term, the residual (the small
+    # sin(5b)) is below the variance guard -- yet sin(5b) is fully explained by b via MI (corr(b,sin 5b) ~ 0, so the LINEAR fit never touched it). The maxT MI test
+    # must STILL catch b.
     y = 5.0 * a + 0.30 * np.sin(5.0 * b) + 0.02 * rng.normal(size=N)
     data = _stack(a, b, e, y)
     cols = ["a", "b", "e", "y"]
     v = _call(data, y, 3, [0, 1], {"a": a, "b": b}, [0, 1, 2], cols)
     assert not v.reached, v.reason
-    # The variance guard PASSES (the nonlinear leftover is small), so the MI test is the
-    # only thing that can block -- and it identifies b (cols-index 1) via MI even though the
-    # linear E_hat underfit the sin(5b) term (never reduced the residual).
+    # The variance guard PASSES (the nonlinear leftover is small), so the MI test is the only thing that can block -- and it identifies b (cols-index 1) via MI even
+    # though the linear E_hat underfit the sin(5b) term (never reduced the residual).
     assert v.residual_entropy_frac <= 0.25, v.residual_entropy_frac
     assert v.blocking_raw == 1, (v.blocking_raw, v.per_raw_mi)
     assert v.max_raw_mi > v.maxt_floor, (v.max_raw_mi, v.maxt_floor)

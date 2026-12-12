@@ -3,11 +3,10 @@
 Source: 1st_kkbox-music-recommendation-challenge.md -- "Field-aware: inputs divided into user/song/context
 groups, high-level features extracted before concatenation." Distinct from mlframe's existing flat NN pipeline
 (`training/neural/flat.py`), which treats every input column as one homogeneous block fed into a single MLP:
-here each named FIELD (a group of related columns, e.g. all user-side columns vs all song-side columns) gets
-its own small sub-MLP encoder first, and only the small ENCODED representations are concatenated before the
-shared head -- structurally prevents the model from ever forming a spurious cross-field interaction between
-two unrelated raw columns (it can only interact each field's own SUMMARY with other fields' summaries), which
-reduces effective parameter count and overfitting risk versus flat concatenation of every raw column.
+here each named FIELD (a group of related columns, e.g. all user-side columns vs all song-side columns) gets its own small sub-MLP encoder first, and only the
+small ENCODED representations are concatenated before the shared head -- structurally prevents the model from ever forming a spurious cross-field interaction
+between two unrelated raw columns (it can only interact each field's own SUMMARY with other fields' summaries), which reduces effective parameter count and
+overfitting risk versus flat concatenation of every raw column.
 
 Standalone raw-PyTorch piece (matching the `FixedSparseLinear`/`Tabular1DCNNRegressor`/`TrunkResidualMLPRegressor`
 precedent), not routed through mlframe's Lightning-based NN estimator infra.
@@ -28,9 +27,8 @@ from ._finite_input import _preserve_torch_rng, _refuse_nonfinite, _refuse_nonfi
 def _validate_field_groups_partition(field_groups: Dict[str, Sequence[int]], n_features: int) -> None:
     """Raise ValueError unless ``field_groups`` partitions ``range(n_features)`` exactly once each.
 
-    The docstring contract ("Every column index must appear in exactly one field") was never enforced --
-    a missing index silently drops that column's signal from every field encoder, and a duplicated index
-    silently double-counts it in two encoders, both with no error and no signal to the caller.
+    The docstring contract ("Every column index must appear in exactly one field") was never enforced -- a missing index silently drops that column's signal from
+    every field encoder, and a duplicated index silently double-counts it in two encoders, both with no error and no signal to the caller.
     """
     seen: Dict[int, str] = {}
     duplicates: list[tuple[int, str, str]] = []

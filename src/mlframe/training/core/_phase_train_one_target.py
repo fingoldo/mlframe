@@ -15,16 +15,13 @@ try:
 except ImportError:
     pl = None  # type: ignore[assignment]
 
-# Cache for ``inspect.signature(cls.__init__)`` results -- the NGBoost / sklearn TypeError fallback
-# branch calls ``inspect.signature`` on every TypeError, paying ~0.5-1ms per hit. The signature is
-# purely a property of the class, so we memoize per-class and reuse across iterations.
+# Cache for ``inspect.signature(cls.__init__)`` results -- the NGBoost / sklearn TypeError fallback branch calls ``inspect.signature`` on every TypeError, paying
+# ~0.5-1ms per hit. The signature is purely a property of the class, so we memoize per-class and reuse across iterations.
 #
-# Keyed via WeakKeyDictionary on cls itself, NOT id(cls). Pre-fix used id() which Python recycles
-# across GC events; a dynamically-built shim class (XGBClassifierWithDatasetReuse vs
-# XGBRegressorWithDatasetReuse rebuilt between suite calls) could id()-collide with a freed
-# predecessor and the cache returned the WRONG kwarg set, silently dropping a hyperparameter or
-# pass-through extra-kwarg to a method that doesn't accept it. Weakref-keyed: when the class is
-# GC'd, the cache entry vanishes too -- no recycle hazard.
+# Keyed via WeakKeyDictionary on cls itself, NOT id(cls). Pre-fix used id() which Python recycles across GC events; a dynamically-built shim class
+# (XGBClassifierWithDatasetReuse vs XGBRegressorWithDatasetReuse rebuilt between suite calls) could id()-collide with a freed predecessor and the cache returned
+# the WRONG kwarg set, silently dropping a hyperparameter or pass-through extra-kwarg to a method that doesn't accept it. Weakref-keyed: when the class is GC'd,
+# the cache entry vanishes too -- no recycle hazard.
 import weakref as _weakref
 _INIT_SIG_CACHE: "_weakref.WeakKeyDictionary[type, set[str]]" = _weakref.WeakKeyDictionary()
 
@@ -38,8 +35,7 @@ def _cached_init_params(cls) -> set[str]:
             _INIT_SIG_CACHE[cls] = cached
         except TypeError:
             # WeakKeyDictionary rejects classes that can't be weakref'd (rare:
-            # some C-extension types). Fall back to no caching for these -- the
-            # signature lookup costs ~0.5-1ms which is fine on the slow path.
+            # some C-extension types). Fall back to no caching for these -- the signature lookup costs ~0.5-1ms which is fine on the slow path.
             pass
     return cached
 
@@ -51,24 +47,21 @@ from pyutilz.strings import slugify as _slugify_raw
 
 @lru_cache(maxsize=512)
 def _cached_slugify(name: str) -> str:
-    """SLUGIFY-PER-TGT: memoize the pure slugify() helper so the per-target call is O(1) after the
-    first hit. Bounded LRU prevents accidental unbounded growth in long-lived processes that
-    re-train the suite on rotating target names."""
+    """SLUGIFY-PER-TGT: memoize the pure slugify() helper so the per-target call is O(1) after the first hit. Bounded LRU prevents accidental unbounded growth in
+    long-lived processes that re-train the suite on rotating target names."""
     return str(_slugify_raw(name))
 
 
 # ----------------------------------------------------------------------
-# Pack H wiring: auto-pick MAE / Huber loss for heavy-tail regression
-# residuals.
+# Pack H wiring: auto-pick MAE / Huber loss for heavy-tail regression residuals.
 # ----------------------------------------------------------------------
 
 
 def _is_regression_target_type(target_type: Any) -> bool:
     """True when target_type designates a regression target.
 
-    Imported lazily so the module load order stays unchanged on configs
-    refactor; the configs module pulls in sklearn / pydantic which we
-    don't want at import-time for this hot file.
+    Imported lazily so the module load order stays unchanged on configs refactor; the configs module pulls in sklearn / pydantic which we don't want at import-time
+    for this hot file.
     """
     try:
         from ..configs import TargetTypes
@@ -90,11 +83,8 @@ def _eval_metric_for_backend(_backend: str, _value: str) -> tuple[str, Any] | No
             # ("metric [RMSE] and loss [MultiRMSE] are incompatible"), so ES tracks the same multi-output surface.
             return ("eval_metric", "MultiRMSE")
         if _value.startswith("Huber"):
-            # Huber:delta=X IS a valid CB eval_metric (CatBoost 1.0+);
-            # match the loss exactly so ES tracks the same surface
-            # the optimiser descends. Prior code returned MAE which
-            # has a constant-magnitude gradient and stops ES at iter=1
-            # on small-residual composite targets (observed in prod:
+            # Huber:delta=X IS a valid CB eval_metric (CatBoost 1.0+); match the loss exactly so ES tracks the same surface the optimiser descends. Prior code returned MAE
+            # which has a constant-magnitude gradient and stops ES at iter=1 on small-residual composite targets (observed in prod:
             # CB pred [-25,+5] for T in [-45,+45], R2=-0.41).
             return ("eval_metric", _value)
     elif _backend == "lgb":
@@ -167,32 +157,20 @@ def _apply_loss_recommendation_in_place(
         "lgb": ("objective", rec.get("lgb")),
         "xgb": ("objective", rec.get("xgb")),
     }
-    # Align eval_metric to the chosen objective so early-stopping
-    # tracks the surface the optimiser is actually descending. Observed in prod:
-    # raw target (low-kurt -> RMSE objective) was early-stopping at
-    # iter=147 (CB) / 76 (LGB) on a 5000-iter cap because the SUITE DEFAULT
-    # ``def_regr_metric="MAE"`` left eval_metric pinned to MAE while objective
-    # was RMSE -- MAE-eval surface plateaued much earlier than RMSE objective
-    # could keep improving. Mismatch caused systematic under-convergence,
-    # boosters' TEST RMSE was WORSE than the trivial lag_predict baseline.
+    # Align eval_metric to the chosen objective so early-stopping tracks the surface the optimiser is actually descending. Observed in prod:
+    # raw target (low-kurt -> RMSE objective) was early-stopping at iter=147 (CB) / 76 (LGB) on a 5000-iter cap because the SUITE DEFAULT ``def_regr_metric="MAE"``
+    # left eval_metric pinned to MAE while objective was RMSE -- MAE-eval surface plateaued much earlier than RMSE objective could keep improving. Mismatch caused
+    # systematic under-convergence, boosters' TEST RMSE was WORSE than the trivial lag_predict baseline.
 
     _applied: list[str] = []
     _skipped: list[str] = []
     _apply_loss_recomme_backend_param_name_value(_backend_param, _skipped, models_params, _eval_metric_for_backend, rec, _applied, verbose, logger_)
 
-    # Linear / Ridge / Lasso protection on heavy-kurt regression
-    # An additive_residual composite ``y-addres-
-    # base`` on a heavy-tail-target run produced excess_kurt=+16.96 /
-    # skew=+2.88 in T-space. Ridge fit with alpha=1e-3 (effectively
-    # OLS) chased the outlier rows and predicted -700k on test rows
-    # against a true T in [-30k, +5k], R^2=-44M. Symmetric to the
-    # boosting protection: when ``recommend_boosting_regression_loss``
-    # picked Huber (i.e. excess_kurt > 1.5 threshold), bump the L2
-    # regulariser on the linear-family models so coefficients can't
-    # blow up to fit the tail. alpha=10 produces predictions strongly
-    # shrunk toward train-mean -- effectively the same robustness as
-    # HuberRegressor without a class swap that downstream isinstance
-    # dispatch would notice.
+    # Linear / Ridge / Lasso protection on heavy-kurt regression An additive_residual composite ``y-addres-base`` on a heavy-tail-target run produced
+    # excess_kurt=+16.96 / skew=+2.88 in T-space. Ridge fit with alpha=1e-3 (effectively OLS) chased the outlier rows and predicted -700k on test rows against a true
+    # T in [-30k, +5k], R^2=-44M. Symmetric to the boosting protection: when ``recommend_boosting_regression_loss`` picked Huber (i.e. excess_kurt > 1.5 threshold),
+    # bump the L2 regulariser on the linear-family models so coefficients can't blow up to fit the tail. alpha=10 produces predictions strongly shrunk toward
+    # train-mean -- effectively the same robustness as HuberRegressor without a class swap that downstream isinstance dispatch would notice.
     _excess_kurt = float(rec.get("excess_kurt", float("nan")))
     _cb_recommendation = rec.get("cb")
     _heavy_kurt_fired = np.isfinite(_excess_kurt) and _cb_recommendation is not None and str(_cb_recommendation).startswith("Huber")
@@ -205,12 +183,9 @@ def _apply_loss_recommendation_in_place(
             int(rec.get("n_finite", 0)),
             rec.get("rationale", ""), ", ".join(_applied),
         )
-    # Surface skipped backends too: an operator who expected a custom objective on
-    # ALL three backends gets no signal about which ones were dropped pre-fix.
-    # Log at INFO (operator-relevant) only when at least one backend was applied,
-    # so the surrounding noise is gated on the auto-loss path having actually fired
-    # for some backend; otherwise this is silent (no skip-only spam on backends
-    # that simply have no recommendation engine wired).
+    # Surface skipped backends too: an operator who expected a custom objective on ALL three backends gets no signal about which ones were dropped pre-fix. Log at
+    # INFO (operator-relevant) only when at least one backend was applied, so the surrounding noise is gated on the auto-loss path having actually fired for some
+    # backend; otherwise this is silent (no skip-only spam on backends that simply have no recommendation engine wired).
     if verbose and _applied and _skipped:
         logger_.info(
             "[auto-loss] target='%s' skipped backends: %s",
@@ -239,11 +214,8 @@ def _apply_loss_recomme_backend_param_name_value(_backend_param, _skipped, model
         _em = _eval_metric_for(_backend, _value)
         if _em is not None:
             _set_kwargs[_em[0]] = _em[1]
-        # Backend-specific extra params from the recommendation
-        # (e.g. xgb_extra_params={"huber_slope": MAD*1.345} when XGB
-        # gets reg:pseudohubererror; without this the slope defaults to
-        # 1.0 and on T-scale composite targets with std~13 the loss
-        # is effectively MSE on tails -> pred range blows out by 30x).
+        # Backend-specific extra params from the recommendation (e.g. xgb_extra_params={"huber_slope": MAD*1.345} when XGB gets reg:pseudohubererror; without this the
+        # slope defaults to 1.0 and on T-scale composite targets with std~13 the loss is effectively MSE on tails -> pred range blows out by 30x).
         _extra_params = rec.get(f"{_backend}_extra_params") or {}
         if isinstance(_extra_params, dict):
             _set_kwargs.update(_extra_params)
@@ -298,10 +270,9 @@ logger = logging.getLogger(__name__)
 def _unwrap_selector(pre_pipeline) -> Any:
     """Return the inner MRMR / RFECV / BorutaShap instance, unwrapping a sklearn Pipeline if needed.
 
-    ``_build_pre_pipelines`` returns selectors directly (MRMR / a CatBoostRFECV instance / BorutaShap)
-    OR a custom sklearn Pipeline whose last step may be a selector. Probe ``.steps[-1][1]`` lazily; if
-    the input isn't a Pipeline or doesn't end in a selector, fall back to the input itself so callers
-    can still introspect attributes on a plain selector.
+    ``_build_pre_pipelines`` returns selectors directly (MRMR / a CatBoostRFECV instance / BorutaShap) OR a custom sklearn Pipeline whose last step may be a
+    selector. Probe ``.steps[-1][1]`` lazily; if the input isn't a Pipeline or doesn't end in a selector, fall back to the input itself so callers can still
+    introspect attributes on a plain selector.
 
     ``getattr`` is wrapped: pathological transformers that override ``__getattr__`` to raise on every
     miss (rare but seen in third-party FS libs) would break the report-build otherwise.
@@ -336,9 +307,8 @@ def _selector_kind(selector) -> str | None:
     """Classify the fitted selector as 'MRMR' / 'RFECV' / 'BorutaShap' / 'ShapProxiedFS' / 'ACE' /
     'ForwardSelect' / 'GreedyBackwardElimination' / 'ZeroImportancePruning' / 'CascadeSelect' / None.
 
-    Uses class-name suffix rather than ``isinstance`` so the import of MRMR / RFECV / BorutaShap stays
-    confined to ``_build_pre_pipelines`` (BorutaShap pulls shap + matplotlib + seaborn). ``None`` for
-    the ordinary (no-FS) branch and for unrecognised custom pipelines.
+    Uses class-name suffix rather than ``isinstance`` so the import of MRMR / RFECV / BorutaShap stays confined to ``_build_pre_pipelines`` (BorutaShap pulls shap +
+    matplotlib + seaborn). ``None`` for the ordinary (no-FS) branch and for unrecognised custom pipelines.
     """
     if selector is None:
         return None
@@ -382,9 +352,8 @@ def _selector_params_hash(selector) -> str | None:
     """Hash the selector's ``get_params()`` (sklearn) or ``__dict__`` (BorutaShap) so the report key
     invalidates when the operator changes selector hyperparameters between runs.
 
-    Returns ``None`` on any introspection / serialisation failure so the report never blocks training.
-    Uses ``repr`` over JSON because selector params can carry sklearn estimators / callables that JSON
-    can't serialise; ``repr`` is stable per-process and good enough for change detection.
+    Returns ``None`` on any introspection / serialisation failure so the report never blocks training. Uses ``repr`` over JSON because selector params can carry
+    sklearn estimators / callables that JSON can't serialise; ``repr`` is stable per-process and good enough for change detection.
     """
     if selector is None:
         return None
@@ -394,9 +363,8 @@ def _selector_params_hash(selector) -> str | None:
         else:
             _params = {k: v for k, v in vars(selector).items() if not k.startswith("_") and not k.endswith("_")}
         _digest_src = repr(sorted(_params.items(), key=lambda kv: kv[0]))
-        # digest_size=16 (128-bit) instead of 8 (64-bit): birthday-bound collision floor moves from
-        # ~2^32 to ~2^64, harmless cost on a per-suite hash; protects against accidental dedup at
-        # suite scale (targets x weights x models can produce thousands of param dicts).
+        # digest_size=16 (128-bit) instead of 8 (64-bit): birthday-bound collision floor moves from ~2^32 to ~2^64, harmless cost on a per-suite hash; protects against
+        # accidental dedup at suite scale (targets x weights x models can produce thousands of param dicts).
         return hashlib.blake2b(_digest_src.encode("utf-8", errors="replace"), digest_size=16).hexdigest()
     except Exception as exc:
         logger.warning("_selector_params_hash: params introspection/hash failed, report key omits selector-param invalidation: %s", exc)
@@ -422,28 +390,22 @@ def _compute_pipeline_cache_key(
     pre-pipelines with the same name but different parameters (e.g. an MRMR with ``fe_target_mix_enable`` on and off) produce
     different frames, so without it a run would be served the other run's transformed frames. Empty keeps the legacy key.
 
-    The features digest folds (cat, text, embedding) lists through blake2b so cache HIT invalidates
-    when the user reshapes those lists between sessions yet stays stable across list ordering;
-    without it, a tier frame prepared for one (cat/text/embedding) split could be served to a later
-    session that toggled a column's role. Sorting before serialization gives a deterministic byte
+    The features digest folds (cat, text, embedding) lists through blake2b so cache HIT invalidates when the user reshapes those lists between sessions yet stays
+    stable across list ordering; without it, a tier frame prepared for one (cat/text/embedding) split could be served to a later session that toggled a column's
+    role. Sorting before serialization gives a deterministic byte
     stream: frozenset.__repr__ iterates in hash-seeded order (PYTHONHASHSEED) and would change the
     digest across processes for the same membership.
 
-    CACHE-KEY-CONTENT-OMITTED-POLARS-SCHEMA: when ``train_df`` is supplied AND it's a polars frame,
-    fold a tuple of (col_name, dtype_str) into the hash. Pre-fix Int64 vs Int32 frames with
-    otherwise-equal cat/text/embedding splits collided on the same cache key, so a re-typed second
-    target would be served target 1's preprocessed frame and downstream consumers would fail on
-    dtype-aware checks. Pandas frames are unaffected because pandas dtype changes already perturb
-    the upstream split_features pipeline.
+    CACHE-KEY-CONTENT-OMITTED-POLARS-SCHEMA: when ``train_df`` is supplied AND it's a polars frame, fold a tuple of (col_name, dtype_str) into the hash. Pre-fix
+    Int64 vs Int32 frames with otherwise-equal cat/text/embedding splits collided on the same cache key, so a re-typed second target would be served target 1's
+    preprocessed frame and downstream consumers would fail on dtype-aware checks. Pandas frames are unaffected because pandas dtype changes already perturb the
+    upstream split_features pipeline.
 
-    ``target_name``/``train_target`` fold in a per-target discriminator. Every other ingredient here
-    (strategy flags, pre_pipeline name, tier, cat/text/embedding ROLE lists) is target-INDEPENDENT: two
-    different targets over the identical X schema produce the identical key without this. But a
-    target-dependent ``pre_pipeline`` (MRMR / RFECV feature selection) selects and engineers a DIFFERENT
-    column set per target -- a multi-target suite's Nth target then gets a cache HIT serving the
-    (N-1)th target's transformed frame (wrong column count/set) to a strategy whose encoder/imputer was
-    fit for the correct target, raising a downstream dimension-mismatch (e.g. CatBoostEncoder
-    "Unexpected input dimension"). ``train_target`` is hashed via the same full-content blake2b used by
+    ``target_name``/``train_target`` fold in a per-target discriminator. Every other ingredient here (strategy flags, pre_pipeline name, tier, cat/text/embedding
+    ROLE lists) is target-INDEPENDENT: two different targets over the identical X schema produce the identical key without this. But a target-dependent
+    ``pre_pipeline`` (MRMR / RFECV feature selection) selects and engineers a DIFFERENT column set per target -- a multi-target suite's Nth target then gets a cache
+    HIT serving the (N-1)th target's transformed frame (wrong column count/set) to a strategy whose encoder/imputer was fit for the correct target, raising a
+    downstream dimension-mismatch (e.g. CatBoostEncoder "Unexpected input dimension"). ``train_target`` is hashed via the same full-content blake2b used by
     ``_pre_pipeline_cache_key`` so distinct targets never collide even when ``target_name`` repeats.
     """
     _tier_suffix = f"_tier{feature_tier}"
@@ -454,16 +416,10 @@ def _compute_pipeline_cache_key(
         tuple(sorted(embedding_features or ())),
     ))
     _feats_suffix = f"_feats{hashlib.blake2b(_feats_repr.encode(), digest_size=8).hexdigest()}"
-    # Canonical dtype suffix that's POLARS / PANDAS AGNOSTIC.
-    # Pre-fix: only polars frames got the ``_dt`` suffix, pandas frames
-    # got nothing. Observed in prod: same logical (CB, tier, feats)
-    # cached under TWO different keys -- one with _dt suffix (polars
-    # call) and one without (pandas call after polars->pandas
-    # conversion). Result: cache MISS on the second call even though
-    # the work was identical. The new normalized form canonicalises
-    # both polars ``Int32`` / pandas ``int32`` to ``i32``, etc., so
-    # identical column dtypes produce identical suffixes regardless
-    # of which DataFrame backend the call site happened to use.
+    # Canonical dtype suffix that's POLARS / PANDAS AGNOSTIC. Pre-fix: only polars frames got the ``_dt`` suffix, pandas frames got nothing. Observed in prod: same
+    # logical (CB, tier, feats) cached under TWO different keys -- one with _dt suffix (polars call) and one without (pandas call after polars->pandas conversion).
+    # Result: cache MISS on the second call even though the work was identical. The new normalized form canonicalises both polars ``Int32`` / pandas ``int32`` to
+    # ``i32``, etc., so identical column dtypes produce identical suffixes regardless of which DataFrame backend the call site happened to use.
     _dtype_suffix = ""
     if train_df is not None:
         try:
@@ -488,20 +444,16 @@ def _compute_pipeline_cache_key(
 import threading as _threading
 from collections import OrderedDict as _OrderedDict
 
-# (id, width / ncols)-keyed LRU memo for the dtype-pairs stringify. The schema of a pinned train_df is
-# invariant across the (pre_pipeline x model) loop, so this serves the same bit-identical result without
-# re-stringifying. Mirrors the X-side ``_full_x_content_hash`` id-pin doctrine: no full-frame hash.
+# (id, width / ncols)-keyed LRU memo for the dtype-pairs stringify. The schema of a pinned train_df is invariant across the (pre_pipeline x model) loop, so this
+# serves the same bit-identical result without re-stringifying. Mirrors the X-side ``_full_x_content_hash`` id-pin doctrine: no full-frame hash.
 #
 # id() ALONE is not enough (pre-fix bug, same class as ``_INIT_SIG_CACHE`` above but not caught here):
-# once a small, short-lived train_df is garbage-collected, CPython can and does hand its freed id() to a
-# later, UNRELATED DataFrame -- and if that later frame happens to share the same column count, the memo
-# would silently return a DIFFERENT frame's stale canonical pairs (observed live: two DataFrames.io.DataFrames
-# both named column "c" with different dtypes, in different tests sharing one xdist worker process, saw each
-# other's cached result). A pandas/polars DataFrame can't be a WeakKeyDictionary key directly (unhashable),
-# so a weakref with an eviction CALLBACK is used instead: the moment the frame is actually collected, its
-# memo entry is removed synchronously, closing the id-reuse window before Python could ever reassign that
-# id() to a new object. 32-slot cap still bounds memory for frames that outlive their own GC (e.g. genuinely
-# pinned suite frames, where this callback never fires during the frame's real lifetime).
+# once a small, short-lived train_df is garbage-collected, CPython can and does hand its freed id() to a later, UNRELATED DataFrame -- and if that later frame
+# happens to share the same column count, the memo would silently return a DIFFERENT frame's stale canonical pairs (observed live: two DataFrames.io.DataFrames
+# both named column "c" with different dtypes, in different tests sharing one xdist worker process, saw each other's cached result). A pandas/polars DataFrame
+# can't be a WeakKeyDictionary key directly (unhashable), so a weakref with an eviction CALLBACK is used instead: the moment the frame is actually collected, its
+# memo entry is removed synchronously, closing the id-reuse window before Python could ever reassign that id() to a new object. 32-slot cap still bounds memory
+# for frames that outlive their own GC (e.g. genuinely pinned suite frames, where this callback never fires during the frame's real lifetime).
 _DTYPE_PAIRS_MEMO: "_OrderedDict[tuple, tuple]" = _OrderedDict()
 _DTYPE_PAIRS_MEMO_MAX = 32
 _DTYPE_PAIRS_MEMO_WEAKREFS: "dict[tuple, _weakref.ref]" = {}
@@ -510,8 +462,7 @@ _DTYPE_PAIRS_MEMO_LOCK = _threading.RLock()
 
 
 def _make_dtype_pairs_evictor(_key: tuple) -> "Any":
-    """Return a weakref-callback (receives the dead weakref, ignored) that drops ``_key``'s memo +
-    weakref-tracking entries the instant its frame is GC'd."""
+    """Return a weakref-callback (receives the dead weakref, ignored) that drops ``_key``'s memo + weakref-tracking entries the instant its frame is GC'd."""
 
     def _on_collected(_dead_ref: "_weakref.ref") -> None:
         """Weakref callback: the frame this closed over ``_key`` for is gone -- drop its memo entries."""
@@ -585,20 +536,13 @@ def _canonical_dtype_pairs_compute(train_df) -> tuple:
     Same on-disk dtype yields the same canonical form across polars / pandas; cache reuse works irrespective of which backend the call site uses.
     """
     if pl is not None and isinstance(train_df, pl.DataFrame):
-        # Polars Enum / Categorical canonicalise to "c" via isinstance dispatch
-        # BEFORE stringifying: a Polars Enum's ``str(dt)`` materialises the full
-        # ``Enum(categories=['...', '...', ...])`` repr -- multi-KB for hundreds
-        # of categories. The polars->pandas bridge promotes every
-        # Categorical to Enum with the column's actual category list, so the
-        # bridge-produced frames hit this path every cache-key build. Mapping
-        # Enum to "c" (alongside the existing Categorical -> "c") also restores
-        # the cache-hit semantics: two frames with the same logical column
-        # structure but different category UNIVERSES (different bridge slices
-        # of the same source column) get the same cache key, consistent with
-        # how pandas Categorical / polars Categorical already canonicalise. The
-        # actual category content is disambiguated separately by the content
-        # hashers (``_full_target_content_hash`` etc.) -- the dtype suffix only
-        # needs to distinguish dtype FAMILIES, not category lists.
+        # Polars Enum / Categorical canonicalise to "c" via isinstance dispatch BEFORE stringifying: a Polars Enum's ``str(dt)`` materialises the full
+        # ``Enum(categories=['...', '...', ...])`` repr -- multi-KB for hundreds of categories. The polars->pandas bridge promotes every Categorical to Enum with the
+        # column's actual category list, so the bridge-produced frames hit this path every cache-key build. Mapping Enum to "c" (alongside the existing Categorical ->
+        # "c") also restores the cache-hit semantics: two frames with the same logical column structure but different category UNIVERSES (different bridge slices of the
+        # same source column) get the same cache key, consistent with how pandas Categorical / polars Categorical already canonicalise. The actual category content is
+        # disambiguated separately by the content hashers (``_full_target_content_hash`` etc.) -- the dtype suffix only needs to distinguish dtype FAMILIES, not category
+        # lists.
         _CAT_LIKE: tuple = tuple(t for t in (pl.Categorical, getattr(pl, "Enum", None)) if t is not None)
         # Hoist the schema once: ``train_df.schema[c]`` inside the loop rebuilds the whole schema per
         # access (O(n_cols^2); ~27ms at 300 cols). Reading it once is bit-identical and ~550x cheaper.
@@ -642,9 +586,8 @@ from ._phase_train_one_target_dataset_cache import (  # noqa: F401
 )
 
 # ----------------------------------------------------------------------
-# Sibling-module re-exports. Carved out for monolith-split; loaded AFTER
-# the parent finishes binding helpers so the lazy imports inside the
-# sibling function bodies resolve.
+# Sibling-module re-exports. Carved out for monolith-split; loaded AFTER the parent finishes binding helpers so the lazy imports inside the sibling function
+# bodies resolve.
 # ----------------------------------------------------------------------
 from ._phase_train_one_target_helpers import (  # noqa: F401
     _build_feature_selection_report,

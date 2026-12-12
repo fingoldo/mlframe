@@ -1,10 +1,9 @@
 """Shared rank statistics for the chart builders.
 
-Two panels used to carry their own Spearman: one with AVERAGE-tied ranks, one with ORDINAL ranks. On a
-low-cardinality feature (an integer count, a binned score, a one-hot) the ordinal version depends on the ROW ORDER
-of tied values, so shuffling the frame changed the number, and the two panels could report different directions for
-the same relationship. Average ranks are the definition (and what scipy's ``rankdata`` returns), so that is the one
-implementation both sites use now.
+Two panels used to carry their own Spearman: one with AVERAGE-tied ranks, one with ORDINAL ranks. On a low-cardinality feature (an integer count, a binned
+score, a one-hot) the ordinal version depends on the ROW ORDER of tied values, so shuffling the frame changed the number, and the two panels could report
+different directions for the same relationship. Average ranks are the definition (and what scipy's ``rankdata`` returns), so that is the one implementation both
+sites use now.
 """
 
 from __future__ import annotations
@@ -12,18 +11,16 @@ from __future__ import annotations
 import numpy as np
 from mlframe.utils.array_shape import shape_of
 
-# Above this length the whole-vector rank+Pearson runs in the njit kernel (single argsort + tie-average in machine
-# code) instead of the pure-Python tie-collapse loop below; ~2.1x at N=200k, bit-identical (same average-rank
-# convention, so the dispatch cannot change a reported correlation).
+# Above this length the whole-vector rank+Pearson runs in the njit kernel (single argsort + tie-average in machine code) instead of the pure-Python tie-collapse
+# loop below; ~2.1x at N=200k, bit-identical (same average-rank convention, so the dispatch cannot change a reported correlation).
 SPEARMAN_NJIT_MIN_N = 5_000
 
 
 def rankdata(x: np.ndarray) -> np.ndarray:
     """Average ranks, 1-based (ties share the mean of their rank span) -- ``scipy.stats.rankdata``'s default method.
 
-    Fully vectorised: sort once, then derive each tied run's average rank from its first and last ordinal position.
-    The per-run Python loop this replaces was O(distinct values) at interpreter speed, which is the whole array on
-    continuous data.
+    Fully vectorised: sort once, then derive each tied run's average rank from its first and last ordinal position. The per-run Python loop this replaces was
+    O(distinct values) at interpreter speed, which is the whole array on continuous data.
     """
     x = np.asarray(x)
     n = int(x.shape[0])
@@ -72,10 +69,9 @@ def ovr_rank_auc(labels_pos: np.ndarray, proba: np.ndarray, n_classes: int) -> n
 def spearman(a: np.ndarray, b: np.ndarray, *, degenerate: float = float("nan")) -> float:
     """Spearman rank correlation via average-tied ranks + Pearson on the ranks; O(n log n), no scipy dependency.
 
-    ``degenerate`` is returned when the correlation is undefined (fewer than 2 rows, or one side constant): the two
-    call sites disagree on what to show there -- one wants NaN so the panel can say "no relationship measurable",
-    the other wants 0.0 so a verdict string stays printable -- so the caller states it rather than the helper
-    guessing.
+    ``degenerate`` is returned when the correlation is undefined (fewer than 2 rows, or one side constant): the two call sites disagree on what to show there -- one
+    wants NaN so the panel can say "no relationship measurable", the other wants 0.0 so a verdict string stays printable -- so the caller states it rather than the
+    helper guessing.
     """
     a = np.asarray(a, dtype=np.float64).ravel()
     b = np.asarray(b, dtype=np.float64).ravel()

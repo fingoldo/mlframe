@@ -1,7 +1,6 @@
 """biz_value: MRMR recovers a 3-way XOR hidden among 100 pure-noise columns.
 
-Target is a 3-way interaction with zero marginal and zero pairwise signal, so no single
-column or pair of columns predicts it. Two variants:
+Target is a 3-way interaction with zero marginal and zero pairwise signal, so no single column or pair of columns predicts it. Two variants:
 
 * binary:     ``y = x1 XOR x2 XOR x3`` with ``x_i`` in {0, 1}, classification target.
 * continuous: ``y = x1 * x2 * x3`` with ``x_i ~ U(-1, 1)``, regression target.
@@ -11,9 +10,8 @@ composite, so anything next to it (a noise column, a raw operand, a partial comp
 is a redundant selection and fails the contract.
 
 Baseline (not run in CI, kept for reference): boosted trees on the same data.
-They fail to find the signal once the noise columns are present. Measured with CatBoost,
-XGBoost and LightGBM at n=4000 and seed 0: binary accuracy about 0.49 to 0.52 with 100
-noise columns (1.000 without noise). Continuous CatBoost R2 about 0.60.
+They fail to find the signal once the noise columns are present. Measured with CatBoost, XGBoost and LightGBM at n=4000 and seed 0: binary accuracy about 0.49
+to 0.52 with 100 noise columns (1.000 without noise). Continuous CatBoost R2 about 0.60.
 """
 
 from __future__ import annotations
@@ -35,8 +33,7 @@ OPERANDS = ("x1", "x2", "x3")
 def _operands_named(names) -> set[str]:
     """Operands that a selected feature names, raw or inside a composite.
 
-    A composite such as ``x1*x2*x3__T1_T1_T1`` names all three operands as delimiter-bounded
-    tokens, so ``x1`` does not match ``x12``.
+    A composite such as ``x1*x2*x3__T1_T1_T1`` names all three operands as delimiter-bounded tokens, so ``x1`` does not match ``x12``.
     """
     found: set[str] = set()
     for nm in names:

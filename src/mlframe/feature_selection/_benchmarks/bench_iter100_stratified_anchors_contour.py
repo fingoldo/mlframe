@@ -1,15 +1,13 @@
 """Iter100 calibration sweep for ``trust_guard_stratified_anchors`` auto-dispatcher.
 
-Iter99 measured the lever at three regimes (W6K/W10K wins, W2K-dense regresses) and kept default
-OFF; the open question was whether a width-aware ``'auto'`` mode could route to True at wide
-cohorts and False at dense-narrow cohorts. This sweep tests that hypothesis at n_rows=5000 with
-4 widths x 2 redundancy conditions x {stratified=True, False} = 16 fits.
+Iter99 measured the lever at three regimes (W6K/W10K wins, W2K-dense regresses) and kept default OFF; the open question was whether a width-aware ``'auto'``
+mode could route to True at wide cohorts and False at dense-narrow cohorts. This sweep tests that hypothesis at n_rows=5000 with 4 widths x 2 redundancy
+conditions x {stratified=True, False} = 16 fits.
 
 Outcome (this sweep, 2026-06-01): the win/loss contour is NOT separable by a single-axis width
-threshold. Stratified wins at (width<=4000, dense) but loses at (width>=6000, dense) and at most
-sparse cells -- W6K-dense even regresses fidelity by -0.14 vs uniform. Per the iter100 calibration
-gate ("if contour can't be cleanly fit, do not ship auto"), the lever remains opt-in. See
-``shap_proxied_fs.py`` ``trust_guard_stratified_anchors`` docstring for the full table.
+threshold. Stratified wins at (width<=4000, dense) but loses at (width>=6000, dense) and at most sparse cells -- W6K-dense even regresses fidelity by -0.14 vs
+uniform. Per the iter100 calibration gate ("if contour can't be cleanly fit, do not ship auto"), the lever remains opt-in. See ``shap_proxied_fs.py``
+``trust_guard_stratified_anchors`` docstring for the full table.
 
 Run::
 

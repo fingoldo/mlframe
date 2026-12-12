@@ -107,7 +107,8 @@ def second_pass_recipes(estimator: Any, X: "pd.DataFrame", y: np.ndarray, design
     The provenance is one entry per base that was used, ``{"base", "beta", "features"}``: the design column ``u`` (by its design name), the OLS slope on the even positions, and the candidate names
     that base produced. It is the only record that the target was mixed; the candidates themselves are ordinary features replayable from ``X``.
 
-    Fitted on the even positions of ``X`` (at most ``scan_rows`` of them), so the held-out test of the rescue, which fits the design on the same positions, scores the candidates on the odd ones."""
+    Fitted on the even positions of ``X`` (at most ``scan_rows`` of them), so the held-out test of the rescue, which fits the design on the same positions, scores the candidates on the odd ones.
+    """
     n = len(y)
     t_bases = perf_counter()
     bases = choose_bases(design, y, max_bases, min_relative_gain=min_relative_gain)

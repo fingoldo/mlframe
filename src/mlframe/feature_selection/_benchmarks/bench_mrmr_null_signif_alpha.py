@@ -41,12 +41,11 @@ whole 0.01-0.15 band: a real signal -- even a weak one -- clears p ~ 0 over 32 p
 here, while noise sits at p ~ 0.3-0.7. The p-value distribution is BIMODAL far from every candidate cutoff, so alpha has
 near-zero leverage on selection quality -- exactly the docstring's "stable across 0.02-0.10" claim, now measured.
 
-The only axis that moves is drop% (noise demotion), which is monotone in -alpha because a stricter (lower) alpha debiases more
-borderline decoys. alpha=0.01 nominally wins (+1.9pp drop vs 0.05) but the delta is <1% of composite, driven by 1-2 borderline
-high-card decoys across 35 runs (within seed noise), and those same decoys are dropped downstream by min_relevance_gain anyway.
-Lowering to 0.01 also tightens "keep" to require ZERO exceedances of 32, raising the over-correction risk for a weak signal that
-happens to draw a single tie -- a risk this bimodal synthetic does not stress but a real wide pool would. No robust MAJORITY win
-for any non-default value; 0.05 is the principled standard level. KEEP 0.05; option stays tunable via MLFRAME_MRMR_NULL_SIGNIF_ALPHA.
+The only axis that moves is drop% (noise demotion), which is monotone in -alpha because a stricter (lower) alpha debiases more borderline decoys. alpha=0.01
+nominally wins (+1.9pp drop vs 0.05) but the delta is <1% of composite, driven by 1-2 borderline high-card decoys across 35 runs (within seed noise), and those
+same decoys are dropped downstream by min_relevance_gain anyway. Lowering to 0.01 also tightens "keep" to require ZERO exceedances of 32, raising the
+over-correction risk for a weak signal that happens to draw a single tie -- a risk this bimodal synthetic does not stress but a real wide pool would. No robust
+MAJORITY win for any non-default value; 0.05 is the principled standard level. KEEP 0.05; option stays tunable via MLFRAME_MRMR_NULL_SIGNIF_ALPHA.
 """
 from __future__ import annotations
 

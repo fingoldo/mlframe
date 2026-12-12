@@ -1,8 +1,7 @@
 """VOTENRANK-7 regression test: minimax_election on a 1-model leaderboard must return that model.
 
-Pre-fix, minimax_ranking's ``models_scores.drop(model).max()`` on a 1-model leaderboard drops the model's
-own score, leaving an empty Series whose ``.max()`` is NaN. ``ranking2top`` (``ranking == ranking.max()``)
-never matches NaN, so ``minimax_election`` silently returned an empty winner list instead of the one
+Pre-fix, minimax_ranking's ``models_scores.drop(model).max()`` on a 1-model leaderboard drops the model's own score, leaving an empty Series whose ``.max()`` is
+NaN. ``ranking2top`` (``ranking == ranking.max()``) never matches NaN, so ``minimax_election`` silently returned an empty winner list instead of the one
 trivially-correct model.
 """
 

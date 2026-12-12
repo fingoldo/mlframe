@@ -115,15 +115,12 @@ def _log_model_start(mlframe_model_name: str, model_idx_in_run: int, total_model
     """Log the process_model START line with the current RAM sample (verbose runs only)."""
     _model_idx_in_run = model_idx_in_run
     _total_models_in_run = total_models_in_run
-    # Per-model RSS sample is intentional: localising OOM-blame to a specific
-    # model+target+pre_pipeline tuple in the verbose-suite log saves hours of post-mortem
-    # log-correlation. The ~3ms/call Windows cost is dwarfed by per-model fit times.
-    # PSUTIL-IMPORT-HOT: ``psutil`` is now imported at module level (``_ps_module``);
+    # Per-model RSS sample is intentional: localising OOM-blame to a specific model+target+pre_pipeline tuple in the verbose-suite log saves hours of post-mortem
+    # log-correlation. The ~3ms/call Windows cost is dwarfed by per-model fit times. PSUTIL-IMPORT-HOT: ``psutil`` is now imported at module level (``_ps_module``);
     # the prior in-loop import paid ImportError lookup costs on every iter.
     try:
-        # Same measure as every other "RAM usage" line: a raw rss read here reported 6.2GB one line
-        # after the suite printed 45.2GB, because on Windows rss is the working set and clean_ram
-        # evicts it.
+        # Same measure as every other "RAM usage" line: a raw rss read here reported 6.2GB one line after the suite printed 45.2GB, because on Windows rss is the working
+        # set and clean_ram evicts it.
         from mlframe.training._ram_helpers import get_reported_memory_gb, memory_measure_name
 
         _ram_gb_now = get_reported_memory_gb()
@@ -149,15 +146,12 @@ def _prepare_model_entry(
     """Build the per-(model, pre_pipeline) pipeline, cache key, prepared frames, schema fingerprint and fit-param invariants."""
     from mlframe.training.core._phase_train_one_target import _compute_pipeline_cache_key
 
-    # Drop pre-pipeline Polars originals as soon as we hit the first non-Polars strategy. The
-    # post-iteration release fires only on tier transitions, but same-tier siblings (e.g. XGB and
-    # LGB share tier=(False,False)) would keep Polars frames alive into a lazy pandas conversion,
-    # doubling peak RAM. Releasing upfront halves peak in mixed suites.
+    # Drop pre-pipeline Polars originals as soon as we hit the first non-Polars strategy. The post-iteration release fires only on tier transitions, but same-tier
+    # siblings (e.g. XGB and LGB share tier=(False,False)) would keep Polars frames alive into a lazy pandas conversion, doubling peak RAM. Releasing upfront halves
+    # peak in mixed suites.
     _train_one_target_ste_step1_doubling_peak_ram(strategy, st, tier_dfs_cache, tier_enum_map_cache, ctx, mlframe_model_name)
-    # Clone the base_pipeline per model so each iteration gets a fresh, un-fitted selector. Sharing a
-    # fitted MRMR/RFECV across strategies caused `_is_fitted` to misreport True for a partially-fit
-    # pipeline (selector fitted but encoder/imputer/scaler not), tripping imputer.transform on a
-    # feature-names mismatch.
+    # Clone the base_pipeline per model so each iteration gets a fresh, un-fitted selector. Sharing a fitted MRMR/RFECV across strategies caused `_is_fitted` to
+    # misreport True for a partially-fit pipeline (selector fitted but encoder/imputer/scaler not), tripping imputer.transform on a feature-names mismatch.
     _base_for_strategy = _clone_base_pipeline_for_strategy(orig_pre_pipeline)
     pre_pipeline = strategy.build_pipeline(
         base_pipeline=_base_for_strategy,
@@ -168,16 +162,12 @@ def _prepare_model_entry(
         embedding_features=st.embedding_features,
         text_features=st.text_features,
     )
-    # Cache key = strategy.cache_key + pre_pipeline_name + feature_tier + container kind + feature-list digest.
-    # feature_tier is required because CB/LGB/XGB all share cache_key="tree" but have different
-    # tiers; without it, CB's text/embedding-bearing frame would be served to LGB/XGB.
-    # Kind suffix prevents Polars-native (XGB) and pandas-only (LGB) consumers from sharing entries
-    # within a tier, which would otherwise undo the lazy pandas conversion downstream.
-    # See _compute_pipeline_cache_key for the features-digest contract (frozenset, order-invariant).
-    # Pass the polars train frame (if present) so dtype changes between targets / runs
-    # invalidate the cache; for a non-polars strategy, train_df_pd is passed instead so the
-    # same dtype/schema discriminator applies to pandas-consuming strategies too (see
-    # compute_model_pipeline_cache_key's docstring for the incident this closes).
+    # Cache key = strategy.cache_key + pre_pipeline_name + feature_tier + container kind + feature-list digest. feature_tier is required because CB/LGB/XGB all share
+    # cache_key="tree" but have different tiers; without it, CB's text/embedding-bearing frame would be served to LGB/XGB. Kind suffix prevents Polars-native (XGB)
+    # and pandas-only (LGB) consumers from sharing entries within a tier, which would otherwise undo the lazy pandas conversion downstream. See
+    # _compute_pipeline_cache_key for the features-digest contract (frozenset, order-invariant). Pass the polars train frame (if present) so dtype changes between
+    # targets / runs invalidate the cache; for a non-polars strategy, train_df_pd is passed instead so the same dtype/schema discriminator applies to pandas-consuming
+    # strategies too (see compute_model_pipeline_cache_key's docstring for the incident this closes).
     cache_key = compute_model_pipeline_cache_key(
         strategy=strategy,
         pre_pipeline_name=pre_pipeline_name,
@@ -192,9 +182,8 @@ def _prepare_model_entry(
         pre_pipeline_digest=pre_pipeline_params_digest(pre_pipeline),
     )
 
-    # Polars fastpath substitutes original Polars DataFrames for natively-Polars consumers
-    # (CatBoost >= 1.2.7, HGB). Polars DFs are prepared once per model (outside the weight loop)
-    # because prepare_polars_dataframe() allocates via .with_columns().
+    # Polars fastpath substitutes original Polars DataFrames for natively-Polars consumers (CatBoost >= 1.2.7, HGB). Polars DFs are prepared once per model (outside
+    # the weight loop) because prepare_polars_dataframe() allocates via .with_columns().
     polars_fastpath_active = st.train_df_polars is not None and strategy.supports_polars
 
     _prep_out = _prepare_strategy_inputs(
@@ -222,17 +211,12 @@ def _prepare_model_entry(
     _cat_features = _prep_out["cat_features"]
     tier_pandas = _prep_out["tier_pandas"]
 
-    # CODE-P1-10: compute input-schema fingerprint ONCE per (model, pre_pipeline) outside the
-    # weight loop. The fingerprinted train_df is the same across all weight schemas (only
-    # sample_weight changes inside the weight loop), so the previous per-iteration call was
-    # pure waste. Cache key is purely feature-side (strategy+tier+kind+pp_name) - dropping
-    # ``target_type`` / ``cur_target_name`` from the key was the per-target hoist: the
-    # schema hash depends on column names/dtypes, NOT on y, so target N reuses target 1's
-    # fingerprint without recomputation. Audit-checked vs compute_model_input_fingerprint:
-    # signature takes train_df + cat/text/embedding_features only, no target.
-    # FP-KEY-OMITS-CONTENT: the key folds ``id(train_df)`` (strong-ref-pinned at this point) so
-    # two different per-target frames hitting the same strategy/tier/kind/pp_name combination
-    # never replay target 1's stale schema hash for target 2.
+    # CODE-P1-10: compute input-schema fingerprint ONCE per (model, pre_pipeline) outside the weight loop. The fingerprinted train_df is the same across all weight
+    # schemas (only sample_weight changes inside the weight loop), so the previous per-iteration call was pure waste. Cache key is purely feature-side
+    # (strategy+tier+kind+pp_name) - dropping ``target_type`` / ``cur_target_name`` from the key was the per-target hoist: the schema hash depends on column
+    # names/dtypes, NOT on y, so target N reuses target 1's fingerprint without recomputation. Audit-checked vs compute_model_input_fingerprint:
+    # signature takes train_df + cat/text/embedding_features only, no target. FP-KEY-OMITS-CONTENT: the key folds ``id(train_df)`` (strong-ref-pinned at this point)
+    # so two different per-target frames hitting the same strategy/tier/kind/pp_name combination never replay target 1's stale schema hash for target 2.
     _schema_hash, _input_schema = compute_cached_model_input_fingerprint(
         ctx=ctx,
         polars_fastpath_active=polars_fastpath_active,
@@ -258,9 +242,8 @@ def _prepare_model_entry(
     _cb_extra_fit_invariant: dict[str, Any] | None = None
     _cb_extra_fit_invariant = _train_one_target_ste_step2_into_current_model(polars_fastpath_active, mlframe_model_name, _cat_features, prepared_train, st, _cb_extra_fit_invariant)
 
-    # Neural (MLP / ranker): the tabular Lightning models have no native embedding/text input layers, so the
-    # estimator expands embedding-List + HF-embeds text columns itself at fit/predict. Thread the (prepared-frame
-    # present) feature lists into fit_params so the estimator knows which columns to encode; invariant across the
+    # Neural (MLP / ranker): the tabular Lightning models have no native embedding/text input layers, so the estimator expands embedding-List + HF-embeds text columns
+    # itself at fit/predict. Thread the (prepared-frame present) feature lists into fit_params so the estimator knows which columns to encode; invariant across the
     # weight loop. ``_encode_emb_text_fit`` pops these keys before they reach Lightning.
     # ``cat_features`` is threaded for the flat MLP (mlframe_model_name=="mlp") AND the recurrent tabular models (lstm/gru/rnn/transformer):
     # both factorize raw cats + learn an nn.Embedding per cat at their fit boundary when the strategy left them un-encoded
@@ -287,8 +270,7 @@ def _run_process_model_step(
         with phase("process_model", model=mlframe_model_name, weight=weight_name):
             st.trainset_features_stats, pre_pipeline, st.train_df_transformed, val_df_transformed, test_df_transformed = process_model(**process_model_kwargs)
     except Exception as model_err:
-        # Skip-and-continue is opt-in. KeyboardInterrupt is intentionally not caught here;
-        # native SIGSEGV that kills the process won't be caught either.
+        # Skip-and-continue is opt-in. KeyboardInterrupt is intentionally not caught here; native SIGSEGV that kills the process won't be caught either.
         if not st.behavior_config.continue_on_model_failure:
             raise
         log_throttle(
@@ -330,10 +312,8 @@ def _record_weight_iteration(
         _unwrap_selector,
     )
 
-    # Per-model post-train tail (TTA uncertainty eval + composite
-    # y-scale emit + adaptive RAM reclaim) carved into
-    # ``_run_per_model_post_train_tail``; it mutates ``metadata`` /
-    # ``ctx.models`` in place so nothing is returned.
+    # Per-model post-train tail (TTA uncertainty eval + composite y-scale emit + adaptive RAM reclaim) carved into ``_run_per_model_post_train_tail``; it mutates
+    # ``metadata`` / ``ctx.models`` in place so nothing is returned.
     _run_per_model_post_train_tail(
         behavior_config=st.behavior_config,
         test_df_transformed=test_df_transformed,
@@ -347,9 +327,8 @@ def _record_weight_iteration(
         _train_idx=st._train_idx,
     )
 
-    # Hand the dataset-reuse cache from cloned_model back to the template so the next
-    # weight-schema iteration's clone() carries it forward (symmetric to the forward-transfer
-    # block above). Without this the cache would be born and die in a single iteration.
+    # Hand the dataset-reuse cache from cloned_model back to the template so the next weight-schema iteration's clone() carries it forward (symmetric to the
+    # forward-transfer block above). Without this the cache would be born and die in a single iteration.
     _forward_dataset_reuse_cache(cloned_model, original_model, skip_none=True)
 
     _build_and_record_model_schema(
@@ -411,15 +390,11 @@ def _release_after_model(
     """Release dataset-reuse caches at strategy-iter end and handle the tier transition; return the strategy's feature tier."""
     from mlframe.training.core._phase_train_one_target import _capture_dataset_reuse_cache
 
-    # Release dataset-reuse caches at strategy-iter end. Both shims park the heavy binned dataset
-    # on ``_cached_train_*`` / ``_cached_val_*`` as a weight-schema-loop scratchpad; nothing
-    # downstream reads them (.predict goes through _Booster, ensemble uses pre-computed probs,
-    # save strips via __getstate__). Releasing here frees ~30% of peak RAM between strategies.
-    # Capture the binned-dataset references off the template BEFORE clearing so the next
-    # target's _restore_dataset_reuse_cache can re-attach them. Without this snapshot the
-    # clear below frees the dataset and the cross-target hoist degrades to a no-op (same
-    # behaviour as before the hoist). Storing references only - the binned dataset is
-    # shared with whatever held it before; the clear merely drops the template's pointer.
+    # Release dataset-reuse caches at strategy-iter end. Both shims park the heavy binned dataset on ``_cached_train_*`` / ``_cached_val_*`` as a weight-schema-loop
+    # scratchpad; nothing downstream reads them (.predict goes through _Booster, ensemble uses pre-computed probs, save strips via __getstate__). Releasing here frees
+    # ~30% of peak RAM between strategies. Capture the binned-dataset references off the template BEFORE clearing so the next target's _restore_dataset_reuse_cache
+    # can re-attach them. Without this snapshot the clear below frees the dataset and the cross-target hoist degrades to a no-op (same behaviour as before the hoist).
+    # Storing references only - the binned dataset is shared with whatever held it before; the clear merely drops the template's pointer.
     _capture_dataset_reuse_cache(ctx, mlframe_model_name, original_model, pp_name=pre_pipeline_name)
     _maybe_clear_shim_cache(original_model)
     # ens_models snapshots may also hold the cache by reference (forward-transfer at clone() copied
@@ -440,18 +415,15 @@ def _train_one_target_ste_step1_model_entry_tqdmu(sorted_models, target_type, st
 
     _break_model_loop = False
     for _model_entry in tqdmu_lazy_start(sorted_models, desc="mlframe model"):
-        # ``_model_entry`` is the raw mlframe_models entry (string tag, estimator instance, or
-        # ``(name, estimator)`` tuple) -- it is the key into ``models_params`` / ``strategy_by_model``.
-        # ``mlframe_model_name`` is the human/string label used everywhere a string is required
-        # (model_category, file names, logging, ``== "mlp"`` gates); for string tags the two coincide.
+        # ``_model_entry`` is the raw mlframe_models entry (string tag, estimator instance, or ``(name, estimator)`` tuple) -- it is the key into ``models_params`` /
+        # ``strategy_by_model``. ``mlframe_model_name`` is the human/string label used everywhere a string is required (model_category, file names, logging, ``== "mlp"``
+        # gates); for string tags the two coincide.
         mlframe_model_name = _model_entry_name(_model_entry)
         if _should_skip_catboost_metamodel(mlframe_model_name, target_type, st.behavior_config) or _entry_not_for_target(_model_entry, cur_target_name):
             continue
-        # Extreme-AR + group-aware MLP trigger predicate (shared by 3 protections: skip /
-        # drop per-group aggregate cols / bump weight_decay 100x). Computed once per (target,
-        # model) so the three protections agree on whether to fire. The gate body + its full
-        # rationale are carved into ``_evaluate_mlp_extreme_ar_gate``; the ``continue`` stays
-        # here so phase ordering is unchanged.
+        # Extreme-AR + group-aware MLP trigger predicate (shared by 3 protections: skip / drop per-group aggregate cols / bump weight_decay 100x). Computed once per
+        # (target, model) so the three protections agree on whether to fire. The gate body + its full rationale are carved into ``_evaluate_mlp_extreme_ar_gate``; the
+        # ``continue`` stays here so phase ordering is unchanged.
         _ea_skip, _mlp_extreme_ar_fired, _mlp_ea_lag1 = _evaluate_mlp_extreme_ar_gate(
             mlframe_model_name=mlframe_model_name,
             cur_target_name=cur_target_name,
@@ -470,13 +442,10 @@ def _train_one_target_ste_step1_model_entry_tqdmu(sorted_models, target_type, st
             log_throttle(logger, "train_one_target_model_not_known", logging.WARNING, "mlframe model %s not known, skipping...", mlframe_model_name)
             continue
 
-        # Cross-target dataset reuse: restore the prior target's _DATASET_REUSE_CACHE_ATTRS
-        # snapshot onto the freshly-built model template BEFORE the weight loop's clone()
-        # forward-transfer reads them. select_target() rebuilds models_params per target so
-        # the cache attributes are absent on a virgin template - without this restore the
-        # XGB/LGB shims would rebuild the binned dataset on target 2. The shim's
-        # signature_of(X) check then matches against the same ctx-pinned train_df pointer
-        # and triggers set_label / set_weight in place rather than a fresh build.
+        # Cross-target dataset reuse: restore the prior target's _DATASET_REUSE_CACHE_ATTRS snapshot onto the freshly-built model template BEFORE the weight loop's
+        # clone() forward-transfer reads them. select_target() rebuilds models_params per target so the cache attributes are absent on a virgin template - without this
+        # restore the XGB/LGB shims would rebuild the binned dataset on target 2. The shim's signature_of(X) check then matches against the same ctx-pinned train_df
+        # pointer and triggers set_label / set_weight in place rather than a fresh build.
         _restore_dataset_reuse_cache(
             ctx,
             mlframe_model_name,
@@ -498,14 +467,10 @@ def _train_one_target_ste_step1_model_entry_tqdmu(sorted_models, target_type, st
 
         for weight_name, weight_values in tqdmu_lazy_start(weight_schemas.items(), desc="weighting schema"):
             cached_dfs, cloned_model, model_file_name, model_name_with_weight, original_model, pre_pipeline = _train_one_target_ste_step1_model_name_weight(st, mlframe_model_name, weight_name, weight_values, polars_fastpath_active, prepared_train, prepared_val, prepared_test, tier_pandas, cur_target_name, _schema_hash, cache_key, _model_entry, _ngb_fallback_snapshot, pre_pipeline)
-            # Isolation copy: each weight iteration installs its own cloned_model and may
-            # patch fit_params (CatBoost text/embedding fastpath); without copying we would
-            # mutate the suite-level models_params template and the next target would inherit
-            # this iteration's overrides.
+            # Isolation copy: each weight iteration installs its own cloned_model and may patch fit_params (CatBoost text/embedding fastpath); without copying we would mutate
+            # the suite-level models_params template and the next target would inherit this iteration's overrides.
 
-            # MULTI_TARGET_REGRESSION build-time wiring.
-            # Two things to do BEFORE the cloned_model lands in
-            # current_model_params:
+            # MULTI_TARGET_REGRESSION build-time wiring. Two things to do BEFORE the cloned_model lands in current_model_params:
             #   * Native strategies (CatBoost / XGBoost): inject the
             #     library-specific objective kwargs (e.g.
             #     loss_function="MultiRMSE", multi_strategy="multi_output_tree")
@@ -514,9 +479,7 @@ def _train_one_target_ste_step1_model_entry_tqdmu(sorted_models, target_type, st
             #   * Non-native strategies (LightGBM / HGB): wrap the
             #     cloned model in sklearn.multioutput.MultiOutputRegressor
             #     so K independent fits stack into the (N, K) output.
-            # The MLP estimator auto-detects (N, K) at fit-time so this
-            # block is a no-op for "mlp" (NeuralNetStrategy.
-            # supports_native_multi_target=True + empty kwargs).
+            # The MLP estimator auto-detects (N, K) at fit-time so this block is a no-op for "mlp" (NeuralNetStrategy. supports_native_multi_target=True + empty kwargs).
             _is_neural, _timeout, cloned_model, current_model_params, process_model_kwargs = _train_one_target_ste_step2_supports_native_multi(target_type, _model_entry, cloned_model, mlframe_model_name, st, _cb_extra_fit_invariant, _neural_extra_fit_invariant, _mlp_extreme_ar_fired, model_name_with_weight, model_file_name, pre_pipeline, pre_pipeline_name, cur_target_name, ens_models, cached_dfs, strategy, polars_fastpath_active)
             _train_one_target_ste_step3_timeout_none(_timeout, current_model_params, st, mlframe_model_name)
 
@@ -531,14 +494,10 @@ def _train_one_target_ste_step1_model_entry_tqdmu(sorted_models, target_type, st
                 cached_dfs=cached_dfs, cache_key=cache_key, _schema_hash=_schema_hash, _input_schema=_input_schema,
                 val_df_transformed=val_df_transformed, test_df_transformed=test_df_transformed,
             )
-            # After the first model trains, if the pre_pipeline is identity-equivalent (kept all
-            # columns) AND the ordinary branch is in the suite, the remaining models would see
-            # identical data - skip them. Checked AFTER _build_and_record_model_schema /
-            # pipeline_cache.set above (not before, as this used to be ordered): the model that
-            # JUST trained and triggered this dedup detection must still get its own schema
-            # recorded and its transformed frames cached like every other model does -- breaking
-            # before those calls silently left it with no metadata['model_schemas'] entry,
-            # disabling predict-time schema-drift hard-fail protection for it specifically.
+            # After the first model trains, if the pre_pipeline is identity-equivalent (kept all columns) AND the ordinary branch is in the suite, the remaining models would
+            # see identical data - skip them. Checked AFTER _build_and_record_model_schema / pipeline_cache.set above (not before, as this used to be ordered): the model that
+            # JUST trained and triggered this dedup detection must still get its own schema recorded and its transformed frames cached like every other model does -- breaking
+            # before those calls silently left it with no metadata['model_schemas'] entry, disabling predict-time schema-drift hard-fail protection for it specifically.
             if _should_break_on_identity_equivalent(
                 st=st, pre_pipeline=pre_pipeline, model_idx_in_run=_model_idx_in_run, total_models_in_run=_total_models_in_run,
                 pp_name_stripped=_pp_name_stripped,
@@ -546,9 +505,8 @@ def _train_one_target_ste_step1_model_entry_tqdmu(sorted_models, target_type, st
                 _break_model_loop = True
                 break  # exit weight_schema loop
 
-        # Preserve a fitted feature-selector across same-bucket tree iterations. Tree strategies return
-        # just the base_pipeline from build_pipeline(); non-tree strategies wrap it in a full Pipeline
-        # (encoder/imputer/scaler), which we do NOT want to reuse as the base for other model types.
+        # Preserve a fitted feature-selector across same-bucket tree iterations. Tree strategies return just the base_pipeline from build_pipeline(); non-tree strategies
+        # wrap it in a full Pipeline (encoder/imputer/scaler), which we do NOT want to reuse as the base for other model types.
         if cache_key.startswith("tree"):
             orig_pre_pipeline = pre_pipeline
 
@@ -576,12 +534,9 @@ def _train_one_target_ste_step1_model_name_weight(st, mlframe_model_name, weight
         model_name_with_weight += f" w={weight_name}"
         model_file_name += f"_{weight_name}"
 
-    # Isolation copy: per-(model, weight) inner mutations (sample_weight, plot_file
-    # decoration, lazy pandas conversion, fastpath frame swap) must not bleed into
-    # the outer ``common_params`` template that the next iteration consumes. The
-    # 4-deep nesting (target_type x target x pre_pipeline x model x weight) has been
-    # verified across the suite -- removing the copy regresses the cross-weight
-    # contamination tests. Do NOT inline.
+    # Isolation copy: per-(model, weight) inner mutations (sample_weight, plot_file decoration, lazy pandas conversion, fastpath frame swap) must not bleed into the
+    # outer ``common_params`` template that the next iteration consumes. The 4-deep nesting (target_type x target x pre_pipeline x model x weight) has been verified
+    # across the suite -- removing the copy regresses the cross-weight contamination tests. Do NOT inline.
     st.current_common_params = st.common_params.copy()
     st.current_common_params["sample_weight"] = weight_values
 
@@ -600,12 +555,9 @@ def _train_one_target_ste_step1_model_name_weight(st, mlframe_model_name, weight
 
     # Drop per-group aggregate columns from the MLP's view of X.
     # Pattern matches ``group_*_(mean|std|min|max)`` by default.
-    # Only the MLP sees the trimmed feature set; tree models in
-    # the suite get the original columns. Gated on the knob +
-    # the extreme-AR + group-aware trigger predicate (computed
-    # above for the model-level skip). Drop applies to train /
-    # val / test consistently so the predict path doesn't see
-    # extra columns the network wasn't trained on.
+    # Only the MLP sees the trimmed feature set; tree models in the suite get the original columns. Gated on the knob + the extreme-AR + group-aware trigger predicate
+    # (computed above for the model-level skip). Drop applies to train / val / test consistently so the predict path doesn't see extra columns the network wasn't
+    # trained on.
     if mlframe_model_name == "mlp" and bool(getattr(st.behavior_config, "mlp_drop_per_group_constants", False)):
         _drop_pattern = str(
             getattr(
@@ -653,10 +605,9 @@ def _train_one_target_ste_step1_model_name_weight(st, mlframe_model_name, weight
     if cached_dfs is not None and st.pipeline_cache.get_fitted_pipeline(cache_key) is not None:
         pre_pipeline = st.pipeline_cache.get_fitted_pipeline(cache_key)
 
-    # INTENTIONAL: clone() lives INSIDE the weight loop. Each weight schema produces a
-    # different trained model stored separately in models[type][target]; without per-iteration
-    # cloning all in-memory entries would alias to the same last-trained sklearn object and
-    # only the .dump snapshots would be correct. Do NOT move clone() outside the loop.
+    # INTENTIONAL: clone() lives INSIDE the weight loop. Each weight schema produces a different trained model stored separately in models[type][target]; without
+    # per-iteration cloning all in-memory entries would alias to the same last-trained sklearn object and only the .dump snapshots would be correct. Do NOT move
+    # clone() outside the loop.
     original_model = st.models_params[_model_entry]["model"]
     cloned_model, _ngb_fallback_snapshot = _clone_model_with_sticky_flags(
         original_model=original_model,
@@ -679,10 +630,8 @@ def _train_one_target_ste_step2_supports_native_multi(target_type, _model_entry,
             try:
                 cloned_model.set_params(**_mtr_obj_kwargs)
             except (ValueError, TypeError) as _mtr_set_err:
-                # Some estimators (CatBoost on certain versions)
-                # don't accept all params via set_params; fall
-                # back to direct attribute assignment which
-                # CatBoost does honour at fit-time.
+                # Some estimators (CatBoost on certain versions) don't accept all params via set_params; fall back to direct attribute assignment which CatBoost does honour at
+                # fit-time.
                 log_throttle(
                     logger, "train_one_target_mtr_set_params_failed", logging.WARNING,
                     "MTR set_params(%s) on %s failed (%s); " "falling back to setattr.",
@@ -708,13 +657,9 @@ def _train_one_target_ste_step2_supports_native_multi(target_type, _model_entry,
     if _neural_extra_fit_invariant and "fit_params" in current_model_params:
         current_model_params["fit_params"] = {**current_model_params["fit_params"], **_neural_extra_fit_invariant}
 
-    # MLP extreme-AR + group-aware protections. Trigger predicate
-    # ``_mlp_extreme_ar_fired`` is set above (per target, per
-    # model). Both modifications land on the per-weight CLONED
-    # model, so other weight schemas of this target see the same
-    # overrides; the cross-target template is untouched because
-    # we mutate ``current_model_params["model"]`` not
-    # ``models_params``.
+    # MLP extreme-AR + group-aware protections. Trigger predicate ``_mlp_extreme_ar_fired`` is set above (per target, per model). Both modifications land on the
+    # per-weight CLONED model, so other weight schemas of this target see the same overrides; the cross-target template is untouched because we mutate
+    # ``current_model_params["model"]`` not ``models_params``.
     if mlframe_model_name == "mlp" and _mlp_extreme_ar_fired:
         # Fix 1: bounded output activation (tanh -> hard cap).
         _apply_mlp_extreme_ar_output_activation(cloned_model)
@@ -760,9 +705,8 @@ def _train_one_target_ste_step2_supports_native_multi(target_type, _model_entry,
         #   (1) the suite-level polars-ds pipeline ran AND this strategy consumes polars natively;
         #   (2) the polars fastpath is active for this strategy (its frame is the polars native
         #       one, so sklearn encoder/scaler/imputer would be redundant and crash anyway).
-        # Note: requires_encoding=True is NOT a re-run trigger (HGB declares it for pandas-fallback
-        # only; on the polars fastpath HGB consumes pl.Categorical natively). Only non-Polars
-        # strategies fall through to their own pre_pipeline run in trainer.py.
+        # Note: requires_encoding=True is NOT a re-run trigger (HGB declares it for pandas-fallback only; on the polars fastpath HGB consumes pl.Categorical natively).
+        # Only non-Polars strategies fall through to their own pre_pipeline run in trainer.py.
         polars_pipeline_applied=((st.polars_pipeline_applied and strategy.supports_polars) or polars_fastpath_active),
         mlframe_model_name=mlframe_model_name,
         metadata_columns=st.metadata.get("columns"),
@@ -807,17 +751,14 @@ def _train_one_target_ste_step1_doubling_peak_ram(strategy, st, tier_dfs_cache, 
     )
 
     if not strategy.supports_polars and st.train_df_polars is not None:
-        # Drop locals AND ctx attributes -- ctx still pins the strong ref to the same frames
-        # assigned via ctx.*_df_polars at function entry, so a bare ``del`` of the locals would
-        # leave maybe_clean_ram_and_gpu with nothing to reclaim and turn the log line into a lie.
+        # Drop locals AND ctx attributes -- ctx still pins the strong ref to the same frames assigned via ctx.*_df_polars at function entry, so a bare ``del`` of the
+        # locals would leave maybe_clean_ram_and_gpu with nothing to reclaim and turn the log line into a lie.
         del st.train_df_polars, st.val_df_polars, st.test_df_polars
         st.train_df_polars = st.val_df_polars = st.test_df_polars = None
-        # Drop polars-tier entries only - pandas-tier entries hang on the SAME cache dicts
-        # (these locals now reference suite-scoped dicts in _per_pp_cache) and must survive
-        # the release. ``_invalidate_polars_feature_side_cache(ctx)`` runs further down the
-        # _release_ctx_polars_frames path and does the same for the prepared_frames sub-
-        # cache; the tier_dfs / tier_enum_map dicts that pre-date this hoist are scrubbed
-        # here so a same-target pandas-tier sibling reads a clean enum-map slot.
+        # Drop polars-tier entries only - pandas-tier entries hang on the SAME cache dicts (these locals now reference suite-scoped dicts in _per_pp_cache) and must
+        # survive the release. ``_invalidate_polars_feature_side_cache(ctx)`` runs further down the _release_ctx_polars_frames path and does the same for the
+        # prepared_frames sub-cache; the tier_dfs / tier_enum_map dicts that pre-date this hoist are scrubbed here so a same-target pandas-tier sibling reads a clean
+        # enum-map slot.
         for _pl_only_key in [_k for _k in tier_dfs_cache if isinstance(_k, tuple) and len(_k) >= 2 and _k[1] == "pl"]:
             tier_dfs_cache.pop(_pl_only_key, None)
         tier_enum_map_cache.clear()  # All entries are polars-only (populated only on the polars fastpath).
@@ -884,8 +825,7 @@ def _train_one_target_ste_step4_tier_transition_into(prev_tier, cur_tier, strate
             # Same rationale as the entry-site release: locals AND ctx attributes must both drop their refs.
             del st.train_df_polars, st.val_df_polars, st.test_df_polars
             st.train_df_polars = st.val_df_polars = st.test_df_polars = None
-            # Selective drop: see same-shape comment at the non-polars-native entry site
-            # above for rationale. These cache references are suite-scoped now, so a blanket
+            # Selective drop: see same-shape comment at the non-polars-native entry site above for rationale. These cache references are suite-scoped now, so a blanket
             # .clear() would also wipe pandas-tier entries that survived the polars release.
             for _pl_only_key in [_k for _k in tier_dfs_cache if isinstance(_k, tuple) and len(_k) >= 2 and _k[1] == "pl"]:
                 tier_dfs_cache.pop(_pl_only_key, None)

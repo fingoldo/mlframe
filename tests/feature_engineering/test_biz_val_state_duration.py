@@ -1,17 +1,14 @@
 """biz_value + unit tests for ``feature_engineering.state_duration.time_since_state_change``.
 
-The win: on synthetic churn-style panel data where the target depends on RECENCY of cancellation (just
-cancelled -> high reactivation propensity, cancelled long ago -> low), ``cancellation_duration`` carries
-strong correlation with the target while a single raw lag-1 state flag cannot distinguish "cancelled 1
-period ago" from "cancelled 20 periods ago" (both show False at lag-1) and so carries far less signal --
-quantifying exactly why condensing many raw lag flags into a duration-since-transition feature is a genuine
-information gain, not just a stylistic preference.
+The win: on synthetic churn-style panel data where the target depends on RECENCY of cancellation (just cancelled -> high reactivation propensity, cancelled long
+ago -> low), ``cancellation_duration`` carries strong correlation with the target while a single raw lag-1 state flag cannot distinguish "cancelled 1 period
+ago" from "cancelled 20 periods ago" (both show False at lag-1) and so carries far less signal -- quantifying exactly why condensing many raw lag flags into a
+duration-since-transition feature is a genuine information gain, not just a stylistic preference.
 
-A second, independent gap: two entities can share the exact same ``cancellation_duration`` (e.g. both
-"cancelled 4 periods ago") yet have wildly different churn HISTORIES -- one a first-time cancellation, the
-other the entity's 6th acquire/cancel cycle. Pure duration-since-change cannot separate them; the opt-in
-``activation_count`` output (number of prior acquire/reacquire events) can, and predicts churn-recidivism
-driven outcomes (permanent, non-reactivating cancellation) that duration alone is blind to by construction.
+A second, independent gap: two entities can share the exact same ``cancellation_duration`` (e.g. both "cancelled 4 periods ago") yet have wildly different churn
+HISTORIES -- one a first-time cancellation, the other the entity's 6th acquire/cancel cycle. Pure duration-since-change cannot separate them; the opt-in
+``activation_count`` output (number of prior acquire/reacquire events) can, and predicts churn-recidivism driven outcomes (permanent, non-reactivating
+cancellation) that duration alone is blind to by construction.
 """
 
 from __future__ import annotations
@@ -140,9 +137,8 @@ def test_biz_val_cancellation_duration_beats_raw_lag1_flag_on_recency_dependent_
 
 
 def _make_churn_recidivism_panel(n_entities: int, seed: int, cancel_run_length: int = 4, acquire_run_length: int = 3):
-    """Every entity's LAST row has an IDENTICAL ``cancellation_duration`` (= ``cancel_run_length``), so
-    duration-since-change carries zero information about which entities differ -- only the number of prior
-    acquire/cancel cycles (``activation_count``) varies, from 1 to 6 cycles per entity."""
+    """Every entity's LAST row has an IDENTICAL ``cancellation_duration`` (= ``cancel_run_length``), so duration-since-change carries zero information about which
+    entities differ -- only the number of prior acquire/cancel cycles (``activation_count``) varies, from 1 to 6 cycles per entity."""
     rng = np.random.default_rng(seed)
     n_cycles_per_entity = rng.integers(1, 7, size=n_entities)  # 1..6 inclusive
     entity_ids_list = []
@@ -201,10 +197,9 @@ def test_biz_val_activation_count_beats_duration_alone_on_churn_recidivism_targe
     proba_combined = model_combined.predict_proba(X_duration_plus_count[test_idx])[:, 1]
     auc_combined = roc_auc_score(y[test_idx], proba_combined)
 
-    # The comment above states the real claim: the feature is constant, so the model degenerates to the class
-    # prior. Both halves of that are exact, and asserting them is what actually catches the regression --
-    # `< 0.55` on a quantity that is analytically 0.5 has ~0.05 of slack, so a feature that stopped being
-    # constant could reach 0.54 and still pass.
+    # The comment above states the real claim: the feature is constant, so the model degenerates to the class prior. Both halves of that are exact, and asserting them
+    # is what actually catches the regression -- `< 0.55` on a quantity that is analytically 0.5 has ~0.05 of slack, so a feature that stopped being constant could
+    # reach 0.54 and still pass.
     assert np.unique(cancellation_duration).size == 1, (
         f"cancellation_duration is no longer constant ({np.unique(cancellation_duration).size} distinct values); "
         "the premise of this arm is gone and the near-chance AUC below no longer means what it says"

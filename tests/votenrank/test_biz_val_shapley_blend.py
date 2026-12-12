@@ -1,8 +1,7 @@
 """biz_val + unit tests for gt_05's ``votenrank.shapley_blend`` (Shapley-value model weighting/pruning).
 
-Standard bed: n=4000 rows binary y; model pool of 7 synthetic predictors -- 2 STRONG (corr with the
-y-margin ~0.6, independent noise), 3 DUPLICATES of strong-1 (same predictions + tiny jitter), 2 PURE
-NOISE. Mirrors ``test_biz_val_hill_climb_ensemble.py``'s fixture style.
+Standard bed: n=4000 rows binary y; model pool of 7 synthetic predictors -- 2 STRONG (corr with the y-margin ~0.6, independent noise), 3 DUPLICATES of strong-1
+(same predictions + tiny jitter), 2 PURE NOISE. Mirrors ``test_biz_val_hill_climb_ensemble.py``'s fixture style.
 """
 
 from __future__ import annotations
@@ -40,19 +39,14 @@ def test_biz_val_shapley_blend_noise_models_pruned():
 
 
 def test_biz_val_shapley_blend_duplicates_share_credit():
-    """Exact symmetry among {strong1, dup1..3} (near-identical arrays -> near-equal Shapley values, the
-    real scientific claim) plus a bounded-credit sanity check.
+    """Exact symmetry among {strong1, dup1..3} (near-identical arrays -> near-equal Shapley values, the real scientific claim) plus a bounded-credit sanity check.
 
-    The plan's original comparison ("group_sum ~= strong1's solo value in a pool WITHOUT the
-    duplicates, within 25%") does not hold: measured group_sum=0.383 vs strong1-solo-in-4-model-pool
-    =0.219 (75% over, not within 25%). This is not an artifact -- removing the duplicates changes more
-    than just their own absence: in the 7-model MEAN-blend game the 4 near-identical strong1 copies
-    dominate the average (4/7 of the blend), crowding strong2's marginal contribution down to near
-    zero (strong2 can barely move an average already anchored by 4 copies of a comparably-strong
-    signal); in the 4-model no-dup game strong2 is 1/4 of the blend and earns real credit (~0.22).
-    Removing duplicates therefore also redistributes OTHER players' values, so a solo-value-in-a-
-    smaller-pool comparison isn't a fair yardstick. What Shapley actually guarantees here -- and what
-    this test verifies -- is EXACT symmetry among exchangeable (near-identical) players in the SAME
+    The plan's original comparison ("group_sum ~= strong1's solo value in a pool WITHOUT the duplicates, within 25%") does not hold: measured group_sum=0.383 vs
+    strong1-solo-in-4-model-pool =0.219 (75% over, not within 25%). This is not an artifact -- removing the duplicates changes more than just their own absence: in
+    the 7-model MEAN-blend game the 4 near-identical strong1 copies dominate the average (4/7 of the blend), crowding strong2's marginal contribution down to near
+    zero (strong2 can barely move an average already anchored by 4 copies of a comparably-strong signal); in the 4-model no-dup game strong2 is 1/4 of the blend and
+    earns real credit (~0.22). Removing duplicates therefore also redistributes OTHER players' values, so a solo-value-in-a-smaller-pool comparison isn't a fair
+    yardstick. What Shapley actually guarantees here -- and what this test verifies -- is EXACT symmetry among exchangeable (near-identical) players in the SAME
     game, plus that the group can never claim more credit than the whole pool has to give.
     """
     preds, y, names = _make_pool()
@@ -75,14 +69,11 @@ def test_biz_val_shapley_blend_score_competitive_with_hill_climb():
     """Blended OOF AUC >= hill_climb_ensemble's AUC - 0.02 on the same pool (near-parity is the bar,
     not superiority -- Shapley is an attribution, not an optimizer, per the plan's own framing).
 
-    Threshold calibrated on first measurement: shapley_blend 0.9308 vs hill_climb 0.9453 (gap 0.0145),
-    not the plan's initially-stated 0.002. The gap is real and explainable, not a bug: hill-climb's
-    greedy with-replacement search likely converges to something close to strong1+strong2 alone (the
-    two genuinely diverse strong signals), while shapley_blend's prune_below=0.02 keeps all 4 members
-    of the near-duplicate cluster (each individually clears the threshold), diluting weight away from
-    strong2 toward redundant copies -- a real algorithmic difference (attribution-then-prune vs greedy
-    forward selection), not an implementation defect. 0.02 sits a comfortable margin below the measured
-    gap while still catching a genuine regression."""
+    Threshold calibrated on first measurement: shapley_blend 0.9308 vs hill_climb 0.9453 (gap 0.0145), not the plan's initially-stated 0.002. The gap is real and
+    explainable, not a bug: hill-climb's greedy with-replacement search likely converges to something close to strong1+strong2 alone (the two genuinely diverse
+    strong signals), while shapley_blend's prune_below=0.02 keeps all 4 members of the near-duplicate cluster (each individually clears the threshold), diluting
+    weight away from strong2 toward redundant copies -- a real algorithmic difference (attribution-then-prune vs greedy forward selection), not an implementation
+    defect. 0.02 sits a comfortable margin below the measured gap while still catching a genuine regression."""
     from mlframe.votenrank.hill_climb import hill_climb_ensemble
 
     preds, y, _names = _make_pool()
@@ -226,9 +217,8 @@ def test_permutation_shapley_does_not_recompute_empty_coalition_score_per_permut
     """VOTENRANK-2: the empty-coalition score (score_fn(y, zeros)) is a caller-supplied constant --
     _permutation_shapley must reuse it, not call score_fn on the zero blend once per permutation.
 
-    Pre-fix, every permutation re-called score_fn(y, zeros(...)) as its first "previous" value even
-    though shapley_model_values had already computed the identical v_empty. Spy on score_fn and assert
-    the zero-blend is never scored again inside the estimator loop.
+    Pre-fix, every permutation re-called score_fn(y, zeros(...)) as its first "previous" value even though shapley_model_values had already computed the identical
+    v_empty. Spy on score_fn and assert the zero-blend is never scored again inside the estimator loop.
     """
     n_models, n = 4, 60
     rng = np.random.default_rng(14)

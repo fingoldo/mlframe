@@ -1,16 +1,12 @@
 """2026-07-06: ``discover_cluster_members`` batch-warm equivalence.
 
-The 60s ``pair_su`` tottime in the 1M .prof lives in ``discover_cluster_members``,
-which scores ONE anchor against K candidates via per-pair ``pair_su`` -> K joint
-histograms sharing the anchor column. The optimization batch-warms
-``state.pairwise_su_cache`` for all statically-eligible candidates in one
-prange-over-pairs joint-entropy pass (5-8.5x, see bench_pair_su_batch_over_pairs),
-then the UNCHANGED loop reads those as cache hits.
+The 60s ``pair_su`` tottime in the 1M .prof lives in ``discover_cluster_members``, which scores ONE anchor against K candidates via per-pair ``pair_su`` -> K
+joint histograms sharing the anchor column. The optimization batch-warms ``state.pairwise_su_cache`` for all statically-eligible candidates in one
+prange-over-pairs joint-entropy pass (5-8.5x, see bench_pair_su_batch_over_pairs), then the UNCHANGED loop reads those as cache hits.
 
-This test pins that the warm path is byte-identical in SELECTION (same members
-added) and in the cached SU VALUES to the per-pair loop. It fails pre-optimization
-in the sense that the warm-call symbol was not wired (the value-source is the same
-float either way, so we assert equivalence of the two code paths).
+This test pins that the warm path is byte-identical in SELECTION (same members added) and in the cached SU VALUES to the per-pair loop. It fails
+pre-optimization in the sense that the warm-call symbol was not wired (the value-source is the same float either way, so we assert equivalence of the two code
+paths).
 """
 
 from __future__ import annotations
@@ -23,9 +19,8 @@ def _state(n_cols, seed=0):
     from mlframe.feature_selection.filters._dynamic_cluster_discovery import make_dcd_state
 
     rng = np.random.default_rng(seed)
-    # Column 0 is the anchor. Columns 1,2 are near-copies of it (high SU),
-    # 3,4 are independent (low SU). Gives a non-trivial member set so the
-    # equivalence check exercises the accept branch, not just the reject one.
+    # Column 0 is the anchor. Columns 1,2 are near-copies of it (high SU), 3,4 are independent (low SU). Gives a non-trivial member set so the equivalence check
+    # exercises the accept branch, not just the reject one.
     base = rng.integers(0, 4, 800).astype(np.int32)
     cols = [base]
     for _ in range(2):
@@ -50,9 +45,8 @@ def _state(n_cols, seed=0):
 
 
 def _run(disable_batch):
-    """Run discover_cluster_members over anchor 0; optionally neuter the
-    batch-warm so the loop computes every pair per-pair. Returns
-    (newly_added, {key: su}) captured from the pairwise cache."""
+    """Run discover_cluster_members over anchor 0; optionally neuter the batch-warm so the loop computes every pair per-pair. Returns (newly_added, {key: su}) captured
+    from the pairwise cache."""
     import mlframe.feature_selection.filters._dynamic_cluster_discovery as dcd
 
     n_cols = 6
@@ -80,30 +74,22 @@ def test_discover_batch_warm_selection_and_values_bit_identical():
     added_warm, vals_warm = _run(disable_batch=False)
     added_plain, vals_plain = _run(disable_batch=True)
 
-    # Same members selected -- the SELECTION-EQUIVALENCE bar (the contract
-    # for FE/MRMR: same features chosen, not necessarily bit-identical).
+    # Same members selected -- the SELECTION-EQUIVALENCE bar (the contract for FE/MRMR: same features chosen, not necessarily bit-identical).
     assert added_warm == added_plain
     # And the two near-copies were actually clustered (accept branch hit).
     assert len(added_warm) >= 1, "expected the redundant copies to cluster"
 
-    # SU values agree to well within 1e-12 absolute (agent's documented
-    # contract). They are NOT strictly bit-identical: the batched
-    # joint-entropy kernel is @njit(parallel=True) and numba's parallel
-    # codegen may reorder the inner -(p*log p) reduction by one ULP vs the
-    # serial joint_entropy_2var on some bin patterns under a real multi-pair
-    # batch (a single-pair batch IS bit-identical). For a small SU the
-    # order-1 joint's ULP is amplified by cancellation in
-    # 2*(h_a+h_b-h_ab)/(h_a+h_b) to ~3e-16 absolute -- still orders of
-    # magnitude below any tau_cluster margin, so selection is unaffected
-    # (asserted above).
+    # SU values agree to well within 1e-12 absolute (agent's documented contract). They are NOT strictly bit-identical: the batched joint-entropy kernel is
+    # @njit(parallel=True) and numba's parallel codegen may reorder the inner -(p*log p) reduction by one ULP vs the serial joint_entropy_2var on some bin patterns
+    # under a real multi-pair batch (a single-pair batch IS bit-identical). For a small SU the order-1 joint's ULP is amplified by cancellation in
+    # 2*(h_a+h_b-h_ab)/(h_a+h_b) to ~3e-16 absolute -- still orders of magnitude below any tau_cluster margin, so selection is unaffected (asserted above).
     assert set(vals_warm) == set(vals_plain)
     for k in vals_warm:
         assert abs(vals_warm[k] - vals_plain[k]) <= 1e-12, (k, vals_warm[k], vals_plain[k])
 
 
 def test_discover_batch_warm_calls_batch_once():
-    """The warm path routes through pair_su_batch exactly once (K joints in
-    one parallel pass), proving the loop is not paying K serial joints."""
+    """The warm path routes through pair_su_batch exactly once (K joints in one parallel pass), proving the loop is not paying K serial joints."""
     import mlframe.feature_selection.filters._dynamic_cluster_discovery as dcd
 
     n_cols = 6

@@ -1,9 +1,8 @@
 """A binned-aggregate column the CMI redundancy gate rejects is kept when it lifts a linear fit, and not otherwise.
 
 The column ``binagg_std(aux|qbin(g))`` is a function of the cell of ``g``. The CMI gate conditions on the same partition, so with
-``aux ~ N(0, sigma(g))`` and a target that is a function of ``sigma(g)`` it rejects the column as redundant, although a ridge model on the raw
-columns scores held-out R^2 of 0.00 and about 0.85 once the column is added. These tests pin the corrected behaviour and the cases where the
-column must still be dropped.
+``aux ~ N(0, sigma(g))`` and a target that is a function of ``sigma(g)`` it rejects the column as redundant, although a ridge model on the raw columns scores
+held-out R^2 of 0.00 and about 0.85 once the column is added. These tests pin the corrected behaviour and the cases where the column must still be dropped.
 """
 
 import re

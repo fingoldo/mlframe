@@ -1,14 +1,11 @@
 """Regression test for MRMR audit finding #31 (2026-07-09 fix).
 
-The CMI / mi_direct / pair-maxT GPU circuit breakers are process-global: once ANY of them trips (a
-launch fault poisons the CUDA context), every LATER call in the process permanently skips the GPU --
-even fits that have nothing to do with whatever caused the original fault. In a long-lived worker
-(notebook kernel, service process) this silently degrades every subsequent ``MRMR().fit()`` call forever
-after one transient GPU hiccup.
+The CMI / mi_direct / pair-maxT GPU circuit breakers are process-global: once ANY of them trips (a launch fault poisons the CUDA context), every LATER call in
+the process permanently skips the GPU -- even fits that have nothing to do with whatever caused the original fault. In a long-lived worker (notebook kernel,
+service process) this silently degrades every subsequent ``MRMR().fit()`` call forever after one transient GPU hiccup.
 
-The fix re-arms all three breakers at the top of ``MRMR.fit()``, bounding the cost of a genuinely-broken
-GPU to one extra failed attempt per fit (the breaker still protects WITHIN a fit from repeated futile
-retries) while letting a transient fault self-heal on the next fit.
+The fix re-arms all three breakers at the top of ``MRMR.fit()``, bounding the cost of a genuinely-broken GPU to one extra failed attempt per fit (the breaker
+still protects WITHIN a fit from repeated futile retries) while letting a transient fault self-heal on the next fit.
 """
 
 from __future__ import annotations

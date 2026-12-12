@@ -1,7 +1,6 @@
 """Shared pairwise-squared-euclidean-distance GEMM helper for the anchor/attention transformer
 family (``class_conditional_anchor.py`` / ``anchor_attention.py`` / ``inducing_attention.py``):
-independently duplicated across those modules, consolidated here so a fix can't silently drift
-out of sync across copies.
+independently duplicated across those modules, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

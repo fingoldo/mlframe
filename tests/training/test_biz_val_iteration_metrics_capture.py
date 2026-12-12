@@ -1,9 +1,8 @@
 """biz_value tests for per-iteration full-metric-suite capture (meta-learning / HPO-from-early-observation).
 
 These assert the measurable WIN of the feature:
-  1. After a real lgb fit (flag ON) the booster exposes ``iteration_metrics_`` with the full suite at the
-     stride-sampled rounds, and the values at a captured round are bit-identical to a direct full-suite computation
-     on that round's val predictions.
+  1. After a real lgb fit (flag ON) the booster exposes ``iteration_metrics_`` with the full suite at the stride-sampled rounds, and the values at a captured
+     round are bit-identical to a direct full-suite computation on that round's val predictions.
   2. After a real MLP fit the neural estimator exposes ``iteration_metrics_`` per epoch (default-ON).
   3. The meta-learning signal: early-iteration val metrics CORRELATE with the final holdout metric across configs --
      the quantitative early-observation signal that the whole feature exists to provide.

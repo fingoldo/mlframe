@@ -1,12 +1,9 @@
 """Regression test for the iter#36 auto-flip:
-when CatBoost is in mlframe_models AND categorical_encoding='ordinal'
-AND the input frame carries categorical/string columns, the pipeline must
-auto-flip skip_categorical_encoding=True so CB keeps native cat-handling
-and text_features stay string-typed.
+when CatBoost is in mlframe_models AND categorical_encoding='ordinal' AND the input frame carries categorical/string columns, the pipeline must auto-flip
+skip_categorical_encoding=True so CB keeps native cat-handling and text_features stay string-typed.
 
-Pre-fix the same configuration silently let the ordinal encoder turn
-text columns into ints, then CatBoost rejected them at fit time with
-``Invalid type for text_feature ... must have string type``.
+Pre-fix the same configuration silently let the ordinal encoder turn text columns into ints, then CatBoost rejected them at fit time with ``Invalid type for
+text_feature ... must have string type``.
 
 The fix lives in mlframe.training.core._phase_helpers._phase_fit_pipeline.
 """
@@ -24,10 +21,8 @@ from mlframe.training.configs import (
 
 
 def test_cb_ordinal_autoflip_with_string_categoricals():
-    """Build a tiny pandas frame with a string-categorical column, pass it
-    through ``_phase_fit_pipeline`` with CB in models + categorical_encoding
-    'ordinal', and verify the returned pipeline_config has
-    ``skip_categorical_encoding=True``."""
+    """Build a tiny pandas frame with a string-categorical column, pass it through ``_phase_fit_pipeline`` with CB in models + categorical_encoding 'ordinal', and
+    verify the returned pipeline_config has ``skip_categorical_encoding=True``."""
     from mlframe.training.core._phase_helpers import _phase_fit_pipeline
 
     rng = np.random.default_rng(0)
@@ -64,8 +59,7 @@ def test_cb_ordinal_autoflip_with_string_categoricals():
 
 
 def test_no_autoflip_when_no_cb():
-    """Same setup but no CB in models -> the flip should NOT happen (linear
-    models do need encoded inputs)."""
+    """Same setup but no CB in models -> the flip should NOT happen (linear models do need encoded inputs)."""
     from mlframe.training.core._phase_helpers import _phase_fit_pipeline
 
     rng = np.random.default_rng(0)

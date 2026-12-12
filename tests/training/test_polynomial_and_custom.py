@@ -78,9 +78,7 @@ class TestPolynomialMemoryWarning:
     def test_large_expansion_warns(self, caplog):
         """Large expansion warns."""
         caplog.set_level(logging.WARNING)
-        # 100 inputs, degree 2 (full poly, no interaction_only) ->
-        # 100 + C(101, 2) = 100 + 5050 = 5150 cols. Crosses 5000
-        # warn threshold.
+        # 100 inputs, degree 2 (full poly, no interaction_only) -> 100 + C(101, 2) = 100 + 5050 = 5150 cols. Crosses 5000 warn threshold.
         rng = np.random.RandomState(0)
         X = rng.randn(20, 100).astype(np.float32)
         expander = PolynomialFeatureExpander(degree=2)
@@ -110,9 +108,8 @@ class TestPolynomialErrors:
         from sklearn.exceptions import NotFittedError
 
         e = PolynomialFeatureExpander(degree=2)
-        # NotFittedError is the sklearn convention used by the pipeline / cross-val
-        # machinery; RuntimeError is the legacy shape kept here for source-history
-        # narrative. Accept either.
+        # NotFittedError is the sklearn convention used by the pipeline / cross-val machinery; RuntimeError is the legacy shape kept here for source-history narrative.
+        # Accept either.
         with pytest.raises((NotFittedError, RuntimeError), match="not fitted"):
             e.transform(np.zeros((1, 2)))
 
@@ -163,8 +160,7 @@ class TestCustomTransformerValidator:
         np.testing.assert_allclose(out.ravel(), [-1.0, 1.0])
 
     def test_lambda_rejected_clear_error(self):
-        """Round-3 U-R2-16: lambda has no .fit() -- caught at validation,
-        NOT silently failing later inside fit_transform."""
+        """Round-3 U-R2-16: lambda has no .fit() -- caught at validation, NOT silently failing later inside fit_transform."""
         with pytest.raises(TypeError, match=r"\.fit\(\)"):
             validate_custom_transformer(lambda x: x)
 
@@ -213,13 +209,9 @@ class TestCustomHandlerEndToEnd:
         params = CustomParams(transformer=scaler, output_kind="dense")
         handler = CustomHandler(column="x", params=params)
         handler.fit_transform(df)
-        # StandardScaler on a 1-D column reshape: sklearn expects 2-D, our
-        # extraction gives 1-D ndarray. Some sklearn transformers raise on
-        # 1-D; standardize the contract: handler accepts 1-D, transformer
-        # decides. With StandardScaler, 1-D input would actually fail
-        # because sklearn wants (n, 1). Document that contract via test.
-        # Skip if scaler returned None (1-D problem) -- test the
-        # behavioural contract not the sklearn details.
+        # StandardScaler on a 1-D column reshape: sklearn expects 2-D, our extraction gives 1-D ndarray. Some sklearn transformers raise on 1-D; standardize the contract:
+        # handler accepts 1-D, transformer decides. With StandardScaler, 1-D input would actually fail because sklearn wants (n, 1). Document that contract via test. Skip
+        # if scaler returned None (1-D problem) -- test the behavioural contract not the sklearn details.
         assert handler.is_fitted
 
     def test_unfitted_transform_raises(self):
@@ -233,8 +225,7 @@ class TestCustomHandlerEndToEnd:
             handler.transform(df)
 
     def test_handler_construction_validates(self):
-        """Round-3 U-R2-16: validator runs at handler construction so
-        bad transformers don't sneak through to fit time."""
+        """Round-3 U-R2-16: validator runs at handler construction so bad transformers don't sneak through to fit time."""
         params = CustomParams.model_construct(
             transformer=lambda x: x,  # invalid
             output_kind="dense",

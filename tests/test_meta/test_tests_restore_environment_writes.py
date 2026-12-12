@@ -1,10 +1,9 @@
 """Meta-test: a test must restore every ``os.environ`` write it makes.
 
-A test function that assigns ``os.environ["X"] = "1"`` and never puts it back leaks the setting into every test that runs after it in the same
-process. Which tests those are depends on ordering and on pytest-xdist's distribution, so the victim is a different innocent test each run and
-it passes when run alone. Real case here: ``test_resident_gate_selection_identical_to_host`` set ``MLFRAME_FE_GPU_STRICT``,
-``MLFRAME_FE_GPU_STRICT_RESIDENT`` and ``MLFRAME_CMI_GPU`` directly, so the "host" arm of ``test_conditional_perm_null_gpu_bit_identical_to_cpu``
-ran in strict-GPU mode and failed 4 runs in 5.
+A test function that assigns ``os.environ["X"] = "1"`` and never puts it back leaks the setting into every test that runs after it in the same process. Which
+tests those are depends on ordering and on pytest-xdist's distribution, so the victim is a different innocent test each run and it passes when run alone. Real
+case here: ``test_resident_gate_selection_identical_to_host`` set ``MLFRAME_FE_GPU_STRICT``, ``MLFRAME_FE_GPU_STRICT_RESIDENT`` and ``MLFRAME_CMI_GPU``
+directly, so the "host" arm of ``test_conditional_perm_null_gpu_bit_identical_to_cpu`` ran in strict-GPU mode and failed 4 runs in 5.
 
 ``test_no_module_level_env_mutation_in_tests`` covers the import-time half; this covers the write inside a function. The scan is
 ``py_ci_shared.env_write_restore``. Fix a finding with ``monkeypatch.setenv`` / ``monkeypatch.delenv``, ``mock.patch.dict(os.environ, ...)``, a

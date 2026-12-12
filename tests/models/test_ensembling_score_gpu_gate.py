@@ -1,8 +1,6 @@
 """Regression: score_ensemble must not fan a GPU-bound custom metric out across loky worker
-processes -- every worker would independently contend for the single physical GPU device
-instead of running in parallel. Covers the process-pool analogue of the documented
-joblib-threading-over-GPU-work contention bug (CLAUDE.md), gated via
-``mlframe.system._gpu_guard.callable_looks_gpu_bound``.
+processes -- every worker would independently contend for the single physical GPU device instead of running in parallel. Covers the process-pool analogue of the
+documented joblib-threading-over-GPU-work contention bug (CLAUDE.md), gated via ``mlframe.system._gpu_guard.callable_looks_gpu_bound``.
 """
 
 from __future__ import annotations
@@ -20,9 +18,8 @@ from mlframe.models.ensembling.score import score_ensemble
 def _reg_member(seed: int, n: int = 50):
     """Helper: Reg member."""
     rng = np.random.default_rng(seed)
-    # Positive-only preds: harmonic-mean ("harm") is a sign-sensitive flavour and gets filtered out of
-    # ensembling_methods for members with any non-positive prediction, which would collapse the fan-out to a
-    # single method and mask the parallel/serial dispatch decision under test.
+    # Positive-only preds: harmonic-mean ("harm") is a sign-sensitive flavour and gets filtered out of ensembling_methods for members with any non-positive
+    # prediction, which would collapse the fan-out to a single method and mask the parallel/serial dispatch decision under test.
     return types.SimpleNamespace(
         val_probs=None,
         test_probs=None,
@@ -62,8 +59,7 @@ def _spy_parallel_run(monkeypatch):
 
 
 def _gpu_bound_metric(a, b):
-    # Never actually invoked (member processing is stubbed); referencing torch by name is enough for the
-    # static co_names heuristic to flag this callable as GPU-bound.
+    # Never actually invoked (member processing is stubbed); referencing torch by name is enough for the static co_names heuristic to flag this callable as GPU-bound.
     """Helper: Gpu bound metric."""
     return torch.abs(a - b).mean()  # noqa: F821 - intentionally unresolved, exercises the static heuristic only
 

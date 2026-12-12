@@ -78,8 +78,7 @@ def test_monotonic_decline_stops_mlp_early():
     _est_mono, ep_mono, rmse_mono = _fit(monotonic=3)
     _est_none, ep_none, rmse_none = _fit(monotonic=None)
 
-    # The trained-epoch count is recorded on the lightning module; the monotonic run must use
-    # strictly fewer epochs than the baseline that ran toward the full budget.
+    # The trained-epoch count is recorded on the lightning module; the monotonic run must use strictly fewer epochs than the baseline that ran toward the full budget.
     assert ep_mono is not None and ep_none is not None
     assert ep_mono < ep_none, f"monotonic stop did not shorten training: {ep_mono} vs {ep_none} epochs"
     # Holdout must not be hurt -- BestEpochModelCheckpoint restores the global-best epoch either way.

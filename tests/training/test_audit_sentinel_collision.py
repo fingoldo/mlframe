@@ -1,40 +1,31 @@
 """Wave 50 (2026-05-20): numeric sentinel collision audit.
 
-Audit class: using -1 / -999 / np.nan / np.iinfo(dtype).max / 0 as missing-or-
-invalid markers where real data can legitimately contain those values, silently
+Audit class: using -1 / -999 / np.nan / np.iinfo(dtype).max / 0 as missing-or-invalid markers where real data can legitimately contain those values, silently
 confusing real data with sentinel.
 
 3 P1 + 4 P2 = 7 fixes applied:
 
   P1:
-    1. training/extractors.py:791 (classification targets)
-       fillna(0) before threshold -> raise on NaN target (silent label flip on
-       thresh_val<=0 eliminated).
+    1. training/extractors.py:791 (classification targets) fillna(0) before threshold -> raise on NaN target (silent label flip on thresh_val<=0 eliminated).
 
-    2. estimators/custom.py:179 (PdOrdinalEncoder)
-       encoded_missing_value default flipped np.nan -> -1; transform asserts
-       no NaN survives the int32 cast (was producing INT_MIN platform-dependent).
+    2. estimators/custom.py:179 (PdOrdinalEncoder) encoded_missing_value default flipped np.nan -> -1; transform asserts no NaN survives the int32 cast (was
+       producing INT_MIN platform-dependent).
 
-    3. training/dummy_baselines.py:1379 (LTR fast-path group sanity)
-       pd.factorize emits -1 for NaN -> np.bincount(-1) raised ValueError;
-       filter codes>=0 before bincount.
+    3. training/dummy_baselines.py:1379 (LTR fast-path group sanity) pd.factorize emits -1 for NaN -> np.bincount(-1) raised ValueError; filter codes>=0 before
+       bincount.
 
   P2:
-    4. training/_predict_guards.py:288 (NaN-guard detection)
-       ~np.isfinite included +/-inf which SimpleImputer doesn't replace ->
-       use np.isnan to match the pandas branch's semantics.
+    4. training/_predict_guards.py:288 (NaN-guard detection) ~np.isfinite included +/-inf which SimpleImputer doesn't replace -> use np.isnan to match the pandas
+       branch's semantics.
 
-    5. feature_selection/filters/discretization.py:126 (categorize_1d_array)
-       nan_filler=0.0 default biased MI by collapsing NaN onto real-0; added
-       nan_filler=None -> raise option + WARN when default fires.
+    5. feature_selection/filters/discretization.py:126 (categorize_1d_array) nan_filler=0.0 default biased MI by collapsing NaN onto real-0; added nan_filler=None
+       -> raise option + WARN when default fires.
 
-    6. training/target_temporal_audit.py:581 (per-bin positive rate)
-       fillna(0) > 0 deflated rate by counting NaN as negative -> dropna()
-       before mean; honest "positive fraction over non-missing".
+    6. training/target_temporal_audit.py:581 (per-bin positive rate) fillna(0) > 0 deflated rate by counting NaN as negative -> dropna() before mean; honest
+       "positive fraction over non-missing".
 
-    7. feature_engineering/bruteforce.py:145,156 (PySR sampling)
-       fill_null/fill_nan(0) on numeric -> per-column median; PySR's candidate
-       scoring no longer biased toward features where NaN ~ 0 by coincidence.
+    7. feature_engineering/bruteforce.py:145,156 (PySR sampling) fill_null/fill_nan(0) on numeric -> per-column median; PySR's candidate scoring no longer biased
+       toward features where NaN ~ 0 by coincidence.
 """
 
 from __future__ import annotations
@@ -135,9 +126,8 @@ def test_discretization_nan_filler_supports_raise() -> None:
 def test_a_bin_s_positive_rate_ignores_missing_rows_rather_than_counting_them_negative() -> None:
     """NaN is not a negative. Counting it as one deflates the rate by the missing fraction.
 
-    Behavioural since 2026-09-04. This asserted that `(c.fillna(0) > 0).mean()` is absent from the
-    module and `(c.dropna() > 0).mean()` present -- two spellings of one lambda, already chased
-    once through a module split, and silent about the number that comes out.
+    Behavioural since 2026-09-04. This asserted that `(c.fillna(0) > 0).mean()` is absent from the module and `(c.dropna() > 0).mean()` present -- two spellings of
+    one lambda, already chased once through a module split, and silent about the number that comes out.
     """
     import pandas as pd
 
@@ -168,10 +158,9 @@ def test_an_all_missing_bin_reports_nan_not_zero() -> None:
 def test_median_fill_uses_the_median_of_the_FINITE_values() -> None:
     """The polars trap this fix exists for, and the reason drop_nans() precedes median().
 
-    Behavioural since 2026-09-04. This asserted that one of two exact expression spellings appears
-    in bruteforce.py. On [1,2,3,4,NaN,6,7,8,9,10] polars 1.x ``Series.median()`` includes the NaN
-    in its sort order and returns 6.5 -- the mid-pair of a ten-element sort -- where the median of
-    the nine finite values is 6.0. The spelling check cannot tell those two numbers apart.
+    Behavioural since 2026-09-04. This asserted that one of two exact expression spellings appears in bruteforce.py. On [1,2,3,4,NaN,6,7,8,9,10] polars 1.x
+    ``Series.median()`` includes the NaN in its sort order and returns 6.5 -- the mid-pair of a ten-element sort -- where the median of the nine finite values is
+    6.0. The spelling check cannot tell those two numbers apart.
     """
     pl = pytest.importorskip("polars")
 
@@ -183,8 +172,7 @@ def test_median_fill_uses_the_median_of_the_FINITE_values() -> None:
 
 
 def test_median_fill_never_substitutes_zero() -> None:
-    """Filling with 0 invents a mode at zero and collapses missing rows onto real-zero rows, which
-    is what PySR's candidate-score ranking then reads as signal."""
+    """Filling with 0 invents a mode at zero and collapses missing rows onto real-zero rows, which is what PySR's candidate-score ranking then reads as signal."""
     pd = pytest.importorskip("pandas")
 
     from mlframe.feature_engineering.bruteforce import median_fill_pandas
@@ -235,9 +223,8 @@ def test_extractors_classification_nan_stays_missing() -> None:
 def test_pd_ordinal_encoder_default_encodes_missing_as_minus_one() -> None:
     """Verify the new default encoded_missing_value=-1 reaches OrdinalEncoder.
 
-    Pytest may resolve mlframe.estimators.custom to the stale build/lib/ copy
-    (namespace-package gotcha documented in wave 49). Skip when that happens;
-    the source-level test above guarantees the live source is correct.
+    Pytest may resolve mlframe.estimators.custom to the stale build/lib/ copy (namespace-package gotcha documented in wave 49). Skip when that happens; the
+    source-level test above guarantees the live source is correct.
     """
     import pandas as pd
     from mlframe.estimators import custom as _custom_mod
@@ -246,8 +233,7 @@ def test_pd_ordinal_encoder_default_encodes_missing_as_minus_one() -> None:
         pytest.skip(f"PdOrdinalEncoder loaded from stale build path {_custom_mod.__file__}")
 
     enc = _custom_mod.PdOrdinalEncoder()
-    # sklearn OrdinalEncoder distinguishes None (a category) from np.nan (missing).
-    # Use float dtype + np.nan so encoded_missing_value=-1 actually fires.
+    # sklearn OrdinalEncoder distinguishes None (a category) from np.nan (missing). Use float dtype + np.nan so encoded_missing_value=-1 actually fires.
     df = pd.DataFrame({"c": [1.0, 2.0, np.nan, 1.0]})
     enc.fit(df)
     out = enc.transform(df)

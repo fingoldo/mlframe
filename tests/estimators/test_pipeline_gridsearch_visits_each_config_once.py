@@ -1,14 +1,12 @@
 """The pipeline grid search ran every configuration once per assignment ORDER, and threw its results away.
 
-Two defects in one function. The recursion branched on EVERY still-unassigned block at each level instead of
-fixing one, so a complete assignment was reached once for each of the `k!` orders of its blocks: `k! * m^k` full
-cross-validation runs for `m^k` distinct configurations. Four blocks is 24x redundant CV, and `cv_func` is the
-entire cost of the function.
+Two defects in one function. The recursion branched on EVERY still-unassigned block at each level instead of fixing one, so a complete assignment was reached
+once for each of the `k!` orders of its blocks: `k! * m^k` full cross-validation runs for `m^k` distinct configurations. Four blocks is 24x redundant CV, and
+`cv_func` is the entire cost of the function.
 
-And the recursive call forwarded neither `cv_results` nor `output_dir`. Every leaf built a fresh accumulator and
-dumped it to the system temp dir under a path derived only from `title`, so the caller's dict came back empty,
-the caller's `output_dir` stayed empty, and each leaf overwrote the previous one. A finished sweep left behind a
-file containing exactly one configuration.
+And the recursive call forwarded neither `cv_results` nor `output_dir`. Every leaf built a fresh accumulator and dumped it to the system temp dir under a path
+derived only from `title`, so the caller's dict came back empty, the caller's `output_dir` stayed empty, and each leaf overwrote the previous one. A finished
+sweep left behind a file containing exactly one configuration.
 """
 
 from __future__ import annotations

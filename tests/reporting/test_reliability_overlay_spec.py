@@ -1,8 +1,7 @@
 """Tests for the single-source reliability overlay spec + policy routing.
 
-Covers INV-38 / INV-40: build_calibration_spec / build_reliability_overlay_spec
-are the one source for the reliability diagram; calibration.policy._emit_reliability_plot
-is expressed through the spec (LinePanelSpec overlay of raw vs calibrated curves).
+Covers INV-38 / INV-40: build_calibration_spec / build_reliability_overlay_spec are the one source for the reliability diagram;
+calibration.policy._emit_reliability_plot is expressed through the spec (LinePanelSpec overlay of raw vs calibrated curves).
 """
 
 from __future__ import annotations
@@ -66,8 +65,7 @@ def test_overlay_curve_observed_freq_matches_reference():
 
 
 def test_emit_reliability_plot_routes_through_spec(tmp_path, monkeypatch):
-    """policy._emit_reliability_plot must build a FigureSpec and hand it to the
-    shared renderer (INV-38), not draw its own matplotlib axes."""
+    """policy._emit_reliability_plot must build a FigureSpec and hand it to the shared renderer (INV-38), not draw its own matplotlib axes."""
     import mlframe.calibration.policy as policy
     import mlframe.reporting.renderers as renderers
 

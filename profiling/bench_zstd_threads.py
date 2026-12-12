@@ -1,17 +1,15 @@
 """Bench zstd single-threaded vs multi-threaded compress at typical metadata sizes (iter130).
 
-c0097 iter130 profile attributed 470ms self-time / 2 calls to
-``_finalize_and_save_metadata`` -- ~235ms / call, dominated by
-pickle+zstd compression of the suite metadata bundle (~30 MB).
+c0097 iter130 profile attributed 470ms self-time / 2 calls to ``_finalize_and_save_metadata`` -- ~235ms / call, dominated by pickle+zstd compression of the
+suite metadata bundle (~30 MB).
 
 Bench results (zstandard 0.22, AMD Ryzen):
 
   28.6 MB   level=3 threads=0:    65 ms   threads=-1: 33 ms (~2x)
   57.2 MB   level=3 threads=0:   131 ms   threads=-1: 54 ms (~2.4x)
 
-Output is BYTE-IDENTICAL to single-threaded -- zstd's multi-threaded API
-splits into independent frames that decompress the same. Pure-win
-no-tradeoff optimisation (no extra dep, no compression-ratio loss).
+Output is BYTE-IDENTICAL to single-threaded -- zstd's multi-threaded API splits into independent frames that decompress the same. Pure-win no-tradeoff
+optimisation (no extra dep, no compression-ratio loss).
 
 Run: ``python profiling/bench_zstd_threads.py``
 """

@@ -1,9 +1,8 @@
 """Regression: fused 3-op modular kernel in generate_modular_features stays bit-identical to three separate passes.
 
-generate_modular_features computes the residue ONCE per (col, period) via _modular_all_ops_njit and emits mod/sin/cos
-together. This must match three back-to-back single-op _modular_njit calls exactly (same residue formula, same NaN/inf
-scrub, same trig of the same phase). A future "just call apply_modular three times" or a residue-formula drift in
-either kernel would break this pin.
+generate_modular_features computes the residue ONCE per (col, period) via _modular_all_ops_njit and emits mod/sin/cos together. This must match three
+back-to-back single-op _modular_njit calls exactly (same residue formula, same NaN/inf scrub, same trig of the same phase). A future "just call apply_modular
+three times" or a residue-formula drift in either kernel would break this pin.
 """
 
 from __future__ import annotations

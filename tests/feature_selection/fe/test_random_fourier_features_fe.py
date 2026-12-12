@@ -1,11 +1,9 @@
-"""Random Fourier Features (random kitchen sinks), wired into MRMR.fit() (mrmr_audit_2026-07-20
-fe_expansion.md "Random Fourier Features (random kitchen sinks) multi-column kernel-approximation
-block").
+"""Random Fourier Features (random kitchen sinks), wired into MRMR.fit() (mrmr_audit_2026-07-20 fe_expansion.md "Random Fourier Features (random kitchen sinks)
+multi-column kernel-approximation block").
 
-Draws a frozen random Gaussian projection ``W`` (p x m) + phases ``b`` and emits
-``phi(x) = sqrt(2/m) * cos(X @ W / bandwidth + b)`` as ``m`` joint columns approximating an RBF
-kernel over a bounded raw-column pool -- the one family that captures a smooth function of MANY
-(5+) columns jointly without combinatorial blow-up.
+Draws a frozen random Gaussian projection ``W`` (p x m) + phases ``b`` and emits ``phi(x) = sqrt(2/m) * cos(X @ W / bandwidth + b)`` as ``m`` joint columns
+approximating an RBF kernel over a bounded raw-column pool -- the one family that captures a smooth function of MANY (5+) columns jointly without combinatorial
+blow-up.
 
 Contracts pinned (never xfail):
 
@@ -20,13 +18,11 @@ BIZ_VALUE
   can capture a genuinely joint radial structure);
 * a fixture where y depends only on ONE column (no joint radial structure): the MI gate must not
   admit a materially-more-informative RFF column than the raw column itself;
-* canonical pair-FE fixture with the flag OFF (its shipped default): support_ is unaffected by the
-  module even being importable.
+* canonical pair-FE fixture with the flag OFF (its shipped default): support_ is unaffected by the module even being importable.
 
 E2E
-* ``MRMR(fe_random_fourier_enable=True)`` on the radial fixture (mi_gate off, matching the family's
-  own top_k truncation contract) appends an ``rff__`` column, survives ``transform()`` on held-out
-  rows (replay, not refit), and round-trips through pickle.
+* ``MRMR(fe_random_fourier_enable=True)`` on the radial fixture (mi_gate off, matching the family's own top_k truncation contract) appends an ``rff__`` column,
+  survives ``transform()`` on held-out rows (replay, not refit), and round-trips through pickle.
 """
 
 from __future__ import annotations
@@ -121,9 +117,8 @@ class TestRandomFourierBizValue:
     """The operator must earn its keep: strong on the radial fixture, non-abusive elsewhere."""
 
     def test_radial_fixture_beats_every_raw_column(self):
-        """On the radial/Gaussian-bump target, at least one RFF component's MI must strictly beat
-        every single raw column's own MI -- the audit's exact claim that no per-column expansion
-        captures a genuinely joint radial structure while an RBF-kernel approximation does."""
+        """On the radial/Gaussian-bump target, at least one RFF component's MI must strictly beat every single raw column's own MI -- the audit's exact claim that no
+        per-column expansion captures a genuinely joint radial structure while an RBF-kernel approximation does."""
         X, y = _radial_fixture()
         cols = [f"x{i}" for i in range(5)]
         enc, _payload = generate_random_fourier_features_block(X, cols, m=64, random_state=0)
@@ -132,9 +127,8 @@ class TestRandomFourierBizValue:
         assert mi_rff > mi_raw, f"best RFF component MI ({mi_rff:.4f}) should beat the best raw column's MI ({mi_raw:.4f})"
 
     def test_single_column_dependence_gate_does_not_overclaim(self):
-        """When y depends on exactly ONE raw column (no joint radial structure), the MI gate must
-        not admit an RFF column with materially HIGHER MI than that one informative raw column --
-        the family should not fabricate signal beyond what the joint structure actually contains."""
+        """When y depends on exactly ONE raw column (no joint radial structure), the MI gate must not admit an RFF column with materially HIGHER MI than that one
+        informative raw column -- the family should not fabricate signal beyond what the joint structure actually contains."""
         rng = np.random.default_rng(11)
         n = 4000
         x0 = rng.standard_normal(n)
@@ -175,9 +169,8 @@ class TestRandomFourierE2E:
     """End-to-end: MRMR.fit() with the flag enabled appends the feature and replays it correctly."""
 
     def test_enabled_flag_appends_feature_and_replays_on_holdout(self):
-        """Enabling the flag (with the local MI gate off, matching the top_k-truncation contract
-        the family documents) must append at least one random_fourier_features_ column, and
-        transform() on held-out rows must replay (not refit) it."""
+        """Enabling the flag (with the local MI gate off, matching the top_k-truncation contract the family documents) must append at least one random_fourier_features_
+        column, and transform() on held-out rows must replay (not refit) it."""
         X, y = _radial_fixture(seed=1, n=3000)
         X_train, X_test = X.iloc[:2000].reset_index(drop=True), X.iloc[2000:].reset_index(drop=True)
         y_train = y[:2000]

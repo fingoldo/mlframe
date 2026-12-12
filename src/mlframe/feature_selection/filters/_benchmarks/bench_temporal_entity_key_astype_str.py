@@ -1,9 +1,7 @@
 """Bench: _temporal_agg_fe._entity_key_series per-row str() vs vectorized astype(str).
 
-The entity-key cast collapses one or more entity columns into a per-row string
-key, later fed to pd.factorize for dense group codes. The prior implementation
-used a Python-level ``.astype(object).map(lambda v: str(v))`` (one Python call
-per row); ``.astype(str)`` is the vectorized equivalent and bit-identical for
+The entity-key cast collapses one or more entity columns into a per-row string key, later fed to pd.factorize for dense group codes. The prior implementation
+used a Python-level ``.astype(object).map(lambda v: str(v))`` (one Python call per row); ``.astype(str)`` is the vectorized equivalent and bit-identical for
 int/float/object/categorical columns.
 
 Measured best-of-7 at n=200k (this box):

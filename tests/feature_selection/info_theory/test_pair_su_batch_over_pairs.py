@@ -1,15 +1,11 @@
-"""Regression tests for the 2026-07 prange-OVER-PAIRS batched joint-entropy path
-used by ``pair_su_batch`` (DCD ``distance='su'``).
+"""Regression tests for the 2026-07 prange-OVER-PAIRS batched joint-entropy path used by ``pair_su_batch`` (DCD ``distance='su'``).
 
-Distinct from the REJECTED prange-over-SAMPLES variant (single pair, spawn
-dominates). Here the outer PAIR loop is parallel: each thread runs the identical
-serial ``joint_entropy_2var`` reduction for a different pair. Bit-identical to
-calling that kernel per pair.
+Distinct from the REJECTED prange-over-SAMPLES variant (single pair, spawn dominates). Here the outer PAIR loop is parallel: each thread runs the identical
+serial ``joint_entropy_2var`` reduction for a different pair. Bit-identical to calling that kernel per pair.
 
 Two invariants that FAIL on pre-fix code:
   1. ``_batch_joint_entropy_pairs`` did not exist -> import fails pre-fix.
-  2. ``pair_su`` now reads ``state._joint_entropy_batch_cache`` for the joint
-     H(X_a, X_b); pre-fix it ignored that attribute and always recomputed, so a
+  2. ``pair_su`` now reads ``state._joint_entropy_batch_cache`` for the joint H(X_a, X_b); pre-fix it ignored that attribute and always recomputed, so a
      sentinel-injected joint cache would NOT change the result.
 """
 
@@ -55,9 +51,8 @@ def test_batch_joint_entropy_bit_identical_to_per_pair(synth):
 def test_pair_su_reads_joint_batch_cache(synth):
     """pair_su must consume state._joint_entropy_batch_cache when present.
 
-    Inject an off-value sentinel joint for (a, b); the returned SU must reflect
-    the sentinel (not the true joint). Pre-fix pair_su ignored the attribute, so
-    this asserts the new hook is live.
+    Inject an off-value sentinel joint for (a, b); the returned SU must reflect the sentinel (not the true joint). Pre-fix pair_su ignored the attribute, so this
+    asserts the new hook is live.
     """
     fd, fn, _ = synth
     st = DCDState(distance="su", factors_data=fd, factors_nbins=fn)
@@ -77,8 +72,7 @@ def test_pair_su_reads_joint_batch_cache(synth):
 
 
 def test_pair_su_batch_su_bit_equivalent_to_loop(synth):
-    """pair_su_batch (now driving the parallel joint precompute) is bit-equal to
-    a loop of single-pair pair_su under distance='su'."""
+    """pair_su_batch (now driving the parallel joint precompute) is bit-equal to a loop of single-pair pair_su under distance='su'."""
     fd, fn, p = synth
     rng = np.random.default_rng(1)
     pairs = []

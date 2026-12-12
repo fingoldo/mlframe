@@ -1,5 +1,4 @@
-"""Regression test for the ``logger.isEnabledFor(INFO)`` gate that wraps the classification-report text
-in ``report_probabilistic_model_perf``.
+"""Regression test for the ``logger.isEnabledFor(INFO)`` gate that wraps the classification-report text in ``report_probabilistic_model_perf``.
 
 Profile of multilabel fuzz combo c0140 (iter12, 200k rows) attributed 2.94s to sklearn's ``classification_report`` via ``_param_validation`` (62 calls x ~45ms each). The text was
 immediately handed to ``logger.info``, so when the logger's effective level filtered out INFO (the common verbose=0 path) the expensive computation was wasted.

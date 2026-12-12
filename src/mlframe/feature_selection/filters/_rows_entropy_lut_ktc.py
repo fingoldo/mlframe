@@ -1,9 +1,8 @@
 """kernel_tuning_cache crossover between the one-block and the split-K lookup-table row entropy (``_rows_entropy_lut`` / ``_rows_entropy_lut_split``).
 
-The split-K form wins only for a few rows and a large cell count: on the 6-SM card a one-block-per-row launch leaves most SMs idle when
-``K`` is small, but the split fold costs a second launch that loses on mid-size ``M``. The old rule (split when ``M >= 2**20``) is kept as the
-fallback until a per-host sweep measures the crossover. Both variants return the same entropy to 1e-14 and identical occupied-cell counts,
-so the choice does not change the selection.
+The split-K form wins only for a few rows and a large cell count: on the 6-SM card a one-block-per-row launch leaves most SMs idle when ``K`` is small, but the
+split fold costs a second launch that loses on mid-size ``M``. The old rule (split when ``M >= 2**20``) is kept as the fallback until a per-host sweep measures
+the crossover. Both variants return the same entropy to 1e-14 and identical occupied-cell counts, so the choice does not change the selection.
 """
 
 from __future__ import annotations

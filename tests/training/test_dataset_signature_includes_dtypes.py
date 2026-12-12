@@ -1,8 +1,7 @@
 """The booster-dataset cache key must separate frames that differ only in dtype, or whose content it cannot hash.
 
-`compute_signature`'s docstring said it read dtypes; it did not, so a tier transition that recast the same columns
-float64 -> float32 (or int -> category) produced an identical key. And when the row-sample hash failed, the key fell
-back to columns + shape alone, so two different frames of the same shape shared it.
+`compute_signature`'s docstring said it read dtypes; it did not, so a tier transition that recast the same columns float64 -> float32 (or int -> category)
+produced an identical key. And when the row-sample hash failed, the key fell back to columns + shape alone, so two different frames of the same shape shared it.
 """
 
 from __future__ import annotations

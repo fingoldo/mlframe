@@ -1,25 +1,20 @@
 """FFT-based autocorrelation / partial-autocorrelation kernels for diagnostic panels.
 
-Both the regression residual-ACF panel and the temporal target ACF/PACF panels reduce to the same
-two computations: the sample ACF (via the Wiener-Khinchin FFT autocovariance, O(n log n) instead of
-the O(n * nlags) naive double loop) and the sample PACF (Durbin-Levinson recursion over the ACF, which
-is O(nlags^2) on the tiny ``nlags``-length ACF vector, never on n).
+Both the regression residual-ACF panel and the temporal target ACF/PACF panels reduce to the same two computations: the sample ACF (via the Wiener-Khinchin FFT
+autocovariance, O(n log n) instead of the O(n * nlags) naive double loop) and the sample PACF (Durbin-Levinson recursion over the ACF, which is O(nlags^2) on
+the tiny ``nlags``-length ACF vector, never on n).
 
-The series length fed to the FFT is tail-capped (mirrors the ACF-period detector in the timeseries
-baselines): only the most recent ``MAX_ACF_SERIES`` points carry the autocorrelation structure a
-diagnostic cares about, and the FFT cost is then bounded regardless of a 1e6-row input. The number of
-lags is capped at ``MAX_ACF_LAGS`` so the returned vectors stay plot-sized.
+The series length fed to the FFT is tail-capped (mirrors the ACF-period detector in the timeseries baselines): only the most recent ``MAX_ACF_SERIES`` points
+carry the autocorrelation structure a diagnostic cares about, and the FFT cost is then bounded regardless of a 1e6-row input. The number of lags is capped at
+``MAX_ACF_LAGS`` so the returned vectors stay plot-sized.
 
-White-noise significance bounds are +-z/sqrt(n) (Bartlett, the standard ACF band); callers draw them as
-horizontal reference lines. ``n`` here is the number of OBSERVATIONS actually used (post-cap, non-finite rows
-excluded), so the band matches the data the bars were computed from rather than the grid they sit on.
+White-noise significance bounds are +-z/sqrt(n) (Bartlett, the standard ACF band); callers draw them as horizontal reference lines. ``n`` here is the number of
+OBSERVATIONS actually used (post-cap, non-finite rows excluded), so the band matches the data the bars were computed from rather than the grid they sit on.
 
-Non-finite rows are holes, not rows to delete: deleting them closes the gap, so lag k silently stops meaning k
-steps of the caller's grid. The autocovariance is normalised by the number of pairs observed at each lag instead,
-which is the pairwise-complete estimator. Measured on an AR(1) with phi=0.7 and one row in seven punched out, the
-gap-closing form returned 0.669 / 0.446 / 0.294 at lags 1/3/5 against a truth of 0.700 / 0.343 / 0.168 -- biased
-toward zero, and increasingly so with the lag; the pairwise form returns 0.700 / 0.344 / 0.160. A gap-free series
-takes the original 1/n normalisation and is bit-identical to before.
+Non-finite rows are holes, not rows to delete: deleting them closes the gap, so lag k silently stops meaning k steps of the caller's grid. The autocovariance is
+normalised by the number of pairs observed at each lag instead, which is the pairwise-complete estimator. Measured on an AR(1) with phi=0.7 and one row in seven
+punched out, the gap-closing form returned 0.669 / 0.446 / 0.294 at lags 1/3/5 against a truth of 0.700 / 0.343 / 0.168 -- biased toward zero, and increasingly
+so with the lag; the pairwise form returns 0.700 / 0.344 / 0.160. A gap-free series takes the original 1/n normalisation and is bit-identical to before.
 """
 
 from __future__ import annotations
@@ -60,11 +55,10 @@ def gap_fraction(x: np.ndarray) -> float:
 def _prep_series(x: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """Mean-centred, tail-capped float64 series plus its presence mask, for the FFT autocovariance.
 
-    Non-finite rows are ZEROED AFTER centring rather than removed. Removing them closes the gap they leave, so lag
-    k stops meaning k steps of the original grid and starts meaning "k surviving observations" -- which biases the
-    autocorrelation toward zero, increasingly so at higher lags. Keeping the hole and carrying the mask lets the
-    autocovariance be normalised by the number of PAIRS actually observed at each lag (see ``acf_fft``), which is
-    the pairwise-complete estimator and needs no interpolation.
+    Non-finite rows are ZEROED AFTER centring rather than removed. Removing them closes the gap they leave, so lag k stops meaning k steps of the original grid and
+    starts meaning "k surviving observations" -- which biases the autocorrelation toward zero, increasingly so at higher lags. Keeping the hole and carrying the
+    mask lets the autocovariance be normalised by the number of PAIRS actually observed at each lag (see ``acf_fft``), which is the pairwise-complete estimator and
+    needs no interpolation.
     """
     arr = np.asarray(x, dtype=np.float64).ravel()
     if arr.size > MAX_ACF_SERIES:
@@ -81,10 +75,9 @@ def _prep_series(x: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 def acf_fft(x: np.ndarray, nlags: int = MAX_ACF_LAGS) -> Tuple[np.ndarray, int]:
     """Sample autocorrelation at lags ``1..min(nlags, n-1)`` via the FFT autocovariance.
 
-    Returns ``(acf_lags, n_used)`` where ``acf_lags[k]`` is the lag-(k+1) autocorrelation (lag 0 is the
-    trivial 1.0 and is omitted) and ``n_used`` is the post-cap series length the band should use. The
-    autocovariance is the inverse FFT of the periodogram (Wiener-Khinchin) zero-padded to avoid circular
-    wrap-around, then normalised by the lag-0 variance (biased 1/n estimator, the statsmodels default).
+    Returns ``(acf_lags, n_used)`` where ``acf_lags[k]`` is the lag-(k+1) autocorrelation (lag 0 is the trivial 1.0 and is omitted) and ``n_used`` is the post-cap
+    series length the band should use. The autocovariance is the inverse FFT of the periodogram (Wiener-Khinchin) zero-padded to avoid circular wrap-around, then
+    normalised by the lag-0 variance (biased 1/n estimator, the statsmodels default).
     """
     arr, mask = _prep_series(x)
     n_grid = arr.size
@@ -97,13 +90,11 @@ def acf_fft(x: np.ndarray, nlags: int = MAX_ACF_LAGS) -> Tuple[np.ndarray, int]:
     nfft = 1 << int(np.ceil(np.log2(2 * n_grid - 1)))
     f = np.fft.rfft(arr, n=nfft)
     acov = np.fft.irfft(f * np.conjugate(f), n=nfft)[: k + 1]
-    # Pair counts per lag by the same Wiener-Khinchin route on the presence mask: pairs[j] is how many (t, t+j)
-    # pairs had BOTH ends observed. Dividing by it instead of by n is what makes a holed series unbiased; on a
-    # gap-free series every pairs[j] is exactly n-j, so this reduces to the usual estimator.
+    # Pair counts per lag by the same Wiener-Khinchin route on the presence mask: pairs[j] is how many (t, t+j) pairs had BOTH ends observed. Dividing by it instead
+    # of by n is what makes a holed series unbiased; on a gap-free series every pairs[j] is exactly n-j, so this reduces to the usual estimator.
     if n == n_grid:
-        # No holes: keep the biased 1/n normalisation exactly as before. It is the statsmodels default, it keeps the
-        # autocovariance sequence positive-semidefinite (which the Durbin-Levinson PACF recursion relies on), and
-        # leaving it alone means a gap-free series is bit-identical to the pre-fix output.
+        # No holes: keep the biased 1/n normalisation exactly as before. It is the statsmodels default, it keeps the autocovariance sequence positive-semidefinite (which
+        # the Durbin-Levinson PACF recursion relies on), and leaving it alone means a gap-free series is bit-identical to the pre-fix output.
         pairs = np.full(k + 1, float(n))
         acov /= n
     else:
@@ -116,22 +107,19 @@ def acf_fft(x: np.ndarray, nlags: int = MAX_ACF_LAGS) -> Tuple[np.ndarray, int]:
         # panel emits an honest annotation rather than a row of spurious zero bars.
         return np.zeros(0, dtype=np.float64), n
     out = acov[1:] / acov[0]
-    # A lag with too few observed pairs has no usable estimate; NaN so the panel skips the bar instead of drawing a
-    # number built on a handful of rows.
+    # A lag with too few observed pairs has no usable estimate; NaN so the panel skips the bar instead of drawing a number built on a handful of rows.
     return np.where(pairs[1:] >= 2, out, np.nan), n
 
 
 def pacf_levinson(x: np.ndarray, nlags: int = MAX_ACF_LAGS) -> Tuple[np.ndarray, int]:
     """Sample partial autocorrelation at lags ``1..k`` via the Durbin-Levinson recursion.
 
-    PACF[k] is the last reflection coefficient of the order-k Yule-Walker fit; the recursion runs over the
-    small ``nlags``-length ACF vector (O(nlags^2)), never over n. Returns ``(pacf_lags, n_used)`` with the
-    same lag-1.. convention as ``acf_fft`` (lag 0 omitted).
+    PACF[k] is the last reflection coefficient of the order-k Yule-Walker fit; the recursion runs over the small ``nlags``-length ACF vector (O(nlags^2)), never
+    over n. Returns ``(pacf_lags, n_used)`` with the same lag-1.. convention as ``acf_fft`` (lag 0 omitted).
     """
     r_lags, n = acf_fft(x, nlags=nlags)
-    # A holed series can leave a lag with too few observed pairs to estimate (NaN). The recursion is sequential in
-    # the lag, so it can only run up to the first gap; truncating is honest, propagating a NaN through every
-    # higher order is not.
+    # A holed series can leave a lag with too few observed pairs to estimate (NaN). The recursion is sequential in the lag, so it can only run up to the first gap;
+    # truncating is honest, propagating a NaN through every higher order is not.
     finite_run = int(np.argmin(np.isfinite(r_lags))) if r_lags.size and not np.all(np.isfinite(r_lags)) else r_lags.size
     r_lags = r_lags[:finite_run]
     k = r_lags.size

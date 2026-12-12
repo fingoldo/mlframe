@@ -168,13 +168,12 @@ def build_hnsw_index(
     # Map "space" parameter to pynndescent's metric naming. pynndescent uses scikit-learn names.
     metric_map = {"cosine": "cosine", "l2": "euclidean", "ip": "dot"}
     pynnd_metric = metric_map.get(space, space)
-    # n_neighbors is the graph degree at build time; we use M+5 to give comparable recall to hnswlib at the typical query k=32.
-    # low_memory=True: required to avoid OOM at moderate n with many CPU workers. pynndescent's dense (low_memory=False) path allocates per-thread copies of
-    # intermediate neighbour graphs, which blows up at 16 workers x ~50 MB each = 800 MB just for scratch; low_memory=True uses the iterative algorithm with
-    # ~1/4 the peak memory at ~30% lower build throughput. Acceptable trade for stability.
-    # Cap n_jobs at 4 for the same reason; pynndescent threading speedup tops out around 4 workers anyway.
-    # numba.set_num_threads (called by NNDescent) raises when asked for more threads than the pool NUMBA_NUM_THREADS allows, so a user capping numba at 2
-    # threads on a many-core host would crash the build.
+    # n_neighbors is the graph degree at build time; we use M+5 to give comparable recall to hnswlib at the typical query k=32. low_memory=True: required to avoid OOM
+    # at moderate n with many CPU workers. pynndescent's dense (low_memory=False) path allocates per-thread copies of intermediate neighbour graphs, which blows up at
+    # 16 workers x ~50 MB each = 800 MB just for scratch; low_memory=True uses the iterative algorithm with ~1/4 the peak memory at ~30% lower build throughput.
+    # Acceptable trade for stability. Cap n_jobs at 4 for the same reason; pynndescent threading speedup tops out around 4 workers anyway. numba.set_num_threads
+    # (called by NNDescent) raises when asked for more threads than the pool NUMBA_NUM_THREADS allows, so a user capping numba at 2 threads on a many-core host would
+    # crash the build.
     import numba
 
     capped_n_jobs = max(1, min(n_threads, 4, int(numba.config.NUMBA_NUM_THREADS)))

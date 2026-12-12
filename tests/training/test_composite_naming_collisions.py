@@ -1,10 +1,9 @@
 """Regression: composite-target and ensemble entries must not collide on chart / ensemble names.
 
-Composite-target entries are wrapped in CompositeTargetEstimator before ensembling and finalization, and ensemble
-entries carry ``model=None``. Naming by ``type(entry.model).__name__`` therefore gave every composite model the name
-"CompositeTargetEstimator" and every ensemble "NoneType": ensembles of cb/xgb/lgb were saved as
-"EnsARITHM-CompositeTargetEstimatorCompositeTargetEstimator...", and one ``*_split_comparison`` file per target was
-overwritten by each model in turn.
+Composite-target entries are wrapped in CompositeTargetEstimator before ensembling and finalization, and ensemble entries carry ``model=None``. Naming by
+``type(entry.model).__name__`` therefore gave every composite model the name "CompositeTargetEstimator" and every ensemble "NoneType": ensembles of cb/xgb/lgb
+were saved as "EnsARITHM-CompositeTargetEstimatorCompositeTargetEstimator...", and one ``*_split_comparison`` file per target was overwritten by each model in
+turn.
 """
 
 from __future__ import annotations

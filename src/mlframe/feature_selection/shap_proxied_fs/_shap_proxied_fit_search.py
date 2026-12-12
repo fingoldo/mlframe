@@ -14,10 +14,9 @@ from mlframe.feature_selection.shap_proxied_fs._shap_proxied_resolvers import re
 
 def run_search(self: Any, optimizer: str, phi: np.ndarray, base: np.ndarray, y: np.ndarray) -> list:
     """Dispatch to the chosen optimizer; returns list of (proxy_loss, feature_idx tuple)."""
-    # ``self.min_features`` is an ORIGINAL-feature-space floor, but every optimizer below enumerates
-    # subsets of PROXY columns (clustering units, post-prescreen). Clamp once here so an unsatisfiable
-    # floor (min_card > phi.shape[1]) cannot silently return zero candidates - see
-    # ``resolve_effective_min_features`` for the hill-valley case that motivated it.
+    # ``self.min_features`` is an ORIGINAL-feature-space floor, but every optimizer below enumerates subsets of PROXY columns (clustering units, post-prescreen).
+    # Clamp once here so an unsatisfiable floor (min_card > phi.shape[1]) cannot silently return zero candidates - see ``resolve_effective_min_features`` for the
+    # hill-valley case that motivated it.
     _min_card = resolve_effective_min_features(self.min_features, int(phi.shape[1]))
     if optimizer == "bruteforce":
         from mlframe.feature_selection.shap_proxied_fs._shap_proxy_search import brute_force_top_n
@@ -34,9 +33,8 @@ def run_search(self: Any, optimizer: str, phi: np.ndarray, base: np.ndarray, y: 
             top_n=self.top_n,
         ))
     if optimizer == "bruteforce_gpu":
-        # Size-aware dispatcher: defaults to CPU, routes to the cupy kernel only when the KTC
-        # crossover says GPU wins, and auto-falls back to the CPU kernel on any cupy/OOM error
-        # (catch + log once). Keeps zero crash risk on hosts that segfault importing cupy.
+        # Size-aware dispatcher: defaults to CPU, routes to the cupy kernel only when the KTC crossover says GPU wins, and auto-falls back to the CPU kernel on any
+        # cupy/OOM error (catch + log once). Keeps zero crash risk on hosts that segfault importing cupy.
         from mlframe.feature_selection.shap_proxied_fs._shap_proxy_subsetrank import brute_force_top_n_dispatch
 
         return list(brute_force_top_n_dispatch(

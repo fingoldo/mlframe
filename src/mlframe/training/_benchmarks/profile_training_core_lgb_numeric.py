@@ -1,17 +1,12 @@
-"""Discovery cProfile of the TRAINING-CORE hot path on a NUMERIC + LIGHT-CAT
-frame at ~30 columns, two shapes (small ~2k, prod-ish ~100k), CPU-only, lgb/hgb.
+"""Discovery cProfile of the TRAINING-CORE hot path on a NUMERIC + LIGHT-CAT frame at ~30 columns, two shapes (small ~2k, prod-ish ~100k), CPU-only, lgb/hgb.
 
 Context: the drift-PSI array-cell value_counts blowup (the prior dominant
-hotspot) was removed in 55067dc3. This harness re-profiles the now-visible
-NEXT mlframe-side hotspot. Unlike ``profile_training_core_hotpath`` (which uses
-the seeded fuzz frame capped at ~12 cols and seed-11's object/embedding cell
-column), this builds a clean wide ~30-col numeric + a couple of low/mid-card
+hotspot) was removed in 55067dc3. This harness re-profiles the now-visible NEXT mlframe-side hotspot. Unlike ``profile_training_core_hotpath`` (which uses the
+seeded fuzz frame capped at ~12 cols and seed-11's object/embedding cell column), this builds a clean wide ~30-col numeric + a couple of low/mid-card
 categorical columns -- the requested "lgb/hgb on numeric+light-cat" config.
 
-cProfile attribution caveat: cProfile inflates deep pandas/sklearn/polars stacks
-~10-13x vs standalone wall microbench. A cumulative-hot function may be pure
-attribution noise -- ALWAYS confirm a lead with an isolated wall microbench
-before declaring it optimizable.
+cProfile attribution caveat: cProfile inflates deep pandas/sklearn/polars stacks ~10-13x vs standalone wall microbench. A cumulative-hot function may be pure
+attribution noise -- ALWAYS confirm a lead with an isolated wall microbench before declaring it optimizable.
 
 Run (CPU-only):
     CUDA_VISIBLE_DEVICES="" python -m mlframe.training._benchmarks.profile_training_core_lgb_numeric
@@ -37,17 +32,15 @@ import numpy as np
 
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
-# Native DLL-load-order guard (same as sibling harness): pre-import pipeline so
-# the conflicting native runtimes load in the safe order before training.core.
+# Native DLL-load-order guard (same as sibling harness): pre-import pipeline so the conflicting native runtimes load in the safe order before training.core.
 import mlframe.training.pipeline as _pipeline_preimport  # noqa: F401
 
 _RESULTS_DIR = Path(__file__).resolve().parent / "_results"
 
 
 def _make_numeric_cat_frame(n_rows: int, n_numeric: int = 26, seed: int = 7):
-    """Wide numeric + light-cat pandas frame: ``n_numeric`` float32 features,
-    3 low/mid-card categorical (object) columns, 1 informative regression target.
-    Total cols ~= n_numeric + 4 (~30 with default n_numeric=26)."""
+    """Wide numeric + light-cat pandas frame: ``n_numeric`` float32 features, 3 low/mid-card categorical (object) columns, 1 informative regression target. Total cols
+    ~= n_numeric + 4 (~30 with default n_numeric=26)."""
     import pandas as pd
 
     rng = np.random.default_rng(seed)

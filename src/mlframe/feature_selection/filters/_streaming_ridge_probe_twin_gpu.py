@@ -1,9 +1,8 @@
 """GPU twin of ``_streaming_ridge_probe._train_moments``: the mean and the population spread of the first ``sp`` rows of every column, in one fused launch.
 
-The columns are stacked on the device as a ``(p, sp)`` block, rounded to the criterion type first; one block per column then runs the two-pass
-reduction in double precision: the mean (non-finite values count as 0, as `
-an_to_num`` gives them), then the sum of squared deviations. A column
-is constant, and keeps a spread of 1, when ``var <= n eps var + (n mean eps)^2`` with ``eps`` the double machine epsilon, as the host decides.
+The columns are stacked on the device as a ``(p, sp)`` block, rounded to the criterion type first; one block per column then runs the two-pass reduction in
+double precision: the mean (non-finite values count as 0, as ` an_to_num`` gives them), then the sum of squared deviations. A column is constant, and keeps a
+spread of 1, when ``var <= n eps var + (n mean eps)^2`` with ``eps`` the double machine epsilon, as the host decides.
 
 Type-generic source: ``{REAL}`` is the type of the staged block; the reduction is double on both module types. The block size is the device's choice for the row count, rounded down to a power of two within 256
 for the shared-memory tree reduction.

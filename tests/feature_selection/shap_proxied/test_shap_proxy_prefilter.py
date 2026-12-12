@@ -1,9 +1,8 @@
 """Unit tests for the ShapProxiedFS native-importance pre-filter (``_shap_proxy_prefilter``).
 
 Covers: method routing (``auto`` smart default by width/rows + CUDA presence, explicit pass-through,
-unknown -> ValueError), each concrete ranking method keeps the planted informatives, the
-original-column mapping (``working_cols`` is sorted original indices and the selector's ``support_``
-stays in original-column space after a prefilter), and graceful fall-through when no importances exist.
+unknown -> ValueError), each concrete ranking method keeps the planted informatives, the original-column mapping (``working_cols`` is sorted original indices
+and the selector's ``support_`` stays in original-column space after a prefilter), and graceful fall-through when no importances exist.
 
 Fast by design: tiny widths so the four methods run in well under the test budget; the heavy
 speed/quality characterization lives in the benchmark + the slow biz_value test.
@@ -48,11 +47,9 @@ def test_resolve_auto_switches_fast_model_for_wide_when_no_gpu(monkeypatch):
     """No CUDA xgboost: auto picks the interaction-aware ``fast_model`` for wide data (the two-stage funnel drops interaction-only columns, so it is opt-in)."""
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter as PF
 
-    # No CUDA -> auto must pick two_stage at/above auto_fast_width. iter21 unified two_stage_min_width
-    # with auto_fast_width based on the prefilter micro-bench (5.10x faster than "model" at width 6000
-    # with identical 8/8 informative recall); the sub-4k sweep then lowered the unified threshold to
-    # 1000 (4.47-5.25x speedup with parity recall at every sub-4k width tested), so the legacy
-    # fast_model auto window stays collapsed and starts further down.
+    # No CUDA -> auto must pick two_stage at/above auto_fast_width. iter21 unified two_stage_min_width with auto_fast_width based on the prefilter micro-bench (5.10x
+    # faster than "model" at width 6000 with identical 8/8 informative recall); the sub-4k sweep then lowered the unified threshold to 1000 (4.47-5.25x speedup with
+    # parity recall at every sub-4k width tested), so the legacy fast_model auto window stays collapsed and starts further down.
     monkeypatch.setattr(PF, "gpu_model_available", lambda: False)
     wide = PF._auto_fast_width()
     assert PF.resolve_prefilter_method("auto", n_features=wide, n_rows=4000) == "fast_model"
@@ -123,8 +120,7 @@ def test_prefilter_keeps_informatives_and_returns_sorted_original_indices(method
     assert working_cols.min() >= 0 and working_cols.max() < X.shape[1]
     assert info["method"] == method and info["of"] == X.shape[1]
 
-    # All 5 informatives (original indices 0..4) survive the cut for every interaction-aware /
-    # marginal-strong method on this main-effect-driven target.
+    # All 5 informatives (original indices 0..4) survive the cut for every interaction-aware / marginal-strong method on this main-effect-driven target.
     kept = set(int(c) for c in working_cols)
     assert {0, 1, 2, 3, 4} <= kept, f"{method}: lost informatives, kept head={sorted(kept)[:8]}"
 
@@ -203,25 +199,22 @@ def test_default_prefilter_method_is_auto():
 
 # ----------------------------------------------------------- prefilter_n_estimators cap (iter10)
 def test_default_prefilter_n_estimators_cap_is_100():
-    """The facade ships a tree-count cap on the pre-filter's ranking booster (same cap-the-ranker
-    pattern iter9 applied to refine + trust-guard); the default makes the speed win opt-out, not
-    opt-in. ``None`` disables the cap."""
+    """The facade ships a tree-count cap on the pre-filter's ranking booster (same cap-the-ranker pattern iter9 applied to refine + trust-guard); the default makes the
+    speed win opt-out, not opt-in. ``None`` disables the cap."""
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     assert ShapProxiedFS().prefilter_n_estimators == 100
 
 
 def test_prefilter_cap_preserves_top_k_jaccard_vs_uncapped():
-    """The cap reduces the ranking booster's tree count to ~100 to cut the prefilter wall-clock by ~3x.
-    Importance attribution stabilises well below the default 300 trees -- so on a signal-bearing
-    top-K slice (K close to the planted informative cardinality, where the importances are not
-    in the noise-tail tie regime) the capped ranking must agree with the uncapped to Jaccard >= 0.95.
+    """The cap reduces the ranking booster's tree count to ~100 to cut the prefilter wall-clock by ~3x. Importance attribution stabilises well below the default 300
+    trees -- so on a signal-bearing top-K slice (K close to the planted informative cardinality, where the importances are not in the noise-tail tie regime) the
+    capped ranking must agree with the uncapped to Jaccard >= 0.95.
 
     Why measure Jaccard near the signal cardinality, not at the production ``prefilter_top``:
-    once K extends deep into the noise tail the importances are essentially tied (differences are
-    below tree-build noise across ANY seed perturbation), so even the SAME booster run twice with
-    different RNGs would produce sub-0.95 Jaccard there. The decision-relevant quantity is whether
-    the SIGNAL ranks survive the cap -- this is asserted directly via the informative-recovery set.
+    once K extends deep into the noise tail the importances are essentially tied (differences are below tree-build noise across ANY seed perturbation), so even the
+    SAME booster run twice with different RNGs would produce sub-0.95 Jaccard there. The decision-relevant quantity is whether the SIGNAL ranks survive the cap --
+    this is asserted directly via the informative-recovery set.
 
     Independently checked for ``"model"`` and ``"fast_model"`` so neither method silently degrades."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
@@ -277,9 +270,8 @@ def test_prefilter_cap_preserves_top_k_jaccard_vs_uncapped():
 
 
 def test_prefilter_cap_none_is_legacy_uncapped_behaviour():
-    """``n_estimators_cap=None`` must preserve the legacy path: the cloned ranking booster is fit at
-    the template's own ``n_estimators`` (300 by default). Regression guard so the new knob is a pure
-    extension."""
+    """``n_estimators_cap=None`` must preserve the legacy path: the cloned ranking booster is fit at the template's own ``n_estimators`` (300 by default). Regression
+    guard so the new knob is a pure extension."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter import prefilter_columns
 
@@ -376,19 +368,16 @@ def test_two_stage_stage1_keep_defaults_to_min_2000_or_20pct(monkeypatch):
 
 
 def test_two_stage_recovery_matches_single_stage_on_main_effect_target():
-    """Recovery contract: on a main-effect-driven target (the regime where two_stage's stage A is
-    sound) the two-stage funnel recovers at least as many planted informatives as the single-stage
-    ``"model"`` path. Both methods are run on the SAME small fixture; this is the unit-level
-    recovery guard. The 6k biz_value test exercises the same property under the production regime."""
+    """Recovery contract: on a main-effect-driven target (the regime where two_stage's stage A is sound) the two-stage funnel recovers at least as many planted
+    informatives as the single-stage ``"model"`` path. Both methods are run on the SAME small fixture; this is the unit-level recovery guard. The 6k biz_value test
+    exercises the same property under the production regime."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter import prefilter_columns
 
     X, y = _wide_xy(seed=4, width=400, n_informative=5)
-    # Force single-thread fits: xgboost's hist tree builds histograms with a thread-count-dependent
-    # reduction order, so under CPU contention the multi-thread importance ranking can drift enough
-    # to flip recovery past the 1-feature slack -- a scheduler artefact, not a recovery-contract
-    # change. n_jobs=1 is deterministic given random_state, so the comparison tests the funnel, not
-    # the thread pool. (Same robustness motive as the best-of-N timing on the speed gates.)
+    # Force single-thread fits: xgboost's hist tree builds histograms with a thread-count-dependent reduction order, so under CPU contention the multi-thread
+    # importance ranking can drift enough to flip recovery past the 1-feature slack -- a scheduler artefact, not a recovery-contract change. n_jobs=1 is deterministic
+    # given random_state, so the comparison tests the funnel, not the thread pool. (Same robustness motive as the best-of-N timing on the speed gates.)
     model_a = make_default_estimator(classification=True, random_state=0, n_estimators=120)
     model_b = make_default_estimator(classification=True, random_state=0, n_estimators=120)
     model_a.set_params(n_jobs=1)
@@ -417,9 +406,8 @@ def test_two_stage_recovery_matches_single_stage_on_main_effect_target():
 
 
 def test_prefilter_cap_does_not_increase_fast_model_budget():
-    """``fast_model`` already reduces the budget (template / 4 with a floor of 50). If the user passes
-    a LARGER cap than fast_model's own reduced budget, the cap must NOT push it back up -- the
-    fast_model path keeps its own (smaller) budget. Enforced via ``min(current, cap)`` in the ranker."""
+    """``fast_model`` already reduces the budget (template / 4 with a floor of 50). If the user passes a LARGER cap than fast_model's own reduced budget, the cap must
+    NOT push it back up -- the fast_model path keeps its own (smaller) budget. Enforced via ``min(current, cap)`` in the ranker."""
     from sklearn.base import clone
 
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import _unwrap_estimator, make_default_estimator
@@ -468,13 +456,11 @@ def test_two_stage_report_exposes_stage1_survivors_and_f_scores():
     """``two_stage`` must publish two NEW fields on the info dict so downstream stages can read the
     cheap marginal-strength ranking WITHOUT a second f_classif / f_regression pass:
 
-      * ``stage1_survivors`` : sorted positional indices of the stage-A cohort (a SUPERSET of the
-        final ``working_cols``; length == ``stage1_kept``).
+      * ``stage1_survivors`` : sorted positional indices of the stage-A cohort (a SUPERSET of the final ``working_cols``; length == ``stage1_kept``).
       * ``stage1_f_scores``  : dense length-n_features ANOVA F-score vector (-inf for constant cols).
 
-    Plus the stable public accessors ``get_cached_f_scores`` / ``get_stage1_survivors`` must read the
-    same data back from the report (the future SHAP-on-stage-A / trust-guard / clustering consumers
-    must not have to dig into the report's internal key names)."""
+    Plus the stable public accessors ``get_cached_f_scores`` / ``get_stage1_survivors`` must read the same data back from the report (the future SHAP-on-stage-A /
+    trust-guard / clustering consumers must not have to dig into the report's internal key names)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter import (
         get_cached_f_scores,
@@ -517,10 +503,9 @@ def test_two_stage_report_exposes_stage1_survivors_and_f_scores():
 
 
 def test_univariate_report_exposes_f_scores_for_downstream_reuse():
-    """``univariate`` already computes the same F-score vector as ``two_stage``'s stage A. The two
-    paths must agree on the cached-scores contract so a downstream consumer that reads
-    ``get_cached_f_scores`` does NOT have to special-case the method. ``stage1_survivors`` is
-    two-stage-only by design (univariate has no funnel)."""
+    """``univariate`` already computes the same F-score vector as ``two_stage``'s stage A. The two paths must agree on the cached-scores contract so a downstream
+    consumer that reads ``get_cached_f_scores`` does NOT have to special-case the method. ``stage1_survivors`` is two-stage-only by design (univariate has no
+    funnel)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter import (
         get_cached_f_scores,
@@ -543,10 +528,9 @@ def test_univariate_report_exposes_f_scores_for_downstream_reuse():
 
 def test_biz_value_cached_f_scores_avoid_recomputation():
     """biz_value (iter13): the cached F-scores from a ``two_stage`` prefilter let downstream stages
-    skip a duplicate ``f_classif`` pass. On a moderately wide synthetic (width=4000, n=2000) this
-    measures the cheap-now win: reading the cached vector is ~100x+ faster than recomputing the same
-    F-scores from scratch. The bound is loose (10x) to absorb dev-HW jitter; the actual gap on the dev
-    machine is much larger because the cache lookup is a dict-get vs sklearn's full O(n*f) scorer."""
+    skip a duplicate ``f_classif`` pass. On a moderately wide synthetic (width=4000, n=2000) this measures the cheap-now win: reading the cached vector is ~100x+
+    faster than recomputing the same F-scores from scratch. The bound is loose (10x) to absorb dev-HW jitter; the actual gap on the dev machine is much larger
+    because the cache lookup is a dict-get vs sklearn's full O(n*f) scorer."""
     import time as _time
     from sklearn.feature_selection import f_classif
 
@@ -586,18 +570,16 @@ def test_biz_value_cached_f_scores_avoid_recomputation():
     fresh = np.asarray(fresh, dtype=np.float64)
     fresh[~np.isfinite(fresh)] = -np.inf
 
-    # The cache must reproduce THIS library's scorer exactly -- that is the contract the caching claim rests
-    # on, and it admits no tolerance at all.
+    # The cache must reproduce THIS library's scorer exactly -- that is the contract the caching claim rests on, and it admits no tolerance at all.
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter import _rank_univariate
 
     own = np.asarray(_rank_univariate(X, y, classification=True), dtype=np.float64)
     np.testing.assert_array_equal(cached, own, err_msg="the cached F-scores are not what this library's own scorer returns")
 
-    # sklearn stays as an independent check that these really are ANOVA F-scores, but only to a tolerance that
-    # reflects a DELIBERATE divergence: `f_classif_chunked` defaults to `stable=True`, which subtracts the
-    # per-column grand mean before accumulating the class sums, while sklearn's f_classif uses the raw-sum
-    # form. That is the same E[x^2]-E[x]^2 cancellation this repo has fixed repeatedly, so the difference is
-    # sklearn's error, not ours; pinning to rtol=1e-6 here pinned mlframe to the less accurate of the two.
+    # sklearn stays as an independent check that these really are ANOVA F-scores, but only to a tolerance that reflects a DELIBERATE divergence: `f_classif_chunked`
+    # defaults to `stable=True`, which subtracts the per-column grand mean before accumulating the class sums, while sklearn's f_classif uses the raw-sum form. That
+    # is the same E[x^2]-E[x]^2 cancellation this repo has fixed repeatedly, so the difference is sklearn's error, not ours; pinning to rtol=1e-6 here pinned mlframe
+    # to the less accurate of the two.
     np.testing.assert_allclose(cached, fresh, rtol=1e-3, atol=1e-3, err_msg="cached F-scores are not ANOVA F-scores at all")
     # Cheap-now win: the cache hit is at least 10x faster than the recomputation. Print the actual
     # numbers so future iterations can see the win evolve under load (-s captures stdout).
@@ -612,10 +594,9 @@ def test_biz_value_cached_f_scores_avoid_recomputation():
 
 @pytest.mark.parametrize("method", ["model", "fast_model"])
 def test_booster_prefilter_methods_do_not_publish_f_scores(method):
-    """``model`` / ``fast_model`` rank by booster ``feature_importances_``, NOT F-scores -- so the
-    cached-scores accessor must return None for them (no silent reuse of stale / absent data).
-    Future "I want marginal strength" consumers fall back to recomputing f_classif themselves when
-    the prefilter took the booster path; the explicit None signals that."""
+    """``model`` / ``fast_model`` rank by booster ``feature_importances_``, NOT F-scores -- so the cached-scores accessor must return None for them (no silent reuse of
+    stale / absent data). Future "I want marginal strength" consumers fall back to recomputing f_classif themselves when the prefilter took the booster path; the
+    explicit None signals that."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter import (
         get_cached_f_scores,
@@ -634,10 +615,9 @@ def test_booster_prefilter_methods_do_not_publish_f_scores(method):
 
 # ----------------------------------------------------------- stage-B GPU dispatch (iter47)
 def test_gpu_model_available_requires_xgboost_use_cuda_build(monkeypatch):
-    """An enumerable cupy device is necessary but NOT sufficient: when xgboost was built without
-    USE_CUDA (the default pip wheel on many platforms), passing ``device="cuda"`` silently downgrades
-    to CPU. ``gpu_model_available`` must return False in that case so routers don't drop work onto a
-    non-existent GPU path."""
+    """An enumerable cupy device is necessary but NOT sufficient: when xgboost was built without USE_CUDA (the default pip wheel on many platforms), passing
+    ``device="cuda"`` silently downgrades to CPU. ``gpu_model_available`` must return False in that case so routers don't drop work onto a non-existent GPU path.
+    """
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter as PF
 
     PF.reset_gpu_model_available_cache()
@@ -694,9 +674,8 @@ def test_gpu_model_available_caches_result(monkeypatch):
 
 
 def test_stage_b_should_route_gpu_gates_on_rows_and_features(monkeypatch):
-    """Gate must require ALL of (a) gpu_model_available True, (b) n_rows >= floor, (c) n_features_b >= floor.
-    Each individual miss leaves the booster on CPU -- the small-problem GPU upload would be slower than
-    the CPU fit, and a missing xgboost-CUDA build makes ``device="cuda"`` a silent no-op."""
+    """Gate must require ALL of (a) gpu_model_available True, (b) n_rows >= floor, (c) n_features_b >= floor. Each individual miss leaves the booster on CPU -- the
+    small-problem GPU upload would be slower than the CPU fit, and a missing xgboost-CUDA build makes ``device="cuda"`` a silent no-op."""
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter as PF
 
     monkeypatch.setattr(PF, "gpu_model_available", lambda: True)
@@ -714,9 +693,8 @@ def test_stage_b_should_route_gpu_gates_on_rows_and_features(monkeypatch):
 
 
 def test_two_stage_calls_gpu_path_when_gate_fires(monkeypatch):
-    """When the stage-B gate fires, ``_rank_two_stage`` MUST route through ``_rank_gpu_model`` (not
-    ``_rank_model``); when it does not fire, the legacy ``_rank_model`` path is taken. This is the
-    wiring contract -- recovery / ranking parity is covered by the existing two_stage recovery test."""
+    """When the stage-B gate fires, ``_rank_two_stage`` MUST route through ``_rank_gpu_model`` (not ``_rank_model``); when it does not fire, the legacy ``_rank_model``
+    path is taken. This is the wiring contract -- recovery / ranking parity is covered by the existing two_stage recovery test."""
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_prefilter as PF
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
 
@@ -732,8 +710,7 @@ def test_two_stage_calls_gpu_path_when_gate_fires(monkeypatch):
         return real_cpu(*a, **kw)
 
     def _wrap_gpu(*a, **kw):
-        # Substitute the CPU path so the test doesn't need a real GPU build (the wiring contract is
-        # which function gets called, not how it runs). Counts a gpu invocation.
+        # Substitute the CPU path so the test doesn't need a real GPU build (the wiring contract is which function gets called, not how it runs). Counts a gpu invocation.
         """Wrap gpu."""
         calls["gpu"] += 1
         return real_cpu(*a, **kw)

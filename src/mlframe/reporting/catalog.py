@@ -1,11 +1,8 @@
 """Panel-token catalogue for the reporting DSL.
 
-``describe_available_panels()`` lists, per task type, every panel token a
-``ReportingConfig.*_panels`` / ``compose_*_figure`` template accepts, with a
-one-line description. Tokens are sourced from each chart module's
-``ALLOWED_*_PANEL_TOKENS`` frozenset, so a token added to a chart without a
-description here surfaces immediately (the function flags it ``(no description)``
-rather than silently omitting it).
+``describe_available_panels()`` lists, per task type, every panel token a ``ReportingConfig.*_panels`` / ``compose_*_figure`` template accepts, with a one-line
+description. Tokens are sourced from each chart module's ``ALLOWED_*_PANEL_TOKENS`` frozenset, so a token added to a chart without a description here surfaces
+immediately (the function flags it ``(no description)`` rather than silently omitting it).
 """
 
 from __future__ import annotations
@@ -21,8 +18,7 @@ from mlframe.reporting.charts.quantile import ALLOWED_QUANTILE_PANEL_TOKENS
 from mlframe.reporting.charts.regression import ALLOWED_REGRESSION_PANEL_TOKENS
 from mlframe.reporting.charts.temporal import ALLOWED_TEMPORAL_PANEL_TOKENS
 
-# One-line descriptions per token. Keyed by task type so a token name reused across task types (ROC, PR_F1,
-# CALIB_GRID) can carry a task-specific blurb.
+# One-line descriptions per token. Keyed by task type so a token name reused across task types (ROC, PR_F1, CALIB_GRID) can carry a task-specific blurb.
 _DESCRIPTIONS: Dict[str, Dict[str, str]] = {
     "binary_classification": {
         "ROC": "TPR vs FPR with the chance diagonal; AUC in the title.",
@@ -107,10 +103,9 @@ _STANDALONE_DIAGNOSTICS: List[Tuple[str, str]] = [
     ("shap_panels", "SHAP beeswarm + top-K dependence (opt-in via ReportingConfig.shap_panels; TreeExplainer for tree models, KernelExplainer for non-tree only with shap_allow_kernel)."),
     ("learning_curve", "Holdout score vs train size (OPT-IN: K full refits; set LearningCurveConfig(enabled=True))."),
     ("combined_html", "Single navigable HTML index per (model, split) stitching the rendered chart artifacts (assembly-only)."),
-    # The list above had drifted badly: 19 diagnostics the dispatcher actually renders and records were
-    # missing, so `describe_available_panels()` under-reported the suite's own output by more than half.
-    # `test_catalog_lists_every_wired_diagnostic` now diffs this list against the `_record(charts, "...")`
-    # call sites in the dispatch modules, so the next added diagnostic cannot silently go unlisted.
+    # The list above had drifted badly: 19 diagnostics the dispatcher actually renders and records were missing, so `describe_available_panels()` under-reported the
+    # suite's own output by more than half. `test_catalog_lists_every_wired_diagnostic` now diffs this list against the `_record(charts, "...")` call sites in the
+    # dispatch modules, so the next added diagnostic cannot silently go unlisted.
     ("model_card", "One-glance per-(model, split) executive card: headline metrics, traffic-light verdict, 3 mini sparklines (opt-in via ReportingConfig.model_card)."),
     ("decile_table", "Binary decile / gain table: per-decile response rate, cumulative gain and lift."),
     ("split_comparison", "Per-split metric comparison for the same model (train / val / test side by side)."),
@@ -161,9 +156,8 @@ def available_panels() -> Dict[str, List[Tuple[str, str]]]:
 def describe_available_panels(*, file: Optional[TextIO] = None) -> Dict[str, List[Tuple[str, str]]]:
     """Print the panel-token catalogue per task type and return the same structured mapping.
 
-    Each task type's section lists its tokens (alphabetical) with a one-line description. ``file`` defaults to stdout;
-    pass a stream to capture. Console output is ASCII-only. Returns the ``available_panels()`` mapping so callers can
-    introspect programmatically too.
+    Each task type's section lists its tokens (alphabetical) with a one-line description. ``file`` defaults to stdout; pass a stream to capture. Console output is
+    ASCII-only. Returns the ``available_panels()`` mapping so callers can introspect programmatically too.
     """
     catalogue = available_panels()
     lines: List[str] = ["Available reporting panel tokens (per task type):"]

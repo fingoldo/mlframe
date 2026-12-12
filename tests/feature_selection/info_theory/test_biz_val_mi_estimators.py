@@ -1,9 +1,7 @@
 """Wave 7 biz-value tests for the new MI estimators (2026-05-29).
 
-Asserts that each estimator hits its bench-validated accuracy band on
-synthetic Gaussian-copula data with known analytical MI, and that the
-no-signal floor stays in spec. Bands are intentionally LOOSER than the
-mega-bench v3 medians to absorb random-seed jitter on CI.
+Asserts that each estimator hits its bench-validated accuracy band on synthetic Gaussian-copula data with known analytical MI, and that the no-signal floor
+stays in spec. Bands are intentionally LOOSER than the mega-bench v3 medians to absorb random-seed jitter on CI.
 
 Per the bench-v3 leaderboard the production picks are:
   - Mixed-KSG (default for k-NN path; honest noise floor)
@@ -82,8 +80,7 @@ class TestMixedKSG:
         assert mi < 0.05, f"Mixed-KSG no-signal floor too high: {mi}"
 
     def test_discrete_y_post_fix(self):
-        # 2026-05-29 fix: Mixed-KSG on integer-coded y was zero (k-NN ties);
-        # post-fix tie-jitter makes it return a real value.
+        # 2026-05-29 fix: Mixed-KSG on integer-coded y was zero (k-NN ties); post-fix tie-jitter makes it return a real value.
         """Discrete y post fix."""
         rng = np.random.default_rng(0)
         x = rng.standard_normal(N_DEFAULT)
@@ -143,9 +140,8 @@ class TestAggregators:
         x, y = _gauss_copula(RHO_HIGH, seed=42)
         estimators = {"fd": _fd, "qs": _qs, "ksg": _ksg}
         mi = genie_mi_panel(x, (y > np.median(y)).astype(np.int64), estimators)
-        # On rho=0.7 Gaussian copula -> binary y via median split, average
-        # of the three estimators sits ~0.1-0.2 nats (the binarisation halves
-        # available MI vs continuous y). Threshold confirms signal present.
+        # On rho=0.7 Gaussian copula -> binary y via median split, average of the three estimators sits ~0.1-0.2 nats (the binarisation halves available MI vs continuous
+        # y). Threshold confirms signal present.
         assert mi > 0.08, f"GENIE signal MI too low: {mi}"
 
 
@@ -176,8 +172,7 @@ class TestNbinsStrategyEndToEnd:
         X = pd.DataFrame({"a": rng.standard_normal(n), "b": rng.lognormal(size=n)})
         _data, _, nbins = categorize_dataset(X, dtype=np.int32, binning=make_binning_spec("quantile", "freedman_diaconis", warn=False))
         assert nbins.size == 2
-        # FD adapts per column; expect strictly different counts for skewed
-        # vs gaussian.
+        # FD adapts per column; expect strictly different counts for skewed vs gaussian.
         assert nbins[1] >= nbins[0] - 5, "FD adaptive nbins not differentiating"
 
     def test_mrmr_fit_with_a_count_rule_completes(self):
@@ -200,10 +195,8 @@ class TestNbinsStrategyEndToEnd:
 
 
 class TestMRMRBinning:
-    """2026-05-29 Wave 7: Family 2 estimators are intentionally out of MRMR.
-    MRMR ONLY uses bin-based plug-in MI; tests assert the binning parameters get
-    plumbed correctly while alternative MI estimators stay accessible via
-    the standalone _ksg / _neural_mi / _fastmi / _mi_aggregator modules.
+    """2026-05-29 Wave 7: Family 2 estimators are intentionally out of MRMR. MRMR ONLY uses bin-based plug-in MI; tests assert the binning parameters get plumbed
+    correctly while alternative MI estimators stay accessible via the standalone _ksg / _neural_mi / _fastmi / _mi_aggregator modules.
     """
 
     def test_legacy_path_still_works(self):
@@ -228,8 +221,7 @@ class TestMRMRBinning:
             MRMR(binning_scheme="nonsense")._validate_string_params()
 
     def test_alternative_estimators_via_standalone_modules(self):
-        # Family 2 estimators are intentionally OUT of MRMR; they remain
-        # accessible via the standalone module entry points.
+        # Family 2 estimators are intentionally OUT of MRMR; they remain accessible via the standalone module entry points.
         """Alternative estimators via standalone modules."""
         from mlframe.feature_selection.filters._ksg import mixed_ksg_mi
 
@@ -245,16 +237,12 @@ class TestMRMRBinning:
 
 
 class TestMixedTypeWithNbinsStrategy:
-    """Production-realistic: pandas DataFrame containing BOTH continuous
-    numeric and pandas categorical / string columns. The MRMR pipeline routes
-    categorical columns through ``_multi_col_factorize_native`` and numeric
-    columns through ``discretize_2d_array`` with the chosen binning;
-    both arrive at the integer-encoded matrix the njit relevance loop expects.
+    """Production-realistic: pandas DataFrame containing BOTH continuous numeric and pandas categorical / string columns. The MRMR pipeline routes categorical columns
+    through ``_multi_col_factorize_native`` and numeric columns through ``discretize_2d_array`` with the chosen binning; both arrive at the integer-encoded matrix
+    the njit relevance loop expects.
 
-    Per the architectural decision (2026-05-29 user pivot), the Family-2
-    estimators (KSG / neural / copula) are intentionally OUT of MRMR's hot
-    path. These tests verify that the binning path handles mixed types
-    without falling over.
+    Per the architectural decision (2026-05-29 user pivot), the Family-2 estimators (KSG / neural / copula) are intentionally OUT of MRMR's hot path. These tests
+    verify that the binning path handles mixed types without falling over.
     """
 
     def _make_mixed_frame(self, n: int = 400, seed: int = 7):

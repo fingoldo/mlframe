@@ -49,9 +49,8 @@ def test_hurst_returns_nan_for_short_arrays(size):
 def test_hurst_rs_nonnegative(arr):
     """R/S statistic should be non-negative when defined.
 
-    ``compute_hurst_rs`` now returns NaN for degenerate windows (R==0 or S<=eps); the prior
-    behaviour of returning 0.0 conflated "undefined" with a genuine R/S of zero, masking issues
-    upstream. NaN passes this property test because it is not negative.
+    ``compute_hurst_rs`` now returns NaN for degenerate windows (R==0 or S<=eps); the prior behaviour of returning 0.0 conflated "undefined" with a genuine R/S of
+    zero, masking issues upstream. NaN passes this property test because it is not negative.
     """
     arr = np.array(arr, dtype=np.float64)
     rs = compute_hurst_rs(arr)
@@ -103,9 +102,8 @@ def test_hurst_trending_series():
     assert 1.0 < h < 1.2, f"Trending series Hurst {h} expected near 1.08"
 
 
-# Regression: the np.arange(s) + derived-invariant hoist out of the per-segment j-loop
-# (dfa_alpha / dfa_alpha2_quadratic / multifractal_dfa) must stay bit-identical to the
-# pre-hoist computation. Reference kernels below are the verbatim pre-hoist bodies.
+# Regression: the np.arange(s) + derived-invariant hoist out of the per-segment j-loop (dfa_alpha / dfa_alpha2_quadratic / multifractal_dfa) must stay
+# bit-identical to the pre-hoist computation. Reference kernels below are the verbatim pre-hoist bodies.
 from numba import njit as _njit
 from mlframe.feature_engineering.hurst import (
     dfa_alpha as _new_dfa_alpha,
@@ -117,8 +115,7 @@ from mlframe.feature_engineering.hurst import (
 def _ref_dfa_alpha(x):
     """Helper: Ref dfa alpha."""
     n = x.size
-    # Production's minimum window, not the pre-fix 20: this reference is only meaningful where it agrees
-    # with production about which inputs it refuses at all.
+    # Production's minimum window, not the pre-fix 20: this reference is only meaningful where it agrees with production about which inputs it refuses at all.
     if n < 50:
         return np.nan
     mu = x.mean()
@@ -245,9 +242,8 @@ def test_dfa_arange_hoist_bit_identical_to_prehoist(seed):
     x = np.cumsum(rng.standard_normal(2000)).astype(np.float64)
     # The reference keeps the old additive 1e-12 pads, which shift the exponent by ~1e-12 relative.
     assert _new_dfa_alpha(x) == pytest.approx(_ref_dfa_alpha(x), rel=1e-9)
-    # Quadratic-detrend hoist computes the same design moments but, under fastmath=True, the
-    # once-vs-per-segment accumulation schedule may reorder FMA/reassoc by a single ULP -- a
-    # reduction-order delta (~1e-15), far below anything that could move a feature decision.
+    # Quadratic-detrend hoist computes the same design moments but, under fastmath=True, the once-vs-per-segment accumulation schedule may reorder FMA/reassoc by a
+    # single ULP -- a reduction-order delta (~1e-15), far below anything that could move a feature decision.
     assert _new_dfa_alpha2(x) == pytest.approx(_ref_dfa_alpha2(x), rel=1e-9, abs=1e-12)
 
 
@@ -255,8 +251,7 @@ def test_dfa_arange_hoist_bit_identical_to_prehoist(seed):
 def test_dfa_alpha_short_window_guard_agrees_with_the_reference(n):
     """The guard itself, at the boundary: the reference had kept `n < 20` while production moved to 50.
 
-    Only n=2000 was ever compared, so between 20 and 49 the reference returned a number where production
-    returns NaN and nothing noticed.
+    Only n=2000 was ever compared, so between 20 and 49 the reference returned a number where production returns NaN and nothing noticed.
     """
     rng = np.random.default_rng(n)
     x = np.cumsum(rng.standard_normal(n)).astype(np.float64)
@@ -268,10 +263,9 @@ def test_dfa_alpha_short_window_guard_agrees_with_the_reference(n):
 
 @pytest.mark.parametrize("seed", [0, 1, 7, 42])
 def test_hurst_closed_form_fit_matches_lstsq(seed):
-    """The R/S log-log fit in ``compute_hurst_exponent`` uses a closed-form 2-parameter OLS
-    (covariance normal equations) instead of an SVD-based ``np.linalg.lstsq`` of an (M x 2) design
-    matrix. Both yield the same OLS slope/intercept; pin them equal to <1e-9 so a future revert to
-    lstsq (or a sign/formula slip in the closed form) trips this sensor."""
+    """The R/S log-log fit in ``compute_hurst_exponent`` uses a closed-form 2-parameter OLS (covariance normal equations) instead of an SVD-based ``np.linalg.lstsq``
+    of an (M x 2) design matrix. Both yield the same OLS slope/intercept; pin them equal to <1e-9 so a future revert to lstsq (or a sign/formula slip in the closed
+    form) trips this sensor."""
     rng = np.random.default_rng(seed)
     arr = np.cumsum(rng.standard_normal(512)).astype(np.float64)
 
@@ -291,12 +285,10 @@ def test_hurst_closed_form_fit_matches_lstsq(seed):
 @pytest.mark.parametrize("seed", [0, 1, 7, 42])
 @pytest.mark.parametrize("n", [20, 25, 50, 200])
 def test_hurst_rs_single_matches_compute_hurst_rs_ddof(seed, n):
-    """FE_ROOT_B-2 (2026-08-05 audit): ``_hurst_rs_single``'s docstring claims 'Same definition as
-    compute_hurst_rs', but it computed std with ``x.std()`` (ddof=0) while ``compute_hurst_rs``
-    explicitly documents and uses ddof=1 (sample std, the Mandelbrot/Hurst-1951 convention) --
-    a real formula divergence (~2.6% bias at K=20) between the rolling and multi-scale Hurst
-    families. ``_hurst_rs_single`` returns ``log(R/S)/log(n)`` while ``compute_hurst_rs`` returns
-    the raw ``R/S`` value, so the dispersion (std) formula is compared via that same transform."""
+    """FE_ROOT_B-2 (2026-08-05 audit): ``_hurst_rs_single``'s docstring claims 'Same definition as compute_hurst_rs', but it computed std with ``x.std()`` (ddof=0)
+    while ``compute_hurst_rs`` explicitly documents and uses ddof=1 (sample std, the Mandelbrot/Hurst-1951 convention) -- a real formula divergence (~2.6% bias at
+    K=20) between the rolling and multi-scale Hurst families. ``_hurst_rs_single`` returns ``log(R/S)/log(n)`` while ``compute_hurst_rs`` returns the raw ``R/S``
+    value, so the dispersion (std) formula is compared via that same transform."""
     from mlframe.feature_engineering.hurst import _hurst_rs_single
 
     rng = np.random.default_rng(seed)
@@ -311,9 +303,8 @@ def test_hurst_rs_single_matches_compute_hurst_rs_ddof(seed, n):
 
 
 def test_hurst_rs_single_ddof0_would_diverge_from_reference():
-    """Sanity check on the bug's magnitude: an explicit ddof=0 (population std) recomputation of the
-    same log(R/S)/log(n) statistic must NOT match the ddof=1 reference -- confirming the pre-fix
-    formula really did diverge (not just a benign reduction-order difference)."""
+    """Sanity check on the bug's magnitude: an explicit ddof=0 (population std) recomputation of the same log(R/S)/log(n) statistic must NOT match the ddof=1 reference
+    -- confirming the pre-fix formula really did diverge (not just a benign reduction-order difference)."""
     rng = np.random.default_rng(3)
     n = 20
     x = np.cumsum(rng.standard_normal(n)).astype(np.float64)

@@ -1,7 +1,6 @@
 """Audit 2026-11-20 finding 35-F25: from_fitted_inner keeps a base fit range that discovery already stamped.
 
-The comment in the code promised it; the code overwrote the range with the one computed from ``base_train``, which moved the soft-shrink
-thresholds silently.
+The comment in the code promised it; the code overwrote the range with the one computed from ``base_train``, which moved the soft-shrink thresholds silently.
 """
 
 import numpy as np

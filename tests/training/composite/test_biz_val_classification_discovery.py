@@ -1,10 +1,8 @@
 """Business-value lock for classification composite discovery.
 
-The claim being locked: when one feature carries a strong smooth log-odds
-effect and the training set is small relative to the residual structure,
-anchoring the booster on a discovered univariate base margin beats the same
-booster trained flat, on an untouched test split -- and discovery finds that
-anchor automatically instead of the caller hand-picking it.
+The claim being locked: when one feature carries a strong smooth log-odds effect and the training set is small relative to the residual structure, anchoring the
+booster on a discovered univariate base margin beats the same booster trained flat, on an untouched test split -- and discovery finds that anchor automatically
+instead of the caller hand-picking it.
 """
 
 from __future__ import annotations
@@ -23,14 +21,10 @@ from mlframe.training.composite import discover_and_wrap_classification
 def _make_data(n: int, seed: int, n_noise: int = 18):
     """Steep single-feature logit + many noise columns.
 
-    A capacity-constrained booster (few trees/leaves -- realistic for a "cheap
-    inner") needs many splits to approximate a steep continuous ramp; a linear
-    base margin captures it in one shot. n=1200 was measured (10/10 seeds) to
-    give the discovery gate's own stage-2 CV + honest holdout enough rows to
-    reliably accept the anchor with a clearly positive honest-holdout gain
-    (mean ~0.02 nats); n=500 was tried first and was too noisy for the gate's
-    own re-score to be stable, so it was rejected -- not silently, this note
-    documents why the larger n is required.
+    A capacity-constrained booster (few trees/leaves -- realistic for a "cheap inner") needs many splits to approximate a steep continuous ramp; a linear base
+    margin captures it in one shot. n=1200 was measured (10/10 seeds) to give the discovery gate's own stage-2 CV + honest holdout enough rows to reliably accept
+    the anchor with a clearly positive honest-holdout gain (mean ~0.02 nats); n=500 was tried first and was too noisy for the gate's own re-score to be stable, so
+    it was rejected -- not silently, this note documents why the larger n is required.
     """
     rng = np.random.default_rng(seed)
     X = rng.normal(0, 1, (n, 1 + n_noise))
@@ -49,10 +43,8 @@ def _tiny_capacity_booster(seed: int):
 def test_discovered_composite_beats_plain_booster_oos_aggregated():
     """Mean OOS log-loss gain over 15 independent seeds must be robustly positive.
 
-    A single seed is noisy on n=500 data (see the exploratory sweep that
-    motivated this regime); the honest claim is a MEAN gain across replicates,
-    matching how the composite-target discovery module documents its own
-    honest-holdout re-score discipline.
+    A single seed is noisy on n=500 data (see the exploratory sweep that motivated this regime); the honest claim is a MEAN gain across replicates, matching how the
+    composite-target discovery module documents its own honest-holdout re-score discipline.
     """
     gains = []
     n_seeds = 10
@@ -82,9 +74,8 @@ def test_discovery_finds_the_anchor_column():
 
 
 def test_no_false_positive_on_tree_friendly_signal():
-    """When the signal is a pure axis-aligned step (trees learn it natively, a
-    linear margin adds nothing), discovery must NOT force a composite that
-    loses on the holdout -- returning the plain model is the correct verdict."""
+    """When the signal is a pure axis-aligned step (trees learn it natively, a linear margin adds nothing), discovery must NOT force a composite that loses on the
+    holdout -- returning the plain model is the correct verdict."""
     rng = np.random.default_rng(7)
     n = 3000
     X = rng.normal(0, 1, (n, 6))

@@ -2,19 +2,16 @@
 
 Source: 2nd_porto-seguro-safe-driver-prediction.md -- ``train['missing'] = (train == -1).sum(axis=1)``, a
 trivial but recurring winner. mlframe already has a NaN-based row-missing-count generator
-(``feature_selection.filters._missingness_fe.missingness_count_fit``/``apply_missingness_count``), but that's
-hardwired to pandas' own ``.isna()`` semantics -- it can't count rows of an EXPLICIT SENTINEL value (-1, -999,
-"N/A", ...), the actual encoding many real datasets use for missingness instead of true NaN. This is the
-genuinely missing piece: a configurable-sentinel row-count feature, distinct from (and complementary to) the
-existing NaN-based one.
+(``feature_selection.filters._missingness_fe.missingness_count_fit``/``apply_missingness_count``), but that's hardwired to pandas' own ``.isna()`` semantics --
+it can't count rows of an EXPLICIT SENTINEL value (-1, -999, "N/A", ...), the actual encoding many real datasets use for missingness instead of true NaN. This
+is the genuinely missing piece: a configurable-sentinel row-count feature, distinct from (and complementary to) the existing NaN-based one.
 
 Extension: real datasets rarely use ONE sentinel value uniformly across every column (one column's missing
-code might be ``-1``, another's ``-999``, another's ``"N/A"``) -- a single global ``sentinel`` either misses
-columns that don't use it or, worse, silently miscounts a column whose legitimate values happen to collide
-with it. ``per_column_sentinels`` lets each column carry its own sentinel value (or set of values), and
-``auto_detect_sentinels`` flags a likely sentinel per column by spotting a single non-NaN value occurring far
-more often than the rest of that column's empirical value-frequency distribution would predict (a frequency
-spike), the same signature a human eyeballing ``value_counts()`` would use to spot a sentinel code.
+code might be ``-1``, another's ``-999``, another's ``"N/A"``) -- a single global ``sentinel`` either misses columns that don't use it or, worse, silently
+miscounts a column whose legitimate values happen to collide with it. ``per_column_sentinels`` lets each column carry its own sentinel value (or set of values),
+and ``auto_detect_sentinels`` flags a likely sentinel per column by spotting a single non-NaN value occurring far more often than the rest of that column's
+empirical value-frequency distribution would predict (a frequency spike), the same signature a human eyeballing ``value_counts()`` would use to spot a sentinel
+code.
 """
 from __future__ import annotations
 
@@ -41,11 +38,10 @@ def detect_column_sentinel(
 ) -> Optional[Any]:
     """Flag a likely sentinel value in ``series`` via an anomalous value-frequency spike.
 
-    A sentinel-coded column typically has one value (e.g. ``-1``) occurring MUCH more often than any other
-    distinct value would under an otherwise-smooth empirical distribution -- unlike a genuine mode, which
-    tends to be only mildly more frequent than its neighbors. This heuristic compares the most frequent
-    value's count to the MEDIAN count of all other distinct values: a real sentinel code produces a large
-    ratio (few other values repeat anywhere near as often), while ordinary numeric/categorical data does not.
+    A sentinel-coded column typically has one value (e.g. ``-1``) occurring MUCH more often than any other distinct value would under an otherwise-smooth empirical
+    distribution -- unlike a genuine mode, which tends to be only mildly more frequent than its neighbors. This heuristic compares the most frequent value's count
+    to the MEDIAN count of all other distinct values: a real sentinel code produces a large ratio (few other values repeat anywhere near as often), while ordinary
+    numeric/categorical data does not.
 
     Parameters
     ----------
@@ -63,9 +59,8 @@ def detect_column_sentinel(
         The detected sentinel value, or ``None`` if no anomalous spike was found (fewer than 2 distinct
         non-null values also returns ``None`` -- there's nothing to compare against).
     """
-    # A sentinel is a numeric placeholder (e.g. -1, -999, 9999). Booleans, categoricals and strings carry real levels,
-    # and with only one or two other levels the "median of the others" is a single class count, so any imbalance
-    # (a 5:1 binary label) would be flagged as a sentinel (audit 24-F8).
+    # A sentinel is a numeric placeholder (e.g. -1, -999, 9999). Booleans, categoricals and strings carry real levels, and with only one or two other levels the
+    # "median of the others" is a single class count, so any imbalance (a 5:1 binary label) would be flagged as a sentinel (audit 24-F8).
     if not pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
         return None
     value_counts = series.value_counts(dropna=True)
@@ -146,15 +141,12 @@ def add_sentinel_missing_count_feature(
     feature_name
         Name for the appended count column.
     per_column_sentinels
-        Opt-in per-column override: maps a column name to its own sentinel value, or a sequence of sentinel
-        values for that column (a column can have more than one missingness code). Columns not present in
-        this mapping fall back to auto-detection (if enabled) then the global ``sentinel``. Passing this
-        (or ``auto_detect_sentinels=True``) switches to the per-column code path; omitting both reproduces
-        the original single-global-sentinel behavior bit-for-bit.
+        Opt-in per-column override: maps a column name to its own sentinel value, or a sequence of sentinel values for that column (a column can have more than one
+        missingness code). Columns not present in this mapping fall back to auto-detection (if enabled) then the global ``sentinel``. Passing this (or
+        ``auto_detect_sentinels=True``) switches to the per-column code path; omitting both reproduces the original single-global-sentinel behavior bit-for-bit.
     auto_detect_sentinels
-        If ``True``, run :func:`detect_column_sentinel` on any column not already covered by
-        ``per_column_sentinels`` and use the flagged value (if any) as that column's sentinel instead of
-        the global ``sentinel``.
+        If ``True``, run :func:`detect_column_sentinel` on any column not already covered by ``per_column_sentinels`` and use the flagged value (if any) as that
+        column's sentinel instead of the global ``sentinel``.
     auto_detect_min_ratio, auto_detect_min_fraction
         Forwarded to :func:`detect_column_sentinel`.
 
@@ -180,9 +172,8 @@ def add_sentinel_missing_count_feature(
         )
 
     if per_column_sentinels is None and not auto_detect_sentinels:
-        # Original path, kept byte-for-byte: a single whole-array comparison + axis-1 sum beats a per-column
-        # Python loop (each iteration paid pandas Series-extraction overhead -- _ixs/_box_col_values/
-        # __finalize__, the same column-access bottleneck class fixed elsewhere this session).
+        # Original path, kept byte-for-byte: a single whole-array comparison + axis-1 sum beats a per-column Python loop (each iteration paid pandas Series-extraction
+        # overhead -- _ixs/_box_col_values/ __finalize__, the same column-access bottleneck class fixed elsewhere this session).
         values = df[cols].to_numpy()
         counts = np.sum(values == sentinel, axis=1, dtype=np.int64)
     else:
@@ -196,9 +187,8 @@ def add_sentinel_missing_count_feature(
             else:
                 resolved[col] = {sentinel}
 
-        # Per-column sentinel sets can't share one vectorized array comparison (each column's sentinel set
-        # differs), so this path pays one np.isin per column -- still one numpy pass per column, no Python
-        # per-cell loop.
+        # Per-column sentinel sets can't share one vectorized array comparison (each column's sentinel set differs), so this path pays one np.isin per column -- still one
+        # numpy pass per column, no Python per-cell loop.
         counts = np.zeros(len(df), dtype=np.int64)
         for col in cols:
             sentinel_set = resolved[col]

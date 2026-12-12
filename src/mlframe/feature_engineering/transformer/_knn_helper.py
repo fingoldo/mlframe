@@ -6,19 +6,15 @@ with O(log N) per query — same workload runs in 50-200ms. ~10-50x speedup at d
 
 Used by cdist, local_lift, RSD, BGM (the kNN-bottlenecked mechanisms).
 
-Falls back to sklearn NearestNeighbors if hnswlib isn't installed. Returns ``(dists, ids)``
-identical in shape and dtype to ``sklearn.NearestNeighbors.kneighbors(return_distance=True)``,
-so callers can swap in without other code changes.
+Falls back to sklearn NearestNeighbors if hnswlib isn't installed. Returns ``(dists, ids)`` identical in shape and dtype to
+``sklearn.NearestNeighbors.kneighbors(return_distance=True)``, so callers can swap in without other code changes.
 
-The HNSW-or-sklearn switch is automatic via ``prefer_hnsw_at_n`` (default 50000): below this
-threshold sklearn's ball_tree is competitive and we skip the HNSW index-build overhead;
-above it we get the speedup. The threshold matches the empirical crossover on a 16-core AVX2
-box at d=20-100.
+The HNSW-or-sklearn switch is automatic via ``prefer_hnsw_at_n`` (default 50000): below this threshold sklearn's ball_tree is competitive and we skip the HNSW
+index-build overhead; above it we get the speedup. The threshold matches the empirical crossover on a 16-core AVX2 box at d=20-100.
 
 hnswlib parameters chosen for high-recall / acceptable build time on tabular FE workloads:
-M=16 (graph degree), ef_construction=200, ef_search=max(k+8, 64). Empirically gives ~99% recall
-vs exact kNN at these sizes; we don't validate against exact every call because the downstream
-FE features are statistical aggregates and 99% recall is plenty for the signal they capture.
+M=16 (graph degree), ef_construction=200, ef_search=max(k+8, 64). Empirically gives ~99% recall vs exact kNN at these sizes; we don't validate against exact
+every call because the downstream FE features are statistical aggregates and 99% recall is plenty for the signal they capture.
 """
 from __future__ import annotations
 
@@ -36,13 +32,11 @@ _HNSW_AVAILABLE: bool | None = None
 def _check_hnsw_available() -> bool:
     """Cached check for hnswlib import.
 
-    Opt-out via ``MLFRAME_DISABLE_HNSW=1``: forces the exact sklearn ``NearestNeighbors`` path and
-    skips ``import hnswlib`` entirely. This is the escape hatch for hosts where hnswlib's native
-    extension is unstable -- on some Windows / conda boxes ``import hnswlib`` triggers an MSVC-runtime
-    / DLL access violation (a hard C-level crash uncatchable by ``try/except``) when its DLL is loaded
-    into a process that already has other native extensions (cupy CUDA runtime, MKL/OpenBLAS) resident.
-    The sklearn-exact path is the deterministic backend anyway (hnswlib is approximate), so disabling
-    hnswlib only costs the large-N speedup, never correctness. Bit-identity-neutral when unset.
+    Opt-out via ``MLFRAME_DISABLE_HNSW=1``: forces the exact sklearn ``NearestNeighbors`` path and skips ``import hnswlib`` entirely. This is the escape hatch for
+    hosts where hnswlib's native extension is unstable -- on some Windows / conda boxes ``import hnswlib`` triggers an MSVC-runtime / DLL access violation (a hard
+    C-level crash uncatchable by ``try/except``) when its DLL is loaded into a process that already has other native extensions (cupy CUDA runtime, MKL/OpenBLAS)
+    resident. The sklearn-exact path is the deterministic backend anyway (hnswlib is approximate), so disabling hnswlib only costs the large-N speedup, never
+    correctness. Bit-identity-neutral when unset.
     """
     global _HNSW_AVAILABLE
     if _HNSW_AVAILABLE is None:
@@ -113,8 +107,7 @@ def knn_search(
     Uses hnswlib if available and N_subset >= prefer_hnsw_at_n. Otherwise sklearn
     NearestNeighbors with algorithm="auto" (which picks kd_tree at d<20, ball_tree else).
 
-    For X_subset.shape[0] == 0 returns sentinel arrays (dists=1e6, ids=0) of shape
-    (n_query, k) so callers can downstream-process without an empty-set branch.
+    For X_subset.shape[0] == 0 returns sentinel arrays (dists=1e6, ids=0) of shape (n_query, k) so callers can downstream-process without an empty-set branch.
     """
     n_sub = X_subset.shape[0]
     n_q = X_query.shape[0]
@@ -125,11 +118,9 @@ def knn_search(
         )
     k_request = min(k, n_sub)
 
-    # The prefer_hnsw_at_n=50_000 default is the documented empirical crossover.
-    # When left at that sentinel, defer to the per-host tuned backend_choice (exact
-    # sklearn vs approximate hnsw) from the kernel_tuning_cache via get_or_tune --
-    # AVX-512 boxes cross over earlier, low-core ARM later. An explicit
-    # prefer_hnsw_at_n override still wins (keeps the threshold semantics).
+    # The prefer_hnsw_at_n=50_000 default is the documented empirical crossover. When left at that sentinel, defer to the per-host tuned backend_choice (exact sklearn
+    # vs approximate hnsw) from the kernel_tuning_cache via get_or_tune -- AVX-512 boxes cross over earlier, low-core ARM later. An explicit prefer_hnsw_at_n override
+    # still wins (keeps the threshold semantics).
     if prefer_hnsw_at_n is None:  # None (not the value 50_000) is the sentinel, so an explicit 50_000 is honoured (08-F20)
         use_hnsw = _check_hnsw_available() and _KNN_SPEC.choose(n_subset=n_sub, d=int(X_subset.shape[1])) == "hnsw"
     else:
@@ -181,13 +172,10 @@ def _sklearn_fallback(X_subset: np.ndarray, X_query: np.ndarray, k: int, metric:
     return dists.astype(np.float32, copy=False), ids.astype(np.int64, copy=False)
 
 
-# Per-host tuned crossover for exact (sklearn kd/ball-tree) vs approximate (hnsw)
-# kNN. The two backends are NOT equivalent by design (hnsw is approximate -- we
-# accept the recall tradeoff above the crossover), so the sweep's equivalence
-# gate is DISABLED (equiv tol = inf); only wall-time decides. CPU-only (no GPU).
-# Spans the ~50k crossover; capped (n<=50k, d<=32) so the one-time cold-start
-# sweep is ~15s, not minutes -- sklearn ball_tree query at d=50/n=200k is slow.
-# The catch-all extrapolates the largest-cell winner beyond the grid.
+# Per-host tuned crossover for exact (sklearn kd/ball-tree) vs approximate (hnsw) kNN. The two backends are NOT equivalent by design (hnsw is approximate -- we
+# accept the recall tradeoff above the crossover), so the sweep's equivalence gate is DISABLED (equiv tol = inf); only wall-time decides. CPU-only (no GPU). Spans
+# the ~50k crossover; capped (n<=50k, d<=32) so the one-time cold-start sweep is ~15s, not minutes -- sklearn ball_tree query at d=50/n=200k is slow. The
+# catch-all extrapolates the largest-cell winner beyond the grid.
 _KNN_SWEEP_N = [2_000, 10_000, 50_000]
 _KNN_SWEEP_D = [8, 32]
 _KNN_SALT = 1
@@ -204,10 +192,8 @@ def _make_knn_inputs(dims: dict):
 
 
 def _run_knn_sweep() -> list:
-    """Full (n_subset x d) grid sweep, exact vs hnsw, fastest per cell. The
-    variants reuse ``knn_search`` with a forced ``prefer_hnsw_at_n`` (1 = hnsw,
-    huge = exact), which also dodges recursion into _knn_backend_choice (those
-    values != the 50_000 sentinel). Equivalence gate OFF -- hnsw is approximate."""
+    """Full (n_subset x d) grid sweep, exact vs hnsw, fastest per cell. The variants reuse ``knn_search`` with a forced ``prefer_hnsw_at_n`` (1 = hnsw, huge = exact),
+    which also dodges recursion into _knn_backend_choice (those values != the 50_000 sentinel). Equivalence gate OFF -- hnsw is approximate."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     variants = {"exact": lambda xs, xq, k: knn_search(xs, xq, k, prefer_hnsw_at_n=10**12)[0]}
@@ -222,8 +208,7 @@ def _run_knn_sweep() -> list:
 
 
 def _knn_fallback_choice(n_subset: int, d: int) -> str:
-    """Pre-sweep heuristic (the spec's dynamic fallback callable): hnsw at/above the
-    documented 50k-row crossover, else exact."""
+    """Pre-sweep heuristic (the spec's dynamic fallback callable): hnsw at/above the documented 50k-row crossover, else exact."""
     return "hnsw" if int(n_subset) >= 50_000 else "exact"
 
 

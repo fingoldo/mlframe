@@ -1,10 +1,9 @@
 """qual-7 bench: macro precision/recall/F1 over PRESENT classes vs over ALL declared classes.
 
-Ground truth = ``sklearn.metrics.classification_report`` macro avg, whose label set is the union of classes
-present in ``y_true`` or ``y_pred`` (declared-but-absent classes are excluded). mlframe's
-``fast_classification_report`` divides the macro mean by ``nclasses`` -- so a class that appears in NEITHER
-y_true nor y_pred contributes a zeroed precision/recall/F1, DEFLATING the macro averages. ``balanced_accuracy``
-in the same kernel was already fixed to exclude absent classes (support==0); macro P/R/F1 were not.
+Ground truth = ``sklearn.metrics.classification_report`` macro avg, whose label set is the union of classes present in ``y_true`` or ``y_pred``
+(declared-but-absent classes are excluded). mlframe's ``fast_classification_report`` divides the macro mean by ``nclasses`` -- so a class that appears in
+NEITHER y_true nor y_pred contributes a zeroed precision/recall/F1, DEFLATING the macro averages. ``balanced_accuracy`` in the same kernel was already fixed to
+exclude absent classes (support==0); macro P/R/F1 were not.
 
 This bench measures |mlframe_macro - sklearn_macro| for the OLD (divide-by-nclasses) and NEW (mean over classes
 present in y_true OR y_pred) policies across multiple seeds and scenarios with declared-but-absent classes.

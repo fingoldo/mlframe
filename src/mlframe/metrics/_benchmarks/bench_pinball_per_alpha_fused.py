@@ -1,6 +1,5 @@
 """Bench: pinball_loss_per_alpha -- K separate JIT calls + K strided column
-copies (P[:, j] is cache-unfriendly on a C-contiguous (N,K) matrix) vs a single
-fused row-major kernel that scores all K alphas in one pass.
+copies (P[:, j] is cache-unfriendly on a C-contiguous (N,K) matrix) vs a single fused row-major kernel that scores all K alphas in one pass.
 
 Run: python -m mlframe.metrics._benchmarks.bench_pinball_per_alpha_fused
 """

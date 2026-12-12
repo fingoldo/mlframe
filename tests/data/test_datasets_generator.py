@@ -1,9 +1,8 @@
 """Behavioural tests for the synthetic dataset generator.
 
-These check the properties the generator exists to provide, not its arithmetic: determinism, invariance to
-editing a spec, a ceiling that means what it says once corruption is applied, and the two structures the
-scenario library is built around -- private-delta redundancy, where averaging a cluster destroys signal, and
-parity, where the operands are individually invisible.
+These check the properties the generator exists to provide, not its arithmetic: determinism, invariance to editing a spec, a ceiling that means what it says
+once corruption is applied, and the two structures the scenario library is built around -- private-delta redundancy, where averaging a cluster destroys signal,
+and parity, where the operands are individually invisible.
 """
 
 from __future__ import annotations
@@ -191,9 +190,8 @@ class TestPrivateDeltaRedundancy:
     def test_averaging_the_cluster_destroys_more_signal_than_any_member_carries(self) -> None:
         """The cluster mean must not be a sufficient statistic for what drives the target.
 
-        This is the property an earlier version of this scenario silently lost by weighting the private
-        parts equally: the mean then preserved exactly the driving combination, aggregation cost nothing
-        measurable, and the bed proved the opposite of what it claimed.
+        This is the property an earlier version of this scenario silently lost by weighting the private parts equally: the mean then preserved exactly the driving
+        combination, aggregation cost nothing measurable, and the bed proved the opposite of what it claimed.
         """
         dataset = generate(self._spec())
         frame, probability = dataset.frame, dataset.truth.true_prob
@@ -248,8 +246,7 @@ class TestParity:
         one_operand = dataset.frame["p1"].to_numpy() > 0
         single_gap = abs(dataset.truth.true_prob[one_operand].mean() - dataset.truth.true_prob[~one_operand].mean())
         assert gap > 0.15
-        # The comparison, not the absolute size, is the claim: the joint split separates the probability
-        # while any single operand's split does essentially nothing.
+        # The comparison, not the absolute size, is the claim: the joint split separates the probability while any single operand's split does essentially nothing.
         assert gap > 20 * single_gap
 
     def test_the_ceiling_is_reached_despite_the_marginal_blindness(self) -> None:

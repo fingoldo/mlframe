@@ -1,11 +1,7 @@
-"""Portable bench: Triton-backed Newton-Schulz vs eager torch.matmul
-for the Muon optimizer hot path (F-43 audit).
+"""Portable bench: Triton-backed Newton-Schulz vs eager torch.matmul for the Muon optimizer hot path (F-43 audit).
 
-Run on any CUDA host to find the speedup ratio on your GPU. On Ampere+
-(compute capability >= 8.0) the Triton SYRK kernel should beat cuBLAS
-by 1.5-2x per flash-muon's reported numbers. On Pascal / Turing / Volta
-without TensorCores the eager path wins by 5-14x (measured on a
-GTX 1050 Ti 2026-05-31).
+Run on any CUDA host to find the speedup ratio on your GPU. On Ampere+ (compute capability >= 8.0) the Triton SYRK kernel should beat cuBLAS by 1.5-2x per
+flash-muon's reported numbers. On Pascal / Turing / Volta without TensorCores the eager path wins by 5-14x (measured on a GTX 1050 Ti 2026-05-31).
 
 ═══════════════════════════════════════════════════════════════════════
 INSTALLATION (Windows + Linux)
@@ -23,8 +19,7 @@ WINDOWS — IMPORTANT, NON-OBVIOUS STEPS:
     2. Test if it imports out of the box:
            python -c "import triton; print(triton.__version__)"
 
-    3. If you get `WinError 1114: A dynamic link library (DLL)
-       initialization routine failed` — this is a known Windows
+    3. If you get `WinError 1114: A dynamic link library (DLL) initialization routine failed` — this is a known Windows
        DLL search path issue. The fix:
 
        a. Add this preload to the TOP of your script (BEFORE any
@@ -53,9 +48,7 @@ WINDOWS PREREQUISITES (often missed):
     * Visual C++ Redistributable 2017+ (provides VCRUNTIME140_1.dll)
     * Matching PyTorch CUDA version (triton-windows 3.7 expects PT 2.7+)
 
-═══════════════════════════════════════════════════════════════════════
-USAGE
-═══════════════════════════════════════════════════════════════════════
+═══════════════════════════════════════════════════════════════════════ USAGE ═══════════════════════════════════════════════════════════════════════
 
     python bench_muon_triton_vs_eager.py
 
@@ -76,8 +69,7 @@ import time
 # === Windows-specific Triton preload (no-op on Linux/Mac) ====================
 
 def _bootstrap_triton_windows() -> bool:
-    """Preload libtriton.pyd via WinDLL(winmode=0x8) so Python's import
-    can find its delay-loaded deps. Idempotent + safe on non-Windows."""
+    """Preload libtriton.pyd via WinDLL(winmode=0x8) so Python's import can find its delay-loaded deps. Idempotent + safe on non-Windows."""
     if sys.platform != "win32":
         return True
     try:
@@ -113,8 +105,7 @@ _NS_COEFFS = (3.4445, -4.7750, 2.0315)
 
 
 def _eager_newton_schulz(G, steps: int = 4):
-    """Reference impl identical to mlframe._zeropower_via_newtonschulz5
-    minus the Triton dispatch. Pure torch.matmul."""
+    """Reference impl identical to mlframe._zeropower_via_newtonschulz5 minus the Triton dispatch. Pure torch.matmul."""
     import torch
     a, b, c = _NS_COEFFS
     X = G.to(torch.bfloat16) if G.is_cuda else G.to(torch.float32)

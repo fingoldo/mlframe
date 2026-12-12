@@ -12,9 +12,7 @@ These tests prove the quantitative wins claimed in
 * k-NN fallback recommends a near-neighbour's best when no exact match,
 * concurrent writers do not corrupt the store,
 * hybrid epsilon-greedy mostly exploits but sometimes explores,
-* a REAL consumer demo: oracle around the MI-scorer choice recommends
-  ``cmim`` on a redundant-signal fingerprint (the L99 FE-recommender
-  foundation).
+* a REAL consumer demo: oracle around the MI-scorer choice recommends ``cmim`` on a redundant-signal fingerprint (the L99 FE-recommender foundation).
 """
 
 from __future__ import annotations
@@ -78,13 +76,9 @@ def test_benchmark_mode_records_all_combos(tmp_path):
     assert len(res) == 4  # 2 x 2 combos
     rows = oracle.store.read_rows()
     combos = {r["param_combo_json"] for r in rows}
-    # orjson with OPT_SORT_KEYS produces byte-identical output to
-    # ``json.dumps(..., sort_keys=True, separators=(",", ":"))`` for
-    # plain-dict primitives -- compact form + sorted keys is orjson's
-    # default. Production storage in ``_param_oracle.py`` still uses
-    # stdlib json (it's prod code, not test code, so the no-stdlib-json
-    # meta-linter doesn't cover it); the test-side comparison is a
-    # string equality check, hence byte-identity matters.
+    # orjson with OPT_SORT_KEYS produces byte-identical output to ``json.dumps(..., sort_keys=True, separators=(",", ":"))`` for plain-dict primitives -- compact
+    # form + sorted keys is orjson's default. Production storage in ``_param_oracle.py`` still uses stdlib json (it's prod code, not test code, so the no-stdlib-json
+    # meta-linter doesn't cover it); the test-side comparison is a string equality check, hence byte-identity matters.
     expected = {orjson.dumps({"alpha": a, "beta": b}, option=orjson.OPT_SORT_KEYS).decode() for a in (1, 2) for b in (0, 10)}
     assert combos == expected
     # Every row carries an objective with the optimised metric.
@@ -103,8 +97,7 @@ def test_inference_recommends_best_on_similar_fingerprint(tmp_path):
     X = _make_dataset(1000, 4, seed=2)
     fp = default_fingerprint((X,), {})
 
-    # Hand-record so combo "fast" is clearly cheaper than "slow", with
-    # enough observations to clear the confidence gate.
+    # Hand-record so combo "fast" is clearly cheaper than "slow", with enough observations to clear the confidence gate.
     space = {"impl": ["fast", "slow"]}
     oracle = ParamOracle(_store(tmp_path), param_space=space, mode="inference", minimize="elapsed_s", min_observations=3)
     for _ in range(4):
@@ -144,8 +137,7 @@ def test_persistence_is_stat_only(tmp_path):
         assert fp_bucket.values()
         for v in fp_bucket.values():
             assert isinstance(v, (int, float, str)), f"non-scalar in fp_bucket: {v!r}"
-    # The raw data magnitude must NOT be reconstructable: the store size is
-    # tiny relative to the 2000x6 float64 array (96 KB).
+    # The raw data magnitude must NOT be reconstructable: the store size is tiny relative to the 2000x6 float64 array (96 KB).
     store_bytes = os.path.getsize(oracle.store._path)
     assert store_bytes < X.nbytes, "store larger than raw array -> likely leaking data"
 
@@ -202,8 +194,7 @@ def test_knn_fallback_recommends_neighbor_best(tmp_path):
         oracle.record(fp_small, {"impl": "y"}, {"elapsed_s": 0.001}, ts=FIXED_TS, fn_name="job")
         oracle.record(fp_small, {"impl": "x"}, {"elapsed_s": 0.050}, ts=FIXED_TS, fn_name="job")
 
-    # Query a MEDIUM dataset (n~300 -> bucket 2.5): no exact match, but the
-    # nearest neighbour in fingerprint space is the small one -> recommend y.
+    # Query a MEDIUM dataset (n~300 -> bucket 2.5): no exact match, but the nearest neighbour in fingerprint space is the small one -> recommend y.
     fp_med = default_fingerprint((_make_dataset(300, 4, seed=21),), {})
     assert bucketize_fingerprint(fp_med)["n"] != bucketize_fingerprint(fp_small)["n"]
     rec = oracle.recommend(fp_med, fn_name="job")
@@ -286,15 +277,11 @@ def test_hybrid_epsilon_greedy_explore_vs_exploit(tmp_path):
 
 
 def test_real_consumer_mi_scorer_selection(tmp_path):
-    """Wire ParamOracle around the MI-scorer choice and prove it learns to
-    recommend ``cmim`` on a redundant-signal fingerprint (per L83: CMIM is
-    the conditional/redundancy-aware mechanism). This is the L99 Meta
-    FE-recommender foundation in miniature.
+    """Wire ParamOracle around the MI-scorer choice and prove it learns to recommend ``cmim`` on a redundant-signal fingerprint (per L83: CMIM is the
+    conditional/redundancy-aware mechanism). This is the L99 Meta FE-recommender foundation in miniature.
 
-    We define the objective as a *quality* score (maximize), where on a
-    redundant dataset ``cmim`` (redundancy-aware) earns a higher quality
-    than ``plug_in`` (marginal). The oracle should then recommend ``cmim``
-    for a fresh redundant fingerprint, and ``plug_in`` for a clean one.
+    We define the objective as a *quality* score (maximize), where on a redundant dataset ``cmim`` (redundancy-aware) earns a higher quality than ``plug_in``
+    (marginal). The oracle should then recommend ``cmim`` for a fresh redundant fingerprint, and ``plug_in`` for a clean one.
     """
     redundant = _make_dataset(2000, 8, seed=50, redundant=True)
     clean = _make_dataset(2000, 8, seed=51, redundant=False)
@@ -323,8 +310,7 @@ def test_real_consumer_mi_scorer_selection(tmp_path):
     )
 
     def select_features(x, scorer="plug_in"):
-        # Simulate: cmim shines when redundancy is high (it conditions on
-        # already-selected features); plug_in is fine on clean signals.
+        # Simulate: cmim shines when redundancy is high (it conditions on already-selected features); plug_in is fine on clean signals.
         """Select features."""
         fp = default_fingerprint((x,), {})
         redundancy = fp["mean_abs_corr"]

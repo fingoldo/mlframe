@@ -129,11 +129,9 @@ def test_f7_seasonal_residual_registered_recurrent():
 
 
 def test_f3_carve_inner_eval_split_random_state_changes_group_carve():
-    """F3 mechanism check: _carve_inner_eval_split's GROUP path (the one _compute_oof_with_external_holdout
-    calls) must produce a different eval-group carve for a different random_state. The group-blind tail-cut
-    path is deterministic by design (not random_state-dependent) -- only the group path is affected by F3,
-    and >=1000 rows + >=4 groups are required to even enter it (below either threshold the function
-    short-circuits to a fixed split with no fit_mask at all)."""
+    """F3 mechanism check: _carve_inner_eval_split's GROUP path (the one _compute_oof_with_external_holdout calls) must produce a different eval-group carve for a
+    different random_state. The group-blind tail-cut path is deterministic by design (not random_state-dependent) -- only the group path is affected by F3, and
+    >=1000 rows + >=4 groups are required to even enter it (below either threshold the function short-circuits to a fixed split with no fit_mask at all)."""
     from mlframe.training.composite.ensemble import _carve_inner_eval_split
 
     rng = np.random.default_rng(0)
@@ -164,9 +162,8 @@ def test_f3_external_holdout_oof_end_to_end_group_carve_varies_with_random_state
 
     component = LinearRegression().fit(X_train, y_train)
 
-    # Both calls must not raise, and (mechanism already pinned directly above) internally route a
-    # DIFFERENT random_state into the group carve -- this end-to-end call just confirms the public API
-    # accepts group_ids alongside external_holdout_* without erroring, per F3's fix wiring.
+    # Both calls must not raise, and (mechanism already pinned directly above) internally route a DIFFERENT random_state into the group carve -- this end-to-end call
+    # just confirms the public API accepts group_ids alongside external_holdout_* without erroring, per F3's fix wiring.
     for rs in (0, 12345):
         _oof_matrix, _oof_y, names = compute_oof_holdout_predictions(
             component_models=[component],
@@ -253,9 +250,8 @@ def test_f5_predict_quantile_reports_y_clip_hits():
     from sklearn.base import BaseEstimator, RegressorMixin
 
     class _BlowupQuantileInner(BaseEstimator, RegressorMixin):
-        """Inner whose quantile head returns a T far outside the y-clip envelope, forcing predict_quantile's
-        np.clip(y_col, low, high) to actually fire (mirrors this repo's own
-        tests/training/composite/estimator/test_composite_estimator_quantile_parity.py pattern)."""
+        """Inner whose quantile head returns a T far outside the y-clip envelope, forcing predict_quantile's np.clip(y_col, low, high) to actually fire (mirrors this
+        repo's own tests/training/composite/estimator/test_composite_estimator_quantile_parity.py pattern)."""
 
         def fit(self, X, y, **kw):
             """Fit."""
@@ -277,11 +273,9 @@ def test_f5_predict_quantile_reports_y_clip_hits():
     X = pd.DataFrame({"base": base})
 
     est = CompositeTargetEstimator(base_estimator=_BlowupQuantileInner(), transform_name="diff", base_column="base")
-    # The soft base-shrink OOD guard (own coverage: test_biz_val_soft_base_shrink.py, commit 1b621c29d)
-    # soft-clips an out-of-range predict-time base toward the fit envelope BEFORE the inverse, so the
-    # deliberately-huge base below would land back inside the y-clip envelope and never exercise the
-    # y-clip counting this test targets. Disable it here to isolate the y-clip-hit-counting arithmetic,
-    # same convention as test_composite_polish_refinement.py's diff_quantile inversion test.
+    # The soft base-shrink OOD guard (own coverage: test_biz_val_soft_base_shrink.py, commit 1b621c29d) soft-clips an out-of-range predict-time base toward the fit
+    # envelope BEFORE the inverse, so the deliberately-huge base below would land back inside the y-clip envelope and never exercise the y-clip counting this test
+    # targets. Disable it here to isolate the y-clip-hit-counting arithmetic, same convention as test_composite_polish_refinement.py's diff_quantile inversion test.
     est.soft_base_shrink = False
     est.fit(X, y)
 

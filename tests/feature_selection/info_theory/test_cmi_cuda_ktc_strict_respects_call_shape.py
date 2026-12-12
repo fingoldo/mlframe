@@ -1,13 +1,10 @@
 """Regression test for ``cmi_use_cuda``'s STRICT check (2026-07-11 fix).
 
-``_cmi_cuda._should_use_cuda`` passes its OWN call shape (``n``, ``p``) to ``fe_gpu_strict_enabled`` so a
-late-round call with a shrunk candidate count (small ``p``) correctly DECLINES STRICT even when the overall
-fit is huge -- the per-call work floor (``n*p >= 1_000_000 and p >= 64``) exists specifically to stop STRICT
-forcing a trivially small dispatch onto the GPU. When that call declines, ``_should_use_cuda`` falls through
-to the KTC crossover, ``cmi_use_cuda(n, p)`` -- which used to call ``fe_gpu_strict_enabled()`` with NO
-arguments. Since the floor is a no-op whenever ``n``/``p`` are omitted, this silently RE-APPROVED the exact
-small-p call the caller had just correctly declined, defeating the floor entirely for any call that reached
-this fallback under STRICT.
+``_cmi_cuda._should_use_cuda`` passes its OWN call shape (``n``, ``p``) to ``fe_gpu_strict_enabled`` so a late-round call with a shrunk candidate count (small
+``p``) correctly DECLINES STRICT even when the overall fit is huge -- the per-call work floor (``n*p >= 1_000_000 and p >= 64``) exists specifically to stop
+STRICT forcing a trivially small dispatch onto the GPU. When that call declines, ``_should_use_cuda`` falls through to the KTC crossover, ``cmi_use_cuda(n, p)``
+-- which used to call ``fe_gpu_strict_enabled()`` with NO arguments. Since the floor is a no-op whenever ``n``/``p`` are omitted, this silently RE-APPROVED the
+exact small-p call the caller had just correctly declined, defeating the floor entirely for any call that reached this fallback under STRICT.
 
 Fixed by passing ``n``/``p`` through here too, matching the caller's own usage.
 """
@@ -25,9 +22,8 @@ def _isolate(monkeypatch):
     """Helper that isolate."""
     monkeypatch.delenv("MLFRAME_FE_GPU_STRICT", raising=False)
     monkeypatch.delenv("MLFRAME_FE_GPU_STRICT_AUTO_MIN_N", raising=False)
-    # ``gpu_globally_disabled()`` (consulted downstream of the mocked ``_cuda_usable``) otherwise
-    # silently overrides ``_cuda_usable``'s mock whenever the ambient CI/host env carries the off-switch --
-    # see the identical fixture in test_batch_pair_mi_gpu_vram_guard.py for the full root-cause writeup.
+    # ``gpu_globally_disabled()`` (consulted downstream of the mocked ``_cuda_usable``) otherwise silently overrides ``_cuda_usable``'s mock whenever the ambient
+    # CI/host env carries the off-switch -- see the identical fixture in test_batch_pair_mi_gpu_vram_guard.py for the full root-cause writeup.
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     monkeypatch.delenv("MLFRAME_DISABLE_GPU", raising=False)
     _strict_mod.clear_auto_fit_n()

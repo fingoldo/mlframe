@@ -2,11 +2,10 @@
 
 Run: ``python -m mlframe.models._benchmarks.bench_additive_interaction_diagnostic``
 
-Cost is dominated by ``2 * n_folds`` LightGBM fits (one full-interaction, one additive-only per fold),
-inherent to the diagnostic's comparison methodology. The opt-in ``per_feature_report`` path adds
-``2 * n_features * n_folds`` further fits (one full + one additive retrain per dropped feature per fold), so
-it is benchmarked separately at a deliberately small ``n_features`` -- LOFO cost scales linearly with feature
-count and is not meant for wide feature sets in one call.
+Cost is dominated by ``2 * n_folds`` LightGBM fits (one full-interaction, one additive-only per fold), inherent to the diagnostic's comparison methodology. The
+opt-in ``per_feature_report`` path adds ``2 * n_features * n_folds`` further fits (one full + one additive retrain per dropped feature per fold), so it is
+benchmarked separately at a deliberately small ``n_features`` -- LOFO cost scales linearly with feature count and is not meant for wide feature sets in one
+call.
 """
 from __future__ import annotations
 

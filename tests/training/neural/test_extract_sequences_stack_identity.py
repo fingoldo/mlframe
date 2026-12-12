@@ -1,9 +1,7 @@
 """Identity-pin for the extract_sequences bulk-stack fast path.
 
-extract_sequences has an equal-length fast path (one np.asarray per column over
-the whole list-of-lists + a single np.stack) with a per-row fallback for ragged
-sequence lengths. Both paths must yield bit-identical float32 (seq_len, n_cols)
-arrays in column order. These tests pin both branches.
+extract_sequences has an equal-length fast path (one np.asarray per column over the whole list-of-lists + a single np.stack) with a per-row fallback for ragged
+sequence lengths. Both paths must yield bit-identical float32 (seq_len, n_cols) arrays in column order. These tests pin both branches.
 """
 
 from __future__ import annotations

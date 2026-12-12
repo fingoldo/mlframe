@@ -2,11 +2,9 @@
 
 Iter 96 mechanism. Agent C #4 ranked.
 
-For regression: K=7 thresholds at {0.1, 0.25, ..., 0.9}; fit K OOF binary classifiers for 1{y > t_k}.
-For binary: K=3 stratified sub-population classifiers.
+For regression: K=7 thresholds at {0.1, 0.25, ..., 0.9}; fit K OOF binary classifiers for 1{y > t_k}. For binary: K=3 stratified sub-population classifiers.
 
-Per query emit 5 features: max(p_k), entropy of (p_k), monotonicity-violations count, mean(p_k),
-quantile-y-prediction (interpolated rank).
+Per query emit 5 features: max(p_k), entropy of (p_k), monotonicity-violations count, mean(p_k), quantile-y-prediction (interpolated rank).
 """
 from __future__ import annotations
 import logging
@@ -68,18 +66,15 @@ def compute_multi_threshold_ordinal_features(
             preds = np.zeros((Xq_s.shape[0], 3), dtype=np.float32)
             m_base = lgb.LGBMClassifier(n_estimators=30, max_depth=3, learning_rate=0.1, random_state=int(fold_seed), verbose=-1, n_jobs=-1).fit(Xt_s, y_t.astype(np.int32))
             importances = m_base.feature_importances_
-            # lexsort with feature-index tiebreak so tied
-            # LGB feature_importances_ (often rounded to ints) give deterministic
-            # top-3 across runs.
+            # lexsort with feature-index tiebreak so tied LGB feature_importances_ (often rounded to ints) give deterministic top-3 across runs.
             _imp = np.asarray(importances)
             top3 = np.lexsort((-np.arange(len(_imp)), _imp))[-3:]
             for i, j in enumerate(top3):
                 median_j = float(np.median(Xt_s[:, j]))
                 target = ((y_t > 0.5) & (Xt_s[:, j] > median_j)).astype(np.int32)
-                # Guard both extremes like the regression branch above: analytically target.sum() ==
-                # target.shape[0] can't happen today (a median-split AND condition bounds the positive
-                # count below half the rows), but a future threshold-logic change could make it possible
-                # -- fitting LGBMClassifier on a single-class target raises, so guard defensively.
+                # Guard both extremes like the regression branch above: analytically target.sum() == target.shape[0] can't happen today (a median-split AND condition bounds the
+                # positive count below half the rows), but a future threshold-logic change could make it possible -- fitting LGBMClassifier on a single-class target raises, so
+                # guard defensively.
                 if target.sum() == 0 or target.sum() == target.shape[0]:
                     preds[:, i] = float(target.mean())
                     continue
@@ -98,10 +93,9 @@ def compute_multi_threshold_ordinal_features(
             # Binary thresholds are sub-population indicators (y=1 & x_j > median), which are not nested, so counting adjacent increases has no
             # ordinal meaning. NaN instead of a misleading count (09-F20).
             n_violations = np.full(preds.shape[0], np.nan, dtype=np.float32)
-        # Quantile-y-prediction: interpolated rank where p crosses 0.5. Vectorised: np.argmax on a
-        # boolean array returns the FIRST True index (matching the per-row np.where(...)[0][0] this
-        # replaced), but also returns 0 on an all-False row (no crossing) -- the has_cross mask
-        # overrides those rows to preds.shape[1], matching the original per-row fallback exactly.
+        # Quantile-y-prediction: interpolated rank where p crosses 0.5. Vectorised: np.argmax on a boolean array returns the FIRST True index (matching the per-row
+        # np.where(...)[0][0] this replaced), but also returns 0 on an all-False row (no crossing) -- the has_cross mask overrides those rows to preds.shape[1], matching
+        # the original per-row fallback exactly.
         below_half = preds < 0.5
         has_cross = below_half.any(axis=1)
         first_cross = np.argmax(below_half, axis=1)

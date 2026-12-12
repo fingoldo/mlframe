@@ -1,17 +1,15 @@
 """biz_value: harder variants of the 3-way XOR hidden among noise.
 
-Companion to ``test_biz_value_mrmr_xor3_noise.py``, which uses a pure ``x1 XOR x2 XOR x3``
-and ``x1*x2*x3``. Those are too easy: MRMR's FE builds the exact composite. The cases here
-break that shortcut:
+Companion to ``test_biz_value_mrmr_xor3_noise.py``, which uses a pure ``x1 XOR x2 XOR x3`` and ``x1*x2*x3``. Those are too easy: MRMR's FE builds the exact
+composite. The cases here break that shortcut:
 
 * ``noise_leak``:   the target also carries a linear term from a noise column.
 * ``mixed_types``:  one binary operand, two continuous operands thresholded at zero.
 * ``exp_transform``: ``y = x1 * x2 * exp(x3)``, so no polynomial composite is exact.
 * ``correlated_decoys``: 30 columns, each a noisy copy of one operand, sit next to 100 noise columns.
 
-Contract for every case and every seed: default MRMR must select all three operands, raw or
-named inside a composite. Decoy-named features do not count. Feature names avoid
-underscore-separated operand tokens so ``_operands_named`` cannot match a decoy by accident.
+Contract for every case and every seed: default MRMR must select all three operands, raw or named inside a composite. Decoy-named features do not count. Feature
+names avoid underscore-separated operand tokens so ``_operands_named`` cannot match a decoy by accident.
 """
 
 from __future__ import annotations

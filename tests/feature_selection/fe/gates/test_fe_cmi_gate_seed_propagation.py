@@ -1,11 +1,8 @@
 """Regression: the FE conditional-MI redundancy gate must seed its permutation null from
-the user's ``random_seed`` (the canonical param), not from ``random_state`` (which defaults
-to ``None`` -> ``0``). Pre-fix, ``materialise_and_finalise_fe_candidates`` passed
-``seed=int(getattr(self, "random_state", 0) or 0)``: a user setting only ``random_seed`` got
-the gate seeded 0 on every fit, and two MRMRs with different ``random_seed`` shared an
-identical gate null. The existing CMI-gate suite calls ``apply_cmi_redundancy_gate`` directly
-with an explicit ``seed=`` so the wiring bug was invisible; this test drives the seed THROUGH
-``MRMR.fit``.
+the user's ``random_seed`` (the canonical param), not from ``random_state`` (which defaults to ``None`` -> ``0``). Pre-fix,
+``materialise_and_finalise_fe_candidates`` passed ``seed=int(getattr(self, "random_state", 0) or 0)``: a user setting only ``random_seed`` got the gate seeded 0
+on every fit, and two MRMRs with different ``random_seed`` shared an identical gate null. The existing CMI-gate suite calls ``apply_cmi_redundancy_gate``
+directly with an explicit ``seed=`` so the wiring bug was invisible; this test drives the seed THROUGH ``MRMR.fit``.
 """
 
 from __future__ import annotations
@@ -35,8 +32,7 @@ def _fe_world(seed: int, n: int = 4000):
 
 
 def _capture_gate_seeds(monkeypatch):
-    """Patch the gate (imported in-body by the FE step) to record every ``seed`` it receives,
-    delegating to the real implementation so the fit proceeds normally."""
+    """Patch the gate (imported in-body by the FE step) to record every ``seed`` it receives, delegating to the real implementation so the fit proceeds normally."""
     seen: list[int] = []
     real = _gate_mod.apply_cmi_redundancy_gate
 

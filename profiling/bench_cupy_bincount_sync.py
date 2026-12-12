@@ -1,14 +1,10 @@
 """Isolated microbench (Q2): cupy bincount on the FE-MI flat-index workload.
 
-The scene MRMR sampler shows ~26% of fit-wall in cupy ``bincount`` -- but that
-is NOT the histogram kernel: ``cupy.bincount`` runs TWO synchronizing host-blocking
-validations on every call (``(x < 0).any()`` non-negativity check + ``cupy.max(x)``
-to size the output), even though batch_mi_with_noise_gate_cupy already KNOWS the
-output size (``minlength = rows*total_size``) and constructs the indices to be
-non-negative by construction. This bench measures the win from calling cupy's
-internal ``_bincount_kernel`` directly into a pre-zeroed array of the known size,
-skipping both syncs. Output counts are BYTE-IDENTICAL (same kernel) so the
-downstream integer MI reduction is unchanged.
+The scene MRMR sampler shows ~26% of fit-wall in cupy ``bincount`` -- but that is NOT the histogram kernel: ``cupy.bincount`` runs TWO synchronizing
+host-blocking validations on every call (``(x < 0).any()`` non-negativity check + ``cupy.max(x)`` to size the output), even though batch_mi_with_noise_gate_cupy
+already KNOWS the output size (``minlength = rows*total_size``) and constructs the indices to be non-negative by construction. This bench measures the win from
+calling cupy's internal ``_bincount_kernel`` directly into a pre-zeroed array of the known size, skipping both syncs. Output counts are BYTE-IDENTICAL (same
+kernel) so the downstream integer MI reduction is unchanged.
 
 Run with ONE python process at a time (RAM/VRAM-tight box).
 """

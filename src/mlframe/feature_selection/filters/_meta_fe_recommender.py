@@ -1,9 +1,7 @@
 """Layer 99 — META FE-RECOMMENDER: turn ~50 opt-in ``fe_*`` flags into 1 auto mode.
 
-MRMR ships ~50 opt-in feature-engineering generators (Layers 33-95), each one a
-master ``fe_*_enable`` flag that helps ONLY on a specific data shape and adds
-compute everywhere else. Users who don't read the docstrings don't know which to
-turn on, so in practice the entire FE zoo stays off and the wins go unrealised.
+MRMR ships ~50 opt-in feature-engineering generators (Layers 33-95), each one a master ``fe_*_enable`` flag that helps ONLY on a specific data shape and adds
+compute everywhere else. Users who don't read the docstrings don't know which to turn on, so in practice the entire FE zoo stays off and the wins go unrealised.
 
 This module closes that gap with TWO complementary layers, both built ON the
 Layer-98 Param-Oracle (:mod:`mlframe.utils._param_oracle`):
@@ -11,22 +9,16 @@ Layer-98 Param-Oracle (:mod:`mlframe.utils._param_oracle`):
 A. **Rule-based cold-start recommender** (:func:`recommend_fe_flags_by_rules`)
    Cheaply fingerprints ``(X, y)`` - reusing Param-Oracle's
    :func:`default_fingerprint` plus a handful of FE-relevant structural
-   detectors (int-as-cat group columns, object/category cats, a time+entity
-   pair, NaN rate, continuous structure) - and maps each matched precondition
-   to the master flag(s) of the generator(s) that pay off on that shape. Needs
-   NO history; it is the cold-start prior.
+   detectors (int-as-cat group columns, object/category cats, a time+entity pair, NaN rate, continuous structure) - and maps each matched precondition to the
+   master flag(s) of the generator(s) that pay off on that shape. Needs NO history; it is the cold-start prior.
 
 B. **Param-Oracle-backed learned recommender** (:class:`MetaFERecommender`)
-   Wraps (A) as its cold-start fallback and layers a :class:`ParamOracle` keyed
-   on the dataset fingerprint over it. ``fit_observe(X, y, flags_used,
-   cv_score)`` records which flag-set scored what on which fingerprint;
-   ``recommend(X, y)`` returns the learned best flag-set once enough confident
-   history exists for that fingerprint, else falls back to the rules. The
-   learned layer therefore IMPROVES on the static rules over time as more
-   datasets are seen, without ever doing worse than the cold-start prior.
+   Wraps (A) as its cold-start fallback and layers a :class:`ParamOracle` keyed on the dataset fingerprint over it. ``fit_observe(X, y, flags_used, cv_score)``
+   records which flag-set scored what on which fingerprint; ``recommend(X, y)`` returns the learned best flag-set once enough confident history exists for that
+   fingerprint, else falls back to the rules. The learned layer therefore IMPROVES on the static rules over time as more datasets are seen, without ever doing
+   worse than the cold-start prior.
 
-KEY CONSTRAINT (inherited from Param-Oracle): the learned store is STAT-ONLY -
-only scalar fingerprint stats, the flag-set, and the CV score touch disk; raw
+KEY CONSTRAINT (inherited from Param-Oracle): the learned store is STAT-ONLY - only scalar fingerprint stats, the flag-set, and the CV score touch disk; raw
 arrays never do.
 """
 from __future__ import annotations
@@ -45,10 +37,8 @@ from mlframe.utils import (
 
 logger = logging.getLogger(__name__)
 
-# The master ``fe_*_enable`` flags this recommender reasons about. Sub-knobs
-# (cols / top_k / periods) are left at their auto-detect defaults; the master
-# switch is the only thing a 1-knob user needs flipped. Names verified against
-# the MRMR ctor signature (mrmr.py).
+# The master ``fe_*_enable`` flags this recommender reasons about. Sub-knobs (cols / top_k / periods) are left at their auto-detect defaults; the master switch is
+# the only thing a 1-knob user needs flipped. Names verified against the MRMR ctor signature (mrmr.py).
 FE_GROUP_FLAGS = (
     "fe_grouped_agg_enable",
     "fe_composite_group_agg_enable",
@@ -67,10 +57,8 @@ FE_NUMERIC_DECOMPOSE_FLAG = "fe_numeric_decompose_enable"
 FE_MODULAR_FLAG = "fe_modular_enable"
 FE_CAT_NUM_INTERACTION_FLAG = "fe_cat_num_interaction_enable"
 
-# Full universe of master flags this recommender can toggle. The rule
-# recommender always returns a dict over THIS exact key-set (all False unless a
-# precondition fired) so callers / the Param-Oracle param_space see a stable,
-# complete flag vector.
+# Full universe of master flags this recommender can toggle. The rule recommender always returns a dict over THIS exact key-set (all False unless a precondition
+# fired) so callers / the Param-Oracle param_space see a stable, complete flag vector.
 ALL_FE_MASTER_FLAGS = (
     FE_GROUP_FLAGS
     + FE_CAT_FLAGS
@@ -85,8 +73,7 @@ ALL_FE_MASTER_FLAGS = (
     )
 )
 
-# Detector thresholds. Int-as-cat group cardinality band mirrors the existing
-# ``detect_group_column_candidates`` heuristic (min_unique=3, max_unique=500).
+# Detector thresholds. Int-as-cat group cardinality band mirrors the existing ``detect_group_column_candidates`` heuristic (min_unique=3, max_unique=500).
 _GROUP_MIN_CARD = 3
 _GROUP_MAX_CARD = 500
 _MISSINGNESS_MIN_RATE = 0.01
@@ -99,23 +86,19 @@ _HEAVY_SKEW = 1.0
 # ---------------------------------------------------------------------------
 
 def _fe_structure(X, y=None) -> dict:
-    """Detect FE-relevant structure of ``X`` cheaply. Returns a dict of bools /
-    small scalars used by the rule recommender. Never raises; degrades to an
-    all-False structure on un-introspectable inputs.
+    """Detect FE-relevant structure of ``X`` cheaply. Returns a dict of bools / small scalars used by the rule recommender. Never raises; degrades to an all-False
+    structure on un-introspectable inputs.
 
     Detected:
-      * ``int_as_cat_group``: at least one numeric column whose distinct-count
-        sits in ``[3, 500]`` (a plausible group key).
+      * ``int_as_cat_group``: at least one numeric column whose distinct-count sits in ``[3, 500]`` (a plausible group key).
       * ``object_cat``: at least one object/category/string column.
       * ``n_cat``: count of categorical-ish columns (object + int-as-cat).
       * ``time_col``: at least one monotone-ish int or datetime column.
       * ``entity_col``: at least one int-as-cat column (a plausible entity key).
       * ``max_nan_rate``: highest per-column NaN fraction.
       * ``has_continuous``: at least one high-cardinality numeric column.
-      * ``heavy_structure``: a continuous column with heavy tails / skew
-        (non-Gaussian -> non-linear interactions worth orthogonal-basis FE).
-      * ``anchored_numeric``: a numeric column with many repeated discrete-ish
-        values (rounding anchors / encoded ids -> decompose / modular FE).
+      * ``heavy_structure``: a continuous column with heavy tails / skew (non-Gaussian -> non-linear interactions worth orthogonal-basis FE).
+      * ``anchored_numeric``: a numeric column with many repeated discrete-ish values (rounding anchors / encoded ids -> decompose / modular FE).
     """
     import numpy as np
 
@@ -185,9 +168,8 @@ def _fe_structure(X, y=None) -> dict:
                 if abs(skew) > _HEAVY_SKEW or exkurt > _HEAVY_KURTOSIS:
                     out["heavy_structure"] = True
 
-            # Anchored / discrete-pattern numeric: cardinality far below row
-            # count (many repeats) yet not a low-card group -> rounding anchors
-            # or encoded ids that decompose / modular FE can crack.
+            # Anchored / discrete-pattern numeric: cardinality far below row count (many repeats) yet not a low-card group -> rounding anchors or encoded ids that decompose /
+            # modular FE can crack.
             if is_intish and card > _GROUP_MAX_CARD and card < 0.5 * n_finite:
                 out["anchored_numeric"] = True
 
@@ -196,8 +178,7 @@ def _fe_structure(X, y=None) -> dict:
 
 
 def _iter_columns(X):
-    """Yield ``(name, 1d-ndarray)`` per column of a pandas / polars DataFrame or
-    a 2D numpy array. Returns [] on un-introspectable input."""
+    """Yield ``(name, 1d-ndarray)`` per column of a pandas / polars DataFrame or a 2D numpy array. Returns [] on un-introspectable input."""
     import numpy as np
 
     # pandas
@@ -280,10 +261,8 @@ def _skew_kurt(x):
 def recommend_fe_flags_by_rules(X: Any, y: Any = None) -> dict:
     """Cold-start FE-flag recommendation from data shape alone (no history).
 
-    Returns a dict over :data:`ALL_FE_MASTER_FLAGS`; every key is present, value
-    ``True`` iff the generator's data-shape precondition is met. A clean
-    continuous frame with no cats / groups / time / NaNs returns all-False (no
-    spurious enables - the key no-false-positive property the L99 tests pin).
+    Returns a dict over :data:`ALL_FE_MASTER_FLAGS`; every key is present, value ``True`` iff the generator's data-shape precondition is met. A clean continuous
+    frame with no cats / groups / time / NaNs returns all-False (no spurious enables - the key no-false-positive property the L99 tests pin).
 
     Rule table
     ----------
@@ -332,27 +311,23 @@ def recommend_fe_flags_by_rules(X: Any, y: Any = None) -> dict:
 # ---------------------------------------------------------------------------
 
 def _flags_to_combo_key(flags: Mapping[str, bool]) -> tuple:
-    """Stable hashable key for a flag-set: sorted (name, bool) tuple over the
-    full master-flag universe (missing keys default False)."""
+    """Stable hashable key for a flag-set: sorted (name, bool) tuple over the full master-flag universe (missing keys default False)."""
     return tuple(sorted((f, bool(flags.get(f, False))) for f in ALL_FE_MASTER_FLAGS))
 
 
 class MetaFERecommender:
     """Learned FE-flag recommender, built on :class:`ParamOracle`.
 
-    The rule recommender is the cold-start fallback; the oracle learns, per
-    dataset fingerprint, which flag-set earns the best downstream CV score and
-    overrides the rules once it has confident history.
+    The rule recommender is the cold-start fallback; the oracle learns, per dataset fingerprint, which flag-set earns the best downstream CV score and overrides the
+    rules once it has confident history.
 
     Parameters
     ----------
     store_path:
-        Param-Oracle parquet store path. Defaults to a bare filename under the
-        shared Param-Oracle store dir.
+        Param-Oracle parquet store path. Defaults to a bare filename under the shared Param-Oracle store dir.
     min_observations:
-        Confidence gate forwarded to :class:`ParamOracle`. A learned flag-set is
-        only trusted once it has at least this many recorded observations on the
-        matching fingerprint bucket.
+        Confidence gate forwarded to :class:`ParamOracle`. A learned flag-set is only trusted once it has at least this many recorded observations on the matching
+        fingerprint bucket.
     fn_name:
         Logical key under which observations are stored / looked up.
     """
@@ -367,9 +342,8 @@ class MetaFERecommender:
         fn_name: Optional[str] = None,
     ):
         self.fn_name = fn_name if fn_name else self.FN_NAME
-        # param_space declares the toggled flags; combos are the flag-sets we
-        # actually observe (recorded via record(), not swept), so the grid is
-        # only used for the cold caller-default. maximize the CV score.
+        # param_space declares the toggled flags; combos are the flag-sets we actually observe (recorded via record(), not swept), so the grid is only used for the cold
+        # caller-default. maximize the CV score.
         self.oracle = ParamOracle(
             store_path,
             param_space={f: [False, True] for f in ALL_FE_MASTER_FLAGS},
@@ -388,9 +362,8 @@ class MetaFERecommender:
     # ----- observe / learn -----
 
     def fit_observe(self, X, y, flags_used: Mapping[str, bool], cv_score: float, ts: Optional[str] = None) -> None:
-        """Record that ``flags_used`` scored ``cv_score`` (higher = better) on the
-        fingerprint of ``(X, y)``. Future :meth:`recommend` calls on a
-        similar fingerprint learn from this."""
+        """Record that ``flags_used`` scored ``cv_score`` (higher = better) on the fingerprint of ``(X, y)``. Future :meth:`recommend` calls on a similar fingerprint learn
+        from this."""
         fp = self._fingerprint(X, y)
         combo = {f: bool(flags_used.get(f, False)) for f in ALL_FE_MASTER_FLAGS}
         self.oracle.record(
@@ -403,28 +376,23 @@ class MetaFERecommender:
     def recommend(self, X, y=None) -> dict:
         """Best FE flag-set for ``(X, y)``.
 
-        Param-Oracle lookup first: if a confident learned best exists for this
-        fingerprint (exact bucket or near-neighbour), return it. Otherwise fall
-        back to the rule-based cold-start prior. Always returns a dict over
+        Param-Oracle lookup first: if a confident learned best exists for this fingerprint (exact bucket or near-neighbour), return it. Otherwise fall back to the
+        rule-based cold-start prior. Always returns a dict over
         :data:`ALL_FE_MASTER_FLAGS`."""
         fp = self._fingerprint(X, y)
         if not self._has_confident_history(fp):
             return recommend_fe_flags_by_rules(X, y)
         learned = self.oracle.recommend(fp, fn_name=self.fn_name)
-        # ``rules`` is only a per-flag FALLBACK default for whatever ``learned`` is missing (it can
-        # return the bare caller-default first-combo when history is thin) - the full column scan
-        # (incl. skew/kurtosis) is wasted whenever ``learned`` already covers every flag, so only
-        # compute it lazily when a flag is actually absent.
+        # ``rules`` is only a per-flag FALLBACK default for whatever ``learned`` is missing (it can return the bare caller-default first-combo when history is thin) - the
+        # full column scan (incl. skew/kurtosis) is wasted whenever ``learned`` already covers every flag, so only compute it lazily when a flag is actually absent.
         if all(f in learned for f in ALL_FE_MASTER_FLAGS):
             return {f: bool(learned[f]) for f in ALL_FE_MASTER_FLAGS}
         rules = recommend_fe_flags_by_rules(X, y)
         return {f: bool(learned.get(f, rules.get(f, False))) for f in ALL_FE_MASTER_FLAGS}
 
     def _has_confident_history(self, fp: Mapping[str, Any]) -> bool:
-        """True iff the store holds a confident (>= min_observations) row whose
-        fingerprint bucket EXACTLY matches ``fp``'s bucket for this fn. Distinct
-        from the oracle's own k-NN fallback: we only override the rules when we
-        have direct evidence for THIS shape, never a transplanted neighbour."""
+        """True iff the store holds a confident (>= min_observations) row whose fingerprint bucket EXACTLY matches ``fp``'s bucket for this fn. Distinct from the oracle's
+        own k-NN fallback: we only override the rules when we have direct evidence for THIS shape, never a transplanted neighbour."""
         target_key = _stable_bucket_key(fp)
         for r in self.oracle.store.read_rows():
             if r.get("fn_name") != self.fn_name or r.get("host") != self.oracle.host:
@@ -439,8 +407,7 @@ class MetaFERecommender:
 def _stable_bucket_key(fp: Mapping[str, Any]) -> str:
     """Deterministic string key for a bucketized fingerprint, used to test EXACT fingerprint-bucket equality against stored observation rows."""
     import orjson
-    # orjson emits compact output (no spaces), matching the old
-    # ``separators=(",", ":")``; decode to keep the ``str`` return contract.
+    # orjson emits compact output (no spaces), matching the old ``separators=(",", ":")``; decode to keep the ``str`` return contract.
     return orjson.dumps(bucketize_fingerprint(fp), default=str, option=orjson.OPT_SORT_KEYS).decode("utf-8")
 
 

@@ -1,9 +1,7 @@
 """Quick wall-time benchmark for the parallel ``_tiny_model_rerank`` path.
 
-Measures serial (tiny_rerank_n_jobs=1) vs parallel (tiny_rerank_n_jobs=N)
-on a realistic-shape problem: subsample=200k, K kept specs, 1-3 families,
-deterministic LightGBM CV. Shared base/x_matrix arrays mean each parallel
-spec contributes ~1 LightGBM CV worth of work to the threading pool.
+Measures serial (tiny_rerank_n_jobs=1) vs parallel (tiny_rerank_n_jobs=N) on a realistic-shape problem: subsample=200k, K kept specs, 1-3 families,
+deterministic LightGBM CV. Shared base/x_matrix arrays mean each parallel spec contributes ~1 LightGBM CV worth of work to the threading pool.
 
 Usage: python scripts/bench_tiny_rerank_parallel.py
 """
@@ -31,8 +29,7 @@ def build_problem(n: int = 200_000, n_features: int = 12, seed: int = 11):
     cols["base2"] = base2
     for i in range(n_features):
         cols[f"f{i}"] = rng.normal(size=n)
-    # Multiplicative + linear mixture so ratio / logratio / linear_residual
-    # all have signal to recover.
+    # Multiplicative + linear mixture so ratio / logratio / linear_residual all have signal to recover.
     y = (
         base1 * (1.0 + 0.05 * cols["f0"])
         + 0.4 * cols["f1"]

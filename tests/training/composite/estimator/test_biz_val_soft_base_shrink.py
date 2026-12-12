@@ -1,12 +1,10 @@
 """Unit + biz_value + profiling coverage for T2-L soft base-shrink inverse + smart fallback.
 
-The feature lives in ``mlframe.training.composite.estimator._soft_shrink`` and is wired into
-``CompositeTargetEstimator._predict_unclipped``. It guards the base-additive inverse
-(``y = T_hat + alpha*base + beta`` and siblings) against out-of-fit-range base values on unseen-group
+The feature lives in ``mlframe.training.composite.estimator._soft_shrink`` and is wired into ``CompositeTargetEstimator._predict_unclipped``. It guards the
+base-additive inverse (``y = T_hat + alpha*base + beta`` and siblings) against out-of-fit-range base values on unseen-group
 tails: instead of the additive inverse extrapolating and collapsing, the base is soft-clipped toward the
-calibration boundary (smooth, monotone, C1-continuous, no hard clamp), and deeply-OOD rows route to the
-causal-lag failsafe (or the wrapper's ``fallback_predict``). In-range predictions are byte-identical to
-``soft_base_shrink=False``.
+calibration boundary (smooth, monotone, C1-continuous, no hard clamp), and deeply-OOD rows route to the causal-lag failsafe (or the wrapper's
+``fallback_predict``). In-range predictions are byte-identical to ``soft_base_shrink=False``.
 
 cProfile (predict, n=200_000, 30% out-of-range base, linear_residual; after the njit optimization; see
 ``_profile_predict`` below to reproduce):
@@ -16,13 +14,11 @@ cProfile (predict, n=200_000, 30% out-of-range base, linear_residual; after the 
    0.0028  numpy.ufunc.reduce (max/any/sum across t-clip / domain / shrink; pipeline-wide, not isolable)
    0.0017  _soft_shrink.shrink_base   (the fused njit soft-clip kernel)
 
-Optimization applied: the original vectorised ``shrink_base`` (broadcast + fancy-index over (n,K)
-temporaries) was 18.6 ms/call and ~50% of predict tottime. Replacing it with a fused single-pass
-``numba.njit(parallel=True)`` kernel (one loop computes base_eff + the per-row OOR distance, no
-temporaries) cut it to ~1.7 ms/call (~11x) and dropped the whole soft-shrink overhead from 23.5 ms to
-4.5 ms/200k rows -- bit-identical to the retained numpy oracle (``_shrink_base_numpy``). The residual
-cost is unavoidable copies + the inner predict; no further actionable speedup. Soft-shrink runs only when
-enabled AND a base-additive transform AND a fit-range was captured, so every other transform pays nothing.
+Optimization applied: the original vectorised ``shrink_base`` (broadcast + fancy-index over (n,K) temporaries) was 18.6 ms/call and ~50% of predict tottime.
+Replacing it with a fused single-pass ``numba.njit(parallel=True)`` kernel (one loop computes base_eff + the per-row OOR distance, no temporaries) cut it to
+~1.7 ms/call (~11x) and dropped the whole soft-shrink overhead from 23.5 ms to 4.5 ms/200k rows -- bit-identical to the retained numpy oracle
+(``_shrink_base_numpy``). The residual cost is unavoidable copies + the inner predict; no further actionable speedup. Soft-shrink runs only when enabled AND a
+base-additive transform AND a fit-range was captured, so every other transform pays nothing.
 """
 
 from __future__ import annotations
@@ -398,9 +394,8 @@ def test_from_fitted_inner_with_a_base_range_shrinks_deep_ood_rows():
 
 
 def _grouped_unseen_scenario():
-    """Seen groups: base in [0,10], y = 3*base (learned by OLS). Unseen groups: base OOD in [40,60] while
-    the TRUE y saturates near 30 -- so the linear additive inverse over-extrapolates (collapse) while the
-    causal lag 'y_prev' (which tracks the saturated level) stays accurate."""
+    """Seen groups: base in [0,10], y = 3*base (learned by OLS). Unseen groups: base OOD in [40,60] while the TRUE y saturates near 30 -- so the linear additive
+    inverse over-extrapolates (collapse) while the causal lag 'y_prev' (which tracks the saturated level) stays accurate."""
     rng = np.random.default_rng(7)
     ns = 1200
     bs = rng.uniform(0, 10, ns)

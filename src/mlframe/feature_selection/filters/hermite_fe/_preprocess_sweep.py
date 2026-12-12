@@ -49,11 +49,10 @@ def _preprocess_zscore(x):
 
 @njit(cache=True, nogil=True)
 def _minmax_neg1_1_njit(x: np.ndarray):
-    """Fused min/max + [-1, 1] rescale for the clean (non-heavy-tail) min-max preprocessor. One reduction pass + one
-    output pass instead of numpy's np.min + np.max + elementwise (three full passes) on the 1M-row operand. Bit-identical
-    to the numpy body: np.min/np.max are order-independent (loop reproduces them exactly, INCLUDING NaN propagation via
-    the ``nan_seen`` poison so a NaN column yields the same all-NaN z numpy would), and the per-element expression keeps
-    numpy's exact operator order ``2*(x-lo)/span - 1``."""
+    """Fused min/max + [-1, 1] rescale for the clean (non-heavy-tail) min-max preprocessor. One reduction pass + one output pass instead of numpy's np.min + np.max +
+    elementwise (three full passes) on the 1M-row operand. Bit-identical to the numpy body: np.min/np.max are order-independent (loop reproduces them exactly,
+    INCLUDING NaN propagation via the ``nan_seen`` poison so a NaN column yields the same all-NaN z numpy would), and the per-element expression keeps numpy's exact
+    operator order ``2*(x-lo)/span - 1``."""
     n = x.size
     lo = np.inf
     hi = -np.inf

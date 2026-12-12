@@ -1,7 +1,6 @@
 """Partial-dependence, ICE and interaction-strength diagnostics, split out of ``diagnostics_dispatch``.
 
-The parent re-exports every name here; the parent's shared helpers are imported per call because the parent imports this
-module at its own top level.
+The parent re-exports every name here; the parent's shared helpers are imported per call because the parent imports this module at its own top level.
 """
 
 from __future__ import annotations
@@ -41,9 +40,8 @@ def render_pdp_ice_diagnostic(
 ) -> bool:
     """PDP/ICE for the top feature-importance features. Default-ON when a fitted model + feature frame are present.
 
-    The composer subsamples rows to ``sample`` before any predict, so cost is ``grid`` predicts independent of n
-    (RAM-safe on 100GB frames -- the carrier frame is never copied, only a row view is sampled inside the composer).
-    Skips cheaply when the model cannot predict, the frame is empty, or no features can be ranked.
+    The composer subsamples rows to ``sample`` before any predict, so cost is ``grid`` predicts independent of n (RAM-safe on 100GB frames -- the carrier frame is
+    never copied, only a row view is sampled inside the composer). Skips cheaply when the model cannot predict, the frame is empty, or no features can be ranked.
     """
     from .diagnostics_dispatch import _column_names, _record, _record_path, _save_spec
     charts = metrics_dict.setdefault("charts", {"saved": [], "failed": []}) if isinstance(metrics_dict, dict) else None
@@ -130,14 +128,12 @@ def render_pdp_2d_diagnostic(
 def _interaction_cost_within_budget(model: Any, df: Any, k: int, grid: int, sample: int, max_seconds: float) -> bool:
     """Project the H-statistic 2-D PDP cost from one timed predict and compare to ``max_seconds``.
 
-    The dominant work is ``C(k,2)`` 2-D PDP surfaces at ``grid^2`` predict-batches of ``sample`` rows each, plus ``k``
-    1-D PDPs at ``grid`` batches. One predict on the sample gives the per-batch latency; the projection is model-agnostic
-    (a slow deep net self-skips, a fast tree runs).
+    The dominant work is ``C(k,2)`` 2-D PDP surfaces at ``grid^2`` predict-batches of ``sample`` rows each, plus ``k`` 1-D PDPs at ``grid`` batches. One predict on
+    the sample gives the per-batch latency; the projection is model-agnostic (a slow deep net self-skips, a fast tree runs).
 
-    A failure inside the probe INFRASTRUCTURE (row count, subsetting) allows the render, because the render is
-    best-effort and swallows its own errors. A failure of the model's own ``predict`` does not: a model that cannot
-    predict on a clean sample cannot produce a single PDP surface either, so charging it the full budget only buys a
-    slow walk to the same failure.
+    A failure inside the probe INFRASTRUCTURE (row count, subsetting) allows the render, because the render is best-effort and swallows its own errors. A failure of
+    the model's own ``predict`` does not: a model that cannot predict on a clean sample cannot produce a single PDP surface either, so charging it the full budget
+    only buys a slow walk to the same failure.
 
     The probe's OUTPUT is deliberately discarded rather than threaded into the composer. Reusing it would save one
     batch out of ``n_pairs*grid^2 + k*grid`` -- at the defaults (k=8, grid=20) that is 1 of 11,360, under 0.01% of

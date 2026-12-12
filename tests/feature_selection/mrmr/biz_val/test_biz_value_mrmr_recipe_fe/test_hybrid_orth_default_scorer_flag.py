@@ -1,36 +1,21 @@
 """Layer 85 biz_value: ``fe_hybrid_orth_default_scorer`` routing flag.
 
-Layer 84 shipped CMIM hot-path perf optimizations but DID NOT expose the
-"pick the empirically-best scorer in one knob" flag that Layer 83's
-7-dataset showdown justified. Layer 85 closes that gap: a single ctor
-string param routes the Layer 21 hybrid orth-poly univariate basis-
-selection stage through any of the alternate scorers (CMIM / JMIM / TC /
-KSG / copula / dCor / HSIC / auto / ensemble / meta / lasso / elasticnet).
+Layer 84 shipped CMIM hot-path perf optimizations but DID NOT expose the "pick the empirically-best scorer in one knob" flag that Layer 83's 7-dataset showdown
+justified. Layer 85 closes that gap: a single ctor string param routes the Layer 21 hybrid orth-poly univariate basis-selection stage through any of the
+alternate scorers (CMIM / JMIM / TC / KSG / copula / dCor / HSIC / auto / ensemble / meta / lasso / elasticnet).
 
 Contracts pinned
 ----------------
 
-* ``TestDefaultPlugInByteIdentical``: ``default_scorer="plug_in"`` (the
-  default) keeps ``hybrid_orth_features_`` byte-identical to a fit with
-  no flag set. The L85 wiring must not change Layer 21's behaviour when
-  the user does not opt in.
-* ``TestInvalidValueRaises``: an unrecognised scorer string raises
-  ``ValueError`` at fit time with an actionable message listing every
-  accepted value.
-* ``TestCmimRoutingMatchesDirectCmim``: setting
-  ``default_scorer="cmim"`` on a fixture with ``pair_enable=False``
-  produces the same ``hybrid_orth_features_`` support as a direct call
-  to ``hybrid_orth_mi_cmim_fe_with_recipes`` on the same X/y. (i.e. the
-  router is not silently degrading to plug-in.)
-* ``TestCmimAucGteDefault``: on a multi-redundant fixture, AUC of a
-  LogReg trained on ``default_scorer="cmim"``-selected features is
-  >= AUC of the default plug-in selector. (Layer 83's CMIM win is now
-  reachable via a single knob.)
-* ``TestPickleClonePreserveScorerFlag``: ``clone`` + ``pickle``
-  round-trip preserves the ``fe_hybrid_orth_default_scorer`` ctor value.
-* ``TestRecommendDefaultScorer``: ``MRMR.recommend_default_scorer()``
-  returns ``"cmim"`` (the L83 leaderboard winner) without needing an
-  instance.
+* ``TestDefaultPlugInByteIdentical``: ``default_scorer="plug_in"`` (the default) keeps ``hybrid_orth_features_`` byte-identical to a fit with no flag set. The
+  L85 wiring must not change Layer 21's behaviour when the user does not opt in.
+* ``TestInvalidValueRaises``: an unrecognised scorer string raises ``ValueError`` at fit time with an actionable message listing every accepted value.
+* ``TestCmimRoutingMatchesDirectCmim``: setting ``default_scorer="cmim"`` on a fixture with ``pair_enable=False`` produces the same ``hybrid_orth_features_``
+  support as a direct call to ``hybrid_orth_mi_cmim_fe_with_recipes`` on the same X/y. (i.e. the router is not silently degrading to plug-in.)
+* ``TestCmimAucGteDefault``: on a multi-redundant fixture, AUC of a LogReg trained on ``default_scorer="cmim"``-selected features is >= AUC of the default
+  plug-in selector. (Layer 83's CMIM win is now reachable via a single knob.)
+* ``TestPickleClonePreserveScorerFlag``: ``clone`` + ``pickle`` round-trip preserves the ``fe_hybrid_orth_default_scorer`` ctor value.
+* ``TestRecommendDefaultScorer``: ``MRMR.recommend_default_scorer()`` returns ``"cmim"`` (the L83 leaderboard winner) without needing an instance.
 
 NEVER xfail.
 
@@ -60,9 +45,7 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _build_redundant_multi(seed: int, n: int = 2000):
-    """Multi-redundant fixture: x1 quadratic signal, near-copies x_dup_*,
-    x2 secondary signal. Mirrors Layer 74's ``_build_redundant_multi``.
-    """
+    """Multi-redundant fixture: x1 quadratic signal, near-copies x_dup_*, x2 secondary signal. Mirrors Layer 74's ``_build_redundant_multi``."""
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
     x_dup_a = x1 + 0.05 * rng.standard_normal(n)
@@ -93,10 +76,7 @@ from tests.feature_selection._biz_val_synth import _build_linear
 
 
 class TestDefaultPlugInByteIdentical:
-    """``default_scorer="plug_in"`` (the default) keeps the L21 dispatch
-    on the plug-in path, byte-identical to a fit constructed without
-    even mentioning the flag.
-    """
+    """``default_scorer="plug_in"`` (the default) keeps the L21 dispatch on the plug-in path, byte-identical to a fit constructed without even mentioning the flag."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_default_value_is_plug_in(self, seed):
@@ -106,10 +86,7 @@ class TestDefaultPlugInByteIdentical:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_default_off_no_orth_columns(self, seed):
-        """When the master switch ``fe_hybrid_orth_enable`` is off, the
-        ``default_scorer`` flag is inert -- no engineered columns are
-        appended regardless of its value.
-        """
+        """When the master switch ``fe_hybrid_orth_enable`` is off, the ``default_scorer`` flag is inert -- no engineered columns are appended regardless of its value."""
         X, y = _build_linear(seed)
         m = _make_mrmr().fit(X, y)
         added = list(getattr(m, "hybrid_orth_features_", []) or [])
@@ -117,10 +94,7 @@ class TestDefaultPlugInByteIdentical:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_plug_in_explicit_matches_default(self, seed):
-        """A model with ``default_scorer="plug_in"`` (explicit) appends
-        the same hybrid_orth_features_ as a model with no flag set. Both
-        must run the Layer 21 path.
-        """
+        """A model with ``default_scorer="plug_in"`` (explicit) appends the same hybrid_orth_features_ as a model with no flag set. Both must run the Layer 21 path."""
         X, y = _build_redundant_multi(seed, n=1500)
         m_default = _make_mrmr(
             fe_hybrid_orth_enable=True,
@@ -150,9 +124,7 @@ class TestDefaultPlugInByteIdentical:
 
 
 class TestInvalidValueRaises:
-    """An unrecognised scorer string raises ``ValueError`` with an
-    actionable message listing every accepted value.
-    """
+    """An unrecognised scorer string raises ``ValueError`` with an actionable message listing every accepted value."""
 
     def test_invalid_value_raises_with_actionable_message(self):
         """An unrecognised scorer string raises ValueError listing the accepted values."""
@@ -163,8 +135,7 @@ class TestInvalidValueRaises:
         msg = str(exc.value)
         assert "fe_hybrid_orth_default_scorer" in msg
         assert "not_a_real_scorer" in msg
-        # The error message must list the valid values for the caller to
-        # know which knobs are accepted. Spot-check a few canonical ones.
+        # The error message must list the valid values for the caller to know which knobs are accepted. Spot-check a few canonical ones.
         for accepted in ("plug_in", "cmim", "jmim", "ksg"):
             assert accepted in msg, f"error message does not mention valid value {accepted!r}; got msg={msg!r}"
 
@@ -177,16 +148,13 @@ class TestInvalidValueRaises:
         assert "fe_hybrid_orth_default_scorer" in str(exc.value)
 
     def test_every_documented_value_passes_validation(self):
-        """Every entry in ``_VALID_FE_HYBRID_ORTH_DEFAULT_SCORERS``
-        survives the validation check on a tiny X/y. (Catches drift
-        between the constant tuple and the dispatcher branches.)
+        """Every entry in ``_VALID_FE_HYBRID_ORTH_DEFAULT_SCORERS`` survives the validation check on a tiny X/y. (Catches drift between the constant tuple and the
+        dispatcher branches.)
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _build_linear(seed=0)
-        # Use master OFF so we exercise only the validation, not the
-        # dispatcher (some scorers e.g. ksg have heavyweight sklearn
-        # imports we don't need to pay here).
+        # Use master OFF so we exercise only the validation, not the dispatcher (some scorers e.g. ksg have heavyweight sklearn imports we don't need to pay here).
         assert MRMR._VALID_FE_HYBRID_ORTH_DEFAULT_SCORERS
         for scorer in MRMR._VALID_FE_HYBRID_ORTH_DEFAULT_SCORERS:
             m = _make_mrmr(fe_hybrid_orth_default_scorer=scorer)
@@ -202,10 +170,8 @@ class TestInvalidValueRaises:
 
 
 class TestCmimRoutingMatchesDirectCmim:
-    """``default_scorer="cmim"`` with ``pair_enable=False`` must produce
-    the same engineered-column support as a direct call to
-    ``hybrid_orth_mi_cmim_fe_with_recipes`` on the same X/y -- i.e. the
-    dispatcher is not silently dropping to plug-in.
+    """``default_scorer="cmim"`` with ``pair_enable=False`` must produce the same engineered-column support as a direct call to ``hybrid_orth_mi_cmim_fe_with_recipes``
+    on the same X/y -- i.e. the dispatcher is not silently dropping to plug-in.
     """
 
     @pytest.mark.parametrize("seed", (0, 7, 42))
@@ -216,8 +182,7 @@ class TestCmimRoutingMatchesDirectCmim:
         )
 
         X, y = _build_redundant_multi(seed, n=1500)
-        # Direct CMIM call -- same kwargs as the dispatcher in
-        # _mrmr_fit_impl._dispatch_default_scorer.
+        # Direct CMIM call -- same kwargs as the dispatcher in _mrmr_fit_impl._dispatch_default_scorer.
         _, scores_direct, _ = hybrid_orth_mi_cmim_fe_with_recipes(
             X,
             y.to_numpy(),
@@ -236,12 +201,10 @@ class TestCmimRoutingMatchesDirectCmim:
             fe_hybrid_orth_default_scorer="cmim",
         ).fit(X, y)
         routed_added = sorted(list(getattr(m, "hybrid_orth_features_", []) or []))
-        # ``scores_direct`` is a DataFrame: pick the same top_k=2 winners
-        # by descending engineered_mi (already sorted by the scorer).
-        # Note: the scorer's gate floors (min_uplift/min_abs_mi_frac) are
-        # nonzero by default, so it may admit fewer than top_k columns.
-        # The MRMR final selection may drop an engineered column that duplicates a RAW column it kept (x2 and x2__He2 carry the same
-        # information), so the routed set is a subset of the direct scorer's winners rather than equal to their head.
+        # ``scores_direct`` is a DataFrame: pick the same top_k=2 winners by descending engineered_mi (already sorted by the scorer). Note: the scorer's gate floors
+        # (min_uplift/min_abs_mi_frac) are nonzero by default, so it may admit fewer than top_k columns. The MRMR final selection may drop an engineered column that
+        # duplicates a RAW column it kept (x2 and x2__He2 carry the same information), so the routed set is a subset of the direct scorer's winners rather than equal to
+        # their head.
         direct_top = set(scores_direct["engineered_col"].head(2 * 2))
         assert routed_added, f"seed={seed}: the cmim routing appended no engineered column"
         assert set(routed_added) <= direct_top, f"seed={seed}: routed CMIM support left the direct call's winners. routed={routed_added}, direct top={sorted(direct_top)}"
@@ -253,45 +216,34 @@ class TestCmimRoutingMatchesDirectCmim:
 
 
 class TestCmimAucGteDefault:
-    """On a heavily-redundant fixture, LogReg AUC with
-    ``default_scorer="cmim"`` features is >= AUC with default plug-in
-    features (modulo a small tolerance for plug-in noise). This is the
-    biz_value claim from Layer 83 surfaced via the new knob.
+    """On a heavily-redundant fixture, LogReg AUC with ``default_scorer="cmim"`` features is >= AUC with default plug-in features (modulo a small tolerance for plug-in
+    noise). This is the biz_value claim from Layer 83 surfaced via the new knob.
     """
 
     def test_cmim_auc_geq_plug_in_on_redundant_pool(self):
-        """CMIM-routed features give AUC >= plug-in features on a redundant fixture, when both paths draw from
-        the SAME candidate pool.
+        """CMIM-routed features give AUC >= plug-in features on a redundant fixture, when both paths draw from the SAME candidate pool.
 
         Re-framed 2026-08-15 (was "KNOWN FAILURE... NOT xfailed"; root-caused to a test-vs-architecture
         mismatch, not a scorer bug -- see below). Two real, independent fixes landed first:
 
-        1. The ORTH-BASIS UNIVARIATE PROTECTION re-add block's self-limit #1 required the basis's raw source to
-           have already survived the MI screen (``x2 in selected_vars``) before considering re-adding
-           ``x2__He2`` -- but on this fixture the screen instead selects a fused composite that swallows both
-           ``x1``/``x2`` without ``x2`` itself ever entering ``selected_vars``; the raw operand is only
-           re-attached LATER by the independent EMIT-BOTH pass, after this block already finalised
-           ``hybrid_orth_features_``. Self-limit #1 now only requires a resolvable source, relying on the
-           already-honest self-limit #2 (held-out linear-fit lift over the design) -- verified live it now
-           re-adds ``x2__He2``/``x1__He2`` on the seeds where they are NOT already subsumed by the selected
-           composite (see ``_friend_graph_and_redundancy/_group2.py``).
-        2. ``hybrid_orth_mi_cmim_fe`` never passed ``y`` to ``generate_univariate_basis_features``, unlike its
-           plug-in sibling ``hybrid_orth_mi_fe`` -- so CMIM's own signal-adaptive basis routing silently fell
-           back to moment-based routing (see ``_orthogonal_cmim_fe.py``).
+        1. The ORTH-BASIS UNIVARIATE PROTECTION re-add block's self-limit #1 required the basis's raw source to have already survived the MI screen (``x2 in
+           selected_vars``) before considering re-adding ``x2__He2`` -- but on this fixture the screen instead selects a fused composite that swallows both ``x1``/``x2``
+           without ``x2`` itself ever entering ``selected_vars``; the raw operand is only re-attached LATER by the independent EMIT-BOTH pass, after this block already
+           finalised ``hybrid_orth_features_``. Self-limit #1 now only requires a resolvable source, relying on the already-honest self-limit #2 (held-out linear-fit lift
+           over the design) -- verified live it now re-adds ``x2__He2``/``x1__He2`` on the seeds where they are NOT already subsumed by the selected composite (see
+           ``_friend_graph_and_redundancy/_group2.py``).
+        2. ``hybrid_orth_mi_cmim_fe`` never passed ``y`` to ``generate_univariate_basis_features``, unlike its plug-in sibling ``hybrid_orth_mi_fe`` -- so CMIM's own
+           signal-adaptive basis routing silently fell back to moment-based routing (see ``_orthogonal_cmim_fe.py``).
 
-        The REMAINING gap on seed=101 (CMIM AUC 0.48, near-random) traced to something else entirely: the
-        default-on Fourier "extra basis" family is architecturally gated to ``plug_in`` ROUTING ONLY
-        (``_fe_stage_cascade_early_a.py``: "the Fourier extra basis is a plug-in-path addition... adding it
-        under alternate routing would emit columns the routed scorer never selected and diverge from a direct
-        call to that scorer") -- a deliberate, documented design choice so a non-default scorer's result stays
-        faithful to "a direct call to that scorer," not a bug. ``_build_redundant_multi``'s seed=101 draw
-        happens to encode its recoverable signal as a periodic (sin/cos) structure that ONLY the plug-in-gated
-        Fourier family can capture -- CMIM was never even offered those candidates, by design. Comparing CMIM
-        against a plug-in fit that gets a bonus candidate family CMIM structurally cannot see is not a fair
-        same-scorer comparison; it was silently mixing "CMIM's own selection quality" with "does this fixture
-        happen to need the one extra family only plug-in gets." Disabling that Fourier family on BOTH sides
-        (``fe_univariate_fourier_enable=False``) restores an apples-to-apples candidate pool matching the
-        documented contract, without touching the (real, validated) fixes above.
+        The REMAINING gap on seed=101 (CMIM AUC 0.48, near-random) traced to something else entirely: the default-on Fourier "extra basis" family is architecturally
+        gated to ``plug_in`` ROUTING ONLY (``_fe_stage_cascade_early_a.py``: "the Fourier extra basis is a plug-in-path addition... adding it under alternate routing
+        would emit columns the routed scorer never selected and diverge from a direct call to that scorer") -- a deliberate, documented design choice so a non-default
+        scorer's result stays faithful to "a direct call to that scorer," not a bug. ``_build_redundant_multi``'s seed=101 draw happens to encode its recoverable signal
+        as a periodic (sin/cos) structure that ONLY the plug-in-gated Fourier family can capture -- CMIM was never even offered those candidates, by design. Comparing
+        CMIM against a plug-in fit that gets a bonus candidate family CMIM structurally cannot see is not a fair same-scorer comparison; it was silently mixing "CMIM's
+        own selection quality" with "does this fixture happen to need the one extra family only plug-in gets." Disabling that Fourier family on BOTH sides
+        (``fe_univariate_fourier_enable=False``) restores an apples-to-apples candidate pool matching the documented contract, without touching the (real, validated)
+        fixes above.
         """
         aucs_plug, aucs_cmim = [], []
         for s in (1, 7, 13, 42, 101, 202):
@@ -326,13 +278,10 @@ class TestCmimAucGteDefault:
                 fe_univariate_fourier_enable=False,
             ).fit(X_tr, y_tr)
             cmim_added = list(getattr(m_cmim, "hybrid_orth_features_", []) or [])
-            # Reconstruct the test-side engineered columns by replaying each model's
-            # recipes via ``transform`` -- the SAME path used for the train side. Recipes
-            # are pure functions of X (no y), so this is leakage-free. A Hermite-only
-            # ``generate_univariate_basis_features`` rebuild cannot reproduce the default-on
-            # adaptive-Fourier / chirp legs the plug-in roster also carries, so it would
-            # miss those columns; replaying the model's own recipes keeps the held-out
-            # reconstruction consistent with whatever each scorer actually appended.
+            # Reconstruct the test-side engineered columns by replaying each model's recipes via ``transform`` -- the SAME path used for the train side. Recipes are pure
+            # functions of X (no y), so this is leakage-free. A Hermite-only ``generate_univariate_basis_features`` rebuild cannot reproduce the default-on adaptive-Fourier /
+            # chirp legs the plug-in roster also carries, so it would miss those columns; replaying the model's own recipes keeps the held-out reconstruction consistent with
+            # whatever each scorer actually appended.
             X_plug_tr = (
                 pd.concat(
                     [X_tr, m_plug.transform(X_tr)[plug_added]],
@@ -387,10 +336,8 @@ class TestCmimAucGteDefault:
             )
         plug_mean = float(np.mean(aucs_plug))
         cmim_mean = float(np.mean(aucs_cmim))
-        # CMIM is expected to be AT LEAST as good as plug-in on a
-        # redundant fixture (and strictly better on average per L83).
-        # 0.01 tolerance absorbs finite-sample plug-in noise -- the L74
-        # AUC contract uses 0.005 against a marginal-MI baseline.
+        # CMIM is expected to be AT LEAST as good as plug-in on a redundant fixture (and strictly better on average per L83). 0.01 tolerance absorbs finite-sample plug-in
+        # noise -- the L74 AUC contract uses 0.005 against a marginal-MI baseline.
         assert cmim_mean >= plug_mean - 0.01, (
             f"routed CMIM AUC mean ({cmim_mean:.4f}) materially below "
             f"plug-in mean ({plug_mean:.4f}); the L85 routing is "
@@ -443,10 +390,7 @@ class TestPickleClonePreserveScorerFlag:
 
 
 class TestRecommendDefaultScorer:
-    """``MRMR.recommend_default_scorer()`` exposes the L83 leaderboard
-    pick as a class method, so callers can opt in without needing to
-    know the L83 result by heart.
-    """
+    """``MRMR.recommend_default_scorer()`` exposes the L83 leaderboard pick as a class method, so callers can opt in without needing to know the L83 result by heart."""
 
     def test_recommend_returns_cmim(self):
         """recommend_default_scorer() returns the L83 leaderboard winner 'cmim'."""
@@ -457,9 +401,7 @@ class TestRecommendDefaultScorer:
         ), f"recommend_default_scorer() drifted from the L83 winner 'cmim': got {MRMR.recommend_default_scorer()!r}"
 
     def test_recommend_value_is_valid(self):
-        """The recommended value must be in the validated allowlist --
-        catches the regression where the recommendation drifts but the
-        allowlist is not updated."""
+        """The recommended value must be in the validated allowlist -- catches the regression where the recommendation drifts but the allowlist is not updated."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rec = MRMR.recommend_default_scorer()

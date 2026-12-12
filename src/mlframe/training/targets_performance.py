@@ -1,9 +1,8 @@
 """One quality frame per run, and an honest way to compare runs across heterogeneous targets.
 
-A suite trains many targets of different KINDS in one go -- an LtR target beside a binary classifier
-beside a quantile regression -- and each kind reports its own metrics on its own scale. Comparing two runs
-that differ only in their input features or hyperparameters then has no obvious answer: NDCG@10 = 0.81
-against RMSE = 3.2 is not a comparison, and averaging them is not one either.
+A suite trains many targets of different KINDS in one go -- an LtR target beside a binary classifier beside a quantile regression -- and each kind reports its
+own metrics on its own scale. Comparing two runs that differ only in their input features or hyperparameters then has no obvious answer: NDCG@10 = 0.81 against
+RMSE = 3.2 is not a comparison, and averaging them is not one either.
 
 Two things are built here:
 
@@ -11,13 +10,11 @@ Two things are built here:
   by target name, with a trailing aggregate row.
 * :func:`compare_targets_performance` puts two or more of those side by side and names a winner.
 
-**Why the aggregate needs two scalings.** Metrics cannot be compared across targets in absolute terms, so
-each metric is normalised ACROSS THE RUNS BEING COMPARED -- the only frame of reference that exists here.
-That is the first scaling, and it is why a single run has no aggregate score: there is nothing to normalise
-against, and this module returns NaN rather than inventing one. The second scaling averages a target's
-metrics into one per-target score before targets are averaged together; without it a target type reporting
-twelve metrics would outvote one reporting two, and a run with five binary targets would outvote a run
-with one LtR target.
+**Why the aggregate needs two scalings.** Metrics cannot be compared across targets in absolute terms, so each metric is normalised ACROSS THE RUNS BEING
+COMPARED -- the only frame of reference that exists here. That is the first scaling, and it is why a single run has no aggregate score: there is nothing to
+normalise against, and this module returns NaN rather than inventing one. The second scaling averages a target's metrics into one per-target score before
+targets are averaged together; without it a target type reporting twelve metrics would outvote one reporting two, and a run with five binary targets would
+outvote a run with one LtR target.
 
 **What is deliberately excluded.** A metric whose direction is unknown to
 :mod:`mlframe.training.metrics_registry` cannot be normalised -- higher might be better or worse -- so it
@@ -190,13 +187,11 @@ def targets_performance_frame(
 ) -> pd.DataFrame:
     """One row per target, sorted by target name, with a trailing aggregate row.
 
-    Each row carries the best model for that target (by its primary metric) and every metric that model
-    reports on ``split``. Metric columns are the union across targets, so a cell is NaN where the metric
-    does not apply to that target's kind -- an LtR target has no RMSE.
+    Each row carries the best model for that target (by its primary metric) and every metric that model reports on ``split``. Metric columns are the union across
+    targets, so a cell is NaN where the metric does not apply to that target's kind -- an LtR target has no RMSE.
 
-    The aggregate row summarises COVERAGE, not quality: how many targets and metrics the run reports, and
-    how many of those metrics have a direction the registry knows. A quality aggregate needs other runs to
-    normalise against; see :func:`compare_targets_performance`.
+    The aggregate row summarises COVERAGE, not quality: how many targets and metrics the run reports, and how many of those metrics have a direction the registry
+    knows. A quality aggregate needs other runs to normalise against; see :func:`compare_targets_performance`.
     """
     rows: List[Dict[str, Any]] = []
     composite_names = _composite_target_names(metadata or {})
@@ -277,9 +272,8 @@ def _normalise(values: np.ndarray, higher_is_better: bool, method: str) -> np.nd
 def load_targets_performance(path: str) -> pd.DataFrame:
     """Read a quality frame the suite wrote to disk, ready to hand straight to the comparison.
 
-    The runs worth comparing are usually not both in memory -- yesterday's against today's is the normal
-    case -- so the suite writes the frame as CSV and this reads it back. CSV, not a pickle, so a frame
-    survives the classes that produced it being refactored away.
+    The runs worth comparing are usually not both in memory -- yesterday's against today's is the normal case -- so the suite writes the frame as CSV and this reads
+    it back. CSV, not a pickle, so a frame survives the classes that produced it being refactored away.
     """
     # Target identifiers stay strings: the default parse turns "1" into an int and "NA"/"null" into NaN, so the comparison's string match found no target.
     return pd.read_csv(path, converters={"target_name": str, "target_type": str})
@@ -305,8 +299,7 @@ def compare_targets_performance(
 
     ``runs`` maps a run label to any of: a live ``(models, metadata)`` pair, a frame from
     :func:`targets_performance_frame`, or the path of one the suite saved. Only targets present in EVERY
-    run are scored, and within each target only the metrics every run reports for it -- a run must not be
-    able to move its own score by reporting more.
+    run are scored, and within each target only the metrics every run reports for it -- a run must not be able to move its own score by reporting more.
     """
     if normalisation not in NORMALISATIONS:
         raise ValueError(f"normalisation must be one of {NORMALISATIONS}, got {normalisation!r}")

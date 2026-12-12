@@ -1,7 +1,6 @@
 """CatBoost / Polars helpers extracted from ``trainer.py``.
 
-CB-specific training utilities: Pool caching, GPU probing,
-Polars nullable-categorical diagnostics and filling.
+CB-specific training utilities: Pool caching, GPU probing, Polars nullable-categorical diagnostics and filling.
 
 Key functions:
 - ``_maybe_get_or_build_cb_pool`` — cached CB Pool reuse across weight schemas
@@ -30,23 +29,18 @@ from ._cb_polars_text import model_text_feature_names, text_columns_as_strings
 from ._cb_predict_null_guard import fill_nullable_cat_columns
 logger = logging.getLogger(__name__)
 
-# Guards concurrent first-time probing of the GPU info cache and the CB-GPU
-# usable cache. Two parallel suite invocations can otherwise both pay the
-# `nvidia-smi` subprocess cost or duplicate the tiny CB probe fit; the lock
-# costs nothing on the hot path (single test + return). RLock (not Lock):
-# _cb_gpu_usable acquires this lock and then calls _cached_gpu_info which
-# acquires it again; with a plain Lock the second acquire deadlocks on the
-# very first probe (before _GPU_INFO_PROBED is True).
+# Guards concurrent first-time probing of the GPU info cache and the CB-GPU usable cache. Two parallel suite invocations can otherwise both pay the `nvidia-smi`
+# subprocess cost or duplicate the tiny CB probe fit; the lock costs nothing on the hot path (single test + return). RLock (not Lock):
+# _cb_gpu_usable acquires this lock and then calls _cached_gpu_info which acquires it again; with a plain Lock the second acquire deadlocks on the very first
+# probe (before _GPU_INFO_PROBED is True).
 _GPU_PROBE_LOCK = threading.RLock()
 
 
 def _label_float32_is_lossless(arr: np.ndarray) -> bool:
     """True iff every finite value in ``arr`` round-trips through float32 exactly.
 
-    float32 has only ~7 significant digits; a large-magnitude regression target
-    (int counts/IDs > 2**24, prices like 1234567.89) loses precision silently and
-    collapses adjacent label values, biasing the fit. CatBoost accepts float64
-    labels natively, so we only downcast when it is bit-safe.
+    float32 has only ~7 significant digits; a large-magnitude regression target (int counts/IDs > 2**24, prices like 1234567.89) loses precision silently and
+    collapses adjacent label values, biasing the fit. CatBoost accepts float64 labels natively, so we only downcast when it is bit-safe.
     """
     finite = arr[np.isfinite(arr)] if arr.dtype.kind == "f" else arr
     if finite.size == 0:
@@ -55,10 +49,8 @@ def _label_float32_is_lossless(arr: np.ndarray) -> bool:
 
 
 def _coerce_label_for_cb_pool(target):
-    """Convert target to dtype/shape CatBoost Pool expects.
-    CB infers loss family from first label cell; crashes on Python list cells (polars List->pandas object roundtrip).
-    Stack object-of-arrays into 2-D (N,K). Downcast to float32 only when lossless; else keep float64 (CB accepts it).
-    Falls through on failure."""
+    """Convert target to dtype/shape CatBoost Pool expects. CB infers loss family from first label cell; crashes on Python list cells (polars List->pandas object
+    roundtrip). Stack object-of-arrays into 2-D (N,K). Downcast to float32 only when lossless; else keep float64 (CB accepts it). Falls through on failure."""
     arr = np.asarray(target)
     if arr.dtype == object and arr.ndim == 1 and arr.shape[0] > 0:
         _first = arr[0]
@@ -79,30 +71,20 @@ def _polars_schema_diagnostic(
     text_features: list[str] | None = None,
     max_cols_logged: int = 30,
 ) -> str:
-    """Render a per-column diagnostic of a Polars DataFrame for CatBoost
-    fastpath incidents.
+    """Render a per-column diagnostic of a Polars DataFrame for CatBoost fastpath incidents.
 
-    CatBoost 1.2.x's `_set_features_order_data_polars_categorical_column`
-    is a Cython fused cpdef with a finite set of compiled dispatch
-    overloads. When a column's dtype variant isn't in the table, it
-    raises the opaque ``TypeError: No matching signature found`` with no
-    indication of which column is at fault. This helper dumps every
-    column's dtype, its role (cat / text / other), and the specific
-    sub-variant that matters for CB's dispatcher:
+    CatBoost 1.2.x's `_set_features_order_data_polars_categorical_column` is a Cython fused cpdef with a finite set of compiled dispatch overloads. When a column's
+    dtype variant isn't in the table, it raises the opaque ``TypeError: No matching signature found`` with no indication of which column is at fault. This helper
+    dumps every column's dtype, its role (cat / text / other), and the specific sub-variant that matters for CB's dispatcher:
 
-      - ``pl.Categorical`` with a validity bitmap (``null_count > 0``)
-        -- verified 2026-04-19 culprit: CB 1.2.10 has no dispatch overload
-        for nullable Categorical. `_polars_nullable_categorical_cols` +
-        `fill_null` is the fix.
-      - ``pl.Enum`` without nulls -- empirically works on the CB 1.2.10
-        fastpath (reproduced 2026-04-21 -- fit + eval_set succeed). Still
-        reported in the dump for visibility, but not automatically
-        flagged as the culprit.
+      - ``pl.Categorical`` with a validity bitmap (``null_count > 0``) -- verified 2026-04-19 culprit: CB 1.2.10 has no dispatch overload for nullable Categorical.
+        `_polars_nullable_categorical_cols` + `fill_null` is the fix.
+      - ``pl.Enum`` without nulls -- empirically works on the CB 1.2.10 fastpath (reproduced 2026-04-21 -- fit + eval_set succeed). Still reported in the dump for
+        visibility, but not automatically flagged as the culprit.
       - ``pl.List[...]`` -- nested types not supported in fastpath.
 
-    Keeps output compact: logs up to ``max_cols_logged`` cat_features
-    verbatim; the rest are summarised by dtype count. Safe to call in
-    error paths -- swallows exceptions and returns a note instead.
+    Keeps output compact: logs up to ``max_cols_logged`` cat_features verbatim; the rest are summarised by dtype count. Safe to call in error paths -- swallows
+    exceptions and returns a note instead.
     """
     try:
         import polars as _pl
@@ -113,8 +95,7 @@ def _polars_schema_diagnostic(
         enum_cat_cols: list[str] = []  # the smoking-gun list
 
         cat_cols = [c for c in df.columns if c in cat_set]
-        # Prioritise cat_features for full logging (they're the usual
-        # culprit); summarise non-cat columns.
+        # Prioritise cat_features for full logging (they're the usual culprit); summarise non-cat columns.
         shown = 0
         for col in cat_cols[:max_cols_logged]:
             dt = df.schema.get(col)
@@ -185,19 +166,13 @@ def _polars_schema_diagnostic(
 
 
 def _polars_nullable_categorical_cols(df: Any, cat_features: list[str] | None = None) -> list[str]:
-    """Return cat_feature column names with ``null_count > 0`` -- the
-    set of columns that trigger CatBoost 1.2.x's Polars fastpath
-    dispatch miss.
+    """Return cat_feature column names with ``null_count > 0`` -- the set of columns that trigger CatBoost 1.2.x's Polars fastpath dispatch miss.
 
-    Root cause (verified 2026-04-19 via direct repro in
-    ``bench_polars_cb_nullfrac.py``): CatBoost 1.2.10's
-    ``_set_features_order_data_polars_categorical_column`` (Cython
-    fused cpdef) has no dispatch signature for a Polars Categorical
-    column carrying a validity bitmap. A single null anywhere in any
-    cat_feature raises ``TypeError: No matching signature found``.
+    Root cause (verified 2026-04-19 via direct repro in ``bench_polars_cb_nullfrac.py``): CatBoost 1.2.10's ``_set_features_order_data_polars_categorical_column``
+    (Cython fused cpdef) has no dispatch signature for a Polars Categorical column carrying a validity bitmap. A single null anywhere in any cat_feature raises
+    ``TypeError: No matching signature found``.
     Fix: ``pl.col(c).fill_null("__MISSING__")`` before fit -- Polars
-    auto-extends the category dict, the column loses its validity
-    bitmap, CB's fastpath matches the non-nullable signature.
+    auto-extends the category dict, the column loses its validity bitmap, CB's fastpath matches the non-nullable signature.
 
     Null-fraction sweep:
         0.0   -> OK        0.5   -> FAIL
@@ -205,11 +180,8 @@ def _polars_nullable_categorical_cols(df: Any, cat_features: list[str] | None = 
                           1.0   -> FAIL
 
     Performance: uses ``df.select(cat_cols).null_count()`` which runs a
-    SINGLE polars query -- one scan over the selected columns, polars
-    computes per-column null counts in parallel. The previous
-    per-column implementation (``df[c].null_count()`` in a Python loop)
-    cost N separate queries and showed up in prod profiling on
-    810k-row frames.
+    SINGLE polars query -- one scan over the selected columns, polars computes per-column null counts in parallel. The previous per-column implementation
+    (``df[c].null_count()`` in a Python loop) cost N separate queries and showed up in prod profiling on 810k-row frames.
 
     Args:
         df: Polars DataFrame.
@@ -217,11 +189,8 @@ def _polars_nullable_categorical_cols(df: Any, cat_features: list[str] | None = 
             ``pl.Categorical`` / ``pl.Enum`` columns in the schema.
 
     Returns:
-        List of nullable Categorical column names (order-preserving
-        against ``cat_features`` when provided). Empty list on any
-        exception or non-Polars input -- callers can use the list's
-        truthiness directly, so the function doubles as a boolean
-        detector without requiring a separate wrapper.
+        List of nullable Categorical column names (order-preserving against ``cat_features`` when provided). Empty list on any exception or non-Polars input -- callers
+        can use the list's truthiness directly, so the function doubles as a boolean detector without requiring a separate wrapper.
     """
     try:
         import polars as _pl
@@ -231,12 +200,9 @@ def _polars_nullable_categorical_cols(df: Any, cat_features: list[str] | None = 
 
         schema = df.schema
 
-        # extended to include pl.Utf8 / pl.String. Raw Utf8
-        # cat_features with nulls trigger the same CB 'Invalid type for
-        # cat_feature ... NaN' error on the Polars fastpath -- the
-        # fill_null('__MISSING__') pre-fit pass must cover them too.
-        # Fuzz c0061/c0084/c0096 (cb + polars_utf8 + nulls) all crashed
-        # because Utf8 cols weren't in this candidate list.
+        # extended to include pl.Utf8 / pl.String. Raw Utf8 cat_features with nulls trigger the same CB 'Invalid type for cat_feature ... NaN' error on the Polars
+        # fastpath -- the fill_null('__MISSING__') pre-fit pass must cover them too. Fuzz c0061/c0084/c0096 (cb + polars_utf8 + nulls) all crashed because Utf8 cols
+        # weren't in this candidate list.
         def _is_cat_like(dt):
             """Test whether a polars dtype is one CatBoost treats as categorical: Categorical/Enum, plus Utf8/String (which crash CB's Polars fastpath on nulls the same way and so need the same null-fill treatment)."""
             return dt == _pl.Categorical or dt == _pl.Utf8 or dt == _pl.String or (hasattr(_pl, "Enum") and isinstance(dt, _pl.Enum))
@@ -248,9 +214,8 @@ def _polars_nullable_categorical_cols(df: Any, cat_features: list[str] | None = 
         if not candidate:
             return []
 
-        # SINGLE-PASS: df.select([...]).null_count() returns a 1-row DF
-        # with per-column counts. All cat_features' null counts computed
-        # in one scan. Previous per-column loop was N separate queries.
+        # SINGLE-PASS: df.select([...]).null_count() returns a 1-row DF with per-column counts. All cat_features' null counts computed in one scan. Previous per-column
+        # loop was N separate queries.
         counts_row = df.select(candidate).null_count().row(0)
         return [c for c, n in zip(candidate, counts_row) if n > 0]
     except Exception as exc:
@@ -259,8 +224,7 @@ def _polars_nullable_categorical_cols(df: Any, cat_features: list[str] | None = 
 
 
 def _polars_df_has_null_in_categorical(df: Any, cat_features: list[str] | None = None) -> bool:
-    """Boolean wrapper around ``_polars_nullable_categorical_cols`` --
-    kept for callers that only need the yes/no answer."""
+    """Boolean wrapper around ``_polars_nullable_categorical_cols`` -- kept for callers that only need the yes/no answer."""
     return bool(_polars_nullable_categorical_cols(df, cat_features=cat_features))
 
 
@@ -269,27 +233,17 @@ def _polars_fill_null_in_categorical(
     nullable_cat_cols: list[str],
     sentinel: str = "__MISSING__",
 ) -> Any:
-    """Apply ``pl.col(c).fill_null(sentinel)`` across the listed
-    Categorical columns on a Polars DataFrame.
+    """Apply ``pl.col(c).fill_null(sentinel)`` across the listed Categorical columns on a Polars DataFrame.
 
-    Separated out so the same expression set can be reused across
-    train / val / test (same sentinel -> same category code across
-    splits) without rebuilding the expr list per split.
+    Separated out so the same expression set can be reused across train / val / test (same sentinel -> same category code across splits) without rebuilding the expr
+    list per split.
 
-    Returns df unchanged if ``nullable_cat_cols`` is empty or df is
-    not a Polars DataFrame -- caller can unconditionally wrap
-    train/val/test without pre-checking.
+    Returns df unchanged if ``nullable_cat_cols`` is empty or df is not a Polars DataFrame -- caller can unconditionally wrap train/val/test without pre-checking.
 
-    2026-04-23 (fuzz c0088 / c0121): ``fill_null(sentinel)`` on a
-    ``pl.Enum`` whose category list does NOT already include the
-    sentinel is a SILENT NO-OP in polars 1.40 -- no error, no warning,
-    nulls survive. The caller then hands the still-nullable Enum to
-    CB's pandas fallback, which converts null->NaN and crashes with
-    ``Invalid type for cat_feature ... =NaN``. Guard: for Enum
-    columns we rebuild the Enum with the sentinel appended BEFORE
-    filling. For ``pl.Categorical`` the Arrow-level dict auto-extends
-    on fill_null, and for ``pl.Utf8/String`` no category list
-    constraint applies, so those paths stay as-is.
+    2026-04-23 (fuzz c0088 / c0121): ``fill_null(sentinel)`` on a ``pl.Enum`` whose category list does NOT already include the sentinel is a SILENT NO-OP in polars
+    1.40 -- no error, no warning, nulls survive. The caller then hands the still-nullable Enum to CB's pandas fallback, which converts null->NaN and crashes with
+    ``Invalid type for cat_feature ... =NaN``. Guard: for Enum columns we rebuild the Enum with the sentinel appended BEFORE filling. For ``pl.Categorical`` the
+    Arrow-level dict auto-extends on fill_null, and for ``pl.Utf8/String`` no category list constraint applies, so those paths stay as-is.
     """
     try:
         import polars as _pl
@@ -299,8 +253,7 @@ def _polars_fill_null_in_categorical(
         fill_exprs = []
         for c in nullable_cat_cols:
             dt = df.schema.get(c)
-            # Enum: rebuild the category list to include the sentinel,
-            # cast, THEN fill. Without the cast step the fill is a no-op.
+            # Enum: rebuild the category list to include the sentinel, cast, THEN fill. Without the cast step the fill is a no-op.
             if dt is not None and hasattr(_pl, "Enum") and isinstance(dt, _pl.Enum):
                 orig_cats = list(dt.categories)
                 if sentinel not in orig_cats:
@@ -316,21 +269,16 @@ def _polars_fill_null_in_categorical(
 
 
 def _recover_cb_feature_names(model: Any) -> tuple[list[str], list[str]]:
-    """Extract (cat_features, text_features) as column-name lists from a
-    fitted CatBoost model.
+    """Extract (cat_features, text_features) as column-name lists from a fitted CatBoost model.
 
-    At predict time we don't have the original Python-side cat_features /
-    text_features lists -- the caller is evaluation code with no knowledge
-    of how the model was trained. CatBoost exposes its internal
-    per-feature metadata via:
+    At predict time we don't have the original Python-side cat_features / text_features lists -- the caller is evaluation code with no knowledge of how the model
+    was trained. CatBoost exposes its internal per-feature metadata via:
       - ``_get_cat_feature_indices`` (CatBoost method)  -- integer indices into feature_names_
       - ``_get_text_feature_indices`` (CatBoost method) -- ditto
       - ``feature_names_``  -- list of column names
 
-    Returns ``([], [])`` on any failure (e.g. non-fitted model, non-CB
-    estimator, older CB builds without those private hooks) -- callers
-    wrap the fallback so missing names just means a less-specific prep
-    path, not a crash.
+    Returns ``([], [])`` on any failure (e.g. non-fitted model, non-CB estimator, older CB builds without those private hooks) -- callers wrap the fallback so
+    missing names just means a less-specific prep path, not a crash.
     """
     try:
         feat_names = list(getattr(model, "feature_names_", []) or [])
@@ -349,12 +297,10 @@ def _recover_cb_feature_names(model: Any) -> tuple[list[str], list[str]]:
 def _wrap_predict_result(result: Any, method: str = "predict", classes_: Any = None) -> np.ndarray:
     """Normalise a ``predict``/``predict_proba`` return value to a proper ``(N, ...)`` ndarray.
 
-    ``MultiOutputClassifier.predict_proba`` returns a Python ``list`` of per-label ``(N, 2)`` arrays --
-    the label dimension is deliberately NOT an ndarray axis. A blind ``np.asarray(result)`` on such a
-    list of same-shape arrays silently stacks it into ``(n_labels, N, 2)``, a shape no caller expects
-    (``probs.ndim``/``probs.shape[1]`` reads meant for ``(N, K)``, and ``_canonical_predict_proba_shape``'s
-    own ``isinstance(probs, list)`` branch no longer even sees a list to dispatch on). Canonicalise
-    list-form ``predict_proba`` results to ``(N, K)`` right here so every caller gets one consistent shape.
+    ``MultiOutputClassifier.predict_proba`` returns a Python ``list`` of per-label ``(N, 2)`` arrays -- the label dimension is deliberately NOT an ndarray axis. A
+    blind ``np.asarray(result)`` on such a list of same-shape arrays silently stacks it into ``(n_labels, N, 2)``, a shape no caller expects
+    (``probs.ndim``/``probs.shape[1]`` reads meant for ``(N, K)``, and ``_canonical_predict_proba_shape``'s own ``isinstance(probs, list)`` branch no longer even
+    sees a list to dispatch on). Canonicalise list-form ``predict_proba`` results to ``(N, K)`` right here so every caller gets one consistent shape.
     """
     if method == "predict_proba" and isinstance(result, list):
         from .._classif_helpers import _canonical_predict_proba_shape
@@ -376,9 +322,8 @@ def _fastpath_flag_provenance(model) -> str:
 def _polars_schema_drift(model: Any, X: Any) -> str:
     """Which columns of ``X`` differ in dtype from the frame the model was fitted on, for the fastpath-rejection log.
 
-    CatBoost's own message is a bare Cython "No matching signature found" that names neither the column nor the type,
-    and the fallback that follows hides the question for the rest of the run. Falls back to the predict frame's dtype
-    groups when the fit schema was not recorded.
+    CatBoost's own message is a bare Cython "No matching signature found" that names neither the column nor the type, and the fallback that follows hides the
+    question for the rest of the run. Falls back to the predict frame's dtype groups when the fit schema was not recorded.
     """
     try:
         now = {str(k): str(v) for k, v in X.schema.items()}
@@ -409,10 +354,9 @@ def _polars_schema_drift(model: Any, X: Any) -> str:
 def _fill_cb_cat_nan_sentinel(model: Any, X: pd.DataFrame) -> pd.DataFrame:
     """Fill NaN cells of the model's categorical columns with ``__MISSING__`` before ``predict``; returns ``X`` (a shallow copy when it changed).
 
-    CatBoost.predict() rejects category-dtype columns containing NaN cells with "Invalid type for cat_feature ... NaN: cat_features must be integer
-    or string". The OOV-null mode of the joint train+val categorical alignment leaves val/test rows with values not in the joint union as NaN;
-    without this guard predict crashes the moment a held-out row carries an unseen cat value. Mirrors the training-time ``__MISSING__`` fill the
-    suite uses at fit time.
+    CatBoost.predict() rejects category-dtype columns containing NaN cells with "Invalid type for cat_feature ... NaN: cat_features must be integer or string". The
+    OOV-null mode of the joint train+val categorical alignment leaves val/test rows with values not in the joint union as NaN; without this guard predict crashes
+    the moment a held-out row carries an unseen cat value. Mirrors the training-time ``__MISSING__`` fill the suite uses at fit time.
     """
     try:
         _feat_names_list = list(getattr(model, "feature_names_", []) or [])
@@ -502,8 +446,7 @@ def _predict_with_fallback(
     4. NaN safety net (one-shot impute+scale for NaN-intolerant models)
     5. CB Polars dispatch-miss fallback (TypeError → pandas retry)
 
-    Symmetric to ``_train_model_with_fallback`` for CB paths.
-    See ``_predict_guards.py`` for per-guard rationale and incident history.
+    Symmetric to ``_train_model_with_fallback`` for CB paths. See ``_predict_guards.py`` for per-guard rationale and incident history.
     """
     fn = getattr(model, method, None)
     if fn is None or not callable(fn):
@@ -554,10 +497,9 @@ def _predict_with_fallback(
     try:
         with phase(method, model=_model_type, n_rows=n_rows):
             result = fn(X)
-        # Non-finite values in the output signal NaN input silently propagated by a NaN-tolerant model. The WHOLE output
-        # is checked: it is one value (or one row of class scores) per input row, so the pass is cheap, and sampling
-        # the first 500 let a frame whose NaNs start further down (a lagged / rolling feature on a later entity) return
-        # NaN predictions into metrics and ensemble stacks with no warning at all.
+        # Non-finite values in the output signal NaN input silently propagated by a NaN-tolerant model. The WHOLE output is checked: it is one value (or one row of class
+        # scores) per input row, so the pass is cheap, and sampling the first 500 let a frame whose NaNs start further down (a lagged / rolling feature on a later entity)
+        # return NaN predictions into metrics and ensemble stacks with no warning at all.
         if hasattr(result, "dtype") and np.issubdtype(np.asarray(result).dtype, np.number):
             if not np.all(np.isfinite(result)):
                 logger.warning(
@@ -591,20 +533,13 @@ def _predict_with_fallback(
             return _wrap_predict_result(fn(X_pd), method=method, classes_=getattr(model, "classes_", None))
 
 
-# Fix 9.4.3 + Fix Orch-1: process-wide CatBoost Pool cache. Keys: tuple
-# of (id(df), cols, shape, sorted cat/text/embedding features). Values:
-# the Pool object whose label/weight we mutate in place between fits.
-# The train-side cache survives weight schemas and same-type targets;
-# the val-side cache adds ~2x on top (val eval_set is rebuilt on every
-# fit by _setup_eval_set). Entries stay valid as long as the Python df
-# reference is alive; the next train_mlframe_models_suite call produces
-# fresh dfs with new id()s and the cache naturally evolves (also
-# explicitly cleared at suite entry in core.py). Deliberate plain dict
-# (not WeakValueDictionary) so transient GC between weight iterations
-# doesn't flush the Pool we're about to reuse.
-# refactor: _CB_VAL_POOL_CACHE lives in _predict_guards.py
-# (shared between fit-time populate in _maybe_get_or_build_cb_pool and
-# predict-time lookup in _predict_with_fallback).
+# Fix 9.4.3 + Fix Orch-1: process-wide CatBoost Pool cache. Keys: tuple of (id(df), cols, shape, sorted cat/text/embedding features). Values:
+# the Pool object whose label/weight we mutate in place between fits. The train-side cache survives weight schemas and same-type targets; the val-side cache adds
+# ~2x on top (val eval_set is rebuilt on every fit by _setup_eval_set). Entries stay valid as long as the Python df reference is alive; the next
+# train_mlframe_models_suite call produces fresh dfs with new id()s and the cache naturally evolves (also explicitly cleared at suite entry in core.py).
+# Deliberate plain dict (not WeakValueDictionary) so transient GC between weight iterations doesn't flush the Pool we're about to reuse. refactor:
+# _CB_VAL_POOL_CACHE lives in _predict_guards.py (shared between fit-time populate in _maybe_get_or_build_cb_pool and predict-time lookup in
+# _predict_with_fallback).
 from .._predict_guards import _CB_VAL_POOL_CACHE, _CB_VAL_POOL_CACHE_LOCK
 from mlframe.training.pipeline.shared import (  # noqa: F401
     apply_pre_pipeline_transforms as _apply_pre_pipeline_transforms,
@@ -627,14 +562,10 @@ _CB_POOL_CACHE_LOCK = threading.RLock()
 _CB_POOL_CACHE_MAX_ENTRIES = 16  # hard cap per cache; ring-buffer eviction oldest-first
 
 
-# cache the GPU probe result. ``get_gpuinfo_gpu_info`` shells
-# out to ``nvidia-smi`` via GPUtil, which costs ~0.5s on Windows per call.
-# ``configure_training_params`` invokes the probe once per
-# ``train_mlframe_models_suite`` call, so a long-lived process running
-# many suites pays the subprocess startup repeatedly. GPU topology
-# doesn't change during a process lifetime (no hot-plug under CUDA), so
-# a one-shot cache is safe. Override with ``MLFRAME_NO_GPU_INFO_CACHE=1``
-# if a future use case needs live re-probing.
+# cache the GPU probe result. ``get_gpuinfo_gpu_info`` shells out to ``nvidia-smi`` via GPUtil, which costs ~0.5s on Windows per call.
+# ``configure_training_params`` invokes the probe once per ``train_mlframe_models_suite`` call, so a long-lived process running many suites pays the subprocess
+# startup repeatedly. GPU topology doesn't change during a process lifetime (no hot-plug under CUDA), so a one-shot cache is safe. Override with
+# ``MLFRAME_NO_GPU_INFO_CACHE=1`` if a future use case needs live re-probing.
 _GPU_INFO_CACHE: list | None = None
 _GPU_INFO_PROBED: bool = False
 
@@ -642,24 +573,19 @@ _GPU_INFO_PROBED: bool = False
 def _cached_gpu_info() -> list:
     """Memoised wrapper over ``pyutilz.system.get_gpuinfo_gpu_info``.
 
-    First call runs the real probe (nvidia-smi subprocess); subsequent
-    calls return the cached list. Saves ~0.5s on every
-    ``configure_training_params`` invocation past the first.
+    First call runs the real probe (nvidia-smi subprocess); subsequent calls return the cached list. Saves ~0.5s on every ``configure_training_params`` invocation
+    past the first.
 
-    Cheap pre-check via ``shutil.which("nvidia-smi")`` short-circuits the
-    GPUtil import (which transitively pulls setuptools / _distutils_hack /
-    distutils, ~0.7s cold) on machines without a CUDA toolkit. The
-    distinction between "probed and empty" vs "not yet probed" is held
-    in ``_GPU_INFO_PROBED`` so the empty-list cache hit also short-circuits.
+    Cheap pre-check via ``shutil.which("nvidia-smi")`` short-circuits the GPUtil import (which transitively pulls setuptools / _distutils_hack / distutils, ~0.7s
+    cold) on machines without a CUDA toolkit. The distinction between "probed and empty" vs "not yet probed" is held in ``_GPU_INFO_PROBED`` so the empty-list cache
+    hit also short-circuits.
     """
     global _GPU_INFO_CACHE, _GPU_INFO_PROBED
-    # Fast lock-free read of already-probed cache; only enter the lock when
-    # we actually need to probe so callers don't queue behind nvidia-smi.
+    # Fast lock-free read of already-probed cache; only enter the lock when we actually need to probe so callers don't queue behind nvidia-smi.
     if _GPU_INFO_PROBED and not os.environ.get("MLFRAME_NO_GPU_INFO_CACHE"):
         return _GPU_INFO_CACHE or []
     with _GPU_PROBE_LOCK:
-        # Re-check inside lock; another thread may have populated while we
-        # waited.
+        # Re-check inside lock; another thread may have populated while we waited.
         if _GPU_INFO_PROBED and not os.environ.get("MLFRAME_NO_GPU_INFO_CACHE"):
             return _GPU_INFO_CACHE or []
         import shutil
@@ -685,31 +611,23 @@ def _cb_gpu_usable() -> bool:
 
     Decouples "machine has NVIDIA GPU" (``nvidia-smi`` on PATH) from
     "this CatBoost binary was compiled with CUDA support". Default
-    catboost wheels from PyPI on Windows are CPU-only despite the host
-    having a working CUDA toolkit; passing ``task_type="GPU"`` to such
-    a wheel raises ``CatBoostError: Environment for task type [GPU]
-    not found`` on every fit. Probe once via a tiny dummy fit; cache
-    the result for the process lifetime.
+    catboost wheels from PyPI on Windows are CPU-only despite the host having a working CUDA toolkit; passing ``task_type="GPU"`` to such a wheel raises
+    ``CatBoostError: Environment for task type [GPU] not found`` on every fit. Probe once via a tiny dummy fit; cache the result for the process lifetime.
     """
     global _CB_GPU_USABLE_CACHE
     if _CB_GPU_USABLE_CACHE is not None:
         return _CB_GPU_USABLE_CACHE
-    # Serialize the probe across threads; the tiny CB GPU fit is otherwise
-    # paid N times for N concurrent first-time callers.
+    # Serialize the probe across threads; the tiny CB GPU fit is otherwise paid N times for N concurrent first-time callers.
     with _GPU_PROBE_LOCK:
         if _CB_GPU_USABLE_CACHE is not None:
             return _CB_GPU_USABLE_CACHE
         if not _cached_gpu_info():
             _CB_GPU_USABLE_CACHE = False
             return False
-        # ``CUDA_VISIBLE_DEVICES`` set to "" or "-1" hides every device from
-        # this process (the standard CPU-only / CI signal). The probe fit below
-        # would spend ~4s spinning up CatBoost's CUDA backend only to fail
-        # finding a device and return False anyway; short-circuit to that same
-        # False result without paying the probe cost. ``nvidia-smi`` still sees
-        # the physical card, so ``_cached_gpu_info`` above can't catch this. A
-        # concrete device list ("0", "0,1") or an unset var falls through to the
-        # real probe unchanged.
+        # ``CUDA_VISIBLE_DEVICES`` set to "" or "-1" hides every device from this process (the standard CPU-only / CI signal). The probe fit below would spend ~4s
+        # spinning up CatBoost's CUDA backend only to fail finding a device and return False anyway; short-circuit to that same False result without paying the probe
+        # cost. ``nvidia-smi`` still sees the physical card, so ``_cached_gpu_info`` above can't catch this. A concrete device list ("0", "0,1") or an unset var falls
+        # through to the real probe unchanged.
         _cvd = os.environ.get("CUDA_VISIBLE_DEVICES")
         if _cvd is not None and _cvd.strip() in ("", "-1"):
             _CB_GPU_USABLE_CACHE = False
@@ -722,13 +640,10 @@ def _cb_gpu_usable() -> bool:
                     iterations=1, task_type="GPU", devices="0",
                     allow_writing_files=False, verbose=False,
                 )
-                # 10x2 with real per-column variance -- a 2x1 all-zero probe (the prior shape) made BOTH
-                # rows of the single feature column identical, so CatBoost's own quantization legitimately
-                # saw a CONSTANT feature and raised "All features are either constant or ignored" (observed
-                # live: two probe attempts, both failed this way, treated as a "transient device condition"
-                # and retried, then the whole process fell back to CPU-only routing -- a false negative from
-                # a degenerate probe input, not a real GPU-usability signal). linspace over two columns
-                # (one ascending, one descending) gives every column genuine spread regardless of row count.
+                # 10x2 with real per-column variance -- a 2x1 all-zero probe (the prior shape) made BOTH rows of the single feature column identical, so CatBoost's own
+                # quantization legitimately saw a CONSTANT feature and raised "All features are either constant or ignored" (observed live: two probe attempts, both failed this
+                # way, treated as a "transient device condition" and retried, then the whole process fell back to CPU-only routing -- a false negative from a degenerate probe
+                # input, not a real GPU-usability signal). linspace over two columns (one ascending, one descending) gives every column genuine spread regardless of row count.
                 _n_probe_rows = 10
                 _X_probe = _np.column_stack([
                     _np.linspace(0.0, 1.0, _n_probe_rows, dtype=_np.float32),
@@ -743,11 +658,9 @@ def _cb_gpu_usable() -> bool:
                     logger.debug("CatBoost GPU usability probe fit failed: %s. This wheel has no GPU support.", e)
                     _CB_GPU_USABLE_CACHE = False
                     break
-                # A GPU OOM while a concurrent process holds VRAM, a WDDM TDR reset, a driver hiccup: a moment,
-                # not a fact about the machine. Latching on the first one pinned EVERY CatBoost model in the
-                # process to CPU for the rest of the run, at debug level. Retry inside this call rather than
-                # re-probing per caller -- the probe fit costs ~4s, and an answer that changes between callers is
-                # worse than a stable one. Genuine absence is already short-circuited above (``_cached_gpu_info``,
+                # A GPU OOM while a concurrent process holds VRAM, a WDDM TDR reset, a driver hiccup: a moment, not a fact about the machine. Latching on the first one pinned
+                # EVERY CatBoost model in the process to CPU for the rest of the run, at debug level. Retry inside this call rather than re-probing per caller -- the probe fit
+                # costs ~4s, and an answer that changes between callers is worse than a stable one. Genuine absence is already short-circuited above (``_cached_gpu_info``,
                 # ``CUDA_VISIBLE_DEVICES``), so this handler guards only the real fit.
                 logger.warning(
                     "CatBoost GPU usability probe attempt %d raised %s: %s -- transient device condition, retrying.",
@@ -764,9 +677,7 @@ def _cb_gpu_usable() -> bool:
 
 
 def _cb_reuse_capable() -> bool:
-    """True iff installed CatBoost Pool exposes both set_label and
-    set_weight (the two mutators we rely on for in-place label/weight
-    swap between fits)."""
+    """True iff installed CatBoost Pool exposes both set_label and set_weight (the two mutators we rely on for in-place label/weight swap between fits)."""
     try:
         from catboost import Pool as _Pool
     except ImportError as _exc:
@@ -777,10 +688,8 @@ def _cb_reuse_capable() -> bool:
 
 def _swap_cached_val_pool(cached: Any, key: tuple, val_target: Any, cat_features: tuple, text_features: tuple, embedding_features: tuple) -> bool:
     """Swap the label on a cached val Pool in place; True when reusable, False (after evicting it from the cache) when the swap failed."""
-    # Content fingerprint, not id() -- CPython can reuse a just-freed array's memory
-    # address for a new allocation of matching size (same id-reuse bug class already
-    # fixed for the cache KEY above); an id() collision here would silently keep a
-    # stale val label on the reused Pool. See _full_target_content_hash's docstring.
+    # Content fingerprint, not id() -- CPython can reuse a just-freed array's memory address for a new allocation of matching size (same id-reuse bug class already
+    # fixed for the cache KEY above); an id() collision here would silently keep a stale val label on the reused Pool. See _full_target_content_hash's docstring.
     from mlframe.training.pipeline.shared import target_label_changed, full_target_content_hash as _full_target_content_hash
     last_target_sig = getattr(cached, "_mlframe_last_target_sig", None)
     try:
@@ -873,19 +782,14 @@ def _build_val_pool_on_miss(_Pool, key, val_df, val_target, cat_features, text_f
 
 
 def _maybe_rewrite_eval_set_as_cb_pool(fit_params: dict[str, Any]) -> None:
-    """Fix Orch-1 (2026-04-21): for CatBoost, rewrite
-    ``fit_params['eval_set']`` from ``[(val_df, val_target)]`` /
-    ``(val_df, val_target)`` to a cached ``catboost.Pool`` in place.
+    """Fix Orch-1 (2026-04-21): for CatBoost, rewrite ``fit_params['eval_set']`` from ``[(val_df, val_target)]`` / ``(val_df, val_target)`` to a cached
+    ``catboost.Pool`` in place.
 
-    Cache key mirrors the train-side cache (id(val_df) + cols + shape +
-    cat/text/embedding features). On a cache hit, swap label + weight on
-    the cached Pool; on miss, build a fresh Pool with float32-cast label
-    (for CB set_label compatibility across classification targets).
+    Cache key mirrors the train-side cache (id(val_df) + cols + shape + cat/text/embedding features). On a cache hit, swap label + weight on the cached Pool; on
+    miss, build a fresh Pool with float32-cast label (for CB set_label compatibility across classification targets).
 
-    Called from ``_train_model_with_fallback`` AFTER the train-side
-    reuse decision and AFTER ``_setup_eval_set`` has populated
-    fit_params['eval_set']. Idempotent per fit: if eval_set already
-    contains a Pool, leave it alone.
+    Called from ``_train_model_with_fallback`` AFTER the train-side reuse decision and AFTER ``_setup_eval_set`` has populated fit_params['eval_set']. Idempotent
+    per fit: if eval_set already contains a Pool, leave it alone.
     """
     if not _cb_reuse_capable():
         return
@@ -956,9 +860,8 @@ def _maybe_rewrite_eval_set_as_cb_pool(fit_params: dict[str, Any]) -> None:
 
 
 # ----------------------------------------------------------------------
-# Sibling-module re-export. The 289-LOC ``_maybe_get_or_build_cb_pool``
-# body lives in ``_cb_pool_build.py`` so this file stays below the
-# 1k-LOC monolith threshold.
+# Sibling-module re-export. The 289-LOC ``_maybe_get_or_build_cb_pool`` body lives in ``_cb_pool_build.py`` so this file stays below the 1k-LOC monolith
+# threshold.
 # ----------------------------------------------------------------------
 from ._cb_pool_build import _maybe_get_or_build_cb_pool  # noqa: F401
 from mlframe.utils.log_throttle import log_throttle

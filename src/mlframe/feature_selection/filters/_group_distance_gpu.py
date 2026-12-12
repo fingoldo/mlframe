@@ -137,7 +137,8 @@ def group_stats_device(
     """``(count, sum, hist, w1)`` of every (column, group) cell, or ``None`` when the device cannot take the block (the caller runs the host loop).
 
     ``gid``: group id per row (``0 .. n_groups - 1``); ``xs``: float32 ``(columns, n)``; ``bins``: the global-histogram bin per element (``-1`` outside); ``global_sorted``: each column's finite values ascending
-    (double precision). ``count`` is ``(columns, groups)`` int64, ``sum`` double precision, ``hist`` ``(columns, groups, bins)`` int64, ``w1`` double precision."""
+    (double precision). ``count`` is ``(columns, groups)`` int64, ``sum`` double precision, ``hist`` ``(columns, groups, bins)`` int64, ``w1`` double precision.
+    """
     k, n = xs.shape
     if k == 0 or n < 2 or xs.dtype != np.float32 or n_groups > MAX_GROUPS or n_groups * (n_bins + 3) * 4 > _SHARED_BYTES:
         log_throttle(
@@ -181,10 +182,9 @@ def group_stats_device(
             del keys
             xs_sorted = cp.take_along_axis(x_d, order, axis=1)
             del x_d
-            # One host-side pad + one upload instead of ``w`` per-column device writes: each column's sorted
-            # global sample is a different length, so the pad has to happen somewhere - doing it on the host
-            # before a single cp.asarray turns w tiny device launches into one.
-            # Intentional float64: sorted operand of the merge. One concatenation and one masked store fill the padded rows, no per-column host loop.
+            # One host-side pad + one upload instead of ``w`` per-column device writes: each column's sorted global sample is a different length, so the pad has to happen
+            # somewhere - doing it on the host before a single cp.asarray turns w tiny device launches into one. Intentional float64: sorted operand of the merge. One
+            # concatenation and one masked store fill the padded rows, no per-column host loop.
             parts = [np.ascontiguousarray(global_sorted[c0 + j], dtype=np.float64).ravel() for j in range(w)]  # Intentional float64: sorted operand of the merge
             gn = np.fromiter((p.size for p in parts), dtype=np.int64, count=w)
             g_host = np.zeros((w, gmax), dtype=np.float64)  # Intentional float64: sorted operand of the merge

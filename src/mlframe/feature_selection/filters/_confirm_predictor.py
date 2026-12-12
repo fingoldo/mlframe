@@ -1,5 +1,4 @@
-"""Single-predictor confirmation primitives, carved out of
-``mlframe.feature_selection.filters._screen_predictors`` so that file stays well below the
+"""Single-predictor confirmation primitives, carved out of ``mlframe.feature_selection.filters._screen_predictors`` so that file stays well below the
 1k-line monolith threshold and the (most-frequently-patched) confirmation math lives in one place:
 
 * :func:`score_candidates`  - evaluate every feasible candidate's conditional-MI
@@ -16,11 +15,9 @@
 
 ``screen_predictors`` calls :func:`confirm_one_predictor` once per added predictor.
 
-All shared/static state (data arrays, algorithm parameters, the four MI caches, and
-the per-interactions-order mutable collections) is bundled in :class:`ScreenContext`;
-per-predictor scalars (``best_gain`` / ``best_candidate`` / ``expected_gains`` /
-``confidence`` / accumulators) are threaded as call arguments and return values so the
-moved bodies stay byte-for-byte identical to the original inline blocks.
+All shared/static state (data arrays, algorithm parameters, the four MI caches, and the per-interactions-order mutable collections) is bundled in
+:class:`ScreenContext`; per-predictor scalars (``best_gain`` / ``best_candidate`` / ``expected_gains`` / ``confidence`` / accumulators) are threaded as call
+arguments and return values so the moved bodies stay byte-for-byte identical to the original inline blocks.
 """
 from __future__ import annotations
 
@@ -56,9 +53,8 @@ from ._confirm_predictor_engineered import (
     _prefer_engineered_order,
 )
 
-# ScreenContext carved out into
-# _confirm_predictor_context.py to clear the repo's enforced hard 1000-LOC CI gate (this file had crept
-# back to 1007 lines). Re-exported here so every existing import keeps working unchanged.
+# ScreenContext carved out into _confirm_predictor_context.py to clear the repo's enforced hard 1000-LOC CI gate (this file had crept back to 1007 lines).
+# Re-exported here so every existing import keeps working unchanged.
 from ._confirm_predictor_context import ScreenContext
 from ._confirm_predictor_score import score_candidates_serial
 from ._confirm_predictor_helpers import _confirm_one_predic_add_one_disabled_ceiling, confirm_in_gain_order, fleuret_conditional_recheck, marginal_confirm_use_gpu
@@ -67,9 +63,8 @@ from ._confirm_predictor_helpers import _confirm_one_predic_add_one_disabled_cei
 def score_candidates(ctx: ScreenContext, best_gain: float, best_candidate: Any, expected_gains: np.ndarray) -> tuple:
     """Evaluate every feasible candidate's gain given ``ctx.selected_vars``.
 
-    Mutates ``expected_gains`` (dense, keyed by global candidate index), ``ctx.partial_gains``,
-    and the MI caches in place. Returns ``(best_gain, best_candidate, run_out_of_time)``. This is
-    the verbatim scoring block from the original ``screen_predictors`` confirmation loop.
+    Mutates ``expected_gains`` (dense, keyed by global candidate index), ``ctx.partial_gains``, and the MI caches in place. Returns ``(best_gain, best_candidate,
+    run_out_of_time)``. This is the verbatim scoring block from the original ``screen_predictors`` confirmation loop.
     """
 
     # Alias shared/static state so the moved body stays identical to the original inline block.
@@ -83,10 +78,8 @@ def score_candidates(ctx: ScreenContext, best_gain: float, best_candidate: Any, 
     engineered_lineage = ctx.engineered_lineage
     dcd_state = getattr(ctx, "dcd_state", None)  # dynamic cluster discovery state
     reduce_gain_on_subelement_chosen = ctx.reduce_gain_on_subelement_chosen
-    # JMIM joint-MI cache + hit counter (see ScreenContext). Lazily
-    # provisioned for direct ScreenContext callers that don't set them, so the
-    # serial evaluate_candidate path always gets a real numba dict (the @njit
-    # kernel types the cache ``in`` check unconditionally).
+    # JMIM joint-MI cache + hit counter (see ScreenContext). Lazily provisioned for direct ScreenContext callers that don't set them, so the serial evaluate_candidate
+    # path always gets a real numba dict (the @njit kernel types the cache ``in`` check unconditionally).
     cached_jmim_MIs = getattr(ctx, "cached_jmim_MIs", None)
     jmim_hit_counter = getattr(ctx, "jmim_hit_counter", None)
     if cached_jmim_MIs is None:
@@ -132,8 +125,7 @@ def score_candidates(ctx: ScreenContext, best_gain: float, best_candidate: Any, 
     if verbose > 2 and len(selected_vars) < MAX_ITERATIONS_TO_TRACK:
         logger.info("evaluate_candidates took %.1f sec.", timer() - eval_start)
 
-    # Publish JMIM cache observability (size + cumulative hits) so tests /
-    # benches can confirm the cache engages. Only meaningful in JMIM mode; harmless else.
+    # Publish JMIM cache observability (size + cumulative hits) so tests / benches can confirm the cache engages. Only meaningful in JMIM mode; harmless else.
     try:
         from .info_theory import use_jmim_aggregator as _use_jmim_obs
         if _use_jmim_obs():
@@ -149,9 +141,8 @@ def score_candidates(ctx: ScreenContext, best_gain: float, best_candidate: Any, 
 def confirm_candidate(ctx: ScreenContext, X: tuple, next_best_gain: float) -> tuple:
     """Permutation-confirm a single candidate ``X`` given ``ctx.selected_vars``.
 
-    Direct-MI bootstrap (cached in ``cached_confident_MIs[X]``) plus the optional Fleuret
-    conditional recheck. Returns ``(bootstrapped_gain, confidence)``. Verbatim port of the
-    original confirmation block.
+    Direct-MI bootstrap (cached in ``cached_confident_MIs[X]``) plus the optional Fleuret conditional recheck. Returns ``(bootstrapped_gain, confidence)``. Verbatim
+    port of the original confirmation block.
     """
 
     # Alias shared/static state.
@@ -187,27 +178,19 @@ def confirm_candidate(ctx: ScreenContext, X: tuple, next_best_gain: float) -> tu
         if X in cached_confident_MIs:
             bootstrapped_gain, confidence = cached_confident_MIs[X]
         else:
-            # fold the candidate's own identity into the seed (mirrors the
-            # _fleuret_base_seed fix below) so ``random_seed`` actually reaches this marginal-confirmation
-            # permutation gate (pre-fix: neither mi_direct nor mi_direct_gpu received any seed here, so the
-            # CPU branch always drew the identical base_seed=0 permutation stream for every candidate, and
-            # the GPU branch drew fresh unseeded entropy every call - non-reproducible and unaffected by
-            # ctx.random_seed either way).
+            # fold the candidate's own identity into the seed (mirrors the _fleuret_base_seed fix below) so ``random_seed`` actually reaches this marginal-confirmation
+            # permutation gate (pre-fix: neither mi_direct nor mi_direct_gpu received any seed here, so the CPU branch always drew the identical base_seed=0 permutation
+            # stream for every candidate, and the GPU branch drew fresh unseeded entropy every call - non-reproducible and unaffected by ctx.random_seed either way).
             _marginal_base_seed = int(((int(random_seed or 0) * 2654435761) + hash(X)) & 0xFFFFFFFF)  # audit-exempt: salted_hash_seed -- hash of an int tuple is not salted (only str/bytes are), so the seed is stable
-            # Route the confirm to CPU ``mi_direct`` (which carries the analytic large-n null - the
-            # nperm->inf limit of the permutation test: faster, decision-equivalent) whenever the
-            # analytic path would engage (n >= threshold) OR the GPU is globally disabled. The GPU
-            # permutation confirm (``mi_direct_gpu``, cupy argsort) was 37% of a 300k fit on a weak
-            # GPU (cupy argsort + GPU-sync sleep, CPU idle), and ignored MLFRAME_DISABLE_GPU. At large
-            # n the analytic CPU path supersedes it everywhere; small-n + enabled GPU still uses GPU.
+            # Route the confirm to CPU ``mi_direct`` (which carries the analytic large-n null - the nperm->inf limit of the permutation test: faster, decision-equivalent)
+            # whenever the analytic path would engage (n >= threshold) OR the GPU is globally disabled. The GPU permutation confirm (``mi_direct_gpu``, cupy argsort) was 37%
+            # of a 300k fit on a weak GPU (cupy argsort + GPU-sync sleep, CPU idle), and ignored MLFRAME_DISABLE_GPU. At large n the analytic CPU path supersedes it
+            # everywhere; small-n + enabled GPU still uses GPU.
             _confirm_use_gpu = marginal_confirm_use_gpu(use_gpu, factors_data)
             if _confirm_use_gpu:
-                # Mirror evaluate_candidate's GPU
-                # try/except (evaluation.py, fix) - this call previously had NO exception
-                # handling, unlike every sibling GPU dispatch point in this codebase. A transient CUDA
-                # fault here (driver hiccup, OOM, a poisoned context from an earlier unrelated GPU call)
-                # would otherwise propagate all the way up and crash the whole (possibly hours-long)
-                # MRMR.fit() instead of degrading to CPU for this one candidate.
+                # Mirror evaluate_candidate's GPU try/except (evaluation.py, fix) - this call previously had NO exception handling, unlike every sibling GPU dispatch point in
+                # this codebase. A transient CUDA fault here (driver hiccup, OOM, a poisoned context from an earlier unrelated GPU call) would otherwise propagate all the way up
+                # and crash the whole (possibly hours-long) MRMR.fit() instead of degrading to CPU for this one candidate.
                 try:
                     bootstrapped_gain, confidence = mi_direct_gpu(
                         factors_data,
@@ -259,11 +242,9 @@ def confirm_candidate(ctx: ScreenContext, X: tuple, next_best_gain: float) -> tu
                     workers_pool=workers_pool,
                     parallel_kwargs=parallel_kwargs,
                     base_seed=_marginal_base_seed,
-                    # belt-and-braces - this branch runs
-                    # precisely when the caller already decided NOT to use GPU (_confirm_use_gpu=False);
-                    # pin prefer_gpu=False explicitly rather than trusting mi_direct's own internal gate
-                    # (which is now also fixed to check gpu_globally_disabled(), but a caller that already
-                    # made the decision should not need to re-trust a callee it opted out of).
+                    # belt-and-braces - this branch runs precisely when the caller already decided NOT to use GPU (_confirm_use_gpu=False); pin prefer_gpu=False explicitly rather
+                    # than trusting mi_direct's own internal gate (which is now also fixed to check gpu_globally_disabled(), but a caller that already made the decision should not
+                    # need to re-trust a callee it opted out of).
                     prefer_gpu=False,
                 )
                 if verbose and len(selected_vars) < MAX_ITERATIONS_TO_TRACK:
@@ -307,11 +288,9 @@ def confirm_one_predictor(
 ) -> tuple:
     """Run one full single-predictor confirmation cycle (the original ``while True`` loop).
 
-    Re-scores all feasible candidates, then permutation-confirms them in expected-gain order
-    (with the partial-gain recompute/retry + patience logic), composing :func:`score_candidates`
-    and :func:`confirm_candidate`. Returns
-    ``(best_candidate, best_gain, confidence, run_out_of_time, nconsec_unconfirmed,
-    total_checked, total_disproved, patience_triggered)``.
+    Re-scores all feasible candidates, then permutation-confirms them in expected-gain order (with the partial-gain recompute/retry + patience logic), composing
+    :func:`score_candidates` and :func:`confirm_candidate`. Returns ``(best_candidate, best_gain, confidence, run_out_of_time, nconsec_unconfirmed, total_checked,
+    total_disproved, patience_triggered)``.
     """
 
     next_best_gain: Any = None
@@ -332,15 +311,10 @@ def confirm_one_predictor(
     confidence = 1.0
     run_out_of_time = False
 
-    # Order-invariant gain tie-break. The descending-gain selection order below
-    # used ``np.arange`` (candidate POSITION) as its secondary key, so on a gain
-    # tie the lower-positioned candidate won - making the whole greedy path
-    # depend on input column order: reversing the columns reverses the positions
-    # and a DIFFERENT feature wins the tie, then conditions every later pick,
-    # yielding a different selected set (column-order-invariance contract break,
-    # reproducible at n=400 AND n=25000). Tie-break instead on the candidate's
-    # NAME, which is invariant under column reordering; rank gives a stable,
-    # contiguous integer key for ``np.lexsort``.
+    # Order-invariant gain tie-break. The descending-gain selection order below used ``np.arange`` (candidate POSITION) as its secondary key, so on a gain tie the
+    # lower-positioned candidate won - making the whole greedy path depend on input column order: reversing the columns reverses the positions and a DIFFERENT feature
+    # wins the tie, then conditions every later pick, yielding a different selected set (column-order-invariance contract break, reproducible at n=400 AND n=25000).
+    # Tie-break instead on the candidate's NAME, which is invariant under column reordering; rank gives a stable, contiguous integer key for ``np.lexsort``.
     _rank_cache = cast(Optional[tuple[list, list[str], np.ndarray]], ctx._name_rank_cache)
     _name_rank = _confirm_one_predic_contiguous_integer_key_np(_rank_cache, candidates, factors_names, ctx)
 
@@ -348,10 +322,9 @@ def confirm_one_predictor(
 
         # Time EVERY score_candidates call (the whole remaining-pool rescore, cost
         # scaling with pool_size x |selected_vars|) separately from the rest of this retry loop, and
-        # accumulate onto ctx so it survives across retries/predictors/interactions_orders. This is
-        # what let a prior investigation reconstruct, after the fact, that wall time here (NOT the
-        # FE pair-precompute step logged elsewhere) drove a slow screen_predictors round; logging it
-        # live makes that reconstruction unnecessary next time.
+        # accumulate onto ctx so it survives across retries/predictors/interactions_orders. This is what let a prior investigation reconstruct, after the fact, that wall
+        # time here (NOT the FE pair-precompute step logged elsewhere) drove a slow screen_predictors round; logging it live makes that reconstruction unnecessary next
+        # time.
         _sc_t0 = timer()
         best_gain, best_candidate, run_out_of_time = score_candidates(ctx, best_gain, best_candidate, expected_gains)
         ctx.sc_wall += timer() - _sc_t0
@@ -376,12 +349,9 @@ def confirm_one_predictor(
 
         cand_confirmed = False
         any_cand_considered = False
-        # Descending-gain order with a stable index tie-break, then the directed-FE
-        # promotion: on a near-tie (gain within ``prefer_engineered_rel_eps`` of the
-        # leader) prefer an engineered candidate over its raw parent. This is the
-        # decisive selection ordering, so the promotion here fixes BOTH the wrong
-        # pick (raw parent winning an MI-tie) AND the backend nondeterminism (the
-        # promotion reads only the backend-identical ``expected_gains`` array).
+        # Descending-gain order with a stable index tie-break, then the directed-FE promotion: on a near-tie (gain within ``prefer_engineered_rel_eps`` of the leader)
+        # prefer an engineered candidate over its raw parent. This is the decisive selection ordering, so the promotion here fixes BOTH the wrong pick (raw parent winning
+        # an MI-tie) AND the backend nondeterminism (the promotion reads only the backend-identical ``expected_gains`` array).
         _gain_order = np.lexsort((_name_rank, -np.asarray(expected_gains)))
         _gain_order = _prefer_engineered_order(_gain_order, expected_gains, ctx)
         (
@@ -397,15 +367,10 @@ def confirm_one_predictor(
         # ---------------------------------------------------------------------------------------------------------------
 
         if cand_confirmed:
-            # Per-signal prefer-engineered substitution. By the data-processing
-            # inequality a transform E=f(P) cannot out-score its raw parent P on
-            # mutual information, so when a raw feature wins a near-tie against
-            # its own transform the MI criterion always keeps the raw one - yet
-            # the transform is the representation a shallow downstream actually
-            # needs. If the confirmed winner X is raw and a transform of X sits
-            # within the prefer-engineered band below it AND independently
-            # confirms, select the transform instead (the raw parent then
-            # becomes redundant and is marked accepted so it is not reselected).
+            # Per-signal prefer-engineered substitution. By the data-processing inequality a transform E=f(P) cannot out-score its raw parent P on mutual information, so when
+            # a raw feature wins a near-tie against its own transform the MI criterion always keeps the raw one - yet the transform is the representation a shallow downstream
+            # actually needs. If the confirmed winner X is raw and a transform of X sits within the prefer-engineered band below it AND independently confirms, select the
+            # transform instead (the raw parent then becomes redundant and is marked accepted so it is not reselected).
             _sub_idx, _sub_X, _sub_gain = next_best_candidate_idx, X, next_best_gain
             _child = _confirmable_engineered_child(ctx, X, next_best_candidate_idx, next_best_gain, expected_gains)
             _sub_X, _sub_gain, _sub_idx = _confirm_one_predic_becomes_redundant_marked_accepted(_child, ctx, added_candidates, next_best_candidate_idx, verbose, X, factors_names, ndigits, next_best_gain, _sub_X, _sub_gain, _sub_idx)

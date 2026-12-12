@@ -1,9 +1,8 @@
 """Regression: the adaptive/chirp Fourier detector must not admit a frequency whose oscillation lives only in a sparse tail.
 
-On a skewed column with a few extreme rows the chirp axis ``u = sign(z)*z**2`` puts ~90% of the rows into a sliver (~0.005) of
-[0, 1]. The detector then locked frequencies ~20-24 that complete ~0.1 cycles over the bulk (a smooth ramp there) and oscillate
-only across the unsampled tail gaps - california_housing ``AveRooms__qsin/qcos23.5`` etc., which extrapolate as arbitrary +-1
-on unseen tail rows and dragged the downstream holdout R^2 from 0.39 to 0.13.
+On a skewed column with a few extreme rows the chirp axis ``u = sign(z)*z**2`` puts ~90% of the rows into a sliver (~0.005) of [0, 1]. The detector then locked
+frequencies ~20-24 that complete ~0.1 cycles over the bulk (a smooth ramp there) and oscillate only across the unsampled tail gaps - california_housing
+``AveRooms__qsin/qcos23.5`` etc., which extrapolate as arbitrary +-1 on unseen tail rows and dragged the downstream holdout R^2 from 0.39 to 0.13.
 """
 
 from __future__ import annotations

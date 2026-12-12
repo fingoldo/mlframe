@@ -1,10 +1,9 @@
 """Edge-case coverage for ``mlframe.inference.predict`` branches OTHER than the
 path-traversal guard (already covered by ``test_read_trained_models_traversal_guard.py``).
 
-Covers ``_load_features_file`` (json list / non-list / invalid / absent-with-unverified-dump),
-``read_trained_models`` (missing dir, feature-name mismatch skip, features-file absent fallback,
-disallowed vs explicitly-allowed extension), and ``get_models_raw_predictions`` (binary
-positive-column, multiclass full matrix, regressor fallback).
+Covers ``_load_features_file`` (json list / non-list / invalid / absent-with-unverified-dump), ``read_trained_models`` (missing dir, feature-name mismatch skip,
+features-file absent fallback, disallowed vs explicitly-allowed extension), and ``get_models_raw_predictions`` (binary positive-column, multiclass full matrix,
+regressor fallback).
 """
 
 from __future__ import annotations
@@ -86,8 +85,7 @@ def test_load_features_json_non_list_returns_none(tmp_path):
 
 
 def test_load_features_invalid_json_raises(tmp_path):
-    # Malformed JSON surfaces as a ValueError subclass (orjson.JSONDecodeError /
-    # json.JSONDecodeError). read_trained_models wraps this call in try/except; at the
+    # Malformed JSON surfaces as a ValueError subclass (orjson.JSONDecodeError / json.JSONDecodeError). read_trained_models wraps this call in try/except; at the
     # helper level the parse error propagates rather than being swallowed.
     """Load features invalid json raises."""
     fp = tmp_path / "features.dump"
@@ -158,9 +156,8 @@ def test_read_feature_mismatch_skips_model(tmp_path, X):
 
 
 def test_read_feature_mismatch_skips_catboost_model_via_feature_names_(tmp_path, X, caplog):
-    """CatBoost exposes ``feature_names_`` instead of ``feature_names_in_``; a reordered/renamed
-    features file must still be caught via that attribute (P0: this check used to silently no-op
-    for any model lacking ``feature_names_in_``, letting a mismatched CatBoost model load unflagged).
+    """CatBoost exposes ``feature_names_`` instead of ``feature_names_in_``; a reordered/renamed features file must still be caught via that attribute (P0: this check
+    used to silently no-op for any model lacking ``feature_names_in_``, letting a mismatched CatBoost model load unflagged).
     """
     infer = _make_featureset(tmp_path, "fscb1", ["a", "b"], "model.pkl", ["z"], model_cls=DummyCatBoostModel)
     with caplog.at_level("ERROR"):

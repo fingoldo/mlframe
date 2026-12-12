@@ -1,29 +1,22 @@
 """Input-validation + sanitisation chain for ``RFECV.fit``.
 
-Carved out of ``_rfecv_fit``'s pre-while setup. Runs four operations
-in order on ``X`` and emits the post-fix shapes:
+Carved out of ``_rfecv_fit``'s pre-while setup. Runs four operations in order on ``X`` and emits the post-fix shapes:
 
 1. WARN on ``p >= 5000`` features with no ``max_nfeatures`` cap.
 2. WARN on ``max_runtime_mins < 1 second`` (units confusion).
 3. WARN on ``cv >= n_samples`` (effective LeaveOneOut on small data).
-4. Drop zero-variance / all-null columns BEFORE recording
-   ``feature_names_in_`` so a constant column can't land in
-   ``support_`` and trip transform-time column-set drift.
-5. Drop exact-duplicate columns (numeric + categorical) so RFECV's
-   voting doesn't split a duplicated feature's importance across copies.
+4. Drop zero-variance / all-null columns BEFORE recording ``feature_names_in_`` so a constant column can't land in ``support_`` and trip transform-time
+   column-set drift.
+5. Drop exact-duplicate columns (numeric + categorical) so RFECV's voting doesn't split a duplicated feature's importance across copies.
 5b. Drop near-exact correlation duplicates (|Spearman| >= near_dup_corr_threshold):
    a monotone scaled/shifted replica the bit-exact hash misses (drop_near_dup_corr).
-6. Drop ID-like sequence columns: near-unique + affine-spaced row-id /
-   index / counter columns carry zero generalisable signal but a tree
-   estimator memorises them via split-frequency bias (drop_id_like_sequences).
-7. Honour ``must_exclude``: drop named columns at fit entry so they
-   never enter the optimiser's universe.
+6. Drop ID-like sequence columns: near-unique + affine-spaced row-id / index / counter columns carry zero generalisable signal but a tree estimator memorises
+   them via split-frequency bias (drop_id_like_sequences).
+7. Honour ``must_exclude``: drop named columns at fit entry so they never enter the optimiser's universe.
 7. Optional leakage scan: Pearson |corr(X, y)| >= leakage_corr_threshold
    trips one of {warn, raise, exclude} per ``leakage_action``.
 
-Re-imported at the parent's module bottom so historical
-``from ._fit import _sanitize_X_inputs`` keeps resolving
-transparently.
+Re-imported at the parent's module bottom so historical ``from ._fit import _sanitize_X_inputs`` keeps resolving transparently.
 """
 from __future__ import annotations
 
@@ -52,9 +45,8 @@ def _plausibly_id_like_numeric(ser: pd.Series) -> bool:
 def _id_like_verdict(ser: pd.Series, n_rows: int):
     """Returns ``(kind, nunique, n_valid)`` when an ID-like numeric column deserves a warning, else ``None``.
 
-    ``kind`` is 'monotonic' (row-index / autoincrement, unique fraction > 0.5), 'hash-like' (value range > 100*n, unique fraction > 0.5) or
-    'high-cardinality' (any other integer-valued column, which must clear the stricter 0.9 unique fraction because a count-like measure with
-    many distinct values is legitimately ordinal).
+    ``kind`` is 'monotonic' (row-index / autoincrement, unique fraction > 0.5), 'hash-like' (value range > 100*n, unique fraction > 0.5) or 'high-cardinality' (any
+    other integer-valued column, which must clear the stricter 0.9 unique fraction because a count-like measure with many distinct values is legitimately ordinal).
     """
     vals = ser.dropna().to_numpy(dtype=float)
     n_valid = int(vals.size)
@@ -82,10 +74,9 @@ def _id_like_description(ser: pd.Series, verdict) -> str:
 
 def _warn_fit_preconditions(self, X):
     """Warn on fit preconditions that leave the search unbounded or degenerate: p >> n without a cap, sub-second runtime, cv >= n_samples."""
-    # p >> n with no max_nfeatures cap - MBH search space is O(p) and each iter is a CV fit, so runtime is unbounded.
-    # W9: unconditional (was gated on verbose, default 0, so this never fired under default settings) -
-    # a one-time O(1) per-fit diagnostic, not per-iteration noise, matching the unconditional leakage-scan
-    # warning a few paragraphs below in this same file.
+    # p >> n with no max_nfeatures cap - MBH search space is O(p) and each iter is a CV fit, so runtime is unbounded. W9: unconditional (was gated on verbose, default
+    # 0, so this never fired under default settings) - a one-time O(1) per-fit diagnostic, not per-iteration noise, matching the unconditional leakage-scan warning a
+    # few paragraphs below in this same file.
     if X.shape[1] >= 5000 and self.max_nfeatures is None:
         logger.warning(
             "RFECV: p=%d features with no max_nfeatures cap. The "
@@ -167,10 +158,8 @@ def _drop_exact_duplicate_columns(self, X, _group_protected):
 def _sanitize_X_inputs(self, X, y):
     """Apply validation warnings + the four destructive sanitise passes.
 
-    Returns the (possibly modified) ``X``. ``y`` is not modified;
-    the leakage scan is read-only. Comments preserved verbatim from
-    the prior in-line shape so the bug-class context stays attached
-    to each step.
+    Returns the (possibly modified) ``X``. ``y`` is not modified; the leakage scan is read-only. Comments preserved verbatim from the prior in-line shape so the
+    bug-class context stays attached to each step.
     """
     _warn_fit_preconditions(self, X)
 
@@ -178,21 +167,19 @@ def _sanitize_X_inputs(self, X, y):
     # as the "copy" and vanish with it), and a name auto-dropped as constant/duplicate is still a valid must_exclude name, not a typo.
     X = _drop_must_exclude_columns(self, X)
 
-    # Drop zero-variance / all-null columns BEFORE recording ``feature_names_in_``. Otherwise a constant column can land in support_ and
-    # downstream pipeline steps that silently drop it (e.g. SimpleImputer with keep_empty_features=False) cause transform-time column-set
-    # drift. Vectorised across ALL dtypes via DataFrame.nunique() so constant categorical / string / bool columns are also caught.
-    # E6: also treat numeric columns with variance < 1e-12 as zero-variance (e.g. constant floats with numerical
-    # noise around the same value, or near-constant categorical encodings). Pre-fix used strict nunique<=1 only and missed these.
+    # Drop zero-variance / all-null columns BEFORE recording ``feature_names_in_``. Otherwise a constant column can land in support_ and downstream pipeline steps
+    # that silently drop it (e.g. SimpleImputer with keep_empty_features=False) cause transform-time column-set drift. Vectorised across ALL dtypes via
+    # DataFrame.nunique() so constant categorical / string / bool columns are also caught. E6: also treat numeric columns with variance < 1e-12 as zero-variance (e.g.
+    # constant floats with numerical noise around the same value, or near-constant categorical encodings). Pre-fix used strict nunique<=1 only and missed these.
     X = _drop_degenerate_columns(self, X)
 
-    # Drop exact-duplicate columns (numeric AND categorical). Without this, RFECV's voting splits the importance of a duplicated feature across all copies,
-    # biasing selection toward isolated noise features whose FI isn't diluted. ``pandas.util.hash_array`` is dtype-agnostic and treats NaN as a single sentinel,
-    # so a real ``-1.234e308`` value no longer collides with NaN the way the prior ``np.nan_to_num(...).tobytes()`` path did; categorical columns are factorised
-    # to integer codes before hashing so two semantically-identical category sequences with different ordered category dictionaries still dedup.
-    # Columns the user declared in ``feature_groups`` are EXEMPT from every dedup pass: the group exists precisely to keep a set of
-    # (often collinear / near-identical) columns together for the all-or-nothing decision, so silently dropping its members would
-    # both break that contract and make the finalize-time group expansion see only the surviving member. The docstrings below promise
-    # "pass them via feature_groups" - this is where that promise is honoured.
+    # Drop exact-duplicate columns (numeric AND categorical). Without this, RFECV's voting splits the importance of a duplicated feature across all copies, biasing
+    # selection toward isolated noise features whose FI isn't diluted. ``pandas.util.hash_array`` is dtype-agnostic and treats NaN as a single sentinel, so a real
+    # ``-1.234e308`` value no longer collides with NaN the way the prior ``np.nan_to_num(...).tobytes()`` path did; categorical columns are factorised to integer
+    # codes before hashing so two semantically-identical category sequences with different ordered category dictionaries still dedup. Columns the user declared in
+    # ``feature_groups`` are EXEMPT from every dedup pass: the group exists precisely to keep a set of (often collinear / near-identical) columns together for the
+    # all-or-nothing decision, so silently dropping its members would both break that contract and make the finalize-time group expansion see only the surviving
+    # member. The docstrings below promise "pass them via feature_groups" - this is where that promise is honoured.
     _group_protected: set = set()
     _fg = getattr(self, "feature_groups", None)
     if _fg:
@@ -225,11 +212,9 @@ def _sanitize_X_inputs(self, X, y):
         _cv_thr = float(getattr(self, "id_like_spacing_cv", 1e-3))
         X = _screen_id_like_columns(self, _n, X, _group_protected, _ratio_thr, _cv_thr)
 
-    # E5: warn on high-cardinality integer / int-encoded
-    # columns that look like hashes / IDs. They pass Pearson leak (low corr),
-    # but tree FI inflates them via split-frequency bias. Knockoffs assume
-    # Gaussian and become meaningless. Integer dtype (or integer-valued float), n_rows >= 50, and unique fraction > 0.5 for monotonic / large-range
-    # (hash-like) columns or > 0.9 for other integer columns; see _id_like_verdict.
+    # E5: warn on high-cardinality integer / int-encoded columns that look like hashes / IDs. They pass Pearson leak (low corr), but tree FI inflates them via
+    # split-frequency bias. Knockoffs assume Gaussian and become meaningless. Integer dtype (or integer-valued float), n_rows >= 50, and unique fraction > 0.5 for
+    # monotonic / large-range (hash-like) columns or > 0.9 for other integer columns; see _id_like_verdict.
     _warn_suspicious_high_cardinality(X)
 
     # Target-leakage early warning: Pearson correlation between each numeric feature and y.
@@ -302,10 +287,9 @@ def _drop_near_duplicate_columns(self, X, _group_protected):
             except (TypeError, ValueError):
                 _rc = None
             if _rc is not None and _rc.shape[0] == len(_num_cols):
-                # NaN masks per column: a column whose missingness pattern differs from an earlier-kept column is NOT a pure monotone
-                # replica - it carries a real value where the other is missing (or vice versa), a genuine semantic distinction.
-                # Spearman pairwise-drops the differing rows and can round to >= the threshold over the shared tail, so without this
-                # guard a column differing only by a single NaN-vs-real entry gets falsely deduplicated against the other.
+                # NaN masks per column: a column whose missingness pattern differs from an earlier-kept column is NOT a pure monotone replica - it carries a real value where the
+                # other is missing (or vice versa), a genuine semantic distinction. Spearman pairwise-drops the differing rows and can round to >= the threshold over the shared
+                # tail, so without this guard a column differing only by a single NaN-vs-real entry gets falsely deduplicated against the other.
                 _nan_masks = [X[_c].isna().to_numpy() for _c in _num_cols]
                 _dup_drop: list = []
                 _kept_idx: list = []
@@ -386,9 +370,8 @@ def _drop_must_exclude_columns(self, X):
                     len(_drop), _drop,
                 )
             X = X.drop(columns=_drop)
-        # E15: must_exclude names that don't appear in X
-        # are usually typos. Raise OR warn loudly so the user can fix; default
-        # is to raise when ``must_exclude_strict=True`` (NEW, default True).
+        # E15: must_exclude names that don't appear in X are usually typos. Raise OR warn loudly so the user can fix; default is to raise when
+        # ``must_exclude_strict=True`` (NEW, default True).
         _missing = [c for c in self.must_exclude if c not in (list(X.columns) + _drop)]
         if _missing:
             if getattr(self, "must_exclude_strict", True):
@@ -480,9 +463,8 @@ def _screen_target_leakage(self, X, y, _suspicious):
                 f"list these in must_exclude."
             )
             _action = getattr(self, "leakage_action", "warn")
-            # E1: must_include OVERRIDES leakage exclusion / raise. The pre-fix path dropped a pinned feature
-            # without warning, then _resolve_must_include raised a misleading "must_include contains entries not in X". The user
-            # explicitly asked for these columns; if they leak, surface via warning but keep the column in.
+            # E1: must_include OVERRIDES leakage exclusion / raise. The pre-fix path dropped a pinned feature without warning, then _resolve_must_include raised a misleading
+            # "must_include contains entries not in X". The user explicitly asked for these columns; if they leak, surface via warning but keep the column in.
             _must_include_set = set(self.must_include or [])
             _pinned_leaky = [(c, corr) for c, corr in _suspicious if c in _must_include_set]
             _non_pinned_leaky_cols = [c for c, _ in _suspicious if c not in _must_include_set and c in X.columns]

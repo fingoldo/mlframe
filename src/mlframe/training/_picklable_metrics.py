@@ -10,11 +10,10 @@ function cannot be pickled, so every ``save_mlframe_model`` call failed over to 
 dill is slower on every save, and it serialises BYTECODE -- a model written under one interpreter or one mlframe
 version may not load under another, which matters precisely when training and serving are separate environments.
 
-These classes carry the same configuration as instance attributes and compute exactly the same numbers; the
-metric maths is untouched. Being module-level with plain-data state, they pickle by reference like any other
-class instance. ``functools.partial`` was not an option: xgboost inspects the callable it is handed, which is
-what the original code's "partial won't work with xgboost" note refers to; a callable OBJECT presents the
-signature of its ``__call__`` and is accepted.
+These classes carry the same configuration as instance attributes and compute exactly the same numbers; the metric maths is untouched. Being module-level with
+plain-data state, they pickle by reference like any other class instance. ``functools.partial`` was not an option: xgboost inspects the callable it is handed,
+which is what the original code's "partial won't work with xgboost" note refers to; a callable OBJECT presents the signature of its ``__call__`` and is
+accepted.
 """
 
 from __future__ import annotations
@@ -113,8 +112,7 @@ class IntegralCalibrationError:
             logger.debug("integral_calibration_error=%s (n=%d)", err, len(y_true))
         return float(cast(float, err))
 
-    # ``__getstate__``/``__setstate__`` are spelled out because ``__slots__`` classes have no ``__dict__`` for
-    # pickle's default protocol-2 path to copy.
+    # ``__getstate__``/``__setstate__`` are spelled out because ``__slots__`` classes have no ``__dict__`` for pickle's default protocol-2 path to copy.
     def __getstate__(self) -> dict:
         """State as a plain dict, so a slotted instance pickles."""
         return {name: getattr(self, name) for name in IntegralCalibrationError.__slots__}  # not ``self.__slots__``: a subclass declares ``()``
@@ -238,8 +236,7 @@ class SubgroupAveragedMetric:
 class RobustTimeSplitMetric:
     """A metric evaluated on consecutive time splits and combined as ``mean +/- std * std_coeff``.
 
-    Falls back to the full-data metric when there is not enough data, or not enough valid splits, for the
-    robustness estimate to mean anything.
+    Falls back to the full-data metric when there is not enough data, or not enough valid splits, for the robustness estimate to mean anything.
 
     Args:
         metric_fn: inner metric callable ``(y_true, y_score)``.

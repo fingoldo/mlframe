@@ -1,10 +1,9 @@
 """Import an optional native extension only after proving, out of process, that importing it does not crash.
 
-A broken C extension does not raise ImportError: its DLL faults while loading and takes the whole process down, and
-``try/except`` never runs. mlframe hit this with hnswlib on a conda Windows box whose ``python.exe`` directory carried
-an MSVC runtime (msvcp140.dll 14.27) older than the one the wheel was built with; since VS 2022 17.10 such binaries
-fault on their first ``std::mutex`` (0xC0000005) under an older runtime, so a kNN feature step killed a whole training
-run instead of falling back to sklearn.
+A broken C extension does not raise ImportError: its DLL faults while loading and takes the whole process down, and ``try/except`` never runs. mlframe hit this
+with hnswlib on a conda Windows box whose ``python.exe`` directory carried an MSVC runtime (msvcp140.dll 14.27) older than the one the wheel was built with;
+since VS 2022 17.10 such binaries fault on their first ``std::mutex`` (0xC0000005) under an older runtime, so a kNN feature step killed a whole training run
+instead of falling back to sklearn.
 
 ``native_module_importable(name)`` runs ``import <name>`` in a child interpreter once per process and caches the
 verdict. It also exports the verdict through an environment variable, so joblib/loky workers spawned afterwards reuse

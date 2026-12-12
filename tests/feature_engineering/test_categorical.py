@@ -231,8 +231,7 @@ class TestEdgeCases:
         names = get_countaggs_names(counts_top_n=3)
         assert len(result) == len(names)
 
-        # With only 1 unique value, positions 2 and 3 should be NaN
-        # Find top_2_vcnt and top_3_vcnt positions
+        # With only 1 unique value, positions 2 and 3 should be NaN Find top_2_vcnt and top_3_vcnt positions
         top_2_idx = names.index("top_2_vcnt")
         top_3_idx = names.index("top_3_vcnt")
         assert np.isnan(result[top_2_idx])
@@ -259,8 +258,7 @@ class TestEdgeCases:
         names = get_countaggs_names(counts_normalize=True, counts_top_n=5)
         assert len(result) == len(names)
 
-        # All counts should be equal (1/10 each)
-        # Find top_1_vcnt
+        # All counts should be equal (1/10 each) Find top_1_vcnt
         idx = names.index("top_1_vcnt") if "top_1_vcnt" in names else None
         if idx is not None:
             assert np.isclose(result[idx], 0.1, rtol=1e-6)

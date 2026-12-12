@@ -230,8 +230,7 @@ class TestA20BufferBitIdentity:
             pred = base_matrix[va].astype(np.float64) @ alphas + beta
             d = pred - yf[va]
             ref_folds.append(float(np.sqrt(np.mean(d * d))))
-        # The greedy run adds the signal bases (b1, b3) then stops once the best remaining candidate
-        # would worsen RMSE (gain < 0). The seed must always be first.
+        # The greedy run adds the signal bases (b1, b3) then stops once the best remaining candidate would worsen RMSE (gain < 0). The seed must always be first.
         assert kept[0] == "b0"
         assert "b1" in kept and "b3" in kept
         assert len(kept) >= 3

@@ -1,7 +1,6 @@
 """Feature-importance computation + vote-based ranking helpers for the RFECV wrapper.
 
-Carved from ``_helpers.py``; the parent re-exports these names so legacy
-``from ._helpers import get_feature_importances`` call sites keep working.
+Carved from ``_helpers.py``; the parent re-exports these names so legacy ``from ._helpers import get_feature_importances`` call sites keep working.
 """
 from __future__ import annotations
 
@@ -20,17 +19,15 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-# Cell budget (n_rows * n_cols of the per-fold held-out set) below which the unspecified ('auto')
-# importance default routes to PERMUTATION (the accuracy winner on the FS bench); above it 'auto' falls
-# back to impurity for speed. ~40k x 100; tune via the dispatcher rather than hardcoding per call site.
+# Cell budget (n_rows * n_cols of the per-fold held-out set) below which the unspecified ('auto') importance default routes to PERMUTATION (the accuracy winner on
+# the FS bench); above it 'auto' falls back to impurity for speed. ~40k x 100; tune via the dispatcher rather than hardcoding per call site.
 _PERM_AUTO_CELL_CAP = 4_000_000
 
 
 def _fold_is_all_finite(arr) -> bool:
-    """True iff every element of ``arr`` is finite (no NaN / inf). Used by P3 to decide whether the
-    permutation-FI call may run under ``assume_finite=True``. One O(n*p) scan replaces the per-scorer-call
-    rescans sklearn would otherwise do. Returns False (conservative -> keep sklearn validation) for any
-    array it can't cheaply check as a numeric ndarray (object/categorical/non-array)."""
+    """True iff every element of ``arr`` is finite (no NaN / inf). Used by P3 to decide whether the permutation-FI call may run under ``assume_finite=True``. One
+    O(n*p) scan replaces the per-scorer-call rescans sklearn would otherwise do. Returns False (conservative -> keep sklearn validation) for any array it can't
+    cheaply check as a numeric ndarray (object/categorical/non-array)."""
     if arr is None:
         return False
     try:
@@ -46,36 +43,29 @@ def _fold_is_all_finite(arr) -> bool:
 
 
 def _make_fast_default_scorer(model: object) -> Callable:
-    """Build a permutation-FI scorer that reproduces ``estimator.score()`` bit-identically but
-    skips its redundant per-call target-type validation.
+    """Build a permutation-FI scorer that reproduces ``estimator.score()`` bit-identically but skips its redundant per-call target-type validation.
 
-    Perf P1: ``estimator.score()`` is the permutation-importance hotspot because it
-    re-runs sklearn's ``_check_targets`` / ``type_of_target`` validation on the SAME ``_y`` for every
-    one of the ``p * n_repeats`` scorer calls per fold. For the standard single-output case the default
-    score has a closed form that is bit-identical to ``estimator.score()``:
+    Perf P1: ``estimator.score()`` is the permutation-importance hotspot because it re-runs sklearn's ``_check_targets`` / ``type_of_target`` validation on the SAME
+    ``_y`` for every one of the ``p * n_repeats`` scorer calls per fold. For the standard single-output case the default score has a closed form that is
+    bit-identical to ``estimator.score()``:
       - classifier -> ``accuracy_score(y, pred)`` == ``np.mean(pred == y)``  (verified ==, diff 0.0)
       - regressor  -> ``r2_score(y, pred)``       == ``1 - ss_res / ss_tot`` (verified ==, diff 0.0)
 
     Safety (gate-the-win-on-its-safe-condition): the returned scorer latches the fast path ONLY after a
-    one-shot baseline self-check proves the fast value equals ``estimator.score()`` EXACTLY on the
-    unpermuted X. The first scorer call permutation_importance makes is the baseline (unpermuted), so the
-    self-check sees clean data. Any of the following pins the fold to the original ``estimator.score()``
-    path (so the elimination ranking, and thus the selected set, is unchanged):
+    one-shot baseline self-check proves the fast value equals ``estimator.score()`` EXACTLY on the unpermuted X. The first scorer call permutation_importance makes
+    is the baseline (unpermuted), so the self-check sees clean data. Any of the following pins the fold to the original ``estimator.score()`` path (so the
+    elimination ranking, and thus the selected set, is unchanged):
       - estimator is neither a classifier nor a regressor (``is_classifier``/``is_regressor`` both False),
       - the target is multi-output (y.ndim > 1 with >1 column),
       - the closed-form value does not bit-match ``estimator.score()`` on the baseline,
       - any exception in the fast path.
 
-    Perf P2: the per-call defensive ``np.array(_X, copy=True)`` is only required for
-    estimators whose ``predict`` flips the input ndarray's writeable flag to False (CatBoost), which would
-    make sklearn's NEXT in-place column shuffle of its reused ``X_permuted`` buffer raise
-    "assignment destination is read-only". For every estimator that does NOT flip the flag (sklearn
-    linear / tree / ensemble, LightGBM, XGBoost, ...) the copy is pure waste - it was ~36k array copies on
-    the scene bench. We detect the flip on the baseline call: predict on a copy, then inspect that copy's
-    writeable flag. If still writeable the estimator is flag-safe and we latch ``need_copy=False`` (read
-    sklearn's ``X_permuted`` directly); if flipped (or the buffer was already read-only) we keep the copy.
-    Either way the values fed to ``predict`` are identical, so the score - and the selected set - is
-    bit-identical.
+    Perf P2: the per-call defensive ``np.array(_X, copy=True)`` is only required for estimators whose ``predict`` flips the input ndarray's writeable flag to False
+    (CatBoost), which would make sklearn's NEXT in-place column shuffle of its reused ``X_permuted`` buffer raise "assignment destination is read-only". For every
+    estimator that does NOT flip the flag (sklearn linear / tree / ensemble, LightGBM, XGBoost, ...) the copy is pure waste - it was ~36k array copies on the scene
+    bench. We detect the flip on the baseline call: predict on a copy, then inspect that copy's writeable flag. If still writeable the estimator is flag-safe and we
+    latch ``need_copy=False`` (read sklearn's ``X_permuted`` directly); if flipped (or the buffer was already read-only) we keep the copy. Either way the values fed
+    to ``predict`` are identical, so the score - and the selected set - is bit-identical.
     """
     from sklearn.base import is_classifier, is_regressor
 
@@ -88,9 +78,8 @@ def _make_fast_default_scorer(model: object) -> Callable:
     state: dict = {"mode": -1, "need_copy": True, "_ycache": None, "_yid": None}
 
     def _scorer(_est, _X, _y):
-        """``permutation_importance``-compatible scoring callable: latches to the closed-form fast path (mode 1)
-        or falls back to ``_est.score`` (mode 0) after a one-shot baseline bit-identity self-check; see the
-        enclosing docstring for the exact latch/copy safety conditions."""
+        """``permutation_importance``-compatible scoring callable: latches to the closed-form fast path (mode 1) or falls back to ``_est.score`` (mode 0) after a one-shot
+        baseline bit-identity self-check; see the enclosing docstring for the exact latch/copy safety conditions."""
         mode = state["mode"]
         if mode != -1:
             # Latched. Copy only if the estimator was found to flip the writeable flag (or non-ndarray X).
@@ -113,12 +102,10 @@ def _make_fast_default_scorer(model: object) -> Callable:
 def _fast_default_y_invariants(state: dict, is_clf: bool, _y):
     """Return ``(y_arr, regressor (yt, ss_tot))`` for ``_y``, computing once and reusing while ``_y`` is unchanged.
 
-    ``permutation_importance`` permutes only X across its ``p*n_repeats`` scorer calls and feeds the IDENTICAL
-    ``_y`` every time. The classifier path then re-ran ``np.asarray(_y)`` and the regressor path re-ran
-    ``_y.astype(double precision)`` + ``np.mean(_y)`` + ``ss_tot=sum((y-mean)**2)`` - all functions of ``_y`` alone -
-    on every call. Hoisting them behind an ``id(_y)`` cache is bit-identical (same float, same NaN handling)
-    and removes ~3x of the regressor-path per-call cost (18.3us -> 6.0us in isolation). The caller holds ``_y``
-    alive for the whole permutation loop, so ``id(_y)`` cannot alias a freed object mid-loop.
+    ``permutation_importance`` permutes only X across its ``p*n_repeats`` scorer calls and feeds the IDENTICAL ``_y`` every time. The classifier path then re-ran
+    ``np.asarray(_y)`` and the regressor path re-ran ``_y.astype(double precision)`` + ``np.mean(_y)`` + ``ss_tot=sum((y-mean)**2)`` - all functions of ``_y``
+    alone - on every call. Hoisting them behind an ``id(_y)`` cache is bit-identical (same float, same NaN handling) and removes ~3x of the regressor-path per-call
+    cost (18.3us -> 6.0us in isolation). The caller holds ``_y`` alive for the whole permutation loop, so ``id(_y)`` cannot alias a freed object mid-loop.
     """
     if state["_yid"] == id(_y) and state["_ycache"] is not None:
         return state["_ycache"]
@@ -167,9 +154,8 @@ def _latch_fast_default(state: dict, is_clf: bool, is_reg: bool, _est, _X, _Xc, 
     ``need_copy`` stays True when predicting left our private copy read-only; the closed form is latched (mode 1)
     only when it reproduces ``safe_val`` exactly, with NaN matching NaN.
     """
-    # need_copy decision: if predicting through ``_est.score`` left our private copy still writeable,
-    # the estimator does not flip the flag -> subsequent calls can read sklearn's buffer directly.
-    # A non-ndarray X (pandas/polars) keeps the historical pass-through (no copy was made anyway).
+    # need_copy decision: if predicting through ``_est.score`` left our private copy still writeable, the estimator does not flip the flag -> subsequent calls can
+    # read sklearn's buffer directly. A non-ndarray X (pandas/polars) keeps the historical pass-through (no copy was made anyway).
     if isinstance(_X, np.ndarray):
         state["need_copy"] = not bool(getattr(_Xc.flags, "writeable", True))
     else:
@@ -191,9 +177,8 @@ def _latch_fast_default(state: dict, is_clf: bool, is_reg: bool, _est, _X, _Xc, 
 
 
 def _is_discrete_v2(col: np.ndarray) -> bool:
-    """Tighter discrete-vs-continuous detection than the legacy proxy: integer dtype is canonical discrete; for
-    floats, both low unique-count AND cardinality far below the row count are required, so decile-binned
-    continuous columns route to the regressor conditioning tree instead of mis-triggering the classifier."""
+    """Tighter discrete-vs-continuous detection than the legacy proxy: integer dtype is canonical discrete; for floats, both low unique-count AND cardinality far below
+    the row count are required, so decile-binned continuous columns route to the regressor conditioning tree instead of mis-triggering the classifier."""
     # F11: tighter discrete detection. Integer dtype is canonical discrete. For floats, require BOTH (a) low unique count AND (b) cardinality << n_rows.
     # Decile-binned continuous variables (10 unique values across 100k rows) now correctly route to regression instead of classification.
     if np.issubdtype(col.dtype, np.integer):
@@ -230,9 +215,8 @@ def _cpi_single_feature_importance(
         for _ in range(n_repeats):
             X_perm[:, j] = rng.permutation(orig_col)
             X_for_score = pd.DataFrame(X_perm, columns=cols, index=idx) if is_dataframe else X_perm
-            # E11 ext (mirrors the general p>1 branch below): wrap model.score in try/except so a
-            # custom scorer crash on the permuted X doesn't abort the whole per-fold FI computation.
-            # NaN signals the failure to the consumer instead of propagating the exception.
+            # E11 ext (mirrors the general p>1 branch below): wrap model.score in try/except so a custom scorer crash on the permuted X doesn't abort the whole per-fold FI
+            # computation. NaN signals the failure to the consumer instead of propagating the exception.
             try:
                 score_losses.append(baseline - float(model.score(X_for_score, y)))
             except Exception as e:
@@ -256,16 +240,13 @@ def _conditional_permutation_importance(
 ) -> np.ndarray:
     """Strobl, Boulesteix, Zeileis, Hothorn 2008 conditional permutation importance.
 
-    Vanilla permutation (Breiman 2001) shuffles X_j independently of X_{-j},
-    creating out-of-distribution combinations on correlated feature sets and
-    inflating measured importance. This conditional variant fits a shallow
-    decision tree X_{-j} -> X_j, then permutes X_j WITHIN each leaf, which
+    Vanilla permutation (Breiman 2001) shuffles X_j independently of X_{-j}, creating out-of-distribution combinations on correlated feature sets and inflating
+    measured importance. This conditional variant fits a shallow decision tree X_{-j} -> X_j, then permutes X_j WITHIN each leaf, which
     preserves P(X_j | X_{-j}) and removes the correlation-induced bias.
 
     F10: max_depth=None grows the tree until
-    min_samples_leaf binds. The pre-fix max_depth=5 cap under-conditioned on
-    >5 correlated features and silently degenerated to vanilla permutation
-    (Strobl 2008 recommends >=5 samples per leaf, no depth cap).
+    min_samples_leaf binds. The pre-fix max_depth=5 cap under-conditioned on >5 correlated features and silently degenerated to vanilla permutation (Strobl 2008
+    recommends >=5 samples per leaf, no depth cap).
 
     Cost: ~2-3x vanilla permutation (per-feature tree fit + n_repeats
     leaf-grouped shuffles).
@@ -294,17 +275,14 @@ def _conditional_permutation_importance(
     baseline = float(model.score(X, y))
     importances = np.zeros(p, dtype=float)
 
-    # Copy the matrix ONCE; every iteration mutates only column j and restores it in a
-    # try/finally so the buffer re-enters each iteration identical to X_arr. The prior
-    # per-repeat ``X_arr.copy()`` allocated a full p-column copy on every (j x repeat).
+    # Copy the matrix ONCE; every iteration mutates only column j and restores it in a try/finally so the buffer re-enters each iteration identical to X_arr. The
+    # prior per-repeat ``X_arr.copy()`` allocated a full p-column copy on every (j x repeat).
     X_perm = X_arr.copy()
 
-    # Conditioning set X_{-j} buffer, reused across j. The prior per-feature
-    # ``np.delete(X_arr, j, axis=1)`` allocated a fresh (n, p-1) array every iteration
-    # (O(n*p^2) allocation/copy over the loop). A single C-contiguous (n, p-1) scratch
-    # refilled by two contiguous block-copies (cols [0:j] and [j+1:p]) yields exactly the
-    # same bytes np.delete would produce, with one allocation total. sklearn's tree fit
-    # re-reads the buffer each call, so reuse is safe (no aliasing across iterations).
+    # Conditioning set X_{-j} buffer, reused across j. The prior per-feature ``np.delete(X_arr, j, axis=1)`` allocated a fresh (n, p-1) array every iteration
+    # (O(n*p^2) allocation/copy over the loop). A single C-contiguous (n, p-1) scratch refilled by two contiguous block-copies (cols [0:j] and [j+1:p]) yields exactly
+    # the same bytes np.delete would produce, with one allocation total. sklearn's tree fit re-reads the buffer each call, so reuse is safe (no aliasing across
+    # iterations).
     Xnotj_buf = np.empty((n, p - 1), dtype=X_arr.dtype) if p > 1 else None
     for j in range(p):
         Xj = X_arr[:, j]
@@ -374,9 +352,7 @@ def _cpi_leaf_permutation_score(model, y, X_arr, X_perm, j, leaves, n_repeats, r
                 shuffled_positions = rng.permutation(in_leaf)
                 X_perm[in_leaf, j] = orig_col[shuffled_positions]
             X_for_score = pd.DataFrame(X_perm, columns=cols, index=idx) if is_dataframe else X_perm
-            # E11 ext: wrap model.score in try/except so a custom scorer crash
-            # on the permuted X doesn't kill the whole CPI loop. NaN signals
-            # the failure to the consumer.
+            # E11 ext: wrap model.score in try/except so a custom scorer crash on the permuted X doesn't kill the whole CPI loop. NaN signals the failure to the consumer.
             try:
                 score_losses.append(baseline - float(model.score(X_for_score, y)))
             except Exception as e:
@@ -418,16 +394,13 @@ def get_feature_importances(
         - 'shap': shap.Explainer mean-abs values
         - Callable: importance_getter(model, data, reference_data, target)
 
-    Accuracy-first default (CLAUDE.md "Variant defaults: most accurate first"): when the caller leaves
-    importance unspecified (None / 'auto') AND a held-out (data, target) is available, resolve to
-    PERMUTATION importance. On the wide FS bench (6 scenarios x 2 seeds) permutation beat impurity on
-    10/12 cells (best downstream LightGBM AUC 0.795 vs 0.790, and far cleaner: 2.5 vs 6.2 noise features
-    kept), because impurity importance is in-bag and inflates high-variance / structure-bearing noise
-    columns, whereas permutation measures held-out predictive degradation (noise -> ~0). SHAP main-effect
-    importance behaved like impurity (kept noise) and was the slowest, so it is NOT the default. Cost gate:
-    above ``_PERM_AUTO_CELL_CAP`` cells the per-fold permutation cost is prohibitive, so 'auto' falls back
-    to impurity (speed) where it is the only affordable option. Pass importance_getter='feature_importances_'
-    to force impurity, or 'permutation' to force it regardless of size.
+    Accuracy-first default (CLAUDE.md "Variant defaults: most accurate first"): when the caller leaves importance unspecified (None / 'auto') AND a held-out (data,
+    target) is available, resolve to PERMUTATION importance. On the wide FS bench (6 scenarios x 2 seeds) permutation beat impurity on 10/12 cells (best downstream
+    LightGBM AUC 0.795 vs 0.790, and far cleaner: 2.5 vs 6.2 noise features kept), because impurity importance is in-bag and inflates high-variance /
+    structure-bearing noise columns, whereas permutation measures held-out predictive degradation (noise -> ~0). SHAP main-effect importance behaved like impurity
+    (kept noise) and was the slowest, so it is NOT the default. Cost gate:
+    above ``_PERM_AUTO_CELL_CAP`` cells the per-fold permutation cost is prohibitive, so 'auto' falls back to impurity (speed) where it is the only affordable
+    option. Pass importance_getter='feature_importances_' to force impurity, or 'permutation' to force it regardless of size.
     """
     importance_getter = _get_feature_importan_step1_importance_getter_none(importance_getter, target, data)
     if isinstance(importance_getter, str):
@@ -507,14 +480,12 @@ def select_appropriate_feature_importances(
     step (a shrinking feature-set size per run). The four selection modes:
       - ``use_last_fi_run_only``: keep only runs whose feature-set size equals the FULL original feature count.
       - ``use_all_fi_runs`` (default): keep every run with more than 1 feature (all history votes).
-      - ``use_one_freshest_fi_run``: walk feature-set sizes from ``nfeatures+1`` up to ``n_original_features``
-        (inclusive) and take the first size that has any runs recorded - the "freshest" (smallest, most-refined)
-        run set that still covers at least ``nfeatures`` features.
+      - ``use_one_freshest_fi_run``: walk feature-set sizes from ``nfeatures+1`` up to ``n_original_features`` (inclusive) and take the first size that has any runs
+        recorded - the "freshest" (smallest, most-refined) run set that still covers at least ``nfeatures`` features.
       - else: keep runs with more than ``nfeatures`` features (excluding the degenerate size-1 case).
 
-    When ``use_fi_ranking`` is set, importances are converted to a percentile RANK per run BEFORE voting, except for
-    aggregators that are themselves rank-based (Borda / Copeland / Dowdall / Minimax / Plurality), where a pre-rank
-    would only add tiebreak drift against the aggregator's own internal ranking.
+    When ``use_fi_ranking`` is set, importances are converted to a percentile RANK per run BEFORE voting, except for aggregators that are themselves rank-based
+    (Borda / Copeland / Dowdall / Minimax / Plurality), where a pre-rank would only add tiebreak drift against the aggregator's own internal ranking.
     """
     if use_last_fi_run_only:
         fi_to_consider = {key: value for key, value in feature_importances.items() if len(value) == n_original_features}
@@ -523,8 +494,7 @@ def select_appropriate_feature_importances(
             fi_to_consider = {key: value for key, value in feature_importances.items() if len(value) > 1} if n_original_features > 1 else feature_importances
         else:
             if use_one_freshest_fi_run:
-                # Upper bound is inclusive (n_original_features + 1) so the
-                # FI run on the full feature set is also considered.
+                # Upper bound is inclusive (n_original_features + 1) so the FI run on the full feature set is also considered.
                 fi_to_consider = {}
                 for possible_nfeatures in range(nfeatures + 1, n_original_features + 1):
                     for key, value in feature_importances.items():
@@ -536,12 +506,9 @@ def select_appropriate_feature_importances(
             else:
                 fi_to_consider = {key: value for key, value in feature_importances.items() if (len(value) > nfeatures and len(value) != 1)}
     if use_fi_ranking:
-        # F12: rank-based aggregation rules (Borda /
-        # Copeland / Dowdall / Minimax / Plurality) internally rank the
-        # input table anyway; pre-ranking it here is a no-op for them and
-        # only adds tiebreaker-method drift (.rank default 'average' vs
-        # Leaderboard's 'min'/'max'). Skip pre-ranking when the downstream
-        # aggregator is itself rank-based.
+        # F12: rank-based aggregation rules (Borda / Copeland / Dowdall / Minimax / Plurality) internally rank the input table anyway; pre-ranking it here is a no-op for
+        # them and only adds tiebreaker-method drift (.rank default 'average' vs Leaderboard's 'min'/'max'). Skip pre-ranking when the downstream aggregator is itself
+        # rank-based.
         _rank_based = {
             VotesAggregation.Borda,
             VotesAggregation.Copeland,
@@ -559,11 +526,10 @@ def select_appropriate_feature_importances(
 def _impute_ragged_fi_table(table: pd.DataFrame, policy: str) -> pd.DataFrame:
     """F1+F2+F3: impute missing per-run FI entries in a ragged voting table BEFORE handing it to Leaderboard.
 
-    The historical RFECV vote let pandas' NaN propagate into Borda / Dowdall / Copeland / Minimax / Plurality with skipna=True semantics
-    that systematically biased toward late-surviving features (a feature voting in 30/30 runs sums over 30 columns vs a feature voting in
-    3/30 runs that sums over 3). AM/GM/OG already fill with the column median upstream; the other rules did not. Different rules + different
-    pre-fixes = unpredictable user-facing behaviour. We now normalise the ragged table at the WRAPPER layer so every rule sees the same
-    completed input.
+    The historical RFECV vote let pandas' NaN propagate into Borda / Dowdall / Copeland / Minimax / Plurality with skipna=True semantics that systematically biased
+    toward late-surviving features (a feature voting in 30/30 runs sums over 30 columns vs a feature voting in 3/30 runs that sums over 3). AM/GM/OG already fill
+    with the column median upstream; the other rules did not. Different rules + different pre-fixes = unpredictable user-facing behaviour. We now normalise the
+    ragged table at the WRAPPER layer so every rule sees the same completed input.
 
     policy:
         'worst'  : missing -> min(col) - eps for each column. A feature absent from run K is treated as "ranked LAST in run K" by every
@@ -609,41 +575,33 @@ def _rank_sort_key(score: float) -> float:
 def get_actual_features_ranking(feature_importances: dict, votes_aggregation_method: VotesAggregation, fi_missing_policy: str = "worst", run_weights: Union[dict, None] = None) -> list:
     """Vote-based rank of features given per-run importances.
 
-    Borda/AM/GM/Dowdall use only ranks (cheap). Copeland needs majority_graph,
-    which Leaderboard builds lazily.
+    Borda/AM/GM/Dowdall use only ranks (cheap). Copeland needs majority_graph, which Leaderboard builds lazily.
 
     Args:
         feature_importances: dict[run_key -> dict[feature -> importance]].
         votes_aggregation_method: rule from VotesAggregation enum.
         fi_missing_policy: how to complete ragged-NaN table (see _impute_ragged_fi_table).
         run_weights: optional dict[run_key -> weight] for F8 exponential-decay
-            over FI history. When None, all runs vote with equal weight
-            (legacy). Leaderboard normalises so the absolute scale doesn't
-            matter; the RATIO between newer and older runs is what shifts
-            the final ranking.
+            over FI history. When None, all runs vote with equal weight (legacy). Leaderboard normalises so the absolute scale doesn't matter; the RATIO between newer and
+            older runs is what shifts the final ranking.
 
-    F7 tie-breaker: when two features end the rule with
-    identical Leaderboard scores (very common on tree FI with many zeros),
-    fall back to lexicographic ordering by feature name so the output is
-    fully deterministic across Python set/dict iteration orders.
+    F7 tie-breaker: when two features end the rule with identical Leaderboard scores (very common on tree FI with many zeros), fall back to lexicographic ordering
+    by feature name so the output is fully deterministic across Python set/dict iteration orders.
 
     Returns:
         Features ordered best to worst by the chosen voting rule; an empty list when ``feature_importances`` is empty.
     """
     if not feature_importances:
-        # No run ever produced FI (e.g. every CV fold was skipped upstream, such as a
-        # min_train_size above every fold's train slice) -- there is nothing to vote on.
-        # Leaderboard requires a nonempty weight sum, so return no ranking rather than crash;
-        # the caller's `ranks[:next_nfeatures_to_check]` already tolerates an empty list.
+        # No run ever produced FI (e.g. every CV fold was skipped upstream, such as a min_train_size above every fold's train slice) -- there is nothing to vote on.
+        # Leaderboard requires a nonempty weight sum, so return no ranking rather than crash; the caller's `ranks[:next_nfeatures_to_check]` already tolerates an empty
+        # list.
         return []
     table = pd.DataFrame(feature_importances)
     table = _impute_ragged_fi_table(table, policy=fi_missing_policy)
-    # "skip" deliberately hands the raw, still-partial table to Leaderboard (see
-    # _impute_ragged_fi_table's own docstring: a back-compat A/B path reproducing the pre-fix
-    # pandas skipna=True bias) -- bypass the F6 partial-table guard ONLY for this intentional case.
+    # "skip" deliberately hands the raw, still-partial table to Leaderboard (see _impute_ragged_fi_table's own docstring: a back-compat A/B path reproducing the
+    # pre-fix pandas skipna=True bias) -- bypass the F6 partial-table guard ONLY for this intentional case.
     _allow_partial = fi_missing_policy == "skip"
-    # F8: forward run_weights into Leaderboard. Leaderboard normalises by sum
-    # so we just pass the float weights; the rule code multiplies per-column.
+    # F8: forward run_weights into Leaderboard. Leaderboard normalises by sum so we just pass the float weights; the rule code multiplies per-column.
     if run_weights:
         lb = Leaderboard(table=table, weights=dict(run_weights), allow_partial=_allow_partial)
     else:
@@ -666,10 +624,8 @@ def get_actual_features_ranking(feature_importances: dict, votes_aggregation_met
         ranks = lb.plurality_ranking()
     else:
         raise NotImplementedError(f"votes_aggregation_method={votes_aggregation_method!r} not handled")
-    # F7 tie-breaker: lexicographic on feature name. Without this the order
-    # of equal-rank features depends on Leaderboard's internal sort and on
-    # the order of the original dict keys -> different runs of the SAME
-    # input pick different "top N" features on tie-clusters.
+    # F7 tie-breaker: lexicographic on feature name. Without this the order of equal-rank features depends on Leaderboard's internal sort and on the order of the
+    # original dict keys -> different runs of the SAME input pick different "top N" features on tie-clusters.
     _scores = ranks.to_dict()
     out = sorted(_scores.keys(), key=lambda k: (_rank_sort_key(float(_scores[k])), str(k)))
     return out

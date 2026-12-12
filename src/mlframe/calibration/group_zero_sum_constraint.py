@@ -1,11 +1,10 @@
 """``apply_group_zero_sum_constraint``: enforce a known per-group weighted-sum conservation law on predictions.
 
 Source: 9th_optiver-trading-at-the-close.md - code subtracting the ``groupby(date_id, seconds_in_bucket)``
-weighted mean of predictions so the weighted sum is exactly zero within each group, matching a known property
-of the target (Optiver's target is itself a cross-sectional relative price move, which sums to ~0 per
-auction-second by construction). Unlike :func:`mlframe.calibration.group_bias_correction`, this needs no
-validation-slice fitting: the constraint is a fact about the target's DEFINITION, not something learned from
-data, so it applies directly to any prediction at inference time.
+weighted mean of predictions so the weighted sum is exactly zero within each group, matching a known property of the target (Optiver's target is itself a
+cross-sectional relative price move, which sums to ~0 per auction-second by construction). Unlike :func:`mlframe.calibration.group_bias_correction`, this needs
+no validation-slice fitting: the constraint is a fact about the target's DEFINITION, not something learned from data, so it applies directly to any prediction
+at inference time.
 """
 from __future__ import annotations
 
@@ -32,9 +31,8 @@ def apply_group_zero_sum_constraint(predictions: np.ndarray, group: np.ndarray, 
     predictions
         ``(n,)`` raw model predictions.
     group
-        ``(n,)`` group label per row (e.g. a combined ``date_id``/``seconds_in_bucket`` key). A NaN group
-        label is excluded from the fitted offset table (pandas groupby's own ``dropna=True``) and receives
-        offset ``0.0`` (a logged warning, no correction) - not an error.
+        ``(n,)`` group label per row (e.g. a combined ``date_id``/``seconds_in_bucket`` key). A NaN group label is excluded from the fitted offset table (pandas
+        groupby's own ``dropna=True``) and receives offset ``0.0`` (a logged warning, no correction) - not an error.
     weights
         ``(n,)`` per-row weight, or ``None`` for an unweighted (equal-weight) sum/mean within each group.
     target_sum
@@ -96,29 +94,24 @@ def apply_group_zero_sum_constraint_multi(
 ) -> np.ndarray:
     """Satisfy MULTIPLE simultaneous per-group zero-sum constraints via alternating per-group shifts.
 
-    Real conservation-law targets can carry more than one known grouping that each must independently sum
-    (weighted) to a target - e.g. Optiver's target sums to ~0 both within ``(date_id, seconds_in_bucket)``
-    AND, if a second orthogonal grouping is also known to be constrained, within that grouping too. Applying
+    Real conservation-law targets can carry more than one known grouping that each must independently sum (weighted) to a target - e.g. Optiver's target sums to ~0
+    both within ``(date_id, seconds_in_bucket)`` AND, if a second orthogonal grouping is also known to be constrained, within that grouping too. Applying
     :func:`apply_group_zero_sum_constraint` for one grouping alone re-satisfies THAT constraint but generally
-    re-breaks any other grouping's constraint (the two group-by partitions overlap, so a per-row shift that
-    fixes one recentres rows into different partial sums for the other). Alternating the single-constraint
-    projection across all groupings and iterating converges all constraints simultaneously (verified
-    empirically - see the multi-constraint convergence tests).
+    re-breaks any other grouping's constraint (the two group-by partitions overlap, so a per-row shift that fixes one recentres rows into different partial sums for
+    the other). Alternating the single-constraint projection across all groupings and iterating converges all constraints simultaneously (verified empirically - see
+    the multi-constraint convergence tests).
 
-    This is the same alternating-sweep STRUCTURE as Dykstra's algorithm, but each per-constraint step is a
-    constant per-group additive shift (by design - it must preserve within-group prediction ordering), not
-    Dykstra's true weighted orthogonal projection onto each constraint set. Under non-uniform ``weights``
-    that distinction matters: Dykstra's convergence-to-the-nearest-feasible-point optimality guarantee does
-    NOT carry over here. What's guaranteed (and verified) is that the sweep converges to *a* point
-    satisfying every constraint, not necessarily the one closest to the input in any particular norm.
+    This is the same alternating-sweep STRUCTURE as Dykstra's algorithm, but each per-constraint step is a constant per-group additive shift (by design - it must
+    preserve within-group prediction ordering), not Dykstra's true weighted orthogonal projection onto each constraint set. Under non-uniform ``weights`` that
+    distinction matters: Dykstra's convergence-to-the-nearest-feasible-point optimality guarantee does NOT carry over here. What's guaranteed (and verified) is that
+    the sweep converges to *a* point satisfying every constraint, not necessarily the one closest to the input in any particular norm.
 
     Parameters
     ----------
     predictions
         ``(n,)`` raw model predictions.
     groups
-        List of ``(n,)`` group-label arrays, one per independent zero-sum constraint (e.g.
-        ``[group_by_time, group_by_other_key]``).
+        List of ``(n,)`` group-label arrays, one per independent zero-sum constraint (e.g. ``[group_by_time, group_by_other_key]``).
     weights
         ``(n,)`` per-row weight, or ``None`` for an unweighted (equal-weight) sum/mean within each group.
     target_sums

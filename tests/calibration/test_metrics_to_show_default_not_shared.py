@@ -1,8 +1,6 @@
-"""CALIBRATION-8: estimate_calibration_quality_binned / show_classifier_calibration must not use the
-module-level METRICS_TO_SHOW dict directly as a mutable default argument -- a mutable default is shared
-across every call that doesn't pass metrics_to_show explicitly, so any future in-place mutation of it
-(e.g. a caller doing ``metrics_to_show.pop(...)``) would silently corrupt the default for all other
-callers for the lifetime of the process.
+"""CALIBRATION-8: estimate_calibration_quality_binned / show_classifier_calibration must not use the module-level METRICS_TO_SHOW dict directly as a mutable
+default argument -- a mutable default is shared across every call that doesn't pass metrics_to_show explicitly, so any future in-place mutation of it (e.g. a
+caller doing ``metrics_to_show.pop(...)``) would silently corrupt the default for all other callers for the lifetime of the process.
 """
 
 from __future__ import annotations

@@ -46,10 +46,9 @@ def _hard_labels_from_probs(probs: np.ndarray, nclasses: int) -> np.ndarray:
 
 def init_model_instance(model_class: Any, params: dict) -> Any:
     """Instantiate ``model_class`` with ``params``, recursing into each step's params when it is an imblearn ``Pipeline``."""
-    # imblearn is optional, and importing it drags in the whole sampler tree - which fails outright when the installed
-    # imblearn predates the installed scikit-learn (`cannot import name 'parse_version' from 'sklearn.utils'`). That is
-    # no reason to refuse to instantiate a plain estimator that has nothing to do with imblearn, so a failed import
-    # just means "this object cannot be an imblearn Pipeline".
+    # imblearn is optional, and importing it drags in the whole sampler tree - which fails outright when the installed imblearn predates the installed scikit-learn
+    # (`cannot import name 'parse_version' from 'sklearn.utils'`). That is no reason to refuse to instantiate a plain estimator that has nothing to do with imblearn,
+    # so a failed import just means "this object cannot be an imblearn Pipeline".
     try:
         from imblearn.pipeline import Pipeline  # pylint: disable=import-outside-toplevel
     except ImportError as _imb_err:
@@ -159,14 +158,13 @@ def compute_shap_on_cv(
 ) -> Tuple[np.ndarray, ...]:
     """Also computes oos Performance.
 
-    ``shap_oof`` controls the SHAP-explain row set. Default ``False`` keeps the legacy contract: each fold explains the ENTIRE X under that fold's
-    model, so ``values`` is stacked per fold with shape ``(n_folds, n_rows, n_features)``. This is ~k x redundant SHAP work for a k-fold cv.
-    With ``shap_oof=True`` each fold explains only its own ``X_test`` and the results are assembled into a single out-of-fold matrix of shape
-    ``(n_rows, n_features)`` (every row explained once, by the model of the fold that held it out). Because the active explainer is built without a
-    background ``data=`` set, the SHAP value of a row is independent of the other rows passed to ``explainer(...)`` (verified bit-identical in
-    ``_benchmarks/bench_shap_oof_per_fold.py``), so the OOF matrix is the bit-identical, ~k x cheaper test-row deliverable - but it is a DIFFERENT
-    object from the legacy per-fold stack (train rows are not present), hence opt-in rather than the default. Ignored when
-    ``catboost_native_feature_importance=True`` (that path uses CatBoost's native full-X importance, which is not OOF-decomposable here).
+    ``shap_oof`` controls the SHAP-explain row set. Default ``False`` keeps the legacy contract: each fold explains the ENTIRE X under that fold's model, so
+    ``values`` is stacked per fold with shape ``(n_folds, n_rows, n_features)``. This is ~k x redundant SHAP work for a k-fold cv. With ``shap_oof=True`` each fold
+    explains only its own ``X_test`` and the results are assembled into a single out-of-fold matrix of shape ``(n_rows, n_features)`` (every row explained once, by
+    the model of the fold that held it out). Because the active explainer is built without a background ``data=`` set, the SHAP value of a row is independent of the
+    other rows passed to ``explainer(...)`` (verified bit-identical in ``_benchmarks/bench_shap_oof_per_fold.py``), so the OOF matrix is the bit-identical, ~k x
+    cheaper test-row deliverable - but it is a DIFFERENT object from the legacy per-fold stack (train rows are not present), hence opt-in rather than the default.
+    Ignored when ``catboost_native_feature_importance=True`` (that path uses CatBoost's native full-X importance, which is not OOF-decomposable here).
     """
     if display_labels is None:
         display_labels = {}
@@ -181,10 +179,9 @@ def compute_shap_on_cv(
     interaction_base_values: list = []
     predictions: list = []
     expected_values: list = []
-    # Built lazily: a Pool is a whole-frame copy plus quantisation, and it is read ONLY by the
-    # ``catboost_native_feature_importance`` branch, which is not the default. Every LightGBM/XGBoost
-    # explanation used to pay for it and discard it -- and importing catboost unconditionally made it a hard
-    # requirement for explaining a model that has nothing to do with CatBoost.
+    # Built lazily: a Pool is a whole-frame copy plus quantisation, and it is read ONLY by the ``catboost_native_feature_importance`` branch, which is not the
+    # default. Every LightGBM/XGBoost explanation used to pay for it and discard it -- and importing catboost unconditionally made it a hard requirement for
+    # explaining a model that has nothing to do with CatBoost.
     _X: Any = None
     if catboost_native_feature_importance:
         from catboost import Pool  # pylint: disable=import-outside-toplevel

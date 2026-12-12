@@ -1,12 +1,10 @@
 """Regression tests for audits/mrmr_audit_2026-07-16/09_error_messages_ux.md.
 
 Covers: DeprecationWarning -> UserWarning for the conflicting random_seed/random_state values;
-groups-length mismatch now raises ValueError instead of silently degrading; group_aware_mi disabled
-by non-uniform sample_weight now also emits a UserWarning (matching the groups-ignored channel);
-the int64->int16 downcast-skip warning is no longer gated behind verbose; stability_selection_method's
-error message enumerates valid options; fe_auto's enabled-generators notice is user-visible; the polars
-bridge failure warning stays high-level (detail goes to logs); transform_usability's precondition error
-is ValueError (consistent with its sibling validation), not AttributeError.
+groups-length mismatch now raises ValueError instead of silently degrading; group_aware_mi disabled by non-uniform sample_weight now also emits a UserWarning
+(matching the groups-ignored channel); the int64->int16 downcast-skip warning is no longer gated behind verbose; stability_selection_method's error message
+enumerates valid options; fe_auto's enabled-generators notice is user-visible; the polars bridge failure warning stays high-level (detail goes to logs);
+transform_usability's precondition error is ValueError (consistent with its sibling validation), not AttributeError.
 """
 from __future__ import annotations
 
@@ -91,11 +89,10 @@ def test_stability_selection_method_error_lists_valid_options():
 def test_fe_auto_enabled_generators_emits_userwarning(monkeypatch):
     """When fe_auto enables any generators, the notice must be a user-visible UserWarning, not log-only.
 
-    The recommender is pinned rather than hoped for. Previously the test fitted a plain fixture and looped
-    over whatever warnings happened to match, so when `recommend_fe_flags_by_rules` stopped choosing anything
-    on that fixture -- it now returns nothing at n=300, 1200 or 3000 -- the loop ran zero times and the test
-    asserted nothing at all. The notice becoming log-only, or its wording drifting past the substring, would
-    have read as a pass. Forcing one flag on makes the branch under test run every time.
+    The recommender is pinned rather than hoped for. Previously the test fitted a plain fixture and looped over whatever warnings happened to match, so when
+    `recommend_fe_flags_by_rules` stopped choosing anything on that fixture -- it now returns nothing at n=300, 1200 or 3000 -- the loop ran zero times and the test
+    asserted nothing at all. The notice becoming log-only, or its wording drifting past the substring, would have read as a pass. Forcing one flag on makes the
+    branch under test run every time.
     """
     import mlframe.feature_selection.filters.mrmr._mrmr_class as mc
 

@@ -35,7 +35,8 @@ from mlframe.feature_selection.filters._unary_credit_stats import UnaryForm, _co
 def fit_form(name: str, x: np.ndarray, scale_mult: float = 1.0, stats: "tuple | None" = None) -> "UnaryForm | None":
     """The form ``name`` fitted on the column ``x`` (``None`` when its domain does not hold: log / reciprocal need a positive column, sqrt a non-negative one); ``scale_mult`` multiplies the scale of the forms that have one (``tanh``, ``asinh``).
 
-    ``stats`` is ``_column_stats(x)`` when the caller fits several forms of the same column: the sorts behind the median and the quartiles are then done once, not once per form."""
+    ``stats`` is ``_column_stats(x)`` when the caller fits several forms of the same column: the sorts behind the median and the quartiles are then done once, not once per form.
+    """
     stats = _column_stats(x) if stats is None else stats
     form = _fit_unfilled(name, x, scale_mult, stats)
     return None if form is None else _with_fill(form, stats[0])

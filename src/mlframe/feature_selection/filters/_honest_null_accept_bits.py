@@ -484,7 +484,8 @@ _PRE_BYTES = 192 * 1024 * 1024  # sorted-space bit tables held at a time
 def threshold_table(n: int, alpha: float) -> np.ndarray:
     """``thr[c]``: the gain a pair with ``c`` valid cuts must exceed to be accepted (``p(g) * max(1, c) < alpha`` with ``p = erfc(sqrt(n g))``), scaled down by the prune margin; ``thr[0]`` is infinite (no candidate).
 
-    A function of ``(n, alpha)`` only, asked at every acceptance call of a fit (92 of them at 500000 rows, 57 ms of ``erfcinv`` each): remembered, and returned read-only."""
+    A function of ``(n, alpha)`` only, asked at every acceptance call of a fit (92 of them at 500000 rows, 57 ms of ``erfcinv`` each): remembered, and returned read-only.
+    """
     from scipy.special import erfcinv
 
     c = np.maximum(1, np.arange(n + 1, dtype=np.float64))  # Intentional float64: the acceptance bar in double precision
@@ -540,7 +541,8 @@ def _block_width(kernel, shared_bytes: int, n: int) -> int:
 
 def _launch_global(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, thr: Any, n: int, words: int, m: int, n_perm: int, kc: int, h_full: float, d_gain: Any, d_ncand: Any, d_idx: Any) -> bool:
     """The scan with the sorted-space bit table in a per-block global scratch row: a fixed grid of resident blocks walks every (column, permutation) pair, so the row count is not limited by the
-    shared-memory budget (the shared variant stops at about 180000 rows, where the k5 kernel's one thread per pair took over: 1.06 s for 8 columns x 256 permutations at 1000000 rows)."""
+    shared-memory budget (the shared variant stops at about 180000 rows, where the k5 kernel's one thread per pair took over: 1.06 s for 8 columns x 256 permutations at 1000000 rows).
+    """
     kernel = _MODULE_G.get(cp).get_function("root_split_accept")
     width = _block_width(kernel, 0, n)
     sms = int(cp.cuda.Device().attributes.get("MultiProcessorCount", 6))

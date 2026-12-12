@@ -1,11 +1,9 @@
 """Regression: local_density_gradient einsum gradient aggregation is bit-identical
 to the broadcast-temporary reference it replaced.
 
-The hot post-kNN block builds `unit_dirs` (n_q, k, d) and originally reduced it via
-`(weight[:, :, None] * unit_dirs).mean(axis=1)`, materialising a (n_q, k, d) product
-temporary per gradient. The shipped path uses `einsum('qk,qkd->qd', ...)/k`, which
-sums in the same neighbour order. This test pins exact equality so a future "just use
-the broadcast form" (or any reduction-order change) is caught.
+The hot post-kNN block builds `unit_dirs` (n_q, k, d) and originally reduced it via `(weight[:, :, None] * unit_dirs).mean(axis=1)`, materialising a (n_q, k, d)
+product temporary per gradient. The shipped path uses `einsum('qk,qkd->qd', ...)/k`, which sums in the same neighbour order. This test pins exact equality so a
+future "just use the broadcast form" (or any reduction-order change) is caught.
 """
 
 from __future__ import annotations

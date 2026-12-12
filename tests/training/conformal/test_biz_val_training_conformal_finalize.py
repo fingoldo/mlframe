@@ -99,9 +99,8 @@ def test_report_requires_some_calibration_source():
 def _heteroscedastic(n: int, seed: int):
     """Oracle predictions with prediction-dependent noise scale.
 
-    x in [0,1], pred = x (oracle mean), residual sd grows linearly with pred: sd = 0.2 + 2*pred.
-    A constant-width band must over-cover at low pred and under-cover at high pred; a normalized
-    band scaled by sigma_hat(pred) keeps per-bin coverage near nominal.
+    x in [0,1], pred = x (oracle mean), residual sd grows linearly with pred: sd = 0.2 + 2*pred. A constant-width band must over-cover at low pred and under-cover
+    at high pred; a normalized band scaled by sigma_hat(pred) keeps per-bin coverage near nominal.
     """
     rng = np.random.default_rng(seed)
     x = rng.uniform(0.0, 1.0, n)

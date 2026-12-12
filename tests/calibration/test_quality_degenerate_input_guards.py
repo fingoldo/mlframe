@@ -3,12 +3,9 @@
 Pre-fix:
 - EDGE4: ``estimate_calibration_quality_binned`` with n_samples < nbins gave bin_size==0 -> empty
   non-final pockets -> np.nanmean of empty slices -> NaN-laden ECE/CRPS report (silent garbage).
-- EDGE-P2 (:270): ``show_classifier_calibration`` with nintervals==0 raised ZeroDivisionError on
-  ``s // nintervals``.
-- EDGE-P2 (:529): ``chi_square_statistic`` on empty pit_values returned silent NaN via 0/0 (its sibling
-  ``anderson_darling_statistic`` was already guarded).
-- LOG2 (:296): ``logging.exception(e)`` used the ROOT logger with the exception object as the message;
-  fixed to the module logger with a static message.
+- EDGE-P2 (:270): ``show_classifier_calibration`` with nintervals==0 raised ZeroDivisionError on ``s // nintervals``.
+- EDGE-P2 (:529): ``chi_square_statistic`` on empty pit_values returned silent NaN via 0/0 (its sibling ``anderson_darling_statistic`` was already guarded).
+- LOG2 (:296): ``logging.exception(e)`` used the ROOT logger with the exception object as the message; fixed to the module logger with a static message.
 """
 
 from __future__ import annotations

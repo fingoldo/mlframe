@@ -1,9 +1,8 @@
 """Tests for compute-gated SHAP diagnostic panels (reporting/charts/shap_panels.py).
 
 Ships: unit tests (gate, top-K ordering, paths written, NO figure leak), a biz_value test (a synthetic
-where y depends strongly on f0 -> f0 tops the beeswarm AND its dependence trend is the correct monotone
-sign), and a cProfile pass at a production shape (n>=1e6 subsampled to 20k) documenting the sample cap as
-the wall-time lever.
+where y depends strongly on f0 -> f0 tops the beeswarm AND its dependence trend is the correct monotone sign), and a cProfile pass at a production shape (n>=1e6
+subsampled to 20k) documenting the sample cap as the wall-time lever.
 
 shap is a project dep but guarded via importorskip so a shap-less CI env skips rather than errors.
 """
@@ -30,9 +29,8 @@ from sklearn.linear_model import LinearRegression
 
 from mlframe.reporting.charts import shap_panels as sp
 
-# Every test here asserts an EXACT-EMPTY pyplot figure registry (``plt.get_fignums() == []``), which is
-# only meaningful if the registry actually starts clean -- opt into the conftest-level ``uses_matplotlib``
-# cleanup (``plt.close("all")`` after each test) so THIS file never itself leaks a figure into whatever
+# Every test here asserts an EXACT-EMPTY pyplot figure registry (``plt.get_fignums() == []``), which is only meaningful if the registry actually starts clean --
+# opt into the conftest-level ``uses_matplotlib`` cleanup (``plt.close("all")`` after each test) so THIS file never itself leaks a figure into whatever
 # xdist-worker-shared test runs next.
 pytestmark = pytest.mark.uses_matplotlib
 
@@ -52,11 +50,9 @@ def _fit_rf(X, y, *, n_estimators: int = 30, max_depth: int = 6, seed: int = 0) 
 
 @pytest.fixture(autouse=True)
 def _no_leaked_figures():
-    """Every test must leave the pyplot registry EMPTY (this file's own tests assert
-    ``plt.get_fignums() == []`` directly, not just "no new leak"). Close any figures ALREADY open at
-    setup -- an unrelated test running earlier in the same xdist worker (without the ``uses_matplotlib``
-    marker, so conftest's own cleanup skipped it) can leave the pyplot registry non-empty, which would
-    otherwise fail every test in this file's own strict-empty assertion regardless of this file's own
+    """Every test must leave the pyplot registry EMPTY (this file's own tests assert ``plt.get_fignums() == []`` directly, not just "no new leak"). Close any figures
+    ALREADY open at setup -- an unrelated test running earlier in the same xdist worker (without the ``uses_matplotlib`` marker, so conftest's own cleanup skipped
+    it) can leave the pyplot registry non-empty, which would otherwise fail every test in this file's own strict-empty assertion regardless of this file's own
     behavior."""
     plt.close("all")
     yield
@@ -208,13 +204,11 @@ def test_empty_input_skips():
 
 
 def test_multi_output_catboost_is_skipped_not_crashed():
-    """shap's CatBoost tree parser (shap/explainers/_tree.py TreeEnsemble.get_trees) assumes ONE scalar leaf value
-    per tree; a CatBoost MultiLogloss (multilabel) model's leaf_values are a FLAT list of n_leaves*n_labels
-    entries, which silently breaks the parser's node-count arithmetic and produces malformed child-index arrays --
-    SingleTree.__init__ then reads out of bounds, crashing the WHOLE PROCESS with a native access violation
-    (caught live via a fuzz combo: models=('cb',) target=multilabel_classification, deterministic at a fixed
-    seed). Must skip before shap.TreeExplainer(model) is ever constructed, since the crash cannot be caught by
-    try/except."""
+    """shap's CatBoost tree parser (shap/explainers/_tree.py TreeEnsemble.get_trees) assumes ONE scalar leaf value per tree; a CatBoost MultiLogloss (multilabel)
+    model's leaf_values are a FLAT list of n_leaves*n_labels entries, which silently breaks the parser's node-count arithmetic and produces malformed child-index
+    arrays -- SingleTree.__init__ then reads out of bounds, crashing the WHOLE PROCESS with a native access violation (caught live via a fuzz combo: models=('cb',)
+    target=multilabel_classification, deterministic at a fixed seed). Must skip before shap.TreeExplainer(model) is ever constructed, since the crash cannot be
+    caught by try/except."""
     catboost = pytest.importorskip("catboost")
 
     rng = np.random.default_rng(0)
@@ -231,10 +225,9 @@ def test_multi_output_catboost_is_skipped_not_crashed():
 
 
 def test_multiclass_catboost_is_skipped_not_crashed():
-    """CatBoost's MultiClass/MultiClassOneVsAll losses carry one leaf value per class -- the same flat
-    n_leaves*n_outputs leaf-value layout as MultiLogloss, so they hit the identical shap CatBoost-parser crash
-    (caught live via a fuzz combo: models=('cb', 'lgb') target=multiclass_classification, cat_feature_count=15).
-    Must be caught by the same guard as the multilabel case, before shap.TreeExplainer(model) is constructed."""
+    """CatBoost's MultiClass/MultiClassOneVsAll losses carry one leaf value per class -- the same flat n_leaves*n_outputs leaf-value layout as MultiLogloss, so they
+    hit the identical shap CatBoost-parser crash (caught live via a fuzz combo: models=('cb', 'lgb') target=multiclass_classification, cat_feature_count=15). Must
+    be caught by the same guard as the multilabel case, before shap.TreeExplainer(model) is constructed."""
     catboost = pytest.importorskip("catboost")
 
     rng = np.random.default_rng(0)
@@ -251,11 +244,10 @@ def test_multiclass_catboost_is_skipped_not_crashed():
 
 
 def test_quantile_catboost_is_skipped_not_crashed():
-    """CatBoost's MultiQuantile loss carries one leaf value per alpha -- the same flat n_leaves*n_outputs
-    leaf-value layout as MultiLogloss/MultiClass, so it hits the identical shap CatBoost-parser crash (caught
-    live via a fuzz combo: models=('cb', 'lgb', 'linear', 'xgb') target=quantile_regression). CatBoost appends
-    the alpha list to the loss string (``"MultiQuantile:alpha=0.1,0.5,0.9"``), so this also pins that the guard
-    matches by PREFIX, not exact string equality -- an exact-set check would never catch this loss."""
+    """CatBoost's MultiQuantile loss carries one leaf value per alpha -- the same flat n_leaves*n_outputs leaf-value layout as MultiLogloss/MultiClass, so it hits the
+    identical shap CatBoost-parser crash (caught live via a fuzz combo: models=('cb', 'lgb', 'linear', 'xgb') target=quantile_regression). CatBoost appends the
+    alpha list to the loss string (``"MultiQuantile:alpha=0.1,0.5,0.9"``), so this also pins that the guard matches by PREFIX, not exact string equality -- an
+    exact-set check would never catch this loss."""
     catboost = pytest.importorskip("catboost")
 
     rng = np.random.default_rng(0)
@@ -272,10 +264,9 @@ def test_quantile_catboost_is_skipped_not_crashed():
 
 
 def test_multirmse_catboost_is_skipped_not_crashed():
-    """CatBoost's MultiRMSE loss (native multi-target regression) carries one leaf value per target -- the same
-    flat n_leaves*n_outputs leaf-value layout as MultiLogloss/MultiClass/MultiQuantile, so it hits the identical
-    shap CatBoost-parser crash (caught live via a fuzz combo: models=('cb','hgb','lgb','linear','mlp')
-    target=multi_target_regression)."""
+    """CatBoost's MultiRMSE loss (native multi-target regression) carries one leaf value per target -- the same flat n_leaves*n_outputs leaf-value layout as
+    MultiLogloss/MultiClass/MultiQuantile, so it hits the identical shap CatBoost-parser crash (caught live via a fuzz combo:
+    models=('cb','hgb','lgb','linear','mlp') target=multi_target_regression)."""
     catboost = pytest.importorskip("catboost")
 
     rng = np.random.default_rng(0)
@@ -292,12 +283,10 @@ def test_multirmse_catboost_is_skipped_not_crashed():
 
 
 def test_catboost_with_embedding_features_is_skipped_not_crashed():
-    """shap's own CatBoost path (shap/explainers/_tree.py TreeExplainer.shap_values) rebuilds a fresh
-    catboost.Pool(X, cat_features=self.model.cat_feature_indices) -- it forwards ONLY cat_features, never
-    embedding_features. A model fit with embedding_features then gets its embedding column fed back to CatBoost
-    as a plain numeric feature, which crashes (clean CatBoostError in isolation, a native access violation under
-    some data/threading conditions -- caught live via a fuzz combo: models=('cb','hgb','linear','xgb')
-    target=binary_classification with an emb_0 embedding column present)."""
+    """shap's own CatBoost path (shap/explainers/_tree.py TreeExplainer.shap_values) rebuilds a fresh catboost.Pool(X, cat_features=self.model.cat_feature_indices) --
+    it forwards ONLY cat_features, never embedding_features. A model fit with embedding_features then gets its embedding column fed back to CatBoost as a plain
+    numeric feature, which crashes (clean CatBoostError in isolation, a native access violation under some data/threading conditions -- caught live via a fuzz
+    combo: models=('cb','hgb','linear','xgb') target=binary_classification with an emb_0 embedding column present)."""
     catboost = pytest.importorskip("catboost")
     import pandas as pd
 
@@ -334,10 +323,9 @@ def test_binary_catboost_not_flagged_as_multi_output():
 
 
 def test_xgboost_base_score_patched_config_json_fixes_bracketed_form():
-    """XGBoost 3.x's Booster.save_config() stores base_score as a bracketed single-value array string
-    (e.g. "[4.1309687E-1]") even for a plain binary classifier -- reproduced directly on the installed
-    xgboost version. The patched JSON this helper returns must parse fine via a bare float() call (the
-    exact parse an older/pinned shap build's XGBTreeModelLoader does), with the value unchanged."""
+    """XGBoost 3.x's Booster.save_config() stores base_score as a bracketed single-value array string (e.g. "[4.1309687E-1]") even for a plain binary classifier --
+    reproduced directly on the installed xgboost version. The patched JSON this helper returns must parse fine via a bare float() call (the exact parse an
+    older/pinned shap build's XGBTreeModelLoader does), with the value unchanged."""
     import orjson
     xgb = pytest.importorskip("xgboost")
 
@@ -364,11 +352,10 @@ def test_xgboost_base_score_patched_config_json_none_for_non_xgboost_model():
 
 
 def test_construct_tree_explainer_retries_with_shim_on_base_score_valueerror(monkeypatch):
-    """Simulates an OLDER shap build's TreeExplainer construction: fails with the exact
-    "could not convert string to float: '[...]'" ValueError on the REAL (bracketed) save_config(), and
-    succeeds once save_config() is monkeypatched to the fixed scalar form -- reproducing the actual crash
-    site without depending on which shap version happens to be installed here (the current one never
-    raises this at all, so a plain end-to-end call couldn't distinguish "fixed" from "never broken")."""
+    """Simulates an OLDER shap build's TreeExplainer construction: fails with the exact "could not convert string to float: '[...]'" ValueError on the REAL (bracketed)
+    save_config(), and succeeds once save_config() is monkeypatched to the fixed scalar form -- reproducing the actual crash site without depending on which shap
+    version happens to be installed here (the current one never raises this at all, so a plain end-to-end call couldn't distinguish "fixed" from "never broken").
+    """
     import orjson
     xgb = pytest.importorskip("xgboost")
     shap = pytest.importorskip("shap")
@@ -385,9 +372,8 @@ def test_construct_tree_explainer_retries_with_shim_on_base_score_valueerror(mon
         float(cfg["learner"]["learner_model_param"]["base_score"])  # raises on the un-patched (real) config
         return "sentinel-explainer"
 
-    # shap_panels.py imports shap LAZILY (inside the functions that need it), so there is no module-level
-    # `sp.shap` attribute to patch -- patch the real shap package's TreeExplainer directly, which is the
-    # same singleton the lazy `import shap` inside the source resolves to.
+    # shap_panels.py imports shap LAZILY (inside the functions that need it), so there is no module-level `sp.shap` attribute to patch -- patch the real shap
+    # package's TreeExplainer directly, which is the same singleton the lazy `import shap` inside the source resolves to.
     monkeypatch.setattr(shap, "TreeExplainer", _fake_old_shap_tree_explainer)
 
     with pytest.raises(ValueError, match="could not convert string to float"):
@@ -402,8 +388,7 @@ def test_construct_tree_explainer_retries_with_shim_on_base_score_valueerror(mon
 
 
 def test_construct_tree_explainer_reraises_unrelated_valueerror(monkeypatch):
-    """A ValueError NOT caused by the bracketed-base_score shape must re-raise unchanged (never
-    misattributed as "fixed" by the shim)."""
+    """A ValueError NOT caused by the bracketed-base_score shape must re-raise unchanged (never misattributed as "fixed" by the shim)."""
     xgb = pytest.importorskip("xgboost")
     shap = pytest.importorskip("shap")
 
@@ -424,8 +409,7 @@ def test_construct_tree_explainer_reraises_unrelated_valueerror(monkeypatch):
 
 def test_biz_value_f0_ranks_first_and_monotone(tmp_path):
     """biz_value: y = 3*f0 -> f0 has the largest mean|SHAP| (top of beeswarm) AND its dependence trend is
-    correctly monotone-increasing (corr(f0_value, shap_f0) strongly positive). A regression that breaks the
-    explainer / ordering / sign trips this.
+    correctly monotone-increasing (corr(f0_value, shap_f0) strongly positive). A regression that breaks the explainer / ordering / sign trips this.
     """
     X, y = _strong_f0(4000, n_feat=6, coef=3.0, noise=0.1, seed=7)
     m = _fit_rf(X, y, n_estimators=50, max_depth=7)
@@ -437,9 +421,8 @@ def test_biz_value_f0_ranks_first_and_monotone(tmp_path):
     # f0's mean |SHAP| dominates: at least 5x the next-largest feature (measured ratio is >>10x at this signal).
     assert f0_mean >= 5.0 * float(others.max()), f"f0 mean|SHAP| {f0_mean:.4f} not dominant vs {others.max():.4f}"
 
-    # Dependence sign/monotonicity: SHAP_f0 increases with f0's value. Recompute the same SHAP matrix the
-    # dependence plot uses (one explainer reused) and assert a strongly positive rank-like correlation.
-    # Raw shap.TreeExplainer construction MUST go through _maybe_patch_shap_xgb_base_score -- see
+    # Dependence sign/monotonicity: SHAP_f0 increases with f0's value. Recompute the same SHAP matrix the dependence plot uses (one explainer reused) and assert a
+    # strongly positive rank-like correlation. Raw shap.TreeExplainer construction MUST go through _maybe_patch_shap_xgb_base_score -- see
     # test_shap_xgb_patch_version_gate.py's docstring for the full incident.
     from mlframe.feature_selection.shap_proxied_fs import _shap_proxy_explain as _spe
 
@@ -454,12 +437,10 @@ def test_biz_value_f0_ranks_first_and_monotone(tmp_path):
 def test_cprofile_tree_bounded_by_sample_cap(tmp_path):
     """cProfile at a production shape: n=1e6 rows subsampled to 20k -> bounded wall.
 
-    The sample cap (``max_rows``) is the wall-time lever: TreeExplainer cost scales with the EXPLAINED row
-    count, not n. We materialise a 1M-row frame but the producer subsamples to ``max_rows`` BEFORE any SHAP
-    work, so the SHAP cost is a function of 20k, independent of the 1M source. No actionable in-module
-    hotspot beyond the cap: shap's own C++ tree traversal dominates; reuse of ONE explainer + ONE
-    shap_values for beeswarm + all dependence plots already removes per-feature recompute. Lowering
-    ``max_rows`` is the only further lever and trades resolution for speed.
+    The sample cap (``max_rows``) is the wall-time lever: TreeExplainer cost scales with the EXPLAINED row count, not n. We materialise a 1M-row frame but the
+    producer subsamples to ``max_rows`` BEFORE any SHAP work, so the SHAP cost is a function of 20k, independent of the 1M source. No actionable in-module hotspot
+    beyond the cap: shap's own C++ tree traversal dominates; reuse of ONE explainer + ONE shap_values for beeswarm + all dependence plots already removes
+    per-feature recompute. Lowering ``max_rows`` is the only further lever and trades resolution for speed.
     """
     n = 1_000_000
     rng = np.random.default_rng(0)
@@ -520,9 +501,8 @@ def test_shap_default_max_rows_cap_bounded_and_ranking_stable():
 
 def test_shap_panel_survives_categorical_feature_frame():
     """Regression: a model trained with a string/categorical feature must NOT take down the SHAP panel. Pre-fix,
-    _as_frame_and_names forced the WHOLE frame to float64 for its dependence-x / proxy view, raising
-    'could not convert string to float' on any categorical column -- silently disabling the entire diagnostic (the
-    dispatcher swallows it). The float view now coerces per-column (numeric passthrough, non-numeric -> factorized
+    _as_frame_and_names forced the WHOLE frame to float64 for its dependence-x / proxy view, raising 'could not convert string to float' on any categorical column
+    -- silently disabling the entire diagnostic (the dispatcher swallows it). The float view now coerces per-column (numeric passthrough, non-numeric -> factorized
     codes), so the panel renders. TreeExplainer still explains the native carrier."""
     pytest.importorskip("shap")
     lgb = pytest.importorskip("lightgbm")
@@ -564,11 +544,10 @@ def test_shap_panel_survives_categorical_feature_frame():
 
 def test_shap_panel_survives_object_dtype_categorical_carrier():
     """Regression (2nd categorical SHAP crash): the carrier passed to shap.TreeExplainer must accept OBJECT/STRING
-    categorical columns, not just pandas 'category' dtype. shap runs the model's own predict internally, and LightGBM
-    rejects object columns ("could not convert string to float" / "categorical_feature do not match"), so the whole
-    SHAP panel was silently dropped for models trained with string cats (MRMR-engineered / string-cat fuzz combos).
-    _as_frame_and_names now casts the carrier's object/string columns to 'category' (memory-safe assign; caller frame
-    unmutated). Covers both a category-dtype frame and the object-dtype frame that actually crashed."""
+    categorical columns, not just pandas 'category' dtype. shap runs the model's own predict internally, and LightGBM rejects object columns ("could not convert
+    string to float" / "categorical_feature do not match"), so the whole SHAP panel was silently dropped for models trained with string cats (MRMR-engineered /
+    string-cat fuzz combos). _as_frame_and_names now casts the carrier's object/string columns to 'category' (memory-safe assign; caller frame unmutated). Covers
+    both a category-dtype frame and the object-dtype frame that actually crashed."""
     pytest.importorskip("shap")
     lgb = pytest.importorskip("lightgbm")
     import pandas as pd
@@ -600,9 +579,8 @@ def test_shap_panel_survives_object_dtype_categorical_carrier():
 def test_carrier_with_categoricals_drops_list_valued_embedding_column():
     """A pandas object-dtype column holding list elements (e.g. a materialized embedding column) used to make
     ``.astype("category")`` raise ``TypeError: unhashable type: 'numpy.ndarray'`` -- pandas' Categorical
-    factorize can't hash a list/array into its uniquing table. Surfaced by profile_fuzz_chains.py on a
-    multi_target_regression combo carrying an emb_0 column: shap_summary_and_dependence crashed (caught,
-    non-fatal) on every call. The column is dropped from the cast set instead of crashing.
+    factorize can't hash a list/array into its uniquing table. Surfaced by profile_fuzz_chains.py on a multi_target_regression combo carrying an emb_0 column:
+    shap_summary_and_dependence crashed (caught, non-fatal) on every call. The column is dropped from the cast set instead of crashing.
     """
     import pandas as pd
     from mlframe.reporting.charts.shap_panels import _carrier_with_categoricals

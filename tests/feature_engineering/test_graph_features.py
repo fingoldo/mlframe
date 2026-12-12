@@ -169,8 +169,7 @@ def test_structural_features_strength_is_weighted_degree():
 def test_structural_features_directed_uses_symmetric_view_for_clustering():
     """directed=True: degree/strength come from the directed CSR, but clustering/triangles still use the
     symmetrized (undirected) view -- per the function's own docstring."""
-    # A directed 3-cycle: 0->1->2->0. Each node has out-degree 1 (directed), but the undirected view
-    # (used for clustering) sees a genuine triangle.
+    # A directed 3-cycle: 0->1->2->0. Each node has out-degree 1 (directed), but the undirected view (used for clustering) sees a genuine triangle.
     edges = np.array([[0, 1], [1, 2], [2, 0]])
     f = graph_structural_features(3, edges, directed=True)
     assert np.all(f["degree"] == 1.0)  # directed out-degree

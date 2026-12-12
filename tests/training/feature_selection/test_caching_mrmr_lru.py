@@ -1,10 +1,7 @@
 """Regression tests for MRMR._FIT_CACHE LRU bound (P1).
 
-Pre-fix the class-global ``_FIT_CACHE`` was an unbounded ``dict`` that
-held strong refs to every fitted MRMR instance, leaking memory in
-long-running web services. Post-fix it is an LRU-bounded
-``OrderedDict`` whose cap is the instance kwarg ``fit_cache_max``
-(default 4).
+Pre-fix the class-global ``_FIT_CACHE`` was an unbounded ``dict`` that held strong refs to every fitted MRMR instance, leaking memory in long-running web
+services. Post-fix it is an LRU-bounded ``OrderedDict`` whose cap is the instance kwarg ``fit_cache_max`` (default 4).
 """
 
 from __future__ import annotations

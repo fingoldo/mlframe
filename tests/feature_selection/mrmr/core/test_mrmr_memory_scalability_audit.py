@@ -1,10 +1,8 @@
 """Regression tests for audits/mrmr_audit_2026-07-16/07_memory_scalability.md.
 
-Finding #1: cluster_stability_selection's pre-clustering correlation step used a hardcoded dense
-float64 (n, p) copy and had no analogue of the main fit path's sis_screen_threshold p-cap.
-Finding #2: each stability-selection bootstrap replicate stored itself in the shared process-wide
-MRMR._FIT_CACHE despite being a guaranteed future cache miss (a different row-subsample every call).
-Finding #3 (confirmed not a bug): the per-target multioutput loop now logs progress.
+Finding #1: cluster_stability_selection's pre-clustering correlation step used a hardcoded dense float64 (n, p) copy and had no analogue of the main fit path's
+sis_screen_threshold p-cap. Finding #2: each stability-selection bootstrap replicate stored itself in the shared process-wide MRMR._FIT_CACHE despite being a
+guaranteed future cache miss (a different row-subsample every call). Finding #3 (confirmed not a bug): the per-target multioutput loop now logs progress.
 Finding #4: mi_direct's GPU fastpath had no proactive VRAM-headroom check before launch.
 """
 from __future__ import annotations
@@ -28,8 +26,7 @@ def _selector(Xs, ys):
 
 
 def test_cluster_stability_dtype_is_relaxed_by_default(monkeypatch):
-    """finding #1: the correlation-clustering step uses float32 by default (MLFRAME_CRIT_DTYPE_RELAXED),
-    not an unconditional float64 dense copy."""
+    """finding #1: the correlation-clustering step uses float32 by default (MLFRAME_CRIT_DTYPE_RELAXED), not an unconditional float64 dense copy."""
     monkeypatch.delenv("MLFRAME_CRIT_DTYPE_RELAXED", raising=False)
     from mlframe.feature_selection.filters._stability_cluster import _stability_corr_dtype
 
@@ -52,9 +49,8 @@ def test_cluster_stability_selection_p_cap_still_recovers_signal(monkeypatch):
 
 
 def test_cluster_stability_selection_dataframe_no_python_loop_needed(monkeypatch):
-    """finding #1: a homogeneous-numeric DataFrame takes the vectorised whole-frame cast, not the
-    per-column python loop -- verified indirectly via correctness (same clustering result as an
-    equivalent ndarray input)."""
+    """finding #1: a homogeneous-numeric DataFrame takes the vectorised whole-frame cast, not the per-column python loop -- verified indirectly via correctness (same
+    clustering result as an equivalent ndarray input)."""
     rng = np.random.default_rng(1)
     n, p = 200, 10
     z = rng.standard_normal(n)
@@ -84,8 +80,7 @@ def test_stability_bootstrap_replicates_skip_fit_cache():
 
 
 def test_multioutput_logs_per_target_progress(caplog):
-    """finding #3 (confirmed not a bug, user requested clearer logging): a verbose multioutput fit logs
-    which target is currently running."""
+    """finding #3 (confirmed not a bug, user requested clearer logging): a verbose multioutput fit logs which target is currently running."""
     rng = np.random.default_rng(0)
     n = 200
     X = pd.DataFrame({"a": rng.standard_normal(n), "b": rng.standard_normal(n)})
@@ -113,9 +108,8 @@ def test_multioutput_subfits_skip_fit_cache():
 
 
 def test_mi_direct_gpu_dispatch_declines_on_low_vram_cushion(monkeypatch):
-    """finding #4: mi_direct's GPU fastpath now proactively declines (falls back to CPU) when
-    fe_gpu_has_vram_cushion reports insufficient headroom, instead of only catching the fault
-    reactively after an actual launch attempt."""
+    """finding #4: mi_direct's GPU fastpath now proactively declines (falls back to CPU) when fe_gpu_has_vram_cushion reports insufficient headroom, instead of only
+    catching the fault reactively after an actual launch attempt."""
     import mlframe.feature_selection.filters.permutation as perm_mod
 
     monkeypatch.setattr(perm_mod, "_MI_DIRECT_GPU_FAILED", False)

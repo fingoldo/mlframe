@@ -1,16 +1,13 @@
 """Paired interleaved timing for two-arm speedup assertions.
 
-A bare ``t_slow / t_fast >= 1.3`` reads one measurement of each arm and calls the ratio a fact. Under
-``-n`` contention a single scheduling stall landing on one arm inverts it, so the test goes red for a
-reason that has nothing to do with the code under test -- and the usual response, loosening the literal,
-costs the assertion its power against a real regression.
+A bare ``t_slow / t_fast >= 1.3`` reads one measurement of each arm and calls the ratio a fact. Under ``-n`` contention a single scheduling stall landing on one
+arm inverts it, so the test goes red for a reason that has nothing to do with the code under test -- and the usual response, loosening the literal, costs the
+assertion its power against a real regression.
 
-Interleaving the arms round by round cancels drifting load: whatever slows one arm this round slowed the
-other one microseconds earlier. What survives is a load-independent signal -- did the fast arm win the
-strict majority of PAIRED trials, and did the median paired ratio clear its floor -- which the shape at
-tests/feature_selection/shap_proxied/test_shap_proxy_cluster_su_bitmap.py:231 already uses by hand. The
-residual floor still goes through ``perf_speedup_floor`` so the ratio relaxes (never below 1.0x) under
-xdist rather than being abandoned.
+Interleaving the arms round by round cancels drifting load: whatever slows one arm this round slowed the other one microseconds earlier. What survives is a
+load-independent signal -- did the fast arm win the strict majority of PAIRED trials, and did the median paired ratio clear its floor -- which the shape at
+tests/feature_selection/shap_proxied/test_shap_proxy_cluster_su_bitmap.py:231 already uses by hand. The residual floor still goes through ``perf_speedup_floor``
+so the ratio relaxes (never below 1.0x) under xdist rather than being abandoned.
 """
 
 from __future__ import annotations
@@ -22,13 +19,11 @@ from typing import Any, Callable, Tuple
 def paired_speedup(baseline: Callable[[], Any], candidate: Callable[[], Any], *, n_trials: int = 5, warmup: bool = True) -> Tuple[float, int, Any, Any]:
     """Interleave ``baseline`` and ``candidate`` for ``n_trials`` rounds.
 
-    Returns ``(median_ratio, wins, baseline_result, candidate_result)`` -- the median of the per-round
-    ``t_baseline / t_candidate`` ratios, how many rounds the candidate actually won, and the LAST result
-    from each arm so the caller can still pin correctness on real output rather than on timing alone.
+    Returns ``(median_ratio, wins, baseline_result, candidate_result)`` -- the median of the per-round ``t_baseline / t_candidate`` ratios, how many rounds the
+    candidate actually won, and the LAST result from each arm so the caller can still pin correctness on real output rather than on timing alone.
 
-    ``warmup`` runs each arm once before timing starts: a JIT compile or a lazy import landing inside the
-    first timed round is measured as the candidate being slower, which is the single most common way this
-    class of test lies.
+    ``warmup`` runs each arm once before timing starts: a JIT compile or a lazy import landing inside the first timed round is measured as the candidate being
+    slower, which is the single most common way this class of test lies.
     """
     if warmup:
         baseline()
@@ -59,9 +54,8 @@ def assert_paired_speedup(
 ) -> Tuple[Any, Any]:
     """Assert ``candidate`` beats ``baseline`` on paired interleaved trials; return both arms' last results.
 
-    Two gates, both load-independent: the candidate wins a strict majority of paired rounds, and the median
-    paired ratio clears ``perf_speedup_floor(base_ratio)``. A genuine regression collapses both at once; a
-    stall on one round moves neither.
+    Two gates, both load-independent: the candidate wins a strict majority of paired rounds, and the median paired ratio clears ``perf_speedup_floor(base_ratio)``.
+    A genuine regression collapses both at once; a stall on one round moves neither.
     """
     from .conftest import perf_speedup_floor
 

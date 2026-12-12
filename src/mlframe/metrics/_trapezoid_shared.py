@@ -1,6 +1,5 @@
-"""Numpy-version-agnostic trapezoidal integration: ``np.trapz`` was deprecated in NumPy 2.0 and
-``np.trapezoid`` only exists from 2.0 onward, so neither name alone is safe across the project's
-supported NumPy range.
+"""Numpy-version-agnostic trapezoidal integration: ``np.trapz`` was deprecated in NumPy 2.0 and ``np.trapezoid`` only exists from 2.0 onward, so neither name alone
+is safe across the project's supported NumPy range.
 """
 from __future__ import annotations
 

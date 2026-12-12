@@ -6,11 +6,9 @@ label: for each probability it derives the grid-fire index (count of grid thresh
 uniform ``linspace(0,1,T)`` grid) inline and accumulates the positive/negative histograms, then
 reverse-cumsums to the decreasing TP(t)/FP(t) step functions and forms F1 -- no length-n temporaries.
 
-Bit-identity: the fire index is the corrected closed form ``floor(p*(T-1))+1`` with a one-step
-comparison against the reconstructed neighbouring grid thresholds ``j/(T-1)``, so it equals
-``np.searchsorted(linspace(0,1,T), p, 'right')`` exactly. The index drives which threshold is reported
-F1-optimal, so an off-by-one would silently move the chosen cutoff -- the bench asserts bit-identity vs
-sklearn ``f1_score`` and vs the numpy reference.
+Bit-identity: the fire index is the corrected closed form ``floor(p*(T-1))+1`` with a one-step comparison against the reconstructed neighbouring grid thresholds
+``j/(T-1)``, so it equals ``np.searchsorted(linspace(0,1,T), p, 'right')`` exactly. The index drives which threshold is reported F1-optimal, so an off-by-one
+would silently move the chosen cutoff -- the bench asserts bit-identity vs sklearn ``f1_score`` and vs the numpy reference.
 
 Bench (1M rows, K=10): numpy histogram path ~0.7 s; this fused njit ~0.06 s (~12x). A pure-numpy
 fallback ships for numba-less environments; the public sweep picks at call time.

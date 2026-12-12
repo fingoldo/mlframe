@@ -59,10 +59,8 @@ def _tukey_fences_multiplier(
     >>> float(round(get_tukey_fences_multiplier_for_quantile(quantile=0.1, sd_sigma=2.7), 10))
     0.5534105972
     """
-    # replaced bare ``assert`` with explicit ValueError.
-    # The assert was stripped under ``python -O`` (production-perf deploys),
-    # letting quantile=0 / 1.0 slip into dist.ppf which returns +/-inf and
-    # silently propagated NaN downstream.
+    # replaced bare ``assert`` with explicit ValueError. The assert was stripped under ``python -O`` (production-perf deploys), letting quantile=0 / 1.0 slip into
+    # dist.ppf which returns +/-inf and silently propagated NaN downstream.
     if not (0 < quantile < 1.0):
         raise ValueError(f"quantile must be in (0, 1); got {quantile!r}.")
     if quantile > 0.5:

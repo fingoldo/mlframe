@@ -1,9 +1,7 @@
 """Tests for ``mlframe.reporting.auto_dispatch.render_multi_target_panels``.
 
-Covers shape-based dispatch (binary / multiclass / multilabel / LTR / no-op) +
-file emission via the matplotlib + plotly backends, and the no-op
-short-circuits (empty base_path / empty plot_outputs / empty templates /
-regression).
+Covers shape-based dispatch (binary / multiclass / multilabel / LTR / no-op) + file emission via the matplotlib + plotly backends, and the no-op short-circuits
+(empty base_path / empty plot_outputs / empty templates / regression).
 """
 
 from __future__ import annotations
@@ -126,8 +124,7 @@ class TestDispatch:
         assert os.path.exists(tmp_path / "ltr_ltr_panels.png")
 
     def test_binary_renders_default_on(self, binary_inputs, tmp_path):
-        """Binary classification now renders curve panels (ROC/PR/...) by default
-        when binary_panels is supplied. Authoritative target_type gate routes it."""
+        """Binary classification now renders curve panels (ROC/PR/...) by default when binary_panels is supplied. Authoritative target_type gate routes it."""
         y, proba, classes = binary_inputs
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -144,8 +141,7 @@ class TestDispatch:
         assert os.path.exists(tmp_path / "bin_binary_panels.png")
 
     def test_binary_skipped_when_no_binary_template(self, binary_inputs, tmp_path):
-        """Binary opt-out: no binary_panels template -> no binary panels, and
-        multiclass/multilabel templates do not misfire on a 2-column proba."""
+        """Binary opt-out: no binary_panels template -> no binary panels, and multiclass/multilabel templates do not misfire on a 2-column proba."""
         y, proba, classes = binary_inputs
         tag = render_multi_target_panels(
             targets=y,
@@ -164,9 +160,8 @@ class TestDispatch:
         """Regression: a render-time exception inside a target-type branch must be surfaced via ``panel_failures``,
         not just a ``logger.exception`` line a caller can miss in a batch run.
 
-        Pre-fix, the dispatcher swallowed the exception and returned ``None`` -- indistinguishable from "nothing
-        matched" (a legitimate no-op). ``panel_failures`` lets a caller aggregating across many reports count how
-        many actually dropped a whole panel set.
+        Pre-fix, the dispatcher swallowed the exception and returned ``None`` -- indistinguishable from "nothing matched" (a legitimate no-op). ``panel_failures`` lets
+        a caller aggregating across many reports count how many actually dropped a whole panel set.
         """
         import mlframe.reporting.charts.multiclass as multiclass_mod
 
@@ -264,8 +259,7 @@ class TestShortCircuits:
     def test_empty_multiclass_template_is_noop(self, mc_inputs, tmp_path):
         """Empty multiclass template is noop."""
         y, proba, classes = mc_inputs
-        # Multiclass shape -> dispatcher matches multiclass branch, but
-        # the template is empty -> falls through to None.
+        # Multiclass shape -> dispatcher matches multiclass branch, but the template is empty -> falls through to None.
         tag = render_multi_target_panels(
             targets=y,
             probs=proba,
@@ -335,11 +329,8 @@ class TestMultiBackend:
 class TestDispatchPrecedence:
     """Groups tests for: TestDispatchPrecedence."""
     def test_2d_probs_with_group_ids_does_not_misfire_ltr(self, mc_inputs, tmp_path):
-        """Caller has multiclass probs + group_ids + ltr_panels (e.g. an
-        LTR run that also happens to have probs on a model that's NOT a
-        ranker). LTR scores MUST be 1-D; the dispatcher should refuse to
-        coerce probs into ranker-scores and skip LTR. With multiclass_panels
-        also set, multiclass should win.
+        """Caller has multiclass probs + group_ids + ltr_panels (e.g. an LTR run that also happens to have probs on a model that's NOT a ranker). LTR scores MUST be 1-D;
+        the dispatcher should refuse to coerce probs into ranker-scores and skip LTR. With multiclass_panels also set, multiclass should win.
         """
         y, proba, classes = mc_inputs
         # group_ids same length as y; arbitrary partition.
@@ -364,9 +355,7 @@ class TestDispatchPrecedence:
         assert not (tmp_path / "x_ltr_panels.png").exists()
 
     def test_ltr_wins_when_1d_score_present(self, ltr_inputs, tmp_path):
-        """When 1-D ranker scores are passed via ``preds`` AND group_ids
-        AND ltr_panels, LTR fires even if multilabel/multiclass templates
-        are also set."""
+        """When 1-D ranker scores are passed via ``preds`` AND group_ids AND ltr_panels, LTR fires even if multilabel/multiclass templates are also set."""
         y, score, gid = ltr_inputs
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -393,18 +382,14 @@ class TestDispatchPrecedence:
 class TestFailureSwallowing:
     """Groups tests for: TestFailureSwallowing."""
     def test_degenerate_input_returns_none_no_raise(self, tmp_path, caplog):
-        """1-row multiclass input -- some sklearn paths inside composers
-        crash on degenerate slices. The dispatcher MUST swallow the
-        exception (panels are additive; the rest of report_model_perf
-        must continue) and return None.
+        """1-row multiclass input -- some sklearn paths inside composers crash on degenerate slices. The dispatcher MUST swallow the exception (panels are additive; the
+        rest of report_model_perf must continue) and return None.
         """
-        # Force a guaranteed-broken scenario: probs shape doesn't match
-        # targets. compose_multiclass_figure will hit a sklearn-side error.
+        # Force a guaranteed-broken scenario: probs shape doesn't match targets. compose_multiclass_figure will hit a sklearn-side error.
         y_bad = np.array([0])  # 1 row
         proba_bad = np.array([[]]).reshape(1, 0)  # 0 columns -> bogus
-        # ndim==2, shape[1]==0 -- doesn't match the multiclass shape gate
-        # (shape[1] >= 3), so dispatcher returns None cleanly without
-        # entering the composer at all. Verify no raise + no file.
+        # ndim==2, shape[1]==0 -- doesn't match the multiclass shape gate (shape[1] >= 3), so dispatcher returns None cleanly without entering the composer at all. Verify
+        # no raise + no file.
         result = render_multi_target_panels(
             targets=y_bad,
             probs=proba_bad,
@@ -416,9 +401,8 @@ class TestFailureSwallowing:
         assert not list(tmp_path.glob("x*"))
 
     def test_composer_exception_is_swallowed(self, tmp_path, monkeypatch, caplog):
-        """If the composer itself raises (e.g. shape OK but downstream
-        sklearn metric crashes on a degenerate split), the dispatcher
-        must log + return None, not propagate."""
+        """If the composer itself raises (e.g. shape OK but downstream sklearn metric crashes on a degenerate split), the dispatcher must log + return None, not
+        propagate."""
         import logging
         from mlframe.reporting import auto_dispatch
 
@@ -431,9 +415,8 @@ class TestFailureSwallowing:
 
         monkeypatch.setattr(mc_mod, "compose_multiclass_figure", _raising_composer)
 
-        # Re-import inside dispatcher path: dispatcher does
-        # ``from mlframe.reporting.charts.multiclass import compose_multiclass_figure``
-        # at call time, so monkeypatching the module attribute is enough.
+        # Re-import inside dispatcher path: dispatcher does ``from mlframe.reporting.charts.multiclass import compose_multiclass_figure`` at call time, so monkeypatching
+        # the module attribute is enough.
         rng = np.random.default_rng(0)
         y = rng.integers(0, 3, 50)
         proba = rng.dirichlet([1, 1, 1], size=50)
@@ -460,10 +443,8 @@ class TestFailureSwallowing:
 
 
 class TestReportModelPerfIntegration:
-    """Smoke that the new ``plot_outputs`` / ``*_panels`` kwargs threaded
-    into ``report_model_perf`` actually reach the dispatcher and emit
-    files. Uses ``model=None`` + pre-computed probs (just_evaluate path)
-    so we don't need to fit anything."""
+    """Smoke that the new ``plot_outputs`` / ``*_panels`` kwargs threaded into ``report_model_perf`` actually reach the dispatcher and emit files. Uses
+    ``model=None`` + pre-computed probs (just_evaluate path) so we don't need to fit anything."""
 
     def test_multiclass_via_report_model_perf(self, mc_inputs, tmp_path):
         """Multiclass via report model perf."""
@@ -515,8 +496,7 @@ class TestReportModelPerfIntegration:
         assert os.path.exists(tmp_path / "smoke_multilabel_panels.png")
 
     def test_binary_via_report_model_perf(self, binary_inputs, tmp_path):
-        """Binary curve panels render default-ON through report_model_perf, the
-        decile table lands in the metrics dict, and metrics['charts'] is recorded."""
+        """Binary curve panels render default-ON through report_model_perf, the decile table lands in the metrics dict, and metrics['charts'] is recorded."""
         from mlframe.training.evaluation import report_model_perf
 
         y, proba, classes = binary_inputs
@@ -551,9 +531,7 @@ class TestReportModelPerfIntegration:
         assert float(dec["lift"][0]) >= 1.3
 
     def test_no_panels_kwargs_means_no_file(self, mc_inputs, tmp_path):
-        """When the caller doesn't opt in (templates remain None),
-        report_model_perf must NOT write any *_panels file -- legacy
-        behaviour preserved."""
+        """When the caller doesn't opt in (templates remain None), report_model_perf must NOT write any *_panels file -- legacy behaviour preserved."""
         from mlframe.training.evaluation import report_model_perf
 
         y, proba, classes = mc_inputs

@@ -1,8 +1,7 @@
 """Bench indexed range-loop vs zip-iter across the 4 remaining @njit zip sites.
 
 bench-attempt-rejected (2026-05-21, iter144 sweep audit after iter143):
-iter143 saw 24-26% from this pattern in compute_mi_from_classes, but
-the remaining 4 @njit zip sites benefit only 0-7%:
+iter143 saw 24-26% from this pattern in compute_mi_from_classes, but the remaining 4 @njit zip sites benefit only 0-7%:
 
     fast_calibration_binning:
       n=  50000: zip= 183.0us  range= 182.3us  (1.00x)
@@ -15,19 +14,12 @@ the remaining 4 @njit zip sites benefit only 0-7%:
       n=1000000: zip=3849.7us  range=3664.8us  (1.05x)
 
 Cause: iter143's compute_mi_from_classes does only 1 simple op per
-iteration (``joint_counts[i, j] += 1``) so the zip-unboxing overhead
-dominates inner work proportionally. These kernels do MORE work per
-iteration (branches, bounds checks, bin computation), so zip overhead
-is a smaller fraction. At n=1M / 7% the absolute gain is 280us / call;
-even at hot-path call counts (190+ per fit) that's 50ms / fit -- below
-the worth-shipping threshold AND the range form is slightly less
-idiomatic than the natural Python zip form.
+iteration (``joint_counts[i, j] += 1``) so the zip-unboxing overhead dominates inner work proportionally. These kernels do MORE work per iteration (branches,
+bounds checks, bin computation), so zip overhead is a smaller fraction. At n=1M / 7% the absolute gain is 280us / call; even at hot-path call counts (190+ per
+fit) that's 50ms / fit -- below the worth-shipping threshold AND the range form is slightly less idiomatic than the natural Python zip form.
 
-iter143 had a clean win because its inner work was minimal; these
-don't. Documented in-code (in the bench script + a one-liner at each
-of the four call sites) per
-``feedback_document_failed_optimization_attempts`` so the next agent
-doesn't re-do the same audit.
+iter143 had a clean win because its inner work was minimal; these don't. Documented in-code (in the bench script + a one-liner at each of the four call sites)
+per ``feedback_document_failed_optimization_attempts`` so the next agent doesn't re-do the same audit.
 
 Run: ``python profiling/bench_njit_zip_range_sweep.py``
 """

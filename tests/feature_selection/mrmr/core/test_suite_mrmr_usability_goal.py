@@ -1,17 +1,13 @@
 """End-to-end /goal pin: train_mlframe_models_suite + usability-aware MRMR reaches the linear floor.
 
-On the heavy-tailed F2 target ``y = 0.2*a**2/b + f/5 + log(2c)*sin(d/3)`` (``f`` hidden), MRMR's
-pure-MI selection gives a LINEAR downstream raw ``c``, ``d`` and ``a**2/b`` but NO ``c*d``
-interaction, so the suite's linear model sits at ~0.099 test MAE (VERIFIED separately). With
-``feature_selection_config.mrmr_usability_aware_lists=True`` MRMR runs its usability second pass and
-``transform`` materialises the UNION of all three selection lists, so the engineered interaction is
-in the linear model's input and its test MAE drops to ~the ``f/5`` floor (~0.05-0.06).
+On the heavy-tailed F2 target ``y = 0.2*a**2/b + f/5 + log(2c)*sin(d/3)`` (``f`` hidden), MRMR's pure-MI selection gives a LINEAR downstream raw ``c``, ``d``
+and ``a**2/b`` but NO ``c*d`` interaction, so the suite's linear model sits at ~0.099 test MAE (VERIFIED separately). With
+``feature_selection_config.mrmr_usability_aware_lists=True`` MRMR runs its usability second pass and ``transform`` materialises the UNION of all three selection
+lists, so the engineered interaction is in the linear model's input and its test MAE drops to ~the ``f/5`` floor (~0.05-0.06).
 
-Runs ONE suite fit per process (the suite caches fitted pipelines by ``id(df)`` + content signature,
-so an OFF-then-ON pair in the SAME process would let the OFF run's imputer -- fit on the narrower
-pure-MI columns -- be reused against the wider union transform; the existing suite-FE tests isolate
-each fit in a subprocess for the same reason). The ~0.099 pure-MI baseline is asserted by the wider
-suite-FE recovery suite; here we pin the usability-ON goal.
+Runs ONE suite fit per process (the suite caches fitted pipelines by ``id(df)`` + content signature, so an OFF-then-ON pair in the SAME process would let the
+OFF run's imputer -- fit on the narrower pure-MI columns -- be reused against the wider union transform; the existing suite-FE tests isolate each fit in a
+subprocess for the same reason). The ~0.099 pure-MI baseline is asserted by the wider suite-FE recovery suite; here we pin the usability-ON goal.
 """
 
 from __future__ import annotations
@@ -71,18 +67,14 @@ def test_suite_linear_reaches_floor_with_usability_aware_mrmr():
     # the irreducible f/5 floor is ~0.05; the union puts the engineered (c,d) interaction in the
     # linear model's input, taking it well below the ~0.099 pure-MI baseline.
     #
-    # ROOT-CAUSED (2026-08-22): this test started missing 0.075 by a razor-thin margin
-    # (mae=0.0757), reproducible with NO change to this branch's usability code (confirmed via the
-    # pre-njit-fusion score_pair_combos monkeypatched back in). Traced to a real gap in
-    # usability_greedy's per-step shortlist pre-rank (_shortlist in _usability_aware_selection.py):
-    # it ranks not-yet-selected candidates by a blended MI+residual-corr score but had NO diversity
-    # filter, so several algebraically-redundant near-duplicate candidates (e.g. div(log(c),rint(d))
-    # / div(invcbrt(c),rint(d)) / div(invsqrt(c),rint(d)) -- three views of the SAME coarse
-    # rint(d)-driven relationship) could occupy multiple shortlist slots at once, crowding out a
-    # genuinely different-signal candidate before the CV-MAE commit stage ever got to evaluate it.
+    # ROOT-CAUSED (2026-08-22): this test started missing 0.075 by a razor-thin margin (mae=0.0757), reproducible with NO change to this branch's usability code
+    # (confirmed via the pre-njit-fusion score_pair_combos monkeypatched back in). Traced to a real gap in usability_greedy's per-step shortlist pre-rank (_shortlist
+    # in _usability_aware_selection.py):
+    # it ranks not-yet-selected candidates by a blended MI+residual-corr score but had NO diversity filter, so several algebraically-redundant near-duplicate
+    # candidates (e.g. div(log(c),rint(d)) / div(invcbrt(c),rint(d)) / div(invsqrt(c),rint(d)) -- three views of the SAME coarse rint(d)-driven relationship) could
+    # occupy multiple shortlist slots at once, crowding out a genuinely different-signal candidate before the CV-MAE commit stage ever got to evaluate it.
     # Fixed by adding the same |corr|>diversity_corr near-duplicate rejection
-    # build_usability_candidate_pool already applies at pool-construction time to the per-step
-    # shortlist ranking too (new `shortlist_diversity_corr` param, default 0.97, mirrored into both
-    # the CPU path and its GPU-resident twins for the documented selection-equivalence contract).
-    # Verified: mae drops 0.0757 -> 0.0749 with this fix, clearing the original 0.075 floor again.
+    # build_usability_candidate_pool already applies at pool-construction time to the per-step shortlist ranking too (new `shortlist_diversity_corr` param, default
+    # 0.97, mirrored into both the CPU path and its GPU-resident twins for the documented selection-equivalence contract). Verified: mae drops 0.0757 -> 0.0749 with
+    # this fix, clearing the original 0.075 floor again.
     assert mae <= 0.075, f"suite linear test MAE {mae:.4f} did not approach the f/5 floor (~0.05) with the usability-aware union (pure-MI baseline is ~0.099)"

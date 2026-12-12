@@ -1,9 +1,8 @@
 """An all-non-finite histogram must say so on both backends, not render an empty framed panel.
 
-Matplotlib drops non-finite values before binning and writes "no finite values" when nothing survives.
-Plotly handed the raw array straight to ``go.Histogram``, which draws nothing and reports nothing, so the
-same spec read as "this diagnostic was not computed" on one backend and "this column has no usable data"
-on the other.
+Matplotlib drops non-finite values before binning and writes "no finite values" when nothing survives. Plotly handed the raw array straight to ``go.Histogram``,
+which draws nothing and reports nothing, so the same spec read as "this diagnostic was not computed" on one backend and "this column has no usable data" on the
+other.
 """
 
 from __future__ import annotations
@@ -38,9 +37,8 @@ def test_plotly_says_no_finite_values_when_nothing_survives():
 def test_the_notice_is_anchored_to_its_own_panel():
     """A subplot cell with no trace is never laid out, so its annotation lands on a neighbour instead.
 
-    Two panels side by side, only the second all-non-finite: the notice must reference the second panel's
-    axes AND that panel must actually exist in the layout, or the reader sees "no finite values" written
-    across a perfectly good histogram.
+    Two panels side by side, only the second all-non-finite: the notice must reference the second panel's axes AND that panel must actually exist in the layout, or
+    the reader sees "no finite values" written across a perfectly good histogram.
     """
     good = np.asarray([1.0, 2.0, 3.0, 4.0])
     spec = FigureSpec(

@@ -1,22 +1,16 @@
 """Regression: ShapProxiedFS row-split must not OOM at C4-scale widths.
 
-iter46 surfaced a second-stage OOM in ``fit`` after iter45 unblocked dataset
-construction at C4: the two back-to-back ``X.iloc[idx].reset_index(drop=True)``
-splits held the parent frame + both child frames + reset_index reallocation
-buffers simultaneously (~3.7 GiB at width=20000 / n_rows=10000) and the
-holdout split allocation failed on a 17 GB / 6.4 GB-free host. The fix:
+iter46 surfaced a second-stage OOM in ``fit`` after iter45 unblocked dataset construction at C4: the two back-to-back ``X.iloc[idx].reset_index(drop=True)``
+splits held the parent frame + both child frames + reset_index reallocation buffers simultaneously (~3.7 GiB at width=20000 / n_rows=10000) and the holdout
+split allocation failed on a 17 GB / 6.4 GB-free host. The fix:
 
-  - column-batched copy for ``X_search`` so peak transient is one batch's
-    worth instead of a full second split,
-  - deferred ``X_hold`` materialisation -- built post-prefilter at the narrow
-    working-column count (~5 MiB instead of ~381 MiB at C4),
-  - dropped the cosmetic ``reset_index(drop=True)`` calls on the wide blocks
-    (downstream reads via ``.values`` / ``.iloc[:, cols]`` / positional row
-    access; none depend on a 0..n-1 RangeIndex).
+  - column-batched copy for ``X_search`` so peak transient is one batch's worth instead of a full second split,
+  - deferred ``X_hold`` materialisation -- built post-prefilter at the narrow working-column count (~5 MiB instead of ~381 MiB at C4),
+  - dropped the cosmetic ``reset_index(drop=True)`` calls on the wide blocks (downstream reads via ``.values`` / ``.iloc[:, cols]`` / positional row access; none
+    depend on a 0..n-1 RangeIndex).
 
-This test exercises the split path at a downscaled width that still crosses
-the "wide enough to need column-batching" boundary, and asserts that the
-resulting selector behaves identically to a manual reference split.
+This test exercises the split path at a downscaled width that still crosses the "wide enough to need column-batching" boundary, and asserts that the resulting
+selector behaves identically to a manual reference split.
 """
 
 from __future__ import annotations
@@ -71,9 +65,8 @@ def test_split_path_recovers_informatives():
 def test_split_path_drops_parent_frame_reference():
     """After ``fit`` returns the selector must not retain a handle to the (large) parent X.
 
-    ``_deferred_holdout`` is the lever's private hand-off between the row split and the
-    post-prefilter holdout materialisation; it MUST be cleared by the time ``fit`` returns
-    so the parent block can be garbage-collected as soon as the caller drops its reference.
+    ``_deferred_holdout`` is the lever's private hand-off between the row split and the post-prefilter holdout materialisation; it MUST be cleared by the time
+    ``fit`` returns so the parent block can be garbage-collected as soon as the caller drops its reference.
     """
     pytest.importorskip("xgboost")
     pytest.importorskip("shap")
@@ -104,9 +97,8 @@ def test_split_path_drops_parent_frame_reference():
         sel._deferred_holdout is None
     ), "selector leaked a reference to the parent X via _deferred_holdout; this would keep the wide block alive past fit and defeat the iter46 memory lever"
 
-    # The docstring states the contract as a LIVENESS property -- "so the parent block can be garbage-collected
-    # as soon as the caller drops its reference" -- and one named attribute cannot establish that: any OTHER
-    # attribute retaining X defeats the lever just as completely while `_deferred_holdout is None` still passes.
+    # The docstring states the contract as a LIVENESS property -- "so the parent block can be garbage-collected as soon as the caller drops its reference" -- and one
+    # named attribute cannot establish that: any OTHER attribute retaining X defeats the lever just as completely while `_deferred_holdout is None` still passes.
     # Assert the property itself: after the caller drops X, nothing keeps it alive.
     del X
     gc.collect()
@@ -118,8 +110,7 @@ def test_split_path_drops_parent_frame_reference():
 
 
 def test_split_path_works_without_prefilter():
-    """When ``prefilter_top=None`` the prefilter ``if`` block is skipped; the deferred
-    holdout materialisation must still fire and produce a full-width X_hold."""
+    """When ``prefilter_top=None`` the prefilter ``if`` block is skipped; the deferred holdout materialisation must still fire and produce a full-width X_hold."""
     pytest.importorskip("xgboost")
     pytest.importorskip("shap")
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS

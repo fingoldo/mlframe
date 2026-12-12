@@ -104,8 +104,7 @@ def multiclass3():
 
 
 def test_multiclass_label_smoothing_replaces_loss(multiclass3):
-    """label_smoothing > 0 on multiclass injects a fresh CrossEntropyLoss
-    with the requested epsilon."""
+    """label_smoothing > 0 on multiclass injects a fresh CrossEntropyLoss with the requested epsilon."""
     X_tr, _X_te, y_tr, _ = multiclass3
     clf = PytorchLightningClassifier(**_params(label_smoothing=0.1))
     clf.fit(X_tr, y_tr)
@@ -116,8 +115,7 @@ def test_multiclass_label_smoothing_replaces_loss(multiclass3):
 
 
 def test_multiclass_no_label_smoothing_uses_user_loss(multiclass3):
-    """label_smoothing=0 (default) leaves the caller's CrossEntropyLoss
-    untouched (no smoothing injected)."""
+    """label_smoothing=0 (default) leaves the caller's CrossEntropyLoss untouched (no smoothing injected)."""
     X_tr, _, y_tr, _ = multiclass3
     clf = PytorchLightningClassifier(**_params(label_smoothing=0.0))
     clf.fit(X_tr, y_tr)
@@ -127,9 +125,8 @@ def test_multiclass_no_label_smoothing_uses_user_loss(multiclass3):
 
 
 def test_binary_label_smoothing_does_not_override_bce(imbalanced_binary):
-    """label_smoothing on a BINARY classifier must NOT replace the BCE
-    loss (Cattan 2024 shows LS regresses binary calibration; smoothing
-    is gated to multiclass only)."""
+    """label_smoothing on a BINARY classifier must NOT replace the BCE loss (Cattan 2024 shows LS regresses binary calibration; smoothing is gated to multiclass
+    only)."""
     X_tr, _, y_tr, _ = imbalanced_binary
     clf = PytorchLightningClassifier(**_params(label_smoothing=0.1))
     clf.fit(X_tr, y_tr)
@@ -143,8 +140,7 @@ def test_binary_focal_loss_completes_fit(imbalanced_binary):
     X_tr, X_te, y_tr, _ = imbalanced_binary
     clf = PytorchLightningClassifier(**_params(focal_loss_gamma=2.0))
     clf.fit(X_tr, y_tr)
-    # Loss should be a callable (not a torch.nn module), produced by
-    # _make_binary_focal_loss.
+    # Loss should be a callable (not a torch.nn module), produced by _make_binary_focal_loss.
     loss = clf.model.loss_fn
     assert callable(loss)
     assert not isinstance(loss, nn.BCEWithLogitsLoss)
@@ -153,10 +149,8 @@ def test_binary_focal_loss_completes_fit(imbalanced_binary):
 
 
 def test_binary_focal_loss_differs_from_bce(imbalanced_binary):
-    """Focal-trained and BCE-trained models on the same imbalanced
-    binary problem should produce DIFFERENT predictions (focal weights
-    hard examples differently). If they're equal the focal kernel is
-    silently degenerating to BCE."""
+    """Focal-trained and BCE-trained models on the same imbalanced binary problem should produce DIFFERENT predictions (focal weights hard examples differently). If
+    they're equal the focal kernel is silently degenerating to BCE."""
     X_tr, X_te, y_tr, _ = imbalanced_binary
     clf_bce = PytorchLightningClassifier(**_params(focal_loss_gamma=None))
     clf_bce.fit(X_tr, y_tr)
@@ -172,8 +166,7 @@ def test_binary_focal_loss_differs_from_bce(imbalanced_binary):
 
 
 def test_focal_loss_alpha_default_does_not_crash(imbalanced_binary):
-    """focal_loss_alpha=-1.0 disables the alpha weighting (per torchvision
-    convention). Verify it doesn't crash."""
+    """focal_loss_alpha=-1.0 disables the alpha weighting (per torchvision convention). Verify it doesn't crash."""
     X_tr, X_te, y_tr, _ = imbalanced_binary
     clf = PytorchLightningClassifier(**_params(focal_loss_gamma=2.0, focal_loss_alpha=-1.0))
     clf.fit(X_tr, y_tr)

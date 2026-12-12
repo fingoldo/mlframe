@@ -1,16 +1,11 @@
 """Bench pass-fusion in _batch_per_class_ice_kernel.
 
-bench-attempt-rejected (2026-05-21, c0146 / iter133): fusing the Brier
-accumulator + min/max scan into a single pass (cutting 3 sequential
-N-passes to 2 pre-argsort) yields only 1.04x at the production hot-path
-shape (N=1M, K=3) and 1.01-1.02x at smaller sizes. The argsort + AUC
-walk dominates so heavily that pass fusion barely registers above noise.
-Pre-fix profile (c0146, 1M rows) showed 2.328 s / 195 calls = 12 ms /
-call tottime; a 4% reduction would save ~90 ms over the run, well below
-the measurable speedup floor and not worth the kernel-rewrite churn.
+bench-attempt-rejected (2026-05-21, c0146 / iter133): fusing the Brier accumulator + min/max scan into a single pass (cutting 3 sequential N-passes to 2
+pre-argsort) yields only 1.04x at the production hot-path shape (N=1M, K=3) and 1.01-1.02x at smaller sizes. The argsort + AUC walk dominates so heavily that
+pass fusion barely registers above noise. Pre-fix profile (c0146, 1M rows) showed 2.328 s / 195 calls = 12 ms / call tottime; a 4% reduction would save ~90 ms
+over the run, well below the measurable speedup floor and not worth the kernel-rewrite churn.
 
-The fusion IS numerically harmless (combines two reads of the same
-y_p/y_t arrays into one) -- the rejection is purely on insufficient ROI.
+The fusion IS numerically harmless (combines two reads of the same y_p/y_t arrays into one) -- the rejection is purely on insufficient ROI.
 Numbers from this bench:
 
     N= 100000  K=3: 3pass= 15.87ms  2pass= 15.94ms  (1.00x)
@@ -18,8 +13,7 @@ Numbers from this bench:
     N=1000000  K=3: 3pass=215.87ms  2pass=206.66ms  (1.04x)
     N=1000000  K=5: 3pass=300.71ms  2pass=296.75ms  (1.01x)
 
-Documented per ``feedback_document_failed_optimization_attempts`` so the
-next agent doesn't re-try this same path.
+Documented per ``feedback_document_failed_optimization_attempts`` so the next agent doesn't re-try this same path.
 
 Run: ``python profiling/bench_batch_ice_kernel_pass_fusion.py``
 """

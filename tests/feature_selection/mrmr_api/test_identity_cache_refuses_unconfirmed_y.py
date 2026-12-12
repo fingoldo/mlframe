@@ -1,9 +1,7 @@
 """Regression: the cross-target identity-cache shortcut must NOT emit a cached identity
-selection for a target it cannot confirm. When the y-correlation gate is requested
-(mrmr_identity_cache_ycorr_threshold > 0) but the cached entry is the legacy bool format
-with no prior y-sample to check against, the pre-fix code left _ycorr_ok = True and fired
-the shortcut anyway -- returning a selection that never saw the new y. The fix refuses and
-runs a full fit in that case, while preserving the legacy threshold==0.0 opt-out.
+selection for a target it cannot confirm. When the y-correlation gate is requested (mrmr_identity_cache_ycorr_threshold > 0) but the cached entry is the legacy
+bool format with no prior y-sample to check against, the pre-fix code left _ycorr_ok = True and fired the shortcut anyway -- returning a selection that never
+saw the new y. The fix refuses and runs a full fit in that case, while preserving the legacy threshold==0.0 opt-out.
 
 Entries are seeded under ``_mrmr_identity_cache_key``, the key ``MRMR.fit`` itself uses, so each test reaches the gate being tested.
 """

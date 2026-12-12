@@ -1,23 +1,16 @@
 """Regression + biz_value tests for _bulk_shuffle_and_compute_three_mis.
 
-A profile of fuzz combo c0045 attributed 24s (35.9% of total runtime) to
-6401 sequential calls of ``_shuffle_and_compute_three_mis`` inside
-``_confirm_pairs_bandit_ucb1``. Phase 1 of that bandit (every survivor gets
-``min_perms`` shuffles up front) was a clean parallel target: shuffles are
-independent, the bandit only needs aggregate (nfailed, nshuf) counts at the
-end of Phase 1.
+A profile of fuzz combo c0045 attributed 24s (35.9% of total runtime) to 6401 sequential calls of ``_shuffle_and_compute_three_mis`` inside
+``_confirm_pairs_bandit_ucb1``. Phase 1 of that bandit (every survivor gets ``min_perms`` shuffles up front) was a clean parallel target: shuffles are
+independent, the bandit only needs aggregate (nfailed, nshuf) counts at the end of Phase 1.
 
-The new ``_bulk_shuffle_and_compute_three_mis`` runs N independent shuffles
-in parallel via prange, each with its own LCG state and local Y buffer.
+The new ``_bulk_shuffle_and_compute_three_mis`` runs N independent shuffles in parallel via prange, each with its own LCG state and local Y buffer.
 
 This test pins:
   (1) bulk output has the right shape + finite numeric values
-  (2) bulk MI values fall in the same statistical range as serial single-call
-      (mean within 15% on n=200k - random shuffle noise + LCG-vs-numpy-rng
-      sequence divergence are expected; the test is a sanity gate, not bit
-      equivalence)
-  (3) biz_value: parallel bulk(8) is >=2x faster than 8 serial calls (loose
-      lower bound to absorb CI host load; 6x observed on quiet box)
+  (2) bulk MI values fall in the same statistical range as serial single-call (mean within 15% on n=200k - random shuffle noise + LCG-vs-numpy-rng sequence
+      divergence are expected; the test is a sanity gate, not bit equivalence)
+  (3) biz_value: parallel bulk(8) is >=2x faster than 8 serial calls (loose lower bound to absorb CI host load; 6x observed on quiet box)
 """
 
 from __future__ import annotations
@@ -83,10 +76,8 @@ def test_bulk_output_shape_and_finite():
 
 
 def test_bulk_mi_distribution_matches_serial_within_range():
-    """Bulk and serial both compute MI under random shuffles; the LCG vs
-    numpy RNG sequences differ but the expected MI value for a random shuffle
-    is a population property (function of K_x, K_y, N), so the empirical means
-    should agree to within Monte Carlo noise."""
+    """Bulk and serial both compute MI under random shuffles; the LCG vs numpy RNG sequences differ but the expected MI value for a random shuffle is a population
+    property (function of K_x, K_y, N), so the empirical means should agree to within Monte Carlo noise."""
     cp_, fp_, cx1, fx1, cx2, fx2, cy, fy = _build_inputs(n=50_000)
     n_perms = 32
 
@@ -130,8 +121,7 @@ def test_bulk_mi_distribution_matches_serial_within_range():
         serial_ix1[p] = ix1_v
         serial_ix2[p] = ix2_v
 
-    # Both are tiny positive MI values under a random shuffle; the absolute
-    # difference between means should be a small fraction of the MI itself.
+    # Both are tiny positive MI values under a random shuffle; the absolute difference between means should be a small fraction of the MI itself.
     for name, bulk, ser in [
         ("i_pair", bulk_ip, serial_ip),
         ("i_x1", bulk_ix1, serial_ix1),

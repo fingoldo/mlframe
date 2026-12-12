@@ -71,9 +71,8 @@ def _fit_aux_lgb_and_filter(
         keep_mask = pred >= pred_threshold
     filtered = virtuals[keep_mask]
     if filtered.shape[0] < 10:
-        # Fallback: if too few pass filter, lower threshold to keep top-N most confident.
-        # lexsort with row-index tiebreak for deterministic
-        # top-K across runs on tied proba/pred values.
+        # Fallback: if too few pass filter, lower threshold to keep top-N most confident. lexsort with row-index tiebreak for deterministic top-K across runs on tied
+        # proba/pred values.
         if task == "binary":
             top_k = min(max(10, len(virtuals) // 10), len(virtuals))
             top_idx = np.lexsort((np.arange(len(proba)), -proba))[:top_k]

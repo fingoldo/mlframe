@@ -1,11 +1,8 @@
 """GPU backend for the friend-graph BUILD (node stats + O(k^2) pairwise-MI edge pass).
 
-Twin of the CPU compute in :mod:`friend_graph` (``build_friend_graph``), modeled on
-``batch_pair_mi_gpu.py`` / ``batch_mi_noise_gate_gpu.py``: two GPU joint-histogram
-backends (cupy + numba.cuda), a per-host backend chooser via ``get_or_tune`` keyed by
-``(k, n)``, a measurement-backed fallback heuristic, a CPU-vs-GPU sweep tuner, an
-availability-guarded dispatcher, and a ``@kernel_tuner`` registration. Default fallback
-is CPU (safe).
+Twin of the CPU compute in :mod:`friend_graph` (``build_friend_graph``), modeled on ``batch_pair_mi_gpu.py`` / ``batch_mi_noise_gate_gpu.py``: two GPU
+joint-histogram backends (cupy + numba.cuda), a per-host backend chooser via ``get_or_tune`` keyed by ``(k, n)``, a measurement-backed fallback heuristic, a
+CPU-vs-GPU sweep tuner, an availability-guarded dispatcher, and a ``@kernel_tuner`` registration. Default fallback is CPU (safe).
 
 What is accelerated
 -------------------
@@ -17,35 +14,28 @@ For a selected set of ``k`` features over the discretized matrix the build compu
 
 The last term dominates for large k and is the point of this module. The conditional
 ``neighbor_unique_target`` pass (``sum_j I(Y; X_j | X_i)``) is NOT batched here: it runs
-only for the (small) subset of suspect nodes whose degree clears ``garbage_min_degree``,
-so it is not an O(k^2) cost - the CPU path keeps it.
+only for the (small) subset of suspect nodes whose degree clears ``garbage_min_degree``, so it is not an O(k^2) cost - the CPU path keeps it.
 
 BIT-IDENTITY (non-negotiable - the diagnostic + the prune/cluster path are pinned)
 -----------------------------------------------------------------------------------
-The edge significance floor (``pairwise_mi_edge``) is a float comparison; a GPU MI off by
-one ULP would flip a borderline edge and change the graph topology / which features the
-prune path drops. We keep the result bit-for-bit identical to the CPU build by splitting
-the work the same way the noise-gate GPU kernel does:
+The edge significance floor (``pairwise_mi_edge``) is a float comparison; a GPU MI off by one ULP would flip a borderline edge and change the graph topology /
+which features the prune path drops. We keep the result bit-for-bit identical to the CPU build by splitting the work the same way the noise-gate GPU kernel
+does:
 
   1. The GPU computes only the INTEGER joint / marginal histograms (deterministic
      counting -> bit-exact). The joint code for a pair ``(a, b)`` is ``va + vb*nbins[a]``
      - EXACTLY ``merge_vars``' dense encoding for ``vars_indices=[a, b]`` (var ``a``
-     melted first, ``current_nclasses=nbins[a]``). The marginal code for a node is just
-     ``va`` (a 1-var ``merge_vars``).
-  2. The histogram is pruned of empty bins in ascending-code order (``counts[counts>0]``)
-     and divided by ``n`` (``counts / n`` - an int/int float division, identical to
-     ``merge_vars``' ``freqs / len(factors_data)``), yielding the SAME ``freqs`` array
-     ``merge_vars`` produces.
+     melted first, ``current_nclasses=nbins[a]``). The marginal code for a node is just ``va`` (a 1-var ``merge_vars``).
+  2. The histogram is pruned of empty bins in ascending-code order (``counts[counts>0]``) and divided by ``n`` (``counts / n`` - an int/int float division,
+     identical to ``merge_vars``' ``freqs / len(factors_data)``), yielding the SAME ``freqs`` array ``merge_vars`` produces.
   3. The Shannon entropy is computed by calling the project's OWN ``entropy()`` njit
      (numpy ``-(log(freqs)*freqs).sum()``) on those freqs - so ``H`` is bit-identical.
-  4. ``H(X_a) + H(X_b) - H(X_a, X_b)`` (clamped at 0) reproduces ``pairwise_mi_edge``'s
-     cached-marginal path EXACTLY (which is itself bit-identical to ``mi()``); relevance
-     reproduces ``mi(X, Y)`` the same way. The significance floor + ADC direction +
-     classification are then applied UNCHANGED by ``build_friend_graph`` on the CPU.
+  4. ``H(X_a) + H(X_b) - H(X_a, X_b)`` (clamped at 0) reproduces ``pairwise_mi_edge``'s cached-marginal path EXACTLY (which is itself bit-identical to ``mi()``);
+     relevance reproduces ``mi(X, Y)`` the same way. The significance floor + ADC direction + classification are then applied UNCHANGED by ``build_friend_graph`` on
+     the CPU.
 
-So the only GPU work is the O(n*k^2) (edges) + O(n*k) (nodes) integer counting; the
-entropy + every keep/drop decision stay on the bit-exact CPU path. Verified by
-``test_friend_graph_gpu.py`` (array_equal of node stats, edge MIs, and full graph).
+So the only GPU work is the O(n*k^2) (edges) + O(n*k) (nodes) integer counting; the entropy + every keep/drop decision stay on the bit-exact CPU path. Verified
+by ``test_friend_graph_gpu.py`` (array_equal of node stats, edge MIs, and full graph).
 """
 from __future__ import annotations
 
@@ -75,9 +65,8 @@ except ImportError as e:
     logger.debug("pyutilz.core.pythonlib unavailable (%s); falling back to numba.cuda.is_available().", e)
 except Exception as e:
     # This is the `_select_mi_backend` mechanism exactly, and it is worth a WARNING rather than a debug line:
-    # the probe module imports code that touches CUDA at import time, so a TRANSIENT device fault raised here
-    # is indistinguishable from "no CUDA" -- and because `_CUDA_AVAIL` is resolved once at MODULE IMPORT, that
-    # one hiccup disables this module's CUDA kernels for the entire process, invisibly.
+    # the probe module imports code that touches CUDA at import time, so a TRANSIENT device fault raised here is indistinguishable from "no CUDA" -- and because
+    # `_CUDA_AVAIL` is resolved once at MODULE IMPORT, that one hiccup disables this module's CUDA kernels for the entire process, invisibly.
     logger.warning(
         "is_cuda_available() probe raised %s (%s) during module import, which is NOT 'pyutilz absent'. "
         "_CUDA_AVAIL is resolved ONCE at import, so if this was a transient device fault this module's CUDA "
@@ -110,21 +99,15 @@ except ImportError:
 
 
 def _entropy_resident_enabled() -> bool:
-    """Whether the on-device segmented entropy reduction (``_friend_graph_gpu_entropy_resident``,
-    .md #8) engages, collapsing the raw-counts D2H at each of the
-    3 cupy-backend sites (node marginals, relevance joints, pairwise edges) into a single small
-    (n_segments,) readback.
+    """Whether the on-device segmented entropy reduction (``_friend_graph_gpu_entropy_resident``, .md #8) engages, collapsing the raw-counts D2H at each of the 3
+    cupy-backend sites (node marginals, relevance joints, pairwise edges) into a single small (n_segments,) readback.
 
-    OPT-IN, default OFF (``MLFRAME_FRIEND_GRAPH_GPU_ENTROPY_RESIDENT=1``): unlike every other
-    device_born_* mechanism in this codebase (tolerant of ~1e-9 FP-reorder divergence), THIS
-    module's own docstring documents its bit-identity contract as non-negotiable - the edge
-    significance floor is a float comparison, and a divergence even at machine-epsilon could flip a
-    genuinely borderline edge's admit/reject decision and change graph topology. Measured divergence
-    against the CPU path is ~1e-16 (double-precision machine epsilon) on the fixtures this module's own test
-    suite exercises - well inside the codebase's standard ~1e-9 parity bar - but this module's
-    OWN stricter contract is not overridden unilaterally; this flag lets it be validated broadly
-    (a wider seed/shape sweep, explicitly checking near-floor edges) before a future change flips
-    the default on, per the audit proposal's own staged guidance."""
+    OPT-IN, default OFF (``MLFRAME_FRIEND_GRAPH_GPU_ENTROPY_RESIDENT=1``): unlike every other device_born_* mechanism in this codebase (tolerant of ~1e-9 FP-reorder
+    divergence), THIS module's own docstring documents its bit-identity contract as non-negotiable - the edge significance floor is a float comparison, and a
+    divergence even at machine-epsilon could flip a genuinely borderline edge's admit/reject decision and change graph topology. Measured divergence against the CPU
+    path is ~1e-16 (double-precision machine epsilon) on the fixtures this module's own test suite exercises - well inside the codebase's standard ~1e-9 parity
+    bar - but this module's OWN stricter contract is not overridden unilaterally; this flag lets it be validated broadly (a wider seed/shape sweep, explicitly
+    checking near-floor edges) before a future change flips the default on, per the audit proposal's own staged guidance."""
     import os
 
     return os.environ.get("MLFRAME_FRIEND_GRAPH_GPU_ENTROPY_RESIDENT", "0").strip().lower() in ("1", "true", "on", "yes")
@@ -133,12 +116,10 @@ def _entropy_resident_enabled() -> bool:
 def _entropy_from_counts(counts: np.ndarray, n: int) -> float:
     """Shannon entropy (nats) of an integer histogram, reproducing the CPU build to the bit.
 
-    ``counts`` is the FULL (possibly empty-bin-padded) integer histogram for one variable
-    or joint. We prune empty bins in ascending-code order and divide by ``n`` - exactly
-    what ``merge_vars`` does (``freqs = counts / len(factors_data)`` after the empty-bin
-    remap) - then call the project's ``entropy()`` njit. ``counts / n`` is an int/int
-    float division (NOT ``counts * (1/n)``), matching ``merge_vars`` array division, so the
-    resulting ``freqs`` array is bit-identical and ``entropy()`` returns the identical float.
+    ``counts`` is the FULL (possibly empty-bin-padded) integer histogram for one variable or joint. We prune empty bins in ascending-code order and divide by
+    ``n`` - exactly what ``merge_vars`` does (``freqs = counts / len(factors_data)`` after the empty-bin remap) - then call the project's ``entropy()`` njit.
+    ``counts / n`` is an int/int float division (NOT ``counts * (1/n)``), matching ``merge_vars`` array division, so the resulting ``freqs`` array is bit-identical
+    and ``entropy()`` returns the identical float.
     """
     nz = counts[counts > 0]
     if nz.size == 0:
@@ -155,11 +136,9 @@ def _entropy_from_counts(counts: np.ndarray, n: int) -> float:
 class FriendGraphGPUStats:
     """Bit-exact GPU-computed node + edge statistics for ``build_friend_graph``.
 
-    ``H[i]`` / ``rel[i]`` - per selected-column entropy + target relevance (dicts keyed
-    by the ORIGINAL column index, mirroring the CPU build's ``H`` / ``rel`` dicts).
-    ``edge_mi`` - a dict ``(a, b) -> raw I(X_a; X_b)`` (clamped >=0, BEFORE the
-    significance floor) for every upper-triangular pair ``a < b`` in ``sel``; the build
-    applies the floor + ADC direction itself, unchanged.
+    ``H[i]`` / ``rel[i]`` - per selected-column entropy + target relevance (dicts keyed by the ORIGINAL column index, mirroring the CPU build's ``H`` / ``rel``
+    dicts). ``edge_mi`` - a dict ``(a, b) -> raw I(X_a; X_b)`` (clamped >=0, BEFORE the significance floor) for every upper-triangular pair ``a < b`` in ``sel``;
+    the build applies the floor + ADC direction itself, unchanged.
     """
 
     __slots__ = ("H", "backend", "edge_mi", "rel")
@@ -195,9 +174,8 @@ def _pair_indices(sel: list) -> tuple:
 def _target_col(target_indices: np.ndarray) -> Optional[int]:
     """Single target column for the GPU relevance path, else None.
 
-    The GPU relevance kernel handles the dominant single-target case bit-exactly (joint
-    code ``v_feat + v_y*nbins`` in ``merge_vars`` sorted-var order). For multi-column
-    targets the caller falls back to CPU ``node_relevance`` (rare; not an O(k^2) cost)."""
+    The GPU relevance kernel handles the dominant single-target case bit-exactly (joint code ``v_feat + v_y*nbins`` in ``merge_vars`` sorted-var order). For
+    multi-column targets the caller falls back to CPU ``node_relevance`` (rare; not an O(k^2) cost)."""
     t = np.asarray(target_indices, dtype=np.int64).ravel()
     return int(t[0]) if t.shape[0] == 1 else None
 
@@ -226,8 +204,7 @@ def _cupy_relevance(
         nb_y = int(nbins[tcol])
         d_y = cp.asarray(np.ascontiguousarray(factors_data[:, tcol], dtype=np.int64)).reshape(n, 1)
         h_y = _entropy_from_counts(np.bincount(np.asarray(factors_data[:, tcol], dtype=np.int64), minlength=nb_y).astype(np.int64), n)
-        # merge_vars sorts vars -> for feature f and target t the joint code is
-        # ``val_first + val_second*nbins_first`` over sorted (f, t). Build per-column codes.
+        # merge_vars sorts vars -> for feature f and target t the joint code is ``val_first + val_second*nbins_first`` over sorted (f, t). Build per-column codes.
         per_col_joint = nb_sel * nb_y  # (k,)
         off_rel = np.zeros(k + 1, dtype=np.int64)
         off_rel[1:] = np.cumsum(per_col_joint)
@@ -306,8 +283,7 @@ def _cupy_pair_edges(
         d_pos_b = cp.asarray(pos_b)
         d_nb_a = cp.asarray(nb_a)
 
-        # Budget tiling over the pair axis: each tile materialises a (rows, n) index
-        # array + its bincount output. Index array (rows*n int64) dominates.
+        # Budget tiling over the pair axis: each tile materialises a (rows, n) index array + its bincount output. Index array (rows*n int64) dominates.
         try:
             free_b, _tot_b = cp.cuda.runtime.memGetInfo()
         except Exception as e:
@@ -370,20 +346,15 @@ def friend_graph_stats_cupy(
 ) -> FriendGraphGPUStats:
     """CuPy GPU twin of the friend-graph node + edge compute. BIT-IDENTICAL.
 
-    GPU work (one H2D of the selected sub-frame + target up front, O(1) transfers
-    otherwise):
+    GPU work (one H2D of the selected sub-frame + target up front, O(1) transfers otherwise):
 
-      * node marginals: a single batched ``cupy.bincount`` over the flattened
-        ``(col_block_offset + va)`` index for all k selected columns at once.
-      * feature-target joints: a batched ``cupy.bincount`` over
-        ``(col_block_offset + code(va, y))`` for all k columns -> relevance.
-      * pairwise joints: tiled batched ``cupy.bincount`` over
-        ``(pair_block_offset + va + vb*nbins[a])`` for all C(k, 2) pairs, tiled over the
-        pair axis against a queried free-memory budget so big k never OOMs.
+      * node marginals: a single batched ``cupy.bincount`` over the flattened ``(col_block_offset + va)`` index for all k selected columns at once.
+      * feature-target joints: a batched ``cupy.bincount`` over ``(col_block_offset + code(va, y))`` for all k columns -> relevance.
+      * pairwise joints: tiled batched ``cupy.bincount`` over ``(pair_block_offset + va + vb*nbins[a])`` for all C(k, 2) pairs, tiled over the pair axis against a
+        queried free-memory budget so big k never OOMs.
 
-    The MI / entropy is reduced from those INTEGER counts on the bit-exact CPU path
-    (``_entropy_from_counts`` -> the project ``entropy()`` njit). Raises ``RuntimeError``
-    if cupy is unavailable.
+    The MI / entropy is reduced from those INTEGER counts on the bit-exact CPU path (``_entropy_from_counts`` -> the project ``entropy()`` njit). Raises
+    ``RuntimeError`` if cupy is unavailable.
     """
     if not _CUPY_AVAIL:
         raise RuntimeError("cupy is not available on this host")
@@ -438,9 +409,8 @@ def friend_graph_stats_cupy(
 
 
 def _cuda_pair_hist_kernel_factory():
-    """Build the numba.cuda joint-histogram kernel lazily. One block per pair; threads
-    stride over rows and atomically populate a per-pair joint histogram in GLOBAL memory
-    (no shared-mem cap on joint cardinality -> works for any column cardinality)."""
+    """Build the numba.cuda joint-histogram kernel lazily. One block per pair; threads stride over rows and atomically populate a per-pair joint histogram in GLOBAL
+    memory (no shared-mem cap on joint cardinality -> works for any column cardinality)."""
     if not _CUDA_AVAIL:
         return None
 
@@ -473,8 +443,7 @@ def _cuda_pair_hist_kernel_factory():
 
 
 def _cuda_node_hist_kernel_factory():
-    """One block per (selected) column; atomic marginal histogram in global memory.
-    Also used for feature-target joints by treating the joint code as the cell."""
+    """One block per (selected) column; atomic marginal histogram in global memory. Also used for feature-target joints by treating the joint code as the cell."""
     if not _CUDA_AVAIL:
         return None
 
@@ -513,10 +482,9 @@ def friend_graph_stats_cuda(
 ) -> FriendGraphGPUStats:
     """numba.cuda GPU twin of the friend-graph node + edge compute. BIT-IDENTICAL.
 
-    GPU work: global-atomic histogram kernels (one block per node/pair) for the node
-    marginals, the feature-target joints (single-target fast path), and all C(k, 2)
-    pairwise joints. MI/entropy reduced from the integer counts on the bit-exact CPU path
-    (``_entropy_from_counts``). Raises ``RuntimeError`` if numba.cuda is unavailable.
+    GPU work: global-atomic histogram kernels (one block per node/pair) for the node marginals, the feature-target joints (single-target fast path), and all C(k, 2)
+    pairwise joints. MI/entropy reduced from the integer counts on the bit-exact CPU path (``_entropy_from_counts``). Raises ``RuntimeError`` if numba.cuda is
+    unavailable.
     """
     global _CUDA_PAIR_KERNEL, _CUDA_NODE_KERNEL
     if not _CUDA_AVAIL:
@@ -555,11 +523,10 @@ def friend_graph_stats_cuda(
     # ---- Node marginals: codes == sub (va), per-column offsets by nbins.
     off_node = np.zeros(k + 1, dtype=np.int64)
     off_node[1:] = np.cumsum(nb_sel)
-    # ``d_node_codes`` is just ``d_sub`` widened to int64 - cast ON DEVICE (mirrors
-    # ``friend_graph_stats_cupy``'s ``d_sub.astype(cp.int64)``) instead of re-uploading ``sub`` from host a
-    # second time with the same content. ``numba.cuda.DeviceNDArray`` implements the CUDA Array Interface,
-    # so wrapping ``d_sub`` with ``cp.asarray`` is a zero-copy view (no H2D); the resulting cupy array is a
-    # verified drop-in argument for the ``numba.cuda.jit`` kernel launch below (see module wave notes).
+    # ``d_node_codes`` is just ``d_sub`` widened to int64 - cast ON DEVICE (mirrors ``friend_graph_stats_cupy``'s ``d_sub.astype(cp.int64)``) instead of re-uploading
+    # ``sub`` from host a second time with the same content. ``numba.cuda.DeviceNDArray`` implements the CUDA Array Interface, so wrapping ``d_sub`` with
+    # ``cp.asarray`` is a zero-copy view (no H2D); the resulting cupy array is a verified drop-in argument for the ``numba.cuda.jit`` kernel launch below (see module
+    # wave notes).
     if _CUPY_AVAIL:
         d_node_codes = _cp.asarray(d_sub).astype(_cp.int64)
     else:
@@ -636,27 +603,20 @@ def friend_graph_stats_cuda(
 # Backend chooser + tuner (mirrors batch_pair_mi_gpu.py / batch_mi_noise_gate_gpu.py)
 # ---------------------------------------------------------------------------
 
-# Measurement-backed fallback for the CPU-vs-GPU crossover, keyed on n_rows and k
-# (number of selected features; the edge pass is O(k^2)). The CPU njit build wins for
-# small/medium graphs (tiny per-pair joint-hist pass; the H2D copy + bincount launch
-# overhead dominate on GPU). GPU pays off for large k at moderate-to-large n where the
-# O(n*k^2) counting amortises. Default fallback = CPU (safe). The live dispatch consults
-# the per-host kernel_tuning_cache first (per feedback_use_kernel_tuning_cache_for_gpu)
-# so capable cards learn their own crossover instead of inheriting the dev box's.
+# Measurement-backed fallback for the CPU-vs-GPU crossover, keyed on n_rows and k (number of selected features; the edge pass is O(k^2)). The CPU njit build wins
+# for small/medium graphs (tiny per-pair joint-hist pass; the H2D copy + bincount launch overhead dominate on GPU). GPU pays off for large k at moderate-to-large
+# n where the O(n*k^2) counting amortises. Default fallback = CPU (safe). The live dispatch consults the per-host kernel_tuning_cache first (per
+# feedback_use_kernel_tuning_cache_for_gpu) so capable cards learn their own crossover instead of inheriting the dev box's.
 #
-# Dev-box measurement (GTX 1050 Ti cc6.1 4GB; cupy 13.6.0; nbins=8, n_classes_y=4),
-# speedup = cpu/gpu, biteq=True at every cell:
+# Dev-box measurement (GTX 1050 Ti cc6.1 4GB; cupy 13.6.0; nbins=8, n_classes_y=4), speedup = cpu/gpu, biteq=True at every cell:
 #   n=5000  k=64  (2016 pairs): cuda 1.35x  cupy 1.04x
 #   n=5000  k=128 (8128 pairs): cuda 1.38x  cupy 1.30x
 #   n=5000  k=256 (32640 pairs): cuda 1.64x  cupy 0.11x
 #   n=20000 k=128 (8128 pairs): cuda 3.61x  cupy 0.34x
-# => the numba.cuda atomic-histogram backend (one block per pair, O(total_joint) global
-# memory) SCALES with the O(n*k^2) edge work and is the GPU win. The cupy backend is
-# competitive only at small k: its pairwise path tiles a dense (rows, n) int64 index
-# array + a per-pair take_along_axis gather, which at large k materialises a huge
-# index buffer and blows up (0.11x at k=256). So the fallback prefers CUDA for the GPU
-# region. (bench-attempt: a resident cupy 3-D pair index like the noise-gate kernel was
-# NOT pursued - the cuda atomic kernel already wins and needs no n*k^2 index array.)
+# => the numba.cuda atomic-histogram backend (one block per pair, O(total_joint) global memory) SCALES with the O(n*k^2) edge work and is the GPU win. The cupy
+# backend is competitive only at small k: its pairwise path tiles a dense (rows, n) int64 index array + a per-pair take_along_axis gather, which at large k
+# materialises a huge index buffer and blows up (0.11x at k=256). So the fallback prefers CUDA for the GPU region. (bench-attempt: a resident cupy 3-D pair index
+# like the noise-gate kernel was NOT pursued - the cuda atomic kernel already wins and needs no n*k^2 index array.)
 GPU_MIN_ROWS = 3_000
 GPU_MIN_K = 128
 
@@ -668,8 +628,7 @@ _FG_SALT = 1  # bump on any numerics change to invalidate stale per-host cache
 
 
 def _make_friend_graph_inputs(dims: dict):
-    """Synthetic (sel, factors_data, factors_nbins, target_indices, dtype) tuple at
-    ``dims['n_rows']`` rows with ``dims['k']`` selected feature columns + 1 target,
+    """Synthetic (sel, factors_data, factors_nbins, target_indices, dtype) tuple at ``dims['n_rows']`` rows with ``dims['k']`` selected feature columns + 1 target,
     matching the GPU/CPU stats call signature."""
     rng = np.random.default_rng(0)
     n = int(dims["n_rows"])
@@ -684,10 +643,9 @@ def _make_friend_graph_inputs(dims: dict):
 
 
 def _friend_graph_cpu_stats(sel, factors_data, factors_nbins, target_indices, dtype):
-    """CPU reference: the exact node + edge math ``build_friend_graph`` runs, packaged
-    as a ``FriendGraphGPUStats`` so the sweep can compare it to the GPU backends. Reuses
-    the friend_graph primitives (``_node_entropy`` / ``node_relevance`` /
-    ``_joint_entropy_2vars``) so it is bit-identical to the production CPU build."""
+    """CPU reference: the exact node + edge math ``build_friend_graph`` runs, packaged as a ``FriendGraphGPUStats`` so the sweep can compare it to the GPU backends.
+    Reuses the friend_graph primitives (``_node_entropy`` / ``node_relevance`` / ``_joint_entropy_2vars``) so it is bit-identical to the production CPU build.
+    """
     from .friend_graph import _node_entropy, node_relevance, _joint_entropy_2vars
 
     H = {int(i): _node_entropy(factors_data, int(i), factors_nbins, None, dtype) for i in sel}
@@ -707,8 +665,7 @@ def _friend_graph_cpu_stats(sel, factors_data, factors_nbins, target_indices, dt
 
 
 def _stats_to_vector(stats: "FriendGraphGPUStats") -> np.ndarray:
-    """Flatten node H, relevance, and (sorted) edge MIs into one vector so the
-    sweep's array-equivalence harness can compare backends."""
+    """Flatten node H, relevance, and (sorted) edge MIs into one vector so the sweep's array-equivalence harness can compare backends."""
     H_keys = sorted(stats.H)
     vec = [stats.H[k_] for k_ in H_keys]
     if stats.rel is not None:
@@ -718,9 +675,8 @@ def _stats_to_vector(stats: "FriendGraphGPUStats") -> np.ndarray:
 
 
 def _run_friend_graph_sweep() -> list:
-    """Full (n_rows x k) grid sweep -> backend_choice regions: cpu / cuda / cupy, fastest
-    BIT-IDENTICAL variant per cell. The GPU variants are exact (integer counting on GPU,
-    entropy on the bit-exact CPU path), so equivalence holds tightly."""
+    """Full (n_rows x k) grid sweep -> backend_choice regions: cpu / cuda / cupy, fastest BIT-IDENTICAL variant per cell. The GPU variants are exact (integer counting
+    on GPU, entropy on the bit-exact CPU path), so equivalence holds tightly."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     def _vec(fn):
@@ -744,8 +700,7 @@ def _run_friend_graph_sweep() -> list:
 
 
 def _friend_graph_code_version():
-    """code_version over the CPU reference + GPU bodies + the shared reducer; re-tunes on
-    any kernel edit."""
+    """code_version over the CPU reference + GPU bodies + the shared reducer; re-tunes on any kernel edit."""
     try:
         from pyutilz.performance.kernel_tuning.code_versioning import compute_code_version
 
@@ -761,10 +716,9 @@ def _friend_graph_code_version():
 
 
 def _friend_graph_fallback_choice(n_rows: int, k: int) -> str:
-    """Pre-sweep heuristic: GPU only for large n AND large k (where the O(n*k^2) counting
-    amortises the H2D copy + launch overhead); CPU otherwise (safe default). Prefers CUDA
-    (atomic-histogram, one block per pair - scales with the edge work) over cupy (whose
-    dense (rows, n) pair-index buffer blows up at large k; see the bench table above)."""
+    """Pre-sweep heuristic: GPU only for large n AND large k (where the O(n*k^2) counting amortises the H2D copy + launch overhead); CPU otherwise (safe default).
+    Prefers CUDA (atomic-histogram, one block per pair - scales with the edge work) over cupy (whose dense (rows, n) pair-index buffer blows up at large k; see the
+    bench table above)."""
     if n_rows >= GPU_MIN_ROWS and k >= GPU_MIN_K:
         if _CUDA_AVAIL:
             return "cuda"
@@ -774,8 +728,7 @@ def _friend_graph_fallback_choice(n_rows: int, k: int) -> str:
 
 
 def _friend_graph_backend_choice(n_rows: int, k: int) -> str:
-    """Per-host backend (cpu/cuda/cupy) for this (n_rows, k) via the shared get_or_tune
-    orchestrator; measurement-backed threshold fallback (default CPU)."""
+    """Per-host backend (cpu/cuda/cupy) for this (n_rows, k) via the shared get_or_tune orchestrator; measurement-backed threshold fallback (default CPU)."""
     try:
         from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
 
@@ -805,10 +758,8 @@ def dispatch_friend_graph_stats(
     dtype: type = np.int32,
     force_backend: str | None = None,
 ) -> Optional[FriendGraphGPUStats]:
-    """Run the chosen GPU backend, returning a ``FriendGraphGPUStats`` or ``None`` when
-    GPU is unavailable / not chosen (so ``build_friend_graph`` falls back to its CPU
-    edge pass). Mirrors the other dispatchers' force_backend + availability guards. The
-    CPU build is NOT run here - the caller owns the CPU path.
+    """Run the chosen GPU backend, returning a ``FriendGraphGPUStats`` or ``None`` when GPU is unavailable / not chosen (so ``build_friend_graph`` falls back to its
+    CPU edge pass). Mirrors the other dispatchers' force_backend + availability guards. The CPU build is NOT run here - the caller owns the CPU path.
 
     Returns ``None`` (CPU fallback) when ``len(sel) < 2`` (no edges to batch) too.
     """
@@ -820,15 +771,13 @@ def dispatch_friend_graph_stats(
     from ._gpu_policy import gpu_globally_disabled
 
     if gpu_globally_disabled():
-        # MLFRAME_DISABLE_GPU=1 / CUDA_VISIBLE_DEVICES="" must win even over an explicit
-        # force_backend="cuda"/"cupy" caller request - same absolute override as every other
-        # GPU dispatch site in this package (see _gpu_policy.py's module docstring).
+        # MLFRAME_DISABLE_GPU=1 / CUDA_VISIBLE_DEVICES="" must win even over an explicit force_backend="cuda"/"cupy" caller request - same absolute override as every
+        # other GPU dispatch site in this package (see _gpu_policy.py's module docstring).
         return None
 
-    # ABSOLUTE cushion guard: on a near-full / SHARED card return None so the caller runs its CPU
-    # edge pass, BEFORE the per-tile relative ``free_b * 0.35`` budget inside the cupy backend. The dominant
-    # device buffer is the (rows, n) pair-index array; estimate one pair-row as the cushion's bytes_needed.
-    # Pure ADD - tightens, never loosens; permissive without cupy.
+    # ABSOLUTE cushion guard: on a near-full / SHARED card return None so the caller runs its CPU edge pass, BEFORE the per-tile relative ``free_b * 0.35`` budget
+    # inside the cupy backend. The dominant device buffer is the (rows, n) pair-index array; estimate one pair-row as the cushion's bytes_needed. Pure ADD - tightens,
+    # never loosens; permissive without cupy.
     try:
         from ._fe_gpu_vram import fe_gpu_has_vram_cushion
         if not fe_gpu_has_vram_cushion(n * 8):
@@ -841,9 +790,8 @@ def dispatch_friend_graph_stats(
         log_throttle(logger, "friend_graph_gpu.vram_cushion_probe", logging.WARNING, "friend_graph GPU VRAM cushion probe failed (%s: %s); the launch is not guarded", type(e).__name__, e)
 
     if force_backend is not None:
-        # A forced GPU backend must still fall back to CPU (return None) on a genuine device fault -
-        # numba's CudaAPIError / CudaDriverError derive from Exception (not RuntimeError), so a bare call
-        # here would propagate uncaught, unlike the noise-gate sibling's documented CPU fallback.
+        # A forced GPU backend must still fall back to CPU (return None) on a genuine device fault - numba's CudaAPIError / CudaDriverError derive from Exception (not
+        # RuntimeError), so a bare call here would propagate uncaught, unlike the noise-gate sibling's documented CPU fallback.
         fb = force_backend.lower()
         try:
             if fb == "cupy" and _CUPY_AVAIL:

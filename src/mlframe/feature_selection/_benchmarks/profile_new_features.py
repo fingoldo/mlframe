@@ -1,8 +1,7 @@
 """cProfile pass for PR-12 / PR-13 newly added RFECV features.
 
-Per ``feedback_profile_new_features``: every new non-trivial feature must
-be profiled with cProfile; numba.njit / parallel / cuda / cupy applied
-where it materially helps.
+Per ``feedback_profile_new_features``: every new non-trivial feature must be profiled with cProfile; numba.njit / parallel / cuda / cupy applied where it
+materially helps.
 
 This script profiles:
 
@@ -13,8 +12,7 @@ Trivial features skipped with justification:
 - __sklearn_tags__ - one-time call returning a dataclass; not on any hot path.
 - cv auto-detect - one isinstance + monotonic-check at fit entry; ~us.
 - cv_results_df_ property - one ``pd.DataFrame(dict)`` call on access; ~ms.
-- resume-from-checkpoint pickle (PR-12) - one pickle.dump / os.replace per
-  outer iter; bounded by IO, not CPU; not actionable.
+- resume-from-checkpoint pickle (PR-12) - one pickle.dump / os.replace per outer iter; bounded by IO, not CPU; not actionable.
 
 Run:
     D:/ProgramData/anaconda3/python.exe -m mlframe.feature_selection._benchmarks.profile_new_features

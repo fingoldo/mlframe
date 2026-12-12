@@ -1,11 +1,8 @@
 """Extra-basis univariate FE: B-spline + (adaptive / chirp) Fourier columns.
 
-Complementary to the orthogonal-polynomial univariate path: each source column
-can emit cubic B-spline basis columns (sharp local threshold rules) and Fourier
-sin/cos columns (periodic / chirp patterns), with an optional held-out-validated
-adaptive-frequency + quadratic-argument-chirp detector. The shared univariate
-scaffolding (``_dedup_collinear_source_cols``, ``score_features_by_mi_uplift``)
-lives in the parent module ``_orthogonal_univariate_fe`` and is lazy-imported
+Complementary to the orthogonal-polynomial univariate path: each source column can emit cubic B-spline basis columns (sharp local threshold rules) and Fourier
+sin/cos columns (periodic / chirp patterns), with an optional held-out-validated adaptive-frequency + quadratic-argument-chirp detector. The shared univariate
+scaffolding (``_dedup_collinear_source_cols``, ``score_features_by_mi_uplift``) lives in the parent module ``_orthogonal_univariate_fe`` and is lazy-imported
 in-body to avoid a cycle.
 """
 
@@ -32,12 +29,9 @@ __all__ = [
     "hybrid_orth_extra_basis_fe_with_recipes",
 ]
 
-# Backlog #13: ``"wavelet"`` adds the Haar / localized
-# multiresolution basis alongside the global Fourier + fixed-knot spline. Its
-# legs are held-out-scale-selected in ``_wavelet_basis_fe`` and emitted here so
-# the extra-basis path (``fe_hybrid_orth_enable`` / ``extra_bases``) can route
-# them through the same MI-uplift gate. The standalone default-on stage
-# (``fe_wavelet_enable``) reuses the same generator + recipe builder.
+# Backlog #13: ``"wavelet"`` adds the Haar / localized multiresolution basis alongside the global Fourier + fixed-knot spline. Its legs are
+# held-out-scale-selected in ``_wavelet_basis_fe`` and emitted here so the extra-basis path (``fe_hybrid_orth_enable`` / ``extra_bases``) can route them through
+# the same MI-uplift gate. The standalone default-on stage (``fe_wavelet_enable``) reuses the same generator + recipe builder.
 _EXTRA_BASIS_KINDS = ("spline", "fourier", "wavelet")
 
 from ._orth_extra_basis_fe import (
@@ -102,9 +96,7 @@ def _emit_spline_legs(x, col, spline_knots, out_cols, meta) -> None:
         z = np.clip((x - lo) / span, 0.0, 1.0)
         for i in range(n_basis):
             vals = _bspline_basis_values(z, knots, i, degree=3)
-            # Skip near-constant columns - the boundary cubic
-            # B-splines occasionally collapse to ~0 on quantile-
-            # placed knots when ties pile at the edge.
+            # Skip near-constant columns - the boundary cubic B-splines occasionally collapse to ~0 on quantile-placed knots when ties pile at the edge.
             if _std_vs(vals, 1e-12) <= 1e-12:
                 continue
             name = f"{col}__sp{i}"
@@ -150,9 +142,8 @@ def _adaptive_target(y: Optional[np.ndarray], n_rows: int, wanted: bool) -> tupl
     y_adapt = np.asarray(y, dtype=_crit_np_dtype()).ravel()
     if y_adapt.size != n_rows or not np.all(np.isfinite(y_adapt)):
         return None, None
-    # Hoist the y-only (x-independent) pieces of the per-column auto-gate ONCE for this fixed y_adapt (cProfile-driven: _heldout_smooth_r2
-    # cost 4.6s/50 calls - same train/val split + val-side sums recomputed every column despite depending only on y). None on degenerate
-    # y -> the per-column function runs unchanged.
+    # Hoist the y-only (x-independent) pieces of the per-column auto-gate ONCE for this fixed y_adapt (cProfile-driven: _heldout_smooth_r2 cost 4.6s/50 calls - same
+    # train/val split + val-side sums recomputed every column despite depending only on y). None on degenerate y -> the per-column function runs unchanged.
     return y_adapt, _heldout_smooth_r2_prep(y_adapt)
 
 
@@ -185,16 +176,12 @@ def generate_extra_basis_features(
     fourier_freqs = tuple(float(f) for f in fourier_freqs)
     spline_knots = max(2, int(spline_knots))
     _y_adapt, _y_adapt_prep = _adaptive_target(y, len(X), fourier_adaptive or fourier_chirp)
-    # Coarse z-space frequency sweep grid for the adaptive detector. Covers a
-    # wide period range (0.5 .. 8.0) at 0.5 stride; local refinement then
-    # snaps to the true non-integer frequency. The set of frequencies the
-    # detector may ADD is disjoint from the fixed grid by construction (a
-    # fixed freq that already recovers the signal needs no adaptive twin).
+    # Coarse z-space frequency sweep grid for the adaptive detector. Covers a wide period range (0.5 .. 8.0) at 0.5 stride; local refinement then snaps to the true
+    # non-integer frequency. The set of frequencies the detector may ADD is disjoint from the fixed grid by construction (a fixed freq that already recovers the
+    # signal needs no adaptive twin).
     _adaptive_f_grid = adaptive_fourier_grid(len(X))  # 0.5 .. 16.0 at 0.5, then 1.0 steps up to a row-count-dependent top (see ``adaptive_fourier_grid``)
-    # The CHIRP warp (u = sign(z)*z**2) concentrates a growing-frequency signal
-    # at a HIGHER z-space frequency than the linear axis, so the chirp detector
-    # sweeps a WIDER grid (0.5 .. 24.0). Phase-0: fast chirps land at u-space
-    # peaks up to ~12 and the multitone deflation needs headroom above them.
+    # The CHIRP warp (u = sign(z)*z**2) concentrates a growing-frequency signal at a HIGHER z-space frequency than the linear axis, so the chirp detector sweeps a
+    # WIDER grid (0.5 .. 24.0). Phase-0: fast chirps land at u-space peaks up to ~12 and the multitone deflation needs headroom above them.
     _chirp_f_grid = tuple(0.5 * k for k in range(1, 49))  # 0.5 .. 24.0
     from .._fe_deadline import fe_deadline_passed
 
@@ -239,15 +226,12 @@ def generate_extra_basis_features(
         if not any_finite:
             return {}, {}
         if not all_finite:
-            # A Fourier/spline/chirp basis over a NaN-containing column is unsound: the nanmean-imputed basis becomes a MISSINGNESS PROXY (its binned
-            # MI ties / beats the genuine missingness-FE columns and displaces them from MRMR selection) AND the recipe replay does not impute
-            # (transform() emits all-NaN). Skip; the missingness signal belongs to the dedicated missingness-FE family.
-            # TODO(imputation): skipping the WHOLE column on a single NaN forfeits a genuine periodic/spline signal
-            # whenever the column is only lightly missing. A proper fix is a fit-time imputation (e.g. median, or a
-            # model-based fill) BAKED INTO the recipe so transform() replays the SAME fill - then the basis is a
-            # genuine signal, not an all-NaN replay, and it no longer doubles as a missingness proxy (pair it with an
-            # explicit missing-indicator column so the missingness signal still lands in its dedicated family). Until
-            # then the conservative skip stays (correctness over coverage).
+            # A Fourier/spline/chirp basis over a NaN-containing column is unsound: the nanmean-imputed basis becomes a MISSINGNESS PROXY (its binned MI ties / beats the
+            # genuine missingness-FE columns and displaces them from MRMR selection) AND the recipe replay does not impute (transform() emits all-NaN). Skip; the missingness
+            # signal belongs to the dedicated missingness-FE family. TODO(imputation): skipping the WHOLE column on a single NaN forfeits a genuine periodic/spline signal
+            # whenever the column is only lightly missing. A proper fix is a fit-time imputation (e.g. median, or a model-based fill) BAKED INTO the recipe so transform()
+            # replays the SAME fill - then the basis is a genuine signal, not an all-NaN replay, and it no longer doubles as a missingness proxy (pair it with an explicit
+            # missing-indicator column so the missingness signal still lands in its dedicated family). Until then the conservative skip stays (correctness over coverage).
             return {}, {}
         # Auto-gate: only let the adaptive Fourier/chirp operators fire where the raw column is NOT already a strong smooth predictor of y (see _ADAPTIVE_FE_RAW_USABILITY_CAP).
         # Column-count cap on the expensive detector (see max_adaptive_cols): columns beyond it still get the cheap fixed-grid Fourier basis.
@@ -283,11 +267,9 @@ def generate_extra_basis_features(
         )
         if "fourier" in extra_bases:
             leg_x[col] = x
-        # Backlog #13: Haar wavelet / localized multiresolution
-        # legs. The per-column held-out scale-selection lives in the standalone
-        # ``_wavelet_basis_fe`` module (candidate-count control via the noise-aware
-        # held-out MAD floor + max_legs cap); here we only emit the selected legs
-        # so the extra-basis MI-uplift gate can screen them like spline/Fourier.
+        # Backlog #13: Haar wavelet / localized multiresolution legs. The per-column held-out scale-selection lives in the standalone ``_wavelet_basis_fe`` module
+        # (candidate-count control via the noise-aware held-out MAD floor + max_legs cap); here we only emit the selected legs so the extra-basis MI-uplift gate can
+        # screen them like spline/Fourier.
         _wavelet_extra_basis(extra_bases, y, x, col, out_cols, meta)
         return out_cols, meta
 
@@ -560,12 +542,9 @@ def _fourier_extra_basis(
     to be built for all columns together by ``fill_fourier_legs``."""
     if "fourier" in extra_bases and not _is_int_as_cat_axis(x):
         try:
-            # POWER-ARGUMENT Fourier: build the Fourier on x**p for
-            # p in fourier_powers, as a SELF-CONTAINED replayable recipe (raw x ->
-            # x**p -> Fourier; 1-deep, no nesting). p=2 captures even-argument
-            # CHIRPS like ``sin(a**2)`` (freq~1 on the a**2 argument reproduces it
-            # exactly) that a Fourier on the linear argument cannot. p=1 keeps the
-            # original ``{col}__sin{freq}`` name (back-compat with prior recipes).
+            # POWER-ARGUMENT Fourier: build the Fourier on x**p for p in fourier_powers, as a SELF-CONTAINED replayable recipe (raw x -> x**p -> Fourier; 1-deep, no nesting).
+            # p=2 captures even-argument CHIRPS like ``sin(a**2)`` (freq~1 on the a**2 argument reproduces it exactly) that a Fourier on the linear argument cannot. p=1 keeps
+            # the original ``{col}__sin{freq}`` name (back-compat with prior recipes).
             for pwr in fourier_powers:
                 _p = int(pwr)
                 _rng = (axis_rng or {}).get((col, _p))  # known: the device found the powered column finite, with this spread
@@ -587,29 +566,17 @@ def _fourier_extra_basis(
                     return (_xp() - lo) / max(span, 1e-12)
 
                 _pfx = "" if _p == 1 else f"p{_p}"
-                # ADAPTIVE-FREQUENCY: for the linear argument
-                # (power==1) detect the column's dominant z-space frequency
-                # from a coarse sweep + local refine, held-out validated.
-                # The detected freq is ADDED to this column's freq set and
-                # its sin/cos meta is tagged adaptive=True so MRMR protects
-                # it past screening. Disjoint-by-detection from the fixed
-                # grid: a fixed freq that already recovers the signal makes
-                # the periodogram peak land near it, so the detector's
-                # held-out gate is satisfied by the fixed twin too - but
-                # we still tag/add the refined freq because the fixed grid
-                # cannot express a non-integer period.
+                # ADAPTIVE-FREQUENCY: for the linear argument (power==1) detect the column's dominant z-space frequency from a coarse sweep + local refine, held-out validated.
+                # The detected freq is ADDED to this column's freq set and its sin/cos meta is tagged adaptive=True so MRMR protects it past screening. Disjoint-by-detection from
+                # the fixed grid: a fixed freq that already recovers the signal makes the periodogram peak land near it, so the detector's held-out gate is satisfied by the fixed
+                # twin too - but we still tag/add the refined freq because the fixed grid cannot express a non-integer period.
                 _adaptive_freqs: list[float] = []
                 if _p == 1 and pre_freqs is not None:
                     _adaptive_freqs = list(pre_freqs)  # detected for all columns together beforehand (``_prefetch_adaptive_fourier``)
                 elif _p == 1 and _y_adapt is not None and _adaptive_fe_ok:
-                    # max_freqs=6: a multitone superposition (3-4 genuine
-                    # tones) needs enough sin/cos pairs to SPAN the signal
-                    # subspace after the per-iteration deflation leaves a
-                    # residual - 4 pairs recovered the 3-tone gate-A signal
-                    # at OOS R^2 ~0.95 but 6 pairs lift it to ~0.985, a far
-                    # safer margin above the 0.9 bar. Each extra freq still
-                    # passes the held-out 0.30 floor, so noise never inflates
-                    # the count (a pure-noise column stops at the first peak).
+                    # max_freqs=6: a multitone superposition (3-4 genuine tones) needs enough sin/cos pairs to SPAN the signal subspace after the per-iteration deflation leaves a
+                    # residual - 4 pairs recovered the 3-tone gate-A signal at OOS R^2 ~0.95 but 6 pairs lift it to ~0.985, a far safer margin above the 0.9 bar. Each extra freq
+                    # still passes the held-out 0.30 floor, so noise never inflates the count (a pure-noise column stops at the first peak).
                     _adaptive_freqs = _detect_fourier_freqs_for_col(
                         _z(),
                         _y_adapt,
@@ -626,20 +593,12 @@ def _fourier_extra_basis(
                         _adaptive_set.add(_af)
                 for freq in _freqs_for_col:
                     _emit_fourier_freq_legs(col, _pfx, freq, _z, lo_f, span_f, _p, freq in _adaptive_set, leg_sink, out_cols, meta)
-            # ADAPTIVE-CHIRP: a SECOND argument-warp alongside
-            # the linear-adaptive path above. The chirp axis u = sign(z)*z**2
-            # (z standardised on the column) makes a growing-frequency
-            # oscillation ``y ~ sin(2*pi*f*z**2)`` STATIONARY in u, so the
-            # SAME held-out-validated multitone detector locks its frequency
-            # and the emitted sin/cos on u reconstruct it - which a Fourier
-            # on the linear argument cannot (Phase-0: linear R^2 0.07-0.53 vs
-            # chirp 0.88 on a fast chirp). Emitted legs carry arg="quadratic"
-            # (the warp the recipe replays) + adaptive=True (so MRMR protects
-            # them past the screen, exactly like the linear adaptive legs).
-            # Disjoint by name (``__qsin``/``__qcos``) from the linear legs;
-            # additive (on a plain linear target the chirp legs are harmless,
-            # Ridge regularises them to ~0). N-gated identically (>= 800 rows
-            # inside the detector); a pure-noise column admits none.
+            # ADAPTIVE-CHIRP: a SECOND argument-warp alongside the linear-adaptive path above. The chirp axis u = sign(z)*z**2 (z standardised on the column) makes a
+            # growing-frequency oscillation ``y ~ sin(2*pi*f*z**2)`` STATIONARY in u, so the SAME held-out-validated multitone detector locks its frequency and the emitted
+            # sin/cos on u reconstruct it - which a Fourier on the linear argument cannot (Phase-0: linear R^2 0.07-0.53 vs chirp 0.88 on a fast chirp). Emitted legs carry
+            # arg="quadratic" (the warp the recipe replays) + adaptive=True (so MRMR protects them past the screen, exactly like the linear adaptive legs). Disjoint by name
+            # (``__qsin``/``__qcos``) from the linear legs; additive (on a plain linear target the chirp legs are harmless, Ridge regularises them to ~0). N-gated identically
+            # (>= 800 rows inside the detector); a pure-noise column admits none.
             _emit_chirp_fourier_legs(
                 x, col, _y_adapt, _adaptive_fe_ok, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, out_cols, meta, pre_chirp_freqs
             )
@@ -698,8 +657,7 @@ def _wavelet_extra_basis(extra_bases, y, x, col, out_cols, meta):
 
 
 def _build_recipe_from_meta(name: str, meta_entry: dict):
-    """Materialise an ``EngineeredRecipe`` from one ``generate_extra_basis_features``
-    meta entry. Returns None for unknown basis kinds (defensive)."""
+    """Materialise an ``EngineeredRecipe`` from one ``generate_extra_basis_features`` meta entry. Returns None for unknown basis kinds (defensive)."""
     from ..engineered_recipes import (
         build_orth_fourier_recipe,
         build_orth_spline_recipe,
@@ -774,34 +732,24 @@ def hybrid_orth_extra_basis_fe_with_recipes(
     subsample_seed: int = 42,
     max_adaptive_cols: Optional[int] = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Layer 32 hybrid: spline + Fourier univariate basis FE + MI-greedy
-    selection. Mirrors :func:`hybrid_orth_mi_fe_with_recipes` for the
-    polynomial path but emits extra-basis columns (B-spline, Fourier)
-    instead. Returns (X_augmented, scores, recipes).
+    """Layer 32 hybrid: spline + Fourier univariate basis FE + MI-greedy selection. Mirrors :func:`hybrid_orth_mi_fe_with_recipes` for the polynomial path but emits
+    extra-basis columns (B-spline, Fourier) instead. Returns (X_augmented, scores, recipes).
 
-    SUBSAMPLED DECISION. When ``subsample_n`` > 0 and the frame is
-    larger, BOTH the expensive adaptive-frequency DETECTION and the MI ranking run
-    on a seeded row SUBSAMPLE (the pair-search pattern), and the winning columns are
-    REPLAYED at full n via ``apply_recipe`` (the recipe carries the detected
-    frequency + axis params). This removes the ~n/subsample redundant rows from the
-    periodogram detector (the dominant orth-FE CPU cost) and the plug-in-MI sweep,
-    and aligns the family with the pair-search + univariate orth-FE. Default 0 =
-    legacy full-data decision (byte-for-byte unchanged).
+    SUBSAMPLED DECISION. When ``subsample_n`` > 0 and the frame is larger, BOTH the expensive adaptive-frequency DETECTION and the MI ranking run on a seeded row
+    SUBSAMPLE (the pair-search pattern), and the winning columns are REPLAYED at full n via ``apply_recipe`` (the recipe carries the detected frequency + axis
+    params). This removes the ~n/subsample redundant rows from the periodogram detector (the dominant orth-FE CPU cost) and the plug-in-MI sweep, and aligns the
+    family with the pair-search + univariate orth-FE. Default 0 = legacy full-data decision (byte-for-byte unchanged).
 
     The selection rule is the same TWO-GATE chain as the polynomial path:
-    relative uplift >= min_uplift AND engineered_mi >= max(legacy floor,
-    noise-aware floor). See :func:`hybrid_orth_mi_fe` for the rationale.
+    relative uplift >= min_uplift AND engineered_mi >= max(legacy floor, noise-aware floor). See :func:`hybrid_orth_mi_fe` for the rationale.
 
     ``fourier_adaptive`` (default False) forwards to
     :func:`generate_extra_basis_features` - when True, each source column's
-    dominant z-space frequency is detected (held-out validated) and added to
-    its Fourier set, with the emitted sin/cos recipes tagged ``adaptive=True``.
+    dominant z-space frequency is detected (held-out validated) and added to its Fourier set, with the emitted sin/cos recipes tagged ``adaptive=True``.
 
     ``fourier_chirp`` (default False) likewise forwards the ADAPTIVE-CHIRP path:
-    the same held-out detector run on the quadratic-argument warp
-    ``u = sign(z)*z**2``, emitting ``__qsin``/``__qcos`` legs tagged
-    ``arg="quadratic"`` + ``adaptive=True`` (force-admitted past the uplift gate
-    and MRMR-protected identically to the linear adaptive legs).
+    the same held-out detector run on the quadratic-argument warp ``u = sign(z)*z**2``, emitting ``__qsin``/``__qcos`` legs tagged ``arg="quadratic"`` +
+    ``adaptive=True`` (force-admitted past the uplift gate and MRMR-protected identically to the linear adaptive legs).
     """
     _full_n = len(X)
     _do_sub = isinstance(subsample_n, int) and 0 < subsample_n < _full_n
@@ -857,11 +805,9 @@ def hybrid_orth_extra_basis_fe_with_recipes(
     keep = list(winners["engineered_col"])
     # FORCE-ADMIT adaptive Fourier columns: a single adaptive sin OR cos has a
     # LOW marginal |corr| / MI for a phase-shifted oscillation (the phase is
-    # split between the two), so the per-column MI-uplift gate would drop them
-    # even though the sin+cos PAIR recovers the signal. The adaptive detector
-    # already validated the frequency on a held-out slice, so both legs are
-    # admitted unconditionally here; the downstream MRMR adaptive-protection
-    # block then keeps them past screening. Append in deterministic name order.
+    # split between the two), so the per-column MI-uplift gate would drop them even though the sin+cos PAIR recovers the signal. The adaptive detector already
+    # validated the frequency on a held-out slice, so both legs are admitted unconditionally here; the downstream MRMR adaptive-protection block then keeps them past
+    # screening. Append in deterministic name order.
     _adaptive_names = [nm for nm, m in meta.items() if m.get("basis") == "fourier" and m.get("adaptive", False)]
     _keep_set = set(keep)
     for nm in _adaptive_names:
@@ -875,11 +821,9 @@ def hybrid_orth_extra_basis_fe_with_recipes(
         r = _build_recipe_from_meta(name, meta[name])
         if r is not None:
             recipes.append(r)
-    # OUTPUT at FULL n. Without subsampling ``engineered`` already holds full-n columns.
-    # With subsampling, REPLAY each winner's recipe on the full X (the recipe carries the
-    # detected frequency + axis params) so the appended columns are full length - output
-    # equals a full-data fit GIVEN the same winners. A winner without a replayable recipe is
-    # dropped (it could not be reproduced at transform time anyway).
+    # OUTPUT at FULL n. Without subsampling ``engineered`` already holds full-n columns. With subsampling, REPLAY each winner's recipe on the full X (the recipe
+    # carries the detected frequency + axis params) so the appended columns are full length - output equals a full-data fit GIVEN the same winners. A winner without a
+    # replayable recipe is dropped (it could not be reproduced at transform time anyway).
     if _do_sub:
         from ..engineered_recipes import apply_recipe
 
@@ -907,48 +851,35 @@ def _detect_fourier_freq_for_col(
 ) -> Optional[float]:
     """ADAPTIVE-FREQUENCY Fourier detector.
 
-    The fixed Fourier univariate grid only covers z-space frequencies {1, 2}.
-    An ARBITRARY-period oscillation (e.g. ``y = sin(3.7*x)``, ``sin(5.3*x)``)
-    lands at a non-integer z-space frequency and is missed by the fixed grid
+    The fixed Fourier univariate grid only covers z-space frequencies {1, 2}. An ARBITRARY-period oscillation (e.g. ``y = sin(3.7*x)``, ``sin(5.3*x)``) lands at a
+    non-integer z-space frequency and is missed by the fixed grid
     (recovered at |corr| 0.02-0.23). This detector sweeps a coarse z-space
-    frequency grid, locally refines around the peak, and returns the dominant
-    frequency ONLY when a held-out validation slice confirms it - otherwise
-    None (no adaptive column emitted).
+    frequency grid, locally refines around the peak, and returns the dominant frequency ONLY when a held-out validation slice confirms it - otherwise None (no
+    adaptive column emitted).
 
     Method
     ------
-    * Deterministic stride train/val split: ``val = arange(n) % 3 == 0`` (a
-      third held out, no RNG so the recipe replays identically). The frequency
-      is RANKED on train rows and CONFIRMED on the held-out val rows - a
-      chance frequency that fits a train slice but not the held-out slice is
-      rejected. This is the n-gated false-positive guard: a naive default-on
-      version regressed 9 tests because at small n a chance frequency clears
-      the gate. We require ``n >= min_rows`` (default 800) AND val-slice
-      confirmation.
+    * Deterministic stride train/val split: ``val = arange(n) % 3 == 0`` (a third held out, no RNG so the recipe replays identically). The frequency is RANKED on
+      train rows and CONFIRMED on the held-out val rows - a chance frequency that fits a train slice but not the held-out slice is rejected. This is the n-gated
+      false-positive guard: a naive default-on version regressed 9 tests because at small n a chance frequency clears the gate. We require ``n >= min_rows``
+      (default 800) AND val-slice confirmation.
     * Rank ``f_grid`` by PERIODOGRAM POWER ``corr(sin)^2 + corr(cos)^2`` on the
       TRAIN rows (phase-invariant: a single sin or cos alone has low |corr| for
       a phase-shifted signal, so we must score the sin+cos pair jointly).
-    * Local-refine ``+-0.25`` at ``0.05`` step around the coarse peak (still on
-      train).
+    * Local-refine ``+-0.25`` at ``0.05`` step around the coarse peak (still on train).
     * KEEP the refined freq only if ``sqrt(val-slice periodogram power) >=
       max(min_val_corr, 0.30)`` (the held-out effective |corr| of the sin+cos
       support clears the floor). Otherwise return None.
 
-    Before the search, y is POLYNOMIAL-DETRENDED (cubic in z, train-fit /
-    val-applied) so a monotone / smooth trend cannot masquerade as a low
-    frequency; the 0.30 robust floor then rejects finite-sample chance peaks.
-    See :func:`_detect_fourier_freqs_for_col` for the full rationale.
+    Before the search, y is POLYNOMIAL-DETRENDED (cubic in z, train-fit / val-applied) so a monotone / smooth trend cannot masquerade as a low frequency; the 0.30
+    robust floor then rejects finite-sample chance peaks. See :func:`_detect_fourier_freqs_for_col` for the full rationale.
 
-    ``z01`` is the SAME ``z = (x - lo) / span`` in [0, 1] that the Fourier
-    emitter uses, so the detected frequency drops straight into the emitter's
-    ``fourier_freqs`` for that column. ``y`` may be discrete or continuous;
-    Pearson on y is fine because we only need a phase-invariant linear-usability
-    score, not MI.
+    ``z01`` is the SAME ``z = (x - lo) / span`` in [0, 1] that the Fourier emitter uses, so the detected frequency drops straight into the emitter's
+    ``fourier_freqs`` for that column. ``y`` may be discrete or continuous; Pearson on y is fine because we only need a phase-invariant linear-usability score, not
+    MI.
 
-    Returns the SINGLE dominant validated frequency (or None). The multitone
-    superposition case is handled by :func:`_detect_fourier_freqs_for_col`,
-    which this delegates to (taking the first detected peak) - so the coarse-
-    sweep + local-refine + held-out-gate contract is shared verbatim.
+    Returns the SINGLE dominant validated frequency (or None). The multitone superposition case is handled by :func:`_detect_fourier_freqs_for_col`, which this
+    delegates to (taking the first detected peak) - so the coarse-sweep + local-refine + held-out-gate contract is shared verbatim.
     """
     from ._orth_extra_basis_fe import _detect_fourier_freqs_for_col
 

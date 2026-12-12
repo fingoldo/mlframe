@@ -1,8 +1,7 @@
 """Metadata builders / finalizers for ``_setup_helpers``.
 
-Carved from ``_setup_helpers.py``. Re-exported from the parent.
-Imports the disk-cache helpers from ``_setup_helpers_pipeline_cache``
-directly (sibling-to-sibling) to avoid a parent re-import cycle.
+Carved from ``_setup_helpers.py``. Re-exported from the parent. Imports the disk-cache helpers from ``_setup_helpers_pipeline_cache`` directly
+(sibling-to-sibling) to avoid a parent re-import cycle.
 """
 
 from __future__ import annotations
@@ -76,14 +75,10 @@ def _initialize_training_defaults(
 ) -> tuple[dict[str, Any], list[str], dict[str, Any]]:
     """Initialize default values for training parameters.
 
-    The MRMR default kwargs (n_workers / verbose / fe_max_steps / max_runtime_mins)
-    are SHALLOW-MERGED into a caller-supplied dict so passing
-    ``mrmr_kwargs={"some_knob": x}`` extends the defaults instead of replacing them
-    entirely. Prior code dropped the 5-hour runtime cap silently whenever the
-    caller supplied any kwarg. ``suite_verbose`` is the suite-level verbose so the
-    MRMR verbose tracks the operator setting (no MRMR chatter in silent CI runs).
-    ``psutil.cpu_count(logical=False)`` can return None on container hosts;
-    ``or 1`` keeps ``max()`` safe.
+    The MRMR default kwargs (n_workers / verbose / fe_max_steps / max_runtime_mins) are SHALLOW-MERGED into a caller-supplied dict so passing
+    ``mrmr_kwargs={"some_knob": x}`` extends the defaults instead of replacing them entirely. Prior code dropped the 5-hour runtime cap silently whenever the caller
+    supplied any kwarg. ``suite_verbose`` is the suite-level verbose so the MRMR verbose tracks the operator setting (no MRMR chatter in silent CI runs).
+    ``psutil.cpu_count(logical=False)`` can return None on container hosts; ``or 1`` keeps ``max()`` safe.
     """
     if common_params_dict is None:
         common_params_dict = {}
@@ -112,20 +107,12 @@ def _initialize_training_defaults(
 
 def _wrap_pipeline_for_pickle(metadata: dict) -> None:
     """Replace a polars-ds Pipeline in ``metadata`` by its JSON-serialising proxy when the JSON round-trip validates; otherwise leave it to standard pickling."""
-    # Wrap the polars-ds Pipeline with a JSON-serializing proxy BEFORE pickling.
-    # Pre-fix: pickle descended through every internal pl.Expr in the Pipeline,
-    # and on complex Pipeline state (Yeo-Johnson + dim_reducer + ordinal_encode
-    # over many categories) each PyExpr.__setstate__ took 100-200ms in
-    # polars' Rust deserializer. 19 such PyExprs = 2.2s load wall. Surfaced
-    # by a 100k binary_classification x lgb profile: load 2.27s, of which
-    # 2.21s sat in PyExpr.__setstate__.
-    # The proxy stores Pipeline.to_json() and reconstructs via from_json()
-    # on load -- 10x speedup on the same combo (2.27s -> 0.21s measured).
-    # Validate round-trip BEFORE wrapping: polars-ds from_json doesn't
-    # support all step types (e.g. some encoder variants raise
-    # ComputeError "could not deserialize input into an expression").
-    # When from_json roundtrip fails, fall through to standard pickle
-    # so correctness is never sacrificed for speed.
+    # Wrap the polars-ds Pipeline with a JSON-serializing proxy BEFORE pickling. Pre-fix: pickle descended through every internal pl.Expr in the Pipeline, and on
+    # complex Pipeline state (Yeo-Johnson + dim_reducer + ordinal_encode over many categories) each PyExpr.__setstate__ took 100-200ms in polars' Rust deserializer.
+    # 19 such PyExprs = 2.2s load wall. Surfaced by a 100k binary_classification x lgb profile: load 2.27s, of which 2.21s sat in PyExpr.__setstate__. The proxy
+    # stores Pipeline.to_json() and reconstructs via from_json() on load -- 10x speedup on the same combo (2.27s -> 0.21s measured). Validate round-trip BEFORE
+    # wrapping: polars-ds from_json doesn't support all step types (e.g. some encoder variants raise ComputeError "could not deserialize input into an expression").
+    # When from_json roundtrip fails, fall through to standard pickle so correctness is never sacrificed for speed.
     _pipeline_orig = metadata.get("pipeline")
     if _pipeline_orig is not None:
         try:
@@ -134,19 +121,13 @@ def _wrap_pipeline_for_pickle(metadata: dict) -> None:
                 try:
                     _js = _pipeline_orig.to_json()
                     _js_hash = pipeline_json_cache_key(_js)
-                    # Hydrate from disk cache once per process; gives
-                    # cross-process reuse so fuzz combo re-runs / pytest-xdist
-                    # workers / CI all skip the 8.5s validation after the first
-                    # process verified this JSON. No-op after the first call.
+                    # Hydrate from disk cache once per process; gives cross-process reuse so fuzz combo re-runs / pytest-xdist workers / CI all skip the 8.5s validation after the
+                    # first process verified this JSON. No-op after the first call.
                     _load_pipeline_disk_cache_into_memory()
                     _rt_ok = pipeline_roundtrip_lookup(_js_hash)
                     if _rt_ok is None:
-                        # Cache miss: pay the 5-8s validation, then memoise
-                        # the result so subsequent fits in this process skip
-                        # it AND future processes inherit the verdict via the
-                        # disk cache. Negative-result caching too: a JSON
-                        # that fails parse this time will fail every time
-                        # (deterministic).
+                        # Cache miss: pay the 5-8s validation, then memoise the result so subsequent fits in this process skip it AND future processes inherit the verdict via the disk
+                        # cache. Negative-result caching too: a JSON that fails parse this time will fail every time (deterministic).
                         try:
                             _PdsPipeline.from_json(_js)
                             _rt_ok = True
@@ -185,12 +166,9 @@ def _finalize_and_save_metadata(ctx: "TrainingContext", *, verbose: int | None =
         }
     )
 
-    # Defensive dict() copy so metadata's slug maps are decoupled from ctx (and from the
-    # picklable suite metadata that a long-running serving process loads ONCE and uses
-    # across many predict calls). Pre-fix the assignment aliased ctx's dict; any
-    # predict-side ``setdefault`` for a fallback slug would mutate the loaded metadata
-    # in place and leak the entry into the next predict call -- effectively building up
-    # phantom slug entries across the serving session.
+    # Defensive dict() copy so metadata's slug maps are decoupled from ctx (and from the picklable suite metadata that a long-running serving process loads ONCE and
+    # uses across many predict calls). Pre-fix the assignment aliased ctx's dict; any predict-side ``setdefault`` for a fallback slug would mutate the loaded metadata
+    # in place and leak the entry into the next predict call -- effectively building up phantom slug entries across the serving session.
     if ctx.slug_to_original_target_type:
         metadata["slug_to_original_target_type"] = dict(ctx.slug_to_original_target_type)
     if ctx.slug_to_original_target_name:
@@ -205,9 +183,8 @@ def _finalize_and_save_metadata(ctx: "TrainingContext", *, verbose: int | None =
         metadata_file = join(metadata_dir, "metadata.pkl.zst")
         from mlframe.training.io import atomic_write_bytes
         import pickle as _pickle  # nosec B403 - pickle used only for trusted same-process/dev-local round-trips, see call sites in this file
-        # Probe zstandard FIRST so the optional-dep choice is decoupled from IO failure handling.
-        # Previously a missing zstandard was caught alongside genuine atomic_write_bytes IO errors,
-        # which made it confusing whether the fallback fired because of missing dep or disk error.
+        # Probe zstandard FIRST so the optional-dep choice is decoupled from IO failure handling. Previously a missing zstandard was caught alongside genuine
+        # atomic_write_bytes IO errors, which made it confusing whether the fallback fired because of missing dep or disk error.
         try:
             import zstandard as _zstd
             _have_zstd = True
@@ -215,14 +192,9 @@ def _finalize_and_save_metadata(ctx: "TrainingContext", *, verbose: int | None =
             _have_zstd = False
 
         if _have_zstd:
-            # ``threads=-1`` enables zstd's multi-threaded compression API,
-            # which splits the input into independent frames and compresses
-            # them in parallel. Bench at 28 MB / level=3: 65 ms -> 33 ms
-            # (~2x); at 57 MB: 131 ms -> 54 ms (~2.4x). Output is identical
-            # to single-threaded -- the frame format decompresses the same.
-            # save_mlframe_model already wires the same multi-threaded zstd
-            # via ``zstd_kwargs``; this metadata path was the only saver
-            # still on the single-threaded default.
+            # ``threads=-1`` enables zstd's multi-threaded compression API, which splits the input into independent frames and compresses them in parallel. Bench at 28 MB /
+            # level=3: 65 ms -> 33 ms (~2x); at 57 MB: 131 ms -> 54 ms (~2.4x). Output is identical to single-threaded -- the frame format decompresses the same.
+            # save_mlframe_model already wires the same multi-threaded zstd via ``zstd_kwargs``; this metadata path was the only saver still on the single-threaded default.
             _cctx = _zstd.ZstdCompressor(level=3, threads=-1)
             def _writer(f):
                 """Pickle the metadata dict and write it zstd-compressed (multi-threaded)."""

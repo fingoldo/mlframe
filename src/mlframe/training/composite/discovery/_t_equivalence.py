@@ -53,9 +53,8 @@ def find_equivalent_composite_specs(
 ) -> dict[str, str]:
     """Return ``{spec_name: reason}`` for specs to drop.
 
-    ``t_by_name`` holds each spec's T on the train rows (aligned with ``y_train``); ``priority`` lists spec names best-first,
-    so of an equivalent pair the earlier one is kept. A spec is dropped when its T is constant, affine in raw y, or affine
-    in the T of an already-kept spec.
+    ``t_by_name`` holds each spec's T on the train rows (aligned with ``y_train``); ``priority`` lists spec names best-first, so of an equivalent pair the earlier
+    one is kept. A spec is dropped when its T is constant, affine in raw y, or affine in the T of an already-kept spec.
     """
     y = np.asarray(y_train, dtype=np.float64).reshape(-1)
     names = [n for n in priority if n in t_by_name]

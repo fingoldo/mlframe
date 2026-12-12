@@ -5,33 +5,23 @@ predictive signal where it carries information (MNAR pattern from Layer 7).
 
 WHY THIS LAYER
 --------------
-Layer 7 pinned that MRMR's ``nan_strategy='separate_bin'`` handles MNAR
-at the BINNING level inside the MI estimator: NaN gets its own bin per
-column so the relevance gate doesn't lose the missingness signal. That
-contract protects the SELECTION step, but the engineered output frame
-the downstream model trains on still contains the original NaN values
-in those columns.
+Layer 7 pinned that MRMR's ``nan_strategy='separate_bin'`` handles MNAR at the BINNING level inside the MI estimator: NaN gets its own bin per column so the
+relevance gate doesn't lose the missingness signal. That contract protects the SELECTION step, but the engineered output frame the downstream model trains on
+still contains the original NaN values in those columns.
 
-Layer 37 COMPLEMENTS Layer 7 by EMITTING missingness as standalone
-engineered columns the downstream model can consume directly:
+Layer 37 COMPLEMENTS Layer 7 by EMITTING missingness as standalone engineered columns the downstream model can consume directly:
 
-* ``is_missing__{col}``: per-source binary indicator. Captures the
-  raw MNAR signal as an unambiguous numeric column.
-* ``missingness_count``: per-row count of NaNs across a column subset.
-  Captures the "fragmentary record" pattern (a row with many missing
-  fields is qualitatively different from one with a single gap).
-* ``missingness_pattern``: per-row label of the top-K most frequent
-  missingness patterns at fit. Lets a linear model separate distinct
-  MNAR clusters that no marginal indicator can express alone.
+* ``is_missing__{col}``: per-source binary indicator. Captures the raw MNAR signal as an unambiguous numeric column.
+* ``missingness_count``: per-row count of NaNs across a column subset. Captures the "fragmentary record" pattern (a row with many missing fields is
+  qualitatively different from one with a single gap).
+* ``missingness_pattern``: per-row label of the top-K most frequent missingness patterns at fit. Lets a linear model separate distinct MNAR clusters that no
+  marginal indicator can express alone.
 
 CONTRACTS PINNED
 ----------------
-* MNAR signal: y depends on whether credit_history is missing;
-  ``is_missing__credit_history`` enters support.
-* High-missing-row signal: y depends on the total count of missing
-  fields; ``missingness_count`` enters support.
-* Pattern signal: y depends on a specific (cluster of) missingness
-  pattern; ``missingness_pattern`` recovers it.
+* MNAR signal: y depends on whether credit_history is missing; ``is_missing__credit_history`` enters support.
+* High-missing-row signal: y depends on the total count of missing fields; ``missingness_count`` enters support.
+* Pattern signal: y depends on a specific (cluster of) missingness pattern; ``missingness_pattern`` recovers it.
 * No leakage: recipe replay reads only X.
 * Pickle / clone preserves all params + fitted state.
 * Default disabled is byte-identical to a vanilla MRMR.
@@ -90,11 +80,9 @@ def _build_mnar_indicator_signal(seed: int, n: int = 3000):
     """y depends on whether ``credit_history`` is missing.
 
     Concrete: credit_history is observed Gaussian for the ~70% of
-    applicants who have one; the other ~30% are thin-file (NaN). y is
-    almost-deterministic in is_missing(credit_history): missing -> high
-    default probability, present -> low. The observed values themselves
-    carry only a tiny lift; the raw imputed column predicts at ~0.55
-    AUC, while ``is_missing__credit_history`` is the ~0.95 AUC signal.
+    applicants who have one; the other ~30% are thin-file (NaN). y is almost-deterministic in is_missing(credit_history): missing -> high default probability,
+    present -> low. The observed values themselves carry only a tiny lift; the raw imputed column predicts at ~0.55 AUC, while ``is_missing__credit_history`` is the
+    ~0.95 AUC signal.
     """
     rng = np.random.default_rng(seed)
     is_missing = rng.random(n) < 0.30
@@ -118,10 +106,8 @@ def _build_mnar_indicator_signal(seed: int, n: int = 3000):
 
 
 def _build_missing_count_signal(seed: int, n: int = 3000):
-    """y depends on the per-row count of missing values across a fixed
-    set of fields. Each individual indicator is only weakly informative;
-    only their SUM separates the "fragmentary record" cluster from the
-    rest.
+    """y depends on the per-row count of missing values across a fixed set of fields. Each individual indicator is only weakly informative; only their SUM separates
+    the "fragmentary record" cluster from the rest.
     """
     rng = np.random.default_rng(seed)
     n_fields = 6
@@ -150,11 +136,8 @@ def _build_missing_pattern_signal(seed: int, n: int = 3000):
       cluster A (40% rows): a, b present;   c missing  -> y=0
       cluster B (40% rows): a missing;      b, c present -> y=0
       cluster C (20% rows): a, b missing;   c present  -> y=1 (target cluster)
-    Marginal P(missing) per column is identical between B and C for
-    column a, between A and C for column b, etc.; only the JOINT pattern
-    (a missing AND b missing AND c present) identifies cluster C. The
-    indicator-only model is much weaker than the pattern model on this
-    fixture.
+    Marginal P(missing) per column is identical between B and C for column a, between A and C for column b, etc.; only the JOINT pattern (a missing AND b missing
+    AND c present) identifies cluster C. The indicator-only model is much weaker than the pattern model on this fixture.
     """
     rng = np.random.default_rng(seed)
     cluster = rng.choice([0, 1, 2], size=n, p=[0.4, 0.4, 0.2])
@@ -188,11 +171,8 @@ def _build_missing_pattern_signal(seed: int, n: int = 3000):
 
 @cache
 def _indicator_only_fit(seed: int):
-    """Cached ``(X, y, sel)`` for the indicator-only-enabled fit shared
-    between test_indicator_enters_support (all SEEDS) and
-    test_mrmr_transform_no_y_at_replay (fixed seed=3701, which is a
-    member of SEEDS). Nothing downstream mutates X/y/sel in place --
-    both consumers only inspect get_feature_names_out()/transform().
+    """Cached ``(X, y, sel)`` for the indicator-only-enabled fit shared between test_indicator_enters_support (all SEEDS) and test_mrmr_transform_no_y_at_replay (fixed
+    seed=3701, which is a member of SEEDS). Nothing downstream mutates X/y/sel in place -- both consumers only inspect get_feature_names_out()/transform().
     """
     X, y = _build_mnar_indicator_signal(seed)
     sel = _make_mrmr(
@@ -279,8 +259,7 @@ class TestMissingCountKernel:
             apply_missingness_count,
         )
 
-        # Recipe references columns 'a' AND 'b' but X_test only has 'a'.
-        # Graceful schema drift: count only what's present.
+        # Recipe references columns 'a' AND 'b' but X_test only has 'a'. Graceful schema drift: count only what's present.
         X = pd.DataFrame({"a": [np.nan, 1.0, np.nan]})
         out = apply_missingness_count(X, {"cols": ("a", "b")})
         np.testing.assert_array_equal(out, np.array([1, 0, 1], dtype=np.int32))
@@ -303,15 +282,12 @@ class TestMissingPatternKernel:
             }
         )
         labels, recipe = missingness_pattern_fit(X, ["a", "b"], top_k=2)
-        # Two distinct patterns appear: (a present, b present) and
-        # (a missing, b present). The (a present, b missing) pattern at
-        # index 4 falls into "other" only if it appears strictly less
-        # often than the top-2.
+        # Two distinct patterns appear: (a present, b present) and (a missing, b present). The (a present, b missing) pattern at index 4 falls into "other" only if it
+        # appears strictly less often than the top-2.
         assert labels.dtype == np.int32
         assert recipe["top_k"] == 2
         assert recipe["other_label"] == 2
-        # At least one row should be "other" only if the rare pattern
-        # exists; in this construction "b missing" appears exactly once.
+        # At least one row should be "other" only if the rare pattern exists; in this construction "b missing" appears exactly once.
         assert int((labels == 2).sum()) == 1
 
     def test_apply_unseen_pattern_maps_to_other(self):
@@ -408,8 +384,7 @@ class TestMissingCountAUCLift:
 
 
 class TestMRMRSelectsMissingIndicator:
-    """``is_missing__credit_history`` must enter MRMR's support when the
-    indicator is enabled and the signal is MNAR."""
+    """``is_missing__credit_history`` must enter MRMR's support when the indicator is enabled and the signal is MNAR."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_indicator_enters_support(self, seed: int):
@@ -420,8 +395,7 @@ class TestMRMRSelectsMissingIndicator:
 
 
 class TestMRMRSelectsMissingnessCount:
-    """``missingness_count`` must enter MRMR's support when the signal
-    depends on the row-level total of missing fields."""
+    """``missingness_count`` must enter MRMR's support when the signal depends on the row-level total of missing fields."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_count_enters_support(self, seed: int):
@@ -436,9 +410,7 @@ class TestMRMRSelectsMissingnessCount:
 
 
 class TestMRMRSelectsMissingnessPattern:
-    """``missingness_pattern`` must enter MRMR's support when the signal
-    depends on a specific joint pattern that no marginal indicator can
-    cleanly express."""
+    """``missingness_pattern`` must enter MRMR's support when the signal depends on a specific joint pattern that no marginal indicator can cleanly express."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_pattern_enters_support(self, seed: int):
@@ -455,11 +427,10 @@ class TestMRMRSelectsMissingnessPattern:
 
 class TestMissingnessSurvivesInPlaceImpute:
     """Regression: a default-ON cat-FE family (binned_numeric_agg / include_numeric) GPU-categorizes and imputes X
-    in place BEFORE the missingness-FE stage runs. Pre-fix, the indicator/pattern then read the (now-finite) X and
-    silently emitted an all-zero / single-pattern column carrying no signal, so the genuine MNAR/pattern feature
-    never entered support. The fit-entry NaN-mask snapshot must reinstate the original NaNs so the encoding survives.
-    Also pins that auto basis-FE (Hermite/Fourier/hinge/wavelet) over a NaN column does not manufacture a
-    missingness PROXY that displaces the dedicated missingness feature."""
+    in place BEFORE the missingness-FE stage runs. Pre-fix, the indicator/pattern then read the (now-finite) X and silently emitted an all-zero / single-pattern
+    column carrying no signal, so the genuine MNAR/pattern feature never entered support. The fit-entry NaN-mask snapshot must reinstate the original NaNs so the
+    encoding survives. Also pins that auto basis-FE (Hermite/Fourier/hinge/wavelet) over a NaN column does not manufacture a missingness PROXY that displaces the
+    dedicated missingness feature."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_indicator_survives_binned_numeric_agg_inplace_impute(self, seed: int):
@@ -497,8 +468,7 @@ class TestNoLeakage:
     """Recipe replay reads only X -- fit-time y must not leak into engineered column values."""
 
     def test_indicator_replay_bit_identical_under_shuffled_y(self):
-        """The replay path takes no y, so a shuffled y at fit time must
-        produce the SAME engineered column on the same X."""
+        """The replay path takes no y, so a shuffled y at fit time must produce the SAME engineered column on the same X."""
         from mlframe.feature_selection.filters._missingness_fe import (
             apply_missing_indicator,
         )
@@ -526,9 +496,8 @@ class TestNoLeakage:
         np.testing.assert_array_equal(out1, out2)
 
     def test_mrmr_transform_no_y_at_replay(self):
-        """End-to-end: fit on (X, y), call transform on X alone. Output
-        must be identical to a re-fit + transform with the same recipe
-        (no fit-time-y bleed into the engineered column values)."""
+        """End-to-end: fit on (X, y), call transform on X alone. Output must be identical to a re-fit + transform with the same recipe (no fit-time-y bleed into the
+        engineered column values)."""
         X, _y, sel = _indicator_only_fit(3701)
         out1 = sel.transform(X)
         out2 = sel.transform(X)
@@ -598,8 +567,7 @@ class TestPickleClone:
 
 
 class TestDefaultDisabledByteIdentical:
-    """With every Layer 37 master switch off (the default), MRMR's
-    transform output must match a vanilla instance bit-for-bit."""
+    """With every Layer 37 master switch off (the default), MRMR's transform output must match a vanilla instance bit-for-bit."""
 
     def test_no_missingness_features_appear_by_default(self):
         """With all Layer 37 switches off, selection is byte-identical to a vanilla MRMR."""

@@ -1,9 +1,8 @@
 """TRAINING_LOOSE_B-4 regression: a BROKEN neural install must not retry the import on every call.
 
-Pre-fix, ``_get_neural_components`` only cached the success path (``MLPNeuronsByLayerArchitecture`` etc.
-staying non-None). A broken (not merely absent) ``mlframe.training.neural`` install raises ``ImportError``
-every call, so the module-level globals stay ``None`` forever and every subsequent call retries the same
-documented 30-180s cold import chain.
+Pre-fix, ``_get_neural_components`` only cached the success path (``MLPNeuronsByLayerArchitecture`` etc. staying non-None). A broken (not merely absent)
+``mlframe.training.neural`` install raises ``ImportError`` every call, so the module-level globals stay ``None`` forever and every subsequent call retries the
+same documented 30-180s cold import chain.
 """
 
 from __future__ import annotations

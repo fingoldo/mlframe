@@ -140,8 +140,7 @@ def test_pareto_frontier_max_direction() -> None:
     """Pareto frontier max direction."""
     pts = [(1.0, 0.5), (0.9, 0.6), (1.2, 0.7), (1.15, 0.4), (0.7, 0.3)]
     front = compute_pareto_frontier(pts, mean_direction="max")
-    # Sort by -mean: 2(1.2, 0.7), 3(1.15, 0.4), 0(1.0, 0.5), 1(0.9, 0.6), 4(0.7, 0.3)
-    # keep when std improves: 2 (best_std=0.7), 3 (0.4 < 0.7), 4 (0.3 < 0.4)
+    # Sort by -mean: 2(1.2, 0.7), 3(1.15, 0.4), 0(1.0, 0.5), 1(0.9, 0.6), 4(0.7, 0.3) keep when std improves: 2 (best_std=0.7), 3 (0.4 < 0.7), 4 (0.3 < 0.4)
     assert front == [2, 3, 4]
 
 
@@ -197,9 +196,8 @@ def test_select_from_pareto_empty_raises() -> None:
 
 
 def test_select_from_pareto_falls_back_to_mean_std_when_shard_scores_missing() -> None:
-    # Pre-fix: an iteration with no shard scores was skipped outright, ignoring iter_means/iter_stds
-    # entirely. Post-fix: it competes via a normal-approximation risk quantile from mean/std, so a
-    # frontier point that legitimately has no shard scores is not automatically excluded from selection.
+    # Pre-fix: an iteration with no shard scores was skipped outright, ignoring iter_means/iter_stds entirely. Post-fix: it competes via a normal-approximation risk
+    # quantile from mean/std, so a frontier point that legitimately has no shard scores is not automatically excluded from selection.
     """Select from pareto falls back to mean std when shard scores missing."""
     frontier = [0, 1]
     iter_means = [0.5, 2.0]  # iter 0 is much better on the mean alone
@@ -241,8 +239,7 @@ def test_nadeau_bengio_degenerate_returns_one() -> None:
 
 
 def test_auto_inflation_without_geometry_is_naive() -> None:
-    # The AUTO sentinel with NO split_geometry must be bit-identical to the explicit naive 1.0,
-    # so the composite callers that pass neither stay unchanged.
+    # The AUTO sentinel with NO split_geometry must be bit-identical to the explicit naive 1.0, so the composite callers that pass neither stay unchanged.
     """Auto inflation without geometry is naive."""
     scores = [0.5, 0.6, 0.7, 0.8, 0.9]
     auto = aggregate_fold_scores(scores, mode="t_lcb", direction="min", confidence=0.9)
@@ -270,10 +267,9 @@ def test_auto_inflation_with_geometry_applies_nadeau_bengio() -> None:
 def test_biz_val_cv_aggregation_nb_inflation_widens_interval_by_factor() -> None:
     """biz_value: the Nadeau-Bengio default must widen the t-LCB half-width by EXACTLY the NB factor.
 
-    The whole point of M5 is that the CV-RMSE confidence intervals the cv_selector reads are over-confident when the
-    folds share training rows. This pins the quantitative win: the half-width (penalty above the mean) of the
-    NB-defaulted interval is the naive half-width times ``sqrt(1 + K * test_frac/train_frac)`` -- a ~1.5x widening at
-    K=5. A regression that drops the factor back to 1.0 (the pre-M5 behaviour) fails this by ~33%."""
+    The whole point of M5 is that the CV-RMSE confidence intervals the cv_selector reads are over-confident when the folds share training rows. This pins the
+    quantitative win: the half-width (penalty above the mean) of the NB-defaulted interval is the naive half-width times ``sqrt(1 + K * test_frac/train_frac)`` -- a
+    ~1.5x widening at K=5. A regression that drops the factor back to 1.0 (the pre-M5 behaviour) fails this by ~33%."""
     scores = [1.0, 1.2, 0.9, 1.1, 1.05]  # K=5 RMSE-like fold scores
     k = len(scores)
     mean = float(np.mean(scores))

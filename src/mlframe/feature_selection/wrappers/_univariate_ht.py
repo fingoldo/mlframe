@@ -1,8 +1,7 @@
 """Native univariate hypothesis-test prescreen for RFECV.
 
-Implements per-feature univariate significance tests against the target plus
-Benjamini-Yekutieli FDR correction. Numpy / pandas only at the API surface;
-heavy inner loops are numba-compiled (cache=True). No external dependencies.
+Implements per-feature univariate significance tests against the target plus Benjamini-Yekutieli FDR correction. Numpy / pandas only at the API surface; heavy
+inner loops are numba-compiled (cache=True). No external dependencies.
 
 Backend selection per (feature dtype, target dtype):
   - target binary / multiclass  + feature numeric    -> Mann-Whitney U / Kruskal-Wallis (per pair)
@@ -14,10 +13,8 @@ Performance: heavy inner loops (rank computation, U-statistic accumulation) are
 numba-compiled when ``numba`` is available; otherwise a numpy fallback is used.
 
 API:
-  ``calculate_relevance_table(X, y, ml_task='auto', fdr_level=0.05, n_jobs=1)``
-  returns a pandas DataFrame indexed by feature name with columns
-  ``['feature', 'p_value', 'relevant']``. Compatible with the
-  call-site in ``_rfecv_fit._apply_prescreen``.
+  ``calculate_relevance_table(X, y, ml_task='auto', fdr_level=0.05, n_jobs=1)`` returns a pandas DataFrame indexed by feature name with columns ``['feature',
+  'p_value', 'relevant']``. Compatible with the call-site in ``_rfecv_fit._apply_prescreen``.
 """
 from __future__ import annotations
 
@@ -53,14 +50,10 @@ def is_numba_active() -> bool:
 # Helpers
 
 
-# L7 fix: a true classification target almost never has more than a few
-# dozen labels, so cap the multiclass branch absolutely (independent of n). The
-# old max(10, sqrt(n)) threshold grew with n (1000 at n=1e6), mis-classifying a
-# high-cardinality integer regression target (counts/ages/integer-coded ordinals
-# with hundreds of distinct values) as 'multiclass' and routing it to Kruskal-
-# Wallis with hundreds of near-singleton groups (meaningless H/p-values). We also
-# keep the cardinality-ratio guard (<= 0.05 * n, mirroring _is_discrete_v2) so a
-# moderate distinct count that is still a large fraction of the rows is treated as
+# L7 fix: a true classification target almost never has more than a few dozen labels, so cap the multiclass branch absolutely (independent of n). The old max(10,
+# sqrt(n)) threshold grew with n (1000 at n=1e6), mis-classifying a high-cardinality integer regression target (counts/ages/integer-coded ordinals with hundreds
+# of distinct values) as 'multiclass' and routing it to Kruskal-Wallis with hundreds of near-singleton groups (meaningless H/p-values). We also keep the
+# cardinality-ratio guard (<= 0.05 * n, mirroring _is_discrete_v2) so a moderate distinct count that is still a large fraction of the rows is treated as
 # continuous. Callers with a genuine >50-class target should pass ml_task explicitly.
 _MULTICLASS_MAX_LABELS = 50
 
@@ -110,10 +103,8 @@ def _is_numeric_dtype(s: pd.Series) -> bool:
 def _benjamini_yekutieli(p_values: np.ndarray, alpha: float) -> np.ndarray:
     """Benjamini-Yekutieli (2001) FDR-controlling threshold.
 
-    Returns a boolean mask of features rejected (relevant). The BY procedure
-    is more conservative than Benjamini-Hochberg but valid under arbitrary
-    p-value dependency structure - the right choice for feature-selection
-    contexts where features can be heavily correlated.
+    Returns a boolean mask of features rejected (relevant). The BY procedure is more conservative than Benjamini-Hochberg but valid under arbitrary p-value
+    dependency structure - the right choice for feature-selection contexts where features can be heavily correlated.
     """
     p = np.asarray(p_values, dtype=float)
     m = p.size
@@ -137,14 +128,11 @@ def _benjamini_yekutieli(p_values: np.ndarray, alpha: float) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# Numeric feature vs binary / multiclass target: Mann-Whitney U (binary) /
-# Kruskal-Wallis (multiclass).
+# Numeric feature vs binary / multiclass target: Mann-Whitney U (binary) / Kruskal-Wallis (multiclass).
 #
-# _rank_with_ties / _mann_whitney_u_z / _kruskal_wallis_h are not called anywhere in production or
-# benchmarks - every real call site uses the combined-single-sort _v2 variants below instead. Kept
-# deliberately as the bit-identity reference these _v2 kernels are regression-tested against
-# (tests/feature_selection/wrappers/test_wrappers_statistical_fixes.py::TestSingleSortKernelsBitIdentical),
-# not leftover dead code.
+# _rank_with_ties / _mann_whitney_u_z / _kruskal_wallis_h are not called anywhere in production or benchmarks - every real call site uses the combined-single-sort
+# _v2 variants below instead. Kept deliberately as the bit-identity reference these _v2 kernels are regression-tested against
+# (tests/feature_selection/wrappers/test_wrappers_statistical_fixes.py::TestSingleSortKernelsBitIdentical), not leftover dead code.
 
 
 @njit(cache=True)
@@ -225,8 +213,7 @@ def _mann_whitney_u_z(x: np.ndarray, group: np.ndarray) -> Tuple[float, float, f
     """Mann-Whitney U two-sided z-statistic with tie correction.
 
     Returns (U_stat, mu_U, sigma_U). p-value is 2 * (1 - Phi(|z|)).
-    Caller computes Phi via math.erf or scipy because numba-compatible erf
-    is available via math.erf.
+    Caller computes Phi via math.erf or scipy because numba-compatible erf is available via math.erf.
     """
     n = x.shape[0]
     ranks = _rank_with_ties(x)
@@ -361,8 +348,7 @@ def _kruskal_wallis_h_v2(x: np.ndarray, group: np.ndarray, n_groups: int) -> Tup
 def _regularized_upper_gamma_q(a: float, x: float) -> float:
     """Regularized upper incomplete gamma Q(a, x) = 1 - P(a, x).
 
-    Numerical-Recipes gammq: series expansion for x < a+1, continued fraction
-    otherwise. Used as the df-aware scipy-free fallback for the chi-squared SF.
+    Numerical-Recipes gammq: series expansion for x < a+1, continued fraction otherwise. Used as the df-aware scipy-free fallback for the chi-squared SF.
     """
     if x <= 0.0:
         return 1.0
@@ -413,10 +399,8 @@ def _chi2_sf(x: float, df: int) -> float:
         from scipy.stats import chi2 as _c2
         return float(_c2.sf(x, df))
     except ImportError as _exc:
-        # df-aware fallback: chi-squared SF == Q(df/2, x/2). The previous
-        # erfc(sqrt(x/2)) collapsed every df to the df=1 case, producing wrong
-        # p-values (Kruskal-Wallis/chi-squared independence have df = k-1 or
-        # (r-1)(c-1) >> 1), corrupting the BY-FDR prescreen.
+        # df-aware fallback: chi-squared SF == Q(df/2, x/2). The previous erfc(sqrt(x/2)) collapsed every df to the df=1 case, producing wrong p-values
+        # (Kruskal-Wallis/chi-squared independence have df = k-1 or (r-1)(c-1) >> 1), corrupting the BY-FDR prescreen.
         logger.debug("_chi2_sf fell back to its default after %s", type(_exc).__name__)
         return float(_regularized_upper_gamma_q(df / 2.0, x / 2.0))
 
@@ -468,8 +452,7 @@ def _tie_sums(v: np.ndarray) -> Tuple[float, float, float]:
 def _kendall_tau_z(x: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
     """Kendall tau-b with tie correction. Returns (tau, z-statistic).
 
-    O(n^2) reference impl. For p<=200 this is fine; for huge n the user can
-    fall back to scipy's mergesort-O(n log n) via the scipy backend.
+    O(n^2) reference impl. For p<=200 this is fine; for huge n the user can fall back to scipy's mergesort-O(n log n) via the scipy backend.
     """
     n = x.shape[0]
     concordant = 0
@@ -502,11 +485,10 @@ def _kendall_tau_z(x: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
     tau = (concordant - discordant) / (denom_x * denom_y)
     if n < 3:
         return tau, 0.0
-    # z under H0 of independence using the TIE-CORRECTED variance of S = C - D (Kendall 1945; same form scipy.stats.kendalltau
-    # uses for its normal approximation). The previous (4n+10)/(9 n (n-1)) form is the NO-TIES variance of tau and gives the
-    # wrong z/p on tied integer / low-cardinality features - exactly the columns that feed the BY-FDR family here. We need the
-    # per-value tie-group sizes of x and y to assemble v0/vt/vu/v1/v2. np.unique(return_counts=) is not numba-typed, so the tie
-    # sums are accumulated from a sorted pass. _tie_sums returns (sum t(t-1), sum t(t-1)(t-2), sum t(t-1)(2t+5)).
+    # z under H0 of independence using the TIE-CORRECTED variance of S = C - D (Kendall 1945; same form scipy.stats.kendalltau uses for its normal approximation). The
+    # previous (4n+10)/(9 n (n-1)) form is the NO-TIES variance of tau and gives the wrong z/p on tied integer / low-cardinality features - exactly the columns that
+    # feed the BY-FDR family here. We need the per-value tie-group sizes of x and y to assemble v0/vt/vu/v1/v2. np.unique(return_counts=) is not numba-typed, so the
+    # tie sums are accumulated from a sorted pass. _tie_sums returns (sum t(t-1), sum t(t-1)(t-2), sum t(t-1)(2t+5)).
     sx0, sx1, sx2 = _tie_sums(x)
     sy0, sy1, sy2 = _tie_sums(y)
     s = float(concordant - discordant)
@@ -531,11 +513,10 @@ def _kendall_p_numeric_continuous(
         return 1.0
     xm = x[mask].astype(np.float64, copy=False)  # Intentional float64: rank ties need double precision
     ym = y[mask].astype(np.float64, copy=False)  # Intentional float64: rank ties need double precision
-    # Test at FULL n. Subsampling large features to 2000 rows before testing mixed heterogeneous effective-n p-values into a
-    # single BY family - a 2000-row p-value and a full-n p-value are NOT exchangeable, which loses power and breaks the
-    # BY-FDR validity (the procedure assumes a homogeneous family). scipy.stats.kendalltau runs the tie-corrected tau-b in
-    # O(n log n), so full-n is affordable; fall back to the O(n^2) reference (tie-corrected variance) only when scipy is
-    # unavailable. random_state is retained for signature compatibility but no longer drives a subsample draw.
+    # Test at FULL n. Subsampling large features to 2000 rows before testing mixed heterogeneous effective-n p-values into a single BY family - a 2000-row p-value and
+    # a full-n p-value are NOT exchangeable, which loses power and breaks the BY-FDR validity (the procedure assumes a homogeneous family). scipy.stats.kendalltau
+    # runs the tie-corrected tau-b in O(n log n), so full-n is affordable; fall back to the O(n^2) reference (tie-corrected variance) only when scipy is unavailable.
+    # random_state is retained for signature compatibility but no longer drives a subsample draw.
     try:
         from scipy.stats import kendalltau as _kendalltau
 
@@ -569,9 +550,8 @@ def _chi2_independence_p(x_cat: np.ndarray, y_cat: np.ndarray) -> float:
     expected = row_sums @ col_sums / total
     # Avoid division-by-zero on impossible expected cells.
     expected_safe = np.where(expected > 0, expected, 1e-12)
-    # Cochran's rule: the asymptotic chi-squared is unreliable when expected cell counts fall below 5 (small
-    # contingency tables then give inflated significance). Warn rather than silently trust the p-value; BY-FDR only
-    # partially compensates. A Fisher-exact r x c fallback is the rigorous fix but needs scipy + is exponential in
+    # Cochran's rule: the asymptotic chi-squared is unreliable when expected cell counts fall below 5 (small contingency tables then give inflated significance). Warn
+    # rather than silently trust the p-value; BY-FDR only partially compensates. A Fisher-exact r x c fallback is the rigorous fix but needs scipy + is exponential in
     # table size, so it stays out of this hot prescreen path.
     n_low = int(np.sum(expected < 5.0))
     if n_low > 0 and n_low > 0.2 * expected.size:
@@ -641,13 +621,11 @@ def calculate_relevance_table(
                     yv = y_arr.astype(np.float64, copy=False)  # Intentional float64: rank ties need double precision
                     pv = _kendall_p_numeric_continuous(xv, yv, random_state=random_state)
             else:
-                # Categorical / object feature: chi-squared independence.
-                # For continuous target, bin into deciles to make a contingency table.
+                # Categorical / object feature: chi-squared independence. For continuous target, bin into deciles to make a contingency table.
                 if target_type == "continuous":
                     yb = pd.qcut(pd.Series(y_arr), q=min(10, max(2, len(y_arr) // 50)), labels=False, duplicates="drop")
-                    # ``duplicates="drop"`` (heavily-tied y) and NaN in y both leave NaN bins in ``yb``; pairing them
-                    # against ``x_cat`` and dropping the NaN-bin rows from BOTH keeps the contingency table aligned
-                    # (else crosstab silently drops only the NaN-y rows, mismatching the two series' lengths).
+                    # ``duplicates="drop"`` (heavily-tied y) and NaN in y both leave NaN bins in ``yb``; pairing them against ``x_cat`` and dropping the NaN-bin rows from BOTH keeps
+                    # the contingency table aligned (else crosstab silently drops only the NaN-y rows, mismatching the two series' lengths).
                     yb_arr = yb.to_numpy()
                     bin_ok = ~pd.isna(yb_arr)
                     pv = _chi2_independence_p(ser.to_numpy()[bin_ok], yb_arr[bin_ok])

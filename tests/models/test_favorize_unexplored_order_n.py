@@ -1,10 +1,8 @@
 """MODELS-5 regression test: favorize_unexplored's order parameter must actually affect behavior.
 
-The bug (fixed): the docstring promised favorizing "combinations of order N" not yet chosen in trials,
-but the function body never referenced ``order`` at all -- only single categorical values (order=1
-semantics) were ever favorized regardless of what ``order`` was passed. Fixed to score every size-order
-combination of cat_features, favorizing co-occurrences not yet seen together even when each individual
-value already appeared (with other companions) in trials.
+The bug (fixed): the docstring promised favorizing "combinations of order N" not yet chosen in trials, but the function body never referenced ``order`` at all
+-- only single categorical values (order=1 semantics) were ever favorized regardless of what ``order`` was passed. Fixed to score every size-order combination
+of cat_features, favorizing co-occurrences not yet seen together even when each individual value already appeared (with other companions) in trials.
 """
 
 from __future__ import annotations

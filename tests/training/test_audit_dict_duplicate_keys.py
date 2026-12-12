@@ -1,37 +1,29 @@
 """Wave 54 (2026-05-20): dict comprehension / dict(zip) silently drops dup keys.
 
-Audit class: `{x.key: x.value for x in items}` / `dict(zip(keys, values))` /
-`dict(pairs)` where keys can collide silently keeps only the LAST entry --
-earlier entries vanish without any warning, count discrepancy, or signal.
+Audit class: `{x.key: x.value for x in items}` / `dict(zip(keys, values))` / `dict(pairs)` where keys can collide silently keeps only the LAST entry -- earlier
+entries vanish without any warning, count discrepancy, or signal.
 
 1 P1 + 4 P2 fixes applied:
 
   P1:
-    1. feature_selection/boruta_shap.py:646 (BorutaShap mapping)
-       dict(zip(self.X.columns, np.arange(...))) silently collapsed duplicate
-       column names to the LAST index; any earlier-duplicated column would
-       never be shuffled/tested by the shadow-feature loop. Now raises.
+    1. feature_selection/boruta_shap.py:646 (BorutaShap mapping) dict(zip(self.X.columns, np.arange(...))) silently collapsed duplicate column names to the LAST
+       index; any earlier-duplicated column would never be shuffled/tested by the shadow-feature loop. Now raises.
 
   P2:
-    2. training/core/_phase_helpers.py:1114 (train_df dtype snapshot)
-       {c: str(train_df[c].dtype) for c in train_df.columns} silently
-       collapsed dupe columns to one entry, feeding a wrong schema-hash
-       downstream. Now raises explicitly.
+    2. training/core/_phase_helpers.py:1114 (train_df dtype snapshot) {c: str(train_df[c].dtype) for c in train_df.columns} silently collapsed dupe columns to one
+       entry, feeding a wrong schema-hash downstream. Now raises explicitly.
 
-    3. training/core/_misc_helpers.py:615 (predict-time df dtype snapshot)
-       Same shape as #2 at the predict-time validate path.
+    3. training/core/_misc_helpers.py:615 (predict-time df dtype snapshot) Same shape as #2 at the predict-time validate path.
 
     4. feature_selection/general.py:274 (MI features per target)
        pd.DataFrame({target_columns[col]: mi[col, :] for col in range(...)})
        silently dropped MI rows when target_columns had dupes. Now raises.
 
-    5. feature_engineering/bruteforce.py:168 (column rename collisions)
-       "col-x" + "col=x" both become "col_x" -> dupe columns. Now suffixes
-       collisions with _2, _3, ... so each column retains unique identity.
+    5. feature_engineering/bruteforce.py:168 (column rename collisions) "col-x" + "col=x" both become "col_x" -> dupe columns. Now suffixes collisions with _2, _3,
+       ... so each column retains unique identity.
 
-Verified clean (do not refactor): all other dict-comp / dict-zip sites have
-key sources guaranteed unique by upstream contract (sklearn classes_,
-enumerate, range, families list, hash output, or all-equal-value init).
+Verified clean (do not refactor): all other dict-comp / dict-zip sites have key sources guaranteed unique by upstream contract (sklearn classes_, enumerate,
+range, families list, hash output, or all-equal-value init).
 """
 
 from __future__ import annotations

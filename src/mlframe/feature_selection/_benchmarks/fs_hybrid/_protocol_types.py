@@ -1,8 +1,7 @@
 """Cell identity and status vocabulary for the Phase 0 pre-registered protocol.
 
-A *cell* is one `(scenario, arm, dataset_seed, cv_seed)` unit of work. Its identity is a sha256 over a
-canonical JSON encoding of the cell's full specification plus the protocol version, so that a resumed run
-skips exactly the cells it already finished and re-runs everything whose definition moved.
+A *cell* is one `(scenario, arm, dataset_seed, cv_seed)` unit of work. Its identity is a sha256 over a canonical JSON encoding of the cell's full specification
+plus the protocol version, so that a resumed run skips exactly the cells it already finished and re-runs everything whose definition moved.
 
 `json.dumps(..., sort_keys=True)` is load-bearing: without it the digest depends on dict insertion order,
 two processes building the same spec in different orders disagree, and a resume silently re-runs the grid.
@@ -27,10 +26,9 @@ __all__ = [
 
 PROTOCOL_VERSION = "phase0-v1"
 
-# `ok` means every declared downstream score was produced. The four failure statuses are kept distinct
-# because the pre-registration scores them as informative, not as missing-at-random: an arm that dies on
-# `p > n` is a worse arm than one that returns garbage, and `oom`/`timeout` are properties of the arm's
-# resource behaviour rather than of its ranking.
+# `ok` means every declared downstream score was produced. The four failure statuses are kept distinct because the pre-registration scores them as informative,
+# not as missing-at-random: an arm that dies on `p > n` is a worse arm than one that returns garbage, and `oom`/`timeout` are properties of the arm's resource
+# behaviour rather than of its ranking.
 CELL_STATUSES: Tuple[str, ...] = ("ok", "error", "timeout", "crashed", "oom")
 TERMINAL_FAILURE_STATUSES: Tuple[str, ...] = ("error", "timeout", "crashed", "oom")
 

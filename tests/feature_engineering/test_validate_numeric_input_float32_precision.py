@@ -1,13 +1,10 @@
 """Sensor for validate_numeric_input float32 precision warning.
 
-The feature_engineering/transformer package validates X via validate_numeric_input
-then casts to float32 in every downstream operator (kNN distances, SMOTE neighbour
-lookups, RFF projections). float32 has a 24-bit mantissa (~16.7M); integer
-inputs larger than that lose low bits silently in the cast, corrupting distance
-computations without any user-visible error.
+The feature_engineering/transformer package validates X via validate_numeric_input then casts to float32 in every downstream operator (kNN distances, SMOTE
+neighbour lookups, RFF projections). float32 has a 24-bit mantissa (~16.7M); integer inputs larger than that lose low bits silently in the cast, corrupting
+distance computations without any user-visible error.
 
-Pre-2026-05-20 the validator accepted int inputs unconditionally. The warning
-now surfaces the precision loss at validation time so callers can promote to
+Pre-2026-05-20 the validator accepted int inputs unconditionally. The warning now surfaces the precision loss at validation time so callers can promote to
 float64 or rescale upstream.
 """
 
@@ -41,8 +38,7 @@ def test_int64_at_2pow24_warns_about_precision():
 
 
 def test_epoch_seconds_in_feature_matrix_warns():
-    """A feature column holding epoch-seconds (~1.7e9) routinely sneaks into
-    transformer inputs and silently degrades. Validator must warn."""
+    """A feature column holding epoch-seconds (~1.7e9) routinely sneaks into transformer inputs and silently degrades. Validator must warn."""
     rng = np.random.default_rng(42)
     ts = 1_700_000_000 + rng.integers(0, 86_400 * 365, size=1000, dtype=np.int64)
     X = np.column_stack([ts, ts + 100, ts - 50])

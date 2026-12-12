@@ -155,8 +155,7 @@ class TestBorutaImportanceGetter:
             get_feature_importances(m, list(range(4)), "boruta", data=None, target=[0] * 50)
 
     def test_drop_column_importance_ground_truth(self):
-        """drop-column importance is the oracle baseline; expensive but
-        unambiguous. Verify it routes correctly for small p."""
+        """drop-column importance is the oracle baseline; expensive but unambiguous. Verify it routes correctly for small p."""
         from sklearn.linear_model import Ridge
 
         X, y = make_regression(n_samples=200, n_features=5, n_informative=3, random_state=0, noise=0.1)

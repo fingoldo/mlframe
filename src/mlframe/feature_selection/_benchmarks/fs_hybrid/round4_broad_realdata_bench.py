@@ -1,8 +1,7 @@
 """Round-4 BROAD real-data generalisation test for this round's 7 shipped FS wins.
 
-The 7 wins shipped this round were validated on madelon + 2 synthetics only. This bench asks the honest
-generalisation question: do the production HybridSelector (the 3 default-on hybrid wins -- tree member,
-mrmr_synergy_cap=250, tree_rich_ops) and MRMRTreeRescued (the gated tree-importance rescue) hold an
+The 7 wins shipped this round were validated on madelon + 2 synthetics only. This bench asks the honest generalisation question: do the production
+HybridSelector (the 3 default-on hybrid wins -- tree member, mrmr_synergy_cap=250, tree_rich_ops) and MRMRTreeRescued (the gated tree-importance rescue) hold an
 advantage over plain mrmr_fe / all-features ACROSS several REAL classification datasets, not just madelon?
 
 It loads several real FS-relevant datasets from the local checksummed cache built by `_realdata_cache.py`
@@ -16,11 +15,10 @@ It loads several real FS-relevant datasets from the local checksummed cache buil
 Reports n_selected + per-model AUC + mean AUC for every (dataset x strategy), then a per-win generalisation
 verdict that explicitly flags any dataset where the hybrid REGRESSES vs mrmr_fe (that is the point of the test).
 
-READ + BENCH ONLY: no production file is edited; this is a new bench file. Memory-frugal for wide data
-(gisette = 5000 feats): rows subsampled to <= ROW_BUDGET and features capped to <= FEAT_BUDGET (noted in the
-report). On OOM / paging / "Unable to allocate" / LightGBM "model format" the dataset is retried ONCE after a
-90s sleep with halved row/feature budgets. stdout -> <bench out>/broad_val_bench_stdout.txt, checkpoints ->
-<bench out>/broad_val_progress.txt, results table -> <bench out>/broad_val_results.md.
+READ + BENCH ONLY: no production file is edited; this is a new bench file. Memory-frugal for wide data (gisette = 5000 feats): rows subsampled to <= ROW_BUDGET
+and features capped to <= FEAT_BUDGET (noted in the report). On OOM / paging / "Unable to allocate" / LightGBM "model format" the dataset is retried ONCE after
+a 90s sleep with halved row/feature budgets. stdout -> <bench out>/broad_val_bench_stdout.txt, checkpoints -> <bench out>/broad_val_progress.txt, results table
+-> <bench out>/broad_val_results.md.
 """
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out
@@ -63,11 +61,10 @@ def _chk(msg: str):
         logger.debug("progress-log write failed: %s", e)
 
 
-# ---------------------------------------------------------------------------- dataset loading
-# Each entry: (display_name, fetch_openml kwargs). Tried in order; any failure is skipped (logged), not fatal.
-# A spread of FS-relevant real classification beds: madelon (the anchor / interaction+noise benchmark), gina_agnostic
-# (round-3 fallback), gisette (5000-feat wide stress test), plus several more real ones. sklearn breast_cancer is the
-# guaranteed-offline fallback so the bench always produces at least one real comparison.
+# ---------------------------------------------------------------------------- dataset loading Each entry: (display_name, fetch_openml kwargs). Tried in order;
+# any failure is skipped (logged), not fatal. A spread of FS-relevant real classification beds: madelon (the anchor / interaction+noise benchmark), gina_agnostic
+# (round-3 fallback), gisette (5000-feat wide stress test), plus several more real ones. sklearn breast_cancer is the guaranteed-offline fallback so the bench
+# always produces at least one real comparison.
 OPENML_SETS = [
     ("madelon", dict(name="madelon", version=1)),
     ("gina_agnostic", dict(name="gina_agnostic", version=1)),
@@ -83,9 +80,8 @@ OPENML_SETS = [
 def _clean_xy(d, name, feat_budget):
     """Coerce a fetched OpenML bundle to (numeric X df with safe f-names, binary y series, used_feat_count).
 
-    The binary target is "the largest class vs the rest" (same as round3 ``load_real``). On a multi-class bed the
-    reported AUC is therefore the one-vs-rest AUC of that single class, not a multi-class score (12-F63); the
-    results header says so.
+    The binary target is "the largest class vs the rest" (same as round3 ``load_real``). On a multi-class bed the reported AUC is therefore the one-vs-rest AUC of
+    that single class, not a multi-class score (12-F63); the results header says so.
     """
     X = d.data
     if not isinstance(X, pd.DataFrame):
@@ -244,12 +240,10 @@ STRATEGIES = {
 
 
 def _prod_weighted(a):
-    """Production-weighted AUC: emphasise the gradient-boosting model (the real production
-    downstream) over the dimensionality-sensitive knn / linear logit. 0.6 lgbm + 0.2 logit +
-    0.2 knn, renormalised over whichever models are non-NaN. The equal mean(lgbm,logit,knn)
-    over-rewards ultra-sparse selectors because knn AUC collapses with feature count; this
-    column restores the tree-model view (e.g. on scene/breast_cancer hybrid looks competitive
-    here while it 'loses' on the equal mean)."""
+    """Production-weighted AUC: emphasise the gradient-boosting model (the real production downstream) over the dimensionality-sensitive knn / linear logit. 0.6 lgbm +
+    0.2 logit + 0.2 knn, renormalised over whichever models are non-NaN. The equal mean(lgbm,logit,knn) over-rewards ultra-sparse selectors because knn AUC
+    collapses with feature count; this column restores the tree-model view (e.g. on scene/breast_cancer hybrid looks competitive here while it 'loses' on the equal
+    mean)."""
     w = {"lgbm": 0.6, "logit": 0.2, "knn": 0.2}
     num = den = 0.0
     for k, wk in w.items():

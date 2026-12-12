@@ -1,27 +1,19 @@
 """Layer 97 biz_value: DEFAULT-ON FLIP of the genuinely-safe MRMR mechanism
 
-Consolidated verbatim from test_biz_value_mrmr_layer97.py (per audit finding test_code_quality-16).
-``fe_local_mi_gate`` (Layer 91 Tier 1).
+Consolidated verbatim from test_biz_value_mrmr_layer97.py (per audit finding test_code_quality-16). ``fe_local_mi_gate`` (Layer 91 Tier 1).
 
-The gate is a PURE corrective: after a recipe-emitting FE mechanism (L33 target
-encoding, L34 count/freq/cat-num, L37 missingness, L38 ratio/grouped-delta/
-lagged-diff) generates its candidate columns, it drops any whose marginal
-MI(col; y) is below the RAW-baseline noise floor and keeps the top-K survivors.
-It can NEVER touch a raw input feature, NEVER drops a genuinely predictive
-engineered column (that column clears the raw floor by construction), and is a
-strict NO-OP unless one of the four FE mechanisms is also enabled. Flipping its
-default to True therefore shrinks the engineered candidate pool (speed +
-downstream-MRMR precision) for users who enable an FE mechanism without reading
-the docstring, with no accuracy downside.
+The gate is a PURE corrective: after a recipe-emitting FE mechanism (L33 target encoding, L34 count/freq/cat-num, L37 missingness, L38 ratio/grouped-delta/
+lagged-diff) generates its candidate columns, it drops any whose marginal MI(col; y) is below the RAW-baseline noise floor and keeps the top-K survivors. It can
+NEVER touch a raw input feature, NEVER drops a genuinely predictive engineered column (that column clears the raw floor by construction), and is a strict NO-OP
+unless one of the four FE mechanisms is also enabled. Flipping its default to True therefore shrinks the engineered candidate pool (speed + downstream-MRMR
+precision) for users who enable an FE mechanism without reading the docstring, with no accuracy downside.
 
 Coverage:
 * Ctor default is now True (and survives clone / pickle round-trip).
 * recommend_enabled_fe classifies the flag as flip_safe and never as risky.
-* Signal fixture: enabling the now-default gate does NOT drop a real engineered
-  signal that the un-gated path selected.
+* Signal fixture: enabling the now-default gate does NOT drop a real engineered signal that the un-gated path selected.
 * Noise fixture: the now-default gate DOES shrink the engineered pool.
-* Full-suite smoke: representative layers (L21, L87, L91) import + a minimal fit
-  runs clean with the new defaults.
+* Full-suite smoke: representative layers (L21, L87, L91) import + a minimal fit runs clean with the new defaults.
 
 NEVER xfail. Real MI / count numbers.
 """
@@ -43,10 +35,8 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _build_bounded_many_cat_signal(seed: int, n: int = 3000, n_noise_cats: int = 40):
-    """One genuinely predictive categorical (its COUNT drives y) plus
-    ``n_noise_cats`` independent random categoricals whose count carries no
-    signal. Cardinality bounded under the raw cat-FE high-card ceiling so the
-    augmented frame feeds straight into MRMR.fit."""
+    """One genuinely predictive categorical (its COUNT drives y) plus ``n_noise_cats`` independent random categoricals whose count carries no signal. Cardinality
+    bounded under the raw cat-FE high-card ceiling so the augmented frame feeds straight into MRMR.fit."""
     rng = np.random.default_rng(seed)
     levels = np.array([f"P{k:02d}" for k in range(30)])
     w = np.geomspace(400.0, 5.0, 30)
@@ -81,8 +71,7 @@ class TestFlippedDefaults:
         assert m.fe_local_mi_gate_top_k == 20
 
     def test_unified_second_pass_gate_stays_opt_in(self):
-        """The Tier-2 unified CMI pass is NOT a pure corrective (it has a
-        min_gain cost and CAN drop columns), so it must stay default-False."""
+        """The Tier-2 unified CMI pass is NOT a pure corrective (it has a min_gain cost and CAN drop columns), so it must stay default-False."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         m = MRMR()
@@ -172,9 +161,8 @@ class TestSignalSurvivesNewDefault:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_predictive_count_survives_default_gate(self, seed: int):
-        """With the gate at its NEW default (True), the genuinely predictive
-        ``pred_cat__count`` is still selected -- the same column the explicitly
-        un-gated path selects. The gate only removed noise, not signal."""
+        """With the gate at its NEW default (True), the genuinely predictive ``pred_cat__count`` is still selected -- the same column the explicitly un-gated path selects.
+        The gate only removed noise, not signal."""
         X, y = _build_bounded_many_cat_signal(seed, n=3000, n_noise_cats=40)
 
         # Explicit OFF (pre-Layer-97 behaviour).
@@ -209,18 +197,13 @@ class TestPoolShrinksUnderNewDefault:
 
     @pytest.mark.parametrize("seed", (1, 7))
     def test_default_gate_shrinks_count_pool(self, seed: int, monkeypatch):
-        """41 cats (1 predictive + 40 noise). The ungated count-encoding emits
-        one column per cat; the NEW-default gate (top_k=20) keeps strictly
-        fewer, and never more than top_k -- the speed / precision win.
+        """41 cats (1 predictive + 40 noise). The ungated count-encoding emits one column per cat; the NEW-default gate (top_k=20) keeps strictly fewer, and never more
+        than top_k -- the speed / precision win.
 
-        The shrink is on the engineered candidate POOL the count-encoding stage
-        hands to the MRMR screen, NOT on the post-selection
-        ``count_encoding_features_`` roster: this fixture has exactly ONE
-        predictive cat, so the MRMR relevance screen drops every noise
-        count-encoding regardless of the gate and the roster is 1 either way,
-        masking the gate. Observe the gate where it operates by capturing the
-        appended pool size from the genuine in-fit ``count_encode_with_recipes``
-        call."""
+        The shrink is on the engineered candidate POOL the count-encoding stage hands to the MRMR screen, NOT on the post-selection ``count_encoding_features_`` roster:
+        this fixture has exactly ONE predictive cat, so the MRMR relevance screen drops every noise count-encoding regardless of the gate and the roster is 1 either
+        way, masking the gate. Observe the gate where it operates by capturing the appended pool size from the genuine in-fit ``count_encode_with_recipes`` call.
+        """
         import mlframe.feature_selection.filters._count_freq_interaction_fe as _cfi
 
         X, y = _build_bounded_many_cat_signal(seed, n=3000, n_noise_cats=40)
@@ -272,8 +255,7 @@ class TestRepresentativeLayersSmoke:
         """Representative layer test modules import cleanly under the new fe_local_mi_gate default."""
         import importlib
 
-        # Representative layers, now relocated into themed subpackages (the flat
-        # test_biz_value_mrmr_layer<N>.py files were consolidated).
+        # Representative layers, now relocated into themed subpackages (the flat test_biz_value_mrmr_layer<N>.py files were consolidated).
         modules = (
             "tests.feature_selection.mrmr.biz_val.test_biz_value_mrmr_fe_hybrid_orth.test_hybrid_orthpoly_migreedy",
             "tests.feature_selection.mrmr.biz_val.test_biz_value_mrmr_grouped_cat_fe.test_composite_group_key",
@@ -284,8 +266,7 @@ class TestRepresentativeLayersSmoke:
             assert mod is not None
 
     def test_minimal_fit_under_new_defaults(self):
-        """A plain numeric fit (no FE mechanism on) is byte-stable under the new
-        defaults because the gate is a strict no-op when no mechanism runs."""
+        """A plain numeric fit (no FE mechanism on) is byte-stable under the new defaults because the gate is a strict no-op when no mechanism runs."""
         rng = np.random.default_rng(0)
         n = 1500
         x_sig = rng.standard_normal(n)

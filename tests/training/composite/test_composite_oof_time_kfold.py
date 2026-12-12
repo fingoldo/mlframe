@@ -41,8 +41,7 @@ class TestN21TimeKfold:
             time_ordering=ts,
         )
         assert names == ["c0", "c1"]
-        # Forward-walk leaves the FIRST fold's rows train-only, so coverage is
-        # < n but spans MULTIPLE holdout blocks (> a single trailing slice).
+        # Forward-walk leaves the FIRST fold's rows train-only, so coverage is < n but spans MULTIPLE holdout blocks (> a single trailing slice).
         n_cov = int(np.isfinite(oof).any(axis=1).sum())
         assert oof.shape[0] > 0
         assert n_cov >= int(0.5 * len(X)), "forward-walk OOF should cover most rows"

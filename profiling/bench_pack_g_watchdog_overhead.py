@@ -1,11 +1,9 @@
 """HIGH#4 2026-05-18: measure Pack G runtime watchdog cost.
 
-The watchdog adds two extra ``predict()`` calls per (entry, split) - one for
-``wrapper.predict(X)`` and one implicit inside ``inner.predict(X)`` for the
+The watchdog adds two extra ``predict()`` calls per (entry, split) - one for ``wrapper.predict(X)`` and one implicit inside ``inner.predict(X)`` for the
 additive-error invariant. On a wide model zoo this can dominate wall time.
 
-This benchmark measures the OVERHEAD by running ``_run_composite_target_wrapping``
-once with ``enable_watchdog=True`` and once with ``enable_watchdog=False`` on
+This benchmark measures the OVERHEAD by running ``_run_composite_target_wrapping`` once with ``enable_watchdog=True`` and once with ``enable_watchdog=False`` on
 the same set of wrapped models / splits.
 
 Run: python profiling/bench_pack_g_watchdog_overhead.py
@@ -22,8 +20,7 @@ from sklearn.linear_model import LinearRegression
 
 
 class _OLSInner(BaseEstimator, RegressorMixin):
-    """Linear inner regressor for the bench - cheap predict so the watchdog
-    cost stands out relative to inner cost."""
+    """Linear inner regressor for the bench - cheap predict so the watchdog cost stands out relative to inner cost."""
 
     def __init__(self) -> None:
         self.model = LinearRegression()
@@ -39,8 +36,7 @@ class _OLSInner(BaseEstimator, RegressorMixin):
 
 
 def _build_problem(n: int = 200_000, n_composites: int = 2, n_models: int = 5):
-    """Synthetic linear residual problem with multiple composites and models
-    in the dict so the watchdog has many (entry, split) pairs to check."""
+    """Synthetic linear residual problem with multiple composites and models in the dict so the watchdog has many (entry, split) pairs to check."""
     from mlframe.training.composite.estimator._estimator import CompositeTargetEstimator
     from mlframe.training.composite.transforms.naming import get_transform
 
@@ -108,8 +104,7 @@ def main() -> int:
     print("HIGH#4 Pack G watchdog overhead measurement")
     print("=" * 70)
 
-    # Build problem twice so we can run two independent dispatches without
-    # mutation contamination (wrap step replaces inner with wrapper).
+    # Build problem twice so we can run two independent dispatches without mutation contamination (wrap step replaces inner with wrapper).
     ctx_on = _build_problem(n=200_000, n_composites=2, n_models=5)
     ctx_off = _build_problem(n=200_000, n_composites=2, n_models=5)
     print(f"Problem: n=200_000, n_composites=2, n_models=5 "

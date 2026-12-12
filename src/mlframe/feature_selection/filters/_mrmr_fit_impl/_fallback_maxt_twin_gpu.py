@@ -5,9 +5,8 @@ drawn on the host with ``seeded_permutation`` (so the label shuffles are the sam
 one CUDA block per (permutation, candidate) pair builds the joint contingency table in shared memory (one atomic increment per row) and
 evaluates the plug-in MI with the same formula as ``_mi_codes_njit``. The per-permutation maximum is a ``cupy.max`` over candidates.
 
-The source is integer-valued (codes in, MI out), so it has no ``{REAL}`` value type; the MI vector is double precision because the
-permutation ties decide the floor. The joint table must fit in the dynamic shared memory of one block; larger tables are refused by the
-caller, which keeps the host path.
+The source is integer-valued (codes in, MI out), so it has no ``{REAL}`` value type; the MI vector is double precision because the permutation ties decide the
+floor. The joint table must fit in the dynamic shared memory of one block; larger tables are refused by the caller, which keeps the host path.
 """
 
 from __future__ import annotations

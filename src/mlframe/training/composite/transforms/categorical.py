@@ -1,7 +1,6 @@
 """High-cardinality categorical target-encoding residual transform.
 
-``target_encoding_residual`` removes the per-category level of ``y`` so the
-downstream model only has to explain the WITHIN-category residual:
+``target_encoding_residual`` removes the per-category level of ``y`` so the downstream model only has to explain the WITHIN-category residual:
 
     T = y - smoothed_category_mean(cat)
     inverse: y_hat = T_hat + smoothed_category_mean(cat)
@@ -11,24 +10,17 @@ shrinks each raw category mean toward the global mean by a strength ``a``::
 
     enc[g] = (sum_y[g] + a * global_mean) / (count[g] + a)
 
-so a tiny category (``count[g] << a``) defaults to the global mean and a large
-one (``count[g] >> a``) keeps its own mean. Unseen categories at predict time
+so a tiny category (``count[g] << a``) defaults to the global mean and a large one (``count[g] >> a``) keeps its own mean. Unseen categories at predict time
 fall back to the global mean (encoding == ``global_mean``).
 
-LEAKAGE (the cardinal sin). The per-category means are computed TRAIN-ONLY: the
-wrapper passes only the train rows into ``fit`` and never re-fits at predict.
-An in-sample encoding would be optimistic for high-cardinality bases (each train
-row would see its OWN ``y`` folded into its category mean), so by default the fit
-records ``oof_folds`` and a content fingerprint of its (y, category) rows, and a
-forward on exactly those rows returns OUT-OF-FOLD T (each row encoded from the
-other folds). Predict-time inverses, and forwards on any other rows, use the
-full-train encoding. The smoothing strength ``a`` additionally keeps a tiny
+LEAKAGE (the cardinal sin). The per-category means are computed TRAIN-ONLY: the wrapper passes only the train rows into ``fit`` and never re-fits at predict. An
+in-sample encoding would be optimistic for high-cardinality bases (each train row would see its OWN ``y`` folded into its category mean), so by default the fit
+records ``oof_folds`` and a content fingerprint of its (y, category) rows, and a forward on exactly those rows returns OUT-OF-FOLD T (each row encoded from the
+other folds). Predict-time inverses, and forwards on any other rows, use the full-train encoding. The smoothing strength ``a`` additionally keeps a tiny
 category from overfitting its lone ``y``.
 
-Registered as a GROUPED-style transform (``requires_groups=True``): the category
-column is threaded through the existing ``group_column`` plumbing as the
-``groups`` kwarg, so no new wrapper wiring is needed. ``requires_base=False``
-because the encoding is driven entirely by the category labels, not by a numeric
+Registered as a GROUPED-style transform (``requires_groups=True``): the category column is threaded through the existing ``group_column`` plumbing as the
+``groups`` kwarg, so no new wrapper wiring is needed. ``requires_base=False`` because the encoding is driven entirely by the category labels, not by a numeric
 base column.
 """
 from __future__ import annotations
@@ -38,11 +30,9 @@ from typing import Any, cast
 import numpy as np
 from mlframe.utils.array_shape import size_of
 
-# Default additive-smoothing strength (pseudo-count toward the global mean).
-# 20 means a category needs ~20 train rows before its own mean dominates the
-# global prior -- a conventional empirical-Bayes default that protects tiny
-# levels without over-smoothing well-populated ones. Exposed as a module global
-# so tests / callers can override via the ``smoothing`` fit kwarg.
+# Default additive-smoothing strength (pseudo-count toward the global mean). 20 means a category needs ~20 train rows before its own mean dominates the global
+# prior -- a conventional empirical-Bayes default that protects tiny levels without over-smoothing well-populated ones. Exposed as a module global so tests /
+# callers can override via the ``smoothing`` fit kwarg.
 _TARGET_ENCODING_DEFAULT_SMOOTHING: float = 20.0
 
 _TARGET_ENCODING_DEFAULT_OOF_FOLDS: int = 5
@@ -64,19 +54,15 @@ def _target_encoding_residual_fit(
     y
         Training target (1-D, length n).
     base
-        Unused placeholder (``requires_base=False``); the encoding is driven by
-        ``groups`` (the category labels), not a numeric base column.
+        Unused placeholder (``requires_base=False``); the encoding is driven by ``groups`` (the category labels), not a numeric base column.
     groups
-        Per-row category labels (1-D, length n). Required; raised as ValueError
-        if None (configure ``group_column`` on the wrapper to supply them).
+        Per-row category labels (1-D, length n). Required; raised as ValueError if None (configure ``group_column`` on the wrapper to supply them).
     sample_weight
-        Accepted for signature parity with the weight-aware transforms but
-        currently unused -- weighted category means within tiny levels are
-        unstable and the smoothing prior already dominates there.
+        Accepted for signature parity with the weight-aware transforms but currently unused -- weighted category means within tiny levels are unstable and the smoothing
+        prior already dominates there.
     smoothing
-        Additive-smoothing strength ``a`` (pseudo-count toward the global mean).
-        ``a = 0`` is the raw (unsmoothed) category mean; larger ``a`` shrinks
-        small categories harder toward the global mean.
+        Additive-smoothing strength ``a`` (pseudo-count toward the global mean). ``a = 0`` is the raw (unsmoothed) category mean; larger ``a`` shrinks small categories
+        harder toward the global mean.
     oof_folds
         Out-of-fold folds for the TRAIN T (default 5; ``None`` / ``< 2`` turns it off). A forward on exactly the fit's (y, groups) returns each
         row's T against an encoding computed without its own fold, so no train row's own y is folded into its own encoding (the in-sample
@@ -87,9 +73,8 @@ def _target_encoding_residual_fit(
     -------
     dict with keys:
     - ``global_mean``: float -- train mean of ``y`` (fallback for unseen cats).
-    - ``encoding``: dict[str(label) -> float] -- smoothed per-category mean.
-      Keys are ``str(label)`` for JSON-serialisability (mirrors the grouped
-      transform's ``per_group_*`` dicts).
+    - ``encoding``: dict[str(label) -> float] -- smoothed per-category mean. Keys are ``str(label)`` for JSON-serialisability (mirrors the grouped transform's
+      ``per_group_*`` dicts).
     - ``smoothing``: float -- the ``a`` actually used (diagnostic).
     """
     if groups is None:
@@ -114,8 +99,7 @@ def _target_encoding_residual_fit(
     sums = np.bincount(inverse_idx, weights=y_f, minlength=len(unique_groups))
     # Empirical-Bayes additive smoothing toward the global mean.
     smoothed = (sums + a * global_mean) / (counts + a)
-    # Canonical keys so int<->float dtype drift between fit and predict cannot
-    # silently miss every category and collapse to the global mean (see
+    # Canonical keys so int<->float dtype drift between fit and predict cannot silently miss every category and collapse to the global mean (see
     # _canonical_group_key). ``str`` alone made ``1`` and ``1.0`` distinct keys.
     from . import _canonical_group_key
 
@@ -171,15 +155,12 @@ def _category_encoding_lookup(
 ) -> np.ndarray:
     """Map each row's category label to its smoothed mean.
 
-    Unseen categories (absent from the train-fitted ``encoding``) fall back to
-    the global mean. Returns a length-n float64 array.
+    Unseen categories (absent from the train-fitted ``encoding``) fall back to the global mean. Returns a length-n float64 array.
 
     Vectorised: the per-row Python ``dict.get`` loop is O(n) Python frames and
-    dominated the fit hotpath (cProfile n=200k: 1.77/2.05s = 86%). We instead
-    deduplicate the row labels with ``np.unique(return_inverse=True)`` -- a
-    single C pass -- look the smoothed mean up ONCE per DISTINCT label (the
-    dict has at most n_categories entries, not n rows), then scatter back via
-    the inverse index. ~30x faster at n=200k since distinct labels << rows.
+    dominated the fit hotpath (cProfile n=200k: 1.77/2.05s = 86%). We instead deduplicate the row labels with ``np.unique(return_inverse=True)`` -- a single C pass
+    -- look the smoothed mean up ONCE per DISTINCT label (the dict has at most n_categories entries, not n rows), then scatter back via the inverse index. ~30x
+    faster at n=200k since distinct labels << rows.
     """
     encoding: dict[str, float] = params["encoding"]
     global_mean = float(params["global_mean"])
@@ -188,9 +169,8 @@ def _category_encoding_lookup(
         return np.empty(0, dtype=np.float64)
     from . import _unique_group_labels
     uniq, inverse_idx = _unique_group_labels(groups)
-    # One dict lookup per DISTINCT label (unseen -> global mean fallback).
-    # Canonical key matches the fit-side keying so an int->float dtype shift at
-    # predict does not miss every category and silently fall back to global mean.
+    # One dict lookup per DISTINCT label (unseen -> global mean fallback). Canonical key matches the fit-side keying so an int->float dtype shift at predict does not
+    # miss every category and silently fall back to global mean.
     from . import _canonical_group_key
     uniq_enc = np.fromiter(
         (encoding.get(_canonical_group_key(g), global_mean) for g in uniq),
@@ -233,9 +213,8 @@ def _target_encoding_residual_inverse(
 def _target_encoding_residual_domain(
     y: np.ndarray | None, base: np.ndarray,
 ) -> np.ndarray:
-    """Valid rows: finite y (base is unused). At predict (y is None) every row
-    is in-domain -- unseen categories are handled by the global-mean fallback,
-    not by the domain mask."""
+    """Valid rows: finite y (base is unused). At predict (y is None) every row is in-domain -- unseen categories are handled by the global-mean fallback, not by the
+    domain mask."""
     if y is None:
         n = len(base) if hasattr(base, "__len__") else 1
         return np.ones(n, dtype=bool)

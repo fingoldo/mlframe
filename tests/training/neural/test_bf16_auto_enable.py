@@ -1,9 +1,6 @@
-"""F-27: bf16-mixed precision auto-enables on Ampere+ GPUs when caller
-does NOT set precision explicitly.
+"""F-27: bf16-mixed precision auto-enables on Ampere+ GPUs when caller does NOT set precision explicitly.
 
-Real CUDA HW is not assumed by the test box (CI may be CPU-only).
-The test mocks torch.cuda capability detection to exercise both branches
-of the dispatcher.
+Real CUDA HW is not assumed by the test box (CI may be CPU-only). The test mocks torch.cuda capability detection to exercise both branches of the dispatcher.
 """
 
 from __future__ import annotations
@@ -77,21 +74,18 @@ def reg_data():
 
 
 def test_bf16_not_enabled_on_cpu_accelerator(reg_data, monkeypatch):
-    """When accelerator resolves to CPU, bf16 must NOT be auto-set
-    (bf16 on CPU is slow / unsupported by Lightning's default plugin).
+    """When accelerator resolves to CPU, bf16 must NOT be auto-set (bf16 on CPU is slow / unsupported by Lightning's default plugin).
 
     Asserted on the trainer params the dispatcher actually built. The previous body was a fit() call and a
     comment reasoning that "if we got here without crashing, the precision plumbing worked" -- which is false:
-    Lightning ACCEPTS bf16-mixed on CPU (it emits a performance warning, not an error), so a regression that
-    drops the cuda/gpu guard and sets the precision unconditionally completes the fit and passes. The negative
-    contract has to be read off the params, not inferred from the absence of a crash.
+    Lightning ACCEPTS bf16-mixed on CPU (it emits a performance warning, not an error), so a regression that drops the cuda/gpu guard and sets the precision
+    unconditionally completes the fit and passes. The negative contract has to be read off the params, not inferred from the absence of a crash.
     """
     X_tr, y_tr = reg_data
 
     captured: dict = {}
-    # Patch the alias the fit path actually calls (`import lightning as L` -> `L.Trainer(...)`), not
-    # `lightning.pytorch.Trainer`: patching a name the production module does not use captures nothing, which
-    # the "Trainer was never constructed" assertion below would surface rather than silently passing.
+    # Patch the alias the fit path actually calls (`import lightning as L` -> `L.Trainer(...)`), not `lightning.pytorch.Trainer`: patching a name the production
+    # module does not use captures nothing, which the "Trainer was never constructed" assertion below would surface rather than silently passing.
     import mlframe.training.neural.base._base_fit as _fit_mod
 
     _orig_lightning = _fit_mod.L
@@ -121,22 +115,19 @@ def test_bf16_not_enabled_on_cpu_accelerator(reg_data, monkeypatch):
 
 
 def test_caller_precision_setting_is_not_overridden(reg_data):
-    """Explicit precision='32-true' must NOT be overridden by the
-    Ampere+ auto-default."""
+    """Explicit precision='32-true' must NOT be overridden by the Ampere+ auto-default."""
     X_tr, y_tr = reg_data
     params = _params(precision="32-true")
     reg = PytorchLightningRegressor(**params)
     reg.fit(X_tr, y_tr)
-    # The trainer_params dict on the estimator should still hold the
-    # user-supplied precision.
+    # The trainer_params dict on the estimator should still hold the user-supplied precision.
     assert reg.trainer_params["precision"] == "32-true"
 
 
 def _capture_trainer_params(monkeypatch, reg_data, *, compute_capability):
     """Run the REAL fit dispatcher with CUDA reporting `compute_capability`, and return the params it built.
 
-    `L.Trainer` is replaced by a recorder that raises a sentinel, so the production gating block runs in full
-    while no GPU fit is ever started.
+    `L.Trainer` is replaced by a recorder that raises a sentinel, so the production gating block runs in full while no GPU fit is ever started.
     """
     import mlframe.training.neural.base._base_fit as _fit_mod
 
@@ -179,9 +170,8 @@ def _capture_trainer_params(monkeypatch, reg_data, *, compute_capability):
 def test_bf16_auto_enabled_on_ampere_and_not_before_it(reg_data, monkeypatch):
     """The dispatcher's own gating, exercised through PRODUCTION code.
 
-    This test used to transcribe the gating rule into its own body -- building a local `trainer_params` dict,
-    running its own copy of the `if "precision" not in ... and _resolved in ("cuda","gpu")` block, and asserting
-    on that -- so it verified the test's transcription and never executed the dispatcher at all. Its only
+    This test used to transcribe the gating rule into its own body -- building a local `trainer_params` dict, running its own copy of the `if "precision" not in ...
+    and _resolved in ("cuda","gpu")` block, and asserting on that -- so it verified the test's transcription and never executed the dispatcher at all. Its only
     production import was a `# noqa: F401` name it never called. A regression in the real gating (a dropped
     compute-capability check, an inverted comparison, a moved branch) could not fail it.
     """

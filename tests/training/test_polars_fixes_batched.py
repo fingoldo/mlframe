@@ -1,9 +1,8 @@
 """Regression sensor for S44: ``apply_polars_categorical_fixes`` must batch per-cat-column
 ``unique()`` collects into a single ``.collect()`` per frame (train + val), not one per column.
 
-The old code called ``train_df_polars.select(pl.col(col).drop_nulls().unique())`` inside a loop
-over ``cat_features``, paying 2*N sync collects for N cat columns. The fix batches these into
-one collect per frame via ``.lazy().select([...]).collect()`` with ``implode()``.
+The old code called ``train_df_polars.select(pl.col(col).drop_nulls().unique())`` inside a loop over ``cat_features``, paying 2*N sync collects for N cat
+columns. The fix batches these into one collect per frame via ``.lazy().select([...]).collect()`` with ``implode()``.
 """
 
 from __future__ import annotations
@@ -35,9 +34,8 @@ def test_S44_apply_polars_categorical_fixes_batches_unique_collects():
     test = _make_frame(500, 3)
     cat_features = list(train.columns)
 
-    # Count select() calls on train_df_polars. The per-col path issues two selects per cat col
-    # (one for train, one for val); the batched path issues none (uses lazy().select(...).collect()
-    # instead). N cat columns => >= 2*N selects on the unbatched code.
+    # Count select() calls on train_df_polars. The per-col path issues two selects per cat col (one for train, one for val); the batched path issues none (uses
+    # lazy().select(...).collect() instead). N cat columns => >= 2*N selects on the unbatched code.
     select_count = {"train": 0, "val": 0}
     orig_train_select = pl.DataFrame.select
 
@@ -73,11 +71,9 @@ def test_S44_apply_polars_categorical_fixes_batches_unique_collects():
         dt = out_train.schema[c]
         assert hasattr(pl, "Enum") and isinstance(dt, pl.Enum), f"{c} should be cast to pl.Enum after alignment; got {dt}."
 
-    # Per-col select-on-DataFrame must be 0 for both train and val (batched path uses .lazy()).
-    # The two original per-col selects per cat col would have produced >= 2*N selects each. We
-    # allow a small budget for unrelated select() invocations elsewhere in the function (e.g.
-    # the Step 4 _cast_utf8_cats_to_categorical helper does NOT call DataFrame.select), but
-    # the union-compute step must not loop selects over cat cols.
+    # Per-col select-on-DataFrame must be 0 for both train and val (batched path uses .lazy()). The two original per-col selects per cat col would have produced >=
+    # 2*N selects each. We allow a small budget for unrelated select() invocations elsewhere in the function (e.g. the Step 4 _cast_utf8_cats_to_categorical helper
+    # does NOT call DataFrame.select), but the union-compute step must not loop selects over cat cols.
     assert select_count["train"] <= 2, (
         f"train_df_polars.select() called {select_count['train']} times; the batched union path "
         f"must avoid per-col DataFrame.select() (use .lazy().select(...).collect() instead)."

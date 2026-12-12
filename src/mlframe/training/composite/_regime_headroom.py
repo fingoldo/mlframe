@@ -1,10 +1,9 @@
 """Regime-headroom map: WHERE (in data-space) does a composite target pay off, and where should the failsafe deploy?
 
-The composite VALUE report (:mod:`_value_report`) answers "did the composite help, and per which GROUP?". This module
-answers the orthogonal question: bin the rows by a chosen REGIME AXIS -- base-value quantiles, a feature, a group-level
-score -- and per bin show the HEADROOM = how much the best achievable composite beats the ``min(raw, lag)`` failsafe. An
-operator reads the map to see the regions where composites earn their keep (positive headroom) and the regions where the
-lag/raw failsafe should be deployed instead (negative headroom, e.g. the extrapolated-base tail).
+The composite VALUE report (:mod:`_value_report`) answers "did the composite help, and per which GROUP?". This module answers the orthogonal question: bin the
+rows by a chosen REGIME AXIS -- base-value quantiles, a feature, a group-level score -- and per bin show the HEADROOM = how much the best achievable composite
+beats the ``min(raw, lag)`` failsafe. An operator reads the map to see the regions where composites earn their keep (positive headroom) and the regions where
+the lag/raw failsafe should be deployed instead (negative headroom, e.g. the extrapolated-base tail).
 
 Per bin (rows sorted then quantile-cut on ``axis_values``): RMSE(raw), RMSE(composite), RMSE(lag, if given), the winner
 (lowest RMSE), and ``headroom = (min(rmse_raw, rmse_lag) - rmse_composite) / min(rmse_raw, rmse_lag)`` -- positive means
@@ -16,12 +15,11 @@ The structured dict is JSON-serializable (no-data cells are ``None``, never NaN;
 rendered text is ASCII-only (Windows cp1251-safe).
 
 Performance (cProfile, 1M rows / 10 bins, ``_benchmarks/bench_regime_headroom.py``, best-of-5 full map ~193 ms): the two
-costs are the per-bin SSE reduction and the quantile binning. The reduction was A/B'd -- the fused ``numba.njit``
-single-pass kernel (:func:`_bin_stats_njit`) is ~12x faster than the four ``np.bincount`` passes (3.9 ms vs 47 ms at
-n=1M) because it folds the finite-select + counts + SSE(raw/comp/lag) into one sweep with no length-n squared-error
-temporaries, so it is the DEFAULT; :func:`_bin_stats_bincount` is the no-numba fallback. The remaining cost is the
-``np.quantile`` (partition, ~44 ms) + ``np.searchsorted`` (~42 ms) binning, both intrinsic to exact quantile-cut and
-already the fastest available exact primitives; verdict there: no actionable speedup.
+costs are the per-bin SSE reduction and the quantile binning. The reduction was A/B'd -- the fused ``numba.njit`` single-pass kernel (:func:`_bin_stats_njit`)
+is ~12x faster than the four ``np.bincount`` passes (3.9 ms vs 47 ms at n=1M) because it folds the finite-select + counts + SSE(raw/comp/lag) into one sweep
+with no length-n squared-error temporaries, so it is the DEFAULT; :func:`_bin_stats_bincount` is the no-numba fallback. The remaining cost is the
+``np.quantile`` (partition, ~44 ms) + ``np.searchsorted`` (~42 ms) binning, both intrinsic to exact quantile-cut and already the fastest available exact
+primitives; verdict there: no actionable speedup.
 """
 from __future__ import annotations
 
@@ -153,8 +151,7 @@ def regime_headroom_map(
     y_pred_composite
         Composite ``y_hat`` prediction, aligned with ``y``.
     y_pred_lag
-        Optional AR-failsafe / lag baseline. When given, the failsafe reference per bin is ``min(rmse_raw, rmse_lag)``;
-        otherwise it is ``rmse_raw`` alone.
+        Optional AR-failsafe / lag baseline. When given, the failsafe reference per bin is ``min(rmse_raw, rmse_lag)``; otherwise it is ``rmse_raw`` alone.
     axis_values
         The regime axis to bin by (base value, a feature, a group-level score). Quantile-binned. Required keyword.
     n_bins
@@ -170,9 +167,8 @@ def regime_headroom_map(
     Returns
     -------
     dict
-        JSON-serializable (``None`` for no-data cells, never NaN; serialize with ``sort_keys=True``). Keys: ``n_bins``
-        (realized), ``n_bins_requested``, ``n_rows`` (valid), ``has_lag``, ``help_rtol``, ``bins`` (list, ascending by
-        axis), and ``summary``. Render with :func:`render_regime_headroom_map`.
+        JSON-serializable (``None`` for no-data cells, never NaN; serialize with ``sort_keys=True``). Keys: ``n_bins`` (realized), ``n_bins_requested``, ``n_rows``
+        (valid), ``has_lag``, ``help_rtol``, ``bins`` (list, ascending by axis), and ``summary``. Render with :func:`render_regime_headroom_map`.
     """
     y = _as1d(y)
     raw = _as1d(y_pred_raw)
@@ -314,9 +310,8 @@ def _summarize(bins: list[dict], help_rtol: float) -> dict:
 
 
 def _empty_report(n_bins: int, has_lag: bool, help_rtol: float) -> dict:
-    """The zero-rows/zero-valid-bins report shape: same schema as a real report but with empty ``bins`` and an
-    all-``None`` summary, so downstream consumers (JSON serialization, ``render_regime_headroom_map``) never branch
-    on a missing key."""
+    """The zero-rows/zero-valid-bins report shape: same schema as a real report but with empty ``bins`` and an all-``None`` summary, so downstream consumers (JSON
+    serialization, ``render_regime_headroom_map``) never branch on a missing key."""
     return {
         "n_bins": 0,
         "n_bins_requested": int(n_bins),

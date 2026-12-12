@@ -1,14 +1,11 @@
 """Regression sensor for D1 P2 #7.
 
-``TrainingSplitConfig.bucket_stratify`` defaults to ``True`` and applies
-to ALL target types:
+``TrainingSplitConfig.bucket_stratify`` defaults to ``True`` and applies to ALL target types:
 - Classification: existing stratify-by-class path (already covered).
-- Regression: bin y into deciles (quartiles if n<5000), stratify by bin so
-  heavy-tail rows don't concentrate in val or test.
+- Regression: bin y into deciles (quartiles if n<5000), stratify by bin so heavy-tail rows don't concentrate in val or test.
 
-Combine with groups: when ``iterative-stratification`` is unavailable the
-group constraint wins (no per-row group leakage is the stronger invariant);
-INFO surfaces the precedence decision so the operator sees it.
+Combine with groups: when ``iterative-stratification`` is unavailable the group constraint wins (no per-row group leakage is the stronger invariant); INFO
+surfaces the precedence decision so the operator sees it.
 """
 
 from __future__ import annotations

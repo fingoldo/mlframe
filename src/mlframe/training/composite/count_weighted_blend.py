@@ -1,18 +1,15 @@
 """``CountWeightedBlendEnsemble``: blend an entity-specific model with a metadata/global model by observation count.
 
 Source: KKBox Music Recommendation Challenge 1st place -- "Allowing an offset for users between final
-representation and predicted results from metadata... model learns to rely more on user-embedding if data
-sufficient, more on metadata if not." A soft cold-start fallback: when an entity has few training
-observations, its own entity-specific model (an embedding, a per-entity submodel) is unreliable/overfit, so
-the prediction should lean on a metadata/global model instead; when an entity is well-observed, lean on the
-entity-specific model.
+representation and predicted results from metadata... model learns to rely more on user-embedding if data sufficient, more on metadata if not." A soft
+cold-start fallback: when an entity has few training observations, its own entity-specific model (an embedding, a per-entity submodel) is unreliable/overfit, so
+the prediction should lean on a metadata/global model instead; when an entity is well-observed, lean on the entity-specific model.
 
 Generalizes the additive-count smoothing formula already used for scalar target-encoding
 (``count / (count + k)``) to blend two FULL model outputs rather than just an encoded categorical value.
 
-Distinct from :class:`SimilarityBlendEnsemble` (this session's earlier addition): that class weights by
-embedding-distance similarity to the training set (a geometric "how close is this row to what we've seen"
-signal). This class weights by raw per-ENTITY observation COUNT (a frequency/data-sufficiency signal) --
+Distinct from :class:`SimilarityBlendEnsemble` (this session's earlier addition): that class weights by embedding-distance similarity to the training set (a
+geometric "how close is this row to what we've seen" signal). This class weights by raw per-ENTITY observation COUNT (a frequency/data-sufficiency signal) --
 different evidence source, same underlying "continuous blend, not a hard route" pattern.
 """
 from __future__ import annotations
@@ -43,24 +40,19 @@ class CountWeightedBlendEnsemble(RegressorMixin, BaseEstimator):
         sklearn-compatible estimator prototype fit on ``metadata_cols`` only (excluding ``entity_col`` and
         anything entity-specific) -- the "reliable fallback for sparse entities" generalist.
     entity_col
-        Column identifying the entity (used to count training observations per entity; NOT necessarily fed
-        to either estimator directly).
+        Column identifying the entity (used to count training observations per entity; NOT necessarily fed to either estimator directly).
     metadata_cols
         Columns ``global_estimator`` is fit/predicted on (default: every column except ``entity_col``).
     k
-        Smoothing constant in ``weight = count / (count + k)`` -- larger ``k`` requires more observations
-        before trusting the entity-specific model; smaller ``k`` trusts it sooner. Ignored (but still
-        stored, for ``get_params``/``sklearn`` clone compatibility) when ``auto_k`` is True.
+        Smoothing constant in ``weight = count / (count + k)`` -- larger ``k`` requires more observations before trusting the entity-specific model; smaller ``k``
+        trusts it sooner. Ignored (but still stored, for ``get_params``/``sklearn`` clone compatibility) when ``auto_k`` is True.
     auto_k
-        Opt-in (default False, i.e. bit-identical to the original fixed-``k`` behavior when unused). When
-        True, ``k`` is *learned* at fit time: a small grid of candidate values (``k_grid``) is evaluated by
-        ``k_cv``-fold cross-validation on the training rows -- for each fold, ``entity_estimator`` and
-        ``global_estimator`` are cloned and refit on the fold's train split (with per-fold entity counts,
-        so no leakage of a row's own count into its own held-out weight), predictions on the held-out fold
-        are blended at every candidate ``k``, and the ``k`` with the lowest pooled held-out MSE across all
-        folds is kept as ``k_``. The final ``entity_model_``/``global_model_`` used at predict time are
-        still fit once on the FULL training data (as in the fixed-``k`` path) -- CV here only selects
-        ``k_``, it does not change what the deployed submodels are.
+        Opt-in (default False, i.e. bit-identical to the original fixed-``k`` behavior when unused). When True, ``k`` is *learned* at fit time: a small grid of
+        candidate values (``k_grid``) is evaluated by ``k_cv``-fold cross-validation on the training rows -- for each fold, ``entity_estimator`` and
+        ``global_estimator`` are cloned and refit on the fold's train split (with per-fold entity counts, so no leakage of a row's own count into its own held-out
+        weight), predictions on the held-out fold are blended at every candidate ``k``, and the ``k`` with the lowest pooled held-out MSE across all folds is kept as
+        ``k_``. The final ``entity_model_``/``global_model_`` used at predict time are still fit once on the FULL training data (as in the fixed-``k`` path) -- CV here
+        only selects ``k_``, it does not change what the deployed submodels are.
     k_grid
         Candidate values searched when ``auto_k`` is True (default: ``DEFAULT_K_GRID``, 1 to 200).
     k_cv
@@ -76,11 +68,9 @@ class CountWeightedBlendEnsemble(RegressorMixin, BaseEstimator):
         ``{entity_id: training row count}``, used to compute blend weights at predict time (an entity
         unseen at fit time gets count 0, i.e. weight 0 -- fully deferred to the global model).
     k_
-        The smoothing constant actually used at predict time: equal to ``k`` unless ``auto_k`` is True, in
-        which case it is the CV-selected value.
+        The smoothing constant actually used at predict time: equal to ``k`` unless ``auto_k`` is True, in which case it is the CV-selected value.
     k_cv_scores_
-        ``{k: pooled held-out MSE}`` for every candidate in ``k_grid``, set only when ``auto_k`` is True --
-        useful for diagnosing how sensitive the blend is to ``k``.
+        ``{k: pooled held-out MSE}`` for every candidate in ``k_grid``, set only when ``auto_k`` is True -- useful for diagnosing how sensitive the blend is to ``k``.
     """
 
     def __init__(

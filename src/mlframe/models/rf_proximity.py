@@ -1,15 +1,13 @@
 """Random-forest proximity as an exposed similarity/distance metric + Breiman's outlier measure (PZAD rf lecture).
 
-The random-forest lecture (Дьяконов 2020, slides 2-3, 34) frames RF as a near-universal method that also yields a
-LEARNED SIMILARITY: "чем чаще 2 объекта попадают в один лист, тем они ближе" — the Breiman (2001) proximity
-``prox(i, j) = (1/n_trees) * #{trees where i and j land in the same leaf}``. Unlike a fixed metric it is supervised
-(driven by whatever the forest split on) and needs no feature scaling, so it powers RF-based clustering, MDS,
-missing-value imputation and outlier detection — the "+/- кластеризация: можно построить метрику" cell of slide 2.
+The random-forest lecture (Дьяконов 2020, slides 2-3, 34) frames RF as a near-universal method that also yields a LEARNED SIMILARITY: "чем чаще 2 объекта
+попадают в один лист, тем они ближе" — the Breiman (2001) proximity ``prox(i, j) = (1/n_trees) * #{trees where i and j land in the same leaf}``. Unlike a fixed
+metric it is supervised (driven by whatever the forest split on) and needs no feature scaling, so it powers RF-based clustering, MDS, missing-value imputation
+and outlier detection — the "+/- кластеризация: можно построить метрику" cell of slide 2.
 
-This is DISTINCT from ``feature_engineering.transformer.rf_proximity`` (which uses boosting-leaf co-occurrence to
-weight a per-row TARGET AGGREGATE as a feature): here we expose the full N x N proximity MATRIX as a reusable metric
-plus ``rf_outlier_measure`` — for the unsupervised clustering/anomaly use case, not feature creation. ``sklearn`` has
-neither (only the raw ``estimator.apply``). The proximity is O(n^2) in memory, so ``rf_proximity_matrix`` guards on a
+This is DISTINCT from ``feature_engineering.transformer.rf_proximity`` (which uses boosting-leaf co-occurrence to weight a per-row TARGET AGGREGATE as a
+feature): here we expose the full N x N proximity MATRIX as a reusable metric plus ``rf_outlier_measure`` — for the unsupervised clustering/anomaly use case,
+not feature creation. ``sklearn`` has neither (only the raw ``estimator.apply``). The proximity is O(n^2) in memory, so ``rf_proximity_matrix`` guards on a
 ``max_n`` cap (pass a subsample for large data — the standard practice).
 """
 

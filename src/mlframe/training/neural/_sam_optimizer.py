@@ -1,9 +1,7 @@
-"""F-63 (2026-05-31): Sharpness-Aware Minimization (Foret et al. 2020,
-https://arxiv.org/abs/2010.01412).
+"""F-63 (2026-05-31): Sharpness-Aware Minimization (Foret et al. 2020, https://arxiv.org/abs/2010.01412).
 
-SAM modifies the standard "minimize the loss at the current weights"
-objective to "minimize the loss in the WORST-CASE neighbourhood of the
-current weights." Concretely, every SGD step becomes two passes:
+SAM modifies the standard "minimize the loss at the current weights" objective to "minimize the loss in the WORST-CASE neighbourhood of the current weights."
+Concretely, every SGD step becomes two passes:
 
     Step 1 (ascent / perturbation):
         L1 = loss(theta)
@@ -13,43 +11,32 @@ current weights." Concretely, every SGD step becomes two passes:
 
     Step 2 (descent at perturbed point):
         L2 = loss(theta_perturbed)
-        grad' = dL2/dtheta
-        theta = theta - lr * grad'
+        grad' = dL2/dtheta theta = theta - lr * grad'
         # (restore: theta = theta_perturbed - epsilon = theta_orig, then
         #  optimizer step from theta_orig using grad')
 
-The net effect is that the optimizer steps using a gradient evaluated
-at a "neighbouring" point, biasing the trajectory toward FLAT minima
-(low-curvature loss regions) which generalise better than sharp minima.
+The net effect is that the optimizer steps using a gradient evaluated at a "neighbouring" point, biasing the trajectory toward FLAT minima (low-curvature loss
+regions) which generalise better than sharp minima.
 
-Foret et al. 2020 measured +0.8-1.5% on ImageNet over SGD-momentum;
-follow-up work confirmed similar gains on tabular MLP (+0.3-0.7% in
-the Yandex 2025 benchmark) and ViT/CNN.
+Foret et al. 2020 measured +0.8-1.5% on ImageNet over SGD-momentum; follow-up work confirmed similar gains on tabular MLP (+0.3-0.7% in the Yandex 2025
+benchmark) and ViT/CNN.
 
 Cost: 2 forward + 2 backward per training step = ~2x train wall vs
-the base optimizer alone. Composition with cheap base optimizers
-(SGD-momentum, AdamW) amortizes well; composition with Muon's heavy
-Newton-Schulz orthogonalization makes the wrap pricier.
+the base optimizer alone. Composition with cheap base optimizers (SGD-momentum, AdamW) amortizes well; composition with Muon's heavy Newton-Schulz
+orthogonalization makes the wrap pricier.
 
 This module ships a clean implementation that:
-  1. Inherits from torch.optim.Optimizer so Lightning treats it as a
-     normal optimizer with state_dict round-trip support.
-  2. Forwards param_groups + state to the wrapped base so schedulers
-     and add_param_group work transparently.
-  3. Exposes first_step / second_step explicit calls for users who
-     want fine control (e.g. interleaving SAM with a custom training
-     loop); also a one-shot ``step(closure)`` that does both stages.
+  1. Inherits from torch.optim.Optimizer so Lightning treats it as a normal optimizer with state_dict round-trip support.
+  2. Forwards param_groups + state to the wrapped base so schedulers and add_param_group work transparently.
+  3. Exposes first_step / second_step explicit calls for users who want fine control (e.g. interleaving SAM with a custom training loop); also a one-shot
+     ``step(closure)`` that does both stages.
 
-Mlframe wiring: MLPTorchModel reads ``use_sam`` / ``sam_rho`` /
-``sam_adaptive`` hparams (defaults False / 0.05 / False). When
-use_sam=True, configure_optimizers wraps the base AdamW (or Muon, or
-whatever the user provided) in SAM. The Lightning training_step needs a
-closure-style call; we provide a Lightning-compatible ``optimizer_step``
-override hook documented in this module's caller.
+Mlframe wiring: MLPTorchModel reads ``use_sam`` / ``sam_rho`` / ``sam_adaptive`` hparams (defaults False / 0.05 / False). When use_sam=True,
+configure_optimizers wraps the base AdamW (or Muon, or whatever the user provided) in SAM. The Lightning training_step needs a closure-style call; we provide a
+Lightning-compatible ``optimizer_step`` override hook documented in this module's caller.
 
-Adaptive SAM (Kwon 2021): scales the perturbation per-parameter by
-that parameter's magnitude. ``sam_adaptive=True`` enables this; +0.2%
-additional lift on most settings.
+Adaptive SAM (Kwon 2021): scales the perturbation per-parameter by that parameter's magnitude. ``sam_adaptive=True`` enables this; +0.2% additional lift on most
+settings.
 """
 from __future__ import annotations
 
@@ -66,8 +53,7 @@ class SAM(Optimizer):
 
     Args:
         base_optimizer: An ALREADY-initialised optimizer (AdamW, SGD,
-            Muon, ...). SAM will call its ``step()`` after the perturbed
-            backward pass.
+            Muon, ...). SAM will call its ``step()`` after the perturbed backward pass.
         rho: Perturbation radius. Foret 2020 used 0.05 for ImageNet
             CNNs; 0.05-0.10 works on tabular MLP per follow-up papers.
         adaptive: When True, switch to Adaptive-SAM (Kwon 2021) which
@@ -75,12 +61,8 @@ class SAM(Optimizer):
             +0.2% over vanilla SAM at no extra cost.
 
     Notes on the Optimizer API:
-        We do NOT call ``super().__init__`` because we forward
-        ``param_groups`` to ``base_optimizer``. The standard Optimizer
-        init expects a param iterable + defaults; both already live on
-        the base. Lightning's optimizer-handling code calls
-        ``optimizer.param_groups`` / ``state`` / ``step`` -- we
-        intercept those.
+        We do NOT call ``super().__init__`` because we forward ``param_groups`` to ``base_optimizer``. The standard Optimizer init expects a param iterable + defaults;
+        both already live on the base. Lightning's optimizer-handling code calls ``optimizer.param_groups`` / ``state`` / ``step`` -- we intercept those.
     """
 
     def __init__(
@@ -96,8 +78,7 @@ class SAM(Optimizer):
         self.base_optimizer = base_optimizer
         self.rho = rho
         self.adaptive = adaptive
-        # Cache of pre-perturbation params (set by first_step, restored
-        # by second_step). Keyed by param id; values are detached clones.
+        # Cache of pre-perturbation params (set by first_step, restored by second_step). Keyed by param id; values are detached clones.
         self._param_backup: dict[int, torch.Tensor] = {}
         self.defaults = base_optimizer.defaults
 
@@ -155,8 +136,7 @@ class SAM(Optimizer):
         where epsilon = rho * grad / |grad|. Caller MUST have run a
         loss.backward() pass before this so each param.grad holds dL/dtheta.
 
-        After first_step, the user runs a SECOND forward + backward at
-        the perturbed weights, then calls ``second_step()``.
+        After first_step, the user runs a SECOND forward + backward at the perturbed weights, then calls ``second_step()``.
         """
         grad_norm = self._grad_norm()
         # Avoid div-by-zero: scale floor.
@@ -165,8 +145,7 @@ class SAM(Optimizer):
             for p in group["params"]:
                 if p.grad is None:
                     continue
-                # Backup the current param value so second_step can
-                # restore before stepping.
+                # Backup the current param value so second_step can restore before stepping.
                 self._param_backup[id(p)] = p.data.clone()
                 g = p.grad
                 e_w = (torch.pow(p.data, 2) if self.adaptive else 1.0) * g * scale.to(p.data.device)
@@ -176,10 +155,7 @@ class SAM(Optimizer):
 
     @torch.no_grad()
     def second_step(self, zero_grad: bool = False) -> None:
-        """Restore the pre-perturbation params, then run a single step
-        of the base optimizer using the gradient from the perturbed
-        forward+backward.
-        """
+        """Restore the pre-perturbation params, then run a single step of the base optimizer using the gradient from the perturbed forward+backward."""
         for group in self.base_optimizer.param_groups:
             for p in group["params"]:
                 if id(p) in self._param_backup:
@@ -191,13 +167,11 @@ class SAM(Optimizer):
 
     @torch.no_grad()
     def step(self, closure: Callable | None = None):
-        """One-shot SAM step. ``closure`` MUST be supplied and re-evaluate
-        the loss + backward; this method calls it twice (once at the
-        original params, once at the perturbed params).
+        """One-shot SAM step. ``closure`` MUST be supplied and re-evaluate the loss + backward; this method calls it twice (once at the original params, once at the
+        perturbed params).
 
-        Lightning's automatic optimization passes a closure that wraps
-        training_step and does not run it first -- so this is the right
-        entry point for the Lightning integration.
+        Lightning's automatic optimization passes a closure that wraps training_step and does not run it first -- so this is the right entry point for the Lightning
+        integration.
         """
         if closure is None:
             raise RuntimeError(

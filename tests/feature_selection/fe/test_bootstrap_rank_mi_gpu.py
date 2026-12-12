@@ -75,9 +75,8 @@ def test_small_column_blocks_and_a_device_fault_keep_the_result(monkeypatch):
 
 
 def test_a_genuine_oom_notes_the_shared_cooldown(monkeypatch):
-    """GPU11-13 follow-up: this call site adaptively shrinks its own block (pool_column_block) rather than
-    using the fe_gpu_has_vram_cushion pre-check, but can still OOM past that; a genuine cupy OutOfMemoryError
-    (not any other fault, e.g. the plain MemoryError the test above simulates) must arm the shared cooldown."""
+    """GPU11-13 follow-up: this call site adaptively shrinks its own block (pool_column_block) rather than using the fe_gpu_has_vram_cushion pre-check, but can still
+    OOM past that; a genuine cupy OutOfMemoryError (not any other fault, e.g. the plain MemoryError the test above simulates) must arm the shared cooldown."""
     pytest.importorskip("cupy")
     import cupy as cp
     from mlframe.feature_selection.filters import _bootstrap_rank_mi_gpu as gpu

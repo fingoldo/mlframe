@@ -1,7 +1,6 @@
-"""MODELS-14 (2026-08-05 audit): create_ctr_params's CrossEntropy check on ``params["loss_function"]`` must be
-exact-value membership, not a substring test. A bare string is iterable char-by-char in Python, so
-``"CrossEntropy" in "QueryCrossEntropy"`` is True (substring match) even though QueryCrossEntropy is a
-distinct loss function that DOES support TargetBorderCount.
+"""MODELS-14 (2026-08-05 audit): create_ctr_params's CrossEntropy check on ``params["loss_function"]`` must be exact-value membership, not a substring test. A bare
+string is iterable char-by-char in Python, so ``"CrossEntropy" in "QueryCrossEntropy"`` is True (substring match) even though QueryCrossEntropy is a distinct
+loss function that DOES support TargetBorderCount.
 """
 
 from __future__ import annotations

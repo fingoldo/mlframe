@@ -33,7 +33,8 @@ def _gpu_busy_percent() -> float:
 def sample_during(fn, interval: float = 0.5, hardware: "list | None" = None) -> "tuple[object, np.ndarray, np.ndarray, np.ndarray]":
     """Run ``fn()`` while sampling; returns ``(result, times, cpu_busy_percent_per_core (samples x cores), gpu_busy_percent)``.
 
-    A list passed as ``hardware`` is filled with one ``hardware_state.snapshot()`` per sample (GPU temperature, SM clock, throttle mask, CPU clock), for ``hardware_state.summarise_samples``."""
+    A list passed as ``hardware`` is filled with one ``hardware_state.snapshot()`` per sample (GPU temperature, SM clock, throttle mask, CPU clock), for ``hardware_state.summarise_samples``.
+    """
     import psutil
 
     times: list = []

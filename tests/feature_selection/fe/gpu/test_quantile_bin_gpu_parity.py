@@ -1,11 +1,9 @@
 """Selection-equivalence regression for the STRICT-resident GPU fast path of ``_mi_greedy_cmi_fe._quantile_bin``.
 
-The large-operand (n >= _GPU_QBIN_MIN_ROWS) equi-frequency binning of the gate-redundancy / subsumption /
-additive-fusion continuous columns routes to the device (reuse of ``_gpu_resident_discretize_codes``) under
-``fe_gpu_strict_resident_enabled()`` -- 6x at n=300k on the GTX 1050 Ti (synchronized bench). The codes feed
-MI/cardinality, so the bar is SELECTION-EQUIVALENCE (same number of occupied bins + a near-identical partition,
-not byte-identity): cp.percentile and np.quantile may round a quantile boundary differently, 1-offing a code at
-<~1e-5 of rows -- below the bin resolution.
+The large-operand (n >= _GPU_QBIN_MIN_ROWS) equi-frequency binning of the gate-redundancy / subsumption / additive-fusion continuous columns routes to the
+device (reuse of ``_gpu_resident_discretize_codes``) under ``fe_gpu_strict_resident_enabled()`` -- 6x at n=300k on the GTX 1050 Ti (synchronized bench). The
+codes feed MI/cardinality, so the bar is SELECTION-EQUIVALENCE (same number of occupied bins + a near-identical partition, not byte-identity): cp.percentile and
+np.quantile may round a quantile boundary differently, 1-offing a code at <~1e-5 of rows -- below the bin resolution.
 """
 
 from __future__ import annotations
@@ -60,10 +58,9 @@ def test_gpu_quantile_bin_selection_equivalent(nbins, kind):
 
 
 def test_gpu_quantile_bin_selection_equivalent_on_50pct_duplicate_rows():
-    """mrmr_audit_2026-07-20 edge_cases.md #127: exactly 50% of rows are exact duplicates of the
-    other 50% (a common upstream-join artifact) -- a much heavier tie-mass than the existing
-    'masspoint' fixture. Ties in the quantile-bin boundary computation are exactly where a CPU vs
-    GPU divergence in tie-breaking would first surface; must still be selection-equivalent."""
+    """mrmr_audit_2026-07-20 edge_cases.md #127: exactly 50% of rows are exact duplicates of the other 50% (a common upstream-join artifact) -- a much heavier tie-mass
+    than the existing 'masspoint' fixture. Ties in the quantile-bin boundary computation are exactly where a CPU vs GPU divergence in tie-breaking would first
+    surface; must still be selection-equivalent."""
     rng = np.random.default_rng(7)
     n_half = 60_000
     half = rng.standard_normal(n_half)

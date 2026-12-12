@@ -2,11 +2,10 @@
 
 Source: M5 Forecasting Accuracy 4th place -- "Not to use complex and recursive features ... Recursive
 features lead to error accumulation" -- instead partition the forecast horizon into blocks (e.g. weeks:
-F01-F07, F08-F14, ...) and train one model PER BLOCK, each predicting its own horizon steps directly from
-features available at the forecast origin (t=0) -- never from a PRIOR block's own predictions. This avoids
-the classic recursive-forecasting failure mode: a one-step-ahead model applied repeatedly, feeding each
-step's noisy prediction back in as the next step's lag feature, compounds error multiplicatively over the
-horizon (a small per-step bias/variance snowballs by horizon 14 into a large one).
+F01-F07, F08-F14, ...) and train one model PER BLOCK, each predicting its own horizon steps directly from features available at the forecast origin (t=0) --
+never from a PRIOR block's own predictions. This avoids the classic recursive-forecasting failure mode: a one-step-ahead model applied repeatedly, feeding each
+step's noisy prediction back in as the next step's lag feature, compounds error multiplicatively over the horizon (a small per-step bias/variance snowballs by
+horizon 14 into a large one).
 """
 from __future__ import annotations
 
@@ -36,19 +35,16 @@ class DirectMultiHorizonEnsemble(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     estimator_factory
-        Zero-arg callable returning a fresh unfitted estimator. Called once per horizon block; each block's
-        model is trained ONLY on that block's own horizon columns of ``Y``, never on another block's
-        predictions -- the defining property of the "direct" (non-recursive) multi-horizon strategy.
+        Zero-arg callable returning a fresh unfitted estimator. Called once per horizon block; each block's model is trained ONLY on that block's own horizon columns of
+        ``Y``, never on another block's predictions -- the defining property of the "direct" (non-recursive) multi-horizon strategy.
     horizon_blocks
-        Sequence of horizon-index groups, e.g. ``[[0,1,2,3,4,5,6], [7,8,9,10,11,12,13], ...]`` for
-        week-sized blocks over a 14-day horizon. Every index must appear in exactly one block. Required
-        unless ``auto_block_search=True``, in which case it may be left ``None`` and the block partition is
-        discovered by CV grid search instead.
+        Sequence of horizon-index groups, e.g. ``[[0,1,2,3,4,5,6], [7,8,9,10,11,12,13], ...]`` for week-sized blocks over a 14-day horizon. Every index must appear in
+        exactly one block. Required unless ``auto_block_search=True``, in which case it may be left ``None`` and the block partition is discovered by CV grid search
+        instead.
     auto_block_search
-        Opt-in. When ``True`` and ``horizon_blocks`` is ``None``, ``fit`` tries every contiguous-block-size
-        candidate in ``block_size_grid`` (K-fold CV pooled RMSE) and keeps the winner. Default behavior when
-        this flag is omitted (or ``horizon_blocks`` is given explicitly) is bit-for-bit unchanged from before
-        this feature existed -- ``horizon_blocks`` always wins when both are set.
+        Opt-in. When ``True`` and ``horizon_blocks`` is ``None``, ``fit`` tries every contiguous-block-size candidate in ``block_size_grid`` (K-fold CV pooled RMSE) and
+        keeps the winner. Default behavior when this flag is omitted (or ``horizon_blocks`` is given explicitly) is bit-for-bit unchanged from before this feature
+        existed -- ``horizon_blocks`` always wins when both are set.
     block_size_grid
         Candidate contiguous block sizes to try under auto search. Defaults to divisor-friendly sizes
         ``1, 2, 3, 4, 6, 8, 12`` capped at ``n_horizons``, plus ``n_horizons`` itself (single block).
@@ -61,22 +57,19 @@ class DirectMultiHorizonEnsemble(RegressorMixin, BaseEstimator):
         search then uses contiguous folds and drops the ``n_horizons - 1`` training rows next to each test block, so a validation target never appears
         as a training target. Default ``False`` keeps the shuffled folds.
     compute_block_diagnostics
-        Opt-in. When ``True``, after the final fit, extracts a per-block feature-importance vector
-        (``feature_importances_`` or ``coef_``, when the fitted estimator exposes one) and the cosine
-        similarity between each pair of horizon-adjacent blocks' importance vectors -- a high similarity
-        between neighbouring blocks suggests they could share one model (block too fine); a low similarity
-        within a block that spans genuinely distinct dynamics suggests it should be split (block too coarse).
+        Opt-in. When ``True``, after the final fit, extracts a per-block feature-importance vector (``feature_importances_`` or ``coef_``, when the fitted estimator
+        exposes one) and the cosine similarity between each pair of horizon-adjacent blocks' importance vectors -- a high similarity between neighbouring blocks
+        suggests they could share one model (block too fine); a low similarity within a block that spans genuinely distinct dynamics suggests it should be split (block
+        too coarse).
 
     Attributes
     ----------
     block_models_
         One fitted clone per block, in ``horizon_blocks_`` order.
     horizon_blocks_
-        The block partition actually used to fit -- either the caller-supplied ``horizon_blocks`` verbatim,
-        or the winning candidate from auto search.
+        The block partition actually used to fit -- either the caller-supplied ``horizon_blocks`` verbatim, or the winning candidate from auto search.
     block_search_report_
-        Only set when auto search ran: list of ``{"block_size": int, "n_blocks": int, "cv_rmse": float}``,
-        one entry per candidate, in ``block_size_grid`` order.
+        Only set when auto search ran: list of ``{"block_size": int, "n_blocks": int, "cv_rmse": float}``, one entry per candidate, in ``block_size_grid`` order.
     block_feature_importances_, block_importance_similarity_
         Only set when ``compute_block_diagnostics=True``: per-block importance vectors (``None`` entries for
         estimators exposing neither ``feature_importances_`` nor ``coef_``) and the list of cosine
@@ -225,8 +218,7 @@ class DirectMultiHorizonEnsemble(RegressorMixin, BaseEstimator):
         self.block_importance_similarity_ = similarities
 
     def fit(self, X: Any, Y: np.ndarray, sample_weight: Optional[np.ndarray] = None) -> "DirectMultiHorizonEnsemble":
-        """``Y``: ``(n, n_horizons)`` -- one column per forecast step, all measured from the SAME origin t=0
-        (never a previous block's prediction)."""
+        """``Y``: ``(n, n_horizons)`` -- one column per forecast step, all measured from the SAME origin t=0 (never a previous block's prediction)."""
         Y_arr = np.asarray(Y, dtype=np.float64)
         if Y_arr.ndim != 2:
             raise ValueError(f"Y must be 2-D (n, n_horizons), got shape {Y_arr.shape}")

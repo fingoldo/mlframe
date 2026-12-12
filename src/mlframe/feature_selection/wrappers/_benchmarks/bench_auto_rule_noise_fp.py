@@ -1,20 +1,13 @@
-"""biz_value measurement harness for the RFECV ``n_features_selection_rule='auto'``
-flat-curve / pure-noise false-positive-control fix.
+"""biz_value measurement harness for the RFECV ``n_features_selection_rule='auto'`` flat-curve / pure-noise false-positive-control fix.
 
-THE DEFECT: ``auto`` resolves to ``one_se_max`` which, on a statistically FLAT
-CV-vs-N curve (pure noise, where no feature count significantly beats the
-smallest), takes the LARGEST N in the 1-SE band -> lands at ~all features. That
-is a false-positive-control gap: a pure-noise input selects ~all columns.
+THE DEFECT: ``auto`` resolves to ``one_se_max`` which, on a statistically FLAT CV-vs-N curve (pure noise, where no feature count significantly beats the
+smallest), takes the LARGEST N in the 1-SE band -> lands at ~all features. That is a false-positive-control gap: a pure-noise input selects ~all columns.
 
-THE FIX (gated, default-on): in the ``auto`` branch, detect a flat curve --
-the best smoothed mean is within ~1 SE of the score at the SMALLEST evaluated N
-(i.e. no larger feature set is SE-significantly better than the minimum) -- and
-in that case resolve to ``one_se_min`` (parsimonious minimum). On a genuinely
-improving curve the best mean exceeds (min-N score + 1 SE), so ``auto`` stays
-``one_se_max`` and signal-recall is UNAFFECTED.
+THE FIX (gated, default-on): in the ``auto`` branch, detect a flat curve -- the best smoothed mean is within ~1 SE of the score at the SMALLEST evaluated N
+(i.e. no larger feature set is SE-significantly better than the minimum) -- and in that case resolve to ``one_se_min`` (parsimonious minimum). On a genuinely
+improving curve the best mean exceeds (min-N score + 1 SE), so ``auto`` stays ``one_se_max`` and signal-recall is UNAFFECTED.
 
-This harness measures the three gating scenarios across multiple seeds and
-reports the MAJORITY vote, comparing pre-fix vs post-fix. Run it directly:
+This harness measures the three gating scenarios across multiple seeds and reports the MAJORITY vote, comparing pre-fix vs post-fix. Run it directly:
 
     PYTHONPATH=src python src/mlframe/feature_selection/wrappers/_benchmarks/bench_auto_rule_noise_fp.py
 
@@ -34,20 +27,17 @@ On the three harness fixtures below the rule-resolution-layer reject LOOKED clea
 
 BUT two INDEPENDENT real-signal fixtures showed the gate rejecting RECOVERABLE signal -- a SIGNAL-RECALL REGRESSION:
   (R1) 6-informative multi-estimator MIN-AGGREGATION (knockoffs K3 fixture, n=400, p=12, 6 informative):
-       pre-fix one_se_max selects 12; attempted fix selects 0. The info6 subset scores +0.16 (well above the
-       -0.15 dummy) under min-aggregation, but the FULL 12-feature set sits at/below the dummy, and RFECV's search
-       early-exits at {0, 12} BEFORE ever evaluating info6 -- so the gate (seeing only {0, 12}) rejects.
+       pre-fix one_se_max selects 12; attempted fix selects 0. The info6 subset scores +0.16 (well above the -0.15 dummy) under min-aggregation, but the FULL
+       12-feature set sits at/below the dummy, and RFECV's search early-exits at {0, 12} BEFORE ever evaluating info6 -- so the gate (seeing only {0, 12}) rejects.
   (R2) recency SAMPLE-WEIGHTED 2-feature (A predictive under the weighting): pre-fix selects 2; attempted fix selects 0.
        The 2-feature (A+B) weighted score is -1.70 (far below the -0.15 dummy) because B hurts under the weighting,
        but A-only would win -- again never explored before the {0, full} early-exit.
 
-ROOT CAUSE: RFECV's "all-features can't beat the no-features dummy" early-exit (_rfecv_fit_outer_loop.py ~351) stops
-the search at {N=0, N=full} on BOTH pure noise AND noise-diluted-but-recoverable signal. The two are therefore
-INDISTINGUISHABLE at the select_optimal_nfeatures_ rule-resolution layer -- any reject there sacrifices recoverable
-signal. Tightening the predicate to "best is SE-significantly WORSE than the dummy" did NOT separate them (R2's
--1.70 << dummy is MORE extreme than pure noise's -0.70, yet R2 has real signal). The only safe noise rejection
-requires the outer-loop search to actually EXPLORE smaller subsets before concluding (an outer-loop change, out of
-scope for a rule-resolution fix). Prod change REVERTED; see the bench-attempt-rejected note in
+ROOT CAUSE: RFECV's "all-features can't beat the no-features dummy" early-exit (_rfecv_fit_outer_loop.py ~351) stops the search at {N=0, N=full} on BOTH pure
+noise AND noise-diluted-but-recoverable signal. The two are therefore INDISTINGUISHABLE at the select_optimal_nfeatures_ rule-resolution layer -- any reject
+there sacrifices recoverable signal. Tightening the predicate to "best is SE-significantly WORSE than the dummy" did NOT separate them (R2's -1.70 << dummy is
+MORE extreme than pure noise's -0.70, yet R2 has real signal). The only safe noise rejection requires the outer-loop search to actually EXPLORE smaller subsets
+before concluding (an outer-loop change, out of scope for a rule-resolution fix). Prod change REVERTED; see the bench-attempt-rejected note in
 wrappers/_rfecv_stability_select.py (select_optimal_nfeatures_, 'auto' branch).
 """
 from __future__ import annotations
@@ -84,13 +74,10 @@ def _weak_signal(n=400, p_signal=3, p_noise=12, seed=0):
     X_sig = rng.normal(size=(n, p_signal))
     X_noise = rng.normal(size=(n, p_noise))
     X = np.column_stack([X_sig, X_noise])
-    # GENUINELY-detectable low SNR: the 3 informative features carry a real but
-    # weak signal (coef 1.2, label-noise 1.2) that the estimator CAN extract --
-    # both the signal-only and all-features subsets beat the no-features dummy by
-    # >1 SE, so the CV curve is NOT flat. This is the critical no-regression
-    # guard: an over-aggressive parsimony rule that rejected this (flat-curve
-    # mis-classification) would sacrifice recoverable weak signal. Contrast with
-    # _pure_noise where the all-features subset CANNOT beat the dummy.
+    # GENUINELY-detectable low SNR: the 3 informative features carry a real but weak signal (coef 1.2, label-noise 1.2) that the estimator CAN extract -- both the
+    # signal-only and all-features subsets beat the no-features dummy by >1 SE, so the CV curve is NOT flat. This is the critical no-regression guard: an
+    # over-aggressive parsimony rule that rejected this (flat-curve mis-classification) would sacrifice recoverable weak signal. Contrast with _pure_noise where the
+    # all-features subset CANNOT beat the dummy.
     logit = 1.2 * X_sig.sum(axis=1) + 1.2 * rng.normal(size=n)
     y = (logit > 0).astype(np.int64)
     informative = list(range(p_signal))

@@ -1,25 +1,16 @@
-"""Wave 9.1 loop-iter-32 regression: DCD distance scores MUST stay in
-[0, 1] for the cluster-membership rule ``score > tau_cluster`` to be
-semantically valid.
+"""Wave 9.1 loop-iter-32 regression: DCD distance scores MUST stay in [0, 1] for the cluster-membership rule ``score > tau_cluster`` to be semantically valid.
 
 Pre-fix at ``_dynamic_cluster_discovery.py:341`` (sotoca_pla branch):
-the score formula ``max(0.0, 1.0 - d)`` clamped only the lower bound.
-When the target was highly informative about BOTH X_a and X_b
-(``I(X_a;Y) + I(X_b;Y) > I(X_a;X_b)`` - a common case for two
-target-informative features), ``d`` went negative and the score
-exceeded 1.0 (live demo: 1.5).
+the score formula ``max(0.0, 1.0 - d)`` clamped only the lower bound. When the target was highly informative about BOTH X_a and X_b (``I(X_a;Y) + I(X_b;Y) >
+I(X_a;X_b)`` - a common case for two target-informative features), ``d`` went negative and the score exceeded 1.0 (live demo: 1.5).
 
 Effect: the cluster-membership test ``score > tau_cluster`` then
-triggered for ANY ``tau_cluster`` in [0, 1] including the default 0.7.
-sotoca_pla was DESIGNED to detect target-informative redundancy
-clusters but was instead falsely pruning the exact features it should
-have surfaced.
+triggered for ANY ``tau_cluster`` in [0, 1] including the default 0.7. sotoca_pla was DESIGNED to detect target-informative redundancy clusters but was instead
+falsely pruning the exact features it should have surfaced.
 
 Severity: P1 (silent over-pruning on the target-informative case).
 
-Fix at line 341: ``max(0.0, min(1.0, 1.0 - d))``. Parallel parity fix
-at iter-23 VI branch (line 289) - same defensive upper clamp against
-FP noise.
+Fix at line 341: ``max(0.0, min(1.0, 1.0 - d))``. Parallel parity fix at iter-23 VI branch (line 289) - same defensive upper clamp against FP noise.
 """
 
 from __future__ import annotations
@@ -62,8 +53,7 @@ def test_sotoca_pla_clamps_to_one_on_target_informative_pair():
     )
     score = pair_su(state, 0, 1, entropy_cache=None, factors_data=fd, factors_nbins=fn)
     assert 0.0 <= score <= 1.0
-    # Identical-to-target pair must give the MAX similarity (1.0),
-    # not a phantom 1.5+.
+    # Identical-to-target pair must give the MAX similarity (1.0), not a phantom 1.5+.
     assert score >= 0.99
 
 
@@ -84,9 +74,7 @@ def test_sotoca_pla_independent_pair_low_score():
 
 
 def test_vi_clamp_upper_bound():
-    """Parity check: VI branch (iter 23) also defensively clamps to
-    [0, 1] against numerical FP noise.
-    """
+    """Parity check: VI branch (iter 23) also defensively clamps to [0, 1] against numerical FP noise."""
     from mlframe.feature_selection.filters._dynamic_cluster_discovery import pair_su
 
     rng = np.random.default_rng(2)
@@ -101,9 +89,7 @@ def test_vi_clamp_upper_bound():
 
 @pytest.mark.parametrize("distance", ["su", "vi", "sotoca_pla"])
 def test_all_distances_unit_interval_invariant(distance):
-    """Across distance modes the score MUST stay in [0, 1] for the
-    cluster-membership rule to be semantically meaningful.
-    """
+    """Across distance modes the score MUST stay in [0, 1] for the cluster-membership rule to be semantically meaningful."""
     from mlframe.feature_selection.filters._dynamic_cluster_discovery import pair_su
 
     rng = np.random.default_rng(3)

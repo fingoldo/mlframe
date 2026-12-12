@@ -1,12 +1,10 @@
 """MAKE-OR-BREAK probe for cross-fit recipe warm-start prior (backlog idea #20).
 
 Question: on bootstrap-overlapping subsamples (the CV/partial_fit case), does
-seeding the per-pair polynomial CMA-ES with the PRIOR FOLD'S surviving
-coefficients reduce iters-to-converge + wall-time vs the existing
-ALS+canonical warm-start, WITHOUT changing which coefficients win?
+seeding the per-pair polynomial CMA-ES with the PRIOR FOLD'S surviving coefficients reduce iters-to-converge + wall-time vs the existing ALS+canonical
+warm-start, WITHOUT changing which coefficients win?
 
-This probes the inner optimiser directly (the load-bearing cost) before any
-production plumbing, so we know if there is a win to harvest at all.
+This probes the inner optimiser directly (the load-bearing cost) before any production plumbing, so we know if there is a win to harvest at all.
 """
 import sys, time
 import numpy as np
@@ -18,10 +16,8 @@ from mlframe.feature_selection.filters import _hermite_fe_optimise as OPT
 
 
 def make_pair_target(n, seed):
-    """Non-monotone-inner pair target: y depends on a NON-MONOTONE warp of a
-    times b. This is the regime where the CMA actually has to search (a plain
-    mul of identity operands cannot represent it), so warm-start has something
-    to save. Returns x_a, x_b, y (binary)."""
+    """Non-monotone-inner pair target: y depends on a NON-MONOTONE warp of a times b. This is the regime where the CMA actually has to search (a plain mul of identity
+    operands cannot represent it), so warm-start has something to save. Returns x_a, x_b, y (binary)."""
     rng = np.random.default_rng(seed)
     a = rng.normal(size=n)
     b = rng.normal(size=n)
@@ -44,9 +40,8 @@ OPT._run_cma_search_batch = _wrapped_batch
 
 
 def run_one(a, b, y, prior_seeds=None, n_trials=300):
-    """Run optimise_hermite_pair; optionally inject prior coefficient seeds via
-    the module-level hook used by the production warm-start prior. Returns
-    (HermiteResult, n_evals, wall_s)."""
+    """Run optimise_hermite_pair; optionally inject prior coefficient seeds via the module-level hook used by the production warm-start prior. Returns (HermiteResult,
+    n_evals, wall_s)."""
     _LAST["n_evals"] = None
     t0 = time.perf_counter()
     res = optimise_hermite_pair(
@@ -134,9 +129,8 @@ def main():
 
 
 def main_cprofile():
-    """cProfile the WARM path so we can confirm the prior-seed lookup + clip +
-    inject is cheap relative to the optimiser it feeds (and the DEFAULT-OFF
-    no-fire path costs ~0)."""
+    """cProfile the WARM path so we can confirm the prior-seed lookup + clip + inject is cheap relative to the optimiser it feeds (and the DEFAULT-OFF no-fire path
+    costs ~0)."""
     import cProfile, pstats, io
     N = 4000
     a0, b0, y0 = make_pair_target(N, seed=0)
@@ -154,8 +148,7 @@ def main_cprofile():
     ps.print_stats(15)
     print("\n=== cPROFILE (WARM path, 5 fits) top-15 cumulative ===")
     print(s.getvalue())
-    # Isolate the injection-block cost: it is a handful of numpy ops per degree.
-    # Default-OFF (cross_fit_prior_seeds=None) skips it entirely -> ~0.
+    # Isolate the injection-block cost: it is a handful of numpy ops per degree. Default-OFF (cross_fit_prior_seeds=None) skips it entirely -> ~0.
 
 
 if __name__ == "__main__":

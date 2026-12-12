@@ -31,9 +31,8 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # DEGENERATE-PAIR |corr| threshold. A prospective pair is DEGENERATE when its winning
-# composite is numerically ~= a SINGLE one of its own (warped) operands - the other operand's transform
-# collapsed to ~constant so the binary op is just a re-wrap of one source and adds NO genuine joint
-# information (e.g. ``mul(prewarp(b),prewarp(a__L2))`` where ``prewarp(b)`` is ~constant -> the column is
+# composite is numerically ~= a SINGLE one of its own (warped) operands - the other operand's transform collapsed to ~constant so the binary op is just a re-wrap
+# of one source and adds NO genuine joint information (e.g. ``mul(prewarp(b),prewarp(a__L2))`` where ``prewarp(b)`` is ~constant -> the column is
 # essentially ``prewarp(a__L2)`` ~= a**2). Such a pair keeps |corr|~=1.0 with that one operand, clears the
 # joint-prevalence gate, and DISPLACES the clean single-source univariate basis (a__L2). A GENUINE 2-var
 # pair (a/b, a*b) has |corr| well below this with EITHER single operand, so the bar leaves it untouched.
@@ -120,14 +119,10 @@ def _score_one_pair_gpu_fused_done(_gpu_fused_done, combs, vars_transformations,
                         # nor recorded as a candidate; only columns below ``i`` are ever read, so the column ``i`` it would have taken needs no write.
                         log_throttle(logger, "pairs_score_transform_final_failed", logging.ERROR, "Error when performing %s", bin_func, exc_info=True)
                     else:
-                        # DEFER the NaN/inf scrub to ONE vectorised pass over the packed
-                        # buffer slice [:, :i] below (was a per-column ``nan_to_num`` here:
-                        # K tiny 50k-element isposinf/isneginf calls per pair -> profiled at
-                        # 16.5s / 5834 calls on the 5-feat x 50000-row repro, pure serial
-                        # numpy dispatch with the cores idle). ``nan_to_num`` is elementwise
-                        # so scrubbing the whole [:, :i] block at once is byte-identical to
-                        # scrubbing each column as it is written, and runs one C loop over a
-                        # contiguous (n x K) buffer instead of K strided ones.
+                        # DEFER the NaN/inf scrub to ONE vectorised pass over the packed buffer slice [:, :i] below (was a per-column ``nan_to_num`` here:
+                        # K tiny 50k-element isposinf/isneginf calls per pair -> profiled at 16.5s / 5834 calls on the 5-feat x 50000-row repro, pure serial numpy dispatch with the cores
+                        # idle). ``nan_to_num`` is elementwise so scrubbing the whole [:, :i] block at once is byte-identical to scrubbing each column as it is written, and runs one C
+                        # loop over a contiguous (n x K) buffer instead of K strided ones.
                         _local_times[bin_func_name] = _local_times.get(bin_func_name, 0.0) + (timer() - start)
                         _batch_candidates.append((transformations_pair, bin_func_name, i, _uses_pw))
                         i += 1
@@ -138,10 +133,8 @@ def _score_one_pair_gpu_fused_done(_gpu_fused_done, combs, vars_transformations,
         if _staged:
             rows_to_columns_into(_stage[:_staged], final_transformed_vals, i - _staged)
 
-        # Phase 1b: ONE vectorised NaN/inf scrub over every materialised column
-        # [:, :i] (replaces the per-column ``nan_to_num`` removed above). Elementwise
-        # -> byte-identical to the per-column scrub; one contiguous-block C pass.
-        # SKIPPED on the GPU fused path (the kernel scrubs NaN/inf inline - bit-identical).
+        # Phase 1b: ONE vectorised NaN/inf scrub over every materialised column [:, :i] (replaces the per-column ``nan_to_num`` removed above). Elementwise ->
+        # byte-identical to the per-column scrub; one contiguous-block C pass. SKIPPED on the GPU fused path (the kernel scrubs NaN/inf inline - bit-identical).
         if i > 0:
             scrub_nonfinite(final_transformed_vals[:, :i])
     return i
@@ -203,25 +196,19 @@ def _score_one_pair_non_analytic_branch_su(_fe_gpu_discretize_enabled, final_tra
 def _score_one_pair_fe_mi_arr_none(_fe_mi_arr, _disc_2d, final_transformed_vals, i, quantization_nbins, _code_dtype, discretize_2d_quantile_batch, serial_main_thread):
     """Block of _score_one_pair starting at ``if _fe_mi_arr is None:``."""
     if _fe_mi_arr is None:
-        # ``_disc_2d`` may ALREADY be the codes from the GPU FUSED materialise+bin path
-        # (Phase 1 above) - in that case skip re-binning (the fused kernel produced the
-        # SAME codes ``gpu_discretize_codes_host`` would). Only bin here when it is None.
-        # GPU BINNING: the per-pair Phase-2 binning gets the SAME dedicated
-        # binning crossover the chunk path now uses. ``gpu_discretize_codes_host`` is
-        # bit-identical to the CPU njit binning (verified maxdiff 0) and 17-24x faster at
-        # n=100k; it was previously reachable here ONLY through the full ``gpu_pairs_fe_mi``
-        # path (declined on the non-analytic branch -> CPU njit). Any GPU failure falls back
-        # to the CPU discretise below (never a regression; selection bit-identical).
+        # ``_disc_2d`` may ALREADY be the codes from the GPU FUSED materialise+bin path (Phase 1 above) - in that case skip re-binning (the fused kernel produced the SAME
+        # codes ``gpu_discretize_codes_host`` would). Only bin here when it is None. GPU BINNING: the per-pair Phase-2 binning gets the SAME dedicated binning crossover
+        # the chunk path now uses. ``gpu_discretize_codes_host`` is bit-identical to the CPU njit binning (verified maxdiff 0) and 17-24x faster at n=100k; it was
+        # previously reachable here ONLY through the full ``gpu_pairs_fe_mi`` path (declined on the non-analytic branch -> CPU njit). Any GPU failure falls back to the
+        # CPU discretise below (never a regression; selection bit-identical).
         if _disc_2d is None:
             try:
                 from mlframe.feature_selection.filters._feature_engineering_pairs._pairs_core import _fe_gpu_binning_enabled
                 if _fe_gpu_binning_enabled(final_transformed_vals.shape[0], i):
                     from mlframe.feature_selection.filters._gpu_resident_fe import gpu_discretize_codes_host
-                    # defer_host_fill: the codes flow straight into _dispatch_batch_mi_with_noise_gate,
-                    # whose resident-CUDA gate consumes the DEVICE codes in place (take_resident_codes)
-                    # and only triggers the lazy host fill (ensure_host_codes_filled) on a host-reading
-                    # branch. Skips the (n, K) codes D2H - the fit's single largest - whenever the
-                    # resident gate is the consumer. Bit-identical (host buffer, if read, == device.get()).
+                    # defer_host_fill: the codes flow straight into _dispatch_batch_mi_with_noise_gate, whose resident-CUDA gate consumes the DEVICE codes in place
+                    # (take_resident_codes) and only triggers the lazy host fill (ensure_host_codes_filled) on a host-reading branch. Skips the (n, K) codes D2H - the fit's single
+                    # largest - whenever the resident gate is the consumer. Bit-identical (host buffer, if read, == device.get()).
                     _disc_2d = gpu_discretize_codes_host(
                         final_transformed_vals[:, :i], int(quantization_nbins), dtype=_code_dtype,
                         defer_host_fill=True,
@@ -233,13 +220,11 @@ def _score_one_pair_fe_mi_arr_none(_fe_mi_arr, _disc_2d, final_transformed_vals,
             _disc_2d = discretize_2d_quantile_batch(
                 final_transformed_vals[:, :i], n_bins=quantization_nbins,
                 dtype=_code_dtype,
-                # OPT-A extension: same main-thread parallel searchsorted
-                # gate as the chunk + marginal-uplift discretise - byte-identical
-                # column-prange twin when serial_main_thread (no joblib nest).
+                # OPT-A extension: same main-thread parallel searchsorted gate as the chunk + marginal-uplift discretise - byte-identical column-prange twin when
+                # serial_main_thread (no joblib nest).
                 parallel=_fe_use_parallel_kernels(i, serial_main_thread),
-                # The ``np.nan_to_num(..., copy=False)`` directly above scrubbed this exact
-                # buffer slice, so the per-call ``np.isnan().any()`` scan inside the discretiser
-                # is guaranteed-False wasted work; skip it (bit-identical on a NaN-free buffer).
+                # The ``np.nan_to_num(..., copy=False)`` directly above scrubbed this exact buffer slice, so the per-call ``np.isnan().any()`` scan inside the discretiser is
+                # guaranteed-False wasted work; skip it (bit-identical on a NaN-free buffer).
                 assume_finite=True,
             )
     return _disc_2d
@@ -265,19 +250,13 @@ def _score_one_pair_monotone_equivalent_warp_scores(_pw_corr, _clean_corr, best_
     """Block of _score_one_pair starting at ``if _should_demote_prewarp(_pw_corr, _clean_corr):``."""
     if _should_demote_prewarp(_pw_corr, _clean_corr):
         best_config, best_mi = best_nonprewarp_config, best_nonprewarp_mi
-        # The single-best emission path (below) does NOT read ``best_config``
-        # directly - it rebuilds the leaders band from ``var_pairs_perf`` and
-        # re-picks via ``_select_single_best`` whose PRIMARY key is exact target
-        # MI, so a prewarp form that beats the clean form by an MI EPSILON would be
-        # re-selected and the usability tie-break (gated on EQUAL MI) would never
-        # engage. So CAP every prewarp-using config's recorded MI at just-below the
-        # best clean-form MI: it stays in the leaders band (so its column can still
-        # be emitted if the model wants a tree-friendly twin via multi-emit) but can
-        # no longer OUT-RANK the clean library form on the primary key, and the
-        # already-wired ``_leader_usability`` tie-break then picks the clean leg. A
+        # The single-best emission path (below) does NOT read ``best_config`` directly - it rebuilds the leaders band from ``var_pairs_perf`` and re-picks via
+        # ``_select_single_best`` whose PRIMARY key is exact target MI, so a prewarp form that beats the clean form by an MI EPSILON would be re-selected and the
+        # usability tie-break (gated on EQUAL MI) would never engage. So CAP every prewarp-using config's recorded MI at just-below the best clean-form MI: it stays in
+        # the leaders band (so its column can still be emitted if the model wants a tree-friendly twin via multi-emit) but can no longer OUT-RANK the clean library form
+        # on the primary key, and the already-wired ``_leader_usability`` tie-break then picks the clean leg. A
         # prewarp form with genuine |corr| uplift (the non-monotone intended case)
-        # never reaches here (the ``_pw_corr < _clean_corr*1.05`` guard above fails),
-        # so its MI rank is untouched and it keeps winning.
+        # never reaches here (the ``_pw_corr < _clean_corr*1.05`` guard above fails), so its MI rank is untouched and it keeps winning.
         _pw_cap = best_nonprewarp_mi * 0.999
         for _cfg in list(var_pairs_perf.keys()):
             _ctp = _cfg[0]
@@ -303,8 +282,7 @@ def _score_one_pair_mi_threshold_ratio_fix(fe_mm_debias_prevalence, pair_mi, bes
         from mlframe.feature_selection.filters._feature_engineering_pairs._pairs_gates import _occupied_k, mm_debiased_prevalence_ratio
         _n_rows = len(classes_y)
         _k_y = int(shape_of(freqs_y)[0])
-        # Engineered winner occupied-K: discretise its CONTINUOUS column (the buffer
-        # column ``best_config[2]``) with the SAME quantiser the MI was scored under.
+        # Engineered winner occupied-K: discretise its CONTINUOUS column (the buffer column ``best_config[2]``) with the SAME quantiser the MI was scored under.
         _k_eng = quantization_nbins
         try:
             _win_codes = discretize_array(
@@ -315,9 +293,8 @@ def _score_one_pair_mi_threshold_ratio_fix(fe_mm_debias_prevalence, pair_mi, bes
         except Exception as e:
             log_throttle(logger, "pairs_score.occupied_k", logging.WARNING, "pair scoring: the occupied-K computation failed (%s), the nominal quantization_nbins is used for the MI threshold", e)
             _k_eng = quantization_nbins
-        # 2-D joint occupied-K of the raw operands (bit-identical discretise to the
-        # pair_mi compute); fall back to nominal ``nbins^2`` if either operand is
-        # missing an identity transform.
+        # 2-D joint occupied-K of the raw operands (bit-identical discretise to the pair_mi compute); fall back to nominal ``nbins^2`` if either operand is missing an
+        # identity transform.
         _ca = _operand_discretized(raw_vars_pair[0])
         _cb = _operand_discretized(raw_vars_pair[1])
         if _ca is not None and _cb is not None:
@@ -343,8 +320,7 @@ def _score_one_pair_uplift_fires_prewarp_config(_prewarp_active, _passes_joint_g
         and best_prewarp_mi >= best_nonprewarp_mi * float(prewarp_uplift_threshold)
     ):
         _prewarp_accept = True
-        # Promote the prewarp winner to the pair's winner so the standard
-        # leading-features / single-best materialisation path emits it.
+        # Promote the prewarp winner to the pair's winner so the standard leading-features / single-best materialisation path emits it.
         best_config, best_mi = best_prewarp_config, best_prewarp_mi
         if verbose:
             messages.append(
@@ -366,17 +342,15 @@ def _score_one_pair_warp_spec_round_trip(_passes_joint_gate, _prewarp_accept, be
         )
         _joint_ratio = best_nonprewarp_mi / pair_mi
         _uplift_ratio = (best_nonprewarp_mi / _max_operand_marginal) if _max_operand_marginal > 0.0 else 0.0
-        # HW-robust two-tier joint-recovery floor (see the constants above): a genuine
-        # same-signal pair clears EITHER the strict joint floor on its own OR is a clear-synergy
-        # pair (high uplift) that clears the relaxed base floor. A cross-signal artefact clears
-        # neither, so a small cross-HW MI perturbation cannot flip it into the support.
+        # HW-robust two-tier joint-recovery floor (see the constants above): a genuine same-signal pair clears EITHER the strict joint floor on its own OR is a
+        # clear-synergy pair (high uplift) that clears the relaxed base floor. A cross-signal artefact clears neither, so a small cross-HW MI perturbation cannot flip it
+        # into the support.
         _joint_recovery_ok = _joint_ratio >= _FE_MARGINAL_UPLIFT_STRICT_JOINT_RATIO or (
             _uplift_ratio >= _FE_MARGINAL_UPLIFT_SYNERGY_UPLIFT and _joint_ratio >= _FE_MARGINAL_UPLIFT_MIN_JOINT_RATIO
         )
         if _max_operand_marginal > 0.0 and best_nonprewarp_mi >= _max_operand_marginal * _FE_MARGINAL_UPLIFT_MIN_RATIO and _joint_recovery_ok:
             _marginal_uplift_accept = True
-            # Promote the best non-prewarp form so the standard single-best
-            # materialisation path emits a recipe-replayable winner.
+            # Promote the best non-prewarp form so the standard single-best materialisation path emits a recipe-replayable winner.
             best_config, best_mi = best_nonprewarp_config, best_nonprewarp_mi
             if verbose:
                 messages.append(
@@ -437,9 +411,8 @@ def _score_one_pair_side(_tp2, vars_transformations, transformed_vars, _abs_corr
         _opk = _tp2[_side] if isinstance(_tp2, (tuple, list)) and len(_tp2) > _side else None
         if _opk is not None and _opk in vars_transformations:
             _ov = operand_column(transformed_vars, vars_transformations[_opk])
-            # One-pass njit correlation (bit-equivalent to the previous
-            # nan_to_num-then-np.corrcoef - see _abs_corr_zerofill_njit's docstring)
-            # instead of 2 full-array nan_to_num allocations + a 2x2 corrcoef matrix.
+            # One-pass njit correlation (bit-equivalent to the previous nan_to_num-then-np.corrcoef - see _abs_corr_zerofill_njit's docstring) instead of 2 full-array
+            # nan_to_num allocations + a 2x2 corrcoef matrix.
             _r = _abs_corr_zerofill_njit(_win_vals_crit, np.asarray(_ov, dtype=_crit_np_dtype()))
             _max_single_op_corr = max(_max_single_op_corr, _r)
     return _max_single_op_corr

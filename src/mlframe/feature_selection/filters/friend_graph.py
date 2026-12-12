@@ -2,34 +2,25 @@
 
 mRMR's greedy front-loading can let a "universal soldier" feature win an early
 slot: it carries no unique information about the target, but it is correlated
-with so many genuine predictors that it out-scores them while the selected set
-is still small (every conditioning variable lowers its conditional MI, yet it
-stays ahead because it overlaps with everything). Such a feature is handy for
-cheap approximate models but distracts the strongest models with noise.
+with so many genuine predictors that it out-scores them while the selected set is still small (every conditioning variable lowers its conditional MI, yet it
+stays ahead because it overlaps with everything). Such a feature is handy for cheap approximate models but distracts the strongest models with noise.
 
 This module renders the selected set as a "friend graph" for diagnosis:
 
 * node = feature; node size = its entropy ``H(X)``;
 * edge = pairwise mutual information ``I(X_a; X_b)`` (width + color);
-* arrow direction = asymmetric dependency (the uncertainty coefficient
-  ``I/H``): the arrow points from the explaining feature to the one whose
-  entropy is more explained;
-* node color: green = unique knowledge, red = suspected redundant sink /
-  aggregator, yellow = middling.
+* arrow direction = asymmetric dependency (the uncertainty coefficient ``I/H``): the arrow points from the explaining feature to the one whose entropy is more
+  explained;
+* node color: green = unique knowledge, red = suspected redundant sink / aggregator, yellow = middling.
 
-A feature is flagged red when it shares a large fraction of its own entropy
-with neighbors AND those neighbors collectively carry more *unique* target
-information than the feature itself adds - i.e. the friends know more about the
-target than the node does, so it is mostly an aggregator. The conditional
+A feature is flagged red when it shares a large fraction of its own entropy with neighbors AND those neighbors collectively carry more *unique* target
+information than the feature itself adds - i.e. the friends know more about the target than the node does, so it is mostly an aggregator. The conditional
 quantity ``I(Y; X_j | X_i)`` is computed via the chain rule
-``I((X_i, X_j); Y) - I(X_i; Y)`` so the whole module needs only the plug-in
-``mi`` estimator (no extra kernels).
+``I((X_i, X_j); Y) - I(X_i; Y)`` so the whole module needs only the plug-in ``mi`` estimator (no extra kernels).
 
-The compute layer reuses the information-theory kernels in :mod:`info_theory`
-and the discretized factor matrix already built during ``MRMR.fit``. Rendering
-goes through the declarative ``mlframe.reporting`` system (a single
-``NetworkPanelSpec``), so the same graph yields interactive plotly HTML and a
-static image with no bespoke plotting code.
+The compute layer reuses the information-theory kernels in :mod:`info_theory` and the discretized factor matrix already built during ``MRMR.fit``. Rendering
+goes through the declarative ``mlframe.reporting`` system (a single ``NetworkPanelSpec``), so the same graph yields interactive plotly HTML and a static image
+with no bespoke plotting code.
 """
 
 from __future__ import annotations
@@ -93,9 +84,8 @@ class FriendGraph:
     def to_meta(self, *, max_nodes_in_meta: int = 200) -> Dict[str, Any]:
         """Compact, JSON-serializable summary for ``meta_info``.
 
-        Rounds floats and keeps only the fields a reviewer needs; the full graph
-        (positions, every edge) is reconstructable on demand from a re-fit, so it
-        is intentionally not persisted here.
+        Rounds floats and keeps only the fields a reviewer needs; the full graph (positions, every edge) is reconstructable on demand from a re-fit, so it is
+        intentionally not persisted here.
         """
         counts = {"green": 0, "red": 0, "yellow": 0}
         for n in self.nodes:
@@ -145,10 +135,8 @@ def _node_entropy(factors_data, idx, factors_nbins, entropy_cache, dtype) -> flo
     return h
 
 # ----------------------------------------------------------------------------
-# Reusable MI primitives (shared with the cluster-aggregate FE step, which needs
-# the SAME feature-feature edge metric + significance floor + redundancy criterion
-# to discover correlated reflection clusters). Factored out of build_friend_graph
-# so both call one implementation.
+# Reusable MI primitives (shared with the cluster-aggregate FE step, which needs the SAME feature-feature edge metric + significance floor + redundancy criterion
+# to discover correlated reflection clusters). Factored out of build_friend_graph so both call one implementation.
 # ----------------------------------------------------------------------------
 
 def node_relevance(factors_data: np.ndarray, idx: int, target: np.ndarray, factors_nbins: np.ndarray, dtype: type = np.int32) -> float:
@@ -156,21 +144,15 @@ def node_relevance(factors_data: np.ndarray, idx: int, target: np.ndarray, facto
     return float(mi(factors_data, np.array([idx], dtype=np.int64), target, factors_nbins, dtype=dtype))
 
 def _joint_entropy_2vars(factors_data, a, b, factors_nbins, dtype=np.int32) -> float:
-    """H(X_a, X_b) in nats - the joint half of I(X_a; X_b). Split out so the
-    O(k^2) edge pass can reuse already-computed per-node marginals H(X_a),
-    H(X_b) (mi() otherwise recomputes both marginals on EVERY edge - 2 of its
-    3 merge_vars passes are redundant when the caller already has them).
+    """H(X_a, X_b) in nats - the joint half of I(X_a; X_b). Split out so the O(k^2) edge pass can reuse already-computed per-node marginals H(X_a), H(X_b) (mi()
+    otherwise recomputes both marginals on EVERY edge - 2 of its 3 merge_vars passes are redundant when the caller already has them).
 
     iter (2026-06-08 wasted-work sweep): the single per-edge ``merge_vars`` this
-    used to call builds a length-n ``final_classes`` array + a lookup-table remap
-    pass, then the result feeds STRAIGHT into ``entropy`` - the array, the remap,
-    and entropy's ``freqs[freqs > 0]`` / ``log(freqs) * freqs`` temporaries are all
-    allocated-then-discarded for a single scalar. ``joint_entropy_2var`` fuses the
-    histogram->entropy reduction with NONE of that per-edge waste, at BIT-IDENTICAL
-    numerics (verified max-abs-diff 0.0 vs ``entropy(merge_vars(...)[1])`` over 960
-    cases; test_joint_entropy_2var.py). The GPU friend-graph twin
-    (``friend_graph_gpu._friend_graph_cpu_stats``) consumes this SAME helper, so its
-    CPU-reference bit-identity contract is preserved (the value is unchanged).
+    used to call builds a length-n ``final_classes`` array + a lookup-table remap pass, then the result feeds STRAIGHT into ``entropy`` - the array, the remap, and
+    entropy's ``freqs[freqs > 0]`` / ``log(freqs) * freqs`` temporaries are all allocated-then-discarded for a single scalar. ``joint_entropy_2var`` fuses the
+    histogram->entropy reduction with NONE of that per-edge waste, at BIT-IDENTICAL numerics (verified max-abs-diff 0.0 vs ``entropy(merge_vars(...)[1])`` over 960
+    cases; test_joint_entropy_2var.py). The GPU friend-graph twin (``friend_graph_gpu._friend_graph_cpu_stats``) consumes this SAME helper, so its CPU-reference
+    bit-identity contract is preserved (the value is unchanged).
     """
     return float(joint_entropy_2var(factors_data, int(a), int(b), int(factors_nbins[a]), int(factors_nbins[b])))
 
@@ -181,12 +163,9 @@ def pairwise_mi_edge(factors_data: np.ndarray, a: int, b: int, factors_nbins: np
     independent features (the plug-in MI is biased upward by ~the G-test chi-square expectation).
 
     iter469: when the caller passes the pre-computed marginal entropies
-    ``h_a = H(X_a)`` and ``h_b = H(X_b)``, MI is recovered as
-    ``H(X_a) + H(X_b) - H(X_a, X_b)`` and only the joint entropy is computed -
-    1 merge_vars pass instead of mi()'s 3. Bit-identical to the mi() path
-    (same merge_vars + entropy plug-in estimator; the marginals ARE what
-    build_friend_graph already computed via _node_entropy). Falls back to the
-    full mi() when marginals aren't supplied (cluster-aggregate callers).
+    ``h_a = H(X_a)`` and ``h_b = H(X_b)``, MI is recovered as ``H(X_a) + H(X_b) - H(X_a, X_b)`` and only the joint entropy is computed - 1 merge_vars pass instead
+    of mi()'s 3. Bit-identical to the mi() path (same merge_vars + entropy plug-in estimator; the marginals ARE what build_friend_graph already computed via
+    _node_entropy). Falls back to the full mi() when marginals aren't supplied (cluster-aggregate callers).
     """
     if h_a is not None and h_b is not None:
         h_ab = _joint_entropy_2vars(factors_data, a, b, factors_nbins, dtype=dtype)
@@ -196,12 +175,9 @@ def pairwise_mi_edge(factors_data: np.ndarray, a: int, b: int, factors_nbins: np
     else:
         m = float(mi(factors_data, np.array([a], dtype=np.int64), np.array([b], dtype=np.int64), factors_nbins, dtype=dtype))
     na, nb = int(factors_nbins[a]), int(factors_nbins[b])
-    # INVARIANT (audit friend-graph-7): ``n_samples`` here MUST equal the row
-    # count that ``merge_vars``/``mi`` normalised the entropies/MI by (i.e.
-    # ``len(factors_data)``). The G-test significance floor below mixes the
-    # MI value (a per-row-normalised nats quantity) with this n; if a caller
-    # ever passes a different n the floor silently mis-scales. The sole caller
-    # passes ``factors_data.shape[0]``, so they coincide - keep it that way.
+    # INVARIANT (audit friend-graph-7): ``n_samples`` here MUST equal the row count that ``merge_vars``/``mi`` normalised the entropies/MI by (i.e.
+    # ``len(factors_data)``). The G-test significance floor below mixes the MI value (a per-row-normalised nats quantity) with this n; if a caller ever passes a
+    # different n the floor silently mis-scales. The sole caller passes ``factors_data.shape[0]``, so they coincide - keep it that way.
     floor = max(mi_eps, edge_significance * (na - 1) * (nb - 1) / (2.0 * max(1, int(n_samples))))
     return m if m > floor else None
 
@@ -209,11 +185,9 @@ def _apply_edge_floor(m, a, b, factors_nbins, n_samples, mi_eps=1e-6, edge_signi
     """Apply ``pairwise_mi_edge``'s finite-sample significance floor to a PRE-COMPUTED
     raw edge MI ``m`` (e.g. the bit-identical GPU value ``H_a + H_b - H_ab`` clamped >=0).
 
-    Returns ``m`` if it clears the floor, else ``None`` - the IDENTICAL keep/drop rule as
-    ``pairwise_mi_edge``, just without recomputing the MI (the GPU already produced it).
-    ``m is None`` (pair absent from the GPU result - should not happen for an in-``sel``
-    pair) is treated as "no edge". The floor formula is duplicated verbatim from
-    ``pairwise_mi_edge`` so the two paths can never diverge in their gating threshold.
+    Returns ``m`` if it clears the floor, else ``None`` - the IDENTICAL keep/drop rule as ``pairwise_mi_edge``, just without recomputing the MI (the GPU already
+    produced it). ``m is None`` (pair absent from the GPU result - should not happen for an in-``sel`` pair) is treated as "no edge". The floor formula is
+    duplicated verbatim from ``pairwise_mi_edge`` so the two paths can never diverge in their gating threshold.
     """
     if m is None:
         return None
@@ -233,9 +207,8 @@ def neighbor_unique_target(
 ) -> tuple[float, List[Tuple[int, float]]]:
     """Sum_j I(Y; X_j | X_i) over neighbors via the chain rule ``I((X_i,X_j);Y) - I(X_i;Y)``.
 
-    Returns ``(total_unique, [(j, cmi_raw), ...])``. Large total => neighbors carry target info beyond X_i
-    (friend-graph "sink"); small total => neighbors are noisy copies of the same signal (a reflection
-    cluster the aggregate step wants).
+    Returns ``(total_unique, [(j, cmi_raw), ...])``. Large total => neighbors carry target info beyond X_i (friend-graph "sink"); small total => neighbors are noisy
+    copies of the same signal (a reflection cluster the aggregate step wants).
 
     The per-neighbor value carried in ``detail`` is the RAW chain-rule CMI (it may be slightly negative from plug-in finite-sample noise - the joint estimate over the
     (X_i, X_j) cells carries more positive bias than the marginal I(X_i;Y), so a true-zero CMI fluctuates around 0). Only the ``total_unique`` AGGREGATE is clamped at 0
@@ -243,11 +216,10 @@ def neighbor_unique_target(
     silently zeroed every noisy-but-real positive neighbor and could leave a red node flagged-but-unprunable (no justifier survived the clamp); keeping the raw sign in
     ``detail`` lets ``prune_by_friend_graph`` recognise a weakly-positive justifier instead of discarding it.
 
-    ``cached_MIs`` (optional, keyed by the order-independent ``(min(i,j), max(i,j))`` pair): the joint
-    ``I((X_i,X_j);Y)`` is symmetric in ``i``/``j``, so when the caller iterates suspects and both ``i``
-    and ``j`` are suspects that are each other's neighbors, this value is computed twice (once per side)
-    without the cache. Threading a dict shared across the caller's suspect loop makes the second side a
-    lookup instead of a recompute - bit-identical (same ``mi()`` value, just reused).
+    ``cached_MIs`` (optional, keyed by the order-independent ``(min(i,j), max(i,j))`` pair): the joint ``I((X_i,X_j);Y)`` is symmetric in ``i``/``j``, so when the
+    caller iterates suspects and both ``i`` and ``j`` are suspects that are each other's neighbors, this value is computed twice (once per side) without the cache.
+    Threading a dict shared across the caller's suspect loop makes the second side a lookup instead of a recompute - bit-identical (same ``mi()`` value, just
+    reused).
     """
     detail: List[Tuple[int, float]] = []
     total_unique = 0.0
@@ -267,13 +239,11 @@ def neighbor_unique_target(
 def _inf_fs_centrality(sel: List[int], edges: List[FriendGraphEdge]) -> Dict[int, float]:
     """Roffo et al. 2017 (ICCV) Infinite Feature Selection score on the MI-weighted friend-graph adjacency.
 
-    Sums the (convergent) geometric series of walks of every length: ``S = sum_{r>=1} alpha^r A^r
-    = (I - alpha*A)^-1 - I`` where ``A`` is the symmetric nonnegative MI-edge adjacency and
-    ``alpha = 0.5 / lambda_max(A)`` guarantees convergence (``lambda_max`` is ``A``'s spectral radius,
-    a symmetric nonneg matrix's largest eigenvalue by Perron-Frobenius). A node's score is its row sum
-    of ``S`` - total (decayed) influence over paths of all lengths, not just its immediate neighbors,
-    which is what distinguishes this from a plain weighted-degree centrality. Row-sums are min-max
-    normalized to ``[0, 1]`` so the score is comparable across differently-sized selected sets.
+    Sums the (convergent) geometric series of walks of every length: ``S = sum_{r>=1} alpha^r A^r = (I - alpha*A)^-1 - I`` where ``A`` is the symmetric nonnegative
+    MI-edge adjacency and ``alpha = 0.5 / lambda_max(A)`` guarantees convergence (``lambda_max`` is ``A``'s spectral radius, a symmetric nonneg matrix's largest
+    eigenvalue by Perron-Frobenius). A node's score is its row sum of ``S`` - total (decayed) influence over paths of all lengths, not just its immediate neighbors,
+    which is what distinguishes this from a plain weighted-degree centrality. Row-sums are min-max normalized to ``[0, 1]`` so the score is comparable across
+    differently-sized selected sets.
 
     Returns an empty dict for <2 nodes or an all-zero adjacency (nothing to rank).
     """
@@ -299,9 +269,8 @@ def _inf_fs_centrality(sel: List[int], edges: List[FriendGraphEdge]) -> Dict[int
     return {v: float(normalized[idx_of[v]]) for v in sel}
 
 def _layout(sel: List[int], edges: List[FriendGraphEdge], seed) -> Dict[int, Tuple[float, float]]:
-    """Node positions via networkx ``spring_layout`` (force-directed); deterministic
-    circular fallback when networkx is absent so the build never blocks on an
-    optional dependency."""
+    """Node positions via networkx ``spring_layout`` (force-directed); deterministic circular fallback when networkx is absent so the build never blocks on an optional
+    dependency."""
     if not sel:
         return {}
     if len(sel) == 1:
@@ -351,25 +320,17 @@ def build_friend_graph(
 ) -> FriendGraph:
     """Build the friend graph for ``selected_vars`` over the discretized matrix.
 
-    Parameters mirror ``MRMR.fit`` internals: ``factors_data`` is the binned
-    integer matrix from ``categorize_dataset``; ``target_indices`` are the
-    target column(s). Edges and the conditional garbage criterion use the
-    plug-in ``mi`` estimator over that matrix.
+    Parameters mirror ``MRMR.fit`` internals: ``factors_data`` is the binned integer matrix from ``categorize_dataset``; ``target_indices`` are the target
+    column(s). Edges and the conditional garbage criterion use the plug-in ``mi`` estimator over that matrix.
 
-    ``max_nodes`` guards the O(k^2) edge pass: above it, only node-level stats
-    are computed (no edges, no classification beyond entropy/relevance) and a
-    warning is logged. True higher-order "unique information" is intractable at
-    hundreds-to-thousands of features / 100+ lags; the neighbor-aggregated
+    ``max_nodes`` guards the O(k^2) edge pass: above it, only node-level stats are computed (no edges, no classification beyond entropy/relevance) and a warning is
+    logged. True higher-order "unique information" is intractable at hundreds-to-thousands of features / 100+ lags; the neighbor-aggregated
     ``sum_j I(Y; X_j | X)`` is the practical proxy this graph reports.
 
-    ``gpu_backend`` controls the GPU acceleration of the O(k^2) pairwise-MI edge
-    pass + the k node entropy/relevance stats (``friend_graph_gpu``): ``None``
-    (default) dispatches via the per-host kernel_tuning cache keyed by ``(k, n)``
-    and falls back to CPU when no GPU / not chosen; ``"cpu"`` forces the legacy
-    CPU edge pass; ``"cupy"`` / ``"cuda"`` force a GPU backend. The GPU path is
-    BIT-IDENTICAL: the GPU does only the integer joint/marginal counting, the
-    entropy + every keep/drop decision (significance floor, ADC direction,
-    garbage classification) stay on the bit-exact CPU path.
+    ``gpu_backend`` controls the GPU acceleration of the O(k^2) pairwise-MI edge pass + the k node entropy/relevance stats (``friend_graph_gpu``): ``None``
+    (default) dispatches via the per-host kernel_tuning cache keyed by ``(k, n)`` and falls back to CPU when no GPU / not chosen; ``"cpu"`` forces the legacy CPU
+    edge pass; ``"cupy"`` / ``"cuda"`` force a GPU backend. The GPU path is BIT-IDENTICAL: the GPU does only the integer joint/marginal counting, the entropy +
+    every keep/drop decision (significance floor, ADC direction, garbage classification) stay on the bit-exact CPU path.
     """
     sel = [int(v) for v in selected_vars]
     target = np.asarray(target_indices, dtype=np.int64)
@@ -390,16 +351,13 @@ def build_friend_graph(
             len(sel), max_nodes,
         )
 
-    # GPU dispatch for the O(k^2) edge pass + the k node entropy/relevance stats.
-    # BIT-IDENTICAL (GPU does only integer counting; entropy + every keep/drop decision
-    # stay on the bit-exact CPU path). ``None`` -> per-host kernel_tuning dispatch (CPU
-    # fallback default); "cpu" -> force the legacy CPU pass; "cupy"/"cuda" -> force GPU.
-    # Skipped when the edge pass is skipped (max_nodes guard) - no O(k^2) cost to offload.
+    # GPU dispatch for the O(k^2) edge pass + the k node entropy/relevance stats. BIT-IDENTICAL (GPU does only integer counting; entropy + every keep/drop decision
+    # stay on the bit-exact CPU path). ``None`` -> per-host kernel_tuning dispatch (CPU fallback default); "cpu" -> force the legacy CPU pass; "cupy"/"cuda" -> force
+    # GPU. Skipped when the edge pass is skipped (max_nodes guard) - no O(k^2) cost to offload.
     gpu_stats = None
     gpu_stats = _dispatch_gpu_friend_stats(edges_skipped, gpu_backend, sel, factors_data, factors_nbins, target, dtype, gpu_stats)
 
-    # Per-node entropy + target relevance (from GPU stats when present, else CPU
-    # primitives). GPU H/rel are bit-identical to ``_node_entropy`` / ``node_relevance``.
+    # Per-node entropy + target relevance (from GPU stats when present, else CPU primitives). GPU H/rel are bit-identical to ``_node_entropy`` / ``node_relevance``.
     H, rel = _friend_node_stats(sel, gpu_stats, factors_data, factors_nbins, target, entropy_cache, dtype)
 
     edges: List[FriendGraphEdge] = []
@@ -418,10 +376,9 @@ def build_friend_graph(
         mi_eps, garbage_min_degree, garbage_unique_ratio, unique_max_degree,
     )
 
-    # Inf-FS (Roffo et al. 2017 ICCV) eigenvector-style centrality re-rank on the MI-weighted
-    # adjacency: a global structural score (walks of all lengths) the local degree/garbage
-    # heuristics above never compute. Diagnostic only - it does not change ``selected_vars``,
-    # just flags nodes whose influence on the rest of the selected set is negligible.
+    # Inf-FS (Roffo et al. 2017 ICCV) eigenvector-style centrality re-rank on the MI-weighted adjacency: a global structural score (walks of all lengths) the local
+    # degree/garbage heuristics above never compute. Diagnostic only - it does not change ``selected_vars``, just flags nodes whose influence on the rest of the
+    # selected set is negligible.
     centrality: Dict[int, float] = {}
     if compute_centrality and not edges_skipped:
         centrality = _inf_fs_centrality(sel, edges)
@@ -487,16 +444,12 @@ def _friend_edge_pass(
     n_samples = max(1, int(factors_data.shape[0]))
     gpu_edges = gpu_stats.edge_mi if (gpu_stats is not None) else None
     for a, b in combinations(sel, 2):
-        # Pairwise feature-feature MI gated by the finite-sample significance floor (see
-        # ``pairwise_mi_edge``): suppresses spurious links between independent features.
-        # iter469: pass the cached per-node marginals so the edge MI only
-        # computes the joint entropy (1 merge_vars vs mi()'s 3). On
-        # k selected features this drops the O(k^2) edge pass from
-        # 3*C(k,2) marginal+joint passes to C(k,2)+k.
+        # Pairwise feature-feature MI gated by the finite-sample significance floor (see ``pairwise_mi_edge``): suppresses spurious links between independent features.
+        # iter469: pass the cached per-node marginals so the edge MI only computes the joint entropy (1 merge_vars vs mi()'s 3). On k selected features this drops the
+        # O(k^2) edge pass from 3*C(k,2) marginal+joint passes to C(k,2)+k.
         #
-        # GPU path: the raw I(X_a; X_b) is the bit-identical GPU value
-        # (H_a + H_b - H_ab, clamped >=0); the SAME significance floor is then
-        # applied here so the keep/drop decision + topology are unchanged.
+        # GPU path: the raw I(X_a; X_b) is the bit-identical GPU value (H_a + H_b - H_ab, clamped >=0); the SAME significance floor is then applied here so the keep/drop
+        # decision + topology are unchanged.
         if gpu_edges is not None:
             m = _apply_edge_floor(
                 gpu_edges.get((a, b)), a, b, factors_nbins, n_samples,
@@ -510,8 +463,7 @@ def _friend_edge_pass(
             )
         if m is None:
             continue
-        # ADC / uncertainty-coefficient direction: arrow points to the more-explained
-        # node (larger I/H). The explainer is the lower-coefficient (higher-entropy) end.
+        # ADC / uncertainty-coefficient direction: arrow points to the more-explained node (larger I/H). The explainer is the lower-coefficient (higher-entropy) end.
         u_a = m / H[a] if H[a] > 0 else 0.0
         u_b = m / H[b] if H[b] > 0 else 0.0
         if u_a >= u_b:
@@ -545,8 +497,7 @@ def _friend_garbage_classify(
     # others (degree >= garbage_min_degree - "связан с множеством других"). Only
     # suspects pay the conditional-MI pass, which measures how much UNIQUE target
     # information their neighbors carry beyond them: sum_j I(Y; X_j | X_i). A suspect
-    # is flagged red when that exceeds its own relevance (its friends know more about
-    # the target than it adds - an aggregator). A node connected to at most
+    # is flagged red when that exceeds its own relevance (its friends know more about the target than it adds - an aggregator). A node connected to at most
     # unique_max_degree others carries non-shared knowledge and is green.
     neighbors_unique: Dict[int, float] = {i: 0.0 for i in sel}
     klass: Dict[int, str] = {}
@@ -556,9 +507,8 @@ def _friend_garbage_classify(
     for _t in np.asarray(target, dtype=np.int64).ravel():
         n_y_card *= int(factors_nbins[int(_t)])
     n_y_card = max(2, n_y_card)
-    # Shared across the whole suspect loop: I((X_i,X_j);Y) is symmetric, so when both i and j are
-    # suspects and neighbors of each other this cache turns the second side's computation into a
-    # lookup instead of a full mi() recompute (see neighbor_unique_target docstring).
+    # Shared across the whole suspect loop: I((X_i,X_j);Y) is symmetric, so when both i and j are suspects and neighbors of each other this cache turns the second
+    # side's computation into a lookup instead of a full mi() recompute (see neighbor_unique_target docstring).
     _joint_mi_cache: dict = {}
     for i in sel:
         if edges_skipped:
@@ -625,11 +575,9 @@ def _dispatch_gpu_friend_stats(edges_skipped, gpu_backend, sel, factors_data, fa
 def prune_by_friend_graph(graph: FriendGraph, selected_vars: Sequence[int], protect_indices: Sequence[int] = ()) -> Tuple[List[int], Dict[str, str]]:
     """Drop suspected-garbage features while protecting the cause of each removal.
 
-    Worst-first over red nodes: a red feature ``X`` is removed only when at least
-    one neighbor ``Z`` carries unique target information beyond it
+    Worst-first over red nodes: a red feature ``X`` is removed only when at least one neighbor ``Z`` carries unique target information beyond it
     (``I(Y; Z | X) > 0``), meaning ``X``'s contribution is recoverable through its
-    friends. Those justifying neighbors are then marked protected so a later
-    iteration never removes both the cause (``Z``) and the effect (``X``).
+    friends. Those justifying neighbors are then marked protected so a later iteration never removes both the cause (``Z``) and the effect (``X``).
 
     ``protect_indices``: cols-space indices never to prune (e.g. cluster-aggregate columns, which are
     correlated with all their members by construction and would otherwise be mis-flagged as sinks).

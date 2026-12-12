@@ -1,9 +1,8 @@
 """biz_value test for ``evaluation.triage_cv_delta``.
 
-The win: a CV delta of a given magnitude should be trusted when it comes from feature engineering but
-distrusted (flagged non-actionable) when it comes from hyperparameter tuning at the SAME magnitude -- per the
-Home-Credit writeup finding that FE-driven CV gains correlate with LB far more reliably than hyperparameter-
-driven gains of equal nominal size.
+The win: a CV delta of a given magnitude should be trusted when it comes from feature engineering but distrusted (flagged non-actionable) when it comes from
+hyperparameter tuning at the SAME magnitude -- per the Home-Credit writeup finding that FE-driven CV gains correlate with LB far more reliably than
+hyperparameter-driven gains of equal nominal size.
 """
 
 from __future__ import annotations
@@ -68,16 +67,14 @@ def test_triage_cv_delta_invalid_change_source_raises():
 
 
 def test_biz_val_triage_cv_delta_history_stabilises_the_band_and_holds_the_nominal_rate():
-    """The win from pooling: a single call estimates the noise scale from one set of ``n_folds`` differences, so
-    its band swings wildly call to call (measured coefficient of variation ~0.41 at ``n_folds=4``). A
-    ``CVDeltaHistory`` pools that variance evidence across calls and converges on the true scale, giving a band
+    """The win from pooling: a single call estimates the noise scale from one set of ``n_folds`` differences, so its band swings wildly call to call (measured
+    coefficient of variation ~0.41 at ``n_folds=4``). A ``CVDeltaHistory`` pools that variance evidence across calls and converges on the true scale, giving a band
     ~22x more stable (CV ~0.008-0.019) -- while both paths hold the nominal false-positive rate on NULL deltas.
 
-    This test previously asserted that history LOWERS the false-positive rate below the single-call path, with
-    both measured around 0.21-0.27 against a nominal alpha of 0.05. That gap was an artefact of two defects in
-    the band itself, both since fixed: a normal quantile applied to a standard error estimated from 4 folds, and
-    a one-mean band applied to a difference of two means. With those corrected both paths sit at alpha, so
-    "lower false positives" is no longer the honest claim to make for pooling -- stability of the estimate is.
+    This test previously asserted that history LOWERS the false-positive rate below the single-call path, with both measured around 0.21-0.27 against a nominal
+    alpha of 0.05. That gap was an artefact of two defects in the band itself, both since fixed: a normal quantile applied to a standard error estimated from 4
+    folds, and a one-mean band applied to a difference of two means. With those corrected both paths sit at alpha, so "lower false positives" is no longer the
+    honest claim to make for pooling -- stability of the estimate is.
     """
     rng = np.random.default_rng(42)
     sigma = 0.01

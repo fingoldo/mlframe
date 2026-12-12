@@ -1,13 +1,11 @@
 """Bench: per-model-tier FS re-fit cost and the cheap-key support-cache win (A1-07).
 
-Within ONE target the suite trains several model tiers (linear / tree / neural), each cloning the unfitted
-selector and RE-FITTING it on the same logical feature set. A1-07 asks whether caching the selector's fitted
-support across tiers (keyed on a CHEAP stable token -- target id + selector-params hash + a cheap
+Within ONE target the suite trains several model tiers (linear / tree / neural), each cloning the unfitted selector and RE-FITTING it on the same logical
+feature set. A1-07 asks whether caching the selector's fitted support across tiers (keyed on a CHEAP stable token -- target id + selector-params hash + a cheap
 shape/columns signature, NEVER a full train_X content hash) saves meaningful time.
 
-This bench measures the wall-clock of N consecutive selector fits on the SAME (X, y) -- the per-tier pattern --
-both WITHOUT any cache (clone + fit each tier) and WITH a support reuse (fit once, reuse). It quantifies the
-saved time so the default is set from the measured benefit.
+This bench measures the wall-clock of N consecutive selector fits on the SAME (X, y) -- the per-tier pattern -- both WITHOUT any cache (clone + fit each tier)
+and WITH a support reuse (fit once, reuse). It quantifies the saved time so the default is set from the measured benefit.
 
 Run:
     python -m mlframe.feature_selection._benchmarks.bench_per_tier_fs_cache
@@ -16,13 +14,11 @@ Verdict (this machine): NO dedicated per-tier support cache added (SKIPPED, not 
   cold first fit:                                       62.2 s
   per-tier refit total over 3 tiers (MRMR _FIT_CACHE):  0.0177 s  (5.9 ms / tier)
   additional saving from a dedicated cheap-key cache:   0.0177 s
-MRMR already carries a process-wide CONTENT-keyed _FIT_CACHE (and the suite a content-keyed pre_pipeline cache),
-so the 2nd..Nth tier fit on the same (X, y) already replays in ~6 ms. A dedicated cheap-key support cache would
-save only ~18 ms/target on top of that -- not worth the added code + invalidation risk. Per the TB-frame rule we
-do NOT add a frame-content-hash cache; the existing _FIT_CACHE (keyed on a cheap content SIGNATURE + params, not
-a full byte hash) is the right mechanism and already in place. RFECV/BorutaShap lack an analogous fitted-support
-replay cache, but their per-tier cost is dominated by the inner CV refits that a support cache could legitimately
-skip -- a future item, tracked, not implemented here because no cheap key spans their polars/pandas tier inputs
+MRMR already carries a process-wide CONTENT-keyed _FIT_CACHE (and the suite a content-keyed pre_pipeline cache), so the 2nd..Nth tier fit on the same (X, y)
+already replays in ~6 ms. A dedicated cheap-key support cache would save only ~18 ms/target on top of that -- not worth the added code + invalidation risk. Per
+the TB-frame rule we do NOT add a frame-content-hash cache; the existing _FIT_CACHE (keyed on a cheap content SIGNATURE + params, not a full byte hash) is the
+right mechanism and already in place. RFECV/BorutaShap lack an analogous fitted-support replay cache, but their per-tier cost is dominated by the inner CV
+refits that a support cache could legitimately skip -- a future item, tracked, not implemented here because no cheap key spans their polars/pandas tier inputs
 without a content hash.
 """
 from __future__ import annotations

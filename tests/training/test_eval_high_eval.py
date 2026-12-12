@@ -1,16 +1,11 @@
 """Regression tests for the 2026-05-17 evaluation/diagnostics audit.
 
-H-EVA-01: ``_compute_quantile_baselines`` had two definitions in
-``dummy_baselines.py`` -- one imported from ``_dummy_baseline_compute`` and a
-duplicate further down the file shadowing it (F811-suppressed). The shadow
-copy was removed; this test pins the resolved symbol to the canonical
-module so the duplicate cannot silently return.
+H-EVA-01: ``_compute_quantile_baselines`` had two definitions in ``dummy_baselines.py`` -- one imported from ``_dummy_baseline_compute`` and a duplicate further
+down the file shadowing it (F811-suppressed). The shadow copy was removed; this test pins the resolved symbol to the canonical module so the duplicate cannot
+silently return.
 
-Wave 92 (2026-05-21): the canonical home moved from
-``_dummy_baseline_compute`` to the sibling file
-``_dummy_baseline_quantile`` (the original module re-exports). The
-identity check below still guards against shadowing because both
-modules expose the same underlying function object.
+Wave 92 (2026-05-21): the canonical home moved from ``_dummy_baseline_compute`` to the sibling file ``_dummy_baseline_quantile`` (the original module
+re-exports). The identity check below still guards against shadowing because both modules expose the same underlying function object.
 """
 
 from __future__ import annotations
@@ -23,10 +18,8 @@ def test_compute_quantile_baselines_resolves_to_canonical_module():
     from mlframe.training.baselines import dummy as dummy_baselines
 
     fn = dummy_baselines._compute_quantile_baselines
-    # Wave 92: canonical module is now the sibling split file; the original
-    # _dummy_baseline_compute re-exports for backward compat. Either path is
-    # acceptable but a local shadow def (mlframe.training.dummy_baselines)
-    # would be the bug we're guarding against.
+    # Wave 92: canonical module is now the sibling split file; the original _dummy_baseline_compute re-exports for backward compat. Either path is acceptable but a
+    # local shadow def (mlframe.training.dummy_baselines) would be the bug we're guarding against.
     assert fn.__module__ in (
         "mlframe.training.baselines._dummy_baseline_quantile",
         "mlframe.training.baselines._dummy_baseline_compute",
@@ -35,16 +28,13 @@ def test_compute_quantile_baselines_resolves_to_canonical_module():
 
 def test_compute_quantile_baselines_defined_only_in_compute_module():
     """Behavioural: the canonical definition lives in _dummy_baseline_compute
-    (and post-wave-92, in the _dummy_baseline_quantile sibling that the
-    compute module re-exports). The dummy_baselines module's symbol must be
-    the SAME function object as the one re-exported from
-    _dummy_baseline_compute -- not a wrapper, not a shadow.
+    (and post-wave-92, in the _dummy_baseline_quantile sibling that the compute module re-exports). The dummy_baselines module's symbol must be the SAME function
+    object as the one re-exported from _dummy_baseline_compute -- not a wrapper, not a shadow.
     """
     from mlframe.training.baselines import dummy as dummy_baselines
     from mlframe.training.baselines import _dummy_baseline_compute
 
-    # Identity: dummy_baselines._compute_quantile_baselines IS the function
-    # from the compute module - not a wrapper, not a shadow.
+    # Identity: dummy_baselines._compute_quantile_baselines IS the function from the compute module - not a wrapper, not a shadow.
     assert (
         dummy_baselines._compute_quantile_baselines is _dummy_baseline_compute._compute_quantile_baselines
     ), "dummy_baselines._compute_quantile_baselines was shadowed by a local def"

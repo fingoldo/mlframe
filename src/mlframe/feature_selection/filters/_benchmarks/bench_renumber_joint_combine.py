@@ -1,13 +1,10 @@
 """Microbench: fused `joint + c*mult` + refactorize njit kernel vs the
-two-step numpy-multiply-add + `_factorize_dense_njit` baseline in
-`_renumber_joint`.
+two-step numpy-multiply-add + `_factorize_dense_njit` baseline in `_renumber_joint`.
 
-`_renumber_joint` is ~23937 calls / 0.434s tottime in the scene-2500 MRMR
-profile; the dominant arities are 2-col (`(x,y)`, `(x,z)`, `(y,z)`) and 3-col.
+`_renumber_joint` is ~23937 calls / 0.434s tottime in the scene-2500 MRMR profile; the dominant arities are 2-col (`(x,y)`, `(x,z)`, `(y,z)`) and 3-col.
 Each extra column does a numpy `joint + c64*mult` (allocates 2 temp arrays:
-`c64*mult` and the sum) then a full `_factorize_dense_njit` pass. The fused
-kernel folds the multiply-add INTO the factorize loop -- no temporaries, one
-walk instead of (multiply + add + walk).
+`c64*mult` and the sum) then a full `_factorize_dense_njit` pass. The fused kernel folds the multiply-add INTO the factorize loop -- no temporaries, one walk
+instead of (multiply + add + walk).
 
 Run:
   PYTHONPATH=<worktree>/src python bench_renumber_joint_combine.py
@@ -41,8 +38,7 @@ def main():
         jb, mb = _combine_factorize_njit(j0, c1, mult0)
         if not (ma == mb):
             raise AssertionError((n, ma, mb))
-        # induced partition must match (first-seen labels can differ; here both
-        # are first-seen so they coincide)
+        # induced partition must match (first-seen labels can differ; here both are first-seen so they coincide)
         if not (np.array_equal(ja, jb)):
             raise AssertionError((n, "partition mismatch"))
 

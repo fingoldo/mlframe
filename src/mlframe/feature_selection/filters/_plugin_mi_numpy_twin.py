@@ -21,9 +21,9 @@ _BIN_CACHE_LOCK = threading.Lock()
 def quantile_bin_numpy(x: np.ndarray, n_bins: int) -> np.ndarray:
     """Equi-frequency rank bins of a 1-D array, identical to ``_quantile_bin_sorted_njit`` (stable sort, tie group -> first position's bin).
 
-    Results are cached by the content of ``x`` and ``n_bins`` (a BLAKE2 digest of the bytes): the batch MI path bins the same column
-    again across families (about a third of the binnings of the grouped_delta fuzz fit repeat an earlier column). A cache hit returns a
-    copy, so the stored array is never shared with a caller."""
+    Results are cached by the content of ``x`` and ``n_bins`` (a BLAKE2 digest of the bytes): the batch MI path bins the same column again across families (about a
+    third of the binnings of the grouped_delta fuzz fit repeat an earlier column). A cache hit returns a copy, so the stored array is never shared with a caller.
+    """
     n = x.shape[0]
     if n == 0:
         return np.empty(0, dtype=np.int32)

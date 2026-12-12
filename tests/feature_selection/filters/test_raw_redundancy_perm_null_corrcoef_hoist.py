@@ -1,9 +1,7 @@
 """Regression: the permutation-null in ``raw_retains_linear_signal_given_children``
-scores ``abs(corr(perm, ry))`` via a hoisted dot product instead of a per-iteration
-``np.corrcoef`` 2x2 rebuild. ``perm`` is a reordering of the raw residual (mean/std
-invariant) and ``ry`` is fixed, so the only varying term is the cross dot product;
-the result must stay bit-identical (FP reduction order, ~1e-17) to the legacy
-``np.corrcoef`` formulation, and the keep/drop verdict must not move.
+scores ``abs(corr(perm, ry))`` via a hoisted dot product instead of a per-iteration ``np.corrcoef`` 2x2 rebuild. ``perm`` is a reordering of the raw residual
+(mean/std invariant) and ``ry`` is fixed, so the only varying term is the cross dot product; the result must stay bit-identical (FP reduction order, ~1e-17) to
+the legacy ``np.corrcoef`` formulation, and the keep/drop verdict must not move.
 """
 
 from __future__ import annotations
@@ -52,8 +50,7 @@ def test_hoisted_perm_null_bit_identical_to_corrcoef(n: int) -> None:
 
 
 def test_keep_verdict_unchanged_with_private_linear_signal() -> None:
-    """A raw with genuine private linear signal toward y, not reproduced by a
-    non-monotone child, must be KEPT (the hoist preserves the decision)."""
+    """A raw with genuine private linear signal toward y, not reproduced by a non-monotone child, must be KEPT (the hoist preserves the decision)."""
     rng = np.random.default_rng(0)
     n = 4000
     raw = rng.standard_normal(n)
@@ -64,8 +61,7 @@ def test_keep_verdict_unchanged_with_private_linear_signal() -> None:
 
 
 def test_drop_verdict_unchanged_when_child_is_linear_equivalent() -> None:
-    """A raw whose linear signal is fully reproduced by a linear child carries no
-    private residual -> NOT retained."""
+    """A raw whose linear signal is fully reproduced by a linear child carries no private residual -> NOT retained."""
     rng = np.random.default_rng(1)
     n = 4000
     raw = rng.standard_normal(n)
@@ -75,11 +71,10 @@ def test_drop_verdict_unchanged_when_child_is_linear_equivalent() -> None:
 
 
 def test_heldout_ridge_r2_separates_good_from_lossy_feature_set() -> None:
-    """The downstream no-harm guard reverts a raw-redundancy DROP when the KEPT set's held-out Ridge R^2 falls
-    below the raw-only baseline. This pins the guard's core discriminator: the held-out Ridge probe must score
-    a linearly-faithful raw set materially ABOVE a linearly-lossy engineered replacement. ``b**3`` is monotone
-    in ``b`` (so the rank-MI/CMI drop verdict deems it a subsumer) but is NOT a linear equivalent -- exactly the
-    prewarp/product entanglement that harmed I4b/I5 on lognormal terrain."""
+    """The downstream no-harm guard reverts a raw-redundancy DROP when the KEPT set's held-out Ridge R^2 falls below the raw-only baseline. This pins the guard's core
+    discriminator: the held-out Ridge probe must score a linearly-faithful raw set materially ABOVE a linearly-lossy engineered replacement. ``b**3`` is monotone in
+    ``b`` (so the rank-MI/CMI drop verdict deems it a subsumer) but is NOT a linear equivalent -- exactly the prewarp/product entanglement that harmed I4b/I5 on
+    lognormal terrain."""
     rng = np.random.default_rng(3)
     n = 4000
     b = rng.standard_normal(n)
@@ -89,8 +84,7 @@ def test_heldout_ridge_r2_separates_good_from_lossy_feature_set() -> None:
     r_lossy = _heldout_ridge_r2([a, b**3], y)  # linearly-lossy replacement of b
     assert r_raw is not None and r_lossy is not None
     assert r_raw > 0.9
-    # The lossy set is materially worse -> a drop that replaced raw b with b**3 would fall below raw-only by
-    # more than the guard's epsilon and be reverted.
+    # The lossy set is materially worse -> a drop that replaced raw b with b**3 would fall below raw-only by more than the guard's epsilon and be reverted.
     assert r_lossy < r_raw - 0.05
     # Degenerate inputs return None (guard leaves the drop unchanged): too few rows, constant y.
     assert _heldout_ridge_r2([a[:10], b[:10]], y[:10]) is None

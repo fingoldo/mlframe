@@ -1,7 +1,6 @@
 """The kernel-smoothed percentile is the same whatever block size builds its (query, reference) matrix.
 
-The matrix used to be built whole, n_query x n_oof floats. It is now built in query blocks; a tiny block budget must give the same
-percentiles as one block.
+The matrix used to be built whole, n_query x n_oof floats. It is now built in query blocks; a tiny block budget must give the same percentiles as one block.
 """
 
 from __future__ import annotations

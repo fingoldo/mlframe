@@ -40,9 +40,8 @@ def _generate_mlp_accuracy_classification_trunk_downstream(numerical_embedding, 
             raise ValueError(f"Unknown numerical_embedding={numerical_embedding!r}; " "supported: 'plr' (Periodic-Linear-ReLU).")
         layers.append(_emb)
         layer_sizes.append(_emb.out_features)
-        # Override num_features for everything that follows so the
-        # input-side Dropout / LayerNorm / GroupNorm and the first
-        # hidden Linear see the EMBEDDED dimension, not the raw.
+        # Override num_features for everything that follows so the input-side Dropout / LayerNorm / GroupNorm and the first hidden Linear see the EMBEDDED dimension, not
+        # the raw.
         num_features = _emb.out_features
     return num_features
 
@@ -82,12 +81,9 @@ def _generate_mlp_layer(layer, neurons_by_layer_arch, prev_layer_virt_neurons, c
 def _generate_mlp_use_residual(use_residual, spectral_norm, prev_layer_neurons, cur_layer_neurons, activation_function, dropout_prob, use_batchnorm, use_layernorm_per_layer, batch_norm_kwargs, layer_norm_kwargs, spectral_norm_n_power_iterations, layers, layer_sizes, _maybe_sn):
     """Block of generate_mlp starting at ``if use_residual:``."""
     if use_residual:
-        # C6 (F-31): residual block bundles the Linear+norm+act+dropout
-        # AND the skip connection (identity if dims match, bias-free
-        # projection otherwise). Spectral norm is not threaded through
-        # the residual path (the skip projection would also need it for
-        # a true Lipschitz bound) — fall back to plain Linear with a
-        # WARN if the user combined both.
+        # C6 (F-31): residual block bundles the Linear+norm+act+dropout AND the skip connection (identity if dims match, bias-free projection otherwise). Spectral norm is
+        # not threaded through the residual path (the skip projection would also need it for a true Lipschitz bound) — fall back to plain Linear with a WARN if the user
+        # combined both.
         if spectral_norm:
             log_throttle(
                 logger,
@@ -152,17 +148,10 @@ def _generate_mlp_affine_composition_extrapolation_motivated(output_activation, 
     if output_activation != "linear" and num_classes == 1:
         if output_activation == "tanh_train_range":
             if output_activation_scale is None or output_activation_center is None:
-                # Hard raise: the caller-side contract is "auto-derive
-                # scale/center BEFORE calling generate_mlp". The auto-fill
-                # in ``neural.base._fit_inner_network`` (line ~627) is
-                # OR-based on either being None and fills missing fields
-                # in place; a direct caller that bypasses that path is
-                # a programmer error worth surfacing immediately. Test
-                # ``test_tanh_train_range_requires_scale_and_center`` pins
-                # this contract; an earlier soft fallback
-                # silently demoted misconfigured calls and broke that
-                # test. The actual orchestration bug it was meant to mask
-                # turned out to live on the S: recovered tree only.
+                # Hard raise: the caller-side contract is "auto-derive scale/center BEFORE calling generate_mlp". The auto-fill in ``neural.base._fit_inner_network`` (line ~627)
+                # is OR-based on either being None and fills missing fields in place; a direct caller that bypasses that path is a programmer error worth surfacing immediately.
+                # Test ``test_tanh_train_range_requires_scale_and_center`` pins this contract; an earlier soft fallback silently demoted misconfigured calls and broke that test.
+                # The actual orchestration bug it was meant to mask turned out to live on the S: recovered tree only.
                 raise ValueError(
                     "output_activation='tanh_train_range' requires both "
                     "output_activation_scale and output_activation_center "
@@ -303,26 +292,18 @@ def _generate_mlp_weights_init_fcn(weights_init_fcn, model):
 
 def _generate_mlp_every_fit_init_probe(model):
     """Block of generate_mlp starting at ``try:``."""
-    # Degenerate-init probe (audit Agent A round-2 P1, landed).
-    # The Identity-activation guard above catches the "stack of Linear
-    # -> Identity" footgun BEFORE the network is built. This probe runs
-    # AFTER ``weights_init_fcn`` has been applied so it catches the
+    # Degenerate-init probe (audit Agent A round-2 P1, landed). The Identity-activation guard above catches the "stack of Linear -> Identity" footgun BEFORE the
+    # network is built. This probe runs AFTER ``weights_init_fcn`` has been applied so it catches the
     # COMPLEMENTARY init-side pathologies that produce dead layers:
     #   * ``weights_init_fcn=torch.nn.init.zeros_`` (all weights zero,
     #     layer outputs zero, no gradient signal)
     #   * accidental ``constant_`` init (all weights identical)
     #   * any callable that produces zero-variance weight matrices
     #
-    # bench-attempt-rejected (2026-05-23, c0039 / iter256): full
-    # ``torch.linalg.matrix_rank`` (SVD-based) cost 785ms per Linear
-    # layer = 7.85s for a 10-layer suite (5.2pct of total wall on c0039).
-    # std-based check below is O(n*m) vs SVD's O(n*m^2), runs in
-    # microseconds, and catches every common-case pathology this probe
-    # was added to detect (zeros_/constant_/scalar-init). The rare
-    # "non-zero-std but rank-deficient by construction" case (e.g. a
-    # custom init that copies one row across the matrix) is a
-    # model-design bug that should be caught at design time, not at
-    # every fit. Bench: profiling/bench_mlp_rank_probe_std_vs_svd.py.
+    # bench-attempt-rejected (2026-05-23, c0039 / iter256): full ``torch.linalg.matrix_rank`` (SVD-based) cost 785ms per Linear layer = 7.85s for a 10-layer suite
+    # (5.2pct of total wall on c0039). std-based check below is O(n*m) vs SVD's O(n*m^2), runs in microseconds, and catches every common-case pathology this probe was
+    # added to detect (zeros_/constant_/scalar-init). The rare "non-zero-std but rank-deficient by construction" case (e.g. a custom init that copies one row across
+    # the matrix) is a model-design bug that should be caught at design time, not at every fit. Bench: profiling/bench_mlp_rank_probe_std_vs_svd.py.
     try:
         _worst_std: float = float("inf")
         _worst_layer_name: str = ""
@@ -330,15 +311,13 @@ def _generate_mlp_every_fit_init_probe(model):
             if isinstance(_module, nn.Linear):
                 with torch.no_grad():
                     _W = _module.weight.detach()
-                    # Population std (unbiased=False) avoids n>1 special
-                    # case for 1-element weights (1x1 Linear).
+                    # Population std (unbiased=False) avoids n>1 special case for 1-element weights (1x1 Linear).
                     _std = float(torch.std(_W, unbiased=False).item())
                     if _std < _worst_std:
                         _worst_std = _std
                         _worst_layer_name = _name if _name is not None and _name != "" else f"Linear({_W.shape[1]}->{_W.shape[0]})"
-        # Threshold: 1e-8 catches zeros_ (std=0) and constant_ (std=0)
-        # without false-positives on legitimate kaiming/xavier inits whose
-        # std is typically 0.01-0.2 depending on fan_in / fan_out.
+        # Threshold: 1e-8 catches zeros_ (std=0) and constant_ (std=0) without false-positives on legitimate kaiming/xavier inits whose std is typically 0.01-0.2
+        # depending on fan_in / fan_out.
         if _worst_std < 1e-8:
             logger.warning(
                 "generate_mlp: degenerate Linear layer detected -- "

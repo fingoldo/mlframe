@@ -1,13 +1,11 @@
 """Pins the ABSOLUTE host-free-RAM floor on the FE candidate-buffer budget (2026-06-13).
 
-The relative ``_FE_BUFFER_RAM_BUDGET_RATIO`` (0.3) cap left no guaranteed free headroom on
-small-RAM hosts; ``_fe_effective_buffer_budget_bytes`` now carves an absolute reserve
-(``MLFRAME_FE_MIN_FREE_RAM_GB`` / ``_FE_MIN_FREE_RAM_GB``, default 3 GiB) off ``available``
+The relative ``_FE_BUFFER_RAM_BUDGET_RATIO`` (0.3) cap left no guaranteed free headroom on small-RAM hosts; ``_fe_effective_buffer_budget_bytes`` now carves an
+absolute reserve (``MLFRAME_FE_MIN_FREE_RAM_GB`` / ``_FE_MIN_FREE_RAM_GB``, default 3 GiB) off ``available``
 BEFORE the ratio/overhead/worker divide. These tests pin:
   (i)   forced-small ``available`` -> budget never consumes RAM below the reserve;
   (ii)  reserve == 0 (and psutil-missing) -> BYTE-IDENTICAL to the legacy formula;
-  (iii) reserve unmet -> budget collapses but the caller's chunk-col floor keeps >= one pair
-        (always makes progress, never 0/negative chunk).
+  (iii) reserve unmet -> budget collapses but the caller's chunk-col floor keeps >= one pair (always makes progress, never 0/negative chunk).
 """
 
 import importlib
@@ -49,8 +47,7 @@ def test_floor_leaves_reserve_free():
 
 
 def test_reserve_is_host_global_not_per_worker():
-    """(iii-adjacent) The reserve is subtracted ONCE before the per-worker divide, so more workers
-    shrink the per-call budget but never multiply the reserve away."""
+    """(iii-adjacent) The reserve is subtracted ONCE before the per-worker divide, so more workers shrink the per-call budget but never multiply the reserve away."""
     reserve = fe._fe_min_free_ram_bytes()
     available = reserve + 8 * 2**30
     usable = available - reserve

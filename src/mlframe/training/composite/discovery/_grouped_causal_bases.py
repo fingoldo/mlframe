@@ -1,33 +1,28 @@
 """Strictly-causal PER-GROUP (per-entity) base-column engineering for composite-target discovery.
 
-On a group-sequential target (a wellbore log ordered by measured-depth MD within each well, a per-entity panel ordered by
-an index -- NO timestamp needed, only a real within-group order) the most valuable base is a strictly-causal lag / rolling
-feature of the target COMPUTED WITHIN EACH GROUP: at predict time the previous in-group value ``y_{t-1}`` is already
-observed, so it is a legitimate predictor, NOT leakage, and the additive inverse ``y = T_hat + y_prev`` is in-range BY
-CONSTRUCTION (a per-row REAL previous value) -- it does not collapse on unseen groups the way a between-group base does.
+On a group-sequential target (a wellbore log ordered by measured-depth MD within each well, a per-entity panel ordered by an index -- NO timestamp needed, only
+a real within-group order) the most valuable base is a strictly-causal lag / rolling feature of the target COMPUTED WITHIN EACH GROUP: at predict time the
+previous in-group value ``y_{t-1}`` is already observed, so it is a legitimate predictor, NOT leakage, and the additive inverse ``y = T_hat + y_prev`` is
+in-range BY CONSTRUCTION (a per-row REAL previous value) -- it does not collapse on unseen groups the way a between-group base does.
 
-This module materialises that family. It differs from :mod:`_base_engineering` (which lags the WHOLE frame in one global
-time order) by respecting group boundaries: every engineered value at row ``i`` uses ONLY target rows strictly before ``i``
-*within the same group*. A group's first row has no in-group predecessor -> filled with the group's first observed value
-(``first_fill="group_first"``, the default, keeps every base finite so the inverse stays in-range) or ``NaN``
-(``first_fill="nan"``, honest "no causal history yet"; downstream screening masks non-finite rows pairwise).
+This module materialises that family. It differs from :mod:`_base_engineering` (which lags the WHOLE frame in one global time order) by respecting group
+boundaries: every engineered value at row ``i`` uses ONLY target rows strictly before ``i`` *within the same group*. A group's first row has no in-group
+predecessor -> filled with the group's first observed value (``first_fill="group_first"``, the default, keeps every base finite so the inverse stays in-range)
+or ``NaN`` (``first_fill="nan"``, honest "no causal history yet"; downstream screening masks non-finite rows pairwise).
 
-Ordering uses a SEGMENT sort (mirrors ``linear_residual_grouped`` in ``transforms/linear.py``): rows are sorted so each
-group is a contiguous segment, ordered within the group by ``time_column`` (a monotone within-group key such as MD; when
-``None`` the caller-guaranteed per-group frame row order is used), the causal bases are computed over the contiguous
-segments, then mapped BACK to the original frame row order so each returned ndarray aligns positionally with ``df``.
+Ordering uses a SEGMENT sort (mirrors ``linear_residual_grouped`` in ``transforms/linear.py``): rows are sorted so each group is a contiguous segment, ordered
+within the group by ``time_column`` (a monotone within-group key such as MD; when ``None`` the caller-guaranteed per-group frame row order is used), the causal
+bases are computed over the contiguous segments, then mapped BACK to the original frame row order so each returned ndarray aligns positionally with ``df``.
 
 Memory (100 GB-frame rule): the frame is never copied. Only ``target_col`` / ``group_field`` / ``time_column`` are pulled
-as single ndarrays; :func:`attach_grouped_causal_bases` adds the engineered columns via polars ``with_columns``
-(zero-copy on existing buffers) or a pandas shallow ``copy(deep=False)`` + column assign (shares existing blocks, never a
-deep copy, never mutates the caller's frame).
+as single ndarrays; :func:`attach_grouped_causal_bases` adds the engineered columns via polars ``with_columns`` (zero-copy on existing buffers) or a pandas
+shallow ``copy(deep=False)`` + column assign (shares existing blocks, never a deep copy, never mutates the caller's frame).
 
-cProfile (200k rows / 500 groups, ``lags=(1,2)`` + ``tmean3`` + ``expmean``; run ``python -m
-mlframe.training.composite.discovery._grouped_causal_bases``): after a warm-up the wall is ~6 ms, dominated by the two
-segment argsorts (``np.lexsort`` / ``np.argsort``, ~55%) and the back-map fancy-index gathers (~25%); the numba kernels
-themselves are ~15%. Verdict: NO ACTIONABLE SPEEDUP -- the O(n log n) sort is the floor for an ordered-within-group
-computation and numpy's sort already dispatches to native code; the per-group causal loops are @njit with O(n) running
-sums (no per-row O(window) rescan). The sort is not worth a GPU hand-off at these shapes (transfer dwarfs the 6 ms).
+cProfile (200k rows / 500 groups, ``lags=(1,2)`` + ``tmean3`` + ``expmean``; run ``python -m mlframe.training.composite.discovery._grouped_causal_bases``):
+after a warm-up the wall is ~6 ms, dominated by the two segment argsorts (``np.lexsort`` / ``np.argsort``, ~55%) and the back-map fancy-index gathers (~25%);
+the numba kernels themselves are ~15%. Verdict: NO ACTIONABLE SPEEDUP -- the O(n log n) sort is the floor for an ordered-within-group computation and numpy's
+sort already dispatches to native code; the per-group causal loops are @njit with O(n) running sums (no per-row O(window) rescan). The sort is not worth a GPU
+hand-off at these shapes (transfer dwarfs the 6 ms).
 """
 from __future__ import annotations
 
@@ -74,8 +69,7 @@ def _first_labelled(y_sorted, lo, hi):
 def _grouped_expanding_impl(y_sorted, offsets, fill_group):
     """Per-group expanding (strictly-prior) mean via an O(n) running sum, no per-row rescan; a row with no prior value uses ``fill_group``/NaN.
 
-    A row without a label (NaN) is encoded from the labelled rows before it but adds nothing to later rows: summing it
-    made every later row of its group NaN.
+    A row without a label (NaN) is encoded from the labelled rows before it but adds nothing to later rows: summing it made every later row of its group NaN.
     """
     n = y_sorted.shape[0]
     out = np.empty(n, dtype=np.float64)
@@ -162,9 +156,8 @@ def _group_codes(df: Any, group_field: str, n: int) -> tuple[np.ndarray, int]:
 def _segment_order(df: Any, codes: np.ndarray, time_column: str | None, n: int) -> np.ndarray:
     """Row order making each group a contiguous ascending-code segment, ordered within the group by ``time_column``.
 
-    ``time_column=None`` uses a STABLE argsort of the group codes, preserving the caller-guaranteed original within-group
-    row order. With a time key, ``np.lexsort((t, codes))`` sorts primarily by group, secondarily by time (lexsort is
-    stable, so equal-time rows keep original order).
+    ``time_column=None`` uses a STABLE argsort of the group codes, preserving the caller-guaranteed original within-group row order. With a time key,
+    ``np.lexsort((t, codes))`` sorts primarily by group, secondarily by time (lexsort is stable, so equal-time rows keep original order).
     """
     if time_column is None:
         return np.argsort(codes, kind="stable")
@@ -197,9 +190,8 @@ def engineer_grouped_causal_bases(
     trailing_windows : trailing window sizes ``w >= 1`` for ``"trailing_mean"`` (window excludes the current row).
     ops : subset of ``{"lag", "trailing_mean", "expanding_mean"}``.
     first_fill : ``"nan"`` (default) leaves a group's history-less head rows NaN ("no causal history yet"), which the
-        downstream pairwise masking drops. ``"group_first"`` fills them with the group's first observed value, which for
-        the row AT that position is its own ``y`` -- target leakage on those rows, and not computable when a new group's
-        first row arrives at serve time. Kept only for reproducing legacy runs.
+        downstream pairwise masking drops. ``"group_first"`` fills them with the group's first observed value, which for the row AT that position is its own ``y`` --
+        target leakage on those rows, and not computable when a new group's first row arrives at serve time. Kept only for reproducing legacy runs.
 
     Returns
     -------
@@ -306,10 +298,9 @@ def attach_grouped_causal_bases(
 def grouped_causal_bases_for_frame(self: Any, frame: Any, y: np.ndarray, target_col: str, needed: Sequence[str]) -> Any:
     """``frame`` with the same engineered grouped causal bases discovery built on its train frame, computed from ``y``.
 
-    A second split (the val frame of the y-scale gate) carries the raw columns only, so a feature or spec base named
-    ``<target>__gcausal_*`` raised a KeyError that aborted the whole discovery fit whenever a group column was set. The
-    bases are strictly causal within each group (only earlier rows of that split), so building them on the split's own
-    targets reads no future and no other split. Returns ``frame`` unchanged when none of ``needed`` is missing.
+    A second split (the val frame of the y-scale gate) carries the raw columns only, so a feature or spec base named ``<target>__gcausal_*`` raised a KeyError that
+    aborted the whole discovery fit whenever a group column was set. The bases are strictly causal within each group (only earlier rows of that split), so building
+    them on the split's own targets reads no future and no other split. Returns ``frame`` unchanged when none of ``needed`` is missing.
     """
     existing = set(_frame_columns(frame))
     if all(c in existing for c in needed):
@@ -332,9 +323,8 @@ def maybe_add_grouped_causal_bases(
     baseline sees them) and base candidates. Returns ``(df, usable_features, base_candidates)`` (unchanged when disabled).
 
     Config toggles are read defensively via ``getattr`` (the parent registers the fields later):
-    ``engineer_causal_bases`` (default True), ``engineer_causal_group_column`` / ``group_column`` (the group key),
-    ``time_column`` (optional within-group order), ``engineer_causal_lags`` / ``engineer_causal_trailing_windows`` /
-    ``engineer_causal_ops`` / ``engineer_causal_first_fill``.
+    ``engineer_causal_bases`` (default True), ``engineer_causal_group_column`` / ``group_column`` (the group key), ``time_column`` (optional within-group order),
+    ``engineer_causal_lags`` / ``engineer_causal_trailing_windows`` / ``engineer_causal_ops`` / ``engineer_causal_first_fill``.
     """
     config = getattr(self, "config", None)
     usable_list = list(usable_features)

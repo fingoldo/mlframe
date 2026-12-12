@@ -4,9 +4,8 @@ The earlier stages each judge a candidate against the survivors they can see at 
 end up redundant once a later stage has added the compound that carries its signal, and a later stage can re-admit a column an earlier
 one dropped. This pass runs after every stage has finished, so the verdict is taken against the final set of multi-source compounds.
 
-A column is dropped when the conditional information it carries about the target, given all the compounds, collapses to the
-permutation floor (the same information-theoretic verdict the retention pass uses). Compounds themselves are never dropped, and with no
-compound present nothing is dropped.
+A column is dropped when the conditional information it carries about the target, given all the compounds, collapses to the permutation floor (the same
+information-theoretic verdict the retention pass uses). Compounds themselves are never dropped, and with no compound present nothing is dropped.
 """
 
 from __future__ import annotations

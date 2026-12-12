@@ -1,5 +1,6 @@
 """Kernel-tuning entry of the min-max replay (``2 * (x - lo) / span - 1`` with the optional clip): host njit kernel against the device twin, swept in every placement.
-``minmax_device_if_chosen`` returns the device replay where the cache picks the device for the row count, else ``None`` (the serial/parallel host choice stays with the caller)."""
+``minmax_device_if_chosen`` returns the device replay where the cache picks the device for the row count, else ``None`` (the serial/parallel host choice stays with the caller).
+"""
 
 from __future__ import annotations
 

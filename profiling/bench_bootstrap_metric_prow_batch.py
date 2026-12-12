@@ -1,15 +1,12 @@
 """A/B bench for bootstrap_metric's vectorized-batch per-row-fast-path (2026-07-31).
 
-bootstrap_metric's per-row-fast-path (RMSE / Brier / log-loss's mean-decomposable metrics, when
-jackknife_per_row is registered and unstratified) drew one resample index array per Python-level
-loop iteration, gathering + reducing it individually -- 1000 separate numpy dispatches for the
-default n_bootstrap. numpy's Generator draws the SAME bit-stream whether pulled as n_bootstrap
-separate size=n calls or one size=(chunk, n) call, so batching a memory-bounded chunk of resamples
-into ONE vectorized gather + mean + reduce is bit-identical, just fewer Python-level round-trips.
+bootstrap_metric's per-row-fast-path (RMSE / Brier / log-loss's mean-decomposable metrics, when jackknife_per_row is registered and unstratified) drew one
+resample index array per Python-level loop iteration, gathering + reducing it individually -- 1000 separate numpy dispatches for the default n_bootstrap.
+numpy's Generator draws the SAME bit-stream whether pulled as n_bootstrap separate size=n calls or one size=(chunk, n) call, so batching a memory-bounded chunk
+of resamples into ONE vectorized gather + mean + reduce is bit-identical, just fewer Python-level round-trips.
 
-Confirms bit-identity and measures the wall-time win at the honest_diagnostics multiclass
-regression-fallback shape (n=2M RMSE bootstrap surfaced 20.5s tottime / 8 calls in a cProfile,
-profile_one_combo.py --combo c0021_f0cef153 --rows 2000000).
+Confirms bit-identity and measures the wall-time win at the honest_diagnostics multiclass regression-fallback shape (n=2M RMSE bootstrap surfaced 20.5s tottime
+/ 8 calls in a cProfile, profile_one_combo.py --combo c0021_f0cef153 --rows 2000000).
 
 Usage:
     python profiling/bench_bootstrap_metric_prow_batch.py
@@ -49,12 +46,10 @@ def _run(n: int, n_bootstrap: int, seed: int = 0):
 
 
 def main():
-    # Correctness: monkeypatch the batch-path threshold down so a SMALL n exercises it, and compare
-    # against a hand-rolled reference that forces the ORIGINAL per-iteration loop (stratify is not
-    # None trivially, but that changes the resample scheme -- instead directly compare against calling
-    # bootstrap_metric with jackknife_per_row=None, which always takes the slow per-iteration path with
-    # the exact metric_fn, then verify the FAST path's samples equal a manual per-iteration RMSE
-    # computed with the identical RNG draw sequence).
+    # Correctness: monkeypatch the batch-path threshold down so a SMALL n exercises it, and compare against a hand-rolled reference that forces the ORIGINAL
+    # per-iteration loop (stratify is not None trivially, but that changes the resample scheme -- instead directly compare against calling bootstrap_metric with
+    # jackknife_per_row=None, which always takes the slow per-iteration path with the exact metric_fn, then verify the FAST path's samples equal a manual
+    # per-iteration RMSE computed with the identical RNG draw sequence).
     n = 5_000
     n_bootstrap = 300
     rng = np.random.default_rng(1)
@@ -66,11 +61,9 @@ def main():
         y_true, y_pred, metric_fn=lambda yy, pp: float(fast_rmse(yy, pp)), n_bootstrap=n_bootstrap, alpha=0.05,
         random_state=seed, jackknife_per_row=(_rmse_per_row, False, np.sqrt),
     )
-    # Manual per-iteration reference using the SAME per-row-fast-path FORMULA the pre-existing
-    # (pre-batch) code used: gather the precomputed per-row squared-error array via idx, .mean(), then
-    # np.sqrt -- NOT fast_rmse directly (a different njit single-pass reduction with its own summation
-    # order; the project's own docs already note the per-row-fast-path is ~1e-13/~1e-16 CI-equivalent
-    # to the exact metric_fn, not bit-identical to it -- the batching change under test here must be
+    # Manual per-iteration reference using the SAME per-row-fast-path FORMULA the pre-existing (pre-batch) code used: gather the precomputed per-row squared-error
+    # array via idx, .mean(), then np.sqrt -- NOT fast_rmse directly (a different njit single-pass reduction with its own summation order; the project's own docs
+    # already note the per-row-fast-path is ~1e-13/~1e-16 CI-equivalent to the exact metric_fn, not bit-identical to it -- the batching change under test here must be
     # bit-identical to the OLD per-iteration form of the SAME formula, which is what this checks).
     manual_rng = np.random.default_rng(seed)
     per_row = _rmse_per_row(y_true, y_pred)

@@ -1,13 +1,9 @@
 """Regression coverage for the leak-corr adaptive sampler (2026-06-03).
 
-User TVT prod hit numpy MemoryError 6.41 GiB on a 128 GB host with ~20 GB free
-physical RAM -- not classical OOM but virtual-address-space fragmentation:
-``np.column_stack`` requires ONE contiguous virtual block of the matrix size,
-and on a long-running Jupyter kernel committed-but-paged-out buffers fragment
-the address space so the single 6.4 GB request fails. The adaptive sampler
-falls back to stride-subsampled rows when the would-be allocation exceeds a
-fraction of available RAM, keeping the leak-corr estimate within ~1e-3 of
-full-frame precision.
+User TVT prod hit numpy MemoryError 6.41 GiB on a 128 GB host with ~20 GB free physical RAM -- not classical OOM but virtual-address-space fragmentation:
+``np.column_stack`` requires ONE contiguous virtual block of the matrix size, and on a long-running Jupyter kernel committed-but-paged-out buffers fragment the
+address space so the single 6.4 GB request fails. The adaptive sampler falls back to stride-subsampled rows when the would-be allocation exceeds a fraction of
+available RAM, keeping the leak-corr estimate within ~1e-3 of full-frame precision.
 """
 
 from __future__ import annotations
@@ -19,9 +15,8 @@ import numpy as np
 
 
 def test_no_sample_when_ram_is_plentiful():
-    """Small arrays + tons of free RAM -> return inputs untouched (bit-identical
-    legacy path). Catches an accidental regression where the sampler triggers
-    on every call regardless of headroom."""
+    """Small arrays + tons of free RAM -> return inputs untouched (bit-identical legacy path). Catches an accidental regression where the sampler triggers on every
+    call regardless of headroom."""
     from mlframe.training.composite.discovery._filter import _maybe_sample_for_leak_corr
 
     arrs = [np.arange(100, dtype=np.float32) for _ in range(5)]
@@ -40,11 +35,8 @@ def test_no_sample_when_ram_is_plentiful():
 
 
 def test_sample_when_alloc_exceeds_available_headroom():
-    """When the would-be allocation exceeds the headroom fraction the sampler
-    must trim rows. Simulates the prod scenario at miniaturised scale -- a tiny
-    available-RAM mock forces the sampler to trip on a small fixture array,
-    keeping the test memory budget under a few MB while exercising the actual
-    branch."""
+    """When the would-be allocation exceeds the headroom fraction the sampler must trim rows. Simulates the prod scenario at miniaturised scale -- a tiny available-RAM
+    mock forces the sampler to trip on a small fixture array, keeping the test memory budget under a few MB while exercising the actual branch."""
     from mlframe.training.composite.discovery._filter import _maybe_sample_for_leak_corr
 
     # 1 M rows x 5 cols x 4 B = 20 MB matrix.
@@ -70,9 +62,8 @@ def test_sample_when_alloc_exceeds_available_headroom():
 
 
 def test_psutil_unavailable_falls_back_to_legacy_path():
-    """When psutil raises we can't measure headroom; fall back to the
-    full-frame path so callers' existing MemoryError try/except continues to
-    work the way it did before the sampler was added."""
+    """When psutil raises we can't measure headroom; fall back to the full-frame path so callers' existing MemoryError try/except continues to work the way it did
+    before the sampler was added."""
     from mlframe.training.composite.discovery._filter import _maybe_sample_for_leak_corr
 
     arrs = [np.zeros(1000, dtype=np.float32) for _ in range(5)]
@@ -98,9 +89,8 @@ def test_empty_candidates_no_crash():
 
 
 def test_sample_emits_info_log(caplog):
-    """When sampling fires the operator must see a log line explaining why
-    (alloc size, available, sampled size) -- silently shrinking the corr
-    estimate without telling them would be opaque."""
+    """When sampling fires the operator must see a log line explaining why (alloc size, available, sampled size) -- silently shrinking the corr estimate without
+    telling them would be opaque."""
     import logging
     from mlframe.training.composite.discovery._filter import _maybe_sample_for_leak_corr
 

@@ -1,10 +1,7 @@
 """Quantile-regression dummy baseline computation.
 
-Split out from `_dummy_baseline_compute.py` to keep
-that file below the 1k-line threshold. Behaviour preserved bit-for-bit;
-the function is re-exported from `_dummy_baseline_compute` so existing
-`from ._dummy_baseline_compute import _compute_quantile_baselines`
-imports continue to work.
+Split out from `_dummy_baseline_compute.py` to keep that file below the 1k-line threshold. Behaviour preserved bit-for-bit; the function is re-exported from
+`_dummy_baseline_compute` so existing `from ._dummy_baseline_compute import _compute_quantile_baselines` imports continue to work.
 """
 from __future__ import annotations
 
@@ -27,16 +24,11 @@ def _compute_quantile_baselines(
     """Per-alpha empirical-quantile baselines for QUANTILE_REGRESSION.
 
     Emits, per requested alpha:
-      - ``quantile_alpha_{a:.3f}``: constant prediction = empirical alpha-th
-        percentile of train_y (the constant uses alpha clamped to [1e-3, 1-1e-3]; the label
-        uses the UNCLAMPED alpha, with full precision when 3 decimals would collide); shape ``(N, K)`` where K=len(alphas).
-      - ``median_for_all``: single ``np.median(train_y)`` constant
-        broadcast across all alpha (identical to alpha=0.5 row by
-        construction; documented in row label).
+      - ``quantile_alpha_{a:.3f}``: constant prediction = empirical alpha-th percentile of train_y (the constant uses alpha clamped to [1e-3, 1-1e-3]; the label uses
+        the UNCLAMPED alpha, with full precision when 3 decimals would collide); shape ``(N, K)`` where K=len(alphas).
+      - ``median_for_all``: single ``np.median(train_y)`` constant broadcast across all alpha (identical to alpha=0.5 row by construction; documented in row label).
 
-    Predictions are 2D ``(N, K)``. Pinball loss is computed per alpha
-    plus a ``mean_pinball`` aggregate over non-boundary alpha (alpha in
-    ``[0.05, 0.95]``).
+    Predictions are 2D ``(N, K)``. Pinball loss is computed per alpha plus a ``mean_pinball`` aggregate over non-boundary alpha (alpha in ``[0.05, 0.95]``).
     """
     val_preds: dict[str, np.ndarray] = {}
     test_preds: dict[str, np.ndarray] = {}
@@ -52,9 +44,8 @@ def _compute_quantile_baselines(
     n_eff_val: dict[float, int] = {}
     n_eff_test: dict[float, int] = {}
 
-    # Per-alpha: emit one baseline whose prediction is a constant column for
-    # that alpha only, broadcast across the K-output shape so the metrics
-    # table can compute pinball@alpha uniformly.
+    # Per-alpha: emit one baseline whose prediction is a constant column for that alpha only, broadcast across the K-output shape so the metrics table can compute
+    # pinball@alpha uniformly.
     consts_per_alpha: list[float] = []
     for a in alphas:
         clamped_a = float(min(max(a, 1e-3), 1 - 1e-3))
@@ -69,15 +60,13 @@ def _compute_quantile_baselines(
 
     # Build (N, K) predictions per baseline.
     if K > 0:
-        # Per-alpha empirical-quantile baselines: each one is a (N, K)
-        # constant matrix where every output uses its own alpha-th percentile.
-        # 3-decimal labels unless two alphas would collide (e.g. 0.0001 and 0.0004), then full precision so none overwrites another.
+        # Per-alpha empirical-quantile baselines: each one is a (N, K) constant matrix where every output uses its own alpha-th percentile. 3-decimal labels unless two
+        # alphas would collide (e.g. 0.0001 and 0.0004), then full precision so none overwrites another.
         _fmt = ".3f" if len({f"{x:.3f}" for x in alphas}) == len(alphas) else ".10g"
         for j, a in enumerate(alphas):
             row_const = consts_per_alpha[j]
-            # The j-th baseline emits the j-th constant for ALL alphas
-            # (interpretation: "use this alpha-th percentile to predict every
-            # quantile" -- degenerate but informative as a reference).
+            # The j-th baseline emits the j-th constant for ALL alphas (interpretation: "use this alpha-th percentile to predict every quantile" -- degenerate but informative
+            # as a reference).
             label = f"quantile_alpha_{a:{_fmt}}"
             if a == 0.5:
                 label = f"quantile_alpha_{a:{_fmt}} (=median by construction)"
@@ -88,9 +77,8 @@ def _compute_quantile_baselines(
         val_preds["median_for_all"] = np.full((n_val, K), train_median)
         test_preds["median_for_all"] = np.full((n_test, K), train_median)
 
-        # multi_quantile_empirical: predicts the j-th alpha-th percentile in
-        # the j-th column -- the "right" multi-quantile constant baseline.
-        # This is actually what most quantile-loss models should beat.
+        # multi_quantile_empirical: predicts the j-th alpha-th percentile in the j-th column -- the "right" multi-quantile constant baseline. This is actually what most
+        # quantile-loss models should beat.
         consts_arr = np.asarray(consts_per_alpha, dtype=np.float64)
         val_preds["multi_quantile_empirical"] = np.broadcast_to(consts_arr, (n_val, K)).copy()
         test_preds["multi_quantile_empirical"] = np.broadcast_to(consts_arr, (n_test, K)).copy()

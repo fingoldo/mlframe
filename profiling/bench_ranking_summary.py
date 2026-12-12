@@ -1,11 +1,7 @@
-"""A/B bench: per-query Python loop vs batched numba kernel for
-compute_ranking_summary on 1M-row LTR inputs.
+"""A/B bench: per-query Python loop vs batched numba kernel for compute_ranking_summary on 1M-row LTR inputs.
 
-Wave 4 1M-row fuzz profile (c0001: LTR xgb, 1M rows, 333k groups)
-attributed 6 s of wall to compute_ranking_summary -- 2.33M
-Python->numba transitions per call (NDCG@1/5/10 + MAP@1/5/10 + MRR
-= 7 outer loops x 333k groups). The new batched kernel does all
-metrics in a single numba dispatch with prange.
+Wave 4 1M-row fuzz profile (c0001: LTR xgb, 1M rows, 333k groups) attributed 6 s of wall to compute_ranking_summary -- 2.33M Python->numba transitions per call
+(NDCG@1/5/10 + MAP@1/5/10 + MRR = 7 outer loops x 333k groups). The new batched kernel does all metrics in a single numba dispatch with prange.
 
 Usage:
     python -m mlframe.profiling.bench_ranking_summary

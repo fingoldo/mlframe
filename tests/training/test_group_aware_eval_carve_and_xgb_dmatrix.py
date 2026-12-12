@@ -1,21 +1,12 @@
 """Regression tests for round 5.5 follow-ups (2026-05-25):
 
-1. ``_carve_inner_eval_split`` is group-aware: when ``group_ids`` is
-   supplied, no group spans both the fit and eval slices. Catches the
-   bug where the group-blind last-tail carve inflated the trained-model
-   OOF RMSE by ~25% on group-aware splits, falsely triggering the AR(1)
-   failsafe (TVT prod 2026-05-24).
-2. ``lag_predict_failsafe_tolerance`` default rolled back to 0.10 now
-   that the carve is honest.
-3. ``XGBRegressorWithDMatrixReuse`` val DMatrix has a module-level
-   cache fallback so sklearn.clone() in OOF refits doesn't rebuild
-   from scratch each iteration.
-4. ``PipelineCache`` byte budget is RAM-aware (psutil-driven) instead
-   of hardcoded 2 GB.
-5. Matplotlib renderer auto-enables ``constrained_layout`` when a
-   suptitle is present, and ``save()`` uses ``bbox_inches='tight'`` so
-   suptitles / ytick labels never get clipped. FI plot save mirrors
-   this with bbox_inches='tight'.
+1. ``_carve_inner_eval_split`` is group-aware: when ``group_ids`` is supplied, no group spans both the fit and eval slices. Catches the bug where the
+   group-blind last-tail carve inflated the trained-model OOF RMSE by ~25% on group-aware splits, falsely triggering the AR(1) failsafe (TVT prod 2026-05-24).
+2. ``lag_predict_failsafe_tolerance`` default rolled back to 0.10 now that the carve is honest.
+3. ``XGBRegressorWithDMatrixReuse`` val DMatrix has a module-level cache fallback so sklearn.clone() in OOF refits doesn't rebuild from scratch each iteration.
+4. ``PipelineCache`` byte budget is RAM-aware (psutil-driven) instead of hardcoded 2 GB.
+5. Matplotlib renderer auto-enables ``constrained_layout`` when a suptitle is present, and ``save()`` uses ``bbox_inches='tight'`` so suptitles / ytick labels
+   never get clipped. FI plot save mirrors this with bbox_inches='tight'.
 """
 
 from __future__ import annotations
@@ -82,8 +73,7 @@ class TestCarveInnerEvalSplitGroupAware:
         assert fit_groups.isdisjoint(eval_groups)
 
     def test_no_group_ids_falls_back_to_last_tail(self) -> None:
-        """Backwards-compat: without group_ids the carve is the legacy
-        last-``frac`` tail."""
+        """Backwards-compat: without group_ids the carve is the legacy last-``frac`` tail."""
         from mlframe.training.composite.ensemble import _carve_inner_eval_split
 
         n = 2000
@@ -102,9 +92,8 @@ class TestCarveInnerEvalSplitGroupAware:
         assert len(y_eval) == int(0.1 * n)
 
     def test_group_ids_too_few_groups_skips_es(self) -> None:
-        """When unique groups < 4 a group-aware carve is impossible and a group-blind tail split would
-        scatter one group across fit/eval (within-group leakage -> under-stopping), so the carve
-        deliberately skips ES (returns None) rather than fall through to the leaky tail split."""
+        """When unique groups < 4 a group-aware carve is impossible and a group-blind tail split would scatter one group across fit/eval (within-group leakage ->
+        under-stopping), so the carve deliberately skips ES (returns None) rather than fall through to the leaky tail split."""
         from mlframe.training.composite.ensemble import _carve_inner_eval_split
 
         n = 2000
@@ -152,8 +141,7 @@ class TestComputeOofPassesGroupIds:
 class TestXgbValDmatrixModuleCache:
     """Groups tests covering xgb val dmatrix module cache."""
     def test_val_cache_key_includes_train_key(self, monkeypatch) -> None:
-        """The same val frame fitted against a DIFFERENT train frame must rebuild its val DMatrix (quantile cuts differ),
-        while the same train frame reuses it."""
+        """The same val frame fitted against a DIFFERENT train frame must rebuild its val DMatrix (quantile cuts differ), while the same train frame reuses it."""
         pytest.importorskip("xgboost")
         from sklearn.base import clone
         from mlframe.training import xgb_shim
@@ -218,8 +206,7 @@ class TestXgbValDmatrixModuleCache:
 class TestPipelineCacheRamAware:
     """Groups tests covering pipeline cache ram aware."""
     def test_resolve_returns_value_above_2gb_when_ram_free(self) -> None:
-        """On any developer machine with >10 GB RAM free the dynamic
-        budget should exceed the legacy 2 GB hardcoded default."""
+        """On any developer machine with >10 GB RAM free the dynamic budget should exceed the legacy 2 GB hardcoded default."""
         import os
         from mlframe.training.strategies import _resolve_pipeline_cache_budget
 

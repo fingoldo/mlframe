@@ -3,17 +3,13 @@
 Measures the speedup of ``_auto_detect_feature_types``'s batched aggregation (one lazy ``select`` for all
 n_unique + count) over the legacy per-column ``df[name].n_unique()`` + ``int(df[name].count())`` round-trip.
 
-The pre-fix code did 2 Python -> polars round-trips per candidate column; on 60 candidate columns that's
-120 kernel launches (50-200 ms). The fix collapses this to ONE lazy collect computing both stats for every
-column simultaneously.
+The pre-fix code did 2 Python -> polars round-trips per candidate column; on 60 candidate columns that's 120 kernel launches (50-200 ms). The fix collapses this
+to ONE lazy collect computing both stats for every column simultaneously.
 
 cProfile hotspots (representative run, 2026-05-16):
-- post-fix: ``LazyFrame.collect`` of the batched (n_unique + count) aggregation (~90%); per-col Python
-  dict-lookup of cached values is negligible (~5%).
-- pre-fix: ``Series.n_unique`` C-bridge entry (~50%); ``Series.count`` (~30%); per-col attribute access (~5%);
-  Python-level loop overhead (~15%).
-No further optimisation in scope: one aggregation collect is the theoretical floor for the (n_unique + count)
-pair across N columns.
+- post-fix: ``LazyFrame.collect`` of the batched (n_unique + count) aggregation (~90%); per-col Python dict-lookup of cached values is negligible (~5%).
+- pre-fix: ``Series.n_unique`` C-bridge entry (~50%); ``Series.count`` (~30%); per-col attribute access (~5%); Python-level loop overhead (~15%).
+No further optimisation in scope: one aggregation collect is the theoretical floor for the (n_unique + count) pair across N columns.
 
 Usage:
     python -m mlframe.training._benchmarks.bench_per_col_auto_detect

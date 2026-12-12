@@ -1,8 +1,7 @@
 """Unit + regression tests for the FE/MRMR GPU VRAM absolute-cushion guard (``_fe_gpu_vram``).
 
-Runs WITHOUT a real free GPU: ``cp.cuda.runtime.memGetInfo`` is monkeypatched so the free/total VRAM
-is fully controlled, and the cupy-absent path is simulated by making ``import cupy`` raise. So these
-tests are deterministic on any host (GPU present or not, contended or idle).
+Runs WITHOUT a real free GPU: ``cp.cuda.runtime.memGetInfo`` is monkeypatched so the free/total VRAM is fully controlled, and the cupy-absent path is simulated
+by making ``import cupy`` raise. So these tests are deterministic on any host (GPU present or not, contended or idle).
 """
 
 from __future__ import annotations
@@ -81,9 +80,8 @@ def test_declines_when_needed_pushes_below_cushion(monkeypatch, vram):
 @pytest.mark.gpu
 def test_pool_retained_blocks_released_before_declining(monkeypatch, vram):
     """Regression (2026-07-14 wellbore 100k): memGetInfo counts our own cupy pool's internally-FREE
-    (retained) blocks as used -- a batch_pair_mi upload of 0.16GB was rejected at free=0.52GB/4GB while
-    the pool held ~3GB of instantly-reusable blocks. The cushion must release the pool's free blocks and
-    re-probe before declining, so a stale-pool reading can no longer knock the fit off the GPU path."""
+    (retained) blocks as used -- a batch_pair_mi upload of 0.16GB was rejected at free=0.52GB/4GB while the pool held ~3GB of instantly-reusable blocks. The cushion
+    must release the pool's free blocks and re-probe before declining, so a stale-pool reading can no longer knock the fit off the GPU path."""
     pytest.importorskip("cupy")
     import cupy as cp
 
@@ -145,9 +143,8 @@ def test_env_override_min_free_mb(monkeypatch, vram):
     _patch_meminfo(monkeypatch, free_b=1500 * MB, total_b=8 * GB)  # big card so tiny-fraction doesn't clamp
     monkeypatch.setenv("MLFRAME_FE_GPU_MIN_FREE_MB", "2048")  # require 2 GB
     assert vram.fe_gpu_has_vram_cushion(0) is False  # 1.5 GB < 2 GB
-    # The decline above armed the GPU11-13 OOM cooldown; this test immediately changes the SCENARIO
-    # (a looser env floor) rather than repeating a doomed call, so it must get a fresh probe, not the
-    # cooldown's short-circuit.
+    # The decline above armed the GPU11-13 OOM cooldown; this test immediately changes the SCENARIO (a looser env floor) rather than repeating a doomed call, so it
+    # must get a fresh probe, not the cooldown's short-circuit.
     vram._reset_gpu_oom_cooldown()
     monkeypatch.setenv("MLFRAME_FE_GPU_MIN_FREE_MB", "512")  # require 0.5 GB
     assert vram.fe_gpu_has_vram_cushion(0) is True  # 1.5 GB >= 0.5 GB
@@ -256,9 +253,8 @@ def test_ensure_pool_limit_noop_without_cupy(monkeypatch, vram):
 
 @pytest.mark.gpu
 def test_pool_cap_plus_cushion_never_exceeds_total_on_small_card(monkeypatch, vram):
-    """Regression sensor for the self-conflicting-arithmetic bug: on a small (1.5 GB) card the OLD
-    independently-chosen fractions (0.6 pool + up-to-0.5-of-total cushion) summed past 100% of total
-    VRAM. The fix must clamp the effective pool fraction so pool_cap_bytes + cushion_bytes <= total_b."""
+    """Regression sensor for the self-conflicting-arithmetic bug: on a small (1.5 GB) card the OLD independently-chosen fractions (0.6 pool + up-to-0.5-of-total
+    cushion) summed past 100% of total VRAM. The fix must clamp the effective pool fraction so pool_cap_bytes + cushion_bytes <= total_b."""
     pytest.importorskip("cupy")
     import cupy as cp
 
@@ -369,9 +365,8 @@ def test_default_judges_a_dispatch_from_its_own_bytes(monkeypatch):
 def test_regression_guard_declines_gpu_at_low_free(monkeypatch, vram):
     """Regression: a real guard (the _cmi_cuda batched-CMI gate) must decline the GPU on a near-full card.
 
-    Pins the wired cushion end-to-end: with free VRAM below the cushion, ``_should_use_cuda`` returns False
-    (routes CPU) EVEN for a shape that otherwise passes the size/shared-mem gates. Verifies the cushion is not
-    bypassable by MLFRAME_FE_GPU_STRICT (checked before the STRICT override)."""
+    Pins the wired cushion end-to-end: with free VRAM below the cushion, ``_should_use_cuda`` returns False (routes CPU) EVEN for a shape that otherwise passes the
+    size/shared-mem gates. Verifies the cushion is not bypassable by MLFRAME_FE_GPU_STRICT (checked before the STRICT override)."""
     pytest.importorskip("cupy")
     from mlframe.feature_selection.filters.info_theory import _cmi_cuda
 

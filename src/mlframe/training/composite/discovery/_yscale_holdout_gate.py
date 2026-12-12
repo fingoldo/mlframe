@@ -2,30 +2,21 @@
 
 Why this exists
 ---------------
-Discovery selects composite specs on a FORWARD statistic -- ``mi_gain`` (and an
-i.i.d. honest-holdout re-score of the same quantity). Production, however, runs
-the INVERSE pipeline: a model predicts the transformed target ``T`` from the
-features, then reconstructs ``y = transform.inverse(T_hat, base, params)``. On a
-group-aware split (whole groups/wells held out) a residual spec whose inverse
-amplifies a *standardized* base by ~``std(y)`` blows up: any train/holdout base
-distribution shift is multiplied through the inverse, ``y_hat`` slams the
-prediction envelope, collapses to ~constant, and ``R^2`` goes sharply negative.
-The forward-only screens never observe this -- which is exactly how a prod run
-selected, then spent hours training, ten composite targets that every collapsed
-to ``R^2 = -146`` on the group-aware test split.
+Discovery selects composite specs on a FORWARD statistic -- ``mi_gain`` (and an i.i.d. honest-holdout re-score of the same quantity). Production, however, runs
+the INVERSE pipeline: a model predicts the transformed target ``T`` from the features, then reconstructs ``y = transform.inverse(T_hat, base, params)``. On a
+group-aware split (whole groups/wells held out) a residual spec whose inverse amplifies a *standardized* base by ~``std(y)`` blows up: any train/holdout base
+distribution shift is multiplied through the inverse, ``y_hat`` slams the prediction envelope, collapses to ~constant, and ``R^2`` goes sharply negative. The
+forward-only screens never observe this -- which is exactly how a prod run selected, then spent hours training, ten composite targets that every collapsed to
+``R^2 = -146`` on the group-aware test split.
 
 What it does
 ------------
-After the winner set is final, replicate the production predict-T -> invert-to-y
-path with a TINY model on a GROUP-DISJOINT holdout carved from the training
-groups, and DROP any spec whose reconstructed y-scale RMSE either collapses
-(predictions degenerate to ~constant / go non-finite) or loses to the raw-y tiny
-baseline by more than ``yscale_holdout_gate_tolerance``. The gate no-ops (keeps
-every spec) when group ids are absent or there are too few groups to carve a
+After the winner set is final, replicate the production predict-T -> invert-to-y path with a TINY model on a GROUP-DISJOINT holdout carved from the training
+groups, and DROP any spec whose reconstructed y-scale RMSE either collapses (predictions degenerate to ~constant / go non-finite) or loses to the raw-y tiny
+baseline by more than ``yscale_holdout_gate_tolerance``. The gate no-ops (keeps every spec) when group ids are absent or there are too few groups to carve a
 disjoint holdout -- so non-group runs and small synthetics are unaffected.
 
-100GB-frame rule: only the narrow per-column gathers on the bounded gate sample
-are materialised; no frame copy.
+100GB-frame rule: only the narrow per-column gathers on the bounded gate sample are materialised; no frame copy.
 """
 from __future__ import annotations
 
@@ -100,12 +91,11 @@ def _inverse_base_sensitivity(spec, base_train: np.ndarray) -> float | None:
             if bf.size:
                 bmax = float(np.percentile(np.abs(bf), 99))
         return a1 + 2.0 * a2 * bmax
-    # Chain transforms (chain_linres_cbrt / chain_linres_yj / chain_linres_cbrt_qn / chain_linear_residual_yj) wrap a
-    # base-additive bivariate stage (linear_residual: T1 = y - alpha*base - beta) under a unary tail (cbrt / Yeo-Johnson
-    # / quantile-normal). The unary only reshapes the residual; the inverse STILL re-injects alpha*base, so the
-    # group-shift fragility is identical to plain linear_residual. (Prod TVT 2026-06: linresYj / linresCbrt on
-    # pf_tvt_post_p90 slipped this gate -- _inverse_base_sensitivity returned None for them -- and collapsed to
-    # R^2=-146 on unseen wells while plain linres / linresR / poly2 on the same base were correctly dropped.)
+    # Chain transforms (chain_linres_cbrt / chain_linres_yj / chain_linres_cbrt_qn / chain_linear_residual_yj) wrap a base-additive bivariate stage (linear_residual:
+    # T1 = y - alpha*base - beta) under a unary tail (cbrt / Yeo-Johnson / quantile-normal). The unary only reshapes the residual; the inverse STILL re-injects
+    # alpha*base, so the group-shift fragility is identical to plain linear_residual. (Prod TVT 2026-06: linresYj / linresCbrt on pf_tvt_post_p90 slipped this gate --
+    # _inverse_base_sensitivity returned None for them -- and collapsed to R^2=-146 on unseen wells while plain linres / linresR / poly2 on the same base were
+    # correctly dropped.)
     if name.startswith("chain_") and isinstance(p.get("bivariate_params"), dict):
         bp = p["bivariate_params"]
         if "alpha" in bp:  # linear_residual-family bivariate -> y = T_hat + alpha*base + beta
@@ -157,18 +147,14 @@ def apply_structural_fragility_gate(
     """Drop base-ADDITIVE specs whose inverse re-injects a PER-GROUP-LEVEL base (fragile on unseen groups).
 
     Mechanism (the prod TVT residual): for a base-additive inverse ``y = T_hat + s*base``, an unseen
-    well's base takes values OUTSIDE the train range; the tree's ``T_hat`` is clamped to the train
-    range while ``s*base`` extrapolates, so ``y_hat`` blows past the envelope. The val-split gate
-    catches most of these, but val is only ONE sample of unseen wells -- a base that extrapolates
-    harder on TEST than on VAL slips through (observed: addres/diff on ``expected_tvt_in_layer_p50``
-    passed val at y-RMSE~14 yet collapsed to R^2=-333 on test).
+    well's base takes values OUTSIDE the train range; the tree's ``T_hat`` is clamped to the train range while ``s*base`` extrapolates, so ``y_hat`` blows past the
+    envelope. The val-split gate catches most of these, but val is only ONE sample of unseen wells -- a base that extrapolates harder on TEST than on VAL slips
+    through (observed: addres/diff on ``expected_tvt_in_layer_p50`` passed val at y-RMSE~14 yet collapsed to R^2=-333 on test).
 
-    This gate detects the risk from TRAIN ALONE: a base whose variance is dominated by BETWEEN-group
-    (well) level differences (``between_var/total_var > frac``) will, on unseen groups, take
-    out-of-range values; combined with a base-additive inverse of sensitivity ``s``, the reconstructed
-    ``y`` shifts by ``s * between_group_std`` per unseen-group level offset. When that exceeds
-    ``max_amplification_ratio * std(y)`` the spec is rejected. Only meaningful under a group-aware
-    split (no group ids -> no-op); non-additive transforms are out of scope (return ``None``).
+    This gate detects the risk from TRAIN ALONE: a base whose variance is dominated by BETWEEN-group (well) level differences (``between_var/total_var > frac``)
+    will, on unseen groups, take out-of-range values; combined with a base-additive inverse of sensitivity ``s``, the reconstructed ``y`` shifts by ``s *
+    between_group_std`` per unseen-group level offset. When that exceeds ``max_amplification_ratio * std(y)`` the spec is rejected. Only meaningful under a
+    group-aware split (no group ids -> no-op); non-additive transforms are out of scope (return ``None``).
     """
     cfg = self.config
     if not getattr(cfg, "structural_fragility_gate_enabled", True) or not kept_specs:
@@ -233,12 +219,10 @@ def apply_structural_fragility_gate(
             survivors.append(spec)
             continue
         ratio = _between_group_variance_ratio(b, inv, uniq.size)
-        # SCALE-INVARIANT predicate: a base whose variance is dominated by BETWEEN-group (well) level
-        # differences is a per-group LEVEL -- on unseen groups it takes out-of-range values and a
-        # base-additive inverse (s>=s_min, already checked) re-injects them, collapsing y. The absolute
-        # amplitude (s*between_std vs std_y) is NOT used: the discovery frame may be pipeline-
-        # standardized, so between_std is on a different scale than std(y) and the comparison silently
-        # never fired. The between/total RATIO is scale-free and is the true "per-group level" signal.
+        # SCALE-INVARIANT predicate: a base whose variance is dominated by BETWEEN-group (well) level differences is a per-group LEVEL -- on unseen groups it takes
+        # out-of-range values and a base-additive inverse (s>=s_min, already checked) re-injects them, collapsing y. The absolute amplitude (s*between_std vs std_y) is
+        # NOT used: the discovery frame may be pipeline-standardized, so between_std is on a different scale than std(y) and the comparison silently never fired. The
+        # between/total RATIO is scale-free and is the true "per-group level" signal.
         if ratio > frac:
             rejected.append((spec.name, s, ratio))
             ledger_append(
@@ -273,8 +257,7 @@ def _warn_domain_check_failed(transform_name: str, exc: Exception) -> None:
 def _val_group_labels(self, val_df: Any, eval_idx: np.ndarray) -> np.ndarray | None:
     """Group labels for the val-frame eval rows, read from the configured group column, or None when there is none.
 
-    A grouped transform cannot be forwarded or inverted without them; the alternative is what used to happen, a rejection
-    that reads like an inverse collapse.
+    A grouped transform cannot be forwarded or inverted without them; the alternative is what used to happen, a rejection that reads like an inverse collapse.
     """
     col = getattr(self.config, "engineer_causal_group_column", None) or getattr(self.config, "group_column", None)
     if not col or val_df is None:
@@ -323,10 +306,9 @@ def _reconstruct_on_eval(transform, transform_name: str, params: dict, valid: np
                          groups_fit: np.ndarray | None = None, groups_eval: np.ndarray | None = None) -> np.ndarray:
     """One spec's predicted y on the eval rows: forward on the valid fit rows, a tiny model on T, then the inverse.
 
-    This is the predict path in miniature, smearing included, so the gate judges the pipeline that ships rather than a
-    proxy for it. The calls go through ``call_transform``, so a grouped transform gets its group labels: called bare it
-    raised "groups kwarg is required" and every grouped spec was rejected as though its inverse had collapsed. Raises
-    whatever the transform or the model raises; the caller turns that into a rejection.
+    This is the predict path in miniature, smearing included, so the gate judges the pipeline that ships rather than a proxy for it. The calls go through
+    ``call_transform``, so a grouped transform gets its group labels: called bare it raised "groups kwarg is required" and every grouped spec was rejected as though
+    its inverse had collapsed. Raises whatever the transform or the model raises; the caller turns that into a rejection.
     """
     base_fit_v = base_fit[valid] if base_fit.ndim == 1 else base_fit[valid, :]
     g_fit = None if groups_fit is None else np.asarray(groups_fit)[valid]
@@ -345,10 +327,9 @@ def _reconstruct_on_eval(transform, transform_name: str, params: dict, valid: np
 def _fold_local_params(transform, y_fit: np.ndarray, base_fit: np.ndarray, valid: np.ndarray, groups_fit: np.ndarray | None) -> tuple[dict, np.ndarray] | None:
     """The spec's params refit on the fit rows alone with their domain mask, or None when there is nothing to refit.
 
-    On the fallback path the "unseen group" holdout is carved out of the very rows the spec's ``fitted_params`` were fit
-    on, so alpha/beta, spline knots and per-group residual levels had already seen the evaluation groups and the collapse
-    test came out optimistic - most of all for the grouped and level transforms it exists to catch. ``groups_fit`` is
-    None on the val-split path, where the params were fit on train and the eval rows come from another frame entirely.
+    On the fallback path the "unseen group" holdout is carved out of the very rows the spec's ``fitted_params`` were fit on, so alpha/beta, spline knots and
+    per-group residual levels had already seen the evaluation groups and the collapse test came out optimistic - most of all for the grouped and level transforms it
+    exists to catch. ``groups_fit`` is None on the val-split path, where the params were fit on train and the eval rows come from another frame entirely.
     """
     if groups_fit is None:
         return None
@@ -516,18 +497,15 @@ def apply_yscale_holdout_gate(
 
     Evaluation set, in priority order:
 
-    1. **The VAL split** (``val_df`` + ``val_y``) when supplied -- the production unseen-WELL
-       distribution. Train groups and val groups are DISJOINT under the group-aware split, so fitting a
-       tiny model on a train subsample and predicting on a val subsample reproduces the exact regime
-       where a residual inverse extrapolates: the held-out wells' base values fall outside the train
-       range, the tree's T_hat is clamped, ``y = T_hat + alpha*base`` blows past the envelope and
-       collapses (R^2 << 0). A holdout carved from TRAIN groups CANNOT show this -- its base stays
-       in-distribution -- which is why the train-group gate passed specs that then collapsed on test.
+    1. **The VAL split** (``val_df`` + ``val_y``) when supplied -- the production unseen-WELL distribution. Train groups and val groups are DISJOINT under the
+       group-aware split, so fitting a tiny model on a train subsample and predicting on a val subsample reproduces the exact regime where a residual inverse
+       extrapolates: the held-out wells' base values fall outside the train range, the tree's T_hat is clamped, ``y = T_hat + alpha*base`` blows past the envelope and
+       collapses (R^2 << 0). A holdout carved from TRAIN groups CANNOT show this -- its base stays in-distribution -- which is why the train-group gate passed specs
+       that then collapsed on test.
     2. **Group-disjoint carve from train** (fallback) when no val frame is available but group ids are.
 
-    The discovery frame ``df`` is TRAIN-only, so the val split must be supplied as a separate frame
-    (``val_df``, same feature columns) + its targets (``val_y``); the gate fits on ``df``/``y_full`` and
-    evaluates the inversion on ``val_df``/``val_y``.
+    The discovery frame ``df`` is TRAIN-only, so the val split must be supplied as a separate frame (``val_df``, same feature columns) + its targets (``val_y``);
+    the gate fits on ``df``/``y_full`` and evaluates the inversion on ``val_df``/``val_y``.
 
     Returns the surviving spec list (possibly empty -- the CORRECT outcome when every candidate
     collapses: better to train no composite than ten doomed ones). No-ops when the gate is disabled,
@@ -606,9 +584,8 @@ def apply_yscale_holdout_gate(
                           numbers={"n_valid": _n_valid}, base_column=getattr(spec, "base_column", ""),
                           transform_name=getattr(spec, "transform_name", ""))
             continue
-        # Two reconstructions, and the spec has to survive the worse of them: the one its shipped params give (what predict will actually do), and the one
-        # params refit on the fit groups alone give (leak-free, since on the fallback path the "unseen" holdout groups are carved out of the very rows the
-        # shipped params were fit on).
+        # Two reconstructions, and the spec has to survive the worse of them: the one its shipped params give (what predict will actually do), and the one params refit on
+        # the fit groups alone give (leak-free, since on the fallback path the "unseen" holdout groups are carved out of the very rows the shipped params were fit on).
         candidates = [(params, valid)]
         fold = _fold_local_params(transform, y_fit, base_fit, valid, _fit_groups)
         if fold is not None:

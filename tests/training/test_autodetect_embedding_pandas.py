@@ -1,12 +1,10 @@
 """Regression test for iter#44:
 
-_auto_detect_feature_types on a pandas frame with an object-dtype column
-holding ndarrays (embedding vectors) used to call df[col].nunique(),
-which hashes cells via pandas PyObjectHashTable and raised
+_auto_detect_feature_types on a pandas frame with an object-dtype column holding ndarrays (embedding vectors) used to call df[col].nunique(), which hashes cells
+via pandas PyObjectHashTable and raised
 ``TypeError: unhashable type: 'numpy.ndarray'``.
 
-The fix: pre-check first-cell shape; route ndarray/list cells to
-embedding_features and skip the cardinality check.
+The fix: pre-check first-cell shape; route ndarray/list cells to embedding_features and skip the cardinality check.
 """
 
 from __future__ import annotations
@@ -19,8 +17,7 @@ from mlframe.training.configs import FeatureTypesConfig
 
 
 def test_pandas_emb_column_routed_to_embedding_features():
-    """Object-dtype column with ndarray cells must end up in
-    embedding_features, not crash nunique()."""
+    """Object-dtype column with ndarray cells must end up in embedding_features, not crash nunique()."""
     rng = np.random.default_rng(0)
     n = 200
     df = pd.DataFrame(

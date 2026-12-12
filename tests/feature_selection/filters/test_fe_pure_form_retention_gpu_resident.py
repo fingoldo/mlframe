@@ -1,9 +1,7 @@
-"""GPU-vs-host parity tests for ``_fe_pure_form_retention_gpu_resident.adds_nonlinear_value_batch_gpu_resident``
-(mrmr_audit_2026-07-20 test_coverage.md #12). This resident twin of the per-candidate non-separability
-gate inside ``retain_usable_pure_forms`` shipped with zero direct tests -- only exercised transitively
-through full MRMR fits with ``MLFRAME_FE_GPU_STRICT_RESIDENT=1`` set. Builds a standalone host reference
-implementation of the SAME 12-column additive-basis mean-centered-OLS math the module's own docstring
-claims equivalence to, and checks selection-equivalent (boolean-identical) verdicts against it."""
+"""GPU-vs-host parity tests for ``_fe_pure_form_retention_gpu_resident.adds_nonlinear_value_batch_gpu_resident`` (mrmr_audit_2026-07-20 test_coverage.md #12). This
+resident twin of the per-candidate non-separability gate inside ``retain_usable_pure_forms`` shipped with zero direct tests -- only exercised transitively
+through full MRMR fits with ``MLFRAME_FE_GPU_STRICT_RESIDENT=1`` set. Builds a standalone host reference implementation of the SAME 12-column additive-basis
+mean-centered-OLS math the module's own docstring claims equivalence to, and checks selection-equivalent (boolean-identical) verdicts against it."""
 
 from __future__ import annotations
 
@@ -27,14 +25,11 @@ def _need_cuda() -> bool:
         return False
 
 
-# xdist_group("gpu"): two workers each opening their own CUDA context against one physical
-# device race for driver-level resources -- observed as adds_nonlinear_value_batch_gpu_resident's
-# internal try/except falling through to its documented `None` (genuine device fault) path under
-# concurrent multi-worker load, failing the "expected a real (non-fallback) GPU verdict" assertions
-# below even though a real, working GPU is present (not reproducible standalone or on a small
-# re-run slice -- needs actual cross-worker contention). Also skip outright when no CUDA device is
-# usable at all (cupy importable != a working device), matching every other GPU test in this repo,
-# instead of asserting non-None against a fallback that's legitimate in that environment.
+# xdist_group("gpu"): two workers each opening their own CUDA context against one physical device race for driver-level resources -- observed as
+# adds_nonlinear_value_batch_gpu_resident's internal try/except falling through to its documented `None` (genuine device fault) path under concurrent multi-worker
+# load, failing the "expected a real (non-fallback) GPU verdict" assertions below even though a real, working GPU is present (not reproducible standalone or on a
+# small re-run slice -- needs actual cross-worker contention). Also skip outright when no CUDA device is usable at all (cupy importable != a working device),
+# matching every other GPU test in this repo, instead of asserting non-None against a fallback that's legitimate in that environment.
 pytestmark = [pytest.mark.gpu, pytest.mark.skipif(not _need_cuda(), reason="no CUDA")]
 
 

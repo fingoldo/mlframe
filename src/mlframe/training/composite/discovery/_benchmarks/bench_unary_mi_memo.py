@@ -1,10 +1,9 @@
 """Micro-bench: unary (``requires_base=False``) MI computed ONCE + memoised vs re-evaluated PER base.
 
-A unary transform ignores the base column, so ``MI(T_unary, X_full)`` and the whole candidate result are
-base-independent. The naive structure re-evaluates each unary spec once per base candidate -- B times the same
-full-X per-feature MI for B bases -- pure redundancy. ``eval_one_transform`` memoises a unary's finished candidate
-on its sentinel context keyed by ``transform_name``, so the FIRST evaluation computes ``MI(T_unary, X_full)`` and
-every later call for the same unary returns the bit-identical cached result with zero extra MI work.
+A unary transform ignores the base column, so ``MI(T_unary, X_full)`` and the whole candidate result are base-independent. The naive structure re-evaluates each
+unary spec once per base candidate -- B times the same full-X per-feature MI for B bases -- pure redundancy. ``eval_one_transform`` memoises a unary's finished
+candidate on its sentinel context keyed by ``transform_name``, so the FIRST evaluation computes ``MI(T_unary, X_full)`` and every later call for the same unary
+returns the bit-identical cached result with zero extra MI work.
 
 This bench measures, for ``B`` bases x ``U`` unary specs:
 
@@ -18,8 +17,7 @@ MEASURED (this Windows host, py3.14, n=50k F=100 B=3 U=2 unary specs [cbrt_y, lo
   old (per-base re-eval): MI-kernel calls = B*U = 6 ; wall ~ <filled by run>
   new (memoised):         MI-kernel calls = U   = 2 ; wall ~ <filled by run>  (~B-fold fewer MI calls)
   bit-identical results:  True
-The exact wall numbers vary with host load; the INVARIANT the paired test pins is (new MI calls == U) <
-(old MI calls == B*U) at bit-identical mi_gain.
+The exact wall numbers vary with host load; the INVARIANT the paired test pins is (new MI calls == U) < (old MI calls == B*U) at bit-identical mi_gain.
 
 Usage::
 

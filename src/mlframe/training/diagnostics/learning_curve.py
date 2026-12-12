@@ -1,7 +1,6 @@
 """Honest learning curve: holdout score vs increasing train size (OPT-IN).
 
-A learning curve answers "would more data help?". It refits a FRESH estimator on
-log-spaced fractions of a single train split and scores each fit on ONE fixed
+A learning curve answers "would more data help?". It refits a FRESH estimator on log-spaced fractions of a single train split and scores each fit on ONE fixed
 holdout. The shape is the diagnostic:
 
   * holdout score still RISING at the largest size  -> data-starved; more data helps.
@@ -10,29 +9,20 @@ holdout. The shape is the diagnostic:
   * large train-vs-holdout GAP that does not close    -> variance / overfit; the model
     memorises and more data narrows the gap slowly.
 
-Cost is INHERENT and is the reason this is opt-in. There is no incremental
-train-size mechanism elsewhere in mlframe; a learning curve is K full refits by
-construction (one per size). ``LearningCurveConfig.enabled`` therefore defaults
-to ``False`` -- the legitimate, documented cost-gated exception to "cheap
-diagnostics default on". The integrator wires the suite call only when an
-operator opts in.
+Cost is INHERENT and is the reason this is opt-in. There is no incremental train-size mechanism elsewhere in mlframe; a learning curve is K full refits by
+construction (one per size). ``LearningCurveConfig.enabled`` therefore defaults to ``False`` -- the legitimate, documented cost-gated exception to "cheap
+diagnostics default on". The integrator wires the suite call only when an operator opts in.
 
 Efficiency choices (the EFFICIENCY MANDATE applied):
 
   * ONE fixed holdout, not nested per-size CV: K fits total, not K*folds.
-  * The full train pool is index-sorted ONCE; each size is a prefix slice of that
-    one permutation, so the smaller sizes are nested subsets of the larger ones
-    (a true learning curve) and no re-shuffle/re-sort happens per size.
-  * Sizes run in parallel across cores via joblib (``n_jobs``); each worker holds
-    only a column-view + an index slice, never a frame copy.
-  * ``time_budget_s`` stops ADDING sizes once the elapsed wall exceeds the budget;
-    skipped sizes are LOGGED (never silently dropped) and recorded on the result.
-  * ``warm_start`` reuses one estimator and CONTINUES training across the nested
-    prefixes (lgb/xgb ``n_estimators`` bump, sklearn ``warm_start=True``) so the K
-    fits cost ~one full fit of incremental work instead of K independent fits --
-    only taken when the estimator advertises support; otherwise fresh refits.
-  * RAM-safe on 100GB-class frames: column views (``.iloc`` / ``.filter`` / slice),
-    never ``.copy()`` of the frame; the holdout is split off by index once.
+  * The full train pool is index-sorted ONCE; each size is a prefix slice of that one permutation, so the smaller sizes are nested subsets of the larger ones (a
+    true learning curve) and no re-shuffle/re-sort happens per size.
+  * Sizes run in parallel across cores via joblib (``n_jobs``); each worker holds only a column-view + an index slice, never a frame copy.
+  * ``time_budget_s`` stops ADDING sizes once the elapsed wall exceeds the budget; skipped sizes are LOGGED (never silently dropped) and recorded on the result.
+  * ``warm_start`` reuses one estimator and CONTINUES training across the nested prefixes (lgb/xgb ``n_estimators`` bump, sklearn ``warm_start=True``) so the K
+    fits cost ~one full fit of incremental work instead of K independent fits -- only taken when the estimator advertises support; otherwise fresh refits.
+  * RAM-safe on 100GB-class frames: column views (``.iloc`` / ``.filter`` / slice), never ``.copy()`` of the frame; the holdout is split off by index once.
 
 Public surface:
   * :func:`compute_learning_curve` -- the sweep.
@@ -52,9 +42,8 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Default log-spaced fractions of the train pool (after the holdout is removed). Six points span the
-# bias-variance story without the per-size cost ballooning; integer-rounded + de-duplicated downstream.
-# literal-set-ok: train-pool fractions of the learning curve, unrelated to the other tuples that share 0.2 and 0.8
+# Default log-spaced fractions of the train pool (after the holdout is removed). Six points span the bias-variance story without the per-size cost ballooning;
+# integer-rounded + de-duplicated downstream. literal-set-ok: train-pool fractions of the learning curve, unrelated to the other tuples that share 0.2 and 0.8
 DEFAULT_SIZES: Tuple[float, ...] = (0.1, 0.2, 0.4, 0.6, 0.8, 1.0)
 
 # A learner is treated as warm-startable only when it exposes one of these incremental controls AND a
@@ -66,9 +55,8 @@ _WARM_START_N_ATTRS: Tuple[str, ...] = ("n_estimators", "max_iter")
 class LearningCurveResult:
     """Per-size train + holdout scores from a single-holdout learning-curve sweep.
 
-    Arrays are parallel and ascending in ``train_sizes`` (absolute row counts actually fit). ``*_score_std``
-    is the std across inner repeats when cheap repeats were requested, else all-zeros. ``skipped_fractions``
-    lists the requested fractions a ``time_budget_s`` cut before they ran (empty when nothing was skipped).
+    Arrays are parallel and ascending in ``train_sizes`` (absolute row counts actually fit). ``*_score_std`` is the std across inner repeats when cheap repeats were
+    requested, else all-zeros. ``skipped_fractions`` lists the requested fractions a ``time_budget_s`` cut before they ran (empty when nothing was skipped).
     """
 
     train_sizes: np.ndarray  # absolute row counts (ascending)
@@ -86,9 +74,8 @@ class LearningCurveResult:
     def holdout_slope_last(self, k: int = 3) -> float:
         """Least-squares slope of the holdout score over the last ``k`` sizes (x = log10 size).
 
-        Sign is the verdict: > 0 means the holdout is still improving with more data (data-starved); ~0 / < 0
-        means it has plateaued (saturated). log10(size) on the x-axis matches the log-spaced sweep so a constant
-        relative gain in rows reads as a constant slope. Returns 0.0 when fewer than 2 usable points remain.
+        Sign is the verdict: > 0 means the holdout is still improving with more data (data-starved); ~0 / < 0 means it has plateaued (saturated). log10(size) on the
+        x-axis matches the log-spaced sweep so a constant relative gain in rows reads as a constant slope. Returns 0.0 when fewer than 2 usable points remain.
         """
         n = len(self.holdout_scores)
         if n < 2:
@@ -113,11 +100,10 @@ class LearningCurveResult:
 class LearningCurveConfig:
     """Opt-in config for the learning-curve diagnostic (default OFF: K refits is expensive).
 
-    ``enabled`` defaults to ``False`` because a learning curve is, by construction, K full model fits -- there is
-    no cheaper way to measure score-vs-train-size. This is the documented cost-gated exception to the project's
-    "cheap diagnostics default on" rule; the integrator turns it on only when an operator asks. The remaining
-    fields tune the sweep cost: fewer ``sizes`` and a ``time_budget_s`` bound the wall, ``n_jobs`` parallelises
-    across sizes, ``warm_start`` continues training across nested prefixes for incremental learners.
+    ``enabled`` defaults to ``False`` because a learning curve is, by construction, K full model fits -- there is no cheaper way to measure score-vs-train-size.
+    This is the documented cost-gated exception to the project's "cheap diagnostics default on" rule; the integrator turns it on only when an operator asks. The
+    remaining fields tune the sweep cost: fewer ``sizes`` and a ``time_budget_s`` bound the wall, ``n_jobs`` parallelises across sizes, ``warm_start`` continues
+    training across nested prefixes for incremental learners.
     """
 
     enabled: bool = False
@@ -151,9 +137,8 @@ def _take_rows(X: Any, idx: np.ndarray) -> Any:
 def _resolve_sizes(sizes: Optional[Sequence[float]], n_pool: int) -> Tuple[np.ndarray, Tuple[float, ...]]:
     """Map requested fractions to ascending, de-duplicated absolute row counts (>=2 rows each).
 
-    Returns ``(abs_counts, frac_for_each_count)`` so a time-budget skip can be reported back in the original
-    fraction vocabulary. A fraction that rounds to the same count as a neighbour is collapsed (a tiny pool can't
-    distinguish 0.1 from 0.2); the largest size is clamped to the whole pool.
+    Returns ``(abs_counts, frac_for_each_count)`` so a time-budget skip can be reported back in the original fraction vocabulary. A fraction that rounds to the same
+    count as a neighbour is collapsed (a tiny pool can't distinguish 0.1 from 0.2); the largest size is clamped to the whole pool.
     """
     if sizes is None:
         sizes = DEFAULT_SIZES
@@ -266,9 +251,8 @@ def _fit_warm_curve(
 ) -> Tuple[List[float], List[float], List[float], int]:
     """Warm-start path: ONE estimator, nested prefixes, incremental ``n_attr`` bump per size.
 
-    Because the sizes are nested prefixes of one permutation, a warm-startable learner can keep its already-fit
-    state and only learn the newly-added rows (and, for boosters, add trees) at each step -- ~one full fit of
-    incremental work for the whole curve instead of K independent fits. Runs serially (state is shared) and
+    Because the sizes are nested prefixes of one permutation, a warm-startable learner can keep its already-fit state and only learn the newly-added rows (and, for
+    boosters, add trees) at each step -- ~one full fit of incremental work for the whole curve instead of K independent fits. Runs serially (state is shared) and
     honours ``deadline``; returns the scores for the sizes it managed plus the index of the last size reached.
     """
     est = estimator_factory()
@@ -356,22 +340,18 @@ def compute_learning_curve(
     X, y : array / DataFrame, length n
         ``X`` may be pandas / polars / ndarray (row-subset by view, never copied). ``y`` is coerced to ndarray once.
     sizes : fractions in (0, 1], default ``DEFAULT_SIZES`` (~6 log-spaced points)
-        Mapped to ascending absolute row counts of the train POOL (after the holdout is removed); duplicates from
-        rounding on a tiny pool are collapsed.
+        Mapped to ascending absolute row counts of the train POOL (after the holdout is removed); duplicates from rounding on a tiny pool are collapsed.
     scorer : sklearn-style ``scorer(estimator, X, y) -> float``
-        Higher = better is the sklearn convention; set ``higher_is_better=False`` for a raw-loss scorer so the
-        slope/verdict orient correctly.
+        Higher = better is the sklearn convention; set ``higher_is_better=False`` for a raw-loss scorer so the slope/verdict orient correctly.
     holdout : float in (0, 1)
         Fraction split off ONCE as the fixed holdout. The remaining rows are the pool the sizes index into; the
         holdout is disjoint from every train subset by construction.
     n_jobs : int
         Parallel workers across sizes (joblib). Ignored on the ``warm_start`` path (shared state -> serial).
     parallel_backend : "threads" or "processes", default "threads"
-        ``joblib.Parallel``'s ``prefer=``. Threads keep ``X_pool``/``X_hold`` as shared column views across
-        workers (RAM-safe on 100+GB frames, per this module's own design) since numpy/pandas/sklearn ``.fit``
-        releases the GIL for its heavy lifting. Set to ``"processes"`` only when ``estimator_factory`` genuinely
-        needs process isolation (a non-GIL-releasing pure-Python estimator) -- each worker then pickles/copies
-        the full pool, defeating the zero-copy claim above.
+        ``joblib.Parallel``'s ``prefer=``. Threads keep ``X_pool``/``X_hold`` as shared column views across workers (RAM-safe on 100+GB frames, per this module's own
+        design) since numpy/pandas/sklearn ``.fit`` releases the GIL for its heavy lifting. Set to ``"processes"`` only when ``estimator_factory`` genuinely needs
+        process isolation (a non-GIL-releasing pure-Python estimator) -- each worker then pickles/copies the full pool, defeating the zero-copy claim above.
     warm_start : bool
         When True AND the estimator supports it, continue ONE model across the nested prefixes instead of K fresh
         refits (much cheaper). Silently falls back to fresh refits when unsupported.
@@ -439,9 +419,8 @@ def compute_learning_curve(
     run_counts: List[int] = []
     skipped_fracs: List[float] = []
     if deadline is not None:
-        # Budget path: sizes are ascending, so fit smallest-first and STOP adding once the accumulated wall passes
-        # the deadline (the budget bounds total fit-work). The decision to stop is inherently sequential; we still
-        # always keep the first size so a too-tight budget yields at least one point.
+        # Budget path: sizes are ascending, so fit smallest-first and STOP adding once the accumulated wall passes the deadline (the budget bounds total fit-work). The
+        # decision to stop is inherently sequential; we still always keep the first size so a too-tight budget yields at least one point.
         results: List[Tuple[float, float, float, float]] = []
         for i, (c, f) in enumerate(zip(counts.tolist(), fracs)):
             if i > 0 and timer() > deadline:
@@ -480,17 +459,15 @@ def compute_learning_curve(
 def learning_curve_panel(result: LearningCurveResult, *, title: str = "Learning curve", source_split: str = "") -> "Any":
     """Build a pure-data ``FigureSpec`` (one ``LinePanelSpec``) of fit-subset vs holdout score vs train size.
 
-    Two series share the train-size x-axis: the score on the rows the clone was fitted on, and the score on the
-    held-out remainder, each with a +-1 std band when repeats produced one. The gap between the curves and
-    whether the holdout curve is still rising at the right edge is the bias-vs-variance / "would-more-data-help"
-    read the panel exists to surface. Returns a one-panel ``FigureSpec`` so either backend renders it
-    identically; the integrator drops it into the report grid.
+    Two series share the train-size x-axis: the score on the rows the clone was fitted on, and the score on the held-out remainder, each with a +-1 std band when
+    repeats produced one. The gap between the curves and whether the holdout curve is still rising at the right edge is the bias-vs-variance /
+    "would-more-data-help" read the panel exists to surface. Returns a one-panel ``FigureSpec`` so either backend renders it identically; the integrator drops it
+    into the report grid.
 
-    ``source_split`` names the split the curve was computed on and is stamped into the series labels and the
-    subtitle. Both series were previously labelled "train score" and "holdout score" regardless of the source,
-    while the caller runs this once per REPORTED split -- so on a test report both curves were scores on
-    disjoint subsets of the test rows, and the ``data_starved`` / ``saturated`` verdict was derived entirely
-    from test-split rows while reading as a statement about training.
+    ``source_split`` names the split the curve was computed on and is stamped into the series labels and the subtitle. Both series were previously labelled "train
+    score" and "holdout score" regardless of the source, while the caller runs this once per REPORTED split -- so on a test report both curves were scores on
+    disjoint subsets of the test rows, and the ``data_starved`` / ``saturated`` verdict was derived entirely from test-split rows while reading as a statement about
+    training.
     """
     from mlframe.reporting.spec import FigureSpec, LinePanelSpec
 

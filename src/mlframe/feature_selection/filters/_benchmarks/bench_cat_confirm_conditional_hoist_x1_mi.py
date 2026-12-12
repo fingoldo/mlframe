@@ -1,20 +1,16 @@
 """Bench: hoist the loop-invariant I(X1; Y) recompute out of the conditional-null
 permutation loop in ``_cat_confirm_permutation._confirm_pairs_via_permutation``.
 
-In the ``permutation_null="conditional"`` branch the inner per-permutation loop
-shuffles X2 within strata of Y, then recomputes ALL THREE marginal/joint MIs
-against the shuffled X2 -- INCLUDING ``i_x1_p = compute_mi_from_classes(cls_x1,
-fq_x1, classes_y, freqs_y)``. But X1 (``cls_x1``/``fq_x1``) and Y
-(``classes_y``/``freqs_y``) are NEVER mutated inside the loop -- only X2 is
-shuffled. So ``i_x1_p`` is loop-invariant: identical float every permutation.
+In the ``permutation_null="conditional"`` branch the inner per-permutation loop shuffles X2 within strata of Y, then recomputes ALL THREE marginal/joint MIs
+against the shuffled X2 -- INCLUDING ``i_x1_p = compute_mi_from_classes(cls_x1, fq_x1, classes_y, freqs_y)``. But X1 (``cls_x1``/``fq_x1``) and Y
+(``classes_y``/``freqs_y``) are NEVER mutated inside the loop -- only X2 is shuffled. So ``i_x1_p`` is loop-invariant: identical float every permutation.
 
 OLD: recompute ``i_x1_p`` every permutation (one full length-n MI pass / perm).
 NEW: compute ``i_x1_p`` ONCE before the loop, reuse it.
 
 Bit-identical BY CONSTRUCTION (same args -> same float). This bench isolates the
 saving: it times only the repeated ``i_x1_p`` MI computation (OLD) vs a single
-hoisted computation (NEW), at the realistic confirmation shapes
-(n in {2k, 20k, 200k}, n_perms in {50, 500}).
+hoisted computation (NEW), at the realistic confirmation shapes (n in {2k, 20k, 200k}, n_perms in {50, 500}).
 
 Run:
   CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_selection.filters._benchmarks.bench_cat_confirm_conditional_hoist_x1_mi

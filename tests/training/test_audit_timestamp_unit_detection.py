@@ -1,12 +1,8 @@
-"""Sensor tests for the audit timestamp-unit auto-detector
-(``_coerce_timestamps_for_audit``).
+"""Sensor tests for the audit timestamp-unit auto-detector (``_coerce_timestamps_for_audit``).
 
-Fixed bug: pandas ``pd.to_datetime(int64_arr)`` without ``unit=`` interprets
-values as NANOSECONDS since the unix epoch by default. A typical "epoch seconds"
-input (values around 1.7e9 for late-2023 data) then collapses every row into the
-first ~2 seconds after epoch, producing a single-bin audit with no change-point
-coverage. The auto-detector now picks the COARSEST unit that lands every
-timestamp inside [1970-01-01, 2200-01-01].
+Fixed bug: pandas ``pd.to_datetime(int64_arr)`` without ``unit=`` interprets values as NANOSECONDS since the unix epoch by default. A typical "epoch seconds"
+input (values around 1.7e9 for late-2023 data) then collapses every row into the first ~2 seconds after epoch, producing a single-bin audit with no change-point
+coverage. The auto-detector now picks the COARSEST unit that lands every timestamp inside [1970-01-01, 2200-01-01].
 """
 
 from __future__ import annotations
@@ -103,10 +99,8 @@ def test_explicit_unit_invalid_raises():
 
 
 def test_yyyymmdd_integers_get_seconds_interpretation():
-    """YYYYMMDD-style ints (e.g. 20231114) DON'T match any plausible epoch unit
-    but DO fit the s-range numerically (2e7 < 7.26e9), so detector picks 's'.
-    Resulting date is 1970-08-22 which is wrong but the detector did the best
-    it could; only an explicit unit can salvage this case."""
+    """YYYYMMDD-style ints (e.g. 20231114) DON'T match any plausible epoch unit but DO fit the s-range numerically (2e7 < 7.26e9), so detector picks 's'. Resulting
+    date is 1970-08-22 which is wrong but the detector did the best it could; only an explicit unit can salvage this case."""
     ts = np.array([20231114, 20231115, 20231116], dtype=np.int64)
     out = _coerce_timestamps_for_audit(ts)
     out_pd = pd.to_datetime(out)
@@ -115,14 +109,12 @@ def test_yyyymmdd_integers_get_seconds_interpretation():
 
 def test_pick_granularity_int64_epoch_seconds_picks_meaningful_bin():
     """Regression: _pick_granularity used to call bare pd.to_datetime(pd.Series(ts))
-    on int64 epoch-seconds, which collapsed the entire span to ~2 nanoseconds and
-    returned 'month' as the fallback. With the lib-level coerce helper threaded in,
-    a 25k-row span of ~7 hours now picks a sub-day granularity (minute/hour)."""
+    on int64 epoch-seconds, which collapsed the entire span to ~2 nanoseconds and returned 'month' as the fallback. With the lib-level coerce helper threaded in, a
+    25k-row span of ~7 hours now picks a sub-day granularity (minute/hour)."""
     n = 25_000
     ts = 1_700_000_000 + np.arange(n, dtype=np.int64)  # epoch seconds, ~7 hours span
     gran = _pick_granularity(ts)
-    # 25k seconds = ~6.9 hours; sub-day granularity expected (minute, hour).
-    # Old broken behaviour: span collapsed to ns scale -> "month" fallback.
+    # 25k seconds = ~6.9 hours; sub-day granularity expected (minute, hour). Old broken behaviour: span collapsed to ns scale -> "month" fallback.
     assert gran in ("minute", "hour"), f"expected sub-day granularity, got {gran!r}"
 
 
@@ -135,9 +127,8 @@ def test_pick_granularity_int64_epoch_seconds_long_span_picks_day_or_week():
 
 
 def test_truly_out_of_range_negative_falls_back_with_warning(caplog):
-    """Negative pre-1970 epoch values fall outside [1970, 2200] under every
-    candidate unit; detector logs warning and falls back to ns (preserving
-    pre-fix behaviour, which produces a clamped datetime64 result)."""
+    """Negative pre-1970 epoch values fall outside [1970, 2200] under every candidate unit; detector logs warning and falls back to ns (preserving pre-fix behaviour,
+    which produces a clamped datetime64 result)."""
     # All-negative values: every unit yields a datetime < 1970, so the bounds check fails.
     ts = np.array([-1_000_000_000, -500_000_000, -100_000_000], dtype=np.int64)
     import logging

@@ -1,7 +1,6 @@
 """Unit tests for the consolidated coercion helpers in ``mlframe.training.utils``.
 
-Replaces three near-identical ``_to_1d_numpy`` definitions previously living in
-``drift_report.py``, ``baseline_diagnostics.py`` and ``composite_estimator.py``.
+Replaces three near-identical ``_to_1d_numpy`` definitions previously living in ``drift_report.py``, ``baseline_diagnostics.py`` and ``composite_estimator.py``.
 """
 
 from __future__ import annotations
@@ -93,13 +92,11 @@ class TestCoerceTo1dNumpy:
 
 
 class TestBackwardCompatAliases:
-    """The three modules that used to define ``_to_1d_numpy`` locally now import
-    aliases from utils. Confirm those aliases still expose the historical name."""
+    """The three modules that used to define ``_to_1d_numpy`` locally now import aliases from utils. Confirm those aliases still expose the historical name."""
 
     def test_drift_report_alias_preserved(self):
-        # drift_report uses `_to_numpy_or_none` (renamed 2026-05-15 after the
-        # naming audit flagged the old `_to_1d_numpy` name as misleading -
-        # the function preserves shape, doesn't reshape to 1-D).
+        # drift_report uses `_to_numpy_or_none` (renamed 2026-05-15 after the naming audit flagged the old `_to_1d_numpy` name as misleading - the function preserves
+        # shape, doesn't reshape to 1-D).
         """Drift report alias preserved."""
         from mlframe.training import drift_report
 

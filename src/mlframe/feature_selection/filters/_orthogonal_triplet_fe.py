@@ -6,38 +6,29 @@ Extends the Layer 22 pair-cross-basis path to triplets:
 Why triplets matter
 -------------------
 
-The pair path (``He_a(z_i) * He_b(z_j)``) captures XOR / saddle / circle and
-every other bilinear interaction. But many real-world signals are
-genuinely 3-way: ``volume = price * quantity * count``,
-``revenue_anomaly = sign(margin * units * region_flag)``, the 3-way XOR
-``y = sign(x_1 * x_2 * x_3)`` that no pairwise term can resolve.
+The pair path (``He_a(z_i) * He_b(z_j)``) captures XOR / saddle / circle and every other bilinear interaction. But many real-world signals are genuinely 3-way:
+``volume = price * quantity * count``, ``revenue_anomaly = sign(margin * units * region_flag)``, the 3-way XOR ``y = sign(x_1 * x_2 * x_3)`` that no pairwise
+term can resolve.
 
-For 3-way XOR the marginal MI of each pair-cross-basis term is exactly
-zero (the third variable acts as a balanced randomiser); only the
-``He_1 * He_1 * He_1`` triplet carries signal. The pair path misses it
-completely; this module emits exactly that cell.
+For 3-way XOR the marginal MI of each pair-cross-basis term is exactly zero (the third variable acts as a balanced randomiser); only the ``He_1 * He_1 * He_1``
+triplet carries signal. The pair path misses it completely; this module emits exactly that cell.
 
 Cost guard
 ----------
 
 Triplet enumeration is O(p^3 * deg^3). Two safety knobs:
 
-1. ``seed_count`` (caller-level): rank source columns by univariate MI
-   first, keep the top-N, enumerate triplets only from that subset.
-   At seed_count=4 we get C(4,3)=4 triplets * deg^3 cells, which is
-   bounded regardless of input width.
+1. ``seed_count`` (caller-level): rank source columns by univariate MI first, keep the top-N, enumerate triplets only from that subset. At seed_count=4 we get
+   C(4,3)=4 triplets * deg^3 cells, which is bounded regardless of input width.
 
-2. Default ``max_degree=1`` in the MRMR ctor wiring. ``He_1 * He_1 * He_1``
-   IS the dominant 3-way interaction signal for nearly every triplet
-   target the literature pins; max_degree>=2 multiplies the cell count
-   by 8 for marginal MI lift on synthetic 3-way XOR / volume targets.
+2. Default ``max_degree=1`` in the MRMR ctor wiring. ``He_1 * He_1 * He_1`` IS the dominant 3-way interaction signal for nearly every triplet target the
+   literature pins; max_degree>=2 multiplies the cell count by 8 for marginal MI lift on synthetic 3-way XOR / volume targets.
 
 Recipe parity
 -------------
 
-Each appended triplet column is backed by an ``orth_triplet_cross``
-``EngineeredRecipe`` so ``MRMR.transform`` replays it deterministically
-from the source columns alone (no y reference).
+Each appended triplet column is backed by an ``orth_triplet_cross`` ``EngineeredRecipe`` so ``MRMR.transform`` replays it deterministically from the source
+columns alone (no y reference).
 """
 
 from __future__ import annotations
@@ -97,10 +88,8 @@ def _triplet_eng_col_name(
 ) -> str:
     """Stable naming: ``"{col_i}*{col_j}*{col_k}__He{a}_He{b}_He{c}"``.
 
-    Mirrors the Layer 22 pair-naming convention with a third leg. The
-    basis code is the leg-1 basis even when the auto router picks
-    different bases for the other legs; downstream parsing recovers
-    the per-leg basis via the recipe's ``extra`` dict, not via the name.
+    Mirrors the Layer 22 pair-naming convention with a third leg. The basis code is the leg-1 basis even when the auto router picks different bases for the other
+    legs; downstream parsing recovers the per-leg basis via the recipe's ``extra`` dict, not via the name.
     """
     return leg_eng_col_name((col_i, col_j, col_k), _BASIS_CODE.get(basis, basis), (deg_a, deg_b, deg_c))
 
@@ -118,9 +107,8 @@ def _triplet_leg(leg_cache: dict, X: pd.DataFrame, col: str, basis: str) -> tupl
 
 def _triplet_cross_products(x_i, x_j, x_k, col_i, col_j, col_k, basis_i, basis_j, basis_k, min_d, max_d, cache, out_cols) -> None:
     """Multiply every triple of basis columns of the three legs over the degree range, memoising each basis column; a failing product is logged and skipped."""
-    # A 3-way basis product is strictly more overflow-prone than the pair-cross 2-way product;
-    # suppress the resulting numpy RuntimeWarnings and scrub the product below rather than leaving
-    # a non-finite value to surface as a silent NaN downstream (mirrors generate_pair_cross_basis_features).
+    # A 3-way basis product is strictly more overflow-prone than the pair-cross 2-way product; suppress the resulting numpy RuntimeWarnings and scrub the product
+    # below rather than leaving a non-finite value to surface as a silent NaN downstream (mirrors generate_pair_cross_basis_features).
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         for deg_a in range(min_d, max_d + 1):
             for deg_b in range(min_d, max_d + 1):
@@ -140,8 +128,7 @@ def _triplet_cross_products(x_i, x_j, x_k, col_i, col_j, col_k, basis_i, basis_j
                         if key_c not in cache:
                             cache[key_c] = _evaluate_basis_column(x_k, basis_k, deg_c)
                         h_c = cache[key_c]
-                        # Use leg-1 basis code for the name; per-leg basis
-                        # round-trips via the recipe (Layer 22 same trick).
+                        # Use leg-1 basis code for the name; per-leg basis round-trips via the recipe (Layer 22 same trick).
                         name = _triplet_eng_col_name(
                             col_i,
                             col_j,
@@ -181,30 +168,22 @@ def generate_triplet_cross_basis_features(
     basis: str = "auto",
     min_degree: int = 1,
 ) -> pd.DataFrame:
-    """For each (col_i, col_j, col_k) triplet and each
-    (deg_a, deg_b, deg_c) in [min_degree..max_degree]^3, emit
-    ``basis_a(x_i) * basis_b(x_j) * basis_c(x_k)`` as a new column.
+    """For each (col_i, col_j, col_k) triplet and each (deg_a, deg_b, deg_c) in [min_degree..max_degree]^3, emit ``basis_a(x_i) * basis_b(x_j) * basis_c(x_k)`` as a
+    new column.
 
     Parameters
     ----------
     X : DataFrame
         Source frame. All three legs of every triplet must be numeric.
     triplets : sequence of (col_i, col_j, col_k)
-        Column triplets to expand. Multiplication is commutative;
-        pass each unordered triplet once. Self-triplets (any two legs
-        equal) are skipped.
+        Column triplets to expand. Multiplication is commutative; pass each unordered triplet once. Self-triplets (any two legs equal) are skipped.
     max_degree : int
-        Maximum degree per leg. Default 1: ``He_1 * He_1 * He_1``
-        captures 3-way XOR / volume / 3-way product signals which is
-        the dominant family of 3-way interactions. max_degree=2 emits
-        2^3=8 cells per triplet; rarely worth the combinatorial blowup
-        on synthetic targets, may help on curved 3-way manifolds.
+        Maximum degree per leg. Default 1: ``He_1 * He_1 * He_1`` captures 3-way XOR / volume / 3-way product signals which is the dominant family of 3-way
+        interactions. max_degree=2 emits 2^3=8 cells per triplet; rarely worth the combinatorial blowup on synthetic targets, may help on curved 3-way manifolds.
     basis : {'auto', 'hermite', 'legendre', 'chebyshev', 'laguerre'}
         Routed per-column via ``basis_route_by_moments`` when ``'auto'``.
     min_degree : int
-        Minimum degree per leg. Default 1 - degree 0 produces a leg
-        equal to the constant, collapsing the triplet to a pair which
-        is already covered by Layer 22.
+        Minimum degree per leg. Default 1 - degree 0 produces a leg equal to the constant, collapsing the triplet to a pair which is already covered by Layer 22.
 
     Returns
     -------
@@ -483,18 +462,14 @@ def score_triplet_cross_basis_by_mi_uplift(
     nbins: int = 10,
     basis: str = "auto",
 ) -> pd.DataFrame:
-    """Score each triplet-cross-basis column by MI uplift vs the BEST of the
-    three raw source columns.
+    """Score each triplet-cross-basis column by MI uplift vs the BEST of the three raw source columns.
 
-    Mirrors ``score_pair_cross_basis_by_mi_uplift`` with a third leg. The
-    baseline is ``max(MI(x_i; y), MI(x_j; y), MI(x_k; y))`` - the triplet
-    must beat the BEST individual source, not just the worst, to count as
-    genuine 3-way interaction signal (a triplet that only beats the
-    weakest leg is more likely picking up the strongest leg's marginal).
+    Mirrors ``score_pair_cross_basis_by_mi_uplift`` with a third leg. The baseline is ``max(MI(x_i; y), MI(x_j; y), MI(x_k; y))`` - the triplet must beat the BEST
+    individual source, not just the worst, to count as genuine 3-way interaction signal (a triplet that only beats the weakest leg is more likely picking up the
+    strongest leg's marginal).
 
-    ``basis`` mirrors the ``generate_triplet_cross_basis_features`` call that produced ``engineered_X`` so the
-    DEVICE-BORN STRICT-resident scorer re-routes each leg to the SAME basis the host generator used. Unused on
-    the host default path.
+    ``basis`` mirrors the ``generate_triplet_cross_basis_features`` call that produced ``engineered_X`` so the DEVICE-BORN STRICT-resident scorer re-routes each leg
+    to the SAME basis the host generator used. Unused on the host default path.
     """
     from ._fe_usability_signal import _crit_np_dtype
 
@@ -503,9 +478,8 @@ def score_triplet_cross_basis_by_mi_uplift(
     raw_cols = list(raw_X.columns)
     if engineered_X.empty:
         return pd.DataFrame(columns=_TRIPLET_SCORE_EMPTY_COLS)
-    # DEVICE-BORN (STRICT-resident): rebuild the triplet product matrix on the GPU + score both it and the raw
-    # baseline through the SAME resident plug-in MI - collapsing the host product-matrix upload at
-    # _orth_mi_backends.py:311. None (-> exact host path) on no-cupy / non-strict / cupy failure / unsupported.
+    # DEVICE-BORN (STRICT-resident): rebuild the triplet product matrix on the GPU + score both it and the raw baseline through the SAME resident plug-in MI -
+    # collapsing the host product-matrix upload at _orth_mi_backends.py:311. None (-> exact host path) on no-cupy / non-strict / cupy failure / unsupported.
     raw_mi_map = eng_mi = None
     _specs = _triplet_device_col_specs(engineered_X.columns, raw_cols)
     if _specs is not None:
@@ -531,8 +505,7 @@ def score_triplet_cross_basis_by_mi_uplift(
         head = eng_name.rsplit("__", 1)[0] if "__" in eng_name else eng_name
         legs = head.split("*")
         if len(legs) != 3:
-            # Not a triplet column - skip (pair/univariate output mistakenly
-            # routed through this scorer would land here).
+            # Not a triplet column - skip (pair/univariate output mistakenly routed through this scorer would land here).
             continue
         col_i, col_j, col_k = legs
         baseline_i = float(raw_mi_map.get(col_i, 0.0))
@@ -657,13 +630,10 @@ def _enumerate_triplet_candidates(
 
 def _resolve_triplets(X: pd.DataFrame, explicit_triplets: Optional[Sequence[tuple]], seed_sources: list, top_triplet_count: int) -> Optional[tuple[list, list]]:
     """Resolve the triplet list to expand and the matching seed columns; None when there is nothing to expand."""
-    # EXPLICIT TRIPLETS (GBM seeder): when the caller passes an order-3
-    # proposer's surviving triples (each already order-3-maxT-floored), enumerate EXACTLY
-    # those triples instead of the C(seed_k, 3) over the univariate-MI seed pool - the whole
-    # point of the surrogate seeder is to reach the zero-marginal 3-way needle whose operands
-    # the univariate seed_k never ranks. The proposer GENERATES; the per-triplet uplift / abs-MI
-    # gates below still GATE, so a spurious explicit triple cannot survive. Only triples whose
-    # legs all map to valid numeric columns in X are kept.
+    # EXPLICIT TRIPLETS (GBM seeder): when the caller passes an order-3 proposer's surviving triples (each already order-3-maxT-floored), enumerate EXACTLY those
+    # triples instead of the C(seed_k, 3) over the univariate-MI seed pool - the whole point of the surrogate seeder is to reach the zero-marginal 3-way needle whose
+    # operands the univariate seed_k never ranks. The proposer GENERATES; the per-triplet uplift / abs-MI gates below still GATE, so a spurious explicit triple cannot
+    # survive. Only triples whose legs all map to valid numeric columns in X are kept.
     if explicit_triplets:
         _xset = set(X.columns)
         triplets = []
@@ -706,17 +676,12 @@ def _triplet_seed_sources(
 ) -> tuple[list, Optional[Sequence[tuple]]]:
     """Build the triplet seed pool; returns ``(seed_sources, explicit_triplets)`` where ``explicit_triplets`` may have been filled by full enumeration."""
     # Build the triplet seed pool. Critical bug class on 3-way XOR:
-    # MI(x_i; y) is statistically indistinguishable from MI(noise; y)
-    # when y = sign(x_1 * x_2 * x_3) - every signal leg looks marginally
-    # balanced, so a raw-MI top-k cut would silently drop one of the
-    # three signal legs and the triplet path never gets to enumerate
-    # the right cell.
+    # MI(x_i; y) is statistically indistinguishable from MI(noise; y) when y = sign(x_1 * x_2 * x_3) - every signal leg looks marginally balanced, so a raw-MI top-k
+    # cut would silently drop one of the three signal legs and the triplet path never gets to enumerate the right cell.
     #
-    # Resolution: when the caller explicitly enumerates ``cols``, respect
-    # that as the seed pool intent (truncate only to the first
-    # ``top_triplet_seed_k`` of them, preserving caller order). Only fall
-    # back to raw-MI ranking when ``cols=None`` AND the input width is
-    # larger than ``top_triplet_seed_k`` (the algo has to pick somehow).
+    # Resolution: when the caller explicitly enumerates ``cols``, respect that as the seed pool intent (truncate only to the first ``top_triplet_seed_k`` of them,
+    # preserving caller order). Only fall back to raw-MI ranking when ``cols=None`` AND the input width is larger than ``top_triplet_seed_k`` (the algo has to pick
+    # somehow).
     raw_cols_all = [c for c in (cols or X.columns) if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
     seed_sources: list[str] = []
     # Order-invariant candidate set. When every triple of eligible columns fits the budget, enumerate them all and let the
@@ -731,8 +696,7 @@ def _triplet_seed_sources(
         if _missing:
             y_arr = coerce_y_classif(y)
             _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-            # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a
-            # scope, shares this residual MI batch with sibling opt-in layers.
+            # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a scope, shares this residual MI batch with sibling opt-in layers.
             _baseline_map.update(cached_raw_mi_baseline(_missing, X[_missing].to_numpy(dtype=_dt), y_arr, nbins=nbins))
         raw_mi_map = {c: float(_baseline_map.get(c, 0.0)) for c in raw_cols_all}
         # The strongest raw column seeds the pool; the rest are ranked by I(x; y | strongest), not by marginal MI.
@@ -767,46 +731,37 @@ def hybrid_orth_mi_triplet_fe(
     explicit_triplets: Optional[Sequence[tuple]] = None,
     skip_univariate_stage: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Two-stage hybrid: (1) univariate orthogonal-poly FE + MI-greedy,
-    then (2) cross-basis TRIPLET FE on the top-N raw source columns by
-    univariate MI, also MI-greedy.
+    """Two-stage hybrid: (1) univariate orthogonal-poly FE + MI-greedy, then (2) cross-basis TRIPLET FE on the top-N raw source columns by univariate MI, also
+    MI-greedy.
 
-    Stage 1 reuses ``hybrid_orth_mi_fe`` (Layer 21) to pick top-N
-    univariate winners. The seed pool for the triplet stage is the
-    top-N raw source columns ranked by ``MI(x_c; y)``; we enumerate ALL
-    ordered-by-name C(N, 3) triplets over that pool.
+    Stage 1 reuses ``hybrid_orth_mi_fe`` (Layer 21) to pick top-N univariate winners. The seed pool for the triplet stage is the top-N raw source columns ranked by
+    ``MI(x_c; y)``; we enumerate ALL ordered-by-name C(N, 3) triplets over that pool.
 
-    Candidate set: when every triple of eligible columns fits ``TRIPLET_ENUM_MAX`` (C(p, 3) <= 200 000, p <= 107) all
-    triples are scored by plug-in MI with y and the top ``TRIPLET_ENUM_TOP_M`` go to the gate, so the result does not depend
-    on column order. Wider inputs seed the pool by ranking (strongest column, then conditional MI given it). Ranking is
-    statistically marginal for weak partners at moderate n when many proxies of the operands are present.
-    The top ``top_triplet_count`` winners are not de-duplicated by triple; with ``triplet_max_degree=1`` each triple yields one column.
+    Candidate set: when every triple of eligible columns fits ``TRIPLET_ENUM_MAX`` (C(p, 3) <= 200 000, p <= 107) all triples are scored by plug-in MI with y and
+    the top ``TRIPLET_ENUM_TOP_M`` go to the gate, so the result does not depend on column order. Wider inputs seed the pool by ranking (strongest column, then
+    conditional MI given it). Ranking is statistically marginal for weak partners at moderate n when many proxies of the operands are present. The top
+    ``top_triplet_count`` winners are not de-duplicated by triple; with ``triplet_max_degree=1`` each triple yields one column.
 
     Cost: enumerating triplets over the full input would be O(p^3); the
-    seed_k cap turns it into O(seed_k^3) regardless of input width.
-    Default ``top_triplet_seed_k=4`` -> 4 triplets * 1 cell (deg 1) = 4
-    candidates - bounded.
+    seed_k cap turns it into O(seed_k^3) regardless of input width. Default ``top_triplet_seed_k=4`` -> 4 triplets * 1 cell (deg 1) = 4 candidates - bounded.
 
     Parameters
     ----------
     X, y, cols, degrees, basis, top_k, min_uplift, min_abs_mi_frac, nbins
         Forwarded to the univariate ``hybrid_orth_mi_fe`` stage.
     triplet_max_degree : int
-        Max degree per leg in the triplet stage. Default 1 emits exactly
-        one cell per triplet (``He_1*He_1*He_1``) which is the dominant
-        3-way signal for nearly every real triplet target.
+        Max degree per leg in the triplet stage. Default 1 emits exactly one cell per triplet (``He_1*He_1*He_1``) which is the dominant 3-way signal for nearly every
+        real triplet target.
     top_triplet_count : int
         How many triplet winners to append after the univariate winners.
     top_triplet_seed_k : int
-        How many top raw source columns (by MI to y) to pull into the
-        triplet seed pool. With N=4 we enumerate C(4,3)=4 triplets.
+        How many top raw source columns (by MI to y) to pull into the triplet seed pool. With N=4 we enumerate C(4,3)=4 triplets.
     skip_univariate_stage : bool
         Do not run stage 1. The triplet seeds then take the raw columns' baseline MI from ``cached_raw_mi_baseline`` (the same plug-in estimator
         stage 1 uses for its baseline), so the seeds and the triplet winners are the same; the univariate winners are not produced. MRMR keeps only
         the triplet columns of this family, so it skips the stage (13 s of a 500000 x 1000 fit, and the full-length replay of the discarded winners).
     triplet_min_uplift, triplet_min_abs_mi_frac : float
-        Accepted for signature compatibility and not read by this function: the gate is the conditional CMI test in
-        ``score_triplet_cross_basis_by_cmi``.
+        Accepted for signature compatibility and not read by this function: the gate is the conditional CMI test in ``score_triplet_cross_basis_by_cmi``.
 
     Returns
     -------
@@ -873,6 +828,5 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     pass
 
-# Recipe construction lives in ``_orthogonal_triplet_recipes`` (file-size carve); imported at the bottom because it
-# reads helpers from this module.
+# Recipe construction lives in ``_orthogonal_triplet_recipes`` (file-size carve); imported at the bottom because it reads helpers from this module.
 from ._orthogonal_triplet_recipes import _triplet_recipe_for_name, hybrid_orth_mi_triplet_fe_with_recipes  # noqa: F401

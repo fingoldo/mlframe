@@ -1,13 +1,10 @@
 """Bench: anchor local-slope O(n*K) full-refit-per-row vs O(A*K) cached-at-anchor.
 
-``_anchor_features_for_segment``'s local-slope
-OLS fit over the last K anchors was recomputed from scratch on EVERY row of the segment, even
-though the rolling anchor window (and hence the slope) is only actually updated when a NEW
-anchor arrives -- O(n*K) work where O(A*K) (A = anchor count) suffices. The fix caches the
-slope and only recomputes it in the anchor branch.
+``_anchor_features_for_segment``'s local-slope OLS fit over the last K anchors was recomputed from scratch on EVERY row of the segment, even though the rolling
+anchor window (and hence the slope) is only actually updated when a NEW anchor arrives -- O(n*K) work where O(A*K) (A = anchor count) suffices. The fix caches
+the slope and only recomputes it in the anchor branch.
 
-OLD baseline is loaded from `git show HEAD:<anchor.py>` into a temp module so we A/B the REAL
-prior code, never a from-memory rewrite.
+OLD baseline is loaded from `git show HEAD:<anchor.py>` into a temp module so we A/B the REAL prior code, never a from-memory rewrite.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python src/mlframe/feature_engineering/_benchmarks/bench_anchor_slope_cache.py

@@ -2,30 +2,22 @@
 
 Three backends are exposed:
 
-* ``batch_pair_mi_njit_prange`` - re-export of the CPU njit kernel from
-  ``info_theory``. The reference implementation; numerical baseline.
-* ``batch_pair_mi_cuda`` - ``numba.cuda`` JIT kernel. One CUDA block per pair,
-  threads inside the block share a joint-class histogram via shared memory
-  before a single thread runs the MI reduction.
-* ``batch_pair_mi_cupy`` - pure CuPy implementation. One vectorised sweep
-  per pair using ``cupy.bincount`` for the joint histogram + a manual MI
-  reduction. Trades GPU-occupancy for code simplicity; benefits more on
-  high-bin combinations where CuPy's elementwise kernels saturate the SMs.
+* ``batch_pair_mi_njit_prange`` - re-export of the CPU njit kernel from ``info_theory``. The reference implementation; numerical baseline.
+* ``batch_pair_mi_cuda`` - ``numba.cuda`` JIT kernel. One CUDA block per pair, threads inside the block share a joint-class histogram via shared memory before a
+  single thread runs the MI reduction.
+* ``batch_pair_mi_cupy`` - pure CuPy implementation. One vectorised sweep per pair using ``cupy.bincount`` for the joint histogram + a manual MI reduction.
+  Trades GPU-occupancy for code simplicity; benefits more on high-bin combinations where CuPy's elementwise kernels saturate the SMs.
 
-The dispatcher (:func:`dispatch_batch_pair_mi`) picks the fastest backend
-given the input shape and the available hardware. Crossover thresholds
-were measured on a single benchmark machine (CPU: 4 physical cores, GPU:
-GTX 1050 Ti compute_capability=6.1, 4GB VRAM); callers can override via the
-``force_backend`` knob to lock a specific implementation.
+The dispatcher (:func:`dispatch_batch_pair_mi`) picks the fastest backend given the input shape and the available hardware. Crossover thresholds were measured
+on a single benchmark machine (CPU: 4 physical cores, GPU:
+GTX 1050 Ti compute_capability=6.1, 4GB VRAM); callers can override via the ``force_backend`` knob to lock a specific implementation.
 
 The device memory of a call is bounded by blocks: a call whose full upload does not fit the free VRAM takes the row-chunked backend (``factors_data`` in VRAM-sized row blocks, the joint
 histogram accumulated across them) and a large pair list is split into pair chunks (``_fallback_pair_chunk_size``), the column blocks of this family. The numba.cuda kernels live in
 ``_batch_pair_mi_cuda_kernels``; the per-host choice is the ``kernel_tuner`` entry below.
 
-Numerical equivalence vs the ``merge_vars + compute_mi_from_classes`` legacy
-path is verified by ``tests/feature_selection/test_batch_pair_mi_prange.py``
-(CPU) and ``test_batch_pair_mi_gpu.py`` (GPU variants when CUDA is
-available; auto-skip otherwise).
+Numerical equivalence vs the ``merge_vars + compute_mi_from_classes`` legacy path is verified by ``tests/feature_selection/test_batch_pair_mi_prange.py`` (CPU)
+and ``test_batch_pair_mi_gpu.py`` (GPU variants when CUDA is available; auto-skip otherwise).
 """
 from __future__ import annotations
 
@@ -45,14 +37,11 @@ from ._content_memo import ContentMemo
 
 logger = logging.getLogger(__name__)
 
-# Optional GPU deps. The dispatcher gracefully falls back to the CPU kernel
-# when either is missing.
+# Optional GPU deps. The dispatcher gracefully falls back to the CPU kernel when either is missing.
 #
-# The numba.cuda kernel machinery (shared-memory-budget derivation, kernel
-# factories, ``batch_pair_mi_cuda``/``batch_pair_mi_cuda_row_chunked``) lives
-# in the sibling ``_batch_pair_mi_cuda_kernels`` module (carved out to keep
-# this file under the repo's 1000-LOC gate). ``_CUDA_AVAIL`` is re-exported
-# from there as the single source of truth.
+# The numba.cuda kernel machinery (shared-memory-budget derivation, kernel factories, ``batch_pair_mi_cuda``/``batch_pair_mi_cuda_row_chunked``) lives in the
+# sibling ``_batch_pair_mi_cuda_kernels`` module (carved out to keep this file under the repo's 1000-LOC gate). ``_CUDA_AVAIL`` is re-exported from there as the
+# single source of truth.
 from ._batch_pair_mi_cuda_kernels import (
     MAX_JOINT_BINS_CUDA,
     MAX_Y_BINS_CUDA,
@@ -94,12 +83,9 @@ def batch_pair_mi_cupy(
 ) -> np.ndarray:
     """CuPy batch pair-MI kernel. Mirrors :func:`batch_pair_mi_njit_prange`.
 
-    Implementation note: CuPy doesn't expose a 2D-histogram primitive, so the
-    pair joint code (``cls_x * n_classes_y + cls_y``) is collapsed to a 1D
-    bincount per pair. The pair loop runs in Python; each iteration is one
-    CuPy kernel launch + one ``bincount`` + a small MI reduction. For low
-    pair counts (n_pairs <~ 50) this is dispatch-dominated; the CUDA kernel
-    is generally faster. For large pair counts the per-pair work amortises.
+    Implementation note: CuPy doesn't expose a 2D-histogram primitive, so the pair joint code (``cls_x * n_classes_y + cls_y``) is collapsed to a 1D bincount per
+    pair. The pair loop runs in Python; each iteration is one CuPy kernel launch + one ``bincount`` + a small MI reduction. For low pair counts (n_pairs <~ 50) this
+    is dispatch-dominated; the CUDA kernel is generally faster. For large pair counts the per-pair work amortises.
     """
     if not _CUPY_AVAIL:
         raise RuntimeError("cupy is not available on this host")
@@ -108,13 +94,10 @@ def batch_pair_mi_cupy(
     if pair_a.shape[0] == 0:
         return np.empty(0, dtype=_crit_np_dtype())
 
-    # RESIDENT UPLOAD: factors_data/classes_y/freqs_y are fit-constant across the whole
-    # greedy FE round (this kernel is reached once per pair-chunk of the SAME candidate pool, per
-    # dispatch_batch_pair_mi_chunked), yet were re-uploaded via a raw cp.asarray on EVERY call -
-    # batch_pair_mi_cuda got the equivalent fix (see _batch_pair_mi_cuda_kernels.py's
-    # batch_pair_mi_cuda docstring) but this CuPy sibling was missed. resident_operand (this package's
-    # proven fit-constant GPU cache) content-hashes each array and returns a cached cupy device array on
-    # a repeat upload. Bit-identical: same values, only the transfer is deduplicated.
+    # RESIDENT UPLOAD: factors_data/classes_y/freqs_y are fit-constant across the whole greedy FE round (this kernel is reached once per pair-chunk of the SAME
+    # candidate pool, per dispatch_batch_pair_mi_chunked), yet were re-uploaded via a raw cp.asarray on EVERY call - batch_pair_mi_cuda got the equivalent fix (see
+    # _batch_pair_mi_cuda_kernels.py's batch_pair_mi_cuda docstring) but this CuPy sibling was missed. resident_operand (this package's proven fit-constant GPU cache)
+    # content-hashes each array and returns a cached cupy device array on a repeat upload. Bit-identical: same values, only the transfer is deduplicated.
     from ._fe_resident_operands import resident_operand
     d_data = resident_operand(factors_data, "bpmi_cupy_factors_data", dtype=np.int32)
     d_classes_y = resident_operand(classes_y, "bpmi_cupy_classes_y", dtype=np.int32)
@@ -134,9 +117,8 @@ def batch_pair_mi_cupy(
     if n_samples == 0:
         return np.zeros(n_pairs, dtype=_crit_np_dtype())
     inv_n = 1.0 / n_samples
-    # Stage each pair's scalar MI into a RESIDENT (n_pairs,) device buffer and D2H it ONCE at the end, instead
-    # of a blocking ``float(mi.get())`` per pair (n_pairs serialising syncs that drain the queue between pairs).
-    # Bit-identical: same per-pair scalar written to out_dev[p]; only the transfer is batched into one .get().
+    # Stage each pair's scalar MI into a RESIDENT (n_pairs,) device buffer and D2H it ONCE at the end, instead of a blocking ``float(mi.get())`` per pair (n_pairs
+    # serialising syncs that drain the queue between pairs). Bit-identical: same per-pair scalar written to out_dev[p]; only the transfer is batched into one .get().
     out_dev = cp.empty(n_pairs, dtype=crit_float_dtype())
 
     # A block of pairs per step: the joint codes of the block are gathered as one (n, block) matrix, one bincount over offset flat indices builds every pair's table, and the MI is one
@@ -179,29 +161,20 @@ def batch_pair_mi_cupy(
 #   |  500 000  x  120   |  13.94 x      | 29.88x  |  2.14x (CUDA)  |
 #   | 1 000 000  x   66   |  11.47 x      | 20.19x  |  1.76x (CUDA)  |
 #
-# CUDA pulls ahead of the CPU njit kernel around n_rows ~= 400k (with enough
-# pairs to amortise the per-block fixed cost). Below that, the CPU prange
-# kernel keeps the GTX-1050-Ti grid under-occupied (28 pairs => 28 blocks of 128
-# threads = 3584 active threads on a card that wants 6-10x more for full
-# occupancy), and the H2D / D2H transfer overhead dominates.
+# CUDA pulls ahead of the CPU njit kernel around n_rows ~= 400k (with enough pairs to amortise the per-block fixed cost). Below that, the CPU prange kernel keeps
+# the GTX-1050-Ti grid under-occupied (28 pairs => 28 blocks of 128 threads = 3584 active threads on a card that wants 6-10x more for full occupancy), and the H2D
+# / D2H transfer overhead dominates.
 #
-# CuPy never beat numba.cuda in any of the measured points (always 2-5x SLOWER)
-# because each pair dispatches one Python-side bincount kernel; the per-launch
-# overhead defeats the per-pair work. It only becomes competitive on very
-# large pair counts (>200) where the launch cost amortises - those thresholds
-# stay defensive.
+# CuPy never beat numba.cuda in any of the measured points (always 2-5x SLOWER) because each pair dispatches one Python-side bincount kernel; the per-launch
+# overhead defeats the per-pair work. It only becomes competitive on very large pair counts (>200) where the launch cost amortises - those thresholds stay
+# defensive.
 #
-# Callers can override the heuristic via ``dispatch_batch_pair_mi(..., force_backend=)``.
-# the 4 hardcoded thresholds below are
-# "measured on GTX 1050 Ti cc 6.1" defaults; per
-# `feedback_use_kernel_tuning_cache_for_gpu` they should be lookup-
-# driven via ``pyutilz.performance.kernel_tuning.cache`` so that consumer
-# Ampere GPUs (~5-10x lower cuda crossover) and high-VRAM cards don't
-# leave 2-4x on the table.
+# Callers can override the heuristic via ``dispatch_batch_pair_mi(..., force_backend=)``. the 4 hardcoded thresholds below are "measured on GTX 1050 Ti cc 6.1"
+# defaults; per `feedback_use_kernel_tuning_cache_for_gpu` they should be lookup-driven via ``pyutilz.performance.kernel_tuning.cache`` so that consumer Ampere
+# GPUs (~5-10x lower cuda crossover) and high-VRAM cards don't leave 2-4x on the table.
 #
-# These remain as the source-code fallback; the live dispatch path
-# below now consults the cache first and uses these only when the
-# cache has no entry for the live HW yet (first-run / no-sweep state).
+# These remain as the source-code fallback; the live dispatch path below now consults the cache first and uses these only when the cache has no entry for the live
+# HW yet (first-run / no-sweep state).
 CUDA_MIN_ROWS = 400_000
 CUDA_MIN_PAIRS = 16
 CUPY_MIN_ROWS = 5_000_000
@@ -209,17 +182,12 @@ CUPY_MIN_PAIRS = 200
 
 # Kernel-tuning-cache integration (get_or_tune + @kernel_tuner) ---------------
 #
-# An audit flagged the four hardcoded crossover thresholds above
-# as HW-overfit (GTX 1050 Ti cc 6.1). Per ``feedback_use_kernel_tuning_cache_for_gpu``
-# the live dispatch now consults the per-host cache via the shared ``get_or_tune``
-# orchestrator and a measured backend-crossover sweep. The thresholds above remain
-# the source-code fallback, applied verbatim when the cache has no entry for the
-# live HW yet (mirrors ``signal/dtw.py``).
+# An audit flagged the four hardcoded crossover thresholds above as HW-overfit (GTX 1050 Ti cc 6.1). Per ``feedback_use_kernel_tuning_cache_for_gpu`` the live
+# dispatch now consults the per-host cache via the shared ``get_or_tune`` orchestrator and a measured backend-crossover sweep. The thresholds above remain the
+# source-code fallback, applied verbatim when the cache has no entry for the live HW yet (mirrors ``signal/dtw.py``).
 #
-# 2-D axes: ``n_samples`` (dominant; primary sweep axis) and ``n_pairs`` (held at a
-# representative value for the sweep - 64, above CUDA_MIN_PAIRS=16 and below
-# CUPY_MIN_PAIRS=200, matching the measured 28-120-pair bench band - and threaded
-# through as an extra region key so the cached regions stay keyed on both axes).
+# 2-D axes: ``n_samples`` (dominant; primary sweep axis) and ``n_pairs`` (held at a representative value for the sweep - 64, above CUDA_MIN_PAIRS=16 and below
+# CUPY_MIN_PAIRS=200, matching the measured 28-120-pair bench band - and threaded through as an extra region key so the cached regions stay keyed on both axes).
 _BPMI_SWEEP_N_PAIRS_GRID = [16, 64, 256]  # full n_pairs axis (was a single fixed 64)
 # Grid floor reaches below the GPU crossover (measured ~85-100k rows on a laptop RTX 500 Ada) so the cache learns the CPU-favorable
 # low-n region instead of extrapolating the lowest measured cell down to n=0 (which mis-routed 50-75k-row calls to a slower GPU launch).
@@ -229,21 +197,17 @@ _BPMI_SWEEP_N_CLASSES_Y = 4
 _BPMI_SWEEP_N_BINS = 8  # joint card = 8*8 = 64 <= MAX_JOINT_BINS_CUDA fallback (128)
 _BPMI_SALT = 4  # equivalence tolerance tightened from 1e-3/1e-3 to the measured <=2e-13 relative FP-reorder divergence
 
-# Serial CPU variant: recompile the SAME prange body WITHOUT ``parallel`` -> numba
-# treats prange as range. The tuner now picks njit_serial (small n: no thread-spawn
-# overhead) vs njit_parallel per region, not just CPU-vs-GPU.
+# Serial CPU variant: recompile the SAME prange body WITHOUT ``parallel`` -> numba treats prange as range. The tuner now picks njit_serial (small n: no
+# thread-spawn overhead) vs njit_parallel per region, not just CPU-vs-GPU.
 from numba import njit as _njit
 
-# getattr fallback: under NUMBA_DISABLE_JIT=1 the kernel is a plain function (no
-# .py_func) and njit is a pass-through, so serial == the same callable.
+# getattr fallback: under NUMBA_DISABLE_JIT=1 the kernel is a plain function (no .py_func) and njit is a pass-through, so serial == the same callable.
 batch_pair_mi_njit_serial = _njit(nogil=True, cache=True)(getattr(batch_pair_mi_njit_prange, "py_func", batch_pair_mi_njit_prange))
 
 
 def _make_batch_pair_mi_inputs(dims: dict):
-    """Synthetic (factors_data, pair_a, pair_b, nbins, classes_y, freqs_y) at
-    ``dims['n_samples']`` rows x ``dims['n_pairs']`` pairs. Bins are capped so the
-    per-pair joint cardinality stays inside the CUDA shared-mem budget (so the cuda
-    variant is exercised, not guard-rejected)."""
+    """Synthetic (factors_data, pair_a, pair_b, nbins, classes_y, freqs_y) at ``dims['n_samples']`` rows x ``dims['n_pairs']`` pairs. Bins are capped so the per-pair
+    joint cardinality stays inside the CUDA shared-mem budget (so the cuda variant is exercised, not guard-rejected)."""
     rng = np.random.default_rng(0)
     n_samples = int(dims["n_samples"])
     n_pairs = int(dims["n_pairs"])
@@ -260,12 +224,10 @@ def _make_batch_pair_mi_inputs(dims: dict):
 
 
 def _run_batch_pair_mi_sweep() -> list:
-    """Full (n_samples x n_pairs) grid sweep -> backend_choice regions: njit_serial /
-    njit_parallel / cuda / cupy, fastest EQUIVALENT per cell. Both n_samples and
-    n_pairs are swept (not a fixed-n_pairs 1-D crossover). Inputs are host-resident
-    (the FS pipeline feeds the host dataframe) so there is no residency axis. GPU
-    variants only when available; cupy/cuda fp reductions agree with njit to <=2e-13 relative
-    (<=4e-17 absolute, last-bit log() reassociation), so the tolerance is 1e-9 / 1e-13."""
+    """Full (n_samples x n_pairs) grid sweep -> backend_choice regions: njit_serial / njit_parallel / cuda / cupy, fastest EQUIVALENT per cell. Both n_samples and
+    n_pairs are swept (not a fixed-n_pairs 1-D crossover). Inputs are host-resident (the FS pipeline feeds the host dataframe) so there is no residency axis. GPU
+    variants only when available; cupy/cuda fp reductions agree with njit to <=2e-13 relative (<=4e-17 absolute, last-bit log() reassociation), so the tolerance is
+    1e-9 / 1e-13."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     variants = {
@@ -286,9 +248,8 @@ def _run_batch_pair_mi_sweep() -> list:
 
 
 def _batch_pair_mi_fallback_choice(n_samples: int, n_pairs: int) -> str:
-    """Pre-sweep heuristic (the spec's dynamic fallback callable): the old
-    CUDA_/CUPY_MIN_* GPU thresholds + availability; on CPU, parallel njit above a
-    modest row count (below it the thread-spawn overhead loses to serial)."""
+    """Pre-sweep heuristic (the spec's dynamic fallback callable): the old CUDA_/CUPY_MIN_* GPU thresholds + availability; on CPU, parallel njit above a modest row
+    count (below it the thread-spawn overhead loses to serial)."""
     if _CUPY_AVAIL and n_samples >= CUPY_MIN_ROWS and n_pairs >= CUPY_MIN_PAIRS:
         return "cupy"
     if _CUDA_AVAIL and n_samples >= CUDA_MIN_ROWS and n_pairs >= CUDA_MIN_PAIRS:
@@ -297,8 +258,7 @@ def _batch_pair_mi_fallback_choice(n_samples: int, n_pairs: int) -> str:
 
 
 def _batch_pair_mi_backend_choice(n_samples: int, n_pairs: int, *, operands: object = None) -> str:
-    """Per-host backend (njit_serial/njit_parallel/cuda/cupy) for this (n_samples,
-    n_pairs) via the spec's choose(); maps a legacy 'njit' region (pre serial/parallel
+    """Per-host backend (njit_serial/njit_parallel/cuda/cupy) for this (n_samples, n_pairs) via the spec's choose(); maps a legacy 'njit' region (pre serial/parallel
     split) to njit_parallel."""
     bc = _BPMI_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_pairs=int(n_pairs))
     return "njit_parallel" if bc == "njit" else bc
@@ -307,39 +267,31 @@ def _batch_pair_mi_backend_choice(n_samples: int, n_pairs: int, *, operands: obj
 def _required_gpu_bytes(factors_data: np.ndarray, pair_a: np.ndarray, nbins: np.ndarray, classes_y: np.ndarray, freqs_y: np.ndarray) -> int:
     """Estimated device-resident bytes for one ``batch_pair_mi_cuda``/``batch_pair_mi_cupy`` call.
 
-    ``factors_data`` is uploaded WHOLESALE (every column, not just the ones referenced by this pair
-    chunk) and always as int32 regardless of its host dtype - that upload dominates the footprint at
-    production scale (n=2.4M rows already needs ~4GB as int32, i.e. the entire VRAM budget of a 4GB
-    card) and is invariant across chunks, so this must be checked BEFORE every cuda/cupy attempt, not
-    just once.
+    ``factors_data`` is uploaded WHOLESALE (every column, not just the ones referenced by this pair chunk) and always as int32 regardless of its host dtype - that
+    upload dominates the footprint at production scale (n=2.4M rows already needs ~4GB as int32, i.e. the entire VRAM budget of a 4GB card) and is invariant across
+    chunks, so this must be checked BEFORE every cuda/cupy attempt, not just once.
     """
     n_pairs = int(pair_a.shape[0])
     return int(factors_data.size * 4 + n_pairs * (8 + 8 + 8) + nbins.size * 4 + classes_y.size * 4 + freqs_y.size * 8)
 
 
 def _gpu_upload_fits(required_bytes: int, *, n_samples: int = 0, n_cols: int = 0, n_pairs: int = 0, context: str = "batch_pair_mi") -> bool:
-    """Pre-flight VRAM check before launching a cuda/cupy pair-MI kernel - mirrors the ``_should_use_cuda``
-    guard pattern already used by ``_cmi_cuda.py`` / ``gpu.py`` / ``hermite_fe`` / ``friend_graph_gpu.py`` /
-    ``batch_mi_noise_gate_gpu.py`` / ``_permutation_null_pair_resident.py`` (this module was the one
-    remaining GPU dispatch site without the guard). Two layers: the bytes the upload needs, with their margin
-    (a tenth and 5 MB), against the VRAM free now as a cheap first pass, then the shared ABSOLUTE cushion floor from
-    ``_fe_gpu_vram.fe_gpu_has_vram_cushion`` (>=1 GB free after the allocation, env-overridable via
-    ``MLFRAME_FE_GPU_MIN_FREE_MB``) so every GPU dispatch site in this package agrees on one definition of
-    "safe to launch".
+    """Pre-flight VRAM check before launching a cuda/cupy pair-MI kernel - mirrors the ``_should_use_cuda`` guard pattern already used by ``_cmi_cuda.py`` / ``gpu.py``
+    / ``hermite_fe`` / ``friend_graph_gpu.py`` / ``batch_mi_noise_gate_gpu.py`` / ``_permutation_null_pair_resident.py`` (this module was the one remaining GPU
+    dispatch site without the guard). Two layers: the bytes the upload needs, with their margin (a tenth and 5 MB), against the VRAM free now as a cheap first pass,
+    then the shared ABSOLUTE cushion floor from ``_fe_gpu_vram.fe_gpu_has_vram_cushion`` (>=1 GB free after the allocation, env-overridable via
+    ``MLFRAME_FE_GPU_MIN_FREE_MB``) so every GPU dispatch site in this package agrees on one definition of "safe to launch".
 
-    Why this matters (2026-07-10 wellbore 3M-row production crash): on a small-VRAM WDDM host, uploading an
-    oversized array does NOT reliably raise a catchable CUDA OOM - WDDM can transparently over-subscribe
-    device memory via host-paging, so the upload "succeeds" and the kernel launch then grinds through
-    PCIe-paged memory for minutes before the OS kills the process with NO Python exception, no traceback,
-    and no Windows Event Log trace (silent ``EXIT_CODE=1``, confirmed via a real 2.4M-row/423-column
-    production run). A pre-flight check is the only way to avoid entering that state at all; catching an
-    exception afterward is too late because there may be none to catch.
+    Why this matters (2026-07-10 wellbore 3M-row production crash): on a small-VRAM WDDM host, uploading an oversized array does NOT reliably raise a catchable CUDA
+    OOM - WDDM can transparently over-subscribe device memory via host-paging, so the upload "succeeds" and the kernel launch then grinds through PCIe-paged memory
+    for minutes before the OS kills the process with NO Python exception, no traceback, and no Windows Event Log trace (silent ``EXIT_CODE=1``, confirmed via a real
+    2.4M-row/423-column production run). A pre-flight check is the only way to avoid entering that state at all; catching an exception afterward is too late because
+    there may be none to catch.
 
     A REJECTION is always logged at WARNING with the full sizing context (rows/cols/pairs/dtype, requested
     GB, free/total VRAM) so a production run is diagnosable from the log alone - never a silent fallback.
 
-    Permissive (``True``) whenever cupy/memGetInfo is unavailable, matching every sibling guard's fail-open
-    contract for non-GPU / probe-failure hosts.
+    Permissive (``True``) whenever cupy/memGetInfo is unavailable, matching every sibling guard's fail-open contract for non-GPU / probe-failure hosts.
     """
     from mlframe.feature_selection.filters._device_budget import with_margin
 
@@ -463,8 +415,7 @@ class _PairMiDispatch:
         elif force_backend == "cupy":
             result = self._forced_cupy()
         elif force_backend == "cuda":
-            # The forced-CUDA branch above is entered only when _CUDA_AVAIL; without it the request
-            # disappeared just as quietly.
+            # The forced-CUDA branch above is entered only when _CUDA_AVAIL; without it the request disappeared just as quietly.
             log_throttle(logger, "batch_pair_mi_forced_cuda_unavailable", logging.WARNING, "batch_pair_mi: forced cuda backend requested but numba.cuda is unavailable -- falling back to CPU njit")
         else:
             log_throttle(
@@ -502,11 +453,9 @@ class _PairMiDispatch:
     def _forced_cupy(self) -> tuple[np.ndarray, str] | None:
         """A forced cupy request.
 
-        Split from the availability/VRAM conditions on purpose. As one `elif ... and _CUPY_AVAIL and
-        _vram_ok`, a forced-cupy request that could not be honoured matched no branch and fell straight
-        through to the njit return with NO log at all -- a caller benchmarking or pinning a backend got
-        the CPU kernel, and only the returned backend_name said so, which many call sites discard. The
-        forced-CUDA branch already warns on every downgrade; this one matches it.
+        Split from the availability/VRAM conditions on purpose. As one `elif ... and _CUPY_AVAIL and _vram_ok`, a forced-cupy request that could not be honoured matched
+        no branch and fell straight through to the njit return with NO log at all -- a caller benchmarking or pinning a backend got the CPU kernel, and only the
+        returned backend_name said so, which many call sites discard. The forced-CUDA branch already warns on every downgrade; this one matches it.
         """
         if _CUPY_AVAIL and self.vram_ok:
             try:
@@ -559,10 +508,9 @@ class _PairMiDispatch:
         try:
             return batch_pair_mi_cuda(*self.args), "cuda"
         except Exception as e:
-            # The comment below names three causes and this handler treated them identically. A shape-guard
-            # trip is expected, cheap and PERMANENT for that shape, so it stays at debug; a driver fault or
-            # a kernel bug is neither, and the fallback keeps the answer correct, which is exactly why a
-            # genuine regression would otherwise never be noticed. `_is_shape_guard` separates them.
+            # The comment below names three causes and this handler treated them identically. A shape-guard trip is expected, cheap and PERMANENT for that shape, so it stays
+            # at debug; a driver fault or a kernel bug is neither, and the fallback keeps the answer correct, which is exactly why a genuine regression would otherwise never
+            # be noticed. `_is_shape_guard` separates them.
             _is_shape_guard = isinstance(e, ValueError) and ("shared" in str(e).lower() or "exceed" in str(e).lower())
             if _is_shape_guard:
                 logger.debug("batch_pair_mi_cuda shape guard tripped for this shape, falling back to the next backend: %s", e)
@@ -576,13 +524,10 @@ class _PairMiDispatch:
                     type(e).__name__,
                     e,
                 )
-            # Shape guard tripped (most commonly max_joint/n_classes_y exceeding the STATIC
-            # shared-memory kernel's compile-time caps) or a runtime/driver fault -> try the single-
-            # launch shared-fused kernel (sidesteps the static caps via opt-in dynamic shared memory,
-            # still one launch regardless of VRAM pressure), then row-chunked CUDA, then CPU. Broadened
-            # from ``(ValueError, RuntimeError)``: numba's ``CudaAPIError``/``CudaDriverError``
-            # derive directly from ``Exception``, not ``RuntimeError``, so a genuine CUDA driver fault
-            # used to skip this handler and propagate to the caller uncaught.
+            # Shape guard tripped (most commonly max_joint/n_classes_y exceeding the STATIC shared-memory kernel's compile-time caps) or a runtime/driver fault -> try the
+            # single-launch shared-fused kernel (sidesteps the static caps via opt-in dynamic shared memory, still one launch regardless of VRAM pressure), then row-chunked
+            # CUDA, then CPU. Broadened from ``(ValueError, RuntimeError)``: numba's ``CudaAPIError``/``CudaDriverError`` derive directly from ``Exception``, not
+            # ``RuntimeError``, so a genuine CUDA driver fault used to skip this handler and propagate to the caller uncaught.
             return self.cuda_fallbacks(
                 "full-upload CUDA kernel raised (shape exceeds static shared-memory caps)",
                 "full-upload CUDA kernel and shared-fused CUDA both raised",
@@ -624,23 +569,19 @@ def dispatch_batch_pair_mi(
 ) -> tuple[np.ndarray, str]:
     """Pick the fastest backend by (n_samples, n_pairs) heuristic and run it.
 
-    Returns ``(mi_array, backend_name)`` so callers can log which path fired.
-    ``force_backend in {"njit", "cuda", "cupy"}`` overrides the heuristic.
+    Returns ``(mi_array, backend_name)`` so callers can log which path fired. ``force_backend in {"njit", "cuda", "cupy"}`` overrides the heuristic.
 
-    When the FULL upload would not safely fit in free VRAM (see :func:`_gpu_upload_fits`) but CUDA IS
-    available, routes to :func:`batch_pair_mi_cuda_row_chunked` - a row-chunked GPU path that still gets
-    the GPU speed win by uploading ``factors_data`` in VRAM-sized row-blocks and accumulating the joint
-    histogram across them (bit-identical result; see that function's docstring). Only fully drops to the
-    CPU njit kernel when even that fails (no CUDA, or a genuine runtime/driver fault) - a slower CORRECT
-    result is still preferred over ever risking the silent-crash upload, but "slower" no longer means
-    "no GPU at all" whenever CUDA is present.
+    When the FULL upload would not safely fit in free VRAM (see :func:`_gpu_upload_fits`) but CUDA IS available, routes to :func:`batch_pair_mi_cuda_row_chunked` -
+    a row-chunked GPU path that still gets the GPU speed win by uploading ``factors_data`` in VRAM-sized row-blocks and accumulating the joint histogram across them
+    (bit-identical result; see that function's docstring). Only fully drops to the CPU njit kernel when even that fails (no CUDA, or a genuine runtime/driver
+    fault) - a slower CORRECT result is still preferred over ever risking the silent-crash upload, but "slower" no longer means "no GPU at all" whenever CUDA is
+    present.
     """
     from ._gpu_policy import gpu_globally_disabled
 
     if gpu_globally_disabled():
-        # MLFRAME_DISABLE_GPU=1 / CUDA_VISIBLE_DEVICES="" is the project-wide "no GPU on this run"
-        # override (see _gpu_policy.py's module docstring); it must win even over an explicit
-        # force_backend="cuda"/"cupy" caller request - that is the whole point of the switch.
+        # MLFRAME_DISABLE_GPU=1 / CUDA_VISIBLE_DEVICES="" is the project-wide "no GPU on this run" override (see _gpu_policy.py's module docstring); it must win even over
+        # an explicit force_backend="cuda"/"cupy" caller request - that is the whole point of the switch.
         return _batch_pair_mi_cols(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y), "njit"
 
     if (force_backend is None or force_backend.lower() == "cuda") and _CUDA_AVAIL and _CUPY_AVAIL:
@@ -675,13 +616,10 @@ def _dispatch_batch_pair__step1_def_try_cuda(nbins, n_pairs, pair_a, pair_b, fre
 
         Requires the FULL ``factors_data`` to already fit VRAM (same precondition as
         :func:`batch_pair_mi_cuda`, checked by the caller's ``_vram_ok``) - unlike the row-chunked
-        kernel this one does not chunk rows, only sidesteps the static-shared-memory kernel's
-        ``MAX_JOINT_BINS_CUDA``/``MAX_Y_BINS_CUDA`` compile-time caps via opt-in dynamic shared memory.
-        Preferred over row-chunked whenever it fits: ONE launch regardless of free VRAM (the row-chunked
-        path's launch count grows with VRAM pressure - 151+ launches measured at 200MB free for a
-        production-shape 85k-pair call, vs this kernel's constant 1), see
-        ``_batch_pair_mi_cuda_shared_fused.py``'s module docstring for the full writeup and
-        ``bench_batch_pair_mi_shared_fused.py`` for the A/B numbers.
+        kernel this one does not chunk rows, only sidesteps the static-shared-memory kernel's ``MAX_JOINT_BINS_CUDA``/``MAX_Y_BINS_CUDA`` compile-time caps via opt-in
+        dynamic shared memory. Preferred over row-chunked whenever it fits: ONE launch regardless of free VRAM (the row-chunked path's launch count grows with VRAM
+        pressure - 151+ launches measured at 200MB free for a production-shape 85k-pair call, vs this kernel's constant 1), see
+        ``_batch_pair_mi_cuda_shared_fused.py``'s module docstring for the full writeup and ``bench_batch_pair_mi_shared_fused.py`` for the A/B numbers.
         """
         if not _CUDA_AVAIL or not _CUPY_AVAIL:
             return None
@@ -705,9 +643,8 @@ def _dispatch_batch_pair__step1_def_try_cuda(nbins, n_pairs, pair_a, pair_b, fre
 
 
 def _free_ram_bytes_for_chunking() -> int:
-    """Best-effort free physical RAM in bytes; conservative fallback if psutil is missing. Mirrors
-    ``_mrmr_sis_screen._free_ram_bytes`` - duplicated (not imported) to avoid a cross-package import
-    cycle (``_mrmr_sis_screen`` itself lazily imports sibling FE modules that can reach this file)."""
+    """Best-effort free physical RAM in bytes; conservative fallback if psutil is missing. Mirrors ``_mrmr_sis_screen._free_ram_bytes`` - duplicated (not imported) to
+    avoid a cross-package import cycle (``_mrmr_sis_screen`` itself lazily imports sibling FE modules that can reach this file)."""
     try:
         return host_memory()[0]
     except Exception as e:
@@ -718,11 +655,9 @@ def _free_ram_bytes_for_chunking() -> int:
 def _fallback_pair_chunk_size(free_bytes: int) -> int:
     """Measurement-backed default pairs-per-chunk from free RAM alone.
 
-    Per chunk we hold, at most simultaneously: two int64 id arrays (``pair_a``/``pair_b``) and one
-    double precision output array, i.e. ``chunk_pairs * (8 + 8 + 8)`` bytes, plus per-backend transient overhead
-    (the CUDA/CuPy paths additionally stage a same-sized device-resident buffer). Budget conservatively
-    at ~1/16 of free RAM for the transient so this never competes meaningfully with the caller's own
-    ``data``/``cached_MIs`` state. Clamped to a sane [50_000, 20_000_000] pairs.
+    Per chunk we hold, at most simultaneously: two int64 id arrays (``pair_a``/``pair_b``) and one double precision output array, i.e. ``chunk_pairs * (8 + 8 + 8)``
+    bytes, plus per-backend transient overhead (the CUDA/CuPy paths additionally stage a same-sized device-resident buffer). Budget conservatively at ~1/16 of free
+    RAM for the transient so this never competes meaningfully with the caller's own ``data``/``cached_MIs`` state. Clamped to a sane [50_000, 20_000_000] pairs.
     """
     budget = max(1, free_bytes // 16)
     chunk = int(budget // 48)  # 3 arrays * 8 bytes * ~2x safety headroom
@@ -730,11 +665,10 @@ def _fallback_pair_chunk_size(free_bytes: int) -> int:
 
 
 def _choose_pair_chunk_size(free_bytes: int) -> int:
-    """Look the pairs-per-chunk up in the kernel_tuning_cache keyed on a free-RAM bucket; fall back to
-    the measured analytic default. Mirrors ``_mrmr_sis_screen._choose_chunk_width``'s pattern - this is
-    a MEMORY-SAFETY bound (never hardcoded), not a throughput choice; the throughput-critical decision
-    (which backend: njit/cuda/cupy) remains fully delegated to :func:`dispatch_batch_pair_mi` per chunk,
-    which is already kernel_tuning_cache-driven via ``_batch_pair_mi_backend_choice``."""
+    """Look the pairs-per-chunk up in the kernel_tuning_cache keyed on a free-RAM bucket; fall back to the measured analytic default. Mirrors
+    ``_mrmr_sis_screen._choose_chunk_width``'s pattern - this is a MEMORY-SAFETY bound (never hardcoded), not a throughput choice; the throughput-critical decision
+    (which backend: njit/cuda/cupy) remains fully delegated to :func:`dispatch_batch_pair_mi` per chunk, which is already kernel_tuning_cache-driven via
+    ``_batch_pair_mi_backend_choice``."""
     gb = max(1, int(free_bytes // (1024**3)))
     ram_bucket = int(gb.bit_length())
     fb = _fallback_pair_chunk_size(free_bytes)
@@ -763,13 +697,11 @@ def _choose_pair_chunk_size(free_bytes: int) -> int:
 
 
 def _iter_upper_triangle_pair_chunks(k: int, chunk_pairs: int):
-    """Yield ``(a_pos, b_pos)`` int64 POSITION arrays (0-based positions into a length-``k`` id list) for
-    successive row-blocks of the upper-triangle pair space (``a_pos < b_pos``), each containing at most
-    ``chunk_pairs`` pairs.
+    """Yield ``(a_pos, b_pos)`` int64 POSITION arrays (0-based positions into a length-``k`` id list) for successive row-blocks of the upper-triangle pair space
+    (``a_pos < b_pos``), each containing at most ``chunk_pairs`` pairs.
 
-    Never materialises the full ``C(k, 2)`` pair list: each row ``i`` contributes ``k - 1 - i`` pairs via
-    a plain ``np.arange``, so the per-chunk cost is ``O(chunk_pairs)`` and the total cost across the whole
-    generator is ``O(k + total_pairs)`` - the same asymptotic work an exhaustive pairwise scan requires
+    Never materialises the full ``C(k, 2)`` pair list: each row ``i`` contributes ``k - 1 - i`` pairs via a plain ``np.arange``, so the per-chunk cost is
+    ``O(chunk_pairs)`` and the total cost across the whole generator is ``O(k + total_pairs)`` - the same asymptotic work an exhaustive pairwise scan requires
     regardless of implementation, with peak memory bounded by ``chunk_pairs`` instead of ``C(k, 2)``.
     """
     if k < 2 or chunk_pairs < 1:
@@ -801,15 +733,13 @@ def _dispatch_batch_pair_mi_chunked_uncached(
     """Full-upper-triangle batch pair-MI over ``ids`` (all-pairs among ``ids``), processed in RAM-bounded
     row-block chunks so peak memory never scales with ``C(len(ids), 2)``.
 
-    Replaces the previous pattern of building the full ``pair_a``/``pair_b``/output arrays via
-    ``np.triu_indices`` up front (``O(k^2)`` memory - infeasible past a few thousand columns; at
-    k=100_000, ``C(k,2)`` ~= 5e9 pairs would need ~120 GB just for the index/output arrays). Each chunk is
-    still dispatched through the existing :func:`dispatch_batch_pair_mi` (so backend selection stays fully
-    kernel_tuning_cache-driven, per-chunk); only the ENUMERATION of which pairs to compute is chunked.
+    Replaces the previous pattern of building the full ``pair_a``/``pair_b``/output arrays via ``np.triu_indices`` up front (``O(k^2)`` memory - infeasible past a
+    few thousand columns; at k=100_000, ``C(k,2)`` ~= 5e9 pairs would need ~120 GB just for the index/output arrays). Each chunk is still dispatched through the
+    existing :func:`dispatch_batch_pair_mi` (so backend selection stays fully kernel_tuning_cache-driven, per-chunk); only the ENUMERATION of which pairs to compute
+    is chunked.
 
-    Returns ``(pair_a_ids, pair_b_ids, mi_values, backend_counts)`` where ``pair_a_ids``/``pair_b_ids`` are
-    the actual column ids (not positions) and ``backend_counts`` maps backend name -> number of chunks
-    that ran on it (for logging; a mixed-backend run is possible if a GPU chunk fails mid-sweep and the
+    Returns ``(pair_a_ids, pair_b_ids, mi_values, backend_counts)`` where ``pair_a_ids``/``pair_b_ids`` are the actual column ids (not positions) and
+    ``backend_counts`` maps backend name -> number of chunks that ran on it (for logging; a mixed-backend run is possible if a GPU chunk fails mid-sweep and the
     per-chunk call falls through to CPU).
     """
     ids_arr = np.asarray(ids, dtype=np.int64)
@@ -889,8 +819,7 @@ def dispatch_batch_pair_mi_chunked(
     return result
 
 
-# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels
-# discover + batch-tune batch_pair_mi. GPU-capable (cuda/cupy backends).
+# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels discover + batch-tune batch_pair_mi. GPU-capable (cuda/cupy backends).
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 from typing import cast
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of

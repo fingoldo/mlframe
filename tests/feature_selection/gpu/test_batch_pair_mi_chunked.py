@@ -1,12 +1,9 @@
-"""Regression + correctness tests for ``dispatch_batch_pair_mi_chunked`` (the RAM-bounded
-row-block chunking wrapper that replaced the flat ``_MRMR_BATCH_PRECOMPUTE_MAX_K=200``
-pool-size cap, 2026-07-09).
+"""Regression + correctness tests for ``dispatch_batch_pair_mi_chunked`` (the RAM-bounded row-block chunking wrapper that replaced the flat
+``_MRMR_BATCH_PRECOMPUTE_MAX_K=200`` pool-size cap, 2026-07-09).
 
-Prior behavior (the bug this closes): any FE candidate pool wider than 200 columns fell back
-onto a ``~35s/pair`` legacy joblib loop instead of the fast batched path, turning a realistic
-several-hundred-column production pool into a multi-hour cliff. The fix enumerates the
-``C(k, 2)`` pair space in RAM-bounded row-block chunks (never materialising the full pair-index
-arrays) so the batched path is now used at any pool width the front-end SIS gate lets through.
+Prior behavior (the bug this closes): any FE candidate pool wider than 200 columns fell back onto a ``~35s/pair`` legacy joblib loop instead of the fast batched
+path, turning a realistic several-hundred-column production pool into a multi-hour cliff. The fix enumerates the ``C(k, 2)`` pair space in RAM-bounded row-block
+chunks (never materialising the full pair-index arrays) so the batched path is now used at any pool width the front-end SIS gate lets through.
 """
 
 from __future__ import annotations
@@ -26,8 +23,7 @@ def _build_factor_data(n_samples: int, n_cols: int, nbins: int, seed: int):
 
 
 def test_batch_precompute_max_k_cap_is_removed():
-    """Pins the removal: the old flat pool-size cap must no longer exist anywhere on the
-    public/semi-public mrmr surface. Fails loudly (ImportError) if a future change
+    """Pins the removal: the old flat pool-size cap must no longer exist anywhere on the public/semi-public mrmr surface. Fails loudly (ImportError) if a future change
     reintroduces it under the same name without updating this sensor."""
     from mlframe.feature_selection.filters import mrmr as mrmr_pkg
 
@@ -64,10 +60,9 @@ def test_iter_upper_triangle_pair_chunks_empty_for_trivial_k():
 
 @pytest.mark.parametrize("max_pairs_per_chunk", [1, 5, 50, 10_000])
 def test_dispatch_batch_pair_mi_chunked_matches_unchunked_dispatch(max_pairs_per_chunk):
-    """At every chunk size (including chunk_size=1, forcing maximal fragmentation), the chunked
-    dispatcher must reproduce the SAME per-pair MI values as one unchunked ``dispatch_batch_pair_mi``
-    call over the full ``np.triu_indices`` pair set -- chunking is purely an enumeration/memory
-    strategy and must not change any numerics."""
+    """At every chunk size (including chunk_size=1, forcing maximal fragmentation), the chunked dispatcher must reproduce the SAME per-pair MI values as one unchunked
+    ``dispatch_batch_pair_mi`` call over the full ``np.triu_indices`` pair set -- chunking is purely an enumeration/memory strategy and must not change any
+    numerics."""
     from mlframe.feature_selection.filters.batch_pair_mi_gpu import (
         dispatch_batch_pair_mi,
         dispatch_batch_pair_mi_chunked,
@@ -110,9 +105,8 @@ def test_dispatch_batch_pair_mi_chunked_matches_unchunked_dispatch(max_pairs_per
 
 
 def test_dispatch_batch_pair_mi_chunked_handles_pool_width_above_old_cap():
-    """Direct regression sensor for the reported bug: a pool width of 300 (above the removed
-    ``_MRMR_BATCH_PRECOMPUTE_MAX_K=200``) must complete via the batched chunked path, not silently
-    degrade. Uses a small, cheap chunk size to force real chunking at this width."""
+    """Direct regression sensor for the reported bug: a pool width of 300 (above the removed ``_MRMR_BATCH_PRECOMPUTE_MAX_K=200``) must complete via the batched
+    chunked path, not silently degrade. Uses a small, cheap chunk size to force real chunking at this width."""
     from mlframe.feature_selection.filters.batch_pair_mi_gpu import dispatch_batch_pair_mi_chunked
 
     n_cols = 300

@@ -27,7 +27,8 @@ def _is_dispatcher(obj: Any) -> bool:
 def pin_dispatcher_uuids(*dispatchers: Any, tag: str = "") -> int:
     """Pin the uuid of every dispatcher reachable from ``dispatchers`` (their closures and the globals their code names, followed through nested dispatchers); the number pinned.
 
-    A dispatcher whose id was already read keeps it (counted as not pinned): the pin is best effort, a kernel that keeps a random id is only recompiled, as before."""
+    A dispatcher whose id was already read keeps it (counted as not pinned): the pin is best effort, a kernel that keeps a random id is only recompiled, as before.
+    """
     seen: "set[int]" = set()
     pinned = 0
     stack = [d for d in dispatchers if _is_dispatcher(d)]

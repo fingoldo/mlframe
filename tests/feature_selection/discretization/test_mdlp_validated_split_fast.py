@@ -3,9 +3,8 @@
 Runs the ``run_fast_subset()`` scenarios from ``bench_mdlp_validated_split_suite.py`` (~6
 scenarios x 4 methods at n=3000, a few seconds total) as real pytest assertions, so every push
 exercises: pure-noise non-over-splitting, real-signal recovery, NaN handling, fast_mode parity
-with the pre-2026-07-19 classic path, and the OOS-validated variant -- without paying the full
-sweep's multi-minute cost (that lives in ``bench_mdlp_validated_split_suite.py --full``, run
-on demand, not in CI).
+with the pre-2026-07-19 classic path, and the OOS-validated variant -- without paying the full sweep's multi-minute cost (that lives in
+``bench_mdlp_validated_split_suite.py --full``, run on demand, not in CI).
 """
 from __future__ import annotations
 
@@ -30,9 +29,8 @@ def test_fast_subset_runs_and_returns_results():
 
 
 def test_default_mdlp_bin_edges_is_validated_not_fast():
-    """mdlp_bin_edges() with no fast_mode argument must route through the validated
-    (significance-gated) path, not the pre-2026-07-19 classic path -- pins the default flip
-    itself, independent of any particular accuracy number."""
+    """mdlp_bin_edges() with no fast_mode argument must route through the validated (significance-gated) path, not the pre-2026-07-19 classic path -- pins the default
+    flip itself, independent of any particular accuracy number."""
     rng = np.random.default_rng(0)
     x = rng.uniform(-5, 5, 4000)
     y = np.where(x < -1.5, 10.0, np.where(x < 2.0, 30.0, 5.0)) + rng.standard_normal(4000) * 2.0
@@ -59,11 +57,9 @@ def test_fast_mode_matches_pre_2026_07_19_classic_path():
 
 
 def test_pure_noise_does_not_over_split_vs_classic_baseline():
-    """Regression pin for the multiplicity bug found in this module's own A/B: an uncorrected
-    analytic significance test on the MAX-over-candidates gain produced MORE splits than the
-    classic depth-capped baseline on pure noise (worse than doing nothing). After the Bonferroni-
-    by-candidate-count fix, the validated default must not exceed the classic path's bin count on
-    pure noise (both should collapse to a single bin here)."""
+    """Regression pin for the multiplicity bug found in this module's own A/B: an uncorrected analytic significance test on the MAX-over-candidates gain produced MORE
+    splits than the classic depth-capped baseline on pure noise (worse than doing nothing). After the Bonferroni-by-candidate-count fix, the validated default must
+    not exceed the classic path's bin count on pure noise (both should collapse to a single bin here)."""
     rng = np.random.default_rng(2)
     n = 20_000
     x = rng.standard_normal(n)
@@ -78,9 +74,8 @@ def test_pure_noise_does_not_over_split_vs_classic_baseline():
 
 
 def test_validated_recovers_real_breakpoints_on_synthetic_signal():
-    """On a 2-true-breakpoint synthetic (see ``bench_mdlp_validated_split_suite.scen_step_k_breakpoints``,
-    true cuts at ``np.linspace(-5, 5, 4)[1:-1]`` == +/-5/3), the validated default must find edges within
-    a reasonable tolerance of both true cuts."""
+    """On a 2-true-breakpoint synthetic (see ``bench_mdlp_validated_split_suite.scen_step_k_breakpoints``, true cuts at ``np.linspace(-5, 5, 4)[1:-1]`` == +/-5/3), the
+    validated default must find edges within a reasonable tolerance of both true cuts."""
     from mlframe.feature_selection.filters._benchmarks.bench_mdlp_validated_split_suite import scen_step_k_breakpoints
 
     x, y = scen_step_k_breakpoints(20_000, k=2, seed=0)
@@ -95,9 +90,8 @@ def test_validated_recovers_real_breakpoints_on_synthetic_signal():
 
 
 def test_nan_handling_matches_documented_contract():
-    """mdlp_bin_edges must silently drop NaN rows (not crash, not emit NaN edges) for BOTH
-    fast_mode and the validated default -- the documented contract carried over unchanged from
-    the pre-validated-splitting implementation."""
+    """mdlp_bin_edges must silently drop NaN rows (not crash, not emit NaN edges) for BOTH fast_mode and the validated default -- the documented contract carried over
+    unchanged from the pre-validated-splitting implementation."""
     rng = np.random.default_rng(3)
     n = 5000
     x = rng.standard_normal(n)
@@ -111,10 +105,9 @@ def test_nan_handling_matches_documented_contract():
 
 
 def test_oos_validated_variant_runs_and_is_cheaper_than_insample_validated():
-    """The genuine OOS-validated variant (added per the coordinator's methodology question) must
-    run without error and -- per the measured finding that motivated adding it as an alternative,
-    not a default -- costs substantially less than the in-sample significance-gated default on a
-    node-rich synthetic (no permutation-loop fallback; a single held-out-fold check per node)."""
+    """The genuine OOS-validated variant (added per the coordinator's methodology question) must run without error and -- per the measured finding that motivated
+    adding it as an alternative, not a default -- costs substantially less than the in-sample significance-gated default on a node-rich synthetic (no
+    permutation-loop fallback; a single held-out-fold check per node)."""
     rng = np.random.default_rng(4)
     n = 8000
     x = rng.uniform(-5, 5, n)
@@ -136,13 +129,10 @@ def test_oos_validated_variant_runs_and_is_cheaper_than_insample_validated():
 
 def test_duplicate_xy_pairs_are_removed_before_recursion():
     """Regression pin for the duplicate-row over-splitting bug (see ``_dedupe_xy`` docstring):
-    exact-duplicate (x, y) rows sit x-adjacent with an identical y after sorting, which a
-    permutation null built by shuffling y across all rows never reproduces -- the observed
-    best-gain spuriously cleared the significance test almost every time before this fix.
-    ``_dedupe_xy`` must collapse exact duplicates to one occurrence each, and it must actually run
-    on the recursion's inputs (verified by checking ``mdlp_bin_edges_validated`` used it: dedup
-    changes the node count the recursion sees for a heavily-duplicated column, so the resulting
-    edges for the deduped-by-hand data must match what a fresh call produces on the same raw
+    exact-duplicate (x, y) rows sit x-adjacent with an identical y after sorting, which a permutation null built by shuffling y across all rows never reproduces --
+    the observed best-gain spuriously cleared the significance test almost every time before this fix. ``_dedupe_xy`` must collapse exact duplicates to one
+    occurrence each, and it must actually run on the recursion's inputs (verified by checking ``mdlp_bin_edges_validated`` used it: dedup changes the node count the
+    recursion sees for a heavily-duplicated column, so the resulting edges for the deduped-by-hand data must match what a fresh call produces on the same raw
     duplicated data)."""
     rng = np.random.default_rng(0)
     n_unique = 500
@@ -162,10 +152,8 @@ def test_duplicate_xy_pairs_are_removed_before_recursion():
 
 
 def test_duplicate_rows_do_not_over_split_pure_noise():
-    """End-to-end regression pin: pure-noise (x, y) with heavy exact-row duplication (0/10/50/90%)
-    must all collapse to (near-)1 bin, matching the measured post-fix behaviour documented in
-    ``_dedupe_xy`` (0% -> 1 bin, 10% -> 1 bin, 50% -> 1 bin, 90% -> 1 bin; pre-fix: 10% -> 6 bins,
-    50% -> 110 bins, 90% -> 139 bins)."""
+    """End-to-end regression pin: pure-noise (x, y) with heavy exact-row duplication (0/10/50/90%) must all collapse to (near-)1 bin, matching the measured post-fix
+    behaviour documented in ``_dedupe_xy`` (0% -> 1 bin, 10% -> 1 bin, 50% -> 1 bin, 90% -> 1 bin; pre-fix: 10% -> 6 bins, 50% -> 110 bins, 90% -> 139 bins)."""
     rng = np.random.default_rng(1)
     n_unique = 800
     x = rng.standard_normal(n_unique)
@@ -193,9 +181,8 @@ def test_hparam_sweep_fast_subset_runs_and_returns_finite_results():
 
 
 def test_hparam_sweep_pure_noise_does_not_over_split_at_any_grid_point():
-    """No point in the alpha/n_permutations/max_y_classes grid should cause pure noise to
-    over-split relative to a single bin by more than a small margin -- the significance gate must
-    hold across the whole tunable range, not just the shipped defaults."""
+    """No point in the alpha/n_permutations/max_y_classes grid should cause pure noise to over-split relative to a single bin by more than a small margin -- the
+    significance gate must hold across the whole tunable range, not just the shipped defaults."""
     from mlframe.feature_selection.filters._benchmarks.bench_mdlp_validated_split_suite import run_hparam_sweep_fast
 
     results = [r for r in run_hparam_sweep_fast() if r.scenario == "pure_noise"]
@@ -205,12 +192,10 @@ def test_hparam_sweep_pure_noise_does_not_over_split_at_any_grid_point():
 
 
 def test_duplicate_rows_do_not_cause_over_splitting_regression():
-    """Regression pin for the duplicate-row over-splitting bug found in this module's own
-    robustness probe (2026-07-19): exact duplicate rows sit x-adjacent with an identical y after
-    sorting, which a permutation null built by shuffling y across all rows (duplicates included)
-    never reproduces -- the observed best-gain spuriously cleared the significance test almost
-    every time before the ``_dedupe_xy`` fix. On pure noise, bin count at every duplication rate
-    must stay within the classic fast_mode baseline's bin count (both should collapse to ~1 bin)."""
+    """Regression pin for the duplicate-row over-splitting bug found in this module's own robustness probe (2026-07-19): exact duplicate rows sit x-adjacent with an
+    identical y after sorting, which a permutation null built by shuffling y across all rows (duplicates included) never reproduces -- the observed best-gain
+    spuriously cleared the significance test almost every time before the ``_dedupe_xy`` fix. On pure noise, bin count at every duplication rate must stay within
+    the classic fast_mode baseline's bin count (both should collapse to ~1 bin)."""
     from mlframe.feature_selection.filters._benchmarks.bench_mdlp_validated_split_suite import DUP_RATES, run_robustness_one
 
     for dup_rate in DUP_RATES:
@@ -220,8 +205,7 @@ def test_duplicate_rows_do_not_cause_over_splitting_regression():
 
 
 def test_outlier_robustness_fast_subset_runs_and_returns_finite_results():
-    """Scale and Cauchy-contaminated outlier injection must not crash or degenerate (NaN/negative)
-    binning quality for any of the three compared methods."""
+    """Scale and Cauchy-contaminated outlier injection must not crash or degenerate (NaN/negative) binning quality for any of the three compared methods."""
     from mlframe.feature_selection.filters._benchmarks.bench_mdlp_validated_split_suite import run_robustness_fast
 
     results = run_robustness_fast()
@@ -232,11 +216,9 @@ def test_outlier_robustness_fast_subset_runs_and_returns_finite_results():
 
 
 def test_bfs_recursion_matches_dfs_recursion_selection():
-    """Pin for the 2026-07-31 DFS->BFS wiring of mdlp_bin_edges_validated: the level-order
-    batched-permutation recursion (_mdlp_recurse_validated_bfs, now the production call site)
-    must find the same splits (as a set, since output is sorted regardless of traversal order)
-    as the original per-node DFS recursion it replaced, across both pure-noise and real-signal
-    scenarios -- selection-equivalence, not bit-identity, is the bar (see CLAUDE.md)."""
+    """Pin for the 2026-07-31 DFS->BFS wiring of mdlp_bin_edges_validated: the level-order batched-permutation recursion (_mdlp_recurse_validated_bfs, now the
+    production call site) must find the same splits (as a set, since output is sorted regardless of traversal order) as the original per-node DFS recursion it
+    replaced, across both pure-noise and real-signal scenarios -- selection-equivalence, not bit-identity, is the bar (see CLAUDE.md)."""
     from mlframe.feature_selection.filters._mdlp_validated_split import _mdlp_recurse_validated, _mdlp_recurse_validated_bfs
 
     min_split_size, max_depth, alpha, n_permutations, bonferroni = 20, 6, 0.05, 100, True

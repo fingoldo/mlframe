@@ -1,15 +1,11 @@
 """Compare 4 orthogonal polynomial bases on synthetic + UCI regimes.
 
-For each (regime, basis) pair: run ``optimise_hermite_pair`` with the
-chosen basis and report MI / uplift / wall time.
+For each (regime, basis) pair: run ``optimise_hermite_pair`` with the chosen basis and report MI / uplift / wall time.
 
 Hypothesis (verified by the table):
-* Hermite wins on z-score-normalisable Gaussian-ish inputs (XOR /
-  saddle / polynomial -- inputs are np.random.normal).
-* Legendre / Chebyshev win on bounded Uniform inputs
-  (uniform_xor regime).
-* Laguerre wins on heavy-tailed positive inputs (some California
-  Housing / Diabetes columns).
+* Hermite wins on z-score-normalisable Gaussian-ish inputs (XOR / saddle / polynomial -- inputs are np.random.normal).
+* Legendre / Chebyshev win on bounded Uniform inputs (uniform_xor regime).
+* Laguerre wins on heavy-tailed positive inputs (some California Housing / Diabetes columns).
 
 Run::
 

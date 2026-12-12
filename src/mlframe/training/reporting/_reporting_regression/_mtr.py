@@ -5,11 +5,8 @@ Handles (N, K) targets/preds: aggregated metrics into the metrics dict + one per
 1-D-only paths (residual audit, fairness subgroups, MASE, prediction-envelope clip) stay skipped here by design.
 """
 
-# F-34: MULTI_TARGET_REGRESSION gate. This reporter
-# assumes 1-D targets + 1-D preds for the scatter/histogram chart,
-# the residual audit (skew/kurtosis), the prediction-envelope clip,
-# and the MASE / fairness subgroup paths. (N, K) targets/preds get
-# routed here:
+# F-34: MULTI_TARGET_REGRESSION gate. This reporter assumes 1-D targets + 1-D preds for the scatter/histogram chart, the residual audit (skew/kurtosis), the
+# prediction-envelope clip, and the MASE / fairness subgroup paths. (N, K) targets/preds get routed here:
 #   * aggregated metrics (rmse_macro / r2_macro / ...) via the
 #     metrics_registry MTR path -> stamped into the metrics dict
 #   * per-target charts (E1, F-34 follow-up): one chart file per
@@ -86,8 +83,7 @@ def render_mtr_report(
             from mlframe.reporting.renderers import render_and_save
             from ...targets import audit_residuals
             _render_config = parse_plot_output_dsl(plot_outputs)
-            # render_and_save appends the format extension; strip a trailing image extension the caller may have passed
-            # so we don't produce "file_target0.png.png".
+            # render_and_save appends the format extension; strip a trailing image extension the caller may have passed so we don't produce "file_target0.png.png".
             _base = plot_file
             for _ext_strip in (".png", ".pdf", ".svg", ".jpg", ".jpeg", ".html"):
                 if _base.lower().endswith(_ext_strip):
@@ -127,10 +123,9 @@ def render_mtr_report(
                 _per_target_path = f"{_base}_target{_k_idx}"
                 render_and_save(_spec, _render_config, _per_target_path)
                 _rendered.append(_k_idx)
-            # Report the columns ACTUALLY rendered, not `range(_K)`. The loop skips any target with fewer than
-            # five finite (true, pred) pairs, so the old message advertised a contiguous _target0.._target{K-1}
-            # range that included files never written -- an operator, or a script globbing that range, looks for
-            # something that does not exist.
+            # Report the columns ACTUALLY rendered, not `range(_K)`. The loop skips any target with fewer than five finite (true, pred) pairs, so the old message advertised a
+            # contiguous _target0.._target{K-1} range that included files never written -- an operator, or a script globbing that range, looks for something that does not
+            # exist.
             logger.info(
                 "MTR per-target charts: rendered %d of %d at %s_target{%s} (renderer appends format ext).%s",
                 len(_rendered), _K, _base, ",".join(str(i) for i in _rendered) if _rendered else "-",

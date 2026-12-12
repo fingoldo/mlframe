@@ -1,9 +1,7 @@
-"""Sensor test for audit B-P0-3 / Low-B11: the CB-native fastpath precast in
-_phase_auto_detect_feature_types must cast Utf8/String cat columns to pl.Enum
+"""Sensor test for audit B-P0-3 / Low-B11: the CB-native fastpath precast in _phase_auto_detect_feature_types must cast Utf8/String cat columns to pl.Enum
 (per-Series), not pl.Categorical (which widens the polars 1.x global string cache).
 
-Memory rule: ``reference_polars_global_string_cache`` - pl.Categorical participates
-in a process-wide string cache that grows monotonically and cannot be reset.
+Memory rule: ``reference_polars_global_string_cache`` - pl.Categorical participates in a process-wide string cache that grows monotonically and cannot be reset.
 """
 
 from __future__ import annotations
@@ -14,10 +12,7 @@ import pytest
 
 @pytest.mark.fast
 def test_phase_auto_detect_precast_strings_uses_enum_not_categorical():
-    """When the CB-native fastpath kicks in (all_models_polars_native +
-    skip_categorical_encoding), raw Utf8 columns must be precast to pl.Enum, NOT
-    to pl.Categorical.
-    """
+    """When the CB-native fastpath kicks in (all_models_polars_native + skip_categorical_encoding), raw Utf8 columns must be precast to pl.Enum, NOT to pl.Categorical."""
     from mlframe.training.core._phase_helpers import _phase_auto_detect_feature_types
 
     train = pl.DataFrame(

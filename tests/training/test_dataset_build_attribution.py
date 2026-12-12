@@ -1,12 +1,10 @@
 """A dataset build attributed to ``sklearn.model_selection._validation:1319`` names the machinery, not the caller.
 
-A production run built five 1.96M-row LightGBM datasets -- about three minutes -- on a fit whose model list was
-``['cb']``. Every one of them was logged against sklearn's CV internals, so the log could not say which mlframe
-module asked for them, and the only way to find out was to go get a stack trace by hand.
+A production run built five 1.96M-row LightGBM datasets -- about three minutes -- on a fit whose model list was ``['cb']``. Every one of them was logged against
+sklearn's CV internals, so the log could not say which mlframe module asked for them, and the only way to find out was to go get a stack trace by hand.
 
-Two changes: the call site now names the owning ``mlframe.*`` frame alongside the mechanism, and every build is
-counted per owner into a rollup printed at the end of the suite -- including the builds whose individual line is
-demoted to DEBUG inside internal fit loops, which is exactly where unattributed time hides.
+Two changes: the call site now names the owning ``mlframe.*`` frame alongside the mechanism, and every build is counted per owner into a rollup printed at the
+end of the suite -- including the builds whose individual line is demoted to DEBUG inside internal fit loops, which is exactly where unattributed time hides.
 """
 
 from __future__ import annotations
@@ -93,8 +91,7 @@ class TestTheCallSiteNamesTheOwner:
     def _callsite_through(self, *module_names: str) -> str:
         """What the walk reports when the stack is, outermost first, ``module_names``.
 
-        Each frame is a function exec'd into globals carrying the module name we want, which is exactly what
-        the walk reads (``frame.f_globals["__name__"]``).
+        Each frame is a function exec'd into globals carrying the module name we want, which is exactly what the walk reads (``frame.f_globals["__name__"]``).
         """
         from mlframe.training._dataset_build_stats import infer_build_callsite
 

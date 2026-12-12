@@ -1,8 +1,7 @@
 """Regression: cat-num residual FE skips a duplicated column name instead of crashing on `.dtype`.
 
-When X has a duplicated column name, `X[c]` returns a DataFrame (no `.dtype`), so the numeric-column filter raised
-`AttributeError: 'DataFrame' object has no attribute 'dtype'`, losing the whole FE pass (fuzz c0034). The ambiguous
-duplicated column is now skipped (a single numeric dtype can't be determined for it).
+When X has a duplicated column name, `X[c]` returns a DataFrame (no `.dtype`), so the numeric-column filter raised `AttributeError: 'DataFrame' object has no
+attribute 'dtype'`, losing the whole FE pass (fuzz c0034). The ambiguous duplicated column is now skipped (a single numeric dtype can't be determined for it).
 """
 
 from __future__ import annotations

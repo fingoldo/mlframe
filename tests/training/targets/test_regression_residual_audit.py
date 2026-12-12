@@ -1,8 +1,7 @@
 """Tests for regression_residual_audit module.
 
-Each noise pattern from the user's hypothesis table gets a dedicated
-test that generates the right kind of residual structure and asserts
-the audit reaches the expected hypothesis + suggested loss.
+Each noise pattern from the user's hypothesis table gets a dedicated test that generates the right kind of residual structure and asserts the audit reaches the
+expected hypothesis + suggested loss.
 
 | pattern                  | generator                                        | expected hypothesis     | suggested loss              |
 |--------------------------|--------------------------------------------------|--------------------------|------------------------------|
@@ -13,8 +12,7 @@ the audit reaches the expected hypothesis + suggested loss.
 | Gamma / Exponential      | y_true = exp(scale*N(0,1))-1 + Exp(rate=1)       | "Gamma / Exponential"    | "Gamma deviance loss"        |
 | LogNormal multiplicative | y_true = y_pred * exp(N(0, 0.5)), y > 0          | "LogNormal"              | "MSE on log(y)"              |
 
-Plus structural tests: format report, plot doesn't crash, sample_size
-honored, NaN-filtering, edge cases.
+Plus structural tests: format report, plot doesn't crash, sample_size honored, NaN-filtering, edge cases.
 """
 
 from __future__ import annotations
@@ -51,22 +49,16 @@ def test_gaussian_well_behaved():
 
 
 def test_mild_leptokurtosis_not_called_gaussian():
-    """2026-05-11 regression: user-reported case where residuals
-    showed ``excess_kurt=+2.40`` and the audit verdict said
-    ``Gaussian (well-behaved)``. Visually the histogram was sharply
-    peaked at 0 -- nothing close to Normal. With the threshold
-    lowered from 3.0 to 1.5 (still allowing logistic-like residuals
-    through), mildly leptokurtic distributions are now flagged
-    honestly as ``Near-Gaussian (mildly peaky)`` or
-    ``Laplace / Student-t`` depending on severity. The user's
+    """2026-05-11 regression: user-reported case where residuals showed ``excess_kurt=+2.40`` and the audit verdict said ``Gaussian (well-behaved)``. Visually the
+    histogram was sharply peaked at 0 -- nothing close to Normal. With the threshold lowered from 3.0 to 1.5 (still allowing logistic-like residuals through),
+    mildly leptokurtic distributions are now flagged honestly as ``Near-Gaussian (mildly peaky)`` or ``Laplace / Student-t`` depending on severity. The user's
     specific kurt=+2.4 sits in the heavy-tails bucket.
     """
     rng = np.random.default_rng(0)
     n = 5_000
     y_pred = rng.uniform(-3, 3, size=n)
-    # Mixture: 70% tight (sigma=0.3) + 30% loose (sigma=2.0) -> sharp
-    # peak at 0 with thicker shoulders. Mimics the production case
-    # where 0.6% of residuals exceeded 3 sigma and kurt was around 2-3.
+    # Mixture: 70% tight (sigma=0.3) + 30% loose (sigma=2.0) -> sharp peak at 0 with thicker shoulders. Mimics the production case where 0.6% of residuals exceeded 3
+    # sigma and kurt was around 2-3.
     component = rng.choice([0, 1], size=n, p=[0.7, 0.3])
     y_true = y_pred + np.where(
         component == 0,
@@ -76,13 +68,11 @@ def test_mild_leptokurtosis_not_called_gaussian():
     audit = audit_residuals(y_true, y_pred)
     # Sanity: the fixture indeed produces moderate leptokurtosis.
     assert audit.excess_kurt > 1.0, f"fixture too weak: kurt={audit.excess_kurt:+.2f}; needs > 1 to test the bug"
-    # The contract: anything with excess_kurt > 1.5 must NOT be called
-    # plain Gaussian.
+    # The contract: anything with excess_kurt > 1.5 must NOT be called plain Gaussian.
     assert (
         audit.hypothesis != "Gaussian (well-behaved)"
     ), f"regression: residuals with excess_kurt={audit.excess_kurt:+.2f} called Gaussian; this was the production profanation user reported on 2026-05-11."
-    # Verdict label should indicate non-Gaussian (one of the documented
-    # heavy-tails / peaky verdicts).
+    # Verdict label should indicate non-Gaussian (one of the documented heavy-tails / peaky verdicts).
     assert audit.hypothesis in {
         "Laplace / Student-t",
         "Near-Gaussian (mildly peaky)",
@@ -111,9 +101,8 @@ def test_student_t_heavy_tails():
     # Student-t df=3: excess kurt = 6, undefined for df<=2
     y_true = y_pred + rng.standard_t(df=3, size=n)
     audit = audit_residuals(y_true, y_pred)
-    # Could land in either Heavy-tails (Laplace/Student-t) OR Outlier-
-    # contaminated bucket depending on the realised tail mass; both
-    # recommend MAE/Huber, which is the right user-facing answer.
+    # Could land in either Heavy-tails (Laplace/Student-t) OR Outlier-contaminated bucket depending on the realised tail mass; both recommend MAE/Huber, which is the
+    # right user-facing answer.
     assert audit.hypothesis in {"Laplace / Student-t", "Contaminated / outliers"}
     assert "MAE" in audit.suggested_loss or "Huber" in audit.suggested_loss
 
@@ -139,8 +128,7 @@ def test_gamma_right_skewed_nonneg():
     """Right-skewed, non-negative residuals + nonneg y → Gamma family."""
     rng = np.random.default_rng(0)
     n = 5_000
-    # y_pred is the mean of a Gamma(shape=2, scale=1) target; residuals
-    # inherit the right-skew.
+    # y_pred is the mean of a Gamma(shape=2, scale=1) target; residuals inherit the right-skew.
     y_pred = np.full(n, 2.0)  # Gamma(2, 1) has mean=2
     y_true = rng.gamma(shape=2.0, scale=1.0, size=n)
     audit = audit_residuals(y_true, y_pred)
@@ -151,14 +139,11 @@ def test_gamma_right_skewed_nonneg():
 
 
 def test_lognormal_multiplicative_heteroscedastic():
-    """y_true = y_pred * exp(N(0, σ)): heteroscedastic + right-skewed +
-    nonneg → LogNormal. The heteroscedasticity test is what
-    distinguishes this from Gamma."""
+    """y_true = y_pred * exp(N(0, σ)): heteroscedastic + right-skewed + nonneg → LogNormal. The heteroscedasticity test is what distinguishes this from Gamma."""
     rng = np.random.default_rng(0)
     n = 8_000
     y_pred = rng.uniform(0.5, 50.0, size=n)
-    # Multiplicative noise: residuals scale with y_pred — variance of
-    # residuals grows with prediction magnitude.
+    # Multiplicative noise: residuals scale with y_pred — variance of residuals grows with prediction magnitude.
     eps_log = rng.normal(0, 0.6, size=n)
     y_true = y_pred * np.exp(eps_log)
     audit = audit_residuals(y_true, y_pred)
@@ -236,18 +221,12 @@ def test_sample_size_honored():
 
 
 def test_sample_before_finite_filter_on_large_input():
-    """audit_residuals must subsample BEFORE the np.isfinite + finite-mask
-    boolean-index pass on inputs larger than sample_size. Pre-fix the
-    function ran finite_mask on the full N-row input (~4x 16MB allocations
-    on 1M f64 rows: the mask itself, n_finite reduction, and the two
-    boolean-indexed output arrays). Surfaced as ~0.5-1s of cumtime in the
-    1M-row regression suite profile.
+    """audit_residuals must subsample BEFORE the np.isfinite + finite-mask boolean-index pass on inputs larger than sample_size. Pre-fix the function ran finite_mask
+    on the full N-row input (~4x 16MB allocations on 1M f64 rows: the mask itself, n_finite reduction, and the two boolean-indexed output arrays). Surfaced as
+    ~0.5-1s of cumtime in the 1M-row regression suite profile.
 
-    A regression that reorders the operations back to filter-then-sample
-    would fail this test by triggering np.isfinite on the full array. We
-    pin the new ordering by counting np.isfinite invocations and asserting
-    the y_true argument it receives has at most sample_size + slack
-    elements.
+    A regression that reorders the operations back to filter-then-sample would fail this test by triggering np.isfinite on the full array. We pin the new ordering
+    by counting np.isfinite invocations and asserting the y_true argument it receives has at most sample_size + slack elements.
     """
     rng = np.random.default_rng(0)
     n = 200_000
@@ -279,10 +258,8 @@ def test_sample_before_finite_filter_on_large_input():
     assert audit.sampled is True
     assert audit.n == sample_size
     assert audit.n_total == n
-    # The finite filter must run AFTER subsampling -- the largest array
-    # np.isfinite ever sees should be at most ``sample_size`` (plus a
-    # tiny slack for any incidental probe; tighten to exactly
-    # ``sample_size`` if no probes exist).
+    # The finite filter must run AFTER subsampling -- the largest array np.isfinite ever sees should be at most ``sample_size`` (plus a tiny slack for any incidental
+    # probe; tighten to exactly ``sample_size`` if no probes exist).
     assert (
         captured["max_size_seen"] <= sample_size
     ), f"np.isfinite ran on an array of size {captured['max_size_seen']} > sample_size={sample_size}; this re-introduces the pre-fix full-N finite-mask pass."
@@ -425,10 +402,8 @@ def test_default_diag_sample_size_constant():
 
 
 def test_spearman_corr_single_sort_byte_identical_to_double_argsort():
-    """``_spearman_corr`` ranks via one argsort + a scatter instead of the legacy
-    ``argsort(argsort(x))`` double-sort. The result must stay byte-identical to the
-    double-argsort form across continuous, tied, and constant inputs, and across the
-    short-circuit guard (size < 3)."""
+    """``_spearman_corr`` ranks via one argsort + a scatter instead of the legacy ``argsort(argsort(x))`` double-sort. The result must stay byte-identical to the
+    double-argsort form across continuous, tied, and constant inputs, and across the short-circuit guard (size < 3)."""
     import math
 
     from mlframe.training.targets.regression_residual_audit import _spearman_corr
@@ -467,10 +442,9 @@ def test_spearman_corr_single_sort_byte_identical_to_double_argsort():
 
 
 def test_audit_median_folded_into_p01_50_99_partition_matches_separate_calls():
-    """``audit_residuals`` derives the residual median from a single ``np.percentile(residuals, [1, 50, 99])``
-    partition (folding away the separate ``np.median(residuals)`` partition). The reported median / mad / p01 /
-    p99 must match the pre-fix path (separate ``np.median`` + ``np.percentile([1, 99])``) bit-for-bit; median is
-    percentile-50, equal to ``np.median`` to FP reduction-order (observed 0.0 diff on these shapes)."""
+    """``audit_residuals`` derives the residual median from a single ``np.percentile(residuals, [1, 50, 99])`` partition (folding away the separate
+    ``np.median(residuals)`` partition). The reported median / mad / p01 / p99 must match the pre-fix path (separate ``np.median`` + ``np.percentile([1, 99])``)
+    bit-for-bit; median is percentile-50, equal to ``np.median`` to FP reduction-order (observed 0.0 diff on these shapes)."""
     from mlframe.training.targets.regression_residual_audit import audit_residuals
 
     for seed in (0, 1, 7, 42):

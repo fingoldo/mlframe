@@ -1,9 +1,8 @@
 """The structural causal model: the graph, the roles derived from it, and the target sets derived from those.
 
-This module exists so that ground truth CANNOT drift from the generator. Roles are not hand-listed next to
-a generator that may or may not still implement them; they are computed from the edge list that the
-generator itself consumes, and the three target sets are computed from the same edges. Change an arrow and
-the answer key changes with it, in the same commit, or not at all.
+This module exists so that ground truth CANNOT drift from the generator. Roles are not hand-listed next to a generator that may or may not still implement them;
+they are computed from the edge list that the generator itself consumes, and the three target sets are computed from the same edges. Change an arrow and the
+answer key changes with it, in the same commit, or not at all.
 
 Role precedence
 ---------------
@@ -23,9 +22,8 @@ derivation applies a fixed, documented precedence. The order below is the order
 7. ``CAUSAL_PARENT`` then ``CAUSAL_ANCESTOR``.
 8. ``REGIONAL`` when a gate is attached, else ``PROBE``.
 
-Latent nodes are part of the graph for path reasoning but never appear in a target set: an answer key
-containing an unobservable column is unanswerable. When a latent lands inside the Markov blanket that is a
-real property of the scenario, so it is recorded as a caveat on the target set rather than silently dropped.
+Latent nodes are part of the graph for path reasoning but never appear in a target set: an answer key containing an unobservable column is unanswerable. When a
+latent lands inside the Markov blanket that is a real property of the scenario, so it is recorded as a caveat on the target set rather than silently dropped.
 """
 
 from __future__ import annotations
@@ -68,9 +66,8 @@ def edges_from_specs(edge_specs: Sequence[EdgeSpec]) -> Tuple[Edge, ...]:
 class CausalGraph:
     """A directed graph over features, latents and one target, with the queries the truth layer needs.
 
-    Not a frozen dataclass despite being immutable in practice: it precomputes adjacency maps in
-    ``__init__``, and a frozen dataclass would need ``object.__setattr__`` for each of them, which buys
-    nothing here (the class is internal and never hashed).
+    Not a frozen dataclass despite being immutable in practice: it precomputes adjacency maps in ``__init__``, and a frozen dataclass would need
+    ``object.__setattr__`` for each of them, which buys nothing here (the class is internal and never hashed).
 
     Construction builds adjacency maps and validates that the graph is acyclic.
 
@@ -83,8 +80,7 @@ class CausalGraph:
 
     Raises:
         ValueError: If the target is not a node of the graph, an observed name is also declared latent,
-            or the edges contain a directed cycle (an SCM must be a DAG for any of these queries to be
-            well defined).
+            or the edges contain a directed cycle (an SCM must be a DAG for any of these queries to be well defined).
     """
 
     def __init__(
@@ -118,8 +114,7 @@ class CausalGraph:
     def _check_acyclic(self) -> None:
         """Verify the edge list contains no directed cycle.
 
-        Uses an iterative colour-marking depth-first search rather than recursion, so a pathological
-        scenario with a long chain cannot blow the interpreter stack.
+        Uses an iterative colour-marking depth-first search rather than recursion, so a pathological scenario with a long chain cannot blow the interpreter stack.
 
         Raises:
             ValueError: If a back edge is found, naming the node the cycle closes on.
@@ -192,9 +187,8 @@ class CausalGraph:
     def markov_blanket(self) -> Tuple[str, ...]:
         """Return the Markov blanket of the target, restricted to observed columns.
 
-        The blanket is parents, children and the other parents of those children. It is the optimal
-        predictive set and it is unique under faithfulness and positivity, which is what makes it a valid
-        scoring key. Latent blanket members are excluded here and reported as a caveat by
+        The blanket is parents, children and the other parents of those children. It is the optimal predictive set and it is unique under faithfulness and positivity,
+        which is what makes it a valid scoring key. Latent blanket members are excluded here and reported as a caveat by
         :func:`build_target_sets` - an answer key naming an unobservable column cannot be answered.
 
         Returns:
@@ -210,8 +204,7 @@ class CausalGraph:
         """Return the observed direct causes of the target.
 
         Returns:
-            Parent columns in observed order. Unique as a set, but NOT identifiable from observational data
-            alone, which is why it is never a headline key.
+            Parent columns in observed order. Unique as a set, but NOT identifiable from observational data alone, which is why it is never a headline key.
         """
         parents = set(self.parents(self.target))
         return tuple(name for name in self.observed if name in parents)
@@ -274,13 +267,11 @@ def _reachable(adjacency: Dict[str, List[str]], start: str) -> Set[str]:
 def _declared_kind_roles(graph: CausalGraph) -> Dict[str, FeatureRole]:
     """Map every node that some incoming edge kind declares to its role, built in one pass over the edges (audit 04-F28).
 
-    Some roles are not determined by graph shape: an instrument and a plain causal ancestor have the same shape, and so do a
-    proxy and any other child of a latent. Those are declared on the edge, so the declaration still lives in the one structure
-    the generator consumes.
+    Some roles are not determined by graph shape: an instrument and a plain causal ancestor have the same shape, and so do a proxy and any other child of a latent.
+    Those are declared on the edge, so the declaration still lives in the one structure the generator consumes.
 
     Convention: a copy or proxy kind marks its TARGET (the redundant copy, the proxy), while an instrument marks its SOURCE,
-    because ``instrument -> treatment`` is a causal arrow and the instrument is the node that carries the role. The first edge
-    that declares a node wins.
+    because ``instrument -> treatment`` is a causal arrow and the instrument is the node that carries the role. The first edge that declares a node wins.
     """
     roles: Dict[str, FeatureRole] = {}
     for edge in graph.edges:
@@ -294,10 +285,9 @@ def _declared_kind_roles(graph: CausalGraph) -> Dict[str, FeatureRole]:
 def _is_m_collider(graph: CausalGraph, node: str, ancestors_of_target: Set[str], descendants_of_target: Set[str]) -> bool:
     """Report whether ``node`` is an M-bias collider.
 
-    The M-bias shape is ``U1 -> X``, ``U1 -> Z``, ``U2 -> Z``, ``U2 -> Y``: ``Z`` is marginally independent
-    of both ``X`` and ``Y``, but conditioning on it CREATES an association between them. Structurally that
-    is a node with two or more parents which is neither an ancestor nor a descendant of the target, and at
-    least one of whose parents leads to the target.
+    The M-bias shape is ``U1 -> X``, ``U1 -> Z``, ``U2 -> Z``, ``U2 -> Y``: ``Z`` is marginally independent of both ``X`` and ``Y``, but conditioning on it CREATES
+    an association between them. Structurally that is a node with two or more parents which is neither an ancestor nor a descendant of the target, and at least one
+    of whose parents leads to the target.
 
     Args:
         graph: The model.
@@ -324,8 +314,7 @@ def derive_roles(graph: CausalGraph, regions: Optional[Dict[str, GateSpec]] = No
     Args:
         graph: The structural model.
         regions: Optional per-column gates; a column with a gate and no stronger classification is
-            ``REGIONAL`` rather than ``PROBE``, because "informative on 30% of the space" and "not
-            informative" are different findings.
+            ``REGIONAL`` rather than ``PROBE``, because "informative on 30% of the space" and "not informative" are different findings.
 
     Returns:
         Column name to role, in the graph's observed order. Precedence is the module docstring's list.
@@ -372,9 +361,8 @@ def derive_roles(graph: CausalGraph, regions: Optional[Dict[str, GateSpec]] = No
 def _has_feature_ancestor(graph: CausalGraph, node: str) -> bool:
     """Report whether ``node`` has an OBSERVED ancestor, i.e. sits downstream of another feature.
 
-    This is what separates a mediator from a plain root cause: both are ancestors of the target, but only
-    the mediator transmits another feature's effect, and only the mediator is screened off when that
-    feature is conditioned on.
+    This is what separates a mediator from a plain root cause: both are ancestors of the target, but only the mediator transmits another feature's effect, and only
+    the mediator is screened off when that feature is conditioned on.
 
     Args:
         graph: The model.
@@ -392,12 +380,10 @@ def build_target_sets(
 ) -> Dict[str, TargetSet]:
     """Derive the three named answer keys from the graph.
 
-    ``minimal_sufficient`` is built by collapsing each redundancy group inside the blanket into ONE
-    equivalence class: an arm that takes any single representative of an exact-copy group has answered
-    correctly, and scoring it by set equality against one arbitrarily chosen representative would mark a
-    correct answer wrong. Groups flagged ``exact=False`` (replicates carrying private deltas) are NOT
-    collapsed, because there one representative is genuinely not sufficient - averaging them destroys the
-    private component that moves the target.
+    ``minimal_sufficient`` is built by collapsing each redundancy group inside the blanket into ONE equivalence class: an arm that takes any single representative
+    of an exact-copy group has answered correctly, and scoring it by set equality against one arbitrarily chosen representative would mark a correct answer wrong.
+    Groups flagged ``exact=False`` (replicates carrying private deltas) are NOT collapsed, because there one representative is genuinely not sufficient - averaging
+    them destroys the private component that moves the target.
 
     Args:
         graph: The structural model.
@@ -405,8 +391,7 @@ def build_target_sets(
             construction of the redundant columns.
 
     Returns:
-        Mapping of set name to :class:`TargetSet` for ``markov_blanket``, ``minimal_sufficient`` and
-        ``causal_parents``.
+        Mapping of set name to :class:`TargetSet` for ``markov_blanket``, ``minimal_sufficient`` and ``causal_parents``.
     """
     blanket = graph.markov_blanket()
     latent_members = graph.latent_blanket_members()
@@ -459,8 +444,7 @@ def _collapse_redundant(
         redundancy_groups: Known groups; only those with ``exact=True`` are collapsed.
 
     Returns:
-        The partition, each class ordered by the blanket's own order, and the classes themselves ordered by
-        the position of their first member.
+        The partition, each class ordered by the blanket's own order, and the classes themselves ordered by the position of their first member.
     """
     remaining = list(blanket)
     classes: List[Tuple[str, ...]] = []
@@ -536,8 +520,7 @@ def build_ground_truth(
 ) -> GroundTruth:
     """Assemble the structural half of a dataset's ground truth from its spec.
 
-    Only structural truth is filled in: roles, edges, redundancy groups and the three target sets. The
-    statistical half (Bayes ceiling, reference MI) stays behind
+    Only structural truth is filled in: roles, edges, redundancy groups and the three target sets. The statistical half (Bayes ceiling, reference MI) stays behind
     :meth:`~mlframe.data.datasets.ground_truth.GroundTruth.ceiling` and
     :meth:`~mlframe.data.datasets.ground_truth.GroundTruth.mi_reference`, and ``true_prob`` / ``true_mean``
     are attached by the generator when it realises the data.

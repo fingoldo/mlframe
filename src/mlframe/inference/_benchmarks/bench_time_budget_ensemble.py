@@ -52,8 +52,7 @@ def _run(n_models: int, n_rows: int, n_calls: int) -> None:
 
 
 def _run_value_per_ms(n_models: int, n_rows: int, n_calls: int) -> None:
-    """Profiles the opt-in value_per_ms path: score computation plus the constructor-time re-sort, in
-    addition to the same predict loop as ``_run``."""
+    """Profiles the opt-in value_per_ms path: score computation plus the constructor-time re-sort, in addition to the same predict loop as ``_run``."""
     models = [_FastModel() for _ in range(n_models)]
     rng = np.random.default_rng(0)
     metric_lift = rng.uniform(0.01, 5.0, size=n_models)

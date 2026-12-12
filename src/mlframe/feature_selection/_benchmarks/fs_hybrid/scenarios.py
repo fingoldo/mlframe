@@ -1,8 +1,7 @@
 """Multi-scenario synthetic generators with KNOWN ground truth for FS benchmarking.
 
-One parametric generator + named presets that stress different selector weaknesses, so a default flip
-must win on the MAJORITY of scenarios x seeds (single-seed/single-scenario wins repeatedly mislead -
-the selectors are high-variance). All classification (binary) so honest-holdout AUC is comparable across
+One parametric generator + named presets that stress different selector weaknesses, so a default flip must win on the MAJORITY of scenarios x seeds
+(single-seed/single-scenario wins repeatedly mislead - the selectors are high-variance). All classification (binary) so honest-holdout AUC is comparable across
 LightGBM / Logistic / kNN downstreams.
 
 Each preset returns (X: DataFrame, y: Series, truth: dict). truth keys:
@@ -12,11 +11,10 @@ Each preset returns (X: DataFrame, y: Series, truth: dict). truth keys:
   interaction_operands - operands of multiplicative terms (marginal MI ~ 0; the synergy blindspot)
   quadratic_operands   - operands of squared terms
 
-`adversarial_scenarios.py` adds the beds where this repo's own flagship selectors are DOCUMENTED to lose
-(pure XOR/parity, group-additive, jointly-necessary redundancy, probe floods, FDR budgets, and the null
-negative control). Those carry the same `truth` keys plus `expected_to_break` / `pre_std_scale` / `metric`.
-Use `ALL_SCENARIOS` (or `make`) for the full Phase-0 bed; `SCENARIOS` stays the legacy six so the round-2/3
-driver scripts that loop it keep their historical cell list.
+`adversarial_scenarios.py` adds the beds where this repo's own flagship selectors are DOCUMENTED to lose (pure XOR/parity, group-additive, jointly-necessary
+redundancy, probe floods, FDR budgets, and the null negative control). Those carry the same `truth` keys plus `expected_to_break` / `pre_std_scale` / `metric`.
+Use `ALL_SCENARIOS` (or `make`) for the full Phase-0 bed; `SCENARIOS` stays the legacy six so the round-2/3 driver scripts that loop it keep their historical
+cell list.
 """
 
 from __future__ import annotations
@@ -98,9 +96,8 @@ def _base(seed, n=5000):  # 4 linear + 1 interaction + 1 quadratic + 3 clusters 
 
 
 def _interaction_heavy(seed, n=5000):  # 2 multiplicative pairs + 1 quadratic + 2 linear -> synergy blindspot
-    # Historically keyed "xor2", which it never was: x*y products have non-zero marginal MI on both operands,
-    # so it never tested the parity blindspot the name promised. The real XOR beds now live in
-    # adversarial_scenarios (`xor2`, `xor3`). Old result files refer to this cell as "xor2"; see _LEGACY_ALIASES.
+    # Historically keyed "xor2", which it never was: x*y products have non-zero marginal MI on both operands, so it never tested the parity blindspot the name
+    # promised. The real XOR beds now live in adversarial_scenarios (`xor2`, `xor3`). Old result files refer to this cell as "xor2"; see _LEGACY_ALIASES.
     return _gen(seed, n, 2, 2, 1, [0], 4, 0.30, 28, 1.0, 1.6, False)
 
 

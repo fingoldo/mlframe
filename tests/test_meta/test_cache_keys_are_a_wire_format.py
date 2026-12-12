@@ -1,24 +1,19 @@
 """`data_signature` and `hash_array_summary` produce cache keys, and nothing pinned them.
 
-These two hex strings are written to disk by one run and looked up by the next. Change how any byte
-reaches either hash and every existing entry becomes unreachable -- not corrupt, not an error, just a
-permanent miss that reads as a cold cache. On the frames this package caches that is hours of
-recomputation, and the only symptom is that the cache "stopped helping".
+These two hex strings are written to disk by one run and looked up by the next. Change how any byte reaches either hash and every existing entry becomes
+unreachable -- not corrupt, not an error, just a permanent miss that reads as a cold cache. On the frames this package caches that is hours of recomputation,
+and the only symptom is that the cache "stopped helping".
 
-`hash_array_summary` carries no version constant; `data_signature` names its encoding epoch but nothing
-checks that an edit bumped it. That makes the literals below the only thing standing between a refactor
-and a silently dead cache. The key must also not move when a LIBRARY moves: `data_signature` reads only
-mlframe's canonical encoding of the data, so a pandas / polars / numpy upgrade that fails these pins is a
-bug in that encoding, not a reason to re-capture.
-If a change makes them fail, the correct response is a decision, not an edit: either the change was
-not meant to move the keys (fix it), or it was (re-capture, and say so in the commit message so the
-next person knows their caches went cold on purpose). Editing the literals to match new output
-without noticing is the one response that reproduces the failure this file exists to catch.
+`hash_array_summary` carries no version constant; `data_signature` names its encoding epoch but nothing checks that an edit bumped it. That makes the literals
+below the only thing standing between a refactor and a silently dead cache. The key must also not move when a LIBRARY moves: `data_signature` reads only
+mlframe's canonical encoding of the data, so a pandas / polars / numpy upgrade that fails these pins is a bug in that encoding, not a reason to re-capture. If a
+change makes them fail, the correct response is a decision, not an edit: either the change was not meant to move the keys (fix it), or it was (re-capture, and
+say so in the commit message so the next person knows their caches went cold on purpose). Editing the literals to match new output without noticing is the one
+response that reproduces the failure this file exists to catch.
 
-THE DTYPE COVERAGE IS THE POINT. Both functions route dtypes down branches with different reasons --
-object arrays hold pointers rather than values, datetime64 and Duration have no buffer or no string
-cast, empty and 0-d arrays skip the row sampling entirely. Three separate crashes were found in
-exactly those branches while building this fixture, all in code that was green:
+THE DTYPE COVERAGE IS THE POINT. Both functions route dtypes down branches with different reasons -- object arrays hold pointers rather than values, datetime64
+and Duration have no buffer or no string cast, empty and 0-d arrays skip the row sampling entirely. Three separate crashes were found in exactly those branches
+while building this fixture, all in code that was green:
 
   * `data_signature` raised on a pandas datetime or timedelta column (no buffer-protocol format).
   * `data_signature` raised on a polars Duration column (no String cast).
@@ -84,10 +79,9 @@ _EXPECTED_SIGNATURES = {
 def _array_case(name: str) -> np.ndarray:
     """The array for *name*, each from its OWN seeded generator.
 
-    Deliberately not one shared generator consumed in dict order: that couples every digest to the
-    POSITION of its case, so adding or removing one silently invalidates all the pins after it. The
-    first version of this file did exactly that and two digests came back wrong for a reason that
-    had nothing to do with the hasher.
+    Deliberately not one shared generator consumed in dict order: that couples every digest to the POSITION of its case, so adding or removing one silently
+    invalidates all the pins after it. The first version of this file did exactly that and two digests came back wrong for a reason that had nothing to do with the
+    hasher.
     """
     rng = np.random.default_rng(0)
     builders = {
@@ -135,9 +129,8 @@ class TestTheSignatureKeysAreUnchanged:
 
     @pytest.mark.parametrize("name", sorted(_SIGNATURE_CASES))
     def test_the_polars_signature_is_unchanged(self, name):
-        """Polars takes a different branch throughout (native select for stats, gather for the sample), so
-        it is pinned separately. It pins to the SAME literal: the key encodes the data, not the frame library,
-        so a polars caller hits the entries a pandas run wrote."""
+        """Polars takes a different branch throughout (native select for stats, gather for the sample), so it is pinned separately. It pins to the SAME literal: the key
+        encodes the data, not the frame library, so a polars caller hits the entries a pandas run wrote."""
         frame, features = _SIGNATURE_CASES[name]
 
         assert data_signature(pl.from_pandas(frame), "y", features) == _EXPECTED_SIGNATURES[name], _KEY_CHANGED
@@ -178,8 +171,7 @@ class TestTheKeysStillDiscriminate:
         assert data_signature(retyped, "y", features) != data_signature(frame, "y", features)
 
     def test_two_different_durations_key_differently(self):
-        """The polars Duration branch newly goes through Int64 to get a string at all; it has to
-        still carry the values rather than collapsing them to one key."""
+        """The polars Duration branch newly goes through Int64 to get a string at all; it has to still carry the values rather than collapsing them to one key."""
         base = {"num": np.arange(30, dtype=np.float64), "y": np.arange(30, dtype=np.float64)}
         short = pl.DataFrame({**base, "d": pd.to_timedelta(np.arange(30), unit="D")})
         long = pl.DataFrame({**base, "d": pd.to_timedelta(np.arange(30) * 7, unit="D")})
@@ -187,9 +179,8 @@ class TestTheKeysStillDiscriminate:
         assert data_signature(short, "y", ["num", "d"]) != data_signature(long, "y", ["num", "d"])
 
     def test_an_object_array_keys_on_its_values_not_its_addresses(self):
-        """The regression this branch was added for: an object array's buffer is PyObject*
-        addresses, which differ in every process, so a key built from it could never hit. Equal
-        content built twice must give one key."""
+        """The regression this branch was added for: an object array's buffer is PyObject* addresses, which differ in every process, so a key built from it could never
+        hit. Equal content built twice must give one key."""
         first = np.array([{"k": 1}, "s", 3], dtype=object)
         second = np.array([{"k": 1}, "s", 3], dtype=object)
 

@@ -3,14 +3,11 @@ sampler is rejected (not silently run), and val is always transform-only.
 
 History: this test previously asserted that a row-DROPPING sampler "runs on
 train only" and pinned the resulting 99-row ``out_train``. That codified a bug:
-``_apply_pre_pipeline_transforms`` returns only ``(train_df, val_df)`` and never
-resamples ``train_target`` / ``sample_weight``, so a row-changing train resampler
-silently misaligns X and y at model fit. The driver now RAISES on any train
-row-count change. This test pins the corrected contract:
+``_apply_pre_pipeline_transforms`` returns only ``(train_df, val_df)`` and never resamples ``train_target`` / ``sample_weight``, so a row-changing train
+resampler silently misaligns X and y at model fit. The driver now RAISES on any train row-count change. This test pins the corrected contract:
 
 1. a row-changing sampler in the pre_pipeline slot raises a clear ValueError, and
-2. a genuine transform-only imblearn pre_pipeline leaves BOTH train and val row
-   counts intact (val is never resampled -- no ES-detector / holdout leak).
+2. a genuine transform-only imblearn pre_pipeline leaves BOTH train and val row counts intact (val is never resampled -- no ES-detector / holdout leak).
 """
 
 from __future__ import annotations

@@ -1,31 +1,20 @@
-"""Wave 9.1 loop-iter-25 regression: ``screen_predictors`` preamble
-must handle the documented defaults correctly.
+"""Wave 9.1 loop-iter-25 regression: ``screen_predictors`` preamble must handle the documented defaults correctly.
 
 Pre-fix three bugs in ``_screen_predictors.py:170-256``:
 
-1. ``factors_names=None`` (the documented signature default) crashed
-   at ``len(None)`` -> TypeError before the auto-name branch.
+1. ``factors_names=None`` (the documented signature default) crashed at ``len(None)`` -> TypeError before the auto-name branch.
 
-2. Auto-name fallback at line 177 used
-   ``range(len(factors_data))`` (= n_rows) instead of
-   ``range(factors_data.shape[1])`` (= n_cols), producing a name
-   list of length n_rows that immediately triggered the
-   length-mismatch raise three lines down. Net effect: the documented
-   "empty/None auto-generate" code path was dead.
+2. Auto-name fallback at line 177 used ``range(len(factors_data))`` (= n_rows) instead of ``range(factors_data.shape[1])`` (= n_cols), producing a name list of
+   length n_rows that immediately triggered the length-mismatch raise three lines down. Net effect: the documented "empty/None auto-generate" code path was dead.
 
-3. The CuPy seeding block at line 254
-   (``cp.random.seed(random_seed)``) ran BEFORE the ``import cupy as
-   cp`` at line 332 (only inside ``if use_gpu:``). The bare
-   ``except NameError`` swallowed the failure silently. Documented
-   "seed it (numpy + numba + cupy) for the screening duration" was
-   actually only seeding numpy + numba; CuPy RNG remained
-   non-deterministic across runs with the same ``random_seed``.
+3. The CuPy seeding block at line 254 (``cp.random.seed(random_seed)``) ran BEFORE the ``import cupy as cp`` at line 332 (only inside ``if use_gpu:``). The bare
+   ``except NameError`` swallowed the failure silently. Documented "seed it (numpy + numba + cupy) for the screening duration" was actually only seeding numpy +
+   numba; CuPy RNG remained non-deterministic across runs with the same ``random_seed``.
 
 Same issue at the finally-block restore (line 688).
 
 Fix:
-- (1+2) Fold into ``if factors_names is None or len(factors_names) == 0``
-  AND use ``factors_data.shape[1]`` for the range.
+- (1+2) Fold into ``if factors_names is None or len(factors_names) == 0`` AND use ``factors_data.shape[1]`` for the range.
 - (3) Move the ``import cupy as cp`` next to the seed call so it's
   defined when the call fires (entry block); mirror in the
   finally-block restore.
@@ -50,10 +39,8 @@ def test_factors_names_none_does_not_crash():
 
 
 def test_screen_predictors_factors_names_empty_list_no_mismatch():
-    """Direct call into ``screen_predictors`` with ``factors_names=[]``
-    must trigger the auto-name fallback and produce names of length
-    ``factors_data.shape[1]`` (not ``len(factors_data)`` = n_rows).
-    Pre-fix this raised "shape[1]=5 must equal len(factors_names)=100".
+    """Direct call into ``screen_predictors`` with ``factors_names=[]`` must trigger the auto-name fallback and produce names of length ``factors_data.shape[1]`` (not
+    ``len(factors_data)`` = n_rows). Pre-fix this raised "shape[1]=5 must equal len(factors_names)=100".
     """
     from mlframe.feature_selection.filters._screen_predictors import (
         screen_predictors,

@@ -1,40 +1,32 @@
-"""Adversarial regression test for the 2026-07-11 ``_admit_via_usability`` wiring bug in
-``score_prospective_pairs`` (``_step_pairs_rank.py``).
+"""Adversarial regression test for the 2026-07-11 ``_admit_via_usability`` wiring bug in ``score_prospective_pairs`` (``_step_pairs_rank.py``).
 
 BACKGROUND: ``_admit_via_usability`` was computed (via ``_pair_is_tail_concentrated_rankaware``, one of the
-largest hotspots in a 100k-row production profile) but its result was never consulted in the accept
-condition -- it read ``(_passes_prevalence and _passes_maxt) or _admit_via_perm``, missing
-``or _admit_via_usability`` entirely. Wiring the missing clause in was verified NOT to change the two
-canonical ``ratio_sqr/with_outliers`` fixtures this block's own comments target, because in BOTH of those
-fixtures the tail-concentrated pair is already the candidate pool's DOMINANT pair (by best pair-form
+largest hotspots in a 100k-row production profile) but its result was never consulted in the accept condition -- it read ``(_passes_prevalence and _passes_maxt)
+or _admit_via_perm``, missing ``or _admit_via_usability`` entirely. Wiring the missing clause in was verified NOT to change the two canonical
+``ratio_sqr/with_outliers`` fixtures this block's own comments target, because in BOTH of those fixtures the tail-concentrated pair is already the candidate
+pool's DOMINANT pair (by best pair-form
 ``|corr|``), so the SEPARATE first-sweep prescan relaxation (this file's dominant-pair rank-aware scan)
 already rescues it -- the per-pair admission gate this bug affects never becomes the deciding factor there.
 
-This test constructs the ONE scenario neither canonical fixture can exercise: a candidate pool with TWO
-pairs sharing the SAME target --
+This test constructs the ONE scenario neither canonical fixture can exercise: a candidate pool with TWO pairs sharing the SAME target --
 
-  * pair (0,1): a clean multiplicative interaction (``y`` contains ``a_dom*b_dom`` exactly) -- high linear
-    AND high rank correlation (they AGREE, the "balanced" signature), so ``pair_is_tail_concentrated_rankaware``
-    correctly reads False for it. Given high cached MI, it is ALSO the pool's dominant pair by best
+  * pair (0,1): a clean multiplicative interaction (``y`` contains ``a_dom*b_dom`` exactly) -- high linear AND high rank correlation (they AGREE, the "balanced"
+    signature), so ``pair_is_tail_concentrated_rankaware`` correctly reads False for it. Given high cached MI, it is ALSO the pool's dominant pair by best
     pair-form |corr| (verified below) -- so the prescan's dominant-pair gate finds a NON-tail-concentrated
     dominant pair and never relaxes ``fe_min_pair_mi_prevalence`` for this pool. Its own cached MI clears
     prevalence/maxT independently, so it is a control: admitted in every configuration.
   * pair (2,3): an outlier-driven ratio (``a_tail**2/b_tail`` with a small fraction of near-zero ``b_tail``
     rows) contributing a SMALLER weighted share of ``y`` -- individually tail-concentrated (linear |corr|
-    clears ``min_corr`` while its RANK association collapses, verified below) but NOT the pool's dominant
-    pair. Its cached MI is deliberately set below both the prevalence ratio bar and the maxT floor, so
-    ONLY the per-pair usability admission (not prevalence/maxT, not the perm-null path which stays off by
-    default, not the prescan relaxation which never fires since the DOMINANT pair disagrees) can rescue it.
+    clears ``min_corr`` while its RANK association collapses, verified below) but NOT the pool's dominant pair. Its cached MI is deliberately set below both the
+    prevalence ratio bar and the maxT floor, so ONLY the per-pair usability admission (not prevalence/maxT, not the perm-null path which stays off by default, not
+    the prescan relaxation which never fires since the DOMINANT pair disagrees) can rescue it.
 
-``score_prospective_pairs`` is called directly (bypassing a full MRMR fit) with synthetic ``cached_MIs`` --
-this isolates the exact accept-condition wiring bug from the rest of the FE pipeline. Toggling
-``fe_pair_usability_admission_enable`` True/False on the SAME live (already-fixed) code reproduces the
-observable pre-fix-vs-post-fix outcome for pair (2,3): with the flag off, ``_admit_via_usability`` is never
-computed (stays False), identical in effect to the bug (computed but never consulted) -- either way pair
-(2,3) is rejected. With the flag on (current default), the restored clause admits it. This is the concrete
-evidence that the fix adds genuine, currently-inaccessible-by-the-canonical-suite value, not just "no
-regression": SIGNAL_LOSS is asserted for a pair whose warp materialises the outlier-tail interaction the
-strict rank-MI gates structurally cannot see."""
+``score_prospective_pairs`` is called directly (bypassing a full MRMR fit) with synthetic ``cached_MIs`` -- this isolates the exact accept-condition wiring bug
+from the rest of the FE pipeline. Toggling ``fe_pair_usability_admission_enable`` True/False on the SAME live (already-fixed) code reproduces the observable
+pre-fix-vs-post-fix outcome for pair (2,3): with the flag off, ``_admit_via_usability`` is never computed (stays False), identical in effect to the bug
+(computed but never consulted) -- either way pair (2,3) is rejected. With the flag on (current default), the restored clause admits it. This is the concrete
+evidence that the fix adds genuine, currently-inaccessible-by-the-canonical-suite value, not just "no regression": SIGNAL_LOSS is asserted for a pair whose warp
+materialises the outlier-tail interaction the strict rank-MI gates structurally cannot see."""
 
 from __future__ import annotations
 
@@ -134,11 +126,9 @@ def _run(y, X, cols, *, usability_enable: bool):
 
 
 def test_usability_admission_rescues_nondominant_tail_concentrated_pair():
-    """THE adversarial case the two canonical fixtures cannot exercise: with the fix (usability admission ON,
-    current default), the non-dominant tail-concentrated pair (2,3) -- which fails BOTH prevalence and maxT,
-    and which the prescan's dominant-pair relaxation structurally cannot reach (the pool's actual dominant
-    pair, (0,1), is not tail-concentrated) -- is rescued ONLY by the per-pair ``_admit_via_usability`` gate
-    this bug fix restored."""
+    """THE adversarial case the two canonical fixtures cannot exercise: with the fix (usability admission ON, current default), the non-dominant tail-concentrated pair
+    (2,3) -- which fails BOTH prevalence and maxT, and which the prescan's dominant-pair relaxation structurally cannot reach (the pool's actual dominant pair,
+    (0,1), is not tail-concentrated) -- is rescued ONLY by the per-pair ``_admit_via_usability`` gate this bug fix restored."""
     y, X, cols, *_ = _build_fixture()
 
     kept_enabled = _run(y, X, cols, usability_enable=True)

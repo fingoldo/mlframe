@@ -110,7 +110,8 @@ def _bycol_args(n: int, k: int, rows: str, seed: int = 5):
 def test_null_columns_are_the_same_with_and_without_the_precheck(rows):
     """The whole column-parallel null (both the joint-from-sorted path of an all-rows evaluation and the code-table path) is bit-identical with the precheck off and on.
 
-    A rejected root leaves the sorted int64 labels unfilled; the all-rows path must read the int8 stream instead (it read the unfilled buffer once, out of bounds)."""
+    A rejected root leaves the sorted int64 labels unfilled; the all-rows path must read the int8 stream instead (it read the unfilled buffer once, out of bounds).
+    """
     from mlframe.feature_selection.filters._mdlp_honest_bycol_njit import honest_null_columns_bycol
 
     args = _bycol_args(20_000, 4, rows)

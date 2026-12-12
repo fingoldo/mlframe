@@ -1,9 +1,7 @@
-"""sklearn-compliance harness for the composite / lag / early-stop / preprocessing wrappers
-that ``tests/test_sklearn_compliance.py`` did not exercise.
+"""sklearn-compliance harness for the composite / lag / early-stop / preprocessing wrappers that ``tests/test_sklearn_compliance.py`` did not exercise.
 
-Coverage matrix (one ``parametrize_with_checks`` or ``check_estimator`` invocation
-per class; happy-path get_params/set_params/clone/fit/predict round-trip where the
-full check suite is incompatible with the wrapper's signature).
+Coverage matrix (one ``parametrize_with_checks`` or ``check_estimator`` invocation per class; happy-path get_params/set_params/clone/fit/predict round-trip
+where the full check suite is incompatible with the wrapper's signature).
 
 Wrappers covered:
 - ``CompositeTargetEstimator``           (training/_composite_target_estimator.py)
@@ -22,12 +20,9 @@ Each test exercises the minimum sklearn contract a wrapper participates in:
 - the wrapper exposes the canonical fitted-state attrs documented in its docstring
 
 This is intentionally narrower than ``sklearn.utils.estimator_checks.check_estimator``:
-many of these wrappers are NOT full sklearn-compliant by design (RFECV's
-hyper-rich init signature, CompositeTargetEstimator's domain-specific X
-contract, the early-stop wrappers' Catboost-only branch). Full check_estimator
-xfails would be high-noise without surfacing real bugs; this test surface
-catches the bugs that historically did slip through (clone-induced fitted-state
-loss, get_params drift after sklearn minor bumps, missing classes_/n_features_in_).
+many of these wrappers are NOT full sklearn-compliant by design (RFECV's hyper-rich init signature, CompositeTargetEstimator's domain-specific X contract, the
+early-stop wrappers' Catboost-only branch). Full check_estimator xfails would be high-noise without surfacing real bugs; this test surface catches the bugs that
+historically did slip through (clone-induced fitted-state loss, get_params drift after sklearn minor bumps, missing classes_/n_features_in_).
 """
 
 from __future__ import annotations
@@ -98,11 +93,9 @@ class TestCompositeTargetEstimatorCompliance:
     """sklearn-compliance happy path for CompositeTargetEstimator.
 
     Notes:
-    - ``from_fitted_inner`` is explicitly NOT clone-safe (see S26 regression
-      test). The __init__ + fit path is.
-    - The wrapper requires an X frame with a ``base_column`` -- this is by
-      design; full ``check_estimator`` would fail because it feeds raw ndarrays
-      with no column metadata.
+    - ``from_fitted_inner`` is explicitly NOT clone-safe (see S26 regression test). The __init__ + fit path is.
+    - The wrapper requires an X frame with a ``base_column`` -- this is by design; full ``check_estimator`` would fail because it feeds raw ndarrays with no column
+      metadata.
     """
 
     def _make(self):
@@ -152,9 +145,8 @@ class TestCompositeTargetEstimatorCompliance:
 
 
 class TestLagPredictDeployableModelCompliance:
-    """Hand-rolled duck-typed estimator (no BaseEstimator inheritance).
-    Explicitly implements get_params/set_params/fit/predict so sklearn.clone
-    accepts it during honest-OOF refit.
+    """Hand-rolled duck-typed estimator (no BaseEstimator inheritance). Explicitly implements get_params/set_params/fit/predict so sklearn.clone accepts it during
+    honest-OOF refit.
     """
 
     def _make(self):
@@ -236,9 +228,8 @@ class TestESTransformedTargetRegressorCompliance:
 
 
 class TestEstimatorWithEarlyStoppingCompliance:
-    """The base class branches on CatBoost vs non-CatBoost inner. For the
-    non-CatBoost path it just delegates to base_estimator.fit -- which makes
-    it a thin shim and trivially sklearn-compliant on the happy path.
+    """The base class branches on CatBoost vs non-CatBoost inner. For the non-CatBoost path it just delegates to base_estimator.fit -- which makes it a thin shim and
+    trivially sklearn-compliant on the happy path.
     """
 
     def _make(self):
@@ -291,10 +282,8 @@ class TestRegressorWithEarlyStoppingCompliance:
     def test_fit_then_predict_happy_path(self, small_regression_data):
         """Fit then predict happy path."""
         X, y = small_regression_data
-        # Drop the pandas frame -> ndarray since check_array does not accept
-        # mixed-dtype frames with string column names by default at older
-        # sklearn versions and the early-stop wrapper does its own check_array
-        # in fit.
+        # Drop the pandas frame -> ndarray since check_array does not accept mixed-dtype frames with string column names by default at older sklearn versions and the
+        # early-stop wrapper does its own check_array in fit.
         X_arr = X.to_numpy()
         est = self._make()
         est.fit(X_arr, y)
@@ -382,19 +371,15 @@ class TestPdKBinsDiscretizerCompliance:
 
 
 class TestRFECVCompliance:
-    """RFECV has a deep init signature (~40 params). Full check_estimator
-    would XFAIL on multiple checks (its X contract is narrower than sklearn's
-    synthetic random ndarray, and it uses fold-internal CV that the check
-    suite cannot mock). Cover the clone-safety / get_params round-trip /
-    smoke-fit instead.
+    """RFECV has a deep init signature (~40 params). Full check_estimator would XFAIL on multiple checks (its X contract is narrower than sklearn's synthetic random
+    ndarray, and it uses fold-internal CV that the check suite cannot mock). Cover the clone-safety / get_params round-trip / smoke-fit instead.
     """
 
     def _make(self):
         """Returns ``RFECV(estimator=LogisticRegression(max_iter=200), cv=2, max_refits=2, max_noimproving_i...`` (after 1 setup step)."""
         from mlframe.feature_selection.wrappers.rfecv import RFECV
 
-        # Quiet defaults to avoid swamping the test log; small budgets so the
-        # CV-fold work stays under the per-test budget.
+        # Quiet defaults to avoid swamping the test log; small budgets so the CV-fold work stays under the per-test budget.
         return RFECV(
             estimator=LogisticRegression(max_iter=200),
             cv=2,
@@ -411,8 +396,7 @@ class TestRFECVCompliance:
         params = est.get_params(deep=False)
         est2 = self._make()
         est2.set_params(**params)
-        # estimator gets cloned by sklearn's get_params(deep=True); for
-        # deep=False the wrapped instance is the exact same object.
+        # estimator gets cloned by sklearn's get_params(deep=True); for deep=False the wrapped instance is the exact same object.
         roundtripped = est2.get_params(deep=False)
         assert set(roundtripped) == set(params)
         estimator_keys = [k for k, v in params.items() if isinstance(v, BaseEstimator)]

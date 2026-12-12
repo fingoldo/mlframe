@@ -8,35 +8,26 @@ Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.training.ranking._benchmarks.bench_binned_mi_group_relevance
 
 Context (2026-06-23 optimization wave):
-``group_aware_relevance`` calls ``_binned_mi`` ``n_features * n_groups`` times. On the
-realistic LTR shape (n=50k rows, G=2000 query groups, F=8 features) the full function
-is ~13.3s (cProfile) / ~41.5s (wall at F=40). cProfile (sort=tottime) attributes the
-cost to ``np.quantile`` (2 calls / ``_binned_mi``, 32000 total, ~5.2s cumtime) +
-``np.unique`` on the quantile edges + the generic ``_quantile`` machinery (partition /
-lerp / gamma / clip / indexes) -- i.e. per-call NumPy dispatch overhead on TINY arrays
-(query groups average ~25 rows), NOT the histogram accumulation.
+``group_aware_relevance`` calls ``_binned_mi`` ``n_features * n_groups`` times. On the realistic LTR shape (n=50k rows, G=2000 query groups, F=8 features) the
+full function is ~13.3s (cProfile) / ~41.5s (wall at F=40). cProfile (sort=tottime) attributes the cost to ``np.quantile`` (2 calls / ``_binned_mi``, 32000
+total, ~5.2s cumtime) + ``np.unique`` on the quantile edges + the generic ``_quantile`` machinery (partition / lerp / gamma / clip / indexes) -- i.e. per-call
+NumPy dispatch overhead on TINY arrays (query groups average ~25 rows), NOT the histogram accumulation.
 
 Two bit-identical levers were measured here:
 
-1. mask/size build in ``group_aware_relevance`` -- compute ``sizes`` from ``m.sum()``
-   over the already-built masks instead of a second ``groups == g`` equality pass.
-   ISOLATED 1.26x on the sub-step (282ms -> 224ms at G=2000), bit-identical. But the
-   sub-step is ~0.7% of the full function, so e2e gain ~0.14% -- REJECTED (below ~5%).
+1. mask/size build in ``group_aware_relevance`` -- compute ``sizes`` from ``m.sum()`` over the already-built masks instead of a second ``groups == g`` equality
+   pass. ISOLATED 1.26x on the sub-step (282ms -> 224ms at G=2000), bit-identical. But the sub-step is ~0.7% of the full function, so e2e gain ~0.14% -- REJECTED
+   (below ~5%).
 
-2. ``np.add.at(joint, (xb, yb), 1.0)`` -> ``np.bincount(xb*ny+yb)`` joint histogram.
-   bincount beats add.at only at large per-group n (1.05x @ n=25, 1.15x @ n=100,
-   2.66x @ n=1000). At the REAL call shape (16000 calls, groups 8-40 rows) the
-   bincount alloc+reshape overhead dominates: measured 0.979x (SLOWER) e2e on the
-   small-group mix. REJECTED, measured e2e.
+2. ``np.add.at(joint, (xb, yb), 1.0)`` -> ``np.bincount(xb*ny+yb)`` joint histogram. bincount beats add.at only at large per-group n (1.05x @ n=25, 1.15x @
+   n=100, 2.66x @ n=1000). At the REAL call shape (16000 calls, groups 8-40 rows) the bincount alloc+reshape overhead dominates: measured 0.979x (SLOWER) e2e on
+   the small-group mix. REJECTED, measured e2e.
 
-The only lever that would clear the bar is to ``@njit`` the whole ``_binned_mi``
-(removing the per-call quantile dispatch), but that requires a manual
-linear-interpolation quantile whose edges diverge from ``np.quantile`` by ~1e-16
-(single-ULP FP order). Those edges feed ``searchsorted`` bin assignment, so a tie at
-an edge can flip a sample's bin and move the MI by more than 1e-9 -- a selection-
-altering risk in a feature SELECTOR (the "rebinning is suspect on tied data" class).
-That fails the identity gate for this wave; deferred (FUTURE) until a provably
-edge-exact njit quantile or a selection-equivalence validation harness exists.
+The only lever that would clear the bar is to ``@njit`` the whole ``_binned_mi`` (removing the per-call quantile dispatch), but that requires a manual
+linear-interpolation quantile whose edges diverge from ``np.quantile`` by ~1e-16 (single-ULP FP order). Those edges feed ``searchsorted`` bin assignment, so a
+tie at an edge can flip a sample's bin and move the MI by more than 1e-9 -- a selection-altering risk in a feature SELECTOR (the "rebinning is suspect on tied
+data" class). That fails the identity gate for this wave; deferred (FUTURE) until a provably edge-exact njit quantile or a selection-equivalence validation
+harness exists.
 """
 from __future__ import annotations
 

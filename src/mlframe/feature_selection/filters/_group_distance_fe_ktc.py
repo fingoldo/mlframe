@@ -1,5 +1,6 @@
 """Kernel-tuning entries of the group-distance statistics of ``_group_distance_fe``: the KL divergence of every group's bin counts from the global histogram (key: the number of groups) and
-the Wasserstein-1 distance of every group to the sorted global column (key: the row count). Host njit loops against the device twins, swept in every placement."""
+the Wasserstein-1 distance of every group to the sorted global column (key: the row count). Host njit loops against the device twins, swept in every placement.
+"""
 
 from __future__ import annotations
 

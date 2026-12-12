@@ -18,11 +18,10 @@ Usage
 
 Flow: run the monitor on the new batch; when it recommends an update, probe the prior specs with
 :func:`mlframe.training.composite.discovery.discover_incremental` (cheap per-spec MI re-score). A
-REUSE verdict keeps the prior specs (the drift did not invalidate them); a REDISCOVER verdict runs a
-full ``discovery.fit`` on the new frame (when ``refit=True`` and ``train_idx`` is supplied) so the
-alarm automatically triggers rediscovery. Alternatively, construct the monitor with an ``on_drift``
-callback -- it is invoked with the drift report whenever ``recommend_update`` fires inside
-``monitor()``, letting callers plug this helper (or any other reaction) into a streaming loop.
+REUSE verdict keeps the prior specs (the drift did not invalidate them); a REDISCOVER verdict runs a full ``discovery.fit`` on the new frame (when
+``refit=True`` and ``train_idx`` is supplied) so the alarm automatically triggers rediscovery. Alternatively, construct the monitor with an ``on_drift``
+callback -- it is invoked with the drift report whenever ``recommend_update`` fires inside ``monitor()``, letting callers plug this helper (or any other
+reaction) into a streaming loop.
 
 Leakage / RAM discipline: nothing here copies a frame; the monitor pulls narrow columns, the
 incremental probe reads a bounded row sample, and the optional refit is the standard train-only fit.
@@ -73,8 +72,7 @@ def check_and_rediscover(
     reference, y_reference
         Forwarded to ``monitor.monitor`` for the sketch-less estimator case.
     **incremental_kwargs
-        Forwarded to :func:`discover_incremental` (``sample_n`` / ``min_surviving_fraction`` /
-        ``eps_mi_gain``).
+        Forwarded to :func:`discover_incremental` (``sample_n`` / ``min_surviving_fraction`` / ``eps_mi_gain``).
 
     Returns
     -------

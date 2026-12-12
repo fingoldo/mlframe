@@ -1,6 +1,5 @@
 """
-Shared fixtures for feature_selection tests.
-Used by both test_wrappers.py and test_filters.py
+Shared fixtures for feature_selection tests. Used by both test_wrappers.py and test_filters.py
 """
 
 import os
@@ -30,37 +29,29 @@ _STRICT_MODES = ["0"] + (["1"] if _cuda_available_for_tests() else [])
 
 @pytest.fixture(params=_STRICT_MODES, ids=lambda m: f"strict={m}")
 def strict_mode(request, monkeypatch):
-    """Parametrize an MRMR selection / biz_value test over BOTH FE backends: the exact CPU path
-    (``MLFRAME_FE_GPU_STRICT=0``) and -- when a GPU is present -- the STRICT GPU-resident path (``=1``). Request this
-    fixture from any test whose assertion is a selection / feature-recovery contract that must hold on both paths, so
-    a GPU regression can never pass by only exercising the CPU side. On a CPU-only host it collapses to the single
-    CPU param. Returns the mode string (rarely needed; the env is already set)."""
+    """Parametrize an MRMR selection / biz_value test over BOTH FE backends: the exact CPU path (``MLFRAME_FE_GPU_STRICT=0``) and -- when a GPU is present -- the
+    STRICT GPU-resident path (``=1``). Request this fixture from any test whose assertion is a selection / feature-recovery contract that must hold on both paths,
+    so a GPU regression can never pass by only exercising the CPU side. On a CPU-only host it collapses to the single CPU param. Returns the mode string (rarely
+    needed; the env is already set)."""
     monkeypatch.setenv("MLFRAME_FE_GPU_STRICT", request.param)
     return request.param
 
 
 @pytest.fixture(autouse=True)
 def _clear_mrmr_fit_cache_between_tests():
-    """Reset the process-wide ``MRMR._FIT_CACHE`` before each test so the
-    order-dependent cache state doesn't leak across the suite.
+    """Reset the process-wide ``MRMR._FIT_CACHE`` before each test so the order-dependent cache state doesn't leak across the suite.
 
-    Pre-fix (batch-2 random-ordering run): cache entries from earlier tests
-    survived into ``test_mrmr_cache_does_not_collide_on_distinct_targets_with_shared_samples``
-    (which probes negative collision semantics) and
-    ``test_fix2_pandas_target_columns_cleaned_after_fit_exception`` (which checks
-    post-fit state), causing both to fail intermittently under
-    ``pytest-randomly`` ordering. Both pass in isolation. The cache is a class
-    attribute on MRMR, so a fresh one is needed at every test boundary.
+    Pre-fix (batch-2 random-ordering run): cache entries from earlier tests survived into
+    ``test_mrmr_cache_does_not_collide_on_distinct_targets_with_shared_samples`` (which probes negative collision semantics) and
+    ``test_fix2_pandas_target_columns_cleaned_after_fit_exception`` (which checks post-fit state), causing both to fail intermittently under ``pytest-randomly``
+    ordering. Both pass in isolation. The cache is a class attribute on MRMR, so a fresh one is needed at every test boundary.
 
-    Public ``MRMR.clear_fit_cache()`` is already documented as the
-    suite-boundary drain hook (mrmr.py:511-519); we reuse it here so test
-    isolation matches the production-mediated reset path exactly.
+    Public ``MRMR.clear_fit_cache()`` is already documented as the suite-boundary drain hook (mrmr.py:511-519); we reuse it here so test isolation matches the
+    production-mediated reset path exactly.
 
-    Fast-path: ~54 / 118 files under tests/feature_selection/ never touch
-    MRMR, so the autouse import would force the ~hundreds-of-ms numba+sklearn
-    subgraph eagerly. Probe ``sys.modules`` first; if the mrmr module is not
-    yet loaded, no test in scope has triggered a fit and the cache is
-    guaranteed empty -- skip the import entirely.
+    Fast-path: ~54 / 118 files under tests/feature_selection/ never touch MRMR, so the autouse import would force the ~hundreds-of-ms numba+sklearn subgraph
+    eagerly. Probe ``sys.modules`` first; if the mrmr module is not yet loaded, no test in scope has triggered a fit and the cache is guaranteed empty -- skip the
+    import entirely.
     """
     _mrmr_mod = sys.modules.get(_MRMR_MOD_NAME)
     if _mrmr_mod is None:
@@ -68,17 +59,13 @@ def _clear_mrmr_fit_cache_between_tests():
         return
     try:
         _mrmr_mod.MRMR.clear_fit_cache()
-        # Module-level cross-target identity cache must also drain: a prior
-        # test storing an "identity" fingerprint can short-circuit fit() in a
-        # later test via _fit_identity_shortcut, bypassing the target-column
-        # injection and cleanup -- the order-dependent flake in
-        # test_fix2_pandas_target_columns_cleaned_after_fit_exception under
-        # random ordering.
+        # Module-level cross-target identity cache must also drain: a prior test storing an "identity" fingerprint can short-circuit fit() in a later test via
+        # _fit_identity_shortcut, bypassing the target-column injection and cleanup -- the order-dependent flake in
+        # test_fix2_pandas_target_columns_cleaned_after_fit_exception under random ordering.
         with getattr(_mrmr_mod, "_MRMR_IDENTITY_FP_LOCK", _NullCtx()):
             _mrmr_mod._MRMR_IDENTITY_FP_CACHE.clear()
     except Exception:  # nosec B110 -- best-effort cleanup/optional step; failure here never masks this test's own assertions
-        # If clearing fails (e.g. coverage-active subprocess that skips
-        # heavy fixtures), don't block the test from running its own setup.
+        # If clearing fails (e.g. coverage-active subprocess that skips heavy fixtures), don't block the test from running its own setup.
         pass
     yield
 
@@ -87,7 +74,8 @@ def _clear_mrmr_fit_cache_between_tests():
 def _reset_fe_module_memos_between_tests():
     """Empty the process-wide memos of the device FE helpers before each test, so a design, residual, stacked external matrix, stratum layout or link probe of one test never answers another.
 
-    Each memo is a pure function of its key, so this only costs a rebuild; the compiled-kernel registries are not reset (recompiling them every test would dominate the suite)."""
+    Each memo is a pure function of its key, so this only costs a rebuild; the compiled-kernel registries are not reset (recompiling them every test would dominate the suite).
+    """
     for mod_name, resets in (
         ("mlframe.feature_selection.filters._unary_credit_design_gpu", ("_RESIDUAL_MEMO", "_DESIGN_PENDING", "_DESIGN_MEMO")),
         ("mlframe.feature_selection.filters._gpu_resident_extval", ("_STACKED_EXT",)),
@@ -189,12 +177,10 @@ def make_fast_mrmr(*, fe: bool = False, dcd: bool = False, **overrides):
     """Construct a fast, fully-deterministic ``MRMR`` for the biz_value layer suite.
 
     The base preset is the lightest configuration shared across the layer files:
-    no feature engineering, no DCD/cluster-aggregate, no friend-graph, no cat-FE,
-    10-bin quantization, fixed seed. ``fe=True`` / ``dcd=True`` flip those two
-    axes on; any other constructor kwarg can be overridden via ``**overrides``.
+    no feature engineering, no DCD/cluster-aggregate, no friend-graph, no cat-FE, 10-bin quantization, fixed seed. ``fe=True`` / ``dcd=True`` flip those two axes
+    on; any other constructor kwarg can be overridden via ``**overrides``.
 
-    MRMR is imported lazily inside the factory so importing this conftest does not
-    eagerly pull the heavy numba+sklearn MRMR subgraph (the import-cost avoidance
+    MRMR is imported lazily inside the factory so importing this conftest does not eagerly pull the heavy numba+sklearn MRMR subgraph (the import-cost avoidance
     relied upon by the ``_clear_mrmr_fit_cache_between_tests`` fast-path above)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -209,25 +195,22 @@ def make_fast_mrmr(*, fe: bool = False, dcd: bool = False, **overrides):
         cat_fe_config=None,
         quantization_nbins=10,
         random_seed=0,
-        # Honour this factory's "lightest config" contract: the default-ON hinge/change-point basis (an FE stage
-        # independent of fe_max_steps) detects a slope change in a signal column and appends ``X__relu_*`` legs, which
-        # are legitimate FE but pollute the SELECTION / default-off invariants the biz_value layers pin (a signal's relu
-        # derivative outranking the raw column, or appearing under a "scorer off" assertion). Hinge behaviour is tested
-        # directly in its own files; pin it off here. An explicit override (or fe=True) re-enables it.
+        # Honour this factory's "lightest config" contract: the default-ON hinge/change-point basis (an FE stage independent of fe_max_steps) detects a slope change in a
+        # signal column and appends ``X__relu_*`` legs, which are legitimate FE but pollute the SELECTION / default-off invariants the biz_value layers pin (a signal's
+        # relu derivative outranking the raw column, or appearing under a "scorer off" assertion). Hinge behaviour is tested directly in its own files; pin it off here.
+        # An explicit override (or fe=True) re-enables it.
         fe_hinge_enable=False,
-        # Same "lightest config" contract for the directed discrete-structural FE families (modular / pairwise-modular / integer-
-        # lattice / row-argmax / conditional-gate): each is an FE stage independent of fe_max_steps and default-ON, so they inject
-        # engineered columns into the supposed no-FE baseline -- a gate_/argmax_/pmod_ column outranking the raw set or dragging a
-        # LINEAR downstream score below the raw-only level (MI-relevant but not linearly usable). The biz_value layers measure the
-        # raw screen / hybrid-orth delta against a TRULY raw-only baseline, so pin these off here. An explicit override re-enables them.
+        # Same "lightest config" contract for the directed discrete-structural FE families (modular / pairwise-modular / integer-lattice / row-argmax / conditional-gate):
+        # each is an FE stage independent of fe_max_steps and default-ON, so they inject engineered columns into the supposed no-FE baseline -- a gate_/argmax_/pmod_
+        # column outranking the raw set or dragging a LINEAR downstream score below the raw-only level (MI-relevant but not linearly usable). The biz_value layers measure
+        # the raw screen / hybrid-orth delta against a TRULY raw-only baseline, so pin these off here. An explicit override re-enables them.
         fe_modular_enable=False,
         fe_pairwise_modular_enable=False,
         fe_integer_lattice_enable=False,
         fe_row_argmax_enable=False,
         fe_conditional_gate_enable=False,
-        # Same "lightest config" contract for the hybrid-orth triplet/quadruplet cross-basis FE: both are default-ON
-        # ctor params (independent of fe_max_steps), and a ``a*b*c__He1_He1_He1`` composite column can outrank a
-        # weaker-MI raw/derived column (e.g. a missingness indicator) under the tiny max_features budgets these
+        # Same "lightest config" contract for the hybrid-orth triplet/quadruplet cross-basis FE: both are default-ON ctor params (independent of fe_max_steps), and a
+        # ``a*b*c__He1_He1_He1`` composite column can outrank a weaker-MI raw/derived column (e.g. a missingness indicator) under the tiny max_features budgets these
         # biz_value layers use, breaking the "no-FE baseline" contract. Pin off here; an explicit override re-enables.
         fe_hybrid_orth_triplet_enable=False,
         fe_hybrid_orth_quadruplet_enable=False,
@@ -245,13 +228,11 @@ def make_fast_mrmr(*, fe: bool = False, dcd: bool = False, **overrides):
     if dcd:
         kwargs["dcd_enable"] = True
     kwargs.update(overrides)
-    # Every FE family is suppressed by this preset's ``fe_max_steps=0`` ("no FE at all"), which is
-    # unconditional by design. A caller that explicitly switches a family ON wants that stage to RUN, so give
-    # it the minimum budget -- otherwise the fit is silently raw-only and every assertion about engineered
-    # columns degenerates to "the roster is empty", which passes for the wrong reason or fails confusingly.
-    # Matches any ``fe_*_enable`` (including sub-features like ``fe_hybrid_orth_ksg_enable``, which turn on a
-    # leg of a family without naming the family itself). Only a TRUTHY explicit opt-in counts: passing a flag
-    # as False is how callers pin a family off, and must not hand out a budget. An explicit fe_max_steps wins.
+    # Every FE family is suppressed by this preset's ``fe_max_steps=0`` ("no FE at all"), which is unconditional by design. A caller that explicitly switches a family
+    # ON wants that stage to RUN, so give it the minimum budget -- otherwise the fit is silently raw-only and every assertion about engineered columns degenerates to
+    # "the roster is empty", which passes for the wrong reason or fails confusingly. Matches any ``fe_*_enable`` (including sub-features like
+    # ``fe_hybrid_orth_ksg_enable``, which turn on a leg of a family without naming the family itself). Only a TRUTHY explicit opt-in counts: passing a flag as False
+    # is how callers pin a family off, and must not hand out a budget. An explicit fe_max_steps wins.
     if "fe_max_steps" not in overrides and any(k.startswith("fe_") and k.endswith("_enable") and v for k, v in overrides.items()):
         kwargs["fe_max_steps"] = 1
     return MRMR(**kwargs)
@@ -264,16 +245,14 @@ from tests.conftest import IS_FAST_MODE, is_fast_mode
 
 
 def _coverage_active() -> bool:
-    """True iff coverage.py is currently tracing this process. Used to skip tests that spawn threads via
-    joblib.Parallel / multiprocessing.dummy -- those interact badly with coverage's sys.settrace on Windows
-    (RuntimeError: can't start new thread + AttributeError: 'DummyProcess' has no 'terminate') and break the
-    coverage run. Tests still pass in standard pytest invocations; only the coverage-measurement path skips them.
+    """True iff coverage.py is currently tracing this process. Used to skip tests that spawn threads via joblib.Parallel / multiprocessing.dummy -- those interact
+    badly with coverage's sys.settrace on Windows (RuntimeError: can't start new thread + AttributeError: 'DummyProcess' has no 'terminate') and break the coverage
+    run. Tests still pass in standard pytest invocations; only the coverage-measurement path skips them.
 
-    B2#40 note: this probe ALWAYS returns False in the default suite invocation because ``addopts = "--no-cov"``
-    in pyproject globally disables coverage. The probe is intentionally retained because the NIGHTLY numba-coverage
-    workflow (``.github/workflows/numba-coverage.yml``) explicitly enables coverage via ``--cov`` after force-
-    disabling numba JIT, and in THAT path the joblib + DummyProcess interactions surface. Callers in this
-    conftest gate joblib-Parallel tests behind ``COVERAGE_ACTIVE`` so the coverage run stays green.
+    B2#40 note: this probe ALWAYS returns False in the default suite invocation because ``addopts = "--no-cov"`` in pyproject globally disables coverage. The probe
+    is intentionally retained because the NIGHTLY numba-coverage workflow (``.github/workflows/numba-coverage.yml``) explicitly enables coverage via ``--cov`` after
+    force-disabling numba JIT, and in THAT path the joblib + DummyProcess interactions surface. Callers in this conftest gate joblib-Parallel tests behind
+    ``COVERAGE_ACTIVE`` so the coverage run stays green.
     """
     try:
         import coverage as _cov
@@ -286,11 +265,9 @@ def _coverage_active() -> bool:
 COVERAGE_ACTIVE = _coverage_active()
 
 
-# NOTE: a richer ``fast_subset`` lives in tests/conftest.py (top-level).
-# This local copy preserves the historical ``n=`` kwarg used by callers in
-# ``feature_selection``. Both share the same MLFRAME_FAST env-var gate via
-# the live ``is_fast_mode()`` check (not the import-time snapshot, so a
-# mid-session env mutation is observed correctly).
+# NOTE: a richer ``fast_subset`` lives in tests/conftest.py (top-level). This local copy preserves the historical ``n=`` kwarg used by callers in
+# ``feature_selection``. Both share the same MLFRAME_FAST env-var gate via the live ``is_fast_mode()`` check (not the import-time snapshot, so a mid-session env
+# mutation is observed correctly).
 def fast_subset(seq, n: int = 1):
     """Fast subset."""
     items = list(seq)
@@ -309,10 +286,8 @@ def _register_slow_marker(config):
     )
 
 
-# Register `no_xdist` marker. The marker alone is a no-op without the
-# collection hook below; tests that rely on stable file-system state (golden
-# tests wiping numba __pycache__) must skip when pytest-xdist parallelism is
-# active so workers don't compete for the same cache directory.
+# Register `no_xdist` marker. The marker alone is a no-op without the collection hook below; tests that rely on stable file-system state (golden tests wiping
+# numba __pycache__) must skip when pytest-xdist parallelism is active so workers don't compete for the same cache directory.
 def pytest_configure(config):
     """Pytest configure."""
     config.addinivalue_line(

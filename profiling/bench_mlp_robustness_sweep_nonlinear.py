@@ -1,48 +1,35 @@
 """Nonlinear-DGP follow-up to ``bench_mlp_robustness_sweep.py``.
 
-The first sweep (2026-05-22) ran on a strictly linear DGP
-(``y = alphas . x + noise``) and the empirical winner was an identity-
-activation linear head -- unsurprising because the underlying signal had
-zero nonlinearity for the MLP to exploit. The open question that scoped-
-out of that result: does the same override hold on NONLINEAR DGPs, or
-does identity activation sacrifice real nonlinear-capture capacity?
+The first sweep (2026-05-22) ran on a strictly linear DGP (``y = alphas . x + noise``) and the empirical winner was an identity-activation linear head --
+unsurprising because the underlying signal had zero nonlinearity for the MLP to exploit. The open question that scoped-out of that result: does the same
+override hold on NONLINEAR DGPs, or does identity activation sacrifice real nonlinear-capture capacity?
 
-This bench answers it. We define three nonlinear DGPs that span the
-common shapes mlframe targets actually take:
+This bench answers it. We define three nonlinear DGPs that span the common shapes mlframe targets actually take:
 
   - ``quadratic_dominant``: y = 10*x_dom + 0.5*x_dom^2 + 0.1*sum(x_others)
     + noise. Additive nonlinearity in the dominant feature -- this is
-    where identity activation might LOSE because it cannot represent the
-    curvature.
+    where identity activation might LOSE because it cannot represent the curvature.
 
-  - ``interaction``: y = 10*x_dom + 3*x_dom*x_2 + noise. Bilinear
-    interaction term -- only a model that mixes inputs (any hidden layer)
-    can capture it; identity is structurally incapable.
+  - ``interaction``: y = 10*x_dom + 3*x_dom*x_2 + noise. Bilinear interaction term -- only a model that mixes inputs (any hidden layer) can capture it; identity
+    is structurally incapable.
 
-  - ``sinusoidal``: y = 5*sin(x_dom) + 3*x_dom + noise. Smooth periodic
-    nonlinearity -- the toughest test for MLP-vs-Ridge because Ridge
-    can still get the linear-trend term and the residual is the entire
-    nonlinear signal.
+  - ``sinusoidal``: y = 5*sin(x_dom) + 3*x_dom + noise. Smooth periodic nonlinearity -- the toughest test for MLP-vs-Ridge because Ridge can still get the
+    linear-trend term and the residual is the entire nonlinear signal.
 
-For each DGP we run the SAME 48-config Cartesian sweep at drift_z=10 on
-the dominant feature (phase 1) and a 4-cell validation (phase 2) -- same
-methodology as the linear-DGP bench so results are directly comparable.
+For each DGP we run the SAME 48-config Cartesian sweep at drift_z=10 on the dominant feature (phase 1) and a 4-cell validation (phase 2) -- same methodology as
+the linear-DGP bench so results are directly comparable.
 
 Three possible outcomes:
 
   (A) identity wins on every DGP -> ship as-is (the linear-DGP override
-      generalises; nonlinear capture is less valuable than drift
-      robustness in this regime).
+      generalises; nonlinear capture is less valuable than drift robustness in this regime).
 
   (B) A nonlinear-aware config wins on the nonlinear DGPs while still
-      not degrading the linear-DGP case -> ship THAT as the universal
-      override.
+      not degrading the linear-DGP case -> ship THAT as the universal override.
 
   (C) Different DGPs need different overrides -> the production
-      recommendation needs a DGP-shape selector. Baseline diagnostics
-      already gives us Ridge_R^2 on train; high Ridge_R^2 (>0.95)
-      => linear-shaped => use identity. Lower Ridge_R^2 => nonlinear
-      shape => use the nonlinear winner.
+      recommendation needs a DGP-shape selector. Baseline diagnostics already gives us Ridge_R^2 on train; high Ridge_R^2 (>0.95) => linear-shaped => use identity.
+      Lower Ridge_R^2 => nonlinear shape => use the nonlinear winner.
 
 Run::
 
@@ -70,9 +57,8 @@ _REPO = _HERE.parent
 if str(_REPO / "src") not in sys.path:
     sys.path.insert(0, str(_REPO / "src"))
 
-# mlframe's fast metrics are drop-in for sklearn but 15-17x faster on the
-# 500-row test slice we hit per trial: 3520 trials x 6 metric evals each
-# = 21k calls, where sklearn's per-call constant-factor dominates.
+# mlframe's fast metrics are drop-in for sklearn but 15-17x faster on the 500-row test slice we hit per trial: 3520 trials x 6 metric evals each = 21k calls,
+# where sklearn's per-call constant-factor dominates.
 from mlframe.metrics.core import (
     fast_mean_absolute_error,
     fast_r2_score,
@@ -208,8 +194,7 @@ def _run_one_trial(
         "mlp_excess_rmse": mlp_rmse - ridge_rmse,        # RMSE gap (lower=better)
         "mlp_excess_mae": mlp_mae - ridge_mae,           # MAE gap (lower=better)
         # Normalised gaps: |MLP_err - Ridge_err| / y_test_std. Lets cross-DGP
-        # comparison be in std-units; absolute RMSE / MAE are scale-dependent
-        # (sinusoidal+drift y_test_std is huge so absolute RMSE numbers are huge).
+        # comparison be in std-units; absolute RMSE / MAE are scale-dependent (sinusoidal+drift y_test_std is huge so absolute RMSE numbers are huge).
         "mlp_excess_rmse_norm": (mlp_rmse - ridge_rmse) / max(y_test_std, 1e-9),
         "mlp_excess_mae_norm": (mlp_mae - ridge_mae) / max(y_test_std, 1e-9),
     }
@@ -230,8 +215,7 @@ METRIC_LABELS = {
 def _phase1_per_dgp(
     dgp_name: str,
 ) -> tuple[list[dict], dict[str, list[tuple[str, float, dict]]]]:
-    """Return (raw rows, per-metric leaderboards). The leaderboard dict maps
-    metric_name -> sorted list of (config_key, mean_value, cfg)."""
+    """Return (raw rows, per-metric leaderboards). The leaderboard dict maps metric_name -> sorted list of (config_key, mean_value, cfg)."""
     rows: list[dict] = []
     by_cfg: dict[tuple, dict] = {}
     t0 = time.perf_counter()
@@ -277,8 +261,7 @@ def _phase2_per_dgp(
     baseline_key = _config_key(
         baseline_cfg["alpha"], baseline_cfg["hidden_layer_sizes"], baseline_cfg["activation"],
     )
-    # Union the top-K from EACH metric's leaderboard so the phase-2 grid
-    # validates whichever metric ends up being the production criterion.
+    # Union the top-K from EACH metric's leaderboard so the phase-2 grid validates whichever metric ends up being the production criterion.
     seen: set[str] = set()
     keep: list[tuple[str, float, dict]] = []
     for metric_board in winners.values():
@@ -350,9 +333,8 @@ def _pick_cross_dgp_winner_for_metric(
     metric: str,
     per_dgp_leaderboards: dict[str, dict[str, list[tuple[str, float, dict]]]],
 ) -> tuple[str | None, dict | None]:
-    """Min-max across DGPs for one metric. A config is kept only if it
-    appears in every DGP's leaderboard; ranked by worst-case (max across
-    DGPs), tiebroken by mean."""
+    """Min-max across DGPs for one metric. A config is kept only if it appears in every DGP's leaderboard; ranked by worst-case (max across DGPs), tiebroken by
+    mean."""
     if not per_dgp_leaderboards:
         return None, None
     boards_for_metric = {

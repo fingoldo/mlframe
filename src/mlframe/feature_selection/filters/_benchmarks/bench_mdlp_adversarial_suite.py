@@ -1,27 +1,20 @@
 """Adversarial stress suite for the significance-gated ("validated") MDLP split (2026-07-19).
 
-Four scenarios the base suite (``bench_mdlp_validated_split_suite.py``) does not cover, all
-deferred from the initial validated-split A/B to a follow-up pass:
+Four scenarios the base suite (``bench_mdlp_validated_split_suite.py``) does not cover, all deferred from the initial validated-split A/B to a follow-up pass:
 
-  1. ``run_near_boundary_noise_stress`` -- pure-noise data engineered to sit at internal decision
-     boundaries of the significance gate (the analytic/permutation-null switch at
-     ``analytic_null_min_n()`` rows, and varying candidate-cut-point counts via ``n_classes``) --
-     does the empirical false-accept rate stay near nominal ``alpha`` at those boundaries, or does
-     it show a systematic spike?
-  2. ``run_mrmr_confounder_redundancy_stress`` -- a column that is a PURE confounder (derived from
-     a genuinely relevant column, zero independent signal) run through the REAL
-     ``mrmr._mrmr_class.MRMR.fit`` (not an isolated column-level binning call) with validated-MDLP
-     as the binning backend, checking the redundancy gate deprioritizes it.
-  3. ``run_extreme_imbalance_boundary_stress`` -- extreme class imbalance (binary 99.9%/0.1%) and
-     extreme-outlier continuous targets, swept across n straddling the analytic-null row-count
-     floor, checking for crashes / degenerate output / false-accept-rate bias.
-  4. ``run_multi_comparisons_defeat`` -- an adversarial attempt to inflate the TREE-WIDE
-     false-discovery rate (not just one node) by maximizing the candidate-cut-point count and
-     recursion depth on pure noise, across ``bonferroni`` on/off and several ``n_classes``, to see
-     whether the per-node Bonferroni correction can be defeated.
+  1. ``run_near_boundary_noise_stress`` -- pure-noise data engineered to sit at internal decision boundaries of the significance gate (the
+     analytic/permutation-null switch at ``analytic_null_min_n()`` rows, and varying candidate-cut-point counts via ``n_classes``) -- does the empirical false-accept
+     rate stay near nominal ``alpha`` at those boundaries, or does it show a systematic spike?
+  2. ``run_mrmr_confounder_redundancy_stress`` -- a column that is a PURE confounder (derived from a genuinely relevant column, zero independent signal) run
+     through the REAL ``mrmr._mrmr_class.MRMR.fit`` (not an isolated column-level binning call) with validated-MDLP as the binning backend, checking the redundancy
+     gate deprioritizes it.
+  3. ``run_extreme_imbalance_boundary_stress`` -- extreme class imbalance (binary 99.9%/0.1%) and extreme-outlier continuous targets, swept across n straddling
+     the analytic-null row-count floor, checking for crashes / degenerate output / false-accept-rate bias.
+  4. ``run_multi_comparisons_defeat`` -- an adversarial attempt to inflate the TREE-WIDE false-discovery rate (not just one node) by maximizing the
+     candidate-cut-point count and recursion depth on pure noise, across ``bonferroni`` on/off and several ``n_classes``, to see whether the per-node Bonferroni
+     correction can be defeated.
 
-All four use >=30-50 seeds per cell and report full distributions (rate + 95% Wilson CI, not a
-single point estimate). Run standalone:
+All four use >=30-50 seeds per cell and report full distributions (rate + 95% Wilson CI, not a single point estimate). Run standalone:
 ``python -m mlframe.feature_selection.filters._benchmarks.bench_mdlp_adversarial_suite``
 """
 from __future__ import annotations
@@ -57,14 +50,12 @@ def _wilson_ci(successes: int, n: int, z: float = 1.959964) -> "tuple[float, flo
 
 
 # -----------------------------------------------------------------------------
-# 1. Near-boundary noise stress: pure noise, swept across the analytic/permutation
-#    switch (``analytic_null_min_n()`` rows) and candidate-count-driving n_classes.
+# 1. Near-boundary noise stress: pure noise, swept across the analytic/permutation switch (``analytic_null_min_n()`` rows) and candidate-count-driving n_classes.
 # -----------------------------------------------------------------------------
 
 
 def scen_pure_noise_multiclass(n: int, n_classes: int, seed: int):
-    """x, y both independent draws -- x continuous, y a uniform discrete label in
-    ``{0, ..., n_classes-1}``. Any accepted split is a false positive by construction."""
+    """x, y both independent draws -- x continuous, y a uniform discrete label in ``{0, ..., n_classes-1}``. Any accepted split is a false positive by construction."""
     rng = np.random.default_rng(seed)
     x = rng.standard_normal(n)
     y = rng.integers(0, n_classes, n).astype(np.int64)
@@ -84,11 +75,9 @@ class NearBoundaryCell:
 
 
 def run_near_boundary_noise_stress(n_seeds: int = 40, alpha: float = 0.05) -> "list[NearBoundaryCell]":
-    """Root-node-only test (``max_depth=1``) on pure noise, swept across n values straddling the
-    analytic-null floor (``analytic_null_min_n()`` -- 25000 by default) and across ``n_classes``
-    (which drives both df and the candidate-cut-point Bonferroni divisor). A well-calibrated gate
-    should show an accept rate <= alpha at every cell (Bonferroni is a conservative -- not exact --
-    correction, so rates well BELOW alpha are expected and fine; rates systematically ABOVE alpha,
+    """Root-node-only test (``max_depth=1``) on pure noise, swept across n values straddling the analytic-null floor (``analytic_null_min_n()`` -- 25000 by default)
+    and across ``n_classes`` (which drives both df and the candidate-cut-point Bonferroni divisor). A well-calibrated gate should show an accept rate <= alpha at
+    every cell (Bonferroni is a conservative -- not exact -- correction, so rates well BELOW alpha are expected and fine; rates systematically ABOVE alpha,
     especially clustered right at the analytic/permutation switch, would be the bug this hunts for).
     """
     min_n = analytic_null_min_n()
@@ -123,11 +112,9 @@ def print_near_boundary_report(results: "list[NearBoundaryCell]") -> None:
 
 
 def scen_pure_confounder(n: int, seed: int, corr_strength: float = 0.9):
-    """``relevant`` genuinely drives ``y``; ``confounder`` is DERIVED from ``relevant`` (correlated
-    with it) but carries ZERO independent signal beyond what ``relevant`` already gives -- the
-    textbook redundant-feature case MRMR's conditional-MI gate exists to catch. A handful of pure
-    noise columns are added so the redundancy decision is made in a realistic multi-column context,
-    not a trivial two-column frame."""
+    """``relevant`` genuinely drives ``y``; ``confounder`` is DERIVED from ``relevant`` (correlated with it) but carries ZERO independent signal beyond what
+    ``relevant`` already gives -- the textbook redundant-feature case MRMR's conditional-MI gate exists to catch. A handful of pure noise columns are added so the
+    redundancy decision is made in a realistic multi-column context, not a trivial two-column frame."""
     rng = np.random.default_rng(seed)
     relevant = rng.standard_normal(n)
     y = relevant * 3.0 + rng.standard_normal(n) * 0.5
@@ -153,9 +140,8 @@ class ConfounderResult:
 
 
 def run_mrmr_confounder_redundancy_stress(n_seeds: int = 40, n: int = 3000) -> "list[ConfounderResult]":
-    """Fits the REAL ``mrmr._mrmr_class.MRMR`` (validated-MDLP binning backend, the production
-    default) on ``scen_pure_confounder`` across many seeds and records whether the redundancy gate
-    correctly drops the confounder while keeping the relevant column."""
+    """Fits the REAL ``mrmr._mrmr_class.MRMR`` (validated-MDLP binning backend, the production default) on ``scen_pure_confounder`` across many seeds and records
+    whether the redundancy gate correctly drops the confounder while keeping the relevant column."""
     from typing import Any
 
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -185,13 +171,11 @@ def print_confounder_report(results: "list[ConfounderResult]") -> None:
 # -----------------------------------------------------------------------------
 # 3. Extreme-imbalance / extreme-outlier cell-boundary stress.
 #
-# The analytic-vs-permutation switch (``_split_significant`` in ``_mdlp_validated_split.py``) fires
-# when BOTH ``n >= analytic_null_min_n()`` (25000 by default) AND the mean expected cell count
-# ``n / (2 * n_classes_full) >= 5.0`` (``_min_expected_cell()``) -- for binary y that second
-# condition reduces to ``n >= 20``, so for a 2-class target the row-count floor alone gates the
-# switch. Extreme class imbalance stresses this differently: as the recursion isolates the minority
-# class into ever-smaller nodes, per-node ``n`` can cross BELOW the floor deep in the tree even when
-# the root started well above it -- so a single fit exercises both paths across its own recursion.
+# The analytic-vs-permutation switch (``_split_significant`` in ``_mdlp_validated_split.py``) fires when BOTH ``n >= analytic_null_min_n()`` (25000 by default)
+# AND the mean expected cell count ``n / (2 * n_classes_full) >= 5.0`` (``_min_expected_cell()``) -- for binary y that second condition reduces to ``n >= 20``, so
+# for a 2-class target the row-count floor alone gates the switch. Extreme class imbalance stresses this differently: as the recursion isolates the minority class
+# into ever-smaller nodes, per-node ``n`` can cross BELOW the floor deep in the tree even when the root started well above it -- so a single fit exercises both
+# paths across its own recursion.
 # -----------------------------------------------------------------------------
 
 
@@ -204,9 +188,8 @@ def scen_extreme_imbalance_noise(n: int, minority_frac: float, seed: int):
 
 
 def scen_extreme_outlier_continuous(n: int, outlier_frac: float, seed: int):
-    """Pure noise continuous y (independent of x) with a small fraction of extreme-magnitude
-    outliers (1e6x scale) -- stresses the quantile pseudo-classing (``max_y_classes``) that feeds
-    the significance gate its class count."""
+    """Pure noise continuous y (independent of x) with a small fraction of extreme-magnitude outliers (1e6x scale) -- stresses the quantile pseudo-classing
+    (``max_y_classes``) that feeds the significance gate its class count."""
     rng = np.random.default_rng(seed)
     x = rng.standard_normal(n)
     y = rng.standard_normal(n)
@@ -316,8 +299,7 @@ def print_outlier_report(results: "list[OutlierCell]") -> None:
 
 
 # -----------------------------------------------------------------------------
-# 4. Deliberate multi-comparisons-defeat attempt: tree-wide (not single-node) false
-#    discovery rate on pure noise, adversarially maximizing recursion depth and
+# 4. Deliberate multi-comparisons-defeat attempt: tree-wide (not single-node) false discovery rate on pure noise, adversarially maximizing recursion depth and
 #    candidate-cut-point count.
 # -----------------------------------------------------------------------------
 
@@ -336,15 +318,12 @@ class FDRCell:
 
 
 def run_multi_comparisons_defeat(n_seeds: int = 50) -> "list[FDRCell]":
-    """Full recursion (not root-only) on pure noise, across n / n_classes / bonferroni MODE, to
-    hunt for a tree-wide false-discovery rate materially above the single-node nominal alpha=0.05.
-    ``n_classes`` is swept up to 8 specifically because a higher class count raises both the
-    candidate-cut-point count feeding the mandatory per-node Bonferroni AND the number of children
-    each accepted split spawns -- the two levers an adversary would pull to inflate the tree-wide
-    rate. Three modes: ``"off"`` (no tree-wide correction, only the mandatory per-node one),
-    ``"depth_decay"`` (``alpha / 2**depth``, assumes a balanced tree), ``"tree_wide"`` (single
-    fixed ``alpha / max(1, n // min_split_size)``, a provably conservative node-count upper bound --
-    see ``mdlp_bin_edges_validated``'s ``tree_wide_bonferroni`` docstring)."""
+    """Full recursion (not root-only) on pure noise, across n / n_classes / bonferroni MODE, to hunt for a tree-wide false-discovery rate materially above the
+    single-node nominal alpha=0.05. ``n_classes`` is swept up to 8 specifically because a higher class count raises both the candidate-cut-point count feeding the
+    mandatory per-node Bonferroni AND the number of children each accepted split spawns -- the two levers an adversary would pull to inflate the tree-wide rate.
+    Three modes: ``"off"`` (no tree-wide correction, only the mandatory per-node one), ``"depth_decay"`` (``alpha / 2**depth``, assumes a balanced tree),
+    ``"tree_wide"`` (single fixed ``alpha / max(1, n // min_split_size)``, a provably conservative node-count upper bound -- see ``mdlp_bin_edges_validated``'s
+    ``tree_wide_bonferroni`` docstring)."""
     results = []
     for n in (1000, 5000, 20000, 50000):
         for n_classes in (2, 4, 8):

@@ -2,20 +2,17 @@
 
 User asked 2026-05-22 whether the ``feature_drift_report`` sensor's
 ``weighted_drift_score = sum(|z_i| * |fi_i|) / sum(|fi_i|)`` actually
-correlates with MLP catastrophic extrapolation, or whether it's a
-speculative signal.
+correlates with MLP catastrophic extrapolation, or whether it's a speculative signal.
 
 Hypothesis (H0): WEIGHTED drift (per-feature z-score scaled by feature
-importance) predicts ``MLP_excess_harm`` -- the gap between Ridge_test_R^2
-and MLP_test_R^2 on out-of-distribution test data. Ridge handles drift
-via linear extrapolation; MLP collapses beyond ~3 std OOD.
+importance) predicts ``MLP_excess_harm`` -- the gap between Ridge_test_R^2 and MLP_test_R^2 on out-of-distribution test data. Ridge handles drift via linear
+extrapolation; MLP collapses beyond ~3 std OOD.
 
 Experimental design
 -------------------
 - Synthetic regression: y = sum_i (alpha_i * x_i) + small Gaussian noise.
 - K=5 features. ONE is dominant (alpha=10); 4 are noise (alpha=0.1).
-- Per-trial: pick one feature to drift, vary drift_z in
-  {0, 1, 2, 3, 5, 7, 10, 15, 20}. Train on shift=0, test on shift=z*train_std.
+- Per-trial: pick one feature to drift, vary drift_z in {0, 1, 2, 3, 5, 7, 10, 15, 20}. Train on shift=0, test on shift=z*train_std.
 - 30 trials per (drift_target, drift_z) cell across 10 seeds.
 - Models: sklearn Ridge + sklearn MLPRegressor (CPU, fast).
 - Per trial measure:
@@ -65,16 +62,14 @@ DRIFT_TARGETS = ("none", "dominant", "noise")  # drift NONE / dominant / non-dom
 N_SEEDS: int = 10
 N_TRIALS_PER_CELL: int = 3  # so 10 seeds * 3 = 30 effective per (target, z) cell
 
-# Two MLP variants: small + medium. Document which one reproduces the prod-log
-# pathology better.
+# Two MLP variants: small + medium. Document which one reproduces the prod-log pathology better.
 MLP_HIDDEN = (32, 16)
 MLP_MAX_ITER = 200
 
 
 def _build_trial(rng: np.random.Generator, drift_target: str, drift_z: float):
-    """Build one (X_train, y_train, X_test, y_test) trial with a deterministic
-    drift on the requested feature. y = alpha . x + noise; drift shifts the
-    test-only x_i mean by drift_z*train_std."""
+    """Build one (X_train, y_train, X_test, y_test) trial with a deterministic drift on the requested feature. y = alpha . x + noise; drift shifts the test-only x_i
+    mean by drift_z*train_std."""
     alphas = ALPHAS_DOMINANT.copy()
 
     # Train data ~ N(0, 1) per feature.
@@ -94,8 +89,7 @@ def _build_trial(rng: np.random.Generator, drift_target: str, drift_z: float):
 
 
 def _weighted_drift_score(X_train: np.ndarray, X_test: np.ndarray, alphas: np.ndarray) -> float:
-    """Replicate the production sensor's ``weighted_drift_score`` using
-    ground-truth alphas as FI."""
+    """Replicate the production sensor's ``weighted_drift_score`` using ground-truth alphas as FI."""
     train_means = X_train.mean(axis=0)
     train_stds = X_train.std(axis=0)
     test_means = X_test.mean(axis=0)
@@ -210,8 +204,7 @@ def main():
     print(f"# Pearson(weighted_drift, MLP_excess_harm) overall: r = {r_overall:+.3f}  (n={len(rows)})")
     print()
 
-    # Threshold analysis: at weighted_drift >= 1.0 (the sensor's WARN escalation
-    # threshold), what fraction of trials have meaningful MLP_excess_harm (>0.1)?
+    # Threshold analysis: at weighted_drift >= 1.0 (the sensor's WARN escalation threshold), what fraction of trials have meaningful MLP_excess_harm (>0.1)?
     def _confusion(threshold_wd: float, threshold_harm: float):
         pred_pos = wd_arr >= threshold_wd
         actual_pos = excess_arr >= threshold_harm

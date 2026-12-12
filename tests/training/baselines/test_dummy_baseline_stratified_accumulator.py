@@ -1,21 +1,14 @@
 """Regression test for the stratified-baseline accumulator refactor (iter117).
 
-Pre-refactor: ``_compute_classification_baselines`` allocated n_repeats
-separate ``np.zeros((N, K))`` arrays for the stratified baseline, set the
-one-hot cell per row, appended to a list, then averaged via
-``np.mean(..., axis=0)`` across the whole stack. At 100k val + 100k test
-rows / 3 classes / 40 repeats this allocated ~200 MB and ran in ~520 ms.
+Pre-refactor: ``_compute_classification_baselines`` allocated n_repeats separate ``np.zeros((N, K))`` arrays for the stratified baseline, set the one-hot cell
+per row, appended to a list, then averaged via ``np.mean(..., axis=0)`` across the whole stack. At 100k val + 100k test rows / 3 classes / 40 repeats this
+allocated ~200 MB and ran in ~520 ms.
 
-Post-refactor: one ``(N, K)`` accumulator + ``+= 1.0`` at the sampled cells
-per rep, single divide at the end -- ~390 ms (1.3x) AND ~95 % less peak
-allocation. Output is bit-identical to the old implementation for the same
-seed because the per-rep one-hot increments compose identically with the
-final ``/ n_repeats``.
+Post-refactor: one ``(N, K)`` accumulator + ``+= 1.0`` at the sampled cells per rep, single divide at the end -- ~390 ms (1.3x) AND ~95 % less peak allocation.
+Output is bit-identical to the old implementation for the same seed because the per-rep one-hot increments compose identically with the final ``/ n_repeats``.
 
-This test pins the bit-equivalence so a future refactor that drops the
-per-row randomisation (e.g. caches a single ``(K,)`` prior in place of the
-per-row mean) cannot silently regress the realised-variance shape that
-log_loss / AUC rely on.
+This test pins the bit-equivalence so a future refactor that drops the per-row randomisation (e.g. caches a single ``(K,)`` prior in place of the per-row mean)
+cannot silently regress the realised-variance shape that log_loss / AUC rely on.
 """
 
 from __future__ import annotations

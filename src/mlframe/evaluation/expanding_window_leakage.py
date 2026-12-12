@@ -2,11 +2,10 @@
 full-dataset (vs train-only) feature computation in time-ordered CV.
 
 Source: KKBox Music Recommendation Challenge 1st place -- "if we use both train.csv and test.csv to generate
-features for validation, we are leaking information from the future to the past... false positive results
-when doing feature selection." A common, insidious bug: an aggregate/encoded feature (frequency count,
-target encoding, a fitted statistic) is computed ONCE over the full dataset before any CV split, so every
-fold's "held-out" validation rows were actually influenced by data that, chronologically, comes AFTER them
--- inflating CV score and making features look more predictive than they really are at serve time.
+features for validation, we are leaking information from the future to the past... false positive results when doing feature selection." A common, insidious
+bug: an aggregate/encoded feature (frequency count, target encoding, a fitted statistic) is computed ONCE over the full dataset before any CV split, so every
+fold's "held-out" validation rows were actually influenced by data that, chronologically, comes AFTER them -- inflating CV score and making features look more
+predictive than they really are at serve time.
 
 Mechanism: takes a caller-supplied ``fit_transform_fn(fit_df, transform_df) -> feature array`` (the same
 fit/transform contract as any encoder: statistics are learned from ``fit_df``, applied to ``transform_df``).
@@ -32,10 +31,9 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
-# A leaky CV score can land at or below the honest one by chance; only a materially higher one is the tell. The
-# default band is derived from the fold scores themselves rather than fixed in score units: ``scoring`` is an
-# arbitrary caller-chosen sklearn scorer, so 0.02 was simultaneously unreachable on a neg_MSE target of variance 1e6
-# (a 30 000-unit inflation reported no leak) and unclearable on a 0.001-scale loss (every clean feature reported one).
+# A leaky CV score can land at or below the honest one by chance; only a materially higher one is the tell. The default band is derived from the fold scores
+# themselves rather than fixed in score units: ``scoring`` is an arbitrary caller-chosen sklearn scorer, so 0.02 was simultaneously unreachable on a neg_MSE
+# target of variance 1e6 (a 30 000-unit inflation reported no leak) and unclearable on a 0.001-scale loss (every clean feature reported one).
 _LEAK_TOLERANCE = 0.02  # last resort only: the honest mean AND the fold spread are both zero, so there is no scale
 _LEAK_RELATIVE_TOLERANCE = 0.02  # 2% of the honest score's own magnitude
 
@@ -53,12 +51,10 @@ def _score_expanding_folds(
 ) -> tuple:
     """Score every expanding fold with ``leaky_values`` against a feature refit on that fold's train prefix.
 
-    ``leaky_values`` is whatever candidate series is under suspicion, indexed by TIME-SORTED row: the
-    full-dataset computation for detection, or the stitched remediated series when verifying a remediation. The
-    honest comparison always refits ``fit_transform_fn`` on the fold's train rows only.
+    ``leaky_values`` is whatever candidate series is under suspicion, indexed by TIME-SORTED row: the full-dataset computation for detection, or the stitched
+    remediated series when verifying a remediation. The honest comparison always refits ``fit_transform_fn`` on the fold's train rows only.
 
-    When ``remediated_sorted`` is supplied it is filled in place with each fold's honest validation values --
-    the leakage-safe recomputation boundary.
+    When ``remediated_sorted`` is supplied it is filled in place with each fold's honest validation values -- the leakage-safe recomputation boundary.
 
     Returns ``(leaky_scores, honest_scores, leaking_fold_val_idx)``.
     """
@@ -105,18 +101,16 @@ def _leak_verdict(leaky_scores, honest_scores, honest_mean: float, inflation: fl
         tolerance = float(leak_tolerance)
         leak_detected = bool(inflation > tolerance)
     else:
-        # RELATIVE to the honest score's own magnitude, because ``scoring`` is an arbitrary caller-chosen scorer: a
-        # fixed 0.02 in score units was unreachable on a neg_MSE target of variance 1e6 (a 30 000-unit inflation
-        # reported no leak) and unclearable on a 0.001-scale loss (every clean feature reported one). When the honest
-        # mean sits at zero - an r2 of a useless feature, say - the spread of the fold scores stands in for the scale,
-        # and only if that is zero too does the historical constant remain.
+        # RELATIVE to the honest score's own magnitude, because ``scoring`` is an arbitrary caller-chosen scorer: a fixed 0.02 in score units was unreachable on a neg_MSE
+        # target of variance 1e6 (a 30 000-unit inflation reported no leak) and unclearable on a 0.001-scale loss (every clean feature reported one). When the honest mean
+        # sits at zero - an r2 of a useless feature, say - the spread of the fold scores stands in for the scale, and only if that is zero too does the historical
+        # constant remain.
         _scale = abs(honest_mean)
         if _scale <= 0.0:
             _scale = float(np.std(np.asarray(honest_scores, dtype=float))) if len(honest_scores) > 1 else 0.0
         tolerance = _LEAK_RELATIVE_TOLERANCE * _scale if _scale > 0.0 else _LEAK_TOLERANCE
-        # Reported alongside: how consistently leaky beat honest, fold by fold. It does not gate the verdict - with
-        # four or five folds a rank test cannot reach p < 0.05 at all - but it distinguishes "one lucky fold" from
-        # "every fold", which is what a reader wants next after the verdict.
+        # Reported alongside: how consistently leaky beat honest, fold by fold. It does not gate the verdict - with four or five folds a rank test cannot reach p < 0.05
+        # at all - but it distinguishes "one lucky fold" from "every fold", which is what a reader wants next after the verdict.
         leak_detected = bool(inflation > tolerance)
     # The p-value is reported whether or not an explicit tolerance decided the verdict; it was computed only in the default
     # branch, so a caller's leak_tolerance always produced NaN (audit 23-F5).
@@ -139,16 +133,14 @@ def _remediation_inflation(
     scoring: Any,
 ) -> float:
     """Residual inflation of the remediated feature against an honest refit, measured on the fold validation rows."""
-    # Re-score the folds with the CALLER-VISIBLE remediated array standing in for the suspect feature, against
-    # an honest refit of the ORIGINAL feature. Two things have to hold for the remediation to be trustworthy,
-    # and both are measured here rather than assumed: the stitched series must carry no residual advantage on
-    # a fold's validation rows, and ``remediated_feature[order]`` must round-trip back to the sorted series a
-    # consumer would expect -- an index-alignment bug in the inverse permutation shows up as inflation.
+    # Re-score the folds with the CALLER-VISIBLE remediated array standing in for the suspect feature, against an honest refit of the ORIGINAL feature. Two things
+    # have to hold for the remediation to be trustworthy, and both are measured here rather than assumed: the stitched series must carry no residual advantage on a
+    # fold's validation rows, and ``remediated_feature[order]`` must round-trip back to the sorted series a consumer would expect -- an index-alignment bug in the
+    # inverse permutation shows up as inflation.
     #
-    # The previous implementation recursed into this function with a callback that ignored its ``fit_df``
-    # argument, so the leaky and honest branches were handed element-for-element identical arrays; the
-    # inflation was exactly 0.0 by construction and ``remediation_verified`` was True for every input,
-    # including one where the remediation had genuinely failed.
+    # The previous implementation recursed into this function with a callback that ignored its ``fit_df`` argument, so the leaky and honest branches were handed
+    # element-for-element identical arrays; the inflation was exactly 0.0 by construction and ``remediation_verified`` was True for every input, including one where
+    # the remediation had genuinely failed.
     verif_leaky, verif_honest, _ = _score_expanding_folds(
         df_sorted, y_sorted, chunks, n_splits, remediated_feature[order], fit_transform_fn, estimator_factory, scoring, None
     )
@@ -167,8 +159,7 @@ def detect_expanding_window_feature_leakage(
     auto_remediate: bool = False,
     leak_tolerance: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Compare CV scores between full-dataset ("leaky") and per-fold-train-only ("honest") feature
-    computation over expanding time-ordered folds.
+    """Compare CV scores between full-dataset ("leaky") and per-fold-train-only ("honest") feature computation over expanding time-ordered folds.
 
     Parameters
     ----------
@@ -179,56 +170,44 @@ def detect_expanding_window_feature_leakage(
     y
         Target, same row order as ``df`` (BEFORE internal sorting -- reordered alongside ``df``).
     fit_transform_fn
-        ``(fit_df, transform_df) -> (len(transform_df),) array``. Learns whatever statistic/encoding from
-        ``fit_df`` and applies it to every row of ``transform_df``. E.g. a frequency-count encoder: count
-        occurrences of a categorical column WITHIN ``fit_df``, look up each ``transform_df`` row's count.
+        ``(fit_df, transform_df) -> (len(transform_df),) array``. Learns whatever statistic/encoding from ``fit_df`` and applies it to every row of ``transform_df``.
+        E.g. a frequency-count encoder: count occurrences of a categorical column WITHIN ``fit_df``, look up each ``transform_df`` row's count.
     estimator_factory
-        Zero-arg callable returning a fresh unfitted estimator, used to score each fold with the leaky vs
-        honest feature as its sole input column.
+        Zero-arg callable returning a fresh unfitted estimator, used to score each fold with the leaky vs honest feature as its sole input column.
     n_splits
         Number of expanding-window folds (the first ``1/(n_splits+1)`` of the sorted data seeds the initial
         train window; each subsequent fold's train window expands to include all previously-validated rows).
     scoring
         sklearn scorer name; None uses the estimator's default ``.score``.
     auto_remediate
-        Opt-in (default False, output bit-identical to the pre-existing detection-only behavior when
-        omitted). When True, additionally builds a leakage-safe replacement feature by stitching together
-        the per-fold HONEST values already computed for detection (each validation row's value comes from
-        ``fit_transform_fn`` fit on ONLY rows strictly before that row's fold train-cutoff -- the same
-        recomputation boundary the "honest" score uses), and reports exactly which original row ranges
+        Opt-in (default False, output bit-identical to the pre-existing detection-only behavior when omitted). When True, additionally builds a leakage-safe replacement
+        feature by stitching together the per-fold HONEST values already computed for detection (each validation row's value comes from ``fit_transform_fn`` fit on ONLY
+        rows strictly before that row's fold train-cutoff -- the same recomputation boundary the "honest" score uses), and reports exactly which original row ranges
         were flagged as leaking.
     leak_tolerance
-        How much higher the leaky mean must be before the verdict fires, IN THE UNITS OF ``scoring``. ``None``
-        (the default) derives it from the honest score - 2 percent of its magnitude (the fold-score spread when the
-        honest mean is zero, 0.02 when both vanish) - so the verdict travels across scorers of any scale. A fixed number was
-        unreachable on a large-scale loss and unclearable on a small-scale one. Reported back as ``leak_tolerance``.
+        How much higher the leaky mean must be before the verdict fires, IN THE UNITS OF ``scoring``. ``None`` (the default) derives it from the honest score - 2
+        percent of its magnitude (the fold-score spread when the honest mean is zero, 0.02 when both vanish) - so the verdict travels across scorers of any scale. A
+        fixed number was unreachable on a large-scale loss and unclearable on a small-scale one. Reported back as ``leak_tolerance``.
 
     Returns
     -------
     dict
-        ``leaky_scores``, ``honest_scores`` (one per fold), ``leaky_mean``, ``honest_mean``,
-        ``inflation`` (``leaky_mean - honest_mean``), ``leak_tolerance`` (the band the inflation was judged
-        against), ``leak_pvalue`` (one-sided signed-rank p-value of the per-fold differences, reported as
-        consistency evidence rather than as the verdict) and ``leak_detected`` (True if ``inflation`` exceeds
-        the band -- a leaky CV score can be equal to or even
-        below honest by chance, but a MATERIALLY higher leaky score across folds is the tell).
+        ``leaky_scores``, ``honest_scores`` (one per fold), ``leaky_mean``, ``honest_mean``, ``inflation`` (``leaky_mean - honest_mean``), ``leak_tolerance`` (the band
+        the inflation was judged against), ``leak_pvalue`` (one-sided signed-rank p-value of the per-fold differences, reported as consistency evidence rather than as
+        the verdict) and ``leak_detected`` (True if ``inflation`` exceeds the band -- a leaky CV score can be equal to or even below honest by chance, but a MATERIALLY
+        higher leaky score across folds is the tell).
 
         When ``auto_remediate=True``, three additional keys are present:
 
-        - ``remediated_feature``: ``(len(df),)`` array, same row order as the ORIGINAL (unsorted) ``df``,
-          with each row's value recomputed as of that row's own fold train-cutoff -- safe to feed straight
-          back into feature selection / model training in place of the leaky feature.
-        - ``leaky_row_positions``: list of ``np.ndarray`` (sorted, into the ORIGINAL ``df`` row order) for
-          every fold whose per-fold ``leaky_score - honest_score`` gap exceeds the same tolerance used for
-          ``leak_detected`` -- the exact rows whose "held-out" score was inflated by future information.
-          Each fold's validation slice is a CONTIGUOUS range in time-sorted order, but ``df`` need not be
-          pre-sorted by ``time_col`` (this function sorts internally), so those rows' ORIGINAL positions
-          are generally scattered, not contiguous -- hence an exact position array rather than a
-          ``(start, end)`` range, which would silently span everything between the scattered positions'
-          min and max on unsorted input.
-        - ``remediation_verified``: True when re-scoring the folds with ``remediated_feature`` in place of the
-          suspect feature, against an honest per-fold refit, shows no residual inflation. This is a measured
-          quantity, reported alongside it as ``remediation_inflation``, and it can be False.
+        - ``remediated_feature``: ``(len(df),)`` array, same row order as the ORIGINAL (unsorted) ``df``, with each row's value recomputed as of that row's own fold
+          train-cutoff -- safe to feed straight back into feature selection / model training in place of the leaky feature.
+        - ``leaky_row_positions``: list of ``np.ndarray`` (sorted, into the ORIGINAL ``df`` row order) for every fold whose per-fold ``leaky_score - honest_score`` gap
+          exceeds the same tolerance used for ``leak_detected`` -- the exact rows whose "held-out" score was inflated by future information. Each fold's validation slice
+          is a CONTIGUOUS range in time-sorted order, but ``df`` need not be pre-sorted by ``time_col`` (this function sorts internally), so those rows' ORIGINAL
+          positions are generally scattered, not contiguous -- hence an exact position array rather than a ``(start, end)`` range, which would silently span everything
+          between the scattered positions' min and max on unsorted input.
+        - ``remediation_verified``: True when re-scoring the folds with ``remediated_feature`` in place of the suspect feature, against an honest per-fold refit, shows
+          no residual inflation. This is a measured quantity, reported alongside it as ``remediation_inflation``, and it can be False.
         - ``remediation_inflation``: the residual gap that flag is derived from.
     """
     # kind="stable": ties among duplicate ``time_col`` values must break the same way every time, so that
@@ -256,9 +235,8 @@ def detect_expanding_window_feature_leakage(
     leaky_scores, honest_scores, leaking_folds = _score_expanding_folds(
         df_sorted, y_sorted, chunks, n_splits, leaky_feature_full, fit_transform_fn, estimator_factory, scoring, remediated_sorted
     )
-    # val_idx is contiguous in TIME-SORTED position (an np.array_split chunk), but its ORIGINAL (pre-sort)
-    # positions are generally scattered when df wasn't already time-sorted -- collapsing to (min, max+1) would
-    # silently claim every row in between as leaked too, on the realistic unsorted-input case spanning nearly the
+    # val_idx is contiguous in TIME-SORTED position (an np.array_split chunk), but its ORIGINAL (pre-sort) positions are generally scattered when df wasn't already
+    # time-sorted -- collapsing to (min, max+1) would silently claim every row in between as leaked too, on the realistic unsorted-input case spanning nearly the
     # whole dataset. Report the exact scattered positions.
     leaky_mean = float(np.mean(leaky_scores))
     honest_mean = float(np.mean(honest_scores))

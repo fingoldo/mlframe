@@ -1,11 +1,9 @@
 """Regression tests for two small helpers in reporting._diagnostics_dispatch_extra.
 
 REPORTING_A-1 / REPORTING_A-2 (2026-08-05 audit):
-- _ranked_top_features picked NaN-importance features as top-ranked (np.argsort sorts NaN last
-  ascending, first after the prior `[::-1]` reversal).
-- _first_group_column's categorical-dtype detector used `dt is object` (identity vs the Python
-  builtin `object` TYPE), which a pandas object-dtype column never satisfies, so the branch was
-  dead code; there was also no polars dtype branch at all.
+- _ranked_top_features picked NaN-importance features as top-ranked (np.argsort sorts NaN last ascending, first after the prior `[::-1]` reversal).
+- _first_group_column's categorical-dtype detector used `dt is object` (identity vs the Python builtin `object` TYPE), which a pandas object-dtype column never
+  satisfies, so the branch was dead code; there was also no polars dtype branch at all.
 """
 
 from __future__ import annotations

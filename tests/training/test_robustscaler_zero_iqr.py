@@ -1,13 +1,9 @@
 """Regression: polars-ds robust/standard/min_max scalers must not emit NaN/inf
-on a zero-IQR (constant / near-constant) column, INDEPENDENT of whether
-constant-column removal is enabled.
+on a zero-IQR (constant / near-constant) column, INDEPENDENT of whether constant-column removal is enabled.
 
-polars-ds ``robust_scale`` divides by ``q_high - q_low`` (``scale`` divides by
-std / range). For a constant column that divisor is 0, so the scaled output is
-NaN, silently corrupting every downstream row. The fuzz suite previously masked
-this by forcing ``remove_constant_columns=True`` whenever degenerate columns
-were injected. These tests reproduce the masked scenario directly with
-constant-column removal OFF.
+polars-ds ``robust_scale`` divides by ``q_high - q_low`` (``scale`` divides by std / range). For a constant column that divisor is 0, so the scaled output is
+NaN, silently corrupting every downstream row. The fuzz suite previously masked this by forcing ``remove_constant_columns=True`` whenever degenerate columns
+were injected. These tests reproduce the masked scenario directly with constant-column removal OFF.
 """
 
 import numpy as np
@@ -68,27 +64,23 @@ def test_pipeline_no_nonfinite_with_constant_column(scaler_name):
 
 
 def test_apply_safe_scaler_guards_explicit_zero_iqr_column():
-    """The guard must hold even when a caller explicitly REQUESTS the zero-IQR
-    column -- robustness must not depend on caller-side pre-filtering. (On the
-    pre-fix code there was no such helper / the const column would reach
-    polars-ds and produce NaN.)"""
+    """The guard must hold even when a caller explicitly REQUESTS the zero-IQR column -- robustness must not depend on caller-side pre-filtering. (On the pre-fix code
+    there was no such helper / the const column would reach polars-ds and produce NaN.)"""
     from polars_ds.pipeline import Blueprint as PdsBlueprint
 
     df = _frame(with_allnull=True)
     bp = PdsBlueprint(df, name="t")
     bp = _apply_safe_scaler(bp, df, scaler_name="robust", requested_cols=["a", "const", "allnull"])
     out = bp.materialize().transform(df)
-    # allnull is passed through (NaN by construction); only the scaled/identity
-    # columns must stay finite.
+    # allnull is passed through (NaN by construction); only the scaled/identity columns must stay finite.
     assert _numeric_finite(out.drop("allnull"))
     # const must be passed through unscaled (identity), not NaN.
     assert out["const"].to_list() == df["const"].to_list()
 
 
 def test_raw_polarsds_robust_scale_on_const_is_nonfinite():
-    """Pins the underlying defect: calling polars-ds robust_scale directly on a
-    constant column DOES emit NaN. This is what the guard protects against; if a
-    future polars-ds release fixes it, this test flips and the guard can relax.
+    """Pins the underlying defect: calling polars-ds robust_scale directly on a constant column DOES emit NaN. This is what the guard protects against; if a future
+    polars-ds release fixes it, this test flips and the guard can relax.
     """
     from polars_ds.pipeline import Blueprint as PdsBlueprint
 

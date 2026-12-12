@@ -1,31 +1,26 @@
 """Isolated bench: multiclass headline AUC averaging mode (macro vs weighted).
 
 Lever: the multiclass baseline AUC reported by ``_dummy_metrics_pick_plot`` uses
-``roc_auc_score(..., multi_class='ovr', average='macro')``. The candidate flip is
-``average='weighted'`` (support-weighted per-class AUC).
+``roc_auc_score(..., multi_class='ovr', average='macro')``. The candidate flip is ``average='weighted'`` (support-weighted per-class AUC).
 
-Honest criterion: a headline AUC must RANK two candidate models correctly. We
-build, per scenario+seed, two probabilistic models on the SAME imbalanced
+Honest criterion: a headline AUC must RANK two candidate models correctly. We build, per scenario+seed, two probabilistic models on the SAME imbalanced
 multiclass data:
 
   * model A: stronger on the MAJORITY class, near-random on minorities.
   * model B: stronger on the MINORITY classes, near-random on the majority.
 
-A model that ranks minorities well is the one that matters under imbalance
-(rare classes are the expensive errors). The "correct" headline must give B
-the higher score. We count, per averaging mode, how often it ranks B >= A.
-Macro weights every class equally (minority signal counts); weighted is
-dominated by the majority class's per-class AUC (minority signal drowned).
+A model that ranks minorities well is the one that matters under imbalance (rare classes are the expensive errors). The "correct" headline must give B the
+higher score. We count, per averaging mode, how often it ranks B >= A. Macro weights every class equally (minority signal counts); weighted is dominated by the
+majority class's per-class AUC (minority signal drowned).
 
 Run:  python -m mlframe.training.baselines._benchmarks.bench_multiclass_auc_averaging
 
 Verdict (committed): macro is the honest winner -- it rewards minority-class
-ranking; weighted hides it. KEEP macro as the default. NOTE: that verdict follows from the construction of model A / B (A is built weak on the minorities);
-the ``independent_check`` block fits real sklearn models on make_classification data and reports which mode tracks balanced accuracy, and is the evidence
-that does not depend on the fixture (32-F23). MEASURED with 8 seeds x 2 class counts x 5 models: mean Spearman with balanced accuracy is 0.23 for macro and 0.37 for
-weighted, so the independent data does NOT support the claim that macro tracks minority performance better; the committed KEEP-macro verdict rests on the constructed
-A/B only, and the default was left unchanged pending a product decision. See JSON dumped to
-_results/multiclass_auc_averaging.json.
+ranking; weighted hides it. KEEP macro as the default. NOTE: that verdict follows from the construction of model A / B (A is built weak on the minorities); the
+``independent_check`` block fits real sklearn models on make_classification data and reports which mode tracks balanced accuracy, and is the evidence that does
+not depend on the fixture (32-F23). MEASURED with 8 seeds x 2 class counts x 5 models: mean Spearman with balanced accuracy is 0.23 for macro and 0.37 for
+weighted, so the independent data does NOT support the claim that macro tracks minority performance better; the committed KEEP-macro verdict rests on the
+constructed A/B only, and the default was left unchanged pending a product decision. See JSON dumped to _results/multiclass_auc_averaging.json.
 """
 from __future__ import annotations
 from typing import Any
@@ -47,8 +42,7 @@ def _make_data(rng, n, n_classes, majority_frac):
 
 
 def _probs_for(y, n_classes, strong_classes, strength, rng):
-    """Build calibrated-ish OVR probabilities that rank ``strong_classes`` well
-    and the rest near-random. ``strength`` in (0,1]: signal margin."""
+    """Build calibrated-ish OVR probabilities that rank ``strong_classes`` well and the rest near-random. ``strength`` in (0,1]: signal margin."""
     n = len(y)
     logits = rng.normal(0.0, 1.0, size=(n, n_classes))
     for c in range(n_classes):

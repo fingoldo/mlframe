@@ -1,9 +1,8 @@
 """Regression: the unsupervised pre-screen must not choke on a polars-only train frame.
 
-Pre-fix the train-frame selection used ``ctx.train_df_polars or ctx.train_df_pd``. ``bool(pl.DataFrame)``
-raises a TypeError (ambiguous truthiness); the outer except then swallowed it, set
-``_pre_screen_dropped_cols=[]`` and latched ``_pre_screen_done=True`` -> the polars-only pre-screen was
-silently skipped (no columns ever dropped).
+Pre-fix the train-frame selection used ``ctx.train_df_polars or ctx.train_df_pd``. ``bool(pl.DataFrame)`` raises a TypeError (ambiguous truthiness); the outer
+except then swallowed it, set ``_pre_screen_dropped_cols=[]`` and latched ``_pre_screen_done=True`` -> the polars-only pre-screen was silently skipped (no
+columns ever dropped).
 """
 
 from __future__ import annotations

@@ -410,7 +410,8 @@ def _redo_accepted(
 def _fallback_codes(raw_cont, is_cont, fixed_codes, fixed_nbins, col_slot, q_fallback, q_fallback_len, eval_rows, nan_cont):
     """``(codes, bins, occupied bins)``: the codes of every column at the evaluation rows when no cut is accepted (``(columns, m)`` int16).
 
-    A row that was NaN before the median fill keeps the column's NaN code ``nb_reg`` (one past the regular bins), and a column with any NaN has ``nb_reg + 1`` bins, as in the host kernel."""
+    A row that was NaN before the median fill keeps the column's NaN code ``nb_reg`` (one past the regular bins), and a column with any NaN has ``nb_reg + 1`` bins, as in the host kernel.
+    """
     k = is_cont.shape[0]
     m = eval_rows.shape[0]
     codes = np.zeros((k, m), dtype=np.int16)

@@ -1,14 +1,10 @@
 """Bench replacing ``z ** k`` with chained multiplication in _excess_kurtosis / _skewness.
 
-np.power dispatches through a general-purpose path that's ~7x slower
-than the inline ``z * z * z`` / ``(z*z) * (z*z)`` form for integer
-exponents 3 / 4 (already validated in iter129 for audit_residuals;
-this is the same antipattern at two more sites).
+np.power dispatches through a general-purpose path that's ~7x slower than the inline ``z * z * z`` / ``(z*z) * (z*z)`` form for integer exponents 3 / 4 (already
+validated in iter129 for audit_residuals; this is the same antipattern at two more sites).
 
-c0125 iter138 profile attributed ~32ms each to _skewness and
-_excess_kurtosis (called once per regression fit during the mini-HPT
-target-distribution-analyzer pass). The fix removes the np.power
-dispatch on the (N,) z-score array.
+c0125 iter138 profile attributed ~32ms each to _skewness and _excess_kurtosis (called once per regression fit during the mini-HPT target-distribution-analyzer
+pass). The fix removes the np.power dispatch on the (N,) z-score array.
 
 Run: ``python profiling/bench_target_moments_no_power.py``
 """

@@ -1,11 +1,9 @@
 """Regression: multiclass ensemble combine must renormalise rows to the probability simplex.
 
-Pre-fix ``_combine_probs`` only clipped to [0, 1]; the harm / geo / quad / qube flavours blend valid
-per-member simplices into rows that no longer sum to 1 (geo ~0.86, harm ~0.74, quad/qube > 1). For a
-MULTICLASS (K > 2) target the resulting ``ensemble_probabilities`` matrix is consumed as a simplex
-(argmax, log_loss, calibration, reporting), so non-normalised rows silently corrupt every downstream
-probabilistic consumer. The chooser is task-agnostic and will pick a non-arithm flavour for multiclass
-whenever it scores best on OOF log_loss / AUC, so this is reachable on a default suite.
+Pre-fix ``_combine_probs`` only clipped to [0, 1]; the harm / geo / quad / qube flavours blend valid per-member simplices into rows that no longer sum to 1 (geo
+~0.86, harm ~0.74, quad/qube > 1). For a MULTICLASS (K > 2) target the resulting ``ensemble_probabilities`` matrix is consumed as a simplex (argmax, log_loss,
+calibration, reporting), so non-normalised rows silently corrupt every downstream probabilistic consumer. The chooser is task-agnostic and will pick a
+non-arithm flavour for multiclass whenever it scores best on OOF log_loss / AUC, so this is reachable on a default suite.
 
 The renorm is gated to MULTICLASS only: binary keeps the ``[:, 1]`` semantics and multilabel's per-label
 columns are independent (not a simplex) -- neither may be renormalised.

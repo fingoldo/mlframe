@@ -73,7 +73,8 @@ def _count_kernel(cp: Any) -> Any:
 
 def quantile_codes_columns(X: Any, names: Sequence[Any], nbins: int) -> "dict | None":
     """``{name: _quantile_codes(X[name] in the criterion dtype, nbins)}`` for the columns ``names`` of the pandas frame ``X``, computed on the device; ``None`` when the
-    device does not apply (the criterion dtype is not float32, the measured crossover picks the host, no card, the frame store declines) and the caller codes on the host."""
+    device does not apply (the criterion dtype is not float32, the measured crossover picks the host, no card, the frame store declines) and the caller codes on the host.
+    """
     from ._fe_usability_signal import _crit_np_dtype
     from ._quantile_codes_gpu import _device_wanted
 

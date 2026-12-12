@@ -3,15 +3,12 @@
 Several independent opt-in orthogonal-FE scorer layers (total-correlation, routing, adaptive-degree,
 cluster-basis, diff-basis, adaptive-arity) each independently compute a full raw-column MI(x; y) batch
 and/or a dense NaN-mean-filled Pearson |corr| matrix over the SAME numeric-column universe whenever the
-caller leaves ``cols=None`` (the common default) - a "kitchen sink" MRMR config stacking 2+ of these
-layers otherwise repeats the identical O(n*p) MI batch / O(p^2*n) corrcoef pass once per layer within ONE
-``MRMR.fit()`` call.
+caller leaves ``cols=None`` (the common default) - a "kitchen sink" MRMR config stacking 2+ of these layers otherwise repeats the identical O(n*p) MI batch /
+O(p^2*n) corrcoef pass once per layer within ONE ``MRMR.fit()`` call.
 
-Mirrors ``dedup_collinear_memo_scope()`` in ``_orth_dedup.py`` / ``heavy_tail_memo_scope()`` in
-``hermite_fe._hermite_robust``: a process-wide cache behind a counted scope, OFF by default (``None``), enabled for the
-scope of one ``MRMR.fit()`` via :func:`orth_scoring_memo_scope`. Every helper here is a pure passthrough
-(identical result, same underlying call) when no scope is active, so behavior outside an active scope is
-byte-for-byte unchanged.
+Mirrors ``dedup_collinear_memo_scope()`` in ``_orth_dedup.py`` / ``heavy_tail_memo_scope()`` in ``hermite_fe._hermite_robust``: a process-wide cache behind a
+counted scope, OFF by default (``None``), enabled for the scope of one ``MRMR.fit()`` via :func:`orth_scoring_memo_scope`. Every helper here is a pure
+passthrough (identical result, same underlying call) when no scope is active, so behavior outside an active scope is byte-for-byte unchanged.
 """
 
 from __future__ import annotations
@@ -50,9 +47,8 @@ def orth_scoring_memo_scope() -> Iterator[None]:
 
 
 def _col_hash(X: pd.DataFrame, c: str) -> tuple:
-    """Content-hash key for one column, double precision-normalized so two callers casting to different dtypes
-    for OTHER purposes still key identically here (the actual computation below still uses each caller's
-    own ``dtype``, folded into the outer cache key separately)."""
+    """Content-hash key for one column, double precision-normalized so two callers casting to different dtypes for OTHER purposes still key identically here (the
+    actual computation below still uses each caller's own ``dtype``, folded into the outer cache key separately)."""
     from .._fe_resident_operands import _content_hash
 
     # Intentional float64: the content-hash key must be identical for every caller dtype, so the key is normalised to f64 here.
@@ -73,19 +69,16 @@ def cached_raw_mi_baseline(
     """Return ``{col: MI(col; y_int)}`` for the caller's OWN already-built ``(n, len(cols))`` matrix
     ``raw_mat`` (columns aligned 1:1 with ``cols``), computed via ONE ``_mi_classif_batch`` call.
 
-    Deliberately takes the PREPARED matrix rather than ``(X, cols, dtype)``: the raw-MI-baseline callers
-    across the orth-FE family do not all pre-process identically (some pass a raw ``_crit_np_dtype()``-cast
-    slice straight through, letting ``_mi_classif_batch`` handle NaN internally; others pre-fill NaN with
-    the column mean before casting) - reusing each caller's own already-built matrix keeps that
-    convention exactly intact; the memo only adds a cache layer in front of the identical
-    ``_mi_classif_batch`` call, it never changes what gets computed.
+    Deliberately takes the PREPARED matrix rather than ``(X, cols, dtype)``: the raw-MI-baseline callers across the orth-FE family do not all pre-process
+    identically (some pass a raw ``_crit_np_dtype()``-cast slice straight through, letting ``_mi_classif_batch`` handle NaN internally; others pre-fill NaN with the
+    column mean before casting) - reusing each caller's own already-built matrix keeps that convention exactly intact; the memo only adds a cache layer in front of
+    the identical ``_mi_classif_batch`` call, it never changes what gets computed.
 
     Memoized PER COLUMN within an active :func:`orth_scoring_memo_scope` keyed by ``(column content hash
     + dtype + shape, y_int content hash, nbins)`` - a caller requesting a subset of already-cached columns
-    (same content, same dtype, same NaN treatment) is a pure cache hit; any new columns are batched
-    together in ONE ``_mi_classif_batch`` call (not one call per miss). Outside an active scope this is
-    unconditionally a full fresh batch call - byte-for-byte identical to calling
-    ``_mi_classif_batch(raw_mat, y_int, nbins=nbins)`` directly.
+    (same content, same dtype, same NaN treatment) is a pure cache hit; any new columns are batched together in ONE ``_mi_classif_batch`` call (not one call per
+    miss). Outside an active scope this is unconditionally a full fresh batch call - byte-for-byte identical to calling ``_mi_classif_batch(raw_mat, y_int,
+    nbins=nbins)`` directly.
     """
     from ._orth_mi_backends import _mi_classif_batch
 
@@ -318,8 +311,7 @@ def cached_dense_finite_corr_matrix(
     exact_above: Optional[float] = None,
 ) -> tuple[list[str], np.ndarray]:
     """Dense NaN-mean-filled Pearson ``|corr|`` matrix over ``cols`` (``None`` = all numeric columns of
-    ``X``), dropping constant / all-NaN columns - the shared build both
-    ``_orthogonal_cluster_basis_fe._discover_clusters`` and
+    ``X``), dropping constant / all-NaN columns - the shared build both ``_orthogonal_cluster_basis_fe._discover_clusters`` and
     ``_orthogonal_diff_basis_fe.detect_correlated_pairs`` need (identical NaN-fill + corrcoef recipe).
 
     Memoized (whole-list key, mirroring ``_orth_dedup._dedup_cache_key``) within an active

@@ -1,6 +1,5 @@
-"""Validate CorrelatedFeaturesSelector as a faithful drop-in around the REAL mlframe RFECV
-(audit integration-defaults-3), plus the safety/usefulness guard. This is the
-real-path check before defaulting the cluster-medoid reduction ON in the suite.
+"""Validate CorrelatedFeaturesSelector as a faithful drop-in around the REAL mlframe RFECV (audit integration-defaults-3), plus the safety/usefulness guard. This
+is the real-path check before defaulting the cluster-medoid reduction ON in the suite.
 """
 
 from __future__ import annotations
@@ -56,8 +55,7 @@ def test_groupaware_wraps_real_mlframe_rfecv():
 
 
 def test_guard_bypasses_on_uncorrelated_data():
-    # No correlated clusters -> reduction below min_reduction -> bypass to a full
-    # inner fit. support_ must equal what the bare inner selector would give.
+    # No correlated clusters -> reduction below min_reduction -> bypass to a full inner fit. support_ must equal what the bare inner selector would give.
     """Guard bypasses on uncorrelated data."""
     from sklearn.feature_selection import RFECV as SkRFECV
     from sklearn.linear_model import LogisticRegression
@@ -81,8 +79,7 @@ def test_guard_bypasses_on_uncorrelated_data():
 
 
 def test_registry_rfecv_is_cluster_reduced_by_default():
-    # The suite instantiates RFECV via the registry; medoid reduction must be
-    # DEFAULT-ON (returns a CorrelatedFeaturesSelector wrapping RFECV).
+    # The suite instantiates RFECV via the registry; medoid reduction must be DEFAULT-ON (returns a CorrelatedFeaturesSelector wrapping RFECV).
     """Registry rfecv is cluster reduced by default."""
     from sklearn.linear_model import LogisticRegression
 
@@ -94,8 +91,7 @@ def test_registry_rfecv_is_cluster_reduced_by_default():
     X, y = _wide_corr(n=700)
     sel.fit(X, y)
     assert len(list(sel.get_feature_names_out())) == len(sel.support_) >= 1
-    # __getattr__ passthrough: an attribute set on the inner selector (e.g. the
-    # suite's markers RFECV stamps on itself) is visible on the wrapper.
+    # __getattr__ passthrough: an attribute set on the inner selector (e.g. the suite's markers RFECV stamps on itself) is visible on the wrapper.
     sel.estimator_._mlframe_demo_marker_ = "RFECV"
     assert sel._mlframe_demo_marker_ == "RFECV"
 
@@ -112,8 +108,7 @@ def test_registry_rfecv_cluster_reduce_false_returns_bare():
 
 
 def test_groupaware_wraps_borutashap_via_accepted_names():
-    # BorutaShap exposes selection via ``accepted`` (names), not support_;
-    # _inner_support_indices must map it back. Validates the BorutaShap drop-in.
+    # BorutaShap exposes selection via ``accepted`` (names), not support_; _inner_support_indices must map it back. Validates the BorutaShap drop-in.
     """Groupaware wraps borutashap via accepted names."""
     from mlframe.feature_selection.boruta_shap import BorutaShap
     from mlframe.feature_selection.filters.correlated_features import CorrelatedFeaturesSelector
@@ -142,9 +137,8 @@ def test_registry_borutashap_is_cluster_reduced_by_default():
 
 
 def test_groupaware_borutashap_accepted_matches_expanded_selection():
-    # The suite reads ``accepted`` (names) for BorutaShap diagnostics; the wrapper
-    # must report the EXPANDED selection (agreeing with transform/support_), not
-    # the inner's medoid-only accepted list.
+    # The suite reads ``accepted`` (names) for BorutaShap diagnostics; the wrapper must report the EXPANDED selection (agreeing with transform/support_), not the
+    # inner's medoid-only accepted list.
     """Groupaware borutashap accepted matches expanded selection."""
     from mlframe.feature_selection.boruta_shap import BorutaShap
     from mlframe.feature_selection.filters.correlated_features import CorrelatedFeaturesSelector

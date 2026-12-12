@@ -2,10 +2,9 @@
 conditional information beyond the accepted core. Cheap falsifiable test.
 
 PRODUCTION FACT: BorutaShap partitions features into accepted / rejected / TENTATIVE (the shadow gate
-  could not decide). On hard_synth the WEAK-SPARSE block (8 features, individually small coef ~0.40
-  buried in 200 noise) is exactly the block a shallow shadow gate misses and a marginal-MI greedy MRMR
-  drops -- it is the documented "block MRMR-FE alone loses." Many of those weak features land in Boruta's
-  TENTATIVE bucket rather than rejected.
+  could not decide). On hard_synth the WEAK-SPARSE block (8 features, individually small coef ~0.40 buried in 200 noise) is exactly the block a shallow shadow
+  gate misses and a marginal-MI greedy MRMR drops -- it is the documented "block MRMR-FE alone loses." Many of those weak features land in Boruta's TENTATIVE
+  bucket rather than rejected.
 
 A2-7 PROPOSAL: for each tentative feature f, compute MRMR conditional-MI  I(f ; y | accepted_core).
   Admit f if it clears a permutation null (it carries information about y BEYOND what the accepted core

@@ -1,12 +1,10 @@
 """A/B correctness + speed check for the fused auc/brier/log_loss/ece batch bootstrap (2026-07-31).
 
-Compares ``bootstrap_auc_brier_ll_ece_batch`` (one prange-parallel njit pass over the whole
-bootstrap distribution) against ``bootstrap_metrics`` (the generic per-resample Python-dispatch
-loop honest_diagnostics.py currently calls) on the EXACT metric bundle and calling convention
+Compares ``bootstrap_auc_brier_ll_ece_batch`` (one prange-parallel njit pass over the whole bootstrap distribution) against ``bootstrap_metrics`` (the generic
+per-resample Python-dispatch loop honest_diagnostics.py currently calls) on the EXACT metric bundle and calling convention
 ``honest_diagnostics._bootstrap_block`` uses (stratify=y_true, method="bca").
 
-Confirms point/lo/hi/samples parity for all four metrics and measures wall-time at the
-honest_diagnostics shape (n=300k, R=1000, stratified).
+Confirms point/lo/hi/samples parity for all four metrics and measures wall-time at the honest_diagnostics shape (n=300k, R=1000, stratified).
 
 Usage:
     python profiling/bench_bootstrap_fused_binary_bundle.py
@@ -76,12 +74,10 @@ def _run(n: int, n_bootstrap: int, seed: int = 0):
     print(f"bootstrap_auc_brier_ll_ece_batch:    {t_fused:.4f}s")
     print(f"speedup: {t_ref / t_fused:.2f}x")
     assert fused is not None, "fused path unexpectedly returned None (tie gate)"
-    # roc_auc/ece use the SAME reduction order in both paths (bit-identical); brier/log_loss's
-    # PUBLIC dispatchers (fast_brier_score_loss/fast_log_loss, used by bootstrap_metrics's metric_fns)
-    # auto-pick the parallel-reduction kernel at n>=100k, while this fused kernel always calls the
-    # sequential variant (nested parallelism inside its own prange loop is unsupported) -- a
-    # ~1e-14 FP-reorder difference at that size, not a correctness bug (tolerance matches the
-    # project's own ~1e-9 FP-reorder bar).
+    # roc_auc/ece use the SAME reduction order in both paths (bit-identical); brier/log_loss's PUBLIC dispatchers (fast_brier_score_loss/fast_log_loss, used by
+    # bootstrap_metrics's metric_fns) auto-pick the parallel-reduction kernel at n>=100k, while this fused kernel always calls the sequential variant (nested
+    # parallelism inside its own prange loop is unsupported) -- a ~1e-14 FP-reorder difference at that size, not a correctness bug (tolerance matches the project's
+    # own ~1e-9 FP-reorder bar).
     all_ok = True
     for name in ("roc_auc", "brier", "log_loss", "ece"):
         r, f = ref[name], fused[name]

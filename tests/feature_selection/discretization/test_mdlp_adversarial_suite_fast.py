@@ -1,10 +1,8 @@
 """Fast smoke subset for the MDLP validated-split adversarial suite (2026-07-19).
 
-Runs every scenario in ``bench_mdlp_adversarial_suite.py`` at a tiny seed count (a few seconds
-total) as a real pytest -- exercises the near-boundary noise stress, the real-MRMR confounder
-redundancy check, the extreme-imbalance/outlier stress, and the multi-comparisons-defeat harness
-without paying the full 30-50-seed cost (that lives in the module's ``__main__``, run on demand,
-not in CI).
+Runs every scenario in ``bench_mdlp_adversarial_suite.py`` at a tiny seed count (a few seconds total) as a real pytest -- exercises the near-boundary noise
+stress, the real-MRMR confounder redundancy check, the extreme-imbalance/outlier stress, and the multi-comparisons-defeat harness without paying the full
+30-50-seed cost (that lives in the module's ``__main__``, run on demand, not in CI).
 """
 from __future__ import annotations
 
@@ -20,9 +18,8 @@ from mlframe.feature_selection.filters._benchmarks.bench_mdlp_adversarial_suite 
 
 
 def test_near_boundary_noise_stress_runs_and_stays_bounded():
-    """Every cell must produce a finite accept rate in [0, 1]; the whole sweep must run without
-    raising across both the analytic and permutation code paths (the sweep straddles the
-    ``analytic_null_min_n()`` floor by construction)."""
+    """Every cell must produce a finite accept rate in [0, 1]; the whole sweep must run without raising across both the analytic and permutation code paths (the sweep
+    straddles the ``analytic_null_min_n()`` floor by construction)."""
     results = run_near_boundary_noise_stress(n_seeds=3)
     assert results
     for r in results:
@@ -50,8 +47,7 @@ def test_extreme_imbalance_boundary_stress_no_crashes():
 
 
 def test_extreme_outlier_boundary_stress_no_crashes_no_nonfinite_edges():
-    """Extreme-outlier continuous targets must not crash the binner and must not produce
-    non-finite INNER edges (the -inf/+inf sentinels are expected and excluded)."""
+    """Extreme-outlier continuous targets must not crash the binner and must not produce non-finite INNER edges (the -inf/+inf sentinels are expected and excluded)."""
     results = run_extreme_outlier_boundary_stress(n_seeds=3)
     assert results
     for r in results:
@@ -60,8 +56,7 @@ def test_extreme_outlier_boundary_stress_no_crashes_no_nonfinite_edges():
 
 
 def test_multi_comparisons_defeat_runs_and_reports_finite_fdr():
-    """The tree-wide FDR sweep must run across every (n, n_classes, bonferroni) cell without
-    raising and report a finite rate in [0, 1]."""
+    """The tree-wide FDR sweep must run across every (n, n_classes, bonferroni) cell without raising and report a finite rate in [0, 1]."""
     results = run_multi_comparisons_defeat(n_seeds=3)
     assert results
     for r in results:

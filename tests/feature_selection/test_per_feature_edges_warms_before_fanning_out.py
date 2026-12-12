@@ -1,14 +1,12 @@
 """The first column is binned on the calling thread, so numba compiles before the pool exists.
 
-``per_feature_edges`` fans out over columns with a ThreadPoolExecutor, and the njit kernels it reaches
-(``_mdlp_recurse_validated_bfs`` and friends, all ``cache=True``) compile on first call. Several threads
-entering numba's compiler at once aborts the process on macOS: mlframe's first macOS CI run crashed 150
-xdist workers across ten shards with ``Fatal Python error: Aborted``, and every faulthandler dump showed
-two or more threads inside ``_mdlp_recurse_validated_bfs`` -> ``dispatcher.compile``.
+``per_feature_edges`` fans out over columns with a ThreadPoolExecutor, and the njit kernels it reaches (``_mdlp_recurse_validated_bfs`` and friends, all
+``cache=True``) compile on first call. Several threads entering numba's compiler at once aborts the process on macOS: mlframe's first macOS CI run crashed 150
+xdist workers across ten shards with ``Fatal Python error: Aborted``, and every faulthandler dump showed two or more threads inside
+``_mdlp_recurse_validated_bfs`` -> ``dispatcher.compile``.
 
-Linux tolerates it, which is why the threaded path has run there since its threshold was lowered from 128
-columns to 2 -- an optimisation that was right on its own terms and made concurrent compilation the normal
-case rather than an exotic one.
+Linux tolerates it, which is why the threaded path has run there since its threshold was lowered from 128 columns to 2 -- an optimisation that was right on its
+own terms and made concurrent compilation the normal case rather than an exotic one.
 
 Asserted on WHERE the first call runs rather than on wall time: the defect is that compilation happens
 concurrently, and a timing test for it would only ever reproduce on the platform that aborts.

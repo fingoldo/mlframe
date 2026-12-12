@@ -1,9 +1,8 @@
 """Visual-equivalence + cost contract for the robust trend-line fit cap.
 
-``robust_fit_endpoints`` fits a Theil-Sen line as a VISUAL GUIDE on the pred-vs-actual overlay. Its cost is bounded by
-``_TREND_FIT_CAP`` (points fed to the fit). Theil-Sen's slope is dominated by its ``max_subpopulation`` stochastic pair
-sample, not by how many rows those pairs are drawn from, so the drawn line is essentially cap-insensitive above a few
-thousand points. These tests pin that contract so a future cap change (up or down) cannot silently move the rendered
+``robust_fit_endpoints`` fits a Theil-Sen line as a VISUAL GUIDE on the pred-vs-actual overlay. Its cost is bounded by ``_TREND_FIT_CAP`` (points fed to the
+fit). Theil-Sen's slope is dominated by its ``max_subpopulation`` stochastic pair sample, not by how many rows those pairs are drawn from, so the drawn line is
+essentially cap-insensitive above a few thousand points. These tests pin that contract so a future cap change (up or down) cannot silently move the rendered
 line beyond a small fraction of the y-range, and that the cap actually bounds the fit input.
 """
 

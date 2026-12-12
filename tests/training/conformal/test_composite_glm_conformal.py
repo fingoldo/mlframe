@@ -1,9 +1,7 @@
 """Variance-scaled split-conformal intervals for ``CompositeGLMEstimator``.
 
-calibrate_conformal_glm(X_cal, y_cal, alpha) fits a standardized split-conformal
-radius from a HELD-OUT set; predict_interval_glm(X, alpha) returns a heteroscedastic
-band whose half-width is ``Q * sqrt(V(mu_hat))`` (V = the family variance function),
-clipped non-negative.
+calibrate_conformal_glm(X_cal, y_cal, alpha) fits a standardized split-conformal radius from a HELD-OUT set; predict_interval_glm(X, alpha) returns a
+heteroscedastic band whose half-width is ``Q * sqrt(V(mu_hat))`` (V = the family variance function), clipped non-negative.
 
 Unit: coverage, non-negativity, monotone width vs mu, before-fit / uncalibrated raise.
 Biz_value: on a Poisson target the empirical coverage is >= 1-alpha AND the band is
@@ -30,9 +28,8 @@ lgb = pytest.importorskip("lightgbm")
 def _poisson_data(seed: int = 0, n: int = 9000):
     """Poisson counts with a strong log-linear mean so mu spans a wide range.
 
-    ``log(mu) = 0.3 + 1.1*z`` => mu from ~0.3 to ~30 across the z range, giving the
-    heteroscedastic spread that makes a variance-scaled band measurably better than a
-    constant one. ``+0.4*sign(a*b)`` is a mild nonlinear residual for the GBDT.
+    ``log(mu) = 0.3 + 1.1*z`` => mu from ~0.3 to ~30 across the z range, giving the heteroscedastic spread that makes a variance-scaled band measurably better than
+    a constant one. ``+0.4*sign(a*b)`` is a mild nonlinear residual for the GBDT.
     """
     rng = np.random.default_rng(seed)
     z = rng.normal(0.0, 1.0, n)
@@ -146,12 +143,10 @@ class TestGLMConformalBizValue:
         assert covered >= 1.0 - alpha - 0.03, f"coverage {covered:.3f} < {1 - alpha:.2f}"
 
     def test_variance_scaled_beats_constant_width_band(self) -> None:
-        """The variance-scaled band covers each mu-stratum more evenly than a constant
-        band of the SAME marginal coverage: its worst-stratum coverage is higher.
+        """The variance-scaled band covers each mu-stratum more evenly than a constant band of the SAME marginal coverage: its worst-stratum coverage is higher.
 
-        A constant-width band sized for overall 90% coverage badly under-covers the
-        high-mu stratum (where residuals are large); the variance-scaled band, wide
-        where mu is large, keeps every stratum near nominal -- the heteroscedastic win.
+        A constant-width band sized for overall 90% coverage badly under-covers the high-mu stratum (where residuals are large); the variance-scaled band, wide where mu
+        is large, keeps every stratum near nominal -- the heteroscedastic win.
         """
         est, Xc, yc, Xte, yte = _fit_three_way()
         alpha = 0.1

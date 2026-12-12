@@ -1,18 +1,13 @@
 """Two metrics defects that produced a confident number from a degenerate or unmeasured input.
 
-  * `assess_prediction_band_stability` substituted the MEANINGFUL value 1.0 ("no correction") into the bootstrap
-    distribution whenever a resample's in-band mean prediction was exactly zero. That point is not a draw from
-    the estimator's sampling distribution, so `bootstrap_std` measured the spread between the real factor and a
-    pile of 1.0s, and `is_stable` was decided from that mixture -- invisibly, because the point estimate uses the
-    same 1.0 convention.
-  * `_ktc_dispatch`'s three `except Exception` handlers logged at DEBUG, so a persistent kernel-tuning-cache
-    failure silently downgraded `odds_ratio_combine`'s backend choice from the measured per-host winner to a
-    hardcoded size threshold for the life of the process. The measured spread between backends is up to 9x, and
-    the module the first handler imports probes CUDA at import time -- the exact mechanism that once downgraded
-    this process's whole MI backend.
+  * `assess_prediction_band_stability` substituted the MEANINGFUL value 1.0 ("no correction") into the bootstrap distribution whenever a resample's in-band mean
+    prediction was exactly zero. That point is not a draw from the estimator's sampling distribution, so `bootstrap_std` measured the spread between the real factor
+    and a pile of 1.0s, and `is_stable` was decided from that mixture -- invisibly, because the point estimate uses the same 1.0 convention.
+  * `_ktc_dispatch`'s three `except Exception` handlers logged at DEBUG, so a persistent kernel-tuning-cache failure silently downgraded `odds_ratio_combine`'s
+    backend choice from the measured per-host winner to a hardcoded size threshold for the life of the process. The measured spread between backends is up to 9x,
+    and the module the first handler imports probes CUDA at import time -- the exact mechanism that once downgraded this process's whole MI backend.
 
-The `triage_cv_delta` band is checked here too, because the fix it received differs from what the audit
-suggested and the difference is worth pinning.
+The `triage_cv_delta` band is checked here too, because the fix it received differs from what the audit suggested and the difference is worth pinning.
 """
 
 from __future__ import annotations
@@ -94,9 +89,8 @@ class TestTheBackendDowngradeIsAudible:
     def test_every_handler_reaches_at_least_warning(self):
         """The three handlers on the DISPATCH path logged at debug, which production logging does not emit.
 
-        Scoped to `_get_cache` and `choose_odds_combine_backend`. The handler inside `_make_tuner` stays at debug
-        on purpose: it probes an optional cupy backend during a benchmark sweep, where absence is expected and is
-        already recorded by that backend simply being missing from the timings.
+        Scoped to `_get_cache` and `choose_odds_combine_backend`. The handler inside `_make_tuner` stays at debug on purpose: it probes an optional cupy backend during
+        a benchmark sweep, where absence is expected and is already recorded by that backend simply being missing from the timings.
         """
         import ast
 

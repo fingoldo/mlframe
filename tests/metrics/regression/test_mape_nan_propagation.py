@@ -1,11 +1,8 @@
-"""Regression test: maximum_absolute_percentage_error must propagate NaN on
-non-finite input instead of silently dropping the bad row via np.nanmax.
+"""Regression test: maximum_absolute_percentage_error must propagate NaN on non-finite input instead of silently dropping the bad row via np.nanmax.
 
-Pre-fix, a NaN in y_true (or y_pred) was skipped by np.nanmax / the parallel
-``err == err`` guard, so the metric returned a misleadingly-finite value
-(e.g. 0.0) that looked like a clean score. The other percentage metrics
-(smape/wmape/mdape/pinball) already return NaN on non-finite input; MAPE was
-the inconsistent outlier that masked a corrupt row.
+Pre-fix, a NaN in y_true (or y_pred) was skipped by np.nanmax / the parallel ``err == err`` guard, so the metric returned a misleadingly-finite value (e.g. 0.0)
+that looked like a clean score. The other percentage metrics (smape/wmape/mdape/pinball) already return NaN on non-finite input; MAPE was the inconsistent
+outlier that masked a corrupt row.
 """
 
 import numpy as np
@@ -14,8 +11,7 @@ from mlframe.metrics._core_precision_mape import maximum_absolute_percentage_err
 
 
 def test_mape_nan_in_y_true_propagates_nan():
-    # All non-NaN rows are exact (error 0). Pre-fix nanmax dropped the NaN row
-    # and returned 0.0 -- a perfect-looking score on corrupt data.
+    # All non-NaN rows are exact (error 0). Pre-fix nanmax dropped the NaN row and returned 0.0 -- a perfect-looking score on corrupt data.
     """Mape nan in y true propagates nan."""
     y = np.array([1.0, 2.0, np.nan, 4.0])
     p = np.array([1.0, 2.0, 3.0, 4.0])
@@ -45,8 +41,7 @@ def test_mape_clean_input_unchanged():
 
 
 def test_mape_empty_input_returns_nan_instead_of_crashing():
-    # Pre-fix, np.nanmax on the kernel's empty `mape` array raised
-    # ValueError: zero-size array to reduction operation fmax which has no identity.
+    # Pre-fix, np.nanmax on the kernel's empty `mape` array raised ValueError: zero-size array to reduction operation fmax which has no identity.
     """Mape empty input returns nan instead of crashing."""
     y = np.array([], dtype=float)
     p = np.array([], dtype=float)

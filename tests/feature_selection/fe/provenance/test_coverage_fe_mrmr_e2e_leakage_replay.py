@@ -1,16 +1,12 @@
 """End-to-end MRMR fit -> transform leakage + replay-fidelity contract.
 
-This is the canonical train/serve leakage check at the FULL pipeline level (not the per-
-family unit level of the sibling files):
+This is the canonical train/serve leakage check at the FULL pipeline level (not the per-family unit level of the sibling files):
 
-* Fit MRMR with FE on (X_train, y_train); the fit freezes a list of ``EngineeredRecipe`` in
-  ``mrmr._engineered_recipes_``.
-* Transform a HELD-OUT frame the recipes never saw. Every engineered column the transform
-  emits must equal ``apply_recipe(recipe, X_holdout)`` -- i.e. transform replays the frozen
-  recipe and nothing else (it does not recompute any fit constant from the held-out data).
-* transform()'s optional ``y`` argument must be IGNORED -- passing a wildly wrong y produces
-  byte-identical output. There is no path by which a holdout / future target leaks into the
-  engineered columns or the selection.
+* Fit MRMR with FE on (X_train, y_train); the fit freezes a list of ``EngineeredRecipe`` in ``mrmr._engineered_recipes_``.
+* Transform a HELD-OUT frame the recipes never saw. Every engineered column the transform emits must equal ``apply_recipe(recipe, X_holdout)`` -- i.e. transform
+  replays the frozen recipe and nothing else (it does not recompute any fit constant from the held-out data).
+* transform()'s optional ``y`` argument must be IGNORED -- passing a wildly wrong y produces byte-identical output. There is no path by which a holdout / future
+  target leaks into the engineered columns or the selection.
 * No frozen recipe captures a y reference (its ``extra`` carries only X-derived constants).
 """
 
@@ -33,8 +29,7 @@ warnings.filterwarnings("ignore")
 
 @pytest.fixture(scope="module")
 def fitted_mrmr_with_fe():
-    """Fit a fast MRMR with FE on a synthetic where a multiplicative interaction
-    a*b drives a binary target -- FE should fire and freeze recipes."""
+    """Fit a fast MRMR with FE on a synthetic where a multiplicative interaction a*b drives a binary target -- FE should fire and freeze recipes."""
     rng = np.random.default_rng(20)
     n = 1200
     a = rng.normal(size=n)
@@ -74,9 +69,8 @@ def test_fit_freezes_engineered_recipes(fitted_mrmr_with_fe):
 
 
 def test_transform_engineered_columns_equal_recipe_replay(fitted_mrmr_with_fe):
-    """Each engineered column in the held-out transform equals apply_recipe on the
-    frozen recipe -- transform replays the recipe, computing nothing from holdout y
-    and refitting no constant on the holdout frame."""
+    """Each engineered column in the held-out transform equals apply_recipe on the frozen recipe -- transform replays the recipe, computing nothing from holdout y and
+    refitting no constant on the holdout frame."""
     mrmr, _X, Xh, _y = fitted_mrmr_with_fe
     recipes = _engineered_recipes(mrmr)
     out = mrmr.transform(Xh)
@@ -113,8 +107,7 @@ def test_transform_is_deterministic_across_calls(fitted_mrmr_with_fe):
 
 def test_no_frozen_recipe_captures_target(fitted_mrmr_with_fe):
     """Defensive: no recipe's extra payload smuggles a per-row y vector (a length-n
-    array keyed under a y-ish name would be a leak). Frozen extras hold only
-    fit-summary constants (lookups, edges, scalars, small basis params)."""
+    array keyed under a y-ish name would be a leak). Frozen extras hold only fit-summary constants (lookups, edges, scalars, small basis params)."""
     mrmr, X, _Xh, _y = fitted_mrmr_with_fe
     n = len(X)
     recipes = list(_engineered_recipes(mrmr))
@@ -140,8 +133,7 @@ def test_no_frozen_recipe_captures_target(fitted_mrmr_with_fe):
 
 
 def test_transform_before_refit_on_new_data_stable(fitted_mrmr_with_fe):
-    """Transform on a held-out frame must NOT mutate the fitted recipe state: the
-    engineered columns for the original X are unchanged after a holdout transform."""
+    """Transform on a held-out frame must NOT mutate the fitted recipe state: the engineered columns for the original X are unchanged after a holdout transform."""
     mrmr, X, Xh, _y = fitted_mrmr_with_fe
     before = mrmr.transform(X)
     _ = mrmr.transform(Xh)  # serve on new data

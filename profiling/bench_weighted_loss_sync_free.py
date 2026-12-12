@@ -1,11 +1,8 @@
 """Bench: weight_sum > 0 Python branch vs sync-free safe-divide in _compute_weighted_loss (iter122).
 
-Pre-iter122 the function did ``if weight_sum > 0`` to branch between the
-weighted-mean path and an all-zero-weight fall-back. The Python ``if`` on a
-0-D CUDA tensor forces a GPU->CPU sync each batch (~30 us). Post-fix uses
-``raw / torch.clamp(weight_sum, min=1e-12)`` -- when all weights are zero,
-raw is also zero (sum(loss * 0)) so the divide produces the same 0 the
-legacy branch returned.
+Pre-iter122 the function did ``if weight_sum > 0`` to branch between the weighted-mean path and an all-zero-weight fall-back. The Python ``if`` on a 0-D CUDA
+tensor forces a GPU->CPU sync each batch (~30 us). Post-fix uses ``raw / torch.clamp(weight_sum, min=1e-12)`` -- when all weights are zero, raw is also zero
+(sum(loss * 0)) so the divide produces the same 0 the legacy branch returned.
 
 Bench at n=50k (c0117 binary MLP batch shape, CUDA):
 
@@ -44,8 +41,7 @@ def new_safe_divide(pred, lab, sw):
     loss_unreduced = F.binary_cross_entropy_with_logits(pred, lab, reduction='none')
     weight_sum = sw.sum()
     raw = torch.dot(loss_unreduced, sw)
-    # When weight_sum is 0, raw is also 0 (sum(loss * 0) = 0), so
-    # 0 / clamp(0, 1e-12) = 0 -- same as the legacy zero-tensor branch.
+    # When weight_sum is 0, raw is also 0 (sum(loss * 0) = 0), so 0 / clamp(0, 1e-12) = 0 -- same as the legacy zero-tensor branch.
     return raw / torch.clamp(weight_sum, min=1e-12)
 
 

@@ -1,8 +1,7 @@
 """Getting data out of the generator, and getting the same data back months later.
 
-Both of these fail quietly when they fail. A polars ``Categorical`` built without explicit levels compares
-wrong against another frame's rather than raising; a replayed bed that was edited since produces data that
-looks fine and is not what the recorded numbers describe.
+Both of these fail quietly when they fail. A polars ``Categorical`` built without explicit levels compares wrong against another frame's rather than raising; a
+replayed bed that was edited since produces data that looks fine and is not what the recorded numbers describe.
 """
 
 from __future__ import annotations
@@ -115,8 +114,7 @@ def test_a_replay_of_an_unedited_bed_is_exact() -> None:
 def test_replaying_an_edited_bed_reports_the_change_and_still_returns_the_data() -> None:
     """Looking at the new data is usually how the difference gets diagnosed, so it is not withheld.
 
-    What must not happen is the difference being invisible, which is exactly what a name-and-seed replay
-    with no hash does.
+    What must not happen is the difference being invisible, which is exactly what a name-and-seed replay with no hash does.
     """
     result = replay("linear_k5_p50", seed=0, expected_hash="0" * 32)
 

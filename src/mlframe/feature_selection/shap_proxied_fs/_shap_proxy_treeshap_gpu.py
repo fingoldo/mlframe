@@ -1,15 +1,12 @@
 """Optional cupy/CUDA variant of the path-dependent TreeSHAP scan (sample-parallel).
 
-Mirrors the numba kernel in ``_shap_proxy_treeshap`` exactly (same EXTEND/UNWIND polynomial, same
-float32 routing, same cover-ratio weights) but with one CUDA thread per SAMPLE iterating all trees.
-The flat ensemble tensors are uploaded once; the kernel writes the (n, f) phi matrix on-device. This
-is the always-kept GPU version (the numba kernel is the fallback) - the dispatcher in
-``_shap_proxy_explain`` selects it only on a CUDA box for large ``n * f``.
+Mirrors the numba kernel in ``_shap_proxy_treeshap`` exactly (same EXTEND/UNWIND polynomial, same float32 routing, same cover-ratio weights) but with one CUDA
+thread per SAMPLE iterating all trees. The flat ensemble tensors are uploaded once; the kernel writes the (n, f) phi matrix on-device. This is the always-kept
+GPU version (the numba kernel is the fallback) - the dispatcher in ``_shap_proxy_explain`` selects it only on a CUDA box for large ``n * f``.
 
-Per-thread path scratch lives in local memory sized ``(max_depth+2) * (max_depth+2)``; this caps the
-supported depth (asserted) so the kernel needs no dynamic allocation. Lazy compile is guarded by a
-``multiprocessing.Lock`` + double-checked locking and cached as a module global (Windows-spawn safe),
-mirroring ``_shap_proxy_gpu`` and ``filters/gpu.py``.
+Per-thread path scratch lives in local memory sized ``(max_depth+2) * (max_depth+2)``; this caps the supported depth (asserted) so the kernel needs no dynamic
+allocation. Lazy compile is guarded by a ``multiprocessing.Lock`` + double-checked locking and cached as a module global (Windows-spawn safe), mirroring
+``_shap_proxy_gpu`` and ``filters/gpu.py``.
 """
 
 from __future__ import annotations
@@ -25,9 +22,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Narrow exceptions that legitimately mean "no usable CUDA, demote to CPU": cupy not installed, or a
-# cupy/CUDA runtime/driver error (no device, OOM, driver mismatch). Anything else (a bug in our own
-# dispatch / lookup code) must propagate, not be silently swallowed into a CPU demotion (T4).
+# Narrow exceptions that legitimately mean "no usable CUDA, demote to CPU": cupy not installed, or a cupy/CUDA runtime/driver error (no device, OOM, driver
+# mismatch). Anything else (a bug in our own dispatch / lookup code) must propagate, not be silently swallowed into a CPU demotion (T4).
 def _cuda_demote_errors():
     """Build the exception tuple that legitimately means "no usable CUDA, demote to CPU" (cupy missing, or a cupy runtime/compile error); anything outside this tuple must propagate as a real bug rather than being silently swallowed."""
     excs: tuple = (ImportError,)
@@ -230,9 +226,8 @@ def _ensure_kernel(max_depth: int, real=np.float64):  # Intentional float64: dou
 
 
 def _kernel_source(max_depth: int) -> str:
-    """Prepend ``#define``s sized for one ensemble depth: MAXW = depth + 2 (entries per level); MAXSP sizes the explicit
-    DFS stack at 2*MAXW + 12. The host asserts ``max_depth <= _MAX_SUPPORTED_DEPTH`` before launch, so these sizes
-    always bound the realised path and stack depth."""
+    """Prepend ``#define``s sized for one ensemble depth: MAXW = depth + 2 (entries per level); MAXSP sizes the explicit DFS stack at 2*MAXW + 12. The host asserts
+    ``max_depth <= _MAX_SUPPORTED_DEPTH`` before launch, so these sizes always bound the realised path and stack depth."""
     maxw = int(max_depth) + 2
     maxsp = 2 * maxw + 12
     return f"#define MAXW {maxw}\n#define MAXSP {maxsp}\n" + _KERNEL_SRC

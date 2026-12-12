@@ -12,9 +12,8 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 if TYPE_CHECKING:
     pass
 
-# Parent-defined names these blocks consume. Imported at module top: the PARENT does
-# ``from ._gpu_resident_pair_mi import *`` at its BOTTOM (after all these names are defined), so re-entering
-# the partially-initialised parent here always finds them - no circular-import hazard.
+# Parent-defined names these blocks consume. Imported at module top: the PARENT does ``from ._gpu_resident_pair_mi import *`` at its BOTTOM (after all these names
+# are defined), so re-entering the partially-initialised parent here always finds them - no circular-import hazard.
 from ._gpu_resident_shared import (
     _COMBOS,
     _candidate_names,
@@ -57,10 +56,9 @@ def _grand_fused_pair_mi_part1(
     parts: list[np.ndarray] = []
 
     def _ensure_disc_host(cache: list[Optional[np.ndarray]], dev: np.ndarray) -> np.ndarray:
-        """LAZY host materialisation of the resident disc codes ``dev`` - D2H'd (once, cached in
-        ``cache``) only if a host-reading path actually needs them; the resident GPU gate (the common
-        case) never triggers this, so it never touches the host for this data. ``cache`` is a fresh
-        ``[None]`` per block (passed in, not captured, to keep this def loop-variable-safe)."""
+        """LAZY host materialisation of the resident disc codes ``dev`` - D2H'd (once, cached in ``cache``) only if a host-reading path actually needs them; the resident
+        GPU gate (the common case) never triggers this, so it never touches the host for this data. ``cache`` is a fresh ``[None]`` per block (passed in, not captured,
+        to keep this def loop-variable-safe)."""
         val = cache[0]
         if val is None:
             val = np.asarray(cp.asnumpy(dev))
@@ -77,13 +75,10 @@ def _grand_fused_pair_mi_part1(
 
         out = None
         if not bool(use_su):
-            # RESIDENT noise-gate: feed the on-device disc codes straight into the resident
-            # CUDA kernel via ``d_disc_resident`` - it reads them in place, so the codes never round-trip
-            # GPU -> host -> GPU (the D2H-then-H2D this fix eliminates). ``disc_2d`` below is a metadata-
-            # only placeholder (matching shape/dtype, uninitialised) - the resident kernel only reads its
-            # ``.shape``/``.dtype`` when ``d_disc_resident`` is given (its own OOB-screen skips reading the
-            # host bytes in that branch), so no data ever needs to be D2H'd for the common (successful) case.
-            # ``batch_mi_with_noise_gate_cuda_resident`` does not support ``use_su=True`` (its own docstring
+            # RESIDENT noise-gate: feed the on-device disc codes straight into the resident CUDA kernel via ``d_disc_resident`` - it reads them in place, so the codes never
+            # round-trip GPU -> host -> GPU (the D2H-then-H2D this fix eliminates). ``disc_2d`` below is a metadata-only placeholder (matching shape/dtype, uninitialised) -
+            # the resident kernel only reads its ``.shape``/``.dtype`` when ``d_disc_resident`` is given (its own OOB-screen skips reading the host bytes in that branch), so
+            # no data ever needs to be D2H'd for the common (successful) case. ``batch_mi_with_noise_gate_cuda_resident`` does not support ``use_su=True`` (its own docstring
             # - SU has no GPU-entropy form), so that case is excluded here and falls through unchanged below.
             try:
                 _placeholder = np.empty(disc_dev.shape, dtype=disc_dev.dtype)
@@ -112,13 +107,10 @@ def _grand_fused_pair_mi_part1(
                     _res_exc,
                 )
                 out = None
-        # FORCE the GPU noise-gate: measured 15x faster than CPU here (K=384 n=200k: cupy 3093ms vs
-        # CPU njit 46176ms - the noise-gate is the REAL bottleneck, not gen/discretize). The default
-        # chooser (_batch_mi_noise_gate_backend_choice) picks CPU on this host - a tuner mis-calibration
-        # (it under-rates the GPU gate, same class as the MI-dispatch issue); force cupy/cuda so the
-        # grand-fused path actually runs the gate on the GPU. Falls back to CPU only if no GPU backend.
-        # Reached when use_su=True (the resident kernel's excluded case, eager D2H below) or when the
-        # resident attempt above failed/was skipped.
+        # FORCE the GPU noise-gate: measured 15x faster than CPU here (K=384 n=200k: cupy 3093ms vs CPU njit 46176ms - the noise-gate is the REAL bottleneck, not
+        # gen/discretize). The default chooser (_batch_mi_noise_gate_backend_choice) picks CPU on this host - a tuner mis-calibration (it under-rates the GPU gate, same
+        # class as the MI-dispatch issue); force cupy/cuda so the grand-fused path actually runs the gate on the GPU. Falls back to CPU only if no GPU backend. Reached
+        # when use_su=True (the resident kernel's excluded case, eager D2H below) or when the resident attempt above failed/was skipped.
         if out is None:
             disc_host = _ensure_disc_host(_disc_host_cache, disc_dev)
             for _fb in ("cupy", "cuda"):
@@ -189,9 +181,8 @@ def _grand_fused_pair_mi_fused_part1(
     P1 = int(y_all_host.shape[0])
     y_all_dev = cp.asarray(np.ascontiguousarray(y_all_host, dtype=np.int32))
 
-    # The shared-mem histogram is (P1, nbins, K_y) int32 per block; it must fit this device's per-block
-    # shared-memory limit. If not (very high nperm / many y-classes / large nbins), raise so the caller
-    # falls back to the non-fused exact path - correctness over fusion. Reserve a little headroom.
+    # The shared-mem histogram is (P1, nbins, K_y) int32 per block; it must fit this device's per-block shared-memory limit. If not (very high nperm / many y-classes
+    # / large nbins), raise so the caller falls back to the non-fused exact path - correctness over fusion. Reserve a little headroom.
     hist_bytes = P1 * int(nbins) * K_y * 4
     try:
         sm_limit = int(cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)["sharedMemPerBlock"])
@@ -225,9 +216,8 @@ def _grand_fused_pair_mi_fused_part1(
     for start in range(0, len(_COMBOS), k_chunk):
         block = _COMBOS[start : start + k_chunk]
         blk = len(block)
-        # PASS 1: transient generate -> exact percentile edges -> discard the float matrix. Generate directly
-        # COLUMN-MAJOR (blk, n): the ONLY consumer here is the per-candidate percentile, and cp.percentile over
-        # a (blk, n) C-contiguous buffer along the CONTIGUOUS axis=1 sorts each candidate's n values coalesced
+        # PASS 1: transient generate -> exact percentile edges -> discard the float matrix. Generate directly COLUMN-MAJOR (blk, n): the ONLY consumer here is the
+        # per-candidate percentile, and cp.percentile over a (blk, n) C-contiguous buffer along the CONTIGUOUS axis=1 sorts each candidate's n values coalesced
         # - vs axis=0 over the (n, blk) row-major matrix, which sorts the STRIDED axis (cupy copies/transposes
         # it internally). Same value set per candidate -> BIT-IDENTICAL edges (and the (blk, nbins-1) edges_int
         # below is unchanged). cand is discarded straight after, so no (n, K) consumer sees the flipped layout.
@@ -272,11 +262,9 @@ def _grand_fused_pair_mi_fused_part1(
             continue
         counts = _grand_fusion_block_counts(ua_cm, ub_cm, block, edges_int, y_all_dev, nbins, K_y, total_size)
         del edges_int
-        # CPU bit-exact reduction (identical to batch_mi_with_noise_gate_cupy). Use the BATCHED njit
-        # _mi_columns_from_counts_cpu (one compiled call over all blk columns) instead of the per-(perm,k)
-        # Python->njit dispatch - bit-identical (same _mi_from_counts_cpu body per column) but removes the
-        # blk*(nperm+1) Python-call overhead. ref_mi reproduces the perm-skip: all-positive for the original
-        # row (compute every column), then `om` for each perm row (compute only where om>0; else stays 0).
+        # CPU bit-exact reduction (identical to batch_mi_with_noise_gate_cupy). Use the BATCHED njit _mi_columns_from_counts_cpu (one compiled call over all blk columns)
+        # instead of the per-(perm,k) Python->njit dispatch - bit-identical (same _mi_from_counts_cpu body per column) but removes the blk*(nperm+1) Python-call overhead.
+        # ref_mi reproduces the perm-skip: all-positive for the original row (compute every column), then `om` for each perm row (compute only where om>0; else stays 0).
         nb_ky = int(nbins) * K_y
         _col_off = np.arange(blk, dtype=np.int64) * nb_ky
         _nbins_arr = np.full(blk, int(nbins), dtype=np.int64)

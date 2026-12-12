@@ -1,9 +1,8 @@
 """biz_value test for ``core.recency_step_weight.recency_step_weight``.
 
 Source: 9th_optiver-trading-at-the-close.md -- "xgb sample_weight 1.5 weight for latest 45 days data." When
-the true relationship between features and target drifts (a regime shift), older rows encode a STALE
-relationship the model shouldn't weight equally with recent, still-relevant rows. Upweighting rows within the
-recent cutoff should improve held-out accuracy on a held-out period that is entirely in the new regime,
+the true relationship between features and target drifts (a regime shift), older rows encode a STALE relationship the model shouldn't weight equally with
+recent, still-relevant rows. Upweighting rows within the recent cutoff should improve held-out accuracy on a held-out period that is entirely in the new regime,
 versus training with uniform weights.
 """
 

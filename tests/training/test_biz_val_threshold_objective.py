@@ -1,10 +1,8 @@
 """biz_value: decision-threshold tuning objective default = "balanced_accuracy".
 
-The default ``tune_decision_threshold_metric`` was flipped "f1" -> "balanced_accuracy"
-because, tuned on a val/OOF split and applied to a fresh test split, balanced_accuracy
-recovers the Bayes-optimal operating point ~10x closer and wins test balanced-accuracy
-in 29/30 imbalance x seed cells (see bench_threshold_objective.py). This test pins the
-win so a regression back to "f1" (or a broken balanced_accuracy path) trips the floor.
+The default ``tune_decision_threshold_metric`` was flipped "f1" -> "balanced_accuracy" because, tuned on a val/OOF split and applied to a fresh test split,
+balanced_accuracy recovers the Bayes-optimal operating point ~10x closer and wins test balanced-accuracy in 29/30 imbalance x seed cells (see
+bench_threshold_objective.py). This test pins the win so a regression back to "f1" (or a broken balanced_accuracy path) trips the floor.
 """
 
 from __future__ import annotations

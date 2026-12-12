@@ -1,19 +1,14 @@
 """Bench: public ``ranking.py`` ndcg_at_k / map_at_k / mrr -- per-group Python
 loop dispatch vs whole-batch njit kernel @ realistic LTR scale.
 
-The public ``ndcg_at_k`` / ``map_at_k`` / ``mrr`` in ``metrics/ranking.py`` still
-loop over groups in Python and dispatch a single-group njit kernel per group
-(``for i in range(n_groups): _ndcg_one_query(...)``) -- ~n_groups Python->njit
-transitions per call. The sibling ``_ranking_extras`` family and
-``compute_ranking_summary`` were already converted to whole-batch prange kernels;
-these three public entry points were left on the per-group Python loop.
+The public ``ndcg_at_k`` / ``map_at_k`` / ``mrr`` in ``metrics/ranking.py`` still loop over groups in Python and dispatch a single-group njit kernel per group
+(``for i in range(n_groups): _ndcg_one_query(...)``) -- ~n_groups Python->njit transitions per call. The sibling ``_ranking_extras`` family and
+``compute_ranking_summary`` were already converted to whole-batch prange kernels; these three public entry points were left on the per-group Python loop.
 
-NEW path: dispatch ONE prange kernel (``_per_query_ndcg_kernel`` /
-``_per_query_mrr_kernel`` already exist; this bench also prototypes the
+NEW path: dispatch ONE prange kernel (``_per_query_ndcg_kernel`` / ``_per_query_mrr_kernel`` already exist; this bench also prototypes the
 ``_per_query_map_kernel`` that the fix adds), then NaN-aware reduce in numpy.
 
-OLD baseline = the actual prior code, loaded via ``git show`` into a temp leaf
-module so we A/B two real artifacts (per the A/B methodology).
+OLD baseline = the actual prior code, loaded via ``git show`` into a temp leaf module so we A/B two real artifacts (per the A/B methodology).
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_ranking_public_batch_dispatch_cpx24.py
 """

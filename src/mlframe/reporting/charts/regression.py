@@ -1,8 +1,7 @@
 """Regression-report quality-visualisation panels + composer.
 
-Mirrors the multiclass / quantile / multilabel composer pattern: each
-token names a panel builder, ``compose_regression_figure`` parses a
-space-separated template and packs the resulting panels into a grid.
+Mirrors the multiclass / quantile / multilabel composer pattern: each token names a panel builder, ``compose_regression_figure`` parses a space-separated
+template and packs the resulting panels into a grid.
 
 Token catalogue:
 - ``SCATTER``  -- predictions vs true values with the perfect-fit
@@ -97,10 +96,9 @@ def _empty_annotation(what: str, n_in: int) -> AnnotationPanelSpec:
 def _uniform_bin_index(v: np.ndarray, edges: np.ndarray, nbins: int) -> np.ndarray:
     """Bin index of ``v`` into uniform ``edges`` (length ``nbins+1``), == ``searchsorted(edges, v, 'right')-1`` clamped.
 
-    Uniform edges let the index come from one arithmetic scale+floor (O(n), no binary search) instead of searchsorted's
-    O(n log nbins) the numpy histogram path pays. FP rounding can leave a value 1 bin off near an edge, so a single
-    vectorized compare against its bin's two edges corrects it -- making the result bit-identical to searchsorted even
-    for ULP-nudged on-edge values. Caller masks out-of-range values; on/inside-range values match bit-for-bit.
+    Uniform edges let the index come from one arithmetic scale+floor (O(n), no binary search) instead of searchsorted's O(n log nbins) the numpy histogram path
+    pays. FP rounding can leave a value 1 bin off near an edge, so a single vectorized compare against its bin's two edges corrects it -- making the result
+    bit-identical to searchsorted even for ULP-nudged on-edge values. Caller masks out-of-range values; on/inside-range values match bit-for-bit.
     """
     lo = edges[0]
     hi = edges[-1]
@@ -161,19 +159,16 @@ def _append_missing_worst_k(s_pred, s_true, yp_finite, yt_finite, wk_finite):
     """Ensure every worst-K row is present in the (subsampled) panel arrays, appending those the subsample dropped.
 
     The extremes-preserving subsample keeps the largest |resid| rows, but a worst-K set ranked on loss (classification)
-    or a custom score may not be a strict subset, so append any missing rows and return highlight positions into the
-    final panel arrays.
+    or a custom score may not be a strict subset, so append any missing rows and return highlight positions into the final panel arrays.
     """
     if wk_finite is None or wk_finite.size == 0:
         return s_pred, s_true, None
     wk_pred = yp_finite[wk_finite]
     wk_true = yt_finite[wk_finite]
-    # A worst-K row the extremes-preserving subsample already kept must not be appended again: it would be drawn
-    # twice and inflate the plotted count past the "showing N of M" caption. Match on the (pred, true) pair, which
-    # is what the panel actually plots.
-    # One lexicographic search rather than a Python set over the whole plotted subsample plus a full
-    # (pred, true) scan per already-present worst-K row: the membership test and the index of the match are
-    # the same lookup, so they are done together.
+    # A worst-K row the extremes-preserving subsample already kept must not be appended again: it would be drawn twice and inflate the plotted count past the "showing
+    # N of M" caption. Match on the (pred, true) pair, which is what the panel actually plots. One lexicographic search rather than a Python set over the whole
+    # plotted subsample plus a full (pred, true) scan per already-present worst-K row: the membership test and the index of the match are the same lookup, so they are
+    # done together.
     base = len(s_pred)
     order = np.lexsort((s_true, s_pred))
     sorted_pred, sorted_true = s_pred[order], s_true[order]
@@ -214,11 +209,10 @@ def _scatter_panel(
     a raw scatter with an extremes-preserving subsample so the headline MaxError point (and the axis-anchoring range
     endpoints) are always drawn, with the worst-K residual rows highlighted red. The y=x diagonal is always present.
 
-    ``worst_k_indices`` are positions into the ORIGINAL (pre-finite-filter) ``y_pred``/``y_true``; they are remapped
-    onto the finite-filtered scatter's own index space (the renderer resolves them against the panel's full x/y, which
-    are the finite arrays). On the hexbin path individual points are not drawn, so the highlight is skipped there.
-    ``trend_line`` overlays a robust (Theil-Sen / Huber) fit beside the y=x diagonal so a systematic slope bias is
-    visible even when the cloud hugs the diagonal.
+    ``worst_k_indices`` are positions into the ORIGINAL (pre-finite-filter) ``y_pred``/``y_true``; they are remapped onto the finite-filtered scatter's own index
+    space (the renderer resolves them against the panel's full x/y, which are the finite arrays). On the hexbin path individual points are not drawn, so the
+    highlight is skipped there. ``trend_line`` overlays a robust (Theil-Sen / Huber) fit beside the y=x diagonal so a systematic slope bias is visible even when the
+    cloud hugs the diagonal.
     """
     yt, yp = _finite_pair(y_true, y_pred)
     if yt.size == 0:
@@ -234,9 +228,8 @@ def _scatter_panel(
             hi = lo + 1.0
         heavy_edges = _asinh_edges_if_heavy(np.concatenate([yp, yt]), lo, hi, density_bins)
         if heavy_edges is not None:
-            # Heavy tail: equal-width bins put nearly every row in the corner cell (a production target spanning
-            # 0..130 had all its mass in the first row and column). asinh-spaced edges, identical on both axes, keep
-            # y=x the main diagonal while giving the bulk and the tail their own cells.
+            # Heavy tail: equal-width bins put nearly every row in the corner cell (a production target spanning 0..130 had all its mass in the first row and column).
+            # asinh-spaced edges, identical on both axes, keep y=x the main diagonal while giving the bulk and the tail their own cells.
             edges = heavy_edges
             counts, _, _ = np.histogram2d(yp, yt, bins=[edges, edges])
             density_bins = edges.size - 1
@@ -299,15 +292,13 @@ def _scatter_panel(
 # Default row count for the eyeball-traceable sample panel: enough to see a spread of pairs, few enough
 # that a reader can actually follow each one by eye without the lines turning into a solid mess.
 DEFAULT_PRED_SAMPLE_SIZE: int = 20
-# max/min ratio over a sample's own (positive) combined true+pred values above which the y-axis switches
-# to log scale. A heavy-tailed target can put a small random sample anywhere from single digits to the
-# thousands (observed live: 8.4 to 1.34e+03 on one production report) -- linear crushes that into a spike.
+# max/min ratio over a sample's own (positive) combined true+pred values above which the y-axis switches to log scale. A heavy-tailed target can put a small
+# random sample anywhere from single digits to the thousands (observed live: 8.4 to 1.34e+03 on one production report) -- linear crushes that into a spike.
 DEFAULT_PRED_SAMPLE_LOG_RATIO: float = 20.0
 
 
 def asinh_linear_width(values: np.ndarray) -> float:
-    """Linear half-width for an asinh axis: the MAD, or (when most values are equal, e.g. mostly zeros) the 10th
-    percentile of the non-zero magnitudes."""
+    """Linear half-width for an asinh axis: the MAD, or (when most values are equal, e.g. mostly zeros) the 10th percentile of the non-zero magnitudes."""
     width = float(np.median(np.abs(values - np.median(values))))
     if width <= 0:
         nz = np.abs(values[values != 0])
@@ -341,11 +332,9 @@ def _pred_sample_trace_panel(
 ) -> PanelSpec:
     """A small, eyeball-traceable sample of true-vs-predicted pairs.
 
-    Unlike the dense scatter/heatmap panel (built for the full row count), this panel draws only
-    ``sample_size`` randomly-chosen rows as two line+marker series (true, predicted) against a plain
-    sample index, sorted by true value so a reader's eye can follow the pair at each position instead of
-    hunting through an unordered cloud. Auto-switches the y-axis to log scale when every sampled value is
-    positive and the sample's own max/min ratio is large.
+    Unlike the dense scatter/heatmap panel (built for the full row count), this panel draws only ``sample_size`` randomly-chosen rows as two line+marker series
+    (true, predicted) against a plain sample index, sorted by true value so a reader's eye can follow the pair at each position instead of hunting through an
+    unordered cloud. Auto-switches the y-axis to log scale when every sampled value is positive and the sample's own max/min ratio is large.
     """
     yt, yp = _finite_pair(y_true, y_pred)
     if yt.size == 0:
@@ -414,9 +403,8 @@ def _resid_hist_panel(
     finite_r = resid[np.isfinite(resid)]
     heavy = _asinh_edges_if_heavy(finite_r, float(finite_r.min()), float(finite_r.max()), n_bins) if finite_r.size else None
     if heavy is not None:
-        # A heavy residual tail stretched a linear axis to +-60 while the bulk sat in two bars near 0 (production
-        # chart). asinh-spaced bins, row share per bin and a log y show the bulk and the tail at once; the fitted-Normal
-        # overlay is a density and is not comparable with per-bin shares on uneven bins, so it is left out here.
+        # A heavy residual tail stretched a linear axis to +-60 while the bulk sat in two bars near 0 (production chart). asinh-spaced bins, row share per bin and a log y
+        # show the bulk and the tail at once; the fitted-Normal overlay is a density and is not comparable with per-bin shares on uneven bins, so it is left out here.
         counts, _ = np.histogram(finite_r, bins=heavy)
         return HistogramPanelSpec(
             values=counts / max(finite_r.size, 1),
@@ -490,9 +478,8 @@ def _resid_vs_pred_panel(
             if sel.size == 0:
                 continue
             centers_l.append((edges[b] + edges[b + 1]) / 2.0)
-            # One np.percentile([25,50,75]) does a single partition per bin vs three separate calls; the per-bin
-            # boolean-mask group + a single partition beat sorting all n once (a global lexsort over n=2M measured
-            # ~4x SLOWER end-to-end: 764ms -> 3147ms, since lexsort fully sorts 2M vs ~20 partial-sorts of ~100k).
+            # One np.percentile([25,50,75]) does a single partition per bin vs three separate calls; the per-bin boolean-mask group + a single partition beat sorting all n
+            # once (a global lexsort over n=2M measured ~4x SLOWER end-to-end: 764ms -> 3147ms, since lexsort fully sorts 2M vs ~20 partial-sorts of ~100k).
             q25_b, med_b, q75_b = np.percentile(sel, [25.0, 50.0, 75.0])
             med_l.append(float(med_b))
             q25_l.append(float(q25_b))
@@ -552,9 +539,8 @@ def _err_by_decile_panel(
     counts_safe = np.where(counts > 0, counts, 1.0)
     mean_signed = np.bincount(which, weights=resid, minlength=k) / counts_safe
     mean_abs = np.bincount(which, weights=np.abs(resid), minlength=k) / counts_safe
-    # Ties collapse whole deciles into one bucket (the cut-points are quantiles, so a 45%-tied target can leave
-    # several deciles with no rows at all). An empty decile has no mean error; drawing it as a zero bar claims the
-    # model is perfect there. Drop the empty ones and carry each surviving decile's own denominator.
+    # Ties collapse whole deciles into one bucket (the cut-points are quantiles, so a 45%-tied target can leave several deciles with no rows at all). An empty decile
+    # has no mean error; drawing it as a zero bar claims the model is perfect there. Drop the empty ones and carry each surviving decile's own denominator.
     nonempty = np.flatnonzero(counts > 0)
     mean_abs, mean_signed = mean_abs[nonempty], mean_signed[nonempty]
     cats = tuple(f"D{b + 1}\n(n={int(counts[b]):,})" for b in nonempty)
@@ -612,12 +598,10 @@ def _worm_panel(
 ) -> PanelSpec:
     """De-trended normal QQ (worm plot) of the residuals with a pointwise CI band.
 
-    Sorts the residuals, standardises them, and compares each order statistic to its theoretical normal
-    quantile. The plotted ordinate is the DETRENDED QQ -- ``sample_quantile - theoretical_quantile`` --
-    so the dominant y=x slope is removed and only the departure remains: a flat worm near zero is normal,
-    upward tails are heavy/over-dispersed tails, an S-shape is skew. The CI band is the order-statistic
-    pointwise normal-theory band ``+- z * sqrt(p(1-p)/n) / phi(theoretical_quantile)`` (the asymptotic SE
-    of the p-th sample quantile, mapped through the standardisation); points outside it are significant.
+    Sorts the residuals, standardises them, and compares each order statistic to its theoretical normal quantile. The plotted ordinate is the DETRENDED QQ --
+    ``sample_quantile - theoretical_quantile`` -- so the dominant y=x slope is removed and only the departure remains: a flat worm near zero is normal, upward tails
+    are heavy/over-dispersed tails, an S-shape is skew. The CI band is the order-statistic pointwise normal-theory band ``+- z * sqrt(p(1-p)/n) /
+    phi(theoretical_quantile)`` (the asymptotic SE of the p-th sample quantile, mapped through the standardisation); points outside it are significant.
     """
     yt, yp = _finite_pair(y_true, y_pred)
     resid = yt - yp
@@ -652,31 +636,24 @@ def _worm_panel(
     z95 = 1.959963984540054
     ci = z95 * se
     zero = np.zeros_like(zt)
-    # Auto-interpretation so the panel is self-explanatory: the worm tests whether the model's RESIDUALS
-    # are Gaussian. Flat-on-zero = normal (the usual prediction-interval / RMSE assumptions hold);
-    # both tails bending UP-and-down away from zero = heavy tails (a few errors much larger than Gaussian
-    # -> RMSE understates worst-case, prediction intervals too narrow); a consistent up- or down-tilt =
-    # skew (systematic over/under-prediction in one tail).
-    # Plain mean, deliberately. The tail points ARE over-represented in ``keep`` (100 head + 100 tail of 2000,
-    # against 0.02% of the rows at n=1e6), and re-weighting each point by the order statistics it stands for was
-    # tried -- it moves this number by nothing: 0.002 vs 0.002 on a Gaussian at n=1e6, 0.994 vs 0.993 on a
-    # t(3). The CI here is built from the FULL n, so at large n it is tight enough that a point is either
-    # clearly inside or clearly outside regardless of where in the sample it sits. Re-weighting was reverted
-    # rather than shipped: it added a step that measurably changes nothing.
+    # Auto-interpretation so the panel is self-explanatory: the worm tests whether the model's RESIDUALS are Gaussian. Flat-on-zero = normal (the usual
+    # prediction-interval / RMSE assumptions hold); both tails bending UP-and-down away from zero = heavy tails (a few errors much larger than Gaussian -> RMSE
+    # understates worst-case, prediction intervals too narrow); a consistent up- or down-tilt = skew (systematic over/under-prediction in one tail). Plain mean,
+    # deliberately. The tail points ARE over-represented in ``keep`` (100 head + 100 tail of 2000, against 0.02% of the rows at n=1e6), and re-weighting each point by
+    # the order statistics it stands for was tried -- it moves this number by nothing: 0.002 vs 0.002 on a Gaussian at n=1e6, 0.994 vs 0.993 on a t(3). The CI here is
+    # built from the FULL n, so at large n it is tight enough that a point is either clearly inside or clearly outside regardless of where in the sample it sits.
+    # Re-weighting was reverted rather than shipped: it added a step that measurably changes nothing.
     _frac_out = float(np.mean(np.abs(detrended) > ci)) if ci.size else 0.0
     _rt = float(np.median(detrended[zt >= 1.0])) if np.any(zt >= 1.0) else 0.0
     _lt = float(np.median(detrended[zt <= -1.0])) if np.any(zt <= -1.0) else 0.0
-    # The shape table this replaces was inoperative. Its HEAVY-TAILS branch required ``_rt > 0 and _lt < 0``,
-    # a combination NO real departure produces: after standardising by the sample sd -- which the outliers
-    # themselves inflate -- both tails of a heavy-tailed sample sit INSIDE the normal quantiles, giving
-    # ``_rt < 0, _lt > 0``. Measured on six known distributions at n=300k, every non-normal one fell through to
-    # the final ``else`` and was reported as "light tails", including a Student-t(3) with excess kurtosis +52
-    # and a lognormal with skew +5.5.
+    # The shape table this replaces was inoperative. Its HEAVY-TAILS branch required ``_rt > 0 and _lt < 0``, a combination NO real departure produces: after
+    # standardising by the sample sd -- which the outliers themselves inflate -- both tails of a heavy-tailed sample sit INSIDE the normal quantiles, giving ``_rt <
+    # 0, _lt > 0``. Measured on six known distributions at n=300k, every non-normal one fell through to the final ``else`` and was reported as "light tails",
+    # including a Student-t(3) with excess kurtosis +52 and a lognormal with skew +5.5.
     #
-    # The two tail medians also cannot separate heavy from light on their own: uniform residuals (excess
-    # kurtosis -1.2) give ``_rt=-0.075, _lt=+0.075`` -- the same signs as t(8) (+1.4) and a LARGER magnitude.
-    # What they do separate cleanly is ASYMMETRY, so they decide skew, and excess kurtosis -- which is
-    # unambiguous and already cheap to compute -- decides heavy versus light.
+    # The two tail medians also cannot separate heavy from light on their own: uniform residuals (excess kurtosis -1.2) give ``_rt=-0.075, _lt=+0.075`` -- the same
+    # signs as t(8) (+1.4) and a LARGER magnitude. What they do separate cleanly is ASYMMETRY, so they decide skew, and excess kurtosis -- which is unambiguous and
+    # already cheap to compute -- decides heavy versus light.
     _excess_kurt = float(((resid - mu) ** 4).mean() / sd**4 - 3.0)
     _asym = abs(_rt) - abs(_lt)
     if _frac_out < _WORM_NORMAL_MAX_OUTSIDE:
@@ -712,11 +689,9 @@ def _resid_acf_panel(
 ) -> PanelSpec:
     """Residual autocorrelation by lag with Bartlett white-noise +-bounds (drawn as hlines).
 
-    Residuals of a correctly-specified model are white noise; a lag-1 (or seasonal-lag) ACF bar poking
-    above the +-1.96/sqrt(n) band means the model left serial structure on the table (mis-specified
-    dynamics, an omitted lagged feature, autocorrelated errors that bias the standard errors). ACF is the
-    FFT autocovariance (O(n log n)), with the series tail-capped and the lag count capped so the panel
-    stays bounded at n>=1e6.
+    Residuals of a correctly-specified model are white noise; a lag-1 (or seasonal-lag) ACF bar poking above the +-1.96/sqrt(n) band means the model left serial
+    structure on the table (mis-specified dynamics, an omitted lagged feature, autocorrelated errors that bias the standard errors). ACF is the FFT autocovariance
+    (O(n log n)), with the series tail-capped and the lag count capped so the panel stays bounded at n>=1e6.
     """
     yt, yp = _finite_pair(y_true, y_pred)
     resid = yt - yp
@@ -731,10 +706,9 @@ def _resid_acf_panel(
             text="Residual ACF skipped: residuals are constant (zero variance)",
             title="Residual autocorrelation (Bartlett band)",
         )
-    # Row order is read as time here, and dropping non-finite rows CLOSES the gaps -- so lag k spans a
-    # variable amount of real time. State how much was closed up rather than implying an even grid.
-    # Measured on the ORIGINAL rows: ``resid`` is already the finite-filtered pair, so the rows that were
-    # dropped -- the ones that make the lag spacing uneven -- are exactly the ones no longer visible here.
+    # Row order is read as time here, and dropping non-finite rows CLOSES the gaps -- so lag k spans a variable amount of real time. State how much was closed up
+    # rather than implying an even grid. Measured on the ORIGINAL rows: ``resid`` is already the finite-filtered pair, so the rows that were dropped -- the ones that
+    # make the lag spacing uneven -- are exactly the ones no longer visible here.
     _n_in = int(size_of(y_true))
     _gap = (1.0 - resid.size / _n_in) if _n_in else 0.0
     _gap_note = f"; {_gap:.1%} of rows were non-finite and closed up, so lag spacing is uneven" if _gap > 0 else ""
@@ -764,9 +738,8 @@ _TOKEN_BUILDERS: Dict[str, Callable] = {
 
 ALLOWED_REGRESSION_PANEL_TOKENS = frozenset(_TOKEN_BUILDERS)
 
-# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The
-# figure-level caption used to describe the DEFAULT template, so a caller asking for a narrower mix read about
-# panels that were not on their figure.
+# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The figure-level caption used to describe the DEFAULT
+# template, so a caller asking for a narrower mix read about panels that were not on their figure.
 _TOKEN_CAPTIONS: Dict[str, str] = {
     "PRED_SAMPLE": (
         "A few rows picked at evenly spaced quantiles of the true value (smallest to largest), drawn as true/predicted line-and-marker pairs so a reader can trace an individual row's error by eye across the whole range instead of reading it off a dense cloud."
@@ -786,16 +759,13 @@ _TOKEN_CAPTIONS: Dict[str, str] = {
 
 DEFAULT_REGRESSION_PANELS = "SCATTER RESID_HIST RESID_VS_PRED"
 
-# The default regression report is 3 SEPARATE figures rather than one big grid: each groups panels that
-# answer one kind of question (is the fit any good / where do the errors live / are the residuals
-# well-behaved noise), and each gets its own descriptive file suffix instead of every diagnostic being
-# buried in one combined image. ERR_BY_DECILE is intentionally not part of any group here (dropped from
-# the default report -- still reachable via an explicit ``panels_template`` on ``compose_regression_figure``).
+# The default regression report is 3 SEPARATE figures rather than one big grid: each groups panels that answer one kind of question (is the fit any good / where
+# do the errors live / are the residuals well-behaved noise), and each gets its own descriptive file suffix instead of every diagnostic being buried in one
+# combined image. ERR_BY_DECILE is intentionally not part of any group here (dropped from the default report -- still reachable via an explicit
+# ``panels_template`` on ``compose_regression_figure``).
 DEFAULT_REGRESSION_REPORT_GROUPS: Dict[str, Tuple[str, int]] = {
-    # key (also used as the caller's file-name suffix) -> (panels_template, max_cols)
-    # "perfplot" matches classification's own performance-overview figure name, so the two task types share
-    # one naming convention instead of "predictions" (regression) vs "perfplot" (classification) for the
-    # same kind of figure.
+    # key (also used as the caller's file-name suffix) -> (panels_template, max_cols) "perfplot" matches classification's own performance-overview figure name, so the
+    # two task types share one naming convention instead of "predictions" (regression) vs "perfplot" (classification) for the same kind of figure.
     "perfplot": ("PRED_SAMPLE SCATTER", 1),
     "residuals": ("RESID_HIST RESID_VS_PRED", 2),
     "res_dist_and_acf": ("WORM RESID_ACF", 2),
@@ -824,9 +794,8 @@ def compose_regression_figure(
 
     ``audit`` is a duck-typed ResidualAudit (used by RESID_HIST + RESID_VS_PRED). ``metrics_str`` (MAE/RMSE/MaxError/R2
     + optional Spearman) becomes the SCATTER panel title. ``worst_k_indices`` (original-array positions of the worst
-    residual rows, from the error-analysis pass) highlights those points red on the pred-vs-actual scatter. ``trend_line``
-    overlays a robust fit (Theil-Sen / Huber, None to disable) beside y=x. The default template restores the
-    residuals-vs-predicted panel and the per-decile error breakdown.
+    residual rows, from the error-analysis pass) highlights those points red on the pred-vs-actual scatter. ``trend_line`` overlays a robust fit (Theil-Sen / Huber,
+    None to disable) beside y=x. The default template restores the residuals-vs-predicted panel and the per-decile error breakdown.
     """
     tokens = parse_panel_template(panels_template)
     unknown = [t for t in tokens if t not in _TOKEN_BUILDERS]
@@ -899,17 +868,14 @@ def compose_regression_report_figures(
 ) -> Dict[str, FigureSpec]:
     """Build the default regression report as THREE separate figures instead of one combined grid.
 
-    Each group answers a different question and gets its own descriptive key (used by the caller as a
-    file-name suffix, e.g. ``{base_path}_perfplot.{ext}``), rather than every diagnostic
-    living in one image whose only distinguishing filename token was the render BACKEND:
-      - ``"perfplot"``: is the fit any good, at both an eyeball-traceable sample scale (PRED_SAMPLE)
-        and the full-data density view (SCATTER, no robust-fit overlay -- the sample panel already shows
-        directional bias at a glance).
+    Each group answers a different question and gets its own descriptive key (used by the caller as a file-name suffix, e.g. ``{base_path}_perfplot.{ext}``), rather
+    than every diagnostic living in one image whose only distinguishing filename token was the render BACKEND:
+      - ``"perfplot"``: is the fit any good, at both an eyeball-traceable sample scale (PRED_SAMPLE) and the full-data density view (SCATTER, no robust-fit overlay --
+        the sample panel already shows directional bias at a glance).
       - ``"residuals"``: where do the errors live (RESID_HIST + RESID_VS_PRED).
       - ``"res_dist_and_acf"``: are the residuals well-behaved noise (WORM + RESID_ACF).
 
-    ERR_BY_DECILE is intentionally excluded from every group (still reachable via an explicit
-    ``panels_template`` on ``compose_regression_figure`` directly).
+    ERR_BY_DECILE is intentionally excluded from every group (still reachable via an explicit ``panels_template`` on ``compose_regression_figure`` directly).
     """
     figures: Dict[str, FigureSpec] = {}
     # Every figure of the report gets the width of the widest one: the one-column perfplot at 6 in wrapped the same
@@ -950,10 +916,9 @@ def build_regression_panel_spec(
 ) -> FigureSpec:
     """Thin adapter preserving the legacy 2-panel call signature.
 
-    Delegates to ``compose_regression_figure``. The legacy callers passed ``figsize`` for a single-row layout; we keep
-    honouring an explicit ``figsize`` but let the composer pack >2 panels into a grid when the (now default) template
-    asks for more. ``audit`` stays duck-typed (ResidualAudit). ``worst_k_indices`` / ``trend_line`` forward the worst-K
-    red overlay + robust fit to the SCATTER panel.
+    Delegates to ``compose_regression_figure``. The legacy callers passed ``figsize`` for a single-row layout; we keep honouring an explicit ``figsize`` but let the
+    composer pack >2 panels into a grid when the (now default) template asks for more. ``audit`` stays duck-typed (ResidualAudit). ``worst_k_indices`` /
+    ``trend_line`` forward the worst-K red overlay + robust fit to the SCATTER panel.
     """
     # Honour the legacy single-row figsize only when the template is the legacy 2-panel set; otherwise let the grid size itself.
     legacy_two = parse_panel_template(panels_template) == ["SCATTER", "RESID_HIST"]

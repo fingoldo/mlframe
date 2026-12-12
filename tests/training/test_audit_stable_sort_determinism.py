@@ -1,61 +1,41 @@
-"""Wave 57 (2026-05-20): stable-sort tie non-determinism in feature ranking,
-model leaderboards, ensemble member selection, and metric computation.
+"""Wave 57 (2026-05-20): stable-sort tie non-determinism in feature ranking, model leaderboards, ensemble member selection, and metric computation.
 
-Audit class: sorted(...) / np.argsort(...) calls where the sort key has ties
-and the result depends on upstream input order -- silently flipping feature
-selection / member ranking / metric values across runs when the input order
-changes (dict iteration, pandas stride, fold order).
+Audit class: sorted(...) / np.argsort(...) calls where the sort key has ties and the result depends on upstream input order -- silently flipping feature
+selection / member ranking / metric values across runs when the input order changes (dict iteration, pandas stride, fold order).
 
 7 P0 + 5 high-impact P1 fixes applied in the original commit (listed below).
 
-Follow-up pass RESOLVED (audit2 repro-P2-3): the once-"remaining" FE-transformer /
-cat_interactions / composition / knockoff sites were re-enumerated and adjudicated
-against the CURRENT tree:
-  - composition.py / cat_interactions.py: no ranking-sort sites remain (eliminated by
-    later refactors).
+Follow-up pass RESOLVED (audit2 repro-P2-3): the once-"remaining" FE-transformer / cat_interactions / composition / knockoff sites were re-enumerated and
+adjudicated against the CURRENT tree:
+  - composition.py / cat_interactions.py: no ranking-sort sites remain (eliminated by later refactors).
   - wrappers/_knockoffs.py:186 sorts ``set(abs_W>0)`` (unique values) -> no ties -> safe.
-  - Transformer sites hardened with a deterministic tiebreak: spectral_attention.py
-    (kind="stable" on degenerate eigenvalues), rf_proximity.py (kind="stable" top-k
-    order), fca_closed_concepts.py (secondary content key on the intent tuple so
-    equal-extent-size concepts do not depend on the ``concepts`` lib iteration order).
+  - Transformer sites hardened with a deterministic tiebreak: spectral_attention.py (kind="stable" on degenerate eigenvalues), rf_proximity.py (kind="stable"
+    top-k order), fca_closed_concepts.py (secondary content key on the intent tuple so equal-extent-size concepts do not depend on the ``concepts`` lib iteration
+    order).
   - Remaining transformer value-sorts (quantile/CDF/IQR/KS/kmeans-distance, Spearman
     ranks) are tie-order-invariant aggregates or documented <=1-ULP proxies -> safe.
 The original numbered fixes:
 
   P0 (7 sites):
-    1. feature_selection/wrappers/_rfecv.py:361,365 (SFFS swap_out/swap_in)
-       Secondary key on feature name -- tied zero-FI features no longer
-       drift selection across runs.
-    2. feature_selection/wrappers/_rfecv.py:2007 (stability_selection top-K)
-       np.lexsort with feature-index tiebreaker; the public support_mask is
-       now reproducible.
-    3. feature_selection/wrappers/_rfecv.py:2045 (logged top-10 by frequency)
-       np.lexsort for deterministic log output.
-    4. feature_selection/wrappers/_rfecv.py:2272 (Jaccard/Dice stability metric)
-       Secondary key on feature name; selection_stability_ stays stable.
-    5. feature_selection/importance.py:216 (FI bar plot top-N)
-       np.lexsort with column-position tiebreaker; bar contents reproducible.
-    6. metrics/core.py (7 sites: ROC, PR, NDCG, average_precision_score body)
-       kind="stable" on all argsort by y_score so AUC/PR-AUC/precision@K
-       stay reproducible when input row order changes.
-    7. metrics/ranking.py (4 sites: NDCG order, DCG ideal, per-group MAP/MRR)
-       Same kind="stable" treatment.
+    1. feature_selection/wrappers/_rfecv.py:361,365 (SFFS swap_out/swap_in) Secondary key on feature name -- tied zero-FI features no longer drift selection across
+       runs.
+    2. feature_selection/wrappers/_rfecv.py:2007 (stability_selection top-K) np.lexsort with feature-index tiebreaker; the public support_mask is now reproducible.
+    3. feature_selection/wrappers/_rfecv.py:2045 (logged top-10 by frequency) np.lexsort for deterministic log output.
+    4. feature_selection/wrappers/_rfecv.py:2272 (Jaccard/Dice stability metric) Secondary key on feature name; selection_stability_ stays stable.
+    5. feature_selection/importance.py:216 (FI bar plot top-N) np.lexsort with column-position tiebreaker; bar contents reproducible.
+    6. metrics/core.py (7 sites: ROC, PR, NDCG, average_precision_score body) kind="stable" on all argsort by y_score so AUC/PR-AUC/precision@K stay reproducible
+       when input row order changes.
+    7. metrics/ranking.py (4 sites: NDCG order, DCG ideal, per-group MAP/MRR) Same kind="stable" treatment.
 
   P1 high-impact (5 sites):
     8. training/composite_ensemble.py:1229 (component trim by |weight|)
        np.lexsort + component-index tiebreak; tied weights no longer flip
        which components survive across stack-row orderings.
-    9. training/composite_discovery.py:2626 (aggregated-score top-M)
-       np.lexsort with spec name; tied RMSE no longer makes top-M selection
-       depend on dict iteration.
-   10. training/composite_discovery.py:617 (mi_gain top-K)
-       Secondary key on spec name.
-   11. feature_selection/filters/mrmr.py:1867 (empty-support fallback top-K)
-       Secondary key on feature index.
-   12. feature_selection/filters/screen.py:678 (expected_gains candidate loop)
-       np.lexsort with candidate-index tiebreak.
-   13. training/core/_phase_train_one_target.py:290 (ensemble flavour winner)
-       Secondary key on ensemble name; tied val metric -> deterministic winner.
+    9. training/composite_discovery.py:2626 (aggregated-score top-M) np.lexsort with spec name; tied RMSE no longer makes top-M selection depend on dict iteration.
+   10. training/composite_discovery.py:617 (mi_gain top-K) Secondary key on spec name.
+   11. feature_selection/filters/mrmr.py:1867 (empty-support fallback top-K) Secondary key on feature index.
+   12. feature_selection/filters/screen.py:678 (expected_gains candidate loop) np.lexsort with candidate-index tiebreak.
+   13. training/core/_phase_train_one_target.py:290 (ensemble flavour winner) Secondary key on ensemble name; tied val metric -> deterministic winner.
 """
 
 from __future__ import annotations
@@ -72,9 +52,8 @@ MLFRAME_ROOT = Path(__file__).resolve().parent.parent.parent / "src" / "mlframe"
 def _read(rel: str) -> str:
     """Read a module source by relative path under src/mlframe.
 
-    Monolith-split compat: when the requested file is one of the parents
-    whose code moved to siblings, append every matching sibling so source-
-    pattern sensors that pre-date the splits still match.
+    Monolith-split compat: when the requested file is one of the parents whose code moved to siblings, append every matching sibling so source-pattern sensors that
+    pre-date the splits still match.
     """
     primary = (MLFRAME_ROOT / rel).read_text(encoding="utf-8")
     if rel == "training/core/_phase_train_one_target.py":
@@ -111,8 +90,7 @@ def _read(rel: str) -> str:
         if sibling.exists():
             primary = primary + "\n" + sibling.read_text(encoding="utf-8")
     elif rel == "feature_selection/wrappers/rfecv/__init__.py":
-        # RFECV.fit + ._fit_stability_selection + .select_optimal_nfeatures_
-        # live in sibling submodules of the rfecv/ subpackage.
+        # RFECV.fit + ._fit_stability_selection + .select_optimal_nfeatures_ live in sibling submodules of the rfecv/ subpackage.
         _dir = MLFRAME_ROOT / "feature_selection" / "wrappers" / "rfecv"
         for nm in (
             "_fit.py",
@@ -250,9 +228,8 @@ def test_importance_topn_uses_lexsort(monkeypatch, tmp_path) -> None:
 
 
 def _has_stable_kind(src: str, base: str, count: int = 1) -> bool:
-    """Either ``kind="stable"`` or ``kind="mergesort"`` (the numpy alias that
-    guarantees stability) is acceptable - both deliver the tie-determinism
-    the wave-57 fix targeted."""
+    """Either ``kind="stable"`` or ``kind="mergesort"`` (the numpy alias that guarantees stability) is acceptable - both deliver the tie-determinism the wave-57 fix
+    targeted."""
     stable_hits = src.count(f'{base}, kind="stable")')
     merge_hits = src.count(f'{base}, kind="mergesort")')
     return (stable_hits + merge_hits) >= count
@@ -408,8 +385,7 @@ def test_phase_train_ensemble_flavour_uses_secondary_name() -> None:
 
 
 def test_lexsort_tiebreak_returns_same_top_k_across_input_permutations() -> None:
-    """Demonstrate the bug-class invariant: lexsort with content-based secondary
-    key gives the same top-K regardless of input row ordering."""
+    """Demonstrate the bug-class invariant: lexsort with content-based secondary key gives the same top-K regardless of input row ordering."""
     scores = np.array([0.5, 0.5, 0.5, 0.3, 0.5])
     names = np.array(["alpha", "beta", "gamma", "delta", "epsilon"])
 

@@ -99,7 +99,8 @@ def _bases(u_win: np.ndarray, u_a: np.ndarray, u_b: np.ndarray) -> dict:
 
 def _solve_spd(matrix: np.ndarray, rhs: np.ndarray) -> np.ndarray:
     """Solve ``matrix @ w = rhs`` for the symmetric positive definite normal-equation matrix (a Gram matrix plus the ridge). The Cholesky route takes 0.11 ms for a 100 x 100 system; ``np.linalg.solve`` (LU) took 3 ms on
-    an idle 8-thread OpenBLAS and 13 ms inside a fit, where its threads contend with the other stages (15 solves of a pair's test were 0.19 of its 0.34 s). A matrix that is not numerically positive definite falls back to LU."""
+    an idle 8-thread OpenBLAS and 13 ms inside a fit, where its threads contend with the other stages (15 solves of a pair's test were 0.19 of its 0.34 s). A matrix that is not numerically positive definite falls back to LU.
+    """
     from scipy.linalg import LinAlgError, cho_factor, cho_solve
 
     try:
@@ -146,7 +147,8 @@ def pair_regression_stats(winner: np.ndarray, operand_a: np.ndarray, operand_b: 
     """Out-of-fold MAE skill (``skill_g``, ``skill_add``, ``skill_ten``) of the 1-D, additive and tensor smooths, the two paired statistics of the absolute errors (``t_g_vs_ten``, ``t_add_vs_ten``) and the secondary
     R^2 of the same models (``r2_*``); ``{}`` when the inputs cannot be modelled (fewer than 200 rows, a constant target).
 
-    ``winner``, ``operand_a``, ``operand_b`` and ``y`` are equally long vectors of continuous values; ``y`` is the continuous target (a class code works as a regression target for a binary problem)."""
+    ``winner``, ``operand_a``, ``operand_b`` and ``y`` are equally long vectors of continuous values; ``y`` is the continuous target (a class code works as a regression target for a binary problem).
+    """
     # Intentional float64: R^2 and t statistics of the sufficiency test
     y = np.asarray(y, dtype=np.float64)
     n = y.size

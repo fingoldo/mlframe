@@ -1,31 +1,23 @@
-"""Regression sensors for the fuzz-surfaced KeyError in the recipe-based FE
-families ``conditional_residual`` / ``conditional_dispersion`` / ``grouped_quantile``.
+"""Regression sensors for the fuzz-surfaced KeyError in the recipe-based FE families ``conditional_residual`` / ``conditional_dispersion`` / ``grouped_quantile``.
 
 Failure mode
 ------------
 ``KeyError("apply_conditional_residual/apply_conditional_dispersion/
 apply_grouped_quantile: missing column(s) ... from X_test")`` at ``transform()``.
 
-Root cause (one shared bug across the three): in ``MRMR.fit`` each family
-auto-detects its source ``num_cols`` / ``group_cols`` over the X that has
-ALREADY been augmented with engineered intermediates from prior FE stages
-(poly / fourier / ratio / grouped-agg / ...). A recipe built on an engineered
-source cannot be replayed at ``transform()`` -- ``apply_recipe`` regenerates each
-recipe independently against the RAW input X, where the engineered parent is
-absent -> KeyError. The fix scopes every auto-detected source to the raw pre-FE
-column snapshot (the same ``_raw_input_cols_pre_fe`` ledger cat_pair / cat_triple
-already use).
+Root cause (one shared bug across the three): in ``MRMR.fit`` each family auto-detects its source ``num_cols`` / ``group_cols`` over the X that has ALREADY been
+augmented with engineered intermediates from prior FE stages (poly / fourier / ratio / grouped-agg / ...). A recipe built on an engineered source cannot be
+replayed at ``transform()`` -- ``apply_recipe`` regenerates each recipe independently against the RAW input X, where the engineered parent is absent ->
+KeyError. The fix scopes every auto-detected source to the raw pre-FE column snapshot (the same ``_raw_input_cols_pre_fe`` ledger cat_pair / cat_triple already
+use).
 
 Two layers of sensor:
 
-* GENERATOR layer (``test_*_recipe_on_engineered_source_keyerrors_*``): pins the
-  bug class -- when these generators are handed an augmented frame with
-  ``num_cols=None`` they DO build engineered-source recipes that KeyError on raw
-  replay. This is the exact path the fuzz hit; it documents WHY the fit-stage
+* GENERATOR layer (``test_*_recipe_on_engineered_source_keyerrors_*``): pins the bug class -- when these generators are handed an augmented frame with
+  ``num_cols=None`` they DO build engineered-source recipes that KeyError on raw replay. This is the exact path the fuzz hit; it documents WHY the fit-stage
   scoping is required.
-* FIT layer (``test_fit_*_only_passes_raw_columns``): pins the FIX -- ``MRMR.fit``
-  must hand each family only raw columns, so no engineered-source recipe is ever
-  built and ``transform`` round-trips cleanly.
+* FIT layer (``test_fit_*_only_passes_raw_columns``): pins the FIX -- ``MRMR.fit`` must hand each family only raw columns, so no engineered-source recipe is
+  ever built and ``transform`` round-trips cleanly.
 """
 
 from __future__ import annotations
@@ -49,8 +41,7 @@ from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 
 
 def _augmented_num_frame(n: int = 600, seed: int = 1):
-    """Raw {a, b} plus one ENGINEERED numeric column with a recognisable
-    double-underscore name (poly / cross convention) that is NOT in raw X."""
+    """Raw {a, b} plus one ENGINEERED numeric column with a recognisable double-underscore name (poly / cross convention) that is NOT in raw X."""
     rng = np.random.default_rng(seed)
     raw = {"a": rng.normal(size=n), "b": rng.normal(size=n)}
     eng_name = "a__x__b"
@@ -154,8 +145,7 @@ def _mrmr_cls():
 
 
 def _capture_family_cols(monkeypatch, target_module, func_name, captured):
-    """Wrap a hybrid_*_fe so we record the num_cols / group_cols it is called
-    with, then return an empty (no-op) augmentation so the fit stays cheap."""
+    """Wrap a hybrid_*_fe so we record the num_cols / group_cols it is called with, then return an empty (no-op) augmentation so the fit stays cheap."""
     import importlib
 
     mod = importlib.import_module(target_module)

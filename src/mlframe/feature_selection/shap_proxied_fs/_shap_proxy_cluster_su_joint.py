@@ -1,13 +1,11 @@
 """Pairwise joint-count kernels for the SU clustering backend, bounded in memory for high-cardinality columns.
 
-A pair's joint table has ``nb_i * nb_j`` cells. For ordinary quantile-binned columns that is ~100 cells, but a
-high-cardinality categorical (an ID-like column with ~n distinct levels) makes it ~n^2 cells: 555k levels means a
-2.5 TB table. Such pairs are counted sparsely instead - encode each row as the int64 key ``a * nb_j + b``, sort, and
-run-length count - which costs O(n) memory and O(n log n) time regardless of cardinality.
+A pair's joint table has ``nb_i * nb_j`` cells. For ordinary quantile-binned columns that is ~100 cells, but a high-cardinality categorical (an ID-like column
+with ~n distinct levels) makes it ~n^2 cells: 555k levels means a 2.5 TB table. Such pairs are counted sparsely instead - encode each row as the int64 key ``a *
+nb_j + b``, sort, and run-length count - which costs O(n) memory and O(n log n) time regardless of cardinality.
 
-Sorted keys visit the occupied cells in exactly the row-major ``(a, b)`` order the dense sweep does, so the MI
-accumulates the same terms in the same order: the sparse path is bit-identical to the dense one, and the choice
-between them is purely a memory/speed decision.
+Sorted keys visit the occupied cells in exactly the row-major ``(a, b)`` order the dense sweep does, so the MI accumulates the same terms in the same order: the
+sparse path is bit-identical to the dense one, and the choice between them is purely a memory/speed decision.
 """
 
 from __future__ import annotations
@@ -145,23 +143,20 @@ def _pairwise_su_edges(
 ) -> np.ndarray:
     """Pairwise SU matrix above ``threshold`` returned as a dense flag matrix.
 
-    ``bins_packed`` is a ``(n_features, n_samples)`` int32 view (each feature's per-sample bin ids occupy a contiguous
-    row, so the inner sample-scan reads two contiguous int32 strips); ``nbins[i]`` is column ``i``'s cardinality;
-    ``freqs_packed`` is the concatenation of all per-column marginal probability vectors with offsets in
-    ``freqs_offsets`` (shape ``(n_features + 1,)``); ``h_marginals[i]`` is column ``i``'s Shannon entropy;
-    ``constant_mask[i]`` is ``True`` when column ``i`` has <=1 distinct bin (SU=0 vs anyone).
+    ``bins_packed`` is a ``(n_features, n_samples)`` int32 view (each feature's per-sample bin ids occupy a contiguous row, so the inner sample-scan reads two
+    contiguous int32 strips); ``nbins[i]`` is column ``i``'s cardinality; ``freqs_packed`` is the concatenation of all per-column marginal probability vectors with
+    offsets in ``freqs_offsets`` (shape ``(n_features + 1,)``); ``h_marginals[i]`` is column ``i``'s Shannon entropy; ``constant_mask[i]`` is ``True`` when column
+    ``i`` has <=1 distinct bin (SU=0 vs anyone).
 
-    A pair whose ``nb_i * nb_j`` exceeds the dense cap (``dense_max_cells``; negative means
-    ``max(DENSE_JOINT_MIN_CELLS, DENSE_JOINT_CELLS_PER_ROW * n_samples)``) is counted sparsely, so per-thread scratch is O(n_samples) however
-    high the cardinality. Sizing one ``max_nb x max_nb`` buffer for every pair made a single ~555k-level column
-    request terabytes: a MemoryError on Windows, and on Linux's omp layer a silently swallowed worker exception
-    that returned an all-zero flag matrix.
+    A pair whose ``nb_i * nb_j`` exceeds the dense cap (``dense_max_cells``; negative means ``max(DENSE_JOINT_MIN_CELLS, DENSE_JOINT_CELLS_PER_ROW * n_samples)``)
+    is counted sparsely, so per-thread scratch is O(n_samples) however high the cardinality. Sizing one ``max_nb x max_nb`` buffer for every pair made a single
+    ~555k-level column request terabytes: a MemoryError on Windows, and on Linux's omp layer a silently swallowed worker exception that returned an all-zero flag
+    matrix.
 
     Returns an upper-triangle flag matrix (``flag[i, j] = 1`` iff ``SU(i, j) >= threshold`` and ``i < j``).
 
-    bench-attempt-rejected: j-tile block of B consecutive j-columns sharing the i-row L1 read. Every B in
-    {2..32} regressed at width=2000 / n_samples=1500 / n_bins=10 (best 0.82x), likely from B strided joint stores
-    saturating L1. Do not re-attempt pure j-tiling without changing the inner-loop store pattern.
+    bench-attempt-rejected: j-tile block of B consecutive j-columns sharing the i-row L1 read. Every B in {2..32} regressed at width=2000 / n_samples=1500 /
+    n_bins=10 (best 0.82x), likely from B strided joint stores saturating L1. Do not re-attempt pure j-tiling without changing the inner-loop store pattern.
     """
     n_features, n_samples = bins_packed.shape
     flags = np.zeros((n_features, n_features), dtype=np.uint8)
@@ -211,8 +206,7 @@ def _pairwise_su_edges(
 def su_from_classes_sparse(classes_x: np.ndarray, freqs_x: np.ndarray, classes_y: np.ndarray, freqs_y: np.ndarray) -> float:
     """Sparse-joint twin of ``compute_su_from_classes`` for pairs whose dense ``K_x * K_y`` table would not fit.
 
-    Same formula, the same zero-denominator and negative-MI floors, and the same summation order, so it returns the
-    identical float.
+    Same formula, the same zero-denominator and negative-MI floors, and the same summation order, so it returns the identical float.
     """
     n = classes_x.shape[0]
     if n == 0:

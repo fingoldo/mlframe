@@ -1,14 +1,12 @@
 """Batched (multi-permutation-per-launch) GPU MI kernels - ``mi_direct_gpu_batched`` and its CUDA-streams twin.
 
-Split out from ``gpu.py`` to keep that file below the 1k-line monolith threshold (both functions carry
-extensive perf-history comments and together ran to ~420 lines). Behaviour preserved bit-for-bit; both
-names are re-exported from ``gpu`` so existing imports (``from mlframe.feature_selection.filters.gpu import
+Split out from ``gpu.py`` to keep that file below the 1k-line monolith threshold (both functions carry extensive perf-history comments and together ran to ~420
+lines). Behaviour preserved bit-for-bit; both names are re-exported from ``gpu`` so existing imports (``from mlframe.feature_selection.filters.gpu import
 mi_direct_gpu_batched``) continue to work.
 
-The CUDA kernels themselves (``compute_joint_hist_batched_cuda`` etc.) stay module attributes of ``gpu.py``,
-populated lazily by ``gpu.init_kernels()``; this module resolves them via ``from . import gpu as
-_gpu_module`` + attribute access at CALL time (not import time), since importing the bare names directly
-would cache the pre-init ``None`` placeholder.
+The CUDA kernels themselves (``compute_joint_hist_batched_cuda`` etc.) stay module attributes of ``gpu.py``, populated lazily by ``gpu.init_kernels()``; this
+module resolves them via ``from . import gpu as _gpu_module`` + attribute access at CALL time (not import time), since importing the bare names directly would
+cache the pre-init ``None`` placeholder.
 """
 from __future__ import annotations
 
@@ -33,10 +31,9 @@ def _gpu_batched_bytes_per_perm(n: int) -> int:
     """True per-row VRAM cost of one batch iteration of ``mi_direct_gpu_batched`` / ``_streamed`` (2026-07-09
     fix; shared by both OOM guards so the formula lives in exactly one place).
 
-    Each iteration holds simultaneously: ``rand`` (b,n) double precision = 8 bytes/row, ``perm_idx`` (b,n) int64 =
-    8 bytes/row (``cp.argsort`` output dtype), and ``perms_y`` (b,n) int32 = 4 bytes/row - 20 bytes/row.
-    The prior formula used ``n * 4`` (only ``perms_y``), a ~5x undercount of actual peak VRAM need for a
-    given ``batch_size``."""
+    Each iteration holds simultaneously: ``rand`` (b,n) double precision = 8 bytes/row, ``perm_idx`` (b,n) int64 = 8 bytes/row (``cp.argsort`` output dtype), and
+    ``perms_y`` (b,n) int32 = 4 bytes/row - 20 bytes/row. The prior formula used ``n * 4`` (only ``perms_y``), a ~5x undercount of actual peak VRAM need for a given
+    ``batch_size``."""
     return int(n) * 20
 
 
@@ -135,10 +132,9 @@ def mi_direct_gpu_batched(
     nbins_x = len(freqs_x)
     nbins_y = len(freqs_y)
 
-    # ABSOLUTE cushion guard: decline the GPU entirely on a near-full / SHARED card BEFORE the
-    # relative half-free batch cap below (which is computed only after the cupy pool may have already eaten the
-    # device). On a cushion violation route to the exact CPU MI path (selection-equivalent, prefer_gpu=False so
-    # it does not recurse back onto the GPU) instead of launching a kernel that would fault. Pure ADD - tightens.
+    # ABSOLUTE cushion guard: decline the GPU entirely on a near-full / SHARED card BEFORE the relative half-free batch cap below (which is computed only after the
+    # cupy pool may have already eaten the device). On a cushion violation route to the exact CPU MI path (selection-equivalent, prefer_gpu=False so it does not
+    # recurse back onto the GPU) instead of launching a kernel that would fault. Pure ADD - tightens.
     try:
         from mlframe.feature_selection.filters._fe_gpu_vram import fe_gpu_has_vram_cushion
         _cushion_ok = fe_gpu_has_vram_cushion(n * 4)
@@ -158,11 +154,9 @@ def mi_direct_gpu_batched(
     free_bytes, _ = cp.cuda.runtime.memGetInfo()
     batch_size = cap_batch_size(batch_size, free_bytes, n)
 
-    # RESIDENT UPLOAD: ``classes_y``/``freqs_y`` are the MRMR TARGET - fit-constant across
-    # every candidate this function is called for in the greedy screening loop (``mi_direct_gpu`` fans out
-    # here once per candidate x). ``classes_x``/``freqs_x`` genuinely vary per call (the candidate column),
-    # so they stay a fresh per-call ``cp.asarray`` - caching them would either never hit (distinct content
-    # every call) or grow the resident cache unboundedly across a wide candidate pool.
+    # RESIDENT UPLOAD: ``classes_y``/``freqs_y`` are the MRMR TARGET - fit-constant across every candidate this function is called for in the greedy screening loop
+    # (``mi_direct_gpu`` fans out here once per candidate x). ``classes_x``/``freqs_x`` genuinely vary per call (the candidate column), so they stay a fresh per-call
+    # ``cp.asarray`` - caching them would either never hit (distinct content every call) or grow the resident cache unboundedly across a wide candidate pool.
     from ._fe_resident_operands import resident_operand
     classes_x_gpu = cp.asarray(classes_x.astype(np.int32))
     _ret_mi_direct_gpu_batched_part1 = _mi_direct_gpu_batched_part1(
@@ -182,13 +176,9 @@ def _mi_direct_gpu_batched_part1(
     freqs_x_gpu = cp.asarray(freqs_x).astype(crit_float_dtype())
     freqs_y_gpu = resident_operand(freqs_y, "mi_batched_freqs_y", dtype=_crit_np_dtype())
 
-    # Joint-hist kernel dispatch via the per-host kernel_tuning_cache. The
-    # cache is built on first use by a 30s sweep and persisted to
-    # ``~/.mlframe/kernel_tuning/{hw_fingerprint}.json``. Subsequent calls
-    # do an O(N_regions) dict lookup (N_regions <= ~10). Falls back to the
-    # hand-tuned source-code default (shared, bs=512) on cache miss /
-    # CUDA-unavailable / lookup error so production fits never block on
-    # the cache.
+    # Joint-hist kernel dispatch via the per-host kernel_tuning_cache. The cache is built on first use by a 30s sweep and persisted to
+    # ``~/.mlframe/kernel_tuning/{hw_fingerprint}.json``. Subsequent calls do an O(N_regions) dict lookup (N_regions <= ~10). Falls back to the hand-tuned source-code
+    # default (shared, bs=512) on cache miss / CUDA-unavailable / lookup error so production fits never block on the cache.
     #
     # Both kernel variants stay alongside per ``feedback_keep_all_kernel_versions``:
     #   * compute_joint_hist_batched_shared_cuda - shared-mem atomic;
@@ -213,28 +203,19 @@ def _mi_direct_gpu_batched_part1(
     shared_mem_bytes = joint_size * 4 if use_shared_hist else 0
     grid_x = (n + block_size - 1) // block_size
 
-    # ``.get()`` coalescing v2: stage each batch's failure-count as a
-    # CuPy 0-d array in a Python list, then sync ONCE at end-of-loop via
-    # ``cp.stack([...]).sum().get()``. The previous per-batch
-    # ``int((mi_batch >= original_mi).sum().get())`` pattern triggered a
-    # cross-device sync on every iteration - profile on 1M x 30,
-    # fe_npermutations=50 showed ``cupy.ndarray.get`` at 5.2s of 13.2s fit
-    # wall (39%) with 42 calls = ~124ms each (Windows WDDM driver fault
-    # latency).
+    # ``.get()`` coalescing v2: stage each batch's failure-count as a CuPy 0-d array in a Python list, then sync ONCE at end-of-loop via
+    # ``cp.stack([...]).sum().get()``. The previous per-batch ``int((mi_batch >= original_mi).sum().get())`` pattern triggered a cross-device sync on every
+    # iteration - profile on 1M x 30, fe_npermutations=50 showed ``cupy.ndarray.get`` at 5.2s of 13.2s fit wall (39%) with 42 calls = ~124ms each (Windows WDDM driver
+    # fault latency).
     #
-    # An earlier attempt (commit 7319f11 noted in its log) using a
-    # device-side scalar accumulator ``cp.zeros((), int64)`` with ``+=``
-    # measured worse at n=10k because per-batch in-place add on a 0-d
-    # array is itself a kernel launch. The list-of-arrays pattern below
-    # avoids both pitfalls: no per-batch sync, no per-batch device-side
-    # arithmetic; just queue compute, sync once.
-    # Loop-invariant marginal product + masked-safe form, hoisted out of the batch loop.
+    # An earlier attempt (commit 7319f11 noted in its log) using a device-side scalar accumulator ``cp.zeros((), int64)`` with ``+=`` measured worse at n=10k because
+    # per-batch in-place add on a 0-d array is itself a kernel launch. The list-of-arrays pattern below avoids both pitfalls: no per-batch sync, no per-batch
+    # device-side arithmetic; just queue compute, sync once. Loop-invariant marginal product + masked-safe form, hoisted out of the batch loop.
     outer_marginals = freqs_x_gpu[:, None] * freqs_y_gpu[None, :]
     outer_safe = cp.where(outer_marginals[None, :, :] > 0, outer_marginals[None, :, :], 1.0)
 
-    # GATE REFERENCE (FP-consistency): the gate counts #{perm_mi >= observed_mi}; mi_batch is
-    # GPU-reduced, so recompute the observed MI through the SAME kernel+reduction on the UNPERMUTED y (a
-    # ~1e-15 order delta vs the CPU-njit original_mi flips a count). CPU original_mi stays the RETURNED value.
+    # GATE REFERENCE (FP-consistency): the gate counts #{perm_mi >= observed_mi}; mi_batch is GPU-reduced, so recompute the observed MI through the SAME
+    # kernel+reduction on the UNPERMUTED y (a ~1e-15 order delta vs the CPU-njit original_mi flips a count). CPU original_mi stays the RETURNED value.
     _id_counts = cp.zeros((1, nbins_x * nbins_y), dtype=cp.int32)
     _id_perm = classes_y_gpu.reshape(1, n).astype(cp.int32)
     if use_shared_hist:
@@ -289,23 +270,17 @@ def _mi_direct_gpu_batched_part1(
         nchecked += b
         remaining -= b
 
-    # Single end-of-loop sync. cp.stack into 1-D array of length len(batch_failures),
-    # sum along axis 0, .get() once. For small batch counts (e.g. n=10k -> 8 batches)
-    # the stack is cheap; for large (e.g. 1M -> 8 batches per call, ~9 calls -> 72
-    # total) we still pay only 1 sync per call instead of N per call.
+    # Single end-of-loop sync. cp.stack into 1-D array of length len(batch_failures), sum along axis 0, .get() once. For small batch counts (e.g. n=10k -> 8 batches)
+    # the stack is cheap; for large (e.g. 1M -> 8 batches per call, ~9 calls -> 72 total) we still pay only 1 sync per call instead of N per call.
     if batch_failures:
         nfailed = int(cp.stack(batch_failures).sum())
     else:
         nfailed = 0
 
     confidence = (1.0 - nfailed / nchecked) if nchecked > 0 else 0.0
-    # Respect caller's
-    # min_nonzero_confidence instead of the previous hardcoded 0.05
-    # threshold. The hardcode silently diverged CPU and GPU paths when the
-    # caller (default MRMR ctor: min_nonzero_confidence=0.99) wanted a
-    # tighter gate. Same mirror as permutation.py:344 CPU path. The
-    # ``max(1, ...)`` clamp protects against degenerate ``npermutations``
-    # auto-rejecting every candidate when the threshold rounds to 0.
+    # Respect caller's min_nonzero_confidence instead of the previous hardcoded 0.05 threshold. The hardcode silently diverged CPU and GPU paths when the caller
+    # (default MRMR ctor: min_nonzero_confidence=0.99) wanted a tighter gate. Same mirror as permutation.py:344 CPU path. The ``max(1, ...)`` clamp protects against
+    # degenerate ``npermutations`` auto-rejecting every candidate when the threshold rounds to 0.
     max_failed = int(npermutations * (1.0 - float(min_nonzero_confidence)))
     if max_failed <= 1:
         max_failed = 1
@@ -331,29 +306,21 @@ def mi_direct_gpu_batched_streamed(
 ) -> tuple:
     """CUDA-streams variant of :func:`mi_direct_gpu_batched`.
 
-    Same contract (``(original_mi, confidence)``) but the batch loop
-    alternates iterations across ``n_streams`` non-blocking CuPy streams
-    (default 2). This lets iter (i+1)'s ``cp.random.uniform`` + argsort
-    queue concurrently with iter (i)'s histogram kernel + MI math,
-    potentially filling SM idle gaps that the single-stream variant leaves.
+    Same contract (``(original_mi, confidence)``) but the batch loop alternates iterations across ``n_streams`` non-blocking CuPy streams (default 2). This lets
+    iter (i+1)'s ``cp.random.uniform`` + argsort queue concurrently with iter (i)'s histogram kernel + MI math, potentially filling SM idle gaps that the
+    single-stream variant leaves.
 
-    On cc 6.1 (GTX 1050 Ti, 6 SMs) the SMs are usually fully saturated by
-    one kernel at a time so the overlap is minimal; bench expected
-    speedup is 0-15%. On cc 8.x (Ampere, 100+ SMs) the overlap is larger.
+    On cc 6.1 (GTX 1050 Ti, 6 SMs) the SMs are usually fully saturated by one kernel at a time so the overlap is minimal; bench expected speedup is 0-15%. On cc 8.x
+    (Ampere, 100+ SMs) the overlap is larger.
 
-    Per ``feedback_keep_all_kernel_versions``: kept ALONGSIDE the original
-    ``mi_direct_gpu_batched``. The dispatcher (kernel_tuning_cache) can
-    route to either via the ``variant`` field after a sweep finds the
-    crossover.
+    Per ``feedback_keep_all_kernel_versions``: kept ALONGSIDE the original ``mi_direct_gpu_batched``. The dispatcher (kernel_tuning_cache) can route to either via
+    the ``variant`` field after a sweep finds the crossover.
 
     Caveats:
-    * Streams share the GPU memory pool; over-subscribing batches can
-      cause OOM at smaller n. ``batch_size`` is still subject to the
-      memGetInfo-derived cap (same as the non-streamed variant).
-    * The cupy legacy ``cp.random.uniform`` global RNG serialises through
-      a Python-side lock; with 2 streams the lock contention is tiny but
-      observable. Migrating to ``cp.random.Generator`` per stream would
-      remove the lock at the cost of more state.
+    * Streams share the GPU memory pool; over-subscribing batches can cause OOM at smaller n. ``batch_size`` is still subject to the memGetInfo-derived cap (same as
+      the non-streamed variant).
+    * The cupy legacy ``cp.random.uniform`` global RNG serialises through a Python-side lock; with 2 streams the lock contention is tiny but observable. Migrating
+      to ``cp.random.Generator`` per stream would remove the lock at the cost of more state.
     """
     import cupy as cp
 
@@ -378,9 +345,7 @@ def mi_direct_gpu_batched_streamed(
         nfailed = 0
 
     confidence = (1.0 - nfailed / nchecked) if nchecked > 0 else 0.0
-    # Same fix as
-    # ``mi_direct_gpu_batched`` above - respect caller's
-    # min_nonzero_confidence; clamp to avoid degenerate auto-reject.
+    # Same fix as ``mi_direct_gpu_batched`` above - respect caller's min_nonzero_confidence; clamp to avoid degenerate auto-reject.
     max_failed = int(npermutations * (1.0 - float(min_nonzero_confidence)))
     if max_failed <= 1:
         max_failed = 1
@@ -449,10 +414,8 @@ def _mi_direct_gpu_batched_streamed_part1(
     freqs_y_gpu = resident_operand(freqs_y, "mi_batched_freqs_y", dtype=_crit_np_dtype())
 
     joint_size = nbins_x * nbins_y
-    # mirror the sibling lookup at L466-475
-    # so this streamed variant adapts to live HW. Pre-fix it open-coded
-    # the same hand-tuned defaults from before kernel_tuning_cache landed
-    # and silently fell behind on non-dev hardware.
+    # mirror the sibling lookup at L466-475 so this streamed variant adapts to live HW. Pre-fix it open-coded the same hand-tuned defaults from before
+    # kernel_tuning_cache landed and silently fell behind on non-dev hardware.
     try:
         from mlframe.feature_selection._benchmarks.kernel_tuning_cache.dispatch import (
             lookup_joint_hist,
@@ -468,15 +431,12 @@ def _mi_direct_gpu_batched_streamed_part1(
     shared_mem_bytes = joint_size * 4 if use_shared_hist else 0
     grid_x = (n + block_size - 1) // block_size
 
-    # B2 fix: ``classes_y_gpu``, ``freqs_x_gpu``, ``freqs_y_gpu`` were just
-    # allocated on the default stream. Non-blocking child streams do NOT
-    # implicitly wait for the default stream's H2D copies, so the first
-    # iter could read garbage. Force a sync before launching child streams.
+    # B2 fix: ``classes_y_gpu``, ``freqs_x_gpu``, ``freqs_y_gpu`` were just allocated on the default stream. Non-blocking child streams do NOT implicitly wait for the
+    # default stream's H2D copies, so the first iter could read garbage. Force a sync before launching child streams.
     cp.cuda.Stream.null.synchronize()
 
-    # FP-consistency gate reference (mirrors the non-streamed twin): reduce the OBSERVED MI via
-    # the same kernel+reduction on the unpermuted y (default stream, before child streams) so the >= gate
-    # compares like-with-like. CPU original_mi stays the RETURNED value.
+    # FP-consistency gate reference (mirrors the non-streamed twin): reduce the OBSERVED MI via the same kernel+reduction on the unpermuted y (default stream, before
+    # child streams) so the >= gate compares like-with-like. CPU original_mi stays the RETURNED value.
     outer_marginals = freqs_x_gpu[:, None] * freqs_y_gpu[None, :]
     outer_safe = cp.where(outer_marginals[None, :, :] > 0, outer_marginals[None, :, :], 1.0)
 
@@ -522,8 +482,7 @@ def _mi_direct_gpu_batched_streamed_part1(
                     (block_size,),
                     (classes_x_gpu, perms_y, joint_counts_batch, np.int32(n), np.int32(nbins_x), np.int32(nbins_y)),
                 )
-            # Same reduction as the gate reference (outer_safe + closure hoisted above); mask the ratio (not
-            # the log) to keep nan/inf out of cp.log entirely.
+            # Same reduction as the gate reference (outer_safe + closure hoisted above); mask the ratio (not the log) to keep nan/inf out of cp.log entirely.
             mi_batch = _mi_from_counts_cupy(cp, joint_counts_batch, n, nbins_x, nbins_y, outer_safe)
             batch_failures.append((mi_batch >= original_mi_gpu).sum())
         iter_idx += 1

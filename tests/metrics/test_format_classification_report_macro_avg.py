@@ -1,7 +1,6 @@
-"""METRICS-5: format_classification_report's macro-avg docstring must accurately describe the actual
-behavior -- it inherits fast_classification_report's default macro_over_present=True (present-classes-
-only), which is what matches sklearn's classification_report, not the deflating
-macro_over_present=False legacy convention the docstring previously claimed."""
+"""METRICS-5: format_classification_report's macro-avg docstring must accurately describe the actual behavior -- it inherits fast_classification_report's default
+macro_over_present=True (present-classes-only), which is what matches sklearn's classification_report, not the deflating macro_over_present=False legacy
+convention the docstring previously claimed."""
 
 from __future__ import annotations
 
@@ -21,9 +20,8 @@ def test_macro_avg_matches_sklearn_present_classes_only():
     y_pred = np.array([0, 1, 1, 1, 0, 0])
 
     ours = format_classification_report(y_true, y_pred, nclasses=3, digits=3)
-    # labels=None (sklearn's default): the label set is inferred from y_true/y_pred, so an absent
-    # class 2 is excluded from the report entirely -- the genuine present-classes-only macro avg,
-    # matching this function's documented macro_over_present=True behavior.
+    # labels=None (sklearn's default): the label set is inferred from y_true/y_pred, so an absent class 2 is excluded from the report entirely -- the genuine
+    # present-classes-only macro avg, matching this function's documented macro_over_present=True behavior.
     sk = classification_report(y_true, y_pred, digits=3, zero_division=0)
 
     our_macro_f1 = float(re.search(r"macro avg\s+[\d.]+\s+[\d.]+\s+([\d.]+)", ours).group(1))

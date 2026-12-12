@@ -1,11 +1,9 @@
 """Unit tests for BorutaShap importance_measure='auto' dispatch.
 
-'auto' runs one cheap noise/overfit probe on (X, y) at fit start and routes to permutation on
-noisy / small-n-per-feature beds and gini on clean / large-n beds. These tests assert: (a) 'auto'
-is a real constructor option stored verbatim, (b) the router picks permutation on a noisy small-n/p
-bed and gini on a clean large-n bed, (c) a full auto fit pins the resolution + diagnostics and runs
-the routed driver, (d) the default stays 'gini' (auto is opt-in), (e) auto forces the held-out split
-only on the permutation branch and only when the user left train_or_test='train'.
+'auto' runs one cheap noise/overfit probe on (X, y) at fit start and routes to permutation on noisy / small-n-per-feature beds and gini on clean / large-n beds.
+These tests assert: (a) 'auto' is a real constructor option stored verbatim, (b) the router picks permutation on a noisy small-n/p bed and gini on a clean
+large-n bed, (c) a full auto fit pins the resolution + diagnostics and runs the routed driver, (d) the default stays 'gini' (auto is opt-in), (e) auto forces
+the held-out split only on the permutation branch and only when the user left train_or_test='train'.
 """
 
 from __future__ import annotations

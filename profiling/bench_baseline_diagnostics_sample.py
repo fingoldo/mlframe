@@ -7,11 +7,8 @@ Default config.sample_n=50_000. Hot path:
     X.iloc[idx].reset_index(drop=True)
     y[idx]
 
-The .choice(replace=False) generates a full O(n) permutation internally
-(numpy uses Fisher-Yates). For sample_n << n / 2, Floyd's algorithm
-generates sample_n uniques in O(sample_n) without touching the full
-n-space. But sample_n=50k of n=100k is HALF -- not sample_n << n. So
-Floyd's may not win.
+The .choice(replace=False) generates a full O(n) permutation internally (numpy uses Fisher-Yates). For sample_n << n / 2, Floyd's algorithm generates sample_n
+uniques in O(sample_n) without touching the full n-space. But sample_n=50k of n=100k is HALF -- not sample_n << n. So Floyd's may not win.
 
 Run: ``python profiling/bench_baseline_diagnostics_sample.py``
 """
@@ -29,8 +26,7 @@ def sample_choice(X, y, sample_n, seed=0):
 
 
 def sample_permutation(X, y, sample_n, seed=0):
-    """Use np.random.permutation + slice -- same complexity but skips
-    the size-check + replace=False guard."""
+    """Use np.random.permutation + slice -- same complexity but skips the size-check + replace=False guard."""
     rng = np.random.default_rng(seed)
     n = len(X)
     idx = rng.permutation(n)[:sample_n]

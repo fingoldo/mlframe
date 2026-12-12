@@ -1,25 +1,19 @@
-"""Business-value integration tests for `preprocessing_extensions` at the
-suite level (`train_mlframe_models_suite`).
+"""Business-value integration tests for `preprocessing_extensions` at the suite level (`train_mlframe_models_suite`).
 
 NOTE: These are regression sensors, not scientific benchmarks. Synthetic data parameters
-are intentionally tuned so that the effect is stably visible across all seeds. If a
-wiring/logic change breaks preprocessing extensions tomorrow, these tests will catch it.
-They do NOT prove the features work on real-world data.
+are intentionally tuned so that the effect is stably visible across all seeds. If a wiring/logic change breaks preprocessing extensions tomorrow, these tests
+will catch it. They do NOT prove the features work on real-world data.
 
 Note on existing coverage:
-  `tests/training/test_preprocessing_extensions.py` already exercises the
-  unit-level `apply_preprocessing_extensions` function (PCA shape, scalers,
-  binarizer, kbins, val/test follow-train, polynomial guard, UMAP missing).
-  Those tests do NOT prove suite-level integration nor the business contract
-  ("metrics in enabled runs stay within >=95% of baseline" + "extension-less
-  path is unchanged"). This file fills that gap.
+  `tests/training/test_preprocessing_extensions.py` already exercises the unit-level `apply_preprocessing_extensions` function (PCA shape, scalers, binarizer,
+  kbins, val/test follow-train, polynomial guard, UMAP missing). Those tests do NOT prove suite-level integration nor the business contract ("metrics in enabled
+  runs stay within >=95% of baseline" + "extension-less path is unchanged"). This file fills that gap.
 
 Plan claim under test:
   - preprocessing_extensions=None preserves the Polars-native fastpath.
   - Enabling extensions wires the shared transformed frame end-to-end.
   - AUROC of the extension-enabled run does not regress >5% vs baseline.
-  - PolynomialFeatures(degree=2) materially helps a linear model on
-    interaction-dependent data.
+  - PolynomialFeatures(degree=2) materially helps a linear model on interaction-dependent data.
 """
 
 from __future__ import annotations
@@ -49,8 +43,7 @@ from .shared import SimpleFeaturesAndTargetsExtractor
 def _extract_auroc(model_entry) -> float | None:
     """Best-effort AUROC extraction from a fitted model entry.
 
-    Tries `metrics['test']` first, then `'val'`, then `'train'`. Looks for
-    keys containing 'auc' (case-insensitive). Returns None if not found.
+    Tries `metrics['test']` first, then `'val'`, then `'train'`. Looks for keys containing 'auc' (case-insensitive). Returns None if not found.
     """
     metrics = getattr(model_entry, "metrics", None)
     if not metrics:
@@ -148,16 +141,14 @@ def test_polynomial_features_lift_on_xor_like_data(tmp_path, seed):
     x2 = rng.standard_normal(n)
     x3 = rng.standard_normal(n) * 0.2  # near-noise
     x4 = rng.standard_normal(n) * 0.2
-    # Pure interaction signal: sign(x1) XOR sign(x2). A linear model on raw
-    # features cannot separate this; polynomial degree=2 (interaction_only)
-    # creates the x1*x2 feature that resolves it.
+    # Pure interaction signal: sign(x1) XOR sign(x2). A linear model on raw features cannot separate this; polynomial degree=2 (interaction_only) creates the x1*x2
+    # feature that resolves it.
     interaction = x1 * x2
     y = (interaction > 0).astype(int)
 
     df = pd.DataFrame({"x1": x1, "x2": x2, "x3": x3, "x4": x4, "target": y})
 
-    # 'linear' is the most interaction-blind model in mlframe_models;
-    # trees handle interactions natively so they wouldn't show the lift.
+    # 'linear' is the most interaction-blind model in mlframe_models; trees handle interactions natively so they wouldn't show the lift.
     auroc_a, _ = _run_suite(df, ["linear"], tmp_path / "A", ext_cfg=None, iters=100)
 
     cfg = PreprocessingExtensionsConfig(
@@ -180,26 +171,19 @@ def test_polynomial_features_lift_on_xor_like_data(tmp_path, seed):
 
 
 # 2026-05-24 root cause + fix:
-# The previously-xfailing TF-IDF wiring bug was actually a pre-screen
-# false positive. apply_preprocessing_extensions DID produce the 50
-# ``text__tfidf_*`` columns correctly (verified via the "[pre-screen]
-# dropped 50 column(s)" log line) but the unsupervised pre-screen at
-# _phase_train_one_target_pre_screen.py:74 dropped every one of them
-# because pd.SparseDtype columns with ``fill_value=NaN`` (the default
-# under ``tfidf_keep_sparse=True``) report ``isna().sum() > 99%`` --
-# the sparse storage of "0 in unfilled cells" was conflated with
-# "mostly null". Fix landed in pre_screen.py: SparseDtype-aware null
-# count walks the sp_values rather than the dense materialisation.
-# Verified: baseline AUROC=0.5111 vs tfidf AUROC=1.0000 (delta=+0.4889
-# on seed=42 -- pure-text signal now reaches the linear model).
+# The previously-xfailing TF-IDF wiring bug was actually a pre-screen false positive. apply_preprocessing_extensions DID produce the 50 ``text__tfidf_*`` columns
+# correctly (verified via the "[pre-screen] dropped 50 column(s)" log line) but the unsupervised pre-screen at _phase_train_one_target_pre_screen.py:74 dropped
+# every one of them because pd.SparseDtype columns with ``fill_value=NaN`` (the default under ``tfidf_keep_sparse=True``) report ``isna().sum() > 99%`` -- the
+# sparse storage of "0 in unfilled cells" was conflated with "mostly null". Fix landed in pre_screen.py: SparseDtype-aware null count walks the sp_values rather
+# than the dense materialisation. Verified: baseline AUROC=0.5111 vs tfidf AUROC=1.0000 (delta=+0.4889 on seed=42 -- pure-text signal now reaches the linear
+# model).
 @pytest.mark.parametrize("seed", [42, 7])
 def test_tfidf_column_path_lifts_auroc(tmp_path, seed):
     """Tfidf column path lifts auroc."""
     pytest.importorskip("sklearn.feature_extraction.text")
     # Pragmatic fix: the baseline run drops the raw text column manually (linear
-    # pipeline cannot consume strings), and the TF-IDF run keeps it and routes
-    # it through `tfidf_columns` + `feature_types_config.text_features` so the
-    # polars-ds preflight skips the column.
+    # pipeline cannot consume strings), and the TF-IDF run keeps it and routes it through `tfidf_columns` + `feature_types_config.text_features` so the polars-ds
+    # preflight skips the column.
     rng = np.random.default_rng(seed)
     n = 1500
     # Numeric features carry weak signal; the strong signal lives in the text.

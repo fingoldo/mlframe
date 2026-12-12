@@ -1,8 +1,7 @@
 """Evaluate test-time-augmentation predictive-uncertainty quality on a held-out frame (Workstream B).
 
-Answers "how good is the TTA uncertainty on val/test?" -- runnable inside the suite where the frames are
-live (ctx.{val,test}_df), stamping only small metrics (never carrying frames on saved models). For a fitted
-regressor it reports: TTA-mean vs single-pass RMSE (does averaging help?) and the correlation between the
+Answers "how good is the TTA uncertainty on val/test?" -- runnable inside the suite where the frames are live (ctx.{val,test}_df), stamping only small metrics
+(never carrying frames on saved models). For a fitted regressor it reports: TTA-mean vs single-pass RMSE (does averaging help?) and the correlation between the
 TTA spread and the actual error (is the spread an informative uncertainty signal?).
 """
 from __future__ import annotations

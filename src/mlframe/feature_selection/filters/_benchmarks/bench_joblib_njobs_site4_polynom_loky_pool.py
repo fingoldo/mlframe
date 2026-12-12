@@ -1,13 +1,9 @@
-"""Measurement-only bench for joblib site 4: ``polynom_pair_fe.py:482``'s loky CPU pool
-running ``_eval_one_pair`` (per-pair Optuna/CMA-ES Hermite polynomial search) via
-``run_polynom_pair_fe``.
+"""Measurement-only bench for joblib site 4: ``polynom_pair_fe.py:482``'s loky CPU pool running ``_eval_one_pair`` (per-pair Optuna/CMA-ES Hermite polynomial
+search) via ``run_polynom_pair_fe``.
 
-Gated by ``_PARALLEL_PAIR_THRESHOLD = 16`` pairs (``polynom_pair_fe.py:433``). Uses the
-default ``fe_optimizer="cupy_kernel"`` is NOT exercised here (GPU); this bench targets the
-CPU-only loky branch as the 7 sites all concern CPU joblib overhead. Sweeps
-``fe_smart_polynom_iters`` (default production value context: docstring
-``_joblib_safe.py:93`` cites "100 trials x 5 restarts x ~11 hard pairs") and n_pairs at/around
-the 16-pair threshold plus a larger pool.
+Gated by ``_PARALLEL_PAIR_THRESHOLD = 16`` pairs (``polynom_pair_fe.py:433``). Uses the default ``fe_optimizer="cupy_kernel"`` is NOT exercised here (GPU); this
+bench targets the CPU-only loky branch as the 7 sites all concern CPU joblib overhead. Sweeps ``fe_smart_polynom_iters`` (default production value context:
+docstring ``_joblib_safe.py:93`` cites "100 trials x 5 restarts x ~11 hard pairs") and n_pairs at/around the 16-pair threshold plus a larger pool.
 
 Run: PYTHONPATH=src python src/mlframe/feature_selection/filters/_benchmarks/bench_joblib_njobs_site4_polynom_loky_pool.py
 """

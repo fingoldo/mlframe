@@ -25,9 +25,8 @@ def _run(n_entities: int, events_per_entity: int, n_values: int, n_calls: int) -
 
 
 def _make_noisy_keys(n_entities: int, events_per_entity: int, seed: int, typo_rate: float = 0.3) -> np.ndarray:
-    """Typo'd string keys, each ``"cust_NNNNNN"`` (11 chars) with only the LAST char perturbable -- matching
-    ``fuzzy_block_prefix_len=10`` below (all but the last char). A fixed-length prefix must actually cover the
-    id's distinguishing digits to keep blocks small; blocking on a short prefix of a zero-padded id (e.g. the
+    """Typo'd string keys, each ``"cust_NNNNNN"`` (11 chars) with only the LAST char perturbable -- matching ``fuzzy_block_prefix_len=10`` below (all but the last
+    char). A fixed-length prefix must actually cover the id's distinguishing digits to keep blocks small; blocking on a short prefix of a zero-padded id (e.g. the
     first 6 of 11 chars) would put ~all entities in one giant block since the leading digits are mostly zero.
     """
     rng = np.random.default_rng(seed)
@@ -66,9 +65,8 @@ if __name__ == "__main__":
         n_rows = n_entities * events_per_entity
         print(f"exact       rows={n_rows:>9,} entities={n_entities:>7,} -> {wall * 1000:9.2f} ms total, {wall / n_calls * 1000:8.3f} ms/call")
 
-    # Fuzzy path pays an extra blocked-pairwise-edit-distance clustering cost on TOP of the exact-match
-    # pipeline above, so it's benched separately -- capped well below the 50k-row exact-match benchmark to
-    # keep this script fast, and sized so effective blocking (see ``_make_noisy_keys``) keeps wall time low.
+    # Fuzzy path pays an extra blocked-pairwise-edit-distance clustering cost on TOP of the exact-match pipeline above, so it's benched separately -- capped well
+    # below the 50k-row exact-match benchmark to keep this script fast, and sized so effective blocking (see ``_make_noisy_keys``) keeps wall time low.
     for n_entities, events_per_entity, n_values, n_calls in [(1_000, 10, 50, 10), (10_000, 10, 200, 3)]:
         t0 = time.perf_counter()
         _run_fuzzy(n_entities, events_per_entity, n_values, n_calls)

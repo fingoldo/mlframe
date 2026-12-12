@@ -1,31 +1,22 @@
-"""Classification-DGP MLP HPT sweep -- extends the regression-only override
-to classification targets.
+"""Classification-DGP MLP HPT sweep -- extends the regression-only override to classification targets.
 
-Companion to ``bench_mlp_robustness_sweep_nonlinear.py``. The earlier
-sweep stack used 100% regression DGPs; the wire-in in
-``_phase_train_one_target_body`` therefore gates the override on
-``_is_regression_target_type``. This bench closes that gap by sweeping
-the same Cartesian HPT space on classification DGPs and identifying the
-cross-DGP min-max winner under log-loss, accuracy, and (for binary)
-ROC AUC.
+Companion to ``bench_mlp_robustness_sweep_nonlinear.py``. The earlier sweep stack used 100% regression DGPs; the wire-in in ``_phase_train_one_target_body``
+therefore gates the override on ``_is_regression_target_type``. This bench closes that gap by sweeping the same Cartesian HPT space on classification DGPs and
+identifying the cross-DGP min-max winner under log-loss, accuracy, and (for binary) ROC AUC.
 
 DGPs
 ----
-- ``linear_binary``: y = (linear_score > median) where linear_score has
-  one dominant feature (alphas=[10, 0.1, 0.1, 0.1, 0.1]).
+- ``linear_binary``: y = (linear_score > median) where linear_score has one dominant feature (alphas=[10, 0.1, 0.1, 0.1, 0.1]).
 - ``interaction_binary``: y = (10*x_dom + 3*x_dom*x_2 > median).
 - ``sinusoidal_binary``: y = (5*sin(x_dom) + 3*x_dom > median).
-- ``linear_multiclass_3``: 3-class via score quantile cuts on the same
-  linear score.
+- ``linear_multiclass_3``: 3-class via score quantile cuts on the same linear score.
 
-Each DGP shifts the dominant feature by drift_z stds at test time, same
-as the regression sweep.
+Each DGP shifts the dominant feature by drift_z stds at test time, same as the regression sweep.
 
 Baseline reference
 ------------------
-Regression used Ridge as the "linear, drift-resilient" baseline. For
-classification the natural baseline is sklearn LogisticRegression. We
-compute ``MLP_log_loss_excess = LogReg_log_loss - MLP_log_loss`` (note
+Regression used Ridge as the "linear, drift-resilient" baseline. For classification the natural baseline is sklearn LogisticRegression. We compute
+``MLP_log_loss_excess = LogReg_log_loss - MLP_log_loss`` (note
 sign: higher MLP_log_loss is worse, so positive excess = MLP underperforms
 LogReg). Same for accuracy / ROC AUC.
 
@@ -70,18 +61,15 @@ if str(_REPO / "src") not in sys.path:
 
 
 N_FEATURES: int = 5
-# Scaled down to keep the sigmoid in its transition region under drift.
-# Regression's [10, 0.1, ...] would shift the linear score by alpha_dom *
-# drift_z stds; at alpha=10, drift_z=10 the score moves by 100, fully
-# saturating sigmoid(score/TEMP) and degenerating one class to 0 in test.
-# alpha_dom=1.0 + drift_z=5 keeps sigmoid argument ~1.67, in transition.
+# Scaled down to keep the sigmoid in its transition region under drift. Regression's [10, 0.1, ...] would shift the linear score by alpha_dom * drift_z stds; at
+# alpha=10, drift_z=10 the score moves by 100, fully saturating sigmoid(score/TEMP) and degenerating one class to 0 in test. alpha_dom=1.0 + drift_z=5 keeps
+# sigmoid argument ~1.67, in transition.
 ALPHAS_DOMINANT = np.array([1.0, 0.1, 0.1, 0.1, 0.1], dtype=np.float64)
 N_TRAIN: int = 2000
 N_TEST: int = 500
 NOISE_STD: float = 1.0
 MLP_MAX_ITER: int = 200
-# Logistic-noise temperature: y ~ Bernoulli(sigmoid(score / TEMP)). Higher
-# = noisier labels = more room for both models to disagree under drift.
+# Logistic-noise temperature: y ~ Bernoulli(sigmoid(score / TEMP)). Higher = noisier labels = more room for both models to disagree under drift.
 LOGISTIC_TEMP: float = 3.0
 
 ALPHA_GRID: tuple[float, ...] = (1e-4, 1e-1, 1.0, 10.0)
@@ -103,18 +91,15 @@ def _sigmoid(z: np.ndarray) -> np.ndarray:
 
 
 def _to_class_logistic(score: np.ndarray, train_scores: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Logistic-noise binarisation. y ~ Bernoulli(sigmoid(score / TEMP)).
-    Unlike the brittle median-threshold approach this keeps both classes
-    populated under heavy drift -- the sigmoid saturates instead of
-    flipping all labels at once."""
+    """Logistic-noise binarisation. y ~ Bernoulli(sigmoid(score / TEMP)). Unlike the brittle median-threshold approach this keeps both classes populated under heavy
+    drift -- the sigmoid saturates instead of flipping all labels at once."""
     p = _sigmoid(score / LOGISTIC_TEMP)
     return (rng.random(p.shape) < p).astype(np.int64)
 
 
 def _to_class_3way_softmax(score: np.ndarray, train_scores: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """3-class via softmax over three score-shifted "logits". Class
-    boundaries shift smoothly with drift instead of all-collapsing to one
-    class once the score crosses a fixed threshold."""
+    """3-class via softmax over three score-shifted "logits". Class boundaries shift smoothly with drift instead of all-collapsing to one class once the score crosses
+    a fixed threshold."""
     train_mean = float(np.mean(train_scores))
     train_std = float(np.std(train_scores)) or 1.0
     logits = np.column_stack([
@@ -182,17 +167,15 @@ def _build_trial(
         X_test[:, 1] += drift_z
     score_train = spec["score"](rng, X_train)
     score_test = spec["score"](rng, X_test)
-    # Logistic / softmax-noise labellers take rng for Bernoulli/categorical
-    # sampling. Production binning is fixed at train time so the label
-    # function references train_scores for normalisation.
+    # Logistic / softmax-noise labellers take rng for Bernoulli/categorical sampling. Production binning is fixed at train time so the label function references
+    # train_scores for normalisation.
     y_train = spec["label"](score_train, score_train, rng)
     y_test = spec["label"](score_test, score_train, rng)
     return X_train, y_train, X_test, y_test, spec["n_classes"]
 
 
 def _safe_log_loss(y_true, y_proba, n_classes):
-    """log_loss with class-label hint so a test set missing a class
-    doesn't raise; clip probs to avoid -inf."""
+    """log_loss with class-label hint so a test set missing a class doesn't raise; clip probs to avoid -inf."""
     labels = list(range(n_classes))
     eps = 1e-15
     p = np.clip(y_proba, eps, 1 - eps)
@@ -200,8 +183,7 @@ def _safe_log_loss(y_true, y_proba, n_classes):
 
 
 def _safe_roc_auc(y_true, y_proba, n_classes):
-    """ROC AUC for binary only. Returns NaN otherwise or if y_true is
-    single-class (which can happen after drift wipes out one class)."""
+    """ROC AUC for binary only. Returns NaN otherwise or if y_true is single-class (which can happen after drift wipes out one class)."""
     if n_classes != 2:
         return float("nan")
     if len(np.unique(y_true)) < 2:
@@ -223,9 +205,7 @@ def _run_one_trial(
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
-        # multinomial-friendly logistic regression with light L2; lbfgs
-        # solver auto-handles binary vs multiclass without the deprecated
-        # multi_class kwarg.
+        # multinomial-friendly logistic regression with light L2; lbfgs solver auto-handles binary vs multiclass without the deprecated multi_class kwarg.
         logreg = LogisticRegression(
             max_iter=500, C=1.0, solver="lbfgs",
         ).fit(X_train_s, y_train)
@@ -252,9 +232,8 @@ def _run_one_trial(
     mlp_acc = float(accuracy_score(y_test, mlp_pred))
     mlp_auc = _safe_roc_auc(y_test, mlp_proba, n_classes)
 
-    # excess_harm positive = MLP underperforms LogReg under this metric.
-    # For log_loss / acc the sign flips (acc: lower MLP is worse, so
-    # excess = logreg_acc - mlp_acc).
+    # excess_harm positive = MLP underperforms LogReg under this metric. For log_loss / acc the sign flips (acc: lower MLP is worse, so excess = logreg_acc -
+    # mlp_acc).
     return {
         "dgp": dgp_name,
         "drift_target": drift_target,
@@ -394,9 +373,8 @@ def _pick_cross_dgp_winner_for_metric(metric, per_dgp_leaderboards):
                     per_dgp[dgp_name] = h
                     cfg = c
                     break
-        # Filter out DGPs where this metric is NaN (e.g. AUC on multiclass)
-        # before computing the cross-DGP min-max so 3-class DGPs don't
-        # disqualify every config under the AUC metric.
+        # Filter out DGPs where this metric is NaN (e.g. AUC on multiclass) before computing the cross-DGP min-max so 3-class DGPs don't disqualify every config under the
+        # AUC metric.
         finite = {n: v for n, v in per_dgp.items() if np.isfinite(v)}
         if len(finite) >= 2:  # need at least 2 DGPs for min-max to mean something
             worst = max(finite.values())

@@ -1,25 +1,16 @@
 """Process-level crash reporting for long training runs.
 
-On Windows, a native C++ ``std::bad_alloc`` / access violation / abort
-inside XGBoost, CatBoost, LightGBM, or numba can bypass Python's
-exception chain and surface as a "Python has stopped working" Windows
-Error Reporting (WER) dialog. That dialog is modal: the Jupyter kernel
-freezes until a human clicks it, and nothing useful reaches the cell
-output.
+On Windows, a native C++ ``std::bad_alloc`` / access violation / abort inside XGBoost, CatBoost, LightGBM, or numba can bypass Python's exception chain and
+surface as a "Python has stopped working" Windows Error Reporting (WER) dialog. That dialog is modal: the Jupyter kernel freezes until a human clicks it, and
+nothing useful reaches the cell output.
 
 This module provides a single-call toggle that:
 
-  1. enables ``faulthandler`` so fatal signals (SIGSEGV, SIGFPE,
-     SIGABRT, SIGBUS, SIGILL) print a Python traceback to stderr
-     *before* the process dies, and
-  2. on Windows only, calls ``SetErrorMode`` to suppress the WER
-     dialog so the kernel exits cleanly with a non-zero exit code
-     instead of hanging on a modal popup.
+  1. enables ``faulthandler`` so fatal signals (SIGSEGV, SIGFPE, SIGABRT, SIGBUS, SIGILL) print a Python traceback to stderr *before* the process dies, and
+  2. on Windows only, calls ``SetErrorMode`` to suppress the WER dialog so the kernel exits cleanly with a non-zero exit code instead of hanging on a modal popup.
 
-``XGBoostError`` / ``CatBoostError`` / etc. that are already thrown as
-Python exceptions are unaffected — they still propagate normally and
-can be caught by ``try/except``. This toggle only fixes the case where
-the native runtime converts the error into an OS-level signal.
+``XGBoostError`` / ``CatBoostError`` / etc. that are already thrown as Python exceptions are unaffected — they still propagate normally and can be caught by
+``try/except``. This toggle only fixes the case where the native runtime converts the error into an OS-level signal.
 """
 from __future__ import annotations
 
@@ -31,8 +22,7 @@ import sys
 logger = logging.getLogger(__name__)
 
 
-# Guard so repeated calls are cheap and idempotent (users frequently
-# re-invoke train_mlframe_models_suite in the same process).
+# Guard so repeated calls are cheap and idempotent (users frequently re-invoke train_mlframe_models_suite in the same process).
 _ENABLED: bool = False
 
 
@@ -42,12 +32,9 @@ def enable_crash_reporting(file: TextIO | None = None, all_threads: bool = True,
     Parameters
     ----------
     file : file-like, optional
-        Where faulthandler writes the traceback. Defaults to
-        ``sys.stderr`` which is what Jupyter shows in cell output.
+        Where faulthandler writes the traceback. Defaults to ``sys.stderr`` which is what Jupyter shows in cell output.
     all_threads : bool, default True
-        If True, dump tracebacks of all threads on a fatal signal —
-        useful when the crash originates in an OpenMP worker thread
-        (XGBoost, CatBoost, numba all use OMP).
+        If True, dump tracebacks of all threads on a fatal signal — useful when the crash originates in an OpenMP worker thread (XGBoost, CatBoost, numba all use OMP).
 
     crash_dir : str, optional
         Directory for the persistent faulthandler file (default: MLFRAME_CRASH_LOG_DIR, else the log file's directory,
@@ -58,9 +45,7 @@ def enable_crash_reporting(file: TextIO | None = None, all_threads: bool = True,
     Returns
     -------
     bool
-        True if fully enabled on this platform, False if a step failed
-        (the call never raises — a failure to enable crash reporting
-        must not break training).
+        True if fully enabled on this platform, False if a step failed (the call never raises — a failure to enable crash reporting must not break training).
     """
     global _ENABLED
     if _ENABLED:
@@ -68,11 +53,8 @@ def enable_crash_reporting(file: TextIO | None = None, all_threads: bool = True,
 
     ok = True
 
-    # Step 1: faulthandler. Jupyter wraps sys.stderr in an OutStream
-    # object that has no .fileno() — faulthandler needs a real OS file
-    # descriptor, so we must check for one and fall back to the
-    # process-level stderr fd (2) otherwise. On a real terminal
-    # sys.stderr.fileno() returns 2 anyway, so no regression.
+    # Step 1: faulthandler. Jupyter wraps sys.stderr in an OutStream object that has no .fileno() — faulthandler needs a real OS file descriptor, so we must check for
+    # one and fall back to the process-level stderr fd (2) otherwise. On a real terminal sys.stderr.fileno() returns 2 anyway, so no regression.
     try:
         import faulthandler, io
         stream = file if file is not None else sys.stderr
@@ -80,9 +62,7 @@ def enable_crash_reporting(file: TextIO | None = None, all_threads: bool = True,
             stream.fileno()
             faulthandler.enable(file=stream, all_threads=all_threads)
         except (io.UnsupportedOperation, AttributeError, OSError):
-            # Jupyter path: write directly to the OS stderr fd (2).
-            # The traceback still lands in the notebook cell output
-            # because Jupyter captures fd 2.
+            # Jupyter path: write directly to the OS stderr fd (2). The traceback still lands in the notebook cell output because Jupyter captures fd 2.
             faulthandler.enable(file=2, all_threads=all_threads)
     except Exception as e:  # best-effort: escalated via the returned ok=False sentinel below
         logger.warning("faulthandler.enable() failed: %s", e)
@@ -106,9 +86,8 @@ def enable_crash_reporting(file: TextIO | None = None, all_threads: bool = True,
             logger.warning("SetErrorMode() failed: %s", e)
             ok = False
 
-    # A native crash / OOM kill / paging-file exhaustion otherwise leaves nothing in the log file: faulthandler above only
-    # reaches stderr. With no explicit ``file``, re-point faulthandler at a persistent file next to the log and add the
-    # exception hooks, exit line and heartbeat (see crash_diagnostics).
+    # A native crash / OOM kill / paging-file exhaustion otherwise leaves nothing in the log file: faulthandler above only reaches stderr. With no explicit ``file``,
+    # re-point faulthandler at a persistent file next to the log and add the exception hooks, exit line and heartbeat (see crash_diagnostics).
     try:
         from .crash_diagnostics import install_crash_diagnostics, install_exception_hooks, register_atexit, start_heartbeat
 

@@ -1,11 +1,9 @@
 """Tests for multiclass classification support (target_type=MULTICLASS_CLASSIFICATION).
 
-Phase A foundation tests — verify the dispatch helpers (`_canonical_predict_proba_shape`,
-`_predict_from_probs`, `_classif_objective_kwargs`), TargetTypes helper properties,
-and per-strategy native multiclass dispatch (CB, XGB, LGB).
+Phase A foundation tests — verify the dispatch helpers (`_canonical_predict_proba_shape`, `_predict_from_probs`, `_classif_objective_kwargs`), TargetTypes
+helper properties, and per-strategy native multiclass dispatch (CB, XGB, LGB).
 
-End-to-end suite tests live in test_multiclass_classification_e2e.py once the
-plumbing is wired through `train_mlframe_models_suite`.
+End-to-end suite tests live in test_multiclass_classification_e2e.py once the plumbing is wired through `train_mlframe_models_suite`.
 """
 
 from __future__ import annotations
@@ -34,8 +32,7 @@ from mlframe.training.strategies import (
 )
 
 # ---------------------------------------------------------------------------
-# TargetTypes helpers — guards the 8 call-sites that previously hardcoded
-# `target_type == BINARY_CLASSIFICATION`.
+# TargetTypes helpers — guards the 8 call-sites that previously hardcoded `target_type == BINARY_CLASSIFICATION`.
 # ---------------------------------------------------------------------------
 
 
@@ -55,12 +52,9 @@ def test_target_types_is_classification_predicates():
 
 
 def test_target_types_mutual_exclusion():
-    """Exactly one of {is_binary, is_regression, is_multi_target_regression,
-    is_multiclass, is_multilabel, is_ranking, is_quantile} must be True for
-    every TargetTypes value -- the top-level role flags partition the enum.
-    ``is_multi_target_regression`` was added alongside MULTI_TARGET_REGRESSION
-    (output shape (N, K)); ``is_regression`` stays narrow (single-target only)
-    so existing single-target gates keep firing correctly."""
+    """Exactly one of {is_binary, is_regression, is_multi_target_regression, is_multiclass, is_multilabel, is_ranking, is_quantile} must be True for every TargetTypes
+    value -- the top-level role flags partition the enum. ``is_multi_target_regression`` was added alongside MULTI_TARGET_REGRESSION (output shape (N, K));
+    ``is_regression`` stays narrow (single-target only) so existing single-target gates keep firing correctly."""
     for tt in TargetTypes:
         flags = [tt.is_binary, tt.is_regression, tt.is_multi_target_regression, tt.is_multiclass, tt.is_multilabel, tt.is_ranking, tt.is_quantile]
         assert sum(flags) == 1, f"{tt!r}: expected exactly 1 flag True, got {flags}"
@@ -102,8 +96,7 @@ def test_canonical_list_multioutput_to_NK():
 
 
 def test_canonical_constant_label_column_emits_zeros():
-    """When a per-label estimator's predict_proba returns (N, 1) (constant
-    label, only class 0 in training), canonicalizer must emit zeros not crash."""
+    """When a per-label estimator's predict_proba returns (N, 1) (constant label, only class 0 in training), canonicalizer must emit zeros not crash."""
     per_label = [
         np.array([[0.7, 0.3], [0.4, 0.6]]),  # normal binary
         np.array([[1.0], [1.0]]),  # constant — only class 0
@@ -198,8 +191,7 @@ def test_classif_kwargs_binary(flavor, expected):
         ("xgboost", {"objective", "num_class"}),
         ("lightgbm", {"objective", "num_class"}),
         ("hgb", set()),
-        # ``multi_class`` kwarg was removed in sklearn 1.8 (LogisticRegression
-        # auto-detects multi-class from y since 1.5); only ``solver`` remains.
+        # ``multi_class`` kwarg was removed in sklearn 1.8 (LogisticRegression auto-detects multi-class from y since 1.5); only ``solver`` remains.
         ("linear", {"solver"}),
     ],
 )

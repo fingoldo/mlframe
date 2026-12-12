@@ -1,46 +1,34 @@
-"""Two-tier information-theoretic gates for the recipe-emitting FE mechanisms
-(Layer 91, 2026-06-01).
+"""Two-tier information-theoretic gates for the recipe-emitting FE mechanisms (Layer 91, 2026-06-01).
 
-Four FE mechanisms emit engineered columns from a per-source / per-pair /
-per-group enumeration with NO relevance gate of their own:
+Four FE mechanisms emit engineered columns from a per-source / per-pair / per-group enumeration with NO relevance gate of their own:
 
 * Layer 33 K-fold target encoding (``_target_encoding_fe``)
 * Layer 34 count / frequency / cat-num residual (``_count_freq_interaction_fe``)
 * Layer 37 missingness indicator / count / pattern (``_missingness_fe``)
 * Layer 38 ratio / grouped-delta / lagged-diff (``_ratio_delta_fe``)
 
-Their pools grow combinatorially: 50 categorical columns -> 50 count-encoded
-columns, p numeric columns -> p*(p-1) ratio columns, and so on. Every emitted
-column then flows into MRMR's relevance / redundancy screen, inflating its
-work and (on small n) admitting noise survivors. This module adds two
-independent gates the wrappers / MRMR.fit opt into.
+Their pools grow combinatorially: 50 categorical columns -> 50 count-encoded columns, p numeric columns -> p*(p-1) ratio columns, and so on. Every emitted
+column then flows into MRMR's relevance / redundancy screen, inflating its work and (on small n) admitting noise survivors. This module adds two independent
+gates the wrappers / MRMR.fit opt into.
 
 Tier 1 - LOCAL MI FLOOR (cheap, per-mechanism)
 -----------------------------------------------
-``local_mi_gate`` scores every freshly-emitted engineered column by plug-in
-``MI(candidate; y)`` (reusing ``_orthogonal_univariate_fe._mi_classif_batch``)
-and drops any whose MI falls below a noise floor. The floor is anchored on the
-RAW baseline MI distribution (median + ``mad_mult`` * MAD of the raw columns'
-MI), NOT on the engineered columns - the Layer 90 lesson: an engineered-pool-
-relative floor moves with the pool and lets a pool of uniformly-weak columns
-set its own low bar. After flooring, the top-``top_k`` survivors by MI are
-kept (bounding the pool even when many columns clear the floor).
+``local_mi_gate`` scores every freshly-emitted engineered column by plug-in ``MI(candidate; y)`` (reusing ``_orthogonal_univariate_fe._mi_classif_batch``) and
+drops any whose MI falls below a noise floor. The floor is anchored on the RAW baseline MI distribution (median + ``mad_mult`` * MAD of the raw columns' MI),
+NOT on the engineered columns - the Layer 90 lesson: an engineered-pool-relative floor moves with the pool and lets a pool of uniformly-weak columns set its own
+low bar. After flooring, the top-``top_k`` survivors by MI are kept (bounding the pool even when many columns clear the floor).
 
 Tier 2 - UNIFIED SECOND-PASS CMI GATE (cross-mechanism)
 --------------------------------------------------------
-``unified_second_pass_gate`` runs a greedy conditional-MI selection over ALL
-engineered columns (regardless of which mechanism emitted them), conditioning
-on a running support that starts from the raw signal. An engineered column is
+``unified_second_pass_gate`` runs a greedy conditional-MI selection over ALL engineered columns (regardless of which mechanism emitted them), conditioning on a
+running support that starts from the raw signal. An engineered column is
 dropped when ``CMI(col; y | already_selected) < threshold`` - i.e. it adds no
-new information beyond what raw columns + earlier-selected engineered columns
-already carry. This catches CROSS-mechanism redundancy that no single
-mechanism's local gate can see: ``count(cat_a)`` and ``freq(cat_a)`` are an
-affine transform of each other (identical bin pattern), so once one is seated
-the other's CMI collapses to ~0 and it is dropped.
+new information beyond what raw columns + earlier-selected engineered columns already carry. This catches CROSS-mechanism redundancy that no single mechanism's
+local gate can see: ``count(cat_a)`` and ``freq(cat_a)`` are an affine transform of each other (identical bin pattern), so once one is seated the other's CMI
+collapses to ~0 and it is dropped.
 
-Both gates are pure functions of (engineered X, y, raw column names). They
-return the SUBSET of engineered column names to KEEP; the caller drops the
-rest. They never reference y at transform time (they run only at fit).
+Both gates are pure functions of (engineered X, y, raw column names). They return the SUBSET of engineered column names to KEEP; the caller drops the rest. They
+never reference y at transform time (they run only at fit).
 """
 
 from __future__ import annotations
@@ -77,23 +65,19 @@ __all__ = [
 
 
 _COERCE_Y_MEMO: dict = {}
-# This and _RAW_MI_FLOOR_MEMO below used the unlocked
-# `if len(cache) > N: cache.pop(next(iter(cache)))` eviction idiom - the exact race class the codebase
-# already fixed elsewhere (_MRMR_FIT_CACHE_LOCK in _fit_impl_core.py, _fe_family_timing.py's _LOCK) for
-# concurrent MRMR.fit() calls (multi-target discovery, service workers), a documented supported pattern.
-# Two threads racing the same eviction step could both resolve next(iter(cache)) to the same key, one
-# pops it, the second's pop on the now-missing key raises KeyError uncaught out of these FE gate calls.
+# This and _RAW_MI_FLOOR_MEMO below used the unlocked `if len(cache) > N: cache.pop(next(iter(cache)))` eviction idiom - the exact race class the codebase already
+# fixed elsewhere (_MRMR_FIT_CACHE_LOCK in _fit_impl_core.py, _fe_family_timing.py's _LOCK) for concurrent MRMR.fit() calls (multi-target discovery, service
+# workers), a documented supported pattern. Two threads racing the same eviction step could both resolve next(iter(cache)) to the same key, one pops it, the
+# second's pop on the now-missing key raises KeyError uncaught out of these FE gate calls.
 _FE_GATE_MEMO_LOCK = threading.Lock()
 
 
 def _coerce_y_classes(y) -> np.ndarray:
-    """Promote y to a dense int64 class array (binary / multiclass). Continuous
-    y is quantile-binned into 10 bins so the plug-in classification MI estimator
-    still applies (mirrors the Layer 60 ``score_candidates_by_cmi`` contract).
+    """Promote y to a dense int64 class array (binary / multiclass). Continuous y is quantile-binned into 10 bins so the plug-in classification MI estimator still
+    applies (mirrors the Layer 60 ``score_candidates_by_cmi`` contract).
 
-    Content-memoised wrapper: y is a fit-constant coerced by several independent gates per fit, each paying a
-    full-n ``np.unique`` sort / quantile bin. The content-signature hash is ~20x cheaper than the sort; a COPY
-    of the cached result is returned so a mutating caller cannot poison the cache. Bounded FIFO."""
+    Content-memoised wrapper: y is a fit-constant coerced by several independent gates per fit, each paying a full-n ``np.unique`` sort / quantile bin. The
+    content-signature hash is ~20x cheaper than the sort; a COPY of the cached result is returned so a mutating caller cannot poison the cache. Bounded FIFO."""
     y_arr = np.asarray(y)
     _key = None
     try:
@@ -116,9 +100,8 @@ def _coerce_y_classes(y) -> np.ndarray:
 
 
 def _coerce_y_classes_impl(y_arr: np.ndarray) -> np.ndarray:
-    """Uncached coercion body for ``_coerce_y_classes``: integer/bool y is factorised to dense 0..k-1
-    codes, low-cardinality float y (<=FEW_CLASSES_MAX uniques) is treated as already-categorical, and genuinely
-    continuous float y is quantile-binned into 10 bins so the plug-in classification MI estimator applies."""
+    """Uncached coercion body for ``_coerce_y_classes``: integer/bool y is factorised to dense 0..k-1 codes, low-cardinality float y (<=FEW_CLASSES_MAX uniques) is
+    treated as already-categorical, and genuinely continuous float y is quantile-binned into 10 bins so the plug-in classification MI estimator applies."""
     if np.issubdtype(y_arr.dtype, np.integer) or y_arr.dtype == bool:
         _, y_bin = np.unique(y_arr.astype(np.int64), return_inverse=True)
         return y_bin.astype(np.int64)
@@ -131,10 +114,9 @@ def _coerce_y_classes_impl(y_arr: np.ndarray) -> np.ndarray:
         from ._mi_greedy_cmi_fe import _quantile_bin
 
         return _quantile_bin(y_arr, nbins=10, host_only=True)
-    # bench-attempt-rejected (2026-06-11, wave-2 W8 "extreme-imbalance / tiny-n target-binning
-    # guard"): hypothesis was that equi-frequency TARGET binning silently yields a single-class
-    # degenerate bin under rare<<1% / n<200 y, corrupting MI -> unstable rare-feature ranking, and
-    # that a merge-degenerate-bins + coarser-nbins fallback would stabilise it. FALSIFIED:
+    # bench-attempt-rejected (2026-06-11, wave-2 W8 "extreme-imbalance / tiny-n target-binning guard"): hypothesis was that equi-frequency TARGET binning silently
+    # yields a single-class degenerate bin under rare<<1% / n<200 y, corrupting MI -> unstable rare-feature ranking, and that a merge-degenerate-bins + coarser-nbins
+    # fallback would stabilise it. FALSIFIED:
     #   * Classification rare-1% (n=150, ~1.5 positives): y is integer -> the factorize branch above,
     #     never _quantile_bin, so a degenerate target bin CANNOT form on the classification path.
     #   * Regression continuous y: _quantile_bin already drops duplicate quantile edges via
@@ -153,19 +135,17 @@ def _coerce_y_classes_impl(y_arr: np.ndarray) -> np.ndarray:
     return cast("np.ndarray", y_bin.astype(np.int64))
 
 
-# bench-attempt-rejected (2026-06-11, / frontier-idea-3 "leave-candidate-out
-# noise floor"): the hypothesis was that ``median(pool) + 3.5*1.4826*MAD(pool)`` self-gates
-# a LONE strong signal (signal pooled into med/MAD lifts the floor above itself), fixable by
-# computing med/MAD leave-candidate-out or upper-trimmed. FALSIFIED by 300k-draw Monte Carlo:
+# bench-attempt-rejected (2026-06-11, / frontier-idea-3 "leave-candidate-out noise floor"): the hypothesis was that ``median(pool) + 3.5*1.4826*MAD(pool)``
+# self-gates a LONE strong signal (signal pooled into med/MAD lifts the floor above itself), fixable by computing med/MAD leave-candidate-out or upper-trimmed.
+# FALSIFIED by 300k-draw Monte Carlo:
 #   * median/MAD is already robust to a single outlier, so the self-gating bug fires in only
 #     ~10% of signal pools and there it is driven by WIDE NOISE spread, not signal self-pooling.
 #   * upper-trim (cap 10%) fixed 50.2% of bug cases; true per-candidate LOO only 39.6%.
 #   * BOTH catastrophically REGRESS the all-noise case: removing the top / held-out value lowers
 #     the median while barely moving MAD, so the floor drops below the remaining noise band ->
 #     all-noise leak rose classic 13575 -> trim 36741 / LOO 29619 (~2-3x more noise admitted).
-# Net: attacks the wrong term and admits noise. Keep the pooled median+MAD floor as-is. Do not
-# re-attempt LOO/trim on the noise floor; a real fix for the rare wide-noise miss would target
-# the SIGMA threshold or an absolute-MI anchor, not the pooling of the candidate.
+# Net: attacks the wrong term and admits noise. Keep the pooled median+MAD floor as-is. Do not re-attempt LOO/trim on the noise floor; a real fix for the rare
+# wide-noise miss would target the SIGMA threshold or an absolute-MI anchor, not the pooling of the candidate.
 
 
 _RAW_MI_FLOOR_MEMO: dict[tuple, float] = {}
@@ -208,8 +188,7 @@ def _floor_from_raw_mi(raw_mi: np.ndarray, n_rows: int, nbins: int, y_bin: np.nd
     _null_floor = _null_mi_floor(int(n_rows), int(nbins), count_distinct_int(y_bin))
     med = float(np.median(raw_mi))
     mad = float(np.median(np.abs(raw_mi - med)))
-    # MAD scaled to a std-equivalent (1.4826) so ``mad_mult`` reads like a
-    # sigma multiplier on a roughly-normal raw-MI distribution.
+    # MAD scaled to a std-equivalent (1.4826) so ``mad_mult`` reads like a sigma multiplier on a roughly-normal raw-MI distribution.
     _est = med + float(mad_mult) * 1.4826 * mad
     # Median + MAD of a handful of columns is erratic (on four raw columns it landed above the strongest one; with one more noise column it dropped
     # 15x), so it is bounded on both sides: never above the strongest raw column's MI (a "noise floor" over every real column is outside the scale
@@ -251,7 +230,8 @@ def _numeric_rows(raw_X: Any, num_cols: Sequence[str]) -> np.ndarray:
 
 def _row_sample_of_columns(raw_X: Any, num_cols: list, step: int, dtype: Any) -> np.ndarray:
     """``(k, rows)``: every ``step``-th row of each column of ``num_cols`` at ``dtype``. Columns that are views of one C-ordered ``(n, p)`` matrix (a frame built from an array) are read as one strided row
-    slice of that matrix, where a strided slice of each column touched a cache line an element (0.27 s for 1000 columns of 100000 rows, seven times a fit); the values are those of the per-column slices."""
+    slice of that matrix, where a strided slice of each column touched a cache line an element (0.27 s for 1000 columns of 100000 rows, seven times a fit); the values are those of the per-column slices.
+    """
     from ._fast_host_ops import _column_in_matrix
 
     raws = [np.asarray(fe_column_values(raw_X, c)) for c in num_cols]
@@ -281,22 +261,18 @@ def raw_mi_noise_floor(
     mad_mult: float = 3.5,
     columns: Optional[Sequence[str]] = None,
 ) -> float:
-    """Noise floor = ``median(raw_mi) + mad_mult * MAD(raw_mi)`` over the
-    numeric raw columns' marginal ``MI(col; y)``.
+    """Noise floor = ``median(raw_mi) + mad_mult * MAD(raw_mi)`` over the numeric raw columns' marginal ``MI(col; y)``.
 
     Anchoring on the RAW distribution (not the engineered pool) is the Layer 90
     lesson: an engineered-pool floor drifts with the pool, so a pool of
-    uniformly weak engineered columns sets its own low bar and lets noise
-    through. The raw distribution is a stable reference for "what an
-    uninformative-to-weak column's MI looks like on this y at this n".
+    uniformly weak engineered columns sets its own low bar and lets noise through. The raw distribution is a stable reference for "what an uninformative-to-weak
+    column's MI looks like on this y at this n".
 
-    Returns 0.0 when there are no usable numeric raw columns (degenerate: the
-    caller then keeps everything that clears 0, i.e. any column with MI > 0).
+    Returns 0.0 when there are no usable numeric raw columns (degenerate: the caller then keeps everything that clears 0, i.e. any column with MI > 0).
 
-    Content-memoised (same pattern as ``_coerce_y_classes``): ``raw_X``/``y`` are fit-constant and
-    several independent FE gates call this within one fit, each paying the full ``_mi_classif_batch``
-    scan over the raw numeric columns. Keyed on a cheap content hash instead of the recompute; bounded
-    FIFO. Unlike ``_coerce_y_classes`` the return value is an immutable float, so no defensive copy.
+    Content-memoised (same pattern as ``_coerce_y_classes``): ``raw_X``/``y`` are fit-constant and several independent FE gates call this within one fit, each
+    paying the full ``_mi_classif_batch`` scan over the raw numeric columns. Keyed on a cheap content hash instead of the recompute; bounded FIFO. Unlike
+    ``_coerce_y_classes`` the return value is an immutable float, so no defensive copy.
     """
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
@@ -357,12 +333,10 @@ def raw_mi_noise_floor(
             _hit = _RAW_MI_FLOOR_MEMO.get(_key)
             if _hit is not None:
                 return _hit
-        # Class-B :311 collapse: under STRICT-residency ``_mi_classif_batch(arr)`` already routes
-        # through the resident plug-in but re-uploads this FIT-CONSTANT raw matrix fresh at _orth_mi_backends:311.
-        # The matrix is the raw numeric columns verbatim (a pure baseline, re-scored across the fit), so route it
-        # through the resident-operand cache -> uploaded ONCE. Same percentile-edge resident estimator the host
-        # STRICT path uses -> byte-identical per-column MI -> byte-identical median+MAD floor. None on any cupy
-        # failure / non-strict -> the EXACT host scorer below (byte-identical default path untouched).
+        # Class-B :311 collapse: under STRICT-residency ``_mi_classif_batch(arr)`` already routes through the resident plug-in but re-uploads this FIT-CONSTANT raw matrix
+        # fresh at _orth_mi_backends:311. The matrix is the raw numeric columns verbatim (a pure baseline, re-scored across the fit), so route it through the
+        # resident-operand cache -> uploaded ONCE. Same percentile-edge resident estimator the host STRICT path uses -> byte-identical per-column MI -> byte-identical
+        # median+MAD floor. None on any cupy failure / non-strict -> the EXACT host scorer below (byte-identical default path untouched).
         from ._numba_utils import rows_to_columns
         from ._fe_frame_device_store import register_matrix
         from ._resident_raw_mi import resident_raw_baseline_mi
@@ -415,9 +389,8 @@ def local_gate_permutations(n_rows: int) -> "list[np.ndarray]":
 def select_above_floor(cand_cols: Sequence[str], cand_mi: np.ndarray, floor: float, reject_sink: Optional[Callable[..., None]], top_k: Optional[int]) -> list[str]:
     """The columns whose MI clears ``floor``, by descending MI, at most ``top_k`` of them (no cap when ``top_k`` is None / <= 0); every column that does not clear it goes to ``reject_sink``."""
     scored = [(col, float(cand_mi[j])) for j, col in enumerate(cand_cols) if np.isfinite(cand_mi[j]) and cand_mi[j] >= floor]
-    # W6 (class-closure): record every candidate the shared abs-MAD noise floor
-    # kills (raw_mi_noise_floor = med+k*MAD). Pure-record; the kept set is
-    # computed independently above so selection is byte-identical.
+    # W6 (class-closure): record every candidate the shared abs-MAD noise floor kills (raw_mi_noise_floor = med+k*MAD). Pure-record; the kept set is computed
+    # independently above so selection is byte-identical.
     if reject_sink is not None:
         for j, col in enumerate(cand_cols):
             _mi = cand_mi[j]
@@ -461,14 +434,10 @@ def local_mi_gate(
 
     ``raw_columns`` restricts the floor's reference to those columns of ``raw_X`` without the caller building a sub-frame.
 
-    A column is kept when ``MI(col; y) >= floor`` where ``floor`` is the
-    ``raw_mi_noise_floor`` of ``raw_X`` (or the explicit ``floor`` argument).
-    Survivors are then ranked by MI and the top-``top_k`` retained (no cap when
-    ``top_k`` is None / <= 0). Column order in the returned list follows
-    descending MI.
+    A column is kept when ``MI(col; y) >= floor`` where ``floor`` is the ``raw_mi_noise_floor`` of ``raw_X`` (or the explicit ``floor`` argument). Survivors are
+    then ranked by MI and the top-``top_k`` retained (no cap when ``top_k`` is None / <= 0). Column order in the returned list follows descending MI.
 
-    Non-numeric engineered columns (should not occur - every emitter produces
-    numeric output) are dropped defensively.
+    Non-numeric engineered columns (should not occur - every emitter produces numeric output) are dropped defensively.
     """
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
@@ -491,14 +460,12 @@ def local_mi_gate(
             gate.score_batch(enc_df[block])
         return gate.finalize()[0]
     arr = enc_df[cand_cols].to_numpy(dtype=_crit_np_dtype())
-    # NOTE (device-born gate): unlike the CONDITIONAL gate (whose tau-grid candidates are derived
-    # from a few RESIDENT operand columns and so can be built device-born, collapsing the host matrix upload),
-    # ``local_mi_gate``'s candidates ARE the engineered ``enc_df`` block - arbitrary per-call columns with no
-    # cacheable operand basis. Its single ``cp.asarray`` upload under the STRICT resident ``_mi_classif_batch``
-    # is therefore irreducible (the matrix must reach the device once). Routing it through a separate resident
-    # wrapper only RELOCATES the same one-shot upload without collapsing it, so this path stays on the exact
-    # host ``_mi_classif_batch`` (byte-identical; the STRICT branch inside already uploads once + caches y).
-    # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
+    # NOTE (device-born gate): unlike the CONDITIONAL gate (whose tau-grid candidates are derived from a few RESIDENT operand columns and so can be built device-born,
+    # collapsing the host matrix upload), ``local_mi_gate``'s candidates ARE the engineered ``enc_df`` block - arbitrary per-call columns with no cacheable operand
+    # basis. Its single ``cp.asarray`` upload under the STRICT resident ``_mi_classif_batch`` is therefore irreducible (the matrix must reach the device once).
+    # Routing it through a separate resident wrapper only RELOCATES the same one-shot upload without collapsing it, so this path stays on the exact host
+    # ``_mi_classif_batch`` (byte-identical; the STRICT branch inside already uploads once + caches y). Intentional float64: statistic vector (MI / null max / p-value
+    # inputs), exact permutation ties
     from ._hermite_fe_mi import column_mi_memo_disabled
 
     with column_mi_memo_disabled():  # a family's candidates are new columns: no memo hit, only the fingerprint pass
@@ -537,20 +504,15 @@ def unified_second_pass_gate(
     """Tier-2 unified second-pass CMI gate over ALL engineered columns.
 
     Greedily seats engineered columns by ``CMI(col; y | running_support)``.
-    The running support is seeded with the top-``seed_raw_cols_count`` RAW
-    numeric columns by marginal MI (the "raw signal" the engineered pool must
-    beat), then grows by each seated engineered winner. A column is dropped
-    when its best CMI over the current support is ``< min_cmi_gain`` - it adds
-    no new information beyond raw + already-seated engineered columns.
+    The running support is seeded with the top-``seed_raw_cols_count`` RAW numeric columns by marginal MI (the "raw signal" the engineered pool must beat), then
+    grows by each seated engineered winner. A column is dropped when its best CMI over the current support is ``< min_cmi_gain`` - it adds no new information beyond
+    raw + already-seated engineered columns.
 
-    This catches CROSS-mechanism redundancy: ``count(cat_a)`` and ``freq(cat_a)``
-    have identical equi-frequency bin patterns, so once one is seated the
-    other's CMI collapses to ~0 and it is dropped, even though each mechanism's
-    own local gate would keep both.
+    This catches CROSS-mechanism redundancy: ``count(cat_a)`` and ``freq(cat_a)`` have identical equi-frequency bin patterns, so once one is seated the other's CMI
+    collapses to ~0 and it is dropped, even though each mechanism's own local gate would keep both.
 
-    Bin-pattern dedup: a candidate whose quantile-bin fingerprint matches an
-    already-seated winner is skipped outright (its CMI is identically zero given
-    the seated column, but the explicit skip avoids float ties admitting it).
+    Bin-pattern dedup: a candidate whose quantile-bin fingerprint matches an already-seated winner is skipped outright (its CMI is identically zero given the seated
+    column, but the explicit skip avoids float ties admitting it).
 
     Parameters
     ----------
@@ -558,21 +520,18 @@ def unified_second_pass_gate(
         Frame containing both the raw and the engineered columns.
     y : array-like
     raw_cols : sequence of str
-        Raw (non-engineered) column names; the conditioning seed is drawn from
-        their numeric subset.
+        Raw (non-engineered) column names; the conditioning seed is drawn from their numeric subset.
     engineered_cols : sequence of str
         Engineered column names to gate. Only these are eligible to be kept.
     max_keep : int or None
-        Hard cap on the number of engineered columns kept. None = no cap
-        (greedy still stops when no candidate clears ``min_cmi_gain``).
+        Hard cap on the number of engineered columns kept. None = no cap (greedy still stops when no candidate clears ``min_cmi_gain``).
     min_cmi_gain : float
         Minimum CMI a candidate must add over the current support to be seated.
     nbins : int
         Equi-frequency bins per column.
     seed_raw_cols_count : int
-        Number of top-marginal-MI raw numeric columns folded into the initial
-        conditioning support. 0 = start with empty support (pure marginal MI
-        ranking at the first step).
+        Number of top-marginal-MI raw numeric columns folded into the initial conditioning support. 0 = start with empty support (pure marginal MI ranking at the first
+        step).
 
     Returns
     -------
@@ -589,8 +548,7 @@ def unified_second_pass_gate(
         return []
     y_bin = _coerce_y_classes(y)
 
-    # Seed the conditioning support with the top-N raw numeric columns by
-    # marginal MI - the "raw signal" the engineered pool must add to.
+    # Seed the conditioning support with the top-N raw numeric columns by marginal MI - the "raw signal" the engineered pool must add to.
     raw_num = [c for c in raw_cols if c in X_with_all_engineered.columns and pd.api.types.is_numeric_dtype(X_with_all_engineered[c])]
     z_joint: Optional[np.ndarray] = None
     frag_cap = max(2, int(y_bin.size) // 5)
@@ -610,8 +568,7 @@ def unified_second_pass_gate(
             if int(np.unique(candidate_joint).size) <= frag_cap:
                 z_joint = candidate_joint
 
-    # Pre-bin every engineered candidate + fingerprint for monotone-equivalence
-    # dedup against seated winners.
+    # Pre-bin every engineered candidate + fingerprint for monotone-equivalence dedup against seated winners.
     cand_bins: dict[str, np.ndarray] = {c: _quantile_bin(X_with_all_engineered[c].to_numpy(), nbins=nbins) for c in eng}
     cand_fp: dict[str, bytes] = {c: cand_bins[c].tobytes() for c in eng}
 
@@ -635,9 +592,8 @@ def unified_second_pass_gate(
         winners.append(best_name)
         winner_fps.add(cand_fp[best_name])
         remaining.discard(best_name)
-        # Fold the winner into Z (under the fragmentation cap) so the next CMI
-        # measures the gain ON TOP OF this column - this is what drops the
-        # cross-mechanism redundant siblings.
+        # Fold the winner into Z (under the fragmentation cap) so the next CMI measures the gain ON TOP OF this column - this is what drops the cross-mechanism redundant
+        # siblings.
         new_bin = cand_bins[best_name]
         if z_joint is None or z_joint.size == 0:
             z_joint = new_bin.copy()

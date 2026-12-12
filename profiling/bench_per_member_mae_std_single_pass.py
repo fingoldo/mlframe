@@ -10,16 +10,13 @@ Bench result at the c0123 shape (K=3, N=200_000):
     old (two-pass)   : 25.6 ms / call
     new (single-pass): 20.4 ms / call   (~26 %)
 
-MAE matches bit-identical; STD differs by at most 8.99e-15 (machine
-epsilon). The optimisation was REJECTED to keep the numerical-stability
-guarantee the numba ``_per_member_mae_std_njit`` branch explicitly notes:
-``E[X^2] - E[X]^2`` loses precision when std/mean << 1 (members nearly
-identical), and we never want the perf-tier numpy path to silently shift
-the ensemble-member-gate kept/excluded decision under that regime.
+MAE matches bit-identical; STD differs by at most 8.99e-15 (machine epsilon). The optimisation was REJECTED to keep the numerical-stability guarantee the numba
+``_per_member_mae_std_njit`` branch explicitly notes:
+``E[X^2] - E[X]^2`` loses precision when std/mean << 1 (members nearly identical), and we never want the perf-tier numpy path to silently shift the
+ensemble-member-gate kept/excluded decision under that regime.
 
-See the ``bench-attempt-rejected`` comment at ensembling.py around the
-numpy fallback in ``_per_member_mae_std``. Per
-feedback_no_tradeoff_optimizations + feedback_document_failed_optimization_attempts.
+See the ``bench-attempt-rejected`` comment at ensembling.py around the numpy fallback in ``_per_member_mae_std``. Per feedback_no_tradeoff_optimizations +
+feedback_document_failed_optimization_attempts.
 
 Run: ``python profiling/bench_per_member_mae_std_single_pass.py``
 """
@@ -45,8 +42,7 @@ def new_single_pass(arr, median_preds):
     diffs = np.abs(arr - median_preds)
     if arr.ndim == 2:
         per_member_mae = diffs.mean(axis=1)
-        # Var(X) = E[X^2] - E[X]^2 -- one allocation less than the explicit
-        # (diffs - mean)**2 path.
+        # Var(X) = E[X^2] - E[X]^2 -- one allocation less than the explicit (diffs - mean)**2 path.
         mean_of_sq = (diffs * diffs).mean(axis=1)
         per_member_std = np.sqrt(np.maximum(mean_of_sq - per_member_mae ** 2, 0.0))
     else:

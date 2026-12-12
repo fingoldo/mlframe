@@ -1,10 +1,9 @@
 """TRAINING_NEURAL-5 regression test: build_keras_mlp(num_layers=N) must build exactly N hidden Dense
 layers, not N+1.
 
-Pre-fix, the function built one unconditional Dense block before the loop, then ran the loop
-``num_layers`` more times -- N+1 hidden layers total for a parameter the docstring/name imply means N.
-Requires a real TensorFlow install (skipped otherwise, per CI's importorskip convention for optional
-heavy deps); the fix itself is exercised in whichever CI lane has tensorflow installed.
+Pre-fix, the function built one unconditional Dense block before the loop, then ran the loop ``num_layers`` more times -- N+1 hidden layers total for a
+parameter the docstring/name imply means N. Requires a real TensorFlow install (skipped otherwise, per CI's importorskip convention for optional heavy deps);
+the fix itself is exercised in whichever CI lane has tensorflow installed.
 """
 
 from __future__ import annotations

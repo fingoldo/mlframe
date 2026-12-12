@@ -28,10 +28,9 @@ import pytest
 
 @pytest.fixture(scope="module", autouse=True)
 def _restore_cuda_env_after_module():
-    """Undo this module's CUDA_VISIBLE_DEVICES override once its own tests finish -- an unrestored
-    module-level setdefault poisons every later test in the same pytest-xdist worker (see the
-    identical bug fixed in test_biz_val_hybrid_cooccur_clusterrep.py, which caused a ~13-test
-    GPU-dispatch failure cluster in a completely different worker)."""
+    """Undo this module's CUDA_VISIBLE_DEVICES override once its own tests finish -- an unrestored module-level setdefault poisons every later test in the same
+    pytest-xdist worker (see the identical bug fixed in test_biz_val_hybrid_cooccur_clusterrep.py, which caused a ~13-test GPU-dispatch failure cluster in a
+    completely different worker)."""
     _PRIOR_CUDA_ENV.update({"CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES")})
     os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
     yield
@@ -48,9 +47,8 @@ from mlframe.training import FeatureSelectionConfig
 class _FakeRFECV(BaseEstimator, TransformerMixin):
     """Minimal selector exposing the RFECV-like sklearn contract the wiring relies on.
 
-    Keeps the first ``keep`` columns. Implements ``set_params`` (BaseEstimator) so the suite-override
-    loop in ``_build_pre_pipelines`` exercises its happy path, and ``support_`` / ``feature_names_in_``
-    so CorrelatedFeaturesSelector can read the inner selection and expand it.
+    Keeps the first ``keep`` columns. Implements ``set_params`` (BaseEstimator) so the suite-override loop in ``_build_pre_pipelines`` exercises its happy path, and
+    ``support_`` / ``feature_names_in_`` so CorrelatedFeaturesSelector can read the inner selection and expand it.
     """
 
     def __init__(self, keep: int = 2, leakage_corr_threshold=None, mbh_adaptive_threshold=None, random_state=None):
@@ -135,13 +133,11 @@ def test_f3_selector_kind_classifies_wrapped_rfecv():
 def test_biz_f3_cluster_wrap_keeps_one_representative_of_the_correlated_cluster():
     """biz_value: the suite's cluster wrap collapses a correlated group to its medoid, not the whole group.
 
-    A bare RFECV keeping ``keep`` columns drops near-duplicate members on its own; the cluster-medoid wrap fits
-    the inner selector on medoids only and returns the winning medoid, so the near-duplicates never reach the
-    inner selector's budget. Returning every member (``expand=True``) was measured against medoids-only over 21
-    dataset-seed runs and lost nothing on OOS AUC (mean -0.0001) while returning a 20% smaller support, so the
-    suite wrap (and the registry's RFECV/BorutaShap factories) now default to medoids-only
-    (bench_correlated_features_expand_vs_medoids). A regression that silently disables the wrap entirely would instead
-    make the wrap's output identical to the bare RFECV's, which this still catches.
+    A bare RFECV keeping ``keep`` columns drops near-duplicate members on its own; the cluster-medoid wrap fits the inner selector on medoids only and returns the
+    winning medoid, so the near-duplicates never reach the inner selector's budget. Returning every member (``expand=True``) was measured against medoids-only over
+    21 dataset-seed runs and lost nothing on OOS AUC (mean -0.0001) while returning a 20% smaller support, so the suite wrap (and the registry's RFECV/BorutaShap
+    factories) now default to medoids-only (bench_correlated_features_expand_vs_medoids). A regression that silently disables the wrap entirely would instead make
+    the wrap's output identical to the bare RFECV's, which this still catches.
     """
     rng = np.random.default_rng(0)
     base = rng.standard_normal(400)

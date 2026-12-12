@@ -193,11 +193,10 @@ def test_knob_off_disables_factorization():
 
 
 def test_biz_value_learnable_embeddings_beat_ordinal_on_nonmonotone_signal():
-    """Learnable per-cat embeddings recover a NON-MONOTONE category->target mapping that a single ordinal cat-code (treated as a numeric feature)
-    cannot express linearly. We fit two HYBRID regressors on identical data: one with learnable cat embeddings (cat_features=["color"]) and one
-    where the same cat is fed as a raw ordinal float code (no cat_features). The embedding fit must achieve a materially lower train RMSE on the
-    pure-identity target. Floor is loose (1.10x) so seed noise doesn't trip it but a regression that disables the embedding (-> ordinal-equivalent)
-    is caught.
+    """Learnable per-cat embeddings recover a NON-MONOTONE category->target mapping that a single ordinal cat-code (treated as a numeric feature) cannot express
+    linearly. We fit two HYBRID regressors on identical data: one with learnable cat embeddings (cat_features=["color"]) and one where the same cat is fed as a raw
+    ordinal float code (no cat_features). The embedding fit must achieve a materially lower train RMSE on the pure-identity target. Floor is loose (1.10x) so seed
+    noise doesn't trip it but a regression that disables the embedding (-> ordinal-equivalent) is caught.
     """
     rng = np.random.default_rng(123)
     n = _N
@@ -247,12 +246,10 @@ def test_biz_value_learnable_embeddings_beat_ordinal_on_nonmonotone_signal():
 
 def test_categorical_dtype_cat_predict_routes_unseen_without_setitem_error():
     """Regression: a pandas CATEGORICAL-dtype cat column (not object/string) must not raise on
-    predict. ``_apply_cat_codes`` did ``features[col].map(mapping)``, which on a Categorical
-    RETURNS a Categorical, so ``.fillna(reserved_code)`` then raised "Cannot setitem on a
-    Categorical with a new category" -- the exact bug already fixed in the sibling flat-MLP
-    ``_apply_cat_codes`` (``base/_base_fit_prep.py``) but never ported to the recurrent path.
-    Fit + predict on an int Categorical-dtype column, including an all-UNSEEN level at predict
-    that must route to the reserved code, must not raise.
+    predict. ``_apply_cat_codes`` did ``features[col].map(mapping)``, which on a Categorical RETURNS a Categorical, so ``.fillna(reserved_code)`` then raised
+    "Cannot setitem on a Categorical with a new category" -- the exact bug already fixed in the sibling flat-MLP ``_apply_cat_codes`` (``base/_base_fit_prep.py``)
+    but never ported to the recurrent path. Fit + predict on an int Categorical-dtype column, including an all-UNSEEN level at predict that must route to the
+    reserved code, must not raise.
     """
     rng = np.random.default_rng(4)
     n = 96

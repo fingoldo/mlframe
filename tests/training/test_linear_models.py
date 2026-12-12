@@ -24,12 +24,10 @@ from mlframe.training.configs import LinearModelConfig
 
 from tests.conftest import fast_subset
 
-# Full sklearn-backed linear family: every member traverses the same
-# ``create_linear_model`` dispatch + fit-shape contract, so fast mode picks
-# one representative while full mode covers every member.
+# Full sklearn-backed linear family: every member traverses the same ``create_linear_model`` dispatch + fit-shape contract, so fast mode picks one representative
+# while full mode covers every member.
 _ALL_LINEAR_TYPES = ["linear", "ridge", "lasso", "elasticnet", "huber", "ransac", "sgd"]
-# Classification factory: ransac is regression-only (meta-estimator), so the
-# classification-side equivalence class is the remaining six.
+# Classification factory: ransac is regression-only (meta-estimator), so the classification-side equivalence class is the remaining six.
 _ALL_LINEAR_CLF_TYPES = ["linear", "ridge", "lasso", "elasticnet", "huber", "sgd"]
 
 
@@ -166,10 +164,9 @@ class TestLinearModelTraining:
         assert np.sum(np.abs(model.coef_) < 0.01) > 0
 
     def test_elasticnet_classifier_uses_configured_l1_ratio(self):
-        # TRAINING_LOOSE_C-2 (2026-08-05 audit): _build_elasticnet_classifier routed l1_ratio through
-        # _get_l1_ratio, which gates on config.penalty == "elasticnet" -- a field never automatically
-        # set just because model_type="elasticnet" was chosen (penalty defaults to "l2"), so the
-        # user's configured l1_ratio was silently discarded in favor of a hardcoded 0.15 fallback.
+        # TRAINING_LOOSE_C-2 (2026-08-05 audit): _build_elasticnet_classifier routed l1_ratio through _get_l1_ratio, which gates on config.penalty == "elasticnet" -- a
+        # field never automatically set just because model_type="elasticnet" was chosen (penalty defaults to "l2"), so the user's configured l1_ratio was silently
+        # discarded in favor of a hardcoded 0.15 fallback.
         """Test that the classifier builder threads config.l1_ratio, not a hardcoded fallback."""
         config = LinearModelConfig(model_type="elasticnet", alpha=0.1, l1_ratio=0.9, max_iter=2000)
         model = create_linear_model("elasticnet", config, use_regression=False)
@@ -423,8 +420,7 @@ class TestLinearModelConvergence:
         mse_low = mean_squared_error(val_target, preds_low)
         mse_high = mean_squared_error(val_target, preds_high)
 
-        # More iterations should give same or better results
-        # (allowing some tolerance due to randomness)
+        # More iterations should give same or better results (allowing some tolerance due to randomness)
         assert mse_high <= mse_low * 2, f"More iterations should not significantly worsen: {mse_high} vs {mse_low}"
 
     def test_early_stopping_sgd(self, sample_regression_data):
@@ -451,8 +447,7 @@ class TestLinearModelConvergence:
 
         # With early stopping, should stop before max_iter
         if hasattr(model, "n_iter_"):
-            # Early stopping should kick in for well-behaved data
-            # (but this depends on the data, so we just verify it ran)
+            # Early stopping should kick in for well-behaved data (but this depends on the data, so we just verify it ran)
             assert model.n_iter_ > 0
 
         # Model should still produce valid predictions

@@ -2,9 +2,8 @@
 
 Source: dd_1st_pover-t-tests.md -- permutation importance used not just to rank but to actually decide
 removal: "removed the ones for which we registered a score improvement" when shuffled/dropped. On a small,
-overparameterized regression with many pure-noise columns, a model fit on ALL features overfits the noise;
-greedily removing whichever single feature most improves mean CV R2, repeated until no removal helps, should
-recover a materially better held-out R2 than the full feature set.
+overparameterized regression with many pure-noise columns, a model fit on ALL features overfits the noise; greedily removing whichever single feature most
+improves mean CV R2, repeated until no removal helps, should recover a materially better held-out R2 than the full feature set.
 """
 
 from __future__ import annotations
@@ -72,11 +71,10 @@ def test_greedy_backward_elimination_no_removal_helps_returns_all_features():
 
 
 def test_greedy_backward_elimination_matches_fresh_per_call_kfold_reference():
-    """``_cv_score`` used to call ``cv.split(X)`` fresh on every column-drop candidate; the fold indices only ever
-    depend on row count (never on which columns remain), so re-deriving them per candidate was pure wasted
-    shuffling -- the fix precomputes the fold indices ONCE per ``greedy_backward_elimination`` call and reuses
-    them. Pin bit-identical selection against a reference that re-derives a KFold(shuffle=True, random_state=0)
-    split fresh for every single candidate (the pre-fix behavior), proving the hoist changed no result."""
+    """``_cv_score`` used to call ``cv.split(X)`` fresh on every column-drop candidate; the fold indices only ever depend on row count (never on which columns remain),
+    so re-deriving them per candidate was pure wasted shuffling -- the fix precomputes the fold indices ONCE per ``greedy_backward_elimination`` call and reuses
+    them. Pin bit-identical selection against a reference that re-derives a KFold(shuffle=True, random_state=0) split fresh for every single candidate (the pre-fix
+    behavior), proving the hoist changed no result."""
     from sklearn.base import clone
 
     def _reference_score(estimator, frame, y_arr, n_splits, scoring):
@@ -97,11 +95,9 @@ def test_greedy_backward_elimination_matches_fresh_per_call_kfold_reference():
         remaining = list(X.columns)
         current_score = _reference_score(estimator, X[remaining], y_arr, n_splits, scoring)
         while len(remaining) > min_features:
-            # Two variables, as production has: an argmax scan over candidates, then ONE acceptance check
-            # against the current set. The pre-fix form seeded the bar from ``current_score`` and raised it
-            # on each accepted candidate, so with ``tol > 0`` the column dropped was whichever cleared the
-            # bar first rather than the argmax -- order-dependent, and the exact thing production was fixed
-            # to stop doing. Freezing that form here meant a revert to it kept this test green.
+            # Two variables, as production has: an argmax scan over candidates, then ONE acceptance check against the current set. The pre-fix form seeded the bar from
+            # ``current_score`` and raised it on each accepted candidate, so with ``tol > 0`` the column dropped was whichever cleared the bar first rather than the argmax --
+            # order-dependent, and the exact thing production was fixed to stop doing. Freezing that form here meant a revert to it kept this test green.
             best_candidate = None
             best_score = -np.inf
             for col in remaining:
@@ -120,10 +116,9 @@ def test_greedy_backward_elimination_matches_fresh_per_call_kfold_reference():
     actual = greedy_backward_elimination(Ridge(alpha=0.1), X, y, scoring=r2_score, cv=KFold(n_splits=4, shuffle=True, random_state=0), min_features=1)
     assert actual == reference, f"hoisted-fold-precompute changed the selection: {actual} != {reference}"
 
-    # tol == 0.0 is the ONE value at which the coupled-bar and two-variable forms coincide, so the loop above
-    # cannot see the fix at all. Exercise a real tol, under a column permutation: the coupled form drops
-    # whichever candidate cleared the rising bar first, which depends on the order columns are visited in,
-    # while production always drops the argmax and so is permutation-invariant.
+    # tol == 0.0 is the ONE value at which the coupled-bar and two-variable forms coincide, so the loop above cannot see the fix at all. Exercise a real tol, under a
+    # column permutation: the coupled form drops whichever candidate cleared the rising bar first, which depends on the order columns are visited in, while production
+    # always drops the argmax and so is permutation-invariant.
     for tol in (0.001, 0.01):
         base_cols = list(X.columns)
         permuted = list(reversed(base_cols))

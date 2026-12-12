@@ -2,54 +2,37 @@
 
 The pair joint entropies have a device twin, ``_dcd_pair_su_gpu`` (pairs streamed in blocks, each uploading only its column block of the code matrix).
 
-Carved out of ``_dynamic_cluster_discovery.py`` (already > 1k LOC, per
-memory rule) so the batched-entry path stays a focused module.
+Carved out of ``_dynamic_cluster_discovery.py`` (already > 1k LOC, per memory rule) so the batched-entry path stays a focused module.
 
 WHY
 ---
-DCD computes pairwise SU one pair at a time via ``pair_su(state, a, b)``.
-For p features there are O(p^2) potential pairs. With L47 tau-auto
-calibration sampling 100 random pairs that's 100 individual function
-calls; with the L48 hierarchy at 20 anchors that's 190 calls; the live
-in-greedy-loop discover step touches even more. Each call pays:
+DCD computes pairwise SU one pair at a time via ``pair_su(state, a, b)``. For p features there are O(p^2) potential pairs. With L47 tau-auto calibration
+sampling 100 random pairs that's 100 individual function calls; with the L48 hierarchy at 20 anchors that's 190 calls; the live in-greedy-loop discover step
+touches even more. Each call pays:
 
 - Python attribute / cache lookups on the shared ``DCDState`` object.
-- An entropy() call per UNIQUE column appearing in the batch (already
-  cached by ``state.column_entropy_cache`` from iter587, but the cache
-  miss costs a merge_vars + entropy call).
+- An entropy() call per UNIQUE column appearing in the batch (already cached by ``state.column_entropy_cache`` from iter587, but the cache miss costs a
+  merge_vars + entropy call).
 - A merge_vars + entropy on the joint (genuinely per-pair).
 
-``pair_su_batch`` shaves the marginal-entropy cost by sweeping all
-UNIQUE column indices that appear in the requested pair list FIRST,
-populating ``state.column_entropy_cache`` in one pass. The marginal
-sweep reuses the same merge_vars + entropy primitives as the single-pair
-API, so H(X_a)/H(X_b) are bit-identical. The genuinely per-pair joint
-H(X_a, X_b) is precomputed in one prange-over-pairs kernel and read back
-through ``pair_su``; that joint is SELECTION-EQUIVALENT and agrees to
-~1 ULP with the serial kernel (a single-pair batch is bit-identical;
-a multi-pair batch may reorder the reduction by one ULP under numba's
-parallel codegen - see the kernel docstring below).
+``pair_su_batch`` shaves the marginal-entropy cost by sweeping all UNIQUE column indices that appear in the requested pair list FIRST, populating
+``state.column_entropy_cache`` in one pass. The marginal sweep reuses the same merge_vars + entropy primitives as the single-pair API, so H(X_a)/H(X_b) are
+bit-identical. The genuinely per-pair joint H(X_a, X_b) is precomputed in one prange-over-pairs kernel and read back through ``pair_su``; that joint is
+SELECTION-EQUIVALENT and agrees to ~1 ULP with the serial kernel (a single-pair batch is bit-identical; a multi-pair batch may reorder the reduction by one ULP
+under numba's parallel codegen - see the kernel docstring below).
 
-Net win: the unique-column sweep avoids the merge_vars + entropy
-per-column cost being paid multiple times when a column appears in
-many pairs (which is the common case for tau-auto's ~100-pair sample
-and the L48 hierarchy's anchors-cross-anchors O(K^2) sweep).
+Net win: the unique-column sweep avoids the merge_vars + entropy per-column cost being paid multiple times when a column appears in many pairs (which is the
+common case for tau-auto's ~100-pair sample and the L48 hierarchy's anchors-cross-anchors O(K^2) sweep).
 
-The function ALSO honours ``state.pairwise_su_cache``: pairs already
-in the cache return their stored value instead of recomputing. This
-lets a caller warm part of the cache via single calls then batch a
-larger sweep with cache hits for the warm subset.
+The function ALSO honours ``state.pairwise_su_cache``: pairs already in the cache return their stored value instead of recomputing. This lets a caller warm part
+of the cache via single calls then batch a larger sweep with cache hits for the warm subset.
 
 Contract:
 
-  - Selection-equivalent to looped ``pair_su(state, a, b)`` for any pair
-    list, any ``distance`` ('su' / 'vi' / 'auto' / 'sotoca_pla'), and any
-    cache state; SU values agree to ~1 ULP (marginals bit-identical, the
-    parallel joint reduction may differ by one ULP on a multi-pair batch).
+  - Selection-equivalent to looped ``pair_su(state, a, b)`` for any pair list, any ``distance`` ('su' / 'vi' / 'auto' / 'sotoca_pla'), and any cache state; SU
+    values agree to ~1 ULP (marginals bit-identical, the parallel joint reduction may differ by one ULP on a multi-pair batch).
   - Returns a 1-D double ndarray of length len(pair_indices).
-  - Mutates ``state.pairwise_su_cache`` and ``state.column_entropy_cache``
-    in-place (cache-warming is a feature: subsequent single-pair calls
-    hit the cache).
+  - Mutates ``state.pairwise_su_cache`` and ``state.column_entropy_cache`` in-place (cache-warming is a feature: subsequent single-pair calls hit the cache).
 """
 from __future__ import annotations
 
@@ -66,20 +49,12 @@ try:
 
     @njit(nogil=True, cache=True, parallel=True)
     def _batch_joint_entropy_pairs(fd, a_arr, b_arr, nb_arr):
-        """H(X_a, X_b) for every (a_arr[i], b_arr[i]) pair, prange over the
-        OUTER pair index. Each iteration runs the same single-thread
-        joint-histogram + ascending-class-id entropy reduction that
-        ``info_theory._class_encoding.joint_entropy_2var`` runs - only the
-        pair loop is parallel (independent outputs). Results are
-        SELECTION-EQUIVALENT to calling that kernel per pair and agree to
-        ~1 ULP: a single-pair batch is bit-identical, but under a real
-        multi-pair batch numba's parallel=True codegen may reorder the inner
-        -(p*log p) reduction by one ULP (~2e-16) on some bin patterns. That
-        is far below any downstream tau/threshold margin. The DCD hot loop
-        scores one anchor against K candidates, so K joints share the anchor
-        column -> parallelising over pairs amortises the one thread-spawn
-        across all K and keeps operands hot in cache. Wins 7.1x @30k /
-        8.55x @300k / 5.11x @1M (bench_pair_su_batch_over_pairs).
+        """H(X_a, X_b) for every (a_arr[i], b_arr[i]) pair, prange over the OUTER pair index. Each iteration runs the same single-thread joint-histogram +
+        ascending-class-id entropy reduction that ``info_theory._class_encoding.joint_entropy_2var`` runs - only the pair loop is parallel (independent outputs).
+        Results are SELECTION-EQUIVALENT to calling that kernel per pair and agree to ~1 ULP: a single-pair batch is bit-identical, but under a real multi-pair batch
+        numba's parallel=True codegen may reorder the inner -(p*log p) reduction by one ULP (~2e-16) on some bin patterns. That is far below any downstream
+        tau/threshold margin. The DCD hot loop scores one anchor against K candidates, so K joints share the anchor column -> parallelising over pairs amortises the one
+        thread-spawn across all K and keeps operands hot in cache. Wins 7.1x @30k / 8.55x @300k / 5.11x @1M (bench_pair_su_batch_over_pairs).
         """
         k = a_arr.shape[0]
         out = np.empty(k, dtype=np.float64)  # Intentional float64: symmetric-uncertainty output buffer (statistic)
@@ -104,7 +79,8 @@ try:
     @njit(nogil=True, cache=True, parallel=True)
     def _batch_joint_entropy_columns(cols, a_slot, b_slot, nb_a_arr, nb_b_arr):
         """:func:`_batch_joint_entropy_pairs` over contiguous per-column rows: ``cols[s]`` is a column's codes, ``a_slot`` / ``b_slot`` index ``cols`` and ``nb_a_arr`` /
-        ``nb_b_arr`` hold the bin counts of each pair's two columns. Same histogram and the same ascending-cell reduction, so the values are identical to the strided kernel's."""
+        ``nb_b_arr`` hold the bin counts of each pair's two columns. Same histogram and the same ascending-cell reduction, so the values are identical to the strided kernel's.
+        """
         k = a_slot.shape[0]
         out = np.empty(k, dtype=np.float64)  # Intentional float64: symmetric-uncertainty output buffer (statistic)
         n = cols.shape[1]
@@ -129,7 +105,8 @@ try:
     def _batch_column_histograms(cols, nb_arr):
         """Counts of the codes of every row of ``cols`` (one contiguous column per row), prange over the columns: ``(k, max_nb)`` int64 with ``counts[j, v]`` the number of rows of column ``j`` holding ``v``.
 
-        ``bad[j]`` is set when a column holds a code outside ``[0, nb_arr[j])`` (the caller then leaves that column to the serial path, which raises as it always did)."""
+        ``bad[j]`` is set when a column holds a code outside ``[0, nb_arr[j])`` (the caller then leaves that column to the serial path, which raises as it always did).
+        """
         k = cols.shape[0]
         n = cols.shape[1]
         max_nb = 1
@@ -154,15 +131,11 @@ except ImportError:  # pragma: no cover - numba always present in prod
 
 
 def _validate_batch_joint_entropy_pairs_inputs(a_arr: np.ndarray, b_arr: np.ndarray, nb_arr: np.ndarray) -> None:
-    """Host-side pre-launch guard for :func:`_batch_joint_entropy_pairs` (
-    ). The njit kernel indexes ``hist[fd[r, ia] + fd[r, ib]*nb_a]`` with
-    ``boundscheck=False`` and no validation of its own - a non-positive nbins for a referenced
-    column silently corrupts memory instead of raising, unlike every CUDA kernel in this cluster
-    (which pre-validate exactly this class of input before launch). Deliberately O(k) (k = number
-    of pairs), not a per-row code-range scan - the latter would cost O(n*k) and defeat the point
-    of this batched kernel; not reachable via the normal ``categorize_dataset`` contract, but this
-    function's signature lets a caller supply its own ``nb_arr`` override, so at least the cheap
-    nbins>=1 precondition should fail loudly here instead of corrupting memory silently."""
+    """Host-side pre-launch guard for :func:`_batch_joint_entropy_pairs` ( ). The njit kernel indexes ``hist[fd[r, ia] + fd[r, ib]*nb_a]`` with ``boundscheck=False``
+    and no validation of its own - a non-positive nbins for a referenced column silently corrupts memory instead of raising, unlike every CUDA kernel in this
+    cluster (which pre-validate exactly this class of input before launch). Deliberately O(k) (k = number of pairs), not a per-row code-range scan - the latter
+    would cost O(n*k) and defeat the point of this batched kernel; not reachable via the normal ``categorize_dataset`` contract, but this function's signature lets
+    a caller supply its own ``nb_arr`` override, so at least the cheap nbins>=1 precondition should fail loudly here instead of corrupting memory silently."""
     if int(nb_arr[a_arr].min(initial=1)) < 1 or int(nb_arr[b_arr].min(initial=1)) < 1:
         raise ValueError("_batch_joint_entropy_pairs: nbins must be >= 1 for every referenced column")
 
@@ -204,7 +177,8 @@ def _warm_marginals_in_blocks(ec: dict, cols: list, fd: np.ndarray, fn_arr: np.n
     """Marginal entropies of ``cols`` into ``ec`` from batched histograms; the columns it could not do (a code out of its declared range, or a failed block) are returned for the serial path.
 
     The columns go through in blocks of contiguous copies (the strided read of one column of an (n, p) matrix costs a cache line a row): one parallel histogram pass per block, then the entropy of each column from the
-    same frequencies ``merge_vars`` returns (non-empty classes in ascending order, counts / n) through the same ``entropy``, so every value equals the serial one bit for bit."""
+    same frequencies ``merge_vars`` returns (non-empty classes in ascending order, counts / n) through the same ``entropy``, so every value equals the serial one bit for bit.
+    """
     n = int(fd.shape[0])
     leftover: list = []
     if n == 0:
@@ -230,12 +204,9 @@ def _warm_marginals_in_blocks(ec: dict, cols: list, fd: np.ndarray, fn_arr: np.n
 
 def _warm_marginal_entropies(state: Any, pairs_list: list, fd: Optional[np.ndarray], fn: Optional[np.ndarray], dtype: type) -> None:
     """Populate ``state.column_entropy_cache`` for every column of the requested pairs that is not cached yet (best-effort; ``pair_su`` fills misses itself)."""
-    # Batched marginal-entropy warmup: collect the unique column indices
-    # that participate in any pair AND are not already in
-    # state.column_entropy_cache, then compute their marginal entropies
-    # in one sweep. Subsequent per-pair dispatches hit the warm cache
-    # for both marginals, leaving only the genuinely-unique joint
-    # H(X_a, X_b) work to run per pair.
+    # Batched marginal-entropy warmup: collect the unique column indices that participate in any pair AND are not already in state.column_entropy_cache, then compute
+    # their marginal entropies in one sweep. Subsequent per-pair dispatches hit the warm cache for both marginals, leaving only the genuinely-unique joint H(X_a, X_b)
+    # work to run per pair.
     if fd is not None and fn is not None:
         ec = state.column_entropy_cache
         needed: set = set()
@@ -251,11 +222,8 @@ def _warm_marginal_entropies(state: Any, pairs_list: list, fd: Optional[np.ndarr
             if b not in ec:
                 needed.add(b)
         if needed:
-            # Re-use the same merge_vars / entropy primitives + the
-            # state-owned fn_arr / pair_buf scratch buffers that
-            # pair_su uses. Bit-equivalent: identical merge_vars call
-            # shape (vars_indices=[col], var_is_nominal=None, fn_arr,
-            # dtype) -> identical freqs -> identical entropy().
+            # Re-use the same merge_vars / entropy primitives + the state-owned fn_arr / pair_buf scratch buffers that pair_su uses. Bit-equivalent: identical merge_vars call
+            # shape (vars_indices=[col], var_is_nominal=None, fn_arr, dtype) -> identical freqs -> identical entropy().
             col_idx: Any = None
             try:
                 from .info_theory import entropy, merge_vars
@@ -277,27 +245,17 @@ def _warm_marginal_entropies(state: Any, pairs_list: list, fd: Optional[np.ndarr
                     ec[int(col_idx)] = float(entropy(freqs_c, 0.0))
             except Exception as e:  # nosec B110 - non-trivial body; best-effort/optional path, no module logger
                 logger.debug("column-entropy cache warmup failed for column %r: %s", col_idx, e)
-                # Defensive: if the warmup hits an unexpected shape
-                # (caller-supplied fd with wrong dtype, etc), drop the
-                # warmup and let pair_su handle each pair fresh. The
-                # final SU values are still bit-equivalent because the
-                # warmup only POPULATES the cache; pair_su would have
-                # populated the same entries on miss.
+                # Defensive: if the warmup hits an unexpected shape (caller-supplied fd with wrong dtype, etc), drop the warmup and let pair_su handle each pair fresh. The final
+                # SU values are still bit-equivalent because the warmup only POPULATES the cache; pair_su would have populated the same entries on miss.
                 pass
 
 
 def _precompute_joint_entropies(state: Any, pairs_list: list, fd: Optional[np.ndarray], fn: Optional[np.ndarray]) -> Optional[dict]:
     """Compute every not-yet-cached joint entropy in one prange-over-pairs kernel and stash it on ``state``; returns the cache dict (``None`` when not applicable)."""
-    # Batch-over-pairs joint-entropy precompute (distance == 'su' only).
-    # The genuinely per-pair term is H(X_a, X_b); every other quantity is
-    # state-cached. Compute all the not-yet-cached joints in ONE
-    # prange-over-pairs kernel and stash them on
-    # ``state._joint_entropy_batch_cache`` so the per-pair ``pair_su``
-    # dispatch below reads the joint instead of running the serial kernel.
-    # BIT-IDENTICAL (same float per pair) so all SU / pairwise-cache /
-    # counter semantics of the single-pair path are preserved exactly;
-    # only the source of ``h_ab`` changes. Skipped for 'vi'/'auto'/
-    # 'sotoca_pla' (different formulas) and when numba is unavailable.
+    # Batch-over-pairs joint-entropy precompute (distance == 'su' only). The genuinely per-pair term is H(X_a, X_b); every other quantity is state-cached. Compute all
+    # the not-yet-cached joints in ONE prange-over-pairs kernel and stash them on ``state._joint_entropy_batch_cache`` so the per-pair ``pair_su`` dispatch below
+    # reads the joint instead of running the serial kernel. BIT-IDENTICAL (same float per pair) so all SU / pairwise-cache / counter semantics of the single-pair path
+    # are preserved exactly; only the source of ``h_ab`` changes. Skipped for 'vi'/'auto'/ 'sotoca_pla' (different formulas) and when numba is unavailable.
     _joint_cache = None
     if _HAVE_NUMBA and getattr(state, "distance", "su") == "su" and fd is not None and fn is not None:
         pcache = getattr(state, "pairwise_su_cache", None)
@@ -346,27 +304,22 @@ def pair_su_batch(
     entropy_cache: Optional[dict] = None,
     dtype: type = np.int32,
 ) -> np.ndarray:
-    """Compute SU(a, b) for every (a, b) in ``pair_indices`` via a
-    batched marginal-entropy warmup + per-pair joint dispatch.
+    """Compute SU(a, b) for every (a, b) in ``pair_indices`` via a batched marginal-entropy warmup + per-pair joint dispatch.
 
     Parameters
     ----------
     state
-        ``DCDState`` instance owning the pairwise-SU cache + column
-        entropy cache.
+        ``DCDState`` instance owning the pairwise-SU cache + column entropy cache.
     pair_indices
-        Iterable of (a, b) integer pairs. Order preserved in the output.
-        Duplicate pairs are allowed; each returns the same cached value.
-        Self-pairs ``a == b`` return ``1.0`` for ``distance in ('su',
-        'vi', 'auto', 'sotoca_pla')`` (matches ``pair_su``).
+        Iterable of (a, b) integer pairs. Order preserved in the output. Duplicate pairs are allowed; each returns the same cached value. Self-pairs ``a == b`` return
+        ``1.0`` for ``distance in ('su', 'vi', 'auto', 'sotoca_pla')`` (matches ``pair_su``).
     factors_data, factors_nbins, dtype
         Optional overrides for the state-owned data / bin counts /
         per-sample class-id dtype. Default to ``state.factors_data`` /
         ``state.factors_nbins`` / ``np.int32`` - mirrors ``pair_su``.
     entropy_cache
-        Forwarded to the single-pair ``pair_su`` dispatch (unused by
-        the SU/VI branches that consume the per-column cache on state,
-        accepted for symmetric API with ``pair_su``).
+        Forwarded to the single-pair ``pair_su`` dispatch (unused by the SU/VI branches that consume the per-column cache on state, accepted for symmetric API with
+        ``pair_su``).
 
     Returns
     -------
@@ -397,8 +350,7 @@ def pair_su_batch(
 
     _joint_cache = _precompute_joint_entropies(state, pairs_list, fd, fn)
 
-    # Per-pair joint dispatch. ``pair_su`` honours the same cache the
-    # warmup populated, so this is the bit-equivalent fall-through.
+    # Per-pair joint dispatch. ``pair_su`` honours the same cache the warmup populated, so this is the bit-equivalent fall-through.
     unreadable_pairs: list = []  # pairs whose indices cannot be read score 0.0, set after the loop
     try:
         for i, ab in enumerate(pairs_list):

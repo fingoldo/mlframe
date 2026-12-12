@@ -1,14 +1,12 @@
-"""Sensor test for audit B-P0-7: when neither columns nor n_rows are requested and
-config.tail is set, ``load_and_prepare_dataframe`` must use the streaming engine on
-the lazy scan so a 100GB file does not materialise into RAM before the tail slice runs.
+"""Sensor test for audit B-P0-7: when neither columns nor n_rows are requested and config.tail is set, ``load_and_prepare_dataframe`` must use the streaming engine
+on the lazy scan so a 100GB file does not materialise into RAM before the tail slice runs.
 
 We can't easily mock a 100GB file in CI; instead we verify the load path:
 1. produces a polars DataFrame with exactly ``tail`` rows;
 2. round-trips data correctly;
 3. exercises the LazyFrame branch (scan_parquet + tail) without OOMing on a small file.
 
-Imports a minimal config stub instead of mlframe.training.configs to dodge an
-unrelated torch._inductor circular-import on this env.
+Imports a minimal config stub instead of mlframe.training.configs to dodge an unrelated torch._inductor circular-import on this env.
 """
 
 from __future__ import annotations

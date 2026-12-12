@@ -1,38 +1,27 @@
-"""Business-value integration tests for the remaining transformer slots of
-`PreprocessingExtensionsConfig` beyond the scaler + TF-IDF + PCA smoke
-coverage already present in `test_bizvalue_preproc_extensions*.py`.
+"""Business-value integration tests for the remaining transformer slots of `PreprocessingExtensionsConfig` beyond the scaler + TF-IDF + PCA smoke coverage already
+present in `test_bizvalue_preproc_extensions*.py`.
 
 NOTE: These are regression sensors, not scientific benchmarks. Synthetic data parameters
-(dataset shape, signal strength, thresholds) are intentionally tuned so that the effect is
-stably visible across all seeds. If a wiring/logic change breaks a transformer slot
-tomorrow, these tests will catch it. They do NOT prove the features work on real-world data.
+(dataset shape, signal strength, thresholds) are intentionally tuned so that the effect is stably visible across all seeds. If a wiring/logic change breaks a
+transformer slot tomorrow, these tests will catch it. They do NOT prove the features work on real-world data.
 
-For each transformer slot we assert a non-trivial business-value property,
-not just that it runs:
+For each transformer slot we assert a non-trivial business-value property, not just that it runs:
 
-  * `polynomial_degree`: XOR-style data — degree=2 lifts linear AUROC from
-    ~0.5 to >=0.9.
-  * `nonlinear_features` (RBFSampler / Nystroem): same XOR/concentric-circle
-    dataset — LogisticRegression AUROC lifts from ~0.5 to >=0.85.
-  * `dim_reducer` PCA / TruncatedSVD: on 200-col rank-10 data, 10-component
-    reduction keeps downstream AUROC within 2% of the full-feature baseline.
-  * `dim_reducer` LDA: supervised reduction to (n_classes - 1), AUROC
-    preserved.
+  * `polynomial_degree`: XOR-style data — degree=2 lifts linear AUROC from ~0.5 to >=0.9.
+  * `nonlinear_features` (RBFSampler / Nystroem): same XOR/concentric-circle dataset — LogisticRegression AUROC lifts from ~0.5 to >=0.85.
+  * `dim_reducer` PCA / TruncatedSVD: on 200-col rank-10 data, 10-component reduction keeps downstream AUROC within 2% of the full-feature baseline.
+  * `dim_reducer` LDA: supervised reduction to (n_classes - 1), AUROC preserved.
   * Other `dim_reducer` variants (KernelPCA / NMF / FastICA / Isomap /
     GaussianRandomProjection / SparseRandomProjection / RandomTreesEmbedding
     / BernoulliRBM / UMAP): smoke + shape + downstream AUROC >= 0.75.
   * `kbins` + linear model on sine-wave target lifts R^2 over raw.
   * `binarization` on sign-dominated data lifts AUROC.
-  * `memory_safety_max_features` guard: PolynomialFeatures(degree=3) on 500
-    columns raises ValueError.
+  * `memory_safety_max_features` guard: PolynomialFeatures(degree=3) on 500 columns raises ValueError.
   * `AdditiveChi2Sampler` / `SkewedChi2Sampler` positive-input guards.
-  * Mutually-exclusive `binarization_threshold` + `kbins` raises ValueError
-    at config time.
+  * Mutually-exclusive `binarization_threshold` + `kbins` raises ValueError at config time.
 
-Most tests drive the transformers through `apply_preprocessing_extensions`
-directly — it's the deterministic unit boundary and keeps per-test runtime
-low. Where a suite-level property is the point, `train_mlframe_models_suite`
-from the existing helper file is still preferred style.
+Most tests drive the transformers through `apply_preprocessing_extensions` directly — it's the deterministic unit boundary and keeps per-test runtime low. Where
+a suite-level property is the point, `train_mlframe_models_suite` from the existing helper file is still preferred style.
 """
 
 from __future__ import annotations
@@ -66,8 +55,7 @@ except ImportError:  # pragma: no cover
         return list(values)
 
 
-# --fast collapses the seed sweep to one canonical seed -- each transformer is still exercised end-to-end, only the
-# stochastic-coverage axis is reduced.
+# --fast collapses the seed sweep to one canonical seed -- each transformer is still exercised end-to-end, only the stochastic-coverage axis is reduced.
 SEEDS = fast_subset([42, 7, 99], representative=42)
 
 
@@ -313,8 +301,7 @@ def test_dim_reducer_random_trees_embedding():
     """Dim reducer random trees embedding."""
     X, y = _rank_r_wide_dataset(seed=42, n=500, p=30, rank=5)
     X_tr, X_te, _y_tr, _y_te = _split(X, y, seed=42)
-    # dim_n_components becomes n_estimators for RandomTreesEmbedding — output is
-    # a sparse one-hot encoding of tree leaves; we just assert shape and nonzero.
+    # dim_n_components becomes n_estimators for RandomTreesEmbedding — output is a sparse one-hot encoding of tree leaves; we just assert shape and nonzero.
     cfg = PreprocessingExtensionsConfig(
         dim_reducer="RandomTreesEmbedding",
         dim_n_components=10,
@@ -377,15 +364,11 @@ def test_binarization_threshold_on_sign_signal(seed):
     """Binarization threshold on sign signal."""
     rng = np.random.default_rng(seed)
     n = 1500
-    # Setup where the sign (above/below threshold) perfectly predicts target
-    # but the *magnitude* is an anti-correlated red herring injected by sparse
-    # large outliers. LogReg on raw sees the magnitudes dominating the loss
-    # and gets confused; after Binarizer(0.0) every row collapses to {0,1} and
-    # the signal becomes trivial.
+    # Setup where the sign (above/below threshold) perfectly predicts target but the *magnitude* is an anti-correlated red herring injected by sparse large outliers.
+    # LogReg on raw sees the magnitudes dominating the loss and gets confused; after Binarizer(0.0) every row collapses to {0,1} and the signal becomes trivial.
     heavy = rng.standard_normal(n)
     y = (heavy > 0).astype(int)
-    # Flip magnitude anti-correlated: positive-sign rows get small magnitudes,
-    # negative-sign rows get occasional huge magnitudes.
+    # Flip magnitude anti-correlated: positive-sign rows get small magnitudes, negative-sign rows get occasional huge magnitudes.
     mag = np.where(y == 1, np.abs(heavy) * 0.1, np.abs(heavy) + rng.exponential(5.0, n))
     feature = np.where(heavy > 0, mag, -mag)
     extra = rng.standard_normal((n, 2)) * 0.1
@@ -405,8 +388,7 @@ def test_binarization_threshold_on_sign_signal(seed):
     assert set(unique_vals.tolist()).issubset({0.0, 1.0}), f"Binarizer output must be strictly {{0,1}}: {unique_vals[:10]}"
     # And the sign-driven signal is preserved (near-perfect AUROC).
     assert binarized >= 0.99, f"Binarizer should give ~perfect AUROC on sign signal: {binarized:.3f}"
-    # Keep the baseline reference for diagnosis without making it a hard gate
-    # (LR is often strong enough to find sign even with magnitude noise).
+    # Keep the baseline reference for diagnosis without making it a hard gate (LR is often strong enough to find sign even with magnitude noise).
     _ = base
 
 

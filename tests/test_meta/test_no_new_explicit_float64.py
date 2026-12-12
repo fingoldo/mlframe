@@ -1,10 +1,9 @@
 """Ratchet: the MRMR feature-selection code must not gain explicit float64 uses.
 
-The dtype of the feature-selection path comes from the top-level setting (the FE dtype, float32 by default). An explicit float64
-literal fixes it, so this meta-test counts the code lines that name float64 without an ``Intentional float64`` marker, per file,
-and fails if any file's count grows past the recorded baseline. The baseline only ever goes down: when a file is cleaned up, its
-count is lowered in ``data/float64_baseline.json``. A family that needs float64 for correctness stays, marked on its line or on the
-line above with the words ``Intentional float64`` and a reason (the test that needs it).
+The dtype of the feature-selection path comes from the top-level setting (the FE dtype, float32 by default). An explicit float64 literal fixes it, so this
+meta-test counts the code lines that name float64 without an ``Intentional float64`` marker, per file, and fails if any file's count grows past the recorded
+baseline. The baseline only ever goes down: when a file is cleaned up, its count is lowered in ``data/float64_baseline.json``. A family that needs float64 for
+correctness stays, marked on its line or on the line above with the words ``Intentional float64`` and a reason (the test that needs it).
 """
 
 from __future__ import annotations

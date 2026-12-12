@@ -1,8 +1,7 @@
 """Parity of the superseded binned-numeric-agg reference helpers with the production replacements.
 
-The production path (``fit_binned_numeric_agg``) runs ``_global_stats_all``, ``_per_cell_count_sum_njit`` and
-``_per_cell_moments_stable``. The three helpers below are kept as references the replacements are checked against,
-so each one must keep agreeing with the function that replaced it.
+The production path (``fit_binned_numeric_agg``) runs ``_global_stats_all``, ``_per_cell_count_sum_njit`` and ``_per_cell_moments_stable``. The three helpers
+below are kept as references the replacements are checked against, so each one must keep agreeing with the function that replaced it.
 """
 
 from __future__ import annotations

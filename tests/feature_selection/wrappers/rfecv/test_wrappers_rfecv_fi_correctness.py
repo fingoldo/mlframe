@@ -70,8 +70,7 @@ class TestFiMissingPolicy:
         assert imputed.loc["B", "r1"] == pytest.approx(0.4)
 
     def test_borda_under_worst_policy_penalises_partial_voters(self):
-        # A: top in 3/3 runs. B: top in only 1/3 (missing from r1, r2).
-        # Under 'worst' B is treated as last in r1, r2 -> A clearly wins.
+        # A: top in 3/3 runs. B: top in only 1/3 (missing from r1, r2). Under 'worst' B is treated as last in r1, r2 -> A clearly wins.
         """Borda under worst policy penalises partial voters."""
         feature_importances = {
             "r0": {"A": 1.0, "B": 0.9, "C": 0.1},
@@ -100,8 +99,7 @@ class TestFiMissingPolicy:
             VotesAggregation.Borda,
             fi_missing_policy="skip",
         )
-        # Under 'skip', B sums only one run where it was high -> ties or beats C.
-        # We don't assert a specific order; we only confirm the 'worst' fix changed things.
+        # Under 'skip', B sums only one run where it was high -> ties or beats C. We don't assert a specific order; we only confirm the 'worst' fix changed things.
         assert ranked[0] == "A"
 
 
@@ -145,8 +143,7 @@ class TestNewInitKnobs:
         r = RFECV(estimator=LogisticRegression())
         assert r.keep_loser_subset_fi is False
         assert r.fi_missing_policy == "worst"
-        # C2: kept True default until S9 (low-N init design) lands in Wave 2,
-        # because removing the dummy anchor halves explored-N count on small p.
+        # C2: kept True default until S9 (low-N init design) lands in Wave 2, because removing the dummy anchor halves explored-N count on small p.
         assert r.submit_dummy_to_optimizer is True
         assert r.swap_top_k_allow_no_es is False
 
@@ -208,11 +205,9 @@ class TestMustIncludeOverridesLeakage:
 
 
 class TestAutoRuleResolution:
-    """C3 revised post-bench (2026-05-28): 'auto' -> 'one_se_max' (was 'argmax').
-    On flat score curves argmax underselects (recall=0.30 on the USAGE.md
-    bench) while one_se_max picks the full 1-SE band and recovers recall=1.0.
-    On non-flat curves both rules give the same N within ±1 feature, so the
-    plateau-resistant choice is strictly safer as a default.
+    """C3 revised post-bench (2026-05-28): 'auto' -> 'one_se_max' (was 'argmax'). On flat score curves argmax underselects (recall=0.30 on the USAGE.md bench) while
+    one_se_max picks the full 1-SE band and recovers recall=1.0. On non-flat curves both rules give the same N within ±1 feature, so the plateau-resistant choice is
+    strictly safer as a default.
     """
 
     def test_auto_resolves_to_one_se_max(self):
@@ -252,9 +247,8 @@ class TestAutoRuleResolution:
 class TestDummySubmitKnob:
     """C2 (paired with future S9): the knob exists, opt-out works.
 
-    Default stays True (submit dummy) until S9 (low-N seed init design) lands
-    in Wave 2 - without dummy anchor the optimizer can't explore low N on
-    small p. The knob lets users on imbalanced accuracy/F1 disable submission.
+    Default stays True (submit dummy) until S9 (low-N seed init design) lands in Wave 2 - without dummy anchor the optimizer can't explore low N on small p. The
+    knob lets users on imbalanced accuracy/F1 disable submission.
     """
 
     def test_opt_out_suppresses_dummy_submission(self, monkeypatch):
@@ -307,8 +301,7 @@ class TestDummySubmitKnob:
 class TestFiRollbackOnLoserSubset:
     """Groups tests covering TestFiRollbackOnLoserSubset."""
     def test_loser_subset_fi_not_kept_by_default(self):
-        # Direct unit on the rollback machinery: simulate two iters writing FI at the same N,
-        # second one losing the gate. After the loop the loser's FI runs must be gone.
+        # Direct unit on the rollback machinery: simulate two iters writing FI at the same N, second one losing the gate. After the loop the loser's FI runs must be gone.
         """Loser subset fi not kept by default."""
         from mlframe.feature_selection.wrappers.rfecv._fit_outer_loop import OuterLoopState
 
@@ -337,8 +330,7 @@ class TestFiRollbackOnLoserSubset:
 class TestSwapTopKGatedOnValCv:
     """Groups tests covering TestSwapTopKGatedOnValCv."""
     def test_swap_not_skipped_when_estimator_lacks_es(self):
-        # Ridge does NOT support early stopping -> val_cv is dead even if
-        # early_stopping_val_nsplits is truthy. swap MUST run.
+        # Ridge does NOT support early stopping -> val_cv is dead even if early_stopping_val_nsplits is truthy. swap MUST run.
         """Swap not skipped when estimator lacks es."""
         X, y = make_regression(n_samples=200, n_features=8, n_informative=4, random_state=0)
         rfecv = RFECV(

@@ -1,11 +1,9 @@
 """Benchmark: pandas branch of create_date_features / add_cyclical_date_features.
 
-Compares the OLD one-column-at-a-time insertion (double loop, block-manager
-fragmentation) against the NEW single-concat batched insertion, on a wide
+Compares the OLD one-column-at-a-time insertion (double loop, block-manager fragmentation) against the NEW single-concat batched insertion, on a wide
 date-feature set (6 date cols x 8 methods + cyclical sin/cos ~= 100 new cols).
 
-Also asserts the batched output is column-for-column, dtype-for-dtype,
-value-for-value identical to the loop output (assert_frame_equal).
+Also asserts the batched output is column-for-column, dtype-for-dtype, value-for-value identical to the loop output (assert_frame_equal).
 
 Run:  python benchmarks/bench_date_features_batched_pandas.py
 """

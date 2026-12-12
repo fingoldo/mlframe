@@ -75,15 +75,11 @@ class _GpuBufferPool:
             # Intentional float64: device frequency buffer the MI kernel accumulates in double
             self.freqs_y = cp.empty(nbins_y, dtype=cp.float64)
             self.cap_nbins_y = nbins_y
-        # The CUDA joint-hist + MI kernels index ``joint_counts`` as a row-major
-        # buffer with stride EXACTLY ``nbins_y`` (``cx*nbins_y+cy``). A pooled
-        # buffer wider than the current request (``shape[1] > nbins_y``) would make
-        # ``joint_counts[:nbins_x, :nbins_y]`` a NON-contiguous slice whose true row
-        # stride is the allocated width, silently corrupting both the histogram
-        # write and the MI read. Reallocate whenever the column width CHANGES (this
-        # is a module-singleton pool that persists across fits, so a prior fit with
-        # more target bins could leave a wider buffer); the row count may still grow
-        # monotonically since slicing only the leading rows keeps each row contiguous.
+        # The CUDA joint-hist + MI kernels index ``joint_counts`` as a row-major buffer with stride EXACTLY ``nbins_y`` (``cx*nbins_y+cy``). A pooled buffer wider than
+        # the current request (``shape[1] > nbins_y``) would make ``joint_counts[:nbins_x, :nbins_y]`` a NON-contiguous slice whose true row stride is the allocated
+        # width, silently corrupting both the histogram write and the MI read. Reallocate whenever the column width CHANGES (this is a module-singleton pool that persists
+        # across fits, so a prior fit with more target bins could leave a wider buffer); the row count may still grow monotonically since slicing only the leading rows
+        # keeps each row contiguous.
         if self.joint_counts is None or self.joint_counts.shape[0] < nbins_x or self.joint_counts.shape[1] != nbins_y:
             _rows = max(int(nbins_x), int(self.joint_counts.shape[0]) if self.joint_counts is not None else 0)
             self.joint_counts = cp.empty((_rows, nbins_y), dtype=cp.int32)
@@ -92,38 +88,28 @@ class _GpuBufferPool:
             self.totals = cp.zeros(1, dtype=cp.float64)
 
     def free(self) -> None:
-        """Drop all device buffers + reset caps. Call while the CUDA context is still alive (e.g. a test
-        session finalizer) so these persistent cupy allocations are released in a controlled order rather
-        than during chaotic interpreter atexit teardown, where freeing them alongside torch/numba CUDA
-        contexts has triggered heap corruption (0xc0000374) on multi-CUDA-library hosts."""
+        """Drop all device buffers + reset caps. Call while the CUDA context is still alive (e.g. a test session finalizer) so these persistent cupy allocations are
+        released in a controlled order rather than during chaotic interpreter atexit teardown, where freeing them alongside torch/numba CUDA contexts has triggered heap
+        corruption (0xc0000374) on multi-CUDA-library hosts."""
         self.classes_x = self.classes_y = self.freqs_x = self.freqs_y = None
         self.joint_counts = self.totals = None
         self.cap_n = self.cap_nbins_x = self.cap_nbins_y = 0
 
 
 _GPU_POOL = _GpuBufferPool()
-# Guards every read/write of the pool above. The FE pair sweep dispatches its workers with joblib ``backend="threading"``,
-# so without it two workers inside ``mi_direct_gpu`` interleave: one fills ``classes_x`` while another reallocates
-# ``joint_counts`` for a different ``nbins_y`` or overwrites the same buffers, the first thread's histogram is built from
-# the second's data, and the MI comes back silently wrong - a junk engineered pair admitted or a good one dropped,
-# differently on every run. ``mi_direct_gpu`` holds it across the whole ensure-fill-launch block, not just
-# ``ensure()``, because the buffers stay shared for the entire permutation loop; that costs nothing real, since the
-# work inside is GPU-bound and the device runs it one kernel at a time anyway. Re-entrant so a nested helper that also
-# touches the pool cannot self-deadlock.
+# Guards every read/write of the pool above. The FE pair sweep dispatches its workers with joblib ``backend="threading"``, so without it two workers inside
+# ``mi_direct_gpu`` interleave: one fills ``classes_x`` while another reallocates ``joint_counts`` for a different ``nbins_y`` or overwrites the same buffers, the
+# first thread's histogram is built from the second's data, and the MI comes back silently wrong - a junk engineered pair admitted or a good one dropped,
+# differently on every run. ``mi_direct_gpu`` holds it across the whole ensure-fill-launch block, not just ``ensure()``, because the buffers stay shared for the
+# entire permutation loop; that costs nothing real, since the work inside is GPU-bound and the device runs it one kernel at a time anyway. Re-entrant so a nested
+# helper that also touches the pool cannot self-deadlock.
 _GPU_POOL_LOCK = threading.RLock()
 
-# the prior docstring claimed
-# "Cross-process safe ... picks up the host process's mutex on spawn".
-# That is FALSE on Windows ``spawn`` (the joblib loky default): each
-# child process re-imports the module and constructs its own
-# ``Lock()`` - the parent + children do NOT share the underlying
-# ``SemLock`` handle. The lock only mutexes WITHIN one process.
-# This is acceptable HERE because the lock body
-# (``init_kernels``) is idempotent: duplicate CuPy NVRTC compile is
-# wasted work but correctness is unaffected. Future contributors
-# adding NON-idempotent init under this lock would silently break.
-# Either pass via Pool(initializer=..., initargs=(lock,)) or use a
-# Manager().Lock() if cross-process exclusion is ever required.
+# the prior docstring claimed "Cross-process safe ... picks up the host process's mutex on spawn". That is FALSE on Windows ``spawn`` (the joblib loky default):
+# each child process re-imports the module and constructs its own ``Lock()`` - the parent + children do NOT share the underlying ``SemLock`` handle. The lock only
+# mutexes WITHIN one process. This is acceptable HERE because the lock body (``init_kernels``) is idempotent: duplicate CuPy NVRTC compile is wasted work but
+# correctness is unaffected. Future contributors adding NON-idempotent init under this lock would silently break. Either pass via Pool(initializer=...,
+# initargs=(lock,)) or use a Manager().Lock() if cross-process exclusion is ever required.
 _KERNEL_INIT_LOCK = multiprocessing.Lock()
 
 
@@ -172,13 +158,9 @@ def init_kernels() -> None:
 
     module = sys.modules[__name__]
 
-    # Multi-GPU: pin the process to the best available device BEFORE building
-    # any RawKernel. CuPy compiles RawKernels per-device; binding here once
-    # makes subsequent kernel launches free of device-switch overhead.
-    # ``select_best_gpu`` returns the device id with the best
-    # ``free_vram * compute_capability`` score (per pyutilz "auto" strategy).
-    # Falls back to device 0 (the CUDA default) if pyutilz / GPU probe is
-    # unavailable, preserving the legacy behaviour.
+    # Multi-GPU: pin the process to the best available device BEFORE building any RawKernel. CuPy compiles RawKernels per-device; binding here once makes subsequent
+    # kernel launches free of device-switch overhead. ``select_best_gpu`` returns the device id with the best ``free_vram * compute_capability`` score (per pyutilz
+    # "auto" strategy). Falls back to device 0 (the CUDA default) if pyutilz / GPU probe is unavailable, preserving the legacy behaviour.
     try:
         from pyutilz.system.gpu_dispatch import select_best_gpu
         _best = select_best_gpu(strategy="auto")
@@ -196,23 +178,16 @@ def init_kernels() -> None:
 
     module.compute_joint_hist_cuda = kernel_joint_hist(cp)  # type: ignore[attr-defined]
 
-    # Joint-hist batched, global-atomic variant. Win axis: large joint_size
-    # (>> shared-mem budget). Each thread directly atomically increments the
-    # global-memory bin; correctness-simple but global atomics are 10-100x
-    # slower than shared-memory atomics on cc 6.x. Kept available for
-    # back-compat + fall-back when joint_size exceeds the shared-mem budget.
+    # Joint-hist batched, global-atomic variant. Win axis: large joint_size (>> shared-mem budget). Each thread directly atomically increments the global-memory bin;
+    # correctness-simple but global atomics are 10-100x slower than shared-memory atomics on cc 6.x. Kept available for back-compat + fall-back when joint_size
+    # exceeds the shared-mem budget.
     module.compute_joint_hist_batched_cuda = kernel_joint_hist_batched(cp)  # type: ignore[attr-defined]
 
-    # Joint-hist batched, SHARED-MEM atomic variant. Win axis: small joint_size
-    # (<= shared-mem budget, typical for MRMR nbins_x*nbins_y in 4-256 range).
-    # Each block keeps a local histogram in shared memory (10-100x faster
-    # atomic-add than global memory on cc 6.x); after the strided read of
-    # n_samples the block reduces its shared hist into the global output once.
-    # Shared-mem usage: joint_size * 4 bytes - caller passes the size as
-    # ``shared_mem`` launch arg (see ``mi_direct_gpu_batched`` dispatch).
-    # See ``feedback_keep_all_kernel_versions``: ``compute_joint_hist_batched_cuda``
-    # (the global-atomic version above) stays available; the dispatcher picks
-    # this faster path only when joint_size fits.
+    # Joint-hist batched, SHARED-MEM atomic variant. Win axis: small joint_size (<= shared-mem budget, typical for MRMR nbins_x*nbins_y in 4-256 range). Each block
+    # keeps a local histogram in shared memory (10-100x faster atomic-add than global memory on cc 6.x); after the strided read of n_samples the block reduces its
+    # shared hist into the global output once. Shared-mem usage: joint_size * 4 bytes - caller passes the size as ``shared_mem`` launch arg (see
+    # ``mi_direct_gpu_batched`` dispatch). See ``feedback_keep_all_kernel_versions``: ``compute_joint_hist_batched_cuda`` (the global-atomic version above) stays
+    # available; the dispatcher picks this faster path only when joint_size fits.
     module.compute_joint_hist_batched_shared_cuda = kernel_joint_hist_batched_shared(cp)  # type: ignore[attr-defined]
     # Multi-pair batched joint histogram kernel. Processes B pairs per launch via 3D grid (blocks along rows, blocks along pairs). Each (pair, row) thread atomically
     # adds into the pair-local joint hist.
@@ -224,14 +199,10 @@ def init_kernels() -> None:
     #   n_rows, n_pairs: grid dims.
     module.compute_joint_hist_multi_pair_cuda = kernel_multi_pair(cp)  # type: ignore[attr-defined]
 
-    # Shared-mem multi-pair variant. Win axis: small per-pair joint_size_y
-    # (joint_size_y = nbins_a * nbins_b * nbins_y). Each block builds the
-    # pair-local histogram in shared memory; one global reduce at block-end.
-    # Caller passes ``max_joint_size_y`` (= max over all pairs in the launch)
-    # as the dynamic-shared-mem size at kernel-launch time. Pairs with
-    # smaller joint_size only use the first slice of sm_hist; the rest is
-    # wasted shared-mem - acceptable when the variance across pairs is
-    # bounded (mlframe cat-FE typically has uniform nbins).
+    # Shared-mem multi-pair variant. Win axis: small per-pair joint_size_y (joint_size_y = nbins_a * nbins_b * nbins_y). Each block builds the pair-local histogram in
+    # shared memory; one global reduce at block-end. Caller passes ``max_joint_size_y`` (= max over all pairs in the launch) as the dynamic-shared-mem size at
+    # kernel-launch time. Pairs with smaller joint_size only use the first slice of sm_hist; the rest is wasted shared-mem - acceptable when the variance across pairs
+    # is bounded (mlframe cat-FE typically has uniform nbins).
     module.compute_joint_hist_multi_pair_shared_cuda = kernel_multi_pair_shared(cp)  # type: ignore[attr-defined]
 
     module.compute_mi_from_classes_cuda = kernel_mi_from_classes(cp)  # type: ignore[attr-defined]
@@ -240,21 +211,15 @@ def init_kernels() -> None:
 compute_joint_hist_multi_pair_cuda: Any = None
 compute_joint_hist_multi_pair_shared_cuda: Any = None
 
-# D2 fix (Critic 1): the multi-GPU pin in ``init_kernels`` only affects
-# the CALLING thread (CUDA runtime is thread-local). Store the selected
-# device id at module level so every kernel entry-point can re-pin its
-# own thread via ``with cp.cuda.Device(_BEST_DEVICE_ID):``. None until
-# ``init_kernels`` runs; remains None on single-GPU / probe-failed
-# hosts (no per-call switching needed).
+# D2 fix (Critic 1): the multi-GPU pin in ``init_kernels`` only affects the CALLING thread (CUDA runtime is thread-local). Store the selected device id at module
+# level so every kernel entry-point can re-pin its own thread via ``with cp.cuda.Device(_BEST_DEVICE_ID):``. None until ``init_kernels`` runs; remains None on
+# single-GPU / probe-failed hosts (no per-call switching needed).
 _BEST_DEVICE_ID: int | None = None
 
 
 def _pin_device_if_needed() -> None:
-    """Per-thread idempotent pin to ``_BEST_DEVICE_ID``. Cheap no-op if
-    already on the right device or if the pin is unset. CUDA runtime
-    state is thread-local, so this MUST be called from every thread
-    that runs an ``mi_direct_gpu*`` entry-point (joblib worker,
-    asyncio task, etc.) - the ``init_kernels`` pin only affected the
+    """Per-thread idempotent pin to ``_BEST_DEVICE_ID``. Cheap no-op if already on the right device or if the pin is unset. CUDA runtime state is thread-local, so this
+    MUST be called from every thread that runs an ``mi_direct_gpu*`` entry-point (joblib worker, asyncio task, etc.) - the ``init_kernels`` pin only affected the
     init thread."""
     if _BEST_DEVICE_ID is None:
         return
@@ -288,12 +253,9 @@ def _ensure_kernels_inited() -> None:
 
 
 # mi_direct_gpu_batched / mi_direct_gpu_batched_streamed
-# (~420 lines together, including their perf-history comments) moved to sibling
-# file _gpu_batched.py to drop this file below the 1k-line monolith threshold.
-# Re-imported below so the rest of this module (mi_direct_gpu delegates to the
-# batched variant) and existing external callers
-# (`from mlframe.feature_selection.filters.gpu import mi_direct_gpu_batched`)
-# keep working unchanged.
+# (~420 lines together, including their perf-history comments) moved to sibling file _gpu_batched.py to drop this file below the 1k-line monolith threshold.
+# Re-imported below so the rest of this module (mi_direct_gpu delegates to the batched variant) and existing external callers (`from
+# mlframe.feature_selection.filters.gpu import mi_direct_gpu_batched`) keep working unchanged.
 from ._gpu_batched import (  # noqa: F401
     _gpu_batched_bytes_per_perm,
     _mi_from_counts_cupy,
@@ -303,23 +265,19 @@ from ._gpu_batched import (  # noqa: F401
 
 from ._gpu_host_permutations import device_array_cached, host_permuted_y_batch
 
-# Permutation MIs are staged on the device and read back in chunks of this many, so D2H traffic scales as
-# npermutations/chunk instead of once per permutation. 32 mirrors the crossover mi_direct_gpu_batched
-# already documents for its own batch granularity.
+# Permutation MIs are staged on the device and read back in chunks of this many, so D2H traffic scales as npermutations/chunk instead of once per permutation. 32
+# mirrors the crossover mi_direct_gpu_batched already documents for its own batch granularity.
 _PERM_READBACK_CHUNK = 32
 
 
-# Fan-out crossover for the batched permutation kernel. NAMED rather than inline because the two branches
-# differ in RESULT, not only in speed: the batched path checks ``nfailed >= max_failed`` at BATCH
-# granularity, so up to ``_PERM_FANOUT_BATCH_SIZE - 1`` extra permutations run before the short-circuit,
-# which moves ``confidence = 1 - nfailed/(_i+1)`` and can change whether ``original_mi`` is zeroed. A caller
-# at exactly ``npermutations = _PERM_FANOUT_MIN_PERMUTATIONS`` with a tight ``max_failed`` therefore sees a
-# different confidence than the same call one permutation below it.
+# Fan-out crossover for the batched permutation kernel. NAMED rather than inline because the two branches differ in RESULT, not only in speed: the batched path
+# checks ``nfailed >= max_failed`` at BATCH granularity, so up to ``_PERM_FANOUT_BATCH_SIZE - 1`` extra permutations run before the short-circuit, which moves
+# ``confidence = 1 - nfailed/(_i+1)`` and can change whether ``original_mi`` is zeroed. A caller at exactly ``npermutations = _PERM_FANOUT_MIN_PERMUTATIONS`` with
+# a tight ``max_failed`` therefore sees a different confidence than the same call one permutation below it.
 #
 # Deliberately NOT routed through kernel_tuning_cache, unlike the block-size lookups elsewhere in this file:
-# a per-host tuned crossover would make the RESULT host-dependent, which is a different and worse property
-# than a host-dependent runtime. Changing these is a behaviour change and needs the confidence contract
-# re-checked, not just a re-benchmark.
+# a per-host tuned crossover would make the RESULT host-dependent, which is a different and worse property than a host-dependent runtime. Changing these is a
+# behaviour change and needs the confidence contract re-checked, not just a re-benchmark.
 _PERM_FANOUT_MIN_PERMUTATIONS = 32
 _PERM_FANOUT_BATCH_SIZE = 64
 
@@ -354,14 +312,11 @@ def _gpu_single_perm_loop(
         assert _GPU_POOL.freqs_x is not None and _GPU_POOL.freqs_y is not None
         assert _GPU_POOL.joint_counts is not None and _GPU_POOL.totals is not None
 
-        # classes_y_safe override path (caller passed cached GPU arrays).
-        # The permutation loop below shuffles this buffer IN PLACE and cumulatively. When the caller supplied
-        # it (the pre-warmed-device-buffer path in evaluation.py / _confirm_predictor.py) that left their
-        # cached array permanently permuted relative to classes_x. Harmless for the null itself -- a
-        # composition of random permutations is still a random permutation, and original_mi is computed from
-        # the HOST classes_y -- but any future consumer reading that shared buffer as the TRUE label vector
-        # would silently get scrambled labels. Shuffle a scratch copy instead, so the caller's buffer is
-        # exactly as they left it.
+        # classes_y_safe override path (caller passed cached GPU arrays). The permutation loop below shuffles this buffer IN PLACE and cumulatively. When the caller
+        # supplied it (the pre-warmed-device-buffer path in evaluation.py / _confirm_predictor.py) that left their cached array permanently permuted relative to
+        # classes_x. Harmless for the null itself -- a composition of random permutations is still a random permutation, and original_mi is computed from the HOST
+        # classes_y -- but any future consumer reading that shared buffer as the TRUE label vector would silently get scrambled labels. Shuffle a scratch copy instead, so
+        # the caller's buffer is exactly as they left it.
         if classes_y_safe is None:
             classes_y_safe = _GPU_POOL.classes_y[:n]
             classes_y_safe[:] = cp.asarray(classes_y, dtype=cp.int32)
@@ -375,12 +330,9 @@ def _gpu_single_perm_loop(
         totals.fill(0)
         joint_counts = _GPU_POOL.joint_counts[:nbins_x, :nbins_y]
 
-        # block_size via the per-host kernel_tuning_cache: lets fast GPUs
-        # (cc 7+, more registers/warp scheduler) pick a smaller block size
-        # when the per-perm kernel is dispatch-bound. Cache miss -> the
-        # hardcoded ``GPU_MAX_BLOCK_SIZE`` (1024), unchanged.
-        # Module-singleton cache (see ._kernel_tuning); a fresh
-        # KernelTuningCache() here would re-spawn nvidia-smi per call.
+        # block_size via the per-host kernel_tuning_cache: lets fast GPUs (cc 7+, more registers/warp scheduler) pick a smaller block size when the per-perm kernel is
+        # dispatch-bound. Cache miss -> the hardcoded ``GPU_MAX_BLOCK_SIZE`` (1024), unchanged. Module-singleton cache (see ._kernel_tuning); a fresh KernelTuningCache()
+        # here would re-spawn nvidia-smi per call.
         block_size = GPU_MAX_BLOCK_SIZE
         from ._kernel_tuning import get_kernel_tuning_cache
         _ktc = get_kernel_tuning_cache()
@@ -405,15 +357,12 @@ def _gpu_single_perm_loop(
         # Permutations come from the host LCG stream shared with the CPU kernels (see _gpu_host_permutations),
         # copied into the pooled buffer so downstream consumers keep its identity.
         _y_host = np.asarray(classes_y)
-        # Per-permutation ``totals.get()`` cost one FULL device sync per permutation, so D2H traffic scaled
-        # linearly with the permutation budget and each read stalled the pipeline behind the next launch.
-        # The MIs are instead staged into a small device buffer (device-to-device, no sync) and read back one
-        # chunk at a time. The host-side pass over each chunk is byte-for-byte the original loop body, so
-        # nfailed, _nchecked and the break point are identical - the only difference is that up to
-        # ``_PERM_READBACK_CHUNK - 1`` extra permutations may be COMPUTED before a short-circuit is noticed,
-        # matching the batch-granularity contract ``mi_direct_gpu_batched`` already documents. On the
-        # return_null_mean path there is nothing to lose at all: max_failed is lifted to the full budget just
-        # above, precisely so the early stop cannot truncate the null.
+        # Per-permutation ``totals.get()`` cost one FULL device sync per permutation, so D2H traffic scaled linearly with the permutation budget and each read stalled the
+        # pipeline behind the next launch. The MIs are instead staged into a small device buffer (device-to-device, no sync) and read back one chunk at a time. The
+        # host-side pass over each chunk is byte-for-byte the original loop body, so nfailed, _nchecked and the break point are identical - the only difference is that up
+        # to ``_PERM_READBACK_CHUNK - 1`` extra permutations may be COMPUTED before a short-circuit is noticed, matching the batch-granularity contract
+        # ``mi_direct_gpu_batched`` already documents. On the return_null_mean path there is nothing to lose at all: max_failed is lifted to the full budget just above,
+        # precisely so the early stop cannot truncate the null.
         _chunk = min(_PERM_READBACK_CHUNK, npermutations)
         _mi_buf = cp.empty(_chunk, dtype=totals.dtype)
         _done = 0
@@ -472,46 +421,33 @@ def mi_direct_gpu(
 ) -> tuple:
     """GPU mutual-information + permutation test (CuPy).
 
-    ``return_null_mean=True`` additionally returns the empirical permutation-null MEAN (the average MI of X
-    against the y-shuffles this call already computes) and the add-one permutation p-value, so the caller can
-    apply the SAME significance-gated relevance debiasing as the CPU ``mi_direct`` path - without it, the GPU
-    relevance was RAW plug-in MI (high-cardinality-biased, and selection differed from the CPU branch). Returns
-    a 4-tuple ``(mi, confidence, null_mean, p_value)`` instead of the 2-tuple.
+    ``return_null_mean=True`` additionally returns the empirical permutation-null MEAN (the average MI of X against the y-shuffles this call already computes) and
+    the add-one permutation p-value, so the caller can apply the SAME significance-gated relevance debiasing as the CPU ``mi_direct`` path - without it, the GPU
+    relevance was RAW plug-in MI (high-cardinality-biased, and selection differed from the CPU branch). Returns a 4-tuple ``(mi, confidence, null_mean, p_value)``
+    instead of the 2-tuple.
 
-    When ``npermutations >= 32`` and the caller did not pre-warm the
-    device-side target buffers (``classes_y_safe is None and
-    freqs_y_safe is None``), this function delegates to
+    When ``npermutations >= 32`` and the caller did not pre-warm the device-side target buffers (``classes_y_safe is None and freqs_y_safe is None``), this function
+    delegates to
     :func:`mi_direct_gpu_batched`, which runs ``batch_size=64``
-    permutations per kernel launch. That cuts kernel-launch overhead
-    from O(npermutations) to O(npermutations / 64) - material on the
-    screening hot path where the same single-pair MI evaluation is
-    repeated for every candidate.
+    permutations per kernel launch. That cuts kernel-launch overhead from O(npermutations) to O(npermutations / 64) - material on the screening hot path where the
+    same single-pair MI evaluation is repeated for every candidate.
 
-    Below 32 permutations the per-permutation generation overhead in
-    the batched path dominates the launch saving; we keep the legacy
-    per-iter loop. The 32 threshold comes from
-    ``mi_direct_gpu_batched``'s own documented crossover.
+    Below 32 permutations the per-permutation generation overhead in the batched path dominates the launch saving; we keep the legacy per-iter loop. The 32
+    threshold comes from ``mi_direct_gpu_batched``'s own documented crossover.
 
-    Return contract is identical (``(original_mi, confidence)``) in
-    both branches; the only behavioural difference is that the
-    batched path checks the ``nfailed >= max_failed`` early-stop
-    condition at batch granularity, so up to ``batch_size - 1`` extra
-    permutations may run before short-circuit (typically dominated by
-    the saved launch overhead, but documented so callers depending
-    on exact-perm-counts know).
+    Return contract is identical (``(original_mi, confidence)``) in both branches; the only behavioural difference is that the batched path checks the ``nfailed >=
+    max_failed`` early-stop condition at batch granularity, so up to ``batch_size - 1`` extra permutations may run before short-circuit (typically dominated by the
+    saved launch overhead, but documented so callers depending on exact-perm-counts know).
 
-    ``base_seed`` selects the permutation stream, which is the host LCG stream the CPU ``mi_direct`` kernels use
-    (``None`` means 0, the ``mi_direct`` default). The permutations are identical on both backends, so the
-    exceedance count differs only through floating-point rounding of the MI reduction.
+    ``base_seed`` selects the permutation stream, which is the host LCG stream the CPU ``mi_direct`` kernels use (``None`` means 0, the ``mi_direct`` default). The
+    permutations are identical on both backends, so the exceedance count differs only through floating-point rounding of the MI reduction.
     """
     _ensure_kernels_inited()
     _pin_device_if_needed()  # D2 part 2: per-thread CUDA device pin
 
-    # Transparent fan-out to the batched permutation kernel when the
-    # caller hasn't pre-warmed device buffers (those carry caller-
-    # provided state we'd silently bypass) AND we have enough
-    # permutations to amortise the batch-generation overhead.
-    # The batched path derives its own max_failed from min_nonzero_confidence, so an explicit different cap must stay on the per-iter loop.
+    # Transparent fan-out to the batched permutation kernel when the caller hasn't pre-warmed device buffers (those carry caller-provided state we'd silently bypass)
+    # AND we have enough permutations to amortise the batch-generation overhead. The batched path derives its own max_failed from min_nonzero_confidence, so an
+    # explicit different cap must stay on the per-iter loop.
     _derived_max_failed = max(1, reject_count(npermutations, min_nonzero_confidence))
     if (
         npermutations >= _PERM_FANOUT_MIN_PERMUTATIONS
@@ -550,12 +486,11 @@ def mi_direct_gpu(
         classes_y=classes_y, freqs_y=freqs_y, dtype=dtype,
     )
 
-    # return_null_mean needs a STABLE null mean AND a usable permutation p-value, so mirror the CPU mi_direct path
-    # (permutation.py:642): run a larger fixed null budget (_NULL_MEAN_MIN_PERMS, default 32) rather than the screen's
-    # tiny exceedance budget. Without this the GPU ran only ``npermutations`` (as low as 2) shuffles, so the add-one
-    # p-value floored at (1+0)/(2+1)=0.33 >= alpha for EVERY feature - the null-mean debiasing was then applied even
-    # to strong genuine signal, and GPU-present hosts selected differently from CPU-only hosts. max_failed is lifted
-    # to the full budget so the early-stop cannot truncate the null (unbiased mean + full-resolution p-value).
+    # return_null_mean needs a STABLE null mean AND a usable permutation p-value, so mirror the CPU mi_direct path (permutation.py:642): run a larger fixed null
+    # budget (_NULL_MEAN_MIN_PERMS, default 32) rather than the screen's tiny exceedance budget. Without this the GPU ran only ``npermutations`` (as low as 2)
+    # shuffles, so the add-one p-value floored at (1+0)/(2+1)=0.33 >= alpha for EVERY feature - the null-mean debiasing was then applied even to strong genuine
+    # signal, and GPU-present hosts selected differently from CPU-only hosts. max_failed is lifted to the full budget so the early-stop cannot truncate the null
+    # (unbiased mean + full-resolution p-value).
     if return_null_mean:
         from .permutation import null_mean_min_perms
         npermutations = max(int(npermutations), null_mean_min_perms())
@@ -576,9 +511,8 @@ def mi_direct_gpu(
         )
 
     if return_null_mean:
-        # Mirror the CPU mi_direct(return_null_mean=True) contract: empirical null mean over the permutations
-        # actually run, and the add-one Monte-Carlo p-value (budget-consistent under early-stop) so evaluation
-        # applies the SAME significance-gated relevance debiasing on the GPU path as on the CPU path.
+        # Mirror the CPU mi_direct(return_null_mean=True) contract: empirical null mean over the permutations actually run, and the add-one Monte-Carlo p-value
+        # (budget-consistent under early-stop) so evaluation applies the SAME significance-gated relevance debiasing on the GPU path as on the CPU path.
         from .permutation import _perm_pvalue
         _null_mean = (_null_sum / _nchecked) if _nchecked > 0 else 0.0
         _p_value = _perm_pvalue(nfailed, _nchecked, full_budget=npermutations) if _nchecked > 0 else 1.0
@@ -591,9 +525,6 @@ def mi_direct_gpu(
 # n >= 500k, where CPU prange is memory-bandwidth bound (~minutes per pair search); GPU drops it to seconds by amortising the H2D copy of classes_y across all pairs.
 
 
-# mi_direct_gpu_batched_pairs (~250 lines) moved to
-# sibling file _gpu_pairs.py to drop this file below the 1k-line monolith
-# threshold. Re-exported below so existing callers
-# (`from mlframe.feature_selection.filters.gpu import mi_direct_gpu_batched_pairs`)
-# keep working.
+# mi_direct_gpu_batched_pairs (~250 lines) moved to sibling file _gpu_pairs.py to drop this file below the 1k-line monolith threshold. Re-exported below so
+# existing callers (`from mlframe.feature_selection.filters.gpu import mi_direct_gpu_batched_pairs`) keep working.
 from ._gpu_pairs import mi_direct_gpu_batched_pairs  # noqa: F401

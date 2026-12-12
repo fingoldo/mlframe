@@ -1,9 +1,8 @@
 """Scores are compared only within one unit, split and estimator.
 
-Each defect here compared numbers that measure different things: a WAIC over T units across transforms of different T
-scales, honest-holdout RMSE beside optimistic in-group CV RMSE, relative RMSE gains sorted with nats, MI statistics a
-multi-base spec copied from its seed, a val-split dummy floor against train-OOF components, a de-duplicated MI(T, X)
-against a full MI(y, X), and composite T-scale metrics in a table of y-scale target quality.
+Each defect here compared numbers that measure different things: a WAIC over T units across transforms of different T scales, honest-holdout RMSE beside
+optimistic in-group CV RMSE, relative RMSE gains sorted with nats, MI statistics a multi-base spec copied from its seed, a val-split dummy floor against
+train-OOF components, a de-duplicated MI(T, X) against a full MI(y, X), and composite T-scale metrics in a table of y-scale target quality.
 """
 
 from __future__ import annotations

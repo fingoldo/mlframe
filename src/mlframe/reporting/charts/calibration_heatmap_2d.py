@@ -1,18 +1,16 @@
 """2D calibration-ECE heatmap: condition calibration on a TWO-feature quantile grid, ECE per cell.
 
-A pooled reliability curve -- and even the 1D per-feature views (``calibration_by_feature``) -- can hide a pocket of
-miscalibration that only appears at a SPECIFIC corner of joint feature space (e.g. the model is overconfident only when
-``f_x`` is high AND ``f_y`` is high; either feature alone averages the pocket away). This composer quantile-bins BOTH
-features into an ``n_bins x n_bins`` grid, computes a per-cell ECE, and renders an RdYlGn_r heatmap (green = calibrated,
-red = miscalibrated) annotated with each cell's ECE + support, masking under-populated cells. The headline is the worst
-cell's ECE and its ``(f_x bin, f_y bin)`` location -- where in feature space to distrust the probabilities.
+A pooled reliability curve -- and even the 1D per-feature views (``calibration_by_feature``) -- can hide a pocket of miscalibration that only appears at a
+SPECIFIC corner of joint feature space (e.g. the model is overconfident only when ``f_x`` is high AND ``f_y`` is high; either feature alone averages the pocket
+away). This composer quantile-bins BOTH features into an ``n_bins x n_bins`` grid, computes a per-cell ECE, and renders an RdYlGn_r heatmap (green = calibrated,
+red = miscalibrated) annotated with each cell's ECE + support, masking under-populated cells. The headline is the worst cell's ECE and its ``(f_x bin, f_y
+bin)`` location -- where in feature space to distrust the probabilities.
 
 Per-cell ECE here is a REAL binned ECE: the cell's rows are bucketed by score into ``_CELL_SCORE_BINS``, and the
 support-weighted mean of the per-bucket ``|mean(score) - mean(true)|`` gaps is the cell's value. The cheaper
-cell-level mean gap it replaced was not an ECE at all -- opposite-signed miscalibration inside one cell cancels
-exactly under it, so a cell holding half its rows at score 0.9 / target 0 and half at 0.1 / target 1 is maximally
-miscalibrated yet reported 0.00 and painted green. Still a single O(n) pass: one bincount over the flattened
-``cell * score_bins + score_bin`` index, no per-cell python loop over the data.
+cell-level mean gap it replaced was not an ECE at all -- opposite-signed miscalibration inside one cell cancels exactly under it, so a cell holding half its
+rows at score 0.9 / target 0 and half at 0.1 / target 1 is maximally miscalibrated yet reported 0.00 and painted green. Still a single O(n) pass: one bincount
+over the flattened ``cell * score_bins + score_bin`` index, no per-cell python loop over the data.
 
 Both the per-cell values and the worst-cell headline are graded against the sampling-noise floor their own support
 implies (``null_ece_scale``), because an ECE is a mean ABSOLUTE deviation and so is bounded away from zero at finite
@@ -37,8 +35,7 @@ from mlframe.reporting.spec import AnnotationPanelSpec, FigureSpec, HeatmapPanel
 
 # Below this many rows a cell's ECE is binomial noise, not a calibration signal; grey (mask) the cell.
 _MIN_CELL_ROWS: int = 30
-# Uniform subsample cap before the single O(n) pass: cell means are stable far below this, so a cap keeps n>=1e6 bounded
-# without materially moving any cell's ECE.
+# Uniform subsample cap before the single O(n) pass: cell means are stable far below this, so a cap keeps n>=1e6 bounded without materially moving any cell's ECE.
 _SUBSAMPLE_CAP: int = 1_000_000
 # Worst-cell traffic-light: below green the joint grid is calibrated everywhere; above red there is a clear pocket.
 _GREEN: float = 0.05
@@ -71,12 +68,10 @@ def _edge_labels(edges: np.ndarray) -> Tuple[str, ...]:
 def _worst_cell_noise_floor(cell_floor: float, n_populated: int, n_score_bins: int) -> float:
     """The value the WORST of ``n_populated`` calibrated cells is expected to reach, not the value one cell reaches.
 
-    ``null_ece_scale`` gives the ECE a single perfectly calibrated cell shows. The headline here is a MAXIMUM over
-    every populated cell, and the max of many draws sits well above any one of them -- with 256 cells a calibrated
-    model produced a worst-cell ECE of 0.188 against a per-cell floor of 0.101, so grading the max by the per-cell
-    floor still condemned it. Each cell's ECE is a mean of ``n_score_bins`` absolute deviations, so its standard
-    deviation is about ``sqrt((pi - 2) / 2 / n_score_bins)`` times its mean, and the expected maximum of ``m``
-    such draws is about ``mu + sigma * sqrt(2 * ln m)``.
+    ``null_ece_scale`` gives the ECE a single perfectly calibrated cell shows. The headline here is a MAXIMUM over every populated cell, and the max of many draws
+    sits well above any one of them -- with 256 cells a calibrated model produced a worst-cell ECE of 0.188 against a per-cell floor of 0.101, so grading the max by
+    the per-cell floor still condemned it. Each cell's ECE is a mean of ``n_score_bins`` absolute deviations, so its standard deviation is about ``sqrt((pi - 2) / 2
+    / n_score_bins)`` times its mean, and the expected maximum of ``m`` such draws is about ``mu + sigma * sqrt(2 * ln m)``.
     """
     if n_populated <= 1 or n_score_bins <= 0 or not np.isfinite(cell_floor):
         return cell_floor
@@ -87,10 +82,9 @@ def _worst_cell_noise_floor(cell_floor: float, n_populated: int, n_score_bins: i
 def _traffic_light(worst: float, noise_floor: float = 0.0) -> str:
     """Grade the worst cell's ECE against the LARGER of the fixed bar and that cell's own sampling-noise floor.
 
-    A per-cell ECE cannot be graded by a constant: it is a mean absolute deviation, so a perfectly calibrated cell
-    still shows a non-zero value that grows as its row count falls. With the fixed bar alone the same calibrated
-    model read RED at 40 rows/cell and green at 4,000 -- the verdict measured the grid resolution, not the model.
-    ``"n/a"`` when ``worst`` is non-finite (empty / degenerate grid).
+    A per-cell ECE cannot be graded by a constant: it is a mean absolute deviation, so a perfectly calibrated cell still shows a non-zero value that grows as its
+    row count falls. With the fixed bar alone the same calibrated model read RED at 40 rows/cell and green at 4,000 -- the verdict measured the grid resolution, not
+    the model. ``"n/a"`` when ``worst`` is non-finite (empty / degenerate grid).
     """
     if not np.isfinite(worst):
         return "n/a"
@@ -112,11 +106,10 @@ def compute_calibration_heatmap_2d(
 ) -> Mapping[str, Any]:
     """Headless per-cell ECE grid + worst-cell headline, without building a figure.
 
-    Returns ``{"ece_grid", "support_grid", "x_labels", "y_labels", "worst_ece", "worst_cell", "median_cell_ece",
-    "traffic_light", "skipped"}``. ``ece_grid`` is an ``n_y x n_x`` float array (rows = ``feat_y`` quantile bins low->high,
-    cols = ``feat_x`` bins) of per-cell binned ECE; under-populated cells are NaN. ``worst_cell`` is the
-    ``(x_bin, y_bin)`` index pair of the max-ECE populated cell, or ``None`` when no cell clears the support floor. This is
-    the metric the biz_value test + the suite consume; the figure composer is the visual surface.
+    Returns ``{"ece_grid", "support_grid", "x_labels", "y_labels", "worst_ece", "worst_cell", "median_cell_ece", "traffic_light", "skipped"}``. ``ece_grid`` is an
+    ``n_y x n_x`` float array (rows = ``feat_y`` quantile bins low->high, cols = ``feat_x`` bins) of per-cell binned ECE; under-populated cells are NaN.
+    ``worst_cell`` is the ``(x_bin, y_bin)`` index pair of the max-ECE populated cell, or ``None`` when no cell clears the support floor. This is the metric the
+    biz_value test + the suite consume; the figure composer is the visual surface.
     """
     yt = np.asarray(y_true, dtype=np.float64).ravel()
     ys = np.asarray(y_score, dtype=np.float64).ravel()
@@ -163,9 +156,8 @@ def compute_calibration_heatmap_2d(
 
     populated = cnt >= _MIN_CELL_ROWS
     # A REAL binned ECE per cell, not |mean(score) - mean(target)|. The mean gap lets within-cell over- and
-    # under-confidence cancel exactly: a cell holding half its rows at score 0.9 / target 0 and half at score 0.1 /
-    # target 1 is maximally miscalibrated, yet both means are 0.5 and it reported a gap of 0.00 and painted green.
-    # Binning by score inside each cell before taking the absolute gap is what makes that cell visible.
+    # under-confidence cancel exactly: a cell holding half its rows at score 0.9 / target 0 and half at score 0.1 / target 1 is maximally miscalibrated, yet both
+    # means are 0.5 and it reported a gap of 0.00 and painted green. Binning by score inside each cell before taking the absolute gap is what makes that cell visible.
     sb = np.clip((ys * _CELL_SCORE_BINS).astype(np.int64), 0, _CELL_SCORE_BINS - 1)
     sub = flat * _CELL_SCORE_BINS + sb
     nsub = ncell * _CELL_SCORE_BINS
@@ -179,9 +171,8 @@ def compute_calibration_heatmap_2d(
     weighted = (sub_gap * sub_cnt).reshape(ncell, _CELL_SCORE_BINS).sum(axis=1)
     with np.errstate(invalid="ignore", divide="ignore"):
         ece_flat = np.where(populated, weighted / cnt, np.nan)
-    # Each cell's own noise floor: a perfectly calibrated cell of this size still shows a non-zero ECE, and the
-    # floor falls as 1/sqrt(cell rows). Grading every cell against one constant made a calibrated model read RED
-    # at 40 rows/cell and green at 4,000 -- the verdict tracked the grid resolution, not the model.
+    # Each cell's own noise floor: a perfectly calibrated cell of this size still shows a non-zero ECE, and the floor falls as 1/sqrt(cell rows). Grading every cell
+    # against one constant made a calibrated model read RED at 40 rows/cell and green at 4,000 -- the verdict tracked the grid resolution, not the model.
     prevalence = float(np.mean(yt)) if yt.size else 0.0
     floor_flat = np.array([null_ece_scale(int(c), prevalence, _CELL_SCORE_BINS) for c in cnt])
     # Excess over the floor is what the worst-cell headline should rank on: the raw argmax over cells is a max of
@@ -227,11 +218,10 @@ def compose_calibration_heatmap_2d_figure(
 
     Both features are quantile-binned into an ``n_bins x n_bins`` grid (rows = ``feat_y`` low->high, cols = ``feat_x``); each
     cell shows its binned ECE (score bins within the cell, support-weighted |mean score - mean target| per bin; scores
-    are expected in [0, 1]) (20-F38), coloured green (calibrated) to red
-    (miscalibrated), annotated with the ECE and the cell support ``n``. Cells below the {floor}-row support floor are greyed
-    (NaN) rather than shown as noise. The suptitle reports the worst cell's ECE + its ``(f_x bin, f_y bin)`` location and a
-    traffic-light (< {green} green, < {red} amber, else red) -- a localized pocket the pooled / 1D views average away. A
-    degenerate feature (<2 distinct quantile values) is annotated and the grid is skipped.
+    are expected in [0, 1]) (20-F38), coloured green (calibrated) to red (miscalibrated), annotated with the ECE and the cell support ``n``. Cells below the
+    {floor}-row support floor are greyed (NaN) rather than shown as noise. The suptitle reports the worst cell's ECE + its ``(f_x bin, f_y bin)`` location and a
+    traffic-light (< {green} green, < {red} amber, else red) -- a localized pocket the pooled / 1D views average away. A degenerate feature (<2 distinct quantile
+    values) is annotated and the grid is skipped.
 
     O(n): two ``np.searchsorted`` for cell assignment + three weighted ``np.bincount`` (one pass); huge inputs subsampled.
     """

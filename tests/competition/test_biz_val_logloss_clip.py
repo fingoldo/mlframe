@@ -27,9 +27,8 @@ def _brier_score(y_true: np.ndarray, probs: np.ndarray) -> float:
 def _make_overconfident_miss_scenario(n_correct: int = 200, n_wrong: int = 6, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
     """Model that's well-calibrated on most rows but confidently wrong on a few.
 
-    A realistic "occasional overconfident miss" pattern: most predictions track
-    the true label closely, but a handful of rows get near-0/near-1 predictions
-    for the OPPOSITE of the true class (the classic log-loss-tanking scenario).
+    A realistic "occasional overconfident miss" pattern: most predictions track the true label closely, but a handful of rows get near-0/near-1 predictions for the
+    OPPOSITE of the true class (the classic log-loss-tanking scenario).
     """
     rng = np.random.default_rng(seed)
     y_correct = rng.integers(0, 2, size=n_correct)
@@ -76,8 +75,7 @@ def test_unit_invalid_bounds_raise() -> None:
 
 
 def test_biz_val_logloss_clip_reduces_logloss_under_overconfident_misses() -> None:
-    """Clipping measurably reduces total log-loss when a few predictions are
-    confidently wrong - this is the leaderboard trick working as intended."""
+    """Clipping measurably reduces total log-loss when a few predictions are confidently wrong - this is the leaderboard trick working as intended."""
     y_true, probs = _make_overconfident_miss_scenario()
 
     unclipped_loss = _log_loss(y_true, probs)
@@ -85,8 +83,7 @@ def test_biz_val_logloss_clip_reduces_logloss_under_overconfident_misses() -> No
     clipped_loss = _log_loss(y_true, clipped)
 
     assert clipped_loss < unclipped_loss
-    # measured improvement is large (the few near-0/1 misses dominate unclipped loss);
-    # assert a real, threshold'd reduction, not just "some" improvement
+    # measured improvement is large (the few near-0/1 misses dominate unclipped loss); assert a real, threshold'd reduction, not just "some" improvement
     relative_improvement = (unclipped_loss - clipped_loss) / unclipped_loss
     assert (
         relative_improvement >= 0.40
@@ -96,10 +93,8 @@ def test_biz_val_logloss_clip_reduces_logloss_under_overconfident_misses() -> No
 def _make_mostly_confident_correct_scenario(n_correct: int = 300, n_wrong: int = 3, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
     """Many extremely-confident-and-CORRECT predictions plus a few confidently-wrong.
 
-    Tuned so log-loss (unbounded, dominated by the few wrong predictions) still
-    improves under clipping, while Brier score (bounded in [0, 1], so the many
-    confident-correct predictions dragged toward 0.5 dominate the aggregate)
-    gets WORSE - the metric-gaming signature the tracker critique warns about.
+    Tuned so log-loss (unbounded, dominated by the few wrong predictions) still improves under clipping, while Brier score (bounded in [0, 1], so the many
+    confident-correct predictions dragged toward 0.5 dominate the aggregate) gets WORSE - the metric-gaming signature the tracker critique warns about.
     """
     rng = np.random.default_rng(seed)
     y_correct = rng.integers(0, 2, size=n_correct)
@@ -120,12 +115,9 @@ def _make_mostly_confident_correct_scenario(n_correct: int = 300, n_wrong: int =
 def test_biz_val_logloss_clip_does_not_improve_brier_score_honest_check() -> None:
     """Honesty check demanded by the tracker critique: clipping is metric-gaming.
 
-    Log-loss improves under clipping (the few confidently-wrong predictions
-    dominate the unbounded metric), but the Brier score - a proper scoring
-    rule not fooled by truncating confidence - measurably WORSENS, because
-    clipping also drags the many well-calibrated CONFIDENT-CORRECT predictions
-    toward 0.5. This demonstrates clipping optimizes the log-loss metric
-    specifically, not the model's actual calibration quality.
+    Log-loss improves under clipping (the few confidently-wrong predictions dominate the unbounded metric), but the Brier score - a proper scoring rule not fooled
+    by truncating confidence - measurably WORSENS, because clipping also drags the many well-calibrated CONFIDENT-CORRECT predictions toward 0.5. This demonstrates
+    clipping optimizes the log-loss metric specifically, not the model's actual calibration quality.
     """
     y_true, probs = _make_mostly_confident_correct_scenario()
 
@@ -148,9 +140,8 @@ def test_biz_val_logloss_clip_does_not_improve_brier_score_honest_check() -> Non
 
 
 def test_biz_val_logloss_clip_no_miss_scenario_only_hurts() -> None:
-    """When there are no confidently-wrong predictions, clipping only ever hurts
-    both log-loss and Brier score - reinforcing this is a narrow leaderboard
-    trick, not a general improvement."""
+    """When there are no confidently-wrong predictions, clipping only ever hurts both log-loss and Brier score - reinforcing this is a narrow leaderboard trick, not a
+    general improvement."""
     rng = np.random.default_rng(1)
     n = 200
     y_true = rng.integers(0, 2, size=n).astype(np.float64)

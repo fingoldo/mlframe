@@ -63,7 +63,8 @@ def torch_sort_available() -> bool:
 def torch_sorted(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
     """``cupy.argsort(a, axis)`` (``argsort``) or ``cupy.sort(a, axis)`` of the cupy array ``a`` computed by ``torch.sort``; ``None`` when this path does not take ``a`` (the caller sorts with cupy).
 
-    A failure inside torch (out of memory in its scratch space, a dtype it refuses) also answers ``None`` after releasing torch's cache, so the cupy sort still runs."""
+    A failure inside torch (out of memory in its scratch space, a dtype it refuses) also answers ``None`` after releasing torch's cache, so the cupy sort still runs.
+    """
     torch = _torch()
     if torch is None or getattr(a, "ndim", 0) == 0 or a.size == 0 or str(a.dtype) not in _DTYPES:
         return None

@@ -1,10 +1,8 @@
 """Regression pin for code-quality audit finding #19: MRMR inherits sklearn's ``SelectorMixin``.
 
-Confirms the MRO surgery landed correctly: ``SelectorMixin`` is a real base (isinstance holds, and
-``sklearn``'s mask-derived helpers like ``inverse_transform`` become available), while MRMR's own
-``get_feature_names_out``/``get_support``/``transform`` still win over ``SelectorMixin``'s mask-only
-versions -- MRMR's ``transform`` can add FE-engineered columns, so ``SelectorMixin.transform``'s
-mask-only slice would be the wrong contract if it won.
+Confirms the MRO surgery landed correctly: ``SelectorMixin`` is a real base (isinstance holds, and ``sklearn``'s mask-derived helpers like ``inverse_transform``
+become available), while MRMR's own ``get_feature_names_out``/``get_support``/``transform`` still win over ``SelectorMixin``'s mask-only versions -- MRMR's
+``transform`` can add FE-engineered columns, so ``SelectorMixin.transform``'s mask-only slice would be the wrong contract if it won.
 """
 from __future__ import annotations
 
@@ -45,9 +43,8 @@ def test_mrmr_get_support_is_own_mixin_not_selectormixin():
 
 
 def test_mrmr_transform_still_returns_engineered_columns():
-    """MRMR's own transform() (class-body-defined, beats any inherited SelectorMixin.transform
-    regardless of MRO) must still be the one that runs -- a mask-only SelectorMixin.transform would
-    silently drop FE-engineered columns."""
+    """MRMR's own transform() (class-body-defined, beats any inherited SelectorMixin.transform regardless of MRO) must still be the one that runs -- a mask-only
+    SelectorMixin.transform would silently drop FE-engineered columns."""
     X, m = _fit_small()
     out = m.transform(X)
     assert out.shape[0] == X.shape[0]

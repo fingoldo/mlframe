@@ -18,14 +18,12 @@ from ._batch_kernels_v3 import batch_mi_with_noise_gate_v3
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# ---- batched FE-candidate MI kernel selector (F2 fused observed-MI dispatch) -------------------------
-# ``batch_mi_with_noise_gate_v2`` fuses the per-column dense-code write with the observed-MI joint
-# accumulation (one n-row pass instead of two), measured 1.18-1.21x faster than the original kernel at the
-# canonical 30k-subsample K~3888 chunk and BIT-IDENTICAL (maxdiff 0.0 on the observed MI AND the
-# noise-gated output, both npermutations=0 and =25). It is structurally never slower (it removes a full
-# strided column re-read), so it is the default. Per the repo "keep all kernel versions; dispatch by
-# size via kernel_tuning_cache" rule the ORIGINAL kernel is retained and the choice is routed per-host
-# through the KTC (axes n_rows x n_cols); the v2 fused path is the measurement-backed fallback for an
+# ---- batched FE-candidate MI kernel selector (F2 fused observed-MI dispatch) ------------------------- ``batch_mi_with_noise_gate_v2`` fuses the per-column
+# dense-code write with the observed-MI joint accumulation (one n-row pass instead of two), measured 1.18-1.21x faster than the original kernel at the canonical
+# 30k-subsample K~3888 chunk and BIT-IDENTICAL (maxdiff 0.0 on the observed MI AND the noise-gated output, both npermutations=0 and =25). It is structurally never
+# slower (it removes a full strided column re-read), so it is the default. Per the repo "keep all kernel versions; dispatch by size via kernel_tuning_cache" rule
+# the ORIGINAL kernel is retained and the choice is routed per-host through the KTC (axes n_rows x n_cols); the v2 fused path is the measurement-backed fallback
+# for an
 # un-tuned host (the safe faster default here). ``MLFRAME_BATCH_MI_KERNEL=v1|v2`` force-overrides.
 _BATCH_MI_KERNEL_CODE_VERSION = "batch_mi_noise_gate_kernel-v3-colmajor-2026-10-15"
 
@@ -37,11 +35,10 @@ def _batch_mi_kernel_fallback_choice(n_rows: int, n_cols: int) -> str:
 
 
 def select_batch_mi_kernel(n_rows: int, n_cols: int, *, operands: object = None) -> Callable:
-    """Return the batched FE-candidate MI kernel (``batch_mi_with_noise_gate`` v1 or the fused v2) for this
-    (n_rows, n_cols) on this host. Routed through ``pyutilz.system.kernel_tuning_cache`` (per-host cache,
-    code-version checked, async background sweep, measurement-backed fallback) - NOT a hardcoded threshold.
-    ``MLFRAME_BATCH_MI_KERNEL`` env (``v1``/``v2``) force-overrides for A/B + safety. Defaults to v2 (the
-    fused, measured-faster, bit-identical kernel) on any miss/failure so an un-tuned host gets the win."""
+    """Return the batched FE-candidate MI kernel (``batch_mi_with_noise_gate`` v1 or the fused v2) for this (n_rows, n_cols) on this host. Routed through
+    ``pyutilz.system.kernel_tuning_cache`` (per-host cache, code-version checked, async background sweep, measurement-backed fallback) - NOT a hardcoded threshold.
+    ``MLFRAME_BATCH_MI_KERNEL`` env (``v1``/``v2``) force-overrides for A/B + safety. Defaults to v2 (the fused, measured-faster, bit-identical kernel) on any
+    miss/failure so an un-tuned host gets the win."""
     _env = os.environ.get("MLFRAME_BATCH_MI_KERNEL", "").strip().lower()
     if _env == "v1":
         return cast(Callable, batch_mi_with_noise_gate)
@@ -53,23 +50,20 @@ def select_batch_mi_kernel(n_rows: int, n_cols: int, *, operands: object = None)
     try:
         choice = str(_BATCH_MI_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_rows=int(n_rows), n_cols=int(n_cols))) if _BATCH_MI_SPEC is not None else "v3"
     except Exception as exc:
-        # a genuine kernel-selection bug silently degrades
-        # every fit to the hardcoded v2 default with no diagnostic trail.
+        # a genuine kernel-selection bug silently degrades every fit to the hardcoded v2 default with no diagnostic trail.
         log_throttle(logger, "batch_mi_kernel_selection_failed", logging.WARNING, "mrmr: batch-MI kernel selection failed; defaulting to v3: %r", exc, exc_info=True)
         choice = "v3"
     return cast(Callable, {"v1": batch_mi_with_noise_gate, "v2": batch_mi_with_noise_gate_v2}.get(choice, batch_mi_with_noise_gate_v3))
 
 
 def _run_batch_mi_kernel_sweep():
-    """Per-host v1-vs-v2 crossover sweep for the batched FE-candidate MI kernel -> kernel_choice regions
-    keyed on (n_rows, n_cols). Both kernels are bit-identical so equivalence holds at a tight tol; the
-    sweep ranks by wall only. Returns [] when the benchmarking helper is unavailable (-> fallback v2)."""
+    """Per-host v1-vs-v2 crossover sweep for the batched FE-candidate MI kernel -> kernel_choice regions keyed on (n_rows, n_cols). Both kernels are bit-identical so
+    equivalence holds at a tight tol; the sweep ranks by wall only. Returns [] when the benchmarking helper is unavailable (-> fallback v2)."""
     try:
         from pyutilz.dev.benchmarking import sweep_backend_grid
         from ..discretization import discretize_2d_quantile_batch
     except Exception as exc:
-        # Distinguish "benchmarking helper genuinely
-        # unavailable" from a real import bug - both silently fell back to v2 with zero trace before.
+        # Distinguish "benchmarking helper genuinely unavailable" from a real import bug - both silently fell back to v2 with zero trace before.
         logger.debug("mrmr: batch-MI kernel sweep unavailable (falling back to v2 default): %r", exc, exc_info=True)
         return []
 

@@ -1,10 +1,8 @@
 """A/B: when the cluster-medoid wrapper selects a cluster, return the whole cluster (``expand=True``) or only its medoid.
 
-``expand=True`` was chosen on ``bench_cross_selector_diverse`` against a bare RFECV, never against medoids-only. On a
-correlated fixture it hands back every near-copy of a selected feature (max VIF 510 on the multicollinear-pollution
-fixture). This measures what that costs or buys: OOS AUC and support size for full RFECV, expanded clusters, and
-medoids only, over the same datasets (varied redundancy, the signal-in-a-non-medoid risk case, real sklearn sets) and
-three seeds.
+``expand=True`` was chosen on ``bench_cross_selector_diverse`` against a bare RFECV, never against medoids-only. On a correlated fixture it hands back every
+near-copy of a selected feature (max VIF 510 on the multicollinear-pollution fixture). This measures what that costs or buys: OOS AUC and support size for full
+RFECV, expanded clusters, and medoids only, over the same datasets (varied redundancy, the signal-in-a-non-medoid risk case, real sklearn sets) and three seeds.
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_correlated_features_expand_vs_medoids``
 """

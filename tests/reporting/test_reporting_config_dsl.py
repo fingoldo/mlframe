@@ -11,10 +11,8 @@ from mlframe.training.configs import ReportingConfig
 class TestPlotOutputsValidation:
     """Groups tests for: TestPlotOutputsValidation."""
     def test_default_is_plotly_html_plus_matplotlib_png(self):
-        # 2026-05-10: default flipped from "plotly[html,png]" because the
-        # PNG-via-plotly path goes through kaleido (Chromium page.reload()
-        # ~12-15 s per figure). New default keeps interactive HTML
-        # (plotly) + matplotlib PNG (10-20x faster, no Chromium).
+        # 2026-05-10: default flipped from "plotly[html,png]" because the PNG-via-plotly path goes through kaleido (Chromium page.reload() ~12-15 s per figure). New
+        # default keeps interactive HTML (plotly) + matplotlib PNG (10-20x faster, no Chromium).
         """Default is plotly html plus matplotlib png."""
         cfg = ReportingConfig()
         assert cfg.plot_outputs == "plotly[html] + matplotlib[png]"
@@ -133,10 +131,8 @@ class TestPanelTemplateValidation:
 
 
 class TestNewPanelsDefaultOn:
-    """Each wave-2/3 panel must be (a) in its target type's default template
-    and (b) accepted by the validator. The validator now sources its allowed
-    sets directly from the chart modules' frozensets, so a builder dropping a
-    token would trip both halves here."""
+    """Each wave-2/3 panel must be (a) in its target type's default template and (b) accepted by the validator. The validator now sources its allowed sets directly
+    from the chart modules' frozensets, so a builder dropping a token would trip both halves here."""
 
     def test_ndcg_by_qsize_default_on_and_valid(self):
         """Ndcg by qsize default on and valid."""
@@ -157,17 +153,15 @@ class TestNewPanelsDefaultOn:
         assert ReportingConfig(quantile_panels="COVERAGE").quantile_panels == "COVERAGE"
 
     def test_resid_vs_pred_default_on_and_valid(self):
-        """RESID_VS_PRED lives in the default report's "residuals" group; an explicit override is still
-        a valid, accepted token."""
+        """RESID_VS_PRED lives in the default report's "residuals" group; an explicit override is still a valid, accepted token."""
         from mlframe.reporting.charts.regression import DEFAULT_REGRESSION_REPORT_GROUPS
 
         assert "RESID_VS_PRED" in DEFAULT_REGRESSION_REPORT_GROUPS["residuals"][0].split()
         assert ReportingConfig(regression_panels="RESID_VS_PRED").regression_panels == "RESID_VS_PRED"
 
     def test_err_by_decile_not_in_default_but_still_a_valid_explicit_token(self):
-        """ERR_BY_DECILE was dropped from the default report entirely (explicit user feedback: "не понимаю,
-        выброси его") -- it must not appear in any of the three default groups, but remains a valid token
-        for a caller who explicitly asks for it via a custom panels_template."""
+        """ERR_BY_DECILE was dropped from the default report entirely (explicit user feedback: "не понимаю, выброси его") -- it must not appear in any of the three default
+        groups, but remains a valid token for a caller who explicitly asks for it via a custom panels_template."""
         from mlframe.reporting.charts.regression import DEFAULT_REGRESSION_REPORT_GROUPS
 
         all_toks = " ".join(tmpl for tmpl, _cols in DEFAULT_REGRESSION_REPORT_GROUPS.values()).split()
@@ -175,9 +169,8 @@ class TestNewPanelsDefaultOn:
         assert ReportingConfig(regression_panels="ERR_BY_DECILE").regression_panels == "ERR_BY_DECILE"
 
     def test_quantile_reliability_decomp_crossing_default_on(self):
-        """R-6: the three quantile-reliability tokens must be in the SUITE default ReportingConfig.quantile_panels
-        (not just the composer's DEFAULT_QUANTILE_PANELS), since the suite passes the config value to the dispatcher.
-        Pre-fix the default omitted all three so they never rendered on a default suite run."""
+        """R-6: the three quantile-reliability tokens must be in the SUITE default ReportingConfig.quantile_panels (not just the composer's DEFAULT_QUANTILE_PANELS), since
+        the suite passes the config value to the dispatcher. Pre-fix the default omitted all three so they never rendered on a default suite run."""
         toks = ReportingConfig().quantile_panels.split()
         for tok in ("QUANTILE_RELIABILITY", "PINBALL_DECOMP", "QUANTILE_CROSSING"):
             assert tok in toks, f"{tok} must be default-ON in ReportingConfig.quantile_panels"
@@ -213,10 +206,8 @@ class TestNewPanelsDefaultOn:
         assert ReportingConfig(binary_panels="PIT").binary_panels == "PIT"
 
     def test_validator_allowed_sets_match_chart_frozensets(self):
-        """The validator must accept exactly the chart modules' frozensets --
-        every token in each ALLOWED_*_PANEL_TOKENS round-trips through its
-        field, proving the validator is sourced from the single source of
-        truth (not a drifted literal copy)."""
+        """The validator must accept exactly the chart modules' frozensets -- every token in each ALLOWED_*_PANEL_TOKENS round-trips through its field, proving the
+        validator is sourced from the single source of truth (not a drifted literal copy)."""
         from mlframe.reporting.charts import (
             ALLOWED_LTR_PANEL_TOKENS,
             ALLOWED_MULTICLASS_PANEL_TOKENS,

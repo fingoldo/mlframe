@@ -3,8 +3,7 @@
 
 WHY
 ---
-The coordinate-ascent inner loop (one iteration per (position x candidate)
-swap) evaluates each candidate k-way tuple by calling ``merge_vars`` on the
+The coordinate-ascent inner loop (one iteration per (position x candidate) swap) evaluates each candidate k-way tuple by calling ``merge_vars`` on the
 SAME ``new_tuple_sorted`` TWICE:
 
   new_classes, _, new_nuniq = merge_vars(...)          # freqs discarded
@@ -12,10 +11,8 @@ SAME ``new_tuple_sorted`` TWICE:
   _, new_freqs, _ = merge_vars(...)                     # classes discarded
   new_mi = compute_mi_from_classes(new_classes, new_freqs, ...)
 
-Both calls use byte-identical args, so they return identical
-(classes, freqs, nuniq). The second is pure wasted work -- the FIRST call
-already produced freqs but threw them away. Collapsing to one merge_vars +
-one compute_mi_from_classes halves the dominant per-candidate cost.
+Both calls use byte-identical args, so they return identical (classes, freqs, nuniq). The second is pure wasted work -- the FIRST call already produced freqs
+but threw them away. Collapsing to one merge_vars + one compute_mi_from_classes halves the dominant per-candidate cost.
 
 Bit-identical BY CONSTRUCTION: same merge_vars output reused; no numeric change.
 

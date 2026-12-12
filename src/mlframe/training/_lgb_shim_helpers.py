@@ -1,9 +1,7 @@
 """Module-level helpers and Dataset cache for ``lgb_shim.py``.
 
-Split out of ``lgb_shim.py`` once that file crossed the project's 1000-LOC
-monolith-split threshold (see CLAUDE.md's "New code goes in focused
-submodules" rule) -- these are standalone functions with no dependency on
-``_DatasetReuseMixin``, so they carve cleanly.
+Split out of ``lgb_shim.py`` once that file crossed the project's 1000-LOC monolith-split threshold (see CLAUDE.md's "New code goes in focused submodules" rule)
+-- these are standalone functions with no dependency on ``_DatasetReuseMixin``, so they carve cleanly.
 """
 
 from __future__ import annotations
@@ -62,15 +60,11 @@ def _maybe_bridge_polars_to_pandas(X):
 def _signature_of(X, categorical_feature=None) -> tuple:
     """Cache key for a feature matrix; delegates to shared content fingerprint.
 
-    Combines the cross-shim content fingerprint (cols + shape + 3-row
-    sample hash) with the LGB-specific ``categorical_feature`` so cat-list
-    changes invalidate the cached Dataset (LightGBM bakes cat-feature
-    binning at construct time; reusing the cached dataset with a
-    different cat-list would silently produce wrong splits).
+    Combines the cross-shim content fingerprint (cols + shape + 3-row sample hash) with the LGB-specific ``categorical_feature`` so cat-list changes invalidate the
+    cached Dataset (LightGBM bakes cat-feature binning at construct time; reusing the cached dataset with a different cat-list would silently produce wrong splits).
 
-    Pre-2026-05-23 the key included ``id(X)`` -- defeated by
-    ``sklearn.clone()`` + ``.iloc`` slicing in composite-ensemble OOF
-    refit, same as the XGB shim and CB Pool caches. Now content-based.
+    Pre-2026-05-23 the key included ``id(X)`` -- defeated by ``sklearn.clone()`` + ``.iloc`` slicing in composite-ensemble OOF refit, same as the XGB shim and CB
+    Pool caches. Now content-based.
     """
     from ._dataset_cache_fingerprint import compute_signature
 
@@ -82,17 +76,13 @@ def _signature_of(X, categorical_feature=None) -> tuple:
 
 
 def _reset_weight_to_uniform(dataset: "lgb.Dataset") -> None:
-    """Force ``dataset``'s weight field to true uniform (all-ones) at the C++ side, bypassing
-    ``Dataset.set_weight``'s own all-ones short-circuit.
+    """Force ``dataset``'s weight field to true uniform (all-ones) at the C++ side, bypassing ``Dataset.set_weight``'s own all-ones short-circuit.
 
-    LightGBM's ``Dataset.set_weight(weight)`` treats an all-ones array as equivalent to "no weight"
-    (``if np.all(weight == 1): weight = None``) and then SKIPS the ``set_field`` call entirely when
-    ``weight is None`` -- so calling ``set_weight(np.ones(...))`` on a Dataset that already has a
-    REAL (non-uniform) weight set at the C++ side silently does nothing: ``get_weight()`` still
-    returns the stale prior weight (confirmed live). Using the lower-level ``set_field`` directly
-    bypasses that optimization and always performs the write; clearing the Python-side ``self.weight``
-    cache afterward forces the next ``get_weight()`` to re-fetch from C++ instead of returning a
-    stale cached value.
+    LightGBM's ``Dataset.set_weight(weight)`` treats an all-ones array as equivalent to "no weight" (``if np.all(weight == 1): weight = None``) and then SKIPS the
+    ``set_field`` call entirely when ``weight is None`` -- so calling ``set_weight(np.ones(...))`` on a Dataset that already has a REAL (non-uniform) weight set at
+    the C++ side silently does nothing: ``get_weight()`` still returns the stale prior weight (confirmed live). Using the lower-level ``set_field`` directly
+    bypasses that optimization and always performs the write; clearing the Python-side ``self.weight`` cache afterward forces the next ``get_weight()`` to re-fetch
+    from C++ instead of returning a stale cached value.
     """
     dataset.set_field("weight", np.ones(dataset.num_data(), dtype=np.float32))
     dataset.weight = None
@@ -114,10 +104,8 @@ def normalize_eval_set(eval_set: Any) -> list[tuple] | None:
       * a bare ``[X, y]`` / ``[X, y, w]`` list (array-like items) -> ``[(X, y[, w])]``
       * a proper list of ``(X, y[, w])`` pairs -> the same list (items coerced to tuples)
 
-    The bare 2/3-element forms are ambiguous with a genuine list of feature matrices;
-    the disambiguator is ``_is_pair_item`` (first element is array-like) plus a guard
-    that a real (X, y) bundle has y strictly lower-rank than X. Downstream code can
-    then assume a clean list-of-tuples and assert that invariant.
+    The bare 2/3-element forms are ambiguous with a genuine list of feature matrices; the disambiguator is ``_is_pair_item`` (first element is array-like) plus a
+    guard that a real (X, y) bundle has y strictly lower-rank than X. Downstream code can then assume a clean list-of-tuples and assert that invariant.
     """
     if eval_set is None:
         return None
@@ -135,8 +123,7 @@ def normalize_eval_set(eval_set: Any) -> list[tuple] | None:
             _first, _second = eval_set[0], eval_set[1]
             _first_shape = getattr(_first, "shape", None)
             _second_shape = getattr(_second, "shape", None)
-            # A genuine list of feature matrices has both elements 2-D with matching ncols;
-            # a real (X, y) bundle has y of rank 1 (or fewer cols). Only wrap the latter.
+            # A genuine list of feature matrices has both elements 2-D with matching ncols; a real (X, y) bundle has y of rank 1 (or fewer cols). Only wrap the latter.
             _is_list_of_matrices = (
                 _second_shape is not None
                 and len(_second_shape) >= 2
@@ -165,23 +152,18 @@ def _build_dataset(
 ):
     """Build a fresh ``lightgbm.Dataset``.
 
-    LightGBM's ``Dataset`` accepts pandas, numpy, scipy.sparse, pyarrow
-    Tables, and lists of sequences. Polars DataFrames are NOT accepted
+    LightGBM's ``Dataset`` accepts pandas, numpy, scipy.sparse, pyarrow Tables, and lists of sequences. Polars DataFrames are NOT accepted
     natively: they fall through ``__array__`` and lose Categorical codes,
-    so the shim converts them up front via ``_maybe_bridge_polars_to_pandas``
-    (Arrow split-blocks bridge) before calling this helper.
+    so the shim converts them up front via ``_maybe_bridge_polars_to_pandas`` (Arrow split-blocks bridge) before calling this helper.
 
-    ``reference`` (when given) is passed so val Datasets share the train
-    Dataset's bin mapping -- required by LightGBM for any non-train
-    Dataset to score consistently.
+    ``reference`` (when given) is passed so val Datasets share the train Dataset's bin mapping -- required by LightGBM for any non-train Dataset to score
+    consistently.
 
     ``free_raw_data=False`` keeps the source data referenced by the
     Dataset, so:
-      (a) ``set_label`` / ``set_weight`` continue to work after the
-          first fit (LightGBM keeps the binned representation, but
-          some metadata paths still touch the raw data);
-      (b) val datasets that ``reference=`` this train dataset don't
-          lose their binning context if we rebuild train.
+      (a) ``set_label`` / ``set_weight`` continue to work after the first fit (LightGBM keeps the binned representation, but some metadata paths still touch the raw
+          data);
+      (b) val datasets that ``reference=`` this train dataset don't lose their binning context if we rebuild train.
     """
     return lgb.Dataset(
         data=X,
@@ -197,15 +179,10 @@ def _build_dataset(
 
 
 # ---------------------------------------------------------------------
-# Module-level Dataset cache, keyed by content fingerprint. Mirrors
-# xgb_shim's ``_XGB_DMATRIX_CACHE``/``_xgb_cache_get``/``_xgb_cache_put``
-# exactly. Without this, sklearn.clone() of an LGB shim (the same
-# CompositeCrossTargetEnsemble OOF refit pattern documented as the
-# motivating case for the XGB module cache) produces a fresh instance
-# with an empty instance-level cache and silently rebuilds the whole
-# binned Dataset from scratch on every clone -- the exact cost this
-# shim exists to eliminate, just never actually delivered on the LGB
-# side because no module-level fallback existed.
+# Module-level Dataset cache, keyed by content fingerprint. Mirrors xgb_shim's ``_XGB_DMATRIX_CACHE``/``_xgb_cache_get``/``_xgb_cache_put`` exactly. Without this,
+# sklearn.clone() of an LGB shim (the same CompositeCrossTargetEnsemble OOF refit pattern documented as the motivating case for the XGB module cache) produces a
+# fresh instance with an empty instance-level cache and silently rebuilds the whole binned Dataset from scratch on every clone -- the exact cost this shim exists
+# to eliminate, just never actually delivered on the LGB side because no module-level fallback existed.
 #
 # ``MLFRAME_LGB_CACHE_DISABLE=1`` env var forces bypass (testing only).
 from collections import OrderedDict as _OrderedDict

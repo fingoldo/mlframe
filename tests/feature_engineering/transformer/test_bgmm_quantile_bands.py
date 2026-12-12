@@ -1,6 +1,5 @@
-"""Unit coverage for ``compute_bgmm_quantile_bands_features`` (per-y-quantile-band BGM virtual
-samples; per-row kNN distance features against each band's real+virtual point cloud). No
-dedicated unit test existed for this module.
+"""Unit coverage for ``compute_bgmm_quantile_bands_features`` (per-y-quantile-band BGM virtual samples; per-row kNN distance features against each band's
+real+virtual point cloud). No dedicated unit test existed for this module.
 """
 
 from __future__ import annotations

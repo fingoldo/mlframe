@@ -1,7 +1,5 @@
-"""Shared ordinal-rank helper for cross-package rank-correlation checks
-(``feature_selection/shap_proxied_fs/_shap_proxy_calibrate.py`` /
-``reporting/charts/model_card.py``): independently duplicated across those modules,
-consolidated here so a fix can't silently drift out of sync across copies.
+"""Shared ordinal-rank helper for cross-package rank-correlation checks (``feature_selection/shap_proxied_fs/_shap_proxy_calibrate.py`` /
+``reporting/charts/model_card.py``): independently duplicated across those modules, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

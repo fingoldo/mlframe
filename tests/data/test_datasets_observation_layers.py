@@ -2,8 +2,7 @@
 
 These beds leave the feature-target relationship alone and change what a method can see of it. That is
 only true if the generator applies them in the right order, so the ordering is what these tests pin:
-masking happens after the link, imbalance is reached by intercept shift rather than by dropping rows, and
-the two shift beds differ in exactly one declaration.
+masking happens after the link, imbalance is reached by intercept shift rather than by dropping rows, and the two shift beds differ in exactly one declaration.
 """
 
 from __future__ import annotations
@@ -26,9 +25,8 @@ from mlframe.data.datasets.spec import GateSpec, MissingnessSpec
 def test_gate_accepts_a_fraction_declared_region() -> None:
     """Regression: the validator demanded an explicit interval, which made the fraction form unreachable.
 
-    That was not a cosmetic gap. The generator's heteroscedastic path triggers ONLY on a region declared
-    as a fraction, so a validator rejecting that form left the entire heteroscedasticity feature dead --
-    present in the code, reachable by nothing, and silently absent from every bed that meant to use it.
+    That was not a cosmetic gap. The generator's heteroscedastic path triggers ONLY on a region declared as a fraction, so a validator rejecting that form left the
+    entire heteroscedasticity feature dead -- present in the code, reachable by nothing, and silently absent from every bed that meant to use it.
     """
     gate = GateSpec(column="s0", fraction=0.5)
 

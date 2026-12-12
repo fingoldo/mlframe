@@ -1,12 +1,10 @@
 """Two hot paths that answered a cheap question expensively, and one that contradicted its own docstring.
 
-``_append_missing_worst_k`` built a Python set over the WHOLE plotted subsample to ask whether each worst-K
-point was already in it, then re-scanned the full ``(pred, true)`` arrays once per point that was, to find
-where. Both are the same lexicographic lookup.
+``_append_missing_worst_k`` built a Python set over the WHOLE plotted subsample to ask whether each worst-K point was already in it, then re-scanned the full
+``(pred, true)`` arrays once per point that was, to find where. Both are the same lexicographic lookup.
 
-``_resolve_feature_matrix`` promised a matrix "without a full frame copy" and then called
-``np.column_stack``, which materialises a second dense copy of everything gathered while the gathered list
-is still alive -- roughly double the peak of the result it returns.
+``_resolve_feature_matrix`` promised a matrix "without a full frame copy" and then called ``np.column_stack``, which materialises a second dense copy of
+everything gathered while the gathered list is still alive -- roughly double the peak of the result it returns.
 """
 
 from __future__ import annotations

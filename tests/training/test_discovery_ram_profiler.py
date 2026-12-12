@@ -1,5 +1,4 @@
-"""Regression coverage for the composite-discovery RAM profiler + pickle-cache
-size clamp (2026-05-30).
+"""Regression coverage for the composite-discovery RAM profiler + pickle-cache size clamp (2026-05-30).
 
 (1) Sub-phase RAM telemetry: verify the helper logs phase deltas and triggers
 adaptive GC.
@@ -47,8 +46,7 @@ def test_1_phase_ram_report_records_baseline_then_delta(caplog):
 
 
 def test_1_phase_ram_report_flags_page_thrashing(caplog):
-    """When USS >> RSS by 2x+ on a 1 GB+ process, emit a PAGE_THRASHING marker.
-    This is the signal the prior version masked entirely by reporting just RSS."""
+    """When USS >> RSS by 2x+ on a 1 GB+ process, emit a PAGE_THRASHING marker. This is the signal the prior version masked entirely by reporting just RSS."""
     from mlframe.training.composite.discovery import _fit_ram as mod
 
     state: dict = {}
@@ -63,15 +61,13 @@ def test_1_phase_ram_report_flags_page_thrashing(caplog):
 
 
 def test_1_phase_ram_report_flags_commit_pressure(caplog):
-    """When commit >> USS the process holds large committed-but-untouched memory.
-    On Windows that consumes the system-wide commit limit and is the proximate
+    """When commit >> USS the process holds large committed-but-untouched memory. On Windows that consumes the system-wide commit limit and is the proximate
     OOM-kernel-kill cause even when USS / RSS look benign."""
     from mlframe.training.composite.discovery import _fit_ram as mod
 
     state: dict = {}
     with caplog.at_level(logging.INFO, logger="mlframe.training.composite.discovery"):
-        # Mid-discovery: USS=20 GB, RSS=20 GB, commit=90 GB (private bytes reserved
-        # for committed-but-paged-out buffers from pyarrow / numba intermediate work).
+        # Mid-discovery: USS=20 GB, RSS=20 GB, commit=90 GB (private bytes reserved for committed-but-paged-out buffers from pyarrow / numba intermediate work).
         with patch.object(mod, "_process_mem_mb", return_value=(20_000.0, 20_000.0, 20_000.0)):
             mod._phase_ram_report(state, "entry")
         with patch.object(mod, "_process_mem_mb", return_value=(20_000.0, 20_000.0, 90_000.0)):
@@ -81,8 +77,7 @@ def test_1_phase_ram_report_flags_commit_pressure(caplog):
 
 
 def test_1_phase_ram_report_tolerates_psutil_failure(caplog):
-    """The profiler must not raise when memory read fails -- it's diagnostic-only
-    and must never block a real fit() path."""
+    """The profiler must not raise when memory read fails -- it's diagnostic-only and must never block a real fit() path."""
     from mlframe.training.composite.discovery import _fit_ram as mod
 
     state: dict = {}
@@ -131,17 +126,14 @@ def test_1_phase_ram_report_skips_psutil_when_info_disabled():
 # 2: DiscoveryCache size-clamp.
 # ---------------------------------------------------------------------------
 def test_2_discovery_cache_skips_oversized_entry(tmp_path, caplog):
-    """An entry larger than MLFRAME_DISCOVERY_CACHE_MAX_BYTES must read as a
-    miss and emit a WARNING. The file itself stays on disk for operator
-    inspection."""
+    """An entry larger than MLFRAME_DISCOVERY_CACHE_MAX_BYTES must read as a miss and emit a WARNING. The file itself stays on disk for operator inspection."""
     pytest.importorskip("pyutilz")
     from mlframe.training.composite.cache import DiscoveryCache
 
     cache = DiscoveryCache(cache_dir=str(tmp_path))
     key = "abc123"
     path = cache._path(key)
-    # Write a small junk pickle so the file size dominates the test (we
-    # intentionally write 50 KB so the 10 KB ceiling rejects it).
+    # Write a small junk pickle so the file size dominates the test (we intentionally write 50 KB so the 10 KB ceiling rejects it).
     payload = pickle.dumps({"junk": b"x" * 50_000})
     with open(path, "wb") as f:
         f.write(payload)
@@ -175,9 +167,8 @@ def test_2_discovery_cache_loads_small_entry_normally(tmp_path):
 # 3: env-var disables the profiler (legacy quiet path).
 # ---------------------------------------------------------------------------
 def test_3_profiler_env_var_disabled(caplog):
-    """Setting MLFRAME_DISCOVERY_RAM_PROFILER=0 must skip the per-phase
-    logger calls inside fit(). We don't run the full fit() here (heavy
-    deps); the unit gate is the env-var truthiness check itself.
+    """Setting MLFRAME_DISCOVERY_RAM_PROFILER=0 must skip the per-phase logger calls inside fit(). We don't run the full fit() here (heavy deps); the unit gate is the
+    env-var truthiness check itself.
     """
     # Match the truthiness check in fit():
     for v in ("0", "false", "FALSE", "no", "off"):

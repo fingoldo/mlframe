@@ -1,22 +1,19 @@
 """Cluster-discovery knob coverage for ``run_cluster_aggregate_step`` / ``_discover_clusters``.
 
-Closes the knob holes flagged in the FS-coverage audit (coverage_asymmetry_wrappers-14): the seven
-cluster-discovery parameters that shape WHICH clusters get found were untested -- ``min_member_relevance``,
-``max_cluster_size``, ``homogeneity_tau``, ``max_candidates``, ``mi_eps``, ``edge_significance``,
-``is_polars_input`` -- plus the param_axes-17 ask to parametrize over the full 9-method roster
-(``CLUSTER_AGGREGATE_METHODS``) instead of a hand-picked subset, so a new aggregator auto-enrolls.
+Closes the knob holes flagged in the FS-coverage audit (coverage_asymmetry_wrappers-14): the seven cluster-discovery parameters that shape WHICH clusters get
+found were untested -- ``min_member_relevance``, ``max_cluster_size``, ``homogeneity_tau``, ``max_candidates``, ``mi_eps``, ``edge_significance``,
+``is_polars_input`` -- plus the param_axes-17 ask to parametrize over the full 9-method roster (``CLUSTER_AGGREGATE_METHODS``) instead of a hand-picked subset,
+so a new aggregator auto-enrolls.
 
 Fixture: ONE latent factor ``z`` reflected in 6 graded-relevance members (loadings 1.4..0.55) + an
-independent signal + 4 pure-noise columns (``make_latent_reflections``). On this frame the discoverer
-finds exactly ONE cluster of the 6 reflections; the noise and the independent signal stay out. The knobs
-are then driven directly against the discovery / orchestration functions (the same harness the existing
-``test_gate_rejects_when_no_mi_gain`` uses), so the assertions are behavioural -- measured cluster
-membership / recipe content / appended-count, never source inspection.
+independent signal + 4 pure-noise columns (``make_latent_reflections``). On this frame the discoverer finds exactly ONE cluster of the 6 reflections; the noise
+and the independent signal stay out. The knobs are then driven directly against the discovery / orchestration functions (the same harness the existing
+``test_gate_rejects_when_no_mi_gain`` uses), so the assertions are behavioural -- measured cluster membership / recipe content / appended-count, never source
+inspection.
 
 Calibration (measured 2026-06-10, n=4000, nb=8, seed=42): member relevances x0=0.281, x1=0.254,
-x2=0.215, x3=0.190, x4=0.148, x5=0.103; homogeneous cluster PC1 var-ratio 0.671; a distinct_sd=0.9
-heterogeneous cluster var-ratio 0.491 (so tau=0.99 rejects it at discovery, tau=0.0 accepts it). All floors here are exact
-structural facts (membership / lengths / counts), not noisy magnitudes, so they need no margin.
+x2=0.215, x3=0.190, x4=0.148, x5=0.103; homogeneous cluster PC1 var-ratio 0.671; a distinct_sd=0.9 heterogeneous cluster var-ratio 0.491 (so tau=0.99 rejects it
+at discovery, tau=0.0 accepts it). All floors here are exact structural facts (membership / lengths / counts), not noisy magnitudes, so they need no margin.
 """
 
 from __future__ import annotations
@@ -52,9 +49,8 @@ _NB = 8
 def _build(n: int = 4000, seed: int = 42, nb: int = _NB, **mlr):
     """Binned-matrix + raw-frame harness for ``run_cluster_aggregate_step``.
 
-    Returns ``(X, y, info, data, cols, nbins, target_indices, nb)`` where ``data`` is the int-binned
-    feature+target matrix the discoverer consumes, ``X`` the raw pandas frame the recipe replays from,
-    and ``cols`` the column names with the target appended last.
+    Returns ``(X, y, info, data, cols, nbins, target_indices, nb)`` where ``data`` is the int-binned feature+target matrix the discoverer consumes, ``X`` the raw
+    pandas frame the recipe replays from, and ``cols`` the column names with the target appended last.
     """
     X_arr, y, info = make_latent_reflections(
         n=n,
@@ -140,8 +136,7 @@ def _member_names(clusters, cols):
 
 
 def test_fixture_discovers_single_latent_cluster():
-    """The 6 graded reflections collapse to ONE cluster; the independent signal + 4 noise cols stay out.
-    This pins the baseline every knob test perturbs from."""
+    """The 6 graded reflections collapse to ONE cluster; the independent signal + 4 noise cols stay out. This pins the baseline every knob test perturbs from."""
     X, _y, _info, data, cols, nbins, ti, _nb = _build()
     clusters = _discover(data, cols, nbins, X, ti)
     assert len(clusters) == 1, f"one latent factor must give one cluster; got {_member_names(clusters, cols)}"
@@ -158,10 +153,9 @@ def test_fixture_discovers_single_latent_cluster():
 
 @pytest.mark.parametrize("method", fast_subset(sorted(CLUSTER_AGGREGATE_METHODS), 3), ids=str)
 def test_each_method_yields_finite_aggregate_recipe(method):
-    """Parametrized over ``sorted(CLUSTER_AGGREGATE_METHODS)`` (per-method id) so a future aggregator
-    auto-enrolls. Each method, used as the SOLE method with the gate disabled (``mi_prevalence=0`` so the
-    accept/reject decision can't mask a NaN recipe), must append exactly one aggregate whose replayed
-    column is entirely finite (no NaN/inf) and carries the requested method tag."""
+    """Parametrized over ``sorted(CLUSTER_AGGREGATE_METHODS)`` (per-method id) so a future aggregator auto-enrolls. Each method, used as the SOLE method with the gate
+    disabled (``mi_prevalence=0`` so the accept/reject decision can't mask a NaN recipe), must append exactly one aggregate whose replayed column is entirely finite
+    (no NaN/inf) and carries the requested method tag."""
     X, _y, _info, data, cols, nbins, ti, nb = _build()
     n_added, summary, recipes = _run(data, cols, nbins, X, ti, nb, methods=(method,), mi_prevalence=0.0)
     assert n_added == 1, f"method {method} should append one aggregate on a clean cluster"
@@ -183,8 +177,7 @@ def test_each_method_yields_finite_aggregate_recipe(method):
 def test_max_cluster_size_truncates_to_representative_plus_top_corr():
     """``max_cluster_size=3`` truncates the 6-member cluster to the representative (highest-relevance
     member, x0) + the top-|corr|-to-rep members (NOT the top-relevance ones -- the source rule at
-    _cluster_aggregate.py:360-364). The recipe ``src_names`` therefore has length 3, includes the rep,
-    and is a subset of the full reflection set."""
+    _cluster_aggregate.py:360-364). The recipe ``src_names`` therefore has length 3, includes the rep, and is a subset of the full reflection set."""
     X, _y, _info, data, cols, nbins, ti, nb = _build()
     full = _discover(data, cols, nbins, X, ti)
     assert len(full[0]["members"]) == 6  # untruncated baseline
@@ -212,9 +205,8 @@ def test_max_cluster_size_truncates_to_representative_plus_top_corr():
 
 
 def test_min_member_relevance_drops_weakest_member():
-    """The weakest reflection x5 has marginal relevance ~0.103 (measured). A ``min_member_relevance``
-    floor set above it (0.12) but below the next member x4 (~0.148) removes x5 from the discovered
-    cluster -- and from the built recipe's ``src_names`` -- while keeping x0..x4."""
+    """The weakest reflection x5 has marginal relevance ~0.103 (measured). A ``min_member_relevance`` floor set above it (0.12) but below the next member x4 (~0.148)
+    removes x5 from the discovered cluster -- and from the built recipe's ``src_names`` -- while keeping x0..x4."""
     X, _y, _info, data, cols, nbins, ti, nb = _build()
 
     clusters = _discover(data, cols, nbins, X, ti, min_member_relevance=0.12)
@@ -236,19 +228,16 @@ def test_min_member_relevance_drops_weakest_member():
 
 
 def test_homogeneity_tau_gate_direction_on_heterogeneous_cluster():
-    """``distinct_sd=0.9`` injects a per-reflection distinct signal -> the cluster is multi-factor, its
-    PC1 variance-ratio drops (measured ~0.49). The unidimensionality gate is DIRECTIONAL at DISCOVERY: a
-    strict ``homogeneity_tau=0.99`` rejects the cluster, a permissive ``tau=0.0`` accepts it. Pins both
+    """``distinct_sd=0.9`` injects a per-reflection distinct signal -> the cluster is multi-factor, its PC1 variance-ratio drops (measured ~0.49). The
+    unidimensionality gate is DIRECTIONAL at DISCOVERY: a strict ``homogeneity_tau=0.99`` rejects the cluster, a permissive ``tau=0.0`` accepts it. Pins both
     directions so the gate sense can't silently invert.
 
-    Appending is a SEPARATE, downstream decision: even under ``tau=0.0`` nothing is appended here, because
-    the supervised MI gate finds no gain -- the per-reflection deltas drive ``y`` through alternating
-    unequal weights, so every aggregate (mean_z, pca_pc1) averages them away. That is the S4 contract
-    working, not a regression: on this fixture a holdout LogReg loses 0.20-0.21 AUC (seeds 7/11/42) when
-    the cluster is replaced by its mean, while the same call on the HOMOGENEOUS fixture does append
-    (``pca_pc1``, mi_gain 0.056). The earlier "permissive tau -> aggregate appended" assertion held only
-    because the generator's deltas used to enter ``y`` with EQUAL weights, which the mean reproduces
-    exactly (aggregation then cost 0.0000 AUC); it conflated the tau knob with the MI gate."""
+    Appending is a SEPARATE, downstream decision: even under ``tau=0.0`` nothing is appended here, because the supervised MI gate finds no gain -- the
+    per-reflection deltas drive ``y`` through alternating unequal weights, so every aggregate (mean_z, pca_pc1) averages them away. That is the S4 contract working,
+    not a regression: on this fixture a holdout LogReg loses 0.20-0.21 AUC (seeds 7/11/42) when the cluster is replaced by its mean, while the same call on the
+    HOMOGENEOUS fixture does append (``pca_pc1``, mi_gain 0.056). The earlier "permissive tau -> aggregate appended" assertion held only because the generator's
+    deltas used to enter ``y`` with EQUAL weights, which the mean reproduces exactly (aggregation then cost 0.0000 AUC); it conflated the tau knob with the MI
+    gate."""
     Xh, _yh, _infoh, datah, colsh, nbinsh, tih, nbh = _build(distinct_sd=0.9, seed=11)
 
     strict = _discover(datah, colsh, nbinsh, Xh, tih, homogeneity_tau=0.99)
@@ -272,9 +261,8 @@ def test_homogeneity_tau_gate_direction_on_heterogeneous_cluster():
 
 
 def test_max_candidates_pool_starvation_no_crash():
-    """``max_candidates=2`` caps the candidate pool at 2 members, below ``min_cluster_size=3`` -> the
-    discoverer returns at most one cluster (here zero) WITHOUT raising, and the orchestration step
-    appends nothing. Guards the pool-cap edge against an index/empty-pool crash."""
+    """``max_candidates=2`` caps the candidate pool at 2 members, below ``min_cluster_size=3`` -> the discoverer returns at most one cluster (here zero) WITHOUT
+    raising, and the orchestration step appends nothing. Guards the pool-cap edge against an index/empty-pool crash."""
     X, _y, _info, data, cols, nbins, ti, nb = _build()
 
     clusters = _discover(data, cols, nbins, X, ti, max_candidates=2)
@@ -297,10 +285,9 @@ def test_max_candidates_pool_starvation_no_crash():
     ],
 )
 def test_edge_threshold_sweep_prunes_then_recovers(knob):
-    """The finite-sample edge floor is ``max(mi_eps, edge_significance*(na-1)(nb-1)/(2n))``. Driving
-    EITHER term to a huge value (1e9) lifts the floor above every real reflection-pair MI, so no edges
-    survive and zero clusters form; the permissive defaults recover the single latent cluster. Pins the
-    monotone pruning direction of both edge-test knobs."""
+    """The finite-sample edge floor is ``max(mi_eps, edge_significance*(na-1)(nb-1)/(2n))``. Driving EITHER term to a huge value (1e9) lifts the floor above every real
+    reflection-pair MI, so no edges survive and zero clusters form; the permissive defaults recover the single latent cluster. Pins the monotone pruning direction
+    of both edge-test knobs."""
     X, _y, _info, data, cols, nbins, ti, _nb = _build()
 
     strict = _discover(data, cols, nbins, X, ti, **{knob: 1e9})
@@ -316,9 +303,8 @@ def test_edge_threshold_sweep_prunes_then_recovers(knob):
 
 
 def test_is_polars_input_parity_with_pandas():
-    """``is_polars_input=True`` on the same data as a ``pl.DataFrame`` must build a recipe whose name,
-    method and ``src_names`` equal the pandas run, with weights allclose. ``pca_pc1`` is forced as the
-    sole method so the recipe deterministically carries a linear weight vector to compare."""
+    """``is_polars_input=True`` on the same data as a ``pl.DataFrame`` must build a recipe whose name, method and ``src_names`` equal the pandas run, with weights
+    allclose. ``pca_pc1`` is forced as the sole method so the recipe deterministically carries a linear weight vector to compare."""
     pl = pytest.importorskip("polars")
     X, _y, _info, data, cols, nbins, ti, nb = _build()
     Xpl = pl.from_pandas(X)

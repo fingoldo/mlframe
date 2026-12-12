@@ -1,18 +1,13 @@
 """Biz-value end-to-end test for the LTR suite.
 
-Trains all three rankers (CB / XGB / LGB) on synthetic web-search-like
-data via ``train_mlframe_models_suite(target_type=LEARNING_TO_RANK)`` and
-asserts:
+Trains all three rankers (CB / XGB / LGB) on synthetic web-search-like data via ``train_mlframe_models_suite(target_type=LEARNING_TO_RANK)`` and asserts:
 
-1. Each individual ranker's NDCG@10 on test exceeds a strong baseline
-   (random ordering ≈ 0.45 on 5-grade synthetic; we require ≥ 0.75 to
-   catch broken plumbing while staying tolerant to sample-size noise).
-2. Ensemble (RRF, default) NDCG@10 is no worse than 2pp below the best
-   individual model — proves the ensemble path doesn't degrade quality.
+1. Each individual ranker's NDCG@10 on test exceeds a strong baseline (random ordering ≈ 0.45 on 5-grade synthetic; we require ≥ 0.75 to catch broken plumbing
+   while staying tolerant to sample-size noise).
+2. Ensemble (RRF, default) NDCG@10 is no worse than 2pp below the best individual model — proves the ensemble path doesn't degrade quality.
 3. Save / load roundtrip preserves predictions to ≤ 1e-6 abs tolerance.
 
-This is the headline integration test the user asked for ("ансамблирование
-в train_mlframe_models_suite должно работать и для LearningToRank").
+This is the headline integration test the user asked for ("ансамблирование в train_mlframe_models_suite должно работать и для LearningToRank").
 """
 
 from __future__ import annotations
@@ -55,8 +50,7 @@ def synthetic_search_data():
 
 
 def _make_search_data():
-    """500 queries × 8 docs = 4000 rows. Strong signal in feature 0,
-    moderate in feature 1, noise in 5 others. Graded relevance 0..3."""
+    """500 queries × 8 docs = 4000 rows. Strong signal in feature 0, moderate in feature 1, noise in 5 others. Graded relevance 0..3."""
     rng = np.random.default_rng(42)
     n_q = 500
     n_per = 8
@@ -107,9 +101,7 @@ class TestLTREndToEndSuite:
         models, _ = three_rankers_run
         individual = [models[f]["test_metrics"]["ndcg@10"] for f in ["cb", "xgb", "lgb"]]
         ensemble = models["ensemble"]["test_metrics"]["ndcg@10"]
-        # Ensemble can be slightly below best individual on small data
-        # (variance > ensemble's smoothing benefit), but should not
-        # collapse — assert within 2pp.
+        # Ensemble can be slightly below best individual on small data (variance > ensemble's smoothing benefit), but should not collapse — assert within 2pp.
         assert ensemble >= max(individual) - 0.02, (
             f"Ensemble NDCG@10={ensemble:.4f} more than 2pp below best "
             f"individual={max(individual):.4f}: ensemble path degraded "
@@ -190,12 +182,10 @@ class TestLTRSuiteValidation:
         """Regression (fuzz c0016/c0031): the suite must auto-route LTR even when the caller
         omits ``target_type`` (leaving it ``None``).
 
-        The early ranker dispatch only fires for an EXPLICIT ``target_type=LEARNING_TO_RANK``
-        arg. When it is None, the FTE's ``build_targets`` can still resolve the target as
-        LEARNING_TO_RANK; pre-fix that target fell through to the standard per-target loop,
-        which built an ``LGBMClassifier`` with a multiclass objective + an LTR eval metric ->
-        ``LightGBMError: Multiclass objective and metrics don't match``. The suite now detects
-        LTR in the resolved ``target_by_type`` and re-dispatches to the ranker suite.
+        The early ranker dispatch only fires for an EXPLICIT ``target_type=LEARNING_TO_RANK`` arg. When it is None, the FTE's ``build_targets`` can still resolve the
+        target as LEARNING_TO_RANK; pre-fix that target fell through to the standard per-target loop, which built an ``LGBMClassifier`` with a multiclass objective + an
+        LTR eval metric -> ``LightGBMError: Multiclass objective and metrics don't match``. The suite now detects LTR in the resolved ``target_by_type`` and
+        re-dispatches to the ranker suite.
         """
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -209,8 +199,7 @@ class TestLTRSuiteValidation:
                 use_mlframe_ensembles=False,
                 verbose=0,
             )
-        # Proves the ranker suite handled it (not the classifier path, which would have
-        # crashed with the multiclass-objective error before producing any metadata).
+        # Proves the ranker suite handled it (not the classifier path, which would have crashed with the multiclass-objective error before producing any metadata).
         assert meta["target_type"] == "learning_to_rank"
         assert "lgb" in models, "lgb should survive as a native LGBMRanker under auto-routed LTR"
         assert "ndcg@10" in models["lgb"]["test_metrics"], "ranker should emit a ranking metric"

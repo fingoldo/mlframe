@@ -1,6 +1,5 @@
-"""Frontier probes (2026-06-03): DCD clustering under joblib parallelism
-(DCDState shared/serialized across workers) and at larger p. Now that the
-machine is free, stress the paths the benign benchmarks skipped.
+"""Frontier probes (2026-06-03): DCD clustering under joblib parallelism (DCDState shared/serialized across workers) and at larger p. Now that the machine is free,
+stress the paths the benign benchmarks skipped.
 """
 
 from __future__ import annotations
@@ -43,8 +42,7 @@ def _fit(X, y, **kw):
 
 
 def test_dcd_result_independent_of_n_jobs():
-    # DCD discover/swap mutates DCDState; the parallel candidate-scoring must not
-    # race it. Serial vs parallel fits must give the SAME clustering/selection.
+    # DCD discover/swap mutates DCDState; the parallel candidate-scoring must not race it. Serial vs parallel fits must give the SAME clustering/selection.
     """Dcd result independent of n jobs."""
     X, y = _dup_frame()
     m1 = _fit(X, y, n_jobs=1)
@@ -72,8 +70,7 @@ def _wide_clustered(n=4000, n_latents=10, per=5, n_noise=150, seed=0):
 
 @skip_scale_test_under_numba_disabled_jit
 def test_dcd_large_p_no_crash_and_prunes():
-    # p = 10*5 + 150 = 200 features, n=4000, 10 redundancy clusters. DCD must
-    # run, prune redundant members, and transform finite -- no OOM/crash at scale.
+    # p = 10*5 + 150 = 200 features, n=4000, 10 redundancy clusters. DCD must run, prune redundant members, and transform finite -- no OOM/crash at scale.
     """Dcd large p no crash and prunes."""
     X, y = _wide_clustered()
     assert X.shape[1] == 200

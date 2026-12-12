@@ -1,8 +1,7 @@
 """A frame already carrying ``_mlframe_filled`` must not be written in place by the CatBoost null-fill helpers.
 
-The flag marks a frame that earlier code has already copied. The frame outlives one fit, and the next model in the same target reads
-it as its training frame. Writing the ``__MISSING__`` sentinel into that frame leaks it to HGB, which then fails with
-"could not convert string to float: '__MISSING__'".
+The flag marks a frame that earlier code has already copied. The frame outlives one fit, and the next model in the same target reads it as its training frame.
+Writing the ``__MISSING__`` sentinel into that frame leaks it to HGB, which then fails with "could not convert string to float: '__MISSING__'".
 """
 
 from __future__ import annotations

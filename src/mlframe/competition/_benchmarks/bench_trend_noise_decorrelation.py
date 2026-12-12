@@ -30,9 +30,8 @@ def _setup():
 
 
 def _run_once(segments) -> None:
-    # Profiled at n up to 1M: the cumulative time is dominated by numpy's median (partition) and the RNG draw,
-    # both already C-speed vectorized ops; the function is called far below the ~100x/fit threshold
-    # that would justify njit/parallel -- no actionable speedup here.
+    # Profiled at n up to 1M: the cumulative time is dominated by numpy's median (partition) and the RNG draw, both already C-speed vectorized ops; the function is
+    # called far below the ~100x/fit threshold that would justify njit/parallel -- no actionable speedup here.
     for seed, segment in segments:
         inject_noise_and_recenter(segment, noise_std=0.5, random_state=seed)
 

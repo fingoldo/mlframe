@@ -10,8 +10,7 @@ import pytest
 
 def test_polars_all_categorical_frame_does_not_crash():
     """Regression: a polars frame with ONLY categorical columns (0 numeric) made df.select([]).to_numpy() collapse to
-    (0, 0) rows, so the numeric<->categorical np.append raised a row-count mismatch. Must now categorize cleanly, with
-    the same shape pandas yields."""
+    (0, 0) rows, so the numeric<->categorical np.append raised a row-count mismatch. Must now categorize cleanly, with the same shape pandas yields."""
     pl = pytest.importorskip("polars")
     from mlframe.feature_selection.filters.discretization import categorize_dataset
 
@@ -24,9 +23,8 @@ def test_polars_all_categorical_frame_does_not_crash():
 
 
 def test_abs_pearson_f32_native_is_bit_identical_to_f64_copy():
-    """abs_pearson now passes f32 arrays in their native dtype (skipping the old full-length f64 copy). The kernel
-    promotes each value to f64 before the squares, so the result is BIT-IDENTICAL to the f64-copy path -- even on a
-    large-mean column where an f32 sum-of-squares would catastrophically cancel."""
+    """abs_pearson now passes f32 arrays in their native dtype (skipping the old full-length f64 copy). The kernel promotes each value to f64 before the squares, so
+    the result is BIT-IDENTICAL to the f64-copy path -- even on a large-mean column where an f32 sum-of-squares would catastrophically cancel."""
     from mlframe.feature_selection.filters._fe_usability_signal import _abs_pearson_njit, abs_pearson
 
     rng = np.random.default_rng(0)

@@ -1,16 +1,13 @@
 """Tests for XGB native multilabel opt-in (Session 2).
 
-XGBoost 3.x has experimental ``multi_strategy='multi_output_tree'`` for native
-multilabel. Marked WIP by upstream until v3.1 stable; opted in via
+XGBoost 3.x has experimental ``multi_strategy='multi_output_tree'`` for native multilabel. Marked WIP by upstream until v3.1 stable; opted in via
 ``MultilabelDispatchConfig.force_native_xgb_multilabel=True``.
 
 Verifies:
 - Default (flag=False): XGBoostStrategy uses MultiOutputClassifier wrapper
-- Opt-in (flag=True): XGBoostStrategy returns estimator unchanged + native
-  kwargs are injected (objective='binary:logistic',
-  multi_strategy='multi_output_tree', tree_method='hist')
-- Toggling flag does not break XGB multiclass dispatch (which has nothing
-  to do with multilabel)
+- Opt-in (flag=True): XGBoostStrategy returns estimator unchanged + native kwargs are injected (objective='binary:logistic', multi_strategy='multi_output_tree',
+  tree_method='hist')
+- Toggling flag does not break XGB multiclass dispatch (which has nothing to do with multilabel)
 """
 
 from __future__ import annotations
@@ -97,8 +94,7 @@ def test_xgb_default_multilabel_kwargs_empty():
 
 
 def test_xgb_no_config_falls_back_to_wrapper():
-    """When multilabel_config is None (caller didn't pass one), falls back
-    to wrapper path — does NOT silently activate native."""
+    """When multilabel_config is None (caller didn't pass one), falls back to wrapper path — does NOT silently activate native."""
     s = XGBoostStrategy()
     estimator = _FakeXGBEstimator()
     wrapped = s.wrap_multilabel(
@@ -134,8 +130,7 @@ def test_xgb_multiclass_unaffected_by_native_multilabel_flag():
 
 
 def test_xgb_force_native_with_strategy_native_explicit_works():
-    """multilabel_config.strategy='native' + force_native_xgb_multilabel=True
-    works — caller explicitly asked for native and the flag enables it."""
+    """multilabel_config.strategy='native' + force_native_xgb_multilabel=True works — caller explicitly asked for native and the flag enables it."""
     s = XGBoostStrategy()
     cfg = MultilabelDispatchConfig(
         strategy="native",

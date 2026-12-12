@@ -1,11 +1,8 @@
 """Bench (lead4): shared resample-index reuse across calibrator candidates.
 
-``pick_best_calibrator`` benches ~3-4 candidates; the OLD path called
-``bootstrap_metric`` per candidate, which regenerated the identical stratified
-resample index matrix (same n / stratify / seed) every time. The NEW path builds
-the index matrix ONCE via ``_build_resample_indices`` and reuses it across all
-candidates through ``_bootstrap_ece_with_indices`` - bit-identical CIs (same
-indices) at lower cost.
+``pick_best_calibrator`` benches ~3-4 candidates; the OLD path called ``bootstrap_metric`` per candidate, which regenerated the identical stratified resample
+index matrix (same n / stratify / seed) every time. The NEW path builds the index matrix ONCE via ``_build_resample_indices`` and reuses it across all
+candidates through ``_bootstrap_ece_with_indices`` - bit-identical CIs (same indices) at lower cost.
 
 Run: python -m mlframe.calibration._benchmarks.bench_pick_best_calibrator_index_reuse
 

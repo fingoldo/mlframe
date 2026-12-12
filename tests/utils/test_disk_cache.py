@@ -229,17 +229,13 @@ def test_disk_cache_concurrent_same_key(tmp_path: Path):
 
 
 def test_disk_cache_concurrent_same_key_distinct_payloads_never_corrupt(tmp_path: Path):
-    """Regression sensor: concurrent put() for the same key must never leave a sidecar that
-    doesn't match the payload actually on disk.
+    """Regression sensor: concurrent put() for the same key must never leave a sidecar that doesn't match the payload actually on disk.
 
-    Unlike ``test_disk_cache_concurrent_same_key`` (which writes an IDENTICAL payload from every
-    thread, so a torn payload/sidecar pairing would be undetectable -- any writer's digest matches
-    any writer's payload), this uses a DISTINCT large payload per thread so a race is observable:
-    without the per-key lock in ``DiskCache.put()``, one thread's ``write_sidecar()`` call (reading
-    whatever payload happens to be on disk at that moment) can land its file write AFTER another
-    thread's later ``os.replace()``, leaving a sidecar digest that doesn't match the final payload
-    -- ``get()`` would then intermittently raise ``PickleVerificationError`` for an entry that was,
-    in fact, written correctly by the last writer. Mirrors pyutilz's
+    Unlike ``test_disk_cache_concurrent_same_key`` (which writes an IDENTICAL payload from every thread, so a torn payload/sidecar pairing would be undetectable --
+    any writer's digest matches any writer's payload), this uses a DISTINCT large payload per thread so a race is observable:
+    without the per-key lock in ``DiskCache.put()``, one thread's ``write_sidecar()`` call (reading whatever payload happens to be on disk at that moment) can land
+    its file write AFTER another thread's later ``os.replace()``, leaving a sidecar digest that doesn't match the final payload -- ``get()`` would then
+    intermittently raise ``PickleVerificationError`` for an entry that was, in fact, written correctly by the last writer. Mirrors pyutilz's
     ``test_safe_pickle_concurrency.py::test_safe_dump_concurrent_same_path_never_corrupts``.
     """
     cache = DiskCache(tmp_path)
@@ -284,8 +280,7 @@ def test_disk_cache_get_touches_mtime(tmp_path: Path):
     cache = DiskCache(tmp_path)
     cache.put("old", np.array([0]))
     old_path = tmp_path / "old.pkl"
-    # Backdate the entry 10 minutes via os.utime so a successful refresh is unambiguously observable on any
-    # filesystem mtime resolution -- no wall-clock sleep needed.
+    # Backdate the entry 10 minutes via os.utime so a successful refresh is unambiguously observable on any filesystem mtime resolution -- no wall-clock sleep needed.
     backdated = old_path.stat().st_mtime - 600.0
     os.utime(old_path, (backdated, backdated))
     cache.put("new", np.array([1]))

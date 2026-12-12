@@ -2,69 +2,46 @@
 
 Meta-learning framing
 ---------------------
-Almost every hot decision in this codebase -- which MI scorer to run
-(``plug_in`` vs ``cmim``), which CUDA kernel variant, which block size,
-which FE recipe -- has an *input-dependent* optimum. The right choice is a
-function of the *shape and statistics* of the data, not a constant you can
-hardcode in source. The classic fix is to benchmark once on the dev box and
-bake a threshold; that threshold is wrong on every other machine and every
-other dataset distribution.
+Almost every hot decision in this codebase -- which MI scorer to run (``plug_in`` vs ``cmim``), which CUDA kernel variant, which block size, which FE recipe --
+has an *input-dependent* optimum. The right choice is a function of the *shape and statistics* of the data, not a constant you can hardcode in source. The
+classic fix is to benchmark once on the dev box and bake a threshold; that threshold is wrong on every other machine and every other dataset distribution.
 
 Param-Oracle generalises that pattern into a small "learning to optimize"
 loop. It:
 
-1. **Fingerprints** an incoming call *cheaply and statistically* (n, p,
-   dtype, sparsity, skew/kurtosis, cardinality, correlation) -- NEVER the
-   raw data. The fingerprint is the feature vector of a tiny meta-model.
-2. **Sweeps** the declared parameter space (in ``benchmark`` mode), timing
-   and memory-profiling each combo, recording the objective.
-3. **Recommends** the empirically-best parameter combo for a *new*
-   fingerprint via exact-bucket match -> k-NN in fingerprint space ->
-   global best -> caller default, gated by a confidence threshold.
-4. Persists everything as an **append-only, host-keyed, stat-only** store on
-   disk, so the meta-model gets better every run, across processes and
-   across sessions.
+1. **Fingerprints** an incoming call *cheaply and statistically* (n, p, dtype, sparsity, skew/kurtosis, cardinality, correlation) -- NEVER the raw data. The
+   fingerprint is the feature vector of a tiny meta-model.
+2. **Sweeps** the declared parameter space (in ``benchmark`` mode), timing and memory-profiling each combo, recording the objective.
+3. **Recommends** the empirically-best parameter combo for a *new* fingerprint via exact-bucket match -> k-NN in fingerprint space -> global best -> caller
+   default, gated by a confidence threshold.
+4. Persists everything as an **append-only, host-keyed, stat-only** store on disk, so the meta-model gets better every run, across processes and across
+   sessions.
 
 Relationship to ``pyutilz.performance.kernel_tuning.cache``
 ------------------------------------------------------
-This is an **additive sibling**, NOT a replacement, of
-``pyutilz.performance.kernel_tuning.cache.KernelTuningCache``. We deliberately
+This is an **additive sibling**, NOT a replacement, of ``pyutilz.performance.kernel_tuning.cache.KernelTuningCache``. We deliberately
 *reuse* its proven patterns rather than reinvent them:
 
-* ``hw_fingerprint()`` -- the exact same per-host key (CPU+GPU+cc) keys our
-  rows, so a tuning learned on one box never pollutes another.
-* ``cache_dir()`` -- same ``$PYUTILZ_KERNEL_CACHE_DIR`` / ``~/.pyutilz``
-  on-disk layout convention (Param-Oracle uses a ``param_oracle/``
-  subdir).
-* **Log-scale bucketing** of continuous size axes -- KernelTuningCache
-  buckets via ``axis_N_max`` region caps; we bucket via
-  ``round(log10(max(v,1))*2)/2`` so n=1000 and n=1050 collapse to one
-  region. Same intent (size-stable lookup), continuous form.
-* **Atomic, concurrency-safe writes** -- KernelTuningCache merges under a
-  ``filelock`` advisory lock around an atomic rename; we mirror that with
-  per-process temp shards + an atomic filelock-guarded merge into a single
-  parquet store.
+* ``hw_fingerprint()`` -- the exact same per-host key (CPU+GPU+cc) keys our rows, so a tuning learned on one box never pollutes another.
+* ``cache_dir()`` -- same ``$PYUTILZ_KERNEL_CACHE_DIR`` / ``~/.pyutilz`` on-disk layout convention (Param-Oracle uses a ``param_oracle/`` subdir).
+* **Log-scale bucketing** of continuous size axes -- KernelTuningCache buckets via ``axis_N_max`` region caps; we bucket via ``round(log10(max(v,1))*2)/2`` so
+  n=1000 and n=1050 collapse to one region. Same intent (size-stable lookup), continuous form.
+* **Atomic, concurrency-safe writes** -- KernelTuningCache merges under a ``filelock`` advisory lock around an atomic rename; we mirror that with per-process
+  temp shards + an atomic filelock-guarded merge into a single parquet store.
 
-Where it differs: KernelTuningCache stores a hand-emitted *region table* of
-discrete ``(variant, block_size)`` choices keyed by integer size axes, and
-returns the first matching region. Param-Oracle stores *raw observations*
-(every benchmarked combo, with its objective and obs-count), aggregates
-them by median, and does *continuous k-NN* over a richer statistical
-fingerprint -- it learns the mapping rather than being told the regions.
+Where it differs: KernelTuningCache stores a hand-emitted *region table* of discrete ``(variant, block_size)`` choices keyed by integer size axes, and returns
+the first matching region. Param-Oracle stores *raw observations* (every benchmarked combo, with its objective and obs-count), aggregates them by median, and
+does *continuous k-NN* over a richer statistical fingerprint -- it learns the mapping rather than being told the regions.
 
 Consumer roadmap
 ----------------
-* **scorer-selection** (today's demo): wrap the MI-scorer choice; learn
-  ``cmim`` wins on redundant-signal fingerprints, ``plug_in`` on clean ones.
-* **Meta FE-recommender** (L99): wrap the FE-transformer shortlist; learn
-  which engineered recipe pays off for which dataset fingerprint, turning
-  the research-only transformer zoo into an auto-recommended pipeline.
-* **HPO warm-start**: seed hyper-parameter search from the oracle's
-  per-fingerprint best instead of a cold random start.
+* **scorer-selection** (today's demo): wrap the MI-scorer choice; learn ``cmim`` wins on redundant-signal fingerprints, ``plug_in`` on clean ones.
+* **Meta FE-recommender** (L99): wrap the FE-transformer shortlist; learn which engineered recipe pays off for which dataset fingerprint, turning the
+  research-only transformer zoo into an auto-recommended pipeline.
+* **HPO warm-start**: seed hyper-parameter search from the oracle's per-fingerprint best instead of a cold random start.
 
-KEY CONSTRAINT: the store is **stat-only**. No raw arrays / DataFrames ever
-touch disk -- only scalar fingerprint stats, the param combo, and the
-objective. This keeps the store tiny, privacy-safe, and portable.
+KEY CONSTRAINT: the store is **stat-only**. No raw arrays / DataFrames ever touch disk -- only scalar fingerprint stats, the param combo, and the objective.
+This keeps the store tiny, privacy-safe, and portable.
 """
 from __future__ import annotations
 
@@ -148,9 +125,8 @@ class ParamOracle:
         :func:`default_fingerprint`. MUST return scalars only (stat-only
         constraint).
     objective_fn:
-        ``(output, elapsed_s, rss_delta_mb) -> dict[str, float]``. Declares
-        the metrics to record. Defaults to ``{"elapsed_s": elapsed_s,
-        "rss_delta_mb": rss_delta_mb}``.
+        ``(output, elapsed_s, rss_delta_mb) -> dict[str, float]``. Declares the metrics to record. Defaults to ``{"elapsed_s": elapsed_s, "rss_delta_mb":
+        rss_delta_mb}``.
     param_space:
         ``dict[str, list]`` -- the sweep grid (itertools.product over it).
     mode:
@@ -158,21 +134,17 @@ class ParamOracle:
         (recommend only, no sweep), or ``"hybrid"`` (epsilon-greedy:
         exploit best w.p. 1-epsilon, explore a random combo w.p. epsilon).
     minimize:
-        Name of the objective metric to minimise. Exactly one of
-        ``minimize``/``maximize`` should be set; ``minimize`` wins if
-        both/neither given (safe default for the common ``elapsed_s`` case).
+        Name of the objective metric to minimise. Exactly one of ``minimize``/``maximize`` should be set; ``minimize`` wins if both/neither given (safe default for the
+        common ``elapsed_s`` case).
     maximize:
-        Name of the objective metric to maximise (used only when
-        ``minimize`` is not given).
+        Name of the objective metric to maximise (used only when ``minimize`` is not given).
     epsilon:
         Exploration probability for ``hybrid`` mode.
     min_observations:
-        Confidence gate -- a recommendation is only trusted if the chosen
-        combo has at least this many observations; otherwise we fall back
-        (k-NN -> global best -> caller default).
+        Confidence gate -- a recommendation is only trusted if the chosen combo has at least this many observations; otherwise we fall back (k-NN -> global best ->
+        caller default).
     rng:
-        Random generator for hybrid-mode exploration; a fresh
-        ``random.Random()`` when None.
+        Random generator for hybrid-mode exploration; a fresh ``random.Random()`` when None.
     """
 
     def __init__(
@@ -252,8 +224,7 @@ class ParamOracle:
     def record(
         self, fp_dict: Mapping[str, Any], params: Mapping[str, Any], objective: Mapping[str, float], ts: Optional[str] = None, fn_name: str = "<anon>"
     ) -> None:
-        """Append one observation. ``ts`` is accepted as a parameter so
-        callers can pin a deterministic timestamp; defaults to wall clock."""
+        """Append one observation. ``ts`` is accepted as a parameter so callers can pin a deterministic timestamp; defaults to wall clock."""
         self.store.append([self._observation_row(fp_dict, params, objective, ts, fn_name)])
 
     def _observation_row(self, fp_dict: Mapping[str, Any], params: Mapping[str, Any], objective: Mapping[str, float], ts: Optional[str], fn_name: str) -> dict:
@@ -289,30 +260,20 @@ class ParamOracle:
         fn_name: str = "<anon>",
         cache: Any = None,
     ) -> int:
-        """Import a KernelTuningCache kernel's region table as cold-start
-        observations so a freshly-migrated consumer inherits the tuning
-        history instead of starting blind.
+        """Import a KernelTuningCache kernel's region table as cold-start observations so a freshly-migrated consumer inherits the tuning history instead of starting
+        blind.
 
-        READ-ONLY bridge: this reads ``kernel_tuning_cache`` and writes only
-        into THIS oracle's own store. It never calls ``update``/``_save`` on
-        the kernel cache.
+        READ-ONLY bridge: this reads ``kernel_tuning_cache`` and writes only into THIS oracle's own store. It never calls ``update``/``_save`` on the kernel cache.
 
-        Each region in ``cache.get_regions(kernel_name)`` is turned into one
-        observation:
+        Each region in ``cache.get_regions(kernel_name)`` is turned into one observation:
 
-        * the region's single size cap ``<axis>_max`` becomes the fingerprint
-          value for ``fp_dim`` (a region capped at ``axis_max=N`` is treated as
-          representative of arrays of size ``N``; a catch-all region with a
-          ``None`` cap is skipped because it has no representative size);
-        * the region's ``param_field`` value (e.g. ``"variant"`` /
-          ``"backend"``) becomes the recorded param combo
-          ``{param_field: <value>}``;
-        * the region's ``objective_field`` (default ``"wall_ms"``) scaled by
-          ``objective_scale`` (default ms -> s) becomes the objective metric
-          ``objective_metric`` (default ``"elapsed_s"``).
+        * the region's single size cap ``<axis>_max`` becomes the fingerprint value for ``fp_dim`` (a region capped at ``axis_max=N`` is treated as representative of
+          arrays of size ``N``; a catch-all region with a ``None`` cap is skipped because it has no representative size);
+        * the region's ``param_field`` value (e.g. ``"variant"`` / ``"backend"``) becomes the recorded param combo ``{param_field: <value>}``;
+        * the region's ``objective_field`` (default ``"wall_ms"``) scaled by ``objective_scale`` (default ms -> s) becomes the objective metric ``objective_metric``
+          (default ``"elapsed_s"``).
 
-        Regions lacking a usable cap, param value, or objective are skipped.
-        Returns the number of observations imported.
+        Regions lacking a usable cap, param value, or objective are skipped. Returns the number of observations imported.
         """
         if cache is None:
             from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
@@ -328,9 +289,7 @@ class ParamOracle:
         for region in regions:
             cap = region.get(cap_key)
             if cap is None:
-                # Catch-all region has no representative size -> nothing to
-                # key a fingerprint on; skip (its variant still surfaces via
-                # the size-capped regions that precede it).
+                # Catch-all region has no representative size -> nothing to key a fingerprint on; skip (its variant still surfaces via the size-capped regions that precede it).
                 continue
             param_value = region.get(param_field)
             if param_value is None:
@@ -376,9 +335,8 @@ class ParamOracle:
         cache: Any = None,
         **oracle_kwargs: Any,
     ) -> "ParamOracle":
-        """Build a ParamOracle and seed it with ``kernel_name``'s KTC region
-        table as cold-start observations. Read-only w.r.t. the kernel cache.
-        Convenience wrapper over :meth:`read_ktc_regions`."""
+        """Build a ParamOracle and seed it with ``kernel_name``'s KTC region table as cold-start observations. Read-only w.r.t. the kernel cache. Convenience wrapper over
+        :meth:`read_ktc_regions`."""
         oracle = cls(store_path, param_space=param_space, minimize=oracle_kwargs.pop("minimize", objective_metric), **oracle_kwargs)
         oracle.read_ktc_regions(
             kernel_name, param_field=param_field, axis=axis, fp_dim=fp_dim,
@@ -399,8 +357,7 @@ class ParamOracle:
           3. global best across all this fn's observations
           4. caller default = first combo of the param space
 
-        Tie-break always prefers the cheaper (lower ``elapsed_s``) combo.
-        Never raises; cold store -> caller default.
+        Tie-break always prefers the cheaper (lower ``elapsed_s``) combo. Never raises; cold store -> caller default.
         """
         default = self._caller_default()
         rows = [r for r in self.store.read_rows() if r.get("fn_name") == fn_name and r.get("host") == self.host]
@@ -416,8 +373,7 @@ class ParamOracle:
         if best is not None:
             return _loads(best["param_combo_json"])
 
-        # 2. k-NN: nearest distinct bucket (by continuous-dim euclidean) that
-        #    has a confident best combo.
+        # 2. k-NN: nearest distinct bucket (by continuous-dim euclidean) that has a confident best combo.
         knn_combo = self._knn_recommend(rows, target_bucket)
         if knn_combo is not None:
             return knn_combo
@@ -441,8 +397,7 @@ class ParamOracle:
         return combos[0] if combos else {}
 
     def _best_row(self, rows: Sequence[dict], *, require_confident: bool) -> Optional[dict]:
-        """Pick the best row by the optimised metric, tie-broken by cheaper
-        elapsed_s. Honours the confidence gate when requested."""
+        """Pick the best row by the optimised metric, tie-broken by cheaper elapsed_s. Honours the confidence gate when requested."""
         best_row = None
         best_score = None
         best_tie = None
@@ -480,11 +435,9 @@ class ParamOracle:
     def _knn_recommend(self, rows: Sequence[dict], target_bucket: Mapping[str, Any], k: int = 3) -> Optional[dict]:
         """Recommend via nearest buckets in continuous fingerprint space.
 
-        Restricts neighbours to those sharing the categorical ``dtype_kind``
-        (a float kernel choice shouldn't be transplanted onto object data),
-        then ranks by euclidean distance over the bucketed continuous dims,
-        and returns the best confident combo of the SINGLE nearest bucket: ``k`` only bounds how many candidates are ranked before the first is taken,
-        so it does not make this a k-neighbour vote (29-F15; the only caller uses the default and a vote would change every recommendation).
+        Restricts neighbours to those sharing the categorical ``dtype_kind`` (a float kernel choice shouldn't be transplanted onto object data), then ranks by euclidean
+        distance over the bucketed continuous dims, and returns the best confident combo of the SINGLE nearest bucket: ``k`` only bounds how many candidates are ranked
+        before the first is taken, so it does not make this a k-neighbour vote (29-F15; the only caller uses the default and a vote would change every recommendation).
         """
         # Group rows by bucket; keep the best confident row per bucket.
         from collections import defaultdict
@@ -506,19 +459,16 @@ class ParamOracle:
         if not scored:
             return None
         scored.sort(key=lambda t: t[0])
-        # Among the k nearest, pick the closest; if the very nearest has
-        # distance 0 it's effectively an exact match handled earlier, so this
-        # path only fires on genuine neighbours.
+        # Among the k nearest, pick the closest; if the very nearest has distance 0 it's effectively an exact match handled earlier, so this path only fires on genuine
+        # neighbours.
         nearest = scored[:k]
         return _loads(nearest[0][1]["param_combo_json"])
 
     # ----- the sweep / call machinery -----
 
     def benchmark(self, fn: Callable, args: Sequence[Any] = (), kwargs: Optional[Mapping[str, Any]] = None, ts: Optional[str] = None) -> dict:
-        """Run EVERY param combo of ``fn(*args, **kwargs, **combo)``, timing
-        and memory-profiling each, and record an observation per combo.
-        Returns ``{param_combo_tuple: objective_dict}`` for inspection.
-        Used directly, or internally by ``__call__`` in benchmark mode."""
+        """Run EVERY param combo of ``fn(*args, **kwargs, **combo)``, timing and memory-profiling each, and record an observation per combo. Returns ``{param_combo_tuple:
+        objective_dict}`` for inspection. Used directly, or internally by ``__call__`` in benchmark mode."""
         kwargs = dict(kwargs or {})
         fp = self.fingerprint_fn(args, kwargs)
         fn_name = getattr(fn, "__name__", "<anon>")
@@ -558,13 +508,9 @@ class ParamOracle:
     def __call__(self, fn: Callable) -> Callable:
         """Decorate ``fn`` so each call is governed by the oracle's ``mode``.
 
-        * ``inference``: pick the recommended combo, run it once, return its
-          output. No recording.
-        * ``benchmark``: sweep all combos, record each, return the output of
-          the best (by objective) combo.
-        * ``hybrid``: epsilon-greedy -- with prob ``epsilon`` explore a random
-          combo, else exploit the recommendation; run it, record it, return
-          output.
+        * ``inference``: pick the recommended combo, run it once, return its output. No recording.
+        * ``benchmark``: sweep all combos, record each, return the output of the best (by objective) combo.
+        * ``hybrid``: epsilon-greedy -- with prob ``epsilon`` explore a random combo, else exploit the recommendation; run it, record it, return output.
         """
         import functools
 

@@ -1,37 +1,27 @@
 """C2 ADDITIVE-FUSION of two unfused, additively-separable engineered halves.
 
-When the FE pair search constructs the two additively-separable halves of a compound
-target ``y = f(group_1) + g(group_2) + noise`` - e.g. ``y = a**2/b + log(c)*sin(d)``
-materialised as the SEPARATE engineered features ``div(neg(b),a__p2sin1)`` (the {a,b}
-half) and ``mul(log(c),sin(d))`` (the {c,d} half) - but does NOT fuse them into the
-single ``add(...)`` compound, the two fragments survive side by side. The conditional-MI
-redundancy gates cannot collapse them (each fragment carries a PRIVATE additive term the
-OTHER does not span, so both keep a large CMI) and the downstream model never sees the
-fused feature. This is the FUSION-blocked failure mode of the distribution-robustness goal
-(``test_f2_single_compound_across_distributions`` heavy_tailed / mixed).
+When the FE pair search constructs the two additively-separable halves of a compound target ``y = f(group_1) + g(group_2) + noise`` - e.g. ``y = a**2/b +
+log(c)*sin(d)`` materialised as the SEPARATE engineered features ``div(neg(b),a__p2sin1)`` (the {a,b} half) and ``mul(log(c),sin(d))`` (the {c,d} half) - but
+does NOT fuse them into the single ``add(...)`` compound, the two fragments survive side by side. The conditional-MI redundancy gates cannot collapse them (each
+fragment carries a PRIVATE additive term the OTHER does not span, so both keep a large CMI) and the downstream model never sees the fused feature. This is the
+FUSION-blocked failure mode of the distribution-robustness goal (``test_f2_single_compound_across_distributions`` heavy_tailed / mixed).
 
-The fix reuses the EXISTING ``unary_binary`` recipe machinery - NO new recipe kind. A
-fused candidate ``add(half_a, half_b)`` (or ``sub`` - see SIGN-AWARE ALIGNMENT below) is built with
-``binary_name in {'add','sub'}``, ``unary_names=('identity','identity')`` and ``nested_parent_a/b`` set to
-the two halves' own ``EngineeredRecipe`` objects, so it replays byte-exactly by recursively replaying the
-parents (``_recipe_unary_binary.py``). SIGN-AWARE ALIGNMENT: since each half is chosen by SIGN-INVARIANT MI,
-a half may arrive sign-flipped; the builder scores BOTH ``ha+hb`` and ``ha-hb`` against y and keeps the
-better-aligned one (``binary_name`` records which), so a destructive sum is never materialised. The candidate
-is proposed ONLY when two surviving
-engineered features (or one engineered + one raw operand) have:
+The fix reuses the EXISTING ``unary_binary`` recipe machinery - NO new recipe kind. A fused candidate ``add(half_a, half_b)`` (or ``sub`` - see SIGN-AWARE
+ALIGNMENT below) is built with ``binary_name in {'add','sub'}``, ``unary_names=('identity','identity')`` and ``nested_parent_a/b`` set to the two halves' own
+``EngineeredRecipe`` objects, so it replays byte-exactly by recursively replaying the parents (``_recipe_unary_binary.py``). SIGN-AWARE ALIGNMENT: since each
+half is chosen by SIGN-INVARIANT MI, a half may arrive sign-flipped; the builder scores BOTH ``ha+hb`` and ``ha-hb`` against y and keeps the better-aligned one
+(``binary_name`` records which), so a destructive sum is never materialised. The candidate is proposed ONLY when two surviving engineered features (or one
+engineered + one raw operand) have:
   * DISJOINT raw-token sets (no shared raw operand - they cover different signal groups);
   * each half RELEVANT (its binned MI clears a marginal-permutation null floor);
   * GENUINE additive separability: the fused ``add`` MI strictly exceeds BOTH halves'
     MI by a margin (so an unrelated pair whose sum carries no joint uplift is never fused).
-When admitted, the fused compound is materialised exactly like an escalation survivor and
-the two now-subsumed fragment columns are dropped from ``selected_vars`` / the recipe dict
-(the fused compound carries both their additive terms, so each fragment's conditional
-excess given the fused feature collapses - the redundancy logic the S5 gate would apply,
-realised structurally here because the fragments pre-date the fusion candidate).
+When admitted, the fused compound is materialised exactly like an escalation survivor and the two now-subsumed fragment columns are dropped from
+``selected_vars`` / the recipe dict (the fused compound carries both their additive terms, so each fragment's conditional excess given the fused feature
+collapses - the redundancy logic the S5 gate would apply, realised structurally here because the fragments pre-date the fusion candidate).
 
-Default-ON (``fe_additive_fusion_enable``); self-gates to a no-op when fewer than two
-relevant disjoint engineered halves are present (the common case), so it is byte-identical
-on every target that does not exhibit the unfused-additive-halves pattern.
+Default-ON (``fe_additive_fusion_enable``); self-gates to a no-op when fewer than two relevant disjoint engineered halves are present (the common case), so it
+is byte-identical on every target that does not exhibit the unfused-additive-halves pattern.
 """
 from __future__ import annotations
 
@@ -49,18 +39,16 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# Split an engineered name into identifier tokens (``div(neg(b),a__p2sin1)`` ->
-# {div, neg, b, a__p2sin1}); the raw operands are the tokens that are raw columns OR
-# whose ``base__warp`` prefix is a raw column (the warped-token form the orth-FE /
-# prewarp passes emit, e.g. ``a__p2sin1`` -> base ``a``). Mirrors the token recovery in
-# ``_fe_raw_redundancy_drop._TOKEN_SPLIT`` so the fusion's raw-coverage agrees with the
-# downstream raw-redundancy verdict.
+# Split an engineered name into identifier tokens (``div(neg(b),a__p2sin1)`` -> {div, neg, b, a__p2sin1}); the raw operands are the tokens that are raw columns OR
+# whose ``base__warp`` prefix is a raw column (the warped-token form the orth-FE / prewarp passes emit, e.g. ``a__p2sin1`` -> base ``a``). Mirrors the token
+# recovery in ``_fe_raw_redundancy_drop._TOKEN_SPLIT`` so the fusion's raw-coverage agrees with the downstream raw-redundancy verdict.
 _TOKEN_SPLIT = re.compile(r"[^A-Za-z0-9_]+")
 
 
 def multiple_r_from_gram(g: np.ndarray) -> tuple:
     """``(R_a, R_b, R_pair, R_fused)`` from the centred 4 x 4 Gram matrix of ``[a, b, fused, y]``: the multiple correlations of ``y`` on ``a``, on ``b``, on both and on the fused column.
-    The OLS fits with an intercept need only the covariance block; a degenerate column (zero spread) or a non-finite Gram gives 0.0, a singular pair block the best single R."""
+    The OLS fits with an intercept need only the covariance block; a degenerate column (zero spread) or a non-finite Gram gives 0.0, a singular pair block the best single R.
+    """
     g = np.asarray(g, dtype=np.float64)  # Intentional float64: 4 x 4 block solve
     d = np.sqrt(np.maximum(np.diag(g), 0.0))
     if not np.all(np.isfinite(g)) or d[3] <= 1e-12:
@@ -91,8 +79,7 @@ def _pair_multiple_r(a: np.ndarray, b: np.ndarray, fused: np.ndarray, y: np.ndar
 
 
 def _bare_tokens(name: str, raw_name_set: set) -> set:
-    """Raw-column operands referenced by an engineered (or raw) name - including warped
-    ``base__suffix`` tokens mapped back to their raw base."""
+    """Raw-column operands referenced by an engineered (or raw) name - including warped ``base__suffix`` tokens mapped back to their raw base."""
     out: set = set()
     if name in raw_name_set:
         out.add(name)
@@ -125,20 +112,17 @@ def _try_gpu_resident_fusions(
     classes_y: np.ndarray, X: Any, nbins: int, seed: int, verbose: int,
 ) -> Optional[tuple]:
     """Run the GPU-resident twin when the strict-resident flag is on; ``None`` when it is off, unavailable or hit a genuine device fault (CPU path then runs)."""
-    # GPU-RESIDENT dispatch (residency contract, not a wall win): under the resident flag
-    # (MLFRAME_FE_GPU_STRICT + MLFRAME_FE_GPU_STRICT_RESIDENT) keep the candidate-half values + the target
-    # resident on the device and run the per-candidate binning, relevance MIs, and each fused-pair sum/bin/MI/
-    # OLS-R resident. Selection-equivalent to (NOT byte-identical) this CPU path. Any cupy/device/import error
-    # falls through to the CPU body below, so the default (flag-off) path is byte-identical and a GPU fault never
-    # breaks a fit. This twin is EXPECTED slower on the small-n / sequential-pair-scan HW - a PASS by the contract.
+    # GPU-RESIDENT dispatch (residency contract, not a wall win): under the resident flag (MLFRAME_FE_GPU_STRICT + MLFRAME_FE_GPU_STRICT_RESIDENT) keep the
+    # candidate-half values + the target resident on the device and run the per-candidate binning, relevance MIs, and each fused-pair sum/bin/MI/ OLS-R resident.
+    # Selection-equivalent to (NOT byte-identical) this CPU path. Any cupy/device/import error falls through to the CPU body below, so the default (flag-off) path is
+    # byte-identical and a GPU fault never breaks a fit. This twin is EXPECTED slower on the small-n / sequential-pair-scan HW - a PASS by the contract.
     try:
         from ._gpu_strict_fe._entry import fe_gpu_strict_resident_enabled as _fusion_resident_flag_on
     except ImportError:
         _fusion_resident_flag_on = None  # type: ignore[assignment]
     if _fusion_resident_flag_on is not None and (_fusion_resident_flag_on() or _fusion_auto_device(len(classes_y))):
-        # Import stays broad-guarded (cupy/twin may be absent); the CALL is narrowed to genuine
-        # device/linalg faults so a real twin logic/shape bug (ValueError/KeyError/IndexError)
-        # propagates to tests instead of silently degrading to CPU as a "device fallback".
+        # Import stays broad-guarded (cupy/twin may be absent); the CALL is narrowed to genuine device/linalg faults so a real twin logic/shape bug
+        # (ValueError/KeyError/IndexError) propagates to tests instead of silently degrading to CPU as a "device fallback".
         try:
             from ._fe_additive_fusion_gpu_resident import propose_additive_fusions_gpu
             _twin_ready = True
@@ -151,9 +135,8 @@ def _try_gpu_resident_fusions(
                 import cupy as _cp
                 _dev_errs.append(_cp.cuda.runtime.CUDARuntimeError)
                 _dev_errs.append(_cp.cuda.memory.OutOfMemoryError)
-                # FIX4: cuSOLVER/cuBLAS faults from cp.linalg.solve/lstsq subclass plain
-                # RuntimeError, NOT CUDARuntimeError -> omitting them would crash instead of falling
-                # back. getattr so an absent symbol can't break the tuple builder.
+                # FIX4: cuSOLVER/cuBLAS faults from cp.linalg.solve/lstsq subclass plain RuntimeError, NOT CUDARuntimeError -> omitting them would crash instead of falling back.
+                # getattr so an absent symbol can't break the tuple builder.
                 from cupy_backends.cuda.libs import cusolver as _cusolver
                 _dev_errs.append(getattr(_cusolver, "CUSOLVERError", None))
                 from cupy_backends.cuda.libs import cublas as _cublas
@@ -191,13 +174,11 @@ def _collect_relevant_halves(
     from ._mi_greedy_cmi_fe_steps import _cmi_candidates_on_device
     from ._fe_cmi_redundancy_gate import _conditional_perm_null
 
-    # Candidate halves: engineered features just admitted that have BOTH a replayable
-    # recipe AND continuous values on hand (the fused operand is built on continuous
+    # Candidate halves: engineered features just admitted that have BOTH a replayable recipe AND continuous values on hand (the fused operand is built on continuous
     # values, exactly as the nested-parent replay reconstructs them at transform time).
     halves: list[dict] = []
-    # Pre-pass: collect the candidate halves (cheap host filters + binning), then score their RELEVANCE MI
-    # in ONE batched_cmi_gpu workload (y_dense fixed, marginal) instead of a per-half _cmi_from_binned. Same
-    # MM plug-in marginal MI -> selection-equivalent; the per-half permutation floor is unchanged.
+    # Pre-pass: collect the candidate halves (cheap host filters + binning), then score their RELEVANCE MI in ONE batched_cmi_gpu workload (y_dense fixed, marginal)
+    # instead of a per-half _cmi_from_binned. Same MM plug-in marginal MI -> selection-equivalent; the per-half permutation floor is unchanged.
     _pre: list[tuple] = []
     _collect_engineered_candidates(newly_engineered_names, engineered_recipes, engineered_continuous, n_rows, raw_name_set, nbins, _pre)
     _mis = None
@@ -281,19 +262,15 @@ def _evaluate_fusion_pair_weighted(self: Any, ha: dict, hb: dict, y_dense: np.nd
     from ._fe_mi_contract import quantize_mi_tiebreak
     from ._mi_greedy_cmi_fe import _cmi_from_binned, _quantile_bin
 
-    # SIGN-AWARE ALIGNMENT. The a/b (and c/d) pair search picks each half by SIGN-INVARIANT
-    # MI, so a half can arrive sign-flipped - e.g. ``div(sqr(a),neg(b))`` = -a**2/b won the a/b pair
-    # although the target carries +a**2/b. A blind ``ha + hb`` is then DESTRUCTIVE toward y: on F2
+    # SIGN-AWARE ALIGNMENT. The a/b (and c/d) pair search picks each half by SIGN-INVARIANT MI, so a half can arrive sign-flipped - e.g. ``div(sqr(a),neg(b))`` =
+    # -a**2/b won the a/b pair although the target carries +a**2/b. A blind ``ha + hb`` is then DESTRUCTIVE toward y: on F2
     # ``add(-a**2/b, log(c)sin(d))`` measures |corr(.,y)|=0.03 (garbage) while ``sub`` = -(a**2/b +
-    # log(c)sin(d)) = -y measures 0.998. The destructive sum still clears the binned-MI/OLS gate and gets
-    # selected, then the retention pass correctly re-attaches the real halves to fix the sign -> the
-    # single-step fragmentation regression. Build BOTH the ``add`` and ``sub`` alignment, bin each, and
-    # keep the one whose binned MI with y is higher - the SUM's alignment is NOT sign-invariant even
-    # though each half's marginal MI is. Prefer ``add`` unless ``sub`` beats it by more than the stronger
-    # half's marginal-permutation floor (the SAME chance-fluctuation scale the admission razor uses
-    # below), so a pair already best-aligned as ``add`` stays byte-identical (no spurious binned-MI-noise
-    # flips). OLS multiple-R is NOT usable to pick the sign - it fits FREE per-column coefficients, so
-    # ``R(ha,hb) == R(ha,-hb)`` exactly (same column space); it gates admission only, never the sign.
+    # log(c)sin(d)) = -y measures 0.998. The destructive sum still clears the binned-MI/OLS gate and gets selected, then the retention pass correctly re-attaches the
+    # real halves to fix the sign -> the single-step fragmentation regression. Build BOTH the ``add`` and ``sub`` alignment, bin each, and keep the one whose binned
+    # MI with y is higher - the SUM's alignment is NOT sign-invariant even though each half's marginal MI is. Prefer ``add`` unless ``sub`` beats it by more than the
+    # stronger half's marginal-permutation floor (the SAME chance-fluctuation scale the admission razor uses below), so a pair already best-aligned as ``add`` stays
+    # byte-identical (no spurious binned-MI-noise flips). OLS multiple-R is NOT usable to pick the sign - it fits FREE per-column coefficients, so ``R(ha,hb) ==
+    # R(ha,-hb)`` exactly (same column space); it gates admission only, never the sign.
     _strong = ha if ha["mi"] >= hb["mi"] else hb
     _sa, _sb = weights
     _fv_add = np.nan_to_num(ha["vals"] / _sa + hb["vals"] / _sb, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
@@ -308,32 +285,25 @@ def _evaluate_fusion_pair_weighted(self: Any, ha: dict, hb: dict, y_dense: np.nd
         _binary, fused_vals, fvb, fused_mi = "sub", _fv_sub, _fvb_sub, _mi_sub
     else:
         _binary, fused_vals, fvb, fused_mi = "add", _fv_add, _fvb_add, _mi_add
-    # GENUINE ADDITIVE SEPARABILITY: the chosen-alignment fused feature must carry strictly MORE target
-    # information than the STRONGER half by more than that half's marginal-perm floor (a chance-
-    # fluctuation scale). Two unrelated features whose combination has no genuine joint uplift
-    # (fused_mi ~= the stronger half +/- noise) are NOT fused.
+    # GENUINE ADDITIVE SEPARABILITY: the chosen-alignment fused feature must carry strictly MORE target information than the STRONGER half by more than that half's
+    # marginal-perm floor (a chance-fluctuation scale). Two unrelated features whose combination has no genuine joint uplift (fused_mi ~= the stronger half +/- noise)
+    # are NOT fused.
     _binned_mi_passes = quantize_mi_tiebreak(fused_mi) > quantize_mi_tiebreak(_strong["mi"] + _floor_margin * _strong["floor"])
-    # OLS LINEAR-USABILITY SEPARABILITY (default-ON, ALONGSIDE the binned-MI
-    # gate). Under variance imbalance the coarse binned-MI WRONGLY rejects a genuine
-    # fusion: the dominant half saturates most bins, so the fused binned-MI barely exceeds
-    # the strong half's even though the second additive term materially improves the
+    # OLS LINEAR-USABILITY SEPARABILITY (default-ON, ALONGSIDE the binned-MI gate). Under variance imbalance the coarse binned-MI WRONGLY rejects a genuine fusion:
+    # the dominant half saturates most bins, so the fused binned-MI barely exceeds the strong half's even though the second additive term materially improves the
     # compound's LINEAR usability for the downstream model (measured on F2 scaled_1_5:
-    # fused binned-MI 0.67 < strong-half 1.06, yet 2-half OLS multiple-R 0.998 > strong
-    # half's 0.976). Admit the fusion if EITHER the binned-MI margin OR the OLS-R
-    # separability passes. The OLS-R path fits ``y ~ [half_a, half_b] + intercept`` and
-    # compares its multiple-R to the best SINGLE-half R (y ~ one half alone); the second
-    # half must lift R by a small but real margin (chance-fluctuation scale ~ 1/sqrt(n)),
-    # so two unrelated halves whose join adds no linear usability are NOT fused. OLS is
-    # scale/sign-invariant, so it is robust to the operand-distribution imbalance the
-    # binned-MI path is not.
-    # The separability R is the linear usability of the compound, so it is read against the CONTINUOUS target when the fit has one (the class codes are ranks: the Pearson correlation of a heavy-tailed value with a
-    # rank code says little about what a linear head gets from it, and the exact sum of the halves of ``a**2/b + log(c)*sin(d)`` was refused as "losing a half's signal" on the heavy-tailed F2 profile).
+    # fused binned-MI 0.67 < strong-half 1.06, yet 2-half OLS multiple-R 0.998 > strong half's 0.976). Admit the fusion if EITHER the binned-MI margin OR the OLS-R
+    # separability passes. The OLS-R path fits ``y ~ [half_a, half_b] + intercept`` and compares its multiple-R to the best SINGLE-half R (y ~ one half alone); the
+    # second half must lift R by a small but real margin (chance-fluctuation scale ~ 1/sqrt(n)), so two unrelated halves whose join adds no linear usability are NOT
+    # fused. OLS is scale/sign-invariant, so it is robust to the operand-distribution imbalance the binned-MI path is not. The separability R is the linear usability
+    # of the compound, so it is read against the CONTINUOUS target when the fit has one (the class codes are ranks: the Pearson correlation of a heavy-tailed value
+    # with a rank code says little about what a linear head gets from it, and the exact sum of the halves of ``a**2/b + log(c)*sin(d)`` was refused as "losing a
+    # half's signal" on the heavy-tailed F2 profile).
     _y_linear = getattr(self, "_fe_prewarp_y_continuous_", None)
     _yc = np.asarray(_y_linear).ravel().astype(_crit_np_dtype()) if _y_linear is not None and size_of(_y_linear) == y_dense.size else y_dense.astype(_crit_np_dtype())
     _r_a, _r_b, _r_fused, _r_fused_single = _pair_multiple_r(ha["vals"], hb["vals"], fused_vals, _yc)
     _r_best_single = max(_r_a, _r_b)
-    # The 2-half fit must beat the best single half by more than a chance-fluctuation
-    # margin (~ 1/sqrt(n), the SE scale of a correlation). A genuine second additive
+    # The 2-half fit must beat the best single half by more than a chance-fluctuation margin (~ 1/sqrt(n), the SE scale of a correlation). A genuine second additive
     # term clears it; a noise half does not move multiple-R.
     _r_margin = float(getattr(self, "fe_additive_fusion_ols_r_margin_sd", 2.0)) / max(np.sqrt(float(n_rows)), 1.0)
     _ols_passes = (not _binned_mi_passes) and _r_fused > _r_best_single + _r_margin
@@ -359,9 +329,8 @@ def _build_fusion_recipe(self: Any, ha: dict, hb: dict, _binary: str, fused_vals
     """Unique name and ``unary_binary`` recipe (with nested parents) of the fused ``add`` / ``sub`` compound; returns ``(name, recipe)``."""
     from .engineered_recipes import build_unary_binary_recipe
 
-    # Build the fused recipe via the EXISTING unary_binary + nested-parent machinery. The display name
-    # and the recipe ``binary_name`` both record the CHOSEN alignment (``add``/``sub``); ``sub`` replays
-    # byte-exactly through the identical field-driven machinery (binary_funcs[binary_name]).
+    # Build the fused recipe via the EXISTING unary_binary + nested-parent machinery. The display name and the recipe ``binary_name`` both record the CHOSEN alignment
+    # (``add``/``sub``); ``sub`` replays byte-exactly through the identical field-driven machinery (binary_funcs[binary_name]).
     name = f"{_binary}({ha['name']},{hb['name']})"
     base = name
     k = 2
@@ -409,11 +378,9 @@ def _propose_additive_fusions_unchecked(
 ) -> tuple:
     """Propose ``add(half_a, half_b)`` fusions of disjoint, additively-separable engineered halves.
 
-    Returns ``(admitted, subsumed_names)`` where ``admitted`` is a list of
-    ``{"name", "values", "recipe"}`` dicts (each a fused compound to materialise exactly
-    like an escalation survivor) and ``subsumed_names`` is the set of fragment engineered
-    names the caller must drop from ``selected_vars`` / ``engineered_recipes`` (they are
-    now carried by the fused compound). Pure / no live state captured (picklable fit).
+    Returns ``(admitted, subsumed_names)`` where ``admitted`` is a list of ``{"name", "values", "recipe"}`` dicts (each a fused compound to materialise exactly like
+    an escalation survivor) and ``subsumed_names`` is the set of fragment engineered names the caller must drop from ``selected_vars`` / ``engineered_recipes``
+    (they are now carried by the fused compound). Pure / no live state captured (picklable fit).
     """
     if not bool(getattr(self, "fe_escalation_feedforward_enable", False)):
         # the escalation's columns are terminal (fused into a sum they would drop the clean columns beside them: the pair stage keeps them out of its pool the same way)
@@ -427,21 +394,16 @@ def _propose_additive_fusions_unchecked(
     if not engineered_recipes or not newly_engineered_names:
         return [], set(), set()
 
-    # Additive-separability margin multiple (getattr keeps the signature stable). The fused
-    # ``add`` MI must exceed the STRONGER half by MORE than this multiple of that half's
-    # marginal-permutation floor - a chance-fluctuation scale, so an unrelated pair whose
-    # sum carries no genuine joint uplift (fused MI ~= the stronger half +/- noise) is NOT
-    # fused, while a genuine second additive term (the weak half DOES lift the joint MI
-    # above the chance scale) is. This separates real additive separability from a spurious
-    # sum far more robustly than a flat MI-ratio bar - the weak half's contribution to the
-    # COARSELY-BINNED joint MI is small in absolute terms (the dominant half saturates most
-    # bins) yet still well above the per-half chance floor.
+    # Additive-separability margin multiple (getattr keeps the signature stable). The fused ``add`` MI must exceed the STRONGER half by MORE than this multiple of
+    # that half's marginal-permutation floor - a chance-fluctuation scale, so an unrelated pair whose sum carries no genuine joint uplift (fused MI ~= the stronger
+    # half +/- noise) is NOT fused, while a genuine second additive term (the weak half DOES lift the joint MI above the chance scale) is. This separates real
+    # additive separability from a spurious sum far more robustly than a flat MI-ratio bar - the weak half's contribution to the COARSELY-BINNED joint MI is small in
+    # absolute terms (the dominant half saturates most bins) yet still well above the per-half chance floor.
     _floor_margin = float(getattr(self, "fe_additive_fusion_floor_margin", 1.0))
     _max_fusions = int(getattr(self, "fe_additive_fusion_max", 4))
 
-    # y codes (dense int) the MI primitives score against. A continuous float target is quantile-binned,
-    # never int-truncated (astype(int64) would collapse 0.7->0 and densifying continuous y explodes it to
-    # ~n singleton classes) - see _y_encoding.encode_y_for_classif_mi.
+    # y codes (dense int) the MI primitives score against. A continuous float target is quantile-binned, never int-truncated (astype(int64) would collapse 0.7->0 and
+    # densifying continuous y explodes it to ~n singleton classes) - see _y_encoding.encode_y_for_classif_mi.
     from ._y_encoding import encode_y_for_classif_mi
 
     y_dense = encode_y_for_classif_mi(classes_y)
@@ -484,22 +446,17 @@ def _propose_additive_fusions_unchecked(
             name, recipe = _build_fusion_recipe(self, ha, hb, _binary, fused_vals, existing_names, _weights)
             admitted.append({"name": name, "values": fused_vals, "recipe": recipe, "mi": fused_mi})
             existing_names.add(name)
-            # The two fragments are now subsumed by the fused compound (it carries BOTH
-            # additive terms): drop them from selection / the recipe dict.
+            # The two fragments are now subsumed by the fused compound (it carries BOTH additive terms): drop them from selection / the recipe dict.
             subsumed.add(ha["name"])
             subsumed.add(hb["name"])
             used.add(ha["name"])
             used.add(hb["name"])
-            # RAW-OPERAND SUBSUMPTION. A raw operand of either half that the
-            # fused compound now FULLY captures must drop too - otherwise it lingers as a
-            # redundant single-group fragment (raw ``a`` beside ``add(a**2/b, log(c)sin(d))``).
+            # RAW-OPERAND SUBSUMPTION. A raw operand of either half that the fused compound now FULLY captures must drop too - otherwise it lingers as a redundant
+            # single-group fragment (raw ``a`` beside ``add(a**2/b, log(c)sin(d))``).
             # Reuse the production keep-probe (``raw_retains_signal_given_genuine_children``):
-            # condition the raw on the fused compound's bin; if it retains NO significant
-            # independent residual, it is subsumed -> drop. A raw that carries a genuine
-            # PRIVATE term the compound does not span keeps its residual and is KEPT. This is
-            # the same n-invariant verdict the post-fit raw-redundancy sweep applies, realised
-            # here (the sweep is gated on ``redundancy_policy='drop'``, but a fused-compound's
-            # operand is unconditionally redundant once the compound replaces the fragments).
+            # condition the raw on the fused compound's bin; if it retains NO significant independent residual, it is subsumed -> drop. A raw that carries a genuine PRIVATE
+            # term the compound does not span keeps its residual and is KEPT. This is the same n-invariant verdict the post-fit raw-redundancy sweep applies, realised here
+            # (the sweep is gated on ``redundancy_policy='drop'``, but a fused-compound's operand is unconditionally redundant once the compound replaces the fragments).
             _y_cont_for_tail = getattr(self, "_fe_prewarp_y_continuous_", None)
             _subsumed_raw_operand_check(self, ha, hb, subsumed_raws, X, _raw_bin_cache, n_rows, nbins, y_dense, fvb, seed, _y_cont_for_tail, fused_vals)
             if verbose:
@@ -641,15 +598,12 @@ def _subsumed_raw_operand_check(self, ha, hb, subsumed_raws, X, _raw_bin_cache, 
         _retains = raw_retains_signal_given_genuine_children(
             raw_bin=_rvb, y_bin=y_dense, genuine_child_bins=[fvb], seed=seed,
         )
-        # TAIL-CONCENTRATION OVERRIDE. Same signature as the post-fit
-        # ``drop_redundant_raw_operands`` sweep (``_fe_raw_redundancy_drop.py``): under heavy
-        # outliers a fused-away operand's RANK association with y can collapse in the bulk while its
+        # TAIL-CONCENTRATION OVERRIDE. Same signature as the post-fit ``drop_redundant_raw_operands`` sweep (``_fe_raw_redundancy_drop.py``): under heavy outliers a
+        # fused-away operand's RANK association with y can collapse in the bulk while its
         # LINEAR |corr| stays high, so the binned-CMI keep-probe above sees phantom private residual
-        # and wrongly KEEPS it even though the fused compound continuously subsumes it. This is the
-        # ONLY site that decides subsumption for a raw fused away AT FE-step time (the raw is
-        # re-attached as an operand of the surviving compound before the post-fit sweep ever runs, so
-        # that sweep's own tail-concentration leg never gets a chance to see it) - so the override
-        # must live here too, not just downstream.
+        # and wrongly KEEPS it even though the fused compound continuously subsumes it. This is the ONLY site that decides subsumption for a raw fused away AT FE-step
+        # time (the raw is re-attached as an operand of the surviving compound before the post-fit sweep ever runs, so that sweep's own tail-concentration leg never gets
+        # a chance to see it) - so the override must live here too, not just downstream.
         if _retains and _y_cont_for_tail is not None and _rv is not None and _rv.shape[0] == n_rows:
             _tail_min_corr = float(getattr(self, "fe_raw_tail_subsume_min_corr", 0.85))
             _tail_rank_frac = float(getattr(self, "fe_pair_usability_admission_rank_frac", 0.7))

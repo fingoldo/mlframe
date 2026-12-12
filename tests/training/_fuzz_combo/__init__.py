@@ -2,60 +2,37 @@
 
 Design principles:
   * Deterministic: identical master_seed → identical combo list on any host.
-  * Dedup-canonical: combos are canonicalized before hashing so
-    semantically-equivalent combos (e.g. align_polars_dicts=True with
-    pandas input) collapse to one.
-  * Pairwise-covering: the greedy sampler guarantees every
-    (axis_i=value_i, axis_j=value_j) pair is exercised at least once.
-  * xfail-aware: combos hitting known bugs are auto-marked xfail via a
-    declarative rule table — single source of truth shared with tracked
-    tests elsewhere in the suite.
+  * Dedup-canonical: combos are canonicalized before hashing so semantically-equivalent combos (e.g. align_polars_dicts=True with pandas input) collapse to one.
+  * Pairwise-covering: the greedy sampler guarantees every (axis_i=value_i, axis_j=value_j) pair is exercised at least once.
+  * xfail-aware: combos hitting known bugs are auto-marked xfail via a declarative rule table — single source of truth shared with tracked tests elsewhere in the
+    suite.
 
-Canonicalisation contract (READ THIS BEFORE EDITING ``canonical_key`` /
-``_canonical_*``).
+Canonicalisation contract (READ THIS BEFORE EDITING ``canonical_key`` / ``_canonical_*``).
 
-Canonicalisation deduplicates SEMANTICALLY-EQUIVALENT combos. It does
-NOT silence flaky combos. The two are easy to confuse and the latter is
-strictly forbidden.
+Canonicalisation deduplicates SEMANTICALLY-EQUIVALENT combos. It does NOT silence flaky combos. The two are easy to confuse and the latter is strictly
+forbidden.
 
-  Legitimate canon (keep): ``imbalance="balanced"`` collapses regardless
-  of the imbalance-mode flag, because at 50/50 the mode produces
-  bit-identical data. The two combos really are the same combo, and
-  hashing them as one is a memory / time win with no coverage cost.
+  Legitimate canon (keep): ``imbalance="balanced"`` collapses regardless of the imbalance-mode flag, because at 50/50 the mode produces bit-identical data. The
+  two combos really are the same combo, and hashing them as one is a memory / time win with no coverage cost.
 
-  ILLEGITIMATE canon (DO NOT WRITE, FIX PROD INSTEAD): zeroing
-  ``text_col_count`` for combos that hit a CB hang, forcing
-  ``inject_degenerate_cols=False`` for combos that crash CB's cat-feature
-  auto-detect, forcing ``remove_constant_columns=True`` for combos that
-  break the polars-ds robust scaler. These are real production bugs
-  that real users would hit. Hiding them in canon means the fuzz suite
-  STAYS GREEN while production stays broken — exactly the inverse of
-  what this harness is for.
+  ILLEGITIMATE canon (DO NOT WRITE, FIX PROD INSTEAD): zeroing ``text_col_count`` for combos that hit a CB hang, forcing ``inject_degenerate_cols=False`` for
+  combos that crash CB's cat-feature auto-detect, forcing ``remove_constant_columns=True`` for combos that break the polars-ds robust scaler. These are real
+  production bugs that real users would hit. Hiding them in canon means the fuzz suite STAYS GREEN while production stays broken — exactly the inverse of what
+  this harness is for.
 
-  If you catch yourself writing a canon rule whose justification
-  references a CrashID / fuzz cXXXX / "the X path hangs" — STOP. Find
-  the prod fix. Once prod is fixed the canon is unnecessary; until prod
-  is fixed, the failure is doing its job by surfacing the bug.
+  If you catch yourself writing a canon rule whose justification references a CrashID / fuzz cXXXX / "the X path hangs" — STOP. Find the prod fix. Once prod is
+  fixed the canon is unnecessary; until prod is fixed, the failure is doing its job by surfacing the bug.
 
-Concrete example, 2026-04-27: the original ``_canonical_text_col_count``
-zeroed text columns when CB + small-n + heavy NaN injection landed on
-inner-CV folds smaller than CB's default ``occurrence_lower_bound=50``.
-The fix was a real production change in
-``training/helpers.compute_cb_text_processing`` that scales the floor
-proportionally to the fit-time row count (called from
-``trainer._train_model_with_fallback`` and ``feature_selection/wrappers.py``
-RFECV inner-fold). After the fix, the canon was retired.
+Concrete example, 2026-04-27: the original ``_canonical_text_col_count`` zeroed text columns when CB + small-n + heavy NaN injection landed on inner-CV folds
+smaller than CB's default ``occurrence_lower_bound=50``. The fix was a real production change in ``training/helpers.compute_cb_text_processing`` that scales the
+floor proportionally to the fit-time row count (called from ``trainer._train_model_with_fallback`` and ``feature_selection/wrappers.py`` RFECV inner-fold).
+After the fix, the canon was retired.
 
-See ``CLAUDE.md`` (project root) for the full anti-masking checklist
-covering canon, runtime ``*_eff`` rewrites in ``test_fuzz_suite.py``,
-``pytest.mark.xfail`` rules, and "0-row defensive guards" in
-production code.
+See ``CLAUDE.md`` (project root) for the full anti-masking checklist covering canon, runtime ``*_eff`` rewrites in ``test_fuzz_suite.py``, ``pytest.mark.xfail``
+rules, and "0-row defensive guards" in production code.
 
-Results log: every fuzz run appends one JSONL row per combo to
-``tests/training/_fuzz_results.jsonl`` capturing combo key, outcome
-(pass/fail/xfail/skip), and — on failure — the exception class and a
-one-line summary. That file is the audit trail used by human / agent
-follow-ups to decide what to fix next.
+Results log: every fuzz run appends one JSONL row per combo to ``tests/training/_fuzz_results.jsonl`` capturing combo key, outcome (pass/fail/xfail/skip), and —
+on failure — the exception class and a one-line summary. That file is the audit trail used by human / agent follow-ups to decide what to fix next.
 """
 
 from .axes import MODELS, AXES

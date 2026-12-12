@@ -1,7 +1,5 @@
-"""Shared pre-fix reference implementation for the ``_get_nunique`` A/B benches
-(``bench_paired74.py`` / ``bench_nunique74.py``): the exact ``np.unique``-based OLD impl,
-independently duplicated across those scripts, consolidated here so a fix can't silently drift
-out of sync across copies.
+"""Shared pre-fix reference implementation for the ``_get_nunique`` A/B benches (``bench_paired74.py`` / ``bench_nunique74.py``): the exact ``np.unique``-based OLD
+impl, independently duplicated across those scripts, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

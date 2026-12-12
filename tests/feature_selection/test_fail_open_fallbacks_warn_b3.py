@@ -1,8 +1,7 @@
 """Batch 3: fallbacks for missing optional modules and failed helper calls log at WARNING.
 
-Each test removes the optional module or makes the helper fail, then asserts a WARNING record. The auto-detect and
-MDLP factorize fallbacks change the result, so their messages say the result is degraded. At DEBUG the same records are
-dropped by default logging, so these tests fail on the old code.
+Each test removes the optional module or makes the helper fail, then asserts a WARNING record. The auto-detect and MDLP factorize fallbacks change the result,
+so their messages say the result is degraded. At DEBUG the same records are dropped by default logging, so these tests fail on the old code.
 """
 
 from __future__ import annotations

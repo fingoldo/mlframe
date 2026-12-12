@@ -43,7 +43,8 @@ def _run_releaser(release: "Callable[[], int]") -> int:
 def release_registered_caches() -> int:
     """Run every registered releaser and return the bytes they report freed (0 when there was nothing to drop).
 
-    The pools' free blocks go back to the driver last: a cache dropped after them returns its device arrays to the pools as free blocks, which then stayed cached (host commit on WDDM)."""
+    The pools' free blocks go back to the driver last: a cache dropped after them returns its device arrays to the pools as free blocks, which then stayed cached (host commit on WDDM).
+    """
     with _LOCK:
         releasers = [r for r in _RELEASERS if r is not _release_cached_device_blocks]
     freed = sum(_run_releaser(release) for release in releasers) + _run_releaser(_release_cached_device_blocks)

@@ -1,21 +1,15 @@
-"""Real-ML-metrics benchmark for orthogonal-polynomial pair Feature
-Engineering.
+"""Real-ML-metrics benchmark for orthogonal-polynomial pair Feature Engineering.
 
-Earlier benches measured KSG mutual-information uplift -- a proxy. This
-bench measures **end-task ML metrics** (MAE / RMSE / R^2 for regression,
-accuracy / AUROC / log-loss for classification) on real datasets, with
-proper train-fold-only feature engineering and 5-fold CV.
+Earlier benches measured KSG mutual-information uplift -- a proxy. This bench measures **end-task ML metrics** (MAE / RMSE / R^2 for regression, accuracy /
+AUROC / log-loss for classification) on real datasets, with proper train-fold-only feature engineering and 5-fold CV.
 
 Pipeline per (dataset, fold):
 1. Pick top-K candidate feature pairs by joint KSG MI on the train fold.
 2. For each polynomial basis in {hermite, legendre, chebyshev, laguerre}:
-   * fit ``optimise_hermite_pair`` on (X_train, y_train) -- coefficients
-     optimised against MI(engineered, y_train);
-   * apply learned ``HermiteResult.transform`` to X_val (no leakage --
-     no y_val touched);
+   * fit ``optimise_hermite_pair`` on (X_train, y_train) -- coefficients optimised against MI(engineered, y_train);
+   * apply learned ``HermiteResult.transform`` to X_val (no leakage -- no y_val touched);
    * augment X with engineered columns, fit GBDT, score on val.
-3. Multi-basis ensemble: concat engineered columns from ALL 4 bases as
-   additional features, let GBDT pick.
+3. Multi-basis ensemble: concat engineered columns from ALL 4 bases as additional features, let GBDT pick.
 4. Compare to baseline (raw features only).
 
 Datasets:
@@ -64,8 +58,7 @@ def _load_diabetes():
 
 
 def _load_friedman1(n: int = 2000, seed: int = 42):
-    """Smooth nonlinear regression target. y = 10*sin(pi*x_0*x_1) +
-    20*(x_2 - 0.5)^2 + 10*x_3 + 5*x_4 + noise. Inputs Uniform[0, 1]."""
+    """Smooth nonlinear regression target. y = 10*sin(pi*x_0*x_1) + 20*(x_2 - 0.5)^2 + 10*x_3 + 5*x_4 + noise. Inputs Uniform[0, 1]."""
     from sklearn.datasets import make_friedman1
     X, y = make_friedman1(n_samples=n, n_features=10, noise=1.0, random_state=seed)
     return X.astype(np.float64), y.astype(np.float64), False, "friedman1"
@@ -108,10 +101,8 @@ _BASES = ["hermite", "legendre", "chebyshev", "laguerre"]
 
 
 def _select_top_pairs(X_train, y_train, k, discrete_target, max_candidates_pairs=60, n_subsample_for_mi=1500):
-    """Rank candidate (i, j) pairs by joint KSG MI with y on the train
-    fold. Cap candidates to ``C(top_features_by_single_mi, 2)`` to avoid
-    quadratic blowup on wide datasets. Subsample to bound per-pair MI
-    cost (sklearn KSG MI is O(n log n))."""
+    """Rank candidate (i, j) pairs by joint KSG MI with y on the train fold. Cap candidates to ``C(top_features_by_single_mi, 2)`` to avoid quadratic blowup on wide
+    datasets. Subsample to bound per-pair MI cost (sklearn KSG MI is O(n log n))."""
     from sklearn.feature_selection import mutual_info_classif, mutual_info_regression
     n_features = X_train.shape[1]
     mi_func = mutual_info_classif if discrete_target else mutual_info_regression
@@ -144,16 +135,12 @@ def _select_top_pairs(X_train, y_train, k, discrete_target, max_candidates_pairs
 
 
 def _engineer_columns(X_train, y_train, X_val, top_pairs, basis, discrete_target, n_trials, max_degree=3, n_subsample_for_fe=1500):
-    """Fit polynomial-pair FE on (X_train, y_train), apply to X_val.
-    Returns (eng_train, eng_val) -- engineered columns only (no original
-    features). Empty arrays of shape (n, 0) if no pair beats baseline.
+    """Fit polynomial-pair FE on (X_train, y_train), apply to X_val. Returns (eng_train, eng_val) -- engineered columns only (no original features). Empty arrays of
+    shape (n, 0) if no pair beats baseline.
 
-    For wall-time control: when ``len(X_train) > n_subsample_for_fe`` we
-    fit the polynomial coefficients on a random subsample, then apply
-    the learned ``HermiteResult.transform`` to the FULL train + val
-    sets. KSG MI estimator scales as O(n*log(n)*k), so a 4000 -> 1500
-    cut is ~3x faster while still giving stable coefficient estimates
-    (we only fit ``2 * (max_degree + 1) <= 8`` parameters)."""
+    For wall-time control: when ``len(X_train) > n_subsample_for_fe`` we fit the polynomial coefficients on a random subsample, then apply the learned
+    ``HermiteResult.transform`` to the FULL train + val sets. KSG MI estimator scales as O(n*log(n)*k), so a 4000 -> 1500 cut is ~3x faster while still giving
+    stable coefficient estimates (we only fit ``2 * (max_degree + 1) <= 8`` parameters)."""
     from mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair
     eng_tr, eng_va = [], []
     rng = np.random.default_rng(42)
@@ -176,8 +163,7 @@ def _engineer_columns(X_train, y_train, X_val, top_pairs, basis, discrete_target
                 discrete_target=discrete_target,
                 max_degree=max_degree, min_degree=2,
                 n_trials=n_trials, seed=42, basis=basis,
-                # Lower threshold so we keep marginal-uplift features (the
-                # downstream GBDT will gate them itself via tree splits).
+                # Lower threshold so we keep marginal-uplift features (the downstream GBDT will gate them itself via tree splits).
                 baseline_uplift_threshold=1.0,
                 early_stop_no_improve=max(15, n_trials // 3),
             )
@@ -195,11 +181,8 @@ def _engineer_columns(X_train, y_train, X_val, top_pairs, basis, discrete_target
 
 
 def _build_model(discrete_target, model_kind):
-    """Construct the downstream estimator. ``gbdt`` = production-style
-    HistGradientBoosting (captures nonlinearities natively, so FE
-    benefit is often muted); ``linear`` = Ridge / LogisticRegression
-    where FE matters more dramatically because the model itself is
-    blind to interactions."""
+    """Construct the downstream estimator. ``gbdt`` = production-style HistGradientBoosting (captures nonlinearities natively, so FE benefit is often muted);
+    ``linear`` = Ridge / LogisticRegression where FE matters more dramatically because the model itself is blind to interactions."""
     if model_kind == "gbdt":
         if discrete_target:
             from sklearn.ensemble import HistGradientBoostingClassifier

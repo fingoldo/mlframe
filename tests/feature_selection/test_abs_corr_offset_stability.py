@@ -1,15 +1,12 @@
 """Both |corr| kernels must survive an offset large relative to the spread.
 
-They accumulated raw power sums and recovered the variance by subtraction (``saa - sa*sa/n``). That is
-catastrophic cancellation on any column carrying a large offset -- an epoch timestamp, a price, a count --
-and the destroyed variance then trips the near-constant guard, so the kernel returns a confident ``0.0``.
+They accumulated raw power sums and recovered the variance by subtraction (``saa - sa*sa/n``). That is catastrophic cancellation on any column carrying a large
+offset -- an epoch timestamp, a price, a count -- and the destroyed variance then trips the near-constant guard, so the kernel returns a confident ``0.0``.
 
-That ``0.0`` is not a neutral failure: it reads as "not redundant, keep" in the dedup gate and as "no signal,
-drop" in the y-gate. The docstring's claim that the kernel is "FP-equivalent to np.corrcoef to ~1e-15 --
-selection-safe" is what kept anyone from looking.
+That ``0.0`` is not a neutral failure: it reads as "not redundant, keep" in the dedup gate and as "no signal, drop" in the y-gate. The docstring's claim that
+the kernel is "FP-equivalent to np.corrcoef to ~1e-15 -- selection-safe" is what kept anyone from looking.
 
-The reference is ``np.corrcoef`` on the same data, so these tests pin agreement with the definition rather
-than a frozen number.
+The reference is ``np.corrcoef`` on the same data, so these tests pin agreement with the definition rather than a frozen number.
 """
 
 from __future__ import annotations

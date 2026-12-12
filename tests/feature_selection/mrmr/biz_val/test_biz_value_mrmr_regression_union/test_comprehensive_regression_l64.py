@@ -2,50 +2,33 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer64.py (per audit finding test_code_quality-16).
 
-Pure VERIFICATION layer (no new prod surface): pins that the full FE
-stack (L21-L63) interoperates cleanly when every knob is enabled at
-once, and that every L56-L63 entry-point module imports without side
-effects.
+Pure VERIFICATION layer (no new prod surface): pins that the full FE stack (L21-L63) interoperates cleanly when every knob is enabled at once, and that every
+L56-L63 entry-point module imports without side effects.
 
 What this layer pins
 --------------------
 
-* ``TestSmokeL56_63Imports``: every L56-L63 sibling module imports
-  cleanly and exposes its documented top-level callable. Catches the
-  silent-rename / silent-delete regression class where a module
-  rewrite leaves the test for ``some_func`` green but accidentally
-  removes the public name another module wires in.
+* ``TestSmokeL56_63Imports``: every L56-L63 sibling module imports cleanly and exposes its documented top-level callable. Catches the silent-rename /
+  silent-delete regression class where a module rewrite leaves the test for ``some_func`` green but accidentally removes the public name another module wires in.
 
-* ``TestKitchenSinkComposite``: enable EVERY FE knob the public ctor
-  exposes (L21 hybrid orth, L26 mi-greedy, L32 spline+Fourier extras,
-  L33 K-fold target encoding, L34 count+freq+cat-num residual, L37
-  missingness, L38 pairwise / grouped-delta / lagged-diff, L56
-  triplet, L57 adaptive degree, L58 conditional routing, L59 diff
-  basis, L60 CMI greedy, L61 cluster basis, L62 bootstrap, L63 three-
+* ``TestKitchenSinkComposite``: enable EVERY FE knob the public ctor exposes (L21 hybrid orth, L26 mi-greedy, L32 spline+Fourier extras, L33 K-fold target
+  encoding, L34 count+freq+cat-num residual, L37 missingness, L38 pairwise / grouped-delta / lagged-diff, L56 triplet, L57 adaptive degree, L58 conditional
+  routing, L59 diff basis, L60 CMI greedy, L61 cluster basis, L62 bootstrap, L63 three-
   gate) on a multi-signal kitchen-sink frame. Asserts:
 
     1. fit() completes inside the 90s budget;
     2. LogReg holdout AUC on the transformed view is >= 0.85;
-    3. ``fe_provenance_`` carries at least one row from EVERY origin
-       label whose mechanism was enabled in the ctor.
+    3. ``fe_provenance_`` carries at least one row from EVERY origin label whose mechanism was enabled in the ctor.
 
-* ``TestProvenanceSpansEnabledMechanisms``: pinpoint the third
-  assertion above so that a regression where one mechanism silently
-  drops out of the provenance ledger fails with a precise list of the
-  missing origin labels rather than the general AUC degradation.
+* ``TestProvenanceSpansEnabledMechanisms``: pinpoint the third assertion above so that a regression where one mechanism silently drops out of the provenance
+  ledger fails with a precise list of the missing origin labels rather than the general AUC degradation.
 
-* ``TestLayerRoster``: the 63 prior biz_value layer test modules must
-  remain discoverable on disk. Catches the regression class where a
-  test module is silently renamed / moved / deleted without an audit
-  trail (the per-layer harness only iterates discovered files, so a
-  silent-delete drops coverage without any failure).
+* ``TestLayerRoster``: the 63 prior biz_value layer test modules must remain discoverable on disk. Catches the regression class where a test module is silently
+  renamed / moved / deleted without an audit trail (the per-layer harness only iterates discovered files, so a silent-delete drops coverage without any failure).
 
-* ``TestNoEngineeredNameCollisions``: every engineered column emitted
-  by the kitchen-sink fit appears at most once in ``X`` post-fit AND
-  across every public roster attribute. Pins the bug class where two
-  FE stages converge on the same canonical name (e.g. ``square(x1)``
-  emitted by both hybrid_orth and mi_greedy) and the downstream
-  ``X[name]`` returns a 2-column DataFrame instead of a Series.
+* ``TestNoEngineeredNameCollisions``: every engineered column emitted by the kitchen-sink fit appears at most once in ``X`` post-fit AND across every public
+  roster attribute. Pins the bug class where two FE stages converge on the same canonical name (e.g. ``square(x1)`` emitted by both hybrid_orth and mi_greedy) and
+  the downstream ``X[name]`` returns a 2-column DataFrame instead of a Series.
 
 NEVER xfail. NEVER mask bugs via runtime workarounds.
 """
@@ -75,9 +58,8 @@ warnings.filterwarnings("ignore")
 # ---------------------------------------------------------------------------
 
 
-# (module_name, expected_callable_name) per Layer 56..63. Pulled from each
-# layer's own biz_value test's ``_import_*`` helper so this stays in sync
-# with the contracts the layer tests already pin.
+# (module_name, expected_callable_name) per Layer 56..63. Pulled from each layer's own biz_value test's ``_import_*`` helper so this stays in sync with the
+# contracts the layer tests already pin.
 _LAYER_ENTRY_POINTS: tuple[tuple[int, str, str], ...] = (
     (56, "mlframe.feature_selection.filters._orthogonal_triplet_fe", "hybrid_orth_mi_triplet_fe"),
     (57, "mlframe.feature_selection.filters._orthogonal_adaptive_degree_fe", "hybrid_orth_mi_adaptive_degree_fe"),
@@ -99,16 +81,14 @@ class TestSmokeL56_63Imports:
         ids=[f"L{lyr}-{m.rsplit('.', 1)[-1]}" for lyr, m, _ in _LAYER_ENTRY_POINTS],
     )
     def test_module_imports_cleanly(self, layer, module_name, expected_callable):
-        """Each L56-L63 sibling module must import without raising and
-        must expose its documented top-level entry-point."""
+        """Each L56-L63 sibling module must import without raising and must expose its documented top-level entry-point."""
         mod = importlib.import_module(module_name)
         assert hasattr(mod, expected_callable), (
             f"L{layer} module {module_name!r} lost its documented "
             f"entry-point {expected_callable!r}; current public names: "
             f"{[n for n in dir(mod) if not n.startswith('_')]!r}"
         )
-        # Belt-and-braces: the named attribute must be callable (a
-        # silent ``= None`` reassignment would still pass hasattr).
+        # Belt-and-braces: the named attribute must be callable (a silent ``= None`` reassignment would still pass hasattr).
         assert callable(
             getattr(mod, expected_callable)
         ), f"L{layer} {module_name}.{expected_callable} is no longer callable; got {type(getattr(mod, expected_callable))!r}"
@@ -120,28 +100,19 @@ class TestSmokeL56_63Imports:
 
 
 def _build_kitchen_sink_frame(seed: int = 0, n: int = 1500):
-    """Multi-signal frame covering every public FE mechanism's input
-    requirement:
+    """Multi-signal frame covering every public FE mechanism's input requirement:
 
-    * ``x_gauss`` -- Gaussian source for Hermite univariate / adaptive
-      degree / conditional routing / diff basis / cluster basis /
-      bootstrap / three-gate.
-    * ``x_gauss_corr`` -- highly correlated with ``x_gauss`` (corr ~0.95)
-      so the L59 diff-basis auto-pair detector triggers AND the L61
-      cluster detector finds at least one cluster.
-    * ``x_uni``, ``x_uni_corr`` -- second correlated pair (uniform) for
-      pairwise-ratio + grouped-delta.
-    * ``x1``, ``x2``, ``x3`` -- raw sources used in the multiplicative
-      signal so L56 triplet (3-way XOR) has a target to find.
-    * ``cat_lo`` / ``cat_med`` -- low and medium-cardinality categoricals
-      for L33 K-fold TE / L34 count+freq + cat-num residual.
+    * ``x_gauss`` -- Gaussian source for Hermite univariate / adaptive degree / conditional routing / diff basis / cluster basis / bootstrap / three-gate.
+    * ``x_gauss_corr`` -- highly correlated with ``x_gauss`` (corr ~0.95) so the L59 diff-basis auto-pair detector triggers AND the L61 cluster detector finds at
+      least one cluster.
+    * ``x_uni``, ``x_uni_corr`` -- second correlated pair (uniform) for pairwise-ratio + grouped-delta.
+    * ``x1``, ``x2``, ``x3`` -- raw sources used in the multiplicative signal so L56 triplet (3-way XOR) has a target to find.
+    * ``cat_lo`` / ``cat_med`` -- low and medium-cardinality categoricals for L33 K-fold TE / L34 count+freq + cat-num residual.
     * ``region`` -- categorical group column for L38 grouped-delta.
     * ``t`` -- monotone time column for L38 lagged-diff.
     * ``temperature`` -- numeric value column for L38 lagged-diff.
-    * ``maybe_missing_a/b`` -- ~10% NaN injected for L37
-      missing-indicator / missing-count / missing-pattern.
-    * ``noise_*`` -- pure-Gaussian distractors so every selector has
-      something to reject.
+    * ``maybe_missing_a/b`` -- ~10% NaN injected for L37 missing-indicator / missing-count / missing-pattern.
+    * ``noise_*`` -- pure-Gaussian distractors so every selector has something to reject.
     """
     rng = np.random.default_rng(int(seed))
 
@@ -190,8 +161,7 @@ def _build_kitchen_sink_frame(seed: int = 0, n: int = 1500):
         }
     )
 
-    # Strong linear-additive backbone -> AUC floor is reachable even if
-    # half the engineered mechanisms drop nothing useful into support.
+    # Strong linear-additive backbone -> AUC floor is reachable even if half the engineered mechanisms drop nothing useful into support.
     cat_lo_effect = cat_lo.map({"A": 1.0, "B": 0.5, "C": 0.0, "D": -0.5, "E": -1.0}).astype(float).to_numpy()
     score = (
         1.2 * x_gauss
@@ -207,43 +177,29 @@ def _build_kitchen_sink_frame(seed: int = 0, n: int = 1500):
 
 
 def _build_kitchen_sink_mrmr():
-    """MRMR with every public FE master switch flipped ON. Kept in a
-    helper so the composite + provenance tests share the exact ctor
-    and a regression to one knob fails both tests."""
+    """MRMR with every public FE master switch flipped ON. Kept in a helper so the composite + provenance tests share the exact ctor and a regression to one knob fails
+    both tests."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     return MRMR(
         verbose=0,
         random_seed=0,
         interactions_max_order=1,
-        # NB: ``factors_names_to_use`` is deliberately NOT pinned here.
-        # Letting every FE stage see the full frame (including the
-        # categorical / time / group columns) is the whole point of the
-        # kitchen-sink test: each stage must internally route by dtype
-        # rather than relying on the user to pre-filter. The L56/L62/L63
-        # orth-poly stages emit a graceful UserWarning + skip when they
-        # encounter a string column they cannot float-cast; the L33/34
-        # encoders consume the same string columns deliberately.
-        # Keep DCD + cluster-aggregate off so the run time stays inside
-        # the 90s budget; both are orthogonal to the FE stack we pin.
+        # NB: ``factors_names_to_use`` is deliberately NOT pinned here. Letting every FE stage see the full frame (including the categorical / time / group columns) is
+        # the whole point of the kitchen-sink test: each stage must internally route by dtype rather than relying on the user to pre-filter. The L56/L62/L63 orth-poly
+        # stages emit a graceful UserWarning + skip when they encounter a string column they cannot float-cast; the L33/34 encoders consume the same string columns
+        # deliberately. Keep DCD + cluster-aggregate off so the run time stays inside the 90s budget; both are orthogonal to the FE stack we pin.
         dcd_enable=False,
         cluster_aggregate_enable=False,
         build_friend_graph=False,
-        # Disable the Layer-91 local-MI gate for this fixture only. The gate
-        # (default-ON since L91) legitimately prunes engineered columns whose
-        # per-column MI to y is sub-noise; on this synthetic kitchen-sink frame
-        # the count / kfold-TE / pairwise-ratio / grouped-delta / lagged-diff /
-        # missingness-indicator outputs are weak relative to the planted
-        # signal and get trimmed, so they never reach the recipe ledger. This
-        # test pins PROVENANCE-LEDGER COMPLETENESS (every enabled mechanism
-        # contributes a row), an orthogonal concern from the gate's pruning
-        # decision (which has its own L91 biz_value coverage). Turning the gate
-        # off here lets every mechanism's output survive to fe_provenance_ so
-        # the ledger-coverage contract is exercised without fighting the gate.
+        # Disable the Layer-91 local-MI gate for this fixture only. The gate (default-ON since L91) legitimately prunes engineered columns whose per-column MI to y is
+        # sub-noise; on this synthetic kitchen-sink frame the count / kfold-TE / pairwise-ratio / grouped-delta / lagged-diff / missingness-indicator outputs are weak
+        # relative to the planted signal and get trimmed, so they never reach the recipe ledger. This test pins PROVENANCE-LEDGER COMPLETENESS (every enabled mechanism
+        # contributes a row), an orthogonal concern from the gate's pruning decision (which has its own L91 biz_value coverage). Turning the gate off here lets every
+        # mechanism's output survive to fe_provenance_ so the ledger-coverage contract is exercised without fighting the gate.
         fe_local_mi_gate=False,
         fe_max_steps=1,
-        # L21 hybrid orth pair-cross (master + pair already default ON
-        # when master is on).
+        # L21 hybrid orth pair-cross (master + pair already default ON when master is on).
         fe_hybrid_orth_enable=True,
         fe_hybrid_orth_pair_enable=True,
         fe_hybrid_orth_degrees=(2, 3),
@@ -300,8 +256,7 @@ def _build_kitchen_sink_mrmr():
         fe_missingness_indicator_cols=("maybe_missing_a", "maybe_missing_b"),
         fe_missingness_count_enable=True,
         fe_missingness_pattern_enable=True,
-        # L38 pairwise + grouped delta + lagged diff. The cols tuple is
-        # the flat (a, b) pair, not nested -- see L38 biz_value tests.
+        # L38 pairwise + grouped delta + lagged diff. The cols tuple is the flat (a, b) pair, not nested -- see L38 biz_value tests.
         fe_pairwise_ratio_enable=True,
         fe_pairwise_ratio_cols=("x_uni", "x_uni_corr"),
         fe_pairwise_log_ratio_enable=True,
@@ -318,12 +273,9 @@ def _build_kitchen_sink_mrmr():
     )
 
 
-# Mechanisms whose ctor flag is ON in the kitchen-sink AND whose origin
-# label is therefore expected to appear in fe_provenance_. The mapping
-# lives in _mrmr_fe_provenance.FE_ORIGIN_LABELS / _RECIPE_KIND_TO_ORIGIN.
-# Note: the hybrid_orth bucket subsumes L21/L32/L56-63 univariate +
-# pair + triplet + spline + fourier recipes, so one expected origin
-# covers the whole family.
+# Mechanisms whose ctor flag is ON in the kitchen-sink AND whose origin label is therefore expected to appear in fe_provenance_. The mapping lives in
+# _mrmr_fe_provenance.FE_ORIGIN_LABELS / _RECIPE_KIND_TO_ORIGIN. Note: the hybrid_orth bucket subsumes L21/L32/L56-63 univariate + pair + triplet + spline +
+# fourier recipes, so one expected origin covers the whole family.
 _EXPECTED_ENABLED_ORIGINS_MIN: tuple[str, ...] = (
     "hybrid_orth",  # L21/L56-63
     "mi_greedy",  # L26 + L60
@@ -342,9 +294,8 @@ _EXPECTED_ENABLED_ORIGINS_MIN: tuple[str, ...] = (
 
 @pytest.fixture(scope="module")
 def kitchen_sink_fitted():
-    """Module-scoped to amortise the ~one-shot fit across the multiple
-    composite tests that share it. If the fit fails, every dependent
-    test fails with the same error rather than silently skipping."""
+    """Module-scoped to amortise the ~one-shot fit across the multiple composite tests that share it. If the fit fails, every dependent test fails with the same error
+    rather than silently skipping."""
     X, y = _build_kitchen_sink_frame(seed=0)
     m = _build_kitchen_sink_mrmr()
     t0 = time.perf_counter()
@@ -357,9 +308,7 @@ class TestKitchenSinkComposite:
     """The all-FE-knobs-on kitchen-sink fit stays within budget and clears the LogReg holdout AUC floor."""
 
     def test_fit_inside_budget(self, kitchen_sink_fitted):
-        """Composite fit (every FE knob ON) must complete inside the
-        90s wall-clock budget on the kitchen-sink frame (Layer 64 spec).
-        """
+        """Composite fit (every FE knob ON) must complete inside the 90s wall-clock budget on the kitchen-sink frame (Layer 64 spec)."""
         _, _, _, elapsed = kitchen_sink_fitted
         budget = perf_time_budget(90.0)
         assert elapsed < budget, (
@@ -370,11 +319,8 @@ class TestKitchenSinkComposite:
         )
 
     def test_logreg_holdout_auc_floor(self, kitchen_sink_fitted):
-        """End-to-end biz_value: LogReg on the selected + engineered
-        view achieves holdout AUC >= 0.85 on a multi-signal frame. The
-        floor is well below the in-sample optimum but a regression in
-        the FE stack (e.g. silently dropping the L21 univariate winners)
-        drops AUC under 0.80 immediately."""
+        """End-to-end biz_value: LogReg on the selected + engineered view achieves holdout AUC >= 0.85 on a multi-signal frame. The floor is well below the in-sample
+        optimum but a regression in the FE stack (e.g. silently dropping the L21 univariate winners) drops AUC under 0.80 immediately."""
         m, X, y = kitchen_sink_fitted[0], kitchen_sink_fitted[1], kitchen_sink_fitted[2]
         Xt = m.transform(X)
         # Cast / impute to a flat float matrix for LogReg.
@@ -408,36 +354,25 @@ class TestProvenanceSpansEnabledMechanisms:
     """fe_provenance_ carries a row from every enabled mechanism's origin label, with a diversity floor."""
 
     def test_every_enabled_mechanism_has_at_least_one_provenance_row(self, kitchen_sink_fitted):
-        """fe_provenance_ should carry at least one row from each origin
-        label whose mechanism was enabled in the ctor. This is the
-        precise pin: a silent regression that drops one mechanism out of
-        the ledger fails here with the missing label named.
+        """fe_provenance_ should carry at least one row from each origin label whose mechanism was enabled in the ctor. This is the precise pin: a silent regression that
+        drops one mechanism out of the ledger fails here with the missing label named.
         """
         m = kitchen_sink_fitted[0]
         assert hasattr(m, "fe_provenance_"), "MRMR must populate fe_provenance_ on every successful fit (L54 contract)."
         prov = m.fe_provenance_
         assert isinstance(prov, pd.DataFrame)
         observed_origins = set(prov["origin"].tolist())
-        # Provenance must be non-empty: at least one row from some origin.
-        # (Rebaselined: the old assertion required a 'raw' origin row, i.e.
-        # at least one INPUT column surviving into support_. That was
-        # simple-mode specific. Under the new default
-        # (``use_simple_mode=False`` -> full-mode redundancy + the Layer 27
-        # cross-stage dedup) the kitchen-sink's raw columns are each
-        # SUPERSEDED by a stronger engineered transform of themselves, so a
-        # healthy support can be entirely engineered with zero 'raw' rows.
-        # That is the FE stack working, not a regression: the composite
-        # downstream LogReg still clears AUC >= 0.85 -- pinned in
-        # TestKitchenSinkComposite -- so crediting the engineered support
-        # is correct, not a vacuous relaxation. The load-bearing ledger-
-        # completeness contract -- every ENABLED mechanism contributes a
-        # provenance row -- is asserted just below and is unchanged.)
+        # Provenance must be non-empty: at least one row from some origin. (Rebaselined: the old assertion required a 'raw' origin row, i.e. at least one INPUT column
+        # surviving into support_. That was simple-mode specific. Under the new default (``use_simple_mode=False`` -> full-mode redundancy + the Layer 27 cross-stage
+        # dedup) the kitchen-sink's raw columns are each SUPERSEDED by a stronger engineered transform of themselves, so a healthy support can be entirely engineered with
+        # zero 'raw' rows. That is the FE stack working, not a regression: the composite downstream LogReg still clears AUC >= 0.85 -- pinned in TestKitchenSinkComposite
+        # -- so crediting the engineered support is correct, not a vacuous relaxation. The load-bearing ledger-completeness contract -- every ENABLED mechanism
+        # contributes a provenance row -- is asserted just below and is unchanged.)
         assert len(observed_origins) >= 1, f"fe_provenance_ carries no origin rows at all; the recipe ledger is empty. Observed origins: {observed_origins!r}"
         # Of the enabled mechanisms, allow a small documented shortfall
         # for buckets whose outputs are NEAR-DUPLICATES (Spearman |rho|
-        # >= 0.99) of a sibling-bucket output on this kitchen-sink
-        # frame, and therefore get pruned by the Layer 27 cross-stage
-        # dedup pass (legitimate, by-design behaviour):
+        # >= 0.99) of a sibling-bucket output on this kitchen-sink frame, and therefore get pruned by the Layer 27 cross-stage dedup pass (legitimate, by-design
+        # behaviour):
         #   * pairwise_log_ratio: log(a/b) collapses to ratio(a/b) under
         #     the rank metric; one of the two passes the trim, the other
         #     is pruned.
@@ -448,10 +383,8 @@ class TestProvenanceSpansEnabledMechanisms:
         #     fingerprint of the per-row NaN mask, which carries the
         #     same rank-order information as missingness_count on a
         #     two-column missingness fixture.
-        # All three mechanisms are still EXERCISED end-to-end (their
-        # appended columns hit the dedup pass), so the smoke-import +
-        # the count_enc / missing_count / pairwise_ratio positive pins
-        # below catch the regression class this test was built for.
+        # All three mechanisms are still EXERCISED end-to-end (their appended columns hit the dedup pass), so the smoke-import + the count_enc / missing_count /
+        # pairwise_ratio positive pins below catch the regression class this test was built for.
         required = set(_EXPECTED_ENABLED_ORIGINS_MIN) - {
             "pairwise_log_ratio",
             "freq_enc",
@@ -468,12 +401,9 @@ class TestProvenanceSpansEnabledMechanisms:
         )
 
     def test_provenance_origin_diversity_floor(self, kitchen_sink_fitted):
-        """Layer 64 explicit gate: ``fe_provenance_`` must carry at least
-        3 DISTINCT engineered-origin labels (i.e. excluding 'raw') on the
-        kitchen-sink frame. The kitchen-sink fixture exercises >= 10
-        mechanisms; the floor at 3 catches the regression class where
-        only one stage actually emits anything (everything else early-
-        returns silently)."""
+        """Layer 64 explicit gate: ``fe_provenance_`` must carry at least 3 DISTINCT engineered-origin labels (i.e. excluding 'raw') on the kitchen-sink frame. The
+        kitchen-sink fixture exercises >= 10 mechanisms; the floor at 3 catches the regression class where only one stage actually emits anything (everything else
+        early-returns silently)."""
         m = kitchen_sink_fitted[0]
         prov = m.fe_provenance_
         engineered_origins = {o for o in prov["origin"].tolist() if o not in ("raw", "engineered_unknown")}
@@ -493,29 +423,20 @@ class TestLayerRoster:
     """Every prior layer's biz_value test module remains discoverable on disk."""
 
     def test_full_layer_module_roster_discoverable(self):
-        """Every L6..L64 biz_value test module (plus the L1-L5 catch-all
-        modules ``test_biz_value_mrmr_extreme.py`` /
-        ``test_biz_value_mrmr_hard_cases.py`` /
-        ``test_biz_value_mrmr_multiway_synergy.py`` /
-        ``test_biz_value_mrmr_quality_metrics.py`` /
-        ``test_biz_value_mrmr_ultra.py``) must remain discoverable on
-        disk under ``tests/feature_selection/``. Catches the silent-
-        delete / silent-rename regression class where a prior layer
-        coverage module is removed without an audit trail.
+        """Every L6..L64 biz_value test module (plus the L1-L5 catch-all modules ``test_biz_value_mrmr_extreme.py`` / ``test_biz_value_mrmr_hard_cases.py`` /
+        ``test_biz_value_mrmr_multiway_synergy.py`` / ``test_biz_value_mrmr_quality_metrics.py`` / ``test_biz_value_mrmr_ultra.py``) must remain discoverable on disk
+        under ``tests/feature_selection/``. Catches the silent-delete / silent-rename regression class where a prior layer coverage module is removed without an audit
+        trail.
 
         Note: the historical L1..L5 'layers' do NOT have dedicated
-        ``layerN.py`` files; they live in the catch-all modules above
-        (extreme / hard_cases / multiway_synergy / quality_metrics /
-        ultra). Layers 6..64 each have their own ``layerN.py``.
-        Expected disk roster: 59 ``layerN.py`` (numbers 6..64
-        contiguous) + 5 catch-all = 64 biz_value test modules total.
+        ``layerN.py`` files; they live in the catch-all modules above (extreme / hard_cases / multiway_synergy / quality_metrics / ultra). Layers 6..64 each have their
+        own ``layerN.py``. Expected disk roster: 59 ``layerN.py`` (numbers 6..64 contiguous) + 5 catch-all = 64 biz_value test modules total.
         """
         # Module relocated into a themed subpackage; the flat roster lives one level up in tests/feature_selection/.
         this_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         # 1. L64 itself (this very module) must be discoverable on disk, pinned by path. All
-        # test_layer<N>.py files were renamed to descriptive names (no layerN token left in any
-        # filename), so a layer-number regex over filenames can no longer pin a specific layer;
-        # the module-count floor below (step 3) is the silent-delete guard for the whole roster.
+        # test_layer<N>.py files were renamed to descriptive names (no layerN token left in any filename), so a layer-number regex over filenames can no longer pin a
+        # specific layer; the module-count floor below (step 3) is the silent-delete guard for the whole roster.
         assert os.path.isfile(os.path.abspath(__file__)), f"{__file__} unexpectedly missing from disk."
         # 2. L1..L5 catch-all modules check.
         catchall_required = (
@@ -569,31 +490,21 @@ class TestNoEngineeredNameCollisions:
     """No two FE stages emit an engineered column with the same name, within or across specific-bucket rosters."""
 
     def test_no_duplicate_engineered_names_post_fit(self, kitchen_sink_fitted):
-        """Every engineered column name produced by the kitchen-sink fit
-        must be unique. Pins the bug class where two FE stages converge
-        on the same canonical name (e.g. ``square(x1)`` emitted by both
-        hybrid_orth and mi_greedy) -- the resulting ``X[name]`` returns
-        a 2-column DataFrame instead of a Series and the downstream
+        """Every engineered column name produced by the kitchen-sink fit must be unique. Pins the bug class where two FE stages converge on the same canonical name (e.g.
+        ``square(x1)`` emitted by both hybrid_orth and mi_greedy) -- the resulting ``X[name]`` returns a 2-column DataFrame instead of a Series and the downstream
         rank/correlation paths explode.
 
         Note: ``hybrid_orth_features_`` is a CUMULATIVE roster (collects
-        every engineered name appended by the FE stack), so a name
-        appearing both there and in a specific-bucket roster is by
-        design. The collision check therefore runs on:
+        every engineered name appended by the FE stack), so a name appearing both there and in a specific-bucket roster is by design. The collision check therefore runs
+        on:
           (a) duplicates WITHIN each individual roster, and
-          (b) duplicates ACROSS specific-bucket rosters (excluding the
-              cumulative hybrid_orth tracker).
+          (b) duplicates ACROSS specific-bucket rosters (excluding the cumulative hybrid_orth tracker).
         """
         m = kitchen_sink_fitted[0]
-        # WITHIN-roster duplicate check runs on the SPECIFIC-bucket
-        # rosters only. ``hybrid_orth_features_`` is a CUMULATIVE
-        # tracker (every appended engineered name from every stage), so
-        # within-roster collisions there are by design (e.g. a name
-        # that was emitted once by kfold_te and once by missingness can
-        # legitimately appear in both buckets and therefore twice in
-        # the cumulative tracker). The cross-stage dedup pass in
-        # ``_fit_impl`` already handles X-frame collisions; this test
-        # pins the contract that no SPECIFIC bucket emits a duplicate.
+        # WITHIN-roster duplicate check runs on the SPECIFIC-bucket rosters only. ``hybrid_orth_features_`` is a CUMULATIVE tracker (every appended engineered name from
+        # every stage), so within-roster collisions there are by design (e.g. a name that was emitted once by kfold_te and once by missingness can legitimately appear in
+        # both buckets and therefore twice in the cumulative tracker). The cross-stage dedup pass in ``_fit_impl`` already handles X-frame collisions; this test pins the
+        # contract that no SPECIFIC bucket emits a duplicate.
         within_specific = tuple(a for a in _ENGINEERED_ROSTER_ATTRS if a != "hybrid_orth_features_")
         per_roster_dupes: dict[str, list[str]] = {}
         n_rosters_checked = 0
@@ -620,12 +531,8 @@ class TestNoEngineeredNameCollisions:
             f"a 2-column DataFrame and rank/correlation paths break."
         )
 
-        # Cross-roster collision check on SPECIFIC-bucket rosters only.
-        # ``hybrid_orth_features_`` is the cumulative all-engineered
-        # tracker -- L64 explicitly documents (see provenance ordering
-        # invariant) that specific buckets WIN the per-name lookup, so
-        # cross-collision with the cumulative tracker is expected and
-        # harmless.
+        # Cross-roster collision check on SPECIFIC-bucket rosters only. ``hybrid_orth_features_`` is the cumulative all-engineered tracker -- L64 explicitly documents
+        # (see provenance ordering invariant) that specific buckets WIN the per-name lookup, so cross-collision with the cumulative tracker is expected and harmless.
         specific_rosters = tuple(a for a in _ENGINEERED_ROSTER_ATTRS if a not in ("hybrid_orth_features_", "mi_greedy_features_"))
         owner: dict[str, str] = {}
         cross_dupes: dict[str, list[str]] = {}

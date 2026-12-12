@@ -1,8 +1,7 @@
 """Biz-value test for ``MissingAwareComposite``.
 
-On a target with 20% MNAR-missing base (missingness correlated with y), the
-missing-aware composite must beat BOTH naive-impute-zero AND drop-missing on
-OOS RMSE -- the indicator + learned offset recover the informative missingness.
+On a target with 20% MNAR-missing base (missingness correlated with y), the missing-aware composite must beat BOTH naive-impute-zero AND drop-missing on OOS
+RMSE -- the indicator + learned offset recover the informative missingness.
 """
 
 from __future__ import annotations
@@ -32,14 +31,12 @@ def _rmse(a, b) -> float:
 
 
 def _mnar_dataset(n: int, seed: int):
-    """20% MNAR: the highest-y rows have their base set NaN, and on those rows
-    the true y carries an extra additive shift the base cannot explain."""
+    """20% MNAR: the highest-y rows have their base set NaN, and on those rows the true y carries an extra additive shift the base cannot explain."""
     rng = np.random.default_rng(seed)
     base = rng.normal(10.0, 3.0, size=n)
     feat = rng.normal(0.0, 1.0, size=n)
     y = base + 2.0 * feat + rng.normal(0.0, 0.3, size=n)
-    # Make missingness informative: pick the top 20% by a latent score and add a
-    # large positive shift to their y, then blank their base (MNAR).
+    # Make missingness informative: pick the top 20% by a latent score and add a large positive shift to their y, then blank their base (MNAR).
     score = y + rng.normal(0.0, 0.5, size=n)
     thr = np.quantile(score, 0.8)
     miss = score >= thr
@@ -65,13 +62,11 @@ def test_biz_val_missing_aware_beats_impute_zero_and_drop():
     plain0 = _make_composite().fit(X_tr0, y_tr)
     rmse_zero = _rmse(y_te, plain0.predict(X_te0))
 
-    # Drop-missing: train only on finite-base rows; at test, impute-zero the
-    # missing rows (drop-trained model has no path for them).
+    # Drop-missing: train only on finite-base rows; at test, impute-zero the missing rows (drop-trained model has no path for them).
     fin_tr = ~miss_tr
     drop = _make_composite().fit(X_tr0.loc[fin_tr].reset_index(drop=True), y_tr[fin_tr])
     rmse_drop = _rmse(y_te, drop.predict(X_te0))
 
-    # Missing-aware must beat both, comfortably (measured ~3-5x better RMSE;
-    # floor at a clear 20% improvement to absorb seed noise).
+    # Missing-aware must beat both, comfortably (measured ~3-5x better RMSE; floor at a clear 20% improvement to absorb seed noise).
     assert rmse_aware < 0.8 * rmse_zero, f"missing-aware {rmse_aware:.3f} not < 0.8*impute-zero {rmse_zero:.3f}"
     assert rmse_aware < 0.8 * rmse_drop, f"missing-aware {rmse_aware:.3f} not < 0.8*drop-missing {rmse_drop:.3f}"

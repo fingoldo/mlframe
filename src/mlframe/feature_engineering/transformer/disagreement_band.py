@@ -101,10 +101,8 @@ def compute_disagreement_band_features(
             else:
                 masks.append((disagreement > quantiles[b]) & (disagreement <= quantiles[b + 1]))
 
-        # Global fallback for a band that ends up empty (tied disagreement values collapsing a
-        # quantile boundary) -- a phantom band left at 0.0 would otherwise sit near the origin in
-        # standardised space and receive a spurious near-zero-distance softmax weight instead of a
-        # neutral one.
+        # Global fallback for a band that ends up empty (tied disagreement values collapsing a quantile boundary) -- a phantom band left at 0.0 would otherwise sit near
+        # the origin in standardised space and receive a spurious near-zero-distance softmax weight instead of a neutral one.
         global_centroid = Xt_s.mean(axis=0)
         global_y_mean = float(y_t.mean())
         global_y_std = float(y_t.std()) + 1e-9

@@ -1,18 +1,14 @@
 """Tests for the opt-in discovery steps wired into ``CompositeTargetDiscovery.fit``.
 
-Covers the three NEW config flags (``region_adaptive_enabled`` /
-``interaction_base_discovery_enabled`` / ``auto_chain_discovery_enabled``), all
-default ``False``, plus the ``discover_incremental`` re-export.
+Covers the three NEW config flags (``region_adaptive_enabled`` / ``interaction_base_discovery_enabled`` / ``auto_chain_discovery_enabled``), all default
+``False``, plus the ``discover_incremental`` re-export.
 
 Contract under test
 -------------------
-* Each flag OFF => the discovered specs + report are IDENTICAL to a baseline fit
-  (a flag-gated no-op; the default-OFF path is byte-identical to today).
-* Each flag ON => its step runs over the kept specs without crashing on a small
-  synthetic, sets its instance artefact attribute, and any extra appended specs
+* Each flag OFF => the discovered specs + report are IDENTICAL to a baseline fit (a flag-gated no-op; the default-OFF path is byte-identical to today).
+* Each flag ON => its step runs over the kept specs without crashing on a small synthetic, sets its instance artefact attribute, and any extra appended specs
   are well-formed :class:`CompositeSpec` objects (auto-chain).
-* ``discover_incremental`` warm-starts a prior fit on an appended frame and
-  returns a well-formed :class:`IncrementalDecision`.
+* ``discover_incremental`` warm-starts a prior fit on an appended frame and returns a well-formed :class:`IncrementalDecision`.
 """
 
 from __future__ import annotations
@@ -32,9 +28,8 @@ from mlframe.training.configs import CompositeTargetDiscoveryConfig
 def _synthetic(n: int = 1200, seed: int = 0) -> pd.DataFrame:
     """Strong AR-style structure so single-base residual specs survive the gate.
 
-    ``y = 0.9*base + 0.4*x1 - 0.3*x2 + cube-residual`` gives the auto-chain step a
-    heavy residual tail to compress and the interaction step two informative
-    bases to pair.
+    ``y = 0.9*base + 0.4*x1 - 0.3*x2 + cube-residual`` gives the auto-chain step a heavy residual tail to compress and the interaction step two informative bases to
+    pair.
     """
     rng = np.random.default_rng(seed)
     base = rng.normal(10.0, 3.0, n)
@@ -55,8 +50,7 @@ def _base_config(**overrides):
         multi_base_enabled=False,  # isolate the opt-in hook from multi-base upgrades
         mi_sample_n=None,
         random_state=0,
-        # Controlled all-off baseline: the package now defaults these ON, so pin
-        # them False here and let each "flag ON" test flip its one flag.
+        # Controlled all-off baseline: the package now defaults these ON, so pin them False here and let each "flag ON" test flip its one flag.
         region_adaptive_enabled=False,
         interaction_base_discovery_enabled=False,
         auto_chain_discovery_enabled=False,
@@ -90,9 +84,8 @@ def test_all_flags_off_is_noop_identical_to_baseline():
     base = _fit(_base_config())
     again = _fit(_base_config())
     assert _spec_keys(base.specs_) == _spec_keys(again.specs_)
-    # The off-path still initialises the artefacts as empty no-ops only when the
-    # hook runs; with all flags off the hook does not run, so the attributes are
-    # absent. The point is the discovered specs are unchanged.
+    # The off-path still initialises the artefacts as empty no-ops only when the hook runs; with all flags off the hook does not run, so the attributes are absent.
+    # The point is the discovered specs are unchanged.
     assert len(base.specs_) > 0
 
 
@@ -134,9 +127,8 @@ def test_region_adaptive_on_runs_and_sets_artifact():
 
 
 def _pure_interaction(n: int = 1200, seed: int = 0) -> pd.DataFrame:
-    """``y = 3*base*x1`` -- a PURE interaction: neither parent carries marginal MI, so the
-    synergy gate in ``discover_interaction_bases`` fires on the ``base OP x1`` synthetics.
-    The AR-style ``_synthetic`` frame is additive, where no pair clears that gate.
+    """``y = 3*base*x1`` -- a PURE interaction: neither parent carries marginal MI, so the synergy gate in ``discover_interaction_bases`` fires on the ``base OP x1``
+    synthetics. The AR-style ``_synthetic`` frame is additive, where no pair clears that gate.
     """
     rng = np.random.default_rng(seed)
     base = rng.normal(0.0, 1.0, n)
@@ -149,9 +141,8 @@ def _pure_interaction(n: int = 1200, seed: int = 0) -> pd.DataFrame:
 
 def test_interaction_base_discovery_on_runs_and_sets_artifact():
     """Interaction base discovery on runs and sets artifact."""
-    # Two base candidates + a pure-interaction target: the step needs a pool of >= 2 bases
-    # AND a qualifying synergy pair, neither of which the additive default fixture supplies
-    # (it left interaction_bases_ empty, so the per-base checks below never ran).
+    # Two base candidates + a pure-interaction target: the step needs a pool of >= 2 bases AND a qualifying synergy pair, neither of which the additive default
+    # fixture supplies (it left interaction_bases_ empty, so the per-base checks below never ran).
     disc = _fit(
         _base_config(interaction_base_discovery_enabled=True, base_candidates=["base", "x1"]),
         _pure_interaction(),
@@ -247,9 +238,8 @@ def test_discover_incremental_rescores_on_appended_frame():
 def test_opt_in_steps_parallel_matches_serial_specs(monkeypatch):
     """region-adaptive + auto-chain run a per-base loop parallelised across physical cores.
 
-    The workers are mutation-free (registry / spec reduction happen on the main thread) and the
-    feature matrix is built once then sliced per base via np.delete, so the discovered specs must
-    be order- and content-identical whether the loop runs serial (1 core) or parallel (N cores).
+    The workers are mutation-free (registry / spec reduction happen on the main thread) and the feature matrix is built once then sliced per base via np.delete, so
+    the discovered specs must be order- and content-identical whether the loop runs serial (1 core) or parallel (N cores).
     """
     import mlframe.training.composite.discovery._opt_in_steps as ois_mod  # codespell:ignore
 

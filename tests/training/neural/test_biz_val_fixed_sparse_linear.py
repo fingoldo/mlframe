@@ -1,22 +1,17 @@
 """biz_value test for ``training.neural.fixed_sparse_linear.FixedSparseLinear``.
 
-The source (3rd_porto-seguro-safe-driver-prediction.md) claims a fixed 10%-nonzero-weight mask acts as a
-generalization-improving regularizer. Tested this directly (small-n synthetic, dense vs. fixed-sparse layer
-of equal nominal width, multiple sparsity levels and overparameterization ratios): the claimed test-MSE
-improvement did NOT reproduce reliably -- averaged over 8-10 seeds across several (n, d, hidden, sparsity)
-configurations, the sparse layer won roughly half the time by a margin indistinguishable from noise (mean
-MSE difference <1%). Documenting this honestly rather than forcing a synthetic to pass: this is a real,
-correctly-implemented mechanism (verified below), but its accuracy-regularization benefit is NOT the
-guaranteed, quantifiable win this test suite asserts. The one DETERMINISTIC, always-true property is the
-one actually tested here: the mask constrains the layer to an EXACT, guaranteed effective-parameter-count
+The source (3rd_porto-seguro-safe-driver-prediction.md) claims a fixed 10%-nonzero-weight mask acts as a generalization-improving regularizer. Tested this
+directly (small-n synthetic, dense vs. fixed-sparse layer of equal nominal width, multiple sparsity levels and overparameterization ratios): the claimed
+test-MSE improvement did NOT reproduce reliably -- averaged over 8-10 seeds across several (n, d, hidden, sparsity) configurations, the sparse layer won roughly
+half the time by a margin indistinguishable from noise (mean MSE difference <1%). Documenting this honestly rather than forcing a synthetic to pass: this is a
+real, correctly-implemented mechanism (verified below), but its accuracy-regularization benefit is NOT the guaranteed, quantifiable win this test suite asserts.
+The one DETERMINISTIC, always-true property is the one actually tested here: the mask constrains the layer to an EXACT, guaranteed effective-parameter-count
 reduction (a real compute/storage win for structured-sparse inference, independent of any accuracy claim).
 
-A second, genuinely reproducible win IS tested below: the opt-in ``importance``-ranked mask construction.
-A uniform-random mask (the prior/default behavior) keeps each input connection independent of whether that
-input is signal or noise -- at high sparsity it can, and in this synthetic reliably does, prune away most of
-the few informative features. An importance-ranked mask (fed a simple correlation-with-target score, the
-kind of signal any mlframe MRMR/redundancy filter already produces) always keeps the informative features,
-so downstream test MSE is reliably lower or equal, never worse.
+A second, genuinely reproducible win IS tested below: the opt-in ``importance``-ranked mask construction. A uniform-random mask (the prior/default behavior)
+keeps each input connection independent of whether that input is signal or noise -- at high sparsity it can, and in this synthetic reliably does, prune away
+most of the few informative features. An importance-ranked mask (fed a simple correlation-with-target score, the kind of signal any mlframe MRMR/redundancy
+filter already produces) always keeps the informative features, so downstream test MSE is reliably lower or equal, never worse.
 """
 
 from __future__ import annotations
@@ -121,10 +116,9 @@ def test_fixed_sparse_linear_importance_mask_wrong_length_raises():
 
 
 def test_biz_val_fixed_sparse_linear_importance_mask_beats_random_mask_on_sparse_signal_synthetic():
-    """Downstream-accuracy synthetic: only a small informative subset of inputs drives the target, the rest
-    are pure noise. At high sparsity a uniform-random mask has a real chance of dropping most informative
-    inputs; an importance-ranked mask (fed a cheap correlation-with-target score) never does. Averaged over
-    several seeds, the importance-ranked mask must win (lower or equal test MSE) with a real margin."""
+    """Downstream-accuracy synthetic: only a small informative subset of inputs drives the target, the rest are pure noise. At high sparsity a uniform-random mask has
+    a real chance of dropping most informative inputs; an importance-ranked mask (fed a cheap correlation-with-target score) never does. Averaged over several
+    seeds, the importance-ranked mask must win (lower or equal test MSE) with a real margin."""
     torch.manual_seed(0)
     n_train, n_test, in_features, out_features = 400, 200, 60, 1
     n_informative, sparsity = 6, 0.9  # keeps only 6/60 inputs -- a random mask over 60 columns often misses several of the 6

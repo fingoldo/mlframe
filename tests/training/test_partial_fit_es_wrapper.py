@@ -46,9 +46,8 @@ def test_sklearn_tags_forwards_to_wrapped_estimator() -> None:
 
 
 def test_sklearn_clone_dunder_still_blocked() -> None:
-    """__sklearn_clone__ (and other clone-identity-affecting dunders) must still raise
-    AttributeError, not forward to the wrapped estimator -- this is the original bug the blanket
-    dunder block was added to fix, and __sklearn_tags__'s exemption must not regress it."""
+    """__sklearn_clone__ (and other clone-identity-affecting dunders) must still raise AttributeError, not forward to the wrapped estimator -- this is the original bug
+    the blanket dunder block was added to fix, and __sklearn_tags__'s exemption must not regress it."""
     from sklearn.linear_model import Ridge
 
     wrapper = PartialFitESWrapper(estimator=Ridge(), max_iter=10)
@@ -105,8 +104,7 @@ def test_partial_fit_classification_sgd_uses_predict_proba() -> None:
 
 
 def test_partial_fit_es_stops_on_divergence() -> None:
-    """With a degenerate setup (huge learning rate -> diverging val), ES stops the wrapper
-    via patience (or the epoch budget) rather than running to no useful end."""
+    """With a degenerate setup (huge learning rate -> diverging val), ES stops the wrapper via patience (or the epoch budget) rather than running to no useful end."""
     pytest.importorskip("sklearn")
     from sklearn.linear_model import SGDRegressor
 

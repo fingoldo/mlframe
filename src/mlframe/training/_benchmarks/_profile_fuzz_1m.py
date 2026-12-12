@@ -1,13 +1,10 @@
 """End-to-end ``train_mlframe_models_suite`` profile on 1M-row inputs.
 
-Acknowledges the explicit gap noted in the dummy_baselines wave: smoke
-tests + unit tests run on 5K rows; nothing exercised the suite end-to-
-end at production shapes (1M+ rows). Per the mlframe CLAUDE.md profile
-rule.
+Acknowledges the explicit gap noted in the dummy_baselines wave: smoke tests + unit tests run on 5K rows; nothing exercised the suite end-to-end at production
+shapes (1M+ rows). Per the mlframe CLAUDE.md profile rule.
 
-Builds a synthetic 1M-row frame per target_type (regression / binary /
-multiclass) and runs ``train_mlframe_models_suite`` under cProfile.
-Reports per-combo wall time + cProfile top-N cumulative.
+Builds a synthetic 1M-row frame per target_type (regression / binary / multiclass) and runs ``train_mlframe_models_suite`` under cProfile. Reports per-combo
+wall time + cProfile top-N cumulative.
 
 Usage::
 
@@ -35,10 +32,8 @@ Without chart saving (--save-charts NOT set):
 With chart saving (--save-charts, plot_outputs=plotly[html,png] default):
 
   Total wall: 98.4s  (76s extra over the no-chart baseline)
-  Dominant cost: kaleido PNG export -- each plotly figure triggers a
-  Chromium ``page.reload()`` that takes 12-15s while plotly.js re-mounts
-  in the headless browser. On a 4-model x val+test x N-ensemble suite
-  this can balloon to MINUTES of pure chart-export wall-time.
+  Dominant cost: kaleido PNG export -- each plotly figure triggers a Chromium ``page.reload()`` that takes 12-15s while plotly.js re-mounts in the headless
+  browser. On a 4-model x val+test x N-ensemble suite this can balloon to MINUTES of pure chart-export wall-time.
 
   matplotlib backend init (one-time): 20.5s  (Qt backend)
 
@@ -51,21 +46,17 @@ With chart saving (--save-charts, plot_outputs=plotly[html,png] default):
   plot_inline_display=False  -- skip inline render in jupyter (env
                                      var or ReportingConfig knob)
 
-The suite warns at startup when ``save_charts=True AND
-plot_outputs`` contains both ``plotly`` and ``png`` (see core.py
-``[reporting] plot_outputs=...`` warning).
+The suite warns at startup when ``save_charts=True AND plot_outputs`` contains both ``plotly`` and ``png`` (see core.py ``[reporting] plot_outputs=...``
+warning).
 
 == cProfile attribution noise calibration ==
 
-cProfile inflates pandas / sklearn / matplotlib / plotly deep-stack call
-timings ~10-13x vs standalone wall-time microbench. When this harness
-flags a function as a hotspot at 2-3s cumtime, cross-check by isolating
-the function in a direct microbench (mostly the cumulative time turns
-out to be 100-300ms standalone, not seconds).
+cProfile inflates pandas / sklearn / matplotlib / plotly deep-stack call timings ~10-13x vs standalone wall-time microbench. When this harness flags a function
+as a hotspot at 2-3s cumtime, cross-check by isolating the function in a direct microbench (mostly the cumulative time turns out to be 100-300ms standalone, not
+seconds).
 
-The HONEST mlframe-side hotspots on 1M-row regression are: numba JIT
-cold-start (one-time, amortized) + the chart-export path (only when
-plot_outputs has plotly+png). Everything else is library-bounded.
+The HONEST mlframe-side hotspots on 1M-row regression are: numba JIT cold-start (one-time, amortized) + the chart-export path (only when plot_outputs has
+plotly+png). Everything else is library-bounded.
 """
 
 from __future__ import annotations
@@ -87,34 +78,22 @@ def _make_synthetic_frame(
     extra_targets: list | None = None,
     add_ts: bool = False,
 ):
-    """Build a synthetic frame whose shape varies by seed to exercise
-    diverse mlframe code paths.
+    """Build a synthetic frame whose shape varies by seed to exercise diverse mlframe code paths.
 
     Additional knobs (added post 390-finding-audit harness extension):
-      - ``extra_targets``: list of ``(col_name, kind)`` pairs where ``kind in {"reg", "bin"}``.
-        Generates sibling target columns alongside the primary ``y`` so the FTE can route
-        multiple targets / mixed target types through the suite (per-target loop hoists,
-        per-weight-schema FS cache).
-      - ``add_ts``: when True, emit a strictly-monotonic-increasing ``ts`` column the FTE
-        consumes via ``ts_field="ts"`` for recency-based weight schema generation.
+      - ``extra_targets``: list of ``(col_name, kind)`` pairs where ``kind in {"reg", "bin"}``. Generates sibling target columns alongside the primary ``y`` so the
+        FTE can route multiple targets / mixed target types through the suite (per-target loop hoists, per-weight-schema FS cache).
+      - ``add_ts``: when True, emit a strictly-monotonic-increasing ``ts`` column the FTE consumes via ``ts_field="ts"`` for recency-based weight schema generation.
 
-    - frame_type: 50/50 pandas vs polars (seeded). Polars input
-      activates the polars-fastpath in CB/LGB/XGB and the
-      get_pandas_view_of_polars_df bridge for sklearn consumers.
-    - cat_columns: 1-2 string-categorical columns (low + mid card)
-      added with 50% probability each. Exercises CatBoostEncoder /
-      ordinal / one-hot paths.
-    - text_column: free-form short-string column added with 30%
-      probability. Exercises the TF-IDF path when downstream config
-      enables it (off by default in this harness).
-    - embedding_column: pl.List(Float32) / pd.Series-of-arrays added
-      with 20% probability. Exercises the embedding-column auto-
-      detect path.
+    - frame_type: 50/50 pandas vs polars (seeded). Polars input activates the polars-fastpath in CB/LGB/XGB and the get_pandas_view_of_polars_df bridge for sklearn
+      consumers.
+    - cat_columns: 1-2 string-categorical columns (low + mid card) added with 50% probability each. Exercises CatBoostEncoder / ordinal / one-hot paths.
+    - text_column: free-form short-string column added with 30% probability. Exercises the TF-IDF path when downstream config enables it (off by default in this
+      harness).
+    - embedding_column: pl.List(Float32) / pd.Series-of-arrays added with 20% probability. Exercises the embedding-column auto-detect path.
 
-    Always keeps 6 numeric features + a low/mid card int column so the
-    suite always has enough usable features for the model fit. The
-    seed-derived choices are deterministic, so re-runs with the same
-    seed reproduce the same frame shape.
+    Always keeps 6 numeric features + a low/mid card int column so the suite always has enough usable features for the model fit. The seed-derived choices are
+    deterministic, so re-runs with the same seed reproduce the same frame shape.
     """
     import pandas as pd
 
@@ -124,31 +103,26 @@ def _make_synthetic_frame(
     add_cat_mid = bool(rng.integers(0, 2))
     add_text = rng.random() < 0.30
     add_embedding = rng.random() < 0.20
-    # Data-quality variability: exercise the NaN-handling, drop-constant-
-    # columns and correlation-aware paths. Probabilities deliberately
-    # high enough to fire in most iterations.
+    # Data-quality variability: exercise the NaN-handling, drop-constant-columns and correlation-aware paths. Probabilities deliberately high enough to fire in most
+    # iterations.
     nan_fraction = float(rng.choice([0.0, 0.0, 0.05, 0.2]))  # 50% no-NaN, 25% sparse, 25% heavy
     add_constant_col = rng.random() < 0.30
     add_correlated_col = rng.random() < 0.30
 
     cols: dict[str, Any] = {f"x{i}": rng.normal(size=n_rows).astype("float32") for i in range(6)}
     if add_constant_col:
-        # A constant column - exercise remove_constant_columns. Using a
-        # single value forces both min==max and (with eq_missing) the
-        # all-null edge case to be reachable through the same code path.
+        # A constant column - exercise remove_constant_columns. Using a single value forces both min==max and (with eq_missing) the all-null edge case to be reachable
+        # through the same code path.
         cols["x_const"] = np.full(n_rows, 7.0, dtype="float32")
     if add_correlated_col:
-        # Heavily correlated with x0 (rho ~0.99). Stresses the MRMR /
-        # RFECV redundancy detection and any covariance-based path.
+        # Heavily correlated with x0 (rho ~0.99). Stresses the MRMR / RFECV redundancy detection and any covariance-based path.
         _noise = rng.normal(scale=0.05, size=n_rows).astype("float32")
         cols["x_corr_x0"] = (cols["x0"] + _noise).astype("float32")
-    # Always keep two int "id-like" columns so the suite has enough
-    # usable features regardless of the cat / text / embedding axes.
+    # Always keep two int "id-like" columns so the suite has enough usable features regardless of the cat / text / embedding axes.
     cols["c_low"] = rng.integers(0, 5, n_rows).astype("int32")
     cols["c_mid"] = rng.integers(0, 50, n_rows).astype("int32")
     if add_cat_low:
-        # String-categorical low-card column (5 levels) - the canonical
-        # CatBoost native-cat + OneHot/Ordinal-encoder path.
+        # String-categorical low-card column (5 levels) - the canonical CatBoost native-cat + OneHot/Ordinal-encoder path.
         _labels = np.array(["A", "B", "C", "D", "E"], dtype=object)
         cols["cat_low"] = _labels[rng.integers(0, 5, n_rows)]
     if add_cat_mid:
@@ -156,9 +130,8 @@ def _make_synthetic_frame(
         _labels = np.array([f"M{j:02d}" for j in range(50)], dtype=object)
         cols["cat_mid"] = _labels[rng.integers(0, 50, n_rows)]
     if add_text:
-        # Short free-form text column; the suite ignores it for tree
-        # models unless tfidf_columns lists it explicitly. Mostly
-        # exercises auto-detect-feature-types text-promotion logic.
+        # Short free-form text column; the suite ignores it for tree models unless tfidf_columns lists it explicitly. Mostly exercises auto-detect-feature-types
+        # text-promotion logic.
         _vocab = np.array(
             "alpha beta gamma delta epsilon zeta eta theta iota kappa".split(),
             dtype=object,
@@ -167,8 +140,7 @@ def _make_synthetic_frame(
         _idx = rng.integers(0, len(_vocab), (n_rows, 4))
         cols["text_col"] = np.array([" ".join(_vocab[r]) for r in _idx], dtype=object)
     if add_embedding:
-        # Per-row 8-dim embedding vector. Stored as object-of-ndarray on
-        # pandas (the auto-detect path) or as pl.List(pl.Float32) on polars.
+        # Per-row 8-dim embedding vector. Stored as object-of-ndarray on pandas (the auto-detect path) or as pl.List(pl.Float32) on polars.
         cols["emb"] = [rng.normal(size=8).astype("float32") for _ in range(n_rows)]
 
     if target_type == "regression":
@@ -195,23 +167,17 @@ def _make_synthetic_frame(
     else:
         raise ValueError(f"unsupported target_type {target_type!r}")
     if nan_fraction > 0:
-        # Inject NaN AFTER target build so the target stays clean (any
-        # column referenced in the target formula would propagate NaN
-        # into y otherwise, crashing process_model with "train target
-        # contains N NaN values"). x4, x5 are unreferenced in every
-        # target_type formula above; safe to perturb.
-        # Skip x_const so remove_constant_columns still flags it.
+        # Inject NaN AFTER target build so the target stays clean (any column referenced in the target formula would propagate NaN into y otherwise, crashing
+        # process_model with "train target contains N NaN values"). x4, x5 are unreferenced in every target_type formula above; safe to perturb. Skip x_const so
+        # remove_constant_columns still flags it.
         for _c in ("x4", "x5"):
             if _c in cols:
                 _mask = rng.random(n_rows) < nan_fraction
                 cols[_c] = np.where(_mask, np.float32("nan"), cols[_c]).astype("float32")
 
-    # Sibling targets (multi-target / mixed-type fuzz extension). The base ``y`` was
-    # already built per ``target_type`` above; here we add ``y2`` (and any future names)
-    # using the same numeric features so the model has a chance to learn each one.
-    # iter-141 fix: use only NaN-clean columns (x0/x1/x3) -- x4 and x5 may have NaN
-    # injected at the lines above, which propagates into y2 and trips the
-    # production NaN-target guard at process_model. Observed many times
+    # Sibling targets (multi-target / mixed-type fuzz extension). The base ``y`` was already built per ``target_type`` above; here we add ``y2`` (and any future
+    # names) using the same numeric features so the model has a chance to learn each one. iter-141 fix: use only NaN-clean columns (x0/x1/x3) -- x4 and x5 may have
+    # NaN injected at the lines above, which propagates into y2 and trips the production NaN-target guard at process_model. Observed many times
     # (iter-77/81/108/136/137/140); see commit log.
     for _name, _kind in extra_targets or []:
         if _kind == "reg":
@@ -225,17 +191,15 @@ def _make_synthetic_frame(
             raise ValueError(f"unsupported extra_target kind {_kind!r}")
 
     if add_ts:
-        # Strictly monotonic-increasing seconds-since-epoch column. The FTE's recency
-        # weighting needs a comparable (numeric/datetime) sequence; a plain int64 second
-        # count is the simplest form the polars + pandas paths both accept.
+        # Strictly monotonic-increasing seconds-since-epoch column. The FTE's recency weighting needs a comparable (numeric/datetime) sequence; a plain int64 second count
+        # is the simplest form the polars + pandas paths both accept.
         _start = 1_700_000_000  # Nov 2023 epoch baseline
         cols["ts"] = _start + np.arange(n_rows, dtype=np.int64)
 
     if use_polars:
         try:
             import polars as pl
-            # Polars rejects object-dtype mixed columns; cast text/emb
-            # explicitly to a polars-friendly representation.
+            # Polars rejects object-dtype mixed columns; cast text/emb explicitly to a polars-friendly representation.
             pl_cols: dict = {}
             for _k, _v in cols.items():
                 if isinstance(_v, list) and _v and hasattr(_v[0], "shape"):
@@ -256,16 +220,13 @@ def _make_synthetic_frame(
 
 
 def _build_composite_discovery_config_for_1m_inline(*, enabled: bool, transforms_mode: str):
-    """Build a CompositeTargetDiscoveryConfig honoring the iter-23.5
-    fuzz axes. Disabled-config returns the legacy fast path.
+    """Build a CompositeTargetDiscoveryConfig honoring the iter-23.5 fuzz axes. Disabled-config returns the legacy fast path.
 
     Note (2026-05-18 user feedback): adding a new axis currently
     requires edits in (a) _fuzz_combo.AXES, (b) FuzzCombo dataclass,
     (c) canonical_key, (d) _build_combo, (e) test_fuzz_suite
-    _configs_for_combo, (f) here. Follow-up: extract a shared
-    "FuzzCombo -> suite_kwargs" builder so the 1M harness sources
-    its axes from a FuzzCombo instance and consumes the same
-    config-building helpers as the pytest suite. See loop iter log.
+    _configs_for_combo, (f) here. Follow-up: extract a shared "FuzzCombo -> suite_kwargs" builder so the 1M harness sources its axes from a FuzzCombo instance and
+    consumes the same config-building helpers as the pytest suite. See loop iter log.
     """
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
     if not enabled:
@@ -382,8 +343,7 @@ if __name__ == "__main__":
 
 
 # ----------------------------------------------------------------------
-# Sibling-module re-export. The 869-LOC ``_run_suite_profiled`` body
-# lives in ``_profile_fuzz_1m_run_suite.py`` so this file stays below
-# the 1k-LOC monolith threshold.
+# Sibling-module re-export. The 869-LOC ``_run_suite_profiled`` body lives in ``_profile_fuzz_1m_run_suite.py`` so this file stays below the 1k-LOC monolith
+# threshold.
 # ----------------------------------------------------------------------
 from ._profile_fuzz_1m_run_suite import _run_suite_profiled

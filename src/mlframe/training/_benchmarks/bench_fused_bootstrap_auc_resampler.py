@@ -1,33 +1,24 @@
 """Discovery microbench for the NEW top hotspot in the bootstrap-metrics path.
 
-After wave-7 (fast_roc_auc pre-argsort, calibrator resample reuse, _bootstrap
-precast), re-profiling PREDICT + honest_diagnostics + bootstrap puts the dominant
-mlframe-side cost on the AUC resampler closure ``_resampler_fast`` in
-``metrics/_core_auc_brier.py:178`` -- 16.0s tottime of 33s at n_rows=300k, 1001
-calls. Its per-call work is THREE separate njit/Python boundaries plus a duplicate
-fancy-index gather:
+After wave-7 (fast_roc_auc pre-argsort, calibrator resample reuse, _bootstrap precast), re-profiling PREDICT + honest_diagnostics + bootstrap puts the dominant
+mlframe-side cost on the AUC resampler closure ``_resampler_fast`` in ``metrics/_core_auc_brier.py:178`` -- 16.0s tottime of 33s at n_rows=300k, 1001 calls. Its
+per-call work is THREE separate njit/Python boundaries plus a duplicate fancy-index gather:
 
   1. ``base_rank[idx]``                 (n int64 gather)
   2. ``_resample_desc_order_counting``  (njit O(n) counting sort + ``[::-1]``)
-  3. ``y_true[idx]`` / ``y_score[idx]`` (TWO more n gathers -- duplicated: the
-     bootstrap_metrics loop already computed yt=y_true[idx], yp=y_pred[idx])
+  3. ``y_true[idx]`` / ``y_score[idx]`` (TWO more n gathers -- duplicated: the bootstrap_metrics loop already computed yt=y_true[idx], yp=y_pred[idx])
   4. ``fast_numba_auc_nonw``            (njit; re-gathers y/score by desc indices)
 
-This bench proves component costs are REAL (not cProfile attribution noise) and
-prototypes a single fused njit kernel that:
-  - takes only ``idx`` + a precomputed ``base_rank`` + ``y_by_rank`` (y reindexed
-    into ascending-score-rank order, built ONCE in the factory),
+This bench proves component costs are REAL (not cProfile attribution noise) and prototypes a single fused njit kernel that:
+  - takes only ``idx`` + a precomputed ``base_rank`` + ``y_by_rank`` (y reindexed into ascending-score-rank order, built ONCE in the factory),
   - bins counts AND positive-counts per rank in one pass,
-  - walks ranks descending accumulating tps/fps directly -- NO desc index array,
-    NO ``[::-1]``, NO second/third gather, ONE njit boundary.
+  - walks ranks descending accumulating tps/fps directly -- NO desc index array, NO ``[::-1]``, NO second/third gather, ONE njit boundary.
 
-Bit-identical to ``fast_roc_auc_unstable(y[idx], y_score[idx])`` on tie-free
-float64 base scores (same all-distinct gate wave-7 already uses).
+Bit-identical to ``fast_roc_auc_unstable(y[idx], y_score[idx])`` on tie-free float64 base scores (same all-distinct gate wave-7 already uses).
 
 SHIPPED: the fused kernel is now ``_fused_resample_auc`` in
-``metrics/_core_auc_brier.py`` and is the default fast path of
-``make_bootstrap_auc_resampler`` (gated on all-distinct base scores; tied/discrete
-falls back to the exact argsort path). Measured warm on this host:
+``metrics/_core_auc_brier.py`` and is the default fast path of ``make_bootstrap_auc_resampler`` (gated on all-distinct base scores; tied/discrete falls back to
+the exact argsort path). Measured warm on this host:
     n=50_000:  current=0.717s fused=0.416s  1.72x  maxdiff 0.0
     n=200_000: current=8.606s fused=3.990s  2.16x  maxdiff 0.0
 
@@ -49,8 +40,7 @@ from mlframe.metrics._numba_params import NUMBA_NJIT_PARAMS
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
 def _fused_resample_auc(idx, base_rank, y_by_rank, n):
-    """Single-pass resample AUC: bin counts+positives by ascending rank, then
-    walk descending. No desc-index array, no duplicate y/score gather."""
+    """Single-pass resample AUC: bin counts+positives by ascending rank, then walk descending. No desc-index array, no duplicate y/score gather."""
     counts = np.zeros(n, dtype=np.int64)
     ones = np.zeros(n, dtype=np.int64)
     m = idx.shape[0]

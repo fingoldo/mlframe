@@ -1,10 +1,9 @@
 """Identity regression: fused single-pass ECE/Brier kernel == three separate binning kernels.
 
-``compute_ece_brier_full_and_debiased`` bins ONCE and emits the plug-in decomposition + both debiased
-estimators. It must be BIT-IDENTICAL to calling ``compute_ece_and_brier_decomposition`` +
-``compute_ece_debiased`` + ``compute_brier_decomposition_debiased`` separately (same histogram, same
-per-bin formulas). The default ``fast_calibration_report`` headline path dispatches to the fused kernel,
-so a divergence here would silently shift every reported ECE / Brier REL / RES.
+``compute_ece_brier_full_and_debiased`` bins ONCE and emits the plug-in decomposition + both debiased estimators. It must be BIT-IDENTICAL to calling
+``compute_ece_and_brier_decomposition`` + ``compute_ece_debiased`` + ``compute_brier_decomposition_debiased`` separately (same histogram, same per-bin
+formulas). The default ``fast_calibration_report`` headline path dispatches to the fused kernel, so a divergence here would silently shift every reported ECE /
+Brier REL / RES.
 """
 
 from __future__ import annotations

@@ -77,7 +77,8 @@ def _scaled_attempt(cp: Any, fn: Callable[..., T], scale: float, left: int, args
 
 def oom_resilient(fn: Callable[..., T]) -> Callable[..., T]:
     """Decorator for a device entry point that otherwise falls to the host on an out-of-memory. Its host-fallback ``except`` calls :func:`reraise_oom` first; the call is then repeated after a release of the pools,
-    a short wait and with every block sizing narrowed to a half, a quarter of its room. The last attempt swallows the error in the entry point's own way (the host fallback)."""
+    a short wait and with every block sizing narrowed to a half, a quarter of its room. The last attempt swallows the error in the entry point's own way (the host fallback).
+    """
 
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> T:

@@ -1,14 +1,12 @@
 """Iter58 beam-width sweep: ``brute_force_max_features`` in {22, 28, 32, 40} at C3 / C3_hard.
 
-Iter57's audit established that at default ``max_features=None`` the brute-force kernel enumerates
-2^n - 1 subsets, so the dispatcher's 80M n_sub gate caps the actual brute-force path at n<=26.
-n in {27, 28} (and any higher value the cap permits) runs BEAM over the wider prescreen pool. So
-``brute_force_max_features`` at default config is really a prescreen-pool-width knob for beam.
+Iter57's audit established that at default ``max_features=None`` the brute-force kernel enumerates 2^n - 1 subsets, so the dispatcher's 80M n_sub gate caps the
+actual brute-force path at n<=26. n in {27, 28} (and any higher value the cap permits) runs BEAM over the wider prescreen pool. So ``brute_force_max_features``
+at default config is really a prescreen-pool-width knob for beam.
 
-Beam scales as O(beam_width * max_card * n_samples * n_features_pool) - linear in the pool width -
-so widening the pool is much cheaper than widening brute force, and may keep recovering missing
-informatives well past n=28. This bench measures the recall/wall trade-off across the sweep so we
-can pick the smallest cap where recall plateaus (or, if wall blows up, the last fast point).
+Beam scales as O(beam_width * max_card * n_samples * n_features_pool) - linear in the pool width - so widening the pool is much cheaper than widening brute
+force, and may keep recovering missing informatives well past n=28. This bench measures the recall/wall trade-off across the sweep so we can pick the smallest
+cap where recall plateaus (or, if wall blows up, the last fast point).
 
 Run::
 
@@ -110,9 +108,8 @@ def main(argv=None):
 
         print(f"iter58 beam-width sweep: configs={requested} widths={widths}", flush=True)
         overall = {}
-        # Single-process JIT warmup on a tiny synthetic so the cap-sweep wall is steady-state, not
-        # dominated by first-call compile. Without this the first measured config absorbs ~3 min of
-        # numba compile that the later configs see cached, badly skewing the cross-cap delta.
+        # Single-process JIT warmup on a tiny synthetic so the cap-sweep wall is steady-state, not dominated by first-call compile. Without this the first measured config
+        # absorbs ~3 min of numba compile that the later configs see cached, badly skewing the cross-cap delta.
         print("\n[warmup] tiny fit to amortise JIT compile across the sweep...", flush=True)
         t_warm = time.perf_counter()
         _warm_X, _warm_y, _warm_roles = make_dataset(dict(width=200, n_rows=400, n_informative=10, n_redundant=5, redundancy_rho=0.5, snr=4.0, seed=0))

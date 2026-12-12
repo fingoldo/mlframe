@@ -1,16 +1,13 @@
 """A/B bench + identity gate for the Knuth optimal-bin-count posterior search.
 
-OLD path (``_knuth_bin_edges``): the M-loop calls ``np.histogram(a, bins=linspace(a_min, a_max, M+1))``
-plus ``counts.astype(np.int64)`` for every M in [2, M_max], then an njit ``_knuth_log_posterior``.
-Each iteration re-scans the whole array (a fresh ``np.histogram`` dispatch + an int64 copy alloc),
-so the search is O(n * M_max) of object-mode numpy dispatch.
+OLD path (``_knuth_bin_edges``): the M-loop calls ``np.histogram(a, bins=linspace(a_min, a_max, M+1))`` plus ``counts.astype(np.int64)`` for every M in [2,
+M_max], then an njit ``_knuth_log_posterior``. Each iteration re-scans the whole array (a fresh ``np.histogram`` dispatch + an int64 copy alloc), so the search
+is O(n * M_max) of object-mode numpy dispatch.
 
-NEW path (``_knuth_best_M_fused``): sort ``a`` ONCE, then a single njit kernel walks M in [2, M_max]
-computing the per-bin counts of UNIFORM-width bins by integer differencing of cumulative positions
-(``np.searchsorted`` of the M+1 linspace edges into the sorted array, ``side='right'`` -- the exact
-semantics ``np.histogram`` uses for its uniform fast path: half-open ``[e_i, e_{i+1})`` bins with the
-final bin closed) and accumulates the lgamma log-posterior in compiled code -- no per-M numpy dispatch,
-no int64 copy, no Python-level histogram object churn.
+NEW path (``_knuth_best_M_fused``): sort ``a`` ONCE, then a single njit kernel walks M in [2, M_max] computing the per-bin counts of UNIFORM-width bins by
+integer differencing of cumulative positions (``np.searchsorted`` of the M+1 linspace edges into the sorted array, ``side='right'`` -- the exact semantics
+``np.histogram`` uses for its uniform fast path: half-open ``[e_i, e_{i+1})`` bins with the final bin closed) and accumulates the lgamma log-posterior in
+compiled code -- no per-M numpy dispatch, no int64 copy, no Python-level histogram object churn.
 
 IDENTITY: best_M (hence the returned edges) is asserted bit-identical to the OLD path across
 uniform / normal / heavy-tail / tie-heavy / skewed columns at n in {500, 2000, 10000, 50000}.
@@ -54,10 +51,9 @@ def _knuth_best_M_fused(a_sorted, a_min, a_max, M_max):
     best_logp = -1e300
     counts = np.empty(M_max, dtype=np.int64)
     for M in range(2, M_max + 1):
-        # Uniform edges e_j = a_min + j*(a_max-a_min)/M; count via searchsorted on sorted data.
-        # side='right' on the interior edges reproduces np.histogram's half-open [e_j, e_{j+1})
-        # bins with the final bin closed: prev = #{x <= e_j}, count_j = #{x <= e_{j+1}} - prev,
-        # and the final bin picks up x == a_max (== e_M) exactly as np.histogram does.
+        # Uniform edges e_j = a_min + j*(a_max-a_min)/M; count via searchsorted on sorted data. side='right' on the interior edges reproduces np.histogram's half-open
+        # [e_j, e_{j+1}) bins with the final bin closed: prev = #{x <= e_j}, count_j = #{x <= e_{j+1}} - prev, and the final bin picks up x == a_max (== e_M) exactly as
+        # np.histogram does.
         width = (a_max - a_min) / M
         prev = 0
         # accumulate posterior inline

@@ -1,10 +1,8 @@
 """Bench vectorized vs per-col-loop feature_distribution_drift.
 
-c0122 iter182: compute_feature_distribution_drift runs once per fit at
-~83ms cumtime / 7ms self. Per-col loop extracts 3 column views per
-column (train, val, test) -- for polars this is 3 Series builds + 3
-to_numpy conversions per col. Vectorising via df[cols].mean() /
-df[cols].std() reduces to 6 total ops (regardless of column count).
+c0122 iter182: compute_feature_distribution_drift runs once per fit at ~83ms cumtime / 7ms self. Per-col loop extracts 3 column views per column (train, val,
+test) -- for polars this is 3 Series builds + 3 to_numpy conversions per col. Vectorising via df[cols].mean() / df[cols].std() reduces to 6 total ops
+(regardless of column count).
 
 Run: ``python profiling/bench_feature_drift_vectorize.py``
 """
@@ -46,9 +44,7 @@ def drift_loop(train_df, val_df, test_df, cols):
 def drift_vec(train_df, val_df, test_df, cols):
     """Vectorised: 6 ops total (train mean/std, val mean, test mean),
     per-col loop is pure dict-build."""
-    # Pandas .mean()/.std() with default skipna=True replicates
-    # np.mean(arr[isfinite(arr)]) semantics for typical float cols.
-    # ddof=0 matches np.std default.
+    # Pandas .mean()/.std() with default skipna=True replicates np.mean(arr[isfinite(arr)]) semantics for typical float cols. ddof=0 matches np.std default.
     train_means = train_df[cols].mean()
     train_stds = train_df[cols].std(ddof=0)
     val_means = val_df[cols].mean() if val_df is not None else None

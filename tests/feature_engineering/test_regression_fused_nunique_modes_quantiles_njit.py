@@ -1,10 +1,8 @@
 """Regression: njit-fused nunique/modes/quantiles core stays bit-identical to the numpy reference.
 
-Pins the perf optimization in feature_engineering/numerical.py::_fused_nunique_modes_quantiles
-(its body is now `_fused_nunique_modes_quantiles_kernel`, a single @njit pass). The fused kernel
-must reproduce the prior numpy stack (boundary / nonzero / diff / append + np.lexsort mode pick +
-Hyndman-Fan type-8 quantile interp) EXACTLY -- including the tie-break and all-tie / low-cardinality
-edge cases -- so feature selection downstream is unaffected.
+Pins the perf optimization in feature_engineering/numerical.py::_fused_nunique_modes_quantiles (its body is now `_fused_nunique_modes_quantiles_kernel`, a
+single @njit pass). The fused kernel must reproduce the prior numpy stack (boundary / nonzero / diff / append + np.lexsort mode pick + Hyndman-Fan type-8
+quantile interp) EXACTLY -- including the tie-break and all-tie / low-cardinality edge cases -- so feature selection downstream is unaffected.
 
 Verified to FAIL on pre-fix code if the kernel ever diverges (e.g. wrong mode tie-break or quantile
 index) by asserting exact agreement against the inlined numpy reference below.

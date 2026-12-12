@@ -1,15 +1,13 @@
 """biz_value test for ``holiday_name_target_encode_cross_locale``'s opt-in cross-locale shrinkage mode.
 
 Source: extends av_top3_xtreme_mlhack_datafest2017.md's per-holiday-name target-encoding recipe (see
-``test_biz_val_holiday_calendar_features_nearest_holiday_name.py``) to the cold-start problem: a country/
-locale with little or no PAST history of a given holiday falls back to the flat global prior under
-same-country-only encoding, even when other countries already carry rich history for a holiday of the SAME
-name (e.g. "Christmas Day" is observed with a similar demand-spike magnitude across dozens of ``holidays``-
-package locales). This synthetic reproduces that: a RICH country ("US") observes every holiday every year for
-30 years; a COLD-START country ("XX") only ever observes "Christmas Day" twice, near the END of the timeline
-(after the rich country has already built up 29 years of "Christmas Day" history). Same-country-only encoding
-has zero local history for XX's Christmas Day rows and collapses to the grand mean (a blend of ALL holidays'
-multipliers); cross-locale shrinkage borrows the already-converged cross-country "Christmas Day" mean instead.
+``test_biz_val_holiday_calendar_features_nearest_holiday_name.py``) to the cold-start problem: a country/ locale with little or no PAST history of a given
+holiday falls back to the flat global prior under same-country-only encoding, even when other countries already carry rich history for a holiday of the SAME
+name (e.g. "Christmas Day" is observed with a similar demand-spike magnitude across dozens of ``holidays``- package locales). This synthetic reproduces that: a
+RICH country ("US") observes every holiday every year for 30 years; a COLD-START country ("XX") only ever observes "Christmas Day" twice, near the END of the
+timeline (after the rich country has already built up 29 years of "Christmas Day" history). Same-country-only encoding has zero local history for XX's Christmas
+Day rows and collapses to the grand mean (a blend of ALL holidays' multipliers); cross-locale shrinkage borrows the already-converged cross-country "Christmas
+Day" mean instead.
 """
 
 from __future__ import annotations
@@ -74,8 +72,7 @@ def test_biz_val_holiday_name_target_encode_cross_locale_cold_start_country_beat
     assert (
         rmse_cross_locale < rmse_same_country * 0.35
     ), f"expected cross-locale shrinkage to cut cold-start RMSE by >65%, got same_country={rmse_same_country:.2f} cross_locale={rmse_cross_locale:.2f}"
-    # The true Christmas-Day multiplier is 3.0x baseline (300); a converged 28-year cross-country prior
-    # should land close to it, not merely closer-than-baseline.
+    # The true Christmas-Day multiplier is 3.0x baseline (300); a converged 28-year cross-country prior should land close to it, not merely closer-than-baseline.
     assert rmse_cross_locale < 20.0, f"expected cross-locale RMSE near the ~4% noise floor, got {rmse_cross_locale:.2f}"
 
 

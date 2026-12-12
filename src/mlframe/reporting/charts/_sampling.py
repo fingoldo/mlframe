@@ -1,24 +1,18 @@
 """Sampling helpers for plot panel builders.
 
-The violin / scatter / density panel renderers all run through
-``gaussian_kde`` (matplotlib's ``ax.violinplot``) or per-point
-matplotlib primitives that scale poorly past ~10k points. On a 1M-row
-production suite the un-sampled panels dominate chart wall-time:
+The violin / scatter / density panel renderers all run through ``gaussian_kde`` (matplotlib's ``ax.violinplot``) or per-point matplotlib primitives that scale
+poorly past ~10k points. On a 1M-row production suite the un-sampled panels dominate chart wall-time:
 
   * multiclass ``_prob_dist_panel``  — violin per class, 333k points / group
   * LTR        ``_score_by_rel_panel`` — violin per relevance bin, 250k / quartile
   * regression scatter                — sampled to 500 already in evaluation.py
 
-This module centralizes sampling so every chart builder picks the same
-cap with the same deterministic RNG, and a future bump (or per-panel
-override) lives in one place.
+This module centralizes sampling so every chart builder picks the same cap with the same deterministic RNG, and a future bump (or per-panel override) lives in
+one place.
 
-Cap rationale: ``gaussian_kde`` bandwidth selection via Scott's /
-Silverman's rule converges within <1 % on 5000 samples for unimodal /
-bimodal distributions (vs the population-bandwidth ground truth). The
-visible violin shape diff vs an un-sampled rendering is below pixel
-precision at typical chart sizes. 5000 also keeps the per-violin KDE
-cost under 50 ms on a single core.
+Cap rationale: ``gaussian_kde`` bandwidth selection via Scott's / Silverman's rule converges within <1 % on 5000 samples for unimodal / bimodal distributions
+(vs the population-bandwidth ground truth). The visible violin shape diff vs an un-sampled rendering is below pixel precision at typical chart sizes. 5000 also
+keeps the per-violin KDE cost under 50 ms on a single core.
 """
 
 from __future__ import annotations
@@ -31,10 +25,8 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Default cap chosen so gaussian_kde converges (Scott's rule plateau)
-# and per-violin KDE cost stays <50 ms on a single core. Raise via
-# ``mlframe.reporting.charts._sampling.DEFAULT_VIOLIN_SAMPLE_CAP = N``
-# at import time if a downstream callsite needs more resolution.
+# Default cap chosen so gaussian_kde converges (Scott's rule plateau) and per-violin KDE cost stays <50 ms on a single core. Raise via
+# ``mlframe.reporting.charts._sampling.DEFAULT_VIOLIN_SAMPLE_CAP = N`` at import time if a downstream callsite needs more resolution.
 DEFAULT_VIOLIN_SAMPLE_CAP: int = 5_000
 
 
@@ -44,13 +36,10 @@ def subsample_for_density(
     cap: int = DEFAULT_VIOLIN_SAMPLE_CAP,
     seed: int = 0,
 ) -> np.ndarray:
-    """Return ``arr`` unchanged when it fits in ``cap``; else uniformly-
-    sampled view of length ``cap`` via a fixed-seed RNG.
+    """Return ``arr`` unchanged when it fits in ``cap``; else uniformly-sampled view of length ``cap`` via a fixed-seed RNG.
 
-    Use this immediately before passing a per-group array to
-    ``ax.violinplot`` / KDE / per-point matplotlib primitives. Empty /
-    near-empty arrays pass through unchanged so degenerate-group
-    placeholders (``np.array([0.0])``) keep their semantic.
+    Use this immediately before passing a per-group array to ``ax.violinplot`` / KDE / per-point matplotlib primitives. Empty / near-empty arrays pass through
+    unchanged so degenerate-group placeholders (``np.array([0.0])``) keep their semantic.
     """
     if arr is None or len(arr) <= cap:
         return arr
@@ -62,9 +51,8 @@ def subsample_for_density(
 def _finite_argmin_argmax(arr: np.ndarray) -> list:
     """argmin/argmax indices of ``arr`` ignoring NaN; empty list when nothing finite or non-numeric.
 
-    For floats the plain ``argmin``/``argmax`` are tried first (the common no-NaN case): they avoid the
-    full-array copy ``nanargmin``/``nanargmax`` pay via ``_replace_nan``. Only when the result lands on a NaN
-    (which happens iff any NaN is present, since NaN propagates to the plain argmin/argmax) do we fall back to
+    For floats the plain ``argmin``/``argmax`` are tried first (the common no-NaN case): they avoid the full-array copy ``nanargmin``/``nanargmax`` pay via
+    ``_replace_nan``. Only when the result lands on a NaN (which happens iff any NaN is present, since NaN propagates to the plain argmin/argmax) do we fall back to
     the nan-aware reductions. ~6.7x on a 2M no-NaN array; bit-identical on both branches.
     """
     if arr.size == 0 or not np.issubdtype(arr.dtype, np.number):
@@ -149,9 +137,8 @@ def subsample_preserving_extremes(
 def prebin_histogram(values: np.ndarray, bins: int, density: bool) -> tuple[np.ndarray | None, np.ndarray | None, float | None]:
     """Bin raw values once with numpy so renderers can draw bars instead of shipping/re-binning raw n.
 
-    Returns ``(heights, centers, width)`` or ``(None, None, None)`` when the input can't be binned
-    (non-numeric dtype, or nothing finite) — callers then fall back to the backend-native histogram.
-    Non-finite values are dropped (mirrors what browser-side plotly binning does with NaN).
+    Returns ``(heights, centers, width)`` or ``(None, None, None)`` when the input can't be binned (non-numeric dtype, or nothing finite) — callers then fall back
+    to the backend-native histogram. Non-finite values are dropped (mirrors what browser-side plotly binning does with NaN).
     """
     vals = np.asarray(values)
     if vals.size == 0 or vals.dtype.kind not in "fiub":

@@ -1,10 +1,8 @@
-"""PREPROCESSING-9 regression test: _get_nunique's float fast path must not silently drop skip_vals
-beyond the first 2.
+"""PREPROCESSING-9 regression test: _get_nunique's float fast path must not silently drop skip_vals beyond the first 2.
 
-The bug (fixed): the njit fast-path kernel only ever extracts skip_vals[0]/skip_vals[1] -- any 3rd+
-element of a longer skip_vals tuple was silently ignored (never excluded from the count), diverging
-silently from the np.unique fallback path (non-float dtype), which supports arbitrary-length skip_vals.
-Fixed by raising ValueError instead of silently miscounting.
+The bug (fixed): the njit fast-path kernel only ever extracts skip_vals[0]/skip_vals[1] -- any 3rd+ element of a longer skip_vals tuple was silently ignored
+(never excluded from the count), diverging silently from the np.unique fallback path (non-float dtype), which supports arbitrary-length skip_vals. Fixed by
+raising ValueError instead of silently miscounting.
 """
 
 from __future__ import annotations

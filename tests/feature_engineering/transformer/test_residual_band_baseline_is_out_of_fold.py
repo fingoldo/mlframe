@@ -1,17 +1,15 @@
 """The residual-band transformer cluster must band rows on out-of-fold, not in-sample, predictions.
 
-`_fit_baseline_predict` was copy-pasted into ten modules of this package under the same name. Some were
-later fixed to return inner-KFold(3) out-of-fold predictions and the rest were not, because the fix was
-propagated by hand. An in-sample prediction is close to `y_t` almost by construction -- the model was just
-fit on these exact rows -- so the residual it implies understates the true one, and every band, quantile
-and top-K-hardest selection derived from it is drawn on a distorted signal.
+`_fit_baseline_predict` was copy-pasted into ten modules of this package under the same name. Some were later fixed to return inner-KFold(3) out-of-fold
+predictions and the rest were not, because the fix was propagated by hand. An in-sample prediction is close to `y_t` almost by construction -- the model was
+just fit on these exact rows -- so the residual it implies understates the true one, and every band, quantile and top-K-hardest selection derived from it is
+drawn on a distorted signal.
 
 Measured on n=400, p=6, y = x0 + 0.5*x1 + 0.3*noise with LGBM(50, depth 3): mean |residual| is 0.2092
 in-sample against 0.2968 out-of-fold, and 244 of 400 rows land in a different quintile band.
 
-The five modules that shared a signature now call one shared implementation, so the tests below check both
-that each is honest and that they agree exactly -- the second is what stops the cluster drifting apart
-again.
+The five modules that shared a signature now call one shared implementation, so the tests below check both that each is honest and that they agree exactly --
+the second is what stops the cluster drifting apart again.
 """
 
 from __future__ import annotations

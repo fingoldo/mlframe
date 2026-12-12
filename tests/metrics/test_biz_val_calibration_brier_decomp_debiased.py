@@ -1,11 +1,9 @@
 """biz_value + unit + regression tests for the debiased Brier (Murphy) decomposition.
 
-The headline Brier reliability/resolution in ``fast_calibration_report`` default to
-``compute_brier_decomposition_debiased`` because the plug-in binned REL/RES carry the same positive per-bin
-Bernoulli sampling-noise inflation that overstates the plug-in ECE: ``E[(conf_b - acc_b)^2] = true^2 + Var(acc_b)``.
-These tests pin the measured win (REL bias-vs-truth more than halved on calibrated synthetics) and the EXACT Murphy
-identity preservation, so a regression that reverts to the plug-in decomposition or breaks the correction trips the
-suite.
+The headline Brier reliability/resolution in ``fast_calibration_report`` default to ``compute_brier_decomposition_debiased`` because the plug-in binned REL/RES
+carry the same positive per-bin Bernoulli sampling-noise inflation that overstates the plug-in ECE: ``E[(conf_b - acc_b)^2] = true^2 + Var(acc_b)``. These tests
+pin the measured win (REL bias-vs-truth more than halved on calibrated synthetics) and the EXACT Murphy identity preservation, so a regression that reverts to
+the plug-in decomposition or breaks the correction trips the suite.
 
 Bench: ``mlframe/metrics/_benchmarks/bench_brier_decomp_debiased.py`` -- debiased wins 34-36/40 (scenario,seed) cells
 across nbins 10/15/20.
@@ -92,9 +90,8 @@ def test_brier_decomp_debiased_self_murphy_identity_exact():
 
 
 def test_brier_decomp_debiased_rel_minus_res_matches_plugin_no_clamp():
-    """Var(acc_b) is subtracted from BOTH REL and RES, so when no REL bin clamps the difference REL_db - RES_db ==
-    REL_plugin - RES_plugin and the debiased BinnedBrier == plug-in BinnedBrier. Built on one fully-populated bin
-    with a large gap (clamp cannot fire). This pins the Broecker both-subtract construction."""
+    """Var(acc_b) is subtracted from BOTH REL and RES, so when no REL bin clamps the difference REL_db - RES_db == REL_plugin - RES_plugin and the debiased BinnedBrier
+    == plug-in BinnedBrier. Built on one fully-populated bin with a large gap (clamp cannot fire). This pins the Broecker both-subtract construction."""
     p = np.full(4000, 0.9)
     y = np.zeros(4000)
     y[:400] = 1.0  # acc=0.10 within the single bin; gap^2=0.64 >> Var(acc)/(n-1) so clamp never fires

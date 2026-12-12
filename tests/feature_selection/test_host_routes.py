@@ -1,5 +1,6 @@
 """The measured host routes (``pyutilz`` ``host_route``) of the five njit-versus-BLAS sites: each route is registered as a ``host_route_*`` entry that starts no sweep at fit time; with nothing stored its
-answer is the old constant rule on both sides of the cutoff (and follows a changed constant); a forced route runs the form it names with the dims the site passes, and every form returns the same result."""
+answer is the old constant rule on both sides of the cutoff (and follows a changed constant); a forced route runs the form it names with the dims the site passes, and every form returns the same result.
+"""
 
 import numpy as np
 import pytest

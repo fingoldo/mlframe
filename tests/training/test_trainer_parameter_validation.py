@@ -3,12 +3,10 @@
 Targets:
 - _configure_xgboost_params
 - _configure_lightgbm_params
-- configure_training_params (smoke — only assert it returns a 7-tuple
-  with expected shape; no actual training)
+- configure_training_params (smoke — only assert it returns a 7-tuple with expected shape; no actual training)
 
 NOTE: the audit asked for _configure_catboost_params, but no such helper exists
-at module level — CatBoost parameterization is done inline in
-configure_training_params. Skipped with a note rather than faked.
+at module level — CatBoost parameterization is done inline in configure_training_params. Skipped with a note rather than faked.
 """
 
 from __future__ import annotations
@@ -28,9 +26,7 @@ from mlframe.training.helpers import get_training_configs
 
 @pytest.fixture(scope="session")
 def real_configs():
-    # Session-scoped: get_training_configs is deterministic and idempotent;
-    # building once per session avoids regenerating across every test in this
-    # module.
+    # Session-scoped: get_training_configs is deterministic and idempotent; building once per session avoids regenerating across every test in this module.
     """Real configs."""
     cpu = get_training_configs(iterations=10, has_gpu=False)
     # has_gpu=None lets the helper decide; for tests we want deterministic CPU

@@ -314,9 +314,8 @@ class TestBuildConfigsFromParams:
     def test_returns_all_config_objects(self):
         """Test that all config objects are returned.
 
-        2026-04-27: return tuple grew from 7 to 8 elements - the new
-        OutputConfig (filesystem destinations) is now returned alongside
-        the renamed ReportingConfig (was DisplayConfig).
+        2026-04-27: return tuple grew from 7 to 8 elements - the new OutputConfig (filesystem destinations) is now returned alongside the renamed ReportingConfig (was
+        DisplayConfig).
         """
         from mlframe.training.trainer import _build_configs_from_params
 
@@ -347,9 +346,8 @@ class TestBuildConfigsFromParams:
     def test_reporting_defaults_single_sourced_from_config_not_drifted(self):
         """INV-45: trainer-level reporting defaults must equal ReportingConfig defaults.
 
-        Pre-fix trainer.py re-typed plot_outputs='plotly[html,png]' (slow kaleido PNG path)
-        and a stale title_metrics_template (missing KS/MCC/BSS), plus panel templates missing
-        CONFUSED_PAIRS / NDCG_BY_QSIZE / COVERAGE. The defaults are now single-sourced.
+        Pre-fix trainer.py re-typed plot_outputs='plotly[html,png]' (slow kaleido PNG path) and a stale title_metrics_template (missing KS/MCC/BSS), plus panel
+        templates missing CONFUSED_PAIRS / NDCG_BY_QSIZE / COVERAGE. The defaults are now single-sourced.
         """
         from mlframe.training.trainer import _build_configs_from_params
         from mlframe.training.configs import ReportingConfig
@@ -683,8 +681,7 @@ class TestSetupEarlyStoppingCallback:
     def test_xgboost_callback_replaced_not_accumulated(self):
         """Test that XGBoost early stopping callback is replaced between iterations.
 
-        When training the same XGBoost model with multiple weight schemas,
-        old XGBoostCallback instances should be removed to avoid stale time budgets.
+        When training the same XGBoost model with multiple weight schemas, old XGBoostCallback instances should be removed to avoid stale time budgets.
         """
         from xgboost import XGBClassifier
         from mlframe.training.trainer import _setup_early_stopping_callback
@@ -715,8 +712,7 @@ class TestSetupEarlyStoppingCallback:
     def test_xgboost_user_callbacks_preserved(self):
         """Test that user-provided XGBoost callbacks are preserved.
 
-        When setting up early stopping, any user-provided callbacks that are
-        NOT XGBoostCallback instances should be preserved.
+        When setting up early stopping, any user-provided callbacks that are NOT XGBoostCallback instances should be preserved.
         """
         from xgboost import XGBClassifier
         from xgboost.callback import TrainingCallback
@@ -754,8 +750,7 @@ class TestSetupEarlyStoppingCallback:
     def test_lgb_catboost_fresh_callback_list(self):
         """Test that LightGBM/CatBoost get fresh callback lists each call.
 
-        Unlike XGBoost, LightGBM and CatBoost use fit_params["callbacks"] which
-        should be created fresh each time (not accumulated).
+        Unlike XGBoost, LightGBM and CatBoost use fit_params["callbacks"] which should be created fresh each time (not accumulated).
         """
         from mlframe.training.trainer import _setup_early_stopping_callback
         from mlframe.training.helpers import LightGBMCallback, CatBoostCallback
@@ -792,11 +787,10 @@ class TestSetupEarlyStoppingCallback:
         assert fit_params_cb2["callbacks"][0] is not first_cb_callback
 
     def test_gpu_catboost_gets_no_callbacks_wired(self):
-        """CatBoost rejects ANY ``callbacks=`` list on GPU ("User defined callbacks are not supported for
-        GPU"). Every GPU fit used to attempt the wiring below anyway, fail with a CatBoostError on the first
-        try (caught by ``_train_model_with_fallback``'s reactive fallback, which strips callbacks and
-        retries), wasting a full Pool build + fit attempt on every single GPU CatBoost fit. Proactively
-        skipping the wiring when the model is configured for GPU avoids that guaranteed-to-fail first try."""
+        """CatBoost rejects ANY ``callbacks=`` list on GPU ("User defined callbacks are not supported for GPU"). Every GPU fit used to attempt the wiring below anyway,
+        fail with a CatBoostError on the first try (caught by ``_train_model_with_fallback``'s reactive fallback, which strips callbacks and retries), wasting a full
+        Pool build + fit attempt on every single GPU CatBoost fit. Proactively skipping the wiring when the model is configured for GPU avoids that guaranteed-to-fail
+        first try."""
         cb = pytest.importorskip("catboost")
         from mlframe.training.trainer import _setup_early_stopping_callback
 
@@ -821,9 +815,8 @@ class TestSetupEarlyStoppingCallback:
 class TestIsFitted:
     """Tests for _is_fitted helper function.
 
-    This function checks if an sklearn estimator is already fitted by using
-    sklearn's check_is_fitted(). It's used to determine whether to call
-    fit_transform() or just transform() on pre-pipelines loaded from cache.
+    This function checks if an sklearn estimator is already fitted by using sklearn's check_is_fitted(). It's used to determine whether to call fit_transform() or
+    just transform() on pre-pipelines loaded from cache.
     """
 
     def test_unfitted_estimator_returns_false(self):
@@ -885,8 +878,7 @@ class TestIsFitted:
 class TestApplyPrePipelineTransformsWithFittedPipeline:
     """Tests for _apply_pre_pipeline_transforms with pre-fitted pipelines.
 
-    These tests verify that when a pre-fitted pipeline is passed (e.g., loaded
-    from cache), the function correctly uses transform() instead of fit_transform().
+    These tests verify that when a pre-fitted pipeline is passed (e.g., loaded from cache), the function correctly uses transform() instead of fit_transform().
     """
 
     @pytest.fixture
@@ -1095,14 +1087,10 @@ class TestValidateTargetValues:
 
 
 class TestPassthroughEmptyFrameGuard:
-    """Wave 20 regression: when a sklearn feature selector inside
-    pre_pipeline returns ``(N, 0)`` (e.g. MRMR confirms 0 predictors),
-    the downstream SimpleImputer / scaler / sklearn pandas-container
-    wrap raise ``ValueError: need at least one array to concatenate``
-    (or ``... or dtype is required``). ``_passthrough_cols_fit_transform``
-    must catch that and surface an empty DataFrame so the suite-level
-    ``train_df.shape[1] == 0`` guard at trainer.py:4515 can short-circuit
-    training cleanly.
+    """Wave 20 regression: when a sklearn feature selector inside pre_pipeline returns ``(N, 0)`` (e.g. MRMR confirms 0 predictors), the downstream SimpleImputer /
+    scaler / sklearn pandas-container wrap raise ``ValueError: need at least one array to concatenate`` (or ``... or dtype is required``).
+    ``_passthrough_cols_fit_transform`` must catch that and surface an empty DataFrame so the suite-level ``train_df.shape[1] == 0`` guard at trainer.py:4515 can
+    short-circuit training cleanly.
 
     Surfaced by Wave 15 MRMR fuzz axis ``mrmr_interactions_max_order_cfg=3
     + mrmr_fe_max_steps_cfg=2`` on c0008 -- MRMR confirmed 0 predictors
@@ -1148,9 +1136,8 @@ class TestPassthroughEmptyFrameGuard:
             raise ValueError("need at least one array to concatenate")
 
         out = _passthrough_cols_fit_transform(_raise_concat, df, fit=True, target=None)
-        # Polars cannot represent a (N, 0) frame (drops rows when all
-        # columns drop, returns (0, 0)). What matters for the suite's
-        # downstream 0-feature guard is ``shape[1] == 0``.
+        # Polars cannot represent a (N, 0) frame (drops rows when all columns drop, returns (0, 0)). What matters for the suite's downstream 0-feature guard is ``shape[1]
+        # == 0``.
         assert isinstance(out, pl.DataFrame)
         assert out.shape[1] == 0
 
@@ -1169,13 +1156,11 @@ class TestPassthroughEmptyFrameGuard:
 
 
 def test_trainer_reexports_every_name_trainer_configure_imports_at_runtime():
-    """``_trainer_configure.configure_training_params`` does a LAZY ``from .trainer import (...)`` at
-    call time (to dodge the parent<->sibling import cycle the module-split left behind). Any name
-    missing from ``trainer``'s own facade imports raises ``ImportError`` only when that code path
-    actually runs -- invisible at import time / in most tests. ``MultilabelDispatchConfig`` was
-    dropped from trainer.py's re-exports in a 2026-05-13 dedup pass and stayed broken until fuzzing
-    hit a combo whose target_type reached ``configure_training_params`` (2026-07-06). Parse the exact
-    name list out of the runtime import statement and assert every one resolves from ``trainer``.
+    """``_trainer_configure.configure_training_params`` does a LAZY ``from .trainer import (...)`` at call time (to dodge the parent<->sibling import cycle the
+    module-split left behind). Any name missing from ``trainer``'s own facade imports raises ``ImportError`` only when that code path actually runs -- invisible at
+    import time / in most tests. ``MultilabelDispatchConfig`` was dropped from trainer.py's re-exports in a 2026-05-13 dedup pass and stayed broken until fuzzing
+    hit a combo whose target_type reached ``configure_training_params`` (2026-07-06). Parse the exact name list out of the runtime import statement and assert every
+    one resolves from ``trainer``.
     """
     import ast
     import inspect
@@ -1184,8 +1169,7 @@ def test_trainer_reexports_every_name_trainer_configure_imports_at_runtime():
     import mlframe.training.trainer as trainer_mod
     from mlframe.training import _trainer_configure
 
-    # Parse the WHOLE module file (not inspect.getsource on the function -- a source-text-proxy
-    # antipattern) and pick out the specific function's AST node by name.
+    # Parse the WHOLE module file (not inspect.getsource on the function -- a source-text-proxy antipattern) and pick out the specific function's AST node by name.
     module_src = Path(inspect.getsourcefile(_trainer_configure)).read_text(encoding="utf-8")
     module_tree = ast.parse(module_src)
     fn_node = next(n for n in ast.walk(module_tree) if isinstance(n, ast.FunctionDef) and n.name == "configure_training_params")

@@ -1,42 +1,28 @@
 """Cross-fold recipe stability voting.
 
-A near-free CONSENSUS layer over the existing FE gates. The expensive MRMR FE
-search runs ONCE on the full data (unchanged); this module adds a cheap K-fold
-*confirmation*: every surviving ``unary_binary`` recipe is REPLAYED (leak-safe -
-the recipe is fixed, only the rows change) on K held-out folds, its uplift gate
-statistic recomputed on each fold, and the recipe admitted into the support only
-if it clears the gate in ``>= ceil(quorum * K)`` folds.
+A near-free CONSENSUS layer over the existing FE gates. The expensive MRMR FE search runs ONCE on the full data (unchanged); this module adds a cheap K-fold
+*confirmation*: every surviving ``unary_binary`` recipe is REPLAYED (leak-safe - the recipe is fixed, only the rows change) on K held-out folds, its uplift gate
+statistic recomputed on each fold, and the recipe admitted into the support only if it clears the gate in ``>= ceil(quorum * K)`` folds.
 
 Why this is orthogonal to what already ships
 --------------------------------------------
-* ``_stability_fe.py`` (Layer 36) does bootstrap voting but as a separate opt-in
-  estimator that REFITS MRMR N times - expensive, not default-wired. THIS reuses
-  the single full-fit's recipes and only REPLAYS them on folds -> no refit, so the
-  added cost is K cheap quantile-bin + plug-in-MI passes per recipe.
-* The order-2 / order-3 maxT permutation floors kill the chance-MAX candidate
-  WITHIN a fold (best-of-pool selection bias). This kills a different failure: a
-  recipe that won only on a fold-specific QUIRK of the full-data split - its
-  uplift is carried by a handful of rows that happen to sit in the training
-  split, and collapses on the held-out folds. maxT cannot see that; cross-fold
-  voting can.
+* ``_stability_fe.py`` (Layer 36) does bootstrap voting but as a separate opt-in estimator that REFITS MRMR N times - expensive, not default-wired. THIS reuses
+  the single full-fit's recipes and only REPLAYS them on folds -> no refit, so the added cost is K cheap quantile-bin + plug-in-MI passes per recipe.
+* The order-2 / order-3 maxT permutation floors kill the chance-MAX candidate WITHIN a fold (best-of-pool selection bias). This kills a different failure: a
+  recipe that won only on a fold-specific QUIRK of the full-data split - its uplift is carried by a handful of rows that happen to sit in the training split, and
+  collapses on the held-out folds. maxT cannot see that; cross-fold voting can.
 
 Leak-safety
 -----------
-``apply_recipe`` replays a recipe from its frozen ``extra`` (quantile edges,
-prewarp coeffs, gate medians - all pinned at full-fit time) WITHOUT any y
-reference, so replaying on a held-out fold is leakage-free by construction. The
-per-fold gate statistic compares ``MI(engineered_fold; y_fold)`` against the
-fold's source-operand marginal MIs - a held-out re-evaluation of the same
-uplift the in-fit gate used.
+``apply_recipe`` replays a recipe from its frozen ``extra`` (quantile edges, prewarp coeffs, gate medians - all pinned at full-fit time) WITHOUT any y
+reference, so replaying on a held-out fold is leakage-free by construction. The per-fold gate statistic compares ``MI(engineered_fold; y_fold)`` against the
+fold's source-operand marginal MIs - a held-out re-evaluation of the same uplift the in-fit gate used.
 
 Scope
 -----
-Only ``unary_binary`` recipes (the numeric pair-FE survivors built in
-``_mrmr_fe_step``) are voted on - they are the fold-specific-quirk-prone family
-the backlog targets. Other recipe kinds (cat-FE encoders, orth-basis, cluster
-aggregates, hinge / wavelet) are passed through untouched: they either carry no
-per-fold gate analogue here or are produced by separate stages with their own
-held-out validation. The voter is a no-op when fewer than 2 such recipes exist.
+Only ``unary_binary`` recipes (the numeric pair-FE survivors built in ``_mrmr_fe_step``) are voted on - they are the fold-specific-quirk-prone family the
+backlog targets. Other recipe kinds (cat-FE encoders, orth-basis, cluster aggregates, hinge / wavelet) are passed through untouched: they either carry no
+per-fold gate analogue here or are produced by separate stages with their own held-out validation. The voter is a no-op when fewer than 2 such recipes exist.
 
 
 Backends and memory (2026-11-16): the vote owns no array kernel. Each fold is a row block of ``n / K`` rows replayed for one recipe at a time (the fold frames are cached per fold), so the working set is a
@@ -65,7 +51,8 @@ _vote_device_chosen = ktc_device_chooser(__name__, "fe_stability_vote", env="MLF
 
 def _device_replay_enabled(fold_rows: int, n_recipes: int) -> bool:
     """Whether the batched device replay of the vote runs: always under STRICT-resident, else when a GPU is usable, ``MLFRAME_FE_VOTE_DEVICE`` (``0`` / ``1``) does not force a side and the
-    work (fold rows x recipes) reaches the floor / the tuned crossover. The per-recipe, per-fold host replay (pandas slice, numpy ufuncs, host binner) is the fallback of every job the device skips."""
+    work (fold rows x recipes) reaches the floor / the tuned crossover. The per-recipe, per-fold host replay (pandas slice, numpy ufuncs, host binner) is the fallback of every job the device skips.
+    """
     from ._gpu_strict_fe import fe_gpu_strict_resident_enabled
 
     if fe_gpu_strict_resident_enabled():
@@ -86,11 +73,9 @@ def resolve_adaptive_vote_k(k_param: Any, n_rows: int, *, min_rows_per_fold: int
     Audit follow-up (hardcoded-threshold bench, 2026-06-13): a fixed K is independent of n, but the
     bench showed LOWERING K degrades the vote (k=3 on the F2 archetype at n=2500 lost the good
     feature: MAE 1.985 vs 0.917 at k=5), so a naive "small K on small n" would HURT. This resolver is
-    the GUARDED hybrid: an explicit int is honoured VERBATIM (default 5 -> byte-identical to the
-    pre-2026-06-13 behaviour), and only the opt-in sentinel ``"auto"`` adapts - and it adapts ONLY
-    DOWNWARD for genuinely tiny n where 5 folds cannot keep ``min_rows_per_fold`` rows each, never
-    above 5. So ``"auto"`` == 5 for n >= 5*min_rows_per_fold (=500 by default) and degrades to 2-4
-    only when the data cannot sustain 5 reliable folds.
+    the GUARDED hybrid: an explicit int is honoured VERBATIM (default 5 -> byte-identical to the pre-2026-06-13 behaviour), and only the opt-in sentinel ``"auto"``
+    adapts - and it adapts ONLY DOWNWARD for genuinely tiny n where 5 folds cannot keep ``min_rows_per_fold`` rows each, never above 5. So ``"auto"`` == 5 for n >=
+    5*min_rows_per_fold (=500 by default) and degrades to 2-4 only when the data cannot sustain 5 reliable folds.
     """
     if isinstance(k_param, str) and k_param.strip().lower() == "auto":
         # guard a degenerate min_rows_per_fold (public param) against div-by-zero.
@@ -107,8 +92,7 @@ def _quorum_folds(quorum: float, n_folds: int) -> int:
 def _fold_indices(n: int, k: int, rng: np.random.Generator) -> list[np.ndarray]:
     """K disjoint held-out fold index arrays (shuffled, near-equal sizes).
 
-    A shuffled KFold partition: every row is the held-out test row of exactly
-    one fold. ``rng`` makes the partition reproducible from the MRMR seed.
+    A shuffled KFold partition: every row is the held-out test row of exactly one fold. ``rng`` makes the partition reproducible from the MRMR seed.
     """
     perm = rng.permutation(n)
     return [np.sort(part) for part in np.array_split(perm, k)]
@@ -129,10 +113,8 @@ def _vote_folds(cv_policy: Any, n: int, k: int, rng: np.random.Generator) -> lis
 def _marginal_mi(x_codes: np.ndarray, y_codes: np.ndarray) -> float:
     """Miller-Madow-debiased plug-in ``MI(X; Y)`` from integer bin codes.
 
-    Reuses the exact CMI primitive the in-fit S5 engineered-redundancy gate
-    scores with (``z_joint=None`` reduces it to marginal MI), so the held-out
-    statistic is on the SAME debiased scale as the production estimator - no
-    second MI kernel, no scale skew.
+    Reuses the exact CMI primitive the in-fit S5 engineered-redundancy gate scores with (``z_joint=None`` reduces it to marginal MI), so the held-out statistic is
+    on the SAME debiased scale as the production estimator - no second MI kernel, no scale skew.
     """
     from ._mi_greedy_cmi_fe import _cmi_from_binned
 
@@ -150,37 +132,25 @@ def _recipe_clears_fold(
 ) -> bool:
     """Whether ``eng_codes`` clears the held-out uplift gate on one fold.
 
-    Mirrors the in-fit gate (``_mrmr_fe_step``): the engineered column's joint
-    information with y must beat the sum of its source operands' marginal MIs by
-    the prevalence ratio. When both operands' marginal MIs are ~0 (the canonical
-    zero-marginal / XOR pair), any positive engineered MI clears - exactly the
-    in-fit ``ind_elems_mi_sum <= 0`` branch. Source codes may be ``None`` (the
-    operand was an engineered parent whose raw column is not directly available);
-    a missing operand contributes 0 to the marginal sum, matching the in-fit
-    treatment of a zero-MI operand.
+    Mirrors the in-fit gate (``_mrmr_fe_step``): the engineered column's joint information with y must beat the sum of its source operands' marginal MIs by the
+    prevalence ratio. When both operands' marginal MIs are ~0 (the canonical zero-marginal / XOR pair), any positive engineered MI clears - exactly the in-fit
+    ``ind_elems_mi_sum <= 0`` branch. Source codes may be ``None`` (the operand was an engineered parent whose raw column is not directly available); a missing
+    operand contributes 0 to the marginal sum, matching the in-fit treatment of a zero-MI operand.
 
-    ``alt_acceptance``: the recipe was admitted in-fit via the
-    ALTERNATIVE acceptance path - the per-operand learned PRE-WARP uplift gate or
-    the gate_med path - NOT the elementary ``eng_mi > sum_marg`` joint-prevalence
-    gate. A prewarp recipe is a 1-D summary of a 2-D NON-monotone product whose
-    whole reason for its dedicated acceptance path is that it CANNOT beat the raw
-    operand marginal sum (the elementary library is representationally blind to the
-    non-monotone inner); applying the ``eng_mi > sum_marg`` bar here would
-    STRUCTURALLY drop every genuine prewarp recovery. For these recipes the
-    held-out confirmation is the SAME signal test the prewarp gate uses - the
-    engineered column must carry genuine information about y - so any positive
-    held-out MI clears (the marginal-sum comparison does not apply). Empirically
-    this only becomes load-bearing once a SECOND unary_binary recipe exists (the
-    voter is a <2-recipe no-op otherwise); the auto-escalation residual complement
-    introduced that second recipe and wrongly dropped the genuine prewarp capture.
+    ``alt_acceptance``: the recipe was admitted in-fit via the ALTERNATIVE acceptance path - the per-operand learned PRE-WARP uplift gate or the gate_med path - NOT
+    the elementary ``eng_mi > sum_marg`` joint-prevalence gate. A prewarp recipe is a 1-D summary of a 2-D NON-monotone product whose whole reason for its dedicated
+    acceptance path is that it CANNOT beat the raw operand marginal sum (the elementary library is representationally blind to the non-monotone inner); applying the
+    ``eng_mi > sum_marg`` bar here would STRUCTURALLY drop every genuine prewarp recovery. For these recipes the held-out confirmation is the SAME signal test the
+    prewarp gate uses - the engineered column must carry genuine information about y - so any positive held-out MI clears (the marginal-sum comparison does not
+    apply). Empirically this only becomes load-bearing once a SECOND unary_binary recipe exists (the voter is a <2-recipe no-op otherwise); the auto-escalation
+    residual complement introduced that second recipe and wrongly dropped the genuine prewarp capture.
     """
     eng_mi = _marginal_mi(eng_codes, y_codes)
     if eng_mi <= 0.0:
         return False
     if alt_acceptance:
-        # Prewarp / gate_med alternative-acceptance recipe: genuine positive
-        # held-out MI is the confirmation (the elementary marginal-sum bar does
-        # not apply - see docstring).
+        # Prewarp / gate_med alternative-acceptance recipe: genuine positive held-out MI is the confirmation (the elementary marginal-sum bar does not apply - see
+        # docstring).
         return True
     sum_marg = 0.0
     if src_a_codes is not None:
@@ -360,7 +330,8 @@ def _flush_fold_codes(cp: Any, nbins: int, cols: list, names: list, out: dict, f
 
 def _batched_replay_codes(voted: dict, folds: list, X: Any, nbins: int, cache: dict, raw_set: set, n: int) -> dict:
     """``{(recipe name, fold no): host int64 codes}`` of every device-replayable recipe, and ``{(("raw", source name), fold no): codes}`` of every raw source operand (the host binner's float input binned on the device), the recipes of a fold replayed on the device and binned TOGETHER (one row-batched binning per block of recipes,
-    ``qbin_codes_rows``) instead of one column-at-a-time binner call per (recipe, fold) job. Empty when the strict-resident mode is off or a device step fails (the per-job paths then run as before)."""
+    ``qbin_codes_rows``) instead of one column-at-a-time binner call per (recipe, fold) job. Empty when the strict-resident mode is off or a device step fails (the per-job paths then run as before).
+    """
     try:
         if not folds or int(nbins) > 32767 or not _device_replay_enabled(int(folds[0].shape[0]), len(voted)):
             return {}
@@ -433,9 +404,8 @@ def _vote_recipe_over_folds(
             try:
                 eng_fold = np.asarray(apply_recipe(recipe, X_fold)).ravel()
             except Exception as exc:
-                # A recipe that cannot replay on a fold is not penalised here -
-                # transform()-time replay safety is a separate concern. Skip the
-                # fold; if every fold fails to replay the recipe is left admitted.
+                # A recipe that cannot replay on a fold is not penalised here - transform()-time replay safety is a separate concern. Skip the fold; if every fold fails to replay
+                # the recipe is left admitted.
                 log_throttle(
                     logger, "_fe_stability_vote.fold_replay", logging.WARNING,
                     "Stability vote: recipe '%s' failed to replay on a fold (%s: %s); skipping fold.",
@@ -472,50 +442,38 @@ def confirm_recipes_cross_fold(
     quorum: float = 0.6,
     rng: Optional[np.random.Generator] = None,
     verbose: int = 0,
-    # REJECTION-LEDGER out-param (additive): when a dict is passed, the voter
-    # records ``{eng_name -> {"passes", "evaluated", "need_eff", "src_names"}}`` for every
-    # FAILED recipe so the caller can append a per-gate rejection record with the real margin
-    # (passes vs the quorum bar) WITHOUT recomputing the vote. Pure-record; never changes which
-    # recipes fail. ``None`` (default) = legacy behaviour, no diagnostics captured.
+    # REJECTION-LEDGER out-param (additive): when a dict is passed, the voter records ``{eng_name -> {"passes", "evaluated", "need_eff", "src_names"}}`` for every
+    # FAILED recipe so the caller can append a per-gate rejection record with the real margin (passes vs the quorum bar) WITHOUT recomputing the vote. Pure-record;
+    # never changes which recipes fail. ``None`` (default) = legacy behaviour, no diagnostics captured.
     diagnostics_out: Optional[dict] = None, cv_policy: Any = None,
 ) -> set:
-    """Vote each ``unary_binary`` recipe across K held-out folds; return the
-    set of engineered names that FAILED the quorum (caller drops them).
+    """Vote each ``unary_binary`` recipe across K held-out folds; return the set of engineered names that FAILED the quorum (caller drops them).
 
     Parameters
     ----------
     recipes
-        ``{engineered_name -> EngineeredRecipe}`` (the live ``engineered_recipes``
-        dict built during the FE step). Only ``unary_binary`` recipes are voted.
+        ``{engineered_name -> EngineeredRecipe}`` (the live ``engineered_recipes`` dict built during the FE step). Only ``unary_binary`` recipes are voted.
     X
-        The (possibly augmented) fit-time frame. Must still carry every RAW
-        ``feature_names_in`` column - ``apply_recipe`` extracts source columns by
-        name. A DataFrame (pandas / polars) or ndarray (column-name lookup then
-        falls back through ``_extract_column``).
+        The (possibly augmented) fit-time frame. Must still carry every RAW ``feature_names_in`` column - ``apply_recipe`` extracts source columns by name. A DataFrame
+        (pandas / polars) or ndarray (column-name lookup then falls back through ``_extract_column``).
     y_codes
-        Discretised target codes (``classes_y`` - the SAME codes the MI sweep
-        scored against), length == n_rows.
+        Discretised target codes (``classes_y`` - the SAME codes the MI sweep scored against), length == n_rows.
     feature_names_in
-        Raw input feature names; a recipe whose ``src_names`` are all raw is
-        directly fold-replayable. Nested-engineered operands replay recursively
-        via ``apply_recipe`` and are scored with a ``None`` source-MI leg.
+        Raw input feature names; a recipe whose ``src_names`` are all raw is directly fold-replayable. Nested-engineered operands replay recursively via
+        ``apply_recipe`` and are scored with a ``None`` source-MI leg.
     nbins
-        Quantile-bin count for re-binning the held-out source operands + the
-        engineered column (matches ``quantization_nbins``).
+        Quantile-bin count for re-binning the held-out source operands + the engineered column (matches ``quantization_nbins``).
     k
         Number of folds (>= 2). Below 2 the voter is a structural no-op.
     quorum
-        Fraction of folds a recipe must clear. The pass bar is
-        ``ceil(quorum * k)`` folds. ``quorum <= 0`` admits everything (no-op);
-        values are clamped to (0, 1].
+        Fraction of folds a recipe must clear. The pass bar is ``ceil(quorum * k)`` folds. ``quorum <= 0`` admits everything (no-op); values are clamped to (0, 1].
     rng
         Reproducible fold partition; defaults to a fresh default_rng.
 
     Returns
     -------
-    Set of engineered names that did NOT clear the quorum (to be dropped). Empty
-    when voting is a no-op (k < 2, quorum <= 0, fewer than 2 unary_binary
-    recipes, or n too small to fold).
+    Set of engineered names that did NOT clear the quorum (to be dropped). Empty when voting is a no-op (k < 2, quorum <= 0, fewer than 2 unary_binary recipes, or n
+    too small to fold).
     """
 
     failed: set = set()
@@ -543,20 +501,13 @@ def confirm_recipes_cross_fold(
 
     from ._mi_greedy_cmi_fe import _quantile_bin
 
-    # TARGET ANCHOR RE-BINNING (IRON RULE / drop_redundant_raw_operands precedent,
-    # _mrmr_fit_impl.py:6603). The ``classes_y`` codes the FE sweep scored against
-    # are the SCREENING-level target binning - on a skewed regression target that
-    # is value-edge, HIGH-cardinality and HEAVILY imbalanced (e.g. 26 unequal
-    # levels for ``y=a**2/b + log(c)*sin(d)``). Scoring the held-out uplift gate
-    # with that anchor while the engineered column + source operands are re-binned
-    # equi-frequency to ``nbins`` mismatches the two MI scales: the high-cardinality
-    # target inflates the finite-sample joint-MI bias ASYMMETRICALLY (more for the
-    # 2-D engineered leg than the 1-D source legs), which collapsed the uplift ratio
-    # and DROPPED the genuine div(sqr(a),abs(b)) / mul(log(c),sin(d)) recipes (passes
-    # 1/5). Re-bin the target equi-frequency to ``nbins`` so y, the engineered column
-    # and the source operands share ONE balanced binning -> the ratio is faithful and
-    # the genuine recipes clear the quorum. Monotone re-binning of integer codes
-    # preserves the target's information ordering.
+    # TARGET ANCHOR RE-BINNING (IRON RULE / drop_redundant_raw_operands precedent, _mrmr_fit_impl.py:6603). The ``classes_y`` codes the FE sweep scored against are
+    # the SCREENING-level target binning - on a skewed regression target that is value-edge, HIGH-cardinality and HEAVILY imbalanced (e.g. 26 unequal levels for
+    # ``y=a**2/b + log(c)*sin(d)``). Scoring the held-out uplift gate with that anchor while the engineered column + source operands are re-binned equi-frequency to
+    # ``nbins`` mismatches the two MI scales: the high-cardinality target inflates the finite-sample joint-MI bias ASYMMETRICALLY (more for the 2-D engineered leg
+    # than the 1-D source legs), which collapsed the uplift ratio and DROPPED the genuine div(sqr(a),abs(b)) / mul(log(c),sin(d)) recipes (passes 1/5). Re-bin the
+    # target equi-frequency to ``nbins`` so y, the engineered column and the source operands share ONE balanced binning -> the ratio is faithful and the genuine
+    # recipes clear the quorum. Monotone re-binning of integer codes preserves the target's information ordering.
     y_codes = _quantile_bin(np.asarray(y_codes, dtype=_crit_np_dtype()), nbins=nbins)
 
     if rng is None:
@@ -576,12 +527,9 @@ def confirm_recipes_cross_fold(
         src = tuple(getattr(recipe, "src_names", ()) or ())
         src_a = src[0] if len(src) >= 1 else None
         src_b = src[1] if len(src) >= 2 else None
-        # ALTERNATIVE-ACCEPTANCE recipe detection: a recipe whose
-        # operand used the learned ``prewarp`` (or ``gate_med``) pseudo-unary was
-        # admitted in-fit via the prewarp-uplift / gate alternative path, NOT the
-        # elementary ``eng_mi > sum_marg`` gate - so it must not be voted against
-        # that bar (see ``_recipe_clears_fold``). The fit-time spec is persisted
-        # flat in ``recipe.extra`` as ``prewarp_<side>_coef`` / ``gate_med_<side>_median``.
+        # ALTERNATIVE-ACCEPTANCE recipe detection: a recipe whose operand used the learned ``prewarp`` (or ``gate_med``) pseudo-unary was admitted in-fit via the
+        # prewarp-uplift / gate alternative path, NOT the elementary ``eng_mi > sum_marg`` gate - so it must not be voted against that bar (see ``_recipe_clears_fold``).
+        # The fit-time spec is persisted flat in ``recipe.extra`` as ``prewarp_<side>_coef`` / ``gate_med_<side>_median``.
         _rx = getattr(recipe, "extra", None) or {}
         _alt_acceptance = any(
             _k in _rx for _k in (
@@ -595,8 +543,7 @@ def confirm_recipes_cross_fold(
         # No fold could be evaluated (replay failed everywhere) -> leave admitted.
         if evaluated == 0:
             continue
-        # Scale the quorum to the number of folds actually evaluated so a recipe
-        # that could not replay on a fold is not unfairly penalised.
+        # Scale the quorum to the number of folds actually evaluated so a recipe that could not replay on a fold is not unfairly penalised.
         need_eff = need if evaluated == k else _quorum_folds(q, evaluated)
         _reject_recipe_below_quorum(passes, need_eff, failed, eng_name, diagnostics_out, evaluated, src, verbose)
 

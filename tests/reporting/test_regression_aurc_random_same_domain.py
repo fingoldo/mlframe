@@ -1,9 +1,8 @@
 """Regression: the AURC random reference must integrate over the SAME coverage domain as AURC itself.
 
-``aurc`` integrates running-risk via ``np.trapezoid`` over coverage in [1/n, 1]. Pre-fix ``aurc_random`` was set to
-``full_risk`` (the integral of the constant full_risk over [0, 1]), so on random-quality scores ``aurc`` (~full_risk
-over [1/n,1] = full_risk*(1-1/n)) was biased BELOW ``aurc_random``. Post-fix the reference uses the same domain and
-the two match on random scores.
+``aurc`` integrates running-risk via ``np.trapezoid`` over coverage in [1/n, 1]. Pre-fix ``aurc_random`` was set to ``full_risk`` (the integral of the constant
+full_risk over [0, 1]), so on random-quality scores ``aurc`` (~full_risk over [1/n,1] = full_risk*(1-1/n)) was biased BELOW ``aurc_random``. Post-fix the
+reference uses the same domain and the two match on random scores.
 """
 
 import numpy as np

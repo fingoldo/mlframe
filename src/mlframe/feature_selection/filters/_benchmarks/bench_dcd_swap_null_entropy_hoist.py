@@ -1,24 +1,17 @@
 """Bench: hoist the FIXED H(Z) / H(Y,Z) entropies out of the DCD swap
-permutation-null loop (``evaluate_swap_candidate._run_member_null`` + the
-aggregate null in ``_dcd_swap.py``).
+permutation-null loop (``evaluate_swap_candidate._run_member_null`` + the aggregate null in ``_dcd_swap.py``).
 
 WHY
 ---
-Both swap permutation-null loops run B iterations that each call
-``conditional_mi(x=permuted_col, y=target, z=S_minus_anchor, entropy_cache=None)``.
-Across the B permutations ONLY the X column is shuffled -- y and z are
-byte-for-byte FIXED. ``conditional_mi`` computes
+Both swap permutation-null loops run B iterations that each call ``conditional_mi(x=permuted_col, y=target, z=S_minus_anchor, entropy_cache=None)``. Across the
+B permutations ONLY the X column is shuffled -- y and z are byte-for-byte FIXED. ``conditional_mi`` computes
 ``I(X;Y|Z) = H(X,Z) + H(Y,Z) - H(Z) - H(X,Y,Z)``. H(Z) and H(Y,Z) depend
-only on the (fixed) y and z columns, so they are IDENTICAL across all B
-permutations -- yet OLD recomputes both every iteration (entropy_cache=None,
-entropy_z=-1, entropy_yz=-1). That is 2 wasted merge_vars+entropy passes per
-permutation * B permutations per swap-null.
+only on the (fixed) y and z columns, so they are IDENTICAL across all B permutations -- yet OLD recomputes both every iteration (entropy_cache=None,
+entropy_z=-1, entropy_yz=-1). That is 2 wasted merge_vars+entropy passes per permutation * B permutations per swap-null.
 
 NEW: compute entropy_z and entropy_yz ONCE before the B-loop (from any column
-state -- the permuted column never participates in either), then pass them in
-via the ``entropy_z=`` / ``entropy_yz=`` kwargs the function already exposes.
-Bit-identical BY CONSTRUCTION: the same H(Z), H(Y,Z) values are reused; only
-H(X,Z) and H(X,Y,Z) (which genuinely change with the permuted X) are recomputed.
+state -- the permuted column never participates in either), then pass them in via the ``entropy_z=`` / ``entropy_yz=`` kwargs the function already exposes.
+Bit-identical BY CONSTRUCTION: the same H(Z), H(Y,Z) values are reused; only H(X,Z) and H(X,Y,Z) (which genuinely change with the permuted X) are recomputed.
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_dcd_swap_null_entropy_hoist.py
 """

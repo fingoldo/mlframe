@@ -1,11 +1,8 @@
-"""End-to-end: the DEFAULT ReportingConfig templates dispatch + render the
-wave-2/3 panels (NDCG_BY_QSIZE / CONFUSED_PAIRS / COVERAGE / RESID_VS_PRED /
+"""End-to-end: the DEFAULT ReportingConfig templates dispatch + render the wave-2/3 panels (NDCG_BY_QSIZE / CONFUSED_PAIRS / COVERAGE / RESID_VS_PRED /
 ERR_BY_DECILE) without an explicit per-call override.
 
-These assert the config defaults are genuinely default-ON: a default
-``ReportingConfig`` feeds its templates straight into the composer / dispatcher
-and the new panels appear, so a future revert of a default template would fail
-here -- not silently drop a panel from production reports.
+These assert the config defaults are genuinely default-ON: a default ``ReportingConfig`` feeds its templates straight into the composer / dispatcher and the new
+panels appear, so a future revert of a default template would fail here -- not silently drop a panel from production reports.
 """
 
 from __future__ import annotations
@@ -24,8 +21,7 @@ from mlframe.training.configs import ReportingConfig
 def _chart_written(directory, stem: str) -> bool:
     """Whether the PNG for ``stem`` was written, under either output layout.
 
-    Charts land in a per-format subfolder by default (``png/name.png``); this test cares that the chart was
-    PRODUCED, not which layout the run used.
+    Charts land in a per-format subfolder by default (``png/name.png``); this test cares that the chart was PRODUCED, not which layout the run used.
     """
     return (directory / "png" / f"{stem}.png").exists() or (directory / f"{stem}.png").exists()
 
@@ -61,9 +57,7 @@ def qr_inputs():
 class TestDefaultTemplatesDispatch:
     """Groups tests for: TestDefaultTemplatesDispatch."""
     def test_default_multiclass_template_emits_confused_pairs(self, mc_inputs, tmp_path):
-        """A default ReportingConfig's ``multiclass_panels`` (which now carries
-        CONFUSED_PAIRS) dispatches + renders all its tokens through the real
-        auto-dispatch path."""
+        """A default ReportingConfig's ``multiclass_panels`` (which now carries CONFUSED_PAIRS) dispatches + renders all its tokens through the real auto-dispatch path."""
         y, proba, classes = mc_inputs
         cfg = ReportingConfig()
         assert "CONFUSED_PAIRS" in cfg.multiclass_panels.split()
@@ -101,9 +95,8 @@ class TestDefaultTemplatesDispatch:
         assert _chart_written(tmp_path, "qr_quantile_panels")
 
     def test_default_quantile_template_renders_reliability_decomp_crossing(self, qr_inputs, tmp_path):
-        """R-6 end-to-end: the FULL default quantile template -- which now carries QUANTILE_RELIABILITY /
-        PINBALL_DECOMP / QUANTILE_CROSSING -- dispatches + renders through the real auto-dispatch path on a default
-        suite run. A revert that drops these from ReportingConfig.quantile_panels fails here, not silently."""
+        """R-6 end-to-end: the FULL default quantile template -- which now carries QUANTILE_RELIABILITY / PINBALL_DECOMP / QUANTILE_CROSSING -- dispatches + renders
+        through the real auto-dispatch path on a default suite run. A revert that drops these from ReportingConfig.quantile_panels fails here, not silently."""
         from mlframe.reporting.charts import compose_quantile_figure
 
         y, preds, alphas = qr_inputs
@@ -157,9 +150,8 @@ class TestDefaultTemplatesDispatch:
 
 
 class TestDefaultRegressionPanels:
-    """Default regression reporting is now THREE separate figures (compose_regression_report_figures),
-    not one combined grid -- ``ReportingConfig.regression_panels`` stays None to select that default;
-    setting it to an explicit token string opts back into the legacy single-figure behaviour."""
+    """Default regression reporting is now THREE separate figures (compose_regression_report_figures), not one combined grid -- ``ReportingConfig.regression_panels``
+    stays None to select that default; setting it to an explicit token string opts back into the legacy single-figure behaviour."""
 
     def test_default_regression_panels_config_is_none(self):
         """None is the sentinel for "use the new 3-figure split", not "no panels"."""
@@ -167,9 +159,8 @@ class TestDefaultRegressionPanels:
         assert cfg.regression_panels is None
 
     def test_default_regression_report_produces_three_figures_without_err_by_decile(self):
-        """The default report (panels_template left at its None default) renders perfplot / residuals /
-        res_dist_and_acf, each with the expected panel count, and ERR_BY_DECILE appears in none of them --
-        it was dropped from the default report per explicit user feedback ("не понимаю, выброси его")."""
+        """The default report (panels_template left at its None default) renders perfplot / residuals / res_dist_and_acf, each with the expected panel count, and
+        ERR_BY_DECILE appears in none of them -- it was dropped from the default report per explicit user feedback ("не понимаю, выброси его")."""
         from mlframe.reporting.charts import compose_regression_report_figures
         from mlframe.reporting.spec import AnnotationPanelSpec, BarPanelSpec
 
@@ -193,9 +184,8 @@ class TestDefaultRegressionPanels:
                     assert not (isinstance(panel, BarPanelSpec) and "target decile" in panel.title.lower())
 
     def test_legacy_explicit_template_still_renders_one_combined_figure(self):
-        """A caller (or a customized ReportingConfig.regression_panels) that explicitly sets a token string
-        keeps the OLD single-figure behaviour with exactly the requested panels, unaffected by the new
-        default split."""
+        """A caller (or a customized ReportingConfig.regression_panels) that explicitly sets a token string keeps the OLD single-figure behaviour with exactly the
+        requested panels, unaffected by the new default split."""
         rng = np.random.default_rng(0)
         n = 2000
         y = rng.standard_normal(n) * 5.0

@@ -1,12 +1,10 @@
 """CPX34: reused (n, p-1) conditioning-set scratch must be bit-identical to per-feature np.delete.
 
-The old _conditional_permutation_importance built X_{-j} via ``np.delete(X_arr, j, axis=1)``
-each iteration (a fresh allocation per feature). The optimization refills one reused
-C-contiguous (n, p-1) buffer with two contiguous block-copies. This must produce exactly
-the same conditioning set the estimator sees, hence bit-identical importances.
+The old _conditional_permutation_importance built X_{-j} via ``np.delete(X_arr, j, axis=1)`` each iteration (a fresh allocation per feature). The optimization
+refills one reused C-contiguous (n, p-1) buffer with two contiguous block-copies. This must produce exactly the same conditioning set the estimator sees, hence
+bit-identical importances.
 
-This test pins the buffer-build correctness directly (the np.delete equivalence) and the
-end-to-end importance identity vs a verbatim np.delete reference.
+This test pins the buffer-build correctness directly (the np.delete equivalence) and the end-to-end importance identity vs a verbatim np.delete reference.
 """
 
 import numpy as np
@@ -75,10 +73,9 @@ def _reference_cpi(model, X, y, n_repeats, random_state):
         Xj = X_arr[:, j]
         Xnotj = np.delete(X_arr, j, axis=1)
         if Xnotj.shape[1] == 0:
-            # Mirrors production's E11 wrapper: a scorer that raises on the permuted X records NaN rather
-            # than aborting the whole per-fold computation, and the mean ignores those. This branch used to
-            # keep the pre-E11 shape (bare np.mean, no try/except) and was never compared against production
-            # -- the identity test runs at p=30, so `Xnotj.shape[1] == 0` is unreachable from it.
+            # Mirrors production's E11 wrapper: a scorer that raises on the permuted X records NaN rather than aborting the whole per-fold computation, and the mean ignores
+            # those. This branch used to keep the pre-E11 shape (bare np.mean, no try/except) and was never compared against production -- the identity test runs at p=30, so
+            # `Xnotj.shape[1] == 0` is unreachable from it.
             score_losses = []
             orig_col = X_arr[:, j].copy()
             try:

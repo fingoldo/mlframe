@@ -1,8 +1,7 @@
 """Direct unit coverage for ``_screen_predictors_gate.compute_selection_gate`` (mrmr_audit_2026-07-20
 test_coverage.md #1 / edge_cases.md #1-4). Prior to this file, the gate's Miller-Madow sign, the
-running-MAX (not first-selected) relative floor, the maxT floor's use of MARGINAL (not conditional)
-MI, and the order>=2 MM-skip were only reachable transitively through a full MRMR.fit() -- this file
-pins each boundary directly.
+running-MAX (not first-selected) relative floor, the maxT floor's use of MARGINAL (not conditional) MI, and the order>=2 MM-skip were only reachable
+transitively through a full MRMR.fit() -- this file pins each boundary directly.
 """
 
 from __future__ import annotations
@@ -88,14 +87,12 @@ class TestJointsSkipMillerMadowCorrection:
 
 
 class TestRelativeFloorUsesRunningMax:
-    """The relative floor must use the MAX corrected gain over already-selected predictors, not
-    just the FIRST-selected one -- a cardinality-inflated first pick's MM-collapsed gain would set
-    too low a floor if only the first were used."""
+    """The relative floor must use the MAX corrected gain over already-selected predictors, not just the FIRST-selected one -- a cardinality-inflated first pick's
+    MM-collapsed gain would set too low a floor if only the first were used."""
 
     def test_relative_floor_uses_max_not_first(self):
         """Regression: first-selected predictor has a LOW corrected gain (was cardinality-inflated
-        raw), a LATER-selected predictor has a HIGHER corrected gain. The relative floor must be
-        derived from the later (max), not the first."""
+        raw), a LATER-selected predictor has a HIGHER corrected gain. The relative floor must be derived from the later (max), not the first."""
         predictors = [
             {"gain": 0.328, "indices": (0,)},  # high-cardinality: heavily MM-corrected down
             {"gain": 0.187, "indices": (1,)},  # low-cardinality: barely corrected, corrected > first's
@@ -135,9 +132,8 @@ class TestMaxTFloorUsesMarginalNotConditionalMi:
     (possibly conditioning-bias-inflated) Fleuret conditional gain passed as best_gain."""
 
     def test_high_conditional_gain_low_marginal_mi_fails_fdr_floor(self):
-        """A candidate whose conditional gain clears the abs/rel floors but whose cached MARGINAL
-        MI is below the maxT floor must be REJECTED -- proving the floor reads cached_MIs, not
-        best_gain."""
+        """A candidate whose conditional gain clears the abs/rel floors but whose cached MARGINAL MI is below the maxT floor must be REJECTED -- proving the floor reads
+        cached_MIs, not best_gain."""
         fdr_floor = 0.05
         passes, _corrected = _gate(
             best_candidate=(0,),
@@ -153,8 +149,7 @@ class TestMaxTFloorUsesMarginalNotConditionalMi:
         )
 
     def test_high_marginal_mi_passes_fdr_floor_even_with_moderate_conditional_gain(self):
-        """The mirror case: marginal MI clears the floor -> passes, confirming the floor genuinely
-        reads the marginal value rather than always failing."""
+        """The mirror case: marginal MI clears the floor -> passes, confirming the floor genuinely reads the marginal value rather than always failing."""
         fdr_floor = 0.05
         passes, _corrected = _gate(
             best_candidate=(0,),
@@ -167,8 +162,7 @@ class TestMaxTFloorUsesMarginalNotConditionalMi:
         assert passes
 
     def test_fdr_floor_is_noop_for_joints(self):
-        """The maxT floor only applies to order-1 single candidates; a 2-way joint must never be
-        gated by it (per the function's own documented contract)."""
+        """The maxT floor only applies to order-1 single candidates; a 2-way joint must never be gated by it (per the function's own documented contract)."""
         passes, _corrected = _gate(
             interactions_order=2,
             best_candidate=(0, 1),

@@ -76,7 +76,8 @@ def test_permuted_labels_uses_the_narrowest_integer_type_and_reads_the_rows_as_d
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_sorted_order_joint_equals_the_reference_on_every_row(n_classes, rows, seed):
     """With every row evaluated and the tree's labels equal to the screen's codes, the joint is counted in one pass over the sorted values; the null MI must still be bit-equal to the
-    reference, for continuous columns with and without ties, in the analytic regime and with the sampled root test, next to the row-subsample case that takes the code path."""
+    reference, for continuous columns with and without ties, in the analytic regime and with the sampled root test, next to the row-subsample case that takes the code path.
+    """
     common, y, perms = _inputs(5000, 6, 2, 10, n_classes, seed=100 + seed)
     if rows == "all":
         common["eval_rows"] = np.arange(5000, dtype=np.int64)

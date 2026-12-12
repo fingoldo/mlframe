@@ -1,63 +1,41 @@
 """Selection-bias-aware learning for "positives are heavily over-observed" data.
 
 Use case (the one that prompted this module):
-- You have ground-truth positives from a source that mostly only surfaces
-  positives (e.g. a marketplace that only lists hired jobs).
-- For most periods the dataset is positive-only -- non-positives are
-  systematically MISSING because you never observed them.
-- For a SUBSET of periods you have full labels (you scraped *all* rows
-  including unhired ones during a 1-month window).
-- A naive classifier on the combined data sees P(y=1) ~= 95% in train,
-  predicts ~95% on everything, and gets blown out on TEST when the
-  true prior is ~40%.
+- You have ground-truth positives from a source that mostly only surfaces positives (e.g. a marketplace that only lists hired jobs).
+- For most periods the dataset is positive-only -- non-positives are systematically MISSING because you never observed them.
+- For a SUBSET of periods you have full labels (you scraped *all* rows including unhired ones during a 1-month window).
+- A naive classifier on the combined data sees P(y=1) ~= 95% in train, predicts ~95% on everything, and gets blown out on TEST when the true prior is ~40%.
 
-This module ships three strategies, picked via the ``strategy`` kwarg
-on :class:`PULearningWrapper`:
+This module ships three strategies, picked via the ``strategy`` kwarg on :class:`PULearningWrapper`:
 
-1. ``"unbiased_only"`` -- train the base classifier on the unbiased
-   subset only. Simplest and best calibration when the unbiased subset
-   is reasonably sized (>1k positive samples). Ignores biased data
-   entirely. Works because the unbiased subset is a clean i.i.d.
-   sample of the true population.
+1. ``"unbiased_only"`` -- train the base classifier on the unbiased subset only. Simplest and best calibration when the unbiased subset is reasonably sized (>1k
+   positive samples). Ignores biased data entirely. Works because the unbiased subset is a clean i.i.d. sample of the true population.
 
-2. ``"prior_shift_correction"`` -- train on the full data normally,
-   then apply Saerens-Latinne-Decaestecker (2002) prior-shift
+2. ``"prior_shift_correction"`` -- train on the full data normally, then apply Saerens-Latinne-Decaestecker (2002) prior-shift
    correction at inference time:
    ``P_target(y=1|x) ∝ P_train(y=1|x) * (P_target(y)/P_train(y))``.
-   Uses the full dataset for discrimination (so AUC tends to be
-   highest) and corrects for the marginal-prior shift between train
+   Uses the full dataset for discrimination (so AUC tends to be highest) and corrects for the marginal-prior shift between train
    and target distributions. Assumes P(x|y) is the same in biased and
-   unbiased periods (no covariate drift), which is reasonable when
-   the bias is a label-selection mechanism and not a feature-distribution
-   shift.
+   unbiased periods (no covariate drift), which is reasonable when the bias is a label-selection mechanism and not a feature-distribution shift.
 
 3. ``"elkan_noto"`` -- Elkan & Noto (KDD 2008) PU classifier. Trains a
    proxy ``g(x) = P(s=1|x)`` with balanced sample weights (mandatory
    when s is severely skewed, which is the typical case here),
    estimates ``c = P(s=1|y=1)`` from the unbiased positives, and
-   recovers ``f(x) = clip(g(x)/c, 0, 1)``. Theoretically elegant; in
-   practice often beaten by the simpler strategies when the unbiased
-   subset is small.
+   recovers ``f(x) = clip(g(x)/c, 0, 1)``. Theoretically elegant; in practice often beaten by the simpler strategies when the unbiased subset is small.
 
-Default is ``"auto"``: chooses ``unbiased_only`` if the unbiased subset
-has >= 2 x ``min_unbiased_positives`` rows on each class, otherwise
-falls back to ``prior_shift_correction``.
+Default is ``"auto"``: chooses ``unbiased_only`` if the unbiased subset has >= 2 x ``min_unbiased_positives`` rows on each class, otherwise falls back to
+``prior_shift_correction``.
 
-Naive importance-weighting (downweight biased positives by
-``true_prior / observed_pos_rate``) is intentionally NOT shipped: when
-biased data is positive-only (the common case), the effective weighted
-prior remains near ~0.9 even with the "correct" weight, because the
-denominator (sum of weights x P(y=1)) is dominated by biased y=1 rows.
-Saerens prior-shift correction is the inference-time-equivalent fix
-that actually achieves target prior recovery.
+Naive importance-weighting (downweight biased positives by ``true_prior / observed_pos_rate``) is intentionally NOT shipped: when biased data is positive-only
+(the common case), the effective weighted prior remains near ~0.9 even with the "correct" weight, because the denominator (sum of weights x P(y=1)) is dominated
+by biased y=1 rows. Saerens prior-shift correction is the inference-time-equivalent fix that actually achieves target prior recovery.
 
 References:
-    Elkan, C. and Noto, K. (2008). "Learning Classifiers from Only
-    Positive and Unlabeled Data." KDD 2008.
+    Elkan, C. and Noto, K. (2008). "Learning Classifiers from Only Positive and Unlabeled Data." KDD 2008.
 
-    Saerens, M., Latinne, P., Decaestecker, C. (2002). "Adjusting the
-    outputs of a classifier to new a priori probabilities: a simple
-    procedure." Neural Computation 14(1).
+    Saerens, M., Latinne, P., Decaestecker, C. (2002). "Adjusting the outputs of a classifier to new a priori probabilities: a simple procedure." Neural Computation
+    14(1).
 
 Public surface:
 - PULearningWrapper -- sklearn-style wrapper with the three strategies.
@@ -90,14 +68,10 @@ def estimate_c_from_unbiased_positives(
     ----------
     proxy_probs : ndarray
         ``g(x) = P(s=1|x)`` evaluated on rows where the TRUE label is 1
-        (typically the unbiased-period positives). For Elkan-Noto's
-        constant-c assumption to hold these should be a clean random
-        sample of the positive class.
+        (typically the unbiased-period positives). For Elkan-Noto's constant-c assumption to hold these should be a clean random sample of the positive class.
     method : {"mean_unbiased_pos", "max_unbiased_pos", "median_unbiased_pos"}
-        Aggregation rule. Mean (default) is the lowest-variance estimator
-        but biased toward 0 if the proxy is noisy. Max is the original
-        Elkan-Noto Method 2 -- robust to label noise on negatives but
-        very high variance. Median is a compromise.
+        Aggregation rule. Mean (default) is the lowest-variance estimator but biased toward 0 if the proxy is noisy. Max is the original Elkan-Noto Method 2 -- robust
+        to label noise on negatives but very high variance. Median is a compromise.
 
     Returns
     -------
@@ -119,43 +93,30 @@ def estimate_c_from_unbiased_positives(
 class PULearningWrapper(ClassifierMixin, BaseEstimator):
     """Selection-bias-aware classifier for positive-mostly training data.
 
-    Wraps a sklearn-compatible binary classifier and trains it under one
-    of three strategies that correct for "positives are heavily
-    over-observed" selection bias. See the module docstring for the
-    full explanation of when each strategy is the right pick.
+    Wraps a sklearn-compatible binary classifier and trains it under one of three strategies that correct for "positives are heavily over-observed" selection bias.
+    See the module docstring for the full explanation of when each strategy is the right pick.
 
     Parameters
     ----------
     base_estimator : sklearn-like classifier
-        Anything with ``fit(X, y, [sample_weight=...])``,
-        ``predict_proba(X) -> (N, 2)``, and ``classes_``. Tested with
-        sklearn LR, HGB, XGB, LGB, CB.
+        Anything with ``fit(X, y, [sample_weight=...])``, ``predict_proba(X) -> (N, 2)``, and ``classes_``. Tested with sklearn LR, HGB, XGB, LGB, CB.
     strategy : {"auto", "unbiased_only", "prior_shift_correction", "elkan_noto"}
-        See module docstring. Default ``"auto"`` picks based on the
-        size of the unbiased subset.
+        See module docstring. Default ``"auto"`` picks based on the size of the unbiased subset.
     true_prior : float, optional
-        True population P(y=1). Used by ``prior_shift_correction`` as
-        the target marginal at inference time. If ``None``, estimated
-        from the unbiased subset's positive rate (assumes unbiased
-        subset is representative of the target population).
+        True population P(y=1). Used by ``prior_shift_correction`` as the target marginal at inference time. If ``None``, estimated from the unbiased subset's positive
+        rate (assumes unbiased subset is representative of the target population).
     c_estimation_method : {"mean_unbiased_pos", "max_unbiased_pos", "median_unbiased_pos"}
-        Used only for ``elkan_noto``. Default
-        ``"mean_unbiased_pos"`` is lowest-variance.
+        Used only for ``elkan_noto``. Default ``"mean_unbiased_pos"`` is lowest-variance.
     min_c_warn : float, default 0.05
         For ``elkan_noto``: warn when estimated c falls below this.
     min_unbiased_positives : int, default 50
-        Minimum truly-positive unbiased samples required to fit. Below
-        this any of the three strategies is unreliable; ``fit`` raises.
+        Minimum truly-positive unbiased samples required to fit. Below this any of the three strategies is unreliable; ``fit`` raises.
     balance_proxy : bool, default True
-        For ``elkan_noto``: balance s=0 vs s=1 via sample_weight when
-        training the proxy. Mandatory in the typical regime where s is
-        severely skewed (s=1 ≫ s=0). Disable only if the base
-        estimator handles imbalance natively (e.g. CB
-        ``auto_class_weights='Balanced'``).
+        For ``elkan_noto``: balance s=0 vs s=1 via sample_weight when training the proxy. Mandatory in the typical regime where s is severely skewed (s=1 ≫ s=0).
+        Disable only if the base estimator handles imbalance natively (e.g. CB ``auto_class_weights='Balanced'``).
     auto_strategy_unbiased_count_threshold : int, default 1000
-        For ``strategy="auto"``: use ``unbiased_only`` if the unbiased
-        subset has at least this many positive AND this many negative
-        samples; else fall back to ``prior_shift_correction``.
+        For ``strategy="auto"``: use ``unbiased_only`` if the unbiased subset has at least this many positive AND this many negative samples; else fall back to
+        ``prior_shift_correction``.
     c_holdout_fraction : float, default 0.2
         For ``elkan_noto``: fraction of the unbiased positives held OUT of the proxy fit and used only to estimate ``c`` (Elkan & Noto
         2008 call for held-out positives; in-sample ``g(x)`` of a flexible model is pushed to 1 and inflates ``c``). ``0`` disables the
@@ -166,14 +127,11 @@ class PULearningWrapper(ClassifierMixin, BaseEstimator):
     strategy_ : str
         The strategy actually used (resolved from ``"auto"``).
     base_estimator_ : fitted classifier
-        The underlying classifier. For ``elkan_noto`` this predicts s;
-        for the other strategies it predicts y directly.
+        The underlying classifier. For ``elkan_noto`` this predicts s; for the other strategies it predicts y directly.
     c_ : float, optional
         Estimated ``P(s=1|y=1)``. Only set for ``elkan_noto``.
     train_prior_ : float, optional
-        Observed positive rate in the full training set. Only set for
-        ``prior_shift_correction`` (used by Saerens correction at
-        inference time).
+        Observed positive rate in the full training set. Only set for ``prior_shift_correction`` (used by Saerens correction at inference time).
     estimated_prior_ : float
         Implied / target population P(y=1). Useful for sanity-checking.
     classes_ : ndarray
@@ -216,15 +174,10 @@ class PULearningWrapper(ClassifierMixin, BaseEstimator):
         X : array-like or DataFrame
             Feature matrix. Forwarded to the base estimator as-is.
         y : ndarray of shape (n_samples,)
-            Observed labels. In biased periods (``is_unbiased=False``)
-            every observed row is positive, so y must be 1. In unbiased
-            periods, y is the TRUE label (0 or 1).
+            Observed labels. In biased periods (``is_unbiased=False``) every observed row is positive, so y must be 1. In unbiased periods, y is the TRUE label (0 or 1).
         is_unbiased : ndarray of bool, shape (n_samples,), optional
-            True for rows from a period where both classes were observed
-            (so y is reliable). False for biased / positive-only rows.
-            Accepted positionally so sklearn's ``clone() + fit(X, y, ub)``
-            chain works without requiring keyword routing. Missing /
-            ``None`` raises a clear ValueError - it has no sane default.
+            True for rows from a period where both classes were observed (so y is reliable). False for biased / positive-only rows. Accepted positionally so sklearn's
+            ``clone() + fit(X, y, ub)`` chain works without requiring keyword routing. Missing / ``None`` raises a clear ValueError - it has no sane default.
         **fit_params
             Forwarded to ``base_estimator.fit``.
         """
@@ -381,11 +334,8 @@ class PULearningWrapper(ClassifierMixin, BaseEstimator):
                     "unbiased negative). Found none -- switch to "
                     "unbiased_only or check is_unbiased flag."
                 )
-            # float64 throughout: 1.0/n1 for large n (>= 2**24) loses precision
-            # in float32 and the per-class balance multiplier compounds the
-            # rounding error. Most sklearn estimators internally coerce
-            # sample_weight to float64 anyway, so producing float32 here only
-            # paid the rounding cost without saving downstream work.
+            # float64 throughout: 1.0/n1 for large n (>= 2**24) loses precision in float32 and the per-class balance multiplier compounds the rounding error. Most sklearn
+            # estimators internally coerce sample_weight to float64 anyway, so producing float32 here only paid the rounding cost without saving downstream work.
             sample_weight = np.where(s == 1, 1.0 / n1, 1.0 / n0).astype(np.float64)
             sample_weight *= n0 + n1  # rescale for numerical stability
         else:

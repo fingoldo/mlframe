@@ -30,14 +30,10 @@ logger = logging.getLogger(__name__)
 def _model_fit_accepts_sample_weight(model: Any) -> bool:
     """True when ``model.fit`` declares ``sample_weight`` (or accepts ``**kwargs``).
 
-    Used to signature-GATE the optional ``sample_weight`` pass-through instead of
-    the old catch-all ``except TypeError`` retry. The retry pattern was wrong: a
-    ``TypeError`` raised DEEP inside a fit that *does* accept ``sample_weight`` (a
-    bad dtype, a shape mismatch, a downstream library bug) was mis-attributed to
-    "no sample_weight support" and the model was silently re-fit UNWEIGHTED --
-    dropping the weighting the caller asked for AND hiding the real error. Gating
-    on the declared signature swallows only the genuine "this fit has no
-    sample_weight parameter" case and lets every real error propagate.
+    Used to signature-GATE the optional ``sample_weight`` pass-through instead of the old catch-all ``except TypeError`` retry. The retry pattern was wrong: a
+    ``TypeError`` raised DEEP inside a fit that *does* accept ``sample_weight`` (a bad dtype, a shape mismatch, a downstream library bug) was mis-attributed to "no
+    sample_weight support" and the model was silently re-fit UNWEIGHTED -- dropping the weighting the caller asked for AND hiding the real error. Gating on the
+    declared signature swallows only the genuine "this fit has no sample_weight parameter" case and lets every real error propagate.
     """
     import inspect
 
@@ -51,8 +47,7 @@ def _model_fit_accepts_sample_weight(model: Any) -> bool:
     try:
         params = inspect.signature(fit_fn).parameters
     except (ValueError, TypeError) as _exc:
-        # Un-introspectable (builtin / C-extension): be permissive so we never
-        # silently drop weighting; a real "no such param" TypeError then surfaces.
+        # Un-introspectable (builtin / C-extension): be permissive so we never silently drop weighting; a real "no such param" TypeError then surfaces.
         logger.debug("_model_fit_accepts_sample_weight fell back to its default after %s", type(_exc).__name__)
         return True
     if "sample_weight" in params:
@@ -86,19 +81,14 @@ def subset_to_fit_columns(X: Any, pp: Any) -> Any:
 
 
 def _inner_has_predict_quantile(shim: "PrePipelinePredictShim") -> bool:
-    """``available_if`` predicate: expose ``shim.predict_quantile`` only when the
-    nested member can actually produce quantiles.
+    """``available_if`` predicate: expose ``shim.predict_quantile`` only when the nested member can actually produce quantiles.
 
-    The nested member is the ``estimator_`` forwarded from a
-    ``CompositeTargetEstimator`` (its inner quantile regressor) when one is
-    present, otherwise ``self.model`` directly. Probing ``estimator_`` first
-    matters because a quantile-capable ``CompositeTargetEstimator`` exposes
-    ``predict_quantile`` on the wrapper, not on its raw inner.
+    The nested member is the ``estimator_`` forwarded from a ``CompositeTargetEstimator`` (its inner quantile regressor) when one is present, otherwise
+    ``self.model`` directly. Probing ``estimator_`` first matters because a quantile-capable ``CompositeTargetEstimator`` exposes ``predict_quantile`` on the
+    wrapper, not on its raw inner.
 
-    Keeping this conditional (rather than always defining the method) keeps
-    ``hasattr(shim, "predict_quantile")`` honest: callers that duck-type the
-    quantile capability (e.g. ``predict_quantile_ensemble``) get a truthful
-    answer instead of a method that always raises.
+    Keeping this conditional (rather than always defining the method) keeps ``hasattr(shim, "predict_quantile")`` honest: callers that duck-type the quantile
+    capability (e.g. ``predict_quantile_ensemble``) get a truthful answer instead of a method that always raises.
     """
     model = shim.model
     if model is None:
@@ -137,12 +127,9 @@ class PrePipelinePredictShim(BaseEstimator):
             pp = self.pre_pipeline
             return memo_transform(pp, X, lambda: pp.transform(subset_to_fit_columns(X, pp)))
         except Exception as exc:
-            # NEVER fall back to the untransformed X: a fitted pre_pipeline
-            # (StandardScaler / SimpleImputer / ...) means the inner was
-            # trained on SCALED features, so feeding it raw X silently
-            # produces garbage whenever raw X is shape-compatible (the
-            # common case for linear / MLP tiers inside the NNLS stack).
-            # Raise loudly with context instead of masking the failure.
+            # NEVER fall back to the untransformed X: a fitted pre_pipeline (StandardScaler / SimpleImputer / ...) means the inner was trained on SCALED features, so feeding
+            # it raw X silently produces garbage whenever raw X is shape-compatible (the common case for linear / MLP tiers inside the NNLS stack). Raise loudly with context
+            # instead of masking the failure.
             raise RuntimeError(
                 f"PrePipelinePredictShim({self.name}): pre_pipeline.transform "
                 f"failed; refusing to feed untransformed X to the inner "
@@ -152,13 +139,10 @@ class PrePipelinePredictShim(BaseEstimator):
     def fit(self, X: Any, y: Any, sample_weight: Any = None, **kwargs: Any) -> "PrePipelinePredictShim":
         """Fit ``model`` on ``pre_pipeline``-transformed ``X`` (the pipeline itself is treated as already-fit and never re-fit here)."""
         X_in = self._transform(X)
-        # Signature-gate sample_weight rather than an ``except TypeError`` retry.
-        # The retry mis-attributed a TypeError raised DEEP inside a weight-AWARE
-        # inner fit (e.g. a downstream dtype/shape bug) to "no sample_weight
-        # support" and silently re-fit UNWEIGHTED, dropping the weighting and
-        # hiding the real error. ``has_fit_parameter`` is the canonical check and
-        # also resolves metadata-routed / delegated inners; a genuine inner
-        # TypeError now propagates instead of triggering an unweighted retry.
+        # Signature-gate sample_weight rather than an ``except TypeError`` retry. The retry mis-attributed a TypeError raised DEEP inside a weight-AWARE inner fit (e.g. a
+        # downstream dtype/shape bug) to "no sample_weight support" and silently re-fit UNWEIGHTED, dropping the weighting and hiding the real error.
+        # ``has_fit_parameter`` is the canonical check and also resolves metadata-routed / delegated inners; a genuine inner TypeError now propagates instead of
+        # triggering an unweighted retry.
         if sample_weight is not None and _model_fit_accepts_sample_weight(self.model):
             self.model.fit(X_in, y, sample_weight=sample_weight, **kwargs)
         else:
@@ -187,28 +171,22 @@ class PrePipelinePredictShim(BaseEstimator):
         check_is_fitted(self)
         if self._routes_to_composite():
             return self._composite_call("predict", X)
-        # Tree-tier components carry no pre_pipeline (docstring above), so ``self.model`` -- not just
-        # ``pre_pipeline`` -- can see a superset of its own fit-time columns (e.g. row-wise extension
-        # columns added to the frame after this model was fit). Subset to the model's OWN
-        # ``feature_names_in_`` too, same rationale as ``_transform``.
+        # Tree-tier components carry no pre_pipeline (docstring above), so ``self.model`` -- not just ``pre_pipeline`` -- can see a superset of its own fit-time columns
+        # (e.g. row-wise extension columns added to the frame after this model was fit). Subset to the model's OWN ``feature_names_in_`` too, same rationale as
+        # ``_transform``.
         return self.model.predict(subset_to_fit_columns(self._transform(X), self.model))
 
     @available_if(_inner_has_predict_quantile)
     def predict_quantile(self, X: Any, alpha: Any = 0.5) -> Any:
         """Quantile prediction routed through the fitted ``pre_pipeline``.
 
-        Delegates to ``model.predict_quantile`` (the quantile-capable nested
-        member -- typically a ``CompositeTargetEstimator`` or a CatBoost /
-        LightGBM / sklearn quantile regressor) after transforming ``X`` so the
-        quantile component sees the same SCALED features the inner was trained
-        on -- identical routing to :meth:`predict`. ``alpha`` may be a scalar
-        (returns ``(n_samples,)``) or array-like of K levels (returns
-        ``(n_samples, K)``), matching the inner's contract.
+        Delegates to ``model.predict_quantile`` (the quantile-capable nested member -- typically a ``CompositeTargetEstimator`` or a CatBoost / LightGBM / sklearn
+        quantile regressor) after transforming ``X`` so the quantile component sees the same SCALED features the inner was trained on -- identical routing to
+        :meth:`predict`. ``alpha`` may be a scalar (returns ``(n_samples,)``) or array-like of K levels (returns ``(n_samples, K)``), matching the inner's contract.
 
         Only present when the nested member supports quantiles (gated by
         :func:`_inner_has_predict_quantile` via ``available_if``); otherwise the
-        attribute does not exist so ``hasattr(shim, "predict_quantile")`` is
-        ``False`` and duck-typing callers route around it.
+        attribute does not exist so ``hasattr(shim, "predict_quantile")`` is ``False`` and duck-typing callers route around it.
         """
         if self._routes_to_composite():
             return self._composite_call("predict_quantile", X, alpha)
@@ -217,12 +195,9 @@ class PrePipelinePredictShim(BaseEstimator):
     def __sklearn_is_fitted__(self) -> bool:
         """Report the REAL fit state for ``sklearn.check_is_fitted``.
 
-        The shim is fitted iff its inner ``model`` is fitted -- either because
-        ``shim.fit`` ran (``_shim_fitted``) or because a pre-fitted inner was
-        wrapped (the cross-target ensemble wraps already-trained components and
-        calls ``predict`` without re-calling ``shim.fit``). Defining this hook
-        stops ``check_is_fitted`` from falling back to scanning the always-present
-        ``estimator_`` property, which made an UNFITTED shim look fitted (E19).
+        The shim is fitted iff its inner ``model`` is fitted -- either because ``shim.fit`` ran (``_shim_fitted``) or because a pre-fitted inner was wrapped (the
+        cross-target ensemble wraps already-trained components and calls ``predict`` without re-calling ``shim.fit``). Defining this hook stops ``check_is_fitted`` from
+        falling back to scanning the always-present ``estimator_`` property, which made an UNFITTED shim look fitted (E19).
         """
         if getattr(self, "_shim_fitted", False):
             return True
@@ -236,10 +211,8 @@ class PrePipelinePredictShim(BaseEstimator):
             log_throttle(logger, "post_shim.__sklearn_is_fitted__", logging.WARNING, "__sklearn_is_fitted__ fell back to its default after %s", type(_exc).__name__)
             return False
         except (TypeError, ValueError) as _exc:
-            # Inner does not follow the sklearn fitted-attribute convention
-            # (no trailing-underscore attrs, not a BaseEstimator). Fall back to
-            # the explicit flag: if shim.fit never ran and the inner exposes no
-            # detectable fitted state, treat the shim as unfitted.
+            # Inner does not follow the sklearn fitted-attribute convention (no trailing-underscore attrs, not a BaseEstimator). Fall back to the explicit flag: if shim.fit
+            # never ran and the inner exposes no detectable fitted state, treat the shim as unfitted.
             logger.debug("__sklearn_is_fitted__ fell back to its default after %s", type(_exc).__name__)
             return False
 

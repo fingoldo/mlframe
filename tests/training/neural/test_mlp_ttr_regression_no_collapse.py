@@ -5,37 +5,25 @@ Context: a 4M-row TVT regression run with mlp + linear in the suite produced
   Linear  MAE= 7.89  RMSE=11.63  R2= 1.00   (Ridge, perfect)
   MLP     MAE=1408.88 RMSE=1547.75 R2=-4.75 (catastrophic collapse)
 
-Scatter plot showed MLP predictions tightly clustered at ~10000-10100 while
-true values spanned 10000-13000 (a "constant-bias" failure mode). val_MSE
-during training was 0.0602 (excellent on val), but test catastrophically
-diverged. Root cause: ``MLPTorchModel`` default ``use_layernorm=True``
-applies LayerNorm to the input features per-row, which destroys the
-inter-row absolute-scale signal that the upstream pre-pipeline's
-``StandardScaler`` carefully created. With a short time budget + group-
-aware split + strong auto-regressive target signal (y ~= TVT_prev), the
-MLP collapses to its final-layer bias and outputs near-constant
-predictions.
+Scatter plot showed MLP predictions tightly clustered at ~10000-10100 while true values spanned 10000-13000 (a "constant-bias" failure mode). val_MSE during
+training was 0.0602 (excellent on val), but test catastrophically diverged. Root cause: ``MLPTorchModel`` default ``use_layernorm=True`` applies LayerNorm to
+the input features per-row, which destroys the inter-row absolute-scale signal that the upstream pre-pipeline's ``StandardScaler`` carefully created. With a
+short time budget + group-aware split + strong auto-regressive target signal (y ~= TVT_prev), the MLP collapses to its final-layer bias and outputs
+near-constant predictions.
 
-Fix landed in trainer.py: ``use_layernorm=False`` in the suite-level
-``mlp_network_params`` default. Users wanting LN can opt in via
+Fix landed in trainer.py: ``use_layernorm=False`` in the suite-level ``mlp_network_params`` default. Users wanting LN can opt in via
 ``mlp_kwargs["network_params"]["use_layernorm"]=True``.
 
 These tests:
 
-1. ``test_mlp_ttr_no_collapse_on_autoregressive_data`` - MLP on synthetic
-   group-split data with near-perfect AR signal must produce predictions
-   with std >= 0.5 * y_std AND test R^2 >= 0.5. Pre-fix this failed with
-   the default LayerNorm path; post-fix it passes consistently.
+1. ``test_mlp_ttr_no_collapse_on_autoregressive_data`` - MLP on synthetic group-split data with near-perfect AR signal must produce predictions with std >=
+   0.5 * y_std AND test R^2 >= 0.5. Pre-fix this failed with the default LayerNorm path; post-fix it passes consistently.
 
-2. ``test_regression_collapse_sensor_fires`` - the sensor in
-   ``_reporting.py`` must emit a HARD WARNING when a model returns
-   collapsed predictions. We simulate this by constructing a stub with
-   constant predictions and verifying the warning text mentions
-   ``regression-collapse-sensor`` and the actionable fix hint.
+2. ``test_regression_collapse_sensor_fires`` - the sensor in ``_reporting.py`` must emit a HARD WARNING when a model returns collapsed predictions. We simulate
+   this by constructing a stub with constant predictions and verifying the warning text mentions ``regression-collapse-sensor`` and the actionable fix hint.
 
-3. ``test_mlp_default_use_layernorm_is_false`` - structural assertion
-   that the suite-level MLP construction passes ``use_layernorm=False``
-   so a silent default flip back to True would trip the gate.
+3. ``test_mlp_default_use_layernorm_is_false`` - structural assertion that the suite-level MLP construction passes ``use_layernorm=False`` so a silent default
+   flip back to True would trip the gate.
 """
 
 from __future__ import annotations
@@ -52,9 +40,8 @@ import pytest
 def _ar_group_split_data():
     """Synthetic auto-regressive target with group structure.
 
-    Mirrors the production TVT setup at small scale: 100 wells x 200 rows,
-    y near-perfect linear in TVT_prev, group-aware split. Pre-fix this
-    fixture's MLP test fails with R^2 < 0; post-fix passes.
+    Mirrors the production TVT setup at small scale: 100 wells x 200 rows, y near-perfect linear in TVT_prev, group-aware split. Pre-fix this fixture's MLP test
+    fails with R^2 < 0; post-fix passes.
     """
     from sklearn.model_selection import GroupShuffleSplit
     from sklearn.preprocessing import StandardScaler
@@ -94,11 +81,8 @@ def _ar_group_split_data():
 
 
 def test_mlp_ttr_no_collapse_on_autoregressive_data(_ar_group_split_data):
-    """MLP+TTR must NOT collapse to near-constant predictions on a near-
-    perfect AR target with group-aware split. Pre-2026-05-21 the default
-    ``use_layernorm=True`` collapsed predictions to a tight cluster on
-    test (std < 0.1 * y_std, R^2 < 0); post-fix predictions track y
-    closely enough to beat the constant-mean baseline.
+    """MLP+TTR must NOT collapse to near-constant predictions on a near-perfect AR target with group-aware split. Pre-2026-05-21 the default ``use_layernorm=True``
+    collapsed predictions to a tight cluster on test (std < 0.1 * y_std, R^2 < 0); post-fix predictions track y closely enough to beat the constant-mean baseline.
     """
     pytest.importorskip("lightning.pytorch")
     pytest.importorskip("torch")
@@ -171,11 +155,8 @@ def test_mlp_ttr_no_collapse_on_autoregressive_data(_ar_group_split_data):
     y_std = float(np.std(y_te))
     r2 = float(r2_score(y_te, y_pred))
 
-    # The post-fix MLP gets R^2 ~ 0.98 on this fixture. The collapse mode
-    # (pre-fix) gives R^2 < 0 with pred_std < 0.1 * y_std. Floor of 0.5
-    # is loose enough to absorb run-to-run noise (different lightning
-    # callback orderings, optimiser seed drift) without missing a
-    # regression to the collapse mode.
+    # The post-fix MLP gets R^2 ~ 0.98 on this fixture. The collapse mode (pre-fix) gives R^2 < 0 with pred_std < 0.1 * y_std. Floor of 0.5 is loose enough to absorb
+    # run-to-run noise (different lightning callback orderings, optimiser seed drift) without missing a regression to the collapse mode.
     assert pred_std >= 0.5 * y_std, (
         f"predictions collapsed: pred_std={pred_std:.1f} "
         f"({100 * pred_std / y_std:.1f}% of y_std={y_std:.1f}). "
@@ -191,16 +172,14 @@ def test_mlp_ttr_no_collapse_on_autoregressive_data(_ar_group_split_data):
 
 
 def test_regression_collapse_sensor_fires(caplog):
-    """The sensor in ``report_regression_model_perf`` must emit a HARD
-    WARNING when predictions are collapsed (low std + R^2 < 0). Simulate
-    by passing a near-constant ``preds`` array."""
+    """The sensor in ``report_regression_model_perf`` must emit a HARD WARNING when predictions are collapsed (low std + R^2 < 0). Simulate by passing a near-constant
+    ``preds`` array."""
     from mlframe.training.reporting._reporting import report_regression_model_perf
 
     rng = np.random.default_rng(42)
     n = 200
     targets = rng.normal(11500, 645, n).astype(np.float32)
-    # Collapsed predictions: constant ~10050 with tiny jitter (matches
-    # the TVT production scatter pattern: pred_std ~ 0.17 * y_std).
+    # Collapsed predictions: constant ~10050 with tiny jitter (matches the TVT production scatter pattern: pred_std ~ 0.17 * y_std).
     preds = (10050 + rng.normal(0, 5, n)).astype(np.float32)
 
     caplog.clear()
@@ -217,22 +196,17 @@ def test_regression_collapse_sensor_fires(caplog):
         )
     msgs = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
     assert any("regression-collapse-sensor" in m for m in msgs), f"Expected `[regression-collapse-sensor] ...` WARNING; got: {msgs}"
-    # The sensor warning must include an actionable mitigation hint -- the
-    # current message lists (a) composite-target discovery, (b) tree booster,
+    # The sensor warning must include an actionable mitigation hint -- the current message lists (a) composite-target discovery, (b) tree booster,
     # (c) group-aware split verification, so accept any of those keywords.
-    # Pre-2026-05-22 the hint was "use_layernorm"; the rewrite swapped to a
-    # more comprehensive set rooted in the actual production failure mode
-    # (group-aware split + feature distribution shift drives the collapse,
-    # NOT a missing layernorm).
+    # Pre-2026-05-22 the hint was "use_layernorm"; the rewrite swapped to a more comprehensive set rooted in the actual production failure mode (group-aware split +
+    # feature distribution shift drives the collapse, NOT a missing layernorm).
     assert any(
         ("composite-target" in m) or ("tree booster" in m) or ("group-aware split" in m) for m in msgs
     ), f"Sensor warning must hint at a fix; got: {msgs}"
 
 
 def test_regression_collapse_sensor_silent_on_healthy_predictions(caplog):
-    """The sensor must NOT fire when the model produces reasonable
-    predictions (R^2 > 0 OR pred_std close to y_std). Guards against
-    sensor noise on legitimate runs."""
+    """The sensor must NOT fire when the model produces reasonable predictions (R^2 > 0 OR pred_std close to y_std). Guards against sensor noise on legitimate runs."""
     from mlframe.training.reporting._reporting import report_regression_model_perf
 
     rng = np.random.default_rng(42)

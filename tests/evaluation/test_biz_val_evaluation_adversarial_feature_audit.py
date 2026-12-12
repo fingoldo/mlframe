@@ -1,11 +1,9 @@
 """biz_value test for ``evaluation.adversarial_validation_feature_audit``.
 
-The win: a feature that is genuinely predictive of the target but happens to have a shifted marginal
-distribution between train and test (so it scores high on adversarial-AUC contribution) should be recommended
-"keep" by the audit -- dropping it should measurably HURT pseudo-private AUC -- while a pure train/test-split
-artifact with zero true relationship to the target should not show the same harm when dropped. This
-replicates the source writeup's finding that adversarial-AUC contribution alone is a poor predictor of whether
-a feature actually helps or hurts generalization.
+The win: a feature that is genuinely predictive of the target but happens to have a shifted marginal distribution between train and test (so it scores high on
+adversarial-AUC contribution) should be recommended "keep" by the audit -- dropping it should measurably HURT pseudo-private AUC -- while a pure
+train/test-split artifact with zero true relationship to the target should not show the same harm when dropped. This replicates the source writeup's finding
+that adversarial-AUC contribution alone is a poor predictor of whether a feature actually helps or hurts generalization.
 """
 
 from __future__ import annotations
@@ -27,8 +25,7 @@ def _make_data(seed: int):
     good_shifted_train = y_train * 2.0 + rng.normal(0, 1.0, size=n_train)
     good_shifted_test = rng.integers(0, 2, size=n_test) * 2.0 + rng.normal(0, 1.0, size=n_test) + 3.0
 
-    # pure train/test-split artifact (monotonically increasing "row order" proxy): perfectly separates
-    # train from test but has ZERO true relationship with y.
+    # pure train/test-split artifact (monotonically increasing "row order" proxy): perfectly separates train from test but has ZERO true relationship with y.
     id_noise_train = np.arange(n_train, dtype=np.float64)
     id_noise_test = np.arange(n_train, n_train + n_test, dtype=np.float64)
 
@@ -105,9 +102,8 @@ def test_biz_val_adversarial_feature_audit_stability_folds_default_omitted_is_bi
 
 
 def _make_stability_data(seed: int):
-    """A dataset with one robust-verdict feature and one borderline feature whose single-split verdict is
-    genuinely a coin flip -- its true effect on private AUC is ~0, so which side of 0 a given random pseudo-
-    split lands on is noise, giving it a much higher cross-fold keep/drop flip rate than the robust feature.
+    """A dataset with one robust-verdict feature and one borderline feature whose single-split verdict is genuinely a coin flip -- its true effect on private AUC is
+    ~0, so which side of 0 a given random pseudo-split lands on is noise, giving it a much higher cross-fold keep/drop flip rate than the robust feature.
     """
     rng = np.random.default_rng(seed)
     n_train, n_test = 2500, 1000
@@ -120,9 +116,8 @@ def _make_stability_data(seed: int):
     robust_train = y_train * 3.0 + rng.normal(0, 1.0, size=n_train)
     robust_test = y_test_latent * 3.0 + rng.normal(0, 1.0, size=n_test) + 3.0
 
-    # borderline feature: only very weakly (near-noise) related to y, but strongly shifted so it still gets
-    # adversarial-flagged. Its true ablation effect hovers around 0, so different pseudo-splits should
-    # disagree on whether dropping it helps or hurts -- an unstable keep/drop call.
+    # borderline feature: only very weakly (near-noise) related to y, but strongly shifted so it still gets adversarial-flagged. Its true ablation effect hovers
+    # around 0, so different pseudo-splits should disagree on whether dropping it helps or hurts -- an unstable keep/drop call.
     borderline_train = y_train * 0.05 + rng.normal(0, 1.0, size=n_train)
     borderline_test = y_test_latent * 0.05 + rng.normal(0, 1.0, size=n_test) + 3.0
 
@@ -171,14 +166,12 @@ def test_biz_val_adversarial_feature_audit_stability_folds_distinguishes_robust_
     robust = by_name["robust"]["stability"]
     borderline = by_name["borderline"]["stability"]
 
-    # the robust feature's delta stays consistently negative (dropping it clearly hurts) -> unanimous vote,
-    # low variance across reshuffles.
+    # the robust feature's delta stays consistently negative (dropping it clearly hurts) -> unanimous vote, low variance across reshuffles.
     assert robust["stable"] is True, f"robust feature should get a unanimous keep/drop call across folds: {robust}"
     assert robust["keep_frac"] == 1.0
 
-    # the borderline feature's true effect is near zero, so different pseudo-splits flip its sign -> its
-    # vote is not unanimous. Quantify "how far from a unanimous call" as distance from 0/1: the robust
-    # feature must land exactly on 0 (fully unanimous), the borderline feature must land materially off it.
+    # the borderline feature's true effect is near zero, so different pseudo-splits flip its sign -> its vote is not unanimous. Quantify "how far from a unanimous
+    # call" as distance from 0/1: the robust feature must land exactly on 0 (fully unanimous), the borderline feature must land materially off it.
     robust_distance_from_unanimous = min(robust["keep_frac"], 1.0 - robust["keep_frac"])
     borderline_distance_from_unanimous = min(borderline["keep_frac"], 1.0 - borderline["keep_frac"])
     assert robust_distance_from_unanimous == 0.0

@@ -1,13 +1,11 @@
 """Every default-ON corrective mechanism is shown to change something on the default path.
 
-A default of True proves nothing when the path that ships never reaches the code: the soft base-shrink sat inert on every
-wrapper ``from_fitted_inner`` built, the OOF pre-screen never ran under the default ``kfold`` source, drift detection could
-not fire under the default ``eps_mi_gain``, FDR control had no p-values to correct, and the knn cost guard measured only
-after the work it existed to prevent. Five estimator MoE parameters defaulted on and were never read at all.
+A default of True proves nothing when the path that ships never reaches the code: the soft base-shrink sat inert on every wrapper ``from_fitted_inner`` built,
+the OOF pre-screen never ran under the default ``kfold`` source, drift detection could not fire under the default ``eps_mi_gain``, FDR control had no p-values
+to correct, and the knn cost guard measured only after the work it existed to prevent. Five estimator MoE parameters defaulted on and were never read at all.
 
-``DEFAULT_ON_MECHANISMS`` names, for each knob, the test that asserts the mechanism's EFFECT with the knob at its default;
-``INERT_BY_DESIGN`` records a knob that is legitimately inert on the default path, with the reason. A new default-True knob
-matching the corrective-name pattern must land in one of the two.
+``DEFAULT_ON_MECHANISMS`` names, for each knob, the test that asserts the mechanism's EFFECT with the knob at its default; ``INERT_BY_DESIGN`` records a knob
+that is legitimately inert on the default path, with the reason. A new default-True knob matching the corrective-name pattern must land in one of the two.
 """
 
 from __future__ import annotations

@@ -1,9 +1,7 @@
-"""FE_TRANSFORMER_B-3: geodesic_kgraph's kNN graph construction queried a NearestNeighbors index fit on
-Xt_s with Xt_s itself using n_neighbors=k_graph (not k_graph+1), so each row's self-match occupied one of
-its k_graph slots, silently weakening graph connectivity. At k_graph=1 this is total: every row's sole
-"neighbor" is itself (distance 0), so the kNN graph carries essentially no real edges and multi-source
-Dijkstra can't traverse between clusters at all -- every row falls back to the "far" sentinel regardless
-of true proximity to the target set."""
+"""FE_TRANSFORMER_B-3: geodesic_kgraph's kNN graph construction queried a NearestNeighbors index fit on Xt_s with Xt_s itself using n_neighbors=k_graph (not
+k_graph+1), so each row's self-match occupied one of its k_graph slots, silently weakening graph connectivity. At k_graph=1 this is total: every row's sole
+"neighbor" is itself (distance 0), so the kNN graph carries essentially no real edges and multi-source Dijkstra can't traverse between clusters at all -- every
+row falls back to the "far" sentinel regardless of true proximity to the target set."""
 
 from __future__ import annotations
 
@@ -16,14 +14,12 @@ def test_k_graph_1_still_distinguishes_near_from_far_query_rows():
     """With a real self-excluded 1-NN graph on a single connected blob, a query row near the target
     subset (rows closest to the origin) must get a smaller mean geodesic distance than one far from it.
 
-    At k_graph=1, the PRE-FIX bug leaves every train row with ZERO real graph edges (its sole
-    "neighbor" is itself at distance 0) -- the kNN graph is literally empty of off-diagonal edges, so
-    Dijkstra can never reach a non-target row, every row's distance collapses to the same fallback
-    value, and near/far queries become indistinguishable (mean_geo identically 0.0 for all rows)."""
+    At k_graph=1, the PRE-FIX bug leaves every train row with ZERO real graph edges (its sole "neighbor" is itself at distance 0) -- the kNN graph is literally
+    empty of off-diagonal edges, so Dijkstra can never reach a non-target row, every row's distance collapses to the same fallback value, and near/far queries
+    become indistinguishable (mean_geo identically 0.0 for all rows)."""
     rng = np.random.default_rng(0)
-    # A single well-connected blob (not two separated clusters -- at k_graph=1 two far-apart clusters
-    # would stay graph-disconnected regardless of the self-match fix, which would falsely look like
-    # the same failure mode this test targets).
+    # A single well-connected blob (not two separated clusters -- at k_graph=1 two far-apart clusters would stay graph-disconnected regardless of the self-match fix,
+    # which would falsely look like the same failure mode this test targets).
     X_train = rng.uniform(-10.0, 10.0, size=(150, 2)).astype(np.float32)
     dist_from_origin = np.linalg.norm(X_train, axis=1)
     # Target/positive class: the 20 rows closest to the origin.

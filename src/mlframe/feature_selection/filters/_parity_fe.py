@@ -1,10 +1,9 @@
 """Floor-parity features with a data-driven period: ``floor(x / period) mod 2`` on a single numeric column.
 
-A target of the form ``floor(k * x) mod 2`` (a square wave in one continuous column) carries no linear signal in the raw
-column and is not fitted by the smooth or sinusoidal bases. The period is not known in advance, so it is found by scanning a
-geometric grid for the period whose parity feature has the highest mutual information with the target. Each candidate column
-is kept only when that MI beats the raw column's MI by a clear margin, and the features are replayed from recipes that hold
-the column name, the period and the op, so ``transform`` reproduces them exactly without the target.
+A target of the form ``floor(k * x) mod 2`` (a square wave in one continuous column) carries no linear signal in the raw column and is not fitted by the smooth
+or sinusoidal bases. The period is not known in advance, so it is found by scanning a geometric grid for the period whose parity feature has the highest mutual
+information with the target. Each candidate column is kept only when that MI beats the raw column's MI by a clear margin, and the features are replayed from
+recipes that hold the column name, the period and the op, so ``transform`` reproduces them exactly without the target.
 """
 
 from __future__ import annotations
@@ -34,10 +33,9 @@ _BINS = 10
 def _parity_mi_grid_njit(v: np.ndarray, y_codes: np.ndarray, n_classes: int, periods: np.ndarray) -> np.ndarray:
     """MI (nats) of ``floor(v / p) mod 2`` with the discrete target for every candidate period ``p``, periods scanned in parallel.
 
-    Counts the 2 x n_classes contingency table per period straight from the codes, so the scan costs O(n) per period with no
-    per-call allocation; the class totals do not depend on the period and are counted once. The period is applied as a multiply
-    by its reciprocal, which can move a value that sits exactly on a bin edge into the neighbouring bin; the selected feature is
-    unchanged because the grid is geometric and the MI is flat across that edge.
+    Counts the 2 x n_classes contingency table per period straight from the codes, so the scan costs O(n) per period with no per-call allocation; the class totals
+    do not depend on the period and are counted once. The period is applied as a multiply by its reciprocal, which can move a value that sits exactly on a bin edge
+    into the neighbouring bin; the selected feature is unchanged because the grid is geometric and the MI is flat across that edge.
     """
     n = v.shape[0]
     out = np.zeros(periods.shape[0], dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties

@@ -15,9 +15,8 @@ from mlframe.training.composite.survival import (
 def _make_aft(n=1500, censor_frac=0.4, seed=0):
     """Synthetic log-normal AFT with a DOMINANT log-linear base + right censoring.
 
-    log(time) = 1.5*z (base) + 0.6*x1 - 0.4*x2 + noise. The base column carries
-    the dominant 1.5*z term ALREADY on the log scale; the residual the inner must
-    learn is the weaker 0.6*x1 - 0.4*x2 structure.
+    log(time) = 1.5*z (base) + 0.6*x1 - 0.4*x2 + noise. The base column carries the dominant 1.5*z term ALREADY on the log scale; the residual the inner must learn
+    is the weaker 0.6*x1 - 0.4*x2 structure.
     """
     rng = np.random.default_rng(seed)
     z = rng.normal(size=n)
@@ -123,10 +122,8 @@ def test_requires_event():
 def test_biz_value_composite_beats_base_only_on_cindex():
     """Residual-over-base composite beats base-only on the C-index over observed events.
 
-    Base-only predictor = exp(base_logtime) (the dominant log-linear prior). The
-    composite additionally learns the 0.6*x1 - 0.4*x2 residual, so on the
-    held-out C-index it must rank survival ordering strictly better. Measured
-    delta ~0.02-0.05; floor at +0.01 to absorb seed noise.
+    Base-only predictor = exp(base_logtime) (the dominant log-linear prior). The composite additionally learns the 0.6*x1 - 0.4*x2 residual, so on the held-out
+    C-index it must rank survival ordering strictly better. Measured delta ~0.02-0.05; floor at +0.01 to absorb seed noise.
     """
     Xtr, ttr, etr, _ = _make_aft(n=2000, seed=10)
     Xte, tte, ete, _ = _make_aft(n=2000, seed=11)
@@ -149,8 +146,7 @@ def test_biz_value_composite_beats_base_only_on_cindex():
 class _StubGBSA:
     """Minimal GBSA-like stub: a risk score = linear combo of the 2 features.
 
-    Exposes only ``.predict`` (the method ``_predict_aware_resid_log`` calls), so
-    the aware-path centring logic can be tested WITHOUT scikit-survival installed.
+    Exposes only ``.predict`` (the method ``_predict_aware_resid_log`` calls), so the aware-path centring logic can be tested WITHOUT scikit-survival installed.
     """
 
     def fit(self, X, y):
@@ -164,12 +160,10 @@ class _StubGBSA:
 
 
 def test_aware_predict_is_batch_independent(monkeypatch):
-    """Aware-path predictions must be PER-ROW deterministic: a row's prediction
-    must not change with the rest of its batch.
+    """Aware-path predictions must be PER-ROW deterministic: a row's prediction must not change with the rest of its batch.
 
-    Pre-fix ``_predict_aware_resid_log`` centred risk by the PREDICT-batch mean,
-    so ``predict([a])`` differed from ``predict([a, b])[0]`` (silent batch-
-    composition bug). The frozen train-risk centre makes them identical.
+    Pre-fix ``_predict_aware_resid_log`` centred risk by the PREDICT-batch mean, so ``predict([a])`` differed from ``predict([a, b])[0]`` (silent batch-composition
+    bug). The frozen train-risk centre makes them identical.
     """
     X, t, e, _ = _make_aft(n=400, seed=7)
     est = CompositeSurvivalEstimator(
@@ -177,8 +171,7 @@ def test_aware_predict_is_batch_independent(monkeypatch):
         base_column="base_logtime",
         censoring="observed_only",
     )
-    # Bypass the real fit: inject a stub GBSA + frozen train-risk centre and flip
-    # the resolved mode to 'aware' so predict() routes through the aware branch.
+    # Bypass the real fit: inject a stub GBSA + frozen train-risk centre and flip the resolved mode to 'aware' so predict() routes through the aware branch.
     est.fit(X, t, event=e)
     stub = _StubGBSA()
     est.inner_ = stub

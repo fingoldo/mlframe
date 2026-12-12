@@ -1,9 +1,7 @@
 """Deterministic synthetic dataset generators for the MRMR benchmark suite.
 
-Each generator returns ``(X, y, scenario_id)`` where ``scenario_id`` is a stable
-string identifier used as a key in the benchmark output JSON. Generators are pure
-functions of their inputs (random_state included) so two runs on the same machine
-produce identical outputs.
+Each generator returns ``(X, y, scenario_id)`` where ``scenario_id`` is a stable string identifier used as a key in the benchmark output JSON. Generators are
+pure functions of their inputs (random_state included) so two runs on the same machine produce identical outputs.
 """
 from __future__ import annotations
 

@@ -10,19 +10,15 @@ Compares wall-clock and best-MI achieved across:
                          eval is ONE batched MI call across all popsize
                          (cand, bf) columns.
   4. ``random_batch`` -- NEW: pure batch random + elitism + Gaussian
-                         perturbation of current best. No Optuna, no
-                         CMA. One MI batch call per iter.
+                         perturbation of current best. No Optuna, no CMA. One MI batch call per iter.
 
 Run::
 
     python -m mlframe.profiling.bench_polynom_optimizers
 
-Each optimizer gets identical budget (``n_trials``) and the same
-warm-start seeds. Wall-clock is the only timing reported; per-trial /
-per-generation breakdowns can be derived by dividing by n_trials /
-popsize respectively. Best MI is the highest raw MI achieved across
-the full search (independent of any l2 penalty applied during
-selection).
+Each optimizer gets identical budget (``n_trials``) and the same warm-start seeds. Wall-clock is the only timing reported; per-trial / per-generation breakdowns
+can be derived by dividing by n_trials / popsize respectively. Best MI is the highest raw MI achieved across the full search (independent of any l2 penalty
+applied during selection).
 """
 from __future__ import annotations
 
@@ -42,8 +38,7 @@ from mlframe.feature_selection.filters._hermite_fe_optimise_pair import optimise
 
 
 N_ROWS = 4000          # smaller than prod 4M for tractability; larger
-                       # than the existing perf-regressions tests (1k)
-                       # so numba parallel actually fires.
+                       # than the existing perf-regressions tests (1k) so numba parallel actually fires.
 N_PAIRS = 12           # 12 pairs is the median prod count.
 N_SEEDS = 3            # repeat each (pair, optimizer) with N seeds.
 N_TRIALS = 200         # matches user's fe_smart_polynom_optimization_steps.
@@ -58,8 +53,7 @@ MI_ESTIMATOR = "plugin"
 def _make_pair(seed: int):
     """Build (x_a, x_b, y) for one pair with known nonlinear MI structure.
 
-    Target follows ``sign(2*x_a^2 - x_b)``. Captures a quadratic
-    interaction the polynomial-pair FE should be able to recover.
+    Target follows ``sign(2*x_a^2 - x_b)``. Captures a quadratic interaction the polynomial-pair FE should be able to recover.
     """
     rng = np.random.default_rng(seed)
     x_a = rng.uniform(-1.5, 1.5, N_ROWS).astype(np.float64)
@@ -75,8 +69,7 @@ def _make_pair(seed: int):
 
 
 def _bench_one(optimizer: str, pair_seed: int, opt_seed: int):
-    """Run one optimizer on one synthetic pair, return (elapsed_s, best_mi).
-    """
+    """Run one optimizer on one synthetic pair, return (elapsed_s, best_mi)."""
     x_a, x_b, y = _make_pair(pair_seed)
 
     t0 = time.perf_counter()
@@ -92,9 +85,8 @@ def _bench_one(optimizer: str, pair_seed: int, opt_seed: int):
         basis=BASIS,
         mi_estimator=MI_ESTIMATOR,
         optimizer=optimizer,
-        # Disable multi-fidelity so the batch variants take the same
-        # number of evaluations as cma / optuna (multi-fidelity uses
-        # eval_pair_fn closures incompatible with batch eval).
+        # Disable multi-fidelity so the batch variants take the same number of evaluations as cma / optuna (multi-fidelity uses eval_pair_fn closures incompatible with
+        # batch eval).
         multi_fidelity=False,
     )
     elapsed = time.perf_counter() - t0
@@ -107,8 +99,7 @@ def main():
     pair_seeds = list(range(N_PAIRS))
     opt_seeds = list(range(N_SEEDS))
 
-    # Warmup: trigger numba JIT on a tiny first call so the bench timing
-    # doesn't include compile cost in the first cell.
+    # Warmup: trigger numba JIT on a tiny first call so the bench timing doesn't include compile cost in the first cell.
     print("# Warmup (one tiny call per optimizer to JIT all kernels)...")
     for opt in OPTIMIZERS:
         try:
@@ -164,8 +155,7 @@ def main():
               f"{mi_mean:>10.4f}  {mi_std:>10.4f}  {speedup:>18.2f}x")
     print()
 
-    # MI-quality table: how often does each optimizer find within X% of
-    # the best MI for that pair across all four optimizers?
+    # MI-quality table: how often does each optimizer find within X% of the best MI for that pair across all four optimizers?
     print("# MI-quality: fraction of (pair, seed) cells where optimizer's "
           "MI is within 1% / 5% / 10% of the per-cell best across all "
           "4 optimizers")

@@ -1,25 +1,16 @@
 """Accuracy-truth gate for engineered-feature candidates.
 
-The MI-based FE acceptance gates (``_confirm_predictor`` conditional-MI, the
-``score_features_by_mi_uplift`` binned-MI uplift) are fooled by the bias
-inflation of plug-in MI: a Fourier / chirp / Hermite transform of a strong raw
-signal gets an *inflated* MI estimate and outranks (and evicts) the raw column
-even when it adds no real predictive value. This gates candidates on the
-**multivariate downstream uplift** - does adding the engineered feature SET to
-its raw source measurably improve a held-out linear probe? - the accuracy
-ground truth, not a single-feature geometry heuristic.
+The MI-based FE acceptance gates (``_confirm_predictor`` conditional-MI, the ``score_features_by_mi_uplift`` binned-MI uplift) are fooled by the bias inflation
+of plug-in MI: a Fourier / chirp / Hermite transform of a strong raw signal gets an *inflated* MI estimate and outranks (and evicts) the raw column even when it
+adds no real predictive value. This gates candidates on the **multivariate downstream uplift** - does adding the engineered feature SET to its raw source
+measurably improve a held-out linear probe? - the accuracy ground truth, not a single-feature geometry heuristic.
 
-Applied to the engineered columns AFTER ``_run_fe_step`` returns them (i.e. the
-final screening candidates), NOT inside the generators - the generators are
-reused for internal scorer routing, so filtering there corrupts the routing that
-finds the genuine signal. At the post-FE-step level the routing has already run;
-this only filters which engineered columns COMPETE in the screen, so a genuine
-win (He2 on quadratic, the routed adaptive Fourier on an oscillation) is kept
-and a hijacker (Fourier/chirp/He of a monotone / MNAR / leak column) is dropped
-so it cannot evict the raw signal from support_.
+Applied to the engineered columns AFTER ``_run_fe_step`` returns them (i.e. the final screening candidates), NOT inside the generators - the generators are
+reused for internal scorer routing, so filtering there corrupts the routing that finds the genuine signal. At the post-FE-step level the routing has already
+run; this only filters which engineered columns COMPETE in the screen, so a genuine win (He2 on quadratic, the routed adaptive Fourier on an oscillation) is
+kept and a hijacker (Fourier/chirp/He of a monotone / MNAR / leak column) is dropped so it cannot evict the raw signal from support_.
 
-Verified to separate all four cases (Hermite/Fourier x win/hijack) where a
-single MI or R^2 metric cannot.
+Verified to separate all four cases (Hermite/Fourier x win/hijack) where a single MI or R^2 metric cannot.
 """
 from __future__ import annotations
 
@@ -41,18 +32,14 @@ logger = logging.getLogger(__name__)
 # Minimum held-out score uplift (engineered over its raw source) to keep a candidate. Set just above the variance-reduced CV noise floor: with 10-fold averaging the per-column noise band is ~+-0.015, so this separates pure-noise / redundant columns (~0) from real signal while a genuine win clears it by an order of magnitude (~0.4).
 _FE_UPLIFT_MIN: float = 0.015
 
-# Content-keyed cache of the per-fold X_base-only CV scores (the ``_score(X_base)`` baseline).
-# Several engineered SIBLINGS derived from the SAME raw source (x__He2, x__He3, x__T2, x__L2,
-# ...) call ``measure_feature_uplift`` with an IDENTICAL X_base/y/seed - the baseline is
-# deterministic (same KFold/StratifiedKFold split given the same seed) and was being refit
-# from scratch for every sibling. Keyed on the exact inputs that determine the split + the
-# baseline fit (X_base bytes, y bytes, classification, n_splits, seed); bounded FIFO like
-# ``_INFER_CLS_MEMO`` above.
+# Content-keyed cache of the per-fold X_base-only CV scores (the ``_score(X_base)`` baseline). Several engineered SIBLINGS derived from the SAME raw source
+# (x__He2, x__He3, x__T2, x__L2, ...) call ``measure_feature_uplift`` with an IDENTICAL X_base/y/seed - the baseline is deterministic (same KFold/StratifiedKFold
+# split given the same seed) and was being refit from scratch for every sibling. Keyed on the exact inputs that determine the split + the baseline fit (X_base
+# bytes, y bytes, classification, n_splits, seed); bounded FIFO like ``_INFER_CLS_MEMO`` above.
 _BASELINE_CV_MEMO: dict = {}
 _BASELINE_CV_MEMO_MAXSIZE = 64
-# This and _INFER_CLS_MEMO below used the unlocked
-# `if len(cache) > N: cache.pop(next(iter(cache)))` eviction idiom - see _unified_fe_gate.py's
-# _FE_GATE_MEMO_LOCK note for the full rationale (same race class, same fix).
+# This and _INFER_CLS_MEMO below used the unlocked `if len(cache) > N: cache.pop(next(iter(cache)))` eviction idiom - see _unified_fe_gate.py's _FE_GATE_MEMO_LOCK
+# note for the full rationale (same race class, same fix).
 _FE_GATE_MEMO_LOCK = threading.Lock()
 
 # Probe exceptions that took the fail-open branch of ``measure_feature_uplift`` (the candidate is kept because its uplift could not be measured). The count is process-wide and only grows; a fit reads the
@@ -82,11 +69,9 @@ def _baseline_cv_key(X_base: np.ndarray, y: np.ndarray, *, classification: bool,
     """Content-hash cache key for the ``X_base``-only CV baseline, or ``None`` when the
     inputs cannot be hashed cheaply (falls back to always recomputing - never crashes)."""
     try:
-        # `h.update(a.data)` consumes the buffer; `.tobytes()` first materialises a full copy of it, and this key is
-        # rebuilt for EVERY engineered sibling, so the copies are paid per candidate against the whole X_base.
-        # blake2b rather than `hash(bytes)` because a 64-bit truncation that collides returns the WRONG cached
-        # baseline silently; the dtype is part of the key because same-shape float32 and int32 buffers are the same
-        # bytes and would otherwise share an entry.
+        # `h.update(a.data)` consumes the buffer; `.tobytes()` first materialises a full copy of it, and this key is rebuilt for EVERY engineered sibling, so the copies
+        # are paid per candidate against the whole X_base. blake2b rather than `hash(bytes)` because a 64-bit truncation that collides returns the WRONG cached baseline
+        # silently; the dtype is part of the key because same-shape float32 and int32 buffers are the same bytes and would otherwise share an entry.
         # (``_fe_resident_operands._content_hash`` deliberately accepts a 64-bit key: a collision there costs one stale operand upload at ~2**-64, not a cached score.)
         h = new_content_hasher()
         h.update(array_buffer(X_base))
@@ -141,8 +126,7 @@ def _held_out_probe_score(Xfull, *, tr, va, y_enc, classification, binary):
         if binary:
             with parallel_kernel_entry():
                 return fast_roc_auc(y_enc[va], m.predict_proba(Xv)[:, 1])
-        # Multiclass accuracy (fraction correct); accuracy_ratio is CAP-AR (2*AUC-1),
-        # a different quantity, so compute the exact hit-rate directly.
+        # Multiclass accuracy (fraction correct); accuracy_ratio is CAP-AR (2*AUC-1), a different quantity, so compute the exact hit-rate directly.
         return float(np.mean(y_enc[va] == m.predict(Xv)))
     from ._fe_probe_ridge_ktc import fit_ridge_closed_form_auto as fit_ridge_closed_form
 
@@ -194,14 +178,11 @@ def measure_feature_uplift(
     groups: np.ndarray | None = None,
 ) -> float | None:
     """Held-out uplift of a linear probe fitted on ``[X_base | X_eng]`` versus
-    ``X_base`` alone. Positive => the engineered set adds generalisable signal.
-    Returns the mean held-out score delta (AUC binary / accuracy multiclass /
-    R^2 regression), or ``None`` when the uplift CANNOT be measured (degenerate
-    input, too few rows/classes, or a probe exception). ``None`` is the fail-OPEN
+    ``X_base`` alone. Positive => the engineered set adds generalisable signal. Returns the mean held-out score delta (AUC binary / accuracy multiclass / R^2
+    regression), or ``None`` when the uplift CANNOT be measured (degenerate input, too few rows/classes, or a probe exception). ``None`` is the fail-OPEN
     sentinel: callers must KEEP the engineered column when they cannot assess it
-    (a probe that errors must not silently evict a candidate - the documented
-    contract of ``keep_engineered_over_source``). A genuine measured zero uplift
-    still returns ``0.0`` (and is correctly dropped).
+    (a probe that errors must not silently evict a candidate - the documented contract of ``keep_engineered_over_source``). A genuine measured zero uplift still
+    returns ``0.0`` (and is correctly dropped).
 
     ``groups`` (per-row group ids) makes the probe folds group-disjoint (``GroupKFold``): with i.i.d. folds an engineered column that
     memorises group identity looks like held-out uplift on panel data and survives the gate."""
@@ -231,9 +212,8 @@ def measure_feature_uplift(
 
     X_aug = np.concatenate([X_base, X_eng], axis=1)
     deltas = []
-    # Siblings derived from the SAME raw source share an IDENTICAL X_base/y_enc/seed, so the
-    # X_base-only baseline CV score is deterministic across sibling calls - cache it keyed on
-    # the exact content that determines the split + fit (see ``_baseline_cv_key``).
+    # Siblings derived from the SAME raw source share an IDENTICAL X_base/y_enc/seed, so the X_base-only baseline CV score is deterministic across sibling calls -
+    # cache it keyed on the exact content that determines the split + fit (see ``_baseline_cv_key``).
     _bkey = _baseline_cv_key(X_base, y_enc, classification=classification, n_splits=n_splits, seed=seed, groups=groups)
     # The memo lock covers the lookup and the store only: holding it across the whole cross-validation serialised every probe, and the baseline is deterministic, so two threads that
     # miss together just compute the same list twice.
@@ -277,9 +257,8 @@ _INFER_CLS_MEMO: dict = {}
 def infer_classification(y: np.ndarray) -> bool:
     """Cheap classification-vs-regression guess from y's dtype + cardinality.
 
-    Content-memoised: y is a fit-constant asked about by several independent gates per fit, and the
-    cardinality probe is a full-n ``np.unique`` sort each time (measured ~0.7s/fit at 1M rows across the
-    STRICT gates). The content-signature hash is ~20x cheaper than the sort; bounded FIFO."""
+    Content-memoised: y is a fit-constant asked about by several independent gates per fit, and the cardinality probe is a full-n ``np.unique`` sort each time
+    (measured ~0.7s/fit at 1M rows across the STRICT gates). The content-signature hash is ~20x cheaper than the sort; bounded FIFO."""
     y = np.asarray(y).ravel()
     if y.dtype.kind in ("b", "O", "U", "S"):
         return True
@@ -332,13 +311,12 @@ _BIN_Y_MEMO = ContentMemo(max_entries=4)
 def bin_y_for_class_mi(y: np.ndarray, nbins: int = 10) -> np.ndarray:
     """Return int64 class labels for the MI-floor FE operators' ``_mi_classif_batch`` relevance path, given a 1D y.
 
-    CLASSIFICATION / already-discrete y (``infer_classification`` true) passes through as ``np.asarray(y).astype(np.int64)`` - BIT-IDENTICAL to
-    the prior per-operator cast, so the discrete path does not move. A CONTINUOUS 1D y is quantile-binned into ``nbins`` bins (``pd.qcut``,
-    ``duplicates='drop'``) so the kernel sees a meaningful discrete target instead of ~n collapsed int64 classes; this is mlframe's standard
-    continuous-y relevance binning (mirrors the MRMR core ``pd.qcut(..., q=nbins, labels=False, duplicates='drop')`` in ``_fit_impl_core``).
-    Binned ONCE per fit by the caller and reused across the whole candidate scan (the operators take the returned labels unchanged). On a qcut
-    failure (heavy ties / NaN) it falls back to the int64 cast so the fit still runs (signal may degrade, never crashes). ``nbins`` should be the
-    MRMR instance's ``quantization_nbins`` so the operator binning matches the core's relevance binning."""
+    CLASSIFICATION / already-discrete y (``infer_classification`` true) passes through as ``np.asarray(y).astype(np.int64)`` - BIT-IDENTICAL to the prior
+    per-operator cast, so the discrete path does not move. A CONTINUOUS 1D y is quantile-binned into ``nbins`` bins (``pd.qcut``, ``duplicates='drop'``) so the
+    kernel sees a meaningful discrete target instead of ~n collapsed int64 classes; this is mlframe's standard continuous-y relevance binning (mirrors the MRMR core
+    ``pd.qcut(..., q=nbins, labels=False, duplicates='drop')`` in ``_fit_impl_core``). Binned ONCE per fit by the caller and reused across the whole candidate scan
+    (the operators take the returned labels unchanged). On a qcut failure (heavy ties / NaN) it falls back to the int64 cast so the fit still runs (signal may
+    degrade, never crashes). ``nbins`` should be the MRMR instance's ``quantization_nbins`` so the operator binning matches the core's relevance binning."""
     arr = np.asarray(y).ravel()
     if arr.dtype.kind == "f" and arr.size >= 200_000:
         # The same fit-constant target is binned by several stages with a fresh copy each time: memoise on its content.
@@ -353,10 +331,9 @@ def _bin_y_for_class_mi_uncached(y: np.ndarray, nbins: int) -> np.ndarray:
     arr = np.asarray(y).ravel()
     if infer_classification(arr):
         if arr.dtype.kind in ("O", "U", "S"):
-            # Non-numeric class labels (string/object dtype, e.g. 'A'..'E') cannot be cast to int64
-            # directly - numpy tries to parse each label as a decimal integer literal and raises
-            # ``ValueError: invalid literal for int() with base 10``. Factorize to dense 0..k-1 integer
-            # codes instead. Numeric/bool classification labels keep the direct cast unchanged.
+            # Non-numeric class labels (string/object dtype, e.g. 'A'..'E') cannot be cast to int64 directly - numpy tries to parse each label as a decimal integer literal
+            # and raises ``ValueError: invalid literal for int() with base 10``. Factorize to dense 0..k-1 integer codes instead. Numeric/bool classification labels keep the
+            # direct cast unchanged.
             return np.asarray(np.unique(arr, return_inverse=True)[1]).astype(np.int64)
         if arr.dtype.kind == "f" and not bool(np.all(np.isfinite(arr) & (arr == np.floor(np.where(np.isfinite(arr), arr, 0.0))))):
             # fractional or NaN labels: the integer cast would merge distinct classes (0.2 and 0.7 both to 0) or turn NaN into the int64 minimum
@@ -383,11 +360,8 @@ def keep_engineered_over_source(
     max_probe_n: int = 5000,
     seed: int = 0,
 ) -> bool:
-    """True if the engineered column SET ``eng_mat`` adds held-out downstream
-    uplift over its raw source column(s) ``src_vals`` - i.e. worth keeping
-    rather than evicting the raw signal. Subsamples to ``max_probe_n`` rows.
-    Fail-open (True) on degenerate input so the gate never silently drops
-    everything."""
+    """True if the engineered column SET ``eng_mat`` adds held-out downstream uplift over its raw source column(s) ``src_vals`` - i.e. worth keeping rather than
+    evicting the raw signal. Subsamples to ``max_probe_n`` rows. Fail-open (True) on degenerate input so the gate never silently drops everything."""
     src_vals = np.asarray(src_vals, dtype=_crit_np_dtype())
     eng_mat = np.asarray(eng_mat, dtype=_crit_np_dtype())
     if src_vals.ndim == 1:
@@ -406,6 +380,5 @@ def keep_engineered_over_source(
         idx = rng.choice(n, max_probe_n, replace=False)
         src_vals, eng_mat, y = src_vals[idx], eng_mat[idx], y[idx]
     uplift = measure_feature_uplift(src_vals, eng_mat, y, classification=infer_classification(y))
-    # Fail-open: a probe that COULD NOT measure uplift (None) must KEEP the column
-    # (the docstring contract) - never silently evict on an unmeasurable probe.
+    # Fail-open: a probe that COULD NOT measure uplift (None) must KEEP the column (the docstring contract) - never silently evict on an unmeasurable probe.
     return True if uplift is None else uplift >= threshold

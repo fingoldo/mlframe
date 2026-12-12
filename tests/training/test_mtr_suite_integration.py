@@ -3,8 +3,7 @@
 Covers:
   * D2: CT_ENSEMBLE skips MTR targets with WARN (no silent miscomputation)
   * D3: metrics_registry has MTR-specific per-target + aggregated metrics
-  * D4: report_regression_model_perf gates (N, K) preds to the
-    metrics-only path (no chart / audit / fairness)
+  * D4: report_regression_model_perf gates (N, K) preds to the metrics-only path (no chart / audit / fairness)
 """
 
 from __future__ import annotations
@@ -44,8 +43,7 @@ def test_mtr_metrics_registered():
 
 
 def test_mtr_metric_directions():
-    """Direction lookup via metric_name_higher_is_better resolves through
-    the per-target registry for MTR-only names."""
+    """Direction lookup via metric_name_higher_is_better resolves through the per-target registry for MTR-only names."""
     assert metric_name_higher_is_better("val_rmse_macro") is False
     assert metric_name_higher_is_better("val_r2_macro") is True
     assert metric_name_higher_is_better("val_r2_min") is True
@@ -53,8 +51,7 @@ def test_mtr_metric_directions():
 
 
 def test_mtr_metric_computation_on_synthetic():
-    """All 7 MTR metrics compute finite values on a (N=100, K=3)
-    synthetic target where preds are a noisy linear approximation."""
+    """All 7 MTR metrics compute finite values on a (N=100, K=3) synthetic target where preds are a noisy linear approximation."""
     rng = np.random.default_rng(0)
     y_true = rng.normal(size=(100, 3))
     preds = y_true + 0.1 * rng.normal(size=(100, 3))  # near-perfect preds
@@ -80,8 +77,7 @@ def test_mtr_metric_computation_on_synthetic():
 
 
 def test_mtr_metric_handles_1d_input_via_coercion():
-    """Coercion path: (N,) inputs get reshaped to (N, 1) so the metrics
-    don't crash on accidentally-1D inputs."""
+    """Coercion path: (N,) inputs get reshaped to (N, 1) so the metrics don't crash on accidentally-1D inputs."""
     rng = np.random.default_rng(0)
     y_true = rng.normal(size=100)
     preds = y_true + 0.1 * rng.normal(size=100)
@@ -101,9 +97,8 @@ def test_mtr_metric_handles_1d_input_via_coercion():
 
 
 def test_report_regression_mtr_path_returns_metrics_only(caplog):
-    """When targets/preds are (N, K) with K>=2, the reporter skips the
-    chart / audit / fairness branches and stamps MTR metrics into the
-    metrics dict instead. Returns preds unchanged + None."""
+    """When targets/preds are (N, K) with K>=2, the reporter skips the chart / audit / fairness branches and stamps MTR metrics into the metrics dict instead. Returns
+    preds unchanged + None."""
     from mlframe.training.reporting._reporting_regression import report_regression_model_perf
 
     rng = np.random.default_rng(0)
@@ -135,13 +130,11 @@ def test_report_regression_mtr_path_returns_metrics_only(caplog):
 
 
 def test_report_regression_n1_y_treated_as_single_target():
-    """(N, 1) targets are STILL single-target regression (one column);
-    the MTR gate fires only on K>=2."""
+    """(N, 1) targets are STILL single-target regression (one column); the MTR gate fires only on K>=2."""
     rng = np.random.default_rng(0)
     targets = rng.normal(size=(80, 1)).astype(np.float32)
-    # The K=1 path goes through the legacy single-target branch (no
-    # gate). We don't run the full reporter (it needs more fixtures);
-    # the test asserts the gate logic explicitly.
+    # The K=1 path goes through the legacy single-target branch (no gate). We don't run the full reporter (it needs more fixtures); the test asserts the gate logic
+    # explicitly.
     targets_arr = np.asarray(targets)
     is_mtr = targets_arr.ndim == 2 and targets_arr.shape[1] >= 2
     assert is_mtr is False, "(N, 1) must NOT trigger the MTR gate"
@@ -149,8 +142,6 @@ def test_report_regression_n1_y_treated_as_single_target():
 
 # --- D2 superseded by E2 -----------------------------------------------------
 #
-# The earlier D2 test asserted "MTR target_type causes CT_ENSEMBLE to log a
-# WARN and skip". E2 (commit landing alongside this update) replaced the
-# skip with an actual per-column equal-mean ensemble (see
-# test_mtr_charts_and_ensemble.py::test_ct_ensemble_dispatcher_routes_mtr_to_per_column_path).
-# The new contract is the right one — silent skip was a stepping-stone.
+# The earlier D2 test asserted "MTR target_type causes CT_ENSEMBLE to log a WARN and skip". E2 (commit landing alongside this update) replaced the skip with an
+# actual per-column equal-mean ensemble (see test_mtr_charts_and_ensemble.py::test_ct_ensemble_dispatcher_routes_mtr_to_per_column_path). The new contract is the
+# right one — silent skip was a stepping-stone.

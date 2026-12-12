@@ -1,10 +1,8 @@
-"""Opt-in registry adapting standalone ``mlframe.evaluation`` diagnostics to the standard suite-local
-variables (train/val/test frames, target column, cat features, group ids, y) available right after
-``_phase_global_outlier_detection``.
+"""Opt-in registry adapting standalone ``mlframe.evaluation`` diagnostics to the standard suite-local variables (train/val/test frames, target column, cat
+features, group ids, y) available right after ``_phase_global_outlier_detection``.
 
-Every adapter shares the signature ``(train_df, val_df, test_df, target_col, cat_features, group_ids,
-y, **kwargs) -> dict`` and must never raise -- the call site in ``_main_train_suite.py`` also wraps each
-call in try/except, but adapters catch internally too so a partial failure (e.g. missing optional kwarg)
+Every adapter shares the signature ``(train_df, val_df, test_df, target_col, cat_features, group_ids, y, **kwargs) -> dict`` and must never raise -- the call
+site in ``_main_train_suite.py`` also wraps each call in try/except, but adapters catch internally too so a partial failure (e.g. missing optional kwarg)
 reports as ``{"error": ...}`` instead of masking a real KeyError from a bug in the adapter itself.
 """
 from __future__ import annotations
@@ -43,10 +41,9 @@ def _looks_classification(y: Optional[np.ndarray]) -> bool:
 def _default_model_and_metric(y: Optional[np.ndarray]):
     """Lightweight sklearn model_factory + metric_fn pair picked from the target's apparent task type.
 
-    ``metric_fn`` must accept BOTH ``model.predict()`` output (hard 0/1 labels for a classifier) and the
-    caller-side "leaked dummy" prediction (a continuous per-fold mean/median of y_test) -- an accuracy-style
-    metric chokes on the latter (``ValueError: mix of binary and continuous targets``), so ``r2_score`` is
-    used for both task types: it's defined for any pair of numeric arrays regardless of label cardinality.
+    ``metric_fn`` must accept BOTH ``model.predict()`` output (hard 0/1 labels for a classifier) and the caller-side "leaked dummy" prediction (a continuous
+    per-fold mean/median of y_test) -- an accuracy-style metric chokes on the latter (``ValueError: mix of binary and continuous targets``), so ``r2_score`` is used
+    for both task types: it's defined for any pair of numeric arrays regardless of label cardinality.
     """
     from sklearn.metrics import r2_score
 
@@ -166,12 +163,11 @@ def adapt_constant_group_leak(train_df: Any, val_df: Any, test_df: Any, target_c
         return {"error": str(e)}
 
 
-# Per-fold FIT-row budget for the adversarial fold-selection diagnostic. It 5-fold cross-validates a LightGBM
-# train-vs-test classifier; five full-size fits cost about two minutes on a 559k-row union, and a production run
-# materialised 10.26M rows for a fit whose model list was a single CatBoost. The budget used to SKIP the diagnostic above
-# 500k union rows, which disabled it on exactly the data sizes it matters for. Each fold now fits on at most this many
-# rows (stratified subsample of its training part) while still predicting every held-out row, so every train row keeps
-# an honest OOF score and the cost stays bounded at any size. ``max_union_rows=0`` restores unbounded fits.
+# Per-fold FIT-row budget for the adversarial fold-selection diagnostic. It 5-fold cross-validates a LightGBM train-vs-test classifier; five full-size fits cost
+# about two minutes on a 559k-row union, and a production run materialised 10.26M rows for a fit whose model list was a single CatBoost. The budget used to SKIP
+# the diagnostic above 500k union rows, which disabled it on exactly the data sizes it matters for. Each fold now fits on at most this many rows (stratified
+# subsample of its training part) while still predicting every held-out row, so every train row keeps an honest OOF score and the cost stays bounded at any size.
+# ``max_union_rows=0`` restores unbounded fits.
 ADVERSARIAL_FOLD_MAX_UNION_ROWS = 400_000
 
 
@@ -214,11 +210,9 @@ def adapt_subpopulation_drift(train_df: Any, val_df: Any, test_df: Any, target_c
         return {"error": str(e)}
 
 
-# "cv_delta_triage" is deliberately NOT registered: ``triage_cv_delta`` needs paired per-fold score
-# histories (baseline vs candidate) from repeated CV runs, which the suite does not accumulate at the
-# diagnostics call site (right after outlier detection, before any model is trained). Wiring it would
-# require fabricating fold scores, i.e. forcing something broken -- callers who track fold-score
-# history across suite runs should call ``triage_cv_delta`` directly.
+# "cv_delta_triage" is deliberately NOT registered: ``triage_cv_delta`` needs paired per-fold score histories (baseline vs candidate) from repeated CV runs, which
+# the suite does not accumulate at the diagnostics call site (right after outlier detection, before any model is trained). Wiring it would require fabricating
+# fold scores, i.e. forcing something broken -- callers who track fold-score history across suite runs should call ``triage_cv_delta`` directly.
 DIAGNOSTICS_REGISTRY: Dict[str, DiagnosticAdapter] = {
     "cv_informativeness": adapt_cv_informativeness,
     "compare_cv_schemes": adapt_compare_cv_schemes,

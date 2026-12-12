@@ -1,35 +1,29 @@
-"""Sliced Inverse Regression (SIR) oblique-direction projection, wired into MRMR.fit()
-(mrmr_audit_2026-07-20 fe_expansion.md "Sliced Inverse Regression (SIR) oblique-direction
-projection feature").
+"""Sliced Inverse Regression (SIR) oblique-direction projection, wired into MRMR.fit() (mrmr_audit_2026-07-20 fe_expansion.md "Sliced Inverse Regression (SIR)
+oblique-direction projection feature").
 
 Li (1991): slice y into H bins, form the between-slice-mean covariance M, solve the generalized
-eigenproblem Sigma^{-1} M v = lambda v; the top eigenvectors give the LINEAR COMBINATION
-direction(s) w.x along which y varies most -- an oblique direction not restricted to any 2-4 named
-columns, catching a genuinely rotated threshold spread thinly across several correlated columns
-that no per-column or pairwise/triplet/quadruplet product basis can reconstruct economically.
+eigenproblem Sigma^{-1} M v = lambda v; the top eigenvectors give the LINEAR COMBINATION direction(s) w.x along which y varies most -- an oblique direction not
+restricted to any 2-4 named columns, catching a genuinely rotated threshold spread thinly across several correlated columns that no per-column or
+pairwise/triplet/quadruplet product basis can reconstruct economically.
 
 Contracts pinned (never xfail):
 
 UNIT
-* the emitted projection matches a closed-form recompute from the frozen ``x_mean``/direction
-  vector;
+* the emitted projection matches a closed-form recompute from the frozen ``x_mean``/direction vector;
 * recipe replay (``apply_recipe``) reads only X (no ``y`` in the payload -- its effect is already
   baked into the frozen direction vector) and is exact/deterministic;
 * recipe pickle round-trips.
 
 BIZ_VALUE
-* the audit's own scenario (``y = 1{0.6*x1+0.5*x2+0.4*x3+0.3*x4+0.4*x5 > c}``): the SIR direction's
-  MI must beat every single raw column's own MI by a wide margin -- no column's individual weight
-  clears the marginal screening floor alone;
+* the audit's own scenario (``y = 1{0.6*x1+0.5*x2+0.4*x3+0.3*x4+0.4*x5 > c}``): the SIR direction's MI must beat every single raw column's own MI by a wide
+  margin -- no column's individual weight clears the marginal screening floor alone;
 * an axis-aligned control (y depends on exactly one raw column, no oblique mixing): SIR's top
   direction must not materially beat that one informative column's own MI (no fabricated signal);
-* canonical pair-FE fixture with the flag OFF (its shipped default): support_ is unaffected by the
-  module even being importable.
+* canonical pair-FE fixture with the flag OFF (its shipped default): support_ is unaffected by the module even being importable.
 
 E2E
-* ``MRMR(fe_sir_direction_enable=True)`` on the oblique fixture (mi_gate off, matching the family's
-  own top_k truncation contract) appends a ``sir__`` column, survives ``transform()`` on held-out
-  rows (replay, not refit), and round-trips through pickle.
+* ``MRMR(fe_sir_direction_enable=True)`` on the oblique fixture (mi_gate off, matching the family's own top_k truncation contract) appends a ``sir__`` column,
+  survives ``transform()`` on held-out rows (replay, not refit), and round-trips through pickle.
 """
 
 from __future__ import annotations
@@ -94,8 +88,7 @@ class TestSirDirectionUnit:
         np.testing.assert_allclose(replay.to_numpy(), enc.to_numpy(), rtol=1e-10, atol=1e-10)
 
     def test_recipe_replay_reads_only_x_and_is_deterministic(self):
-        """apply_recipe (dispatch) must recompute the projection from X + the frozen x_mean/v
-        alone (no y anywhere in the payload) and be exactly reproducible."""
+        """apply_recipe (dispatch) must recompute the projection from X + the frozen x_mean/v alone (no y anywhere in the payload) and be exactly reproducible."""
         X, y = _oblique_fixture()
         cols = [f"x{i}" for i in range(1, 6)]
         enc, payload = generate_sir_direction_features(X, cols, y, n_directions=2)
@@ -124,9 +117,8 @@ class TestSirDirectionBizValue:
     """The operator must earn its keep: strong on the oblique fixture, non-abusive elsewhere."""
 
     def test_oblique_fixture_beats_every_raw_column_by_a_wide_margin(self):
-        """On the audit's own oblique-threshold scenario, the SIR direction's MI must beat every
-        single raw column's own MI by a wide margin -- no column's individual weight clears the
-        marginal screening floor alone, while SIR recovers the mixing direction directly."""
+        """On the audit's own oblique-threshold scenario, the SIR direction's MI must beat every single raw column's own MI by a wide margin -- no column's individual
+        weight clears the marginal screening floor alone, while SIR recovers the mixing direction directly."""
         X, y = _oblique_fixture()
         cols = [f"x{i}" for i in range(1, 6)]
         enc, _payload = generate_sir_direction_features(X, cols, y, n_directions=2)
@@ -136,9 +128,8 @@ class TestSirDirectionBizValue:
         assert mi_sir > 3.0 * mi_raw, f"best SIR direction MI ({mi_sir:.4f}) should beat the best raw column's MI ({mi_raw:.4f}) by a wide margin"
 
     def test_axis_aligned_control_does_not_overclaim(self):
-        """When y depends on exactly ONE raw column (no oblique mixing), SIR's top direction must
-        not materially exceed that one informative column's own MI -- the family should not
-        fabricate signal beyond what the joint structure actually contains."""
+        """When y depends on exactly ONE raw column (no oblique mixing), SIR's top direction must not materially exceed that one informative column's own MI -- the family
+        should not fabricate signal beyond what the joint structure actually contains."""
         rng = np.random.default_rng(13)
         n = 4000
         x0 = rng.standard_normal(n)
@@ -179,9 +170,8 @@ class TestSirDirectionE2E:
     """End-to-end: MRMR.fit() with the flag enabled appends the feature and replays it correctly."""
 
     def test_enabled_flag_appends_feature_and_replays_on_holdout(self):
-        """Enabling the flag (with the local MI gate off, matching the top_k-truncation contract
-        the family documents) must append at least one sir_direction_features_ column, and
-        transform() on held-out rows must replay (not refit) it."""
+        """Enabling the flag (with the local MI gate off, matching the top_k-truncation contract the family documents) must append at least one sir_direction_features_
+        column, and transform() on held-out rows must replay (not refit) it."""
         X, y = _oblique_fixture(seed=1, n=3000)
         X_train, X_test = X.iloc[:2000].reset_index(drop=True), X.iloc[2000:].reset_index(drop=True)
         y_train = y[:2000]

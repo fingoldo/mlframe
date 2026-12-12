@@ -242,9 +242,8 @@ def test_quantile_wrapper_stores_alphas_verbatim_and_clone_roundtrips():
 def test_extremes_passes_clone_not_prototype_to_inner():
     """extremes must pass a CLONE of base_estimator into the inner body composite, not the caller's prototype object.
 
-    Pins the prototype-isolation fix at the TailCompositeEstimator level (independent of whether the inner happens to
-    clone again): the body composite's stored base_estimator must be a DISTINCT object from the prototype, and the
-    prototype must stay unfitted after fit.
+    Pins the prototype-isolation fix at the TailCompositeEstimator level (independent of whether the inner happens to clone again): the body composite's stored
+    base_estimator must be a DISTINCT object from the prototype, and the prototype must stay unfitted after fit.
     """
     rng = np.random.default_rng(3)
     X = _make_X(rng)

@@ -22,29 +22,20 @@ def _split_by_wholeday(unique_dates, n_test_seq, n_test_shuf, n_val_seq, n_val_s
         sorted_dates, n_test_seq, n_test_shuf, n_val_seq, n_val_shuf, rng, _effective_val_placement
     )
 
-    # Apply aging limit BEFORE computing train_idx / train_details,
-    # so the printed train date range reflects the actually-used rows
-    # (consistent with the row-timestamp branch below).
+    # Apply aging limit BEFORE computing train_idx / train_details, so the printed train date range reflects the actually-used rows (consistent with the row-timestamp
+    # branch below).
     train_dates = _make_train_test_sp_consistent_row_timestamp_branch(trainset_aging_limit, train_dates)
 
-    # Map dates -> split label once, then derive all index arrays from the cached
-    # label array. ``dates.map(dict)`` triggers a per-row Python apply path
-    # on pandas Series of datetime values when the lookup dict is small,
-    # measured ~6x slower than factorize+gather on a 1M-row daily span.
-    # We factorize once to get integer codes per unique date, then build
-    # a (n_unique,)-sized label LUT and gather labels[codes] in pure NumPy.
-    # Label convention: 0=train, 1=val, 2=test, -1=dropped by aging.
+    # Map dates -> split label once, then derive all index arrays from the cached label array. ``dates.map(dict)`` triggers a per-row Python apply path on pandas
+    # Series of datetime values when the lookup dict is small, measured ~6x slower than factorize+gather on a 1M-row daily span. We factorize once to get integer
+    # codes per unique date, then build a (n_unique,)-sized label LUT and gather labels[codes] in pure NumPy. Label convention: 0=train, 1=val, 2=test, -1=dropped by
+    # aging.
     codes, uniq_index = pd.factorize(dates, sort=False)
-    # uniq_index is a pandas Index of unique dates in first-occurrence
-    # order; build a O(1) lookup from datetime -> position via a dict.
-    # normalise keys + lookups to int64 nanoseconds so the
-    # ``dict.get(d)`` calls below work regardless of whether ``train_dates``
-    # is a numpy datetime64 array (default on most pandas versions) or a
-    # pandas DatetimeIndex of Timestamps (pandas 3.0 path). The previous
-    # ``{d: i for i, d in enumerate(uniq_index)}`` keyed by Timestamps
-    # silently lost lookups when ``train_dates`` was np.datetime64 because
-    # Timestamp.__hash__ != np.datetime64.__hash__ on pandas 3.0; every
-    # label_lut entry stayed -1 and every split came out empty.
+    # uniq_index is a pandas Index of unique dates in first-occurrence order; build a O(1) lookup from datetime -> position via a dict. normalise keys + lookups to
+    # int64 nanoseconds so the ``dict.get(d)`` calls below work regardless of whether ``train_dates`` is a numpy datetime64 array (default on most pandas versions) or
+    # a pandas DatetimeIndex of Timestamps (pandas 3.0 path). The previous ``{d: i for i, d in enumerate(uniq_index)}`` keyed by Timestamps silently lost lookups when
+    # ``train_dates`` was np.datetime64 because Timestamp.__hash__ != np.datetime64.__hash__ on pandas 3.0; every label_lut entry stayed -1 and every split came out
+    # empty.
     def _as_ns_int(_d):
         """Normalises a single date-like value to an int64-nanosecond key, falling back to the raw value if it isn't Timestamp-convertible."""
         try:
@@ -55,14 +46,10 @@ def _split_by_wholeday(unique_dates, n_test_seq, n_test_shuf, n_val_seq, n_val_s
 
     def _ns_keys(_arr):
         """Batch-converts an array of date-likes to int64-ns keys via ``DatetimeIndex.asi8``, falling back to per-element ``_as_ns_int`` for non-datetime-convertible arrays."""
-        # Vectorised datetime -> int64-ns keys. ``pd.DatetimeIndex(...).asi8``
-        # is the batch equivalent of the per-element ``int(pd.Timestamp(_d).value)``
-        # (verified identical), ~10x faster on a 50k-date span by avoiding one
-        # Timestamp construction per date across uniq_index + train/val/test. The
-        # per-element ``_as_ns_int`` path is kept as the fallback for arrays that
-        # are not datetime-convertible: DatetimeIndex raises on any unconvertible
-        # element, so a successful conversion implies every element matches
-        # pd.Timestamp, and the fallback then reproduces the old value-as-is keys.
+        # Vectorised datetime -> int64-ns keys. ``pd.DatetimeIndex(...).asi8`` is the batch equivalent of the per-element ``int(pd.Timestamp(_d).value)`` (verified
+        # identical), ~10x faster on a 50k-date span by avoiding one Timestamp construction per date across uniq_index + train/val/test. The per-element ``_as_ns_int``
+        # path is kept as the fallback for arrays that are not datetime-convertible: DatetimeIndex raises on any unconvertible element, so a successful conversion implies
+        # every element matches pd.Timestamp, and the fallback then reproduces the old value-as-is keys.
         try:
             return pd.DatetimeIndex(np.asarray(_arr)).asi8.tolist()
         except (ValueError, TypeError, OverflowError) as _exc:
@@ -72,9 +59,8 @@ def _split_by_wholeday(unique_dates, n_test_seq, n_test_shuf, n_val_seq, n_val_s
     date_to_code = {k: i for i, k in enumerate(_ns_keys(uniq_index))}
     label_lut = np.full(len(uniq_index), -1, dtype=np.int8)
     _make_train_test_sp_lbl_split_dates_train(train_dates, val_dates, test_dates, _ns_keys, date_to_code, label_lut)
-    # `codes` already aligned to `dates` order; gather is a single C-loop.
-    # Rows whose date was outside any of train/val/test dates retain -1
-    # (codes == -1 from factorize for unknown values; clamp via where).
+    # `codes` already aligned to `dates` order; gather is a single C-loop. Rows whose date was outside any of train/val/test dates retain -1 (codes == -1 from
+    # factorize for unknown values; clamp via where).
     labels = np.where(codes >= 0, label_lut[codes], -1)
     train_idx = np.flatnonzero(labels == 0)
     val_idx = np.flatnonzero(labels == 1)
@@ -86,9 +72,8 @@ def _split_by_wholeday(unique_dates, n_test_seq, n_test_shuf, n_val_seq, n_val_s
             return None
         subset_mask = np.zeros(len(uniq_index), dtype=bool)
         for d in dates_subset:
-            # Use the same int64-ns normalisation as the label-LUT loops
-            # so dict lookups work regardless of whether `dates_subset`
-            # is a numpy datetime64 array or a pandas DatetimeIndex.
+            # Use the same int64-ns normalisation as the label-LUT loops so dict lookups work regardless of whether `dates_subset` is a numpy datetime64 array or a pandas
+            # DatetimeIndex.
             _i = date_to_code.get(_as_ns_int(d))
             if _i is not None:
                 subset_mask[_i] = True
@@ -97,8 +82,7 @@ def _split_by_wholeday(unique_dates, n_test_seq, n_test_shuf, n_val_seq, n_val_s
     val_seq_idx = _dates_to_idx(val_dates_seq)
     test_seq_idx = _dates_to_idx(test_dates_seq)
 
-    # Build detail strings. ``.min()`` on empty index yields NaT, which
-    # then crashes the ``:%Y-%m-%d`` formatter. Guard for empty train.
+    # Build detail strings. ``.min()`` on empty index yields NaT, which then crashes the ``:%Y-%m-%d`` formatter. Guard for empty train.
     if len(train_idx) > 0:
         train_details = f"{fmt_ts(timestamps.iloc[train_idx].min())}/{fmt_ts(timestamps.iloc[train_idx].max())}"
     else:

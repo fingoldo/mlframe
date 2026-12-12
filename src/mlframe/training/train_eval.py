@@ -1,8 +1,7 @@
 """
 Model training and evaluation functions.
 
-This module contains the core functions for training and evaluating models,
-including select_target, process_model, and related helpers.
+This module contains the core functions for training and evaluating models, including select_target, process_model, and related helpers.
 
 Functions
 ---------
@@ -45,10 +44,8 @@ logger = logging.getLogger(__name__)
 def _extract_polars_cat_columns(df) -> List[str]:
     """Return column names whose dtype is `pl.Categorical` or `pl.Enum`.
 
-    Used by cache-schema validation: if a column is Polars Categorical at
-    predict time but was not registered as a cat_feature at fit time,
-    CatBoost's native-Polars fastpath raises
-    ``CatBoostError: Unsupported data type Categorical for a numerical feature column``.
+    Used by cache-schema validation: if a column is Polars Categorical at predict time but was not registered as a cat_feature at fit time, CatBoost's native-Polars
+    fastpath raises ``CatBoostError: Unsupported data type Categorical for a numerical feature column``.
     """
     if df is None or not isinstance(df, pl.DataFrame):
         return []
@@ -63,18 +60,14 @@ def _validate_cached_model_schema(
     loaded_model,
     current_df,
 ) -> Optional[str]:
-    """Return a reason string if the cached model's schema is incompatible
-    with the current DataFrame, else None.
+    """Return a reason string if the cached model's schema is incompatible with the current DataFrame, else None.
 
-    Catches the common stale-cache scenarios where preprocessing or the
-    feature set changed between the saved model and the current run:
+    Catches the common stale-cache scenarios where preprocessing or the feature set changed between the saved model and the current run:
         * the column list or order differs;
-        * a column is Polars Categorical in `current_df` but was not
-          registered as a cat_feature in the saved CatBoost model.
+        * a column is Polars Categorical in `current_df` but was not registered as a cat_feature in the saved CatBoost model.
 
-    The latter produces a cryptic
-    ``CatBoostError: Unsupported data type Categorical for a numerical feature column``
-    deep inside CatBoost's pyx layer -- this pre-flight check catches it.
+    The latter produces a cryptic ``CatBoostError: Unsupported data type Categorical for a numerical feature column`` deep inside CatBoost's pyx layer -- this
+    pre-flight check catches it.
     """
     m = getattr(loaded_model, "model", None)
     if m is None:
@@ -197,8 +190,7 @@ def optimize_model_for_storage(
     - Removes train_preds, val_preds, test_preds (can be recreated from *_probs >= 0.5)
 
     For binary classification:
-    - Keeps *_probs arrays in original (n, 2) shape for compatibility with
-      load_mlframe_suite and ensembling code
+    - Keeps *_probs arrays in original (n, 2) shape for compatibility with load_mlframe_suite and ensembling code
 
     If metadata_columns is provided:
     - Removes model.columns if identical to metadata_columns
@@ -210,16 +202,14 @@ def optimize_model_for_storage(
     target_type : TargetTypes
         Type of ML task (REGRESSION or BINARY_CLASSIFICATION).
     metadata_columns : list of str, optional
-        Columns stored in metadata. If provided and identical to model.columns,
-        model.columns will be set to None to save storage.
+        Columns stored in metadata. If provided and identical to model.columns, model.columns will be set to None to save storage.
 
     Notes
     -----
     This function modifies the model object in-place.
     """
-    # is_classification covers binary/multiclass/multilabel (not just binary): *_preds is
-    # recreatable from *_probs for all three (>=0.5 threshold for binary/multilabel, argmax
-    # for multiclass), matching the docstring's unqualified "for classification models" claim.
+    # is_classification covers binary/multiclass/multilabel (not just binary): *_preds is recreatable from *_probs for all three (>=0.5 threshold for
+    # binary/multilabel, argmax for multiclass), matching the docstring's unqualified "for classification models" claim.
     is_classification = target_type.is_classification
 
     if is_classification:
@@ -228,17 +218,12 @@ def optimize_model_for_storage(
         model.val_preds = None
         model.test_preds = None
 
-        # NOTE: Do NOT squeeze probs from (n, 2) to (n,) here.
-        # The in-memory models must keep 2D probs to match load_mlframe_suite output
-        # and to remain compatible with ensembling code (ensemble_probabilistic_predictions
-        # expects 2D arrays via pred.shape[1]).
+        # NOTE: Do NOT squeeze probs from (n, 2) to (n,) here. The in-memory models must keep 2D probs to match load_mlframe_suite output and to remain compatible with
+        # ensembling code (ensemble_probabilistic_predictions expects 2D arrays via pred.shape[1]).
 
-    # Remove columns if identical to metadata columns.
-    # ``list(model.columns)`` raises ``TypeError: iteration over a 0-d array``
-    # when ``model.columns`` is a 0-d numpy scalar (single-column edge case;
-    # reproduced on c0030_beb1dc9b @200k regression where the MLP path
-    # surfaced this 376s into the fit, aborting the entire suite). Coerce
-    # to a plain list defensively before the equality check.
+    # Remove columns if identical to metadata columns. ``list(model.columns)`` raises ``TypeError: iteration over a 0-d array`` when ``model.columns`` is a 0-d numpy
+    # scalar (single-column edge case; reproduced on c0030_beb1dc9b @200k regression where the MLP path surfaced this 376s into the fit, aborting the entire suite).
+    # Coerce to a plain list defensively before the equality check.
     if metadata_columns is not None and hasattr(model, "columns") and model.columns is not None:
         if isinstance(model.columns, list):
             model_columns = model.columns
@@ -269,8 +254,7 @@ def _call_train_evaluate_with_configs(
 ) -> Tuple[Any, Optional[pd.DataFrame], Optional[pd.DataFrame], Optional[pd.DataFrame]]:
     """Call train_and_evaluate_model with config objects.
 
-    Helper function that merges model_params and common_params, builds
-    configuration objects, and calls the config-based API.
+    Helper function that merges model_params and common_params, builds configuration objects, and calls the config-based API.
 
     Parameters
     ----------
@@ -285,8 +269,7 @@ def _call_train_evaluate_with_configs(
     skip_pre_pipeline_transform : bool
         Whether to skip the preprocessing pipeline transform.
     skip_preprocessing : bool
-        Whether to skip only preprocessing (scaler/imputer/encoder) while still
-        running feature selectors.
+        Whether to skip only preprocessing (scaler/imputer/encoder) while still running feature selectors.
     model_name_prefix : str
         Prefix to add to the model name for reports.
     just_evaluate : bool, default=False
@@ -296,11 +279,9 @@ def _call_train_evaluate_with_configs(
     trainset_features_stats : dict, optional
         Pre-computed feature statistics from training set.
     cur_target_name : str, optional
-        The actual target name being trained (e.g. the original target or a composite-discovered
-        derived target). Forwarded to ``train_and_evaluate_model``'s pre-pipeline cache key so two
-        DIFFERENT targets sharing the same model type never replay each other's fitted
-        pre_pipeline -- ``naming.model_name`` alone is just the model TYPE ("linear"), identical
-        across targets, and is not a safe cache discriminator on its own.
+        The actual target name being trained (e.g. the original target or a composite-discovered derived target). Forwarded to ``train_and_evaluate_model``'s
+        pre-pipeline cache key so two DIFFERENT targets sharing the same model type never replay each other's fitted pre_pipeline -- ``naming.model_name`` alone is just
+        the model TYPE ("linear"), identical across targets, and is not a safe cache discriminator on its own.
 
     Returns
     -------
@@ -397,8 +378,7 @@ def process_model(
 ) -> Tuple[Optional[Dict[str, Any]], Optional[Any], Optional[pd.DataFrame], Optional[pd.DataFrame], Optional[pd.DataFrame]]:
     """Process a single model: load from cache or train from scratch.
 
-    Handles model loading from cache if available, otherwise trains the model
-    and optionally saves it. Updates the models dict and ensemble list.
+    Handles model loading from cache if available, otherwise trains the model and optionally saves it. Updates the models dict and ensemble list.
 
     Parameters
     ----------
@@ -429,8 +409,7 @@ def process_model(
     skip_pre_pipeline_transform : bool, default=False
         Whether to skip the preprocessing pipeline transform.
     skip_preprocessing : bool, default=False
-        Whether to skip only preprocessing (scaler/imputer/encoder) while still
-        running feature selectors.
+        Whether to skip only preprocessing (scaler/imputer/encoder) while still running feature selectors.
     cached_train_df : pd.DataFrame, optional
         Pre-transformed training DataFrame to reuse.
     cached_val_df : pd.DataFrame, optional
@@ -530,9 +509,7 @@ def _flag_catboost_polars_fastpath(_model_cls_name, model_obj):
         try:
             model_obj._mlframe_polars_fastpath_broken = catboost_polars_fastpath_broken()  # readers use getattr(..., False)
         except Exception as _e_flag:  # nosec B110 - non-trivial body
-            # CB Python class is permissive about attributes,
-            # but slot-restricted forks could refuse -- degrade
-            # to "pay one extra retry" rather than fail.
+            # CB Python class is permissive about attributes, but slot-restricted forks could refuse -- degrade to "pay one extra retry" rather than fail.
             logger.debug("Could not set _mlframe_polars_fastpath_broken on %s (%s); will pay the retry each call", _model_cls_name, _e_flag)
 
 
@@ -543,16 +520,11 @@ def _finish_model_timing(use_cached_model, verbose, start, fpath, fingerprint, m
         if verbose:
             logger.info("Finished training, took %.1f min. RAM usage %.1fGBs...", (end - start) / 60, get_own_memory_usage())
         if fpath:
-            # lean=True. The train-time save here is the inference-ready
-            # bundle the harness / serving stack reads back; train_preds + train_target
-            # (4M float32 each = ~32 MB on a large prod regression) + trainset_features_stats
-            # ballooned MLP dumps to 135 MB in a prod run. The sibling
-            # save at _phase_finalize.py:122 already used lean=True; this one missed it.
-            # In-memory ``model`` is unchanged (lean affects the on-disk copy only), so
-            # downstream in-process predict / metric computation continues to read the
-            # original preds. Operators who need the forensic snapshot can re-save with
-            # lean=False explicitly (rare; the metrics dict on the model object already
-            # carries every train/val/test scalar score).
+            # lean=True. The train-time save here is the inference-ready bundle the harness / serving stack reads back; train_preds + train_target (4M float32 each = ~32 MB
+            # on a large prod regression) + trainset_features_stats ballooned MLP dumps to 135 MB in a prod run. The sibling save at _phase_finalize.py:122 already used
+            # lean=True; this one missed it. In-memory ``model`` is unchanged (lean affects the on-disk copy only), so downstream in-process predict / metric computation
+            # continues to read the original preds. Operators who need the forensic snapshot can re-save with lean=False explicitly (rare; the metrics dict on the model
+            # object already carries every train/val/test scalar score).
             try:
                 model.training_fingerprint_ = fingerprint
             except AttributeError:

@@ -1,15 +1,12 @@
 """Bench fused vs 2-pass _fast_log_loss_binary_par.
 
 Current production form does two prange walks over y_pred:
-    Pass A: detect out-of-range values (any < 0 or > 1)
-    Pass B: clip + log + sum loss
+    Pass A: detect out-of-range values (any < 0 or > 1) Pass B: clip + log + sum loss
 
-Fused form does both in one walk; if bad>0 detected, return nan.
-In the common case (well-formed probs from sklearn / LightGBM / CB)
-the fused form saves one full N-pass.
+Fused form does both in one walk; if bad>0 detected, return nan. In the common case (well-formed probs from sklearn / LightGBM / CB) the fused form saves one
+full N-pass.
 
-Per-call cumtime in c0146 / 1M-row profile: 203 ms/call across 41
-calls = 8.328s total. A ~10-20% fused speedup would save ~1s.
+Per-call cumtime in c0146 / 1M-row profile: 203 ms/call across 41 calls = 8.328s total. A ~10-20% fused speedup would save ~1s.
 
 Run: ``python profiling/bench_fast_log_loss_binary_fused.py``
 """

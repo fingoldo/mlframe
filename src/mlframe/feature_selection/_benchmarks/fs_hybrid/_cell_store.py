@@ -1,13 +1,11 @@
 """Resumable JSONL result store: one object per cell, append-only, durable.
 
-Every cell -- including a failed one -- writes exactly one record. A cell is never silently skipped: a
-crash writes its status and its traceback tail, so `reliability` can be computed later from the file
-itself rather than from the absence of rows (complete-case aggregation over a grid where the hardest
-scenarios kill the weakest arms is textbook survivorship bias).
+Every cell -- including a failed one -- writes exactly one record. A cell is never silently skipped: a crash writes its status and its traceback tail, so
+`reliability` can be computed later from the file itself rather than from the absence of rows (complete-case aggregation over a grid where the hardest scenarios
+kill the weakest arms is textbook survivorship bias).
 
-Durability matters because the file *is* the resume state. Each append is followed by `flush()` and
-`os.fsync()`, so a killed process loses at most the record it was mid-write on, and the loader tolerates
-that one truncated trailing line.
+Durability matters because the file *is* the resume state. Each append is followed by `flush()` and `os.fsync()`, so a killed process loses at most the record
+it was mid-write on, and the loader tolerates that one truncated trailing line.
 """
 
 from __future__ import annotations
@@ -46,9 +44,8 @@ _LOCK_TIMEOUT_S = 60.0
 class SchemaVersionMismatchError(RuntimeError):
     """Raised when one results file mixes record schema versions.
 
-    Resume FAILS here rather than warning. The two halves of such a file disagree about what a field
-    means, so every aggregate over it is a silent average of two different quantities -- and the resume
-    path is precisely where nobody is watching the output.
+    Resume FAILS here rather than warning. The two halves of such a file disagree about what a field means, so every aggregate over it is a silent average of two
+    different quantities -- and the resume path is precisely where nobody is watching the output.
     """
 
 
@@ -81,8 +78,7 @@ class JsonlCellStore:
 
         Raises:
             SchemaVersionMismatchError: When the file holds more than one version, or a version this code does
-                not know how to read. Both cases make every aggregate over the file a mixture, so they
-                stop the run instead of annotating it.
+                not know how to read. Both cases make every aggregate over the file a mixture, so they stop the run instead of annotating it.
         """
         seen = self.schema_versions()
         if not seen:
@@ -128,9 +124,8 @@ class JsonlCellStore:
     def load(self) -> List[Dict[str, Any]]:
         """Return one record per cell, last write winning.
 
-        The file is append-only, so a retried cell appears twice -- once failed, once succeeded. Returning
-        both would let a cell be counted twice by anything that aggregates over records: reliability would
-        read 20 of 28 instead of 20 of 20, charging an arm for a failure that was subsequently fixed.
+        The file is append-only, so a retried cell appears twice -- once failed, once succeeded. Returning both would let a cell be counted twice by anything that
+        aggregates over records: reliability would read 20 of 28 instead of 20 of 20, charging an arm for a failure that was subsequently fixed.
         """
         latest: Dict[str, Dict[str, Any]] = {}
         ordered: List[Dict[str, Any]] = []
@@ -163,16 +158,14 @@ class JsonlCellStore:
     def append(self, record: Dict[str, Any]) -> None:
         """Append one record, stamped with the schema version, and force it to disk before returning.
 
-        The stamp is applied to a COPY: a caller reusing its record dict for a retry would otherwise find
-        the version silently added to the object it still holds, which is the kind of action at a distance
-        that makes a retried cell differ from a fresh one for no stated reason.
+        The stamp is applied to a COPY: a caller reusing its record dict for a retry would otherwise find the version silently added to the object it still holds, which
+        is the kind of action at a distance that makes a retried cell differ from a fresh one for no stated reason.
         """
         record = {**record, "schema_version": int(record.get("schema_version", SCHEMA_VERSION))}
         line = json.dumps(record, sort_keys=True, separators=(",", ":"), default=str) + "\n"
-        # Locked for the whole write, because the runner's worker pool has several processes appending to
-        # one file. A single `write` of a few kilobytes is not atomic on Windows, and two interleaved
-        # records produce one unparseable line, which `iter_records` then drops as a partial write. That
-        # loses a COMPLETED cell silently and makes it look like it was never run.
+        # Locked for the whole write, because the runner's worker pool has several processes appending to one file. A single `write` of a few kilobytes is not atomic on
+        # Windows, and two interleaved records produce one unparseable line, which `iter_records` then drops as a partial write. That loses a COMPLETED cell silently and
+        # makes it look like it was never run.
         with portalocker.Lock(self.path, mode="a", encoding="utf-8", newline="\n", flags=portalocker.LOCK_EX | portalocker.LOCK_NB, timeout=_LOCK_TIMEOUT_S) as fh:
             fh.write(line)
             fh.flush()

@@ -1,22 +1,17 @@
-"""Profile the four "medium-impact" blocks from the 2026-04-19 timing
-analysis:
+"""Profile the four "medium-impact" blocks from the 2026-04-19 timing analysis:
 
   - ``compute_split_metrics``          -- 3.0 s/call x 4
   - ``fast_calibration_report``        -- 1.9 s/call x 4
   - ``plot_feature_importances``       -- 1.5 s/call x 2
   - ``report_probabilistic_model_perf``-- 2.3 s/call x 4
 
-Synthetic data is sized and shaped to match the production prod_jobsdetails
-frame as closely as is reasonable for a single-host profile run:
+Synthetic data is sized and shaped to match the production prod_jobsdetails frame as closely as is reasonable for a single-host profile run:
 
   - 810_000 x 100 columns
-  - mixed dtypes: Float32, Int16, Boolean, Categorical (some with nulls),
-    one or two long-string "text blob" columns
+  - mixed dtypes: Float32, Int16, Boolean, Categorical (some with nulls), one or two long-string "text blob" columns
 
-We run the full suite through ``train_mlframe_models_suite`` with cb + xgb,
-capture with cProfile, then pull the per-function cumulative time for each
-target block AND its direct callees. That pinpoints which sub-function
-dominates inside each block.
+We run the full suite through ``train_mlframe_models_suite`` with cb + xgb, capture with cProfile, then pull the per-function cumulative time for each target
+block AND its direct callees. That pinpoints which sub-function dominates inside each block.
 
 Usage:
     python -m mlframe.profiling.profile_metrics_blocks
@@ -89,9 +84,7 @@ def create_synthetic_data(n_rows: int = 810_000) -> pl.DataFrame:
             np.random.choice(pool, size=n_rows),
         ).cast(pl.Categorical)
 
-    # 6 "null-heavy" Categoricals (10-70% nulls) -- matches prod where
-    # hourly_budget_type, contractor_tier, etc. have null_count in
-    # the hundreds-of-thousands range.
+    # 6 "null-heavy" Categoricals (10-70% nulls) -- matches prod where hourly_budget_type, contractor_tier, etc. have null_count in the hundreds-of-thousands range.
     for i in range(6):
         k = int(np.random.randint(3, 10))
         pool = [f"ncat{i}_v{j}" for j in range(k)]
@@ -105,8 +98,7 @@ def create_synthetic_data(n_rows: int = 810_000) -> pl.DataFrame:
             f"cat_null_{i}", picks, dtype=pl.String
         ).cast(pl.Categorical)
 
-    # 1 high-cardinality text column: synthesize "skills_text"-like blob.
-    # ~150k uniques over 810k rows so CB's text estimator has real work.
+    # 1 high-cardinality text column: synthesize "skills_text"-like blob. ~150k uniques over 810k rows so CB's text estimator has real work.
     vocab = [f"skill_{i:05d}" for i in range(15_000)]
     n_words_per_row = 8
     text_vals = [
@@ -115,9 +107,8 @@ def create_synthetic_data(n_rows: int = 810_000) -> pl.DataFrame:
     ]
     cols["skills_text"] = pl.Series("skills_text", text_vals, dtype=pl.String)
 
-    # Timestamp for ordered split -- must span enough distinct days for
-    # wholeday_splitting to produce non-empty train/val/test. At 100k rows
-    # we spread over ~35 days (30 s/row).
+    # Timestamp for ordered split -- must span enough distinct days for wholeday_splitting to produce non-empty train/val/test. At 100k rows we spread over ~35 days
+    # (30 s/row).
     start = datetime(2020, 1, 1)
     step_s = max(1, int(3_000_000 / max(n_rows, 1)))
     cols["timestamp"] = [start + timedelta(seconds=i * step_s) for i in range(n_rows)]
@@ -146,8 +137,7 @@ TARGET_BLOCKS = [
 
 
 def _capture_print(stats: pstats.Stats, call, *args) -> str:
-    """Redirect stats.<call>() output to a string. pstats writes to
-    stats.stream (or sys.stdout if unset), so we swap it temporarily."""
+    """Redirect stats.<call>() output to a string. pstats writes to stats.stream (or sys.stdout if unset), so we swap it temporarily."""
     buf = io.StringIO()
     old_stream = stats.stream
     stats.stream = buf
@@ -161,9 +151,8 @@ def _capture_print(stats: pstats.Stats, call, *args) -> str:
 def print_block_stats(stats: pstats.Stats, target_fn_name: str, top_callees: int = 15) -> None:
     """Print the block's own cumulative/total time and its heaviest callees.
 
-    Uses pstats' built-in regex restriction -- first arg to print_stats /
-    print_callees is a regex matched against the full "path:line(name)"
-    label. The function-name substring is a reliable match.
+    Uses pstats' built-in regex restriction -- first arg to print_stats / print_callees is a regex matched against the full "path:line(name)" label. The
+    function-name substring is a reliable match.
     """
     print("\n" + "=" * 84)
     print(f"BLOCK: {target_fn_name}")
@@ -189,8 +178,7 @@ def main():
     prewarm_numba_cache()
     print("Numba cache warmed.\n")
 
-    # Use a smaller frame (100k) for tractable local profiling while
-    # still exercising every block >= 4x (2 targets x 2 splits).
+    # Use a smaller frame (100k) for tractable local profiling while still exercising every block >= 4x (2 targets x 2 splits).
     n_rows = int(os.environ.get("PROFILE_N_ROWS", "100000"))
     df = create_synthetic_data(n_rows=n_rows)
 
@@ -232,8 +220,7 @@ def main():
 
         print(f"\nTotal wall-clock: {elapsed:.2f} s\n")
 
-        # Save the raw profile to disk so we can re-analyze without
-        # re-running the full suite.
+        # Save the raw profile to disk so we can re-analyze without re-running the full suite.
         prof_path = os.environ.get(
             "PROFILE_DUMP_PATH",
             os.path.join(tempfile.gettempdir(), "profile_metrics_blocks.prof"),

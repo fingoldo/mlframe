@@ -1,14 +1,11 @@
 """Prediction-quintile band attention: bands by baseline ŷ (regression) or p̂ (binary).
 
-Iter 64 mechanism. Orthogonal to residual-band family (iters 60-63): partitions rows by what the
-baseline boosting PREDICTS, not by where it makes mistakes.
+Iter 64 mechanism. Orthogonal to residual-band family (iters 60-63): partitions rows by what the baseline boosting PREDICTS, not by where it makes mistakes.
 
-Being orthogonal in MECHANISM does not mean opting out of the cluster's baseline convention, and this
-module does not: it takes its baseline from the shared ``_baseline_oof.fit_baseline_predict_oof``, i.e.
-inner-KFold(3) out-of-fold predictions. The distinction matters here for a different reason than in the
-residual-band family. There, in-sample predictions understate the residual because the model was just fit
-on those rows. Here the bands are cut on prediction QUANTILES, so an overfit prediction distribution moves
-the band boundaries themselves -- rows are sorted into bands by a ranking the model partly memorised.
+Being orthogonal in MECHANISM does not mean opting out of the cluster's baseline convention, and this module does not: it takes its baseline from the shared
+``_baseline_oof.fit_baseline_predict_oof``, i.e. inner-KFold(3) out-of-fold predictions. The distinction matters here for a different reason than in the
+residual-band family. There, in-sample predictions understate the residual because the model was just fit on those rows. Here the bands are cut on prediction
+QUANTILES, so an overfit prediction distribution moves the band boundaries themselves -- rows are sorted into bands by a ranking the model partly memorised.
 
 Mechanism:
 1. Fit 50-iter LightGBM baseline → out-of-fold predictions ŷ (regression) or p̂ (binary), inner KFold(3).
@@ -24,13 +21,11 @@ Why this is structurally orthogonal to iter 60-63:
 - Iter 64 bands by prediction → "what boosting predicts" / "boosting's own partition of X-space".
 - For binary p ≈ 0.5 band captures decision-boundary rows; useful uncertainty signal.
 
-Different from iter 57 (y-quintile bands): iter 57 uses TRUE y for partitioning; iter 64 uses BASELINE
-PREDICTED y. The difference matters in OOF mode: at query time, true y is unknown but ŷ is computable.
-Iter 64 features are honestly inferable at test time without label leak; iter 57's are too (via baseline
-on train fold), but here the baseline-aware partitioning is the explicit design intent.
+Different from iter 57 (y-quintile bands): iter 57 uses TRUE y for partitioning; iter 64 uses BASELINE PREDICTED y. The difference matters in OOF mode: at query
+time, true y is unknown but ŷ is computable. Iter 64 features are honestly inferable at test time without label leak; iter 57's are too (via baseline on train
+fold), but here the baseline-aware partitioning is the explicit design intent.
 
-Leakage discipline: identical to iter 60 — baseline fit on train fold only, out-of-fold predictions used
-for band assignment, no label info leaks via centroids.
+Leakage discipline: identical to iter 60 — baseline fit on train fold only, out-of-fold predictions used for band assignment, no label info leaks via centroids.
 
 Cost: same as iter 60 (50-iter LGB + softmax).
 """
@@ -104,9 +99,8 @@ def compute_prediction_band_attention_features(
             else:
                 masks.append((preds_tr > quantiles[b]) & (preds_tr <= quantiles[b + 1]))
 
-        # Global fallback for an empty prediction-quantile band (tied preds_tr values collapsing a
-        # boundary) -- a phantom band left at 0.0 would otherwise sit near the origin in standardised
-        # space and receive a spurious near-zero-distance softmax weight instead of a neutral one.
+        # Global fallback for an empty prediction-quantile band (tied preds_tr values collapsing a boundary) -- a phantom band left at 0.0 would otherwise sit near the
+        # origin in standardised space and receive a spurious near-zero-distance softmax weight instead of a neutral one.
         global_centroid = Xt_s.mean(axis=0)
         global_y_mean = float(y_t.mean())
         global_y_std = float(y_t.std()) + 1e-9

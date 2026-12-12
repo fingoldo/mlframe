@@ -79,8 +79,7 @@ def test_regression_calibrate_tau_auto_diagnostics_populated_before_fallback():
 
 
 def test_regression_ks_stability_filter_rejects_invalid_split_frac():
-    """Pre-fix: split_frac=1.5 crashed deep inside rng.choice with an opaque numpy ValueError.
-    Post-fix: a clear, named ValueError raises immediately."""
+    """Pre-fix: split_frac=1.5 crashed deep inside rng.choice with an opaque numpy ValueError. Post-fix: a clear, named ValueError raises immediately."""
     import pandas as pd
 
     from mlframe.feature_selection.filters._ks_stability import ks_stability_filter
@@ -143,8 +142,7 @@ def test_regression_boruta_select_rejects_zero_iterations():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_A-3 (P2): null_importance_filter(n_shuffles=0) raised an unhelpful IndexError instead of a
-# clear parameter-validation message.
+# USABILITY_A-3 (P2): null_importance_filter(n_shuffles=0) raised an unhelpful IndexError instead of a clear parameter-validation message.
 # ---------------------------------------------------------------------------
 
 
@@ -167,10 +165,9 @@ def test_regression_null_importance_filter_rejects_zero_shuffles():
 
 
 def test_regression_boruta_select_bh_correction_scales_with_rounds():
-    """Post-fix: the BH branch's per-round critical values shrink with rounds_run the same way the bonferroni branch's
-    corrected_alpha does (both / rounds_run), instead of staying fixed at alpha. A feature hit 9 times in 10 rounds has a
-    two-sided p of about 0.0215: under the scaled level alpha/rounds_run = 0.005 it must stay undecided, while a feature
-    hit 10 times in 10 rounds (p of about 0.00195) is still confirmed."""
+    """Post-fix: the BH branch's per-round critical values shrink with rounds_run the same way the bonferroni branch's corrected_alpha does (both / rounds_run),
+    instead of staying fixed at alpha. A feature hit 9 times in 10 rounds has a two-sided p of about 0.0215: under the scaled level alpha/rounds_run = 0.005 it must
+    stay undecided, while a feature hit 10 times in 10 rounds (p of about 0.00195) is still confirmed."""
     from mlframe.feature_selection.filters._boruta import _resolve_undecided_features_for_round
 
     borderline = [None]
@@ -183,8 +180,7 @@ def test_regression_boruta_select_bh_correction_scales_with_rounds():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_A-14 (P2): warn_accuracy_suboptimal_params's one-shot latch never re-fired after a
-# set_params() call degraded a param post-first-fit.
+# USABILITY_A-14 (P2): warn_accuracy_suboptimal_params's one-shot latch never re-fired after a set_params() call degraded a param post-first-fit.
 # ---------------------------------------------------------------------------
 
 
@@ -195,8 +191,7 @@ def test_regression_explain_selection_logs_section_failures(caplog):
     from mlframe.feature_selection.filters import _mrmr_explain as explain_mod
 
     class _BrokenMRMR:
-        # A non-empty DataFrame missing the "origin" column: _survivor_section's
-        # `prov.groupby("origin", ...)` raises KeyError, exercising the except-Exception path.
+        # A non-empty DataFrame missing the "origin" column: _survivor_section's `prov.groupby("origin", ...)` raises KeyError, exercising the except-Exception path.
         """Deliberately broken MRMR stand-in: exercises the caller's error handling, not a happy path."""
         fe_provenance_ = pd.DataFrame({"feature_name": ["a", "b"]})
 
@@ -298,9 +293,8 @@ def test_regression_correlated_features_selector_default_params_still_fit():
 
 
 def test_regression_selection_stability_report_honours_random_state():
-    """Post-fix: an MRMR seeded via random_state= (canonical) and one seeded via the equivalent
-    random_seed= (deprecated alias) produce IDENTICAL bootstrap selection-frequency reports --
-    pinning that selection_stability_report resolves random_state, not just the deprecated alias."""
+    """Post-fix: an MRMR seeded via random_state= (canonical) and one seeded via the equivalent random_seed= (deprecated alias) produce IDENTICAL bootstrap
+    selection-frequency reports -- pinning that selection_stability_report resolves random_state, not just the deprecated alias."""
 
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -347,9 +341,7 @@ def test_regression_selection_stability_report_random_state_changes_bootstrap():
 
 
 # ---------------------------------------------------------------------------
-# X_TEST_COVERAGE_QUALITY-2 (P1): commit f067e0d44 patched 14 scorer-zoo FE modules for the identical
-# B-17 replay-drift bug (recipe doesn't freeze fit-time basis-preprocess mean/std, so replaying on a
-# distributionally-shifted slice silently refits and drifts), but only 1 of the 14 got a named
-# regression test. Port the same slice-replay pattern (test_jmim.py::TestRecipeFreezesPreprocessParams)
-# to the remaining 13.
+# X_TEST_COVERAGE_QUALITY-2 (P1): commit f067e0d44 patched 14 scorer-zoo FE modules for the identical B-17 replay-drift bug (recipe doesn't freeze fit-time
+# basis-preprocess mean/std, so replaying on a distributionally-shifted slice silently refits and drifts), but only 1 of the 14 got a named regression test. Port
+# the same slice-replay pattern (test_jmim.py::TestRecipeFreezesPreprocessParams) to the remaining 13.
 # ---------------------------------------------------------------------------

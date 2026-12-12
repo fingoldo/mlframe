@@ -53,14 +53,10 @@ class _TTRWithEvalSetScaling(TransformedTargetRegressor):
             y_arr_2d = y_arr.reshape(-1, 1)
         else:
             y_arr_2d = y_arr
-        # Stash y_train statistics for the defensive predict-time clip.
-        # MLP / Identity-Linear regressors can extrapolate catastrophically
-        # on unseen-group test rows (observed in prod: predictions in
-        # [-50k, +250k] for target in [10500, 12800], MaxError=781354).
-        # Clipping in y-space at [y_train_min - 3*std, y_train_max + 3*std]
-        # bounds the damage to "wrong by a few sigma" instead of "wrong by
-        # 1000 sigma". Set via env var
-        # MLFRAME_TTR_DISABLE_PREDICT_CLIP=1 to disable for benchmarking.
+        # Stash y_train statistics for the defensive predict-time clip. MLP / Identity-Linear regressors can extrapolate catastrophically on unseen-group test rows
+        # (observed in prod: predictions in [-50k, +250k] for target in [10500, 12800], MaxError=781354). Clipping in y-space at [y_train_min - 3*std, y_train_max +
+        # 3*std] bounds the damage to "wrong by a few sigma" instead of "wrong by 1000 sigma". Set via env var MLFRAME_TTR_DISABLE_PREDICT_CLIP=1 to disable for
+        # benchmarking.
         try:
             _y_finite = y_arr[np.isfinite(y_arr)]
             if _y_finite.size > 10:
@@ -87,13 +83,10 @@ class _TTRWithEvalSetScaling(TransformedTargetRegressor):
                 _clip_bound_err,
             )
         if self.transformer is not None and "eval_set" in fit_params and fit_params["eval_set"] is not None:
-            # Fit a THROWAWAY transformer clone purely to scale eval_set's y through the same
-            # distribution self.transformer_ will end up fitted to. self.transformer_ itself is
-            # established by the parent's super().fit() call below (which independently fits its
-            # own transformer_ on y) -- pre-fitting self.transformer_ here too would silently fit
-            # the SAME attribute twice per call (wasteful for deterministic transformers like
-            # StandardScaler, and would silently double-apply a STOCHASTIC transformer's randomness
-            # inconsistently between the two fits).
+            # Fit a THROWAWAY transformer clone purely to scale eval_set's y through the same distribution self.transformer_ will end up fitted to. self.transformer_ itself
+            # is established by the parent's super().fit() call below (which independently fits its own transformer_ on y) -- pre-fitting self.transformer_ here too would
+            # silently fit the SAME attribute twice per call (wasteful for deterministic transformers like StandardScaler, and would silently double-apply a STOCHASTIC
+            # transformer's randomness inconsistently between the two fits).
             _es_transformer = _clone(self.transformer)
             _es_transformer.fit(y_arr_2d)
             es = fit_params["eval_set"]
@@ -150,29 +143,20 @@ class _TTRWithEvalSetScaling(TransformedTargetRegressor):
     def predict(self, X, **predict_params):
         """Predict + diagnostic check on the scaled-space prediction range.
 
-        The parent ``TransformedTargetRegressor.predict`` runs the inner
-        regressor to get T_hat (scaled space) and then applies
-        ``transformer_.inverse_transform`` to recover y_hat. For a
-        StandardScaler-wrapped target, ``inverse_transform`` is the
-        linear map ``T_hat * scale_ + mean_`` -- no clipping, no sanity
-        check. If the inner regressor is an Identity-MLP / unbounded
-        linear model and the test rows are OOD, T_hat can land at e.g.
-        -17 sigma and inverse_transform faithfully maps that to a
-        completely wrong y_hat (observed in a prod incident).
+        The parent ``TransformedTargetRegressor.predict`` runs the inner regressor to get T_hat (scaled space) and then applies ``transformer_.inverse_transform`` to
+        recover y_hat. For a StandardScaler-wrapped target, ``inverse_transform`` is the linear map ``T_hat * scale_ + mean_`` -- no clipping, no sanity check. If the
+        inner regressor is an Identity-MLP / unbounded linear model and the test rows are OOD, T_hat can land at e.g. -17 sigma and inverse_transform faithfully maps
+        that to a completely wrong y_hat (observed in a prod incident).
 
         Detect the -17 sigma signal IN SCALED SPACE before
         ``inverse_transform`` obscures it. WARN-log on |T_hat|.max() > 10
         so operators see the scaled-space outlier directly.
         """
-        # iter191: inline the parent TransformedTargetRegressor.predict
-        # path so we predict ONCE (not twice). The previous form called
-        # self.regressor_.predict(X) for the sensor probe then super().predict(X)
-        # for the actual return -- both invoke the inner regressor on the full X,
-        # doubling predict wall time. c0115 profile attributed 1.222s to TTR
-        # predict over 2 calls (611ms each on 200k rows). Saving the second
-        # invocation drops to ~611ms across both, ~600ms saved.
-        # Drop predict_params only when the regressor's predict cannot accept them (sklearn linear models). A TypeError raised inside a
-        # regressor that does accept them is a real error and propagates (41-F43); it used to be retried without the kwargs.
+        # iter191: inline the parent TransformedTargetRegressor.predict path so we predict ONCE (not twice). The previous form called self.regressor_.predict(X) for the
+        # sensor probe then super().predict(X) for the actual return -- both invoke the inner regressor on the full X, doubling predict wall time. c0115 profile
+        # attributed 1.222s to TTR predict over 2 calls (611ms each on 200k rows). Saving the second invocation drops to ~611ms across both, ~600ms saved. Drop
+        # predict_params only when the regressor's predict cannot accept them (sklearn linear models). A TypeError raised inside a regressor that does accept them is a
+        # real error and propagates (41-F43); it used to be retried without the kwargs.
         t_hat = self.regressor_.predict(X, **predict_params) if _predict_accepts(self.regressor_.predict, predict_params) else self.regressor_.predict(X)
         # The sensor reads z-scored T_hat, so it only applies when a transformer (not func/inverse_func) is configured.
         if self.transformer is not None:
@@ -198,8 +182,7 @@ class _TTRWithEvalSetScaling(TransformedTargetRegressor):
                     "ttr-scaled-extrapolation-sensor probe failed (non-fatal): %s",
                     _sensor_err,
                 )
-        # Inline the parent's inverse_transform path so we don't re-predict.
-        # Mirrors sklearn.compose.TransformedTargetRegressor.predict bit-for-bit.
+        # Inline the parent's inverse_transform path so we don't re-predict. Mirrors sklearn.compose.TransformedTargetRegressor.predict bit-for-bit.
         t_hat_np = np.asarray(t_hat)
         if t_hat_np.ndim == 1:
             pred_trans = self.transformer_.inverse_transform(t_hat_np.reshape(-1, 1))
@@ -207,12 +190,7 @@ class _TTRWithEvalSetScaling(TransformedTargetRegressor):
             pred_trans = self.transformer_.inverse_transform(t_hat_np)
         if pred_trans.ndim == 2 and pred_trans.shape[1] == 1:
             pred_trans = pred_trans.squeeze(axis=1)
-        # Defensive y-space clip. MLP / Identity-Linear regressors can
-        # produce wildly extrapolated predictions on group-aware splits
-        # with extreme-AR targets; the sensor above WARNs but the y_hat
-        # itself was still passed through unchanged. Clipping at
-        # [y_train_min - 3*std, y_train_max + 3*std] bounds the damage
-        # without distorting in-distribution predictions (3 sigma above
-        # observed train range is well past any honest extrapolation
-        # boundary). Opt out via MLFRAME_TTR_DISABLE_PREDICT_CLIP=1.
+        # Defensive y-space clip. MLP / Identity-Linear regressors can produce wildly extrapolated predictions on group-aware splits with extreme-AR targets; the sensor
+        # above WARNs but the y_hat itself was still passed through unchanged. Clipping at [y_train_min - 3*std, y_train_max + 3*std] bounds the damage without distorting
+        # in-distribution predictions (3 sigma above observed train range is well past any honest extrapolation boundary). Opt out via MLFRAME_TTR_DISABLE_PREDICT_CLIP=1.
         return self._apply_predict_clip(pred_trans, orig_ndim=t_hat_np.ndim)

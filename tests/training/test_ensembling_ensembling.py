@@ -1,7 +1,6 @@
 """Regression coverage for the §3 Ensembling audit fixes.
 
-One assertion per closed finding. Each test names the audit tag in its
-docstring so a future grep ties the test back to the disposition table.
+One assertion per closed finding. Each test names the audit tag in its docstring so a future grep ties the test back to the disposition table.
 
 User memory rules honoured:
 - fast_subset friendly: every test runs in <0.5s.
@@ -91,8 +90,7 @@ def test_diversity_uses_full_prob_matrix_not_just_last_column():
     m2[:, 0], m2[:, 1] = base[:, 1], base[:, 0]
 
     pairs, _ = compute_high_correlation_pairs([_M(m1), _M(m2)], ["a", "b"], threshold=0.99)
-    # Under the OLD code (last-column-only) these members were identical -> high corr pair.
-    # Under the NEW code they differ globally -> NOT flagged.
+    # Under the OLD code (last-column-only) these members were identical -> high corr pair. Under the NEW code they differ globally -> NOT flagged.
     assert not pairs
 
 
@@ -131,8 +129,7 @@ def test_score_ensemble_threads_sample_weight_to_lower_call():
 
     rng = np.random.default_rng(0)
     members = [_make(rng.normal(size=100).astype(np.float64)) for _ in range(3)]
-    # Just smoke-test that score_ensemble signature accepts sample_weight kwarg and
-    # short-circuits in the K==1 case without raising.
+    # Just smoke-test that score_ensemble signature accepts sample_weight kwarg and short-circuits in the K==1 case without raising.
     sw = np.linspace(0.1, 1.0, 100)
     # Single member -> SINGLE-MEMBER early-exit returns the diagnostic
     # sentinel ({"_reason": "single_member", "_n_members": 1}); flavour
@@ -156,11 +153,8 @@ def test_score_ensemble_returns_empty_for_single_member():
     """SINGLE-MEMBER: K==1 short-circuits without iterating any flavour.
 
     Contract: the return contains ONLY diagnostic underscore-prefixed keys
-    (``_reason``, ``_n_members``) and no real flavour entries. Underscore
-    keys are filtered out by callers iterating ``res.items()``, so the
-    flavour-set is effectively empty while the diagnostic info is still
-    available for finalize/metadata to distinguish "single-member suite"
-    from "ensemble failed silently".
+    (``_reason``, ``_n_members``) and no real flavour entries. Underscore keys are filtered out by callers iterating ``res.items()``, so the flavour-set is
+    effectively empty while the diagnostic info is still available for finalize/metadata to distinguish "single-member suite" from "ensemble failed silently".
     """
     m = SimpleNamespace(
         val_preds=np.array([0.1, 0.2, 0.3]),
@@ -204,8 +198,7 @@ def test_score_ensemble_early_exit_on_identical_members():
         )
 
     members = [_make() for _ in range(3)]
-    # Without the flag, every flavour runs. With the flag, only arithm survives.
-    # Use a tiny target so train_and_evaluate_model has work to do.
+    # Without the flag, every flavour runs. With the flag, only arithm survives. Use a tiny target so train_and_evaluate_model has work to do.
     target = pd.Series(arr.copy())
     out = score_ensemble(
         members,
@@ -217,8 +210,7 @@ def test_score_ensemble_early_exit_on_identical_members():
         uncertainty_quantile=0.0,
         verbose=False,
     )
-    # Only one flavour key should appear (the arithm one); _diversity/_stacking_gate keys may also
-    # be present but they're metadata, not flavour outputs.
+    # Only one flavour key should appear (the arithm one); _diversity/_stacking_gate keys may also be present but they're metadata, not flavour outputs.
     _flavour_keys = [k for k in out if not k.startswith("_")]
     assert len(_flavour_keys) <= 1
 
@@ -258,9 +250,8 @@ def test_prob_clip_applies_pre_blend_for_arithm():
 
 
 def test_gate_falls_back_to_coarse_when_require_oof_for_gate_and_oof_missing(caplog):
-    """COARSE-GATE-FALLBACK: require_oof_for_gate=True with some members lacking OOF now runs a
-    COARSE gate against val/test/train at 5x median (catches catastrophic outliers only)
-    instead of skipping silently."""
+    """COARSE-GATE-FALLBACK: require_oof_for_gate=True with some members lacking OOF now runs a COARSE gate against val/test/train at 5x median (catches catastrophic
+    outliers only) instead of skipping silently."""
     from mlframe.utils.log_throttle import reset_throttle_counts
 
     reset_throttle_counts()  # the coarse-gate note is logged once per process
@@ -303,8 +294,7 @@ def test_gate_falls_back_to_coarse_when_require_oof_for_gate_and_oof_missing(cap
 
 
 def test_gate_skipped_when_require_oof_for_gate_and_coarse_disabled(caplog):
-    """When coarse_gate_max_mae_relative<=0 AND OOF missing, the gate skips entirely with the
-    legacy "skipping quality gate" warning."""
+    """When coarse_gate_max_mae_relative<=0 AND OOF missing, the gate skips entirely with the legacy "skipping quality gate" warning."""
 
     def _make(val_preds, has_oof: bool):
         """Make."""
@@ -345,10 +335,8 @@ def test_gate_skipped_when_require_oof_for_gate_and_coarse_disabled(caplog):
 
 
 def test_k2_catastrophic_dropout_drops_obvious_outlier_member(caplog):
-    """K2-CATASTROPHIC-DROPOUT regression (TVT-2026-05-21): with K=2 the legacy
-    peer-median gate was symmetric (kept both unconditionally). Now when target is
-    available for the gate-source split AND one member's MAE-to-target is >>
-    the other's, the broken member is dropped and a sentinel result returns."""
+    """K2-CATASTROPHIC-DROPOUT regression (TVT-2026-05-21): with K=2 the legacy peer-median gate was symmetric (kept both unconditionally). Now when target is
+    available for the gate-source split AND one member's MAE-to-target is >> the other's, the broken member is dropped and a sentinel result returns."""
 
     def _make(val_preds):
         """Make."""
@@ -396,12 +384,9 @@ def test_k2_catastrophic_dropout_drops_obvious_outlier_member(caplog):
 
 
 def test_k2_catastrophic_dropout_sentinel_keys_start_with_underscore():
-    """K2-CATASTROPHIC-DROPOUT sentinel keys must all start with ``_`` so the
-    suite caller can safely skip them via ``startswith("_")`` filtering.
-    Without that contract, the per-target model list at
-    _phase_train_one_target.py:2356 would inject strings / ints / floats
-    where it expects model objects, breaking downstream predict and metric
-    code."""
+    """K2-CATASTROPHIC-DROPOUT sentinel keys must all start with ``_`` so the suite caller can safely skip them via ``startswith("_")`` filtering. Without that
+    contract, the per-target model list at _phase_train_one_target.py:2356 would inject strings / ints / floats where it expects model objects, breaking downstream
+    predict and metric code."""
     rng = np.random.default_rng(0)
     n = 500
     y = rng.standard_normal(n)
@@ -451,10 +436,8 @@ def test_k2_catastrophic_dropout_sentinel_keys_start_with_underscore():
 
 
 def test_k2_catastrophic_dropout_skipped_when_no_target_available(caplog):
-    """When the gate split has no matching target_arr supplied (caller passed
-    target= but val_target=None and the gate fell to val-coarse), the K=2
-    branch can't make an honest decision and must NOT drop -- proceeds with
-    full K=2 ensemble (legacy behaviour)."""
+    """When the gate split has no matching target_arr supplied (caller passed target= but val_target=None and the gate fell to val-coarse), the K=2 branch can't make
+    an honest decision and must NOT drop -- proceeds with full K=2 ensemble (legacy behaviour)."""
 
     def _make(val_preds):
         """Make."""
@@ -488,16 +471,13 @@ def test_k2_catastrophic_dropout_skipped_when_no_target_available(caplog):
         uncertainty_quantile=0.0,
         verbose=False,
     )
-    # Without target_arr for the gate split, the K=2 branch falls through and the
-    # standard ensemble runs over both members -- no sentinel dropout result.
+    # Without target_arr for the gate split, the K=2 branch falls through and the standard ensemble runs over both members -- no sentinel dropout result.
     assert res.get("_reason") != "k2_catastrophic_dropout", res
 
 
 def test_kn_borderline_mae_blowout_stamped_into_metadata(caplog):
-    """E4.3 (2026-05-21): when a K>2 member's target-MAE is borderline (between
-    10x and 20x the best member's MAE by default), it's NOT dropped but a
-    ``_diagnostic_mae_blowout`` field is stamped on the result. Operators can
-    surface "watch this member" candidates from metadata."""
+    """E4.3 (2026-05-21): when a K>2 member's target-MAE is borderline (between 10x and 20x the best member's MAE by default), it's NOT dropped but a
+    ``_diagnostic_mae_blowout`` field is stamped on the result. Operators can surface "watch this member" candidates from metadata."""
 
     def _make(val_preds):
         """Make."""
@@ -548,11 +528,8 @@ def test_kn_borderline_mae_blowout_stamped_into_metadata(caplog):
 
 
 def test_kn_all_members_catastrophic_sentinel_when_only_one_survives(caplog):
-    """E4.2 (2026-05-21): when ALL but one K>2 members exceed the catastrophic
-    ratio relative to the best (rare edge: best is barely-finite, others way
-    worse), the peer-median fallback would keep everyone. New
-    ``_all_members_catastrophic`` sentinel signals the suite to skip
-    ensembling for this target."""
+    """E4.2 (2026-05-21): when ALL but one K>2 members exceed the catastrophic ratio relative to the best (rare edge: best is barely-finite, others way worse), the
+    peer-median fallback would keep everyone. New ``_all_members_catastrophic`` sentinel signals the suite to skip ensembling for this target."""
 
     def _make(val_preds):
         """Make."""
@@ -600,13 +577,10 @@ def test_kn_all_members_catastrophic_sentinel_when_only_one_survives(caplog):
 
 
 def test_kn_catastrophic_target_mae_drops_obvious_outlier_when_k_above_2(caplog):
-    """E4.1 (2026-05-21): K>2 absolute target-MAE catastrophic check. The legacy
-    peer-median gate uses median MAE across members; if 2/4 members are
-    catastrophic the median IS half-catastrophic and the relative threshold may
-    let them through. This branch runs FIRST and removes any member whose
-    target-MAE exceeds k2_catastrophic_mae_ratio relative to the BEST member,
-    before the peer-median gate sees it. Sentinel ``_kn_catastrophic_dropped``
-    appears in the result for downstream metadata."""
+    """E4.1 (2026-05-21): K>2 absolute target-MAE catastrophic check. The legacy peer-median gate uses median MAE across members; if 2/4 members are catastrophic the
+    median IS half-catastrophic and the relative threshold may let them through. This branch runs FIRST and removes any member whose target-MAE exceeds
+    k2_catastrophic_mae_ratio relative to the BEST member, before the peer-median gate sees it. Sentinel ``_kn_catastrophic_dropped`` appears in the result for
+    downstream metadata."""
 
     def _make(val_preds):
         """Make."""
@@ -662,11 +636,9 @@ def test_kn_catastrophic_target_mae_drops_obvious_outlier_when_k_above_2(caplog)
 
 
 def test_coarse_gate_drops_catastrophic_outlier_member(caplog):
-    """COARSE-GATE-FALLBACK regression: TVT-2026-05-21 prod log had an MLP with R^2=-4.75 sitting
-    in the ensemble alongside 3 R^2~0.99 members because no member stamped OOF and the fine gate
-    was skipped via require_oof_for_gate=True. The coarse fallback at 5x median MAE must catch
-    that outlier; this test reproduces the scenario with a synthetic 4-member set whose 4th
-    member is ~30x further from median than the cluster."""
+    """COARSE-GATE-FALLBACK regression: TVT-2026-05-21 prod log had an MLP with R^2=-4.75 sitting in the ensemble alongside 3 R^2~0.99 members because no member
+    stamped OOF and the fine gate was skipped via require_oof_for_gate=True. The coarse fallback at 5x median MAE must catch that outlier; this test reproduces the
+    scenario with a synthetic 4-member set whose 4th member is ~30x further from median than the cluster."""
     from mlframe.utils.log_throttle import reset_throttle_counts
 
     reset_throttle_counts()  # the coarse-gate note is logged once per process
@@ -777,9 +749,8 @@ def test_stacking_aware_gate_runs_when_enabled():
         members,
         ensemble_name="[m+m+m]",
         target=pd.Series(target),
-        # These members advertise ``oof_preds``, so the gate picks the OOF source, and OOF rows align with TRAIN.
-        # Without ``train_target`` the weight fit is handed None, returns before it starts, and the assertion below
-        # fails for a fixture reason rather than a behavioural one.
+        # These members advertise ``oof_preds``, so the gate picks the OOF source, and OOF rows align with TRAIN. Without ``train_target`` the weight fit is handed None,
+        # returns before it starts, and the assertion below fails for a fixture reason rather than a behavioural one.
         train_target=pd.Series(target),
         ensembling_methods=["arithm"],
         enable_stacking_aware_gate=True,

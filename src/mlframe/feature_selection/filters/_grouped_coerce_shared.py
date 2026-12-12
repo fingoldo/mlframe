@@ -1,7 +1,5 @@
-"""Shared recipe-replay coercion helper for the grouped-aggregate FE family
-(_grouped_agg_fe, _grouped_quantile_fe, _ratio_delta_fe): independently duplicated across those
-modules under different names, consolidated here so a fix can't silently drift out of sync
-across copies.
+"""Shared recipe-replay coercion helper for the grouped-aggregate FE family (_grouped_agg_fe, _grouped_quantile_fe, _ratio_delta_fe): independently duplicated
+across those modules under different names, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 
@@ -33,7 +31,8 @@ def _prepare_keys(g_keys: np.ndarray) -> tuple:
 def _prepared_keys(g_keys: np.ndarray) -> tuple:
     """``(missing, present, codes, uniq)`` of a key array; the families call ``broadcast_lookup`` with the SAME array for every (column, statistic) of a group, so the mask and the hash pass are done once per array.
 
-    The cache is keyed by array identity, so the key array must not be mutated in place between a fit's calls (``clear_key_prep_cache`` drops it when a fit ends)."""
+    The cache is keyed by array identity, so the key array must not be mutated in place between a fit's calls (``clear_key_prep_cache`` drops it when a fit ends).
+    """
     with _KEY_PREP_LOCK:
         hit = _KEY_PREP.get(id(g_keys))
         if hit is not None and hit[0]() is g_keys:
@@ -63,7 +62,8 @@ def broadcast_lookup(g_keys: np.ndarray, lookup: dict, glob: float, dtype: Any =
     Group columns are low-cardinality, so the ``str(key)`` + ``dict.get`` is resolved once per DISTINCT key and broadcast back by code, not once per row (the per-row listcomp
     form was a Layer-88 hotspot); output element for element equal to the per-row mapping. The distinct keys come from a hash-based ``pd.factorize``: the sort-based ``np.unique``
     sorted all n string keys on every one of the (group, column, stat) calls (7.6 ms each at n=20000) and refuses unorderable mixed-type keys. NaN and None factorize into one
-    category but ``str()`` tells them apart ('nan' vs 'None'), so missing rows are mapped one by one; there are few. Shared by grouped_agg_fe, grouped_quantile_fe and group_distance_fe."""
+    category but ``str()`` tells them apart ('nan' vs 'None'), so missing rows are mapped one by one; there are few. Shared by grouped_agg_fe, grouped_quantile_fe and group_distance_fe.
+    """
     cacheable = isinstance(g_keys, np.ndarray)  # a list / Series is converted to a fresh array per call, which the identity-keyed cache can never hit
     g_keys = np.asarray(g_keys)
     dtype = _crit_np_dtype() if dtype is None else dtype  # a caller subtracting the broadcast from a double-precision column asks for double precision (a float32 group mean of a large-offset column is off by an ulp of the offset)
@@ -81,9 +81,8 @@ def broadcast_lookup(g_keys: np.ndarray, lookup: dict, glob: float, dtype: Any =
 
 
 def auto_detect_num_cols_plain(X: pd.DataFrame, group_cols: "list | tuple | set", max_cols: int = 32) -> list:
-    """Pick up to ``max_cols`` numeric candidate columns excluding ``group_cols``: all float columns
-    qualify, integer columns only if high-cardinality (>500 uniques, i.e. not really categorical). No
-    ``grp``-prefix exclusion -- shared by the group_distance_fe / composite_group_agg_fe pair."""
+    """Pick up to ``max_cols`` numeric candidate columns excluding ``group_cols``: all float columns qualify, integer columns only if high-cardinality (>500 uniques,
+    i.e. not really categorical). No ``grp``-prefix exclusion -- shared by the group_distance_fe / composite_group_agg_fe pair."""
     group_set = set(group_cols)
     out: list = []
     for c in X.columns:
@@ -101,9 +100,8 @@ def auto_detect_num_cols_plain(X: pd.DataFrame, group_cols: "list | tuple | set"
 
 
 def auto_detect_num_cols_skip_grp(X: pd.DataFrame, group_cols: "list | tuple | set", max_cols: int = 32) -> list:
-    """Pick up to ``max_cols`` numeric candidate columns excluding ``group_cols`` AND already-``grp``-prefixed
-    engineered columns (a per-group stat of one of those would build a nested recipe that can't replay from
-    raw X at transform time, and the aggregate is constant within group anyway): shared by the
+    """Pick up to ``max_cols`` numeric candidate columns excluding ``group_cols`` AND already-``grp``-prefixed engineered columns (a per-group stat of one of those
+    would build a nested recipe that can't replay from raw X at transform time, and the aggregate is constant within group anyway): shared by the
     grouped_quantile_fe / grouped_agg_fe pair."""
     group_set = set(group_cols)
     out: list = []
@@ -147,9 +145,8 @@ def coerce_X_for_grouped(X: "pd.DataFrame | Any", group_col: str, num_col: str, 
 def auto_detect_group_cols(X: pd.DataFrame, max_cols: int = 4, caller: str = 'grouped FE') -> list:
     """Pick up to ``max_cols`` candidate grouping columns, preferring the shared detector.
 
-    Falls back to a plain low/medium-cardinality non-float scan when ``detect_group_column_candidates``
-    cannot be imported. ``caller`` only labels the debug line -- it was the sole difference between the
-    three module-local copies this replaces, which is exactly the shape that drifts on the next fix.
+    Falls back to a plain low/medium-cardinality non-float scan when ``detect_group_column_candidates`` cannot be imported. ``caller`` only labels the debug line --
+    it was the sole difference between the three module-local copies this replaces, which is exactly the shape that drifts on the next fix.
     """
     import logging
 

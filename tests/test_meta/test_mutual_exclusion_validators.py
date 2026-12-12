@@ -1,27 +1,18 @@
-"""Meta-test — every "X and Y are mutually exclusive" claim in a config
-docstring must be backed by a runtime ``@model_validator``.
+"""Meta-test — every "X and Y are mutually exclusive" claim in a config docstring must be backed by a runtime ``@model_validator``.
 
-Catches the failure mode where a docstring promises a constraint
-(``binarization_threshold and kbins are mutually exclusive``) but no
-validator enforces it — users who set both get undefined behaviour
-deeper in the pipeline.
+Catches the failure mode where a docstring promises a constraint (``binarization_threshold and kbins are mutually exclusive``) but no validator enforces it —
+users who set both get undefined behaviour deeper in the pipeline.
 
 Heuristic:
-  1. Walk every config class's ``__doc__``; find phrases of the form
-     ``"X and Y are mutually exclusive"`` (case-insensitive, allowing
-     code-quoted backticks ``X``, plus the synonym
-     ``"set at most one of"``).
-  2. For each such (X, Y) pair, attempt to construct the class with
-     BOTH X and Y set to a non-default value.
-  3. The construction must raise ``ValidationError`` / ``ValueError`` —
-     proving an enforcing validator exists.
+  1. Walk every config class's ``__doc__``; find phrases of the form ``"X and Y are mutually exclusive"`` (case-insensitive, allowing code-quoted backticks ``X``,
+     plus the synonym ``"set at most one of"``).
+  2. For each such (X, Y) pair, attempt to construct the class with BOTH X and Y set to a non-default value.
+  3. The construction must raise ``ValidationError`` / ``ValueError`` — proving an enforcing validator exists.
 
 Limitations:
-  * Doesn't try to statically prove the validator references both
-    fields; the empirical "raises when both set" is sufficient.
+  * Doesn't try to statically prove the validator references both fields; the empirical "raises when both set" is sufficient.
   * Skips configs whose required fields prevent default construction.
-  * Skips fields that are typed as opaque (Any / Callable) since we
-    can't synthesise a non-default sentinel.
+  * Skips fields that are typed as opaque (Any / Callable) since we can't synthesise a non-default sentinel.
 """
 
 from __future__ import annotations
@@ -35,10 +26,8 @@ from pydantic_core import PydanticUndefined
 
 from mlframe.training import configs as configs_module
 
-# Patterns to surface mutually-exclusive pairs from prose. Each pattern
-# captures (a, b) — field names. Order doesn't matter; we collect all
-# matches and dedupe at the call site. Backtick-quoted names are
-# normalised before pattern matching.
+# Patterns to surface mutually-exclusive pairs from prose. Each pattern captures (a, b) — field names. Order doesn't matter; we collect all matches and dedupe at
+# the call site. Backtick-quoted names are normalised before pattern matching.
 _PATTERNS = [
     re.compile(
         r"([A-Za-z_]\w+)\s+and\s+([A-Za-z_]\w+)\s+are\s+mutually\s+exclusive",
@@ -105,9 +94,8 @@ def _doc_lines_normalised(doc: str | None) -> str:
 def _find_mutex_pairs(cls: type[BaseModel]) -> list[tuple[str, str]]:
     """Scan the class docstring AND every field's docstring/description for mutex-claim phrasing.
 
-    Limiting the scan to documentation strings (class.__doc__ + Field(..., description=...)) keeps
-    this test discovery-only on prose surfaces users actually see, avoiding source-text dependence
-    on internal validator-body wording.
+    Limiting the scan to documentation strings (class.__doc__ + Field(..., description=...)) keeps this test discovery-only on prose surfaces users actually see,
+    avoiding source-text dependence on internal validator-body wording.
     """
     text_chunks = [_doc_lines_normalised(cls.__doc__)]
     for info in cls.model_fields.values():

@@ -1,5 +1,4 @@
-"""CPX30 bench: hoist alpha-invariant APS test-side argsort+cumsum out of the alpha loop
-in conformal_classification_report.
+"""CPX30 bench: hoist alpha-invariant APS test-side argsort+cumsum out of the alpha loop in conformal_classification_report.
 
 Per-alpha the OLD code recomputed np.argsort(-tp) + take_along_axis + cumsum(tp) -- all
 invariant across alpha (depend only on test probs tp). NEW hoists them once above the loop.

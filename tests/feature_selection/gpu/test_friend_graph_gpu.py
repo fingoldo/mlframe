@@ -1,15 +1,11 @@
 """Bit-identity + dispatch tests for the GPU friend-graph BUILD backend.
 
-The GPU path (``friend_graph_gpu``) accelerates the O(k^2) pairwise-MI edge pass + the
-k node entropy/relevance stats; it must be BIT-IDENTICAL to the CPU build (same plug-in
-MI estimator, integer joint-counting) -- a single-ULP drift would flip a borderline
-significance-floor edge and change the graph topology / which features the prune path
-drops. Covers, per the project rule (unit + biz_value + dispatch):
+The GPU path (``friend_graph_gpu``) accelerates the O(k^2) pairwise-MI edge pass + the k node entropy/relevance stats; it must be BIT-IDENTICAL to the CPU build
+(same plug-in MI estimator, integer joint-counting) -- a single-ULP drift would flip a borderline significance-floor edge and change the graph topology / which
+features the prune path drops. Covers, per the project rule (unit + biz_value + dispatch):
 
-* unit/bit-identity: GPU node H, relevance, and every edge MI == the CPU stats
-  (``np.array_equal`` on the raw floats, not just ``assert_allclose``);
-* build-level: ``build_friend_graph(gpu_backend=...)`` yields the SAME nodes / edges /
-  classifications / suspected_garbage / prune result as the CPU build;
+* unit/bit-identity: GPU node H, relevance, and every edge MI == the CPU stats (``np.array_equal`` on the raw floats, not just ``assert_allclose``);
+* build-level: ``build_friend_graph(gpu_backend=...)`` yields the SAME nodes / edges / classifications / suspected_garbage / prune result as the CPU build;
 * dispatch: with no GPU (or ``gpu_backend="cpu"``) the build falls back to the CPU path
   and is unchanged; the dispatcher returns ``None`` (CPU fallback) for tiny / no-edge sets.
 
@@ -51,8 +47,7 @@ _CUPY_AVAIL = _CUPY_AVAIL and _gpu_available()
 
 
 def _synthetic_selected_set(n=4000, k=20, seed=7):
-    """A discretized matrix with ``k`` selected feature columns (mixed cardinalities,
-    a few correlated so real non-floored edges exist) + 1 target column."""
+    """A discretized matrix with ``k`` selected feature columns (mixed cardinalities, a few correlated so real non-floored edges exist) + 1 target column."""
     rng = np.random.default_rng(seed)
     nbins = np.array([int(rng.integers(2, 9)) for _ in range(k)] + [3], dtype=np.int64)
     data = np.empty((n, k + 1), dtype=np.int32)
@@ -117,9 +112,8 @@ def test_cuda_stats_bit_identical_to_cpu(n, k, seed):
 @pytest.mark.gpu
 @pytest.mark.skipif(not (_CUDA_AVAIL and _CUPY_AVAIL), reason="needs both numba.cuda and cupy")
 def test_cuda_backend_does_not_reupload_sub_for_node_codes(monkeypatch):
-    """RESIDENT UPLOAD (2026-07-13): ``d_node_codes`` (the int64 widening of ``d_sub``) must be produced by
-    an ON-DEVICE cast (mirrors ``friend_graph_stats_cupy``'s ``d_sub.astype(cp.int64)``), not a second
-    ``to_device`` upload of the SAME ``sub`` content from host within one call."""
+    """RESIDENT UPLOAD (2026-07-13): ``d_node_codes`` (the int64 widening of ``d_sub``) must be produced by an ON-DEVICE cast (mirrors ``friend_graph_stats_cupy``'s
+    ``d_sub.astype(cp.int64)``), not a second ``to_device`` upload of the SAME ``sub`` content from host within one call."""
     import mlframe.feature_selection.filters.friend_graph_gpu as fgg
 
     sel, data, nbins, tgt = _synthetic_selected_set(n=3000, k=15, seed=13)
@@ -153,9 +147,8 @@ def test_cuda_backend_does_not_reupload_sub_for_node_codes(monkeypatch):
 @pytest.mark.gpu
 @pytest.mark.skipif(not (_CUDA_AVAIL and _CUPY_AVAIL), reason="needs both numba.cuda and cupy")
 def test_cuda_node_codes_ondevice_cast_matches_forced_reupload_fallback(monkeypatch):
-    """Bit-identity: the on-device-cast fast path must match the pre-fix double-upload fallback (forced by
-    monkeypatching ``_CUPY_AVAIL`` off, which routes ``d_node_codes`` back through a second ``to_device``
-    upload of ``sub``, cast to int64 host-side -- exactly the pre-fix code path)."""
+    """Bit-identity: the on-device-cast fast path must match the pre-fix double-upload fallback (forced by monkeypatching ``_CUPY_AVAIL`` off, which routes
+    ``d_node_codes`` back through a second ``to_device`` upload of ``sub``, cast to int64 host-side -- exactly the pre-fix code path)."""
     import mlframe.feature_selection.filters.friend_graph_gpu as fgg
 
     sel, data, nbins, tgt = _synthetic_selected_set(n=3000, k=15, seed=17)
@@ -223,8 +216,7 @@ def test_build_friend_graph_gpu_larger_set_matches_cpu(backend):
 
 
 def test_dispatch_falls_back_to_cpu_for_tiny_or_no_edge_sets():
-    """The dispatcher must return None (CPU fallback) for <2 selected vars or n==0,
-    regardless of GPU availability -- there is no O(k^2) work to offload."""
+    """The dispatcher must return None (CPU fallback) for <2 selected vars or n==0, regardless of GPU availability -- there is no O(k^2) work to offload."""
     sel, data, nbins, tgt = _synthetic_selected_set(n=100, k=5, seed=1)
     assert dispatch_friend_graph_stats([sel[0]], data, nbins, tgt) is None  # single node
     assert dispatch_friend_graph_stats([], data, nbins, tgt) is None  # empty
@@ -233,13 +225,11 @@ def test_dispatch_falls_back_to_cpu_for_tiny_or_no_edge_sets():
 
 
 def test_force_cpu_backend_does_not_use_gpu_and_matches_default_cpu():
-    """gpu_backend='cpu' forces the legacy CPU edge pass; result must equal the
-    legacy build (this also exercises the path on a GPU-less host -- no GPU import
-    is required because the dispatch is short-circuited before importing the backend)."""
+    """gpu_backend='cpu' forces the legacy CPU edge pass; result must equal the legacy build (this also exercises the path on a GPU-less host -- no GPU import is
+    required because the dispatch is short-circuited before importing the backend)."""
     data, nbins, tgt, names, sel = _redundant_hub_dataset(n=3000, seed=4)
     g_cpu = build_friend_graph(sel, data, nbins, tgt, feature_names=names, seed=1, gpu_backend="cpu")
-    # The classic build (no gpu_backend kwarg passed by legacy callers) on a GPU-less
-    # host takes the same CPU edge pass -> identical fingerprint.
+    # The classic build (no gpu_backend kwarg passed by legacy callers) on a GPU-less host takes the same CPU edge pass -> identical fingerprint.
     by_name = {n.name: n for n in g_cpu.nodes}
     assert by_name["G"].klass == "red"
     assert g_cpu.suspected_garbage == ["G"]
@@ -271,16 +261,13 @@ def test_dispatch_honors_mlframe_disable_gpu_even_with_gpu_available(monkeypatch
 @pytest.mark.gpu
 @pytest.mark.skipif(not (_CUPY_AVAIL or _CUDA_AVAIL), reason="no GPU backend available")
 def test_multi_target_relevance_falls_back_to_cpu():
-    """The GPU relevance fast path is single-target only; a multi-column target must
-    leave ``rel=None`` (caller computes relevance on CPU) while H + edges stay GPU +
+    """The GPU relevance fast path is single-target only; a multi-column target must leave ``rel=None`` (caller computes relevance on CPU) while H + edges stay GPU +
     bit-identical."""
     sel, data, nbins, _tgt = _synthetic_selected_set(n=3000, k=12, seed=8)
-    # Use two target columns (append a second). XOR-1 only flips bit 0, so the derived
-    # column's value range matches the source column's, NOT a hardcoded 2 -- declaring it
-    # as binary when the source has >2 classes understates its true cardinality to the
-    # joint-entropy njit kernel, which trusts nbins as an upper bound and writes its
-    # histogram out of bounds (silent heap corruption, no bounds-checking in @njit) when
-    # violated. Derive the declared bin count from the actual data instead of assuming.
+    # Use two target columns (append a second). XOR-1 only flips bit 0, so the derived column's value range matches the source column's, NOT a hardcoded 2 --
+    # declaring it as binary when the source has >2 classes understates its true cardinality to the joint-entropy njit kernel, which trusts nbins as an upper bound
+    # and writes its histogram out of bounds (silent heap corruption, no bounds-checking in @njit) when violated. Derive the declared bin count from the actual data
+    # instead of assuming.
     second_col = (data[:, 0] ^ 1).astype(np.int32)
     data2 = np.column_stack([data, second_col])
     nbins2 = np.append(nbins, int(second_col.max()) + 1)
@@ -297,11 +284,9 @@ def test_multi_target_relevance_falls_back_to_cpu():
     assert len(cpu.edge_mi) > 0
     for e in cpu.edge_mi:
         assert gpu.edge_mi[e] == cpu.edge_mi[e]
-    # And the full build with this multi-target still matches the CPU build. Disable the
-    # conditional ``neighbor_unique_target`` sink pass (garbage_min_degree huge) so the
-    # build stays a node+edge parity check without paying the cold 4-var multi-target
-    # njit-compile of the conditional MI (orthogonal to the GPU edge/entropy path under
-    # test; exercised by the single-target hub test, which DOES classify a red sink).
+    # And the full build with this multi-target still matches the CPU build. Disable the conditional ``neighbor_unique_target`` sink pass (garbage_min_degree huge) so
+    # the build stays a node+edge parity check without paying the cold 4-var multi-target njit-compile of the conditional MI (orthogonal to the GPU edge/entropy path
+    # under test; exercised by the single-target hub test, which DOES classify a red sink).
     g_cpu = build_friend_graph(
         sel,
         data2,

@@ -1,6 +1,5 @@
-"""Shared helpers for the votenrank/_benchmarks/ family: small utilities independently duplicated
-across those scripts, consolidated here so a fix can't silently drift out of sync across copies.
-Each benchmark script stays independently runnable via `python -m mlframe.votenrank._benchmarks.bench_...`.
+"""Shared helpers for the votenrank/_benchmarks/ family: small utilities independently duplicated across those scripts, consolidated here so a fix can't silently
+drift out of sync across copies. Each benchmark script stays independently runnable via `python -m mlframe.votenrank._benchmarks.bench_...`.
 """
 from __future__ import annotations
 

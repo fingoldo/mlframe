@@ -1,8 +1,7 @@
 """Business-value demonstrator for the 11 R10b composite-target improvements.
 
-For each new feature, runs a focused synthetic scenario that exercises
-the failure mode the feature targets, with the feature ON vs OFF, and
-emits a one-line verdict:
+For each new feature, runs a focused synthetic scenario that exercises the failure mode the feature targets, with the feature ON vs OFF, and emits a one-line
+verdict:
 
   feature             | scenario                   | metric           | OFF -> ON
   -------------------|---------------------------|------------------|----------
@@ -10,16 +9,14 @@ emits a one-line verdict:
   ...
 
 Goal: prove that each feature is doing real work, not just adding
-configuration knobs. Each scenario is small (n~2000-4000) and runs
-in seconds; the whole demo finishes in under 5 minutes.
+configuration knobs. Each scenario is small (n~2000-4000) and runs in seconds; the whole demo finishes in under 5 minutes.
 
 Usage::
 
     python -m mlframe.benchmarks.composite_business_value_demo
     python -m mlframe.benchmarks.composite_business_value_demo --feature regime_gate
 
-Outputs JSON to ``benchmarks/composite_business_value_demo_results.json``
-and a Markdown summary to stdout.
+Outputs JSON to ``benchmarks/composite_business_value_demo_results.json`` and a Markdown summary to stdout.
 """
 from __future__ import annotations
 
@@ -44,8 +41,7 @@ sys.path.insert(0, "D:/Upd/Programming/PythonCodeRepository")
 
 
 def _disc_with_kwargs(**kwargs):
-    """Build a CompositeTargetDiscoveryConfig with sensible defaults
-    for the demo + the per-feature override kwargs."""
+    """Build a CompositeTargetDiscoveryConfig with sensible defaults for the demo + the per-feature override kwargs."""
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
     base = dict(
         enabled=True, screening="hybrid",
@@ -73,8 +69,7 @@ def _train_predict_rmse(
     df, target_col, feature_cols, train_idx, test_idx,
     *, cfg, return_picked: bool = False, seed: int = 0,
 ):
-    """Run discovery + final tiny LGBM, return composite test RMSE
-    (and raw test RMSE for comparison)."""
+    """Run discovery + final tiny LGBM, return composite test RMSE (and raw test RMSE for comparison)."""
     from mlframe.training.composite import (
         CompositeTargetDiscovery, get_transform,
     )
@@ -145,20 +140,16 @@ def _train_predict_rmse(
 
 
 def feature_1_regime_gate(seed: int = 0) -> Dict:
-    """Tighter fixture: stationary additive y with a contaminated
-    high-base quintile where logratio explodes. On a 5-row quintile
-    test, mean RMSE is dominated by 80% clean rows so logratio looks
-    OK. Per-bin gate detects the explosion in the high-base quintile
-    and rejects.
+    """Tighter fixture: stationary additive y with a contaminated high-base quintile where logratio explodes. On a 5-row quintile test, mean RMSE is dominated by 80%
+    clean rows so logratio looks OK. Per-bin gate detects the explosion in the high-base quintile and rejects.
     """
     rng = np.random.default_rng(seed)
     n = 3000
     # base distributed log-normally so quintiles span 0.5x to 5x.
     base = rng.lognormal(mean=2.0, sigma=0.6, size=n)
     x1 = rng.normal(size=n)
-    # Most of y: clean additive y = 0.97*base + 0.5*x1 + small ε.
-    # Top quintile of base: y has a non-multiplicative offset that
-    # logratio CANNOT capture but linear_residual CAN.
+    # Most of y: clean additive y = 0.97*base + 0.5*x1 + small ε. Top quintile of base: y has a non-multiplicative offset that logratio CANNOT capture but
+    # linear_residual CAN.
     y = 0.97 * base + 0.5 * x1 + rng.normal(scale=0.1, size=n)
     # Inject extreme additive shock on top base quintile.
     q80 = np.quantile(base, 0.80)
@@ -204,30 +195,20 @@ def feature_1_regime_gate(seed: int = 0) -> Dict:
 
 
 def feature_2_permutation_null(seed: int = 0) -> Dict:
-    """Small-sample noise scenario: with n=400 train rows, MI estimates
-    have large finite-sample variance. Independent-noise bases can
-    have spuriously high sample-MI with y by chance; OFF (no null)
-    picks one of them. ON (permutation null): MI(y, shuffle(noise_base))
-    is similar to MI(y, noise_base) -- noise_base fails the null
-    filter, real_base wins.
+    """Small-sample noise scenario: with n=400 train rows, MI estimates have large finite-sample variance. Independent-noise bases can have spuriously high sample-MI
+    with y by chance; OFF (no null) picks one of them. ON (permutation null): MI(y, shuffle(noise_base)) is similar to MI(y, noise_base) -- noise_base fails the
+    null filter, real_base wins.
 
-    Run 10 seeds and count how often each config picks the real base
-    (vs noise) -- this is the proper Type-I-error metric for the
-    null filter.
+    Run 10 seeds and count how often each config picks the real base (vs noise) -- this is the proper Type-I-error metric for the null filter.
     """
     n_reps = 15
     pure_noise_picks_off = 0
     pure_noise_picks_on = 0
     for rep in range(n_reps):
         rng = np.random.default_rng(seed + rep * 31)
-        # PURE NOISE scenario: y is independent of all candidate bases.
-        # Sample-MI on small n is non-zero by chance; with 8 candidates
-        # at least one will spuriously have inflated sample-MI.
-        # Without null: discovery picks the highest-sample-MI base,
-        # which is a pure noise feature.
-        # With null: shuffled-MI is comparable to original-MI for pure
-        # noise (same noise distribution), gain ~ 0, all candidates
-        # rejected -> discovery returns no specs (correct).
+        # PURE NOISE scenario: y is independent of all candidate bases. Sample-MI on small n is non-zero by chance; with 8 candidates at least one will spuriously have
+        # inflated sample-MI. Without null: discovery picks the highest-sample-MI base, which is a pure noise feature. With null: shuffled-MI is comparable to original-MI
+        # for pure noise (same noise distribution), gain ~ 0, all candidates rejected -> discovery returns no specs (correct).
         n = 250
         feat_data = {f"noise_{c}": rng.normal(size=n) for c in ["a", "b", "c", "d", "e", "f", "g", "h"]}
         feat_data["x1"] = rng.normal(size=n)
@@ -281,9 +262,7 @@ def feature_2_permutation_null(seed: int = 0) -> Dict:
 
 
 def feature_4_wrapper_aware(seed: int = 0) -> Dict:
-    """Heavy-tail logratio scenario where post-inverse y-clip
-    materially changes screening RMSE. Wrapper-aware screening
-    aligns rerank ranking with deployed RMSE."""
+    """Heavy-tail logratio scenario where post-inverse y-clip materially changes screening RMSE. Wrapper-aware screening aligns rerank ranking with deployed RMSE."""
     rng = np.random.default_rng(seed)
     n = 4000
     base = rng.lognormal(mean=2.0, sigma=0.4, size=n)
@@ -292,10 +271,8 @@ def feature_4_wrapper_aware(seed: int = 0) -> Dict:
     df = pd.DataFrame({"base": base, "x1": x1, "y": y})
     cut = int(n * 0.8)
     train_idx, test_idx = np.arange(cut), np.arange(cut, n)
-    # Wrapper-aware is always-on now (post-R10b), so we compare
-    # with-clip vs without-clip via a synthetic outlier injection
-    # on test that the production wrapper would clip but pre-R10b
-    # screening wouldn't have caught.
+    # Wrapper-aware is always-on now (post-R10b), so we compare with-clip vs without-clip via a synthetic outlier injection on test that the production wrapper would
+    # clip but pre-R10b screening wouldn't have caught.
     df_test_outlier = df.copy()
     df_test_outlier.loc[df_test_outlier.index[test_idx[:50]], "base"] *= 100.0
     cfg = _disc_with_kwargs()
@@ -315,13 +292,10 @@ def feature_4_wrapper_aware(seed: int = 0) -> Dict:
 
 
 def feature_5_ensemble_default(seed: int = 0) -> Dict:
-    """Tighter fixture: TWO uncorrelated bases (base_a, base_b) each
-    capture different aspects of y. Discovery yields one spec per
-    base. Specs have decorrelated errors -> ensemble strictly improves
-    over best single."""
-    # NOTE: full ensemble pipeline requires train_mlframe_models_suite;
-    # here we approximate by training both specs separately and
-    # comparing best-single vs simple-mean ensemble.
+    """Tighter fixture: TWO uncorrelated bases (base_a, base_b) each capture different aspects of y. Discovery yields one spec per base. Specs have decorrelated errors
+    -> ensemble strictly improves over best single."""
+    # NOTE: full ensemble pipeline requires train_mlframe_models_suite; here we approximate by training both specs separately and comparing best-single vs simple-mean
+    # ensemble.
     rng = np.random.default_rng(seed)
     n = 4000
     base_a = rng.normal(loc=10, scale=2, size=n)
@@ -402,9 +376,7 @@ def feature_5_ensemble_default(seed: int = 0) -> Dict:
         }
     rmses = [float(np.sqrt(mean_squared_error(y_test_arr, p))) for p in test_preds_per_spec]
     best_single_rmse = float(min(rmses))
-    # Comprehensive ensemble shootout: 8 strategies. Each takes the
-    # train_preds matrix to learn weights, evaluates on the test
-    # predictions matrix.
+    # Comprehensive ensemble shootout: 8 strategies. Each takes the train_preds matrix to learn weights, evaluates on the test predictions matrix.
     train_mat = np.column_stack(train_preds_per_spec)
     test_mat = np.column_stack(test_preds_per_spec)
     naive_rmse = float(np.sqrt(mean_squared_error(
@@ -520,20 +492,16 @@ def feature_5_ensemble_default(seed: int = 0) -> Dict:
 
 
 def feature_7_spatial_demoter(seed: int = 0) -> Dict:
-    """Tighter fixture: ``base_time`` is monotone with row order
-    (Spearman = 1.0 with arange(n)); high pairwise MI(y, base_time)
-    purely from shared trend. ``x1`` is the true structural feature.
-    Time-index detector demotes base_time, x1 wins.
+    """Tighter fixture: ``base_time`` is monotone with row order (Spearman = 1.0 with arange(n)); high pairwise MI(y, base_time) purely from shared trend. ``x1`` is
+    the true structural feature. Time-index detector demotes base_time, x1 wins.
     """
     rng = np.random.default_rng(seed)
     n = 3000
-    # Monotone-with-row-order base. Spearman(rank(base_time),
-    # arange(n)) = 1.0 -> triggers time-index detector.
+    # Monotone-with-row-order base. Spearman(rank(base_time), arange(n)) = 1.0 -> triggers time-index detector.
     base_time = np.linspace(0, 5, n) + rng.normal(scale=0.05, size=n)
     x1 = rng.normal(size=n)
     x2 = rng.normal(size=n)
-    # y depends on x1 + a global linear trend coincidentally captured
-    # by base_time. Pairwise MI(y, base_time) is high.
+    # y depends on x1 + a global linear trend coincidentally captured by base_time. Pairwise MI(y, base_time) is high.
     y = np.linspace(0, 5, n) + 0.5 * x1 + rng.normal(scale=0.2, size=n)
     df = pd.DataFrame({
         "base_time": base_time, "x1": x1, "x2": x2, "y": y,
@@ -629,11 +597,8 @@ def feature_8_variance_stabilise(seed: int = 0) -> Dict:
 
 
 def feature_10_median_seeds(seed: int = 0) -> Dict:
-    """Tighter fixture: small n + heavy noise + 3-fold CV. We DIRECTLY
-    measure the variance of the tiny CV-RMSE estimate across 10
-    random_state values (the quantity the gate uses). Single-seed
-    point estimate has std X; median-of-5-seeds estimate has std
-    significantly lower because it averages over fold-split noise.
+    """Tighter fixture: small n + heavy noise + 3-fold CV. We DIRECTLY measure the variance of the tiny CV-RMSE estimate across 10 random_state values (the quantity
+    the gate uses). Single-seed point estimate has std X; median-of-5-seeds estimate has std significantly lower because it averages over fold-split noise.
     """
     from mlframe.training.composite import get_transform
     from mlframe.training.composite.discovery.screening import _tiny_cv_rmse_y_scale, _tiny_cv_rmse_y_scale_multiseed
@@ -686,9 +651,8 @@ def feature_10_median_seeds(seed: int = 0) -> Dict:
 
 
 def feature_stat1_mean_mi(seed: int = 0) -> Dict:
-    """Sum vs Mean MI aggregation: sum-MI is biased by feature count.
-    Demonstrate by adding redundant features to X and checking if
-    mi_gain magnitude stays sensible."""
+    """Sum vs Mean MI aggregation: sum-MI is biased by feature count. Demonstrate by adding redundant features to X and checking if mi_gain magnitude stays
+    sensible."""
     from mlframe.training.composite.discovery.screening import _mi_to_target
     rng = np.random.default_rng(seed)
     n = 2000
@@ -731,10 +695,8 @@ def feature_stat1_mean_mi(seed: int = 0) -> Dict:
 
 
 def feature_stat4_wilcoxon(seed: int = 0) -> Dict:
-    """Tighter fixture: Type-I error rate measurement on a TRUE
-    NEGATIVE scenario (composite has no true advantage over raw).
-    Run 15 reps with different seeds; count how often each gate
-    incorrectly accepts the composite.
+    """Tighter fixture: Type-I error rate measurement on a TRUE NEGATIVE scenario (composite has no true advantage over raw). Run 15 reps with different seeds; count
+    how often each gate incorrectly accepts the composite.
     """
     threshold_accepts = 0
     wilcoxon_accepts = 0
@@ -742,23 +704,17 @@ def feature_stat4_wilcoxon(seed: int = 0) -> Dict:
     for rep in range(n_reps):
         rng = np.random.default_rng(seed + rep * 1000)
         n = 1500
-        # base has VERY small variance so composite is barely worse
-        # than raw on average (BORDERLINE TRUE NEGATIVE).
-        # composite RMSE ~ sqrt(sigma_eps^2 + sigma_base^2) ~ raw + epsilon
+        # base has VERY small variance so composite is barely worse than raw on average (BORDERLINE TRUE NEGATIVE). composite RMSE ~ sqrt(sigma_eps^2 + sigma_base^2) ~
+        # raw + epsilon
         base = rng.normal(loc=10, scale=0.15, size=n)  # tiny variance
         x1 = rng.normal(size=n)
         y = 1.0 * x1 + rng.normal(scale=1.0, size=n)
         df = pd.DataFrame({"base": base, "x1": x1, "y": y})
         cut = int(n * 0.8)
         train_idx = np.arange(cut)
-        # ``diff`` transform with uncorrelated base: T = y - base.
-        # Composite RMSE is genuinely worse than raw (base adds
-        # variance the model can't recover at predict time). With
-        # LENIENT tolerance=1.10, threshold gate accepts up to 10%
-        # worse composites. Wilcoxon at alpha=0.05 with 5 seeds
-        # additionally requires the per-seed RMSE diff to be
-        # significantly negative -- catching the genuine
-        # worse-than-raw case the threshold lets through.
+        # ``diff`` transform with uncorrelated base: T = y - base. Composite RMSE is genuinely worse than raw (base adds variance the model can't recover at predict
+        # time). With LENIENT tolerance=1.10, threshold gate accepts up to 10% worse composites. Wilcoxon at alpha=0.05 with 5 seeds additionally requires the per-seed
+        # RMSE diff to be significantly negative -- catching the genuine worse-than-raw case the threshold lets through.
         cfg_t = _disc_with_kwargs(
             require_beats_raw_baseline=True, raw_baseline_tolerance=1.10,
             use_wilcoxon_gate=False, tiny_model_n_seed_repeats=5,
@@ -796,8 +752,7 @@ def feature_stat4_wilcoxon(seed: int = 0) -> Dict:
 
 
 def feature_stat6_alpha_drift(seed: int = 0) -> Dict:
-    """Concept drift in alpha: y/base relationship changes between
-    first and second half of train. Drift detection should flag."""
+    """Concept drift in alpha: y/base relationship changes between first and second half of train. Drift detection should flag."""
     from mlframe.training.composite import (
         CompositeTargetDiscovery,
     )
@@ -837,19 +792,14 @@ def feature_stat6_alpha_drift(seed: int = 0) -> Dict:
 
 
 def feature_stat8_bootstrap_mi(seed: int = 0) -> Dict:
-    """Detecting pure-noise via MI estimate. Compares three approaches
-    on the same noise data + same true-signal data:
+    """Detecting pure-noise via MI estimate. Compares three approaches on the same noise data + same true-signal data:
 
-    1. mlframe own njit bin-MI (``_plugin_mi_regression_njit``) -- our
-       fastest in-process estimator.
+    1. mlframe own njit bin-MI (``_plugin_mi_regression_njit``) -- our fastest in-process estimator.
     2. sklearn Kraskov kNN MI -- standard reference.
-    3. Permutation null: gain = MI(x, y) - mean(MI(x, shuffle(y)))
-       centred at 0 for noise. The proper "is signal present" test.
+    3. Permutation null: gain = MI(x, y) - mean(MI(x, shuffle(y))) centred at 0 for noise. The proper "is signal present" test.
 
     Run on TWO datasets:
-      a) Pure noise (true MI = 0): both estimators should NOT confuse
-         this with signal. Direct point estimate fails on bin (biased
-         high); permutation gain corrects.
+      a) Pure noise (true MI = 0): both estimators should NOT confuse this with signal. Direct point estimate fails on bin (biased high); permutation gain corrects.
       b) Real signal y = x[:,0] + 0.5 * noise: both should detect.
     """
     from mlframe.feature_selection.filters.hermite_fe import (

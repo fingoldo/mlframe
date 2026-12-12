@@ -2,12 +2,9 @@
 
 Three mechanisms, all previously under-used:
 
-* ``FigureSpec.caption`` -- the "how to read this" footnote. It existed and both renderers drew it, but
-  exactly one of 42 chart builders populated it.
-* Heatmap tooltips -- plotly's default reads "x: 1 / y: 13 / z: 0.684 / trace 804": grid indices, an
-  unlabelled number and an internal trace id.
-* Per-cell support -- a PDP surface is evaluated on a regular grid, so cells the training data barely
-  covers render identically to well-supported ones.
+* ``FigureSpec.caption`` -- the "how to read this" footnote. It existed and both renderers drew it, but exactly one of 42 chart builders populated it.
+* Heatmap tooltips -- plotly's default reads "x: 1 / y: 13 / z: 0.684 / trace 804": grid indices, an unlabelled number and an internal trace id.
+* Per-cell support -- a PDP surface is evaluated on a regular grid, so cells the training data barely covers render identically to well-supported ones.
 """
 
 from __future__ import annotations
@@ -129,9 +126,8 @@ def _degenerate_woe_inputs(n: int = 400):
 def test_woe_chart_explains_itself_instead_of_drawing_empty_axes():
     """With nothing above ``min_support`` the chart must say why, not render a blank grid.
 
-    The degenerate branch used to return a single zero-height bar labelled "(no level above min_support)",
-    which renders as full-size EMPTY axes spanning a meaningless -0.04..0.04 range -- and repeated the
-    figure's own suptitle as the panel title, so the reader saw the same words twice above nothing.
+    The degenerate branch used to return a single zero-height bar labelled "(no level above min_support)", which renders as full-size EMPTY axes spanning a
+    meaningless -0.04..0.04 range -- and repeated the figure's own suptitle as the panel title, so the reader saw the same words twice above nothing.
     """
     from mlframe.reporting.charts.category_discriminability import compose_category_discriminability_figure
     from mlframe.reporting.spec import AnnotationPanelSpec

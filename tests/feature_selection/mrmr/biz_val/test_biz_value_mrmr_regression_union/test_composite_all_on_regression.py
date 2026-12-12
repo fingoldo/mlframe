@@ -2,44 +2,29 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer70.py (per audit finding test_code_quality-16).
 
-Pure VERIFICATION layer (no new prod surface). Layer 64 already pinned a
-kitchen-sink "every L21-L63 FE knob on" composite; Layer 70 extends the
-roster to L65-L69 (KSG / copula / dCor / auto / ensemble MI scorers) and
-tightens the gates so a regression in any of the five new MI ranking
-paths fails this layer rather than silently degrading downstream AUC on
-unrelated tests.
+Pure VERIFICATION layer (no new prod surface). Layer 64 already pinned a kitchen-sink "every L21-L63 FE knob on" composite; Layer 70 extends the roster to
+L65-L69 (KSG / copula / dCor / auto / ensemble MI scorers) and tightens the gates so a regression in any of the five new MI ranking paths fails this layer
+rather than silently degrading downstream AUC on unrelated tests.
 
 Why a separate layer (not an extension of L64)?
 
-* The L65-L69 scorers are alternative MI-ranking paths over the SAME
-  engineered values L21 emits; they fire as four independent passes
-  inside the hybrid_orth stage when their master switches are flipped
-  on. Wiring them all into the L64 ctor and re-running L64 would muddy
-  the L64 contract (which pins the L21-L63 stack on the SAME budget).
-* The L70 spec doubles the L64 fit budget (120s vs 90s) because four
-  extra MI passes per source column add measurable wall time and the
-  L64 budget is too tight once all five new scorers are on at once.
-* The provenance / collision / roster floors are pinned IDENTICALLY to
-  L64 to catch the regression class where adding the L65-L69 paths
-  silently drops a pre-existing mechanism out of the ledger.
+* The L65-L69 scorers are alternative MI-ranking paths over the SAME engineered values L21 emits; they fire as four independent passes inside the hybrid_orth
+  stage when their master switches are flipped on. Wiring them all into the L64 ctor and re-running L64 would muddy the L64 contract (which pins the L21-L63 stack
+  on the SAME budget).
+* The L70 spec doubles the L64 fit budget (120s vs 90s) because four extra MI passes per source column add measurable wall time and the L64 budget is too tight
+  once all five new scorers are on at once.
+* The provenance / collision / roster floors are pinned IDENTICALLY to L64 to catch the regression class where adding the L65-L69 paths silently drops a
+  pre-existing mechanism out of the ledger.
 
 What this layer pins
 --------------------
 
-* ``TestAllOnCompositeFitsInBudget``: the all-on composite fit on the
-  kitchen-sink frame completes inside 120s.
-* ``TestProvenanceDiversityFloor``: ``fe_provenance_`` carries >= 4
-  distinct engineered-origin labels (excluding ``raw`` /
-  ``engineered_unknown``).
-* ``TestLogRegAucFloor``: downstream LogReg holdout AUC >= 0.85 on the
-  kitchen-sink frame.
-* ``TestRosterSizeAtLeast69``: the biz_value layer module roster on disk
-  covers at least 69 layers (L6..L70 contiguous = 65 layerN.py modules +
-  5 catch-all = 70 total; floor at 69 absorbs one missing-file slack
-  for future layer rename audits).
-* ``TestNoEngineeredNameCollisions``: every engineered column emitted
-  by the all-on fit is unique within and across specific-bucket
-  rosters.
+* ``TestAllOnCompositeFitsInBudget``: the all-on composite fit on the kitchen-sink frame completes inside 120s.
+* ``TestProvenanceDiversityFloor``: ``fe_provenance_`` carries >= 4 distinct engineered-origin labels (excluding ``raw`` / ``engineered_unknown``).
+* ``TestLogRegAucFloor``: downstream LogReg holdout AUC >= 0.85 on the kitchen-sink frame.
+* ``TestRosterSizeAtLeast69``: the biz_value layer module roster on disk covers at least 69 layers (L6..L70 contiguous = 65 layerN.py modules + 5 catch-all = 70
+  total; floor at 69 absorbs one missing-file slack for future layer rename audits).
+* ``TestNoEngineeredNameCollisions``: every engineered column emitted by the all-on fit is unique within and across specific-bucket rosters.
 
 NEVER xfail. NEVER mask bugs via runtime workarounds.
 """
@@ -64,15 +49,13 @@ warnings.filterwarnings("ignore")
 
 
 # ---------------------------------------------------------------------------
-# Data fixture: reuse the L64 kitchen-sink generator verbatim so a frame
-# regression fails BOTH layers in lock-step.
+# Data fixture: reuse the L64 kitchen-sink generator verbatim so a frame regression fails BOTH layers in lock-step.
 # ---------------------------------------------------------------------------
 
 
 def _build_kitchen_sink_frame(seed: int = 0, n: int = 1500):
-    """Multi-signal frame -- identical to the Layer 64 builder. Reused
-    here rather than imported so a refactor of the L64 test file does
-    not silently shift the L70 contract data."""
+    """Multi-signal frame -- identical to the Layer 64 builder. Reused here rather than imported so a refactor of the L64 test file does not silently shift the L70
+    contract data."""
     rng = np.random.default_rng(int(seed))
 
     x_gauss = rng.standard_normal(n)
@@ -245,8 +228,7 @@ def _build_all_on_mrmr():
     )
 
 
-# Engineered roster attribute names mirrored from L64 so the
-# collision check covers identical surface.
+# Engineered roster attribute names mirrored from L64 so the collision check covers identical surface.
 _ENGINEERED_ROSTER_ATTRS: tuple[str, ...] = (
     "hybrid_orth_features_",
     "mi_greedy_features_",
@@ -289,9 +271,8 @@ class TestAllOnCompositeFitsInBudget:
     """The L21-L69 all-on composite fit stays within its wall-clock budget."""
 
     def test_fit_inside_120s_budget(self, all_on_fitted):
-        """All-on (L21-L69) composite fit on the kitchen-sink frame must
-        complete inside 120s. Budget is doubled vs L64's 90s because the
-        L65-L69 paths add 4 extra per-column MI ranking passes."""
+        """All-on (L21-L69) composite fit on the kitchen-sink frame must complete inside 120s. Budget is doubled vs L64's 90s because the L65-L69 paths add 4 extra
+        per-column MI ranking passes."""
         _, _, _, elapsed = all_on_fitted
         budget = perf_time_budget(120.0)
         assert elapsed < budget, (
@@ -306,13 +287,9 @@ class TestProvenanceDiversityFloor:
     """fe_provenance_ carries at least 4 distinct engineered-origin labels on the all-on composite frame."""
 
     def test_provenance_has_at_least_4_engineered_origins(self, all_on_fitted):
-        """``fe_provenance_`` must carry >= 4 DISTINCT engineered-origin
-        labels (excluding ``raw`` and ``engineered_unknown``) on the
-        kitchen-sink frame. L64 floor was 3; L70 raises to 4 because the
-        kitchen-sink fixture exercises >= 10 mechanisms and the four
-        extra L65-L69 paths feed the same hybrid_orth bucket -- the new
-        floor catches the regression class where only the orth bucket
-        emits and every L33/L34/L37/L38 mechanism early-returns silently.
+        """``fe_provenance_`` must carry >= 4 DISTINCT engineered-origin labels (excluding ``raw`` and ``engineered_unknown``) on the kitchen-sink frame. L64 floor was 3;
+        L70 raises to 4 because the kitchen-sink fixture exercises >= 10 mechanisms and the four extra L65-L69 paths feed the same hybrid_orth bucket -- the new floor
+        catches the regression class where only the orth bucket emits and every L33/L34/L37/L38 mechanism early-returns silently.
         """
         m = all_on_fitted[0]
         assert hasattr(m, "fe_provenance_"), "MRMR must populate fe_provenance_ on every successful fit (L54 contract)."
@@ -332,11 +309,8 @@ class TestLogRegAucFloor:
     """The all-on composite selection clears the LogReg holdout AUC floor on the kitchen-sink frame."""
 
     def test_logreg_holdout_auc_at_least_0_85(self, all_on_fitted):
-        """End-to-end biz_value: LogReg on the selected + engineered view
-        achieves holdout AUC >= 0.85 on the kitchen-sink frame. Same
-        floor as L64 -- the L65-L69 scorers should not regress this
-        gate; if anything the auto / ensemble paths should keep it
-        stable across re-runs."""
+        """End-to-end biz_value: LogReg on the selected + engineered view achieves holdout AUC >= 0.85 on the kitchen-sink frame. Same floor as L64 -- the L65-L69 scorers
+        should not regress this gate; if anything the auto / ensemble paths should keep it stable across re-runs."""
         m, X, y, _ = all_on_fitted
         Xt = m.transform(X)
         Xt_num = Xt.select_dtypes(include=[np.number]).copy()
@@ -371,13 +345,9 @@ class TestRosterSizeAtLeast69:
     """The biz_value test module roster on disk covers at least the historically-shipped layer count."""
 
     def test_layer_module_roster_at_least_69(self):
-        """The biz_value module roster on disk must stay at or above its
-        historical floor. All ``test_layer<N>.py`` files were renamed to
-        descriptive names (no ``layerN`` token left in any filename), so
-        this no longer parses layer numbers out of filenames -- it counts
-        module files directly at the flat level and one level into the
-        themed subpackages, which is equally sensitive to silent deletion
-        and immune to future renames.
+        """The biz_value module roster on disk must stay at or above its historical floor. All ``test_layer<N>.py`` files were renamed to descriptive names (no ``layerN``
+        token left in any filename), so this no longer parses layer numbers out of filenames -- it counts module files directly at the flat level and one level into the
+        themed subpackages, which is equally sensitive to silent deletion and immune to future renames.
 
         Catches the silent-delete regression class.
         """
@@ -391,15 +361,13 @@ class TestRosterSizeAtLeast69:
         flat_modules = _modules("test_*.py")
         sub_modules = _modules(os.path.join("test_biz_value_mrmr_*", "test_*.py"))
         total = len(flat_modules) + len(sub_modules)
-        # Measured 131 (40 flat + 91 themed-subpackage) post-rename; floor kept
-        # comfortably below (~8% margin) to absorb legitimate future consolidation.
+        # Measured 131 (40 flat + 91 themed-subpackage) post-rename; floor kept comfortably below (~8% margin) to absorb legitimate future consolidation.
         assert total >= 120, (
             f"Combined biz_value module roster size = {total} "
             f"({len(flat_modules)} flat + {len(sub_modules)} in themed subpackages); floor is 120. "
             f"Catches silent deletion of test modules."
         )
-        # This very module (the L70 composite-all-on regression) must be discoverable
-        # on disk under the flat roster -- pin it explicitly by path, immune to renames.
+        # This very module (the L70 composite-all-on regression) must be discoverable on disk under the flat roster -- pin it explicitly by path, immune to renames.
         assert os.path.isfile(os.path.abspath(__file__)), f"{__file__} unexpectedly missing from disk."
 
 
@@ -407,15 +375,11 @@ class TestNoEngineeredNameCollisions:
     """No two FE stages emit an engineered column with the same name under the L21-L69 all-on composite."""
 
     def test_no_duplicate_engineered_names_post_fit(self, all_on_fitted):
-        """Every engineered column name produced by the all-on fit must
-        be unique within each specific-bucket roster AND across them
-        (excluding the cumulative hybrid_orth / mi_greedy trackers
-        which legitimately re-collect specific-bucket names).
+        """Every engineered column name produced by the all-on fit must be unique within each specific-bucket roster AND across them (excluding the cumulative hybrid_orth
+        / mi_greedy trackers which legitimately re-collect specific-bucket names).
 
-        Pins the bug class where two FE stages converge on the same
-        canonical name -- the resulting ``X[name]`` returns a 2-column
-        DataFrame instead of a Series and downstream rank/correlation
-        paths explode.
+        Pins the bug class where two FE stages converge on the same canonical name -- the resulting ``X[name]`` returns a 2-column DataFrame instead of a Series and
+        downstream rank/correlation paths explode.
         """
         m = all_on_fitted[0]
         # Within-roster: every specific bucket must have unique entries.

@@ -306,7 +306,8 @@ def _score_candidate_blocks(
 ) -> Optional[np.ndarray]:
     """Over the VRAM budget: halve the candidates until each half's referenced column blocks fit, then score the halves one after the other.
 
-    A half uploads only the columns its candidates use (remapped), so the cost is the column block of that half, not the whole matrix; ``None`` when a single candidate still does not fit."""
+    A half uploads only the columns its candidates use (remapped), so the cost is the column block of that half, not the whole matrix; ``None`` when a single candidate still does not fit.
+    """
     m = int(ia.shape[0])
     if m < 2:
         return None

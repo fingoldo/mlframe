@@ -52,10 +52,9 @@ def test_recompute_lag1_robust_to_degenerate_inputs():
 
 
 def test_recomputed_lag1_makes_skip_fire_when_report_empty():
-    # The TV6-9 case: report empty -> lag1_report=None, recommended=False, picked=None. With the recompute fallback
-    # (target-specific lag1) + group_ids-derived group-aware + recompute-implies-picked, the skip must still fire.
-    # The real TVT target is a near-deterministic per-well depth ramp (consecutive depths have near-identical TVT ->
-    # lag1=0.9999). A noisy mean-reverting AR(1) caps ~0.986 even at rho~1 (the noise floor), so model the ramp.
+    # The TV6-9 case: report empty -> lag1_report=None, recommended=False, picked=None. With the recompute fallback (target-specific lag1) + group_ids-derived
+    # group-aware + recompute-implies-picked, the skip must still fire. The real TVT target is a near-deterministic per-well depth ramp (consecutive depths have
+    # near-identical TVT -> lag1=0.9999). A noisy mean-reverting AR(1) caps ~0.986 even at rho~1 (the noise floor), so model the ramp.
     """Recomputed lag1 makes skip fire when report empty."""
     rng = np.random.default_rng(0)
     ys, gs = [], []

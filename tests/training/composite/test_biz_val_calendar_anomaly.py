@@ -1,10 +1,8 @@
 """biz_value test for ``training.composite.detect_calendar_anomalies`` / ``apply_calendar_anomaly_flag``.
 
-The win: reproduces the source scenario (a holiday spike ~70x the typical daily level) and confirms the
-anomalous days are correctly flagged with zero false positives on normal days, and that the corrected series'
-global mean is essentially the true typical level while the raw series' mean is badly skewed by the spike --
-the concrete downstream consequence of not correcting for calendar anomalies before computing summary
-statistics or fitting a baseline model.
+The win: reproduces the source scenario (a holiday spike ~70x the typical daily level) and confirms the anomalous days are correctly flagged with zero false
+positives on normal days, and that the corrected series' global mean is essentially the true typical level while the raw series' mean is badly skewed by the
+spike -- the concrete downstream consequence of not correcting for calendar anomalies before computing summary statistics or fitting a baseline model.
 """
 
 from __future__ import annotations

@@ -1,10 +1,9 @@
 """Cross-reference a subgroup-only feature's CV gain against that subgroup's train/test prevalence shift.
 
-``subpopulation_ratio_drift_check`` (this package) already flags WHICH subgroups have shifted train/test
-prevalence. This module adds the second half of the diagnosis: given a feature that was engineered from only
-ONE subgroup's rows, and the CV delta that feature produced, flag it as "possible overfit to train/test mix
-shift" rather than genuine signal whenever its source subgroup is itself flagged as shifted -- the home-credit
-5th place team's exact reasoning for excluding a revolving-loan-only feature that boosted CV 0.805->0.811.
+``subpopulation_ratio_drift_check`` (this package) already flags WHICH subgroups have shifted train/test prevalence. This module adds the second half of the
+diagnosis: given a feature that was engineered from only ONE subgroup's rows, and the CV delta that feature produced, flag it as "possible overfit to train/test
+mix shift" rather than genuine signal whenever its source subgroup is itself flagged as shifted -- the home-credit 5th place team's exact reasoning for
+excluding a revolving-loan-only feature that boosted CV 0.805->0.811.
 """
 from __future__ import annotations
 
@@ -35,19 +34,17 @@ def flag_subgroup_only_feature_overfit_risk(
     feature_subgroup_value
         Which value of ``subgroup_col`` the feature is scoped to (e.g. ``"revolving_loans"``).
     cv_delta
-        The CV score improvement attributed to this feature (any sign convention; only its presence/
-        magnitude is reported, not judged against a fixed threshold -- the caller knows their own metric's
-        scale).
+        The CV score improvement attributed to this feature (any sign convention; only its presence/ magnitude is reported, not judged against a fixed threshold -- the
+        caller knows their own metric's scale).
     ratio_threshold
         Passed through to :func:`subpopulation_ratio_drift_check`.
 
     Returns
     -------
     dict
-        ``subgroup_report_row`` (the matching row of the full drift report, or ``None`` if the subgroup
-        value doesn't appear in either split), ``prevalence_ratio``, ``subgroup_shifted`` (bool),
-        ``cv_delta``, ``overfit_risk_flag`` (bool -- ``True`` when the subgroup is shifted AND ``cv_delta``
-        is nonzero -- the sign is ignored, so a CV loss on a shifted-mix subgroup is flagged as well as a gain).
+        ``subgroup_report_row`` (the matching row of the full drift report, or ``None`` if the subgroup value doesn't appear in either split), ``prevalence_ratio``,
+        ``subgroup_shifted`` (bool), ``cv_delta``, ``overfit_risk_flag`` (bool -- ``True`` when the subgroup is shifted AND ``cv_delta`` is nonzero -- the sign is
+        ignored, so a CV loss on a shifted-mix subgroup is flagged as well as a gain).
     """
     report = subpopulation_ratio_drift_check(train_df, test_df, subgroup_col, ratio_threshold=ratio_threshold)
     matching = report[report["subgroup_value"] == feature_subgroup_value]
@@ -81,11 +78,10 @@ def rank_subgroup_feature_overfit_risk(
 ) -> pd.DataFrame:
     """Rank multiple candidate subgroup-only features by overfit-risk severity in one call.
 
-    Companion to :func:`flag_subgroup_only_feature_overfit_risk`, mirroring the boolean-flag ->
-    severity-ranking upgrade that :func:`~mlframe.evaluation.subpopulation_drift.rank_subpopulation_drift_severity`
-    already does for whole subgroup columns. Where the single-feature function only answers "is THIS feature
-    at risk", this answers "which of MY candidate features should I drop/investigate FIRST" -- useful once a
-    model has several subgroup-only features and only some CV budget to re-validate them.
+    Companion to :func:`flag_subgroup_only_feature_overfit_risk`, mirroring the boolean-flag -> severity-ranking upgrade that
+    :func:`~mlframe.evaluation.subpopulation_drift.rank_subpopulation_drift_severity` already does for whole subgroup columns. Where the single-feature function
+    only answers "is THIS feature at risk", this answers "which of MY candidate features should I drop/investigate FIRST" -- useful once a model has several
+    subgroup-only features and only some CV budget to re-validate them.
 
     Parameters
     ----------
@@ -97,9 +93,8 @@ def rank_subgroup_feature_overfit_risk(
         :func:`flag_subgroup_only_feature_overfit_risk` takes per-call, batched here. Candidates may reuse
         the same ``subgroup_col`` (its drift report is computed once and reused across them).
     ratio_threshold
-        Passed through to :func:`~mlframe.evaluation.subpopulation_drift.subpopulation_ratio_drift_check`
-        for the ``subgroup_shifted``/``overfit_risk_flag`` columns; the ranking itself is driven by the
-        continuous ``risk_score``, not this threshold.
+        Passed through to :func:`~mlframe.evaluation.subpopulation_drift.subpopulation_ratio_drift_check` for the ``subgroup_shifted``/``overfit_risk_flag`` columns;
+        the ranking itself is driven by the continuous ``risk_score``, not this threshold.
 
     Returns
     -------
@@ -162,8 +157,7 @@ def rank_subgroup_feature_overfit_risk(
             }
         )
 
-    # pd.DataFrame([]) has no columns for sort_values to find -- an empty candidates list would otherwise
-    # raise KeyError instead of returning an empty ranking.
+    # pd.DataFrame([]) has no columns for sort_values to find -- an empty candidates list would otherwise raise KeyError instead of returning an empty ranking.
     if not rows:
         return pd.DataFrame(
             columns=["feature_name", "subgroup_col", "feature_subgroup_value", "cv_delta", "prevalence_ratio", "subgroup_shifted", "overfit_risk_flag", "drift_severity_score", "risk_score"]

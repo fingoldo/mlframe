@@ -1,8 +1,5 @@
-"""``_run_suite_end_dummy_baselines_summary`` carved out of
-``_phase_composite_post`` so the parent stays under the 1k-line
-monolith threshold. Re-exported from the parent's module bottom so
-historical ``from ._phase_composite_post import
-_run_suite_end_dummy_baselines_summary`` keeps resolving.
+"""``_run_suite_end_dummy_baselines_summary`` carved out of ``_phase_composite_post`` so the parent stays under the 1k-line monolith threshold. Re-exported from
+the parent's module bottom so historical ``from ._phase_composite_post import _run_suite_end_dummy_baselines_summary`` keeps resolving.
 """
 from __future__ import annotations
 
@@ -62,9 +59,8 @@ def _run_suite_end_dummy_baselines_summary(
 ) -> None:
     """Log the cross-target verdict block at suite end: best model per (target_type, target_name) vs. dummy baselines.
 
-    Read-only on inputs. Picks the best model per target by val-split primary metric (min for RMSE/MAE/log_loss/pinball,
-    max for NDCG/AUC), preferring y-scale composite metrics when available. Wrapped catch-all keeps the suite alive on
-    summary errors -- the verdict block is diagnostic, never load-bearing.
+    Read-only on inputs. Picks the best model per target by val-split primary metric (min for RMSE/MAE/log_loss/pinball, max for NDCG/AUC), preferring y-scale
+    composite metrics when available. Wrapped catch-all keeps the suite alive on summary errors -- the verdict block is diagnostic, never load-bearing.
     """
     try:
         if not metadata.get("dummy_baselines"):
@@ -72,18 +68,16 @@ def _run_suite_end_dummy_baselines_summary(
         # Build {(target_type, target_name): {primary_metric: best_val, "model_name": ...}} from trained models.
         # Model metrics key is the bare metric name (e.g. "RMSE"); dummy primary_metric is split-prefixed ("val_RMSE").
         _best_metrics: dict[tuple[str, str], dict[str, Any]] = {}
-        # Composite-target names per target-type, sourced from the SPEC list (always populated for
-        # composites), NOT from composite_target_y_scale_metrics -- the latter is skipped when
-        # skip_wrap_pass_predict=True, which left ``_is_composite`` False so the verdict fell through to
-        # the composite's T-scale (residual) model metric and printed a misleading y-vs-T comparison.
+        # Composite-target names per target-type, sourced from the SPEC list (always populated for composites), NOT from composite_target_y_scale_metrics -- the latter is
+        # skipped when skip_wrap_pass_predict=True, which left ``_is_composite`` False so the verdict fell through to the composite's T-scale (residual) model metric and
+        # printed a misleading y-vs-T comparison.
         _composite_names_by_tt = _composite_names_by_target_type(metadata)
         _collect_best_model_metrics(metadata, models, _composite_names_by_tt, _best_metrics)
         # composite -> raw target map so the verdict block uses the raw median(y_raw) constant as the trivial baseline
         # (not the inverted-T fake baseline that uses fitted alpha).
         _composite_to_raw = _composite_to_raw_map(metadata)
-        # Cross-target ensemble metrics (stamped by _phase_composite_post_xt_ensemble at the
-        # val/test report site). Keyed by (target_type, original_target_name) -> {split_metric: value, model_name: ...}.
-        # The verdict picker compares this against the single best model and uses whichever wins.
+        # Cross-target ensemble metrics (stamped by _phase_composite_post_xt_ensemble at the val/test report site). Keyed by (target_type, original_target_name) ->
+        # {split_metric: value, model_name: ...}. The verdict picker compares this against the single best model and uses whichever wins.
         _cross_target_ensemble_metrics = _cross_target_ensemble_map(metadata)
         _summary_text = format_suite_end_summary(
             dummy_baselines_metadata=metadata.get("dummy_baselines", {}),
@@ -145,10 +139,8 @@ def _collect_best_model_metrics(metadata, models, _composite_names_by_tt, _best_
             _model_list = models.get(_tt, {}).get(_tname, [])
             if not _model_list:
                 continue
-            # Registry dispatcher: substring whitelist missed MAPE / MSE / ICE / brier / KL /
-            # perplexity -- those would silently route through the
-            # else-branch and pick the WORST model as "best" for the
-            # suite-end verdict block.
+            # Registry dispatcher: substring whitelist missed MAPE / MSE / ICE / brier / KL / perplexity -- those would silently route through the else-branch and pick the
+            # WORST model as "best" for the suite-end verdict block.
             from mlframe.training.metrics_registry import metric_name_higher_is_better as _mhb
             _direction = _mhb(_metric_name)
             _is_minimize = True if _direction is None else (not _direction)
@@ -163,24 +155,20 @@ def _collect_best_model_metrics(metadata, models, _composite_names_by_tt, _best_
             _best_model = None  # the raw model picked, whose TEST metric the composite-vs-raw verdict compares on
             if _yscale_entries:
                 _best_val, _best_name, _best_split = _best_yscale_entry(_yscale_entries, _metric_name, _is_minimize)
-            # When y-scale entries are absent OR carry no usable metric, fall through to the T-scale model-list metrics.
-            # NOT for composite targets: their model_list metrics are on the T (residual) scale, while the dummy this
-            # is compared against is y-scale -- mixing them produced a FALSE "TASK_NON_TRIVIAL_AND_MODELS_HEALTHY"
-            # verdict (a residual RMSE of ~1.5 "beat" a y-scale dummy RMSE of ~13 by 9x while the model's actual
-            # y-scale R^2 was -146). For a composite with no usable y-scale metric, leave best_model unset so the
-            # verdict honestly shows "-" rather than an apples-to-oranges lift.
+            # When y-scale entries are absent OR carry no usable metric, fall through to the T-scale model-list metrics. NOT for composite targets: their model_list metrics
+            # are on the T (residual) scale, while the dummy this is compared against is y-scale -- mixing them produced a FALSE "TASK_NON_TRIVIAL_AND_MODELS_HEALTHY" verdict
+            # (a residual RMSE of ~1.5 "beat" a y-scale dummy RMSE of ~13 by 9x while the model's actual y-scale R^2 was -146). For a composite with no usable y-scale metric,
+            # leave best_model unset so the verdict honestly shows "-" rather than an apples-to-oranges lift.
             if _best_val is None and not _is_composite:
-                # Prefer VAL metrics (aligned with the dummy's val_* primary_metric). Fall back to TEST when no model in the
-                # slot has a val metric: the verdict then tags "(test)" so the operator sees the cross-split comparison, which
-                # is still more informative than "-" (prod: val metrics were unpopulated while Ridge had TEST RMSE=11.63).
+                # Prefer VAL metrics (aligned with the dummy's val_* primary_metric). Fall back to TEST when no model in the slot has a val metric: the verdict then tags "(test)"
+                # so the operator sees the cross-split comparison, which is still more informative than "-" (prod: val metrics were unpopulated while Ridge had TEST RMSE=11.63).
                 for _best_split in ("val", "test"):
                     _best_model, _best_val = _best_entry_on(_model_list, _best_split, _metric_name, _is_minimize)
                     if _best_model is not None:
                         _best_name = getattr(_best_model, "model_name", None) or type(getattr(_best_model, "model", _best_model)).__name__
                         break
             if _best_val is not None:
-                # Tag the model name with "(test fallback)" so the
-                # operator can spot val-vs-test cross-comparisons.
+                # Tag the model name with "(test fallback)" so the operator can spot val-vs-test cross-comparisons.
                 _display_name = f"{_best_name} (test fallback)" if _best_split == "test" else _best_name
                 _best_metrics[(str(_tt), str(_tname))] = {
                     _pm: _best_val,
@@ -241,10 +229,9 @@ def _composite_verdict(comp_val, comp_test, raw_best, l_raw_test):
 def format_composite_vs_raw_block(*, models: dict, metadata: dict, best_metrics: dict, composite_to_raw: dict) -> str:
     """Answer "did the composite (log / cbrt / residual ...) beat training on raw y?" per composite target.
 
-    One row per composite: its best model by y-scale VAL metric (never selected on test), that metric, the raw-y trivial dummy
-    and the best raw-target model of the same original target on the same val metric, the lifts vs both, and the composite's
-    test metric alongside. Composite models with no y-scale metric recorded (typically ensembles, which bypass the per-model
-    y-scale hook) are listed explicitly instead of being dropped.
+    One row per composite: its best model by y-scale VAL metric (never selected on test), that metric, the raw-y trivial dummy and the best raw-target model of the
+    same original target on the same val metric, the lifts vs both, and the composite's test metric alongside. Composite models with no y-scale metric recorded
+    (typically ensembles, which bypass the per-model y-scale hook) are listed explicitly instead of being dropped.
     """
     from mlframe.training.composite.shared import note_rows
 

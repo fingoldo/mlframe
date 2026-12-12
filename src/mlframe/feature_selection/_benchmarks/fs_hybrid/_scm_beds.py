@@ -1,24 +1,20 @@
 """The SCM scenario library, adapted to the benchmark harness's bed interface.
 
-The adversarial beds in this package build their data and hand-write their truth dictionary alongside it.
-That works, and it is how every existing bed here was written, but it puts the answer key and the data
-generator in two places that a later edit can silently separate -- which is exactly the failure that left
-one bed's "collider" a plain noise column while its truth dict still called it a collider.
+The adversarial beds in this package build their data and hand-write their truth dictionary alongside it. That works, and it is how every existing bed here was
+written, but it puts the answer key and the data generator in two places that a later edit can silently separate -- which is exactly the failure that left one
+bed's "collider" a plain noise column while its truth dict still called it a collider.
 
-`mlframe.data.datasets` derives the answer key FROM the graph that generated the data, so the two cannot
-drift. This module exposes those scenarios in the shape the runner already consumes, which means they get
-the whole existing protocol for free: matched-K cuts, the all-features null, the panel, the paired
-statistics, the reliability accounting.
+`mlframe.data.datasets` derives the answer key FROM the graph that generated the data, so the two cannot drift. This module exposes those scenarios in the shape
+the runner already consumes, which means they get the whole existing protocol for free: matched-K cuts, the all-features null, the panel, the paired statistics,
+the reliability accounting.
 
 Three details of the translation are worth stating, because each is a decision rather than plumbing:
 
 * the answer key is the **Markov blanket**, matching the pre-registered primary target set. Truth's `base`
   is the blanket, which is also what fixes the matched-K grid at 1x, 2x and 5x the blanket's size.
-* `expected_to_break` travels with the bed, so the coverage meta-test sees these beds the same way it sees
-  the hand-written ones.
-* the calibrated ceiling is carried in `notes`, because a downstream AUC only means something against the
-  AUC that was achievable -- 0.72 is a poor result on a bed calibrated to 0.90 and an excellent one on a
-  bed calibrated to 0.75.
+* `expected_to_break` travels with the bed, so the coverage meta-test sees these beds the same way it sees the hand-written ones.
+* the calibrated ceiling is carried in `notes`, because a downstream AUC only means something against the AUC that was achievable -- 0.72 is a poor result on a
+  bed calibrated to 0.90 and an excellent one on a bed calibrated to 0.75.
 """
 
 from __future__ import annotations
@@ -45,9 +41,8 @@ def build_scm_bed(name: str, seed: int, n_samples: Optional[int] = None) -> Tupl
         name: A scenario registered in `mlframe.data.datasets.scenarios`.
         seed: Dataset seed; the development and reserved ranges are the caller's discipline.
         n_samples: Rows to generate, or ``None`` to keep the size the scenario itself declares. A bed whose
-            whole point is its size -- `linear_gaussian_lowdim_n200` exists to be 200 rows, where a
-            t-statistic beats a binned mutual-information estimate -- must not be silently resized by a
-            caller that wanted a uniform grid.
+            whole point is its size -- `linear_gaussian_lowdim_n200` exists to be 200 rows, where a t-statistic beats a binned mutual-information estimate -- must not be
+            silently resized by a caller that wanted a uniform grid.
 
     Returns:
         The frame, the labels, and the truth dictionary the runner and the analysis layer read.
@@ -62,11 +57,10 @@ def build_scm_bed(name: str, seed: int, n_samples: Optional[int] = None) -> Tupl
         spec = spec.model_copy(update={"n_samples": int(n_samples)})
     dataset = generate(spec)
 
-    # Column ORDER is shuffled per seed before the frame reaches an arm. The generator keeps declaration
-    # order on purpose -- truth is addressed by name, and a stable order is easier to read -- but every SCM
-    # bed declares its informative columns first, so position alone would identify the answer key. An arm
-    # that ties its whole ranking then inherits that order through the cut and scores a perfect recovery it
-    # never earned, which is exactly what RFECV's parity result turned out to be before this.
+    # Column ORDER is shuffled per seed before the frame reaches an arm. The generator keeps declaration order on purpose -- truth is addressed by name, and a stable
+    # order is easier to read -- but every SCM bed declares its informative columns first, so position alone would identify the answer key. An arm that ties its whole
+    # ranking then inherits that order through the cut and scores a perfect recovery it never earned, which is exactly what RFECV's parity result turned out to be
+    # before this.
     order = list(dataset.frame.columns)
     stream_for(seed, spec.name, "bed_column_order").shuffle(order)
     frame = dataset.frame[order]

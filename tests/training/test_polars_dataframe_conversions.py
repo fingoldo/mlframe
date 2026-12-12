@@ -1,14 +1,11 @@
 """Regression tests for the polars->pandas / polars->numpy conversion wave.
 
-Each test pins the call-site that was historically allocating an extra copy
-(double np.asarray over an already-ndarray, or default .to_pandas() instead
-of the Arrow split-blocks bridge).
+Each test pins the call-site that was historically allocating an extra copy (double np.asarray over an already-ndarray, or default .to_pandas() instead of the
+Arrow split-blocks bridge).
 
-Per ``feedback_test_every_bug_fix``: every test FAILS on the pre-fix code
-(asserts a specific call-site goes through the optimised path) and PASSES
-post-fix. Equivalence is verified against the pre-fix behaviour with a
-small fixture; speedup is measured opportunistically and printed to stdout
-so the operator sees the win without it becoming a flaky assertion.
+Per ``feedback_test_every_bug_fix``: every test FAILS on the pre-fix code (asserts a specific call-site goes through the optimised path) and PASSES post-fix.
+Equivalence is verified against the pre-fix behaviour with a small fixture; speedup is measured opportunistically and printed to stdout so the operator sees the
+win without it becoming a flaky assertion.
 """
 
 from __future__ import annotations
@@ -28,8 +25,7 @@ import polars as pl
 def _make_numeric_pl_df(n_rows: int = 5_000, n_cols: int = 6) -> pl.DataFrame:
     """Synthetic numeric polars frame for equivalence + speed tests.
 
-    Kept small (5k rows) for CI; the same code path scales to the 9M-row
-    production frames where the 32x bridge speedup was originally measured.
+    Kept small (5k rows) for CI; the same code path scales to the 9M-row production frames where the 32x bridge speedup was originally measured.
     """
     rng = np.random.default_rng(seed=2026_05_15)
     cols = {f"f{i}": rng.normal(size=n_rows).astype(np.float64) for i in range(n_cols)}
@@ -44,10 +40,7 @@ def _make_numeric_pl_df(n_rows: int = 5_000, n_cols: int = 6) -> pl.DataFrame:
 
 
 def test_fix1_fairness_subgroups_uses_pandas_view_bridge():
-    """``_compute_fairness_subgroups`` must route polars input through the
-    Arrow split-blocks bridge -- not the default .to_pandas() which was the
-    bottleneck.
-    """
+    """``_compute_fairness_subgroups`` must route polars input through the Arrow split-blocks bridge -- not the default .to_pandas() which was the bottleneck."""
     from mlframe.training.core import _setup_helpers as setup_mod
 
     df = _make_numeric_pl_df(n_rows=200)
@@ -108,12 +101,10 @@ def test_fix1_fairness_subgroups_equivalent_to_default_to_pandas():
 
 
 def test_fix2_shap_branch_localimport_is_the_arrow_bridge():
-    """The SHAP branch of _eval_helpers.run_confidence_analysis uses a function-scope
-    ``from .utils import get_pandas_view_of_polars_df`` -- the deliberate deferred-import path
-    keeps SHAP's plotting deps off the module-load critical path. Pre-fix the branch used a
-    direct ``.to_pandas()`` consolidation (~30s on 7M rows). Behavioural check: import the
-    utils submodule by the same path the SHAP branch uses and confirm the bridge function is
-    publicly resolvable and callable (the SHAP branch will reach it via the same lookup)."""
+    """The SHAP branch of _eval_helpers.run_confidence_analysis uses a function-scope ``from .utils import get_pandas_view_of_polars_df`` -- the deliberate
+    deferred-import path keeps SHAP's plotting deps off the module-load critical path. Pre-fix the branch used a direct ``.to_pandas()`` consolidation (~30s on 7M
+    rows). Behavioural check: import the utils submodule by the same path the SHAP branch uses and confirm the bridge function is publicly resolvable and callable
+    (the SHAP branch will reach it via the same lookup)."""
     from mlframe.training.utils import get_pandas_view_of_polars_df
 
     assert callable(get_pandas_view_of_polars_df)
@@ -171,9 +162,8 @@ def test_fix3_baseline_diagnostics_coerce_equivalence():
 
 
 def test_fix4_temporal_audit_aggregate_polars_uses_bridge(monkeypatch):
-    """Both single- and multi-target aggregate helpers must source pandas output via the bridge.
-    Behavioural check: spy on utils.get_pandas_view_of_polars_df, drive each helper, and assert
-    the spy fired."""
+    """Both single- and multi-target aggregate helpers must source pandas output via the bridge. Behavioural check: spy on utils.get_pandas_view_of_polars_df, drive
+    each helper, and assert the spy fired."""
     from mlframe.training.targets import target_temporal_audit as tta
     from mlframe.training import utils as utils_mod
 
@@ -214,8 +204,7 @@ def test_fix4_temporal_audit_aggregate_polars_uses_bridge(monkeypatch):
 
 
 def test_fix4_temporal_audit_aggregate_equivalence():
-    """End-to-end: aggregate output must be identical (within float tolerance)
-    to a control built off ``.to_pandas()`` on the same intermediate frame."""
+    """End-to-end: aggregate output must be identical (within float tolerance) to a control built off ``.to_pandas()`` on the same intermediate frame."""
     from mlframe.training.targets.target_temporal_audit import _aggregate_by_time_polars
 
     rng = np.random.default_rng(2026)
@@ -243,12 +232,10 @@ def test_fix4_temporal_audit_aggregate_equivalence():
 
 
 def test_fix5_ranker_suite_polars_path_uses_bridge():
-    """ranker_suite's polars -> pandas path must source pandas output via the bridge. The
-    public entry train_mlframe_ranker_suite imports get_pandas_view_of_polars_df at function
-    scope (`from .utils import get_pandas_view_of_polars_df as _get_pandas_view`). Behavioural
-    referential check: the bridge function must exist in mlframe.training.utils so the
-    function-scope import resolves; if a future refactor removes the bridge, the ranker_suite
-    polars branch breaks at import time."""
+    """ranker_suite's polars -> pandas path must source pandas output via the bridge. The public entry train_mlframe_ranker_suite imports get_pandas_view_of_polars_df
+    at function scope (`from .utils import get_pandas_view_of_polars_df as _get_pandas_view`). Behavioural referential check: the bridge function must exist in
+    mlframe.training.utils so the function-scope import resolves; if a future refactor removes the bridge, the ranker_suite polars branch breaks at import time.
+    """
     from mlframe.training.ranking import ranker_suite as rs
     from mlframe.training.utils import get_pandas_view_of_polars_df
 
@@ -257,8 +244,7 @@ def test_fix5_ranker_suite_polars_path_uses_bridge():
     # And the public ranker suite entry is wired in.
     assert hasattr(rs, "train_mlframe_ranker_suite")
 
-    # Smoke: bridge produces a pandas frame from a polars input so the ranker's call site
-    # receives a usable pandas frame.
+    # Smoke: bridge produces a pandas frame from a polars input so the ranker's call site receives a usable pandas frame.
     df = pl.DataFrame({"a": np.arange(20, dtype=np.float64), "b": np.arange(20, dtype=np.float64)})
     out = get_pandas_view_of_polars_df(df)
     assert isinstance(out, pd.DataFrame)
@@ -270,10 +256,8 @@ def test_fix5_ranker_suite_polars_path_uses_bridge():
 
 
 def test_fix6_predict_guards_no_double_wrap_on_pandas():
-    """The pandas branch must NOT double-wrap ``X.values`` (already an ndarray) into a fresh
-    ``np.asarray`` copy. Behavioural check: feed a pandas frame backed by an ndarray we keep
-    a reference to; after the guard converts to ndarray, the buffer base must trace back to
-    the original (no extra view allocation).
+    """The pandas branch must NOT double-wrap ``X.values`` (already an ndarray) into a fresh ``np.asarray`` copy. Behavioural check: feed a pandas frame backed by an
+    ndarray we keep a reference to; after the guard converts to ndarray, the buffer base must trace back to the original (no extra view allocation).
     """
     import numpy as np
 
@@ -292,15 +276,13 @@ def test_fix6_predict_guards_no_double_wrap_on_pandas():
         captured["X"] = X
         return np.zeros(len(X))
 
-    # No NaN, so the guard takes the fast no-op path. The predict_fn must receive the
-    # original frame untouched (no defensive copy).
+    # No NaN, so the guard takes the fast no-op path. The predict_fn must receive the original frame untouched (no defensive copy).
     _apply_nan_guard(_DummyModel(), pdf, _fn, n_rows=64)
     assert captured["X"] is pdf, "predict guard must hand the original frame to predict_fn when no NaN present (double-wrap regression)."
 
 
 def test_fix6_predict_guards_dtype_preserved():
-    """Smoke check: a pandas input with NaN still produces a float64 ndarray
-    (no behaviour change apart from one fewer copy)."""
+    """Smoke check: a pandas input with NaN still produces a float64 ndarray (no behaviour change apart from one fewer copy)."""
     import numpy as np
 
     from mlframe.training._predict_guards import _apply_nan_guard
@@ -321,28 +303,23 @@ def test_fix6_predict_guards_dtype_preserved():
         captured["X"] = X
         return np.zeros(len(X))
 
-    # 2026-05-21: this is a dtype-preservation smoke check, NOT a leakage-guard
-    # check. Pass fit_at_predict=True to opt into the legacy fit-on-current-frame
-    # behaviour the test was originally written against; the audit 2026-05-17 C10
-    # contract (refuse-by-default) is exercised by separate dedicated tests.
+    # 2026-05-21: this is a dtype-preservation smoke check, NOT a leakage-guard check. Pass fit_at_predict=True to opt into the legacy fit-on-current-frame behaviour
+    # the test was originally written against; the audit 2026-05-17 C10 contract (refuse-by-default) is exercised by separate dedicated tests.
     out = _apply_nan_guard(_DummyModel(), pdf, _predict_fn, n_rows=64, fit_at_predict=True)
     assert out.shape == (64,)
-    # After the guard imputed + standardised, the rewrapped frame must remain
-    # a pandas DataFrame with float dtypes.
+    # After the guard imputed + standardised, the rewrapped frame must remain a pandas DataFrame with float dtypes.
     assert isinstance(captured["X"], pd.DataFrame)
     assert all(np.issubdtype(captured["X"][c].dtype, np.floating) for c in captured["X"].columns)
 
 
 # ---------------------------------------------------------------------------
-# Fix 7: composite_estimator / composite_screening / composite_auto_detect
-# drop np.asarray-over-polars-Series.to_numpy().
+# Fix 7: composite_estimator / composite_screening / composite_auto_detect drop np.asarray-over-polars-Series.to_numpy().
 # ---------------------------------------------------------------------------
 
 
 def test_fix7_composite_estimator_extract_returns_correct_dtype_no_extra_copy():
-    """composite_estimator must extract polars columns via Series.to_numpy() directly, not via
-    np.asarray(get_column(...)). Behavioural check: feed a float64 polars column and assert the
-    returned ndarray (a) is float64 and (b) shares memory with no avoidable extra copy."""
+    """composite_estimator must extract polars columns via Series.to_numpy() directly, not via np.asarray(get_column(...)). Behavioural check: feed a float64 polars
+    column and assert the returned ndarray (a) is float64 and (b) shares memory with no avoidable extra copy."""
     from mlframe.training.composite.estimator import _extract_base
 
     df = pl.DataFrame({"base": np.arange(50, dtype=np.float64)})
@@ -354,10 +331,8 @@ def test_fix7_composite_estimator_extract_returns_correct_dtype_no_extra_copy():
 
 
 def test_fix7_composite_screening_extract_returns_float32_view():
-    """composite_screening._extract_column_array must drop the np.asarray-over-polars wrap.
-    Behavioural check: float64 polars column extracts to a float32 ndarray (the function
-    halves memory of the 4M-row discovery matrix per the module docstring), values intact
-    within float32 precision."""
+    """composite_screening._extract_column_array must drop the np.asarray-over-polars wrap. Behavioural check: float64 polars column extracts to a float32 ndarray (the
+    function halves memory of the 4M-row discovery matrix per the module docstring), values intact within float32 precision."""
     from mlframe.training.composite.discovery.screening import _extract_column_array
 
     df = pl.DataFrame({"x": np.arange(40, dtype=np.float64), "y": np.linspace(0.0, 1.0, 40)})
@@ -368,10 +343,9 @@ def test_fix7_composite_screening_extract_returns_float32_view():
 
 
 def test_fix7_composite_auto_detect_monotonicity_handles_float_input():
-    """composite_auto_detect.detect_time_column_candidates' monotonicity check pre-fix chained
-    ``np.asarray + astype(np.float64)`` without copy=False, paying an extra allocation per call.
-    Behavioural check: pass a float64 polars column with strictly-increasing values and verify
-    detect_time_column_candidates flags it as monotonic without raising on already-float input."""
+    """composite_auto_detect.detect_time_column_candidates' monotonicity check pre-fix chained ``np.asarray + astype(np.float64)`` without copy=False, paying an extra
+    allocation per call. Behavioural check: pass a float64 polars column with strictly-increasing values and verify detect_time_column_candidates flags it as
+    monotonic without raising on already-float input."""
     from mlframe.training.composite.discovery.auto_detect import detect_time_column_candidates
 
     df = pl.DataFrame(
@@ -398,8 +372,7 @@ def test_fix7_extract_base_returns_float64_ndarray():
 
 
 def test_fix7_screening_extract_column_array_float32():
-    """_extract_column_array intentionally returns float32 (see module docstring)
-    to halve memory of the 4M-row discovery matrix."""
+    """_extract_column_array intentionally returns float32 (see module docstring) to halve memory of the 4M-row discovery matrix."""
     from mlframe.training.composite.discovery.screening import _extract_column_array
 
     df = pl.DataFrame({"x": [1, 2, 3, 4]})
@@ -414,15 +387,11 @@ def test_fix7_screening_extract_column_array_float32():
 
 
 def test_fix8_per_group_predict_converts_once_per_frame():
-    """The polars->pandas bridge must be invoked exactly once per
-    (train_X, val_X, test_X) -- not once per cat column inspected inside the
-    group-key builder.
+    """The polars->pandas bridge must be invoked exactly once per (train_X, val_X, test_X) -- not once per cat column inspected inside the group-key builder.
 
-    2026-05-21: when ALL three frames are pl.DataFrame, _per_group_predict
-    dispatches to the polars-native fastpath and SKIPS the bridge entirely
-    (zero calls). To exercise the bridge contract this test guards, we feed
-    objects that expose ``.to_pandas`` but are NOT pl.DataFrame -- so the
-    pandas branch runs and the bridge is called per frame.
+    2026-05-21: when ALL three frames are pl.DataFrame, _per_group_predict dispatches to the polars-native fastpath and SKIPS the bridge entirely (zero calls). To
+    exercise the bridge contract this test guards, we feed objects that expose ``.to_pandas`` but are NOT pl.DataFrame -- so the pandas branch runs and the bridge
+    is called per frame.
     """
     from mlframe.training.baselines import _dummy_baseline_compute as dbc
 
@@ -487,13 +456,10 @@ def test_fix8_pick_per_group_categorical_uses_bridge():
 
 
 def test_perf_bridge_vs_default_to_pandas_smoke(capsys):
-    """Best-effort speedup probe. We expect ~5-30x on numeric frames; on
-    tiny frames the JIT setup dominates so we don't assert a lower bound.
-    """
+    """Best-effort speedup probe. We expect ~5-30x on numeric frames; on tiny frames the JIT setup dominates so we don't assert a lower bound."""
     from mlframe.training.utils import get_pandas_view_of_polars_df
 
-    # 500k x 40 numeric + 1 dict: large enough that the per-block memcpy
-    # cost in default .to_pandas() dominates over the bridge's setup cost.
+    # 500k x 40 numeric + 1 dict: large enough that the per-block memcpy cost in default .to_pandas() dominates over the bridge's setup cost.
     df = _make_numeric_pl_df(n_rows=500_000, n_cols=40)
 
     # Warmup
@@ -514,6 +480,5 @@ def test_perf_bridge_vs_default_to_pandas_smoke(capsys):
     speedup = (t_default / t_bridge) if t_bridge > 0 else float("inf")
     # Print to stdout so the user can see it (-s flag).
     print(f"[perf] default to_pandas: {t_default * 1000:.2f} ms/rep; bridge: {t_bridge * 1000:.2f} ms/rep; speedup={speedup:.2f}x (500k x 40 numeric + 1 dict)")
-    # Soft floor: bridge should at least not be slower (no assert: numeric-only
-    # tiny frames can be a wash and we don't want flake).
+    # Soft floor: bridge should at least not be slower (no assert: numeric-only tiny frames can be a wash and we don't want flake).
     assert t_bridge > 0

@@ -31,9 +31,8 @@ def test_extensions_empty_config_returns_inputs():
     tr = _make_data()
     va = _make_data(n=5)
     te = _make_data(n=5)
-    # row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled default to True (additive,
-    # generic per-row aggregates) -- explicitly off here so "no fields set" genuinely means "no
-    # steps built -> untouched", matching this test's actual subject.
+    # row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled default to True (additive, generic per-row aggregates) -- explicitly off here so "no fields
+    # set" genuinely means "no steps built -> untouched", matching this test's actual subject.
     cfg = PreprocessingExtensionsConfig(row_wise_summary_stats_enabled=False, row_wise_extreme_columns_enabled=False)
     out_tr, out_va, out_te, pipe = apply_preprocessing_extensions(tr, va, te, cfg, verbose=0)
     assert out_tr is tr and out_va is va and out_te is te
@@ -57,8 +56,7 @@ def test_extensions_scaler_applies_sklearn():
     assert isinstance(out_tr, pd.DataFrame)
     # StandardScaler -> train mean ~ 0
     assert abs(out_tr.mean().mean()) < 1e-6
-    # Output preserves original column names (legacy renaming to ``ext_*`` was
-    # dropped; downstream consumers rely on stable column identifiers).
+    # Output preserves original column names (legacy renaming to ``ext_*`` was dropped; downstream consumers rely on stable column identifiers).
     assert list(out_tr.columns) == list(tr.columns)
     # val/test shapes preserved
     assert out_va.shape[0] == 10

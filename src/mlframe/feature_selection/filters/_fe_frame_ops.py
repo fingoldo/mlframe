@@ -1,9 +1,8 @@
 """Format-agnostic frame operations for the MRMR FE seam.
 
-The FE families historically took a pandas ``X`` and skipped outright on polars (``isinstance(X, pd.DataFrame)`` guards),
-so a polars-native suite ran with most of the FE arsenal silently disabled. These helpers let the shared FE seam
-(``fe_decide_on_subsample`` + the per-family append sites) operate on pandas / polars / ndarray uniformly, WITHOUT a
-whole-frame ``to_pandas()`` copy: row-subsampling and column-appending are done natively per framework, and only the small
+The FE families historically took a pandas ``X`` and skipped outright on polars (``isinstance(X, pd.DataFrame)`` guards), so a polars-native suite ran with most
+of the FE arsenal silently disabled. These helpers let the shared FE seam (``fe_decide_on_subsample`` + the per-family append sites) operate on pandas / polars
+/ ndarray uniformly, WITHOUT a whole-frame ``to_pandas()`` copy: row-subsampling and column-appending are done natively per framework, and only the small
 decision subsample is materialised.
 
 Row subsampling returns a pandas frame because the family DECISION bodies are still pandas-native internally; that copy is
@@ -64,7 +63,8 @@ def _column_lookup_errors() -> tuple:
 
 def _pandas_column_array(X: Any, c: Any) -> Any:
     """Backing array of pandas column ``c`` (an ndarray or an extension array) without building a Series, or ``None`` when the column is absent, its name is duplicated or the frame
-    has no direct accessor. ``X[c]`` constructs a Series on every call (30 us with pandas 3, 40 us with ``.to_numpy()``); the FE families read columns about 90000 times in a 100000 x 100 fit."""
+    has no direct accessor. ``X[c]`` constructs a Series on every call (30 us with pandas 3, 40 us with ``.to_numpy()``); the FE families read columns about 90000 times in a 100000 x 100 fit.
+    """
     try:
         i = X.columns.get_loc(c)
         if type(i) is not int:
@@ -82,7 +82,8 @@ def fe_stack_columns(columns: "list[np.ndarray]", dtype: Any, out: "np.ndarray |
     """The ``(n, k)`` C-ordered matrix whose column ``j`` is ``columns[j]`` cast to ``dtype`` (``np.column_stack`` of the casts), filled in row tiles.
 
     Writing one whole column after another walks the destination with a stride of ``k`` values, a cache line per element: 483 ms for 170 columns of 100000 float32 rows, 77 ms in
-    tiles of 1024 rows (each tile of the destination stays in cache while every column's slice of it is written). ``out`` (an ``(n, k)`` array of ``dtype``) is filled when given."""
+    tiles of 1024 rows (each tile of the destination stays in cache while every column's slice of it is written). ``out`` (an ``(n, k)`` array of ``dtype``) is filled when given.
+    """
     k = len(columns)
     n = int(columns[0].shape[0]) if k else 0
     mat = np.empty((n, k), dtype=dtype) if out is None else out
@@ -172,12 +173,11 @@ def _prefetch_lazy_rows(X: Any, idx: np.ndarray) -> None:
 def fe_subsample_to_pandas(X: Any, idx: np.ndarray) -> Any:
     """Row-subsample ``X`` at integer positions ``idx`` and return a PANDAS frame (index reset).
 
-    Only the subsample is materialised, so on a 100+ GB frame this copies ~len(idx) rows, never the whole frame - and it
-    runs on CPU (host), where the frame lives. polars is gathered natively then bridged to pandas (the family decision
-    bodies are pandas-native); pandas uses ``.iloc``. Numeric precision is NOT re-cast here: FE precision is governed by
-    the existing ``MLFRAME_CRIT_DTYPE_RELAXED`` knob (``_crit_np_dtype()`` - f32-relaxed default), which the family bodies
-    already consult at their ``.to_numpy`` boundary; a subsample-level cast would only lose precision without saving work
-    while those bodies upcast to f64 (see the bench + Open-work-items note on the matrix-native plane).
+    Only the subsample is materialised, so on a 100+ GB frame this copies ~len(idx) rows, never the whole frame - and it runs on CPU (host), where the frame lives.
+    polars is gathered natively then bridged to pandas (the family decision bodies are pandas-native); pandas uses ``.iloc``. Numeric precision is NOT re-cast here:
+    FE precision is governed by the existing ``MLFRAME_CRIT_DTYPE_RELAXED`` knob (``_crit_np_dtype()`` - f32-relaxed default), which the family bodies already
+    consult at their ``.to_numpy`` boundary; a subsample-level cast would only lose precision without saving work while those bodies upcast to f64 (see the bench +
+    Open-work-items note on the matrix-native plane).
     """
     if is_pandas(X):
         _prefetch_lazy_rows(X, idx)
@@ -250,7 +250,8 @@ def fe_column_blocks(X: Any, names: "Iterable[str] | None" = None, budget_bytes:
     """Blocks of numeric columns of a pandas / polars frame as C-contiguous ``(columns, rows)`` arrays of ``dtype``, each block within ``budget_bytes`` (at least one column).
 
     The one reading seam for a frame that may not fit in memory: nothing but the current block is ever held, a column goes frame -> block with a single cast-and-copy (a polars float32
-    column is a zero-copy view first), and the rows of a block are contiguous per column, which is the layout the device kernels and the code coders read. ``names`` defaults to every numeric column."""
+    column is a zero-copy view first), and the rows of a block are contiguous per column, which is the layout the device kernels and the code coders read. ``names`` defaults to every numeric column.
+    """
     cols = [c for c in (fe_columns(X) if names is None else names) if fe_is_numeric_col(X, c)]
     n = fe_n_rows(X)
     per_col = max(1, n) * np.dtype(dtype).itemsize
@@ -292,9 +293,8 @@ def fe_polars_exceeds(X: Any, max_bytes: int = FE_EAGER_MATERIALIZE_MAX_BYTES) -
 def fe_to_pandas(X: Any) -> Any:
     """Return a pandas frame for ``X`` (identity for pandas, ``.to_pandas()`` for polars).
 
-    ONLY for the rare full-n FE fallback paths (subsample disabled / partial recipe coverage / unexpected family shape),
-    which historically re-ran the pandas-native family on the whole frame anyway. On the normal subsampled path this is
-    never called, so a 100+ GB frame is not converted in steady state.
+    ONLY for the rare full-n FE fallback paths (subsample disabled / partial recipe coverage / unexpected family shape), which historically re-ran the pandas-native
+    family on the whole frame anyway. On the normal subsampled path this is never called, so a 100+ GB frame is not converted in steady state.
     """
     if is_pandas(X):
         return X
@@ -316,7 +316,8 @@ def fe_frame_from_columns(cols: dict, index: Any) -> "pd.DataFrame":
     """A pandas frame over the column arrays of ``cols`` (``name -> 1-D array``, in dict order) WITHOUT copying them: the frame holds the arrays themselves (one block per column).
 
     ``pd.DataFrame(dict)`` consolidates the columns into blocks, which copies every array once and, with mixed dtypes, about twice more (an extra-basis frame of 30000 x 5100 legs peaked at 3.9 GB for a 0.94 GB result).
-    The caller hands the arrays over: they must not be modified through other references afterwards. A read-only array (a view of another frame's block) is copied, so the frame never shares memory it cannot write."""
+    The caller hands the arrays over: they must not be modified through other references afterwards. A read-only array (a view of another frame's block) is copied, so the frame never shares memory it cannot write.
+    """
     return pd.DataFrame({name: (arr if getattr(arr, "flags", None) is None or arr.flags.writeable else arr.copy()) for name, arr in cols.items()}, index=index, copy=False)
 
 
@@ -400,10 +401,9 @@ def appended_lineage(child: Any) -> "tuple[object, tuple, Any] | None":
 def fe_append_columns(X: Any, cols: dict[str, np.ndarray]) -> Any:
     """Append engineered numpy columns ``{name: 1d-array}`` to ``X`` in ITS OWN framework (no whole-frame conversion).
 
-    pandas -> ``concat`` (aligned on X.index); polars -> ``with_columns`` (native, zero-copy per Series); ndarray ->
-    horizontal stack. On pandas without copy-on-write the ``concat`` copies every existing column too, not just the new
-    ones. A shallow-copy-and-assign variant shares the base but did not win end to end (fragmentation; see
-    ``_benchmarks/bench_fe_append_columns.py`` and ``_benchmarks/ab_fe_append_columns_e2e.py``).
+    pandas -> ``concat`` (aligned on X.index); polars -> ``with_columns`` (native, zero-copy per Series); ndarray -> horizontal stack. On pandas without
+    copy-on-write the ``concat`` copies every existing column too, not just the new ones. A shallow-copy-and-assign variant shares the base but did not win end to
+    end (fragmentation; see ``_benchmarks/bench_fe_append_columns.py`` and ``_benchmarks/ab_fe_append_columns_e2e.py``).
     """
     if not cols:
         return X

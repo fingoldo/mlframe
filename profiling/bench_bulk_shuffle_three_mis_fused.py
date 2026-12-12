@@ -1,9 +1,7 @@
 """Bench fused shuffle+joint-accumulate in _bulk_shuffle_and_compute_three_mis.
 
-bench-attempt-rejected (2026-05-21, c0109 / iter135): folding the joint
-accumulation INTO the Fisher-Yates loop (position i becomes final after
-the swap at iter i, so we can accumulate right there) eliminates one
-full N-pass over local[] -- but runs 18-31% SLOWER:
+bench-attempt-rejected (2026-05-21, c0109 / iter135): folding the joint accumulation INTO the Fisher-Yates loop (position i becomes final after the swap at iter
+i, so we can accumulate right there) eliminates one full N-pass over local[] -- but runs 18-31% SLOWER:
 
     n=  50000  K=8 P= 8: 2pass=   1.53ms  fused=   1.49ms  (1.02x)
     n= 200000  K=8 P= 8: 2pass=   8.31ms  fused=  11.04ms  (0.75x)
@@ -12,22 +10,16 @@ full N-pass over local[] -- but runs 18-31% SLOWER:
     n=1000000  K=8 P= 4: 2pass=  37.99ms  fused=  55.18ms  (0.69x)
 
 Cause: the 2-pass version has clean streaming patterns (pass 1: write
-local[] in random order, pass 2: read local[] sequentially while
-reading classes_pair/x1/x2 sequentially). The fused version touches 6
-arrays per iteration (local[i], local[k] random, classes_pair[i],
-classes_x1[i], classes_x2[i] sequential, plus 3 random-write joint
-matrices). The larger per-iteration working set blows L1; the saved
-N-pass is more than paid back in cache misses.
+local[] in random order, pass 2: read local[] sequentially while reading classes_pair/x1/x2 sequentially). The fused version touches 6 arrays per iteration
+(local[i], local[k] random, classes_pair[i], classes_x1[i], classes_x2[i] sequential, plus 3 random-write joint matrices). The larger per-iteration working set
+blows L1; the saved N-pass is more than paid back in cache misses.
 
-Numerical equivalence verified: max abs diff == 0 (the fusion is
-correct, just slower).
+Numerical equivalence verified: max abs diff == 0 (the fusion is correct, just slower).
 
-Bench preserved per ``feedback_document_failed_optimization_attempts``
-so the next agent doesn't re-try this same path.
+Bench preserved per ``feedback_document_failed_optimization_attempts`` so the next agent doesn't re-try this same path.
 
-c0109 attributed 13.66s self-time across 268 calls of
-_bulk_shuffle_and_compute_three_mis (~51 ms / call at n=200k); fusion
-would have ADDED ~3.5s, not removed it.
+c0109 attributed 13.66s self-time across 268 calls of _bulk_shuffle_and_compute_three_mis (~51 ms / call at n=200k); fusion would have ADDED ~3.5s, not removed
+it.
 
 Run: ``python profiling/bench_bulk_shuffle_three_mis_fused.py``
 """

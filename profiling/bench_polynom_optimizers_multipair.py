@@ -1,18 +1,12 @@
-"""Multi-pair benchmark: ``cma_batch`` per-pair via joblib loop vs ``numba_kernel``
-all-pairs in one ``@njit(parallel=True)`` call.
+"""Multi-pair benchmark: ``cma_batch`` per-pair via joblib loop vs ``numba_kernel`` all-pairs in one ``@njit(parallel=True)`` call.
 
-Single-pair bench (``bench_polynom_optimizers.py``) showed CMA-ES is a
-strictly smarter sampler than random+elitism, so ``cma_batch`` wins
-per-pair. But the polynom-pair FE production path runs 12-54 pairs
-each call -- if we can avoid joblib's per-worker spinup + memmap
-setup by handing all pairs to one numba prange kernel, the
-sampler-quality gap may be outweighed by parallelism gains.
+Single-pair bench (``bench_polynom_optimizers.py``) showed CMA-ES is a strictly smarter sampler than random+elitism, so ``cma_batch`` wins per-pair. But the
+polynom-pair FE production path runs 12-54 pairs each call -- if we can avoid joblib's per-worker spinup + memmap setup by handing all pairs to one numba prange
+kernel, the sampler-quality gap may be outweighed by parallelism gains.
 
-This bench answers: at what pair count does ``numba_kernel`` overtake
-``cma_batch + joblib`` on total wall-clock for the full FE pass?
+This bench answers: at what pair count does ``numba_kernel`` overtake ``cma_batch + joblib`` on total wall-clock for the full FE pass?
 
-Both paths compute the same per-pair output (best mi). Reports total
-wall-clock per path + per-pair MI agreement.
+Both paths compute the same per-pair output (best mi). Reports total wall-clock per path + per-pair MI agreement.
 
 Run::
 
@@ -65,8 +59,7 @@ def _make_synthetic(n_rows: int, n_features: int, seed: int = 0):
 
 
 def _eval_one_pair_cma_batch(X, y, pair_tuple):
-    """Per-pair worker for path A. Module-level so cloudpickle doesn't
-    have to serialise enclosing test-scope state."""
+    """Per-pair worker for path A. Module-level so cloudpickle doesn't have to serialise enclosing test-scope state."""
     ca, cb = pair_tuple
     x_a = X[:, ca]
     x_b = X[:, cb]
@@ -88,15 +81,12 @@ def _eval_one_pair_cma_batch(X, y, pair_tuple):
 
 
 def _path_a_joblib_cma_batch(X, y, pairs, n_jobs: int):
-    """Current production path: joblib loop over pairs, each calls
-    ``optimise_hermite_pair`` with cma_batch optimizer.
+    """Current production path: joblib loop over pairs, each calls ``optimise_hermite_pair`` with cma_batch optimizer.
 
     Backend: threading. On Windows, ``loky`` workers hit numba/llvmlite
-    cache-load stack overflow during JIT finalize (1MB Windows thread
-    stack + deep LLVM finalize call chain). Threading avoids the fresh
-    process JIT-cache reload. cma_batch is Python-bound on the CMA
-    tell/ask so threading parallelism is bounded by GIL but the bench
-    measures wall-clock the same way prod observes it on Windows.
+    cache-load stack overflow during JIT finalize (1MB Windows thread stack + deep LLVM finalize call chain). Threading avoids the fresh process JIT-cache reload.
+    cma_batch is Python-bound on the CMA tell/ask so threading parallelism is bounded by GIL but the bench measures wall-clock the same way prod observes it on
+    Windows.
     """
     return Parallel(n_jobs=n_jobs, backend="threading")(
         delayed(_eval_one_pair_cma_batch)(X, y, p) for p in pairs
@@ -106,16 +96,14 @@ def _path_a_joblib_cma_batch(X, y, pairs, n_jobs: int):
 def _path_b_numba_kernel(X, y, pairs):
     """All-pairs numba kernel: ONE call processes all pairs via prange.
 
-    Loops degree combinations on the Python side (each degree combo has
-    different coef sizes, can't vary inside one njit call), but each
-    degree call processes ALL pairs in parallel via numba threads.
+    Loops degree combinations on the Python side (each degree combo has different coef sizes, can't vary inside one njit call), but each degree call processes ALL
+    pairs in parallel via numba threads.
     """
     pair_indices = np.array(pairs, dtype=np.int64)
     P = len(pairs)
     best_per_pair = np.full(P, -np.inf, dtype=np.float64)
 
-    # Degree sweep: try each (deg_a, deg_b) combination. ca_size = deg+1.
-    # 3 restarts to match path A; per restart use different seed.
+    # Degree sweep: try each (deg_a, deg_b) combination. ca_size = deg+1. 3 restarts to match path A; per restart use different seed.
     for restart in range(3):
         for deg_a in range(MIN_DEGREE, MAX_DEGREE + 1):
             for deg_b in range(MIN_DEGREE, MAX_DEGREE + 1):
@@ -140,8 +128,7 @@ def _path_b_numba_kernel(X, y, pairs):
 
 
 def main():
-    # Warmup: trigger JIT compile in the parent process so threading
-    # workers reuse the warm cache. Tiny problem size keeps warmup cheap.
+    # Warmup: trigger JIT compile in the parent process so threading workers reuse the warm cache. Tiny problem size keeps warmup cheap.
     print("# warmup (JIT compile)...")
     Xw, yw, pw = _make_synthetic(n_rows=400, n_features=6, seed=99)
     # Warmup path A by calling per-pair fn once in main proc.

@@ -1,9 +1,7 @@
 """Identity + facade sensors for the ``mlframe.training.strategies`` subpackage.
 
-Verifies the package ``__init__`` re-exports point at the SAME class / function
-objects the submodules own (so ``isinstance(x, strategies.HGBStrategy)`` keeps
-working for objects built via the submodule import path), the facade stays under
-its LOC budget, and basic constructors return the expected types.
+Verifies the package ``__init__`` re-exports point at the SAME class / function objects the submodules own (so ``isinstance(x, strategies.HGBStrategy)`` keeps
+working for objects built via the submodule import path), the facade stays under its LOC budget, and basic constructors return the expected types.
 """
 
 from __future__ import annotations

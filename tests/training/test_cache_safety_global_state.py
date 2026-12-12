@@ -1,5 +1,4 @@
-"""Regression tests for the cache-safety / global-state fixes on the training side
-(CON10, CON11, CON12, CON13, CON14, CON15, CON21).
+"""Regression tests for the cache-safety / global-state fixes on the training side (CON10, CON11, CON12, CON13, CON14, CON15, CON21).
 
 GPU device-buffer items (CON10 pinned pool) are validated by a CPU-side test of the keying /
 lock / cap logic the fix introduced; the rest are pure host-side caches.

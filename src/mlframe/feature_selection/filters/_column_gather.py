@@ -55,7 +55,8 @@ def _scatter_columns_rm_njit(dst, dst_cols, src):
 def scatter_columns_rm(dst: np.ndarray, dst_cols: np.ndarray, src: np.ndarray) -> None:
     """Write the ``(m, n)`` column-major block ``src`` into the columns ``dst_cols`` of the ``(n, p)`` row-major matrix ``dst`` (cast to its dtype), tiled on every core.
 
-    ``dst[:, j] = column`` writes one byte of a row every ``p`` bytes: 900 million such writes took 7.7 s for the 1800 columns of a 500000-row symmetric-uncertainty quantisation."""
+    ``dst[:, j] = column`` writes one byte of a row every ``p`` bytes: 900 million such writes took 7.7 s for the 1800 columns of a 500000-row symmetric-uncertainty quantisation.
+    """
     cols = np.ascontiguousarray(dst_cols, dtype=np.int64)
     if cols.shape[0] != src.shape[0] or src.shape[1] != dst.shape[0]:
         raise ValueError(f"scatter_columns_rm: block {src.shape} does not fit {cols.shape[0]} columns of a matrix with {dst.shape[0]} rows")

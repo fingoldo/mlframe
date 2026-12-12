@@ -1,14 +1,12 @@
 """Two reporting contracts that said one thing and did another.
 
-`build_calibration_spec` documented three parameters as "(default on)" while all three default to False, and
-inline comments ninety lines below in the same function stated the opposite. A caller reading the docstring
-expected three overlays and got none.
+`build_calibration_spec` documented three parameters as "(default on)" while all three default to False, and inline comments ninety lines below in the same
+function stated the opposite. A caller reading the docstring expected three overlays and got none.
 
-`_plotly_network` set `showlegend=True` at figure level from inside the panel body to make its node-class
-legend visible -- but `render()` sets `layout.showlegend` AFTER every panel has run, so the set was
-overwritten and the legend silently vanished on the default interactive HTML backend while matplotlib drew
-it. The reader saw green / red / amber nodes with nothing saying which class was which. It is the same
-figure-level-property-set-from-one-panel trap the `barmode` comment in the same file already documents.
+`_plotly_network` set `showlegend=True` at figure level from inside the panel body to make its node-class legend visible -- but `render()` sets
+`layout.showlegend` AFTER every panel has run, so the set was overwritten and the legend silently vanished on the default interactive HTML backend while
+matplotlib drew it. The reader saw green / red / amber nodes with nothing saying which class was which. It is the same figure-level-property-set-from-one-panel
+trap the `barmode` comment in the same file already documents.
 """
 
 from __future__ import annotations
@@ -89,10 +87,9 @@ class TestTheNetworkLegendSurvivesRender:
     def test_the_legend_does_not_depend_on_panel_ORDER(self):
         """The panel setting `showlegend` itself is what made the outcome depend on which panel rendered last.
 
-        Asserted by rendering the same two panels in both orders: the legend must be on either way. The old
-        form checked that the renderer's source no longer contains `update_layout(showlegend=True)`, which
-        says nothing about the property -- the figure-level switch still has to end up True, as the sibling
-        above pins, and what broke was only WHERE it was set.
+        Asserted by rendering the same two panels in both orders: the legend must be on either way. The old form checked that the renderer's source no longer contains
+        `update_layout(showlegend=True)`, which says nothing about the property -- the figure-level switch still has to end up True, as the sibling above pins, and what
+        broke was only WHERE it was set.
         """
         pytest.importorskip("plotly")
         from mlframe.reporting.renderers.plotly import PlotlyRenderer

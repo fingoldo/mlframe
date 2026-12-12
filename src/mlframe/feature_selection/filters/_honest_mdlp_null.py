@@ -93,7 +93,8 @@ _PERM_LABELS_CACHE_MAX_BYTES = 256 * 1024 * 1024  # per spec: the permuted-label
 
 def _labels_cache_cap() -> int:
     """Bytes of permuted labels a spec keeps between calls. The fixed budget only: a kept matrix stays live through every later stage (500 MB at 500000 rows was in the fit's peak, and a quarter or a
-    sixteenth of the free memory made the cap, and so the peak, depend on what else the machine ran), the null is asked for twice per fit, and a redraw costs 2.7 s per 1000 permutations at 500000 rows."""
+    sixteenth of the free memory made the cap, and so the peak, depend on what else the machine ran), the null is asked for twice per fit, and a redraw costs 2.7 s per 1000 permutations at 500000 rows.
+    """
     return _PERM_LABELS_CACHE_MAX_BYTES
 
 
@@ -213,7 +214,8 @@ def _njit_null_columns(spec: dict, factors_data: np.ndarray, factors_nbins, y_id
 
 def _block_raw_dtype(spec: dict, cont_cols: list) -> Any:
     """The dtype of the raw matrix of one block of columns: the spec's own, narrowed to float32 when the spec is double precision only because of a few columns and every continuous column of the block is float32 in
-    value (``raw_f32_exact``). Widening a float32 value to double is exact, so the sort, the codes and the cut search read the same numbers from half the bytes."""
+    value (``raw_f32_exact``). Widening a float32 value to double is exact, so the sort, the codes and the cut search read the same numbers from half the bytes.
+    """
     dtype = spec["raw"].dtype
     exact = spec.get("raw_f32_exact")
     if dtype == np.float64 and exact is not None and cont_cols and all(bool(exact[c]) for c in cont_cols):  # Intentional float64: the spec's double-precision matrix is what is narrowed
@@ -232,7 +234,8 @@ def _spec_column(spec: dict, c: int, dtype: Any) -> np.ndarray:
 def _njit_null_columns_block(spec: dict, factors_data: np.ndarray, factors_nbins, y_idx: int, cols, n_permutations: int, seed_key: int, eval_rows=None, label_blocks=None):
     """Per-permutation null MI of ``cols`` (no cache): ``(plain, corrected)`` each ``(n_permutations, len(cols))``, from ``honest_null_columns``.
 
-    ``label_blocks``: the ``(raw, codes)`` permuted-label blocks to score, when the caller shares them between column blocks (the permutations then are those blocks')."""
+    ``label_blocks``: the ``(raw, codes)`` permuted-label blocks to score, when the caller shares them between column blocks (the permutations then are those blocks').
+    """
     from ._mdlp_oos_honest_njit import honest_validated_null_columns
     from ._analytic_mi_null import analytic_null_min_n, analytic_null_min_n_lowered, _min_expected_cell
 
@@ -427,9 +430,8 @@ def honest_fdr_floor(
     permuted target, sequentially. The floor is the ``quantile`` of the per-permutation maxima of the Miller-Madow corrected plug-in MI
     over the pool (the same statistic the gate compares the observed gain against).
 
-    ``factors_data`` holds every row the binning was fitted on; ``eval_rows`` (the screen's row subsample, or None for every row) selects the
-    rows the MI is evaluated on. The permutation runs over every row, so the refitted cut points see a whole permuted target, as the observed
-    cut points saw the whole target.
+    ``factors_data`` holds every row the binning was fitted on; ``eval_rows`` (the screen's row subsample, or None for every row) selects the rows the MI is
+    evaluated on. The permutation runs over every row, so the refitted cut points see a whole permuted target, as the observed cut points saw the whole target.
     """
     spec = getattr(honest_codes_fn, "spec", None)
     if spec is not None:

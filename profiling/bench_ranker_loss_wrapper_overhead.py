@@ -1,19 +1,14 @@
 """Bench wrapper-vs-direct-kernel for ranknet_pairwise_loss_precomputed.
 
-c0027 iter183 profile: 540000 calls in 117.187s tottime ~= 217us / call.
-The torchscript core kernel is ~146us / call (see ranker.py:155 bench note).
-That leaves ~71us / call of pure-Python wrapper overhead from
-``if scores.dim() != 1`` + ``if i_idx is None or j_idx is None or numel == 0``
+c0027 iter183 profile: 540000 calls in 117.187s tottime ~= 217us / call. The torchscript core kernel is ~146us / call (see ranker.py:155 bench note). That
+leaves ~71us / call of pure-Python wrapper overhead from ``if scores.dim() != 1`` + ``if i_idx is None or j_idx is None or numel == 0``
 + function-call frame.
 
-``GroupBatchSampler.__init__`` (ranker.py:230) already filters queries to
-``len(indices) >= 2`` AND ``len(unique(rel_slice)) >= 2``. With >=2 distinct
-relevance values, at least one (i,j) pair has rel_i > rel_j, so
-i_idx.numel() > 0 for every query reaching the precomputed path.
-``forward(x)`` (ranker.py:430) already does ``.view(-1)`` so scores is 1-D.
+``GroupBatchSampler.__init__`` (ranker.py:230) already filters queries to ``len(indices) >= 2`` AND ``len(unique(rel_slice)) >= 2``. With >=2 distinct relevance
+values, at least one (i,j) pair has rel_i > rel_j, so i_idx.numel() > 0 for every query reaching the precomputed path. ``forward(x)`` (ranker.py:430) already
+does ``.view(-1)`` so scores is 1-D.
 
-Both wrapper checks are therefore dead code on the hot path. We bench
-direct-kernel-call against the safe wrapper.
+Both wrapper checks are therefore dead code on the hot path. We bench direct-kernel-call against the safe wrapper.
 
 Run: ``python profiling/bench_ranker_loss_wrapper_overhead.py``
 """

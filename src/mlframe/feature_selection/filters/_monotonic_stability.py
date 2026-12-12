@@ -1,11 +1,9 @@
 """Resampling-stability filter for a feature's "deviation from own group baseline -> target sign" property.
 
-A feature can look informative on MI/permutation-importance yet be "jumpy": its apparent relationship to the
-target (via its deviation from a per-entity/group baseline) flips sign across different subsamples of
-entities/groups, meaning the signal doesn't generalize and is likely a resampling artifact rather than a real
-effect. This complements plain permutation-MI/MRMR (which score on the full sample once) with a check for
-whether the monotonic separation actually holds up under resampling - the diagnostic an 8th-place Ubiquant
-writeup used to discard features that were "jumpy... across many different baskets" of entities.
+A feature can look informative on MI/permutation-importance yet be "jumpy": its apparent relationship to the target (via its deviation from a per-entity/group
+baseline) flips sign across different subsamples of entities/groups, meaning the signal doesn't generalize and is likely a resampling artifact rather than a
+real effect. This complements plain permutation-MI/MRMR (which score on the full sample once) with a check for whether the monotonic separation actually holds
+up under resampling - the diagnostic an 8th-place Ubiquant writeup used to discard features that were "jumpy... across many different baskets" of entities.
 """
 from __future__ import annotations
 
@@ -39,18 +37,15 @@ def monotonic_deviation_stability_filter(
 ) -> pd.DataFrame:
     """Score each feature's group-baseline-deviation sign-stability across random group subsamples.
 
-    For each feature, computes ``deviation = feature - group_mean(feature)`` (deviation from the entity's own
-    baseline), then repeatedly subsamples a fraction of the groups and measures the Spearman-sign correlation
-    between ``deviation`` and ``y`` within that subsample. A feature is "stable" when its correlation sign
-    agrees with the full-sample sign in at least ``min_stable_fraction`` of subsamples. A feature whose full-sample correlation is undefined or exactly zero (constant deviation, NaN)
-    has no sign to agree with and is never reported stable.
+    For each feature, computes ``deviation = feature - group_mean(feature)`` (deviation from the entity's own baseline), then repeatedly subsamples a fraction of
+    the groups and measures the Spearman-sign correlation between ``deviation`` and ``y`` within that subsample. A feature is "stable" when its correlation sign
+    agrees with the full-sample sign in at least ``min_stable_fraction`` of subsamples. A feature whose full-sample correlation is undefined or exactly zero
+    (constant deviation, NaN) has no sign to agree with and is never reported stable.
 
-    Random group subsampling mixes groups from every segment of the data in each draw, so a feature whose
-    deviation-target relationship flips sign inside one specific segment (e.g. one instrument/basket/regime)
-    but holds in the rest gets averaged away: most draws still contain a majority of "good" groups and keep
-    the majority sign, so the feature reads as globally stable even though it is genuinely jumpy within that
-    segment. Passing ``segment_col`` adds an opt-in, deterministic per-segment check (one pass per distinct
-    segment value, no resampling) that surfaces exactly this pattern via the ``segment_*`` output columns,
+    Random group subsampling mixes groups from every segment of the data in each draw, so a feature whose deviation-target relationship flips sign inside one
+    specific segment (e.g. one instrument/basket/regime) but holds in the rest gets averaged away: most draws still contain a majority of "good" groups and keep the
+    majority sign, so the feature reads as globally stable even though it is genuinely jumpy within that segment. Passing ``segment_col`` adds an opt-in,
+    deterministic per-segment check (one pass per distinct segment value, no resampling) that surfaces exactly this pattern via the ``segment_*`` output columns,
     without touching the random-subsample columns or scores.
 
     Parameters
@@ -72,9 +67,8 @@ def monotonic_deviation_stability_filter(
     random_state
         Controls the group subsampling draws.
     segment_col
-        Optional explicit segment/instrument/entity column to stratify the stability check by, in addition to
-        (not instead of) the random group-subsample check above. ``None`` (default) leaves output and scoring
-        bit-identical to the original random-subsample-only behavior.
+        Optional explicit segment/instrument/entity column to stratify the stability check by, in addition to (not instead of) the random group-subsample check above.
+        ``None`` (default) leaves output and scoring bit-identical to the original random-subsample-only behavior.
     segment_min_agreement
         Threshold for ``segment_stable``; defaults to ``min_stable_fraction`` when ``segment_col`` is given.
 
@@ -93,10 +87,9 @@ def monotonic_deviation_stability_filter(
     # Intentional float64: Spearman correlation is a parity oracle compared to the float64 reference at tight tolerance
     y = np.asarray(y, dtype=np.float64)
     group_means = df.groupby(group_col, sort=False)[feature_cols].transform("mean")
-    # Materialise the (n, p) deviation matrix ONCE - the loops below used to call ``.to_numpy()`` on a
-    # single column per (subsample, feature)/(segment, feature) cell (30x500 = ~15,000 re-materialisations
-    # by default); every consumer below slices ROWS out of this one array instead.
-    # Intentional float64: Spearman correlation is a parity oracle compared to the float64 reference at tight tolerance
+    # Materialise the (n, p) deviation matrix ONCE - the loops below used to call ``.to_numpy()`` on a single column per (subsample, feature)/(segment, feature) cell
+    # (30x500 = ~15,000 re-materialisations by default); every consumer below slices ROWS out of this one array instead. Intentional float64: Spearman correlation is
+    # a parity oracle compared to the float64 reference at tight tolerance
     dev_matrix = np.asarray(df[feature_cols].to_numpy(), dtype=np.float64) - np.asarray(group_means.to_numpy(), dtype=np.float64)
 
     groups = df[group_col].to_numpy()
@@ -110,12 +103,10 @@ def monotonic_deviation_stability_filter(
     full_sample_corr = dict(zip(feature_cols, full_sample_corr_arr.tolist()))
     full_sign_arr = np.sign(full_sample_corr_arr)
 
-    # BATCHED SPEARMAN: the pre-fix code called ``scipy.stats.spearmanr`` ONCE PER (subsample,
-    # feature) - default 30 x 500 = ~15,000 individual scipy calls. Spearman correlation IS Pearson
-    # correlation of the (average-tie) ranks by definition, so every feature sharing one subsample's row
-    # mask can be rank-transformed and correlated in ONE batched pass instead of one scipy call per column
-    # (see ``_spearman_corr_batch``). ``agreement_counts_arr`` replaces the per-column dict with a running
-    # vector, summed once at the end.
+    # BATCHED SPEARMAN: the pre-fix code called ``scipy.stats.spearmanr`` ONCE PER (subsample, feature) - default 30 x 500 = ~15,000 individual scipy calls. Spearman
+    # correlation IS Pearson correlation of the (average-tie) ranks by definition, so every feature sharing one subsample's row mask can be rank-transformed and
+    # correlated in ONE batched pass instead of one scipy call per column (see ``_spearman_corr_batch``). ``agreement_counts_arr`` replaces the per-column dict with a
+    # running vector, summed once at the end.
     agreement_counts_arr = np.zeros(len(feature_cols), dtype=np.int64)
     for _ in range(n_subsamples):
         chosen_groups = rng.choice(unique_groups, size=n_groups_per_draw, replace=False)
@@ -201,21 +192,18 @@ def _ranks_columns_njit(xt):
 
 
 def _spearman_corr_batch(x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Batched twin of ``_spearman_corr``: signed Spearman correlation of every column of ``x`` (n, p)
-    against the shared ``y`` (n,), in ONE rank-transform + ONE vectorized Pearson-on-ranks pass instead of
-    one ``scipy.stats.spearmanr`` call per column.
+    """Batched twin of ``_spearman_corr``: signed Spearman correlation of every column of ``x`` (n, p) against the shared ``y`` (n,), in ONE rank-transform + ONE
+    vectorized Pearson-on-ranks pass instead of one ``scipy.stats.spearmanr`` call per column.
 
-    Spearman correlation IS Pearson correlation of the (average-tie) ranks by definition - not an
-    approximation - and ``scipy.stats.rankdata(x, axis=0)`` ranks each column of a 2D array
-    INDEPENDENTLY (a NaN confined to one column only poisons that column's own rank vector, verified), the
-    same average-tie method ``scipy.stats.spearmanr`` uses internally, so batching the rank transform
-    across every column sharing one ``y`` reproduces ``_spearman_corr``'s per-column results to ~1e-12.
+    Spearman correlation IS Pearson correlation of the (average-tie) ranks by definition - not an approximation - and ``scipy.stats.rankdata(x, axis=0)`` ranks each
+    column of a 2D array INDEPENDENTLY (a NaN confined to one column only poisons that column's own rank vector, verified), the same average-tie method
+    ``scipy.stats.spearmanr`` uses internally, so batching the rank transform across every column sharing one ``y`` reproduces ``_spearman_corr``'s per-column
+    results to ~1e-12.
 
-    Matches ``_spearman_corr``'s degenerate-input contract per column: 0.0 when ``n < 2``, ``y`` is
-    NaN-containing or constant (checked once, since ``y`` is shared - the sub-loop calling this once per
-    subsample no longer re-derives that per feature), or the column itself is NaN-containing or constant
-    (``scipy.stats.spearmanr`` propagates any NaN in either side to the WHOLE correlation, matching the
-    isfinite-mask precheck here rather than a masked/partial-overlap correlation).
+    Matches ``_spearman_corr``'s degenerate-input contract per column: 0.0 when ``n < 2``, ``y`` is NaN-containing or constant (checked once, since ``y`` is
+    shared - the sub-loop calling this once per subsample no longer re-derives that per feature), or the column itself is NaN-containing or constant
+    (``scipy.stats.spearmanr`` propagates any NaN in either side to the WHOLE correlation, matching the isfinite-mask precheck here rather than a
+    masked/partial-overlap correlation).
     """
     # Intentional float64: Spearman correlation is a parity oracle compared to the float64 reference at tight tolerance
     x = np.asarray(x, dtype=np.float64)

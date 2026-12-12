@@ -1,8 +1,7 @@
 """Load-aware thread cap for sklearn HistGradientBoosting fits.
 
-When the host is already busy, HGB's OpenMP pool (one thread per logical core by default) oversubscribes the CPU and
-the fit can run orders of magnitude slower than with a few threads. The decision is taken once per ``fit`` call from a
-short CPU-load probe, never inside the boosting loop.
+When the host is already busy, HGB's OpenMP pool (one thread per logical core by default) oversubscribes the CPU and the fit can run orders of magnitude slower
+than with a few threads. The decision is taken once per ``fit`` call from a short CPU-load probe, never inside the boosting loop.
 """
 
 from __future__ import annotations

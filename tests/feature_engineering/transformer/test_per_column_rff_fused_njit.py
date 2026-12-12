@@ -1,9 +1,7 @@
 """Regression test: per_column_rff fused-njit kernel matches the prior numpy broadcast path.
 
-The fused kernel removes the (n, d_input, m) angles/cos_part/sin_part temporaries + Python copy
-loop (2.3-6.8x; bench_per_column_rff_fused_njit.py). It is NOT bit-identical to the old numpy
-float32 cos/sin ufunc — numba's np.cos/np.sin float32 path differs by a single ULP (~3e-8). This
-test pins:
+The fused kernel removes the (n, d_input, m) angles/cos_part/sin_part temporaries + Python copy loop (2.3-6.8x; bench_per_column_rff_fused_njit.py). It is NOT
+bit-identical to the old numpy float32 cos/sin ufunc — numba's np.cos/np.sin float32 path differs by a single ULP (~3e-8). This test pins:
   1. output shape / column names / layout unchanged,
   2. the divergence from the reference numpy path is within float32 single-ULP (<= 1e-6), i.e.
      selection-equivalent for any downstream boosting (never the ~1e-3 that could flip a split),

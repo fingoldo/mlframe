@@ -1,10 +1,9 @@
 """The rows a gate selects on must not be the rows the honest number is reported from.
 
-The carve promises a holdout no decision ever saw, but the drop gate, the honest-OOF ranking key and the cross-target
-budget all read it, and the gain stamped on each survivor is then measured on those same rows. That makes the reported
-number a maximum over survivors of a comparison made on the very rows it reports -- the winner's curse the carve exists
-to remove, and it grows as the gates reject more candidates. The holdout is therefore halved: one half decides, the
-other reports.
+The carve promises a holdout no decision ever saw, but the drop gate, the honest-OOF ranking key and the cross-target budget all read it, and the gain stamped
+on each survivor is then measured on those same rows. That makes the reported number a maximum over survivors of a comparison made on the very rows it reports
+-- the winner's curse the carve exists to remove, and it grows as the gates reject more candidates. The holdout is therefore halved: one half decides, the other
+reports.
 """
 
 from __future__ import annotations
@@ -65,10 +64,9 @@ def test_the_carve_publishes_both_halves_on_the_instance():
 def test_the_exported_rmse_gain_is_measured_on_the_report_half():
     """The RMSE gate decides on the select half; the gain every consumer reads comes from the report half.
 
-    The first fix moved only the MI re-score to the report half. ``honest_holdout_rmse_gain`` - the number the cross-target
-    budget ranks by and the ship floor tests - was still stamped by the gate on the rows it had just used to decide. This
-    spies on the gate: the select-half call must decide, a second call on the report rows must record, and the exported
-    fields must be the recording call's, with the gate's own number kept apart as ``selection_holdout_rmse_gain``.
+    The first fix moved only the MI re-score to the report half. ``honest_holdout_rmse_gain`` - the number the cross-target budget ranks by and the ship floor
+    tests - was still stamped by the gate on the rows it had just used to decide. This spies on the gate: the select-half call must decide, a second call on the
+    report rows must record, and the exported fields must be the recording call's, with the gate's own number kept apart as ``selection_holdout_rmse_gain``.
     """
     import warnings
 

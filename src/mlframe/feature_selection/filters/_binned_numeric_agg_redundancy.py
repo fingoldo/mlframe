@@ -140,11 +140,9 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
     for nm in cands.names:
         srcs = [c for c in (raw[nm].get("group_col"), raw[nm].get("agg_col")) if c in X.columns]
         z_joint = _renumber_joint(*[_src_bins(c) for c in srcs])[0] if srcs else None
-        # bench-attempt-rejected (2026-07-02): routing this binning through batched_quantile_bin_gpu (with a
-        # _renumber_joint_gpu joint) FAILED the redundancy suite - its partition differs from _quantile_bin
-        # (a genuinely redundant binagg column survived). Unnecessary anyway: _quantile_bin itself already
-        # routes large columns to its device twin under the STRICT-resident path (size-gated
-        # _quantile_bin_gpu), so this gate's binning is device-backed without a partition change.
+        # bench-attempt-rejected (2026-07-02): routing this binning through batched_quantile_bin_gpu (with a _renumber_joint_gpu joint) FAILED the redundancy suite - its
+        # partition differs from _quantile_bin (a genuinely redundant binagg column survived). Unnecessary anyway: _quantile_bin itself already routes large columns to
+        # its device twin under the STRICT-resident path (size-gated _quantile_bin_gpu), so this gate's binning is device-backed without a partition change.
         cand_bin = cands.codes(nm, nbins_base)
         cmi = _grouped_cmi[nm] if nm in _grouped_cmi else _cmi_from_binned(cand_bin, y_cls, z_joint)
         null_ceiling = 0.0
@@ -152,11 +150,9 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
             # BATCHED null (launch-reduction): cand_bin / z_joint are FIXED across the _n_perm shuffles;
             # only the permuted y varies. Plug-in CMI is symmetric in X and Y, so CMI(cand; yp | z) ==
             # CMI(yp; cand | z) - stack the SAME _rng-drawn permuted-y columns into one (n, nperm) matrix
-            # and score them all in ONE batched_cmi_gpu workload (cand as the fixed 'y', z as support),
-            # replacing _n_perm per-perm _cmi_from_binned calls. Identical permutations -> the null ceiling
-            # is selection-equivalent; falls back to the per-perm loop on any error / when GPU is off.
-            # The permutation seed is the pair's, drawn above; both paths rebuild the same label matrix from it, so a GPU failure cannot move the verdict
-            # (the host fallback still permutes one column at a time).
+            # and score them all in ONE batched_cmi_gpu workload (cand as the fixed 'y', z as support), replacing _n_perm per-perm _cmi_from_binned calls. Identical
+            # permutations -> the null ceiling is selection-equivalent; falls back to the per-perm loop on any error / when GPU is off. The permutation seed is the pair's,
+            # drawn above; both paths rebuild the same label matrix from it, so a GPU failure cannot move the verdict (the host fallback still permutes one column at a time).
             _pair_key = (raw[nm].get("group_col"), raw[nm].get("agg_col"))
             _perm_seed = pair_seeds[_pair_key]
             _null = None

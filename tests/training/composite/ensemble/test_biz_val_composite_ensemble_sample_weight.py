@@ -1,8 +1,7 @@
 """biz_value tests for ``CompositeCrossTargetEnsemble.from_linear_stack`` and ``from_nnls_stack``.
 
-Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test": when sample_weight is non-uniform,
-the Ridge stack's coefficients must differ from the unweighted Ridge stack's coefficients; the NNLS
-stack's sqrt-weight row-scaling must yield the same minimiser as the weighted-LS reference.
+Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test": when sample_weight is non-uniform, the Ridge stack's coefficients must differ from the
+unweighted Ridge stack's coefficients; the NNLS stack's sqrt-weight row-scaling must yield the same minimiser as the weighted-LS reference.
 
 Naming: ``test_biz_val_<solver>_sample_weight_<scenario>``.
 """
@@ -29,9 +28,8 @@ def _components(k):
 
 
 def _two_regime_dataset(n=500, seed=0):
-    """Two component predictions, two regimes: regime-1 is recent and only c0 predicts well;
-    regime-0 is older and only c1 predicts well. Linear stack's coefficient under recency weighting
-    should pull c0's coefficient up and push c1's down vs uniform."""
+    """Two component predictions, two regimes: regime-1 is recent and only c0 predicts well; regime-0 is older and only c1 predicts well. Linear stack's coefficient
+    under recency weighting should pull c0's coefficient up and push c1's down vs uniform."""
     rng = np.random.default_rng(seed)
     n_recent = n // 3
     is_recent = np.zeros(n, dtype=bool)
@@ -48,10 +46,9 @@ def _two_regime_dataset(n=500, seed=0):
 
 
 def test_biz_val_ridge_stack_sample_weight_shifts_weights_toward_recent_regime():
-    """Under recency weighting, the Ridge stack's c1 coefficient must FLIP SIGN: unweighted-Ridge fits the
-    cross-regime average so it inflates c1's positive weight (it correlates with y on the older slice);
-    recency-weighted Ridge sees only the recent regime where c1 = -z (anti-correlated with y=2z) so the
-    optimal c1 coefficient is negative. This sign flip is the smoking-gun biz_value win."""
+    """Under recency weighting, the Ridge stack's c1 coefficient must FLIP SIGN: unweighted-Ridge fits the cross-regime average so it inflates c1's positive weight (it
+    correlates with y on the older slice); recency-weighted Ridge sees only the recent regime where c1 = -z (anti-correlated with y=2z) so the optimal c1
+    coefficient is negative. This sign flip is the smoking-gun biz_value win."""
     from mlframe.training.composite.ensemble import CompositeCrossTargetEnsemble
 
     X, y, is_recent = _two_regime_dataset()
